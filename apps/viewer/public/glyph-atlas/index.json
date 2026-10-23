@@ -1,0 +1,8 @@
+{
+  "sizes": {
+    "12": "atlas-12.json",
+    "12|bold": "atlas-12-bold.json",
+    "16": "atlas-16.json",
+    "16|bold": "atlas-16-bold.json"
+  }
+}

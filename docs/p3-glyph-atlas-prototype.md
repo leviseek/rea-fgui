@@ -169,6 +169,34 @@ python scripts/glyph_bake.py --grid C:/Temp/fgui-glyph-full/grid-manifest.json \
 
 这证明这套管线能覆盖**工程实际字符集 + 多字号 + bold + 颜色**，不需要全量 CJK 2 万字。
 
+### 生产路径（默认加载）
+
+viewer 现在默认读取 `/glyph-atlas/index.json`，不再需要手动加 `?atlas=`：
+
+```bash
+node scripts/install_atlas.mjs --from C:/Temp/glyph-atlas-full \
+  --to apps/viewer/public/glyph-atlas
+```
+
+`install_atlas.mjs` 会整体替换目标目录、校验每个字号条目与 PNG、写 `pack.json`
+（来源 / 字号 / 每个字号的 glyph 数）；`?atlas=off` 可关闭，`?atlas=<index.json>`
+可覆盖。完整 484 字包（12/16 正常+bold）默认加载后的六组件基线：
+
+| 组件 | diff |
+|---|---:|
+| Basic/Button | **0.000%** |
+| Basic/WindowFrame | **0.000%** |
+| Basic/ProgressBar | **0.000%** |
+| Basic/ComboBox | **0.000%** |
+| Builder/MainView | 0.509%（隐藏 logItem 幽灵 + 环境头像，非文字） |
+| Basic/Checkbox | **7.046%**（Latin `Title`，见下） |
+
+Button 的 `确定` 已像素一致，证明 CJK + 居中 pen 取整正确。Checkbox 的 `Title`
+仍差 7.0%，但 atlas 命中（`?atlasDebug` 显示 `key=12, hit=true`），差异集中在
+Latin 字形边缘：官方 Checkbox 的 T 边缘 alpha（如 104/255）低于 Grid12 烘出的
+mask（125/255）。这更像该工程 Latin 字形的 rasterizer/字体与烘焙探针工程不完全一致，
+而不是位置或 tint 问题；下一步应按工程字体单独烘 Latin，或对该字体族回退 Canvas。
+
 ## 生产化还差什么
 
 1. **全字符集**：`collect_charset.mjs` 已按工程实际 `text=` 属性提取（当前 485 字，烘 484）；

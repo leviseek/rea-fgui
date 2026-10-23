@@ -1,0 +1,4364 @@
+{
+  "fontSize": 12,
+  "bold": true,
+  "lineHeight": 15,
+  "image": "atlas-12-bold.png",
+  "glyphs": {
+    "#": {
+      "x": 1,
+      "y": 1,
+      "w": 8,
+      "h": 10,
+      "bearingX": -1,
+      "bearingY": 3,
+      "advance": 8
+    },
+    "$": {
+      "x": 11,
+      "y": 1,
+      "w": 8,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 2,
+      "advance": 8
+    },
+    "%": {
+      "x": 21,
+      "y": 1,
+      "w": 12,
+      "h": 10,
+      "bearingX": -1,
+      "bearingY": 3,
+      "advance": 12
+    },
+    "(": {
+      "x": 35,
+      "y": 1,
+      "w": 4,
+      "h": 14,
+      "bearingX": 0,
+      "bearingY": 2,
+      "advance": 5
+    },
+    ")": {
+      "x": 41,
+      "y": 1,
+      "w": 5,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 2,
+      "advance": 5
+    },
+    ",": {
+      "x": 48,
+      "y": 1,
+      "w": 4,
+      "h": 6,
+      "bearingX": -1,
+      "bearingY": 10,
+      "advance": 5
+    },
+    "-": {
+      "x": 54,
+      "y": 1,
+      "w": 5,
+      "h": 2,
+      "bearingX": -1,
+      "bearingY": 8,
+      "advance": 5
+    },
+    ".": {
+      "x": 61,
+      "y": 1,
+      "w": 3,
+      "h": 3,
+      "bearingX": 0,
+      "bearingY": 10,
+      "advance": 5
+    },
+    "/": {
+      "x": 66,
+      "y": 1,
+      "w": 6,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 2,
+      "advance": 6
+    },
+    "0": {
+      "x": 74,
+      "y": 1,
+      "w": 8,
+      "h": 10,
+      "bearingX": -1,
+      "bearingY": 3,
+      "advance": 8
+    },
+    "1": {
+      "x": 84,
+      "y": 1,
+      "w": 7,
+      "h": 10,
+      "bearingX": 0,
+      "bearingY": 3,
+      "advance": 8
+    },
+    "2": {
+      "x": 93,
+      "y": 1,
+      "w": 8,
+      "h": 10,
+      "bearingX": -1,
+      "bearingY": 3,
+      "advance": 8
+    },
+    "3": {
+      "x": 103,
+      "y": 1,
+      "w": 8,
+      "h": 10,
+      "bearingX": -1,
+      "bearingY": 3,
+      "advance": 8
+    },
+    "4": {
+      "x": 113,
+      "y": 1,
+      "w": 8,
+      "h": 10,
+      "bearingX": -1,
+      "bearingY": 3,
+      "advance": 8
+    },
+    "9": {
+      "x": 123,
+      "y": 1,
+      "w": 8,
+      "h": 10,
+      "bearingX": -1,
+      "bearingY": 3,
+      "advance": 8
+    },
+    ":": {
+      "x": 133,
+      "y": 1,
+      "w": 3,
+      "h": 8,
+      "bearingX": 0,
+      "bearingY": 5,
+      "advance": 5
+    },
+    "=": {
+      "x": 138,
+      "y": 1,
+      "w": 8,
+      "h": 5,
+      "bearingX": -1,
+      "bearingY": 6,
+      "advance": 8
+    },
+    ">": {
+      "x": 148,
+      "y": 1,
+      "w": 8,
+      "h": 7,
+      "bearingX": -1,
+      "bearingY": 5,
+      "advance": 8
+    },
+    "A": {
+      "x": 158,
+      "y": 1,
+      "w": 9,
+      "h": 10,
+      "bearingX": -1,
+      "bearingY": 3,
+      "advance": 8
+    },
+    "B": {
+      "x": 169,
+      "y": 1,
+      "w": 8,
+      "h": 10,
+      "bearingX": 0,
+      "bearingY": 3,
+      "advance": 9
+    },
+    "D": {
+      "x": 179,
+      "y": 1,
+      "w": 8,
+      "h": 10,
+      "bearingX": 0,
+      "bearingY": 3,
+      "advance": 9
+    },
+    "E": {
+      "x": 189,
+      "y": 1,
+      "w": 7,
+      "h": 10,
+      "bearingX": 0,
+      "bearingY": 3,
+      "advance": 8
+    },
+    "F": {
+      "x": 198,
+      "y": 1,
+      "w": 7,
+      "h": 10,
+      "bearingX": 0,
+      "bearingY": 3,
+      "advance": 8
+    },
+    "G": {
+      "x": 207,
+      "y": 1,
+      "w": 9,
+      "h": 10,
+      "bearingX": -1,
+      "bearingY": 3,
+      "advance": 9
+    },
+    "H": {
+      "x": 218,
+      "y": 1,
+      "w": 8,
+      "h": 10,
+      "bearingX": 0,
+      "bearingY": 3,
+      "advance": 10
+    },
+    "I": {
+      "x": 228,
+      "y": 1,
+      "w": 3,
+      "h": 10,
+      "bearingX": 0,
+      "bearingY": 3,
+      "advance": 5
+    },
+    "J": {
+      "x": 233,
+      "y": 1,
+      "w": 7,
+      "h": 10,
+      "bearingX": -1,
+      "bearingY": 3,
+      "advance": 8
+    },
+    "K": {
+      "x": 242,
+      "y": 1,
+      "w": 8,
+      "h": 10,
+      "bearingX": 0,
+      "bearingY": 3,
+      "advance": 9
+    },
+    "L": {
+      "x": 252,
+      "y": 1,
+      "w": 7,
+      "h": 10,
+      "bearingX": 0,
+      "bearingY": 3,
+      "advance": 8
+    },
+    "M": {
+      "x": 261,
+      "y": 1,
+      "w": 9,
+      "h": 10,
+      "bearingX": 0,
+      "bearingY": 3,
+      "advance": 11
+    },
+    "N": {
+      "x": 272,
+      "y": 1,
+      "w": 8,
+      "h": 10,
+      "bearingX": 0,
+      "bearingY": 3,
+      "advance": 10
+    },
+    "P": {
+      "x": 282,
+      "y": 1,
+      "w": 8,
+      "h": 10,
+      "bearingX": 0,
+      "bearingY": 3,
+      "advance": 9
+    },
+    "R": {
+      "x": 292,
+      "y": 1,
+      "w": 8,
+      "h": 10,
+      "bearingX": 0,
+      "bearingY": 3,
+      "advance": 9
+    },
+    "S": {
+      "x": 302,
+      "y": 1,
+      "w": 8,
+      "h": 10,
+      "bearingX": -1,
+      "bearingY": 3,
+      "advance": 8
+    },
+    "T": {
+      "x": 312,
+      "y": 1,
+      "w": 8,
+      "h": 10,
+      "bearingX": -1,
+      "bearingY": 3,
+      "advance": 8
+    },
+    "U": {
+      "x": 322,
+      "y": 1,
+      "w": 8,
+      "h": 10,
+      "bearingX": 0,
+      "bearingY": 3,
+      "advance": 10
+    },
+    "V": {
+      "x": 332,
+      "y": 1,
+      "w": 9,
+      "h": 10,
+      "bearingX": -1,
+      "bearingY": 3,
+      "advance": 8
+    },
+    "X": {
+      "x": 343,
+      "y": 1,
+      "w": 8,
+      "h": 10,
+      "bearingX": -1,
+      "bearingY": 3,
+      "advance": 8
+    },
+    "Y": {
+      "x": 353,
+      "y": 1,
+      "w": 8,
+      "h": 10,
+      "bearingX": -1,
+      "bearingY": 3,
+      "advance": 8
+    },
+    "[": {
+      "x": 363,
+      "y": 1,
+      "w": 4,
+      "h": 13,
+      "bearingX": 0,
+      "bearingY": 2,
+      "advance": 5
+    },
+    "]": {
+      "x": 369,
+      "y": 1,
+      "w": 5,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 2,
+      "advance": 5
+    },
+    "_": {
+      "x": 376,
+      "y": 1,
+      "w": 8,
+      "h": 2,
+      "bearingX": -1,
+      "bearingY": 13,
+      "advance": 8
+    },
+    "a": {
+      "x": 386,
+      "y": 1,
+      "w": 7,
+      "h": 8,
+      "bearingX": -1,
+      "bearingY": 5,
+      "advance": 8
+    },
+    "c": {
+      "x": 395,
+      "y": 1,
+      "w": 7,
+      "h": 8,
+      "bearingX": -1,
+      "bearingY": 5,
+      "advance": 7
+    },
+    "d": {
+      "x": 404,
+      "y": 1,
+      "w": 8,
+      "h": 11,
+      "bearingX": -1,
+      "bearingY": 2,
+      "advance": 9
+    },
+    "e": {
+      "x": 414,
+      "y": 1,
+      "w": 8,
+      "h": 8,
+      "bearingX": -1,
+      "bearingY": 5,
+      "advance": 8
+    },
+    "f": {
+      "x": 424,
+      "y": 1,
+      "w": 6,
+      "h": 12,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 5
+    },
+    "g": {
+      "x": 432,
+      "y": 1,
+      "w": 8,
+      "h": 11,
+      "bearingX": -1,
+      "bearingY": 5,
+      "advance": 8
+    },
+    "h": {
+      "x": 442,
+      "y": 1,
+      "w": 7,
+      "h": 11,
+      "bearingX": 0,
+      "bearingY": 2,
+      "advance": 8
+    },
+    "i": {
+      "x": 451,
+      "y": 1,
+      "w": 4,
+      "h": 11,
+      "bearingX": -1,
+      "bearingY": 2,
+      "advance": 4
+    },
+    "l": {
+      "x": 457,
+      "y": 1,
+      "w": 4,
+      "h": 11,
+      "bearingX": 0,
+      "bearingY": 2,
+      "advance": 5
+    },
+    "m": {
+      "x": 463,
+      "y": 1,
+      "w": 11,
+      "h": 8,
+      "bearingX": 0,
+      "bearingY": 5,
+      "advance": 12
+    },
+    "n": {
+      "x": 476,
+      "y": 1,
+      "w": 7,
+      "h": 8,
+      "bearingX": 0,
+      "bearingY": 5,
+      "advance": 8
+    },
+    "o": {
+      "x": 485,
+      "y": 1,
+      "w": 8,
+      "h": 8,
+      "bearingX": -1,
+      "bearingY": 5,
+      "advance": 8
+    },
+    "p": {
+      "x": 495,
+      "y": 1,
+      "w": 7,
+      "h": 11,
+      "bearingX": 0,
+      "bearingY": 5,
+      "advance": 9
+    },
+    "r": {
+      "x": 504,
+      "y": 1,
+      "w": 5,
+      "h": 8,
+      "bearingX": 0,
+      "bearingY": 5,
+      "advance": 6
+    },
+    "s": {
+      "x": 511,
+      "y": 1,
+      "w": 7,
+      "h": 8,
+      "bearingX": -1,
+      "bearingY": 5,
+      "advance": 7
+    },
+    "t": {
+      "x": 520,
+      "y": 1,
+      "w": 6,
+      "h": 10,
+      "bearingX": -1,
+      "bearingY": 3,
+      "advance": 6
+    },
+    "u": {
+      "x": 528,
+      "y": 1,
+      "w": 7,
+      "h": 8,
+      "bearingX": 0,
+      "bearingY": 5,
+      "advance": 8
+    },
+    "x": {
+      "x": 537,
+      "y": 1,
+      "w": 8,
+      "h": 8,
+      "bearingX": -1,
+      "bearingY": 5,
+      "advance": 7
+    },
+    "y": {
+      "x": 547,
+      "y": 1,
+      "w": 8,
+      "h": 11,
+      "bearingX": -1,
+      "bearingY": 5,
+      "advance": 8
+    },
+    "{": {
+      "x": 557,
+      "y": 1,
+      "w": 5,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 2,
+      "advance": 5
+    },
+    "}": {
+      "x": 564,
+      "y": 1,
+      "w": 5,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 2,
+      "advance": 5
+    },
+    "“": {
+      "x": 571,
+      "y": 1,
+      "w": 6,
+      "h": 6,
+      "bearingX": 6,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "”": {
+      "x": 579,
+      "y": 1,
+      "w": 6,
+      "h": 5,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "。": {
+      "x": 587,
+      "y": 1,
+      "w": 6,
+      "h": 5,
+      "bearingX": -1,
+      "bearingY": 9,
+      "advance": 13
+    },
+    "一": {
+      "x": 595,
+      "y": 1,
+      "w": 13,
+      "h": 3,
+      "bearingX": -1,
+      "bearingY": 6,
+      "advance": 13
+    },
+    "三": {
+      "x": 610,
+      "y": 1,
+      "w": 13,
+      "h": 11,
+      "bearingX": -1,
+      "bearingY": 2,
+      "advance": 13
+    },
+    "上": {
+      "x": 625,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "下": {
+      "x": 640,
+      "y": 1,
+      "w": 13,
+      "h": 12,
+      "bearingX": -1,
+      "bearingY": 2,
+      "advance": 13
+    },
+    "不": {
+      "x": 655,
+      "y": 1,
+      "w": 13,
+      "h": 12,
+      "bearingX": -1,
+      "bearingY": 2,
+      "advance": 13
+    },
+    "专": {
+      "x": 670,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "业": {
+      "x": 685,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "两": {
+      "x": 700,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "个": {
+      "x": 715,
+      "y": 1,
+      "w": 13,
+      "h": 12,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "中": {
+      "x": 730,
+      "y": 1,
+      "w": 11,
+      "h": 13,
+      "bearingX": 0,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "串": {
+      "x": 743,
+      "y": 1,
+      "w": 11,
+      "h": 13,
+      "bearingX": 0,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "为": {
+      "x": 756,
+      "y": 1,
+      "w": 12,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "主": {
+      "x": 770,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "义": {
+      "x": 785,
+      "y": 1,
+      "w": 13,
+      "h": 12,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "买": {
+      "x": 800,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "二": {
+      "x": 815,
+      "y": 1,
+      "w": 13,
+      "h": 11,
+      "bearingX": -1,
+      "bearingY": 2,
+      "advance": 13
+    },
+    "亮": {
+      "x": 830,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "从": {
+      "x": 845,
+      "y": 1,
+      "w": 13,
+      "h": 12,
+      "bearingX": -1,
+      "bearingY": 2,
+      "advance": 13
+    },
+    "他": {
+      "x": 860,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "以": {
+      "x": 875,
+      "y": 1,
+      "w": 12,
+      "h": 12,
+      "bearingX": 0,
+      "bearingY": 2,
+      "advance": 13
+    },
+    "件": {
+      "x": 889,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "会": {
+      "x": 904,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "伸": {
+      "x": 919,
+      "y": 1,
+      "w": 12,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "位": {
+      "x": 933,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "体": {
+      "x": 948,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "作": {
+      "x": 963,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "你": {
+      "x": 978,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "使": {
+      "x": 993,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "例": {
+      "x": 1008,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "保": {
+      "x": 1023,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "信": {
+      "x": 1038,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "修": {
+      "x": 1053,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "候": {
+      "x": 1068,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "值": {
+      "x": 1083,
+      "y": 1,
+      "w": 13,
+      "h": 15,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "倾": {
+      "x": 1098,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "偏": {
+      "x": 1113,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "停": {
+      "x": 1128,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "像": {
+      "x": 1143,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "元": {
+      "x": 1158,
+      "y": 1,
+      "w": 13,
+      "h": 12,
+      "bearingX": -1,
+      "bearingY": 2,
+      "advance": 13
+    },
+    "充": {
+      "x": 1173,
+      "y": 1,
+      "w": 13,
+      "h": 15,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "先": {
+      "x": 1188,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "入": {
+      "x": 1203,
+      "y": 1,
+      "w": 13,
+      "h": 12,
+      "bearingX": -1,
+      "bearingY": 2,
+      "advance": 13
+    },
+    "关": {
+      "x": 1218,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "其": {
+      "x": 1233,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "具": {
+      "x": 1248,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "内": {
+      "x": 1263,
+      "y": 1,
+      "w": 11,
+      "h": 13,
+      "bearingX": 0,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "册": {
+      "x": 1276,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "出": {
+      "x": 1291,
+      "y": 1,
+      "w": 11,
+      "h": 13,
+      "bearingX": 0,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "击": {
+      "x": 1304,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "函": {
+      "x": 1319,
+      "y": 1,
+      "w": 11,
+      "h": 14,
+      "bearingX": 0,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "分": {
+      "x": 1332,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "切": {
+      "x": 1347,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "列": {
+      "x": 1362,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "则": {
+      "x": 1377,
+      "y": 1,
+      "w": 12,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "创": {
+      "x": 1391,
+      "y": 1,
+      "w": 12,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "初": {
+      "x": 1405,
+      "y": 1,
+      "w": 13,
+      "h": 15,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "到": {
+      "x": 1420,
+      "y": 1,
+      "w": 12,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "制": {
+      "x": 1434,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "刷": {
+      "x": 1449,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "刻": {
+      "x": 1464,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "前": {
+      "x": 1479,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "力": {
+      "x": 1494,
+      "y": 1,
+      "w": 12,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "功": {
+      "x": 1508,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "动": {
+      "x": 1523,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "努": {
+      "x": 1538,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "包": {
+      "x": 1553,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "化": {
+      "x": 1568,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "单": {
+      "x": 1583,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "占": {
+      "x": 1598,
+      "y": 1,
+      "w": 12,
+      "h": 14,
+      "bearingX": 0,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "即": {
+      "x": 1612,
+      "y": 1,
+      "w": 12,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "历": {
+      "x": 1626,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "压": {
+      "x": 1641,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "原": {
+      "x": 1656,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "参": {
+      "x": 1671,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "及": {
+      "x": 1686,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "双": {
+      "x": 1701,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "发": {
+      "x": 1716,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "变": {
+      "x": 1731,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "叠": {
+      "x": 1746,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "口": {
+      "x": 1761,
+      "y": 1,
+      "w": 11,
+      "h": 12,
+      "bearingX": 0,
+      "bearingY": 2,
+      "advance": 13
+    },
+    "可": {
+      "x": 1774,
+      "y": 1,
+      "w": 13,
+      "h": 12,
+      "bearingX": -1,
+      "bearingY": 2,
+      "advance": 13
+    },
+    "史": {
+      "x": 1789,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "右": {
+      "x": 1804,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "号": {
+      "x": 1819,
+      "y": 1,
+      "w": 13,
+      "h": 12,
+      "bearingX": -1,
+      "bearingY": 2,
+      "advance": 13
+    },
+    "各": {
+      "x": 1834,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "同": {
+      "x": 1849,
+      "y": 1,
+      "w": 11,
+      "h": 13,
+      "bearingX": 0,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "名": {
+      "x": 1862,
+      "y": 1,
+      "w": 12,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "后": {
+      "x": 1876,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "向": {
+      "x": 1891,
+      "y": 1,
+      "w": 11,
+      "h": 13,
+      "bearingX": 0,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "否": {
+      "x": 1904,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "含": {
+      "x": 1919,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "启": {
+      "x": 1934,
+      "y": 1,
+      "w": 12,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "员": {
+      "x": 1948,
+      "y": 1,
+      "w": 12,
+      "h": 12,
+      "bearingX": 0,
+      "bearingY": 2,
+      "advance": 13
+    },
+    "命": {
+      "x": 1962,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "和": {
+      "x": 1977,
+      "y": 1,
+      "w": 12,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "品": {
+      "x": 1991,
+      "y": 1,
+      "w": 12,
+      "h": 13,
+      "bearingX": 0,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "喜": {
+      "x": 2005,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "器": {
+      "x": 2020,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 2,
+      "advance": 13
+    },
+    "四": {
+      "x": 2035,
+      "y": 1,
+      "w": 11,
+      "h": 12,
+      "bearingX": 0,
+      "bearingY": 2,
+      "advance": 13
+    },
+    "回": {
+      "x": 2048,
+      "y": 1,
+      "w": 11,
+      "h": 13,
+      "bearingX": 0,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "围": {
+      "x": 2061,
+      "y": 1,
+      "w": 12,
+      "h": 12,
+      "bearingX": 0,
+      "bearingY": 2,
+      "advance": 13
+    },
+    "图": {
+      "x": 2075,
+      "y": 1,
+      "w": 11,
+      "h": 12,
+      "bearingX": 0,
+      "bearingY": 2,
+      "advance": 13
+    },
+    "圆": {
+      "x": 2088,
+      "y": 1,
+      "w": 12,
+      "h": 14,
+      "bearingX": 0,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "在": {
+      "x": 2102,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "场": {
+      "x": 2117,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "均": {
+      "x": 2132,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "块": {
+      "x": 2147,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "垂": {
+      "x": 2162,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "型": {
+      "x": 2177,
+      "y": 1,
+      "w": 13,
+      "h": 12,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "填": {
+      "x": 2192,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "声": {
+      "x": 2207,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "处": {
+      "x": 2222,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "备": {
+      "x": 2237,
+      "y": 1,
+      "w": 13,
+      "h": 15,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "复": {
+      "x": 2252,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "多": {
+      "x": 2267,
+      "y": 1,
+      "w": 12,
+      "h": 14,
+      "bearingX": 0,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "大": {
+      "x": 2281,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "头": {
+      "x": 2296,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "夹": {
+      "x": 2311,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "好": {
+      "x": 2326,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "如": {
+      "x": 2341,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "始": {
+      "x": 2356,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "子": {
+      "x": 2371,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "字": {
+      "x": 2386,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "存": {
+      "x": 2401,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "它": {
+      "x": 2416,
+      "y": 1,
+      "w": 11,
+      "h": 14,
+      "bearingX": 0,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "安": {
+      "x": 2429,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "完": {
+      "x": 2444,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "定": {
+      "x": 2459,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "容": {
+      "x": 2474,
+      "y": 1,
+      "w": 13,
+      "h": 15,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "宽": {
+      "x": 2489,
+      "y": 1,
+      "w": 13,
+      "h": 15,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "寸": {
+      "x": 2504,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "对": {
+      "x": 2519,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "导": {
+      "x": 2534,
+      "y": 1,
+      "w": 13,
+      "h": 12,
+      "bearingX": -1,
+      "bearingY": 2,
+      "advance": 13
+    },
+    "小": {
+      "x": 2549,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "尺": {
+      "x": 2564,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "局": {
+      "x": 2579,
+      "y": 1,
+      "w": 12,
+      "h": 12,
+      "bearingX": -1,
+      "bearingY": 2,
+      "advance": 13
+    },
+    "层": {
+      "x": 2593,
+      "y": 1,
+      "w": 13,
+      "h": 12,
+      "bearingX": -1,
+      "bearingY": 2,
+      "advance": 13
+    },
+    "屏": {
+      "x": 2608,
+      "y": 1,
+      "w": 13,
+      "h": 12,
+      "bearingX": -1,
+      "bearingY": 2,
+      "advance": 13
+    },
+    "展": {
+      "x": 2623,
+      "y": 1,
+      "w": 13,
+      "h": 12,
+      "bearingX": -1,
+      "bearingY": 2,
+      "advance": 13
+    },
+    "属": {
+      "x": 2638,
+      "y": 1,
+      "w": 12,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "工": {
+      "x": 2652,
+      "y": 1,
+      "w": 13,
+      "h": 11,
+      "bearingX": -1,
+      "bearingY": 2,
+      "advance": 13
+    },
+    "左": {
+      "x": 2667,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "布": {
+      "x": 2682,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "帧": {
+      "x": 2697,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "常": {
+      "x": 2712,
+      "y": 1,
+      "w": 12,
+      "h": 13,
+      "bearingX": 0,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "幅": {
+      "x": 2726,
+      "y": 1,
+      "w": 13,
+      "h": 15,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "幕": {
+      "x": 2741,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "平": {
+      "x": 2756,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "序": {
+      "x": 2771,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "库": {
+      "x": 2786,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "应": {
+      "x": 2801,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "底": {
+      "x": 2816,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "度": {
+      "x": 2831,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "延": {
+      "x": 2846,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "建": {
+      "x": 2861,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "开": {
+      "x": 2876,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "式": {
+      "x": 2891,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "引": {
+      "x": 2906,
+      "y": 1,
+      "w": 11,
+      "h": 14,
+      "bearingX": 0,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "张": {
+      "x": 2919,
+      "y": 1,
+      "w": 12,
+      "h": 13,
+      "bearingX": 0,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "弹": {
+      "x": 2933,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "当": {
+      "x": 2948,
+      "y": 1,
+      "w": 11,
+      "h": 13,
+      "bearingX": 0,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "录": {
+      "x": 2961,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "形": {
+      "x": 2976,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "径": {
+      "x": 2991,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "很": {
+      "x": 3006,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "得": {
+      "x": 3021,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "循": {
+      "x": 3036,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "心": {
+      "x": 3051,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "必": {
+      "x": 3066,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "快": {
+      "x": 3081,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "态": {
+      "x": 3096,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "性": {
+      "x": 3111,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "息": {
+      "x": 3126,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "您": {
+      "x": 3141,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "悬": {
+      "x": 3156,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "感": {
+      "x": 3171,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "成": {
+      "x": 3186,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "或": {
+      "x": 3201,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "手": {
+      "x": 3216,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "打": {
+      "x": 3231,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "扩": {
+      "x": 3246,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "把": {
+      "x": 3261,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "折": {
+      "x": 3276,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "拉": {
+      "x": 3291,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "拖": {
+      "x": 3306,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "择": {
+      "x": 3321,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "拼": {
+      "x": 3336,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "持": {
+      "x": 3351,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "指": {
+      "x": 3366,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "按": {
+      "x": 3381,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "换": {
+      "x": 3396,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "据": {
+      "x": 3411,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "捷": {
+      "x": 3426,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "排": {
+      "x": 3441,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "接": {
+      "x": 3456,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "控": {
+      "x": 3471,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "推": {
+      "x": 3486,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "描": {
+      "x": 3501,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "提": {
+      "x": 3516,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "插": {
+      "x": 3531,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "摆": {
+      "x": 3546,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "摸": {
+      "x": 3561,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "播": {
+      "x": 3576,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "操": {
+      "x": 3591,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "支": {
+      "x": 3606,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "改": {
+      "x": 3621,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "放": {
+      "x": 3636,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "效": {
+      "x": 3651,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "数": {
+      "x": 3666,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "文": {
+      "x": 3681,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "斜": {
+      "x": 3696,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "新": {
+      "x": 3711,
+      "y": 1,
+      "w": 13,
+      "h": 15,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "方": {
+      "x": 3726,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "旋": {
+      "x": 3741,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "无": {
+      "x": 3756,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "时": {
+      "x": 3771,
+      "y": 1,
+      "w": 12,
+      "h": 13,
+      "bearingX": 0,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "明": {
+      "x": 3785,
+      "y": 1,
+      "w": 12,
+      "h": 13,
+      "bearingX": 0,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "是": {
+      "x": 3799,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "显": {
+      "x": 3814,
+      "y": 1,
+      "w": 13,
+      "h": 12,
+      "bearingX": -1,
+      "bearingY": 2,
+      "advance": 13
+    },
+    "景": {
+      "x": 3829,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "更": {
+      "x": 3844,
+      "y": 1,
+      "w": 13,
+      "h": 12,
+      "bearingX": -1,
+      "bearingY": 2,
+      "advance": 13
+    },
+    "最": {
+      "x": 3859,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "有": {
+      "x": 3874,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "本": {
+      "x": 3889,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "机": {
+      "x": 3904,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "条": {
+      "x": 3919,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "来": {
+      "x": 3934,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "板": {
+      "x": 3949,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "果": {
+      "x": 3964,
+      "y": 1,
+      "w": 13,
+      "h": 12,
+      "bearingX": -1,
+      "bearingY": 2,
+      "advance": 13
+    },
+    "染": {
+      "x": 3979,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "柔": {
+      "x": 3994,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "查": {
+      "x": 4009,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "标": {
+      "x": 4024,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "栏": {
+      "x": 4039,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "树": {
+      "x": 4054,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "样": {
+      "x": 4069,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "格": {
+      "x": 4084,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "框": {
+      "x": 4099,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "检": {
+      "x": 4114,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "模": {
+      "x": 4129,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "次": {
+      "x": 4144,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "欢": {
+      "x": 4159,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "止": {
+      "x": 4174,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "正": {
+      "x": 4189,
+      "y": 1,
+      "w": 13,
+      "h": 12,
+      "bearingX": -1,
+      "bearingY": 2,
+      "advance": 13
+    },
+    "此": {
+      "x": 4204,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "步": {
+      "x": 4219,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "每": {
+      "x": 4234,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "比": {
+      "x": 4249,
+      "y": 1,
+      "w": 12,
+      "h": 13,
+      "bearingX": 0,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "水": {
+      "x": 4263,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "求": {
+      "x": 4278,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "法": {
+      "x": 4293,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "注": {
+      "x": 4308,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "测": {
+      "x": 4323,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "浮": {
+      "x": 4338,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "渲": {
+      "x": 4353,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "源": {
+      "x": 4368,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "溢": {
+      "x": 4383,
+      "y": 1,
+      "w": 13,
+      "h": 12,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "滑": {
+      "x": 4398,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "滚": {
+      "x": 4413,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "滤": {
+      "x": 4428,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "点": {
+      "x": 4443,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "热": {
+      "x": 4458,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "然": {
+      "x": 4473,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "片": {
+      "x": 4488,
+      "y": 1,
+      "w": 12,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "版": {
+      "x": 4502,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "状": {
+      "x": 4517,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "率": {
+      "x": 4532,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "环": {
+      "x": 4547,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "理": {
+      "x": 4562,
+      "y": 1,
+      "w": 13,
+      "h": 12,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "用": {
+      "x": 4577,
+      "y": 1,
+      "w": 12,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "由": {
+      "x": 4591,
+      "y": 1,
+      "w": 11,
+      "h": 13,
+      "bearingX": 0,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "画": {
+      "x": 4604,
+      "y": 1,
+      "w": 12,
+      "h": 13,
+      "bearingX": 0,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "界": {
+      "x": 4618,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "留": {
+      "x": 4633,
+      "y": 1,
+      "w": 12,
+      "h": 14,
+      "bearingX": 0,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "白": {
+      "x": 4647,
+      "y": 1,
+      "w": 11,
+      "h": 14,
+      "bearingX": 0,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "的": {
+      "x": 4660,
+      "y": 1,
+      "w": 12,
+      "h": 13,
+      "bearingX": 0,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "皮": {
+      "x": 4674,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "盒": {
+      "x": 4689,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "盘": {
+      "x": 4704,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "目": {
+      "x": 4719,
+      "y": 1,
+      "w": 11,
+      "h": 13,
+      "bearingX": 0,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "直": {
+      "x": 4732,
+      "y": 1,
+      "w": 13,
+      "h": 12,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "相": {
+      "x": 4747,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "看": {
+      "x": 4762,
+      "y": 1,
+      "w": 13,
+      "h": 15,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "着": {
+      "x": 4777,
+      "y": 1,
+      "w": 13,
+      "h": 15,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "码": {
+      "x": 4792,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "确": {
+      "x": 4807,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "示": {
+      "x": 4822,
+      "y": 1,
+      "w": 13,
+      "h": 12,
+      "bearingX": -1,
+      "bearingY": 2,
+      "advance": 13
+    },
+    "称": {
+      "x": 4837,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "移": {
+      "x": 4852,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "空": {
+      "x": 4867,
+      "y": 1,
+      "w": 13,
+      "h": 12,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "穿": {
+      "x": 4882,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "窗": {
+      "x": 4897,
+      "y": 1,
+      "w": 13,
+      "h": 15,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "立": {
+      "x": 4912,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "符": {
+      "x": 4927,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "第": {
+      "x": 4942,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "等": {
+      "x": 4957,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "签": {
+      "x": 4972,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "箭": {
+      "x": 4987,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "类": {
+      "x": 5002,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "粗": {
+      "x": 5017,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "系": {
+      "x": 5032,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "索": {
+      "x": 5047,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "级": {
+      "x": 5062,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "纹": {
+      "x": 5077,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "线": {
+      "x": 5092,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "组": {
+      "x": 5107,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "细": {
+      "x": 5122,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "终": {
+      "x": 5137,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "结": {
+      "x": 5152,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "续": {
+      "x": 5167,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "缀": {
+      "x": 5182,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "缓": {
+      "x": 5197,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "编": {
+      "x": 5212,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "缘": {
+      "x": 5227,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "缩": {
+      "x": 5242,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "罩": {
+      "x": 5257,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "置": {
+      "x": 5272,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "翻": {
+      "x": 5287,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "考": {
+      "x": 5302,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "者": {
+      "x": 5317,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "耐": {
+      "x": 5332,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "肤": {
+      "x": 5347,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "背": {
+      "x": 5362,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "能": {
+      "x": 5377,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "自": {
+      "x": 5392,
+      "y": 1,
+      "w": 11,
+      "h": 13,
+      "bearingX": 0,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "航": {
+      "x": 5405,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "色": {
+      "x": 5420,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "荐": {
+      "x": 5435,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "菜": {
+      "x": 5450,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "虚": {
+      "x": 5465,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "行": {
+      "x": 5480,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "表": {
+      "x": 5495,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "被": {
+      "x": 5510,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "装": {
+      "x": 5525,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "要": {
+      "x": 5540,
+      "y": 1,
+      "w": 13,
+      "h": 12,
+      "bearingX": -1,
+      "bearingY": 2,
+      "advance": 13
+    },
+    "见": {
+      "x": 5555,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "视": {
+      "x": 5570,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "角": {
+      "x": 5585,
+      "y": 1,
+      "w": 12,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "触": {
+      "x": 5599,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "言": {
+      "x": 5614,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "计": {
+      "x": 5629,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "认": {
+      "x": 5644,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "记": {
+      "x": 5659,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "设": {
+      "x": 5674,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "试": {
+      "x": 5689,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "该": {
+      "x": 5704,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "语": {
+      "x": 5719,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "说": {
+      "x": 5734,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "请": {
+      "x": 5749,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "谢": {
+      "x": 5764,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "质": {
+      "x": 5779,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "购": {
+      "x": 5794,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "资": {
+      "x": 5809,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "起": {
+      "x": 5824,
+      "y": 1,
+      "w": 13,
+      "h": 15,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "距": {
+      "x": 5839,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "路": {
+      "x": 5854,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "转": {
+      "x": 5869,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "轴": {
+      "x": 5884,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "载": {
+      "x": 5899,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "辑": {
+      "x": 5914,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "输": {
+      "x": 5929,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "辨": {
+      "x": 5944,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "边": {
+      "x": 5959,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "迎": {
+      "x": 5974,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "近": {
+      "x": 5989,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "这": {
+      "x": 6004,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "进": {
+      "x": 6019,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "连": {
+      "x": 6034,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "迟": {
+      "x": 6049,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "述": {
+      "x": 6064,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "退": {
+      "x": 6079,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "适": {
+      "x": 6094,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "选": {
+      "x": 6109,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "透": {
+      "x": 6124,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "逗": {
+      "x": 6139,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "遮": {
+      "x": 6154,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "部": {
+      "x": 6169,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "都": {
+      "x": 6184,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "配": {
+      "x": 6199,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "采": {
+      "x": 6214,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "里": {
+      "x": 6229,
+      "y": 1,
+      "w": 13,
+      "h": 12,
+      "bearingX": -1,
+      "bearingY": 2,
+      "advance": 13
+    },
+    "重": {
+      "x": 6244,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "量": {
+      "x": 6259,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "钮": {
+      "x": 6274,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "链": {
+      "x": 6289,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "锚": {
+      "x": 6304,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "键": {
+      "x": 6319,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "镜": {
+      "x": 6334,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "长": {
+      "x": 6349,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "闭": {
+      "x": 6364,
+      "y": 1,
+      "w": 11,
+      "h": 14,
+      "bearingX": 0,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "间": {
+      "x": 6377,
+      "y": 1,
+      "w": 11,
+      "h": 14,
+      "bearingX": 0,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "限": {
+      "x": 6390,
+      "y": 1,
+      "w": 12,
+      "h": 13,
+      "bearingX": 0,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "除": {
+      "x": 6404,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "隔": {
+      "x": 6419,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "集": {
+      "x": 6434,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "震": {
+      "x": 6449,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "面": {
+      "x": 6464,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "音": {
+      "x": 6479,
+      "y": 1,
+      "w": 13,
+      "h": 15,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "页": {
+      "x": 6494,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "顶": {
+      "x": 6509,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "项": {
+      "x": 6524,
+      "y": 1,
+      "w": 13,
+      "h": 12,
+      "bearingX": -1,
+      "bearingY": 2,
+      "advance": 13
+    },
+    "顺": {
+      "x": 6539,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "须": {
+      "x": 6554,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "频": {
+      "x": 6569,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "题": {
+      "x": 6584,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "颜": {
+      "x": 6599,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "饱": {
+      "x": 6614,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "首": {
+      "x": 6629,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "高": {
+      "x": 6644,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "默": {
+      "x": 6659,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "鼠": {
+      "x": 6674,
+      "y": 1,
+      "w": 12,
+      "h": 13,
+      "bearingX": 0,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "齐": {
+      "x": 6688,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": -1,
+      "bearingY": 0,
+      "advance": 13
+    },
+    "！": {
+      "x": 6703,
+      "y": 1,
+      "w": 4,
+      "h": 11,
+      "bearingX": 1,
+      "bearingY": 2,
+      "advance": 13
+    },
+    "（": {
+      "x": 6709,
+      "y": 1,
+      "w": 5,
+      "h": 13,
+      "bearingX": 7,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "）": {
+      "x": 6716,
+      "y": 1,
+      "w": 5,
+      "h": 13,
+      "bearingX": -1,
+      "bearingY": 1,
+      "advance": 13
+    },
+    "，": {
+      "x": 6723,
+      "y": 1,
+      "w": 5,
+      "h": 6,
+      "bearingX": 0,
+      "bearingY": 9,
+      "advance": 13
+    },
+    "：": {
+      "x": 6730,
+      "y": 1,
+      "w": 3,
+      "h": 9,
+      "bearingX": 1,
+      "bearingY": 4,
+      "advance": 13
+    },
+    "？": {
+      "x": 6735,
+      "y": 1,
+      "w": 7,
+      "h": 11,
+      "bearingX": -1,
+      "bearingY": 2,
+      "advance": 13
+    }
+  }
+}

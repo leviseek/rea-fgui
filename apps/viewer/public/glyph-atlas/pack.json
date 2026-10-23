@@ -1,0 +1,16 @@
+{
+  "source": "C:/Temp/glyph-atlas-full",
+  "sizes": [
+    "12",
+    "16",
+    "12|bold",
+    "16|bold"
+  ],
+  "glyphCounts": {
+    "12": 484,
+    "16": 484,
+    "12|bold": 484,
+    "16|bold": 484
+  },
+  "charsetCount": null
+}

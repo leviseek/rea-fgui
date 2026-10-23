@@ -21,7 +21,8 @@ const compCache = new Map<string, Promise<Comp | null>>()
 // 渲染序号：组件切换时旧 render 可能还停在 await 图片加载，必须让它放弃后续绘制
 let renderSeq = 0
 
-// 官方 glyph atlas 原型：?atlas=<index.json | atlas-12.json>
+// 官方 glyph atlas：默认加载 /glyph-atlas/index.json；
+// ?atlas=<index.json | atlas-12.json> 可覆盖，?atlas=off 可禁用。
 type AtlasGlyph = { x: number; y: number; w: number; h: number; bearingX: number; bearingY: number; advance: number }
 type AtlasData = { fontSize: number; bold?: boolean; lineHeight: number; image: string; glyphs: Record<string, AtlasGlyph> }
 type AtlasIndex = {
@@ -31,7 +32,9 @@ type AtlasIndex = {
   fontSize?: number
   bold?: boolean
 }
-const atlasParam = new URLSearchParams(location.search).get('atlas')
+const atlasQuery = new URLSearchParams(location.search).get('atlas')
+const atlasOff = atlasQuery === '0' || atlasQuery === 'off'
+const atlasParam = atlasOff ? null : (atlasQuery ?? '/glyph-atlas/index.json')
 const atlasDebug = new URLSearchParams(location.search).has('atlasDebug')
 const atlasByKey = new Map<string, AtlasData>()
 const atlasImageByKey = new Map<string, HTMLImageElement>()
@@ -382,12 +385,12 @@ function drawAtlasText(
 
   const gutter = 2
   const total = chars.reduce((s, ch) => s + data.glyphs[ch].advance, 0)
-  if (atlasDebug) (window as any).__atlasDebug = { key, text, hit: true, total }
+  if (atlasDebug) (window as any).__atlasDebug = { key, text, hit: true, total, x, y, w, vOff }
   let pen =
     a.align === 'center'
-      ? x + w / 2 - total / 2
+      ? Math.trunc(x + w / 2 - total / 2)
       : a.align === 'right'
-        ? x + w - gutter - total
+        ? Math.trunc(x + w - gutter - total)
         : x + gutter
   ctx.save()
   ctx.globalAlpha *= spec.alpha

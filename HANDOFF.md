@@ -33,12 +33,12 @@ refs/official/     官方渲染黄金截图（含 Probe__S* 文字度量夹具�
 | P0 | 590 个真实 XML 解析→写回**字节一致**；官方 HelloWorld Lua 插件零改动跑通 | `docs/p0-report.md` |
 | P1 | MCP 8 工具，读/改/批量/校验/结构编辑；事务回滚；0.3s 全流程 | `docs/p1-report.md` |
 | P2 | Vue 只读视图 + 画布 + 界面内写入（CDP 实测写盘） | `docs/p2-report.md` |
-| P3 | 发布包对照 **0 错误**（454 切片全部在界内）；像素基线跑通，6 组件 0.0%–10.7%（3 个 0.000%） | `docs/p3-baseline-report.md` |
+| P3 | 发布包对照 **0 错误**（454 切片全部在界内）；官方 glyph atlas 默认接入后 6 组件 0.0%–7.0%（4 个 0.000%） | `docs/p3-baseline-report.md` |
 
 当前像素水位（基线工程已重置，两侧同源；空 graph + 设计态描边 Shape 清理后）：
 
 ```
-Button 8.1%（仅文字） · Checkbox 10.7%（仅文字）
+Button 0.0%（atlas 命中） · Checkbox 7.0%（Latin 字形 AA 残差）
 WindowFrame 0.0% · ProgressBar 0.0% · ComboBox 0.0%
 MainView 0.5%（嵌套语义已接；剩余为官方隐藏 logItem 鬼影 + toolbar AA）
 ```
@@ -187,8 +187,10 @@ python scripts/text_metrics.py refs/official refs/text-ours
    `size4()` + `ctx.translate(x,y)`。随后清理了官方抓图里的空 graph 占位和设计态描边 Shape
    （规则见 [p3-baseline-report.md §十八](docs/p3-baseline-report.md)），WindowFrame/ProgressBar/
    ComboBox 均已 0.000%；
-3. **文字残差是最后一块**：Button 8.1%、Checkbox 10.7% 都只剩文字字形。官方 glyph atlas 已验证
-   0.000%，下一步做生产接入（按字号/字重加载、缺字回退），不要再在字体族/WebGPU 上绕路；
+3. **文字残差**：官方 glyph atlas 已默认接入 `/glyph-atlas/index.json`（`install_atlas.mjs` 安装
+   484 字包，`?atlas=off` 可回退）。Button/WindowFrame/ProgressBar/ComboBox 已 0.000%；
+   Checkbox 仍有 7.0%，atlas 命中但 Latin `Title` 边缘 alpha 与 Grid12 烘焙 mask 不一致，
+   需按工程字体单独烘 Latin（或该字体族回退 Canvas），不要再在字体族/WebGPU 上绕路；
 4. **MainView 0.5%**：toolbar 的跨包组件、extension 配对、relation 布局、loader/`ui://` 已修；
    剩余差异来自官方抓图把隐藏的 `logItem` 也抓进来（左下 `text`）以及 toolbar 图标 AA。
    下一步抓图排除隐藏对象，再谈像素级 toolbar 对齐；

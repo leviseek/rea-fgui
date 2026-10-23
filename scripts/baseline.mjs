@@ -69,6 +69,13 @@ for (const item of items) {
 
 if (refdir) {
   const refRoot = resolve(refdir)
+  // 防回归：官方参考图里不应再有编辑器虚线导引（12px 周期）。
+  const guide = spawnSync('python', [resolve('scripts/guide_check.py'), refRoot], { stdio: 'inherit' })
+  if (guide.error) {
+    console.error(`guide_check 启动失败：${guide.error.message}`)
+    process.exit(1)
+  }
+  if (guide.status !== 0) process.exit(1)
   let pass = 0
   let fail = 0
   let missing = 0

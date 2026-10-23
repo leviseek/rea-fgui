@@ -15,7 +15,8 @@ Builder__MainView.png
 
 1. 把 `tools/editor-capture/` 复制到目标工程的 `plugins/rea-capture/`；
 2. `FairyGUI-Editor.exe "C:\path\to\project\xxx.fairy"` 打开工程，插件自动逐组件抓 `doc.content`；
-3. 插件会把 `type=empty` 的 graph 设计占位（虚线框/「Graph」标签）临时移出显示列表，截完恢复；
+3. 插件会移出 `type=empty` 的 graph 设计占位（虚线框/「Graph」标签），并隐藏包装容器里
+   `index >= 1` 的 `FairyGUI.Shape` 设计态描边（保留第 0 个子节点），截完先恢复 Shape、再恢复 graph；
 4. 产物写到 `C:/Temp/fgui-official/<包>__<组件>.png`，复制到本目录，然后跑：
 
 ```bash

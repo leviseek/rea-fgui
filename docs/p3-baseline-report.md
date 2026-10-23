@@ -300,17 +300,16 @@ REA 对编辑器安装目录的静态分析（`rea analyze`）识别出 `Streami
 ### 主基线变化
 
 ```
-Basic__Button       15.9% → 14.1%
-Basic__Checkbox     19.7% → 12.9%
-Basic__WindowFrame  11.8% →  1.1%（清理空 graph 设计占位后）
-Basic__ProgressBar   3.0% →  0.0%   （逐像素完全一致）
-Basic__ComboBox      6.8% →  4.3%
-Builder__MainView    9.8% →  1.9%   （清理 holder 空 graph；toolbar 嵌套渲染仍未对齐，见 §十七）
+Basic__Button        14.1% →  8.1%（设计态装饰筛选后，仅剩文字）
+Basic__Checkbox      12.9% → 10.7%（设计态装饰筛选后，仅剩文字）
+Basic__WindowFrame    1.1% →  0.0%（逐像素完全一致）
+Basic__ProgressBar    0.0% →  0.0%（逐像素完全一致）
+Basic__ComboBox       4.3% →  0.0%（逐像素完全一致）
+Builder__MainView     1.9% →  0.5%（toolbar 嵌套组件渲染已修）
 ```
 
-Checkbox 的拉丁标题 ink bbox 已与官方完全一致，剩余差异是左侧勾选框的九宫格边缘。
-Button 的剩余差异主要不是位置：CJK「确定」官方 ink 宽 23、我方 25，属 Canvas 与 Unity 的 CJK
-字形光栅化/字体回退差异；文字行框位置已对齐（dy=0）。
+Button/Checkbox 的剩余差异现在**只剩文字字形**：中文「确定」及标题的 Canvas 光栅化与 Unity 不一致，
+不是布局/九宫格/设计态装饰。
 
 ### 复现
 
@@ -348,8 +347,7 @@ viewer 的 `default` 分支把它们当成未知组件，在 `(0,0)` 画了 `20�
 
 - `text`/`graph` 之外的 `component` 现在递归加载并渲染子组件（带循环栈 + JSON 缓存）；
   MainView 9.77% → 2.185%（`--canvas-data` 直接取 canvas，去掉了 page 截图里 viewer 侧栏的叠影；
-  8.80% 那版是 page 截图污染），但官方 MainView 参考图本身只有顶部一条不透明，绝大多数区域透明，
-  说明 `doc.content` 抓图对多控制器/嵌套组件并不完整，MainView 的 diff 暂不作为质量指标。
+  8.80% 那版是 page 截图污染）。后续 §十八 清理设计态装饰、并修 toolbar 嵌套语义后到 0.509%；
 - SVG 元素没有 `size` 时，用 `package.xml` 的 `width/height`（如 ComboBox 箭头 12×12），
   不再用 SVG 的 128×128 固有尺寸；ComboBox 6.3% → 4.3%。
 - 渲染加串行队列 + 渲染序号，避免组件切换时两次异步 `render()` 叠画。
@@ -370,20 +368,66 @@ Basic__Button / Checkbox / ComboBox  不变（本来就没有空 graph）
 ```
 
 Button 顶部/底部的边框是 9grid 图片本身，不是虚线；此前把它当成 chrome 是误判。
-WindowFrame 剩下的 1.1% 主要是图片边缘和 1px 边框 AA。
+WindowFrame 加上设计态装饰筛选后已到 0.000%。
 
-**MainView 参考图也不再是“不完整”的**：清理后官方图就是 1200×800 透明主体 + 顶部 toolbar +
-左下 `text` 占位。viewer 目前把 toolbar 的嵌套组件渲染成文字/SVG 占位，且整图填了背景色；
-1.876% 是 `imgdiff --bg 202020` 把官方透明区域合成成同色后得到的，不能当质量指标。
-下一步应先修 toolbar 的嵌套组件与图标渲染，而不是追 MainView 的 diff。
+**MainView 参考图不是“不完整”的**：清理 graph 后官方图就是 1200×800 透明主体 + 顶部 toolbar +
+左下 `text` 占位。随后本轮又补了设计态装饰筛选（见 §十八），并修完 toolbar 的嵌套组件语义；
+MainView 从 1.876% 降到 0.509%。剩余差异是官方抓图把隐藏的 `logItem` 也抓进来产生的鬼影
+（左下 `text`）以及 toolbar 图标的 AA，不是大块语义缺失。
 
 ### 当前结论
 
-- 渲染层已修掉四类真实缺陷：9grid 未切片、非显示元素占位框、9grid 忽略 xy、空 graph 设计占位混入参考图。
-- 文字行框 17/17 `dy=0`；ProgressBar 0.000%；WindowFrame 1.077%。
-- Button/Checkbox 的剩余差异主要是字体光栅化；ComboBox 剩余是箭头 AA；
-  MainView 受 toolbar 嵌套渲染影响，暂不追像素。
+- 渲染层已修掉五类真实缺陷：9grid 未切片、非显示元素占位框、9grid 忽略 xy、空 graph 设计占位、
+  设计态描边 Shape 混入参考图。
+- 文字行框 17/17 `dy=0`；ProgressBar/WindowFrame/ComboBox 0.000%；Button 8.1%、Checkbox 10.7%
+  只剩文字光栅化；MainView 0.509%。
 - 字形级实测见 [p3-text-rasterization.md](p3-text-rasterization.md)：Canvas 差 38–56%，
   FreeType 候选 33–48%；下一步做 FreeType glyph atlas，而不是先重写 WebGPU 渲染器。
 - **官方 glyph atlas 原型已验证**：Probe S12 的 L/M/C/R/B 五个变体全部 0.000%
   （[p3-glyph-atlas-prototype.md](p3-glyph-atlas-prototype.md)），证明文字逐像素一致可以不换 WebGPU。
+
+---
+
+## 十八、设计态装饰筛选规则
+
+官方 `doc.content` 是**编辑器设计视图**，除真实控件外还带两类只属于设计期的装饰：
+
+1. **空 graph 占位**：`<graph type="empty">`（或既无可见 fill、也无 `lineSize>0` 描边）在运行时
+   不产生像素；设计视图却给它画虚线框 + 「Graph」标签。处理：截图前把该 `FGraph` 的
+   `displayObject` 从父容器移除（记下 parent/index），截完按原位置放回。
+2. **包装容器里的描边 Shape**：编辑器为每个可编辑对象套 `FairyEditor.FDisplayObject`，
+   其第 0 个子节点是内容；`index >= 1` 的 `FairyGUI.Shape` 是设计态描边。
+   处理：只隐藏 index ≥ 1 的 Shape，`index 0` 绝对不能动——运行时 graph 本身就是 Shape。
+
+**反例（必须记住）**：如果无脑隐藏所有 `FairyGUI.Shape`，`ComboBox` 的真实 rect graph 也会被
+藏掉，diff 从 4.30% 直接飙到 **99.30%**。所以第 0 个子节点必须保留。
+
+`shoot()` 的正确顺序：
+
+```text
+hide_blank_graphs → hide_deco_shapes → CaptureCamera.Capture
+→ 先 restore_deco_shapes，再 restore_graphs（两步都包 pcall）
+```
+
+**死路**：试过清 `FGraph.auxline1` / `auxline2`（编辑器辅助导引线属性），抓图逐像素不变，
+不要在这条路上继续花时间；必须从显示列表移除/隐藏对象本身。
+
+重置基线并重抓后（`scripts/baseline_project.mjs` + 插件抓图），设计态装饰计数：
+
+```
+deco shapes hidden: WindowFrame 1 / ComboBox 1 / Button 1 / Checkbox 1 / ProgressBar 0
+```
+
+注意：本仓库已把两个空 graph 的 displayObject 移除，因此 WindowFrame 的「空 graph 占位」
+为 2（`dragArea`、`contentArea`）；`deco shapes` 计数是另一条独立规则，不要求等于旧任务单的 3。
+
+六张参考图的防回归断言：`scripts/guide_check.py` 扫描 12px 周期虚线（2–5px 实 / 5–9px 空），
+`baseline.mjs --refdir` 开头会先跑它；当前 28 张参考图检出 **0 条**。
+
+**下一步两条主线**：
+
+- 文字残差 → **官方 glyph atlas**（已验证 0.000%，见 `docs/p3-glyph-atlas-prototype.md`）；
+  下一步是生产接入（按字号/字重加载 atlas、缺字回退）。
+- MainView 残差 → **嵌套组件语义**已在本仓库接入（跨包 `pkg` id→name、extension 配对、
+  relation 布局、loader 原生尺寸、`ui://` 解析）；剩余 0.509% 来自官方抓图把隐藏的 `logItem`
+  也画出来 + toolbar 图标 AA。下一步是让抓图排除隐藏对象，再谈像素级 toolbar 对齐。

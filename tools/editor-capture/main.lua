@@ -235,6 +235,46 @@ local function restore_graphs(hidden)
     end
 end
 
+-- 编辑器给每个可编辑对象套一个 FDisplayObject 包装容器：第 0 个子节点是内容，
+-- index>=1 的 FairyGUI.Shape 是设计态描边（虚线）。index 0 必须保留——运行时
+-- graph 本身就是 Shape，无脑隐藏全部 Shape 会把 ComboBox 的真实图形也藏掉。
+local function hide_deco_shapes(node, depth, hidden)
+    if node == nil or depth > 12 then return end
+    local n = child_count(node)
+
+    local t = type_name(node)
+    if t == "FairyEditor.FDisplayObject" and n > 0 then
+        local wrap = nil
+        pcall(function() wrap = node:GetChildAt(0) end)
+        if wrap ~= nil then
+            local wn = child_count(wrap)
+            for i = wn - 1, 1, -1 do
+                local ch = nil
+                pcall(function() ch = wrap:GetChildAt(i) end)
+                if ch ~= nil and type_name(ch) == "FairyGUI.Shape" then
+                    local vis = true
+                    local okv, v = pcall(function() return ch.visible end)
+                    if okv then vis = v end
+                    pcall(function() ch.visible = false end)
+                    hidden[#hidden + 1] = { obj = ch, vis = vis }
+                end
+            end
+        end
+    end
+
+    for i = n - 1, 0, -1 do
+        local ch = nil
+        pcall(function() ch = node:GetChildAt(i) end)
+        if ch ~= nil then hide_deco_shapes(ch, depth + 1, hidden) end
+    end
+end
+
+local function restore_deco_shapes(hidden)
+    for i = #hidden, 1, -1 do
+        pcall(function() hidden[i].obj.visible = hidden[i].vis end)
+    end
+end
+
 
 local function shoot(item, doc)
     local c = doc.content
@@ -245,6 +285,10 @@ local function shoot(item, doc)
     local hidden = {}
     hide_blank_graphs(c, hidden, 0)
     w(string.format("  blank graphs hidden: %d", #hidden))
+
+    local deco = {}
+    hide_deco_shapes(c.displayObject, 0, deco)
+    w(string.format("  deco shapes hidden: %d", #deco))
 
     local width = math.max(1, math.floor(c.width))
     local height = math.max(1, math.floor(c.height))
@@ -276,7 +320,8 @@ local function shoot(item, doc)
             CS.UnityEngine.RenderTexture.ReleaseTemporary(tex)
         end)
     end)
-    restore_graphs(hidden)
+    pcall(restore_deco_shapes, deco)
+    pcall(restore_graphs, hidden)
     if not ok then error(err) end
 end
 

@@ -189,8 +189,10 @@ python scripts/text_metrics.py refs/official refs/text-ours
    ComboBox 均已 0.000%；
 3. **文字残差**：官方 glyph atlas 已默认接入 `/glyph-atlas/index.json`（`install_atlas.mjs` 安装
    484 字包，`?atlas=off` 可回退）。Button/WindowFrame/ProgressBar/ComboBox 已 0.000%；
-   Checkbox 仍有 7.0%，atlas 命中但 Latin `Title` 边缘 alpha 与 Grid12 烘焙 mask 不一致，
-   需按工程字体单独烘 Latin（或该字体族回退 Canvas），不要再在字体族/WebGPU 上绕路；
+   Checkbox 仍有 7.0%，atlas 已命中、文字 bbox 与官方完全相同，差异只在边缘覆盖率：
+   官方 T 竖笔 alpha `30`、我方 `67`，横笔 `104`/`125`，实心 `255`/`255`。
+   当前 mask 在低/中覆盖率处系统性偏亮，下一步先标定 `glyph_bake.py` 的 coverage/AA，
+   再考虑按工程字体单独烘 Latin；不要在字体族/WebGPU 上绕路；
 4. **MainView 0.5%**：toolbar 的跨包组件、extension 配对、relation 布局、loader/`ui://` 已修；
    剩余差异来自官方抓图把隐藏的 `logItem` 也抓进来（左下 `text`）以及 toolbar 图标 AA。
    下一步抓图排除隐藏对象，再谈像素级 toolbar 对齐；

@@ -192,10 +192,13 @@ node scripts/install_atlas.mjs --from C:/Temp/glyph-atlas-full \
 | Basic/Checkbox | **7.046%**（Latin `Title`，见下） |
 
 Button 的 `确定` 已像素一致，证明 CJK + 居中 pen 取整正确。Checkbox 的 `Title`
-仍差 7.0%，但 atlas 命中（`?atlasDebug` 显示 `key=12, hit=true`），差异集中在
-Latin 字形边缘：官方 Checkbox 的 T 边缘 alpha（如 104/255）低于 Grid12 烘出的
-mask（125/255）。这更像该工程 Latin 字形的 rasterizer/字体与烘焙探针工程不完全一致，
-而不是位置或 tint 问题；下一步应按工程字体单独烘 Latin，或对该字体族回退 Canvas。
+仍差 7.0%，但 atlas 命中（`?atlasDebug` 显示 `key=12, hit=true`）。逐像素核对后：
+官方与我们的文字 bbox 完全相同（`x=18..43, y=4..13`），说明位置、字号、字形轮廓
+都没有偏；差异只在边缘覆盖率——例如 T 的竖笔左缘官方 alpha `30`、我方 `67`，
+横笔边缘官方 `104`、我方 `125`，而实心像素两边都是 `255`。也就是说当前 atlas
+mask 在低/中覆盖率处系统性偏亮，而不是“字体族选错”或 tint 错。下一步应先标定
+`glyph_bake.py` 的 coverage 提取/AA 曲线，再决定是否按工程字体单独烘 Latin；
+不要继续在字体族或 WebGPU 上绕路。
 
 ## 生产化还差什么
 

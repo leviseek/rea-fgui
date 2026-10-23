@@ -3,7 +3,7 @@
  * 用法：node scripts/capture_stage.mjs --out shot.png [--url "..."] [--port 9224]
  */
 import { spawn } from 'node:child_process'
-import { writeFileSync } from 'node:fs'
+import { writeFileSync, readFileSync, existsSync } from 'node:fs'
 
 const args = process.argv.slice(2)
 const opt = (name, fallback) => {
@@ -12,19 +12,32 @@ const opt = (name, fallback) => {
 }
 
 const CHROME = opt('chrome', 'C:/Program Files/Google/Chrome/Application/chrome.exe')
-const PORT = Number(opt('port', '9224'))
+let PORT = 0 // 由 Chrome 自己分配，避免撞上本机其它服务
 const OUT = opt('out', 'C:/Temp/stage.png')
 const URL = opt('url', 'http://127.0.0.1:7879/?package=Basic&component=Button.xml')
 const SELECTOR = opt('selector', 'canvas')
 const READY = opt('ready', '')
-const PROFILE = `C:/Temp/fgui-cdp-capture-${PORT}`
+const KEY = opt('key', '')
+const PROFILE = `C:/Temp/fgui-cdp-capture-${PORT}-${Date.now()}`
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+async function waitPort() {
+  const file = `${PROFILE}/DevToolsActivePort`
+  for (let i = 0; i < 100; i++) {
+    if (existsSync(file)) {
+      const first = readFileSync(file, 'utf8').split(String.fromCharCode(10))[0].trim()
+      if (first) return Number(first)
+    }
+    await sleep(100)
+  }
+  throw new Error('chrome devtools port not advertised')
+}
 
 async function target() {
   for (let i = 0; i < 40; i++) {
     try {
-      const res = await fetch(`http://127.0.0.1:${PORT}/json/list`)
+      const res = await fetch(`http://127.0.0.1:${PORT}/json/list`, { signal: AbortSignal.timeout(1500) })
       const list = await res.json()
       const page = list.find((t) => t.type === 'page')
       if (page) return page.webSocketDebuggerUrl
@@ -62,13 +75,13 @@ class Cdp {
   }
 }
 
-const chrome = spawn(
+const launch = () => spawn(
   CHROME,
   [
     '--headless=new',
     '--disable-gpu',
     '--no-sandbox',
-    `--remote-debugging-port=${PORT}`,
+    `--remote-debugging-port=0`,
     `--user-data-dir=${PROFILE}`,
     '--window-size=1400,900',
     URL,
@@ -76,7 +89,10 @@ const chrome = spawn(
   { stdio: 'ignore' },
 )
 
+const chrome = launch()
+
 try {
+  PORT = await waitPort()
   const ws = new WebSocket(await target())
   await new Promise((res, rej) => {
     ws.addEventListener('open', res)
@@ -85,8 +101,9 @@ try {
   const cdp = new Cdp(ws)
   await cdp.send('Runtime.enable')
   await cdp.send('Page.enable')
-  // 等画布出现且有尺寸
-  const rect = await cdp.evaluate(`(async () => {
+  await sleep(800)
+  // 等画布出现且有尺寸（页面可能还在导航，重试几次）
+  const rectExpr = `(async () => {
     const sleep = (ms) => new Promise(r => setTimeout(r, ms));
     const ready = ${JSON.stringify(READY)};
     for (let i = 0; i < 80; i++) {
@@ -94,7 +111,8 @@ try {
       const c = document.querySelector(${JSON.stringify(SELECTOR)});
       if (c) {
         const styleW = c.tagName === 'CANVAS' ? parseInt(c.style.width || '0') : c.clientWidth;
-        if (c.tagName !== 'CANVAS' || (c.width > 0 && styleW > 0 && c.dataset.rendered)) {
+        const keyOk = !${JSON.stringify(KEY)} || c.dataset.key === ${JSON.stringify(KEY)};
+        if (c.tagName !== 'CANVAS' || (c.width > 0 && styleW > 0 && c.dataset.rendered && keyOk)) {
           const r = c.getBoundingClientRect();
           return { x: r.x, y: r.y, width: r.width, height: r.height, px: c.width || r.width, py: c.height || r.height };
         }
@@ -102,7 +120,16 @@ try {
       await sleep(100);
     }
     return null;
-  })()`)
+  })()`
+  let rect = null
+  for (let attempt = 0; attempt < 4 && !rect; attempt++) {
+    try {
+      rect = await cdp.evaluate(rectExpr)
+    } catch (e) {
+      if (attempt === 3) throw e
+      await sleep(600)
+    }
+  }
   if (!rect) throw new Error('canvas not found')
   const shot = await cdp.send('Page.captureScreenshot', {
     format: 'png',
@@ -112,6 +139,10 @@ try {
   writeFileSync(OUT, Buffer.from(shot.data, 'base64'))
   console.log(JSON.stringify({ out: OUT, url: URL, css: [rect.width, rect.height], device: [rect.px, rect.py] }))
   ws.close()
+  process.exit(0)
+} catch (e) {
+  console.error(String(e))
+  process.exit(1)
 } finally {
   chrome.kill()
 }

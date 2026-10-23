@@ -77,3 +77,34 @@ node scripts/baseline.mjs --components "Basic/Button.xml" --outdir refs/ours --r
 1. 你截 5–10 张官方截图放 `refs/official/`，跑一次 `baseline.mjs --refdir`，确定真实噪声水位；
 2. 根据 diff 的包围盒定位渲染缺陷（九宫格/文本基线/图集取整），逐个修；
 3. 尺子稳定后再上 PixiJS 重写渲染层与动效时间轴。
+
+
+---
+
+## 六、官方截图怎么来的（已跑通）
+
+**关键发现**：`-batchmode` 是**专业版功能**（实测 `UserActionException: This feature is only avaliable in professional FairyGUI-Editor`），
+`-script` 也不生效；但**把 `.fairy` 路径作为唯一参数**传给 exe（等价双击工程）能直接打开工程，
+随后项目插件自动加载 —— 全程进程内，无 OS 输入合成。
+
+`tools/editor-capture/`（插件）在工程打开后：建对象 → 挂 GRoot（移出可视区）→ 等 0.4s →
+`FairyGUI.CaptureCamera` 渲染 → `EncodeToPNG` → 退出。
+
+产出 `refs/official/` 6 张（Basic/Button、Checkbox、WindowFrame、ProgressBar、ComboBox，Builder/MainView）。
+
+## 七、首轮 diff（真实缺陷）
+
+```
+Basic__Button       84.7% → 19.5%   （修掉 gearDisplay 后）
+Basic__Checkbox     84.2%
+Basic__WindowFrame  11.4%
+Basic__ProgressBar   3.0%
+Basic__ComboBox      2.5%
+Builder__MainView   99.9%
+```
+
+已修：**渲染器忽略 `gearDisplay`** —— 按控制器选中页过滤后，Button 从「同时画出 up/down 两张底图」
+变成只剩 up 一张，diff 84.7% → 19.5%。实现放在 `fgui-model`（`gear_hidden`），MCP/HTTP/渲染三处共用。
+
+待查：Checkbox（疑似同一类控制器/子组件问题）、MainView（100% 但尺寸已一致，属整图偏移或整层缺失）、
+文本度量（ProgressBar/ComboBox 的 2–3% 噪声主要在文字区域）。

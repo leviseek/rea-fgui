@@ -39,16 +39,27 @@ const slug = (c) => {
 }
 
 const results = []
+let runIndex = 0
 for (const item of items) {
+  runIndex++
   const [pkg, ...rest] = item.split('/')
   const comp = rest.join('/')
   const out = join(outdir, `${slug(item)}.png`)
-  const url = `${base}/?package=${encodeURIComponent(pkg)}&component=${encodeURIComponent(comp)}&flat=1`
-  const r = spawnSync(
+  const url = `${base}/?package=${encodeURIComponent(pkg)}&component=${encodeURIComponent(comp)}&flat=1&scale=1`
+  let r = spawnSync(
     process.execPath,
-    [capture, '--url', url, '--out', out, '--port', String(port)],
+    [capture, '--url', url, '--out', out, '--port', String(port + runIndex), '--key', `${pkg}/${comp}`],
     { encoding: 'utf8' },
   )
+  if (r.status !== 0) {
+    // 端口/单例抖动：换端口重试一次
+    r = spawnSync(
+      process.execPath,
+      [capture, '--url', url, '--out', out, '--port', String(port + 100 + runIndex), '--key', `${pkg}/${comp}`],
+      { encoding: 'utf8' },
+    )
+  }
+  await new Promise((res) => setTimeout(res, 400))
   const ok = r.status === 0 && existsSync(out)
   results.push({ item, out, ok, err: ok ? null : (r.stderr || r.stdout || '').trim().slice(0, 200) })
   console.log(`${ok ? 'ok ' : 'ERR'} ${item} -> ${out}`)

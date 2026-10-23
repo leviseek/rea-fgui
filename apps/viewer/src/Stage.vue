@@ -97,6 +97,7 @@ function drawNineSlice(
 async function drawElement(ctx: CanvasRenderingContext2D, e: Elem) {
   const a = e.attrs
   if (a.visible === 'false') return
+  if (e.gear_hidden) return
   const [x, y] = size(a.xy)
   const [w, h] = size(a.size)
   const alpha = num(a.alpha, 1)
@@ -186,7 +187,8 @@ async function render() {
   const [w, h] = size(props.comp.size)
   const cw = Math.max(w, 1)
   const ch = Math.max(h, 1)
-  const z = Math.min((box.clientWidth - 16) / cw, 300 / ch, 1)
+  const noZoom = new URLSearchParams(location.search).has('scale')
+  const z = noZoom ? 1 : Math.min((box.clientWidth - 16) / cw, 300 / ch, 1)
   zoom.value = z
   const dpr = window.devicePixelRatio || 1
   el.width = Math.round(cw * z * dpr)
@@ -218,6 +220,7 @@ async function render() {
   }
   ctx.restore()
   el.dataset.rendered = String(Date.now())
+  el.dataset.key = `${props.pkg}/${props.comp?.component ?? ''}`
 }
 
 let observer: ResizeObserver | null = null

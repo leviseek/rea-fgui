@@ -124,7 +124,8 @@ cargo run --release --bin publish-check --   --project D:/path/to/project --publ
 node scripts/baseline.mjs --components "Basic/Button.xml,Basic/WindowFrame.xml"   --outdir refs/ours --refdir refs/official
 ```
 
-官方截图规范见 [refs/official/README.md](refs/official/README.md)。
+官方截图：`tools/editor-capture/`（编辑器插件，进程内抓图，无需人工截图）。
+规范见 [refs/official/README.md](refs/official/README.md)。
 
 ## 下一步（P3 渲染）
 

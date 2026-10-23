@@ -26,6 +26,7 @@ export interface Elem {
   name: string
   kind: string
   depth: number
+  gear_hidden?: boolean
   attrs: Record<string, string>
 }
 

@@ -1,0 +1,9 @@
+{
+  "name": "com.rea.capture",
+  "displayName": "REA Capture",
+  "description": "Capture official renders for visual baseline",
+  "version": "0.0.1",
+  "author": { "name": "rea" },
+  "icon": "",
+  "main": "main.lua"
+}

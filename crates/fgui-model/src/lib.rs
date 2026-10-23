@@ -569,11 +569,55 @@ impl Component {
         Ok(find_mut(&mut self.doc.root, key).expect("counted"))
     }
 
+    /// 控制器名 → 当前选中页（selected），缺省视为 "0"
+    pub fn controller_pages(&self) -> BTreeMap<String, String> {
+        let mut map = BTreeMap::new();
+        for c in self.doc.root.elems().filter(|e| e.name == "controller") {
+            let name = c.attr("name").unwrap_or_default().to_string();
+            let selected = c.attr("selected").unwrap_or("0").to_string();
+            if !name.is_empty() {
+                map.insert(name, selected);
+            }
+        }
+        map
+    }
+
+    /// 被 gearDisplay 隐藏的元素 id 集合（控制器当前页不在 pages 里）。
+    pub fn gear_hidden(&self) -> std::collections::HashSet<String> {
+        let pages = self.controller_pages();
+        let mut hidden = std::collections::HashSet::new();
+        fn walk(e: &Element, pages: &BTreeMap<String, String>, hidden: &mut std::collections::HashSet<String>) {
+            let gears: Vec<&Element> = e.elems().filter(|c| c.name == "gearDisplay" || c.name == "gearDisplay2").collect();
+            if !gears.is_empty() {
+                if let Some(id) = e.attr("id") {
+                    let mut visible = true;
+                    for g in gears {
+                        let ctrl = g.attr("controller").unwrap_or("");
+                        let allowed: Vec<&str> = g.attr("pages").unwrap_or("").split(',').collect();
+                        let current = pages.get(ctrl).cloned().unwrap_or_else(|| "0".to_string());
+                        if !allowed.contains(&current.as_str()) {
+                            visible = false;
+                        }
+                    }
+                    if !visible {
+                        hidden.insert(id.to_string());
+                    }
+                }
+            }
+            for c in e.elems() {
+                walk(c, pages, hidden);
+            }
+        }
+        walk(&self.doc.root, &pages, &mut hidden);
+        hidden
+    }
+
     pub fn json(&self) -> serde_json::Value {
+        let hidden = self.gear_hidden();
         let mut out = Vec::new();
         if let Some(dl) = self.doc.root.elems().find(|e| e.name == "displayList") {
             for c in dl.elems() {
-                walk_json(c, 1, &mut out);
+                walk_json(c, 1, &hidden, &mut out);
             }
         }
         serde_json::json!({
@@ -611,16 +655,23 @@ fn walk(e: &Element, depth: usize, out: &mut Vec<ElementInfo>) {
     }
 }
 
-fn walk_json(e: &Element, depth: usize, out: &mut Vec<serde_json::Value>) {
+fn walk_json(
+    e: &Element,
+    depth: usize,
+    hidden: &std::collections::HashSet<String>,
+    out: &mut Vec<serde_json::Value>,
+) {
+    let id = e.attr("id").unwrap_or_default();
     out.push(serde_json::json!({
-        "id": e.attr("id").unwrap_or_default(),
+        "id": id,
         "name": e.attr("name").unwrap_or_default(),
         "kind": e.name,
         "depth": depth,
+        "gear_hidden": hidden.contains(id),
         "attrs": e.attrs.iter().map(|a| (a.name.clone(), a.value.clone())).collect::<BTreeMap<_,_>>(),
     }));
     for c in e.elems() {
-        walk_json(c, depth + 1, out);
+        walk_json(c, depth + 1, hidden, out);
     }
 }
 

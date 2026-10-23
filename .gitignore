@@ -18,3 +18,7 @@ desktop.ini
 # 前端
 node_modules/
 dist/
+
+# 基线抓图（可重生）
+refs/ours/
+publish-report.json

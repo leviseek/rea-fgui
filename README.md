@@ -5,9 +5,9 @@
 
 ## 现状
 
-**P0（技术证伪）、P1（MCP 先行）、P2（Vue 只读视图）均已通过**：
+**P0/P1/P2 已通过，P3 验收尺子已就绪**（发布对照 0 错误，像素对照工具链可用）：
 [docs/p0-report.md](docs/p0-report.md) · [docs/p1-report.md](docs/p1-report.md) ·
-[docs/p2-report.md](docs/p2-report.md)。背景与选型见
+[docs/p2-report.md](docs/p2-report.md) · [docs/p3-baseline-report.md](docs/p3-baseline-report.md)。背景与选型见
 [docs/fgui-editor-rewrite-assessment.md](docs/fgui-editor-rewrite-assessment.md)。
 
 | 指标 | 结果 |
@@ -33,6 +33,8 @@ crates/
   fgui-model/      工程模型：包/资源索引、组件读写、引用反查、校验、事务化编辑
   fgui-mcp/        rmcp stdio MCP server（8 个工具）
   fgui-http/       只读 HTTP API + 静态站点（给 Vue 外壳用）
+  fgui-publish/    发布包（*_fui.bytes）读取 + 与源工程对照（publish-check）
+  fgui-imgdiff/    两张 PNG 的像素差统计（imgdiff）
   plugin-host/     最小 FGUI 插件宿主（mlua）：证明 Lua 插件可兼容
 apps/
   viewer/          Vite 8 + Vue 3.5 只读视图（包/组件/元素/属性）
@@ -40,6 +42,8 @@ scripts/
   oracle_check.py  与 Python ElementTree 交叉验证语义树
   mcp_smoke.py     P1 端到端验收（JSON-RPC over stdio）
   ui_smoke.mjs     P2 界面写入验收（CDP 驱动无头 Chrome）
+  capture_stage.mjs 截取 viewer 画布 / 参考渲染
+  baseline.mjs     批量抓图 + 与官方截图逐张对照
 docs/              评估报告与 P0 结论
 ```
 
@@ -110,9 +114,20 @@ cargo run --release --bin fgui-http -- --port 7878
 cd apps/viewer && pnpm install && pnpm dev   # http://127.0.0.1:5178，/api 已代理
 ```
 
-## 下一步（P3）
+## 验收尺子
 
-- 画布渲染：PixiJS + FGUI 显示对象模型（文本/九宫格/图集取整是重点）；
-- 图片缩略图与资源预览；
-- 前端接入写操作（走同一批命令 + 补丁），编辑后自动校验；
-- 与官方编辑器发布产物做 byte 级对照，建立渲染回归基线。
+```bash
+# 1) 发布产物对照（源工程 vs 官方发布的 *_fui.bytes）
+cargo run --release --bin publish-check --   --project D:/path/to/project --published D:/path/to/project/ui_dist
+
+# 2) 像素对照（我方渲染 vs 官方截图）
+node scripts/baseline.mjs --components "Basic/Button.xml,Basic/WindowFrame.xml"   --outdir refs/ours --refdir refs/official
+```
+
+官方截图规范见 [refs/official/README.md](refs/official/README.md)。
+
+## 下一步（P3 渲染）
+
+- 拿到官方截图基线 → 用 diff 包围盒定位缺陷（九宫格 / 文本基线 / 图集取整）；
+- 换成 PixiJS 渲染层，再跑同一套基线；
+- 动效/控制器分页的预览与对照。

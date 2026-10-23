@@ -1,0 +1,88 @@
+/**
+ * 基线批处理：按组件清单抓取我方渲染；若给了 --refdir，则逐个与官方截图做像素对照。
+ *
+ * 用法：
+ *   node scripts/baseline.mjs --components "Basic/Button.xml,Basic/Checkbox.xml" --outdir refs/ours
+ *   node scripts/baseline.mjs --components "Basic/Button.xml" --outdir refs/ours --refdir refs/official
+ *
+ * 约定：文件名 = <包>__<组件>（去掉 .xml），官方截图放 refs/official/<同名>.png
+ */
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, readdirSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+
+const args = process.argv.slice(2)
+const opt = (name, fallback) => {
+  const i = args.indexOf(`--${name}`)
+  return i >= 0 ? args[i + 1] : fallback
+}
+
+const base = opt('base', 'http://127.0.0.1:7879')
+const list = opt('components', 'Basic/Button.xml')
+const outdir = resolve(opt('outdir', 'refs/ours'))
+const refdir = opt('refdir', '')
+const imgdiff = resolve(opt('imgdiff', 'target/release/imgdiff.exe'))
+const capture = resolve('scripts/capture_stage.mjs')
+const port = Number(opt('port', '9225'))
+
+mkdirSync(outdir, { recursive: true })
+
+const items = list
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean)
+
+const slug = (c) => {
+  const [pkg, ...rest] = c.split('/')
+  const name = rest.join('/').replace(/\.xml$/i, '').replace(/\//g, '_')
+  return `${pkg}__${name}`
+}
+
+const results = []
+for (const item of items) {
+  const [pkg, ...rest] = item.split('/')
+  const comp = rest.join('/')
+  const out = join(outdir, `${slug(item)}.png`)
+  const url = `${base}/?package=${encodeURIComponent(pkg)}&component=${encodeURIComponent(comp)}&flat=1`
+  const r = spawnSync(
+    process.execPath,
+    [capture, '--url', url, '--out', out, '--port', String(port)],
+    { encoding: 'utf8' },
+  )
+  const ok = r.status === 0 && existsSync(out)
+  results.push({ item, out, ok, err: ok ? null : (r.stderr || r.stdout || '').trim().slice(0, 200) })
+  console.log(`${ok ? 'ok ' : 'ERR'} ${item} -> ${out}`)
+}
+
+if (refdir) {
+  const refRoot = resolve(refdir)
+  let pass = 0
+  let fail = 0
+  let missing = 0
+  for (const r of results) {
+    const name = r.out.split(/[\\/]/).pop()
+    const ref = join(refRoot, name)
+    if (!existsSync(ref)) {
+      missing++
+      console.log(`--  ${name} 缺参考图`)
+      continue
+    }
+    const d = spawnSync(imgdiff, ['--a', ref, '--b', r.out], { encoding: 'utf8' })
+    let verdict = 'fail'
+    let ratio = 1
+    try {
+      const j = JSON.parse(d.stdout)
+      verdict = j.verdict
+      ratio = j.diff_ratio
+    } catch {}
+    if (verdict === 'pass') pass++
+    else fail++
+    console.log(`${verdict === 'pass' ? 'PASS' : 'FAIL'} ${name} diff=${(ratio * 100).toFixed(3)}%`)
+  }
+  console.log(`\n参考图目录：${refRoot}`)
+  console.log(`通过 ${pass} · 失败 ${fail} · 缺参考 ${missing}`)
+  if (fail > 0) process.exit(1)
+}
+
+if (results.some((r) => !r.ok)) process.exit(1)
+console.log(`\n抓取完成：${results.length} 个组件 -> ${outdir}`)

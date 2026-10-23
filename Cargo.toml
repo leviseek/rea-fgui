@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/fgui-xml", "crates/fgui-model", "crates/fgui-mcp", "crates/fgui-http", "crates/plugin-host"]
+members = ["crates/fgui-xml", "crates/fgui-model", "crates/fgui-mcp", "crates/fgui-http", "crates/fgui-publish", "crates/fgui-imgdiff", "crates/plugin-host"]
 
 [workspace.package]
 edition = "2021"

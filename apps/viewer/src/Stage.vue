@@ -198,12 +198,15 @@ async function render() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
   ctx.clearRect(0, 0, cw * z, ch * z)
 
-  // 棋盘底
-  const step = 8
-  for (let yy = 0; yy < ch * z; yy += step) {
-    for (let xx = 0; xx < cw * z; xx += step) {
-      ctx.fillStyle = ((xx / step + yy / step) | 0) % 2 ? '#232326' : '#1e1e21'
-      ctx.fillRect(xx, yy, step, step)
+  // 棋盘底（?flat=1 时留透明，便于像素对照）
+  const flat = new URLSearchParams(location.search).has('flat')
+  if (!flat) {
+    const step = 8
+    for (let yy = 0; yy < ch * z; yy += step) {
+      for (let xx = 0; xx < cw * z; xx += step) {
+        ctx.fillStyle = ((xx / step + yy / step) | 0) % 2 ? '#232326' : '#1e1e21'
+        ctx.fillRect(xx, yy, step, step)
+      }
     }
   }
 
@@ -214,6 +217,7 @@ async function render() {
     await drawElement(ctx, e)
   }
   ctx.restore()
+  el.dataset.rendered = String(Date.now())
 }
 
 let observer: ResizeObserver | null = null

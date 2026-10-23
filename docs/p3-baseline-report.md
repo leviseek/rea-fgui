@@ -1,0 +1,79 @@
+# P3 报告：验收尺子（发布对照 + 像素对照）
+
+> 目标：在继续投入渲染之前，先造出"能证伪"的尺子。两把：**发布产物对照**（结构与像素数据）
+> 与**截图对照**（渲染结果）。
+
+## 一、发布产物对照（已通过）
+
+新增 `crates/fgui-publish`：按官方运行时 `UIPackage.loadPackage` 的格式读 `*_fui.bytes`。
+
+| 项 | 实现 |
+| --- | --- |
+| 二进制格式 | magic `FGUI`、大端、版本号、zlib 压缩标志、字符串索引表 |
+| 索引块 | 依赖(0) / 资源项(1) / 图集切片(2) / 字符串表(4) / 自定义字符串(5) |
+| 资源项 | 类型、id、name、file、宽高、九宫格、分支/高清变体 |
+
+`publish-check` 把发布包与源工程逐项比对：
+
+```
+Basic:   v7 compressed=false 源资源=165 发布项=164 切片=87  错误=0 警告=14
+Builder: v7 compressed=false 源资源=581 发布项=575 切片=367 错误=0 警告=141
+合计错误：0
+```
+
+校验项：id 集合、资源类型、名称（忽略扩展名）、**图片像素宽高 vs 发布宽高**、**图集切片是否越界**。
+454 个切片全部落在图集内，PNG 尺寸与发布元数据**零不一致**。
+
+### 顺带确认的三件事
+
+1. **SVG 在发布时被光栅化为 16×16**（源文件没有像素尺寸，不能按 PNG 比）→ 归为警告；
+2. **`@2x` 是独立资源项**（有独立 id 和宽高），不是"高清变体"字段；
+3. **图集本身是发布时合成的资源**（`atlas0`），源 `package.xml` 里没有，比对时不算多余项。
+
+## 二、截图对照（工具就绪，参考图待补）
+
+| 工具 | 作用 |
+| --- | --- |
+| `scripts/capture_stage.mjs` | CDP 驱动无头 Chrome，截 viewer 画布（支持 `--selector/--ready`，也用于截参考渲染） |
+| `scripts/baseline.mjs` | 按组件清单批量抓图；给 `--refdir` 时自动逐张跑 imgdiff |
+| `crates/fgui-imgdiff` | 两张 PNG 的像素差统计：差异比例、最大/平均通道差、差异包围盒、可选差异图 |
+
+viewer 加了 `?flat=1`（去掉棋盘底，透明背景），保证抓图可比。
+
+```bash
+# 我方渲染
+node scripts/baseline.mjs --components "Basic/Button.xml,Basic/WindowFrame.xml" --outdir refs/ours
+# 对照官方截图（放 refs/official/，命名规则见该目录 README）
+node scripts/baseline.mjs --components "Basic/Button.xml" --outdir refs/ours --refdir refs/official
+```
+
+## 三、参考渲染器尝试（失败，已定位原因）
+
+试了官方 `fairygui-dom@1.0.0` 作为"独立参考渲染器"：
+
+- ✅ 能直接加载发布后的 `*_fui.bytes`（把二进制命名成 `package.xml` 即可），组件创建成功（标题 `Basic/Button 85x25`）；
+- ❌ **它完全没有图集支持**：DOM 里出现 `border-image-source: url("/pkgs/Basic/null")`，
+  因为图集图片的 `file` 字段为空，运行时从未解析切片表。
+
+代码里 grep 不到 `atlas/sprite` 任何实现 → 这条路不能当 oracle，不是配置问题。
+
+**结论**：首轮基线只能来自官方编辑器的人工截图（`refs/official/`），
+之后所有 diff 都是自动化的。这也意味着"渲染回归"必须要求截图样本纳入版本库。
+
+## 四、这把尺子能测什么
+
+| 能测 | 测不到 |
+| --- | --- |
+| 元素缺失/多余、层级顺序 | 字体渲染差异（需容差） |
+| 位置/尺寸偏移、九宫格接缝 | 交互态（hover/pressed） |
+| 颜色/透明度错误 | 动效中间帧 |
+| 文本排版粗略偏差（包围盒级） | 亚像素级 hinting |
+
+建议阈值：先跑 5–10 个代表性组件，用 `--tolerance 12 --max-ratio 0.005`；
+若文本区域噪声大，对文本包围盒单独放宽或做掩码。
+
+## 五、下一步
+
+1. 你截 5–10 张官方截图放 `refs/official/`，跑一次 `baseline.mjs --refdir`，确定真实噪声水位；
+2. 根据 diff 的包围盒定位渲染缺陷（九宫格/文本基线/图集取整），逐个修；
+3. 尺子稳定后再上 PixiJS 重写渲染层与动效时间轴。

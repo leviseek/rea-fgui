@@ -1,0 +1,16 @@
+# 构建产物与再生数据
+/target/
+/out/
+
+# REA / fgui 工具产生的临时读数
+doc.json
+plan.json
+p0-roundtrip.json
+roundtrip-p0.json
+*.log
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini

@@ -1,0 +1,7 @@
+[workspace]
+resolver = "2"
+members = ["crates/fgui-xml", "crates/plugin-host"]
+
+[workspace.package]
+edition = "2021"
+license = "MIT"

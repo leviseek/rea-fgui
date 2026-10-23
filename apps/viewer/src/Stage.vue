@@ -9,6 +9,11 @@ const canvas = ref<HTMLCanvasElement | null>(null)
 const zoom = ref(1)
 const missing = ref(0)
 const flat = computed(() => new URLSearchParams(location.search).has('flat'))
+const trace: unknown[] = []
+
+function traceOn(): boolean {
+  return new URLSearchParams(location.search).has('trace')
+}
 
 const cache = new Map<string, HTMLImageElement | null>()
 
@@ -99,6 +104,22 @@ async function drawElement(ctx: CanvasRenderingContext2D, e: Elem) {
   const a = e.attrs
   if (a.visible === 'false') return
   if (e.gear_hidden) return
+  if (traceOn()) {
+    ;(window as any).__trace ??= []
+    ;(window as any).__trace.push({
+      kind: e.kind,
+      name: e.name,
+      id: e.id,
+      xy: a.xy,
+      size: a.size,
+      src: a.src,
+      text: a.text,
+      font: a.fontSize,
+      color: a.color,
+      align: a.align,
+      vAlign: a.vAlign,
+    })
+  }
   const [x, y] = size(a.xy)
   const [w, h] = size(a.size)
   const alpha = num(a.alpha, 1)
@@ -132,6 +153,9 @@ async function drawElement(ctx: CanvasRenderingContext2D, e: Elem) {
       break
     }
     case 'text': {
+      ctx.beginPath()
+      ctx.rect(x, y, Math.max(1, w), Math.max(1, h))
+      ctx.clip()
       const fontSize = num(a.fontSize, 12)
       ctx.fillStyle = color(a.color, '#ffffff')
       ctx.font = `${fontSize}px "Microsoft YaHei", "Segoe UI", sans-serif`
@@ -188,8 +212,10 @@ async function render() {
   const [w, h] = size(props.comp.size)
   const cw = Math.max(w, 1)
   const ch = Math.max(h, 1)
-  const noZoom = new URLSearchParams(location.search).has('scale')
-  const z = noZoom ? 1 : Math.min((box.clientWidth - 16) / cw, 300 / ch, 1)
+  const qs = new URLSearchParams(location.search)
+  const noZoom = qs.has('scale')
+  const zoomParam = Number(qs.get('zoom') || 0)
+  const z = zoomParam > 0 ? zoomParam : noZoom ? 1 : Math.min((box.clientWidth - 16) / cw, 300 / ch, 1)
   zoom.value = z
   const dpr = window.devicePixelRatio || 1
   el.width = Math.round(cw * z * dpr)
@@ -229,6 +255,7 @@ async function render() {
   ctx.restore()
   el.dataset.rendered = String(Date.now())
   el.dataset.key = `${props.pkg}/${props.comp?.component ?? ''}`
+  if (traceOn()) (window as any).__trace = (window as any).__trace ?? []
 }
 
 let observer: ResizeObserver | null = null

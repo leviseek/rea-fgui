@@ -4,6 +4,13 @@ use image::{GenericImageView, Rgba, RgbaImage};
 use serde::Serialize;
 
 #[derive(Debug, Serialize)]
+struct Cell {
+    row: usize,
+    col: usize,
+    ratio: f64,
+}
+
+#[derive(Debug, Serialize)]
 struct Report {
     a: String,
     b: String,
@@ -20,6 +27,7 @@ struct Report {
     /// 容差内的像素占比（1.0 = 完全一致）
     match_ratio: f64,
     verdict: String,
+    grid: Vec<Cell>,
 }
 
 fn main() {
@@ -29,6 +37,7 @@ fn main() {
     let mut tolerance: u8 = 12;
     let mut max_ratio: f64 = 0.005;
     let mut bg: Option<[u8; 3]> = None;
+    let mut grid: usize = 0;
     let mut args = std::env::args().skip(1);
     while let Some(x) = args.next() {
         match x.as_str() {
@@ -37,6 +46,7 @@ fn main() {
             "--out" => out = args.next(),
             "--tolerance" => tolerance = args.next().and_then(|v| v.parse().ok()).unwrap_or(12),
             "--max-ratio" => max_ratio = args.next().and_then(|v| v.parse().ok()).unwrap_or(0.005),
+            "--grid" => grid = args.next().and_then(|v| v.parse().ok()).unwrap_or(0),
             "--bg" => {
                 let hex = args.next().unwrap_or_default();
                 let hex = hex.trim_start_matches('#');
@@ -112,6 +122,38 @@ fn main() {
         let _ = diff.save(path);
     }
 
+    // 网格热力：每格差异比例（按格内像素统计，忽略透明格）
+    let mut cells: Vec<Cell> = Vec::new();
+    if grid > 0 && same_size {
+        let cw = (wa as usize + grid - 1) / grid;
+        let ch = (ha as usize + grid - 1) / grid;
+        for row in 0..grid {
+            for col in 0..grid {
+                let mut n = 0u64;
+                let mut d = 0u64;
+                for y in (row * ch)..((row + 1) * ch).min(ha as usize) {
+                    for x in (col * cw)..((col + 1) * cw).min(wa as usize) {
+                        let pa = ia.get_pixel(x as u32, y as u32);
+                        let pb = ib.get_pixel(x as u32, y as u32);
+                        let delta = (0..3)
+                            .map(|i| (pa[i] as i16 - pb[i] as i16).unsigned_abs() as u8)
+                            .max()
+                            .unwrap_or(0);
+                        n += 1;
+                        if delta > tolerance {
+                            d += 1;
+                        }
+                    }
+                }
+                if n > 0 {
+                    cells.push(Cell { row, col, ratio: d as f64 / n as f64 });
+                }
+            }
+        }
+        cells.sort_by(|a, b| b.ratio.partial_cmp(&a.ratio).unwrap_or(std::cmp::Ordering::Equal));
+        cells.truncate(12);
+    }
+
     let ratio = if total == 0 { 1.0 } else { diff_pixels as f64 / total as f64 };
     let report = Report {
         a,
@@ -127,6 +169,7 @@ fn main() {
         bbox,
         tolerance,
         match_ratio: 1.0 - ratio,
+        grid: cells,
         verdict: if !same_size {
             "size-mismatch"
         } else if ratio <= max_ratio {

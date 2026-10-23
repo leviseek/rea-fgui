@@ -18,6 +18,7 @@ const URL = opt('url', 'http://127.0.0.1:7879/?package=Basic&component=Button.xm
 const SELECTOR = opt('selector', 'canvas')
 const READY = opt('ready', '')
 const KEY = opt('key', '')
+const TRACE = args.includes('--trace')
 const PROFILE = `C:/Temp/fgui-cdp-capture-${PORT}-${Date.now()}`
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -143,6 +144,10 @@ try {
     captureBeyondViewport: false,
   })
   writeFileSync(OUT, Buffer.from(shot.data, 'base64'))
+  if (TRACE) {
+    const t = await cdp.evaluate('JSON.stringify(window.__trace || [])')
+    console.log(t)
+  }
   console.log(JSON.stringify({ out: OUT, url: URL, css: [rect.width, rect.height], device: [rect.px, rect.py] }))
   ws.close()
   process.exit(0)

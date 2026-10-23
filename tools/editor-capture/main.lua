@@ -17,6 +17,28 @@ local function w(s)
     end)
 end
 
+-- 可选：从 C:/Temp/rea-capture-targets.txt 读取 "包/组件" 列表
+local function load_targets()
+    local path = "C:/Temp/rea-capture-targets.txt"
+    local ok, text = pcall(function()
+        return CS.System.IO.File.ReadAllText(path)
+    end)
+    if not ok or text == nil then return TARGETS end
+    local list = {}
+    local EOL = string.char(13) .. string.char(10)
+    for line in tostring(text):gmatch("[^" .. EOL .. "]+") do
+        local pkg, comp = line:match("^%s*([^/]+)/(.+)$")
+        if pkg and comp then
+            table.insert(list, { pkg = pkg, comp = comp })
+        end
+    end
+    if #list > 0 then
+        w("targets file: " .. #list .. " 项")
+        return list
+    end
+    return TARGETS
+end
+
 local function ensure_dir()
     pcall(function()
         if not CS.System.IO.Directory.Exists(OUT) then
@@ -78,11 +100,12 @@ local function shoot(item, doc)
     end)
 end
 
+local queue = load_targets()
 local idx = 1
 local step
 
 step = function()
-    local item = TARGETS[idx]
+    local item = queue[idx]
     if item == nil then
         w("=== done ===")
         pcall(function()

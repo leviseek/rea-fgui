@@ -21,6 +21,7 @@ dist/
 
 # 基线抓图（可重生）
 refs/ours/
+refs/text-ours/
 publish-report.json
 
 # Python

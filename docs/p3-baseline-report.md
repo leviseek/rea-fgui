@@ -371,3 +371,7 @@ graph/边框区域做掩码；不应为了追这些像素去在 viewer 里模拟
 - 文字行框 17/17 `dy=0`；ProgressBar 0.000%。
 - Button/Checkbox 的剩余差异主要是字体光栅化；ComboBox 剩余主要是编辑器虚线框 + 箭头 AA；
   MainView 受 oracle 不完整影响，暂不追像素。
+- 字形级实测见 [p3-text-rasterization.md](p3-text-rasterization.md)：Canvas 差 38–56%，
+  FreeType 候选 33–48%；下一步做 FreeType glyph atlas，而不是先重写 WebGPU 渲染器。
+- **官方 glyph atlas 原型已验证**：Probe S12 的 L/M/C/R/B 五个变体全部 0.000%
+  （[p3-glyph-atlas-prototype.md](p3-glyph-atlas-prototype.md)），证明文字逐像素一致可以不换 WebGPU。

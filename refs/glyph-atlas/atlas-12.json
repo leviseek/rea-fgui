@@ -1,0 +1,25 @@
+{
+  "fontSize": 12,
+  "lineHeight": 15,
+  "image": "atlas-12.png",
+  "glyphs": {
+    "H": {
+      "x": 1,
+      "y": 1,
+      "w": 7,
+      "h": 9,
+      "bearingX": 1,
+      "bearingY": 3,
+      "advance": 9
+    },
+    "g": {
+      "x": 10,
+      "y": 1,
+      "w": 7,
+      "h": 10,
+      "bearingX": 0,
+      "bearingY": 5,
+      "advance": 7
+    }
+  }
+}

@@ -175,8 +175,11 @@ python scripts/text_metrics.py refs/official refs/text-ours
 
 ## 8. 路线图（剩余）
 
-1. ~~文字行框模型~~ 已完成（§4）。剩余文字差异是 CJK 字形光栅化/字体回退（Button「确定」ink 宽 23 vs 25），
-   下一步可做字体族/字号取整的单变量夹具；
+1. ~~文字行框模型~~ 已完成（§4）。剩余文字差异是字形光栅化：`scripts/glyph_compare.py` 实测
+   Canvas 字形像素差 38–56%、FreeType 候选 33–48%，换字体族不能解决（见
+   [docs/p3-text-rasterization.md](docs/p3-text-rasterization.md)）。**官方 glyph atlas 原型已验证
+   Probe S12 五个对齐变体全部 0.000%**（[p3-glyph-atlas-prototype.md](docs/p3-glyph-atlas-prototype.md)）；
+   下一步做烘焙自动化 + 全字符集/多字号，不急着换 WebGPU；
 2. ~~WindowFrame 2px 之谜~~ 已定位：`size()` 只返回两个值，9grid 全走整图拉伸；已修
    `size4()` + `ctx.translate(x,y)`，WindowFrame 3.7%。剩余是编辑器 graph 虚线框/「Graph」标签，
    不是运行时 UI（p3 §十七）；

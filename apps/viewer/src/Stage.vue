@@ -21,6 +21,38 @@ const compCache = new Map<string, Promise<Comp | null>>()
 // 渲染序号：组件切换时旧 render 可能还停在 await 图片加载，必须让它放弃后续绘制
 let renderSeq = 0
 
+// 官方 glyph atlas 原型：?atlas=<atlas-12.json>
+type AtlasGlyph = { x: number; y: number; w: number; h: number; bearingX: number; bearingY: number; advance: number }
+type AtlasData = { fontSize: number; lineHeight: number; image: string; glyphs: Record<string, AtlasGlyph> }
+const atlasParam = new URLSearchParams(location.search).get('atlas')
+let atlasData: AtlasData | null = null
+let atlasImg: HTMLImageElement | null = null
+let atlasReady: Promise<void> | null = null
+let atlasFailed = false
+
+async function ensureAtlas() {
+  if (!atlasParam || atlasFailed) return
+  if (!atlasReady) {
+    atlasReady = (async () => {
+      try {
+        const url = new URL(atlasParam, location.href)
+        const data = (await fetch(url).then((r) => r.json())) as AtlasData
+        const img = await loadImage(new URL(data.image, url).href)
+        if (!img) throw new Error('atlas image failed')
+        atlasData = data
+        atlasImg = img
+      } catch {
+        atlasFailed = true
+      }
+    })()
+  }
+  await atlasReady
+}
+
+function isWhite(c?: string): boolean {
+  return !c || c === '#ffffff' || c === '#ffffffff'
+}
+
 function size(s?: string): [number, number] {
   if (!s) return [0, 0]
   const [w, h] = s.split(',').map((v) => Number(v.trim()))
@@ -90,6 +122,53 @@ function loadComponent(pkg: string, name: string): Promise<Comp | null> {
     )
   }
   return compCache.get(key) ?? Promise.resolve(null)
+}
+
+// 用官方烘焙的 glyph 位图绘制单行白字；返回 false 表示回退到 fillText
+function drawAtlasText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  fontSize: number,
+  a: Record<string, string | undefined>,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  vOff: number,
+): boolean {
+  if (!atlasData || !atlasImg) return false
+  if (atlasData.fontSize !== fontSize || !isWhite(a.color)) return false
+  if (!text || text.includes('\n')) return false
+  const chars = Array.from(text)
+  if (!chars.every((ch) => atlasData!.glyphs[ch])) return false
+
+  const gutter = 2
+  const total = chars.reduce((s, ch) => s + atlasData!.glyphs[ch].advance, 0)
+  let pen =
+    a.align === 'center'
+      ? x + w / 2 - total / 2
+      : a.align === 'right'
+        ? x + w - gutter - total
+        : x + gutter
+  ctx.save()
+  ctx.imageSmoothingEnabled = false
+  for (const ch of chars) {
+    const g = atlasData.glyphs[ch]
+    ctx.drawImage(
+      atlasImg,
+      g.x,
+      g.y,
+      g.w,
+      g.h,
+      pen + g.bearingX,
+      y + vOff + gutter + g.bearingY,
+      g.w,
+      g.h,
+    )
+    pen += g.advance
+  }
+  ctx.restore()
+  return true
 }
 
 function idOf(image: Elem): string | null {
@@ -253,7 +332,11 @@ async function drawElement(
 
       // 行框顶到字形 ink 顶的距离：2px gutter + (baseline - capHeight)
       const inkOffset = Math.round(0.2727 * fontSize + 1.27)
-      ctx.fillText((a.text ?? '').replace(/\r?\n/g, ' '), tx, y + vOff + inkOffset)
+      const text = (a.text ?? '').replace(/\r?\n/g, ' ')
+      // 官方 glyph atlas 原型：有对应字模时直接贴图，否则回退 Canvas 文字
+      if (!drawAtlasText(ctx, text, fontSize, a, x, y, w, h, vOff)) {
+        ctx.fillText(text, tx, y + vOff + inkOffset)
+      }
       break
     }
     case 'graph': {
@@ -378,6 +461,11 @@ async function renderOnce() {
 
   ctx.save()
   ctx.scale(z, z)
+  await ensureAtlas()
+  if (seq !== renderSeq) {
+    ctx.restore()
+    return
+  }
   missing.value = 0
   for (const e of props.comp.elements) {
     if (seq !== renderSeq) {

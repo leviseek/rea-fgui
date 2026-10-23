@@ -305,7 +305,7 @@ Basic__Checkbox     19.7% → 12.9%
 Basic__WindowFrame  11.8% →  3.7%
 Basic__ProgressBar   3.0% →  0.0%   （逐像素完全一致）
 Basic__ComboBox      6.8% →  4.3%
-Builder__MainView    9.8% →  8.8%   （官方参考图本身不完整，见 §十七）
+Builder__MainView    9.8% →  2.2%   （canvas-data 去掉 viewer 侧栏；官方参考仍不完整，见 §十七）
 ```
 
 Checkbox 的拉丁标题 ink bbox 已与官方完全一致，剩余差异是左侧勾选框的九宫格边缘。
@@ -347,7 +347,8 @@ viewer 的 `default` 分支把它们当成未知组件，在 `(0,0)` 画了 `20�
 ### 其他修复
 
 - `text`/`graph` 之外的 `component` 现在递归加载并渲染子组件（带循环栈 + JSON 缓存）；
-  MainView 9.77% → 8.80%，但官方 MainView 参考图本身只有顶部一条不透明，绝大多数区域透明，
+  MainView 9.77% → 2.185%（`--canvas-data` 直接取 canvas，去掉了 page 截图里 viewer 侧栏的叠影；
+  8.80% 那版是 page 截图污染），但官方 MainView 参考图本身只有顶部一条不透明，绝大多数区域透明，
   说明 `doc.content` 抓图对多控制器/嵌套组件并不完整，MainView 的 diff 暂不作为质量指标。
 - SVG 元素没有 `size` 时，用 `package.xml` 的 `width/height`（如 ComboBox 箭头 12×12），
   不再用 SVG 的 128×128 固有尺寸；ComboBox 6.3% → 4.3%。

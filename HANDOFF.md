@@ -39,7 +39,7 @@ refs/official/     官方渲染黄金截图（含 Probe__S* 文字度量夹具�
 
 ```
 Button 14.1% · Checkbox 12.9% · WindowFrame 3.7%
-ProgressBar 0.0% · ComboBox 4.3% · MainView 8.8%（官方参考图不完整）
+ProgressBar 0.0% · ComboBox 4.3% · MainView 2.2%（canvas-data 抓图；官方参考仍不完整）
 ```
 
 ## 3. 必须知道的八个坑（都踩过，别重踩）
@@ -177,9 +177,11 @@ python scripts/text_metrics.py refs/official refs/text-ours
 
 1. ~~文字行框模型~~ 已完成（§4）。剩余文字差异是字形光栅化：`scripts/glyph_compare.py` 实测
    Canvas 字形像素差 38–56%、FreeType 候选 33–48%，换字体族不能解决（见
-   [docs/p3-text-rasterization.md](docs/p3-text-rasterization.md)）。**官方 glyph atlas 已做批量网格：
-   字号 10–32 + CJK 样例全部 0.000%**（[p3-glyph-atlas-prototype.md](docs/p3-glyph-atlas-prototype.md)）；
-   下一步做全字符集/字重/字体族的 atlas 子集与缺字回退，不急着换 WebGPU；
+   [docs/p3-text-rasterization.md](docs/p3-text-rasterization.md)）。**官方 glyph atlas 已批量化：
+   10–32 + CJK + tint + bold 全部 0.000%，工程实收 485 字（烘 484，空格除外）@12/16
+   正常/bold 已全部烘入、80 字长串重组 0.000%**
+   （[p3-glyph-atlas-prototype.md](docs/p3-glyph-atlas-prototype.md)）；下一步 italic/多字重/多行，
+   不急着换 WebGPU；
 2. ~~WindowFrame 2px 之谜~~ 已定位：`size()` 只返回两个值，9grid 全走整图拉伸；已修
    `size4()` + `ctx.translate(x,y)`，WindowFrame 3.7%。剩余是编辑器 graph 虚线框/「Graph」标签，
    不是运行时 UI（p3 §十七）；

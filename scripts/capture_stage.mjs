@@ -19,6 +19,8 @@ const SELECTOR = opt('selector', 'canvas')
 const READY = opt('ready', '')
 const KEY = opt('key', '')
 const TRACE = args.includes('--trace')
+const CANVAS_DATA = args.includes('--canvas-data')
+const EVAL = opt('eval', '')
 const PROFILE = `C:/Temp/fgui-cdp-capture-${PORT}-${Date.now()}`
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -138,12 +140,21 @@ try {
     }
   }
   if (!rect) throw new Error('canvas not found')
-  const shot = await cdp.send('Page.captureScreenshot', {
-    format: 'png',
-    clip: { x: rect.x, y: rect.y, width: rect.width, height: rect.height, scale: 1 },
-    captureBeyondViewport: false,
-  })
-  writeFileSync(OUT, Buffer.from(shot.data, 'base64'))
+  if (EVAL) {
+    console.log('EVAL ' + JSON.stringify(await cdp.evaluate(EVAL)))
+  }
+  if (CANVAS_DATA) {
+    // 直接取 canvas 像素，避免宽画布被 viewer 侧栏/浮层盖住
+    const dataUrl = await cdp.evaluate('document.querySelector("canvas").toDataURL("image/png")')
+    writeFileSync(OUT, Buffer.from(dataUrl.split(',')[1], 'base64'))
+  } else {
+    const shot = await cdp.send('Page.captureScreenshot', {
+      format: 'png',
+      clip: { x: rect.x, y: rect.y, width: rect.width, height: rect.height, scale: 1 },
+      captureBeyondViewport: false,
+    })
+    writeFileSync(OUT, Buffer.from(shot.data, 'base64'))
+  }
   if (TRACE) {
     const t = await cdp.evaluate('JSON.stringify(window.__trace || [])')
     console.log(t)

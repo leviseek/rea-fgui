@@ -1,5 +1,6 @@
 {
   "fontSize": 10,
+  "bold": false,
   "lineHeight": 12,
   "image": "atlas-10.png",
   "glyphs": {

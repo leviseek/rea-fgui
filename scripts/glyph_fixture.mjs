@@ -28,7 +28,12 @@ const opt = (name, fallback) => {
 
 const out = path.resolve(opt('out', 'C:/Temp/fgui-glyph-probe'))
 const size = Number(opt('size', '12'))
-const chars = opt('chars', 'H,g').split(',').map((s) => s.trim()).filter(Boolean)
+const charsFile = opt('chars-file', '')
+let chars = opt('chars', 'H,g').split(',').map((s) => s.trim()).filter(Boolean)
+if (charsFile) {
+  const raw = fs.readFileSync(path.resolve(charsFile), 'utf8')
+  chars = [...new Set(Array.from(raw))].filter((ch) => ch >= ' ' && ch !== '\u007f' && ch !== '\u00a0')
+}
 const text = opt('text', chars.join(''))
 const targetsPath = path.resolve(opt('targets', 'C:/Temp/rea-capture-targets.txt'))
 
@@ -53,6 +58,7 @@ if (args.includes('--grid')) {
   const gridChars = chars.filter((ch) => ch !== ' ')
   const validation = opt('text', gridChars.slice(0, 2).join(''))
   const cjkText = opt('cjk', '确定中文按钮')
+  const sampleText = gridChars.slice(0, 80).join('')
   const manifest = { chars: gridChars, sizes: [] }
   const comps = []
   const resources = []
@@ -60,7 +66,8 @@ if (args.includes('--grid')) {
 
   for (const fs of sizes) {
     const cell = Math.max(40, fs * 3)
-    const cols = Math.min(6, Math.max(1, gridChars.length))
+    const colsOpt = Number(opt('cols', '0'))
+    const cols = Math.min(colsOpt > 0 ? colsOpt : 6, Math.max(1, gridChars.length))
     const rows = Math.ceil(gridChars.length / cols)
     const w = cols * cell
     const h = rows * cell
@@ -110,6 +117,32 @@ if (args.includes('--grid')) {
     comps.push({ name: `CJK${fs}.xml`, body: cjkBody })
     resources.push({ id: `cjk${fs}`, name: `CJK${fs}.xml` })
 
+    const tintText = cjkText.slice(0, 2)
+    const tintBody = [
+      '<?xml version="1.0" encoding="utf-8"?>',
+      '<component size="120,40">',
+      '  <displayList>',
+      '    <graph id="bg" name="bg" xy="0,0" size="120,40" type="rect" lineColor="#00000000" lineSize="0" fillColor="#ff202020"/>',
+      `    <text id="t" name="t" xy="0,0" size="120,40" fontSize="${fs}" color="#ffbdbdbd" autoSize="none" singleLine="true" align="left" vAlign="top" text="${esc(tintText)}"/>`,
+      '  </displayList>',
+      '</component>',
+    ].join(CRLF)
+    comps.push({ name: `Tint${fs}.xml`, body: tintBody })
+    resources.push({ id: `tint${fs}`, name: `Tint${fs}.xml` })
+
+    const sampleW = Math.max(240, Math.ceil(sampleText.length * fs * 1.3))
+    const sampleBody = [
+      '<?xml version="1.0" encoding="utf-8"?>',
+      `<component size="${sampleW},40">`,
+      '  <displayList>',
+      `    <graph id="bg" name="bg" xy="0,0" size="${sampleW},40" type="rect" lineColor="#00000000" lineSize="0" fillColor="#ff202020"/>`,
+      `    <text id="t" name="t" xy="0,0" size="${sampleW},40" fontSize="${fs}" color="#ffffffff" autoSize="none" singleLine="true" align="left" vAlign="top" text="${esc(sampleText)}"/>`,
+      '  </displayList>',
+      '</component>',
+    ].join(CRLF)
+    comps.push({ name: `Sample${fs}.xml`, body: sampleBody })
+    resources.push({ id: `sample${fs}`, name: `Sample${fs}.xml` })
+
     manifest.sizes.push({
       fontSize: fs,
       cell,
@@ -119,8 +152,53 @@ if (args.includes('--grid')) {
       capture: `Glyph__Grid${fs}.png`,
       validation: { text: validation, capture: `Glyph__Text${fs}.png` },
       cjk: { text: cjkText, capture: `Glyph__CJK${fs}.png` },
+      tint: { text: tintText, color: '#bdbdbd', capture: `Glyph__Tint${fs}.png` },
+      sample: { text: sampleText, capture: `Glyph__Sample${fs}.png` },
       cells,
     })
+
+    if (args.includes('--bold')) {
+      const boldTexts = gridChars.map((ch, i) => {
+        const x = (i % cols) * cell
+        const y = Math.floor(i / cols) * cell
+        return `    <text id="b${i}" name="b${i}" xy="${x},${y}" size="${cell},${cell}" fontSize="${fs}" bold="true" color="#ffffffff" autoSize="none" singleLine="true" align="left" vAlign="top" text="${esc(ch)}"/>`
+      })
+      const boldGrid = [
+        '<?xml version="1.0" encoding="utf-8"?>',
+        `<component size="${w},${h}">`,
+        '  <displayList>',
+        `    <graph id="bg" name="bg" xy="0,0" size="${w},${h}" type="rect" lineColor="#00000000" lineSize="0" fillColor="#ff202020"/>`,
+        ...boldTexts,
+        '  </displayList>',
+        '</component>',
+      ].join(CRLF)
+      comps.push({ name: `GridB${fs}.xml`, body: boldGrid })
+      resources.push({ id: `gridb${fs}`, name: `GridB${fs}.xml` })
+
+      const boldText = [
+        '<?xml version="1.0" encoding="utf-8"?>',
+        '<component size="120,40">',
+        '  <displayList>',
+        '    <graph id="bg" name="bg" xy="0,0" size="120,40" type="rect" lineColor="#00000000" lineSize="0" fillColor="#ff202020"/>',
+        `    <text id="t" name="t" xy="0,0" size="120,40" fontSize="${fs}" bold="true" color="#ffffffff" autoSize="none" singleLine="true" align="left" vAlign="top" text="${esc(validation)}"/>`,
+        '  </displayList>',
+        '</component>',
+      ].join(CRLF)
+      comps.push({ name: `TextB${fs}.xml`, body: boldText })
+      resources.push({ id: `textb${fs}`, name: `TextB${fs}.xml` })
+
+      manifest.sizes.push({
+        fontSize: fs,
+        bold: true,
+        cell,
+        cols,
+        width: w,
+        height: h,
+        capture: `Glyph__GridB${fs}.png`,
+        validation: { text: validation, capture: `Glyph__TextB${fs}.png` },
+        cells,
+      })
+    }
   }
 
   fs.rmSync(out, { recursive: true, force: true })

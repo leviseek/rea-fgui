@@ -77,7 +77,7 @@ def compose(glyphs, text: str, width: int, height: int):
     return out
 
 
-def save_atlas(out_dir: Path, size: int, glyphs):
+def save_atlas(out_dir: Path, size: int, glyphs, bold: bool = False):
     from PIL import Image
 
     pad = 1
@@ -103,15 +103,19 @@ def save_atlas(out_dir: Path, size: int, glyphs):
         }
         x += max(1, w) + pad * 2
     out_dir.mkdir(parents=True, exist_ok=True)
-    image_name = f"atlas-{size}.png"
+    suffix = "-bold" if bold else ""
+    image_name = f"atlas-{size}{suffix}.png"
     Image.fromarray(atlas, "RGBA").save(out_dir / image_name)
     data = {
         "fontSize": size,
+        "bold": bold,
         "lineHeight": round(1.25 * size),
         "image": image_name,
         "glyphs": packed,
     }
-    (out_dir / f"atlas-{size}.json").write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+    (out_dir / f"atlas-{size}{suffix}.json").write_text(
+        json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
     return data
 
 
@@ -160,7 +164,7 @@ def bake_grid(manifest_path: Path, captures: Path, metrics_path: Path, out_dir: 
     index = {}
     for entry in manifest["sizes"]:
         fs = entry["fontSize"]
-        comp = f"Grid{fs}"
+        comp = f"GridB{fs}" if entry.get("bold") else f"Grid{fs}"
         cov = coverage(captures / entry["capture"])
         glyphs = {}
         for cell in entry["cells"]:
@@ -181,16 +185,18 @@ def bake_grid(manifest_path: Path, captures: Path, metrics_path: Path, out_dir: 
                 "bearingY": y0 - GUTTER,
                 "advance": int(round(tw)),
             }
-        data = save_atlas(out_dir, fs, glyphs)
-        print(f"{fs}px: {len(glyphs)} glyphs -> {data['image']}")
-        for label in ("validation", "cjk"):
+        data = save_atlas(out_dir, fs, glyphs, bool(entry.get("bold")))
+        label = f"{fs}px" + (" bold" if entry.get("bold") else "")
+        print(f"{label}: {len(glyphs)} glyphs -> {data['image']}")
+        for label in ("validation", "cjk", "sample"):
             val = entry.get(label)
             if val and all(ch in glyphs for ch in val["text"]):
                 target = coverage(captures / val["capture"])
                 out = compose(glyphs, val["text"], target.shape[1], target.shape[0])
                 d = np.abs(out - target)
                 print(f"  {label} {val['text']}: mae={d.mean():.4f} gt12={(d > 12 / 255).mean() * 100:.2f}%")
-        index[str(fs)] = f"atlas-{fs}.json"
+        key = f"{fs}|bold" if entry.get("bold") else str(fs)
+        index[key] = data["image"].replace(".png", ".json")
     (out_dir / "index.json").write_text(
         json.dumps({"sizes": index}, indent=2, ensure_ascii=False), encoding="utf-8"
     )

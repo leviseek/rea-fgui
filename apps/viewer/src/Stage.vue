@@ -23,32 +23,43 @@ let renderSeq = 0
 
 // 官方 glyph atlas 原型：?atlas=<index.json | atlas-12.json>
 type AtlasGlyph = { x: number; y: number; w: number; h: number; bearingX: number; bearingY: number; advance: number }
-type AtlasData = { fontSize: number; lineHeight: number; image: string; glyphs: Record<string, AtlasGlyph> }
-type AtlasIndex = { sizes?: Record<string, string>; glyphs?: Record<string, AtlasGlyph>; image?: string; fontSize?: number }
+type AtlasData = { fontSize: number; bold?: boolean; lineHeight: number; image: string; glyphs: Record<string, AtlasGlyph> }
+type AtlasIndex = {
+  sizes?: Record<string, string>
+  glyphs?: Record<string, AtlasGlyph>
+  image?: string
+  fontSize?: number
+  bold?: boolean
+}
 const atlasParam = new URLSearchParams(location.search).get('atlas')
-const atlasBySize = new Map<number, AtlasData>()
-const atlasImageBySize = new Map<number, HTMLImageElement>()
+const atlasDebug = new URLSearchParams(location.search).has('atlasDebug')
+const atlasByKey = new Map<string, AtlasData>()
+const atlasImageByKey = new Map<string, HTMLImageElement>()
 let atlasReady: Promise<void> | null = null
 let atlasFailed = false
+
+function atlasKey(fontSize: number, bold: boolean): string {
+  return `${fontSize}${bold ? '|bold' : ''}`
+}
 
 async function loadAtlasFile(url: URL, raw: AtlasIndex) {
   if (raw.glyphs && raw.image && raw.fontSize) {
     const img = await loadImage(new URL(raw.image, url).href)
     if (!img) return
     const data = raw as AtlasData
-    atlasBySize.set(data.fontSize, data)
-    atlasImageBySize.set(data.fontSize, img)
+    const key = atlasKey(data.fontSize, !!data.bold)
+    atlasByKey.set(key, data)
+    atlasImageByKey.set(key, img)
     return
   }
-  for (const [size, file] of Object.entries(raw.sizes ?? {})) {
-    const fs = Number(size)
-    if (!Number.isFinite(fs)) continue
+  for (const [key, file] of Object.entries(raw.sizes ?? {})) {
+    if (!/^\d+(\|bold)?$/.test(key)) continue
     const oneUrl = new URL(file, url)
     const one = (await fetch(oneUrl).then((r) => r.json())) as AtlasData
     const img = await loadImage(new URL(one.image, oneUrl).href)
     if (!img) continue
-    atlasBySize.set(fs, one)
-    atlasImageBySize.set(fs, img)
+    atlasByKey.set(key, one)
+    atlasImageByKey.set(key, img)
   }
 }
 
@@ -60,7 +71,7 @@ async function ensureAtlas() {
         const url = new URL(atlasParam, location.href)
         const raw = (await fetch(url).then((r) => r.json())) as AtlasIndex
         await loadAtlasFile(url, raw)
-        if (atlasBySize.size === 0) throw new Error('no atlas loaded')
+        if (atlasByKey.size === 0) throw new Error('no atlas loaded')
       } catch {
         atlasFailed = true
       }
@@ -69,8 +80,34 @@ async function ensureAtlas() {
   await atlasReady
 }
 
-function isWhite(c?: string): boolean {
-  return !c || c === '#ffffff' || c === '#ffffffff'
+function colorSpec(c?: string): { rgb: string; alpha: number } {
+  const raw = c || '#ffffff'
+  if (raw.length === 9 && raw[0] === '#') {
+    return { rgb: `#${raw.slice(3)}`, alpha: parseInt(raw.slice(1, 3), 16) / 255 }
+  }
+  return { rgb: raw, alpha: 1 }
+}
+
+const tintCache = new Map<string, HTMLCanvasElement>()
+
+// 官方 mask 是白色 + alpha；按文本颜色做一张 tinted atlas，保留 alpha
+function tintedAtlas(key: string, rgb: string): HTMLCanvasElement | null {
+  const img = atlasImageByKey.get(key)
+  if (!img) return null
+  const cacheKey = `${key}|${rgb}`
+  const hit = tintCache.get(cacheKey)
+  if (hit) return hit
+  const canvas = document.createElement('canvas')
+  canvas.width = img.naturalWidth
+  canvas.height = img.naturalHeight
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return null
+  ctx.drawImage(img, 0, 0)
+  ctx.globalCompositeOperation = 'source-in'
+  ctx.fillStyle = rgb
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  tintCache.set(key, canvas)
+  return canvas
 }
 
 function size(s?: string): [number, number] {
@@ -144,28 +181,38 @@ function loadComponent(pkg: string, name: string): Promise<Comp | null> {
   return compCache.get(key) ?? Promise.resolve(null)
 }
 
-// 用官方烘焙的 glyph 位图绘制单行白字；返回 false 表示回退到 fillText
+// 用官方烘焙的 glyph 位图绘制单行文字（支持颜色 tint 与 bold）；返回 false 回退 fillText
 function drawAtlasText(
   ctx: CanvasRenderingContext2D,
   text: string,
   fontSize: number,
+  bold: boolean,
   a: Record<string, string | undefined>,
   x: number,
   y: number,
   w: number,
-  h: number,
   vOff: number,
 ): boolean {
-  if (!isWhite(a.color)) return false
-  const data = atlasBySize.get(fontSize)
-  const img = atlasImageBySize.get(fontSize)
-  if (!data || !img) return false
   if (!text || text.includes('\n')) return false
+  const key = atlasKey(fontSize, bold)
+  const data = atlasByKey.get(key)
+  const spec = colorSpec(a.color)
+  const tinted = tintedAtlas(key, spec.rgb)
+  if (!data || !tinted) {
+    if (atlasDebug) (window as any).__atlasDebug = { key, text, data: !!data, tinted: !!tinted }
+    return false
+  }
   const chars = Array.from(text)
-  if (!chars.every((ch) => data.glyphs[ch])) return false
+  if (!chars.every((ch) => data.glyphs[ch])) {
+    if (atlasDebug) {
+      ;(window as any).__atlasDebug = { key, text, missing: chars.filter((ch) => !data.glyphs[ch]) }
+    }
+    return false
+  }
 
   const gutter = 2
   const total = chars.reduce((s, ch) => s + data.glyphs[ch].advance, 0)
+  if (atlasDebug) (window as any).__atlasDebug = { key, text, hit: true, total }
   let pen =
     a.align === 'center'
       ? x + w / 2 - total / 2
@@ -173,11 +220,12 @@ function drawAtlasText(
         ? x + w - gutter - total
         : x + gutter
   ctx.save()
+  ctx.globalAlpha *= spec.alpha
   ctx.imageSmoothingEnabled = false
   for (const ch of chars) {
     const g = data.glyphs[ch]
     if (g.w > 0 && g.h > 0) {
-      ctx.drawImage(img, g.x, g.y, g.w, g.h, pen + g.bearingX, y + vOff + gutter + g.bearingY, g.w, g.h)
+      ctx.drawImage(tinted, g.x, g.y, g.w, g.h, pen + g.bearingX, y + vOff + gutter + g.bearingY, g.w, g.h)
     }
     pen += g.advance
   }
@@ -327,8 +375,9 @@ async function drawElement(
       ctx.rect(x, y, Math.max(1, w), Math.max(1, h))
       ctx.clip()
       const fontSize = num(a.fontSize, 12)
+      const bold = a.bold === 'true'
       ctx.fillStyle = color(a.color, '#ffffff')
-      ctx.font = `${fontSize}px "Microsoft YaHei", "Segoe UI", sans-serif`
+      ctx.font = `${bold ? 'bold ' : ''}${fontSize}px "Microsoft YaHei", "Segoe UI", sans-serif`
       ctx.textBaseline = 'top'
 
       // FGUI 文本框内边距 2px（TextField.GUTTER_X / GUTTER_Y）
@@ -348,7 +397,7 @@ async function drawElement(
       const inkOffset = Math.round(0.2727 * fontSize + 1.27)
       const text = (a.text ?? '').replace(/\r?\n/g, ' ')
       // 官方 glyph atlas 原型：有对应字模时直接贴图，否则回退 Canvas 文字
-      if (!drawAtlasText(ctx, text, fontSize, a, x, y, w, h, vOff)) {
+      if (!drawAtlasText(ctx, text, fontSize, bold, a, x, y, w, vOff)) {
         ctx.fillText(text, tx, y + vOff + inkOffset)
       }
       break

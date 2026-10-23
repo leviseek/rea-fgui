@@ -73,8 +73,9 @@ cp refs/glyph-atlas/* apps/viewer/dist/glyph-atlas/
 
 `Stage.vue` 的 `drawAtlasText()`：
 
-- 字号匹配、白色、单行、所有字符都有字模时才走 atlas；
+- 字号匹配、单行、所有字符都有字模时才走 atlas；
 - 按 align 算起点，逐字 `pen += advance`，贴图位置 `pen + bearingX / lineTop + bearingY`；
+- mask 是白色 alpha，按文本颜色做 `source-in` tint；
 - 否则回退原来的 `fillText`，不影响普通渲染。
 
 ## 验证结果
@@ -130,18 +131,51 @@ python scripts/glyph_bake.py --grid C:/Temp/fgui-glyph-grid/grid-manifest.json \
 所以不要拿整张 Grid 图做全图 diff；网格只用于切 cell 内的 glyph mask，
 整串验证用独立的 `Text<size>`/`CJK<size>` 组件。这些组件没有网格线，可 0 差异。
 
-当前 viewer atlas 只接管**白色单行文字**；`Basic/Button` 的 title 是 `#bdbdbd`，
-所以主基线不会因为 atlas 变化（仍走 `fillText`）。下一步给 mask 加 tint 后，
-彩色文字也能走 atlas。
+另一个抓图坑：viewer 页面在宽画布时，右侧属性栏会盖住 canvas 区域，`Page.captureScreenshot`
+会把侧栏也截进去。`capture_stage.mjs --canvas-data` 直接取 `canvas.toDataURL()`，
+`baseline.mjs` 已默认走这条路。
+
+### 颜色 tint
+
+atlas 只存白色 mask；`drawAtlasText` 用离屏 canvas + `source-in` 生成 tinted atlas，
+再按文本颜色贴图。验证组件 `Tint<size>`（`#bdbdbd`）：
+
+- `Tint12/Tint16/Tint32` vs 官方：**0.000%**；
+- `Basic/Button`（title `#bdbdbd`）开 atlas 后 **14.118% → 13.271%**，文字部分已精确，
+  剩余是按钮九宫格/编辑器 chrome。
+
+### 全字符集 + bold
+
+```bash
+node scripts/collect_charset.mjs --project D:/git-clone/future_lab/fgui_lab \
+  --out C:/Temp/charset-lab.txt        # 485 字（实际用到的字符）
+
+node scripts/glyph_fixture.mjs --grid --bold \
+  --chars-file C:/Temp/charset-lab.txt --sizes 12,16 --cols 24 \
+  --out C:/Temp/fgui-glyph-full --text Hg
+
+# 打开 glyph.fairy 抓图后：
+python scripts/glyph_bake.py --grid C:/Temp/fgui-glyph-full/grid-manifest.json \
+  --captures C:/Temp/fgui-official --metrics C:/Temp/fgui-text-metrics.log \
+  --out C:/Temp/glyph-atlas-full
+```
+
+结果：
+
+- 484 个 glyph（去掉空格）@12/16，正常 + bold 共 4 套 atlas；
+- `Sample<size>`（80 字长串）重组：12/16 全部 **0.0000 / 0.00%**；
+- viewer 用 `C:/Temp/glyph-atlas-full/index.json` 渲染 `Sample12/Sample16`：**0.000%**；
+- `TextB12/TextB16`（bold）与 `Tint12`：**0.000%**。
+
+这证明这套管线能覆盖**工程实际字符集 + 多字号 + bold + 颜色**，不需要全量 CJK 2 万字。
 
 ## 生产化还差什么
 
-1. **全字符集**：批量管线已支持多字号（10–32 已验证），但当前只烘了 11 个字符；
-   CJK 全量要按项目字符集子集化 + 多张 atlas。
-2. **字重/斜体/字体族**：atlas 键要扩成 `(fontFamily, fontSize, bold, italic)`；
-   viewer 按文本元素实际样式选 atlas，缺字模回退。
-3. **多行/彩色/富文本**：当前只支持单行白字；彩色可以给 mask 着色（`globalCompositeOperation` 或 tint），
-   多行要按每行 pen 贴图，富文本要拆 run。
+1. **全字符集**：`collect_charset.mjs` 已按工程实际 `text=` 属性提取（当前 485 字，烘 484）；
+   还要按字体/字号/粗体组合分别生成，并处理空格/控制符。
+2. **字重/斜体/字体族**：bold 已覆盖 12/16 并验证 0.000%；还需 italic、不同 font family、
+   多字重（Light/Medium/Bold）以及 atlas 键扩展。
+3. **多行/富文本**：颜色 tint 已完成；多行要按每行 pen 贴图，富文本要拆 run。
 4. **构建流程**：字符网格已自动化（每个字号一张 Grid）；还需把字符集选择、校验、
    atlas 发布接入构建，避免手动打开编辑器。
 5. **字体许可**：随包分发烘焙字模前确认字体 license 允许位图嵌入。

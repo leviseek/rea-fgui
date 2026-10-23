@@ -50,15 +50,15 @@ for (const item of items) {
   const url = `${base}/?package=${encodeURIComponent(pkg)}&component=${encodeURIComponent(comp)}&flat=1&scale=1&bg=202020${proj}`
   let r = spawnSync(
     process.execPath,
-    [capture, '--url', url, '--out', out, '--port', String(port + runIndex), '--key', `${pkg}/${comp}`],
-    { encoding: 'utf8' },
+    [capture, '--url', url, '--out', out, '--port', String(port + runIndex), '--key', `${pkg}/${comp}`, '--canvas-data'],
+    { encoding: 'utf8', timeout: 120000 },
   )
-  if (r.status !== 0) {
-    // 端口/单例抖动：换端口重试一次
+  if (r.status !== 0 || r.signal) {
+    // 端口/单例抖动或 Chrome 偶发挂死：换端口重试一次
     r = spawnSync(
       process.execPath,
-      [capture, '--url', url, '--out', out, '--port', String(port + 100 + runIndex), '--key', `${pkg}/${comp}`],
-      { encoding: 'utf8' },
+      [capture, '--url', url, '--out', out, '--port', String(port + 100 + runIndex), '--key', `${pkg}/${comp}`, '--canvas-data'],
+      { encoding: 'utf8', timeout: 120000 },
     )
   }
   await new Promise((res) => setTimeout(res, 400))

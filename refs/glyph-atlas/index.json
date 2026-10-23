@@ -1,9 +1,14 @@
 {
   "sizes": {
     "10": "atlas-10.json",
+    "10|bold": "atlas-10-bold.json",
     "12": "atlas-12.json",
+    "12|bold": "atlas-12-bold.json",
     "16": "atlas-16.json",
+    "16|bold": "atlas-16-bold.json",
     "20": "atlas-20.json",
-    "32": "atlas-32.json"
+    "20|bold": "atlas-20-bold.json",
+    "32": "atlas-32.json",
+    "32|bold": "atlas-32-bold.json"
   }
 }

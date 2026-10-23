@@ -154,6 +154,75 @@ function assetUrl(pkg: string, id: string): string {
   return `/api/asset?${q.toString()}`
 }
 
+// XML 里 image/component 的 pkg 是 package id（如 nk9ejx23），API 要 package name（Basic）。
+// ui:// 里的 loader 图标也要先拆成 package id + item id，再换成 asset API 的参数。
+const pkgIdToName = new Map<string, string>()
+let pkgMapProject = ''
+let pkgMapPromise: Promise<void> | null = null
+
+async function ensurePkgMap(): Promise<void> {
+  const project = props.project
+  if (pkgMapProject === project && pkgMapPromise) return pkgMapPromise
+  pkgMapProject = project
+  pkgIdToName.clear()
+  pkgMapPromise = api
+    .info(project)
+    .then((info) => {
+      for (const [name, p] of Object.entries(info.packages)) {
+        pkgIdToName.set(p.id, name)
+        pkgIdToName.set(name, name)
+      }
+    })
+    .catch(() => {})
+  return pkgMapPromise
+}
+
+async function resolvePkg(idOrName?: string): Promise<string> {
+  if (!idOrName) return ''
+  await ensurePkgMap()
+  return pkgIdToName.get(idOrName) ?? idOrName
+}
+
+function parseUiUrl(raw?: string): { pkg: string; id: string } | null {
+  if (!raw || !raw.startsWith('ui://')) return null
+  const rest = raw.slice(5)
+  const slash = rest.indexOf('/')
+  if (slash > 0) {
+    const pid = rest.slice(0, slash)
+    return { pkg: pkgIdToName.get(pid) ?? pid, id: rest.slice(slash + 1) }
+  }
+  // ui://<8 位 package id><item id>；按已知 id 从长到短匹配，兼容非 8 位 id
+  const ids = [...pkgIdToName.keys()].sort((a, b) => b.length - a.length)
+  for (const id of ids) {
+    if (id && rest.startsWith(id) && rest.length > id.length) {
+      return { pkg: pkgIdToName.get(id) ?? id, id: rest.slice(id.length) }
+    }
+  }
+  return { pkg: rest.slice(0, 8), id: rest.slice(8) }
+}
+
+// SVG 图标没有可靠的自然尺寸（Chrome 可能报 128x128），要用 package.xml 里
+// 声明的 width/height 还原官方编辑器的显示尺寸。
+const resSize = new Map<string, { w: number; h: number }>()
+let resSizeProject = ''
+let resSizePromise: Promise<void> | null = null
+
+async function ensureResSizes(): Promise<void> {
+  const project = props.project
+  if (resSizeProject === project && resSizePromise) return resSizePromise
+  resSizeProject = project
+  resSize.clear()
+  resSizePromise = api
+    .resources(project)
+    .then((r) => {
+      for (const res of r.resources) {
+        if (res.width && res.height) resSize.set(`${res.package}|${res.id}`, { w: res.width, h: res.height })
+      }
+    })
+    .catch(() => {})
+  return resSizePromise
+}
+
 function loadImage(url: string): Promise<HTMLImageElement | null> {
   if (cache.has(url)) return Promise.resolve(cache.get(url) ?? null)
   return new Promise((resolve) => {
@@ -179,6 +248,107 @@ function loadComponent(pkg: string, name: string): Promise<Comp | null> {
     )
   }
   return compCache.get(key) ?? Promise.resolve(null)
+}
+
+// 扩展组件（Button/Label/…）的属性挂在父组件 displayList 的 depth-2 子节点上，
+// 如 Toolbar 里每个 FlatIconButton 后面的 <Button icon="..."/>。
+// 只有 depth-1 是显示对象；扩展属性要回填给前面的 depth-1 元素。
+const EXT_KINDS = new Set(['Button', 'Label', 'ComboBox', 'ProgressBar', 'Slider', 'ScrollBar', 'Tree', 'List'])
+type ChildItem = { el: Elem; ext: Elem | null }
+
+function gearValue(gear: Elem, page: string | undefined): string | undefined {
+  const pages = (gear.attrs.pages ?? '').split(',')
+  const i = page === undefined ? -1 : pages.indexOf(page)
+  if (i >= 0) {
+    const values = (gear.attrs.values ?? '').split('|')
+    if (values[i]) return values[i]
+  }
+  return gear.attrs.default
+}
+
+function prepareChild(child: Comp, targetW: number, targetH: number): ChildItem[] {
+  const [cw, ch] = size(child.size)
+  const tw = targetW > 0 ? targetW : cw
+  const th = targetH > 0 ? targetH : ch
+  const selected = new Map((child.controllers ?? []).map((c) => [c.name, c.selected]))
+
+  const extByEl = new Map<Elem, Elem>()
+  const relByEl = new Map<Elem, Elem[]>()
+  const gearByEl = new Map<Elem, Elem[]>()
+  let current: Elem | null = null
+  for (const el of child.elements) {
+    if (el.depth === 1) {
+      current = el
+      relByEl.set(el, [])
+      gearByEl.set(el, [])
+      continue
+    }
+    if (!current) continue
+    if (EXT_KINDS.has(el.kind)) extByEl.set(current, el)
+    if (el.kind === 'relation' && el.depth === 2) relByEl.get(current)!.push(el)
+    else if (el.kind.startsWith('gear') && el.depth === 2) gearByEl.get(current)!.push(el)
+  }
+
+  const out: ChildItem[] = []
+  for (const el of child.elements) {
+    if (el.depth !== 1) continue
+    const [ox, oy] = size(el.attrs.xy)
+    const [ow, oh] = size(el.attrs.size)
+    let x = ox
+    let y = oy
+    let w = ow
+    let h = oh
+    let attrsChanged = false
+    const attrs = { ...el.attrs }
+    // 只处理相对父容器的 relation（target 为空）。工具栏 FlatIconButton 的
+    // graph/loader 都是 width-width,height-height，实例 28x24 时不能整体缩放。
+    for (const rel of relByEl.get(el) ?? []) {
+      if (rel.attrs.target) continue
+      for (const pair of (rel.attrs.sidePair ?? '').split(',')) {
+        const [side, target] = pair.split('-')
+        if (side === 'width' && target === 'width') w = tw
+        else if (side === 'height' && target === 'height') h = th
+        else if (side === 'right' && target === 'right') x = tw - (cw - ox - ow)
+        else if (side === 'bottom' && target === 'bottom') y = th - (ch - oy - oh)
+        else if (side === 'center' && target === 'center') x += (tw - cw) / 2
+        else if (side === 'middle' && target === 'middle') y += (th - ch) / 2
+      }
+    }
+    // gearIcon 的当前页值（UserInfo 头像默认页就是 gearIcon 的 default）。
+    if (el.kind === 'loader') {
+      for (const gear of gearByEl.get(el) ?? []) {
+        if (gear.kind !== 'gearIcon') continue
+        const v = gearValue(gear, selected.get(gear.attrs.controller))
+        if (v && v !== attrs.url) {
+          attrs.url = v
+          attrsChanged = true
+        }
+      }
+    }
+    if (x !== ox || y !== oy || w !== ow || h !== oh) {
+      attrs.xy = `${x},${y}`
+      attrs.size = `${w},${h}`
+      attrsChanged = true
+    }
+    out.push({
+      el: attrsChanged ? { ...el, attrs } : el,
+      ext: extByEl.get(el) ?? null,
+    })
+  }
+  return out
+}
+
+// 扩展组件只改写 host 组件内部的 loader/text，不改变组件自身 XML。
+function applyExtension(el: Elem, ext: Elem | null): Elem {
+  if (!ext) return el
+  const a = { ...el.attrs }
+  if (el.kind === 'loader') {
+    const icon = ext.attrs.icon ?? ext.attrs.url
+    if (icon) a.url = icon
+  } else if (el.kind === 'text') {
+    if (ext.attrs.title !== undefined) a.text = ext.attrs.title
+  }
+  return { ...el, attrs: a }
 }
 
 // 用官方烘焙的 glyph 位图绘制单行文字（支持颜色 tint 与 bold）；返回 false 回退 fillText
@@ -296,7 +466,9 @@ async function drawElement(
   seq: number,
   pkg: string,
   stack: string[],
+  ext: Elem | null = null,
 ) {
+  e = applyExtension(e, ext)
   const a = e.attrs
   if (seq !== renderSeq) return
   if (a.visible === 'false') return
@@ -336,7 +508,13 @@ async function drawElement(
     case 'image': {
       const src = idOf(e)
       let img: HTMLImageElement | null = null
-      if (src) img = await loadImage(assetUrl(pkg, src))
+      if (src) {
+        if (src.startsWith('ui://')) await ensurePkgMap()
+        const ui = parseUiUrl(src)
+        const imgPkg = ui ? ui.pkg : a.pkg ? await resolvePkg(a.pkg) : pkg
+        const imgId = ui ? ui.id : src
+        img = await loadImage(assetUrl(imgPkg, imgId))
+      }
       if (seq !== renderSeq) {
         ctx.restore()
         return
@@ -403,7 +581,7 @@ async function drawElement(
       break
     }
     case 'graph': {
-      if (a.type === 'ellipse') {
+      if (a.type === 'ellipse' || a.type === 'eclipse') {
         ctx.beginPath()
         ctx.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2)
         ctx.fillStyle = color(a.fillColor, 'transparent')
@@ -427,9 +605,13 @@ async function drawElement(
     case 'component': {
       const name =
         a.fileName ?? (a.name.endsWith('.xml') ? a.name : `${a.name}.xml`)
-      const key = `${pkg}/${name}`
+      // fileName 是资源相对路径（Button/FlatIconButton.xml），API 按资源名
+      // （FlatIconButton.xml）查组件。
+      const resName = name.split('/').pop() ?? name
+      const childPkgName = a.pkg ? await resolvePkg(a.pkg) : pkg
+      const key = `${childPkgName}/${name}`
       if (stack.includes(key)) break
-      const child = await loadComponent(pkg, name)
+      const child = await loadComponent(childPkgName, resName)
       if (seq !== renderSeq) {
         ctx.restore()
         return
@@ -440,15 +622,58 @@ async function drawElement(
       }
       ctx.save()
       ctx.translate(x, y)
-      const [cw, ch] = size(child.size)
-      if (w > 0 && h > 0 && cw > 0 && ch > 0 && (w !== cw || h !== ch)) {
-        ctx.scale(w / cw, h / ch)
-      }
-      const childPkg = child.package ?? pkg
-      for (const ce of child.elements) {
-        await drawElement(ctx, ce, seq, childPkg, [...stack, key])
+      const childPkg = child.package ?? childPkgName
+      const items = prepareChild(child, w, h)
+      for (const item of items) {
+        // 当前组件实例的扩展属性（如 <Button icon>）要作用到它的
+        // 直接 loader/text；嵌套组件则用各自元素上的扩展属性。
+        const childExt =
+          item.ext ?? (item.el.kind === 'loader' || item.el.kind === 'text' ? ext : null)
+        await drawElement(ctx, item.el, seq, childPkg, [...stack, key], childExt)
       }
       ctx.restore()
+      break
+    }
+    case 'loader': {
+      const raw = a.url ?? a.icon
+      if (!raw) break
+      if (raw.startsWith('ui://')) await ensurePkgMap()
+      const ui = parseUiUrl(raw)
+      const imgPkg = ui ? ui.pkg : a.pkg ? await resolvePkg(a.pkg) : pkg
+      const imgId = ui ? ui.id : raw
+      await ensureResSizes()
+      const img = await loadImage(assetUrl(imgPkg, imgId))
+      if (seq !== renderSeq) {
+        ctx.restore()
+        return
+      }
+      if (!img) {
+        if (seq === renderSeq) missing.value++
+        break
+      }
+      const iw = img.naturalWidth
+      const ih = img.naturalHeight
+      const meta = resSize.get(`${imgPkg}|${imgId}`)
+      let dw = meta?.w ?? iw
+      let dh = meta?.h ?? ih
+      // GLoader 默认 fill=none：保持原图尺寸，按 align/vAlign 放进 loader 框。
+      // 工具栏 FlatIconButton 是 22x22 loader + 16x16 icon + 居中，不能拉伸。
+      if (a.fill === 'scale' || a.fill === 'scaleFree') {
+        dw = w || iw
+        dh = h || ih
+      } else if (a.fill === 'scaleMatchWidth' || a.fill === 'scaleMatchHeight') {
+        if (w > 0) {
+          dw = w
+          dh = ih * (w / iw)
+        }
+        if (a.fill === 'scaleMatchHeight' && h > 0) {
+          dh = h
+          dw = iw * (h / ih)
+        }
+      }
+      const dx = a.align === 'center' ? x + (w - dw) / 2 : a.align === 'right' ? x + w - dw : x
+      const dy = a.vAlign === 'middle' ? y + (h - dh) / 2 : a.vAlign === 'bottom' ? y + h - dh : y
+      ctx.drawImage(img, dx, dy, dw, dh)
       break
     }
     default: {
@@ -531,6 +756,7 @@ async function renderOnce() {
   }
   missing.value = 0
   for (const e of props.comp.elements) {
+    if (e.depth !== 1) continue
     if (seq !== renderSeq) {
       ctx.restore()
       return

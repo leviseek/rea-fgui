@@ -303,6 +303,8 @@ impl Project {
                     "exported": r.exported,
                     "file": r.file,
                     "exists": r.file_exists,
+                    "width": r.width,
+                    "height": r.height,
                 }));
             }
         }

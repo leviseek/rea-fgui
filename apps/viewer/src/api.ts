@@ -19,6 +19,8 @@ export interface Res {
   exported: boolean
   file: string | null
   exists: boolean
+  width?: number | null
+  height?: number | null
 }
 
 export interface Elem {

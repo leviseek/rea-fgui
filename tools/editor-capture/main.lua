@@ -1,6 +1,7 @@
 -- REA 官方渲染抓图：打开文档 → 截 document content（含动态字体文字）→ 退出
 -- 只用编辑器进程内 API（无 OS 输入合成）。
 local LOG = "C:/Temp/fgui-capture.log"
+local METRICS = "C:/Temp/fgui-text-metrics.log"
 local OUT = "C:/Temp/fgui-official/"
 local TARGETS = {
     { pkg = "Basic", comp = "Button" },
@@ -15,6 +16,62 @@ local function w(s)
     pcall(function()
         CS.System.IO.File.AppendAllText(LOG, tostring(s) .. "\n")
     end)
+end
+
+-- 官方文本框度量：textWidth/textHeight 以及（若暴露）逐行 LineInfo
+local function m(s)
+    pcall(function()
+        CS.System.IO.File.AppendAllText(METRICS, tostring(s) .. "\n")
+    end)
+end
+
+local function measure_text(item, child)
+    if child == nil or child.objectType ~= "text" then return end
+    local ok, err = pcall(function()
+        local d = child.displayObject
+        local obj = d and d.content
+        m(string.format(
+            "TEXT %s/%s name=%s xy=%.2f,%.2f size=%.2f,%.2f fontSize=%s align=%s vAlign=%s text=%s",
+            item.pkg, item.comp, tostring(child.name), child.x, child.y, child.width, child.height,
+            tostring(child.fontSize), tostring(child.align), tostring(child.verticalAlign),
+            tostring(child.text)))
+        if obj == nil then
+            m("  content=nil")
+            return
+        end
+        local cls = "?"
+        pcall(function() cls = obj:GetType().FullName end)
+        m(string.format("  content=%s textW=%s textH=%s vAlign=%s",
+            tostring(cls), tostring(obj.textWidth), tostring(obj.textHeight),
+            tostring(obj.verticalAlign)))
+        -- 如果 content 直接是 FairyGUI.TextField，就有 lines；GTextField 没有
+        pcall(function()
+            local lines = obj.lines
+            if lines == nil then return end
+            m(string.format("  lines=%d", lines.Count))
+            for i = 0, lines.Count - 1 do
+                local ln = lines[i]
+                m(string.format("    line[%d] y=%.3f h=%.3f baseline=%.3f w=%.3f chars=%s",
+                    i, ln.y, ln.height, ln.baseline, ln.width, tostring(ln.charCount)))
+            end
+        end)
+    end)
+    if not ok then m("MEASURE_FAIL " .. item.pkg .. "/" .. item.comp .. " : " .. tostring(err)) end
+end
+
+local function measure(item, doc)
+    local c = doc and doc.content
+    if c == nil then return end
+    local ok, err = pcall(function()
+        m(string.format("DOC %s/%s children=%s", item.pkg, item.comp, tostring(c.numChildren)))
+        for i = 0, c.numChildren - 1 do
+            local child = c:GetChildAt(i)
+            m(string.format("  child[%d] type=%s name=%s", i,
+                tostring(child and child.objectType), tostring(child and child.name)))
+            measure_text(item, child)
+        end
+    end)
+    if not ok then m("MEASURE_DOC_FAIL " .. item.pkg .. "/" .. item.comp .. " : " .. tostring(err)) end
 end
 
 -- 可选：从 C:/Temp/rea-capture-targets.txt 读取 "包/组件" 列表
@@ -135,6 +192,7 @@ step = function()
             idx = idx + 1
             return step()
         end
+        measure(item, doc)
         local ok, err = pcall(shoot, item, doc)
         if not ok then
             w("SHOOT_FAIL " .. item.pkg .. "/" .. item.comp .. " : " .. tostring(err))

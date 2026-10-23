@@ -129,6 +129,7 @@ node scripts/baseline.mjs --components "Basic/Button.xml,Basic/WindowFrame.xml" 
 
 ## 下一步（P3 渲染）
 
-- 拿到官方截图基线 → 用 diff 包围盒定位缺陷（九宫格 / 文本基线 / 图集取整）；
+- 文本行框模型已对齐官方（见 [p3-baseline-report.md](docs/p3-baseline-report.md) §十六）；
+  继续用 diff 包围盒定位九宫格 / CJK 字形光栅化 / 图集取整；
 - 换成 PixiJS 渲染层，再跑同一套基线；
 - 动效/控制器分页的预览与对照。

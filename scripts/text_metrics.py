@@ -23,7 +23,9 @@ def glyph_bbox(path):
 def main():
     official = Path(sys.argv[1] if len(sys.argv) > 1 else "refs/official")
     ours = Path(sys.argv[2] if len(sys.argv) > 2 else "refs/text-ours")
-    names = sorted(p.name for p in official.glob("Probe__*.png"))
+    # 默认只量当前夹具（Probe__S*）；旧 Probe__Text* 截图保留作历史参考
+    pattern = sys.argv[3] if len(sys.argv) > 3 else "Probe__S*.png"
+    names = sorted(p.name for p in official.glob(pattern))
     print(f"{'component':<22}{'official bbox':>22}{'ours bbox':>22}   dy  h_off h_our")
     for n in names:
         a = glyph_bbox(official / n)

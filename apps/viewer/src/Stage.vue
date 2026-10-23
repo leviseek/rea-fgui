@@ -41,6 +41,13 @@ function num(v: string | undefined, d = 0): number {
   return Number.isFinite(n) ? n : d
 }
 
+// C# Mathf.RoundToInt 用银行家舍入（中点取偶），与 JS Math.round 不同
+function roundHalfEven(v: number): number {
+  const floor = Math.floor(v)
+  if (v - floor === 0.5) return floor % 2 === 0 ? floor : floor + 1
+  return Math.round(v)
+}
+
 function assetUrl(pkg: string, id: string): string {
   const q = new URLSearchParams({ project: props.project, package: pkg, id })
   return `/api/asset?${q.toString()}`
@@ -163,11 +170,24 @@ async function drawElement(ctx: CanvasRenderingContext2D, e: Elem) {
       const fontSize = num(a.fontSize, 12)
       ctx.fillStyle = color(a.color, '#ffffff')
       ctx.font = `${fontSize}px "Microsoft YaHei", "Segoe UI", sans-serif`
-      ctx.textBaseline = a.vAlign === 'middle' ? 'middle' : a.vAlign === 'bottom' ? 'bottom' : 'top'
-      const tx = a.align === 'center' ? x + w / 2 : a.align === 'right' ? x + w : x
+      ctx.textBaseline = 'top'
+
+      // FGUI 文本框内边距 2px（TextField.GUTTER_X / GUTTER_Y）
+      const gutter = 2
+      const tx =
+        a.align === 'center' ? x + w / 2 : a.align === 'right' ? x + w - gutter : x + gutter
       ctx.textAlign = a.align === 'center' ? 'center' : a.align === 'right' ? 'right' : 'left'
-      const ty = a.vAlign === 'middle' ? y + h / 2 : a.vAlign === 'bottom' ? y + h : y
-      ctx.fillText((a.text ?? '').replace(/\r?\n/g, ' '), tx, ty)
+
+      // DynamicFont 行高 = round(1.25 * fontSize)，单行文本高 = 行高 + 上下 2px gutter
+      const lineH = roundHalfEven(fontSize * 1.25)
+      const textH = lineH + gutter * 2
+      let vOff = 0
+      if (a.vAlign === 'middle') vOff = Math.max(0, Math.trunc((h - textH) / 2))
+      else if (a.vAlign === 'bottom') vOff = Math.max(0, h - textH)
+
+      // 行框顶到字形 ink 顶的距离：2px gutter + (baseline - capHeight)
+      const inkOffset = Math.round(0.2727 * fontSize + 1.27)
+      ctx.fillText((a.text ?? '').replace(/\r?\n/g, ' '), tx, y + vOff + inkOffset)
       break
     }
     case 'graph': {

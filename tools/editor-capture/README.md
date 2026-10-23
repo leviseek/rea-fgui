@@ -14,6 +14,9 @@ FairyGUI-Editor.exe "C:\path\to\project\xxx.fairy"
 
 - 输出：`C:/Temp/fgui-official/<包>__<组件>.png`（改脚本顶部 `OUT` / `TARGETS`）
 - 日志：`C:/Temp/fgui-capture.log`
+- 文本度量：`C:/Temp/fgui-text-metrics.log` —— 截图前遍历 `doc.content` 的 text 子对象，直接记录
+  `FairyGUI.TextField.textWidth / textHeight / lines`（行的 `y / height / baseline`），
+  用于核对行框模型。
 
 ## 为什么不用 CLI batchmode
 

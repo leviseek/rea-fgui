@@ -34,13 +34,22 @@ const T = (text, extra) =>
 
 const targets = [
   { id: 't0010', name: 'S10L', xml: component(120, 40, T(10, 'align="left" vAlign="top" text="Hg"')) },
-  { id: 't0012', name: 'S12L', xml: component(120, 40, T(12, 'align="left" vAlign="top" text="Hg"')) },
-  { id: 't0016', name: 'S16L', xml: component(160, 40, T(16, 'align="left" vAlign="top" text="Hg"')) },
-  { id: 't0020', name: 'S20L', xml: component(200, 40, T(20, 'align="left" vAlign="top" text="Hg"')) },
+  { id: 't0011', name: 'S10M', xml: component(120, 40, T(10, 'align="left" vAlign="middle" text="Hg"')) },
+  { id: 't0012', name: 'S10B', xml: component(120, 40, T(10, 'align="left" vAlign="bottom" text="Hg"')) },
+  { id: 't0013', name: 'S12L', xml: component(120, 40, T(12, 'align="left" vAlign="top" text="Hg"')) },
+  { id: 't0014', name: 'S12M', xml: component(120, 40, T(12, 'align="left" vAlign="middle" text="Hg"')) },
+  { id: 't0015', name: 'S12B', xml: component(120, 40, T(12, 'align="left" vAlign="bottom" text="Hg"')) },
+  { id: 't0016', name: 'S12C', xml: component(120, 40, T(12, 'align="center" vAlign="top" text="Hg"')) },
+  { id: 't0017', name: 'S12R', xml: component(120, 40, T(12, 'align="right" vAlign="top" text="Hg"')) },
+  { id: 't0018', name: 'S16L', xml: component(160, 40, T(16, 'align="left" vAlign="top" text="Hg"')) },
+  { id: 't0019', name: 'S16M', xml: component(160, 40, T(16, 'align="left" vAlign="middle" text="Hg"')) },
+  { id: 't0020', name: 'S16B', xml: component(160, 40, T(16, 'align="left" vAlign="bottom" text="Hg"')) },
+  { id: 't0021', name: 'S20L', xml: component(200, 40, T(20, 'align="left" vAlign="top" text="Hg"')) },
+  { id: 't0022', name: 'S20M', xml: component(200, 40, T(20, 'align="left" vAlign="middle" text="Hg"')) },
+  { id: 't0023', name: 'S20B', xml: component(200, 40, T(20, 'align="left" vAlign="bottom" text="Hg"')) },
   { id: 't0032', name: 'S32L', xml: component(240, 60, T(32, 'align="left" vAlign="top" text="Hg"')) },
-  { id: 't0040', name: 'S12C', xml: component(120, 40, T(12, 'align="center" vAlign="top" text="Hg"')) },
-  { id: 't0050', name: 'S12M', xml: component(120, 40, T(12, 'align="left" vAlign="middle" text="Hg"')) },
-  { id: 't0060', name: 'S12B', xml: component(120, 40, T(12, 'align="left" vAlign="bottom" text="Hg"')) },
+  { id: 't0033', name: 'S32M', xml: component(240, 60, T(32, 'align="left" vAlign="middle" text="Hg"')) },
+  { id: 't0034', name: 'S32B', xml: component(240, 60, T(32, 'align="left" vAlign="bottom" text="Hg"')) },
 ]
 
 rmSync(dest, { recursive: true, force: true })

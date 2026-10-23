@@ -258,3 +258,61 @@ node scripts/baseline_project.mjs --dest C:/Temp/fgui-baseline --verify   # 查�
 我方第 3 行 == 官方第 1 行 → **整体下移约 2px**。该图片元素是 `xy="-4,-4" size="359,149"`（比组件 353×142 大 6/7px），
 偏移量与九宫格上边（36px）都在，怀疑是编辑器对"超出组件矩形的装饰边"有额外锚定/裁切规则，
 下一步用固定色块做单变量实验（改 xy、改 size、去掉 9grid）逐项确认。
+
+---
+
+## 十六、文字行框模型落地（第 4 步）
+
+### 模型
+
+以 FairyGUI Unity 运行时源码为准（`TextField.cs`、`DynamicFont.cs`），行框不是 `5/3 × fontSize`：
+
+| 项 | 规则 |
+| --- | --- |
+| 文本框内边距 | `GUTTER_X = GUTTER_Y = 2`；可用区 `[x+2, x+w-4]` |
+| 动态字体行高 | `lineH = round(1.25 × fontSize)`（`Mathf.RoundToInt` 银行家舍入，10px 的 12.5 取 12） |
+| 单行文本总高 | `textH = lineH + 4` |
+| 垂直偏移 | top=0；middle=`trunc((h-textH)/2)`；bottom=`h-textH`（负值取 0） |
+| 绘制 y | `y + vOff + round(0.2727 × fontSize + 1.27)`（`textBaseline='top'`） |
+| 水平 | 左 `x+2`、右 `x+w-2`、居中不变 |
+
+原交接里的 `round(fontSize × 5/3)` 只按 top 拟合：f=12 得到 20，但真实行高是 15、文本总高 19；
+用它算 middle/bottom 会差 1–5px。改为 1.25f 后，17 个变体（10/12/16/20/32 号 × top/middle/bottom，
+外加 12px 居中/右对齐）的 ink bbox `dy` **全部为 0**。
+
+### 官方进程内度量（直接证据）
+
+REA 对编辑器安装目录的静态分析（`rea analyze`）识别出 `StreamingAssets/Scripts/Puerts/editor.d.ts`
+（1.38MB 官方 API 声明），其中 `FairyGUI.TextField` 暴露 `textWidth / textHeight / lines`；
+据此让抓图插件在截图前直接读取这些值，写入 `C:/Temp/fgui-text-metrics.log`。实测：
+
+| fontSize | line.h | textHeight | top line.y | middle line.y | bottom line.y | baseline |
+| --- | --- | --- | --- | --- | --- | --- |
+| 10 | 12 | 16 | 2 | 14 | 26 | 10 |
+| 12 | 15 | 19 | 2 | 12 | 23 | 12 |
+| 16 | 20 | 24 | 2 | 10 | 18 | 16 |
+| 20 | 25 | 29 | 2 | 7 | 13 | 20 |
+| 32 | 40 | 44 | 2 | 10 | 18 | 32 |
+
+`line.h = round(1.25f)`（10px 的 12.5 取 12，银行家舍入）、`textHeight = line.h + 4`、
+`line.y = 2 + vOff` 全部对上；这是比截图更硬的证据，也解释了为什么 `5/3` 模型在 bottom 上差 1px。
+
+### 主基线变化
+
+```
+Basic__Button       15.9% → 15.8%
+Basic__Checkbox     19.7% → 15.3%
+Basic__WindowFrame  11.8% → 11.8%
+Basic__ProgressBar   3.0% → 2.96%
+Basic__ComboBox      6.8% → 6.75%
+Builder__MainView    9.8% → 9.77%
+```
+
+Checkbox 的拉丁标题 ink bbox 已与官方完全一致，降幅 4.4 个点；剩余差异是左侧勾选框的九宫格边缘。
+Button 的剩余差异主要不是位置：CJK「确定」官方 ink 宽 23、我方 25，属 Canvas 与 Unity 的 CJK
+字形光栅化/字体回退差异；文字行框位置已对齐（dy=0）。
+
+### 复现
+
+见 HANDOFF §5 的「文字行框夹具」段。旧 `Probe__Text*` 截图是早期夹具遗留，`text_metrics.py`
+默认只量当前 `Probe__S*` 集合。

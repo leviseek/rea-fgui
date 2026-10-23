@@ -35,10 +35,10 @@ refs/official/     官方渲染黄金截图（含 Probe__S* 文字度量夹具�
 | P2 | Vue 只读视图 + 画布 + 界面内写入（CDP 实测写盘） | `docs/p2-report.md` |
 | P3 | 发布包对照 **0 错误**（454 切片全部在界内）；像素基线跑通，6 组件 3%–19% | `docs/p3-baseline-report.md` |
 
-当前像素水位（基线工程已重置，两侧同源）：
+当前像素水位（基线工程已重置，两侧同源，文字行框模型落地后）：
 
 ```
-Button 15.9% · Checkbox 19.7% · WindowFrame 11.8%
+Button 15.8% · Checkbox 15.3% · WindowFrame 11.8%
 ProgressBar 3.0% · ComboBox 6.8% · MainView 9.8%
 ```
 
@@ -53,12 +53,13 @@ ProgressBar 3.0% · ComboBox 6.8% · MainView 9.8%
 6. **基线工程必须可重置**：`scripts/baseline_project.mjs` 会重建副本并写 762 个文件的 sha256 manifest；`--verify` 可查手改漂移。（曾经因为在副本里做测试，把 Button 的 text/alpha 改脏，diff 虚高 16 个点。）
 7. **写回只能动被改的属性**：`fgui-xml` 保留 raw，编辑时同步更新 `value+raw`，其余字节原样输出。
 
-## 4. 当前唯一待办：文字行框模型（已完成实验，未落地）
+## 4. 文字行框模型（已落地，2026-10-23）
 
 实验夹具：`scripts/text_fixture.mjs`（生成 `C:/Temp/fgui-text-probe` 与 `C:/Temp/rea-capture-targets.txt`），
-官方抓图 `refs/official/Probe__*.png`，我方抓图用 `baseline.mjs --project C:/Temp/fgui-text-probe`。
+官方抓图 `refs/official/Probe__S*.png`，我方抓图用 `baseline.mjs --project C:/Temp/fgui-text-probe`。
+当前夹具覆盖 17 个变体：字号 10/12/16/20/32 × top/middle/bottom，另加 12px 的居中/右对齐。
 
-量到的数据（ink bbox，白字 on #202020，字符 `Hg`）：
+改前量到的数据（ink bbox，白字 on #202020，字符 `Hg`）：
 
 | 变体 | 字号 | 官方 | 我方 | dy |
 | --- | --- | --- | --- | --- |
@@ -71,18 +72,45 @@ ProgressBar 3.0% · ComboBox 6.8% · MainView 9.8%
 | S12M | 12 left/middle | (3,15,17,27) | (1,14,16,26) | -1 |
 | S12B | 12 left/bottom | (3,26,17,38) | (1,28,16,40) | +2 |
 
-**结论**：
-- 字号正确（ink 高度吻合），
-- 水平：文本框左右各 **2px** 内边距（左/右对齐生效，居中不变），
-- 垂直：官方按**行框**布局，行高 ≈ `round(fontSize × 5/3)`，ink 顶在行框内偏移 `dy(f) ≈ round(0.2727f + 1.27)`；
-  top 差 4–10px、middle 差 1px、bottom 反向 2px，全部由该模型解释。
+**模型**（以 FairyGUI Unity 运行时 `TextField.cs` / `DynamicFont.cs` 为准，已被 17 个官方变体逐像素验证）：
 
-**要做的实现**（`apps/viewer/src/Stage.vue` 的 `case 'text'`）：
-1. `padX = 2`，文本框取 `[x+padX, x+w-2padX]`；
-2. `lineH = Math.round(fontSize * 5 / 3)`，按 `vAlign` 算行框顶，再 `+ round(0.2727*fontSize + 1.27)`；
-3. 用 `textBaseline='top'` 按该 y 绘制（保持现有 clip）；
-4. 重跑 `baseline.mjs --project C:/Temp/fgui-text-probe ... --refdir refs/official` 验证 8 个变体 dy 归零，
-   再跑主基线看 Button/Checkbox（现 15.9%/19.7%）降到多少。
+1. 文本框内边距 **2px**：`TextField.GUTTER_X/GUTTER_Y = 2`，文本可用区为 `[x+2, x+w-4]`；
+2. 动态字体行高 `lineH = round(1.25 × fontSize)`（`DynamicFont._lineHeight = font.fontSize × 1.25`，
+   `GetGlyph` 返回 `height = round(_lineHeight × _scale)`；C# `Mathf.RoundToInt` 是**银行家舍入**，
+   所以 10px 的 12.5 取 12，不是 13）；
+3. 单行文本总高 `textH = lineH + 2 × 2`（上下 gutter）；
+4. 垂直偏移 `vOff`：top=0；middle=`trunc((h - textH)/2)`；bottom=`h - textH`（负值取 0）
+   （对应 `TextField.ApplyVertAlign`，`(int)(dh/2)` 向零截断）；
+5. Canvas 用 `textBaseline='top'` 绘制在 `y + vOff + round(0.2727 × fontSize + 1.27)`；
+   最后一项是“行框顶→字形 ink 顶”的偏移（含 gutter 2px），即 `baseline(=fontSize) - capHeight + 2`；
+6. 水平：左对齐 `x+2`、右对齐 `x+w-2`、居中不变（居中的内容盒中心与元素中心重合）。
+
+官方进程内实测（插件直接读 `FairyGUI.TextField.textWidth/textHeight/lines`，日志 `C:/Temp/fgui-text-metrics.log`）：
+
+| fontSize | line.h | textHeight | top line.y | middle line.y | bottom line.y | baseline |
+| --- | --- | --- | --- | --- | --- | --- |
+| 10 | 12 | 16 | 2 | 14 | 26 | 10 |
+| 12 | 15 | 19 | 2 | 12 | 23 | 12 |
+| 16 | 20 | 24 | 2 | 10 | 18 | 16 |
+| 20 | 25 | 29 | 2 | 7 | 13 | 20 |
+| 32 | 40 | 44 | 2 | 10 | 18 | 32 |
+
+这张表直接证伪了 `5/3` 行高：f=12 是 15 而不是 20；也证明 middle/bottom 的 `(h - textHeight)` 用的是
+`textHeight = lineH + 4`。
+
+> 原 §4 的 `lineH = round(fontSize × 5/3)` 是按 top 单组数据拟合的近似：对 f=12 会得到 20，
+> 但真实行高是 15、文本总高 19；middle/bottom 会差 1px。以 `1.25f` 为准。
+
+**落地**：`apps/viewer/src/Stage.vue` 的 `case 'text'`（含 `roundHalfEven` 银行家舍入辅助函数）。
+
+**验证**：
+
+- 17 个 Probe 变体（原 8 + 新增 S10M/B、S16M/B、S20M/B、S32M/B、S12R）官方/我方 ink bbox 的 **dy 全部为 0**；
+- 主基线（`C:/Temp/fgui-baseline`，`--verify` 762 文件一致）：
+  Button **15.9% → 15.8%**、Checkbox **19.7% → 15.3%**、WindowFrame 11.8%、
+  ProgressBar 3.0% → 2.96%、ComboBox 6.8% → 6.75%、MainView 9.8% → 9.77%；
+- 剩余文字差异不是位置：Button 的 CJK「确定」官方 ink 宽 23、我方 25（字体光栅化/回退差异），
+  Checkbox 的拉丁标题 ink bbox 已完全一致，剩余主要是勾选框九宫格边缘。
 
 ## 5. 复现命令
 
@@ -112,6 +140,16 @@ node scripts/baseline.mjs --project C:/Temp/fgui-baseline \
 # 热力图/逐像素
 ./target/release/imgdiff.exe --a refs/official/Basic__WindowFrame.png --b refs/ours/Basic__WindowFrame.png --bg 202020 --grid 8
 python scripts/text_metrics.py refs/official refs/text-ours
+
+# 文字行框夹具（17 变体，可重生）
+node scripts/text_fixture.mjs
+#   把 tools/editor-capture 复制到 C:/Temp/fgui-text-probe/plugins/rea-capture，再打开工程抓官方图
+"C:/dev/FairyGUI-Editor/FairyGUI-Editor.exe" "C:/Temp/fgui-text-probe/probe.fairy"
+#   官方图在 C:/Temp/fgui-official/Probe__*.png，复制进 refs/official 后跑我方渲染
+node scripts/baseline.mjs --project C:/Temp/fgui-text-probe \
+  --components "Probe/S10L.xml,Probe/S10M.xml,Probe/S10B.xml,Probe/S12L.xml,Probe/S12M.xml,Probe/S12B.xml,Probe/S12C.xml,Probe/S12R.xml,Probe/S16L.xml,Probe/S16M.xml,Probe/S16B.xml,Probe/S20L.xml,Probe/S20M.xml,Probe/S20B.xml,Probe/S32L.xml,Probe/S32M.xml,Probe/S32B.xml" \
+  --outdir refs/text-ours --refdir refs/official
+python scripts/text_metrics.py refs/official refs/text-ours
 ```
 
 ## 6. 环境
@@ -119,6 +157,10 @@ python scripts/text_metrics.py refs/official refs/text-ours
 - Rust 1.95（mise）、Node 24.22.1（mise，`rea` CLI 绑这个版本）、pnpm 11.18。
 - 官方编辑器：`C:/dev/FairyGUI-Editor/FairyGUI-Editor.exe`（已授权，`%APPDATA%/Hex-Rays` 无关；配置在 `%APPDATA%/FairyGUI-Editor`）。
 - Chrome：`C:/Program Files/Google/Chrome/Application/chrome.exe`（CDP 抓图脚本会自动分配端口）。
+- REA 6.7.0 已接入（`rea` CLI + MCP）。`rea analyze C:\dev\FairyGUI-Editor` 能识别出发行版里的
+  `StreamingAssets/Scripts/Puerts/editor.d.ts`（官方 API 声明）；但 Ghidra 直接分析 45MB 的
+  IL2CPP `GameAssembly.dll` 在默认 330s 启动超时内完不成，文本规则优先用 Lua 插件读
+  `FairyGUI.TextField.lines/textHeight`（进程内、秒级、直接证据）。
 - 源工程（**只读，别改**）：`D:/git-clone/future_lab/fgui_lab`；一切实验都在 `C:/Temp/` 副本里做。
 
 ## 7. 边界与纪律
@@ -130,7 +172,8 @@ python scripts/text_metrics.py refs/official refs/text-ours
 
 ## 8. 路线图（剩余）
 
-1. 文字行框模型（上文，最高优先）；
+1. ~~文字行框模型~~ 已完成（§4）。剩余文字差异是 CJK 字形光栅化/字体回退（Button「确定」ink 宽 23 vs 25），
+   下一步可做字体族/字号取整的单变量夹具；
 2. WindowFrame 剩余 11.8%：顶部有 **2px 垂直偏移**（元素 `xy="-4,-4" size="359,149"` 超出组件矩形），
    怀疑编辑器对超界装饰边有额外锚定，建议用单变量夹具（改 xy / 改 size / 去 9grid）定位；
 3. 动效/控制器分页的预览与对照；

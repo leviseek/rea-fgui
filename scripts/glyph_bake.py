@@ -1,15 +1,21 @@
-"""官方 glyph atlas 烘焙：从编辑器抓图的单字/双字组件生成 atlas + 度量。
+"""官方 glyph atlas 烘焙：从编辑器抓图生成 atlas + advance/bearing 度量。
 
-前置：
+单字/双字模式：
   node scripts/glyph_fixture.mjs --out C:/Temp/fgui-glyph-probe --chars H,g --size 12
   用 FairyGUI-Editor 打开 glyph.fairy，等待 rea-capture 抓图到 C:/Temp/fgui-official
-
-用法：
   python scripts/glyph_bake.py --captures C:/Temp/fgui-official \
       --chars H,g --size 12 --text Hg --out refs/glyph-atlas
+
+字符网格模式（多字号）：
+  node scripts/glyph_fixture.mjs --grid --out C:/Temp/fgui-glyph-grid \
+      --chars "H,g,确,定" --sizes 10,12,16,20,32 --text Hg
+  python scripts/glyph_bake.py --grid C:/Temp/fgui-glyph-grid/grid-manifest.json \
+      --captures C:/Temp/fgui-official --metrics C:/Temp/fgui-text-metrics.log \
+      --out refs/glyph-atlas
 """
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -62,7 +68,11 @@ def compose(glyphs, text: str, width: int, height: int):
         mask = g["mask"]
         x = pen + g["bearingX"]
         y = GUTTER + g["bearingY"]
-        out[y : y + mask.shape[0], x : x + mask.shape[1]] = mask
+        if mask.size:
+            mh = min(mask.shape[0], out.shape[0] - y)
+            mw = min(mask.shape[1], out.shape[1] - x)
+            if mh > 0 and mw > 0:
+                out[y : y + mh, x : x + mw] = mask[:mh, :mw]
         pen += g["advance"]
     return out
 
@@ -71,25 +81,27 @@ def save_atlas(out_dir: Path, size: int, glyphs):
     from PIL import Image
 
     pad = 1
-    total_w = sum(g["mask"].shape[1] + pad * 2 for g in glyphs.values())
-    max_h = max(g["mask"].shape[0] + pad * 2 for g in glyphs.values())
+    total_w = sum(max(1, g["mask"].shape[1]) + pad * 2 for g in glyphs.values())
+    max_h = max(max(1, g["mask"].shape[0]) + pad * 2 for g in glyphs.values())
     atlas = np.zeros((max_h, total_w, 4), dtype=np.uint8)
     x = 0
     packed = {}
     for ch, g in glyphs.items():
-        h, w = g["mask"].shape
-        atlas[pad : pad + h, x + pad : x + pad + w, :3] = 255
-        atlas[pad : pad + h, x + pad : x + pad + w, 3] = np.clip(g["mask"] * 255.0, 0, 255).astype(np.uint8)
+        mask = g["mask"]
+        h, w = mask.shape if mask.size else (0, 0)
+        if h and w:
+            atlas[pad : pad + h, x + pad : x + pad + w, :3] = 255
+            atlas[pad : pad + h, x + pad : x + pad + w, 3] = np.clip(mask * 255.0, 0, 255).astype(np.uint8)
         packed[ch] = {
-            "x": x + pad,
-            "y": pad,
+            "x": x + pad if w else 0,
+            "y": pad if h else 0,
             "w": w,
             "h": h,
             "bearingX": g["bearingX"],
             "bearingY": g["bearingY"],
             "advance": g["advance"],
         }
-        x += w + pad * 2
+        x += max(1, w) + pad * 2
     out_dir.mkdir(parents=True, exist_ok=True)
     image_name = f"atlas-{size}.png"
     Image.fromarray(atlas, "RGBA").save(out_dir / image_name)
@@ -103,6 +115,88 @@ def save_atlas(out_dir: Path, size: int, glyphs):
     return data
 
 
+def parse_metrics(path: Path):
+    """解析 rea-capture 的度量日志。
+
+    textW 含左右 gutter；单行 advance 取 line[0].w。没有 line 信息时回退 textW-4。
+    """
+    if not path.exists():
+        raise SystemExit(f"metrics not found: {path}")
+    result = {}
+    cur = None
+    info = {}
+
+    def flush():
+        nonlocal cur
+        if cur is None:
+            return
+        if "lineW" in info:
+            result[cur] = info["lineW"]
+        elif "textW" in info:
+            result[cur] = max(0.0, info["textW"] - 2 * GUTTER)
+        cur = None
+        info.clear()
+
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        m = re.match(r"TEXT\s+(\S+)/(\S+)\s+.*\btext=(.*)$", line)
+        if m:
+            flush()
+            cur = (m.group(2), m.group(3))
+            continue
+        if cur:
+            mw = re.search(r"textW=([0-9.]+)", line)
+            if mw:
+                info["textW"] = float(mw.group(1))
+            ml = re.search(r"line\[0\].*?\bw=([0-9.]+)", line)
+            if ml:
+                info["lineW"] = float(ml.group(1))
+    flush()
+    return result
+
+
+def bake_grid(manifest_path: Path, captures: Path, metrics_path: Path, out_dir: Path):
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    metrics = parse_metrics(metrics_path)
+    index = {}
+    for entry in manifest["sizes"]:
+        fs = entry["fontSize"]
+        comp = f"Grid{fs}"
+        cov = coverage(captures / entry["capture"])
+        glyphs = {}
+        for cell in entry["cells"]:
+            ch = cell["ch"]
+            x, y = cell["x"], cell["y"]
+            region = cov[y : y + entry["cell"], x : x + entry["cell"]]
+            box = ink_bbox(region, 0.02)
+            tw = metrics.get((comp, ch))
+            if tw is None:
+                raise SystemExit(f"no textW for {comp}/{ch!r} in {metrics_path}")
+            if box is None:
+                glyphs[ch] = {"mask": np.zeros((0, 0), dtype=np.float32), "bearingX": 0, "bearingY": 0, "advance": int(round(tw))}
+                continue
+            x0, y0, x1, y1 = box
+            glyphs[ch] = {
+                "mask": region[y0:y1, x0:x1],
+                "bearingX": x0 - GUTTER,
+                "bearingY": y0 - GUTTER,
+                "advance": int(round(tw)),
+            }
+        data = save_atlas(out_dir, fs, glyphs)
+        print(f"{fs}px: {len(glyphs)} glyphs -> {data['image']}")
+        for label in ("validation", "cjk"):
+            val = entry.get(label)
+            if val and all(ch in glyphs for ch in val["text"]):
+                target = coverage(captures / val["capture"])
+                out = compose(glyphs, val["text"], target.shape[1], target.shape[0])
+                d = np.abs(out - target)
+                print(f"  {label} {val['text']}: mae={d.mean():.4f} gt12={(d > 12 / 255).mean() * 100:.2f}%")
+        index[str(fs)] = f"atlas-{fs}.json"
+    (out_dir / "index.json").write_text(
+        json.dumps({"sizes": index}, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
+    print(f"index: {out_dir / 'index.json'}")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--captures", default="C:/Temp/fgui-official")
@@ -110,7 +204,13 @@ def main():
     ap.add_argument("--size", type=int, default=12)
     ap.add_argument("--text", default="")
     ap.add_argument("--out", default="refs/glyph-atlas")
+    ap.add_argument("--grid", default="", help="字符网格 manifest.json")
+    ap.add_argument("--metrics", default="C:/Temp/fgui-text-metrics.log")
     args = ap.parse_args()
+
+    if args.grid:
+        bake_grid(Path(args.grid), Path(args.captures), Path(args.metrics), Path(args.out))
+        return
 
     captures = Path(args.captures)
     chars = [c for c in args.chars.split(",") if c]

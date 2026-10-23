@@ -131,8 +131,8 @@ node scripts/baseline.mjs --components "Basic/Button.xml,Basic/WindowFrame.xml" 
 
 - 文本行框与 9grid 切片已对齐（见 [p3-baseline-report.md](docs/p3-baseline-report.md) §十六/§十七），
   ProgressBar 已做到 0.000%；
-- 官方 glyph atlas 原型已验证：Probe S12 五个对齐变体文字逐像素 0.000%
-  （见 [p3-glyph-atlas-prototype.md](docs/p3-glyph-atlas-prototype.md)）；下一步烘焙自动化 + 全字符集；
+- 官方 glyph atlas 已做批量网格：字号 10–32 + CJK 样例逐像素 0.000%
+  （见 [p3-glyph-atlas-prototype.md](docs/p3-glyph-atlas-prototype.md)）；下一步全字符集/字重/缺字回退；
 - 剩余：干净 oracle（TestView / 运行时对象）、多字号/彩色/多行文字、extension 子对象；
 - 换成 PixiJS 渲染层，再跑同一套基线；
 - 动效/控制器分页的预览与对照。

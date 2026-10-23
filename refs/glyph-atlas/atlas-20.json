@@ -1,0 +1,106 @@
+{
+  "fontSize": 20,
+  "lineHeight": 25,
+  "image": "atlas-20.png",
+  "glyphs": {
+    "H": {
+      "x": 1,
+      "y": 1,
+      "w": 12,
+      "h": 15,
+      "bearingX": 1,
+      "bearingY": 5,
+      "advance": 15
+    },
+    "g": {
+      "x": 15,
+      "y": 1,
+      "w": 11,
+      "h": 16,
+      "bearingX": 1,
+      "bearingY": 9,
+      "advance": 12
+    },
+    "A": {
+      "x": 28,
+      "y": 1,
+      "w": 13,
+      "h": 15,
+      "bearingX": 0,
+      "bearingY": 5,
+      "advance": 12
+    },
+    "B": {
+      "x": 43,
+      "y": 1,
+      "w": 12,
+      "h": 15,
+      "bearingX": 1,
+      "bearingY": 5,
+      "advance": 13
+    },
+    "C": {
+      "x": 57,
+      "y": 1,
+      "w": 12,
+      "h": 15,
+      "bearingX": 1,
+      "bearingY": 5,
+      "advance": 13
+    },
+    "确": {
+      "x": 71,
+      "y": 1,
+      "w": 19,
+      "h": 20,
+      "bearingX": 0,
+      "bearingY": 2,
+      "advance": 20
+    },
+    "定": {
+      "x": 92,
+      "y": 1,
+      "w": 20,
+      "h": 20,
+      "bearingX": 0,
+      "bearingY": 2,
+      "advance": 20
+    },
+    "中": {
+      "x": 114,
+      "y": 1,
+      "w": 18,
+      "h": 20,
+      "bearingX": 1,
+      "bearingY": 2,
+      "advance": 20
+    },
+    "文": {
+      "x": 134,
+      "y": 1,
+      "w": 20,
+      "h": 20,
+      "bearingX": 0,
+      "bearingY": 2,
+      "advance": 20
+    },
+    "按": {
+      "x": 156,
+      "y": 1,
+      "w": 20,
+      "h": 20,
+      "bearingX": 0,
+      "bearingY": 2,
+      "advance": 20
+    },
+    "钮": {
+      "x": 178,
+      "y": 1,
+      "w": 20,
+      "h": 20,
+      "bearingX": 0,
+      "bearingY": 2,
+      "advance": 20
+    }
+  }
+}

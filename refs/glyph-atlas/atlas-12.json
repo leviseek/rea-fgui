@@ -20,6 +20,87 @@
       "bearingX": 0,
       "bearingY": 5,
       "advance": 7
+    },
+    "A": {
+      "x": 19,
+      "y": 1,
+      "w": 8,
+      "h": 9,
+      "bearingX": 0,
+      "bearingY": 3,
+      "advance": 7
+    },
+    "B": {
+      "x": 29,
+      "y": 1,
+      "w": 7,
+      "h": 9,
+      "bearingX": 1,
+      "bearingY": 3,
+      "advance": 8
+    },
+    "C": {
+      "x": 38,
+      "y": 1,
+      "w": 8,
+      "h": 9,
+      "bearingX": 0,
+      "bearingY": 3,
+      "advance": 8
+    },
+    "确": {
+      "x": 48,
+      "y": 1,
+      "w": 12,
+      "h": 12,
+      "bearingX": 0,
+      "bearingY": 1,
+      "advance": 12
+    },
+    "定": {
+      "x": 62,
+      "y": 1,
+      "w": 12,
+      "h": 13,
+      "bearingX": 0,
+      "bearingY": 1,
+      "advance": 12
+    },
+    "中": {
+      "x": 76,
+      "y": 1,
+      "w": 10,
+      "h": 12,
+      "bearingX": 1,
+      "bearingY": 1,
+      "advance": 12
+    },
+    "文": {
+      "x": 88,
+      "y": 1,
+      "w": 12,
+      "h": 12,
+      "bearingX": 0,
+      "bearingY": 1,
+      "advance": 12
+    },
+    "按": {
+      "x": 102,
+      "y": 1,
+      "w": 12,
+      "h": 12,
+      "bearingX": 0,
+      "bearingY": 1,
+      "advance": 12
+    },
+    "钮": {
+      "x": 116,
+      "y": 1,
+      "w": 12,
+      "h": 12,
+      "bearingX": 0,
+      "bearingY": 1,
+      "advance": 12
     }
   }
 }

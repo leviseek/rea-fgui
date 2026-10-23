@@ -73,7 +73,8 @@ Basic__ComboBox    4.300% →  4.300%（不变）
 - `scripts/glyph_fixture.mjs` 生成单字/双字 FGUI 探针；
 - 官方编辑器抓图 → `scripts/glyph_bake.py` 切 mask、求 advance/bearing；
 - viewer `?atlas=...` 用 `drawImage` 贴字模；
-- Probe `S12L/M/C/R/B` 五个变体全部 **0.000%**（逐像素一致）。
+- Probe `S12L/M/C/R/B` 五个变体全部 **0.000%**（逐像素一致）；
+- 批量网格（10/12/16/20/32 + CJK 样例）同样全部 0.000%。
 
 详见 [p3-glyph-atlas-prototype.md](p3-glyph-atlas-prototype.md)。因此“文字完全一致”不需要
-Rust + WebGPU；下一步是烘焙自动化和全字符集/多字号覆盖。
+Rust + WebGPU；下一步是字符集/字重覆盖和缺字回退。

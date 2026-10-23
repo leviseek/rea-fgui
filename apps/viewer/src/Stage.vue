@@ -21,14 +21,36 @@ const compCache = new Map<string, Promise<Comp | null>>()
 // 渲染序号：组件切换时旧 render 可能还停在 await 图片加载，必须让它放弃后续绘制
 let renderSeq = 0
 
-// 官方 glyph atlas 原型：?atlas=<atlas-12.json>
+// 官方 glyph atlas 原型：?atlas=<index.json | atlas-12.json>
 type AtlasGlyph = { x: number; y: number; w: number; h: number; bearingX: number; bearingY: number; advance: number }
 type AtlasData = { fontSize: number; lineHeight: number; image: string; glyphs: Record<string, AtlasGlyph> }
+type AtlasIndex = { sizes?: Record<string, string>; glyphs?: Record<string, AtlasGlyph>; image?: string; fontSize?: number }
 const atlasParam = new URLSearchParams(location.search).get('atlas')
-let atlasData: AtlasData | null = null
-let atlasImg: HTMLImageElement | null = null
+const atlasBySize = new Map<number, AtlasData>()
+const atlasImageBySize = new Map<number, HTMLImageElement>()
 let atlasReady: Promise<void> | null = null
 let atlasFailed = false
+
+async function loadAtlasFile(url: URL, raw: AtlasIndex) {
+  if (raw.glyphs && raw.image && raw.fontSize) {
+    const img = await loadImage(new URL(raw.image, url).href)
+    if (!img) return
+    const data = raw as AtlasData
+    atlasBySize.set(data.fontSize, data)
+    atlasImageBySize.set(data.fontSize, img)
+    return
+  }
+  for (const [size, file] of Object.entries(raw.sizes ?? {})) {
+    const fs = Number(size)
+    if (!Number.isFinite(fs)) continue
+    const oneUrl = new URL(file, url)
+    const one = (await fetch(oneUrl).then((r) => r.json())) as AtlasData
+    const img = await loadImage(new URL(one.image, oneUrl).href)
+    if (!img) continue
+    atlasBySize.set(fs, one)
+    atlasImageBySize.set(fs, img)
+  }
+}
 
 async function ensureAtlas() {
   if (!atlasParam || atlasFailed) return
@@ -36,11 +58,9 @@ async function ensureAtlas() {
     atlasReady = (async () => {
       try {
         const url = new URL(atlasParam, location.href)
-        const data = (await fetch(url).then((r) => r.json())) as AtlasData
-        const img = await loadImage(new URL(data.image, url).href)
-        if (!img) throw new Error('atlas image failed')
-        atlasData = data
-        atlasImg = img
+        const raw = (await fetch(url).then((r) => r.json())) as AtlasIndex
+        await loadAtlasFile(url, raw)
+        if (atlasBySize.size === 0) throw new Error('no atlas loaded')
       } catch {
         atlasFailed = true
       }
@@ -136,14 +156,16 @@ function drawAtlasText(
   h: number,
   vOff: number,
 ): boolean {
-  if (!atlasData || !atlasImg) return false
-  if (atlasData.fontSize !== fontSize || !isWhite(a.color)) return false
+  if (!isWhite(a.color)) return false
+  const data = atlasBySize.get(fontSize)
+  const img = atlasImageBySize.get(fontSize)
+  if (!data || !img) return false
   if (!text || text.includes('\n')) return false
   const chars = Array.from(text)
-  if (!chars.every((ch) => atlasData!.glyphs[ch])) return false
+  if (!chars.every((ch) => data.glyphs[ch])) return false
 
   const gutter = 2
-  const total = chars.reduce((s, ch) => s + atlasData!.glyphs[ch].advance, 0)
+  const total = chars.reduce((s, ch) => s + data.glyphs[ch].advance, 0)
   let pen =
     a.align === 'center'
       ? x + w / 2 - total / 2
@@ -153,18 +175,10 @@ function drawAtlasText(
   ctx.save()
   ctx.imageSmoothingEnabled = false
   for (const ch of chars) {
-    const g = atlasData.glyphs[ch]
-    ctx.drawImage(
-      atlasImg,
-      g.x,
-      g.y,
-      g.w,
-      g.h,
-      pen + g.bearingX,
-      y + vOff + gutter + g.bearingY,
-      g.w,
-      g.h,
-    )
+    const g = data.glyphs[ch]
+    if (g.w > 0 && g.h > 0) {
+      ctx.drawImage(img, g.x, g.y, g.w, g.h, pen + g.bearingX, y + vOff + gutter + g.bearingY, g.w, g.h)
+    }
     pen += g.advance
   }
   ctx.restore()

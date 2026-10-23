@@ -1,0 +1,9 @@
+{
+  "sizes": {
+    "10": "atlas-10.json",
+    "12": "atlas-12.json",
+    "16": "atlas-16.json",
+    "20": "atlas-20.json",
+    "32": "atlas-32.json"
+  }
+}

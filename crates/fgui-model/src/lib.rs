@@ -12,6 +12,9 @@ use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::path::{Path, PathBuf};
 
+pub mod structedit;
+pub use structedit::{next_element_id, ProjectLock, StructOp, StructReport};
+
 pub type Result<T> = std::result::Result<T, Error>;
 
 #[derive(Debug)]
@@ -437,6 +440,31 @@ impl Component {
         out
     }
 
+    /// displayList 下的元素（按声明顺序、深度优先），不含 displayList/controller 等结构节点。
+    pub fn display_elements(&self) -> Vec<ElementInfo> {
+        let mut out = Vec::new();
+        if let Some(dl) = self.doc.root.elems().find(|e| e.name == "displayList") {
+            for c in dl.elems() {
+                walk(c, 1, &mut out);
+            }
+        }
+        out
+    }
+
+    pub fn controllers(&self) -> Vec<BTreeMap<String, String>> {
+        self.doc
+            .root
+            .elems()
+            .filter(|e| e.name == "controller")
+            .map(|e| {
+                e.attrs
+                    .iter()
+                    .map(|a| (a.name.clone(), a.value.clone()))
+                    .collect()
+            })
+            .collect()
+    }
+
     pub fn element(&self, key: &str) -> Result<&Element> {
         if key.is_empty() {
             return Ok(&self.doc.root);
@@ -469,11 +497,16 @@ impl Component {
 
     pub fn json(&self) -> serde_json::Value {
         let mut out = Vec::new();
-        walk_json(&self.doc.root, 0, &mut out);
+        if let Some(dl) = self.doc.root.elems().find(|e| e.name == "displayList") {
+            for c in dl.elems() {
+                walk_json(c, 1, &mut out);
+            }
+        }
         serde_json::json!({
             "package": self.package,
             "component": self.name,
             "file": self.path.display().to_string(),
+            "controllers": self.controllers(),
             "elements": out,
         })
     }
@@ -522,12 +555,12 @@ fn visit_elements<'a>(e: &'a Element, f: &mut impl FnMut(&'a Element)) {
     }
 }
 
-fn matches_key(e: &Element, key: &str) -> bool {
+pub fn elem_matches(e: &Element, key: &str) -> bool {
     e.attr("id") == Some(key) || (e.attr("name") == Some(key) && e.attr("id").is_some())
 }
 
 fn find<'a>(e: &'a Element, key: &str, hits: &mut Vec<&'a Element>) {
-    if matches_key(e, key) {
+    if elem_matches(e, key) {
         hits.push(e);
     }
     for c in e.elems() {
@@ -536,7 +569,7 @@ fn find<'a>(e: &'a Element, key: &str, hits: &mut Vec<&'a Element>) {
 }
 
 fn count_matches(e: &Element, key: &str, n: &mut usize) {
-    if matches_key(e, key) {
+    if elem_matches(e, key) {
         *n += 1;
     }
     for c in e.elems() {
@@ -545,7 +578,7 @@ fn count_matches(e: &Element, key: &str, n: &mut usize) {
 }
 
 fn find_mut<'a>(e: &'a mut Element, key: &str) -> Option<&'a mut Element> {
-    if matches_key(e, key) {
+    if elem_matches(e, key) {
         return Some(e);
     }
     for c in e.children_mut() {
@@ -573,6 +606,7 @@ pub struct SetOp {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Change {
+    pub kind: String,
     pub file: String,
     pub component: String,
     pub element: String,
@@ -631,6 +665,7 @@ impl Project {
                     let from = elem.attr(k).map(|s| s.to_string());
                     elem.set_attr(k, v);
                     changes.push(Change {
+                        kind: "set_attr".into(),
                         file: file.clone(),
                         component: cname.clone(),
                         element: element_key.clone(),
@@ -643,6 +678,7 @@ impl Project {
                     let from = elem.attr(k).map(|s| s.to_string());
                     elem.remove_attr(k);
                     changes.push(Change {
+                        kind: "set_attr".into(),
                         file: file.clone(),
                         component: cname.clone(),
                         element: element_key.clone(),

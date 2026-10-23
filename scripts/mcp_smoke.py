@@ -233,7 +233,92 @@ def main() -> int:
         assert sha(component_file) == file_before, "rollback did not restore the file"
         print(f"[rollback] written={bad['written']} rolled_back={bad['rolled_back']} file_restored=True")
 
-    # 12) 收尾校验
+    # 12) 结构编辑：add → clone → move → remove
+    n_before = len(c.call("fgui_read", {"project": str(PROJECT), "package": "Basic", "component": "Button.xml"})["elements"])
+    st = c.call(
+        "fgui_struct",
+        {
+            "project": str(PROJECT),
+            "ops": [
+                {
+                    "op": "add",
+                    "package": "Basic",
+                    "component": "Button.xml",
+                    "kind": "graph",
+                    "name": "p1_probe",
+                    "attrs": {"xy": "0,0", "size": "10,10", "type": "rect"},
+                }
+            ],
+        },
+    )
+    assert st["written"] and st["created_ids"], st
+    new_id = st["created_ids"][0]
+    text_now = component_file.read_text(encoding="utf-8")
+    needle = chr(10) + "    <graph id=\"" + new_id + "\""
+    assert needle in text_now, "结构插入缩进不符合 2 空格缩进 → 4 空格"
+    n_added = len(c.call("fgui_read", {"project": str(PROJECT), "package": "Basic", "component": "Button.xml"})["elements"])
+    assert n_added == n_before + 1, (n_before, n_added)
+
+    st2 = c.call(
+        "fgui_struct",
+        {
+            "project": str(PROJECT),
+            "ops": [{"op": "clone", "package": "Basic", "component": "Button.xml", "element": new_id}],
+        },
+    )
+    cloned = st2["created_ids"][0]
+    st3 = c.call(
+        "fgui_struct",
+        {
+            "project": str(PROJECT),
+            "ops": [{"op": "move", "package": "Basic", "component": "Button.xml", "element": cloned, "index": 0}],
+        },
+    )
+    assert st3["written"], st3
+    first = c.call("fgui_read", {"project": str(PROJECT), "package": "Basic", "component": "Button.xml"})["elements"][0]
+    assert first["id"] == cloned, (first, cloned)
+    st4 = c.call(
+        "fgui_struct",
+        {
+            "project": str(PROJECT),
+            "ops": [
+                {"op": "remove", "package": "Basic", "component": "Button.xml", "element": cloned},
+                {"op": "remove", "package": "Basic", "component": "Button.xml", "element": new_id},
+            ],
+        },
+    )
+    assert st4["written"], st4
+    n_final = len(c.call("fgui_read", {"project": str(PROJECT), "package": "Basic", "component": "Button.xml"})["elements"])
+    assert n_final == n_before, (n_before, n_final)
+    print(f"[struct] add/clone/move/remove ok elements {n_before}->{n_added}->{n_final}")
+
+    # 13) 写锁冲突：残留锁必须被识别
+    lock = PROJECT / ".fgui-mcp.lock"
+    lock.write_text(f"999999 {int(time.time())}", encoding="utf-8")
+    try:
+        c.call(
+            "fgui_struct",
+            {
+                "project": str(PROJECT),
+                "ops": [
+                    {
+                        "op": "add",
+                        "package": "Basic",
+                        "component": "Button.xml",
+                        "kind": "graph",
+                        "name": "locked",
+                    }
+                ],
+            },
+        )
+        print("[lock] FAIL: 未识别锁冲突")
+        return 1
+    except RuntimeError as e:
+        print(f"[lock] blocked as expected: {str(e)[:60]}")
+    finally:
+        lock.unlink(missing_ok=True)
+
+    # 14) 收尾校验
     final = c.call("fgui_validate", {"project": str(PROJECT)})
     print(f"[validate] after errors={final['errors']} total={final['total']}")
     c.close()

@@ -16,7 +16,8 @@ P1 见 [docs/p1-report.md](docs/p1-report.md)，背景与选型见
 | 规范化输出 → 再解析 | **590/590 语义一致** |
 | 全量解析耗时 | **6.9 ms**（12,953 元素 / 57,538 属性） |
 | 官方 Lua 插件 | **HelloWorld 零改动跑通**（菜单注册 → 点击 → onDestroy 清理） |
-| MCP 工具 | **7 个**，读/改/反查/校验/批量全能，全流程 0.29 s |
+| MCP 工具 | **8 个**，读/改/反查/校验/批量/结构编辑全能，全流程 0.5 s |
+| 结构编辑 | add / clone / move / remove，缩进与行尾跟随原文件；写锁 + 回滚 |
 | 写入 diff | 改 1 个属性 → 20 行文件只变 **1 行**；坏引用自动回滚 |
 
 ## 结构
@@ -70,6 +71,7 @@ cargo run --release --bin plugin-host -- \
 | `fgui_validate` | 工程校验 |
 | `fgui_set` | 改单元素属性（`dry_run` 零写盘） |
 | `fgui_bulk` | 批量改（事务：引入新错误整批回滚） |
+| `fgui_struct` | 结构编辑：add / remove / move / clone（带工程写锁） |
 
 在 pi 里注册（`~/.pi/agent/mcp.json`）：
 

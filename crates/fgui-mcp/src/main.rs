@@ -9,7 +9,7 @@
 //! - `fgui_set`            改单个元素的属性（支持 dry_run）
 //! - `fgui_bulk`           批量改（事务：全部成功才落盘）
 
-use fgui_model::{ApplyReport, Project, SetOp};
+use fgui_model::{ApplyReport, Project, SetOp, StructOp};
 use rmcp::{
     handler::server::{router::tool::ToolRouter, wrapper::Parameters},
     model::*,
@@ -78,6 +78,51 @@ pub struct BulkArg {
     pub ops: Vec<SetOpArg>,
     #[serde(default)]
     pub dry_run: Option<bool>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct StructArg {
+    pub project: String,
+    pub ops: Vec<StructOpArg>,
+    #[serde(default)]
+    pub dry_run: Option<bool>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct StructOpArg {
+    /// add | remove | move | clone
+    pub op: String,
+    pub package: String,
+    pub component: String,
+    #[serde(default)]
+    pub element: Option<String>,
+    #[serde(default)]
+    pub index: Option<usize>,
+    /// add 时的元素类型：image / text / component / graph …
+    #[serde(default)]
+    pub kind: Option<String>,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub attrs: Option<std::collections::BTreeMap<String, String>>,
+    #[serde(default)]
+    pub new_id: Option<String>,
+}
+
+impl From<StructOpArg> for StructOp {
+    fn from(a: StructOpArg) -> Self {
+        StructOp {
+            op: a.op,
+            package: a.package,
+            component: a.component,
+            element: a.element.unwrap_or_default(),
+            index: a.index,
+            kind: a.kind,
+            name: a.name,
+            attrs: a.attrs,
+            new_id: a.new_id,
+        }
+    }
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
@@ -223,6 +268,16 @@ impl FguiServer {
         };
         let report: ApplyReport = p
             .apply(&[op], a.dry_run.unwrap_or(false))
+            .map_err(|e| McpError::invalid_params(format!("{e}"), None))?;
+        json(&report)
+    }
+
+    #[tool(description = "结构编辑：add/remove/move/clone（作用在 displayList 直接子级）。带工程写锁、校验与回滚；dry_run=true 只报告。")]
+    async fn fgui_struct(&self, Parameters(a): Parameters<StructArg>) -> Result<String, McpError> {
+        let p = open(&a.project)?;
+        let ops: Vec<StructOp> = a.ops.into_iter().map(StructOp::from).collect();
+        let report = p
+            .apply_struct(&ops, a.dry_run.unwrap_or(false))
             .map_err(|e| McpError::invalid_params(format!("{e}"), None))?;
         json(&report)
     }

@@ -151,6 +151,19 @@ impl Package {
         self.by_name.get(name).map(|i| &self.info.resources[*i])
     }
 
+    /// 资源 → 磁盘路径；`key` 可以是 id 或文件名。
+    pub fn resource_path(&self, key: &str) -> Result<PathBuf> {
+        let res = self
+            .resource_by_id(key)
+            .or_else(|| self.resource_by_name(key))
+            .ok_or_else(|| Error::NotFound(format!("{} 中的资源 {key}", self.info.dir)))?;
+        let path = self.resource_file(res);
+        if !path.is_file() {
+            return Err(Error::NotFound(format!("资源文件 {}", path.display())));
+        }
+        Ok(path)
+    }
+
     pub fn resource_file(&self, res: &ResourceInfo) -> PathBuf {
         self.dir
             .join(res.path.trim_start_matches('/'))
@@ -567,6 +580,8 @@ impl Component {
             "package": self.package,
             "component": self.name,
             "file": self.path.display().to_string(),
+            "size": self.doc.root.attr("size").unwrap_or("0,0"),
+            "root_attrs": self.doc.root.attrs.iter().map(|a| (a.name.clone(), a.value.clone())).collect::<BTreeMap<_,_>>(),
             "controllers": self.controllers(),
             "elements": out,
         })

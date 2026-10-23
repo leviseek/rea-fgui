@@ -5,17 +5,21 @@
 //! - `GET /api/resources?project=...&package=...&kind=...`
 //! - `GET /api/component?project=...&package=...&component=...`
 //! - `GET /api/validate?project=...`
+//! - `GET /api/asset?project=...&package=...&id=...`（图片字节，带目录穿越防护）
+//!
+//! - `POST /api/set`：改属性（JSON body，支持 dry_run）
 //!
 //! 启动：`fgui-http --port 7878 [--static apps/viewer/dist]`
 
 use axum::{
     extract::Query,
-    http::StatusCode,
+    http::{header, StatusCode},
     response::{IntoResponse, Response},
-    routing::get,
+    routing::{get, post},
     Json, Router,
 };
-use fgui_model::Project;
+use fgui_model::{Project, SetOp};
+use std::collections::BTreeMap;
 use serde::Deserialize;
 use serde_json::Value;
 use std::path::PathBuf;
@@ -31,6 +35,14 @@ struct ListQuery {
     project: String,
     package: Option<String>,
     kind: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct AssetQuery {
+    project: String,
+    package: String,
+    /// 资源 id 或文件名
+    id: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -83,6 +95,83 @@ async fn validate(Query(q): Query<BaseQuery>) -> Response {
     }
 }
 
+async fn asset(Query(q): Query<AssetQuery>) -> Response {
+    let p = match project(&q.project) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    let path = match p.package(&q.package).and_then(|pkg| pkg.resource_path(&q.id)) {
+        Ok(x) => x,
+        Err(e) => return fail(e.to_string()),
+    };
+    let (root, canon) = match (p.root.canonicalize(), path.canonicalize()) {
+        (Ok(r), Ok(c)) => (r, c),
+        _ => return fail("路径无法解析".into()),
+    };
+    if !canon.starts_with(&root) {
+        return (StatusCode::FORBIDDEN, "path outside project").into_response();
+    }
+    let mime = match canon
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase())
+        .as_deref()
+    {
+        Some("png") => "image/png",
+        Some("jpg") | Some("jpeg") => "image/jpeg",
+        Some("webp") => "image/webp",
+        Some("gif") => "image/gif",
+        Some("svg") => "image/svg+xml",
+        _ => "application/octet-stream",
+    };
+    match tokio::fs::read(&canon).await {
+        Ok(bytes) => (
+            [
+                (header::CONTENT_TYPE, mime),
+                (header::CACHE_CONTROL, "no-cache"),
+            ],
+            bytes,
+        )
+            .into_response(),
+        Err(e) => fail(e.to_string()),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct SetBody {
+    project: String,
+    package: String,
+    component: String,
+    element: String,
+    #[serde(default)]
+    attrs: BTreeMap<String, String>,
+    #[serde(default)]
+    remove: Vec<String>,
+    #[serde(default)]
+    dry_run: bool,
+}
+
+async fn set_props(Json(body): Json<SetBody>) -> Response {
+    let p = match project(&body.project) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    let op = SetOp {
+        package: body.package,
+        component: body.component,
+        element: body.element,
+        attrs: body.attrs,
+        remove: body.remove,
+    };
+    match p.apply(&[op], body.dry_run) {
+        Ok(report) => match serde_json::to_value(&report) {
+            Ok(v) => Json(v).into_response(),
+            Err(e) => fail(e.to_string()),
+        },
+        Err(e) => fail(e.to_string()),
+    }
+}
+
 async fn health() -> Json<Value> {
     Json(serde_json::json!({ "ok": true, "service": "fgui-http" }))
 }
@@ -105,7 +194,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/api/info", get(info))
         .route("/api/resources", get(resources))
         .route("/api/component", get(component))
-        .route("/api/validate", get(validate));
+        .route("/api/validate", get(validate))
+        .route("/api/asset", get(asset))
+        .route("/api/set", post(set_props));
 
     let mut app = api.layer(CorsLayer::permissive());
     if let Some(dir) = static_dir {

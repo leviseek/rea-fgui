@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { api, type Comp, type Elem, type Info, type Issue, type Res } from './api'
+import Stage from './Stage.vue'
 
 const STORAGE_KEY = 'fgui.project'
 
-const project = ref(localStorage.getItem(STORAGE_KEY) ?? 'C:/Temp/fgui-p1')
+const params = new URLSearchParams(location.search)
+const project = ref(params.get('project') ?? localStorage.getItem(STORAGE_KEY) ?? 'C:/Temp/fgui-p1')
 const info = ref<Info | null>(null)
 const currentPkg = ref('')
 const resources = ref<Res[]>([])
@@ -13,7 +15,15 @@ const comp = ref<Comp | null>(null)
 const selected = ref<Elem | null>(null)
 const issues = ref<Issue[]>([])
 const error = ref('')
+const notice = ref('')
 const busy = ref(false)
+const saving = ref(false)
+
+const draft = ref<Record<string, string>>({})
+
+watch(selected, (s) => {
+  draft.value = s ? { ...s.attrs } : {}
+})
 
 const packages = computed(() => Object.keys(info.value?.packages ?? {}))
 const components = computed(() =>
@@ -22,16 +32,24 @@ const components = computed(() =>
 const selectedAttrs = computed(() =>
   selected.value ? Object.entries(selected.value.attrs).sort(([a], [b]) => a.localeCompare(b)) : [],
 )
+const dirty = computed(() =>
+  selectedAttrs.value
+    .map(([k, v]) => [k, draft.value[k] ?? v] as const)
+    .filter(([k, v]) => v !== selected.value?.attrs[k]),
+)
 const errorCount = computed(() => issues.value.filter((i) => i.level === 'error').length)
 
 async function open() {
   busy.value = true
   error.value = ''
+  notice.value = ''
   try {
     localStorage.setItem(STORAGE_KEY, project.value)
     info.value = await api.info(project.value)
-    const first = Object.keys(info.value.packages)[0] ?? ''
+    const first = params.get('package') ?? Object.keys(info.value.packages)[0] ?? ''
     if (first) await pickPackage(first)
+    const want = params.get('component')
+    if (want) await openComponent(want)
     const v = await api.validate(project.value)
     issues.value = v.issues
   } catch (e) {
@@ -52,12 +70,49 @@ async function pickPackage(name: string) {
 
 async function openComponent(name: string) {
   error.value = ''
+  notice.value = ''
   try {
     comp.value = await api.component(project.value, currentPkg.value, name)
     selected.value = comp.value.elements[0] ?? null
   } catch (e) {
     error.value = String(e instanceof Error ? e.message : e)
   }
+}
+
+async function save() {
+  if (!comp.value || !selected.value || !dirty.value.length) return
+  saving.value = true
+  error.value = ''
+  notice.value = ''
+  try {
+    const report = await api.set({
+      project: project.value,
+      package: currentPkg.value,
+      component: comp.value.component,
+      element: selected.value.id || selected.value.name,
+      attrs: Object.fromEntries(dirty.value),
+    })
+    if (report.rolled_back) {
+      error.value = '写入被回滚：校验发现新错误'
+    } else if (!report.written) {
+      error.value = '未写入（dry run？）'
+    } else {
+      notice.value = `已写入 ${report.changes.length} 个属性`
+      const name = comp.value.component
+      await openComponent(name)
+      const v = await api.validate(project.value)
+      issues.value = v.issues
+      notice.value = `已写入 ${report.changes.length} 个属性`
+    }
+  } catch (e) {
+    error.value = String(e instanceof Error ? e.message : e)
+  } finally {
+    saving.value = false
+  }
+}
+
+function revert() {
+  if (selected.value) draft.value = { ...selected.value.attrs }
 }
 
 onMounted(open)
@@ -105,6 +160,8 @@ onMounted(open)
       </div>
 
       <div class="col">
+        <div class="section-title">预览</div>
+        <Stage :comp="comp" :project="project" :pkg="currentPkg" />
         <div class="section-title">
           {{ comp ? `${currentPkg} / ${comp.component}` : '元素' }}
           <span v-if="comp" style="color: var(--dim); text-transform: none; letter-spacing: 0">
@@ -113,27 +170,42 @@ onMounted(open)
         </div>
         <div v-if="error" class="empty" style="color: var(--red)">{{ error }}</div>
         <div v-else-if="!comp" class="empty">左侧选一个组件</div>
-        <div
-          v-for="e in comp?.elements ?? []"
-          :key="e.id + e.depth"
-          class="elem"
-          :class="{ active: selected === e }"
-          :style="{ paddingLeft: `${10 + (e.depth - 1) * 14}px` }"
-          @click="selected = e"
-        >
-          <span class="kind">{{ e.kind }}</span>
-          <span class="name">{{ e.name }}</span>
-          <span class="id">{{ e.id }}</span>
+        <div class="elems">
+          <div
+            v-for="e in comp?.elements ?? []"
+            :key="e.id + e.depth"
+            class="elem"
+            :class="{ active: selected === e }"
+            :style="{ paddingLeft: `${10 + (e.depth - 1) * 14}px` }"
+            @click="selected = e"
+          >
+            <span class="kind">{{ e.kind }}</span>
+            <span class="name">{{ e.name }}</span>
+            <span class="id">{{ e.id }}</span>
+          </div>
         </div>
       </div>
 
       <div class="col">
-        <div class="section-title">{{ selected ? `属性 · ${selected.name}` : '属性' }}</div>
+        <div class="section-title">
+          属性 · {{ selected?.name ?? '' }}
+          <span v-if="dirty.length" style="color: var(--accent); text-transform: none">
+            · {{ dirty.length }} 项待保存
+          </span>
+        </div>
         <div v-if="!selected" class="empty">选一个元素</div>
         <div v-else class="attrs">
           <div v-for="[k, v] in selectedAttrs" :key="k" class="attr">
             <span class="k">{{ k }}</span>
-            <span class="v">{{ v }}</span>
+            <input v-model="draft[k]" :placeholder="v" />
+          </div>
+          <div class="savebar">
+            <button :disabled="!dirty.length || saving" @click="save">
+              {{ saving ? '保存中…' : '保存' }}
+            </button>
+            <button :disabled="!dirty.length" @click="revert">撤销</button>
+            <span v-if="notice" class="ok">{{ notice }}</span>
+            <span v-if="error" class="err">{{ error }}</span>
           </div>
         </div>
 

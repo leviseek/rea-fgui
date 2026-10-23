@@ -1,0 +1,259 @@
+<script setup lang="ts">
+import { onMounted, onBeforeUnmount, ref, watch } from 'vue'
+import type { Comp, Elem } from './api'
+
+const props = defineProps<{ comp: Comp | null; project: string; pkg: string }>()
+
+const wrap = ref<HTMLDivElement | null>(null)
+const canvas = ref<HTMLCanvasElement | null>(null)
+const zoom = ref(1)
+const missing = ref(0)
+
+const cache = new Map<string, HTMLImageElement | null>()
+
+function size(s?: string): [number, number] {
+  if (!s) return [0, 0]
+  const [w, h] = s.split(',').map((v) => Number(v.trim()))
+  return [Number.isFinite(w) ? w : 0, Number.isFinite(h) ? h : 0]
+}
+
+function color(c?: string, fallback = 'transparent'): string {
+  if (!c) return fallback
+  if (c.length === 9 && c[0] === '#') {
+    const a = parseInt(c.slice(1, 3), 16) / 255
+    const r = parseInt(c.slice(3, 5), 16)
+    const g = parseInt(c.slice(5, 7), 16)
+    const b = parseInt(c.slice(7, 9), 16)
+    return `rgba(${r},${g},${b},${a})`
+  }
+  return c
+}
+
+function num(v: string | undefined, d = 0): number {
+  if (v === undefined) return d
+  const n = Number(v)
+  return Number.isFinite(n) ? n : d
+}
+
+function assetUrl(pkg: string, id: string): string {
+  const q = new URLSearchParams({ project: props.project, package: pkg, id })
+  return `/api/asset?${q.toString()}`
+}
+
+function loadImage(url: string): Promise<HTMLImageElement | null> {
+  if (cache.has(url)) return Promise.resolve(cache.get(url) ?? null)
+  return new Promise((resolve) => {
+    const img = new Image()
+    img.onload = () => {
+      cache.set(url, img)
+      resolve(img)
+    }
+    img.onerror = () => {
+      cache.set(url, null)
+      resolve(null)
+    }
+    img.src = url
+  })
+}
+
+function idOf(image: Elem): string | null {
+  return image.attrs.src ?? null
+}
+
+function drawNineSlice(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  box: string,
+  w: number,
+  h: number,
+) {
+  const [gx, gy, gw, gh] = size(box)
+  const iw = img.naturalWidth
+  const ih = img.naturalHeight
+  if (!gw || !gh || gw >= iw || gh >= ih) {
+    ctx.drawImage(img, 0, 0, iw, ih, 0, 0, w, h)
+    return
+  }
+  const right = iw - gx - gw
+  const bottom = ih - gy - gh
+  const dw = Math.max(0, w - gx - right)
+  const dh = Math.max(0, h - gy - bottom)
+  const sx = [0, gx, gx + gw]
+  const sy = [0, gy, gy + gh]
+  const dx = [0, gx, gx + dw]
+  const dy = [0, gy, gy + dh]
+  const sw = [gx, gw, right]
+  const sh = [gy, gh, bottom]
+  const dwid = [gx, dw, right]
+  const dhei = [gy, dh, bottom]
+  for (let i = 0; i < 3; i++) {
+    for (let j = 0; j < 3; j++) {
+      if (sw[i] <= 0 || sh[j] <= 0 || dwid[i] <= 0 || dhei[j] <= 0) continue
+      ctx.drawImage(img, sx[i], sy[j], sw[i], sh[j], dx[i], dy[j], dwid[i], dhei[j])
+    }
+  }
+}
+
+async function drawElement(ctx: CanvasRenderingContext2D, e: Elem) {
+  const a = e.attrs
+  if (a.visible === 'false') return
+  const [x, y] = size(a.xy)
+  const [w, h] = size(a.size)
+  const alpha = num(a.alpha, 1)
+  const rotation = num(a.rotation, 0)
+
+  ctx.save()
+  ctx.globalAlpha = Math.max(0, Math.min(1, alpha))
+  if (rotation) {
+    ctx.translate(x + w / 2, y + h / 2)
+    ctx.rotate((rotation * Math.PI) / 180)
+    ctx.translate(-(x + w / 2), -(y + h / 2))
+  }
+
+  switch (e.kind) {
+    case 'image': {
+      const src = idOf(e)
+      let img: HTMLImageElement | null = null
+      if (src) img = await loadImage(assetUrl(a.pkg ?? props.pkg, src))
+      if (img) {
+        if (a.scale === '9grid' && a.scale9grid) {
+          drawNineSlice(ctx, img, a.scale9grid, w || img.naturalWidth, h || img.naturalHeight)
+        } else {
+          ctx.drawImage(img, x, y, w || img.naturalWidth, h || img.naturalHeight)
+        }
+      } else {
+        missing.value++
+        ctx.strokeStyle = '#5a5a62'
+        ctx.setLineDash([3, 3])
+        ctx.strokeRect(x + 0.5, y + 0.5, w || 16, h || 16)
+      }
+      break
+    }
+    case 'text': {
+      const fontSize = num(a.fontSize, 12)
+      ctx.fillStyle = color(a.color, '#ffffff')
+      ctx.font = `${fontSize}px "Microsoft YaHei", "Segoe UI", sans-serif`
+      ctx.textBaseline = a.vAlign === 'middle' ? 'middle' : a.vAlign === 'bottom' ? 'bottom' : 'top'
+      const tx = a.align === 'center' ? x + w / 2 : a.align === 'right' ? x + w : x
+      ctx.textAlign = a.align === 'center' ? 'center' : a.align === 'right' ? 'right' : 'left'
+      const ty = a.vAlign === 'middle' ? y + h / 2 : a.vAlign === 'bottom' ? y + h : y
+      ctx.fillText((a.text ?? '').replace(/\r?\n/g, ' '), tx, ty)
+      break
+    }
+    case 'graph': {
+      if (a.type === 'ellipse') {
+        ctx.beginPath()
+        ctx.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2)
+        ctx.fillStyle = color(a.fillColor, 'transparent')
+        ctx.fill()
+        if (a.lineColor) {
+          ctx.strokeStyle = color(a.lineColor)
+          ctx.lineWidth = num(a.lineSize, 1)
+          ctx.stroke()
+        }
+      } else {
+        ctx.fillStyle = color(a.fillColor, 'transparent')
+        ctx.fillRect(x, y, w, h)
+        if (a.lineColor && num(a.lineSize, 0) > 0) {
+          ctx.strokeStyle = color(a.lineColor)
+          ctx.lineWidth = num(a.lineSize, 1)
+          ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1)
+        }
+      }
+      break
+    }
+    default: {
+      // component / loader / list / movieclip / spine / dragonbones …
+      ctx.strokeStyle = '#4a4a52'
+      ctx.setLineDash([4, 3])
+      ctx.strokeRect(x + 0.5, y + 0.5, w || 20, h || 20)
+      ctx.setLineDash([])
+      if (a.title) {
+        ctx.fillStyle = '#9a9aa2'
+        ctx.font = '10px "Microsoft YaHei", sans-serif'
+        ctx.fillText(a.title, x + 3, y + 12)
+      }
+      break
+    }
+  }
+  ctx.restore()
+}
+
+async function render() {
+  const el = canvas.value
+  const box = wrap.value
+  if (!el || !box || !props.comp) return
+  const [w, h] = size(props.comp.size)
+  const cw = Math.max(w, 1)
+  const ch = Math.max(h, 1)
+  const z = Math.min((box.clientWidth - 16) / cw, 300 / ch, 1)
+  zoom.value = z
+  const dpr = window.devicePixelRatio || 1
+  el.width = Math.round(cw * z * dpr)
+  el.height = Math.round(ch * z * dpr)
+  el.style.width = `${Math.round(cw * z)}px`
+  el.style.height = `${Math.round(ch * z)}px`
+  const ctx = el.getContext('2d')
+  if (!ctx) return
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+  ctx.clearRect(0, 0, cw * z, ch * z)
+
+  // 棋盘底
+  const step = 8
+  for (let yy = 0; yy < ch * z; yy += step) {
+    for (let xx = 0; xx < cw * z; xx += step) {
+      ctx.fillStyle = ((xx / step + yy / step) | 0) % 2 ? '#232326' : '#1e1e21'
+      ctx.fillRect(xx, yy, step, step)
+    }
+  }
+
+  ctx.save()
+  ctx.scale(z, z)
+  missing.value = 0
+  for (const e of props.comp.elements) {
+    await drawElement(ctx, e)
+  }
+  ctx.restore()
+}
+
+let observer: ResizeObserver | null = null
+onMounted(() => {
+  observer = new ResizeObserver(() => render())
+  if (wrap.value) observer.observe(wrap.value)
+  render()
+})
+onBeforeUnmount(() => observer?.disconnect())
+watch(() => [props.comp, props.project, props.pkg], render)
+</script>
+
+<template>
+  <div ref="wrap" class="preview">
+    <canvas ref="canvas" />
+    <div class="preview-meta">
+      <span v-if="comp">{{ comp.size }} · zoom {{ (zoom * 100).toFixed(0) }}%</span>
+      <span v-if="missing">· {{ missing }} 张图片缺失</span>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.preview {
+  padding: 8px;
+  background: #1a1a1c;
+  border-bottom: 1px solid var(--line);
+  min-height: 80px;
+  text-align: center;
+  overflow: auto;
+  max-height: 340px;
+}
+canvas {
+  display: inline-block;
+  image-rendering: pixelated;
+  box-shadow: 0 0 0 1px #333338;
+}
+.preview-meta {
+  margin-top: 4px;
+  color: var(--dim);
+  font-size: 11px;
+}
+</style>

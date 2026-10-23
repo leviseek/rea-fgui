@@ -43,14 +43,52 @@ Chrome --headless --screenshot → 三栏渲染正常，状态栏「包 3 · 资
 - **静态托管内置**：`fgui-http --static` 让"一个二进制 = 一个可用产品"，也方便将来 Tauri 打包。
 - **CORS 全开**：仅监听 127.0.0.1，给 Vite dev server 用；后续加写入接口时需收紧。
 
-## 四、未做（P3）
+## 四、追加：画布预览 + 界面内写入
 
-- 画布渲染（当前只有结构/属性，没有视觉预览）——需要 PixiJS + FGUI 显示对象模型；
-- 编辑能力（前端尚不写文件，写操作只在 MCP/CLI 侧）；
-- 图片预览（可以从 `fileName` 直接出缩略图，成本很低，优先做）；
-- 多工程标签、搜索、引用面板。
+### 画布（Canvas2D，非 PixiJS）
 
-## 五、结论
+`apps/viewer/src/Stage.vue`：
+- 按组件 `size` 自适应缩放（最大 300px 高、不放大超过 100%），棋盘底；
+- `image`：经 `/api/asset` 取原始 PNG，支持 `scale="9grid"`（按 `scale9grid` 做九宫格切片）；
+- `text`：字号/颜色/对齐/垂直对齐（`#AARRGGBB` 转 rgba）；
+- `graph`：rect / ellipse，填充 + 描边；
+- `component` / `loader` / `list` 等：虚线占位 + `title`；
+- `visible="false"` 跳过，`alpha` / `rotation` 生效。
 
-**P2 通过。** Rust 内核 → JSON → Vue 外壳的链路是通的，界面层零业务逻辑（纯渲染），
-这为 P3 的画布和编辑打好了结构基础。
+`GET /api/asset` 带**目录穿越防护**（canonicalize 后必须落在工程根内），实测
+`id=../../../../Windows/win.ini` → 400。
+
+### 界面内写入
+
+`POST /api/set` → `Project::apply`（同一套事务/校验/回滚）。
+属性面板变成输入框，改动后出「保存 / 撤销」，保存成功后自动重载组件与校验结果。
+
+### 验收（CDP 驱动无头 Chrome，真实点击）
+
+`scripts/ui_smoke.mjs`（Node 内置 WebSocket 讲 CDP）：
+
+```json
+{
+  "ok": true,
+  "step": "done",
+  "oldValue": "P1-1792762489",
+  "newValue": "UI-已保存-1792762833598",
+  "notice": "已写入 1 个属性",
+  "status": "包 3 资源 754 元素 10 校验通过"
+}
+```
+
+文件 sha256 变化，`Button.xml` 内出现 `text="UI-已保存-…"` —— **界面点保存真的写到盘上了**。
+
+## 五、未做（P3）
+
+- 像素级渲染对齐：文本度量、图集取整、滤镜/遮罩仍未验证（当前是"结构预览"不是"像素复刻"）；
+- 动效/控制器切换的预览（只画第 0 页）；
+- 结构编辑（增删/移动）尚未接进界面（API 已有 `fgui_struct`，缺 UI）；
+- 缩略图列表、引用面板、多工程标签。
+
+## 六、结论
+
+**P2 通过。** Rust 内核 → JSON → Vue 外壳 → 写回盘，整条链路验证完毕：
+界面层不解析 XML、不拼文件，只发命令；事务、校验、回滚全在 Rust 侧。
+下一步 P3 的重点从"能不能画"变成"画得对不对"（像素回归）。

@@ -19,6 +19,8 @@
 | 官方 Lua 插件 | **HelloWorld 零改动跑通**（菜单注册 → 点击 → onDestroy 清理） |
 | MCP 工具 | **8 个**，读/改/反查/校验/批量/结构编辑全能，全流程 0.5 s |
 | 结构编辑 | add / clone / move / remove，缩进与行尾跟随原文件；写锁 + 回滚 |
+| 只读视图 | 包/组件/元素/属性 + Canvas2D 预览（九宫格、文本、图形） |
+| 界面写入 | 改属性 → 保存 → 事务写回（CDP 实测：文件 sha256 变化、notice「已写入 1 个属性」） |
 | 写入 diff | 改 1 个属性 → 20 行文件只变 **1 行**；坏引用自动回滚 |
 
 ## 结构
@@ -37,6 +39,7 @@ apps/
 scripts/
   oracle_check.py  与 Python ElementTree 交叉验证语义树
   mcp_smoke.py     P1 端到端验收（JSON-RPC over stdio）
+  ui_smoke.mjs     P2 界面写入验收（CDP 驱动无头 Chrome）
 docs/              评估报告与 P0 结论
 ```
 

@@ -46,6 +46,15 @@ export interface Issue {
   message: string
 }
 
+export interface ApplyReport {
+  dry_run: boolean
+  changed_files: number
+  changes: { kind: string; element: string; attr: string; from: string | null; to: string | null }[]
+  issues: Issue[]
+  written: boolean
+  rolled_back: boolean
+}
+
 export interface Validation {
   errors: number
   total: number
@@ -72,4 +81,21 @@ export const api = {
   component: (project: string, packageName: string, component: string) =>
     get<Comp>('component', { project, package: packageName, component }),
   validate: (project: string) => get<Validation>('validate', { project }),
+  set: async (body: {
+    project: string
+    package: string
+    component: string
+    element: string
+    attrs: Record<string, string>
+    dry_run?: boolean
+  }): Promise<ApplyReport> => {
+    const res = await fetch('/api/set', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error ?? res.statusText)
+    return data as ApplyReport
+  },
 }

@@ -33,12 +33,12 @@ refs/official/     官方渲染黄金截图（含 Probe__S* 文字度量夹具�
 | P0 | 590 个真实 XML 解析→写回**字节一致**；官方 HelloWorld Lua 插件零改动跑通 | `docs/p0-report.md` |
 | P1 | MCP 8 工具，读/改/批量/校验/结构编辑；事务回滚；0.3s 全流程 | `docs/p1-report.md` |
 | P2 | Vue 只读视图 + 画布 + 界面内写入（CDP 实测写盘） | `docs/p2-report.md` |
-| P3 | 发布包对照 **0 错误**（454 切片全部在界内）；官方 glyph atlas 默认接入后 6 组件 0.0%–7.0%（4 个 0.000%） | `docs/p3-baseline-report.md` |
+| P3 | 发布包对照 **0 错误**（454 切片全部在界内）；官方 glyph atlas 默认接入后 6 组件 0.0%–3.7%（5 个 0.000%） | `docs/p3-baseline-report.md` |
 
-当前像素水位（基线工程已重置，两侧同源；空 graph + 设计态描边 Shape 清理后）：
+当前像素水位（基线工程已重置，两侧同源；空 graph + 设计态描边 Shape 清理、官方线性预乘 alpha 校正后）：
 
 ```
-Button 0.0%（atlas 命中） · Checkbox 7.0%（Latin 字形 AA 残差）
+Button 3.7%（CJK 居中文字边缘 AA） · Checkbox 0.0%
 WindowFrame 0.0% · ProgressBar 0.0% · ComboBox 0.0%
 MainView 0.5%（嵌套语义已接；剩余为官方隐藏 logItem 鬼影 + toolbar AA）
 ```
@@ -187,12 +187,13 @@ python scripts/text_metrics.py refs/official refs/text-ours
    `size4()` + `ctx.translate(x,y)`。随后清理了官方抓图里的空 graph 占位和设计态描边 Shape
    （规则见 [p3-baseline-report.md §十八](docs/p3-baseline-report.md)），WindowFrame/ProgressBar/
    ComboBox 均已 0.000%；
-3. **文字残差**：官方 glyph atlas 已默认接入 `/glyph-atlas/index.json`（`install_atlas.mjs` 安装
-   484 字包，`?atlas=off` 可回退）。Button/WindowFrame/ProgressBar/ComboBox 已 0.000%；
-   Checkbox 仍有 7.0%，atlas 已命中、文字 bbox 与官方完全相同，差异只在边缘覆盖率：
-   官方 T 竖笔 alpha `30`、我方 `67`，横笔 `104`/`125`，实心 `255`/`255`。
-   当前 mask 在低/中覆盖率处系统性偏亮，下一步先标定 `glyph_bake.py` 的 coverage/AA，
-   再考虑按工程字体单独烘 Latin；不要在字体族/WebGPU 上绕路；
+3. **文字残差**：官方 glyph atlas 已默认接入 `/glyph-atlas/index.json`（`install_atlas.mjs`
+   安装 484 字包，`?atlas=off` 可回退）。Checkbox/WindowFrame/ProgressBar/ComboBox 已
+   0.000%；Button 3.7% 是**校正官方线性预乘 alpha 后新暴露**的 CJK 居中文字边缘 AA：
+   文字 bbox 完全一致，差异只在覆盖率边缘。先前 Checkbox 7.0% 的真正原因是抓图字体设置
+   （`Common.json` 曾写成 Microsoft YaHei UI）叠加 `glyph_bake.py` 用 RGB 反推 coverage；
+   改用透明抓图的 alpha 通道并恢复默认字体后已归零。下一步只有两条：线性空间文字合成，
+   或接受这 3.7% 的边缘差；不要在字体族/WebGPU 上绕路；
 4. **MainView 0.5%**：toolbar 的跨包组件、extension 配对、relation 布局、loader/`ui://` 已修；
    剩余差异来自官方抓图把隐藏的 `logItem` 也抓进来（左下 `text`）以及 toolbar 图标 AA。
    下一步抓图排除隐藏对象，再谈像素级 toolbar 对齐；

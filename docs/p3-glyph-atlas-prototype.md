@@ -174,31 +174,32 @@ python scripts/glyph_bake.py --grid C:/Temp/fgui-glyph-full/grid-manifest.json \
 viewer 现在默认读取 `/glyph-atlas/index.json`，不再需要手动加 `?atlas=`：
 
 ```bash
-node scripts/install_atlas.mjs --from C:/Temp/glyph-atlas-full \
-  --to apps/viewer/public/glyph-atlas
+node scripts/install_atlas.mjs --from C:/Temp/glyph-atlas-corrected \
+  --to apps/viewer/public/glyph-atlas --charset C:/Temp/charset-lab.txt
 ```
 
 `install_atlas.mjs` 会整体替换目标目录、校验每个字号条目与 PNG、写 `pack.json`
-（来源 / 字号 / 每个字号的 glyph 数）；`?atlas=off` 可关闭，`?atlas=<index.json>`
-可覆盖。完整 484 字包（12/16 正常+bold）默认加载后的六组件基线：
+（来源 / 字号 / 每个字号的 glyph 数 / 字符集）；`?atlas=off` 可关闭，
+`?atlas=<index.json>` 可覆盖。完整 484 字包（12/16 正常+bold）默认加载后的六组件基线：
 
 | 组件 | diff |
 |---|---:|
-| Basic/Button | **0.000%** |
+| Basic/Checkbox | **0.000%** |
 | Basic/WindowFrame | **0.000%** |
 | Basic/ProgressBar | **0.000%** |
 | Basic/ComboBox | **0.000%** |
-| Builder/MainView | 0.509%（隐藏 logItem 幽灵 + 环境头像，非文字） |
-| Basic/Checkbox | **7.046%**（Latin `Title`，见下） |
+| Builder/MainView | 0.497%（隐藏 logItem 幽灵 + 环境头像，非文字） |
+| Basic/Button | **3.671%**（CJK 居中文字边缘 AA，见下） |
 
-Button 的 `确定` 已像素一致，证明 CJK + 居中 pen 取整正确。Checkbox 的 `Title`
-仍差 7.0%，但 atlas 命中（`?atlasDebug` 显示 `key=12, hit=true`）。逐像素核对后：
-官方与我们的文字 bbox 完全相同（`x=18..43, y=4..13`），说明位置、字号、字形轮廓
-都没有偏；差异只在边缘覆盖率——例如 T 的竖笔左缘官方 alpha `30`、我方 `67`，
-横笔边缘官方 `104`、我方 `125`，而实心像素两边都是 `255`。也就是说当前 atlas
-mask 在低/中覆盖率处系统性偏亮，而不是“字体族选错”或 tint 错。下一步应先标定
-`glyph_bake.py` 的 coverage 提取/AA 曲线，再决定是否按工程字体单独烘 Latin；
-不要继续在字体族或 WebGPU 上绕路。
+Checkbox 的 `Title` 已精确。先前 7.046% 的来源有两层：网格抓图工程的
+`settings/Common.json` 曾被改成 `Microsoft YaHei UI`，且 `glyph_bake.py` 用 RGB 反推
+coverage。恢复默认空字体后，Grid 抓图带 **真实 alpha 通道**；烘焙改为“透明抓图直接用
+alpha，否则才用 RGB 反推”，重新生成的 12/16 正常+bold 四套 atlas 让 Checkbox 归零。
+
+Button 的 3.671% 是**校正官方抓图的线性预乘 alpha 后**才暴露的：旧 oracle 把像素按
+sRGB 直接比较，低估了不透明背景上的文字边缘，曾误判为 0.000%。现在文字 bbox 与官方
+一致，差异只在 CJK 边缘覆盖率；当前 2D canvas 是 sRGB 合成，要完全对齐需要线性空间
+文字合成，或接受这 3.7% 的边缘差。
 
 ## 生产化还差什么
 

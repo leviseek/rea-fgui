@@ -31,9 +31,13 @@ GUTTER = 2
 def coverage(path: Path) -> np.ndarray:
     w, h, px = read_png(str(path))
     arr = np.frombuffer(px, dtype=np.uint8).reshape(h, w, 4).astype(np.float32)
+    alpha = arr[:, :, 3] / 255.0
+    # 透明背景抓图（清理设计态 Shape 后）：alpha 就是官方 coverage，直接采用。
+    # 不透明背景的老抓图：用 RGB 相对 BG 的亮度反推 coverage，再乘 alpha。
+    if alpha.min() < 0.99:
+        return alpha
     rgb = arr[:, :, :3]
-    alpha = arr[:, :, 3:4] / 255.0
-    return np.clip((rgb.min(axis=2) - BG) / (255.0 - BG), 0.0, 1.0) * alpha[:, :, 0]
+    return np.clip((rgb.min(axis=2) - BG) / (255.0 - BG), 0.0, 1.0)
 
 
 def ink_bbox(cov: np.ndarray, threshold: float = 0.1):
@@ -190,8 +194,9 @@ def bake_grid(manifest_path: Path, captures: Path, metrics_path: Path, out_dir: 
         print(f"{label}: {len(glyphs)} glyphs -> {data['image']}")
         for label in ("validation", "cjk", "sample"):
             val = entry.get(label)
-            if val and all(ch in glyphs for ch in val["text"]):
-                target = coverage(captures / val["capture"])
+            capture = captures / val["capture"] if val else None
+            if capture and capture.exists() and all(ch in glyphs for ch in val["text"]):
+                target = coverage(capture)
                 out = compose(glyphs, val["text"], target.shape[1], target.shape[0])
                 d = np.abs(out - target)
                 print(f"  {label} {val['text']}: mae={d.mean():.4f} gt12={(d > 12 / 255).mean() * 100:.2f}%")

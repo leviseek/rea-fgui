@@ -1,6 +1,6 @@
 //! 像素级对照：两张 PNG 的差异统计（给"官方截图 vs 我们渲染"用）。
 
-use image::{GenericImageView, Rgba, RgbaImage};
+use image::{Rgba, RgbaImage};
 use serde::Serialize;
 
 #[derive(Debug, Serialize)]
@@ -30,6 +30,23 @@ struct Report {
     grid: Vec<Cell>,
 }
 
+fn srgb_to_linear(v: u8) -> f64 {
+    let c = v as f64 / 255.0;
+    if c <= 0.04045 {
+        c / 12.92
+    } else {
+        ((c + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+fn linear_to_srgb(v: f64) -> f64 {
+    if v <= 0.003_130_8 {
+        v * 12.92
+    } else {
+        1.055 * v.powf(1.0 / 2.4) - 0.055
+    }
+}
+
 fn main() {
     let mut a: Option<String> = None;
     let mut b: Option<String> = None;
@@ -37,6 +54,7 @@ fn main() {
     let mut tolerance: u8 = 12;
     let mut max_ratio: f64 = 0.005;
     let mut bg: Option<[u8; 3]> = None;
+    let mut premultiplied_linear = false;
     let mut grid: usize = 0;
     let mut args = std::env::args().skip(1);
     while let Some(x) = args.next() {
@@ -47,6 +65,7 @@ fn main() {
             "--tolerance" => tolerance = args.next().and_then(|v| v.parse().ok()).unwrap_or(12),
             "--max-ratio" => max_ratio = args.next().and_then(|v| v.parse().ok()).unwrap_or(0.005),
             "--grid" => grid = args.next().and_then(|v| v.parse().ok()).unwrap_or(0),
+            "--premultiplied-linear" => premultiplied_linear = true,
             "--bg" => {
                 let hex = args.next().unwrap_or_default();
                 let hex = hex.trim_start_matches('#');
@@ -59,7 +78,7 @@ fn main() {
                 }
             }
             "-h" | "--help" => {
-                println!("usage: imgdiff --a ref.png --b actual.png [--tolerance 12] [--max-ratio 0.005] [--bg RRGGBB] [--out diff.png]");
+                println!("usage: imgdiff --a ref.png --b actual.png [--tolerance 12] [--max-ratio 0.005] [--bg RRGGBB] [--premultiplied-linear] [--out diff.png]");
                 return;
             }
             other => panic!("unknown argument: {other}"),
@@ -72,6 +91,20 @@ fn main() {
 
     let mut ia = image::open(&a).expect("open a").to_rgba8();
     let mut ib = image::open(&b).expect("open b").to_rgba8();
+    if premultiplied_linear {
+        // 只还原参考图：CaptureCamera 的 PNG 是线性空间预乘 alpha；
+        // 实际渲染图（--b）是 canvas 直通 alpha，不能做同样的除法。
+        for px in ia.pixels_mut() {
+            let alpha = px[3] as f64 / 255.0;
+            if alpha > 0.0 {
+                for c in 0..3 {
+                    let linear = srgb_to_linear(px[c]);
+                    let straight = (linear / alpha).clamp(0.0, 1.0);
+                    px[c] = (linear_to_srgb(straight) * 255.0).round() as u8;
+                }
+            }
+        }
+    }
     if let Some(bg) = bg {
         for img in [&mut ia, &mut ib] {
             for px in img.pixels_mut() {

@@ -299,17 +299,29 @@ REA 对编辑器安装目录的静态分析（`rea analyze`）识别出 `Streami
 
 ### 主基线变化
 
+历史口径（设计态装饰筛选后、atlas 接入前）：
+
 ```
-Basic__Button        14.1% →  8.1%（设计态装饰筛选后，仅剩文字）
-Basic__Checkbox      12.9% → 10.7%（设计态装饰筛选后，仅剩文字）
-Basic__WindowFrame    1.1% →  0.0%（逐像素完全一致）
-Basic__ProgressBar    0.0% →  0.0%（逐像素完全一致）
-Basic__ComboBox       4.3% →  0.0%（逐像素完全一致）
-Builder__MainView     1.9% →  0.5%（toolbar 嵌套组件渲染已修）
+Basic__Button        14.1% →  8.1%
+Basic__Checkbox      12.9% → 10.7%
+Basic__WindowFrame    1.1% →  0.0%
+Basic__ProgressBar    0.0% →  0.0%
+Basic__ComboBox       4.3% →  0.0%
+Builder__MainView     1.9% →  0.5%
 ```
 
-Button/Checkbox 的剩余差异现在**只剩文字字形**：中文「确定」及标题的 Canvas 光栅化与 Unity 不一致，
-不是布局/九宫格/设计态装饰。
+**当前口径（默认 glyph atlas + 线性预乘 alpha 校正，2026-10-24）**：
+
+```
+Basic__Button        3.671%（CJK 居中文字边缘 AA）
+Basic__Checkbox      0.000%
+Basic__WindowFrame   0.000%
+Basic__ProgressBar   0.000%
+Basic__ComboBox      0.000%
+Builder__MainView    0.497%
+```
+
+Button 的 3.671% 是校正官方抓图 alpha 后新暴露的，不是回退；详见 §十九。
 
 ### 复现
 
@@ -431,3 +443,28 @@ deco shapes hidden: WindowFrame 1 / ComboBox 1 / Button 1 / Checkbox 1 / Progres
 - MainView 残差 → **嵌套组件语义**已在本仓库接入（跨包 `pkg` id→name、extension 配对、
   relation 布局、loader 原生尺寸、`ui://` 解析）；剩余 0.509% 来自官方抓图把隐藏的 `logItem`
   也画出来 + toolbar 图标 AA。下一步是让抓图排除隐藏对象，再谈像素级 toolbar 对齐。
+
+## 十九、官方抓图的线性预乘 alpha 校正（2026-10-24）
+
+先前 `imgdiff` 把官方抓图当普通 sRGB RGBA 直接比，导致不透明背景上的文字边缘
+被系统性低估：旧口径下 Button 0.000%，校正后暴露为 **3.671%**。`CaptureCamera`
+输出的是**线性空间预乘 alpha**：RGB 是 `linear(color) * alpha`，alpha 需先除回去
+再转 sRGB，才能和 canvas 2D 的 sRGB 合成结果比较。
+
+`crates/fgui-imgdiff` 新增 `--premultiplied-linear`，`scripts/baseline.mjs` 默认传该
+参数；`refs/official/*.png` 与 `refs/ours/*.png` 均保持不变，只改比较口径。校正后
+六组件：
+
+```
+Basic/Button        3.671%  FAIL（CJK 居中文字边缘 AA）
+Basic/Checkbox      0.000%  PASS
+Basic/WindowFrame   0.000%  PASS
+Basic/ProgressBar   0.000%  PASS
+Basic/ComboBox      0.000%  PASS
+Builder/MainView    0.497%  PASS（阈值内）
+```
+
+Checkbox 归零还有一个前置修复：网格抓图工程 `settings/Common.json` 曾被改为
+`Microsoft YaHei UI`，且 `glyph_bake.py` 用 RGB 反推 coverage；恢复默认字体并改为
+透明抓图直接取 alpha 后重新烘焙 12/16 正常+bold 四套 atlas。详细流程见
+`docs/p3-glyph-atlas-prototype.md`。

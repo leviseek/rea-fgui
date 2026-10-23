@@ -79,11 +79,12 @@ async fn component(Query(q): Query<ComponentQuery>) -> Response {
         Ok(p) => p,
         Err(r) => return r,
     };
-    let result = p
-        .package(&q.package)
-        .and_then(|pkg| p.load_component(pkg, &q.component));
-    match result {
-        Ok(c) => Json(c.json()).into_response(),
+    let pkg = match p.package(&q.package) {
+        Ok(pkg) => pkg,
+        Err(e) => return fail(e.to_string()),
+    };
+    match p.load_component(pkg, &q.component) {
+        Ok(c) => Json(p.component_json(pkg, &c)).into_response(),
         Err(e) => fail(e.to_string()),
     }
 }

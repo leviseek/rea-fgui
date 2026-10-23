@@ -61,6 +61,10 @@ pub struct ResourceInfo {
     pub kind: String,
     pub path: String,
     pub exported: bool,
+    /// 缩放方式：`9grid` / `tile` / null
+    pub scale: Option<String>,
+    /// 九宫格切片：x,y,w,h（源图像素坐标）
+    pub scale9: Option<[i32; 4]>,
     /// 相对工程根的磁盘路径（仅 component/image 等有实体文件的类型）
     pub file: Option<String>,
     pub file_exists: bool,
@@ -112,11 +116,18 @@ impl Package {
             } else {
                 None
             };
+            let scale = res.attr("scale").map(|s| s.to_string());
+            let scale9 = res.attr("scale9grid").and_then(|v| {
+                let nums: Vec<i32> = v.split(',').filter_map(|x| x.trim().parse().ok()).collect();
+                if nums.len() == 4 { Some([nums[0], nums[1], nums[2], nums[3]]) } else { None }
+            });
             resources.push(ResourceInfo {
                 id: rid,
                 name,
                 kind,
                 path,
+                scale,
+                scale9,
                 exported: res.attr("exported") == Some("true"),
                 file,
                 file_exists: if has_file { file_abs.exists() } else { true },
@@ -203,6 +214,37 @@ pub struct Issue {
 }
 
 impl Project {
+    /// 组件渲染用 JSON：补上 src 资源的九宫格信息（元素自身属性优先）。
+    pub fn component_json(&self, pkg: &Package, comp: &Component) -> serde_json::Value {
+        let mut json = comp.json();
+        if let Some(elements) = json.get_mut("elements").and_then(|v| v.as_array_mut()) {
+            for e in elements.iter_mut() {
+                if e.get("kind").and_then(|k| k.as_str()) != Some("image") {
+                    continue;
+                }
+                let src = e
+                    .get("attrs")
+                    .and_then(|a| a.get("src"))
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string());
+                let Some(src) = src else { continue };
+                let owner = e
+                    .get("attrs")
+                    .and_then(|a| a.get("pkg"))
+                    .and_then(|v| v.as_str())
+                    .and_then(|id| self.package_by_id(id))
+                    .unwrap_or(pkg);
+                if let Some(res) = owner.resource_by_id(&src) {
+                    e["nine"] = serde_json::json!({
+                        "scale": res.scale,
+                        "grid": res.scale9,
+                    });
+                }
+            }
+        }
+        json
+    }
+
     /// 工程概览（MCP 与 HTTP 共用，避免两套口径）。
     pub fn info_json(&self) -> serde_json::Value {
         let issues = self.validate();

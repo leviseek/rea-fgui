@@ -18,6 +18,7 @@ const opt = (name, fallback) => {
 }
 
 const base = opt('base', 'http://127.0.0.1:7879')
+const project = opt('project', '')
 const list = opt('components', 'Basic/Button.xml')
 const outdir = resolve(opt('outdir', 'refs/ours'))
 const refdir = opt('refdir', '')
@@ -45,7 +46,8 @@ for (const item of items) {
   const [pkg, ...rest] = item.split('/')
   const comp = rest.join('/')
   const out = join(outdir, `${slug(item)}.png`)
-  const url = `${base}/?package=${encodeURIComponent(pkg)}&component=${encodeURIComponent(comp)}&flat=1&scale=1&bg=202020`
+  const proj = project ? `&project=${encodeURIComponent(project)}` : ''
+  const url = `${base}/?package=${encodeURIComponent(pkg)}&component=${encodeURIComponent(comp)}&flat=1&scale=1&bg=202020${proj}`
   let r = spawnSync(
     process.execPath,
     [capture, '--url', url, '--out', out, '--port', String(port + runIndex), '--key', `${pkg}/${comp}`],

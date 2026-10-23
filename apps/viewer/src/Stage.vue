@@ -139,7 +139,11 @@ async function drawElement(ctx: CanvasRenderingContext2D, e: Elem) {
       let img: HTMLImageElement | null = null
       if (src) img = await loadImage(assetUrl(a.pkg ?? props.pkg, src))
       if (img) {
-        if (a.scale === '9grid' && a.scale9grid) {
+        const nine = (e as any).nine as { scale?: string | null; grid?: number[] | null } | undefined
+        const grid = nine?.grid
+        if (nine?.scale === '9grid' && grid && grid.length === 4) {
+          drawNineSlice(ctx, img, grid.join(','), w || img.naturalWidth, h || img.naturalHeight)
+        } else if (a.scale === '9grid' && a.scale9grid) {
           drawNineSlice(ctx, img, a.scale9grid, w || img.naturalWidth, h || img.naturalHeight)
         } else {
           ctx.drawImage(img, x, y, w || img.naturalWidth, h || img.naturalHeight)

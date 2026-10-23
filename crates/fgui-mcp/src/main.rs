@@ -189,7 +189,7 @@ impl FguiServer {
         let comp = p
             .load_component(pkg, &a.component)
             .map_err(|e| McpError::invalid_params(format!("{e}"), None))?;
-        json(&comp.json())
+        json(&p.component_json(pkg, &comp))
     }
 
     #[tool(description = "反查资源引用：某个图片/组件被哪些组件的哪些元素引用（src / ui:// url）。")]

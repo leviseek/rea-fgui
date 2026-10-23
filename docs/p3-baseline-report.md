@@ -219,3 +219,42 @@ Button 的 32.6% 里有很大一部分是**我们自己的测试改动**：
 - 新增 `scripts/png_probe.py`（逐像素对比）。
 
 当前：Button 18.2% / Checkbox 19.7% / WindowFrame 13.5% / ProgressBar 3.0% / ComboBox 6.8% / MainView 9.8%。
+
+
+## 十四、可重置基线工程（第 3 步）
+
+新增 `scripts/baseline_project.mjs`：
+
+```bash
+node scripts/baseline_project.mjs --source <FGUI 工程> --dest C:/Temp/fgui-baseline
+node scripts/baseline_project.mjs --dest C:/Temp/fgui-baseline --verify   # 查是否有手改漂移
+```
+
+- 每次**删库重建**副本（跳过 `.objs/.git/node_modules`），并装入 `tools/editor-capture` 插件；
+- 写 `.baseline-manifest.json`（assets + settings 全量 sha256，762 个文件）；
+- 基线抓图与渲染对照都指向这个副本，`--verify` 能立刻发现"工程被测试改脏"。
+
+## 十五、九宫格透传（第 1 步）
+
+问题：`scale9grid` 只存在于 `package.xml`，模型层丢了，渲染只能整图拉伸。
+
+改法：
+1. `ResourceInfo` 增加 `scale` / `scale9`；
+2. 新增 `Project::component_json`，给每个 image 元素补 `nine: {scale, grid}`（跨包 `pkg` 也解析）；
+3. MCP `fgui_read` 与 HTTP `/api/component` 统一走它；
+4. Stage 用 `nine.grid` 做九宫格切片。
+
+效果：WindowFrame 13.5% → 11.8%。
+
+### 剩下的 2px 之谜
+
+逐像素看顶部：
+
+```
+官方: y0 44  y1 235  y2 0    y3 234
+我方: y0 21  y1 11   y2 35   y3 235
+```
+
+我方第 3 行 == 官方第 1 行 → **整体下移约 2px**。该图片元素是 `xy="-4,-4" size="359,149"`（比组件 353×142 大 6/7px），
+偏移量与九宫格上边（36px）都在，怀疑是编辑器对"超出组件矩形的装饰边"有额外锚定/裁切规则，
+下一步用固定色块做单变量实验（改 xy、改 size、去掉 9grid）逐项确认。

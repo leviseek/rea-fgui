@@ -27,6 +27,7 @@ export interface Elem {
   kind: string
   depth: number
   gear_hidden?: boolean
+  nine?: { scale?: string | null; grid?: number[] | null }
   attrs: Record<string, string>
 }
 

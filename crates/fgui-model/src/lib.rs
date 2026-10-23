@@ -65,6 +65,9 @@ pub struct ResourceInfo {
     pub scale: Option<String>,
     /// 九宫格切片：x,y,w,h（源图像素坐标）
     pub scale9: Option<[i32; 4]>,
+    /// package.xml 里记录的显示宽高（SVG 等无像素尺寸的资源靠它）
+    pub width: Option<i32>,
+    pub height: Option<i32>,
     /// 相对工程根的磁盘路径（仅 component/image 等有实体文件的类型）
     pub file: Option<String>,
     pub file_exists: bool,
@@ -121,6 +124,8 @@ impl Package {
                 let nums: Vec<i32> = v.split(',').filter_map(|x| x.trim().parse().ok()).collect();
                 if nums.len() == 4 { Some([nums[0], nums[1], nums[2], nums[3]]) } else { None }
             });
+            let width = res.attr("width").and_then(|v| v.trim().parse().ok());
+            let height = res.attr("height").and_then(|v| v.trim().parse().ok());
             resources.push(ResourceInfo {
                 id: rid,
                 name,
@@ -128,6 +133,8 @@ impl Package {
                 path,
                 scale,
                 scale9,
+                width,
+                height,
                 exported: res.attr("exported") == Some("true"),
                 file,
                 file_exists: if has_file { file_abs.exists() } else { true },
@@ -238,6 +245,8 @@ impl Project {
                     e["nine"] = serde_json::json!({
                         "scale": res.scale,
                         "grid": res.scale9,
+                        "resW": res.width,
+                        "resH": res.height,
                     });
                 }
             }

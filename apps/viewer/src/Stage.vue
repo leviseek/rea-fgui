@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
-import type { Comp, Elem } from './api'
+import { api, type Comp, type Elem } from './api'
 
 const props = defineProps<{ comp: Comp | null; project: string; pkg: string }>()
 
@@ -16,11 +16,23 @@ function traceOn(): boolean {
 }
 
 const cache = new Map<string, HTMLImageElement | null>()
+// 嵌套组件 JSON 缓存（键含工程，切换工程不会串数据）
+const compCache = new Map<string, Promise<Comp | null>>()
+// 渲染序号：组件切换时旧 render 可能还停在 await 图片加载，必须让它放弃后续绘制
+let renderSeq = 0
 
 function size(s?: string): [number, number] {
   if (!s) return [0, 0]
   const [w, h] = s.split(',').map((v) => Number(v.trim()))
   return [Number.isFinite(w) ? w : 0, Number.isFinite(h) ? h : 0]
+}
+
+// 9grid 参数是 4 元组（x,y,w,h），不能复用只返回 2 个值的 size()
+function size4(s?: string): [number, number, number, number] {
+  if (!s) return [0, 0, 0, 0]
+  const parts = s.split(',').map((v) => Number(v.trim()))
+  const v = (i: number) => (Number.isFinite(parts[i]) ? parts[i] : 0)
+  return [v(0), v(1), v(2), v(3)]
 }
 
 function color(c?: string, fallback = 'transparent'): string {
@@ -69,6 +81,17 @@ function loadImage(url: string): Promise<HTMLImageElement | null> {
   })
 }
 
+function loadComponent(pkg: string, name: string): Promise<Comp | null> {
+  const key = `${props.project}|${pkg}|${name}`
+  if (!compCache.has(key)) {
+    compCache.set(
+      key,
+      api.component(props.project, pkg, name).catch(() => null),
+    )
+  }
+  return compCache.get(key) ?? Promise.resolve(null)
+}
+
 function idOf(image: Elem): string | null {
   return image.attrs.src ?? null
 }
@@ -80,7 +103,7 @@ function drawNineSlice(
   w: number,
   h: number,
 ) {
-  const [gx, gy, gw, gh] = size(box)
+  const [gx, gy, gw, gh] = size4(box)
   const iw = img.naturalWidth
   const ih = img.naturalHeight
   if (!gw || !gh || gw >= iw || gh >= ih) {
@@ -107,10 +130,38 @@ function drawNineSlice(
   }
 }
 
-async function drawElement(ctx: CanvasRenderingContext2D, e: Elem) {
+function drawPlaceholder(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  title?: string,
+) {
+  ctx.strokeStyle = '#4a4a52'
+  ctx.setLineDash([4, 3])
+  ctx.strokeRect(x + 0.5, y + 0.5, w || 20, h || 20)
+  ctx.setLineDash([])
+  if (title) {
+    ctx.fillStyle = '#9a9aa2'
+    ctx.font = '10px "Microsoft YaHei", sans-serif'
+    ctx.fillText(title, x + 3, y + 12)
+  }
+}
+
+async function drawElement(
+  ctx: CanvasRenderingContext2D,
+  e: Elem,
+  seq: number,
+  pkg: string,
+  stack: string[],
+) {
   const a = e.attrs
+  if (seq !== renderSeq) return
   if (a.visible === 'false') return
   if (e.gear_hidden) return
+  // relation / gear* 是结构元数据，不是显示对象；不能落到 default 分支画占位框
+  if (e.kind === 'relation' || e.kind.startsWith('gear')) return
   if (traceOn()) {
     ;(window as any).__trace ??= []
     ;(window as any).__trace.push({
@@ -144,19 +195,34 @@ async function drawElement(ctx: CanvasRenderingContext2D, e: Elem) {
     case 'image': {
       const src = idOf(e)
       let img: HTMLImageElement | null = null
-      if (src) img = await loadImage(assetUrl(a.pkg ?? props.pkg, src))
+      if (src) img = await loadImage(assetUrl(pkg, src))
+      if (seq !== renderSeq) {
+        ctx.restore()
+        return
+      }
       if (img) {
-        const nine = (e as any).nine as { scale?: string | null; grid?: number[] | null } | undefined
+        const nine = (e as any).nine as
+          | { scale?: string | null; grid?: number[] | null; resW?: number; resH?: number }
+          | undefined
         const grid = nine?.grid
+        // SVG 没有像素尺寸，package.xml 的 width/height 才是显示尺寸（如 12x12 箭头）
+        const dw = w || nine?.resW || img.naturalWidth
+        const dh = h || nine?.resH || img.naturalHeight
         if (nine?.scale === '9grid' && grid && grid.length === 4) {
-          drawNineSlice(ctx, img, grid.join(','), w || img.naturalWidth, h || img.naturalHeight)
+          ctx.save()
+          ctx.translate(x, y)
+          drawNineSlice(ctx, img, grid.join(','), dw, dh)
+          ctx.restore()
         } else if (a.scale === '9grid' && a.scale9grid) {
-          drawNineSlice(ctx, img, a.scale9grid, w || img.naturalWidth, h || img.naturalHeight)
+          ctx.save()
+          ctx.translate(x, y)
+          drawNineSlice(ctx, img, a.scale9grid, dw, dh)
+          ctx.restore()
         } else {
-          ctx.drawImage(img, x, y, w || img.naturalWidth, h || img.naturalHeight)
+          ctx.drawImage(img, x, y, dw, dh)
         }
       } else {
-        missing.value++
+        if (seq === renderSeq) missing.value++
         ctx.strokeStyle = '#5a5a62'
         ctx.setLineDash([3, 3])
         ctx.strokeRect(x + 0.5, y + 0.5, w || 16, h || 16)
@@ -212,27 +278,67 @@ async function drawElement(ctx: CanvasRenderingContext2D, e: Elem) {
       }
       break
     }
-    default: {
-      // component / loader / list / movieclip / spine / dragonbones …
-      ctx.strokeStyle = '#4a4a52'
-      ctx.setLineDash([4, 3])
-      ctx.strokeRect(x + 0.5, y + 0.5, w || 20, h || 20)
-      ctx.setLineDash([])
-      if (a.title) {
-        ctx.fillStyle = '#9a9aa2'
-        ctx.font = '10px "Microsoft YaHei", sans-serif'
-        ctx.fillText(a.title, x + 3, y + 12)
+    case 'component': {
+      const name =
+        a.fileName ?? (a.name.endsWith('.xml') ? a.name : `${a.name}.xml`)
+      const key = `${pkg}/${name}`
+      if (stack.includes(key)) break
+      const child = await loadComponent(pkg, name)
+      if (seq !== renderSeq) {
+        ctx.restore()
+        return
       }
+      if (!child) {
+        drawPlaceholder(ctx, x, y, w, h, a.title ?? name)
+        break
+      }
+      ctx.save()
+      ctx.translate(x, y)
+      const [cw, ch] = size(child.size)
+      if (w > 0 && h > 0 && cw > 0 && ch > 0 && (w !== cw || h !== ch)) {
+        ctx.scale(w / cw, h / ch)
+      }
+      const childPkg = child.package ?? pkg
+      for (const ce of child.elements) {
+        await drawElement(ctx, ce, seq, childPkg, [...stack, key])
+      }
+      ctx.restore()
+      break
+    }
+    default: {
+      // loader / list / movieclip / spine / dragonbones …
+      drawPlaceholder(ctx, x, y, w, h, a.title)
       break
     }
   }
   ctx.restore()
 }
 
+let rendering = false
+let renderQueued = false
+
 async function render() {
+  // 同一时刻只允许一个绘制流程；切换组件时排队重绘，避免两次绘制叠在同一张 canvas 上
+  if (rendering) {
+    renderQueued = true
+    return
+  }
+  rendering = true
+  try {
+    do {
+      renderQueued = false
+      await renderOnce()
+    } while (renderQueued)
+  } finally {
+    rendering = false
+  }
+}
+
+async function renderOnce() {
   const el = canvas.value
   const box = wrap.value
   if (!el || !box || !props.comp) return
+  const seq = ++renderSeq
   const [w, h] = size(props.comp.size)
   const cw = Math.max(w, 1)
   const ch = Math.max(h, 1)
@@ -274,9 +380,14 @@ async function render() {
   ctx.scale(z, z)
   missing.value = 0
   for (const e of props.comp.elements) {
-    await drawElement(ctx, e)
+    if (seq !== renderSeq) {
+      ctx.restore()
+      return
+    }
+    await drawElement(ctx, e, seq, props.pkg, [])
   }
   ctx.restore()
+  if (seq !== renderSeq) return
   el.dataset.rendered = String(Date.now())
   el.dataset.key = `${props.pkg}/${props.comp?.component ?? ''}`
   if (traceOn()) (window as any).__trace = (window as any).__trace ?? []

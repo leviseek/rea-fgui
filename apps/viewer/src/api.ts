@@ -27,7 +27,7 @@ export interface Elem {
   kind: string
   depth: number
   gear_hidden?: boolean
-  nine?: { scale?: string | null; grid?: number[] | null }
+  nine?: { scale?: string | null; grid?: number[] | null; resW?: number; resH?: number }
   attrs: Record<string, string>
 }
 
@@ -35,6 +35,7 @@ export interface Comp {
   package: string
   component: string
   file: string
+  size: string
   controllers: Record<string, string>[]
   elements: Elem[]
 }

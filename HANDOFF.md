@@ -35,14 +35,14 @@ refs/official/     官方渲染黄金截图（含 Probe__S* 文字度量夹具�
 | P2 | Vue 只读视图 + 画布 + 界面内写入（CDP 实测写盘） | `docs/p2-report.md` |
 | P3 | 发布包对照 **0 错误**（454 切片全部在界内）；像素基线跑通，6 组件 3%–19% | `docs/p3-baseline-report.md` |
 
-当前像素水位（基线工程已重置，两侧同源，文字行框模型落地后）：
+当前像素水位（基线工程已重置，两侧同源；9grid/占位框修复后）：
 
 ```
-Button 15.8% · Checkbox 15.3% · WindowFrame 11.8%
-ProgressBar 3.0% · ComboBox 6.8% · MainView 9.8%
+Button 14.1% · Checkbox 12.9% · WindowFrame 3.7%
+ProgressBar 0.0% · ComboBox 4.3% · MainView 8.8%（官方参考图不完整）
 ```
 
-## 3. 必须知道的七个坑（都踩过，别重踩）
+## 3. 必须知道的八个坑（都踩过，别重踩）
 
 1. **FGUI 的 XML 不是合范 XML**：属性值里有裸换行，浏览器 `DOMParser` / ElementTree 会把它规整成空格，直接坏数据。编解码必须留在 Rust（`fgui-xml`），前端只吃 JSON。
 2. **官方编辑器 batch 模式是付费功能**：`-batchmode` 报 `This feature is only avaliable in professional FairyGUI-Editor`；`-script` 同样无效。**把 `.fairy` 路径作为唯一参数**传给 exe（等价双击）可以直接打开工程并加载项目插件。
@@ -52,6 +52,9 @@ ProgressBar 3.0% · ComboBox 6.8% · MainView 9.8%
 5. **两侧底色要统一**：viewer 加 `?bg=202020`，imgdiff 加 `--bg 202020`；否则比的是背景色不是渲染。
 6. **基线工程必须可重置**：`scripts/baseline_project.mjs` 会重建副本并写 762 个文件的 sha256 manifest；`--verify` 可查手改漂移。（曾经因为在副本里做测试，把 Button 的 text/alpha 改脏，diff 虚高 16 个点。）
 7. **写回只能动被改的属性**：`fgui-xml` 保留 raw，编辑时同步更新 `value+raw`，其余字节原样输出。
+8. **9grid 不是 2 元组**：`size()` 只返回 `[w,h]`；`drawNineSlice` 必须用 `size4()`
+   解析 `x,y,w,h`，否则 `gw/gh` 为 `undefined`，所有 9grid 会**静默退化成整图拉伸**
+   （WindowFrame 曾因此虚高 8 个点，ProgressBar 修好后是 0.000%）。
 
 ## 4. 文字行框模型（已落地，2026-10-23）
 
@@ -174,8 +177,13 @@ python scripts/text_metrics.py refs/official refs/text-ours
 
 1. ~~文字行框模型~~ 已完成（§4）。剩余文字差异是 CJK 字形光栅化/字体回退（Button「确定」ink 宽 23 vs 25），
    下一步可做字体族/字号取整的单变量夹具；
-2. WindowFrame 剩余 11.8%：顶部有 **2px 垂直偏移**（元素 `xy="-4,-4" size="359,149"` 超出组件矩形），
-   怀疑编辑器对超界装饰边有额外锚定，建议用单变量夹具（改 xy / 改 size / 去 9grid）定位；
-3. 动效/控制器分页的预览与对照；
-4. 结构编辑（增删/移动）接进 Vue 界面（MCP 侧已具备）；
-5. 发布对齐（只锁 cocos2d-x 一个目标，byte 级对照）。
+2. ~~WindowFrame 2px 之谜~~ 已定位：`size()` 只返回两个值，9grid 全走整图拉伸；已修
+   `size4()` + `ctx.translate(x,y)`，WindowFrame 3.7%。剩余是编辑器 graph 虚线框/「Graph」标签，
+   不是运行时 UI（p3 §十七）；
+3. **换干净的 oracle**：官方 `doc.content` 抓图带编辑器 chrome，且 MainView 这种多控制器组件只抓到
+   顶部一条。建议 TestView 截屏或运行时对象 + 动态字体预热；在此之前 Button/Checkbox/ComboBox/MainView
+   的像素 diff 不能当质量 KPI；
+4. 嵌套组件已能递归渲染；继续补 extension 子对象（ComboBox 箭头已用 package.xml 12×12 修复）；
+5. 动效/控制器分页的预览与对照；
+6. 结构编辑（增删/移动）接进 Vue 界面（MCP 侧已具备）；
+7. 发布对齐（只锁 cocos2d-x 一个目标，byte 级对照）。

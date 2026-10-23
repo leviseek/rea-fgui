@@ -300,15 +300,15 @@ REA 对编辑器安装目录的静态分析（`rea analyze`）识别出 `Streami
 ### 主基线变化
 
 ```
-Basic__Button       15.9% → 15.8%
-Basic__Checkbox     19.7% → 15.3%
-Basic__WindowFrame  11.8% → 11.8%
-Basic__ProgressBar   3.0% → 2.96%
-Basic__ComboBox      6.8% → 6.75%
-Builder__MainView    9.8% → 9.77%
+Basic__Button       15.9% → 14.1%
+Basic__Checkbox     19.7% → 12.9%
+Basic__WindowFrame  11.8% →  3.7%
+Basic__ProgressBar   3.0% →  0.0%   （逐像素完全一致）
+Basic__ComboBox      6.8% →  4.3%
+Builder__MainView    9.8% →  8.8%   （官方参考图本身不完整，见 §十七）
 ```
 
-Checkbox 的拉丁标题 ink bbox 已与官方完全一致，降幅 4.4 个点；剩余差异是左侧勾选框的九宫格边缘。
+Checkbox 的拉丁标题 ink bbox 已与官方完全一致，剩余差异是左侧勾选框的九宫格边缘。
 Button 的剩余差异主要不是位置：CJK「确定」官方 ink 宽 23、我方 25，属 Canvas 与 Unity 的 CJK
 字形光栅化/字体回退差异；文字行框位置已对齐（dy=0）。
 
@@ -316,3 +316,58 @@ Button 的剩余差异主要不是位置：CJK「确定」官方 ink 宽 23、�
 
 见 HANDOFF §5 的「文字行框夹具」段。旧 `Probe__Text*` 截图是早期夹具遗留，`text_metrics.py`
 默认只量当前 `Probe__S*` 集合。
+
+---
+
+## 十七、9grid 解析 bug 与「官方参考图」的 chrome
+
+### 9grid 其实从未生效
+
+`Stage.vue` 的 `size()` 只返回 `[w, h]` 两个值，但 `drawNineSlice()` 用
+`const [gx, gy, gw, gh] = size(box)` 解构四个值 → `gw/gh` 恒为 `undefined`，条件
+`!gw || !gh` 永远成立，所有 9grid 图片都走了「整图拉伸」的 fallback。
+
+修复：新增 `size4()` 专门解析 4 元组；同时补上 9grid 绘制漏掉的 `ctx.translate(x, y)`
+（此前超界图片 `xy="-4,-4"` 会被画到 `0,0`）。效果：
+
+```
+Basic__WindowFrame  11.8% → 3.7%
+Basic__ProgressBar   3.0% → 0.0%（逐像素完全一致）
+```
+
+ProgressBar 的 0.000% 说明：在同一组官方图/同一截图管线下，渲染管线本身可以做到逐像素一致；
+之前的 3% 不是「噪声底」，是 9grid 没生效。
+
+### 非显示元素被画成虚线占位框
+
+`component_json` 的 `elements` 里包含 `relation`、`gearDisplay`、`gearColor` 等结构元数据；
+viewer 的 `default` 分支把它们当成未知组件，在 `(0,0)` 画了 `20×20` 虚线框，污染所有组件左上角。
+修复：`relation` / `gear*` 直接跳过。Button/Checkbox 的左边缘差异因此下降。
+
+### 其他修复
+
+- `text`/`graph` 之外的 `component` 现在递归加载并渲染子组件（带循环栈 + JSON 缓存）；
+  MainView 9.77% → 8.80%，但官方 MainView 参考图本身只有顶部一条不透明，绝大多数区域透明，
+  说明 `doc.content` 抓图对多控制器/嵌套组件并不完整，MainView 的 diff 暂不作为质量指标。
+- SVG 元素没有 `size` 时，用 `package.xml` 的 `width/height`（如 ComboBox 箭头 12×12），
+  不再用 SVG 的 128×128 固有尺寸；ComboBox 6.3% → 4.3%。
+- 渲染加串行队列 + 渲染序号，避免组件切换时两次异步 `render()` 叠画。
+
+### 官方参考图里的编辑器 chrome
+
+官方 `doc.content` 抓图仍带编辑器自身的设计元素：
+
+- Button 顶部/底部 1px 黑色虚线（12px 周期）；
+- WindowFrame 里 `dragArea`/`contentArea` 两个 graph 的虚线框和「Graph」标签（正文区域几乎全是
+  `#383838` 背景 + 这两个设计占位）。
+
+这些不是运行时 UI，也无法用「正确渲染」消掉。WindowFrame 剩余 3.7% 主要就是它们。
+下一步应当换一个干净的 oracle（TestView 截屏或运行时对象 + 动态字体预热），或者对
+graph/边框区域做掩码；不应为了追这些像素去在 viewer 里模拟编辑器 chrome。
+
+### 当前结论
+
+- 渲染层已修掉三类真实缺陷：9grid 未切片、非显示元素占位框、9grid 忽略 xy。
+- 文字行框 17/17 `dy=0`；ProgressBar 0.000%。
+- Button/Checkbox 的剩余差异主要是字体光栅化；ComboBox 剩余主要是编辑器虚线框 + 箭头 AA；
+  MainView 受 oracle 不完整影响，暂不追像素。

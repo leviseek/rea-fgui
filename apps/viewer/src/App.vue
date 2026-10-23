@@ -47,7 +47,8 @@ async function open() {
     localStorage.setItem(STORAGE_KEY, project.value)
     info.value = await api.info(project.value)
     const first = params.get('package') ?? Object.keys(info.value.packages)[0] ?? ''
-    if (first) await pickPackage(first)
+    // 指定了 component 时不要再先打开包内第一个组件：两次异步 render 会叠画
+    if (first) await pickPackage(first, !params.get('component'))
     const want = params.get('component')
     if (want) await openComponent(want)
     const v = await api.validate(project.value)
@@ -59,13 +60,13 @@ async function open() {
   }
 }
 
-async function pickPackage(name: string) {
+async function pickPackage(name: string, openFirst = true) {
   currentPkg.value = name
   comp.value = null
   selected.value = null
   const r = await api.resources(project.value, name, 'component')
   resources.value = r.resources
-  if (r.resources.length) await openComponent(r.resources[0].name)
+  if (openFirst && r.resources.length) await openComponent(r.resources[0].name)
 }
 
 async function openComponent(name: string) {

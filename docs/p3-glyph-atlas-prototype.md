@@ -184,22 +184,25 @@ node scripts/install_atlas.mjs --from C:/Temp/glyph-atlas-corrected \
 
 | 组件 | diff |
 |---|---:|
+| Basic/Button | **0.000%** |
 | Basic/Checkbox | **0.000%** |
 | Basic/WindowFrame | **0.000%** |
 | Basic/ProgressBar | **0.000%** |
 | Basic/ComboBox | **0.000%** |
-| Builder/MainView | 0.497%（隐藏 logItem 幽灵 + 环境头像，非文字） |
-| Basic/Button | **3.671%**（CJK 居中文字边缘 AA，见下） |
+| Builder/MainView | 0.040%（oracle 去隐藏对象 + relation/controller/flat 占位修复后；剩余 toolbar/头像亚像素） |
 
 Checkbox 的 `Title` 已精确。先前 7.046% 的来源有两层：网格抓图工程的
 `settings/Common.json` 曾被改成 `Microsoft YaHei UI`，且 `glyph_bake.py` 用 RGB 反推
-coverage。恢复默认空字体后，Grid 抓图带 **真实 alpha 通道**；烘焙改为“透明抓图直接用
-alpha，否则才用 RGB 反推”，重新生成的 12/16 正常+bold 四套 atlas 让 Checkbox 归零。
+coverage。恢复默认空字体后，Grid 抓图带**真实 alpha 通道**；但该 alpha 是
+`coverage²`（见 [p3-baseline-report.md §十九](p3-baseline-report.md)），烘焙必须取
+`sqrt(alpha)` 才是真实覆盖率。按此重烘 12/16 正常+bold 四套 atlas 后 Checkbox 归零。
 
-Button 的 3.671% 是**校正官方抓图的线性预乘 alpha 后**才暴露的：旧 oracle 把像素按
-sRGB 直接比较，低估了不透明背景上的文字边缘，曾误判为 0.000%。现在文字 bbox 与官方
-一致，差异只在 CJK 边缘覆盖率；当前 2D canvas 是 sRGB 合成，要完全对齐需要线性空间
-文字合成，或接受这 3.7% 的边缘差。
+Button 一度在旧 oracle 下显示 3.671%，那是把 `coverage²` 的 alpha 当覆盖率去做
+“线性预乘除 alpha”造成的假残差（不透明底文字边缘被提亮 30+ 灰阶）；同时 `glyph_bake.py`
+直接把 alpha 当 mask，导致字模覆盖率被平方、最右淡列被 `ink_bbox` 丢弃（`确` w=11）。
+两处一起修复后 Button 0.000%，且 Grid12 与官方 Button 的「确」逐列覆盖率和一致——
+**不存在相位/偏移差异**。`imgdiff` 的比较口径改为 `--capture-straight`
+（`cov=sqrt(alpha)`，`shown=rgb+bg·(1-cov)`；旧 `--premultiplied-linear` 为别名）。
 
 ## 生产化还差什么
 

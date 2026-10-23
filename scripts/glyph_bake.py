@@ -29,13 +29,23 @@ GUTTER = 2
 
 
 def coverage(path: Path) -> np.ndarray:
+    """从官方抓图还原字模覆盖率 coverage ∈ [0,1]。
+
+    官方 CaptureCamera 的抓图是 sRGB 空间 straight-alpha 合成的结果：每次合成
+    rgb 被乘一次覆盖率，alpha 通道也被乘一次 coverage，因此
+    - 透明底抓图（格子 text 直接画在透明背景上）：rgb = color*coverage，
+      alpha = coverage²  →  coverage = sqrt(alpha)；
+    - 不透明底抓图（底下有 #202020 的 bg graph）：rgb = BG + (color-BG)*coverage，
+      alpha = 1-coverage+coverage²（同样的 alpha 平方痕迹），
+      →  coverage = (rgb.min-BG)/(255-BG)。
+    背景是否透明用「是否真的存在全透明像素」判断，不能用 alpha.min()：不透明底的
+    文字抗锯齿像素 alpha 也可能低到 0.4，会被误判成透明抓图（atlas-16 曾被这样烘坏）。
+    """
     w, h, px = read_png(str(path))
     arr = np.frombuffer(px, dtype=np.uint8).reshape(h, w, 4).astype(np.float32)
     alpha = arr[:, :, 3] / 255.0
-    # 透明背景抓图（清理设计态 Shape 后）：alpha 就是官方 coverage，直接采用。
-    # 不透明背景的老抓图：用 RGB 相对 BG 的亮度反推 coverage，再乘 alpha。
-    if alpha.min() < 0.99:
-        return alpha
+    if float((alpha < 0.004).mean()) > 0.01:
+        return np.sqrt(alpha)
     rgb = arr[:, :, :3]
     return np.clip((rgb.min(axis=2) - BG) / (255.0 - BG), 0.0, 1.0)
 

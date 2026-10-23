@@ -87,7 +87,7 @@ if (refdir) {
       console.log(`--  ${name} 缺参考图`)
       continue
     }
-    const d = spawnSync(imgdiff, ['--a', ref, '--b', r.out, '--bg', '202020', '--premultiplied-linear'], { encoding: 'utf8' })
+    const d = spawnSync(imgdiff, ['--a', ref, '--b', r.out, '--bg', '202020', '--capture-straight'], { encoding: 'utf8' })
     let verdict = 'fail'
     let ratio = 1
     try {

@@ -269,11 +269,36 @@ function gearValue(gear: Elem, page: string | undefined): string | undefined {
   return gear.attrs.default
 }
 
-function prepareChild(child: Comp, targetW: number, targetH: number): ChildItem[] {
+// 实例元素上的 controller="名字,页,名字,页" 覆盖子组件内部控制器选中页。
+function parseControllerOverrides(raw?: string): Map<string, string> {
+  const out = new Map<string, string>()
+  if (!raw) return out
+  const parts = raw.split(',')
+  for (let i = 0; i + 1 < parts.length; i += 2) {
+    const name = parts[i]?.trim()
+    const page = parts[i + 1]?.trim()
+    if (name && page !== undefined && page !== '') out.set(name, page)
+  }
+  return out
+}
+
+// 平面抓图（?flat=1）下不能画调试占位框：官方参考图里没有这些东西，
+// 占位框会被 imgdiff 当成真实差异。unsupported 计数留给 sweep 归因。
+let flatMode = false
+let unsupportedCount = 0
+
+function prepareChild(
+  child: Comp,
+  targetW: number,
+  targetH: number,
+  overrides?: Map<string, string>,
+): ChildItem[] {
   const [cw, ch] = size(child.size)
   const tw = targetW > 0 ? targetW : cw
   const th = targetH > 0 ? targetH : ch
   const selected = new Map((child.controllers ?? []).map((c) => [c.name, c.selected]))
+  // 实例上的 controller="c1,0,bg,1" 覆盖子组件内部控制器页，用于 gearDisplay/gearIcon。
+  for (const [name, page] of overrides ?? []) selected.set(name, page)
 
   const extByEl = new Map<Elem, Elem>()
   const relByEl = new Map<Elem, Elem[]>()
@@ -288,6 +313,9 @@ function prepareChild(child: Comp, targetW: number, targetH: number): ChildItem[
     }
     if (!current) continue
     if (EXT_KINDS.has(el.kind)) extByEl.set(current, el)
+    if (el.kind === 'item' && el.depth === 2) {
+      ;(current as any).__itemCount = ((current as any).__itemCount ?? 0) + 1
+    }
     if (el.kind === 'relation' && el.depth === 2) relByEl.get(current)!.push(el)
     else if (el.kind.startsWith('gear') && el.depth === 2) gearByEl.get(current)!.push(el)
   }
@@ -309,10 +337,12 @@ function prepareChild(child: Comp, targetW: number, targetH: number): ChildItem[
       if (rel.attrs.target) continue
       for (const pair of (rel.attrs.sidePair ?? '').split(',')) {
         const [side, target] = pair.split('-')
-        if (side === 'width' && target === 'width') w = tw
-        else if (side === 'height' && target === 'height') h = th
-        else if (side === 'right' && target === 'right') x = tw - (cw - ox - ow)
-        else if (side === 'bottom' && target === 'bottom') y = th - (ch - oy - oh)
+        if (side === 'width' && target === 'width') w = ow + (tw - cw)
+        else if (side === 'height' && target === 'height') h = oh + (th - ch)
+        // right-bottom 的语义是「与父容器右/下边缘的距离保持不变」：
+        // 原边距 = cw - ox - ow，新坐标 = tw - ow - 原边距 = tw - cw + ox。
+        else if (side === 'right' && target === 'right') x = tw - cw + ox
+        else if (side === 'bottom' && target === 'bottom') y = th - ch + oy
         else if (side === 'center' && target === 'center') x += (tw - cw) / 2
         else if (side === 'middle' && target === 'middle') y += (th - ch) / 2
       }
@@ -545,9 +575,12 @@ async function drawElement(
         }
       } else {
         if (seq === renderSeq) missing.value++
-        ctx.strokeStyle = '#5a5a62'
-        ctx.setLineDash([3, 3])
-        ctx.strokeRect(x + 0.5, y + 0.5, w || 16, h || 16)
+        if (!flatMode) {
+          ctx.strokeStyle = '#5a5a62'
+          ctx.setLineDash([3, 3])
+          ctx.strokeRect(x + 0.5, y + 0.5, w || 16, h || 16)
+          ctx.setLineDash([])
+        }
       }
       break
     }
@@ -620,13 +653,14 @@ async function drawElement(
         return
       }
       if (!child) {
-        drawPlaceholder(ctx, x, y, w, h, a.title ?? name)
+        if (flatMode) unsupportedCount++
+        else drawPlaceholder(ctx, x, y, w, h, a.title ?? name)
         break
       }
       ctx.save()
       ctx.translate(x, y)
       const childPkg = child.package ?? childPkgName
-      const items = prepareChild(child, w, h)
+      const items = prepareChild(child, w, h, parseControllerOverrides(a.controller))
       for (const item of items) {
         // 当前组件实例的扩展属性（如 <Button icon>）要作用到它的
         // 直接 loader/text；嵌套组件则用各自元素上的扩展属性。
@@ -679,9 +713,17 @@ async function drawElement(
       ctx.drawImage(img, dx, dy, dw, dh)
       break
     }
+    case 'list': {
+      // 列表项来自 XML 的 <item> 子节点 + defaultItem 组件；还没实现前先不画，
+      // 避免设计态虚线占位污染像素对照（有 item 时记为 unsupported）。
+      const n = (e as any).__itemCount ?? 0
+      if (n > 0) unsupportedCount++
+      break
+    }
     default: {
-      // loader / list / movieclip / spine / dragonbones …
-      drawPlaceholder(ctx, x, y, w, h, a.title)
+      // movieclip / spine / dragonbones / richtext 等暂不支持
+      if (flatMode) unsupportedCount++
+      else drawPlaceholder(ctx, x, y, w, h, a.title)
       break
     }
   }
@@ -752,6 +794,8 @@ async function renderOnce() {
 
   ctx.save()
   ctx.scale(z, z)
+  flatMode = flat
+  unsupportedCount = 0
   await ensureAtlas()
   if (seq !== renderSeq) {
     ctx.restore()
@@ -770,6 +814,7 @@ async function renderOnce() {
   if (seq !== renderSeq) return
   el.dataset.rendered = String(Date.now())
   el.dataset.key = `${props.pkg}/${props.comp?.component ?? ''}`
+  el.dataset.unsupported = String(unsupportedCount)
   if (traceOn()) (window as any).__trace = (window as any).__trace ?? []
 }
 

@@ -4,6 +4,12 @@
 > 结论先说：**不是。差距主要在字形光栅化，不在图形 API；先做 FreeType 字模图集，
 > 比整个渲染器重写更划算。**
 
+> **后续更正（2026-10-24）**：本文实验时把残差归为“hinting/AA/gamma 等光栅化差异”，
+> 方向（用官方字模图集）正确，但**最终归因**是抓图 alpha 语义（`alpha=coverage²`）被
+> `glyph_bake.py` 当覆盖率、以及旧 oracle 除 alpha；取 `sqrt(alpha)` 烘焙后 Button/Checkbox
+> 文字 0.000%，且不需要换字体族或渲染器。证据与修复见
+> [p3-baseline-report.md §十九](p3-baseline-report.md)。
+
 ## 方法
 
 `scripts/glyph_compare.py` 把官方截图和 viewer 截图的文字区域转成 coverage（白字 on `#202020`），

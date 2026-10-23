@@ -310,18 +310,18 @@ Basic__ComboBox       4.3% →  0.0%
 Builder__MainView     1.9% →  0.5%
 ```
 
-**当前口径（默认 glyph atlas + 线性预乘 alpha 校正，2026-10-24）**：
+**当前口径（默认 glyph atlas + 自动 pre-multiplied alpha 校正，2026-10-24）**：
 
 ```
-Basic__Button        3.671%（CJK 居中文字边缘 AA）
+Basic__Button        0.000%
 Basic__Checkbox      0.000%
 Basic__WindowFrame   0.000%
 Basic__ProgressBar   0.000%
 Basic__ComboBox      0.000%
-Builder__MainView    0.497%
+Builder__MainView    0.497%（阈值内）
 ```
 
-Button 的 3.671% 是校正官方抓图 alpha 后新暴露的，不是回退；详见 §十九。
+六组件全部通过；Button 不需要线性空间文字合成，原因见 §十九。
 
 ### 复现
 
@@ -385,14 +385,16 @@ WindowFrame 加上设计态装饰筛选后已到 0.000%。
 **MainView 参考图不是“不完整”的**：清理 graph 后官方图就是 1200×800 透明主体 + 顶部 toolbar +
 左下 `text` 占位。随后本轮又补了设计态装饰筛选（见 §十八），并修完 toolbar 的嵌套组件语义；
 MainView 从 1.876% 降到 0.509%。剩余差异是官方抓图把隐藏的 `logItem` 也抓进来产生的鬼影
-（左下 `text`）以及 toolbar 图标的 AA，不是大块语义缺失。
+（左下 `text`）以及 toolbar 图标的 AA，不是大块语义缺失。后续已在 §二十 把这段残差降到 0.040%
+（隐藏对象 + relation/controller/flat 占位修复）。
 
 ### 当前结论
 
 - 渲染层已修掉五类真实缺陷：9grid 未切片、非显示元素占位框、9grid 忽略 xy、空 graph 设计占位、
   设计态描边 Shape 混入参考图。
 - 文字行框 17/17 `dy=0`；ProgressBar/WindowFrame/ComboBox 0.000%；Button 8.1%、Checkbox 10.7%
-  只剩文字光栅化；MainView 0.509%。
+  只剩文字光栅化；MainView 0.509%（本节为历史水位；Button/Checkbox 与 MainView 的最终归因
+  与修复见 §十九/§二十）。
 - 字形级实测见 [p3-text-rasterization.md](p3-text-rasterization.md)：Canvas 差 38–56%，
   FreeType 候选 33–48%；下一步做 FreeType glyph atlas，而不是先重写 WebGPU 渲染器。
 - **官方 glyph atlas 原型已验证**：Probe S12 的 L/M/C/R/B 五个变体全部 0.000%
@@ -441,30 +443,94 @@ deco shapes hidden: WindowFrame 1 / ComboBox 1 / Button 1 / Checkbox 1 / Progres
 - 文字残差 → **官方 glyph atlas**（已验证 0.000%，见 `docs/p3-glyph-atlas-prototype.md`）；
   下一步是生产接入（按字号/字重加载 atlas、缺字回退）。
 - MainView 残差 → **嵌套组件语义**已在本仓库接入（跨包 `pkg` id→name、extension 配对、
-  relation 布局、loader 原生尺寸、`ui://` 解析）；剩余 0.509% 来自官方抓图把隐藏的 `logItem`
-  也画出来 + toolbar 图标 AA。下一步是让抓图排除隐藏对象，再谈像素级 toolbar 对齐。
+  relation 布局、loader 原生尺寸、`ui://` 解析）；剩余残差来自官方抓图把隐藏的 `logItem`
+  画出来 + viewer 的 relation/controller/flat 占位语义，已在 §二十 修复到 0.040%。
 
-## 十九、官方抓图的线性预乘 alpha 校正（2026-10-24）
+## 十九、官方抓图的 alpha 语义与 Button 3.671% 的归因纠正（2026-10-24）
 
-先前 `imgdiff` 把官方抓图当普通 sRGB RGBA 直接比，导致不透明背景上的文字边缘
-被系统性低估：旧口径下 Button 0.000%，校正后暴露为 **3.671%**。`CaptureCamera`
-输出的是**线性空间预乘 alpha**：RGB 是 `linear(color) * alpha`，alpha 需先除回去
-再转 sRGB，才能和 canvas 2D 的 sRGB 合成结果比较。
+**结论先行**：Button 的 3.671% 是旧 oracle 的**假残差**，不是渲染误差；真正需要修的是
+`glyph_bake.py` 把「alpha=coverage²」当成了覆盖率。CJK AA、1px 水平偏移、亚像素相位
+三种归因都被像素数据否定。
 
-`crates/fgui-imgdiff` 新增 `--premultiplied-linear`，`scripts/baseline.mjs` 默认传该
-参数；`refs/official/*.png` 与 `refs/ours/*.png` 均保持不变，只改比较口径。校正后
-六组件：
+### 19.1 抓图语义（实测模型）
+
+`FairyGUI.CaptureCamera` 把 `displayObject` 渲到一张 RT 再 `ReadPixels`，RT 里是
+**sRGB 空间的 straight-alpha 合成**：RGB 已按源 alpha 预乘，alpha 通道也被乘了一次，
+所以 alpha 是 coverage²（透明底）或 `1-a+a²`（不透明底），不是覆盖率本身。
+
+| 证据 | 模型 | 残差 |
+|---|---|---|
+| `Basic__Button` 文字区 202 个半透明像素 | `rgb = 69 + 120a`，`alpha = 1 - a + a²` | 最大 1/255 |
+| `Basic__Checkbox` 透明底文字 | `rgb = 189a`，`alpha = a²` | 逐像素吻合 |
+| `Glyph__Grid12` 透明底整格 | `rgb = 255·sqrt(alpha)` | mean 0.38 / max 4 |
+
+例：Button row7 x30 官方 `(108, a=199)` → `a=(108-69)/120=0.325`，`1-a+a²=0.781`（预测 199）。
+因此 **alpha 不是覆盖率**，`s2l(rgb)/alpha` 的“线性预乘除 alpha”会把不透明底文字边缘
+错误提亮 30+ 灰阶——这就是 3.671% 的全部来源。
+
+### 19.2 正确口径
 
 ```
-Basic/Button        3.671%  FAIL（CJK 居中文字边缘 AA）
+cov   = sqrt(alpha)                 // 覆盖率（透明底 a²、不透明底 1-a+a² 都适用）
+shown = rgb + bg·(1 - cov)          // 参考图合成到 202020 后的显示色
+```
+
+`imgdiff` 新增 `--capture-straight`（`--premultiplied-linear` 保留为别名），
+`scripts/baseline.mjs` 默认传该参数。
+
+### 19.3 真实渲染缺陷与修复
+
+- `glyph_bake.py` 对透明抓图直接取 alpha 当 mask → **字模覆盖率被平方**，文字边缘变细：
+  `确` 最左列真实 coverage 0.106 被烘成 0.011，最右淡列 0.092→0.0085 被 `ink_bbox`
+  阈值 0.02 丢弃，`确` 的 w 只有 11；
+- 改为透明抓图 `sqrt(alpha)` 后重烘 12/16 正常+bold 四套 atlas：`确` = w12 h12
+  bearingY=1 advance=12（与官方 ink bbox 吻合）；
+- 用 `sqrt(alpha)` 后的 Grid12 与官方 Button 的「确」逐列覆盖率和完全一致
+  （列和 `[1.1,6.5,6.6,4.6,4.9,7.9,5.8,6.1,8.0,5.0,8.5,0.7]`，w=12）→ **没有相位/偏移差异**。
+  旧报告里的“官方 ink bbox x0 比我们少 1px”是平方 mask 丢淡列 + 旧 oracle 提亮叠加出来的假象。
+
+### 19.4 校正后六组件
+
+```
+Basic/Button        0.000%  PASS
 Basic/Checkbox      0.000%  PASS
 Basic/WindowFrame   0.000%  PASS
 Basic/ProgressBar   0.000%  PASS
 Basic/ComboBox      0.000%  PASS
-Builder/MainView    0.497%  PASS（阈值内）
+Builder/MainView    0.040%  PASS（见 §二十）
 ```
 
-Checkbox 归零还有一个前置修复：网格抓图工程 `settings/Common.json` 曾被改为
-`Microsoft YaHei UI`，且 `glyph_bake.py` 用 RGB 反推 coverage；恢复默认字体并改为
-透明抓图直接取 alpha 后重新烘焙 12/16 正常+bold 四套 atlas。详细流程见
-`docs/p3-glyph-atlas-prototype.md`。
+17 个 Probe 文字夹具 ink bbox **dy 全部为 0**；12/16 变体 0.000%。10/20/32 变体
+（S10*/S20*/S32*，1.9%/2.6%/3.4%）没有对应 atlas，仍走 `fillText` 回退——属于
+atlas 覆盖矩阵待补项，不是本次回归。
+
+## 二十、MainView 0.497% → 0.040%（oracle 与 viewer 语义，2026-10-24）
+
+### 20.1 oracle：抓图前隐藏 visible=false 对象
+
+`tools/editor-capture/main.lua` 新增 `hide_hidden_objects`：递归组件子树，把
+`displayObject.visible == false` 的节点从父节点摘除，抓完按父/索引恢复（均 pcall）。
+实测隐藏：`WindowFrame` 2 个（dragArea/contentArea，此前已被 blank graph 规则移除）、
+`Builder/MainView` 3 个（holder graph 已作 blank graph 移除 + **logItem** + **newVersionPrompt**），
+其余组件 0。`refs/official/Builder__MainView.png` 重抓后参考图不再出现隐藏对象。
+
+### 20.2 viewer：补齐三条语义
+
+1. **relation 目标=父容器按增量**：原实现把 `width-width` 直接令 `w=tw`，把
+   `right-right`/`bottom-bottom` 算错。正确为
+   `w = ow + (tw-cw)`、`h = oh + (th-ch)`、`x = tw-cw+ox`、`y = th-ch+oy`
+   （`cx`/`cy` 为父容器设计尺寸）。修复后 menuBar 的 2px 分隔线回到 y=20，
+   UserInfo 圆环 24×24 不再被拉伸。
+2. **实例 controller 覆盖**：实例上的 `controller="c1,0"` 会把子组件内部控制器设到指定页；
+   现在 `parseControllerOverrides()` 合并进 `prepareChild` 的 selected 表。MainView 的
+   `userInfo controller="c1,0"` 由此选到 community.svg（官方参考图头像），而不是
+   professional.svg（UserInfo.xml 自带 `selected="1"`）。
+3. **flat 抓图不画设计态占位**：`?flat=1` 时缺失资源虚线框、未知组件占位框、`list` 分支
+   都不再落墨（只记 `data-unsupported` 计数），`list` 走空实现。消除了 menuBar 里
+   y=1 / y=20 两条整行虚线。
+
+### 20.3 剩余 0.040%
+
+383 个像素/0.040%：toolbar 图标边缘 AA（x 272–851 共 10 余处，单处 ≤90 px）与
+UserInfo 头像圆环亚像素（1–2 灰阶）。都不再是语义错误，留作已知亚像素残差。
+

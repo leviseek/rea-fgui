@@ -276,6 +276,65 @@ local function restore_deco_shapes(hidden)
 end
 
 
+-- visible=false 的对象在编辑器设计视图里仍会被画出来（设计态可见、运行态不可见），
+-- 但官方参考图必须等价于运行时渲染，所以抓图前把它们的显示对象从显示列表里摘掉，
+-- 截完再按原父节点/索引放回。MainView 的 logItem / newVersionPrompt 就属于这类。
+local function hide_hidden_objects(c, hidden, depth)
+    if c == nil or depth > 12 then return end
+    local n = child_count(c)
+    for i = 0, n - 1 do
+        local ok, ch = pcall(function() return c:GetChildAt(i) end)
+        if ok and ch ~= nil then
+            local vis = true
+            pcall(function() vis = ch.visible end)
+            local t = type_name(ch)
+            if vis == false then
+                local okd, d = pcall(function() return ch.displayObject end)
+                local parent = nil
+                local index = -1
+                local dvis = true
+                if okd and d ~= nil then
+                    pcall(function() dvis = d.visible end)
+                    pcall(function() parent = d.parent end)
+                    if parent ~= nil then
+                        pcall(function() index = parent:GetChildIndex(d) end)
+                        pcall(function() d:RemoveFromParent() end)
+                    end
+                    pcall(function() d.visible = false end)
+                end
+                pcall(function() ch.visible = false end)
+                hidden[#hidden + 1] = {
+                    obj = ch, vis = vis, disp = okd and d or nil, dvis = dvis,
+                    parent = parent, index = index,
+                }
+                w("  HIDE invisible " .. tostring(ch.name) .. " type=" .. t)
+            end
+            if t == "FairyEditor.FComponent" then
+                hide_hidden_objects(ch, hidden, depth + 1)
+            end
+        end
+    end
+end
+
+local function restore_hidden_objects(hidden)
+    for i = #hidden, 1, -1 do
+        local h = hidden[i]
+        if h.parent ~= nil and h.disp ~= nil then
+            local idx = h.index
+            if idx == nil or idx < 0 then
+                pcall(function() h.parent:AddChild(h.disp) end)
+            else
+                pcall(function() h.parent:AddChildAt(h.disp, idx) end)
+            end
+        end
+        pcall(function() h.obj.visible = h.vis end)
+        if h.disp ~= nil then
+            pcall(function() h.disp.visible = h.dvis end)
+        end
+    end
+end
+
+
 local function shoot(item, doc)
     local c = doc.content
     if c == nil then
@@ -289,6 +348,10 @@ local function shoot(item, doc)
     local deco = {}
     hide_deco_shapes(c.displayObject, 0, deco)
     w(string.format("  deco shapes hidden: %d", #deco))
+
+    local invis = {}
+    hide_hidden_objects(c, invis, 0)
+    w(string.format("  invisible objects hidden: %d", #invis))
 
     local width = math.max(1, math.floor(c.width))
     local height = math.max(1, math.floor(c.height))
@@ -320,6 +383,7 @@ local function shoot(item, doc)
             CS.UnityEngine.RenderTexture.ReleaseTemporary(tex)
         end)
     end)
+    pcall(restore_hidden_objects, invis)
     pcall(restore_deco_shapes, deco)
     pcall(restore_graphs, hidden)
     if not ok then error(err) end

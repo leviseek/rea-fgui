@@ -84,7 +84,7 @@ const launch = () => spawn(
     `--remote-debugging-port=0`,
     `--user-data-dir=${PROFILE}`,
     '--window-size=1400,900',
-    URL,
+    'about:blank',
   ],
   { stdio: 'ignore' },
 )
@@ -101,6 +101,12 @@ try {
   const cdp = new Cdp(ws)
   await cdp.send('Runtime.enable')
   await cdp.send('Page.enable')
+  // 透明背景：否则 Chrome 截图会把页面底色合成进来
+  await cdp.send('Emulation.setDefaultBackgroundColorOverride', {
+    color: { r: 0, g: 0, b: 0, a: 0 },
+  })
+  await cdp.send('Page.navigate', { url: URL })
+  await sleep(600)
   await sleep(800)
   // 等画布出现且有尺寸（页面可能还在导航，重试几次）
   const rectExpr = `(async () => {

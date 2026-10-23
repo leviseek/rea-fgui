@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import type { Comp, Elem } from './api'
 
 const props = defineProps<{ comp: Comp | null; project: string; pkg: string }>()
@@ -8,6 +8,7 @@ const wrap = ref<HTMLDivElement | null>(null)
 const canvas = ref<HTMLCanvasElement | null>(null)
 const zoom = ref(1)
 const missing = ref(0)
+const flat = computed(() => new URLSearchParams(location.search).has('flat'))
 
 const cache = new Map<string, HTMLImageElement | null>()
 
@@ -201,8 +202,15 @@ async function render() {
   ctx.clearRect(0, 0, cw * z, ch * z)
 
   // 棋盘底（?flat=1 时留透明，便于像素对照）
-  const flat = new URLSearchParams(location.search).has('flat')
-  if (!flat) {
+  const params = new URLSearchParams(location.search)
+  const flat = params.has('flat')
+  const bg = params.get('bg')
+  if (bg) {
+    ctx.save()
+    ctx.fillStyle = '#' + bg
+    ctx.fillRect(0, 0, cw * z, ch * z)
+    ctx.restore()
+  } else if (!flat) {
     const step = 8
     for (let yy = 0; yy < ch * z; yy += step) {
       for (let xx = 0; xx < cw * z; xx += step) {
@@ -234,7 +242,7 @@ watch(() => [props.comp, props.project, props.pkg], render)
 </script>
 
 <template>
-  <div ref="wrap" class="preview">
+  <div ref="wrap" class="preview" :class="{ flat }">
     <canvas ref="canvas" />
     <div class="preview-meta">
       <span v-if="comp">{{ comp.size }} · zoom {{ (zoom * 100).toFixed(0) }}%</span>
@@ -244,6 +252,10 @@ watch(() => [props.comp, props.project, props.pkg], render)
 </template>
 
 <style scoped>
+.preview.flat {
+  background: transparent !important;
+}
+
 .preview {
   padding: 8px;
   background: #1a1a1c;

@@ -108,3 +108,30 @@ Builder__MainView   99.9%
 
 待查：Checkbox（疑似同一类控制器/子组件问题）、MainView（100% 但尺寸已一致，属整图偏移或整层缺失）、
 文本度量（ProgressBar/ComboBox 的 2–3% 噪声主要在文字区域）。
+
+
+## 八、第二轮（统一底色 + gearDisplay）
+
+抓图两侧统一到同一个底色（viewer `?bg=202020`，imgdiff `--bg 202020`），避免"我方不透明、官方透明"的假差异：
+
+```
+Basic__Button       84.7% → 18.6%
+Basic__Checkbox     84.2% → 13.8%
+Basic__WindowFrame  11.4% → 11.1%
+Basic__ProgressBar   3.0%
+Basic__ComboBox      2.5%
+Builder__MainView   99.9% →  9.4%
+```
+
+两处修复：
+1. `gearDisplay` 过滤（`fgui-model::gear_hidden`，MCP/HTTP/渲染共用）；
+2. 基线底色统一 + 抓图 100% 缩放（`?scale=1`）。
+
+## 九、已知的尺子缺陷（必须修）
+
+官方抓图对**部分组件的文字不渲染**：`Basic/Checkbox` 的 `title` 文本在官方截图里是空的
+（opaque 像素仅 196，全是左侧 14×14 方框），而我们渲染出了 `Title`。
+说明 `CaptureCamera` 对离屏/被遮挡对象只保证了图形层，动态字体网格没生成。
+
+在这个缺陷修掉之前，**文本区域的 diff 不可信**（Button/Checkbox 剩余 13–19% 主要就是文字）。
+修复方向：给抓图插件一个专用的隐藏 Stage（自带 UI 相机），或改用文档视图截图。

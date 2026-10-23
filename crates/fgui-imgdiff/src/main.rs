@@ -28,6 +28,7 @@ fn main() {
     let mut out: Option<String> = None;
     let mut tolerance: u8 = 12;
     let mut max_ratio: f64 = 0.005;
+    let mut bg: Option<[u8; 3]> = None;
     let mut args = std::env::args().skip(1);
     while let Some(x) = args.next() {
         match x.as_str() {
@@ -36,8 +37,19 @@ fn main() {
             "--out" => out = args.next(),
             "--tolerance" => tolerance = args.next().and_then(|v| v.parse().ok()).unwrap_or(12),
             "--max-ratio" => max_ratio = args.next().and_then(|v| v.parse().ok()).unwrap_or(0.005),
+            "--bg" => {
+                let hex = args.next().unwrap_or_default();
+                let hex = hex.trim_start_matches('#');
+                if hex.len() == 6 {
+                    bg = Some([
+                        u8::from_str_radix(&hex[0..2], 16).unwrap_or(0),
+                        u8::from_str_radix(&hex[2..4], 16).unwrap_or(0),
+                        u8::from_str_radix(&hex[4..6], 16).unwrap_or(0),
+                    ]);
+                }
+            }
             "-h" | "--help" => {
-                println!("usage: imgdiff --a ref.png --b actual.png [--tolerance 12] [--max-ratio 0.005] [--out diff.png]");
+                println!("usage: imgdiff --a ref.png --b actual.png [--tolerance 12] [--max-ratio 0.005] [--bg RRGGBB] [--out diff.png]");
                 return;
             }
             other => panic!("unknown argument: {other}"),
@@ -48,8 +60,19 @@ fn main() {
         std::process::exit(2);
     };
 
-    let ia = image::open(&a).expect("open a").to_rgba8();
-    let ib = image::open(&b).expect("open b").to_rgba8();
+    let mut ia = image::open(&a).expect("open a").to_rgba8();
+    let mut ib = image::open(&b).expect("open b").to_rgba8();
+    if let Some(bg) = bg {
+        for img in [&mut ia, &mut ib] {
+            for px in img.pixels_mut() {
+                let a = px[3] as u32;
+                px[0] = ((px[0] as u32 * a + bg[0] as u32 * (255 - a)) / 255) as u8;
+                px[1] = ((px[1] as u32 * a + bg[1] as u32 * (255 - a)) / 255) as u8;
+                px[2] = ((px[2] as u32 * a + bg[2] as u32 * (255 - a)) / 255) as u8;
+                px[3] = 255;
+            }
+        }
+    }
     let (wa, ha) = ia.dimensions();
     let (wb, hb) = ib.dimensions();
 

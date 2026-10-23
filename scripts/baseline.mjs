@@ -45,7 +45,7 @@ for (const item of items) {
   const [pkg, ...rest] = item.split('/')
   const comp = rest.join('/')
   const out = join(outdir, `${slug(item)}.png`)
-  const url = `${base}/?package=${encodeURIComponent(pkg)}&component=${encodeURIComponent(comp)}&flat=1&scale=1`
+  const url = `${base}/?package=${encodeURIComponent(pkg)}&component=${encodeURIComponent(comp)}&flat=1&scale=1&bg=202020`
   let r = spawnSync(
     process.execPath,
     [capture, '--url', url, '--out', out, '--port', String(port + runIndex), '--key', `${pkg}/${comp}`],
@@ -78,7 +78,7 @@ if (refdir) {
       console.log(`--  ${name} 缺参考图`)
       continue
     }
-    const d = spawnSync(imgdiff, ['--a', ref, '--b', r.out], { encoding: 'utf8' })
+    const d = spawnSync(imgdiff, ['--a', ref, '--b', r.out, '--bg', '202020'], { encoding: 'utf8' })
     let verdict = 'fail'
     let ratio = 1
     try {

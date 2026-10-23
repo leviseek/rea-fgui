@@ -5,7 +5,8 @@
 
 ## 现状
 
-**P0（技术证伪）已通过**，详见 [docs/p0-report.md](docs/p0-report.md)、背景与选型见
+**P0（技术证伪）与 P1（MCP 先行）均已通过**：P0 见 [docs/p0-report.md](docs/p0-report.md)，
+P1 见 [docs/p1-report.md](docs/p1-report.md)，背景与选型见
 [docs/fgui-editor-rewrite-assessment.md](docs/fgui-editor-rewrite-assessment.md)。
 
 | 指标 | 结果 |
@@ -15,6 +16,8 @@
 | 规范化输出 → 再解析 | **590/590 语义一致** |
 | 全量解析耗时 | **6.9 ms**（12,953 元素 / 57,538 属性） |
 | 官方 Lua 插件 | **HelloWorld 零改动跑通**（菜单注册 → 点击 → onDestroy 清理） |
+| MCP 工具 | **7 个**，读/改/反查/校验/批量全能，全流程 0.29 s |
+| 写入 diff | 改 1 个属性 → 20 行文件只变 **1 行**；坏引用自动回滚 |
 
 ## 结构
 
@@ -23,9 +26,12 @@ crates/
   fgui-xml/        FGUI 工程 XML 的保真解析 / 原样写回 / 规范化输出
     src/lib.rs
     src/bin/roundtrip.rs   语料级回归工具（字节 + 语义双重校验）
+  fgui-model/      工程模型：包/资源索引、组件读写、引用反查、校验、事务化编辑
+  fgui-mcp/        rmcp stdio MCP server（7 个工具）
   plugin-host/     最小 FGUI 插件宿主（mlua）：证明 Lua 插件可兼容
 scripts/
   oracle_check.py  与 Python ElementTree 交叉验证语义树
+  mcp_smoke.py     P1 端到端验收（JSON-RPC over stdio）
 docs/              评估报告与 P0 结论
 ```
 
@@ -53,7 +59,33 @@ cargo run --release --bin plugin-host -- \
 3. **语义比较忽略"自闭合风格"和"转义写法"**，只比较解码后的值与结构。
 4. 规范化写盘的字节差异来自缩进（2/4 空格）与行尾（CRLF/LF），属可接受差异，不作为验收条件。
 
-## 下一步（P1）
+## MCP 工具
 
-- `rmcp` 起 MCP server：读结构 / 查引用 / 改属性 / 批量操作 / 截图；
-- 用 agent 全程无 GUI 完成 3 个真实改造任务，作为 P1 验收。
+| 工具 | 作用 |
+| --- | --- |
+| `fgui_open` | 工程概览（包、资源统计、校验错误数） |
+| `fgui_list_resources` | 资源清单（按包/类型过滤） |
+| `fgui_read` | 读组件结构（元素 id/name/kind/attrs） |
+| `fgui_find_refs` | 反查资源引用（`src` / `ui://`） |
+| `fgui_validate` | 工程校验 |
+| `fgui_set` | 改单元素属性（`dry_run` 零写盘） |
+| `fgui_bulk` | 批量改（事务：引入新错误整批回滚） |
+
+在 pi 里注册（`~/.pi/agent/mcp.json`）：
+
+```json
+{
+  "mcpServers": {
+    "fgui": {
+      "type": "stdio",
+      "command": "D:/ai-work/rea/target/release/fgui-mcp.exe"
+    }
+  }
+}
+```
+
+## 下一步（P2）
+
+- 结构编辑：增删元素、调整层级、`next-id` 资源 id 分配；
+- 并发写保护（工程级锁）；
+- Vue 3 只读视图，消费同一批命令与补丁。

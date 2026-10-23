@@ -508,3 +508,36 @@ pub fn stats(doc: &Document, bytes: usize) -> Stats {
     walk(&doc.root, 1, &mut s);
     s
 }
+
+impl Attr {
+    /// 修改属性值：同时更新解码值与原始文本，保证其余内容按字节保留。
+    pub fn set(&mut self, value: &str) {
+        self.value = value.to_string();
+        self.raw = escape(value);
+    }
+}
+
+impl Element {
+    pub fn attr_mut(&mut self, name: &str) -> Option<&mut Attr> {
+        self.attrs.iter_mut().find(|a| a.name == name)
+    }
+
+    pub fn set_attr(&mut self, name: &str, value: &str) {
+        if let Some(a) = self.attr_mut(name) {
+            a.set(value);
+        } else {
+            self.attrs.push(Attr { name: name.to_string(), raw: escape(value), value: value.to_string() });
+        }
+    }
+
+    pub fn remove_attr(&mut self, name: &str) {
+        self.attrs.retain(|a| a.name != name);
+    }
+
+    pub fn children_mut(&mut self) -> impl Iterator<Item = &mut Element> {
+        self.children.iter_mut().filter_map(|n| match n {
+            Node::Elem(e) => Some(e),
+            _ => None,
+        })
+    }
+}

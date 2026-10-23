@@ -1,0 +1,746 @@
+//! FGUI 工程模型：加载、查询、编辑、校验、引用分析。
+//!
+//! 设计原则：
+//! - **写回保真**：未修改的属性按原始字节输出（依赖 `fgui-xml` 的 raw 保留），
+//!   因此一次编辑只会在 diff 里出现被改的那几个属性；
+//! - **事务化**：`apply` 先校验再落盘，`dry_run` 只报告不写；
+//! - **无 GUI 依赖**：所有能力都可被 CLI / MCP / 未来的 Vue 外壳复用。
+
+use fgui_xml::{normalize, parse, write_raw, Element, Node};
+use serde::Serialize;
+use std::collections::{BTreeMap, HashMap};
+use std::fmt;
+use std::path::{Path, PathBuf};
+
+pub type Result<T> = std::result::Result<T, Error>;
+
+#[derive(Debug)]
+pub enum Error {
+    Io(String),
+    Parse(String),
+    NotFound(String),
+    Invalid(String),
+}
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Error::Io(m) => write!(f, "io: {m}"),
+            Error::Parse(m) => write!(f, "parse: {m}"),
+            Error::NotFound(m) => write!(f, "not found: {m}"),
+            Error::Invalid(m) => write!(f, "invalid: {m}"),
+        }
+    }
+}
+
+impl std::error::Error for Error {}
+
+impl From<std::io::Error> for Error {
+    fn from(e: std::io::Error) -> Self {
+        Error::Io(e.to_string())
+    }
+}
+
+impl From<fgui_xml::ParseError> for Error {
+    fn from(e: fgui_xml::ParseError) -> Self {
+        Error::Parse(e.to_string())
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 资源与包
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ResourceInfo {
+    pub id: String,
+    pub name: String,
+    pub kind: String,
+    pub path: String,
+    pub exported: bool,
+    /// 相对工程根的磁盘路径（仅 component/image 等有实体文件的类型）
+    pub file: Option<String>,
+    pub file_exists: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct PackageInfo {
+    pub id: String,
+    pub dir: String,
+    pub resources: Vec<ResourceInfo>,
+}
+
+pub struct Package {
+    pub info: PackageInfo,
+    dir: PathBuf,
+    by_id: HashMap<String, usize>,
+    by_name: HashMap<String, usize>,
+}
+
+impl Package {
+    fn load(project_root: &Path, dir: &Path) -> Result<Package> {
+        let pkg_file = dir.join("package.xml");
+        let text = std::fs::read_to_string(&pkg_file)?;
+        let doc = parse(&text)?;
+        let id = doc.root.attr("id").unwrap_or_default().to_string();
+        let mut resources = Vec::new();
+        for res in doc.root.elems().flat_map(|e| e.elems()) {
+            let rid = res.attr("id").unwrap_or_default().to_string();
+            let name = res.attr("name").unwrap_or_default().to_string();
+            let path = res.attr("path").unwrap_or("/").to_string();
+            let kind = res.name.clone();
+            let rel = format!(
+                "{}{}",
+                path.trim_start_matches('/'),
+                name
+            );
+            let file_abs = dir.join(path.trim_start_matches('/')).join(&name);
+            let has_file = matches!(
+                kind.as_str(),
+                "component" | "image" | "font" | "sound" | "movieclip" | "atlas" | "spine" | "dragonbones"
+            );
+            let file = if has_file {
+                Some(
+                    file_abs
+                        .strip_prefix(project_root)
+                        .map(|p| p.to_string_lossy().replace('\\', "/"))
+                        .unwrap_or_else(|_| rel.clone()),
+                )
+            } else {
+                None
+            };
+            resources.push(ResourceInfo {
+                id: rid,
+                name,
+                kind,
+                path,
+                exported: res.attr("exported") == Some("true"),
+                file,
+                file_exists: if has_file { file_abs.exists() } else { true },
+            });
+        }
+        let mut by_id = HashMap::new();
+        let mut by_name = HashMap::new();
+        for (i, r) in resources.iter().enumerate() {
+            by_id.insert(r.id.clone(), i);
+            by_name.insert(r.name.clone(), i);
+            if let Some(stem) = r.name.rsplit_once('.').map(|(s, _)| s) {
+                by_name.entry(stem.to_string()).or_insert(i);
+            }
+        }
+        let dir_name = dir
+            .file_name()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_default();
+        Ok(Package {
+            info: PackageInfo { id, dir: dir_name, resources },
+            dir: dir.to_path_buf(),
+            by_id,
+            by_name,
+        })
+    }
+
+    pub fn resource_by_id(&self, id: &str) -> Option<&ResourceInfo> {
+        self.by_id.get(id).map(|i| &self.info.resources[*i])
+    }
+
+    pub fn resource_by_name(&self, name: &str) -> Option<&ResourceInfo> {
+        self.by_name.get(name).map(|i| &self.info.resources[*i])
+    }
+
+    pub fn resource_file(&self, res: &ResourceInfo) -> PathBuf {
+        self.dir
+            .join(res.path.trim_start_matches('/'))
+            .join(&res.name)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 工程
+// ---------------------------------------------------------------------------
+
+pub struct Project {
+    pub root: PathBuf,
+    pub packages: Vec<Package>,
+    by_dir: HashMap<String, usize>,
+    by_id: HashMap<String, usize>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct RefHit {
+    pub package: String,
+    pub component: String,
+    pub element_id: String,
+    pub element_name: String,
+    pub attr: String,
+    pub value: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Issue {
+    pub level: String,
+    pub kind: String,
+    pub package: String,
+    pub component: String,
+    pub element: String,
+    pub message: String,
+}
+
+impl Project {
+    pub fn open(path: &Path) -> Result<Project> {
+        let root = if path.is_dir() {
+            path.to_path_buf()
+        } else {
+            path.parent().unwrap_or(path).to_path_buf()
+        };
+        let assets = root.join("assets");
+        if !assets.is_dir() {
+            return Err(Error::NotFound(format!(
+                "{} 下没有 assets/ 目录（不是 FGUI 工程？）",
+                root.display()
+            )));
+        }
+        let mut packages = Vec::new();
+        let mut entries: Vec<PathBuf> = std::fs::read_dir(&assets)?
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.is_dir() && p.join("package.xml").is_file())
+            .collect();
+        entries.sort();
+        for dir in entries {
+            packages.push(Package::load(&root, &dir)?);
+        }
+        let by_dir = packages
+            .iter()
+            .enumerate()
+            .map(|(i, p)| (p.info.dir.clone(), i))
+            .collect();
+        let by_id = packages
+            .iter()
+            .enumerate()
+            .map(|(i, p)| (p.info.id.clone(), i))
+            .collect();
+        Ok(Project { root, packages, by_dir, by_id })
+    }
+
+    pub fn package(&self, key: &str) -> Result<&Package> {
+        self.by_dir
+            .get(key)
+            .or_else(|| self.by_id.get(key))
+            .map(|i| &self.packages[*i])
+            .ok_or_else(|| Error::NotFound(format!("包 {key}")))
+    }
+
+    pub fn package_by_id(&self, id: &str) -> Option<&Package> {
+        self.by_id.get(id).map(|i| &self.packages[*i])
+    }
+
+    pub fn component_path(&self, pkg: &Package, key: &str) -> Result<(String, PathBuf)> {
+        let res = pkg
+            .resource_by_name(key)
+            .or_else(|| pkg.resource_by_id(key))
+            .ok_or_else(|| Error::NotFound(format!("{} 中的资源 {key}", pkg.info.dir)))?;
+        if res.kind != "component" {
+            return Err(Error::Invalid(format!("{key} 不是组件（{}）", res.kind)));
+        }
+        let path = pkg.resource_file(res);
+        if !path.is_file() {
+            return Err(Error::NotFound(format!("组件文件 {}", path.display())));
+        }
+        Ok((res.name.clone(), path))
+    }
+
+    pub fn load_component(&self, pkg: &Package, key: &str) -> Result<Component> {
+        let (name, path) = self.component_path(pkg, key)?;
+        let text = std::fs::read_to_string(&path)?;
+        let doc = parse(&text)
+            .map_err(|e| Error::Parse(format!("{}: {e}", path.display())))?;
+        Ok(Component { package: pkg.info.dir.clone(), name, path, doc })
+    }
+
+    /// 组件 XML 迭代器：返回 (包, 组件名, 路径)
+    pub fn component_files(&self) -> Vec<(&Package, String, PathBuf)> {
+        let mut out = Vec::new();
+        for pkg in &self.packages {
+            for res in pkg.info.resources.iter().filter(|r| r.kind == "component") {
+                out.push((pkg, res.name.clone(), pkg.resource_file(res)));
+            }
+        }
+        out
+    }
+
+    pub fn find_refs(&self, package: &str, resource: &str) -> Result<Vec<RefHit>> {
+        let pkg = self.package(package)?;
+        let res = pkg
+            .resource_by_name(resource)
+            .or_else(|| pkg.resource_by_id(resource))
+            .ok_or_else(|| Error::NotFound(format!("{} 中的资源 {resource}", pkg.info.dir)))?;
+        let mut hits = Vec::new();
+        for (owner, cname, path) in self.component_files() {
+            let Ok(text) = std::fs::read_to_string(&path) else { continue };
+            let Ok(doc) = parse(&text) else { continue };
+            visit_elements(&doc.root, &mut |e| {
+                if e.attr("src") == Some(res.id.as_str())
+                    && (e.attr("pkg").is_none() || e.attr("pkg") == Some(owner.info.id.as_str()))
+                {
+                    hits.push(RefHit {
+                        package: owner.info.dir.clone(),
+                        component: cname.clone(),
+                        element_id: e.attr("id").unwrap_or_default().to_string(),
+                        element_name: e.attr("name").unwrap_or_default().to_string(),
+                        attr: "src".into(),
+                        value: res.id.clone(),
+                    });
+                }
+                if let Some(url) = e.attr("url") {
+                    if let Some((pid, rid)) = split_ui_url(url) {
+                        if rid == res.id && pid == pkg.info.id {
+                            hits.push(RefHit {
+                                package: owner.info.dir.clone(),
+                                component: cname.clone(),
+                                element_id: e.attr("id").unwrap_or_default().to_string(),
+                                element_name: e.attr("name").unwrap_or_default().to_string(),
+                                attr: "url".into(),
+                                value: url.to_string(),
+                            });
+                        }
+                    }
+                }
+            });
+        }
+        Ok(hits)
+    }
+
+    /// 生成 TS/业务代码常见的扁平清单（元素 id + 名称 + 类型）
+    pub fn validate(&self) -> Vec<Issue> {
+        let mut issues = Vec::new();
+        for pkg in &self.packages {
+            for res in &pkg.info.resources {
+                if res.kind != "component" && !res.file_exists {
+                    issues.push(Issue {
+                        level: "error".into(),
+                        kind: "missing_file".into(),
+                        package: pkg.info.dir.clone(),
+                        component: String::new(),
+                        element: res.name.clone(),
+                        message: format!("资源文件缺失：{}", res.file.clone().unwrap_or_default()),
+                    });
+                }
+            }
+        }
+        for (pkg, cname, path) in self.component_files() {
+            let Ok(text) = std::fs::read_to_string(&path) else { continue };
+            let Ok(doc) = parse(&text) else {
+                issues.push(Issue {
+                    level: "error".into(),
+                    kind: "parse_error".into(),
+                    package: pkg.info.dir.clone(),
+                    component: cname,
+                    element: String::new(),
+                    message: format!("XML 解析失败：{}", path.display()),
+                });
+                continue;
+            };
+            let mut ids: HashMap<String, usize> = HashMap::new();
+            visit_elements(&doc.root, &mut |e| {
+                if let Some(id) = e.attr("id") {
+                    *ids.entry(id.to_string()).or_insert(0) += 1;
+                }
+                if let Some(src) = e.attr("src") {
+                    let target_pkg = e.attr("pkg").and_then(|p| self.package_by_id(p)).or(Some(pkg));
+                    let known = target_pkg
+                        .map(|p| p.resource_by_id(src).is_some())
+                        .unwrap_or(false);
+                    if !known {
+                        issues.push(Issue {
+                            level: "error".into(),
+                            kind: "unknown_src".into(),
+                            package: pkg.info.dir.clone(),
+                            component: cname.clone(),
+                            element: e.attr("id").unwrap_or_default().to_string(),
+                            message: format!("src=\"{src}\" 在包中不存在"),
+                        });
+                    }
+                }
+                if let Some(url) = e.attr("url") {
+                    if url.starts_with("ui://") {
+                        match split_ui_url(url) {
+                            None => issues.push(Issue {
+                                level: "error".into(),
+                                kind: "bad_url".into(),
+                                package: pkg.info.dir.clone(),
+                                component: cname.clone(),
+                                element: e.attr("id").unwrap_or_default().to_string(),
+                                message: format!("url 格式不正确（包 id 需 8 位）：{url}"),
+                            }),
+                            Some((pid, rid)) => {
+                                let ok = self
+                                    .package_by_id(pid)
+                                    .map(|p| p.resource_by_id(rid).is_some())
+                                    .unwrap_or(false);
+                                if !ok {
+                                    issues.push(Issue {
+                                        level: "error".into(),
+                                        kind: "unknown_url".into(),
+                                        package: pkg.info.dir.clone(),
+                                        component: cname.clone(),
+                                        element: e.attr("id").unwrap_or_default().to_string(),
+                                        message: format!(
+                                            "url 指向不存在的资源：{url}（包 {pid} / 资源 {rid}）"
+                                        ),
+                                    });
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+            for (id, n) in ids.iter().filter(|(_, n)| **n > 1) {
+                issues.push(Issue {
+                    level: "error".into(),
+                    kind: "duplicate_id".into(),
+                    package: pkg.info.dir.clone(),
+                    component: cname.clone(),
+                    element: id.clone(),
+                    message: format!("元素 id 重复 {n} 次"),
+                });
+            }
+        }
+        issues
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 组件
+// ---------------------------------------------------------------------------
+
+pub struct Component {
+    pub package: String,
+    pub name: String,
+    pub path: PathBuf,
+    pub doc: fgui_xml::Document,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ElementInfo {
+    pub id: String,
+    pub name: String,
+    pub kind: String,
+    pub attrs: BTreeMap<String, String>,
+    pub depth: usize,
+}
+
+impl Component {
+    pub fn elements(&self) -> Vec<ElementInfo> {
+        let mut out = Vec::new();
+        walk(&self.doc.root, 0, &mut out);
+        out
+    }
+
+    pub fn element(&self, key: &str) -> Result<&Element> {
+        if key.is_empty() {
+            return Ok(&self.doc.root);
+        }
+        let mut hits = Vec::new();
+        find(&self.doc.root, key, &mut hits);
+        match hits.len() {
+            0 => Err(Error::NotFound(format!("元素 {key}"))),
+            1 => Ok(hits[0]),
+            n => Err(Error::Invalid(format!(
+                "元素 {key} 命中 {n} 个（id 重复？）"
+            ))),
+        }
+    }
+
+    pub fn element_mut(&mut self, key: &str) -> Result<&mut Element> {
+        if key.is_empty() {
+            return Ok(&mut self.doc.root);
+        }
+        let mut count = 0;
+        count_matches(&self.doc.root, key, &mut count);
+        if count == 0 {
+            return Err(Error::NotFound(format!("元素 {key}")));
+        }
+        if count > 1 {
+            return Err(Error::Invalid(format!("元素 {key} 命中 {count} 个")));
+        }
+        Ok(find_mut(&mut self.doc.root, key).expect("counted"))
+    }
+
+    pub fn json(&self) -> serde_json::Value {
+        let mut out = Vec::new();
+        walk_json(&self.doc.root, 0, &mut out);
+        serde_json::json!({
+            "package": self.package,
+            "component": self.name,
+            "file": self.path.display().to_string(),
+            "elements": out,
+        })
+    }
+
+    pub fn to_bytes(&self) -> String {
+        write_raw(&self.doc)
+    }
+}
+
+fn walk(e: &Element, depth: usize, out: &mut Vec<ElementInfo>) {
+    if depth > 0 {
+        out.push(ElementInfo {
+            id: e.attr("id").unwrap_or_default().to_string(),
+            name: e.attr("name").unwrap_or_default().to_string(),
+            kind: e.name.clone(),
+            attrs: e
+                .attrs
+                .iter()
+                .map(|a| (a.name.clone(), a.value.clone()))
+                .collect(),
+            depth,
+        });
+    }
+    for c in e.elems() {
+        walk(c, depth + 1, out);
+    }
+}
+
+fn walk_json(e: &Element, depth: usize, out: &mut Vec<serde_json::Value>) {
+    out.push(serde_json::json!({
+        "id": e.attr("id").unwrap_or_default(),
+        "name": e.attr("name").unwrap_or_default(),
+        "kind": e.name,
+        "depth": depth,
+        "attrs": e.attrs.iter().map(|a| (a.name.clone(), a.value.clone())).collect::<BTreeMap<_,_>>(),
+    }));
+    for c in e.elems() {
+        walk_json(c, depth + 1, out);
+    }
+}
+
+fn visit_elements<'a>(e: &'a Element, f: &mut impl FnMut(&'a Element)) {
+    f(e);
+    for c in e.elems() {
+        visit_elements(c, f);
+    }
+}
+
+fn matches_key(e: &Element, key: &str) -> bool {
+    e.attr("id") == Some(key) || (e.attr("name") == Some(key) && e.attr("id").is_some())
+}
+
+fn find<'a>(e: &'a Element, key: &str, hits: &mut Vec<&'a Element>) {
+    if matches_key(e, key) {
+        hits.push(e);
+    }
+    for c in e.elems() {
+        find(c, key, hits);
+    }
+}
+
+fn count_matches(e: &Element, key: &str, n: &mut usize) {
+    if matches_key(e, key) {
+        *n += 1;
+    }
+    for c in e.elems() {
+        count_matches(c, key, n);
+    }
+}
+
+fn find_mut<'a>(e: &'a mut Element, key: &str) -> Option<&'a mut Element> {
+    if matches_key(e, key) {
+        return Some(e);
+    }
+    for c in e.children_mut() {
+        if let Some(hit) = find_mut(c, key) {
+            return Some(hit);
+        }
+    }
+    None
+}
+
+// ---------------------------------------------------------------------------
+// 编辑（事务）
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct SetOp {
+    pub package: String,
+    pub component: String,
+    pub element: String,
+    #[serde(default)]
+    pub attrs: BTreeMap<String, String>,
+    #[serde(default)]
+    pub remove: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Change {
+    pub file: String,
+    pub component: String,
+    pub element: String,
+    pub attr: String,
+    pub from: Option<String>,
+    pub to: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ApplyReport {
+    pub dry_run: bool,
+    pub changed_files: usize,
+    pub changes: Vec<Change>,
+    pub issues: Vec<Issue>,
+    pub written: bool,
+    /// 写入后校验新增了 error，已整批回滚
+    pub rolled_back: bool,
+}
+
+impl Project {
+    /// 事务化修改：全部成功且校验无 error 才落盘。
+    pub fn apply(&self, ops: &[SetOp], dry_run: bool) -> Result<ApplyReport> {
+        // 按文件分组，保证同一文件只读一次、写一次
+        let mut groups: BTreeMap<(String, String), Vec<&SetOp>> = BTreeMap::new();
+        for op in ops {
+            groups
+                .entry((op.package.clone(), op.component.clone()))
+                .or_default()
+                .push(op);
+        }
+
+        let baseline_errors = self
+            .validate()
+            .iter()
+            .filter(|i| i.level == "error")
+            .count();
+        let mut changes = Vec::new();
+        // (路径, 原文本, 新文本, 组件名)
+        let mut pending: Vec<(PathBuf, String, String, String)> = Vec::new();
+
+        for ((pkg_key, comp_key), group) in groups {
+            let pkg = self.package(&pkg_key)?;
+            let mut comp = self.load_component(pkg, &comp_key)?;
+            let original = std::fs::read_to_string(&comp.path)?;
+            let file = comp.path.display().to_string();
+            let cname = comp.name.clone();
+            let root_id = comp.doc.root.attr("id").unwrap_or_default().to_string();
+            for op in group {
+                let element_key = if op.element.is_empty() {
+                    root_id.clone()
+                } else {
+                    op.element.clone()
+                };
+                let elem = comp.element_mut(&op.element)?;
+                for (k, v) in &op.attrs {
+                    let from = elem.attr(k).map(|s| s.to_string());
+                    elem.set_attr(k, v);
+                    changes.push(Change {
+                        file: file.clone(),
+                        component: cname.clone(),
+                        element: element_key.clone(),
+                        attr: k.clone(),
+                        from,
+                        to: Some(v.clone()),
+                    });
+                }
+                for k in &op.remove {
+                    let from = elem.attr(k).map(|s| s.to_string());
+                    elem.remove_attr(k);
+                    changes.push(Change {
+                        file: file.clone(),
+                        component: cname.clone(),
+                        element: element_key.clone(),
+                        attr: k.clone(),
+                        from,
+                        to: None,
+                    });
+                }
+            }
+            // 组件内校验
+            let ids = duplicate_ids(&comp.doc.root);
+            if !ids.is_empty() {
+                return Err(Error::Invalid(format!(
+                    "{} 元素 id 重复：{:?}",
+                    comp.name, ids
+                )));
+            }
+            pending.push((comp.path.clone(), original, comp.to_bytes(), comp.name.clone()));
+        }
+
+        let mut issues = Vec::new();
+        let has_error = |issues: &Vec<Issue>| issues.iter().any(|i| i.level == "error");
+
+        let mut rolled_back = false;
+        if !dry_run {
+            for (path, _old, text, _name) in &pending {
+                std::fs::write(path, text)?;
+            }
+            issues = self.validate();
+            let now_errors = issues.iter().filter(|i| i.level == "error").count();
+            if now_errors > baseline_errors {
+                // 引入了新错误：整批回滚
+                for (path, old, _new, _name) in &pending {
+                    std::fs::write(path, old)?;
+                }
+                rolled_back = true;
+                issues = self.validate();
+            }
+        } else {
+            issues = self.validate();
+        }
+        let _ = has_error(&issues);
+
+        Ok(ApplyReport {
+            dry_run,
+            changed_files: pending.len(),
+            changes,
+            issues,
+            written: !dry_run && !rolled_back,
+            rolled_back,
+        })
+    }
+}
+
+/// 解析 `ui://<pkgid 8位><resourceId 变长>`。
+pub fn split_ui_url(url: &str) -> Option<(&str, &str)> {
+    let rest = url.strip_prefix("ui://")?;
+    if rest.len() <= 8 {
+        return None;
+    }
+    Some((&rest[..8], &rest[8..]))
+}
+
+fn duplicate_ids(root: &Element) -> Vec<String> {
+    let mut counts: HashMap<String, usize> = HashMap::new();
+    visit_elements(root, &mut |e| {
+        if let Some(id) = e.attr("id") {
+            *counts.entry(id.to_string()).or_insert(0) += 1;
+        }
+    });
+    counts
+        .into_iter()
+        .filter(|(_, n)| *n > 1)
+        .map(|(id, _)| id)
+        .collect()
+}
+
+/// 语义比较工具：用于"改完是否只动了预期位置"的自检。
+pub fn semantically_equal(a: &fgui_xml::Document, b: &fgui_xml::Document) -> bool {
+    normalize(&a.root) == normalize(&b.root)
+}
+
+/// 便捷读取：把组件里的 displayList 元素按 id 建索引。
+pub fn element_index(doc: &fgui_xml::Document) -> BTreeMap<String, String> {
+    let mut map = BTreeMap::new();
+    fn walk(e: &Element, map: &mut BTreeMap<String, String>) {
+        if let (Some(id), Some(name)) = (e.attr("id"), e.attr("name")) {
+            map.insert(id.to_string(), name.to_string());
+        }
+        for c in e.elems() {
+            walk(c, map);
+        }
+    }
+    walk(&doc.root, &mut map);
+    map
+}
+
+/// 判断节点是否是纯空白（供外部工具使用）
+pub fn is_blank(n: &Node) -> bool {
+    matches!(n, Node::Text(t) if t.trim().is_empty())
+}

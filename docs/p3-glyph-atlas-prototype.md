@@ -142,7 +142,7 @@ atlas 只存白色 mask；`drawAtlasText` 用离屏 canvas + `source-in` 生成 
 
 - `Tint12/Tint16/Tint32` vs 官方：**0.000%**；
 - `Basic/Button`（title `#bdbdbd`）开 atlas 后 **14.118% → 13.271%**，文字部分已精确，
-  剩余是按钮九宫格/编辑器 chrome。
+  剩余是按钮九宫格边缘与图标 AA。
 
 ### 全字符集 + bold
 

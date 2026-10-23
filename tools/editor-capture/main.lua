@@ -110,17 +110,131 @@ local function find_item(pkgName, compName)
     for i = 0, pkgs.Count - 1 do
         if pkgs[i].name == pkgName then pkg = pkgs[i] end
     end
-    if not pkg then return nil end
-    local want1, want2 = compName .. ".xml", compName
-    for i = 0, pkg.items.Count - 1 do
-        local it = pkg.items[i]
-        if it.type == "component" and (it.name == want1 or it.name == want2) then
+    if not pkg then
+        w("  MISS package " .. tostring(pkgName))
+        return nil
+    end
+    pcall(function() pkg:EnsureOpen() end)
+
+    -- pkg.items 只是根层文件夹树；FindItemByName 会递归查找资源。
+    local candidates = { compName }
+    local base = compName:gsub("%.xml$", "")
+    if base ~= compName then
+        candidates[#candidates + 1] = base
+    else
+        candidates[#candidates + 1] = compName .. ".xml"
+    end
+    for _, name in ipairs(candidates) do
+        local ok, it = pcall(function() return pkg:FindItemByName(name) end)
+        if ok and it ~= nil and it.type == "component" then
             w("  item " .. tostring(it.name) .. " id=" .. tostring(it.id) .. " type=" .. tostring(it.type))
             return it
         end
     end
+    w("  MISS component " .. tostring(compName) .. " in " .. tostring(pkgName))
     return nil
 end
+
+-- 编辑器把 type=empty 的 <graph> 画成虚线框 + "Graph" 标签，这只是设计视图占位；
+-- 运行时这些 graph 不产生任何像素。抓图前临时把这些空 graph 从显示列表移除，
+-- 截完再按原父节点/索引放回，保证官方参考图等价于运行时渲染。
+local function type_name(o)
+    local ok, t = pcall(function() return o:GetType().FullName end)
+    if ok and t ~= nil then return tostring(t) end
+    return ""
+end
+
+local function child_count(o)
+    local ok, n = pcall(function() return o.numChildren end)
+    if ok and type(n) == "number" then return math.floor(n) end
+    return 0
+end
+
+local function color_alpha(c)
+    if c == nil then return 0 end
+    local ok, a = pcall(function() return c.a end)
+    if ok and type(a) == "number" then return a end
+    return 0
+end
+
+local function graph_is_blank(g)
+    -- 有可见填充，或线宽>0且描边不透明，就是真实图形，必须保留。
+    local fill = nil
+    local line = nil
+    local line_size = 0
+    local gtype = ""
+    pcall(function() fill = g.fillColor end)
+    pcall(function() line = g.lineColor end)
+    pcall(function() line_size = g.lineSize end)
+    pcall(function() gtype = g.type end)
+    if type(line_size) ~= "number" then line_size = 0 end
+    local fa = color_alpha(fill)
+    local la = color_alpha(line)
+    local has_fill = fa > 0
+    local has_line = la > 0 and line_size > 0
+    -- type=empty 是编辑器画虚线框 + "Graph" 标签的占位对象；
+    -- 即使默认 fillColor/lineColor 不透明，运行时也不应出现。
+    local is_empty = (gtype == "empty" or gtype == "" or gtype == nil)
+    return is_empty or (not has_fill and not has_line)
+end
+
+local function hide_blank_graphs(c, hidden, depth)
+    if c == nil or depth > 12 then return end
+    local n = child_count(c)
+    for i = 0, n - 1 do
+        local ok, ch = pcall(function() return c:GetChildAt(i) end)
+        if ok and ch ~= nil then
+            local t = type_name(ch)
+            if t == "FairyEditor.FGraph" then
+                if graph_is_blank(ch) then
+                    local vis = true
+                    local dvis = true
+                    pcall(function() vis = ch.visible end)
+                    local okd, d = pcall(function() return ch.displayObject end)
+                    local parent = nil
+                    local index = -1
+                    if okd and d ~= nil then
+                        pcall(function() dvis = d.visible end)
+                        pcall(function() parent = d.parent end)
+                        if parent ~= nil then
+                            pcall(function() index = parent:GetChildIndex(d) end)
+                            pcall(function() d:RemoveFromParent() end)
+                        end
+                        pcall(function() d.visible = false end)
+                    end
+                    pcall(function() ch.visible = false end)
+                    hidden[#hidden + 1] = {
+                        obj = ch, vis = vis, disp = okd and d or nil, dvis = dvis,
+                        parent = parent, index = index,
+                    }
+                    w("  HIDE graph " .. tostring(ch.name) .. " type=" .. t
+                        .. " parent=" .. tostring(parent ~= nil) .. " index=" .. tostring(index))
+                end
+            elseif t == "FairyEditor.FComponent" then
+                hide_blank_graphs(ch, hidden, depth + 1)
+            end
+        end
+    end
+end
+
+local function restore_graphs(hidden)
+    for i = #hidden, 1, -1 do
+        local h = hidden[i]
+        if h.parent ~= nil and h.disp ~= nil then
+            local idx = h.index
+            if idx == nil or idx < 0 then
+                pcall(function() h.parent:AddChild(h.disp) end)
+            else
+                pcall(function() h.parent:AddChildAt(h.disp, idx) end)
+            end
+        end
+        pcall(function() h.obj.visible = h.vis end)
+        if h.disp ~= nil then
+            pcall(function() h.disp.visible = h.dvis end)
+        end
+    end
+end
+
 
 local function shoot(item, doc)
     local c = doc.content
@@ -128,33 +242,42 @@ local function shoot(item, doc)
         w("MISS content " .. item.pkg .. "/" .. item.comp)
         return
     end
+    local hidden = {}
+    hide_blank_graphs(c, hidden, 0)
+    w(string.format("  blank graphs hidden: %d", #hidden))
+
     local width = math.max(1, math.floor(c.width))
     local height = math.max(1, math.floor(c.height))
-    local tex = CS.FairyGUI.CaptureCamera.CreateRenderTexture(width, height, false)
-    CS.FairyGUI.CaptureCamera.Capture(c.displayObject, tex, height, CS.UnityEngine.Vector2(0, 0))
+    local ok, err = pcall(function()
+        local tex = CS.FairyGUI.CaptureCamera.CreateRenderTexture(width, height, false)
+        CS.FairyGUI.CaptureCamera.Capture(c.displayObject, tex, height, CS.UnityEngine.Vector2(0, 0))
 
-    local prev = CS.UnityEngine.RenderTexture.active
-    CS.UnityEngine.RenderTexture.active = tex
-    local t2d = CS.UnityEngine.Texture2D(width, height, CS.UnityEngine.TextureFormat.RGBA32, false)
-    t2d:ReadPixels(CS.UnityEngine.Rect(0, 0, width, height), 0, 0)
-    t2d:Apply()
-    CS.UnityEngine.RenderTexture.active = prev
+        local prev = CS.UnityEngine.RenderTexture.active
+        CS.UnityEngine.RenderTexture.active = tex
+        local t2d = CS.UnityEngine.Texture2D(width, height, CS.UnityEngine.TextureFormat.RGBA32, false)
+        t2d:ReadPixels(CS.UnityEngine.Rect(0, 0, width, height), 0, 0)
+        t2d:Apply()
+        CS.UnityEngine.RenderTexture.active = prev
 
-    local bytes = CS.UnityEngine.ImageConversion.EncodeToPNG(t2d)
-    local path = OUT .. item.pkg .. "__" .. item.comp .. ".png"
-    CS.System.IO.File.WriteAllBytes(path, bytes)
+        local bytes = CS.UnityEngine.ImageConversion.EncodeToPNG(t2d)
+        local short = tostring(item.comp):gsub("%.xml$", "")
+        local path = OUT .. item.pkg .. "__" .. short .. ".png"
+        CS.System.IO.File.WriteAllBytes(path, bytes)
 
-    local px = "-"
-    pcall(function()
-        local col = t2d:GetPixel(math.floor(width / 2), math.floor(height / 2))
-        px = string.format("%.2f,%.2f,%.2f,%.2f", col.r, col.g, col.b, col.a)
+        local px = "-"
+        pcall(function()
+            local col = t2d:GetPixel(math.floor(width / 2), math.floor(height / 2))
+            px = string.format("%.2f,%.2f,%.2f,%.2f", col.r, col.g, col.b, col.a)
+        end)
+        w(string.format("OK %s/%s %dx%d px=%s", item.pkg, item.comp, width, height, px))
+
+        pcall(function()
+            CS.UnityEngine.Object.Destroy(t2d)
+            CS.UnityEngine.RenderTexture.ReleaseTemporary(tex)
+        end)
     end)
-    w(string.format("OK %s/%s %dx%d px=%s", item.pkg, item.comp, width, height, px))
-
-    pcall(function()
-        CS.UnityEngine.Object.Destroy(t2d)
-        CS.UnityEngine.RenderTexture.ReleaseTemporary(tex)
-    end)
+    restore_graphs(hidden)
+    if not ok then error(err) end
 end
 
 local queue = load_targets()

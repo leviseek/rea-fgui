@@ -58,8 +58,9 @@ Basic__ComboBox    4.300% →  4.300%（不变）
    - 生产化重点是全字符集/多字号烘焙自动化与缺字回退；
 4. 如果字模怎么调都降不到可接受范围，再考虑 Rust + WebGPU + 固定 FreeType 参数的完整管线；
    但目标应定义为“固定环境下的像素级一致”，不是跨平台绝对一致；
-5. 仍需要一个**干净 oracle**（当前官方图带编辑器 chrome，MainView 不完整）才能验证整组件；
-   在 oracle 修好之前，用 `glyph_compare.py` 做字形级回归即可。
+5. oracle 已清掉空 graph 设计占位（`tools/editor-capture`），WindowFrame 降到 1.1%；MainView 的
+   toolbar 嵌套渲染仍未对齐，暂不拿它的整图 diff 做验收；
+   `glyph_compare.py` 仍作为字形级回归尺子。
 
 ## 现状
 

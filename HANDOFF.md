@@ -35,11 +35,11 @@ refs/official/     官方渲染黄金截图（含 Probe__S* 文字度量夹具�
 | P2 | Vue 只读视图 + 画布 + 界面内写入（CDP 实测写盘） | `docs/p2-report.md` |
 | P3 | 发布包对照 **0 错误**（454 切片全部在界内）；像素基线跑通，6 组件 3%–19% | `docs/p3-baseline-report.md` |
 
-当前像素水位（基线工程已重置，两侧同源；9grid/占位框修复后）：
+当前像素水位（基线工程已重置，两侧同源；9grid/占位框/graph 占位清理后）：
 
 ```
-Button 14.1% · Checkbox 12.9% · WindowFrame 3.7%
-ProgressBar 0.0% · ComboBox 4.3% · MainView 2.2%（canvas-data 抓图；官方参考仍不完整）
+Button 14.1% · Checkbox 12.9% · WindowFrame 1.1%
+ProgressBar 0.0% · ComboBox 4.3% · MainView 1.9%（参考图主体透明，diff 不能当 KPI）
 ```
 
 ## 3. 必须知道的八个坑（都踩过，别重踩）
@@ -183,11 +183,11 @@ python scripts/text_metrics.py refs/official refs/text-ours
    （[p3-glyph-atlas-prototype.md](docs/p3-glyph-atlas-prototype.md)）；下一步 italic/多字重/多行，
    不急着换 WebGPU；
 2. ~~WindowFrame 2px 之谜~~ 已定位：`size()` 只返回两个值，9grid 全走整图拉伸；已修
-   `size4()` + `ctx.translate(x,y)`，WindowFrame 3.7%。剩余是编辑器 graph 虚线框/「Graph」标签，
-   不是运行时 UI（p3 §十七）；
-3. **换干净的 oracle**：官方 `doc.content` 抓图带编辑器 chrome，且 MainView 这种多控制器组件只抓到
-   顶部一条。建议 TestView 截屏或运行时对象 + 动态字体预热；在此之前 Button/Checkbox/ComboBox/MainView
-   的像素 diff 不能当质量 KPI；
+   `size4()` + `ctx.translate(x,y)`，WindowFrame 3.7% → 1.1%。官方抓图已清理
+   `type=empty` graph 的设计占位（虚线框/「Graph」标签），剩余差异是图片边缘/AA，不是编辑器 UI；
+3. **MainView 参考图不再算“不完整”**：清理 graph 后官方图就是 1200×800 透明主体 + 顶部 toolbar +
+   左下 `text` 占位；viewer 的 toolbar 嵌套组件目前被渲染成文字/SVG 占位，MainView 的 1.9% 是
+   `--bg` 合成掩盖后的值，不能当质量 KPI。下一步先修 toolbar 的嵌套渲染，再谈 MainView 像素；
 4. 嵌套组件已能递归渲染；继续补 extension 子对象（ComboBox 箭头已用 package.xml 12×12 修复）；
 5. 动效/控制器分页的预览与对照；
 6. 结构编辑（增删/移动）接进 Vue 界面（MCP 侧已具备）；

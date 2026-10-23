@@ -302,10 +302,10 @@ REA 对编辑器安装目录的静态分析（`rea analyze`）识别出 `Streami
 ```
 Basic__Button       15.9% → 14.1%
 Basic__Checkbox     19.7% → 12.9%
-Basic__WindowFrame  11.8% →  3.7%
+Basic__WindowFrame  11.8% →  1.1%（清理空 graph 设计占位后）
 Basic__ProgressBar   3.0% →  0.0%   （逐像素完全一致）
 Basic__ComboBox      6.8% →  4.3%
-Builder__MainView    9.8% →  2.2%   （canvas-data 去掉 viewer 侧栏；官方参考仍不完整，见 §十七）
+Builder__MainView    9.8% →  1.9%   （清理 holder 空 graph；toolbar 嵌套渲染仍未对齐，见 §十七）
 ```
 
 Checkbox 的拉丁标题 ink bbox 已与官方完全一致，剩余差异是左侧勾选框的九宫格边缘。
@@ -319,7 +319,7 @@ Button 的剩余差异主要不是位置：CJK「确定」官方 ink 宽 23、�
 
 ---
 
-## 十七、9grid 解析 bug 与「官方参考图」的 chrome
+## 十七、9grid 解析 bug 与官方参考图的 graph 设计占位
 
 ### 9grid 其实从未生效
 
@@ -354,24 +354,35 @@ viewer 的 `default` 分支把它们当成未知组件，在 `(0,0)` 画了 `20�
   不再用 SVG 的 128×128 固有尺寸；ComboBox 6.3% → 4.3%。
 - 渲染加串行队列 + 渲染序号，避免组件切换时两次异步 `render()` 叠画。
 
-### 官方参考图里的编辑器 chrome
+### 官方参考图里的 graph 设计占位（已清理）
 
-官方 `doc.content` 抓图仍带编辑器自身的设计元素：
+官方 `doc.content` 抓图里的虚线框和「Graph」标签**不是编辑器 UI chrome**，而是编辑器对
+`<graph type="empty">`（无填充、无描边）的设计视图占位。运行时这种 graph 不产生任何像素。
 
-- Button 顶部/底部 1px 黑色虚线（12px 周期）；
-- WindowFrame 里 `dragArea`/`contentArea` 两个 graph 的虚线框和「Graph」标签（正文区域几乎全是
-  `#383838` 背景 + 这两个设计占位）。
+抓图插件现在在截图前遍历 `doc.content`，把 `type=empty` / 无 fill / 无 line 的 `FGraph`
+**从显示列表移除**（保存父节点与索引），截完立刻按原位置放回。这样参考图等价于运行时渲染，
+同时保留 `ComboBox` 等 `type=rect` 的真实图形。效果：
 
-这些不是运行时 UI，也无法用「正确渲染」消掉。WindowFrame 剩余 3.7% 主要就是它们。
-下一步应当换一个干净的 oracle（TestView 截屏或运行时对象 + 动态字体预热），或者对
-graph/边框区域做掩码；不应为了追这些像素去在 viewer 里模拟编辑器 chrome。
+```
+Basic__WindowFrame    3.7% → 1.077%（两个空 graph 的虚线框/标签消失）
+Builder__MainView     2.2% → 1.876%（holder 空 graph 消失）
+Basic__Button / Checkbox / ComboBox  不变（本来就没有空 graph）
+```
+
+Button 顶部/底部的边框是 9grid 图片本身，不是虚线；此前把它当成 chrome 是误判。
+WindowFrame 剩下的 1.1% 主要是图片边缘和 1px 边框 AA。
+
+**MainView 参考图也不再是“不完整”的**：清理后官方图就是 1200×800 透明主体 + 顶部 toolbar +
+左下 `text` 占位。viewer 目前把 toolbar 的嵌套组件渲染成文字/SVG 占位，且整图填了背景色；
+1.876% 是 `imgdiff --bg 202020` 把官方透明区域合成成同色后得到的，不能当质量指标。
+下一步应先修 toolbar 的嵌套组件与图标渲染，而不是追 MainView 的 diff。
 
 ### 当前结论
 
-- 渲染层已修掉三类真实缺陷：9grid 未切片、非显示元素占位框、9grid 忽略 xy。
-- 文字行框 17/17 `dy=0`；ProgressBar 0.000%。
-- Button/Checkbox 的剩余差异主要是字体光栅化；ComboBox 剩余主要是编辑器虚线框 + 箭头 AA；
-  MainView 受 oracle 不完整影响，暂不追像素。
+- 渲染层已修掉四类真实缺陷：9grid 未切片、非显示元素占位框、9grid 忽略 xy、空 graph 设计占位混入参考图。
+- 文字行框 17/17 `dy=0`；ProgressBar 0.000%；WindowFrame 1.077%。
+- Button/Checkbox 的剩余差异主要是字体光栅化；ComboBox 剩余是箭头 AA；
+  MainView 受 toolbar 嵌套渲染影响，暂不追像素。
 - 字形级实测见 [p3-text-rasterization.md](p3-text-rasterization.md)：Canvas 差 38–56%，
   FreeType 候选 33–48%；下一步做 FreeType glyph atlas，而不是先重写 WebGPU 渲染器。
 - **官方 glyph atlas 原型已验证**：Probe S12 的 L/M/C/R/B 五个变体全部 0.000%

@@ -11,13 +11,16 @@ Builder__MainView.png
 
 ## 怎么截
 
-1. 官方编辑器打开工程 → 双击组件进入编辑视图；
-2. 关掉选中框/网格/参考线（视图菜单），缩放到 **100%**；
-3. 只截组件矩形区域（不要带编辑器边框），存为 PNG；
-4. 放到本目录，然后跑：
+当前 6 张基线图由 `tools/editor-capture/` 插件生成，不是手工截屏：
+
+1. 把 `tools/editor-capture/` 复制到目标工程的 `plugins/rea-capture/`；
+2. `FairyGUI-Editor.exe "C:\path\to\project\xxx.fairy"` 打开工程，插件自动逐组件抓 `doc.content`；
+3. 插件会把 `type=empty` 的 graph 设计占位（虚线框/「Graph」标签）临时移出显示列表，截完恢复；
+4. 产物写到 `C:/Temp/fgui-official/<包>__<组件>.png`，复制到本目录，然后跑：
 
 ```bash
 node scripts/baseline.mjs \
+  --project C:/Temp/fgui-baseline \
   --components "Basic/Button.xml,Basic/WindowFrame.xml" \
   --outdir refs/ours --refdir refs/official
 ```

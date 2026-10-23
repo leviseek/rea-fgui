@@ -22,3 +22,7 @@ dist/
 # 基线抓图（可重生）
 refs/ours/
 publish-report.json
+
+# Python
+__pycache__/
+*.pyc

@@ -160,3 +160,27 @@ Builder__MainView   99.9% →  9.4%
 3. **专用隐藏 Stage**：给抓图对象单独建一个带 UI 相机的 Stage（FGUI 支持多 Stage，但编辑器内可能有冲突，需验证）。
 
 在选定方案前，**文本区域的像素对比不作为验收依据**；图形区（图片/九宫格/底色）的对比仍然有效。
+
+
+## 十一、文字终于抓到了（根因 + 修法）
+
+前一轮的结论"抓不到文字"是对的，但**根因不是字体预热**，而是**抓错了对象**：
+`UIPackage.CreateObject` 出来的运行时对象走的是运行时渲染路径，动态字体网格不生成；
+编辑器真正渲染的是**文档的 `doc.content`**。
+
+改法：`docView:OpenDocument("ui://" + pkgId + itemId)` → `FindDocument` → 抓 `doc.content.displayObject`。
+（注意 `FPackageItem:GetURL()` 对目录里的组件返回**路径式 URL**，`FindDocument` 找不到；
+用 `ui://<包id><资源id>` 才行；另外 `find_item` 必须过滤 `type == "component"`，否则会匹配到同名文件夹。）
+
+两侧都有文字后，数字反而上升——这说明之前的 18%/13% 是"我方有字 vs 官方没字"的假低：
+
+```
+Basic__Button       18.6% → 32.6%
+Basic__Checkbox     13.8% → 19.7%
+Basic__ComboBox      2.5% →  6.8%
+Basic__WindowFrame  11.1% → 13.5%
+Basic__ProgressBar   3.0%
+Builder__MainView    9.4% →  9.8%
+```
+
+现在的差异才是**真实渲染差异**，下一步按区域拆：文字度量（字体/行高/字重）与图形（九宫格取整）。

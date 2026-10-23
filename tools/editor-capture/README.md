@@ -6,8 +6,11 @@
 FairyGUI-Editor.exe "C:\path\to\project\xxx.fairy"
 ```
 
-插件在工程打开后自动：建组件对象 → 挂到 GRoot（移出可视区）→ 等 0.4s →
-`FairyGUI.CaptureCamera` 渲染 → `EncodeToPNG` 写盘 → 退出。
+插件在工程打开后自动：**打开组件文档**（`docView:OpenDocument`）→ 等 0.5s →
+抓 **`doc.content`**（文档自己的渲染，含动态字体文字）→ `EncodeToPNG` 写盘 → 退出。
+
+> 关键：不要抓 `UIPackage.CreateObject` 出来的运行时对象——那条路径**永远抓不到动态字体文字**
+> （实测四种绕法全失败）。文档的 `content` 才是编辑器真正渲染的东西。
 
 - 输出：`C:/Temp/fgui-official/<包>__<组件>.png`（改脚本顶部 `OUT` / `TARGETS`）
 - 日志：`C:/Temp/fgui-capture.log`

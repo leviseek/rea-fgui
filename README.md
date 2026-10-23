@@ -5,8 +5,9 @@
 
 ## 现状
 
-**P0（技术证伪）与 P1（MCP 先行）均已通过**：P0 见 [docs/p0-report.md](docs/p0-report.md)，
-P1 见 [docs/p1-report.md](docs/p1-report.md)，背景与选型见
+**P0（技术证伪）、P1（MCP 先行）、P2（Vue 只读视图）均已通过**：
+[docs/p0-report.md](docs/p0-report.md) · [docs/p1-report.md](docs/p1-report.md) ·
+[docs/p2-report.md](docs/p2-report.md)。背景与选型见
 [docs/fgui-editor-rewrite-assessment.md](docs/fgui-editor-rewrite-assessment.md)。
 
 | 指标 | 结果 |
@@ -28,8 +29,11 @@ crates/
     src/lib.rs
     src/bin/roundtrip.rs   语料级回归工具（字节 + 语义双重校验）
   fgui-model/      工程模型：包/资源索引、组件读写、引用反查、校验、事务化编辑
-  fgui-mcp/        rmcp stdio MCP server（7 个工具）
+  fgui-mcp/        rmcp stdio MCP server（8 个工具）
+  fgui-http/       只读 HTTP API + 静态站点（给 Vue 外壳用）
   plugin-host/     最小 FGUI 插件宿主（mlua）：证明 Lua 插件可兼容
+apps/
+  viewer/          Vite 8 + Vue 3.5 只读视图（包/组件/元素/属性）
 scripts/
   oracle_check.py  与 Python ElementTree 交叉验证语义树
   mcp_smoke.py     P1 端到端验收（JSON-RPC over stdio）
@@ -86,8 +90,26 @@ cargo run --release --bin plugin-host -- \
 }
 ```
 
-## 下一步（P2）
+## 运行只读视图
 
-- 结构编辑：增删元素、调整层级、`next-id` 资源 id 分配；
-- 并发写保护（工程级锁）；
-- Vue 3 只读视图，消费同一批命令与补丁。
+```bash
+# 1) 起后端（内置静态托管）
+cargo run --release --bin fgui-http -- --port 7878 --static apps/viewer/dist
+
+# 2) 浏览器打开
+#    http://127.0.0.1:7878/
+```
+
+开发模式：
+
+```bash
+cargo run --release --bin fgui-http -- --port 7878
+cd apps/viewer && pnpm install && pnpm dev   # http://127.0.0.1:5178，/api 已代理
+```
+
+## 下一步（P3）
+
+- 画布渲染：PixiJS + FGUI 显示对象模型（文本/九宫格/图集取整是重点）；
+- 图片缩略图与资源预览；
+- 前端接入写操作（走同一批命令 + 补丁），编辑后自动校验；
+- 与官方编辑器发布产物做 byte 级对照，建立渲染回归基线。

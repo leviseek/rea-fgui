@@ -14,3 +14,7 @@ roundtrip-p0.json
 .idea/
 Thumbs.db
 desktop.ini
+
+# 前端
+node_modules/
+dist/

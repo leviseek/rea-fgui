@@ -168,29 +168,7 @@ impl FguiServer {
 
     #[tool(description = "打开 FGUI 工程并返回概览：包、资源统计、校验错误数。project 为工程根目录绝对路径。")]
     async fn fgui_open(&self, Parameters(a): Parameters<ProjectArg>) -> Result<String, McpError> {
-        let p = open(&a.project)?;
-        let issues = p.validate();
-        let errors = issues.iter().filter(|i| i.level == "error").count();
-        let mut packages = serde_json::Map::new();
-        for pkg in &p.packages {
-            let mut kinds = std::collections::BTreeMap::new();
-            for r in &pkg.info.resources {
-                *kinds.entry(r.kind.clone()).or_insert(0) += 1;
-            }
-            packages.insert(
-                pkg.info.dir.clone(),
-                serde_json::json!({
-                    "id": pkg.info.id,
-                    "resources": pkg.info.resources.len(),
-                    "kinds": kinds,
-                }),
-            );
-        }
-        json(&serde_json::json!({
-            "root": p.root.display().to_string(),
-            "packages": packages,
-            "validation": { "errors": errors, "total": issues.len() },
-        }))
+        json(&open(&a.project)?.info_json())
     }
 
     #[tool(description = "列出工程资源（可按包、类型过滤），返回 id/name/kind/path/exported/文件是否存在。")]
@@ -199,32 +177,7 @@ impl FguiServer {
         Parameters(a): Parameters<ListResourcesArg>,
     ) -> Result<String, McpError> {
         let p = open(&a.project)?;
-        let mut out: Vec<serde_json::Value> = Vec::new();
-        for pkg in &p.packages {
-            if let Some(filter) = &a.package {
-                if &pkg.info.dir != filter && &pkg.info.id != filter {
-                    continue;
-                }
-            }
-            for r in &pkg.info.resources {
-                if let Some(kind) = &a.kind {
-                    if &r.kind != kind {
-                        continue;
-                    }
-                }
-                out.push(serde_json::json!({
-                    "package": pkg.info.dir,
-                    "id": r.id,
-                    "name": r.name,
-                    "kind": r.kind,
-                    "path": r.path,
-                    "exported": r.exported,
-                    "file": r.file,
-                    "exists": r.file_exists,
-                }));
-            }
-        }
-        json(&serde_json::json!({ "count": out.len(), "resources": out }))
+        json(&p.resources_json(a.package.as_deref(), a.kind.as_deref()))
     }
 
     #[tool(description = "读取组件结构：返回 displayList 元素树（id、name、kind、全部属性、深度）。")]
@@ -250,10 +203,7 @@ impl FguiServer {
 
     #[tool(description = "工程校验：缺失文件、未知 src、坏 ui:// 引用、重复元素 id、XML 解析失败。")]
     async fn fgui_validate(&self, Parameters(a): Parameters<ProjectArg>) -> Result<String, McpError> {
-        let p = open(&a.project)?;
-        let issues = p.validate();
-        let errors = issues.iter().filter(|i| i.level == "error").count();
-        json(&serde_json::json!({ "errors": errors, "total": issues.len(), "issues": issues }))
+        json(&open(&a.project)?.validate_json())
     }
 
     #[tool(description = "修改单个元素的属性（或删除属性）。dry_run=true 只返回将要发生的变更，不写盘。写回按字节保留其他内容。")]

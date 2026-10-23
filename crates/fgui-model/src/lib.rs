@@ -190,6 +190,67 @@ pub struct Issue {
 }
 
 impl Project {
+    /// 工程概览（MCP 与 HTTP 共用，避免两套口径）。
+    pub fn info_json(&self) -> serde_json::Value {
+        let issues = self.validate();
+        let errors = issues.iter().filter(|i| i.level == "error").count();
+        let mut packages = serde_json::Map::new();
+        for pkg in &self.packages {
+            let mut kinds = BTreeMap::new();
+            for r in &pkg.info.resources {
+                *kinds.entry(r.kind.clone()).or_insert(0) += 1;
+            }
+            packages.insert(
+                pkg.info.dir.clone(),
+                serde_json::json!({
+                    "id": pkg.info.id,
+                    "resources": pkg.info.resources.len(),
+                    "kinds": kinds,
+                }),
+            );
+        }
+        serde_json::json!({
+            "root": self.root.display().to_string(),
+            "packages": packages,
+            "validation": { "errors": errors, "total": issues.len() },
+        })
+    }
+
+    pub fn resources_json(&self, package: Option<&str>, kind: Option<&str>) -> serde_json::Value {
+        let mut out = Vec::new();
+        for pkg in &self.packages {
+            if let Some(filter) = package {
+                if pkg.info.dir != filter && pkg.info.id != filter {
+                    continue;
+                }
+            }
+            for r in &pkg.info.resources {
+                if let Some(k) = kind {
+                    if r.kind != k {
+                        continue;
+                    }
+                }
+                out.push(serde_json::json!({
+                    "package": pkg.info.dir,
+                    "id": r.id,
+                    "name": r.name,
+                    "kind": r.kind,
+                    "path": r.path,
+                    "exported": r.exported,
+                    "file": r.file,
+                    "exists": r.file_exists,
+                }));
+            }
+        }
+        serde_json::json!({ "count": out.len(), "resources": out })
+    }
+
+    pub fn validate_json(&self) -> serde_json::Value {
+        let issues = self.validate();
+        let errors = issues.iter().filter(|i| i.level == "error").count();
+        serde_json::json!({ "errors": errors, "total": issues.len(), "issues": issues })
+    }
+
     pub fn open(path: &Path) -> Result<Project> {
         let root = if path.is_dir() {
             path.to_path_buf()

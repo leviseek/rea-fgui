@@ -1,0 +1,13 @@
+[package]
+name = "fgui-http"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+fgui-model = { path = "../fgui-model" }
+axum = "0.8"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net"] }
+tower-http = { version = "0.7", features = ["cors", "fs", "trace"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

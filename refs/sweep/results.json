@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-10-24T18:09:08.264Z",
+  "generatedAt": "2026-10-24T19:53:43.786Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "guideOk": true,
   "total": 30,
@@ -20,14 +20,14 @@
       "slug": "Basic__ColorPickerDialog",
       "ref": true,
       "ours": true,
-      "ratio": 0.00018605887434381023,
-      "diffPixels": 28,
-      "maxDelta": 120,
+      "ratio": 0.0002126387135357831,
+      "diffPixels": 32,
+      "maxDelta": 179,
       "bbox": [
-        127,
-        130,
-        136,
-        139
+        129,
+        132,
+        134,
+        137
       ],
       "unsupported": 0,
       "label": "nested",
@@ -246,8 +246,8 @@
       "slug": "Basic__PopupMenu_check",
       "ref": true,
       "ours": true,
-      "ratio": 0.003217299578059072,
-      "diffPixels": 61,
+      "ratio": 0.003639240506329114,
+      "diffPixels": 69,
       "maxDelta": 56,
       "bbox": [
         69,
@@ -626,11 +626,11 @@
       "slug": "Builder__ControllerEditDialog",
       "ref": true,
       "ours": true,
-      "ratio": 0.00023865589002736588,
-      "diffPixels": 105,
+      "ratio": 0.0002772954150794156,
+      "diffPixels": 122,
       "maxDelta": 85,
       "bbox": [
-        196,
+        192,
         128,
         814,
         397
@@ -703,14 +703,14 @@
       "slug": "Builder__CurveGraph",
       "ref": true,
       "ours": true,
-      "ratio": 0.00089375,
-      "diffPixels": 1287,
+      "ratio": 0.0008395833333333333,
+      "diffPixels": 1209,
       "maxDelta": 156,
       "bbox": [
-        374,
+        383,
         386,
-        785,
-        805
+        780,
+        803
       ],
       "unsupported": 0,
       "label": "text",
@@ -893,11 +893,11 @@
       "slug": "Builder__PreferencesDialog",
       "ref": true,
       "ours": true,
-      "ratio": 0.00012089904929383965,
-      "diffPixels": 33,
+      "ratio": 0.00015387151728306862,
+      "diffPixels": 42,
       "maxDelta": 150,
       "bbox": [
-        68,
+        64,
         28,
         81,
         37
@@ -934,11 +934,11 @@
       "slug": "Builder__PublishDialog",
       "ref": true,
       "ours": true,
-      "ratio": 0.0021343570057581573,
-      "diffPixels": 834,
+      "ratio": 0.0022239283429302623,
+      "diffPixels": 869,
       "maxDelta": 199,
       "bbox": [
-        95,
+        91,
         28,
         735,
         407
@@ -1016,8 +1016,8 @@
       "slug": "Builder__PublishPackageSettings",
       "ref": true,
       "ours": true,
-      "ratio": 0.0006396112537239111,
-      "diffPixels": 149,
+      "ratio": 0.0006739527975480138,
+      "diffPixels": 157,
       "maxDelta": 108,
       "bbox": [
         44,
@@ -1129,8 +1129,8 @@
       "slug": "Builder__StartScene",
       "ref": true,
       "ours": true,
-      "ratio": 0.00010104166666666667,
-      "diffPixels": 97,
+      "ratio": 0.000109375,
+      "diffPixels": 105,
       "maxDelta": 175,
       "bbox": [
         26,

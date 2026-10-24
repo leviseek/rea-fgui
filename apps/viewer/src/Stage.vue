@@ -1571,6 +1571,83 @@ function drawNineSlice(
   }
 }
 
+// 官方编辑器的 graph 形状是无抗锯齿栅格化的：EditingTransitionBar 的圆角框在参考图里
+// 只有「全有 / 全无」两种 alpha（0 与 158，没有半覆盖像素），UserInfo 的椭圆环顶点是
+// 一行 6 个纯色像素而不是渐变。canvas2d 画路径一定带 AA，所以这里把形状按 4 倍超采样
+// 画进离屏 canvas，再按像素中心点采样回 1x —— 等价于 1 采样/像素的光栅化，边缘变硬且
+// 几何落在正确的像素上。返回 false 表示面积过大、调用方应回退到带 AA 的直接绘制。
+const HARD_SHAPE_S = 4
+function drawHardShape(
+  ctx: CanvasRenderingContext2D,
+  bx: number,
+  by: number,
+  bw: number,
+  bh: number,
+  draw: (c: CanvasRenderingContext2D) => void,
+  cover = 0.5,
+): boolean {
+  const x0 = Math.floor(bx) - 1
+  const y0 = Math.floor(by) - 1
+  const w0 = Math.ceil(bw) + 3
+  const h0 = Math.ceil(bh) + 3
+  if (w0 <= 0 || h0 <= 0 || w0 * h0 > 600000) return false
+  const S = HARD_SHAPE_S
+  const big = document.createElement('canvas')
+  big.width = w0 * S
+  big.height = h0 * S
+  const bc = big.getContext('2d')
+  if (!bc) return false
+  bc.setTransform(S, 0, 0, S, -x0 * S, -y0 * S)
+  draw(bc)
+  const src = bc.getImageData(0, 0, big.width, big.height).data
+  const out = document.createElement('canvas')
+  out.width = w0
+  out.height = h0
+  const oc = out.getContext('2d')
+  if (!oc) return false
+  const img = oc.createImageData(w0, h0)
+  const dst = img.data
+  // 官方是「1 采样/像素」的硬光栅化（参考图里没有任何半覆盖像素），所以这里不能只取
+  // 中心那一个超采样点 —— 边缘上的点本身还被 4 倍栅格化抗锯齿过，会留下 1/4 像素的
+  // 灰边。改成块内多数表决：块内过半覆盖才算覆盖，颜色取覆盖点里 alpha 最大的那个。
+  // cover 是判定门槛：官方圆角矩形的角比真圆更「收」，实测要 0.75 才对得上。
+  const need = Math.max(1, Math.round(S * S * cover))
+  for (let yy = 0; yy < h0; yy++) {
+    for (let xx = 0; xx < w0; xx++) {
+      let amax = 0
+      let count = 0
+      let best = -1
+      for (let sy = 0; sy < S; sy++) {
+        for (let sx = 0; sx < S; sx++) {
+          const si = (((yy * S + sy) * big.width) + (xx * S + sx)) * 4
+          const al = src[si + 3]
+          if (al > amax) {
+            amax = al
+            best = si
+          }
+        }
+      }
+      if (amax > 0) {
+        for (let sy = 0; sy < S; sy++) {
+          for (let sx = 0; sx < S; sx++) {
+            const si = (((yy * S + sy) * big.width) + (xx * S + sx)) * 4
+            if (src[si + 3] * 2 >= amax) count++
+          }
+        }
+      }
+      if (best < 0 || count < need) continue
+      const di = (yy * w0 + xx) * 4
+      dst[di] = src[best]
+      dst[di + 1] = src[best + 1]
+      dst[di + 2] = src[best + 2]
+      dst[di + 3] = src[best + 3]
+    }
+  }
+  oc.putImageData(img, 0, 0)
+  ctx.drawImage(out, x0, y0)
+  return true
+}
+
 function drawPlaceholder(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -1935,37 +2012,57 @@ async function drawElement(
       const fillInvisible =
         typeof shapeFill === 'string' && /^#[0-9a-fA-F]{2}0{6}$/.test(shapeFill)
       const shapeLine = a.lineColor ?? (shapeType || a.fillColor !== undefined ? '#000000' : undefined)
-      if (a.type === 'ellipse' || a.type === 'eclipse') {
-        ctx.beginPath()
-        ctx.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2)
-        ctx.fillStyle = color(shapeFill, 'transparent')
-        if (!fillInvisible) ctx.fill()
-        if (shapeLine) {
-          ctx.strokeStyle = color(shapeLine)
-          ctx.lineWidth = num(a.lineSize, 1)
-          ctx.stroke()
+      const drawShape = (c: CanvasRenderingContext2D) => {
+        if (a.type === 'ellipse' || a.type === 'eclipse') {
+          // 官方把椭圆边框画在形状**内沿**（UserInfo 参考图：r=12 的外椭圆里，环占
+          // r∈(11,12]、内圈是填充色），不是 canvas 那样沿路径居中描边（那样会外扩
+          // 半个线宽，顶行多出 4 个像素）。所以先用边框色填外椭圆，再用填充色盖住
+          // 半径减去线宽的内椭圆。
+          const rx = w / 2
+          const ry = h / 2
+          const cx = x + rx
+          const cy = y + ry
+          const ls = shapeLine ? num(a.lineSize, 1) : 0
+          if (shapeLine && ls > 0) {
+            c.beginPath()
+            c.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2)
+            c.fillStyle = color(shapeLine)
+            c.fill()
+          }
+          if (!fillInvisible && (rx > 0 || ry > 0)) {
+            const irx = Math.max(0, rx - (shapeLine && ls > 0 ? ls : 0))
+            const iry = Math.max(0, ry - (shapeLine && ls > 0 ? ls : 0))
+            if (irx > 0 && iry > 0) {
+              c.beginPath()
+              c.ellipse(cx, cy, irx, iry, 0, 0, Math.PI * 2)
+              c.fillStyle = color(shapeFill, 'transparent')
+              c.fill()
+            }
+          }
+          return
         }
-      } else if (a.type === 'polygon' && a.points) {
-        // 多边形（CurveGraph 的 refShape/pathShape）：points 是相对元素 xy 的
-        // 坐标对，编辑器按封闭路径填充；不支持时会被当矩形画成整块色块。
-        const pts = String(a.points).split(',').map((v) => Number(v))
-        ctx.beginPath()
-        for (let i = 0; i + 1 < pts.length; i += 2) {
-          const px = x + (pts[i] || 0)
-          const py = y + (pts[i + 1] || 0)
-          if (i === 0) ctx.moveTo(px, py)
-          else ctx.lineTo(px, py)
+        if (a.type === 'polygon' && a.points) {
+          // 多边形（CurveGraph 的 refShape/pathShape）：points 是相对元素 xy 的
+          // 坐标对，编辑器按封闭路径填充；不支持时会被当矩形画成整块色块。
+          const pts = String(a.points).split(',').map((v) => Number(v))
+          c.beginPath()
+          for (let i = 0; i + 1 < pts.length; i += 2) {
+            const px = x + (pts[i] || 0)
+            const py = y + (pts[i + 1] || 0)
+            if (i === 0) c.moveTo(px, py)
+            else c.lineTo(px, py)
+          }
+          c.closePath()
+          c.fillStyle = color(a.fillColor, 'transparent')
+          if (a.fillColor) c.fill()
+          const ls = a.lineSize === undefined ? (a.lineColor ? 1 : 0) : num(a.lineSize, 0)
+          if (a.lineColor && ls > 0) {
+            c.strokeStyle = color(a.lineColor)
+            c.lineWidth = ls
+            c.stroke()
+          }
+          return
         }
-        ctx.closePath()
-        ctx.fillStyle = color(a.fillColor, 'transparent')
-        if (a.fillColor) ctx.fill()
-        const ls = a.lineSize === undefined ? (a.lineColor ? 1 : 0) : num(a.lineSize, 0)
-        if (a.lineColor && ls > 0) {
-          ctx.strokeStyle = color(a.lineColor)
-          ctx.lineWidth = ls
-          ctx.stroke()
-        }
-      } else {
         // FGUI 的 Graph.corner 是圆角半径（滚动条 grip 的胶囊形状）；圆角矩形
         // 的填充/描边都要走路径，不能用 fillRect。
         const corner = num(a.corner, 0)
@@ -1978,44 +2075,60 @@ async function drawElement(
           const iw = w - 2 * ls
           const ih = h - 2 * ls
           if (!fillInvisible) {
-            ctx.beginPath()
+            c.beginPath()
             if (borderOn) {
               if (iw > 0 && ih > 0) {
-                ;(ctx as any).roundRect(x + ls, y + ls, iw, ih, Math.max(0, r - ls))
-                ctx.fillStyle = color(shapeFill, 'transparent')
-                ctx.fill()
+                ;(c as any).roundRect(x + ls, y + ls, iw, ih, Math.max(0, r - ls))
+                c.fillStyle = color(shapeFill, 'transparent')
+                c.fill()
               }
             } else {
-              ;(ctx as any).roundRect(x, y, w, h, r)
-              ctx.fillStyle = color(shapeFill, 'transparent')
-              ctx.fill()
+              ;(c as any).roundRect(x, y, w, h, r)
+              c.fillStyle = color(shapeFill, 'transparent')
+              c.fill()
             }
           }
           if (borderOn) {
-            ctx.beginPath()
+            c.beginPath()
             // 描边要压在元素内沿：用 0.5 内缩的路径，1px 线正好落在整数像素行/列上
             // （EditingTransitionBar 的圆角框，官方顶边在 y+1 行，不内缩会跨两行各一半）。
-            ;(ctx as any).roundRect(x + 0.5, y + 0.5, Math.max(0, w - 1), Math.max(0, h - 1), Math.max(0.5, r - 0.5))
-            ctx.strokeStyle = color(shapeLine)
-            ctx.lineWidth = ls
-            ctx.stroke()
+            ;(c as any).roundRect(x + 0.5, y + 0.5, Math.max(0, w - 1), Math.max(0, h - 1), Math.max(0.5, r - 0.5))
+            c.strokeStyle = color(shapeLine)
+            c.lineWidth = ls
+            c.stroke()
           }
-          break
+          return
         }
         const iw = borderOn ? w - 2 * ls : w
         const ih = borderOn ? h - 2 * ls : h
         if (!fillInvisible && iw > 0 && ih > 0) {
-          ctx.fillStyle = color(shapeFill, 'transparent')
-          ctx.fillRect(borderOn ? x + ls : x, borderOn ? y + ls : y, iw, ih)
+          c.fillStyle = color(shapeFill, 'transparent')
+          c.fillRect(borderOn ? x + ls : x, borderOn ? y + ls : y, iw, ih)
         }
         // FGUI 的 Graph.lineSize 默认 1：XML 只写 lineColor 时编辑器仍画 1px 边框
         // （ControllerEdit_ActionItem 的面板边框即如此）；写 type 的 shape 未写
         // fillColor/lineColor 时官方也补白底 + 黑色 1px 边框（ProbeGraph 实测）。
+        // 边框是四条独立的边条（不是 strokeRect）：1px 宽的分隔线左右两条边落在
+        // 同一列上、alpha 叠加成 0.856（EditingTransitionBar 的分隔线参考图里因此
+        // 比单次描边亮一档），strokeRect 复现不出这个叠加。
         if (borderOn) {
-          ctx.strokeStyle = color(shapeLine)
-          ctx.lineWidth = ls
-          ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1)
+          c.fillStyle = color(shapeLine)
+          c.fillRect(x, y, w, ls)
+          c.fillRect(x, y + h - ls, w, ls)
+          // 左右两条边条是整高的：官方在上下两行与顶/底边条叠加，端点行的 alpha 因此比
+          // 中间行更亮一档（参考图分隔线端点 60c2f4、中间行 57b3e3）。
+          c.fillRect(x, y, ls, h)
+          c.fillRect(x + w - ls, y, ls, h)
         }
+      }
+      // 官方对这些形状不做抗锯齿（见 drawHardShape 的注释），所以先按超采样点采样
+      // 栅格化；面积超限时回退到带 AA 的直接绘制。多边形不在此列：CurveGraph 的
+      // 参考图里 392 个半透明像素、64 档 alpha，说明它带正常抗锯齿。
+      const hardNeeded =
+        a.type === 'ellipse' || a.type === 'eclipse' || num(a.corner, 0) > 0
+      const roundedRect = a.type !== 'ellipse' && a.type !== 'eclipse' && num(a.corner, 0) > 0
+      if (!hardNeeded || !drawHardShape(ctx, x, y, w, h, drawShape, roundedRect ? 0.75 : 0.5)) {
+        drawShape(ctx)
       }
       break
     }

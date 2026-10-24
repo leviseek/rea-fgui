@@ -1,18 +1,23 @@
 /**
- * 看批量抓图的进度：读 `capture_batch.mjs --progress` 写出的那份 JSON。
+ * 看抓图进度：读 `capture_batch.mjs` / `pick_components.mjs` 写出的那份 JSON。
  *
  * 为什么要有它：一批几十张到几千张，跑起来几分钟到半小时，harness 的工具输出
  * 往往要等进程结束才回传——那就永远「看不到进度」。所以进度落在文件里，这个命令
  * 随时读一下就行，不碰正在跑的进程。
  *
+ * 默认目录：`<repo>/.agent-cache/capture-progress/`（由 lib/progress.mjs 算出）
+ *
  * 用法：
- *   node scripts/capture_status.mjs --progress refs/sweep/ours/progress.json
- *   node scripts/capture_status.mjs --progress ... --json        # 机器读
- *   node scripts/capture_status.mjs --progress ... --watch 5     # 每 5s 刷新（终端里看）
+ *   node scripts/capture_status.mjs                         # 最新一份
+ *   node scripts/capture_status.mjs --progress <file>       # 指定一份
+ *   node scripts/capture_status.mjs --list                  # 列出所有进度（新→旧）
+ *   node scripts/capture_status.mjs --json                  # 机器读
+ *   node scripts/capture_status.mjs --watch 5               # 每 5s 刷新（终端里看）
  *
  * 退出码：0 读到（无论跑完与否）；2 进度文件不存在 / 读不懂。
  */
 import { readFileSync, existsSync } from 'node:fs'
+import { PROGRESS_DIR, listProgress, latestProgress } from './lib/progress.mjs'
 
 const args = process.argv.slice(2)
 const opt = (name, fallback) => {
@@ -20,12 +25,30 @@ const opt = (name, fallback) => {
   return i >= 0 ? args[i + 1] : fallback
 }
 
-const FILE = opt('progress', '')
+const FILE_ARG = opt('progress', '')
 const JSON_ONLY = args.includes('--json')
 const WATCH = Number(opt('watch', 0))
+const LIST = args.includes('--list')
 
+if (LIST) {
+  const all = listProgress()
+  if (!all.length) {
+    console.error(`还没有任何进度：${PROGRESS_DIR}`)
+    process.exit(2)
+  }
+  for (const it of all) {
+    const st = it.state || {}
+    console.log(
+      `${new Date(it.mtime).toLocaleString('zh-CN', { hour12: false })}  ${st.phase ?? '?'}  ${st.done ?? 0}/${st.total ?? 0}  ${st.ok ?? 0}ok ${st.failed ?? 0}err  ${it.file}`,
+    )
+  }
+  process.exit(0)
+}
+
+// 不给 --progress 就取最新一份（长批量跑在后台时最常用）
+const FILE = FILE_ARG || latestProgress()?.file || ''
 if (!FILE) {
-  console.error('缺 --progress <file>（就是 capture_batch 的 --progress，默认 <out>/progress.json）')
+  console.error(`缺 --progress <file>；也没有历史进度。默认目录：${PROGRESS_DIR}`)
   process.exit(2)
 }
 
@@ -84,6 +107,7 @@ function once() {
   return 0
 }
 
+if (!JSON_ONLY && FILE_ARG === '') console.error(`（未指定 --progress，读最新一份：${FILE}）`)
 if (!WATCH) process.exit(once())
 
 let last = ''

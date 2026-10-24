@@ -13,8 +13,11 @@
  * 进度（长批量必看）：每完成一张就原子重写 `--progress`（默认 `<out>/progress.json`），
  * 另有 `--heartbeat`（默认 10s）往 stderr 打一行人话。**没终端看也不需要挂住**：
  *   ① 后台跑：      nohup node scripts/capture_batch.mjs ... > run.log 2>&1 &
- *   ② 随时看进度：  node scripts/capture_status.mjs --progress <out>/progress.json
+ *   ② 随时看进度：  node scripts/capture_status.mjs          # 不带参数 = 最新一份
  *   ③ 中断后接着跑：同上加 `--skip-existing`（已存在的非空 PNG 直接算 skip）
+ *
+ * 进度文件默认落在 `<repo>/.agent-cache/capture-progress/batch-<out目录名>-<短哈希>.json`
+ * （运行态缓存，不进产物目录、不进 git；`--progress` 可覆盖）。
  *
  * 用法：
  *   node scripts/capture_batch.mjs --components keys.txt --out refs/xxx/ours \
@@ -33,7 +36,7 @@
 import { readFileSync, writeFileSync, mkdirSync, renameSync, statSync, existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { Browser, sleep } from './lib/cdp.mjs'
-import { createProgress } from './lib/progress.mjs'
+import { createProgress, defaultProgressPath } from './lib/progress.mjs'
 
 const args = process.argv.slice(2)
 const opt = (name, fallback) => {
@@ -50,7 +53,7 @@ const CONCURRENCY = Math.max(1, Number(opt('concurrency', 10)))
 const SLEEP = Number(opt('sleep', 0)) // 默认 0：靠 canvas.dataset.rendered + key 等就绪（218/218 与串行基线逐字节相同）；要复刻 capture_stage 的 600+800 盲等传 --sleep 1400
 const TIMEOUT = Number(opt('timeout', 120000))
 const REPORT = opt('report', '')
-const PROGRESS = opt('progress', join(OUT, 'progress.json'))
+const PROGRESS = opt('progress', defaultProgressPath('batch', OUT))
 const HEARTBEAT = Math.max(0, Number(opt('heartbeat', 10)))
 const SKIP_EXISTING = args.includes('--skip-existing')
 const EVAL = opt('eval', '')

@@ -15,11 +15,15 @@
  *     <outdir>/manifest.json（抽样与特征）、<outdir>/results.json（像素对照结果）
  *   - 抽样桶（用户指定）：纯图 / 纯文本 / 九宫格 / 含 list / 含 loader / 含 richtext /
  *     controllers>1 / 嵌套深度>=3；不足 3 个的桶在报告里标注实际数量。
+ *
+ * 进度：四个阶段（plan / capture-official / capture-ours / diff）都写进度文件，
+ * 默认 `<repo>/.agent-cache/capture-progress/pick-<outdir名>-<短哈希>.json`；
+ * 随时 `node scripts/capture_status.mjs` 看最新一份（`--progress` 可覆盖）。
  */
 import { spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve } from 'node:path'
-import { createProgress } from './lib/progress.mjs'
+import { createProgress, defaultProgressPath } from './lib/progress.mjs'
 
 const args = process.argv.slice(2)
 const opt = (name, fallback) => {
@@ -57,7 +61,7 @@ for (const d of [outdir, refDir, oursDir]) mkdirSync(d, { recursive: true })
 
 // 进度文件：一批几百个组件要跑几分钟到半小时，harness 的工具输出往往要等进程结束才回传，
 // 所以进度落盘，随时 `node scripts/capture_status.mjs --progress <这里>`
-const progressFile = resolve(opt('progress', join(outdir, 'progress.json')))
+const progressFile = resolve(opt('progress', defaultProgressPath('pick', outdir)))
 const prog = createProgress({ file: progressFile, script: 'pick_components', out: outdir })
 prog.update({ phase: 'plan', note: '扫描 / 分桶 / 抽样' })
 

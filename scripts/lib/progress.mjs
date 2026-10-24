@@ -4,8 +4,50 @@
  *
  * 单一真源：capture_batch.mjs 与 pick_components.mjs 都走这里，别各自再写一份。
  */
-import { mkdirSync, writeFileSync, renameSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { mkdirSync, writeFileSync, renameSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { basename, dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { createHash } from 'node:crypto'
+
+/** 仓库根：进度这类运行态一律落 `<repo>/.agent-cache/`，不污染产物目录 */
+export const REPO_ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url)))
+export const PROGRESS_DIR = join(REPO_ROOT, '.agent-cache', 'capture-progress')
+
+/**
+ * 默认进度文件：`<repo>/.agent-cache/capture-progress/<kind>-<out目录名>-<短哈希>.json`
+ * 名字由「产物目录」派生 ⇒ 同一个 outdir 反复跑会覆盖同一份（续跑/对比都看它），
+ * 不同 outdir 天然分文件，不会互相盖。
+ */
+export function defaultProgressPath(kind, out) {
+  const abs = resolve(out || '.')
+  const hash = createHash('sha1').update(abs).digest('hex').slice(0, 8)
+  const base = (basename(abs) || 'out').replace(/[^\w.-]+/g, '_')
+  mkdirSync(PROGRESS_DIR, { recursive: true })
+  return join(PROGRESS_DIR, `${kind}-${base}-${hash}.json`)
+}
+
+export function listProgress() {
+  try {
+    return readdirSync(PROGRESS_DIR)
+      .filter((f) => f.endsWith('.json'))
+      .map((f) => {
+        const file = join(PROGRESS_DIR, f)
+        const st = statSync(file)
+        let state = null
+        try {
+          state = JSON.parse(readFileSync(file, 'utf8'))
+        } catch {}
+        return { file, mtime: st.mtimeMs, state }
+      })
+      .sort((a, b) => b.mtime - a.mtime)
+  } catch {
+    return []
+  }
+}
+
+export function latestProgress() {
+  return listProgress()[0] || null
+}
 
 export function createProgress({ file, script, out = '', total = 0 }) {
   const startedAt = Date.now()

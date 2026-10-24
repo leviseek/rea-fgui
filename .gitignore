@@ -10,6 +10,8 @@ roundtrip-p0.json
 *.log
 # 长任务进度文件（capture_batch / pick_components）
 progress.json
+# 运行态缓存（进度文件 / 截图快照）
+.agent-cache/
 
 # 编辑器 / 系统
 .vscode/

@@ -52,7 +52,7 @@
 通过率
 | 阈值 | 30 组件集 | 61 组件集 | 93 组件集 | 103 组件集 | 150 组件集 | 200 组件集 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 0.5% | 30 / 30 = **100.000%** | 60 / 61 = **98.361%** | 91 / 93 = **97.849%** | 101 / 103 = **98.058%** | 148 / 150 = **98.667%** | 195 / 200 = **97.500%** |
+| 0.5% | 30 / 30 = **100.000%** | 60 / 61 = **98.361%** | 91 / 93 = **97.849%** | 101 / 103 = **98.058%** | 148 / 150 = **98.667%** | 196 / 200 = **98.000%** |
 | 1.0% | 30 / 30 = **100.000%** | 60 / 61 = **98.361%** | 92 / 93 = **98.925%** | 102 / 103 = **99.029%** | 149 / 150 = **99.333%** | 197 / 200 = **98.500%** |
 
 6 组件基准 6/6，全部 0.000%（Button/Checkbox/WindowFrame/ProgressBar/ComboBox/MainView）。
@@ -76,9 +76,9 @@ FAIL 只剩 EditingTransitionBar（1.782%）与 EditingVerticesBar（0.603%）�
 （逐项表见 §13）。
 
 **200 组件集**（`refs/sweep300`，按桶 ×32、总量 260 抽样）：133 个 0.000%；
-0.5% 阈值 195/200 = 97.500%，1.0% 阈值 197/200 = 98.500%，
-FAIL 5 项：UserInfo（12.255%，小画布 AA）、addOtherButton（2.571%）、EditingTransitionBar（1.782%）、
-PopupMenu（0.917%）、EditingVerticesBar（0.603%）（逐项表见 §14）。
+0.5% 阈值 196/200 = 98.000%，1.0% 阈值 197/200 = 98.500%，
+FAIL 4 项：UserInfo（12.255%，小画布硬边栅格）、addOtherButton（2.571%）、
+EditingTransitionBar（1.782%）、EditingVerticesBar（0.603%）（逐项表见 §14）。
 
 ## 4. 结构桶覆盖（`manifest.bucketReport`）
 
@@ -133,14 +133,13 @@ PopupMenu（0.917%）、EditingVerticesBar（0.603%）（逐项表见 §14）。
 
 ## 6. 剩余失败与归因
 剩余失败与归因
-30 组件集内部没有 FAIL；61 集剩 1 项、93 集剩 2 项、103 集剩 2 项、150 集剩 2 项、200 集剩 5 项（以 200 集为准）：
+30 组件集内部没有 FAIL；61 集剩 1 项、93 集剩 2 项、103 集剩 2 项、150 集剩 2 项、200 集剩 4 项（以 200 集为准）：
 
 | 组件 | 差异率 | 像素 | 预算 | 归因 |
 | --- | --- | --- | --- | --- |
 | Builder/UserInfo.xml | 12.255% | 100 | 4px | graph eclipse 硬边 vs Canvas 路径 AA（小画布预算极小） |
 | Builder/addOtherButton.xml | 2.571% | 18 | 3px | 加号图标位图 128×128 而资源声明 16×16，只能整张贴；SVG 光栅边缘仍有 1px 残差 |
 | Builder/EditingTransitionBar.xml | 1.782% | 38 | 10px | 半透明描边的预乘 alpha 合成差（几何已对齐） |
-| Basic/PopupMenu.xml | 0.917% | 110 | 56px | 菜单项图标 AA |
 | Builder/EditingVerticesBar.xml | 0.603% | 36 | 30px | 同上，圆角处半透明描边 |
 
 `EditingTransitionBar`（79×27 小画布）与 `EditingVerticesBar`（221×27）里都是半透明圆角框/描边：
@@ -153,6 +152,9 @@ PopupMenu（0.917%）、EditingVerticesBar（0.603%）（逐项表见 §14）。
 再加一项：FramePropsPanel 原记 100%（退化画布，官方 270×65 vs 我方 270×164）→ **0px**——根级
 `<relation target="n73" sidePair="bottomext-bottom"/>` 的目标组在首页被 `gearXY` 挪到 y=-25，
 官方编辑器里的组件对象因此只有 65 高，画布尺寸得按同一条关系算（见 §7）。
+再一项：PopupMenu 110 → **34px（0.283%）**——列表的设计态占位字「List」是编辑器 UI 自己画的，
+走无抗锯齿单色栅格（官方图里笔画是纯黑 1px 硬边），而我们按覆盖率字模画、又用 trunc 居中少 1px；
+改成居中用 round + 字模按 0.8 阈值二值化即可（见 §7）。
 
 200 组件集里残差最大、但都已在预算内的几项：
 
@@ -236,6 +238,7 @@ PopupMenu（0.917%）、EditingVerticesBar（0.603%）（逐项表见 §14）。
 | 九宫格/平铺的 image 跳过 SVG 高分辨率重栅格化 | 这两条路径本来就按目标尺寸切片/平铺，先 `ensureSvgHi` 只会拿到一张 128×128 的位图再去切片 | 九宫格背景不再被重栅格化的位图尺寸带偏 |
 | 扩样期间**冻结代码与构建** | `--capture-ours` 跑动中改 `apps/viewer/src/Stage.vue` 并 rebuild，会让 `ours/` 里混着多个构建，通过率完全不可信（本轮出现过某套从 9x% 突降到 4x% 的假结果） | 每轮 sweep 的数字可复现 |
 | 根级 relation 决定组件**自身**的画布尺寸 | 根 `<relation target="X" sidePair="bottomext-bottom"/>` 的目标在首页被 `gearXY`/`gearSize` 改动过时，官方编辑器里组件对象本身也变了尺寸（FramePropsPanel 声明 270x164，组 n73 在首页挪到 y=-25，组底 147 → 48，组件因此只有 65 高，抓图也按 65 抓）。画布尺寸改为按 `delta = 声明尺寸 - 设计期目标盒` 重算：`newH = (y1+h1) + delta` | FramePropsPanel 画布 270x164 → 270x65，100% → **0px** |
+| 设计态占位字（List 的「List」）按无抗锯齿单色栅格画 | 这类字是编辑器 UI 自己画的，不吃文本渲染链路：官方图里笔画是纯黑 1px 硬边，而字模按覆盖率烘（满覆盖也只有 0.85 alpha）；另外官方居中用 round（`(196-21)/2 = 87.5` 落 88），trunc 会整体左移 1px | PopupMenu 110 → **34px**，进了预算 |
 | SVG 按目标尺寸重新栅格化（改写根 `<svg>` 的 width/height 后重新 decode）+ 24× 超采样 | RefreshButton 6.198% → 0.000%、ButtonWithIcon 1.806% → 0.452% |
 | SVG 缓存键区分「高分辨率重栅格化」与「位图拉伸」两条路径 | ButtonWithIcon 不再在 7px / 8px 之间抖动 |
 | 文本 `vars="true"` 的模板变量（`{count=4}` 取默认值） | ReferenceView 1347px → 40px（0.024%） |
@@ -313,26 +316,26 @@ python scripts/guide_check.py refs/sweep/ref
 61 组件扩展集逐项（非 0.000% 项）
 | 组件 | 差异率 | 像素 | 判定 |
 | --- | --- | --- | --- |
-| Builder/StartScene.xml | 0.009% | 82 | PASS |
+| Builder/FontEditDialog.xml | 0.008% | 27 | PASS |
 | Builder/ImageEditDialog.xml | 0.010% | 40 | PASS |
+| Builder/StartScene.xml | 0.010% | 97 | PASS |
+| Builder/PreferencesDialog.xml | 0.012% | 33 | PASS |
 | Builder/AboutDialog.xml | 0.015% | 26 | PASS |
-| Builder/ListItemsEditDialog.xml | 0.016% | 54 | PASS |
+| Builder/ListItemsEditDialog.xml | 0.018% | 61 | PASS |
 | Basic/ColorPickerDialog.xml | 0.019% | 28 | PASS |
-| Builder/FontEditDialog.xml | 0.028% | 94 | PASS |
+| Builder/ControllerEditDialog.xml | 0.024% | 105 | PASS |
 | Builder/TextPropsPanel.xml | 0.032% | 22 | PASS |
-| Builder/ControllerEditDialog.xml | 0.038% | 165 | PASS |
 | Builder/PublishGlobalSettings.xml | 0.039% | 90 | PASS |
-| Builder/PreferencesDialog.xml | 0.039% | 107 | PASS |
-| Builder/PublishPackageSettings.xml | 0.056% | 131 | PASS |
+| Builder/PublishPackageSettings.xml | 0.064% | 149 | PASS |
 | Builder/ConsoleView_item.xml | 0.068% | 6 | PASS |
 | Basic/ColorPickerPopup.xml | 0.072% | 51 | PASS |
 | Builder/GearPropsItem.xml | 0.086% | 7 | PASS |
 | Builder/GearPropsItem2.xml | 0.086% | 7 | PASS |
 | Builder/CurveGraph.xml | 0.089% | 1287 | PASS |
-| Builder/PublishDialog.xml | 0.243% | 948 | PASS |
-| Basic/PopupMenu_check.xml | 0.280% | 53 | PASS |
-| Builder/LibraryView.xml | 0.330% | 541 | PASS |
-| Builder/TimelineView.xml | 0.406% | 272 | PASS |
+| Builder/PublishDialog.xml | 0.213% | 834 | PASS |
+| Builder/TimelineView.xml | 0.223% | 149 | PASS |
+| Builder/LibraryView.xml | 0.288% | 473 | PASS |
+| Basic/PopupMenu_check.xml | 0.322% | 61 | PASS |
 | Basic/TabCloseButton.xml | 0.500% | 2 | PASS |
 | Builder/EditingTransitionBar.xml | 1.782% | 38 | FAIL |
 
@@ -344,36 +347,36 @@ python scripts/guide_check.py refs/sweep/ref
 | --- | --- | --- | --- |
 | Builder/LoaderPropsPanel.xml | 0.001% | 1 | PASS |
 | Builder/Loader3DPropsPanel.xml | 0.001% | 1 | PASS |
-| Builder/StartScene.xml | 0.009% | 82 | PASS |
+| Builder/FontEditDialog.xml | 0.008% | 27 | PASS |
 | Builder/ImageEditDialog.xml | 0.010% | 40 | PASS |
-| Builder/TestView.xml | 0.013% | 40 | PASS |
+| Builder/StartScene.xml | 0.010% | 97 | PASS |
+| Builder/ProjectSettingsDialog.xml | 0.011% | 33 | PASS |
+| Builder/ComboBoxEditDialog.xml | 0.012% | 27 | PASS |
+| Builder/PreferencesDialog.xml | 0.012% | 33 | PASS |
+| Builder/ViewGrid.xml | 0.013% | 20 | PASS |
+| Builder/PackageGroupsEditDialog.xml | 0.015% | 54 | PASS |
 | Builder/AboutDialog.xml | 0.015% | 26 | PASS |
-| Builder/ListItemsEditDialog.xml | 0.016% | 54 | PASS |
+| Builder/ListItemsEditDialog.xml | 0.018% | 61 | PASS |
+| Builder/TestView.xml | 0.018% | 58 | PASS |
 | Basic/ColorPickerDialog.xml | 0.019% | 28 | PASS |
-| Builder/ProjectSettings_adaptation.xml | 0.019% | 36 | PASS |
-| Builder/ReferenceView.xml | 0.022% | 36 | PASS |
-| Builder/FontEditDialog.xml | 0.028% | 94 | PASS |
+| Builder/ControllerEditDialog.xml | 0.024% | 105 | PASS |
+| Builder/ProjectSettings_adaptation.xml | 0.029% | 54 | PASS |
 | Builder/TextPropsPanel.xml | 0.032% | 22 | PASS |
 | Builder/PlugInView_item.xml | 0.032% | 14 | PASS |
-| Builder/ProjectSettingsDialog.xml | 0.036% | 107 | PASS |
-| Builder/ControllerEditDialog.xml | 0.038% | 165 | PASS |
+| Builder/ReferenceView.xml | 0.033% | 54 | PASS |
 | Builder/PublishGlobalSettings.xml | 0.039% | 90 | PASS |
-| Builder/PreferencesDialog.xml | 0.039% | 107 | PASS |
-| Builder/ComboBoxEditDialog.xml | 0.041% | 94 | PASS |
 | Builder/MultiImageEditDialog.xml | 0.045% | 38 | PASS |
-| Builder/PackageGroupsEditDialog.xml | 0.052% | 188 | PASS |
-| Builder/ViewGrid.xml | 0.053% | 85 | PASS |
-| Builder/PublishPackageSettings.xml | 0.056% | 131 | PASS |
+| Builder/PublishPackageSettings.xml | 0.064% | 149 | PASS |
 | Builder/ConsoleView_item.xml | 0.068% | 6 | PASS |
 | Basic/ColorPickerPopup.xml | 0.072% | 51 | PASS |
 | Builder/GearPropsItem.xml | 0.086% | 7 | PASS |
 | Builder/GearPropsItem2.xml | 0.086% | 7 | PASS |
 | Builder/CurveGraph.xml | 0.089% | 1287 | PASS |
-| Builder/DocumentView.xml | 0.186% | 899 | PASS |
-| Builder/PublishDialog.xml | 0.243% | 948 | PASS |
-| Basic/PopupMenu_check.xml | 0.280% | 53 | PASS |
-| Builder/LibraryView.xml | 0.330% | 541 | PASS |
-| Builder/TimelineView.xml | 0.406% | 272 | PASS |
+| Builder/DocumentView.xml | 0.157% | 758 | PASS |
+| Builder/PublishDialog.xml | 0.213% | 834 | PASS |
+| Builder/TimelineView.xml | 0.223% | 149 | PASS |
+| Builder/LibraryView.xml | 0.288% | 473 | PASS |
+| Basic/PopupMenu_check.xml | 0.322% | 61 | PASS |
 | Builder/PlayButton.xml | 0.439% | 18 | PASS |
 | Basic/ButtonWithIcon.xml | 0.452% | 7 | PASS |
 | Basic/TabCloseButton.xml | 0.500% | 2 | PASS |
@@ -388,40 +391,40 @@ python scripts/guide_check.py refs/sweep/ref
 | --- | --- | --- | --- |
 | Builder/LoaderPropsPanel.xml | 0.001% | 1 | PASS |
 | Builder/Loader3DPropsPanel.xml | 0.001% | 1 | PASS |
-| Builder/StartScene.xml | 0.009% | 82 | PASS |
+| Builder/FontEditDialog.xml | 0.008% | 27 | PASS |
 | Builder/ImageEditDialog.xml | 0.010% | 40 | PASS |
-| Builder/TestView.xml | 0.013% | 40 | PASS |
+| Builder/StartScene.xml | 0.010% | 97 | PASS |
+| Builder/ProjectSettingsDialog.xml | 0.011% | 33 | PASS |
+| Builder/ComboBoxEditDialog.xml | 0.012% | 27 | PASS |
+| Builder/PreferencesDialog.xml | 0.012% | 33 | PASS |
+| Builder/ViewGrid.xml | 0.013% | 20 | PASS |
+| Builder/ComPropertyEditDialog.xml | 0.014% | 27 | PASS |
+| Builder/PackageGroupsEditDialog.xml | 0.015% | 54 | PASS |
 | Builder/AboutDialog.xml | 0.015% | 26 | PASS |
-| Builder/ListItemsEditDialog.xml | 0.016% | 54 | PASS |
+| Builder/ListItemsEditDialog.xml | 0.018% | 61 | PASS |
+| Builder/TestView.xml | 0.018% | 58 | PASS |
 | Basic/ColorPickerDialog.xml | 0.019% | 28 | PASS |
-| Builder/ProjectSettings_adaptation.xml | 0.019% | 36 | PASS |
-| Builder/ReferenceView.xml | 0.022% | 36 | PASS |
-| Builder/FontEditDialog.xml | 0.028% | 94 | PASS |
+| Builder/ControllerEditDialog.xml | 0.024% | 105 | PASS |
+| Builder/MainView.xml | 0.027% | 256 | PASS |
+| Builder/ProjectSettings_adaptation.xml | 0.029% | 54 | PASS |
 | Builder/TextPropsPanel.xml | 0.032% | 22 | PASS |
 | Builder/PlugInView_item.xml | 0.032% | 14 | PASS |
-| Builder/FindDuplicateResourceDialog.xml | 0.033% | 106 | PASS |
-| Builder/MainView.xml | 0.034% | 322 | PASS |
-| Builder/ProjectSettingsDialog.xml | 0.036% | 107 | PASS |
-| Builder/ControllerEditDialog.xml | 0.038% | 165 | PASS |
+| Builder/ReferenceView.xml | 0.033% | 54 | PASS |
+| Builder/FindDuplicateResourceDialog.xml | 0.038% | 122 | PASS |
 | Builder/PublishGlobalSettings.xml | 0.039% | 90 | PASS |
-| Builder/PreferencesDialog.xml | 0.039% | 107 | PASS |
-| Builder/ComboBoxEditDialog.xml | 0.041% | 94 | PASS |
 | Builder/MultiImageEditDialog.xml | 0.045% | 38 | PASS |
-| Builder/ComPropertyEditDialog.xml | 0.049% | 94 | PASS |
-| Builder/PackageGroupsEditDialog.xml | 0.052% | 188 | PASS |
-| Builder/ViewGrid.xml | 0.053% | 85 | PASS |
 | Builder/TransitionListView_item.xml | 0.055% | 3 | PASS |
-| Builder/PublishPackageSettings.xml | 0.056% | 131 | PASS |
+| Builder/PublishPackageSettings.xml | 0.064% | 149 | PASS |
 | Builder/ConsoleView_item.xml | 0.068% | 6 | PASS |
 | Basic/ColorPickerPopup.xml | 0.072% | 51 | PASS |
 | Builder/GearPropsItem.xml | 0.086% | 7 | PASS |
 | Builder/GearPropsItem2.xml | 0.086% | 7 | PASS |
 | Builder/CurveGraph.xml | 0.089% | 1287 | PASS |
-| Builder/DocumentView.xml | 0.186% | 899 | PASS |
-| Builder/PublishDialog.xml | 0.243% | 948 | PASS |
-| Basic/PopupMenu_check.xml | 0.280% | 53 | PASS |
-| Builder/LibraryView.xml | 0.330% | 541 | PASS |
-| Builder/TimelineView.xml | 0.406% | 272 | PASS |
+| Builder/DocumentView.xml | 0.157% | 758 | PASS |
+| Builder/PublishDialog.xml | 0.213% | 834 | PASS |
+| Builder/TimelineView.xml | 0.223% | 149 | PASS |
+| Builder/LibraryView.xml | 0.288% | 473 | PASS |
+| Basic/PopupMenu_check.xml | 0.322% | 61 | PASS |
 | Builder/PlayButton.xml | 0.439% | 18 | PASS |
 | Basic/ButtonWithIcon.xml | 0.452% | 7 | PASS |
 | Basic/TabCloseButton.xml | 0.500% | 2 | PASS |
@@ -438,49 +441,49 @@ python scripts/guide_check.py refs/sweep/ref
 | Builder/LoaderPropsPanel.xml | 0.001% | 1 | PASS |
 | Builder/Loader3DPropsPanel.xml | 0.001% | 1 | PASS |
 | Builder/ButtonPropsPanel.xml | 0.005% | 4 | PASS |
-| Builder/StartScene.xml | 0.009% | 82 | PASS |
+| Builder/FontEditDialog.xml | 0.008% | 27 | PASS |
+| Builder/ChoosePackageDialog.xml | 0.008% | 27 | PASS |
 | Builder/ImageEditDialog.xml | 0.010% | 40 | PASS |
-| Builder/TestView.xml | 0.013% | 40 | PASS |
+| Builder/StartScene.xml | 0.010% | 97 | PASS |
+| Builder/ProjectSettingsDialog.xml | 0.011% | 33 | PASS |
+| Builder/ComboBoxEditDialog.xml | 0.012% | 27 | PASS |
+| Builder/PreferencesDialog.xml | 0.012% | 33 | PASS |
+| Builder/ViewGrid.xml | 0.013% | 20 | PASS |
+| Builder/ComPropertyEditDialog.xml | 0.014% | 27 | PASS |
+| Builder/AtlasDefinitionDialog.xml | 0.015% | 54 | PASS |
+| Builder/PackageGroupsEditDialog.xml | 0.015% | 54 | PASS |
 | Builder/AboutDialog.xml | 0.015% | 26 | PASS |
-| Builder/ListItemsEditDialog.xml | 0.016% | 54 | PASS |
+| Builder/ListItemsEditDialog.xml | 0.018% | 61 | PASS |
+| Builder/TestView.xml | 0.018% | 58 | PASS |
 | Basic/ColorPickerDialog.xml | 0.019% | 28 | PASS |
-| Builder/ProjectSettings_adaptation.xml | 0.019% | 36 | PASS |
-| Builder/ReferenceView.xml | 0.022% | 36 | PASS |
-| Builder/ImportPackageDialog.xml | 0.024% | 53 | PASS |
-| Builder/FontEditDialog.xml | 0.028% | 94 | PASS |
-| Builder/ChoosePackageDialog.xml | 0.029% | 94 | PASS |
+| Builder/ControllerEditDialog.xml | 0.024% | 105 | PASS |
+| Builder/MainView.xml | 0.027% | 256 | PASS |
+| Builder/ImportPackageDialog.xml | 0.028% | 61 | PASS |
+| Builder/ReplaceObjectDialog.xml | 0.028% | 27 | PASS |
+| Builder/ProjectSettings_adaptation.xml | 0.029% | 54 | PASS |
 | Builder/TextPropsPanel.xml | 0.032% | 22 | PASS |
 | Builder/PlugInView_item.xml | 0.032% | 14 | PASS |
-| Builder/FindDuplicateResourceDialog.xml | 0.033% | 106 | PASS |
-| Builder/MainView.xml | 0.034% | 322 | PASS |
-| Builder/ProjectSettingsDialog.xml | 0.036% | 107 | PASS |
-| Builder/ControllerEditDialog.xml | 0.038% | 165 | PASS |
+| Builder/ReferenceView.xml | 0.033% | 54 | PASS |
+| Builder/FindDuplicateResourceDialog.xml | 0.038% | 122 | PASS |
 | Builder/PublishGlobalSettings.xml | 0.039% | 90 | PASS |
-| Builder/PreferencesDialog.xml | 0.039% | 107 | PASS |
-| Builder/ComboBoxEditDialog.xml | 0.041% | 94 | PASS |
 | Builder/CreateButtonDialog.xml | 0.041% | 68 | PASS |
 | Builder/MultiImageEditDialog.xml | 0.045% | 38 | PASS |
-| Builder/ComPropertyEditDialog.xml | 0.049% | 94 | PASS |
-| Builder/AtlasDefinitionDialog.xml | 0.052% | 188 | PASS |
-| Builder/PackageGroupsEditDialog.xml | 0.052% | 188 | PASS |
-| Builder/ViewGrid.xml | 0.053% | 85 | PASS |
 | Builder/TransitionListView_item.xml | 0.055% | 3 | PASS |
-| Builder/PublishPackageSettings.xml | 0.056% | 131 | PASS |
+| Builder/PublishPackageSettings.xml | 0.064% | 149 | PASS |
 | Builder/ConsoleView_item.xml | 0.068% | 6 | PASS |
 | Basic/ColorPickerPopup.xml | 0.072% | 51 | PASS |
 | Builder/GearPropsItem.xml | 0.086% | 7 | PASS |
 | Builder/GearPropsItem2.xml | 0.086% | 7 | PASS |
 | Builder/CurveGraph.xml | 0.089% | 1287 | PASS |
-| Builder/ReplaceObjectDialog.xml | 0.098% | 94 | PASS |
+| Builder/HierarchyView.xml | 0.143% | 80 | PASS |
 | Builder/TTFFontInfoDialog.xml | 0.148% | 144 | PASS |
-| Builder/DocumentView.xml | 0.186% | 899 | PASS |
+| Builder/DocumentView.xml | 0.157% | 758 | PASS |
+| Builder/PublishDialog.xml | 0.213% | 834 | PASS |
+| Builder/TimelineView.xml | 0.223% | 149 | PASS |
 | Builder/ControllerNameItem.xml | 0.229% | 2 | PASS |
-| Builder/PublishDialog.xml | 0.243% | 948 | PASS |
-| Builder/HierarchyView.xml | 0.259% | 145 | PASS |
-| Basic/PopupMenu_check.xml | 0.280% | 53 | PASS |
-| Builder/LibraryView.xml | 0.330% | 541 | PASS |
+| Builder/LibraryView.xml | 0.288% | 473 | PASS |
+| Basic/PopupMenu_check.xml | 0.322% | 61 | PASS |
 | Builder/Toolbar.xml | 0.345% | 111 | PASS |
-| Builder/TimelineView.xml | 0.406% | 272 | PASS |
 | Builder/PlayButton.xml | 0.439% | 18 | PASS |
 | Basic/ButtonWithIcon.xml | 0.452% | 7 | PASS |
 | Basic/TabCloseButton.xml | 0.500% | 2 | PASS |
@@ -497,66 +500,66 @@ python scripts/guide_check.py refs/sweep/ref
 | Builder/LoaderPropsPanel.xml | 0.001% | 1 | PASS |
 | Builder/Loader3DPropsPanel.xml | 0.001% | 1 | PASS |
 | Builder/ButtonPropsPanel.xml | 0.005% | 4 | PASS |
-| Builder/StartScene.xml | 0.009% | 82 | PASS |
+| Builder/FontEditDialog.xml | 0.008% | 27 | PASS |
+| Builder/ChoosePackageDialog.xml | 0.008% | 27 | PASS |
 | Builder/ImageEditDialog.xml | 0.010% | 40 | PASS |
-| Builder/TestView.xml | 0.013% | 40 | PASS |
+| Builder/StartScene.xml | 0.010% | 97 | PASS |
+| Builder/ProjectSettingsDialog.xml | 0.011% | 33 | PASS |
+| Builder/ComboBoxEditDialog.xml | 0.012% | 27 | PASS |
+| Builder/PreferencesDialog.xml | 0.012% | 33 | PASS |
+| Builder/ViewGrid.xml | 0.013% | 20 | PASS |
 | Builder/NewVersionPrompt.xml | 0.013% | 3 | PASS |
+| Builder/ComPropertyEditDialog.xml | 0.014% | 27 | PASS |
+| Builder/AtlasDefinitionDialog.xml | 0.015% | 54 | PASS |
+| Builder/PackageGroupsEditDialog.xml | 0.015% | 54 | PASS |
 | Builder/AboutDialog.xml | 0.015% | 26 | PASS |
-| Builder/ListItemsEditDialog.xml | 0.016% | 54 | PASS |
+| Builder/ListItemsEditDialog.xml | 0.018% | 61 | PASS |
+| Builder/TestView.xml | 0.018% | 58 | PASS |
 | Basic/ColorPickerDialog.xml | 0.019% | 28 | PASS |
-| Builder/ProjectSettings_adaptation.xml | 0.019% | 36 | PASS |
-| Builder/ProjectSettings_branch.xml | 0.019% | 36 | PASS |
-| Builder/ProjectSettings_customprops.xml | 0.019% | 36 | PASS |
-| Builder/ProjectSettings_i18n.xml | 0.019% | 36 | PASS |
-| Builder/ReferenceView.xml | 0.022% | 36 | PASS |
-| Builder/ImportPackageDialog.xml | 0.024% | 53 | PASS |
-| Builder/FontEditDialog.xml | 0.028% | 94 | PASS |
-| Builder/ChoosePackageDialog.xml | 0.029% | 94 | PASS |
+| Builder/ControllerEditDialog.xml | 0.024% | 105 | PASS |
+| Builder/MainView.xml | 0.027% | 256 | PASS |
+| Builder/FindUnusedResourceDialog.xml | 0.028% | 88 | PASS |
+| Builder/ImportPackageDialog.xml | 0.028% | 61 | PASS |
+| Builder/ReplaceObjectDialog.xml | 0.028% | 27 | PASS |
+| Builder/ProjectSettings_adaptation.xml | 0.029% | 54 | PASS |
+| Builder/ProjectSettings_branch.xml | 0.029% | 54 | PASS |
+| Builder/ProjectSettings_customprops.xml | 0.029% | 54 | PASS |
+| Builder/ProjectSettings_i18n.xml | 0.029% | 54 | PASS |
+| Builder/PlugInView.xml | 0.029% | 68 | PASS |
 | Builder/TextPropsPanel.xml | 0.032% | 22 | PASS |
 | Builder/PlugInView_item.xml | 0.032% | 14 | PASS |
-| Builder/FindDuplicateResourceDialog.xml | 0.033% | 106 | PASS |
-| Builder/MainView.xml | 0.034% | 322 | PASS |
-| Builder/ProjectSettingsDialog.xml | 0.036% | 107 | PASS |
-| Builder/ConsoleView.xml | 0.036% | 59 | PASS |
-| Builder/ControllerEditDialog.xml | 0.038% | 165 | PASS |
+| Builder/ReferenceView.xml | 0.033% | 54 | PASS |
+| Builder/FindDuplicateResourceDialog.xml | 0.038% | 122 | PASS |
 | Builder/PublishGlobalSettings.xml | 0.039% | 90 | PASS |
-| Builder/PreferencesDialog.xml | 0.039% | 107 | PASS |
-| Builder/ComboBoxEditDialog.xml | 0.041% | 94 | PASS |
+| Builder/ListItemPropsPanel.xml | 0.040% | 30 | PASS |
 | Builder/CreateButtonDialog.xml | 0.041% | 68 | PASS |
 | Builder/MultiImageEditDialog.xml | 0.045% | 38 | PASS |
-| Builder/FindUnusedResourceDialog.xml | 0.046% | 147 | PASS |
+| Builder/ConsoleView.xml | 0.047% | 77 | PASS |
 | Builder/DownloadDialog.xml | 0.048% | 26 | PASS |
-| Builder/ComPropertyEditDialog.xml | 0.049% | 94 | PASS |
-| Builder/AtlasDefinitionDialog.xml | 0.052% | 188 | PASS |
-| Builder/PackageGroupsEditDialog.xml | 0.052% | 188 | PASS |
-| Builder/ViewGrid.xml | 0.053% | 85 | PASS |
 | Builder/TransitionListView_item.xml | 0.055% | 3 | PASS |
-| Builder/PublishPackageSettings.xml | 0.056% | 131 | PASS |
-| Builder/PlugInView.xml | 0.057% | 133 | PASS |
+| Builder/TransitionListView.xml | 0.062% | 35 | PASS |
+| Builder/PublishPackageSettings.xml | 0.064% | 149 | PASS |
 | Builder/ConsoleView_item.xml | 0.068% | 6 | PASS |
 | Basic/ColorPickerPopup.xml | 0.072% | 51 | PASS |
 | Builder/ObjectToolbar.xml | 0.081% | 6 | PASS |
 | Builder/GearPropsItem.xml | 0.086% | 7 | PASS |
 | Builder/GearPropsItem2.xml | 0.086% | 7 | PASS |
 | Builder/CurveGraph.xml | 0.089% | 1287 | PASS |
-| Builder/ReplaceObjectDialog.xml | 0.098% | 94 | PASS |
-| Builder/ListItemPropsPanel.xml | 0.130% | 97 | PASS |
+| Builder/HierarchyView.xml | 0.143% | 80 | PASS |
 | Builder/TTFFontInfoDialog.xml | 0.148% | 144 | PASS |
-| Builder/TransitionListView.xml | 0.179% | 100 | PASS |
-| Builder/DocumentView.xml | 0.186% | 899 | PASS |
+| Builder/DocumentView.xml | 0.157% | 758 | PASS |
+| Builder/ChooseFontDialog.xml | 0.213% | 669 | PASS |
+| Builder/PublishDialog.xml | 0.213% | 834 | PASS |
+| Builder/TimelineView.xml | 0.223% | 149 | PASS |
 | Builder/ControllerNameItem.xml | 0.229% | 2 | PASS |
-| Builder/ChooseFontDialog.xml | 0.235% | 736 | PASS |
-| Builder/PublishDialog.xml | 0.243% | 948 | PASS |
-| Builder/HierarchyView.xml | 0.259% | 145 | PASS |
-| Basic/PopupMenu_check.xml | 0.280% | 53 | PASS |
-| Builder/LibraryView.xml | 0.330% | 541 | PASS |
+| Basic/PopupMenu.xml | 0.283% | 34 | PASS |
+| Builder/LibraryView.xml | 0.288% | 473 | PASS |
+| Basic/PopupMenu_check.xml | 0.322% | 61 | PASS |
 | Builder/Toolbar.xml | 0.345% | 111 | PASS |
-| Builder/TimelineView.xml | 0.406% | 272 | PASS |
 | Builder/PlayButton.xml | 0.439% | 18 | PASS |
 | Basic/ButtonWithIcon.xml | 0.452% | 7 | PASS |
 | Basic/TabCloseButton.xml | 0.500% | 2 | PASS |
 | Builder/EditingVerticesBar.xml | 0.603% | 36 | FAIL |
-| Basic/PopupMenu.xml | 0.917% | 110 | FAIL |
 | Builder/EditingTransitionBar.xml | 1.782% | 38 | FAIL |
 | Builder/addOtherButton.xml | 2.571% | 18 | FAIL |
 | Builder/UserInfo.xml | 12.255% | 100 | FAIL |

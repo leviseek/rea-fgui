@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-10-24T17:33:08.183Z",
+  "generatedAt": "2026-10-24T18:09:08.264Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "guideOk": true,
   "total": 30,
@@ -246,11 +246,11 @@
       "slug": "Basic__PopupMenu_check",
       "ref": true,
       "ours": true,
-      "ratio": 0.0027953586497890294,
-      "diffPixels": 53,
-      "maxDelta": 50,
+      "ratio": 0.003217299578059072,
+      "diffPixels": 61,
+      "maxDelta": 56,
       "bbox": [
-        70,
+        69,
         6,
         88,
         15
@@ -626,11 +626,11 @@
       "slug": "Builder__ControllerEditDialog",
       "ref": true,
       "ours": true,
-      "ratio": 0.0003750306843287178,
-      "diffPixels": 165,
+      "ratio": 0.00023865589002736588,
+      "diffPixels": 105,
       "maxDelta": 85,
       "bbox": [
-        190,
+        196,
         128,
         814,
         397
@@ -893,11 +893,11 @@
       "slug": "Builder__PreferencesDialog",
       "ref": true,
       "ours": true,
-      "ratio": 0.00039200600831638916,
-      "diffPixels": 107,
+      "ratio": 0.00012089904929383965,
+      "diffPixels": 33,
       "maxDelta": 150,
       "bbox": [
-        62,
+        68,
         28,
         81,
         37
@@ -934,11 +934,11 @@
       "slug": "Builder__PublishDialog",
       "ref": true,
       "ours": true,
-      "ratio": 0.0024261036468330136,
-      "diffPixels": 948,
+      "ratio": 0.0021343570057581573,
+      "diffPixels": 834,
       "maxDelta": 199,
       "bbox": [
-        89,
+        95,
         28,
         735,
         407
@@ -1016,13 +1016,13 @@
       "slug": "Builder__PublishPackageSettings",
       "ref": true,
       "ours": true,
-      "ratio": 0.0005623427801196803,
-      "diffPixels": 131,
+      "ratio": 0.0006396112537239111,
+      "diffPixels": 149,
       "maxDelta": 108,
       "bbox": [
         44,
         16,
-        239,
+        242,
         354
       ],
       "unsupported": 0,
@@ -1129,9 +1129,9 @@
       "slug": "Builder__StartScene",
       "ref": true,
       "ours": true,
-      "ratio": 0.00008541666666666666,
-      "diffPixels": 82,
-      "maxDelta": 134,
+      "ratio": 0.00010104166666666667,
+      "diffPixels": 97,
+      "maxDelta": 175,
       "bbox": [
         26,
         20,

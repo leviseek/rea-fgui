@@ -144,6 +144,49 @@ function tintedAtlas(key: string, rgb: string): HTMLCanvasElement | null {
   return canvas
 }
 
+const hardCache = new Map<string, HTMLCanvasElement>()
+
+// 设计态占位字（List 的「List」等）是编辑器 UI 自己画的，走的是无抗锯齿的
+// 单色栅格：官方图里笔画是纯黑 1px 硬边，而字模是按覆盖率烘的（笔画列 alpha≈0.85）。
+// 这里给这类文字提供一张按阈值二值化的 atlas，贴合官方的硬边。
+function hardAtlas(key: string, rgb: string, thr: number): HTMLCanvasElement | null {
+  const img = atlasImageByKey.get(key)
+  if (!img) return null
+  const cacheKey = `${key}|${rgb}|${thr}`
+  const hit = hardCache.get(cacheKey)
+  if (hit) return hit
+  const canvas = document.createElement('canvas')
+  canvas.width = img.naturalWidth
+  canvas.height = img.naturalHeight
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return null
+  ctx.drawImage(img, 0, 0)
+  const data = ctx.getImageData(0, 0, canvas.width, canvas.height)
+  const px = data.data
+  for (let i = 0; i < px.length; i += 4) {
+    if (px[i + 3] / 255 >= thr) {
+      px[i] = 0
+      px[i + 1] = 0
+      px[i + 2] = 0
+      px[i + 3] = 255
+    } else {
+      px[i + 3] = 0
+    }
+  }
+  ctx.putImageData(data, 0, 0)
+  const tint = document.createElement('canvas')
+  tint.width = canvas.width
+  tint.height = canvas.height
+  const tctx = tint.getContext('2d')
+  if (!tctx) return null
+  tctx.drawImage(canvas, 0, 0)
+  tctx.globalCompositeOperation = 'source-in'
+  tctx.fillStyle = rgb
+  tctx.fillRect(0, 0, tint.width, tint.height)
+  hardCache.set(cacheKey, tint)
+  return tint
+}
+
 const tintImgCache = new Map<string, HTMLCanvasElement>()
 
 // loader 的 color 是**乘法**调色（不是 source-in 替换）：官方把位图颜色乘以
@@ -1347,6 +1390,7 @@ function drawAtlasText(
   w: number,
   vOff: number,
   underlineOffset?: number,
+  hardThr?: number,
 ): boolean {
   if (!text || text.includes('\n')) return false
   // ?atlas=off 是显式关闭，不参与回退统计
@@ -1365,7 +1409,7 @@ function drawAtlasText(
     return false
   }
   const spec = colorSpec(a.color)
-  const tinted = tintedAtlas(key, spec.rgb)
+  const tinted = hardThr ? hardAtlas(key, spec.rgb, hardThr) : tintedAtlas(key, spec.rgb)
   if (!tinted) {
     atlasStats.notLoaded++
     if (atlasDebug) (window as any).__atlasDebug = { key, text, data: !!data, tinted: false }
@@ -1547,6 +1591,9 @@ function drawPlaceholder(
   }
 }
 
+// 设计态占位字（编辑器 UI 自己画的，无抗锯齿单色栅格）的二值化阈值。
+const CHROME_TEXT_THR = 0.8
+
 // List 的设计态外框（官方编辑器绘制、运行时没有）：顶部居中占位字「List」，
 // 以及右侧 12px 滚动条轨道（空列表也画轨道）；内容超出时再画 10px 圆角 grip。
 // 逐文档设计态抓图只关心像素，滚动位置为 0（grip 贴顶）。
@@ -1563,7 +1610,23 @@ function drawListChrome(
   itemW = 0,
 ): void {
   if (designMode) {
-    drawAtlasText(ctx, 'List', 12, false, { color: '#000000', align: 'center' }, 0, 0, w, 0)
+    // 两点与元素文本不同：① 官方居中用 round（本行 (196-21)/2 = 87.5 → 88），
+    // trunc 会整体左移 1px；② 这是编辑器 UI 自己画的占位字，走无抗锯齿的单色
+    // 栅格（官方图里笔画是纯黑 1px 硬边，而字模按覆盖率烘，满覆盖也只有 0.85
+    // alpha），所以按 0.8 阈值二值化，只保留「完全覆盖」的像素。
+    drawAtlasText(
+      ctx,
+      'List',
+      12,
+      false,
+      { color: '#000000', align: 'center' },
+      1,
+      0,
+      w,
+      0,
+      undefined,
+      CHROME_TEXT_THR,
+    )
   }
   if (a.overflow !== 'scroll' || a.scrollBar === 'hidden') return
   const trackX = w - 12

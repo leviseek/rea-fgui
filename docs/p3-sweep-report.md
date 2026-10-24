@@ -90,7 +90,7 @@
 | Builder/PreferencesDialog.xml | 0.374% | PASS | 0 | unsupported | list | 1021 | 150 |
 | Builder/ControllerEditDialog.xml | 0.387% | PASS | 0 | unsupported | list | 1702 | 133 |
 | Basic/TabCloseButton.xml | 4.250% | FAIL | 0 | controller | pure-image | 17 | 29 |
-| Builder/RelationTypePopup.xml | 4.268% | FAIL | 0 | nested | nested | 4690 | 133 |
+| Builder/RelationTypePopup.xml | 3.139% | FAIL | 0 | nested | nested | 3450 | 133 |
 
 > `diff px` 小的组件（如 TabCloseButton 17px）差异率看起来高，是因为画布本身很小；
 > 这些项要过 0.5% 需要几乎逐像素对齐，优先级低于「大面积语义错误」。
@@ -99,7 +99,7 @@
 
 | 组件 | 差异率 | 像素 | 主要归因 |
 | --- | --- | --- | --- |
-| Builder/RelationTypePopup.xml | 4.268% | 4690 | 兄弟 target 关系 + 组件根级 relation：`%` 按钮与下划线的宽度/位置跟随标题文本宽度联动，未实现 |
+| Builder/RelationTypePopup.xml | 3.139% | 3450 | 已实现兄弟 target 关系与组件根级 relation，但官方 TextField 宽度含 4px 额外量（「左右居中」textW=52 vs advance 48），`%` 与下划线仍偏左 4px；其余为 12px 字形 AA |
 | Basic/TabCloseButton.xml | 4.250% | 17 | SVG 关闭图标抗锯齿：ref 描边约 80% 覆盖率，Chrome 光栅化后全不透明（画布仅 20×20，0.5% 预算只有 2px） |
 
 归因汇总（`results.json.byLabel`）：`unsupported 15`、`controller 5`、`text 5`、`nested 3`、`nine-grid 2`。
@@ -142,6 +142,7 @@
 | `glyph_bake.py` 覆盖率高估修复（大字号 Grid 逐格判底色） | 20/24/30/32px 不再烘出整格脏字模 |
 | 文本按固定宽度自动折行（FGUI wordWrap 语义） | PublishDialog 的「排除资源」说明从单行溢出改为两行 |
 | 组件根 `overflow=scroll` 的滚动条（轨道 + 按内容高度缩放的 grip、内容裁剪） | PublishDialog 1.158% → 0.328%，通过 |
+| 组件根级 relation + 元素兄弟 target relation（按原始 XML 求自然尺寸） | RelationTypePopup 4.268% → 3.139% |
 
 > 本轮通过数从 21/30、23/30 提升到 **28/30（93.3%）、28/30（93.3%）**；6 个基准仍全过
 > （5×0.000% + MainView 0.051%）。剩余 2 个失败项为关系语义与 SVG 光栅化。
@@ -168,7 +169,7 @@ python scripts/guide_check.py refs/sweep/ref
   只用于归因，不参与判定。
 - `refs/sweep/ref` 依赖 `C:/Temp/fgui-baseline2`；工程重置/重抓后需整体刷新。
 - 后续优先级（按收益）：
-  1. 关系语义：兄弟 target 关系 + 组件根级 relation（RelationTypePopup 4.268%，当前唯一结构性残差）。
+  1. 关系语义：兄弟 target 关系 + 组件根级 relation 已实现（RelationTypePopup 4.268%→3.139%）；残留是官方 TextField 宽度的 4px 额外量与 12px 字形 AA。
      根级 relation 不在 `/api/component` 的 `root_attrs` 里，需要 fgui-model 增字段并重启共享
      fgui-http，或由 viewer 用 `/api/asset` 取原始 XML 解析；本轮未动。
   2. 引擎级细节：TabCloseButton 的 SVG 抗锯齿（17px，画布 20×20，0.5% 预算只有 2px）。

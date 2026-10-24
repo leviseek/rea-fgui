@@ -45,7 +45,7 @@ MainView 0.051%（嵌套语义/关系布局/实例 controller 已接；剩余为
 
 30 组件结构抽样（纯图/纯文本/九宫格/list/loader/richtext/多控制器/嵌套≥3，各 4 个）：
 **0.5% 通过 28/30（93.3%）、1% 通过 28/30（93.3%）**；12 个 0.000%，仅剩两个失败：
-RelationTypePopup 4.268%（兄弟 target 关系 + 组件根级 relation 未实现）、
+RelationTypePopup 3.139%（已实现兄弟 target 关系与组件根级 relation，残留是官方 TextField 宽度多 4px 与 12px 字形 AA）、
 TabCloseButton 4.250%（SVG 在 Chrome 里被光栅化成全不透明，17px）。
 List 实例化（defaultItem/margin/lineGap/gearText/滚动条/占位字/selectionController）已落地：
 ControllerEditDialog 7.594% → 0.387%；margin 只在 `overflow=scroll` 时生效后 PreferencesDialog
@@ -222,7 +222,7 @@ python scripts/text_metrics.py refs/official refs/text-ours
    [publish-write.md](docs/publish-write.md)）；剩余是构造 `rawData`（占 71.6%，当前 `--fill-raw`
    借基线）、图集装箱/PNG、raw deflate、branch/block3，属于发布数据生成而非格式；
 8. **扩样剩余项**（28/30，优先级见 [p3-sweep-report.md](docs/p3-sweep-report.md) §9）：
-   兄弟 target 关系 + 组件根级 relation（RelationTypePopup 的百分号按钮联动，唯一结构性残差；
+   关系语义补齐（组件根级 relation + 兄弟 target relation 已落地，RelationTypePopup 4.268%→3.139%；残留 4px 文本宽度语义；
    根级 relation 需 fgui-model 增字段并重启共享 fgui-http，或 viewer 用 `/api/asset` 读原始 XML）→
    TabCloseButton 的 SVG 抗锯齿（引擎级，17px 残差、画布 20×20）。字号 atlas 已按实测
    `atlasMissingKey` 扩到 13/16/24/30/36（空格 advance 用官方字距反推）；大字号 Grid 抓图有

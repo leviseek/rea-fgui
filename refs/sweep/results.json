@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-10-24T04:06:48.363Z",
+  "generatedAt": "2026-10-24T04:21:45.475Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "guideOk": true,
   "total": 30,
@@ -862,13 +862,13 @@
       "slug": "Builder__ImageEditDialog",
       "ref": true,
       "ours": true,
-      "ratio": 0.0002691905164432637,
-      "diffPixels": 107,
+      "ratio": 0.001559795515839472,
+      "diffPixels": 620,
       "maxDelta": 132,
       "bbox": [
         601,
         33,
-        691,
+        720,
         108
       ],
       "unsupported": 0,
@@ -1108,13 +1108,13 @@
       "slug": "Builder__RelationTypePopup",
       "ref": true,
       "ours": true,
-      "ratio": 0.04267904267904268,
-      "diffPixels": 4690,
+      "ratio": 0.03139503139503139,
+      "diffPixels": 3450,
       "maxDelta": 133,
       "bbox": [
         64,
         44,
-        313,
+        286,
         321
       ],
       "unsupported": 0,

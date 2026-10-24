@@ -217,6 +217,126 @@ async function resolvePkg(idOrName?: string): Promise<string> {
   return pkgIdToName.get(idOrName) ?? idOrName
 }
 
+// 组件根级 relation（`<component …><relation target="n0" sidePair="width-width"/></component>`）
+// 表示「组件自身尺寸随子元素变化」（如 FlatTextButton_as 的宽度 = 标题文本 + 6）。
+// API 的 root_attrs/elements 都不包含它（walk 只遍历 displayList）；这里直接按资源 id
+// 取原始 XML（/api/asset 对 .xml 资源返回原文件），供自动尺寸与兄弟 relation 使用。
+interface CompXmlNode {
+  id: string
+  kind: string
+  attrs: Record<string, string>
+}
+interface CompXml {
+  root: Record<string, string>
+  relations: { target: string; sidePair: string }[]
+  children: Map<string, CompXmlNode>
+}
+
+const compXmlCache = new Map<string, Promise<CompXml | null>>()
+
+function parseComponentXml(text: string): CompXml | null {
+  try {
+    const doc = new DOMParser().parseFromString(text, 'application/xml')
+    const root = doc.documentElement
+    if (!root || root.nodeName !== 'component') return null
+    const attrsOf = (n: Element): Record<string, string> => {
+      const o: Record<string, string> = {}
+      for (const a of Array.from(n.attributes)) o[a.name] = a.value
+      return o
+    }
+    const relations: { target: string; sidePair: string }[] = []
+    const children = new Map<string, CompXmlNode>()
+    for (const node of Array.from(root.children)) {
+      if (node.nodeName === 'relation') {
+        const target = node.getAttribute('target') ?? ''
+        if (target) relations.push({ target, sidePair: node.getAttribute('sidePair') ?? '' })
+      } else if (node.nodeName === 'displayList') {
+        for (const c of Array.from(node.children)) {
+          const attrs = attrsOf(c)
+          if (attrs.id) children.set(attrs.id, { id: attrs.id, kind: c.nodeName, attrs })
+        }
+      }
+    }
+    return { root: attrsOf(root), relations, children }
+  } catch {
+    return null
+  }
+}
+
+function loadComponentXml(pkg: string, src: string): Promise<CompXml | null> {
+  const key = `${props.project}|${pkg}|${src}`
+  if (!compXmlCache.has(key)) {
+    compXmlCache.set(
+      key,
+      fetch(assetUrl(pkg, src))
+        .then((r) => (r.ok ? r.text() : null))
+        .then((text) => (text ? parseComponentXml(text) : null))
+        .catch(() => null),
+    )
+  }
+  return compXmlCache.get(key)!
+}
+
+let measureCtx: CanvasRenderingContext2D | null = null
+function textAdvance(text: string, fontSize: number, bold: boolean): number | null {
+  if (!text) return 0
+  const adv = atlasTextWidth(text, fontSize, bold)
+  if (adv !== null) return adv
+  if (!measureCtx) measureCtx = document.createElement('canvas').getContext('2d')
+  if (!measureCtx) return null
+  measureCtx.font = `${bold ? 'bold ' : ''}${fontSize}px "Microsoft YaHei", "Segoe UI", sans-serif`
+  return Math.round(measureCtx.measureText(text).width)
+}
+
+// 组件实例的自然尺寸：根级 relation 的 target 指向子元素，子元素本身的自然尺寸
+// 又要递归（RelationLabel.title 是 FlatTextButton_as，其宽度又跟随自己的文本）。
+// 返回 null 表示「没有根级 relation 或尺寸不变」。
+async function naturalComponentSize(
+  pkg: string,
+  src: string,
+  attrs: Record<string, string | undefined>,
+  ext: Elem | null,
+  depth = 0,
+): Promise<{ w: number; h: number } | null> {
+  if (!src || depth > 4) return null
+  const xml = await loadComponentXml(pkg, src)
+  if (!xml || xml.relations.length === 0) return null
+  // 基准是组件自身的声明尺寸（<component size>），不是实例 size——官方设计视图
+  // 会把 FlatTextButton_as 实例 49x24 重算成 16 + (45 - 10) = 51。
+  const [dw, dh] = size(xml.root.size)
+  let w = dw
+  let h = dh
+  for (const rel of xml.relations) {
+    const target = xml.children.get(rel.target)
+    if (!target) continue
+    const [tw0, th0] = size(target.attrs.size)
+    let tw = tw0
+    let th = th0
+    if (target.kind === 'text' || target.kind === 'richtext') {
+      // 扩展组件（<Button title>）改写的正是名为 title 的文本
+      const text =
+        (target.attrs.name === 'title' && ext?.attrs?.title !== undefined
+          ? ext.attrs.title
+          : target.attrs.text) ?? ''
+      const fs = num(target.attrs.fontSize, 12)
+      const adv = textAdvance(text, fs, target.attrs.bold === 'true')
+      if (adv !== null && adv > 0) tw = adv
+    } else if (target.kind === 'component' && target.attrs.src) {
+      const tpkg = target.attrs.pkg ? await resolvePkg(target.attrs.pkg) : pkg
+      const nat = await naturalComponentSize(tpkg, target.attrs.src, target.attrs, ext, depth + 1)
+      if (nat) {
+        tw = nat.w
+        th = nat.h
+      }
+    }
+    for (const pair of rel.sidePair.split(',')) {
+      const [side, other] = pair.split('-')
+      if (side === 'width' && other === 'width') w += tw - tw0
+      else if (side === 'height' && other === 'height') h += th - th0
+    }
+  }
+  return w === dw && h === dh ? null : { w, h }
+}
 // 资源 id → 资源名（组件名，含 .xml）。同包嵌套组件在 XML 里只存 src=资源 id，
 // 需要通过 /api/resources 反查真实文件名，不能拿元素 name 拼 .xml。
 const resMapCache = new Map<string, Promise<Map<string, string>>>()
@@ -420,12 +540,13 @@ function computeGearHidden(
   return { elems, groups: hiddenGroupKeys }
 }
 
-function prepareChild(
+async function prepareChild(
   child: Comp,
   targetW: number,
   targetH: number,
   overrides?: Map<string, string>,
-): ChildItem[] {
+  ext: Elem | null = null,
+): Promise<ChildItem[]> {
   const [cw, ch] = size(child.size)
   const tw = targetW > 0 ? targetW : cw
   const th = targetH > 0 ? targetH : ch
@@ -474,6 +595,19 @@ function prepareChild(
 
   const out: ChildItem[] = []
   const gearHidden = computeGearHidden(child.elements, selected)
+  // 组件实例的自然尺寸（根级 relation：宽度/高度跟随子元素，如 FlatTextButton_as
+  // 随标题文本变宽）。扩展组件只影响名为 title/icon 的子对象。
+  const natById = new Map<string, { w: number; h: number }>()
+  const byId = new Map<string, Elem>()
+  for (const el of child.elements) {
+    if (el.depth !== 1) continue
+    if (el.attrs.id) byId.set(el.attrs.id, el)
+    if (el.kind !== 'component' || !el.attrs.src) continue
+    const elPkg = el.attrs.pkg ? await resolvePkg(el.attrs.pkg) : (child.package ?? '')
+    const elExt = ext && (el.attrs.name === 'title' || el.attrs.name === 'icon') ? ext : null
+    const nat = await naturalComponentSize(elPkg, el.attrs.src, el.attrs, elExt)
+    if (nat && el.attrs.id) natById.set(el.attrs.id, nat)
+  }
   for (const el of child.elements) {
     if (el.depth !== 1) continue
     if (gearHidden.elems.has(el)) continue
@@ -481,26 +615,48 @@ function prepareChild(
     if (gname && gearHidden.groups.has(gname)) continue
     const [ox, oy] = size(el.attrs.xy)
     const [ow, oh] = size(el.attrs.size)
+    // 根级 relation 撑出的自然尺寸作为基准（无则用声明的 size）。
+    const nat = el.attrs.id ? natById.get(el.attrs.id) : undefined
     let x = ox
     let y = oy
-    let w = ow
-    let h = oh
+    let w = nat ? nat.w : ow
+    let h = nat ? nat.h : oh
     let attrsChanged = false
     const attrs = { ...el.attrs }
-    // 只处理相对父容器的 relation（target 为空）。工具栏 FlatIconButton 的
-    // graph/loader 都是 width-width,height-height，实例 28x24 时不能整体缩放。
+    const baseW = nat ? nat.w : ow
+    const baseH = nat ? nat.h : oh
     for (const rel of relByEl.get(el) ?? []) {
-      if (rel.attrs.target) continue
+      const relTarget = rel.attrs.target
+      if (!relTarget) {
+        // 相对父容器的 relation。工具栏 FlatIconButton 的 graph/loader 都是
+        // width-width,height-height，实例 28x24 时不能整体缩放。
+        for (const pair of (rel.attrs.sidePair ?? '').split(',')) {
+          const [side, target] = pair.split('-')
+          if (side === 'width' && target === 'width') w = baseW + (tw - cw)
+          else if (side === 'height' && target === 'height') h = baseH + (th - ch)
+          // right-bottom 的语义是「与父容器右/下边缘的距离保持不变」：
+          // 原边距 = cw - ox - ow，新坐标 = tw - ow - 原边距 = tw - cw + ox。
+          else if (side === 'right' && target === 'right') x = tw - cw + ox
+          else if (side === 'bottom' && target === 'bottom') y = th - ch + oy
+          else if (side === 'center' && target === 'center') x += (tw - cw) / 2
+          else if (side === 'middle' && target === 'middle') y += (th - ch) / 2
+        }
+        continue
+      }
+      // 兄弟 relation：目标元素尺寸变化时，按同样的增量调整本元素的边。
+      // RelationLabel 的 percent/graph 都是 target=title、width-width。
+      const targetEl = byId.get(relTarget)
+      if (!targetEl) continue
+      const [t0w, t0h] = size(targetEl.attrs.size)
+      const targetNat = targetEl.attrs.id ? natById.get(targetEl.attrs.id) : undefined
+      const twNow = targetNat ? targetNat.w : t0w
+      const thNow = targetNat ? targetNat.h : t0h
       for (const pair of (rel.attrs.sidePair ?? '').split(',')) {
         const [side, target] = pair.split('-')
-        if (side === 'width' && target === 'width') w = ow + (tw - cw)
-        else if (side === 'height' && target === 'height') h = oh + (th - ch)
-        // right-bottom 的语义是「与父容器右/下边缘的距离保持不变」：
-        // 原边距 = cw - ox - ow，新坐标 = tw - ow - 原边距 = tw - cw + ox。
-        else if (side === 'right' && target === 'right') x = tw - cw + ox
-        else if (side === 'bottom' && target === 'bottom') y = th - ch + oy
-        else if (side === 'center' && target === 'center') x += (tw - cw) / 2
-        else if (side === 'middle' && target === 'middle') y += (th - ch) / 2
+        if (side === 'width' && target === 'width') w += twNow - t0w
+        else if (side === 'height' && target === 'height') h += thNow - t0h
+        else if (side === 'right' && target === 'right') x += twNow - t0w
+        else if (side === 'bottom' && target === 'bottom') y += thNow - t0h
       }
     }
     // gearIcon 的当前页值（UserInfo 头像默认页就是 gearIcon 的 default）。
@@ -1112,7 +1268,7 @@ async function drawElement(
           }
         }
       }
-      const items = prepareChild(child, w, h, overrides)
+      const items = await prepareChild(child, w, h, overrides, ext)
       // 滚动容器：内容按实例矩形裁剪，画完再补右侧滚动条。
       const scrollRoot = rootBg?.overflow === 'scroll'
       if (scrollRoot) {
@@ -1399,7 +1555,7 @@ async function renderOnce() {
   missing.value = 0
   // 根组件也用 prepareChild：根层元素同样可能带扩展实例（如 FrameValuePropsPanel
   // 里 NumericInput 上的 <Label title="100000"/>），扩展属性要作用到子组件的 text。
-  const rootItems = prepareChild(props.comp, cw, ch)
+  const rootItems = await prepareChild(props.comp, cw, ch, undefined, null)
   for (const item of rootItems) {
     if (seq !== renderSeq) {
       ctx.restore()

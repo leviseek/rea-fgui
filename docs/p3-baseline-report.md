@@ -534,3 +534,36 @@ atlas 覆盖矩阵待补项，不是本次回归。
 383 个像素/0.040%：toolbar 图标边缘 AA（x 272–851 共 10 余处，单处 ≤90 px）与
 UserInfo 头像圆环亚像素（1–2 灰阶）。都不再是语义错误，留作已知亚像素残差。
 
+## 二十一、扩样到 30 个组件：通过率与剩余归因（2026-10-24）
+
+6 个基准只覆盖最简单的渲染路径，不能代表 `list`/`loader`/`richtext`/多控制器/深嵌套。
+`scripts/pick_components.mjs` 从工程 291 个组件按 8 个结构桶各抽 4 个（seed 固定），
+由官方编辑器一次抓图、viewer 抓图后用 `imgdiff --capture-straight` 对照，得到：
+
+| 阈值 | 通过 | 通过率 |
+| --- | --- | --- |
+| 0.5% | 7 / 30 | 23.333% |
+| 1.0% | 10 / 30 | 33.333% |
+
+完整逐项表、桶覆盖、最差 10 与复现命令见 [p3-sweep-report.md](p3-sweep-report.md)。
+本轮为扩样顺带修的五处（都已在 `Stage.vue` / `guide_check.py` 落地）：
+
+1. **group 可见性**：成员引用可能是组 id（`n147_lry0`）而不是组名，组还可嵌套；
+   `computeGearHidden` 用 `name/id/attrs.id` 三键匹配 + 父组隐藏向子组不动点传播；
+2. **根层统一 `prepareChild`**：根组件自身的扩展实例（如 NumericInput 的 `<Label title>`）、
+   实例 controller 覆盖与关系布局不再被绕过；
+3. **缺 `autoSize` 的旧文本框**：官方编辑器打开时会按文本自动尺寸（`textW×textH`）重设，
+   仅内存态；复刻后 TextButton 22.865% → **0.000%**（居中 pen 5→4），全工程 65 个非空旧文本框受益；
+4. **实例扩展覆盖嵌套组件默认扩展**：`name=title/icon` 的子对象优先用外层扩展，
+   RelationTypePopup 9.453% → 5.418%（标题恢复，剩余是兄弟 target 关系）；
+5. **多行文本**：按 `\n` 分行、`lineH` 步进、`vOff` 用整体高度、逐行按 align 调整 pen；
+   CreateScrollBarDialog 的 6 行说明文字恢复。
+
+同时修掉 `guide_check` 的误报：10px 帮助文本的 `lineH=12` 会让字形笔画列呈「12px 周期」，
+旧判据把它当编辑器虚线；现在额外要求 on 段颜色/alpha 恒定（1px overlay 才满足），
+`refs/official` 28 张与 `refs/sweep/ref` 30 张参考图均 0 条导引。
+
+剩余失败集中在能力缺口而非排版：`list`/`loader`/`richtext`/`movieclips` 及 items 模板
+（15 项的首要标签）、兄弟 target 关系（RelationTypePopup 系列）、10/20/32 glyph atlas
+（S10/S20/S32 回退 1.9%/2.6%/3.4%）、九宫/图标 1px 细节。
+

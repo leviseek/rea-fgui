@@ -1,0 +1,633 @@
+//! 工程 XML → 发布包模型（容器层）。
+//!
+//! 只负责"容器"：头部 id/name、依赖、资源项的 id/名称/路径/尺寸/缩放方式/
+//! 导出位/扩展类型/高清变体、图集项、图集切片，以及官方那套排序规则。
+//!
+//! **不负责**构造二进制（component 的 `rawData`）与图集装箱——这两块是发布
+//! 写入剩余的两大缺口，见 `docs/publish-write.md`。为了让"容器是否来自 XML"
+//! 可独立验证，本模块支持从一份已发布文件里借用图集布局（[`Layout`]）和构造
+//! 数据（[`Constructs`]）。
+//!
+//! 规则来源（逐条对着官方发布器核对过）：
+//!
+//! * 排序：`exported` 升序（未导出在前）→ 类型名字符串升序
+//!   （`component` < `font` < `image` < `misc` < `movieclip` < `sound`）→ id 升序。
+//! * 名称：去掉扩展名（`ComboBoxItem.xml` → `ComboBoxItem`，
+//!   `button_light.png` → `button_light`）。
+//! * 图集项永远追加在资源项之后：`id=atlas0`、name/path 为空、`file=atlas0.png`、
+//!   `exported=false`、尺寸=图集尺寸。
+//! * 依赖来自 `ui://<8 位包 id><资源 id>` 形式的跨包引用，按发现顺序去重。
+//! * 未被任何组件引用、也没标 `exported`、又不是某个已发布图片高清变体的图片
+//!   不进入发布（Basic 的 `a9.png` / `cursor_default.png` 就是这样被剔除的）。
+
+use crate::decode::{Dependency, Item, Package, Scale, Sprite};
+use crate::{type_name, Error};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::{Path, PathBuf};
+
+/// 从一份已发布文件借用的图集布局：图集项（尺寸）与切片矩形都由官方装箱
+/// 算法决定，本模块暂不实现装箱，做对照实验时直接借。
+pub struct Layout {
+    pub atlases: Vec<Item>,
+    pub sprites: Vec<Sprite>,
+}
+
+impl Layout {
+    pub fn from_package(pkg: &Package) -> Self {
+        Layout { atlases: pkg.atlases().cloned().collect(), sprites: pkg.sprites.clone() }
+    }
+}
+
+/// 构造数据（`component`/`movieclip`/`font` 的 rawData）+ 字符串表。
+/// 只用于对照实验：证明"除了构造块，容器完全来自 XML"。
+pub struct Constructs {
+    by_id: std::collections::HashMap<String, Vec<u8>>,
+    pub s_indices: Vec<u16>,
+    pub strings: Vec<String>,
+    pub block_offsets: Vec<u32>,
+}
+
+impl Constructs {
+    pub fn from_package(pkg: &Package) -> Self {
+        let by_id = pkg
+            .items
+            .iter()
+            .filter_map(|i| i.id.clone().map(|id| (id, i.raw_data.clone())))
+            .collect();
+        Constructs {
+            by_id,
+            s_indices: pkg.s_indices.clone(),
+            strings: pkg.strings.clone(),
+            block_offsets: pkg.block_offsets.clone(),
+        }
+    }
+}
+
+/// 构建选项。
+pub struct Options<'a> {
+    /// 工程根目录（含 `assets/` `settings/`）
+    pub project: &'a Path,
+    /// 包目录名，如 `Basic`（对应 `assets/Basic`）
+    pub package: &'a str,
+    /// 借用图集布局
+    pub layout: Option<&'a Layout>,
+    /// 借用构造数据
+    pub constructs: Option<&'a Constructs>,
+    /// 强制排除的资源 id（对齐历史发布快照用）
+    pub exclude: &'a HashSet<String>,
+}
+
+/// 官方 `EDITOR_TYPE_STRING`：排序用的类型名字符串。
+fn sort_key_of(t: u8) -> &'static str {
+    match t {
+        0 => "image",
+        1 => "movieclip",
+        2 => "sound",
+        3 => "component",
+        5 => "font",
+        7 => "misc",
+        9 => "spine",
+        10 => "dragonbones",
+        _ => "unknown",
+    }
+}
+
+fn type_id_of(kind: &str) -> Option<u8> {
+    Some(match kind {
+        "image" => 0,
+        "movieclip" => 1,
+        "sound" => 2,
+        "component" => 3,
+        "atlas" => 4,
+        "font" => 5,
+        "swf" => 6,
+        "misc" => 7,
+        "spine" => 9,
+        "dragonbones" => 10,
+        _ => return None,
+    })
+}
+
+/// 去掉扩展名（官方发布的名字不带扩展名）。
+fn stem(name: &str) -> &str {
+    match name.rfind('.') {
+        Some(i) if i > 0 => &name[..i],
+        _ => name,
+    }
+}
+
+fn ext_of(name: &str) -> &str {
+    match name.rfind('.') {
+        Some(i) if i > 0 => &name[i + 1..],
+        _ => "",
+    }
+}
+
+fn read_text(path: &Path) -> Result<String, Error> {
+    std::fs::read_to_string(path).map_err(|e| Error::Io(format!("读 {} 失败：{e}", path.display())))
+}
+
+/// 资源实体文件绝对路径：`<project>/assets/<pkg>/<path>/<name>`。
+fn res_path(pkg_dir: &Path, r: &fgui_model::ResourceInfo) -> PathBuf {
+    pkg_dir.join(r.path.trim_start_matches('/')).join(&r.name)
+}
+
+/// 收集一个包里所有 XML 的文本（含 package.xml）。
+fn walk_xml(dir: &Path) -> Result<Vec<String>, Error> {
+    let mut out = Vec::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        let rd = std::fs::read_dir(&d).map_err(|e| Error::Io(format!("读目录 {} 失败：{e}", d.display())))?;
+        for ent in rd.flatten() {
+            let p = ent.path();
+            if p.is_dir() {
+                stack.push(p);
+            } else if p.extension().and_then(|s| s.to_str()) == Some("xml") {
+                if let Ok(t) = read_text(&p) {
+                    out.push(t);
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// 图片尺寸：PNG 读 IHDR；SVG/JPG 用 package.xml 记录的 width/height。
+fn image_size(path: &Path, name: &str, w: Option<i32>, h: Option<i32>) -> Result<(i32, i32), Error> {
+    match ext_of(name).to_ascii_lowercase().as_str() {
+        "png" => {
+            let (pw, ph) = crate::png_size(path)?;
+            Ok((pw as i32, ph as i32))
+        }
+        "svg" | "jpg" | "jpeg" => match (w, h) {
+            (Some(w), Some(h)) => Ok((w, h)),
+            _ => Err(Error::Unsupported(format!(
+                "{} 没有固有像素尺寸，package.xml 也没记录 width/height",
+                path.display()
+            ))),
+        },
+        other => Err(Error::Unsupported(format!("图片格式 .{other}（{}）", path.display()))),
+    }
+}
+
+/// package.xml 里 9 宫格图片的 `gridTile` 属性（= 发布格式的 `tileGridIndice`）。
+fn package_grid_tiles(pkg_dir: &Path) -> Result<std::collections::HashMap<String, i32>, Error> {
+    let text = read_text(&pkg_dir.join("package.xml"))?;
+    let doc = fgui_xml::parse(&text).map_err(|e| Error::Format(format!("package.xml：{e}")))?;
+    let mut out = HashMap::new();
+    for res in doc.root.elems().flat_map(|e| e.elems()) {
+        if let (Some(id), Some(t)) = (res.attr("id"), res.attr("gridTile")) {
+            if let Ok(v) = t.trim().parse::<i32>() {
+                out.insert(id.to_string(), v);
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// 大端最小读取器（解析 .jta 用）。
+struct Be<'a> {
+    d: &'a [u8],
+    p: usize,
+}
+
+impl<'a> Be<'a> {
+    fn new(d: &'a [u8]) -> Self {
+        Be { d, p: 0 }
+    }
+    fn take(&mut self, n: usize) -> Result<&'a [u8], Error> {
+        let end = self.p + n;
+        let s = self
+            .d
+            .get(self.p..end)
+            .ok_or_else(|| Error::Format(".jta 截断".into()))?;
+        self.p = end;
+        Ok(s)
+    }
+    fn u8(&mut self) -> Result<u8, Error> {
+        Ok(self.take(1)?[0])
+    }
+    fn i8(&mut self) -> Result<i8, Error> {
+        Ok(self.u8()? as i8)
+    }
+    fn u16(&mut self) -> Result<u16, Error> {
+        let b = self.take(2)?;
+        Ok(u16::from_be_bytes([b[0], b[1]]))
+    }
+    fn i16(&mut self) -> Result<i16, Error> {
+        Ok(self.u16()? as i16)
+    }
+    fn i32(&mut self) -> Result<i32, Error> {
+        let b = self.take(4)?;
+        Ok(i32::from_be_bytes([b[0], b[1], b[2], b[3]]))
+    }
+}
+
+/// movieclip 的 `.jta`：边界尺寸（官方 item 的 width/height 就是它）。
+///
+/// 布局见 OpenFairyGUI `parseJta`：`u16 markLen + "yytou" + i32 version + i8 fps
+/// + skip3 + (v>=102: skip4 + u16 w + u16 h) + u8 speed + u8 repeatDelay
+/// + i8 swing + i16 frameCount + frames[i16 delay, x, y, w, h, texIdx]
+/// + i16 texCount + tex[i32 len + bytes] + (v101: skip4 + u16 w + u16 h)`。
+fn movieclip_size(path: &Path) -> Result<(i32, i32), Error> {
+    let data = std::fs::read(path).map_err(|e| Error::Io(format!("读 {} 失败：{e}", path.display())))?;
+    let mut c = Be::new(&data);
+    let mark_len = c.u16()? as usize;
+    let mark = c.take(mark_len)?;
+    if mark != b"yytou" {
+        return Err(Error::Format(format!("{} 不是 .jta（mark 不符）", path.display())));
+    }
+    let version = c.i32()?;
+    if !(100..=102).contains(&version) {
+        return Err(Error::Unsupported(format!(".jta version {version}")));
+    }
+    let _fps = c.i8()?;
+    c.take(3)?;
+    let mut w = 0i32;
+    let mut h = 0i32;
+    if version >= 102 {
+        c.take(4)?;
+        w = c.u16()? as i32;
+        h = c.u16()? as i32;
+    }
+    let _speed = c.u8()?;
+    let _repeat_delay = c.u8()?;
+    let _swing = c.i8()?;
+    let frame_count = c.i16()?.max(0);
+    let mut min_x = i32::MAX;
+    let mut min_y = i32::MAX;
+    let mut max_x = 0i32;
+    let mut max_y = 0i32;
+    for _ in 0..frame_count {
+        let _delay = c.i16()?;
+        let x = c.i16()? as i32;
+        let y = c.i16()? as i32;
+        let fw = c.i16()? as i32;
+        let fh = c.i16()? as i32;
+        let _tex = c.i16()?;
+        if fw > 0 && fh > 0 {
+            min_x = min_x.min(x);
+            min_y = min_y.min(y);
+            max_x = max_x.max(x + fw);
+            max_y = max_y.max(y + fh);
+        }
+    }
+    let tex_count = c.i16()?.max(0);
+    for _ in 0..tex_count {
+        let n = c.i32()?.max(0) as usize;
+        c.take(n)?;
+    }
+    match version {
+        101 => {
+            c.take(4)?;
+            w = c.u16()? as i32;
+            h = c.u16()? as i32;
+        }
+        100 => {
+            if min_x != i32::MAX {
+                w = max_x - min_x.min(0);
+                h = max_y - min_y.min(0);
+            }
+        }
+        _ => {}
+    }
+    Ok((w, h))
+}
+
+/// 组件尺寸与扩展类型：读组件 XML 根元素的 `size` / `extention`。
+fn component_meta(path: &Path) -> Result<(i32, i32, u8), Error> {
+    let text = read_text(path)?;
+    let doc = fgui_xml::parse(&text).map_err(|e| Error::Format(format!("{}：{e}", path.display())))?;
+    let (w, h) = match doc.root.attr("size") {
+        Some(s) => {
+            let mut it = s.split(',');
+            let w = it.next().and_then(|v| v.trim().parse::<i32>().ok()).unwrap_or(0);
+            let h = it.next().and_then(|v| v.trim().parse::<i32>().ok()).unwrap_or(0);
+            (w, h)
+        }
+        None => (0, 0),
+    };
+    let ext = match doc.root.attr("extention") {
+        Some("Label") => 11,
+        Some("Button") => 12,
+        Some("ComboBox") => 13,
+        Some("ProgressBar") => 14,
+        Some("Slider") => 15,
+        Some("ScrollBar") => 16,
+        _ => 0,
+    };
+    Ok((w, h, ext))
+}
+
+/// 从工程 XML 构建发布包模型。
+pub fn build(opts: &Options<'_>) -> Result<Package, Error> {
+    let proj = fgui_model::Project::open(opts.project)
+        .map_err(|e| Error::Format(format!("打开工程 {} 失败：{e}", opts.project.display())))?;
+
+    let idx = proj
+        .packages
+        .iter()
+        .position(|p| {
+            let dir = PathBuf::from(&p.info.dir);
+            let base = dir.file_name().and_then(|s| s.to_str()).unwrap_or("");
+            base == opts.package || p.info.dir == opts.package || p.info.dir.ends_with(&format!("/{}", opts.package))
+        })
+        .ok_or_else(|| Error::Format(format!("工程里找不到包 {}", opts.package)))?;
+    let pkg_id = proj.packages[idx].info.id.clone();
+    let pkg_name = proj.packages[idx].info.dir.clone();
+    // `PackageInfo::dir` 只是目录名，实体文件在 `<project>/assets/<dir>/...`
+    let pkg_dir = opts.project.join("assets").join(&pkg_name);
+    let pkg_id_to_name: std::collections::HashMap<String, String> =
+        proj.packages.iter().map(|p| (p.info.id.clone(), p.info.dir.clone())).collect();
+    let pkg = proj.packages.into_iter().nth(idx).expect("index checked");
+
+    // 1. 扫描所有 XML：src / fileName / ui:// 引用，以及跨包依赖。
+    let texts = walk_xml(&pkg_dir)?;
+    let mut referenced: HashSet<String> = HashSet::new();
+    let mut dep_ids: Vec<String> = Vec::new();
+    for text in &texts {
+        for cap in ["src=\"", "fileName=\""] {
+            let mut rest = text.as_str();
+            while let Some(i) = rest.find(cap) {
+                let after = &rest[i + cap.len()..];
+                if let Some(j) = after.find('"') {
+                    let v = &after[..j];
+                    referenced.insert(v.to_string());
+                    if let Some(base) = v.rsplit('/').next() {
+                        referenced.insert(base.to_string());
+                    }
+                }
+                rest = after;
+            }
+        }
+        let mut rest = text.as_str();
+        while let Some(i) = rest.find("ui://") {
+            let after = &rest[i + 5..];
+            if after.len() >= 8 {
+                let (pid, tail) = after.split_at(8);
+                // 资源 id 只含字母数字，URL 后面可能紧跟引号/空白
+                let item: String = tail.chars().take_while(|c| c.is_ascii_alphanumeric()).collect();
+                if pid == pkg_id {
+                    if !item.is_empty() {
+                        referenced.insert(item);
+                    }
+                } else {
+                    dep_ids.push(pid.to_string());
+                }
+            }
+            rest = after;
+        }
+    }
+
+    // 2. 依赖（顺序 = 首次出现）
+    let mut deps: Vec<Dependency> = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
+    for id in dep_ids {
+        if !seen.insert(id.clone()) {
+            continue;
+        }
+        let name = pkg_id_to_name.get(&id).cloned().unwrap_or_default();
+        deps.push(Dependency { id: Some(id), name: Some(name) });
+    }
+
+    // 3. 发布集合。
+    //    实测（Basic 76/89 → 76/87；Builder 211/361 → 206/361）：
+    //    **所有类型统一按"被引用 / exported"筛选**，再加已发布图片的高清变体。
+    //    Basic 被剔除的只有 a9.png、cursor_default.png；Builder 被剔除的是 5 个
+    //    没人引用的组件（EditingVerticesBar、LangSetting_item、MultiObjectSelectPanel、
+    //    ControllerPanel_test、PopupMenuButton）。
+    let mut keep: HashSet<String> = HashSet::new();
+    for r in &pkg.info.resources {
+        if opts.exclude.contains(&r.id) {
+            continue;
+        }
+        if r.exported
+            || referenced.contains(&r.name)
+            || referenced.contains(stem(&r.name))
+            || referenced.contains(&r.id)
+        {
+            keep.insert(r.id.clone());
+        }
+    }
+    // 3.1 高清变体：`@2x/@3x/@4x/@5x` 是独立资源（可能是同 path 下的 png，而基数是 svg），
+    //     基资源进入发布集合时，其变体一并进入。
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for r in &pkg.info.resources {
+            if keep.contains(&r.id) {
+                continue;
+            }
+            let s = stem(&r.name);
+            let Some(at) = s.rfind('@') else { continue };
+            if !matches!(&s[at + 1..], "2x" | "3x" | "4x" | "5x") {
+                continue;
+            }
+            let base_stem = &s[..at];
+            if pkg.info.resources.iter().any(|x| x.path == r.path && stem(&x.name) == base_stem && keep.contains(&x.id)) {
+                keep.insert(r.id.clone());
+                changed = true;
+            }
+        }
+    }
+
+    // 4. 资源项
+    let grid_tiles = package_grid_tiles(&pkg_dir)?;
+    let mut items: Vec<Item> = Vec::new();
+    for r in &pkg.info.resources {
+        if !keep.contains(&r.id) {
+            continue;
+        }
+        let Some(tid) = type_id_of(&r.kind) else {
+            return Err(Error::Unsupported(format!("资源类型 {}", r.kind)));
+        };
+        let mut it = Item::new(tid);
+        it.id = Some(r.id.clone());
+        it.name = Some(stem(&r.name).to_string());
+        it.path = Some(r.path.clone());
+        it.exported = r.exported;
+        match tid {
+            0 => {
+                let (w, h) = image_size(&res_path(&pkg_dir, r), &r.name, r.width, r.height)?;
+                it.width = w;
+                it.height = h;
+                it.scale = match r.scale.as_deref() {
+                    Some("9grid") => Scale::Grid {
+                        rect: r.scale9.unwrap_or([0; 4]),
+                        tile: grid_tiles.get(&r.id).copied().unwrap_or(0),
+                    },
+                    Some("tile") => Scale::Tile,
+                    _ => Scale::None,
+                };
+                it.smoothing = true;
+            }
+            1 => {
+                let (w, h) = movieclip_size(&res_path(&pkg_dir, r))?;
+                it.width = w;
+                it.height = h;
+                it.smoothing = true;
+            }
+            3 => {
+                let (w, h, ext) = component_meta(&res_path(&pkg_dir, r))?;
+                it.width = w;
+                it.height = h;
+                it.extension = ext;
+            }
+            _ => {
+                it.width = r.width.unwrap_or(0);
+                it.height = r.height.unwrap_or(0);
+            }
+        }
+        items.push(it);
+    }
+
+    // 5. 官方排序：exported 升序 → 类型名升序 → id 升序
+    items.sort_by(|a, b| {
+        a.exported
+            .cmp(&b.exported)
+            .then_with(|| sort_key_of(a.type_id).cmp(sort_key_of(b.type_id)))
+            .then_with(|| a.id.as_deref().unwrap_or("").cmp(b.id.as_deref().unwrap_or("")))
+    });
+
+    // 6. 高清变体交叉引用（按 (path, 去扩展名) 匹配；官方只列实际存在的变体，空档跳过）
+    let mut by_key: std::collections::HashMap<(String, String), String> = std::collections::HashMap::new();
+    for r in &pkg.info.resources {
+        by_key.insert((r.path.clone(), stem(&r.name).to_string()), r.id.clone());
+    }
+    for it in items.iter_mut() {
+        let path = it.path.clone().unwrap_or_default();
+        let name = it.name.clone().unwrap_or_default();
+        if name.contains('@') {
+            continue;
+        }
+        // 官方是**位置化**数组：[@2x, @3x, @4x, @5x] 缺档写 null，尾部空档截断
+        let mut highs: Vec<Option<String>> = ["@2x", "@3x", "@4x", "@5x"]
+            .iter()
+            .map(|sfx| by_key.get(&(path.clone(), format!("{name}{sfx}"))).cloned())
+            .collect();
+        while highs.last().map(|x| x.is_none()).unwrap_or(false) {
+            highs.pop();
+        }
+        it.high_res = highs;
+    }
+
+    // 7. 图集项（追加在最后）
+    if let Some(layout) = opts.layout {
+        items.extend(layout.atlases.iter().cloned());
+    } else if items.iter().any(|i| i.type_id == 0) {
+        return Err(Error::Unsupported(
+            "有图片资源但没有图集布局：用 --layout <已发布文件> 提供图集尺寸/切片".into(),
+        ));
+    }
+
+    // 8. 构造数据（可选）
+    //    只借 rawData 与字符串表下标：块偏移/nextRel/计数一律由编码器重算，
+    //    所以"字节一致"不是把基线偏移抄回去的假象。
+    let mut s_indices = Vec::new();
+    let mut strings = Vec::new();
+    if let Some(c) = opts.constructs {
+        for it in items.iter_mut() {
+            let id = it.id.clone().unwrap_or_default();
+            if let Some(raw) = c.by_id.get(&id) {
+                if !raw.is_empty() {
+                    it.raw_data = raw.clone();
+                }
+            }
+        }
+        s_indices = c.s_indices.clone();
+        strings = c.strings.clone();
+    }
+
+    Ok(Package {
+        version: 7,
+        compressed: false,
+        id: pkg_id,
+        name: pkg_name,
+        reserved: vec![0u8; 20],
+        use_short_offsets: false,
+        seg_count: 6,
+        block_offsets: vec![0u32; 6],
+        dependencies: deps,
+        branches: Vec::new(),
+        items,
+        sprites: opts.layout.map(|l| l.sprites.clone()).unwrap_or_default(),
+        strings,
+        custom_strings: Vec::new(),
+        hit_test_raw: None,
+        s_indices,
+        marks: Vec::new(),
+    })
+}
+
+/// 字段级对照：把"XML 构建的模型"和"官方发布产物"逐字段比较。
+#[derive(Default)]
+pub struct FieldDiff {
+    pub rows: Vec<String>,
+    pub mismatches: usize,
+}
+
+impl FieldDiff {
+    fn check<T: PartialEq + std::fmt::Debug>(&mut self, what: &str, a: &T, b: &T) {
+        if a != b {
+            self.mismatches += 1;
+            if self.rows.len() < 40 {
+                self.rows.push(format!("{what}: 构建={a:?} 官方={b:?}"));
+            }
+        }
+    }
+}
+
+pub fn compare(ours: &Package, official: &Package) -> FieldDiff {
+    let mut d = FieldDiff::default();
+    d.check("header.version", &ours.version, &official.version);
+    d.check("header.id", &ours.id, &official.id);
+    d.check("header.name", &ours.name, &official.name);
+    d.check("header.segCount", &ours.seg_count, &official.seg_count);
+    d.check(
+        "dependencies",
+        &ours.dependencies.iter().map(|x| (x.id.clone(), x.name.clone())).collect::<Vec<_>>(),
+        &official.dependencies.iter().map(|x| (x.id.clone(), x.name.clone())).collect::<Vec<_>>(),
+    );
+    d.check("items.len", &ours.items.len(), &official.items.len());
+    d.check("sprites.len", &ours.sprites.len(), &official.sprites.len());
+    for (i, (a, b)) in ours.items.iter().zip(official.items.iter()).enumerate() {
+        let tag = format!("items[{i}] {}", type_name(b.type_id));
+        d.check(&tag, &(a.type_id, a.id.clone()), &(b.type_id, b.id.clone()));
+        d.check(&format!("{tag}.name"), &a.name, &b.name);
+        d.check(&format!("{tag}.path"), &a.path, &b.path);
+        d.check(&format!("{tag}.file"), &a.file, &b.file);
+        d.check(&format!("{tag}.exported"), &a.exported, &b.exported);
+        d.check(&format!("{tag}.width"), &a.width, &b.width);
+        d.check(&format!("{tag}.height"), &a.height, &b.height);
+        if b.type_id == 0 {
+            d.check(&format!("{tag}.scale"), &a.scale, &b.scale);
+            d.check(&format!("{tag}.smoothing"), &a.smoothing, &b.smoothing);
+        }
+        if b.type_id == 1 {
+            d.check(&format!("{tag}.smoothing"), &a.smoothing, &b.smoothing);
+        }
+        if b.type_id == 3 {
+            d.check(&format!("{tag}.extension"), &a.extension, &b.extension);
+            d.check(&format!("{tag}.rawData.len"), &a.raw_data.len(), &b.raw_data.len());
+        }
+        d.check(&format!("{tag}.branch"), &a.branch, &b.branch);
+        d.check(&format!("{tag}.highRes"), &a.high_res, &b.high_res);
+    }
+    for (i, (a, b)) in ours.sprites.iter().zip(official.sprites.iter()).enumerate() {
+        let tag = format!("sprites[{i}]");
+        d.check(&tag, &(a.sprite_id.clone(), a.atlas_id.clone()), &(b.sprite_id.clone(), b.atlas_id.clone()));
+        d.check(&format!("{tag}.rect"), &a.rect, &b.rect);
+        d.check(&format!("{tag}.rotated"), &a.rotated, &b.rotated);
+        d.check(&format!("{tag}.offset"), &a.offset, &b.offset);
+    }
+    d
+}
+
+/// 按类型计数。
+pub fn type_counts(pkg: &Package) -> BTreeMap<&'static str, usize> {
+    let mut m = BTreeMap::new();
+    for i in &pkg.items {
+        *m.entry(type_name(i.type_id)).or_insert(0) += 1;
+    }
+    m
+}

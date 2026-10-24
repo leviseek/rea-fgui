@@ -206,18 +206,25 @@ Button 一度在旧 oracle 下显示 3.671%，那是把 `coverage²` 的 alpha �
 
 ## 生产化还差什么
 
-1. **全字符集**：`collect_charset.mjs` 已按工程实际 `text=` 属性提取（当前 485 字，烘 484）；
-   还要按字体/字号/粗体组合分别生成，并处理空格/控制符。
+1. **全字符集**：`collect_charset.mjs` 默认按 `text=` + 扩展 `title=` 提取（基线 604 字，
+   title-only 约 120）；当前烘焙仍用旧的 485 字 text-only 口径，覆盖率 484/604 = 80.13%。
+   还要按字体/字号/粗体组合分别生成，并处理空格/控制符（空格当前被网格过滤）。
 2. **字重/斜体/字体族**：bold 已覆盖 12/16 并验证 0.000%；还需 italic、不同 font family、
    多字重（Light/Medium/Bold）以及 atlas 键扩展。
 3. **多行/富文本**：颜色 tint 已完成；多行要按每行 pen 贴图，富文本要拆 run。
+   当前 viewer 把 `\n` 换成空格后单行绘制，多行本身仍是未覆盖项。
 4. **构建流程**：字符网格已自动化（每个字号一张 Grid）；还需把字符集选择、校验、
    atlas 发布接入构建，避免手动打开编辑器。
-5. **字体许可**：随包分发烘焙字模前确认字体 license 允许位图嵌入。
-6. **atlas 加载**：生产要走工程资源/HTTP，不能手动拷 `dist`；加缓存与缺字回退。
+5. **字体许可**：随包分发烘焙字模前确认字体 license 允许位图嵌入（字模来自 Microsoft YaHei，
+   详见 `docs/p3-atlas-production.md` 第 5 节）。
+6. **atlas 加载**：生产要走工程资源/HTTP，不能手动拷 `dist`；加缓存与缺字回退
+   （fallback 计数已落在 viewer 的 canvas dataset 与 `scripts/atlas_coverage.mjs`）。
 
 ## 结论
 
 - “完全一致”是硬指标时，**官方 glyph atlas 是可行路线**，而且已经用 5 个对齐变体验证到 0.000%；
 - 不需要先重写 Rust + WebGPU；Canvas 贴图就能逐像素一致；
 - 下一步优先做**全字符集/多字号的烘焙自动化**，而不是渲染器重写。
+
+> 生产化清单（覆盖矩阵、缺档比例、回退计数、字体许可、补齐工作项）见
+> [`docs/p3-atlas-production.md`](p3-atlas-production.md)。

@@ -1,0 +1,245 @@
+# 发布写入：`*_fui.bytes` 二进制格式与实现进度
+
+> 目标：把 FairyGUI 工程（`assets/<Pkg>/package.xml` + 组件 XML）序列化成官方发布的
+> `Basic_fui.bytes` / `Builder_fui.bytes`，做 **byte 级**对照。
+>
+> 结论（2026-10）：**容器层已 100% 攻破**。两个真实包都能从 XML 重新构建出
+> **逐字节一致**的文件（52516 B / 337755 B），块偏移、`nextRel`、计数全部由代码重算。
+> 仍缺两块：**组件等资源的构造序列化（rawData）** 与 **图集装箱 + PNG 编码**；
+> 对照实验里这两块借用了官方产物，借用的边界在 §5 写清楚。
+
+## 复现命令
+
+```powershell
+cd D:\ai-work\rea
+
+# 1) 往返：解码 → 编码 → 与自身逐字节比较（容器正确性的最强证明）
+cargo run -p fgui-publish --bin publish-encode -- roundtrip `
+  --in C:\Temp\fgui-baseline2\ui_dist\Basic_fui.bytes
+cargo run -p fgui-publish --bin publish-encode -- roundtrip `
+  --in C:\Temp\fgui-baseline2\ui_dist\Builder_fui.bytes
+
+# 2) 从工程 XML 构建容器，再与官方产物对照（字段级 + 字节级）
+cargo run -p fgui-publish --bin publish-encode -- from-xml `
+  --project D:\git-clone\future_lab\fgui_lab --package Basic `
+  --baseline C:\Temp\fgui-baseline2\ui_dist\Basic_fui.bytes --fill-raw
+cargo run -p fgui-publish --bin publish-encode -- from-xml `
+  --project D:\git-clone\future_lab\fgui_lab --package Builder `
+  --baseline C:\Temp\fgui-baseline2\ui_dist\Builder_fui.bytes --fill-raw
+
+# 3) 结构 dump（无基线也能看）
+cargo run -p fgui-publish --bin publish-dump -- `
+  C:\Temp\fgui-baseline2\ui_dist\Basic_fui.bytes --marks
+```
+
+实测输出：
+
+```
+# 往返（两个包）
+一致率 100.0000% / 0 字节差异
+# from-xml --fill-raw（两个包）
+字段级：全部字段一致
+字节级：一致率 100.0000% / 0 字节差异
+```
+
+## 1. 文件布局
+
+所有整数**大端**。`S` = 字符串表下标（`u16`，`65534`=null、`65533`=空串，否则
+`stringTable[idx]`）。字符串表按**写入过程中首次出现顺序**去重分配，`writeSEx`
+（唯一文本）会强制新增表项，所以表里允许重复条目。
+
+```
+u32   magic "FGUI" (0x46475549)
+i32   version            # 本工程 = 7
+u8    compressed         # 0=不压缩（Basic/Builder 都是 0）；1=indexTable 起 raw deflate
+utf   packageId          # u16 len + utf8，如 "nk9ejx23"，**不进字符串表**
+utf   packageName        # 如 "Basic"，**不进字符串表**
+u8[20] reserved          # 全 0
+-- indexTablePos: 此后为"体"，压缩只压这一段 --
+u8    segCount           # 恒 6
+u8    useShortOffsets    # 0=u32 偏移，1=u16
+u32   offsets[segCount]  # 相对 indexTablePos；0 = 该块不存在
+block0 依赖
+block1 资源项
+block2 图集切片
+block3 像素命中（raycast，通常缺省）
+block4 字符串表
+block5 长字符串覆盖表（通常缺省）
+```
+
+`block0`：`i16 cnt` + `cnt × (S id, S name)`；`version>=2` 再 `i16 branchCnt` +
+`branchCnt × S`。
+
+`block1`：`i16 cnt` + 每项 `[i32 nextRel][body]`，`nextRel = body.len()`，
+读完 `nextRel` 后 `pos = pos + nextRel`（**不是**含 4 字节自身的长度）。
+body：
+
+| 字段 | 类型 |
+|---|---|
+| type | u8（0 image / 1 movieclip / 2 sound / 3 component / 4 atlas / 5 font / 7 misc / 9 spine / 10 dragonbones） |
+| id / name / path / file | S ×4 |
+| exported | u8 |
+| width / height | i32 / i32 |
+| image 专属 | u8 scaleOption：0=无；1=`i32 sx,sy,sw,sh` + `i32 tileGridIndice`；2=tile；再 `u8 smoothing` |
+| movieclip 专属 | `u8 smoothing` + buffer(`_encodeMovieClipFrames`) |
+| font 专属 | buffer(`_encodeFontGlyphs`) |
+| component 专属 | `u8 extension`（ObjectType：Label 11 / Button 12 / ComboBox 13 / ProgressBar 14 / Slider 15 / ScrollBar 16，0=普通）+ buffer(`encodeComponent`) |
+| spine / dragonbones | `f32 x` + `f32 y` |
+| version>=2 | `S branch` + `u8 branchCnt` + `branchCnt × S` + `u8 highResCnt` + `highResCnt × S` |
+
+`buffer` = `u32 len` + `len` 字节（无嵌套 index table）。
+
+`block2`：`i16 cnt` + 每项 `[u16 nextRel][body]`，`nextRel = body.len()`，body =
+`S itemId` + `S atlasId` + `i32 x,y,w,h` + `u8 rotated` +（ver>=2）`u8 hasOffset` +
+`i32 offsetX,offsetY,originalWidth,originalHeight`。共 40 字节（有 offset）。
+
+`block3`：`i16 cnt` + 每项 `[i32 nextRel][S itemId][i32 0][i32 pixelWidth]
+[u8 scaleDenominator][i32 len][bytes]`（只有部分图片启用像素命中时存在）。
+
+`block4`：`i32 cnt` + `cnt × utf`。
+
+`block5`：`i32 cnt` + `[u16 index][i32 len][bytes]`，用于覆盖 block4 里 >65535
+字节的单条字符串（block4 对应位置写 0 长度占位）。
+
+## 2. 从 XML 到项：官方发布规则（逐条实测）
+
+1. **集合**：`exported` ∪ 被任一 XML 引用（`src="…"` / `fileName="…"` /
+   `ui://<8位包id><itemId>`）∪ 上述图片的 `@2x/@3x/@4x/@5x` 变体。
+   - Basic：76 component + 89 image → 76 + 87（剔除 `a9.png`、`cursor_default.png`）。
+   - Builder：211 component + 361 image → 206 + 361（剔除 5 个没人引用的组件：
+     `EditingVerticesBar`、`LangSetting_item`、`MultiObjectSelectPanel`、
+     `ControllerPanel_test`、`PopupMenuButton`）。
+2. **排序**：`exported` 升序（未导出在前）→ 类型名字符串升序（`component` <
+   `font` < `image` < `misc` < `movieclip` < `sound`）→ `id` 升序。
+3. **名称**：资源名去扩展名（`ComboBoxItem.xml`→`ComboBoxItem`，
+   `button_light@2x.png`→`button_light@2x`）；`path` 原样。
+4. **尺寸**：image = PNG 的 IHDR / SVG 用 package.xml 的 `width,height`；
+   component = 根元素 `size="w,h"`；movieclip = `.jta` 的 bounds（见 §3）。
+5. **九宫**：`scale="9grid"` → `scale9grid` + `gridTile`（= `tileGridIndice`，
+   缺省 0）；`scale="tile"` → scaleOption 2。
+6. **扩展类型**：组件 XML 根元素的 `extention`（官方就是这个拼写）→ ObjectType。
+7. **高清变体**：基项的 `highRes` 是**位置化数组** `[@2x,@3x,@4x,@5x]`，缺档写
+   null，**尾部空档截断**（实测 `[Some(a), None, Some(c)]` 存在）。
+8. **图集项**：追加在所有资源项之后，`id=atlas0`（多图集 `atlas_<hash>`），
+   name/path = null，`file=atlas0.png`（官方 `getRuntimeAtlasFileName` 取 `_atlas`
+   之后部分），`exported=false`，尺寸=图集尺寸。
+9. **依赖**：来自跨包 `ui://` 引用，按首次出现去重；`name` = `assets/<dir>` 目录名。
+10. **切片**：图集内 sprite 顺序 = 图集内顺序，`itemId` 是图片项 id，`atlasId`
+    是图集项 id；9grid 的 `offset` 是原始未裁剪尺寸。
+
+## 3. `.jta`（MovieClip）最小解析
+
+`u16 markLen` + `"yytou"` + `i32 version`（100..102）+ `i8 fps`（0→24）+ skip 3；
+`version>=102`：skip 4 + `u16 boundsW` + `u16 boundsH`；然后 `u8 speed`、
+`u8 repeatDelay`、`i8 swing`、`i16 frameCount`、每帧
+`i16 delay,x,y,w,h,texIdx`、`i16 texCount` + 每纹理 `i32 len + bytes`；
+`version==101` 末尾再 skip 4 + `u16 w` + `u16 h`；`version==100` 用帧包围盒算。
+item 的 width/height 就是这套 bounds。
+
+## 4. 字符串表与 `s_indices`
+
+组件 `rawData` 内部也用 `writeS` 引用**同一张包字符串表**，因此：
+
+* 解码时按读取顺序记录每个 `S` 用到的下标（`Package::s_indices`）；
+* 回写时必须照抄这些下标（`StrTab::preserving`），否则 rawData 内引用错位；
+* 表里存在大量重复条目（Basic 588 条里 5 条重复、Builder 4721 条里 631 条），
+  来自 `writeSEx(noCache)`，所以"字符串→下标"不可逆，必须回写下标。
+
+## 5. 验证结论与"借用边界"
+
+| 实验 | 结果 |
+|---|---|
+| `roundtrip` Basic | 52516 → 52516，**0 差异** |
+| `roundtrip` Builder | 337755 → 337755，**0 差异** |
+| `from-xml --fill-raw` Basic | 字段全一致，字节 **0 差异** |
+| `from-xml --fill-raw` Builder | 字段全一致，字节 **0 差异** |
+
+`--fill-raw` 只借用两样东西：**rawData 字节**（component/movieclip/font 的构造序列化）
+与**字符串表下标/表内容**。以下全部由 XML + 代码算出，不是抄基线：
+
+* 头部 id/name/version、索引表段数、**每个块的偏移**、每块长度；
+* 依赖表、资源项顺序与全部字段（id/name/path/file/exported/宽高/9grid/smoothing/
+  extension/highRes/branch）；
+* 图集项（id/file/尺寸）、切片表（itemId/atlasId/矩形/rotated/offset）；
+* 每项的 `nextRel`、每块计数、字符串表头。
+
+作为额外证明：`from-xml` 里 `block_offsets` 恒写 0（不借基线），编码器自己累积
+偏移；两个包仍然字节一致。
+
+### 字节构成（决定剩余工作的比例）
+
+| 包 | rawData | 字符串表 | 容器骨架 | 合计 |
+|---|---|---|---|---|
+| Basic | 37577（71.6%） | 5985（11.4%，588 条） | 8954（17.0%） | 52516 |
+| Builder | 242127（71.7%） | 63885（18.9%，4721 条） | 31743（9.4%） | 337755 |
+
+"容器骨架"即已验证可独立重建的部分；rawData 占七成，是 6.1 的工作量所在。
+
+## 6. 还缺什么（发布写入剩余工作）
+
+### 6.1 构造序列化（rawData）——工作量最大的缺口
+
+组件 = 8 个 block 的 `encodeComponent`：
+
+```
+u8 8; u8 0; u32 offsets[8]        # 相对本 buffer 起点
+block0 头部: i32 w,h; [hasRestrict: 4×i32]; [hasPivot: f32,f32,u8]; [hasMargin: 4×i32];
+             u8 overflow; [hasClipSoft: i32,i32]
+block1 控制器: i16 cnt; 每控制器 [i16 nextRel][u8 3][u8 1][u16 偏移×3 → 名字/页面/…]
+block2 显示列表
+block3 关系
+block4 高级属性
+block5 过渡
+block6 扩展定义（Label/Button/ComboBox/ProgressBar/Slider/ScrollBar）
+block7 滚动面板（仅 overflow==2）
+```
+
+官方参考实现（只读，勿改）：`C:\Temp\fgui-online\assets\resources\editor\runtime\openfairygui-backend-browser.js`
+
+| 函数 | 行 |
+|---|---|
+| `encodeComponent` | 32395 |
+| `_writeComponentHeader` | 31083 |
+| `_writeControllers` | 31136 |
+| `_writeComponentRelations` / `_writeRelations` | 31207 / 31210 |
+| `_writeAdvancedProps` | 31248 |
+| `_writeExtensionDef` | 31282 |
+| `_writeComponentScrollPane` | 31315 |
+| `_writeTransitions` | 31342 |
+| `_writeDisplayList` | 31744 |
+| `_writeChildSpecific` | 31897 |
+| `_writeChildAfterAdd` | 32099 |
+| `_writeExtensionInstanceData` | 32216 |
+| `_writeScrollPane` / `_writeListItems` / `_writeTreeSettings` | 32301 / 32318 / 32359 |
+
+movieclip：`_encodeMovieClipFrames`（32875）；font：`_encodeFontGlyphs`（32911）。
+
+### 6.2 图集装箱 + PNG 编码
+
+图集尺寸/切片矩形由装箱算法决定（`atlasSetting`: maxSize 2048、pot、paging、
+allowRotation、trimImage）。现阶段 `--layout <已发布文件>` 借布局；要做真发布需要：
+
+1. 解码源 PNG（zlib inflate + 5 种 filter）→ RGBA；
+2. `trimImage` 去透明边（`_trimImage` @33705）、重复填充、允许旋转；
+3. 装箱（FairyGUI 编辑器算法）→ 图集尺寸与每片矩形/offset；
+4. 写回图集 PNG（zlib deflate + filter 0）。
+
+依赖层面只有 `flate2`，PNG 编解码要么手写（可行，见上），要么引入 `png` crate
+（需离线可用性确认）。
+
+### 6.3 未覆盖的类型
+
+`sound`(2)、`misc`(7)、`spine`(9)、`dragonbones`(10)、`font`(5) 已按格式实现字节
+布局（`xmlpkg` 只在遇到未知类型时 `Error::Unsupported`），但没有对应测试样本；
+Basic/Builder 里没有这些类型。
+
+## 7. 剩余风险
+
+* **压缩分支未验证**：官方压缩用 **raw deflate**（`deflateRaw_1`），本实现用的是
+  `flate2` 的 zlib 包装；`compressed=0` 时不影响，开压缩需改。
+* **分支（branch）**：Basic 的 `branchCnt=0`、Builder=2 都能往返；但"从 XML 推导
+  分支列表"还没做（`xmlpkg` 目前写空），开分支发布需补。
+* **像素命中块（block3）**：Basic/Builder 都没有，二进制布局按官方实现写了但无样本。
+* **id 重映射**：官方 `getPublishedItemId` 支持发布时改 id；本实现假定 id 不变。
+* **未使用的旧 API**：`lib.rs::parse` 只投影对照字段，`crates/fgui-publish/src/bin/publish_check.rs`
+  仍依赖它；扩展格式时注意保持兼容。

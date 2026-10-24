@@ -1,9 +1,17 @@
 //! FairyGUI 发布包（`*_fui.bytes`）读取器。
 //!
 //! 格式来自官方运行时 `UIPackage.loadPackage` + `ByteBuffer`（大端、字符串走索引表）。
-//! 这里只解析"对照校验"需要的部分：依赖、资源项、图集切片。
+//! [`parse`] 只投影出"对照校验"需要的字段；需要全字段无损读写时用
+//! [`decode::decode`] + [`encode::encode`]（往返 0 差异）。
 
 use std::fmt;
+
+pub mod decode;
+pub mod diff;
+pub mod encode;
+pub mod xmlpkg;
+
+pub use decode::{Item, Mark, Package, Scale, Sprite};
 
 pub const MAGIC: u32 = 0x4647_5549; // "FGUI"
 
@@ -12,6 +20,8 @@ pub enum Error {
     Io(String),
     Format(String),
     Eof,
+    /// 该能力尚未实现（明确失败，不静默降级）
+    Unsupported(String),
 }
 
 impl fmt::Display for Error {
@@ -20,6 +30,7 @@ impl fmt::Display for Error {
             Error::Io(m) => write!(f, "io: {m}"),
             Error::Format(m) => write!(f, "format: {m}"),
             Error::Eof => write!(f, "unexpected EOF"),
+            Error::Unsupported(m) => write!(f, "unsupported: {m}"),
         }
     }
 }
@@ -60,8 +71,9 @@ pub struct PubItem {
 
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct PubSprite {
-    pub sprite_id: String,
+    /// 切片键：图像项 id，或 movieclip 帧名
     pub item_id: String,
+    /// 所属图集项 id（`atlas0` 等）
     pub atlas_id: String,
     pub rect: [i32; 4],
     pub rotated: bool,
@@ -344,13 +356,14 @@ pub fn parse(bytes: &[u8]) -> Result<PubPackage> {
     }
 
     // 图集切片（块 2）
+    // 每条：u16 nextRel | S 切片键 | S 图集项 id | i32 x,y,w,h | u8 rotated
+    //       | ver2: u8 hasOffset [+ i32 x,y,w,h]
     let mut sprites = Vec::new();
     if b.seek(index_pos, 2)? {
-        let cnt = b.u16()?;
+        let cnt = b.i16()?.max(0);
         for _ in 0..cnt {
             let next_rel = b.u16()? as usize;
             let next_pos = b.pos + next_rel;
-            let sprite_id = b.s_or_empty()?;
             let item_id = b.s_or_empty()?;
             let atlas_id = b.s_or_empty()?;
             let rect = [b.i32()?, b.i32()?, b.i32()?, b.i32()?];
@@ -359,7 +372,7 @@ pub fn parse(bytes: &[u8]) -> Result<PubPackage> {
             if version >= 2 && b.bool()? {
                 offset = Some([b.i32()?, b.i32()?, b.i32()?, b.i32()?]);
             }
-            sprites.push(PubSprite { sprite_id, item_id, atlas_id, rect, rotated, offset });
+            sprites.push(PubSprite { item_id, atlas_id, rect, rotated, offset });
             b.pos = next_pos.min(b.data.len());
         }
     }

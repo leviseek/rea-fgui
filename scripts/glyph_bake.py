@@ -218,6 +218,57 @@ def bake_grid(manifest_path: Path, captures: Path, metrics_path: Path, out_dir: 
     print(f"index: {out_dir / 'index.json'}")
 
 
+def report_charset(out_dir: Path, charset_path: Path):
+    """按工程字符集报告每套 atlas 的缺字情况（不参与烘焙，只做校验）。
+
+    字符集文件由 scripts/collect_charset.mjs 生成（纯字符、按码点排序）。
+    viewer 只要有一个字符缺字模就整串回退 fillText，所以这里按「元素级」口径
+    报缺口；空格必须显式列出（glyph_fixture 的网格会过滤空格）。
+    """
+    if not charset_path.exists():
+        raise SystemExit(f"charset not found: {charset_path}")
+    seen = set()
+    chars = []
+    for ch in charset_path.read_text(encoding="utf-8", errors="replace"):
+        if ord(ch) < 0x20 or ch == "\x7f" or ch in seen:
+            continue
+        seen.add(ch)
+        chars.append(ch)
+    atlases = []
+    for p in sorted(out_dir.glob("atlas-*.json")):
+        data = json.loads(p.read_text(encoding="utf-8"))
+        glyphs = data.get("glyphs", {})
+        missing = [ch for ch in chars if ch not in glyphs]
+        key = f"{data.get('fontSize')}|bold" if data.get("bold") else str(data.get("fontSize"))
+        atlases.append(
+            {
+                "key": key,
+                "file": p.name,
+                "glyphs": len(glyphs),
+                "charsetCount": len(chars),
+                "missing": missing,
+                "missingCount": len(missing),
+                "coverage": (len(chars) - len(missing)) / len(chars) * 100 if chars else 0.0,
+            }
+        )
+        sample = "".join("(space)" if ch == " " else ch for ch in missing[:20])
+        print(
+            f"charset {key}: {len(chars) - len(missing)}/{len(chars)} = "
+            f"{(len(chars) - len(missing)) / len(chars) * 100 if chars else 0:.2f}%"
+            + (f", missing {len(missing)}: {sample}" if missing else ", no missing")
+        )
+    if not atlases:
+        print(f"charset report skipped: no atlas-*.json in {out_dir}")
+        return
+    report = {"charset": str(charset_path), "charsetCount": len(chars), "atlases": atlases}
+    (out_dir / "charset-report.json").write_text(
+        json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
+    bad = [a for a in atlases if a["missingCount"]]
+    if bad:
+        print("warning: atlas 缺字形，viewer 会整串回退 fillText（见 charset-report.json）")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--captures", default="C:/Temp/fgui-official")
@@ -227,10 +278,24 @@ def main():
     ap.add_argument("--out", default="refs/glyph-atlas")
     ap.add_argument("--grid", default="", help="字符网格 manifest.json")
     ap.add_argument("--metrics", default="C:/Temp/fgui-text-metrics.log")
+    ap.add_argument("--charset", default="", help="工程字符集文件（collect_charset.mjs 产物）")
+    ap.add_argument(
+        "--report-only",
+        action="store_true",
+        help="只对现有 atlas 做字符集覆盖校验，不重新烘焙（需配合 --out/--charset）",
+    )
     args = ap.parse_args()
+
+    if args.report_only:
+        if not args.charset:
+            raise SystemExit("--report-only requires --charset")
+        report_charset(Path(args.out), Path(args.charset))
+        return
 
     if args.grid:
         bake_grid(Path(args.grid), Path(args.captures), Path(args.metrics), Path(args.out))
+        if args.charset:
+            report_charset(Path(args.out), Path(args.charset))
         return
 
     captures = Path(args.captures)
@@ -271,6 +336,9 @@ def main():
             print(f"validate {args.text}: mae={d.mean():.4f} gt12={(d > 12 / 255).mean() * 100:.2f}%")
         else:
             print(f"validate skipped: {target_path}")
+
+    if args.charset:
+        report_charset(Path(args.out), Path(args.charset))
 
 
 if __name__ == "__main__":

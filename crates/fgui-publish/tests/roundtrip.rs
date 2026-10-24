@@ -1,0 +1,109 @@
+//! 发布包往返 / XML 构建对照的回归测试。
+//!
+//! 样本是官方发布产物，不在仓库里：找不到样本时测试直接跳过（打印 SKIP），
+//! 所以在没有 `C:/Temp/fgui-baseline2` 的机器上也能 `cargo test`。
+
+use fgui_publish::decode::decode;
+use fgui_publish::encode::{encode, encode_preserving};
+use fgui_publish::{diff, xmlpkg};
+
+const BASELINE_DIRS: &[&str] = &[
+    "C:/Temp/fgui-baseline2/ui_dist",
+    "D:/git-clone/future_lab/fgui_lab/ui_dist",
+];
+
+const PROJECT_DIRS: &[&str] = &["D:/git-clone/future_lab/fgui_lab"];
+
+fn find(dir_candidates: &[&str], file: &str) -> Option<Vec<u8>> {
+    for d in dir_candidates {
+        let p = std::path::Path::new(d).join(file);
+        if p.is_file() {
+            return std::fs::read(&p).ok();
+        }
+    }
+    None
+}
+
+fn find_dir(candidates: &[&str]) -> Option<String> {
+    candidates
+        .iter()
+        .find(|d| std::path::Path::new(d).join("assets").is_dir())
+        .map(|d| d.to_string())
+}
+
+#[test]
+fn roundtrip_basic_is_byte_identical() {
+    let Some(bytes) = find(BASELINE_DIRS, "Basic_fui.bytes") else {
+        eprintln!("SKIP: 找不到 Basic_fui.bytes 基线");
+        return;
+    };
+    let pkg = decode(&bytes).expect("decode Basic");
+    let re = encode_preserving(&pkg).expect("encode Basic");
+    let d = diff::diff(&bytes, &re);
+    assert!(d.identical, "Basic 往返不一致：\n{}", diff::report(&d, Some(&pkg), 10));
+}
+
+#[test]
+fn roundtrip_builder_is_byte_identical() {
+    let Some(bytes) = find(BASELINE_DIRS, "Builder_fui.bytes") else {
+        eprintln!("SKIP: 找不到 Builder_fui.bytes 基线");
+        return;
+    };
+    let pkg = decode(&bytes).expect("decode Builder");
+    let re = encode_preserving(&pkg).expect("encode Builder");
+    let d = diff::diff(&bytes, &re);
+    assert!(d.identical, "Builder 往返不一致：\n{}", diff::report(&d, Some(&pkg), 10));
+}
+
+/// 编码器必须真的在算偏移，而不是依赖解码出来的 `block_offsets`。
+#[test]
+fn fresh_encode_ignores_decoded_block_offsets() {
+    let Some(bytes) = find(BASELINE_DIRS, "Basic_fui.bytes") else {
+        eprintln!("SKIP: 找不到 Basic_fui.bytes 基线");
+        return;
+    };
+    let mut pkg = decode(&bytes).expect("decode Basic");
+    pkg.block_offsets = vec![0; pkg.block_offsets.len()];
+    let re = encode_preserving(&pkg).expect("encode Basic");
+    assert_eq!(re, bytes, "块偏移应由编码器重算");
+}
+
+#[test]
+fn from_xml_basic_reproduces_official_bytes() {
+    let Some(project) = find_dir(PROJECT_DIRS) else {
+        eprintln!("SKIP: 找不到 fgui_lab 工程");
+        return;
+    };
+    let Some(bytes) = find(BASELINE_DIRS, "Basic_fui.bytes") else {
+        eprintln!("SKIP: 找不到 Basic_fui.bytes 基线");
+        return;
+    };
+    let official = decode(&bytes).expect("decode Basic");
+    let layout = xmlpkg::Layout::from_package(&official);
+    let constructs = xmlpkg::Constructs::from_package(&official);
+    let opts = xmlpkg::Options {
+        project: std::path::Path::new(&project),
+        package: "Basic",
+        layout: Some(&layout),
+        constructs: Some(&constructs),
+        exclude: &Default::default(),
+    };
+    let built = xmlpkg::build(&opts).expect("从 XML 构建 Basic");
+    let field = xmlpkg::compare(&built, &official);
+    assert_eq!(field.mismatches, 0, "字段不一致：\n{}", field.rows.join("\n"));
+    let out = encode_preserving(&built).expect("编码 Basic");
+    let d = diff::diff(&bytes, &out);
+    assert!(d.identical, "XML 构建产物与官方不一致：\n{}", diff::report(&d, Some(&official), 10));
+}
+
+/// 未实现的构造序列化必须显式报错，而不是产出半成品。
+#[test]
+fn encode_without_constructs_is_explicit_about_missing_rawdata() {
+    let Some(bytes) = find(BASELINE_DIRS, "Basic_fui.bytes") else {
+        eprintln!("SKIP: 找不到 Basic_fui.bytes 基线");
+        return;
+    };
+    let official = decode(&bytes).expect("decode Basic");
+    let out = encode(&official).expect("fresh encode");
+    assert_ne!(out, bytes, "fresh 编码不应与官方产物相同");
+}

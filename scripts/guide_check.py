@@ -37,7 +37,17 @@ def is_dash_line(vals, tol=3):
         return False
     good_on = sum(1 for n in ons if 2 <= n <= 5) / len(ons)
     good_off = sum(1 for n in offs if 5 <= n <= 9) / max(1, len(offs))
-    return good_on >= 0.7 and good_off >= 0.6
+    if not (good_on >= 0.7 and good_off >= 0.6):
+        return False
+    # 导引线是 1px 宽的编辑器 overlay：on 段颜色与 alpha 恒定。
+    # 文字字形列（如 CreateScrollBarDialog 的 10px 帮助文本，lineH=12）
+    # 的笔画会随抗锯齿变化，颜色/alpha 散布很大，不能当成导引线。
+    marked_vals = [vals[i] for i in marked]
+    med_c = sorted(v[0] for v in marked_vals)[len(marked_vals) // 2]
+    med_a = sorted(v[1] for v in marked_vals)[len(marked_vals) // 2]
+    close_c = sum(1 for v in marked_vals if abs(v[0] - med_c) <= 6) / len(marked_vals)
+    close_a = sum(1 for v in marked_vals if abs(v[1] - med_a) <= 12) / len(marked_vals)
+    return close_c >= 0.9 and close_a >= 0.9
 
 
 def main(root):

@@ -49,6 +49,7 @@ if (!entries.length) {
 
 const files = new Set(['index.json'])
 const glyphCounts = {}
+const atlasData = {}
 for (const [key, file] of entries) {
   if (!/^\d+(\|bold)?$/.test(key)) {
     console.error(`非法字号键：${key}`)
@@ -76,6 +77,7 @@ for (const [key, file] of entries) {
   files.add(file)
   files.add(one.image)
   glyphCounts[key] = Object.keys(one.glyphs).length
+  atlasData[key] = one
 }
 
 let charsetCount = null
@@ -98,7 +100,25 @@ for (const file of files) {
   fs.copyFileSync(src, dst)
 }
 const charsetFile = path.join(tmp, 'charset.txt')
-if (fs.existsSync(charsetFile)) charsetCount = fs.readFileSync(charsetFile, 'utf8').length
+let charsetCoverage = null
+if (fs.existsSync(charsetFile)) {
+  const chars = Array.from(fs.readFileSync(charsetFile, 'utf8')).filter(
+    (ch) => ch.codePointAt(0) >= 0x20 && ch !== '\x7f',
+  )
+  charsetCount = chars.length
+  charsetCoverage = {}
+  for (const key of Object.keys(sizes)) {
+    const glyphs = atlasData[key].glyphs
+    const missing = chars.filter((ch) => !glyphs[ch])
+    charsetCoverage[key] = {
+      glyphs: Object.keys(glyphs).length,
+      charsetCount: chars.length,
+      missing,
+      missingCount: missing.length,
+      coverage: chars.length ? ((chars.length - missing.length) / chars.length) * 100 : 0,
+    }
+  }
+}
 
 const pack = {
   source: from.replace(/\\/g, '/'),
@@ -106,6 +126,7 @@ const pack = {
   glyphCounts,
   charsetCount,
 }
+if (charsetCoverage) pack.charsetCoverage = charsetCoverage
 fs.writeFileSync(path.join(tmp, 'pack.json'), `${JSON.stringify(pack, null, 2)}\n`, 'utf8')
 
 fs.rmSync(to, { recursive: true, force: true })
@@ -113,3 +134,14 @@ fs.renameSync(tmp, to)
 console.log(`installed ${entries.length} atlas sizes -> ${to}`)
 for (const key of Object.keys(sizes)) console.log(`  ${key}: ${glyphCounts[key]} glyphs`)
 if (charsetCount !== null) console.log(`  charset: ${charsetCount} chars`)
+if (charsetCoverage) {
+  for (const [key, c] of Object.entries(charsetCoverage)) {
+    const sample = c.missing.slice(0, 20).map((ch) => (ch === ' ' ? '␠(空格)' : ch)).join('')
+    console.log(
+      `  charset coverage ${key}: ${c.charsetCount - c.missingCount}/${c.charsetCount} = ${c.coverage.toFixed(2)}%` +
+        (c.missingCount ? `, missing ${c.missingCount}: ${sample}` : ', no missing'),
+    )
+  }
+  const bad = Object.values(charsetCoverage).filter((c) => c.missingCount > 0)
+  if (bad.length) console.warn('  warning: atlas 缺字形，viewer 会回退 fillText（见 charsetCoverage）')
+}

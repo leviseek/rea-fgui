@@ -14,3 +14,15 @@ serde_json = "1"
 [[bin]]
 name = "publish-check"
 path = "src/bin/publish_check.rs"
+
+[[bin]]
+name = "publish-dump"
+path = "src/bin/publish_dump.rs"
+
+[[bin]]
+name = "publish-encode"
+path = "src/bin/publish_encode.rs"
+
+[[bin]]
+name = "publish-diff"
+path = "src/bin/publish_diff.rs"

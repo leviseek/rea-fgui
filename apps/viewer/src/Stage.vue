@@ -41,6 +41,31 @@ const atlasImageByKey = new Map<string, HTMLImageElement>()
 let atlasReady: Promise<void> | null = null
 let atlasFailed = false
 
+// 本次渲染的 atlas 覆盖统计（renderOnce 重置；嵌套组件共用同一份计数）。
+// 回退原因分开计：字号档不存在 / 档内缺字形 / atlas 根本没加载。
+// ?atlas=off 是显式关闭，不计入回退率。
+const atlasStats = {
+  drawn: 0,
+  hit: 0,
+  noSize: 0,
+  missingGlyph: 0,
+  notLoaded: 0,
+  missingKeys: new Set<string>(),
+  missingGlyphs: new Set<string>(),
+  textKeys: new Set<string>(),
+}
+
+function resetAtlasStats() {
+  atlasStats.drawn = 0
+  atlasStats.hit = 0
+  atlasStats.noSize = 0
+  atlasStats.missingGlyph = 0
+  atlasStats.notLoaded = 0
+  atlasStats.missingKeys.clear()
+  atlasStats.missingGlyphs.clear()
+  atlasStats.textKeys.clear()
+}
+
 function atlasKey(fontSize: number, bold: boolean): string {
   return `${fontSize}${bold ? '|bold' : ''}`
 }
@@ -186,6 +211,31 @@ async function resolvePkg(idOrName?: string): Promise<string> {
   return pkgIdToName.get(idOrName) ?? idOrName
 }
 
+// 资源 id → 资源名（组件名，含 .xml）。同包嵌套组件在 XML 里只存 src=资源 id，
+// 需要通过 /api/resources 反查真实文件名，不能拿元素 name 拼 .xml。
+const resMapCache = new Map<string, Promise<Map<string, string>>>()
+function ensureResMap(pkgName: string): Promise<Map<string, string>> {
+  const key = `${props.project}|${pkgName}`
+  if (!resMapCache.has(key)) {
+    resMapCache.set(
+      key,
+      api
+        .resources(props.project, pkgName)
+        .then((r) => {
+          const m = new Map<string, string>()
+          for (const res of r.resources) {
+            if (!res.id) continue
+            const n = res.name || (res.file ? (res.file.split('/').pop() ?? '') : '')
+            if (n) m.set(res.id, n)
+          }
+          return m
+        })
+        .catch(() => new Map<string, string>()),
+    )
+  }
+  return resMapCache.get(key)!
+}
+
 function parseUiUrl(raw?: string): { pkg: string; id: string } | null {
   if (!raw || !raw.startsWith('ui://')) return null
   const rest = raw.slice(5)
@@ -286,6 +336,83 @@ function parseControllerOverrides(raw?: string): Map<string, string> {
 // 占位框会被 imgdiff 当成真实差异。unsupported 计数留给 sweep 归因。
 let flatMode = false
 let unsupportedCount = 0
+// 官方编辑器设计视图统一把控制器显示在「首页」（pages 列表的第一个），
+// XML 的 selected 只影响运行时；?flat=1 抓参考图时按设计态渲染。
+let designMode = false
+
+function firstPage(c: { pages?: string }): string {
+  return (c.pages ?? '').split(',')[0] ?? ''
+}
+
+// 控制器当前页：设计态取首页，运行态取 XML selected；实例 controller 覆盖在外层再叠加。
+function effectivePages(
+  controllers: { name: string; pages?: string; selected?: string }[] | undefined,
+): Map<string, string> {
+  const out = new Map<string, string>()
+  for (const c of controllers ?? []) out.set(c.name, designMode ? firstPage(c) : (c.selected ?? ''))
+  return out
+}
+
+// FairyGUI 的 group 不是显示对象，但它可以挂 gearDisplay 控制整组可见性
+// （FrameValuePropsPanel 的 X/Y、Alpha、Text 等分区都是 group + gearDisplay）。
+// 被隐藏的组里的元素要跟着一起跳过。这里自己按生效页算，因为设计态下
+// 后端返回的 gear_hidden 是按 XML selected 算的，不能直接复用。
+// 注意：成员元素的 group 属性可能写组 id（n147_lry0）而不是组名（n147），
+// 组还可能嵌套在另一个组里，所以用 id/name 双键 + 不动点传播。
+function computeGearHidden(
+  elements: Elem[],
+  pages: Map<string, string>,
+): { elems: Set<Elem>; groups: Set<string> } {
+  const elems = new Set<Elem>()
+  const hiddenGroupKeys = new Set<string>()
+  const groupKeys = new Map<Elem, string[]>()
+  const groupParent = new Map<Elem, string>()
+  const groupEls: Elem[] = []
+  const gearFailed = new Set<Elem>()
+  let current: Elem | null = null
+  for (const el of elements) {
+    if (el.depth === 1) {
+      current = el
+      if (el.kind !== 'group') continue
+      groupEls.push(el)
+      const keys = [el.attrs.name, el.id, el.attrs.id].filter(
+        (k): k is string => !!k && k !== '',
+      )
+      groupKeys.set(el, keys)
+      if (el.attrs.group) groupParent.set(el, el.attrs.group)
+      if (el.attrs.visible === 'false') for (const k of keys) hiddenGroupKeys.add(k)
+      continue
+    }
+    if (el.depth !== 2 || !current || !el.kind.startsWith('gearDisplay')) continue
+    const page = pages.get(el.attrs.controller ?? '') ?? ''
+    const allowed = (el.attrs.pages ?? '0').split(',')
+    if (!allowed.includes(page)) gearFailed.add(current)
+  }
+  // group 自身 gearDisplay 不满足 → 整组隐藏
+  for (const g of groupEls) {
+    if (!gearFailed.has(g)) continue
+    for (const k of groupKeys.get(g) ?? []) hiddenGroupKeys.add(k)
+  }
+  // 嵌套组：父组隐藏时子组也隐藏，迭代到稳定
+  for (let changed = true; changed; ) {
+    changed = false
+    for (const g of groupEls) {
+      const parent = groupParent.get(g)
+      if (!parent || !hiddenGroupKeys.has(parent)) continue
+      for (const k of groupKeys.get(g) ?? []) {
+        if (!hiddenGroupKeys.has(k)) {
+          hiddenGroupKeys.add(k)
+          changed = true
+        }
+      }
+    }
+  }
+  for (const el of elements) {
+    if (el.depth !== 1 || el.kind === 'group') continue
+    if (gearFailed.has(el)) elems.add(el)
+  }
+  return { elems, groups: hiddenGroupKeys }
+}
 
 function prepareChild(
   child: Comp,
@@ -296,7 +423,7 @@ function prepareChild(
   const [cw, ch] = size(child.size)
   const tw = targetW > 0 ? targetW : cw
   const th = targetH > 0 ? targetH : ch
-  const selected = new Map((child.controllers ?? []).map((c) => [c.name, c.selected]))
+  const selected = effectivePages(child.controllers)
   // 实例上的 controller="c1,0,bg,1" 覆盖子组件内部控制器页，用于 gearDisplay/gearIcon。
   for (const [name, page] of overrides ?? []) selected.set(name, page)
 
@@ -321,8 +448,12 @@ function prepareChild(
   }
 
   const out: ChildItem[] = []
+  const gearHidden = computeGearHidden(child.elements, selected)
   for (const el of child.elements) {
     if (el.depth !== 1) continue
+    if (gearHidden.elems.has(el)) continue
+    const gname = el.attrs.group
+    if (gname && gearHidden.groups.has(gname)) continue
     const [ox, oy] = size(el.attrs.xy)
     const [ow, oh] = size(el.attrs.size)
     let x = ox
@@ -397,25 +528,41 @@ function drawAtlasText(
   vOff: number,
 ): boolean {
   if (!text || text.includes('\n')) return false
+  // ?atlas=off 是显式关闭，不参与回退统计
+  if (atlasOff) return false
   const key = atlasKey(fontSize, bold)
+  atlasStats.drawn++
+  atlasStats.textKeys.add(key)
   const data = atlasByKey.get(key)
+  if (!data) {
+    if (atlasImageByKey.size === 0) atlasStats.notLoaded++
+    else {
+      atlasStats.noSize++
+      atlasStats.missingKeys.add(key)
+    }
+    if (atlasDebug) (window as any).__atlasDebug = { key, text, data: false }
+    return false
+  }
   const spec = colorSpec(a.color)
   const tinted = tintedAtlas(key, spec.rgb)
-  if (!data || !tinted) {
-    if (atlasDebug) (window as any).__atlasDebug = { key, text, data: !!data, tinted: !!tinted }
+  if (!tinted) {
+    atlasStats.notLoaded++
+    if (atlasDebug) (window as any).__atlasDebug = { key, text, data: !!data, tinted: false }
     return false
   }
   const chars = Array.from(text)
   if (!chars.every((ch) => data.glyphs[ch])) {
-    if (atlasDebug) {
-      ;(window as any).__atlasDebug = { key, text, missing: chars.filter((ch) => !data.glyphs[ch]) }
-    }
+    const missing = chars.filter((ch) => !data.glyphs[ch])
+    atlasStats.missingGlyph++
+    for (const ch of missing) atlasStats.missingGlyphs.add(ch)
+    if (atlasDebug) (window as any).__atlasDebug = { key, text, missing }
     return false
   }
 
   const gutter = 2
   const total = chars.reduce((s, ch) => s + data.glyphs[ch].advance, 0)
   if (atlasDebug) (window as any).__atlasDebug = { key, text, hit: true, total, x, y, w, vOff }
+  atlasStats.hit++
   let pen =
     a.align === 'center'
       ? Math.trunc(x + w / 2 - total / 2)
@@ -434,6 +581,20 @@ function drawAtlasText(
   }
   ctx.restore()
   return true
+}
+
+// 旧版工程会省略文本框的 autoSize 属性；官方编辑器打开这类组件时按"自动适配
+// 文本"处理（size 变成 textW x textH，仅内存态不落盘），textW 用字模 advance 求和。
+function atlasTextWidth(text: string, fontSize: number, bold: boolean): number | null {
+  const data = atlasByKey.get(atlasKey(fontSize, bold))
+  if (!data) return null
+  let total = 0
+  for (const ch of Array.from(text)) {
+    const g = data.glyphs[ch]
+    if (!g) return null
+    total += g.advance
+  }
+  return total
 }
 
 function idOf(image: Elem): string | null {
@@ -505,9 +666,11 @@ async function drawElement(
   const a = e.attrs
   if (seq !== renderSeq) return
   if (a.visible === 'false') return
-  if (e.gear_hidden) return
-  // relation / gear* 是结构元数据，不是显示对象；不能落到 default 分支画占位框
-  if (e.kind === 'relation' || e.kind.startsWith('gear')) return
+  // 设计态（flat 抓图）控制器在首页，后端的 gear_hidden 按 XML selected 算，会误藏元素；
+  // 可见性统一由 computeGearHidden 按生效页计算。
+  if (e.gear_hidden && !designMode) return
+  // relation / gear* / group 是结构元数据，不是显示对象；不能落到 default 分支画占位框
+  if (e.kind === 'relation' || e.kind === 'group' || e.kind.startsWith('gear')) return
   if (traceOn()) {
     ;(window as any).__trace ??= []
     ;(window as any).__trace.push({
@@ -585,9 +748,6 @@ async function drawElement(
       break
     }
     case 'text': {
-      ctx.beginPath()
-      ctx.rect(x, y, Math.max(1, w), Math.max(1, h))
-      ctx.clip()
       const fontSize = num(a.fontSize, 12)
       const bold = a.bold === 'true'
       ctx.fillStyle = color(a.color, '#ffffff')
@@ -596,23 +756,48 @@ async function drawElement(
 
       // FGUI 文本框内边距 2px（TextField.GUTTER_X / GUTTER_Y）
       const gutter = 2
+      // DynamicFont 行高 = round(1.25 * fontSize)；多行文本按 \n 分行、按 lineH 步进
+      const lineH = roundHalfEven(fontSize * 1.25)
+      const lines = (a.text ?? '').split(/\r?\n/)
+      const textH = lineH * lines.length + gutter * 2
+      // 省略 autoSize 属性的旧工程文本框，官方编辑器按文本自动尺寸处理；复刻后
+      // title 的居中 pen 才会与官方一致（TextButton: XML 30x18 -> 28x19, pen 5->4）。
+      let tw = w
+      let th = h
+      if (a.autoSize === undefined && a.text) {
+        let adv = 0
+        for (const line of lines) {
+          const lineAdv =
+            atlasTextWidth(line, fontSize, bold) ?? Math.round(ctx.measureText(line).width)
+          adv = Math.max(adv, lineAdv)
+        }
+        if (adv > 0) {
+          tw = adv + gutter * 2
+          th = textH
+        }
+      }
+
+      ctx.beginPath()
+      ctx.rect(x, y, Math.max(1, tw), Math.max(1, th))
+      ctx.clip()
+
       const tx =
-        a.align === 'center' ? x + w / 2 : a.align === 'right' ? x + w - gutter : x + gutter
+        a.align === 'center' ? x + tw / 2 : a.align === 'right' ? x + tw - gutter : x + gutter
       ctx.textAlign = a.align === 'center' ? 'center' : a.align === 'right' ? 'right' : 'left'
 
-      // DynamicFont 行高 = round(1.25 * fontSize)，单行文本高 = 行高 + 上下 2px gutter
-      const lineH = roundHalfEven(fontSize * 1.25)
-      const textH = lineH + gutter * 2
       let vOff = 0
-      if (a.vAlign === 'middle') vOff = Math.max(0, Math.trunc((h - textH) / 2))
-      else if (a.vAlign === 'bottom') vOff = Math.max(0, h - textH)
+      if (a.vAlign === 'middle') vOff = Math.max(0, Math.trunc((th - textH) / 2))
+      else if (a.vAlign === 'bottom') vOff = Math.max(0, th - textH)
 
       // 行框顶到字形 ink 顶的距离：2px gutter + (baseline - capHeight)
       const inkOffset = Math.round(0.2727 * fontSize + 1.27)
-      const text = (a.text ?? '').replace(/\r?\n/g, ' ')
-      // 官方 glyph atlas 原型：有对应字模时直接贴图，否则回退 Canvas 文字
-      if (!drawAtlasText(ctx, text, fontSize, bold, a, x, y, w, vOff)) {
-        ctx.fillText(text, tx, y + vOff + inkOffset)
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i]
+        const lineY = y + vOff + i * lineH
+        // 官方 glyph atlas 原型：有对应字模时直接贴图，否则回退 Canvas 文字
+        if (!drawAtlasText(ctx, line, fontSize, bold, a, x, lineY, tw, 0)) {
+          ctx.fillText(line, tx, lineY + inkOffset)
+        }
       }
       break
     }
@@ -639,12 +824,20 @@ async function drawElement(
       break
     }
     case 'component': {
-      const name =
-        a.fileName ?? (a.name.endsWith('.xml') ? a.name : `${a.name}.xml`)
+      const childPkgName = a.pkg ? await resolvePkg(a.pkg) : pkg
+      // 同包嵌套组件常只写 src（资源 id），没有 fileName 缓存；必须按
+      // package.xml 的资源 id → name 解析，否则会去查 frame.xml 这类不存在的
+      // 文件名（ColorPickerDialog 的 frame/ok/hueSlider 都属此类）。
+      let name = (a.fileName ?? '').trim()
+      if (!name) {
+        const resMap = await ensureResMap(childPkgName)
+        const resName = resMap.get(a.src ?? '')
+        if (resName) name = resName
+      }
+      if (!name) name = a.name.endsWith('.xml') ? a.name : `${a.name}.xml`
       // fileName 是资源相对路径（Button/FlatIconButton.xml），API 按资源名
       // （FlatIconButton.xml）查组件。
       const resName = name.split('/').pop() ?? name
-      const childPkgName = a.pkg ? await resolvePkg(a.pkg) : pkg
       const key = `${childPkgName}/${name}`
       if (stack.includes(key)) break
       const child = await loadComponent(childPkgName, resName)
@@ -662,10 +855,14 @@ async function drawElement(
       const childPkg = child.package ?? childPkgName
       const items = prepareChild(child, w, h, parseControllerOverrides(a.controller))
       for (const item of items) {
-        // 当前组件实例的扩展属性（如 <Button icon>）要作用到它的
-        // 直接 loader/text；嵌套组件则用各自元素上的扩展属性。
-        const childExt =
-          item.ext ?? (item.el.kind === 'loader' || item.el.kind === 'text' ? ext : null)
+        // 当前组件实例的扩展属性（如 <Button icon>）要作用到它的直接 loader/text；
+        // 嵌套组件自身也可能带默认扩展（如 RelationLabel 的 title 是
+        // FlatTextButton_as + <Button title="Bottom"/>），实例上的 <Label title>
+        // 必须覆盖它，因此对 name=title/icon 的子对象优先传外层扩展。
+        const cname = item.el.attrs.name
+        let childExt: Elem | null = item.ext
+        if (ext && (cname === 'title' || cname === 'icon')) childExt = ext
+        else if (!childExt && (item.el.kind === 'loader' || item.el.kind === 'text')) childExt = ext
         await drawElement(ctx, item.el, seq, childPkg, [...stack, key], childExt)
       }
       ctx.restore()
@@ -795,26 +992,41 @@ async function renderOnce() {
   ctx.save()
   ctx.scale(z, z)
   flatMode = flat
+  designMode = flat
   unsupportedCount = 0
+  resetAtlasStats()
   await ensureAtlas()
   if (seq !== renderSeq) {
     ctx.restore()
     return
   }
   missing.value = 0
-  for (const e of props.comp.elements) {
-    if (e.depth !== 1) continue
+  // 根组件也用 prepareChild：根层元素同样可能带扩展实例（如 FrameValuePropsPanel
+  // 里 NumericInput 上的 <Label title="100000"/>），扩展属性要作用到子组件的 text。
+  const rootItems = prepareChild(props.comp, cw, ch)
+  for (const item of rootItems) {
     if (seq !== renderSeq) {
       ctx.restore()
       return
     }
-    await drawElement(ctx, e, seq, props.pkg, [])
+    await drawElement(ctx, item.el, seq, props.pkg, [], item.ext)
   }
   ctx.restore()
   if (seq !== renderSeq) return
   el.dataset.rendered = String(Date.now())
   el.dataset.key = `${props.pkg}/${props.comp?.component ?? ''}`
   el.dataset.unsupported = String(unsupportedCount)
+  const atlasFallback = atlasStats.noSize + atlasStats.missingGlyph + atlasStats.notLoaded
+  el.dataset.atlasText = String(atlasStats.drawn)
+  el.dataset.atlasHit = String(atlasStats.hit)
+  el.dataset.atlasFallback = String(atlasFallback)
+  el.dataset.atlasFallbackNoSize = String(atlasStats.noSize)
+  el.dataset.atlasFallbackMissingGlyph = String(atlasStats.missingGlyph)
+  el.dataset.atlasFallbackNotLoaded = String(atlasStats.notLoaded)
+  el.dataset.atlasFallbackRate = `${atlasStats.drawn ? ((atlasFallback / atlasStats.drawn) * 100).toFixed(2) : '0.00'}%`
+  el.dataset.atlasFallbackGlyphs = JSON.stringify([...atlasStats.missingGlyphs].sort())
+  el.dataset.atlasMissingKey = [...atlasStats.missingKeys].sort().join(',')
+  el.dataset.atlasTextKeys = [...atlasStats.textKeys].sort().join(',')
   if (traceOn()) (window as any).__trace = (window as any).__trace ?? []
 }
 

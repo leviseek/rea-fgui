@@ -4,8 +4,13 @@
  *
  *   node scripts/collect_charset.mjs --project C:/Temp/fgui-baseline --out C:/Temp/charset.txt
  *
- * 扫描 assets/**\/*.xml 的 text="..." 属性，XML 实体解码、去重、按码点排序。
+ * 扫描 assets/**\/*.xml 的 text="..." 与 title="..." 属性，XML 实体解码、去重、按码点排序。
  * 这是“全字符集”的生产口径：只烘工程真正用到的字，不盲目烘 2 万 CJK。
+ *
+ * 为什么要带 title：FGUI 扩展组件（Button/Label/ComboBox/ProgressBar/Window…）
+ * 运行时把 title 写进 text 控件；只扫 text 属性会漏掉这些字（基线里 715 个
+ * title 属性、366 个不同值），导致 atlas 看似覆盖 99%+ 实际仍有缺字回退。
+ * 只想要旧的 text-only 口径时加 --text-only。
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -53,22 +58,31 @@ if (!fs.existsSync(assets)) {
 
 const files = []
 walk(assets, files)
-const set = new Set()
+const textOnly = args.includes('--text-only')
+const textSet = new Set()
+const titleSet = new Set()
 for (const file of files) {
   const s = fs.readFileSync(file, 'utf8')
   for (const m of s.matchAll(/\btext="([^"]*)"/g)) {
-    for (const ch of decode(m[1])) set.add(ch)
+    for (const ch of Array.from(decode(m[1]))) textSet.add(ch)
+  }
+  if (!textOnly) {
+    for (const m of s.matchAll(/\btitle="([^"]*)"/g)) {
+      for (const ch of Array.from(decode(m[1]))) titleSet.add(ch)
+    }
   }
 }
 
-const chars = [...set]
-  .filter((ch) => {
-    const c = ch.codePointAt(0) ?? 0
-    return c >= 0x20 && c !== 0x7f
-  })
+const keep = (ch) => {
+  const c = ch.codePointAt(0) ?? 0
+  return c >= 0x20 && c !== 0x7f
+}
+const chars = [...new Set([...textSet, ...titleSet])].filter(keep)
   .sort((a, b) => (a.codePointAt(0) ?? 0) - (b.codePointAt(0) ?? 0))
+const titleOnly = [...titleSet].filter((ch) => keep(ch) && !textSet.has(ch))
 
 fs.mkdirSync(path.dirname(out), { recursive: true })
 fs.writeFileSync(out, chars.join(''), 'utf8')
 console.log(`scanned ${files.length} xml files`)
+console.log(`text-attrs: ${[...textSet].filter(keep).length} chars; title-attrs: ${[...titleSet].filter(keep).length} chars (+${titleOnly.length} title-only)${textOnly ? ' [--text-only]' : ''}`)
 console.log(`charset: ${chars.length} chars -> ${out}`)

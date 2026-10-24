@@ -109,12 +109,18 @@ async function ensureAtlas() {
 }
 
 function colorSpec(c?: string): { rgb: string; alpha: number } {
-  const raw = c || '#ffffff'
+  // FGUI 文本框默认颜色是黑色（WindowFrame 的标题在浅色 caption 上即为黑）
+  const raw = c || '#000000'
   if (raw.length === 9 && raw[0] === '#') {
     return { rgb: `#${raw.slice(3)}`, alpha: parseInt(raw.slice(1, 3), 16) / 255 }
   }
   return { rgb: raw, alpha: 1 }
 }
+
+// 实验开关：是否绘制组件根 bgColor。官方抓图里 ControllerEdit_ActionItem 的面板是
+// 56（#383838）而不是 bgColor 的 63（#3f3f3f），疑似编辑器把 graph 半透明 fill 当
+// 不透明色覆盖了根 bgColor；先关掉根 bgColor，逐项对比再定语义。
+const ROOT_BG_FILL = false
 
 const tintCache = new Map<string, HTMLCanvasElement>()
 
@@ -434,13 +440,18 @@ function prepareChild(
   for (const el of child.elements) {
     if (el.depth === 1) {
       current = el
+      ;(el as any).__items = []
+      ;(el as any).__itemCount = 0
       relByEl.set(el, [])
       gearByEl.set(el, [])
       continue
     }
     if (!current) continue
     if (EXT_KINDS.has(el.kind)) extByEl.set(current, el)
+    // List 的 <item> 是 list 的子节点（depth 2）。API 把 XML 展平成带 depth 的
+    // 数组，这里按深度把 item 挂回所属 list，供 case 'list' 用 defaultItem 实例化。
     if (el.kind === 'item' && el.depth === 2) {
+      ;(current as any).__items.push(el)
       ;(current as any).__itemCount = ((current as any).__itemCount ?? 0) + 1
     }
     if (el.kind === 'relation' && el.depth === 2) relByEl.get(current)!.push(el)
@@ -485,6 +496,18 @@ function prepareChild(
         const v = gearValue(gear, selected.get(gear.attrs.controller))
         if (v && v !== attrs.url) {
           attrs.url = v
+          attrsChanged = true
+        }
+      }
+    }
+    // gearText 的当前页文本（ControllerEdit_ActionItem 的 n68 用 type 控制器
+    // 在「播放动效/切换页面」之间切换）。
+    if (el.kind === 'text') {
+      for (const gear of gearByEl.get(el) ?? []) {
+        if (gear.kind !== 'gearText') continue
+        const v = gearValue(gear, selected.get(gear.attrs.controller))
+        if (v !== undefined && v !== attrs.text) {
+          attrs.text = v
           attrsChanged = true
         }
       }
@@ -750,7 +773,7 @@ async function drawElement(
     case 'text': {
       const fontSize = num(a.fontSize, 12)
       const bold = a.bold === 'true'
-      ctx.fillStyle = color(a.color, '#ffffff')
+      ctx.fillStyle = color(a.color, '#000000')
       ctx.font = `${bold ? 'bold ' : ''}${fontSize}px "Microsoft YaHei", "Segoe UI", sans-serif`
       ctx.textBaseline = 'top'
 
@@ -813,11 +836,31 @@ async function drawElement(
           ctx.stroke()
         }
       } else {
+        // FGUI 的 Graph.corner 是圆角半径（滚动条 grip 的胶囊形状）；圆角矩形
+        // 的填充/描边都要走路径，不能用 fillRect。
+        const corner = num(a.corner, 0)
+        if (corner > 0) {
+          const r = Math.min(corner, w / 2, h / 2)
+          ctx.beginPath()
+          ;(ctx as any).roundRect(x, y, w, h, r)
+          ctx.fillStyle = color(a.fillColor, 'transparent')
+          if (a.fillColor) ctx.fill()
+          const ls = a.lineSize === undefined ? (a.lineColor ? 1 : 0) : num(a.lineSize, 0)
+          if (a.lineColor && ls > 0) {
+            ctx.strokeStyle = color(a.lineColor)
+            ctx.lineWidth = ls
+            ctx.stroke()
+          }
+          break
+        }
         ctx.fillStyle = color(a.fillColor, 'transparent')
         ctx.fillRect(x, y, w, h)
-        if (a.lineColor && num(a.lineSize, 0) > 0) {
+        // FGUI 的 Graph.lineSize 默认 1：XML 只写 lineColor 时编辑器仍画 1px 边框
+        // （ControllerEdit_ActionItem 的面板边框即如此）。
+        const ls = a.lineSize === undefined ? (a.lineColor ? 1 : 0) : num(a.lineSize, 0)
+        if (a.lineColor && ls > 0) {
           ctx.strokeStyle = color(a.lineColor)
-          ctx.lineWidth = num(a.lineSize, 1)
+          ctx.lineWidth = ls
           ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1)
         }
       }
@@ -852,6 +895,13 @@ async function drawElement(
       }
       ctx.save()
       ctx.translate(x, y)
+      // 编辑器设计态绘制组件根 bgColor（运行时由容器决定，文档根不画，故只对
+      // 嵌套实例生效）；ControllerEdit_ActionItem 的面板底色即来自这里。
+      const rootBg = child.root_attrs as any
+      if (ROOT_BG_FILL && rootBg?.bgColorEnabled === 'true' && rootBg.bgColor) {
+        ctx.fillStyle = color(rootBg.bgColor, 'transparent')
+        ctx.fillRect(0, 0, w, h)
+      }
       const childPkg = child.package ?? childPkgName
       const items = prepareChild(child, w, h, parseControllerOverrides(a.controller))
       for (const item of items) {
@@ -892,9 +942,18 @@ async function drawElement(
       let dh = meta?.h ?? ih
       // GLoader 默认 fill=none：保持原图尺寸，按 align/vAlign 放进 loader 框。
       // 工具栏 FlatIconButton 是 22x22 loader + 16x16 icon + 居中，不能拉伸。
+      // shrinkOnly：内容比 loader 框小时保持原尺寸（16x16 icon 放进 20x20 框不放大）。
       if (a.fill === 'scale' || a.fill === 'scaleFree') {
-        dw = w || iw
-        dh = h || ih
+        if (a.shrinkOnly === 'true' || a.shrinkOnly === '1') {
+          const mw = meta?.w ?? iw
+          const mh = meta?.h ?? ih
+          const s = Math.min((w || mw) / mw, (h || mh) / mh, 1)
+          dw = mw * s
+          dh = mh * s
+        } else {
+          dw = w || iw
+          dh = h || ih
+        }
       } else if (a.fill === 'scaleMatchWidth' || a.fill === 'scaleMatchHeight') {
         if (w > 0) {
           dw = w
@@ -911,10 +970,103 @@ async function drawElement(
       break
     }
     case 'list': {
-      // 列表项来自 XML 的 <item> 子节点 + defaultItem 组件；还没实现前先不画，
-      // 避免设计态虚线占位污染像素对照（有 item 时记为 unsupported）。
-      const n = (e as any).__itemCount ?? 0
-      if (n > 0) unsupportedCount++
+      // 列表项来自 XML 的 <item> 子节点 + defaultItem 组件。设计态/抓图按 XML
+      // 里的 item 顺序实例化（运行时是代码 AddItem，静态抓图看不到那些项）。
+      const items = ((e as any).__items ?? []) as Elem[]
+      const def = (a.defaultItem ?? '').trim()
+      if (!items.length || !def.startsWith('ui://')) {
+        if (items.length) unsupportedCount++
+        break
+      }
+      await ensurePkgMap()
+      const ui = parseUiUrl(def)
+      if (!ui) {
+        if (flatMode) unsupportedCount++
+        break
+      }
+      const lpkg = await resolvePkg(ui.pkg)
+      const resMap = await ensureResMap(lpkg)
+      const resName = resMap.get(ui.id)
+      if (!resName) {
+        if (flatMode) unsupportedCount++
+        break
+      }
+      const listKey = `${lpkg}/${resName}#list`
+      if (stack.includes(listKey)) break
+      const child = await loadComponent(lpkg, resName.split('/').pop() ?? resName)
+      if (seq !== renderSeq) {
+        ctx.restore()
+        return
+      }
+      if (!child) {
+        if (flatMode) unsupportedCount++
+        break
+      }
+      const [iw, ih] = size(child.size)
+      // List 的 margin 是 4 元组（左,上,右,下），lineGap 是行距。
+      const [ml, mt, mr, mb] = size4(a.margin)
+      const gap = num(a.lineGap, 0)
+      ctx.save()
+      ctx.translate(x, y)
+      ctx.beginPath()
+      // 官方把内容裁剪到 margin 内框（实测：ControllerEditDialog 的 actionList
+      // 高 356、margin 上下各 4，ref 里子项在 y=479 就被截断，即 483-4）。
+      // 依据：ref 列 x=403 的 item 左边框只到 row 478，479..482 是列表底色。
+      ctx.rect(ml, mt, Math.max(0, w - ml - mr), Math.max(0, h - mt - mb))
+      ctx.clip()
+      let oy = mt
+      for (const it of items) {
+        if (seq !== renderSeq) {
+          ctx.restore()
+          return
+        }
+        const itemEl: Elem = {
+          id: '',
+          name: '',
+          kind: 'component',
+          depth: 2,
+          attrs: {
+            src: ui.id,
+            fileName: resName,
+            pkg: lpkg,
+            xy: `${ml},${oy}`,
+            size: `${iw},${ih}`,
+            ...(it.attrs.controllers ? { controller: it.attrs.controllers } : {}),
+          },
+        }
+        // item 上的 title/icon/url 覆盖等价于实例扩展：传给 defaultItem 的
+        // title/icon 子对象（drawElement case 'component' 的 childExt 逻辑）。
+        const itemExt: Elem | null =
+          it.attrs.title !== undefined || it.attrs.icon !== undefined
+            ? { id: '', name: '', kind: 'Label', depth: 2, attrs: { ...it.attrs } }
+            : null
+        await drawElement(ctx, itemEl, seq, lpkg, [...stack, listKey], itemExt)
+        oy += ih + gap
+      }
+      // 内容裁剪到此为止：占位字与滚动条属于列表自身，画在 margin 框外。
+      ctx.restore()
+      ctx.save()
+      ctx.translate(x, y)
+      // 编辑器设计态会在 List 顶部居中画占位文字「List」（官方抓图里存在，
+      // 运行时没有），它压在 item 之上，因此放在 item 循环之后、滚动条之前。
+      if (designMode) {
+        drawAtlasText(ctx, 'List', 12, false, { color: '#000000', align: 'center' }, 0, 0, w, 0)
+      }
+      // 滚动条（Basic/ScrollBar/ScrollBar_VT 的像素等价简化）：overflow=scroll
+      // 且内容超出时，右侧 12px 轨道 + 10px 圆角 grip（#3f3f3f / #505050）。
+      // 逐文档设计态抓图只关心像素，滚动位置为 0（grip 贴顶）。
+      const contentH = mt + mb + items.length * (ih + gap)
+      if (contentH > h && a.overflow === 'scroll' && a.scrollBar !== 'hidden') {
+        const trackX = w - 12
+        ctx.fillStyle = '#3f3f3f'
+        ctx.fillRect(trackX, 0, 12, h)
+        const gh = Math.max(20, Math.round((h * h) / contentH))
+        ctx.fillStyle = '#505050'
+        ctx.beginPath()
+        ;(ctx as any).roundRect(trackX + 1, 1, 10, Math.max(2, gh - 2), 5)
+        ctx.fill()
+      }
+      ctx.restore()
       break
     }
     default: {
@@ -1075,3 +1227,7 @@ canvas {
   font-size: 11px;
 }
 </style>
+
+
+
+

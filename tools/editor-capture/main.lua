@@ -157,6 +157,28 @@ local function color_alpha(c)
     return 0
 end
 
+-- 调试：把显示对象树 dump 到 C:/Temp/fgui-capture-tree.log（仅 FGUI_CAPTURE_DUMP_TREE=1 时）。
+local function dump_tree(o, depth, out, maxDepth)
+    if o == nil then return end
+    pcall(function()
+        local name = "?"
+        pcall(function() name = tostring(o.name) end)
+        local x, y, wid, hei = 0, 0, 0, 0
+        pcall(function() x, y, wid, hei = o.x, o.y, o.width, o.height end)
+        local vis = "?"
+        pcall(function() vis = tostring(o.visible) end)
+        out[#out + 1] = string.format("%s%d %s name=%s xy=%.1f,%.1f size=%.1f,%.1f vis=%s",
+            string.rep("  ", depth), depth, type_name(o), name, x, y, wid, hei, vis)
+        if depth < maxDepth then
+            for i = 0, child_count(o) - 1 do
+                local ch = nil
+                pcall(function() ch = o:GetChildAt(i) end)
+                dump_tree(ch, depth + 1, out, maxDepth)
+            end
+        end
+    end)
+end
+
 local function graph_is_blank(g)
     -- 有可见填充，或线宽>0且描边不透明，就是真实图形，必须保留。
     local fill = nil
@@ -275,6 +297,36 @@ local function restore_deco_shapes(hidden)
     end
 end
 
+-- 编辑器的 FLoader 在设计态会塞一个占位 TextField（显示 "Loader" 被裁剪后的文字），
+-- 运行时没有。结构固定为 FLoader -> Container -> TextField（index 2）。
+-- 只隐藏 loader 容器下一层的 TextField，避免误伤 loader 内容组件里的真实文本。
+local function hide_loader_placeholders(node, depth, loaderDepth, hidden)
+    if node == nil or depth > 12 then return end
+
+    local t = type_name(node)
+    if loaderDepth >= 0 and depth == loaderDepth + 2 and t == "FairyGUI.TextField" then
+        local vis = true
+        local okv, v = pcall(function() return node.visible end)
+        if okv then vis = v end
+        pcall(function() node.visible = false end)
+        hidden[#hidden + 1] = { obj = node, vis = vis }
+        return
+    end
+
+    local nextLoader = loaderDepth
+    if loaderDepth < 0 and t == "FairyEditor.FDisplayObject" then
+        local nm = ""
+        pcall(function() nm = tostring(node.name) end)
+        if nm == "FLoader" then nextLoader = depth end
+    end
+
+    for i = 0, child_count(node) - 1 do
+        local ch = nil
+        pcall(function() ch = node:GetChildAt(i) end)
+        if ch ~= nil then hide_loader_placeholders(ch, depth + 1, nextLoader, hidden) end
+    end
+end
+
 
 -- visible=false 的对象在编辑器设计视图里仍会被画出来（设计态可见、运行态不可见），
 -- 但官方参考图必须等价于运行时渲染，所以抓图前把它们的显示对象从显示列表里摘掉，
@@ -342,12 +394,29 @@ local function shoot(item, doc)
         return
     end
     local hidden = {}
+    if os ~= nil and os.getenv ~= nil and os.getenv("FGUI_CAPTURE_DUMP_TREE") ~= nil then
+        pcall(function()
+            local out = {}
+            dump_tree(c.displayObject, 0, out, 8)
+            local f = io.open("C:/Temp/fgui-capture-tree.log", "w")
+            if f ~= nil then
+                f:write("DOC " .. item.pkg .. "/" .. item.comp .. "\n")
+                f:write(table.concat(out, "\n"))
+                f:write("\n")
+                f:close()
+            end
+        end)
+    end
     hide_blank_graphs(c, hidden, 0)
     w(string.format("  blank graphs hidden: %d", #hidden))
 
     local deco = {}
     hide_deco_shapes(c.displayObject, 0, deco)
     w(string.format("  deco shapes hidden: %d", #deco))
+
+    local placeholders = {}
+    hide_loader_placeholders(c.displayObject, 0, -1, placeholders)
+    w(string.format("  loader placeholders hidden: %d", #placeholders))
 
     local invis = {}
     hide_hidden_objects(c, invis, 0)
@@ -384,6 +453,9 @@ local function shoot(item, doc)
         end)
     end)
     pcall(restore_hidden_objects, invis)
+    for i = #placeholders, 1, -1 do
+        pcall(function() placeholders[i].obj.visible = placeholders[i].vis end)
+    end
     pcall(restore_deco_shapes, deco)
     pcall(restore_graphs, hidden)
     if not ok then error(err) end

@@ -40,6 +40,9 @@ export interface Comp {
   size: string
   controllers: Record<string, string>[]
   elements: Elem[]
+  // 组件根属性（bgColor/bgColorEnabled/extention 等）。编辑器设计态会给启用了
+  // bgColor 的组件画底色（如 ControllerEdit_ActionItem 的 #3f3f3f）。
+  root_attrs?: Record<string, string>
 }
 
 export interface Issue {

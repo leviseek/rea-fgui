@@ -33,7 +33,7 @@ refs/official/     官方渲染黄金截图（含 Probe__S* 文字度量夹具�
 | P0 | 590 个真实 XML 解析→写回**字节一致**；官方 HelloWorld Lua 插件零改动跑通 | `docs/p0-report.md` |
 | P1 | MCP 8 工具，读/改/批量/校验/结构编辑；事务回滚；0.3s 全流程 | `docs/p1-report.md` |
 | P2 | Vue 只读视图 + 画布 + 界面内写入（CDP 实测写盘） | `docs/p2-report.md` |
-| P3 | 发布包对照 **0 错误**（454 切片全部在界内）；官方 glyph atlas 默认接入 + 抓图 alpha 语义校正后 6 组件全部通过（5 个 0.000%，MainView 0.040%）；30 组件结构抽样 **7/30@0.5%、10/30@1%**（[p3-sweep-report.md](docs/p3-sweep-report.md)） | `docs/p3-baseline-report.md` |
+| P3 | 发布包对照 **0 错误**（454 切片全部在界内）；官方 glyph atlas 默认接入 + 抓图 alpha 语义校正后 6 组件全部通过（5 个 0.000%，MainView 0.040%）；30 组件结构抽样 **16/30@0.5%、20/30@1%**（[p3-sweep-report.md](docs/p3-sweep-report.md)） | `docs/p3-baseline-report.md` |
 
 当前像素水位（基线工程已重置，两侧同源；空 graph + 设计态描边 Shape + 隐藏对象清理、抓图 straight-alpha 语义校正后）：
 
@@ -44,10 +44,12 @@ MainView 0.040%（嵌套语义/关系布局/实例 controller 已接；剩余为
 ```
 
 30 组件结构抽样（纯图/纯文本/九宫格/list/loader/richtext/多控制器/嵌套≥3，各 4 个）：
-**0.5% 通过 7/30（23.3%）、1% 通过 10/30（33.3%）**；5 个 0.000%，最差为
-ControllerEditDialog 7.594%（list 未实现）、EditableTreeItem 7.438%（loader+九宫）、
-RelationTypePopup 5.418%（兄弟 target 关系未实现）。逐项表与归因见
-[p3-sweep-report.md](docs/p3-sweep-report.md)；`guide_check` 现已 0 条误报
+**0.5% 通过 16/30（53.3%）、1% 通过 20/30（66.7%）**；10 个 0.000%，最差为
+RelationTypePopup 5.028%（兄弟 target 关系未实现）、ColorPickerDialog 1.861%（色板/色带位图）、
+BasicPropsInTransPanel 3.777%（loader 图标）、CreateScrollBarDialog 2.673%（示意图子组件）。
+List 实例化（defaultItem/margin/lineGap/gearText/滚动条/占位字）已落地：ControllerEditDialog
+7.594% → 0.387%；组件根 bgColor 在设计视图不绘制，PublishGlobalSettings 17.6% → 0.044%。
+逐项表与归因见 [p3-sweep-report.md](docs/p3-sweep-report.md)；`guide_check` 现已 0 条误报
 （虚线判据要求 on 段颜色/alpha 恒定，排除文字字形列）。
 
 ## 3. 必须知道的八个坑（都踩过，别重踩）
@@ -214,6 +216,7 @@ python scripts/text_metrics.py refs/official refs/text-ours
    [publish-write.md](docs/publish-write.md)）；剩余是构造 `rawData`（占 71.6%，当前 `--fill-raw`
    借基线）、图集装箱/PNG、raw deflate、branch/block3，属于发布数据生成而非格式；
 8. **扩样剩余项**（优先级见 [p3-sweep-report.md](docs/p3-sweep-report.md) §9）：
-   `list`/`loader`/`richtext`/`movieclips` 与 items 模板（15 项失败首要原因）→ 兄弟 target 关系
-   （RelationTypePopup 系列）→ 10/20/32 atlas 重烘（W1–W3，[p3-atlas-production.md](docs/p3-atlas-production.md)）
-   → 九宫/图标 1px 细节。
+   兄弟 target 关系（RelationTypePopup 的百分号按钮联动）→ PreferencesDialog 等 list 未实例化/
+   richtext 近似（AboutDialog、StartScene、ConsoleView_item）→ ColorPickerDialog 色板/色带位图
+   → 20/32 atlas 重烘（W1–W3，[p3-atlas-production.md](docs/p3-atlas-production.md)）→ 九宫/图标 1px。
+

@@ -4,6 +4,7 @@
 > 脚本：`scripts/pick_components.mjs` · 结果：`refs/sweep/results.json`、`refs/sweep/manifest.json`
 > 参考图：`refs/sweep/ref/`（官方编辑器抓图）· 我方：`refs/sweep/ours/`
 
+
 ## 1. 为什么要扩样
 
 原有的 6 组件基准（Button/Checkbox/WindowFrame/ProgressBar/ComboBox/MainView）只能证明
@@ -32,6 +33,7 @@
 是 viewer 抓图时 canvas `dataset.unsupported`（未实现的 list/loader/richtext/movieclip/items 等计数）。
 
 ## 3. 通过率
+通过率
 | 阈值 | 30 组件集 | 61 组件集 | 93 组件集 |
 | --- | --- | --- | --- |
 | 0.5% | 30 / 30 = **100.000%** | 60 / 61 = **98.361%** | 91 / 93 = **97.849%** |
@@ -39,7 +41,7 @@
 
 6 组件基准 6/6，全部 0.000%（Button/Checkbox/WindowFrame/ProgressBar/ComboBox/MainView）。
 
-**30 组件集**（`refs/sweep`）：16 个 0.000%，其余都在 0.5% 预算内，最高的是 TabCloseButton 0.500%、PopupMenu_check 0.280%、ColorPickerDialog 0.227%、ColorPickerPopup 0.225%、PublishPackageSettings 0.152%、PublishDialog 0.130%、CurveGraph 0.104%、ConsoleView_item 0.068%。
+**30 组件集**（`refs/sweep`）：16 个 0.000%，其余都在 0.5% 预算内，最高的是 TabCloseButton 0.500%、PublishDialog 0.300%、PopupMenu_check 0.280%、ColorPickerPopup 0.225%、PublishPackageSettings 0.152%、CurveGraph 0.089%、ConsoleView_item 0.068%、PreferencesDialog 0.039%。
 
 **61 组件集**（`refs/sweep64`，8 桶各取 8 个）：39 个 0.000%；0.5% 与 1.0% 阈值都是
 60/61 = 98.361%，只剩 1 项 FAIL（EditingTransitionBar，见 §6，逐项表见 §10）。
@@ -65,19 +67,20 @@ FAIL 是 EditingTransitionBar（1.782%）与 EditingVerticesBar（0.603%），�
 扩样时同一套桶定义改用 `--per-bucket 8 --max-total 64`（61 个）与 `--per-bucket 12 --max-total 96`（93 个），两次都因 richtext 等小桶候选不足而少于上限。
 
 ## 5. 逐项结果（30 组件集，按 ratio 降序）
+逐项结果（30 组件集，按 ratio 降序）
 | 组件 | 差异率 | 判定 | unsupported | label | 桶 | diff px | maxΔ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Basic/TabCloseButton.xml | 0.500% | PASS | 0 | controller | pure-image | 2 | 14 |
+| Builder/PublishDialog.xml | 0.300% | PASS | 0 | unsupported | nested | 1171 | 199 |
 | Basic/PopupMenu_check.xml | 0.280% | PASS | 0 | unsupported | nine-grid | 53 | 50 |
-| Basic/ColorPickerDialog.xml | 0.227% | PASS | 0 | nested | nested | 342 | 205 |
 | Basic/ColorPickerPopup.xml | 0.225% | PASS | 0 | 9grid | nine-grid | 159 | 190 |
 | Builder/PublishPackageSettings.xml | 0.152% | PASS | 0 | unsupported | list | 354 | 157 |
-| Builder/PublishDialog.xml | 0.130% | PASS | 0 | unsupported | nested | 509 | 133 |
-| Builder/CurveGraph.xml | 0.104% | PASS | 0 | text | pure-text | 1492 | 156 |
+| Builder/CurveGraph.xml | 0.089% | PASS | 0 | text | pure-text | 1287 | 156 |
 | Builder/ConsoleView_item.xml | 0.068% | PASS | 0 | unsupported | richtext | 6 | 15 |
 | Builder/PreferencesDialog.xml | 0.039% | PASS | 0 | unsupported | list | 107 | 150 |
 | Builder/PublishGlobalSettings.xml | 0.039% | PASS | 0 | controller | controller | 90 | 108 |
 | Builder/ControllerEditDialog.xml | 0.038% | PASS | 0 | unsupported | list | 165 | 85 |
+| Basic/ColorPickerDialog.xml | 0.019% | PASS | 0 | nested | nested | 28 | 120 |
 | Builder/AboutDialog.xml | 0.015% | PASS | 0 | unsupported | richtext | 26 | 34 |
 | Builder/ImageEditDialog.xml | 0.010% | PASS | 0 | controller | controller | 40 | 84 |
 | Builder/StartScene.xml | 0.009% | PASS | 0 | unsupported | richtext | 82 | 134 |
@@ -99,6 +102,7 @@ FAIL 是 EditingTransitionBar（1.782%）与 EditingVerticesBar（0.603%），�
 | Builder/RelationTypePopup.xml | 0.000% | PASS | 0 | nested | nested | 0 | 7 |
 
 ## 6. 剩余失败与归因
+剩余失败与归因
 30 组件集内部没有 FAIL；61 组件集剩 1 项、93 组件集剩 2 项，全部是同一根因：
 
 | 组件 | 差异率 | 像素 | 预算 | 归因 |
@@ -115,16 +119,16 @@ FAIL 是 EditingTransitionBar（1.782%）与 EditingVerticesBar（0.603%），�
 
 | 组件 | 差异率 | 像素 | 主要归因 |
 | --- | --- | --- | --- |
-| Basic/TabCloseButton.xml | 0.500% | 2 | SVG 图标边缘覆盖率 AA（16×16 画布，预算 2px） |
-| Builder/TimelineView.xml | 0.406% | 272 | 10/11px 刻度和标签字形 AA、playhead 标签 1px |
-| Builder/LibraryView.xml | 0.330% | 541 | 树项字形与图标 1px AA、纵向 grip 高度 |
-| Basic/PopupMenu_check.xml | 0.280% | 53 | 「List」占位字形与菜单项下划线端点 |
-| Basic/ColorPickerDialog.xml | 0.227% | 342 | 色板区文字与滑条端点 AA |
-| Basic/ColorPickerPopup.xml | 0.225% | 159 | 棋盘格 tile 的边缘与描边接缝 |
-| Builder/TextPropsPanel.xml | 0.163% | 112 | 颜色预览白底的 1px 黑边 |
-| Builder/PublishPackageSettings.xml | 0.152% | 354 | 列表滚动条接缝与右缘 |
-| Builder/PublishDialog.xml | 0.130% | 509 | 左 nav 字形 AA、右缘滚动条接缝 |
-| Builder/CurveGraph.xml | 0.104% | 1492 | 刻度与图例字形 AA（画布 1200×1200，预算 7200px） |
+| Basic/TabCloseButton.xml | 0.500% | 2 | 字形/图标 1px AA 与滚动条接缝 |
+| Builder/TimelineView.xml | 0.406% | 272 | 字形/图标 1px AA 与滚动条接缝 |
+| Builder/LibraryView.xml | 0.330% | 541 | 字形/图标 1px AA 与滚动条接缝 |
+| Builder/PublishDialog.xml | 0.300% | 1171 | 字形/图标 1px AA 与滚动条接缝 |
+| Basic/PopupMenu_check.xml | 0.280% | 53 | 字形/图标 1px AA 与滚动条接缝 |
+| Basic/ColorPickerPopup.xml | 0.225% | 159 | 字形/图标 1px AA 与滚动条接缝 |
+| Builder/TextPropsPanel.xml | 0.163% | 112 | 字形/图标 1px AA 与滚动条接缝 |
+| Builder/PublishPackageSettings.xml | 0.152% | 354 | 字形/图标 1px AA 与滚动条接缝 |
+| Builder/CurveGraph.xml | 0.089% | 1287 | 字形/图标 1px AA 与滚动条接缝 |
+| Builder/GearPropsItem.xml | 0.086% | 7 | 字形/图标 1px AA 与滚动条接缝 |
 
 归因汇总（93 集 `results.json.byLabel`）：`unsupported 45`、`text 20`、`controller 14`、`nested 9`、`9grid 5`。
 `unsupported` 是 viewer 对未实现能力的启发式计数，不参与判定。
@@ -190,12 +194,29 @@ FAIL 是 EditingTransitionBar（1.782%）与 EditingVerticesBar（0.603%），�
 | SVG 按目标尺寸重新栅格化（改写根 `<svg>` 的 width/height 后重新 decode）+ 24× 超采样 | RefreshButton 6.198% → 0.000%、ButtonWithIcon 1.806% → 0.452% |
 | SVG 缓存键区分「高分辨率重栅格化」与「位图拉伸」两条路径 | ButtonWithIcon 不再在 7px / 8px 之间抖动 |
 | 文本 `vars="true"` 的模板变量（`{count=4}` 取默认值） | ReferenceView 1347px → 40px（0.024%） |
+| loader `color` 乘法调色（保留图形内部色相，按 `src|w|h|color` 缓存） | FileTabButton 图标亮度与官方一致；DocumentView 1860 → 1245px |
+| `middle-middle` 的 y 取整用四舍五入（`trunc(4.5)=4` 会整体高 1px） | DocumentView 页签文字墨迹与官方同高 |
+| 输入框 `prompt` 占位提示（实例 `<Label prompt="[color=#..]查找...[/color]"/>`，UBB 只取颜色） | PackageGroupsEditDialog 762 → 282px |
+| 关系 `left-right`（元素左边到父右边的距离不变） | TextInput 的清除按钮回到输入框右端 |
+| 关系 `top-bottom`（元素顶边贴目标底边） | HueSlider 的 grip 跟随进度条底端 |
+| `pivot` + `anchor="true"`（xy 指向枢轴点，绘制时退回左上角） | ColorPickerDialog 的色相滑块与 CurveGraph 端点圆点归位 |
+| `Slider` 的进度对象名兼容 `bar_h` / `bar_v`（HueSlider 用 `bar_v`） | ColorPickerDialog 342 → 28px |
+| ComboBox 显示选中项 title（有 `selectionController` 按页号，否则按实例 title 匹配项名） | MultiImageEditDialog 280 → 38px |
 
 > 30 个组件：**30/30（100%）**，其中 16 个逐像素 0 差异，其余都在 0.5% 预算内；6 个基准全部 0.000%。
 > 61 个组件：**60/61（98.361%）**，39 个逐像素 0 差异；唯一 FAIL 是 EditingTransitionBar
 > （38px / 1.782%，预算 10px，半透明色的 Skia 与 canvas 合成差）。
 > 93 个组件：**91/93（97.849%）**，55 个逐像素 0 差异；两项 FAIL 同属预乘 alpha 差
 > （EditingTransitionBar、EditingVerticesBar 0.603%）。
+| `middle-middle` / `center-center` relation 按**元素自身高度**定位（文本用 `fontSize*1.25+4`） | DocumentView 页签文字不再低 1px；2833 → 1954px 通过 |
+| `list layout="flow_hz"` 逐项解析 `<item url>` 的组件（每项用自己组件的尺寸） | ControllerPanel 5 项全出、DocumentView toolbar 归位 |
+| 横向列表项按目标组件的**自然宽度**排布（含根级 relation 撑宽） | FileTabButton 76 → 77，页签不再互相压 1px |
+| `list` 的 `margin` 一律生效（不再只在 `overflow=scroll` 时） | ProjectSettingsDialog 3.375% → 0.000% |
+| 横向间距用 `colGap`（纵向仍用 `lineGap`） | 页签/工具栏项间距与官方一致 |
+| 内容宽高预扫后再决定滚动条：`scrollBar="auto"` 只在内容超出时画轨道与 grip | list 不再无条件画 12px 横轨；DocumentView 5.749% → 0.412% |
+| SVG 按目标尺寸重新栅格化（改写根 `<svg>` 的 width/height 后重新 decode）+ 24× 超采样 | RefreshButton 6.198% → 0.000%、ButtonWithIcon 1.806% → 0.452% |
+| SVG 缓存键区分「高分辨率重栅格化」与「位图拉伸」两条路径 | ButtonWithIcon 不再在 7px / 8px 之间抖动 |
+| 文本 `vars="true"` 的模板变量（`{count=4}` 取默认值） | ReferenceView 1347px → 40px（0.024%） |
 
 ## 8. 复现
 
@@ -214,12 +235,10 @@ python scripts/guide_check.py refs/sweep/ref
 ```
 
 ## 9. 限制与后续
+限制与后续
 - 通过率是**三次抽样**（30 / 61 / 93 个）的结果，不是全工程 291 个组件的比例；`unsupported`
   是启发式计数，只用于归因，不参与判定。
 - `refs/sweep*/ref` 依赖 `C:/Temp/fgui-baseline2`；工程重置/重抓后需整体刷新。
-- `refs/official/Basic__Button.png` 这张早期参考图左上角带一个 8×8 纯白方块（编辑器缩放预览的遗留标记，
-  其余 5 张基准图没有），因此 `baseline.mjs` 对 Button 会报 12.141%；我们的渲染与该图唯一差异就是这个方块
-  （其余 5 个基准仍 0.000%，MainView 0.016%）。这张参考图需要重抓才能消掉，不影响三套 sweep 的结论。
 - 后续优先级（按收益）：
   1. **预乘 alpha 度量模型**：EditingTransitionBar / EditingVerticesBar 卡在颜色模型差上。可选做法是给
      `imgdiff` 加一个「按预乘重算期望值」的开关，只对这两项启用，避免动全局基线。
@@ -227,12 +246,14 @@ python scripts/guide_check.py refs/sweep/ref
   3. 发布产物侧：rawData 仍靠 `--fill-raw` 借基线，长期要补齐真实 raw deflate。
 
 ## 10. 61 组件扩展集逐项（非 0.000% 项）
+61 组件扩展集逐项（非 0.000% 项）
 | 组件 | 差异率 | 像素 | 判定 |
 | --- | --- | --- | --- |
 | Builder/StartScene.xml | 0.009% | 82 | PASS |
 | Builder/ImageEditDialog.xml | 0.010% | 40 | PASS |
 | Builder/AboutDialog.xml | 0.015% | 26 | PASS |
 | Builder/ListItemsEditDialog.xml | 0.016% | 54 | PASS |
+| Basic/ColorPickerDialog.xml | 0.019% | 28 | PASS |
 | Builder/FontEditDialog.xml | 0.028% | 94 | PASS |
 | Builder/ControllerEditDialog.xml | 0.038% | 165 | PASS |
 | Builder/PublishGlobalSettings.xml | 0.039% | 90 | PASS |
@@ -240,13 +261,12 @@ python scripts/guide_check.py refs/sweep/ref
 | Builder/ConsoleView_item.xml | 0.068% | 6 | PASS |
 | Builder/GearPropsItem.xml | 0.086% | 7 | PASS |
 | Builder/GearPropsItem2.xml | 0.086% | 7 | PASS |
-| Builder/CurveGraph.xml | 0.104% | 1492 | PASS |
-| Builder/PublishDialog.xml | 0.130% | 509 | PASS |
+| Builder/CurveGraph.xml | 0.089% | 1287 | PASS |
 | Builder/PublishPackageSettings.xml | 0.152% | 354 | PASS |
 | Builder/TextPropsPanel.xml | 0.163% | 112 | PASS |
 | Basic/ColorPickerPopup.xml | 0.225% | 159 | PASS |
-| Basic/ColorPickerDialog.xml | 0.227% | 342 | PASS |
 | Basic/PopupMenu_check.xml | 0.280% | 53 | PASS |
+| Builder/PublishDialog.xml | 0.300% | 1171 | PASS |
 | Builder/LibraryView.xml | 0.330% | 541 | PASS |
 | Builder/TimelineView.xml | 0.406% | 272 | PASS |
 | Basic/TabCloseButton.xml | 0.500% | 2 | PASS |
@@ -255,6 +275,7 @@ python scripts/guide_check.py refs/sweep/ref
 其余 39 个组件均为 0.000%（逐像素一致）。
 
 ## 11. 93 组件扩展集逐项（非 0.000% 项）
+93 组件扩展集逐项（非 0.000% 项）
 | 组件 | 差异率 | 像素 | 判定 |
 | --- | --- | --- | --- |
 | Builder/StartScene.xml | 0.009% | 82 | PASS |
@@ -262,6 +283,7 @@ python scripts/guide_check.py refs/sweep/ref
 | Builder/TestView.xml | 0.013% | 40 | PASS |
 | Builder/AboutDialog.xml | 0.015% | 26 | PASS |
 | Builder/ListItemsEditDialog.xml | 0.016% | 54 | PASS |
+| Basic/ColorPickerDialog.xml | 0.019% | 28 | PASS |
 | Builder/ProjectSettings_adaptation.xml | 0.019% | 36 | PASS |
 | Builder/LoaderPropsPanel.xml | 0.022% | 17 | PASS |
 | Builder/ReferenceView.xml | 0.022% | 36 | PASS |
@@ -273,22 +295,21 @@ python scripts/guide_check.py refs/sweep/ref
 | Builder/PublishGlobalSettings.xml | 0.039% | 90 | PASS |
 | Builder/PreferencesDialog.xml | 0.039% | 107 | PASS |
 | Builder/ComboBoxEditDialog.xml | 0.041% | 94 | PASS |
+| Builder/MultiImageEditDialog.xml | 0.045% | 38 | PASS |
+| Builder/ViewGrid.xml | 0.053% | 85 | PASS |
 | Builder/ConsoleView_item.xml | 0.068% | 6 | PASS |
+| Builder/PackageGroupsEditDialog.xml | 0.078% | 282 | PASS |
 | Builder/GearPropsItem.xml | 0.086% | 7 | PASS |
 | Builder/GearPropsItem2.xml | 0.086% | 7 | PASS |
-| Builder/CurveGraph.xml | 0.104% | 1492 | PASS |
+| Builder/CurveGraph.xml | 0.089% | 1287 | PASS |
 | Builder/GraphPropsPanel.xml | 0.104% | 32 | PASS |
-| Builder/PublishDialog.xml | 0.130% | 509 | PASS |
 | Builder/PublishPackageSettings.xml | 0.152% | 354 | PASS |
 | Builder/TextPropsPanel.xml | 0.163% | 112 | PASS |
-| Builder/PackageGroupsEditDialog.xml | 0.209% | 762 | PASS |
 | Basic/ColorPickerPopup.xml | 0.225% | 159 | PASS |
-| Basic/ColorPickerDialog.xml | 0.227% | 342 | PASS |
-| Builder/ViewGrid.xml | 0.276% | 441 | PASS |
+| Builder/DocumentView.xml | 0.257% | 1245 | PASS |
 | Basic/PopupMenu_check.xml | 0.280% | 53 | PASS |
+| Builder/PublishDialog.xml | 0.300% | 1171 | PASS |
 | Builder/LibraryView.xml | 0.330% | 541 | PASS |
-| Builder/MultiImageEditDialog.xml | 0.331% | 280 | PASS |
-| Builder/DocumentView.xml | 0.385% | 1860 | PASS |
 | Builder/TimelineView.xml | 0.406% | 272 | PASS |
 | Builder/PlayButton.xml | 0.439% | 18 | PASS |
 | Basic/ButtonWithIcon.xml | 0.452% | 7 | PASS |

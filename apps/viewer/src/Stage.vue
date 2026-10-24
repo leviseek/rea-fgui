@@ -144,6 +144,36 @@ function tintedAtlas(key: string, rgb: string): HTMLCanvasElement | null {
   return canvas
 }
 
+const tintImgCache = new Map<string, HTMLCanvasElement>()
+
+// loader 的 color 是**乘法**调色（不是 source-in 替换）：官方把位图颜色乘以
+// color 的 RGB，保留图形内部的色相（如 FileTabButton 图标的蓝色线条）。
+function tintedRaster(
+  img: HTMLImageElement,
+  key: string,
+  w: number,
+  h: number,
+  rgb: string,
+): HTMLCanvasElement | null {
+  const cacheKey = `${key}|${Math.round(w)}|${Math.round(h)}|${rgb}`
+  const hit = tintImgCache.get(cacheKey)
+  if (hit) return hit
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.round(w))
+  canvas.height = Math.max(1, Math.round(h))
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return null
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+  ctx.globalCompositeOperation = 'multiply'
+  ctx.fillStyle = rgb
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  // multiply 会把透明区域也涂满，再用原图 alpha 裁回形状。
+  ctx.globalCompositeOperation = 'destination-in'
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+  tintImgCache.set(cacheKey, canvas)
+  return canvas
+}
+
 function size(s?: string): [number, number] {
   if (!s) return [0, 0]
   const [w, h] = s.split(',').map((v) => Number(v.trim()))
@@ -769,6 +799,38 @@ async function prepareChild(
     if (el.kind === 'relation' && el.depth === 2) relByEl.get(current)!.push(el)
     else if (el.kind.startsWith('gear') && el.depth === 2) gearByEl.get(current)!.push(el)
   }
+  // ComboBox 扩展：设计态显示的是「选中项」的 title（selectionController 的页号即
+  // 选项下标），实例上的 <ComboBox title="自定义"> 只是编辑器下拉里的当前编辑项。
+  // item 是 depth 3（挂在 depth 2 的 <ComboBox> 元素下）。
+  const comboItems = new Map<Elem, string[]>()
+  let curCombo: Elem | null = null
+  for (const el of child.elements) {
+    if (el.depth === 2) {
+      curCombo = el.kind === 'ComboBox' ? el : null
+      if (curCombo) comboItems.set(curCombo, [])
+      continue
+    }
+    if (el.depth === 3 && el.kind === 'item' && curCombo) {
+      comboItems.get(curCombo)!.push(el.attrs.title ?? '')
+    }
+  }
+  const comboTitles = new Map<Elem, string>()
+  for (const [combo, titles] of comboItems) {
+    const ctlName = (combo.attrs.selectionController ?? '').trim()
+    let idx = 0
+    if (ctlName) {
+      // 有 selectionController 时由宿主控制器页决定选中项（页号即下标）。
+      const pageNo = Number(selected.get(ctlName) ?? '0')
+      idx = Number.isFinite(pageNo) ? pageNo : 0
+    } else {
+      // 没有控制器时，实例上的 title 就是「选中的那一项」（是/否、默认/自定义…）。
+      const want = (combo.attrs.title ?? '').trim()
+      const found = want ? titles.indexOf(want) : -1
+      idx = found >= 0 ? found : 0
+    }
+    idx = Math.max(0, Math.min(idx, titles.length - 1))
+    comboTitles.set(combo, titles[idx] ?? '')
+  }
 
   const out: ChildItem[] = []
   const gearHidden = computeGearHidden(child.elements, selected)
@@ -811,7 +873,10 @@ async function prepareChild(
     const ratio = maxV > 0 ? Math.min(1, Math.max(0, valueV / maxV)) : 0
     for (const el of child.elements) {
       if (el.depth !== 1 || !el.attrs.id) continue
-      if (el.attrs.name !== 'bar' && el.attrs.name !== 'title') continue
+      // 进度条子对象名不固定：Slider 用 bar、ProgressBar 用 bar/title，
+      // HueSlider 用 bar_v（竖直进度）。统一按「名字为 bar/title 或以 bar_ 开头」匹配。
+      const elName = el.attrs.name ?? ''
+      if (elName !== 'bar' && elName !== 'title' && !elName.startsWith('bar_')) continue
       const [bw, bh] = size(el.attrs.size)
       natById.set(el.attrs.id, bw >= bh
         ? { w: Math.round(bw * ratio), h: bh }
@@ -851,19 +916,19 @@ async function prepareChild(
           // right-bottom 的语义是「与父容器右/下边缘的距离保持不变」：
           // 原边距 = cw - ox - ow，新坐标 = tw - ow - 原边距 = tw - cw + ox。
           else if (side === 'right' && target === 'right') x = tw - cw + ox
+          // left-right「元素左边到父右边的距离不变」与 right-right 同解：
+          // TextInput 的 clear 按钮 xy=53（组件宽 71）、实例 139 时落在 x=121。
+          else if (side === 'left' && target === 'right') x = tw - cw + ox
           else if (side === 'bottom' && target === 'bottom') y = th - ch + oy
-          // center-center / middle-middle 是绝对约束（元素中心对齐父容器中心），
-          // 不是增量：FileTabButton 的 title 声明 y=6，父高 28、文本字段高 19，
-          // 官方落在 y=4（=(28-19)/2 取整）。
-          // 文本字段的实际高度要按 autoSize 算（12px 时 15 行高 + 2×2 内边距 = 19），
-          // 直接用 XML 声明高度会把 y 算成 0。
           else if (side === 'center' && target === 'center') x = Math.trunc((tw - ow) / 2)
           else if (side === 'middle' && target === 'middle') {
             const ohRel =
               (el.kind === 'text' || el.kind === 'richtext') && el.attrs.autoSize === undefined
                 ? roundHalfEven(num(el.attrs.fontSize, 12) * 1.25) + 4
                 : oh
-            y = Math.trunc((th - ohRel) / 2)
+            // 文本按实际行高居中后再对齐：官方 FTextField y=4 时文字墨迹从 y=9 起，
+            // trunc(4.5)=4 会整体高 1px，这里四舍五入。
+            y = Math.round((th - ohRel) / 2)
           }
         }
         continue
@@ -882,6 +947,9 @@ async function prepareChild(
         if (side === 'width' && target === 'width') w += twNow - t0w
         else if (side === 'height' && target === 'height') h += thNow - t0h
         else if (side === 'right' && target === 'right') x += twNow - t0w
+        // top-bottom：元素顶边贴目标底边（HueSlider 的 grip 跟 bar_v 的底端走），
+        // 与 bottom-bottom 同为「保持原间距」的增量公式。
+        else if (side === 'top' && target === 'bottom') y += thNow - t0h
         else if (side === 'bottom' && target === 'bottom') y += thNow - t0h
       }
     }
@@ -942,14 +1010,26 @@ async function prepareChild(
         attrsChanged = true
       }
     }
+    // pivot + anchor：`pivot="0,0.5" anchor="true"` 表示 xy 指向组件的枢轴点
+    // （HueSlider 的 grip 用左中点在滑轨上对齐），绘制时要把左上角退回半个高度。
+    if (el.attrs.anchor === 'true' && el.attrs.pivot) {
+      const [px, py] = size(el.attrs.pivot)
+      x -= w * px
+      y -= h * py
+    }
     if (x !== ox || y !== oy || w !== ow || h !== oh) {
       attrs.xy = `${x},${y}`
       attrs.size = `${w},${h}`
       attrsChanged = true
     }
+    const baseExt = extByEl.get(el) ?? null
+    const comboTitle = baseExt ? comboTitles.get(baseExt) : undefined
     out.push({
       el: attrsChanged ? { ...el, attrs } : el,
-      ext: extByEl.get(el) ?? null,
+      ext:
+        comboTitle === undefined
+          ? baseExt
+          : { ...baseExt!, attrs: { ...baseExt!.attrs, __comboTitle: comboTitle } },
     })
   }
   return out
@@ -963,7 +1043,19 @@ function applyExtension(el: Elem, ext: Elem | null): Elem {
     const icon = ext.attrs.icon ?? ext.attrs.url
     if (icon) a.url = icon
   } else if (el.kind === 'text' || el.kind === 'richtext') {
-    if (ext.attrs.title !== undefined) a.text = ext.attrs.title
+    // ComboBox 显示的是选中项的 title（prepareChild 已按 selectionController 页算好）。
+    const comboTitle = ext.attrs.__comboTitle
+    const title = ext.attrs.title ?? ''
+    if (comboTitle !== undefined) a.text = comboTitle
+    else if (title !== '') a.text = title
+    else if (ext.attrs.prompt !== undefined && !(el.attrs.text ?? '')) {
+      // 输入框的 prompt（占位提示）：实例上的 <Label prompt="[color=#959595]查找...[/color]"/>，
+      // 当输入文本为空时按 placeholder 显示，UBB 只用来指定颜色。
+      const prompt = ext.attrs.prompt
+      const m = /\[color=(#[0-9a-fA-F]{6,8})\]([\s\S]*?)\[\/color\]/.exec(prompt)
+      a.text = prompt.replace(/\[[^\]]*\]/g, '')
+      if (m) a.color = m[1]
+    }
   }
   return { ...el, attrs: a }
 }
@@ -1698,6 +1790,14 @@ async function drawElement(
         if (seq !== renderSeq) return
         drawImageMaybeSvg(ctx, img, dx, dy, dw, dh, true)
         break
+      }
+      const tint = String(a.color ?? '').trim()
+      if (/^#[0-9a-fA-F]{6}$/.test(tint) && tint.toLowerCase() !== '#ffffff') {
+        const tinted = tintedRaster(img, img.currentSrc || img.src, dw, dh, tint)
+        if (tinted) {
+          ctx.drawImage(tinted, dx, dy, dw, dh)
+          break
+        }
       }
       ctx.drawImage(img, dx, dy, dw, dh)
       break

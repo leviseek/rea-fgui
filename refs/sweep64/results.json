@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-10-24T10:10:01.310Z",
+  "generatedAt": "2026-10-24T10:58:25.522Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "guideOk": true,
   "total": 61,
@@ -20,14 +20,14 @@
       "slug": "Basic__ColorPickerDialog",
       "ref": true,
       "ours": true,
-      "ratio": 0.002272576250913682,
-      "diffPixels": 342,
-      "maxDelta": 205,
+      "ratio": 0.00018605887434381023,
+      "diffPixels": 28,
+      "maxDelta": 120,
       "bbox": [
-        128,
-        57,
-        313,
-        297
+        127,
+        130,
+        136,
+        139
       ],
       "unsupported": 0,
       "label": "nested",
@@ -1135,14 +1135,14 @@
       "slug": "Builder__CurveGraph",
       "ref": true,
       "ours": true,
-      "ratio": 0.0010361111111111111,
-      "diffPixels": 1492,
+      "ratio": 0.00089375,
+      "diffPixels": 1287,
       "maxDelta": 156,
       "bbox": [
-        375,
+        374,
         386,
-        790,
-        810
+        785,
+        805
       ],
       "unsupported": 0,
       "label": "text",
@@ -1792,9 +1792,9 @@
       "slug": "Builder__PublishDialog",
       "ref": true,
       "ours": true,
-      "ratio": 0.0013026231605886116,
-      "diffPixels": 509,
-      "maxDelta": 133,
+      "ratio": 0.002996801023672425,
+      "diffPixels": 1171,
+      "maxDelta": 199,
       "bbox": [
         89,
         28,

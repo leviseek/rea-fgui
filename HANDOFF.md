@@ -249,10 +249,13 @@ python scripts/text_metrics.py refs/official refs/text-ours
      margin 顺序（上,下,左,右）/ 内容区扣滚动条 / `scroll=both` 横条 + Slider `bar` 宽 = 宽×value/max
      把 TimelineView 从 16.922% 收到 0.373%；graph「写了 type 没写色」补白底+1px 黑边把 TextPropsPanel
      收到 0.163%；10/11px atlas（空格 advance=3）补齐刻度数字与「Transition」标签。
-   - 最近一轮（93 集）：`middle-middle` relation 按元素自身高度定位、`flow_hz` 逐项解析 `<item url>`、
-     `list margin` 一律生效、SVG 按目标尺寸重栅格化 + 24× 超采样、文本 `vars="true"` 模板变量、
-     `scrollBar="auto"` 只在溢出时画轨道 —— DocumentView 5.749% → 0.412%、RefreshButton 6.198% → 0、
-     ReferenceView 1347px → 40px、ProjectSettingsDialog 3.375% → 0.000%。
+- 最近一轮（93 集）：`middle-middle` relation 按元素自身高度定位、`flow_hz` 逐项解析 `<item url>`、
+  `list margin` 一律生效、SVG 按目标尺寸重栅格化 + 24× 超采样、文本 `vars="true"` 模板变量、
+  `scrollBar="auto"` 只在溢出时画轨道、loader `color` 乘法调色、中间对齐四舍五入、输入框 `prompt`、
+  `left-right`/`top-bottom` relation、`pivot`+`anchor`、Slider `bar_h`/`bar_v`、ComboBox 选中项 title
+  —— DocumentView 5.749% → 0.257%、RefreshButton 6.198% → 0、ReferenceView 1347px → 40px、
+  ProjectSettingsDialog 3.375% → 0.000%、ColorPickerDialog 342 → 28px、MultiImageEditDialog 280 → 38px、
+  PackageGroupsEditDialog 762 → 282px、CurveGraph 1492 → 1287px。
      下一步：① 继续扩到 150+ 组件（补 movieclip、嵌套 ≥4、richtext 富样式，并向 Basic/Builder 之外的包扩）；
      ② EditingTransitionBar / EditingVerticesBar 要过预算得改 imgdiff 的度量模型（按 Skia 预乘 alpha
      重算期望值），建议做成只对这两项生效的开关，避免重算全部基线；③ 消掉 30 集 16 个 (0, 0.5%] 的

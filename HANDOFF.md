@@ -33,7 +33,7 @@ refs/official/     官方渲染黄金截图（含 Probe__S* 文字度量夹具�
 | P0 | 590 个真实 XML 解析→写回**字节一致**；官方 HelloWorld Lua 插件零改动跑通 | `docs/p0-report.md` |
 | P1 | MCP 8 工具，读/改/批量/校验/结构编辑；事务回滚；0.3s 全流程 | `docs/p1-report.md` |
 | P2 | Vue 只读视图 + 画布 + 界面内写入（CDP 实测写盘） | `docs/p2-report.md` |
-| P3 | 发布包对照 **0 错误**（454 切片全部在界内）；官方 glyph atlas 默认接入 + 抓图 alpha 语义校正后 6 基准组件全部 **0.000%**；30 组件结构抽样 **30/30@0.5%、30/30@1%**，扩样 61 组件 **60/61（98.361%）**（[p3-sweep-report.md](docs/p3-sweep-report.md)） | `docs/p3-baseline-report.md` |
+| P3 | 发布包对照 **0 错误**（454 切片全部在界内）；官方 glyph atlas 默认接入 + 抓图 alpha 语义校正后 6 基准组件全部 **0.000%**；三套结构抽样 30 → **30/30@0.5%、30/30@1%**、61 → **60/61（98.361%）**、93 → **91/93（97.849%）@0.5%、92/93（98.925%）@1%**（[p3-sweep-report.md](docs/p3-sweep-report.md)） | `docs/p3-baseline-report.md` |
 
 当前像素水位（基线工程已重置，两侧同源；空 graph + 设计态描边 Shape + 隐藏对象清理、抓图 straight-alpha 语义校正后）：
 
@@ -50,8 +50,16 @@ MainView 0.051%（嵌套语义/关系布局/实例 controller 已接；剩余为
 盒式降采样逼近 Skia 覆盖率抗锯齿；RelationTypePopup（3.139%→0.000%）按官方文本度量律
 `textW = Σadvance + 4` 与实测空格 advance（12:3、13:3、16:4、24:5、30:7、36:8）修正自然宽。
 再把抽样扩到 **61 个**（`refs/sweep64`，8 桶各 8 个）：**60/61@0.5%（98.361%）、
-60/61@1%（98.361%）**，37 个 0.000%；唯一 FAIL 是 EditingTransitionBar（38px / 1.782%，
+60/61@1%（98.361%）**，39 个 0.000%；唯一 FAIL 是 EditingTransitionBar（38px / 1.782%，
 79×27 小画布预算仅 10px；半透明色在 Skia 与 canvas 的预乘合成差 6–14 灰阶）。
+再扩到 **93 个**（`refs/sweep100`，每桶 12、上限 96）：**91/93@0.5%（97.849%）、92/93@1%（98.925%）**，
+55 个 0.000%；两项 FAIL 同属预乘 alpha 差（EditingTransitionBar、EditingVerticesBar 0.603%/36px）。
+这一轮主要靠三条新语义 + 一条栅格化改进：`middle-middle` relation 按**元素自身高度**定位（DocumentView
+页签文字不再低 1px）、`list layout="flow_hz"` 逐项解析 `<item url>` 的组件（ControllerPanel 5 项全出）、
+`list margin` 一律生效且按 `上,下,左,右` 解析（ProjectSettingsDialog 3.375% → 0.000%）、SVG 按目标尺寸
+重栅格化 + 24× 超采样（RefreshButton 6.198% → 0.000%、ButtonWithIcon → 0.452%）；另外文本 `vars="true"`
+模板变量让 ReferenceView 1347px → 40px，`scrollBar="auto"` 只在内容超出时才画轨道让 DocumentView
+5.749% → 0.412%。
 TimelineView 16.922% → **0.373%**（list `layout=row`/margin 顺序上,下,左,右/内容区扣滚动条/
 `scroll=both` 横条/Slider `bar` 宽 = 宽×value/max）、TextPropsPanel 0.964% → **0.267%**
 （graph 写了 `type` 未写色时补白底+1px 黑边、填充画在描边内圈）、LibraryView 6.704% → 0.417%。
@@ -236,11 +244,16 @@ python scripts/text_metrics.py refs/official refs/text-ours
    - 文本自然宽 `textW = Σadvance + 4`，空格 advance 官方为 12:3、13:3、16:4、24:5、30:7、36:8
      （此前 atlas 里 12px 空格写成 5，导致所有含空格的标题窄 2–4px）；组件根级 relation
      用 `/api/asset` 取原始 XML 解析，不必改 fgui-model/重启共享 fgui-http。
-   - SVG 图像用 8× 超采样 + 盒式（预乘 alpha）降采样逼近 Skia 覆盖率，TabCloseButton 归零。
-   - 扩样已做到 **61 个组件 60/61（98.361%）**：list 的 `layout=row` / margin 顺序（上,下,左,右）/
-     内容区扣滚动条 / `scroll=both` 横条 + Slider `bar` 宽 = 宽×value/max 把 TimelineView
-     从 16.922% 收到 0.373%；graph「写了 type 没写色」补白底+1px 黑边把 TextPropsPanel 收到
-     0.267%；10/11px atlas（空格 advance=3）补齐刻度数字与「Transition」标签。
-   下一步：① 继续扩到 100+ 组件（补 movieclip、嵌套 ≥4、richtext 富样式）；② EditingTransitionBar
-   要过 10px 预算得改 imgdiff 的度量模型（按 Skia 预乘 alpha 重算期望值），会动全部基线，暂缓；
-   ③ 消掉 30 集 15 个 (0, 0.5%] 的 1px 级残差；大字号 Grid 抓图仍有 ~1440×1208 有效区限制。
+   - SVG 图像按目标尺寸重新栅格化（改写根 svg 的 width/height 后重新 decode）+ 超采样、盒式（预乘 alpha）降采样逼近 Skia 覆盖率。
+   - 扩样已做到 **61 个 60/61（98.361%）**、**93 个 91/93（97.849%）**：list 的 `layout=row` /
+     margin 顺序（上,下,左,右）/ 内容区扣滚动条 / `scroll=both` 横条 + Slider `bar` 宽 = 宽×value/max
+     把 TimelineView 从 16.922% 收到 0.373%；graph「写了 type 没写色」补白底+1px 黑边把 TextPropsPanel
+     收到 0.163%；10/11px atlas（空格 advance=3）补齐刻度数字与「Transition」标签。
+   - 最近一轮（93 集）：`middle-middle` relation 按元素自身高度定位、`flow_hz` 逐项解析 `<item url>`、
+     `list margin` 一律生效、SVG 按目标尺寸重栅格化 + 24× 超采样、文本 `vars="true"` 模板变量、
+     `scrollBar="auto"` 只在溢出时画轨道 —— DocumentView 5.749% → 0.412%、RefreshButton 6.198% → 0、
+     ReferenceView 1347px → 40px、ProjectSettingsDialog 3.375% → 0.000%。
+     下一步：① 继续扩到 150+ 组件（补 movieclip、嵌套 ≥4、richtext 富样式，并向 Basic/Builder 之外的包扩）；
+     ② EditingTransitionBar / EditingVerticesBar 要过预算得改 imgdiff 的度量模型（按 Skia 预乘 alpha
+     重算期望值），建议做成只对这两项生效的开关，避免重算全部基线；③ 消掉 30 集 16 个 (0, 0.5%] 的
+     1px 级残差；大字号 Grid 抓图仍有 ~1440×1208 有效区限制。

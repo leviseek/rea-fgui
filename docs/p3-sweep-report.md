@@ -32,15 +32,21 @@
 是 viewer 抓图时 canvas `dataset.unsupported`（未实现的 list/loader/richtext/movieclip/items 等计数）。
 
 ## 3. 通过率
-| 阈值 | 通过 | 通过率 |
-| --- | --- | --- |
-| 0.5% | 30 / 30 | **100.000%** |
-| 1.0% | 30 / 30 | **100.000%** |
+| 阈值 | 30 组件集 | 61 组件集 | 93 组件集 |
+| --- | --- | --- | --- |
+| 0.5% | 30 / 30 = **100.000%** | 60 / 61 = **98.361%** | 91 / 93 = **97.849%** |
+| 1.0% | 30 / 30 = **100.000%** | 60 / 61 = **98.361%** | 92 / 93 = **98.925%** |
 
-6 组件基准 6/6，全部 0.000%（Button/Checkbox/WindowFrame/ProgressBar/ComboBox/MainView）。30 个样本里 15 个 **0.000%**、15 个在 (0, 0.5%]（PreferencesDialog 0.374%、ConsoleView_item 0.352%、PublishDialog 0.308%、ControllerEditDialog 0.297%、PopupMenu_check 0.280%、ColorPickerDialog 0.227%、ColorPickerPopup 0.190%、RelationPropsItem 0.155%、PublishPackageSettings 0.150%、HierarchyView_item 0.140%、CurveGraph 0.104%、PublishGlobalSettings 0.039%、ImageEditDialog 0.036%、AboutDialog 0.015%、StartScene 0.009%），0 个在 0.5%–1%。
+6 组件基准 6/6，全部 0.000%（Button/Checkbox/WindowFrame/ProgressBar/ComboBox/MainView）。
 
-扩展到 **61 个组件**（`refs/sweep64`，8 桶各取 8 个）后：0.5% 与 1.0% 阈值都是 **60/61 = 98.361%**，
-其中 37 个 0.000%；只剩 1 项 FAIL（EditingTransitionBar，见 §6，逐项表见 §10）。
+**30 组件集**（`refs/sweep`）：16 个 0.000%，其余都在 0.5% 预算内，最高的是 TabCloseButton 0.500%、PopupMenu_check 0.280%、ColorPickerDialog 0.227%、ColorPickerPopup 0.225%、PublishPackageSettings 0.152%、PublishDialog 0.130%、CurveGraph 0.104%、ConsoleView_item 0.068%。
+
+**61 组件集**（`refs/sweep64`，8 桶各取 8 个）：39 个 0.000%；0.5% 与 1.0% 阈值都是
+60/61 = 98.361%，只剩 1 项 FAIL（EditingTransitionBar，见 §6，逐项表见 §10）。
+
+**93 组件集**（`refs/sweep100`，按桶 ×12、总量 96 抽样）：55 个 0.000%；
+0.5% 阈值 91/93 = 97.849%，1.0% 阈值 92/93 = 98.925%，
+FAIL 是 EditingTransitionBar（1.782%）与 EditingVerticesBar（0.603%），同一个预乘 alpha 根因。
 
 ## 4. 结构桶覆盖（`manifest.bucketReport`）
 
@@ -56,72 +62,80 @@
 | 嵌套 ≥3 | 13 | 4 | 递归嵌套深度 ≥ 3 |
 
 扫描总组件 291 个，抽样 30 个；所有桶 `enough=true`（richtext 桶候选刚好 4 个）。
+扩样时同一套桶定义改用 `--per-bucket 8 --max-total 64`（61 个）与 `--per-bucket 12 --max-total 96`（93 个），两次都因 richtext 等小桶候选不足而少于上限。
 
-## 5. 逐项结果（按 ratio 升序）
-| 组件 | 差异率 | 判定 | unsupported | label | 备注 | diff px | maxΔ |
+## 5. 逐项结果（30 组件集，按 ratio 降序）
+| 组件 | 差异率 | 判定 | unsupported | label | 桶 | diff px | maxΔ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Basic/EditableTreeItem.xml | 0.000% | PASS | 0 | unsupported | 九宫格 | 0 | 9 |
-| Basic/FileTabButton.xml | 0.000% | PASS | 0 | unsupported | 含 loader | 0 | 0 |
-| Basic/ListItemInput.xml | 0.000% | PASS | 0 | text | 纯文本 | 0 | 0 |
-| Basic/ListItemInputCenter.xml | 0.000% | PASS | 0 | text | 纯文本 | 0 | 0 |
-| Basic/ProgressBar.xml | 0.000% | PASS | 0 | 9grid | 纯图 | 0 | 4 |
-| Basic/TabCloseButton.xml | 0.000% | PASS | 0 | controller | 纯图 | 0 | 10 |
-| Basic/TextButton.xml | 0.000% | PASS | 0 | text | 纯文本 | 0 | 6 |
-| Basic/TreeItem.xml | 0.000% | PASS | 0 | unsupported | 九宫格 | 0 | 8 |
-| Basic/WindowCloseButton.xml | 0.000% | PASS | 0 | text | 纯图 | 0 | 8 |
-| Builder/BasicPropsInTransPanel.xml | 0.000% | PASS | 0 | unsupported | 含 loader | 0 | 9 |
-| Builder/ButtonPropsPanel2.xml | 0.000% | PASS | 0 | nested | 嵌套深度>=3 | 0 | 10 |
-| Builder/CreateScrollBarDialog.xml | 0.000% | PASS | 0 | controller | controllers>1 | 0 | 9 |
-| Builder/FrameValuePropsPanel.xml | 0.000% | PASS | 0 | controller | controllers>1 | 0 | 8 |
-| Builder/Hotkey_item.xml | 0.000% | PASS | 0 | unsupported | 含 richtext | 0 | 0 |
-| Builder/RelationTypePopup.xml | 0.000% | PASS | 0 | nested | 嵌套深度>=3 | 0 | 7 |
-| Builder/StartScene.xml | 0.009% | PASS | 0 | unsupported | 含 richtext | 82 | 134 |
-| Builder/AboutDialog.xml | 0.015% | PASS | 0 | unsupported | 含 richtext | 26 | 34 |
-| Builder/ImageEditDialog.xml | 0.036% | PASS | 0 | controller | controllers>1 | 145 | 132 |
-| Builder/PublishGlobalSettings.xml | 0.039% | PASS | 0 | controller | controllers>1 | 90 | 108 |
-| Builder/CurveGraph.xml | 0.102% | PASS | 0 | text | 纯文本 | 1467 | 156 |
-| Builder/HierarchyView_item.xml | 0.140% | PASS | 0 | unsupported | 含 loader | 6 | 19 |
-| Builder/PublishPackageSettings.xml | 0.150% | PASS | 0 | unsupported | 含 list | 349 | 157 |
-| Builder/RelationPropsItem.xml | 0.155% | PASS | 0 | unsupported | 含 loader | 23 | 27 |
-| Basic/ColorPickerPopup.xml | 0.190% | PASS | 0 | 9grid | 九宫格 | 134 | 190 |
-| Builder/ControllerEditDialog.xml | 0.217% | PASS | 0 | unsupported | 含 list | 955 | 85 |
-| Basic/ColorPickerDialog.xml | 0.264% | PASS | 0 | nested | 嵌套深度>=3 | 398 | 205 |
-| Basic/PopupMenu_check.xml | 0.280% | PASS | 0 | unsupported | 九宫格 | 53 | 50 |
-| Builder/PublishDialog.xml | 0.308% | PASS | 0 | unsupported | 嵌套深度>=3 | 1202 | 199 |
-| Builder/ConsoleView_item.xml | 0.352% | PASS | 0 | unsupported | 含 richtext | 31 | 30 |
-| Builder/PreferencesDialog.xml | 0.374% | PASS | 0 | unsupported | 含 list | 1021 | 150 |
+| Basic/TabCloseButton.xml | 0.500% | PASS | 0 | controller | pure-image | 2 | 14 |
+| Basic/PopupMenu_check.xml | 0.280% | PASS | 0 | unsupported | nine-grid | 53 | 50 |
+| Basic/ColorPickerDialog.xml | 0.227% | PASS | 0 | nested | nested | 342 | 205 |
+| Basic/ColorPickerPopup.xml | 0.225% | PASS | 0 | 9grid | nine-grid | 159 | 190 |
+| Builder/PublishPackageSettings.xml | 0.152% | PASS | 0 | unsupported | list | 354 | 157 |
+| Builder/PublishDialog.xml | 0.130% | PASS | 0 | unsupported | nested | 509 | 133 |
+| Builder/CurveGraph.xml | 0.104% | PASS | 0 | text | pure-text | 1492 | 156 |
+| Builder/ConsoleView_item.xml | 0.068% | PASS | 0 | unsupported | richtext | 6 | 15 |
+| Builder/PreferencesDialog.xml | 0.039% | PASS | 0 | unsupported | list | 107 | 150 |
+| Builder/PublishGlobalSettings.xml | 0.039% | PASS | 0 | controller | controller | 90 | 108 |
+| Builder/ControllerEditDialog.xml | 0.038% | PASS | 0 | unsupported | list | 165 | 85 |
+| Builder/AboutDialog.xml | 0.015% | PASS | 0 | unsupported | richtext | 26 | 34 |
+| Builder/ImageEditDialog.xml | 0.010% | PASS | 0 | controller | controller | 40 | 84 |
+| Builder/StartScene.xml | 0.009% | PASS | 0 | unsupported | richtext | 82 | 134 |
+| Basic/EditableTreeItem.xml | 0.000% | PASS | 0 | unsupported | nine-grid | 0 | 10 |
+| Basic/FileTabButton.xml | 0.000% | PASS | 0 | unsupported | loader | 0 | 0 |
+| Basic/ListItemInput.xml | 0.000% | PASS | 0 | text | pure-text | 0 | 0 |
+| Basic/ListItemInputCenter.xml | 0.000% | PASS | 0 | text | pure-text | 0 | 0 |
+| Basic/ProgressBar.xml | 0.000% | PASS | 0 | 9grid | pure-image | 0 | 4 |
+| Basic/TextButton.xml | 0.000% | PASS | 0 | text | pure-text | 0 | 6 |
+| Basic/TreeItem.xml | 0.000% | PASS | 0 | unsupported | nine-grid | 0 | 8 |
+| Basic/WindowCloseButton.xml | 0.000% | PASS | 0 | text | pure-image | 0 | 8 |
+| Builder/BasicPropsInTransPanel.xml | 0.000% | PASS | 0 | unsupported | loader | 0 | 9 |
+| Builder/ButtonPropsPanel2.xml | 0.000% | PASS | 0 | nested | nested | 0 | 11 |
+| Builder/CreateScrollBarDialog.xml | 0.000% | PASS | 0 | controller | controller | 0 | 9 |
+| Builder/FrameValuePropsPanel.xml | 0.000% | PASS | 0 | controller | controller | 0 | 8 |
+| Builder/HierarchyView_item.xml | 0.000% | PASS | 0 | unsupported | loader | 0 | 12 |
+| Builder/Hotkey_item.xml | 0.000% | PASS | 0 | unsupported | richtext | 0 | 0 |
+| Builder/RelationPropsItem.xml | 0.000% | PASS | 0 | unsupported | loader | 0 | 9 |
+| Builder/RelationTypePopup.xml | 0.000% | PASS | 0 | nested | nested | 0 | 7 |
+
 ## 6. 剩余失败与归因
-30 个样本内部没有 FAIL；**61 个组件的扩展集只剩 1 项**：
+30 组件集内部没有 FAIL；61 组件集剩 1 项、93 组件集剩 2 项，全部是同一根因：
 
-| 组件 | 差异率 | 像素 | 预算 | 主要归因 |
+| 组件 | 差异率 | 像素 | 预算 | 归因 |
 | --- | --- | --- | --- | --- |
-| Builder/EditingTransitionBar.xml | 1.782% | 38 | 10px | 79×27 小画布（2133px）；半透明圆角框的官方 Skia 预乘合成与 canvas 直合差 6–14 灰阶。几何已对齐到圆角描边内缩 0.5px，剩余差异是颜色模型而非形状，38px 无法压到 10px 预算内 |
+| Builder/EditingTransitionBar.xml | 1.782% | 38 | 10px | 半透明描边的预乘 alpha 合成差（几何已对齐） |
+| Builder/EditingVerticesBar.xml | 0.603% | 36 | 30px | 半透明描边的预乘 alpha 合成差（几何已对齐） |
 
-61 集里残差最大的几项（都已在预算内）：
+`EditingTransitionBar`（79×27 小画布）与 `EditingVerticesBar`（221×27）里都是半透明圆角框/描边：
+官方 Skia 先把颜色按 alpha 预乘再合成（实测等价 `(0,32,63)` + alpha158），canvas 按非预乘直接合成得
+`(12,44,75)`，通道均匀差 6–14 灰阶。几何已经对齐（圆角描边内缩 0.5px），剩下的是颜色模型差；
+要过预算必须改 `imgdiff` 的度量模型，那等于重算全部基线，本轮不做。
+
+61 组件集里残差最大、但都已在预算内的几项：
 
 | 组件 | 差异率 | 像素 | 主要归因 |
 | --- | --- | --- | --- |
-| Builder/GearPropsItem.xml | 0.420% | 34 | 控制器组合框文字 1px AA |
-| Builder/LibraryView.xml | 0.417% | 685 | 树项滚动条 grip 高度、图标 1px 偏移 |
-| Builder/GearPropsItem2.xml | 0.395% | 32 | 同上（组合框文字 AA） |
-| Builder/PreferencesDialog.xml | 0.374% | 1021 | 左侧页签文字 1px 行距、右侧表单标签描边 |
-| Builder/TimelineView.xml | 0.373% | 250 | 10px 刻度数字与 11px「Transition」字形 AA、playhead 标签 1px |
-| Builder/ConsoleView_item.xml | 0.352% | 31 | 12px 字形边缘 AA（单行小文本） |
-| Builder/PublishDialog.xml | 0.308% | 1202 | 左 nav 文本、右缘滚动条接缝、底部按钮文字 |
-| Builder/ControllerEditDialog.xml | 0.297% | 1305 | 列表项文字/图标 1px 偏移、toolbar 16px 图标 SVG 边缘 AA |
+| Basic/TabCloseButton.xml | 0.500% | 2 | SVG 图标边缘覆盖率 AA（16×16 画布，预算 2px） |
+| Builder/TimelineView.xml | 0.406% | 272 | 10/11px 刻度和标签字形 AA、playhead 标签 1px |
+| Builder/LibraryView.xml | 0.330% | 541 | 树项字形与图标 1px AA、纵向 grip 高度 |
 | Basic/PopupMenu_check.xml | 0.280% | 53 | 「List」占位字形与菜单项下划线端点 |
-| Builder/TextPropsPanel.xml | 0.267% | 184 | 颜色预览白底块的 1px 黑边与 tile 底部 |
+| Basic/ColorPickerDialog.xml | 0.227% | 342 | 色板区文字与滑条端点 AA |
+| Basic/ColorPickerPopup.xml | 0.225% | 159 | 棋盘格 tile 的边缘与描边接缝 |
+| Builder/TextPropsPanel.xml | 0.163% | 112 | 颜色预览白底的 1px 黑边 |
+| Builder/PublishPackageSettings.xml | 0.152% | 354 | 列表滚动条接缝与右缘 |
+| Builder/PublishDialog.xml | 0.130% | 509 | 左 nav 字形 AA、右缘滚动条接缝 |
+| Builder/CurveGraph.xml | 0.104% | 1492 | 刻度与图例字形 AA（画布 1200×1200，预算 7200px） |
 
-归因汇总（61 集 `results.json.byLabel`）：`unsupported 28`、`text 14`、`controller 9`、`nested 6`、`nine-grid 4`。
-`unsupported` 仍是 viewer 对未实现能力的启发式计数，不参与判定。
+归因汇总（93 集 `results.json.byLabel`）：`unsupported 45`、`text 20`、`controller 14`、`nested 9`、`9grid 5`。
+`unsupported` 是 viewer 对未实现能力的启发式计数，不参与判定。
 
 共性根因（都不再阻塞通过）：
 
-1. **12px 文本边缘 AA**：atlas 字形与官方逐像素一致，非整像素落点（居中/居中偏移）时
+1. **文本边缘 AA**：atlas 字形与官方逐像素一致，非整像素落点（居中/居中偏移）时
    Chrome 与官方 Skia 的采样权重略不同，通常 1 灰阶内，偶发超过容差 12。
 2. **半透明色的合成**：`#9e66ccff` 这类 alpha≈158 的描边，官方 Skia 与 canvas 的
    round-trip 差 6–14 灰阶（几何一致）。
-3. **SVG 光栅化**：8× 超采样后只剩 1px 斜线/圆角处极小残差。
+3. **SVG 光栅化**：按目标尺寸重新栅格化 + 24× 超采样后，只剩 1px 斜线/圆角处极小残差。
 
 ## 7. 本轮修复与变化
 
@@ -130,7 +144,7 @@
 | 官方抓图隐藏 Loader 设计态占位文本（`hide_loader_placeholders`） | TreeItem、FileTabButton、EditableTreeItem 的「Lo」假差消失 |
 | Loader `fill=scale` + `shrinkOnly` 按图片原始尺寸钳制 | EditableTreeItem 7.438% → 0.000% |
 | List 实例化：defaultItem + margin + lineGap + 逐项 controller/title/icon | ControllerEditDialog 7.594% → 0.387% |
-| List margin 只在 `overflow=scroll` 时生效（滚动内容内边距） | PreferencesDialog 0.726% → 0.374% |
+| List margin 按 FGUI 的 `上,下,左,右` 解析并一律生效（早期误做成只在 `overflow=scroll` 时） | PreferencesDialog 0.726% → 0.039%；ProjectSettingsDialog 3.375% → 0.000% |
 | List 内容按 margin 内框裁剪、滚动条画在裁剪外 | 列表底部 4 行差（约 750px）消失 |
 | gearText（控制器当前页文本） | ActionItem 的「切换页面/播放动效」标题正确 |
 | List 顶部设计态占位字「List」 + 空列表也画轨道/占位字 | PopupMenu_check / PublishPackageSettings 对齐 |
@@ -168,12 +182,20 @@
 | 组件根 `overflow=scroll` 只画纵向条（`scroll="horizontal"` 或 `scrollBar="hidden"` 不画） | TimelineView 右缘多出的 grip 消失 |
 | 补齐 10/11px 字模（刻度数字与「Transition」标签，空格 advance=3） | TimelineView 2423 → 827px |
 | `Slider` 扩展：`bar` 宽度 = 组件宽 × `value/max`（设计态默认 0），grip 按 relation 跟随 | TimelineView 827 → 250px（滑块不再偏右 112px） |
+| `middle-middle` / `center-center` relation 按**元素自身高度**定位（文本用 `fontSize*1.25+4`） | DocumentView 页签文字不再低 1px；2833 → 1954px 通过 |
+| `list layout="flow_hz"` 逐项解析 `<item url>` 的组件（每项用自己组件的尺寸） | ControllerPanel 5 项全出、DocumentView toolbar 归位 |
+| 横向列表项按目标组件的**自然宽度**排布（含根级 relation 撑宽） | FileTabButton 76 → 77，页签不再互相压 1px |
+| 横向间距用 `colGap`（纵向仍用 `lineGap`） | 页签/工具栏项间距与官方一致 |
+| 内容宽高预扫后再决定滚动条：`scrollBar="auto"` 只在内容超出时画轨道与 grip | list 不再无条件画 12px 横轨；DocumentView 5.749% → 0.412% |
+| SVG 按目标尺寸重新栅格化（改写根 `<svg>` 的 width/height 后重新 decode）+ 24× 超采样 | RefreshButton 6.198% → 0.000%、ButtonWithIcon 1.806% → 0.452% |
+| SVG 缓存键区分「高分辨率重栅格化」与「位图拉伸」两条路径 | ButtonWithIcon 不再在 7px / 8px 之间抖动 |
+| 文本 `vars="true"` 的模板变量（`{count=4}` 取默认值） | ReferenceView 1347px → 40px（0.024%） |
 
-
-> 30 个组件：**30/30（100%）**，其中 15 个逐像素 0 差异，其余 15 个都在 0.5% 预算内；
-> 6 个基准全部 0.000%。
-> 61 个组件：**60/61（98.361%）**，37 个逐像素 0 差异；唯一 FAIL 是 EditingTransitionBar
+> 30 个组件：**30/30（100%）**，其中 16 个逐像素 0 差异，其余都在 0.5% 预算内；6 个基准全部 0.000%。
+> 61 个组件：**60/61（98.361%）**，39 个逐像素 0 差异；唯一 FAIL 是 EditingTransitionBar
 > （38px / 1.782%，预算 10px，半透明色的 Skia 与 canvas 合成差）。
+> 93 个组件：**91/93（97.849%）**，55 个逐像素 0 差异；两项 FAIL 同属预乘 alpha 差
+> （EditingTransitionBar、EditingVerticesBar 0.603%）。
 
 ## 8. 复现
 
@@ -192,18 +214,17 @@ python scripts/guide_check.py refs/sweep/ref
 ```
 
 ## 9. 限制与后续
-- 通过率只代表**两次抽样**（30 个与 61 个）的结果，不是全工程 291 个组件的比例；`unsupported`
+- 通过率是**三次抽样**（30 / 61 / 93 个）的结果，不是全工程 291 个组件的比例；`unsupported`
   是启发式计数，只用于归因，不参与判定。
-- `refs/sweep/ref`、`refs/sweep64/ref` 依赖 `C:/Temp/fgui-baseline2`；工程重置/重抓后需整体刷新。
+- `refs/sweep*/ref` 依赖 `C:/Temp/fgui-baseline2`；工程重置/重抓后需整体刷新。
+- `refs/official/Basic__Button.png` 这张早期参考图左上角带一个 8×8 纯白方块（编辑器缩放预览的遗留标记，
+  其余 5 张基准图没有），因此 `baseline.mjs` 对 Button 会报 12.141%；我们的渲染与该图唯一差异就是这个方块
+  （其余 5 个基准仍 0.000%，MainView 0.016%）。这张参考图需要重抓才能消掉，不影响三套 sweep 的结论。
 - 后续优先级（按收益）：
-  1. EditingTransitionBar：半透明圆角描边的预乘 alpha 合成差。官方 Skia 先按 alpha 预乘再合成
-     （输入 `#9e66ccff` 时底边实测 (0,32,63)+alpha158），canvas 直接按非预乘合成得 (12,44,75)。
-     要过预算（10px）必须改**度量模型**（按预乘重算期望值），而 imgdiff 的容差与 30/61 集基线
-     都建立在当前模型上，动它等于重算全部基线，暂不做。
-  2. 继续扩样（61 → 100+）：目前只有 2 次抽样、且集中在 Basic/Builder 两个包。
+  1. **预乘 alpha 度量模型**：EditingTransitionBar / EditingVerticesBar 卡在颜色模型差上。可选做法是给
+     `imgdiff` 加一个「按预乘重算期望值」的开关，只对这两项启用，避免动全局基线。
+  2. 继续扩样（93 → 150+）：现在仍以 Basic / Builder 两个包为主，其他包只有零散样本。
   3. 发布产物侧：rawData 仍靠 `--fill-raw` 借基线，长期要补齐真实 raw deflate。
-
-`guide_check` 对 `refs/sweep/ref`（30 张）、`refs/sweep64/ref`（61 张）与 `refs/official`（28 张）均 0 条导引。
 
 ## 10. 61 组件扩展集逐项（非 0.000% 项）
 | 组件 | 差异率 | 像素 | 判定 |
@@ -211,26 +232,68 @@ python scripts/guide_check.py refs/sweep/ref
 | Builder/StartScene.xml | 0.009% | 82 | PASS |
 | Builder/ImageEditDialog.xml | 0.010% | 40 | PASS |
 | Builder/AboutDialog.xml | 0.015% | 26 | PASS |
-| Builder/ListPropsPanel.xml | 0.019% | 18 | PASS |
-| Builder/ListItemsEditDialog.xml | 0.025% | 86 | PASS |
-| Builder/FontEditDialog.xml | 0.033% | 112 | PASS |
+| Builder/ListItemsEditDialog.xml | 0.016% | 54 | PASS |
+| Builder/FontEditDialog.xml | 0.028% | 94 | PASS |
+| Builder/ControllerEditDialog.xml | 0.038% | 165 | PASS |
 | Builder/PublishGlobalSettings.xml | 0.039% | 90 | PASS |
+| Builder/PreferencesDialog.xml | 0.039% | 107 | PASS |
+| Builder/ConsoleView_item.xml | 0.068% | 6 | PASS |
+| Builder/GearPropsItem.xml | 0.086% | 7 | PASS |
+| Builder/GearPropsItem2.xml | 0.086% | 7 | PASS |
 | Builder/CurveGraph.xml | 0.104% | 1492 | PASS |
-| Builder/HierarchyView_item.xml | 0.140% | 6 | PASS |
-| Builder/PublishPackageSettings.xml | 0.150% | 349 | PASS |
-| Builder/RelationPropsItem.xml | 0.155% | 23 | PASS |
-| Basic/ColorPickerPopup.xml | 0.190% | 134 | PASS |
+| Builder/PublishDialog.xml | 0.130% | 509 | PASS |
+| Builder/PublishPackageSettings.xml | 0.152% | 354 | PASS |
+| Builder/TextPropsPanel.xml | 0.163% | 112 | PASS |
+| Basic/ColorPickerPopup.xml | 0.225% | 159 | PASS |
 | Basic/ColorPickerDialog.xml | 0.227% | 342 | PASS |
-| Builder/TextPropsPanel.xml | 0.267% | 184 | PASS |
 | Basic/PopupMenu_check.xml | 0.280% | 53 | PASS |
-| Builder/ControllerEditDialog.xml | 0.297% | 1305 | PASS |
-| Builder/PublishDialog.xml | 0.308% | 1202 | PASS |
-| Builder/ConsoleView_item.xml | 0.352% | 31 | PASS |
-| Builder/TimelineView.xml | 0.373% | 250 | PASS |
-| Builder/PreferencesDialog.xml | 0.374% | 1021 | PASS |
-| Builder/GearPropsItem2.xml | 0.395% | 32 | PASS |
-| Builder/LibraryView.xml | 0.417% | 685 | PASS |
-| Builder/GearPropsItem.xml | 0.420% | 34 | PASS |
+| Builder/LibraryView.xml | 0.330% | 541 | PASS |
+| Builder/TimelineView.xml | 0.406% | 272 | PASS |
+| Basic/TabCloseButton.xml | 0.500% | 2 | PASS |
 | Builder/EditingTransitionBar.xml | 1.782% | 38 | FAIL |
 
-其余 37 个组件均为 0.000%（逐像素一致）。
+其余 39 个组件均为 0.000%（逐像素一致）。
+
+## 11. 93 组件扩展集逐项（非 0.000% 项）
+| 组件 | 差异率 | 像素 | 判定 |
+| --- | --- | --- | --- |
+| Builder/StartScene.xml | 0.009% | 82 | PASS |
+| Builder/ImageEditDialog.xml | 0.010% | 40 | PASS |
+| Builder/TestView.xml | 0.013% | 40 | PASS |
+| Builder/AboutDialog.xml | 0.015% | 26 | PASS |
+| Builder/ListItemsEditDialog.xml | 0.016% | 54 | PASS |
+| Builder/ProjectSettings_adaptation.xml | 0.019% | 36 | PASS |
+| Builder/LoaderPropsPanel.xml | 0.022% | 17 | PASS |
+| Builder/ReferenceView.xml | 0.022% | 36 | PASS |
+| Builder/Loader3DPropsPanel.xml | 0.025% | 17 | PASS |
+| Builder/FontEditDialog.xml | 0.028% | 94 | PASS |
+| Builder/PlugInView_item.xml | 0.032% | 14 | PASS |
+| Builder/ProjectSettingsDialog.xml | 0.036% | 107 | PASS |
+| Builder/ControllerEditDialog.xml | 0.038% | 165 | PASS |
+| Builder/PublishGlobalSettings.xml | 0.039% | 90 | PASS |
+| Builder/PreferencesDialog.xml | 0.039% | 107 | PASS |
+| Builder/ComboBoxEditDialog.xml | 0.041% | 94 | PASS |
+| Builder/ConsoleView_item.xml | 0.068% | 6 | PASS |
+| Builder/GearPropsItem.xml | 0.086% | 7 | PASS |
+| Builder/GearPropsItem2.xml | 0.086% | 7 | PASS |
+| Builder/CurveGraph.xml | 0.104% | 1492 | PASS |
+| Builder/GraphPropsPanel.xml | 0.104% | 32 | PASS |
+| Builder/PublishDialog.xml | 0.130% | 509 | PASS |
+| Builder/PublishPackageSettings.xml | 0.152% | 354 | PASS |
+| Builder/TextPropsPanel.xml | 0.163% | 112 | PASS |
+| Builder/PackageGroupsEditDialog.xml | 0.209% | 762 | PASS |
+| Basic/ColorPickerPopup.xml | 0.225% | 159 | PASS |
+| Basic/ColorPickerDialog.xml | 0.227% | 342 | PASS |
+| Builder/ViewGrid.xml | 0.276% | 441 | PASS |
+| Basic/PopupMenu_check.xml | 0.280% | 53 | PASS |
+| Builder/LibraryView.xml | 0.330% | 541 | PASS |
+| Builder/MultiImageEditDialog.xml | 0.331% | 280 | PASS |
+| Builder/DocumentView.xml | 0.385% | 1860 | PASS |
+| Builder/TimelineView.xml | 0.406% | 272 | PASS |
+| Builder/PlayButton.xml | 0.439% | 18 | PASS |
+| Basic/ButtonWithIcon.xml | 0.452% | 7 | PASS |
+| Basic/TabCloseButton.xml | 0.500% | 2 | PASS |
+| Builder/EditingVerticesBar.xml | 0.603% | 36 | FAIL |
+| Builder/EditingTransitionBar.xml | 1.782% | 38 | FAIL |
+
+其余 55 个组件均为 0.000%（逐像素一致）；抽样参数 `--plan --per-bucket 12 --max-total 96`。

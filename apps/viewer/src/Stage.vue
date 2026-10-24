@@ -410,6 +410,9 @@ function parseUiUrl(raw?: string): { pkg: string; id: string } | null {
 // SVG 图标没有可靠的自然尺寸（Chrome 可能报 128x128），要用 package.xml 里
 // 声明的 width/height 还原官方编辑器的显示尺寸。
 const resSize = new Map<string, { w: number; h: number }>()
+// 资源是不是 SVG：loader 用 `url="ui://…"` 引用时 XML 上没有 fileName，
+// 只能从资源表拿名字判断（否则会走 <img> 的固有尺寸位图拉伸路径）。
+const resSvg = new Set<string>()
 let resSizeProject = ''
 let resSizePromise: Promise<void> | null = null
 
@@ -418,11 +421,13 @@ async function ensureResSizes(): Promise<void> {
   if (resSizeProject === project && resSizePromise) return resSizePromise
   resSizeProject = project
   resSize.clear()
+  resSvg.clear()
   resSizePromise = api
     .resources(project)
     .then((r) => {
       for (const res of r.resources) {
         if (res.width && res.height) resSize.set(`${res.package}|${res.id}`, { w: res.width, h: res.height })
+        if (String(res.name ?? '').toLowerCase().endsWith('.svg')) resSvg.add(`${res.package}|${res.id}`)
       }
     })
     .catch(() => {})
@@ -446,13 +451,73 @@ function loadImage(url: string): Promise<HTMLImageElement | null> {
 }
 
 // 官方编辑器用 Skia 光栅化 SVG；Chrome 在目标尺寸直接栅格化的抗锯齿更“硬”，
-// 细斜线会多出 1 段覆盖（TabCloseButton 的 X）。把 SVG 放大 4 倍再降采样，
+// 细斜线会多出 1 段覆盖（TabCloseButton 的 X）。把 SVG 放大若干倍再盒式降采样，
 // 逼近 Skia 的覆盖率分布。
+// 倍率按目标尺寸分档：大图只 2x（8x 时内存 64 倍）；<=32px 的小图标用 24x
+// （实测小图标倍率越高越接近 Skia 的边缘覆盖率）；其余 8x。
+function svgSs(w: number, h: number): number {
+  const m = Math.max(w, h)
+  if (m > 96) return 2
+  if (m <= 32) return 24
+  return 8
+}
+
 const svgRasterCache = new Map<string, HTMLCanvasElement>()
+// Chrome 对 <img src=xxx.svg> 只按**固有尺寸**栅格化，drawImage 放大时是位图拉伸；
+// 要让矢量在目标分辨率上重新栅格化，得把 SVG 源码的 width/height 改写成目标尺寸再当图加载。
+// 官方 Skia 是直接按目标尺寸解析矢量，两者在小图标上的覆盖率因此差 1 段 AA
+// （RefreshButton / ButtonWithIcon）。这里按 url+尺寸缓存改写后的高分辨率图。
+const svgHiCache = new Map<string, HTMLImageElement | null>()
+const svgTextCache = new Map<string, string | null>()
+async function ensureSvgHi(img: HTMLImageElement, url: string, w: number, h: number): Promise<void> {
+  const key = `${url}|${Math.round(w)}x${Math.round(h)}`
+  if (svgHiCache.has(key)) return
+  let text = svgTextCache.get(url)
+  if (text === undefined) {
+    try {
+      const r = await fetch(url)
+      text = r.ok ? await r.text() : null
+    } catch {
+      text = null
+    }
+    svgTextCache.set(url, text)
+  }
+  if (!text) {
+    svgHiCache.set(key, null)
+    return
+  }
+  const ss = svgSs(w, h)
+  const cw = Math.max(1, Math.round(w * ss))
+  const chh = Math.max(1, Math.round(h * ss))
+  const sized = text.replace(/<svg\b([^>]*)>/i, (_m, attrs: string) => {
+    const cleaned = attrs.replace(/\s(?:width|height)\s*=\s*"[^"]*"/gi, '')
+    return `<svg${cleaned} width="${cw}" height="${chh}">`
+  })
+  const blob = new Blob([sized], { type: 'image/svg+xml' })
+  const bUrl = URL.createObjectURL(blob)
+  const hi = await new Promise<HTMLImageElement | null>((resolve) => {
+    const im = new Image()
+    im.onload = () => resolve(im)
+    im.onerror = () => resolve(null)
+    im.src = bUrl
+  })
+  if (hi && typeof hi.decode === 'function') {
+    try {
+      await hi.decode()
+    } catch {
+      /* 已 onload，decode 失败可忽略 */
+    }
+  }
+  URL.revokeObjectURL(bUrl)
+  svgHiCache.set(key, hi)
+}
 function drawImageMaybeSvg(ctx: CanvasRenderingContext2D, img: HTMLImageElement, x: number, y: number, w: number, h: number, isSvg = false): void {
   const src = img.currentSrc || img.src
   if (isSvg) {
-    const c = rasterSvg(img, src, w, h)
+    const hi = svgHiCache.get(`${src}|${Math.round(w)}x${Math.round(h)}`)
+    // 缓存键区分「高分辨率矢量重栅格化」与「固有尺寸位图拉伸」：首帧可能还没
+    // fetch 完 SVG 源码，若共用键会把模糊版本缓存下来（ButtonWithIcon 7px↔8px 抖动）。
+    const c = rasterSvg(hi ?? img, `${src}|${hi ? 'hi' : 'lo'}`, w, h, svgSs(w, h))
     if (c) {
       ctx.drawImage(c, x, y, w, h)
       return
@@ -466,10 +531,9 @@ function rasterSvg(
   key: string,
   w: number,
   h: number,
-  ss = 8,
+  ss?: number,
 ): HTMLCanvasElement | null {
-  // 大图不做 8x 超采样（内存 64 倍），小图标才是抗锯齿差异的来源
-  if (Math.max(w, h) > 96) ss = 2
+  if (ss === undefined) ss = svgSs(w, h)
   const cw = Math.max(1, Math.round(w * ss))
   const ch = Math.max(1, Math.round(h * ss))
   const ck = `${key}|${cw}x${ch}`
@@ -788,8 +852,19 @@ async function prepareChild(
           // 原边距 = cw - ox - ow，新坐标 = tw - ow - 原边距 = tw - cw + ox。
           else if (side === 'right' && target === 'right') x = tw - cw + ox
           else if (side === 'bottom' && target === 'bottom') y = th - ch + oy
-          else if (side === 'center' && target === 'center') x += (tw - cw) / 2
-          else if (side === 'middle' && target === 'middle') y += (th - ch) / 2
+          // center-center / middle-middle 是绝对约束（元素中心对齐父容器中心），
+          // 不是增量：FileTabButton 的 title 声明 y=6，父高 28、文本字段高 19，
+          // 官方落在 y=4（=(28-19)/2 取整）。
+          // 文本字段的实际高度要按 autoSize 算（12px 时 15 行高 + 2×2 内边距 = 19），
+          // 直接用 XML 声明高度会把 y 算成 0。
+          else if (side === 'center' && target === 'center') x = Math.trunc((tw - ow) / 2)
+          else if (side === 'middle' && target === 'middle') {
+            const ohRel =
+              (el.kind === 'text' || el.kind === 'richtext') && el.attrs.autoSize === undefined
+                ? roundHalfEven(num(el.attrs.fontSize, 12) * 1.25) + 4
+                : oh
+            y = Math.trunc((th - ohRel) / 2)
+          }
         }
         continue
       }
@@ -835,6 +910,20 @@ async function prepareChild(
         const v = gearValue(gear, selected.get(gear.attrs.controller))
         if (v !== undefined && v !== attrs.text) {
           attrs.text = v
+          attrsChanged = true
+        }
+      }
+    }
+    // gearColor 的当前页颜色（值形如 "#bdbdbd,#000000|#ffffff,#000000"，每页一对
+    // 「文字色,描边色」）。TabButton_as 的选中页签标题在 selectedOver 页是白色，
+    // 不取 gearColor 的话所有页签标题都停在声明的 #bdbdbd。
+    if (el.kind === 'text' || el.kind === 'richtext') {
+      for (const gear of gearByEl.get(el) ?? []) {
+        if (gear.kind !== 'gearColor') continue
+        const v = gearValue(gear, selected.get(gear.attrs.controller ?? ''))
+        const fg = v !== undefined ? String(v).split(',')[0]?.trim() : undefined
+        if (fg && fg !== attrs.color) {
+          attrs.color = fg
           attrsChanged = true
         }
       }
@@ -1109,18 +1198,34 @@ function drawScrollPaneChrome(
   scroll: string,
   scrollBar: string,
 ): void {
-  // 只画纵向条：scroll="horizontal"（TimelinePanelInner）或 scrollBar="hidden"
-  // 时官方没有纵向滚动条，画了会多出一个 grip（TimelineView 右缘的灰块）。
-  if (scrollBar === 'hidden' || scroll === 'horizontal') return
-  if (!(contentH > h) || h <= 0) return
-  const trackX = Math.max(0, w - 12)
-  ctx.fillStyle = '#3f3f3f'
-  ctx.fillRect(trackX, 0, 12, h)
-  const gh = Math.max(20, Math.round((h * h) / contentH))
-  ctx.fillStyle = '#505050'
-  ctx.beginPath()
-  ;(ctx as any).roundRect(trackX + 1, 1, 10, Math.max(2, gh - 2), 5)
-  ctx.fill()
+  // 官方设计视图会画出滚动条轨道（scrollBar 默认 visible，与内容是否超出无关：
+  // DocumentView 的 DocContainer 400x400 空内容，实例 672x619，官方仍画出右侧
+  // 12px 纵向轨道与底部 12px 横向轨道，颜色 #3f3f3f）；scrollBar="hidden" 或
+  // scroll="horizontal"（TimelinePanelInner）时官方没有纵向条，画了会多出灰块。
+  if (scrollBar === 'hidden') return
+  if (h <= 0 || w <= 0) return
+  const overflowV = contentH > h
+  if (scrollBar === 'auto' && !overflowV) return
+  const both = scroll === 'both'
+  // scroll="both" 时纵向轨道让出底部 12px、横向轨道让出右侧 12px（官方 dump：
+  // 纵向 12x607、横向 660x12，内容区 672x619）。
+  const vTrackH = both ? Math.max(0, h - 12) : h
+  const vTrackX = Math.max(0, w - 12)
+  if (scroll !== 'horizontal') {
+    ctx.fillStyle = '#3f3f3f'
+    ctx.fillRect(vTrackX, 0, 12, vTrackH)
+    if (overflowV) {
+      const gh = Math.max(20, Math.round((vTrackH * vTrackH) / contentH))
+      ctx.fillStyle = '#505050'
+      ctx.beginPath()
+      ;(ctx as any).roundRect(vTrackX + 1, 1, 10, Math.max(2, gh - 2), 5)
+      ctx.fill()
+    }
+  }
+  if (both) {
+    ctx.fillStyle = '#3f3f3f'
+    ctx.fillRect(0, Math.max(0, h - 12), Math.max(0, w - 12), 12)
+  }
 }
 
 async function drawElement(
@@ -1202,6 +1307,14 @@ async function drawElement(
           ctx.scale(flipX ? -1 : 1, flipY ? -1 : 1)
           ctx.translate(-(x + dw / 2), -(y + dh / 2))
         }
+        // SVG 先按目标尺寸重新栅格化（见 ensureSvgHi），否则是固有尺寸位图拉伸。
+        if (a.fileName?.toLowerCase().endsWith('.svg')) {
+          await ensureSvgHi(img, img.currentSrc || img.src, dw, dh)
+          if (seq !== renderSeq) {
+            ctx.restore()
+            return
+          }
+        }
         if (nine?.scale === '9grid' && grid && grid.length === 4) {
           ctx.save()
           ctx.translate(x, y)
@@ -1244,6 +1357,12 @@ async function drawElement(
     case 'richtext': {
       const fontSize = num(a.fontSize, 12)
       const bold = a.bold === 'true'
+      // 文本模板（`vars="true"`）：`{名字=默认值}` 用变量值替换，未定义时用默认值。
+      // ReferenceView 的「4个结果 在1个文件」在设计态就是靠这个（{count=4} / {file_count=1}）。
+      const textRaw =
+        a.vars === 'true'
+          ? (a.text ?? '').replace(/\{([^{}=]+)(?:=([^{}]*))?\}/g, (_, _n: string, d?: string) => d ?? '')
+          : (a.text ?? '')
       ctx.fillStyle = color(a.color, '#000000')
       ctx.font = `${bold ? 'bold ' : ''}${fontSize}px "Microsoft YaHei", "Segoe UI", sans-serif`
       ctx.textBaseline = 'top'
@@ -1256,13 +1375,13 @@ async function drawElement(
       const lineH = roundHalfEven(fontSize * 1.25)
       const leading = num(a.leading, 0)
       const lineStep = lineH + (leading > 0 ? leading - 1 : 0)
-      let lines = (a.text ?? '').split(/\r?\n/)
+      let lines = textRaw.split(/\r?\n/)
       const textH0 = lineH + lineStep * (lines.length - 1) + gutter * 2
       // 省略 autoSize 属性的旧工程文本框，官方编辑器按文本自动尺寸处理；复刻后
       // title 的居中 pen 才会与官方一致（TextButton: XML 30x18 -> 28x19, pen 5->4）。
       let tw = w
       let th = h
-      if (a.autoSize === undefined && a.text) {
+      if (a.autoSize === undefined && textRaw) {
         let adv = 0
         for (const line of lines) {
           const lineAdv =
@@ -1278,7 +1397,7 @@ async function drawElement(
       // PublishPackageSettings 的排除说明 476x36 autoSize=none 就折成两行）。
       // autoSize 非 none 时文本框随文本增长，不折行。
       const fixedWidth = (a.autoSize === 'none' || a.autoSize === undefined) && a.singleLine !== 'true'
-      if (fixedWidth && a.text && !a.text.includes('\n')) {
+      if (fixedWidth && textRaw && !textRaw.includes('\n')) {
         const avail = Math.max(1, tw - gutter * 2)
         const wrapped: string[] = []
         for (const line of lines) wrapped.push(...wrapLine(ctx, line, fontSize, bold, avail))
@@ -1464,6 +1583,8 @@ async function drawElement(
       }
       // <Button checked>：把实例选中态映射到子组件自己的按钮控制器。RadioButton
       // 的 XML 默认 selected=1（down=选中），未选中的实例必须显式回到 up 页。
+      // TabButton_as 这类「已选中」态用的是 selectedOver 页（gearColor 在该页给
+      // #ffffff），官方设计视图里选中的页签标题是白色，所以优先取 selectedOver。
       const extChecked = ext?.attrs?.__checked
       if (ext?.kind === 'Button' && extChecked !== undefined) {
         for (const c of childCtrls) {
@@ -1472,7 +1593,9 @@ async function drawElement(
           if (di > 0 && di % 2 === 1) {
             const down = ids[di - 1]
             const upIdx = ids.indexOf('up')
-            overrides.set(c.name, extChecked === 'true' ? down : upIdx > 0 ? ids[upIdx - 1] : down)
+            const soi = ids.indexOf('selectedOver')
+            const sel = soi > 0 ? ids[soi - 1] : down
+            overrides.set(c.name, extChecked === 'true' ? sel : upIdx > 0 ? ids[upIdx - 1] : down)
             break
           }
         }
@@ -1570,6 +1693,12 @@ async function drawElement(
       }
       const dx = a.align === 'center' ? x + (w - dw) / 2 : a.align === 'right' ? x + w - dw : x
       const dy = a.vAlign === 'middle' ? y + (h - dh) / 2 : a.vAlign === 'bottom' ? y + h - dh : y
+      if (a.fileName?.toLowerCase().endsWith('.svg') || resSvg.has(`${imgPkg}|${imgId}`)) {
+        await ensureSvgHi(img, img.currentSrc || img.src, dw, dh)
+        if (seq !== renderSeq) return
+        drawImageMaybeSvg(ctx, img, dx, dy, dw, dh, true)
+        break
+      }
       ctx.drawImage(img, dx, dy, dw, dh)
       break
     }
@@ -1620,10 +1749,21 @@ async function drawElement(
         break
       }
       const [iw, ih] = size(child.size)
-      const gap = num(a.lineGap, 0)
-      // List.layout="row" 是横向排布（TimelineView 的 timeTitles 刻度尺）：item 沿 x
-      // 累加、y 固定在内边距上。缺省 layout 为纵向单列。
-      const horizontal = (a.layout ?? '') === 'row'
+      // List.layout：
+      //  - "row"：横向排布（TimelineView 的 timeTitles 刻度尺），item 沿 x 累加；
+      //  - "flow_hz"：横向流式排布（DocumentView 的 ControllerPanel），item 按自身
+      //    宽度挨着放、超出换行，换行间距是 lineGap；
+      //  - 缺省：纵向单列。
+      const layoutMode = String(a.layout ?? '')
+      const flowHz = layoutMode === 'flow_hz'
+      const horizontal = layoutMode === 'row' || flowHz
+      // 横向间距是 colGap（DocumentView 的页签 colGap="-1"，item 77 宽时官方步进 76）；
+      // flow_hz 不设 colGap 时 item 紧挨（ControllerPanel 的 38/45/38/45/82 首尾相接）。
+      const gap = flowHz
+        ? num(a.colGap, 0)
+        : num(horizontal ? (a.colGap ?? a.lineGap) : a.lineGap, 0)
+      // 换行时的行距（flow_hz）用 lineGap。
+      const lineStep = num(a.lineGap, 0)
       // GTree（treeView="true"）：树项宽度铺满列表可视宽度，缩进做在组件内部，
       // 并用 leaf/expanded 控制器切换展开箭头与叶子状态（设计视图默认展开）。
       const tree = (a.treeView ?? '') === 'true'
@@ -1657,17 +1797,86 @@ async function drawElement(
           }
         }
       }
-      // margin 只属于滚动容器：overflow=scroll 时才是内容内边距（ControllerEditDialog
-      // 的 actionList 实测首项 y=131=127+4）；overflow 缺省（visible）时官方不启用
-      // scrollPane，margin 不生效（PreferencesDialog 的 tab list：list y=24、margin
-      // 上=1，官方首项仍从 y=24 起，我方按 margin 会整体低 1px）。
+      // margin 是 FList 内容区的内边距，与 overflow 无关：ProjectSettingsDialog 的
+      // 页签列表（visible）margin=1,1,1,1，官方首项从 y=24(=23+1) 起；PreferencesDialog
+      // 的 tab list margin 上/下按 FGUI 顺序（上,下,左,右）解析后上=0，不受影响。
       const scrollable = a.overflow === 'scroll'
-      const ml0 = scrollable ? ml : 0
-      const mt0 = scrollable ? mt : 0
-      // scroll="both" 的列表（TimelineView 的帧列表）在官方设计视图里把 item
-      // 拉到列表可视宽度（时间轴帧要铺满整条轨道）；普通纵向列表仍用默认项宽。
-      const stretchW = tree || (a.scroll ?? '') === 'both'
+      const ml0 = ml
+      const mt0 = mt
+      // 纵向列表的 item 宽度 = 列表可视宽度（GList 的 autoResizeItem 在编辑器里默认开：
+      // PreferencesDialog 的页签列表 item 组件声明 105，官方按 140 铺满；item 内部的
+      // `<relation target="" sidePair="width-width,height-height"/>` 再把背景图拉开）。
+      // 横向列表（layout=row）仍用默认项宽，各占各的格子。
+      const stretchW = tree || !horizontal
       const itemW = stretchW ? Math.max(0, w - ml0 - mr - (scrollable ? 12 : 0)) : iw
+      // 每个 item 可以用自己的 url 指定不同组件（ControllerPanel：`<item/>` 用
+      // defaultItem 的 38x23，`<item url="…#au3n3g"/>` 是 45x25 的下拉框，最后一个是
+      // 82x25 的「增加控制器」按钮）。这里先把每项的组件、尺寸解析出来。
+      const itemDefs: { pkg: string; resName: string; src: string; iw: number; ih: number }[] = []
+      for (const it of items) {
+        let dPkg = lpkg
+        let dName = resName
+        let dSrc = ui.id
+        let dW = iw
+        let dH = ih
+        const rawUrl = String(it.attrs.url ?? '')
+        if (rawUrl.startsWith('ui://')) {
+          const u2 = parseUiUrl(rawUrl)
+          if (u2) {
+            const p2 = await resolvePkg(u2.pkg)
+            const m2 = await ensureResMap(p2)
+            const n2 = m2.get(u2.id)
+            const c2 = n2 ? await loadComponent(p2, n2.split('/').pop() ?? n2) : null
+            if (n2 && c2) {
+              const [w2, h2] = size(c2.size)
+              dPkg = p2
+              dName = n2
+              dSrc = u2.id
+              dW = w2
+              dH = h2
+            }
+          }
+        }
+        itemDefs.push({ pkg: dPkg, resName: dName, src: dSrc, iw: dW, ih: dH })
+      }
+      // item 扩展与自然宽度预扫：`scrollBar="auto"` 时轨道是否出现取决于内容是否
+      // 超出，而可视区裁剪又依赖轨道占位，所以先算一遍每项宽度（DocumentView 的
+      // 页签列表 scroll=horizontal + scrollBar=auto，内容 231 < 690，官方不画轨道、
+      // 可视区高度仍是 32）。
+      const itemExtOf = (it: any): Elem | null => {
+        const needExt = tree || it.attrs.title !== undefined || it.attrs.icon !== undefined
+        if (!needExt) return null
+        return {
+          id: '',
+          name: '',
+          kind: 'Label',
+          depth: 2,
+          attrs: {
+            ...it.attrs,
+            ...(tree ? { indent: String(Number(it.attrs.level ?? 0) * indentStep) } : {}),
+          },
+        }
+      }
+      const itemWidths: number[] = []
+      if (horizontal) {
+        for (let ii = 0; ii < items.length; ii++) {
+          const d = itemDefs[ii]
+          const nat = await naturalComponentSize(
+            d.pkg,
+            d.resName,
+            { size: `${d.iw},${d.ih}` },
+            itemExtOf(items[ii]),
+          )
+          itemWidths.push(nat && nat.w > 0 ? Math.max(d.iw, nat.w) : d.iw)
+        }
+      }
+      const hContentTotal = horizontal
+        ? itemWidths.reduce((s, v) => s + v, 0) + Math.max(0, items.length - 1) * gap
+        : 0
+      const vContentTotal =
+        mt0 +
+        itemDefs.reduce((s, d) => s + (horizontal ? d.ih : d.ih), 0) +
+        Math.max(0, items.length - 1) * lineStep
       ctx.save()
       ctx.translate(x, y)
       ctx.beginPath()
@@ -1676,17 +1885,31 @@ async function drawElement(
       // 依据：ref 列 x=403 的 item 左边框只到 row 478，479..482 是列表底色。
       // 官方 FList 的可视区会扣掉滚动条自身占位（编辑器 dump：479x78 的帧列表
       // 内容区是 467x66，横向条 xy=104,66 363x12、纵向条 xy=467,0 12x66）。
-      const barW = scrollable && a.scrollBar !== 'hidden' ? 12 : 0
-      ctx.rect(ml0, mt0, Math.max(0, w - ml0 - mr - barW), Math.max(0, h - mt0 - mb - barW))
+      // 纵向条只占宽度、横向条只占高度（DocumentView 的页签列表 scroll=horizontal，
+      // 高度 32 不会被扣成 20）；scrollBar="auto" 且没超出时不占位。
+      const scrollDir = String(a.scroll ?? '')
+      const autoSkip = a.scrollBar === 'auto'
+      const wantsV = scrollDir === '' || scrollDir.includes('vertical') || scrollDir === 'both'
+      const wantsH = scrollDir.includes('horizontal') || scrollDir === 'both'
+      const barShownV =
+        scrollable && a.scrollBar !== 'hidden' && wantsV && (!autoSkip || vContentTotal > h - mt0 - mb)
+      const barShownH =
+        scrollable && a.scrollBar !== 'hidden' && wantsH && (!autoSkip || hContentTotal > w - ml0 - mr)
+      const barW = barShownV ? 12 : 0
+      const barH = barShownH ? 12 : 0
+      ctx.rect(ml0, mt0, Math.max(0, w - ml0 - mr - barW), Math.max(0, h - mt0 - mb - barH))
       ctx.clip()
       let oy = mt0
       let ox = ml0
       let itemIndex = 0
+      let hContentW = 0
+      let lineMaxH = 0
       for (const it of items) {
         if (seq !== renderSeq) {
           ctx.restore()
           return
         }
+        const d = itemDefs[itemIndex]
         const ctlParts = [it.attrs.controllers, itemIndex === 0 ? firstSelected : '']
         if (tree) {
           const lv = Number(it.attrs.level ?? 0)
@@ -1702,33 +1925,35 @@ async function drawElement(
           kind: 'component',
           depth: 2,
           attrs: {
-            src: ui.id,
-            fileName: resName,
-            pkg: lpkg,
-            xy: horizontal ? `${ox},${mt0}` : `${ml0},${oy}`,
-            size: `${itemW},${ih}`,
+            src: d.src,
+            fileName: d.resName,
+            pkg: d.pkg,
+            xy: horizontal ? `${ox},${oy}` : `${ml0},${oy}`,
+            size: `${itemW},${d.ih}`,
             ...(ctl ? { controller: ctl } : {}),
           },
         }
         // item 上的 title/icon/url 覆盖等价于实例扩展：传给 defaultItem 的
         // title/icon 子对象（drawElement case 'component' 的 childExt 逻辑）。
-        const needExt =
-          tree || it.attrs.title !== undefined || it.attrs.icon !== undefined
-        const itemExt: Elem | null = needExt
-          ? {
-              id: '',
-              name: '',
-              kind: 'Label',
-              depth: 2,
-              attrs: {
-                ...it.attrs,
-                ...(tree ? { indent: String(Number(it.attrs.level ?? 0) * indentStep) } : {}),
-              },
-            }
-          : null
-        await drawElement(ctx, itemEl, seq, lpkg, [...stack, listKey], itemExt)
-        if (horizontal) ox += iw + gap
-        else oy += ih + gap
+        const itemExt = itemExtOf(it)
+        // 横向列表（DocumentView 的页签）item 宽度由组件根级 relation 决定：
+        // FileTabButton 声明 55x28，官方按标题文本算成 77x28（图标 + 文本 + 内边距），
+        // 再用 relation 把背景图拉开。autoItemSize="false" 也不影响这个自然尺寸。
+        // 宽度已在预扫里算好（itemWidths），这里直接用。
+        const itemWRender = horizontal ? itemWidths[itemIndex] ?? d.iw : itemW
+        if (flowHz && ox > ml0 && ox - ml0 + itemWRender > w - ml0 - mr) {
+          ox = ml0
+          oy += lineMaxH + lineStep
+          lineMaxH = 0
+        }
+        itemEl.attrs.xy = horizontal ? `${ox},${oy}` : `${ml0},${oy}`
+        itemEl.attrs.size = `${itemWRender},${d.ih}`
+        await drawElement(ctx, itemEl, seq, d.pkg, [...stack, listKey], itemExt)
+        if (horizontal) {
+          hContentW = Math.max(hContentW, ox - ml0 + itemWRender)
+          ox += itemWRender + gap
+          lineMaxH = Math.max(lineMaxH, d.ih)
+        } else oy += d.ih + gap
         itemIndex++
       }
       // 内容裁剪到此为止：占位字与滚动条属于列表自身，画在 margin 框外。
@@ -1741,23 +1966,23 @@ async function drawElement(
       // 横向滚动条（scroll="both" 的列表，TimelineView 的帧轨道）：设计视图画一条
       // 12px 轨道，位置/宽度由 scrollBarMargin 的内边距决定（margin 顺序是
       // 上,下,左,右：scrollBarMargin="0,0,104,0" 时轨道从 x=ml+104 起、右边缘贴到 w-mr）。
-      const dir = a.scroll ?? ''
-      if (scrollable && a.scrollBar !== 'hidden' && (dir.includes('horizontal') || dir === 'both')) {
+      // 是否出现已在裁剪前按 scrollBar="auto" 的内容宽度判定（barShownH）。
+      if (barShownH) {
         const [sTop, sBottom, sLeft, sRight] = size4(a.scrollBarMargin)
-        const barH = 12
+        const barHpx = 12
         const bx0 = ml0 + sLeft
         const bx1 = w - mr - sRight - 12
-        const by = h - barH - (Number.isFinite(sBottom) ? sBottom : 0)
+        const by = h - barHpx - (Number.isFinite(sBottom) ? sBottom : 0)
         if (bx1 > bx0 && by > mt0) {
           ctx.fillStyle = '#3f3f3f'
-          ctx.fillRect(bx0, by, bx1 - bx0, barH)
-          const contentW = horizontal ? items.length * (iw + gap) : itemW
+          ctx.fillRect(bx0, by, bx1 - bx0, barHpx)
+          const contentW = horizontal ? Math.max(hContentW, hContentTotal) : itemW
           const trackW = bx1 - bx0
           if (horizontal && contentW > trackW) {
             const gw = Math.max(20, Math.round((trackW * trackW) / contentW))
             ctx.fillStyle = '#505050'
             ctx.beginPath()
-            ;(ctx as any).roundRect(bx0 + 1, by + 1, Math.max(2, gw - 2), barH - 2, 5)
+            ;(ctx as any).roundRect(bx0 + 1, by + 1, Math.max(2, gw - 2), barHpx - 2, 5)
             ctx.fill()
           }
         }

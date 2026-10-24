@@ -658,6 +658,38 @@ function atlasTextWidth(text: string, fontSize: number, bold: boolean): number |
   return total
 }
 
+// 按可用宽度逐字符折行：官方 TextField 对 CJK 按字符断行（PublishPackageSettings
+// 的「…发布包中）」就断在词中间），这里同样不做单词回退。
+function wrapLine(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  fontSize: number,
+  bold: boolean,
+  avail: number,
+): string[] {
+  const data = atlasByKey.get(atlasKey(fontSize, bold))
+  const advOf = (ch: string): number => {
+    const g = data?.glyphs[ch]
+    return g ? g.advance : ctx.measureText(ch).width
+  }
+  const out: string[] = []
+  let line = ''
+  let width = 0
+  for (const ch of Array.from(text)) {
+    const adv = advOf(ch)
+    if (width + adv > avail && line) {
+      out.push(line)
+      line = ch
+      width = adv
+    } else {
+      line += ch
+      width += adv
+    }
+  }
+  out.push(line)
+  return out
+}
+
 function idOf(image: Elem): string | null {
   return image.attrs.src ?? null
 }
@@ -744,6 +776,25 @@ function drawListChrome(
     ;(ctx as any).roundRect(trackX + 1, 1, 10, Math.max(2, gh - 2), 5)
     ctx.fill()
   }
+}
+
+// 组件根 overflow=scroll（PublishPackageSettings 这类整页滚动面板）：设计视图会画
+// 右侧滚动条；内容高度取子元素下边界，grip 高度按 h*h/contentH 缩放。
+function drawScrollPaneChrome(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  contentH: number,
+): void {
+  if (!(contentH > h) || h <= 0) return
+  const trackX = Math.max(0, w - 12)
+  ctx.fillStyle = '#3f3f3f'
+  ctx.fillRect(trackX, 0, 12, h)
+  const gh = Math.max(20, Math.round((h * h) / contentH))
+  ctx.fillStyle = '#505050'
+  ctx.beginPath()
+  ;(ctx as any).roundRect(trackX + 1, 1, 10, Math.max(2, gh - 2), 5)
+  ctx.fill()
 }
 
 async function drawElement(
@@ -868,8 +919,8 @@ async function drawElement(
       const lineH = roundHalfEven(fontSize * 1.25)
       const leading = num(a.leading, 0)
       const lineStep = lineH + (leading > 0 ? leading - 1 : 0)
-      const lines = (a.text ?? '').split(/\r?\n/)
-      const textH = lineH + lineStep * (lines.length - 1) + gutter * 2
+      let lines = (a.text ?? '').split(/\r?\n/)
+      const textH0 = lineH + lineStep * (lines.length - 1) + gutter * 2
       // 省略 autoSize 属性的旧工程文本框，官方编辑器按文本自动尺寸处理；复刻后
       // title 的居中 pen 才会与官方一致（TextButton: XML 30x18 -> 28x19, pen 5->4）。
       let tw = w
@@ -883,9 +934,23 @@ async function drawElement(
         }
         if (adv > 0) {
           tw = adv + gutter * 2
-          th = textH
+          th = textH0
         }
       }
+      // 固定宽度的文本框会按宽度自动折行（FGUI TextField 默认 wordWrap；官方
+      // PublishPackageSettings 的排除说明 476x36 autoSize=none 就折成两行）。
+      // autoSize 非 none 时文本框随文本增长，不折行。
+      const fixedWidth = (a.autoSize === 'none' || a.autoSize === undefined) && a.singleLine !== 'true'
+      if (fixedWidth && a.text && !a.text.includes('\n')) {
+        const avail = Math.max(1, tw - gutter * 2)
+        const wrapped: string[] = []
+        for (const line of lines) wrapped.push(...wrapLine(ctx, line, fontSize, bold, avail))
+        if (wrapped.length > lines.length) {
+          lines = wrapped
+          th = Math.max(th, lineH + lineStep * (lines.length - 1) + gutter * 2)
+        }
+      }
+      const textH = lineH + lineStep * (lines.length - 1) + gutter * 2
 
       ctx.beginPath()
       ctx.rect(x, y, Math.max(1, tw), Math.max(1, th))
@@ -1048,6 +1113,19 @@ async function drawElement(
         }
       }
       const items = prepareChild(child, w, h, overrides)
+      // 滚动容器：内容按实例矩形裁剪，画完再补右侧滚动条。
+      const scrollRoot = rootBg?.overflow === 'scroll'
+      if (scrollRoot) {
+        ctx.beginPath()
+        ctx.rect(0, 0, w, h)
+        ctx.clip()
+      }
+      let contentH = 0
+      for (const item of items) {
+        const [iw, ih] = size(item.el.attrs.size)
+        const [, ey] = size(item.el.attrs.xy)
+        if (iw > 0 && ih > 0 && ey + ih > contentH) contentH = ey + ih
+      }
       for (const item of items) {
         // 当前组件实例的扩展属性（如 <Button icon>）要作用到它的直接 loader/text；
         // 嵌套组件自身也可能带默认扩展（如 RelationLabel 的 title 是
@@ -1059,6 +1137,7 @@ async function drawElement(
         else if (!childExt && (item.el.kind === 'loader' || item.el.kind === 'text' || item.el.kind === 'richtext')) childExt = ext
         await drawElement(ctx, item.el, seq, childPkg, [...stack, key], childExt)
       }
+      if (scrollRoot) drawScrollPaneChrome(ctx, w, h, contentH)
       ctx.restore()
       break
     }

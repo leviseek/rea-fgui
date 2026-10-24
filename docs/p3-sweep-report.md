@@ -35,11 +35,11 @@
 
 | 阈值 | 通过 | 通过率 |
 | --- | --- | --- |
-| 0.5% | 27 / 30 | **90.000%** |
-| 1.0% | 27 / 30 | **90.000%** |
+| 0.5% | 28 / 30 | **93.333%** |
+| 1.0% | 28 / 30 | **93.333%** |
 
-6 组件基准仍为 6/6（5 个 0.000% + MainView 0.051%）。30 个组件里 **12 个 0.000%**、15 个在
-(0, 0.5%]（ButtonPropsPanel2 0.005%、ImageEditDialog 0.027%、PublishGlobalSettings 0.044%、CurveGraph 0.102%、HierarchyView_item 0.140%、RelationPropsItem 0.155%、PublishPackageSettings 0.160%、ColorPickerPopup 0.190%、ColorPickerDialog 0.264%、StartScene 0.270%、PopupMenu_check 0.280%、AboutDialog 0.299%、ConsoleView_item 0.352%、PreferencesDialog 0.374%、ControllerEditDialog 0.387%）、
+6 组件基准仍为 6/6（5 个 0.000% + MainView 0.051%）。30 个组件里 **12 个 0.000%**、
+16 个在 (0, 0.5%]（ButtonPropsPanel2 0.005%、ImageEditDialog 0.027%、PublishGlobalSettings 0.044%、CurveGraph 0.102%、HierarchyView_item 0.140%、RelationPropsItem 0.155%、PublishPackageSettings 0.155%、ColorPickerPopup 0.190%、ColorPickerDialog 0.264%、StartScene 0.270%、PopupMenu_check 0.280%、AboutDialog 0.299%、PublishDialog 0.328%、ConsoleView_item 0.352%、PreferencesDialog 0.374%、ControllerEditDialog 0.387%）、
 0 个在 0.5%–1%。
 
 ## 4. 结构桶覆盖（`manifest.bucketReport`）
@@ -79,16 +79,16 @@
 | Builder/CurveGraph.xml | 0.102% | PASS | 0 | text | pure-text | 1467 | 156 |
 | Builder/HierarchyView_item.xml | 0.140% | PASS | 0 | unsupported | loader | 6 | 19 |
 | Builder/RelationPropsItem.xml | 0.155% | PASS | 0 | unsupported | loader | 23 | 27 |
-| Builder/PublishPackageSettings.xml | 0.160% | PASS | 0 | unsupported | list | 372 | 157 |
+| Builder/PublishPackageSettings.xml | 0.155% | PASS | 0 | unsupported | list | 361 | 157 |
 | Basic/ColorPickerPopup.xml | 0.190% | PASS | 0 | 9grid | nine-grid | 134 | 190 |
 | Basic/ColorPickerDialog.xml | 0.264% | PASS | 0 | nested | nested | 398 | 205 |
 | Builder/StartScene.xml | 0.270% | PASS | 0 | unsupported | richtext | 2592 | 154 |
 | Basic/PopupMenu_check.xml | 0.280% | PASS | 0 | unsupported | nine-grid | 53 | 50 |
 | Builder/AboutDialog.xml | 0.299% | PASS | 0 | unsupported | richtext | 518 | 228 |
+| Builder/PublishDialog.xml | 0.328% | PASS | 0 | unsupported | nested | 1283 | 199 |
 | Builder/ConsoleView_item.xml | 0.352% | PASS | 0 | unsupported | richtext | 31 | 30 |
 | Builder/PreferencesDialog.xml | 0.374% | PASS | 0 | unsupported | list | 1021 | 150 |
 | Builder/ControllerEditDialog.xml | 0.387% | PASS | 0 | unsupported | list | 1702 | 133 |
-| Builder/PublishDialog.xml | 1.158% | FAIL | 0 | unsupported | nested | 4526 | 199 |
 | Basic/TabCloseButton.xml | 4.250% | FAIL | 0 | controller | pure-image | 17 | 29 |
 | Builder/RelationTypePopup.xml | 4.268% | FAIL | 0 | nested | nested | 4690 | 133 |
 
@@ -99,21 +99,22 @@
 
 | 组件 | 差异率 | 像素 | 主要归因 |
 | --- | --- | --- | --- |
-| Builder/RelationTypePopup.xml | 4.268% | 4690 | 兄弟 target 关系未实现：% 按钮位置随标题宽度联动错误 |
-| Basic/TabCloseButton.xml | 4.250% | 17 | SVG 关闭图标抗锯齿：ref 描边 ~80% 覆盖率，Chrome 光栅化后全不透明（画布仅 20×20） |
-| Builder/PublishDialog.xml | 1.158% | 4526 | 嵌套组件 + list；右侧滚动条、页签/分组标签与底部按钮行 |
+| Builder/RelationTypePopup.xml | 4.268% | 4690 | 兄弟 target 关系 + 组件根级 relation：`%` 按钮与下划线的宽度/位置跟随标题文本宽度联动，未实现 |
+| Basic/TabCloseButton.xml | 4.250% | 17 | SVG 关闭图标抗锯齿：ref 描边约 80% 覆盖率，Chrome 光栅化后全不透明（画布仅 20×20，0.5% 预算只有 2px） |
 
 归因汇总（`results.json.byLabel`）：`unsupported 15`、`controller 5`、`text 5`、`nested 3`、`nine-grid 2`。
 
 共性根因：
 
-1. **兄弟 target 关系**：`prepareChild` 仍只处理 `relation target=""`。`target="n12_gj1q"
-   sidePair="width-width"` 这类「按兄弟尺寸联动」未实现，RelationTypePopup 的百分号按钮
-   （RelationLabel 内 n14/n15）位置随标题宽度变化而错位 —— 这是当前最大单一残差。
+1. **兄弟 target 关系 + 组件根级 relation**：`prepareChild` 目前只处理 `relation target=""`
+   （相对父容器）。`RelationLabel` 的 `percent`/`image`/`graph` 用
+   `target="n12_gj1q" sidePair="width-width"` 跟随标题宽度，而标题自身的宽度又来自
+   `FlatTextButton_as` 根级 `<relation target="n0" sidePair="width-width"/>`（按文本宽度自动
+   撑宽）—— 根级 relation 不在 `/api/component` 的 `root_attrs` 里（也不在 elements 里，
+   因为 walk 只遍历 displayList），要拿只能让 fgui-model 增加字段并重启共享 fgui-http，
+   或用 `/api/asset` 取原始 XML 在 viewer 里解析；因此本轮未动。
 2. **位图光栅化差异**：TabCloseButton 的 SVG 在官方编辑器（Skia）里有覆盖率抗锯齿，
    在 Chrome 里被光栅化为全不透明，同像素差约 14 灰阶。
-3. **嵌套/列表综合细节**：PublishDialog 的页签、分组标题、滚动条与按钮行叠加，
-   单点差异分散、没有单一语义缺陷。
 
 ## 7. 本轮修复与变化
 
@@ -139,9 +140,11 @@
 | 字号 30px atlas + 空格 advance=7（按官方字距反推） | AboutDialog 1.626% → 0.299% |
 | 字号 13/24/36px atlas（StartScene 子集，逐格判不透明底） | StartScene 1.196% → 0.270% |
 | `glyph_bake.py` 覆盖率高估修复（大字号 Grid 逐格判底色） | 20/24/30/32px 不再烘出整格脏字模 |
+| 文本按固定宽度自动折行（FGUI wordWrap 语义） | PublishDialog 的「排除资源」说明从单行溢出改为两行 |
+| 组件根 `overflow=scroll` 的滚动条（轨道 + 按内容高度缩放的 grip、内容裁剪） | PublishDialog 1.158% → 0.328%，通过 |
 
-> 本轮通过数从 21/30、23/30 提升到 **27/30（90%）、27/30（90%）**；6 个基准仍全过
-> （5×0.000% + MainView 0.051%）。剩余 3 个失败项为兄弟关系、SVG 光栅化与嵌套列表细节。
+> 本轮通过数从 21/30、23/30 提升到 **28/30（93.3%）、28/30（93.3%）**；6 个基准仍全过
+> （5×0.000% + MainView 0.051%）。剩余 2 个失败项为关系语义与 SVG 光栅化。
 
 ## 8. 复现
 
@@ -165,11 +168,13 @@ python scripts/guide_check.py refs/sweep/ref
   只用于归因，不参与判定。
 - `refs/sweep/ref` 依赖 `C:/Temp/fgui-baseline2`；工程重置/重抓后需整体刷新。
 - 后续优先级（按收益）：
-  1. 关系语义：兄弟 target 关系 + 组件根级 relation（RelationTypePopup 4.268%，当前最大单一残差）。
-     组件根级 relation 目前不在 `/api/component` 的 `root_attrs` 里，需要 fgui-model 增字段并重启
-     共享 fgui-http 才能参与渲染，因此本轮未动。
-  2. PublishDialog（1.158%）：嵌套组件 + list 的页签/分组标签/滚动条/按钮行综合差异。
-  3. 引擎级细节：TabCloseButton 的 SVG 抗锯齿（17px，画布 20×20；已无可省的语义空间）。
+  1. 关系语义：兄弟 target 关系 + 组件根级 relation（RelationTypePopup 4.268%，当前唯一结构性残差）。
+     根级 relation 不在 `/api/component` 的 `root_attrs` 里，需要 fgui-model 增字段并重启共享
+     fgui-http，或由 viewer 用 `/api/asset` 取原始 XML 解析；本轮未动。
+  2. 引擎级细节：TabCloseButton 的 SVG 抗锯齿（17px，画布 20×20，0.5% 预算只有 2px）。
+
+PublishDialog 已在本轮通过：文本按固定宽度折行（wordWrap）让「排除资源」说明变成两行，
+组件根 `overflow=scroll` 的滚动条（轨道 + grip + 内容裁剪）补齐右侧滚动条。
 
 字号 atlas 已按实测 `atlasMissingKey` 扩到 13/16/24/30/36（空格 advance 用官方字距反推），
 AboutDialog 与 StartScene 均已 PASS；List margin、Graph polygon/默认边框、`grayed` 布尔映射

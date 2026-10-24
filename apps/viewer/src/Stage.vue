@@ -260,6 +260,11 @@ interface CompXml {
   root: Record<string, string>
   relations: { target: string; sidePair: string }[]
   children: Map<string, CompXmlNode>
+  // 每个 displayList 元素自己的 gear（gearXY/gearSize/gearDisplay）。根级 relation
+  // 计算目标盒子的「当前值」时要用（FramePropsPanel 的 group n73 在首页被 gearXY
+  // 挪到 y=-25，组底因此从 147 变 48）。
+  gears: Map<string, CompXmlNode[]>
+  controllers: { name: string; pages?: string; selected?: string }[]
 }
 
 const compXmlCache = new Map<string, Promise<CompXml | null>>()
@@ -276,18 +281,33 @@ function parseComponentXml(text: string): CompXml | null {
     }
     const relations: { target: string; sidePair: string }[] = []
     const children = new Map<string, CompXmlNode>()
+    const gears = new Map<string, CompXmlNode[]>()
+    const controllers: { name: string; pages?: string; selected?: string }[] = []
     for (const node of Array.from(root.children)) {
       if (node.nodeName === 'relation') {
         const target = node.getAttribute('target') ?? ''
         if (target) relations.push({ target, sidePair: node.getAttribute('sidePair') ?? '' })
+      } else if (node.nodeName === 'controller') {
+        controllers.push({
+          name: node.getAttribute('name') ?? '',
+          pages: node.getAttribute('pages') ?? undefined,
+          selected: node.getAttribute('selected') ?? undefined,
+        })
       } else if (node.nodeName === 'displayList') {
         for (const c of Array.from(node.children)) {
           const attrs = attrsOf(c)
-          if (attrs.id) children.set(attrs.id, { id: attrs.id, kind: c.nodeName, attrs })
+          if (!attrs.id) continue
+          children.set(attrs.id, { id: attrs.id, kind: c.nodeName, attrs })
+          const kids: CompXmlNode[] = []
+          for (const g of Array.from(c.children)) {
+            if (!g.nodeName.startsWith('gear')) continue
+            kids.push({ id: attrs.id, kind: g.nodeName, attrs: attrsOf(g) })
+          }
+          if (kids.length) gears.set(attrs.id, kids)
         }
       }
     }
-    return { root: attrsOf(root), relations, children }
+    return { root: attrsOf(root), relations, children, gears, controllers }
   } catch {
     return null
   }
@@ -401,8 +421,6 @@ async function naturalComponentSize(
         (isTitle && ext?.attrs?.title !== undefined ? ext.attrs.title : target.attrs.text) ?? ''
       // autoSize 缺省（旧工程）表示两轴自适应；写了 autoSize 时只在该轴自适应
       // （FileTabButton 的 title 没有 autoSize → 宽度跟随文本，高度不变）。
-      // autoSize 缺省（旧工程）表示两轴自适应；写了 autoSize 时只在该轴自适应
-      // （FileTabButton 的 title 没有 autoSize → 宽度跟随文本，高度不变）。
       const auto = String(target.attrs.autoSize ?? '')
       const box = textNaturalBox(target.attrs, text)
       if (box) {
@@ -433,6 +451,58 @@ async function naturalComponentSize(
     }
   }
   return w === dw && h === dh ? null : { w, h }
+}
+
+// 根级 relation 决定组件**自身**的画布尺寸：FramePropsPanel 声明 270x164，但根
+// `<relation target="n73" sidePair="bottomext-bottom"/>` 让高度跟着 group n73 的底边走，
+// 而 n73 在首页被 `<gearXY pages="0" values="4,-25"/>` 挪到 y=-25（组底 147 → 48），
+// 官方编辑器里的组件对象因此只有 270x65，抓图也按 65 抓。画布尺寸必须跟着算，
+// 否则整张图的尺寸都不一致（imgdiff 直接记 100%）。
+async function rootCanvasSize(
+  pkg: string,
+  src: string,
+  pages: Map<string, string>,
+  cw0: number,
+  ch0: number,
+): Promise<{ w: number; h: number }> {
+  if (!src) return { w: cw0, h: ch0 }
+  const xml = await loadComponentXml(pkg, src)
+  if (!xml || xml.relations.length === 0) return { w: cw0, h: ch0 }
+  let w = cw0
+  let h = ch0
+  for (const rel of xml.relations) {
+    const target = xml.children.get(rel.target)
+    if (!target) continue
+    const [x0, y0] = size(target.attrs.xy)
+    const [w0, h0] = size(target.attrs.size)
+    // 目标在当前页上的实际盒子：gearXY 平移、gearSize 改尺寸。
+    let x1 = x0
+    let y1 = y0
+    let w1 = w0
+    let h1 = h0
+    for (const g of xml.gears.get(target.id) ?? []) {
+      const v = gearValue(g as unknown as Elem, pages.get(g.attrs.controller ?? ''))
+      if (!v) continue
+      if (g.kind === 'gearXY') {
+        const [gx, gy] = size(v)
+        x1 = gx
+        y1 = gy
+      } else if (g.kind === 'gearSize') {
+        const [gw, gh] = size(v)
+        if (gw > 0) w1 = gw
+        if (gh > 0) h1 = gh
+      }
+    }
+    for (const pair of rel.sidePair.split(',')) {
+      const [side, rawOther] = pair.split('-')
+      const other = rawOther?.endsWith('%') ? rawOther.slice(0, -1) : rawOther
+      if (side === 'bottomext' && other === 'bottom') h += (y1 + h1) - (y0 + h0)
+      else if (side === 'rightext' && other === 'right') w += (x1 + w1) - (x0 + w0)
+      else if (side === 'height' && other === 'height') h += h1 - h0
+      else if (side === 'width' && other === 'width') w += w1 - w0
+    }
+  }
+  return { w: Math.max(1, Math.round(w)), h: Math.max(1, Math.round(h)) }
 }
 // 资源 id → 资源名（组件名，含 .xml）。同包嵌套组件在 XML 里只存 src=资源 id，
 // 需要通过 /api/resources 反查真实文件名，不能拿元素 name 拼 .xml。
@@ -2447,7 +2517,28 @@ async function renderOnce() {
   const box = wrap.value
   if (!el || !box || !props.comp) return
   const seq = ++renderSeq
-  const [w, h] = size(props.comp.size)
+  const [w0, h0] = size(props.comp.size)
+  // 根级 relation 会改组件自身尺寸（见 rootCanvasSize），画布必须按同一份尺寸建。
+  const flatNow = new URLSearchParams(location.search).has('flat')
+  const pagesNow = new Map<string, string>()
+  for (const c of props.comp.controllers ?? []) {
+    const name = String((c as Record<string, string>).name ?? '')
+    pagesNow.set(
+      name,
+      flatNow
+        ? firstPage(c as { pages?: string })
+        : String((c as Record<string, string>).selected ?? ''),
+    )
+  }
+  const rootSize = await rootCanvasSize(
+    props.pkg ?? props.comp.package ?? '',
+    props.comp.component ?? props.comp.file ?? '',
+    pagesNow,
+    w0,
+    h0,
+  )
+  const w = rootSize.w
+  const h = rootSize.h
   const cw = Math.max(w, 1)
   const ch = Math.max(h, 1)
   const qs = new URLSearchParams(location.search)

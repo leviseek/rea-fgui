@@ -33,7 +33,7 @@ refs/official/     官方渲染黄金截图（含 Probe__S* 文字度量夹具�
 | P0 | 590 个真实 XML 解析→写回**字节一致**；官方 HelloWorld Lua 插件零改动跑通 | `docs/p0-report.md` |
 | P1 | MCP 8 工具，读/改/批量/校验/结构编辑；事务回滚；0.3s 全流程 | `docs/p1-report.md` |
 | P2 | Vue 只读视图 + 画布 + 界面内写入（CDP 实测写盘） | `docs/p2-report.md` |
-| P3 | 发布包对照 **0 错误**（454 切片全部在界内）；官方 glyph atlas 默认接入 + 抓图 alpha 语义校正后 6 基准组件全部 **0.000%**；六套结构抽样 30 → **30/30@0.5%、30/30@1%**、61 → **60/61（98.361%）**、93 → **91/93（97.849%）@0.5%、92/93（98.925%）@1%**、103 → **101/103（98.058%）@0.5%、102/103（99.029%）@1%**、150 → **148/150（98.667%）@0.5%、149/150（99.333%）@1%**、200 → **194/200（97.000%）@0.5%、196/200（98.000%）@1%**（[p3-sweep-report.md](docs/p3-sweep-report.md)） | `docs/p3-baseline-report.md` |
+| P3 | 发布包对照 **0 错误**（454 切片全部在界内）；官方 glyph atlas 默认接入 + 抓图 alpha 语义校正后 6 基准组件全部 **0.000%**；六套结构抽样 30 → **30/30@0.5%、30/30@1%**、61 → **60/61（98.361%）**、93 → **91/93（97.849%）@0.5%、92/93（98.925%）@1%**、103 → **101/103（98.058%）@0.5%、102/103（99.029%）@1%**、150 → **148/150（98.667%）@0.5%、149/150（99.333%）@1%**、200 → **195/200（97.500%）@0.5%、197/200（98.500%）@1%**（[p3-sweep-report.md](docs/p3-sweep-report.md)） | `docs/p3-baseline-report.md` |
 
 当前像素水位（基线工程已重置，两侧同源；空 graph + 设计态描边 Shape + 隐藏对象清理、抓图 straight-alpha 语义校正后）：
 
@@ -301,6 +301,13 @@ python scripts/text_metrics.py refs/official refs/text-ours
   （WindowFrame 0 → 48781px，200 集一度掉到 87/200）→ addOtherButton 44 → 18px；
   ⑤ 九宫格/平铺的 image 跳过 SVG 高分辨率重栅格化。
   教训：**sweep 跑动期间不要改代码或 rebuild**，否则 `ours/` 混着多个构建，数字完全不可信。
+- 再一轮（画布尺寸跟根级 relation）：**200 集 194 → 195/200（97.500%）@0.5%、197/200（98.500%）@1%**，
+  其余五套无回归。根级 relation 的目标在首页被 `gearXY`/`gearSize` 改动过时，官方编辑器里的**组件对象
+  自身**也会变尺寸：FramePropsPanel 声明 270×164，组 n73 在首页被 `gearXY` 挪到 y=-25（组底 147 → 48），
+  根 `bottomext-bottom` 让组件只剩 65 高；画布尺寸改为按「声明尺寸 − 设计期目标盒」的 delta 重算
+  （`rootCanvasSize`），FramePropsPanel 由退化画布记 100% → 0px。
+  剩余 5 项 FAIL：UserInfo 100px（椭圆硬边 AA，画布小预算 4px）、addOtherButton 18px、PopupMenu 110px、
+  EditingTransitionBar 38px / EditingVerticesBar 36px（预乘 alpha 度量）。
      下一步：① 继续扩到 260+ 组件（补 movieclip、嵌套 ≥4、richtext 富样式，并向 Basic/Builder 之外的包扩）；
      ② EditingTransitionBar / EditingVerticesBar 要过预算得改 imgdiff 的度量模型（按 Skia 预乘 alpha
      重算期望值），建议做成只对这两项生效的开关，避免重算全部基线；③ 根级 `height-height` relation 需要

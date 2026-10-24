@@ -52,8 +52,8 @@
 通过率
 | 阈值 | 30 组件集 | 61 组件集 | 93 组件集 | 103 组件集 | 150 组件集 | 200 组件集 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 0.5% | 30 / 30 = **100.000%** | 60 / 61 = **98.361%** | 91 / 93 = **97.849%** | 101 / 103 = **98.058%** | 148 / 150 = **98.667%** | 194 / 200 = **97.000%** |
-| 1.0% | 30 / 30 = **100.000%** | 60 / 61 = **98.361%** | 92 / 93 = **98.925%** | 102 / 103 = **99.029%** | 149 / 150 = **99.333%** | 196 / 200 = **98.000%** |
+| 0.5% | 30 / 30 = **100.000%** | 60 / 61 = **98.361%** | 91 / 93 = **97.849%** | 101 / 103 = **98.058%** | 148 / 150 = **98.667%** | 195 / 200 = **97.500%** |
+| 1.0% | 30 / 30 = **100.000%** | 60 / 61 = **98.361%** | 92 / 93 = **98.925%** | 102 / 103 = **99.029%** | 149 / 150 = **99.333%** | 197 / 200 = **98.500%** |
 
 6 组件基准 6/6，全部 0.000%（Button/Checkbox/WindowFrame/ProgressBar/ComboBox/MainView）。
 
@@ -75,11 +75,10 @@ FAIL 只剩 EditingTransitionBar（1.782%）。
 FAIL 只剩 EditingTransitionBar（1.782%）与 EditingVerticesBar（0.603%），同一个预乘 alpha 根因
 （逐项表见 §13）。
 
-**200 组件集**（`refs/sweep300`，按桶 ×32、总量 260 抽样）：132 个 0.000%（另有 FramePropsPanel
-抓图退化：`diffPixels=0` 但比例记 100%，见 §6）；
-0.5% 阈值 194/200 = 97.000%，1.0% 阈值 196/200 = 98.000%，
-FAIL 6 项：FramePropsPanel（抓图退化）、UserInfo（12.255%，小画布 AA）、addOtherButton（2.571%）、
-EditingTransitionBar（1.782%）、PopupMenu（0.917%）、EditingVerticesBar（0.603%）（逐项表见 §14）。
+**200 组件集**（`refs/sweep300`，按桶 ×32、总量 260 抽样）：133 个 0.000%；
+0.5% 阈值 195/200 = 97.500%，1.0% 阈值 197/200 = 98.500%，
+FAIL 5 项：UserInfo（12.255%，小画布 AA）、addOtherButton（2.571%）、EditingTransitionBar（1.782%）、
+PopupMenu（0.917%）、EditingVerticesBar（0.603%）（逐项表见 §14）。
 
 ## 4. 结构桶覆盖（`manifest.bucketReport`）
 
@@ -134,11 +133,10 @@ EditingTransitionBar（1.782%）、PopupMenu（0.917%）、EditingVerticesBar（
 
 ## 6. 剩余失败与归因
 剩余失败与归因
-30 组件集内部没有 FAIL；61 集剩 1 项、93 集剩 2 项、103 集剩 2 项、150 集剩 2 项、200 集剩 6 项（以 200 集为准）：
+30 组件集内部没有 FAIL；61 集剩 1 项、93 集剩 2 项、103 集剩 2 项、150 集剩 2 项、200 集剩 5 项（以 200 集为准）：
 
 | 组件 | 差异率 | 像素 | 预算 | 归因 |
 | --- | --- | --- | --- | --- |
-| Builder/FramePropsPanel.xml | 100.000% | 0 | — | 该组件抓图为退化画布（diff px=0 但比例记 100%，见 §9） |
 | Builder/UserInfo.xml | 12.255% | 100 | 4px | graph eclipse 硬边 vs Canvas 路径 AA（小画布预算极小） |
 | Builder/addOtherButton.xml | 2.571% | 18 | 3px | 加号图标位图 128×128 而资源声明 16×16，只能整张贴；SVG 光栅边缘仍有 1px 残差 |
 | Builder/EditingTransitionBar.xml | 1.782% | 38 | 10px | 半透明描边的预乘 alpha 合成差（几何已对齐） |
@@ -152,6 +150,9 @@ EditingTransitionBar（1.782%）、PopupMenu（0.917%）、EditingVerticesBar（
 
 本轮修出预算外的三项（原都在本表里）：ConsoleView 1369 → **59px（0.036%）**、HierarchyView 412 →
 **145px（0.259%）**、TransitionPropsPanel 254 → **0px**。
+再加一项：FramePropsPanel 原记 100%（退化画布，官方 270×65 vs 我方 270×164）→ **0px**——根级
+`<relation target="n73" sidePair="bottomext-bottom"/>` 的目标组在首页被 `gearXY` 挪到 y=-25，
+官方编辑器里的组件对象因此只有 65 高，画布尺寸得按同一条关系算（见 §7）。
 
 200 组件集里残差最大、但都已在预算内的几项：
 
@@ -234,6 +235,7 @@ EditingTransitionBar（1.782%）、PopupMenu（0.917%）、EditingVerticesBar（
 | 内容宽高预扫后再决定滚动条：`scrollBar="auto"` 只在内容超出时画轨道与 grip | list 不再无条件画 12px 横轨；DocumentView 5.749% → 0.412% |
 | 九宫格/平铺的 image 跳过 SVG 高分辨率重栅格化 | 这两条路径本来就按目标尺寸切片/平铺，先 `ensureSvgHi` 只会拿到一张 128×128 的位图再去切片 | 九宫格背景不再被重栅格化的位图尺寸带偏 |
 | 扩样期间**冻结代码与构建** | `--capture-ours` 跑动中改 `apps/viewer/src/Stage.vue` 并 rebuild，会让 `ours/` 里混着多个构建，通过率完全不可信（本轮出现过某套从 9x% 突降到 4x% 的假结果） | 每轮 sweep 的数字可复现 |
+| 根级 relation 决定组件**自身**的画布尺寸 | 根 `<relation target="X" sidePair="bottomext-bottom"/>` 的目标在首页被 `gearXY`/`gearSize` 改动过时，官方编辑器里组件对象本身也变了尺寸（FramePropsPanel 声明 270x164，组 n73 在首页挪到 y=-25，组底 147 → 48，组件因此只有 65 高，抓图也按 65 抓）。画布尺寸改为按 `delta = 声明尺寸 - 设计期目标盒` 重算：`newH = (y1+h1) + delta` | FramePropsPanel 画布 270x164 → 270x65，100% → **0px** |
 | SVG 按目标尺寸重新栅格化（改写根 `<svg>` 的 width/height 后重新 decode）+ 24× 超采样 | RefreshButton 6.198% → 0.000%、ButtonWithIcon 1.806% → 0.452% |
 | SVG 缓存键区分「高分辨率重栅格化」与「位图拉伸」两条路径 | ButtonWithIcon 不再在 7px / 8px 之间抖动 |
 | 文本 `vars="true"` 的模板变量（`{count=4}` 取默认值） | ReferenceView 1347px → 40px（0.024%） |
@@ -558,6 +560,5 @@ python scripts/guide_check.py refs/sweep/ref
 | Builder/EditingTransitionBar.xml | 1.782% | 38 | FAIL |
 | Builder/addOtherButton.xml | 2.571% | 18 | FAIL |
 | Builder/UserInfo.xml | 12.255% | 100 | FAIL |
-| Builder/FramePropsPanel.xml | 100.000% | 0 | FAIL |
 
-其余 132 个组件均为 0.000%（逐像素一致）；抽样参数 `--plan --per-bucket 32 --max-total 260 --min-total 200 --seed 2026-10-26`。
+其余 133 个组件均为 0.000%（逐像素一致）；抽样参数 `--plan --per-bucket 32 --max-total 260 --min-total 200 --seed 2026-10-26`。

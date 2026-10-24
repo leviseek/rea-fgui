@@ -613,7 +613,7 @@
       "ours": "ours/Builder__AboutDialog.png",
       "capture": {
         "ok": true,
-        "unsupported": 2,
+        "unsupported": 0,
         "err": null
       }
     },
@@ -730,7 +730,7 @@
       "ours": "ours/Builder__ConsoleView_item.png",
       "capture": {
         "ok": true,
-        "unsupported": 1,
+        "unsupported": 0,
         "err": null
       }
     },
@@ -964,7 +964,7 @@
       "ours": "ours/Builder__Hotkey_item.png",
       "capture": {
         "ok": true,
-        "unsupported": 1,
+        "unsupported": 0,
         "err": null
       }
     },
@@ -1276,7 +1276,7 @@
       "ours": "ours/Builder__StartScene.png",
       "capture": {
         "ok": true,
-        "unsupported": 7,
+        "unsupported": 0,
         "err": null
       }
     }

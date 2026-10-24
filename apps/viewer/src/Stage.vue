@@ -447,7 +447,21 @@ function prepareChild(
       continue
     }
     if (!current) continue
-    if (EXT_KINDS.has(el.kind)) extByEl.set(current, el)
+    if (EXT_KINDS.has(el.kind)) {
+      // 实例上的 <Button checked="true" controller="c4" page="0"/> 表示：宿主
+      // 控制器 c4 处于 page 0 时该按钮为选中态（CreateScrollBarDialog 的
+      // 「垂直滚动条」单选）。这里先按宿主控制器解析成 __checked，组件层再据此
+      // 选中子组件自己的按钮控制器页（down/selectedOver）。
+      if (el.kind === 'Button' && el.attrs.checked !== undefined) {
+        const hostCtl = (el.attrs.controller ?? '').trim()
+        const hostPage = (el.attrs.page ?? '').trim()
+        const cur = hostCtl ? selected.get(hostCtl) : undefined
+        const on = el.attrs.checked === 'true' && (hostPage === '' || cur === undefined || cur === hostPage)
+        extByEl.set(current, { ...el, attrs: { ...el.attrs, __checked: on ? 'true' : 'false' } })
+      } else {
+        extByEl.set(current, el)
+      }
+    }
     // List 的 <item> 是 list 的子节点（depth 2）。API 把 XML 展平成带 depth 的
     // 数组，这里按深度把 item 挂回所属 list，供 case 'list' 用 defaultItem 实例化。
     if (el.kind === 'item' && el.depth === 2) {
@@ -512,6 +526,20 @@ function prepareChild(
         }
       }
     }
+    // richtext 的 UBB 标记（[url=…]…[/url]、[b]…[/b] 等）只影响样式，静态渲染
+    // 先剥成纯文本；[url] 链接在官方是「文字 + 下划线」，整体按下划线处理。
+    if (el.kind === 'richtext') {
+      const raw = attrs.text ?? ''
+      const plain = raw.replace(/\[[^\]]*\]/g, '')
+      if (plain !== raw) {
+        attrs.text = plain
+        attrsChanged = true
+      }
+      if (raw.includes('[url')) {
+        attrs.underline = 'true'
+        attrsChanged = true
+      }
+    }
     if (x !== ox || y !== oy || w !== ow || h !== oh) {
       attrs.xy = `${x},${y}`
       attrs.size = `${w},${h}`
@@ -532,7 +560,7 @@ function applyExtension(el: Elem, ext: Elem | null): Elem {
   if (el.kind === 'loader') {
     const icon = ext.attrs.icon ?? ext.attrs.url
     if (icon) a.url = icon
-  } else if (el.kind === 'text') {
+  } else if (el.kind === 'text' || el.kind === 'richtext') {
     if (ext.attrs.title !== undefined) a.text = ext.attrs.title
   }
   return { ...el, attrs: a }
@@ -603,6 +631,16 @@ function drawAtlasText(
     pen += g.advance
   }
   ctx.restore()
+
+  // 下划线（TextField.underline=true，LinkButton 等）：线贴文本框底边、宽度等于
+  // 文字 advance 之和。官方 LinkButton title 为 53x16@6,1，下划线落在 y+16。
+  if (a.underline === 'true') {
+    const uh = size(a.size)[1]
+    if (uh > 0) {
+      ctx.fillStyle = color(a.color, '#000000')
+      ctx.fillRect(pen - total, y + vOff + uh, total, 1)
+    }
+  }
   return true
 }
 
@@ -674,6 +712,37 @@ function drawPlaceholder(
     ctx.fillStyle = '#9a9aa2'
     ctx.font = '10px "Microsoft YaHei", sans-serif'
     ctx.fillText(title, x + 3, y + 12)
+  }
+}
+
+// List 的设计态外框（官方编辑器绘制、运行时没有）：顶部居中占位字「List」，
+// 以及右侧 12px 滚动条轨道（空列表也画轨道）；内容超出时再画 10px 圆角 grip。
+// 逐文档设计态抓图只关心像素，滚动位置为 0（grip 贴顶）。
+function drawListChrome(
+  ctx: CanvasRenderingContext2D,
+  a: Record<string, string | undefined>,
+  w: number,
+  h: number,
+  mt: number,
+  mb: number,
+  itemCount: number,
+  itemH: number,
+  gap: number,
+): void {
+  if (designMode) {
+    drawAtlasText(ctx, 'List', 12, false, { color: '#000000', align: 'center' }, 0, 0, w, 0)
+  }
+  if (a.overflow !== 'scroll' || a.scrollBar === 'hidden') return
+  const trackX = w - 12
+  ctx.fillStyle = '#3f3f3f'
+  ctx.fillRect(trackX, 0, 12, h)
+  const contentH = mt + mb + itemCount * (itemH + gap)
+  if (contentH > h) {
+    const gh = Math.max(20, Math.round((h * h) / contentH))
+    ctx.fillStyle = '#505050'
+    ctx.beginPath()
+    ;(ctx as any).roundRect(trackX + 1, 1, 10, Math.max(2, gh - 2), 5)
+    ctx.fill()
   }
 }
 
@@ -756,6 +825,19 @@ async function drawElement(
           ctx.translate(x, y)
           drawNineSlice(ctx, img, a.scale9grid, dw, dh)
           ctx.restore()
+        } else if (nine?.scale === 'tile') {
+          // package.xml 里 scale="tile" 的图（如透明度棋盘 a17.png 7x6）按原尺寸平铺，
+          // 编辑器不拉伸；ColorPickerPopup 的色块底就是棋盘平铺出来的。
+          const pat = ctx.createPattern(img, 'repeat')
+          if (pat) {
+            ctx.save()
+            ctx.translate(x, y)
+            ctx.fillStyle = pat
+            ctx.fillRect(0, 0, dw, dh)
+            ctx.restore()
+          } else {
+            ctx.drawImage(img, x, y, dw, dh)
+          }
         } else {
           ctx.drawImage(img, x, y, dw, dh)
         }
@@ -770,7 +852,8 @@ async function drawElement(
       }
       break
     }
-    case 'text': {
+    case 'text':
+    case 'richtext': {
       const fontSize = num(a.fontSize, 12)
       const bold = a.bold === 'true'
       ctx.fillStyle = color(a.color, '#000000')
@@ -779,10 +862,14 @@ async function drawElement(
 
       // FGUI 文本框内边距 2px（TextField.GUTTER_X / GUTTER_Y）
       const gutter = 2
-      // DynamicFont 行高 = round(1.25 * fontSize)；多行文本按 \n 分行、按 lineH 步进
+      // DynamicFont 行高 = round(1.25 * fontSize)；多行文本按 \n 分行。
+      // 官方行距还受 leading 影响：lead=6 时实测行距 20（CreateScrollBarDialog
+      // n17 的 line[1].y - line[0].y），即 lineH + leading - 1。
       const lineH = roundHalfEven(fontSize * 1.25)
+      const leading = num(a.leading, 0)
+      const lineStep = lineH + (leading > 0 ? leading - 1 : 0)
       const lines = (a.text ?? '').split(/\r?\n/)
-      const textH = lineH * lines.length + gutter * 2
+      const textH = lineH + lineStep * (lines.length - 1) + gutter * 2
       // 省略 autoSize 属性的旧工程文本框，官方编辑器按文本自动尺寸处理；复刻后
       // title 的居中 pen 才会与官方一致（TextButton: XML 30x18 -> 28x19, pen 5->4）。
       let tw = w
@@ -816,7 +903,7 @@ async function drawElement(
       const inkOffset = Math.round(0.2727 * fontSize + 1.27)
       for (let i = 0; i < lines.length; i++) {
         const line = lines[i]
-        const lineY = y + vOff + i * lineH
+        const lineY = y + vOff + i * lineStep
         // 官方 glyph atlas 原型：有对应字模时直接贴图，否则回退 Canvas 文字
         if (!drawAtlasText(ctx, line, fontSize, bold, a, x, lineY, tw, 0)) {
           ctx.fillText(line, tx, lineY + inkOffset)
@@ -903,7 +990,28 @@ async function drawElement(
         ctx.fillRect(0, 0, w, h)
       }
       const childPkg = child.package ?? childPkgName
-      const items = prepareChild(child, w, h, parseControllerOverrides(a.controller))
+      const overrides = parseControllerOverrides(a.controller)
+      // <Button checked>：把实例选中态映射到子组件自己的按钮控制器。RadioButton
+      // 的 XML 默认 selected=1（down=选中），未选中的实例必须显式回到 up 页。
+      const extChecked = ext?.attrs?.__checked
+      if (ext?.kind === 'Button' && extChecked !== undefined) {
+        const ctrls = child.controllers
+          ? Array.isArray(child.controllers)
+            ? child.controllers
+            : [child.controllers]
+          : []
+        for (const c of ctrls as any[]) {
+          const ids = String(c?.pages ?? '').split(',')
+          const di = ids.indexOf('down')
+          if (di > 0 && di % 2 === 1) {
+            const down = ids[di - 1]
+            const upIdx = ids.indexOf('up')
+            overrides.set(c.name, extChecked === 'true' ? down : upIdx > 0 ? ids[upIdx - 1] : down)
+            break
+          }
+        }
+      }
+      const items = prepareChild(child, w, h, overrides)
       for (const item of items) {
         // 当前组件实例的扩展属性（如 <Button icon>）要作用到它的直接 loader/text；
         // 嵌套组件自身也可能带默认扩展（如 RelationLabel 的 title 是
@@ -912,7 +1020,7 @@ async function drawElement(
         const cname = item.el.attrs.name
         let childExt: Elem | null = item.ext
         if (ext && (cname === 'title' || cname === 'icon')) childExt = ext
-        else if (!childExt && (item.el.kind === 'loader' || item.el.kind === 'text')) childExt = ext
+        else if (!childExt && (item.el.kind === 'loader' || item.el.kind === 'text' || item.el.kind === 'richtext')) childExt = ext
         await drawElement(ctx, item.el, seq, childPkg, [...stack, key], childExt)
       }
       ctx.restore()
@@ -974,8 +1082,15 @@ async function drawElement(
       // 里的 item 顺序实例化（运行时是代码 AddItem，静态抓图看不到那些项）。
       const items = ((e as any).__items ?? []) as Elem[]
       const def = (a.defaultItem ?? '').trim()
+      // List 的 margin 是 4 元组（左,上,右,下），lineGap 是行距。
+      const [ml, mt, mr, mb] = size4(a.margin)
       if (!items.length || !def.startsWith('ui://')) {
         if (items.length) unsupportedCount++
+        // 空列表（PublishPackageSettings 的 excludedList）官方仍画占位字与轨道。
+        ctx.save()
+        ctx.translate(x, y)
+        drawListChrome(ctx, a, w, h, mt, mb, 0, 0, 0)
+        ctx.restore()
         break
       }
       await ensurePkgMap()
@@ -1003,9 +1118,27 @@ async function drawElement(
         break
       }
       const [iw, ih] = size(child.size)
-      // List 的 margin 是 4 元组（左,上,右,下），lineGap 是行距。
-      const [ml, mt, mr, mb] = size4(a.margin)
       const gap = num(a.lineGap, 0)
+      // 带 selectionController 的 List（PreferencesDialog/ProjectSettingsDialog 的
+      // 页签）：官方设计视图默认选中第一项，item 组件处于 down 页（蓝底白字）。
+      // 复刻时只对第 0 项注入 item 面板控制器的 down 页，其余项保持默认页。
+      let firstSelected = ''
+      if ((a.selectionController ?? '').trim()) {
+        const ctrls = child.controllers
+          ? Array.isArray(child.controllers)
+            ? child.controllers
+            : [child.controllers]
+          : []
+        for (const c of ctrls as any[]) {
+          const pages = String(c?.pages ?? '')
+          const ids = pages.split(',')
+          const di = ids.indexOf('down')
+          if (di > 0 && di % 2 === 1) {
+            firstSelected = `${c.name},${ids[di - 1]}`
+            break
+          }
+        }
+      }
       ctx.save()
       ctx.translate(x, y)
       ctx.beginPath()
@@ -1015,11 +1148,15 @@ async function drawElement(
       ctx.rect(ml, mt, Math.max(0, w - ml - mr), Math.max(0, h - mt - mb))
       ctx.clip()
       let oy = mt
+      let itemIndex = 0
       for (const it of items) {
         if (seq !== renderSeq) {
           ctx.restore()
           return
         }
+        const ctl = [it.attrs.controllers, itemIndex === 0 ? firstSelected : '']
+          .filter(Boolean)
+          .join(',')
         const itemEl: Elem = {
           id: '',
           name: '',
@@ -1031,7 +1168,7 @@ async function drawElement(
             pkg: lpkg,
             xy: `${ml},${oy}`,
             size: `${iw},${ih}`,
-            ...(it.attrs.controllers ? { controller: it.attrs.controllers } : {}),
+            ...(ctl ? { controller: ctl } : {}),
           },
         }
         // item 上的 title/icon/url 覆盖等价于实例扩展：传给 defaultItem 的
@@ -1042,6 +1179,7 @@ async function drawElement(
             : null
         await drawElement(ctx, itemEl, seq, lpkg, [...stack, listKey], itemExt)
         oy += ih + gap
+        itemIndex++
       }
       // 内容裁剪到此为止：占位字与滚动条属于列表自身，画在 margin 框外。
       ctx.restore()
@@ -1049,23 +1187,7 @@ async function drawElement(
       ctx.translate(x, y)
       // 编辑器设计态会在 List 顶部居中画占位文字「List」（官方抓图里存在，
       // 运行时没有），它压在 item 之上，因此放在 item 循环之后、滚动条之前。
-      if (designMode) {
-        drawAtlasText(ctx, 'List', 12, false, { color: '#000000', align: 'center' }, 0, 0, w, 0)
-      }
-      // 滚动条（Basic/ScrollBar/ScrollBar_VT 的像素等价简化）：overflow=scroll
-      // 且内容超出时，右侧 12px 轨道 + 10px 圆角 grip（#3f3f3f / #505050）。
-      // 逐文档设计态抓图只关心像素，滚动位置为 0（grip 贴顶）。
-      const contentH = mt + mb + items.length * (ih + gap)
-      if (contentH > h && a.overflow === 'scroll' && a.scrollBar !== 'hidden') {
-        const trackX = w - 12
-        ctx.fillStyle = '#3f3f3f'
-        ctx.fillRect(trackX, 0, 12, h)
-        const gh = Math.max(20, Math.round((h * h) / contentH))
-        ctx.fillStyle = '#505050'
-        ctx.beginPath()
-        ;(ctx as any).roundRect(trackX + 1, 1, 10, Math.max(2, gh - 2), 5)
-        ctx.fill()
-      }
+      drawListChrome(ctx, a, w, h, mt, mb, items.length, ih, gap)
       ctx.restore()
       break
     }

@@ -212,7 +212,14 @@ StartScene        atlasText=3 hit=0 fallback=3 noSize=3 missingGlyph=0 rate=100.
 
 ## 6. 补齐缺档的最小工作项
 
-按「收益/成本」排序。**不需要 bold/light**（基线零使用），也**不需要 20/32**（零使用）。
+按「收益/成本」排序。**不需要 bold/light**（基线零使用），也**不需要 20/32**（基线零使用）。
+
+> 2026-10-24 进展：**W1 已完成**（`atlas-12.json` 补空格字模 `advance=5`，含空格文本不再整串回退）；
+> **W2 的 12px 部分已完成**（生产夹具抓 Grid12、烘焙 604 字集后，把 119 个缺字合并进已安装的
+> 12px atlas，保留原字模避免 6 基准回归；新旧字模逐像素对照 12px MAE=0.000）。16px 已烘出
+> （MAE 0.46）但未替换安装包；**20/24/30/32px 仍缺**，对应失败的 StartScene、BasicPropsInTransPanel、
+> CurveGraph。`atlas-12.png` 由 6191×15 长成 6191×97，行宽布局见 `C:/Temp/merge_atlas.py` 做法
+> （旧图在上、缺字按 500px 折行在下）。
 
 ### W1 空格字模（收益最高，21 个元素 / 3.72% 回退）
 

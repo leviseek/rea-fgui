@@ -313,7 +313,6 @@ python scripts/text_metrics.py refs/official refs/text-ours
   居中少了 1px。改成 round 居中 + 字模按 0.5 阈值二值化（`hardAtlas` / `CHROME_TEXT_THR`；阈值 0.8 会
   把 `t` 的细竖笔抹掉、显示成「Lis:」），PopupMenu 110 → 43px（0.358%）进预算。
 - 再一轮（graph 形状无抗锯齿栅格化）：**200 集 196 → 197/200（98.500%）@0.5%、198/200（99.000%）@1%**；
-  93 / 103 / 150 三集各 +1 项，61 / 93 / 103 / 150 四套的 1.0% 档全部到 **100%**，30 集仍 30/30。
   根因是「编辑器对 graph 形状不做抗锯齿」——`#9e66ccff` 圆角框的官方参考图里只有 0 与 158 两档 alpha、
   没有任何半覆盖像素，canvas 画路径必定带 AA，于是永远差一圈半覆盖灰。修法（`drawHardShape`）：
   ① 4× 超采样离屏画形状，再按 1× 像素做「块内多数表决 + 取最大 alpha 点」回采样（圆角矩形门槛 0.75，
@@ -322,13 +321,17 @@ python scripts/text_metrics.py refs/official refs/text-ours
   ③ 矩形边框拆成四条独立边条（左右整高），1px 分隔线两端 alpha 叠加成 0.856，与官方端点行亮一档一致。
   效果：EditingVerticesBar 36 → 11px（PASS）、EditingTransitionBar 38 → 11px（0.516%，差 1 个像素过线）、
   UserInfo 100 → 30px、GroupPathBar 326 → 301px。
-  新档位：**218 全集 210/218（96.330%）@0.5%、212/218（97.248%）@1%**，135 个 0.000%。
-      下一步：① `EditingTransitionBar` 只差 1 像素（残差全在圆角的 4 个对角格：官方圆角带半像素舍入、
-      比数学圆更收），复现后 61/93/103/150 四套的 0.5% 档即全部 100%；
-      ② 218 全集新暴露的 5 项：`GroupPathBar`（同圆角根因）、`GearPropsPanel` / `RelationPropsPanel`
-      （list 里的 DropdownButton 边框画成纯黑，单独渲染却对）、`InspectorView`（超大画布分散差）、
-      `ComboBoxPopup`（unsupported 材质）；
+- 本轮（圆角几何模型）：`EditingTransitionBar` 11 → **9px（0.422%）过线**，于是
+  **61 / 93 / 103 / 150 四套抽样在 0.5% 与 1.0% 两档全部 100%**，200 集 **198/200（99.000%）两档同值**，
+  218 全集 **211/218（96.789%）@0.5%、212/218（97.248%）@1%**，135 个 0.000%。
+  模型：官方圆角外沿是「圆心 = 角点 +（corner + 0.5）、半径 = corner + 0.5」且与盒子四边相切的圆，
+  1px 描边因此是「外沿 corner+0.5 / 内沿 corner-0.5」的同心圆环；用 corner=5 的 78×26 框验证，
+  参考图四角阶梯逐行起点 4/2/1/0 只有 center=(5.5,6.5)、r=5.5 全中（r=5 给 3，r=6 给 3/3）。
+  落点：填充 `roundRect(x+ls, y+ls, iw, ih, r+0.5-ls)`、描边路径 `roundRect(x+0.5, y+0.5, w-1, h-1, r)`。
+      下一步：① 200 集只剩 `UserInfo`（3.676% / 30px，24×24 椭圆的**内沿**再收 1px）与
+      `addOtherButton`（2.571% / 18px，SVG 被栅格成 128×128 后的 9 宫格边缘），两项都要求几像素级完美；
+      ② 218 全集另 5 项：`GroupPathBar`（11.275% / 299px，多个圆角累加）、`InspectorView`（4.198% / 8956px，
+      超大画布分散差）、`GearPropsPanel` / `RelationPropsPanel`（列表设计态占位字「List」笔画比参考粗 1px，
+      原先「DropdownButton 边框纯黑」的归因已作废）、`ComboBoxPopup`（unsupported 材质）；
       ③ 继续扩到全工程 291 个组件（补 movieclip、嵌套 ≥4、richtext 富样式）；
-      ④ 根级 `height-height` relation 需要后端把根关系下发（当前按「满宽 + gearSize」近似，
-      ConsoleView_item 这类「指向 autoSize=height 文本」的还差 1px）；大字号 Grid 抓图仍有
-      ~1440×1208 有效区限制。
+      ④ 根级 `height-height` relation 需要后端把根关系下发（当前按「满宽 + gearSize」近似）。

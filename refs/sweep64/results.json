@@ -1,11 +1,11 @@
 {
-  "generatedAt": "2026-10-24T19:28:53.515Z",
+  "generatedAt": "2026-10-24T19:59:31.671Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "guideOk": true,
   "total": 61,
-  "pass05": 60,
+  "pass05": 61,
   "pass1": 61,
-  "passRate05": 0.9836065573770492,
+  "passRate05": 1,
   "passRate1": 1,
   "byLabel": {
     "nested": 6,
@@ -1176,9 +1176,9 @@
       "slug": "Builder__EditingTransitionBar",
       "ref": true,
       "ours": true,
-      "ratio": 0.005157055789967183,
-      "diffPixels": 11,
-      "maxDelta": 138,
+      "ratio": 0.004219409282700422,
+      "diffPixels": 9,
+      "maxDelta": 133,
       "bbox": [
         0,
         1,
@@ -1187,7 +1187,7 @@
       ],
       "unsupported": 0,
       "label": "text",
-      "pass05": false,
+      "pass05": true,
       "pass1": true,
       "features": {
         "images": 0,

@@ -2078,7 +2078,7 @@ async function drawElement(
             c.beginPath()
             if (borderOn) {
               if (iw > 0 && ih > 0) {
-                ;(c as any).roundRect(x + ls, y + ls, iw, ih, Math.max(0, r - ls))
+                ;(c as any).roundRect(x + ls, y + ls, iw, ih, Math.max(0, r + 0.5 - ls))
                 c.fillStyle = color(shapeFill, 'transparent')
                 c.fill()
               }
@@ -2090,9 +2090,11 @@ async function drawElement(
           }
           if (borderOn) {
             c.beginPath()
-            // 描边要压在元素内沿：用 0.5 内缩的路径，1px 线正好落在整数像素行/列上
-            // （EditingTransitionBar 的圆角框，官方顶边在 y+1 行，不内缩会跨两行各一半）。
-            ;(c as any).roundRect(x + 0.5, y + 0.5, Math.max(0, w - 1), Math.max(0, h - 1), Math.max(0.5, r - 0.5))
+            // 描边要压在元素内沿：路径半径取 r、圆心退到 0.5 内缩后的 (r+0.5, r+0.5) 处。
+            // 官方外沿实测是「圆心 = 角点 + (corner+0.5)、半径 = corner+0.5」的圆（与盒子
+            // 左右/上下边相切），1px 描边正好给出外沿 corner+0.5、内沿 corner-0.5 的同心圆环：
+            // EditingTransitionBar 的圆角阶梯逐行起点（4/2/1/0）只有这个模型能对上。
+            ;(c as any).roundRect(x + 0.5, y + 0.5, Math.max(0, w - 1), Math.max(0, h - 1), Math.max(0.5, r))
             c.strokeStyle = color(shapeLine)
             c.lineWidth = ls
             c.stroke()

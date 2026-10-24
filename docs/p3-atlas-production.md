@@ -17,9 +17,9 @@
 | 运行时字符集覆盖 | **484 / 604 = 80.13%** | text+title 并集；text-only 口径 484/485 = 99.79% |
 | 6 基准组件像素 diff | 5×0.000% + MainView 0.051% | 与 P3 基线报告一致 |
 
-> **2026-10-24 更新**：已装字号扩到 **12/12\|bold/16/16\|bold/13/24/30/36**（13/24/36 为
-> StartScene 子集 111 字、30 为 ASCII 95 字，空格 advance 分别 5/6/8/7/11），
-> 见 §6.1。下表统计的是扩容前的 12/16 口径。
+> **2026-10-24 更新**：已装字号扩到 **10/11/12/12\|bold/13/16/16\|bold/24/30/36**
+> （10/11 为 ASCII+部分 CJK 的 114 字、13/24/36 为 StartScene 子集 111 字、30 为 ASCII 95 字，
+> 空格 advance 分别为 3/3/3/—/3/4/—/5/7/8），见 §6.1。下表统计的是扩容前的 12/16 口径。
 
 一句话：**字号覆盖不是唯一缺口。**只按 `<text>` 统计，回退率是 7.45%；把扩展
 `title`（Button/Label/ComboBox/ProgressBar/Window 在运行时写入文本控件）算进字符集后，
@@ -237,6 +237,8 @@ StartScene        atlasText=3 hit=0 fallback=3 noSize=3 missingGlyph=0 rate=100.
 
 | 字号 | 字集 | 空格 advance | 覆盖 |
 | --- | --- | --- | --- |
+| 10 | 114 字（ASCII + 刻度/标签用 CJK） | 3 | `Builder/TimelineView.xml` 刻度数字 |
+| 11 | 114 字 | 3 | `Builder/TimelineView.xml` 的「Transition」 |
 | 12 / 12\|bold | 604（text+title 并集） | **3** | 全工程 |
 | 16 / 16\|bold | 604 | 4 | 全工程 |
 | 13 | StartScene 子集 111 字（ASCII 95 + 该组件 CJK） | 3 | `Builder/RecentItem.xml` 路径文本 |
@@ -262,6 +264,10 @@ StartScene        atlasText=3 hit=0 fallback=3 noSize=3 missingGlyph=0 rate=100.
   14 行被渲染，其余字模为空。生产大字号要减列（12 列 / 96px cell）或拆页。
 - 实测效果：AboutDialog 1.626% → **0.015%**、StartScene 1.196% → **0.009%**（均 PASS；后续修正
   空格 advance 与 12px 绘制路径后进一步收敛）。
+- **10/11px**：`glyph_fixture.mjs --grid --chars-file C:/Temp/charset-timeline.txt --sizes 10,11
+  --cols 12`（charset 114 字 = ASCII 95 + TimelineView 的刻度/标签字），bake validation
+  `mae=0.0000`，空格 advance=3。装之前这两档走 `fillText` 回退，Chrome 与编辑器字形差 1px 级；
+  装上后 TimelineView 从 2423px 降到 827px（其余靠 list 语义修复降到 250px）。
 
 ### W1 空格字模（收益最高，21 个元素 / 3.72% 回退）
 

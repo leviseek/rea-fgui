@@ -738,6 +738,22 @@ async function prepareChild(
       natById.set(el.attrs.id, { w: Math.max(0, treeIndent), h: ih0 })
     }
   }
+  // Slider 扩展：进度条「bar」宽度 = 组件宽 × value/max（设计态默认 value=0 → 0），
+  // grip 用 relation target=bar right-right 跟随，会落到 bar 右端（值为 0 时贴左边）。
+  // 不改的话 bar 一直占满宽度、grip 停在声明位置（TimelineView 的 maxFrame 滑块偏右 112px）。
+  if (String(child.root_attrs?.extention ?? '') === 'Slider') {
+    const maxV = Number(ext?.attrs.max ?? 100)
+    const valueV = Number(ext?.attrs.value ?? 0)
+    const ratio = maxV > 0 ? Math.min(1, Math.max(0, valueV / maxV)) : 0
+    for (const el of child.elements) {
+      if (el.depth !== 1 || !el.attrs.id) continue
+      if (el.attrs.name !== 'bar' && el.attrs.name !== 'title') continue
+      const [bw, bh] = size(el.attrs.size)
+      natById.set(el.attrs.id, bw >= bh
+        ? { w: Math.round(bw * ratio), h: bh }
+        : { w: bw, h: Math.round(bh * ratio) })
+    }
+  }
   for (const el of child.elements) {
     if (el.depth !== 1) continue
     if (gearHidden.elems.has(el)) continue
@@ -1058,17 +1074,24 @@ function drawListChrome(
   itemCount: number,
   itemH: number,
   gap: number,
+  itemW = 0,
 ): void {
   if (designMode) {
     drawAtlasText(ctx, 'List', 12, false, { color: '#000000', align: 'center' }, 0, 0, w, 0)
   }
   if (a.overflow !== 'scroll' || a.scrollBar === 'hidden') return
   const trackX = w - 12
+  // scroll="both"（TimelineView 帧列表）时底部 12px 被横向条占用，
+  // 纵向轨道与 grip 只到 h-12（官方 grip 高度也按这段算）。
+  const barH = a.scroll === 'both' ? Math.max(1, h - 12) : h
   ctx.fillStyle = '#3f3f3f'
-  ctx.fillRect(trackX, 0, 12, h)
-  const contentH = mt + mb + itemCount * (itemH + gap)
-  if (contentH > h) {
-    const gh = Math.max(20, Math.round((h * h) / contentH))
+  ctx.fillRect(trackX, 0, 12, barH)
+  // 横向列表（layout=row，TimelineView 的刻度尺）只在内容超宽时出水平 grip，
+  // 设计视图里不画纵向轨道（该列表 scrollBar=hidden 时也不会走到这里）。
+  const contentH =
+    itemW > 0 ? mt + mb + Math.ceil(itemCount / Math.max(1, Math.floor(h / Math.max(1, itemH)))) * (itemH + gap) : mt + mb + itemCount * (itemH + gap)
+  if (contentH > barH) {
+    const gh = Math.max(20, Math.round((barH * barH) / contentH))
     ctx.fillStyle = '#505050'
     ctx.beginPath()
     ;(ctx as any).roundRect(trackX + 1, 1, 10, Math.max(2, gh - 2), 5)
@@ -1083,7 +1106,12 @@ function drawScrollPaneChrome(
   w: number,
   h: number,
   contentH: number,
+  scroll: string,
+  scrollBar: string,
 ): void {
+  // 只画纵向条：scroll="horizontal"（TimelinePanelInner）或 scrollBar="hidden"
+  // 时官方没有纵向滚动条，画了会多出一个 grip（TimelineView 右缘的灰块）。
+  if (scrollBar === 'hidden' || scroll === 'horizontal') return
   if (!(contentH > h) || h <= 0) return
   const trackX = Math.max(0, w - 12)
   ctx.fillStyle = '#3f3f3f'
@@ -1286,13 +1314,24 @@ async function drawElement(
       break
     }
     case 'graph': {
+      // 形状类型（type="rect"/"ellipse"/"polygon"）在官方设计视图里有默认样式：
+      // 未写 fillColor 时填白色、未写 lineColor 时画 1px 黑边（ProbeGraph 实测：
+      // `<graph type="rect"/>` = 白底黑边，`<graph/>` 无 type = 什么都不画）。
+      // alpha="0" 的 graph 整块不可见（TitleBar 的按钮热区）。
+      if (a.alpha !== undefined && Number(a.alpha) === 0) break
+      const shapeType = a.type !== undefined && a.type !== ''
+      const shapeFill = a.fillColor ?? (shapeType ? '#ffffff' : undefined)
+      // #AARRGGBB 里 alpha=00 的填充等于不填充，但仍要画边框（ProbeGraph 的 g4）。
+      const fillInvisible =
+        typeof shapeFill === 'string' && /^#[0-9a-fA-F]{2}0{6}$/.test(shapeFill)
+      const shapeLine = a.lineColor ?? (shapeType || a.fillColor !== undefined ? '#000000' : undefined)
       if (a.type === 'ellipse' || a.type === 'eclipse') {
         ctx.beginPath()
         ctx.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, Math.PI * 2)
-        ctx.fillStyle = color(a.fillColor, 'transparent')
-        ctx.fill()
-        if (a.lineColor) {
-          ctx.strokeStyle = color(a.lineColor)
+        ctx.fillStyle = color(shapeFill, 'transparent')
+        if (!fillInvisible) ctx.fill()
+        if (shapeLine) {
+          ctx.strokeStyle = color(shapeLine)
           ctx.lineWidth = num(a.lineSize, 1)
           ctx.stroke()
         }
@@ -1320,35 +1359,50 @@ async function drawElement(
         // FGUI 的 Graph.corner 是圆角半径（滚动条 grip 的胶囊形状）；圆角矩形
         // 的填充/描边都要走路径，不能用 fillRect。
         const corner = num(a.corner, 0)
+        const ls = a.lineSize === undefined ? (shapeLine ? 1 : 0) : num(a.lineSize, 0)
+        const borderOn = !!shapeLine && ls > 0
         if (corner > 0) {
           const r = Math.min(corner, w / 2, h / 2)
-          ctx.beginPath()
-          // 描边要压在元素内沿：用 0.5 内缩的路径，1px 线正好落在整数像素行/列上
-          // （EditingTransitionBar 的圆角框，官方顶边在 y+1 行，不内缩会跨两行各一半）。
-          ;(ctx as any).roundRect(x + 0.5, y + 0.5, Math.max(0, w - 1), Math.max(0, h - 1), Math.max(0.5, r - 0.5))
-          ctx.fillStyle = color(a.fillColor, 'transparent')
-          if (a.fillColor) ctx.fill()
-          const ls = a.lineSize === undefined ? (a.lineColor ? 1 : 0) : num(a.lineSize, 0)
-          if (a.lineColor && ls > 0) {
-            ctx.strokeStyle = color(a.lineColor)
+          // 填充画在描边内圈（官方 fill 不铺到边框下面）：半透明边框时差额可见，
+          // 描边宽度 >0 且内圈为空（1px 分隔线）就不填（ProbeGraph / n95 实测）。
+          const iw = w - 2 * ls
+          const ih = h - 2 * ls
+          if (!fillInvisible) {
+            ctx.beginPath()
+            if (borderOn) {
+              if (iw > 0 && ih > 0) {
+                ;(ctx as any).roundRect(x + ls, y + ls, iw, ih, Math.max(0, r - ls))
+                ctx.fillStyle = color(shapeFill, 'transparent')
+                ctx.fill()
+              }
+            } else {
+              ;(ctx as any).roundRect(x, y, w, h, r)
+              ctx.fillStyle = color(shapeFill, 'transparent')
+              ctx.fill()
+            }
+          }
+          if (borderOn) {
+            ctx.beginPath()
+            // 描边要压在元素内沿：用 0.5 内缩的路径，1px 线正好落在整数像素行/列上
+            // （EditingTransitionBar 的圆角框，官方顶边在 y+1 行，不内缩会跨两行各一半）。
+            ;(ctx as any).roundRect(x + 0.5, y + 0.5, Math.max(0, w - 1), Math.max(0, h - 1), Math.max(0.5, r - 0.5))
+            ctx.strokeStyle = color(shapeLine)
             ctx.lineWidth = ls
             ctx.stroke()
           }
           break
         }
-        ctx.fillStyle = color(a.fillColor, 'transparent')
-        ctx.fillRect(x, y, w, h)
+        const iw = borderOn ? w - 2 * ls : w
+        const ih = borderOn ? h - 2 * ls : h
+        if (!fillInvisible && iw > 0 && ih > 0) {
+          ctx.fillStyle = color(shapeFill, 'transparent')
+          ctx.fillRect(borderOn ? x + ls : x, borderOn ? y + ls : y, iw, ih)
+        }
         // FGUI 的 Graph.lineSize 默认 1：XML 只写 lineColor 时编辑器仍画 1px 边框
-        // （ControllerEdit_ActionItem 的面板边框即如此）。写了 fillColor 却完全不写
-        // lineColor/lineSize 时，官方也画默认黑色 1px 边框（ColorSBBox 的 sbArea、
-        // HueSlider 的 n13 透明热区都如此；全工程仅这两例，无 fillColor 的 graph
-        // 不画边框，否则设计态空 graph 会多出黑框）。
-        const defaultBorder =
-          !a.lineColor && a.lineSize === undefined && typeof a.fillColor === 'string'
-        const strokeColor = a.lineColor ?? (defaultBorder ? '#000000' : undefined)
-        const ls = a.lineSize === undefined ? (strokeColor ? 1 : 0) : num(a.lineSize, 0)
-        if (strokeColor && ls > 0) {
-          ctx.strokeStyle = color(strokeColor)
+        // （ControllerEdit_ActionItem 的面板边框即如此）；写 type 的 shape 未写
+        // fillColor/lineColor 时官方也补白底 + 黑色 1px 边框（ProbeGraph 实测）。
+        if (borderOn) {
+          ctx.strokeStyle = color(shapeLine)
           ctx.lineWidth = ls
           ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1)
         }
@@ -1455,7 +1509,16 @@ async function drawElement(
         else if (ext && titleItem && item.el === titleItem.el) childExt = ext
         await drawElement(ctx, item.el, seq, childPkg, [...stack, key], childExt)
       }
-      if (scrollRoot) drawScrollPaneChrome(ctx, w, h, contentH)
+      if (scrollRoot) {
+        drawScrollPaneChrome(
+          ctx,
+          w,
+          h,
+          contentH,
+          String(rootBg?.scroll ?? ''),
+          String(rootBg?.scrollBar ?? ''),
+        )
+      }
       ctx.restore()
       break
     }
@@ -1515,8 +1578,14 @@ async function drawElement(
       // 里的 item 顺序实例化（运行时是代码 AddItem，静态抓图看不到那些项）。
       const items = ((e as any).__items ?? []) as Elem[]
       const def = (a.defaultItem ?? '').trim()
-      // List 的 margin 是 4 元组（左,上,右,下），lineGap 是行距。
-      const [ml, mt, mr, mb] = size4(a.margin)
+      // FGUI 的 Margin.parse 顺序是 **上,下,左,右**（不是 CSS 的左/上/右/下）：
+      // TimelineView 的 list margin="0,3,0,0" 官方顶边从 y=23 起（上=0），若按
+      // 左,上,右,下 读会把内容压到 y=26。对称 margin（4,4,4,4）两读法一致。
+      const [mTop, mBottom, mLeft, mRight] = size4(a.margin)
+      const ml = mLeft
+      const mt = mTop
+      const mr = mRight
+      const mb = mBottom
       if (!items.length || !def.startsWith('ui://')) {
         if (items.length) unsupportedCount++
         // 空列表（PublishPackageSettings 的 excludedList）官方仍画占位字与轨道。
@@ -1552,6 +1621,9 @@ async function drawElement(
       }
       const [iw, ih] = size(child.size)
       const gap = num(a.lineGap, 0)
+      // List.layout="row" 是横向排布（TimelineView 的 timeTitles 刻度尺）：item 沿 x
+      // 累加、y 固定在内边距上。缺省 layout 为纵向单列。
+      const horizontal = (a.layout ?? '') === 'row'
       // GTree（treeView="true"）：树项宽度铺满列表可视宽度，缩进做在组件内部，
       // 并用 leaf/expanded 控制器切换展开箭头与叶子状态（设计视图默认展开）。
       const tree = (a.treeView ?? '') === 'true'
@@ -1592,16 +1664,23 @@ async function drawElement(
       const scrollable = a.overflow === 'scroll'
       const ml0 = scrollable ? ml : 0
       const mt0 = scrollable ? mt : 0
-      const itemW = tree ? Math.max(0, w - ml0 - mr - (scrollable ? 12 : 0)) : iw
+      // scroll="both" 的列表（TimelineView 的帧列表）在官方设计视图里把 item
+      // 拉到列表可视宽度（时间轴帧要铺满整条轨道）；普通纵向列表仍用默认项宽。
+      const stretchW = tree || (a.scroll ?? '') === 'both'
+      const itemW = stretchW ? Math.max(0, w - ml0 - mr - (scrollable ? 12 : 0)) : iw
       ctx.save()
       ctx.translate(x, y)
       ctx.beginPath()
       // 官方把内容裁剪到 margin 内框（实测：ControllerEditDialog 的 actionList
       // 高 356、margin 上下各 4，ref 里子项在 y=479 就被截断，即 483-4）。
       // 依据：ref 列 x=403 的 item 左边框只到 row 478，479..482 是列表底色。
-      ctx.rect(ml0, mt0, Math.max(0, w - ml0 - mr), Math.max(0, h - mt0 - mb))
+      // 官方 FList 的可视区会扣掉滚动条自身占位（编辑器 dump：479x78 的帧列表
+      // 内容区是 467x66，横向条 xy=104,66 363x12、纵向条 xy=467,0 12x66）。
+      const barW = scrollable && a.scrollBar !== 'hidden' ? 12 : 0
+      ctx.rect(ml0, mt0, Math.max(0, w - ml0 - mr - barW), Math.max(0, h - mt0 - mb - barW))
       ctx.clip()
       let oy = mt0
+      let ox = ml0
       let itemIndex = 0
       for (const it of items) {
         if (seq !== renderSeq) {
@@ -1626,7 +1705,7 @@ async function drawElement(
             src: ui.id,
             fileName: resName,
             pkg: lpkg,
-            xy: `${ml0},${oy}`,
+            xy: horizontal ? `${ox},${mt0}` : `${ml0},${oy}`,
             size: `${itemW},${ih}`,
             ...(ctl ? { controller: ctl } : {}),
           },
@@ -1648,8 +1727,8 @@ async function drawElement(
             }
           : null
         await drawElement(ctx, itemEl, seq, lpkg, [...stack, listKey], itemExt)
-        ;((window as any).__dbgItems ??= []).push({ i: itemIndex, x: itemEl.attrs.xy, size: itemEl.attrs.size, ctl })
-        oy += ih + gap
+        if (horizontal) ox += iw + gap
+        else oy += ih + gap
         itemIndex++
       }
       // 内容裁剪到此为止：占位字与滚动条属于列表自身，画在 margin 框外。
@@ -1658,9 +1737,32 @@ async function drawElement(
       ctx.translate(x, y)
       // 编辑器设计态会在 List 顶部居中画占位文字「List」（官方抓图里存在，
       // 运行时没有），它压在 item 之上，因此放在 item 循环之后、滚动条之前。
-      drawListChrome(ctx, a, w, h, mt, mb, items.length, ih, gap)
+      drawListChrome(ctx, a, w, h, mt, mb, items.length, ih, gap, horizontal ? iw : 0)
+      // 横向滚动条（scroll="both" 的列表，TimelineView 的帧轨道）：设计视图画一条
+      // 12px 轨道，位置/宽度由 scrollBarMargin 的内边距决定（margin 顺序是
+      // 上,下,左,右：scrollBarMargin="0,0,104,0" 时轨道从 x=ml+104 起、右边缘贴到 w-mr）。
+      const dir = a.scroll ?? ''
+      if (scrollable && a.scrollBar !== 'hidden' && (dir.includes('horizontal') || dir === 'both')) {
+        const [sTop, sBottom, sLeft, sRight] = size4(a.scrollBarMargin)
+        const barH = 12
+        const bx0 = ml0 + sLeft
+        const bx1 = w - mr - sRight - 12
+        const by = h - barH - (Number.isFinite(sBottom) ? sBottom : 0)
+        if (bx1 > bx0 && by > mt0) {
+          ctx.fillStyle = '#3f3f3f'
+          ctx.fillRect(bx0, by, bx1 - bx0, barH)
+          const contentW = horizontal ? items.length * (iw + gap) : itemW
+          const trackW = bx1 - bx0
+          if (horizontal && contentW > trackW) {
+            const gw = Math.max(20, Math.round((trackW * trackW) / contentW))
+            ctx.fillStyle = '#505050'
+            ctx.beginPath()
+            ;(ctx as any).roundRect(bx0 + 1, by + 1, Math.max(2, gw - 2), barH - 2, 5)
+            ctx.fill()
+          }
+        }
+      }
       ctx.restore()
-      ;((window as any).__dbgLists ??= []).push({ n: e.name, w, h, n2: items.length, ih, gap, oy })
       break
     }
     default: {

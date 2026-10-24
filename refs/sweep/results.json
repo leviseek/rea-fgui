@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-10-24T06:05:35.767Z",
+  "generatedAt": "2026-10-24T08:39:38.598Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "guideOk": true,
   "total": 30,
@@ -20,13 +20,13 @@
       "slug": "Basic__ColorPickerDialog",
       "ref": true,
       "ours": true,
-      "ratio": 0.0026446939996013024,
-      "diffPixels": 398,
+      "ratio": 0.002272576250913682,
+      "diffPixels": 342,
       "maxDelta": 205,
       "bbox": [
         128,
         57,
-        381,
+        313,
         297
       ],
       "unsupported": 0,
@@ -621,8 +621,8 @@
       "slug": "Builder__ControllerEditDialog",
       "ref": true,
       "ours": true,
-      "ratio": 0.0021706321426298515,
-      "diffPixels": 955,
+      "ratio": 0.0029661517760544045,
+      "diffPixels": 1305,
       "maxDelta": 85,
       "bbox": [
         59,
@@ -698,14 +698,14 @@
       "slug": "Builder__CurveGraph",
       "ref": true,
       "ours": true,
-      "ratio": 0.00101875,
-      "diffPixels": 1467,
+      "ratio": 0.0010361111111111111,
+      "diffPixels": 1492,
       "maxDelta": 156,
       "bbox": [
         375,
         386,
-        789,
-        809
+        790,
+        810
       ],
       "unsupported": 0,
       "label": "text",
@@ -852,12 +852,12 @@
       "slug": "Builder__ImageEditDialog",
       "ref": true,
       "ours": true,
-      "ratio": 0.0003647908867689088,
-      "diffPixels": 145,
-      "maxDelta": 132,
+      "ratio": 0.0001006319687638369,
+      "diffPixels": 40,
+      "maxDelta": 84,
       "bbox": [
-        601,
-        33,
+        620,
+        77,
         720,
         108
       ],

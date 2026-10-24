@@ -165,9 +165,13 @@ python scripts/guide_check.py refs/sweep/ref
   只用于归因，不参与判定。
 - `refs/sweep/ref` 依赖 `C:/Temp/fgui-baseline2`；工程重置/重抓后需整体刷新。
 - 后续优先级（按收益）：
-  1. 关系语义：兄弟 target 关系 + 组件根级 relation（RelationTypePopup 4.268%，当前最大单一残差）；
-  2. 按实际字号重烘 glyph atlas（先量 `atlasMissingKey`：StartScene 缺 13/36px，AboutDialog 缺 24px；
-     不要按组件名猜字号 —— 20/24/32px 试验已证明工程实际不用这三档）；
-  3. PreferencesDialog 的 List 原点语义（margin 是否作用于首项）与 ubb 字形；
-  4. 引擎级细节：AboutDialog logo 位图缩放插值、TabCloseButton 的 SVG 抗锯齿（低成本空间小）。
+  1. 关系语义：兄弟 target 关系 + 组件根级 relation（RelationTypePopup 4.268%，当前最大单一残差）。
+     组件根级 relation 目前不在 `/api/component` 的 `root_attrs` 里，需要 fgui-model 增字段并重启
+     共享 fgui-http 才能参与渲染，因此本轮未动。
+  2. PublishDialog（1.158%）：嵌套组件 + list 的页签/分组标签/滚动条/按钮行综合差异。
+  3. 引擎级细节：TabCloseButton 的 SVG 抗锯齿（17px，画布 20×20；已无可省的语义空间）。
+
+字号 atlas 已按实测 `atlasMissingKey` 扩到 13/16/24/30/36（空格 advance 用官方字距反推），
+AboutDialog 与 StartScene 均已 PASS；List margin、Graph polygon/默认边框、`grayed` 布尔映射
+等语义也已补齐。`guide_check` 对 `refs/sweep/ref`（30 张）与 `refs/official`（28 张）均 0 条导引。
 

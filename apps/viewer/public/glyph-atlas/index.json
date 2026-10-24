@@ -1,14 +1,1 @@
-{
-  "sizes": {
-    "10": "atlas-10.json",
-    "11": "atlas-11.json",
-    "12": "atlas-12.json",
-    "12|bold": "atlas-12-bold.json",
-    "13": "atlas-13.json",
-    "16": "atlas-16.json",
-    "16|bold": "atlas-16-bold.json",
-    "24": "atlas-24.json",
-    "30": "atlas-30.json",
-    "36": "atlas-36.json"
-  }
-}
+{"sizes": {"10": "atlas-10.json", "11": "atlas-11.json", "12": "atlas-12.json", "12|bold": "atlas-12-bold.json", "13": "atlas-13.json", "16": "atlas-16.json", "16|bold": "atlas-16-bold.json", "24": "atlas-24.json", "30": "atlas-30.json", "36": "atlas-36.json", "14": "atlas-14.json", "18": "atlas-18.json"}}

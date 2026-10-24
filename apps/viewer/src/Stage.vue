@@ -1465,7 +1465,9 @@ async function drawElement(
       // 官方行距还受 leading 影响：lead=6 时实测行距 20（CreateScrollBarDialog
       // n17 的 line[1].y - line[0].y），即 lineH + leading - 1。
       const lineH = roundHalfEven(fontSize * 1.25)
-      const leading = num(a.leading, 0)
+      // FGUI TextField 的 leading 默认是 3（不是 0）：12px 无 leading 的折行文本行距
+      // 实测 17（= 15 + 3 - 1，PublishPackageSettings n183），leading="6" 实测 20。
+      const leading = num(a.leading, 3)
       const lineStep = lineH + (leading > 0 ? leading - 1 : 0)
       let lines = textRaw.split(/\r?\n/)
       const textH0 = lineH + lineStep * (lines.length - 1) + gutter * 2

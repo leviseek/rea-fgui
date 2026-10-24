@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-10-24T10:56:18.867Z",
+  "generatedAt": "2026-10-24T11:19:33.371Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "guideOk": true,
   "total": 30,
@@ -934,8 +934,8 @@
       "slug": "Builder__PublishDialog",
       "ref": true,
       "ours": true,
-      "ratio": 0.002996801023672425,
-      "diffPixels": 1171,
+      "ratio": 0.0025105566218809982,
+      "diffPixels": 981,
       "maxDelta": 199,
       "bbox": [
         89,
@@ -1016,11 +1016,11 @@
       "slug": "Builder__PublishPackageSettings",
       "ref": true,
       "ours": true,
-      "ratio": 0.0015196133142165405,
-      "diffPixels": 354,
-      "maxDelta": 157,
+      "ratio": 0.0007040016483941036,
+      "diffPixels": 164,
+      "maxDelta": 108,
       "bbox": [
-        16,
+        44,
         16,
         479,
         354

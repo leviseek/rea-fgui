@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-10-24T20:12:55.614Z",
+  "generatedAt": "2026-10-24T21:08:37.332Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "guideOk": true,
   "total": 150,
@@ -3119,13 +3119,13 @@
       "slug": "Builder__CurveGraph",
       "ref": true,
       "ours": true,
-      "ratio": 0.0008395833333333333,
-      "diffPixels": 1209,
+      "ratio": 0.0008451388888888889,
+      "diffPixels": 1217,
       "maxDelta": 156,
       "bbox": [
-        383,
+        376,
         386,
-        780,
+        783,
         803
       ],
       "unsupported": 0,
@@ -3160,8 +3160,8 @@
       "slug": "Builder__DocumentView",
       "ref": true,
       "ours": true,
-      "ratio": 0.0016318173357324564,
-      "diffPixels": 789,
+      "ratio": 0.001606998821120556,
+      "diffPixels": 777,
       "maxDelta": 189,
       "bbox": [
         10,
@@ -3201,8 +3201,8 @@
       "slug": "Builder__EditingTransitionBar",
       "ref": true,
       "ours": true,
-      "ratio": 0.004219409282700422,
-      "diffPixels": 9,
+      "ratio": 0.0032817627754336614,
+      "diffPixels": 7,
       "maxDelta": 133,
       "bbox": [
         0,
@@ -3242,8 +3242,8 @@
       "slug": "Builder__EditingVerticesBar",
       "ref": true,
       "ours": true,
-      "ratio": 0.0015082956259426848,
-      "diffPixels": 9,
+      "ratio": 0.0011731188201776438,
+      "diffPixels": 7,
       "maxDelta": 133,
       "bbox": [
         0,
@@ -3894,14 +3894,14 @@
       "slug": "Builder__LibraryView",
       "ref": true,
       "ours": true,
-      "ratio": 0.002936517606920921,
-      "diffPixels": 482,
+      "ratio": 0.002906055806019252,
+      "diffPixels": 477,
       "maxDelta": 189,
       "bbox": [
         2,
         8,
         224,
-        572
+        571
       ],
       "unsupported": 0,
       "label": "unsupported",
@@ -4094,14 +4094,14 @@
       "slug": "Builder__MainView",
       "ref": true,
       "ours": true,
-      "ratio": 0.0002125,
-      "diffPixels": 204,
+      "ratio": 0.00018125,
+      "diffPixels": 174,
       "maxDelta": 248,
       "bbox": [
         309,
         5,
-        1186,
-        46
+        845,
+        43
       ],
       "unsupported": 0,
       "label": "controller",
@@ -5403,14 +5403,14 @@
       "slug": "Builder__TimelineView",
       "ref": true,
       "ours": true,
-      "ratio": 0.0025093353248693056,
-      "diffPixels": 168,
+      "ratio": 0.002434652725914862,
+      "diffPixels": 163,
       "maxDelta": 167,
       "bbox": [
         78,
         7,
         647,
-        98
+        97
       ],
       "unsupported": 0,
       "label": "unsupported",

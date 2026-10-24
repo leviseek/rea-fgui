@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-10-24T19:57:21.215Z",
+  "generatedAt": "2026-10-24T20:53:55.970Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "guideOk": true,
   "total": 30,
@@ -703,13 +703,13 @@
       "slug": "Builder__CurveGraph",
       "ref": true,
       "ours": true,
-      "ratio": 0.0008395833333333333,
-      "diffPixels": 1209,
+      "ratio": 0.0008451388888888889,
+      "diffPixels": 1217,
       "maxDelta": 156,
       "bbox": [
-        383,
+        376,
         386,
-        780,
+        783,
         803
       ],
       "unsupported": 0,

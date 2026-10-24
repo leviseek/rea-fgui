@@ -52,8 +52,8 @@
 ## 3. 通过率
 | 阈值 | 30 组件集 | 61 组件集 | 93 组件集 | 103 组件集 | 150 组件集 | 200 组件集 | 218 组件集 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 0.5% | 30 / 30 = **100.000%** | 61 / 61 = **100.000%** | 93 / 93 = **100.000%** | 103 / 103 = **100.000%** | 150 / 150 = **100.000%** | 198 / 200 = **99.000%** | 211 / 218 = **96.789%** |
-| 1.0% | 30 / 30 = **100.000%** | 61 / 61 = **100.000%** | 93 / 93 = **100.000%** | 103 / 103 = **100.000%** | 150 / 150 = **100.000%** | 198 / 200 = **99.000%** | 212 / 218 = **97.248%** |
+| 0.5% | 30 / 30 = **100.000%** | 61 / 61 = **100.000%** | 93 / 93 = **100.000%** | 103 / 103 = **100.000%** | 150 / 150 = **100.000%** | 199 / 200 = **99.500%** | 212 / 218 = **97.248%** |
+| 1.0% | 30 / 30 = **100.000%** | 61 / 61 = **100.000%** | 93 / 93 = **100.000%** | 103 / 103 = **100.000%** | 150 / 150 = **100.000%** | 199 / 200 = **99.500%** | 213 / 218 = **97.706%** |
 
 6 组件基准 6/6，全部 0.000%（Button/Checkbox/WindowFrame/ProgressBar/ComboBox/MainView）。
 
@@ -67,9 +67,9 @@
 
 **150 组件集（`refs/sweep200`）**：98 个 0.000%；两档都是 150/150 = 100.000%；FAIL：无。
 
-**200 组件集（`refs/sweep300`）**：133 个 0.000%；两档都是 198/200 = 99.000%；FAIL：UserInfo（3.676% / 30px）、addOtherButton（2.571% / 18px）。
+**200 组件集（`refs/sweep300`）**：134 个 0.000%；两档都是 199/200 = 99.500%；FAIL：addOtherButton（1.143% / 8px）。
 
-**218 全集（`refs/sweep218`）**：135 个 0.000%；0.5% 阈值 211/218 = 96.789%，1.0% 阈值 212/218 = 97.248%；FAIL：GroupPathBar（11.275% / 299px）、InspectorView（4.198% / 8956px）、UserInfo（3.676% / 30px）、GearPropsPanel（3.036% / 959px）、addOtherButton（2.571% / 18px）、RelationPropsPanel（1.320% / 481px）、ComboBoxPopup（0.884% / 81px）。
+**218 全集（`refs/sweep218`）**：136 个 0.000%；0.5% 阈值 212/218 = 97.248%，1.0% 阈值 213/218 = 97.706%；FAIL：GroupPathBar（11.199% / 297px）、InspectorView（4.198% / 8956px）、GearPropsPanel（3.036% / 959px）、RelationPropsPanel（1.320% / 481px）、addOtherButton（1.143% / 8px）；1.0% 档另有 ComboBoxPopup（0.884% / 81px）。
 
 ## 4. 结构桶覆盖（`manifest.bucketReport`）
 
@@ -124,14 +124,15 @@
 
 ## 6. 剩余失败与归因
 
-61 / 93 / 103 / 150 四集已经**零失败**（两档 100%）；200 集剩 2 项，218 全集另多 5 项（全集独有项见本节末尾）。
+61 / 93 / 103 / 150 四集已经**零失败**（两档 100%）；200 集剩 1 项，218 全集另多 4 项（全集独有项见本节末尾）。
 
 | 组件 | 差异率 | 像素 | 预算 | 归因 |
 | --- | --- | --- | --- | --- |
-| Builder/UserInfo.xml | 3.676% | 30 | 4px | `graph type="eclipse"` 环（24×24 画布）的内沿比点采样模型再收 1px；画布只有 816 像素，预算 4px 等于要求逐像素对齐 |
-| Builder/addOtherButton.xml | 2.571% | 18 | 3px | 加号图标的位图被 Chrome 栅格成 128×128、而 package.xml 声明 16×16，9 宫格坐标无从换算，只能整张贴；SVG 光栅边缘仍有 1px 残差 |
+| Builder/addOtherButton.xml | 1.143% | 8 | 3px | 加号图标的位图被 Chrome 栅格成 128×128、而 package.xml 声明 16×16，9 宫格坐标不是位图坐标：改按**资源声明尺寸**重新栅格化后再切片（见 §7），18 → 8px；剩余 8px 落在加号端点（参考图覆盖率 0.42、我方 0.5 上下），属 AA 度量模型差 |
 
-`EditingTransitionBar` 已经修过去了：38px → 11px → **9px（0.422%，PASS）**。
+`UserInfo` 已经修过去了：100px → 30px → **0px（0.000%）**——`graph type="eclipse"` 是 GDI+ 的 1px 笔触，外沿落在 r=11.9 而不是 12，且颜色回采样原先取「块内 alpha 最大点」会让环的内沿整圈变粗一格；改成 `ELLIPSE_INSET = 0.1` 收内沿 + 椭圆 16× 超采样（步长 0.0625）+ 取**最靠近块中心**的超采样点后，24×24 环的 366 个已知像素零误差。
+
+`EditingTransitionBar` 也已经修过去了：38px → 11px → 9px → **7px（0.328%，PASS）**。
 前两步是「graph 不做抗锯齿」（官方参考图里那个 `#9e66ccff` 圆角框只有 0 与 158 两档 alpha、没有任何半覆盖像素）+「矩形边框拆四条独立边条」，最后一步是**圆角几何模型**：
 
 - 官方外沿是「圆心 = 角点 +（corner + 0.5）、半径 = corner + 0.5」的圆，与盒子左右/上下边**相切**；
@@ -139,19 +140,19 @@
 - 用 corner=5 的 78×26 圆角框验证：参考图四角阶梯逐行起点 4 / 2 / 1 / 0，只有 center=(5.5, 6.5)、r=5.5 这个模型全中（r=5 给 3，r=6 给 3/3）。
 - 代码落点：填充 `roundRect(x+ls, y+ls, iw, ih, r+0.5-ls)`、描边路径 `roundRect(x+0.5, y+0.5, w-1, h-1, r)`（原来分别是 `r-ls` 与 `r-0.5`）。
 
-本轮由这两条改动带出**四套抽样同时归零**（61 / 93 / 103 / 150 两档 100%），`EditingVerticesBar` 也从 36 → 9px（0.151%）。
+本轮由这两条改动带出**四套抽样同时归零**（61 / 93 / 103 / 150 两档 100%），`EditingVerticesBar` 也从 36 → 9px → **7px（0.117%）**。
 
-218 全集里另有 5 项（200 集里没有、或从未修过）：
+218 全集里另有 4 项（200 集里没有、或从未修过）：
 
 | 组件 | 差异率 | 像素 | 现状 |
 | --- | --- | --- | --- |
-| Builder/GroupPathBar.xml | 11.275% | 299 | 小画布 + 多个圆角 graph 累加，圆角修正后 301 → 299px，仍远超 5px 预算 |
+| Builder/GroupPathBar.xml | 11.199% | 297 | 小画布 + 多个圆角 graph 累加（画布 43×62，预算只有 13px），圆角与椭圆修正后 326 → 301 → 297px |
 | Builder/InspectorView.xml | 4.198% | 8956 | 画布极大（约 21 万像素），整屏可滚区域，差异分散在多处 |
-| Builder/GearPropsPanel.xml | 3.036% | 959 | 主体是列表的设计态占位字「List」：该面板 list 宽 270，字居中在 x=124..145（`(270-21)/2 = 124.5`），我方笔画比参考粗 1px 且多一段竖笔。原先记的「DropdownButton 边框画成纯黑」作废 |
+| Builder/GearPropsPanel.xml | 3.036% | 959 | 主体是列表的设计态占位字「List」：该面板 list 宽 270，字居中在 x=124..145（`(270-21)/2 = 124.5`），我方笔画比参考粗 1px 且多一段竖笔。进一步的归因是 Latin 字模的**烘焙相位**（`L` 竖笔在分数亚像素相位下覆盖率只有 0.85，二值化后整笔变实心），要根治得按整数 pen 重烘 Latin 字模。原先记的「DropdownButton 边框画成纯黑」作废 |
 | Builder/RelationPropsPanel.xml | 1.320% | 481 | 同上（占位字） |
-| Basic/ComboBoxPopup.xml | 0.884% | 81 | `unsupported` 材质项 |
+| Basic/ComboBoxPopup.xml | 0.884% | 81 | `unsupported` 材质项（0.5% 档超预算，1.0% 档已过） |
 
-历史几项（本轮之前修的，留在本节备查）：ConsoleView 1369 → **85px（0.052%）**、HierarchyView 412 → **64px（0.114%）**、TransitionPropsPanel 254 → **0px**、FramePropsPanel 100%（退化画布，官方 270×65 vs 我方 270×164）→ **0px**、PopupMenu 110 → **43px（0.358%）**、EditingVerticesBar 36 → **9px（0.151%）**。
+历史几项（本轮之前修的，留在本节备查）：ConsoleView 1369 → **85px（0.052%）**、HierarchyView 412 → **72px（0.129%）**、TransitionPropsPanel 254 → **0px**、FramePropsPanel 100%（退化画布，官方 270×65 vs 我方 270×164）→ **0px**、PopupMenu 110 → **43px（0.358%）**、EditingVerticesBar 36 → **7px（0.117%）**。
 
 - `FramePropsPanel`：根级 `<relation target="n73" sidePair="bottomext-bottom"/>` 的目标组在首页被 `gearXY` 挪到 y=-25，官方编辑器里的组件对象因此只有 65 高；画布尺寸得按同一条关系算（见 §7）。
 - `PopupMenu`：列表的设计态占位字「List」是编辑器 UI 自己画的，走无抗锯齿单色栅格（官方图里笔画是纯黑 1px 硬边），而我们按覆盖率字模画、又用 trunc 居中少 1px；改成居中用 round + 字模按 0.5 阈值二值化即可（阈值定在 0.5 是因为 0.8 会把 `t` 的细竖笔抹掉、显示成「Lis:」）。
@@ -253,8 +254,8 @@
 
 > 30 个组件：**30/30（100%）**，其中 16 个逐像素 0 差异；6 个基准全部 0.000%。
 > 61 / 93 / 103 / 150 个组件：两档阈值均已 **100%**（零失败）。
-> 200 个组件：**198/200（99.000%）**，只剩 UserInfo 与 addOtherButton 两项。
-> 218 全集：**211/218（96.789%）**，1.0% 档 212/218（97.248%）。
+> 200 个组件：**199/200（99.500%）**，只剩 addOtherButton 一项。
+> 218 全集：**212/218（97.248%）**，1.0% 档 213/218（97.706%）。
 | `list` 的 `margin` 一律生效（不再只在 `overflow=scroll` 时） | ProjectSettingsDialog 3.375% → 0.000% |
 | `gearColor` 支持 `image`（按乘法调色） | ComPropertyInput 0.630% → 0.000%（下拉箭头 #bdbdbd×#a7a7a7） |
 | `middle-middle` / `center-center` relation 按**元素自身高度**定位（文本用 `fontSize*1.25+4`） | DocumentView 页签文字不再低 1px；2833 → 1954px 通过 |
@@ -285,6 +286,9 @@
 | 圆角半径取**官方外沿模型**：圆心 = 角点 +（corner + 0.5）、半径 = corner + 0.5（与盒子边相切），1px 描边即给出外沿 corner+0.5 / 内沿 corner-0.5 的同心圆环 | 用 corner=5 的 78×26 框验证：参考图四角阶梯逐行起点 4/2/1/0，只有 center=(5.5,6.5)、r=5.5 全中（r=5 给 3，r=6 给 3/3）；填充 `roundRect(x+ls, y+ls, iw, ih, r+0.5-ls)`、描边 `roundRect(x+0.5, y+0.5, w-1, h-1, r)` | EditingTransitionBar 11 → **9px（0.422%，PASS）**，并让 61/93/103/150 四套抽样两档全部 100% |
 | 矩形（`corner=0`）的边框拆成**四条独立边条**（左右两条整高），不再用 `strokeRect` | 1px 宽的分隔线左右两条边落在同一列上、alpha 叠加成 0.856；官方参考图分隔线端点行比中间行亮一档（`60c2f4` vs `57b3e3`），`strokeRect` 复现不出叠加 | EditingTransitionBar 分隔线 2px → 0 |
 | 椭圆边框画在**内沿**（先填边框色外椭圆，再用填充色盖住 `r-ls` 的内椭圆） | 沿路径居中描边会外扩半个线宽，顶行会多出 4 个像素；官方顶行从 x=13 起、宽 6（r=12 点采样模型给 13..18，完全吻合） | UserInfo 84 → 30px |
+| 椭圆外半径再收 `ELLIPSE_INSET = 0.1`（24×24 环解出 外 11.9 / 内 10.9），`drawHardShape` 的超采样倍率做成参数（椭圆 16×，量化步长 0.0625） | 官方这套环是 GDI+ 的 1px 笔触，半像素偏置让外沿落在 11.9 而不是 12；4× 超采样的步长是 0.25px，分不出这 0.1px。用 366 个已知像素反解，只有 center=(12,12)、r=11.9/10.9 这一组零误差 | UserInfo 30 → **0px（0.000%）** |
+| `drawHardShape` 的颜色回采样取**最靠近块中心的超采样点**（原取块内 alpha 最大的那个） | 块内 alpha 全是 255 时「最大」会挑到先画的点（椭圆是先填边框色再盖填充色），环的内沿因此整圈变粗一格 | UserInfo 的环从 2px 粗回到 1px；EditingVerticesBar 9 → 7px、EditingTransitionBar 9 → 7px |
+| 9 宫格按**资源声明尺寸**重新栅格化后再切片：`drawNineSlice` 改吃 `CanvasImageSource`（尺寸取 `naturalWidth \|\| width`），image case 里对 SVG 九宫格先 `ensureSvgHi(url, nine.resW, nine.resH)` 再交给九宫格切片 | SVG 的 `scale9grid` 坐标是 package.xml 里**资源的声明尺寸**（add.svg 声明 16×16），而 Chrome 把位图栅格成 128×128 —— 按位图切会切出 116px 的边角把图形挤出画布，原先的「整张贴」旁路又丢掉了九宫格的边角缩放。改成按声明尺寸重新栅格化后照常切片；**不要**对普通 PNG 做同样的缩放（源矩形越界会让 `drawImage` 抛错、整帧渲染中断） | addOtherButton 18 → **8px（1.143%）**，且九宫格相关的 0.000% 组件无回归 |
 
 ## 8. 复现
 
@@ -492,27 +496,27 @@ python scripts/guide_check.py refs/sweep/ref
 ## 14. 200 组件扩展集逐项（非 0.000% 项）
 | 组件 | 差异率 | 像素 | 判定 |
 | --- | --- | --- | --- |
-| Builder/UserInfo.xml | 3.676% | 30 | **FAIL** |
-| Builder/addOtherButton.xml | 2.571% | 18 | **FAIL** |
+
+| Builder/addOtherButton.xml | 1.143% | 8 | **FAIL** |
 | Basic/TabCloseButton.xml | 0.500% | 2 | PASS |
 | Basic/ButtonWithIcon.xml | 0.452% | 7 | PASS |
 | Builder/PlayButton.xml | 0.439% | 18 | PASS |
-| Builder/EditingTransitionBar.xml | 0.422% | 9 | PASS |
 | Basic/PopupMenu_check.xml | 0.364% | 69 | PASS |
 | Basic/PopupMenu.xml | 0.358% | 43 | PASS |
 | Builder/Toolbar.xml | 0.345% | 111 | PASS |
-| Builder/LibraryView.xml | 0.294% | 482 | PASS |
-| Builder/TimelineView.xml | 0.251% | 168 | PASS |
+| Builder/EditingTransitionBar.xml | 0.328% | 7 | PASS |
+| Builder/LibraryView.xml | 0.291% | 477 | PASS |
+| Builder/TimelineView.xml | 0.243% | 163 | PASS |
 | Builder/ControllerNameItem.xml | 0.229% | 2 | PASS |
 | Builder/PublishDialog.xml | 0.222% | 869 | PASS |
 | Builder/ChooseFontDialog.xml | 0.216% | 678 | PASS |
-| Builder/DocumentView.xml | 0.163% | 789 | PASS |
-| Builder/EditingVerticesBar.xml | 0.151% | 9 | PASS |
+| Builder/DocumentView.xml | 0.161% | 777 | PASS |
 | Builder/TTFFontInfoDialog.xml | 0.148% | 144 | PASS |
 | Builder/HierarchyView.xml | 0.129% | 72 | PASS |
+| Builder/EditingVerticesBar.xml | 0.117% | 7 | PASS |
 | Builder/GearPropsItem.xml | 0.086% | 7 | PASS |
 | Builder/GearPropsItem2.xml | 0.086% | 7 | PASS |
-| Builder/CurveGraph.xml | 0.084% | 1209 | PASS |
+| Builder/CurveGraph.xml | 0.085% | 1217 | PASS |
 | Builder/ObjectToolbar.xml | 0.081% | 6 | PASS |
 | Builder/TransitionListView.xml | 0.077% | 43 | PASS |
 | Basic/ColorPickerPopup.xml | 0.072% | 51 | PASS |
@@ -539,12 +543,12 @@ python scripts/guide_check.py refs/sweep/ref
 | Builder/ImportPackageDialog.xml | 0.032% | 69 | PASS |
 | Builder/ControllerEditDialog.xml | 0.028% | 122 | PASS |
 | Basic/ColorPickerDialog.xml | 0.021% | 32 | PASS |
-| Builder/MainView.xml | 0.021% | 204 | PASS |
 | Builder/TestView.xml | 0.021% | 66 | PASS |
 | Builder/ListItemsEditDialog.xml | 0.020% | 69 | PASS |
 | Builder/AtlasDefinitionDialog.xml | 0.020% | 72 | PASS |
 | Builder/PackageGroupsEditDialog.xml | 0.020% | 72 | PASS |
 | Builder/ComPropertyEditDialog.xml | 0.019% | 36 | PASS |
+| Builder/MainView.xml | 0.018% | 174 | PASS |
 | Builder/ViewGrid.xml | 0.017% | 28 | PASS |
 | Builder/ComboBoxEditDialog.xml | 0.016% | 36 | PASS |
 | Builder/PreferencesDialog.xml | 0.015% | 42 | PASS |
@@ -560,42 +564,43 @@ python scripts/guide_check.py refs/sweep/ref
 | Builder/LoaderPropsPanel.xml | 0.001% | 1 | PASS |
 | Builder/MovieClipEditDialog.xml | 0.001% | 4 | PASS |
 
-其余 133 个组件均为 0.000%（逐像素一致）；抽样 200 个，0.5% 阈值 198/200 = 99.000%，1.0% 阈值 198/200 = 99.000%。
+
+其余 134 个组件均为 0.000%（逐像素一致）；抽样 200 个，0.5% 阈值 199/200 = 99.500%，1.0% 阈值 199/200 = 99.500%。
 ## 15. 218 全组件集逐项（非 0.000% 项）
 | 组件 | 差异率 | 像素 | 判定 |
 | --- | --- | --- | --- |
-| Builder/GroupPathBar.xml | 11.275% | 299 | **FAIL** |
+
+| Builder/GroupPathBar.xml | 11.199% | 297 | **FAIL** |
 | Builder/InspectorView.xml | 4.198% | 8956 | **FAIL** |
-| Builder/UserInfo.xml | 3.676% | 30 | **FAIL** |
 | Builder/GearPropsPanel.xml | 3.036% | 959 | **FAIL** |
-| Builder/addOtherButton.xml | 2.571% | 18 | **FAIL** |
 | Builder/RelationPropsPanel.xml | 1.320% | 481 | **FAIL** |
-| Basic/ComboBoxPopup.xml | 0.884% | 81 | **FAIL** |
+| Builder/addOtherButton.xml | 1.143% | 8 | **FAIL** |
+| Basic/ComboBoxPopup.xml | 0.884% | 81 | PASS |
 | Basic/TabCloseButton.xml | 0.500% | 2 | PASS |
 | Builder/MenuBar.xml | 0.489% | 43 | PASS |
 | Basic/ButtonWithIcon.xml | 0.452% | 7 | PASS |
 | Builder/PlayButton.xml | 0.439% | 18 | PASS |
-| Builder/EditingTransitionBar.xml | 0.422% | 9 | PASS |
-| Builder/ControllerPanel.xml | 0.372% | 43 | PASS |
 | Basic/PopupMenu2.xml | 0.364% | 69 | PASS |
 | Basic/PopupMenu_check.xml | 0.364% | 69 | PASS |
 | Basic/PopupMenu.xml | 0.358% | 43 | PASS |
+| Builder/ControllerPanel.xml | 0.346% | 40 | PASS |
 | Builder/Toolbar.xml | 0.345% | 111 | PASS |
+| Builder/EditingTransitionBar.xml | 0.328% | 7 | PASS |
 | Builder/ControllerPanel_test.xml | 0.306% | 32 | PASS |
-| Builder/LibraryView.xml | 0.294% | 482 | PASS |
-| Builder/TimelineView.xml | 0.251% | 168 | PASS |
+| Builder/LibraryView.xml | 0.291% | 477 | PASS |
+| Builder/TimelineView.xml | 0.243% | 163 | PASS |
 | Builder/ControllerNameItem.xml | 0.229% | 2 | PASS |
 | Builder/PublishDialog.xml | 0.222% | 869 | PASS |
 | Builder/ChooseFontDialog.xml | 0.216% | 678 | PASS |
-| Builder/DocumentView.xml | 0.163% | 789 | PASS |
+| Builder/DocumentView.xml | 0.161% | 777 | PASS |
 | Builder/CustomPropsPanel.xml | 0.154% | 40 | PASS |
-| Builder/EditingVerticesBar.xml | 0.151% | 9 | PASS |
 | Builder/TTFFontInfoDialog.xml | 0.148% | 144 | PASS |
 | Builder/HierarchyView.xml | 0.129% | 72 | PASS |
+| Builder/EditingVerticesBar.xml | 0.117% | 7 | PASS |
 | Builder/MultiObjectSelectPanel.xml | 0.091% | 93 | PASS |
 | Builder/GearPropsItem.xml | 0.086% | 7 | PASS |
 | Builder/GearPropsItem2.xml | 0.086% | 7 | PASS |
-| Builder/CurveGraph.xml | 0.084% | 1209 | PASS |
+| Builder/CurveGraph.xml | 0.085% | 1217 | PASS |
 | Builder/ObjectToolbar.xml | 0.081% | 6 | PASS |
 | Builder/TransitionListView.xml | 0.077% | 43 | PASS |
 | Basic/ColorPickerPopup.xml | 0.072% | 51 | PASS |
@@ -627,12 +632,12 @@ python scripts/guide_check.py refs/sweep/ref
 | Builder/SaveConfirmDialog.xml | 0.030% | 36 | PASS |
 | Builder/ControllerEditDialog.xml | 0.028% | 122 | PASS |
 | Basic/ColorPickerDialog.xml | 0.021% | 32 | PASS |
-| Builder/MainView.xml | 0.021% | 204 | PASS |
 | Builder/TestView.xml | 0.021% | 66 | PASS |
 | Builder/ListItemsEditDialog.xml | 0.020% | 69 | PASS |
 | Builder/AtlasDefinitionDialog.xml | 0.020% | 72 | PASS |
 | Builder/PackageGroupsEditDialog.xml | 0.020% | 72 | PASS |
 | Builder/ComPropertyEditDialog.xml | 0.019% | 36 | PASS |
+| Builder/MainView.xml | 0.018% | 174 | PASS |
 | Builder/ViewGrid.xml | 0.017% | 28 | PASS |
 | Builder/ComboBoxEditDialog.xml | 0.016% | 36 | PASS |
 | Builder/PreferencesDialog.xml | 0.015% | 42 | PASS |
@@ -648,4 +653,5 @@ python scripts/guide_check.py refs/sweep/ref
 | Builder/LoaderPropsPanel.xml | 0.001% | 1 | PASS |
 | Builder/MovieClipEditDialog.xml | 0.001% | 4 | PASS |
 
-其余 135 个组件均为 0.000%（逐像素一致）；抽样 218 个，0.5% 阈值 211/218 = 96.789%，1.0% 阈值 212/218 = 97.248%。
+
+其余 136 个组件均为 0.000%（逐像素一致）；抽样 218 个，0.5% 阈值 212/218 = 97.248%，1.0% 阈值 213/218 = 97.706%。

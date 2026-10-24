@@ -33,7 +33,7 @@ refs/official/     官方渲染黄金截图（含 Probe__S* 文字度量夹具�
 | P0 | 590 个真实 XML 解析→写回**字节一致**；官方 HelloWorld Lua 插件零改动跑通 | `docs/p0-report.md` |
 | P1 | MCP 8 工具，读/改/批量/校验/结构编辑；事务回滚；0.3s 全流程 | `docs/p1-report.md` |
 | P2 | Vue 只读视图 + 画布 + 界面内写入（CDP 实测写盘） | `docs/p2-report.md` |
-| P3 | 发布包对照 **0 错误**（454 切片全部在界内）；官方 glyph atlas 默认接入 + 抓图 alpha 语义校正后 6 基准组件全部 **0.000%**；六套结构抽样 30 → **30/30@0.5%、30/30@1%**、61 → **60/61（98.361%）**、93 → **91/93（97.849%）@0.5%、92/93（98.925%）@1%**、103 → **101/103（98.058%）@0.5%、102/103（99.029%）@1%**、150 → **148/150（98.667%）@0.5%、149/150（99.333%）@1%**、200 → **196/200（98.000%）@0.5%、197/200（98.500%）@1%**（[p3-sweep-report.md](docs/p3-sweep-report.md)） | `docs/p3-baseline-report.md` |
+| P3 | 发布包对照 **0 错误**（454 切片全部在界内）；官方 glyph atlas 默认接入 + 抓图 alpha 语义校正后 6 基准组件全部 **0.000%**；七套结构抽样 **30 → 30/30、61 → 61/61、93 → 93/93、103 → 103/103、150 → 150/150**（五套两档 100%）、**200 → 199/200（99.500%）两档同值**、**218 全集 → 212/218（97.248%）@0.5%、213/218（97.706%）@1%**（[p3-sweep-report.md](docs/p3-sweep-report.md)） | `docs/p3-baseline-report.md` |
 
 当前像素水位（基线工程已重置，两侧同源；空 graph + 设计态描边 Shape + 隐藏对象清理、抓图 straight-alpha 语义校正后）：
 
@@ -328,10 +328,20 @@ python scripts/text_metrics.py refs/official refs/text-ours
   1px 描边因此是「外沿 corner+0.5 / 内沿 corner-0.5」的同心圆环；用 corner=5 的 78×26 框验证，
   参考图四角阶梯逐行起点 4/2/1/0 只有 center=(5.5,6.5)、r=5.5 全中（r=5 给 3，r=6 给 3/3）。
   落点：填充 `roundRect(x+ls, y+ls, iw, ih, r+0.5-ls)`、描边路径 `roundRect(x+0.5, y+0.5, w-1, h-1, r)`。
-      下一步：① 200 集只剩 `UserInfo`（3.676% / 30px，24×24 椭圆的**内沿**再收 1px）与
-      `addOtherButton`（2.571% / 18px，SVG 被栅格成 128×128 后的 9 宫格边缘），两项都要求几像素级完美；
-      ② 218 全集另 5 项：`GroupPathBar`（11.275% / 299px，多个圆角累加）、`InspectorView`（4.198% / 8956px，
-      超大画布分散差）、`GearPropsPanel` / `RelationPropsPanel`（列表设计态占位字「List」笔画比参考粗 1px，
-      原先「DropdownButton 边框纯黑」的归因已作废）、`ComboBoxPopup`（unsupported 材质）；
-      ③ 继续扩到全工程 291 个组件（补 movieclip、嵌套 ≥4、richtext 富样式）；
-      ④ 根级 `height-height` relation 需要后端把根关系下发（当前按「满宽 + gearSize」近似）。
+- 本轮（九宫格 SVG 按资源尺寸栅格化 + 椭圆环内沿）：200 集 **198 → 199/200（99.500%）两档同值**、
+  218 全集 **211 → 212/218（97.248%）@0.5%、213/218（97.706%）@1%**（0.000% 项 134 / 136），其余五套无回归。
+  两条改动：
+  ① 九宫格 SVG 按**资源声明尺寸**重新栅格化后再切片：`drawNineSlice` 改吃 `CanvasImageSource`（尺寸取
+  `naturalWidth || width`），image case 里对 SVG 九宫格先 `ensureSvgHi(url, nine.resW, nine.resH)` 再照常切片
+  —— 原先「位图远大于声明尺寸就整张贴」的旁路把九宫格的边角缩放一起丢了 → addOtherButton 18 → **8px（1.143%）**；
+  ② `graph type="eclipse"` 的环按**内沿**再收 0.1px（`ELLIPSE_INSET`，24×24 解出 外 11.9 / 内 10.9）+ 椭圆用
+  **16× 超采样**（步长 0.0625，4× 的 0.25px 分不出这 0.1px）+ `drawHardShape` 颜色回采样取**块中心点**
+  （原取「块内 alpha 最大点」会挑到先画的边框色，环内沿整圈变粗一格）→ UserInfo 30 → **0px**。
+  顺带 `EditingTransitionBar` / `EditingVerticesBar` 各 9 → 7px。
+  下一步：① 218 集还剩 4 项，最大是 `InspectorView`（4.198% / 8956px，约 21 万像素的大画布、差异分散在多处），
+  尚未归因；② `GearPropsPanel`（3.036% / 959px）/ `RelationPropsPanel`（1.320% / 481px）的列表设计态占位字
+  「List」笔画比参考粗 1px：根因是 Latin 字模在**分数亚像素相位**烘焙（`L` 竖笔覆盖率只有 0.85，二值化后整笔
+  变实心），要根治得按整数 pen 重烘 Latin 字模（`glyph_fixture` → 编辑器抓图 → `glyph_bake` → `atlas_merge`）；
+  ③ `GroupPathBar`（11.199% / 297px）画布只有 43×62、预算 13px，多个圆角累加；`addOtherButton` 剩 8px 属 AA 度量模型差；
+  ④ 继续扩到全工程 291 个组件（补 movieclip、嵌套 ≥4、richtext 富样式）；
+  ⑤ 根级 `height-height` relation 需要后端把根关系下发（当前按「满宽 + gearSize」近似）。

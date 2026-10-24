@@ -1530,25 +1530,19 @@ function idOf(image: Elem): string | null {
 
 function drawNineSlice(
   ctx: CanvasRenderingContext2D,
-  img: HTMLImageElement,
+  source: CanvasImageSource,
   box: string,
   w: number,
   h: number,
-  resW?: number,
-  resH?: number,
 ) {
   const [gx, gy, gw, gh] = size4(box)
-  const iw = img.naturalWidth
-  const ih = img.naturalHeight
-  // 位图远大于资源声明尺寸的只有 SVG（Chrome 把 add.svg 栅格成 128x128，而
-  // package.xml 声明 16x16）：它的 9 宫格坐标是资源坐标，按位图切会切出 116px 的
-  // 边角把图形挤出画布。这类资源直接整张贴，普通 PNG 一律走原来的切片逻辑。
-  if (resW && resH && iw / resW > 1.5 && ih / resH > 1.5) {
-    ctx.drawImage(img, 0, 0, iw, ih, 0, 0, w, h)
-    return
-  }
+  const iw =
+    (source as HTMLImageElement).naturalWidth || (source as HTMLCanvasElement).width
+  const ih =
+    (source as HTMLImageElement).naturalHeight || (source as HTMLCanvasElement).height
+  if (!iw || !ih) return
   if (!gw || !gh || gw >= iw || gh >= ih) {
-    ctx.drawImage(img, 0, 0, iw, ih, 0, 0, w, h)
+    ctx.drawImage(source, 0, 0, iw, ih, 0, 0, w, h)
     return
   }
   const right = iw - gx - gw
@@ -1566,7 +1560,7 @@ function drawNineSlice(
   for (let i = 0; i < 3; i++) {
     for (let j = 0; j < 3; j++) {
       if (sw[i] <= 0 || sh[j] <= 0 || dwid[i] <= 0 || dhei[j] <= 0) continue
-      ctx.drawImage(img, sx[i], sy[j], sw[i], sh[j], dx[i], dy[j], dwid[i], dhei[j])
+      ctx.drawImage(source, sx[i], sy[j], sw[i], sh[j], dx[i], dy[j], dwid[i], dhei[j])
     }
   }
 }
@@ -1577,6 +1571,12 @@ function drawNineSlice(
 // 画进离屏 canvas，再按像素中心点采样回 1x —— 等价于 1 采样/像素的光栅化，边缘变硬且
 // 几何落在正确的像素上。返回 false 表示面积过大、调用方应回退到带 AA 的直接绘制。
 const HARD_SHAPE_S = 4
+// 椭圆环的实测解：中心 (12,12)、外半径 11.9、内半径 10.9（24×24 的 UserInfo 环，
+// 366 个已知像素零误差）。也就是边框画在内沿、且整圈再往内收 0.1px——官方是 GDI+
+// 的 1px 笔触，半像素偏置让外沿落在 11.9 而不是 12；4 倍超采样的量化步长是 0.25px，
+// 分不出这 0.1px，所以椭圆用 16 倍超采样（步长 0.0625）。
+const ELLIPSE_INSET = 0.1
+const HARD_ELLIPSE_S = 16
 function drawHardShape(
   ctx: CanvasRenderingContext2D,
   bx: number,
@@ -1585,13 +1585,15 @@ function drawHardShape(
   bh: number,
   draw: (c: CanvasRenderingContext2D) => void,
   cover = 0.5,
+  superSample = HARD_SHAPE_S,
 ): boolean {
   const x0 = Math.floor(bx) - 1
   const y0 = Math.floor(by) - 1
   const w0 = Math.ceil(bw) + 3
   const h0 = Math.ceil(bh) + 3
   if (w0 <= 0 || h0 <= 0 || w0 * h0 > 600000) return false
-  const S = HARD_SHAPE_S
+  let S = superSample
+  if (w0 * S * h0 * S > 4194304) S = HARD_SHAPE_S
   const big = document.createElement('canvas')
   big.width = w0 * S
   big.height = h0 * S
@@ -1608,30 +1610,40 @@ function drawHardShape(
   const img = oc.createImageData(w0, h0)
   const dst = img.data
   // 官方是「1 采样/像素」的硬光栅化（参考图里没有任何半覆盖像素），所以这里不能只取
-  // 中心那一个超采样点 —— 边缘上的点本身还被 4 倍栅格化抗锯齿过，会留下 1/4 像素的
-  // 灰边。改成块内多数表决：块内过半覆盖才算覆盖，颜色取覆盖点里 alpha 最大的那个。
-  // cover 是判定门槛：官方圆角矩形的角比真圆更「收」，实测要 0.75 才对得上。
+  // 中心那一个超采样点 —— 边缘上的点本身还被超采样栅格化抗锯齿过，会留下 1/S 像素的
+  // 灰边。改成块内多数表决：块内过半覆盖才算覆盖（cover 是门槛，官方圆角矩形的角比
+  // 真圆更「收」，实测要 0.75）。
+  // 颜色取**中心那一格**超采样点，而不是块内 alpha 最大的那个：块内 alpha 都是 255 时
+  // 「最大」会挑到先画的边框色，椭圆环的内沿就会整圈变粗一格（UserInfo 环 2px 粗）。
   const need = Math.max(1, Math.round(S * S * cover))
+  const cc = (S - 1) / 2
   for (let yy = 0; yy < h0; yy++) {
     for (let xx = 0; xx < w0; xx++) {
       let amax = 0
       let count = 0
       let best = -1
+      let bestD = Infinity
       for (let sy = 0; sy < S; sy++) {
         for (let sx = 0; sx < S; sx++) {
           const si = (((yy * S + sy) * big.width) + (xx * S + sx)) * 4
           const al = src[si + 3]
-          if (al > amax) {
-            amax = al
-            best = si
-          }
+          if (al > amax) amax = al
         }
       }
       if (amax > 0) {
         for (let sy = 0; sy < S; sy++) {
           for (let sx = 0; sx < S; sx++) {
             const si = (((yy * S + sy) * big.width) + (xx * S + sx)) * 4
-            if (src[si + 3] * 2 >= amax) count++
+            if (src[si + 3] * 2 >= amax) {
+              count++
+              if (src[si + 3] >= amax) {
+                const d = (sx - cc) * (sx - cc) + (sy - cc) * (sy - cc)
+                if (d < bestD) {
+                  bestD = d
+                  best = si
+                }
+              }
+            }
           }
         }
       }
@@ -1839,11 +1851,36 @@ async function drawElement(
           ctx.scale(flipX ? -1 : 1, flipY ? -1 : 1)
           ctx.translate(-(x + dw / 2), -(y + dh / 2))
         }
-        // SVG 先按目标尺寸重新栅格化（见 ensureSvgHi），否则是固有尺寸位图拉伸。
-        // 九宫格/平铺走原图切片，不需要这份高位图。
+        // 九宫格/平铺走原图切片。但 SVG 的 9 宫格坐标是**资源坐标**（add.svg 在
+        // package.xml 里声明 16x16，Chrome 却把位图栅格成 128x128），按位图切会切出
+        // 116px 的边角把图形挤出画布；所以先按资源声明尺寸把矢量重新栅格化，再照常切片。
         const nineSlice =
           (nine?.scale === '9grid' && !!nine?.grid) || (a.scale === '9grid' && !!a.scale9grid)
-        if (!nineSlice && a.fileName?.toLowerCase().endsWith('.svg')) {
+        const isSvg = !!a.fileName?.toLowerCase().endsWith('.svg')
+        let sliceSource: CanvasImageSource = img
+        if (
+          nineSlice &&
+          isSvg &&
+          nine?.resW &&
+          nine?.resH &&
+          img.naturalWidth / nine.resW > 1.5 &&
+          img.naturalHeight / nine.resH > 1.5
+        ) {
+          const url = img.currentSrc || img.src
+          // 按资源声明尺寸让浏览器**原生**栅格化一次（不加超采样再盒式降采样），
+          // 覆盖率才和官方那条解析光栅化路径同档：add.svg 的加号端点像素参考图是
+          // 0.42 覆盖，24 倍超采样降采样会给 0.47。
+          await ensureSvgHi(img, url, nine.resW, nine.resH)
+          if (seq !== renderSeq) {
+            ctx.restore()
+            return
+          }
+          const hi = svgHiCache.get(
+            `${url}|${Math.round(nine.resW)}x${Math.round(nine.resH)}`,
+          )
+          const base = rasterSvg(hi ?? img, `${url}|16`, nine.resW, nine.resH)
+          if (base) sliceSource = base
+        } else if (!nineSlice && isSvg) {
           await ensureSvgHi(img, img.currentSrc || img.src, dw, dh)
           if (seq !== renderSeq) {
             ctx.restore()
@@ -1853,12 +1890,12 @@ async function drawElement(
         if (nine?.scale === '9grid' && grid && grid.length === 4) {
           ctx.save()
           ctx.translate(x, y)
-          drawNineSlice(ctx, img, grid.join(','), dw, dh, nine?.resW, nine?.resH)
+          drawNineSlice(ctx, sliceSource, grid.join(','), dw, dh)
           ctx.restore()
         } else if (a.scale === '9grid' && a.scale9grid) {
           ctx.save()
           ctx.translate(x, y)
-          drawNineSlice(ctx, img, a.scale9grid, dw, dh, nine?.resW, nine?.resH)
+          drawNineSlice(ctx, sliceSource, a.scale9grid, dw, dh)
           ctx.restore()
         } else if (nine?.scale === 'tile') {
           // package.xml 里 scale="tile" 的图（如透明度棋盘 a17.png 7x6）按原尺寸平铺，
@@ -2018,10 +2055,10 @@ async function drawElement(
           // r∈(11,12]、内圈是填充色），不是 canvas 那样沿路径居中描边（那样会外扩
           // 半个线宽，顶行多出 4 个像素）。所以先用边框色填外椭圆，再用填充色盖住
           // 半径减去线宽的内椭圆。
-          const rx = w / 2
-          const ry = h / 2
-          const cx = x + rx
-          const cy = y + ry
+          const rx = Math.max(0, w / 2 - ELLIPSE_INSET)
+          const ry = Math.max(0, h / 2 - ELLIPSE_INSET)
+          const cx = x + w / 2
+          const cy = y + h / 2
           const ls = shapeLine ? num(a.lineSize, 1) : 0
           if (shapeLine && ls > 0) {
             c.beginPath()
@@ -2129,7 +2166,20 @@ async function drawElement(
       const hardNeeded =
         a.type === 'ellipse' || a.type === 'eclipse' || num(a.corner, 0) > 0
       const roundedRect = a.type !== 'ellipse' && a.type !== 'eclipse' && num(a.corner, 0) > 0
-      if (!hardNeeded || !drawHardShape(ctx, x, y, w, h, drawShape, roundedRect ? 0.75 : 0.5)) {
+      const isEllipse = a.type === 'ellipse' || a.type === 'eclipse'
+      if (
+        !hardNeeded ||
+        !drawHardShape(
+          ctx,
+          x,
+          y,
+          w,
+          h,
+          drawShape,
+          roundedRect ? 0.75 : 0.5,
+          isEllipse ? HARD_ELLIPSE_S : HARD_SHAPE_S,
+        )
+      ) {
         drawShape(ctx)
       }
       break

@@ -8,6 +8,9 @@
  * `--reset-profile` 清空复用档，`--profile <dir>` 换档位，`--lock-wait <ms>` 调等锁上限（默认 60000）。
  * **不要再改成「每次新建档」**：一批 200 张图 = 200 × 14MB = 2.8GB 死档。
  * 底座（锁/认领/端口归属/收尾）在 `scripts/lib/cdp.mjs`，与 `capture_batch.mjs` 共用。
+ *
+ * ⚠️ `--timeout`（默认 120000）是**看门狗**：页面挂死时 `Runtime.evaluate` 会一直不 settle
+ * （实测 Node 直接以 "unsettled top-level await" 退出，收尾都跑不到）。到点主动报错 + 关浏览器。
  */
 import { writeFileSync } from 'node:fs'
 import { Browser, sleep } from './lib/cdp.mjs'
@@ -30,12 +33,14 @@ const EVAL = opt('eval', '')
 const FRESH = args.includes('--fresh-profile')
 const RESET = args.includes('--reset-profile')
 const LOCK_WAIT = Number(opt('lock-wait', 60000))
+const TIMEOUT = Number(opt('timeout', 120000))
 const PROFILE = opt('profile', process.env.FGUI_CDP_PROFILE ?? 'C:/Temp/fgui-cdp-capture-profile')
 
 let browser = null
 let exitCode = 0
+let timer = null
 
-try {
+async function run() {
   browser = await Browser.launch({ chrome: CHROME, profile: PROFILE, fresh: FRESH, reset: RESET, lockWait: LOCK_WAIT })
   const page = await browser.firstPage()
   // 复用档必须自己断掉上一轮的站点状态：localStorage 会带旧 project
@@ -50,11 +55,19 @@ try {
   writeFileSync(OUT, png)
   if (TRACE) console.log(await page.eval('JSON.stringify(window.__trace || [])'))
   console.log(JSON.stringify({ out: OUT, url: URL, css: [rect.width, rect.height], device: [rect.px, rect.py] }))
+}
+
+try {
+  const watchdog = new Promise((_, rej) => {
+    timer = setTimeout(() => rej(new Error(`timeout ${TIMEOUT}ms：页面挂死（evaluate 不返回），先看 viewer 日志/换 --fresh-profile`) ), TIMEOUT)
+  })
+  await Promise.race([run(), watchdog])
 } catch (e) {
   console.error(String(e))
   exitCode = 1
 } finally {
   // 先收尾再 exit：process.exit() 不会执行 finally（旧版 chrome.kill() 因此从没跑过）
+  if (timer) clearTimeout(timer)
   await browser?.close()
 }
 

@@ -8,6 +8,8 @@ plan.json
 p0-roundtrip.json
 roundtrip-p0.json
 *.log
+# 长任务进度文件（capture_batch / pick_components）
+progress.json
 
 # 编辑器 / 系统
 .vscode/

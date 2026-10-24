@@ -19,6 +19,7 @@
 import { spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve } from 'node:path'
+import { createProgress } from './lib/progress.mjs'
 
 const args = process.argv.slice(2)
 const opt = (name, fallback) => {
@@ -40,6 +41,7 @@ const minTotal = Number(opt('min-total', '20'))
 const maxTotal = Number(opt('max-total', '30'))
 const seed = opt('seed', '2026-10-24')
 const reportPath = opt('report', '')
+const captureTimeout = opt('capture-timeout', '120000') // 单张看门狗：页面挂死时别让整批卡住
 
 const wantPlan = flag('plan') || flag('all') || (!flag('capture-official') && !flag('capture-ours') && !flag('diff'))
 const wantOfficial = flag('capture-official') || flag('all')
@@ -52,6 +54,12 @@ const resultsPath = join(outdir, 'results.json')
 const refDir = join(outdir, 'ref')
 const oursDir = join(outdir, 'ours')
 for (const d of [outdir, refDir, oursDir]) mkdirSync(d, { recursive: true })
+
+// 进度文件：一批几百个组件要跑几分钟到半小时，harness 的工具输出往往要等进程结束才回传，
+// 所以进度落盘，随时 `node scripts/capture_status.mjs --progress <这里>`
+const progressFile = resolve(opt('progress', join(outdir, 'progress.json')))
+const prog = createProgress({ file: progressFile, script: 'pick_components', out: outdir })
+prog.update({ phase: 'plan', note: '扫描 / 分桶 / 抽样' })
 
 // ---------- 工具 ----------
 
@@ -360,6 +368,7 @@ if (wantPlan) {
   for (const b of bucketReport) console.log(`  ${b.label.padEnd(14)} 候选 ${String(b.candidates).padStart(3)}  选 ${b.picked}${b.enough ? '' : '  ←不足3'}`)
   console.log(`\nmanifest: ${manifestPath}`)
   for (const c of selected) console.log(`  ${c.key.padEnd(44)} buckets=${c.buckets.join(',')} depth=${c.features.depth}`)
+  prog.update({ phase: 'plan', total: selected.length, note: 'manifest 就绪' })
 }
 
 // ---------- 官方抓图 ----------
@@ -380,6 +389,7 @@ if (wantOfficial) {
   if (existsSync(targetsPath)) copyFileSync(targetsPath, backup)
   writeFileSync(targetsPath, keys.join('\n') + '\n')
   console.log(`\n[official] 写入 ${keys.length} 个目标 -> ${targetsPath}，启动编辑器…`)
+  prog.update({ phase: 'capture-official', total: keys.length, ok: 0, failed: 0, skipped: 0, note: '编辑器抓图中（一次性，最长 900s）' })
   const t0 = Date.now()
   const r = spawnSync(editor, [fairy], { stdio: 'ignore', timeout: 900000 })
   if (r.error && r.error.code === 'ETIMEDOUT') throw new Error('编辑器抓图超时（900s）')
@@ -396,6 +406,7 @@ if (wantOfficial) {
       hit++
     } else miss.push(key)
   }
+  prog.update({ phase: 'capture-official', ok: hit, failed: miss.length, note: '参考图拷回完成' })
   console.log(`[official] 拷回 ${hit}/${keys.length} 张参考图 -> ${refDir}`)
   if (miss.length) console.log(`  缺参考图：${miss.join(', ')}`)
 }
@@ -413,7 +424,7 @@ function captureOne(key, port) {
   const run = (p) =>
     spawnSync(
       process.execPath,
-      [capture, '--url', url, '--out', out, '--port', String(p), '--key', `${pkg}/${comp}`, '--canvas-data', '--eval', evalExpr],
+      [capture, '--url', url, '--out', out, '--port', String(p), '--key', `${pkg}/${comp}`, '--canvas-data', '--eval', evalExpr, '--timeout', captureTimeout],
       { encoding: 'utf8', timeout: 120000 },
     )
   let r = run(port)
@@ -439,11 +450,21 @@ if (wantOurs) {
   console.log(`\n[ours] 抓取 ${keys.length} 个组件…`)
   const mf = JSON.parse(readFileSync(manifestPath, 'utf8'))
   const byKey = new Map(mf.selected.map((s) => [s.key, s]))
+  prog.update({ phase: 'capture-ours', total: keys.length, ok: 0, failed: 0, skipped: 0, note: '我方渲染抓图中' })
+  let okN = 0
+  let badN = 0
   keys.forEach((key, i) => {
+    const t = Date.now()
+    // 先把「正在抓谁」写进进度：spawnSync 会阻塞事件循环、打不出心跳，
+    // 卡住时这里就是唯一线索（`updatedAt` 不再变 + note 停在这一条）
+    prog.update({ note: `正在抓 ${key}` })
     const r = captureOne(key, 9300 + i)
     const rec = byKey.get(key)
     if (rec) rec.capture = { ok: r.ok, unsupported: r.unsupported, err: r.err }
+    r.ok ? okN++ : badN++
     console.log(`${r.ok ? 'ok ' : 'ERR'} ${key}${r.unsupported ? ` unsupported=${r.unsupported}` : ''}`)
+    if (!r.ok) prog.fail(key, r.err)
+    prog.update({ ok: okN, failed: badN, note: '', last: { key, ok: r.ok, ms: Date.now() - t } })
   })
   writeFileSync(manifestPath, JSON.stringify(mf, null, 2) + '\n')
 }
@@ -453,6 +474,7 @@ if (wantOurs) {
 if (wantDiff) {
   const keys = loadSelectedKeys()
   const mf = JSON.parse(readFileSync(manifestPath, 'utf8'))
+  prog.update({ phase: 'diff', note: '像素对照中（每张 ~50ms）' })
   const rows = []
   let guideOk = true
   // 参考图防回归：不应含 12px 周期虚线导引
@@ -511,6 +533,7 @@ if (wantDiff) {
     r.features = m.features
     r.buckets = m.buckets
   }
+  prog.update({ phase: 'done', total: rows.length, ok: rows.filter((r) => !r.reason).length, failed: rows.filter((r) => r.reason).length, note: '对照完成' })
   const n = rows.length
   const p05 = rows.filter((r) => r.pass05).length
   const p1 = rows.filter((r) => r.pass1).length
@@ -617,3 +640,6 @@ if (wantDiff) {
     console.log(`\n报告：${resolve(reportPath)}`)
   }
 }
+
+// 跑到这里说明本轮 plan / 官方 / 我方 / 对照都结束了（失败会抛在前面的阶段）
+prog.update({ phase: 'done', note: '' })

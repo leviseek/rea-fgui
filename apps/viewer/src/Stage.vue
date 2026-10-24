@@ -665,6 +665,31 @@ function parseControllerOverrides(raw?: string): Map<string, string> {
   return out
 }
 
+// 自动高度组件：根级 `<relation target="X" sidePair="height-height"/>` 让组件高度跟着
+// 某个子对象走，而那个子对象又用 gearSize 在不同控制器页换高度（ComPropertyInput 的
+// 背景 graph n81 在 propertyId=1 页是 270,30，组件因此从 20 长到 30）。
+// API 不下发根级 relation，这里按这类组件的共同特征识别：满宽的子对象 + 它的 gearSize
+// 在当前页给出与声明不同的高度。
+function autoHeightFromGear(child: Comp, overrides?: Map<string, string>): number {
+  const [cw, ch] = size(child.size)
+  const selected = effectivePages(child.controllers)
+  for (const [n, p] of overrides ?? []) selected.set(n, p)
+  let cur: Elem | null = null
+  for (const el of child.elements) {
+    if (el.depth === 1) {
+      cur = el
+      continue
+    }
+    if (el.kind !== 'gearSize' || !cur) continue
+    const v = gearValue(el, selected.get(el.attrs.controller ?? ''))
+    if (!v) continue
+    const [gw, gh] = size(v)
+    if (Math.abs(gw - cw) > 0.5 || Math.abs(gh - ch) <= 0.5) continue
+    return gh
+  }
+  return 0
+}
+
 // 平面抓图（?flat=1）下不能画调试占位框：官方参考图里没有这些东西，
 // 占位框会被 imgdiff 当成真实差异。unsupported 计数留给 sweep 归因。
 let flatMode = false
@@ -869,10 +894,18 @@ async function prepareChild(
   // Slider 扩展：进度条「bar」宽度 = 组件宽 × value/max（设计态默认 value=0 → 0），
   // grip 用 relation target=bar right-right 跟随，会落到 bar 右端（值为 0 时贴左边）。
   // 不改的话 bar 一直占满宽度、grip 停在声明位置（TimelineView 的 maxFrame 滑块偏右 112px）。
-  if (String(child.root_attrs?.extention ?? '') === 'Slider') {
+  const progExt = String(child.root_attrs?.extention ?? '')
+  // ProgressBar 只有在实例显式写了 value 时才收窄：设计视图里裸 `<ProgressBar/>`
+  // （Basic/ProgressBar 自身）官方画的是满格，按 0 收窄会把参考图的整条黄条抹掉。
+  if (progExt === 'Slider' || (progExt === 'ProgressBar' && ext?.attrs.value !== undefined)) {
     const maxV = Number(ext?.attrs.max ?? 100)
     const valueV = Number(ext?.attrs.value ?? 0)
     const ratio = maxV > 0 ? Math.min(1, Math.max(0, valueV / maxV)) : 0
+    // ProgressBar 在组件被拉伸时也要按比例放大满格宽度：官方 FGUI 的
+    // _barMaxWidth 会随组件尺寸缩放（DownloadDialog 实例 316 宽 / 组件声明 145 宽，
+    // bar 声明 142 → 满格 309.5，value=50 时画 155）；Slider 不缩放。
+    const [dw] = size(child.size)
+    const scaleW = progExt === 'ProgressBar' && dw > 0 ? tw / dw : 1
     for (const el of child.elements) {
       if (el.depth !== 1 || !el.attrs.id) continue
       // 进度条子对象名不固定：Slider 用 bar、ProgressBar 用 bar/title，
@@ -881,7 +914,7 @@ async function prepareChild(
       if (elName !== 'bar' && elName !== 'title' && !elName.startsWith('bar_')) continue
       const [bw, bh] = size(el.attrs.size)
       natById.set(el.attrs.id, bw >= bh
-        ? { w: Math.round(bw * ratio), h: bh }
+        ? { w: Math.round(bw * scaleW * ratio), h: bh }
         : { w: bw, h: Math.round(bh * ratio) })
     }
   }
@@ -980,7 +1013,9 @@ async function prepareChild(
           // TextInput 的 clear 按钮 xy=53（组件宽 71）、实例 139 时落在 x=121。
           else if (side === 'left' && target === 'right') x = tw - cw + ox
           else if (side === 'bottom' && target === 'bottom') y = th - ch + oy
-          else if (side === 'center' && target === 'center') x = Math.trunc((tw - ow) / 2)
+          // center-center 也是四舍五入：DownloadDialog 的提示文本在 360 宽的对话框里
+          // (360-125)/2 = 117.5，官方落在 118（trunc 会低 1px，整行文字左移）。
+          else if (side === 'center' && target === 'center') x = Math.round((tw - ow) / 2)
           else if (side === 'middle' && target === 'middle') {
             const ohRel =
               (el.kind === 'text' || el.kind === 'richtext') && el.attrs.autoSize === undefined
@@ -1042,6 +1077,21 @@ async function prepareChild(
         }
       }
     }
+    // gearSize 的当前页尺寸（值形如 "270,30,1,1" = 宽,高,scaleX,scaleY）。
+    // ComPropertyInput 的背景 graph 靠它在 propertyId=1 页长到 270x30。
+    {
+      for (const gear of gearByEl.get(el) ?? []) {
+        if (gear.kind !== 'gearSize') continue
+        const v = gearValue(gear, selected.get(gear.attrs.controller ?? ''))
+        if (!v) continue
+        const [gw, gh] = size(v)
+        if (gw > 0 && gh > 0 && (gw !== w || gh !== h)) {
+          w = gw
+          h = gh
+          attrsChanged = true
+        }
+      }
+    }
     // gearColor 的当前页颜色（值形如 "#bdbdbd,#000000|#ffffff,#000000"，每页一对
     // 「文字色,描边色」）。TabButton_as 的选中页签标题在 selectedOver 页是白色，
     // 不取 gearColor 的话所有页签标题都停在声明的 #bdbdbd。
@@ -1052,6 +1102,8 @@ async function prepareChild(
         const fg = v !== undefined ? String(v).split(',')[0]?.trim() : undefined
         if (fg && fg !== attrs.color) {
           attrs.color = fg
+          // 记下「颜色来自 gearColor」：实例的 titleColor 不应该盖掉控制器的颜色。
+          attrs.__gearColor = 'true'
           attrsChanged = true
         }
       }
@@ -1116,6 +1168,11 @@ function applyExtension(el: Elem, ext: Elem | null): Elem {
       a.text = prompt.replace(/\[[^\]]*\]/g, '')
       if (m) a.color = m[1]
     }
+    // Button/Label 扩展的标题样式：`<Button title="立即更新" titleColor="#993300"/>`
+    // 官方把 titleColor 直接作用到标题文本上（NewVersionPrompt 的「立即更新」是红棕色）。
+    // gearColor 优先：控制器换了页的颜色不被实例的 titleColor 盖掉。
+    if (ext.attrs.titleColor && !el.attrs.__gearColor) a.color = ext.attrs.titleColor
+    if (ext.attrs.titleFontSize && !el.attrs.__gearFontSize) a.fontSize = ext.attrs.titleFontSize
   }
   return { ...el, attrs: a }
 }
@@ -1157,16 +1214,28 @@ function drawAtlasText(
     return false
   }
   const chars = Array.from(text)
-  if (!chars.every((ch) => data.glyphs[ch])) {
-    const missing = chars.filter((ch) => !data.glyphs[ch])
+  // 缺字时不再整行回退 fillText：官方 Skia 的光栅比 Chrome 的 13px 中文更细，
+  // 整行回退会让「有一个字没烘」的整句都变粗（NewVersionPrompt 的标题就是这样）。
+  // 改成缺哪个字就地用 fillText 补那个字，其余照旧贴官方字模。
+  const missing = chars.filter((ch) => !data.glyphs[ch])
+  if (missing.length > 0) {
     atlasStats.missingGlyph++
     for (const ch of missing) atlasStats.missingGlyphs.add(ch)
-    if (atlasDebug) (window as any).__atlasDebug = { key, text, missing }
-    return false
+    // 调试：按字号收集缺字，供补烘字模时生成字符集（?atlasMiss=1 时挂到 window）
+    const bucket = ((window as any).__atlasMissing ??= {}) as Record<string, string[]>
+    const list = bucket[key] ?? (bucket[key] = [])
+    for (const ch of missing) if (!list.includes(ch)) list.push(ch)
   }
+  if (atlasDebug) (window as any).__atlasDebug = { key, text, missing }
 
   const gutter = 2
-  const total = chars.reduce((s, ch) => s + data.glyphs[ch].advance, 0)
+  const fallbackAdv = new Map<string, number>()
+  ctx.font = `${bold ? 'bold ' : ''}${fontSize}px "Microsoft YaHei", "Segoe UI", sans-serif`
+  for (const ch of missing) {
+    if (!fallbackAdv.has(ch)) fallbackAdv.set(ch, Math.round(ctx.measureText(ch).width))
+  }
+  const advOf = (ch: string): number => data.glyphs[ch]?.advance ?? fallbackAdv.get(ch) ?? 0
+  const total = chars.reduce((s, ch) => s + advOf(ch), 0)
   if (atlasDebug) (window as any).__atlasDebug = { key, text, hit: true, total, x, y, w, vOff }
   atlasStats.hit++
   let pen =
@@ -1178,12 +1247,21 @@ function drawAtlasText(
   ctx.save()
   ctx.globalAlpha *= spec.alpha
   ctx.imageSmoothingEnabled = false
+  const inkOff = Math.round(0.2727 * fontSize + 1.27)
   for (const ch of chars) {
     const g = data.glyphs[ch]
-    if (g.w > 0 && g.h > 0) {
+    if (!g) {
+      // 缺失字形：用浏览器字体就地补绘（基线与非字模路径一致）
+      ctx.save()
+      ctx.globalAlpha = spec.alpha
+      ctx.textAlign = 'left'
+      ctx.fillStyle = color(a.color, '#000000')
+      ctx.fillText(ch, pen, y + vOff + inkOff)
+      ctx.restore()
+    } else if (g.w > 0 && g.h > 0) {
       ctx.drawImage(tinted, g.x, g.y, g.w, g.h, pen + g.bearingX, y + vOff + gutter + g.bearingY, g.w, g.h)
     }
-    pen += g.advance
+    pen += advOf(ch)
   }
   ctx.restore()
 
@@ -2041,6 +2119,10 @@ async function drawElement(
         }
         itemDefs.push({ pkg: dPkg, resName: dName, src: dSrc, iw: dW, ih: dH })
       }
+      // 逐项高度：`<item controllers="propertyId,1"/>` 把子组件控制器切页，自动高度组件
+      // （根级 height-height 关系 + 满宽背景 graph 的 gearSize）因此每项高度不同：
+      // ListItemPropsPanel 的三项是 20 / 30 / 20，行高差 6 之外整体错位。
+      // （这遍在 itemExtOf 定义之后执行，见下方 autoH 预扫。）
       // item 扩展与自然宽度预扫：`scrollBar="auto"` 时轨道是否出现取决于内容是否
       // 超出，而可视区裁剪又依赖轨道占位，所以先算一遍每项宽度（DocumentView 的
       // 页签列表 scroll=horizontal + scrollBar=auto，内容 231 < 690，官方不画轨道、
@@ -2071,6 +2153,36 @@ async function drawElement(
           )
           itemWidths.push(nat && nat.w > 0 ? Math.max(d.iw, nat.w) : d.iw)
         }
+      }
+      // 逐项高度预扫（两种自动高度）：
+      // ① `<item controllers="propertyId,1"/>` 切页后满宽背景 graph 的 gearSize 变高，
+      //    组件跟着长高（ListItemPropsPanel 三项 20 / 30 / 20）；
+      // ② 组件根级 height-height 关系（API 不下发）指向 autoSize=height 的文本时，
+      //    文本实际行高比声明高 1px，组件也高 1px（ConsoleView_item 22 → 23）。
+      //    这里用「先按声明尺寸排一遍，取子对象超出的最大值」近似官方行为。
+      for (let ii = 0; ii < itemDefs.length; ii++) {
+        const d = itemDefs[ii]
+        const comp = await loadComponent(d.pkg, d.resName.split('/').pop() ?? d.resName)
+        if (!comp) continue
+        const ov = parseControllerOverrides(String(items[ii].attrs.controllers ?? ''))
+        const autoH = ov.size > 0 ? autoHeightFromGear(comp, ov) : 0
+        if (autoH > 0) {
+          d.ih = autoH
+          continue
+        }
+        const laid = await prepareChild(comp, d.iw, d.ih, ov, itemExtOf(items[ii]))
+        const design = new Map<string, number>()
+        for (const el of comp.elements) {
+          if (el.depth === 1 && el.attrs.id) design.set(el.attrs.id, size(el.attrs.size)[1])
+        }
+        let delta = 0
+        for (const li of laid) {
+          const dh0 = design.get(li.el.attrs.id ?? '')
+          if (dh0 === undefined) continue
+          const h1 = size(li.el.attrs.size)[1]
+          if (h1 > dh0) delta = Math.max(delta, h1 - dh0)
+        }
+        if (delta > 0) d.ih += delta
       }
       const hContentTotal = horizontal
         ? itemWidths.reduce((s, v) => s + v, 0) + Math.max(0, items.length - 1) * gap

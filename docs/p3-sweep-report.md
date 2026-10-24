@@ -35,11 +35,11 @@
 
 | 阈值 | 通过 | 通过率 |
 | --- | --- | --- |
-| 0.5% | 21 / 30 | **70.000%** |
-| 1.0% | 23 / 30 | **76.667%** |
+| 0.5% | 23 / 30 | **76.667%** |
+| 1.0% | 25 / 30 | **83.333%** |
 
-6 组件基准仍为 6/6（5 个 0.000% + MainView 0.040%）。30 个组件里 **11 个 0.000%**、10 个在
-(0, 0.5%]（ButtonPropsPanel2 0.005%、ImageEditDialog 0.027%、PublishGlobalSettings 0.044%、HierarchyView_item 0.140%、RelationPropsItem 0.155%、PublishPackageSettings 0.160%、ColorPickerPopup 0.190%、PopupMenu_check 0.280%、ConsoleView_item 0.352%、ControllerEditDialog 0.387%）、
+6 组件基准仍为 6/6（5 个 0.000% + MainView 0.051%）。30 个组件里 **12 个 0.000%**、11 个在
+(0, 0.5%]（ButtonPropsPanel2 0.005%、ImageEditDialog 0.027%、PublishGlobalSettings 0.044%、HierarchyView_item 0.140%、RelationPropsItem 0.155%、PublishPackageSettings 0.160%、ColorPickerPopup 0.190%、ColorPickerDialog 0.264%、PopupMenu_check 0.280%、ConsoleView_item 0.352%、ControllerEditDialog 0.387%）、
 2 个在 0.5%–1%（CurveGraph 0.717%、PreferencesDialog 0.726%）。
 
 ## 4. 结构桶覆盖（`manifest.bucketReport`）
@@ -69,6 +69,7 @@
 | Basic/TextButton.xml | 0.000% | PASS | 0 | text | pure-text | 0 | 6 |
 | Basic/TreeItem.xml | 0.000% | PASS | 0 | unsupported | nine-grid | 0 | 7 |
 | Basic/WindowCloseButton.xml | 0.000% | PASS | 0 | text | pure-image | 0 | 8 |
+| Builder/BasicPropsInTransPanel.xml | 0.000% | PASS | 0 | unsupported | loader | 0 | 9 |
 | Builder/CreateScrollBarDialog.xml | 0.000% | PASS | 0 | controller | controller | 0 | 9 |
 | Builder/FrameValuePropsPanel.xml | 0.000% | PASS | 0 | controller | controller | 0 | 8 |
 | Builder/Hotkey_item.xml | 0.000% | PASS | 0 | unsupported | richtext | 0 | 0 |
@@ -79,6 +80,7 @@
 | Builder/RelationPropsItem.xml | 0.155% | PASS | 0 | unsupported | loader | 23 | 27 |
 | Builder/PublishPackageSettings.xml | 0.160% | PASS | 0 | unsupported | list | 372 | 157 |
 | Basic/ColorPickerPopup.xml | 0.190% | PASS | 0 | 9grid | nine-grid | 134 | 190 |
+| Basic/ColorPickerDialog.xml | 0.264% | PASS | 0 | nested | nested | 398 | 205 |
 | Basic/PopupMenu_check.xml | 0.280% | PASS | 0 | unsupported | nine-grid | 53 | 50 |
 | Builder/ConsoleView_item.xml | 0.352% | PASS | 0 | unsupported | richtext | 31 | 30 |
 | Builder/ControllerEditDialog.xml | 0.387% | PASS | 0 | unsupported | list | 1702 | 133 |
@@ -86,9 +88,7 @@
 | Builder/PreferencesDialog.xml | 0.726% | PASS@1% | 0 | unsupported | list | 1982 | 193 |
 | Builder/PublishDialog.xml | 1.158% | FAIL | 0 | unsupported | nested | 4526 | 199 |
 | Builder/StartScene.xml | 1.196% | FAIL | 0 | unsupported | richtext | 11477 | 164 |
-| Basic/ColorPickerDialog.xml | 1.317% | FAIL | 0 | nested | nested | 1982 | 255 |
 | Builder/AboutDialog.xml | 1.626% | FAIL | 0 | unsupported | richtext | 2820 | 228 |
-| Builder/BasicPropsInTransPanel.xml | 3.693% | FAIL | 0 | unsupported | loader | 2104 | 32 |
 | Basic/TabCloseButton.xml | 4.250% | FAIL | 0 | controller | pure-image | 17 | 29 |
 | Builder/RelationTypePopup.xml | 4.268% | FAIL | 0 | nested | nested | 4690 | 133 |
 
@@ -99,31 +99,22 @@
 
 | 组件 | 差异率 | 像素 | 主要归因 |
 | --- | --- | --- | --- |
-| Builder/RelationTypePopup.xml | 4.268% | 4690 | 兄弟 target 关系未实现：% 按钮位置随标题宽度联动错误 |
-| Basic/TabCloseButton.xml | 4.250% | 17 | 3 图 + 2 控制器；关闭图标 17px 级差异（画布仅 20×20，容差极小） |
-| Builder/BasicPropsInTransPanel.xml | 3.693% | 2104 | 32px 文本无 atlas、loader 图标与行布局 |
-| Builder/AboutDialog.xml | 1.626% | 2820 | 品牌 logo 位图缩放插值差 + richtext 标题 |
-| Basic/ColorPickerDialog.xml | 1.317% | 1982 | 色彩面板 1px 黑边（官方绘制来源未定）+ 渐变/圆环细节 |
-| Builder/StartScene.xml | 1.196% | 11477 | 24px 标题无 atlas、最近项目路径文本与 logo 图形 |
-| Builder/PublishDialog.xml | 1.158% | 7859 | 嵌套组件 + list；页面切换与内边距 |
-| Builder/PreferencesDialog.xml | 0.726% | 1982 | 页签文字整体低 1px 且更细（ubb 位图字体差异） |
-| Builder/CurveGraph.xml | 0.717% | 10321 | 曲线图数值文本 20/32px 无 atlas |
+| Builder/RelationTypePopup.xml | 4.268% | 4690 | 兄弟 target 关系与组件根级 relation 未实现：% 按钮随标题宽度联动错位 |
+| Basic/TabCloseButton.xml | 4.250% | 17 | 20×20 画布；tab_cross.svg 在 Chrome 中按不透明像素光栅化，官方编辑器带 80% 覆盖率抗锯齿 |
+| Builder/AboutDialog.xml | 1.626% | 2820 | logo128.png 128→80 缩放的插值差 + 24px 标题走 fillText |
+| Builder/StartScene.xml | 1.196% | 11477 | 实际字号 13/36px 无 atlas（`atlasMissingKey=13,36`）、logo 图形与路径文本 |
+| Builder/PublishDialog.xml | 1.158% | 4526 | 嵌套组件 + list + 右缘滚动条 + 底部按钮行综合 |
+| Builder/PreferencesDialog.xml | 0.726% | 1982 | 左侧页签 List 条目整体低 1px（margin 原点语义未定）且字形更细（ubb） |
+| Builder/CurveGraph.xml | 0.717% | 10321 | 数值文本 12px 命中 atlas，差异来自曲线/坐标细节与抗锯齿 |
 
-归因汇总（`results.json.byLabel`，全 30 项的首选标签计数）：`unsupported 15`、`controller 5`、`text 5`、`nested 3`、`9grid 2`。
+归因汇总（`results.json.byLabel`，全部 30 项按检测到的特性打标签）：`unsupported 15`、`text 5`、`controller 5`、`nested 3`、`9grid 2`（同一组件可命中多个标签，合计大于 30）。
 
 共性根因：
 
-1. **兄弟 target 关系**：`prepareChild` 仍只处理 `relation target=""`。`target="n12_gj1q"
-   sidePair="width-width"` 这类「按兄弟尺寸联动」未实现，RelationTypePopup 的百分号按钮
-   （RelationLabel 内 n14/n15）位置随标题宽度变化而错位 —— 这是当前最大单一残差。
-2. **字形尺寸覆盖**：12px atlas 已覆盖 604 字集，但 20/24/32px 仍走 `fillText` 回退
-   （StartScene 标题、BasicPropsInTransPanel、CurveGraph 数值）——属于 `docs/p3-atlas-production.md`
-   的 W2（按实际字号重烘）范围。
-3. **位图/缩放细节**：AboutDialog 的 logo（80×80 → 128×128 缩放插值）与 TabCloseButton
-   的 20×20 图标仍有 1px 级形状/位置差；ColorPickerDialog 色彩面板外圈的 1px 黑边在官方
-   抓图里存在，但 XML 中找不到对应元素（暂未归因）。
-4. **ubb/位图字体**：PreferencesDialog 左侧页签文字 ink 比官方细一圈且低 1px，怀疑
-   `ubb="true"` 在官方走编辑器内置位图字体，尚未实现。
+1. **关系语义**：`prepareChild` 只处理 `relation target=""`；`target="n12_gj1q" sidePair="width-width"` 这类兄弟联动与组件根级 relation 都未实现 —— RelationTypePopup 的最大残差。
+2. **字形尺寸覆盖**：12px atlas 已覆盖 604 字集，13/24/36px 等实际字号仍回退 `fillText`（StartScene 的 13/36、AboutDialog 的 24px 标题）——属于 `docs/p3-atlas-production.md` 的 W2 范围。
+3. **引擎级渲染差异**：TabCloseButton 的 SVG 抗锯齿、AboutDialog 的位图缩放插值、PreferencesDialog 的字形粗细 —— 与抓图/光栅化实现相关，低成本修复空间小。
+4. **List 原点语义**：PreferencesDialog 页签首项 ref 蓝底从 list y=24 起，我方按 margin top=1 从 25 起；但 ControllerEditDialog actionList 又确实应用了 margin，语义需进一步定论。
 
 ## 7. 本轮修复与变化
 
@@ -142,9 +133,11 @@
 | richtext（`ubb` 标签剥离后按文本渲染） | ConsoleView_item 1.659% → **0.000%** |
 | List `selectionController` 选中态 | PreferencesDialog 1.371% → 0.726% |
 | 多行文本 `leading` 行距（lineStep = lineH + leading − 1） | CreateScrollBarDialog 2.673% → **0.000%** |
+| Graph 默认 1px 黑边：仅有 `fillColor`、无 `lineColor/lineSize` 时补描边 | ColorPickerDialog 1.317% → **0.264%**（PASS） |
+| 实例布尔控制器属性（`grayed="true"` 等）→ 子组件同名控制器切页 | **BasicPropsInTransPanel 3.693% → 0.000%**，整体 21/30 → 23/30 |
 
-> 本轮通过数从 7/30、10/30 提升到 **21/30、23/30**；6 个基准仍全过（5×0.000% + MainView 0.040%）。
-> 剩余 9 个失败项以兄弟关系、20/24/32px 字形、位图细节为主，不再是整块区域缺失。
+> 本轮通过数从 7/30、10/30 提升到 **23/30（76.667%）、25/30（83.333%）**；6 个基准仍全过（5×0.000% + MainView 0.051%）。
+> 剩余 7 个失败项以兄弟关系、13/24/36px 字形、SVG/位图抗锯齿为主，不再是整块区域缺失。
 
 ## 8. 复现
 
@@ -168,9 +161,9 @@ python scripts/guide_check.py refs/sweep/ref
   只用于归因，不参与判定。
 - `refs/sweep/ref` 依赖 `C:/Temp/fgui-baseline2`；工程重置/重抓后需整体刷新。
 - 后续优先级（按收益）：
-  1. 兄弟 target 关系（RelationTypePopup 4.268%，是当前最大单一残差）；
-  2. 按实际字号重烘 glyph atlas（20/24/32px；StartScene 1.196%、BasicPropsInTransPanel 3.693%、
-     CurveGraph 0.717% 的文本回退）；
-  3. 位图细节：AboutDialog logo 缩放、TabCloseButton 图标、ColorPickerDialog 色板 1px 黑边；
-  4. PreferencesDialog 的 ubb 位图字体差异。
+  1. 关系语义：兄弟 target 关系 + 组件根级 relation（RelationTypePopup 4.268%，当前最大单一残差）；
+  2. 按实际字号重烘 glyph atlas（先量 `atlasMissingKey`：StartScene 缺 13/36px，AboutDialog 缺 24px；
+     不要按组件名猜字号 —— 20/24/32px 试验已证明工程实际不用这三档）；
+  3. PreferencesDialog 的 List 原点语义（margin 是否作用于首项）与 ubb 字形；
+  4. 引擎级细节：AboutDialog logo 位图缩放插值、TabCloseButton 的 SVG 抗锯齿（低成本空间小）。
 

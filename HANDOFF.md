@@ -33,24 +33,25 @@ refs/official/     官方渲染黄金截图（含 Probe__S* 文字度量夹具�
 | P0 | 590 个真实 XML 解析→写回**字节一致**；官方 HelloWorld Lua 插件零改动跑通 | `docs/p0-report.md` |
 | P1 | MCP 8 工具，读/改/批量/校验/结构编辑；事务回滚；0.3s 全流程 | `docs/p1-report.md` |
 | P2 | Vue 只读视图 + 画布 + 界面内写入（CDP 实测写盘） | `docs/p2-report.md` |
-| P3 | 发布包对照 **0 错误**（454 切片全部在界内）；官方 glyph atlas 默认接入 + 抓图 alpha 语义校正后 6 组件全部通过（5 个 0.000%，MainView 0.040%）；30 组件结构抽样 **21/30@0.5%、23/30@1%**（[p3-sweep-report.md](docs/p3-sweep-report.md)） | `docs/p3-baseline-report.md` |
+| P3 | 发布包对照 **0 错误**（454 切片全部在界内）；官方 glyph atlas 默认接入 + 抓图 alpha 语义校正后 6 组件全部通过（5 个 0.000%，MainView 0.051%）；30 组件结构抽样 **23/30@0.5%、25/30@1%**（[p3-sweep-report.md](docs/p3-sweep-report.md)） | `docs/p3-baseline-report.md` |
 
 当前像素水位（基线工程已重置，两侧同源；空 graph + 设计态描边 Shape + 隐藏对象清理、抓图 straight-alpha 语义校正后）：
 
 ```
 Button 0.0% · Checkbox 0.0%
 WindowFrame 0.0% · ProgressBar 0.0% · ComboBox 0.0%
-MainView 0.040%（嵌套语义/关系布局/实例 controller 已接；剩余为 toolbar 图标 AA + 头像圆环亚像素）
+MainView 0.051%（嵌套语义/关系布局/实例 controller 已接；剩余为 toolbar 图标 AA + 头像圆环亚像素）
 ```
 
 30 组件结构抽样（纯图/纯文本/九宫格/list/loader/richtext/多控制器/嵌套≥3，各 4 个）：
-**0.5% 通过 21/30（70.0%）、1% 通过 23/30（76.7%）**；13 个 0.000%，最差为
+**0.5% 通过 23/30（76.7%）、1% 通过 25/30（83.3%）**；12 个 0.000%，最差为
 RelationTypePopup 4.268%（兄弟 target 关系未实现）、TabCloseButton 4.250%（20×20 图标 17px）、
-BasicPropsInTransPanel 3.693%（32px 文本无 atlas）、AboutDialog 1.626%（logo 缩放插值）。
+AboutDialog 1.626%（logo 位图缩放插值）、StartScene 1.196%（13/36px 无 atlas）。
 List 实例化（defaultItem/margin/lineGap/gearText/滚动条/占位字/selectionController）已落地：
 ControllerEditDialog 7.594% → 0.387%、PreferencesDialog 1.371% → 0.726%；组件根 bgColor 在
 设计视图不绘制，PublishGlobalSettings 17.6% → 0.044%；richtext/underline/tile/leading 也已接
-（ConsoleView_item 与 CreateScrollBarDialog 归零）。
+（ConsoleView_item 与 CreateScrollBarDialog 归零）；实例布尔控制器属性（`grayed="true"` 等）
+映射到子组件同名控制器后 BasicPropsInTransPanel 3.693% → 0.000%。
 逐项表与归因见 [p3-sweep-report.md](docs/p3-sweep-report.md)；`guide_check` 现已 0 条误报
 （虚线判据要求 on 段颜色/alpha 恒定，排除文字字形列）。
 
@@ -217,9 +218,9 @@ python scripts/text_metrics.py refs/official refs/text-ours
    Builder 337755B，`publish-encode roundtrip/from-xml` 均可复现，见
    [publish-write.md](docs/publish-write.md)）；剩余是构造 `rawData`（占 71.6%，当前 `--fill-raw`
    借基线）、图集装箱/PNG、raw deflate、branch/block3，属于发布数据生成而非格式；
-8. **扩样剩余项**（21/30、23/30，优先级见 [p3-sweep-report.md](docs/p3-sweep-report.md) §9）：
-   兄弟 target 关系（RelationTypePopup 的百分号按钮联动）→ 按实际字号重烘 atlas（20/24/32，
-   StartScene/BasicPropsInTransPanel/CurveGraph 的文本回退）→ AboutDialog 的 logo 缩放插值 /
-   ColorPickerDialog 色板 1px 黑边 / TabCloseButton 图标 → PreferencesDialog 的 ubb 位图字体
-   → 九宫/图标 1px 细节。
+8. **扩样剩余项**（23/30、25/30，优先级见 [p3-sweep-report.md](docs/p3-sweep-report.md) §9）：
+   兄弟 target 关系 + 组件根级 relation（RelationTypePopup 的百分号按钮联动）→ 按**实测字号**
+   重烘 atlas（先读 `atlasMissingKey`：StartScene 缺 13/36px、AboutDialog 缺 24px；20/24/32
+   试验已证明工程不用这三档）→ PreferencesDialog 的 List 原点语义与 ubb 字形 →
+   AboutDialog logo 缩放插值 / TabCloseButton 的 SVG 抗锯齿（引擎级，收益小）。
 

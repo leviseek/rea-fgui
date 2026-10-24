@@ -943,10 +943,16 @@ async function drawElement(
         ctx.fillStyle = color(a.fillColor, 'transparent')
         ctx.fillRect(x, y, w, h)
         // FGUI 的 Graph.lineSize 默认 1：XML 只写 lineColor 时编辑器仍画 1px 边框
-        // （ControllerEdit_ActionItem 的面板边框即如此）。
-        const ls = a.lineSize === undefined ? (a.lineColor ? 1 : 0) : num(a.lineSize, 0)
-        if (a.lineColor && ls > 0) {
-          ctx.strokeStyle = color(a.lineColor)
+        // （ControllerEdit_ActionItem 的面板边框即如此）。写了 fillColor 却完全不写
+        // lineColor/lineSize 时，官方也画默认黑色 1px 边框（ColorSBBox 的 sbArea、
+        // HueSlider 的 n13 透明热区都如此；全工程仅这两例，无 fillColor 的 graph
+        // 不画边框，否则设计态空 graph 会多出黑框）。
+        const defaultBorder =
+          !a.lineColor && a.lineSize === undefined && typeof a.fillColor === 'string'
+        const strokeColor = a.lineColor ?? (defaultBorder ? '#000000' : undefined)
+        const ls = a.lineSize === undefined ? (strokeColor ? 1 : 0) : num(a.lineSize, 0)
+        if (strokeColor && ls > 0) {
+          ctx.strokeStyle = color(strokeColor)
           ctx.lineWidth = ls
           ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1)
         }
@@ -991,16 +997,26 @@ async function drawElement(
       }
       const childPkg = child.package ?? childPkgName
       const overrides = parseControllerOverrides(a.controller)
+      const childCtrls: any[] = child.controllers
+        ? Array.isArray(child.controllers)
+          ? child.controllers
+          : [child.controllers]
+        : []
+      // 组件实例上的布尔属性映射到同名子控制器：`<component grayed="true">` 表示把
+      // TextInput/NumericInput 的 grayed 控制器切到「是」页（官方设计视图即此，
+      // BasicPropsInTransPanel 的输入框因此是灰色底）。true → 页 1，false → 页 0。
+      for (const c of childCtrls) {
+        const nm = String(c?.name ?? '')
+        if (!nm || overrides.has(nm)) continue
+        const v = a[nm]
+        if (v === 'true') overrides.set(nm, '1')
+        else if (v === 'false') overrides.set(nm, '0')
+      }
       // <Button checked>：把实例选中态映射到子组件自己的按钮控制器。RadioButton
       // 的 XML 默认 selected=1（down=选中），未选中的实例必须显式回到 up 页。
       const extChecked = ext?.attrs?.__checked
       if (ext?.kind === 'Button' && extChecked !== undefined) {
-        const ctrls = child.controllers
-          ? Array.isArray(child.controllers)
-            ? child.controllers
-            : [child.controllers]
-          : []
-        for (const c of ctrls as any[]) {
+        for (const c of childCtrls) {
           const ids = String(c?.pages ?? '').split(',')
           const di = ids.indexOf('down')
           if (di > 0 && di % 2 === 1) {

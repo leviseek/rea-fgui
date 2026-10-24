@@ -217,9 +217,15 @@ StartScene        atlasText=3 hit=0 fallback=3 noSize=3 missingGlyph=0 rate=100.
 > 2026-10-24 进展：**W1 已完成**（`atlas-12.json` 补空格字模 `advance=5`，含空格文本不再整串回退）；
 > **W2 的 12px 部分已完成**（生产夹具抓 Grid12、烘焙 604 字集后，把 119 个缺字合并进已安装的
 > 12px atlas，保留原字模避免 6 基准回归；新旧字模逐像素对照 12px MAE=0.000）。16px 已烘出
-> （MAE 0.46）但未替换安装包；**20/24/30/32px 仍缺**，对应失败的 StartScene、BasicPropsInTransPanel、
-> CurveGraph。`atlas-12.png` 由 6191×15 长成 6191×97，行宽布局见 `C:/Temp/merge_atlas.py` 做法
-> （旧图在上、缺字按 500px 折行在下）。
+> （MAE 0.46）但未替换安装包。`atlas-12.png` 由 6191×15 长成 6191×97，行宽布局见
+> `C:/Temp/merge_atlas.py` 做法（旧图在上、缺字按 500px 折行在下）。
+>
+> **2026-10-24 更正（重要）**：工程实际使用的字号是 **12/13/16/24/36**，不是 20/24/32。用 `--eval`
+> 读 `canvas.dataset.atlasTextKeys / atlasMissingKey` 实测：StartScene = "12,13,16,24,36"、缺 "13,36"；
+> BasicPropsInTransPanel、CurveGraph 的 atlasTextKeys 只有 "12"（此前把它们的残差归因为 20/32 文本是
+> 错的）。按 20/24/32 烘了一套（夹具 + Grid20/24/32 抓图 + bake + 安装）后 StartScene 反而从 1.196%
+> 涨到 1.715%（24px 字模与编辑器实际渲染有相位差），已整体回滚（`git checkout -- public/glyph-atlas`）。
+> 结论：下一轮补字模前先量 `atlasMissingKey`，按 13/36/24 依次烘，且每次只装一档、复测 StartScene。
 
 ### W1 空格字模（收益最高，21 个元素 / 3.72% 回退）
 

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-10-24T11:21:36.551Z",
+  "generatedAt": "2026-10-24T12:01:41.921Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "guideOk": true,
   "total": 61,
@@ -61,12 +61,12 @@
       "slug": "Basic__ColorPickerPopup",
       "ref": true,
       "ours": true,
-      "ratio": 0.0022495755517826827,
-      "diffPixels": 159,
-      "maxDelta": 190,
+      "ratio": 0.0007215619694397284,
+      "diffPixels": 51,
+      "maxDelta": 26,
       "bbox": [
-        261,
-        6,
+        287,
+        7,
         301,
         21
       ],
@@ -1792,8 +1792,8 @@
       "slug": "Builder__PublishDialog",
       "ref": true,
       "ours": true,
-      "ratio": 0.0025105566218809982,
-      "diffPixels": 981,
+      "ratio": 0.0024261036468330136,
+      "diffPixels": 948,
       "maxDelta": 199,
       "bbox": [
         89,
@@ -1874,13 +1874,13 @@
       "slug": "Builder__PublishPackageSettings",
       "ref": true,
       "ours": true,
-      "ratio": 0.0007040016483941036,
-      "diffPixels": 164,
+      "ratio": 0.0005623427801196803,
+      "diffPixels": 131,
       "maxDelta": 108,
       "bbox": [
         44,
         16,
-        479,
+        239,
         354
       ],
       "unsupported": 0,
@@ -2208,14 +2208,14 @@
       "slug": "Builder__TextPropsPanel",
       "ref": true,
       "ours": true,
-      "ratio": 0.001626724763979666,
-      "diffPixels": 112,
-      "maxDelta": 93,
+      "ratio": 0.0003195352214960058,
+      "diffPixels": 22,
+      "maxDelta": 15,
       "bbox": [
         35,
         71,
-        233,
-        158
+        193,
+        85
       ],
       "unsupported": 0,
       "label": "controller",

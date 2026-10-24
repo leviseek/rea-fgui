@@ -1,0 +1,6067 @@
+{
+  "generatedAt": "2026-10-24T11:32:26.097Z",
+  "project": "C:\\Temp\\fgui-baseline2",
+  "seed": "2026-10-25",
+  "perBucket": 24,
+  "bucketReport": [
+    {
+      "id": "pure-image",
+      "label": "纯图",
+      "candidates": 9,
+      "picked": 9,
+      "keys": [
+        "Basic/TabCloseButton.xml",
+        "Builder/TweenLine.xml",
+        "Basic/WindowCloseButton.xml",
+        "Basic/TreeExpandButton.xml",
+        "Basic/ProgressBar.xml",
+        "Basic/HueSlider_grip.xml",
+        "Basic/MenuSeperator.xml",
+        "Builder/InfoButton.xml",
+        "Builder/PlayButton.xml"
+      ],
+      "enough": true
+    },
+    {
+      "id": "pure-text",
+      "label": "纯文本",
+      "candidates": 16,
+      "picked": 16,
+      "keys": [
+        "Basic/ListItemInputCenter.xml",
+        "Builder/CurveGraph.xml",
+        "Basic/ListItemInput.xml",
+        "Builder/ControllerItem.xml",
+        "Basic/TextButton.xml",
+        "Basic/TextButton_Radio.xml",
+        "Builder/EditingTransitionBar.xml",
+        "Basic/FlatTextButton_Check.xml",
+        "Basic/ComboBoxItem.xml",
+        "Builder/RelationPercent.xml",
+        "Basic/TextButton_Check.xml",
+        "Basic/FlatTextButton_as.xml",
+        "Builder/EditingVerticesBar.xml",
+        "Basic/TooltipsWin.xml",
+        "Builder/PromptDialog.xml",
+        "Basic/LinkButton.xml"
+      ],
+      "enough": true
+    },
+    {
+      "id": "nine-grid",
+      "label": "九宫格",
+      "candidates": 37,
+      "picked": 24,
+      "keys": [
+        "Basic/EditableTreeItem.xml",
+        "Basic/TreeItem.xml",
+        "Basic/PopupMenu_check.xml",
+        "Basic/FileTabButton.xml",
+        "Basic/ColorPickerPopup.xml",
+        "Basic/TextInput.xml",
+        "Basic/PopupMenuItem.xml",
+        "Basic/ResourceInput.xml",
+        "Basic/EditableAndCheckIconListItem.xml",
+        "Basic/ComboBox2.xml",
+        "Basic/XYInput.xml",
+        "Basic/EditableIconListItem.xml",
+        "Basic/EditableIconListItemBig.xml",
+        "Basic/FixedTabIconButton.xml",
+        "Basic/NumericInput.xml",
+        "Basic/TabIconButton_as.xml",
+        "Basic/IconListItem.xml",
+        "Basic/CheckIconListItem.xml",
+        "Basic/Button_as.xml",
+        "Basic/ListItem.xml",
+        "Basic/PopupMenuItem3.xml",
+        "Basic/EditableListItem.xml",
+        "Basic/TabButton_as.xml",
+        "Basic/TabButton.xml"
+      ],
+      "enough": true
+    },
+    {
+      "id": "list",
+      "label": "含 list",
+      "candidates": 52,
+      "picked": 24,
+      "keys": [
+        "Builder/PublishPackageSettings.xml",
+        "Builder/ControllerEditDialog.xml",
+        "Builder/PreferencesDialog.xml",
+        "Builder/TimelineView.xml",
+        "Builder/FontEditDialog.xml",
+        "Builder/LibraryView.xml",
+        "Builder/ListItemsEditDialog.xml",
+        "Builder/StringsFunctionDialog.xml",
+        "Builder/TestView.xml",
+        "Builder/ProjectSettings_adaptation.xml",
+        "Builder/PackageGroupsEditDialog.xml",
+        "Builder/ProjectSettingsDialog.xml",
+        "Builder/DocumentView.xml",
+        "Builder/ComboBoxEditDialog.xml",
+        "Builder/ComPropertyEditDialog.xml",
+        "Builder/PublishDialog.xml",
+        "Builder/FindDuplicateResourceDialog.xml",
+        "Builder/AtlasDefinitionDialog.xml",
+        "Builder/ReplaceObjectDialog.xml",
+        "Builder/HierarchyView.xml",
+        "Builder/ViewGrid.xml",
+        "Builder/ReferenceView.xml",
+        "Builder/ChoosePackageDialog.xml",
+        "Builder/ImportPackageDialog.xml"
+      ],
+      "enough": true
+    },
+    {
+      "id": "loader",
+      "label": "含 loader",
+      "candidates": 38,
+      "picked": 24,
+      "keys": [
+        "Builder/BasicPropsInTransPanel.xml",
+        "Builder/HierarchyView_item.xml",
+        "Builder/RelationPropsItem.xml",
+        "Builder/ChildObjectInput.xml",
+        "Builder/GearPropsItem.xml",
+        "Builder/GearPropsItem2.xml",
+        "Builder/FontList_item.xml",
+        "Builder/PlugInView_item.xml",
+        "Builder/ConsoleView_item.xml",
+        "Basic/ButtonWithIcon.xml",
+        "Builder/RefreshButton.xml",
+        "Basic/ColorInput.xml",
+        "Builder/TransitionListView_item.xml",
+        "Basic/FlatIconButton.xml",
+        "Basic/IconButton_Check.xml",
+        "Basic/IconButton.xml",
+        "Basic/ListItemResourceInput.xml",
+        "Builder/TimelineNameItem.xml",
+        "Builder/SelectObjectPanel.xml",
+        "Basic/FlatIconButton_Radio.xml",
+        "Basic/FlatIconButton_Check.xml",
+        "Builder/ControllerNameItem.xml",
+        "Basic/ToggleIconButton.xml",
+        "Builder/InfoPropsPanel.xml"
+      ],
+      "enough": true
+    },
+    {
+      "id": "richtext",
+      "label": "含 richtext",
+      "candidates": 5,
+      "picked": 4,
+      "keys": [
+        "Builder/StartScene.xml",
+        "Builder/Hotkey_item.xml",
+        "Builder/AboutDialog.xml",
+        "Builder/RecentItem.xml"
+      ],
+      "enough": true
+    },
+    {
+      "id": "controller",
+      "label": "controllers>1",
+      "candidates": 48,
+      "picked": 21,
+      "keys": [
+        "Builder/FrameValuePropsPanel.xml",
+        "Builder/ImageEditDialog.xml",
+        "Builder/PublishGlobalSettings.xml",
+        "Builder/CreateScrollBarDialog.xml",
+        "Builder/ListPropsPanel.xml",
+        "Builder/CreateSliderDialog.xml",
+        "Builder/TextPropsPanel.xml",
+        "Builder/GroupPropsPanel.xml",
+        "Builder/GraphPropsPanel.xml",
+        "Builder/MultiImageEditDialog.xml",
+        "Builder/LoaderPropsPanel.xml",
+        "Builder/Loader3DPropsPanel.xml",
+        "Builder/ControllerEdit_ActionItem.xml",
+        "Builder/MainView.xml",
+        "Builder/ComPropertyEdit_item.xml",
+        "Basic/ComboBox.xml",
+        "Builder/ComPropertyInput.xml",
+        "Basic/Button.xml",
+        "Basic/ColorMenuItem.xml",
+        "Basic/ColorInputWithPreset.xml",
+        "Basic/FlatIconButton_nobg.xml"
+      ],
+      "enough": true
+    },
+    {
+      "id": "nested",
+      "label": "嵌套深度>=3",
+      "candidates": 13,
+      "picked": 9,
+      "keys": [
+        "Builder/RelationTypePopup.xml",
+        "Basic/ColorPickerDialog.xml",
+        "Builder/ButtonPropsPanel2.xml",
+        "Builder/RelationTypePopup2.xml",
+        "Builder/SliderPropsPanel2.xml",
+        "Builder/ProgressBarPropsPanel2.xml",
+        "Builder/ComboBoxPropsPanel2.xml",
+        "Builder/ScrollBarPropsPanel2.xml",
+        "Builder/LabelPropsPanel2.xml"
+      ],
+      "enough": true
+    }
+  ],
+  "selected": [
+    {
+      "key": "Basic/Button_as.xml",
+      "pkg": "Basic",
+      "name": "Button_as.xml",
+      "file": "assets/Basic/Button/Button_as.xml",
+      "size": [
+        31,
+        25
+      ],
+      "buckets": [
+        "nine-grid"
+      ],
+      "features": {
+        "images": 2,
+        "texts": 1,
+        "graphs": 0,
+        "components": 0,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 2,
+        "nineGridImages": 2,
+        "depth": 1,
+        "displayChildren": 10,
+        "extention": "Button",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Basic__Button_as.png",
+      "ours": "ours/Basic__Button_as.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/Button.xml",
+      "pkg": "Basic",
+      "name": "Button.xml",
+      "file": "assets/Basic/Button/Button.xml",
+      "size": [
+        85,
+        25
+      ],
+      "buckets": [
+        "controller"
+      ],
+      "features": {
+        "images": 2,
+        "texts": 1,
+        "graphs": 0,
+        "components": 0,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 2,
+        "nineGridImages": 2,
+        "depth": 1,
+        "displayChildren": 10,
+        "extention": "Button",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Basic__Button.png",
+      "ours": "ours/Basic__Button.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/ButtonWithIcon.xml",
+      "pkg": "Basic",
+      "name": "ButtonWithIcon.xml",
+      "file": "assets/Basic/Button/ButtonWithIcon.xml",
+      "size": [
+        62,
+        25
+      ],
+      "buckets": [
+        "loader"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 1,
+        "graphs": 2,
+        "components": 0,
+        "lists": 0,
+        "loaders": 1,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 2,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 11,
+        "extention": "Button",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Basic__ButtonWithIcon.png",
+      "ours": "ours/Basic__ButtonWithIcon.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/CheckIconListItem.xml",
+      "pkg": "Basic",
+      "name": "CheckIconListItem.xml",
+      "file": "assets/Basic/List/CheckIconListItem.xml",
+      "size": [
+        150,
+        22
+      ],
+      "buckets": [
+        "nine-grid"
+      ],
+      "features": {
+        "images": 3,
+        "texts": 1,
+        "graphs": 0,
+        "components": 0,
+        "lists": 0,
+        "loaders": 1,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 1,
+        "nineGridImages": 1,
+        "depth": 1,
+        "displayChildren": 10,
+        "extention": "Button",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Basic__CheckIconListItem.png",
+      "ours": "ours/Basic__CheckIconListItem.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/ColorInput.xml",
+      "pkg": "Basic",
+      "name": "ColorInput.xml",
+      "file": "assets/Basic/ColorPicker/ColorInput.xml",
+      "size": [
+        30,
+        16
+      ],
+      "buckets": [
+        "loader"
+      ],
+      "features": {
+        "images": 1,
+        "texts": 0,
+        "graphs": 1,
+        "components": 0,
+        "lists": 0,
+        "loaders": 1,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 2,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 10,
+        "extention": "Button",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Basic__ColorInput.png",
+      "ours": "ours/Basic__ColorInput.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/ColorInputWithPreset.xml",
+      "pkg": "Basic",
+      "name": "ColorInputWithPreset.xml",
+      "file": "assets/Basic/ColorPicker/ColorInputWithPreset.xml",
+      "size": [
+        55,
+        16
+      ],
+      "buckets": [
+        "controller"
+      ],
+      "features": {
+        "images": 1,
+        "texts": 0,
+        "graphs": 1,
+        "components": 2,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 2,
+        "nineGridImages": 0,
+        "depth": 2,
+        "displayChildren": 6,
+        "extention": "Button",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Basic__ColorInputWithPreset.png",
+      "ours": "ours/Basic__ColorInputWithPreset.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/ColorMenuItem.xml",
+      "pkg": "Basic",
+      "name": "ColorMenuItem.xml",
+      "file": "assets/Basic/ColorPicker/ColorMenuItem.xml",
+      "size": [
+        121,
+        22
+      ],
+      "buckets": [
+        "controller"
+      ],
+      "features": {
+        "images": 1,
+        "texts": 1,
+        "graphs": 1,
+        "components": 0,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 2,
+        "nineGridImages": 1,
+        "depth": 1,
+        "displayChildren": 7,
+        "extention": "Button",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Basic__ColorMenuItem.png",
+      "ours": "ours/Basic__ColorMenuItem.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/ColorPickerDialog.xml",
+      "pkg": "Basic",
+      "name": "ColorPickerDialog.xml",
+      "file": "assets/Basic/ColorPicker/ColorPickerDialog.xml",
+      "size": [
+        505,
+        298
+      ],
+      "buckets": [
+        "nested"
+      ],
+      "features": {
+        "images": 1,
+        "texts": 10,
+        "graphs": 3,
+        "components": 20,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 1,
+        "nineGridImages": 0,
+        "depth": 3,
+        "displayChildren": 40,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Basic__ColorPickerDialog.png",
+      "ours": "ours/Basic__ColorPickerDialog.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/ColorPickerPopup.xml",
+      "pkg": "Basic",
+      "name": "ColorPickerPopup.xml",
+      "file": "assets/Basic/ColorPicker/ColorPickerPopup.xml",
+      "size": [
+        310,
+        228
+      ],
+      "buckets": [
+        "nine-grid"
+      ],
+      "features": {
+        "images": 3,
+        "texts": 2,
+        "graphs": 1,
+        "components": 7,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 1,
+        "nineGridImages": 1,
+        "depth": 3,
+        "displayChildren": 16,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Basic__ColorPickerPopup.png",
+      "ours": "ours/Basic__ColorPickerPopup.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/ComboBox.xml",
+      "pkg": "Basic",
+      "name": "ComboBox.xml",
+      "file": "assets/Basic/ComboBox/ComboBox.xml",
+      "size": [
+        100,
+        20
+      ],
+      "buckets": [
+        "controller"
+      ],
+      "features": {
+        "images": 1,
+        "texts": 1,
+        "graphs": 3,
+        "components": 0,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 2,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 16,
+        "extention": "ComboBox",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Basic__ComboBox.png",
+      "ours": "ours/Basic__ComboBox.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/ComboBox2.xml",
+      "pkg": "Basic",
+      "name": "ComboBox2.xml",
+      "file": "assets/Basic/ComboBox/ComboBox2.xml",
+      "size": [
+        100,
+        20
+      ],
+      "buckets": [
+        "nine-grid"
+      ],
+      "features": {
+        "images": 3,
+        "texts": 0,
+        "graphs": 0,
+        "components": 1,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 2,
+        "nineGridImages": 2,
+        "depth": 3,
+        "displayChildren": 14,
+        "extention": "ComboBox",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Basic__ComboBox2.png",
+      "ours": "ours/Basic__ComboBox2.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/ComboBoxItem.xml",
+      "pkg": "Basic",
+      "name": "ComboBoxItem.xml",
+      "file": "assets/Basic/ComboBox/ComboBoxItem.xml",
+      "size": [
+        100,
+        19
+      ],
+      "buckets": [
+        "pure-text"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 1,
+        "graphs": 1,
+        "components": 0,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 1,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 7,
+        "extention": "Button",
+        "exported": false,
+        "pureImage": false,
+        "pureText": true
+      },
+      "ref": "ref/Basic__ComboBoxItem.png",
+      "ours": "ours/Basic__ComboBoxItem.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/EditableAndCheckIconListItem.xml",
+      "pkg": "Basic",
+      "name": "EditableAndCheckIconListItem.xml",
+      "file": "assets/Basic/List/EditableAndCheckIconListItem.xml",
+      "size": [
+        120,
+        22
+      ],
+      "buckets": [
+        "nine-grid"
+      ],
+      "features": {
+        "images": 2,
+        "texts": 0,
+        "graphs": 0,
+        "components": 2,
+        "lists": 0,
+        "loaders": 2,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 1,
+        "nineGridImages": 2,
+        "depth": 2,
+        "displayChildren": 14,
+        "extention": "Button",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Basic__EditableAndCheckIconListItem.png",
+      "ours": "ours/Basic__EditableAndCheckIconListItem.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/EditableIconListItem.xml",
+      "pkg": "Basic",
+      "name": "EditableIconListItem.xml",
+      "file": "assets/Basic/List/EditableIconListItem.xml",
+      "size": [
+        105,
+        22
+      ],
+      "buckets": [
+        "nine-grid"
+      ],
+      "features": {
+        "images": 2,
+        "texts": 0,
+        "graphs": 0,
+        "components": 1,
+        "lists": 0,
+        "loaders": 2,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 1,
+        "nineGridImages": 2,
+        "depth": 2,
+        "displayChildren": 12,
+        "extention": "Button",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Basic__EditableIconListItem.png",
+      "ours": "ours/Basic__EditableIconListItem.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/EditableIconListItemBig.xml",
+      "pkg": "Basic",
+      "name": "EditableIconListItemBig.xml",
+      "file": "assets/Basic/List/EditableIconListItemBig.xml",
+      "size": [
+        60,
+        60
+      ],
+      "buckets": [
+        "nine-grid"
+      ],
+      "features": {
+        "images": 1,
+        "texts": 0,
+        "graphs": 0,
+        "components": 1,
+        "lists": 0,
+        "loaders": 2,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 1,
+        "nineGridImages": 1,
+        "depth": 2,
+        "displayChildren": 11,
+        "extention": "Button",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Basic__EditableIconListItemBig.png",
+      "ours": "ours/Basic__EditableIconListItemBig.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/EditableListItem.xml",
+      "pkg": "Basic",
+      "name": "EditableListItem.xml",
+      "file": "assets/Basic/List/EditableListItem.xml",
+      "size": [
+        105,
+        22
+      ],
+      "buckets": [
+        "nine-grid"
+      ],
+      "features": {
+        "images": 2,
+        "texts": 0,
+        "graphs": 0,
+        "components": 1,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 1,
+        "nineGridImages": 2,
+        "depth": 2,
+        "displayChildren": 10,
+        "extention": "Button",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Basic__EditableListItem.png",
+      "ours": "ours/Basic__EditableListItem.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/EditableTreeItem.xml",
+      "pkg": "Basic",
+      "name": "EditableTreeItem.xml",
+      "file": "assets/Basic/Tree/EditableTreeItem.xml",
+      "size": [
+        88,
+        22
+      ],
+      "buckets": [
+        "nine-grid"
+      ],
+      "features": {
+        "images": 3,
+        "texts": 2,
+        "graphs": 1,
+        "components": 2,
+        "lists": 0,
+        "loaders": 2,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 4,
+        "nineGridImages": 3,
+        "depth": 2,
+        "displayChildren": 29,
+        "extention": "Button",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Basic__EditableTreeItem.png",
+      "ours": "ours/Basic__EditableTreeItem.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/FileTabButton.xml",
+      "pkg": "Basic",
+      "name": "FileTabButton.xml",
+      "file": "assets/Basic/Tab/FileTabButton.xml",
+      "size": [
+        55,
+        28
+      ],
+      "buckets": [
+        "nine-grid"
+      ],
+      "features": {
+        "images": 2,
+        "texts": 1,
+        "graphs": 0,
+        "components": 1,
+        "lists": 0,
+        "loaders": 1,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 2,
+        "nineGridImages": 2,
+        "depth": 2,
+        "displayChildren": 16,
+        "extention": "Button",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Basic__FileTabButton.png",
+      "ours": "ours/Basic__FileTabButton.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/FixedTabIconButton.xml",
+      "pkg": "Basic",
+      "name": "FixedTabIconButton.xml",
+      "file": "assets/Basic/Tab/FixedTabIconButton.xml",
+      "size": [
+        67,
+        28
+      ],
+      "buckets": [
+        "nine-grid"
+      ],
+      "features": {
+        "images": 2,
+        "texts": 1,
+        "graphs": 0,
+        "components": 0,
+        "lists": 0,
+        "loaders": 1,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 1,
+        "nineGridImages": 2,
+        "depth": 1,
+        "displayChildren": 11,
+        "extention": "Button",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Basic__FixedTabIconButton.png",
+      "ours": "ours/Basic__FixedTabIconButton.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/FlatIconButton_Check.xml",
+      "pkg": "Basic",
+      "name": "FlatIconButton_Check.xml",
+      "file": "assets/Basic/Button/FlatIconButton_Check.xml",
+      "size": [
+        24,
+        24
+      ],
+      "buckets": [
+        "loader"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 0,
+        "graphs": 1,
+        "components": 0,
+        "lists": 0,
+        "loaders": 1,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 2,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 7,
+        "extention": "Button",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Basic__FlatIconButton_Check.png",
+      "ours": "ours/Basic__FlatIconButton_Check.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/FlatIconButton_nobg.xml",
+      "pkg": "Basic",
+      "name": "FlatIconButton_nobg.xml",
+      "file": "assets/Basic/Button/FlatIconButton_nobg.xml",
+      "size": [
+        22,
+        22
+      ],
+      "buckets": [
+        "controller"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 0,
+        "graphs": 0,
+        "components": 0,
+        "lists": 0,
+        "loaders": 1,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 2,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 4,
+        "extention": "Button",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Basic__FlatIconButton_nobg.png",
+      "ours": "ours/Basic__FlatIconButton_nobg.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/FlatIconButton_Radio.xml",
+      "pkg": "Basic",
+      "name": "FlatIconButton_Radio.xml",
+      "file": "assets/Basic/Button/FlatIconButton_Radio.xml",
+      "size": [
+        24,
+        24
+      ],
+      "buckets": [
+        "loader"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 0,
+        "graphs": 1,
+        "components": 0,
+        "lists": 0,
+        "loaders": 1,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 2,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 7,
+        "extention": "Button",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Basic__FlatIconButton_Radio.png",
+      "ours": "ours/Basic__FlatIconButton_Radio.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/FlatIconButton.xml",
+      "pkg": "Basic",
+      "name": "FlatIconButton.xml",
+      "file": "assets/Basic/Button/FlatIconButton.xml",
+      "size": [
+        22,
+        22
+      ],
+      "buckets": [
+        "loader"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 0,
+        "graphs": 2,
+        "components": 0,
+        "lists": 0,
+        "loaders": 1,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 2,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 10,
+        "extention": "Button",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Basic__FlatIconButton.png",
+      "ours": "ours/Basic__FlatIconButton.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/FlatTextButton_as.xml",
+      "pkg": "Basic",
+      "name": "FlatTextButton_as.xml",
+      "file": "assets/Basic/Button/FlatTextButton_as.xml",
+      "size": [
+        16,
+        24
+      ],
+      "buckets": [
+        "pure-text"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 1,
+        "graphs": 1,
+        "components": 0,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 1,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 5,
+        "extention": "Button",
+        "exported": true,
+        "pureImage": false,
+        "pureText": true
+      },
+      "ref": "ref/Basic__FlatTextButton_as.png",
+      "ours": "ours/Basic__FlatTextButton_as.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/FlatTextButton_Check.xml",
+      "pkg": "Basic",
+      "name": "FlatTextButton_Check.xml",
+      "file": "assets/Basic/Button/FlatTextButton_Check.xml",
+      "size": [
+        24,
+        24
+      ],
+      "buckets": [
+        "pure-text"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 1,
+        "graphs": 1,
+        "components": 0,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 2,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 7,
+        "extention": "Button",
+        "exported": true,
+        "pureImage": false,
+        "pureText": true
+      },
+      "ref": "ref/Basic__FlatTextButton_Check.png",
+      "ours": "ours/Basic__FlatTextButton_Check.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/HueSlider_grip.xml",
+      "pkg": "Basic",
+      "name": "HueSlider_grip.xml",
+      "file": "assets/Basic/ColorPicker/HueSlider_grip.xml",
+      "size": [
+        51,
+        18
+      ],
+      "buckets": [
+        "pure-image"
+      ],
+      "features": {
+        "images": 2,
+        "texts": 0,
+        "graphs": 0,
+        "components": 0,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 0,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 3,
+        "extention": "Button",
+        "exported": false,
+        "pureImage": true,
+        "pureText": false
+      },
+      "ref": "ref/Basic__HueSlider_grip.png",
+      "ours": "ours/Basic__HueSlider_grip.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/IconButton_Check.xml",
+      "pkg": "Basic",
+      "name": "IconButton_Check.xml",
+      "file": "assets/Basic/Button/IconButton_Check.xml",
+      "size": [
+        22,
+        22
+      ],
+      "buckets": [
+        "loader"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 0,
+        "graphs": 2,
+        "components": 0,
+        "lists": 0,
+        "loaders": 1,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 1,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 9,
+        "extention": "Button",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Basic__IconButton_Check.png",
+      "ours": "ours/Basic__IconButton_Check.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/IconButton.xml",
+      "pkg": "Basic",
+      "name": "IconButton.xml",
+      "file": "assets/Basic/Button/IconButton.xml",
+      "size": [
+        22,
+        22
+      ],
+      "buckets": [
+        "loader"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 0,
+        "graphs": 2,
+        "components": 0,
+        "lists": 0,
+        "loaders": 1,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 1,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 9,
+        "extention": "Button",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Basic__IconButton.png",
+      "ours": "ours/Basic__IconButton.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/IconListItem.xml",
+      "pkg": "Basic",
+      "name": "IconListItem.xml",
+      "file": "assets/Basic/List/IconListItem.xml",
+      "size": [
+        88,
+        22
+      ],
+      "buckets": [
+        "nine-grid"
+      ],
+      "features": {
+        "images": 2,
+        "texts": 1,
+        "graphs": 0,
+        "components": 0,
+        "lists": 0,
+        "loaders": 1,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 1,
+        "nineGridImages": 2,
+        "depth": 1,
+        "displayChildren": 11,
+        "extention": "Button",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Basic__IconListItem.png",
+      "ours": "ours/Basic__IconListItem.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/LinkButton.xml",
+      "pkg": "Basic",
+      "name": "LinkButton.xml",
+      "file": "assets/Basic/Button/LinkButton.xml",
+      "size": [
+        66,
+        18
+      ],
+      "buckets": [
+        "pure-text"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 1,
+        "graphs": 0,
+        "components": 0,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 1,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 2,
+        "extention": "Button",
+        "exported": true,
+        "pureImage": false,
+        "pureText": true
+      },
+      "ref": "ref/Basic__LinkButton.png",
+      "ours": "ours/Basic__LinkButton.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/ListItem.xml",
+      "pkg": "Basic",
+      "name": "ListItem.xml",
+      "file": "assets/Basic/List/ListItem.xml",
+      "size": [
+        105,
+        22
+      ],
+      "buckets": [
+        "nine-grid"
+      ],
+      "features": {
+        "images": 2,
+        "texts": 1,
+        "graphs": 0,
+        "components": 0,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 1,
+        "nineGridImages": 2,
+        "depth": 1,
+        "displayChildren": 10,
+        "extention": "Button",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Basic__ListItem.png",
+      "ours": "ours/Basic__ListItem.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/ListItemInput.xml",
+      "pkg": "Basic",
+      "name": "ListItemInput.xml",
+      "file": "assets/Basic/Input/ListItemInput.xml",
+      "size": [
+        60,
+        20
+      ],
+      "buckets": [
+        "pure-text"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 2,
+        "graphs": 1,
+        "components": 0,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 1,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 10,
+        "extention": "Label",
+        "exported": true,
+        "pureImage": false,
+        "pureText": true
+      },
+      "ref": "ref/Basic__ListItemInput.png",
+      "ours": "ours/Basic__ListItemInput.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/ListItemInputCenter.xml",
+      "pkg": "Basic",
+      "name": "ListItemInputCenter.xml",
+      "file": "assets/Basic/Input/ListItemInputCenter.xml",
+      "size": [
+        60,
+        20
+      ],
+      "buckets": [
+        "pure-text"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 2,
+        "graphs": 1,
+        "components": 0,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 1,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 10,
+        "extention": "Label",
+        "exported": true,
+        "pureImage": false,
+        "pureText": true
+      },
+      "ref": "ref/Basic__ListItemInputCenter.png",
+      "ours": "ours/Basic__ListItemInputCenter.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/ListItemResourceInput.xml",
+      "pkg": "Basic",
+      "name": "ListItemResourceInput.xml",
+      "file": "assets/Basic/Input/ListItemResourceInput.xml",
+      "size": [
+        60,
+        20
+      ],
+      "buckets": [
+        "loader"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 2,
+        "graphs": 0,
+        "components": 0,
+        "lists": 0,
+        "loaders": 1,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 1,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 9,
+        "extention": "Label",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Basic__ListItemResourceInput.png",
+      "ours": "ours/Basic__ListItemResourceInput.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/MenuSeperator.xml",
+      "pkg": "Basic",
+      "name": "MenuSeperator.xml",
+      "file": "assets/Basic/Menu/MenuSeperator.xml",
+      "size": [
+        100,
+        8
+      ],
+      "buckets": [
+        "pure-image"
+      ],
+      "features": {
+        "images": 1,
+        "texts": 0,
+        "graphs": 0,
+        "components": 0,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 0,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 3,
+        "extention": "",
+        "exported": true,
+        "pureImage": true,
+        "pureText": false
+      },
+      "ref": "ref/Basic__MenuSeperator.png",
+      "ours": "ours/Basic__MenuSeperator.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/NumericInput.xml",
+      "pkg": "Basic",
+      "name": "NumericInput.xml",
+      "file": "assets/Basic/Input/NumericInput.xml",
+      "size": [
+        60,
+        20
+      ],
+      "buckets": [
+        "nine-grid"
+      ],
+      "features": {
+        "images": 2,
+        "texts": 1,
+        "graphs": 1,
+        "components": 0,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 1,
+        "nineGridImages": 2,
+        "depth": 1,
+        "displayChildren": 11,
+        "extention": "Label",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Basic__NumericInput.png",
+      "ours": "ours/Basic__NumericInput.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/PopupMenu_check.xml",
+      "pkg": "Basic",
+      "name": "PopupMenu_check.xml",
+      "file": "assets/Basic/Menu/PopupMenu_check.xml",
+      "size": [
+        158,
+        120
+      ],
+      "buckets": [
+        "nine-grid"
+      ],
+      "features": {
+        "images": 2,
+        "texts": 0,
+        "graphs": 0,
+        "components": 8,
+        "lists": 1,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 0,
+        "nineGridImages": 1,
+        "depth": 2,
+        "displayChildren": 17,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Basic__PopupMenu_check.png",
+      "ours": "ours/Basic__PopupMenu_check.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/PopupMenuItem.xml",
+      "pkg": "Basic",
+      "name": "PopupMenuItem.xml",
+      "file": "assets/Basic/Menu/PopupMenuItem.xml",
+      "size": [
+        103,
+        22
+      ],
+      "buckets": [
+        "nine-grid"
+      ],
+      "features": {
+        "images": 3,
+        "texts": 2,
+        "graphs": 0,
+        "components": 0,
+        "lists": 0,
+        "loaders": 1,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 3,
+        "nineGridImages": 1,
+        "depth": 1,
+        "displayChildren": 15,
+        "extention": "Button",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Basic__PopupMenuItem.png",
+      "ours": "ours/Basic__PopupMenuItem.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/PopupMenuItem3.xml",
+      "pkg": "Basic",
+      "name": "PopupMenuItem3.xml",
+      "file": "assets/Basic/Menu/PopupMenuItem3.xml",
+      "size": [
+        100,
+        19
+      ],
+      "buckets": [
+        "nine-grid"
+      ],
+      "features": {
+        "images": 3,
+        "texts": 1,
+        "graphs": 0,
+        "components": 0,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 2,
+        "nineGridImages": 1,
+        "depth": 1,
+        "displayChildren": 10,
+        "extention": "Button",
+        "exported": false,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Basic__PopupMenuItem3.png",
+      "ours": "ours/Basic__PopupMenuItem3.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/ProgressBar.xml",
+      "pkg": "Basic",
+      "name": "ProgressBar.xml",
+      "file": "assets/Basic/ProgressBar/ProgressBar.xml",
+      "size": [
+        145,
+        14
+      ],
+      "buckets": [
+        "pure-image"
+      ],
+      "features": {
+        "images": 2,
+        "texts": 0,
+        "graphs": 0,
+        "components": 0,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 0,
+        "nineGridImages": 1,
+        "depth": 1,
+        "displayChildren": 5,
+        "extention": "ProgressBar",
+        "exported": true,
+        "pureImage": true,
+        "pureText": false
+      },
+      "ref": "ref/Basic__ProgressBar.png",
+      "ours": "ours/Basic__ProgressBar.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/ResourceInput.xml",
+      "pkg": "Basic",
+      "name": "ResourceInput.xml",
+      "file": "assets/Basic/Input/ResourceInput.xml",
+      "size": [
+        60,
+        20
+      ],
+      "buckets": [
+        "nine-grid"
+      ],
+      "features": {
+        "images": 2,
+        "texts": 2,
+        "graphs": 0,
+        "components": 0,
+        "lists": 0,
+        "loaders": 1,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 2,
+        "nineGridImages": 2,
+        "depth": 1,
+        "displayChildren": 15,
+        "extention": "Label",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Basic__ResourceInput.png",
+      "ours": "ours/Basic__ResourceInput.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/TabButton_as.xml",
+      "pkg": "Basic",
+      "name": "TabButton_as.xml",
+      "file": "assets/Basic/Tab/TabButton_as.xml",
+      "size": [
+        20,
+        28
+      ],
+      "buckets": [
+        "nine-grid"
+      ],
+      "features": {
+        "images": 2,
+        "texts": 1,
+        "graphs": 0,
+        "components": 0,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 1,
+        "nineGridImages": 2,
+        "depth": 1,
+        "displayChildren": 10,
+        "extention": "Button",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Basic__TabButton_as.png",
+      "ours": "ours/Basic__TabButton_as.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/TabButton.xml",
+      "pkg": "Basic",
+      "name": "TabButton.xml",
+      "file": "assets/Basic/Tab/TabButton.xml",
+      "size": [
+        20,
+        28
+      ],
+      "buckets": [
+        "nine-grid"
+      ],
+      "features": {
+        "images": 2,
+        "texts": 1,
+        "graphs": 0,
+        "components": 0,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 1,
+        "nineGridImages": 2,
+        "depth": 1,
+        "displayChildren": 10,
+        "extention": "Button",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Basic__TabButton.png",
+      "ours": "ours/Basic__TabButton.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/TabCloseButton.xml",
+      "pkg": "Basic",
+      "name": "TabCloseButton.xml",
+      "file": "assets/Basic/Tab/TabCloseButton.xml",
+      "size": [
+        20,
+        20
+      ],
+      "buckets": [
+        "pure-image"
+      ],
+      "features": {
+        "images": 3,
+        "texts": 0,
+        "graphs": 0,
+        "components": 0,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 2,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 11,
+        "extention": "Button",
+        "exported": false,
+        "pureImage": true,
+        "pureText": false
+      },
+      "ref": "ref/Basic__TabCloseButton.png",
+      "ours": "ours/Basic__TabCloseButton.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/TabIconButton_as.xml",
+      "pkg": "Basic",
+      "name": "TabIconButton_as.xml",
+      "file": "assets/Basic/Tab/TabIconButton_as.xml",
+      "size": [
+        42,
+        28
+      ],
+      "buckets": [
+        "nine-grid"
+      ],
+      "features": {
+        "images": 2,
+        "texts": 1,
+        "graphs": 0,
+        "components": 0,
+        "lists": 0,
+        "loaders": 1,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 1,
+        "nineGridImages": 2,
+        "depth": 1,
+        "displayChildren": 11,
+        "extention": "Button",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Basic__TabIconButton_as.png",
+      "ours": "ours/Basic__TabIconButton_as.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/TextButton_Check.xml",
+      "pkg": "Basic",
+      "name": "TextButton_Check.xml",
+      "file": "assets/Basic/Button/TextButton_Check.xml",
+      "size": [
+        33,
+        22
+      ],
+      "buckets": [
+        "pure-text"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 1,
+        "graphs": 1,
+        "components": 0,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 1,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 5,
+        "extention": "Button",
+        "exported": true,
+        "pureImage": false,
+        "pureText": true
+      },
+      "ref": "ref/Basic__TextButton_Check.png",
+      "ours": "ours/Basic__TextButton_Check.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/TextButton_Radio.xml",
+      "pkg": "Basic",
+      "name": "TextButton_Radio.xml",
+      "file": "assets/Basic/Button/TextButton_Radio.xml",
+      "size": [
+        38,
+        20
+      ],
+      "buckets": [
+        "pure-text"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 1,
+        "graphs": 2,
+        "components": 0,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 1,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 8,
+        "extention": "Button",
+        "exported": true,
+        "pureImage": false,
+        "pureText": true
+      },
+      "ref": "ref/Basic__TextButton_Radio.png",
+      "ours": "ours/Basic__TextButton_Radio.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/TextButton.xml",
+      "pkg": "Basic",
+      "name": "TextButton.xml",
+      "file": "assets/Basic/Button/TextButton.xml",
+      "size": [
+        33,
+        22
+      ],
+      "buckets": [
+        "pure-text"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 1,
+        "graphs": 2,
+        "components": 0,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 1,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 9,
+        "extention": "Button",
+        "exported": true,
+        "pureImage": false,
+        "pureText": true
+      },
+      "ref": "ref/Basic__TextButton.png",
+      "ours": "ours/Basic__TextButton.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/TextInput.xml",
+      "pkg": "Basic",
+      "name": "TextInput.xml",
+      "file": "assets/Basic/Input/TextInput.xml",
+      "size": [
+        71,
+        20
+      ],
+      "buckets": [
+        "nine-grid"
+      ],
+      "features": {
+        "images": 2,
+        "texts": 1,
+        "graphs": 0,
+        "components": 2,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 3,
+        "nineGridImages": 2,
+        "depth": 2,
+        "displayChildren": 15,
+        "extention": "Label",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Basic__TextInput.png",
+      "ours": "ours/Basic__TextInput.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/ToggleIconButton.xml",
+      "pkg": "Basic",
+      "name": "ToggleIconButton.xml",
+      "file": "assets/Basic/Button/ToggleIconButton.xml",
+      "size": [
+        22,
+        22
+      ],
+      "buckets": [
+        "loader"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 0,
+        "graphs": 1,
+        "components": 0,
+        "lists": 0,
+        "loaders": 1,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 1,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 6,
+        "extention": "Button",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Basic__ToggleIconButton.png",
+      "ours": "ours/Basic__ToggleIconButton.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/TooltipsWin.xml",
+      "pkg": "Basic",
+      "name": "TooltipsWin.xml",
+      "file": "assets/Basic/Tooltips/TooltipsWin.xml",
+      "size": [
+        40,
+        30
+      ],
+      "buckets": [
+        "pure-text"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 1,
+        "graphs": 1,
+        "components": 0,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 0,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 4,
+        "extention": "Label",
+        "exported": true,
+        "pureImage": false,
+        "pureText": true
+      },
+      "ref": "ref/Basic__TooltipsWin.png",
+      "ours": "ours/Basic__TooltipsWin.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/TreeExpandButton.xml",
+      "pkg": "Basic",
+      "name": "TreeExpandButton.xml",
+      "file": "assets/Basic/Tree/TreeExpandButton.xml",
+      "size": [
+        15,
+        15
+      ],
+      "buckets": [
+        "pure-image"
+      ],
+      "features": {
+        "images": 2,
+        "texts": 0,
+        "graphs": 0,
+        "components": 0,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 1,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 5,
+        "extention": "Button",
+        "exported": true,
+        "pureImage": true,
+        "pureText": false
+      },
+      "ref": "ref/Basic__TreeExpandButton.png",
+      "ours": "ours/Basic__TreeExpandButton.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/TreeItem.xml",
+      "pkg": "Basic",
+      "name": "TreeItem.xml",
+      "file": "assets/Basic/Tree/TreeItem.xml",
+      "size": [
+        88,
+        22
+      ],
+      "buckets": [
+        "nine-grid"
+      ],
+      "features": {
+        "images": 2,
+        "texts": 1,
+        "graphs": 1,
+        "components": 2,
+        "lists": 0,
+        "loaders": 2,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 3,
+        "nineGridImages": 2,
+        "depth": 2,
+        "displayChildren": 20,
+        "extention": "Button",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Basic__TreeItem.png",
+      "ours": "ours/Basic__TreeItem.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/WindowCloseButton.xml",
+      "pkg": "Basic",
+      "name": "WindowCloseButton.xml",
+      "file": "assets/Basic/Window/WindowCloseButton.xml",
+      "size": [
+        22,
+        18
+      ],
+      "buckets": [
+        "pure-image"
+      ],
+      "features": {
+        "images": 3,
+        "texts": 0,
+        "graphs": 0,
+        "components": 0,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 1,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 7,
+        "extention": "Button",
+        "exported": true,
+        "pureImage": true,
+        "pureText": false
+      },
+      "ref": "ref/Basic__WindowCloseButton.png",
+      "ours": "ours/Basic__WindowCloseButton.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/XYInput.xml",
+      "pkg": "Basic",
+      "name": "XYInput.xml",
+      "file": "assets/Basic/Input/XYInput.xml",
+      "size": [
+        60,
+        20
+      ],
+      "buckets": [
+        "nine-grid"
+      ],
+      "features": {
+        "images": 2,
+        "texts": 2,
+        "graphs": 1,
+        "components": 0,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 2,
+        "nineGridImages": 2,
+        "depth": 1,
+        "displayChildren": 13,
+        "extention": "Label",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Basic__XYInput.png",
+      "ours": "ours/Basic__XYInput.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/AboutDialog.xml",
+      "pkg": "Builder",
+      "name": "AboutDialog.xml",
+      "file": "assets/Builder/dialogs/AboutDialog.xml",
+      "size": [
+        494,
+        351
+      ],
+      "buckets": [
+        "richtext"
+      ],
+      "features": {
+        "images": 1,
+        "texts": 1,
+        "graphs": 1,
+        "components": 4,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 2,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 0,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 11,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__AboutDialog.png",
+      "ours": "ours/Builder__AboutDialog.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/AlignToolbar.xml",
+      "pkg": "Builder",
+      "name": "AlignToolbar.xml",
+      "file": "assets/Builder/AlignToolbar.xml",
+      "size": [
+        30,
+        314
+      ],
+      "buckets": [
+        "fill"
+      ],
+      "features": {
+        "images": 4,
+        "texts": 0,
+        "graphs": 0,
+        "components": 22,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 0,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 27,
+        "extention": "",
+        "exported": false,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__AlignToolbar.png",
+      "ours": "ours/Builder__AlignToolbar.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/AtlasDefinitionDialog.xml",
+      "pkg": "Builder",
+      "name": "AtlasDefinitionDialog.xml",
+      "file": "assets/Builder/dialogs/AtlasDefinitionDialog.xml",
+      "size": [
+        750,
+        485
+      ],
+      "buckets": [
+        "list"
+      ],
+      "features": {
+        "images": 2,
+        "texts": 4,
+        "graphs": 2,
+        "components": 8,
+        "lists": 2,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 6,
+        "controllers": 0,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 30,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__AtlasDefinitionDialog.png",
+      "ours": "ours/Builder__AtlasDefinitionDialog.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/BasicPropsInTransPanel.xml",
+      "pkg": "Builder",
+      "name": "BasicPropsInTransPanel.xml",
+      "file": "assets/Builder/inspectors/BasicPropsInTransPanel.xml",
+      "size": [
+        270,
+        211
+      ],
+      "buckets": [
+        "loader"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 13,
+        "graphs": 0,
+        "components": 27,
+        "lists": 0,
+        "loaders": 1,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 0,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 42,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__BasicPropsInTransPanel.png",
+      "ours": "ours/Builder__BasicPropsInTransPanel.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/BasicPropsPanel.xml",
+      "pkg": "Builder",
+      "name": "BasicPropsPanel.xml",
+      "file": "assets/Builder/inspectors/BasicPropsPanel.xml",
+      "size": [
+        270,
+        261
+      ],
+      "buckets": [
+        "fill"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 10,
+        "graphs": 0,
+        "components": 51,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 1,
+        "nineGridImages": 0,
+        "depth": 2,
+        "displayChildren": 68,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__BasicPropsPanel.png",
+      "ours": "ours/Builder__BasicPropsPanel.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/ButtonPropsPanel.xml",
+      "pkg": "Builder",
+      "name": "ButtonPropsPanel.xml",
+      "file": "assets/Builder/inspectors/extention/ButtonPropsPanel.xml",
+      "size": [
+        270,
+        282
+      ],
+      "buckets": [
+        "fill"
+      ],
+      "features": {
+        "images": 1,
+        "texts": 9,
+        "graphs": 0,
+        "components": 17,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 0,
+        "nineGridImages": 0,
+        "depth": 2,
+        "displayChildren": 28,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__ButtonPropsPanel.png",
+      "ours": "ours/Builder__ButtonPropsPanel.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/ButtonPropsPanel2.xml",
+      "pkg": "Builder",
+      "name": "ButtonPropsPanel2.xml",
+      "file": "assets/Builder/inspectors/extention/ButtonPropsPanel2.xml",
+      "size": [
+        270,
+        143
+      ],
+      "buckets": [
+        "nested"
+      ],
+      "features": {
+        "images": 1,
+        "texts": 3,
+        "graphs": 0,
+        "components": 9,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 0,
+        "nineGridImages": 0,
+        "depth": 3,
+        "displayChildren": 14,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__ButtonPropsPanel2.png",
+      "ours": "ours/Builder__ButtonPropsPanel2.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/CanvasSettingsPanel.xml",
+      "pkg": "Builder",
+      "name": "CanvasSettingsPanel.xml",
+      "file": "assets/Builder/CanvasSettingsPanel.xml",
+      "size": [
+        342,
+        203
+      ],
+      "buckets": [
+        "fill"
+      ],
+      "features": {
+        "images": 1,
+        "texts": 4,
+        "graphs": 0,
+        "components": 16,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 0,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 23,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__CanvasSettingsPanel.png",
+      "ours": "ours/Builder__CanvasSettingsPanel.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/ChildObjectInput.xml",
+      "pkg": "Builder",
+      "name": "ChildObjectInput.xml",
+      "file": "assets/Builder/basic/ChildObjectInput.xml",
+      "size": [
+        170,
+        21
+      ],
+      "buckets": [
+        "loader"
+      ],
+      "features": {
+        "images": 1,
+        "texts": 2,
+        "graphs": 0,
+        "components": 2,
+        "lists": 0,
+        "loaders": 1,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 2,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 15,
+        "extention": "Label",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__ChildObjectInput.png",
+      "ours": "ours/Builder__ChildObjectInput.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/ChoosePackageDialog.xml",
+      "pkg": "Builder",
+      "name": "ChoosePackageDialog.xml",
+      "file": "assets/Builder/dialogs/ChoosePackageDialog.xml",
+      "size": [
+        655,
+        500
+      ],
+      "buckets": [
+        "list"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 0,
+        "graphs": 1,
+        "components": 14,
+        "lists": 1,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 3,
+        "controllers": 0,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 24,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__ChoosePackageDialog.png",
+      "ours": "ours/Builder__ChoosePackageDialog.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/ComboBoxEditDialog.xml",
+      "pkg": "Builder",
+      "name": "ComboBoxEditDialog.xml",
+      "file": "assets/Builder/dialogs/ComboBoxEditDialog.xml",
+      "size": [
+        462,
+        500
+      ],
+      "buckets": [
+        "list"
+      ],
+      "features": {
+        "images": 3,
+        "texts": 3,
+        "graphs": 1,
+        "components": 18,
+        "lists": 1,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 3,
+        "controllers": 0,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 35,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__ComboBoxEditDialog.png",
+      "ours": "ours/Builder__ComboBoxEditDialog.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/ComboBoxPropsPanel.xml",
+      "pkg": "Builder",
+      "name": "ComboBoxPropsPanel.xml",
+      "file": "assets/Builder/inspectors/extention/ComboBoxPropsPanel.xml",
+      "size": [
+        270,
+        269
+      ],
+      "buckets": [
+        "fill"
+      ],
+      "features": {
+        "images": 1,
+        "texts": 6,
+        "graphs": 0,
+        "components": 14,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 3,
+        "controllers": 0,
+        "nineGridImages": 0,
+        "depth": 2,
+        "displayChildren": 25,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__ComboBoxPropsPanel.png",
+      "ours": "ours/Builder__ComboBoxPropsPanel.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/ComboBoxPropsPanel2.xml",
+      "pkg": "Builder",
+      "name": "ComboBoxPropsPanel2.xml",
+      "file": "assets/Builder/inspectors/extention/ComboBoxPropsPanel2.xml",
+      "size": [
+        270,
+        71
+      ],
+      "buckets": [
+        "nested"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 1,
+        "graphs": 0,
+        "components": 2,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 0,
+        "nineGridImages": 0,
+        "depth": 3,
+        "displayChildren": 4,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__ComboBoxPropsPanel2.png",
+      "ours": "ours/Builder__ComboBoxPropsPanel2.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/ComPropertyEdit_item.xml",
+      "pkg": "Builder",
+      "name": "ComPropertyEdit_item.xml",
+      "file": "assets/Builder/dialogs/ComPropertyEdit_item.xml",
+      "size": [
+        432,
+        21
+      ],
+      "buckets": [
+        "controller"
+      ],
+      "features": {
+        "images": 2,
+        "texts": 0,
+        "graphs": 3,
+        "components": 6,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 2,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 17,
+        "extention": "Button",
+        "exported": false,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__ComPropertyEdit_item.png",
+      "ours": "ours/Builder__ComPropertyEdit_item.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/ComPropertyEditDialog.xml",
+      "pkg": "Builder",
+      "name": "ComPropertyEditDialog.xml",
+      "file": "assets/Builder/dialogs/ComPropertyEditDialog.xml",
+      "size": [
+        462,
+        414
+      ],
+      "buckets": [
+        "list"
+      ],
+      "features": {
+        "images": 3,
+        "texts": 3,
+        "graphs": 1,
+        "components": 17,
+        "lists": 1,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 3,
+        "controllers": 0,
+        "nineGridImages": 0,
+        "depth": 2,
+        "displayChildren": 34,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__ComPropertyEditDialog.png",
+      "ours": "ours/Builder__ComPropertyEditDialog.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/ComPropertyInput.xml",
+      "pkg": "Builder",
+      "name": "ComPropertyInput.xml",
+      "file": "assets/Builder/basic/ComPropertyInput.xml",
+      "size": [
+        270,
+        20
+      ],
+      "buckets": [
+        "controller"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 0,
+        "graphs": 1,
+        "components": 6,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 2,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 15,
+        "extention": "Label",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__ComPropertyInput.png",
+      "ours": "ours/Builder__ComPropertyInput.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/ComPropsPanel.xml",
+      "pkg": "Builder",
+      "name": "ComPropsPanel.xml",
+      "file": "assets/Builder/inspectors/ComPropsPanel.xml",
+      "size": [
+        270,
+        362
+      ],
+      "buckets": [
+        "fill"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 12,
+        "graphs": 0,
+        "components": 43,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 0,
+        "nineGridImages": 0,
+        "depth": 2,
+        "displayChildren": 56,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__ComPropsPanel.png",
+      "ours": "ours/Builder__ComPropsPanel.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/ConsoleView_item.xml",
+      "pkg": "Builder",
+      "name": "ConsoleView_item.xml",
+      "file": "assets/Builder/ConsoleView_item.xml",
+      "size": [
+        400,
+        22
+      ],
+      "buckets": [
+        "loader"
+      ],
+      "features": {
+        "images": 1,
+        "texts": 0,
+        "graphs": 1,
+        "components": 0,
+        "lists": 0,
+        "loaders": 1,
+        "richtexts": 1,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 3,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 11,
+        "extention": "Button",
+        "exported": false,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__ConsoleView_item.png",
+      "ours": "ours/Builder__ConsoleView_item.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/ControllerEdit_ActionItem.xml",
+      "pkg": "Builder",
+      "name": "ControllerEdit_ActionItem.xml",
+      "file": "assets/Builder/dialogs/ControllerEdit_ActionItem.xml",
+      "size": [
+        396,
+        69
+      ],
+      "buckets": [
+        "controller"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 3,
+        "graphs": 3,
+        "components": 6,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 2,
+        "nineGridImages": 0,
+        "depth": 2,
+        "displayChildren": 23,
+        "extention": "Button",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__ControllerEdit_ActionItem.png",
+      "ours": "ours/Builder__ControllerEdit_ActionItem.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/ControllerEditDialog.xml",
+      "pkg": "Builder",
+      "name": "ControllerEditDialog.xml",
+      "file": "assets/Builder/dialogs/ControllerEditDialog.xml",
+      "size": [
+        827,
+        532
+      ],
+      "buckets": [
+        "list"
+      ],
+      "features": {
+        "images": 1,
+        "texts": 8,
+        "graphs": 4,
+        "components": 40,
+        "lists": 2,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 13,
+        "controllers": 1,
+        "nineGridImages": 0,
+        "depth": 2,
+        "displayChildren": 79,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__ControllerEditDialog.png",
+      "ours": "ours/Builder__ControllerEditDialog.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/ControllerItem.xml",
+      "pkg": "Builder",
+      "name": "ControllerItem.xml",
+      "file": "assets/Builder/controller/ControllerItem.xml",
+      "size": [
+        45,
+        25
+      ],
+      "buckets": [
+        "pure-text"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 1,
+        "graphs": 2,
+        "components": 0,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 1,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 9,
+        "extention": "Button",
+        "exported": true,
+        "pureImage": false,
+        "pureText": true
+      },
+      "ref": "ref/Builder__ControllerItem.png",
+      "ours": "ours/Builder__ControllerItem.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/ControllerNameItem.xml",
+      "pkg": "Builder",
+      "name": "ControllerNameItem.xml",
+      "file": "assets/Builder/controller/ControllerNameItem.xml",
+      "size": [
+        38,
+        23
+      ],
+      "buckets": [
+        "loader"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 1,
+        "graphs": 1,
+        "components": 0,
+        "lists": 0,
+        "loaders": 1,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 1,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 6,
+        "extention": "Button",
+        "exported": false,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__ControllerNameItem.png",
+      "ours": "ours/Builder__ControllerNameItem.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/CreateButtonDialog.xml",
+      "pkg": "Builder",
+      "name": "CreateButtonDialog.xml",
+      "file": "assets/Builder/dialogs/CreateButtonDialog.xml",
+      "size": [
+        407,
+        408
+      ],
+      "buckets": [
+        "fill"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 9,
+        "graphs": 1,
+        "components": 26,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 1,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 41,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__CreateButtonDialog.png",
+      "ours": "ours/Builder__CreateButtonDialog.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/CreateComboBoxDialog.xml",
+      "pkg": "Builder",
+      "name": "CreateComboBoxDialog.xml",
+      "file": "assets/Builder/dialogs/CreateComboBoxDialog.xml",
+      "size": [
+        608,
+        407
+      ],
+      "buckets": [
+        "fill"
+      ],
+      "features": {
+        "images": 2,
+        "texts": 17,
+        "graphs": 1,
+        "components": 23,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 1,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 59,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__CreateComboBoxDialog.png",
+      "ours": "ours/Builder__CreateComboBoxDialog.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/CreatePopupMenuDialog.xml",
+      "pkg": "Builder",
+      "name": "CreatePopupMenuDialog.xml",
+      "file": "assets/Builder/dialogs/CreatePopupMenuDialog.xml",
+      "size": [
+        608,
+        407
+      ],
+      "buckets": [
+        "fill"
+      ],
+      "features": {
+        "images": 2,
+        "texts": 9,
+        "graphs": 1,
+        "components": 15,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 0,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 31,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__CreatePopupMenuDialog.png",
+      "ours": "ours/Builder__CreatePopupMenuDialog.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/CreateProgressBarDialog.xml",
+      "pkg": "Builder",
+      "name": "CreateProgressBarDialog.xml",
+      "file": "assets/Builder/dialogs/CreateProgressBarDialog.xml",
+      "size": [
+        608,
+        407
+      ],
+      "buckets": [
+        "fill"
+      ],
+      "features": {
+        "images": 2,
+        "texts": 6,
+        "graphs": 1,
+        "components": 16,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 0,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 27,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__CreateProgressBarDialog.png",
+      "ours": "ours/Builder__CreateProgressBarDialog.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/CreateScrollBarDialog.xml",
+      "pkg": "Builder",
+      "name": "CreateScrollBarDialog.xml",
+      "file": "assets/Builder/dialogs/CreateScrollBarDialog.xml",
+      "size": [
+        608,
+        415
+      ],
+      "buckets": [
+        "controller"
+      ],
+      "features": {
+        "images": 2,
+        "texts": 23,
+        "graphs": 1,
+        "components": 33,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 2,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 78,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__CreateScrollBarDialog.png",
+      "ours": "ours/Builder__CreateScrollBarDialog.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/CreateSliderDialog.xml",
+      "pkg": "Builder",
+      "name": "CreateSliderDialog.xml",
+      "file": "assets/Builder/dialogs/CreateSliderDialog.xml",
+      "size": [
+        608,
+        407
+      ],
+      "buckets": [
+        "controller"
+      ],
+      "features": {
+        "images": 2,
+        "texts": 14,
+        "graphs": 1,
+        "components": 26,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 2,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 57,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__CreateSliderDialog.png",
+      "ours": "ours/Builder__CreateSliderDialog.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/CurveEditDialog.xml",
+      "pkg": "Builder",
+      "name": "CurveEditDialog.xml",
+      "file": "assets/Builder/dialogs/CurveEditDialog.xml",
+      "size": [
+        662,
+        660
+      ],
+      "buckets": [
+        "fill"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 1,
+        "graphs": 1,
+        "components": 21,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 0,
+        "nineGridImages": 0,
+        "depth": 2,
+        "displayChildren": 26,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__CurveEditDialog.png",
+      "ours": "ours/Builder__CurveEditDialog.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/CurveGraph.xml",
+      "pkg": "Builder",
+      "name": "CurveGraph.xml",
+      "file": "assets/Builder/dialogs/CurveGraph.xml",
+      "size": [
+        1200,
+        1200
+      ],
+      "buckets": [
+        "pure-text"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 2,
+        "graphs": 7,
+        "components": 0,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 0,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 10,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": true
+      },
+      "ref": "ref/Builder__CurveGraph.png",
+      "ours": "ours/Builder__CurveGraph.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/DocumentView.xml",
+      "pkg": "Builder",
+      "name": "DocumentView.xml",
+      "file": "assets/Builder/DocumentView.xml",
+      "size": [
+        710,
+        681
+      ],
+      "buckets": [
+        "list"
+      ],
+      "features": {
+        "images": 1,
+        "texts": 0,
+        "graphs": 6,
+        "components": 10,
+        "lists": 1,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 3,
+        "controllers": 2,
+        "nineGridImages": 0,
+        "depth": 2,
+        "displayChildren": 37,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__DocumentView.png",
+      "ours": "ours/Builder__DocumentView.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/EditingTransitionBar.xml",
+      "pkg": "Builder",
+      "name": "EditingTransitionBar.xml",
+      "file": "assets/Builder/EditingTransitionBar.xml",
+      "size": [
+        79,
+        27
+      ],
+      "buckets": [
+        "pure-text"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 2,
+        "graphs": 2,
+        "components": 0,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 0,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 8,
+        "extention": "Label",
+        "exported": false,
+        "pureImage": false,
+        "pureText": true
+      },
+      "ref": "ref/Builder__EditingTransitionBar.png",
+      "ours": "ours/Builder__EditingTransitionBar.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/EditingVerticesBar.xml",
+      "pkg": "Builder",
+      "name": "EditingVerticesBar.xml",
+      "file": "assets/Builder/EditingVerticesBar.xml",
+      "size": [
+        221,
+        27
+      ],
+      "buckets": [
+        "pure-text"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 1,
+        "graphs": 1,
+        "components": 0,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 0,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 4,
+        "extention": "Label",
+        "exported": false,
+        "pureImage": false,
+        "pureText": true
+      },
+      "ref": "ref/Builder__EditingVerticesBar.png",
+      "ours": "ours/Builder__EditingVerticesBar.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/FindDuplicateResourceDialog.xml",
+      "pkg": "Builder",
+      "name": "FindDuplicateResourceDialog.xml",
+      "file": "assets/Builder/dialogs/FindDuplicateResourceDialog.xml",
+      "size": [
+        508,
+        638
+      ],
+      "buckets": [
+        "list"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 1,
+        "graphs": 2,
+        "components": 18,
+        "lists": 2,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 1,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 30,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__FindDuplicateResourceDialog.png",
+      "ours": "ours/Builder__FindDuplicateResourceDialog.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/FontEditDialog.xml",
+      "pkg": "Builder",
+      "name": "FontEditDialog.xml",
+      "file": "assets/Builder/dialogs/FontEditDialog.xml",
+      "size": [
+        650,
+        522
+      ],
+      "buckets": [
+        "list"
+      ],
+      "features": {
+        "images": 5,
+        "texts": 9,
+        "graphs": 2,
+        "components": 21,
+        "lists": 1,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 3,
+        "controllers": 1,
+        "nineGridImages": 0,
+        "depth": 2,
+        "displayChildren": 52,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__FontEditDialog.png",
+      "ours": "ours/Builder__FontEditDialog.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/FontList_item.xml",
+      "pkg": "Builder",
+      "name": "FontList_item.xml",
+      "file": "assets/Builder/dialogs/FontList_item.xml",
+      "size": [
+        500,
+        45
+      ],
+      "buckets": [
+        "loader"
+      ],
+      "features": {
+        "images": 2,
+        "texts": 2,
+        "graphs": 2,
+        "components": 0,
+        "lists": 0,
+        "loaders": 1,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 1,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 14,
+        "extention": "Button",
+        "exported": false,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__FontList_item.png",
+      "ours": "ours/Builder__FontList_item.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/FrameValuePropsPanel.xml",
+      "pkg": "Builder",
+      "name": "FrameValuePropsPanel.xml",
+      "file": "assets/Builder/inspectors/FrameValuePropsPanel.xml",
+      "size": [
+        270,
+        146
+      ],
+      "buckets": [
+        "controller"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 25,
+        "graphs": 0,
+        "components": 71,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 4,
+        "nineGridImages": 0,
+        "depth": 2,
+        "displayChildren": 137,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__FrameValuePropsPanel.png",
+      "ours": "ours/Builder__FrameValuePropsPanel.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/GearPropsItem.xml",
+      "pkg": "Builder",
+      "name": "GearPropsItem.xml",
+      "file": "assets/Builder/inspectors/GearPropsItem.xml",
+      "size": [
+        270,
+        30
+      ],
+      "buckets": [
+        "loader"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 0,
+        "graphs": 0,
+        "components": 9,
+        "lists": 0,
+        "loaders": 1,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 1,
+        "nineGridImages": 0,
+        "depth": 2,
+        "displayChildren": 15,
+        "extention": "Label",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__GearPropsItem.png",
+      "ours": "ours/Builder__GearPropsItem.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/GearPropsItem2.xml",
+      "pkg": "Builder",
+      "name": "GearPropsItem2.xml",
+      "file": "assets/Builder/inspectors/GearPropsItem2.xml",
+      "size": [
+        270,
+        30
+      ],
+      "buckets": [
+        "loader"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 0,
+        "graphs": 0,
+        "components": 6,
+        "lists": 0,
+        "loaders": 1,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 1,
+        "nineGridImages": 0,
+        "depth": 2,
+        "displayChildren": 14,
+        "extention": "Label",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__GearPropsItem2.png",
+      "ours": "ours/Builder__GearPropsItem2.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/GraphPropsPanel.xml",
+      "pkg": "Builder",
+      "name": "GraphPropsPanel.xml",
+      "file": "assets/Builder/inspectors/GraphPropsPanel.xml",
+      "size": [
+        270,
+        114
+      ],
+      "buckets": [
+        "controller"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 8,
+        "graphs": 1,
+        "components": 20,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 2,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 45,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__GraphPropsPanel.png",
+      "ours": "ours/Builder__GraphPropsPanel.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/GroupPropsPanel.xml",
+      "pkg": "Builder",
+      "name": "GroupPropsPanel.xml",
+      "file": "assets/Builder/inspectors/GroupPropsPanel.xml",
+      "size": [
+        270,
+        159
+      ],
+      "buckets": [
+        "controller"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 7,
+        "graphs": 1,
+        "components": 31,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 3,
+        "controllers": 3,
+        "nineGridImages": 0,
+        "depth": 2,
+        "displayChildren": 53,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__GroupPropsPanel.png",
+      "ours": "ours/Builder__GroupPropsPanel.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/HierarchyView_item.xml",
+      "pkg": "Builder",
+      "name": "HierarchyView_item.xml",
+      "file": "assets/Builder/HierarchyView_item.xml",
+      "size": [
+        187,
+        23
+      ],
+      "buckets": [
+        "loader"
+      ],
+      "features": {
+        "images": 3,
+        "texts": 2,
+        "graphs": 4,
+        "components": 6,
+        "lists": 0,
+        "loaders": 1,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 4,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 37,
+        "extention": "Button",
+        "exported": false,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__HierarchyView_item.png",
+      "ours": "ours/Builder__HierarchyView_item.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/HierarchyView.xml",
+      "pkg": "Builder",
+      "name": "HierarchyView.xml",
+      "file": "assets/Builder/HierarchyView.xml",
+      "size": [
+        280,
+        200
+      ],
+      "buckets": [
+        "list"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 0,
+        "graphs": 4,
+        "components": 15,
+        "lists": 1,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 2,
+        "controllers": 0,
+        "nineGridImages": 0,
+        "depth": 2,
+        "displayChildren": 28,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__HierarchyView.png",
+      "ours": "ours/Builder__HierarchyView.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/Hotkey_item.xml",
+      "pkg": "Builder",
+      "name": "Hotkey_item.xml",
+      "file": "assets/Builder/dialogs/Hotkey_item.xml",
+      "size": [
+        410,
+        21
+      ],
+      "buckets": [
+        "richtext"
+      ],
+      "features": {
+        "images": 2,
+        "texts": 1,
+        "graphs": 2,
+        "components": 0,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 1,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 1,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 12,
+        "extention": "Button",
+        "exported": false,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__Hotkey_item.png",
+      "ours": "ours/Builder__Hotkey_item.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/ImageEditDialog.xml",
+      "pkg": "Builder",
+      "name": "ImageEditDialog.xml",
+      "file": "assets/Builder/dialogs/ImageEditDialog.xml",
+      "size": [
+        784,
+        507
+      ],
+      "buckets": [
+        "controller"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 11,
+        "graphs": 11,
+        "components": 58,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 3,
+        "controllers": 6,
+        "nineGridImages": 0,
+        "depth": 2,
+        "displayChildren": 103,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__ImageEditDialog.png",
+      "ours": "ours/Builder__ImageEditDialog.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/ImportPackageDialog.xml",
+      "pkg": "Builder",
+      "name": "ImportPackageDialog.xml",
+      "file": "assets/Builder/dialogs/ImportPackageDialog.xml",
+      "size": [
+        432,
+        507
+      ],
+      "buckets": [
+        "list"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 0,
+        "graphs": 1,
+        "components": 14,
+        "lists": 1,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 1,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 23,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__ImportPackageDialog.png",
+      "ours": "ours/Builder__ImportPackageDialog.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/InfoButton.xml",
+      "pkg": "Builder",
+      "name": "InfoButton.xml",
+      "file": "assets/Builder/basic/InfoButton.xml",
+      "size": [
+        16,
+        16
+      ],
+      "buckets": [
+        "pure-image"
+      ],
+      "features": {
+        "images": 1,
+        "texts": 0,
+        "graphs": 0,
+        "components": 0,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 1,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 3,
+        "extention": "Button",
+        "exported": false,
+        "pureImage": true,
+        "pureText": false
+      },
+      "ref": "ref/Builder__InfoButton.png",
+      "ours": "ours/Builder__InfoButton.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/InfoPropsPanel.xml",
+      "pkg": "Builder",
+      "name": "InfoPropsPanel.xml",
+      "file": "assets/Builder/inspectors/InfoPropsPanel.xml",
+      "size": [
+        270,
+        26
+      ],
+      "buckets": [
+        "loader"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 0,
+        "graphs": 1,
+        "components": 2,
+        "lists": 0,
+        "loaders": 1,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 0,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 5,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__InfoPropsPanel.png",
+      "ours": "ours/Builder__InfoPropsPanel.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/LabelPropsPanel2.xml",
+      "pkg": "Builder",
+      "name": "LabelPropsPanel2.xml",
+      "file": "assets/Builder/inspectors/extention/LabelPropsPanel2.xml",
+      "size": [
+        270,
+        39
+      ],
+      "buckets": [
+        "nested"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 0,
+        "graphs": 0,
+        "components": 1,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 0,
+        "nineGridImages": 0,
+        "depth": 3,
+        "displayChildren": 2,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__LabelPropsPanel2.png",
+      "ours": "ours/Builder__LabelPropsPanel2.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/LibraryView.xml",
+      "pkg": "Builder",
+      "name": "LibraryView.xml",
+      "file": "assets/Builder/LibraryView.xml",
+      "size": [
+        283,
+        580
+      ],
+      "buckets": [
+        "list"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 0,
+        "graphs": 1,
+        "components": 14,
+        "lists": 2,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 21,
+        "controllers": 0,
+        "nineGridImages": 0,
+        "depth": 2,
+        "displayChildren": 48,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__LibraryView.png",
+      "ours": "ours/Builder__LibraryView.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/ListItemsEditDialog.xml",
+      "pkg": "Builder",
+      "name": "ListItemsEditDialog.xml",
+      "file": "assets/Builder/dialogs/ListItemsEditDialog.xml",
+      "size": [
+        688,
+        500
+      ],
+      "buckets": [
+        "list"
+      ],
+      "features": {
+        "images": 6,
+        "texts": 6,
+        "graphs": 1,
+        "components": 20,
+        "lists": 1,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 2,
+        "controllers": 0,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 44,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__ListItemsEditDialog.png",
+      "ours": "ours/Builder__ListItemsEditDialog.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/ListPropsPanel.xml",
+      "pkg": "Builder",
+      "name": "ListPropsPanel.xml",
+      "file": "assets/Builder/inspectors/ListPropsPanel.xml",
+      "size": [
+        270,
+        353
+      ],
+      "buckets": [
+        "controller"
+      ],
+      "features": {
+        "images": 1,
+        "texts": 14,
+        "graphs": 0,
+        "components": 44,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 3,
+        "nineGridImages": 0,
+        "depth": 2,
+        "displayChildren": 62,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__ListPropsPanel.png",
+      "ours": "ours/Builder__ListPropsPanel.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/Loader3DPropsPanel.xml",
+      "pkg": "Builder",
+      "name": "Loader3DPropsPanel.xml",
+      "file": "assets/Builder/inspectors/Loader3DPropsPanel.xml",
+      "size": [
+        270,
+        252
+      ],
+      "buckets": [
+        "controller"
+      ],
+      "features": {
+        "images": 1,
+        "texts": 7,
+        "graphs": 0,
+        "components": 31,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 2,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 41,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__Loader3DPropsPanel.png",
+      "ours": "ours/Builder__Loader3DPropsPanel.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/LoaderPropsPanel.xml",
+      "pkg": "Builder",
+      "name": "LoaderPropsPanel.xml",
+      "file": "assets/Builder/inspectors/LoaderPropsPanel.xml",
+      "size": [
+        270,
+        291
+      ],
+      "buckets": [
+        "controller"
+      ],
+      "features": {
+        "images": 1,
+        "texts": 8,
+        "graphs": 0,
+        "components": 32,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 2,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 43,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__LoaderPropsPanel.png",
+      "ours": "ours/Builder__LoaderPropsPanel.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/MainView.xml",
+      "pkg": "Builder",
+      "name": "MainView.xml",
+      "file": "assets/Builder/MainView.xml",
+      "size": [
+        1200,
+        800
+      ],
+      "buckets": [
+        "controller"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 0,
+        "graphs": 1,
+        "components": 6,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 4,
+        "controllers": 2,
+        "nineGridImages": 0,
+        "depth": 2,
+        "displayChildren": 22,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__MainView.png",
+      "ours": "ours/Builder__MainView.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/MovieClipEditDialog.xml",
+      "pkg": "Builder",
+      "name": "MovieClipEditDialog.xml",
+      "file": "assets/Builder/dialogs/MovieClipEditDialog.xml",
+      "size": [
+        770,
+        506
+      ],
+      "buckets": [
+        "fill"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 7,
+        "graphs": 1,
+        "components": 34,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 3,
+        "controllers": 0,
+        "nineGridImages": 0,
+        "depth": 2,
+        "displayChildren": 48,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__MovieClipEditDialog.png",
+      "ours": "ours/Builder__MovieClipEditDialog.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/MultiImageEditDialog.xml",
+      "pkg": "Builder",
+      "name": "MultiImageEditDialog.xml",
+      "file": "assets/Builder/dialogs/MultiImageEditDialog.xml",
+      "size": [
+        345,
+        245
+      ],
+      "buckets": [
+        "controller"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 0,
+        "graphs": 0,
+        "components": 31,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 7,
+        "controllers": 2,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 43,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__MultiImageEditDialog.png",
+      "ours": "ours/Builder__MultiImageEditDialog.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/PackageGroupsEditDialog.xml",
+      "pkg": "Builder",
+      "name": "PackageGroupsEditDialog.xml",
+      "file": "assets/Builder/dialogs/PackageGroupsEditDialog.xml",
+      "size": [
+        750,
+        485
+      ],
+      "buckets": [
+        "list"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 2,
+        "graphs": 2,
+        "components": 22,
+        "lists": 2,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 3,
+        "controllers": 0,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 38,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__PackageGroupsEditDialog.png",
+      "ours": "ours/Builder__PackageGroupsEditDialog.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/PlayButton.xml",
+      "pkg": "Builder",
+      "name": "PlayButton.xml",
+      "file": "assets/Builder/basic/PlayButton.xml",
+      "size": [
+        64,
+        64
+      ],
+      "buckets": [
+        "pure-image"
+      ],
+      "features": {
+        "images": 1,
+        "texts": 0,
+        "graphs": 0,
+        "components": 0,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 0,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 2,
+        "extention": "Button",
+        "exported": false,
+        "pureImage": true,
+        "pureText": false
+      },
+      "ref": "ref/Builder__PlayButton.png",
+      "ours": "ours/Builder__PlayButton.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/PlugInView_item.xml",
+      "pkg": "Builder",
+      "name": "PlugInView_item.xml",
+      "file": "assets/Builder/PlugInView_item.xml",
+      "size": [
+        600,
+        73
+      ],
+      "buckets": [
+        "loader"
+      ],
+      "features": {
+        "images": 1,
+        "texts": 3,
+        "graphs": 0,
+        "components": 0,
+        "lists": 0,
+        "loaders": 1,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 1,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 12,
+        "extention": "Button",
+        "exported": false,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__PlugInView_item.png",
+      "ours": "ours/Builder__PlugInView_item.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/PreferencesDialog.xml",
+      "pkg": "Builder",
+      "name": "PreferencesDialog.xml",
+      "file": "assets/Builder/dialogs/PreferencesDialog.xml",
+      "size": [
+        587,
+        465
+      ],
+      "buckets": [
+        "list"
+      ],
+      "features": {
+        "images": 4,
+        "texts": 8,
+        "graphs": 2,
+        "components": 18,
+        "lists": 2,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 10,
+        "controllers": 1,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 55,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__PreferencesDialog.png",
+      "ours": "ours/Builder__PreferencesDialog.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/ProgressBarPropsPanel2.xml",
+      "pkg": "Builder",
+      "name": "ProgressBarPropsPanel2.xml",
+      "file": "assets/Builder/inspectors/extention/ProgressBarPropsPanel2.xml",
+      "size": [
+        270,
+        92
+      ],
+      "buckets": [
+        "nested"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 1,
+        "graphs": 0,
+        "components": 5,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 0,
+        "nineGridImages": 0,
+        "depth": 3,
+        "displayChildren": 7,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__ProgressBarPropsPanel2.png",
+      "ours": "ours/Builder__ProgressBarPropsPanel2.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/ProjectSettings_adaptation.xml",
+      "pkg": "Builder",
+      "name": "ProjectSettings_adaptation.xml",
+      "file": "assets/Builder/dialogs/ProjectSettings_adaptation.xml",
+      "size": [
+        440,
+        420
+      ],
+      "buckets": [
+        "list"
+      ],
+      "features": {
+        "images": 4,
+        "texts": 7,
+        "graphs": 1,
+        "components": 16,
+        "lists": 1,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 8,
+        "controllers": 1,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 40,
+        "extention": "",
+        "exported": false,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__ProjectSettings_adaptation.png",
+      "ours": "ours/Builder__ProjectSettings_adaptation.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/ProjectSettings_common.xml",
+      "pkg": "Builder",
+      "name": "ProjectSettings_common.xml",
+      "file": "assets/Builder/dialogs/ProjectSettings_common.xml",
+      "size": [
+        440,
+        420
+      ],
+      "buckets": [
+        "fill"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 9,
+        "graphs": 0,
+        "components": 14,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 3,
+        "controllers": 0,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 27,
+        "extention": "",
+        "exported": false,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__ProjectSettings_common.png",
+      "ours": "ours/Builder__ProjectSettings_common.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/ProjectSettingsDialog.xml",
+      "pkg": "Builder",
+      "name": "ProjectSettingsDialog.xml",
+      "file": "assets/Builder/dialogs/ProjectSettingsDialog.xml",
+      "size": [
+        600,
+        500
+      ],
+      "buckets": [
+        "list"
+      ],
+      "features": {
+        "images": 2,
+        "texts": 0,
+        "graphs": 1,
+        "components": 15,
+        "lists": 1,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 7,
+        "controllers": 1,
+        "nineGridImages": 0,
+        "depth": 2,
+        "displayChildren": 38,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__ProjectSettingsDialog.png",
+      "ours": "ours/Builder__ProjectSettingsDialog.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/PromptDialog.xml",
+      "pkg": "Builder",
+      "name": "PromptDialog.xml",
+      "file": "assets/Builder/dialogs/PromptDialog.xml",
+      "size": [
+        400,
+        80
+      ],
+      "buckets": [
+        "pure-text"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 1,
+        "graphs": 1,
+        "components": 0,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 0,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 4,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": true
+      },
+      "ref": "ref/Builder__PromptDialog.png",
+      "ours": "ours/Builder__PromptDialog.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/PublishDialog.xml",
+      "pkg": "Builder",
+      "name": "PublishDialog.xml",
+      "file": "assets/Builder/dialogs/PublishDialog.xml",
+      "size": [
+        750,
+        521
+      ],
+      "buckets": [
+        "list"
+      ],
+      "features": {
+        "images": 3,
+        "texts": 0,
+        "graphs": 1,
+        "components": 16,
+        "lists": 1,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 3,
+        "controllers": 1,
+        "nineGridImages": 0,
+        "depth": 3,
+        "displayChildren": 30,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__PublishDialog.png",
+      "ours": "ours/Builder__PublishDialog.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/PublishGlobalSettings.xml",
+      "pkg": "Builder",
+      "name": "PublishGlobalSettings.xml",
+      "file": "assets/Builder/dialogs/PublishGlobalSettings.xml",
+      "size": [
+        538,
+        433
+      ],
+      "buckets": [
+        "controller"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 15,
+        "graphs": 0,
+        "components": 59,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 13,
+        "controllers": 2,
+        "nineGridImages": 0,
+        "depth": 2,
+        "displayChildren": 99,
+        "extention": "",
+        "exported": false,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__PublishGlobalSettings.png",
+      "ours": "ours/Builder__PublishGlobalSettings.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/PublishPackageSettings.xml",
+      "pkg": "Builder",
+      "name": "PublishPackageSettings.xml",
+      "file": "assets/Builder/dialogs/PublishPackageSettings.xml",
+      "size": [
+        538,
+        433
+      ],
+      "buckets": [
+        "list"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 8,
+        "graphs": 1,
+        "components": 46,
+        "lists": 1,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 9,
+        "controllers": 4,
+        "nineGridImages": 0,
+        "depth": 2,
+        "displayChildren": 87,
+        "extention": "",
+        "exported": false,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__PublishPackageSettings.png",
+      "ours": "ours/Builder__PublishPackageSettings.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/RecentItem.xml",
+      "pkg": "Builder",
+      "name": "RecentItem.xml",
+      "file": "assets/Builder/RecentItem.xml",
+      "size": [
+        600,
+        30
+      ],
+      "buckets": [
+        "richtext"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 1,
+        "graphs": 0,
+        "components": 2,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 1,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 1,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 8,
+        "extention": "Button",
+        "exported": false,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__RecentItem.png",
+      "ours": "ours/Builder__RecentItem.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/ReferenceView.xml",
+      "pkg": "Builder",
+      "name": "ReferenceView.xml",
+      "file": "assets/Builder/ReferenceView.xml",
+      "size": [
+        283,
+        580
+      ],
+      "buckets": [
+        "list"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 1,
+        "graphs": 1,
+        "components": 12,
+        "lists": 1,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 2,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 25,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__ReferenceView.png",
+      "ours": "ours/Builder__ReferenceView.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/RefreshButton.xml",
+      "pkg": "Builder",
+      "name": "RefreshButton.xml",
+      "file": "assets/Builder/basic/RefreshButton.xml",
+      "size": [
+        22,
+        22
+      ],
+      "buckets": [
+        "loader"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 0,
+        "graphs": 2,
+        "components": 0,
+        "lists": 0,
+        "loaders": 1,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 1,
+        "controllers": 2,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 10,
+        "extention": "Button",
+        "exported": false,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__RefreshButton.png",
+      "ours": "ours/Builder__RefreshButton.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/RelationPercent.xml",
+      "pkg": "Builder",
+      "name": "RelationPercent.xml",
+      "file": "assets/Builder/inspectors/RelationPercent.xml",
+      "size": [
+        21,
+        24
+      ],
+      "buckets": [
+        "pure-text"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 1,
+        "graphs": 1,
+        "components": 0,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 1,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 7,
+        "extention": "Button",
+        "exported": false,
+        "pureImage": false,
+        "pureText": true
+      },
+      "ref": "ref/Builder__RelationPercent.png",
+      "ours": "ours/Builder__RelationPercent.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/RelationPropsItem.xml",
+      "pkg": "Builder",
+      "name": "RelationPropsItem.xml",
+      "file": "assets/Builder/inspectors/RelationPropsItem.xml",
+      "size": [
+        270,
+        55
+      ],
+      "buckets": [
+        "loader"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 1,
+        "graphs": 0,
+        "components": 8,
+        "lists": 0,
+        "loaders": 1,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 2,
+        "nineGridImages": 0,
+        "depth": 2,
+        "displayChildren": 16,
+        "extention": "Label",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__RelationPropsItem.png",
+      "ours": "ours/Builder__RelationPropsItem.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/RelationTypePopup.xml",
+      "pkg": "Builder",
+      "name": "RelationTypePopup.xml",
+      "file": "assets/Builder/inspectors/RelationTypePopup.xml",
+      "size": [
+        330,
+        333
+      ],
+      "buckets": [
+        "nested"
+      ],
+      "features": {
+        "images": 1,
+        "texts": 8,
+        "graphs": 1,
+        "components": 50,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 0,
+        "nineGridImages": 0,
+        "depth": 3,
+        "displayChildren": 62,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__RelationTypePopup.png",
+      "ours": "ours/Builder__RelationTypePopup.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/RelationTypePopup2.xml",
+      "pkg": "Builder",
+      "name": "RelationTypePopup2.xml",
+      "file": "assets/Builder/inspectors/RelationTypePopup2.xml",
+      "size": [
+        330,
+        107
+      ],
+      "buckets": [
+        "nested"
+      ],
+      "features": {
+        "images": 1,
+        "texts": 0,
+        "graphs": 1,
+        "components": 10,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 0,
+        "nineGridImages": 0,
+        "depth": 3,
+        "displayChildren": 14,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__RelationTypePopup2.png",
+      "ours": "ours/Builder__RelationTypePopup2.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/ReplaceObjectDialog.xml",
+      "pkg": "Builder",
+      "name": "ReplaceObjectDialog.xml",
+      "file": "assets/Builder/dialogs/ReplaceObjectDialog.xml",
+      "size": [
+        384,
+        250
+      ],
+      "buckets": [
+        "list"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 2,
+        "graphs": 0,
+        "components": 19,
+        "lists": 1,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 5,
+        "controllers": 1,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 30,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__ReplaceObjectDialog.png",
+      "ours": "ours/Builder__ReplaceObjectDialog.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/ScrollBarPropsPanel2.xml",
+      "pkg": "Builder",
+      "name": "ScrollBarPropsPanel2.xml",
+      "file": "assets/Builder/inspectors/extention/ScrollBarPropsPanel2.xml",
+      "size": [
+        270,
+        66
+      ],
+      "buckets": [
+        "nested"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 0,
+        "graphs": 0,
+        "components": 3,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 0,
+        "nineGridImages": 0,
+        "depth": 3,
+        "displayChildren": 4,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__ScrollBarPropsPanel2.png",
+      "ours": "ours/Builder__ScrollBarPropsPanel2.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/ScrollPropsPanel.xml",
+      "pkg": "Builder",
+      "name": "ScrollPropsPanel.xml",
+      "file": "assets/Builder/inspectors/popup/ScrollPropsPanel.xml",
+      "size": [
+        244,
+        514
+      ],
+      "buckets": [
+        "fill"
+      ],
+      "features": {
+        "images": 1,
+        "texts": 14,
+        "graphs": 0,
+        "components": 32,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 0,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 50,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__ScrollPropsPanel.png",
+      "ours": "ours/Builder__ScrollPropsPanel.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/SelectObjectPanel.xml",
+      "pkg": "Builder",
+      "name": "SelectObjectPanel.xml",
+      "file": "assets/Builder/inspectors/SelectObjectPanel.xml",
+      "size": [
+        270,
+        98
+      ],
+      "buckets": [
+        "loader"
+      ],
+      "features": {
+        "images": 1,
+        "texts": 1,
+        "graphs": 0,
+        "components": 4,
+        "lists": 0,
+        "loaders": 1,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 0,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 8,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__SelectObjectPanel.png",
+      "ours": "ours/Builder__SelectObjectPanel.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/SliderPropsPanel2.xml",
+      "pkg": "Builder",
+      "name": "SliderPropsPanel2.xml",
+      "file": "assets/Builder/inspectors/extention/SliderPropsPanel2.xml",
+      "size": [
+        270,
+        164
+      ],
+      "buckets": [
+        "nested"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 1,
+        "graphs": 0,
+        "components": 9,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 0,
+        "nineGridImages": 0,
+        "depth": 3,
+        "displayChildren": 11,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__SliderPropsPanel2.png",
+      "ours": "ours/Builder__SliderPropsPanel2.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/StartScene.xml",
+      "pkg": "Builder",
+      "name": "StartScene.xml",
+      "file": "assets/Builder/StartScene.xml",
+      "size": [
+        1200,
+        800
+      ],
+      "buckets": [
+        "richtext"
+      ],
+      "features": {
+        "images": 1,
+        "texts": 3,
+        "graphs": 1,
+        "components": 0,
+        "lists": 1,
+        "loaders": 0,
+        "richtexts": 3,
+        "movieclips": 0,
+        "items": 4,
+        "controllers": 0,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 16,
+        "extention": "",
+        "exported": false,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__StartScene.png",
+      "ours": "ours/Builder__StartScene.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/StringsFunctionDialog.xml",
+      "pkg": "Builder",
+      "name": "StringsFunctionDialog.xml",
+      "file": "assets/Builder/dialogs/StringsFunctionDialog.xml",
+      "size": [
+        480,
+        396
+      ],
+      "buckets": [
+        "list"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 3,
+        "graphs": 1,
+        "components": 21,
+        "lists": 1,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 2,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 42,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__StringsFunctionDialog.png",
+      "ours": "ours/Builder__StringsFunctionDialog.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/TestView.xml",
+      "pkg": "Builder",
+      "name": "TestView.xml",
+      "file": "assets/Builder/TestView.xml",
+      "size": [
+        790,
+        400
+      ],
+      "buckets": [
+        "list"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 2,
+        "graphs": 5,
+        "components": 13,
+        "lists": 1,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 8,
+        "controllers": 1,
+        "nineGridImages": 0,
+        "depth": 2,
+        "displayChildren": 40,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__TestView.png",
+      "ours": "ours/Builder__TestView.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/TextEffectProPropsPanel.xml",
+      "pkg": "Builder",
+      "name": "TextEffectProPropsPanel.xml",
+      "file": "assets/Builder/inspectors/TextEffectProPropsPanel.xml",
+      "size": [
+        270,
+        182
+      ],
+      "buckets": [
+        "fill"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 7,
+        "graphs": 0,
+        "components": 18,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 0,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 26,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__TextEffectProPropsPanel.png",
+      "ours": "ours/Builder__TextEffectProPropsPanel.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/TextInputDialog.xml",
+      "pkg": "Builder",
+      "name": "TextInputDialog.xml",
+      "file": "assets/Builder/dialogs/TextInputDialog.xml",
+      "size": [
+        871,
+        453
+      ],
+      "buckets": [
+        "fill"
+      ],
+      "features": {
+        "images": 2,
+        "texts": 3,
+        "graphs": 1,
+        "components": 30,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 1,
+        "nineGridImages": 0,
+        "depth": 2,
+        "displayChildren": 53,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__TextInputDialog.png",
+      "ours": "ours/Builder__TextInputDialog.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/TextPropsPanel.xml",
+      "pkg": "Builder",
+      "name": "TextPropsPanel.xml",
+      "file": "assets/Builder/inspectors/TextPropsPanel.xml",
+      "size": [
+        270,
+        255
+      ],
+      "buckets": [
+        "controller"
+      ],
+      "features": {
+        "images": 2,
+        "texts": 7,
+        "graphs": 0,
+        "components": 42,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 2,
+        "nineGridImages": 0,
+        "depth": 2,
+        "displayChildren": 53,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__TextPropsPanel.png",
+      "ours": "ours/Builder__TextPropsPanel.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/TimelineNameItem.xml",
+      "pkg": "Builder",
+      "name": "TimelineNameItem.xml",
+      "file": "assets/Builder/timeline/TimelineNameItem.xml",
+      "size": [
+        170,
+        20
+      ],
+      "buckets": [
+        "loader"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 2,
+        "graphs": 2,
+        "components": 0,
+        "lists": 0,
+        "loaders": 1,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 1,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 9,
+        "extention": "Button",
+        "exported": false,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__TimelineNameItem.png",
+      "ours": "ours/Builder__TimelineNameItem.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/TimelineView.xml",
+      "pkg": "Builder",
+      "name": "TimelineView.xml",
+      "file": "assets/Builder/timeline/TimelineView.xml",
+      "size": [
+        650,
+        103
+      ],
+      "buckets": [
+        "list"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 7,
+        "graphs": 6,
+        "components": 4,
+        "lists": 3,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 18,
+        "controllers": 1,
+        "nineGridImages": 0,
+        "depth": 3,
+        "displayChildren": 54,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__TimelineView.png",
+      "ours": "ours/Builder__TimelineView.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/Toolbar.xml",
+      "pkg": "Builder",
+      "name": "Toolbar.xml",
+      "file": "assets/Builder/Toolbar.xml",
+      "size": [
+        1192,
+        27
+      ],
+      "buckets": [
+        "fill"
+      ],
+      "features": {
+        "images": 5,
+        "texts": 0,
+        "graphs": 0,
+        "components": 48,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 1,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 57,
+        "extention": "",
+        "exported": false,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__Toolbar.png",
+      "ours": "ours/Builder__Toolbar.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/TransitionListView_item.xml",
+      "pkg": "Builder",
+      "name": "TransitionListView_item.xml",
+      "file": "assets/Builder/TransitionListView_item.xml",
+      "size": [
+        218,
+        25
+      ],
+      "buckets": [
+        "loader"
+      ],
+      "features": {
+        "images": 2,
+        "texts": 0,
+        "graphs": 0,
+        "components": 1,
+        "lists": 0,
+        "loaders": 1,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 1,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 10,
+        "extention": "Button",
+        "exported": false,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__TransitionListView_item.png",
+      "ours": "ours/Builder__TransitionListView_item.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/TransitionPropsPanel.xml",
+      "pkg": "Builder",
+      "name": "TransitionPropsPanel.xml",
+      "file": "assets/Builder/inspectors/TransitionPropsPanel.xml",
+      "size": [
+        270,
+        174
+      ],
+      "buckets": [
+        "fill"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 3,
+        "graphs": 0,
+        "components": 16,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 5,
+        "controllers": 1,
+        "nineGridImages": 0,
+        "depth": 2,
+        "displayChildren": 29,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__TransitionPropsPanel.png",
+      "ours": "ours/Builder__TransitionPropsPanel.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/TTFFontInfoDialog.xml",
+      "pkg": "Builder",
+      "name": "TTFFontInfoDialog.xml",
+      "file": "assets/Builder/dialogs/TTFFontInfoDialog.xml",
+      "size": [
+        417,
+        234
+      ],
+      "buckets": [
+        "fill"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 6,
+        "graphs": 0,
+        "components": 15,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 4,
+        "controllers": 1,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 32,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__TTFFontInfoDialog.png",
+      "ours": "ours/Builder__TTFFontInfoDialog.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/TweenLine.xml",
+      "pkg": "Builder",
+      "name": "TweenLine.xml",
+      "file": "assets/Builder/timeline/TweenLine.xml",
+      "size": [
+        200,
+        20
+      ],
+      "buckets": [
+        "pure-image"
+      ],
+      "features": {
+        "images": 4,
+        "texts": 0,
+        "graphs": 0,
+        "components": 0,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 1,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 9,
+        "extention": "",
+        "exported": true,
+        "pureImage": true,
+        "pureText": false
+      },
+      "ref": "ref/Builder__TweenLine.png",
+      "ours": "ours/Builder__TweenLine.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/ViewGrid.xml",
+      "pkg": "Builder",
+      "name": "ViewGrid.xml",
+      "file": "assets/Builder/basic/ViewGrid.xml",
+      "size": [
+        400,
+        400
+      ],
+      "buckets": [
+        "list"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 0,
+        "graphs": 4,
+        "components": 1,
+        "lists": 2,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 4,
+        "controllers": 2,
+        "nineGridImages": 0,
+        "depth": 2,
+        "displayChildren": 26,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__ViewGrid.png",
+      "ours": "ours/Builder__ViewGrid.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    }
+  ],
+  "totals": {
+    "scanned": 291,
+    "selected": 150
+  }
+}

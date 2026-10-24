@@ -713,7 +713,9 @@ function computeGearHidden(
       )
       groupKeys.set(el, keys)
       if (el.attrs.group) groupParent.set(el, el.attrs.group)
-      if (el.attrs.visible === 'false') for (const k of keys) hiddenGroupKeys.add(k)
+      // 官方设计视图忽略 group 的 visible 属性（TextInputDialog 的 inputPanel 组
+      // visible="false"，编辑器抓图里组员全都 vis=true 并被画出来），所以这里不再
+      // 用 visible="false" 隐藏组成员。
       continue
     }
     if (el.depth !== 2 || !current || !el.kind.startsWith('gearDisplay')) continue
@@ -1785,8 +1787,14 @@ async function drawElement(
           dw = iw * (h / ih)
         }
       }
-      const dx = a.align === 'center' ? x + (w - dw) / 2 : a.align === 'right' ? x + w - dw : x
-      const dy = a.vAlign === 'middle' ? y + (h - dh) / 2 : a.vAlign === 'bottom' ? y + h - dh : y
+      // 对齐偏移取整：官方 GLoader 用整数偏移，(w-dw)/2 的 .5 会让图标落在半像素上
+      // 被重采样成糊的（AlignToolbar 的 15x15 icon 在 22 宽框里正是 3.5）。
+      const dx = Math.trunc(
+        a.align === 'center' ? x + (w - dw) / 2 : a.align === 'right' ? x + w - dw : x,
+      )
+      const dy = Math.trunc(
+        a.vAlign === 'middle' ? y + (h - dh) / 2 : a.vAlign === 'bottom' ? y + h - dh : y,
+      )
       if (a.fileName?.toLowerCase().endsWith('.svg') || resSvg.has(`${imgPkg}|${imgId}`)) {
         await ensureSvgHi(img, img.currentSrc || img.src, dw, dh)
         if (seq !== renderSeq) return

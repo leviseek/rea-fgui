@@ -922,6 +922,26 @@ async function drawElement(
           ctx.lineWidth = num(a.lineSize, 1)
           ctx.stroke()
         }
+      } else if (a.type === 'polygon' && a.points) {
+        // 多边形（CurveGraph 的 refShape/pathShape）：points 是相对元素 xy 的
+        // 坐标对，编辑器按封闭路径填充；不支持时会被当矩形画成整块色块。
+        const pts = String(a.points).split(',').map((v) => Number(v))
+        ctx.beginPath()
+        for (let i = 0; i + 1 < pts.length; i += 2) {
+          const px = x + (pts[i] || 0)
+          const py = y + (pts[i + 1] || 0)
+          if (i === 0) ctx.moveTo(px, py)
+          else ctx.lineTo(px, py)
+        }
+        ctx.closePath()
+        ctx.fillStyle = color(a.fillColor, 'transparent')
+        if (a.fillColor) ctx.fill()
+        const ls = a.lineSize === undefined ? (a.lineColor ? 1 : 0) : num(a.lineSize, 0)
+        if (a.lineColor && ls > 0) {
+          ctx.strokeStyle = color(a.lineColor)
+          ctx.lineWidth = ls
+          ctx.stroke()
+        }
       } else {
         // FGUI 的 Graph.corner 是圆角半径（滚动条 grip 的胶囊形状）；圆角矩形
         // 的填充/描边都要走路径，不能用 fillRect。
@@ -1155,15 +1175,22 @@ async function drawElement(
           }
         }
       }
+      // margin 只属于滚动容器：overflow=scroll 时才是内容内边距（ControllerEditDialog
+      // 的 actionList 实测首项 y=131=127+4）；overflow 缺省（visible）时官方不启用
+      // scrollPane，margin 不生效（PreferencesDialog 的 tab list：list y=24、margin
+      // 上=1，官方首项仍从 y=24 起，我方按 margin 会整体低 1px）。
+      const scrollable = a.overflow === 'scroll'
+      const ml0 = scrollable ? ml : 0
+      const mt0 = scrollable ? mt : 0
       ctx.save()
       ctx.translate(x, y)
       ctx.beginPath()
       // 官方把内容裁剪到 margin 内框（实测：ControllerEditDialog 的 actionList
       // 高 356、margin 上下各 4，ref 里子项在 y=479 就被截断，即 483-4）。
       // 依据：ref 列 x=403 的 item 左边框只到 row 478，479..482 是列表底色。
-      ctx.rect(ml, mt, Math.max(0, w - ml - mr), Math.max(0, h - mt - mb))
+      ctx.rect(ml0, mt0, Math.max(0, w - ml0 - mr), Math.max(0, h - mt0 - mb))
       ctx.clip()
-      let oy = mt
+      let oy = mt0
       let itemIndex = 0
       for (const it of items) {
         if (seq !== renderSeq) {
@@ -1182,7 +1209,7 @@ async function drawElement(
             src: ui.id,
             fileName: resName,
             pkg: lpkg,
-            xy: `${ml},${oy}`,
+            xy: `${ml0},${oy}`,
             size: `${iw},${ih}`,
             ...(ctl ? { controller: ctl } : {}),
           },

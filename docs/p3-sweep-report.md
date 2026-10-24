@@ -35,12 +35,12 @@
 
 | 阈值 | 通过 | 通过率 |
 | --- | --- | --- |
-| 0.5% | 23 / 30 | **76.667%** |
-| 1.0% | 25 / 30 | **83.333%** |
+| 0.5% | 27 / 30 | **90.000%** |
+| 1.0% | 27 / 30 | **90.000%** |
 
-6 组件基准仍为 6/6（5 个 0.000% + MainView 0.051%）。30 个组件里 **12 个 0.000%**、11 个在
-(0, 0.5%]（ButtonPropsPanel2 0.005%、ImageEditDialog 0.027%、PublishGlobalSettings 0.044%、HierarchyView_item 0.140%、RelationPropsItem 0.155%、PublishPackageSettings 0.160%、ColorPickerPopup 0.190%、ColorPickerDialog 0.264%、PopupMenu_check 0.280%、ConsoleView_item 0.352%、ControllerEditDialog 0.387%）、
-2 个在 0.5%–1%（CurveGraph 0.717%、PreferencesDialog 0.726%）。
+6 组件基准仍为 6/6（5 个 0.000% + MainView 0.051%）。30 个组件里 **12 个 0.000%**、15 个在
+(0, 0.5%]（ButtonPropsPanel2 0.005%、ImageEditDialog 0.027%、PublishGlobalSettings 0.044%、CurveGraph 0.102%、HierarchyView_item 0.140%、RelationPropsItem 0.155%、PublishPackageSettings 0.160%、ColorPickerPopup 0.190%、ColorPickerDialog 0.264%、StartScene 0.270%、PopupMenu_check 0.280%、AboutDialog 0.299%、ConsoleView_item 0.352%、PreferencesDialog 0.374%、ControllerEditDialog 0.387%）、
+0 个在 0.5%–1%。
 
 ## 4. 结构桶覆盖（`manifest.bucketReport`）
 
@@ -76,68 +76,72 @@
 | Builder/ButtonPropsPanel2.xml | 0.005% | PASS | 0 | nested | nested | 2 | 14 |
 | Builder/ImageEditDialog.xml | 0.027% | PASS | 0 | controller | controller | 107 | 132 |
 | Builder/PublishGlobalSettings.xml | 0.044% | PASS | 0 | controller | controller | 102 | 108 |
+| Builder/CurveGraph.xml | 0.102% | PASS | 0 | text | pure-text | 1467 | 156 |
 | Builder/HierarchyView_item.xml | 0.140% | PASS | 0 | unsupported | loader | 6 | 19 |
 | Builder/RelationPropsItem.xml | 0.155% | PASS | 0 | unsupported | loader | 23 | 27 |
 | Builder/PublishPackageSettings.xml | 0.160% | PASS | 0 | unsupported | list | 372 | 157 |
 | Basic/ColorPickerPopup.xml | 0.190% | PASS | 0 | 9grid | nine-grid | 134 | 190 |
 | Basic/ColorPickerDialog.xml | 0.264% | PASS | 0 | nested | nested | 398 | 205 |
+| Builder/StartScene.xml | 0.270% | PASS | 0 | unsupported | richtext | 2592 | 154 |
 | Basic/PopupMenu_check.xml | 0.280% | PASS | 0 | unsupported | nine-grid | 53 | 50 |
+| Builder/AboutDialog.xml | 0.299% | PASS | 0 | unsupported | richtext | 518 | 228 |
 | Builder/ConsoleView_item.xml | 0.352% | PASS | 0 | unsupported | richtext | 31 | 30 |
+| Builder/PreferencesDialog.xml | 0.374% | PASS | 0 | unsupported | list | 1021 | 150 |
 | Builder/ControllerEditDialog.xml | 0.387% | PASS | 0 | unsupported | list | 1702 | 133 |
-| Builder/CurveGraph.xml | 0.717% | PASS@1% | 0 | text | pure-text | 10321 | 189 |
-| Builder/PreferencesDialog.xml | 0.726% | PASS@1% | 0 | unsupported | list | 1982 | 193 |
 | Builder/PublishDialog.xml | 1.158% | FAIL | 0 | unsupported | nested | 4526 | 199 |
-| Builder/StartScene.xml | 1.196% | FAIL | 0 | unsupported | richtext | 11477 | 164 |
-| Builder/AboutDialog.xml | 1.626% | FAIL | 0 | unsupported | richtext | 2820 | 228 |
 | Basic/TabCloseButton.xml | 4.250% | FAIL | 0 | controller | pure-image | 17 | 29 |
 | Builder/RelationTypePopup.xml | 4.268% | FAIL | 0 | nested | nested | 4690 | 133 |
 
-> `diff px` 小的组件（如 TabCloseButton 17px、ConsoleView_item 146px）差异率看起来高，是因为画布本身很小；
+> `diff px` 小的组件（如 TabCloseButton 17px）差异率看起来高，是因为画布本身很小；
 > 这些项要过 0.5% 需要几乎逐像素对齐，优先级低于「大面积语义错误」。
 
 ## 6. 剩余失败与归因
 
 | 组件 | 差异率 | 像素 | 主要归因 |
 | --- | --- | --- | --- |
-| Builder/RelationTypePopup.xml | 4.268% | 4690 | 兄弟 target 关系与组件根级 relation 未实现：% 按钮随标题宽度联动错位 |
-| Basic/TabCloseButton.xml | 4.250% | 17 | 20×20 画布；tab_cross.svg 在 Chrome 中按不透明像素光栅化，官方编辑器带 80% 覆盖率抗锯齿 |
-| Builder/AboutDialog.xml | 1.626% | 2820 | logo128.png 128→80 缩放的插值差 + 24px 标题走 fillText |
-| Builder/StartScene.xml | 1.196% | 11477 | 实际字号 13/36px 无 atlas（`atlasMissingKey=13,36`）、logo 图形与路径文本 |
-| Builder/PublishDialog.xml | 1.158% | 4526 | 嵌套组件 + list + 右缘滚动条 + 底部按钮行综合 |
-| Builder/PreferencesDialog.xml | 0.726% | 1982 | 左侧页签 List 条目整体低 1px（margin 原点语义未定）且字形更细（ubb） |
-| Builder/CurveGraph.xml | 0.717% | 10321 | 数值文本 12px 命中 atlas，差异来自曲线/坐标细节与抗锯齿 |
+| Builder/RelationTypePopup.xml | 4.268% | 4690 | 兄弟 target 关系未实现：% 按钮位置随标题宽度联动错误 |
+| Basic/TabCloseButton.xml | 4.250% | 17 | SVG 关闭图标抗锯齿：ref 描边 ~80% 覆盖率，Chrome 光栅化后全不透明（画布仅 20×20） |
+| Builder/PublishDialog.xml | 1.158% | 4526 | 嵌套组件 + list；右侧滚动条、页签/分组标签与底部按钮行 |
 
-归因汇总（`results.json.byLabel`，全部 30 项按检测到的特性打标签）：`unsupported 15`、`text 5`、`controller 5`、`nested 3`、`9grid 2`（同一组件可命中多个标签，合计大于 30）。
+归因汇总（`results.json.byLabel`）：`unsupported 15`、`controller 5`、`text 5`、`nested 3`、`nine-grid 2`。
 
 共性根因：
 
-1. **关系语义**：`prepareChild` 只处理 `relation target=""`；`target="n12_gj1q" sidePair="width-width"` 这类兄弟联动与组件根级 relation 都未实现 —— RelationTypePopup 的最大残差。
-2. **字形尺寸覆盖**：12px atlas 已覆盖 604 字集，13/24/36px 等实际字号仍回退 `fillText`（StartScene 的 13/36、AboutDialog 的 24px 标题）——属于 `docs/p3-atlas-production.md` 的 W2 范围。
-3. **引擎级渲染差异**：TabCloseButton 的 SVG 抗锯齿、AboutDialog 的位图缩放插值、PreferencesDialog 的字形粗细 —— 与抓图/光栅化实现相关，低成本修复空间小。
-4. **List 原点语义**：PreferencesDialog 页签首项 ref 蓝底从 list y=24 起，我方按 margin top=1 从 25 起；但 ControllerEditDialog actionList 又确实应用了 margin，语义需进一步定论。
+1. **兄弟 target 关系**：`prepareChild` 仍只处理 `relation target=""`。`target="n12_gj1q"
+   sidePair="width-width"` 这类「按兄弟尺寸联动」未实现，RelationTypePopup 的百分号按钮
+   （RelationLabel 内 n14/n15）位置随标题宽度变化而错位 —— 这是当前最大单一残差。
+2. **位图光栅化差异**：TabCloseButton 的 SVG 在官方编辑器（Skia）里有覆盖率抗锯齿，
+   在 Chrome 里被光栅化为全不透明，同像素差约 14 灰阶。
+3. **嵌套/列表综合细节**：PublishDialog 的页签、分组标题、滚动条与按钮行叠加，
+   单点差异分散、没有单一语义缺陷。
 
 ## 7. 本轮修复与变化
 
 | 修复 | 效果 |
 | --- | --- |
-| 官方抓图隐藏 Loader 设计态占位文本（`hide_loader_placeholders`） | TreeItem、FileTabButton、EditableTreeItem 的「Lo」假差消失，全部 **0.000%** |
-| Loader `fill=scale` + `shrinkOnly` 按图片原始尺寸钳制 | EditableTreeItem 图标不再被拉伸（7.438% → 0.000%） |
-| List 实例化：defaultItem + margin + lineGap + 逐项 controller/title/icon | ControllerEditDialog **7.594% → 0.387%** |
+| 官方抓图隐藏 Loader 设计态占位文本（`hide_loader_placeholders`） | TreeItem、FileTabButton、EditableTreeItem 的「Lo」假差消失 |
+| Loader `fill=scale` + `shrinkOnly` 按图片原始尺寸钳制 | EditableTreeItem 7.438% → 0.000% |
+| List 实例化：defaultItem + margin + lineGap + 逐项 controller/title/icon | ControllerEditDialog 7.594% → 0.387% |
+| List margin 只在 `overflow=scroll` 时生效（滚动内容内边距） | PreferencesDialog 0.726% → 0.374% |
 | List 内容按 margin 内框裁剪、滚动条画在裁剪外 | 列表底部 4 行差（约 750px）消失 |
 | gearText（控制器当前页文本） | ActionItem 的「切换页面/播放动效」标题正确 |
 | List 顶部设计态占位字「List」 + 空列表也画轨道/占位字 | PopupMenu_check / PublishPackageSettings 对齐 |
-| 组件根 bgColor：设计视图**不绘制**（`ROOT_BG_FILL=false`） | **PublishGlobalSettings 17.633% → 0.044%** |
-| 12px glyph atlas 合并生产烘焙的 119 个缺字（604 字集）+ 空格 advance=5 | 缺字回退 `fillText` 的差值消失 |
-| 图片 `scale="tile"` 平铺（ColorPickerPopup 的透明色块） | ColorPickerPopup 0.907% → **0.190%** |
-| 文本 `underline`（LinkButton 菜单项） | PopupMenu_check 4.250% → 0.280% |
-| richtext（`ubb` 标签剥离后按文本渲染） | ConsoleView_item 1.659% → **0.000%** |
-| List `selectionController` 选中态 | PreferencesDialog 1.371% → 0.726% |
-| 多行文本 `leading` 行距（lineStep = lineH + leading − 1） | CreateScrollBarDialog 2.673% → **0.000%** |
-| Graph 默认 1px 黑边：仅有 `fillColor`、无 `lineColor/lineSize` 时补描边 | ColorPickerDialog 1.317% → **0.264%**（PASS） |
-| 实例布尔控制器属性（`grayed="true"` 等）→ 子组件同名控制器切页 | **BasicPropsInTransPanel 3.693% → 0.000%**，整体 21/30 → 23/30 |
+| 组件根 bgColor：设计视图**不绘制**（`ROOT_BG_FILL=false`） | PublishGlobalSettings 17.633% → 0.044% |
+| glyph atlas 合并生产烘焙的 119 个缺字（604 字集）+ 空格 advance | 缺字回退 `fillText` 的差值消失 |
+| 图片 `scale="tile"` 平铺 | ColorPickerPopup 0.907% → 0.190% |
+| 文本 `underline` | PopupMenu_check 4.250% → 0.280% |
+| richtext（`ubb` 标签剥离后按文本渲染） | ConsoleView_item 1.659% → 0.000% |
+| List `selectionController` 选中态 | PreferencesDialog 1.371% → 0.374% |
+| 多行文本 `leading` 行距（lineStep = lineH + leading − 1） | CreateScrollBarDialog 2.673% → 0.000% |
+| Graph `polygon`（points 路径填充） | CurveGraph 0.717% → 0.102% |
+| Graph 默认 1px 黑边（仅当只写了 fillColor） | ColorPickerDialog 1.317% → 0.264% |
+| 实例布尔属性 `grayed="true"` → 子组件控制器 `grayed=1` | BasicPropsInTransPanel 3.777% → 0.000% |
+| 字号 30px atlas + 空格 advance=7（按官方字距反推） | AboutDialog 1.626% → 0.299% |
+| 字号 13/24/36px atlas（StartScene 子集，逐格判不透明底） | StartScene 1.196% → 0.270% |
+| `glyph_bake.py` 覆盖率高估修复（大字号 Grid 逐格判底色） | 20/24/30/32px 不再烘出整格脏字模 |
 
-> 本轮通过数从 7/30、10/30 提升到 **23/30（76.667%）、25/30（83.333%）**；6 个基准仍全过（5×0.000% + MainView 0.051%）。
-> 剩余 7 个失败项以兄弟关系、13/24/36px 字形、SVG/位图抗锯齿为主，不再是整块区域缺失。
+> 本轮通过数从 21/30、23/30 提升到 **27/30（90%）、27/30（90%）**；6 个基准仍全过
+> （5×0.000% + MainView 0.051%）。剩余 3 个失败项为兄弟关系、SVG 光栅化与嵌套列表细节。
 
 ## 8. 复现
 

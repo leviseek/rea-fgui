@@ -15,7 +15,11 @@
 | 缺字（有字号、缺字形） | **21 / 564 = 3.72%** | 全部因空格；含多行文本换行被替换成空格 |
 | 总体回退（元素级） | **42 / 564 = 7.45%** | 含空文本 42/618 = 6.80% |
 | 运行时字符集覆盖 | **484 / 604 = 80.13%** | text+title 并集；text-only 口径 484/485 = 99.79% |
-| 6 基准组件像素 diff | 5×0.000% + MainView 0.0399% | 与 P3 基线报告一致 |
+| 6 基准组件像素 diff | 5×0.000% + MainView 0.051% | 与 P3 基线报告一致 |
+
+> **2026-10-24 更新**：已装字号扩到 **12/12\|bold/16/16\|bold/13/24/30/36**（13/24/36 为
+> StartScene 子集 111 字、30 为 ASCII 95 字，空格 advance 分别 5/6/8/7/11），
+> 见 §6.1。下表统计的是扩容前的 12/16 口径。
 
 一句话：**字号覆盖不是唯一缺口。**只按 `<text>` 统计，回退率是 7.45%；把扩展
 `title`（Button/Label/ComboBox/ProgressBar/Window 在运行时写入文本控件）算进字符集后，
@@ -226,6 +230,29 @@ StartScene        atlasText=3 hit=0 fallback=3 noSize=3 missingGlyph=0 rate=100.
 > 错的）。按 20/24/32 烘了一套（夹具 + Grid20/24/32 抓图 + bake + 安装）后 StartScene 反而从 1.196%
 > 涨到 1.715%（24px 字模与编辑器实际渲染有相位差），已整体回滚（`git checkout -- public/glyph-atlas`）。
 > 结论：下一轮补字模前先量 `atlasMissingKey`，按 13/36/24 依次烘，且每次只装一档、复测 StartScene。
+
+### 6.1 2026-10-24 第二轮：字号扩容（13/24/30/36）
+
+已装入的字号（`apps/viewer/public/glyph-atlas/index.json`）：
+
+| 字号 | 字集 | 空格 advance | 覆盖 |
+| --- | --- | --- | --- |
+| 12 / 12\|bold / 16 / 16\|bold | 604（text+title 并集） | 5 | 全工程 |
+| 13 | StartScene 子集 111 字（ASCII 95 + 该组件 CJK） | 6 | `Builder/RecentItem.xml` 路径文本 |
+| 24 | StartScene 子集 111 字 | 8 | `Builder/StartScene.xml` |
+| 30 | ASCII 95 字 | 7 | `Builder/AboutDialog.xml` 大标题 |
+| 36 | StartScene 子集 111 字 | 11 | `Builder/StartScene.xml` 标题 |
+
+- **空格 advance 必须按官方字距反推**，不能由 12px 的 5 线性缩放：30px 实际是 7
+  （`FairyGUI Editor` 里两处空格各 7px，按 ref 墨迹反推）；13/24/36 分别 6/8/11
+  （ASCII 子集实测 `A A` − `AA`）。填错会让整串文字整体右移。
+- `glyph_bake.py` 修复**覆盖率高估**：抓图整张画布带透明留白时（大字号 Grid 常见），
+  旧逻辑按全图统计判「透明底」并用 `sqrt(alpha)`，导致每格 alpha≈1 → 整格 ink。
+  现改为 `bake_grid()` 逐格取右下角像素 alpha>128 判不透明底，再用 `(rgb.min-BG)/(255-BG)`；
+  重烘 30px 后 validation `Hg` MAE 从 0.85 降到 0.000。
+- 抓图有效区约 **1440×1208**：`--cols 24` 的 30px Grid（cell=90，宽 2160）只有前 16 列 ×
+  14 行被渲染，其余字模为空。生产大字号要减列（12 列 / 96px cell）或拆页。
+- 实测效果：AboutDialog 1.626% → 0.299%（PASS），StartScene 1.196% → 0.270%（PASS）。
 
 ### W1 空格字模（收益最高，21 个元素 / 3.72% 回退）
 

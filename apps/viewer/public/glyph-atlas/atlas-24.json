@@ -1,0 +1,1016 @@
+{
+  "fontSize": 24,
+  "bold": false,
+  "lineHeight": 30,
+  "image": "atlas-24.png",
+  "glyphs": {
+    "!": {
+      "x": 1,
+      "y": 1,
+      "w": 4,
+      "h": 19,
+      "bearingX": 2,
+      "bearingY": 5,
+      "advance": 8
+    },
+    "\"": {
+      "x": 7,
+      "y": 1,
+      "w": 9,
+      "h": 8,
+      "bearingX": 2,
+      "bearingY": 5,
+      "advance": 12
+    },
+    "#": {
+      "x": 18,
+      "y": 1,
+      "w": 13,
+      "h": 18,
+      "bearingX": 0,
+      "bearingY": 6,
+      "advance": 14
+    },
+    "$": {
+      "x": 33,
+      "y": 1,
+      "w": 11,
+      "h": 23,
+      "bearingX": 1,
+      "bearingY": 4,
+      "advance": 14
+    },
+    "%": {
+      "x": 46,
+      "y": 1,
+      "w": 22,
+      "h": 18,
+      "bearingX": 0,
+      "bearingY": 6,
+      "advance": 23
+    },
+    "&": {
+      "x": 70,
+      "y": 1,
+      "w": 17,
+      "h": 18,
+      "bearingX": 0,
+      "bearingY": 6,
+      "advance": 17
+    },
+    "'": {
+      "x": 89,
+      "y": 1,
+      "w": 3,
+      "h": 8,
+      "bearingX": 2,
+      "bearingY": 5,
+      "advance": 7
+    },
+    "(": {
+      "x": 94,
+      "y": 1,
+      "w": 6,
+      "h": 25,
+      "bearingX": 2,
+      "bearingY": 4,
+      "advance": 9
+    },
+    ")": {
+      "x": 102,
+      "y": 1,
+      "w": 6,
+      "h": 25,
+      "bearingX": 1,
+      "bearingY": 4,
+      "advance": 9
+    },
+    "*": {
+      "x": 110,
+      "y": 1,
+      "w": 10,
+      "h": 9,
+      "bearingX": 1,
+      "bearingY": 5,
+      "advance": 12
+    },
+    "+": {
+      "x": 122,
+      "y": 1,
+      "w": 13,
+      "h": 14,
+      "bearingX": 0,
+      "bearingY": 8,
+      "advance": 14
+    },
+    ",": {
+      "x": 137,
+      "y": 1,
+      "w": 5,
+      "h": 9,
+      "bearingX": 1,
+      "bearingY": 20,
+      "advance": 7
+    },
+    "-": {
+      "x": 144,
+      "y": 1,
+      "w": 7,
+      "h": 3,
+      "bearingX": 1,
+      "bearingY": 16,
+      "advance": 9
+    },
+    ".": {
+      "x": 153,
+      "y": 1,
+      "w": 5,
+      "h": 4,
+      "bearingX": 1,
+      "bearingY": 20,
+      "advance": 7
+    },
+    "/": {
+      "x": 160,
+      "y": 1,
+      "w": 9,
+      "h": 24,
+      "bearingX": 0,
+      "bearingY": 5,
+      "advance": 9
+    },
+    "0": {
+      "x": 171,
+      "y": 1,
+      "w": 12,
+      "h": 18,
+      "bearingX": 1,
+      "bearingY": 6,
+      "advance": 14
+    },
+    "1": {
+      "x": 185,
+      "y": 1,
+      "w": 11,
+      "h": 18,
+      "bearingX": 2,
+      "bearingY": 6,
+      "advance": 14
+    },
+    "2": {
+      "x": 198,
+      "y": 1,
+      "w": 12,
+      "h": 18,
+      "bearingX": 1,
+      "bearingY": 6,
+      "advance": 14
+    },
+    "3": {
+      "x": 212,
+      "y": 1,
+      "w": 13,
+      "h": 18,
+      "bearingX": 0,
+      "bearingY": 6,
+      "advance": 14
+    },
+    "4": {
+      "x": 227,
+      "y": 1,
+      "w": 13,
+      "h": 18,
+      "bearingX": 0,
+      "bearingY": 6,
+      "advance": 14
+    },
+    "5": {
+      "x": 242,
+      "y": 1,
+      "w": 13,
+      "h": 18,
+      "bearingX": 0,
+      "bearingY": 6,
+      "advance": 14
+    },
+    "6": {
+      "x": 257,
+      "y": 1,
+      "w": 12,
+      "h": 18,
+      "bearingX": 1,
+      "bearingY": 6,
+      "advance": 14
+    },
+    "7": {
+      "x": 271,
+      "y": 1,
+      "w": 12,
+      "h": 18,
+      "bearingX": 1,
+      "bearingY": 6,
+      "advance": 14
+    },
+    "8": {
+      "x": 285,
+      "y": 1,
+      "w": 12,
+      "h": 18,
+      "bearingX": 1,
+      "bearingY": 6,
+      "advance": 14
+    },
+    "9": {
+      "x": 299,
+      "y": 1,
+      "w": 12,
+      "h": 18,
+      "bearingX": 1,
+      "bearingY": 6,
+      "advance": 14
+    },
+    ":": {
+      "x": 313,
+      "y": 1,
+      "w": 5,
+      "h": 13,
+      "bearingX": 1,
+      "bearingY": 11,
+      "advance": 7
+    },
+    ";": {
+      "x": 320,
+      "y": 1,
+      "w": 5,
+      "h": 18,
+      "bearingX": 1,
+      "bearingY": 11,
+      "advance": 7
+    },
+    "<": {
+      "x": 327,
+      "y": 1,
+      "w": 13,
+      "h": 12,
+      "bearingX": 0,
+      "bearingY": 9,
+      "advance": 14
+    },
+    "=": {
+      "x": 342,
+      "y": 1,
+      "w": 13,
+      "h": 9,
+      "bearingX": 0,
+      "bearingY": 11,
+      "advance": 14
+    },
+    ">": {
+      "x": 357,
+      "y": 1,
+      "w": 13,
+      "h": 12,
+      "bearingX": 0,
+      "bearingY": 9,
+      "advance": 14
+    },
+    "?": {
+      "x": 372,
+      "y": 1,
+      "w": 10,
+      "h": 19,
+      "bearingX": 1,
+      "bearingY": 5,
+      "advance": 12
+    },
+    "@": {
+      "x": 384,
+      "y": 1,
+      "w": 21,
+      "h": 22,
+      "bearingX": 1,
+      "bearingY": 6,
+      "advance": 23
+    },
+    "A": {
+      "x": 407,
+      "y": 1,
+      "w": 15,
+      "h": 18,
+      "bearingX": 0,
+      "bearingY": 6,
+      "advance": 15
+    },
+    "B": {
+      "x": 424,
+      "y": 1,
+      "w": 13,
+      "h": 18,
+      "bearingX": 2,
+      "bearingY": 6,
+      "advance": 16
+    },
+    "C": {
+      "x": 439,
+      "y": 1,
+      "w": 14,
+      "h": 18,
+      "bearingX": 1,
+      "bearingY": 6,
+      "advance": 16
+    },
+    "D": {
+      "x": 455,
+      "y": 1,
+      "w": 14,
+      "h": 18,
+      "bearingX": 2,
+      "bearingY": 6,
+      "advance": 17
+    },
+    "E": {
+      "x": 471,
+      "y": 1,
+      "w": 12,
+      "h": 18,
+      "bearingX": 2,
+      "bearingY": 6,
+      "advance": 14
+    },
+    "F": {
+      "x": 485,
+      "y": 1,
+      "w": 11,
+      "h": 18,
+      "bearingX": 2,
+      "bearingY": 6,
+      "advance": 14
+    },
+    "G": {
+      "x": 498,
+      "y": 1,
+      "w": 15,
+      "h": 18,
+      "bearingX": 1,
+      "bearingY": 6,
+      "advance": 17
+    },
+    "H": {
+      "x": 515,
+      "y": 1,
+      "w": 14,
+      "h": 18,
+      "bearingX": 2,
+      "bearingY": 6,
+      "advance": 18
+    },
+    "I": {
+      "x": 531,
+      "y": 1,
+      "w": 4,
+      "h": 18,
+      "bearingX": 2,
+      "bearingY": 6,
+      "advance": 7
+    },
+    "J": {
+      "x": 537,
+      "y": 1,
+      "w": 11,
+      "h": 18,
+      "bearingX": 0,
+      "bearingY": 6,
+      "advance": 13
+    },
+    "K": {
+      "x": 550,
+      "y": 1,
+      "w": 14,
+      "h": 18,
+      "bearingX": 2,
+      "bearingY": 6,
+      "advance": 16
+    },
+    "L": {
+      "x": 566,
+      "y": 1,
+      "w": 11,
+      "h": 18,
+      "bearingX": 2,
+      "bearingY": 6,
+      "advance": 13
+    },
+    "M": {
+      "x": 579,
+      "y": 1,
+      "w": 16,
+      "h": 18,
+      "bearingX": 2,
+      "bearingY": 6,
+      "advance": 20
+    },
+    "N": {
+      "x": 597,
+      "y": 1,
+      "w": 14,
+      "h": 18,
+      "bearingX": 2,
+      "bearingY": 6,
+      "advance": 18
+    },
+    "O": {
+      "x": 613,
+      "y": 1,
+      "w": 16,
+      "h": 18,
+      "bearingX": 1,
+      "bearingY": 6,
+      "advance": 18
+    },
+    "P": {
+      "x": 631,
+      "y": 1,
+      "w": 13,
+      "h": 18,
+      "bearingX": 2,
+      "bearingY": 6,
+      "advance": 16
+    },
+    "Q": {
+      "x": 646,
+      "y": 1,
+      "w": 17,
+      "h": 23,
+      "bearingX": 1,
+      "bearingY": 6,
+      "advance": 18
+    },
+    "R": {
+      "x": 665,
+      "y": 1,
+      "w": 13,
+      "h": 18,
+      "bearingX": 2,
+      "bearingY": 6,
+      "advance": 16
+    },
+    "S": {
+      "x": 680,
+      "y": 1,
+      "w": 13,
+      "h": 18,
+      "bearingX": 1,
+      "bearingY": 6,
+      "advance": 15
+    },
+    "T": {
+      "x": 695,
+      "y": 1,
+      "w": 14,
+      "h": 18,
+      "bearingX": 0,
+      "bearingY": 6,
+      "advance": 15
+    },
+    "U": {
+      "x": 711,
+      "y": 1,
+      "w": 14,
+      "h": 18,
+      "bearingX": 2,
+      "bearingY": 6,
+      "advance": 18
+    },
+    "V": {
+      "x": 727,
+      "y": 1,
+      "w": 15,
+      "h": 18,
+      "bearingX": 0,
+      "bearingY": 6,
+      "advance": 14
+    },
+    "W": {
+      "x": 744,
+      "y": 1,
+      "w": 21,
+      "h": 18,
+      "bearingX": 0,
+      "bearingY": 6,
+      "advance": 21
+    },
+    "X": {
+      "x": 767,
+      "y": 1,
+      "w": 14,
+      "h": 18,
+      "bearingX": 0,
+      "bearingY": 6,
+      "advance": 14
+    },
+    "Y": {
+      "x": 783,
+      "y": 1,
+      "w": 14,
+      "h": 18,
+      "bearingX": 0,
+      "bearingY": 6,
+      "advance": 13
+    },
+    "Z": {
+      "x": 799,
+      "y": 1,
+      "w": 13,
+      "h": 18,
+      "bearingX": 1,
+      "bearingY": 6,
+      "advance": 15
+    },
+    "[": {
+      "x": 814,
+      "y": 1,
+      "w": 6,
+      "h": 23,
+      "bearingX": 2,
+      "bearingY": 5,
+      "advance": 9
+    },
+    "\\": {
+      "x": 822,
+      "y": 1,
+      "w": 9,
+      "h": 24,
+      "bearingX": 0,
+      "bearingY": 5,
+      "advance": 9
+    },
+    "]": {
+      "x": 833,
+      "y": 1,
+      "w": 7,
+      "h": 23,
+      "bearingX": 0,
+      "bearingY": 5,
+      "advance": 9
+    },
+    "^": {
+      "x": 842,
+      "y": 1,
+      "w": 12,
+      "h": 11,
+      "bearingX": 1,
+      "bearingY": 6,
+      "advance": 14
+    },
+    "_": {
+      "x": 856,
+      "y": 1,
+      "w": 14,
+      "h": 2,
+      "bearingX": 0,
+      "bearingY": 26,
+      "advance": 13
+    },
+    "`": {
+      "x": 872,
+      "y": 1,
+      "w": 6,
+      "h": 6,
+      "bearingX": 3,
+      "bearingY": 3,
+      "advance": 15
+    },
+    "a": {
+      "x": 880,
+      "y": 1,
+      "w": 11,
+      "h": 13,
+      "bearingX": 1,
+      "bearingY": 11,
+      "advance": 14
+    },
+    "b": {
+      "x": 893,
+      "y": 1,
+      "w": 12,
+      "h": 19,
+      "bearingX": 2,
+      "bearingY": 5,
+      "advance": 15
+    },
+    "c": {
+      "x": 907,
+      "y": 1,
+      "w": 11,
+      "h": 13,
+      "bearingX": 1,
+      "bearingY": 11,
+      "advance": 12
+    },
+    "d": {
+      "x": 920,
+      "y": 1,
+      "w": 13,
+      "h": 19,
+      "bearingX": 1,
+      "bearingY": 5,
+      "advance": 15
+    },
+    "e": {
+      "x": 935,
+      "y": 1,
+      "w": 12,
+      "h": 13,
+      "bearingX": 1,
+      "bearingY": 11,
+      "advance": 14
+    },
+    "f": {
+      "x": 949,
+      "y": 1,
+      "w": 9,
+      "h": 20,
+      "bearingX": 0,
+      "bearingY": 4,
+      "advance": 8
+    },
+    "g": {
+      "x": 960,
+      "y": 1,
+      "w": 13,
+      "h": 19,
+      "bearingX": 1,
+      "bearingY": 11,
+      "advance": 14
+    },
+    "h": {
+      "x": 975,
+      "y": 1,
+      "w": 12,
+      "h": 19,
+      "bearingX": 2,
+      "bearingY": 5,
+      "advance": 15
+    },
+    "i": {
+      "x": 989,
+      "y": 1,
+      "w": 5,
+      "h": 19,
+      "bearingX": 1,
+      "bearingY": 5,
+      "advance": 7
+    },
+    "j": {
+      "x": 996,
+      "y": 1,
+      "w": 8,
+      "h": 25,
+      "bearingX": -2,
+      "bearingY": 5,
+      "advance": 7
+    },
+    "k": {
+      "x": 1006,
+      "y": 1,
+      "w": 12,
+      "h": 19,
+      "bearingX": 2,
+      "bearingY": 5,
+      "advance": 14
+    },
+    "l": {
+      "x": 1020,
+      "y": 1,
+      "w": 5,
+      "h": 20,
+      "bearingX": 2,
+      "bearingY": 4,
+      "advance": 7
+    },
+    "m": {
+      "x": 1027,
+      "y": 1,
+      "w": 19,
+      "h": 13,
+      "bearingX": 2,
+      "bearingY": 11,
+      "advance": 23
+    },
+    "n": {
+      "x": 1048,
+      "y": 1,
+      "w": 12,
+      "h": 13,
+      "bearingX": 2,
+      "bearingY": 11,
+      "advance": 15
+    },
+    "o": {
+      "x": 1062,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": 1,
+      "bearingY": 11,
+      "advance": 15
+    },
+    "p": {
+      "x": 1077,
+      "y": 1,
+      "w": 12,
+      "h": 19,
+      "bearingX": 2,
+      "bearingY": 11,
+      "advance": 15
+    },
+    "q": {
+      "x": 1091,
+      "y": 1,
+      "w": 13,
+      "h": 19,
+      "bearingX": 1,
+      "bearingY": 11,
+      "advance": 15
+    },
+    "r": {
+      "x": 1106,
+      "y": 1,
+      "w": 8,
+      "h": 13,
+      "bearingX": 2,
+      "bearingY": 11,
+      "advance": 10
+    },
+    "s": {
+      "x": 1116,
+      "y": 1,
+      "w": 11,
+      "h": 13,
+      "bearingX": 0,
+      "bearingY": 11,
+      "advance": 12
+    },
+    "t": {
+      "x": 1129,
+      "y": 1,
+      "w": 10,
+      "h": 17,
+      "bearingX": 0,
+      "bearingY": 7,
+      "advance": 10
+    },
+    "u": {
+      "x": 1141,
+      "y": 1,
+      "w": 12,
+      "h": 13,
+      "bearingX": 1,
+      "bearingY": 11,
+      "advance": 15
+    },
+    "v": {
+      "x": 1155,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": 0,
+      "bearingY": 11,
+      "advance": 13
+    },
+    "w": {
+      "x": 1170,
+      "y": 1,
+      "w": 20,
+      "h": 13,
+      "bearingX": 0,
+      "bearingY": 11,
+      "advance": 20
+    },
+    "x": {
+      "x": 1192,
+      "y": 1,
+      "w": 13,
+      "h": 13,
+      "bearingX": 0,
+      "bearingY": 11,
+      "advance": 13
+    },
+    "y": {
+      "x": 1207,
+      "y": 1,
+      "w": 13,
+      "h": 19,
+      "bearingX": 0,
+      "bearingY": 11,
+      "advance": 13
+    },
+    "z": {
+      "x": 1222,
+      "y": 1,
+      "w": 12,
+      "h": 13,
+      "bearingX": 0,
+      "bearingY": 11,
+      "advance": 12
+    },
+    "{": {
+      "x": 1236,
+      "y": 1,
+      "w": 8,
+      "h": 23,
+      "bearingX": 0,
+      "bearingY": 5,
+      "advance": 9
+    },
+    "|": {
+      "x": 1246,
+      "y": 1,
+      "w": 3,
+      "h": 27,
+      "bearingX": 2,
+      "bearingY": 4,
+      "advance": 7
+    },
+    "}": {
+      "x": 1251,
+      "y": 1,
+      "w": 8,
+      "h": 23,
+      "bearingX": 0,
+      "bearingY": 5,
+      "advance": 9
+    },
+    "~": {
+      "x": 1261,
+      "y": 1,
+      "w": 12,
+      "h": 5,
+      "bearingX": 1,
+      "bearingY": 12,
+      "advance": 14
+    },
+    "件": {
+      "x": 1275,
+      "y": 1,
+      "w": 23,
+      "h": 24,
+      "bearingX": 0,
+      "bearingY": 3,
+      "advance": 24
+    },
+    "使": {
+      "x": 1300,
+      "y": 1,
+      "w": 24,
+      "h": 24,
+      "bearingX": 0,
+      "bearingY": 3,
+      "advance": 24
+    },
+    "创": {
+      "x": 1326,
+      "y": 1,
+      "w": 22,
+      "h": 24,
+      "bearingX": 0,
+      "bearingY": 3,
+      "advance": 24
+    },
+    "夹": {
+      "x": 1350,
+      "y": 1,
+      "w": 22,
+      "h": 24,
+      "bearingX": 1,
+      "bearingY": 3,
+      "advance": 24
+    },
+    "始": {
+      "x": 1374,
+      "y": 1,
+      "w": 23,
+      "h": 24,
+      "bearingX": 1,
+      "bearingY": 3,
+      "advance": 24
+    },
+    "建": {
+      "x": 1399,
+      "y": 1,
+      "w": 22,
+      "h": 24,
+      "bearingX": 1,
+      "bearingY": 3,
+      "advance": 24
+    },
+    "开": {
+      "x": 1423,
+      "y": 1,
+      "w": 22,
+      "h": 22,
+      "bearingX": 1,
+      "bearingY": 5,
+      "advance": 24
+    },
+    "打": {
+      "x": 1447,
+      "y": 1,
+      "w": 23,
+      "h": 24,
+      "bearingX": 1,
+      "bearingY": 3,
+      "advance": 24
+    },
+    "文": {
+      "x": 1472,
+      "y": 1,
+      "w": 23,
+      "h": 24,
+      "bearingX": 1,
+      "bearingY": 3,
+      "advance": 24
+    },
+    "新": {
+      "x": 1497,
+      "y": 1,
+      "w": 22,
+      "h": 24,
+      "bearingX": 1,
+      "bearingY": 3,
+      "advance": 24
+    },
+    "最": {
+      "x": 1521,
+      "y": 1,
+      "w": 22,
+      "h": 23,
+      "bearingX": 1,
+      "bearingY": 4,
+      "advance": 24
+    },
+    "欢": {
+      "x": 1545,
+      "y": 1,
+      "w": 24,
+      "h": 24,
+      "bearingX": 0,
+      "bearingY": 3,
+      "advance": 24
+    },
+    "用": {
+      "x": 1571,
+      "y": 1,
+      "w": 22,
+      "h": 22,
+      "bearingX": 0,
+      "bearingY": 5,
+      "advance": 24
+    },
+    "目": {
+      "x": 1595,
+      "y": 1,
+      "w": 18,
+      "h": 22,
+      "bearingX": 3,
+      "bearingY": 5,
+      "advance": 24
+    },
+    "迎": {
+      "x": 1615,
+      "y": 1,
+      "w": 22,
+      "h": 24,
+      "bearingX": 1,
+      "bearingY": 3,
+      "advance": 24
+    },
+    "近": {
+      "x": 1639,
+      "y": 1,
+      "w": 23,
+      "h": 24,
+      "bearingX": 1,
+      "bearingY": 3,
+      "advance": 24
+    },
+    "项": {
+      "x": 1664,
+      "y": 1,
+      "w": 23,
+      "h": 22,
+      "bearingX": 0,
+      "bearingY": 5,
+      "advance": 24
+    },
+    " ": {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "bearingX": 0,
+      "bearingY": 0,
+      "advance": 6
+    }
+  }
+}

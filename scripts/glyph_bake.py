@@ -40,11 +40,21 @@ def coverage(path: Path) -> np.ndarray:
       →  coverage = (rgb.min-BG)/(255-BG)。
     背景是否透明用「是否真的存在全透明像素」判断，不能用 alpha.min()：不透明底的
     文字抗锯齿像素 alpha 也可能低到 0.4，会被误判成透明抓图（atlas-16 曾被这样烘坏）。
+    注意：20px 以上的 Grid 抓图整张画布带透明留白（网格组件比画布小），全图判断会
+    误走 sqrt 分支、把不透明底的整格都算成 ink；所以 bake_grid 按 cell 逐格用
+    coverage_rgba() 判断（见 opaque 参数）。
     """
     w, h, px = read_png(str(path))
     arr = np.frombuffer(px, dtype=np.uint8).reshape(h, w, 4).astype(np.float32)
+    return coverage_rgba(arr)
+
+
+def coverage_rgba(arr: np.ndarray, opaque: bool | None = None) -> np.ndarray:
+    """arr 为 HxWx4 uint8/float；opaque=None 时按全图透明像素比例判断。"""
     alpha = arr[:, :, 3] / 255.0
-    if float((alpha < 0.004).mean()) > 0.01:
+    if opaque is None:
+        opaque = float((alpha < 0.004).mean()) <= 0.01
+    if not opaque:
         return np.sqrt(alpha)
     rgb = arr[:, :, :3]
     return np.clip((rgb.min(axis=2) - BG) / (255.0 - BG), 0.0, 1.0)
@@ -179,12 +189,18 @@ def bake_grid(manifest_path: Path, captures: Path, metrics_path: Path, out_dir: 
     for entry in manifest["sizes"]:
         fs = entry["fontSize"]
         comp = f"GridB{fs}" if entry.get("bold") else f"Grid{fs}"
-        cov = coverage(captures / entry["capture"])
+        # 逐格判断底色：大字号 Grid 抓图整张画布带透明留白，全图判断会把
+        # 不透明底误当透明底（sqrt(alpha) 把整格都算成 ink，atlas-20/24/30/32
+        # 就是这样烘坏的）。字形在格子左上，右下角像素必为背景。
+        gw, gh, gpx = read_png(str(captures / entry["capture"]))
+        grid_arr = np.frombuffer(gpx, dtype=np.uint8).reshape(gh, gw, 4).astype(np.float32)
         glyphs = {}
         for cell in entry["cells"]:
             ch = cell["ch"]
             x, y = cell["x"], cell["y"]
-            region = cov[y : y + entry["cell"], x : x + entry["cell"]]
+            cell_arr = grid_arr[y : y + entry["cell"], x : x + entry["cell"]]
+            opaque_cell = bool(cell_arr.size) and float(cell_arr[-1, -1, 3]) > 128
+            region = coverage_rgba(cell_arr, opaque=opaque_cell)
             box = ink_bbox(region, 0.02)
             tw = metrics.get((comp, ch))
             if tw is None:

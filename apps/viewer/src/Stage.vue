@@ -987,7 +987,7 @@ async function prepareChild(
     // gearColor 的当前页颜色（值形如 "#bdbdbd,#000000|#ffffff,#000000"，每页一对
     // 「文字色,描边色」）。TabButton_as 的选中页签标题在 selectedOver 页是白色，
     // 不取 gearColor 的话所有页签标题都停在声明的 #bdbdbd。
-    if (el.kind === 'text' || el.kind === 'richtext') {
+    if (el.kind === 'text' || el.kind === 'richtext' || el.kind === 'image') {
       for (const gear of gearByEl.get(el) ?? []) {
         if (gear.kind !== 'gearColor') continue
         const v = gearValue(gear, selected.get(gear.attrs.controller ?? ''))
@@ -1358,10 +1358,13 @@ async function drawElement(
   const [x, y] = size(a.xy)
   const [w, h] = size(a.size)
   const alpha = num(a.alpha, 1)
+  // 设计视图里 `grayed="true"` 的对象按 50% 不透明度画（官方 GObject.grayed 的可见效果）。
+  // 组件实例的 grayed 由 prepareChild 映射到子组件同名控制器页，这里只管图形/图片类对象。
+  const grayedAlpha = e.kind !== 'component' && a.grayed === 'true' ? 0.5 : 1
   const rotation = num(a.rotation, 0)
 
   ctx.save()
-  ctx.globalAlpha = Math.max(0, Math.min(1, alpha))
+  ctx.globalAlpha = Math.max(0, Math.min(1, alpha * grayedAlpha))
   if (rotation) {
     ctx.translate(x + w / 2, y + h / 2)
     ctx.rotate((rotation * Math.PI) / 180)
@@ -1433,7 +1436,15 @@ async function drawElement(
             drawImageMaybeSvg(ctx, img, x, y, dw, dh, !!a.fileName?.toLowerCase().endsWith('.svg'))
           }
         } else {
-          drawImageMaybeSvg(ctx, img, x, y, dw, dh, !!a.fileName?.toLowerCase().endsWith('.svg'))
+          // gearColor 给 image 指定的颜色（ComboBox 箭头的 grayed 页是 #a7a7a7）按乘法调色；
+          // 官方 Skia 也是「位图 × 颜色」，这里用离屏 canvas 的 multiply + destination-in 复刻。
+          const tintHex = String(a.color ?? '').trim()
+          const tinted =
+            /^#[0-9a-fA-F]{6}$/.test(tintHex) && tintHex.toLowerCase() !== '#ffffff'
+              ? tintedRaster(img, img.currentSrc || img.src, dw, dh, tintHex)
+              : null
+          if (tinted) ctx.drawImage(tinted, x, y, dw, dh)
+          else drawImageMaybeSvg(ctx, img, x, y, dw, dh, !!a.fileName?.toLowerCase().endsWith('.svg'))
         }
         if (flipX || flipY) ctx.restore()
       } else {

@@ -33,7 +33,7 @@ refs/official/     官方渲染黄金截图（含 Probe__S* 文字度量夹具�
 | P0 | 590 个真实 XML 解析→写回**字节一致**；官方 HelloWorld Lua 插件零改动跑通 | `docs/p0-report.md` |
 | P1 | MCP 8 工具，读/改/批量/校验/结构编辑；事务回滚；0.3s 全流程 | `docs/p1-report.md` |
 | P2 | Vue 只读视图 + 画布 + 界面内写入（CDP 实测写盘） | `docs/p2-report.md` |
-| P3 | 发布包对照 **0 错误**（454 切片全部在界内）；官方 glyph atlas 默认接入 + 抓图 alpha 语义校正后 6 基准组件全部 **0.000%**；五套结构抽样 30 → **30/30@0.5%、30/30@1%**、61 → **60/61（98.361%）**、93 → **91/93（97.849%）@0.5%、92/93（98.925%）@1%**、103 → **101/103（98.058%）@0.5%、102/103（99.029%）@1%**、150 → **146/150（97.333%）@0.5%、149/150（99.333%）@1%**（[p3-sweep-report.md](docs/p3-sweep-report.md)） | `docs/p3-baseline-report.md` |
+| P3 | 发布包对照 **0 错误**（454 切片全部在界内）；官方 glyph atlas 默认接入 + 抓图 alpha 语义校正后 6 基准组件全部 **0.000%**；六套结构抽样 30 → **30/30@0.5%、30/30@1%**、61 → **60/61（98.361%）**、93 → **91/93（97.849%）@0.5%、92/93（98.925%）@1%**、103 → **101/103（98.058%）@0.5%、102/103（99.029%）@1%**、150 → **146/150（97.333%）@0.5%、149/150（99.333%）@1%**、200 → **188/200（94.000%）@0.5%、193/200（96.500%）@1%**（[p3-sweep-report.md](docs/p3-sweep-report.md)） | `docs/p3-baseline-report.md` |
 
 当前像素水位（基线工程已重置，两侧同源；空 graph + 设计态描边 Shape + 隐藏对象清理、抓图 straight-alpha 语义校正后）：
 
@@ -265,7 +265,17 @@ python scripts/text_metrics.py refs/official refs/text-ours
   （ComPropertyInput 0.630% → 0，下拉箭头的 grayed 页 `#a7a7a7`）；④ 剩余 4 项 FAIL 里 EditingTransitionBar /
   EditingVerticesBar 是同一条预乘 alpha 根因，HierarchyView（列 relation/徽标自然尺寸）、
   TransitionPropsPanel（16×16 信息图标的 1px 偏移）待查。
-     下一步：① 继续扩到 150+ 组件（补 movieclip、嵌套 ≥4、richtext 富样式，并向 Basic/Builder 之外的包扩）；
+- 最近一轮（200 集）：扩样到 **200 个 188/200（94.000%）@0.5%、193/200（96.500%）@1%**，131 个 0.000%。
+  四条语义：① `<image>` 没写 `size`、靠父容器 `width-width,height-height` relation 撑开时用图片固有尺寸
+  做基准（`stretchSet` 限定作用域，否则 9 宫格背景会被撑坏）；② `sidePair` 支持省略目标边的简写
+  `width,height`；③ 文本 `ubb="true"` 的 `[color=...]` 标签剥除并按行上色（RegisterNoticeDialog
+  8492px → 0）；④ 固定宽文本先按 `\n` 拆段再逐段折行（原来直接跳过含换行的文本）。
+  新增残差前几名：NewVersionPrompt 1936px（13px 中文 atlas 字形比官方运行时光栅更粗，advance/bbox 一致）、
+  ListItemPropsPanel 3997px（下半部行位置未定位）、ConsoleView 1369px（行内图标/文字 1px AA）、
+  DownloadDialog 763px（字形粗细）。`FramePropsPanel` 抓图退化（官方 270×65、我方 270×164，画布尺寸不一致
+  导致 ratio 记 100%），归因见 p3-sweep-report.md §6。
+     下一步：① 继续扩到 200+ 组件（补 movieclip、嵌套 ≥4、richtext 富样式，并向 Basic/Builder 之外的包扩）；
      ② EditingTransitionBar / EditingVerticesBar 要过预算得改 imgdiff 的度量模型（按 Skia 预乘 alpha
-     重算期望值），建议做成只对这两项生效的开关，避免重算全部基线；③ 消掉 30 集 16 个 (0, 0.5%] 的
-     1px 级残差；大字号 Grid 抓图仍有 ~1440×1208 有效区限制。
+     重算期望值），建议做成只对这两项生效的开关，避免重算全部基线；③ 13px 中文字形粗细与官方运行时光栅
+     的差异（atlas 逐格取自官方静态抓图，运行时光栅可能更细）值得单独做一轮字模对比；
+     ④ 消掉 30 集 16 个 (0, 0.5%] 的 1px 级残差；大字号 Grid 抓图仍有 ~1440×1208 有效区限制。

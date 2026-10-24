@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-10-24T12:29:18.367Z",
+  "generatedAt": "2026-10-24T13:40:04.854Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "guideOk": true,
   "total": 93,
@@ -1726,8 +1726,8 @@
       "slug": "Builder__DocumentView",
       "ref": true,
       "ours": true,
-      "ratio": 0.0019503216065851793,
-      "diffPixels": 943,
+      "ratio": 0.002165415399888317,
+      "diffPixels": 1047,
       "maxDelta": 187,
       "bbox": [
         10,

@@ -885,13 +885,67 @@ async function prepareChild(
         : { w: bw, h: Math.round(bh * ratio) })
     }
   }
+  // 只有「靠父容器 relation 撑开」的元素才用固有尺寸做基准：其它没写 size 的 image
+  // （9 宫格背景等）官方仍按 0 处理，盲目套固有尺寸会把布局撑坏。
+  const stretchSet = new Set<Elem>()
+  for (const el of child.elements) {
+    const rels: Elem[] | undefined = relByEl.get(el)
+    if (!rels || rels.length === 0) continue
+    for (const r of rels) {
+      if (r.attrs.target) continue
+      const pairs = String(r.attrs.sidePair ?? '').split(',')
+      const parentRel = pairs.some((pair) => {
+        const [side, rawTarget] = pair.split('-')
+        const target = rawTarget === undefined ? side : rawTarget.replace(/%$/, '')
+        return side === target && (side === 'width' || side === 'height')
+      })
+      if (parentRel) {
+        stretchSet.add(el)
+        break
+      }
+    }
+  }
+  // 没有 size 的 image：先把图片的固有尺寸取出来，供 relation 的增量基准使用。
+  await ensureResSizes()
+  const natImgSize = new Map<Elem, { w: number; h: number }>()
+  for (const el of child.elements) {
+    if (el.depth !== 1 || el.kind !== 'image' || el.attrs.size) continue
+    const srcId = el.attrs.src ?? ''
+    if (!srcId) continue
+    const p2 = el.attrs.pkg ? await resolvePkg(el.attrs.pkg) : (child.package ?? '')
+    // SVG 的固有尺寸取 package.xml 里登记的 width/height（add.svg 是 16x16）；
+    // 浏览器的 naturalWidth 对 viewBox-only 的 SVG 不可靠（常报 128）。
+    const rs = resSize.get(`${p2}|${srcId}`)
+    if (rs && rs.w > 0) {
+      natImgSize.set(el, { w: rs.w, h: rs.h })
+      continue
+    }
+    const img = await loadImage(assetUrl(p2, srcId))
+    if (img && img.naturalWidth > 0) natImgSize.set(el, { w: img.naturalWidth, h: img.naturalHeight })
+  }
   for (const el of child.elements) {
     if (el.depth !== 1) continue
     if (gearHidden.elems.has(el)) continue
     const gname = el.attrs.group
     if (gname && gearHidden.groups.has(gname)) continue
     const [ox, oy] = size(el.attrs.xy)
-    const [ow, oh] = size(el.attrs.size)
+    const [owOrig, ohOrig] = size(el.attrs.size)
+    // 没写 size 的 image 用图片固有尺寸作为基准（Button_light 的背景图就是
+    // `<image xy="0,0">` + `relation sidePair="width,height"`，靠父容器增量撑开）。
+    // SVG 图标没有声明尺寸时按矢量固有尺寸画（Basic 的 add.svg 就是 `<image>`.+
+    // middle-middle 关系）；位图仍只在「靠 relation 撑开」时才用固有尺寸。
+    const isSvgEl =
+      el.attrs.fileName?.toLowerCase().endsWith('.svg') ||
+      (() => {
+        const sid = el.attrs.src ?? ''
+        if (!sid) return false
+        const pkgName = el.attrs.pkg ?? child.package ?? ''
+        return resSvg.has(`${pkgName}|${sid}`)
+      })()
+    const natImg =
+      !owOrig && !ohOrig && (stretchSet.has(el) || isSvgEl) ? natImgSize.get(el) : undefined
+    const ow = natImg ? natImg.w : owOrig
+    const oh = natImg ? natImg.h : ohOrig
     // 根级 relation 撑出的自然尺寸作为基准（无则用声明的 size）。
     const nat = el.attrs.id ? natById.get(el.attrs.id) : undefined
     let x = ox
@@ -911,8 +965,12 @@ async function prepareChild(
           // sidePair 可能带百分比后缀（width-width%、height-height%）：设计态按同样
           // 的增量处理（ControllerInput 的 DropdownButton 即 width-width%，实例
           // 120 时子元素要从声明的 152 收到 120）。
+          // sidePair 也支持省略目标边的简写「width,height」（等价于 width-width,
+          // height-height，目标为空 = 父容器），Button_light 的子元素就是这种写法。
           const [side, rawTarget] = pair.split('-')
-          const target = rawTarget && rawTarget.endsWith('%') ? rawTarget.slice(0, -1) : rawTarget
+          const target = rawTarget === undefined
+            ? side
+            : rawTarget.endsWith('%') ? rawTarget.slice(0, -1) : rawTarget
           if (side === 'width' && target === 'width') w = baseW + (tw - cw)
           else if (side === 'height' && target === 'height') h = baseH + (th - ch)
           // right-bottom 的语义是「与父容器右/下边缘的距离保持不变」：
@@ -1483,6 +1541,19 @@ async function drawElement(
       const leading = num(a.leading, 3)
       const lineStep = lineH + (leading > 0 ? leading - 1 : 0)
       let lines = textRaw.split(/\r?\n/)
+      // UBB 文本（ubb="true"）：`[color=#xxxxxx]…[/color]` 在设计态按行上色。
+      // RegisterNoticeDialog 的两段公告就是整行单色，标签必须剥掉否则会当正文画出来。
+      let lineColors: (string | null)[] = lines.map(() => null)
+      if (a.ubb === 'true') {
+        lines = lines.map((ln, li) => {
+          const m = /^\[color=(#[0-9a-fA-F]{6,8})\]([\s\S]*?)\[\/color\]$/.exec(ln)
+          if (m) {
+            lineColors[li] = m[1]
+            return m[2]
+          }
+          return ln.replace(/\[\/?[a-zA-Z]+(=[^\]]*)?\]/g, '')
+        })
+      }
       const textH0 = lineH + lineStep * (lines.length - 1) + gutter * 2
       // 省略 autoSize 属性的旧工程文本框，官方编辑器按文本自动尺寸处理；复刻后
       // title 的居中 pen 才会与官方一致（TextButton: XML 30x18 -> 28x19, pen 5->4）。
@@ -1504,12 +1575,20 @@ async function drawElement(
       // PublishPackageSettings 的排除说明 476x36 autoSize=none 就折成两行）。
       // autoSize 非 none 时文本框随文本增长，不折行。
       const fixedWidth = (a.autoSize === 'none' || a.autoSize === undefined) && a.singleLine !== 'true'
-      if (fixedWidth && textRaw && !textRaw.includes('\n')) {
+      if (fixedWidth && textRaw) {
         const avail = Math.max(1, tw - gutter * 2)
         const wrapped: string[] = []
-        for (const line of lines) wrapped.push(...wrapLine(ctx, line, fontSize, bold, avail))
+        const wrappedColors: (string | null)[] = []
+        for (let li = 0; li < lines.length; li++) {
+          const frags = wrapLine(ctx, lines[li], fontSize, bold, avail)
+          for (const frag of frags) {
+            wrapped.push(frag)
+            wrappedColors.push(lineColors[li] ?? null)
+          }
+        }
         if (wrapped.length > lines.length) {
           lines = wrapped
+          lineColors = wrappedColors
           th = Math.max(th, lineH + lineStep * (lines.length - 1) + gutter * 2)
         }
       }
@@ -1532,8 +1611,10 @@ async function drawElement(
       for (let i = 0; i < lines.length; i++) {
         const line = lines[i]
         const lineY = y + vOff + i * lineStep
+        const lineA = lineColors[i] ? { ...a, color: lineColors[i] as string } : a
         // 官方 glyph atlas 原型：有对应字模时直接贴图，否则回退 Canvas 文字
-        if (!drawAtlasText(ctx, line, fontSize, bold, a, x, lineY, tw, 0, e.kind === 'richtext' ? roundHalfEven(fontSize * 1.25) : undefined)) {
+        if (!drawAtlasText(ctx, line, fontSize, bold, lineA, x, lineY, tw, 0, e.kind === 'richtext' ? roundHalfEven(fontSize * 1.25) : undefined)) {
+          ctx.fillStyle = color(lineA.color, '#000000')
           ctx.fillText(line, tx, lineY + inkOffset)
         }
       }

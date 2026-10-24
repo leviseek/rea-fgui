@@ -1,11 +1,11 @@
 {
-  "generatedAt": "2026-10-24T15:36:38.644Z",
+  "generatedAt": "2026-10-24T17:08:02.251Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "guideOk": true,
   "total": 150,
-  "pass05": 146,
+  "pass05": 148,
   "pass1": 149,
-  "passRate05": 0.9733333333333334,
+  "passRate05": 0.9866666666666667,
   "passRate1": 0.9933333333333333,
   "byLabel": {
     "9grid": 14,
@@ -3160,8 +3160,8 @@
       "slug": "Builder__DocumentView",
       "ref": true,
       "ours": true,
-      "ratio": 0.002165415399888317,
-      "diffPixels": 1047,
+      "ratio": 0.001859320386341544,
+      "diffPixels": 899,
       "maxDelta": 187,
       "bbox": [
         10,
@@ -3627,18 +3627,18 @@
       "slug": "Builder__HierarchyView",
       "ref": true,
       "ours": true,
-      "ratio": 0.007357142857142857,
-      "diffPixels": 412,
-      "maxDelta": 157,
+      "ratio": 0.002589285714285714,
+      "diffPixels": 145,
+      "maxDelta": 93,
       "bbox": [
         29,
         5,
         259,
-        70
+        54
       ],
       "unsupported": 0,
       "label": "unsupported",
-      "pass05": false,
+      "pass05": true,
       "pass1": true,
       "features": {
         "images": 0,
@@ -5526,18 +5526,13 @@
       "slug": "Builder__TransitionPropsPanel",
       "ref": true,
       "ours": true,
-      "ratio": 0.005406555981268625,
-      "diffPixels": 254,
-      "maxDelta": 157,
-      "bbox": [
-        168,
-        35,
-        184,
-        141
-      ],
+      "ratio": 0,
+      "diffPixels": 0,
+      "maxDelta": 8,
+      "bbox": null,
       "unsupported": 0,
       "label": "text",
-      "pass05": false,
+      "pass05": true,
       "pass1": true,
       "features": {
         "images": 0,

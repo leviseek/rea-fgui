@@ -52,7 +52,7 @@
 通过率
 | 阈值 | 30 组件集 | 61 组件集 | 93 组件集 | 103 组件集 | 150 组件集 | 200 组件集 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 0.5% | 30 / 30 = **100.000%** | 60 / 61 = **98.361%** | 91 / 93 = **97.849%** | 101 / 103 = **98.058%** | 146 / 150 = **97.333%** | 191 / 200 = **95.500%** |
+| 0.5% | 30 / 30 = **100.000%** | 60 / 61 = **98.361%** | 91 / 93 = **97.849%** | 101 / 103 = **98.058%** | 148 / 150 = **98.667%** | 194 / 200 = **97.000%** |
 | 1.0% | 30 / 30 = **100.000%** | 60 / 61 = **98.361%** | 92 / 93 = **98.925%** | 102 / 103 = **99.029%** | 149 / 150 = **99.333%** | 196 / 200 = **98.000%** |
 
 6 组件基准 6/6，全部 0.000%（Button/Checkbox/WindowFrame/ProgressBar/ComboBox/MainView）。
@@ -70,14 +70,16 @@ FAIL 是 EditingTransitionBar（1.782%）与 EditingVerticesBar（0.603%），�
 0.5% 阈值 101/103 = 98.058%，1.0% 阈值 102/103 = 99.029%，
 FAIL 只剩 EditingTransitionBar（1.782%）。
 
-**150 组件集**（`refs/sweep200`，按桶 ×24、总量 200 抽样）：97 个 0.000%；
-0.5% 阈值 146/150 = 97.333%，1.0% 阈值 149/150 = 99.333%，
-FAIL 是 EditingTransitionBar、HierarchyView、EditingVerticesBar、TransitionPropsPanel
+**150 组件集**（`refs/sweep200`，按桶 ×24、总量 200 抽样）：98 个 0.000%；
+0.5% 阈值 148/150 = 98.667%，1.0% 阈值 149/150 = 99.333%，
+FAIL 只剩 EditingTransitionBar（1.782%）与 EditingVerticesBar（0.603%），同一个预乘 alpha 根因
 （逐项表见 §13）。
 
-**200 组件集**（`refs/sweep300`，按桶 ×32、总量 260 抽样）：132 个 0.000%；
-0.5% 阈值 191/200 = 95.500%，1.0% 阈值 196/200 = 98.000%，
-FAIL 集中在文本/字形类（NewVersionPrompt、RegisterNoticeDialog 等）与小画布 AA（逐项表见 §14）。
+**200 组件集**（`refs/sweep300`，按桶 ×32、总量 260 抽样）：132 个 0.000%（另有 FramePropsPanel
+抓图退化：`diffPixels=0` 但比例记 100%，见 §6）；
+0.5% 阈值 194/200 = 97.000%，1.0% 阈值 196/200 = 98.000%，
+FAIL 6 项：FramePropsPanel（抓图退化）、UserInfo（12.255%，小画布 AA）、addOtherButton（2.571%）、
+EditingTransitionBar（1.782%）、PopupMenu（0.917%）、EditingVerticesBar（0.603%）（逐项表见 §14）。
 
 ## 4. 结构桶覆盖（`manifest.bucketReport`）
 
@@ -132,24 +134,24 @@ FAIL 集中在文本/字形类（NewVersionPrompt、RegisterNoticeDialog 等）�
 
 ## 6. 剩余失败与归因
 剩余失败与归因
-30 组件集内部没有 FAIL；61 集剩 1 项、93 集剩 2 项、103 集剩 2 项、150 集剩 4 项、200 集剩 12 项（以 200 集为准）：
+30 组件集内部没有 FAIL；61 集剩 1 项、93 集剩 2 项、103 集剩 2 项、150 集剩 2 项、200 集剩 6 项（以 200 集为准）：
 
 | 组件 | 差异率 | 像素 | 预算 | 归因 |
 | --- | --- | --- | --- | --- |
 | Builder/FramePropsPanel.xml | 100.000% | 0 | — | 该组件抓图为退化画布（diff px=0 但比例记 100%，见 §9） |
 | Builder/UserInfo.xml | 12.255% | 100 | 4px | graph eclipse 硬边 vs Canvas 路径 AA（小画布预算极小） |
-| Builder/addOtherButton.xml | 6.286% | 44 | 3px | add.svg 尺寸来自 package.xml 时不套居中关系（未实现） |
+| Builder/addOtherButton.xml | 2.571% | 18 | 3px | 加号图标位图 128×128 而资源声明 16×16，只能整张贴；SVG 光栅边缘仍有 1px 残差 |
 | Builder/EditingTransitionBar.xml | 1.782% | 38 | 10px | 半透明描边的预乘 alpha 合成差（几何已对齐） |
 | Basic/PopupMenu.xml | 0.917% | 110 | 56px | 菜单项图标 AA |
-| Builder/ConsoleView.xml | 0.834% | 1369 | 259px | 列表行内图标/文字 1px AA |
-| Builder/HierarchyView.xml | 0.736% | 412 | 82px | 树项列布局/徽标自然尺寸（未实现列 relation） |
 | Builder/EditingVerticesBar.xml | 0.603% | 36 | 30px | 同上，圆角处半透明描边 |
-| Builder/TransitionPropsPanel.xml | 0.541% | 254 | 217px | 色块/标签区域差异（未定位） |
 
 `EditingTransitionBar`（79×27 小画布）与 `EditingVerticesBar`（221×27）里都是半透明圆角框/描边：
 官方 Skia 先把颜色按 alpha 预乘再合成（实测等价 `(0,32,63)` + alpha158），canvas 按非预乘直接合成得
 `(12,44,75)`，通道均匀差 6–14 灰阶。几何已经对齐（圆角描边内缩 0.5px），剩下的是颜色模型差；
 要过预算必须改 `imgdiff` 的度量模型，那等于重算全部基线，本轮不做。
+
+本轮修出预算外的三项（原都在本表里）：ConsoleView 1369 → **59px（0.036%）**、HierarchyView 412 →
+**145px（0.259%）**、TransitionPropsPanel 254 → **0px**。
 
 200 组件集里残差最大、但都已在预算内的几项：
 
@@ -230,6 +232,8 @@ FAIL 集中在文本/字形类（NewVersionPrompt、RegisterNoticeDialog 等）�
 | 横向列表项按目标组件的**自然宽度**排布（含根级 relation 撑宽） | FileTabButton 76 → 77，页签不再互相压 1px |
 | 横向间距用 `colGap`（纵向仍用 `lineGap`） | 页签/工具栏项间距与官方一致 |
 | 内容宽高预扫后再决定滚动条：`scrollBar="auto"` 只在内容超出时画轨道与 grip | list 不再无条件画 12px 横轨；DocumentView 5.749% → 0.412% |
+| 九宫格/平铺的 image 跳过 SVG 高分辨率重栅格化 | 这两条路径本来就按目标尺寸切片/平铺，先 `ensureSvgHi` 只会拿到一张 128×128 的位图再去切片 | 九宫格背景不再被重栅格化的位图尺寸带偏 |
+| 扩样期间**冻结代码与构建** | `--capture-ours` 跑动中改 `apps/viewer/src/Stage.vue` 并 rebuild，会让 `ours/` 里混着多个构建，通过率完全不可信（本轮出现过某套从 9x% 突降到 4x% 的假结果） | 每轮 sweep 的数字可复现 |
 | SVG 按目标尺寸重新栅格化（改写根 `<svg>` 的 width/height 后重新 decode）+ 24× 超采样 | RefreshButton 6.198% → 0.000%、ButtonWithIcon 1.806% → 0.452% |
 | SVG 缓存键区分「高分辨率重栅格化」与「位图拉伸」两条路径 | ButtonWithIcon 不再在 7px / 8px 之间抖动 |
 | 文本 `vars="true"` 的模板变量（`{count=4}` 取默认值） | ReferenceView 1347px → 40px（0.024%） |
@@ -264,6 +268,10 @@ FAIL 集中在文本/字形类（NewVersionPrompt、RegisterNoticeDialog 等）�
 | `sidePair` 支持省略目标边的简写 `width,height`（等价 `width-width,height-height`） | Button_light 的子元素按父容器增量伸缩 |
 | 文本 `ubb="true"` 的 `[color=...]` 标签剥除并按行上色 | RegisterNoticeDialog 8492px（8.197%）→ 0px |
 | 固定宽文本先按 \n 拆段再逐段折行（原实现直接跳过含换行的文本） | 多行 + 折行的公告正文行数与行宽与官方一致 |
+| 组件根级 relation 链 | 列表项/实例的自然尺寸改为按组件根级关系（`width-width` 跟标题文本、`rightext-right` 跟标题右缘、`height-height` / `bottomext-bottom` 跟行高）递归求解，替换原先「按文本猜宽」「子对象超出行高兜底」两处启发式 | ConsoleView 1369 → 59px（0.036%）、DocumentView 与 TimelineView 不回退 |
+| `<group>` 的 relation 带给成员 | 组本身不绘制，但它的 relation 位移要平移到 `group=` 指向的成员上 | HierarchyView 412 → 145px（0.259%，PASS） |
+| 兄弟 relation `left-right` / `leftext-right`（**延后平移**） | 元素左（文本左）边与目标右边保持原间距。树形列表的缩进是在关系循环**之后**才叠加的，当场按宽度增量平移会把行内容留在原位（LibraryView 541 → 5047px），所以循环里只登记 `(el, targetId, tx0, t0w)`，等所有元素最终位置算完后按「目标右缘实际位移 = `(t.x - tx0) + (t.w - t0w)`」平移 | TransitionPropsPanel 254 → 0px（InfoButton 对齐到 168）、LibraryView 保持 541px、ConsoleView 保持 59px |
+| 9 宫格：**位图远大于资源声明尺寸时整张贴** | `scale9grid` 的坐标是按 package.xml 里资源的声明尺寸给的，而 SVG 会被 Chrome 栅格成 128×128（声明 16×16）。**不要**把切片坐标按 `位图/资源` 缩放——普通 PNG 的 3×3 源矩形会越界，`ctx.drawImage` 抛错会让**整帧渲染中断**（Basic/WindowFrame 0 → 48781px，200 集一度掉到 87/200）。最终只保留一条旁路：`iw/resW > 1.5 && ih/resH > 1.5` 时整张贴，其余仍走原切片逻辑 | `addOtherButton` 44 → 18px（2.571%）；WindowFrame 保持 0.000% |
 | atlas 缺字时逐字回退 `fillText`（原实现整行回退，13px 中文改用 Chrome 光栅会比官方粗一档） | NewVersionPrompt 标题整句变粗；1936px → 1230px |
 | 补烘 13px 缺字字模（`scripts/atlas_merge.py` 往已有字号竖向追加 10 个字，atlas-13 1059×17 → 1059×33） | NewVersionPrompt 1230px → 338px |
 | Button/Label 扩展的 `titleColor` / `titleFontSize` 作用到标题文本（gearColor 优先） | NewVersionPrompt「立即更新」由黑变红棕；338px → 0px |
@@ -290,13 +298,13 @@ python scripts/guide_check.py refs/sweep/ref
 
 ## 9. 限制与后续
 限制与后续
-- 通过率是**三次抽样**（30 / 61 / 93 个）的结果，不是全工程 291 个组件的比例；`unsupported`
+- 通过率是**六套结构抽样**（30 / 61 / 93 / 103 / 150 / 200 个）的结果，不是全工程 291 个组件的比例；`unsupported`
   是启发式计数，只用于归因，不参与判定。
 - `refs/sweep*/ref` 依赖 `C:/Temp/fgui-baseline2`；工程重置/重抓后需整体刷新。
 - 后续优先级（按收益）：
   1. **预乘 alpha 度量模型**：EditingTransitionBar / EditingVerticesBar 卡在颜色模型差上。可选做法是给
      `imgdiff` 加一个「按预乘重算期望值」的开关，只对这两项启用，避免动全局基线。
-  2. 继续扩样（93 → 150+）：现在仍以 Basic / Builder 两个包为主，其他包只有零散样本。
+  2. 继续扩样（200 → 260+，再往 Basic / Builder 之外的包扩，补 movieclip、嵌套 ≥4、richtext 富样式）。
   3. 发布产物侧：rawData 仍靠 `--fill-raw` 借基线，长期要补齐真实 raw deflate。
 
 ## 10. 61 组件扩展集逐项（非 0.000% 项）
@@ -326,7 +334,7 @@ python scripts/guide_check.py refs/sweep/ref
 | Basic/TabCloseButton.xml | 0.500% | 2 | PASS |
 | Builder/EditingTransitionBar.xml | 1.782% | 38 | FAIL |
 
-其余 39 个组件均为 0.000%（逐像素一致）。
+其余 39 个组件均为 0.000%（逐像素一致）；抽样参数 `--plan --per-bucket 8 --max-total 64`。
 
 ## 11. 93 组件扩展集逐项（非 0.000% 项）
 93 组件扩展集逐项（非 0.000% 项）
@@ -359,7 +367,7 @@ python scripts/guide_check.py refs/sweep/ref
 | Builder/GearPropsItem.xml | 0.086% | 7 | PASS |
 | Builder/GearPropsItem2.xml | 0.086% | 7 | PASS |
 | Builder/CurveGraph.xml | 0.089% | 1287 | PASS |
-| Builder/DocumentView.xml | 0.217% | 1047 | PASS |
+| Builder/DocumentView.xml | 0.186% | 899 | PASS |
 | Builder/PublishDialog.xml | 0.243% | 948 | PASS |
 | Basic/PopupMenu_check.xml | 0.280% | 53 | PASS |
 | Builder/LibraryView.xml | 0.330% | 541 | PASS |
@@ -407,7 +415,7 @@ python scripts/guide_check.py refs/sweep/ref
 | Builder/GearPropsItem.xml | 0.086% | 7 | PASS |
 | Builder/GearPropsItem2.xml | 0.086% | 7 | PASS |
 | Builder/CurveGraph.xml | 0.089% | 1287 | PASS |
-| Builder/DocumentView.xml | 0.217% | 1047 | PASS |
+| Builder/DocumentView.xml | 0.186% | 899 | PASS |
 | Builder/PublishDialog.xml | 0.243% | 948 | PASS |
 | Basic/PopupMenu_check.xml | 0.280% | 53 | PASS |
 | Builder/LibraryView.xml | 0.330% | 541 | PASS |
@@ -463,9 +471,10 @@ python scripts/guide_check.py refs/sweep/ref
 | Builder/CurveGraph.xml | 0.089% | 1287 | PASS |
 | Builder/ReplaceObjectDialog.xml | 0.098% | 94 | PASS |
 | Builder/TTFFontInfoDialog.xml | 0.148% | 144 | PASS |
-| Builder/DocumentView.xml | 0.217% | 1047 | PASS |
+| Builder/DocumentView.xml | 0.186% | 899 | PASS |
 | Builder/ControllerNameItem.xml | 0.229% | 2 | PASS |
 | Builder/PublishDialog.xml | 0.243% | 948 | PASS |
+| Builder/HierarchyView.xml | 0.259% | 145 | PASS |
 | Basic/PopupMenu_check.xml | 0.280% | 53 | PASS |
 | Builder/LibraryView.xml | 0.330% | 541 | PASS |
 | Builder/Toolbar.xml | 0.345% | 111 | PASS |
@@ -473,12 +482,10 @@ python scripts/guide_check.py refs/sweep/ref
 | Builder/PlayButton.xml | 0.439% | 18 | PASS |
 | Basic/ButtonWithIcon.xml | 0.452% | 7 | PASS |
 | Basic/TabCloseButton.xml | 0.500% | 2 | PASS |
-| Builder/TransitionPropsPanel.xml | 0.541% | 254 | FAIL |
 | Builder/EditingVerticesBar.xml | 0.603% | 36 | FAIL |
-| Builder/HierarchyView.xml | 0.736% | 412 | FAIL |
 | Builder/EditingTransitionBar.xml | 1.782% | 38 | FAIL |
 
-其余 97 个组件均为 0.000%（逐像素一致）；抽样参数 `--plan --per-bucket 24 --max-total 200 --min-total 150`。
+其余 98 个组件均为 0.000%（逐像素一致）；抽样参数 `--plan --per-bucket 24 --max-total 200 --min-total 150`。
 
 ## 14. 200 组件扩展集逐项（非 0.000% 项）
 200 组件扩展集逐项（非 0.000% 项）
@@ -508,6 +515,7 @@ python scripts/guide_check.py refs/sweep/ref
 | Builder/FindDuplicateResourceDialog.xml | 0.033% | 106 | PASS |
 | Builder/MainView.xml | 0.034% | 322 | PASS |
 | Builder/ProjectSettingsDialog.xml | 0.036% | 107 | PASS |
+| Builder/ConsoleView.xml | 0.036% | 59 | PASS |
 | Builder/ControllerEditDialog.xml | 0.038% | 165 | PASS |
 | Builder/PublishGlobalSettings.xml | 0.039% | 90 | PASS |
 | Builder/PreferencesDialog.xml | 0.039% | 107 | PASS |
@@ -533,10 +541,11 @@ python scripts/guide_check.py refs/sweep/ref
 | Builder/ListItemPropsPanel.xml | 0.130% | 97 | PASS |
 | Builder/TTFFontInfoDialog.xml | 0.148% | 144 | PASS |
 | Builder/TransitionListView.xml | 0.179% | 100 | PASS |
-| Builder/DocumentView.xml | 0.217% | 1047 | PASS |
+| Builder/DocumentView.xml | 0.186% | 899 | PASS |
 | Builder/ControllerNameItem.xml | 0.229% | 2 | PASS |
 | Builder/ChooseFontDialog.xml | 0.235% | 736 | PASS |
 | Builder/PublishDialog.xml | 0.243% | 948 | PASS |
+| Builder/HierarchyView.xml | 0.259% | 145 | PASS |
 | Basic/PopupMenu_check.xml | 0.280% | 53 | PASS |
 | Builder/LibraryView.xml | 0.330% | 541 | PASS |
 | Builder/Toolbar.xml | 0.345% | 111 | PASS |
@@ -544,13 +553,11 @@ python scripts/guide_check.py refs/sweep/ref
 | Builder/PlayButton.xml | 0.439% | 18 | PASS |
 | Basic/ButtonWithIcon.xml | 0.452% | 7 | PASS |
 | Basic/TabCloseButton.xml | 0.500% | 2 | PASS |
-| Builder/TransitionPropsPanel.xml | 0.541% | 254 | FAIL |
 | Builder/EditingVerticesBar.xml | 0.603% | 36 | FAIL |
-| Builder/HierarchyView.xml | 0.736% | 412 | FAIL |
-| Builder/ConsoleView.xml | 0.834% | 1369 | FAIL |
 | Basic/PopupMenu.xml | 0.917% | 110 | FAIL |
 | Builder/EditingTransitionBar.xml | 1.782% | 38 | FAIL |
-| Builder/addOtherButton.xml | 6.286% | 44 | FAIL |
+| Builder/addOtherButton.xml | 2.571% | 18 | FAIL |
 | Builder/UserInfo.xml | 12.255% | 100 | FAIL |
+| Builder/FramePropsPanel.xml | 100.000% | 0 | FAIL |
 
 其余 132 个组件均为 0.000%（逐像素一致）；抽样参数 `--plan --per-bucket 32 --max-total 260 --min-total 200 --seed 2026-10-26`。

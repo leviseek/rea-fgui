@@ -328,6 +328,31 @@ function textMeasureWidth(text: string, fontSize: number, bold: boolean): number
   return adv + 4
 }
 
+// 文本框的自然尺寸：与渲染用同一套度量（gutter 2、行高 round(1.25*fontSize)、
+// leading 默认 3），供根级 relation 计算用。返回 null 表示文本为空。
+function textNaturalBox(
+  attrs: Record<string, string | undefined>,
+  text: string,
+): { w: number; h: number } | null {
+  const raw = String(text ?? '')
+  if (!raw) return null
+  const fontSize = num(attrs.fontSize, 12)
+  const bold = attrs.bold === 'true'
+  const gutter = 2
+  const lineH = roundHalfEven(fontSize * 1.25)
+  const leading = num(attrs.leading, 3)
+  const lineStep = lineH + (leading > 0 ? leading - 1 : 0)
+  const lines = raw.replace(/\[\/?[a-zA-Z]+(=[^\]]*)?\]/g, '').split(/\r?\n/)
+  let w = 0
+  for (const line of lines) {
+    const adv = textMeasureWidth(line, fontSize, bold)
+    if (adv === null) return null
+    if (adv > w) w = adv
+  }
+  const h = lineH + lineStep * (lines.length - 1) + gutter * 2
+  return { w, h }
+}
+
 // 组件实例的自然尺寸：根级 relation 的 target 指向子元素，子元素本身的自然尺寸
 // 又要递归（RelationLabel.title 是 FlatTextButton_as，其宽度又跟随自己的文本）。
 // 返回 null 表示「没有根级 relation 或尺寸不变」。
@@ -374,9 +399,20 @@ async function naturalComponentSize(
         target.attrs.name === 'title' || (textKids.length === 1 && textKids[0].id === target.id)
       const text =
         (isTitle && ext?.attrs?.title !== undefined ? ext.attrs.title : target.attrs.text) ?? ''
-      const fs = num(target.attrs.fontSize, 12)
-      const adv = textMeasureWidth(text, fs, target.attrs.bold === 'true')
-      if (adv !== null && adv > 0) tw = adv
+      // autoSize 缺省（旧工程）表示两轴自适应；写了 autoSize 时只在该轴自适应
+      // （FileTabButton 的 title 没有 autoSize → 宽度跟随文本，高度不变）。
+      // autoSize 缺省（旧工程）表示两轴自适应；写了 autoSize 时只在该轴自适应
+      // （FileTabButton 的 title 没有 autoSize → 宽度跟随文本，高度不变）。
+      const auto = String(target.attrs.autoSize ?? '')
+      const box = textNaturalBox(target.attrs, text)
+      if (box) {
+        // 宽度：autoSize 缺省（旧工程）或写了 width —— FileTabButton 的标题没有
+        // autoSize，官方按文本重算宽度后由根级 relation 撑开页签。
+        if (auto === '' || auto.includes('width')) tw = box.w
+        // 高度只认显式 autoSize 含 height：缺省时很多组件的标题高度是设计态固定值，
+        // 跟着行高走会把别处的行高整体顶掉（DocumentView 的页签带）。
+        if (auto.includes('height')) th = box.h
+      }
     } else if (target.kind === 'component' && target.attrs.src) {
       const tpkg = target.attrs.pkg ? await resolvePkg(target.attrs.pkg) : pkg
       const nat = await naturalComponentSize(tpkg, target.attrs.src, target.attrs, ext, depth + 1)
@@ -390,6 +426,10 @@ async function naturalComponentSize(
       const other = rawOther && rawOther.endsWith('%') ? rawOther.slice(0, -1) : rawOther
       if (side === 'width' && other === 'width') w += tw - tw0
       else if (side === 'height' && other === 'height') h += th - th0
+      // 文本框的「边扩展」关系：bottomext-bottom = 组件高跟文本实际行高（Checkbox_as
+      // 的标题是多行文本时组件跟着长高），rightext-right = 组件宽跟文本实际宽度。
+      else if (side === 'bottomext' && other === 'bottom') h += th - th0
+      else if (side === 'rightext' && other === 'right') w += tw - tw0
     }
   }
   return w === dw && h === dh ? null : { w, h }
@@ -860,6 +900,14 @@ async function prepareChild(
   }
 
   const out: ChildItem[] = []
+  const groupDeltas = new Map<string, { dx: number; dy: number }>()
+  // left-right 关系的延后平移（见关系循环）与每个元素的设计期/最终位置。
+  const followRight: { el: Elem; targetId: string; tx0: number; t0w: number }[] = []
+  const finalPos = new Map<string, { x: number; y: number; w: number; h: number }>()
+  const tx0Of = new Map<string, number>()
+  for (const el0 of child.elements) {
+    if (el0.depth === 1 && el0.attrs.id) tx0Of.set(el0.attrs.id, size(el0.attrs.xy)[0])
+  }
   const gearHidden = computeGearHidden(child.elements, selected)
   // 组件实例的自然尺寸（根级 relation：宽度/高度跟随子元素，如 FlatTextButton_as
   // 随标题文本变宽）。扩展组件只影响名为 title/icon 的子对象。
@@ -1042,6 +1090,15 @@ async function prepareChild(
         if (side === 'width' && target === 'width') w += twNow - t0w
         else if (side === 'height' && target === 'height') h += thNow - t0h
         else if (side === 'right' && target === 'right') x += twNow - t0w
+        // left-right / leftext-right：元素左（或文本左）边与目标右边保持原间距，
+        // 目标变宽时元素右移同样增量（TransitionPropsPanel 的 InfoButton 跟着
+        // EmCheckbox_as 变窄 1px 落到 168；HierarchyView_item 的标题跟图标走）。
+        // left-right / leftext-right：元素左（文本左）边与目标右边保持原间距。
+        // 目标的右缘可能因为别的 relation 或树缩进移动，所以这里只登记，
+        // 等所有元素的最终位置算完后再按「右缘实际位移」平移（见下方 followRight）。
+        else if ((side === 'left' || side === 'leftext') && target === 'right') {
+          followRight.push({ el, targetId: relTarget, tx0: tx0Of.get(relTarget) ?? 0, t0w })
+        }
         // top-bottom：元素顶边贴目标底边（HueSlider 的 grip 跟 bar_v 的底端走），
         // 与 bottom-bottom 同为「保持原间距」的增量公式。
         else if (side === 'top' && target === 'bottom') y += thNow - t0h
@@ -1136,6 +1193,11 @@ async function prepareChild(
     }
     const baseExt = extByEl.get(el) ?? null
     const comboTitle = baseExt ? comboTitles.get(baseExt) : undefined
+    // 组自身的 relation 位移记下来，循环结束后再平移到成员上（组不绘制，但成员要跟）。
+    if (el.kind === 'group' && el.attrs.id && (x !== ox || y !== oy)) {
+      groupDeltas.set(el.attrs.id, { dx: x - ox, dy: y - oy })
+    }
+    if (el.attrs.id) finalPos.set(el.attrs.id, { x, y, w, h })
     out.push({
       el: attrsChanged ? { ...el, attrs } : el,
       ext:
@@ -1143,6 +1205,32 @@ async function prepareChild(
           ? baseExt
           : { ...baseExt!, attrs: { ...baseExt!.attrs, __comboTitle: comboTitle } },
     })
+  }
+  // 组位移传播：HierarchyView_item 的分隔线/状态按钮都挂在
+  // `<group id="n16_un0b" xy="140,0" size="46,22"><relation target="" sidePair="right-right"/></group>`
+  // 上，列表项被拉宽时官方把整组右移 79px（140 → 219），成员跟着走。
+  if (groupDeltas.size) {
+    for (const item of out) {
+      const g = item.el.attrs.group
+      if (!g) continue
+      const d = groupDeltas.get(g)
+      if (!d) continue
+      const [ix, iy] = size(item.el.attrs.xy)
+      item.el = { ...item.el, attrs: { ...item.el.attrs, xy: `${ix + d.dx},${iy + d.dy}` } }
+    }
+  }
+  // left-right 延后平移：目标右缘实际移动了多少（自身位移 + 宽度增量），就移动多少。
+  if (followRight.length) {
+    for (const f of followRight) {
+      const t = finalPos.get(f.targetId)
+      if (!t) continue
+      const dx = t.x - f.tx0 + (t.w - f.t0w)
+      if (!dx) continue
+      const item = out.find((o) => o.el === f.el)
+      if (!item) continue
+      const [ix, iy] = size(item.el.attrs.xy)
+      item.el = { ...item.el, attrs: { ...item.el.attrs, xy: `${ix + dx},${iy}` } }
+    }
   }
   return out
 }
@@ -1333,10 +1421,19 @@ function drawNineSlice(
   box: string,
   w: number,
   h: number,
+  resW?: number,
+  resH?: number,
 ) {
   const [gx, gy, gw, gh] = size4(box)
   const iw = img.naturalWidth
   const ih = img.naturalHeight
+  // 位图远大于资源声明尺寸的只有 SVG（Chrome 把 add.svg 栅格成 128x128，而
+  // package.xml 声明 16x16）：它的 9 宫格坐标是资源坐标，按位图切会切出 116px 的
+  // 边角把图形挤出画布。这类资源直接整张贴，普通 PNG 一律走原来的切片逻辑。
+  if (resW && resH && iw / resW > 1.5 && ih / resH > 1.5) {
+    ctx.drawImage(img, 0, 0, iw, ih, 0, 0, w, h)
+    return
+  }
   if (!gw || !gh || gw >= iw || gh >= ih) {
     ctx.drawImage(img, 0, 0, iw, ih, 0, 0, w, h)
     return
@@ -1541,7 +1638,10 @@ async function drawElement(
           ctx.translate(-(x + dw / 2), -(y + dh / 2))
         }
         // SVG 先按目标尺寸重新栅格化（见 ensureSvgHi），否则是固有尺寸位图拉伸。
-        if (a.fileName?.toLowerCase().endsWith('.svg')) {
+        // 九宫格/平铺走原图切片，不需要这份高位图。
+        const nineSlice =
+          (nine?.scale === '9grid' && !!nine?.grid) || (a.scale === '9grid' && !!a.scale9grid)
+        if (!nineSlice && a.fileName?.toLowerCase().endsWith('.svg')) {
           await ensureSvgHi(img, img.currentSrc || img.src, dw, dh)
           if (seq !== renderSeq) {
             ctx.restore()
@@ -1551,12 +1651,12 @@ async function drawElement(
         if (nine?.scale === '9grid' && grid && grid.length === 4) {
           ctx.save()
           ctx.translate(x, y)
-          drawNineSlice(ctx, img, grid.join(','), dw, dh)
+          drawNineSlice(ctx, img, grid.join(','), dw, dh, nine?.resW, nine?.resH)
           ctx.restore()
         } else if (a.scale === '9grid' && a.scale9grid) {
           ctx.save()
           ctx.translate(x, y)
-          drawNineSlice(ctx, img, a.scale9grid, dw, dh)
+          drawNineSlice(ctx, img, a.scale9grid, dw, dh, nine?.resW, nine?.resH)
           ctx.restore()
         } else if (nine?.scale === 'tile') {
           // package.xml 里 scale="tile" 的图（如透明度棋盘 a17.png 7x6）按原尺寸平铺，
@@ -2141,48 +2241,56 @@ async function drawElement(
           },
         }
       }
+      // 逐项尺寸：组件**根级 relation**（只有 raw XML 有，/api/component 不下发）
+      // 决定内容自适应的那一轴，列表项按 defaultItem 的声明尺寸铺，所以要把增量补上：
+      //  · `width-width` 跟标题文本 → DocumentView 页签 55 → 77（FileTabButton 的
+      //    根级 relation target="n2"；标题没有 autoSize，只有宽度自适应）
+      //  · `height-height` / `bottomext-bottom` 跟 autoSize=height 的文本行高 →
+      //    ConsoleView_item 22 → 23（标题 18 → 19）
+      // 原先宽度只在横向列表里按自然宽算、高度另用「子对象超出声明高的最大值」近似，
+      // 现在两轴都走同一条关系链（自然尺寸本身由 naturalComponentSize 递归算）。
       const itemWidths: number[] = []
-      if (horizontal) {
-        for (let ii = 0; ii < items.length; ii++) {
-          const d = itemDefs[ii]
-          const nat = await naturalComponentSize(
-            d.pkg,
-            d.resName,
-            { size: `${d.iw},${d.ih}` },
-            itemExtOf(items[ii]),
-          )
-          itemWidths.push(nat && nat.w > 0 ? Math.max(d.iw, nat.w) : d.iw)
-        }
-      }
-      // 逐项高度预扫（两种自动高度）：
-      // ① `<item controllers="propertyId,1"/>` 切页后满宽背景 graph 的 gearSize 变高，
-      //    组件跟着长高（ListItemPropsPanel 三项 20 / 30 / 20）；
-      // ② 组件根级 height-height 关系（API 不下发）指向 autoSize=height 的文本时，
-      //    文本实际行高比声明高 1px，组件也高 1px（ConsoleView_item 22 → 23）。
-      //    这里用「先按声明尺寸排一遍，取子对象超出的最大值」近似官方行为。
-      for (let ii = 0; ii < itemDefs.length; ii++) {
+      for (let ii = 0; ii < items.length; ii++) {
         const d = itemDefs[ii]
+        const nat = await naturalComponentSize(
+          d.pkg,
+          d.resName,
+          { size: `${d.iw},${d.ih}` },
+          itemExtOf(items[ii]),
+        )
+        if (nat) {
+          if (nat.w > d.iw) d.iw = nat.w
+          if (nat.h > d.ih) d.ih = nat.h
+        }
+        itemWidths.push(d.iw)
+        // `<item controllers="propertyId,1"/>` 切页后满宽背景 graph 的 gearSize 变高，
+        // 组件跟着长高（ListItemPropsPanel 三项 20 / 30 / 20）。这条来自 gearSize 而不是
+        // relation，所以单独算，取两者较大的高度。
         const comp = await loadComponent(d.pkg, d.resName.split('/').pop() ?? d.resName)
         if (!comp) continue
         const ov = parseControllerOverrides(String(items[ii].attrs.controllers ?? ''))
         const autoH = ov.size > 0 ? autoHeightFromGear(comp, ov) : 0
-        if (autoH > 0) {
+        if (autoH > d.ih) {
           d.ih = autoH
           continue
         }
-        const laid = await prepareChild(comp, d.iw, d.ih, ov, itemExtOf(items[ii]))
-        const design = new Map<string, number>()
-        for (const el of comp.elements) {
-          if (el.depth === 1 && el.attrs.id) design.set(el.attrs.id, size(el.attrs.size)[1])
+        // 没有根级 relation 的组件：仍按「子对象超出行高」兜底（旧工程里 autoSize 缺省
+        // 的文本行高比声明高 1px，官方同样会让组件长高；DocumentView 的左侧树用这条）。
+        if (!nat) {
+          const laid = await prepareChild(comp, d.iw, d.ih, ov, itemExtOf(items[ii]))
+          const design = new Map<string, number>()
+          for (const el of comp.elements) {
+            if (el.depth === 1 && el.attrs.id) design.set(el.attrs.id, size(el.attrs.size)[1])
+          }
+          let delta = 0
+          for (const li of laid) {
+            const dh0 = design.get(li.el.attrs.id ?? '')
+            if (dh0 === undefined) continue
+            const h1 = size(li.el.attrs.size)[1]
+            if (h1 > dh0) delta = Math.max(delta, h1 - dh0)
+          }
+          if (delta > 0) d.ih += delta
         }
-        let delta = 0
-        for (const li of laid) {
-          const dh0 = design.get(li.el.attrs.id ?? '')
-          if (dh0 === undefined) continue
-          const h1 = size(li.el.attrs.size)[1]
-          if (h1 > dh0) delta = Math.max(delta, h1 - dh0)
-        }
-        if (delta > 0) d.ih += delta
       }
       const hContentTotal = horizontal
         ? itemWidths.reduce((s, v) => s + v, 0) + Math.max(0, items.length - 1) * gap

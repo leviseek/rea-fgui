@@ -33,7 +33,7 @@ refs/official/     官方渲染黄金截图（含 Probe__S* 文字度量夹具�
 | P0 | 590 个真实 XML 解析→写回**字节一致**；官方 HelloWorld Lua 插件零改动跑通 | `docs/p0-report.md` |
 | P1 | MCP 8 工具，读/改/批量/校验/结构编辑；事务回滚；0.3s 全流程 | `docs/p1-report.md` |
 | P2 | Vue 只读视图 + 画布 + 界面内写入（CDP 实测写盘） | `docs/p2-report.md` |
-| P3 | 发布包对照 **0 错误**（454 切片全部在界内）；官方 glyph atlas 默认接入 + 抓图 alpha 语义校正后 6 基准组件全部 **0.000%**；六套结构抽样 30 → **30/30@0.5%、30/30@1%**、61 → **60/61（98.361%）**、93 → **91/93（97.849%）@0.5%、92/93（98.925%）@1%**、103 → **101/103（98.058%）@0.5%、102/103（99.029%）@1%**、150 → **146/150（97.333%）@0.5%、149/150（99.333%）@1%**、200 → **191/200（95.500%）@0.5%、196/200（98.000%）@1%**（[p3-sweep-report.md](docs/p3-sweep-report.md)） | `docs/p3-baseline-report.md` |
+| P3 | 发布包对照 **0 错误**（454 切片全部在界内）；官方 glyph atlas 默认接入 + 抓图 alpha 语义校正后 6 基准组件全部 **0.000%**；六套结构抽样 30 → **30/30@0.5%、30/30@1%**、61 → **60/61（98.361%）**、93 → **91/93（97.849%）@0.5%、92/93（98.925%）@1%**、103 → **101/103（98.058%）@0.5%、102/103（99.029%）@1%**、150 → **148/150（98.667%）@0.5%、149/150（99.333%）@1%**、200 → **194/200（97.000%）@0.5%、196/200（98.000%）@1%**（[p3-sweep-report.md](docs/p3-sweep-report.md)） | `docs/p3-baseline-report.md` |
 
 当前像素水位（基线工程已重置，两侧同源；空 graph + 设计态描边 Shape + 隐藏对象清理、抓图 straight-alpha 语义校正后）：
 
@@ -284,11 +284,24 @@ python scripts/text_metrics.py refs/official refs/text-ours
   ⑥ ProgressBar 满格宽度随实例缩放（`barMaxWidth × 实例宽/声明宽 × value/max`，仅实例显式写 `value` 时收窄；
   裸 `Basic/ProgressBar` 仍画满格）→ DownloadDialog 763 → 26px；
   ⑦ `center-center` relation 四舍五入（与 `middle-middle` 一致，不再 trunc）→ DownloadDialog 594 → 26px。
-  剩余 FAIL：EditingTransitionBar / EditingVerticesBar（预乘 alpha 度量）、ConsoleView 1369px（项高 22 vs
-  官方 23，根级 height-height 指向 autoSize=height 文本的 +1 尚未吃到）、HierarchyView 412px（列 relation）、
-  TransitionPropsPanel 254px（16×16 信息图标 1px）、UserInfo 100px（ellipse 硬边 vs canvas AA）、
-  addOtherButton 44px（SVG 固有尺寸 vs 实例缩放的 AA）、FramePropsPanel（抓图退化）。
-     下一步：① 继续扩到 200+ 组件（补 movieclip、嵌套 ≥4、richtext 富样式，并向 Basic/Builder 之外的包扩）；
+  剩余 FAIL：EditingTransitionBar（1.782%）/ EditingVerticesBar（0.603%）——预乘 alpha 度量；
+  UserInfo 100px（ellipse 硬边 vs canvas AA）、addOtherButton 18px（SVG 光栅边缘）、PopupMenu 110px（图标 AA）、
+  FramePropsPanel（抓图退化，官方 270×65 vs 我方 270×164）。
+- 最近一轮（根级 relation 链 + 九宫格旁路）：200 集 **191 → 194/200（97.000%）@0.5%、196/200（98.000%）@1%**，
+  150 集 146 → **148/150（98.667%）**，其余四套无回归。五条语义/改进：
+  ① **组件根级 relation 链**：列表项/实例的自然尺寸改为按组件根级关系递归求解
+  （`width-width` 跟标题文本、`rightext-right` 跟标题右缘、`height-height` / `bottomext-bottom` 跟行高），
+  替换原先「按文本猜宽」「子对象超出行高兜底」两处启发式 → ConsoleView 1369 → 59px、
+  DocumentView 899px、ListItemPropsPanel 97px、TransitionPropsPanel 254 → 0px、NewVersionPrompt 1936 → 3px；
+  ② `<group>` 的 relation 位移要平移到 `group=` 指向的成员上 → HierarchyView 412 → 145px（0.259%）；
+  ③ 兄弟 `left-right` / `leftext-right` 改为**延后平移**（树缩进在关系循环之后才叠加，当场平移会把行内容
+  留在原位：LibraryView 541 → 5047px）→ TransitionPropsPanel 0px 且 LibraryView/ConsoleView 不回退；
+  ④ 9 宫格只保留「位图远大于资源声明尺寸（`iw/resW > 1.5`）时整张贴」一条旁路——把切片坐标按
+  `位图/资源` 缩放会让普通 PNG 的 3×3 源矩形越界、`drawImage` 抛错导致整帧渲染中断
+  （WindowFrame 0 → 48781px，200 集一度掉到 87/200）→ addOtherButton 44 → 18px；
+  ⑤ 九宫格/平铺的 image 跳过 SVG 高分辨率重栅格化。
+  教训：**sweep 跑动期间不要改代码或 rebuild**，否则 `ours/` 混着多个构建，数字完全不可信。
+     下一步：① 继续扩到 260+ 组件（补 movieclip、嵌套 ≥4、richtext 富样式，并向 Basic/Builder 之外的包扩）；
      ② EditingTransitionBar / EditingVerticesBar 要过预算得改 imgdiff 的度量模型（按 Skia 预乘 alpha
      重算期望值），建议做成只对这两项生效的开关，避免重算全部基线；③ 根级 `height-height` relation 需要
      后端把根关系下发（当前按「满宽 + gearSize」近似，ConsoleView_item 这类「指向 autoSize=height 文本」

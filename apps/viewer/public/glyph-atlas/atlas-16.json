@@ -4359,6 +4359,15 @@
       "bearingX": 0,
       "bearingY": 3,
       "advance": 16
+    },
+    " ": {
+      "x": 0,
+      "y": 0,
+      "w": 0,
+      "h": 0,
+      "bearingX": 0,
+      "bearingY": 0,
+      "advance": 4
     }
   }
 }

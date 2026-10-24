@@ -237,22 +237,31 @@ StartScene        atlasText=3 hit=0 fallback=3 noSize=3 missingGlyph=0 rate=100.
 
 | 字号 | 字集 | 空格 advance | 覆盖 |
 | --- | --- | --- | --- |
-| 12 / 12\|bold / 16 / 16\|bold | 604（text+title 并集） | 5 | 全工程 |
-| 13 | StartScene 子集 111 字（ASCII 95 + 该组件 CJK） | 6 | `Builder/RecentItem.xml` 路径文本 |
-| 24 | StartScene 子集 111 字 | 8 | `Builder/StartScene.xml` |
+| 12 / 12\|bold | 604（text+title 并集） | **3** | 全工程 |
+| 16 / 16\|bold | 604 | 4 | 全工程 |
+| 13 | StartScene 子集 111 字（ASCII 95 + 该组件 CJK） | 3 | `Builder/RecentItem.xml` 路径文本 |
+| 24 | StartScene 子集 111 字 | 5 | `Builder/StartScene.xml` |
 | 30 | ASCII 95 字 | 7 | `Builder/AboutDialog.xml` 大标题 |
-| 36 | StartScene 子集 111 字 | 11 | `Builder/StartScene.xml` 标题 |
+| 36 | StartScene 子集 111 字 | 8 | `Builder/StartScene.xml` 标题 |
 
-- **空格 advance 必须按官方字距反推**，不能由 12px 的 5 线性缩放：30px 实际是 7
-  （`FairyGUI Editor` 里两处空格各 7px，按 ref 墨迹反推）；13/24/36 分别 6/8/11
-  （ASCII 子集实测 `A A` − `AA`）。填错会让整串文字整体右移。
+- **空格 advance 按官方 TextField 实测**：12:3、13:3、16:4、24:5、30:7、36:8。不是线性缩放，
+  也不能用 `A A` − `AA` 的墨迹差反推（trim 掉空白会高估）。正确口径是探针组件
+  （`ProbeLabel.xml`/`ProbeSpace.xml` 注册到 `Builder/package.xml`，用编辑器
+  `FGUI_CAPTURE_DUMP_TREE=1` dump 每个 `FTextField.size`）：
+  **`textW = Σadvance + 4`**，`+4` 是 TextField 的左右各 2px gutter；空格的值由
+  `中 文`（12+adv+12）与纯中文串反解。填错会让整串文字整体偏移。
+- 该度量律同时是**组件根级 relation 的自然宽**来源：`FlatTextButton_as` 的
+  `<relation target="n0" sidePair="width-width"/>` 让按钮宽 = textW + 6（左右各 3px 的
+  title 边距），`RelationTypePopup` 的 `percent` 再按兄弟 relation 跟随，因此空格从 5 改成 3
+  后 RelationTypePopup 的 `%` 与下划线一次对齐（3.139% → 0.000%）。
 - `glyph_bake.py` 修复**覆盖率高估**：抓图整张画布带透明留白时（大字号 Grid 常见），
   旧逻辑按全图统计判「透明底」并用 `sqrt(alpha)`，导致每格 alpha≈1 → 整格 ink。
   现改为 `bake_grid()` 逐格取右下角像素 alpha>128 判不透明底，再用 `(rgb.min-BG)/(255-BG)`；
   重烘 30px 后 validation `Hg` MAE 从 0.85 降到 0.000。
 - 抓图有效区约 **1440×1208**：`--cols 24` 的 30px Grid（cell=90，宽 2160）只有前 16 列 ×
   14 行被渲染，其余字模为空。生产大字号要减列（12 列 / 96px cell）或拆页。
-- 实测效果：AboutDialog 1.626% → 0.299%（PASS），StartScene 1.196% → 0.270%（PASS）。
+- 实测效果：AboutDialog 1.626% → **0.015%**、StartScene 1.196% → **0.009%**（均 PASS；后续修正
+  空格 advance 与 12px 绘制路径后进一步收敛）。
 
 ### W1 空格字模（收益最高，21 个元素 / 3.72% 回退）
 

@@ -288,9 +288,31 @@ function textAdvance(text: string, fontSize: number, bold: boolean): number | nu
   return Math.round(measureCtx.measureText(text).width)
 }
 
+// 官方 TextField 的测量宽度（textW）：
+// 由编辑器探针实测（FlatTextButton_as / 纯 text autoSize）：「左」16、「左右居中」52、
+// 「宽 -> 宽」45、「AB」19、「左A」23、「中 文」31、「左右居中␠」55、「␠」7 →
+// textW = Σadvance + 4（空格按官方 3px/4px…，见 atlas 的 space advance）。
+function textMeasureWidth(text: string, fontSize: number, bold: boolean): number | null {
+  const adv = textAdvance(text, fontSize, bold)
+  if (adv === null) return null
+  return adv + 4
+}
+
 // 组件实例的自然尺寸：根级 relation 的 target 指向子元素，子元素本身的自然尺寸
 // 又要递归（RelationLabel.title 是 FlatTextButton_as，其宽度又跟随自己的文本）。
 // 返回 null 表示「没有根级 relation 或尺寸不变」。
+// 实例扩展与子组件自带扩展的合并：自带的 title/icon 是组件默认值，
+// 实例（外层 <Button title>）的优先。
+function mergeExt(own: Elem | null, outer: Elem | null): Elem | null {
+  if (!outer) return own
+  if (!own) return outer
+  const attrs = { ...own.attrs }
+  for (const k of ['title', 'icon']) {
+    if (outer.attrs[k] !== undefined) attrs[k] = outer.attrs[k]
+  }
+  return { ...own, attrs }
+}
+
 async function naturalComponentSize(
   pkg: string,
   src: string,
@@ -313,13 +335,17 @@ async function naturalComponentSize(
     let tw = tw0
     let th = th0
     if (target.kind === 'text' || target.kind === 'richtext') {
-      // 扩展组件（<Button title>）改写的正是名为 title 的文本
+      // 扩展组件（<Button title>）改写的标题文本：名为 title，或组件里唯一的
+      // 文本子对象（FlatTextButton_as 的 n0）。
+      const textKids = Array.from(xml.children.values()).filter(
+        (c) => c.kind === 'text' || c.kind === 'richtext',
+      )
+      const isTitle =
+        target.attrs.name === 'title' || (textKids.length === 1 && textKids[0].id === target.id)
       const text =
-        (target.attrs.name === 'title' && ext?.attrs?.title !== undefined
-          ? ext.attrs.title
-          : target.attrs.text) ?? ''
+        (isTitle && ext?.attrs?.title !== undefined ? ext.attrs.title : target.attrs.text) ?? ''
       const fs = num(target.attrs.fontSize, 12)
-      const adv = textAdvance(text, fs, target.attrs.bold === 'true')
+      const adv = textMeasureWidth(text, fs, target.attrs.bold === 'true')
       if (adv !== null && adv > 0) tw = adv
     } else if (target.kind === 'component' && target.attrs.src) {
       const tpkg = target.attrs.pkg ? await resolvePkg(target.attrs.pkg) : pkg
@@ -330,7 +356,8 @@ async function naturalComponentSize(
       }
     }
     for (const pair of rel.sidePair.split(',')) {
-      const [side, other] = pair.split('-')
+      const [side, rawOther] = pair.split('-')
+      const other = rawOther && rawOther.endsWith('%') ? rawOther.slice(0, -1) : rawOther
       if (side === 'width' && other === 'width') w += tw - tw0
       else if (side === 'height' && other === 'height') h += th - th0
     }
@@ -416,6 +443,92 @@ function loadImage(url: string): Promise<HTMLImageElement | null> {
     }
     img.src = url
   })
+}
+
+// 官方编辑器用 Skia 光栅化 SVG；Chrome 在目标尺寸直接栅格化的抗锯齿更“硬”，
+// 细斜线会多出 1 段覆盖（TabCloseButton 的 X）。把 SVG 放大 4 倍再降采样，
+// 逼近 Skia 的覆盖率分布。
+const svgRasterCache = new Map<string, HTMLCanvasElement>()
+function drawImageMaybeSvg(ctx: CanvasRenderingContext2D, img: HTMLImageElement, x: number, y: number, w: number, h: number, isSvg = false): void {
+  const src = img.currentSrc || img.src
+  if (isSvg) {
+    const c = rasterSvg(img, src, w, h)
+    if (c) {
+      ctx.drawImage(c, x, y, w, h)
+      return
+    }
+  }
+  ctx.drawImage(img, x, y, w, h)
+}
+
+function rasterSvg(
+  img: HTMLImageElement,
+  key: string,
+  w: number,
+  h: number,
+  ss = 8,
+): HTMLCanvasElement | null {
+  // 大图不做 8x 超采样（内存 64 倍），小图标才是抗锯齿差异的来源
+  if (Math.max(w, h) > 96) ss = 2
+  const cw = Math.max(1, Math.round(w * ss))
+  const ch = Math.max(1, Math.round(h * ss))
+  const ck = `${key}|${cw}x${ch}`
+  const hit = svgRasterCache.get(ck)
+  if (hit) return hit
+  const big = document.createElement('canvas')
+  big.width = cw
+  big.height = ch
+  const bx = big.getContext('2d')
+  if (!bx) return null
+  bx.imageSmoothingEnabled = true
+  bx.imageSmoothingQuality = 'medium'
+  bx.drawImage(img, 0, 0, cw, ch)
+
+  // 面积平均（盒式）降采样：2x 结果合回目标尺寸，比浏览器 bilinear 更接近
+  // Skia 的解析覆盖率，细斜线的 AA 边缘灰阶才能对上。
+  const dw = Math.max(1, Math.round(w))
+  const dh = Math.max(1, Math.round(h))
+  const out = document.createElement('canvas')
+  out.width = dw
+  out.height = dh
+  const ox = out.getContext('2d')
+  if (!ox) return null
+  const srcData = bx.getImageData(0, 0, cw, ch).data
+  const dst = ox.createImageData(dw, dh)
+  const d = dst.data
+  const fx = cw / dw
+  const fy = ch / dh
+  for (let y = 0; y < dh; y++) {
+    const sy0 = Math.floor(y * fy)
+    const sy1 = Math.max(sy0 + 1, Math.floor((y + 1) * fy))
+    for (let x = 0; x < dw; x++) {
+      const sx0 = Math.floor(x * fx)
+      const sx1 = Math.max(sx0 + 1, Math.floor((x + 1) * fx))
+      let r = 0, g = 0, b = 0, a = 0, n = 0
+      for (let sy = sy0; sy < sy1; sy++) {
+        for (let sx = sx0; sx < sx1; sx++) {
+          const i = (sy * cw + sx) * 4
+          const al = srcData[i + 3]
+          // 预乘 alpha 求平均，避免半透明边缘的 RGB 被底色污染
+          r += srcData[i] * al
+          g += srcData[i + 1] * al
+          b += srcData[i + 2] * al
+          a += al
+          n++
+        }
+      }
+      const i = (y * dw + x) * 4
+      if (a > 0) {
+        d[i] = Math.round(r / a)
+        d[i + 1] = Math.round(g / a)
+        d[i + 2] = Math.round(b / a)
+      }
+      d[i + 3] = Math.round(a / n)
+    }
+  }
+  ox.putImageData(dst, 0, 0)
+  svgRasterCache.set(ck, out)
+  return out
 }
 
 function loadComponent(pkg: string, name: string): Promise<Comp | null> {
@@ -604,9 +717,26 @@ async function prepareChild(
     if (el.attrs.id) byId.set(el.attrs.id, el)
     if (el.kind !== 'component' || !el.attrs.src) continue
     const elPkg = el.attrs.pkg ? await resolvePkg(el.attrs.pkg) : (child.package ?? '')
-    const elExt = ext && (el.attrs.name === 'title' || el.attrs.name === 'icon') ? ext : null
+    // 元素自己的扩展（如 <component name=n78 RadioButton><Button title="普通组"/>）
+    // 决定自然尺寸；实例级扩展（外层 <Button title>）只作用于 title/icon 子对象。
+    const ownExt = extByEl.get(el)
+    const elExt = mergeExt(
+      ownExt,
+      ext && (el.attrs.name === 'title' || el.attrs.name === 'icon') ? ext : null,
+    )
     const nat = await naturalComponentSize(elPkg, el.attrs.src, el.attrs, elExt)
     if (nat && el.attrs.id) natById.set(el.attrs.id, nat)
+  }
+  // GTree 的缩进：树项里的空 graph「indent」宽度 = level * indent。官方把缩进
+  // 做在组件内部（icon/expandButton 用 relation target=indent 跟随），所以这里
+  // 用扩展属性 indent 覆盖它的自然宽度，兄弟 relation 会带动 icon/按钮。
+  const treeIndent = ext?.attrs.indent !== undefined ? Number(ext.attrs.indent) : null
+  if (treeIndent !== null && Number.isFinite(treeIndent)) {
+    for (const el of child.elements) {
+      if (el.depth !== 1 || el.attrs.name !== 'indent' || !el.attrs.id) continue
+      const [, ih0] = size(el.attrs.size)
+      natById.set(el.attrs.id, { w: Math.max(0, treeIndent), h: ih0 })
+    }
   }
   for (const el of child.elements) {
     if (el.depth !== 1) continue
@@ -631,7 +761,11 @@ async function prepareChild(
         // 相对父容器的 relation。工具栏 FlatIconButton 的 graph/loader 都是
         // width-width,height-height，实例 28x24 时不能整体缩放。
         for (const pair of (rel.attrs.sidePair ?? '').split(',')) {
-          const [side, target] = pair.split('-')
+          // sidePair 可能带百分比后缀（width-width%、height-height%）：设计态按同样
+          // 的增量处理（ControllerInput 的 DropdownButton 即 width-width%，实例
+          // 120 时子元素要从声明的 152 收到 120）。
+          const [side, rawTarget] = pair.split('-')
+          const target = rawTarget && rawTarget.endsWith('%') ? rawTarget.slice(0, -1) : rawTarget
           if (side === 'width' && target === 'width') w = baseW + (tw - cw)
           else if (side === 'height' && target === 'height') h = baseH + (th - ch)
           // right-bottom 的语义是「与父容器右/下边缘的距离保持不变」：
@@ -652,12 +786,19 @@ async function prepareChild(
       const twNow = targetNat ? targetNat.w : t0w
       const thNow = targetNat ? targetNat.h : t0h
       for (const pair of (rel.attrs.sidePair ?? '').split(',')) {
-        const [side, target] = pair.split('-')
+        const [side, rawTarget] = pair.split('-')
+        const target = rawTarget && rawTarget.endsWith('%') ? rawTarget.slice(0, -1) : rawTarget
         if (side === 'width' && target === 'width') w += twNow - t0w
         else if (side === 'height' && target === 'height') h += thNow - t0h
         else if (side === 'right' && target === 'right') x += twNow - t0w
         else if (side === 'bottom' && target === 'bottom') y += thNow - t0h
       }
+    }
+    // 树项缩进：位于缩进列之后的元素（icon 30、expandButton 15、title 50、sign 45）
+    // 整体右移 delta。官方的 relation 链（title→icon→indent）是逐级传播的，
+    // 这里按下标的声明 x 统一平移，避免多级链依赖遍历顺序。
+    if (treeIndent !== null && Number.isFinite(treeIndent) && ox >= 15) {
+      x += treeIndent - 16
     }
     // gearIcon 的当前页值（UserInfo 头像默认页就是 gearIcon 的 default）。
     if (el.kind === 'loader') {
@@ -733,6 +874,7 @@ function drawAtlasText(
   y: number,
   w: number,
   vOff: number,
+  underlineOffset?: number,
 ): boolean {
   if (!text || text.includes('\n')) return false
   // ?atlas=off 是显式关闭，不参与回退统计
@@ -791,7 +933,7 @@ function drawAtlasText(
   // 下划线（TextField.underline=true，LinkButton 等）：线贴文本框底边、宽度等于
   // 文字 advance 之和。官方 LinkButton title 为 53x16@6,1，下划线落在 y+16。
   if (a.underline === 'true') {
-    const uh = size(a.size)[1]
+    const uh = underlineOffset ?? size(a.size)[1]
     if (uh > 0) {
       ctx.fillStyle = color(a.color, '#000000')
       ctx.fillRect(pen - total, y + vOff + uh, total, 1)
@@ -1022,6 +1164,16 @@ async function drawElement(
         // SVG 没有像素尺寸，package.xml 的 width/height 才是显示尺寸（如 12x12 箭头）
         const dw = w || nine?.resW || img.naturalWidth
         const dh = h || nine?.resH || img.naturalHeight
+        // FGUI 的 flip 语义：hz=水平镜像，vt=垂直镜像（HueSlider_grip 的右箭头用 hz）
+        const flipRaw = a.flip ?? ''
+        const flipX = flipRaw.includes('hz') || flipRaw === 'h'
+        const flipY = flipRaw.includes('vt') || flipRaw === 'v'
+        if (flipX || flipY) {
+          ctx.save()
+          ctx.translate(x + dw / 2, y + dh / 2)
+          ctx.scale(flipX ? -1 : 1, flipY ? -1 : 1)
+          ctx.translate(-(x + dw / 2), -(y + dh / 2))
+        }
         if (nine?.scale === '9grid' && grid && grid.length === 4) {
           ctx.save()
           ctx.translate(x, y)
@@ -1043,11 +1195,12 @@ async function drawElement(
             ctx.fillRect(0, 0, dw, dh)
             ctx.restore()
           } else {
-            ctx.drawImage(img, x, y, dw, dh)
+            drawImageMaybeSvg(ctx, img, x, y, dw, dh, !!a.fileName?.toLowerCase().endsWith('.svg'))
           }
         } else {
-          ctx.drawImage(img, x, y, dw, dh)
+          drawImageMaybeSvg(ctx, img, x, y, dw, dh, !!a.fileName?.toLowerCase().endsWith('.svg'))
         }
+        if (flipX || flipY) ctx.restore()
       } else {
         if (seq === renderSeq) missing.value++
         if (!flatMode) {
@@ -1126,7 +1279,7 @@ async function drawElement(
         const line = lines[i]
         const lineY = y + vOff + i * lineStep
         // 官方 glyph atlas 原型：有对应字模时直接贴图，否则回退 Canvas 文字
-        if (!drawAtlasText(ctx, line, fontSize, bold, a, x, lineY, tw, 0)) {
+        if (!drawAtlasText(ctx, line, fontSize, bold, a, x, lineY, tw, 0, e.kind === 'richtext' ? roundHalfEven(fontSize * 1.25) : undefined)) {
           ctx.fillText(line, tx, lineY + inkOffset)
         }
       }
@@ -1170,7 +1323,9 @@ async function drawElement(
         if (corner > 0) {
           const r = Math.min(corner, w / 2, h / 2)
           ctx.beginPath()
-          ;(ctx as any).roundRect(x, y, w, h, r)
+          // 描边要压在元素内沿：用 0.5 内缩的路径，1px 线正好落在整数像素行/列上
+          // （EditingTransitionBar 的圆角框，官方顶边在 y+1 行，不内缩会跨两行各一半）。
+          ;(ctx as any).roundRect(x + 0.5, y + 0.5, Math.max(0, w - 1), Math.max(0, h - 1), Math.max(0.5, r - 0.5))
           ctx.fillStyle = color(a.fillColor, 'transparent')
           if (a.fillColor) ctx.fill()
           const ls = a.lineSize === undefined ? (a.lineColor ? 1 : 0) : num(a.lineSize, 0)
@@ -1282,6 +1437,13 @@ async function drawElement(
         const [, ey] = size(item.el.attrs.xy)
         if (iw > 0 && ih > 0 && ey + ih > contentH) contentH = ey + ih
       }
+      // 实例扩展里的 title 只能作用到「标题对象」：约定名 title；组件没有 title 时
+      // 取唯一的 text/richtext 子对象（FlatTextButton_as/XYInput 的文本名不是 title）。
+      // 不能广播给所有文本，否则 XYInput 的 "X" 标签会被实例标题覆盖。
+      const textItems = items.filter((i) => i.el.kind === 'text' || i.el.kind === 'richtext')
+      const titleItem =
+        textItems.find((i) => i.el.attrs.name === 'title') ??
+        (textItems.length === 1 ? textItems[0] : null)
       for (const item of items) {
         // 当前组件实例的扩展属性（如 <Button icon>）要作用到它的直接 loader/text；
         // 嵌套组件自身也可能带默认扩展（如 RelationLabel 的 title 是
@@ -1290,7 +1452,7 @@ async function drawElement(
         const cname = item.el.attrs.name
         let childExt: Elem | null = item.ext
         if (ext && (cname === 'title' || cname === 'icon')) childExt = ext
-        else if (!childExt && (item.el.kind === 'loader' || item.el.kind === 'text' || item.el.kind === 'richtext')) childExt = ext
+        else if (ext && titleItem && item.el === titleItem.el) childExt = ext
         await drawElement(ctx, item.el, seq, childPkg, [...stack, key], childExt)
       }
       if (scrollRoot) drawScrollPaneChrome(ctx, w, h, contentH)
@@ -1390,6 +1552,19 @@ async function drawElement(
       }
       const [iw, ih] = size(child.size)
       const gap = num(a.lineGap, 0)
+      // GTree（treeView="true"）：树项宽度铺满列表可视宽度，缩进做在组件内部，
+      // 并用 leaf/expanded 控制器切换展开箭头与叶子状态（设计视图默认展开）。
+      const tree = (a.treeView ?? '') === 'true'
+      const indentStep = num(a.indent, 0)
+      const ctArr = child.controllers
+        ? Array.isArray(child.controllers)
+          ? child.controllers
+          : [child.controllers]
+        : []
+      const leafCtrl = (ctArr as any[]).find((c) => c?.name === 'leaf')?.name as string | undefined
+      const expCtrl = (ctArr as any[]).find(
+        (c) => c?.name === 'expanded' || c?.name === 'expaned',
+      )?.name as string | undefined
       // 带 selectionController 的 List（PreferencesDialog/ProjectSettingsDialog 的
       // 页签）：官方设计视图默认选中第一项，item 组件处于 down 页（蓝底白字）。
       // 复刻时只对第 0 项注入 item 面板控制器的 down 页，其余项保持默认页。
@@ -1417,6 +1592,7 @@ async function drawElement(
       const scrollable = a.overflow === 'scroll'
       const ml0 = scrollable ? ml : 0
       const mt0 = scrollable ? mt : 0
+      const itemW = tree ? Math.max(0, w - ml0 - mr - (scrollable ? 12 : 0)) : iw
       ctx.save()
       ctx.translate(x, y)
       ctx.beginPath()
@@ -1432,9 +1608,15 @@ async function drawElement(
           ctx.restore()
           return
         }
-        const ctl = [it.attrs.controllers, itemIndex === 0 ? firstSelected : '']
-          .filter(Boolean)
-          .join(',')
+        const ctlParts = [it.attrs.controllers, itemIndex === 0 ? firstSelected : '']
+        if (tree) {
+          const lv = Number(it.attrs.level ?? 0)
+          const nextLv = Number(items[itemIndex + 1]?.attrs.level ?? -1)
+          const hasChildren = nextLv > lv
+          if (leafCtrl) ctlParts.push(`${leafCtrl},${hasChildren ? 0 : 1}`)
+          if (expCtrl) ctlParts.push(`${expCtrl},1`)
+        }
+        const ctl = ctlParts.filter(Boolean).join(',')
         const itemEl: Elem = {
           id: '',
           name: '',
@@ -1445,17 +1627,28 @@ async function drawElement(
             fileName: resName,
             pkg: lpkg,
             xy: `${ml0},${oy}`,
-            size: `${iw},${ih}`,
+            size: `${itemW},${ih}`,
             ...(ctl ? { controller: ctl } : {}),
           },
         }
         // item 上的 title/icon/url 覆盖等价于实例扩展：传给 defaultItem 的
         // title/icon 子对象（drawElement case 'component' 的 childExt 逻辑）。
-        const itemExt: Elem | null =
-          it.attrs.title !== undefined || it.attrs.icon !== undefined
-            ? { id: '', name: '', kind: 'Label', depth: 2, attrs: { ...it.attrs } }
-            : null
+        const needExt =
+          tree || it.attrs.title !== undefined || it.attrs.icon !== undefined
+        const itemExt: Elem | null = needExt
+          ? {
+              id: '',
+              name: '',
+              kind: 'Label',
+              depth: 2,
+              attrs: {
+                ...it.attrs,
+                ...(tree ? { indent: String(Number(it.attrs.level ?? 0) * indentStep) } : {}),
+              },
+            }
+          : null
         await drawElement(ctx, itemEl, seq, lpkg, [...stack, listKey], itemExt)
+        ;((window as any).__dbgItems ??= []).push({ i: itemIndex, x: itemEl.attrs.xy, size: itemEl.attrs.size, ctl })
         oy += ih + gap
         itemIndex++
       }
@@ -1467,6 +1660,7 @@ async function drawElement(
       // 运行时没有），它压在 item 之上，因此放在 item 循环之后、滚动条之前。
       drawListChrome(ctx, a, w, h, mt, mb, items.length, ih, gap)
       ctx.restore()
+      ;((window as any).__dbgLists ??= []).push({ n: e.name, w, h, n2: items.length, ih, gap, oy })
       break
     }
     default: {

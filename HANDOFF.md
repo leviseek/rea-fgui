@@ -33,7 +33,7 @@ refs/official/     官方渲染黄金截图（含 Probe__S* 文字度量夹具�
 | P0 | 590 个真实 XML 解析→写回**字节一致**；官方 HelloWorld Lua 插件零改动跑通 | `docs/p0-report.md` |
 | P1 | MCP 8 工具，读/改/批量/校验/结构编辑；事务回滚；0.3s 全流程 | `docs/p1-report.md` |
 | P2 | Vue 只读视图 + 画布 + 界面内写入（CDP 实测写盘） | `docs/p2-report.md` |
-| P3 | 发布包对照 **0 错误**（454 切片全部在界内）；官方 glyph atlas 默认接入 + 抓图 alpha 语义校正后 6 组件全部通过（5 个 0.000%，MainView 0.051%）；30 组件结构抽样 **28/30@0.5%、28/30@1%**（[p3-sweep-report.md](docs/p3-sweep-report.md)） | `docs/p3-baseline-report.md` |
+| P3 | 发布包对照 **0 错误**（454 切片全部在界内）；官方 glyph atlas 默认接入 + 抓图 alpha 语义校正后 6 组件全部通过（5 个 0.000%，MainView 0.051%）；30 组件结构抽样 **30/30@0.5%、30/30@1%**（[p3-sweep-report.md](docs/p3-sweep-report.md)） | `docs/p3-baseline-report.md` |
 
 当前像素水位（基线工程已重置，两侧同源；空 graph + 设计态描边 Shape + 隐藏对象清理、抓图 straight-alpha 语义校正后）：
 
@@ -44,17 +44,26 @@ MainView 0.051%（嵌套语义/关系布局/实例 controller 已接；剩余为
 ```
 
 30 组件结构抽样（纯图/纯文本/九宫格/list/loader/richtext/多控制器/嵌套≥3，各 4 个）：
-**0.5% 通过 28/30（93.3%）、1% 通过 28/30（93.3%）**；12 个 0.000%，仅剩两个失败：
-RelationTypePopup 3.139%（已实现兄弟 target 关系与组件根级 relation，残留是官方 TextField 宽度多 4px 与 12px 字形 AA）、
-TabCloseButton 4.250%（SVG 在 Chrome 里被光栅化成全不透明，17px）。
+**0.5% 通过 30/30（100%）、1% 通过 30/30（100%）**；15 个 0.000%，其余 15 个均在
+(0, 0.5%]（最大 PreferencesDialog 0.374%/1021px、ConsoleView_item 0.352%、PublishDialog
+0.308%）。最后两项靠两条语义补平：TabCloseButton（4.250%→0.000%）用 SVG 8× 超采样 +
+盒式降采样逼近 Skia 覆盖率抗锯齿；RelationTypePopup（3.139%→0.000%）按官方文本度量律
+`textW = Σadvance + 4` 与实测空格 advance（12:3、13:3、16:4、24:5、30:7、36:8）修正自然宽。
+再把抽样扩到 **61 个**（`refs/sweep64`，8 桶各 8 个）：**58/61@0.5%（95.082%）、
+59/61@1%（96.721%）**，36 个 0.000%；剩 TimelineView 16.922%（三条 list 的设计态刻度尺/帧格）、
+EditingTransitionBar 9.658%（79×27 小画布，半透明圆角描边合成差）、TextPropsPanel 0.964%
+（颜色预览块官方画白底+1px 黑边）。
 List 实例化（defaultItem/margin/lineGap/gearText/滚动条/占位字/selectionController）已落地：
-ControllerEditDialog 7.594% → 0.387%；margin 只在 `overflow=scroll` 时生效后 PreferencesDialog
-→ 0.374%；组件根 bgColor 在设计视图不绘制，PublishGlobalSettings 17.6% → 0.044%；
+ControllerEditDialog 7.594% → 0.217%；margin 只在 `overflow=scroll` 时生效后 PreferencesDialog
+→ 0.374%；组件根 bgColor 在设计视图不绘制，PublishGlobalSettings 17.6% → 0.039%；
 richtext/underline/tile/leading/polygon 也已接（ConsoleView_item、CreateScrollBarDialog、
 CurveGraph 归零）；实例布尔控制器属性（`grayed="true"` 等）映射到子组件同名控制器后
 BasicPropsInTransPanel 3.693% → 0.000%；字号 atlas 扩到 13/16/24/30/36（空格 advance 按官方
-字距反推，30px=7），AboutDialog 1.626% → 0.299%、StartScene 1.196% → 0.270%；
-文本固定宽度自动折行 + 组件根 `overflow=scroll` 的滚动条/裁剪补齐后 PublishDialog 1.158% → 0.328%。
+字距，30px=7），AboutDialog 1.626% → 0.015%、StartScene 1.196% → 0.009%；
+文本固定宽度自动折行 + 组件根 `overflow=scroll` 的滚动条/裁剪补齐后 PublishDialog 1.158% → 0.308%；
+图片 `flip="hz"`、richtext 下划线按行高、GTree（indent/展开箭头/项宽扣滚动条）补齐后
+HueSlider_grip 与 LibraryView（6.704% → 0.465%）归位；实例外层扩展合并进组件扩展后
+RelationTypePopup 的默认 `title="Bottom"` 不再盖住实例标题。
 逐项表与归因见 [p3-sweep-report.md](docs/p3-sweep-report.md)；`guide_check` 现已 0 条误报
 （虚线判据要求 on 段颜色/alpha 恒定，排除文字字形列）。
 
@@ -221,10 +230,11 @@ python scripts/text_metrics.py refs/official refs/text-ours
    Builder 337755B，`publish-encode roundtrip/from-xml` 均可复现，见
    [publish-write.md](docs/publish-write.md)）；剩余是构造 `rawData`（占 71.6%，当前 `--fill-raw`
    借基线）、图集装箱/PNG、raw deflate、branch/block3，属于发布数据生成而非格式；
-8. **扩样剩余项**（28/30，优先级见 [p3-sweep-report.md](docs/p3-sweep-report.md) §9）：
-   关系语义补齐（组件根级 relation + 兄弟 target relation 已落地，RelationTypePopup 4.268%→3.139%；残留 4px 文本宽度语义；
-   根级 relation 需 fgui-model 增字段并重启共享 fgui-http，或 viewer 用 `/api/asset` 读原始 XML）→
-   TabCloseButton 的 SVG 抗锯齿（引擎级，17px 残差、画布 20×20）。字号 atlas 已按实测
-   `atlasMissingKey` 扩到 13/16/24/30/36（空格 advance 用官方字距反推）；大字号 Grid 抓图有
-   ~1440×1208 的有效区，超出的字模会被裁掉（`glyph_bake.py` 逐格判底色）。
-
+8. ~~扩样剩余项~~：已到 **30/30（0.5% 与 1% 双档 100%）**。两条关键语义：
+   - 文本自然宽 `textW = Σadvance + 4`，空格 advance 官方为 12:3、13:3、16:4、24:5、30:7、36:8
+     （此前 atlas 里 12px 空格写成 5，导致所有含空格的标题窄 2–4px）；组件根级 relation
+     用 `/api/asset` 取原始 XML 解析，不必改 fgui-model/重启共享 fgui-http。
+   - SVG 图像用 8× 超采样 + 盒式（预乘 alpha）降采样逼近 Skia 覆盖率，TabCloseButton 归零。
+   下一步是把抽样扩大到 60–100 个组件（补 movieclip、嵌套 ≥4、richtext 富样式），并消掉
+   15 个 (0, 0.5%] 的 1px 级残差；大字号 Grid 抓图仍有 ~1440×1208 有效区限制（`glyph_bake.py`
+   已逐格判底色，超大字号需拆页）。

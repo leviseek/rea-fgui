@@ -1659,6 +1659,122 @@ const HARD_SHAPE_S = 4
 // 分不出这 0.1px，所以椭圆用 16 倍超采样（步长 0.0625）。
 const ELLIPSE_INSET = 0.1
 const HARD_ELLIPSE_S = 16
+// 官方圆角 mesh 的角是每角 3 个点（30°/60°/90°），第 2 个点内凹 ~0.06r —— 用
+// GripButton 胶囊与 InlineSearchBar 环的参考图掩膜逐像素反解出来的（圆弧模型
+// 在 45° 会多出 4px，只有这个 2/3 点内凹能同时对上两者的阶梯）。
+function dentedPoly(
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+): { x: number; y: number }[] {
+  const rr = Math.max(0, Math.min(r, w / 2, h / 2))
+  const dent = rr * 0.06
+  const pts: { x: number; y: number }[] = []
+  const arc = (cx: number, cy: number, a0: number) => {
+    for (let i = 1; i <= 3; i++) {
+      const a = a0 + (Math.PI / 2) * (i / 3)
+      const rad = i === 2 ? rr - dent : rr
+      pts.push({ x: cx + rad * Math.cos(a), y: cy + rad * Math.sin(a) })
+    }
+  }
+  pts.push({ x: x + rr, y })
+  pts.push({ x: x + w - rr, y })
+  arc(x + w - rr, y + rr, -Math.PI / 2)
+  pts.push({ x: x + w, y: y + h - rr })
+  arc(x + w - rr, y + h - rr, 0)
+  pts.push({ x: x + rr, y: y + h })
+  arc(x + rr, y + h - rr, Math.PI / 2)
+  pts.push({ x, y: y + rr })
+  arc(x + rr, y + rr, Math.PI)
+  return pts
+}
+function polyInside(pts: { x: number; y: number }[], px: number, py: number): boolean {
+  let c = false
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const a = pts[i]
+    const b = pts[j]
+    if ((a.y > py) !== (b.y > py) && px < ((b.x - a.x) * (py - a.y)) / (b.y - a.y) + a.x) c = !c
+  }
+  return c
+}
+function rgbaOf(css: string | undefined, fallback: string): [number, number, number, number] {
+  const s = (css ?? fallback).trim()
+  if (/^#[0-9a-fA-F]{8}$/.test(s)) {
+    return [
+      parseInt(s.slice(3, 5), 16),
+      parseInt(s.slice(5, 7), 16),
+      parseInt(s.slice(7, 9), 16),
+      parseInt(s.slice(1, 3), 16),
+    ]
+  }
+  if (/^#[0-9a-fA-F]{6}$/.test(s)) {
+    return [
+      parseInt(s.slice(1, 3), 16),
+      parseInt(s.slice(3, 5), 16),
+      parseInt(s.slice(5, 7), 16),
+      255,
+    ]
+  }
+  return [0, 0, 0, 0]
+}
+// 圆角 graph 的软件光栅器：1 采样/像素（像素中心）+ even-odd，直接写像素而不是
+// 让 canvas 先抗锯齿再多数表决——官方的 SourceCopy 环与 2/3 点内凹都依赖这一点。
+function rasterizeRoundRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+  ls: number,
+  fillCss: string | undefined,
+  lineCss: string | undefined,
+  fillInvisible: boolean,
+  borderOn: boolean,
+): boolean {
+  const x0 = Math.floor(x) - 1
+  const y0 = Math.floor(y) - 1
+  const w0 = Math.ceil(w) + 3
+  const h0 = Math.ceil(h) + 3
+  if (w0 <= 0 || h0 <= 0 || w0 * h0 > 600000) return false
+  const outer = dentedPoly(x, y, w, h, Math.max(0, r))
+  const inner = borderOn
+    ? dentedPoly(x + ls, y + ls, Math.max(0, w - 2 * ls), Math.max(0, h - 2 * ls), Math.max(0, r - ls))
+    : null
+  const fill = rgbaOf(fillCss, '#00000000')
+  const line = rgbaOf(lineCss, '#00000000')
+  const out = document.createElement('canvas')
+  out.width = w0
+  out.height = h0
+  const oc = out.getContext('2d')
+  if (!oc) return false
+  const img = oc.createImageData(w0, h0)
+  const d = img.data
+  for (let yy = 0; yy < h0; yy++) {
+    for (let xx = 0; xx < w0; xx++) {
+      const px = x0 + xx + 0.5
+      const py = y0 + yy + 0.5
+      let col: [number, number, number, number] | null = null
+      if (inner && polyInside(inner, px, py)) {
+        if (!fillInvisible) col = fill
+      } else if (polyInside(outer, px, py)) {
+        col = borderOn ? line : fillInvisible ? null : fill
+      }
+      if (!col || col[3] === 0) continue
+      const di = (yy * w0 + xx) * 4
+      d[di] = col[0]
+      d[di + 1] = col[1]
+      d[di + 2] = col[2]
+      d[di + 3] = col[3]
+    }
+  }
+  oc.putImageData(img, 0, 0)
+  ctx.drawImage(out, x0, y0)
+  return true
+}
+
 function drawHardShape(
   ctx: CanvasRenderingContext2D,
   bx: number,
@@ -2203,18 +2319,11 @@ async function drawElement(
           const r = Math.min(corner, w / 2, h / 2)
           const iw = w - 2 * ls
           const ih = h - 2 * ls
-          // 填充/描边 alpha 不同时走官方 `SourceCopy` 的**外环**模型：边框环直接
-          // 写进像素（不叠在填充上），所以填充只能到内沿（r−lineWidth），环占
-          // [r−lineWidth, r]；两者不重叠。alpha 相同时与 stroke 等价，保持旧模型
-          // （EditingTransitionBar / GroupPathBar 的圆角阶梯靠它）。
-          const fillA = shapeFill ? colorSpec(shapeFill).alpha : 0
-          const lineA = shapeLine ? colorSpec(shapeLine).alpha : 1
-          const ringModel = borderOn && !fillInvisible && Math.abs(fillA - lineA) > 0.01
           if (!fillInvisible) {
             c.beginPath()
             if (borderOn) {
               if (iw > 0 && ih > 0) {
-                ;(c as any).roundRect(x + ls, y + ls, iw, ih, Math.max(0, r + (ringModel ? -ls : 0.5 - ls)))
+                ;(c as any).roundRect(x + ls, y + ls, iw, ih, Math.max(0, r + 0.5 - ls))
                 c.fillStyle = color(shapeFill, 'transparent')
                 c.fill()
               }
@@ -2225,23 +2334,11 @@ async function drawElement(
             }
           }
           if (borderOn) {
-            if (ringModel) {
-              c.beginPath()
-              ;(c as any).roundRect(x, y, w, h, Math.max(0, r))
-              ;(c as any).roundRect(x + ls, y + ls, Math.max(0, iw), Math.max(0, ih), Math.max(0, r - ls))
-              c.fillStyle = color(shapeLine)
-              c.fill('evenodd')
-            } else {
-              c.beginPath()
-              // 描边要压在元素内沿：路径半径取 r、圆心退到 0.5 内缩后的 (r+0.5, r+0.5) 处。
-              // 官方外沿实测是「圆心 = 角点 + (corner+0.5)、半径 = corner+0.5」的圆（与盒子
-              // 左右/上下边相切），1px 描边正好给出外沿 corner+0.5、内沿 corner-0.5 的同心圆环：
-              // EditingTransitionBar 的圆角阶梯逐行起点（4/2/1/0）只有这个模型能对上。
-              ;(c as any).roundRect(x + 0.5, y + 0.5, Math.max(0, w - 1), Math.max(0, h - 1), Math.max(0.5, r))
-              c.strokeStyle = color(shapeLine)
-              c.lineWidth = ls
-              c.stroke()
-            }
+            c.beginPath()
+            ;(c as any).roundRect(x + 0.5, y + 0.5, Math.max(0, w - 1), Math.max(0, h - 1), Math.max(0.5, r))
+            c.strokeStyle = color(shapeLine)
+            c.lineWidth = ls
+            c.stroke()
           }
           return
         }
@@ -2277,6 +2374,14 @@ async function drawElement(
         a.type === 'ellipse' || a.type === 'eclipse' || num(a.corner, 0) > 0
       const roundedRect = a.type !== 'ellipse' && a.type !== 'eclipse' && num(a.corner, 0) > 0
       const isEllipse = a.type === 'ellipse' || a.type === 'eclipse'
+      const rrR = Math.min(num(a.corner, 0), w / 2, h / 2)
+      const rrLs = a.lineSize === undefined ? (shapeLine ? 1 : 0) : num(a.lineSize, 0)
+      if (
+        roundedRect &&
+        rasterizeRoundRect(ctx, x, y, w, h, rrR, rrLs, shapeFill, shapeLine, fillInvisible, !!shapeLine && rrLs > 0)
+      ) {
+        break
+      }
       if (
         !hardNeeded ||
         !drawHardShape(

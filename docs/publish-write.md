@@ -482,6 +482,14 @@ block7 滚动面板（仅 overflow==2）
 > `docs/il2cpp-ghidra.md` §6（`MaxRectsPacker.Pack/PackPage/PackAtSize`）。
 
 >
+> **装箱模型已确定（Basic 实测）**：bin = **(W-2)×(H-2)**，每个 sprite 以 **(w+2, h+2)** 参与
+> 装箱，落点 +1 → 1px 页边距 + 相邻 sprite 2px 间距（sprites 0/1/2 的 x=1/256/439 完全吻合）。
+> 原型 `scripts/maxrects_probe.py`：BestAreaFit 前 **5/87** 个 sprite 与官方一致，第 6 个开始
+> 分叉——差在 `MaxRectsPacker.GetBest/CompareNodeRect` 的排序/平局规则（官方是自定义
+> MaxRects 变体）。下一步反编译 `GetBest/CompareNodeRect*`（地址 0x1803a6e40/0x1803a6da0/
+> 0x1803a6d80）或按 FGUI BinPack 源码移植后逐项对齐。
+
+>
 > **实例 controller 解析已落地（同日）**：`resolve_instance_controllers` 扫 `assets/*/package.xml`
 > 建包 id→目录映射，按子元素 `fileName` 读子组件 XML 的 `<controller>` 顺序，把实例 controller
 > 索引写成 `#N`（writer 直接用）；ComboBox 实例补 `selectionController`（引用**父组件**控制器，

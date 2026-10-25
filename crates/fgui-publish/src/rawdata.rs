@@ -360,7 +360,8 @@ pub fn encode_component(def: &ComponentDef, strings: &mut WriteBuffer) -> Vec<u8
     // block6 扩展定义、block7 滚动面板：本片为空
     let block6_start = buf.pos();
     write_extension(&mut buf, def);
-    let block6 = if buf.pos() > block6_start { block6_start as u32 } else { 0 };
+    // 官方：有扩展类型时即使 Label 这类零字节扩展也把偏移指到当前位置（end）；无扩展才为 0
+    let block6 = if def.extension.is_some() { block6_start as u32 } else { 0 };
     let block7 = 0u32;
 
     let saved = buf.pos();
@@ -483,7 +484,11 @@ fn write_child(buf: &mut WriteBuffer, child: &ChildDef, def: &ComponentDef) {
     }
     cb.push((buf.pos() - index_pos) as u16); // cb3
     write_relations(buf, &child.relations, &def.children);
+    // 官方 cb4 = block4 的**起点**（在写 block4 之前取），cb5 = block4 结束
     let cb4 = if child.block4 { (buf.pos() - index_pos) as u16 } else { 0 };
+    if child.block4 {
+        write_child_block4(buf);
+    }
     cb.push(cb4); // cb4
     cb.push((buf.pos() - index_pos) as u16); // cb5（专有块的起点）
     write_child_specific(buf, child, def.version);
@@ -500,6 +505,13 @@ fn write_child(buf: &mut WriteBuffer, child: &ChildDef, def: &ComponentDef) {
     buf.set_pos(child_start);
     buf.write_i16((end - index_pos) as i16);
     buf.set_pos(end);
+}
+
+fn write_child_block4(buf: &mut WriteBuffer) {
+    // 官方 `_writeChildBlock4Component`：页控制器 -1、控制器覆盖 0 组、扩展实例数据 0 条
+    buf.write_i16(-1);
+    buf.write_i16(0);
+    buf.write_i16(0);
 }
 
 fn write_child_specific(buf: &mut WriteBuffer, child: &ChildDef, version: i32) {
@@ -1223,6 +1235,61 @@ mod button_tests {
                 first,
                 hex(&out[..n.min(480)]),
                 hex(&item.raw_data[..n.min(480)])
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod component_child_tests {
+    use super::*;
+
+    /// `Builder/basic/ControllerPageInput`：Label 扩展 + 1 个嵌套 GComponent 子节点，154 字节。
+    #[test]
+    fn controller_page_input_matches_official() {
+        let path = "C:/Temp/fgui-baseline2/ui_dist/Builder_fui.bytes";
+        let Ok(bytes) = std::fs::read(path) else {
+            eprintln!("SKIP: 找不到 {path}");
+            return;
+        };
+        let pkg = crate::decode::decode(&bytes).expect("decode Builder");
+        let item = pkg
+            .items
+            .iter()
+            .find(|it| it.name.as_deref() == Some("ControllerPageInput"))
+            .expect("ControllerPageInput");
+        let def = ComponentDef {
+            width: 152,
+            height: 20,
+            opaque: true,
+            version: pkg.version,
+            extension: Some(ExtensionDef::Label),
+            children: vec![ChildDef {
+                obj_type: 9,
+                src: Some("au3n6o".into()),
+                pkg_id: Some("nk9ejx23".into()),
+                id: "n64".into(),
+                name: "title".into(),
+                width: 152,
+                height: 20,
+                block4: true,
+                relations: vec![RelationDef { target: None, rtype: 14, use_percent: true }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let out = encode_component_pre(&def, &pkg.strings);
+        if out != item.raw_data {
+            let n = out.len().min(item.raw_data.len());
+            let first = (0..n).find(|&i| out[i] != item.raw_data[i]);
+            let hex = |b: &[u8]| b.iter().map(|x| format!("{x:02x}")).collect::<Vec<_>>().join(" ");
+            panic!(
+                "rawData 不一致 len ours={} official={} first_diff={:?}\nours: {}\noff : {}",
+                out.len(),
+                item.raw_data.len(),
+                first,
+                hex(&out[..n.min(160)]),
+                hex(&item.raw_data[..n.min(160)])
             );
         }
     }

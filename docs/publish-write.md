@@ -225,6 +225,12 @@ block7 滚动面板（仅 overflow==2）
 > （2 控制器 + 2 图片 gearDisplay + 1 文本 gearColor + Button 扩展）**473 字节逐字节一致**。
 > 注意：官方基线里 Button 的文本是 null，而当前 XML 写的是「确定」——基线发布产物较旧；
 > 字节回归以**发布产物**为准，别直接拿当前 XML 当预期。
+>
+> **嵌套组件子节点已落地（同日）**：GComponent 子节点 objType=9，block4 = i16 页控制器(-1)
+> + i16 控制器覆盖数(0) + i16 扩展实例数(0)；cb4 是 block4 的**起点**（写之前取），cb5 才是
+> block4 结束。`Builder/basic/ControllerPageInput`（Label 扩展 + 1 个嵌套 GComponent，带
+> pkg 外部引用与 width-width% 关系）**154 字节逐字节一致**。另：Label 这类零字节扩展的
+> block6 偏移官方仍指向**末尾**（非 0），无扩展类型才写 0。
 
 | 函数 | 行 |
 |---|---|

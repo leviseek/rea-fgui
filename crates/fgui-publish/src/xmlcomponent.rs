@@ -63,6 +63,18 @@ pub fn parse_component(src: &str, version: i32) -> Result<ComponentDef, String> 
         .iter()
         .map(|e| attr(e, "id").unwrap_or("").to_string())
         .collect();
+    // 普通 group 不发布，但它的子节点可能通过 group 链继承到 advanced 祖先组
+    let mut group_parent: std::collections::HashMap<String, Option<String>> = Default::default();
+    if let Some(dl) = dl {
+        for e in dl.elems().filter(|x| x.name == "group") {
+            if let Some(id) = attr(e, "id") {
+                group_parent.insert(
+                    id.to_string(),
+                    attr(e, "group").filter(|s| !s.is_empty()).map(str::to_string),
+                );
+            }
+        }
+    }
 
     for e in root.elems() {
         match e.name.as_str() {
@@ -85,14 +97,18 @@ pub fn parse_component(src: &str, version: i32) -> Result<ComponentDef, String> 
     }
 
     for e in ordered {
-        if let Some(child) = parse_child(e, &ids) {
+        if let Some(child) = parse_child(e, &ids, &group_parent) {
             def.children.push(child);
         }
     }
     Ok(def)
 }
 
-fn parse_child(e: &Element, ids: &[String]) -> Option<ChildDef> {
+fn parse_child(
+    e: &Element,
+    ids: &[String],
+    group_parent: &std::collections::HashMap<String, Option<String>>,
+) -> Option<ChildDef> {
     let (x, y) = pair_i32(attr(e, "xy")).unwrap_or((0, 0));
     let (w, h) = pair_i32(attr(e, "size")).unwrap_or((0, 0));
     let mut c = ChildDef {
@@ -107,7 +123,18 @@ fn parse_child(e: &Element, ids: &[String]) -> Option<ChildDef> {
         ..Default::default()
     };
     if let Some(g) = attr(e, "group").filter(|s| !s.is_empty()) {
-        c.group_index = ids.iter().position(|id| id == g).map(|i| i as i16).unwrap_or(-1);
+        let mut cur = g.to_string();
+        c.group_index = -1;
+        for _ in 0..32 {
+            if let Some(pos) = ids.iter().position(|id| id == &cur) {
+                c.group_index = pos as i16;
+                break;
+            }
+            match group_parent.get(&cur).and_then(|p| p.clone()) {
+                Some(parent) => cur = parent,
+                None => break,
+            }
+        }
     }
     if let Some(r) = quad_i32(attr(e, "restrictSize")) {
         c.min_width = r[0];

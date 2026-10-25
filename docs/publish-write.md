@@ -438,6 +438,12 @@ block7 滚动面板（仅 overflow==2）
 > Builder rawData 差异 **26 → 21**（ChooseFontDialog/MultiImageEditDialog 等 advanced group）。
 
 >
+> **普通 group 的索引继承（同日）**：普通 `<group>` 不发布，但它的子节点若 `group` 指向普通组，
+> 要**沿 group 链向上找到最近的 advanced 祖先组**再用其 published 索引（如 n180→n182 普通→
+> n185 advanced = 40）；找不到才写 -1。修后 Builder rawData 差异 **21 → 14**（一次修掉
+> PublishPackageSettings/ImageEditDialog/ViewGrid/DocumentView 等 7 个）。
+
+>
 > **实例 controller 解析已落地（同日）**：`resolve_instance_controllers` 扫 `assets/*/package.xml`
 > 建包 id→目录映射，按子元素 `fileName` 读子组件 XML 的 `<controller>` 顺序，把实例 controller
 > 索引写成 `#N`（writer 直接用）；ComboBox 实例补 `selectionController`（引用**父组件**控制器，

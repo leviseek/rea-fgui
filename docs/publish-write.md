@@ -257,6 +257,14 @@ block7 滚动面板（仅 overflow==2）
 > mainGridIndex）；图颜色是 `#AARRGGBB` 转 RGBA（`parse_color_argb`）。
 > `Builder/GroupPathBar`（圆角矩形 Graph + 2 个图标 item 的 GList + Text + rightext-right
 > 组件关系）**434 字节逐字节一致**。
+>
+> **滚动面板 / Group / ConsoleView 综合回归（同日）**：`Builder/ConsoleView`
+> （283×580）覆盖滚动 GList（margin 1,1,1,1、overflow=scroll → block7 滚动面板）、
+> Graph、2 个带图标的按钮实例（同一 group、tooltips）、Group 节点与 group 索引、
+> 宽/高关系——**591 字节逐字节一致**。两个新事实：① XML 的 `type="rect"` 官方写
+> **graphType=1**（`u8 1 + lineSize + 颜色 + corner bool`，而非 JS 的 type 0 分支）；
+> ② list 的 `autoClearItems="true"` 时官方发布 **0 个 item**（XML 里的 `<item>` 只是编辑器
+> 占位，ConsoleView 的 3 个 item 全部不进包）。
 
 | 函数 | 行 |
 |---|---|

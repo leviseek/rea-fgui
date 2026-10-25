@@ -1943,3 +1943,152 @@ mod graph_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod console_view_tests {
+    use super::*;
+
+    fn button_child(id: &str, name: &str, x: i32, y: i32, tip: &str, icon: &str) -> ChildDef {
+        ChildDef {
+            obj_type: 9,
+            src: Some("gcza2i".into()),
+            pkg_id: Some("nk9ejx23".into()),
+            id: id.into(),
+            name: name.into(),
+            x,
+            y,
+            width: 22,
+            height: 22,
+            group_index: 4,
+            tooltips: Some(tip.into()),
+            block4: true,
+            ext_instance: Some(ExtensionInstanceDef::Button {
+                title: None,
+                selected_title: None,
+                icon: Some(icon.into()),
+                selected_icon: None,
+                title_color: None,
+                title_font_size: 0,
+                controller: None,
+                page: None,
+                sound: None,
+                sound_volume: 1.0,
+                checked: false,
+            }),
+            ..Default::default()
+        }
+    }
+
+    /// `Builder/ConsoleView`：滚动列表 + graph + 2 个按钮实例（属同一 group）+ group。
+    #[test]
+    fn console_view_matches_official() {
+        let path = "C:/Temp/fgui-baseline2/ui_dist/Builder_fui.bytes";
+        let Ok(bytes) = std::fs::read(path) else {
+            eprintln!("SKIP: 找不到 {path}");
+            return;
+        };
+        let pkg = crate::decode::decode(&bytes).expect("decode Builder");
+        let item = pkg
+            .items
+            .iter()
+            .find(|it| it.name.as_deref() == Some("ConsoleView"))
+            .expect("ConsoleView");
+        let def = ComponentDef {
+            width: 283,
+            height: 580,
+            opaque: true,
+            version: pkg.version,
+            children: vec![
+                ChildDef {
+                    obj_type: 10,
+                    id: "n3".into(),
+                    name: "list".into(),
+                    y: 27,
+                    width: 283,
+                    height: 553,
+                    block4: true,
+                    is_list_like: true,
+                    relations: vec![
+                        RelationDef { target: None, rtype: 14, use_percent: false },
+                        RelationDef { target: None, rtype: 15, use_percent: false },
+                    ],
+                    list: Some(ListDef {
+                        layout: 0,
+                        selection_mode: 1,
+                        margin: Some([1, 1, 1, 1]),
+                        overflow: 2,
+                        auto_resize_item: true,
+                        scroll_item_to_view_on_click: true,
+                        default_item: Some("ui://2pshu6oingyqa7iufw".into()),
+                        // XML 里有 3 个 <item>，但 autoClearItems=true 时官方发布为 0 条
+                        items: Vec::new(),
+                        scroll: ScrollPaneDef { scroll_type: 1, ..Default::default() },
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+                ChildDef {
+                    obj_type: 3,
+                    id: "n12_qilr".into(),
+                    name: "n12".into(),
+                    y: 26,
+                    width: 283,
+                    height: 1,
+                    relations: vec![RelationDef { target: None, rtype: 14, use_percent: false }],
+                    kind: ChildKind::Graph {
+                        graph_type: 1,
+                        line_size: 1,
+                        line_color: parse_color_argb("#ff292828"),
+                        fill_color: parse_color_argb("#00383838"),
+                        corner: None,
+                        points: Vec::new(),
+                        sides: 3,
+                        start_angle: 0.0,
+                        distances: Vec::new(),
+                    },
+                    ..Default::default()
+                },
+                button_child("n13_jrsv", "btnCopy", 227, 2, "复制到剪贴板", "ui://2pshu6oiikoviuau"),
+                button_child("n5_qilr", "btnClear", 254, 2, "清空", "ui://2pshu6oior3eixicsj"),
+                ChildDef {
+                    obj_type: 5,
+                    id: "n9_qilr".into(),
+                    name: "n9".into(),
+                    x: 227,
+                    y: 2,
+                    width: 49,
+                    height: 22,
+                    relations: vec![RelationDef { target: None, rtype: 6, use_percent: false }],
+                    kind: ChildKind::Group {
+                        layout: 0,
+                        line_gap: 0,
+                        column_gap: 0,
+                        exclude_invisibles: false,
+                        auto_size_disabled: false,
+                        main_grid_index: -1,
+                    },
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        let out = encode_component_pre(&def, &pkg.strings);
+        if out != item.raw_data {
+            let n = out.len().min(item.raw_data.len());
+            let first = (0..n).find(|&i| out[i] != item.raw_data[i]);
+            let hex = |b: &[u8]| b.iter().map(|x| format!("{x:02x}")).collect::<Vec<_>>().join(" ");
+            let body_first = (40..n).find(|&i| out[i] != item.raw_data[i]).unwrap_or(0);
+            let lo = body_first.saturating_sub(16);
+            let hi = (body_first + 32).min(n);
+            panic!(
+                "rawData 不一致 len ours={} official={} first_diff={:?} body_first={}\nours: {}\noff : {}",
+                out.len(),
+                item.raw_data.len(),
+                first,
+                body_first,
+                hex(&out[lo..hi]),
+                hex(&item.raw_data[lo..hi])
+            );
+        }
+    }
+}

@@ -433,6 +433,11 @@ block7 滚动面板（仅 overflow==2）
 > rawData 差异 **32 → 26**（一次修掉 6 个带动态文本的组件）。
 
 >
+> **group 的 layout/colGap（同日）**：`<group layout="hz" colGap="1">` 的 layout 字符串要映射
+> （hz/horizontal=1、vt/vertical=2），列间距属性名是 **colGap**（不是 columnGap）。修后
+> Builder rawData 差异 **26 → 21**（ChooseFontDialog/MultiImageEditDialog 等 advanced group）。
+
+>
 > **实例 controller 解析已落地（同日）**：`resolve_instance_controllers` 扫 `assets/*/package.xml`
 > 建包 id→目录映射，按子元素 `fileName` 读子组件 XML 的 `<controller>` 顺序，把实例 controller
 > 索引写成 `#N`（writer 直接用）；ComboBox 实例补 `selectionController`（引用**父组件**控制器，

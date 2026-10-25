@@ -174,10 +174,16 @@ fn parse_child(e: &Element, ids: &[String]) -> Option<ChildDef> {
         }
         "group" => {
             c.obj_type = 5;
+            let layout = match attr(e, "layout") {
+                Some("hz") | Some("horizontal") => 1,
+                Some("vt") | Some("vertical") => 2,
+                Some(v) => v.parse().unwrap_or(0),
+                None => 0,
+            };
             c.kind = ChildKind::Group {
-                layout: int_attr(e, "layout", 0) as u8,
+                layout,
                 line_gap: int_attr(e, "lineGap", 0),
-                column_gap: int_attr(e, "columnGap", 0),
+                column_gap: int_attr(e, "colGap", int_attr(e, "columnGap", 0)),
                 exclude_invisibles: bool_attr(e, "excludeInvisibles", false),
                 auto_size_disabled: bool_attr(e, "autoSizeDisabled", false),
                 main_grid_index: int_attr(e, "mainGridIndex", -1) as i16,

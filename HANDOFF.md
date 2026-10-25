@@ -6,7 +6,7 @@
 ## 0. 一句话现状
 
 内核（Rust）已能无损读写 FGUI 工程、能被 agent 通过 MCP 操作、能在浏览器里预览并**回写**；
-「像素对齐官方渲染」的度量体系已经建好，当前差在**文字排版规则**（步 2）。
+「像素对齐官方渲染」的度量体系已经建好，七套结构抽样 30/61/93/103/150 五套两档 100%、200 集 199/200、218 全集 216/218；剩余 2 项（`GroupPathBar` 25px、`addOtherButton` 8px）经逐像素归因都是**度量口径差异**（预乘 / sqrt / 层合成，见 [p3-sweep-report.md §6](docs/p3-sweep-report.md)）。
 
 ## 1. 仓库地图
 
@@ -33,7 +33,7 @@ refs/official/     官方渲染黄金截图（含 Probe__S* 文字度量夹具�
 | P0 | 590 个真实 XML 解析→写回**字节一致**；官方 HelloWorld Lua 插件零改动跑通 | `docs/p0-report.md` |
 | P1 | MCP 8 工具，读/改/批量/校验/结构编辑；事务回滚；0.3s 全流程 | `docs/p1-report.md` |
 | P2 | Vue 只读视图 + 画布 + 界面内写入（CDP 实测写盘） | `docs/p2-report.md` |
-| P3 | 发布包对照 **0 错误**（454 切片全部在界内）；官方 glyph atlas 默认接入 + 抓图 alpha 语义校正后 6 基准组件全部 **0.000%**；七套结构抽样 **30 → 30/30、61 → 61/61、93 → 93/93、103 → 103/103、150 → 150/150**（五套两档 100%）、**200 → 199/200（99.500%）两档同值**、**218 全集 → 212/218（97.248%）@0.5%、213/218（97.706%）@1%**（[p3-sweep-report.md](docs/p3-sweep-report.md)） | `docs/p3-baseline-report.md` |
+| P3 | 发布包对照 **0 错误**（454 切片全部在界内）；官方 glyph atlas 默认接入 + 抓图 alpha 语义校正后 6 基准组件全部 **0.000%**；七套结构抽样 **30 → 30/30、61 → 61/61、93 → 93/93、103 → 103/103、150 → 150/150**（五套两档 100%）、**200 → 199/200（99.500%）两档同值**、**218 全集 → 216/218（99.083%）@0.5%、217/218（99.541%）@1%**（0.000% 项 165 / 218，[p3-sweep-report.md](docs/p3-sweep-report.md)） | `docs/p3-baseline-report.md` |
 
 当前像素水位（基线工程已重置，两侧同源；空 graph + 设计态描边 Shape + 隐藏对象清理、抓图 straight-alpha 语义校正后）：
 
@@ -345,3 +345,11 @@ python scripts/text_metrics.py refs/official refs/text-ours
   ③ `GroupPathBar`（11.199% / 297px）画布只有 43×62、预算 13px，多个圆角累加；`addOtherButton` 剩 8px 属 AA 度量模型差；
   ④ 继续扩到全工程 291 个组件（补 movieclip、嵌套 ≥4、richtext 富样式）；
   ⑤ 根级 `height-height` relation 需要后端把根关系下发（当前按「满宽 + gearSize」近似）。
+
+- 本轮（七套全量复核 + 五项语义）：**30 / 61 / 93 / 103 / 150 五套两档 100%**、200 集 **199/200（99.500%）两档同值**、218 全集 **216/218（99.083%）@0.5%、217/218（99.541%）@1%**（0.000% 项 165 / 218）。五项改动：
+  ① 设计态占位字「List」不再用工程字模二值化，改为**从官方 InspectorView 参考图 alpha 通道提取的 19×9 硬边位图**（`CHROME_LIST_HEX` / `chromeListBitmap()`，定位 `floor((w-19)/2+0.5)`、ink 顶 = 框顶 + 5）：字模二值化在分数亚像素相位下会把 `L` 的 0.85 覆盖率竖笔烘成 2px 实心（官方 `L` 竖笔是 1px 全墨）——ComboBoxPopup 81 → **0px**、PopupMenu2 / PopupMenu_check 69 → **0px**、PopupMenu 43 → **23px**，各面板占位字残差一起消失；
+  ② **根级 relation 未触及的轴沿用实例声明尺寸**：`naturalComponentSize` 现在返回 `touchW/touchH`，只有被关系触及的轴才用「子组件设计尺寸 + delta」。列表项 add 按钮原先按子组件设计高 25 画（实例声明 22），图标/标题整体低 2px ——**GearPropsPanel 959 → 22px（0.070%）、RelationPropsPanel 481 → 8px（0.022%），两面板双双 PASS**；
+  ③ 元素 `gearXY` 按**控制器当前页**取值（并把 group 的位移传播给成员）、实例扩展 `selectedTitle` 在选中态优先；
+  ④ `list` 的 **`autoItemSize`**：官方 `GList.updateBounds` 在 `layout="row"` 时 `child.setSize(child.width, viewHeight)`（`_autoResizeItem` 默认 true，只有 `autoItemSize="false"` 才关），列表项因此被拉高到可视高 —— **GroupPathBar 244 → 25px、DocumentView 357 → 140px**；
+  ⑤ `scrollBarFlags` bit2（`hideScrollBar`）时不画轨道/grip、也不占可视尺寸 —— InspectorView 8956 → **0px**、MultiObjectSelectPanel 93 → **0px**、DocumentView 777 → **140px**（再叠 autoItemSize）、SaveConfirmDialog 的轨道色 `#383838` 与官方逐像素一致。
+  剩余 2 项都属**度量口径差异**：`GroupPathBar` 25px（18px 是占位字压在列表项图标上的层合成差、7px 是圆角框四角单像素）、`addOtherButton` 8px（9 宫格 SVG 加号端点覆盖率 0.42 vs 我方 0.5）。imgdiff 的 `--capture-straight` 对预乘源图用`cov = sqrt(alpha/255)`，与我方直合 alpha 会在同一像素上算出 5–8 灰阶假差，归因前先按该模型复算。

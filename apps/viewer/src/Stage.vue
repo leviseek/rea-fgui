@@ -122,9 +122,6 @@ function colorSpec(c?: string): { rgb: string; alpha: number } {
 // 不透明色覆盖了根 bgColor；先关掉根 bgColor，逐项对比再定语义。
 const ROOT_BG_FILL = false
 
-// 占位字二值化阈值（见 hardAtlas）
-const CHROME_TEXT_THR = 0.5
-
 const tintCache = new Map<string, HTMLCanvasElement>()
 
 // 官方 mask 是白色 + alpha；按文本颜色做一张 tinted atlas，保留 alpha
@@ -184,6 +181,39 @@ function hardAtlas(key: string, rgb: string, thr: number): HTMLCanvasElement | n
   // 预乘：putImageData 给的是直通 alpha，画到画布上由浏览器合成
   hardCache.set(cacheKey, src)
   return src
+}
+
+// 官方设计态占位字「List」的 19x9 硬边位图：编辑器 UI 用自己那套字体（Arial 系）栅格，
+// 与工程字体字模不是同一套（字模按分数相位烘，竖笔会摊成 2px；官方是 1px 硬边）。
+// 数据取自官方抓图（InspectorView 的 alpha 通道；另有 8 个列表逐像素相同），
+// 每行 19 字节的十六进制 alpha，RGB 恒为 #000000。
+const CHROME_LIST_HEX =
+  'ff000000000000ff000000000000000000b400' +
+  'ff00000000000000000000000000000000ff00' +
+  'ff000000000000ff00001af5ef9d0f00ffffff' +
+  'ff000000000000ff0000f52b001cbc0000ff00' +
+  'ff000000000000ff000088751200000000ff00' +
+  'ff000000000000ff00000292f3e90a0000ff00' +
+  'ff000000000000ff000000000027d10000ff00' +
+  'ff000000000000ff0000b21d001af50000f502' +
+  'ffffffffffff00ff00000caaf7f51a00006feb'
+
+let chromeListTile: HTMLCanvasElement | null = null
+
+function chromeListBitmap(): HTMLCanvasElement {
+  if (chromeListTile) return chromeListTile
+  const canvas = document.createElement('canvas')
+  canvas.width = 19
+  canvas.height = 9
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return canvas
+  const img = ctx.createImageData(19, 9)
+  for (let i = 0; i < 171; i++) {
+    img.data[i * 4 + 3] = parseInt(CHROME_LIST_HEX.substr(i * 2, 2), 16)
+  }
+  ctx.putImageData(img, 0, 0)
+  chromeListTile = canvas
+  return canvas
 }
 
 const tintImgCache = new Map<string, HTMLCanvasElement>()
@@ -440,11 +470,20 @@ async function naturalComponentSize(
   if (!src || depth > 4) return null
   const xml = await loadComponentXml(pkg, src)
   if (!xml || xml.relations.length === 0) return null
-  // 基准是组件自身的声明尺寸（<component size>），不是实例 size——官方设计视图
-  // 会把 FlatTextButton_as 实例 49x24 重算成 16 + (45 - 10) = 51。
+  // 被根级 relation 触及的轴，基准是组件自身的声明尺寸（<component size>）——官方设计
+  // 视图会把 FlatTextButton_as 实例 49x24 重算成 16 + (45 - 10) = 51、Checkbox_as 实例
+  // 宽 = 19 + 标题宽（不是实例宽 + 增量）。**没被触及的轴必须沿用实例声明的尺寸**：
+  // addOtherButton 的根 relation 只跟宽度（width-width），实例 83x22 → 高度得保持 22，
+  // 用组件设计高 25 会把图标与标题的垂直居中整体压低 2px（GearPropsPanel /
+  // RelationPropsPanel 的「添加元素」行）。
   const [dw, dh] = size(xml.root.size)
+  const instSize = attrs.size ? size(attrs.size) : null
+  const instW = instSize ? instSize[0] : dw
+  const instH = instSize ? instSize[1] : dh
   let w = dw
   let h = dh
+  let touchW = false
+  let touchH = false
   for (const rel of xml.relations) {
     const target = xml.children.get(rel.target)
     if (!target) continue
@@ -484,15 +523,28 @@ async function naturalComponentSize(
     for (const pair of rel.sidePair.split(',')) {
       const [side, rawOther] = pair.split('-')
       const other = rawOther && rawOther.endsWith('%') ? rawOther.slice(0, -1) : rawOther
-      if (side === 'width' && other === 'width') w += tw - tw0
-      else if (side === 'height' && other === 'height') h += th - th0
+      if (side === 'width' && other === 'width') {
+        w += tw - tw0
+        touchW = true
+      } else if (side === 'height' && other === 'height') {
+        h += th - th0
+        touchH = true
+      }
       // 文本框的「边扩展」关系：bottomext-bottom = 组件高跟文本实际行高（Checkbox_as
       // 的标题是多行文本时组件跟着长高），rightext-right = 组件宽跟文本实际宽度。
-      else if (side === 'bottomext' && other === 'bottom') h += th - th0
-      else if (side === 'rightext' && other === 'right') w += tw - tw0
+      else if (side === 'bottomext' && other === 'bottom') {
+        h += th - th0
+        touchH = true
+      } else if (side === 'rightext' && other === 'right') {
+        w += tw - tw0
+        touchW = true
+      }
     }
   }
-  return w === dw && h === dh ? null : { w, h }
+  if (!touchW && !touchH) return null
+  const outW = touchW ? w : instW
+  const outH = touchH ? h : instH
+  return outW === instW && outH === instH ? null : { w: outW, h: outH }
 }
 
 // 根级 relation 决定组件**自身**的画布尺寸：FramePropsPanel 声明 270x164，但根
@@ -1121,7 +1173,18 @@ async function prepareChild(
     if (gearHidden.elems.has(el)) continue
     const gname = el.attrs.group
     if (gname && gearHidden.groups.has(gname)) continue
-    const [ox, oy] = size(el.attrs.xy)
+    const [declX, declY] = size(el.attrs.xy)
+    // gearXY：控制器页可以覆盖元素坐标。XML 里的 xy 记的是「保存时那一页」的值，
+    // 所以直接读 xy 会串页——GearPropsItem2 的 controller 元素页 0 是 28（= xy）、
+    // 页 1 是 39（= gearXY 的 default），GearPropsPanel 的列表项把 second 覆盖到 1 页，
+    // 不取 gearXY 就会把控制器图标画在 28 而不是官方的 39。
+    let gxy: string | undefined
+    for (const gear of gearByEl.get(el) ?? []) {
+      if (gear.kind !== 'gearXY') continue
+      const v = gearValue(gear, selected.get(gear.attrs.controller ?? ''))
+      if (v) gxy = v
+    }
+    const [ox, oy] = gxy ? size(gxy) : [declX, declY]
     const [owOrig, ohOrig] = size(el.attrs.size)
     // 没写 size 的 image 用图片固有尺寸作为基准（Button_light 的背景图就是
     // `<image xy="0,0">` + `relation sidePair="width,height"`，靠父容器增量撑开）。
@@ -1306,8 +1369,15 @@ async function prepareChild(
     const baseExt = extByEl.get(el) ?? null
     const comboTitle = baseExt ? comboTitles.get(baseExt) : undefined
     // 组自身的 relation 位移记下来，循环结束后再平移到成员上（组不绘制，但成员要跟）。
-    if (el.kind === 'group' && el.attrs.id && (x !== ox || y !== oy)) {
-      groupDeltas.set(el.attrs.id, { dx: x - ox, dy: y - oy })
+    // 官方 GGroup.SetXY 就是按增量平移成员，gearXY 换页同理（ReferenceView 的 n24
+    // 在 c1 页 1 上是 35,90），所以这里记「相对声明 xy 的总位移」。
+    if (el.kind === 'group' && el.attrs.id) {
+      const gdx = x - declX
+      const gdy = y - declY
+      if (gdx || gdy) {
+        const prev = groupDeltas.get(el.attrs.id)
+        groupDeltas.set(el.attrs.id, { dx: (prev?.dx ?? 0) + gdx, dy: (prev?.dy ?? 0) + gdy })
+      }
     }
     if (el.attrs.id) finalPos.set(el.attrs.id, { x, y, w, h })
     out.push({
@@ -1357,7 +1427,10 @@ function applyExtension(el: Elem, ext: Elem | null): Elem {
   } else if (el.kind === 'text' || el.kind === 'richtext') {
     // ComboBox 显示的是选中项的 title（prepareChild 已按 selectionController 页算好）。
     const comboTitle = ext.attrs.__comboTitle
-    const title = ext.attrs.title ?? ''
+    // Button 的选中态用 selectedTitle：GearPropsPanel 的「与/或」按钮是
+    // title="与" selectedTitle="或"，实例 controller + page 判定为选中后官方显示「或」。
+    const picked = ext.attrs.__checked === 'true' && ext.attrs.selectedTitle !== undefined
+    const title = picked ? (ext.attrs.selectedTitle ?? '') : (ext.attrs.title ?? '')
     if (comboTitle !== undefined) a.text = comboTitle
     else if (title !== '') a.text = title
     else if (ext.attrs.prompt !== undefined && !(el.attrs.text ?? '')) {
@@ -1679,6 +1752,21 @@ function drawPlaceholder(
   }
 }
 
+// 滚动条显示策略有两个写法：旧编辑器写 scrollBar="visible|auto|hidden"，新编辑器
+// 改写 scrollBarFlags（本工程既有只有 scrollBarFlags 的，也有两个都写的）。实测
+// flags 的 bit2（值 4）置位时官方一律不画轨道：InspectorView 的 list（flags=4、
+// 无 scrollBar）、MultiObjectSelectPanel（flags=4）、ComboBoxPopup / PopupMenu2 /
+// PopupMenu_check（flags=4 且 scrollBar=visible）五例的官方参考图里 12px 轨道
+// 区域都是纯底色，而按旧属性画会多出 8928 / 4512 / 672 / 1380 / 552 px 灰块。
+// 因此 flags 存在时以它为准（bit2 → hidden），否则退回 scrollBar。
+function effectiveScrollBar(a: Record<string, string | undefined> | undefined): string {
+  const flags = a?.scrollBarFlags
+  if (flags !== undefined && flags !== '' && Number.isFinite(Number(flags)) && (Number(flags) & 4) !== 0) {
+    return 'hidden'
+  }
+  return String(a?.scrollBar ?? '')
+}
+
 // List 的设计态外框（官方编辑器绘制、运行时没有）：顶部居中占位字「List」，
 // 以及右侧 12px 滚动条轨道（空列表也画轨道）；内容超出时再画 10px 圆角 grip。
 // 逐文档设计态抓图只关心像素，滚动位置为 0（grip 贴顶）。
@@ -1695,21 +1783,14 @@ function drawListChrome(
   itemW = 0,
 ): void {
   if (designMode) {
-    drawAtlasText(
-      ctx,
-      'List',
-      12,
-      false,
-      { color: '#000000', align: 'center' },
-      1,
-      0,
-      w,
-      0,
-      undefined,
-      CHROME_TEXT_THR,
-    )
+    // 官方占位字是一张固定的 19x9 硬边位图：水平居中于列表宽度、顶边下移 5px。
+    // 逐个列表核对（InspectorView / GearPropsPanel / RelationPropsPanel /
+    // MultiObjectSelectPanel / ComboBoxPopup / PopupMenu2 / PopupMenu_check /
+    // PopupMenu / SaveConfirmDialog）：ink 左上角恒等于
+    // (listX + round((listW - 19) / 2), listY + 5)。
+    ctx.drawImage(chromeListBitmap(), Math.floor((w - 19) / 2 + 0.5), 5)
   }
-  if (a.overflow !== 'scroll' || a.scrollBar === 'hidden') return
+  if (a.overflow !== 'scroll' || effectiveScrollBar(a) === 'hidden') return
   const trackX = w - 12
   // scroll="both"（TimelineView 帧列表）时底部 12px 被横向条占用，
   // 纵向轨道与 grip 只到 h-12（官方 grip 高度也按这段算）。
@@ -2295,7 +2376,7 @@ async function drawElement(
           h,
           contentH,
           String(rootBg?.scroll ?? ''),
-          String(rootBg?.scrollBar ?? ''),
+          effectiveScrollBar(rootBg),
         )
       }
       ctx.restore()
@@ -2473,11 +2554,19 @@ async function drawElement(
       const scrollable = a.overflow === 'scroll'
       const ml0 = ml
       const mt0 = mt
-      // 纵向列表的 item 宽度 = 列表可视宽度（GList 的 autoResizeItem 在编辑器里默认开：
-      // PreferencesDialog 的页签列表 item 组件声明 105，官方按 140 铺满；item 内部的
-      // `<relation target="" sidePair="width-width,height-height"/>` 再把背景图拉开）。
-      // 横向列表（layout=row）仍用默认项宽，各占各的格子。
-      const stretchW = tree || !horizontal
+      // GList 的 autoResizeItem（编辑器序列化成 autoItemSize，缺省 **开**：全工程只有
+      // DocumentView 的页签列表显式写了 autoItemSize="false"）：
+      //  · 单列（无 layout）：item 宽铺满可视宽（PreferencesDialog 的页签 item 声明 105，
+      //    官方按 140 铺满；item 内部的 `<relation target="" sidePair="width-width,height-height"/>`
+      //    再把背景图拉开），item 高仍用自身声明高、按 lineGap 堆叠；
+      //  · 单行（layout="row"）：item **高**铺满可视高（GList.updateBounds 走
+      //    `child.setSize(child.width, viewHeight, true)`，宽度还是自己的）——GroupPathBar 的
+      //    22x22 图标按钮在 24 高的列表里被拉成 22x24，内部 vAlign=middle 的图标因此从
+      //    y=3 落到 y=4，与官方一致（此前我方图标整格偏上 1px）；
+      //  · flow_hz/flow_vt 只在声明了 columnCount/lineCount 时按比例拉伸（本工程没有）。
+      const autoItem = String(a.autoItemSize ?? 'true') !== 'false'
+      const stretchW = autoItem && (tree || !horizontal)
+      const stretchH = autoItem && layoutMode === 'row'
       const itemW = stretchW ? Math.max(0, w - ml0 - mr - (scrollable ? 12 : 0)) : iw
       // 每个 item 可以用自己的 url 指定不同组件（ControllerPanel：`<item/>` 用
       // defaultItem 的 38x23，`<item url="…#au3n3g"/>` 是 45x25 的下拉框，最后一个是
@@ -2600,15 +2689,19 @@ async function drawElement(
       // 纵向条只占宽度、横向条只占高度（DocumentView 的页签列表 scroll=horizontal，
       // 高度 32 不会被扣成 20）；scrollBar="auto" 且没超出时不占位。
       const scrollDir = String(a.scroll ?? '')
-      const autoSkip = a.scrollBar === 'auto'
+      const sbMode = effectiveScrollBar(a)
+      const autoSkip = sbMode === 'auto'
       const wantsV = scrollDir === '' || scrollDir.includes('vertical') || scrollDir === 'both'
       const wantsH = scrollDir.includes('horizontal') || scrollDir === 'both'
       const barShownV =
-        scrollable && a.scrollBar !== 'hidden' && wantsV && (!autoSkip || vContentTotal > h - mt0 - mb)
+        scrollable && sbMode !== 'hidden' && wantsV && (!autoSkip || vContentTotal > h - mt0 - mb)
       const barShownH =
-        scrollable && a.scrollBar !== 'hidden' && wantsH && (!autoSkip || hContentTotal > w - ml0 - mr)
+        scrollable && sbMode !== 'hidden' && wantsH && (!autoSkip || hContentTotal > w - ml0 - mr)
       const barW = barShownV ? 12 : 0
       const barH = barShownH ? 12 : 0
+      // 单行列表（layout=row）的 item 渲染高度 = 内容区可视高（与 FGUI 的 ScrollPane
+      // viewHeight 同口径：高度扣 margin，再扣水平滚动条占位）。
+      const rowItemH = stretchH ? Math.max(0, h - mt0 - mb - barH) : 0
       ctx.rect(ml0, mt0, Math.max(0, w - ml0 - mr - barW), Math.max(0, h - mt0 - mb - barH))
       ctx.clip()
       let oy = mt0
@@ -2622,6 +2715,8 @@ async function drawElement(
           return
         }
         const d = itemDefs[itemIndex]
+        // 单行列表的 item 高由列表可视高决定（见 stretchH 注释），其余布局用自身高度。
+        const ihRender = stretchH ? rowItemH : d.ih
         const ctlParts = [it.attrs.controllers, itemIndex === 0 ? firstSelected : '']
         if (tree) {
           const lv = Number(it.attrs.level ?? 0)
@@ -2641,7 +2736,7 @@ async function drawElement(
             fileName: d.resName,
             pkg: d.pkg,
             xy: horizontal ? `${ox},${oy}` : `${ml0},${oy}`,
-            size: `${itemW},${d.ih}`,
+            size: `${itemW},${ihRender}`,
             ...(ctl ? { controller: ctl } : {}),
           },
         }
@@ -2659,12 +2754,12 @@ async function drawElement(
           lineMaxH = 0
         }
         itemEl.attrs.xy = horizontal ? `${ox},${oy}` : `${ml0},${oy}`
-        itemEl.attrs.size = `${itemWRender},${d.ih}`
+        itemEl.attrs.size = `${itemWRender},${ihRender}`
         await drawElement(ctx, itemEl, seq, d.pkg, [...stack, listKey], itemExt)
         if (horizontal) {
           hContentW = Math.max(hContentW, ox - ml0 + itemWRender)
           ox += itemWRender + gap
-          lineMaxH = Math.max(lineMaxH, d.ih)
+          lineMaxH = Math.max(lineMaxH, ihRender)
         } else oy += d.ih + gap
         itemIndex++
       }

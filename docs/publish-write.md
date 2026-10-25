@@ -490,6 +490,15 @@ block7 滚动面板（仅 overflow==2）
 > 0x1803a6d80）或按 FGUI BinPack 源码移植后逐项对齐。
 
 >
+> **官方比较函数已反编译（同日）**：`CompareNodeRect`（0x1803a6da0）按
+> `max(node.field18, node.field1c)` **降序**比较；`CompareNodeRect2`（0x1803a6d80）按
+> `field18` 降序。说明官方装箱是**对候选节点排序后取首个可放**（不是经典 BSSF/BAF 打分）。
+> `GetBest` 的 0x1803a6e40 反编译返回 invalid_request（地址可能落在函数中段或表里记错），
+> 需从 `PackPage`（0x1803a75e0，已出 43KB 伪代码）里定位实际调用点后再对齐。
+> 现象上 Basic 的排布呈**按行**特征（前 3 个占满 y=1 行高 382，第 4 个从 y=385 重新起行），
+> 与「排序节点 + 首个可放」一致；BestAreaFit 目前 5/87。
+
+>
 > **实例 controller 解析已落地（同日）**：`resolve_instance_controllers` 扫 `assets/*/package.xml`
 > 建包 id→目录映射，按子元素 `fileName` 读子组件 XML 的 `<controller>` 顺序，把实例 controller
 > 索引写成 `#N`（writer 直接用）；ComboBox 实例补 `selectionController`（引用**父组件**控制器，

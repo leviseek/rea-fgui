@@ -55,6 +55,10 @@ const freezeFile = opt('freeze', '')
 // 度量口径：默认 'premult' = 正确合成（官方透明底抓图是标准预乘：rgb + bg×(1−alpha)）；
 // 'sqrt' = 历史口径（imgdiff --capture-straight，覆盖率取 sqrt(alpha)），仅用于对齐旧数字。
 const alphaModel = opt('alpha-model', 'premult')
+// 小画布绝对预算：0.5% 在 20×10 这类画布上只有 1px，1px 级硬边栅格差会被放大成 2%。
+// `--abs-px N` 增加一条「比例 ≤ 阈值 **或** 差异像素 ≤ N」的旁路口径（默认 0 = 严格比例）。
+// 结果里同时保留 pass05/pass1（严格）与 pass05Abs/pass1Abs（带预算），报告两套数并排。
+const absPx = Math.max(0, Number(opt('abs-px', '0')) || 0)
 
 const wantPlan = flag('plan') || flag('all') || (!flag('capture-official') && !flag('capture-ours') && !flag('diff'))
 const wantOfficial = flag('capture-official') || flag('all')
@@ -618,6 +622,8 @@ if (wantDiff) {
     r.label = label(r, m)
     r.pass05 = !r.reason && r.ratio <= 0.005
     r.pass1 = !r.reason && r.ratio <= 0.01
+    r.pass05Abs = !r.reason && (r.pass05 || (absPx > 0 && r.diffPixels <= absPx))
+    r.pass1Abs = !r.reason && (r.pass1 || (absPx > 0 && r.diffPixels <= absPx))
     r.features = m.features
     r.buckets = m.buckets
   }
@@ -625,6 +631,8 @@ if (wantDiff) {
   const n = rows.length
   const p05 = rows.filter((r) => r.pass05).length
   const p1 = rows.filter((r) => r.pass1).length
+  const p05Abs = rows.filter((r) => r.pass05Abs).length
+  const p1Abs = rows.filter((r) => r.pass1Abs).length
   const summary = {
     generatedAt: new Date().toISOString(),
     project,
@@ -638,6 +646,12 @@ if (wantDiff) {
     total: n,
     pass05: p05,
     pass1: p1,
+    // 带「≤absPx 像素」绝对预算的旁路口径（absPx=0 时与严格口径相同）
+    absPx,
+    pass05Abs: p05Abs,
+    pass1Abs: p1Abs,
+    passRate05Abs: n ? p05Abs / n : 0,
+    passRate1Abs: n ? p1Abs / n : 0,
     passRate05: n ? p05 / n : 0,
     passRate1: n ? p1 / n : 0,
     byLabel: Object.fromEntries(
@@ -649,6 +663,9 @@ if (wantDiff) {
   const pct = (x) => (x * 100).toFixed(3) + '%'
   console.log(`\n通过率（阈值 0.5%）：${p05}/${n} = ${pct(summary.passRate05)}`)
   console.log(`通过率（阈值 1.0%）：${p1}/${n} = ${pct(summary.passRate1)}`)
+  if (absPx > 0) {
+    console.log(`通过率（比例口径 + ≤${absPx}px 预算）：0.5% ${p05Abs}/${n} = ${pct(summary.passRate05Abs)}；1.0% ${p1Abs}/${n} = ${pct(summary.passRate1Abs)}`)
+  }
   console.log(`guide_check: ${guideOk ? 'ok（无虚线导引）' : 'FAIL'}`)
   console.log(`\n逐项：`)
   for (const r of rows) {

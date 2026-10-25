@@ -462,6 +462,11 @@ block7 滚动面板（仅 overflow==2）
 > ViewGrid 是 `27 0f 01 00`（疑似实例 i32 字段），DocumentView 是单字节布尔 1/0。
 
 >
+> **lineItemCount / autoItemSize（同日收尾）**：列表的 `lineItemCount` 在 flow_hz 下是
+> **columnCount**（官方 9999），flow_vt 下是 lineCount；`autoItemSize` 是
+> `autoResizeItem` 的别名。修后 **Builder 组件 rawData 206/206 全部字节一致**。
+
+>
 > **实例 controller 解析已落地（同日）**：`resolve_instance_controllers` 扫 `assets/*/package.xml`
 > 建包 id→目录映射，按子元素 `fileName` 读子组件 XML 的 `<controller>` 顺序，把实例 controller
 > 索引写成 `#N`（writer 直接用）；ComboBox 实例补 `selectionController`（引用**父组件**控制器，

@@ -355,8 +355,12 @@ fn parse_list(e: &Element) -> ListDef {
         },
         margin: quad_i32(attr(e, "margin")),
         overflow: overflow_code(attr(e, "overflow")),
-        // flow 布局默认不自动拉伸，column/row 默认拉伸（实测）
-        auto_resize_item: bool_attr(e, "autoResizeItem", layout != 2 && layout != 3),
+        // flow 布局默认不自动拉伸，column/row 默认拉伸（实测）；autoItemSize 是别名
+        auto_resize_item: bool_attr(
+            e,
+            "autoItemSize",
+            bool_attr(e, "autoResizeItem", layout != 2 && layout != 3),
+        ),
         children_render_order: int_attr(e, "renderOrder", 0) as u8,
         apex_index: int_attr(e, "apexIndex", 0) as i16,
         scroll_item_to_view_on_click: bool_attr(e, "scrollItemToViewOnClick", true),
@@ -391,6 +395,12 @@ fn parse_list(e: &Element) -> ListDef {
         _ => int_attr(e, "scrollBarDisplay", 0) as u8,
     };
     list.line_gap = int_attr(e, "lineGap", 0) as i16;
+    let item_count = int_attr(e, "lineItemCount", 0);
+    if layout == 2 {
+        list.column_count = item_count as i16;
+    } else if layout == 3 {
+        list.line_count = item_count as i16;
+    }
     list.column_gap = int_attr(e, "colGap", int_attr(e, "columnGap", 0)) as i16;
     // autoClearItems=true 时官方发布 0 个 item（XML 里只是编辑器占位）
     if !bool_attr(e, "autoClearItems", false) {

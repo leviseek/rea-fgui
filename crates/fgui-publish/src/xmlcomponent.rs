@@ -786,6 +786,85 @@ mod table_prefix_tests {
 }
 
 #[cfg(test)]
+mod package_tests {
+    use super::*;
+    use crate::rawdata::*;
+    use std::collections::HashSet;
+    use std::path::Path;
+
+    /// Basic 整包：从 XML 建表 + 生成所有组件 rawData，借用官方图集布局，
+    /// 拼装出的 52,516 字节应与官方 `Basic_fui.bytes` 完全一致。
+    #[test]
+    fn basic_package_from_xml_matches_official() {
+        let path = "C:/Temp/fgui-baseline2/ui_dist/Basic_fui.bytes";
+        let Ok(bytes) = std::fs::read(path) else {
+            eprintln!("SKIP: 找不到 {path}");
+            return;
+        };
+        let official = crate::decode::decode(&bytes).expect("decode Basic");
+        let project = Path::new("C:/Temp/fgui-baseline2");
+        let layout = crate::xmlpkg::Layout::from_package(&official);
+        let constructs = crate::xmlpkg::Constructs::from_package(&official);
+        let exclude = HashSet::new();
+        let opts = crate::xmlpkg::Options {
+            project,
+            package: "Basic",
+            layout: Some(&layout),
+            constructs: Some(&constructs),
+            exclude: &exclude,
+        };
+        let mut built = crate::xmlpkg::build(&opts).expect("build");
+        let root = "C:/Temp/fgui-baseline2/assets/Basic";
+        let mut buf = WriteBuffer::new();
+        buf.strict_order = true;
+        buf.write_s(Some(&official.strings[0]));
+        buf.write_s(Some(&official.strings[1]));
+        for i in 0..built.items.len() {
+            let (id, name, path, file, high, branch, branches, type_id) = {
+                let it = &built.items[i];
+                (
+                    it.id.clone().unwrap_or_default(),
+                    it.name.clone().unwrap_or_default(),
+                    it.path.clone().unwrap_or_default(),
+                    it.file.clone(),
+                    it.high_res.clone(),
+                    it.branch.clone(),
+                    it.branches.clone(),
+                    it.type_id,
+                )
+            };
+            buf.write_s(Some(&id));
+            buf.write_s(Some(&name));
+            buf.write_s(Some(&path));
+            buf.write_s(file.as_deref());
+            for h in &high {
+                buf.write_s(h.as_deref());
+            }
+            if let Some(b) = &branch {
+                buf.write_s(Some(b));
+            }
+            for b in &branches {
+                buf.write_s(b.as_deref());
+            }
+            if type_id == 3 {
+                let xml_path = format!("{root}{path}{name}.xml");
+                let xml = std::fs::read_to_string(&xml_path)
+                    .unwrap_or_else(|e| panic!("item{i} {name} {xml_path}: {e}"));
+                let def = parse_component(&xml, official.version)
+                    .unwrap_or_else(|e| panic!("item{i} {name}: {e}"));
+                built.items[i].raw_data = encode_component(&def, &mut buf);
+            }
+        }
+        built.strings = buf.strings().to_vec();
+        let re = crate::encode::encode_preserving(&built).expect("encode");
+        assert_eq!(re.len(), bytes.len());
+        if let Some(i) = re.iter().zip(&bytes).position(|(a, b)| a != b) {
+            panic!("Basic 整包在 {i} 处不一致（ours {} / official {}）", re.len(), bytes.len());
+        }
+    }
+}
+
+#[cfg(test)]
 mod table_full_tests {
     use super::*;
     use crate::rawdata::*;

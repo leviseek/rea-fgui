@@ -327,6 +327,12 @@ block7 滚动面板（仅 overflow==2）
 > ③ list 的 `scrollBar="visible"` → scrollBarDisplay=1；④ **Slider/ProgressBar 扩展实例**
 > （u8 15/14 + i32 value/max/min [+ sound/volume]）——ColorPickerDialog 的 13 字节就是 Slider 实例。
 > 现在 `table_full_tests` 同时断言 588 条字符串与 164 个组件 rawData 全部一致。
+>
+> **Basic 整包从 XML 逐字节复原（同日）**：`package_tests` 用 `xmlpkg::build`（借用官方
+> **图集布局**）+ 自己建表 + 自己生成所有组件 rawData + `encode_preserving`，输出的
+> **52,516 字节与官方 `Basic_fui.bytes` 完全一致**。也就是说，除图集外置数据外，
+> `from-xml` 已能零 rawData/字符串借用地产出完全相同的包；下一步是 Builder 包与
+> MaxRects/PNG 图集生成（去掉最后的 layout 借用）。
 
 | 函数 | 行 |
 |---|---|

@@ -1,14 +1,14 @@
 {
-  "generatedAt": "2026-10-25T12:04:50.792Z",
+  "generatedAt": "2026-10-25T12:28:33.646Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\100.txt",
   "fingerprint": {
     "git": {
-      "rev": "8c4f0a3c809f36a1df051e671f43ff1c402565e8",
-      "dirty": true,
-      "subject": "test: 网格光栅器重抓圆角组件的 ours"
+      "rev": "5c8f770a2310e542c024e52ccb3a980a13f87a99",
+      "dirty": false,
+      "subject": "fix: 结果指纹的 dirty 只统计代码/脚本变更"
     },
     "dist": {
       "hash": "7c1eb7e8c75d8e79",

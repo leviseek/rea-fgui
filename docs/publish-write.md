@@ -381,6 +381,14 @@ block7 滚动面板（仅 overflow==2）
 > 注意精灵块顺序是**按 sprite_id 排序**（`jkkbiubt_0..5`），不是解码数组顺序
 > （数组里是 _0,_1,_2,_3,_5,_4）。下一步：对齐字符串后重新统计 Builder 的 rawData
 > 真实差异（不再有索引移位噪声），补 movieclip/atlas 项，再做 MaxRects/PNG。
+>
+> **Builder rawData 真实差异（字符串对齐后）**：206 个组件里 **166 个字节一致**，剩 **40 项**。
+> 同长度的字段差异占多数（ControllerPanel first=148、PlayButton 145、ProjectSettings_adaptation
+> 290、PublishGlobalSettings 1661、PublishPackageSettings 4067、ChoosePackageDialog 518、
+> GraphPropsPanel 1352、ControllerEditDialog 918、ImageEditDialog 636、GroupPropsPanel 1454、
+> TestView 1145、PublishDialog 1448、CustomArrangePanel 1101、TTFFontInfoDialog 837 等），
+> 长度差少数：RefreshButton +4、MainView +8、LibraryView +7、ChooseFolderDialog +7。
+> 这些集中在 v7 字段/过渡/齿轮/扩展实例的细节，下一步按 offset 聚类逐个修。
 
 | 函数 | 行 |
 |---|---|

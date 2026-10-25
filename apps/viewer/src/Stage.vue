@@ -2235,10 +2235,13 @@ async function drawElement(
           c.fillStyle = color(shapeLine)
           c.fillRect(x, y, w, ls)
           c.fillRect(x, y + h - ls, w, ls)
-          // 左右两条边条是整高的：官方在上下两行与顶/底边条叠加，端点行的 alpha 因此比
-          // 中间行更亮一档（参考图分隔线端点 60c2f4、中间行 57b3e3）。
-          c.fillRect(x, y, ls, h)
-          c.fillRect(x + w - ls, y, ls, h)
+          // 左右两条边条**夹在上下边条之间**（官方边框环只合成一次）：边条若整高，
+          // 四个角会被顶/底边条与左/右边条叠加两次——TimelineSelection2（8x18 矩形、
+          // ls=3、线色 #ccd5a100）的参考图四角 alpha=0xcc=单次，而我们叠成
+          // 1-(1-0.8)^2=0.96（显示域 205 vs 官方 176），18% 像素因此 FAIL。
+          const vh = Math.max(0, h - 2 * ls)
+          c.fillRect(x, y + ls, ls, vh)
+          c.fillRect(x + w - ls, y + ls, ls, vh)
         }
       }
       // 官方对这些形状不做抗锯齿（见 drawHardShape 的注释），所以先按超采样点采样

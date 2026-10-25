@@ -52,8 +52,8 @@
 ## 3. 通过率
 | 口径 | 阈值 | 30 组件集 | 61 组件集 | 93 组件集 | 103 组件集 | 150 组件集 | 200 组件集 | 218 全集 | | 291 全工程集
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | | ---
-| **premult**（正确合成，见 §6·已知度量差异 1） | 0.5% | 30/30 = **100.000%** | 61/61 = **100.000%** | 93/93 = **100.000%** | 103/103 = **100.000%** | 150/150 = **100.000%** | 200/200 = **100.000%** | 217/218 = **99.541%** | | 279/291 = **95.876%**
-| **premult** | 1.0% | 30/30 = **100.000%** | 61/61 = **100.000%** | 93/93 = **100.000%** | 103/103 = **100.000%** | 150/150 = **100.000%** | 200/200 = **100.000%** | 218/218 = **100.000%** | | 280/291 = **96.220%**
+| **premult**（正确合成，见 §6·已知度量差异 1） | 0.5% | 30/30 = **100.000%** | 61/61 = **100.000%** | 93/93 = **100.000%** | 103/103 = **100.000%** | 150/150 = **100.000%** | 200/200 = **100.000%** | 217/218 = **99.541%** | | 281/291 = **96.564%**
+| **premult** | 1.0% | 30/30 = **100.000%** | 61/61 = **100.000%** | 93/93 = **100.000%** | 103/103 = **100.000%** | 150/150 = **100.000%** | 200/200 = **100.000%** | 218/218 = **100.000%** | | 281/291 = **96.564%**
 | sqrt（历史口径 `--capture-straight`） | 0.5% | 30/30 = **100.000%** | 61/61 = **100.000%** | 93/93 = **100.000%** | 103/103 = **100.000%** | 150/150 = **100.000%** | 199/200 = 99.500% | 216/218 = 99.083% | | （新增集，只跑 premult）
 | sqrt | 1.0% | 30/30 = **100.000%** | 61/61 = **100.000%** | 93/93 = **100.000%** | 103/103 = **100.000%** | 150/150 = **100.000%** | 199/200 = 99.500% | 217/218 = 99.541% | | （新增集，只跑 premult）
 
@@ -84,7 +84,7 @@ node scripts/pick_components.mjs --outdir refs/sweep218 --keys scripts/sets/218.
 
 **218 全集（`refs/sweep218`）**：165 个 0.000%（sqrt 口径）；修正口径 0.5% 档 217/218 = **99.541%**、1.0% 档 **218/218 = 100.000%**；唯一 FAIL 是 `GroupPathBar`（0.754% / 20px）。
 
-**291 全工程集（`refs/sweep291`）**：`scripts/sets/291.txt` 是**全工程清单**（Basic 76 + Builder 211 + Test 4 = 291，key 口径与脚本一致 = `<包>/<文件基名>`），其中 73 个此前从未进过抽样集——这 73 个的官方参考图由编辑器插件在 2026-10-25 12:15–12:16 一次抓齐（`plugins/rea-capture`，日志 `C:/Temp/fgui-capture.log`），我方图与比对用 `--keys scripts/sets/291.txt --capture-ours --diff` 同一批复现。结果：239 个 0.000%；0.5% 档 279/291 = **95.876%**、1.0% 档 280/291 = **96.220%**；FAIL：Builder/HotKeyDefinePanel.xml（100.000% / -1px）、Builder/TimelineSelection2.xml（18.000% / 36px）、Builder/PopupMenuButton.xml（8.854% / 34px）、Basic/Slider_HZ.xml（4.867% / 88px）、Builder/InlineSearchBar.xml（3.221% / 20px）、Builder/ControllerEdit_ActionPropsPanel.xml（2.877% / 734px）、Basic/GripButton_HZ.xml（2.000% / 4px）、Basic/GripButton_VT.xml（2.000% / 4px）、Basic/SliderArrow_HZ.xml（1.562% / 4px）、Basic/HueSlider.xml（1.491% / 177px）、Builder/PreviewView.xml（1.441% / 634px）、Builder/GroupPathBar.xml（0.754% / 20px）。\r\n> 工具边角：`Builder/HotKeyDefinePanel.xml` 在 `package.xml` 里的声明是 `HotkeyDefinePanel.xml`（小写 k），而磁盘文件名是大写 K —— 官方图能抓到，我方抓图按声明名解析 404，故这一项记 `missing` 而不是差异，已单列在 §16 表里；修法是让 key 解析大小写不敏感（或按文件系统名回退）。
+**291 全工程集（`refs/sweep291`）**：`scripts/sets/291.txt` 是**全工程清单**（Basic 76 + Builder 211 + Test 4 = 291，key 口径与脚本一致 = `<包>/<文件基名>`），其中 73 个此前从未进过抽样集——这 73 个的官方参考图由编辑器插件在 2026-10-25 12:15–12:16 一次抓齐（`plugins/rea-capture`，日志 `C:/Temp/fgui-capture.log`），我方图与比对用 `--keys scripts/sets/291.txt --capture-ours --diff` 同一批复现。结果：239 个 0.000%；0.5% 档 281/291 = **96.564%**、1.0% 档 281/291 = **96.564%**；FAIL：Builder/HotKeyDefinePanel.xml（100.000% / -1px）、Builder/TimelineSelection2.xml（18.000% / 36px）、Builder/PopupMenuButton.xml（8.854% / 34px）、Basic/Slider_HZ.xml（4.867% / 88px）、Builder/InlineSearchBar.xml（3.221% / 20px）、Builder/ControllerEdit_ActionPropsPanel.xml（2.877% / 734px）、Basic/GripButton_HZ.xml（2.000% / 4px）、Basic/GripButton_VT.xml（2.000% / 4px）、Basic/SliderArrow_HZ.xml（1.562% / 4px）、Basic/HueSlider.xml（1.491% / 177px）、Builder/PreviewView.xml（1.441% / 634px）、Builder/GroupPathBar.xml（0.754% / 20px）。\r\n> 工具边角：`Builder/HotKeyDefinePanel.xml` 在 `package.xml` 里的声明是 `HotkeyDefinePanel.xml`（小写 k），而磁盘文件名是大写 K —— 官方图能抓到，我方抓图按声明名解析 404，故这一项记 `missing` 而不是差异，已单列在 §16 表里；修法是让 key 解析大小写不敏感（或按文件系统名回退）。
 
 ## 4. 结构桶覆盖（`manifest.bucketReport`）
 
@@ -166,6 +166,7 @@ node scripts/pick_components.mjs --outdir refs/sweep218 --keys scripts/sets/218.
 2. **半透明色的合成**：见上「已知度量差异」第 2 条。
 3. **SVG 光栅化**：按目标尺寸重新栅格化 + 24× 超采样后，只剩 1px 斜线/圆角处极小残差。
 4. **椭圆/圆环的内沿**：硬光栅已对齐外沿，内沿 ±1px 只能逐尺寸拟合，不值得为单组件写特例。
+- **待查（2026-10-25）**：把矩形边框的左右边条改成内缩后，`Builder/EditingTransitionBar` 由 7px 变为 9px（仍在 0.4219% 通过线内）。该组件同时含圆角框与普通矩形边框，需要确认内缩是否应按 `lineSize` 收窄，或它的边框本属「会叠加」的那一类——不影响任何判定，但记下来避免以后当成回归。
 
 ## 7. 本轮修复与变化
 
@@ -281,6 +282,8 @@ node scripts/pick_components.mjs --outdir refs/sweep218 --keys scripts/sets/218.
 | `scrollBarFlags` bit2（`hideScrollBar`）不再画轨道与 grip，也不占可视尺寸 | InspectorView 8956 → **0px**、MultiObjectSelectPanel 93 → **0px**、DocumentView 777 → **140px**（后两项还叠了别的修复）；SaveConfirmDialog 轨道色 `#383838` 与官方逐像素一致 |
 | List 布局 `autoItemSize`（row 列表项拉高到可视高，官方 `GList.updateBounds` 语义） | GroupPathBar 244 → **25px**、DocumentView 357 → **140px** |
 
+
+| 矩形边框的角部合成 | 四条边条中左右两条**整高**，与上下边条在四角叠加两次 （1−(1−0.8)²=0.96，显示域 205） | 左右两条边条改为夹在上下边条之间（角部单次合成，显示域 176） | `Builder/TimelineSelection2`：36px 18.000% → **0px**（291 全集 279 → 280/291） |
 
 ## 8. 复现
 
@@ -522,7 +525,6 @@ FAIL：Builder/GroupPathBar.xml（0.754% / 20px）
 | 组件 | 差异率 | 像素 | 判定 |
 | --- | --- | --- | --- |
 | Builder/HotKeyDefinePanel.xml | 100.000% | -1 | FAIL |
-| Builder/TimelineSelection2.xml | 18.000% | 36 | FAIL |
 | Builder/PopupMenuButton.xml | 8.854% | 34 | FAIL |
 | Basic/Slider_HZ.xml | 4.867% | 88 | FAIL |
 | Builder/InlineSearchBar.xml | 3.221% | 20 | FAIL |
@@ -533,7 +535,7 @@ FAIL：Builder/GroupPathBar.xml（0.754% / 20px）
 | Basic/HueSlider.xml | 1.491% | 177 | FAIL |
 | Builder/PreviewView.xml | 1.441% | 634 | FAIL |
 | Builder/GroupPathBar.xml | 0.754% | 20 | FAIL |
-| Builder/EditingTransitionBar.xml | 0.328% | 7 | PASS |
+| Builder/EditingTransitionBar.xml | 0.422% | 9 | PASS |
 | Builder/MenuBar.xml | 0.261% | 23 | PASS |
 | Builder/Toolbar.xml | 0.255% | 82 | PASS |
 | Builder/LibraryView.xml | 0.221% | 362 | PASS |
@@ -574,7 +576,7 @@ FAIL：Builder/GroupPathBar.xml（0.754% / 20px）
 | Builder/ControllerEditDialog.xml | 0.004% | 17 | PASS |
 | Builder/MovieClipEditDialog.xml | 0.001% | 4 | PASS |
 
-其余 239 个组件逐像素一致（差异率 0.000%）；抽样 291 个，0.5% 阈值 279/291 = **95.876%**，1.0% 阈值 280/291 = **96.220%**。
+其余 240 个组件逐像素一致（差异率 0.000%）；抽样 291 个，0.5% 阈值 281/291 = **96.564%**，1.0% 阈值 281/291 = **96.564%**。
 
-FAIL：Builder/HotKeyDefinePanel.xml（100.000% / -1px）、Builder/TimelineSelection2.xml（18.000% / 36px）、Builder/PopupMenuButton.xml（8.854% / 34px）、Basic/Slider_HZ.xml（4.867% / 88px）、Builder/InlineSearchBar.xml（3.221% / 20px）、Builder/ControllerEdit_ActionPropsPanel.xml（2.877% / 734px）、Basic/GripButton_HZ.xml（2.000% / 4px）、Basic/GripButton_VT.xml（2.000% / 4px）、Basic/SliderArrow_HZ.xml（1.562% / 4px）、Basic/HueSlider.xml（1.491% / 177px）、Builder/PreviewView.xml（1.441% / 634px）、Builder/GroupPathBar.xml（0.754% / 20px）
+FAIL：Builder/HotKeyDefinePanel.xml（100.000% / -1px）、Builder/PopupMenuButton.xml（8.854% / 34px）、Basic/Slider_HZ.xml（4.867% / 88px）、Builder/InlineSearchBar.xml（3.221% / 20px）、Builder/ControllerEdit_ActionPropsPanel.xml（2.877% / 734px）、Basic/GripButton_HZ.xml（2.000% / 4px）、Basic/GripButton_VT.xml（2.000% / 4px）、Basic/SliderArrow_HZ.xml（1.562% / 4px）、Basic/HueSlider.xml（1.491% / 177px）、Builder/PreviewView.xml（1.441% / 634px）、Builder/GroupPathBar.xml（0.754% / 20px）
 

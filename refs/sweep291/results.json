@@ -1,28 +1,28 @@
 {
-  "generatedAt": "2026-10-25T04:31:51.686Z",
+  "generatedAt": "2026-10-25T05:06:47.401Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
-  "selectMode": "sampled",
-  "keysFile": null,
+  "selectMode": "fixed",
+  "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\291.txt",
   "fingerprint": {
     "git": {
-      "rev": "c2fd3fbb5240bfee7a239ac542d722e4db184f27",
+      "rev": "38a2ffaab0a2d8fd411162cf5498f3b44df27633",
       "dirty": true,
-      "subject": "feat: 七套结果统一 premult 口径 + 冻结清单与构建指纹"
+      "subject": "feat: 补齐 291 全工程集（73 个未覆盖组件），覆盖到 279/291"
     },
     "dist": {
-      "hash": "e49e743fe61a96c0",
+      "hash": "f91d4f221ea21d85",
       "files": 30,
-      "bytes": 1040637,
-      "builtAt": "2026-10-25T03:34:57.096Z"
+      "bytes": 1040667,
+      "builtAt": "2026-10-25T04:39:10.288Z"
     }
   },
   "guideOk": true,
   "total": 291,
-  "pass05": 279,
-  "pass1": 280,
-  "passRate05": 0.9587628865979382,
-  "passRate1": 0.9621993127147767,
+  "pass05": 280,
+  "pass1": 281,
+  "passRate05": 0.9621993127147767,
+  "passRate1": 0.9656357388316151,
   "byLabel": {
     "9grid": 21,
     "unsupported": 94,
@@ -5182,8 +5182,8 @@
       "slug": "Builder__EditingTransitionBar",
       "ref": true,
       "ours": true,
-      "ratio": 0.0032817627754336614,
-      "diffPixels": 7,
+      "ratio": 0.004219409282700422,
+      "diffPixels": 9,
       "maxDelta": 138,
       "bbox": [
         0,
@@ -10024,19 +10024,14 @@
       "slug": "Builder__TimelineSelection2",
       "ref": true,
       "ours": true,
-      "ratio": 0.18,
-      "diffPixels": 36,
-      "maxDelta": 29,
-      "bbox": [
-        1,
-        0,
-        8,
-        17
-      ],
+      "ratio": 0,
+      "diffPixels": 0,
+      "maxDelta": 0,
+      "bbox": null,
       "unsupported": 0,
       "label": "text",
-      "pass05": false,
-      "pass1": false,
+      "pass05": true,
+      "pass1": true,
       "features": {
         "images": 0,
         "texts": 0,

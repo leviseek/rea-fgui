@@ -150,6 +150,37 @@ fn parse_child(e: &Element, ids: &[String]) -> Option<ChildDef> {
             c.pkg_id = attr(e, "pkg").map(str::to_string);
             c.block4 = true;
             c.ext_instance = parse_instance(e);
+            if let Some(ctrl) = attr(e, "controller") {
+                let parts: Vec<&str> = ctrl.split(',').collect();
+                for pair in parts.chunks(2) {
+                    let name = pair.first().copied().unwrap_or("");
+                    if !name.is_empty() {
+                        c.controller_overrides
+                            .push((name.to_string(), pair.get(1).copied().unwrap_or("").to_string()));
+                    }
+                }
+            }
+        }
+        "loader" => {
+            c.obj_type = 4;
+            let color = attr(e, "color");
+            let has_color = color.map(|c| !c.eq_ignore_ascii_case("#ffffff") && !c.eq_ignore_ascii_case("#ffffffff")).unwrap_or(false);
+            c.kind = ChildKind::Loader {
+                url: attr(e, "url").map(str::to_string),
+                align: align_code(attr(e, "align")),
+                valign: valign_code(attr(e, "vAlign")),
+                fill: fill_code(attr(e, "fill")),
+                shrink_only: bool_attr(e, "shrinkOnly", false),
+                auto_size: bool_attr(e, "autoSize", false),
+                playing: bool_attr(e, "playing", true),
+                frame: int_attr(e, "frame", 0),
+                color: if has_color { Some(parse_color_argb(color.unwrap())) } else { None },
+                fill_method: fill_code(attr(e, "fillMethod")),
+                fill_origin: int_attr(e, "fillOrigin", 0) as u8,
+                fill_clockwise: bool_attr(e, "fillClockwise", true),
+                fill_amount: float_attr(e, "fillAmount", 0.0),
+                use_resize: bool_attr(e, "useResize", false),
+            };
         }
         "list" | "tree" => {
             c.obj_type = if e.name == "tree" { 17 } else { 10 };
@@ -193,7 +224,11 @@ fn parse_text(e: &Element) -> ChildKind {
         face_dilate: float_attr(e, "faceDilate", 0.0),
         outline_softness: float_attr(e, "outlineSoftness", 0.0),
         underlay_softness: float_attr(e, "underlaySoftness", 0.0),
-        text: attr(e, "text").map(str::to_string),
+        text: if bool_attr(e, "autoClearText", false) {
+            None
+        } else {
+            attr(e, "text").map(str::to_string)
+        },
     }
 }
 
@@ -284,11 +319,37 @@ fn parse_controller(e: &Element) -> ControllerDef {
             pages.push((id.to_string(), name.to_string()));
         }
     }
+    let actions = e
+        .elems()
+        .filter(|x| x.name == "action")
+        .map(|a| ActionDef {
+            action_type: match attr(a, "type") {
+                Some("change_page") => 1,
+                _ => 0,
+            },
+            from_page: split_pages(attr(a, "fromPage")),
+            to_page: split_pages(attr(a, "toPage")),
+            object_id: attr(a, "objectId").map(str::to_string),
+            controller_name: attr(a, "controller").map(str::to_string),
+            target_page: attr(a, "targetPage").map(str::to_string),
+            transition_name: attr(a, "transitionName").map(str::to_string),
+            play_times: int_attr(a, "playTimes", 1),
+            delay: float_attr(a, "delay", 0.0),
+            stop_on_exit: bool_attr(a, "stopOnExit", false),
+        })
+        .collect();
     ControllerDef {
         name: attr(e, "name").unwrap_or("").to_string(),
         auto_radio_group_depth: bool_attr(e, "autoRadioGroupDepth", false),
         pages,
-        actions: Vec::new(),
+        actions,
+    }
+}
+
+fn split_pages(v: Option<&str>) -> Vec<String> {
+    match v {
+        None | Some("") => Vec::new(),
+        Some(s) => s.split(',').map(|x| x.to_string()).collect(),
     }
 }
 
@@ -663,5 +724,62 @@ mod table_prefix_tests {
         let ours = buf.strings();
         assert_eq!(ours.len(), 71, "前 8 个组件应产生 71 条字符串");
         assert_eq!(ours, &pkg.strings[..ours.len()], "字符串表前缀不一致");
+    }
+}
+
+#[cfg(test)]
+mod table_full_tests {
+    use super::*;
+    use crate::rawdata::*;
+
+    /// 按官方顺序建整张 Basic 字符串表（164 项，588 条），应与官方完全一致。
+    #[test]
+    fn basic_full_string_table_matches_official() {
+        let path = "C:/Temp/fgui-baseline2/ui_dist/Basic_fui.bytes";
+        let Ok(bytes) = std::fs::read(path) else {
+            eprintln!("SKIP: 找不到 {path}");
+            return;
+        };
+        let pkg = crate::decode::decode(&bytes).expect("decode Basic");
+        let root = "C:/Temp/fgui-baseline2/assets/Basic";
+        let mut buf = WriteBuffer::new();
+        buf.strict_order = true;
+        buf.write_s(Some(&pkg.strings[0]));
+        buf.write_s(Some(&pkg.strings[1]));
+        for (i, it) in pkg.items.iter().enumerate() {
+            let id = it.id.as_deref().unwrap_or("");
+            let name = it.name.as_deref().unwrap_or("");
+            let path = it.path.as_deref().unwrap_or("");
+            buf.write_s(Some(id));
+            buf.write_s(Some(name));
+            buf.write_s(Some(path));
+            buf.write_s(it.file.as_deref());
+            for h in &it.high_res {
+                buf.write_s(h.as_deref());
+            }
+            if let Some(b) = &it.branch {
+                buf.write_s(Some(b));
+            }
+            for b in &it.branches {
+                buf.write_s(b.as_deref());
+            }
+            if it.type_id == 3 {
+                let xml_path = format!("{root}{path}{name}.xml");
+                let xml = std::fs::read_to_string(&xml_path)
+                    .unwrap_or_else(|e| panic!("item{i} {name}: {xml_path}: {e}"));
+                let def = parse_component(&xml, pkg.version)
+                    .unwrap_or_else(|e| panic!("item{i} {name}: parse: {e}"));
+                encode_component(&def, &mut buf);
+            }
+        }
+        let ours = buf.strings();
+        assert_eq!(ours.len(), pkg.strings.len(), "字符串表长度不一致");
+        let bad = ours.iter().zip(&pkg.strings).position(|(a, b)| a != b);
+        if let Some(i) = bad {
+            for j in i.saturating_sub(3)..(i + 6).min(ours.len()) {
+                eprintln!("[{j}] ours={:?} off={:?}", ours.get(j), pkg.strings.get(j));
+            }
+            panic!("字符串表在 {i} 处不一致");
+        }
     }
 }

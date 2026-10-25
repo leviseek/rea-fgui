@@ -21,6 +21,9 @@ pub struct WriteBuffer {
     pos: usize,
     strings: Vec<String>,
     map: HashMap<String, u16>,
+    /// from-xml 建表模式：text/tooltip/customData/list title 按官方 no-cache 语义追加。
+    /// 借用官方表的回归测试保持 false（用表里的已有序号）。
+    pub strict_order: bool,
 }
 
 impl WriteBuffer {
@@ -249,6 +252,8 @@ pub struct ChildDef {
     pub ext_instance: Option<ExtensionInstanceDef>,
     /// GList/GTree 专有设置（block5 设置 + block7 滚动 + block8 items）
     pub list: Option<ListDef>,
+    /// 子组件实例的控制器覆盖（controller="name,page,..."）
+    pub controller_overrides: Vec<(String, String)>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -371,6 +376,22 @@ pub enum ChildKind {
         auto_size_disabled: bool,
         main_grid_index: i16,
     },
+    Loader {
+        url: Option<String>,
+        align: u8,
+        valign: u8,
+        fill: u8,
+        shrink_only: bool,
+        auto_size: bool,
+        playing: bool,
+        frame: i32,
+        color: Option<[u8; 4]>,
+        fill_method: u8,
+        fill_origin: u8,
+        fill_clockwise: bool,
+        fill_amount: f32,
+        use_resize: bool,
+    },
 }
 
 /// 齿轮（官方 `_writeGear`）：pages 逗号分隔、values 竖线分隔、同一个默认值
@@ -430,6 +451,7 @@ impl Default for ChildDef {
             kind: ChildKind::None,
             ext_instance: None,
             list: None,
+            controller_overrides: Vec::new(),
         }
     }
 }
@@ -568,9 +590,17 @@ fn write_child(buf: &mut WriteBuffer, child: &ChildDef, def: &ComponentDef) {
             buf.write_f32(v);
         }
     }
-    buf.write_s(child.custom_data.as_deref());
+    if buf.strict_order {
+        buf.write_sex(child.custom_data.as_deref(), true, true);
+    } else {
+        buf.write_s(child.custom_data.as_deref());
+    }
     cb.push((buf.pos() - index_pos) as u16); // cb1
-    buf.write_s(child.tooltips.as_deref());
+    if buf.strict_order {
+        buf.write_sex(child.tooltips.as_deref(), true, true);
+    } else {
+        buf.write_s(child.tooltips.as_deref());
+    }
     buf.write_i16(child.group_index);
     cb.push((buf.pos() - index_pos) as u16); // cb2
     buf.write_i16(child.gears.len() as i16);
@@ -590,7 +620,7 @@ fn write_child(buf: &mut WriteBuffer, child: &ChildDef, def: &ComponentDef) {
     // 官方 cb4 = block4 的**起点**（在写 block4 之前取），cb5 = block4 结束
     let cb4 = if child.block4 { (buf.pos() - index_pos) as u16 } else { 0 };
     if child.block4 {
-        write_child_block4(buf);
+        write_child_block4(buf, child);
     }
     cb.push(cb4); // cb4
     cb.push((buf.pos() - index_pos) as u16); // cb5（专有块的起点）
@@ -647,10 +677,14 @@ fn write_child(buf: &mut WriteBuffer, child: &ChildDef, def: &ComponentDef) {
     buf.set_pos(end);
 }
 
-fn write_child_block4(buf: &mut WriteBuffer) {
-    // 官方 `_writeChildBlock4Component`：页控制器 -1、控制器覆盖 0 组、扩展实例数据 0 条
+fn write_child_block4(buf: &mut WriteBuffer, child: &ChildDef) {
+    // 官方 `_writeChildBlock4Component`：页控制器 -1、控制器覆盖、扩展实例数据 0 条
     buf.write_i16(-1);
-    buf.write_i16(0);
+    buf.write_i16(child.controller_overrides.len() as i16);
+    for (name, page) in &child.controller_overrides {
+        buf.write_s(Some(name.as_str()));
+        buf.write_s(Some(page.as_str()));
+    }
     buf.write_i16(0);
 }
 
@@ -760,6 +794,45 @@ fn write_child_specific(buf: &mut WriteBuffer, child: &ChildDef, version: i32) {
             buf.write_bool(*auto_size_disabled);
             buf.write_i16(*main_grid_index);
         }
+        ChildKind::Loader {
+            url,
+            align,
+            valign,
+            fill,
+            shrink_only,
+            auto_size,
+            playing,
+            frame,
+            color,
+            fill_method,
+            fill_origin,
+            fill_clockwise,
+            fill_amount,
+            use_resize,
+        } => {
+            buf.write_s(url.as_deref());
+            buf.write_u8(*align);
+            buf.write_u8(*valign);
+            buf.write_u8(*fill);
+            buf.write_bool(*shrink_only);
+            buf.write_bool(*auto_size);
+            buf.write_bool(false);
+            buf.write_bool(*playing);
+            buf.write_i32(*frame);
+            buf.write_bool(color.is_some());
+            if let Some(c) = color {
+                write_color(buf, *c);
+            }
+            buf.write_u8(*fill_method);
+            if *fill_method != 0 {
+                buf.write_u8(*fill_origin);
+                buf.write_bool(*fill_clockwise);
+                buf.write_f32(*fill_amount);
+            }
+            if version >= 7 {
+                buf.write_bool(*use_resize);
+            }
+        }
     }
 }
 
@@ -804,7 +877,11 @@ fn write_relations(buf: &mut WriteBuffer, rels: &[RelationDef], siblings: &[Chil
 
 fn write_child_after_add(buf: &mut WriteBuffer, child: &ChildDef, def: &ComponentDef) {
     if let ChildKind::Text { text, .. } = &child.kind {
-        buf.write_s(text.as_deref());
+        if buf.strict_order {
+            buf.write_sex(text.as_deref(), true, true);
+        } else {
+            buf.write_s(text.as_deref());
+        }
     }
     if let Some(inst) = &child.ext_instance {
         match inst {
@@ -1194,8 +1271,14 @@ fn write_list_items(buf: &mut WriteBuffer, list: &ListDef, is_tree: bool, versio
             buf.write_bool(is_folder);
             buf.write_u8(item.level);
         }
-        buf.write_s(item.title.as_deref());
-        buf.write_s(item.selected_title.as_deref());
+        // 官方 _writeListItems 对 title/selectedTitle 用 no-cache（会追加重复串、不进字典）
+        if buf.strict_order {
+            buf.write_sex(item.title.as_deref(), true, true);
+            buf.write_sex(item.selected_title.as_deref(), true, true);
+        } else {
+            buf.write_s(item.title.as_deref());
+            buf.write_s(item.selected_title.as_deref());
+        }
         buf.write_s(item.icon.as_deref());
         buf.write_s(item.selected_icon.as_deref());
         buf.write_s(item.name.as_deref());

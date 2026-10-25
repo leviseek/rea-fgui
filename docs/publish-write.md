@@ -291,6 +291,15 @@ block7 滚动面板（仅 overflow==2）
 > 子节点序列化（ConsoleView）；被丢弃 group 的子节点 group 索引写 -1。② 子节点还需解析
 > pivot/anchor/scale/skew/alpha/rotation/visible/touchable/grayed/customData。
 > 下一步是非组件资源（image 的 file/highRes/atlas 描述）与整包编码。
+>
+> **Basic 整张字符串表已 1:1 对齐（同日）**：164 项 → **588 条字符串**，与官方逐串相同
+> （`table_full_tests`）。关键修正：① image 项在 path 之后还要写 **highRes**（如 `t64x7iuer`）
+> 与 branch/branches；② `WriteBuffer.strict_order=true` 时，text（afterAdd）、tooltips、
+> customData、list item 的 title/selectedTitle 按官方 **no-cache** 追加（会重复、不进字典）——
+> 借用官方表的回归测试保持 strict_order=false（用已有序号）；③ `autoClearText="true"`
+> 的文本发布为 **null**（MenuBarItem/Button 的「菜单/确定」都不进包）；④ 子组件实例的
+> `controller="name,page,..."` 覆盖、controller 的 `<action>`（change_page 的 `~1` 等）
+> 都要入表；⑤ Loader 子节点（url/align/fill/color 等）。
 
 | 函数 | 行 |
 |---|---|

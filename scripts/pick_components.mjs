@@ -123,7 +123,13 @@ function gitFingerprint() {
   }
   const rev = g(['rev-parse', 'HEAD'])
   if (!rev) return null
-  return { rev, dirty: (g(['status', '--porcelain']) || '').length > 0, subject: g(['log', '-1', '--pretty=%s']) }
+  // dirty 只看代码/脚本/构建产物；refs/ 下的图片与 results 本身就是跑扫输出，
+  // 重算时前一套的结果还没提交不应把后一套标成 dirty（否则七套里只有第一套是干净的）。
+  const dirty =
+    (g(['status', '--porcelain']) || '')
+      .split(String.fromCharCode(10))
+      .filter((l) => l && !/^\s*\S+\s+refs\//.test(l)).length > 0
+  return { rev, dirty, subject: g(['log', '-1', '--pretty=%s']) }
 }
 function distFingerprint() {
   const dir = resolve('apps/viewer/dist')

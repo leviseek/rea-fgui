@@ -255,9 +255,10 @@ fn parse_child(
             };
         }
         "list" | "tree" => {
-            c.obj_type = if e.name == "tree" { 17 } else { 10 };
+            let is_tree = e.name == "tree" || bool_attr(e, "treeView", false);
+            c.obj_type = if is_tree { 17 } else { 10 };
             c.is_list_like = true;
-            c.is_tree = e.name == "tree";
+            c.is_tree = is_tree;
             c.block4 = true;
             c.list = Some(parse_list(e));
         }
@@ -362,6 +363,8 @@ fn parse_list(e: &Element) -> ListDef {
         fold_invisible_items: bool_attr(e, "foldInvisibleItems", false),
         default_item: attr(e, "defaultItem").map(str::to_string),
         selection_controller: attr(e, "selectionController").map(str::to_string),
+        indent: int_attr(e, "indent", 0),
+        click_to_expand: int_attr(e, "clickToExpand", 0) as u8,
         ..Default::default()
     };
     list.scroll.scroll_bar_flags = int_attr(e, "scrollBarFlags", 0);

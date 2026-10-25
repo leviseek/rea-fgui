@@ -450,6 +450,13 @@ block7 滚动面板（仅 overflow==2）
 > ChoosePackageDialog、AtlasDefinitionDialog、DocumentView 等）。
 
 >
+> **TreeView 列表（同日）**：`<list treeView="true" indent="15" clickToExpand="2">` 要按
+> **GTree（objType 17）** 编码，并在 block9 写 `indent i32 + clickToExpand u8`（不是 lineGap）。
+> 修后 Builder rawData 差异 **9 → 3**（LibraryView/ExportPackageDialog/FavoritesView/
+> ImportPackageDialog/HierarchyView 一次全好）。剩余 3：ViewGrid(795)、MainView(924)、
+> DocumentView(1232)。
+
+>
 > **实例 controller 解析已落地（同日）**：`resolve_instance_controllers` 扫 `assets/*/package.xml`
 > 建包 id→目录映射，按子元素 `fileName` 读子组件 XML 的 `<controller>` 顺序，把实例 controller
 > 索引写成 `#N`（writer 直接用）；ComboBox 实例补 `selectionController`（引用**父组件**控制器，

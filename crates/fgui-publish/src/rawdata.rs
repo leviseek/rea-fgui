@@ -328,6 +328,8 @@ pub struct ListDef {
     pub default_item: Option<String>,
     pub items: Vec<ListItemDef>,
     pub selection_controller: Option<String>,
+    pub indent: i32,
+    pub click_to_expand: u8,
     pub scroll: ScrollPaneDef,
 }
 
@@ -751,8 +753,8 @@ fn write_child(buf: &mut WriteBuffer, child: &ChildDef, def: &ComponentDef) {
         if child.is_tree {
             let cb9 = (buf.pos() - index_pos) as u16;
             if let Some(l) = list {
-                buf.write_i32(l.line_gap as i32); // tree settings: indent? 官方 _writeTreeSettings
-                buf.write_u8(0);
+                buf.write_i32(l.indent);
+                buf.write_u8(l.click_to_expand);
             }
             cb.push(cb9);
         }

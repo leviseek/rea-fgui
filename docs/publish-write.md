@@ -415,6 +415,15 @@ block7 滚动面板（仅 overflow==2）
 > 等长度差。Builder rawData 差异 **36 → 34**。
 
 >
+> **剩余 34 项的窗口（下一轮按 offset 映射字段）**：
+> ① 单字节布尔相反：ControllerPanel（148，ours 1/off 0）、SearchView（551，0/1）、
+>  ChooseFontDialog（835，0/1）、MultiImageEditDialog（1380，0/1）。
+> ② 索引/字符串类：PublishPackageSettings（4067，ours `ff ff 00 00` / off `ff fe 00 28`）、
+>  ViewGrid（654，ours `00 00` / off `ff ff`）、ChoosePackageDialog（518，ours `00` / off `02`）。
+> ③ 多字段：PublishGlobalSettings（1661，一组 controller action 字段 + 偏移）。
+> 下一步用「官方 rawData 结构解析 + 字段标注」逐个定位这些 offset 对应的字段名。
+
+>
 > **实例 controller 解析已落地（同日）**：`resolve_instance_controllers` 扫 `assets/*/package.xml`
 > 建包 id→目录映射，按子元素 `fileName` 读子组件 XML 的 `<controller>` 顺序，把实例 controller
 > 索引写成 `#N`（writer 直接用）；ComboBox 实例补 `selectionController`（引用**父组件**控制器，

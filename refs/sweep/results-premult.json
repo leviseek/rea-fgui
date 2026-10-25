@@ -1,20 +1,20 @@
 {
-  "generatedAt": "2026-10-25T11:03:54.282Z",
+  "generatedAt": "2026-10-25T12:03:13.555Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\30.txt",
   "fingerprint": {
     "git": {
-      "rev": "509499da3ce39ab129d03787d6c2e5ed113dcaea",
+      "rev": "8c4f0a3c809f36a1df051e671f43ff1c402565e8",
       "dirty": true,
-      "subject": "test: 外环模型重抓受影响组件的 ours"
+      "subject": "test: 网格光栅器重抓圆角组件的 ours"
     },
     "dist": {
-      "hash": "24aaffb4b2081752",
+      "hash": "7c1eb7e8c75d8e79",
       "files": 30,
-      "bytes": 1041109,
-      "builtAt": "2026-10-25T10:54:22.633Z"
+      "bytes": 1042533,
+      "builtAt": "2026-10-25T11:49:18.509Z"
     }
   },
   "guideOk": true,

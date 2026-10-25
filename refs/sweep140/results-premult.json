@@ -1,20 +1,20 @@
 {
-  "generatedAt": "2026-10-25T11:05:54.786Z",
+  "generatedAt": "2026-10-25T12:05:19.426Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\140.txt",
   "fingerprint": {
     "git": {
-      "rev": "509499da3ce39ab129d03787d6c2e5ed113dcaea",
+      "rev": "8c4f0a3c809f36a1df051e671f43ff1c402565e8",
       "dirty": true,
-      "subject": "test: 外环模型重抓受影响组件的 ours"
+      "subject": "test: 网格光栅器重抓圆角组件的 ours"
     },
     "dist": {
-      "hash": "24aaffb4b2081752",
+      "hash": "7c1eb7e8c75d8e79",
       "files": 30,
-      "bytes": 1041109,
-      "builtAt": "2026-10-25T10:54:22.633Z"
+      "bytes": 1042533,
+      "builtAt": "2026-10-25T11:49:18.509Z"
     }
   },
   "guideOk": true,
@@ -2042,14 +2042,14 @@
       "slug": "Builder__DocumentView",
       "ref": true,
       "ours": true,
-      "ratio": 0.00023784409836404623,
-      "diffPixels": 115,
+      "ratio": 0.0002233666315071043,
+      "diffPixels": 108,
       "maxDelta": 182,
       "bbox": [
-        50,
+        112,
         37,
         381,
-        93
+        81
       ],
       "unsupported": 0,
       "label": "unsupported",
@@ -2085,14 +2085,14 @@
       "slug": "Builder__EditingTransitionBar",
       "ref": true,
       "ours": true,
-      "ratio": 0.004219409282700422,
-      "diffPixels": 9,
-      "maxDelta": 138,
+      "ratio": 0.0009376465072667605,
+      "diffPixels": 2,
+      "maxDelta": 58,
       "bbox": [
-        0,
-        1,
-        77,
-        26
+        28,
+        6,
+        28,
+        21
       ],
       "unsupported": 0,
       "label": "text",
@@ -2128,15 +2128,10 @@
       "slug": "Builder__EditingVerticesBar",
       "ref": true,
       "ours": true,
-      "ratio": 0.0011731188201776438,
-      "diffPixels": 7,
-      "maxDelta": 138,
-      "bbox": [
-        0,
-        1,
-        219,
-        26
-      ],
+      "ratio": 0,
+      "diffPixels": 0,
+      "maxDelta": 10,
+      "bbox": null,
       "unsupported": 0,
       "label": "text",
       "pass05": true,

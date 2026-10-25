@@ -457,6 +457,11 @@ block7 滚动面板（仅 overflow==2）
 > DocumentView(1232)。
 
 >
+> **过渡 repeat 默认值（同日）**：tween item 的 repeat 缺省是 **0**（不是 JS 的 1），修掉
+> MainView。Builder rawData 差异 **3 → 2**，仅剩 ViewGrid(795) 与 DocumentView(1232)：
+> ViewGrid 是 `27 0f 01 00`（疑似实例 i32 字段），DocumentView 是单字节布尔 1/0。
+
+>
 > **实例 controller 解析已落地（同日）**：`resolve_instance_controllers` 扫 `assets/*/package.xml`
 > 建包 id→目录映射，按子元素 `fileName` 读子组件 XML 的 `<controller>` 顺序，把实例 controller
 > 索引写成 `#N`（writer 直接用）；ComboBox 实例补 `selectionController`（引用**父组件**控制器，

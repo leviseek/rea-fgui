@@ -254,6 +254,17 @@ pub struct ChildDef {
     pub list: Option<ListDef>,
     /// 子组件实例的控制器覆盖（controller="name,page,..."）
     pub controller_overrides: Vec<(String, String)>,
+    /// GTextInput 的 block4（prompt/restrict/maxLength/keyboardType/password）
+    pub text_input: Option<TextInputDef>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct TextInputDef {
+    pub prompt: Option<String>,
+    pub restrict: Option<String>,
+    pub max_length: i32,
+    pub keyboard_type: i32,
+    pub password: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -452,6 +463,7 @@ impl Default for ChildDef {
             ext_instance: None,
             list: None,
             controller_overrides: Vec::new(),
+            text_input: None,
         }
     }
 }
@@ -620,7 +632,11 @@ fn write_child(buf: &mut WriteBuffer, child: &ChildDef, def: &ComponentDef) {
     // 官方 cb4 = block4 的**起点**（在写 block4 之前取），cb5 = block4 结束
     let cb4 = if child.block4 { (buf.pos() - index_pos) as u16 } else { 0 };
     if child.block4 {
-        write_child_block4(buf, child);
+        if let Some(ti) = &child.text_input {
+            write_child_block4_text_input(buf, ti);
+        } else {
+            write_child_block4(buf, child);
+        }
     }
     cb.push(cb4); // cb4
     cb.push((buf.pos() - index_pos) as u16); // cb5（专有块的起点）
@@ -675,6 +691,14 @@ fn write_child(buf: &mut WriteBuffer, child: &ChildDef, def: &ComponentDef) {
     buf.set_pos(child_start);
     buf.write_i16((end - index_pos) as i16);
     buf.set_pos(end);
+}
+
+fn write_child_block4_text_input(buf: &mut WriteBuffer, ti: &TextInputDef) {
+    buf.write_sex(ti.prompt.as_deref(), false, true);
+    buf.write_sex(ti.restrict.as_deref(), false, true);
+    buf.write_i32(ti.max_length);
+    buf.write_i32(ti.keyboard_type);
+    buf.write_bool(ti.password);
 }
 
 fn write_child_block4(buf: &mut WriteBuffer, child: &ChildDef) {

@@ -300,6 +300,15 @@ block7 滚动面板（仅 overflow==2）
 > 的文本发布为 **null**（MenuBarItem/Button 的「菜单/确定」都不进包）；④ 子组件实例的
 > `controller="name,page,..."` 覆盖、controller 的 `<action>`（change_page 的 `~1` 等）
 > 都要入表；⑤ Loader 子节点（url/align/fill/color 等）。
+>
+> **rawData 对账（同日）**：164 项里 134 项字节一致，30 项仍有差异（用 from-scratch 表逐项
+> 编码对比）。已修：`<text input="true">` 按 **objType 8 + block4 13 字节**（prompt/restrict/
+> maxLength/keyboardType/password）写；Button 扩展的 `mode` 字符串映射（Common=0/Check=1/
+> Radio=2）。剩余差异分类：① graph 的 `type="eclipse"`/lineSize 默认（SliderArrow_HZ 1 vs 2）；
+> ② 子节点 pivot/anchor 的布尔位（HueSlider_grip）；③ 颜色字节序（ColorSBBox）；
+> ④ 文本输入后的布尔默认（ResourceInput/ListItemInput 的 01 vs 00）；⑤ 长度差 13–15 字节
+> （Button_light / ScrollBar_VT/HZ / ColorPickerDialog）与个别 +1/+2（WindowFrame/HueSlider/
+> TreeItem/Slider_HZ）。下一步按这份清单逐类修 writer。
 
 | 函数 | 行 |
 |---|---|

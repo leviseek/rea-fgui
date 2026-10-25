@@ -126,8 +126,18 @@ fn parse_child(e: &Element, ids: &[String]) -> Option<ChildDef> {
             };
         }
         "text" => {
-            c.obj_type = 6;
+            c.obj_type = if bool_attr(e, "input", false) { 8 } else { 6 };
             c.kind = parse_text(e);
+            if c.obj_type == 8 {
+                c.block4 = true;
+                c.text_input = Some(TextInputDef {
+                    prompt: attr(e, "prompt").map(str::to_string),
+                    restrict: attr(e, "restrict").map(str::to_string),
+                    max_length: int_attr(e, "maxLength", 0),
+                    keyboard_type: int_attr(e, "keyboardType", 0),
+                    password: bool_attr(e, "password", false),
+                });
+            }
         }
         "graph" => {
             c.obj_type = 3;
@@ -451,7 +461,12 @@ fn parse_instance(e: &Element) -> Option<ExtensionInstanceDef> {
 fn extension_from_name(name: &str, e: &Element) -> Option<ExtensionDef> {
     Some(match name {
         "Button" => ExtensionDef::Button {
-            mode: int_attr(e, "mode", 0) as u8,
+            mode: match attr(e, "mode").map(|m| m.to_ascii_lowercase()) {
+                Some(m) if m == "check" => 1,
+                Some(m) if m == "radio" => 2,
+                Some(m) => m.parse().unwrap_or(0),
+                None => 0,
+            },
             sound: attr(e, "sound").map(str::to_string),
             volume: float_attr(e, "soundVolume", 1.0),
             down_effect: int_attr(e, "downEffect", 0) as u8,

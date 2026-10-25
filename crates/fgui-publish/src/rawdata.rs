@@ -241,6 +241,34 @@ pub struct ChildDef {
     pub is_tree: bool,
     /// 子节点专有字段（本轮实现 image 的 3 字节）
     pub kind: ChildKind,
+    /// GComponent 子节点上的扩展实例数据（<Button title=.../> 等）
+    pub ext_instance: Option<ExtensionInstanceDef>,
+}
+
+/// 嵌套组件实例上的扩展属性（官方 `_writeExtensionInstanceData`）
+#[derive(Debug, Clone)]
+pub enum ExtensionInstanceDef {
+    Label {
+        title: Option<String>,
+        icon: Option<String>,
+        title_color: Option<String>,
+        title_font_size: i32,
+        sound: Option<String>,
+        sound_volume: f32,
+    },
+    Button {
+        title: Option<String>,
+        selected_title: Option<String>,
+        icon: Option<String>,
+        selected_icon: Option<String>,
+        title_color: Option<String>,
+        title_font_size: i32,
+        controller: Option<String>,
+        page: Option<String>,
+        sound: Option<String>,
+        sound_volume: f32,
+        checked: bool,
+    },
 }
 
 #[derive(Debug, Clone, Default)]
@@ -327,6 +355,7 @@ impl Default for ChildDef {
             is_list_like: false,
             is_tree: false,
             kind: ChildKind::None,
+            ext_instance: None,
         }
     }
 }
@@ -465,9 +494,9 @@ fn write_child(buf: &mut WriteBuffer, child: &ChildDef, def: &ComponentDef) {
             buf.write_f32(v);
         }
     }
-    buf.write_sex(child.custom_data.as_deref(), true, true);
+    buf.write_s(child.custom_data.as_deref());
     cb.push((buf.pos() - index_pos) as u16); // cb1
-    buf.write_sex(child.tooltips.as_deref(), true, true);
+    buf.write_s(child.tooltips.as_deref());
     buf.write_i16(child.group_index);
     cb.push((buf.pos() - index_pos) as u16); // cb2
     buf.write_i16(child.gears.len() as i16);
@@ -494,7 +523,7 @@ fn write_child(buf: &mut WriteBuffer, child: &ChildDef, def: &ComponentDef) {
     write_child_specific(buf, child, def.version);
     // childAfterAdd：本轮只有文本/按钮等；image 无
     cb.push((buf.pos() - index_pos) as u16); // cb6（专有块 + afterAdd 的终点）
-    write_child_after_add(buf, child);
+    write_child_after_add(buf, child, def);
     let end = buf.pos();
     let saved = buf.pos();
     buf.set_pos(offsets_pos);
@@ -596,9 +625,74 @@ fn write_relations(buf: &mut WriteBuffer, rels: &[RelationDef], siblings: &[Chil
     }
 }
 
-fn write_child_after_add(buf: &mut WriteBuffer, child: &ChildDef) {
+fn write_child_after_add(buf: &mut WriteBuffer, child: &ChildDef, def: &ComponentDef) {
     if let ChildKind::Text { text, .. } = &child.kind {
         buf.write_s(text.as_deref());
+    }
+    if let Some(inst) = &child.ext_instance {
+        match inst {
+            ExtensionInstanceDef::Button {
+                title,
+                selected_title,
+                icon,
+                selected_icon,
+                title_color,
+                title_font_size,
+                controller,
+                page,
+                sound,
+                sound_volume,
+                checked,
+            } => {
+                buf.write_u8(12);
+                buf.write_s(title.as_deref());
+                buf.write_s(selected_title.as_deref());
+                buf.write_s(icon.as_deref());
+                buf.write_s(selected_icon.as_deref());
+                buf.write_bool(title_color.is_some());
+                if let Some(c) = title_color {
+                    write_color(buf, parse_color(c));
+                }
+                buf.write_i32(*title_font_size);
+                let idx = controller
+                    .as_deref()
+                    .and_then(|n| def.controllers.iter().position(|c| c.name == n))
+                    .map(|i| i as i16)
+                    .unwrap_or(-1);
+                buf.write_i16(idx);
+                buf.write_s(page.as_deref());
+                buf.write_s(sound.as_deref());
+                if *sound_volume != 1.0 {
+                    buf.write_bool(true);
+                    buf.write_f32(*sound_volume);
+                } else {
+                    buf.write_bool(false);
+                }
+                buf.write_bool(*checked);
+            }
+            ExtensionInstanceDef::Label {
+                title,
+                icon,
+                title_color,
+                title_font_size,
+                sound,
+                sound_volume,
+            } => {
+                buf.write_u8(11);
+                buf.write_s(title.as_deref());
+                buf.write_s(icon.as_deref());
+                buf.write_bool(title_color.is_some());
+                if let Some(c) = title_color {
+                    write_color(buf, parse_color(c));
+                }
+                buf.write_i32(*title_font_size);
+                buf.write_bool(false);
+                if def.version >= 5 {
+                    buf.write_s(sound.as_deref());
+                    buf.write_f32(*sound_volume);
+                }
+            }
+        }
     }
 }
 
@@ -1290,6 +1384,88 @@ mod component_child_tests {
                 first,
                 hex(&out[..n.min(160)]),
                 hex(&item.raw_data[..n.min(160)])
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod ext_instance_tests {
+    use super::*;
+
+    /// `Builder/ScrollBarPropsPanel2`：2 个 GComponent 子节点，一个带 Button 实例（title），
+    /// 一个带 tooltips，根组件无扩展。239 字节。
+    #[test]
+    fn scroll_bar_props_panel2_matches_official() {
+        let path = "C:/Temp/fgui-baseline2/ui_dist/Builder_fui.bytes";
+        let Ok(bytes) = std::fs::read(path) else {
+            eprintln!("SKIP: 找不到 {path}");
+            return;
+        };
+        let pkg = crate::decode::decode(&bytes).expect("decode Builder");
+        let item = pkg
+            .items
+            .iter()
+            .find(|it| it.name.as_deref() == Some("ScrollBarPropsPanel2"))
+            .expect("ScrollBarPropsPanel2");
+        let def = ComponentDef {
+            width: 270,
+            height: 66,
+            opaque: true,
+            version: pkg.version,
+            children: vec![
+                ChildDef {
+                    obj_type: 9,
+                    src: Some("dp4f7u".into()),
+                    pkg_id: Some("nk9ejx23".into()),
+                    id: "n70".into(),
+                    name: "fixedGripSize".into(),
+                    x: 15,
+                    y: 7,
+                    width: 132,
+                    height: 19,
+                    block4: true,
+                    ext_instance: Some(ExtensionInstanceDef::Button {
+                        title: Some("固定的滚动滑块大小".into()),
+                        selected_title: None,
+                        icon: None,
+                        selected_icon: None,
+                        title_color: None,
+                        title_font_size: 0,
+                        controller: None,
+                        page: None,
+                        sound: None,
+                        sound_volume: 1.0,
+                        checked: false,
+                    }),
+                    ..Default::default()
+                },
+                ChildDef {
+                    obj_type: 9,
+                    src: Some("gwcniud1".into()),
+                    id: "n71_e0th".into(),
+                    name: "n71".into(),
+                    x: 101,
+                    y: 40,
+                    block4: true,
+                    tooltips: Some("命名约定\rarrow1: 上/左箭头按钮。\rarrow2: 下/右箭头按钮。\rgrip: 滚动滑块。\rbar: 滚动滑块限制区域。".into()),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        let out = encode_component_pre(&def, &pkg.strings);
+        if out != item.raw_data {
+            let n = out.len().min(item.raw_data.len());
+            let first = (0..n).find(|&i| out[i] != item.raw_data[i]);
+            let hex = |b: &[u8]| b.iter().map(|x| format!("{x:02x}")).collect::<Vec<_>>().join(" ");
+            panic!(
+                "rawData 不一致 len ours={} official={} first_diff={:?}\nours: {}\noff : {}",
+                out.len(),
+                item.raw_data.len(),
+                first,
+                hex(&out[..n.min(240)]),
+                hex(&item.raw_data[..n.min(240)])
             );
         }
     }

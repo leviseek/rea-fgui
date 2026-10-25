@@ -231,6 +231,13 @@ block7 滚动面板（仅 overflow==2）
 > block4 结束。`Builder/basic/ControllerPageInput`（Label 扩展 + 1 个嵌套 GComponent，带
 > pkg 外部引用与 width-width% 关系）**154 字节逐字节一致**。另：Label 这类零字节扩展的
 > block6 偏移官方仍指向**末尾**（非 0），无扩展类型才写 0。
+>
+> **扩展实例数据已落地（同日）**：GComponent 子节点上的 `<Button .../>` / `<Label .../>`
+> 实例属性（title/selectedTitle/icon/selectedIcon/titleColor/fontSize/controller/page/
+> sound/volume/checked）按官方 `_writeExtensionInstanceData` 写入 afterAdd（先 u8 类型码 12/11）。
+> `Builder/ScrollBarPropsPanel2`（2 个 GComponent 子节点：Button 实例 title + tooltips）
+> **239 字节逐字节一致**。另：customData/tooltips 也按官方**缓存** `writeS` 处理（不是 JS 的
+> noCache——用 noCache 会新追加到表尾，与官方产物对不上）。
 
 | 函数 | 行 |
 |---|---|

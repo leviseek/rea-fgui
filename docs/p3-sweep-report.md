@@ -50,12 +50,12 @@
 是 viewer 抓图时 canvas `dataset.unsupported`（未实现的 list/loader/richtext/movieclip/items 等计数）。
 
 ## 3. 通过率
-| 口径 | 阈值 | 30 组件集 | 61 组件集 | 93 组件集 | 103 组件集 | 150 组件集 | 200 组件集 | 218 全集 |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| **premult**（正确合成，见 §6·已知度量差异 1） | 0.5% | 30/30 = **100.000%** | 61/61 = **100.000%** | 93/93 = **100.000%** | 103/103 = **100.000%** | 150/150 = **100.000%** | 200/200 = **100.000%** | 217/218 = **99.541%** |
-| **premult** | 1.0% | 30/30 = **100.000%** | 61/61 = **100.000%** | 93/93 = **100.000%** | 103/103 = **100.000%** | 150/150 = **100.000%** | 200/200 = **100.000%** | 218/218 = **100.000%** |
-| sqrt（历史口径 `--capture-straight`） | 0.5% | 30/30 = **100.000%** | 61/61 = **100.000%** | 93/93 = **100.000%** | 103/103 = **100.000%** | 150/150 = **100.000%** | 199/200 = 99.500% | 216/218 = 99.083% |
-| sqrt | 1.0% | 30/30 = **100.000%** | 61/61 = **100.000%** | 93/93 = **100.000%** | 103/103 = **100.000%** | 150/150 = **100.000%** | 199/200 = 99.500% | 217/218 = 99.541% |
+| 口径 | 阈值 | 30 组件集 | 61 组件集 | 93 组件集 | 103 组件集 | 150 组件集 | 200 组件集 | 218 全集 | | 291 全工程集
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | | ---
+| **premult**（正确合成，见 §6·已知度量差异 1） | 0.5% | 30/30 = **100.000%** | 61/61 = **100.000%** | 93/93 = **100.000%** | 103/103 = **100.000%** | 150/150 = **100.000%** | 200/200 = **100.000%** | 217/218 = **99.541%** | | 279/291 = **95.876%**
+| **premult** | 1.0% | 30/30 = **100.000%** | 61/61 = **100.000%** | 93/93 = **100.000%** | 103/103 = **100.000%** | 150/150 = **100.000%** | 200/200 = **100.000%** | 218/218 = **100.000%** | | 280/291 = **96.220%**
+| sqrt（历史口径 `--capture-straight`） | 0.5% | 30/30 = **100.000%** | 61/61 = **100.000%** | 93/93 = **100.000%** | 103/103 = **100.000%** | 150/150 = **100.000%** | 199/200 = 99.500% | 216/218 = 99.083% | | （新增集，只跑 premult）
+| sqrt | 1.0% | 30/30 = **100.000%** | 61/61 = **100.000%** | 93/93 = **100.000%** | 103/103 = **100.000%** | 150/150 = **100.000%** | 199/200 = 99.500% | 217/218 = 99.541% | | （新增集，只跑 premult）
 
 修正口径（premult）已是 `--alpha-model` 的**默认值**；`--keys` 指向冻结清单即可复现同一批组件：
 
@@ -83,6 +83,8 @@ node scripts/pick_components.mjs --outdir refs/sweep218 --keys scripts/sets/218.
 **200 组件集（`refs/sweep300`）**：153 个 0.000%（sqrt 口径）；修正口径 **两档都是 200/200 = 100.000%**——`addOtherButton` 的 8px 是 sqrt 口径的伪差异（修正口径 0px）。
 
 **218 全集（`refs/sweep218`）**：165 个 0.000%（sqrt 口径）；修正口径 0.5% 档 217/218 = **99.541%**、1.0% 档 **218/218 = 100.000%**；唯一 FAIL 是 `GroupPathBar`（0.754% / 20px）。
+
+**291 全工程集（`refs/sweep291`）**：`scripts/sets/291.txt` 是**全工程清单**（Basic 76 + Builder 211 + Test 4 = 291，key 口径与脚本一致 = `<包>/<文件基名>`），其中 73 个此前从未进过抽样集——这 73 个的官方参考图由编辑器插件在 2026-10-25 12:15–12:16 一次抓齐（`plugins/rea-capture`，日志 `C:/Temp/fgui-capture.log`），我方图与比对用 `--keys scripts/sets/291.txt --capture-ours --diff` 同一批复现。结果：239 个 0.000%；0.5% 档 279/291 = **95.876%**、1.0% 档 280/291 = **96.220%**；FAIL：Builder/HotKeyDefinePanel.xml（100.000% / -1px）、Builder/TimelineSelection2.xml（18.000% / 36px）、Builder/PopupMenuButton.xml（8.854% / 34px）、Basic/Slider_HZ.xml（4.867% / 88px）、Builder/InlineSearchBar.xml（3.221% / 20px）、Builder/ControllerEdit_ActionPropsPanel.xml（2.877% / 734px）、Basic/GripButton_HZ.xml（2.000% / 4px）、Basic/GripButton_VT.xml（2.000% / 4px）、Basic/SliderArrow_HZ.xml（1.562% / 4px）、Basic/HueSlider.xml（1.491% / 177px）、Builder/PreviewView.xml（1.441% / 634px）、Builder/GroupPathBar.xml（0.754% / 20px）。\r\n> 工具边角：`Builder/HotKeyDefinePanel.xml` 在 `package.xml` 里的声明是 `HotkeyDefinePanel.xml`（小写 k），而磁盘文件名是大写 K —— 官方图能抓到，我方抓图按声明名解析 404，故这一项记 `missing` 而不是差异，已单列在 §16 表里；修法是让 key 解析大小写不敏感（或按文件系统名回退）。
 
 ## 4. 结构桶覆盖（`manifest.bucketReport`）
 
@@ -515,4 +517,64 @@ python scripts/guide_check.py refs/sweep/ref
 其余 182 个组件逐像素一致（差异率 0.000%）；抽样 218 个，0.5% 阈值 217/218 = **99.541%**，1.0% 阈值 218/218 = **100.000%**。
 
 FAIL：Builder/GroupPathBar.xml（0.754% / 20px）
+
+## 16. 291 全工程集逐项（非 0.000% 项）
+| 组件 | 差异率 | 像素 | 判定 |
+| --- | --- | --- | --- |
+| Builder/HotKeyDefinePanel.xml | 100.000% | -1 | FAIL |
+| Builder/TimelineSelection2.xml | 18.000% | 36 | FAIL |
+| Builder/PopupMenuButton.xml | 8.854% | 34 | FAIL |
+| Basic/Slider_HZ.xml | 4.867% | 88 | FAIL |
+| Builder/InlineSearchBar.xml | 3.221% | 20 | FAIL |
+| Builder/ControllerEdit_ActionPropsPanel.xml | 2.877% | 734 | FAIL |
+| Basic/GripButton_HZ.xml | 2.000% | 4 | FAIL |
+| Basic/GripButton_VT.xml | 2.000% | 4 | FAIL |
+| Basic/SliderArrow_HZ.xml | 1.562% | 4 | FAIL |
+| Basic/HueSlider.xml | 1.491% | 177 | FAIL |
+| Builder/PreviewView.xml | 1.441% | 634 | FAIL |
+| Builder/GroupPathBar.xml | 0.754% | 20 | FAIL |
+| Builder/EditingTransitionBar.xml | 0.328% | 7 | PASS |
+| Builder/MenuBar.xml | 0.261% | 23 | PASS |
+| Builder/Toolbar.xml | 0.255% | 82 | PASS |
+| Builder/LibraryView.xml | 0.221% | 362 | PASS |
+| Builder/PlayButton.xml | 0.220% | 9 | PASS |
+| Builder/PublishDialog.xml | 0.209% | 817 | PASS |
+| Builder/ChooseFontDialog.xml | 0.206% | 646 | PASS |
+| Basic/PopupMenu.xml | 0.192% | 23 | PASS |
+| Basic/ScrollBar_HZ.xml | 0.167% | 4 | PASS |
+| Basic/ScrollBar_VT.xml | 0.167% | 4 | PASS |
+| Builder/TTFFontInfoDialog.xml | 0.148% | 144 | PASS |
+| Builder/LibraryView_Slider.xml | 0.131% | 4 | PASS |
+| Builder/EditingVerticesBar.xml | 0.117% | 7 | PASS |
+| Builder/TransitionListView_item.xml | 0.110% | 6 | PASS |
+| Builder/CurveGraph.xml | 0.085% | 1217 | PASS |
+| Basic/ColorPickerPopup.xml | 0.072% | 51 | PASS |
+| Builder/TimelineView.xml | 0.052% | 35 | PASS |
+| Builder/DownloadDialog.xml | 0.048% | 26 | PASS |
+| Basic/ColorSBBox.xml | 0.048% | 32 | PASS |
+| Builder/MultiImageEditDialog.xml | 0.045% | 38 | PASS |
+| Builder/ImportResourceDialog.xml | 0.041% | 20 | PASS |
+| Builder/CreateButtonDialog.xml | 0.041% | 68 | PASS |
+| Builder/PublishPackageSettings.xml | 0.041% | 95 | PASS |
+| Builder/PublishGlobalSettings.xml | 0.038% | 89 | PASS |
+| Builder/HierarchyView.xml | 0.036% | 20 | PASS |
+| Builder/ControllerPanel.xml | 0.026% | 3 | PASS |
+| Builder/DocumentView.xml | 0.024% | 115 | PASS |
+| Builder/TransitionListView.xml | 0.021% | 12 | PASS |
+| Basic/ColorPickerDialog.xml | 0.021% | 32 | PASS |
+| Builder/AboutDialog.xml | 0.015% | 26 | PASS |
+| Builder/MainView.xml | 0.015% | 141 | PASS |
+| Builder/NewVersionPrompt.xml | 0.013% | 3 | PASS |
+| Builder/ImageEditDialog.xml | 0.010% | 40 | PASS |
+| Builder/PreferencesDialog.xml | 0.007% | 20 | PASS |
+| Builder/ProjectSettingsDialog.xml | 0.007% | 20 | PASS |
+| Builder/ButtonPropsPanel.xml | 0.005% | 4 | PASS |
+| Builder/StartScene.xml | 0.004% | 42 | PASS |
+| Builder/TextInputDialog.xml | 0.004% | 17 | PASS |
+| Builder/ControllerEditDialog.xml | 0.004% | 17 | PASS |
+| Builder/MovieClipEditDialog.xml | 0.001% | 4 | PASS |
+
+其余 239 个组件逐像素一致（差异率 0.000%）；抽样 291 个，0.5% 阈值 279/291 = **95.876%**，1.0% 阈值 280/291 = **96.220%**。
+
+FAIL：Builder/HotKeyDefinePanel.xml（100.000% / -1px）、Builder/TimelineSelection2.xml（18.000% / 36px）、Builder/PopupMenuButton.xml（8.854% / 34px）、Basic/Slider_HZ.xml（4.867% / 88px）、Builder/InlineSearchBar.xml（3.221% / 20px）、Builder/ControllerEdit_ActionPropsPanel.xml（2.877% / 734px）、Basic/GripButton_HZ.xml（2.000% / 4px）、Basic/GripButton_VT.xml（2.000% / 4px）、Basic/SliderArrow_HZ.xml（1.562% / 4px）、Basic/HueSlider.xml（1.491% / 177px）、Builder/PreviewView.xml（1.441% / 634px）、Builder/GroupPathBar.xml（0.754% / 20px）
 

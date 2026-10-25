@@ -196,6 +196,14 @@ block7 滚动面板（仅 overflow==2）
 
 官方参考实现（只读，勿改）：`C:\Temp\fgui-online\assets\resources\editor\runtime\openfairygui-backend-browser.js`
 
+> **落地进度（2026-10-25，REA 接入后）**：`crates/fgui-publish/src/rawdata.rs` 已实现
+> `WriteBuffer`（大端 + 字符串表 + 可回填块偏移，语义对齐官方实现）与 `encode_component`
+> 的 8 块框架 + 组件头 + 关系/高级属性/过渡空块；用官方 `Builder/ViewGrid_content`
+> （400×400、overflow=hidden、无显示列表）的 **73 字节 rawData 逐字节回归通过**
+> （`empty_component_matches_official_bytes`）。参考实现的来源由 REA 的
+> `analyze_javascript_application` 留证（shipped-artifact，evidence `ev_d350b1d7…`，
+> 单文件 23s）；后续按 §6.1 补控制器 / 显示列表 / 扩展定义 / 滚动面板。
+
 | 函数 | 行 |
 |---|---|
 | `encodeComponent` | 32395 |

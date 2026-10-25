@@ -467,6 +467,13 @@ block7 滚动面板（仅 overflow==2）
 > `autoResizeItem` 的别名。修后 **Builder 组件 rawData 206/206 全部字节一致**。
 
 >
+> **Builder 整包也逐字节复原（同日）**：`builder_package_tests` 用同一套「资源项（含全部组件
+> rawData）→ 精灵块 → atlas 项」建表 + `encode_preserving`，输出 **337,755 字节与官方完全
+> 一致**（仅借用图集布局与唯一 movieclip 的 rawData）。至此 **Basic 52,516 B + Builder
+> 337,755 B 两个包的 .bytes 都能从 XML 零 rawData/字符串借用地产出**；剩余的是
+> **图集布局/PNG**（MaxRects）与 **movieclip rawData**（帧精灵）的生成。
+
+>
 > **实例 controller 解析已落地（同日）**：`resolve_instance_controllers` 扫 `assets/*/package.xml`
 > 建包 id→目录映射，按子元素 `fileName` 读子组件 XML 的 `<controller>` 顺序，把实例 controller
 > 索引写成 `#N`（writer 直接用）；ComboBox 实例补 `selectionController`（引用**父组件**控制器，

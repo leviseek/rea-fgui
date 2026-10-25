@@ -1,7 +1,22 @@
 {
-  "generatedAt": "2026-10-25T03:28:22.619Z",
+  "generatedAt": "2026-10-25T07:02:33.425Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
+  "selectMode": "fixed",
+  "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\200.txt",
+  "fingerprint": {
+    "git": {
+      "rev": "af0ac74ff28d825a345aea603baf42e0df6f79a0",
+      "dirty": true,
+      "subject": "fix: 矩形边框角部只合成一次，291 全集 0.5% 档 280/291"
+    },
+    "dist": {
+      "hash": "f43fb023a6d610b3",
+      "files": 30,
+      "bytes": 1040886,
+      "builtAt": "2026-10-25T06:57:53.847Z"
+    }
+  },
   "guideOk": true,
   "total": 150,
   "pass05": 150,
@@ -3075,13 +3090,13 @@
       "slug": "Builder__CurveGraph",
       "ref": true,
       "ours": true,
-      "ratio": 0.0008451388888888889,
-      "diffPixels": 1217,
+      "ratio": 0.0008395833333333333,
+      "diffPixels": 1209,
       "maxDelta": 156,
       "bbox": [
-        376,
+        383,
         386,
-        783,
+        780,
         803
       ],
       "unsupported": 0,
@@ -3157,8 +3172,8 @@
       "slug": "Builder__EditingTransitionBar",
       "ref": true,
       "ours": true,
-      "ratio": 0.0032817627754336614,
-      "diffPixels": 7,
+      "ratio": 0.004219409282700422,
+      "diffPixels": 9,
       "maxDelta": 138,
       "bbox": [
         0,
@@ -3825,14 +3840,14 @@
       "slug": "Builder__LibraryView",
       "ref": true,
       "ours": true,
-      "ratio": 0.0022054343852808576,
-      "diffPixels": 362,
+      "ratio": 0.002187157304739856,
+      "diffPixels": 359,
       "maxDelta": 157,
       "bbox": [
         2,
         34,
-        151,
-        571
+        144,
+        564
       ],
       "unsupported": 0,
       "label": "unsupported",
@@ -5289,14 +5304,14 @@
       "slug": "Builder__TimelineView",
       "ref": true,
       "ours": true,
-      "ratio": 0.0005227781926811053,
-      "diffPixels": 35,
+      "ratio": 0.0004779686333084391,
+      "diffPixels": 32,
       "maxDelta": 53,
       "bbox": [
         159,
         24,
         647,
-        97
+        90
       ],
       "unsupported": 0,
       "label": "unsupported",

@@ -1,7 +1,22 @@
 {
-  "generatedAt": "2026-10-25T03:26:58.064Z",
+  "generatedAt": "2026-10-25T07:00:49.787Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
+  "selectMode": "fixed",
+  "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\30.txt",
+  "fingerprint": {
+    "git": {
+      "rev": "af0ac74ff28d825a345aea603baf42e0df6f79a0",
+      "dirty": true,
+      "subject": "fix: 矩形边框角部只合成一次，291 全集 0.5% 档 280/291"
+    },
+    "dist": {
+      "hash": "f43fb023a6d610b3",
+      "files": 30,
+      "bytes": 1040886,
+      "builtAt": "2026-10-25T06:57:53.847Z"
+    }
+  },
   "guideOk": true,
   "total": 30,
   "pass05": 30,
@@ -689,13 +704,13 @@
       "slug": "Builder__CurveGraph",
       "ref": true,
       "ours": true,
-      "ratio": 0.0008451388888888889,
-      "diffPixels": 1217,
+      "ratio": 0.0008395833333333333,
+      "diffPixels": 1209,
       "maxDelta": 156,
       "bbox": [
-        376,
+        383,
         386,
-        783,
+        780,
         803
       ],
       "unsupported": 0,

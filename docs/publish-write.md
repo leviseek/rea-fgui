@@ -320,6 +320,13 @@ block7 滚动面板（仅 overflow==2）
 > 的默认 lineSize=2 已补；差异降到 **21/164**。剩余：文本输入后的单字节布尔（ResourceInput
 > 等）、graph 的双 i32 字段顺序（SliderArrow/ColorSBBox）、ScrollBar 多 1 字节、以及
 > PopupMenu/ButtonWithIcon 类扩展实例、ColorPickerDialog 13 字节（待定位子类型）。
+>
+> **Basic 整包 rawData 已 164/164 逐字节一致（同日）**：最后几类修复——
+> ① graph 缺 `type` 属性时官方写 **type 0**（无 type 字节，lineSize+颜色+bool），`rect`=1、
+> `ellipse/eclipse`=2；② loader 的 `clearOnPublish="true"` → **url 写 null**；
+> ③ list 的 `scrollBar="visible"` → scrollBarDisplay=1；④ **Slider/ProgressBar 扩展实例**
+> （u8 15/14 + i32 value/max/min [+ sound/volume]）——ColorPickerDialog 的 13 字节就是 Slider 实例。
+> 现在 `table_full_tests` 同时断言 588 条字符串与 164 个组件 rawData 全部一致。
 
 | 函数 | 行 |
 |---|---|

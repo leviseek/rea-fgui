@@ -326,6 +326,18 @@ pub enum ExtensionInstanceDef {
         sound: Option<String>,
         sound_volume: f32,
     },
+    ProgressBar {
+        value: i32,
+        max: i32,
+        min: i32,
+        sound: Option<String>,
+        sound_volume: f32,
+    },
+    Slider {
+        value: i32,
+        max: i32,
+        min: i32,
+    },
     Button {
         title: Option<String>,
         selected_title: Option<String>,
@@ -909,6 +921,22 @@ fn write_child_after_add(buf: &mut WriteBuffer, child: &ChildDef, def: &Componen
     }
     if let Some(inst) = &child.ext_instance {
         match inst {
+            ExtensionInstanceDef::ProgressBar { value, max, min, sound, sound_volume } => {
+                buf.write_u8(14);
+                buf.write_i32(*value);
+                buf.write_i32(*max);
+                buf.write_i32(*min);
+                if def.version >= 5 {
+                    buf.write_s(sound.as_deref());
+                    buf.write_f32(*sound_volume);
+                }
+            }
+            ExtensionInstanceDef::Slider { value, max, min } => {
+                buf.write_u8(15);
+                buf.write_i32(*value);
+                buf.write_i32(*max);
+                buf.write_i32(*min);
+            }
             ExtensionInstanceDef::Button {
                 title,
                 selected_title,

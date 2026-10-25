@@ -182,10 +182,10 @@ fn parse_child(e: &Element, ids: &[String]) -> Option<ChildDef> {
             let color = attr(e, "color");
             let has_color = color.map(|c| !c.eq_ignore_ascii_case("#ffffff") && !c.eq_ignore_ascii_case("#ffffffff")).unwrap_or(false);
             c.kind = ChildKind::Loader {
-                url: attr(e, "url").map(str::to_string),
+                url: if bool_attr(e, "clearOnPublish", false) { None } else { attr(e, "url").map(str::to_string) },
                 align: align_code(attr(e, "align")),
                 valign: valign_code(attr(e, "vAlign")),
-                fill: fill_code(attr(e, "fill")),
+                fill: loader_fill_code(attr(e, "fill")),
                 shrink_only: bool_attr(e, "shrinkOnly", false),
                 auto_size: bool_attr(e, "autoSize", false),
                 playing: bool_attr(e, "playing", true),
@@ -258,14 +258,15 @@ fn parse_graph(e: &Element) -> ChildKind {
         }
     });
     ChildKind::Graph {
-        graph_type: match attr(e, "type").unwrap_or("rect") {
-            "rect" => 1,
-            "ellipse" => 2,
-            "polygon" => 3,
-            "regular" => 4,
-            _ => 1,
+        graph_type: match attr(e, "type") {
+            None => 0,
+            Some("rect") => 1,
+            Some("ellipse") | Some("eclipse") => 2,
+            Some("polygon") => 3,
+            Some("regular") => 4,
+            Some(_) => 1,
         },
-        line_size: int_attr(e, "lineSize", if attr(e, "type") == Some("eclipse") { 2 } else { 1 }),
+        line_size: int_attr(e, "lineSize", 1),
         line_color: parse_color_argb(attr(e, "lineColor").unwrap_or("#000000")),
         fill_color: parse_color_argb(attr(e, "fillColor").unwrap_or("#ffffff")),
         corner,
@@ -304,7 +305,12 @@ fn parse_list(e: &Element) -> ListDef {
     };
     list.scroll.scroll_bar_flags = int_attr(e, "scrollBarFlags", 0);
     list.scroll.scroll_type = int_attr(e, "scrollType", 1) as u8;
-    list.scroll.scroll_bar_display = int_attr(e, "scrollBarDisplay", 0) as u8;
+    list.scroll.scroll_bar_display = match attr(e, "scrollBar") {
+        Some("visible") => 1,
+        Some("auto") => 2,
+        Some("hidden") => 3,
+        _ => int_attr(e, "scrollBarDisplay", 0) as u8,
+    };
     list.line_gap = int_attr(e, "lineGap", 0) as i16;
     list.column_gap = int_attr(e, "columnGap", 0) as i16;
     // autoClearItems=true 时官方发布 0 个 item（XML 里只是编辑器占位）
@@ -448,6 +454,22 @@ fn parse_instance(e: &Element) -> Option<ExtensionInstanceDef> {
                     checked: bool_attr(c, "checked", false),
                 });
             }
+            "Slider" => {
+                return Some(ExtensionInstanceDef::Slider {
+                    value: int_attr(c, "value", 0),
+                    max: int_attr(c, "max", 100),
+                    min: int_attr(c, "min", 0),
+                });
+            }
+            "ProgressBar" => {
+                return Some(ExtensionInstanceDef::ProgressBar {
+                    value: int_attr(c, "value", 0),
+                    max: int_attr(c, "max", 100),
+                    min: int_attr(c, "min", 0),
+                    sound: attr(c, "sound").map(str::to_string),
+                    sound_volume: float_attr(c, "soundVolume", 1.0),
+                });
+            }
             "Label" => {
                 return Some(ExtensionInstanceDef::Label {
                     title: attr(c, "title").map(str::to_string),
@@ -543,6 +565,16 @@ fn flip_code(v: Option<&str>) -> u8 {
         Some("horizontal") | Some("hz") => 1,
         Some("vertical") | Some("vt") => 2,
         Some("both") => 3,
+        _ => 0,
+    }
+}
+
+fn loader_fill_code(v: Option<&str>) -> u8 {
+    match v {
+        Some("scale") => 1,
+        Some("scaleMatchHeight") => 2,
+        Some("scaleMatchWidth") => 3,
+        Some("scaleFree") => 4,
         _ => 0,
     }
 }
@@ -800,12 +832,54 @@ mod table_full_tests {
         }
         let ours = buf.strings();
         assert_eq!(ours.len(), pkg.strings.len(), "字符串表长度不一致");
-        let bad = ours.iter().zip(&pkg.strings).position(|(a, b)| a != b);
-        if let Some(i) = bad {
-            for j in i.saturating_sub(3)..(i + 6).min(ours.len()) {
-                eprintln!("[{j}] ours={:?} off={:?}", ours.get(j), pkg.strings.get(j));
+        assert_eq!(buf.strings(), &pkg.strings[..], "字符串表不一致");
+    }
+
+    /// 同样顺序下，164 个组件的 rawData 应全部与官方逐字节一致。
+    #[test]
+    fn basic_full_rawdata_matches_official() {
+        let path = "C:/Temp/fgui-baseline2/ui_dist/Basic_fui.bytes";
+        let Ok(bytes) = std::fs::read(path) else {
+            eprintln!("SKIP: 找不到 {path}");
+            return;
+        };
+        let pkg = crate::decode::decode(&bytes).expect("decode Basic");
+        let root = "C:/Temp/fgui-baseline2/assets/Basic";
+        let mut buf = WriteBuffer::new();
+        buf.strict_order = true;
+        buf.write_s(Some(&pkg.strings[0]));
+        buf.write_s(Some(&pkg.strings[1]));
+        let mut bad = Vec::new();
+        for (i, it) in pkg.items.iter().enumerate() {
+            let id = it.id.as_deref().unwrap_or("");
+            let name = it.name.as_deref().unwrap_or("");
+            let path = it.path.as_deref().unwrap_or("");
+            buf.write_s(Some(id));
+            buf.write_s(Some(name));
+            buf.write_s(Some(path));
+            buf.write_s(it.file.as_deref());
+            for h in &it.high_res {
+                buf.write_s(h.as_deref());
             }
-            panic!("字符串表在 {i} 处不一致");
+            if let Some(b) = &it.branch {
+                buf.write_s(Some(b));
+            }
+            for b in &it.branches {
+                buf.write_s(b.as_deref());
+            }
+            if it.type_id == 3 {
+                let xml_path = format!("{root}{path}{name}.xml");
+                let xml = std::fs::read_to_string(&xml_path)
+                    .unwrap_or_else(|e| panic!("item{i} {name}: {xml_path}: {e}"));
+                let def = parse_component(&xml, pkg.version)
+                    .unwrap_or_else(|e| panic!("item{i} {name}: parse: {e}"));
+                let out = encode_component(&def, &mut buf);
+                if out != it.raw_data {
+                    bad.push((i, name.to_string(), out.len(), it.raw_data.len()));
+                }
+            }
         }
+        assert_eq!(buf.strings(), &pkg.strings[..], "字符串表不一致");
+        assert!(bad.is_empty(), "rawData 不一致: {bad:?}");
     }
 }

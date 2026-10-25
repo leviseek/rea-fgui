@@ -283,6 +283,14 @@ block7 滚动面板（仅 overflow==2）
 > 为 true 时清空）。7 个组件直接用 XML 生成 rawData 与官方字节一致：MenuSeperator、
 > LinkButton、GroupPathBar、ConsoleView、ControllerPageInput、ScrollBarPropsPanel2、
 > CustomPropsPanel（后者仍借用官方表并用 `set_string_index("0",31)` 处理重复串）。
+>
+> **包级字符串表前缀已对齐（同日）**：按官方顺序（包 id/name → 每项 id/name/path/file →
+> rawData 内字符串）建表，Basic **前 8 个组件**产生 **71 条字符串**，与官方表前缀逐串一致
+> （`table_prefix_tests`）。同时发现：① **普通 `<group>` 不发布**（只是编辑器布局辅助，
+> HueSlider 的 rawData 只有 4 个子节点）；只有 `advanced="true"` 的 group 才作为真实
+> 子节点序列化（ConsoleView）；被丢弃 group 的子节点 group 索引写 -1。② 子节点还需解析
+> pivot/anchor/scale/skew/alpha/rotation/visible/touchable/grayed/customData。
+> 下一步是非组件资源（image 的 file/highRes/atlas 描述）与整包编码。
 
 | 函数 | 行 |
 |---|---|

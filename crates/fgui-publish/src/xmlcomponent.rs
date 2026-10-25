@@ -34,13 +34,18 @@ pub fn parse_component(src: &str, version: i32) -> Result<ComponentDef, String> 
     def.overflow = overflow_code(root.attr("overflow"));
 
     let dl = root.elems().find(|e| e.name == "displayList");
-    let ids: Vec<String> = dl
+    // 普通 group 只是编辑器布局辅助，不发布；只有 advanced="true" 的 group 才是真实子节点
+    let ordered: Vec<&Element> = dl
         .map(|dl| {
             dl.elems()
-                .map(|e| attr(e, "id").unwrap_or("").to_string())
+                .filter(|e| !(e.name == "group" && !bool_attr(e, "advanced", false)))
                 .collect()
         })
         .unwrap_or_default();
+    let ids: Vec<String> = ordered
+        .iter()
+        .map(|e| attr(e, "id").unwrap_or("").to_string())
+        .collect();
 
     for e in root.elems() {
         match e.name.as_str() {
@@ -61,11 +66,9 @@ pub fn parse_component(src: &str, version: i32) -> Result<ComponentDef, String> 
         }
     }
 
-    if let Some(dl) = dl {
-        for e in dl.elems() {
-            if let Some(child) = parse_child(e, &ids) {
-                def.children.push(child);
-            }
+    for e in ordered {
+        if let Some(child) = parse_child(e, &ids) {
+            def.children.push(child);
         }
     }
     Ok(def)
@@ -87,6 +90,25 @@ fn parse_child(e: &Element, ids: &[String]) -> Option<ChildDef> {
     if let Some(g) = attr(e, "group").filter(|s| !s.is_empty()) {
         c.group_index = ids.iter().position(|id| id == g).map(|i| i as i16).unwrap_or(-1);
     }
+    if let Some(p) = pair_f32(attr(e, "pivot")) {
+        c.pivot_x = p.0;
+        c.pivot_y = p.1;
+        c.pivot_as_anchor = bool_attr(e, "anchor", false);
+    }
+    if let Some(v) = pair_f32(attr(e, "scale")) {
+        c.scale_x = v.0;
+        c.scale_y = v.1;
+    }
+    if let Some(v) = pair_f32(attr(e, "skew")) {
+        c.skew_x = v.0;
+        c.skew_y = v.1;
+    }
+    c.alpha = float_attr(e, "alpha", 1.0);
+    c.rotation = float_attr(e, "rotation", 0.0);
+    c.visible = bool_attr(e, "visible", true);
+    c.touchable = bool_attr(e, "touchable", true);
+    c.grayed = bool_attr(e, "grayed", false);
+    c.custom_data = attr(e, "customData").map(str::to_string);
     c.gears = parse_gears(e);
     c.relations = parse_relations(e);
     match e.name.as_str() {
@@ -602,5 +624,44 @@ mod tests {
             return;
         }
         check(BUILDER, "CustomPropsPanel", &f, Some(31));
+    }
+}
+
+#[cfg(test)]
+mod table_prefix_tests {
+    use super::*;
+    use crate::rawdata::*;
+
+    /// 按官方顺序（包 id/name → 每项 id/name/path/file → rawData 字符串）建表，
+    /// 前 8 个 Basic 组件应逐串匹配官方表前缀（71 条）。
+    #[test]
+    fn basic_first_eight_components_build_official_table_prefix() {
+        let path = "C:/Temp/fgui-baseline2/ui_dist/Basic_fui.bytes";
+        let Ok(bytes) = std::fs::read(path) else {
+            eprintln!("SKIP: 找不到 {path}");
+            return;
+        };
+        let pkg = crate::decode::decode(&bytes).expect("decode Basic");
+        let root = "C:/Temp/fgui-baseline2/assets/Basic";
+        let mut buf = WriteBuffer::new();
+        buf.write_s(Some(&pkg.strings[0]));
+        buf.write_s(Some(&pkg.strings[1]));
+        for (i, it) in pkg.items.iter().take(8).enumerate() {
+            assert_eq!(it.type_id, 3, "item{i} 应是组件");
+            let id = it.id.as_deref().unwrap_or("");
+            let name = it.name.as_deref().unwrap_or("");
+            let path = it.path.as_deref().unwrap_or("");
+            buf.write_s(Some(id));
+            buf.write_s(Some(name));
+            buf.write_s(Some(path));
+            buf.write_s(it.file.as_deref());
+            let xml_path = format!("{root}{path}{name}.xml");
+            let xml = std::fs::read_to_string(&xml_path).unwrap_or_else(|e| panic!("{xml_path}: {e}"));
+            let def = parse_component(&xml, pkg.version).expect("parse");
+            encode_component(&def, &mut buf);
+        }
+        let ours = buf.strings();
+        assert_eq!(ours.len(), 71, "前 8 个组件应产生 71 条字符串");
+        assert_eq!(ours, &pkg.strings[..ours.len()], "字符串表前缀不一致");
     }
 }

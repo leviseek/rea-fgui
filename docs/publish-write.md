@@ -353,6 +353,17 @@ block7 滚动面板（仅 overflow==2）
 > RichTextInput_Component1/TimelinePanelInner 的 15 字节缺口即此。实测：scroll both→2、
 > 缺省→1；scrollBar default/visible/auto/hidden → 0/1/2/3。Builder rawData 差异 143→137，
 > 字符串仍为 4707/4721，下一个分叉在 `newVersionShow/newVersionHide`（控制器页名/`t2`）。
+>
+> **过渡 / 列表滚动条资源 / 默认值 no-cache（同日）**：
+> ① 实现 block5 **过渡**（名称/options/autoPlay/items，item 4 块偏移，XY/Visible/
+> 大小/透明度/颜色等 value 类型，time/duration 按 fps 换算）；MainView 的
+> `newVersionShow/newVersionHide/t2` 已入表。
+> ② 列表 `scrollBarRes="vt,hz"`、`scrollBarMargin` 写入 block7（DocumentView 的
+> `ui://2pshu6oij5yv94` 就是 hz 滚动条）。
+> ③ gearText/gearIcon 的 **默认值** 用 no-cache（重复的「暂不」）。
+> ④ Label 实例 prompt/restrict 用 no-cache（重复的「查找...」）。
+> Builder 字符串 **4713/4721**，rawData 差异 137→**52**；剩余分叉在
+> FindDuplicateResourceDialog 的 gearText 页值顺序（「停止搜索」）与后续。
 
 | 函数 | 行 |
 |---|---|

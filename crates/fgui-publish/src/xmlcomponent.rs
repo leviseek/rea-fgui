@@ -68,6 +68,7 @@ pub fn parse_component(src: &str, version: i32) -> Result<ComponentDef, String> 
         match e.name.as_str() {
             "controller" => def.controllers.push(parse_controller(e)),
             "relation" => def.relations.extend(parse_relation_elem(e)),
+            "transition" => def.transitions.push(parse_transition(e)),
             "displayList" => {}
             other => {
                 if let Some(ext) = extension_from_name(other, e) {
@@ -325,6 +326,16 @@ fn parse_list(e: &Element) -> ListDef {
         ..Default::default()
     };
     list.scroll.scroll_bar_flags = int_attr(e, "scrollBarFlags", 0);
+    if let Some(res) = attr(e, "scrollBarRes") {
+        let parts: Vec<&str> = res.split(',').collect();
+        let vt = parts.first().copied().filter(|s| !s.is_empty());
+        let hz = parts.get(1).copied().filter(|s| !s.is_empty());
+        list.scroll.vt_scroll_bar_res = vt.map(str::to_string);
+        list.scroll.hz_scroll_bar_res = hz.map(str::to_string);
+    }
+    list.scroll.margin = quad_i32(attr(e, "scrollBarMargin"));
+    list.scroll.header_res = attr(e, "headerRes").map(str::to_string);
+    list.scroll.footer_res = attr(e, "footerRes").map(str::to_string);
     list.scroll.scroll_type = int_attr(e, "scrollType", 1) as u8;
     list.scroll.scroll_bar_display = match attr(e, "scrollBar") {
         Some("visible") => 1,
@@ -350,6 +361,98 @@ fn parse_list(e: &Element) -> ListDef {
         }
     }
     list
+}
+
+fn parse_transition(e: &Element) -> TransitionDef {
+    let mut items = Vec::new();
+    for it in e.elems().filter(|x| x.name == "item") {
+        let action_type = match attr(it, "type").unwrap_or("XY") {
+            "XY" => 0,
+            "Size" => 1,
+            "Scale" => 2,
+            "Pivot" => 3,
+            "Alpha" => 4,
+            "Rotation" => 5,
+            "Color" => 6,
+            "Animation" => 7,
+            "Visible" => 8,
+            "Sound" => 9,
+            "Transition" => 10,
+            "Shake" => 11,
+            "ColorFilter" => 12,
+            "Skew" => 13,
+            "Text" => 14,
+            "Icon" => 15,
+            _ => 0,
+        };
+        let tween = bool_attr(it, "tween", false);
+        let start = if tween {
+            attr(it, "startValue").map(str::to_string)
+        } else {
+            attr(it, "value").map(str::to_string).or_else(|| attr(it, "startValue").map(str::to_string))
+        };
+        items.push(TransitionItemDef {
+            action_type,
+            time: int_attr(it, "time", 0),
+            target: attr(it, "target").filter(|s| !s.is_empty()).map(str::to_string),
+            label: attr(it, "label").map(str::to_string),
+            tween,
+            duration: int_attr(it, "duration", 0),
+            ease: ease_code(attr(it, "ease")),
+            repeat: int_attr(it, "repeat", 1),
+            yoyo: bool_attr(it, "yoyo", false),
+            end_label: attr(it, "endLabel").map(str::to_string),
+            start_value: start,
+            end_value: attr(it, "endValue").map(str::to_string),
+        });
+    }
+    TransitionDef {
+        name: attr(e, "name").unwrap_or("").to_string(),
+        options: int_attr(e, "options", 0),
+        auto_play: bool_attr(e, "autoPlay", false),
+        auto_play_times: int_attr(e, "autoPlayTimes", int_attr(e, "autoPlayRepeat", 1)),
+        auto_play_delay: float_attr(e, "autoPlayDelay", 0.0),
+        fps: int_attr(e, "fps", 24),
+        items,
+    }
+}
+
+fn ease_code(v: Option<&str>) -> u8 {
+    match v.map(|s| s.to_ascii_lowercase()).as_deref() {
+        Some("linear") => 0,
+        Some("sinein") => 1,
+        Some("sineout") => 2,
+        Some("sineinout") => 3,
+        Some("quadin") => 4,
+        Some("quadout") => 5,
+        Some("quadinout") => 6,
+        Some("cubicin") => 7,
+        Some("cubicout") => 8,
+        Some("cubicinout") => 9,
+        Some("quartin") => 10,
+        Some("quartout") => 11,
+        Some("quartinout") => 12,
+        Some("quintin") => 13,
+        Some("quintout") => 14,
+        Some("quintinout") => 15,
+        Some("expoin") => 16,
+        Some("expoout") => 17,
+        Some("expoinout") => 18,
+        Some("circin") => 19,
+        Some("circout") => 20,
+        Some("circinout") => 21,
+        Some("elasticin") => 22,
+        Some("elasticout") => 23,
+        Some("elasticinout") => 24,
+        Some("backin") => 25,
+        Some("backout") => 26,
+        Some("backinout") => 27,
+        Some("bouncein") => 28,
+        Some("bounceout") => 29,
+        Some("bounceinout") => 30,
+        Some("custom") => 31,
+        _ => 5,
+    }
 }
 
 fn parse_controller(e: &Element) -> ControllerDef {

@@ -162,6 +162,35 @@ pub struct ComponentDef {
     pub relations: Vec<RelationDef>,
     /// 组件级滚动面板（block7，overflow==2 时写）
     pub scroll: ScrollPaneDef,
+    /// 过渡（block5）
+    pub transitions: Vec<TransitionDef>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct TransitionDef {
+    pub name: String,
+    pub options: i32,
+    pub auto_play: bool,
+    pub auto_play_times: i32,
+    pub auto_play_delay: f32,
+    pub fps: i32,
+    pub items: Vec<TransitionItemDef>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct TransitionItemDef {
+    pub action_type: u8,
+    pub time: i32,
+    pub target: Option<String>,
+    pub label: Option<String>,
+    pub tween: bool,
+    pub duration: i32,
+    pub ease: u8,
+    pub repeat: i32,
+    pub yoyo: bool,
+    pub end_label: Option<String>,
+    pub start_value: Option<String>,
+    pub end_value: Option<String>,
 }
 
 /// 控制器（官方 `_writeControllers`）
@@ -529,7 +558,7 @@ pub fn encode_component(def: &ComponentDef, strings: &mut WriteBuffer) -> Vec<u8
     let block4 = buf.pos() - index_table_pos;
     write_advanced(&mut buf, def);
     let block5 = buf.pos() - index_table_pos;
-    buf.write_i16(0); // 过渡数
+    write_transitions(&mut buf, def);
     // block6 扩展定义、block7 滚动面板：本片为空
     let block6_start = buf.pos();
     write_extension(&mut buf, def);
@@ -1091,8 +1120,13 @@ fn write_child_after_add(buf: &mut WriteBuffer, child: &ChildDef, def: &Componen
                     || *password;
                 buf.write_bool(has_input);
                 if has_input {
-                    buf.write_sex(prompt.as_deref(), false, true);
-                    buf.write_sex(restrict.as_deref(), false, true);
+                    if buf.strict_order {
+                        buf.write_sex(prompt.as_deref(), true, true);
+                        buf.write_sex(restrict.as_deref(), true, true);
+                    } else {
+                        buf.write_sex(prompt.as_deref(), false, true);
+                        buf.write_sex(restrict.as_deref(), false, true);
+                    }
                     buf.write_i32(*max_length);
                     buf.write_i32(*keyboard_type);
                     buf.write_bool(*password);
@@ -1247,7 +1281,16 @@ fn write_gear(buf: &mut WriteBuffer, gear: &GearDef, controllers: &[ControllerDe
         let has_default = !gear.default_value.is_empty();
         buf.write_bool(has_default);
         if has_default {
-            write_gear_status(buf, gear.gear_type, &gear.default_value);
+            if buf.strict_order && (gear.gear_type == 6 || gear.gear_type == 7) {
+                // 官方对 gearText/gearIcon 的默认值用 no-cache（会追加重复串）
+                let value = gear.default_value.as_str();
+                match gear.gear_type {
+                    6 | 7 => buf.write_sex(Some(value), true, true),
+                    _ => write_gear_status(buf, gear.gear_type, value),
+                }
+            } else {
+                write_gear_status(buf, gear.gear_type, &gear.default_value);
+            }
         }
     }
     let has_tween = (1..=4).contains(&gear.gear_type) && gear.tween;
@@ -1469,6 +1512,158 @@ fn write_list_items(buf: &mut WriteBuffer, list: &ListDef, is_tree: bool, versio
         buf.set_pos(start);
         buf.write_i16((end - start - 2) as i16);
         buf.set_pos(saved);
+    }
+}
+
+fn write_transitions(buf: &mut WriteBuffer, def: &ComponentDef) {
+    buf.write_i16(def.transitions.len() as i16);
+    for trans in &def.transitions {
+        let fps = if trans.fps > 0 { trans.fps } else { 24 };
+        let spf = 1.0 / fps as f32;
+        let start = buf.pos();
+        buf.write_i16(0);
+        buf.write_s(Some(trans.name.as_str()));
+        buf.write_i32(trans.options);
+        buf.write_bool(trans.auto_play);
+        buf.write_i32(trans.auto_play_times);
+        buf.write_f32(trans.auto_play_delay);
+        buf.write_i16(trans.items.len() as i16);
+        for item in &trans.items {
+            let item_start = buf.pos();
+            buf.write_i16(0);
+            let index_pos = buf.pos();
+            let has_tween = item.tween;
+            buf.write_u8(4);
+            buf.write_u8(1);
+            let offsets_pos = buf.pos();
+            for _ in 0..4 {
+                buf.write_u16(0);
+            }
+            let ib0 = (buf.pos() - index_pos) as u16;
+            buf.write_u8(item.action_type);
+            buf.write_f32(item.time as f32 * spf);
+            let target_idx = item
+                .target
+                .as_deref()
+                .and_then(|t| def.children.iter().position(|c| c.id == t))
+                .map(|i| i as i16)
+                .unwrap_or(-1);
+            buf.write_i16(target_idx);
+            buf.write_s(item.label.as_deref());
+            buf.write_bool(has_tween);
+            let (ib1, ib2, ib3);
+            if has_tween {
+                ib1 = (buf.pos() - index_pos) as u16;
+                buf.write_f32(item.duration as f32 * spf);
+                buf.write_u8(item.ease);
+                buf.write_i32(item.repeat);
+                buf.write_bool(item.yoyo);
+                buf.write_s(item.end_label.as_deref());
+                ib2 = (buf.pos() - index_pos) as u16;
+                write_transition_value(buf, item.action_type, item.start_value.as_deref());
+                ib3 = (buf.pos() - index_pos) as u16;
+                write_transition_value(buf, item.action_type, item.end_value.as_deref());
+            } else {
+                ib1 = 0;
+                ib2 = (buf.pos() - index_pos) as u16;
+                write_transition_value(buf, item.action_type, item.start_value.as_deref());
+                ib3 = 0;
+            }
+            let saved = buf.pos();
+            buf.set_pos(offsets_pos);
+            for off in [ib0, ib1, ib2, ib3] {
+                buf.write_u16(off);
+            }
+            buf.set_pos(saved);
+            let end = buf.pos();
+            buf.set_pos(item_start);
+            buf.write_i16((end - item_start - 2) as i16);
+            buf.set_pos(end);
+        }
+        let end = buf.pos();
+        buf.set_pos(start);
+        buf.write_i16((end - start - 2) as i16);
+        buf.set_pos(end);
+    }
+}
+
+fn write_transition_value(buf: &mut WriteBuffer, action_type: u8, value: Option<&str>) {
+    let parts: Vec<&str> = value.map(|v| v.split(',').collect()).unwrap_or_default();
+    let num = |i: usize, d: f32| parts.get(i).and_then(|s| s.parse::<f32>().ok()).unwrap_or(d);
+    match action_type {
+        0 => {
+            let b1 = parts.first().map(|s| *s != "-").unwrap_or(false);
+            let b2 = parts.get(1).map(|s| *s != "-").unwrap_or(false);
+            buf.write_bool(b1);
+            buf.write_bool(b2);
+            if parts.len() > 2 {
+                buf.write_f32(num(2, 0.0));
+                buf.write_f32(num(3, 0.0));
+                buf.write_bool(true);
+            } else {
+                buf.write_f32(if b1 { num(0, 0.0) } else { 0.0 });
+                buf.write_f32(if b2 { num(1, 0.0) } else { 0.0 });
+                buf.write_bool(false);
+            }
+        }
+        1 | 3 | 13 => {
+            let b1 = parts.first().map(|s| *s != "-").unwrap_or(false);
+            let b2 = parts.get(1).map(|s| *s != "-").unwrap_or(false);
+            buf.write_bool(b1);
+            buf.write_bool(b2);
+            buf.write_f32(if b1 { num(0, 0.0) } else { 0.0 });
+            buf.write_f32(if b2 { num(1, 0.0) } else { 0.0 });
+        }
+        2 => {
+            buf.write_f32(num(0, 1.0));
+            buf.write_f32(num(1, 1.0));
+        }
+        4 | 5 => {
+            buf.write_f32(num(0, 0.0));
+        }
+        6 => {
+            write_color(buf, parse_color_argb(parts.first().copied().unwrap_or("#000000")));
+        }
+        7 => {
+            let frame = parts.first().and_then(|s| s.parse::<i32>().ok()).unwrap_or(0);
+            let playing = parts.len() <= 1 || parts.get(1).copied() == Some("p");
+            buf.write_bool(playing);
+            buf.write_i32(if parts.first() == Some(&"-") { -1 } else { frame });
+        }
+        8 => {
+            buf.write_bool(parts.first().copied() == Some("true"));
+        }
+        9 => {
+            buf.write_sex(parts.first().copied(), false, false);
+            buf.write_f32((parts.get(1).and_then(|s| s.parse::<f32>().ok()).unwrap_or(100.0)) / 100.0);
+        }
+        10 => {
+            buf.write_sex(parts.first().copied(), false, false);
+            buf.write_i32(parts.get(1).and_then(|s| s.parse::<i32>().ok()).unwrap_or(1));
+        }
+        11 => {
+            buf.write_f32(num(0, 0.0));
+            buf.write_f32(num(1, 0.3));
+        }
+        12 => {
+            for i in 0..4 {
+                buf.write_f32(num(i, 0.0));
+            }
+        }
+        14 => {
+            let s = value.filter(|s| !s.is_empty());
+            if buf.strict_order {
+                buf.write_sex(s, true, true);
+            } else {
+                buf.write_s(s);
+            }
+        }
+        15 => {
+            buf.write_sex(parts.first().copied(), false, false);
+        }
+        _ => {
+            buf.write_f32(num(0, 0.0));
+        }
     }
 }
 

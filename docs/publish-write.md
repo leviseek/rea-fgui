@@ -238,6 +238,18 @@ block7 滚动面板（仅 overflow==2）
 > `Builder/ScrollBarPropsPanel2`（2 个 GComponent 子节点：Button 实例 title + tooltips）
 > **239 字节逐字节一致**。另：customData/tooltips 也按官方**缓存** `writeS` 处理（不是 JS 的
 > noCache——用 noCache 会新追加到表尾，与官方产物对不上）。
+>
+> **GList 已落地（同日）**：`ListDef` + `write_list_settings` 按官方 `GList.Setup_BeforeAdd`
+> （block5：layout/selectionMode/align/verticalAlign + i16 lineGap/columnGap/lineCount/
+> columnCount + autoResizeItem + childrenRenderOrder + apexIndex + margin + overflow +
+> clipSoftness + 两个 version≥2 布尔）；afterAdd 写 selectionController；block8 写 defaultItem
+> + items（url/title/selectedTitle/icon/selectedIcon/name/controller 对 + version≥2 的 0）；
+> block7 滚动面板在 overflow=2 时写。`Builder/CustomPropsPanel`（lineGap=6、3 个带 controller
+> 的 item、bottomext-bottom 组件关系）**256 字节逐字节一致**。
+>
+> 借用官方字符串表的测试有个字典陷阱：官方字典对**重复串**可能指向后一次出现（如 Builder
+> 表里 "0" 在 7 和 31 都有，但字典给 31——7 是 no-cache 写入没进字典）；单测用
+> `set_string_index("0", 31)` 显式覆盖。真正的修法是按写入顺序建表（下一步）。
 
 | 函数 | 行 |
 |---|---|

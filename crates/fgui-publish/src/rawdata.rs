@@ -99,6 +99,10 @@ impl WriteBuffer {
         }
         self.strings = strings.to_vec();
     }
+    /// 测试用：覆盖某个字符串的字典下标（官方字典对重复串可能指向后一次出现）。
+    pub fn set_string_index(&mut self, s: &str, index: u16) {
+        self.map.insert(s.to_string(), index);
+    }
     /// 官方 `writeS`：写字符串表下标。
     pub fn write_s(&mut self, s: Option<&str>) {
         let i = self.add_string(s);
@@ -243,6 +247,56 @@ pub struct ChildDef {
     pub kind: ChildKind,
     /// GComponent 子节点上的扩展实例数据（<Button title=.../> 等）
     pub ext_instance: Option<ExtensionInstanceDef>,
+    /// GList/GTree 专有设置（block5 设置 + block7 滚动 + block8 items）
+    pub list: Option<ListDef>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct ListDef {
+    pub layout: u8,
+    pub selection_mode: u8,
+    pub align: u8,
+    pub valign: u8,
+    pub line_gap: i16,
+    pub column_gap: i16,
+    pub line_count: i16,
+    pub column_count: i16,
+    pub auto_resize_item: bool,
+    pub children_render_order: u8,
+    pub apex_index: i16,
+    pub margin: Option<[i32; 4]>,
+    pub overflow: u8,
+    pub clip_softness: Option<[i32; 2]>,
+    pub scroll_item_to_view_on_click: bool,
+    pub fold_invisible_items: bool,
+    pub default_item: Option<String>,
+    pub items: Vec<ListItemDef>,
+    pub selection_controller: Option<String>,
+    pub scroll: ScrollPaneDef,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct ListItemDef {
+    pub url: Option<String>,
+    pub title: Option<String>,
+    pub selected_title: Option<String>,
+    pub icon: Option<String>,
+    pub selected_icon: Option<String>,
+    pub name: Option<String>,
+    pub controllers: String,
+    pub level: u8,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct ScrollPaneDef {
+    pub scroll_type: u8,
+    pub scroll_bar_display: u8,
+    pub scroll_bar_flags: i32,
+    pub margin: Option<[i32; 4]>,
+    pub vt_scroll_bar_res: Option<String>,
+    pub hz_scroll_bar_res: Option<String>,
+    pub header_res: Option<String>,
+    pub footer_res: Option<String>,
 }
 
 /// 嵌套组件实例上的扩展属性（官方 `_writeExtensionInstanceData`）
@@ -356,6 +410,7 @@ impl Default for ChildDef {
             is_tree: false,
             kind: ChildKind::None,
             ext_instance: None,
+            list: None,
         }
     }
 }
@@ -520,10 +575,47 @@ fn write_child(buf: &mut WriteBuffer, child: &ChildDef, def: &ComponentDef) {
     }
     cb.push(cb4); // cb4
     cb.push((buf.pos() - index_pos) as u16); // cb5（专有块的起点）
-    write_child_specific(buf, child, def.version);
-    // childAfterAdd：本轮只有文本/按钮等；image 无
-    cb.push((buf.pos() - index_pos) as u16); // cb6（专有块 + afterAdd 的终点）
-    write_child_after_add(buf, child, def);
+    if let Some(list) = &child.list {
+        write_list_settings(buf, list);
+    } else {
+        write_child_specific(buf, child, def.version);
+    }
+    cb.push((buf.pos() - index_pos) as u16); // cb6（专有块结束）
+    if child.is_list_like {
+        let idx = child
+            .list
+            .as_ref()
+            .and_then(|l| l.selection_controller.as_deref())
+            .and_then(|n| def.controllers.iter().position(|c| c.name == n))
+            .map(|i| i as i16)
+            .unwrap_or(-1);
+        buf.write_i16(idx);
+    } else {
+        write_child_after_add(buf, child, def);
+    }
+    if child.is_list_like {
+        let list = child.list.as_ref();
+        let overflow = list.map(|l| l.overflow).unwrap_or(0);
+        let mut cb7 = 0u16;
+        if overflow == 2 {
+            cb7 = (buf.pos() - index_pos) as u16;
+            write_scroll_pane(buf, list.unwrap());
+        }
+        cb.push(cb7);
+        let cb8 = (buf.pos() - index_pos) as u16;
+        if let Some(l) = list {
+            write_list_items(buf, l, child.is_tree, def.version);
+        }
+        cb.push(cb8);
+        if child.is_tree {
+            let cb9 = (buf.pos() - index_pos) as u16;
+            if let Some(l) = list {
+                buf.write_i32(l.line_gap as i32); // tree settings: indent? 官方 _writeTreeSettings
+                buf.write_u8(0);
+            }
+            cb.push(cb9);
+        }
+    }
     let end = buf.pos();
     let saved = buf.pos();
     buf.set_pos(offsets_pos);
@@ -953,6 +1045,103 @@ fn parse_color(s: &str) -> [u8; 4] {
         6 => [byte(0), byte(2), byte(4), 0xff],
         8 => [byte(0), byte(2), byte(4), byte(6)],
         _ => [0xff, 0xff, 0xff, 0xff],
+    }
+}
+
+fn write_list_settings(buf: &mut WriteBuffer, list: &ListDef) {
+    buf.write_u8(list.layout);
+    buf.write_u8(list.selection_mode);
+    buf.write_u8(list.align);
+    buf.write_u8(list.valign);
+    buf.write_i16(list.line_gap);
+    buf.write_i16(list.column_gap);
+    buf.write_i16(list.line_count);
+    buf.write_i16(list.column_count);
+    buf.write_bool(list.auto_resize_item);
+    buf.write_u8(list.children_render_order);
+    buf.write_i16(list.apex_index);
+    buf.write_bool(list.margin.is_some());
+    if let Some(m) = list.margin {
+        for v in m {
+            buf.write_i32(v);
+        }
+    }
+    buf.write_u8(list.overflow);
+    buf.write_bool(list.clip_softness.is_some());
+    if let Some(c) = list.clip_softness {
+        buf.write_i32(c[0]);
+        buf.write_i32(c[1]);
+    }
+    buf.write_bool(list.scroll_item_to_view_on_click);
+    buf.write_bool(list.fold_invisible_items);
+}
+
+fn write_scroll_pane(buf: &mut WriteBuffer, list: &ListDef) {
+    let sc = &list.scroll;
+    buf.write_u8(sc.scroll_type);
+    buf.write_u8(sc.scroll_bar_display);
+    buf.write_i32(sc.scroll_bar_flags);
+    buf.write_bool(sc.margin.is_some());
+    if let Some(m) = sc.margin {
+        for v in m {
+            buf.write_i32(v);
+        }
+    }
+    buf.write_s(sc.vt_scroll_bar_res.as_deref());
+    buf.write_s(sc.hz_scroll_bar_res.as_deref());
+    buf.write_s(sc.header_res.as_deref());
+    buf.write_s(sc.footer_res.as_deref());
+}
+
+fn write_list_items(buf: &mut WriteBuffer, list: &ListDef, is_tree: bool, version: i32) {
+    buf.write_s(list.default_item.as_deref());
+    buf.write_i16(list.items.len() as i16);
+    for (index, item) in list.items.iter().enumerate() {
+        let start = buf.pos();
+        buf.write_i16(0);
+        buf.write_s(item.url.as_deref());
+        if is_tree {
+            let is_folder = list
+                .items
+                .get(index + 1)
+                .map(|next| next.level > item.level)
+                .unwrap_or(false);
+            buf.write_bool(is_folder);
+            buf.write_u8(item.level);
+        }
+        buf.write_s(item.title.as_deref());
+        buf.write_s(item.selected_title.as_deref());
+        buf.write_s(item.icon.as_deref());
+        buf.write_s(item.selected_icon.as_deref());
+        buf.write_s(item.name.as_deref());
+        let parts: Vec<&str> = if item.controllers.is_empty() {
+            Vec::new()
+        } else {
+            item.controllers.split(',').collect()
+        };
+        let mut count = 0i16;
+        for pair in parts.chunks(2) {
+            if pair.first().map(|s| !s.is_empty()).unwrap_or(false) {
+                count += 1;
+            }
+        }
+        buf.write_i16(count);
+        for pair in parts.chunks(2) {
+            let name = pair.first().copied().unwrap_or("");
+            if name.is_empty() {
+                continue;
+            }
+            buf.write_s(Some(name));
+            buf.write_s(Some(pair.get(1).copied().unwrap_or("")));
+        }
+        if version >= 2 {
+            buf.write_i16(0);
+        }
+        let end = buf.pos();
+        let saved = buf.pos();
+        buf.set_pos(start);
+        buf.write_i16((end - start - 2) as i16);
+        buf.set_pos(saved);
     }
 }
 
@@ -1466,6 +1655,83 @@ mod ext_instance_tests {
                 first,
                 hex(&out[..n.min(240)]),
                 hex(&item.raw_data[..n.min(240)])
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod list_tests {
+    use super::*;
+
+    /// `Builder/CustomPropsPanel`：1 个 GList 子节点（lineGap=6、selectionMode=none、
+    /// 3 个带 controller 的 item、defaultItem）+ 组件级 bottomext-bottom 关系。
+    #[test]
+    fn custom_props_panel_matches_official() {
+        let path = "C:/Temp/fgui-baseline2/ui_dist/Builder_fui.bytes";
+        let Ok(bytes) = std::fs::read(path) else {
+            eprintln!("SKIP: 找不到 {path}");
+            return;
+        };
+        let pkg = crate::decode::decode(&bytes).expect("decode Builder");
+        let item = pkg
+            .items
+            .iter()
+            .find(|it| it.name.as_deref() == Some("CustomPropsPanel"))
+            .expect("CustomPropsPanel");
+        let mut items = Vec::new();
+        for i in 0..3 {
+            items.push(ListItemDef {
+                controllers: format!("propertyId,{i}"),
+                ..Default::default()
+            });
+        }
+        let def = ComponentDef {
+            width: 270,
+            height: 96,
+            opaque: true,
+            version: pkg.version,
+            children: vec![ChildDef {
+                obj_type: 10,
+                id: "n76".into(),
+                name: "list".into(),
+                y: 5,
+                width: 270,
+                height: 82,
+                block4: true,
+                is_list_like: true,
+                relations: vec![RelationDef { target: None, rtype: 14, use_percent: false }],
+                list: Some(ListDef {
+                    layout: 0,
+                    selection_mode: 3,
+                    line_gap: 6,
+                    auto_resize_item: true,
+                    scroll_item_to_view_on_click: true,
+                    default_item: Some("ui://2pshu6oimx0siu9v".into()),
+                    items,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            relations: vec![RelationDef { target: Some("n76".into()), rtype: 23, use_percent: false }],
+            ..Default::default()
+        };
+        let mut table = WriteBuffer::new();
+        table.preload_strings(&pkg.strings);
+        // 官方字典里重复串 "0" 指向 31（表里 7 也是 "0"，但那是 no-cache 写入没进字典）
+        table.set_string_index("0", 31);
+        let out = encode_component(&def, &mut table);
+        if out != item.raw_data {
+            let n = out.len().min(item.raw_data.len());
+            let first = (0..n).find(|&i| out[i] != item.raw_data[i]);
+            let hex = |b: &[u8]| b.iter().map(|x| format!("{x:02x}")).collect::<Vec<_>>().join(" ");
+            panic!(
+                "rawData 不一致 len ours={} official={} first_diff={:?}\nours: {}\noff : {}",
+                out.len(),
+                item.raw_data.len(),
+                first,
+                hex(&out[..n.min(256)]),
+                hex(&item.raw_data[..n.min(256)])
             );
         }
     }

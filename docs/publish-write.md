@@ -389,6 +389,17 @@ block7 滚动面板（仅 overflow==2）
 > TestView 1145、PublishDialog 1448、CustomArrangePanel 1101、TTFFontInfoDialog 837 等），
 > 长度差少数：RefreshButton +4、MainView +8、LibraryView +7、ChooseFolderDialog +7。
 > 这些集中在 v7 字段/过渡/齿轮/扩展实例的细节，下一步按 offset 聚类逐个修。
+>
+> **聚类结果（首批窗口）**：
+> ① `ProjectSettings_adaptation` / `PublishPackageSettings` / `SearchView` / `ChooseFontDialog`
+> 的差异位置都是 **group 索引**（我们写 `ff ff`，官方写 `00 00`）——普通 `<group>` 可能
+> 不是简单丢弃，而是仍参与索引/或需保留在列表里（HueSlider 的组未入 rawData 但索引语义
+> 待重新确认）。
+> ② `PlayButton`：`<Button downEffect="scale"/>` 官方字节是 **2**（我们映射 0）——
+> downEffect 枚举需补 scale/light 的真实码值。
+> ③ `RefreshButton` 长 4 字节：某个子节点多 4 字节（齿轮 tween / 选项）。
+> ④ 其余同长度差异多为单字节布尔（visible/touchable/gear 选项）与过渡字段。
+> 下一步先把 **group 索引语义**搞清楚（影响面最大）。
 
 | 函数 | 行 |
 |---|---|

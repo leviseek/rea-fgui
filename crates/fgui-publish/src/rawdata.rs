@@ -272,10 +272,20 @@ pub enum ChildKind {
     },
 }
 
-/// 齿轮（本轮占位，先按官方 0 个齿轮处理）
+/// 齿轮（官方 `_writeGear`）：pages 逗号分隔、values 竖线分隔、同一个默认值
 #[derive(Debug, Clone, Default)]
 pub struct GearDef {
     pub gear_type: u8,
+    pub controller: Option<String>,
+    pub pages: String,
+    pub values: String,
+    pub default_value: String,
+    pub tween: bool,
+    pub ease_type: u8,
+    pub tween_duration: f32,
+    pub tween_delay: f32,
+    pub positions_in_percent: bool,
+    pub condition: u8,
 }
 
 impl Default for ChildDef {
@@ -383,11 +393,11 @@ pub fn encode_component_pre(def: &ComponentDef, preload: &[String]) -> Vec<u8> {
 fn write_display_list(buf: &mut WriteBuffer, def: &ComponentDef) {
     buf.write_i16(def.children.len() as i16);
     for child in &def.children {
-        write_child(buf, child, &def.children, def.version);
+        write_child(buf, child, def);
     }
 }
 
-fn write_child(buf: &mut WriteBuffer, child: &ChildDef, siblings: &[ChildDef], version: i32) {
+fn write_child(buf: &mut WriteBuffer, child: &ChildDef, def: &ComponentDef) {
     let blocks: u8 = if child.is_list_like { if child.is_tree { 10 } else { 9 } } else { 7 };
     let child_start = buf.pos();
     buf.write_i16(0);
@@ -464,6 +474,7 @@ fn write_child(buf: &mut WriteBuffer, child: &ChildDef, siblings: &[ChildDef], v
         let gear_start = buf.pos();
         buf.write_i16(0);
         buf.write_u8(gear.gear_type);
+        write_gear(buf, gear, &def.controllers, def.version);
         let gear_end = buf.pos();
         let saved = buf.pos();
         buf.set_pos(gear_start);
@@ -471,11 +482,11 @@ fn write_child(buf: &mut WriteBuffer, child: &ChildDef, siblings: &[ChildDef], v
         buf.set_pos(saved);
     }
     cb.push((buf.pos() - index_pos) as u16); // cb3
-    write_relations(buf, &child.relations, siblings);
+    write_relations(buf, &child.relations, &def.children);
     let cb4 = if child.block4 { (buf.pos() - index_pos) as u16 } else { 0 };
     cb.push(cb4); // cb4
     cb.push((buf.pos() - index_pos) as u16); // cb5（专有块的起点）
-    write_child_specific(buf, child, version);
+    write_child_specific(buf, child, def.version);
     // childAfterAdd：本轮只有文本/按钮等；image 无
     cb.push((buf.pos() - index_pos) as u16); // cb6（专有块 + afterAdd 的终点）
     write_child_after_add(buf, child);
@@ -679,6 +690,163 @@ fn write_extension(buf: &mut WriteBuffer, def: &ComponentDef) {
         Some(ExtensionDef::ScrollBar { fixed_grip_size }) => {
             buf.write_bool(*fixed_grip_size);
         }
+    }
+}
+
+fn write_gear(buf: &mut WriteBuffer, gear: &GearDef, controllers: &[ControllerDef], version: i32) {
+    let ctrl_index = gear
+        .controller
+        .as_deref()
+        .and_then(|name| controllers.iter().position(|c| c.name == name))
+        .map(|i| i as i16)
+        .unwrap_or(-1);
+    buf.write_i16(if ctrl_index >= 0 { ctrl_index } else { 0 });
+    let pages: Vec<&str> = if gear.pages.is_empty() {
+        Vec::new()
+    } else {
+        gear.pages.split(',').collect()
+    };
+    let values: Vec<&str> = if gear.values.is_empty() {
+        Vec::new()
+    } else {
+        gear.values.split('|').collect()
+    };
+    let page_count = pages.len();
+    if gear.gear_type == 0 || gear.gear_type == 8 {
+        buf.write_i16(page_count as i16);
+        for p in &pages {
+            buf.write_s(Some(p));
+        }
+    } else {
+        buf.write_i16(page_count as i16);
+        for i in 0..page_count {
+            let value = values.get(i).copied().unwrap_or("");
+            if gear_null_page(gear.gear_type, value) {
+                buf.write_s(None);
+                continue;
+            }
+            buf.write_s(Some(pages[i]));
+            write_gear_status(buf, gear.gear_type, value);
+        }
+        let has_default = !gear.default_value.is_empty();
+        buf.write_bool(has_default);
+        if has_default {
+            write_gear_status(buf, gear.gear_type, &gear.default_value);
+        }
+    }
+    let has_tween = (1..=4).contains(&gear.gear_type) && gear.tween;
+    buf.write_bool(has_tween);
+    if has_tween {
+        buf.write_u8(if gear.ease_type == 0 { 5 } else { gear.ease_type });
+        buf.write_f32(if gear.tween_duration == 0.0 { 0.3 } else { gear.tween_duration });
+        buf.write_f32(gear.tween_delay);
+    }
+    if version >= 4 && has_tween && gear.ease_type == 31 {
+        // TODO: 自定义缓动路径（_writePathData），本轮未覆盖
+    }
+    if version >= 2 && gear.gear_type == 1 {
+        buf.write_bool(gear.positions_in_percent);
+        if gear.positions_in_percent {
+            for i in 0..page_count {
+                let value = values.get(i).copied().unwrap_or("");
+                if gear_null_page(1, value) {
+                    buf.write_s(None);
+                    continue;
+                }
+                buf.write_s(Some(pages[i]));
+                write_gear_xy_ext(buf, value);
+            }
+            let has_default = !gear.default_value.is_empty();
+            buf.write_bool(has_default);
+            if has_default {
+                write_gear_xy_ext(buf, &gear.default_value);
+            }
+        }
+    }
+    if gear.gear_type == 8 {
+        buf.write_u8(gear.condition);
+    }
+    if version >= 6 && gear.gear_type == 5 {
+        // TODO: 动画扩展状态（_writeGearAnimationExtStatus），本轮未覆盖
+    }
+}
+
+fn gear_null_page(gear_type: u8, value: &str) -> bool {
+    gear_type != 6 && gear_type != 7 && (value.is_empty() || value == "-")
+}
+
+fn write_gear_xy_ext(buf: &mut WriteBuffer, value: &str) {
+    let mut parts = value.split(',');
+    let sx = parts.next().and_then(|s| s.parse::<f32>().ok()).unwrap_or(0.0);
+    let sy = parts.next().and_then(|s| s.parse::<f32>().ok()).unwrap_or(0.0);
+    buf.write_f32(sx);
+    buf.write_f32(sy);
+}
+
+fn write_gear_status(buf: &mut WriteBuffer, gear_type: u8, value: &str) {
+    let parts: Vec<&str> = value.split(',').collect();
+    let num = |i: usize, d: f32| -> f32 {
+        parts.get(i).and_then(|s| s.trim().parse::<f32>().ok()).unwrap_or(d)
+    };
+    let int = |i: usize, d: i32| -> i32 {
+        parts
+            .get(i)
+            .and_then(|s| s.trim().parse::<i32>().ok())
+            .unwrap_or(d)
+    };
+    let boolv = |i: usize, d: bool| -> bool {
+        match parts.get(i).map(|s| s.trim()) {
+            Some("true") => true,
+            Some("1") => true,
+            Some("false") => false,
+            Some("0") => false,
+            _ => d,
+        }
+    };
+    match gear_type {
+        1 => {
+            buf.write_i32(int(0, 0));
+            buf.write_i32(int(1, 0));
+        }
+        2 => {
+            buf.write_i32(int(0, 0));
+            buf.write_i32(int(1, 0));
+            buf.write_f32(if parts.get(2).is_some() { num(2, 1.0) } else { 1.0 });
+            buf.write_f32(if parts.get(3).is_some() { num(3, 1.0) } else { 1.0 });
+        }
+        3 => {
+            buf.write_f32(num(0, 1.0));
+            buf.write_f32(num(1, 0.0));
+            buf.write_bool(boolv(2, false));
+            buf.write_bool(if parts.len() < 4 { true } else { boolv(3, true) });
+        }
+        4 => {
+            let c1 = parts.first().copied().unwrap_or("#ffffff");
+            let c2 = parts.get(1).copied().unwrap_or("#000000");
+            write_color(buf, parse_color(c1));
+            write_color(buf, parse_color(c2));
+        }
+        5 => {
+            buf.write_bool(parts.get(1).copied() != Some("s"));
+            buf.write_i32(int(0, 0));
+        }
+        6 | 7 => {
+            buf.write_s(Some(value));
+        }
+        9 => {
+            buf.write_i32(int(0, 12));
+        }
+        _ => {}
+    }
+}
+
+fn parse_color(s: &str) -> [u8; 4] {
+    let h = s.trim().trim_start_matches('#');
+    let byte = |i: usize| u8::from_str_radix(&h[i..i + 2], 16).unwrap_or(0);
+    match h.len() {
+        6 => [byte(0), byte(2), byte(4), 0xff],
+        8 => [byte(0), byte(2), byte(4), byte(6)],
+        _ => [0xff, 0xff, 0xff, 0xff],
     }
 }
 
@@ -917,6 +1085,144 @@ mod link_button_tests {
                 first,
                 hex(&out[..n.min(240)]),
                 hex(&item.raw_data[..n.min(240)])
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod button_tests {
+    use super::*;
+
+    fn image(src: &str, id: &str, name: &str, pages: &str) -> ChildDef {
+        ChildDef {
+            obj_type: 0,
+            src: Some(src.into()),
+            id: id.into(),
+            name: name.into(),
+            width: 85,
+            height: 25,
+            gears: vec![GearDef {
+                gear_type: 0,
+                controller: Some("button".into()),
+                pages: pages.into(),
+                ..Default::default()
+            }],
+            relations: vec![
+                RelationDef { target: None, rtype: 14, use_percent: false },
+                RelationDef { target: None, rtype: 15, use_percent: false },
+            ],
+            kind: ChildKind::Image { has_color: false, color: [0.0; 4], flip: 0, fill_method: 0 },
+            ..Default::default()
+        }
+    }
+
+    /// `Basic/Button`：2 控制器 + 2 图片（gearDisplay）+ 1 文本（gearColor）+ Button 扩展，473 字节。
+    #[test]
+    fn button_matches_official() {
+        let path = "C:/Temp/fgui-baseline2/ui_dist/Basic_fui.bytes";
+        let Ok(bytes) = std::fs::read(path) else {
+            eprintln!("SKIP: 找不到 {path}");
+            return;
+        };
+        let pkg = crate::decode::decode(&bytes).expect("decode Basic");
+        let item = pkg
+            .items
+            .iter()
+            .find(|it| it.name.as_deref() == Some("Button"))
+            .expect("Button");
+        let def = ComponentDef {
+            width: 85,
+            height: 25,
+            opaque: true,
+            version: pkg.version,
+            controllers: vec![
+                ControllerDef {
+                    name: "button".into(),
+                    auto_radio_group_depth: false,
+                    pages: vec![
+                        ("0".into(), "up".into()),
+                        ("1".into(), "down".into()),
+                        ("2".into(), "over".into()),
+                        ("3".into(), "selectedOver".into()),
+                    ],
+                    actions: Vec::new(),
+                },
+                ControllerDef {
+                    name: "grayed".into(),
+                    auto_radio_group_depth: false,
+                    pages: vec![("0".into(), "".into()), ("1".into(), "".into())],
+                    actions: Vec::new(),
+                },
+            ],
+            children: vec![
+                image("phl68y", "n5_f37u", "n5", "0,2"),
+                image("phl68z", "n6_f37u", "n6", "1,3"),
+                ChildDef {
+                    obj_type: 6,
+                    id: "n4".into(),
+                    name: "title".into(),
+                    y: 1,
+                    width: 85,
+                    height: 23,
+                    gears: vec![GearDef {
+                        gear_type: 4,
+                        controller: Some("grayed".into()),
+                        pages: "0,1".into(),
+                        values: "#bdbdbd,#000000|#878787,#000000".into(),
+                        ..Default::default()
+                    }],
+                    relations: vec![
+                        RelationDef { target: None, rtype: 14, use_percent: false },
+                        RelationDef { target: None, rtype: 15, use_percent: false },
+                    ],
+                    kind: ChildKind::Text {
+                        font: None,
+                        font_size: 12,
+                        color: [0xbd, 0xbd, 0xbd, 0xff],
+                        align: 1,
+                        valign: 1,
+                        leading: 3,
+                        letter_spacing: 0,
+                        ubb: false,
+                        auto_size: 0,
+                        underline: false,
+                        italic: false,
+                        bold: false,
+                        single_line: true,
+                        stroke: None,
+                        shadow: None,
+                        strikethrough: false,
+                        face_dilate: 0.0,
+                        outline_softness: 0.0,
+                        underlay_softness: 0.0,
+                        // 官方基线里这个 Button 的文本是 null（XML 现为「确定」，发布产物较旧）
+                        text: None,
+                    },
+                    ..Default::default()
+                },
+            ],
+            extension: Some(ExtensionDef::Button {
+                mode: 0,
+                sound: None,
+                volume: 1.0,
+                down_effect: 0,
+                down_effect_value: 0.8,
+            }),
+            ..Default::default()
+        };
+        let out = encode_component_pre(&def, &pkg.strings);
+        if out != item.raw_data {
+            let n = out.len().min(item.raw_data.len());
+            let first = (0..n).find(|&i| out[i] != item.raw_data[i]);
+            let hex = |b: &[u8]| b.iter().map(|x| format!("{x:02x}")).collect::<Vec<_>>().join(" ");
+            panic!(
+                "rawData 不一致 len ours={} official={} first_diff={:?}\nours: {}\noff : {}",
+                out.len(),
+                item.raw_data.len(),
+                first,
+                hex(&out[..n.min(480)]),
+                hex(&item.raw_data[..n.min(480)])
             );
         }
     }

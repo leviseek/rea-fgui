@@ -219,6 +219,12 @@ block7 滚动面板（仅 overflow==2）
 > 待非 0 样本）；② 文本 afterAdd 的文字走 **缓存** `writeS`（官方表里复用已有序号；JS 的
 > `writeSEx(text, true)` 会新追加，不能照抄）；③ 扩展块偏移只在写出时非 0（Button 为
 > mode u8 + sound 串 + volume f32 + downEffect u8 + downEffectValue f32）。
+>
+> **齿轮已落地（同日）**：`GearDef` + `write_gear` 覆盖类型 0–9（Display/XY/Size/Look/Color/
+> Animation/Text/Icon/Display2/FontSize）的 setup/values 两块与默认值；`Basic/Button`
+> （2 控制器 + 2 图片 gearDisplay + 1 文本 gearColor + Button 扩展）**473 字节逐字节一致**。
+> 注意：官方基线里 Button 的文本是 null，而当前 XML 写的是「确定」——基线发布产物较旧；
+> 字节回归以**发布产物**为准，别直接拿当前 XML 当预期。
 
 | 函数 | 行 |
 |---|---|

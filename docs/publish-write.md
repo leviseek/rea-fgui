@@ -364,6 +364,10 @@ block7 滚动面板（仅 overflow==2）
 > ④ Label 实例 prompt/restrict 用 no-cache（重复的「查找...」）。
 > Builder 字符串 **4713/4721**，rawData 差异 137→**52**；剩余分叉在
 > FindDuplicateResourceDialog 的 gearText 页值顺序（「停止搜索」）与后续。
+>
+> **gearText 页值 no-cache（同日）**：Builder 字符串推进到 **4715/4721**，可见差异只剩
+> 6 条 **atlas 页 id**（`jkkbiubt_0..3` 等，图集项/切片块写入）。接下来先把 atlas 页
+> 字符串按顺序补进表（仍借用图集布局），再统计 206 个组件的 rawData 真实差异。
 
 | 函数 | 行 |
 |---|---|

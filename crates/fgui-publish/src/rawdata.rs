@@ -1389,7 +1389,14 @@ fn write_gear_status(buf: &mut WriteBuffer, gear_type: u8, value: &str) {
             buf.write_bool(parts.get(1).copied() != Some("s"));
             buf.write_i32(int(0, 0));
         }
-        6 | 7 => {
+        6 => {
+            if buf.strict_order {
+                buf.write_sex(Some(value), true, true);
+            } else {
+                buf.write_s(Some(value));
+            }
+        }
+        7 => {
             buf.write_s(Some(value));
         }
         9 => {

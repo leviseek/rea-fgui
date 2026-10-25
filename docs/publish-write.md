@@ -401,6 +401,15 @@ block7 滚动面板（仅 overflow==2）
 > ④ 其余同长度差异多为单字节布尔（visible/touchable/gear 选项）与过渡字段。
 > 下一步先解 **实例 controller 索引**（需解析子组件 XML，影响面最大）。
 
+>
+> **实例 controller 索引的实现方案（下一轮直接照此做）**：
+> 1. 子元素带 `fileName="Button/IconButton.xml"` 与 `pkg="nk9ejx23"`（依赖包 id）；
+> 2. 扫 `assets/*/package.xml` 的 `id` 属性建 **包 id → 目录** 映射（无 pkg 时用当前包目录）；
+> 3. 解析子组件 XML 的 `<controller name=...>` 顺序，按实例 `controller` 名求索引；
+> 4. 结果缓存（按 fileName），写入 `ExtensionInstanceDef` 的 `controller_index`，writer 优先用它，
+>    解析不到再回退父组件/-1。ProjectSettings_adaptation 的 IconButton 实例应得到 0。
+> 另：`downEffect="scale"` 官方码值 **2**；RefreshButton 的 +4 字节与单字节布尔待查。
+
 | 函数 | 行 |
 |---|---|
 | `encodeComponent` | 32395 |

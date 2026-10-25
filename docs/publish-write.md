@@ -250,6 +250,13 @@ block7 滚动面板（仅 overflow==2）
 > 借用官方字符串表的测试有个字典陷阱：官方字典对**重复串**可能指向后一次出现（如 Builder
 > 表里 "0" 在 7 和 31 都有，但字典给 31——7 是 no-cache 写入没进字典）；单测用
 > `set_string_index("0", 31)` 显式覆盖。真正的修法是按写入顺序建表（下一步）。
+>
+> **Graph / Group 已落地（同日）**：`ChildKind::Graph`（type 0 矩形 / 非 0 的 type u8 +
+> lineSize + line/fill 颜色 + corner 4×f32 + type3 的 points / type4 的 sides+distances）
+> 与 `ChildKind::Group`（layout/lineGap/columnGap/excludeInvisibles/autoSizeDisabled/
+> mainGridIndex）；图颜色是 `#AARRGGBB` 转 RGBA（`parse_color_argb`）。
+> `Builder/GroupPathBar`（圆角矩形 Graph + 2 个图标 item 的 GList + Text + rightext-right
+> 组件关系）**434 字节逐字节一致**。
 
 | 函数 | 行 |
 |---|---|

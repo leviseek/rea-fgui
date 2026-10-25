@@ -352,6 +352,25 @@ pub enum ChildKind {
         underlay_softness: f32,
         text: Option<String>,
     },
+    Graph {
+        graph_type: u8,
+        line_size: i32,
+        line_color: [u8; 4],
+        fill_color: [u8; 4],
+        corner: Option<[f32; 4]>,
+        points: Vec<f32>,
+        sides: i16,
+        start_angle: f32,
+        distances: Vec<f32>,
+    },
+    Group {
+        layout: u8,
+        line_gap: i32,
+        column_gap: i32,
+        exclude_invisibles: bool,
+        auto_size_disabled: bool,
+        main_grid_index: i16,
+    },
 }
 
 /// 齿轮（官方 `_writeGear`）：pages 逗号分隔、values 竖线分隔、同一个默认值
@@ -685,6 +704,74 @@ fn write_child_specific(buf: &mut WriteBuffer, child: &ChildDef, version: i32) {
                 buf.write_f32(*underlay_softness);
             }
         }
+        ChildKind::Graph {
+            graph_type,
+            line_size,
+            line_color,
+            fill_color,
+            corner,
+            points,
+            sides,
+            start_angle,
+            distances,
+        } => {
+            if *graph_type == 0 {
+                buf.write_i32(*line_size);
+                write_color(buf, *line_color);
+                write_color(buf, *fill_color);
+                buf.write_bool(false);
+            } else {
+                buf.write_u8(*graph_type);
+                buf.write_i32(*line_size);
+                write_color(buf, *line_color);
+                write_color(buf, *fill_color);
+                buf.write_bool(corner.is_some());
+                if let Some(c) = corner {
+                    for v in c {
+                        buf.write_f32(*v);
+                    }
+                }
+                if *graph_type == 3 {
+                    buf.write_i16(points.len() as i16);
+                    for p in points {
+                        buf.write_f32(*p);
+                    }
+                }
+                if *graph_type == 4 {
+                    buf.write_i16(*sides);
+                    buf.write_f32(*start_angle);
+                    buf.write_i16(distances.len() as i16);
+                    for d in distances {
+                        buf.write_f32(*d);
+                    }
+                }
+            }
+        }
+        ChildKind::Group {
+            layout,
+            line_gap,
+            column_gap,
+            exclude_invisibles,
+            auto_size_disabled,
+            main_grid_index,
+        } => {
+            buf.write_u8(*layout);
+            buf.write_i32(*line_gap);
+            buf.write_i32(*column_gap);
+            buf.write_bool(*exclude_invisibles);
+            buf.write_bool(*auto_size_disabled);
+            buf.write_i16(*main_grid_index);
+        }
+    }
+}
+
+fn parse_color_argb(s: &str) -> [u8; 4] {
+    let h = s.trim().trim_start_matches('#');
+    let byte = |i: usize| u8::from_str_radix(&h[i..i + 2], 16).unwrap_or(0);
+    match h.len() {
+        8 => [byte(2), byte(4), byte(6), byte(0)],
+        6 => [byte(0), byte(2), byte(4), 0xff],
+        _ => [0xff, 0xff, 0xff, 0xff],
     }
 }
 
@@ -1732,6 +1819,126 @@ mod list_tests {
                 first,
                 hex(&out[..n.min(256)]),
                 hex(&item.raw_data[..n.min(256)])
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod graph_tests {
+    use super::*;
+
+    /// `Builder/GroupPathBar`：Graph（圆角矩形）+ GList（2 个图标 item）+ Text + 组件关系。
+    #[test]
+    fn group_path_bar_matches_official() {
+        let path = "C:/Temp/fgui-baseline2/ui_dist/Builder_fui.bytes";
+        let Ok(bytes) = std::fs::read(path) else {
+            eprintln!("SKIP: 找不到 {path}");
+            return;
+        };
+        let pkg = crate::decode::decode(&bytes).expect("decode Builder");
+        let item = pkg
+            .items
+            .iter()
+            .find(|it| it.name.as_deref() == Some("GroupPathBar"))
+            .expect("GroupPathBar");
+        let def = ComponentDef {
+            width: 102,
+            height: 26,
+            opaque: true,
+            version: pkg.version,
+            children: vec![
+                ChildDef {
+                    obj_type: 3,
+                    id: "n54".into(),
+                    name: "n54".into(),
+                    width: 102,
+                    height: 26,
+                    relations: vec![RelationDef { target: None, rtype: 14, use_percent: false }],
+                    kind: ChildKind::Graph {
+                        graph_type: 1,
+                        line_size: 1,
+                        line_color: parse_color_argb("#9e66ccff"),
+                        fill_color: parse_color_argb("#9e003366"),
+                        corner: Some([5.0; 4]),
+                        points: Vec::new(),
+                        sides: 3,
+                        start_angle: 0.0,
+                        distances: Vec::new(),
+                    },
+                    ..Default::default()
+                },
+                ChildDef {
+                    obj_type: 10,
+                    id: "n51".into(),
+                    name: "list".into(),
+                    x: 44,
+                    width: 55,
+                    height: 24,
+                    block4: true,
+                    is_list_like: true,
+                    list: Some(ListDef {
+                        layout: 1,
+                        overflow: 1,
+                        auto_resize_item: true,
+                        scroll_item_to_view_on_click: true,
+                        default_item: Some("ui://nk9ejx23dp9p97".into()),
+                        items: vec![
+                            ListItemDef { icon: Some("ui://2pshu6oiau3n1h".into()), ..Default::default() },
+                            ListItemDef { icon: Some("ui://2pshu6oiau3n1h".into()), ..Default::default() },
+                        ],
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+                ChildDef {
+                    obj_type: 6,
+                    id: "n56".into(),
+                    name: "n56".into(),
+                    x: 5,
+                    y: 4,
+                    width: 41,
+                    height: 18,
+                    kind: ChildKind::Text {
+                        font: None,
+                        font_size: 12,
+                        color: [0xbd, 0xbd, 0xbd, 0xff],
+                        align: 0,
+                        valign: 0,
+                        leading: 3,
+                        letter_spacing: 0,
+                        ubb: false,
+                        auto_size: 1,
+                        underline: false,
+                        italic: false,
+                        bold: false,
+                        single_line: false,
+                        stroke: None,
+                        shadow: None,
+                        strikethrough: false,
+                        face_dilate: 0.0,
+                        outline_softness: 0.0,
+                        underlay_softness: 0.0,
+                        text: Some("组导航".into()),
+                    },
+                    ..Default::default()
+                },
+            ],
+            relations: vec![RelationDef { target: Some("n51".into()), rtype: 19, use_percent: false }],
+            ..Default::default()
+        };
+        let out = encode_component_pre(&def, &pkg.strings);
+        if out != item.raw_data {
+            let n = out.len().min(item.raw_data.len());
+            let first = (0..n).find(|&i| out[i] != item.raw_data[i]);
+            let hex = |b: &[u8]| b.iter().map(|x| format!("{x:02x}")).collect::<Vec<_>>().join(" ");
+            panic!(
+                "rawData 不一致 len ours={} official={} first_diff={:?}\nours: {}\noff : {}",
+                out.len(),
+                item.raw_data.len(),
+                first,
+                hex(&out[..n.min(120)]),
+                hex(&item.raw_data[..n.min(120)])
             );
         }
     }

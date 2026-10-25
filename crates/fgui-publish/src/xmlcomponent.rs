@@ -90,6 +90,12 @@ fn parse_child(e: &Element, ids: &[String]) -> Option<ChildDef> {
     if let Some(g) = attr(e, "group").filter(|s| !s.is_empty()) {
         c.group_index = ids.iter().position(|id| id == g).map(|i| i as i16).unwrap_or(-1);
     }
+    if let Some(r) = quad_i32(attr(e, "restrictSize")) {
+        c.min_width = r[0];
+        c.max_width = r[1];
+        c.min_height = r[2];
+        c.max_height = r[3];
+    }
     if let Some(p) = pair_f32(attr(e, "pivot")) {
         c.pivot_x = p.0;
         c.pivot_y = p.1;
@@ -259,9 +265,9 @@ fn parse_graph(e: &Element) -> ChildKind {
             "regular" => 4,
             _ => 1,
         },
-        line_size: int_attr(e, "lineSize", 1),
-        line_color: parse_color_argb(attr(e, "lineColor").unwrap_or("#000000ff")),
-        fill_color: parse_color_argb(attr(e, "fillColor").unwrap_or("#ffffffff")),
+        line_size: int_attr(e, "lineSize", if attr(e, "type") == Some("eclipse") { 2 } else { 1 }),
+        line_color: parse_color_argb(attr(e, "lineColor").unwrap_or("#000000")),
+        fill_color: parse_color_argb(attr(e, "fillColor").unwrap_or("#ffffff")),
         corner,
         points: Vec::new(),
         sides: int_attr(e, "sides", 3) as i16,
@@ -510,8 +516,8 @@ fn relation_code(name: &str) -> Option<u8> {
         "bottom-top" => 11,
         "bottom-middle" => 12,
         "bottom-bottom" => 13,
-        "width-width" => 14,
-        "height-height" => 15,
+        "width" | "width-width" => 14,
+        "height" | "height-height" => 15,
         "leftext-left" => 16,
         "leftext-right" => 17,
         "rightext-left" => 18,

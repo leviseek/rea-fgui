@@ -314,6 +314,12 @@ block7 滚动面板（仅 overflow==2）
 > rawData 差异降到 **29/164**。剩余集中在：文本输入后的布尔默认、graph 默认 lineColor
 > 的 8 位颜色歧义（`#000000ff` 是 ARGB 还是 RGBA）、颜色字节序（ColorSBBox）、以及
 > Button_light/ScrollBar/ColorPickerDialog 的 13–15 字节缺失（疑似未解析的子类型）。
+>
+> **再续（同日）**：默认 graph 颜色改为 6 位（`#000000`/`#ffffff` → 不透明黑/白）、
+> 子节点 `restrictSize`、旧式 sidePair 别名（`width`/`height` → 14/15）、`type="eclipse"`
+> 的默认 lineSize=2 已补；差异降到 **21/164**。剩余：文本输入后的单字节布尔（ResourceInput
+> 等）、graph 的双 i32 字段顺序（SliderArrow/ColorSBBox）、ScrollBar 多 1 字节、以及
+> PopupMenu/ButtonWithIcon 类扩展实例、ColorPickerDialog 13 字节（待定位子类型）。
 
 | 函数 | 行 |
 |---|---|

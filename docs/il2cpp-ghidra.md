@@ -88,11 +88,52 @@ Ghidra 的字符串/函数搜索证实：DLL 里没有 `FGUI` / `publish` / `Pac
 - `WriteInt`：4 次 `sar 0x18/0x10/0x8/0` 后逐字节写，确认**大端**；
 - `WriteCount`：先用 `WriteShort` 写占位、再回填（对应 JS 的 `WriteCount` + `WriteSegmentPos`）。
 
-## 5. 下一步
+## 5. 官方 rawData 写入器（已对上）
 
-1. 常驻 REA MCP 会话（Ghidra，12G/1h）已对 `EncodeBinary` / `EncodeObject` / `WriteResourceItem` /
-   `FPackageItem.Serialize` 发起 `procedure_pseudo_code`（后台，预计 ~35 分钟）；
-2. 把伪代码逐字段对照 `docs/publish-write.md` §6.1 与在线编辑器 JS 的 `encodeComponent`，
-   确认/修正 `rawdata.rs` 的块布局、字符串表顺序、`writeSEx` 的 noCache 语义；
+调用关系（capstone 反汇编 + 映射表）：
+
+```
+EncodeBinary (0x180560be0)        # 包级：容器 + 资源遍历
+  └─ WriteResourceItem (0x180573840)
+       ├─ AddComponent (0x1805586f0)   # 组件 rawData（8 块）
+       ├─ AddMovieClip (0x18055a7b0)
+       └─ AddFont (0x18055a0c0)
+AddComponent
+  ├─ EncodeController (0x180562f50)
+  ├─ EncodeObject (0x180565d70)      # 显示列表逐个对象
+  ├─ EncodeRelations (0x18056a3e0)
+  ├─ EncodeTransition (0x18056c4d0)
+  ├─ EncodeScrollPane (0x18056aa50)
+  └─ AddAllBranches / MergeBranch / AddToAtlas
+```
+
+`AddComponent` 开头的指令序列（与 JS `encodeComponent` / `rawdata.rs` **逐条对上**）：
+
+```asm
+WriteByte(8)            ; 块数
+WriteBoolean(0)         ; useShortOffsets = false
+8 × WriteInt(0)         ; 8 个 u32 块偏移占位
+block0 = 当前 pos (34)  ; set_position(2) + WriteInt(34)
+...组件头: WriteInt(w), WriteInt(h), Boolean(restrict)+4×Int,
+   Boolean(pivot)+2×Float+Boolean, Boolean(margin)+4×Int, WriteByte(overflow)
+block1 = 47             ; 控制器数占位 + EncodeController 循环 + 回填
+block2 = 49             ; 显示列表数占位 + EncodeObject 循环 + 回填
+block3 = ...            ; EncodeRelations
+block4 = ...            ; customData(0xfffe) / opaque / mask / hitTest / 两个 stage 音效
+block5 = ...            ; EncodeTransition
+block6 = ...            ; 扩展定义（0x21 起头的枚举/子块）
+block7 = ...            ; EncodeScrollPane（仅 overflow==scroll）
+```
+
+结论：官方对 Basic/Builder 用的是 **u32 块偏移**（头部第二字节 0）；官方的 `AddComponent`
+与 `rawdata.rs` 的块顺序、偏移基准（相对 buffer 起点）一致；`WriteResourceItem` 负责按资源
+类型分派（component / movieclip / font），包级容器由 `EncodeBinary` 写。
+
+## 6. 下一步
+
+1. ~~常驻 Ghidra 反编译~~ 已完成：`EncodeBinary` / `EncodeObject` / `WriteResourceItem` /
+   `FPackageItem.Serialize` / 4 个 BytesWriter 方法已出伪代码（`C:/Temp/pseudo/`）；
+2. 逐字段对照 `EncodeObject` 与 JS 的 `_writeChildSpecific` / `_writeChildAfterAdd`（对象类型 switch、
+   gear/relation/自定义属性/`EncodeColor`/`EncodeAlign`/`EncodeLoaderFill`），有差异再补 `rawdata.rs`；
 3. 用同一张表核对**图集装箱/PNG**（`AddToAtlas` / `CreateBins` / `PackSinglePage` / `CreateBin` /
    `CreateOutput`；编辑器自带 `pngquant`）与分支处理（`AddAllBranches` / `MergeBranch`）。

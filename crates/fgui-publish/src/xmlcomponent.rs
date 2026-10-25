@@ -446,7 +446,7 @@ fn parse_transition(e: &Element) -> TransitionDef {
             tween,
             duration: int_attr(it, "duration", 0),
             ease: ease_code(attr(it, "ease")),
-            repeat: int_attr(it, "repeat", 1),
+            repeat: int_attr(it, "repeat", 0),
             yoyo: bool_attr(it, "yoyo", false),
             end_label: attr(it, "endLabel").map(str::to_string),
             start_value: start,

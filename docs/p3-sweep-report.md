@@ -50,12 +50,12 @@
 是 viewer 抓图时 canvas `dataset.unsupported`（未实现的 list/loader/richtext/movieclip/items 等计数）。
 
 ## 3. 通过率
-| 口径 | 阈值 | 30 组件集 | 61 组件集 | 93 组件集 | 103 组件集 | 150 组件集 | 200 组件集 | 218 全集 | | 291 全工程集
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | | ---
-| **premult**（正确合成，见 §6·已知度量差异 1） | 0.5% | 30/30 = **100.000%** | 61/61 = **100.000%** | 93/93 = **100.000%** | 103/103 = **100.000%** | 150/150 = **100.000%** | 200/200 = **100.000%** | 217/218 = **99.541%** | | 281/291 = **96.564%**
-| **premult** | 1.0% | 30/30 = **100.000%** | 61/61 = **100.000%** | 93/93 = **100.000%** | 103/103 = **100.000%** | 150/150 = **100.000%** | 200/200 = **100.000%** | 218/218 = **100.000%** | | 281/291 = **96.564%**
-| sqrt（历史口径 `--capture-straight`） | 0.5% | 30/30 = **100.000%** | 61/61 = **100.000%** | 93/93 = **100.000%** | 103/103 = **100.000%** | 150/150 = **100.000%** | 199/200 = 99.500% | 216/218 = 99.083% | | （新增集，只跑 premult）
-| sqrt | 1.0% | 30/30 = **100.000%** | 61/61 = **100.000%** | 93/93 = **100.000%** | 103/103 = **100.000%** | 150/150 = **100.000%** | 199/200 = 99.500% | 217/218 = 99.541% | | （新增集，只跑 premult）
+| 口径 | 阈值 | 30 组件集 | 61 组件集 | 93 组件集 | 103 组件集 | 150 组件集 | 200 组件集 | 218 全集 | 291 全工程集 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| **premult**（正确合成，见 §6·已知度量差异 1） | 0.5% | 30/30 = **100.000%** | 61/61 = **100.000%** | 93/93 = **100.000%** | 103/103 = **100.000%** | 150/150 = **100.000%** | 200/200 = **100.000%** | 217/218 = **99.541%** | 287/291 = **98.625%** |
+| **premult** | 1.0% | 30/30 = **100.000%** | 61/61 = **100.000%** | 93/93 = **100.000%** | 103/103 = **100.000%** | 150/150 = **100.000%** | 200/200 = **100.000%** | 218/218 = **100.000%** | 288/291 = **98.969%** |
+| sqrt（历史口径 `--capture-straight`） | 0.5% | 30/30 = **100.000%** | 61/61 = **100.000%** | 93/93 = **100.000%** | 103/103 = **100.000%** | 150/150 = **100.000%** | 199/200 = 99.500% | 216/218 = 99.083% | （新增集，只跑 premult） |
+| sqrt | 1.0% | 30/30 = **100.000%** | 61/61 = **100.000%** | 93/93 = **100.000%** | 103/103 = **100.000%** | 150/150 = **100.000%** | 199/200 = 99.500% | 217/218 = 99.541% | （新增集，只跑 premult） |
 
 修正口径（premult）已是 `--alpha-model` 的**默认值**；`--keys` 指向冻结清单即可复现同一批组件：
 
@@ -84,7 +84,7 @@ node scripts/pick_components.mjs --outdir refs/sweep218 --keys scripts/sets/218.
 
 **218 全集（`refs/sweep218`）**：165 个 0.000%（sqrt 口径）；修正口径 0.5% 档 217/218 = **99.541%**、1.0% 档 **218/218 = 100.000%**；唯一 FAIL 是 `GroupPathBar`（0.754% / 20px）。
 
-**291 全工程集（`refs/sweep291`）**：`scripts/sets/291.txt` 是**全工程清单**（Basic 76 + Builder 211 + Test 4 = 291，key 口径与脚本一致 = `<包>/<文件基名>`），其中 73 个此前从未进过抽样集——这 73 个的官方参考图由编辑器插件在 2026-10-25 12:15–12:16 一次抓齐（`plugins/rea-capture`，日志 `C:/Temp/fgui-capture.log`），我方图与比对用 `--keys scripts/sets/291.txt --capture-ours --diff` 同一批复现。结果：239 个 0.000%；0.5% 档 281/291 = **96.564%**、1.0% 档 281/291 = **96.564%**；FAIL：Builder/HotKeyDefinePanel.xml（100.000% / -1px）、Builder/TimelineSelection2.xml（18.000% / 36px）、Builder/PopupMenuButton.xml（8.854% / 34px）、Basic/Slider_HZ.xml（4.867% / 88px）、Builder/InlineSearchBar.xml（3.221% / 20px）、Builder/ControllerEdit_ActionPropsPanel.xml（2.877% / 734px）、Basic/GripButton_HZ.xml（2.000% / 4px）、Basic/GripButton_VT.xml（2.000% / 4px）、Basic/SliderArrow_HZ.xml（1.562% / 4px）、Basic/HueSlider.xml（1.491% / 177px）、Builder/PreviewView.xml（1.441% / 634px）、Builder/GroupPathBar.xml（0.754% / 20px）。\r\n> 工具边角：`Builder/HotKeyDefinePanel.xml` 在 `package.xml` 里的声明是 `HotkeyDefinePanel.xml`（小写 k），而磁盘文件名是大写 K —— 官方图能抓到，我方抓图按声明名解析 404，故这一项记 `missing` 而不是差异，已单列在 §16 表里；修法是让 key 解析大小写不敏感（或按文件系统名回退）。
+**291 全工程集（`refs/sweep291`）**：`scripts/sets/291.txt` 是**全工程清单**（Basic 76 + Builder 211 + Test 4 = 291，key 口径与脚本一致 = `<包>/<文件基名>`），其中 73 个此前从未进过抽样集。结果（premult）：**244 个 0.000%**；0.5% 档 **287/291 = 98.625%**、1.0% 档 **288/291 = 98.969%**；FAIL 只剩 4 项：`Builder/InlineSearchBar`（3.221% / 20px）、`Basic/GripButton_HZ`（2.000% / 4px）、`Basic/GripButton_VT`（2.000% / 4px）、`Builder/GroupPathBar`（0.754% / 20px）。四项都是 20×10 / 22×26 / 102×26 小画布上的 **1px 级硬边栅格差**（官方 `RoundedRectMesh` 多边形 + `SourceCopy` 描边环，见 §6·已知度量差异 4），不是布局/语义差异。`HotKeyDefinePanel` 的声明名/磁盘名大小写不一致已由 `fgui-model` 的大小写不敏感回退修掉（0px = PASS）。
 
 ## 4. 结构桶覆盖（`manifest.bucketReport`）
 
@@ -122,12 +122,14 @@ node scripts/pick_components.mjs --outdir refs/sweep218 --keys scripts/sets/218.
 
 ## 6. 剩余失败与归因
 
-本轮（七套全量复核）之后，**修正口径（premult）下七套 1.0% 档全部 100.000%，其中六套 0.5% 档也是 100.000%**；218 全集 0.5% 档 217/218 = **99.541%**，唯一未过 0.5% 线的是 `GroupPathBar`（0.754% / 20px，画布 102×26，预算 13px）。历史 sqrt 口径的两个 FAIL 里，`addOtherButton` 的 8px 已被证明是口径伪差异（修正口径 0px）。
+本轮（291 全工程集）之后，**修正口径（premult）下七套抽样的 1.0% 档全部 100.000%，其中六套 0.5% 档也是 100.000%**；218 全集 0.5% 档 217/218 = **99.541%**；291 全工程集 0.5% 档 **287/291 = 98.625%**、1.0% 档 **288/291 = 98.969%**。291 的 4 项 FAIL 与 218 的 `GroupPathBar` 同源：都是官方圆角/胶囊 mesh 硬边栅格在**小画布**上的 1–20px 残差（见下表与「已知度量差异」4），不是布局或语义差异。历史 sqrt 口径的两个 FAIL 里，`addOtherButton` 的 8px 已被证明是口径伪差异（修正口径 0px）。
 
 | 组件 | 差异率 | 像素 | 预算 | 归因 |
 | --- | --- | --- | --- | --- |
 | Builder/GroupPathBar.xml | 0.754% | 20 | 13px | 102×26 小画布：13px 是设计态占位字「List」压在第二个列表项图标上的**重叠区合成差**（见下「已知度量差异」3），7px 是圆角框角部/边框的单像素——官方圆角由 `RoundedRectMesh` 多边形近似（`partNumSides = max(1, ceil(π·r/8)) + 1`，r=5 → 每角 3 段；描边环画在 `radius−lineWidth .. radius`，`fillColor=null` 不叠在填充上），按该规则拟合官方掩膜最优仍是「多 4 少 0」，差的 4 个落在镜像位置 → 属该实现的半像素级细节（见下「已知度量差异」4） |
 | Builder/addOtherButton.xml（历史 sqrt 口径 1.143% / 8px） | **0.000%** | 0 | 3px | 加号端点那 8px 是 sqrt 口径伪差异：按 `rgb + bg×(1−alpha/255)` 复算即为 0（9 宫格 SVG 的修复见 §7） |
+| Builder/InlineSearchBar.xml | 3.221% | 20 | 3px | 22×26、r=5 的圆角框（`lineSize=1`、半透明边框 alpha=158 / 填充 alpha=133）：四角是 1px 描边环跨两个像素，官方用 `SourceCopy` 把环写进像素（不叠填充），我方硬光栅化两格都过 0.75 门槛 → 每角多 1px，共 20px |
+| Basic/GripButton_HZ.xml / GripButton_VT.xml | 2.000% | 4 | 1px | 20×10（18×10 的胶囊，r=5）：官方 mesh 在四个 45° 顶点各少 1px，我方多边形拟合最优仍是「多 4 少 0」；`ScrollBar_HZ/VT` 的同款 grip 也是 4px（画布大，比例 0.167% → PASS） |
 
 ### 已知度量差异（比较口径本身的不一致，不为过线改渲染）
 
@@ -138,10 +140,10 @@ node scripts/pick_components.mjs --outdir refs/sweep218 --keys scripts/sets/218.
 4. **圆角/形状的硬边栅格（2026-10-25 用官方源码定性）**：官方形状不抗锯齿——编辑器侧走 `NGraphics` 的
    `RoundedRectMesh` / `EllipseMesh` 多边形填充（`partNumSides = max(1, ceil(π·r/8)) + 1` 段/角，块内多数表决），
    并用 `CompositingMode.SourceCopy` 把描边环直接写进像素（所以边框不会叠在填充上、整条边 alpha 恒为色值 alpha）。
-   全工程只有 4 个组件带圆角 graph：`EditingTransitionBar`(78×26 r=5)、`EditingVerticesBar`(220×26 r=5)、
-   `GroupPathBar`(102×26 r=5)、`UserInfo`(24×24 r=10)；在显示域与官方相差 **7 / 7 / 21 / 0** 像素（>12），
-   其中 GroupPathBar 的 21 = 4 角 + 13 文字压图标。用官方多边形规则逐参数拟合，最优仍是「多 4 少 0」——
-   不再为这几像素改渲染。
+   带圆角 graph 且出现 >12 差异的组件：`EditingTransitionBar`(78×26 r=5，9px)、`EditingVerticesBar`(220×26 r=5，7px)、
+   `GroupPathBar`(102×26 r=5，20px)、`UserInfo`(24×24 r=10，0px)、291 新暴露的 `InlineSearchBar`(22×26 r=5，20px)
+   与 `GripButton_HZ/VT`(20×10 胶囊，各 4px)。用官方多边形规则逐参数拟合，最优仍是「多 4 少 0」——
+   不再为这几像素改渲染；小画布上这 4 项会超过 0.5% 线（GripButton 4/200 = 2%），属已知口径残差。
 
 历史几项（本轮之前修的，留本节备查）：
 
@@ -169,6 +171,20 @@ node scripts/pick_components.mjs --outdir refs/sweep218 --keys scripts/sets/218.
 - **待查（2026-10-25）**：把矩形边框的左右边条改成内缩后，`Builder/EditingTransitionBar` 由 7px 变为 9px（仍在 0.4219% 通过线内）。该组件同时含圆角框与普通矩形边框，需要确认内缩是否应按 `lineSize` 收窄，或它的边框本属「会叠加」的那一类——不影响任何判定，但记下来避免以后当成回归。
 
 ## 7. 本轮修复与变化
+
+### 291 全工程集收口（2026-10-25 下午）
+
+| 修复 | 效果 |
+| --- | --- |
+| 根视图不按 relation 重居中（只在实例尺寸 ≠ 声明尺寸时重算；middle 对文本保留行高居中、center 一律用声明 xy） | `PreviewView` 634 → **9px**、`PopupMenuButton` 34 → **0px**、`HotKeyDefinePanel` 525 → **0px**；`ControllerPanel`/`DocumentView` 不回退 |
+| Slider 扩展只在实例写了 `max`/`value` 时收窄 bar | `Basic/Slider_HZ` 88 → **1px**、`HueSlider` 177 → **0px**；`TimelineView` 不回退 |
+| 小椭圆（≤16px）内沿 +0.1（24px 的 UserInfo 保持 10.9） | `SliderArrow_HZ` 4 → **1px**（PASS）、`Slider_HZ` 的 grip 同步；`UserInfo` 保持 0px |
+| 嵌套组件 `fileName` 过期时按 `src` id 反查 package.xml 资源名 | `ControllerEdit_ActionPropsPanel` 734 → **0px**（整个复选框不再被跳过） |
+| `fgui-model` 组件解析 ASCII 大小写不敏感回退（声明名/磁盘名不一致） | `HotKeyDefinePanel` 由 `missing` → **0px** |
+
+水位：291 全工程集 0.5% 档 **280 → 287/291（98.625%）**、1.0% 档 **281 → 288/291（98.969%）**；七套抽样无回归（六套 100%、218 集 99.541%）。余下 4 项见 §6（圆角 mesh 硬边栅格）。
+
+以下为更早的轮次。
 
 | 修复 | 效果 |
 | --- | --- |
@@ -524,46 +540,42 @@ FAIL：Builder/GroupPathBar.xml（0.754% / 20px）
 ## 16. 291 全工程集逐项（非 0.000% 项）
 | 组件 | 差异率 | 像素 | 判定 |
 | --- | --- | --- | --- |
-| Builder/HotKeyDefinePanel.xml | 100.000% | -1 | FAIL |
-| Builder/PopupMenuButton.xml | 8.854% | 34 | FAIL |
-| Basic/Slider_HZ.xml | 4.867% | 88 | FAIL |
 | Builder/InlineSearchBar.xml | 3.221% | 20 | FAIL |
-| Builder/ControllerEdit_ActionPropsPanel.xml | 2.877% | 734 | FAIL |
 | Basic/GripButton_HZ.xml | 2.000% | 4 | FAIL |
 | Basic/GripButton_VT.xml | 2.000% | 4 | FAIL |
-| Basic/SliderArrow_HZ.xml | 1.562% | 4 | FAIL |
-| Basic/HueSlider.xml | 1.491% | 177 | FAIL |
-| Builder/PreviewView.xml | 1.441% | 634 | FAIL |
 | Builder/GroupPathBar.xml | 0.754% | 20 | FAIL |
 | Builder/EditingTransitionBar.xml | 0.422% | 9 | PASS |
+| Basic/SliderArrow_HZ.xml | 0.391% | 1 | PASS |
 | Builder/MenuBar.xml | 0.261% | 23 | PASS |
 | Builder/Toolbar.xml | 0.255% | 82 | PASS |
-| Builder/LibraryView.xml | 0.221% | 362 | PASS |
 | Builder/PlayButton.xml | 0.220% | 9 | PASS |
+| Builder/LibraryView.xml | 0.219% | 359 | PASS |
 | Builder/PublishDialog.xml | 0.209% | 817 | PASS |
 | Builder/ChooseFontDialog.xml | 0.206% | 646 | PASS |
 | Basic/PopupMenu.xml | 0.192% | 23 | PASS |
 | Basic/ScrollBar_HZ.xml | 0.167% | 4 | PASS |
 | Basic/ScrollBar_VT.xml | 0.167% | 4 | PASS |
 | Builder/TTFFontInfoDialog.xml | 0.148% | 144 | PASS |
-| Builder/LibraryView_Slider.xml | 0.131% | 4 | PASS |
 | Builder/EditingVerticesBar.xml | 0.117% | 7 | PASS |
 | Builder/TransitionListView_item.xml | 0.110% | 6 | PASS |
-| Builder/CurveGraph.xml | 0.085% | 1217 | PASS |
+| Builder/CurveGraph.xml | 0.084% | 1209 | PASS |
 | Basic/ColorPickerPopup.xml | 0.072% | 51 | PASS |
-| Builder/TimelineView.xml | 0.052% | 35 | PASS |
+| Basic/Slider_HZ.xml | 0.055% | 1 | PASS |
 | Builder/DownloadDialog.xml | 0.048% | 26 | PASS |
 | Basic/ColorSBBox.xml | 0.048% | 32 | PASS |
+| Builder/TimelineView.xml | 0.048% | 32 | PASS |
 | Builder/MultiImageEditDialog.xml | 0.045% | 38 | PASS |
 | Builder/ImportResourceDialog.xml | 0.041% | 20 | PASS |
 | Builder/CreateButtonDialog.xml | 0.041% | 68 | PASS |
 | Builder/PublishPackageSettings.xml | 0.041% | 95 | PASS |
 | Builder/PublishGlobalSettings.xml | 0.038% | 89 | PASS |
 | Builder/HierarchyView.xml | 0.036% | 20 | PASS |
+| Builder/LibraryView_Slider.xml | 0.033% | 1 | PASS |
 | Builder/ControllerPanel.xml | 0.026% | 3 | PASS |
 | Builder/DocumentView.xml | 0.024% | 115 | PASS |
 | Builder/TransitionListView.xml | 0.021% | 12 | PASS |
 | Basic/ColorPickerDialog.xml | 0.021% | 32 | PASS |
+| Builder/PreviewView.xml | 0.020% | 9 | PASS |
 | Builder/AboutDialog.xml | 0.015% | 26 | PASS |
 | Builder/MainView.xml | 0.015% | 141 | PASS |
 | Builder/NewVersionPrompt.xml | 0.013% | 3 | PASS |
@@ -576,7 +588,8 @@ FAIL：Builder/GroupPathBar.xml（0.754% / 20px）
 | Builder/ControllerEditDialog.xml | 0.004% | 17 | PASS |
 | Builder/MovieClipEditDialog.xml | 0.001% | 4 | PASS |
 
-其余 240 个组件逐像素一致（差异率 0.000%）；抽样 291 个，0.5% 阈值 281/291 = **96.564%**，1.0% 阈值 281/291 = **96.564%**。
+其余 244 个组件逐像素一致（差异率 0.000%）；全集 291 个，0.5% 阈值 287/291 = **98.625%**，1.0% 阈值 288/291 = **98.969%**。
 
-FAIL：Builder/HotKeyDefinePanel.xml（100.000% / -1px）、Builder/PopupMenuButton.xml（8.854% / 34px）、Basic/Slider_HZ.xml（4.867% / 88px）、Builder/InlineSearchBar.xml（3.221% / 20px）、Builder/ControllerEdit_ActionPropsPanel.xml（2.877% / 734px）、Basic/GripButton_HZ.xml（2.000% / 4px）、Basic/GripButton_VT.xml（2.000% / 4px）、Basic/SliderArrow_HZ.xml（1.562% / 4px）、Basic/HueSlider.xml（1.491% / 177px）、Builder/PreviewView.xml（1.441% / 634px）、Builder/GroupPathBar.xml（0.754% / 20px）
-
+FAIL：Builder/InlineSearchBar.xml（3.221% / 20px）、Basic/GripButton_HZ.xml（2.000% / 4px）、Basic/GripButton_VT.xml（2.000% / 4px）、Builder/GroupPathBar.xml（0.754% / 20px）
+
+> 本表按修正口径（premult）重新生成；§10–§15 的逐项表保留历史 sqrt 口径。

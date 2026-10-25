@@ -1,20 +1,20 @@
 {
-  "generatedAt": "2026-10-25T07:02:33.425Z",
+  "generatedAt": "2026-10-25T07:12:37.367Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\200.txt",
   "fingerprint": {
     "git": {
-      "rev": "af0ac74ff28d825a345aea603baf42e0df6f79a0",
+      "rev": "d729f28ae0a7afedbf11cdd37ec625896cdc2266",
       "dirty": true,
-      "subject": "fix: 矩形边框角部只合成一次，291 全集 0.5% 档 280/291"
+      "subject": "test: 291 全集与七套抽样按新构建重测"
     },
     "dist": {
-      "hash": "f43fb023a6d610b3",
+      "hash": "cec1bd402bcf113e",
       "files": 30,
       "bytes": 1040886,
-      "builtAt": "2026-10-25T06:57:53.847Z"
+      "builtAt": "2026-10-25T07:07:06.784Z"
     }
   },
   "guideOk": true,

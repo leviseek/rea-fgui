@@ -434,6 +434,7 @@ pub enum ChildKind {
         face_dilate: f32,
         outline_softness: f32,
         underlay_softness: f32,
+        vars: bool,
         text: Option<String>,
     },
     Graph {
@@ -801,7 +802,7 @@ fn write_child_specific(buf: &mut WriteBuffer, child: &ChildDef, version: i32) {
         ChildKind::Text {
             font, font_size, color, align, valign, leading, letter_spacing, ubb, auto_size,
             underline, italic, bold, single_line, stroke, shadow, strikethrough, face_dilate,
-            outline_softness, underlay_softness, ..
+            outline_softness, underlay_softness, vars, ..
         } => {
             buf.write_s(font.as_deref());
             buf.write_i16(*font_size);
@@ -827,7 +828,7 @@ fn write_child_specific(buf: &mut WriteBuffer, child: &ChildDef, version: i32) {
                 buf.write_f32(*dx);
                 buf.write_f32(*dy);
             }
-            buf.write_bool(false);
+            buf.write_bool(*vars);
             if version >= 3 {
                 buf.write_bool(*strikethrough);
                 buf.write_f32(*face_dilate);
@@ -1907,6 +1908,7 @@ mod link_button_tests {
                     face_dilate: 0.0,
                     outline_softness: 0.0,
                     underlay_softness: 0.0,
+                        vars: false,
                     text: Some("链接内容".into()),
                 },
                 ..Default::default()
@@ -2044,6 +2046,7 @@ mod button_tests {
                         face_dilate: 0.0,
                         outline_softness: 0.0,
                         underlay_softness: 0.0,
+                        vars: false,
                         // 官方基线里这个 Button 的文本是 null（XML 现为「确定」，发布产物较旧）
                         text: None,
                     },
@@ -2385,6 +2388,7 @@ mod graph_tests {
                         face_dilate: 0.0,
                         outline_softness: 0.0,
                         underlay_softness: 0.0,
+                        vars: false,
                         text: Some("组导航".into()),
                     },
                     ..Default::default()

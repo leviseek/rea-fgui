@@ -428,6 +428,11 @@ block7 滚动面板（仅 overflow==2）
 > rawData 差异 **34 → 32**。
 
 >
+> **文本 v7 的 `vars` 标志（同日）**：文本 specific 里那个「恒 false」的布尔在 v7 是
+> **`vars`**（`vars="true"` 的动态文本，如 `{count=4}个结果`）。解析并写出后，Builder
+> rawData 差异 **32 → 26**（一次修掉 6 个带动态文本的组件）。
+
+>
 > **实例 controller 解析已落地（同日）**：`resolve_instance_controllers` 扫 `assets/*/package.xml`
 > 建包 id→目录映射，按子元素 `fileName` 读子组件 XML 的 `<controller>` 顺序，把实例 controller
 > 索引写成 `#N`（writer 直接用）；ComboBox 实例补 `selectionController`（引用**父组件**控制器，

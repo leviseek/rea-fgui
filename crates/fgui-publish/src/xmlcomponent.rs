@@ -263,6 +263,7 @@ fn parse_text(e: &Element) -> ChildKind {
         face_dilate: float_attr(e, "faceDilate", 0.0),
         outline_softness: float_attr(e, "outlineSoftness", 0.0),
         underlay_softness: float_attr(e, "underlaySoftness", 0.0),
+        vars: bool_attr(e, "vars", false),
         text: if bool_attr(e, "autoClearText", false) {
             None
         } else {

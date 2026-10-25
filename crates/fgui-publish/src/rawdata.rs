@@ -1590,6 +1590,10 @@ fn write_transitions(buf: &mut WriteBuffer, def: &ComponentDef) {
                 write_transition_value(buf, item.action_type, item.start_value.as_deref());
                 ib3 = (buf.pos() - index_pos) as u16;
                 write_transition_value(buf, item.action_type, item.end_value.as_deref());
+                if buf.strict_order || true {
+                    // 官方 version>=2 对 tween item 总是写路径数据（无路径时 i32 0）
+                    buf.write_i32(0);
+                }
             } else {
                 ib1 = 0;
                 ib2 = (buf.pos() - index_pos) as u16;

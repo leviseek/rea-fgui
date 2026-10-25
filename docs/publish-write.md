@@ -409,6 +409,10 @@ block7 滚动面板（仅 overflow==2）
 > 4. 结果缓存（按 fileName），写入 `ExtensionInstanceDef` 的 `controller_index`，writer 优先用它，
 >    解析不到再回退父组件/-1。ProjectSettings_adaptation 的 IconButton 实例应得到 0。
 > 另：`downEffect="scale"` 官方码值 **2**；RefreshButton 的 +4 字节与单字节布尔待查。
+>
+> **downEffect 与过渡路径已修（同日）**：`scale`=2（light 暂定 3）；过渡 tween item 在
+> endValue 之后还要写 **路径数据**（无路径时 i32 0，version≥2），修掉 RefreshButton/MainView
+> 等长度差。Builder rawData 差异 **36 → 34**。
 
 >
 > **实例 controller 解析已落地（同日）**：`resolve_instance_controllers` 扫 `assets/*/package.xml`

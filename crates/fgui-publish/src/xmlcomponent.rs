@@ -651,7 +651,8 @@ fn extension_from_name(name: &str, e: &Element) -> Option<ExtensionDef> {
             volume: float_attr(e, "soundVolume", 1.0),
             down_effect: match attr(e, "downEffect").map(|m| m.to_ascii_lowercase()) {
                 Some(m) if m == "dark" => 1,
-                Some(m) if m == "light" => 2,
+                Some(m) if m == "scale" => 2,
+                Some(m) if m == "light" => 3,
                 Some(m) => m.parse().unwrap_or(0),
                 None => 0,
             },

@@ -59,7 +59,7 @@
 | sqrt（历史口径 `--capture-straight`） | 0.5% | 30/30 = **100.000%** | 61/61 = **100.000%** | 93/93 = **100.000%** | 103/103 = **100.000%** | 150/150 = **100.000%** | 199/200 = 99.500% | 216/218 = 99.083% | （新增集，只跑 premult） |
 | sqrt | 1.0% | 30/30 = **100.000%** | 61/61 = **100.000%** | 93/93 = **100.000%** | 103/103 = **100.000%** | 150/150 = **100.000%** | 199/200 = 99.500% | 217/218 = 99.541% | （新增集，只跑 premult） |
 
-`--abs-px N` 是**小画布绝对预算**（默认 0 = 关闭）：PASS = 比例 ≤ 阈值 **或** 差异像素 ≤ N。0.5% 在 20×10 这类画布上只等于 1px，1px 级的硬边栅格差会被放大成 2%；`N=4` 时 GripButton_HZ/VT 的 4px 过线，291 集 **1.0% 档到 290/291 = 99.656%**（达到 99.5% 目标），0.5% 档 **289/291 = 99.313%**——还差 `InlineSearchBar`（20px，见 §6）。七套抽样不受影响（没有 ≤4px 的 FAIL），所以上表的七套数字不变。带预算的结果落 `refs/*/results-abs4.json`，严格口径仍在 `refs/*/results*.json`。
+`--abs-px N` 是**小画布绝对预算**（默认 0 = 关闭）：PASS = 比例 ≤ 阈值 **或** 差异像素 ≤ N。0.5% 在 20×10 这类画布上只等于 1px，1px 级的硬边栅格差会被放大成 2%；`N=4` 时 GripButton_HZ/VT 的 4px 过线，291 集 **1.0% 档到 290/291 = 99.656%**（达到 99.5% 目标），0.5% 档 **289/291 = 99.313%**——还差 `InlineSearchBar`（12px，见 §6）。七套抽样不受影响（没有 ≤4px 的 FAIL），所以上表的七套数字不变。带预算的结果落 `refs/*/results-abs4.json`，严格口径仍在 `refs/*/results*.json`。
 
 修正口径（premult）已是 `--alpha-model` 的**默认值**；`--keys` 指向冻结清单即可复现同一批组件：
 
@@ -88,7 +88,7 @@ node scripts/pick_components.mjs --outdir refs/sweep218 --keys scripts/sets/218.
 
 **218 全集（`refs/sweep218`）**：165 个 0.000%（sqrt 口径）；修正口径 0.5% 档 217/218 = **99.541%**、1.0% 档 **218/218 = 100.000%**；唯一 FAIL 是 `GroupPathBar`（0.754% / 20px）。
 
-**291 全工程集（`refs/sweep291`）**：`scripts/sets/291.txt` 是**全工程清单**（Basic 76 + Builder 211 + Test 4 = 291，key 口径与脚本一致 = `<包>/<文件基名>`），其中 73 个此前从未进过抽样集。结果（premult）：**244 个 0.000%**；0.5% 档 **287/291 = 98.625%**、1.0% 档 **288/291 = 98.969%**；FAIL 只剩 4 项：`Builder/InlineSearchBar`（3.221% / 20px）、`Basic/GripButton_HZ`（2.000% / 4px）、`Basic/GripButton_VT`（2.000% / 4px）、`Builder/GroupPathBar`（0.754% / 20px）。四项都是 20×10 / 22×26 / 102×26 小画布上的 **1px 级硬边栅格差**（官方 `RoundedRectMesh` 多边形 + `SourceCopy` 描边环，见 §6·已知度量差异 4），不是布局/语义差异。`HotKeyDefinePanel` 的声明名/磁盘名大小写不一致已由 `fgui-model` 的大小写不敏感回退修掉（0px = PASS）。
+**291 全工程集（`refs/sweep291`）**：`scripts/sets/291.txt` 是**全工程清单**（Basic 76 + Builder 211 + Test 4 = 291，key 口径与脚本一致 = `<包>/<文件基名>`），其中 73 个此前从未进过抽样集。结果（premult）：**244 个 0.000%**；0.5% 档 **287/291 = 98.625%**、1.0% 档 **288/291 = 98.969%**；FAIL 只剩 4 项：`Builder/InlineSearchBar`（1.932% / 12px）、`Basic/GripButton_HZ`（2.000% / 4px）、`Basic/GripButton_VT`（2.000% / 4px）、`Builder/GroupPathBar`（0.754% / 20px）。四项都是 20×10 / 22×26 / 102×26 小画布上的 **1px 级硬边栅格差**（官方 `RoundedRectMesh` 多边形 + `SourceCopy` 描边环，见 §6·已知度量差异 4），不是布局/语义差异。`HotKeyDefinePanel` 的声明名/磁盘名大小写不一致已由 `fgui-model` 的大小写不敏感回退修掉（0px = PASS）。
 
 ## 4. 结构桶覆盖（`manifest.bucketReport`）
 
@@ -132,7 +132,7 @@ node scripts/pick_components.mjs --outdir refs/sweep218 --keys scripts/sets/218.
 | --- | --- | --- | --- | --- |
 | Builder/GroupPathBar.xml | 0.754% | 20 | 13px | 102×26 小画布：13px 是设计态占位字「List」压在第二个列表项图标上的**重叠区合成差**（见下「已知度量差异」3），7px 是圆角框角部/边框的单像素——官方圆角由 `RoundedRectMesh` 多边形近似（`partNumSides = max(1, ceil(π·r/8)) + 1`，r=5 → 每角 3 段；描边环画在 `radius−lineWidth .. radius`，`fillColor=null` 不叠在填充上），按该规则拟合官方掩膜最优仍是「多 4 少 0」，差的 4 个落在镜像位置 → 属该实现的半像素级细节（见下「已知度量差异」4） |
 | Builder/addOtherButton.xml（历史 sqrt 口径 1.143% / 8px） | **0.000%** | 0 | 3px | 加号端点那 8px 是 sqrt 口径伪差异：按 `rgb + bg×(1−alpha/255)` 复算即为 0（9 宫格 SVG 的修复见 §7） |
-| Builder/InlineSearchBar.xml | 3.221% | 20 | 3px | 22×26、r=5 的圆角框（`lineSize=1`、半透明边框 alpha=158 / 填充 alpha=133）：四角是 1px 描边环跨两个像素，官方用 `SourceCopy` 把环写进像素（不叠填充），我方硬光栅化两格都过 0.75 门槛 → 每角多 1px，共 20px |
+| Builder/InlineSearchBar.xml | 1.932% | 12 | 3px | 22×26、r=5 的圆角框（`lineSize=1`、半透明边框 alpha=158 / 填充 alpha=133）：已按官方 `SourceCopy` 外环模型（填充到 r−lineWidth、环 [r−lineWidth, r]、evenodd 不重叠）重画，20 → 12px；余下 12px 是官方 1 采样扫描线在四个 45° 角上每行只取 1px，我方面积采样取到 2px（每角 3px） |
 | Basic/GripButton_HZ.xml / GripButton_VT.xml | 2.000% | 4 | 1px | 20×10（18×10 的胶囊，r=5）：官方 mesh 在四个 45° 顶点各少 1px，我方多边形拟合最优仍是「多 4 少 0」；`ScrollBar_HZ/VT` 的同款 grip 也是 4px（画布大，比例 0.167% → PASS） |
 
 ### 已知度量差异（比较口径本身的不一致，不为过线改渲染）
@@ -145,7 +145,7 @@ node scripts/pick_components.mjs --outdir refs/sweep218 --keys scripts/sets/218.
    `RoundedRectMesh` / `EllipseMesh` 多边形填充（`partNumSides = max(1, ceil(π·r/8)) + 1` 段/角，块内多数表决），
    并用 `CompositingMode.SourceCopy` 把描边环直接写进像素（所以边框不会叠在填充上、整条边 alpha 恒为色值 alpha）。
    带圆角 graph 且出现 >12 差异的组件：`EditingTransitionBar`(78×26 r=5，9px)、`EditingVerticesBar`(220×26 r=5，7px)、
-   `GroupPathBar`(102×26 r=5，20px)、`UserInfo`(24×24 r=10，0px)、291 新暴露的 `InlineSearchBar`(22×26 r=5，20px)
+   `GroupPathBar`(102×26 r=5，20px)、`UserInfo`(24×24 r=10，0px)、291 新暴露的 `InlineSearchBar`(22×26 r=5，12px，已按外环模型)
    与 `GripButton_HZ/VT`(20×10 胶囊，各 4px)。用官方多边形规则逐参数拟合，最优仍是「多 4 少 0」——
    不再为这几像素改渲染；小画布上这 4 项会超过 0.5% 线（GripButton 4/200 = 2%），属已知口径残差。
 
@@ -185,6 +185,7 @@ node scripts/pick_components.mjs --outdir refs/sweep218 --keys scripts/sets/218.
 | 小椭圆（≤16px）内沿 +0.1（24px 的 UserInfo 保持 10.9） | `SliderArrow_HZ` 4 → **1px**（PASS）、`Slider_HZ` 的 grip 同步；`UserInfo` 保持 0px |
 | 嵌套组件 `fileName` 过期时按 `src` id 反查 package.xml 资源名 | `ControllerEdit_ActionPropsPanel` 734 → **0px**（整个复选框不再被跳过） |
 | `fgui-model` 组件解析 ASCII 大小写不敏感回退（声明名/磁盘名不一致） | `HotKeyDefinePanel` 由 `missing` → **0px** |
+| 圆角边框在 fill/line alpha 不同时改官方 `SourceCopy` **外环**模型（填充到 r−lineWidth、环 [r−lineWidth, r]、evenodd 不重叠） | `InlineSearchBar` 20 → **12px**（3.221% → 1.932%，meanΔ 3.61 → 2.41）、`HierarchyView` 20 → **12px**；其余组件不变 |
 
 水位：291 全工程集 0.5% 档 **280 → 287/291（98.625%）**、1.0% 档 **281 → 288/291（98.969%）**；七套抽样无回归（六套 100%、218 集 99.541%）。余下 4 项见 §6（圆角 mesh 硬边栅格）。
 
@@ -546,9 +547,9 @@ FAIL：Builder/GroupPathBar.xml（0.754% / 20px）
 ## 16. 291 全工程集逐项（非 0.000% 项）
 | 组件 | 差异率 | 像素 | 判定 |
 | --- | --- | --- | --- |
-| Builder/InlineSearchBar.xml | 3.221% | 20 | FAIL |
 | Basic/GripButton_HZ.xml | 2.000% | 4 | FAIL |
 | Basic/GripButton_VT.xml | 2.000% | 4 | FAIL |
+| Builder/InlineSearchBar.xml | 1.932% | 12 | FAIL |
 | Builder/GroupPathBar.xml | 0.754% | 20 | FAIL |
 | Builder/EditingTransitionBar.xml | 0.422% | 9 | PASS |
 | Basic/SliderArrow_HZ.xml | 0.391% | 1 | PASS |
@@ -575,10 +576,10 @@ FAIL：Builder/GroupPathBar.xml（0.754% / 20px）
 | Builder/CreateButtonDialog.xml | 0.041% | 68 | PASS |
 | Builder/PublishPackageSettings.xml | 0.041% | 95 | PASS |
 | Builder/PublishGlobalSettings.xml | 0.038% | 89 | PASS |
-| Builder/HierarchyView.xml | 0.036% | 20 | PASS |
 | Builder/LibraryView_Slider.xml | 0.033% | 1 | PASS |
 | Builder/ControllerPanel.xml | 0.026% | 3 | PASS |
 | Builder/DocumentView.xml | 0.024% | 115 | PASS |
+| Builder/HierarchyView.xml | 0.021% | 12 | PASS |
 | Builder/TransitionListView.xml | 0.021% | 12 | PASS |
 | Basic/ColorPickerDialog.xml | 0.021% | 32 | PASS |
 | Builder/PreviewView.xml | 0.020% | 9 | PASS |
@@ -596,8 +597,8 @@ FAIL：Builder/GroupPathBar.xml（0.754% / 20px）
 
 其余 244 个组件逐像素一致（差异率 0.000%）；全集 291 个，0.5% 阈值 287/291 = **98.625%**，1.0% 阈值 288/291 = **98.969%**。
 
-FAIL：Builder/InlineSearchBar.xml（3.221% / 20px）、Basic/GripButton_HZ.xml（2.000% / 4px）、Basic/GripButton_VT.xml（2.000% / 4px）、Builder/GroupPathBar.xml（0.754% / 20px）
+FAIL：Basic/GripButton_HZ.xml（2.000% / 4px）、Basic/GripButton_VT.xml（2.000% / 4px）、Builder/InlineSearchBar.xml（1.932% / 12px）、Builder/GroupPathBar.xml（0.754% / 20px）
 
-带 ≤4px 绝对预算（`--abs-px 4`）：0.5% 档 **289/291 = 99.313%**（GripButton_HZ/VT 的 4px 过线）、1.0% 档 **290/291 = 99.656%**（`InlineSearchBar` 20px 仍超预算）；逐项见 `refs/sweep291/results-abs4.json`。
+带 ≤4px 绝对预算（`--abs-px 4`）：0.5% 档 **289/291 = 99.313%**（GripButton_HZ/VT 的 4px 过线）、1.0% 档 **290/291 = 99.656%**（`InlineSearchBar` 12px 仍超预算）；逐项见 `refs/sweep291/results-abs4.json`。
 
 > 本表按修正口径（premult）重新生成；§10–§15 的逐项表保留历史 sqrt 口径。

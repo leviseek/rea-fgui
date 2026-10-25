@@ -21,6 +21,7 @@
  * 随时 `node scripts/capture_status.mjs` 看最新一份（`--progress` 可覆盖）。
  */
 import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { createProgress, defaultProgressPath } from './lib/progress.mjs'
@@ -46,9 +47,14 @@ const maxTotal = Number(opt('max-total', '30'))
 const seed = opt('seed', '2026-10-24')
 const reportPath = opt('report', '')
 const captureTimeout = opt('capture-timeout', '120000') // 单张看门狗：页面挂死时别让整批卡住
-// 度量口径：'' = 历史口径（imgdiff --capture-straight，覆盖率取 sqrt(alpha)）；
-// 'premult' = 正确口径（官方透明底抓图是标准预乘：rgb + bg×(1−alpha)）。
-const alphaModel = opt('alpha-model', '')
+// 固定清单：一行一个 <包>/<组件>.xml（`#` 开头为注释）。给了就完全跳过抽样，
+// 保证“同一套数字”在重跑之间可比 —— 抽样集会随 seed/新增组件漂移。
+const keysFile = opt('keys', '')
+// 把本次选择固化成 keys 文件（一行一个 key），供后续 `--keys` 复现。
+const freezeFile = opt('freeze', '')
+// 度量口径：默认 'premult' = 正确合成（官方透明底抓图是标准预乘：rgb + bg×(1−alpha)）；
+// 'sqrt' = 历史口径（imgdiff --capture-straight，覆盖率取 sqrt(alpha)），仅用于对齐旧数字。
+const alphaModel = opt('alpha-model', 'premult')
 
 const wantPlan = flag('plan') || flag('all') || (!flag('capture-official') && !flag('capture-ours') && !flag('diff'))
 const wantOfficial = flag('capture-official') || flag('all')
@@ -94,6 +100,45 @@ function shuffled(arr) {
   }
   return a
 }
+
+// ---------- 指纹：git rev + dist 内容哈希 ----------
+// 抓图期间绝不能 rebuild：ours 图会混着多个构建，通过率数字完全不可信（曾有 99%→43%
+// 的假结果）。把构建指纹写进 manifest/results，事后能验证一批数字是否出自同一个构建。
+function walkFiles(dir, acc = []) {
+  for (const ent of readdirSync(dir, { withFileTypes: true })) {
+    const p = join(dir, ent.name)
+    if (ent.isDirectory()) walkFiles(p, acc)
+    else if (ent.isFile()) acc.push(p)
+  }
+  return acc
+}
+function gitFingerprint() {
+  const g = (a) => {
+    const r = spawnSync('git', a, { encoding: 'utf8' })
+    return r.status === 0 ? (r.stdout || '').trim() : null
+  }
+  const rev = g(['rev-parse', 'HEAD'])
+  if (!rev) return null
+  return { rev, dirty: (g(['status', '--porcelain']) || '').length > 0, subject: g(['log', '-1', '--pretty=%s']) }
+}
+function distFingerprint() {
+  const dir = resolve('apps/viewer/dist')
+  if (!existsSync(dir)) return null
+  const files = walkFiles(dir).sort()
+  const h = createHash('sha256')
+  let bytes = 0
+  let builtAt = 0
+  for (const f of files) {
+    const st = statSync(f)
+    bytes += st.size
+    builtAt = Math.max(builtAt, st.mtimeMs)
+    h.update(relative(dir, f))
+    h.update(String(st.size))
+    h.update(readFileSync(f))
+  }
+  return { hash: h.digest('hex').slice(0, 16), files: files.length, bytes, builtAt: new Date(builtAt).toISOString() }
+}
+const fingerprint = { git: gitFingerprint(), dist: distFingerprint() }
 
 function walk(dir, acc = []) {
   for (const ent of readdirSync(dir, { withFileTypes: true })) {
@@ -347,6 +392,35 @@ if (selected.length < minTotal) {
 selected.sort((a, b) => a.key.localeCompare(b.key))
 if (selected.length > maxTotal) selected.length = maxTotal
 
+// ---------- 固定清单（--keys）----------
+// 给了 keys 文件就完全按文件里的组件（顺序也按文件），不再受抽样桶 / seed / 新增组件影响。
+if (keysFile) {
+  const kp = resolve(keysFile)
+  if (!existsSync(kp)) throw new Error(`缺 keys 文件：${kp}，先跑 --plan --freeze <该文件>`)
+  const wanted = readFileSync(kp, 'utf8')
+    .split(/\r?\n/)
+    .map((s) => s.trim())
+    .filter((s) => s && !s.startsWith('#'))
+  const byKey = new Map(comps.map((c) => [c.key, c]))
+  const fixed = []
+  const missing = []
+  for (const k of wanted) {
+    const c = byKey.get(k)
+    if (!c) missing.push(k)
+    else fixed.push({ ...c, buckets: c.buckets ?? ['fixed'] })
+  }
+  if (missing.length) console.error(`[keys] ${missing.length} 个 key 不在本工程：${missing.slice(0, 5).join(', ')}${missing.length > 5 ? ' …' : ''}`)
+  if (!fixed.length) throw new Error('[keys] 固定清单里没有一个可用组件')
+  selected.length = 0
+  selected.push(...fixed)
+  console.error(`[keys] 固定清单 ${fixed.length} 个组件（${kp}）${missing.length ? `，缺失 ${missing.length}` : ''}`)
+}
+if (freezeFile && selected.length) {
+  writeFileSync(resolve(freezeFile), selected.map((c) => c.key).join('\n') + '\n')
+  console.log(`\nkeys 清单：${resolve(freezeFile)}（${selected.length} 个）`)
+}
+const selectMode = keysFile ? 'fixed' : 'sampled'
+
 // ---------- plan ----------
 
 if (wantPlan) {
@@ -355,6 +429,9 @@ if (wantPlan) {
     project,
     seed,
     perBucket,
+    selectMode,
+    keysFile: keysFile ? resolve(keysFile) : null,
+    fingerprint,
     bucketReport,
     selected: selected.map((c) => ({
       key: c.key,
@@ -507,8 +584,9 @@ if (wantDiff) {
       continue
     }
     const diffArgs = ['--a', ref, '--b', ours, '--bg', '202020']
-    if (alphaModel) diffArgs.push('--alpha-model', alphaModel)
-    else diffArgs.push('--capture-straight')
+    // 'sqrt' 走 imgdiff 的历史开关（--capture-straight）；其余走显式 alpha 模型
+    if (alphaModel === 'sqrt') diffArgs.push('--capture-straight')
+    else diffArgs.push('--alpha-model', alphaModel)
     const d = spawnSync(imgdiff, diffArgs, { encoding: 'utf8' })
     try {
       const j = JSON.parse(d.stdout)
@@ -550,8 +628,12 @@ if (wantDiff) {
   const summary = {
     generatedAt: new Date().toISOString(),
     project,
-    // 度量口径（'premult' = 正确合成；缺省 = 历史 sqrt 口径）
-    alphaModel: alphaModel || 'sqrt',
+    // 度量口径（'premult' = 正确合成；'sqrt' = 历史 --capture-straight 口径）
+    alphaModel,
+    // 抽样方式（'fixed' = --keys 固定清单；'sampled' = 分桶抽样）与构建指纹
+    selectMode,
+    keysFile: keysFile ? resolve(keysFile) : null,
+    fingerprint,
     guideOk,
     total: n,
     pass05: p05,
@@ -601,7 +683,7 @@ if (wantDiff) {
     lines.push(`- 生成：${summary.generatedAt}`)
     lines.push(`- 工程副本：\`${project}\``)
     lines.push(`- 样本：${n} 个组件，seed=\`${seed}\`；桶内每桶最多 ${perBucket} 个`)
-    lines.push(`- 对照工具：imgdiff --bg 202020 ${alphaModel ? `--alpha-model ${alphaModel}` : '--capture-straight'}（tolerance 12）`)
+    lines.push(`- 对照工具：imgdiff --bg 202020 ${alphaModel === 'sqrt' ? '--capture-straight' : `--alpha-model ${alphaModel}`}（tolerance 12）`)
     lines.push('')
     lines.push('## 通过率')
     lines.push('')

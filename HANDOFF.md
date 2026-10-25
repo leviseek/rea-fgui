@@ -6,7 +6,7 @@
 ## 0. 一句话现状
 
 内核（Rust）已能无损读写 FGUI 工程、能被 agent 通过 MCP 操作、能在浏览器里预览并**回写**；
-「像素对齐官方渲染」的度量体系已经建好：修正 alpha 口径（`premult`）下七套结构抽样 **30/61/93/103/150/200 六套两档 100%、218 全集 217/218（99.541%）@0.5%、218/218（100%）@1%**；唯一未过 0.5% 线的 `GroupPathBar`（20px / 0.754%）经逐像素归因仍是**度量口径差异**（预乘 / sqrt / 层合成，见 [p3-sweep-report.md §6](docs/p3-sweep-report.md)）。
+「像素对齐官方渲染」的度量体系已经建好：修正 alpha 口径（`premult`）下七套结构抽样 **30/61/93/103/150/200 六套两档 100%、218 全集 217/218（99.541%）@0.5%、218/218（100%）@1%**；唯一未过 0.5% 线的 `GroupPathBar`（20px / 0.754%）经逐像素归因仍是**度量口径差异**（预乘 / sqrt / 层合成，见 [p3-sweep-report.md §6](docs/p3-sweep-report.md)）。七套结果文件现在带 `fingerprint`（git rev + dist sha256）与冻结清单（`scripts/sets/*.txt`，`--keys` 复现同一批组件），脚本会在跑扫前校验收 entry 是否与结果一致（[p3-sweep-report.md §8/§9](docs/p3-sweep-report.md)）。
 
 ## 1. 仓库地图
 
@@ -359,6 +359,23 @@ python scripts/text_metrics.py refs/official refs/text-ours
   alpha=222=255×0.871），而历史 `imgdiff --capture-straight` 按 `cov = sqrt(alpha)` 复算——参考图被整体提亮（低覆盖率像素最多 ~8 灰阶），
   **既造假差异也掩真差异**：218 集 sqrt 口径 54 个组件有 >12 差异、正确口径 36 个，19 个纯属伪差异（`addOtherButton` 8 → **0px**、
   `GearPropsPanel` 26 → 0 等），`TextInputDialog` 反被 sqrt 掩盖（0 → 17px，仍远在阈值内）。三项动作：
-  ① `imgdiff` 增 `--alpha-model sqrt|premult|straight`（默认仍是历史 sqrt，旧数字可比）；② `pick_components.mjs` 增 `--alpha-model` / `--results`，
+  ① `imgdiff` 增 `--alpha-model sqrt|premult|straight`（**2026-10-25 收尾把默认改为 `premult`**，`--alpha-model sqrt` 复现历史口径）；② `pick_components.mjs` 增 `--alpha-model` / `--results`，
   七套修正口径结果落 `refs/*/results-premult.json`（`--diff` 即可复算，不用重抓图）；③ 报告 §3 换成两种口径对照表、§6「已知度量差异」第 1 条改写为量化结论。
   **viewer 渲染未动**（只改测量工具），所以七套 ours 抓图无需重跑；`GroupPathBar` 余下 20px（13px 文字压图标合成差 + 7px 圆角阶梯）仍归入 §6 已知度量差异。
+
+- 本轮（工具链与圆角定性，2026-10-25 收尾）：**七套 results.json 统一为 premult + 冻结清单 + 指纹口径**
+  （30/61/93/103/150 两档 100%、200 → **200/200**、218 → **217/218 @0.5% / 218/218 @1%**，0.000% 项 182 / 218）。
+  ① `pick_components.mjs` 增 `--keys <file>`（按固定清单抓/比，不重新抽样）、`--freeze <file>`（把本次选择写成清单），
+  并把 `--alpha-model` 默认改为 `premult`；七套清单落在 `scripts/sets/{30,64,100,140,200,300,218}.txt`。
+  ② `results.json` / `manifest.json` 增 `selectMode` / `keysFile` / `fingerprint`（git rev + dirty + dist 的 sha256 / 文件数 /
+  构建时间），**判读数字前先看指纹**——混构建是这套流程唯一会骗人的地方。
+  ③ 圆角定性（按 m02360 的「别猜，直接逆」）：官方形状走 `NGraphics` → `RoundedRectMesh` 多边形近似
+  （`partNumSides = max(1, ceil(π·r/8)) + 1` 段/角）+ `CompositingMode.SourceCopy` 描边环，所以是硬边阶梯且边框不叠在填充上；
+  全工程只有 4 个组件带圆角 graph，显示域差 7 / 7 / 21 / 0 像素（>12），按官方规则拟合最优仍「多 4 少 0」→ 记进
+  报告 §6「已知度量差异」第 4 条，不再为这几像素改渲染。Ghidra 路线因 `provider_timeout`（45MB IL2CPP 全量分析超 330s）放弃，
+  改用官方源码 + 元数据字符串定性。
+  ④ 数据新鲜度：`refs/*/results-premult.json` 是首次修正口径留档，`refs/official/` 与 `C:/Temp/fgui-official|probe|alpha_*|tr_*`
+  只是历史证据；判定一律以 `refs/<set>/results.json` 为准，查看器重建后必须整轮重抓。
+- 下一步优先级：**扩样 218 → 291 全工程**（清单已可冻结复现，补 movieclip / 嵌套 ≥4 / richtext 富样式）、
+  **离线快照门禁**（ref/ours 固定成不依赖编辑器的回归门禁 + 脚本内构建指纹校验）、
+  功能面（结构编辑 UI、控制器分页/动效预览）与发布侧（真实 raw deflate、atlas 运行时校验）。

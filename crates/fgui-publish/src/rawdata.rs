@@ -2092,3 +2092,38 @@ mod console_view_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod table_order_tests {
+    use super::*;
+
+    /// 官方字符串表的写入顺序：包 id/name → 每个资源 id/name/path(/file) → 该资源 rawData 内字符串。
+    /// 这里用 Basic 的前几个资源做结构性断言（Characterization test，防止后续建表实现跑偏）。
+    #[test]
+    fn official_table_order_is_item_fields_then_rawdata() {
+        let path = "C:/Temp/fgui-baseline2/ui_dist/Basic_fui.bytes";
+        let Ok(bytes) = std::fs::read(path) else {
+            eprintln!("SKIP: 找不到 {path}");
+            return;
+        };
+        let pkg = crate::decode::decode(&bytes).expect("decode Basic");
+        assert_eq!(pkg.strings.first().map(String::as_str), Some("2pshu6oi"));
+        assert_eq!(pkg.strings.get(1).map(String::as_str), Some("Builder"));
+        let mut prev = 1usize;
+        for (n, it) in pkg.items.iter().take(4).enumerate() {
+            let id = it.id.as_deref().expect("id");
+            let idx = pkg.strings.iter().position(|s| s == id).unwrap();
+            assert!(idx > prev, "item{n} id {id:?} 应在上一项之后（idx={idx} prev={prev}）");
+            assert_eq!(pkg.strings.get(idx + 1).map(String::as_str), it.name.as_deref());
+            assert_eq!(pkg.strings.get(idx + 2).map(String::as_str), it.path.as_deref());
+            // 下一项的 id 必须在本次 rawData 字符串之后（说明 rawData 字符串插在两项之间）
+            if n < 3 {
+                let next = &pkg.items[n + 1];
+                let next_id = next.id.as_deref().unwrap();
+                let next_idx = pkg.strings.iter().position(|s| s == next_id).unwrap();
+                assert!(next_idx > idx + 2, "item{n} 的 rawData 字符串应插在下一项之前");
+            }
+            prev = idx + 2;
+        }
+    }
+}

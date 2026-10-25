@@ -265,6 +265,16 @@ block7 滚动面板（仅 overflow==2）
 > **graphType=1**（`u8 1 + lineSize + 颜色 + corner bool`，而非 JS 的 type 0 分支）；
 > ② list 的 `autoClearItems="true"` 时官方发布 **0 个 item**（XML 里的 `<item>` 只是编辑器
 > 占位，ConsoleView 的 3 个 item 全部不进包）。
+>
+> **包级字符串表顺序（已实测 Basic）**：`strings[0]` = 包 id（"2pshu6oi"），`[1]` = 包名
+> （"Builder"）；然后按资源顺序：资源 id / name / path（/file）→ 该资源 rawData 内的字符串
+> → 下一个资源。注意资源 id/name 可能已被前面的 rawData 引用（子节点 src 等），此时是
+> 缓存命中、不新增表项，所以不能用 `position()` 简单断言每项的字段位。
+>
+> **建表时要区分的 no-cache 字段**：Builder 表里 "0" 在 7 和 31 都有，但官网字典给 31——
+> 说明 7（控制器页 id）是 **no-cache 追加**、没进字典；后面列表 item 的 page "0" 缓存命中
+> 到 31。所以 from-xml 建表时，控制器 pages 的 id/name 应该用 no-cache 写（JS 参考实现的
+> `writeSEx(..., false, false)` 在这点上与官方产物不一致）。
 
 | 函数 | 行 |
 |---|---|

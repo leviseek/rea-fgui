@@ -309,6 +309,11 @@ block7 滚动面板（仅 overflow==2）
 > ④ 文本输入后的布尔默认（ResourceInput/ListItemInput 的 01 vs 00）；⑤ 长度差 13–15 字节
 > （Button_light / ScrollBar_VT/HZ / ColorPickerDialog）与个别 +1/+2（WindowFrame/HueSlider/
 > TreeItem/Slider_HZ）。下一步按这份清单逐类修 writer。
+>
+> **续修（同日）**：`flip="hz"/"vt"` 映射 1/2、Button `downEffect="dark"/"light"` 映射 1/2 已补；
+> rawData 差异降到 **29/164**。剩余集中在：文本输入后的布尔默认、graph 默认 lineColor
+> 的 8 位颜色歧义（`#000000ff` 是 ARGB 还是 RGBA）、颜色字节序（ColorSBBox）、以及
+> Button_light/ScrollBar/ColorPickerDialog 的 13–15 字节缺失（疑似未解析的子类型）。
 
 | 函数 | 行 |
 |---|---|

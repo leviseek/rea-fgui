@@ -469,7 +469,12 @@ fn extension_from_name(name: &str, e: &Element) -> Option<ExtensionDef> {
             },
             sound: attr(e, "sound").map(str::to_string),
             volume: float_attr(e, "soundVolume", 1.0),
-            down_effect: int_attr(e, "downEffect", 0) as u8,
+            down_effect: match attr(e, "downEffect").map(|m| m.to_ascii_lowercase()) {
+                Some(m) if m == "dark" => 1,
+                Some(m) if m == "light" => 2,
+                Some(m) => m.parse().unwrap_or(0),
+                None => 0,
+            },
             down_effect_value: float_attr(e, "downEffectValue", 0.8),
         },
         "Label" => ExtensionDef::Label,
@@ -529,8 +534,8 @@ fn overflow_code(v: Option<&str>) -> u8 {
 
 fn flip_code(v: Option<&str>) -> u8 {
     match v {
-        Some("horizontal") => 1,
-        Some("vertical") => 2,
+        Some("horizontal") | Some("hz") => 1,
+        Some("vertical") | Some("vt") => 2,
         Some("both") => 3,
         _ => 0,
     }

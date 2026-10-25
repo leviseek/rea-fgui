@@ -333,6 +333,13 @@ block7 滚动面板（仅 overflow==2）
 > **52,516 字节与官方 `Basic_fui.bytes` 完全一致**。也就是说，除图集外置数据外，
 > `from-xml` 已能零 rawData/字符串借用地产出完全相同的包；下一步是 Builder 包与
 > MaxRects/PNG 图集生成（去掉最后的 layout 借用）。
+>
+> **Builder 整包（进行中）**：575 项里 **4706/4721 条字符串**已对齐，首次分叉在
+> `<Label prompt="[color=#959595]查找...[/color]"/>`（Label 实例的 prompt 还未写入）。
+> 本轮补了：`richtext`（objType 7）、**ComboBox 实例**（u8 13 + items/标题/图标/
+> visibleItemCount/popupDirection + sound），以及 Button/Label 实例的 title/selectedTitle
+> 按官方 **no-cache** 写（strict_order）。因表还没完全对齐，Builder 的 rawData 逐项对比
+> 会被后续索引移位污染；先把剩下的 15 条字符串补齐再统计真实差异。
 
 | 函数 | 行 |
 |---|---|

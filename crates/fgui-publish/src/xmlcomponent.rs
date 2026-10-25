@@ -131,6 +131,10 @@ fn parse_child(e: &Element, ids: &[String]) -> Option<ChildDef> {
                 fill_method: fill_code(attr(e, "fillMethod")),
             };
         }
+        "richtext" => {
+            c.obj_type = 7;
+            c.kind = parse_text(e);
+        }
         "text" => {
             c.obj_type = if bool_attr(e, "input", false) { 8 } else { 6 };
             c.kind = parse_text(e);
@@ -452,6 +456,27 @@ fn parse_instance(e: &Element) -> Option<ExtensionInstanceDef> {
                     sound: attr(c, "sound").map(str::to_string),
                     sound_volume: float_attr(c, "soundVolume", 1.0),
                     checked: bool_attr(c, "checked", false),
+                });
+            }
+            "ComboBox" => {
+                let items = c
+                    .elems()
+                    .filter(|x| x.name == "item")
+                    .map(|it| ComboBoxItemDef {
+                        title: attr(it, "title").map(str::to_string),
+                        value: attr(it, "value").map(str::to_string),
+                        icon: attr(it, "icon").map(str::to_string),
+                    })
+                    .collect();
+                return Some(ExtensionInstanceDef::ComboBox {
+                    title: attr(c, "title").map(str::to_string),
+                    icon: attr(c, "icon").map(str::to_string),
+                    title_color: attr(c, "titleColor").map(str::to_string),
+                    visible_item_count: int_attr(c, "visibleItemCount", 10),
+                    popup_direction: int_attr(c, "popupDirection", 0) as u8,
+                    sound: attr(c, "sound").map(str::to_string),
+                    sound_volume: float_attr(c, "soundVolume", 1.0),
+                    items,
                 });
             }
             "Slider" => {

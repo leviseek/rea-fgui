@@ -259,6 +259,13 @@ pub struct ChildDef {
 }
 
 #[derive(Debug, Clone, Default)]
+pub struct ComboBoxItemDef {
+    pub title: Option<String>,
+    pub value: Option<String>,
+    pub icon: Option<String>,
+}
+
+#[derive(Debug, Clone, Default)]
 pub struct TextInputDef {
     pub prompt: Option<String>,
     pub restrict: Option<String>,
@@ -325,6 +332,16 @@ pub enum ExtensionInstanceDef {
         title_font_size: i32,
         sound: Option<String>,
         sound_volume: f32,
+    },
+    ComboBox {
+        title: Option<String>,
+        icon: Option<String>,
+        title_color: Option<String>,
+        visible_item_count: i32,
+        popup_direction: u8,
+        sound: Option<String>,
+        sound_volume: f32,
+        items: Vec<ComboBoxItemDef>,
     },
     ProgressBar {
         value: i32,
@@ -921,6 +938,52 @@ fn write_child_after_add(buf: &mut WriteBuffer, child: &ChildDef, def: &Componen
     }
     if let Some(inst) = &child.ext_instance {
         match inst {
+            ExtensionInstanceDef::ComboBox {
+                title,
+                icon,
+                title_color,
+                visible_item_count,
+                popup_direction,
+                sound,
+                sound_volume,
+                items,
+            } => {
+                buf.write_u8(13);
+                buf.write_i16(items.len() as i16);
+                for item in items {
+                    let start = buf.pos();
+                    buf.write_i16(0);
+                    if buf.strict_order {
+                        buf.write_sex(item.title.as_deref(), true, false);
+                    } else {
+                        buf.write_s(item.title.as_deref());
+                    }
+                    buf.write_sex(item.value.as_deref(), false, false);
+                    buf.write_s(item.icon.as_deref());
+                    let end = buf.pos();
+                    let saved = buf.pos();
+                    buf.set_pos(start);
+                    buf.write_i16((end - start - 2) as i16);
+                    buf.set_pos(saved);
+                }
+                if buf.strict_order {
+                    buf.write_sex(title.as_deref(), true, true);
+                } else {
+                    buf.write_s(title.as_deref());
+                }
+                buf.write_s(icon.as_deref());
+                buf.write_bool(title_color.is_some());
+                if let Some(c) = title_color {
+                    write_color(buf, parse_color(c));
+                }
+                buf.write_i32(*visible_item_count);
+                buf.write_u8(*popup_direction);
+                buf.write_i16(-1);
+                if def.version >= 5 {
+                    buf.write_s(sound.as_deref());
+                    buf.write_f32(*sound_volume);
+                }
+            }
             ExtensionInstanceDef::ProgressBar { value, max, min, sound, sound_volume } => {
                 buf.write_u8(14);
                 buf.write_i32(*value);
@@ -951,8 +1014,13 @@ fn write_child_after_add(buf: &mut WriteBuffer, child: &ChildDef, def: &Componen
                 checked,
             } => {
                 buf.write_u8(12);
-                buf.write_s(title.as_deref());
-                buf.write_s(selected_title.as_deref());
+                if buf.strict_order {
+                    buf.write_sex(title.as_deref(), true, true);
+                    buf.write_sex(selected_title.as_deref(), true, true);
+                } else {
+                    buf.write_s(title.as_deref());
+                    buf.write_s(selected_title.as_deref());
+                }
                 buf.write_s(icon.as_deref());
                 buf.write_s(selected_icon.as_deref());
                 buf.write_bool(title_color.is_some());
@@ -985,7 +1053,11 @@ fn write_child_after_add(buf: &mut WriteBuffer, child: &ChildDef, def: &Componen
                 sound_volume,
             } => {
                 buf.write_u8(11);
-                buf.write_s(title.as_deref());
+                if buf.strict_order {
+                    buf.write_sex(title.as_deref(), true, true);
+                } else {
+                    buf.write_s(title.as_deref());
+                }
                 buf.write_s(icon.as_deref());
                 buf.write_bool(title_color.is_some());
                 if let Some(c) = title_color {

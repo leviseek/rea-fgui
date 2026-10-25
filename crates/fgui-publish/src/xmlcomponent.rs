@@ -301,14 +301,15 @@ fn parse_graph(e: &Element) -> ChildKind {
 }
 
 fn parse_list(e: &Element) -> ListDef {
+    let layout = match attr(e, "layout").unwrap_or("column") {
+        "row" | "single_row" => 1,
+        "flow_hz" | "flow_horizontal" => 2,
+        "flow_vt" | "flow_vertical" => 3,
+        "pagination" => 4,
+        _ => 0,
+    };
     let mut list = ListDef {
-        layout: match attr(e, "layout").unwrap_or("column") {
-            "row" | "single_row" => 1,
-            "flow_hz" | "flow_horizontal" => 2,
-            "flow_vt" | "flow_vertical" => 3,
-            "pagination" => 4,
-            _ => 0,
-        },
+        layout,
         selection_mode: match attr(e, "selectionMode").unwrap_or("single") {
             "multiple" => 1,
             "multiple_singleclick" | "multipleSingleClick" => 2,
@@ -317,7 +318,8 @@ fn parse_list(e: &Element) -> ListDef {
         },
         margin: quad_i32(attr(e, "margin")),
         overflow: overflow_code(attr(e, "overflow")),
-        auto_resize_item: bool_attr(e, "autoResizeItem", true),
+        // flow 布局默认不自动拉伸，column/row 默认拉伸（实测）
+        auto_resize_item: bool_attr(e, "autoResizeItem", layout != 2 && layout != 3),
         children_render_order: int_attr(e, "renderOrder", 0) as u8,
         apex_index: int_attr(e, "apexIndex", 0) as i16,
         scroll_item_to_view_on_click: bool_attr(e, "scrollItemToViewOnClick", true),

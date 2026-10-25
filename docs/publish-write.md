@@ -422,6 +422,10 @@ block7 滚动面板（仅 overflow==2）
 >  ViewGrid（654，ours `00 00` / off `ff ff`）、ChoosePackageDialog（518，ours `00` / off `02`）。
 > ③ 多字段：PublishGlobalSettings（1661，一组 controller action 字段 + 偏移）。
 > 下一步用「官方 rawData 结构解析 + 字段标注」逐个定位这些 offset 对应的字段名。
+>
+> **flow 列表的 autoResizeItem 默认值（同日）**：`layout=flow_hz/flow_vt` 的列表官方默认
+> **false**（ControllerPanel 的 offset 148 就是它），column/row 默认 true。修后 Builder
+> rawData 差异 **34 → 32**。
 
 >
 > **实例 controller 解析已落地（同日）**：`resolve_instance_controllers` 扫 `assets/*/package.xml`

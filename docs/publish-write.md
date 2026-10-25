@@ -499,6 +499,12 @@ block7 滚动面板（仅 overflow==2）
 > 与「排序节点 + 首个可放」一致；BestAreaFit 目前 5/87。
 
 >
+> **PackPage/PackAtSize/Pack 伪代码已取**（`C:/Temp/packpage.c` 等）：三者内部没有直接调用
+> `CompareNodeRect*` 的指令——比较函数很可能作为 **`List.Sort` 的委托** 间接调用（IL2CPP
+> 泛型排序），需要在伪代码里找间接调用/委托字段。Basic 的 sprite 排布呈按行特征，下一步
+> 按「节点排序 + 首个可放」移植并逐项对齐（当前 BAF 5/87）。
+
+>
 > **实例 controller 解析已落地（同日）**：`resolve_instance_controllers` 扫 `assets/*/package.xml`
 > 建包 id→目录映射，按子元素 `fileName` 读子组件 XML 的 `<controller>` 顺序，把实例 controller
 > 索引写成 `#N`（writer 直接用）；ComboBox 实例补 `selectionController`（引用**父组件**控制器，

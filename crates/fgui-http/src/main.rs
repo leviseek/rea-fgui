@@ -18,7 +18,7 @@ use axum::{
     routing::{get, post},
     Json, Router,
 };
-use fgui_model::{Project, SetOp};
+use fgui_model::{Project, SetOp, StructOp};
 use std::collections::BTreeMap;
 use serde::Deserialize;
 use serde_json::Value;
@@ -173,6 +173,30 @@ async fn set_props(Json(body): Json<SetBody>) -> Response {
     }
 }
 
+#[derive(Debug, Deserialize)]
+struct StructBody {
+    project: String,
+    ops: Vec<StructOp>,
+    #[serde(default)]
+    dry_run: bool,
+}
+
+/// 结构编辑（增删/复制/移动）：与 MCP 的 fgui_struct 走同一套 fgui-model 事务，
+/// 校验失败会回滚；`dry_run` 只报告不落盘。
+async fn struct_edit(Json(body): Json<StructBody>) -> Response {
+    let p = match project(&body.project) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    match p.apply_struct(&body.ops, body.dry_run) {
+        Ok(report) => match serde_json::to_value(&report) {
+            Ok(v) => Json(v).into_response(),
+            Err(e) => fail(e.to_string()),
+        },
+        Err(e) => fail(e.to_string()),
+    }
+}
+
 async fn health() -> Json<Value> {
     Json(serde_json::json!({ "ok": true, "service": "fgui-http" }))
 }
@@ -197,7 +221,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/api/component", get(component))
         .route("/api/validate", get(validate))
         .route("/api/asset", get(asset))
-        .route("/api/set", post(set_props));
+        .route("/api/set", post(set_props))
+        .route("/api/struct", post(struct_edit));
 
     let mut app = api.layer(CorsLayer::permissive());
     if let Some(dir) = static_dir {

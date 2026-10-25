@@ -63,6 +63,16 @@ export interface ApplyReport {
   rolled_back: boolean
 }
 
+export interface StructReport {
+  dry_run: boolean
+  changed_files: number
+  changes: { kind: string; element: string; attr: string; from: string | null; to: string | null }[]
+  issues: Issue[]
+  written: boolean
+  rolled_back: boolean
+  created_ids: string[]
+}
+
 export interface Validation {
   errors: number
   total: number
@@ -89,6 +99,30 @@ export const api = {
   component: (project: string, packageName: string, component: string) =>
     get<Comp>('component', { project, package: packageName, component }),
   validate: (project: string) => get<Validation>('validate', { project }),
+  struct: async (body: {
+    project: string
+    ops: {
+      op: 'add' | 'remove' | 'move' | 'clone'
+      package: string
+      component: string
+      element?: string
+      index?: number
+      kind?: string
+      name?: string
+      attrs?: Record<string, string>
+      new_id?: string
+    }[]
+    dry_run?: boolean
+  }): Promise<StructReport> => {
+    const res = await fetch('/api/struct', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error ?? res.statusText)
+    return data as StructReport
+  },
   set: async (body: {
     project: string
     package: string

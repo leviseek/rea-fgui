@@ -369,11 +369,26 @@ impl Project {
         let res = pkg
             .resource_by_name(key)
             .or_else(|| pkg.resource_by_id(key))
+            // 声明名与磁盘名大小写不一致的工程（Builder 的 HotKeyDefinePanel 声明成
+            // `HotkeyDefinePanel.xml`、磁盘是 `HotKeyDefinePanel.xml`）：资源名按
+            // ASCII 大小写不敏感回退一次，官方编辑器也认。找不到再报错。
+            .or_else(|| {
+                pkg.info
+                    .resources
+                    .iter()
+                    .find(|r| r.name.eq_ignore_ascii_case(key))
+            })
             .ok_or_else(|| Error::NotFound(format!("{} 中的资源 {key}", pkg.info.dir)))?;
         if res.kind != "component" {
             return Err(Error::Invalid(format!("{key} 不是组件（{}）", res.kind)));
         }
-        let path = pkg.resource_file(res);
+        let mut path = pkg.resource_file(res);
+        if !path.is_file() {
+            // 资源登记名与磁盘文件名大小写不一致时，按同目录的文件系统实际名回退。
+            if let Some(actual) = case_insensitive_file(&path) {
+                path = actual;
+            }
+        }
         if !path.is_file() {
             return Err(Error::NotFound(format!("组件文件 {}", path.display())));
         }
@@ -959,4 +974,21 @@ pub fn element_index(doc: &fgui_xml::Document) -> BTreeMap<String, String> {
 /// 判断节点是否是纯空白（供外部工具使用）
 pub fn is_blank(n: &Node) -> bool {
     matches!(n, Node::Text(t) if t.trim().is_empty())
+}
+
+/// 同目录下按 ASCII 大小写不敏感找实际文件名（Windows 文件系统本身不区分大小写，
+/// 但这里显式做一次匹配，便于跨平台与给出真实路径）。
+fn case_insensitive_file(path: &std::path::Path) -> Option<PathBuf> {
+    let dir = path.parent()?;
+    let want = path.file_name()?.to_str()?.to_ascii_lowercase();
+    std::fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .find(|p| {
+            p.file_name()
+                .and_then(|n| n.to_str())
+                .map(|n| n.to_ascii_lowercase() == want)
+                .unwrap_or(false)
+        })
 }

@@ -1109,7 +1109,12 @@ async function prepareChild(
   const progExt = String(child.root_attrs?.extention ?? '')
   // ProgressBar 只有在实例显式写了 value 时才收窄：设计视图里裸 `<ProgressBar/>`
   // （Basic/ProgressBar 自身）官方画的是满格，按 0 收窄会把参考图的整条黄条抹掉。
-  if (progExt === 'Slider' || (progExt === 'ProgressBar' && ext?.attrs.value !== undefined)) {
+  // Slider 同理：`<Slider/>` 既没 max 也没 value 时官方**不跑扩展**（Basic/Slider_HZ 与
+  // HueSlider 的 grip 停在声明位置、bar 保持声明长宽）；只有写了 max 或 value 才按
+  // value/max 收窄（TimelineView 的 `<Slider max="20"/>` 是真按 0 收到左边）。
+  const sliderActive =
+    progExt === 'Slider' && (ext?.attrs.value !== undefined || ext?.attrs.max !== undefined)
+  if (sliderActive || (progExt === 'ProgressBar' && ext?.attrs.value !== undefined)) {
     const maxV = Number(ext?.attrs.max ?? 100)
     const valueV = Number(ext?.attrs.value ?? 0)
     const ratio = maxV > 0 ? Math.min(1, Math.max(0, valueV / maxV)) : 0
@@ -1238,8 +1243,12 @@ async function prepareChild(
           else if (side === 'bottom' && target === 'bottom') y = th - ch + oy
           // center-center 也是四舍五入：DownloadDialog 的提示文本在 360 宽的对话框里
           // (360-125)/2 = 117.5，官方落在 118（trunc 会低 1px，整行文字左移）。
-          else if (side === 'center' && target === 'center') x = Math.round((tw - ow) / 2)
-          else if (side === 'middle' && target === 'middle') {
+          // ⚠️ 只在**实例尺寸与组件声明尺寸不同**时才重算：官方编辑器打开组件本身时
+          // 显示的是 XML 里保存的 xy，不会拿 relation 重新居中（PreviewView 的 play
+          // 声明 y=75、居中算出来 68，官方参考图是 75；PopupMenuButton 的箭头 6 vs 5
+          // 同理）。relation 是「父容器尺寸变化时按增量移动」，不是每次打开都绝对居中。
+          else if (side === 'center' && target === 'center' && tw !== cw) x = Math.round((tw - ow) / 2)
+          else if (side === 'middle' && target === 'middle' && (th !== ch || el.kind === 'text' || el.kind === 'richtext')) {
             const ohRel =
               (el.kind === 'text' || el.kind === 'richtext') && el.attrs.autoSize === undefined
                 ? roundHalfEven(num(el.attrs.fontSize, 12) * 1.25) + 4
@@ -2148,8 +2157,12 @@ async function drawElement(
             c.fill()
           }
           if (!fillInvisible && (rx > 0 || ry > 0)) {
-            const irx = Math.max(0, rx - (shapeLine && ls > 0 ? ls : 0))
-            const iry = Math.max(0, ry - (shapeLine && ls > 0 ? ls : 0))
+            // 内圈半径：小椭圆（<=16px）官方 1px 环在 45° 的 4 个像素是填充色，
+            // 内沿要收到 5.0（外 5.9/内 4.9 会把 4.95 那格判成描边）；24px 的
+            // UserInfo 环仍是 10.9，不能统一加（+0.1 会让头像环下面 6px 变填充）。
+            const eInset = Math.max(w, h) <= 16 ? 0.1 : 0
+            const irx = Math.max(0, rx - (shapeLine && ls > 0 ? ls : 0) + eInset)
+            const iry = Math.max(0, ry - (shapeLine && ls > 0 ? ls : 0) + eInset)
             if (irx > 0 && iry > 0) {
               c.beginPath()
               c.ellipse(cx, cy, irx, iry, 0, 0, Math.PI * 2)
@@ -2285,7 +2298,16 @@ async function drawElement(
       const resName = name.split('/').pop() ?? name
       const key = `${childPkgName}/${name}`
       if (stack.includes(key)) break
-      const child = await loadComponent(childPkgName, resName)
+      let child = await loadComponent(childPkgName, resName)
+      // fileName 可能是旧缓存：ControllerEdit_ActionPropsPanel 的 stopOnExit 写
+      // fileName="Checkbox/AutoSizeCheckbox.xml"，但 package.xml 里 src=rm0l7v
+      // 实际登记的是 Checkbox_as.xml；官方编辑器以 src id 为准，这里按 id 反查
+      // 资源名再试一次（否则整个复选框被当成 unsupported 跳过，整行 734px 缺失）。
+      if (!child && a.src) {
+        const resMapSrc = await ensureResMap(childPkgName)
+        const viaSrc = resMapSrc.get(a.src)
+        if (viaSrc) child = await loadComponent(childPkgName, viaSrc.split('/').pop() ?? viaSrc)
+      }
       if (seq !== renderSeq) {
         ctx.restore()
         return

@@ -474,6 +474,14 @@ block7 滚动面板（仅 overflow==2）
 > **图集布局/PNG**（MaxRects）与 **movieclip rawData**（帧精灵）的生成。
 
 >
+> **图集阶段已开工（Basic 实测）**：Basic 只有 1 页 `atlas0`（1024×512），87 个 sprite。
+> sprite 的**文件顺序 = 资源顺序**（不是按尺寸排序；前 33 个恰好 maxSide 递减，第 34 个
+> 32×32 打破了它）。因此 MaxRects 的输入顺序要从资源流水线取，而不是先排序。
+> 下一步：按资源顺序构造 (w,h) 列表 → 实现 MaxRects（先试 BestShortSideFit/BestAreaFit）
+> → 对照官方 sprite 矩形（含 rotated/offset）迭代。官方装箱函数地址见
+> `docs/il2cpp-ghidra.md` §6（`MaxRectsPacker.Pack/PackPage/PackAtSize`）。
+
+>
 > **实例 controller 解析已落地（同日）**：`resolve_instance_controllers` 扫 `assets/*/package.xml`
 > 建包 id→目录映射，按子元素 `fileName` 读子组件 XML 的 `<controller>` 顺序，把实例 controller
 > 索引写成 `#N`（writer 直接用）；ComboBox 实例补 `selectionController`（引用**父组件**控制器，

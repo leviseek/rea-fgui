@@ -1,20 +1,20 @@
 {
-  "generatedAt": "2026-10-25T10:40:41.083Z",
+  "generatedAt": "2026-10-25T11:06:21.762Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\140.txt",
   "fingerprint": {
     "git": {
-      "rev": "b64a9a36586ca8c788b47a0fc74e229c9e4e8643",
+      "rev": "509499da3ce39ab129d03787d6c2e5ed113dcaea",
       "dirty": true,
-      "subject": "docs: 291 全集收口结果与四项已知残差"
+      "subject": "test: 外环模型重抓受影响组件的 ours"
     },
     "dist": {
-      "hash": "cec1bd402bcf113e",
+      "hash": "24aaffb4b2081752",
       "files": 30,
-      "bytes": 1040886,
-      "builtAt": "2026-10-25T10:39:23.409Z"
+      "bytes": 1041109,
+      "builtAt": "2026-10-25T10:54:22.633Z"
     }
   },
   "guideOk": true,

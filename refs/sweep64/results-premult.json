@@ -1,26 +1,31 @@
 {
-  "generatedAt": "2026-10-25T07:11:11.576Z",
+  "generatedAt": "2026-10-25T11:04:23.589Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\64.txt",
   "fingerprint": {
     "git": {
-      "rev": "d729f28ae0a7afedbf11cdd37ec625896cdc2266",
+      "rev": "509499da3ce39ab129d03787d6c2e5ed113dcaea",
       "dirty": true,
-      "subject": "test: 291 全集与七套抽样按新构建重测"
+      "subject": "test: 外环模型重抓受影响组件的 ours"
     },
     "dist": {
-      "hash": "cec1bd402bcf113e",
+      "hash": "24aaffb4b2081752",
       "files": 30,
-      "bytes": 1040886,
-      "builtAt": "2026-10-25T07:07:06.784Z"
+      "bytes": 1041109,
+      "builtAt": "2026-10-25T10:54:22.633Z"
     }
   },
   "guideOk": true,
   "total": 61,
   "pass05": 61,
   "pass1": 61,
+  "absPx": 0,
+  "pass05Abs": 61,
+  "pass1Abs": 61,
+  "passRate05Abs": 1,
+  "passRate1Abs": 1,
   "passRate05": 1,
   "passRate1": 1,
   "byLabel": {
@@ -49,6 +54,8 @@
       "label": "nested",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 1,
         "texts": 10,
@@ -90,6 +97,8 @@
       "label": "9grid",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 3,
         "texts": 2,
@@ -126,6 +135,8 @@
       "label": "9grid",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 3,
         "texts": 0,
@@ -162,6 +173,8 @@
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 2,
         "texts": 0,
@@ -198,6 +211,8 @@
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 3,
         "texts": 2,
@@ -234,6 +249,8 @@
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 2,
         "texts": 1,
@@ -270,6 +287,8 @@
       "label": "text",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 2,
         "texts": 0,
@@ -306,6 +325,8 @@
       "label": "text",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 0,
         "texts": 2,
@@ -342,6 +363,8 @@
       "label": "text",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 0,
         "texts": 2,
@@ -378,6 +401,8 @@
       "label": "text",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 1,
         "texts": 0,
@@ -414,6 +439,8 @@
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 2,
         "texts": 0,
@@ -450,6 +477,8 @@
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 3,
         "texts": 2,
@@ -486,6 +515,8 @@
       "label": "9grid",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 2,
         "texts": 0,
@@ -522,6 +553,8 @@
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 2,
         "texts": 2,
@@ -558,6 +591,8 @@
       "label": "controller",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 3,
         "texts": 0,
@@ -594,6 +629,8 @@
       "label": "text",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 0,
         "texts": 1,
@@ -630,6 +667,8 @@
       "label": "text",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 0,
         "texts": 1,
@@ -666,6 +705,8 @@
       "label": "9grid",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 2,
         "texts": 1,
@@ -702,6 +743,8 @@
       "label": "text",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 2,
         "texts": 0,
@@ -738,6 +781,8 @@
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 2,
         "texts": 1,
@@ -774,6 +819,8 @@
       "label": "text",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 3,
         "texts": 0,
@@ -815,6 +862,8 @@
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 1,
         "texts": 1,
@@ -851,6 +900,8 @@
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 0,
         "texts": 13,
@@ -887,6 +938,8 @@
       "label": "nested",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 1,
         "texts": 3,
@@ -923,6 +976,8 @@
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 1,
         "texts": 2,
@@ -959,6 +1014,8 @@
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 1,
         "texts": 0,
@@ -1000,6 +1057,8 @@
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 1,
         "texts": 8,
@@ -1036,6 +1095,8 @@
       "label": "text",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 0,
         "texts": 1,
@@ -1072,6 +1133,8 @@
       "label": "controller",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 2,
         "texts": 23,
@@ -1108,6 +1171,8 @@
       "label": "controller",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 2,
         "texts": 14,
@@ -1149,6 +1214,8 @@
       "label": "text",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 0,
         "texts": 2,
@@ -1190,6 +1257,8 @@
       "label": "text",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 0,
         "texts": 2,
@@ -1226,6 +1295,8 @@
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 5,
         "texts": 9,
@@ -1262,6 +1333,8 @@
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 2,
         "texts": 2,
@@ -1298,6 +1371,8 @@
       "label": "controller",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 0,
         "texts": 25,
@@ -1334,6 +1409,8 @@
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 0,
         "texts": 0,
@@ -1370,6 +1447,8 @@
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 0,
         "texts": 0,
@@ -1406,6 +1485,8 @@
       "label": "controller",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 0,
         "texts": 7,
@@ -1442,6 +1523,8 @@
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 3,
         "texts": 2,
@@ -1478,6 +1561,8 @@
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 2,
         "texts": 1,
@@ -1519,6 +1604,8 @@
       "label": "controller",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 0,
         "texts": 11,
@@ -1555,6 +1642,8 @@
       "label": "text",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 1,
         "texts": 0,
@@ -1596,6 +1685,8 @@
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 0,
         "texts": 0,
@@ -1632,6 +1723,8 @@
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 6,
         "texts": 6,
@@ -1668,6 +1761,8 @@
       "label": "controller",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 1,
         "texts": 14,
@@ -1709,6 +1804,8 @@
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 4,
         "texts": 8,
@@ -1745,6 +1842,8 @@
       "label": "nested",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 0,
         "texts": 1,
@@ -1786,6 +1885,8 @@
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 3,
         "texts": 0,
@@ -1827,6 +1928,8 @@
       "label": "controller",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 0,
         "texts": 15,
@@ -1868,6 +1971,8 @@
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 0,
         "texts": 8,
@@ -1904,6 +2009,8 @@
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 0,
         "texts": 1,
@@ -1940,6 +2047,8 @@
       "label": "text",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 0,
         "texts": 1,
@@ -1976,6 +2085,8 @@
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 0,
         "texts": 1,
@@ -2012,6 +2123,8 @@
       "label": "nested",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 1,
         "texts": 8,
@@ -2048,6 +2161,8 @@
       "label": "nested",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 1,
         "texts": 0,
@@ -2084,6 +2199,8 @@
       "label": "nested",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 0,
         "texts": 1,
@@ -2125,6 +2242,8 @@
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 1,
         "texts": 3,
@@ -2161,6 +2280,8 @@
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 0,
         "texts": 3,
@@ -2197,6 +2318,8 @@
       "label": "controller",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 2,
         "texts": 7,
@@ -2238,6 +2361,8 @@
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 0,
         "texts": 7,
@@ -2274,6 +2399,8 @@
       "label": "text",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 4,
         "texts": 0,

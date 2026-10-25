@@ -6,7 +6,7 @@
 ## 0. 一句话现状
 
 内核（Rust）已能无损读写 FGUI 工程、能被 agent 通过 MCP 操作、能在浏览器里预览并**回写**；
-「像素对齐官方渲染」的度量体系已经建好，七套结构抽样 30/61/93/103/150 五套两档 100%、200 集 199/200、218 全集 216/218；剩余 2 项（`GroupPathBar` 25px、`addOtherButton` 8px）经逐像素归因都是**度量口径差异**（预乘 / sqrt / 层合成，见 [p3-sweep-report.md §6](docs/p3-sweep-report.md)）。
+「像素对齐官方渲染」的度量体系已经建好：修正 alpha 口径（`premult`）下七套结构抽样 **30/61/93/103/150/200 六套两档 100%、218 全集 217/218（99.541%）@0.5%、218/218（100%）@1%**；唯一未过 0.5% 线的 `GroupPathBar`（20px / 0.754%）经逐像素归因仍是**度量口径差异**（预乘 / sqrt / 层合成，见 [p3-sweep-report.md §6](docs/p3-sweep-report.md)）。
 
 ## 1. 仓库地图
 
@@ -33,7 +33,7 @@ refs/official/     官方渲染黄金截图（含 Probe__S* 文字度量夹具�
 | P0 | 590 个真实 XML 解析→写回**字节一致**；官方 HelloWorld Lua 插件零改动跑通 | `docs/p0-report.md` |
 | P1 | MCP 8 工具，读/改/批量/校验/结构编辑；事务回滚；0.3s 全流程 | `docs/p1-report.md` |
 | P2 | Vue 只读视图 + 画布 + 界面内写入（CDP 实测写盘） | `docs/p2-report.md` |
-| P3 | 发布包对照 **0 错误**（454 切片全部在界内）；官方 glyph atlas 默认接入 + 抓图 alpha 语义校正后 6 基准组件全部 **0.000%**；七套结构抽样 **30 → 30/30、61 → 61/61、93 → 93/93、103 → 103/103、150 → 150/150**（五套两档 100%）、**200 → 199/200（99.500%）两档同值**、**218 全集 → 216/218（99.083%）@0.5%、217/218（99.541%）@1%**（0.000% 项 165 / 218，[p3-sweep-report.md](docs/p3-sweep-report.md)） | `docs/p3-baseline-report.md` |
+| P3 | 发布包对照 **0 错误**（454 切片全部在界内）；官方 glyph atlas 默认接入 + 抓图 alpha 语义校正后 6 基准组件全部 **0.000%**；七套结构抽样 **30 → 30/30、61 → 61/61、93 → 93/93、103 → 103/103、150 → 150/150**（五套两档 100%）、**200 → 200/200（100%）两档**、**218 全集 → 217/218（99.541%）@0.5%、218/218（100%）@1%**（修正口径 `premult`；历史 sqrt 口径为 199/200、216/218。0.000% 项 165 / 218，[p3-sweep-report.md](docs/p3-sweep-report.md)） | `docs/p3-baseline-report.md` |
 
 当前像素水位（基线工程已重置，两侧同源；空 graph + 设计态描边 Shape + 隐藏对象清理、抓图 straight-alpha 语义校正后）：
 
@@ -353,3 +353,12 @@ python scripts/text_metrics.py refs/official refs/text-ours
   ④ `list` 的 **`autoItemSize`**：官方 `GList.updateBounds` 在 `layout="row"` 时 `child.setSize(child.width, viewHeight)`（`_autoResizeItem` 默认 true，只有 `autoItemSize="false"` 才关），列表项因此被拉高到可视高 —— **GroupPathBar 244 → 25px、DocumentView 357 → 140px**；
   ⑤ `scrollBarFlags` bit2（`hideScrollBar`）时不画轨道/grip、也不占可视尺寸 —— InspectorView 8956 → **0px**、MultiObjectSelectPanel 93 → **0px**、DocumentView 777 → **140px**（再叠 autoItemSize）、SaveConfirmDialog 的轨道色 `#383838` 与官方逐像素一致。
   剩余 2 项都属**度量口径差异**：`GroupPathBar` 25px（18px 是占位字压在列表项图标上的层合成差、7px 是圆角框四角单像素）、`addOtherButton` 8px（9 宫格 SVG 加号端点覆盖率 0.42 vs 我方 0.5）。imgdiff 的 `--capture-straight` 对预乘源图用`cov = sqrt(alpha/255)`，与我方直合 alpha 会在同一像素上算出 5–8 灰阶假差，归因前先按该模型复算。
+
+- 本轮（alpha 口径修正，2026-10-25）：**七套全部达到 1.0% 档 100%，其中六套 0.5% 档也 100%；218 全集 217/218（99.541%）@0.5%**。
+  官方**透明底**抓图是标准预乘（`rgb = C×cov`、`alpha = 255×cov`：实测 `#bdbdbd` 文字在 cov=0.871 的像素上 rgb=165=189×0.871、
+  alpha=222=255×0.871），而历史 `imgdiff --capture-straight` 按 `cov = sqrt(alpha)` 复算——参考图被整体提亮（低覆盖率像素最多 ~8 灰阶），
+  **既造假差异也掩真差异**：218 集 sqrt 口径 54 个组件有 >12 差异、正确口径 36 个，19 个纯属伪差异（`addOtherButton` 8 → **0px**、
+  `GearPropsPanel` 26 → 0 等），`TextInputDialog` 反被 sqrt 掩盖（0 → 17px，仍远在阈值内）。三项动作：
+  ① `imgdiff` 增 `--alpha-model sqrt|premult|straight`（默认仍是历史 sqrt，旧数字可比）；② `pick_components.mjs` 增 `--alpha-model` / `--results`，
+  七套修正口径结果落 `refs/*/results-premult.json`（`--diff` 即可复算，不用重抓图）；③ 报告 §3 换成两种口径对照表、§6「已知度量差异」第 1 条改写为量化结论。
+  **viewer 渲染未动**（只改测量工具），所以七套 ours 抓图无需重跑；`GroupPathBar` 余下 20px（13px 文字压图标合成差 + 7px 圆角阶梯）仍归入 §6 已知度量差异。

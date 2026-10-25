@@ -46,6 +46,9 @@ const maxTotal = Number(opt('max-total', '30'))
 const seed = opt('seed', '2026-10-24')
 const reportPath = opt('report', '')
 const captureTimeout = opt('capture-timeout', '120000') // 单张看门狗：页面挂死时别让整批卡住
+// 度量口径：'' = 历史口径（imgdiff --capture-straight，覆盖率取 sqrt(alpha)）；
+// 'premult' = 正确口径（官方透明底抓图是标准预乘：rgb + bg×(1−alpha)）。
+const alphaModel = opt('alpha-model', '')
 
 const wantPlan = flag('plan') || flag('all') || (!flag('capture-official') && !flag('capture-ours') && !flag('diff'))
 const wantOfficial = flag('capture-official') || flag('all')
@@ -54,7 +57,7 @@ const wantDiff = flag('diff') || flag('all')
 
 const assets = join(project, 'assets')
 const manifestPath = join(outdir, 'manifest.json')
-const resultsPath = join(outdir, 'results.json')
+const resultsPath = join(outdir, opt('results', 'results.json'))
 const refDir = join(outdir, 'ref')
 const oursDir = join(outdir, 'ours')
 for (const d of [outdir, refDir, oursDir]) mkdirSync(d, { recursive: true })
@@ -503,7 +506,10 @@ if (wantDiff) {
       rows.push(rec)
       continue
     }
-    const d = spawnSync(imgdiff, ['--a', ref, '--b', ours, '--bg', '202020', '--capture-straight'], { encoding: 'utf8' })
+    const diffArgs = ['--a', ref, '--b', ours, '--bg', '202020']
+    if (alphaModel) diffArgs.push('--alpha-model', alphaModel)
+    else diffArgs.push('--capture-straight')
+    const d = spawnSync(imgdiff, diffArgs, { encoding: 'utf8' })
     try {
       const j = JSON.parse(d.stdout)
       rec.ratio = Number(j.diff_ratio) || 0
@@ -544,6 +550,8 @@ if (wantDiff) {
   const summary = {
     generatedAt: new Date().toISOString(),
     project,
+    // 度量口径（'premult' = 正确合成；缺省 = 历史 sqrt 口径）
+    alphaModel: alphaModel || 'sqrt',
     guideOk,
     total: n,
     pass05: p05,
@@ -593,7 +601,7 @@ if (wantDiff) {
     lines.push(`- 生成：${summary.generatedAt}`)
     lines.push(`- 工程副本：\`${project}\``)
     lines.push(`- 样本：${n} 个组件，seed=\`${seed}\`；桶内每桶最多 ${perBucket} 个`)
-    lines.push(`- 对照工具：imgdiff --bg 202020 --capture-straight（tolerance 12）`)
+    lines.push(`- 对照工具：imgdiff --bg 202020 ${alphaModel ? `--alpha-model ${alphaModel}` : '--capture-straight'}（tolerance 12）`)
     lines.push('')
     lines.push('## 通过率')
     lines.push('')

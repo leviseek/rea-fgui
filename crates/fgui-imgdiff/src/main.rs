@@ -3,6 +3,39 @@
 use image::{Rgba, RgbaImage};
 use serde::Serialize;
 
+/// --bg 合成时如何把带 alpha 的像素折到不透明底上。
+///
+/// 见 main() 里的实测说明：官方透明底抓图是标准预乘（`Premult`），`Sqrt` 是历史口径
+/// （按 `alpha = coverage²` 的假设反推覆盖率），保留它只为让既有数字可比。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum AlphaModel {
+    /// 覆盖率 = sqrt(alpha)；显示色 = rgb + bg×(1−cov)（历史口径，默认）
+    Sqrt,
+    /// 预乘抓图：rgb 已含覆盖率 → 显示色 = rgb + bg×(1−alpha)
+    Premult,
+    /// 直存抓图：rgb 未含覆盖率 → 显示色 = rgb×alpha + bg×(1−alpha)
+    Straight,
+}
+
+impl AlphaModel {
+    /// (rgb 系数, 覆盖率)
+    fn split(self, alpha: f64) -> (f64, f64) {
+        match self {
+            AlphaModel::Sqrt => (1.0, alpha.sqrt()),
+            AlphaModel::Premult => (1.0, alpha),
+            AlphaModel::Straight => (alpha, alpha),
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            AlphaModel::Sqrt => "sqrt",
+            AlphaModel::Premult => "premult",
+            AlphaModel::Straight => "straight",
+        }
+    }
+}
+
 #[derive(Debug, Serialize)]
 struct Cell {
     row: usize,
@@ -24,6 +57,8 @@ struct Report {
     mean_delta: f64,
     bbox: Option<[u32; 4]>,
     tolerance: u8,
+    /// --bg 合成用的 alpha 口径（sqrt / premult / straight）
+    alpha_model: String,
     /// 容差内的像素占比（1.0 = 完全一致）
     match_ratio: f64,
     verdict: String,
@@ -39,7 +74,15 @@ fn main() {
     let mut bg: Option<[u8; 3]> = None;
     // 官方抓图是 sRGB 空间 straight-alpha 合成的结果：rgb 已乘过覆盖率，alpha 又被乘一次
     // （透明底 alpha = coverage²）。带这个开关时用 coverage = sqrt(alpha) 做 --bg 合成。
+    //
+    // 2026-10-25 实测纠正：官方**透明底**抓图并不是 coverage²，而是「rgb 与 alpha 各乘一次
+    // 覆盖率」的标准预乘（premultiplied）：#bdbdbd 文字在真实覆盖率 0.871 的像素上
+    // rgb=165=189×0.871、alpha=222=255×0.871。故正确合成为 rgb + bg×(1−α)，sqrt 会把
+    // 参考图整体提亮（低覆盖率像素最多 ~8 灰阶），既制造假差异也掩盖真差异
+    // （218 集实测：sqrt 报 54 个组件有差异，正确模型 36 个；19 个是伪差异、
+    // TextInputDialog 反被 sqrt 掩盖 25 个真实差异像素）。--alpha-model 用来选口径。
     let mut capture_straight = false;
+    let mut alpha_model: Option<AlphaModel> = None;
     let mut grid: usize = 0;
     let mut args = std::env::args().skip(1);
     while let Some(x) = args.next() {
@@ -51,6 +94,15 @@ fn main() {
             "--max-ratio" => max_ratio = args.next().and_then(|v| v.parse().ok()).unwrap_or(0.005),
             "--grid" => grid = args.next().and_then(|v| v.parse().ok()).unwrap_or(0),
             "--capture-straight" | "--premultiplied-linear" => capture_straight = true,
+            "--alpha-model" => {
+                let v = args.next().unwrap_or_default();
+                alpha_model = Some(match v.as_str() {
+                    "sqrt" => AlphaModel::Sqrt,
+                    "premult" | "premultiplied" => AlphaModel::Premult,
+                    "straight" => AlphaModel::Straight,
+                    other => panic!("unknown alpha model: {other} (sqrt|premult|straight)"),
+                });
+            }
             "--bg" => {
                 let hex = args.next().unwrap_or_default();
                 let hex = hex.trim_start_matches('#');
@@ -63,7 +115,7 @@ fn main() {
                 }
             }
             "-h" | "--help" => {
-                println!("usage: imgdiff --a ref.png --b actual.png [--tolerance 12] [--max-ratio 0.005] [--bg RRGGBB] [--capture-straight] [--out diff.png]");
+                println!("usage: imgdiff --a ref.png --b actual.png [--tolerance 12] [--max-ratio 0.005] [--bg RRGGBB] [--capture-straight] [--alpha-model sqrt|premult|straight] [--out diff.png]");
                 return;
             }
             other => panic!("unknown argument: {other}"),
@@ -81,13 +133,19 @@ fn main() {
     // 覆盖率取 sqrt(alpha)，显示色 = rgb + bg*(1-cov)，不做「除 alpha」。
     // 2026-10-24 纠正：旧「线性预乘除 alpha」口径会给不透明底文字提亮 30+ 灰阶（Button
     // 假 3.671%），也会错误提亮透明底文字。
+    // 未显式指定口径时保持历史行为：--capture-straight ⇒ sqrt，否则 cov = alpha（预乘）
+    let model = alpha_model.unwrap_or(if capture_straight {
+        AlphaModel::Sqrt
+    } else {
+        AlphaModel::Premult
+    });
     if let Some(bg) = bg {
         for img in [&mut ia, &mut ib] {
             for px in img.pixels_mut() {
                 let alpha = px[3] as f64 / 255.0;
-                let cov = if capture_straight { alpha.sqrt() } else { alpha };
+                let (scale, cov) = model.split(alpha);
                 for c in 0..3 {
-                    let v = px[c] as f64 + bg[c] as f64 * (1.0 - cov);
+                    let v = px[c] as f64 * scale + bg[c] as f64 * (1.0 - cov);
                     px[c] = v.round().clamp(0.0, 255.0) as u8;
                 }
                 px[3] = 255;
@@ -179,6 +237,7 @@ fn main() {
         mean_delta: if total == 0 { 0.0 } else { sum_delta / total as f64 },
         bbox,
         tolerance,
+        alpha_model: model.name().to_string(),
         match_ratio: 1.0 - ratio,
         grid: cells,
         verdict: if !same_size {

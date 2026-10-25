@@ -23,8 +23,10 @@ GHIDRA_HEADLESS_MAXMEM=12G REA_GHIDRA_STARTUP_TIMEOUT_MS=3600000 \
   --provider ghidra --format json --full-output
 ```
 
-> 2026-10-25 21:46 启动；约 23 分钟 CPU、2.5 GB 常驻，仍在分析。Ghidra 对 45 MB IL2CPP 的
-> 全量 auto-analysis 是小时级，**先落证据再取函数**。
+> 2026-10-25 21:46 启动，22:19 完成（**35.4 分钟**，~2.5 GB）。证据 `ev_187b4b61…`，
+> authority `shipped-artifact`：`image_base=0x180000000`，段 `.text` 3.16MB / **`il2cpp` 30.44MB** /
+> `.rdata` 7.66MB / `.data` 5.10MB；**108,503 functions / 8,460 defined strings**。
+> 注意 REA 的 CLI 会话是 **ephemeral** 的（进程退出即丢库），后续查询要开常驻 MCP 会话。
 
 ## 2. 元数据事实（已核）
 
@@ -51,10 +53,46 @@ GHIDRA_HEADLESS_MAXMEM=12G REA_GHIDRA_STARTUP_TIMEOUT_MS=3600000 \
   `ev_d350b1d7…`，shipped-artifact）；`rawdata.rs` 的 73 字节空组件已逐字节对齐。
 - `StreamingAssets/Tools/pngquant/`：官方图集 PNG 走 pngquant（图集装箱阶段的线索）。
 
-## 4. 下一步
+## 4. IL2CPP 方法 → 地址映射（已打通）
 
-1. Ghidra 分析完成后取 `binary_overview`（函数/段/导入导出）+ 证据；
-2. 解析 metadata v29 的 methods/typeDefinitions + DLL 的 `Il2CppCodeRegistration`/`Il2CppCodeGenModule`，
-   建立“方法名 → 地址”表（最小实现，只保留名称含 `FairyEditor`/`Package`/`Publish`/`Binary` 的项）；
-3. 反编译发布写入函数，逐字段对照 `docs/publish-write.md` §6.1 与 JS 参考；有差异再修 `rawdata.rs`；
-4. 用同一张表核对图集装箱/PNG（pngquant）与分支处理。
+Ghidra 的字符串/函数搜索证实：DLL 里没有 `FGUI` / `publish` / `Package` 这类名字（8,460 个
+ defined strings 全是 .NET/Unity 内部串；`search_procedures` 的 `Publish`/`Package` 都是 0 命中），
+所以必须走 IL2CPP 的 codegen 映射。`scripts/il2cpp-map.py` 已实现（纯 stdlib）：
+
+1. 解析 metadata v29（96,446 methods / 12,382 types / 73 images）；
+2. DLL 里 `Assembly-CSharp.dll` 字符串 → 唯一指针 = `Il2CppCodeGenModule.moduleName`
+   （VA `0x182117eb0`）；`methodPointerCount=5612`（与 metadata 求和一致）→
+   `methodPointers` @ `0x182798520`；
+3. 按 image 的 `typeStart/typeCount` 求方法区间 `[40898, 46510)`，逐方法输出 `idx,ns,type,method,token,addr`。
+
+关键地址（Assembly-CSharp，preferred VA）：
+
+| 方法 | 地址 |
+| --- | --- |
+| `FairyEditor.PublishHandler.EncodeBinary` | `0x180560be0` |
+| `PublishHandler.EncodeObject` | `0x180565d70` |
+| `PublishHandler.WriteResourceItem` | `0x180573840` |
+| `PublishHandler.WriteString` | `0x180574b80` |
+| `PublishHandler.WriteCount` | `0x1805737e0` |
+| `PublishHandler.WriteSegmentPos` | `0x180574ae0` |
+| `PublishHandler.EncodeController` / `EncodeRelations` / `EncodeTransition` | `0x180562f50` / `0x18056a3e0` / `0x18056c4d0` |
+| `PublishHandler.AddToAtlas` / `CreateBins` / `PackSinglePage` | `0x18055b240` / `0x18055f3d0` / `0x18056f2a0` |
+| `PublishHandler.CreateBin` / `AddSprite`×2 / `CreateOutput` | `0x18055e270` / `0x18055af50`,`0x18055b050` / `0x18055f4a0` |
+| `FairyEditor.FPackageItem.Serialize` | `0x1805314f0` |
+| `FairyEditor.FPackage.Save` | `0x18052da00` |
+| `FairyEditor.BytesWriter.WriteInt` / `WriteShort` / `WriteBytes` | `0x18038ddd0` / `0x18038df40` / `0x18038dae0` |
+
+**映射自证**（capstone 反汇编，不依赖 Ghidra）：
+
+- `WriteString`：`0xfffe`（null）/ `0xfffd`（空串）常量 + 调 `WriteShort`（2 字节大端），与 JS 的 `writeSEx` 一致；
+- `WriteInt`：4 次 `sar 0x18/0x10/0x8/0` 后逐字节写，确认**大端**；
+- `WriteCount`：先用 `WriteShort` 写占位、再回填（对应 JS 的 `WriteCount` + `WriteSegmentPos`）。
+
+## 5. 下一步
+
+1. 常驻 REA MCP 会话（Ghidra，12G/1h）已对 `EncodeBinary` / `EncodeObject` / `WriteResourceItem` /
+   `FPackageItem.Serialize` 发起 `procedure_pseudo_code`（后台，预计 ~35 分钟）；
+2. 把伪代码逐字段对照 `docs/publish-write.md` §6.1 与在线编辑器 JS 的 `encodeComponent`，
+   确认/修正 `rawdata.rs` 的块布局、字符串表顺序、`writeSEx` 的 noCache 语义；
+3. 用同一张表核对**图集装箱/PNG**（`AddToAtlas` / `CreateBins` / `PackSinglePage` / `CreateBin` /
+   `CreateOutput`；编辑器自带 `pngquant`）与分支处理（`AddAllBranches` / `MergeBranch`）。

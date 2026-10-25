@@ -129,7 +129,57 @@ block7 = ...            ; EncodeScrollPane（仅 overflow==scroll）
 与 `rawdata.rs` 的块顺序、偏移基准（相对 buffer 起点）一致；`WriteResourceItem` 负责按资源
 类型分派（component / movieclip / font），包级容器由 `EncodeBinary` 写。
 
-## 6. 下一步
+**显示列表子块（`EncodeObject`，Ghidra 伪代码逐条对上 JS `_writeDisplayList`）**：
+
+```c
+WriteByte(CHILD_BLOCKS);            // 7；List=9、Tree=10（类型 switch 判定）
+WriteBoolean(1);
+CHILD_BLOCKS × WriteShort(0);       // 子块偏移占位（u16）
+WriteSegmentPos(...);               // 回填子块起始
+WriteByte(objType);                 // 类型 switch：0/1/2/3/4/5/6/7/8/9/10/0x11/0x12
+WriteString(src), WriteString(pkgId), WriteString(id), WriteString(name);
+WriteInt(x), WriteInt(y);
+WriteBoolean(hasSize) + 2×Int;      // 尺寸
+WriteBoolean(hasRestrict) + 4×Int;  // min/max W/H
+...
+```
+
+这与 JS 的 `writeUint8(CHILD_BLOCKS) / writeUint8(1) / CHILD_BLOCKS×writeUint16(0) /
+objType / src / packageId / id / name / x / y / size / restrictSize` 完全一致。
+
+## 6. 图集 / PNG 管线（已定位）
+
+调用关系（capstone 反汇编 + 全程序集映射）：
+
+```
+AddToAtlas / AddSprite (0x18055b240 / 0x18055af50,0x18055b050)
+  └─ CreateBins (0x18055f3d0)        # 图集页/描述 XML
+  └─ PackSinglePage (0x18056f2a0)    # MaxRects 装箱
+       ├─ MaxRectsPacker.GetNextPowerOfTwo (0x1803a6e60)
+       └─ PackedPage..ctor (0x1803ac2c0)
+  └─ CreateBin (0x18055e270)         # 切片图像合成
+       ├─ VImage.Crop / Rotate / Embed / Composite / ExtractAlpha (vips)
+       ├─ VImage.New / Dispose
+       └─ ImageUtil.Quantize (0x180394da0 / 0x180394b30)
+  └─ CreateOutput (0x18055f4a0)      # 输出 XML/二进制描述
+```
+
+关键地址：
+
+| 方法 | 地址 |
+| --- | --- |
+| `FairyEditor.BinPack.MaxRectsPacker.Pack` / `PackPage` / `PackAtSize` | `0x1803a8020` / `0x1803a75e0` / `0x1803a71b0` |
+| `MaxRectsPacker.GetBest` / `InitSizeSchemes` / `GetNextPowerOfTwo` | `0x1803a6e40` / `0x1803a6e80` / `0x1803a6e60` |
+| `FairyEditor.BinPack.PackedPage..ctor` | `0x1803ac2c0` |
+| `VImage.Crop` / `Rotate` / `Embed` / `Composite` / `ExtractAlpha` | `0x1803b4600` / `0x1803b71c0` / `0x1803b4a90` / `0x1803b3870` / `0x1803b4e90` |
+| `ImageUtil.Quantize` | `0x180394da0` / `0x180394b30` |
+| `PublishHandler.CreateBins` / `CreateBin` / `PackSinglePage` / `CreateOutput` | `0x18055f3d0` / `0x18055e270` / `0x18056f2a0` / `0x18055f4a0` |
+
+结论：官方图集是 **MaxRects 装箱（2 的幂尺寸）+ vips 切片/旋转/嵌入 + `ImageUtil.Quantize`**；
+编辑器自带 `StreamingAssets/Tools/pngquant` 对应量化这一步。当前 `fgui-publish` 仍用
+`--layout` 借官方布局，实现真发布时按这条链补 MaxRects + PNG 量化/编码。
+
+## 7. 下一步
 
 1. ~~常驻 Ghidra 反编译~~ 已完成：`EncodeBinary` / `EncodeObject` / `WriteResourceItem` /
    `FPackageItem.Serialize` / 4 个 BytesWriter 方法已出伪代码（`C:/Temp/pseudo/`）；

@@ -9,6 +9,7 @@ use std::fmt;
 pub mod decode;
 pub mod diff;
 pub mod encode;
+pub mod rawdata;
 pub mod xmlpkg;
 
 pub use decode::{Item, Mark, Package, Scale, Sprite};

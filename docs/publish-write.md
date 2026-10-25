@@ -391,15 +391,15 @@ block7 滚动面板（仅 overflow==2）
 > 这些集中在 v7 字段/过渡/齿轮/扩展实例的细节，下一步按 offset 聚类逐个修。
 >
 > **聚类结果（首批窗口）**：
-> ① `ProjectSettings_adaptation` / `PublishPackageSettings` / `SearchView` / `ChooseFontDialog`
-> 的差异位置都是 **group 索引**（我们写 `ff ff`，官方写 `00 00`）——普通 `<group>` 可能
-> 不是简单丢弃，而是仍参与索引/或需保留在列表里（HueSlider 的组未入 rawData 但索引语义
-> 待重新确认）。
+> ① **纠正**：官方子节点的 group 索引也是 `ff ff`（ProjectSettings_adaptation 22 个子节点全部
+> 无 group 子节点）；290 处的差异不是 group，而是 **Button 实例的 controller 索引**
+> （我们 -1，官方 0）。实例的 controller 引用的是**嵌套组件自己的控制器**（需要读子组件
+> XML 的控制器列表），不是父组件的——这会影响一批 `<Button controller=...>` 实例。
 > ② `PlayButton`：`<Button downEffect="scale"/>` 官方字节是 **2**（我们映射 0）——
 > downEffect 枚举需补 scale/light 的真实码值。
 > ③ `RefreshButton` 长 4 字节：某个子节点多 4 字节（齿轮 tween / 选项）。
 > ④ 其余同长度差异多为单字节布尔（visible/touchable/gear 选项）与过渡字段。
-> 下一步先把 **group 索引语义**搞清楚（影响面最大）。
+> 下一步先解 **实例 controller 索引**（需解析子组件 XML，影响面最大）。
 
 | 函数 | 行 |
 |---|---|

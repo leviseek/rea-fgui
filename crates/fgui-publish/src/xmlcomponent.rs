@@ -936,6 +936,95 @@ mod table_prefix_tests {
 }
 
 #[cfg(test)]
+mod builder_table_tests {
+    use super::*;
+    use crate::rawdata::*;
+    use std::collections::HashSet;
+    use std::path::Path;
+
+    /// Builder 字符串表：资源项 → 精灵块（sprite_id）→ atlas 项字段，应从 4715 推到 4721。
+    #[test]
+    fn builder_string_table_with_sprite_block() {
+        let path = "C:/Temp/fgui-baseline2/ui_dist/Builder_fui.bytes";
+        let Ok(bytes) = std::fs::read(path) else {
+            eprintln!("SKIP: 找不到 {path}");
+            return;
+        };
+        let official = crate::decode::decode(&bytes).expect("decode Builder");
+        let layout = crate::xmlpkg::Layout::from_package(&official);
+        let constructs = crate::xmlpkg::Constructs::from_package(&official);
+        let exclude = HashSet::new();
+        let opts = crate::xmlpkg::Options {
+            project: Path::new("C:/Temp/fgui-baseline2"),
+            package: "Builder",
+            layout: Some(&layout),
+            constructs: Some(&constructs),
+            exclude: &exclude,
+        };
+        let mut built = crate::xmlpkg::build(&opts).expect("build");
+        let root = "C:/Temp/fgui-baseline2/assets/Builder";
+        let mut buf = WriteBuffer::new();
+        buf.strict_order = true;
+        buf.write_s(Some(&official.strings[0]));
+        buf.write_s(Some(&official.strings[1]));
+
+        fn add_items(
+            buf: &mut WriteBuffer,
+            items: &[crate::decode::Item],
+            version: i32,
+            root: &str,
+            atlas: bool,
+        ) {
+            for (i, it) in items.iter().enumerate() {
+                if (it.type_id == 4) != atlas {
+                    continue;
+                }
+                let id = it.id.as_deref().unwrap_or("");
+                let name = it.name.as_deref().unwrap_or("");
+                let path = it.path.as_deref().unwrap_or("");
+                buf.write_s(Some(id));
+                buf.write_s(Some(name));
+                buf.write_s(Some(path));
+                buf.write_s(it.file.as_deref());
+                for h in &it.high_res {
+                    buf.write_s(h.as_deref());
+                }
+                if let Some(b) = &it.branch {
+                    buf.write_s(Some(b));
+                }
+                for b in &it.branches {
+                    buf.write_s(b.as_deref());
+                }
+                if it.type_id == 3 {
+                    let xml_path = format!("{root}{path}{name}.xml");
+                    let xml = std::fs::read_to_string(&xml_path)
+                        .unwrap_or_else(|e| panic!("item{i} {name}: {xml_path}: {e}"));
+                    let def = parse_component(&xml, version)
+                        .unwrap_or_else(|e| panic!("item{i} {name}: {e}"));
+                    encode_component(&def, buf);
+                }
+            }
+        }
+        add_items(&mut buf, &built.items, official.version, root, false);
+        let mut sprite_ids: Vec<Option<String>> = built.sprites.iter().map(|s| s.sprite_id.clone()).collect();
+        sprite_ids.sort();
+        for id in &sprite_ids {
+            buf.write_s(id.as_deref());
+        }
+        add_items(&mut buf, &built.items, official.version, root, true);
+
+        let ours = buf.strings();
+        if ours != official.strings {
+            let i = ours.iter().zip(&official.strings).position(|(a, b)| a != b).unwrap_or(ours.len().min(official.strings.len()));
+            for j in i.saturating_sub(4)..(i + 8).min(ours.len()) {
+                eprintln!("[{j}] ours={:?} off={:?}", ours.get(j), official.strings.get(j));
+            }
+            panic!("Builder 字符串表在 {i} 处不一致（ours {} / official {}）", ours.len(), official.strings.len());
+        }
+    }
+}
+
+#[cfg(test)]
 mod package_tests {
     use super::*;
     use crate::rawdata::*;

@@ -375,6 +375,12 @@ block7 滚动面板（仅 overflow==2）
 > `atlas0.png` …）。我们的建表目前直接跳到 atlas 项字段，所以缺这 6 条；把精灵块的
 > `sprite_id` 写进表（`atlas_id` 不新增串）即可达到 4721/4721。下一步实现该顺序，
 > 再补 movieclip rawData 与图集生成。
+>
+> **Builder 字符串表已 4721/4721（同日）**：`builder_table_tests` 按「资源项（含 rawData）
+> → 精灵块（sprite_id，按 id 排序）→ atlas 项字段」建表，与官方 **完全一致**。
+> 注意精灵块顺序是**按 sprite_id 排序**（`jkkbiubt_0..5`），不是解码数组顺序
+> （数组里是 _0,_1,_2,_3,_5,_4）。下一步：对齐字符串后重新统计 Builder 的 rawData
+> 真实差异（不再有索引移位噪声），补 movieclip/atlas 项，再做 MaxRects/PNG。
 
 | 函数 | 行 |
 |---|---|

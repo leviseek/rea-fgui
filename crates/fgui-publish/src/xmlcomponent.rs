@@ -501,6 +501,11 @@ fn parse_instance(e: &Element) -> Option<ExtensionInstanceDef> {
                     icon: attr(c, "icon").map(str::to_string),
                     title_color: attr(c, "titleColor").map(str::to_string),
                     title_font_size: int_attr(c, "titleFontSize", 0),
+                    prompt: attr(c, "prompt").map(str::to_string),
+                    restrict: attr(c, "restrict").map(str::to_string),
+                    max_length: int_attr(c, "maxLength", 0),
+                    keyboard_type: int_attr(c, "keyboardType", 0),
+                    password: bool_attr(c, "password", false),
                     sound: attr(c, "sound").map(str::to_string),
                     sound_volume: float_attr(c, "soundVolume", 1.0),
                 });

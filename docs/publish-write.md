@@ -340,6 +340,13 @@ block7 滚动面板（仅 overflow==2）
 > visibleItemCount/popupDirection + sound），以及 Button/Label 实例的 title/selectedTitle
 > 按官方 **no-cache** 写（strict_order）。因表还没完全对齐，Builder 的 rawData 逐项对比
 > 会被后续索引移位污染；先把剩下的 15 条字符串补齐再统计真实差异。
+>
+> **Label 实例 prompt/hasInput（同日）**：官方 `GLabel.Setup_AfterAdd` 在 title/icon/
+> titleColor/fontSize 之后读 **bool hasInput**；true 时紧跟 13 字节输入块（prompt/
+> restrict/maxLength/keyboardType/password）。实测 **false 时不写这 13 字节**（Basic 的
+> Label 实例以此为准，仍 52,516 字节一致）；true 时写。Builder 字符串推到 **4707/4721**，
+> 剩余差异集中在 73→88 类空组件（DocContainer/CurveContainer/TimelinePanelInner 等，
+> 疑似未解析的 movieclip/子类型）与后续索引移位，需先补齐字符串表再统计。
 
 | 函数 | 行 |
 |---|---|

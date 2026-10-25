@@ -330,6 +330,11 @@ pub enum ExtensionInstanceDef {
         icon: Option<String>,
         title_color: Option<String>,
         title_font_size: i32,
+        prompt: Option<String>,
+        restrict: Option<String>,
+        max_length: i32,
+        keyboard_type: i32,
+        password: bool,
         sound: Option<String>,
         sound_volume: f32,
     },
@@ -1049,6 +1054,11 @@ fn write_child_after_add(buf: &mut WriteBuffer, child: &ChildDef, def: &Componen
                 icon,
                 title_color,
                 title_font_size,
+                prompt,
+                restrict,
+                max_length,
+                keyboard_type,
+                password,
                 sound,
                 sound_volume,
             } => {
@@ -1064,7 +1074,21 @@ fn write_child_after_add(buf: &mut WriteBuffer, child: &ChildDef, def: &Componen
                     write_color(buf, parse_color(c));
                 }
                 buf.write_i32(*title_font_size);
-                buf.write_bool(false);
+                // 官方 GLabel.Setup_AfterAdd：bool hasInput；true 读 13 字节输入块，
+                // false 则 Skip(13) —— 说明 writer 无条件写这 13 字节。
+                let has_input = prompt.is_some()
+                    || restrict.is_some()
+                    || *max_length != 0
+                    || *keyboard_type != 0
+                    || *password;
+                buf.write_bool(has_input);
+                if has_input {
+                    buf.write_sex(prompt.as_deref(), false, true);
+                    buf.write_sex(restrict.as_deref(), false, true);
+                    buf.write_i32(*max_length);
+                    buf.write_i32(*keyboard_type);
+                    buf.write_bool(*password);
+                }
                 if def.version >= 5 {
                     buf.write_s(sound.as_deref());
                     buf.write_f32(*sound_volume);

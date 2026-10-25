@@ -444,6 +444,12 @@ block7 滚动面板（仅 overflow==2）
 > PublishPackageSettings/ImageEditDialog/ViewGrid/DocumentView 等 7 个）。
 
 >
+> **多边形 points / 列表 colGap / scroll 类型（同日）**：graph 的 `points="x,y,..."` 写成
+> i16 个数 + f32；列表列间距用 `colGap`；列表 `scroll="horizontal|vertical|both"` 映射
+> 0/1/2（不只是组件级）。修后 Builder rawData 差异 **21 → 9**（CurveGraph、ViewGrid、
+> ChoosePackageDialog、AtlasDefinitionDialog、DocumentView 等）。
+
+>
 > **实例 controller 解析已落地（同日）**：`resolve_instance_controllers` 扫 `assets/*/package.xml`
 > 建包 id→目录映射，按子元素 `fileName` 读子组件 XML 的 `<controller>` 顺序，把实例 controller
 > 索引写成 `#N`（writer 直接用）；ComboBox 实例补 `selectionController`（引用**父组件**控制器，

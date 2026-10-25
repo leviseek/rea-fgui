@@ -327,7 +327,9 @@ fn parse_graph(e: &Element) -> ChildKind {
         line_color: parse_color_argb(attr(e, "lineColor").unwrap_or("#000000")),
         fill_color: parse_color_argb(attr(e, "fillColor").unwrap_or("#ffffff")),
         corner,
-        points: Vec::new(),
+        points: attr(e, "points")
+            .map(|v| v.split(',').filter_map(|x| x.trim().parse::<f32>().ok()).collect())
+            .unwrap_or_default(),
         sides: int_attr(e, "sides", 3) as i16,
         start_angle: float_attr(e, "startAngle", 0.0),
         distances: Vec::new(),
@@ -373,7 +375,12 @@ fn parse_list(e: &Element) -> ListDef {
     list.scroll.margin = quad_i32(attr(e, "scrollBarMargin"));
     list.scroll.header_res = attr(e, "headerRes").map(str::to_string);
     list.scroll.footer_res = attr(e, "footerRes").map(str::to_string);
-    list.scroll.scroll_type = int_attr(e, "scrollType", 1) as u8;
+    list.scroll.scroll_type = match attr(e, "scroll") {
+        Some("horizontal") => 0,
+        Some("vertical") => 1,
+        Some("both") => 2,
+        _ => int_attr(e, "scrollType", 1) as u8,
+    };
     list.scroll.scroll_bar_display = match attr(e, "scrollBar") {
         Some("visible") => 1,
         Some("auto") => 2,
@@ -381,7 +388,7 @@ fn parse_list(e: &Element) -> ListDef {
         _ => int_attr(e, "scrollBarDisplay", 0) as u8,
     };
     list.line_gap = int_attr(e, "lineGap", 0) as i16;
-    list.column_gap = int_attr(e, "columnGap", 0) as i16;
+    list.column_gap = int_attr(e, "colGap", int_attr(e, "columnGap", 0)) as i16;
     // autoClearItems=true 时官方发布 0 个 item（XML 里只是编辑器占位）
     if !bool_attr(e, "autoClearItems", false) {
         for it in e.elems().filter(|x| x.name == "item") {

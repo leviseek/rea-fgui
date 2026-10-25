@@ -15,7 +15,7 @@ pub const EMPTY_STRING_INDEX: u16 = 0xfffd;
 pub const BLOCK_COUNT: u8 = 8;
 
 /// 大端写入缓冲 + 字符串表（与官方 `WriteBuffer` 同语义：可回填块偏移）。
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct WriteBuffer {
     buf: Vec<u8>,
     pos: usize,
@@ -88,6 +88,17 @@ impl WriteBuffer {
             }
         }
     }
+    /// 用外部（官方）字符串表预填：测试里借用官方包的字符串表，验证 rawData 结构；
+    /// 生产路径后续由包级编码器按官方写入顺序建表。
+    pub fn preload_strings(&mut self, strings: &[String]) {
+        for (i, s) in strings.iter().enumerate() {
+            if s.is_empty() {
+                continue;
+            }
+            self.map.entry(s.clone()).or_insert(i as u16);
+        }
+        self.strings = strings.to_vec();
+    }
     /// 官方 `writeS`：写字符串表下标。
     pub fn write_s(&mut self, s: Option<&str>) {
         let i = self.add_string(s);
@@ -134,11 +145,127 @@ pub struct ComponentDef {
     pub opaque: bool,
     /// 格式版本（包 version；>=5 才写 addedToStage/removedFromStage 音效）
     pub version: i32,
+    /// 显示列表（block2）
+    pub children: Vec<ChildDef>,
+    /// 组件级关系（block3，target 是子节点 id）
+    pub relations: Vec<RelationDef>,
+}
+
+/// 一条关系（子节点/组件级共用）：target 为空 = 父容器，type 见官方 `RELATION_TYPE_MAP`
+#[derive(Debug, Clone, Default)]
+pub struct RelationDef {
+    pub target: Option<String>,
+    pub rtype: u8,
+    pub use_percent: bool,
+}
+
+/// 显示列表子节点（本轮：普通字段 + 图片/文本/图形专有字段的默认值）
+#[derive(Debug, Clone)]
+pub struct ChildDef {
+    pub obj_type: u8,
+    pub src: Option<String>,
+    pub pkg_id: Option<String>,
+    pub id: String,
+    pub name: String,
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+    pub min_width: i32,
+    pub max_width: i32,
+    pub min_height: i32,
+    pub max_height: i32,
+    pub scale_x: f32,
+    pub scale_y: f32,
+    pub skew_x: f32,
+    pub skew_y: f32,
+    pub pivot_x: f32,
+    pub pivot_y: f32,
+    pub pivot_as_anchor: bool,
+    pub alpha: f32,
+    pub rotation: f32,
+    pub visible: bool,
+    pub touchable: bool,
+    pub grayed: bool,
+    pub blend_mode: u8,
+    pub filter: Option<[f32; 4]>,
+    pub custom_data: Option<String>,
+    pub tooltips: Option<String>,
+    /// -1 = 无组
+    pub group_index: i16,
+    pub gears: Vec<GearDef>,
+    pub relations: Vec<RelationDef>,
+    /// 子块 4（GComponent/GList/... 专有）是否写出；本轮为空
+    pub block4: bool,
+    /// 列表类（overflow=2 时的滚动面板 / items）——本轮不写
+    pub is_list_like: bool,
+    pub is_tree: bool,
+    /// 子节点专有字段（本轮实现 image 的 3 字节）
+    pub kind: ChildKind,
+}
+
+#[derive(Debug, Clone, Default)]
+pub enum ChildKind {
+    #[default]
+    None,
+    Image { has_color: bool, color: [f32; 4], flip: u8, fill_method: u8 },
+}
+
+/// 齿轮（本轮占位，先按官方 0 个齿轮处理）
+#[derive(Debug, Clone, Default)]
+pub struct GearDef {
+    pub gear_type: u8,
+}
+
+impl Default for ChildDef {
+    fn default() -> Self {
+        ChildDef {
+            obj_type: 0,
+            src: None,
+            pkg_id: None,
+            id: String::new(),
+            name: String::new(),
+            x: 0,
+            y: 0,
+            width: 0,
+            height: 0,
+            min_width: 0,
+            max_width: 0,
+            min_height: 0,
+            max_height: 0,
+            scale_x: 1.0,
+            scale_y: 1.0,
+            skew_x: 0.0,
+            skew_y: 0.0,
+            pivot_x: 0.0,
+            pivot_y: 0.0,
+            pivot_as_anchor: false,
+            alpha: 1.0,
+            rotation: 0.0,
+            visible: true,
+            touchable: true,
+            grayed: false,
+            blend_mode: 0,
+            filter: None,
+            custom_data: None,
+            tooltips: None,
+            group_index: -1,
+            gears: Vec::new(),
+            relations: Vec::new(),
+            block4: false,
+            is_list_like: false,
+            is_tree: false,
+            kind: ChildKind::None,
+        }
+    }
 }
 
 /// 组件 rawData（块 0–5 + 空扩展/滚动面板）；字符串表由 `buf` 携带。
-pub fn encode_component(def: &ComponentDef, _strings: &mut WriteBuffer) -> Vec<u8> {
-    let mut buf = WriteBuffer::new();
+pub fn encode_component(def: &ComponentDef, strings: &mut WriteBuffer) -> Vec<u8> {
+    // 组件缓冲从 0 开始写，但字符串表跨组件累计（官方包级编码器语义）。
+    let mut buf = strings.clone();
+    buf.buf.clear();
+    buf.pos = 0;
     let index_table_pos = buf.pos();
     buf.write_u8(BLOCK_COUNT);
     buf.write_u8(0);
@@ -152,9 +279,9 @@ pub fn encode_component(def: &ComponentDef, _strings: &mut WriteBuffer) -> Vec<u
     let block1 = buf.pos() - index_table_pos;
     buf.write_i16(0); // 控制器数
     let block2 = buf.pos() - index_table_pos;
-    buf.write_i16(0); // 显示列表数
+    write_display_list(&mut buf, def);
     let block3 = buf.pos() - index_table_pos;
-    buf.write_u8(0); // 关系组数
+    write_relations(&mut buf, &def.relations, &def.children);
     let block4 = buf.pos() - index_table_pos;
     write_advanced(&mut buf, def);
     let block5 = buf.pos() - index_table_pos;
@@ -178,7 +305,171 @@ pub fn encode_component(def: &ComponentDef, _strings: &mut WriteBuffer) -> Vec<u
         buf.write_u32(off);
     }
     buf.set_pos(saved);
+    strings.strings = buf.strings.clone();
+    strings.map = buf.map.clone();
     buf.into_vec()
+}
+
+/// 带外部字符串表（官方包）的测试/对照入口。
+pub fn encode_component_pre(def: &ComponentDef, preload: &[String]) -> Vec<u8> {
+    let mut strings = WriteBuffer::new();
+    strings.preload_strings(preload);
+    encode_component(def, &mut strings)
+}
+
+fn write_display_list(buf: &mut WriteBuffer, def: &ComponentDef) {
+    buf.write_i16(def.children.len() as i16);
+    for child in &def.children {
+        write_child(buf, child, &def.children);
+    }
+}
+
+fn write_child(buf: &mut WriteBuffer, child: &ChildDef, siblings: &[ChildDef]) {
+    let blocks: u8 = if child.is_list_like { if child.is_tree { 10 } else { 9 } } else { 7 };
+    let child_start = buf.pos();
+    buf.write_i16(0);
+    let index_pos = buf.pos();
+    buf.write_u8(blocks);
+    buf.write_u8(1);
+    let offsets_pos = buf.pos();
+    for _ in 0..blocks {
+        buf.write_u16(0);
+    }
+    let mut cb: Vec<u16> = Vec::new();
+    cb.push((buf.pos() - index_pos) as u16); // cb0
+    buf.write_u8(child.obj_type);
+    buf.write_s(child.src.as_deref());
+    buf.write_s(child.pkg_id.as_deref());
+    buf.write_s(Some(child.id.as_str()));
+    buf.write_s(Some(child.name.as_str()));
+    buf.write_i32(child.x);
+    buf.write_i32(child.y);
+    let has_size = child.width > 0 || child.height > 0;
+    buf.write_bool(has_size);
+    if has_size {
+        buf.write_i32(child.width);
+        buf.write_i32(child.height);
+    }
+    let has_restrict = child.min_width != 0
+        || child.max_width != 0
+        || child.min_height != 0
+        || child.max_height != 0;
+    buf.write_bool(has_restrict);
+    if has_restrict {
+        for v in [child.min_width, child.max_width, child.min_height, child.max_height] {
+            buf.write_i32(v);
+        }
+    }
+    let has_scale = child.scale_x != 1.0 || child.scale_y != 1.0;
+    buf.write_bool(has_scale);
+    if has_scale {
+        buf.write_f32(child.scale_x);
+        buf.write_f32(child.scale_y);
+    }
+    let has_skew = child.skew_x != 0.0 || child.skew_y != 0.0;
+    buf.write_bool(has_skew);
+    if has_skew {
+        buf.write_f32(child.skew_x);
+        buf.write_f32(child.skew_y);
+    }
+    let has_pivot = child.pivot_x != 0.0 || child.pivot_y != 0.0;
+    buf.write_bool(has_pivot);
+    if has_pivot {
+        buf.write_f32(child.pivot_x);
+        buf.write_f32(child.pivot_y);
+        buf.write_bool(child.pivot_as_anchor);
+    }
+    buf.write_f32(child.alpha);
+    buf.write_f32(child.rotation);
+    buf.write_bool(child.visible);
+    buf.write_bool(child.touchable);
+    buf.write_bool(child.grayed);
+    buf.write_u8(child.blend_mode);
+    buf.write_u8(if child.filter.is_some() { 1 } else { 0 });
+    if let Some(f) = child.filter {
+        for v in f {
+            buf.write_f32(v);
+        }
+    }
+    buf.write_sex(child.custom_data.as_deref(), true, true);
+    cb.push((buf.pos() - index_pos) as u16); // cb1
+    buf.write_sex(child.tooltips.as_deref(), true, true);
+    buf.write_i16(child.group_index);
+    cb.push((buf.pos() - index_pos) as u16); // cb2
+    buf.write_i16(child.gears.len() as i16);
+    for gear in &child.gears {
+        let gear_start = buf.pos();
+        buf.write_i16(0);
+        buf.write_u8(gear.gear_type);
+        let gear_end = buf.pos();
+        let saved = buf.pos();
+        buf.set_pos(gear_start);
+        buf.write_i16((gear_end - gear_start - 2) as i16);
+        buf.set_pos(saved);
+    }
+    cb.push((buf.pos() - index_pos) as u16); // cb3
+    write_relations(buf, &child.relations, siblings);
+    let cb4 = if child.block4 { (buf.pos() - index_pos) as u16 } else { 0 };
+    cb.push(cb4); // cb4
+    cb.push((buf.pos() - index_pos) as u16); // cb5（专有块的起点）
+    write_child_specific(buf, child);
+    // childAfterAdd：本轮只有文本/按钮等；image 无
+    cb.push((buf.pos() - index_pos) as u16); // cb6（专有块 + afterAdd 的终点）
+    let end = buf.pos();
+    let saved = buf.pos();
+    buf.set_pos(offsets_pos);
+    for off in &cb {
+        buf.write_u16(*off);
+    }
+    buf.set_pos(saved);
+    buf.set_pos(child_start);
+    buf.write_i16((end - index_pos) as i16);
+    buf.set_pos(end);
+}
+
+fn write_child_specific(buf: &mut WriteBuffer, child: &ChildDef) {
+    match &child.kind {
+        ChildKind::None => {}
+        ChildKind::Image { has_color, color, flip, fill_method } => {
+            buf.write_bool(*has_color);
+            if *has_color {
+                for v in color {
+                    buf.write_f32(*v);
+                }
+            }
+            buf.write_u8(*flip);
+            buf.write_u8(*fill_method);
+        }
+    }
+}
+
+fn write_relations(buf: &mut WriteBuffer, rels: &[RelationDef], siblings: &[ChildDef]) {
+    // 按 target 分组、保留首次出现顺序（官方 Map 语义）
+    let mut groups: Vec<(Option<String>, Vec<&RelationDef>)> = Vec::new();
+    for rel in rels {
+        if let Some(g) = groups.iter_mut().find(|(t, _)| t == &rel.target) {
+            g.1.push(rel);
+        } else {
+            groups.push((rel.target.clone(), vec![rel]));
+        }
+    }
+    buf.write_u8(groups.len() as u8);
+    for (target, pairs) in groups {
+        let idx = match &target {
+            None => -1,
+            Some(t) => siblings
+                .iter()
+                .position(|c| &c.id == t)
+                .map(|i| i as i16)
+                .unwrap_or_else(|| t.parse::<i16>().unwrap_or(-1)),
+        };
+        buf.write_i16(idx);
+        buf.write_u8(pairs.len() as u8);
+        for p in pairs {
+            buf.write_u8(p.rtype);
+            buf.write_bool(p.use_percent);
+        }
+    }
 }
 
 fn write_header(buf: &mut WriteBuffer, def: &ComponentDef) {
@@ -268,3 +559,62 @@ mod tests {
     }
 }
 
+
+#[cfg(test)]
+mod display_tests {
+    use super::*;
+
+    /// 借用官方包的字符串表，回归 `Basic/MenuSeperator`（1 个图片 + 1 条关系）的 151 字节 rawData。
+    #[test]
+    fn menu_seperator_display_list_matches_official() {
+        let path = "C:/Temp/fgui-baseline2/ui_dist/Basic_fui.bytes";
+        let Ok(bytes) = std::fs::read(path) else {
+            eprintln!("SKIP: 找不到 {path}");
+            return;
+        };
+        let pkg = crate::decode::decode(&bytes).expect("decode Basic");
+        let item = pkg
+            .items
+            .iter()
+            .find(|it| it.name.as_deref() == Some("MenuSeperator"))
+            .expect("MenuSeperator");
+        let def = ComponentDef {
+            width: 100,
+            height: 8,
+            overflow: 0,
+            opaque: true,
+            version: pkg.version,
+            children: vec![ChildDef {
+                obj_type: 0,
+                src: Some("kwng7n".into()),
+                id: "n0".into(),
+                name: "n0".into(),
+                x: 0,
+                y: 3,
+                width: 100,
+                height: 2,
+                relations: vec![RelationDef { target: None, rtype: 14, use_percent: false }],
+                kind: ChildKind::Image { has_color: false, color: [0.0; 4], flip: 0, fill_method: 0 },
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let out = encode_component_pre(&def, &pkg.strings);
+        if out != item.raw_data {
+            let n = out.len().min(item.raw_data.len());
+            let first = (0..n).find(|&i| out[i] != item.raw_data[i]);
+            panic!(
+                "rawData 不一致 len ours={} official={} first_diff={:?}\nours: {}\noff : {}",
+                out.len(),
+                item.raw_data.len(),
+                first,
+                hex(&out[..n.min(160)]),
+                hex(&item.raw_data[..n.min(160)])
+            );
+        }
+    }
+
+    fn hex(b: &[u8]) -> String {
+        b.iter().map(|x| format!("{x:02x}")).collect::<Vec<_>>().join(" ")
+    }
+}

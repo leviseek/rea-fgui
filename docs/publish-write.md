@@ -204,6 +204,15 @@ block7 滚动面板（仅 overflow==2）
 > `analyze_javascript_application` 留证（shipped-artifact，evidence `ev_d350b1d7…`，
 > 单文件 23s）；后续按 §6.1 补控制器 / 显示列表 / 扩展定义 / 滚动面板。
 
+> **显示列表已落地（2026-10-25 续）**：`rawdata.rs` 增加子节点块（7/9/10 块、cb0–cb6 偏移）、
+> 普通字段、图片专有字段、子节点/组件级关系；`Basic/MenuSeperator`（1 图片 + 1 条关系）
+> 的 **151 字节 rawData 与官方逐字节一致**（单测 `display_tests`，借用官方字符串表验证结构）。
+> 官方 `EncodeObject` 伪代码确认：`CHILD_BLOCKS`(7/9/10) + u8 1 + blocks×u16 偏移占位，
+> 随后 objType/src/pkg/id/name/xy/size/restrict/scale/skew/pivot/alpha/rotation/visible/
+> touchable/grayed/blend/filter/customData。子块偏移含义：cb0 头部结束（7 块=16）、cb1 普通
+> 字段结束、cb2 tooltips+group、cb3 gears、cb4 组件/文本输入块、cb5 专有块起点、cb6 专有块
+> +afterAdd 结束。组件 XML 未写 `opaque` 时官方默认 **true**（实测）。
+
 | 函数 | 行 |
 |---|---|
 | `encodeComponent` | 32395 |

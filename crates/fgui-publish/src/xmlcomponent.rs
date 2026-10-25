@@ -1,0 +1,606 @@
+//! 组件 XML → rawData `ComponentDef` 解析器（from-xml 的入口）。
+//!
+//! 只覆盖当前 writer 已支持的类型：image/text/graph/group/component/list，
+//! controller、gear、relation、扩展块与扩展实例。
+
+use crate::rawdata::*;
+use fgui_xml::{parse, Element};
+
+pub fn parse_component(src: &str, version: i32) -> Result<ComponentDef, String> {
+    let doc = parse(src).map_err(|e| format!("{e:?}"))?;
+    let root = &doc.root;
+    let (width, height) = pair_i32(root.attr("size")).unwrap_or((0, 0));
+    let mut def = ComponentDef {
+        width,
+        height,
+        version,
+        opaque: bool_attr(root, "opaque", true),
+        ..Default::default()
+    };
+    if let Some(r) = quad_i32(root.attr("restrictSize")) {
+        def.min_width = r[0];
+        def.max_width = r[1];
+        def.min_height = r[2];
+        def.max_height = r[3];
+    }
+    if let Some(p) = pair_f32(root.attr("pivot")) {
+        def.pivot_x = p.0;
+        def.pivot_y = p.1;
+        def.pivot_as_anchor = bool_attr(root, "anchor", false);
+    }
+    if let Some(m) = quad_i32(root.attr("margin")) {
+        def.margin = Some(m);
+    }
+    def.overflow = overflow_code(root.attr("overflow"));
+
+    let dl = root.elems().find(|e| e.name == "displayList");
+    let ids: Vec<String> = dl
+        .map(|dl| {
+            dl.elems()
+                .map(|e| attr(e, "id").unwrap_or("").to_string())
+                .collect()
+        })
+        .unwrap_or_default();
+
+    for e in root.elems() {
+        match e.name.as_str() {
+            "controller" => def.controllers.push(parse_controller(e)),
+            "relation" => def.relations.extend(parse_relation_elem(e)),
+            "displayList" => {}
+            other => {
+                if let Some(ext) = extension_from_name(other, e) {
+                    def.extension = Some(ext);
+                }
+            }
+        }
+    }
+    // extention 属性存在但 XML 没写扩展子元素时（如 Label），仍要写出 block6 偏移
+    if def.extension.is_none() {
+        if let Some(name) = root.attr("extention") {
+            def.extension = extension_from_name(name, root);
+        }
+    }
+
+    if let Some(dl) = dl {
+        for e in dl.elems() {
+            if let Some(child) = parse_child(e, &ids) {
+                def.children.push(child);
+            }
+        }
+    }
+    Ok(def)
+}
+
+fn parse_child(e: &Element, ids: &[String]) -> Option<ChildDef> {
+    let (x, y) = pair_i32(attr(e, "xy")).unwrap_or((0, 0));
+    let (w, h) = pair_i32(attr(e, "size")).unwrap_or((0, 0));
+    let mut c = ChildDef {
+        id: attr(e, "id").unwrap_or_default().to_string(),
+        name: attr(e, "name").unwrap_or_default().to_string(),
+        x,
+        y,
+        width: w,
+        height: h,
+        tooltips: attr(e, "tooltips").map(str::to_string),
+        ..Default::default()
+    };
+    if let Some(g) = attr(e, "group").filter(|s| !s.is_empty()) {
+        c.group_index = ids.iter().position(|id| id == g).map(|i| i as i16).unwrap_or(-1);
+    }
+    c.gears = parse_gears(e);
+    c.relations = parse_relations(e);
+    match e.name.as_str() {
+        "image" => {
+            c.obj_type = 0;
+            c.src = attr(e, "src").map(str::to_string);
+            c.pkg_id = attr(e, "pkg").map(str::to_string);
+            let color = attr(e, "color").unwrap_or("#ffffff");
+            let has_color = !color.eq_ignore_ascii_case("#ffffff") && !color.eq_ignore_ascii_case("#ffffffff");
+            c.kind = ChildKind::Image {
+                has_color,
+                color: parse_color_argb(color),
+                flip: flip_code(attr(e, "flip")),
+                fill_method: fill_code(attr(e, "fillMethod")),
+            };
+        }
+        "text" => {
+            c.obj_type = 6;
+            c.kind = parse_text(e);
+        }
+        "graph" => {
+            c.obj_type = 3;
+            c.kind = parse_graph(e);
+        }
+        "group" => {
+            c.obj_type = 5;
+            c.kind = ChildKind::Group {
+                layout: int_attr(e, "layout", 0) as u8,
+                line_gap: int_attr(e, "lineGap", 0),
+                column_gap: int_attr(e, "columnGap", 0),
+                exclude_invisibles: bool_attr(e, "excludeInvisibles", false),
+                auto_size_disabled: bool_attr(e, "autoSizeDisabled", false),
+                main_grid_index: int_attr(e, "mainGridIndex", -1) as i16,
+            };
+        }
+        "component" => {
+            c.obj_type = 9;
+            c.src = attr(e, "src").map(str::to_string);
+            c.pkg_id = attr(e, "pkg").map(str::to_string);
+            c.block4 = true;
+            c.ext_instance = parse_instance(e);
+        }
+        "list" | "tree" => {
+            c.obj_type = if e.name == "tree" { 17 } else { 10 };
+            c.is_list_like = true;
+            c.is_tree = e.name == "tree";
+            c.block4 = true;
+            c.list = Some(parse_list(e));
+        }
+        _ => return None,
+    }
+    Some(c)
+}
+
+fn parse_text(e: &Element) -> ChildKind {
+    let shadow = match (attr(e, "shadowColor"), attr(e, "shadowOffset")) {
+        (Some(color), offset) => {
+            let (dx, dy) = pair_f32(offset).unwrap_or((1.0, 1.0));
+            Some((parse_color_argb(color), dx, dy))
+        }
+        _ => None,
+    };
+    ChildKind::Text {
+        font: attr(e, "font").map(str::to_string),
+        font_size: int_attr(e, "fontSize", 12) as i16,
+        color: parse_color_argb(attr(e, "color").unwrap_or("#000000")),
+        align: align_code(attr(e, "align")),
+        valign: valign_code(attr(e, "vAlign")),
+        leading: int_attr(e, "leading", 3) as i16,
+        letter_spacing: int_attr(e, "letterSpacing", 0) as i16,
+        ubb: bool_attr(e, "ubb", false),
+        auto_size: auto_size_code(attr(e, "autoSize")),
+        underline: bool_attr(e, "underline", false),
+        italic: bool_attr(e, "italic", false),
+        bold: bool_attr(e, "bold", false),
+        single_line: bool_attr(e, "singleLine", false),
+        stroke: attr(e, "strokeColor").map(|color| {
+            (parse_color_argb(color), float_attr(e, "strokeSize", 1.0))
+        }),
+        shadow,
+        strikethrough: bool_attr(e, "strikethrough", false),
+        face_dilate: float_attr(e, "faceDilate", 0.0),
+        outline_softness: float_attr(e, "outlineSoftness", 0.0),
+        underlay_softness: float_attr(e, "underlaySoftness", 0.0),
+        text: attr(e, "text").map(str::to_string),
+    }
+}
+
+fn parse_graph(e: &Element) -> ChildKind {
+    let corner = attr(e, "corner").map(|s| {
+        let v: Vec<f32> = s.split(',').filter_map(|x| x.trim().parse().ok()).collect();
+        match v.len() {
+            0 => [0.0; 4],
+            1 => [v[0]; 4],
+            _ => [v[0], v.get(1).copied().unwrap_or(v[0]), v.get(2).copied().unwrap_or(v[0]), v.get(3).copied().unwrap_or(v[0])],
+        }
+    });
+    ChildKind::Graph {
+        graph_type: match attr(e, "type").unwrap_or("rect") {
+            "rect" => 1,
+            "ellipse" => 2,
+            "polygon" => 3,
+            "regular" => 4,
+            _ => 1,
+        },
+        line_size: int_attr(e, "lineSize", 1),
+        line_color: parse_color_argb(attr(e, "lineColor").unwrap_or("#000000ff")),
+        fill_color: parse_color_argb(attr(e, "fillColor").unwrap_or("#ffffffff")),
+        corner,
+        points: Vec::new(),
+        sides: int_attr(e, "sides", 3) as i16,
+        start_angle: float_attr(e, "startAngle", 0.0),
+        distances: Vec::new(),
+    }
+}
+
+fn parse_list(e: &Element) -> ListDef {
+    let mut list = ListDef {
+        layout: match attr(e, "layout").unwrap_or("column") {
+            "row" | "single_row" => 1,
+            "flow_hz" | "flow_horizontal" => 2,
+            "flow_vt" | "flow_vertical" => 3,
+            "pagination" => 4,
+            _ => 0,
+        },
+        selection_mode: match attr(e, "selectionMode").unwrap_or("single") {
+            "multiple" => 1,
+            "multiple_singleclick" | "multipleSingleClick" => 2,
+            "none" => 3,
+            _ => 0,
+        },
+        margin: quad_i32(attr(e, "margin")),
+        overflow: overflow_code(attr(e, "overflow")),
+        auto_resize_item: bool_attr(e, "autoResizeItem", true),
+        children_render_order: int_attr(e, "renderOrder", 0) as u8,
+        apex_index: int_attr(e, "apexIndex", 0) as i16,
+        scroll_item_to_view_on_click: bool_attr(e, "scrollItemToViewOnClick", true),
+        fold_invisible_items: bool_attr(e, "foldInvisibleItems", false),
+        default_item: attr(e, "defaultItem").map(str::to_string),
+        selection_controller: attr(e, "selectionController").map(str::to_string),
+        ..Default::default()
+    };
+    list.scroll.scroll_bar_flags = int_attr(e, "scrollBarFlags", 0);
+    list.scroll.scroll_type = int_attr(e, "scrollType", 1) as u8;
+    list.scroll.scroll_bar_display = int_attr(e, "scrollBarDisplay", 0) as u8;
+    list.line_gap = int_attr(e, "lineGap", 0) as i16;
+    list.column_gap = int_attr(e, "columnGap", 0) as i16;
+    // autoClearItems=true 时官方发布 0 个 item（XML 里只是编辑器占位）
+    if !bool_attr(e, "autoClearItems", false) {
+        for it in e.elems().filter(|x| x.name == "item") {
+            list.items.push(ListItemDef {
+                url: attr(it, "url").map(str::to_string),
+                title: attr(it, "title").map(str::to_string),
+                selected_title: attr(it, "selectedTitle").map(str::to_string),
+                icon: attr(it, "icon").map(str::to_string),
+                selected_icon: attr(it, "selectedIcon").map(str::to_string),
+                name: attr(it, "name").map(str::to_string),
+                controllers: attr(it, "controllers").unwrap_or("").to_string(),
+                level: int_attr(it, "level", 0) as u8,
+            });
+        }
+    }
+    list
+}
+
+fn parse_controller(e: &Element) -> ControllerDef {
+    let mut pages = Vec::new();
+    if let Some(s) = attr(e, "pages") {
+        let parts: Vec<&str> = s.split(',').collect();
+        for pair in parts.chunks(2) {
+            let id = pair.first().copied().unwrap_or("");
+            let name = pair.get(1).copied().unwrap_or("");
+            pages.push((id.to_string(), name.to_string()));
+        }
+    }
+    ControllerDef {
+        name: attr(e, "name").unwrap_or("").to_string(),
+        auto_radio_group_depth: bool_attr(e, "autoRadioGroupDepth", false),
+        pages,
+        actions: Vec::new(),
+    }
+}
+
+fn parse_gears(e: &Element) -> Vec<GearDef> {
+    let mut gears = Vec::new();
+    for g in e.elems() {
+        let t = match g.name.as_str() {
+            "gearDisplay" => 0,
+            "gearXY" => 1,
+            "gearSize" => 2,
+            "gearLook" => 3,
+            "gearColor" => 4,
+            "gearAnimation" => 5,
+            "gearText" => 6,
+            "gearIcon" => 7,
+            "gearDisplay2" => 8,
+            "gearFontSize" => 9,
+            _ => continue,
+        };
+        gears.push(GearDef {
+            gear_type: t,
+            controller: attr(g, "controller").map(str::to_string),
+            pages: attr(g, "pages").unwrap_or("").to_string(),
+            values: attr(g, "values").unwrap_or("").to_string(),
+            default_value: attr(g, "default").unwrap_or("").to_string(),
+            tween: bool_attr(g, "tween", false),
+            ease_type: int_attr(g, "ease", 5) as u8,
+            tween_duration: float_attr(g, "duration", 0.3),
+            tween_delay: float_attr(g, "delay", 0.0),
+            positions_in_percent: bool_attr(g, "positionsInPercent", false),
+            condition: int_attr(g, "condition", 0) as u8,
+        });
+    }
+    gears
+}
+
+fn parse_relations(e: &Element) -> Vec<RelationDef> {
+    let mut out = Vec::new();
+    for rel in e.elems().filter(|x| x.name == "relation") {
+        out.extend(parse_relation_elem(rel));
+    }
+    out
+}
+
+fn parse_relation_elem(rel: &Element) -> Vec<RelationDef> {
+    let mut out = Vec::new();
+    let target = attr(rel, "target").filter(|s| !s.is_empty()).map(str::to_string);
+    let Some(sp) = attr(rel, "sidePair") else { return out };
+    for part in sp.split(',') {
+        let part = part.trim();
+        if part.is_empty() {
+            continue;
+        }
+        let (name, pct) = match part.strip_suffix('%') {
+            Some(n) => (n, true),
+            None => (part, false),
+        };
+        if let Some(code) = relation_code(name) {
+            out.push(RelationDef { target: target.clone(), rtype: code, use_percent: pct });
+        }
+    }
+    out
+}
+
+fn parse_instance(e: &Element) -> Option<ExtensionInstanceDef> {
+    for c in e.elems() {
+        match c.name.as_str() {
+            "Button" => {
+                return Some(ExtensionInstanceDef::Button {
+                    title: attr(c, "title").map(str::to_string),
+                    selected_title: attr(c, "selectedTitle").map(str::to_string),
+                    icon: attr(c, "icon").map(str::to_string),
+                    selected_icon: attr(c, "selectedIcon").map(str::to_string),
+                    title_color: attr(c, "titleColor").map(str::to_string),
+                    title_font_size: int_attr(c, "titleFontSize", 0),
+                    controller: attr(c, "controller").map(str::to_string),
+                    page: attr(c, "page").map(str::to_string),
+                    sound: attr(c, "sound").map(str::to_string),
+                    sound_volume: float_attr(c, "soundVolume", 1.0),
+                    checked: bool_attr(c, "checked", false),
+                });
+            }
+            "Label" => {
+                return Some(ExtensionInstanceDef::Label {
+                    title: attr(c, "title").map(str::to_string),
+                    icon: attr(c, "icon").map(str::to_string),
+                    title_color: attr(c, "titleColor").map(str::to_string),
+                    title_font_size: int_attr(c, "titleFontSize", 0),
+                    sound: attr(c, "sound").map(str::to_string),
+                    sound_volume: float_attr(c, "soundVolume", 1.0),
+                });
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+fn extension_from_name(name: &str, e: &Element) -> Option<ExtensionDef> {
+    Some(match name {
+        "Button" => ExtensionDef::Button {
+            mode: int_attr(e, "mode", 0) as u8,
+            sound: attr(e, "sound").map(str::to_string),
+            volume: float_attr(e, "soundVolume", 1.0),
+            down_effect: int_attr(e, "downEffect", 0) as u8,
+            down_effect_value: float_attr(e, "downEffectValue", 0.8),
+        },
+        "Label" => ExtensionDef::Label,
+        "ComboBox" => ExtensionDef::ComboBox { dropdown: attr(e, "dropdown").map(str::to_string) },
+        "ProgressBar" => ExtensionDef::ProgressBar {
+            title_type: int_attr(e, "titleType", 0) as u8,
+            reverse: bool_attr(e, "reverse", false),
+        },
+        "Slider" => ExtensionDef::Slider {
+            title_type: int_attr(e, "titleType", 0) as u8,
+            reverse: bool_attr(e, "reverse", false),
+            whole_numbers: bool_attr(e, "wholeNumbers", false),
+            change_on_click: bool_attr(e, "changeOnClick", true),
+        },
+        "ScrollBar" => ExtensionDef::ScrollBar { fixed_grip_size: bool_attr(e, "fixedGripSize", false) },
+        _ => return None,
+    })
+}
+
+fn relation_code(name: &str) -> Option<u8> {
+    Some(match name {
+        "left-left" => 0,
+        "left-center" => 1,
+        "left-right" => 2,
+        "center-center" => 3,
+        "right-left" => 4,
+        "right-center" => 5,
+        "right-right" => 6,
+        "top-top" => 7,
+        "top-middle" => 8,
+        "top-bottom" => 9,
+        "middle-middle" => 10,
+        "bottom-top" => 11,
+        "bottom-middle" => 12,
+        "bottom-bottom" => 13,
+        "width-width" => 14,
+        "height-height" => 15,
+        "leftext-left" => 16,
+        "leftext-right" => 17,
+        "rightext-left" => 18,
+        "rightext-right" => 19,
+        "topext-top" => 20,
+        "topext-bottom" => 21,
+        "bottomext-top" => 22,
+        "bottomext-bottom" => 23,
+        _ => return None,
+    })
+}
+
+fn overflow_code(v: Option<&str>) -> u8 {
+    match v {
+        Some("hidden") => 1,
+        Some("scroll") => 2,
+        _ => 0,
+    }
+}
+
+fn flip_code(v: Option<&str>) -> u8 {
+    match v {
+        Some("horizontal") => 1,
+        Some("vertical") => 2,
+        Some("both") => 3,
+        _ => 0,
+    }
+}
+
+fn fill_code(v: Option<&str>) -> u8 {
+    match v {
+        Some("horizontal") => 1,
+        Some("vertical") => 2,
+        Some("radial90") => 3,
+        Some("radial180") => 4,
+        Some("radial360") => 5,
+        _ => 0,
+    }
+}
+
+fn align_code(v: Option<&str>) -> u8 {
+    match v {
+        Some("center") => 1,
+        Some("right") => 2,
+        _ => 0,
+    }
+}
+
+fn valign_code(v: Option<&str>) -> u8 {
+    match v {
+        Some("middle") => 1,
+        Some("bottom") => 2,
+        _ => 0,
+    }
+}
+
+fn auto_size_code(v: Option<&str>) -> u8 {
+    match v {
+        Some("none") => 0,
+        Some("height") => 2,
+        Some("shrink") => 3,
+        _ => 1,
+    }
+}
+
+fn attr<'a>(e: &'a Element, name: &str) -> Option<&'a str> {
+    e.attr(name)
+}
+
+fn int_attr(e: &Element, name: &str, default: i32) -> i32 {
+    attr(e, name).and_then(|s| s.trim().parse().ok()).unwrap_or(default)
+}
+
+fn float_attr(e: &Element, name: &str, default: f32) -> f32 {
+    attr(e, name).and_then(|s| s.trim().parse().ok()).unwrap_or(default)
+}
+
+fn bool_attr(e: &Element, name: &str, default: bool) -> bool {
+    match attr(e, name) {
+        Some("true") | Some("1") => true,
+        Some("false") | Some("0") => false,
+        _ => default,
+    }
+}
+
+fn pair_i32(v: Option<&str>) -> Option<(i32, i32)> {
+    let s = v?;
+    let mut it = s.split(',').map(|x| x.trim().parse::<i32>().ok());
+    Some((it.next()??, it.next()??))
+}
+
+fn pair_f32(v: Option<&str>) -> Option<(f32, f32)> {
+    let s = v?;
+    let mut it = s.split(',').map(|x| x.trim().parse::<f32>().ok());
+    Some((it.next()??, it.next()??))
+}
+
+fn quad_i32(v: Option<&str>) -> Option<[i32; 4]> {
+    let s = v?;
+    let vals: Vec<i32> = s.split(',').filter_map(|x| x.trim().parse().ok()).collect();
+    if vals.len() == 4 {
+        Some([vals[0], vals[1], vals[2], vals[3]])
+    } else {
+        None
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::rawdata::*;
+
+    fn check(pkg_path: &str, name: &str, xml_path: &str, zero_idx: Option<u16>) {
+        let Ok(bytes) = std::fs::read(pkg_path) else {
+            eprintln!("SKIP: 找不到 {pkg_path}");
+            return;
+        };
+        let pkg = crate::decode::decode(&bytes).expect("decode");
+        let item = pkg
+            .items
+            .iter()
+            .find(|it| it.name.as_deref() == Some(name))
+            .unwrap_or_else(|| panic!("{name} not in package"));
+        let xml = std::fs::read_to_string(xml_path).unwrap_or_else(|e| panic!("{xml_path}: {e}"));
+        let def = parse_component(&xml, pkg.version).expect("parse");
+        let mut table = WriteBuffer::new();
+        table.preload_strings(&pkg.strings);
+        if let Some(i) = zero_idx {
+            table.set_string_index("0", i);
+        }
+        let out = encode_component(&def, &mut table);
+        if out != item.raw_data {
+            let n = out.len().min(item.raw_data.len());
+            let first = (0..n).find(|&i| out[i] != item.raw_data[i]);
+            let hex = |b: &[u8]| b.iter().map(|x| format!("{x:02x}")).collect::<Vec<_>>().join(" ");
+            panic!(
+                "{name} rawData 不一致 len ours={} official={} first_diff={:?}\nours: {}\noff : {}",
+                out.len(),
+                item.raw_data.len(),
+                first,
+                hex(&out[..n.min(200)]),
+                hex(&item.raw_data[..n.min(200)])
+            );
+        }
+    }
+
+    const BASIC: &str = "C:/Temp/fgui-baseline2/ui_dist/Basic_fui.bytes";
+    const BUILDER: &str = "C:/Temp/fgui-baseline2/ui_dist/Builder_fui.bytes";
+    const A: &str = "C:/Temp/fgui-baseline2/assets";
+
+    #[test]
+    fn xml_menu_seperator() {
+        check(BASIC, "MenuSeperator", &format!("{A}/Basic/Menu/MenuSeperator.xml"), None);
+    }
+
+    #[test]
+    fn xml_link_button() {
+        check(BASIC, "LinkButton", &format!("{A}/Basic/Button/LinkButton.xml"), None);
+    }
+
+    #[test]
+    fn xml_group_path_bar() {
+        check(BUILDER, "GroupPathBar", &format!("{A}/Builder/GroupPathBar.xml"), None);
+    }
+
+    #[test]
+    fn xml_console_view() {
+        check(BUILDER, "ConsoleView", &format!("{A}/Builder/ConsoleView.xml"), None);
+    }
+
+    #[test]
+    fn xml_controller_page_input() {
+        check(BUILDER, "ControllerPageInput", &format!("{A}/Builder/basic/ControllerPageInput.xml"), None);
+    }
+
+    #[test]
+    fn xml_scroll_bar_props_panel2() {
+        check(BUILDER, "ScrollBarPropsPanel2", &format!("{A}/Builder/inspectors/extention/ScrollBarPropsPanel2.xml"), None);
+    }
+
+    #[test]
+    fn xml_custom_props_panel() {
+        let f = format!("{A}/Builder/CustomPropsPanel.xml");
+        if !std::path::Path::new(&f).is_file() {
+            // 组件可能在子目录
+            let alt = format!("{A}/Builder/basic/CustomPropsPanel.xml");
+            if std::path::Path::new(&alt).is_file() {
+                check(BUILDER, "CustomPropsPanel", &alt, Some(31));
+            } else {
+                eprintln!("SKIP: CustomPropsPanel.xml 不在预期路径");
+            }
+            return;
+        }
+        check(BUILDER, "CustomPropsPanel", &f, Some(31));
+    }
+}

@@ -329,7 +329,7 @@ pub enum ExtensionInstanceDef {
 pub enum ChildKind {
     #[default]
     None,
-    Image { has_color: bool, color: [f32; 4], flip: u8, fill_method: u8 },
+    Image { has_color: bool, color: [u8; 4], flip: u8, fill_method: u8 },
     Text {
         font: Option<String>,
         font_size: i16,
@@ -660,9 +660,7 @@ fn write_child_specific(buf: &mut WriteBuffer, child: &ChildDef, version: i32) {
         ChildKind::Image { has_color, color, flip, fill_method } => {
             buf.write_bool(*has_color);
             if *has_color {
-                for v in color {
-                    buf.write_f32(*v);
-                }
+                write_color(buf, *color);
             }
             buf.write_u8(*flip);
             buf.write_u8(*fill_method);
@@ -765,7 +763,7 @@ fn write_child_specific(buf: &mut WriteBuffer, child: &ChildDef, version: i32) {
     }
 }
 
-fn parse_color_argb(s: &str) -> [u8; 4] {
+pub(crate) fn parse_color_argb(s: &str) -> [u8; 4] {
     let h = s.trim().trim_start_matches('#');
     let byte = |i: usize| u8::from_str_radix(&h[i..i + 2], 16).unwrap_or(0);
     match h.len() {
@@ -1354,7 +1352,7 @@ mod display_tests {
                 width: 100,
                 height: 2,
                 relations: vec![RelationDef { target: None, rtype: 14, use_percent: false }],
-                kind: ChildKind::Image { has_color: false, color: [0.0; 4], flip: 0, fill_method: 0 },
+                kind: ChildKind::Image { has_color: false, color: [0; 4], flip: 0, fill_method: 0 },
                 ..Default::default()
             }],
             ..Default::default()
@@ -1494,7 +1492,7 @@ mod button_tests {
                 RelationDef { target: None, rtype: 14, use_percent: false },
                 RelationDef { target: None, rtype: 15, use_percent: false },
             ],
-            kind: ChildKind::Image { has_color: false, color: [0.0; 4], flip: 0, fill_method: 0 },
+            kind: ChildKind::Image { has_color: false, color: [0; 4], flip: 0, fill_method: 0 },
             ..Default::default()
         }
     }

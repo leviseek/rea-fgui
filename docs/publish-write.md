@@ -275,6 +275,14 @@ block7 滚动面板（仅 overflow==2）
 > 说明 7（控制器页 id）是 **no-cache 追加**、没进字典；后面列表 item 的 page "0" 缓存命中
 > 到 31。所以 from-xml 建表时，控制器 pages 的 id/name 应该用 no-cache 写（JS 参考实现的
 > `writeSEx(..., false, false)` 在这点上与官方产物不一致）。
+>
+> **XML → rawData 解析器已落地（同日）**：`crates/fgui-publish/src/xmlcomponent.rs`
+> （`parse_component`）把组件 XML 映射到 `ComponentDef`：根属性/restrictSize/pivot/margin/
+> overflow/opaque/extention、controller、displayList 的 image/text/graph/group/component/list、
+> gear（0–9 型）、relation（0–23 型 + `%`）、扩展块与扩展实例、list items（`autoClearItems`
+> 为 true 时清空）。7 个组件直接用 XML 生成 rawData 与官方字节一致：MenuSeperator、
+> LinkButton、GroupPathBar、ConsoleView、ControllerPageInput、ScrollBarPropsPanel2、
+> CustomPropsPanel（后者仍借用官方表并用 `set_string_index("0",31)` 处理重复串）。
 
 | 函数 | 行 |
 |---|---|

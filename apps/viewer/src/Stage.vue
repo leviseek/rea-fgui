@@ -2201,15 +2201,20 @@ async function drawElement(
         const borderOn = !!shapeLine && ls > 0
         if (corner > 0) {
           const r = Math.min(corner, w / 2, h / 2)
-          // 填充画在描边内圈（官方 fill 不铺到边框下面）：半透明边框时差额可见，
-          // 描边宽度 >0 且内圈为空（1px 分隔线）就不填（ProbeGraph / n95 实测）。
           const iw = w - 2 * ls
           const ih = h - 2 * ls
+          // 填充/描边 alpha 不同时走官方 `SourceCopy` 的**外环**模型：边框环直接
+          // 写进像素（不叠在填充上），所以填充只能到内沿（r−lineWidth），环占
+          // [r−lineWidth, r]；两者不重叠。alpha 相同时与 stroke 等价，保持旧模型
+          // （EditingTransitionBar / GroupPathBar 的圆角阶梯靠它）。
+          const fillA = shapeFill ? colorSpec(shapeFill).alpha : 0
+          const lineA = shapeLine ? colorSpec(shapeLine).alpha : 1
+          const ringModel = borderOn && !fillInvisible && Math.abs(fillA - lineA) > 0.01
           if (!fillInvisible) {
             c.beginPath()
             if (borderOn) {
               if (iw > 0 && ih > 0) {
-                ;(c as any).roundRect(x + ls, y + ls, iw, ih, Math.max(0, r + 0.5 - ls))
+                ;(c as any).roundRect(x + ls, y + ls, iw, ih, Math.max(0, r + (ringModel ? -ls : 0.5 - ls)))
                 c.fillStyle = color(shapeFill, 'transparent')
                 c.fill()
               }
@@ -2220,15 +2225,23 @@ async function drawElement(
             }
           }
           if (borderOn) {
-            c.beginPath()
-            // 描边要压在元素内沿：路径半径取 r、圆心退到 0.5 内缩后的 (r+0.5, r+0.5) 处。
-            // 官方外沿实测是「圆心 = 角点 + (corner+0.5)、半径 = corner+0.5」的圆（与盒子
-            // 左右/上下边相切），1px 描边正好给出外沿 corner+0.5、内沿 corner-0.5 的同心圆环：
-            // EditingTransitionBar 的圆角阶梯逐行起点（4/2/1/0）只有这个模型能对上。
-            ;(c as any).roundRect(x + 0.5, y + 0.5, Math.max(0, w - 1), Math.max(0, h - 1), Math.max(0.5, r))
-            c.strokeStyle = color(shapeLine)
-            c.lineWidth = ls
-            c.stroke()
+            if (ringModel) {
+              c.beginPath()
+              ;(c as any).roundRect(x, y, w, h, Math.max(0, r))
+              ;(c as any).roundRect(x + ls, y + ls, Math.max(0, iw), Math.max(0, ih), Math.max(0, r - ls))
+              c.fillStyle = color(shapeLine)
+              c.fill('evenodd')
+            } else {
+              c.beginPath()
+              // 描边要压在元素内沿：路径半径取 r、圆心退到 0.5 内缩后的 (r+0.5, r+0.5) 处。
+              // 官方外沿实测是「圆心 = 角点 + (corner+0.5)、半径 = corner+0.5」的圆（与盒子
+              // 左右/上下边相切），1px 描边正好给出外沿 corner+0.5、内沿 corner-0.5 的同心圆环：
+              // EditingTransitionBar 的圆角阶梯逐行起点（4/2/1/0）只有这个模型能对上。
+              ;(c as any).roundRect(x + 0.5, y + 0.5, Math.max(0, w - 1), Math.max(0, h - 1), Math.max(0.5, r))
+              c.strokeStyle = color(shapeLine)
+              c.lineWidth = ls
+              c.stroke()
+            }
           }
           return
         }

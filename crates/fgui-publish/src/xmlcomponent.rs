@@ -103,6 +103,7 @@ fn parse_child(e: &Element, ids: &[String]) -> Option<ChildDef> {
         width: w,
         height: h,
         tooltips: attr(e, "tooltips").map(str::to_string),
+        file_name: attr(e, "fileName").map(str::to_string),
         ..Default::default()
     };
     if let Some(g) = attr(e, "group").filter(|s| !s.is_empty()) {
@@ -594,6 +595,7 @@ fn parse_instance(e: &Element) -> Option<ExtensionInstanceDef> {
                     title_color: attr(c, "titleColor").map(str::to_string),
                     visible_item_count: int_attr(c, "visibleItemCount", 10),
                     popup_direction: int_attr(c, "popupDirection", 0) as u8,
+                    selection_controller: attr(c, "selectionController").map(str::to_string),
                     sound: attr(c, "sound").map(str::to_string),
                     sound_volume: float_attr(c, "soundVolume", 1.0),
                     items,
@@ -806,6 +808,74 @@ fn quad_i32(v: Option<&str>) -> Option<[i32; 4]> {
         None
     }
 }
+/// 解析组件子节点的扩展实例 `controller` 在**子组件自己的控制器列表**中的索引，
+/// 结果写成 `#N` 供 writer 直接使用（避免改结构体）。跨包用 assets/*/package.xml 的 id 映射。
+pub fn resolve_instance_controllers(
+    def: &mut ComponentDef,
+    assets_root: &std::path::Path,
+    package_dir: &std::path::Path,
+) {
+    use std::collections::HashMap;
+    let mut pkg_map: HashMap<String, std::path::PathBuf> = HashMap::new();
+    if let Ok(rd) = std::fs::read_dir(assets_root) {
+        for ent in rd.flatten() {
+            let dir = ent.path();
+            let pkg_xml = dir.join("package.xml");
+            if let Ok(txt) = std::fs::read_to_string(&pkg_xml) {
+                if let Ok(doc) = parse(&txt) {
+                    if let Some(id) = doc.root.attr("id") {
+                        pkg_map.insert(id.to_string(), dir.clone());
+                    }
+                }
+            }
+        }
+    }
+    let mut cache: HashMap<std::path::PathBuf, Vec<String>> = HashMap::new();
+    for child in &mut def.children {
+        let controller = match &child.ext_instance {
+            Some(ExtensionInstanceDef::Button { controller, .. }) => controller.clone(),
+            Some(ExtensionInstanceDef::ComboBox { selection_controller, .. }) => selection_controller.clone(),
+            _ => None,
+        };
+        let Some(name) = controller else { continue };
+        if name.starts_with('#') {
+            continue;
+        }
+        let Some(file) = &child.file_name else { continue };
+        let dir = child
+            .pkg_id
+            .as_ref()
+            .and_then(|p| pkg_map.get(p))
+            .cloned()
+            .unwrap_or_else(|| package_dir.to_path_buf());
+        let path = dir.join(file);
+        let names = cache.entry(path.clone()).or_insert_with(|| {
+            std::fs::read_to_string(&path)
+                .ok()
+                .and_then(|t| parse(&t).ok())
+                .map(|doc| {
+                    doc.root
+                        .elems()
+                        .filter(|e| e.name == "controller")
+                        .filter_map(|e| e.attr("name").map(str::to_string))
+                        .collect()
+                })
+                .unwrap_or_default()
+        });
+        if let Some(i) = names.iter().position(|n| n == &name) {
+            match &mut child.ext_instance {
+                Some(ExtensionInstanceDef::Button { controller, .. }) => {
+                    *controller = Some(format!("#{i}"));
+                }
+                Some(ExtensionInstanceDef::ComboBox { selection_controller, .. }) => {
+                    *selection_controller = Some(format!("#{i}"));
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

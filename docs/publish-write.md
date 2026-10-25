@@ -410,6 +410,12 @@ block7 滚动面板（仅 overflow==2）
 >    解析不到再回退父组件/-1。ProjectSettings_adaptation 的 IconButton 实例应得到 0。
 > 另：`downEffect="scale"` 官方码值 **2**；RefreshButton 的 +4 字节与单字节布尔待查。
 
+>
+> **实例 controller 解析已落地（同日）**：`resolve_instance_controllers` 扫 `assets/*/package.xml`
+> 建包 id→目录映射，按子元素 `fileName` 读子组件 XML 的 `<controller>` 顺序，把实例 controller
+> 索引写成 `#N`（writer 直接用）；ComboBox 实例补 `selectionController`（引用**父组件**控制器，
+> 按父控制器解析）。Builder rawData 差异 **40 → 36**。
+
 | 函数 | 行 |
 |---|---|
 | `encodeComponent` | 32395 |

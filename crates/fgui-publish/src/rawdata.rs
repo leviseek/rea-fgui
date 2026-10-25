@@ -285,6 +285,8 @@ pub struct ChildDef {
     pub list: Option<ListDef>,
     /// 子组件实例的控制器覆盖（controller="name,page,..."）
     pub controller_overrides: Vec<(String, String)>,
+    /// 子组件资源文件名（用于解析实例 controller 在子组件里的索引）
+    pub file_name: Option<String>,
     /// GTextInput 的 block4（prompt/restrict/maxLength/keyboardType/password）
     pub text_input: Option<TextInputDef>,
 }
@@ -375,6 +377,7 @@ pub enum ExtensionInstanceDef {
         title_color: Option<String>,
         visible_item_count: i32,
         popup_direction: u8,
+        selection_controller: Option<String>,
         sound: Option<String>,
         sound_volume: f32,
         items: Vec<ComboBoxItemDef>,
@@ -528,6 +531,7 @@ impl Default for ChildDef {
             ext_instance: None,
             list: None,
             controller_overrides: Vec::new(),
+            file_name: None,
             text_input: None,
         }
     }
@@ -986,6 +990,7 @@ fn write_child_after_add(buf: &mut WriteBuffer, child: &ChildDef, def: &Componen
                 title_color,
                 visible_item_count,
                 popup_direction,
+                selection_controller,
                 sound,
                 sound_volume,
                 items,
@@ -1020,7 +1025,17 @@ fn write_child_after_add(buf: &mut WriteBuffer, child: &ChildDef, def: &Componen
                 }
                 buf.write_i32(*visible_item_count);
                 buf.write_u8(*popup_direction);
-                buf.write_i16(-1);
+                let sc = selection_controller
+                    .as_deref()
+                    .and_then(|n| {
+                        if let Some(rest) = n.strip_prefix('#') {
+                            rest.parse::<i16>().ok()
+                        } else {
+                            def.controllers.iter().position(|c| c.name == n).map(|i| i as i16)
+                        }
+                    })
+                    .unwrap_or(-1);
+                buf.write_i16(sc);
                 if def.version >= 5 {
                     buf.write_s(sound.as_deref());
                     buf.write_f32(*sound_volume);
@@ -1072,8 +1087,13 @@ fn write_child_after_add(buf: &mut WriteBuffer, child: &ChildDef, def: &Componen
                 buf.write_i32(*title_font_size);
                 let idx = controller
                     .as_deref()
-                    .and_then(|n| def.controllers.iter().position(|c| c.name == n))
-                    .map(|i| i as i16)
+                    .and_then(|n| {
+                        if let Some(rest) = n.strip_prefix('#') {
+                            rest.parse::<i16>().ok()
+                        } else {
+                            def.controllers.iter().position(|c| c.name == n).map(|i| i as i16)
+                        }
+                    })
                     .unwrap_or(-1);
                 buf.write_i16(idx);
                 buf.write_s(page.as_deref());

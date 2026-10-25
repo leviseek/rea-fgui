@@ -368,6 +368,13 @@ block7 滚动面板（仅 overflow==2）
 > **gearText 页值 no-cache（同日）**：Builder 字符串推进到 **4715/4721**，可见差异只剩
 > 6 条 **atlas 页 id**（`jkkbiubt_0..3` 等，图集项/切片块写入）。接下来先把 atlas 页
 > 字符串按顺序补进表（仍借用图集布局），再统计 206 个组件的 rawData 真实差异。
+>
+> **剩余 6 条字符串的根因已定位（精灵块）**：`jkkbiubt_0..5` 不是图集 id，而是唯一一个
+> **movieclip**（`jkkbiubt` / name "loading"）的 **sprite ids**（sprite185..190）。官方表尾顺序为：
+> 资源项（含 rawData）→ **精灵块（每帧 sprite_id 字符串）** → atlas 项字段（`atlas0` /
+> `atlas0.png` …）。我们的建表目前直接跳到 atlas 项字段，所以缺这 6 条；把精灵块的
+> `sprite_id` 写进表（`atlas_id` 不新增串）即可达到 4721/4721。下一步实现该顺序，
+> 再补 movieclip rawData 与图集生成。
 
 | 函数 | 行 |
 |---|---|

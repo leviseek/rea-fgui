@@ -347,6 +347,12 @@ block7 滚动面板（仅 overflow==2）
 > Label 实例以此为准，仍 52,516 字节一致）；true 时写。Builder 字符串推到 **4707/4721**，
 > 剩余差异集中在 73→88 类空组件（DocContainer/CurveContainer/TimelinePanelInner 等，
 > 疑似未解析的 movieclip/子类型）与后续索引移位，需先补齐字符串表再统计。
+>
+> **组件级滚动面板 block7（同日）**：根 `<component overflow="scroll" scroll="both|..."
+> scrollBar=... scrollBarFlags=...>` 的组件需要 block7（15 字节）；DocContainer/CurveContainer/
+> RichTextInput_Component1/TimelinePanelInner 的 15 字节缺口即此。实测：scroll both→2、
+> 缺省→1；scrollBar default/visible/auto/hidden → 0/1/2/3。Builder rawData 差异 143→137，
+> 字符串仍为 4707/4721，下一个分叉在 `newVersionShow/newVersionHide`（控制器页名/`t2`）。
 
 | 函数 | 行 |
 |---|---|

@@ -32,6 +32,23 @@ pub fn parse_component(src: &str, version: i32) -> Result<ComponentDef, String> 
         def.margin = Some(m);
     }
     def.overflow = overflow_code(root.attr("overflow"));
+    def.scroll.scroll_type = match root.attr("scroll") {
+        Some("horizontal") => 0,
+        Some("vertical") => 1,
+        Some("both") => 2,
+        _ => 1,
+    };
+    def.scroll.scroll_bar_display = match root.attr("scrollBar") {
+        Some("visible") => 1,
+        Some("auto") => 2,
+        Some("hidden") => 3,
+        _ => 0,
+    };
+    def.scroll.scroll_bar_flags = int_attr(root, "scrollBarFlags", 0);
+    def.scroll.vt_scroll_bar_res = attr(root, "vtScrollBarRes").map(str::to_string);
+    def.scroll.hz_scroll_bar_res = attr(root, "hzScrollBarRes").map(str::to_string);
+    def.scroll.header_res = attr(root, "headerRes").map(str::to_string);
+    def.scroll.footer_res = attr(root, "footerRes").map(str::to_string);
 
     let dl = root.elems().find(|e| e.name == "displayList");
     // 普通 group 只是编辑器布局辅助，不发布；只有 advanced="true" 的 group 才是真实子节点

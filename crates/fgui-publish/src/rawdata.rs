@@ -160,6 +160,8 @@ pub struct ComponentDef {
     pub extension: Option<ExtensionDef>,
     /// 组件级关系（block3，target 是子节点 id）
     pub relations: Vec<RelationDef>,
+    /// 组件级滚动面板（block7，overflow==2 时写）
+    pub scroll: ScrollPaneDef,
 }
 
 /// 控制器（官方 `_writeControllers`）
@@ -533,7 +535,13 @@ pub fn encode_component(def: &ComponentDef, strings: &mut WriteBuffer) -> Vec<u8
     write_extension(&mut buf, def);
     // 官方：有扩展类型时即使 Label 这类零字节扩展也把偏移指到当前位置（end）；无扩展才为 0
     let block6 = if def.extension.is_some() { block6_start as u32 } else { 0 };
-    let block7 = 0u32;
+    let block7 = if def.overflow == 2 {
+        let start = buf.pos();
+        write_scroll_pane_def(&mut buf, &def.scroll);
+        start as u32
+    } else {
+        0
+    };
 
     let saved = buf.pos();
     buf.set_pos(offsets_pos);
@@ -1386,8 +1394,7 @@ fn write_list_settings(buf: &mut WriteBuffer, list: &ListDef) {
     buf.write_bool(list.fold_invisible_items);
 }
 
-fn write_scroll_pane(buf: &mut WriteBuffer, list: &ListDef) {
-    let sc = &list.scroll;
+fn write_scroll_pane_def(buf: &mut WriteBuffer, sc: &ScrollPaneDef) {
     buf.write_u8(sc.scroll_type);
     buf.write_u8(sc.scroll_bar_display);
     buf.write_i32(sc.scroll_bar_flags);
@@ -1401,6 +1408,10 @@ fn write_scroll_pane(buf: &mut WriteBuffer, list: &ListDef) {
     buf.write_s(sc.hz_scroll_bar_res.as_deref());
     buf.write_s(sc.header_res.as_deref());
     buf.write_s(sc.footer_res.as_deref());
+}
+
+fn write_scroll_pane(buf: &mut WriteBuffer, list: &ListDef) {
+    write_scroll_pane_def(buf, &list.scroll);
 }
 
 fn write_list_items(buf: &mut WriteBuffer, list: &ListDef, is_tree: bool, version: i32) {

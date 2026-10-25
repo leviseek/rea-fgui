@@ -147,8 +147,47 @@ pub struct ComponentDef {
     pub version: i32,
     /// 显示列表（block2）
     pub children: Vec<ChildDef>,
+    /// 控制器（block1）
+    pub controllers: Vec<ControllerDef>,
+    /// 组件扩展（block6；None = 不写）
+    pub extension: Option<ExtensionDef>,
     /// 组件级关系（block3，target 是子节点 id）
     pub relations: Vec<RelationDef>,
+}
+
+/// 控制器（官方 `_writeControllers`）
+#[derive(Debug, Clone, Default)]
+pub struct ControllerDef {
+    pub name: String,
+    pub auto_radio_group_depth: bool,
+    pub pages: Vec<(String, String)>,
+    pub actions: Vec<ActionDef>,
+}
+
+/// 控制器动作（官方 `_writeControllers` 的 action switch）
+#[derive(Debug, Clone, Default)]
+pub struct ActionDef {
+    pub action_type: u8,
+    pub from_page: Vec<String>,
+    pub to_page: Vec<String>,
+    pub transition_name: Option<String>,
+    pub play_times: i32,
+    pub delay: f32,
+    pub stop_on_exit: bool,
+    pub object_id: Option<String>,
+    pub controller_name: Option<String>,
+    pub target_page: Option<String>,
+}
+
+/// 组件扩展块（block6，官方 `_writeExtensionDef`）
+#[derive(Debug, Clone)]
+pub enum ExtensionDef {
+    Button { mode: u8, sound: Option<String>, volume: f32, down_effect: u8, down_effect_value: f32 },
+    Label,
+    ComboBox { dropdown: Option<String> },
+    ProgressBar { title_type: u8, reverse: bool },
+    Slider { title_type: u8, reverse: bool, whole_numbers: bool, change_on_click: bool },
+    ScrollBar { fixed_grip_size: bool },
 }
 
 /// 一条关系（子节点/组件级共用）：target 为空 = 父容器，type 见官方 `RELATION_TYPE_MAP`
@@ -209,6 +248,28 @@ pub enum ChildKind {
     #[default]
     None,
     Image { has_color: bool, color: [f32; 4], flip: u8, fill_method: u8 },
+    Text {
+        font: Option<String>,
+        font_size: i16,
+        color: [u8; 4],
+        align: u8,
+        valign: u8,
+        leading: i16,
+        letter_spacing: i16,
+        ubb: bool,
+        auto_size: u8,
+        underline: bool,
+        italic: bool,
+        bold: bool,
+        single_line: bool,
+        stroke: Option<([u8; 4], f32)>,
+        shadow: Option<([u8; 4], f32, f32)>,
+        strikethrough: bool,
+        face_dilate: f32,
+        outline_softness: f32,
+        underlay_softness: f32,
+        text: Option<String>,
+    },
 }
 
 /// 齿轮（本轮占位，先按官方 0 个齿轮处理）
@@ -277,7 +338,7 @@ pub fn encode_component(def: &ComponentDef, strings: &mut WriteBuffer) -> Vec<u8
     let block0 = buf.pos() - index_table_pos;
     write_header(&mut buf, def);
     let block1 = buf.pos() - index_table_pos;
-    buf.write_i16(0); // 控制器数
+    write_controllers(&mut buf, def);
     let block2 = buf.pos() - index_table_pos;
     write_display_list(&mut buf, def);
     let block3 = buf.pos() - index_table_pos;
@@ -287,7 +348,9 @@ pub fn encode_component(def: &ComponentDef, strings: &mut WriteBuffer) -> Vec<u8
     let block5 = buf.pos() - index_table_pos;
     buf.write_i16(0); // 过渡数
     // block6 扩展定义、block7 滚动面板：本片为空
-    let block6 = 0u32;
+    let block6_start = buf.pos();
+    write_extension(&mut buf, def);
+    let block6 = if buf.pos() > block6_start { block6_start as u32 } else { 0 };
     let block7 = 0u32;
 
     let saved = buf.pos();
@@ -320,11 +383,11 @@ pub fn encode_component_pre(def: &ComponentDef, preload: &[String]) -> Vec<u8> {
 fn write_display_list(buf: &mut WriteBuffer, def: &ComponentDef) {
     buf.write_i16(def.children.len() as i16);
     for child in &def.children {
-        write_child(buf, child, &def.children);
+        write_child(buf, child, &def.children, def.version);
     }
 }
 
-fn write_child(buf: &mut WriteBuffer, child: &ChildDef, siblings: &[ChildDef]) {
+fn write_child(buf: &mut WriteBuffer, child: &ChildDef, siblings: &[ChildDef], version: i32) {
     let blocks: u8 = if child.is_list_like { if child.is_tree { 10 } else { 9 } } else { 7 };
     let child_start = buf.pos();
     buf.write_i16(0);
@@ -412,9 +475,10 @@ fn write_child(buf: &mut WriteBuffer, child: &ChildDef, siblings: &[ChildDef]) {
     let cb4 = if child.block4 { (buf.pos() - index_pos) as u16 } else { 0 };
     cb.push(cb4); // cb4
     cb.push((buf.pos() - index_pos) as u16); // cb5（专有块的起点）
-    write_child_specific(buf, child);
+    write_child_specific(buf, child, version);
     // childAfterAdd：本轮只有文本/按钮等；image 无
     cb.push((buf.pos() - index_pos) as u16); // cb6（专有块 + afterAdd 的终点）
+    write_child_after_add(buf, child);
     let end = buf.pos();
     let saved = buf.pos();
     buf.set_pos(offsets_pos);
@@ -427,7 +491,7 @@ fn write_child(buf: &mut WriteBuffer, child: &ChildDef, siblings: &[ChildDef]) {
     buf.set_pos(end);
 }
 
-fn write_child_specific(buf: &mut WriteBuffer, child: &ChildDef) {
+fn write_child_specific(buf: &mut WriteBuffer, child: &ChildDef, version: i32) {
     match &child.kind {
         ChildKind::None => {}
         ChildKind::Image { has_color, color, flip, fill_method } => {
@@ -439,6 +503,43 @@ fn write_child_specific(buf: &mut WriteBuffer, child: &ChildDef) {
             }
             buf.write_u8(*flip);
             buf.write_u8(*fill_method);
+        }
+        ChildKind::Text {
+            font, font_size, color, align, valign, leading, letter_spacing, ubb, auto_size,
+            underline, italic, bold, single_line, stroke, shadow, strikethrough, face_dilate,
+            outline_softness, underlay_softness, ..
+        } => {
+            buf.write_s(font.as_deref());
+            buf.write_i16(*font_size);
+            write_color(buf, *color);
+            buf.write_u8(*align);
+            buf.write_u8(*valign);
+            buf.write_i16(*leading);
+            buf.write_i16(*letter_spacing);
+            buf.write_bool(*ubb);
+            buf.write_u8(*auto_size);
+            buf.write_bool(*underline);
+            buf.write_bool(*italic);
+            buf.write_bool(*bold);
+            buf.write_bool(*single_line);
+            buf.write_bool(stroke.is_some());
+            if let Some((c, size)) = stroke {
+                write_color(buf, *c);
+                buf.write_f32(*size);
+            }
+            buf.write_bool(shadow.is_some());
+            if let Some((c, dx, dy)) = shadow {
+                write_color(buf, *c);
+                buf.write_f32(*dx);
+                buf.write_f32(*dy);
+            }
+            buf.write_bool(false);
+            if version >= 3 {
+                buf.write_bool(*strikethrough);
+                buf.write_f32(*face_dilate);
+                buf.write_f32(*outline_softness);
+                buf.write_f32(*underlay_softness);
+            }
         }
     }
 }
@@ -468,6 +569,115 @@ fn write_relations(buf: &mut WriteBuffer, rels: &[RelationDef], siblings: &[Chil
         for p in pairs {
             buf.write_u8(p.rtype);
             buf.write_bool(p.use_percent);
+        }
+    }
+}
+
+fn write_child_after_add(buf: &mut WriteBuffer, child: &ChildDef) {
+    if let ChildKind::Text { text, .. } = &child.kind {
+        buf.write_s(text.as_deref());
+    }
+}
+
+fn write_color(buf: &mut WriteBuffer, c: [u8; 4]) {
+    buf.write_bytes(&c);
+}
+
+fn write_controllers(buf: &mut WriteBuffer, def: &ComponentDef) {
+    buf.write_i16(def.controllers.len() as i16);
+    for ctrl in &def.controllers {
+        let start = buf.pos();
+        buf.write_i16(0);
+        let index_pos = buf.pos();
+        buf.write_u8(3);
+        buf.write_u8(1);
+        let offsets_pos = buf.pos();
+        for _ in 0..3 {
+            buf.write_u16(0);
+        }
+        let cb0 = (buf.pos() - index_pos) as u16;
+        buf.write_s(Some(ctrl.name.as_str()));
+        buf.write_bool(ctrl.auto_radio_group_depth);
+        let cb1 = (buf.pos() - index_pos) as u16;
+        buf.write_i16(ctrl.pages.len() as i16);
+        for (id, name) in &ctrl.pages {
+            buf.write_sex(Some(id.as_str()), false, false);
+            buf.write_sex(Some(name.as_str()), false, false);
+        }
+        buf.write_u8(0); // 官方 u8 0（LinkButton 实测；疑似 selectedIndex）
+        let cb2 = (buf.pos() - index_pos) as u16;
+        buf.write_i16(ctrl.actions.len() as i16);
+        for action in &ctrl.actions {
+            let action_start = buf.pos();
+            buf.write_i16(0);
+            buf.write_u8(action.action_type);
+            buf.write_i16(action.from_page.len() as i16);
+            for p in &action.from_page {
+                buf.write_s(Some(p.as_str()));
+            }
+            buf.write_i16(action.to_page.len() as i16);
+            for p in &action.to_page {
+                buf.write_s(Some(p.as_str()));
+            }
+            match action.action_type {
+                0 => {
+                    buf.write_s(action.transition_name.as_deref());
+                    buf.write_i32(action.play_times);
+                    buf.write_f32(action.delay);
+                    buf.write_bool(action.stop_on_exit);
+                }
+                1 => {
+                    buf.write_s(action.object_id.as_deref());
+                    buf.write_s(action.controller_name.as_deref());
+                    buf.write_s(action.target_page.as_deref());
+                }
+                _ => {}
+            }
+            let action_end = buf.pos();
+            let saved = buf.pos();
+            buf.set_pos(action_start);
+            buf.write_i16((action_end - action_start - 2) as i16);
+            buf.set_pos(saved);
+        }
+        let saved = buf.pos();
+        buf.set_pos(offsets_pos);
+        for off in [cb0, cb1, cb2] {
+            buf.write_u16(off);
+        }
+        buf.set_pos(saved);
+        let end = buf.pos();
+        buf.set_pos(start);
+        buf.write_i16((end - index_pos) as i16);
+        buf.set_pos(end);
+    }
+}
+
+fn write_extension(buf: &mut WriteBuffer, def: &ComponentDef) {
+    match &def.extension {
+        None => {}
+        Some(ExtensionDef::Button { mode, sound, volume, down_effect, down_effect_value }) => {
+            buf.write_u8(*mode);
+            buf.write_s(sound.as_deref());
+            buf.write_f32(*volume);
+            buf.write_u8(*down_effect);
+            buf.write_f32(*down_effect_value);
+        }
+        Some(ExtensionDef::Label) => {}
+        Some(ExtensionDef::ComboBox { dropdown }) => {
+            buf.write_s(dropdown.as_deref());
+        }
+        Some(ExtensionDef::ProgressBar { title_type, reverse }) => {
+            buf.write_u8(*title_type);
+            buf.write_bool(*reverse);
+        }
+        Some(ExtensionDef::Slider { title_type, reverse, whole_numbers, change_on_click }) => {
+            buf.write_u8(*title_type);
+            buf.write_bool(*reverse);
+            buf.write_bool(*whole_numbers);
+            buf.write_bool(*change_on_click);
+        }
+        Some(ExtensionDef::ScrollBar { fixed_grip_size }) => {
+            buf.write_bool(*fixed_grip_size);
         }
     }
 }
@@ -616,5 +826,98 @@ mod display_tests {
 
     fn hex(b: &[u8]) -> String {
         b.iter().map(|x| format!("{x:02x}")).collect::<Vec<_>>().join(" ")
+    }
+}
+
+#[cfg(test)]
+mod link_button_tests {
+    use super::*;
+
+    /// `Basic/Button/LinkButton`：1 控制器 + 1 文本子节点 + Button 扩展 + 组件级关系，232 字节。
+    #[test]
+    fn link_button_matches_official() {
+        let path = "C:/Temp/fgui-baseline2/ui_dist/Basic_fui.bytes";
+        let Ok(bytes) = std::fs::read(path) else {
+            eprintln!("SKIP: 找不到 {path}");
+            return;
+        };
+        let pkg = crate::decode::decode(&bytes).expect("decode Basic");
+        let item = pkg
+            .items
+            .iter()
+            .find(|it| it.name.as_deref() == Some("LinkButton"))
+            .expect("LinkButton");
+        let def = ComponentDef {
+            width: 66,
+            height: 18,
+            opaque: true,
+            version: pkg.version,
+            controllers: vec![ControllerDef {
+                name: "button".into(),
+                auto_radio_group_depth: false,
+                pages: vec![
+                    ("0".into(), "up".into()),
+                    ("1".into(), "down".into()),
+                    ("2".into(), "over".into()),
+                    ("3".into(), "selectedOver".into()),
+                ],
+                actions: Vec::new(),
+            }],
+            children: vec![ChildDef {
+                obj_type: 6,
+                id: "n0".into(),
+                name: "title".into(),
+                x: 6,
+                y: 1,
+                width: 53,
+                height: 16,
+                kind: ChildKind::Text {
+                    font: None,
+                    font_size: 12,
+                    color: [0xd1, 0x90, 0x36, 0xff],
+                    align: 0,
+                    valign: 0,
+                    leading: 3,
+                    letter_spacing: 0,
+                    ubb: false,
+                    auto_size: 1,
+                    underline: true,
+                    italic: false,
+                    bold: false,
+                    single_line: true,
+                    stroke: None,
+                    shadow: None,
+                    strikethrough: false,
+                    face_dilate: 0.0,
+                    outline_softness: 0.0,
+                    underlay_softness: 0.0,
+                    text: Some("链接内容".into()),
+                },
+                ..Default::default()
+            }],
+            extension: Some(ExtensionDef::Button {
+                mode: 0,
+                sound: None,
+                volume: 1.0,
+                down_effect: 0,
+                down_effect_value: 0.8,
+            }),
+            relations: vec![RelationDef { target: Some("n0".into()), rtype: 19, use_percent: false }],
+            ..Default::default()
+        };
+        let out = encode_component_pre(&def, &pkg.strings);
+        if out != item.raw_data {
+            let n = out.len().min(item.raw_data.len());
+            let first = (0..n).find(|&i| out[i] != item.raw_data[i]);
+            let hex = |b: &[u8]| b.iter().map(|x| format!("{x:02x}")).collect::<Vec<_>>().join(" ");
+            panic!(
+                "rawData 不一致 len ours={} official={} first_diff={:?}\nours: {}\noff : {}",
+                out.len(),
+                item.raw_data.len(),
+                first,
+                hex(&out[..n.min(240)]),
+                hex(&item.raw_data[..n.min(240)])
+            );
+        }
     }
 }

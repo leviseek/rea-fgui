@@ -212,6 +212,13 @@ block7 滚动面板（仅 overflow==2）
 > touchable/grayed/blend/filter/customData。子块偏移含义：cb0 头部结束（7 块=16）、cb1 普通
 > 字段结束、cb2 tooltips+group、cb3 gears、cb4 组件/文本输入块、cb5 专有块起点、cb6 专有块
 > +afterAdd 结束。组件 XML 未写 `opaque` 时官方默认 **true**（实测）。
+>
+> **控制器 / 文本 / 扩展已落地（同日）**：`Basic/Button/LinkButton`（1 控制器「button」4 页、
+> 1 个 `GTextField`、`<Button/>` 扩展、1 条 `rightext-right` 组件关系）的 **232 字节 rawData
+> 逐字节一致**。官方三个细节：① 控制器 pages 后的 `u8 0`（LinkButton=0，疑似 selectedIndex，
+> 待非 0 样本）；② 文本 afterAdd 的文字走 **缓存** `writeS`（官方表里复用已有序号；JS 的
+> `writeSEx(text, true)` 会新追加，不能照抄）；③ 扩展块偏移只在写出时非 0（Button 为
+> mode u8 + sound 串 + volume f32 + downEffect u8 + downEffectValue f32）。
 
 | 函数 | 行 |
 |---|---|

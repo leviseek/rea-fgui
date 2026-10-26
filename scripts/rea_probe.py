@@ -343,6 +343,11 @@ def main(argv=None) -> int:
     ap.add_argument("--out", default=None, help="结果落点（默认仓库 .agent-cache/probe/<名>-<时间>.json）")
     ap.add_argument("--timeout", type=int, default=3600, help="单个操作超时秒数（默认 3600）")
     ap.add_argument("--maxmem", default="12G", help="GHIDRA_HEADLESS_MAXMEM（默认 12G）")
+    ap.add_argument(
+        "--provider",
+        default="ghidra",
+        help="分析提供者：ghidra（默认）/ ida —— 只读需求用 ida 可能快一个量级",
+    )
     ap.add_argument("--reap-orphans", action="store_true", help="顺带清「node 已死但 java 还在」的孤儿会话")
     ap.add_argument("--keep-sessions", action="store_true", help="退出时不收本次派生会话（排查用）")
     ap.add_argument("--show-config", action="store_true", help="只打印解析出的配置，不跑分析")
@@ -369,6 +374,7 @@ def main(argv=None) -> int:
         print(f"node       = {node}")
         print(f"rea        = {rea}")
         print(f"disabled   = {disabled or '(不关)'}")
+        print(f"provider   = {args.provider}")
         print(f"maxmem     = {args.maxmem}")
         print(f"out        = {out_path}")
         print(f"tmp        = {tempfile.gettempdir()}")
@@ -393,7 +399,7 @@ def main(argv=None) -> int:
         print(f"== initialize {time.time() - t0:.1f}s  ({init.get('serverInfo', {}).get('name')} {init.get('serverInfo', {}).get('version')})", flush=True)
 
         t = time.time()
-        result["open"] = client.call("open_binary", {"path": args.target, "provider_id": "ghidra"}, timeout=args.timeout)
+        result["open"] = client.call("open_binary", {"path": args.target, "provider_id": args.provider}, timeout=args.timeout)
         print(f"== open_binary {time.time() - t:.1f}s（这步是懒的；分析发生在第一个真操作上）", flush=True)
 
         for i, step in enumerate(steps):

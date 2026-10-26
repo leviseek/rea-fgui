@@ -193,6 +193,29 @@ node scripts/baseline.mjs --project C:/Temp/fgui-text-probe \
 python scripts/text_metrics.py refs/official refs/text-ours
 ```
 
+### 5.1 字形图集：一个门（`scripts/glyph.mjs`）
+
+这条链原来散在本节与 `docs/p3-*.md` 的七八处命令里，每条都自带一长串 `C:/Temp/...`；
+现在统一从 `node scripts/glyph.mjs <台阶>` 进，参数**原样透传**给原脚本——
+所以每个台阶的 `-h` 就是那条命令自己的真话，默认值不在两处重复，也就不会漂移。
+
+| 台阶 | 原脚本 | 干什么 |
+|---|---|---|
+| `charset` | `collect_charset.mjs` | 扫工程 XML 抽字符集（`--text-only` 只取 `text`） |
+| `fixture` | `glyph_fixture.mjs` | 生成 FGUI 探针工程（单字/双字/网格、`--bold`、`--chars-file`） |
+| `bake` | `glyph_bake.py` | 抓图 → mask / advance / bearing → 字号图集 |
+| `merge` | `atlas_merge.py` | 补烘：往已有字号竖向追加 |
+| `install` | `install_atlas.mjs` | 安装到 `apps/viewer/public/glyph-atlas`（整体替换 + 逐套校验） |
+| `coverage` | `atlas_coverage.mjs` | 覆盖率矩阵（`--no-capture` 不起浏览器） |
+| `compare` | `glyph_compare.py` | 字形级回归尺子（不在生产链上） |
+| `text-fixture` / `text-metrics` | `text_fixture.mjs` / `text_metrics.py` | 文字行框夹具与实测（不在生产链上） |
+
+`node scripts/glyph.mjs plan --work <dir>` 一次打印整条链：六步各跑什么、产物落在哪、
+**哪一步必须人做**（编辑器抓图那步没有替代品，命令行的都不等价）。
+门本身只做两件原脚本做不了的事：**cwd 钉在仓库根**（`refs/...`、`apps/viewer/...` 这些
+相对默认值在别处喊会静默落错地方）与**退出码透传**（失败要能让 `&&` 链断掉）。
+自检：`node scripts/glyph_selftest.mjs`（29 条，不重跑烘焙）。
+
 ## 6. 环境
 
 - Rust 1.95（mise）、Node 24.22.1（mise，`rea` CLI 绑这个版本）、pnpm 11.18。

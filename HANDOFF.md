@@ -216,6 +216,36 @@ python scripts/text_metrics.py refs/official refs/text-ours
 相对默认值在别处喊会静默落错地方）与**退出码透传**（失败要能让 `&&` 链断掉）。
 自检：`node scripts/glyph_selftest.mjs`（29 条，不重跑烘焙）。
 
+### 5.2 探针：`scripts/rea_probe.py`（提速版，2026-10-27）
+
+`C:\Temp\rea_probe.py` 是一次性旧版，**别再用**。仓内这版把「28 分钟一次」压到分钟级，
+依据全是 `ghidra.log` 的 `Total Time` 与分析器明细：
+
+| 读数 | 旧 | 新（默认快档） |
+|---|---|---|
+| GameAssembly.dll 全量分析 | 1682 s | **355 s** |
+| 端到端 `overview` | ≈29 min | **384 s** |
+| 200 KB 的 notepad.exe | — | **130–145 s** |
+
+四条改动：
+
+1. **默认关掉最贵的 5 个分析器**（`REA_GHIDRA_DISABLED_ANALYZERS`：Non-Returning Discovered /
+   x86 Constant Reference / Stack / Function ID / Scalar Operand）。要保伪代码质量就退保守档：
+   `--analyzers "Non-Returning Functions - Discovered,x86 Constant Reference Analyzer,Function ID"`。
+   禁用清单会进 analysis profile（`profile_digest`）⇒ 换了必须重开目标，这是预期行为。
+2. **收尾杀进程树**：旧脚本只 `terminate()` node，Ghidra 的 java 会继续烧 CPU（实测残留
+   1617 s 墙钟 / 1888 CPU 秒 / 1.3 GB）。现在先优雅关，再 `taskkill /T /F` 我们自己的树，
+   最后按**「启动时间晚于本次开跑」**认领本次启动的 Ghidra java（`--keep-sessions` 可关）。
+   这条判据是试错换来的：按会话目录名不行（目录名由「目标 + profile」决定，同目标下次同名）、
+   按 `ownership.json` 的 pid 也不行（那是中间层 cmd，java 挂在它下面却认不到）。
+3. **结果落仓库** `.agent-cache/probe/`（gitignored），不再写 `C:\Temp`。
+4. **分阶段计时**：`open_binary` 是懒的（0.1 s），时间全在**第一个真操作**上——
+   看这一行就知道分析花了多久，别再给 `open_binary` 调超时。
+
+两个反直觉读数，别踩：**堆大小不是瓶颈**（12G 145 s vs 2G 136 s）；**小目标也要两分钟**
+（JVM + Ghidra framework 启动是固定税）⇒ 宁可一次开会话问十个问题，也别跑十次。
+`--show-config` 看解析结果，`--reap-orphans` 列孤儿会话（只列不打）。
+
 ## 6. 环境
 
 - Rust 1.95（mise）、Node 24.22.1（mise，`rea` CLI 绑这个版本）、pnpm 11.18。

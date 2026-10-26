@@ -60,11 +60,11 @@ Basic 的 87 个 sprite 对照：目前探针（`scripts/maxrects_probe.py`）�
   `--test atlas_trim` 均 87/87）。
 - **from-xml 去 --layout**：`--atlas-auto --atlas-png <path>` 自动搜索页尺寸并写
   图集 PNG；Basic 52516 字节逐字节一致，PNG 仅 SVG 抗锯齿 903/524288 像素差。
-  有 baseline 时 order 取 baseline 的 sprite 顺序；无 baseline 用资源顺序。
+  `--atlas-auto` 用官方 `.NET List.Sort` introsort 排序，无需 baseline 顺序。
 - **from-scratch**：`--from-scratch` 从 XML 生成 component/movieclip rawData +
-  字符串表 + `s_indices`；Basic 52516 B 逐字节一致，Builder 337755 B 在只借
-  `builder-sprites.json` sprite 顺序时也逐字节一致（无 `--layout`，图集/独立图集/
-  帧纹理均自动生成）。baseline 的 rawData/字符串/布局三条腿已去掉。
+  字符串表 + `s_indices`；Basic 52516 B、Builder 337755 B 均逐字节一致
+  （无 `--layout`，图集/独立图集/帧纹理/sprite 顺序均自动生成）。
+  baseline 的 rawData/字符串/布局/顺序四条腿已去掉。
 
 - **Builder 布局**：`builder-sprites.json` 记录官方 367 个 sprite（atlas0 361 +
   6 个 `atlas="alone_npot"` 独立图集）。`tests/builder_layout.rs` 用官方 trim/顺序

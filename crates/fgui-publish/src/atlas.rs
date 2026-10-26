@@ -259,12 +259,157 @@ pub fn pack_page(
     })
 }
 
-/// 官方 `MaxRectsPacker` fast 路径的排序：按 max(width,height) 降序。
-///
-/// 注意：官方 .NET 排序对同 max 的节点不保证稳定；Basic 回归直接使用
-/// `_sprites` 的官方顺序，避免 tie 差异。
-pub fn sort_by_max_side_desc(inputs: &mut [AtlasInput]) {
-    inputs.sort_by(|a, b| b.width.max(b.height).cmp(&a.width.max(a.height)));
+/// 官方 fast 路径的排序：按 max(width,height) 降序，使用 .NET `List.Sort`
+/// 的 introsort（非稳定）。Basic 的 `_sprites` 顺序已用此算法逐项验证。
+fn cmp_max_side(a: &AtlasInput, b: &AtlasInput) -> i32 {
+    let ae = a.width.max(a.height);
+    let be = b.width.max(b.height);
+    if be > ae {
+        1
+    } else if be < ae {
+        -1
+    } else {
+        0
+    }
+}
+
+fn swap_if(order: &mut [usize], i: usize, j: usize, cmp: &impl Fn(usize, usize) -> i32) {
+    if cmp(order[i], order[j]) > 0 {
+        order.swap(i, j);
+    }
+}
+
+fn insertion_sort(order: &mut [usize], lo: usize, hi: usize, cmp: &impl Fn(usize, usize) -> i32) {
+    for i in lo + 1..=hi {
+        let mut j = i;
+        while j > lo && cmp(order[j], order[j - 1]) < 0 {
+            order.swap(j, j - 1);
+            j -= 1;
+        }
+    }
+}
+
+fn heap_sort(order: &mut [usize], lo: usize, hi: usize, cmp: &impl Fn(usize, usize) -> i32) {
+    let n = hi - lo + 1;
+    for i in (0..n / 2).rev() {
+        let mut root = i;
+        loop {
+            let child = 2 * root + 1;
+            if child >= n {
+                break;
+            }
+            let mut c = child;
+            if c + 1 < n && cmp(order[lo + c], order[lo + c + 1]) < 0 {
+                c += 1;
+            }
+            if cmp(order[lo + root], order[lo + c]) >= 0 {
+                break;
+            }
+            order.swap(lo + root, lo + c);
+            root = c;
+        }
+    }
+    for end in (1..n).rev() {
+        order.swap(lo, lo + end);
+        let mut root = 0;
+        loop {
+            let child = 2 * root + 1;
+            if child >= end {
+                break;
+            }
+            let mut c = child;
+            if c + 1 < end && cmp(order[lo + c], order[lo + c + 1]) < 0 {
+                c += 1;
+            }
+            if cmp(order[lo + root], order[lo + c]) >= 0 {
+                break;
+            }
+            order.swap(lo + root, lo + c);
+            root = c;
+        }
+    }
+}
+
+fn pick_pivot(order: &mut [usize], lo: usize, hi: usize, cmp: &impl Fn(usize, usize) -> i32) -> usize {
+    let mid = lo + ((hi - lo) >> 1);
+    swap_if(order, lo, mid, cmp);
+    swap_if(order, lo, hi, cmp);
+    swap_if(order, mid, hi, cmp);
+    let pivot = order[mid];
+    order.swap(mid, hi - 1);
+    let mut left = lo;
+    let mut right = hi - 1;
+    loop {
+        left += 1;
+        while cmp(order[left], pivot) < 0 {
+            left += 1;
+        }
+        right -= 1;
+        while cmp(pivot, order[right]) < 0 {
+            right -= 1;
+        }
+        if left >= right {
+            break;
+        }
+        order.swap(left, right);
+    }
+    order.swap(left, hi - 1);
+    left
+}
+
+fn intro_sort(
+    order: &mut [usize],
+    lo: usize,
+    mut hi: usize,
+    mut depth: i32,
+    cmp: &impl Fn(usize, usize) -> i32,
+) {
+    while hi > lo {
+        let n = hi - lo + 1;
+        if n <= 16 {
+            if n == 1 {
+                return;
+            }
+            if n == 2 {
+                swap_if(order, lo, hi, cmp);
+                return;
+            }
+            if n == 3 {
+                swap_if(order, lo, hi - 1, cmp);
+                swap_if(order, lo, hi, cmp);
+                swap_if(order, hi - 1, hi, cmp);
+                return;
+            }
+            insertion_sort(order, lo, hi, cmp);
+            return;
+        }
+        if depth == 0 {
+            heap_sort(order, lo, hi, cmp);
+            return;
+        }
+        depth -= 1;
+        let p = pick_pivot(order, lo, hi, cmp);
+        intro_sort(order, p + 1, hi, depth, cmp);
+        hi = p - 1;
+    }
+}
+
+fn sort_indices_fast(order: &mut [usize], cmp: &impl Fn(usize, usize) -> i32) {
+    if order.len() < 2 {
+        return;
+    }
+    let depth = 2 * ((order.len() as f64).log2() as i32);
+    intro_sort(order, 0, order.len() - 1, depth, cmp);
+}
+
+/// 对已经 trim 的输入按官方 fast 规则排序（.NET introsort）。
+pub fn sort_inputs_fast(inputs: &mut [AtlasInput]) {
+    let mut order: Vec<usize> = (0..inputs.len()).collect();
+    sort_indices_fast(&mut order, &|a, b| cmp_max_side(&inputs[a], &inputs[b]));
+    let old = inputs.to_vec();
+    for (dst, src) in order.into_iter().enumerate() {
+        inputs[dst] = old[src].clone();
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -488,6 +633,19 @@ fn prepare_sources(sources: &[AtlasSource]) -> Result<(Vec<AtlasInput>, Vec<[i32
         offsets.push(trim.offset);
     }
     Ok((inputs, offsets))
+}
+
+/// 先 trim，再按官方 .NET introsort 重排 `sources`；用于无显式 sprite 顺序的
+/// `--atlas-auto`（Basic/Builder 的 tie 顺序由它决定）。
+pub fn sort_sources_fast(sources: &mut Vec<AtlasSource>) -> Result<()> {
+    let (inputs, _) = prepare_sources(sources)?;
+    let mut order: Vec<usize> = (0..inputs.len()).collect();
+    sort_indices_fast(&mut order, &|a, b| cmp_max_side(&inputs[a], &inputs[b]));
+    let old = sources.clone();
+    for (dst, src) in order.into_iter().enumerate() {
+        sources[dst] = old[src].clone();
+    }
+    Ok(())
 }
 
 fn layout_from_page(page: &Page, sources: &[AtlasSource], offsets: &[[i32; 4]]) -> AtlasLayout {

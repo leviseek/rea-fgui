@@ -436,6 +436,23 @@ fn jta_textures(path: &Path, mc_id: &str) -> Result<HashMap<String, (Vec<u8>, i3
     Ok(out)
 }
 
+/// package.xml 中 image 的原始顺序（Builder 的 exported standalone 按此排）。
+fn package_xml_order(pkg_dir: &Path) -> Result<HashMap<String, usize>, Error> {
+    let xml = std::fs::read_to_string(pkg_dir.join("package.xml"))
+        .map_err(|e| Error::Io(format!("读 package.xml 失败：{e}")))?;
+    let doc =
+        fgui_xml::parse(&xml).map_err(|e| Error::Format(format!("解析 package.xml 失败：{e}")))?;
+    let mut out = HashMap::new();
+    for (i, e) in doc.root.elems().flat_map(|e| e.elems()).enumerate() {
+        if e.name == "image" {
+            if let Some(id) = e.attr("id") {
+                out.insert(id.to_string(), i);
+            }
+        }
+    }
+    Ok(out)
+}
+
 /// 读取 `atlas="alone_npot"` 的独立纹理集图片 id。
 fn package_standalone(pkg_dir: &Path) -> Result<HashSet<String>, Error> {
     let xml = std::fs::read_to_string(pkg_dir.join("package.xml"))
@@ -470,39 +487,58 @@ fn generated_layout(
         .collect();
     let duplicate = package_duplicate_padding(pkg_dir)?;
     let standalone = package_standalone(pkg_dir)?;
-    // 先把 movieclip 帧纹理抽出来；顺序由 `order` 决定，未给 order 时按资源顺序。
+    // 先把 movieclip 帧纹理抽出来；顺序由 `order` 决定，未给 order 时按帧下标。
     let mut movie_frames: HashMap<String, (Vec<u8>, i32, i32)> = HashMap::new();
+    let mut movie_order: HashMap<String, Vec<String>> = HashMap::new();
     for it in items.iter().filter(|it| it.type_id == 1) {
         let Some(id) = it.id.as_deref() else { continue };
         let r = by_id
             .get(id)
             .ok_or_else(|| Error::Format(format!("找不到 movieclip 资源 {id}")))?;
-        for (sid, tex) in jta_textures(&res_path(pkg_dir, r), id)? {
-            movie_frames.insert(sid, tex);
+        let mut frames: Vec<(String, (Vec<u8>, i32, i32))> =
+            jta_textures(&res_path(pkg_dir, r), id)?.into_iter().collect();
+        frames.sort_by_key(|(sid, _)| {
+            sid.rsplit('_')
+                .next()
+                .and_then(|s| s.parse::<usize>().ok())
+                .unwrap_or(usize::MAX)
+        });
+        let mut names = Vec::with_capacity(frames.len());
+        for (sid, tex) in frames {
+            movie_frames.insert(sid.clone(), tex);
+            names.push(sid);
         }
+        movie_order.insert(id.to_string(), names);
     }
-    let ids: Vec<&str> = match order {
-        Some(ids) => ids.iter().map(String::as_str).collect(),
-        None => items
-            .iter()
-            .filter(|it| it.type_id == 0 || it.type_id == 1)
-            .filter_map(|it| it.id.as_deref())
-            .collect(),
+    let ids: Vec<String> = match order {
+        Some(ids) => ids.to_vec(),
+        None => {
+            let mut out = Vec::new();
+            for it in items {
+                let Some(id) = it.id.as_deref() else { continue };
+                match it.type_id {
+                    0 if !standalone.contains(id) => out.push(id.to_string()),
+                    1 => out.extend(movie_order.get(id).cloned().unwrap_or_default()),
+                    _ => {}
+                }
+            }
+            out
+        }
     };
     let mut sources = Vec::with_capacity(ids.len());
     let mut standalone_specs = Vec::new();
-    for id in ids {
+    for id in &ids {
         if standalone.contains(id) {
             let it = items
                 .iter()
-                .find(|it| it.id.as_deref() == Some(id))
+                .find(|it| it.id.as_deref() == Some(id.as_str()))
                 .ok_or_else(|| Error::Format(format!("独立纹理集 {id} 不在发布集合")))?;
-            standalone_specs.push((id.to_string(), it.width, it.height));
+            standalone_specs.push((id.clone(), it.width, it.height));
             continue;
         }
         if let Some((bytes, w, h)) = movie_frames.get(id) {
             sources.push(crate::atlas::AtlasSource {
-                id: id.to_string(),
+                id: id.clone(),
                 path: PathBuf::new(),
                 width: *w,
                 height: *h,
@@ -517,13 +553,13 @@ fn generated_layout(
         }
         let it = items
             .iter()
-            .find(|it| it.id.as_deref() == Some(id))
+            .find(|it| it.id.as_deref() == Some(id.as_str()))
             .ok_or_else(|| Error::Format(format!("图集顺序里的资源 {id} 不在发布集合")))?;
         if it.type_id != 0 {
             return Err(Error::Format(format!("图集顺序里的 {id} 不是 image")));
         }
         let r = by_id
-            .get(id)
+            .get(id.as_str())
             .ok_or_else(|| Error::Format(format!("找不到图片资源 {id}")))?;
         let ext = r.name.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
         let kind = match ext.as_str() {
@@ -533,7 +569,7 @@ fn generated_layout(
         };
         let trim = !matches!(it.scale, Scale::Grid { .. }) && !matches!(it.scale, Scale::Tile);
         sources.push(crate::atlas::AtlasSource {
-            id: id.to_string(),
+            id: id.clone(),
             path: res_path(pkg_dir, r),
             width: it.width,
             height: it.height,
@@ -545,7 +581,68 @@ fn generated_layout(
             publish_offset: true,
         });
     }
-    // `order` 缺省时保留资源顺序；官方 fast 排序的 tie 顺序另见 docs。
+    if order.is_none() {
+        // 官方 fast 路径：按 trimmed 尺寸做 .NET introsort；standalone 图集
+        // 不进入主排序，按 (path, name) 顺序追加（Builder 实测）。
+        crate::atlas::sort_sources_fast(&mut sources)?;
+        let xml_order = package_xml_order(pkg_dir)?;
+        // 按 (path, 去 @2x 的基名) 分组，exported 组在前；exported 按 XML 顺序，
+        // 其余按 base id；每组 base 后接高分辨率变体（Builder 实测）。
+        let mut groups: Vec<(String, String, Vec<&Item>)> = Vec::new();
+        for it in items {
+            let Some(id) = it.id.as_deref() else { continue };
+            if it.type_id != 0 || !standalone.contains(id) {
+                continue;
+            }
+            let name = it.name.as_deref().unwrap_or("");
+            let base = name.split('@').next().unwrap_or(name);
+            let key = (it.path.clone().unwrap_or_default(), base.to_string());
+            if let Some(g) = groups.iter_mut().find(|g| g.0 == key.0 && g.1 == key.1) {
+                g.2.push(it);
+            } else {
+                groups.push((key.0, key.1, vec![it]));
+            }
+        }
+        groups.sort_by(|a, b| {
+            let ab = a.2.iter().find(|it| !it.name.as_deref().unwrap_or("").contains('@'));
+            let bb = b.2.iter().find(|it| !it.name.as_deref().unwrap_or("").contains('@'));
+            let (ae, ai) = ab
+                .map(|it| (it.exported, it.id.clone().unwrap_or_default()))
+                .unwrap_or((false, String::new()));
+            let (be, bi) = bb
+                .map(|it| (it.exported, it.id.clone().unwrap_or_default()))
+                .unwrap_or((false, String::new()));
+            match (ae, be) {
+                (true, false) => std::cmp::Ordering::Less,
+                (false, true) => std::cmp::Ordering::Greater,
+                (true, true) => xml_order
+                    .get(&ai)
+                    .copied()
+                    .unwrap_or(usize::MAX)
+                    .cmp(&xml_order.get(&bi).copied().unwrap_or(usize::MAX)),
+                (false, false) => ai.cmp(&bi),
+            }
+        });
+        for (_, _, mut group) in groups {
+            group.sort_by(|a, b| {
+                let an = a.name.as_deref().unwrap_or("");
+                let bn = b.name.as_deref().unwrap_or("");
+                let abase = !an.contains('@');
+                let bbase = !bn.contains('@');
+                if abase != bbase {
+                    bbase.cmp(&abase)
+                } else {
+                    an.cmp(bn)
+                }
+            });
+            for it in group {
+                if let Some(id) = it.id.as_deref() {
+                    standalone_specs.push((id.to_string(), it.width, it.height));
+                }
+            }
+        }
+    }
+    // `order` 缺省时用官方 fast 排序；显式 order 视为已排好。
     let layout = match page {
         Some((w, h)) => crate::atlas::build_layout_with_standalones(
             &sources,

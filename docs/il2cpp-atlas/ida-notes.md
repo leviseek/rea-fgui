@@ -120,13 +120,12 @@ trimmed 尺寸），当前 **87/87**；详见 §4。
 - `xmlpkg::Options` 已接入 `atlas_auto/atlas_page/atlas_order/atlas_png`：
   `publish-encode from-xml --atlas-auto --atlas-png ...` 自动搜索页尺寸，
   Basic **52516 字节逐字节一致**；PNG 仅 SVG 抗锯齿 **903/524288** 像素差。
-  有 baseline 时 `--atlas-auto` 用 baseline 的 sprite 顺序；无 baseline 时用资源顺序，
-  要与官方完全一致仍需复刻官方 fast 排序的 tie 行为。
+  `--atlas-auto` 现已复刻官方 `.NET List.Sort` introsort（按 trimmed max side
+  降序、非稳定 tie），Basic/Builder 都无需 baseline sprite 顺序。
 - `--from-scratch` 已从 XML 生成 component/movieclip rawData + 包字符串表 +
   `s_indices`；movieclip `.jta` 按官方 `_encodeMovieClipFrames` 生成。Basic 与
   Builder 的 rawData/字符串表/图集布局均与官方逐项一致，**不再借 baseline 的
-  rawData/字符串/布局**；当前 baseline 只剩可选的第 367 项 sprite 顺序用途（测试用
-  `builder-sprites.json` 提供顺序，sprite 顺序本身仍待复刻官方 fast 排序）。
+  rawData/字符串/布局/sprite 顺序**；Basic/Builder 均已从 XML 完全生成。
 
 ## 5. 已排除的假设
 

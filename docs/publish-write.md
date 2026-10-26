@@ -550,8 +550,9 @@ allowRotation、trimImage）。**装箱核心已移植**：`crates/fgui-publish/
 实现了官方 method 2（BestAreaFit）、无索引回退 prune、padding/旋转/边界转换，
 并用 `docs/il2cpp-atlas/ida/basic-sprites.json` 断言 Basic **87/87**
 （`cargo test -p fgui-publish --test atlas`）。现在 `from-xml` 也支持**不借布局**，并且 `--from-scratch` 可**不借 rawData/字符串表**：
-- `--atlas-auto`：自动搜索 2^5..2048 的页尺寸（有 baseline 时用其 sprite 顺序，
-  否则用资源顺序）；
+- `--atlas-auto`：自动搜索 2^5..2048 的页尺寸；sprite 顺序按官方
+  `.NET List.Sort` introsort（trimmed max side 降序，非稳定 tie）；
+  独立图集按 exported/XML 顺序、base+高分辨率变体分组；
 - `--atlas-page WxH`：固定页；
 - `--atlas-order <json>`：显式 sprite 顺序；
 - `--atlas-png <path>`：写图集 PNG；

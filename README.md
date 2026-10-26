@@ -5,7 +5,12 @@
 
 ## 现状
 
-**P0/P1/P2 已通过，P3 验收尺子已就绪**（发布对照 0 错误，像素对照工具链可用）：
+**P0/P1 已通过；P2 标记修正（2026-10-27）：按评估文档原口径（可写编辑器）未完成**——
+已交付的是前置切片（只读视图 + 画布预览 + 属性写入链路，CDP 实测写盘），拖拽/吸附/命令栈
+Undo-Redo 与「5 个界面全流程改造」验收未做；人用编辑面已由 MCP 8 工具在 agent 侧代偿，
+此换轨不阻塞 P3；**P2 维持搁置，出现真实阻塞时再逐步重启**（原由、依据与触发口径见
+[docs/p2-report.md](docs/p2-report.md) §6.1）。
+**P3 验收尺子已就绪**（发布对照 0 错误，像素对照工具链可用）：
 [docs/p0-report.md](docs/p0-report.md) · [docs/p1-report.md](docs/p1-report.md) ·
 [docs/p2-report.md](docs/p2-report.md) · [docs/p3-baseline-report.md](docs/p3-baseline-report.md)。背景与选型见
 [docs/fgui-editor-rewrite-assessment.md](docs/fgui-editor-rewrite-assessment.md)。

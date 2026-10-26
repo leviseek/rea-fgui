@@ -138,9 +138,13 @@ fn basic_trim_and_layout_match_official() {
             }
         }
         eprintln!("atlas png pixels: {} diff / {}", diff, got.pixels().count());
-        // 903/524288 全部落在 SVG 区域（Unity 矢量光栅 vs resvg 抗锯齿差异）；
-        // PNG 区域逐像素一致。阈值防回归，不追求 SVG 逐像素。
-        assert!(diff < 5000, "atlas PNG diff too large: {diff}");
+        // 官方用 libvips 光栅化 SVG；能动态加载编辑器 DLL 时必须 0 差异。
+        // 找不到 libvips 时回退 resvg，允许 SVG 边缘 903 像素抗锯齿差。
+        if fgui_publish::vips::available() {
+            assert_eq!(diff, 0, "libvips 可用时 atlas PNG 应逐像素一致");
+        } else {
+            assert!(diff < 5000, "atlas PNG diff too large: {diff}");
+        }
     }
     eprintln!("Basic trim+layout 87/87: {} sources", sources.len());
 }

@@ -736,7 +736,7 @@ pub fn build_layout_best(
 
 use image::{Rgba, RgbaImage};
 
-fn render_svg_rgba(path: &Path, width: i32, height: i32) -> Result<RgbaImage> {
+fn render_svg_resvg(path: &Path, width: i32, height: i32) -> Result<RgbaImage> {
     let data = std::fs::read(path)
         .map_err(|e| Error::Io(format!("读 SVG {} 失败：{e}", path.display())))?;
     let tree = resvg::usvg::Tree::from_data(&data, &resvg::usvg::Options::default())
@@ -769,6 +769,14 @@ fn render_svg_rgba(path: &Path, width: i32, height: i32) -> Result<RgbaImage> {
         *p = Rgba([r, g, b, a]);
     }
     Ok(out)
+}
+
+fn render_svg_rgba(path: &Path, width: i32, height: i32) -> Result<RgbaImage> {
+    // 官方编辑器用 libvips；可用时优先，保证 SVG 抗锯齿逐像素一致。
+    if let Ok(Some(img)) = crate::vips::render_svg(path, width, height) {
+        return Ok(img);
+    }
+    render_svg_resvg(path, width, height)
 }
 
 fn load_cropped(source: &AtlasSource) -> Result<(RgbaImage, TrimInfo)> {

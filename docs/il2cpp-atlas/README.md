@@ -59,7 +59,8 @@ Basic 的 87 个 sprite 对照：目前探针（`scripts/maxrects_probe.py`）�
   （`pack_page` / `trim_png` / `trim_svg` / `build_layout`；`--test atlas` 与
   `--test atlas_trim` 均 87/87）。
 - **from-xml 去 --layout**：`--atlas-auto --atlas-png <path>` 自动搜索页尺寸并写
-  图集 PNG；Basic 52516 字节逐字节一致，PNG 仅 SVG 抗锯齿 903/524288 像素差。
+  图集 PNG；Basic 52516 字节逐字节一致，PNG 与官方 **0/524288** 像素差
+  （动态加载 FairyGUI Editor 的 libvips；无 DLL 时回退 resvg，仅 SVG 边缘约 903 差）。
   `--atlas-auto` 用官方 `.NET List.Sort` introsort 排序，无需 baseline 顺序。
 - **from-scratch**：`--from-scratch` 从 XML 生成 component/movieclip rawData +
   字符串表 + `s_indices`；Basic 52516 B、Builder 337755 B 均逐字节一致

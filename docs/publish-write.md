@@ -561,7 +561,7 @@ allowRotation、trimImage）。**装箱核心已移植**：`crates/fgui-publish/
   `_encodeMovieClipFrames` 生成。
 
 Basic 实测（`--from-scratch --atlas-auto --atlas-png ...`）**52516 字节逐字节一致**，
-PNG 仅 SVG 抗锯齿 903 像素差；`built.strings/s_indices` 与官方逐项一致。
+PNG 与官方逐像素一致（libvips）；`built.strings/s_indices` 与官方逐项一致。
 `--layout` 仍保留给旧流程/对照；Builder/Basic 的 from-xml 流程已不需要它。
 要做完全自动（不提供 order）还需：
 
@@ -580,15 +580,18 @@ PNG 仅 SVG 抗锯齿 903 像素差；`built.strings/s_indices` 与官方逐项�
    都不再借 baseline。Builder 从 XML 自动生成主图集 atlas0 + 6 个独立图集
    （`atlas="alone_npot"`），并抽取 `.jta` 帧纹理入图集；无 `--layout` 下
    337755 B 逐字节一致。Basic 的 `.bytes` 逐字节一致；atlas PNG
-   有 **903/524288** 像素差异，全部落在 SVG 区域（Unity 矢量光栅 vs resvg 抗锯齿），
-   PNG 区域逐像素一致。已试 1x/2x/4x/8x/16x + Nearest/Triangle/CatmullRom/Gaussian/
-   Lanczos，1x 现渲染最优；官方是 Unity 矢量光栅器，SVG 边缘 faint alpha/覆盖值
-   无法用 resvg 直接逐像素复刻。
+   **0/524288 像素差异**。FairyGUI Editor 实际用 libvips（`vips_svgload`）
+   光栅化 SVG；`fgui-publish` 动态加载编辑器自带的 `libvips-42.dll`，与官方完全一致。
+   找不到 DLL 时回退 resvg，仅 SVG 边缘约 903 像素抗锯齿差。查找顺序：
+   `FAIRYGUI_VIPS_DLL` / `VIPS_DLL` / `LIBVIPS_PATH`，其次
+   `FAIRYGUI_EDITOR/FairyGUI-Editor_Data/Plugins/x86_64/libvips-42.dll`，
+   再默认 `C:\dev\FairyGUI-Editor\...`。
 
 Basic 回归：`cargo test -p fgui-publish --test atlas_trim`（PNG + SVG trim + PNG 合成）
 与 `--test atlas` 均为 **87/87**。
 
-依赖层面：`flate2` + `image`（`png` feature）+ `resvg`（SVG 栅格化）；
+依赖层面：`flate2` + `image`（`png` feature）+ `resvg`（SVG trim / 回退光栅）
++ `libloading`（动态加载 libvips）；
 图集 PNG 编码仍待实现。
 
 ### 6.3 未覆盖的类型

@@ -279,6 +279,7 @@ dependencies = [
  "fgui-model",
  "fgui-xml",
  "flate2",
+ "image",
  "serde",
  "serde_json",
 ]

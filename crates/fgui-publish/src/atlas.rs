@@ -266,3 +266,156 @@ pub fn pack_page(
 pub fn sort_by_max_side_desc(inputs: &mut [AtlasInput]) {
     inputs.sort_by(|a, b| b.width.max(b.height).cmp(&a.width.max(a.height)));
 }
+
+// ---------------------------------------------------------------------------
+// PNG trim + 布局生成
+// ---------------------------------------------------------------------------
+
+use crate::decode::{Item, Sprite};
+use std::path::{Path, PathBuf};
+
+/// PNG 去透明边结果：`width/height` = trimmed 尺寸；
+/// `offset` = `[trim_x, trim_y, original_w, original_h]`（发布格式的 sprite.offset）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TrimInfo {
+    pub width: i32,
+    pub height: i32,
+    pub offset: [i32; 4],
+}
+
+/// 解码 PNG（RGBA）并求非透明像素包围盒。全透明时退回原尺寸。
+pub fn trim_png(path: &Path) -> Result<TrimInfo> {
+    let img = image::ImageReader::open(path)
+        .map_err(|e| Error::Io(format!("打开 PNG {} 失败：{e}", path.display())))?
+        .with_guessed_format()
+        .map_err(|e| Error::Io(format!("识别 PNG {} 失败：{e}", path.display())))?
+        .decode()
+        .map_err(|e| Error::Format(format!("解码 PNG {} 失败：{e}", path.display())))?;
+    let rgba = img.to_rgba8();
+    let (w, h) = rgba.dimensions();
+    let mut min_x = w;
+    let mut min_y = h;
+    let mut max_x = 0u32;
+    let mut max_y = 0u32;
+    for (x, y, p) in rgba.enumerate_pixels() {
+        if p[3] != 0 {
+            min_x = min_x.min(x);
+            min_y = min_y.min(y);
+            max_x = max_x.max(x);
+            max_y = max_y.max(y);
+        }
+    }
+    if min_x == w {
+        return Ok(TrimInfo {
+            width: w as i32,
+            height: h as i32,
+            offset: [0, 0, w as i32, h as i32],
+        });
+    }
+    Ok(TrimInfo {
+        width: (max_x - min_x + 1) as i32,
+        height: (max_y - min_y + 1) as i32,
+        offset: [min_x as i32, min_y as i32, w as i32, h as i32],
+    })
+}
+
+/// 一个待装入图集的源图片。PNG 走 trim；SVG/JPG 等用给定的固有尺寸、不 trim。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SourceKind {
+    Png,
+    Other,
+}
+
+#[derive(Debug, Clone)]
+pub struct AtlasSource {
+    pub id: String,
+    pub path: PathBuf,
+    pub width: i32,
+    pub height: i32,
+    pub kind: SourceKind,
+    /// 官方对 9-grid / `disableTrim` 图不做透明边裁剪。
+    pub trim: bool,
+    /// SVG 等当前无法解码的源可由调用方提供 trim 结果（Basic 测试用）。
+    pub trim_override: Option<TrimInfo>,
+}
+
+/// 生成好的图集布局：一个 `atlas0` 项 + 所有切片。
+#[derive(Debug, Clone)]
+pub struct AtlasLayout {
+    pub atlases: Vec<Item>,
+    pub sprites: Vec<Sprite>,
+}
+
+/// 从图片源生成一页图集布局（固定页尺寸）。
+///
+/// `sources` 的顺序就是 `MaxRects.Insert` 的输入顺序；Basic 用官方 `_sprites`
+/// 顺序。PNG 的 `sprite.offset` 来自非透明包围盒，其他格式按 `[0,0,w,h]`。
+pub fn build_layout(
+    sources: &[AtlasSource],
+    width: i32,
+    height: i32,
+    settings: &PackSettings,
+) -> Result<AtlasLayout> {
+    let mut inputs = Vec::with_capacity(sources.len());
+    let mut offsets = Vec::with_capacity(sources.len());
+    for source in sources {
+        let trim = if let Some(t) = source.trim_override {
+            t
+        } else {
+            match source.kind {
+                SourceKind::Png if source.trim => trim_png(&source.path)?,
+                SourceKind::Png => {
+                    let (w, h) = crate::png_size(&source.path)?;
+                    TrimInfo {
+                        width: w as i32,
+                        height: h as i32,
+                        offset: [0, 0, w as i32, h as i32],
+                    }
+                }
+                SourceKind::Other => TrimInfo {
+                    width: source.width,
+                    height: source.height,
+                    offset: [0, 0, source.width, source.height],
+                },
+            }
+        };
+        if trim.width <= 0 || trim.height <= 0 {
+            return Err(Error::Format(format!("图片 {} 尺寸非正", source.id)));
+        }
+        inputs.push(AtlasInput {
+            id: source.id.clone(),
+            width: trim.width,
+            height: trim.height,
+            rotation_forbidden: false,
+            duplicate_padding: true,
+        });
+        offsets.push(trim.offset);
+    }
+
+    let page = pack_page(&inputs, width, height, settings)?;
+    let sprites = page
+        .placements
+        .iter()
+        .map(|p| Sprite {
+            sprite_id: Some(p.id.clone()),
+            atlas_id: Some("atlas0".to_string()),
+            rect: p.rect,
+            rotated: p.rotated,
+            offset: Some(offsets[p.index]),
+        })
+        .collect();
+
+    let mut atlas = Item::new(4);
+    atlas.id = Some("atlas0".to_string());
+    atlas.name = Some(String::new());
+    atlas.path = Some(String::new());
+    atlas.file = Some("atlas0.png".to_string());
+    atlas.exported = false;
+    atlas.width = page.width;
+    atlas.height = page.height;
+
+    Ok(AtlasLayout {
+        atlases: vec![atlas],
+        sprites,
+    })
+}

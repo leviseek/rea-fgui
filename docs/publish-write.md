@@ -552,13 +552,20 @@ allowRotation、trimImage）。**装箱核心已移植**：`crates/fgui-publish/
 （`cargo test -p fgui-publish --test atlas`）。现阶段 `--layout <已发布文件>`
 仍借布局；要做从 XML 的真发布还需：
 
-1. 解码源 PNG（zlib inflate + 5 种 filter）→ RGBA；
-2. `trimImage` 去透明边（`_trimImage` @33705）、重复填充、允许旋转；
+1. 解码源 PNG → RGBA；**已实现** `atlas::trim_png`（`image` crate 的 PNG 解码 +
+   alpha 包围盒）；
+2. `trimImage` 去透明边、重复填充、允许旋转；**PNG 已实现**（9-grid /
+   `disableTrim` 不裁），**SVG 仍缺 rasterizer**（当前 `AtlasSource.trim_override`
+   供调用方/测试提供官方 trim 值）；
 3. 装箱（**已实现**，见 `atlas.rs`）→ 图集尺寸与每片矩形/offset；
-4. 写回图集 PNG（zlib deflate + filter 0）。
+   `atlas::build_layout` 可直接生成 `atlas0` 项与 `Sprite` 列表；
+4. 写回图集 PNG（zlib deflate + filter 0）**未实现**。
 
-依赖层面只有 `flate2`，PNG 编解码要么手写（可行，见上），要么引入 `png` crate
-（需离线可用性确认）。
+Basic 回归：`cargo test -p fgui-publish --test atlas_trim`（PNG trim + 已知 SVG
+trim）与 `--test atlas` 均为 **87/87**。
+
+依赖层面：`flate2`（已有）+ `image`（`png` feature，workspace 已通过
+`fgui-imgdiff` 引入，离线可用）；图集 PNG 编码仍待实现。
 
 ### 6.3 未覆盖的类型
 

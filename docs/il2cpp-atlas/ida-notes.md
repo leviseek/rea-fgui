@@ -111,9 +111,12 @@ trimmed 尺寸），当前 **87/87**；详见 §4。
   发布器随后按 `GlobalPublishSettings.AtlasSetting` 覆盖 `rotation/maxSize/paging/square`。
 - `PublishHandler._sprites` 的 `SpriteInfo` 可直接给出 trimmed `width/height`、`rotated`、
   `offset`、`originalSize`；这是重建 `NodeRect` 列表的最短路径。
-- Rust 移植：`crates/fgui-publish/src/atlas.rs`（`MaxRects`/`pack_page`）；
-  `cargo test -p fgui-publish --test atlas` 用 `basic-sprites.json` 断言 **87/87**。
-  从 XML 资源生成布局仍需 trim/offset 与 PNG 编解码，见 `docs/publish-write.md` §6.2。
+- Rust 移植：`crates/fgui-publish/src/atlas.rs`（`MaxRects`/`pack_page`/`trim_png`/
+  `build_layout`）；`cargo test -p fgui-publish --test atlas` 与 `--test atlas_trim`
+  均断言 **87/87**。
+- PNG trim 已接（alpha 包围盒；9-grid/`disableTrim` 不裁）；SVG 当前没有
+  rasterizer，`AtlasSource.trim_override` 允许调用方提供官方 trim 值（Basic 回归
+  用 fixture 值）。图集 PNG 编码仍未实现，见 `docs/publish-write.md` §6.2。
 
 ## 5. 已排除的假设
 

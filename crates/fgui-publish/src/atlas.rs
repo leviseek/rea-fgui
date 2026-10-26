@@ -485,8 +485,6 @@ pub fn build_layout(
 
     let mut atlas = Item::new(4);
     atlas.id = Some("atlas0".to_string());
-    atlas.name = Some(String::new());
-    atlas.path = Some(String::new());
     atlas.file = Some("atlas0.png".to_string());
     atlas.exported = false;
     atlas.width = page.width;

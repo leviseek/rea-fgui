@@ -40,7 +40,11 @@ fn roundtrip_basic_is_byte_identical() {
     let pkg = decode(&bytes).expect("decode Basic");
     let re = encode_preserving(&pkg).expect("encode Basic");
     let d = diff::diff(&bytes, &re);
-    assert!(d.identical, "Basic 往返不一致：\n{}", diff::report(&d, Some(&pkg), 10));
+    assert!(
+        d.identical,
+        "Basic 往返不一致：\n{}",
+        diff::report(&d, Some(&pkg), 10)
+    );
 }
 
 #[test]
@@ -52,7 +56,11 @@ fn roundtrip_builder_is_byte_identical() {
     let pkg = decode(&bytes).expect("decode Builder");
     let re = encode_preserving(&pkg).expect("encode Builder");
     let d = diff::diff(&bytes, &re);
-    assert!(d.identical, "Builder 往返不一致：\n{}", diff::report(&d, Some(&pkg), 10));
+    assert!(
+        d.identical,
+        "Builder 往返不一致：\n{}",
+        diff::report(&d, Some(&pkg), 10)
+    );
 }
 
 /// 编码器必须真的在算偏移，而不是依赖解码出来的 `block_offsets`。
@@ -85,15 +93,26 @@ fn from_xml_basic_reproduces_official_bytes() {
         project: std::path::Path::new(&project),
         package: "Basic",
         layout: Some(&layout),
+        atlas_page: None,
+        atlas_order: None,
         constructs: Some(&constructs),
         exclude: &Default::default(),
     };
     let built = xmlpkg::build(&opts).expect("从 XML 构建 Basic");
     let field = xmlpkg::compare(&built, &official);
-    assert_eq!(field.mismatches, 0, "字段不一致：\n{}", field.rows.join("\n"));
+    assert_eq!(
+        field.mismatches,
+        0,
+        "字段不一致：\n{}",
+        field.rows.join("\n")
+    );
     let out = encode_preserving(&built).expect("编码 Basic");
     let d = diff::diff(&bytes, &out);
-    assert!(d.identical, "XML 构建产物与官方不一致：\n{}", diff::report(&d, Some(&official), 10));
+    assert!(
+        d.identical,
+        "XML 构建产物与官方不一致：\n{}",
+        diff::report(&d, Some(&official), 10)
+    );
 }
 
 /// 未实现的构造序列化必须显式报错，而不是产出半成品。
@@ -106,4 +125,53 @@ fn encode_without_constructs_is_explicit_about_missing_rawdata() {
     let official = decode(&bytes).expect("decode Basic");
     let out = encode(&official).expect("fresh encode");
     assert_ne!(out, bytes, "fresh 编码不应与官方产物相同");
+}
+
+/// 不借 `--layout`，用真实 PNG/SVG + 官方 `_sprites` 顺序自动生成图集布局。
+/// 注意：`atlas_order` 目前需要外部提供；这是从 XML 自动构造的第一步。
+#[test]
+fn from_xml_basic_generated_atlas_matches_official() {
+    let Some(project) = find_dir(PROJECT_DIRS) else {
+        eprintln!("SKIP: 找不到 fgui_lab 工程");
+        return;
+    };
+    let Some(bytes) = find(BASELINE_DIRS, "Basic_fui.bytes") else {
+        eprintln!("SKIP: 找不到 Basic_fui.bytes 基线");
+        return;
+    };
+    let official = decode(&bytes).expect("decode Basic");
+    let fixture = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../docs/il2cpp-atlas/ida/basic-sprites.json");
+    let entries: Vec<serde_json::Value> =
+        serde_json::from_str(&std::fs::read_to_string(&fixture).expect("fixture"))
+            .expect("parse fixture");
+    let order: Vec<String> = entries
+        .iter()
+        .map(|e| e["sprite"].as_str().expect("sprite").to_string())
+        .collect();
+    let constructs = xmlpkg::Constructs::from_package(&official);
+    let opts = xmlpkg::Options {
+        project: std::path::Path::new(&project),
+        package: "Basic",
+        layout: None,
+        atlas_page: Some((1024, 512)),
+        atlas_order: Some(&order),
+        constructs: Some(&constructs),
+        exclude: &Default::default(),
+    };
+    let built = xmlpkg::build(&opts).expect("从 XML 构建 Basic（自动图集）");
+    let field = xmlpkg::compare(&built, &official);
+    assert_eq!(
+        field.mismatches,
+        0,
+        "字段不一致：\n{}",
+        field.rows.join("\n")
+    );
+    let out = encode_preserving(&built).expect("编码 Basic");
+    let d = diff::diff(&bytes, &out);
+    assert!(
+        d.identical,
+        "自动图集产物与官方不一致：\n{}",
+        diff::report(&d, Some(&official), 10)
+    );
 }

@@ -549,8 +549,11 @@ movieclip：`_encodeMovieClipFrames`（32875）；font：`_encodeFontGlyphs`（3
 allowRotation、trimImage）。**装箱核心已移植**：`crates/fgui-publish/src/atlas.rs`
 实现了官方 method 2（BestAreaFit）、无索引回退 prune、padding/旋转/边界转换，
 并用 `docs/il2cpp-atlas/ida/basic-sprites.json` 断言 Basic **87/87**
-（`cargo test -p fgui-publish --test atlas`）。现阶段 `--layout <已发布文件>`
-仍借布局；要做从 XML 的真发布还需：
+（`cargo test -p fgui-publish --test atlas`）。现在 `from-xml` 也支持**不借布局**：
+`--atlas-page 1024x512 --atlas-order <sprite 顺序>`，用真实 PNG/SVG trim + `build_layout`
+生成 `atlas0`/`Sprite`。Basic 实测 **52516 字节逐字节一致**（`--atlas-order` 用
+`docs/il2cpp-atlas/ida/basic-sprites.json`）。`--layout` 仍保留给旧流程/对照。
+要做完全自动（不提供 order）还需：
 
 1. 解码源 PNG → RGBA；**已实现** `atlas::trim_png`（`image` crate 的 PNG 解码 +
    alpha 包围盒）；
@@ -558,7 +561,8 @@ allowRotation、trimImage）。**装箱核心已移植**：`crates/fgui-publish/
    （PNG = alpha 包围盒；SVG = `resvg` 按目标尺寸 4x 超采样后 trim；9-grid /
    `disableTrim` 不裁），JPG/其他格式按原尺寸；
 3. 装箱（**已实现**，见 `atlas.rs`）→ 图集尺寸与每片矩形/offset；
-   `atlas::build_layout` 可直接生成 `atlas0` 项与 `Sprite` 列表；
+   `atlas::build_layout` + `xmlpkg::Options.atlas_page` 可直接生成 `atlas0` 项与
+   `Sprite` 列表；
 4. 写回图集 PNG（zlib deflate + filter 0）**未实现**。
 
 Basic 回归：`cargo test -p fgui-publish --test atlas_trim`（PNG + SVG trim）

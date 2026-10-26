@@ -1086,6 +1086,8 @@ mod builder_package_tests {
             project: Path::new("C:/Temp/fgui-baseline2"),
             package: "Builder",
             layout: Some(&layout),
+            atlas_page: None,
+            atlas_order: None,
             constructs: Some(&constructs),
             exclude: &exclude,
         };
@@ -1188,6 +1190,8 @@ mod builder_table_tests {
             project: Path::new("C:/Temp/fgui-baseline2"),
             package: "Builder",
             layout: Some(&layout),
+            atlas_page: None,
+            atlas_order: None,
             constructs: Some(&constructs),
             exclude: &exclude,
         };
@@ -1279,6 +1283,8 @@ mod package_tests {
             project,
             package: "Basic",
             layout: Some(&layout),
+            atlas_page: None,
+            atlas_order: None,
             constructs: Some(&constructs),
             exclude: &exclude,
         };

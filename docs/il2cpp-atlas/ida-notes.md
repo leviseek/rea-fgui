@@ -116,8 +116,11 @@ trimmed 尺寸），当前 **87/87**；详见 §4。
   均断言 **87/87**。
 - PNG trim 已接（alpha 包围盒；9-grid/`disableTrim` 不裁）；SVG 已用 `resvg`
   按目标尺寸 4x 超采样后 trim（Basic 的 `i4.svg` 三角形边界与官方一致）。
-  `AtlasSource.trim_override` 仅保留给当前无法解码的格式。图集 PNG 编码仍未实现，
-  见 `docs/publish-write.md` §6.2。
+  `AtlasSource.trim_override` 仅保留给当前无法解码的格式。
+- `xmlpkg::Options.atlas_page` + `atlas_order` 已接入：`publish-encode from-xml
+  --atlas-page 1024x512 --atlas-order docs/il2cpp-atlas/ida/basic-sprites.json`
+  用真实 PNG/SVG 生成布局，Basic **52516 字节逐字节一致**。order 仍来自官方
+  `_sprites` 顺序；完全自动还需复刻官方 fast 排序的 tie 行为。图集 PNG 编码仍未实现。
 
 ## 5. 已排除的假设
 

@@ -96,10 +96,11 @@ fn main() {
     let mode = argv.remove(0);
     if argv.iter().any(|a| a == "-h" || a == "--help") {
         println!("publish-encode roundtrip --in <bytes> [--out <bytes>] [--fresh] [--detail] [--max-runs N]");
-        println!("publish-encode compare   --in <expected> --actual <actual> [--detail] [--max-runs N]");
         println!(
-            "publish-encode from-xml  --project <dir> --package <name> [--baseline <bytes>] \
-             [--layout <bytes>] [--fill-raw] [--fill-strings] [--exclude id1,id2] [--out <bytes>] [--detail]"
+            "publish-encode compare   --in <expected> --actual <actual> [--detail] [--max-runs N]"
+        );
+        println!(
+            "publish-encode from-xml  --project <dir> --package <name> [--baseline <bytes>] [--layout <bytes>] [--atlas-page WxH] [--atlas-order <json>] [--fill-raw] [--fill-strings] [--exclude id1,id2] [--out <bytes>] [--detail]"
         );
         std::process::exit(0);
     }
@@ -172,6 +173,37 @@ fn main() {
                 (None, Some((_, _, p))) => Some(xmlpkg::Layout::from_package(p)),
                 _ => None,
             };
+            let atlas_page = f.val("atlas-page").map(|v| {
+                let (w, h) = v
+                    .split_once('x')
+                    .or_else(|| v.split_once('X'))
+                    .unwrap_or_else(|| panic!("--atlas-page 需要 WxH，例如 1024x512"));
+                (
+                    w.parse::<i32>()
+                        .unwrap_or_else(|_| panic!("--atlas-page 宽度无效：{w}")),
+                    h.parse::<i32>()
+                        .unwrap_or_else(|_| panic!("--atlas-page 高度无效：{h}")),
+                )
+            });
+            let atlas_order: Option<Vec<String>> = f.val("atlas-order").map(|p| {
+                let text =
+                    std::fs::read_to_string(p).unwrap_or_else(|e| panic!("读 {p} 失败：{e}"));
+                let v: serde_json::Value = serde_json::from_str(&text)
+                    .unwrap_or_else(|e| panic!("解析 --atlas-order {p} 失败：{e}"));
+                let arr = v
+                    .as_array()
+                    .unwrap_or_else(|| panic!("--atlas-order 需要 JSON 数组"));
+                arr.iter()
+                    .map(|it| {
+                        it.as_str()
+                            .or_else(|| it.get("sprite").and_then(|s| s.as_str()))
+                            .unwrap_or_else(|| {
+                                panic!("--atlas-order 元素需要字符串或 {{\"sprite\":...}}")
+                            })
+                            .to_string()
+                    })
+                    .collect()
+            });
             let constructs = if f.flag("fill-raw") || f.flag("fill-strings") {
                 baseline
                     .as_ref()
@@ -181,13 +213,20 @@ fn main() {
             };
             let exclude: HashSet<String> = f
                 .val("exclude")
-                .map(|s| s.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect())
+                .map(|s| {
+                    s.split(',')
+                        .map(|x| x.trim().to_string())
+                        .filter(|x| !x.is_empty())
+                        .collect()
+                })
                 .unwrap_or_default();
 
             let opts = xmlpkg::Options {
                 project: std::path::Path::new(project),
                 package,
                 layout: layout.as_ref(),
+                atlas_page,
+                atlas_order: atlas_order.as_deref(),
                 constructs: constructs.as_ref(),
                 exclude: &exclude,
             };

@@ -34,7 +34,10 @@ pub struct Layout {
 
 impl Layout {
     pub fn from_package(pkg: &Package) -> Self {
-        Layout { atlases: pkg.atlases().cloned().collect(), sprites: pkg.sprites.clone() }
+        Layout {
+            atlases: pkg.atlases().cloned().collect(),
+            sprites: pkg.sprites.clone(),
+        }
     }
 }
 
@@ -71,6 +74,10 @@ pub struct Options<'a> {
     pub package: &'a str,
     /// 借用图集布局
     pub layout: Option<&'a Layout>,
+    /// 自动生成图集的固定页尺寸（`None` 表示不生成）
+    pub atlas_page: Option<(i32, i32)>,
+    /// 自动生成图集时的 sprite 输入顺序（官方 `_sprites` 顺序；`None` 用资源顺序）
+    pub atlas_order: Option<&'a [String]>,
     /// 借用构造数据
     pub constructs: Option<&'a Constructs>,
     /// 强制排除的资源 id（对齐历史发布快照用）
@@ -137,7 +144,8 @@ fn walk_xml(dir: &Path) -> Result<Vec<String>, Error> {
     let mut out = Vec::new();
     let mut stack = vec![dir.to_path_buf()];
     while let Some(d) = stack.pop() {
-        let rd = std::fs::read_dir(&d).map_err(|e| Error::Io(format!("读目录 {} 失败：{e}", d.display())))?;
+        let rd = std::fs::read_dir(&d)
+            .map_err(|e| Error::Io(format!("读目录 {} 失败：{e}", d.display())))?;
         for ent in rd.flatten() {
             let p = ent.path();
             if p.is_dir() {
@@ -153,7 +161,12 @@ fn walk_xml(dir: &Path) -> Result<Vec<String>, Error> {
 }
 
 /// 图片尺寸：PNG 读 IHDR；SVG/JPG 用 package.xml 记录的 width/height。
-fn image_size(path: &Path, name: &str, w: Option<i32>, h: Option<i32>) -> Result<(i32, i32), Error> {
+fn image_size(
+    path: &Path,
+    name: &str,
+    w: Option<i32>,
+    h: Option<i32>,
+) -> Result<(i32, i32), Error> {
     match ext_of(name).to_ascii_lowercase().as_str() {
         "png" => {
             let (pw, ph) = crate::png_size(path)?;
@@ -166,7 +179,10 @@ fn image_size(path: &Path, name: &str, w: Option<i32>, h: Option<i32>) -> Result
                 path.display()
             ))),
         },
-        other => Err(Error::Unsupported(format!("图片格式 .{other}（{}）", path.display()))),
+        other => Err(Error::Unsupported(format!(
+            "图片格式 .{other}（{}）",
+            path.display()
+        ))),
     }
 }
 
@@ -230,12 +246,16 @@ impl<'a> Be<'a> {
 /// + i8 swing + i16 frameCount + frames[i16 delay, x, y, w, h, texIdx]
 /// + i16 texCount + tex[i32 len + bytes] + (v101: skip4 + u16 w + u16 h)`。
 fn movieclip_size(path: &Path) -> Result<(i32, i32), Error> {
-    let data = std::fs::read(path).map_err(|e| Error::Io(format!("读 {} 失败：{e}", path.display())))?;
+    let data =
+        std::fs::read(path).map_err(|e| Error::Io(format!("读 {} 失败：{e}", path.display())))?;
     let mut c = Be::new(&data);
     let mark_len = c.u16()? as usize;
     let mark = c.take(mark_len)?;
     if mark != b"yytou" {
-        return Err(Error::Format(format!("{} 不是 .jta（mark 不符）", path.display())));
+        return Err(Error::Format(format!(
+            "{} 不是 .jta（mark 不符）",
+            path.display()
+        )));
     }
     let version = c.i32()?;
     if !(100..=102).contains(&version) {
@@ -297,12 +317,19 @@ fn movieclip_size(path: &Path) -> Result<(i32, i32), Error> {
 /// 组件尺寸与扩展类型：读组件 XML 根元素的 `size` / `extention`。
 fn component_meta(path: &Path) -> Result<(i32, i32, u8), Error> {
     let text = read_text(path)?;
-    let doc = fgui_xml::parse(&text).map_err(|e| Error::Format(format!("{}：{e}", path.display())))?;
+    let doc =
+        fgui_xml::parse(&text).map_err(|e| Error::Format(format!("{}：{e}", path.display())))?;
     let (w, h) = match doc.root.attr("size") {
         Some(s) => {
             let mut it = s.split(',');
-            let w = it.next().and_then(|v| v.trim().parse::<i32>().ok()).unwrap_or(0);
-            let h = it.next().and_then(|v| v.trim().parse::<i32>().ok()).unwrap_or(0);
+            let w = it
+                .next()
+                .and_then(|v| v.trim().parse::<i32>().ok())
+                .unwrap_or(0);
+            let h = it
+                .next()
+                .and_then(|v| v.trim().parse::<i32>().ok())
+                .unwrap_or(0);
             (w, h)
         }
         None => (0, 0),
@@ -320,6 +347,70 @@ fn component_meta(path: &Path) -> Result<(i32, i32, u8), Error> {
 }
 
 /// 从工程 XML 构建发布包模型。
+/// 从 `items`（已按官方资源顺序排序）生成一页图集的布局。
+fn generated_layout(
+    pkg_dir: &Path,
+    pkg: &fgui_model::Package,
+    items: &[Item],
+    page: (i32, i32),
+    order: Option<&[String]>,
+) -> Result<Layout, Error> {
+    let by_id: HashMap<&str, &fgui_model::ResourceInfo> = pkg
+        .info
+        .resources
+        .iter()
+        .map(|r| (r.id.as_str(), r))
+        .collect();
+    let ids: Vec<&str> = match order {
+        Some(ids) => ids.iter().map(String::as_str).collect(),
+        None => items
+            .iter()
+            .filter(|it| it.type_id == 0)
+            .filter_map(|it| it.id.as_deref())
+            .collect(),
+    };
+    let mut sources = Vec::with_capacity(ids.len());
+    for id in ids {
+        let it = items
+            .iter()
+            .find(|it| it.id.as_deref() == Some(id))
+            .ok_or_else(|| Error::Format(format!("图集顺序里的资源 {id} 不在发布集合")))?;
+        if it.type_id != 0 {
+            return Err(Error::Format(format!("图集顺序里的 {id} 不是 image")));
+        }
+        let r = by_id
+            .get(id)
+            .ok_or_else(|| Error::Format(format!("找不到图片资源 {id}")))?;
+        let ext = r.name.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+        let kind = match ext.as_str() {
+            "png" => crate::atlas::SourceKind::Png,
+            "svg" => crate::atlas::SourceKind::Svg,
+            _ => crate::atlas::SourceKind::Other,
+        };
+        let trim = !matches!(it.scale, Scale::Grid { .. });
+        sources.push(crate::atlas::AtlasSource {
+            id: id.to_string(),
+            path: res_path(pkg_dir, r),
+            width: it.width,
+            height: it.height,
+            kind,
+            trim,
+            trim_override: None,
+        });
+    }
+    // `order` 缺省时保留资源顺序；官方 fast 排序的 tie 顺序另见 docs。
+    let layout = crate::atlas::build_layout(
+        &sources,
+        page.0,
+        page.1,
+        &crate::atlas::PackSettings::default(),
+    )?;
+    Ok(Layout {
+        atlases: layout.atlases,
+        sprites: layout.sprites,
+    })
+}
+
 pub fn build(opts: &Options<'_>) -> Result<Package, Error> {
     let proj = fgui_model::Project::open(opts.project)
         .map_err(|e| Error::Format(format!("打开工程 {} 失败：{e}", opts.project.display())))?;
@@ -330,15 +421,20 @@ pub fn build(opts: &Options<'_>) -> Result<Package, Error> {
         .position(|p| {
             let dir = PathBuf::from(&p.info.dir);
             let base = dir.file_name().and_then(|s| s.to_str()).unwrap_or("");
-            base == opts.package || p.info.dir == opts.package || p.info.dir.ends_with(&format!("/{}", opts.package))
+            base == opts.package
+                || p.info.dir == opts.package
+                || p.info.dir.ends_with(&format!("/{}", opts.package))
         })
         .ok_or_else(|| Error::Format(format!("工程里找不到包 {}", opts.package)))?;
     let pkg_id = proj.packages[idx].info.id.clone();
     let pkg_name = proj.packages[idx].info.dir.clone();
     // `PackageInfo::dir` 只是目录名，实体文件在 `<project>/assets/<dir>/...`
     let pkg_dir = opts.project.join("assets").join(&pkg_name);
-    let pkg_id_to_name: std::collections::HashMap<String, String> =
-        proj.packages.iter().map(|p| (p.info.id.clone(), p.info.dir.clone())).collect();
+    let pkg_id_to_name: std::collections::HashMap<String, String> = proj
+        .packages
+        .iter()
+        .map(|p| (p.info.id.clone(), p.info.dir.clone()))
+        .collect();
     let pkg = proj.packages.into_iter().nth(idx).expect("index checked");
 
     // 1. 扫描所有 XML：src / fileName / ui:// 引用，以及跨包依赖。
@@ -366,7 +462,10 @@ pub fn build(opts: &Options<'_>) -> Result<Package, Error> {
             if after.len() >= 8 {
                 let (pid, tail) = after.split_at(8);
                 // 资源 id 只含字母数字，URL 后面可能紧跟引号/空白
-                let item: String = tail.chars().take_while(|c| c.is_ascii_alphanumeric()).collect();
+                let item: String = tail
+                    .chars()
+                    .take_while(|c| c.is_ascii_alphanumeric())
+                    .collect();
                 if pid == pkg_id {
                     if !item.is_empty() {
                         referenced.insert(item);
@@ -387,7 +486,10 @@ pub fn build(opts: &Options<'_>) -> Result<Package, Error> {
             continue;
         }
         let name = pkg_id_to_name.get(&id).cloned().unwrap_or_default();
-        deps.push(Dependency { id: Some(id), name: Some(name) });
+        deps.push(Dependency {
+            id: Some(id),
+            name: Some(name),
+        });
     }
 
     // 3. 发布集合。
@@ -424,7 +526,12 @@ pub fn build(opts: &Options<'_>) -> Result<Package, Error> {
                 continue;
             }
             let base_stem = &s[..at];
-            if pkg.info.resources.iter().any(|x| x.path == r.path && stem(&x.name) == base_stem && keep.contains(&x.id)) {
+            if pkg
+                .info
+                .resources
+                .iter()
+                .any(|x| x.path == r.path && stem(&x.name) == base_stem && keep.contains(&x.id))
+            {
                 keep.insert(r.id.clone());
                 changed = true;
             }
@@ -486,11 +593,16 @@ pub fn build(opts: &Options<'_>) -> Result<Package, Error> {
         a.exported
             .cmp(&b.exported)
             .then_with(|| sort_key_of(a.type_id).cmp(sort_key_of(b.type_id)))
-            .then_with(|| a.id.as_deref().unwrap_or("").cmp(b.id.as_deref().unwrap_or("")))
+            .then_with(|| {
+                a.id.as_deref()
+                    .unwrap_or("")
+                    .cmp(b.id.as_deref().unwrap_or(""))
+            })
     });
 
     // 6. 高清变体交叉引用（按 (path, 去扩展名) 匹配；官方只列实际存在的变体，空档跳过）
-    let mut by_key: std::collections::HashMap<(String, String), String> = std::collections::HashMap::new();
+    let mut by_key: std::collections::HashMap<(String, String), String> =
+        std::collections::HashMap::new();
     for r in &pkg.info.resources {
         by_key.insert((r.path.clone(), stem(&r.name).to_string()), r.id.clone());
     }
@@ -512,11 +624,26 @@ pub fn build(opts: &Options<'_>) -> Result<Package, Error> {
     }
 
     // 7. 图集项（追加在最后）
-    if let Some(layout) = opts.layout {
+    let generated = if opts.layout.is_none() {
+        match opts.atlas_page {
+            Some(page) => Some(generated_layout(
+                &pkg_dir,
+                &pkg,
+                &items,
+                page,
+                opts.atlas_order,
+            )?),
+            None => None,
+        }
+    } else {
+        None
+    };
+    let layout = opts.layout.or(generated.as_ref());
+    if let Some(layout) = layout {
         items.extend(layout.atlases.iter().cloned());
     } else if items.iter().any(|i| i.type_id == 0) {
         return Err(Error::Unsupported(
-            "有图片资源但没有图集布局：用 --layout <已发布文件> 提供图集尺寸/切片".into(),
+            "有图片资源但没有图集布局：用 --layout <已发布文件> 或 --atlas-page WxH".into(),
         ));
     }
 
@@ -550,7 +677,7 @@ pub fn build(opts: &Options<'_>) -> Result<Package, Error> {
         dependencies: deps,
         branches: Vec::new(),
         items,
-        sprites: opts.layout.map(|l| l.sprites.clone()).unwrap_or_default(),
+        sprites: layout.map(|l| l.sprites.clone()).unwrap_or_default(),
         strings,
         custom_strings: Vec::new(),
         hit_test_raw: None,
@@ -585,8 +712,16 @@ pub fn compare(ours: &Package, official: &Package) -> FieldDiff {
     d.check("header.segCount", &ours.seg_count, &official.seg_count);
     d.check(
         "dependencies",
-        &ours.dependencies.iter().map(|x| (x.id.clone(), x.name.clone())).collect::<Vec<_>>(),
-        &official.dependencies.iter().map(|x| (x.id.clone(), x.name.clone())).collect::<Vec<_>>(),
+        &ours
+            .dependencies
+            .iter()
+            .map(|x| (x.id.clone(), x.name.clone()))
+            .collect::<Vec<_>>(),
+        &official
+            .dependencies
+            .iter()
+            .map(|x| (x.id.clone(), x.name.clone()))
+            .collect::<Vec<_>>(),
     );
     d.check("items.len", &ours.items.len(), &official.items.len());
     d.check("sprites.len", &ours.sprites.len(), &official.sprites.len());
@@ -608,14 +743,22 @@ pub fn compare(ours: &Package, official: &Package) -> FieldDiff {
         }
         if b.type_id == 3 {
             d.check(&format!("{tag}.extension"), &a.extension, &b.extension);
-            d.check(&format!("{tag}.rawData.len"), &a.raw_data.len(), &b.raw_data.len());
+            d.check(
+                &format!("{tag}.rawData.len"),
+                &a.raw_data.len(),
+                &b.raw_data.len(),
+            );
         }
         d.check(&format!("{tag}.branch"), &a.branch, &b.branch);
         d.check(&format!("{tag}.highRes"), &a.high_res, &b.high_res);
     }
     for (i, (a, b)) in ours.sprites.iter().zip(official.sprites.iter()).enumerate() {
         let tag = format!("sprites[{i}]");
-        d.check(&tag, &(a.sprite_id.clone(), a.atlas_id.clone()), &(b.sprite_id.clone(), b.atlas_id.clone()));
+        d.check(
+            &tag,
+            &(a.sprite_id.clone(), a.atlas_id.clone()),
+            &(b.sprite_id.clone(), b.atlas_id.clone()),
+        );
         d.check(&format!("{tag}.rect"), &a.rect, &b.rect);
         d.check(&format!("{tag}.rotated"), &a.rotated, &b.rotated);
         d.check(&format!("{tag}.offset"), &a.offset, &b.offset);

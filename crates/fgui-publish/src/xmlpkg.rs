@@ -78,6 +78,10 @@ pub struct Options<'a> {
     pub atlas_page: Option<(i32, i32)>,
     /// 自动生成图集时的 sprite 输入顺序（官方 `_sprites` 顺序；`None` 用资源顺序）
     pub atlas_order: Option<&'a [String]>,
+    /// 自动生成图集时写出 `atlas0.png` 的路径
+    pub atlas_png: Option<&'a Path>,
+    /// 自动生成图集（页尺寸自动搜索；order 可由调用方提供）
+    pub atlas_auto: bool,
     /// 借用构造数据
     pub constructs: Option<&'a Constructs>,
     /// 强制排除的资源 id（对齐历史发布快照用）
@@ -347,13 +351,27 @@ fn component_meta(path: &Path) -> Result<(i32, i32, u8), Error> {
 }
 
 /// 从工程 XML 构建发布包模型。
+/// package.xml 的逐图片 `duplicatePadding`（字段在发布格式里没有）。
+fn package_duplicate_padding(pkg_dir: &Path) -> Result<HashMap<String, bool>, Error> {
+    let text = read_text(&pkg_dir.join("package.xml"))?;
+    let doc = fgui_xml::parse(&text).map_err(|e| Error::Format(format!("package.xml：{e}")))?;
+    let mut out = HashMap::new();
+    for res in doc.root.elems().flat_map(|e| e.elems()) {
+        if let Some(id) = res.attr("id") {
+            out.insert(id.to_string(), res.attr("duplicatePadding") == Some("true"));
+        }
+    }
+    Ok(out)
+}
+
 /// 从 `items`（已按官方资源顺序排序）生成一页图集的布局。
 fn generated_layout(
     pkg_dir: &Path,
     pkg: &fgui_model::Package,
     items: &[Item],
-    page: (i32, i32),
+    page: Option<(i32, i32)>,
     order: Option<&[String]>,
+    png: Option<&Path>,
 ) -> Result<Layout, Error> {
     let by_id: HashMap<&str, &fgui_model::ResourceInfo> = pkg
         .info
@@ -361,6 +379,7 @@ fn generated_layout(
         .iter()
         .map(|r| (r.id.as_str(), r))
         .collect();
+    let duplicate = package_duplicate_padding(pkg_dir)?;
     let ids: Vec<&str> = match order {
         Some(ids) => ids.iter().map(String::as_str).collect(),
         None => items
@@ -396,15 +415,24 @@ fn generated_layout(
             kind,
             trim,
             trim_override: None,
+            duplicate_padding: duplicate.get(id).copied().unwrap_or(false),
         });
     }
     // `order` 缺省时保留资源顺序；官方 fast 排序的 tie 顺序另见 docs。
-    let layout = crate::atlas::build_layout(
-        &sources,
-        page.0,
-        page.1,
-        &crate::atlas::PackSettings::default(),
-    )?;
+    let layout = match page {
+        Some((w, h)) => {
+            crate::atlas::build_layout(&sources, w, h, &crate::atlas::PackSettings::default())?
+        }
+        None => crate::atlas::build_layout_best(
+            &sources,
+            2048,
+            2048,
+            &crate::atlas::PackSettings::default(),
+        )?,
+    };
+    if let Some(path) = png {
+        crate::atlas::write_atlas_png(&sources, &layout, path)?;
+    }
     Ok(Layout {
         atlases: layout.atlases,
         sprites: layout.sprites,
@@ -624,17 +652,17 @@ pub fn build(opts: &Options<'_>) -> Result<Package, Error> {
     }
 
     // 7. 图集项（追加在最后）
-    let generated = if opts.layout.is_none() {
-        match opts.atlas_page {
-            Some(page) => Some(generated_layout(
-                &pkg_dir,
-                &pkg,
-                &items,
-                page,
-                opts.atlas_order,
-            )?),
-            None => None,
-        }
+    let generated = if opts.layout.is_none()
+        && (opts.atlas_auto || opts.atlas_page.is_some() || opts.atlas_order.is_some())
+    {
+        Some(generated_layout(
+            &pkg_dir,
+            &pkg,
+            &items,
+            opts.atlas_page,
+            opts.atlas_order,
+            opts.atlas_png,
+        )?)
     } else {
         None
     };

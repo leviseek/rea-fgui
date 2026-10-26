@@ -58,6 +58,6 @@ Basic 的 87 个 sprite 对照：目前探针（`scripts/maxrects_probe.py`）�
   `docs/il2cpp-atlas/ida/basic-sprites.json`、`crates/fgui-publish/src/atlas.rs`
   （`pack_page` / `trim_png` / `trim_svg` / `build_layout`；`--test atlas` 与
   `--test atlas_trim` 均 87/87）。
-- **from-xml 去 --layout**：`--atlas-page 1024x512 --atlas-order <sprite 顺序>` 用真实
-  PNG/SVG 生成布局，Basic 52516 字节逐字节一致（order 仍来自官方 `_sprites`；
-  完全自动待复刻官方 fast 排序 tie）。
+- **from-xml 去 --layout**：`--atlas-auto --atlas-png <path>` 自动搜索页尺寸并写
+  图集 PNG；Basic 52516 字节逐字节一致，PNG 仅 SVG 抗锯齿 903/524288 像素差。
+  有 baseline 时 order 取 baseline 的 sprite 顺序；无 baseline 用资源顺序。

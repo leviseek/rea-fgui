@@ -550,9 +550,14 @@ allowRotation、trimImage）。**装箱核心已移植**：`crates/fgui-publish/
 实现了官方 method 2（BestAreaFit）、无索引回退 prune、padding/旋转/边界转换，
 并用 `docs/il2cpp-atlas/ida/basic-sprites.json` 断言 Basic **87/87**
 （`cargo test -p fgui-publish --test atlas`）。现在 `from-xml` 也支持**不借布局**：
-`--atlas-page 1024x512 --atlas-order <sprite 顺序>`，用真实 PNG/SVG trim + `build_layout`
-生成 `atlas0`/`Sprite`。Basic 实测 **52516 字节逐字节一致**（`--atlas-order` 用
-`docs/il2cpp-atlas/ida/basic-sprites.json`）。`--layout` 仍保留给旧流程/对照。
+- `--atlas-auto`：自动搜索 2^5..2048 的页尺寸（有 baseline 时用其 sprite 顺序，
+  否则用资源顺序）；
+- `--atlas-page WxH`：固定页；
+- `--atlas-order <json>`：显式 sprite 顺序；
+- `--atlas-png <path>`：写图集 PNG。
+
+Basic 实测（`--atlas-auto --atlas-png ...`）**52516 字节逐字节一致**，PNG 仅 SVG
+抗锯齿 903 像素差。`--layout` 仍保留给旧流程/对照。
 要做完全自动（不提供 order）还需：
 
 1. 解码源 PNG → RGBA；**已实现** `atlas::trim_png`（`image` crate 的 PNG 解码 +
@@ -563,9 +568,12 @@ allowRotation、trimImage）。**装箱核心已移植**：`crates/fgui-publish/
 3. 装箱（**已实现**，见 `atlas.rs`）→ 图集尺寸与每片矩形/offset；
    `atlas::build_layout` + `xmlpkg::Options.atlas_page` 可直接生成 `atlas0` 项与
    `Sprite` 列表；
-4. 写回图集 PNG（zlib deflate + filter 0）**未实现**。
+4. 写回图集 PNG：**已实现** `atlas::write_atlas_png`（旋转、duplicatePadding、
+   SVG 栅格化；`--atlas-png` 输出）。Basic 的 `.bytes` 逐字节一致；atlas PNG
+   有 **903/524288** 像素差异，全部落在 SVG 区域（Unity 矢量光栅 vs resvg 抗锯齿），
+   PNG 区域逐像素一致。
 
-Basic 回归：`cargo test -p fgui-publish --test atlas_trim`（PNG + SVG trim）
+Basic 回归：`cargo test -p fgui-publish --test atlas_trim`（PNG + SVG trim + PNG 合成）
 与 `--test atlas` 均为 **87/87**。
 
 依赖层面：`flate2` + `image`（`png` feature）+ `resvg`（SVG 栅格化）；

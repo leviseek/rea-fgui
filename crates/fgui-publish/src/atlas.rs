@@ -407,6 +407,8 @@ pub struct AtlasSource {
     pub trim: bool,
     /// SVG 等当前无法解码的源可由调用方提供 trim 结果（Basic 测试用）。
     pub trim_override: Option<TrimInfo>,
+    /// 官方 `duplicatePadding`：把边缘像素复制到 1px padding。
+    pub duplicate_padding: bool,
 }
 
 /// 生成好的图集布局：一个 `atlas0` 项 + 所有切片。
@@ -416,16 +418,8 @@ pub struct AtlasLayout {
     pub sprites: Vec<Sprite>,
 }
 
-/// 从图片源生成一页图集布局（固定页尺寸）。
-///
-/// `sources` 的顺序就是 `MaxRects.Insert` 的输入顺序；Basic 用官方 `_sprites`
-/// 顺序。PNG 的 `sprite.offset` 来自非透明包围盒，其他格式按 `[0,0,w,h]`。
-pub fn build_layout(
-    sources: &[AtlasSource],
-    width: i32,
-    height: i32,
-    settings: &PackSettings,
-) -> Result<AtlasLayout> {
+/// 准备 trim 后的输入尺寸与 offset（供固定页/自动页共用）。
+fn prepare_sources(sources: &[AtlasSource]) -> Result<(Vec<AtlasInput>, Vec<[i32; 4]>)> {
     let mut inputs = Vec::with_capacity(sources.len());
     let mut offsets = Vec::with_capacity(sources.len());
     for source in sources {
@@ -469,8 +463,10 @@ pub fn build_layout(
         });
         offsets.push(trim.offset);
     }
+    Ok((inputs, offsets))
+}
 
-    let page = pack_page(&inputs, width, height, settings)?;
+fn layout_from_page(page: &Page, offsets: &[[i32; 4]]) -> AtlasLayout {
     let sprites = page
         .placements
         .iter()
@@ -490,8 +486,206 @@ pub fn build_layout(
     atlas.width = page.width;
     atlas.height = page.height;
 
-    Ok(AtlasLayout {
+    AtlasLayout {
         atlases: vec![atlas],
         sprites,
-    })
+    }
+}
+
+/// 在给定页尺寸上生成布局（固定页）。
+pub fn build_layout(
+    sources: &[AtlasSource],
+    width: i32,
+    height: i32,
+    settings: &PackSettings,
+) -> Result<AtlasLayout> {
+    let (inputs, offsets) = prepare_sources(sources)?;
+    let page = pack_page(&inputs, width, height, settings)?;
+    Ok(layout_from_page(&page, &offsets))
+}
+
+/// 官方 2^5..max 的幂次页尺寸搜索：取面积最小、同面积优先宽>=高。
+pub fn pack_best_page(
+    inputs: &[AtlasInput],
+    max_width: i32,
+    max_height: i32,
+    settings: &PackSettings,
+) -> Result<Page> {
+    let mut sizes = Vec::new();
+    let mut w = 16;
+    while w <= max_width {
+        let mut h = 16;
+        while h <= max_height {
+            sizes.push((w, h));
+            h *= 2;
+        }
+        w *= 2;
+    }
+    sizes.sort_by_key(|&(w, h)| (w * h, if w >= h { 0 } else { 1 }, -w));
+    let mut last_err = None;
+    for (w, h) in sizes {
+        match pack_page(inputs, w, h, settings) {
+            Ok(page) => return Ok(page),
+            Err(e) => last_err = Some(e),
+        }
+    }
+    Err(last_err.unwrap_or_else(|| Error::Format("没有可用的图集页尺寸".into())))
+}
+
+/// 自动搜索页尺寸后生成布局。
+pub fn build_layout_best(
+    sources: &[AtlasSource],
+    max_width: i32,
+    max_height: i32,
+    settings: &PackSettings,
+) -> Result<AtlasLayout> {
+    let (inputs, offsets) = prepare_sources(sources)?;
+    let page = pack_best_page(&inputs, max_width, max_height, settings)?;
+    Ok(layout_from_page(&page, &offsets))
+}
+
+// ---------------------------------------------------------------------------
+// 图集 PNG 合成
+// ---------------------------------------------------------------------------
+
+use image::{Rgba, RgbaImage};
+
+fn render_svg_rgba(path: &Path, width: i32, height: i32) -> Result<RgbaImage> {
+    let data = std::fs::read(path)
+        .map_err(|e| Error::Io(format!("读 SVG {} 失败：{e}", path.display())))?;
+    let tree = resvg::usvg::Tree::from_data(&data, &resvg::usvg::Options::default())
+        .map_err(|e| Error::Format(format!("解析 SVG {} 失败：{e}", path.display())))?;
+    let size = tree.size();
+    let mut pixmap = resvg::tiny_skia::Pixmap::new(width.max(1) as u32, height.max(1) as u32)
+        .ok_or_else(|| Error::Format(format!("SVG {} 分配失败", path.display())))?;
+    resvg::render(
+        &tree,
+        resvg::tiny_skia::Transform::from_scale(
+            width as f32 / size.width(),
+            height as f32 / size.height(),
+        ),
+        &mut pixmap.as_mut(),
+    );
+    let mut out = RgbaImage::new(width.max(1) as u32, height.max(1) as u32);
+    for (x, y, p) in out.enumerate_pixels_mut() {
+        let d = pixmap.pixel(x, y).unwrap();
+        // tiny-skia 是预乘 alpha；image 的 PNG 编码按直通 alpha。
+        let a = d.alpha();
+        let (r, g, b) = if a == 0 {
+            (0, 0, 0)
+        } else {
+            (
+                ((d.red() as u16 * 255) / a as u16) as u8,
+                ((d.green() as u16 * 255) / a as u16) as u8,
+                ((d.blue() as u16 * 255) / a as u16) as u8,
+            )
+        };
+        *p = Rgba([r, g, b, a]);
+    }
+    Ok(out)
+}
+
+fn load_cropped(source: &AtlasSource) -> Result<(RgbaImage, TrimInfo)> {
+    let trim = if let Some(t) = source.trim_override {
+        t
+    } else {
+        match source.kind {
+            SourceKind::Png if source.trim => trim_png(&source.path)?,
+            SourceKind::Png => {
+                let (w, h) = crate::png_size(&source.path)?;
+                TrimInfo {
+                    width: w as i32,
+                    height: h as i32,
+                    offset: [0, 0, w as i32, h as i32],
+                }
+            }
+            SourceKind::Svg if source.trim => trim_svg(&source.path, source.width, source.height)?,
+            SourceKind::Svg => TrimInfo {
+                width: source.width,
+                height: source.height,
+                offset: [0, 0, source.width, source.height],
+            },
+            SourceKind::Other => TrimInfo {
+                width: source.width,
+                height: source.height,
+                offset: [0, 0, source.width, source.height],
+            },
+        }
+    };
+    let full = match source.kind {
+        SourceKind::Svg => render_svg_rgba(&source.path, source.width, source.height)?,
+        _ => image::ImageReader::open(&source.path)
+            .map_err(|e| Error::Io(format!("打开图片 {} 失败：{e}", source.path.display())))?
+            .with_guessed_format()
+            .map_err(|e| Error::Io(format!("识别图片 {} 失败：{e}", source.path.display())))?
+            .decode()
+            .map_err(|e| Error::Format(format!("解码图片 {} 失败：{e}", source.path.display())))?
+            .to_rgba8(),
+    };
+    let x = trim.offset[0].max(0) as u32;
+    let y = trim.offset[1].max(0) as u32;
+    let w = trim.width.max(0) as u32;
+    let h = trim.height.max(0) as u32;
+    let cropped = image::imageops::crop_imm(&full, x, y, w, h).to_image();
+    Ok((cropped, trim))
+}
+
+/// 合成 `atlas0.png`：按 placement 放置、旋转、复制 duplicate padding。
+pub fn write_atlas_png(sources: &[AtlasSource], layout: &AtlasLayout, path: &Path) -> Result<()> {
+    let page_w = layout.atlases[0].width as u32;
+    let page_h = layout.atlases[0].height as u32;
+    let mut canvas = RgbaImage::new(page_w, page_h);
+    for (source, sprite) in sources.iter().zip(layout.sprites.iter()) {
+        let (img, _) = load_cropped(source)?;
+        let img = if sprite.rotated {
+            image::imageops::rotate270(&img)
+        } else {
+            img
+        };
+        let (x, y) = (sprite.rect[0], sprite.rect[1]);
+        let (w, h) = (img.width() as i32, img.height() as i32);
+        image::imageops::replace(&mut canvas, &img, x as i64, y as i64);
+        if source.duplicate_padding {
+            for yy in 0..h {
+                let left = *canvas.get_pixel((x).max(0) as u32, (y + yy).max(0) as u32);
+                let right = *canvas.get_pixel((x + w - 1).max(0) as u32, (y + yy).max(0) as u32);
+                if x > 0 {
+                    canvas.put_pixel((x - 1) as u32, (y + yy) as u32, left);
+                }
+                if x + w < page_w as i32 {
+                    canvas.put_pixel((x + w) as u32, (y + yy) as u32, right);
+                }
+            }
+            for xx in 0..w {
+                let top = *canvas.get_pixel((x + xx).max(0) as u32, (y).max(0) as u32);
+                let bottom = *canvas.get_pixel((x + xx).max(0) as u32, (y + h - 1).max(0) as u32);
+                if y > 0 {
+                    canvas.put_pixel((x + xx) as u32, (y - 1) as u32, top);
+                }
+                if y + h < page_h as i32 {
+                    canvas.put_pixel((x + xx) as u32, (y + h) as u32, bottom);
+                }
+            }
+            // 四角也复制，避免 1px 斜角空洞
+            if x > 0 && y > 0 {
+                let p = *canvas.get_pixel((x) as u32, (y) as u32);
+                canvas.put_pixel((x - 1) as u32, (y - 1) as u32, p);
+            }
+            if x + w < page_w as i32 && y > 0 {
+                let p = *canvas.get_pixel((x + w - 1) as u32, (y) as u32);
+                canvas.put_pixel((x + w) as u32, (y - 1) as u32, p);
+            }
+            if x > 0 && y + h < page_h as i32 {
+                let p = *canvas.get_pixel((x) as u32, (y + h - 1) as u32);
+                canvas.put_pixel((x - 1) as u32, (y + h) as u32, p);
+            }
+            if x + w < page_w as i32 && y + h < page_h as i32 {
+                let p = *canvas.get_pixel((x + w - 1) as u32, (y + h - 1) as u32);
+                canvas.put_pixel((x + w) as u32, (y + h) as u32, p);
+            }
+        }
+    }
+    canvas
+        .save(path)
+        .map_err(|e| Error::Io(format!("写 PNG {} 失败：{e}", path.display())))
 }

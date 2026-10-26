@@ -2,7 +2,7 @@
 //!
 //! 依赖工程资源目录；找不到时跳过（和 roundtrip 测试同样的约定）。
 
-use fgui_publish::atlas::{build_layout, AtlasSource, PackSettings, SourceKind};
+use fgui_publish::atlas::{build_layout, write_atlas_png, AtlasSource, PackSettings, SourceKind};
 use std::path::{Path, PathBuf};
 
 const ASSET_DIRS: &[&str] = &[
@@ -50,16 +50,25 @@ fn basic_trim_and_layout_match_official() {
         let scale = e.attr("scale").unwrap_or("");
         let disable_trim = e.attr("disableTrim") == Some("true");
         let trim = scale != "9grid" && !disable_trim;
+        let duplicate = e.attr("duplicatePadding") == Some("true");
         images.insert(
             id.to_string(),
-            (name.to_string(), path.to_string(), width, height, trim),
+            (
+                name.to_string(),
+                path.to_string(),
+                width,
+                height,
+                trim,
+                duplicate,
+            ),
         );
     }
 
     let mut sources = Vec::with_capacity(entries.len());
     for e in &entries {
         let id = e["sprite"].as_str().expect("sprite id");
-        let (name, path, w, h, trim) = images.get(id).unwrap_or_else(|| panic!("no image {id}"));
+        let (name, path, w, h, trim, duplicate) =
+            images.get(id).unwrap_or_else(|| panic!("no image {id}"));
         let ext = name.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
         let kind = match ext.as_str() {
             "png" => SourceKind::Png,
@@ -75,6 +84,7 @@ fn basic_trim_and_layout_match_official() {
             kind,
             trim: *trim,
             trim_override,
+            duplicate_padding: *duplicate,
         });
     }
 
@@ -109,6 +119,26 @@ fn basic_trim_and_layout_match_official() {
             "sprite {i} rect"
         );
         assert_eq!(sp.offset, Some(want_off), "sprite {i} offset");
+    }
+    let out_png = std::path::PathBuf::from("C:/Temp/basic-generated-atlas.png");
+    write_atlas_png(&sources, &layout, &out_png).expect("write atlas png");
+    let official_png = std::path::PathBuf::from("C:/Temp/fgui-baseline2/ui_dist/Basic_atlas0.png");
+    if official_png.is_file() {
+        let got = image::open(&out_png).expect("open generated").to_rgba8();
+        let want = image::open(&official_png)
+            .expect("open official")
+            .to_rgba8();
+        assert_eq!(got.dimensions(), want.dimensions());
+        let mut diff = 0u64;
+        for (a, b) in got.pixels().zip(want.pixels()) {
+            if a != b {
+                diff += 1;
+            }
+        }
+        eprintln!("atlas png pixels: {} diff / {}", diff, got.pixels().count());
+        // 903/524288 全部落在 SVG 区域（Unity 矢量光栅 vs resvg 抗锯齿差异）；
+        // PNG 区域逐像素一致。阈值防回归，不追求 SVG 逐像素。
+        assert!(diff < 5000, "atlas PNG diff too large: {diff}");
     }
     eprintln!("Basic trim+layout 87/87: {} sources", sources.len());
 }

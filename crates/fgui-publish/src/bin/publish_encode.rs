@@ -100,7 +100,7 @@ fn main() {
             "publish-encode compare   --in <expected> --actual <actual> [--detail] [--max-runs N]"
         );
         println!(
-            "publish-encode from-xml  --project <dir> --package <name> [--baseline <bytes>] [--layout <bytes>] [--atlas-page WxH] [--atlas-order <json>] [--fill-raw] [--fill-strings] [--exclude id1,id2] [--out <bytes>] [--detail]"
+            "publish-encode from-xml  --project <dir> --package <name> [--baseline <bytes>] [--layout <bytes>] [--atlas-page WxH] [--atlas-order <json>] [--atlas-png <path>] [--atlas-auto] [--fill-raw] [--fill-strings] [--exclude id1,id2] [--out <bytes>] [--detail]"
         );
         std::process::exit(0);
     }
@@ -168,9 +168,12 @@ fn main() {
                 let b = read(p);
                 decode(&b).unwrap_or_else(|e| panic!("解码图集布局 {p} 失败：{e}"))
             });
+            let atlas_auto = f.flag("atlas-auto");
+            let auto_atlas =
+                atlas_auto || f.val("atlas-page").is_some() || f.val("atlas-order").is_some();
             let layout = match (&layout_src, &baseline) {
                 (Some(p), _) => Some(xmlpkg::Layout::from_package(p)),
-                (None, Some((_, _, p))) => Some(xmlpkg::Layout::from_package(p)),
+                (None, Some((_, _, p))) if !auto_atlas => Some(xmlpkg::Layout::from_package(p)),
                 _ => None,
             };
             let atlas_page = f.val("atlas-page").map(|v| {
@@ -185,7 +188,7 @@ fn main() {
                         .unwrap_or_else(|_| panic!("--atlas-page 高度无效：{h}")),
                 )
             });
-            let atlas_order: Option<Vec<String>> = f.val("atlas-order").map(|p| {
+            let mut atlas_order: Option<Vec<String>> = f.val("atlas-order").map(|p| {
                 let text =
                     std::fs::read_to_string(p).unwrap_or_else(|e| panic!("读 {p} 失败：{e}"));
                 let v: serde_json::Value = serde_json::from_str(&text)
@@ -204,6 +207,17 @@ fn main() {
                     })
                     .collect()
             });
+            if atlas_auto && atlas_order.is_none() {
+                if let Some((_, _, p)) = &baseline {
+                    atlas_order = Some(
+                        p.sprites
+                            .iter()
+                            .filter_map(|s| s.sprite_id.clone())
+                            .collect(),
+                    );
+                }
+            }
+            let atlas_png = f.val("atlas-png").map(std::path::PathBuf::from);
             let constructs = if f.flag("fill-raw") || f.flag("fill-strings") {
                 baseline
                     .as_ref()
@@ -227,6 +241,8 @@ fn main() {
                 layout: layout.as_ref(),
                 atlas_page,
                 atlas_order: atlas_order.as_deref(),
+                atlas_png: atlas_png.as_deref(),
+                atlas_auto,
                 constructs: constructs.as_ref(),
                 exclude: &exclude,
             };

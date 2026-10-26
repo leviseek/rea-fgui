@@ -95,6 +95,8 @@ fn from_xml_basic_reproduces_official_bytes() {
         layout: Some(&layout),
         atlas_page: None,
         atlas_order: None,
+        atlas_png: None,
+        atlas_auto: false,
         constructs: Some(&constructs),
         exclude: &Default::default(),
     };
@@ -154,12 +156,15 @@ fn from_xml_basic_generated_atlas_matches_official() {
         project: std::path::Path::new(&project),
         package: "Basic",
         layout: None,
-        atlas_page: Some((1024, 512)),
+        atlas_page: None,
         atlas_order: Some(&order),
+        atlas_png: Some(std::path::Path::new("C:/Temp/basic-auto-atlas.png")),
+        atlas_auto: false,
         constructs: Some(&constructs),
         exclude: &Default::default(),
     };
     let built = xmlpkg::build(&opts).expect("从 XML 构建 Basic（自动图集）");
+    assert!(std::path::Path::new("C:/Temp/basic-auto-atlas.png").is_file());
     let field = xmlpkg::compare(&built, &official);
     assert_eq!(
         field.mismatches,

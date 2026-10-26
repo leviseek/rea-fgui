@@ -70,29 +70,32 @@ MaxRects 的 prune，而是一个“漏删”的实现；它导致官方 free li
 free list 可以逐项对上，说明 MaxRects 核心（切分 + prune）已经闭合。
 
 `scripts/maxrects_probe2.py` 把上述规则固化成可重复探针（method 2 + 无索引回退
-prune + 内部尺寸）。它目前仍按 `sprites.txt` 表顺序喂入，所以只到 21/87；
-不要把它当作最终发布器。
+prune + 内部尺寸）。它使用 `docs/il2cpp-atlas/ida/basic-sprites.json`（官方发布顺序 +
+trimmed 尺寸），当前 **87/87**；详见 §4。
 
-## 4. 仍未闭合：输入列表与 PackSettings
+## 4. 已闭合（87/87）：实际输入列表与 PackSettings
 
-用 `MaxRectsPacker.Pack` 直接跑（同样的 `trimmed` 尺寸、`padding=2`、`pot`、`fast=true`、
-`edgePadding/duplicatePadding` 四种组合）得到的布局与官方 **按矩形集合** 只有 35–39/87 重合，
-且存在 1px 级差异。当前判断（未核）：
+用 `PublishHandler` 在官方编辑器里实跑（`tools/editor-oracle` 的发布路径），
+拿到 Basic 的真实设置与输入列表：
 
-- 官方发布器的 `PackSettings` 不是我们手填的默认值（尤其是 `duplicatePadding` /
-  `edgePadding` / `fast` / 尺寸方案）；
-- 输入 `NodeRect` 的顺序不是 `publish-dump` 的 sprite table 顺序，也不是 `package.xml`
-  的 image 顺序；`Pack` 在 `fast=true` 时还会按 max side 排序，tie 的稳定性取决于原始列表；
-- 每个 sprite 的 `duplicatePadding`/`rotationForbiden` 可能来自图片属性而不是全局设置。
+- `PackSettings`：`pot=true, mof=true, padding=2, rotation=true, min=16x16,
+  max=2048x2048, square=false, fast=true, edgePadding=false, duplicatePadding=false,
+  multiPage=true`。
+- 输入顺序 = 官方 `PublishHandler._sprites`（**已发布 sprite 表顺序**；不是 `_items`
+  的名称顺序，也不是 `package.xml` 的 image 顺序）。
+- 输入尺寸 = `SpriteInfo.width/height`（**trimmed**）+ 2；`NodeRect.duplicatePadding`
+  来自 `ImageAsset.duplicatePadding`（Basic 全 true），`rotationForbiden=false`。
+- 内部 bin = **1024x512**（不是 1022x510；之前底部差 2px 的根因是高度）。
+- 输出坐标 = 内部 +1；输出尺寸 = 内部 -2。
+- `MaxRectsPacker.Pack` 实跑：**87/87**，`occupancy=0.67977333068848`，
+  `page=1024x512`。
+- 纯 Python `scripts/maxrects_probe2.py`：**87/87**（`basic-sprites.json`，
+  method 2 + 无索引回退 prune）。
 
-下一步建议（按代价从低到高）：
+之前的 35–39/87 差异是三个因素叠加：输入顺序用了输出表而非 `_sprites`、尺寸没有用
+`trimmed`、内部 bin 用了 1022x510。三者修正后闭合。
 
-1. 从 `App.project` 的 `publishSettings` 反射出真实 `PackSettings`，用 oracle 重跑；
-2. 用 `MaxRectsPacker.Pack` 的输入 `List<NodeRect>` 在 `Pack` 前后 dump，确认顺序/尺寸/标记；
-3. 若仍差 1px，检查 `PackPage` 的 `adjustX/adjustY` 与 `edgePadding` 组合；
-4. 最后再用 `MaxRects.Insert` 的精确 free list 回放做逐项断言。
-
-### 4.1 发布器入口已定位（2026-10-27 追记）
+### 4.1 发布器入口
 
 - `MaxRectsPacker.Pack` 的唯一代码 xref 是 `sub_18036FB20`，IL2CPP 映射为
   `<>c__DisplayClass55_0.<CreateBins>b__0`；它从 display class 取 `a1[3]`（`NodeRect` 列表）
@@ -106,9 +109,8 @@ prune + 内部尺寸）。它目前仍按 `sprites.txt` 表顺序喂入，所以
 - `PackSettings..ctor`（`0x180395480`）默认值：`pot=1, mof=1, padding=2, rotation=0,
   min=16x16, max=2048x2048, fast=1, edgePadding=0, duplicatePadding=0, multiPage=0`；
   发布器随后按 `GlobalPublishSettings.AtlasSetting` 覆盖 `rotation/maxSize/paging/square`。
-- 这说明剩余 1px/顺序差异来自 **发布器构造的输入列表与逐 sprite 标记**，不是
-  `MaxRects` 核心；下一步可以直接在 `CreateBins` 状态机里取 `NodeRect` 字段，或
-  用 Lua 反射 `ImageAsset`（`duplicatePadding/disableTrim/texture.width/height`）重建。
+- `PublishHandler._sprites` 的 `SpriteInfo` 可直接给出 trimmed `width/height`、`rotated`、
+  `offset`、`originalSize`；这是重建 `NodeRect` 列表的最短路径。
 
 ## 5. 已排除的假设
 

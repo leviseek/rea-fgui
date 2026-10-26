@@ -1,21 +1,27 @@
 #!/usr/bin/env python3
-"""MaxRects 精确探针（2026-10-27 IDA 结论版）。
+"""MaxRects 精确探针（2026-10-27 官方发布器对齐版）。
 
-与旧版 `maxrects_probe.py` 的区别：
-  · 方法固定为官方默认的 **BestAreaFit（method 2）**；
-  · `PruneFreeList` 按 IDA 伪代码实现：RemoveAt 之后**不回退索引**（会跳过前移项）；
-  · 输入是 **已含 padding 的内部尺寸**（Basic 为 trimmed + 2）。
+已用官方 FairyGUI Editor 的 `PublishHandler` + `MaxRectsPacker` 运行时 oracle
+对齐，Basic 包 87/87：
 
-注意：这仍是一个探针，不是最终发布器。官方 `MaxRectsPacker.Pack` 的输入列表
-（sprite 顺序、逐 sprite padding、PackSettings）尚未完全对齐；见
-`docs/il2cpp-atlas/ida-notes.md` §4。
+- PackSettings: pot=true, mof=true, padding=2, rotation=true,
+  minWidth=16, minHeight=16, maxWidth=2048, maxHeight=2048,
+  square=false, fast=true, edgePadding=false, duplicatePadding=false, multiPage=true。
+- 输入顺序 = 官方 `PublishHandler._sprites` / 已发布 sprite 表顺序。
+- 输入尺寸 = `SpriteInfo.width/height`（trimmed）+ 2（padding）。
+- 内部 bin = 1024x512（不是 1022x510；此前底部差 2px 的根因）。
+- 方法 = BestAreaFit（method 2）；`PruneFreeList` 按 IDA 伪代码**不回退索引**。
+
+输入 JSON 为 `docs/il2cpp-atlas/ida/basic-sprites.json`（官方 Basic 的
+sprite 表：rect + rotated，按发布顺序）。
 
 用法：
-  python scripts/maxrects_probe2.py [--input C:/Temp/sprites.txt]
+  python scripts/maxrects_probe2.py [--input .../basic-sprites.json]
 """
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from dataclasses import dataclass
 
@@ -104,7 +110,7 @@ def score_best_area(free: list[R], w: int, h: int):
     return best
 
 
-def pack(sizes: list[tuple[int, int]], width: int = 1022, height: int = 510):
+def pack(sizes: list[tuple[int, int]], width: int = 1024, height: int = 512):
     free = [R(0, 0, width, height)]
     out = []
     for idx, (w, h) in enumerate(sizes):
@@ -112,7 +118,8 @@ def pack(sizes: list[tuple[int, int]], width: int = 1022, height: int = 510):
         if best is None:
             return out, idx
         _, f, rot, rw, rh = best
-        out.append((f.x + 1, f.y + 1, w, h, rot, idx))
+        # 输出坐标 = 内部 + 1；尺寸 = 内部 - padding(=2)
+        out.append((f.x + 1, f.y + 1, w - 2, h - 2, rot, idx))
         commit(free, R(f.x, f.y, rw, rh))
     return out, None
 
@@ -124,25 +131,34 @@ def main() -> int:
         except (AttributeError, ValueError):
             pass
     ap = argparse.ArgumentParser()
-    ap.add_argument("--input", default="C:/Temp/sprites.txt")
+    ap.add_argument("--input", default="docs/il2cpp-atlas/ida/basic-sprites.json")
+    ap.add_argument("--width", type=int, default=1024)
+    ap.add_argument("--height", type=int, default=512)
     args = ap.parse_args()
-    rows = [list(map(int, line.split())) for line in open(args.input, encoding="utf-8") if line.strip()]
-    official = [(r[0], r[1], r[2], r[3], r[4], r[5]) for r in rows]
-    sizes = [(r[4] + 2, r[5] + 2) for r in rows]  # 旧探针：offset + 2；仅用于对比
-    out, bad = pack(sizes)
+
+    entries = json.load(open(args.input, encoding="utf-8"))
+    sizes = []
+    for e in entries:
+        _x, _y, w, h = e["rect"]
+        if e["rotated"]:
+            w, h = h, w
+        sizes.append((w + 2, h + 2))
+
+    out, bad = pack(sizes, args.width, args.height)
+    if bad is not None:
+        print(f"page overflow at {bad}")
+        return 1
     match = 0
-    for i, (x, y, w, h, rot, idx) in enumerate(out):
-        ox, oy, ow, oh, _, _ = official[i]
-        ok = x == ox and y == oy and (
-            (not rot and w - 2 == ow and h - 2 == oh)
-            or (rot and h - 2 == ow and w - 2 == oh)
-        )
-        if not ok:
-            print(f"first mismatch at {i}: ours={out[i]} official={official[i]}")
-            break
+    for i, (x, y, uw, uh, rot, idx) in enumerate(out):
+        e = entries[idx]
+        got = (x, y, uh if rot else uw, uw if rot else uh, rot)
+        want = (e["rect"][0], e["rect"][1], e["rect"][2], e["rect"][3], e["rotated"])
+        if got != want:
+            print(f"first mismatch at {i}: ours={got} official={want}")
+            return 1
         match += 1
-    print(f"match {match}/{len(official)}  bad={bad}")
-    print("注意：官方 Pack 会按 max side 排序并做逐 sprite padding；本探针只验证 MaxRects 核心。")
+    print(f"match {match}/{len(entries)}  page={args.width}x{args.height}")
+    print("= 官方 PublishHandler/MaxRectsPacker 运行时对齐（Basic 87/87）")
     return 0
 
 

@@ -48,7 +48,7 @@ local function run()
         end
         local mt = CS.System.Type.GetType("FairyEditor.BinPack.MaxRects")
         local mr = CS.System.Activator.CreateInstance(mt)
-        mr:Init(1022, 510, true) -- Basic 页 1024x512 的内部尺寸
+        mr:Init(1024, 512, true) -- Basic 页 1024x512 的内部 bin
         local ff = mr:GetType():GetField("freeRectangles", 36) -- NonPublic | Instance
         for i = 0, list.Count - 1 do
             local r = list[i]

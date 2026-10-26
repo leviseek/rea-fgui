@@ -31,4 +31,14 @@
   `CS.System.Type.GetType(...)` + `Activator.CreateInstance` 构造。
 - `GetResult().remainingRects` 在 `Insert` 路径是 nil；free list 通过反射私有字段
   `freeRectangles`（`BindingFlags = NonPublic | Instance = 36`）读取。
-- 页尺寸 1022x510 是 Basic 页 1024x512 的内部尺寸；其他工程改 `mr:Init(...)`。
+- 插件中的 `mr:Init(1022, 510)` 只是旧版示例；Basic 官方对齐值见下节
+  （内部 bin 为 1024x512）。
+
+## Basic 的实际对齐参数（2026-10-27）
+
+- `PackSettings`: `padding=2, rotation=true, fast=true, edgePadding=false,
+  duplicatePadding=false, pot=true, mof=true, min=16x16, max=2048x2048, multiPage=true`。
+- 输入列表：`PublishHandler._sprites` 顺序（已发布 sprite 表顺序）；尺寸取
+  `SpriteInfo.width/height`（trimmed）+ 2；`duplicatePadding=true`、`rotationForbiden=false`。
+- 内部 bin：**1024x512**（不是 1022x510）。
+- `MaxRectsPacker.Pack` 实跑：87/87，`occupancy=0.67977333068848`。

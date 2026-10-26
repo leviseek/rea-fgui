@@ -49,5 +49,10 @@ Basic 的 87 个 sprite 对照：目前探针（`scripts/maxrects_probe.py`）�
   3–9/87 的真正原因。
 - 运行时 oracle：`tools/editor-oracle` 用 Lua + 反射直接调用官方 `MaxRects.Insert`，
   导出 `freeRectangles`；按官方放置序列回放，87 步 free list 逐项一致。
-- 仍差：官方发布器的输入列表/`PackSettings`（顺序、逐 sprite padding、1px 调整）
-  尚未完全对齐；详见 `ida-notes.md` §4。
+- **已闭合（87/87）**：用 `PublishHandler` 实跑拿到真实 `PackSettings`（padding=2、
+  fast=true、edgePadding=false、duplicatePadding=false、max=2048、pot/mof）与
+  `_sprites` 的 trimmed 尺寸；`MaxRectsPacker.Pack` 与纯 Python 探针都命中
+  **87/87**（page=1024x512，occupancy=0.67977333068848）。之前 1px/顺序差异的
+  三个原因：输入顺序、trimmed 尺寸、内部 bin 高度（1024x512 而非 1022x510）。
+- 证据与入口：`docs/il2cpp-atlas/ida-notes.md` §4、`scripts/maxrects_probe2.py`、
+  `docs/il2cpp-atlas/ida/basic-sprites.json`。

@@ -38,3 +38,16 @@ Basic 的 87 个 sprite 对照：目前探针（`scripts/maxrects_probe.py`）�
 
 建议下一步：在 `docs/il2cpp-atlas/pack.c` 后半段定位 free rect 列表的构造，
 把 `PackAtSize` 的循环逐行对照实现，再用 `scripts/maxrects_probe.py` 对 87 个 sprite 做逐项断言。
+
+## 2026-10-27 IDA 定点反编译（续）
+
+- 新增 `ida/`：IDA Pro 8.3 反编译的 `PackPage`/`PackAtSize`/`MaxRects` 全套
+  （`Insert`/`Pack`/五个启发式/`SplitFreeNode`/`PruneFreeList`/`GetResult` 等），
+  方法名由 `scripts/il2cpp-map.py` 映射。
+- **关键修正**：`MaxRects..cctor` 的 `AllMethods = {0,1,2}`（只 BSSF/BLSF/BAF）；
+  `PruneFreeList` 在 `RemoveAt(j)` 后**不回退索引**，会跳过前移项——这是此前
+  3–9/87 的真正原因。
+- 运行时 oracle：`tools/editor-oracle` 用 Lua + 反射直接调用官方 `MaxRects.Insert`，
+  导出 `freeRectangles`；按官方放置序列回放，87 步 free list 逐项一致。
+- 仍差：官方发布器的输入列表/`PackSettings`（顺序、逐 sprite padding、1px 调整）
+  尚未完全对齐；详见 `ida-notes.md` §4。

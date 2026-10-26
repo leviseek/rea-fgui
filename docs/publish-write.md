@@ -505,6 +505,14 @@ block7 滚动面板（仅 overflow==2）
 > 按「节点排序 + 首个可放」移植并逐项对齐（当前 BAF 5/87）。
 
 >
+> **探针修正（同日）**：`scripts/maxrects_probe.py` 改用「矩形差集」维护 free list（保证互不
+> 重叠），并以**实际摆放尺寸**做重叠断言（此前 5/87 是脏 free-list 的假匹配）。修正后：
+> BSSF/BAF 3/87、BLSF 0/87；新增「free 按 max(w,h) 降序 + rotated 优先」变体 **4/87**
+> （0–3 全中），第 4 个官方选了 max=767 的 free rect 而不是我们排序最高的 1022 底条，
+> 说明官方切分/排序还有一条规则（疑似 guillotine 切分或按另一维排序），需在 `GetBest`
+> 的 `List.Sort` 委托上继续确认。
+
+>
 > **实例 controller 解析已落地（同日）**：`resolve_instance_controllers` 扫 `assets/*/package.xml`
 > 建包 id→目录映射，按子元素 `fileName` 读子组件 XML 的 `<controller>` 顺序，把实例 controller
 > 索引写成 `#N`（writer 直接用）；ComboBox 实例补 `selectionController`（引用**父组件**控制器，

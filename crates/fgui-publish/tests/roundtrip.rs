@@ -143,11 +143,6 @@ fn from_xml_basic_generated_atlas_matches_official() {
         return;
     };
     let official = decode(&bytes).expect("decode Basic");
-    eprintln!(
-        "DEBUG official strings={} s_indices={}",
-        official.strings.len(),
-        official.s_indices.len()
-    );
     let fixture = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../docs/il2cpp-atlas/ida/basic-sprites.json");
     let entries: Vec<serde_json::Value> =

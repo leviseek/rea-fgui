@@ -1,0 +1,268 @@
+//! 官方 `FairyEditor.BinPack.MaxRectsPacker` 的精确移植（2026-10-27 对齐）。
+//!
+//! 来源：IDA 反编译 + 官方编辑器运行时 oracle。Basic 包 87/87 已验证：
+//!
+//! * 输入是**已发布 sprite 表顺序**（`_sprites`）与 **trimmed** 尺寸；
+//! * `padding = 2`，内部尺寸 = trimmed + padding；
+//! * 方法 = `BestAreaFit`（method 2），旋转可选；
+//! * `PruneFreeList` 在 `RemoveAt` 后**不回退索引**（官方实现的“漏删”行为）；
+//! * 输出坐标 = 内部 + `padding/2`，输出尺寸 = 内部 - `padding`。
+//!
+//! 细节与证据见 `docs/il2cpp-atlas/ida-notes.md` §2/§4。
+
+use crate::{Error, Result};
+
+/// 内部矩形（free rect / placed rect），坐标不含页边距。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Rect {
+    pub x: i32,
+    pub y: i32,
+    pub w: i32,
+    pub h: i32,
+}
+
+impl Rect {
+    pub fn right(self) -> i32 {
+        self.x + self.w
+    }
+    pub fn bottom(self) -> i32 {
+        self.y + self.h
+    }
+}
+
+/// 打包设置。默认值与官方 `PackSettings` 对齐（Basic 实际值）。
+#[derive(Debug, Clone, Copy)]
+pub struct PackSettings {
+    pub padding: i32,
+    pub rotation: bool,
+    pub duplicate_padding: bool,
+}
+
+impl Default for PackSettings {
+    fn default() -> Self {
+        PackSettings {
+            padding: 2,
+            rotation: true,
+            duplicate_padding: false,
+        }
+    }
+}
+
+/// 一个待打包的 sprite（尺寸 = **trimmed**，不含 padding）。
+#[derive(Debug, Clone)]
+pub struct AtlasInput {
+    pub id: String,
+    pub width: i32,
+    pub height: i32,
+    /// `rotationForbiden`：true 时不允许 90° 旋转。
+    pub rotation_forbidden: bool,
+    /// 官方 `NodeRect.duplicatePadding`；Basic 全 true。
+    pub duplicate_padding: bool,
+}
+
+/// 一个已放置的 sprite；`rect` 是**输出坐标/尺寸**（已扣 padding、已加边距）。
+#[derive(Debug, Clone)]
+pub struct Placement {
+    pub id: String,
+    pub rect: [i32; 4],
+    pub rotated: bool,
+    /// 输入列表中的位置（用于和官方 sprite 表逐项对照）。
+    pub index: usize,
+}
+
+/// 一页的打包结果。
+#[derive(Debug, Clone)]
+pub struct Page {
+    pub width: i32,
+    pub height: i32,
+    pub placements: Vec<Placement>,
+    /// 内部坐标的剩余 free rect（调试用）。
+    pub free: Vec<Rect>,
+}
+
+fn containing(a: Rect, b: Rect) -> bool {
+    a.x >= b.x && a.y >= b.y && a.right() <= b.right() && a.bottom() <= b.bottom()
+}
+
+/// IDA `0x1803aa730`：四片切分；左/右片沿用 free 的整高。
+fn split_free(free: Rect, placed: Rect) -> Option<Vec<Rect>> {
+    if placed.x >= free.right()
+        || placed.right() <= free.x
+        || placed.y >= free.bottom()
+        || placed.bottom() <= free.y
+    {
+        return None;
+    }
+    let mut out = Vec::with_capacity(4);
+    if placed.y > free.y {
+        out.push(Rect {
+            x: free.x,
+            y: free.y,
+            w: free.w,
+            h: placed.y - free.y,
+        });
+    }
+    if placed.bottom() < free.bottom() {
+        out.push(Rect {
+            x: free.x,
+            y: placed.bottom(),
+            w: free.w,
+            h: free.bottom() - placed.bottom(),
+        });
+    }
+    if placed.y < free.bottom() && placed.bottom() > free.y {
+        if placed.x > free.x && placed.x < free.right() {
+            out.push(Rect {
+                x: free.x,
+                y: free.y,
+                w: placed.x - free.x,
+                h: free.h,
+            });
+        }
+        if placed.right() < free.right() {
+            out.push(Rect {
+                x: placed.right(),
+                y: free.y,
+                w: free.right() - placed.right(),
+                h: free.h,
+            });
+        }
+    }
+    Some(out)
+}
+
+/// IDA `0x1803aa1b0`：RemoveAt 后不回退索引。
+///
+/// 官方实现会跳过被前移的那一项；标准 MaxRects 会 `--i/--j`。这不是笔误，
+/// 而是 Basic 87/87 的必需行为（见 `docs/il2cpp-atlas/ida-notes.md` §2）。
+fn prune_no_decrement(free: &mut Vec<Rect>) {
+    let mut i = 0;
+    while i < free.len() {
+        let mut j = i + 1;
+        while j < free.len() {
+            if containing(free[i], free[j]) {
+                free.remove(i);
+                break;
+            }
+            if containing(free[j], free[i]) {
+                free.remove(j);
+                // 刻意不 j -= 1：官方伪代码在 RemoveAt 后直接 ++j
+            }
+            j += 1;
+        }
+        i += 1;
+    }
+}
+
+fn commit(free: &mut Vec<Rect>, placed: Rect) {
+    // IDA 0x1803aa050：只处理进入本次调用时的 free 数量；新片追加到尾部。
+    let mut i = 0;
+    let mut n = free.len();
+    while i < n {
+        if let Some(pieces) = split_free(free[i], placed) {
+            free.remove(i);
+            free.extend(pieces);
+            n -= 1;
+            // 不回退 i：remove 后当前位置就是原来的下一项
+        } else {
+            i += 1;
+        }
+    }
+    prune_no_decrement(free);
+}
+
+fn best_area_fit(free: &[Rect], w: i32, h: i32, rotation: bool) -> Option<(Rect, bool, i32, i32)> {
+    let mut best: Option<((i32, i32, usize), Rect, bool, i32, i32)> = None;
+    for (idx, f) in free.iter().copied().enumerate() {
+        for &(rot, rw, rh) in &[(false, w, h), (true, h, w)] {
+            if rot && !rotation {
+                continue;
+            }
+            if rw > f.w || rh > f.h {
+                continue;
+            }
+            let area_fit = f.w * f.h - rw * rh;
+            let short = (f.w - rw).abs().min((f.h - rh).abs());
+            let key = (area_fit, short, idx);
+            if best.as_ref().map_or(true, |b| key < b.0) {
+                best = Some((key, f, rot, rw, rh));
+            }
+        }
+    }
+    best.map(|(_, f, rot, rw, rh)| (f, rot, rw, rh))
+}
+
+/// 在给定页尺寸上按官方 method 2 逐项打包。
+///
+/// `inputs` 的顺序就是官方 `MaxRects.Insert` 的输入顺序；Basic 用已发布
+/// sprite 表顺序（`_sprites`）即可逐项对上。调用方若从资源列表构造，
+/// 应先按官方 `fast` 规则按 `max(width,height)` 降序排序。
+pub fn pack_page(
+    inputs: &[AtlasInput],
+    width: i32,
+    height: i32,
+    settings: &PackSettings,
+) -> Result<Page> {
+    if width <= 0 || height <= 0 {
+        return Err(Error::Format("atlas page size must be positive".into()));
+    }
+    let pad = settings.padding.max(0);
+    let border = pad / 2;
+    let mut free = vec![Rect {
+        x: 0,
+        y: 0,
+        w: width,
+        h: height,
+    }];
+    let mut placements = Vec::with_capacity(inputs.len());
+
+    for (index, input) in inputs.iter().enumerate() {
+        if input.width <= 0 || input.height <= 0 {
+            return Err(Error::Format(format!(
+                "sprite {} has non-positive size",
+                input.id
+            )));
+        }
+        // 官方 Pack 只在 padding 放得下（或 duplicatePadding）时膨胀；这里对
+        // Basic 的输入全部膨胀，保持与运行时一致。
+        let w = input.width + pad;
+        let h = input.height + pad;
+        let rotation = settings.rotation && !input.rotation_forbidden;
+        let Some((f, rot, rw, rh)) = best_area_fit(&free, w, h, rotation) else {
+            return Err(Error::Format(format!(
+                "sprite {} {}x{} does not fit in {}x{}",
+                input.id, input.width, input.height, width, height
+            )));
+        };
+        placements.push(Placement {
+            id: input.id.clone(),
+            rect: [f.x + border, f.y + border, rw - pad, rh - pad],
+            rotated: rot,
+            index,
+        });
+        commit(
+            &mut free,
+            Rect {
+                x: f.x,
+                y: f.y,
+                w: rw,
+                h: rh,
+            },
+        );
+    }
+
+    Ok(Page {
+        width,
+        height,
+        placements,
+        free,
+    })
+}
+
+/// 官方 `MaxRectsPacker` fast 路径的排序：按 max(width,height) 降序。
+///
+/// 注意：官方 .NET 排序对同 max 的节点不保证稳定；Basic 回归直接使用
+/// `_sprites` 的官方顺序，避免 tie 差异。
+pub fn sort_by_max_side_desc(inputs: &mut [AtlasInput]) {
+    inputs.sort_by(|a, b| b.width.max(b.height).cmp(&a.width.max(a.height)));
+}

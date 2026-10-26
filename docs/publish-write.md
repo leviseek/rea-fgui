@@ -546,11 +546,15 @@ movieclip：`_encodeMovieClipFrames`（32875）；font：`_encodeFontGlyphs`（3
 ### 6.2 图集装箱 + PNG 编码
 
 图集尺寸/切片矩形由装箱算法决定（`atlasSetting`: maxSize 2048、pot、paging、
-allowRotation、trimImage）。现阶段 `--layout <已发布文件>` 借布局；要做真发布需要：
+allowRotation、trimImage）。**装箱核心已移植**：`crates/fgui-publish/src/atlas.rs`
+实现了官方 method 2（BestAreaFit）、无索引回退 prune、padding/旋转/边界转换，
+并用 `docs/il2cpp-atlas/ida/basic-sprites.json` 断言 Basic **87/87**
+（`cargo test -p fgui-publish --test atlas`）。现阶段 `--layout <已发布文件>`
+仍借布局；要做从 XML 的真发布还需：
 
 1. 解码源 PNG（zlib inflate + 5 种 filter）→ RGBA；
 2. `trimImage` 去透明边（`_trimImage` @33705）、重复填充、允许旋转；
-3. 装箱（FairyGUI 编辑器算法）→ 图集尺寸与每片矩形/offset；
+3. 装箱（**已实现**，见 `atlas.rs`）→ 图集尺寸与每片矩形/offset；
 4. 写回图集 PNG（zlib deflate + filter 0）。
 
 依赖层面只有 `flate2`，PNG 编解码要么手写（可行，见上），要么引入 `png` crate

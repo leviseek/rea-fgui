@@ -55,4 +55,5 @@ Basic 的 87 个 sprite 对照：目前探针（`scripts/maxrects_probe.py`）�
   **87/87**（page=1024x512，occupancy=0.67977333068848）。之前 1px/顺序差异的
   三个原因：输入顺序、trimmed 尺寸、内部 bin 高度（1024x512 而非 1022x510）。
 - 证据与入口：`docs/il2cpp-atlas/ida-notes.md` §4、`scripts/maxrects_probe2.py`、
-  `docs/il2cpp-atlas/ida/basic-sprites.json`。
+  `docs/il2cpp-atlas/ida/basic-sprites.json`、`crates/fgui-publish/src/atlas.rs`
+  （`cargo test -p fgui-publish --test atlas`，87/87）。

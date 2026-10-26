@@ -549,15 +549,18 @@ movieclip：`_encodeMovieClipFrames`（32875）；font：`_encodeFontGlyphs`（3
 allowRotation、trimImage）。**装箱核心已移植**：`crates/fgui-publish/src/atlas.rs`
 实现了官方 method 2（BestAreaFit）、无索引回退 prune、padding/旋转/边界转换，
 并用 `docs/il2cpp-atlas/ida/basic-sprites.json` 断言 Basic **87/87**
-（`cargo test -p fgui-publish --test atlas`）。现在 `from-xml` 也支持**不借布局**：
+（`cargo test -p fgui-publish --test atlas`）。现在 `from-xml` 也支持**不借布局**，并且 `--from-scratch` 可**不借 rawData/字符串表**：
 - `--atlas-auto`：自动搜索 2^5..2048 的页尺寸（有 baseline 时用其 sprite 顺序，
   否则用资源顺序）；
 - `--atlas-page WxH`：固定页；
 - `--atlas-order <json>`：显式 sprite 顺序；
-- `--atlas-png <path>`：写图集 PNG。
+- `--atlas-png <path>`：写图集 PNG；
+- `--from-scratch`：从 XML 生成 component rawData + 字符串表 + `s_indices`，
+  不再需要 baseline 的 rawData/字符串。
 
-Basic 实测（`--atlas-auto --atlas-png ...`）**52516 字节逐字节一致**，PNG 仅 SVG
-抗锯齿 903 像素差。`--layout` 仍保留给旧流程/对照。
+Basic 实测（`--from-scratch --atlas-auto --atlas-png ...`）**52516 字节逐字节一致**，
+PNG 仅 SVG 抗锯齿 903 像素差；`built.strings/s_indices` 与官方逐项一致。
+`--layout` 仍保留给旧流程/对照。
 要做完全自动（不提供 order）还需：
 
 1. 解码源 PNG → RGBA；**已实现** `atlas::trim_png`（`image` crate 的 PNG 解码 +
@@ -569,7 +572,8 @@ Basic 实测（`--atlas-auto --atlas-png ...`）**52516 字节逐字节一致**�
    `atlas::build_layout` + `xmlpkg::Options.atlas_page` 可直接生成 `atlas0` 项与
    `Sprite` 列表；
 4. 写回图集 PNG：**已实现** `atlas::write_atlas_png`（旋转、duplicatePadding、
-   SVG 栅格化；`--atlas-png` 输出）。Basic 的 `.bytes` 逐字节一致；atlas PNG
+   SVG 栅格化；`--atlas-png` 输出）；`--from-scratch` 已生成 rawData/字符串表/
+   `s_indices`，Basic 无需 baseline 的构造数据。Basic 的 `.bytes` 逐字节一致；atlas PNG
    有 **903/524288** 像素差异，全部落在 SVG 区域（Unity 矢量光栅 vs resvg 抗锯齿），
    PNG 区域逐像素一致。
 

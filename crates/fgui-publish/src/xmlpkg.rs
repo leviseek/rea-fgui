@@ -82,6 +82,8 @@ pub struct Options<'a> {
     pub atlas_png: Option<&'a Path>,
     /// 自动生成图集（页尺寸自动搜索；order 可由调用方提供）
     pub atlas_auto: bool,
+    /// 从 XML 生成 component rawData / 字符串表（不再借基线）
+    pub generate_raw: bool,
     /// 借用构造数据
     pub constructs: Option<&'a Constructs>,
     /// 强制排除的资源 id（对齐历史发布快照用）
@@ -439,6 +441,107 @@ fn generated_layout(
     })
 }
 
+/// 从 XML 生成 component rawData 与包字符串表 / s_indices。
+///
+/// 顺序与官方写入器一致：包 id/name → deps/branches → items（含 rawData）→
+/// sprites（排序后的 sprite_id）→ atlas items。rawData 内部用同一张 WriteBuffer。
+fn generate_raw_data(
+    pkg_dir: &Path,
+    items: &mut [Item],
+    sprites: &[Sprite],
+    deps: &[Dependency],
+) -> Result<(Vec<String>, Vec<u16>), Error> {
+    let mut buf = crate::rawdata::WriteBuffer::new();
+    buf.strict_order = true;
+    let mut s_indices = Vec::new();
+    for dep in deps {
+        s_indices.push(buf.write_s_idx(dep.id.as_deref()));
+        s_indices.push(buf.write_s_idx(dep.name.as_deref()));
+    }
+    for it in items.iter_mut().filter(|it| it.type_id != 4) {
+        let id = it.id.clone().unwrap_or_default();
+        let name = it.name.clone().unwrap_or_default();
+        let path = it.path.clone().unwrap_or_default();
+        let idx_id = buf.write_s_idx(Some(&id));
+        let idx_name = buf.write_s_idx(Some(&name));
+        let idx_path = buf.write_s_idx(Some(&path));
+        let idx_file = buf.write_s_idx(it.file.as_deref());
+        let mut idx_high = Vec::new();
+        for h in &it.high_res {
+            idx_high.push(buf.write_s_idx(h.as_deref()));
+        }
+        let idx_branch = buf.write_s_idx(it.branch.as_deref());
+        let mut idx_branches = Vec::new();
+        for b in &it.branches {
+            idx_branches.push(buf.write_s_idx(b.as_deref()));
+        }
+        // 容器写入顺序：id/name/path/file → branch → branches → high_res。
+        s_indices.extend([idx_id, idx_name, idx_path, idx_file, idx_branch]);
+        s_indices.extend(idx_branches);
+        s_indices.extend(idx_high);
+        match it.type_id {
+            3 => {
+                let xml_path = pkg_dir
+                    .join(path.trim_start_matches('/'))
+                    .join(format!("{name}.xml"));
+                let xml = read_text(&xml_path)?;
+                let def = crate::xmlcomponent::parse_component(&xml, 7)
+                    .map_err(|e| Error::Format(format!("{name}: {e}")))?;
+                it.raw_data = crate::rawdata::encode_component(&def, &mut buf);
+            }
+            1 => {
+                return Err(Error::Unsupported(format!(
+                    "movieclip rawData 暂未从 XML 生成：{id}"
+                )))
+            }
+            _ => {}
+        }
+    }
+    // 表顺序：items（含 atlas）→ sprites；但 s_indices 顺序仍是
+    // items（非 atlas）→ sprites → atlas（与 encode_with 一致）。
+    let mut atlas_indices = Vec::new();
+    for it in items.iter().filter(|it| it.type_id == 4) {
+        let idx_id = buf.write_s_idx(it.id.as_deref());
+        let idx_name = buf.write_s_idx(it.name.as_deref());
+        let idx_path = buf.write_s_idx(it.path.as_deref());
+        let idx_file = buf.write_s_idx(it.file.as_deref());
+        let mut idx_high = Vec::new();
+        for h in &it.high_res {
+            idx_high.push(buf.write_s_idx(h.as_deref()));
+        }
+        let idx_branch = buf.write_s_idx(it.branch.as_deref());
+        let mut idx_branches = Vec::new();
+        for b in &it.branches {
+            idx_branches.push(buf.write_s_idx(b.as_deref()));
+        }
+        atlas_indices.extend([idx_id, idx_name, idx_path, idx_file, idx_branch]);
+        atlas_indices.extend(idx_branches);
+        atlas_indices.extend(idx_high);
+    }
+    // 表顺序：sprite_id 排序；s_indices 顺序：sprites 的原始 placement 顺序。
+    let mut sprite_ids: Vec<Option<String>> = sprites.iter().map(|s| s.sprite_id.clone()).collect();
+    sprite_ids.sort();
+    let mut sprite_map: std::collections::HashMap<String, u16> = std::collections::HashMap::new();
+    for id in &sprite_ids {
+        let idx = buf.write_s_idx(id.as_deref());
+        if let Some(s) = id {
+            sprite_map.insert(s.clone(), idx);
+        }
+    }
+    let atlas_idx = buf.write_s_idx(Some("atlas0"));
+    let mut sprite_indices = Vec::new();
+    for sp in sprites {
+        sprite_indices.push(match &sp.sprite_id {
+            Some(s) => *sprite_map.get(s).unwrap_or(&65534),
+            None => 65534,
+        });
+        sprite_indices.push(atlas_idx);
+    }
+    s_indices.extend(atlas_indices);
+    s_indices.extend(sprite_indices);
+    Ok((buf.strings().to_vec(), s_indices))
+}
+
 pub fn build(opts: &Options<'_>) -> Result<Package, Error> {
     let proj = fgui_model::Project::open(opts.project)
         .map_err(|e| Error::Format(format!("打开工程 {} 失败：{e}", opts.project.display())))?;
@@ -675,23 +778,28 @@ pub fn build(opts: &Options<'_>) -> Result<Package, Error> {
         ));
     }
 
-    // 8. 构造数据（可选）
-    //    只借 rawData 与字符串表下标：块偏移/nextRel/计数一律由编码器重算，
-    //    所以"字节一致"不是把基线偏移抄回去的假象。
-    let mut s_indices = Vec::new();
-    let mut strings = Vec::new();
-    if let Some(c) = opts.constructs {
-        for it in items.iter_mut() {
-            let id = it.id.clone().unwrap_or_default();
-            if let Some(raw) = c.by_id.get(&id) {
-                if !raw.is_empty() {
-                    it.raw_data = raw.clone();
+    // 8. 构造数据：优先从 XML 生成；否则借基线。
+    //    块偏移/nextRel/计数一律由编码器重算。
+    let sprites = layout.map(|l| l.sprites.clone()).unwrap_or_default();
+    let (strings, s_indices) = if opts.generate_raw {
+        generate_raw_data(&pkg_dir, &mut items, &sprites, &deps)?
+    } else {
+        let mut s_indices = Vec::new();
+        let mut strings = Vec::new();
+        if let Some(c) = opts.constructs {
+            for it in items.iter_mut() {
+                let id = it.id.clone().unwrap_or_default();
+                if let Some(raw) = c.by_id.get(&id) {
+                    if !raw.is_empty() {
+                        it.raw_data = raw.clone();
+                    }
                 }
             }
+            s_indices = c.s_indices.clone();
+            strings = c.strings.clone();
         }
-        s_indices = c.s_indices.clone();
-        strings = c.strings.clone();
-    }
+        (strings, s_indices)
+    };
 
     Ok(Package {
         version: 7,
@@ -705,7 +813,7 @@ pub fn build(opts: &Options<'_>) -> Result<Package, Error> {
         dependencies: deps,
         branches: Vec::new(),
         items,
-        sprites: layout.map(|l| l.sprites.clone()).unwrap_or_default(),
+        sprites,
         strings,
         custom_strings: Vec::new(),
         hit_test_raw: None,

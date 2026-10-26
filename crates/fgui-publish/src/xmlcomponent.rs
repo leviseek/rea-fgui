@@ -1090,6 +1090,7 @@ mod builder_package_tests {
             atlas_order: None,
             atlas_png: None,
             atlas_auto: false,
+            generate_raw: false,
             constructs: Some(&constructs),
             exclude: &exclude,
         };
@@ -1196,6 +1197,7 @@ mod builder_table_tests {
             atlas_order: None,
             atlas_png: None,
             atlas_auto: false,
+            generate_raw: false,
             constructs: Some(&constructs),
             exclude: &exclude,
         };
@@ -1291,6 +1293,7 @@ mod package_tests {
             atlas_order: None,
             atlas_png: None,
             atlas_auto: false,
+            generate_raw: false,
             constructs: Some(&constructs),
             exclude: &exclude,
         };

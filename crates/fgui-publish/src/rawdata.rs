@@ -108,8 +108,14 @@ impl WriteBuffer {
     }
     /// 官方 `writeS`：写字符串表下标。
     pub fn write_s(&mut self, s: Option<&str>) {
+        self.write_s_idx(s);
+    }
+
+    /// 写 S 字段并返回下标；容器层需要把它记入 `Package::s_indices`。
+    pub fn write_s_idx(&mut self, s: Option<&str>) -> u16 {
         let i = self.add_string(s);
         self.write_u16(i);
+        i
     }
     /// 官方 `writeSEx`：`no_cache` 时强制新增表项，`empty_as_null` 时空串也记 null。
     pub fn write_sex(&mut self, s: Option<&str>, no_cache: bool, empty_as_null: bool) {

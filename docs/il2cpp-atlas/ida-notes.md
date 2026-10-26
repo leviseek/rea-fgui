@@ -122,6 +122,9 @@ trimmed 尺寸），当前 **87/87**；详见 §4。
   Basic **52516 字节逐字节一致**；PNG 仅 SVG 抗锯齿 **903/524288** 像素差。
   有 baseline 时 `--atlas-auto` 用 baseline 的 sprite 顺序；无 baseline 时用资源顺序，
   要与官方完全一致仍需复刻官方 fast 排序的 tie 行为。
+- `--from-scratch` 已从 XML 生成 component rawData + 包字符串表 + `s_indices`，
+  Basic `built.strings/s_indices` 与官方逐项一致，**不再借 baseline 的 rawData/字符串**；
+  当前 baseline 只剩「sprite 顺序」这一个可选用途。
 
 ## 5. 已排除的假设
 

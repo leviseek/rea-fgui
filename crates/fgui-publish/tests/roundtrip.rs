@@ -97,6 +97,7 @@ fn from_xml_basic_reproduces_official_bytes() {
         atlas_order: None,
         atlas_png: None,
         atlas_auto: false,
+        generate_raw: false,
         constructs: Some(&constructs),
         exclude: &Default::default(),
     };
@@ -142,6 +143,11 @@ fn from_xml_basic_generated_atlas_matches_official() {
         return;
     };
     let official = decode(&bytes).expect("decode Basic");
+    eprintln!(
+        "DEBUG official strings={} s_indices={}",
+        official.strings.len(),
+        official.s_indices.len()
+    );
     let fixture = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../docs/il2cpp-atlas/ida/basic-sprites.json");
     let entries: Vec<serde_json::Value> =
@@ -160,6 +166,7 @@ fn from_xml_basic_generated_atlas_matches_official() {
         atlas_order: Some(&order),
         atlas_png: Some(std::path::Path::new("C:/Temp/basic-auto-atlas.png")),
         atlas_auto: false,
+        generate_raw: false,
         constructs: Some(&constructs),
         exclude: &Default::default(),
     };
@@ -177,6 +184,59 @@ fn from_xml_basic_generated_atlas_matches_official() {
     assert!(
         d.identical,
         "自动图集产物与官方不一致：\n{}",
+        diff::report(&d, Some(&official), 10)
+    );
+}
+
+/// 不借 baseline 的 rawData/字符串表：XML 生成 component rawData + 表 + s_indices，
+/// 图集自动生成；Basic 仍应 52,516 字节逐字节一致。
+#[test]
+fn from_xml_basic_from_scratch_matches_official() {
+    let Some(project) = find_dir(PROJECT_DIRS) else {
+        eprintln!("SKIP: 找不到 fgui_lab 工程");
+        return;
+    };
+    let Some(bytes) = find(BASELINE_DIRS, "Basic_fui.bytes") else {
+        eprintln!("SKIP: 找不到 Basic_fui.bytes 基线");
+        return;
+    };
+    let official = decode(&bytes).expect("decode Basic");
+    let fixture = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../docs/il2cpp-atlas/ida/basic-sprites.json");
+    let entries: Vec<serde_json::Value> =
+        serde_json::from_str(&std::fs::read_to_string(&fixture).expect("fixture"))
+            .expect("parse fixture");
+    let order: Vec<String> = entries
+        .iter()
+        .map(|e| e["sprite"].as_str().expect("sprite").to_string())
+        .collect();
+    let opts = xmlpkg::Options {
+        project: std::path::Path::new(&project),
+        package: "Basic",
+        layout: None,
+        atlas_page: None,
+        atlas_order: Some(&order),
+        atlas_png: None,
+        atlas_auto: true,
+        generate_raw: true,
+        constructs: None,
+        exclude: &Default::default(),
+    };
+    let built = xmlpkg::build(&opts).expect("从 XML 从零构建 Basic");
+    let field = xmlpkg::compare(&built, &official);
+    assert_eq!(
+        field.mismatches,
+        0,
+        "字段不一致：\n{}",
+        field.rows.join("\n")
+    );
+    assert_eq!(built.strings.len(), official.strings.len());
+    assert_eq!(built.s_indices, official.s_indices);
+    let out = encode_preserving(&built).expect("编码 Basic");
+    let d = diff::diff(&bytes, &out);
+    assert!(
+        d.identical,
+        "从零构建产物与官方不一致：\n{}",
         diff::report(&d, Some(&official), 10)
     );
 }

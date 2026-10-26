@@ -100,7 +100,7 @@ fn main() {
             "publish-encode compare   --in <expected> --actual <actual> [--detail] [--max-runs N]"
         );
         println!(
-            "publish-encode from-xml  --project <dir> --package <name> [--baseline <bytes>] [--layout <bytes>] [--atlas-page WxH] [--atlas-order <json>] [--atlas-png <path>] [--atlas-auto] [--fill-raw] [--fill-strings] [--exclude id1,id2] [--out <bytes>] [--detail]"
+            "publish-encode from-xml  --project <dir> --package <name> [--baseline <bytes>] [--layout <bytes>] [--atlas-page WxH] [--atlas-order <json>] [--atlas-png <path>] [--atlas-auto] [--from-scratch] [--fill-raw] [--fill-strings] [--exclude id1,id2] [--out <bytes>] [--detail]"
         );
         std::process::exit(0);
     }
@@ -218,6 +218,7 @@ fn main() {
                 }
             }
             let atlas_png = f.val("atlas-png").map(std::path::PathBuf::from);
+            let generate_raw = f.flag("from-scratch");
             let constructs = if f.flag("fill-raw") || f.flag("fill-strings") {
                 baseline
                     .as_ref()
@@ -243,6 +244,7 @@ fn main() {
                 atlas_order: atlas_order.as_deref(),
                 atlas_png: atlas_png.as_deref(),
                 atlas_auto,
+                generate_raw,
                 constructs: constructs.as_ref(),
                 exclude: &exclude,
             };
@@ -265,8 +267,8 @@ fn main() {
                 println!("已写出 {p}（{} 项）", built.items.len());
             }
 
-            let out = if constructs.is_some() {
-                println!("编码：preserve（构造数据/字符串下标借用自基线）");
+            let out = if constructs.is_some() || generate_raw {
+                println!("编码：preserve（字符串下标由构建表生成）");
                 encode::encode_preserving(&built).unwrap_or_else(|e| panic!("编码失败：{e}"))
             } else {
                 println!("编码：fresh（字符串表由构建顺序重新生成）");

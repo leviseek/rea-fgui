@@ -366,6 +366,93 @@ fn package_duplicate_padding(pkg_dir: &Path) -> Result<HashMap<String, bool>, Er
     Ok(out)
 }
 
+/// 解析 `.jta` 内嵌纹理，返回 `spriteId -> (JPEG/PNG 字节, w, h)`。
+///
+/// spriteId 与 `movieclip_data` 一致：`<mcId>_<texture 首次出现的帧下标>`。
+fn jta_textures(path: &Path, mc_id: &str) -> Result<HashMap<String, (Vec<u8>, i32, i32)>, Error> {
+    let data =
+        std::fs::read(path).map_err(|e| Error::Io(format!("读 {} 失败：{e}", path.display())))?;
+    let mut c = Be::new(&data);
+    let mark_len = c.u16()? as usize;
+    if c.take(mark_len)? != b"yytou" {
+        return Err(Error::Format(format!("{} 不是 .jta", path.display())));
+    }
+    let version = c.i32()?;
+    if !(100..=102).contains(&version) {
+        return Err(Error::Format(format!(".jta version {version}")));
+    }
+    c.i8()?; // fps
+    c.take(3)?;
+    if version >= 102 {
+        c.take(4)?;
+        c.u16()?;
+        c.u16()?;
+    }
+    c.u8()?; // speed
+    c.u8()?; // repeat
+    c.i8()?; // swing
+    let frame_count = c.i16()?;
+    if frame_count < 0 {
+        return Err(Error::Format("负 frameCount".into()));
+    }
+    let mut tex_of_frame = Vec::with_capacity(frame_count as usize);
+    for _ in 0..frame_count {
+        c.i16()?; // delay
+        c.i16()?; // x
+        c.i16()?; // y
+        c.i16()?; // w
+        c.i16()?; // h
+        tex_of_frame.push(c.i16()?);
+    }
+    let tex_count = c.i16()?;
+    if tex_count < 0 {
+        return Err(Error::Format("负 textureCount".into()));
+    }
+    let mut textures = Vec::with_capacity(tex_count as usize);
+    for _ in 0..tex_count {
+        let len = c.i32()?;
+        if len < 0 {
+            return Err(Error::Format("负 texture len".into()));
+        }
+        textures.push(c.take(len as usize)?.to_vec());
+    }
+    let mut first_by_tex: HashMap<i16, usize> = HashMap::new();
+    for (i, tex) in tex_of_frame.iter().enumerate() {
+        if *tex >= 0 && !first_by_tex.contains_key(tex) {
+            first_by_tex.insert(*tex, i);
+        }
+    }
+    let mut out = HashMap::new();
+    for (tex, first) in first_by_tex {
+        let bytes = textures
+            .get(tex as usize)
+            .ok_or_else(|| Error::Format(format!("texture {tex} 越界")))?
+            .clone();
+        let img = image::load_from_memory(&bytes)
+            .map_err(|e| Error::Format(format!("解码 {} texture {tex} 失败：{e}", path.display())))?;
+        let (w, h) = (img.width(), img.height());
+        out.insert(format!("{mc_id}_{first}"), (bytes, w as i32, h as i32));
+    }
+    Ok(out)
+}
+
+/// 读取 `atlas="alone_npot"` 的独立纹理集图片 id。
+fn package_standalone(pkg_dir: &Path) -> Result<HashSet<String>, Error> {
+    let xml = std::fs::read_to_string(pkg_dir.join("package.xml"))
+        .map_err(|e| Error::Io(format!("读 package.xml 失败：{e}")))?;
+    let doc =
+        fgui_xml::parse(&xml).map_err(|e| Error::Format(format!("解析 package.xml 失败：{e}")))?;
+    let mut out = HashSet::new();
+    for e in doc.root.elems().flat_map(|e| e.elems()) {
+        if e.name == "image" && e.attr("atlas") == Some("alone_npot") {
+            if let Some(id) = e.attr("id") {
+                out.insert(id.to_string());
+            }
+        }
+    }
+    Ok(out)
+}
+
 /// 从 `items`（已按官方资源顺序排序）生成一页图集的布局。
 fn generated_layout(
     pkg_dir: &Path,
@@ -382,16 +469,52 @@ fn generated_layout(
         .map(|r| (r.id.as_str(), r))
         .collect();
     let duplicate = package_duplicate_padding(pkg_dir)?;
+    let standalone = package_standalone(pkg_dir)?;
+    // 先把 movieclip 帧纹理抽出来；顺序由 `order` 决定，未给 order 时按资源顺序。
+    let mut movie_frames: HashMap<String, (Vec<u8>, i32, i32)> = HashMap::new();
+    for it in items.iter().filter(|it| it.type_id == 1) {
+        let Some(id) = it.id.as_deref() else { continue };
+        let r = by_id
+            .get(id)
+            .ok_or_else(|| Error::Format(format!("找不到 movieclip 资源 {id}")))?;
+        for (sid, tex) in jta_textures(&res_path(pkg_dir, r), id)? {
+            movie_frames.insert(sid, tex);
+        }
+    }
     let ids: Vec<&str> = match order {
         Some(ids) => ids.iter().map(String::as_str).collect(),
         None => items
             .iter()
-            .filter(|it| it.type_id == 0)
+            .filter(|it| it.type_id == 0 || it.type_id == 1)
             .filter_map(|it| it.id.as_deref())
             .collect(),
     };
     let mut sources = Vec::with_capacity(ids.len());
+    let mut standalone_specs = Vec::new();
     for id in ids {
+        if standalone.contains(id) {
+            let it = items
+                .iter()
+                .find(|it| it.id.as_deref() == Some(id))
+                .ok_or_else(|| Error::Format(format!("独立纹理集 {id} 不在发布集合")))?;
+            standalone_specs.push((id.to_string(), it.width, it.height));
+            continue;
+        }
+        if let Some((bytes, w, h)) = movie_frames.get(id) {
+            sources.push(crate::atlas::AtlasSource {
+                id: id.to_string(),
+                path: PathBuf::new(),
+                width: *w,
+                height: *h,
+                kind: crate::atlas::SourceKind::Other,
+                trim: false,
+                trim_override: None,
+                duplicate_padding: false,
+                data: Some(bytes.clone()),
+                publish_offset: false,
+            });
+            continue;
+        }
         let it = items
             .iter()
             .find(|it| it.id.as_deref() == Some(id))
@@ -418,20 +541,33 @@ fn generated_layout(
             trim,
             trim_override: None,
             duplicate_padding: duplicate.get(id).copied().unwrap_or(false),
+            data: None,
             publish_offset: true,
         });
     }
     // `order` 缺省时保留资源顺序；官方 fast 排序的 tie 顺序另见 docs。
     let layout = match page {
-        Some((w, h)) => {
-            crate::atlas::build_layout(&sources, w, h, &crate::atlas::PackSettings::default())?
-        }
-        None => crate::atlas::build_layout_best(
+        Some((w, h)) => crate::atlas::build_layout_with_standalones(
             &sources,
-            2048,
-            2048,
+            w,
+            h,
             &crate::atlas::PackSettings::default(),
+            &standalone_specs,
         )?,
+        None => {
+            let mut layout = crate::atlas::build_layout_best(
+                &sources,
+                2048,
+                2048,
+                &crate::atlas::PackSettings::default(),
+            )?;
+            for (id, w, h) in &standalone_specs {
+                let one = crate::atlas::standalone_layout(id, *w, *h);
+                layout.atlases.extend(one.atlases);
+                layout.sprites.extend(one.sprites);
+            }
+            layout
+        }
     };
     if let Some(path) = png {
         crate::atlas::write_atlas_png(&sources, &layout, path)?;

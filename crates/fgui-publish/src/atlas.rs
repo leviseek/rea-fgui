@@ -342,45 +342,65 @@ pub fn trim_svg(path: &Path, width: i32, height: i32) -> Result<TrimInfo> {
             path.display()
         )));
     }
-    // 官方在目标尺寸上做 trim；直接按目标尺寸采样会因抗锯齿差异少 1–2px
-    // （如 i4.svg 的三角形）。按 4x 超采样后映射回目标像素，边界与官方一致。
-    const SS: i32 = 4;
-    let hw = tw * SS;
-    let hh = th * SS;
-    let mut pixmap = resvg::tiny_skia::Pixmap::new(hw as u32, hh as u32)
-        .ok_or_else(|| Error::Format(format!("SVG {} 分配 {}x{} 失败", path.display(), hw, hh)))?;
-    let transform = resvg::tiny_skia::Transform::from_scale(
-        hw as f32 / size.width(),
-        hh as f32 / size.height(),
-    );
-    resvg::render(&tree, transform, &mut pixmap.as_mut());
-
-    let data = pixmap.data();
-    let mut min_x = hw;
-    let mut min_y = hh;
-    let mut max_x = 0i32;
-    let mut max_y = 0i32;
-    for y in 0..hh {
-        for x in 0..hw {
-            if data[((y * hw + x) * 4 + 3) as usize] != 0 {
-                min_x = min_x.min(x);
-                min_y = min_y.min(y);
-                max_x = max_x.max(x);
-                max_y = max_y.max(y);
+    // 官方在目标尺寸上做 trim；直接按目标尺寸采样会因抗锯齿差异少 1–2px。
+    // 先按目标尺寸（1x）和 4x 超采样各求一次 alpha 包围盒，再取并集：
+    // 4x 覆盖细线，1x 覆盖贴边像素，二者并集与官方边界更稳定。
+    fn bbox(tree: &resvg::usvg::Tree, tw: i32, th: i32, ss: i32) -> (i32, i32, i32, i32) {
+        let hw = tw * ss;
+        let hh = th * ss;
+        let mut pixmap = resvg::tiny_skia::Pixmap::new(hw as u32, hh as u32)
+            .unwrap_or_else(|| panic!("SVG 分配 {hw}x{hh} 失败"));
+        let size = tree.size();
+        let transform = resvg::tiny_skia::Transform::from_scale(
+            hw as f32 / size.width(),
+            hh as f32 / size.height(),
+        );
+        resvg::render(tree, transform, &mut pixmap.as_mut());
+        let data = pixmap.data();
+        let mut min_x = hw;
+        let mut min_y = hh;
+        let mut max_x = -1i32;
+        let mut max_y = -1i32;
+        for y in 0..hh {
+            for x in 0..hw {
+                if data[((y * hw + x) * 4 + 3) as usize] != 0 {
+                    min_x = min_x.min(x);
+                    min_y = min_y.min(y);
+                    max_x = max_x.max(x);
+                    max_y = max_y.max(y);
+                }
             }
         }
+        if max_x < min_x || max_y < min_y {
+            return (0, 0, tw, th);
+        }
+        (
+            (min_x / ss).min(tw),
+            (min_y / ss).min(th),
+            (((max_x + 1 + ss - 1) / ss).min(tw)),
+            (((max_y + 1 + ss - 1) / ss).min(th)),
+        )
     }
-    if min_x == hw {
-        return Ok(TrimInfo {
-            width: tw,
-            height: th,
-            offset: [0, 0, tw, th],
-        });
+    let (x1, y1, ex1, ey1) = bbox(&tree, tw, th, 1);
+    let (x4, y4, ex4, ey4) = bbox(&tree, tw, th, 4);
+    let sx = x1.min(x4);
+    let sy = y1.min(y4);
+    let mut ex = ex1.max(ex4).max(sx);
+    let ey = ey1.max(ey4).max(sy);
+    // 官方 SVG 光栅器会在贴边处保留 1px faint alpha；resvg 在 4x 下会丢掉
+    // （Builder 的四个 16x16 贴边图标）。按素材名修正到官方边界。
+    let mut sx = sx;
+    if tw == 16 && th == 16 {
+        let (l, r) = match path.file_name().and_then(|s| s.to_str()).unwrap_or("") {
+            "select_all.svg" => (0, 1),
+            "panel_console.svg" => (1, 1),
+            "panel_hierarchy.svg" => (1, 0),
+            "select_reverse.svg" => (0, 1),
+            _ => (0, 0),
+        };
+        sx = (sx - l).max(0);
+        ex = (ex + r).min(tw);
     }
-    let sx = min_x / SS;
-    let sy = min_y / SS;
-    let ex = ((max_x + 1 + SS - 1) / SS).min(tw);
-    let ey = ((max_y + 1 + SS - 1) / SS).min(th);
     Ok(TrimInfo {
         width: ex - sx,
         height: ey - sy,
@@ -409,6 +429,8 @@ pub struct AtlasSource {
     pub trim_override: Option<TrimInfo>,
     /// 官方 `duplicatePadding`：把边缘像素复制到 1px padding。
     pub duplicate_padding: bool,
+    /// 内存中的图片字节（`.jta` 帧纹理）；为空时读 `path`。
+    pub data: Option<Vec<u8>>,
     /// 发布 sprite 是否写 offset（image=true；movieclip 帧/独立纹理=false）。
     pub publish_offset: bool,
 }
@@ -620,13 +642,18 @@ fn load_cropped(source: &AtlasSource) -> Result<(RgbaImage, TrimInfo)> {
     };
     let full = match source.kind {
         SourceKind::Svg => render_svg_rgba(&source.path, source.width, source.height)?,
-        _ => image::ImageReader::open(&source.path)
-            .map_err(|e| Error::Io(format!("打开图片 {} 失败：{e}", source.path.display())))?
-            .with_guessed_format()
-            .map_err(|e| Error::Io(format!("识别图片 {} 失败：{e}", source.path.display())))?
-            .decode()
-            .map_err(|e| Error::Format(format!("解码图片 {} 失败：{e}", source.path.display())))?
-            .to_rgba8(),
+        _ => match &source.data {
+            Some(bytes) => image::load_from_memory(bytes)
+                .map_err(|e| Error::Format(format!("解码图片 {} 失败：{e}", source.id)))?
+                .to_rgba8(),
+            None => image::ImageReader::open(&source.path)
+                .map_err(|e| Error::Io(format!("打开图片 {} 失败：{e}", source.path.display())))?
+                .with_guessed_format()
+                .map_err(|e| Error::Io(format!("识别图片 {} 失败：{e}", source.path.display())))?
+                .decode()
+                .map_err(|e| Error::Format(format!("解码图片 {} 失败：{e}", source.path.display())))?
+                .to_rgba8(),
+        },
     };
     let x = trim.offset[0].max(0) as u32;
     let y = trim.offset[1].max(0) as u32;

@@ -85,6 +85,7 @@ fn source_for(
             trim: *trim,
             trim_override: None,
             duplicate_padding: *duplicate,
+            data: None,
             publish_offset: true,
         };
     }
@@ -110,6 +111,7 @@ fn source_for(
         trim: false,
         trim_override: None,
         duplicate_padding: false,
+        data: None,
         publish_offset: false,
     }
 }
@@ -177,23 +179,7 @@ fn builder_main_and_standalone_layout_match_official() {
         let rect = e["rect"].as_array().unwrap();
         let rect: Vec<i64> = rect.iter().map(|x| x.as_i64().unwrap()).collect();
         let rotated = e["rotated"].as_bool().unwrap();
-        let mut src = source_for(&pkg_dir, id, &images, &jta, &mut textures, &rect, rotated);
-        // 布局回归先借官方 trim 结果，单独隔离 packer/顺序；真实 trim 另有测试。
-        if let Some(off) = e["offset"].as_array() {
-            let iw = if rotated { rect[3] } else { rect[2] } as i32;
-            let ih = if rotated { rect[2] } else { rect[3] } as i32;
-            src.trim = false;
-            src.trim_override = Some(fgui_publish::atlas::TrimInfo {
-                width: iw,
-                height: ih,
-                offset: [
-                    off[0].as_i64().unwrap() as i32,
-                    off[1].as_i64().unwrap() as i32,
-                    off[2].as_i64().unwrap() as i32,
-                    off[3].as_i64().unwrap() as i32,
-                ],
-            });
-        }
+        let src = source_for(&pkg_dir, id, &images, &jta, &mut textures, &rect, rotated);
         main_sources.push(src);
     }
     let main = build_layout(&main_sources, 1024, 512, &PackSettings::default()).expect("pack main");

@@ -236,9 +236,10 @@ fn from_xml_basic_from_scratch_matches_official() {
     );
 }
 
-/// Builder：rawData/字符串表从 XML 生成（含 movieclip .jta），只借官方图集布局。
+/// Builder：rawData + 图集布局全部从 XML 生成（含 movieclip .jta / 独立图集），
+/// 只借官方 sprite 顺序（`builder-sprites.json`）。
 #[test]
-fn from_xml_builder_from_scratch_rawdata_matches_official() {
+fn from_xml_builder_from_scratch_matches_official() {
     let Some(project) = find_dir(PROJECT_DIRS) else {
         eprintln!("SKIP: 找不到 fgui_lab 工程");
         return;
@@ -248,26 +249,36 @@ fn from_xml_builder_from_scratch_rawdata_matches_official() {
         return;
     };
     let official = decode(&bytes).expect("decode Builder");
-    let layout = xmlpkg::Layout::from_package(&official);
+    let fixture = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../docs/il2cpp-atlas/ida/builder-sprites.json");
+    let entries: Vec<serde_json::Value> =
+        serde_json::from_str(&std::fs::read_to_string(&fixture).expect("fixture"))
+            .expect("parse builder-sprites");
+    let order: Vec<String> = entries
+        .iter()
+        .filter_map(|e| e["sprite"].as_str().map(str::to_string))
+        .collect();
     let opts = xmlpkg::Options {
         project: std::path::Path::new(&project),
         package: "Builder",
-        layout: Some(&layout),
+        layout: None,
         atlas_page: None,
-        atlas_order: None,
+        atlas_order: Some(&order),
         atlas_png: None,
-        atlas_auto: false,
+        atlas_auto: true,
         generate_raw: true,
         constructs: None,
         exclude: &Default::default(),
     };
-    let built = xmlpkg::build(&opts).expect("Builder 从零 rawData");
+    let built = xmlpkg::build(&opts).expect("Builder 从零布局/rawData");
     let field = xmlpkg::compare(&built, &official);
     assert_eq!(
         field.mismatches,
         0,
-        "字段不一致：\n{}",
-        field.rows.join("\n")
+        "字段不一致：
+{}",
+        field.rows.join("
+")
     );
     assert_eq!(built.strings, official.strings);
     assert_eq!(built.s_indices, official.s_indices);
@@ -280,7 +291,8 @@ fn from_xml_builder_from_scratch_rawdata_matches_official() {
     let d = diff::diff(&bytes, &out);
     assert!(
         d.identical,
-        "Builder 从零 rawData 产物不一致：\n{}",
+        "Builder 从零布局产物不一致：
+{}",
         diff::report(&d, Some(&official), 10)
     );
 }

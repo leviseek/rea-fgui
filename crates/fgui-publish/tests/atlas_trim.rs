@@ -85,6 +85,7 @@ fn basic_trim_and_layout_match_official() {
             trim: *trim,
             trim_override,
             duplicate_padding: *duplicate,
+            data: None,
             publish_offset: true,
         });
     }

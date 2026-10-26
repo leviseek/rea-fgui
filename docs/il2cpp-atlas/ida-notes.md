@@ -124,8 +124,9 @@ trimmed 尺寸），当前 **87/87**；详见 §4。
   要与官方完全一致仍需复刻官方 fast 排序的 tie 行为。
 - `--from-scratch` 已从 XML 生成 component/movieclip rawData + 包字符串表 +
   `s_indices`；movieclip `.jta` 按官方 `_encodeMovieClipFrames` 生成。Basic 与
-  Builder 的 rawData/字符串表均与官方逐项一致，**不再借 baseline 的 rawData/字符串**；
-  当前 baseline 只剩「Builder 图集布局 / sprite 顺序」这两个可选/待补用途。
+  Builder 的 rawData/字符串表/图集布局均与官方逐项一致，**不再借 baseline 的
+  rawData/字符串/布局**；当前 baseline 只剩可选的第 367 项 sprite 顺序用途（测试用
+  `builder-sprites.json` 提供顺序，sprite 顺序本身仍待复刻官方 fast 排序）。
 
 ## 5. 已排除的假设
 

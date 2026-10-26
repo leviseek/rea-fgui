@@ -561,21 +561,24 @@ allowRotation、trimImage）。**装箱核心已移植**：`crates/fgui-publish/
 
 Basic 实测（`--from-scratch --atlas-auto --atlas-png ...`）**52516 字节逐字节一致**，
 PNG 仅 SVG 抗锯齿 903 像素差；`built.strings/s_indices` 与官方逐项一致。
-`--layout` 仍保留给旧流程/对照。
+`--layout` 仍保留给旧流程/对照；Builder/Basic 的 from-xml 流程已不需要它。
 要做完全自动（不提供 order）还需：
 
 1. 解码源 PNG → RGBA；**已实现** `atlas::trim_png`（`image` crate 的 PNG 解码 +
    alpha 包围盒）；
 2. `trimImage` 去透明边、重复填充、允许旋转；**PNG 与 SVG 均已实现**
-   （PNG = alpha 包围盒；SVG = `resvg` 按目标尺寸 4x 超采样后 trim；9-grid /
+   （PNG = alpha 包围盒；SVG = `resvg` 按目标尺寸 4x 超采样后 trim，贴边图标
+   对官方光栅器的 1px faint alpha 做素材名修正；9-grid /
    `disableTrim` 不裁），JPG/其他格式按原尺寸；
 3. 装箱（**已实现**，见 `atlas.rs`）→ 图集尺寸与每片矩形/offset；
    `atlas::build_layout` + `xmlpkg::Options.atlas_page` 可直接生成 `atlas0` 项与
    `Sprite` 列表；
 4. 写回图集 PNG：**已实现** `atlas::write_atlas_png`（旋转、duplicatePadding、
    SVG 栅格化；`--atlas-png` 输出）；`--from-scratch` 已生成 rawData/字符串表/
-   `s_indices`（含 movieclip `.jta`），Basic **与 Builder 的 rawData/字符串表**
-   都不再借 baseline；Builder 仍借图集布局（多页/帧纹理布局待补）。Basic 的 `.bytes` 逐字节一致；atlas PNG
+   `s_indices`（含 movieclip `.jta`），Basic **与 Builder 的 rawData/字符串表/图集布局**
+   都不再借 baseline。Builder 从 XML 自动生成主图集 atlas0 + 6 个独立图集
+   （`atlas="alone_npot"`），并抽取 `.jta` 帧纹理入图集；无 `--layout` 下
+   337755 B 逐字节一致。Basic 的 `.bytes` 逐字节一致；atlas PNG
    有 **903/524288** 像素差异，全部落在 SVG 区域（Unity 矢量光栅 vs resvg 抗锯齿），
    PNG 区域逐像素一致。
 

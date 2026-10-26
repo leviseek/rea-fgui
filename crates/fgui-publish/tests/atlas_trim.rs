@@ -1,8 +1,8 @@
-//! PNG trim + 布局生成的回归：官方 Basic 的 87 张图（PNG/SVG）逐项。
+//! PNG/SVG trim + 布局生成的回归：官方 Basic 的 87 张图逐项。
 //!
 //! 依赖工程资源目录；找不到时跳过（和 roundtrip 测试同样的约定）。
 
-use fgui_publish::atlas::{build_layout, AtlasSource, PackSettings, SourceKind, TrimInfo};
+use fgui_publish::atlas::{build_layout, AtlasSource, PackSettings, SourceKind};
 use std::path::{Path, PathBuf};
 
 const ASSET_DIRS: &[&str] = &[
@@ -15,7 +15,7 @@ fn image_path(pkg_dir: &Path, path: &str, name: &str) -> PathBuf {
 }
 
 #[test]
-fn basic_png_trim_and_layout_match_official() {
+fn basic_trim_and_layout_match_official() {
     let Some(pkg_dir) = ASSET_DIRS
         .iter()
         .map(PathBuf::from)
@@ -61,27 +61,12 @@ fn basic_png_trim_and_layout_match_official() {
         let id = e["sprite"].as_str().expect("sprite id");
         let (name, path, w, h, trim) = images.get(id).unwrap_or_else(|| panic!("no image {id}"));
         let ext = name.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
-        let kind = if ext == "png" {
-            SourceKind::Png
-        } else {
-            SourceKind::Other
+        let kind = match ext.as_str() {
+            "png" => SourceKind::Png,
+            "svg" => SourceKind::Svg,
+            _ => SourceKind::Other,
         };
-        let trim_override = if kind == SourceKind::Png {
-            None
-        } else {
-            let t = e["trimmed"].as_array().expect("trimmed");
-            let o = e["offset"].as_array().expect("offset");
-            Some(TrimInfo {
-                width: t[0].as_i64().unwrap() as i32,
-                height: t[1].as_i64().unwrap() as i32,
-                offset: [
-                    o[0].as_i64().unwrap() as i32,
-                    o[1].as_i64().unwrap() as i32,
-                    o[2].as_i64().unwrap() as i32,
-                    o[3].as_i64().unwrap() as i32,
-                ],
-            })
-        };
+        let trim_override = None;
         sources.push(AtlasSource {
             id: id.to_string(),
             path: image_path(&pkg_dir, path, name),

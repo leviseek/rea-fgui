@@ -56,5 +56,5 @@ Basic 的 87 个 sprite 对照：目前探针（`scripts/maxrects_probe.py`）�
   三个原因：输入顺序、trimmed 尺寸、内部 bin 高度（1024x512 而非 1022x510）。
 - 证据与入口：`docs/il2cpp-atlas/ida-notes.md` §4、`scripts/maxrects_probe2.py`、
   `docs/il2cpp-atlas/ida/basic-sprites.json`、`crates/fgui-publish/src/atlas.rs`
-  （`pack_page` / `trim_png` / `build_layout`；`--test atlas` 与 `--test atlas_trim`
-  均 87/87）。
+  （`pack_page` / `trim_png` / `trim_svg` / `build_layout`；`--test atlas` 与
+  `--test atlas_trim` 均 87/87）。

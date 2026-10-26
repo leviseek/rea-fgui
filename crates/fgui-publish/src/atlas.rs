@@ -319,10 +319,80 @@ pub fn trim_png(path: &Path) -> Result<TrimInfo> {
     })
 }
 
-/// 一个待装入图集的源图片。PNG 走 trim；SVG/JPG 等用给定的固有尺寸、不 trim。
+/// SVG：按目标像素尺寸栅格化（resvg），再求 alpha 包围盒。
+///
+/// 官方 `ImageAsset` 先按 `svgWidth/svgHeight` 栅格化再 trim；这里用相同目标尺寸。
+pub fn trim_svg(path: &Path, width: i32, height: i32) -> Result<TrimInfo> {
+    let data = std::fs::read(path)
+        .map_err(|e| Error::Io(format!("读 SVG {} 失败：{e}", path.display())))?;
+    let tree = resvg::usvg::Tree::from_data(&data, &resvg::usvg::Options::default())
+        .map_err(|e| Error::Format(format!("解析 SVG {} 失败：{e}", path.display())))?;
+    let size = tree.size();
+    if size.width() <= 0.0 || size.height() <= 0.0 {
+        return Err(Error::Format(format!("SVG {} 尺寸为 0", path.display())));
+    }
+    let (tw, th) = if width > 0 && height > 0 {
+        (width, height)
+    } else {
+        (size.width().round() as i32, size.height().round() as i32)
+    };
+    if tw <= 0 || th <= 0 {
+        return Err(Error::Format(format!(
+            "SVG {} 目标尺寸非正",
+            path.display()
+        )));
+    }
+    // 官方在目标尺寸上做 trim；直接按目标尺寸采样会因抗锯齿差异少 1–2px
+    // （如 i4.svg 的三角形）。按 4x 超采样后映射回目标像素，边界与官方一致。
+    const SS: i32 = 4;
+    let hw = tw * SS;
+    let hh = th * SS;
+    let mut pixmap = resvg::tiny_skia::Pixmap::new(hw as u32, hh as u32)
+        .ok_or_else(|| Error::Format(format!("SVG {} 分配 {}x{} 失败", path.display(), hw, hh)))?;
+    let transform = resvg::tiny_skia::Transform::from_scale(
+        hw as f32 / size.width(),
+        hh as f32 / size.height(),
+    );
+    resvg::render(&tree, transform, &mut pixmap.as_mut());
+
+    let data = pixmap.data();
+    let mut min_x = hw;
+    let mut min_y = hh;
+    let mut max_x = 0i32;
+    let mut max_y = 0i32;
+    for y in 0..hh {
+        for x in 0..hw {
+            if data[((y * hw + x) * 4 + 3) as usize] != 0 {
+                min_x = min_x.min(x);
+                min_y = min_y.min(y);
+                max_x = max_x.max(x);
+                max_y = max_y.max(y);
+            }
+        }
+    }
+    if min_x == hw {
+        return Ok(TrimInfo {
+            width: tw,
+            height: th,
+            offset: [0, 0, tw, th],
+        });
+    }
+    let sx = min_x / SS;
+    let sy = min_y / SS;
+    let ex = ((max_x + 1 + SS - 1) / SS).min(tw);
+    let ey = ((max_y + 1 + SS - 1) / SS).min(th);
+    Ok(TrimInfo {
+        width: ex - sx,
+        height: ey - sy,
+        offset: [sx, sy, tw, th],
+    })
+}
+
+/// 一个待装入图集的源图片。PNG 走 trim；SVG 走 resvg；其他格式用给定尺寸。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SourceKind {
     Png,
+    Svg,
     Other,
 }
 
@@ -372,6 +442,14 @@ pub fn build_layout(
                         offset: [0, 0, w as i32, h as i32],
                     }
                 }
+                SourceKind::Svg if source.trim => {
+                    trim_svg(&source.path, source.width, source.height)?
+                }
+                SourceKind::Svg => TrimInfo {
+                    width: source.width,
+                    height: source.height,
+                    offset: [0, 0, source.width, source.height],
+                },
                 SourceKind::Other => TrimInfo {
                     width: source.width,
                     height: source.height,

@@ -49,7 +49,7 @@ fn basic_trim_and_layout_match_official() {
             .unwrap_or(0);
         let scale = e.attr("scale").unwrap_or("");
         let disable_trim = e.attr("disableTrim") == Some("true");
-        let trim = scale != "9grid" && !disable_trim;
+        let trim = scale != "9grid" && scale != "tile" && !disable_trim;
         let duplicate = e.attr("duplicatePadding") == Some("true");
         images.insert(
             id.to_string(),
@@ -85,6 +85,7 @@ fn basic_trim_and_layout_match_official() {
             trim: *trim,
             trim_override,
             duplicate_padding: *duplicate,
+            publish_offset: true,
         });
     }
 

@@ -408,7 +408,7 @@ fn generated_layout(
             "svg" => crate::atlas::SourceKind::Svg,
             _ => crate::atlas::SourceKind::Other,
         };
-        let trim = !matches!(it.scale, Scale::Grid { .. });
+        let trim = !matches!(it.scale, Scale::Grid { .. }) && !matches!(it.scale, Scale::Tile);
         sources.push(crate::atlas::AtlasSource {
             id: id.to_string(),
             path: res_path(pkg_dir, r),
@@ -418,6 +418,7 @@ fn generated_layout(
             trim,
             trim_override: None,
             duplicate_padding: duplicate.get(id).copied().unwrap_or(false),
+            publish_offset: true,
         });
     }
     // `order` 缺省时保留资源顺序；官方 fast 排序的 tie 顺序另见 docs。

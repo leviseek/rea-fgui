@@ -64,3 +64,9 @@ Basic 的 87 个 sprite 对照：目前探针（`scripts/maxrects_probe.py`）�
 - **from-scratch**：`--from-scratch` 从 XML 生成 component/movieclip rawData +
   字符串表 + `s_indices`；Basic 52516 B 逐字节一致，Builder 337755 B 在借布局时
   也逐字节一致。baseline 的 rawData/字符串两条腿已去掉。
+
+- **Builder 布局**：`builder-sprites.json` 记录官方 367 个 sprite（atlas0 361 +
+  6 个 `atlas="alone_npot"` 独立图集）。`tests/builder_layout.rs` 用官方 trim/顺序
+  验证 packer：atlas0 1024x512 逐项 rect/rotated/offset 一致，独立图集
+  `atlas_<itemid>`/尺寸/offset=None 一致；真实 SVG trim 仍有 1px 级差异。
+  movieclip 帧纹理来自 `.jta`，测试临时落盘后作为 `SourceKind::Other` 入主图集。

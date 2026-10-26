@@ -409,6 +409,8 @@ pub struct AtlasSource {
     pub trim_override: Option<TrimInfo>,
     /// 官方 `duplicatePadding`：把边缘像素复制到 1px padding。
     pub duplicate_padding: bool,
+    /// 发布 sprite 是否写 offset（image=true；movieclip 帧/独立纹理=false）。
+    pub publish_offset: bool,
 }
 
 /// 生成好的图集布局：一个 `atlas0` 项 + 所有切片。
@@ -466,7 +468,7 @@ fn prepare_sources(sources: &[AtlasSource]) -> Result<(Vec<AtlasInput>, Vec<[i32
     Ok((inputs, offsets))
 }
 
-fn layout_from_page(page: &Page, offsets: &[[i32; 4]]) -> AtlasLayout {
+fn layout_from_page(page: &Page, sources: &[AtlasSource], offsets: &[[i32; 4]]) -> AtlasLayout {
     let sprites = page
         .placements
         .iter()
@@ -475,7 +477,11 @@ fn layout_from_page(page: &Page, offsets: &[[i32; 4]]) -> AtlasLayout {
             atlas_id: Some("atlas0".to_string()),
             rect: p.rect,
             rotated: p.rotated,
-            offset: Some(offsets[p.index]),
+            offset: if sources[p.index].publish_offset {
+                Some(offsets[p.index])
+            } else {
+                None
+            },
         })
         .collect();
 
@@ -501,7 +507,7 @@ pub fn build_layout(
 ) -> Result<AtlasLayout> {
     let (inputs, offsets) = prepare_sources(sources)?;
     let page = pack_page(&inputs, width, height, settings)?;
-    Ok(layout_from_page(&page, &offsets))
+    Ok(layout_from_page(&page, sources, &offsets))
 }
 
 /// 官方 2^5..max 的幂次页尺寸搜索：取面积最小、同面积优先宽>=高。
@@ -541,7 +547,7 @@ pub fn build_layout_best(
 ) -> Result<AtlasLayout> {
     let (inputs, offsets) = prepare_sources(sources)?;
     let page = pack_best_page(&inputs, max_width, max_height, settings)?;
-    Ok(layout_from_page(&page, &offsets))
+    Ok(layout_from_page(&page, sources, &offsets))
 }
 
 // ---------------------------------------------------------------------------
@@ -688,6 +694,24 @@ pub fn write_atlas_png(sources: &[AtlasSource], layout: &AtlasLayout, path: &Pat
     canvas
         .save(path)
         .map_err(|e| Error::Io(format!("写 PNG {} 失败：{e}", path.display())))
+}
+
+/// 主图集 + 若干独立纹理集的合并布局。主图集始终命名为 `atlas0`，
+/// 独立图集依次追加（官方 Builder 的 atlas 顺序即主图集在前、独立图集按资源顺序）。
+pub fn build_layout_with_standalones(
+    main_sources: &[AtlasSource],
+    width: i32,
+    height: i32,
+    settings: &PackSettings,
+    standalone: &[(String, i32, i32)],
+) -> Result<AtlasLayout> {
+    let mut layout = build_layout(main_sources, width, height, settings)?;
+    for (id, w, h) in standalone {
+        let one = standalone_layout(id, *w, *h);
+        layout.atlases.extend(one.atlases);
+        layout.sprites.extend(one.sprites);
+    }
+    Ok(layout)
 }
 
 /// 独立纹理集（官方 `atlas="alone_npot"`）：一图一 atlas，尺寸 = 原图尺寸，

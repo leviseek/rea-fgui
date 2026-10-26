@@ -689,3 +689,26 @@ pub fn write_atlas_png(sources: &[AtlasSource], layout: &AtlasLayout, path: &Pat
         .save(path)
         .map_err(|e| Error::Io(format!("写 PNG {} 失败：{e}", path.display())))
 }
+
+/// 独立纹理集（官方 `atlas="alone_npot"`）：一图一 atlas，尺寸 = 原图尺寸，
+/// sprite rect 从 (0,0) 开始且 `offset=None`。
+pub fn standalone_layout(id: &str, width: i32, height: i32) -> AtlasLayout {
+    let atlas_id = format!("atlas_{id}");
+    let mut atlas = Item::new(4);
+    atlas.id = Some(atlas_id.clone());
+    atlas.file = Some(format!("{atlas_id}.png"));
+    atlas.exported = false;
+    atlas.width = width;
+    atlas.height = height;
+    let sprite = Sprite {
+        sprite_id: Some(id.to_string()),
+        atlas_id: Some(atlas_id),
+        rect: [0, 0, width, height],
+        rotated: false,
+        offset: None,
+    };
+    AtlasLayout {
+        atlases: vec![atlas],
+        sprites: vec![sprite],
+    }
+}

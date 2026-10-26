@@ -142,3 +142,25 @@ fn basic_trim_and_layout_match_official() {
     }
     eprintln!("Basic trim+layout 87/87: {} sources", sources.len());
 }
+
+#[test]
+fn standalone_atlas_matches_official_shape() {
+    use fgui_publish::atlas::standalone_layout;
+    let layout = standalone_layout("kpzgiua3", 512, 512);
+    assert_eq!(layout.atlases.len(), 1);
+    assert_eq!(layout.atlases[0].id.as_deref(), Some("atlas_kpzgiua3"));
+    assert_eq!(
+        layout.atlases[0].file.as_deref(),
+        Some("atlas_kpzgiua3.png")
+    );
+    assert_eq!(
+        (layout.atlases[0].width, layout.atlases[0].height),
+        (512, 512)
+    );
+    let sp = &layout.sprites[0];
+    assert_eq!(sp.sprite_id.as_deref(), Some("kpzgiua3"));
+    assert_eq!(sp.atlas_id.as_deref(), Some("atlas_kpzgiua3"));
+    assert_eq!(sp.rect, [0, 0, 512, 512]);
+    assert_eq!(sp.offset, None);
+    assert!(!sp.rotated);
+}

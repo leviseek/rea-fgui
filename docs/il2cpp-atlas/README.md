@@ -1,0 +1,40 @@
+# 官方图集装箱（`FairyEditor.BinPack.MaxRectsPacker`）逆向记录
+
+本目录保存 2026-10-26 从 `C:\dev\FairyGUI-Editor\GameAssembly.dll`
+（sha256 `310d4cdb…`，IL2CPP x86-64）反编译出的装箱相关伪代码（Ghidra 12.1.4 / REA）。
+**只做静态分析留证，不搬运原代码**；伪代码仅供对照实现。
+
+## 已还原的算法
+
+| 文件 | 函数 / 地址 | 作用 |
+| --- | --- | --- |
+| `pack.c` | `0x1803a8020` | 装箱入口：先按 padding **膨胀 sprite**（w/h + pad），再进入页/候选循环 |
+| `pack_at_size.c` | `0x1803a71b0` | 在给定页尺寸上放一个 sprite：遍历候选页/自由矩形，按 `+0x20` 页分数选优 |
+| `candidate_score.c` | `0x1803aa3a0` | 单页候选评估：对每个 free rect 调 `contact_score` 取最大（或最小底边 `y+h`），选中后提交 |
+| `contact_score.c` | `0x1803a8c30` | **接触边评分**：贴页边（左右加高度、上下加宽度）+ 与已放矩形水平/垂直贴边的重叠长度 |
+| `split_free.c` | `0x1803aa730` | 用 placed rect 切分 free rect：top/bottom/left/right 最多 4 块，原块移除 |
+| `prune_free.c` | `0x1803aa1b0` | 两两比较删除被包含的 free rect（并去重） |
+| `commit_place.c` | `0x1803aa050` | 提交：对每个 free rect 切分、剪枝，最后把 placed rect 追加到页的 placed 列表 |
+| `binary_search_next.c` | `0x1803a3930` | 标准二分推进（lo/hi/mid），供页/尺寸候选搜索使用 |
+
+## 已确定的模型
+
+- 页尺寸 2 的幂；**sprite 膨胀 pad=2**（`w+2,h+2`），落点 `+1` →
+  1px 页边距 + sprite 之间 2px 间距；
+- 装箱用「free rect 四片切分 + 剪枝」，free rect 之间允许部分重叠（经典 MaxRects 的极大矩形语义）；
+- 放置评分 = contact 边分（`contact_score.c`），另一分支为最小底边 `y+h`，由标志位选择；
+- 页选择用 `pack_at_size.c` 的 `+0x20` float 分数。
+
+## 尚未对齐的部分（下一步）
+
+Basic 的 87 个 sprite 对照：目前探针（`scripts/maxrects_probe.py`）在 contact 评分 + 四片切分下只命中 **前 3 个**；
+第 4 个官方选底部 `(1,385)`，而 contact 分数指向右侧 `(697,1)`。
+
+说明还差一层 **候选控制流**：
+
+1. `PackAtSize` 里 `param_1+0x28`（free rect 列表）的**初始化/排序**方式；
+2. `BinarySearch` 的数组与搜索键（页尺寸方案？free rect 顺序？）；
+3. `pack_at_size.c` 中 `+0x20` 页分数的具体公式（利用率/浪费面积）。
+
+建议下一步：在 `docs/il2cpp-atlas/pack.c` 后半段定位 free rect 列表的构造，
+把 `PackAtSize` 的循环逐行对照实现，再用 `scripts/maxrects_probe.py` 对 87 个 sprite 做逐项断言。

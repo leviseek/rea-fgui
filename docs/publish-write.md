@@ -513,6 +513,13 @@ block7 滚动面板（仅 overflow==2）
 > 的 `List.Sort` 委托上继续确认。
 
 >
+> **装箱用 BinarySearch（汇编实证）**：`Pack`（0x1803a8020）的 CALL 序列里没有直接调用
+> `CompareNodeRect*`，而是调用 `FairyEditor.BinPack.BinarySearch`（ctor 0x1803a3a70、
+> `Next` 0x1803a3930）与 `PackAtSize`（0x1803a71b0）。也就是说排布是**在有序节点数组上做
+> 二分查找**，比较函数用于维持该有序数组；下一步要看 `BinarySearch.Next/GetCurrent` 与
+> 数组的排序键（max side / width / page 字段），而不是找 List.Sort 委托。
+
+>
 > **实例 controller 解析已落地（同日）**：`resolve_instance_controllers` 扫 `assets/*/package.xml`
 > 建包 id→目录映射，按子元素 `fileName` 读子组件 XML 的 `<controller>` 顺序，把实例 controller
 > 索引写成 `#N`（writer 直接用）；ComboBox 实例补 `selectionController`（引用**父组件**控制器，

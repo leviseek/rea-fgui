@@ -581,7 +581,9 @@ PNG 仅 SVG 抗锯齿 903 像素差；`built.strings/s_indices` 与官方逐项�
    （`atlas="alone_npot"`），并抽取 `.jta` 帧纹理入图集；无 `--layout` 下
    337755 B 逐字节一致。Basic 的 `.bytes` 逐字节一致；atlas PNG
    有 **903/524288** 像素差异，全部落在 SVG 区域（Unity 矢量光栅 vs resvg 抗锯齿），
-   PNG 区域逐像素一致。
+   PNG 区域逐像素一致。已试 1x/2x/4x/8x/16x + Nearest/Triangle/CatmullRom/Gaussian/
+   Lanczos，1x 现渲染最优；官方是 Unity 矢量光栅器，SVG 边缘 faint alpha/覆盖值
+   无法用 resvg 直接逐像素复刻。
 
 Basic 回归：`cargo test -p fgui-publish --test atlas_trim`（PNG + SVG trim + PNG 合成）
 与 `--test atlas` 均为 **87/87**。

@@ -236,8 +236,8 @@ fn from_xml_basic_from_scratch_matches_official() {
     );
 }
 
-/// Builder：rawData + 图集布局全部从 XML 生成（含 movieclip .jta / 独立图集），
-/// 只借官方 sprite 顺序（`builder-sprites.json`）。
+/// Builder：rawData + 图集布局 + sprite 顺序全部从 XML 生成
+/// （含 movieclip .jta / 独立图集 / 官方 .NET fast 排序）。
 #[test]
 fn from_xml_builder_from_scratch_matches_official() {
     let Some(project) = find_dir(PROJECT_DIRS) else {
@@ -249,15 +249,6 @@ fn from_xml_builder_from_scratch_matches_official() {
         return;
     };
     let official = decode(&bytes).expect("decode Builder");
-    let fixture = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../docs/il2cpp-atlas/ida/builder-sprites.json");
-    let entries: Vec<serde_json::Value> =
-        serde_json::from_str(&std::fs::read_to_string(&fixture).expect("fixture"))
-            .expect("parse builder-sprites");
-    let order: Vec<String> = entries
-        .iter()
-        .filter_map(|e| e["sprite"].as_str().map(str::to_string))
-        .collect();
     let opts = xmlpkg::Options {
         project: std::path::Path::new(&project),
         package: "Builder",

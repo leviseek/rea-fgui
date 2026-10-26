@@ -235,3 +235,52 @@ fn from_xml_basic_from_scratch_matches_official() {
         diff::report(&d, Some(&official), 10)
     );
 }
+
+/// Builder：rawData/字符串表从 XML 生成（含 movieclip .jta），只借官方图集布局。
+#[test]
+fn from_xml_builder_from_scratch_rawdata_matches_official() {
+    let Some(project) = find_dir(PROJECT_DIRS) else {
+        eprintln!("SKIP: 找不到 fgui_lab 工程");
+        return;
+    };
+    let Some(bytes) = find(BASELINE_DIRS, "Builder_fui.bytes") else {
+        eprintln!("SKIP: 找不到 Builder_fui.bytes 基线");
+        return;
+    };
+    let official = decode(&bytes).expect("decode Builder");
+    let layout = xmlpkg::Layout::from_package(&official);
+    let opts = xmlpkg::Options {
+        project: std::path::Path::new(&project),
+        package: "Builder",
+        layout: Some(&layout),
+        atlas_page: None,
+        atlas_order: None,
+        atlas_png: None,
+        atlas_auto: false,
+        generate_raw: true,
+        constructs: None,
+        exclude: &Default::default(),
+    };
+    let built = xmlpkg::build(&opts).expect("Builder 从零 rawData");
+    let field = xmlpkg::compare(&built, &official);
+    assert_eq!(
+        field.mismatches,
+        0,
+        "字段不一致：\n{}",
+        field.rows.join("\n")
+    );
+    assert_eq!(built.strings, official.strings);
+    assert_eq!(built.s_indices, official.s_indices);
+    for (a, b) in built.items.iter().zip(official.items.iter()) {
+        if a.type_id == 1 {
+            assert_eq!(a.raw_data, b.raw_data, "movieclip rawData");
+        }
+    }
+    let out = encode_preserving(&built).expect("编码 Builder");
+    let d = diff::diff(&bytes, &out);
+    assert!(
+        d.identical,
+        "Builder 从零 rawData 产物不一致：\n{}",
+        diff::report(&d, Some(&official), 10)
+    );
+}

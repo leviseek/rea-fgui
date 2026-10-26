@@ -61,5 +61,6 @@ Basic 的 87 个 sprite 对照：目前探针（`scripts/maxrects_probe.py`）�
 - **from-xml 去 --layout**：`--atlas-auto --atlas-png <path>` 自动搜索页尺寸并写
   图集 PNG；Basic 52516 字节逐字节一致，PNG 仅 SVG 抗锯齿 903/524288 像素差。
   有 baseline 时 order 取 baseline 的 sprite 顺序；无 baseline 用资源顺序。
-- **from-scratch**：`--from-scratch` 从 XML 生成 rawData + 字符串表 + `s_indices`，
-  Basic 52516 字节逐字节一致，baseline 只剩可选的 sprite 顺序用途。
+- **from-scratch**：`--from-scratch` 从 XML 生成 component/movieclip rawData +
+  字符串表 + `s_indices`；Basic 52516 B 逐字节一致，Builder 337755 B 在借布局时
+  也逐字节一致。baseline 的 rawData/字符串两条腿已去掉。

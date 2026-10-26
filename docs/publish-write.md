@@ -555,8 +555,9 @@ allowRotation、trimImage）。**装箱核心已移植**：`crates/fgui-publish/
 - `--atlas-page WxH`：固定页；
 - `--atlas-order <json>`：显式 sprite 顺序；
 - `--atlas-png <path>`：写图集 PNG；
-- `--from-scratch`：从 XML 生成 component rawData + 字符串表 + `s_indices`，
-  不再需要 baseline 的 rawData/字符串。
+- `--from-scratch`：从 XML 生成 component/movieclip rawData + 字符串表 +
+  `s_indices`，不再需要 baseline 的 rawData/字符串。movieclip 的 `.jta` 已按
+  `_encodeMovieClipFrames` 生成。
 
 Basic 实测（`--from-scratch --atlas-auto --atlas-png ...`）**52516 字节逐字节一致**，
 PNG 仅 SVG 抗锯齿 903 像素差；`built.strings/s_indices` 与官方逐项一致。
@@ -573,7 +574,8 @@ PNG 仅 SVG 抗锯齿 903 像素差；`built.strings/s_indices` 与官方逐项�
    `Sprite` 列表；
 4. 写回图集 PNG：**已实现** `atlas::write_atlas_png`（旋转、duplicatePadding、
    SVG 栅格化；`--atlas-png` 输出）；`--from-scratch` 已生成 rawData/字符串表/
-   `s_indices`，Basic 无需 baseline 的构造数据。Basic 的 `.bytes` 逐字节一致；atlas PNG
+   `s_indices`（含 movieclip `.jta`），Basic **与 Builder 的 rawData/字符串表**
+   都不再借 baseline；Builder 仍借图集布局（多页/帧纹理布局待补）。Basic 的 `.bytes` 逐字节一致；atlas PNG
    有 **903/524288** 像素差异，全部落在 SVG 区域（Unity 矢量光栅 vs resvg 抗锯齿），
    PNG 区域逐像素一致。
 

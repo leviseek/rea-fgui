@@ -441,12 +441,106 @@ fn generated_layout(
     })
 }
 
+/// `.jta` → MovieClip rawData 数据（interval/repeat/帧，字符串 spriteId）。
+fn movieclip_data(path: &Path, mc_id: &str) -> Result<crate::rawdata::MovieClipFrameData, Error> {
+    let data =
+        std::fs::read(path).map_err(|e| Error::Io(format!("读 {} 失败：{e}", path.display())))?;
+    let mut c = Be::new(&data);
+    let mark_len = c.u16()? as usize;
+    if c.take(mark_len)? != b"yytou" {
+        return Err(Error::Format(format!("{} 不是 .jta", path.display())));
+    }
+    let version = c.i32()?;
+    if !(100..=102).contains(&version) {
+        return Err(Error::Format(format!(".jta version {version}")));
+    }
+    let mut fps = c.i8()? as i32;
+    if fps < 0 {
+        return Err(Error::Format("负 fps".into()));
+    }
+    if fps == 0 {
+        fps = 24;
+    }
+    c.take(3)?;
+    if version >= 102 {
+        c.take(4)?;
+        c.u16()?;
+        c.u16()?;
+    }
+    let speed = c.u8()?;
+    let repeat = c.u8()?;
+    let swing = c.i8()? == 1;
+    let frame_count = c.i16()?;
+    if frame_count < 0 {
+        return Err(Error::Format("负 frameCount".into()));
+    }
+    let mut raw = Vec::new();
+    for _ in 0..frame_count {
+        let delay = c.i16()?;
+        let x = c.i16()? as i32;
+        let y = c.i16()? as i32;
+        let w = c.i16()? as i32;
+        let h = c.i16()? as i32;
+        let tex = c.i16()?;
+        if delay < 0 || w < 0 || h < 0 {
+            return Err(Error::Format("帧字段为负".into()));
+        }
+        raw.push((delay, x, y, w, h, tex));
+    }
+    let tex_count = c.i16()?;
+    if tex_count < 0 {
+        return Err(Error::Format("负 textureCount".into()));
+    }
+    for _ in 0..tex_count {
+        let len = c.i32()?;
+        if len < 0 {
+            return Err(Error::Format("负 texture len".into()));
+        }
+        c.take(len as usize)?;
+    }
+    let mut first_by_tex: HashMap<i16, usize> = HashMap::new();
+    for (i, frame) in raw.iter().enumerate() {
+        if frame.5 >= 0 && !first_by_tex.contains_key(&frame.5) {
+            first_by_tex.insert(frame.5, i);
+        }
+    }
+    let ms = 1000.0 / fps as f64;
+    let interval = (ms * speed.max(1) as f64).trunc() as i32;
+    let repeat_delay = (ms * repeat as f64).trunc() as i32;
+    let mut frames = Vec::with_capacity(raw.len());
+    for (delay, x, y, w, h, tex) in raw {
+        let sprite_id = if tex < 0 {
+            String::new()
+        } else {
+            let first = first_by_tex
+                .get(&tex)
+                .ok_or_else(|| Error::Format(format!("texture {tex} 未被引用")))?;
+            format!("{mc_id}_{first}")
+        };
+        frames.push(crate::rawdata::MovieClipFrame {
+            x,
+            y,
+            width: w,
+            height: h,
+            add_delay: (ms * delay as f64).trunc() as i32,
+            sprite_id,
+        });
+    }
+    Ok(crate::rawdata::MovieClipFrameData {
+        interval,
+        swing,
+        repeat_delay,
+        frames,
+    })
+}
+
 /// 从 XML 生成 component rawData 与包字符串表 / s_indices。
 ///
 /// 顺序与官方写入器一致：包 id/name → deps/branches → items（含 rawData）→
 /// sprites（排序后的 sprite_id）→ atlas items。rawData 内部用同一张 WriteBuffer。
 fn generate_raw_data(
     pkg_dir: &Path,
+    pkg: &fgui_model::Package,
     items: &mut [Item],
     sprites: &[Sprite],
     deps: &[Dependency],
@@ -490,18 +584,29 @@ fn generate_raw_data(
                 it.raw_data = crate::rawdata::encode_component(&def, &mut buf);
             }
             1 => {
-                return Err(Error::Unsupported(format!(
-                    "movieclip rawData 暂未从 XML 生成：{id}"
-                )))
+                let r = pkg
+                    .info
+                    .resources
+                    .iter()
+                    .find(|r| r.id == id)
+                    .ok_or_else(|| Error::Format(format!("找不到 movieclip 资源 {id}")))?;
+                let jta = res_path(pkg_dir, r);
+                let data = movieclip_data(&jta, &id)?;
+                it.raw_data = crate::rawdata::encode_movieclip_frames(&data, &mut buf);
             }
             _ => {}
         }
     }
-    // 表顺序：items（含 atlas）→ sprites；但 s_indices 顺序仍是
-    // items（非 atlas）→ sprites → atlas（与 encode_with 一致）。
+    // 表顺序：resources（含 movieclip rawData 的 frame id）→ atlas items
+    // （每个 atlas 的 id/file 连写）→ sprites（sprite_id / atlas_id）。
+    // s_indices 顺序：items（非 atlas + atlas）→ sprites。
+    let mut atlas_map: std::collections::HashMap<String, u16> = std::collections::HashMap::new();
     let mut atlas_indices = Vec::new();
     for it in items.iter().filter(|it| it.type_id == 4) {
         let idx_id = buf.write_s_idx(it.id.as_deref());
+        if let Some(id) = &it.id {
+            atlas_map.insert(id.clone(), idx_id);
+        }
         let idx_name = buf.write_s_idx(it.name.as_deref());
         let idx_path = buf.write_s_idx(it.path.as_deref());
         let idx_file = buf.write_s_idx(it.file.as_deref());
@@ -518,7 +623,7 @@ fn generate_raw_data(
         atlas_indices.extend(idx_branches);
         atlas_indices.extend(idx_high);
     }
-    // 表顺序：sprite_id 排序；s_indices 顺序：sprites 的原始 placement 顺序。
+
     let mut sprite_ids: Vec<Option<String>> = sprites.iter().map(|s| s.sprite_id.clone()).collect();
     sprite_ids.sort();
     let mut sprite_map: std::collections::HashMap<String, u16> = std::collections::HashMap::new();
@@ -527,15 +632,22 @@ fn generate_raw_data(
         if let Some(s) = id {
             sprite_map.insert(s.clone(), idx);
         }
+        if let Some(sp) = sprites.iter().find(|sp| sp.sprite_id == *id) {
+            buf.write_s_idx(sp.atlas_id.as_deref());
+        }
     }
-    let atlas_idx = buf.write_s_idx(Some("atlas0"));
     let mut sprite_indices = Vec::new();
     for sp in sprites {
-        sprite_indices.push(match &sp.sprite_id {
+        let sp_idx = match &sp.sprite_id {
             Some(s) => *sprite_map.get(s).unwrap_or(&65534),
             None => 65534,
-        });
-        sprite_indices.push(atlas_idx);
+        };
+        let at_idx = match &sp.atlas_id {
+            Some(a) => *atlas_map.get(a).unwrap_or(&65534),
+            None => 65534,
+        };
+        sprite_indices.push(sp_idx);
+        sprite_indices.push(at_idx);
     }
     s_indices.extend(atlas_indices);
     s_indices.extend(sprite_indices);
@@ -782,7 +894,7 @@ pub fn build(opts: &Options<'_>) -> Result<Package, Error> {
     //    块偏移/nextRel/计数一律由编码器重算。
     let sprites = layout.map(|l| l.sprites.clone()).unwrap_or_default();
     let (strings, s_indices) = if opts.generate_raw {
-        generate_raw_data(&pkg_dir, &mut items, &sprites, &deps)?
+        generate_raw_data(&pkg_dir, &pkg, &mut items, &sprites, &deps)?
     } else {
         let mut s_indices = Vec::new();
         let mut strings = Vec::new();

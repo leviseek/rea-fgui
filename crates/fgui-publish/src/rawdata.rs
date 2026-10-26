@@ -226,12 +226,30 @@ pub struct ActionDef {
 /// 组件扩展块（block6，官方 `_writeExtensionDef`）
 #[derive(Debug, Clone)]
 pub enum ExtensionDef {
-    Button { mode: u8, sound: Option<String>, volume: f32, down_effect: u8, down_effect_value: f32 },
+    Button {
+        mode: u8,
+        sound: Option<String>,
+        volume: f32,
+        down_effect: u8,
+        down_effect_value: f32,
+    },
     Label,
-    ComboBox { dropdown: Option<String> },
-    ProgressBar { title_type: u8, reverse: bool },
-    Slider { title_type: u8, reverse: bool, whole_numbers: bool, change_on_click: bool },
-    ScrollBar { fixed_grip_size: bool },
+    ComboBox {
+        dropdown: Option<String>,
+    },
+    ProgressBar {
+        title_type: u8,
+        reverse: bool,
+    },
+    Slider {
+        title_type: u8,
+        reverse: bool,
+        whole_numbers: bool,
+        change_on_click: bool,
+    },
+    ScrollBar {
+        fixed_grip_size: bool,
+    },
 }
 
 /// 一条关系（子节点/组件级共用）：target 为空 = 父容器，type 见官方 `RELATION_TYPE_MAP`
@@ -421,7 +439,12 @@ pub enum ExtensionInstanceDef {
 pub enum ChildKind {
     #[default]
     None,
-    Image { has_color: bool, color: [u8; 4], flip: u8, fill_method: u8 },
+    Image {
+        has_color: bool,
+        color: [u8; 4],
+        flip: u8,
+        fill_method: u8,
+    },
     Text {
         font: Option<String>,
         font_size: i16,
@@ -576,7 +599,11 @@ pub fn encode_component(def: &ComponentDef, strings: &mut WriteBuffer) -> Vec<u8
     let block6_start = buf.pos();
     write_extension(&mut buf, def);
     // 官方：有扩展类型时即使 Label 这类零字节扩展也把偏移指到当前位置（end）；无扩展才为 0
-    let block6 = if def.extension.is_some() { block6_start as u32 } else { 0 };
+    let block6 = if def.extension.is_some() {
+        block6_start as u32
+    } else {
+        0
+    };
     let block7 = if def.overflow == 2 {
         let start = buf.pos();
         write_scroll_pane_def(&mut buf, &def.scroll);
@@ -620,7 +647,15 @@ fn write_display_list(buf: &mut WriteBuffer, def: &ComponentDef) {
 }
 
 fn write_child(buf: &mut WriteBuffer, child: &ChildDef, def: &ComponentDef) {
-    let blocks: u8 = if child.is_list_like { if child.is_tree { 10 } else { 9 } } else { 7 };
+    let blocks: u8 = if child.is_list_like {
+        if child.is_tree {
+            10
+        } else {
+            9
+        }
+    } else {
+        7
+    };
     let child_start = buf.pos();
     buf.write_i16(0);
     let index_pos = buf.pos();
@@ -651,7 +686,12 @@ fn write_child(buf: &mut WriteBuffer, child: &ChildDef, def: &ComponentDef) {
         || child.max_height != 0;
     buf.write_bool(has_restrict);
     if has_restrict {
-        for v in [child.min_width, child.max_width, child.min_height, child.max_height] {
+        for v in [
+            child.min_width,
+            child.max_width,
+            child.min_height,
+            child.max_height,
+        ] {
             buf.write_i32(v);
         }
     }
@@ -714,7 +754,11 @@ fn write_child(buf: &mut WriteBuffer, child: &ChildDef, def: &ComponentDef) {
     cb.push((buf.pos() - index_pos) as u16); // cb3
     write_relations(buf, &child.relations, &def.children);
     // 官方 cb4 = block4 的**起点**（在写 block4 之前取），cb5 = block4 结束
-    let cb4 = if child.block4 { (buf.pos() - index_pos) as u16 } else { 0 };
+    let cb4 = if child.block4 {
+        (buf.pos() - index_pos) as u16
+    } else {
+        0
+    };
     if child.block4 {
         if let Some(ti) = &child.text_input {
             write_child_block4_text_input(buf, ti);
@@ -799,7 +843,12 @@ fn write_child_block4(buf: &mut WriteBuffer, child: &ChildDef) {
 fn write_child_specific(buf: &mut WriteBuffer, child: &ChildDef, version: i32) {
     match &child.kind {
         ChildKind::None => {}
-        ChildKind::Image { has_color, color, flip, fill_method } => {
+        ChildKind::Image {
+            has_color,
+            color,
+            flip,
+            fill_method,
+        } => {
             buf.write_bool(*has_color);
             if *has_color {
                 write_color(buf, *color);
@@ -808,9 +857,27 @@ fn write_child_specific(buf: &mut WriteBuffer, child: &ChildDef, version: i32) {
             buf.write_u8(*fill_method);
         }
         ChildKind::Text {
-            font, font_size, color, align, valign, leading, letter_spacing, ubb, auto_size,
-            underline, italic, bold, single_line, stroke, shadow, strikethrough, face_dilate,
-            outline_softness, underlay_softness, vars, ..
+            font,
+            font_size,
+            color,
+            align,
+            valign,
+            leading,
+            letter_spacing,
+            ubb,
+            auto_size,
+            underline,
+            italic,
+            bold,
+            single_line,
+            stroke,
+            shadow,
+            strikethrough,
+            face_dilate,
+            outline_softness,
+            underlay_softness,
+            vars,
+            ..
         } => {
             buf.write_s(font.as_deref());
             buf.write_i16(*font_size);
@@ -1040,7 +1107,10 @@ fn write_child_after_add(buf: &mut WriteBuffer, child: &ChildDef, def: &Componen
                         if let Some(rest) = n.strip_prefix('#') {
                             rest.parse::<i16>().ok()
                         } else {
-                            def.controllers.iter().position(|c| c.name == n).map(|i| i as i16)
+                            def.controllers
+                                .iter()
+                                .position(|c| c.name == n)
+                                .map(|i| i as i16)
                         }
                     })
                     .unwrap_or(-1);
@@ -1050,7 +1120,13 @@ fn write_child_after_add(buf: &mut WriteBuffer, child: &ChildDef, def: &Componen
                     buf.write_f32(*sound_volume);
                 }
             }
-            ExtensionInstanceDef::ProgressBar { value, max, min, sound, sound_volume } => {
+            ExtensionInstanceDef::ProgressBar {
+                value,
+                max,
+                min,
+                sound,
+                sound_volume,
+            } => {
                 buf.write_u8(14);
                 buf.write_i32(*value);
                 buf.write_i32(*max);
@@ -1100,7 +1176,10 @@ fn write_child_after_add(buf: &mut WriteBuffer, child: &ChildDef, def: &Componen
                         if let Some(rest) = n.strip_prefix('#') {
                             rest.parse::<i16>().ok()
                         } else {
-                            def.controllers.iter().position(|c| c.name == n).map(|i| i as i16)
+                            def.controllers
+                                .iter()
+                                .position(|c| c.name == n)
+                                .map(|i| i as i16)
                         }
                     })
                     .unwrap_or(-1);
@@ -1245,7 +1324,13 @@ fn write_controllers(buf: &mut WriteBuffer, def: &ComponentDef) {
 fn write_extension(buf: &mut WriteBuffer, def: &ComponentDef) {
     match &def.extension {
         None => {}
-        Some(ExtensionDef::Button { mode, sound, volume, down_effect, down_effect_value }) => {
+        Some(ExtensionDef::Button {
+            mode,
+            sound,
+            volume,
+            down_effect,
+            down_effect_value,
+        }) => {
             buf.write_u8(*mode);
             buf.write_s(sound.as_deref());
             buf.write_f32(*volume);
@@ -1256,11 +1341,19 @@ fn write_extension(buf: &mut WriteBuffer, def: &ComponentDef) {
         Some(ExtensionDef::ComboBox { dropdown }) => {
             buf.write_s(dropdown.as_deref());
         }
-        Some(ExtensionDef::ProgressBar { title_type, reverse }) => {
+        Some(ExtensionDef::ProgressBar {
+            title_type,
+            reverse,
+        }) => {
             buf.write_u8(*title_type);
             buf.write_bool(*reverse);
         }
-        Some(ExtensionDef::Slider { title_type, reverse, whole_numbers, change_on_click }) => {
+        Some(ExtensionDef::Slider {
+            title_type,
+            reverse,
+            whole_numbers,
+            change_on_click,
+        }) => {
             buf.write_u8(*title_type);
             buf.write_bool(*reverse);
             buf.write_bool(*whole_numbers);
@@ -1325,8 +1418,16 @@ fn write_gear(buf: &mut WriteBuffer, gear: &GearDef, controllers: &[ControllerDe
     let has_tween = (1..=4).contains(&gear.gear_type) && gear.tween;
     buf.write_bool(has_tween);
     if has_tween {
-        buf.write_u8(if gear.ease_type == 0 { 5 } else { gear.ease_type });
-        buf.write_f32(if gear.tween_duration == 0.0 { 0.3 } else { gear.tween_duration });
+        buf.write_u8(if gear.ease_type == 0 {
+            5
+        } else {
+            gear.ease_type
+        });
+        buf.write_f32(if gear.tween_duration == 0.0 {
+            0.3
+        } else {
+            gear.tween_duration
+        });
         buf.write_f32(gear.tween_delay);
     }
     if version >= 4 && has_tween && gear.ease_type == 31 {
@@ -1365,8 +1466,14 @@ fn gear_null_page(gear_type: u8, value: &str) -> bool {
 
 fn write_gear_xy_ext(buf: &mut WriteBuffer, value: &str) {
     let mut parts = value.split(',');
-    let sx = parts.next().and_then(|s| s.parse::<f32>().ok()).unwrap_or(0.0);
-    let sy = parts.next().and_then(|s| s.parse::<f32>().ok()).unwrap_or(0.0);
+    let sx = parts
+        .next()
+        .and_then(|s| s.parse::<f32>().ok())
+        .unwrap_or(0.0);
+    let sy = parts
+        .next()
+        .and_then(|s| s.parse::<f32>().ok())
+        .unwrap_or(0.0);
     buf.write_f32(sx);
     buf.write_f32(sy);
 }
@@ -1374,7 +1481,10 @@ fn write_gear_xy_ext(buf: &mut WriteBuffer, value: &str) {
 fn write_gear_status(buf: &mut WriteBuffer, gear_type: u8, value: &str) {
     let parts: Vec<&str> = value.split(',').collect();
     let num = |i: usize, d: f32| -> f32 {
-        parts.get(i).and_then(|s| s.trim().parse::<f32>().ok()).unwrap_or(d)
+        parts
+            .get(i)
+            .and_then(|s| s.trim().parse::<f32>().ok())
+            .unwrap_or(d)
     };
     let int = |i: usize, d: i32| -> i32 {
         parts
@@ -1399,14 +1509,26 @@ fn write_gear_status(buf: &mut WriteBuffer, gear_type: u8, value: &str) {
         2 => {
             buf.write_i32(int(0, 0));
             buf.write_i32(int(1, 0));
-            buf.write_f32(if parts.get(2).is_some() { num(2, 1.0) } else { 1.0 });
-            buf.write_f32(if parts.get(3).is_some() { num(3, 1.0) } else { 1.0 });
+            buf.write_f32(if parts.get(2).is_some() {
+                num(2, 1.0)
+            } else {
+                1.0
+            });
+            buf.write_f32(if parts.get(3).is_some() {
+                num(3, 1.0)
+            } else {
+                1.0
+            });
         }
         3 => {
             buf.write_f32(num(0, 1.0));
             buf.write_f32(num(1, 0.0));
             buf.write_bool(boolv(2, false));
-            buf.write_bool(if parts.len() < 4 { true } else { boolv(3, true) });
+            buf.write_bool(if parts.len() < 4 {
+                true
+            } else {
+                boolv(3, true)
+            });
         }
         4 => {
             let c1 = parts.first().copied().unwrap_or("#ffffff");
@@ -1629,7 +1751,12 @@ fn write_transitions(buf: &mut WriteBuffer, def: &ComponentDef) {
 
 fn write_transition_value(buf: &mut WriteBuffer, action_type: u8, value: Option<&str>) {
     let parts: Vec<&str> = value.map(|v| v.split(',').collect()).unwrap_or_default();
-    let num = |i: usize, d: f32| parts.get(i).and_then(|s| s.parse::<f32>().ok()).unwrap_or(d);
+    let num = |i: usize, d: f32| {
+        parts
+            .get(i)
+            .and_then(|s| s.parse::<f32>().ok())
+            .unwrap_or(d)
+    };
     match action_type {
         0 => {
             let b1 = parts.first().map(|s| *s != "-").unwrap_or(false);
@@ -1662,24 +1789,45 @@ fn write_transition_value(buf: &mut WriteBuffer, action_type: u8, value: Option<
             buf.write_f32(num(0, 0.0));
         }
         6 => {
-            write_color(buf, parse_color_argb(parts.first().copied().unwrap_or("#000000")));
+            write_color(
+                buf,
+                parse_color_argb(parts.first().copied().unwrap_or("#000000")),
+            );
         }
         7 => {
-            let frame = parts.first().and_then(|s| s.parse::<i32>().ok()).unwrap_or(0);
+            let frame = parts
+                .first()
+                .and_then(|s| s.parse::<i32>().ok())
+                .unwrap_or(0);
             let playing = parts.len() <= 1 || parts.get(1).copied() == Some("p");
             buf.write_bool(playing);
-            buf.write_i32(if parts.first() == Some(&"-") { -1 } else { frame });
+            buf.write_i32(if parts.first() == Some(&"-") {
+                -1
+            } else {
+                frame
+            });
         }
         8 => {
             buf.write_bool(parts.first().copied() == Some("true"));
         }
         9 => {
             buf.write_sex(parts.first().copied(), false, false);
-            buf.write_f32((parts.get(1).and_then(|s| s.parse::<f32>().ok()).unwrap_or(100.0)) / 100.0);
+            buf.write_f32(
+                (parts
+                    .get(1)
+                    .and_then(|s| s.parse::<f32>().ok())
+                    .unwrap_or(100.0))
+                    / 100.0,
+            );
         }
         10 => {
             buf.write_sex(parts.first().copied(), false, false);
-            buf.write_i32(parts.get(1).and_then(|s| s.parse::<i32>().ok()).unwrap_or(1));
+            buf.write_i32(
+                parts
+                    .get(1)
+                    .and_then(|s| s.parse::<i32>().ok())
+                    .unwrap_or(1),
+            );
         }
         11 => {
             buf.write_f32(num(0, 0.0));
@@ -1726,7 +1874,10 @@ fn write_header(buf: &mut WriteBuffer, def: &ComponentDef) {
         buf.write_f32(def.pivot_y);
         buf.write_bool(def.pivot_as_anchor);
     }
-    let has_margin = def.margin.map(|m| m.iter().any(|&v| v != 0)).unwrap_or(false);
+    let has_margin = def
+        .margin
+        .map(|m| m.iter().any(|&v| v != 0))
+        .unwrap_or(false);
     buf.write_bool(has_margin);
     if has_margin {
         let m = def.margin.unwrap_or([0; 4]);
@@ -1780,11 +1931,13 @@ mod tests {
             0x00, 0x00, 0x00, 0x34, 0x00, 0x00, 0x00, 0x47, // 4,5 → 52,71
             0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, // 6,7 → 0,0
             0x00, 0x00, 0x01, 0x90, 0x00, 0x00, 0x01, 0x90, // w,h = 400,400
-            0x00, 0x00, 0x00, 0x01, 0x00, // no restrict / no pivot / no margin / hidden / no clip
+            0x00, 0x00, 0x00, 0x01,
+            0x00, // no restrict / no pivot / no margin / hidden / no clip
             0x00, 0x00, // 控制器数 0
             0x00, 0x00, // 显示列表数 0
             0x00, // 关系组数 0
-            0xff, 0xfe, 0x01, 0xff, 0xff, 0xff, 0xfe, // customData null / opaque true / mask -1 / hitTest null
+            0xff, 0xfe, 0x01, 0xff, 0xff, 0xff,
+            0xfe, // customData null / opaque true / mask -1 / hitTest null
             0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, // hitTest 两个 i32 0
             0xff, 0xfe, 0xff, 0xfe, // 两个音效 null
             0x00, 0x00, // 过渡数 0
@@ -1793,7 +1946,6 @@ mod tests {
         assert_eq!(bytes, expected);
     }
 }
-
 
 #[cfg(test)]
 mod display_tests {
@@ -1828,8 +1980,17 @@ mod display_tests {
                 y: 3,
                 width: 100,
                 height: 2,
-                relations: vec![RelationDef { target: None, rtype: 14, use_percent: false }],
-                kind: ChildKind::Image { has_color: false, color: [0; 4], flip: 0, fill_method: 0 },
+                relations: vec![RelationDef {
+                    target: None,
+                    rtype: 14,
+                    use_percent: false,
+                }],
+                kind: ChildKind::Image {
+                    has_color: false,
+                    color: [0; 4],
+                    flip: 0,
+                    fill_method: 0,
+                },
                 ..Default::default()
             }],
             ..Default::default()
@@ -1850,7 +2011,10 @@ mod display_tests {
     }
 
     fn hex(b: &[u8]) -> String {
-        b.iter().map(|x| format!("{x:02x}")).collect::<Vec<_>>().join(" ")
+        b.iter()
+            .map(|x| format!("{x:02x}"))
+            .collect::<Vec<_>>()
+            .join(" ")
     }
 }
 
@@ -1916,7 +2080,7 @@ mod link_button_tests {
                     face_dilate: 0.0,
                     outline_softness: 0.0,
                     underlay_softness: 0.0,
-                        vars: false,
+                    vars: false,
                     text: Some("链接内容".into()),
                 },
                 ..Default::default()
@@ -1928,14 +2092,23 @@ mod link_button_tests {
                 down_effect: 0,
                 down_effect_value: 0.8,
             }),
-            relations: vec![RelationDef { target: Some("n0".into()), rtype: 19, use_percent: false }],
+            relations: vec![RelationDef {
+                target: Some("n0".into()),
+                rtype: 19,
+                use_percent: false,
+            }],
             ..Default::default()
         };
         let out = encode_component_pre(&def, &pkg.strings);
         if out != item.raw_data {
             let n = out.len().min(item.raw_data.len());
             let first = (0..n).find(|&i| out[i] != item.raw_data[i]);
-            let hex = |b: &[u8]| b.iter().map(|x| format!("{x:02x}")).collect::<Vec<_>>().join(" ");
+            let hex = |b: &[u8]| {
+                b.iter()
+                    .map(|x| format!("{x:02x}"))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            };
             panic!(
                 "rawData 不一致 len ours={} official={} first_diff={:?}\nours: {}\noff : {}",
                 out.len(),
@@ -1967,10 +2140,23 @@ mod button_tests {
                 ..Default::default()
             }],
             relations: vec![
-                RelationDef { target: None, rtype: 14, use_percent: false },
-                RelationDef { target: None, rtype: 15, use_percent: false },
+                RelationDef {
+                    target: None,
+                    rtype: 14,
+                    use_percent: false,
+                },
+                RelationDef {
+                    target: None,
+                    rtype: 15,
+                    use_percent: false,
+                },
             ],
-            kind: ChildKind::Image { has_color: false, color: [0; 4], flip: 0, fill_method: 0 },
+            kind: ChildKind::Image {
+                has_color: false,
+                color: [0; 4],
+                flip: 0,
+                fill_method: 0,
+            },
             ..Default::default()
         }
     }
@@ -2031,8 +2217,16 @@ mod button_tests {
                         ..Default::default()
                     }],
                     relations: vec![
-                        RelationDef { target: None, rtype: 14, use_percent: false },
-                        RelationDef { target: None, rtype: 15, use_percent: false },
+                        RelationDef {
+                            target: None,
+                            rtype: 14,
+                            use_percent: false,
+                        },
+                        RelationDef {
+                            target: None,
+                            rtype: 15,
+                            use_percent: false,
+                        },
                     ],
                     kind: ChildKind::Text {
                         font: None,
@@ -2074,7 +2268,12 @@ mod button_tests {
         if out != item.raw_data {
             let n = out.len().min(item.raw_data.len());
             let first = (0..n).find(|&i| out[i] != item.raw_data[i]);
-            let hex = |b: &[u8]| b.iter().map(|x| format!("{x:02x}")).collect::<Vec<_>>().join(" ");
+            let hex = |b: &[u8]| {
+                b.iter()
+                    .map(|x| format!("{x:02x}"))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            };
             panic!(
                 "rawData 不一致 len ours={} official={} first_diff={:?}\nours: {}\noff : {}",
                 out.len(),
@@ -2120,7 +2319,11 @@ mod component_child_tests {
                 width: 152,
                 height: 20,
                 block4: true,
-                relations: vec![RelationDef { target: None, rtype: 14, use_percent: true }],
+                relations: vec![RelationDef {
+                    target: None,
+                    rtype: 14,
+                    use_percent: true,
+                }],
                 ..Default::default()
             }],
             ..Default::default()
@@ -2129,7 +2332,12 @@ mod component_child_tests {
         if out != item.raw_data {
             let n = out.len().min(item.raw_data.len());
             let first = (0..n).find(|&i| out[i] != item.raw_data[i]);
-            let hex = |b: &[u8]| b.iter().map(|x| format!("{x:02x}")).collect::<Vec<_>>().join(" ");
+            let hex = |b: &[u8]| {
+                b.iter()
+                    .map(|x| format!("{x:02x}"))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            };
             panic!(
                 "rawData 不一致 len ours={} official={} first_diff={:?}\nours: {}\noff : {}",
                 out.len(),
@@ -2211,7 +2419,12 @@ mod ext_instance_tests {
         if out != item.raw_data {
             let n = out.len().min(item.raw_data.len());
             let first = (0..n).find(|&i| out[i] != item.raw_data[i]);
-            let hex = |b: &[u8]| b.iter().map(|x| format!("{x:02x}")).collect::<Vec<_>>().join(" ");
+            let hex = |b: &[u8]| {
+                b.iter()
+                    .map(|x| format!("{x:02x}"))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            };
             panic!(
                 "rawData 不一致 len ours={} official={} first_diff={:?}\nours: {}\noff : {}",
                 out.len(),
@@ -2264,7 +2477,11 @@ mod list_tests {
                 height: 82,
                 block4: true,
                 is_list_like: true,
-                relations: vec![RelationDef { target: None, rtype: 14, use_percent: false }],
+                relations: vec![RelationDef {
+                    target: None,
+                    rtype: 14,
+                    use_percent: false,
+                }],
                 list: Some(ListDef {
                     layout: 0,
                     selection_mode: 3,
@@ -2277,7 +2494,11 @@ mod list_tests {
                 }),
                 ..Default::default()
             }],
-            relations: vec![RelationDef { target: Some("n76".into()), rtype: 23, use_percent: false }],
+            relations: vec![RelationDef {
+                target: Some("n76".into()),
+                rtype: 23,
+                use_percent: false,
+            }],
             ..Default::default()
         };
         let mut table = WriteBuffer::new();
@@ -2288,7 +2509,12 @@ mod list_tests {
         if out != item.raw_data {
             let n = out.len().min(item.raw_data.len());
             let first = (0..n).find(|&i| out[i] != item.raw_data[i]);
-            let hex = |b: &[u8]| b.iter().map(|x| format!("{x:02x}")).collect::<Vec<_>>().join(" ");
+            let hex = |b: &[u8]| {
+                b.iter()
+                    .map(|x| format!("{x:02x}"))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            };
             panic!(
                 "rawData 不一致 len ours={} official={} first_diff={:?}\nours: {}\noff : {}",
                 out.len(),
@@ -2331,7 +2557,11 @@ mod graph_tests {
                     name: "n54".into(),
                     width: 102,
                     height: 26,
-                    relations: vec![RelationDef { target: None, rtype: 14, use_percent: false }],
+                    relations: vec![RelationDef {
+                        target: None,
+                        rtype: 14,
+                        use_percent: false,
+                    }],
                     kind: ChildKind::Graph {
                         graph_type: 1,
                         line_size: 1,
@@ -2361,8 +2591,14 @@ mod graph_tests {
                         scroll_item_to_view_on_click: true,
                         default_item: Some("ui://nk9ejx23dp9p97".into()),
                         items: vec![
-                            ListItemDef { icon: Some("ui://2pshu6oiau3n1h".into()), ..Default::default() },
-                            ListItemDef { icon: Some("ui://2pshu6oiau3n1h".into()), ..Default::default() },
+                            ListItemDef {
+                                icon: Some("ui://2pshu6oiau3n1h".into()),
+                                ..Default::default()
+                            },
+                            ListItemDef {
+                                icon: Some("ui://2pshu6oiau3n1h".into()),
+                                ..Default::default()
+                            },
                         ],
                         ..Default::default()
                     }),
@@ -2402,14 +2638,23 @@ mod graph_tests {
                     ..Default::default()
                 },
             ],
-            relations: vec![RelationDef { target: Some("n51".into()), rtype: 19, use_percent: false }],
+            relations: vec![RelationDef {
+                target: Some("n51".into()),
+                rtype: 19,
+                use_percent: false,
+            }],
             ..Default::default()
         };
         let out = encode_component_pre(&def, &pkg.strings);
         if out != item.raw_data {
             let n = out.len().min(item.raw_data.len());
             let first = (0..n).find(|&i| out[i] != item.raw_data[i]);
-            let hex = |b: &[u8]| b.iter().map(|x| format!("{x:02x}")).collect::<Vec<_>>().join(" ");
+            let hex = |b: &[u8]| {
+                b.iter()
+                    .map(|x| format!("{x:02x}"))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            };
             panic!(
                 "rawData 不一致 len ours={} official={} first_diff={:?}\nours: {}\noff : {}",
                 out.len(),
@@ -2487,8 +2732,16 @@ mod console_view_tests {
                     block4: true,
                     is_list_like: true,
                     relations: vec![
-                        RelationDef { target: None, rtype: 14, use_percent: false },
-                        RelationDef { target: None, rtype: 15, use_percent: false },
+                        RelationDef {
+                            target: None,
+                            rtype: 14,
+                            use_percent: false,
+                        },
+                        RelationDef {
+                            target: None,
+                            rtype: 15,
+                            use_percent: false,
+                        },
                     ],
                     list: Some(ListDef {
                         layout: 0,
@@ -2500,7 +2753,10 @@ mod console_view_tests {
                         default_item: Some("ui://2pshu6oingyqa7iufw".into()),
                         // XML 里有 3 个 <item>，但 autoClearItems=true 时官方发布为 0 条
                         items: Vec::new(),
-                        scroll: ScrollPaneDef { scroll_type: 1, ..Default::default() },
+                        scroll: ScrollPaneDef {
+                            scroll_type: 1,
+                            ..Default::default()
+                        },
                         ..Default::default()
                     }),
                     ..Default::default()
@@ -2512,7 +2768,11 @@ mod console_view_tests {
                     y: 26,
                     width: 283,
                     height: 1,
-                    relations: vec![RelationDef { target: None, rtype: 14, use_percent: false }],
+                    relations: vec![RelationDef {
+                        target: None,
+                        rtype: 14,
+                        use_percent: false,
+                    }],
                     kind: ChildKind::Graph {
                         graph_type: 1,
                         line_size: 1,
@@ -2526,8 +2786,22 @@ mod console_view_tests {
                     },
                     ..Default::default()
                 },
-                button_child("n13_jrsv", "btnCopy", 227, 2, "复制到剪贴板", "ui://2pshu6oiikoviuau"),
-                button_child("n5_qilr", "btnClear", 254, 2, "清空", "ui://2pshu6oior3eixicsj"),
+                button_child(
+                    "n13_jrsv",
+                    "btnCopy",
+                    227,
+                    2,
+                    "复制到剪贴板",
+                    "ui://2pshu6oiikoviuau",
+                ),
+                button_child(
+                    "n5_qilr",
+                    "btnClear",
+                    254,
+                    2,
+                    "清空",
+                    "ui://2pshu6oior3eixicsj",
+                ),
                 ChildDef {
                     obj_type: 5,
                     id: "n9_qilr".into(),
@@ -2536,7 +2810,11 @@ mod console_view_tests {
                     y: 2,
                     width: 49,
                     height: 22,
-                    relations: vec![RelationDef { target: None, rtype: 6, use_percent: false }],
+                    relations: vec![RelationDef {
+                        target: None,
+                        rtype: 6,
+                        use_percent: false,
+                    }],
                     kind: ChildKind::Group {
                         layout: 0,
                         line_gap: 0,
@@ -2554,7 +2832,12 @@ mod console_view_tests {
         if out != item.raw_data {
             let n = out.len().min(item.raw_data.len());
             let first = (0..n).find(|&i| out[i] != item.raw_data[i]);
-            let hex = |b: &[u8]| b.iter().map(|x| format!("{x:02x}")).collect::<Vec<_>>().join(" ");
+            let hex = |b: &[u8]| {
+                b.iter()
+                    .map(|x| format!("{x:02x}"))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            };
             let body_first = (40..n).find(|&i| out[i] != item.raw_data[i]).unwrap_or(0);
             let lo = body_first.saturating_sub(16);
             let hi = (body_first + 32).min(n);
@@ -2591,17 +2874,93 @@ mod table_order_tests {
         for (n, it) in pkg.items.iter().take(4).enumerate() {
             let id = it.id.as_deref().expect("id");
             let idx = pkg.strings.iter().position(|s| s == id).unwrap();
-            assert!(idx > prev, "item{n} id {id:?} 应在上一项之后（idx={idx} prev={prev}）");
-            assert_eq!(pkg.strings.get(idx + 1).map(String::as_str), it.name.as_deref());
-            assert_eq!(pkg.strings.get(idx + 2).map(String::as_str), it.path.as_deref());
+            assert!(
+                idx > prev,
+                "item{n} id {id:?} 应在上一项之后（idx={idx} prev={prev}）"
+            );
+            assert_eq!(
+                pkg.strings.get(idx + 1).map(String::as_str),
+                it.name.as_deref()
+            );
+            assert_eq!(
+                pkg.strings.get(idx + 2).map(String::as_str),
+                it.path.as_deref()
+            );
             // 下一项的 id 必须在本次 rawData 字符串之后（说明 rawData 字符串插在两项之间）
             if n < 3 {
                 let next = &pkg.items[n + 1];
                 let next_id = next.id.as_deref().unwrap();
                 let next_idx = pkg.strings.iter().position(|s| s == next_id).unwrap();
-                assert!(next_idx > idx + 2, "item{n} 的 rawData 字符串应插在下一项之前");
+                assert!(
+                    next_idx > idx + 2,
+                    "item{n} 的 rawData 字符串应插在下一项之前"
+                );
             }
             prev = idx + 2;
         }
     }
+}
+
+/// MovieClip rawData 的输入（由 `.jta` 派生）。
+#[derive(Debug, Clone, Default)]
+pub struct MovieClipFrameData {
+    pub interval: i32,
+    pub swing: bool,
+    pub repeat_delay: i32,
+    pub frames: Vec<MovieClipFrame>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct MovieClipFrame {
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+    pub add_delay: i32,
+    pub sprite_id: String,
+}
+
+/// 官方 `_encodeMovieClipFrames`：2 块（uint32 偏移）→ interval/swing/repeat + frames。
+pub fn encode_movieclip_frames(data: &MovieClipFrameData, strings: &mut WriteBuffer) -> Vec<u8> {
+    let mut buf = strings.clone();
+    buf.buf.clear();
+    buf.pos = 0;
+    let index_table_pos = buf.pos();
+    buf.write_u8(2);
+    buf.write_u8(0);
+    let offsets_pos = buf.pos();
+    buf.write_u32(0);
+    buf.write_u32(0);
+
+    let block0 = buf.pos() - index_table_pos;
+    buf.write_i32(data.interval);
+    buf.write_bool(data.swing);
+    buf.write_i32(data.repeat_delay);
+
+    let block1 = buf.pos() - index_table_pos;
+    buf.write_i16(data.frames.len() as i16);
+    for frame in &data.frames {
+        let start = buf.pos();
+        buf.write_i16(0);
+        buf.write_i32(frame.x);
+        buf.write_i32(frame.y);
+        buf.write_i32(frame.width);
+        buf.write_i32(frame.height);
+        buf.write_i32(frame.add_delay);
+        buf.write_s(Some(&frame.sprite_id));
+        let end = buf.pos();
+        let saved = buf.pos();
+        buf.set_pos(start);
+        buf.write_i16((end - start - 2) as i16);
+        buf.set_pos(saved);
+    }
+
+    let saved = buf.pos();
+    buf.set_pos(offsets_pos);
+    buf.write_u32(block0 as u32);
+    buf.write_u32(block1 as u32);
+    buf.set_pos(saved);
+    strings.strings = buf.strings.clone();
+    strings.map = buf.map.clone();
+    buf.into_vec()
 }

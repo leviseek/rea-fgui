@@ -1,24 +1,24 @@
 {
-  "generatedAt": "2026-10-27T17:41:00.319Z",
+  "generatedAt": "2026-10-27T17:53:13.383Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\64.txt",
   "fingerprint": {
     "git": {
-      "rev": "f69da3510aa29ee608918d06a60d98fc1e858b2e",
+      "rev": "0c5fb176d84c48ac0c171052ddcfd6763e7a333b",
       "dirty": false,
-      "subject": "feat: 控制器分页进入模型与查看器"
+      "subject": "feat: 场景快照与根级 relation 下发"
     },
     "dist": {
-      "hash": "0b60ff89e502e913",
+      "hash": "27fa61412c368fa1",
       "files": 30,
-      "bytes": 1044676,
-      "builtAt": "2026-10-27T17:30:24.119Z"
+      "bytes": 1045035,
+      "builtAt": "2026-10-27T17:50:05.951Z"
     },
     "http": {
-      "hash": "349a95dd9a02f9c4",
-      "bytes": 2541056
+      "hash": "b2098035613ebb72",
+      "bytes": 2544640
     }
   },
   "guideOk": true,

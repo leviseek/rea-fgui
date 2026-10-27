@@ -8,7 +8,7 @@
 
 use fgui_xml::{normalize, parse, write_raw, Element, Node};
 use serde::Serialize;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::path::{Path, PathBuf};
 
@@ -508,19 +508,28 @@ impl Project {
                     });
                 }
             }
-            let controllers: HashSet<String> = doc
+            let controllers: HashMap<String, usize> = doc
                 .root
                 .elems()
                 .filter(|e| e.name == "controller")
-                .filter_map(|e| e.attr("name"))
-                .map(str::to_string)
+                .filter_map(|e| {
+                    let name = e.attr("name")?;
+                    let count = e
+                        .attr("pages")
+                        .unwrap_or("")
+                        .split(',')
+                        .filter(|p| !p.trim().is_empty())
+                        .count()
+                        / 2;
+                    Some((name.to_string(), count))
+                })
                 .collect();
             let component_for_issue = cname.clone();
             visit_elements(&doc.root, &mut |e| {
                 if e.name.starts_with("gear") {
                     if let Some(controller) = e.attr("controller") {
-                        if !controllers.contains(controller) {
-                            issues.push(Issue {
+                        match controllers.get(controller) {
+                            None => issues.push(Issue {
                                 level: "warning".into(),
                                 kind: "unknown_controller".into(),
                                 package: pkg.info.dir.clone(),
@@ -530,13 +539,34 @@ impl Project {
                                     "{} 引用了不存在的控制器 \"{controller}\"",
                                     e.name
                                 ),
-                            });
+                            }),
+                            Some(&page_count) => {
+                                if let Some(pages) = e.attr("pages") {
+                                    if pages
+                                        .split(',')
+                                        .filter_map(|p| p.trim().parse::<usize>().ok())
+                                        .any(|p| p >= page_count)
+                                    {
+                                        issues.push(Issue {
+                                            level: "warning".into(),
+                                            kind: "invalid_controller_page".into(),
+                                            package: pkg.info.dir.clone(),
+                                            component: component_for_issue.clone(),
+                                            element: e.attr("id").unwrap_or_default().to_string(),
+                                            message: format!(
+                                                "{} 的 pages=\"{pages}\" 超出控制器 \"{controller}\" 的 {page_count} 页",
+                                                e.name
+                                            ),
+                                        });
+                                    }
+                                }
+                            }
                         }
                     }
                 }
                 if e.name == "list" {
                     if let Some(controller) = e.attr("selectionController") {
-                        if !controllers.contains(controller) {
+                        if !controllers.contains_key(controller) {
                             issues.push(Issue {
                                 level: "warning".into(),
                                 kind: "unknown_controller".into(),

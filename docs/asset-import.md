@@ -123,7 +123,12 @@ cargo run -p fgui-import -- spine   --project D:/p --package Basic   --skeleton 
 - `<spine>` + `require="<atlas id>,<texture id>"`
 - `.atlas` 作为 `<misc>`，纹理作为 `<image>`
 - skeleton/atlas/texture 文件均复制进包
-- skeleton 为 `.json` 且未给 `--width/--height` 时，自动读取 `skeleton.width/height`
+- skeleton 未给 `--width/--height` 时自动读取画布尺寸：
+  - `.json`：`skeleton.width/height`（同时记录 `skeleton.spine` 版本）
+  - `.skel`：解析二进制头部；支持 Spine 3.x（`string hash + string version`）
+    与 4.x（`i32 lowHash + i32 highHash + string version`），读取
+    `x/y/width/height`。显式 `--width/--height` 优先，逐维覆盖
+- 导入报告额外返回 `width` / `height` / `version`，便于核对
 
 Spine 的运行时骨骼预览/解析不在本模块。
 

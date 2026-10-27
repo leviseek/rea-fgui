@@ -246,7 +246,7 @@ fn from_xml_builder_from_scratch_matches_official() {
         layout: None,
         atlas_page: None,
         atlas_order: None,
-        atlas_png: Some(std::path::Path::new("C:/Temp/builder-auto-atlas.png")),
+        atlas_png: Some(std::path::Path::new("C:/Temp/Builder_atlas0.png")),
         atlas_auto: true,
         generate_raw: true,
         constructs: None,
@@ -277,16 +277,23 @@ fn from_xml_builder_from_scratch_matches_official() {
 {}",
         diff::report(&d, Some(&official), 10)
     );
-    let official_png = std::path::Path::new("C:/Temp/fgui-baseline2/ui_dist/Builder_atlas0.png");
-    if fgui_publish::vips::available() && official_png.is_file() {
-        let got = image::open("C:/Temp/builder-auto-atlas.png")
-            .expect("generated Builder atlas")
-            .to_rgba8();
-        let want = image::open(official_png)
-            .expect("official Builder atlas")
-            .to_rgba8();
-        assert_eq!(got.dimensions(), want.dimensions());
-        let n = got.pixels().zip(want.pixels()).filter(|(a, b)| a != b).count();
-        assert_eq!(n, 0, "Builder atlas PNG 差异 {n}");
+    if fgui_publish::vips::available() {
+        let official_dir = std::path::Path::new("C:/Temp/fgui-baseline2/ui_dist");
+        let generated_dir = std::path::Path::new("C:/Temp");
+        for entry in std::fs::read_dir(official_dir).expect("official atlas dir") {
+            let entry = entry.expect("dir entry");
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if !(name.starts_with("Builder_atlas") && name.ends_with(".png")) {
+                continue;
+            }
+            let got = image::open(generated_dir.join(&*name))
+                .unwrap_or_else(|e| panic!("missing generated {name}: {e}"))
+                .to_rgba8();
+            let want = image::open(entry.path()).expect("official atlas").to_rgba8();
+            assert_eq!(got.dimensions(), want.dimensions(), "{name} size");
+            let n = got.pixels().zip(want.pixels()).filter(|(a, b)| a != b).count();
+            assert_eq!(n, 0, "{name} PNG 差异 {n}");
+        }
     }
 }

@@ -837,11 +837,19 @@ fn load_cropped(source: &AtlasSource) -> Result<(RgbaImage, TrimInfo)> {
 }
 
 /// 合成 `atlas0.png`：按 placement 放置、旋转、复制 duplicate padding。
-pub fn write_atlas_png(sources: &[AtlasSource], layout: &AtlasLayout, path: &Path) -> Result<()> {
-    let page_w = layout.atlases[0].width as u32;
-    let page_h = layout.atlases[0].height as u32;
+fn paint_atlas(
+    sources: &std::collections::HashMap<&str, &AtlasSource>,
+    atlas: &Item,
+    sprites: &[&Sprite],
+) -> Result<RgbaImage> {
+    let page_w = atlas.width as u32;
+    let page_h = atlas.height as u32;
     let mut canvas = RgbaImage::new(page_w, page_h);
-    for (source, sprite) in sources.iter().zip(layout.sprites.iter()) {
+    for sprite in sprites {
+        let id = sprite.sprite_id.as_deref().unwrap_or("");
+        let source = sources
+            .get(id)
+            .ok_or_else(|| Error::Format(format!("图集缺少 sprite 源 {id}")))?;
         let (img, _) = load_cropped(source)?;
         let img = if sprite.rotated {
             image::imageops::rotate270(&img)
@@ -891,9 +899,60 @@ pub fn write_atlas_png(sources: &[AtlasSource], layout: &AtlasLayout, path: &Pat
             }
         }
     }
-    canvas
+    Ok(canvas)
+}
+
+/// 写主图集（兼容旧 API）。
+pub fn write_atlas_png(sources: &[AtlasSource], layout: &AtlasLayout, path: &Path) -> Result<()> {
+    let Some(atlas) = layout.atlases.first() else {
+        return Err(Error::Format("布局没有图集".into()));
+    };
+    let map: std::collections::HashMap<&str, &AtlasSource> =
+        sources.iter().map(|s| (s.id.as_str(), s)).collect();
+    let sprites: Vec<&Sprite> = layout
+        .sprites
+        .iter()
+        .filter(|s| s.atlas_id.as_deref() == atlas.id.as_deref())
+        .collect();
+    paint_atlas(&map, atlas, &sprites)?
         .save(path)
         .map_err(|e| Error::Io(format!("写 PNG {} 失败：{e}", path.display())))
+}
+
+/// 写布局中的所有图集：主图集写到 `main_path`，独立图集按官方命名写到同目录。
+pub fn write_atlas_pngs(
+    sources: &[AtlasSource],
+    layout: &AtlasLayout,
+    main_path: &Path,
+) -> Result<()> {
+    let map: std::collections::HashMap<&str, &AtlasSource> =
+        sources.iter().map(|s| (s.id.as_str(), s)).collect();
+    for (i, atlas) in layout.atlases.iter().enumerate() {
+        let path = if i == 0 {
+            main_path.to_path_buf()
+        } else {
+            let dir = main_path.parent().unwrap_or_else(|| Path::new("."));
+            let file = atlas
+                .file
+                .as_deref()
+                .ok_or_else(|| Error::Format("独立图集缺少 file".into()))?;
+            let prefix = main_path
+                .file_name()
+                .and_then(|s| s.to_str())
+                .and_then(|s| s.strip_suffix("atlas0.png"))
+                .unwrap_or("");
+            dir.join(format!("{prefix}{file}"))
+        };
+        let sprites: Vec<&Sprite> = layout
+            .sprites
+            .iter()
+            .filter(|s| s.atlas_id.as_deref() == atlas.id.as_deref())
+            .collect();
+        paint_atlas(&map, atlas, &sprites)?
+            .save(&path)
+            .map_err(|e| Error::Io(format!("写 PNG {} 失败：{e}", path.display())))?;
+    }
+    Ok(())
 }
 
 /// 主图集 + 若干独立纹理集的合并布局。主图集始终命名为 `atlas0`，

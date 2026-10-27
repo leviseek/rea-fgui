@@ -555,12 +555,14 @@ allowRotation、trimImage）。**装箱核心已移植**：`crates/fgui-publish/
   独立图集按 exported/XML 顺序、base+高分辨率变体分组；
 - `--atlas-page WxH`：固定页；
 - `--atlas-order <json>`：显式 sprite 顺序；
-- `--atlas-png <path>`：写图集 PNG；
+- `--atlas-png <path>`：写图集 PNG；有独立图集时按官方命名
+  `Builder_atlas_<itemid>.png` 一并写到同目录；
 - `--from-scratch`：从 XML 生成 component/movieclip rawData + 字符串表 +
   `s_indices`，不再需要 baseline 的 rawData/字符串。movieclip 的 `.jta` 已按
   `_encodeMovieClipFrames` 生成。
 
-Basic 实测（`--from-scratch --atlas-auto --atlas-png ...`）**52516 字节逐字节一致**，
+Basic/Builder 实测（`--from-scratch --atlas-auto --atlas-png ...`）**
+52516/337755 字节逐字节一致，atlas0 与独立图集 PNG 均 0 像素差**，
 PNG 与官方逐像素一致（libvips）；`built.strings/s_indices` 与官方逐项一致。
 `--layout` 仍保留给旧流程/对照；Builder/Basic 的 from-xml 流程已不需要它。
 要做完全自动（不提供 order）还需：

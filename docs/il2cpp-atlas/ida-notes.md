@@ -119,7 +119,7 @@ trimmed 尺寸），当前 **87/87**；详见 §4。
   `AtlasSource.trim_override` 仅保留给当前无法解码的格式。
 - `xmlpkg::Options` 已接入 `atlas_auto/atlas_page/atlas_order/atlas_png`：
   `publish-encode from-xml --atlas-auto --atlas-png ...` 自动搜索页尺寸，
-  Basic/Builder 均**逐字节一致**；atlas0 PNG 与官方 **0/524288** 像素差（libvips）。
+  Basic/Builder 均**逐字节一致**；atlas0 与 6 个独立图集 PNG 全 **0 像素差**（libvips）。
   FairyGUI Editor 的 SVG 光栅器是 libvips（`vips_svgload`）；`fgui-publish`
   通过 `libloading` 动态加载 `libvips-42.dll`。非等比 SVG 用 cover 加载 +
   `vips_resize`（kernel=NEAREST）精调；`.jta` JPEG 帧用 libvips 解码。

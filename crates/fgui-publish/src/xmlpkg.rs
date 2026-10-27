@@ -667,7 +667,36 @@ fn generated_layout(
         }
     };
     if let Some(path) = png {
-        crate::atlas::write_atlas_png(&sources, &layout, path)?;
+        // `layout` 里 standalone 图集不参与主 pack；补上它们的源用于逐图集写 PNG。
+        let mut png_sources = sources.clone();
+        for (id, _, _) in &standalone_specs {
+            let it = items
+                .iter()
+                .find(|it| it.id.as_deref() == Some(id.as_str()))
+                .ok_or_else(|| Error::Format(format!("独立纹理集 {id} 不在发布集合")))?;
+            let r = by_id
+                .get(id.as_str())
+                .ok_or_else(|| Error::Format(format!("找不到图片资源 {id}")))?;
+            let ext = r.name.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+            let kind = match ext.as_str() {
+                "png" => crate::atlas::SourceKind::Png,
+                "svg" => crate::atlas::SourceKind::Svg,
+                _ => crate::atlas::SourceKind::Other,
+            };
+            png_sources.push(crate::atlas::AtlasSource {
+                id: id.clone(),
+                path: res_path(pkg_dir, r),
+                width: it.width,
+                height: it.height,
+                kind,
+                trim: false,
+                trim_override: None,
+                duplicate_padding: false,
+                data: None,
+                publish_offset: false,
+            });
+        }
+        crate::atlas::write_atlas_pngs(&png_sources, &layout, path)?;
     }
     Ok(Layout {
         atlases: layout.atlases,

@@ -3,7 +3,7 @@
 //! `psd` crate 不暴露 group 的 range 字段，这里通过 `get_group_sub_layers` 的切片
 //! 指针求出它在 layers 数组中的区间；同一 PSD 内安全。
 
-use crate::psd::{PsdLayerReport, PsdReport, PsdRequest};
+use crate::psd::{button_spec, write_button_component, PsdLayerReport, PsdReport, PsdRequest};
 use crate::psd_text::text_element_at;
 use crate::{register_entry, Error};
 use psd::Psd;
@@ -555,6 +555,24 @@ fn render_group(
 
     for &l in &nodes[i].leaves {
         if let (Some(r), Some(b)) = (leaf_report.get(&l), leaves.get(&l)) {
+            if let Some(spec) = button_spec(r) {
+                write_button_component(req, pkg_dir, path, cpath, &spec)?;
+                let file_name = format!("{}{}{}", req.package, cpath, spec.component);
+                elems.push((
+                    l,
+                    format!(
+                        "    <component id=\"b{l}\" name=\"{}\" src=\"{}\" fileName=\"{}\" xy=\"{},{}\" size=\"{},{}\"/>",
+                        fgui_xml::escape(&spec.base),
+                        spec.id,
+                        fgui_xml::escape(&file_name),
+                        b[0] - x0,
+                        b[1] - y0,
+                        spec.w,
+                        spec.h
+                    ),
+                ));
+                continue;
+            }
             let file_name = format!("{}{}{}", req.package, path, r.file);
             elems.push((
                 l,

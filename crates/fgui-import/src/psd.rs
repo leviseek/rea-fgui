@@ -235,18 +235,48 @@ pub fn import_psd(req: &PsdRequest) -> Result<PsdReport, Error> {
 
 
 
-struct ButtonSpec {
-    base: String,
-    component: String,
-    id: String,
-    file: String,
-    x: i32,
-    y: i32,
-    w: i32,
-    h: i32,
-    up: String,
-    down: String,
-    over: String,
+pub(crate) struct ButtonSpec {
+    pub(crate) base: String,
+    pub(crate) component: String,
+    pub(crate) id: String,
+    pub(crate) file: String,
+    pub(crate) x: i32,
+    pub(crate) y: i32,
+    pub(crate) w: i32,
+    pub(crate) h: i32,
+    pub(crate) up: String,
+    pub(crate) down: String,
+    pub(crate) over: String,
+    pub(crate) up_file: String,
+    pub(crate) down_file: String,
+    pub(crate) over_file: String,
+}
+
+pub(crate) fn button_spec(l: &PsdLayerReport) -> Option<ButtonSpec> {
+    if !l.layer.starts_with("btn_")
+        || l.layer.ends_with("_up")
+        || l.layer.ends_with("_down")
+        || l.layer.ends_with("_over")
+    {
+        return None;
+    }
+    let component = format!("{}Com.xml", pascal(&l.layer));
+    Some(ButtonSpec {
+        base: l.layer.clone(),
+        component: component.clone(),
+        id: l.id.clone(),
+        file: component,
+        x: l.x,
+        y: l.y,
+        w: l.width,
+        h: l.height,
+        up: l.id.clone(),
+        down: l.id.clone(),
+        over: l.id.clone(),
+        up_file: l.file.clone(),
+        down_file: l.file.clone(),
+        over_file: l.file.clone(),
+    })
 }
 
 fn pascal(s: &str) -> String {
@@ -261,15 +291,13 @@ fn pascal(s: &str) -> String {
         .collect()
 }
 
-fn write_button_component(
+pub(crate) fn write_button_component(
     req: &PsdRequest,
     pkg_dir: &Path,
     path: &str,
     cpath: &str,
     spec: &ButtonSpec,
-    layers: &[PsdLayerReport],
 ) -> Result<(), Error> {
-    let _ = layers;
     let target = pkg_dir.join(cpath.trim_start_matches('/')).join(&spec.file);
     if target.exists() {
         return Err(Error::Conflict(format!("按钮组件已存在：{}", target.display())));
@@ -278,16 +306,12 @@ fn write_button_component(
         "<component size=\"{},{}\" extention=\"Button\">\n  <controller name=\"button\" pages=\"0,up,1,down,2,over,3,selectedOver\" selected=\"0\"/>\n  <displayList>\n",
         spec.w, spec.h
     );
-    for (name, id, pages) in [
-        ("up", &spec.up, "0,2"),
-        ("down", &spec.down, "1,3"),
-        ("over", &spec.over, "2"),
+    for (name, id, file, pages) in [
+        ("up", &spec.up, &spec.up_file, "0,2"),
+        ("down", &spec.down, &spec.down_file, "1,3"),
+        ("over", &spec.over, &spec.over_file, "2"),
     ] {
-        let file_name = layers
-            .iter()
-            .find(|l| l.id == *id)
-            .map(|l| format!("{}{}{}", req.package, path, l.file))
-            .unwrap_or_default();
+        let file_name = format!("{}{}{}", req.package, path, file);
         body.push_str(&format!(
             "    <image id=\"b_{name}\" name=\"{name}\" src=\"{id}\" fileName=\"{}\" xy=\"0,0\" size=\"{},{}\">\n      <gearDisplay controller=\"button\" pages=\"{pages}\"/>\n    </image>\n",
             fgui_xml::escape(&file_name),
@@ -328,21 +352,8 @@ fn write_component(
         {
             continue;
         }
-        let component_file = format!("{}Com.xml", pascal(&l.layer));
-        let spec = ButtonSpec {
-            base: l.layer.clone(),
-            component: component_file.clone(),
-            id: l.id.clone(),
-            file: component_file,
-            x: l.x,
-            y: l.y,
-            w: l.width,
-            h: l.height,
-            up: l.id.clone(),
-            down: l.id.clone(),
-            over: l.id.clone(),
-        };
-        write_button_component(req, &pkg_dir, &path, &cpath, &spec, &report.layer_details)?;
+        let Some(spec) = button_spec(l) else { continue; };
+        write_button_component(req, &pkg_dir, &path, &cpath, &spec)?;
         button_specs.push(spec);
     }
     let mut body = String::new();
@@ -547,6 +558,7 @@ mod tests {
         assert!(list.contains("defaultItem=\"ui://"));
         assert!(dir.join("ServerItemCom.xml").is_file());
         assert!(dir.join("ServerDialogPopup.xml").is_file());
+        assert!(dir.join("BtnOkCom.xml").is_file());
         let topbar = std::fs::read_to_string(dir.join("TopBarCom.xml")).unwrap();
         assert!(topbar.contains("<text "));
         assert!(topbar.contains("text=\"登录\""));

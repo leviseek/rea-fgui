@@ -47,10 +47,11 @@ cargo run -p fgui-import -- psd   --project D:/p --package Basic --file D:/art/h
 - `--nested` 按 PSD 组范围生成嵌套子组件：根组件引用 `<component src=...>`，
   子组件资源自动登记；没有组时仍退化为扁平组件
 
-- `btn_*` 图层（扁平组件模式）：
+- `btn_*` 图层（扁平 + 嵌套组件模式）：
   - 提升为 Button 子组件，例如 `BtnOkCom.xml`
   - 生成 `button` 控制器四页 + up/down/over gear
   - 当前缺省三态共用同一张图；PSD 的 `_up/_down/_over` 素材尚未自动配对
+  - 按钮标题 `txt_*` 尚未自动搬进 Button 的 `title`
 - `@List(ServerList, lineGap=8)`：
   - 生成 `<list name="ServerList" defaultItem="ui://<pkgId><itemId>" .../>`
   - `@Item(ServerItem)` 生成 `ServerItemCom.xml`，作为 `defaultItem`

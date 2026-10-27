@@ -278,6 +278,7 @@ fn push_leaf(
 #[allow(clippy::too_many_arguments)]
 fn push_component(
     elems: &mut Vec<(usize, String)>,
+    z: usize,
     idx: usize,
     child: &Rendered,
     bboxes: &[Option<[i32; 4]>],
@@ -310,7 +311,7 @@ fn push_component(
     } else {
         format!("{base}/>")
     };
-    elems.push((cb[0].max(0) as usize, elem));
+    elems.push((z, elem));
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -365,6 +366,7 @@ fn render_state_group(
             )? {
                 push_component(
                     &mut elems,
+                    nodes[cc].start,
                     cc,
                     &child,
                     bboxes,
@@ -399,7 +401,8 @@ fn render_state_group(
         );
         elems.push((l, attach_children(elem, "", r.gear_color.as_ref())));
     }
-    elems.sort_by_key(|(idx, _)| *idx);
+    // psd.layers() 自顶向下（index 0 = 最上层）；displayList 需要底→顶，故降序。
+    elems.sort_by(|a, b| b.0.cmp(&a.0));
     if pages.is_empty() {
         return Ok(None);
     }
@@ -587,8 +590,9 @@ fn render_list_group(
             attr
         )
     };
-    elems.push((usize::MAX, list_elem));
-    elems.sort_by_key(|(idx, _)| *idx);
+    // list 容器盖在同组背景图层之上；降序时用 0 放在最后。
+    elems.push((0, list_elem));
+    elems.sort_by(|a, b| b.0.cmp(&a.0));
     let mut body = String::new();
     body.push_str(&format!("<component size=\"{width},{height}\">\n  <displayList>\n"));
     for (_, e) in elems {
@@ -727,10 +731,10 @@ fn render_group(
                 child.width,
                 child.height
             );
-            elems.push((cb[0].max(0) as usize, attach_relation(elem, &rel)));
+            elems.push((nodes[c].start, attach_relation(elem, &rel)));
         }
     }
-    elems.sort_by_key(|(idx, _)| *idx);
+    elems.sort_by(|a, b| b.0.cmp(&a.0));
     let mut body = String::new();
     body.push_str(&format!("<component size=\"{width},{height}\">\n  <displayList>\n"));
     for (_, e) in elems {

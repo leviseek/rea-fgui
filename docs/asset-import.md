@@ -57,6 +57,8 @@ cargo run -p fgui-import -- psd   --project D:/p --package Basic --file D:/art/h
 - 图层：按 bbox 裁切，`<prefix>_<layer>.png`
 - `txt_` 前缀图层跳过；非 ASCII 图层名会生成 `layer_<n>`
 - 输出 `manifest.json` 记录 canvas / 图层坐标 / 可见性
+- PSD 的 `layers()` 是**自顶向下**（背景层 index 最大）；生成 displayList 时统一
+  按 index **降序**写入（底→顶），子组件用组区间 `start` 参与同一排序
 - `--component Home.xml` 生成组件：每个导出图层一个 `<image>`，按 bbox 写
   `xy/size`，`src` 指向刚登记的资源，并自动登记 `<component>`
 - `--nested` 按 PSD 组范围生成嵌套子组件：根组件引用 `<component src=...>`，

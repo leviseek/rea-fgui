@@ -540,7 +540,9 @@ fn write_component(
     body.push_str(&format!("<component size=\"{width},{height}\">\n  <displayList>\n"));
     let mut n = 0;
     if !report.layer_details.is_empty() {
-        for (i, l) in report.layer_details.iter().enumerate() {
+        // psd.layers() 自顶向下；扁平组件也按底→顶写。
+        for i in (0..report.layer_details.len()).rev() {
+            let l = &report.layer_details[i];
             if button_specs.iter().any(|s| {
                 l.layer == format!("{}_up", s.base)
                     || l.layer == format!("{}_down", s.base)
@@ -1050,6 +1052,13 @@ mod tests {
             view.contains("<controller name=\"view\" pages=\"0,loading,1,main,2,serverList,3,loggingIn\""),
             "{view}"
         );
+        // psd.layers() 自顶向下；输出必须底→顶：背景 → 顶栏 → 面板 → 状态层。
+        let view_root = std::fs::read_to_string(dir.join("LoginView.xml")).unwrap();
+        let bg = view_root.find("login_img_bg").unwrap();
+        let topbar = view_root.find("@Component(TopBar)").unwrap();
+        let panel = view_root.find("@Panel(LoginPanel)").unwrap();
+        let state_layer = view_root.find("@State(view)").unwrap();
+        assert!(bg < topbar && topbar < panel && panel < state_layer, "{view_root}");
         let list = std::fs::read_to_string(dir.join("ServerListCom.xml")).unwrap();
         assert!(list.contains("<list "));
         assert!(list.contains("defaultItem=\"ui://"));
@@ -1141,6 +1150,9 @@ mod tests {
         let login = std::fs::read_to_string(dir.join("Login.xml")).unwrap();
         assert!(login.contains("BtnOkCom.xml"));
         assert!(!login.contains("txt_ok"));
+        let bg = login.find("login_img_bg").unwrap();
+        let button = login.find("BtnLoginCom.xml").unwrap();
+        assert!(bg < button, "扁平模式背景应在按钮之前：{login}");
     }
 
 }

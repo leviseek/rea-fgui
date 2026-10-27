@@ -234,6 +234,73 @@ pub fn import_psd(req: &PsdRequest) -> Result<PsdReport, Error> {
 }
 
 
+
+struct ButtonSpec {
+    base: String,
+    component: String,
+    id: String,
+    file: String,
+    x: i32,
+    y: i32,
+    w: i32,
+    h: i32,
+    up: String,
+    down: String,
+    over: String,
+}
+
+fn pascal(s: &str) -> String {
+    s.split(['_', '-', ' '])
+        .filter(|p| !p.is_empty())
+        .map(|p| {
+            let mut c = p.chars();
+            c.next()
+                .map(|f| f.to_ascii_uppercase().to_string() + c.as_str())
+                .unwrap_or_default()
+        })
+        .collect()
+}
+
+fn write_button_component(
+    req: &PsdRequest,
+    pkg_dir: &Path,
+    path: &str,
+    cpath: &str,
+    spec: &ButtonSpec,
+    layers: &[PsdLayerReport],
+) -> Result<(), Error> {
+    let _ = layers;
+    let target = pkg_dir.join(cpath.trim_start_matches('/')).join(&spec.file);
+    if target.exists() {
+        return Err(Error::Conflict(format!("按钮组件已存在：{}", target.display())));
+    }
+    let mut body = format!(
+        "<component size=\"{},{}\" extention=\"Button\">\n  <controller name=\"button\" pages=\"0,up,1,down,2,over,3,selectedOver\" selected=\"0\"/>\n  <displayList>\n",
+        spec.w, spec.h
+    );
+    for (name, id, pages) in [
+        ("up", &spec.up, "0,2"),
+        ("down", &spec.down, "1,3"),
+        ("over", &spec.over, "2"),
+    ] {
+        let file_name = layers
+            .iter()
+            .find(|l| l.id == *id)
+            .map(|l| format!("{}{}{}", req.package, path, l.file))
+            .unwrap_or_default();
+        body.push_str(&format!(
+            "    <image id=\"b_{name}\" name=\"{name}\" src=\"{id}\" fileName=\"{}\" xy=\"0,0\" size=\"{},{}\">\n      <gearDisplay controller=\"button\" pages=\"{pages}\"/>\n    </image>\n",
+            fgui_xml::escape(&file_name),
+            spec.w, spec.h
+        ));
+    }
+    body.push_str("  </displayList>\n  <Button/>\n</component>\n");
+    if let Some(parent) = target.parent() { std::fs::create_dir_all(parent)?; }
+    std::fs::write(&target, body)?;
+    register_entry(pkg_dir, "component", &spec.file, cpath, false, &[])?;
+    Ok(())
+}
+
 fn write_component(
     req: &PsdRequest,
     report: &PsdReport,
@@ -252,11 +319,52 @@ fn write_component(
         return Err(Error::Conflict(format!("组件已存在：{}", target.display())));
     }
     let path = crate::normalize_path(&req.path)?;
+    let mut button_specs: Vec<ButtonSpec> = Vec::new();
+    for l in &report.layer_details {
+        if !l.layer.starts_with("btn_")
+            || l.layer.ends_with("_up")
+            || l.layer.ends_with("_down")
+            || l.layer.ends_with("_over")
+        {
+            continue;
+        }
+        let component_file = format!("{}Com.xml", pascal(&l.layer));
+        let spec = ButtonSpec {
+            base: l.layer.clone(),
+            component: component_file.clone(),
+            id: l.id.clone(),
+            file: component_file,
+            x: l.x,
+            y: l.y,
+            w: l.width,
+            h: l.height,
+            up: l.id.clone(),
+            down: l.id.clone(),
+            over: l.id.clone(),
+        };
+        write_button_component(req, &pkg_dir, &path, &cpath, &spec, &report.layer_details)?;
+        button_specs.push(spec);
+    }
     let mut body = String::new();
     body.push_str(&format!("<component size=\"{width},{height}\">\n  <displayList>\n"));
     let mut n = 0;
     if !report.layer_details.is_empty() {
         for (i, l) in report.layer_details.iter().enumerate() {
+            if let Some(spec) = button_specs.iter().find(|s| s.id == l.id) {
+                let file_name = format!("{}{}{}", req.package, cpath, spec.component);
+                body.push_str(&format!(
+                    "    <component id=\"n{i}\" name=\"{}\" src=\"{}\" fileName=\"{}\" xy=\"{},{}\" size=\"{},{}\"/>\n",
+                    fgui_xml::escape(&spec.base),
+                    spec.id,
+                    fgui_xml::escape(&file_name),
+                    spec.x,
+                    spec.y,
+                    spec.w,
+                    spec.h
+                ));
+                n += 1;
+                continue;
+            }
             let elem_id = format!("n{i}");
             let elem_name = l.file.trim_end_matches(".png");
             let file_name = format!(
@@ -442,6 +550,38 @@ mod tests {
         let topbar = std::fs::read_to_string(dir.join("TopBarCom.xml")).unwrap();
         assert!(topbar.contains("<text "));
         assert!(topbar.contains("text=\"登录\""));
+    }
+
+    #[test]
+    fn psd_flat_promotes_buttons() {
+        let psd = PathBuf::from("D:/ai-work/fgui-agent/example/art/psd/Login/Login.psd");
+        if !psd.is_file() {
+            eprintln!("SKIP: 缺少 PSD button 夹具");
+            return;
+        }
+        let root = project("buttons");
+        import_psd(&PsdRequest {
+            project: root.clone(),
+            package: "Test".into(),
+            source: psd,
+            path: "/psd/".into(),
+            prefix: "login".into(),
+            flatten: false,
+            layers: true,
+            include_hidden: true,
+            manifest: None,
+            component: Some("Login.xml".into()),
+            component_path: "/".into(),
+            nested: false,
+        })
+        .unwrap();
+        let dir = root.join("assets/Test");
+        assert!(dir.join("BtnOkCom.xml").is_file());
+        let button = std::fs::read_to_string(dir.join("BtnOkCom.xml")).unwrap();
+        assert!(button.contains("extention="));
+        assert!(button.contains("<Button/>"));
+        let login = std::fs::read_to_string(dir.join("Login.xml")).unwrap();
+        assert!(login.contains("BtnOkCom.xml"));
     }
 
 }

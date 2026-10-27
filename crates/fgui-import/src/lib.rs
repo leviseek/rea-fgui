@@ -5,6 +5,11 @@
 
 use fgui_xml::{escape, parse};
 use std::collections::HashSet;
+
+pub mod psd;
+pub mod spine;
+pub use psd::{import_psd, PsdRequest, PsdReport};
+pub use spine::{import_spine, SpineRequest, SpineReport};
 use std::fmt;
 use std::path::{Path, PathBuf};
 
@@ -38,6 +43,7 @@ pub enum AssetKind {
     Image,
     Font,
     Sound,
+    Misc,
 }
 
 impl AssetKind {
@@ -46,6 +52,7 @@ impl AssetKind {
             AssetKind::Image => "image",
             AssetKind::Font => "font",
             AssetKind::Sound => "sound",
+            AssetKind::Misc => "misc",
         }
     }
 
@@ -54,8 +61,9 @@ impl AssetKind {
             "image" | "img" => Ok(Self::Image),
             "font" | "ttf" | "fnt" => Ok(Self::Font),
             "sound" | "audio" => Ok(Self::Sound),
+            "misc" | "other" => Ok(Self::Misc),
             _ => Err(Error::Invalid(format!(
-                "未知资产类型 {s}（支持 image/font/sound）"
+                "未知资产类型 {s}（支持 image/font/sound/misc）"
             ))),
         }
     }
@@ -65,6 +73,7 @@ impl AssetKind {
             Self::Image => &["png", "jpg", "jpeg", "svg", "webp", "gif"],
             Self::Font => &["ttf", "otf", "ttc", "fnt"],
             Self::Sound => &["wav", "mp3", "ogg"],
+            Self::Misc => &[],
         }
     }
 }
@@ -123,7 +132,7 @@ fn next_id(existing: &HashSet<String>, seed: &str) -> String {
     }
 }
 
-fn normalize_path(path: &str) -> Result<String, Error> {
+pub(crate) fn normalize_path(path: &str) -> Result<String, Error> {
     let p = path.trim();
     if p.is_empty() || p == "/" {
         return Ok("/".into());
@@ -183,7 +192,7 @@ pub fn import(req: &ImportRequest) -> Result<ImportReport, Error> {
         .and_then(|s| s.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
-    if !req.kind.allowed_ext().contains(&ext.as_str()) {
+    if req.kind != AssetKind::Misc && !req.kind.allowed_ext().contains(&ext.as_str()) {
         return Err(Error::Invalid(format!(
             "{} 不支持扩展名 .{ext}",
             req.kind.xml_name()
@@ -271,6 +280,72 @@ pub fn import(req: &ImportRequest) -> Result<ImportReport, Error> {
     })
 }
 
+
+
+/// 直接登记一个资源项（不复制文件）。供 PSD/Spine 等专用 importer 复用。
+pub fn register_entry(
+    package_dir: &Path,
+    kind: &str,
+    name: &str,
+    path: &str,
+    exported: bool,
+    attrs: &[(String, String)],
+) -> Result<String, Error> {
+    validate_name(name)?;
+    let path = normalize_path(path)?;
+    let pkg_file = package_dir.join("package.xml");
+    let text = std::fs::read_to_string(&pkg_file)?;
+    let doc = parse(&text).map_err(|e| Error::Invalid(format!("package.xml: {e}")))?;
+    let mut ids = HashSet::new();
+    let mut names = HashSet::new();
+    for e in doc.root.elems().flat_map(|e| e.elems()) {
+        if let Some(id) = e.attr("id") {
+            ids.insert(id.to_string());
+        }
+        if let (Some(p), Some(n)) = (e.attr("path"), e.attr("name")) {
+            names.insert((p.to_string(), n.to_string()));
+        }
+    }
+    if names.contains(&(path.clone(), name.to_string())) {
+        return Err(Error::Conflict(format!("资源已登记：{path}{name}")));
+    }
+    let id = next_id(&ids, &format!("{kind}:{path}:{name}"));
+    let mut line = String::new();
+    line.push('<');
+    line.push_str(kind);
+    xml_attr(&mut line, "id", &id);
+    xml_attr(&mut line, "name", name);
+    xml_attr(&mut line, "path", &path);
+    if exported {
+        xml_attr(&mut line, "exported", "true");
+    }
+    for (k, v) in attrs {
+        xml_attr(&mut line, k, v);
+    }
+    line.push_str("/>");
+    let close = "</resources>";
+    let pos = text
+        .rfind(close)
+        .ok_or_else(|| Error::Invalid("package.xml 缺少 </resources>".into()))?;
+    let line_start = text[..pos].rfind('\n').map(|i| i + 1).unwrap_or(pos);
+    let close_indent = &text[line_start..pos];
+    let indent = if close_indent.trim().is_empty() {
+        format!("{close_indent}  ")
+    } else {
+        "    ".to_string()
+    };
+    let nl = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let mut out = String::with_capacity(text.len() + line.len() + 32);
+    out.push_str(&text[..line_start]);
+    out.push_str(&indent);
+    out.push_str(&line);
+    out.push_str(nl);
+    out.push_str(&text[line_start..]);
+    std::fs::write(&pkg_file, out)?;
+    let check = std::fs::read_to_string(&pkg_file)?;
+    parse(&check).map_err(|e| Error::Invalid(format!("写入后 package.xml 非法：{e}")))?;
+    Ok(id)
+}
 
 #[cfg(test)]
 mod tests {

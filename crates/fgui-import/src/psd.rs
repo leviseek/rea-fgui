@@ -1,0 +1,255 @@
+//! PSD 第一层导入：合成图或可见图层导出为 PNG，再走通用资源登记。
+//!
+//! 这不是完整的 PSD→组件树（文本层、@Component/@State 语义、控制器页等仍需后续），
+//! 但能把设计稿稳定转成可登记的图片资产。
+
+use crate::{import, AssetKind, Error, ImportReport, ImportRequest};
+use image::{RgbaImage, ImageFormat};
+use psd::Psd;
+use serde::Serialize;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+
+#[derive(Debug, Clone)]
+pub struct PsdRequest {
+    pub project: PathBuf,
+    pub package: String,
+    pub source: PathBuf,
+    pub path: String,
+    pub prefix: String,
+    /// 导出合成图（默认 true）
+    pub flatten: bool,
+    /// 导出图层
+    pub layers: bool,
+    pub include_hidden: bool,
+    pub manifest: Option<PathBuf>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct PsdLayerReport {
+    pub layer: String,
+    pub file: String,
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+    pub visible: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub struct PsdReport {
+    pub canvas: [i32; 2],
+    pub flatten: Option<ImportReport>,
+    pub layers: Vec<ImportReport>,
+    pub layer_details: Vec<PsdLayerReport>,
+    pub skipped: usize,
+}
+
+fn safe_stem(raw: &str, index: usize) -> String {
+    let mut s = String::new();
+    for c in raw.chars() {
+        if c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.') {
+            s.push(c);
+        } else if c.is_whitespace() {
+            s.push('_');
+        }
+    }
+    let s = s.trim_matches(['_', '-', '.']).to_string();
+    if s.is_empty() {
+        format!("layer_{index}")
+    } else {
+        s
+    }
+}
+
+fn write_png(img: &RgbaImage, path: &Path) -> Result<(), Error> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    img.save_with_format(path, ImageFormat::Png)
+        .map_err(|e| Error::Io(format!("写 PNG {} 失败：{e}", path.display())))
+}
+
+fn register(
+    req: &PsdRequest,
+    path: &str,
+    name: &str,
+    file: &Path,
+) -> Result<ImportReport, Error> {
+    import(&ImportRequest {
+        project: req.project.clone(),
+        package: req.package.clone(),
+        kind: AssetKind::Image,
+        source: file.to_path_buf(),
+        path: path.to_string(),
+        name: Some(name.to_string()),
+        exported: false,
+        attrs: vec![],
+    })
+}
+
+/// 导入 PSD：合成图 + 可选图层。写出的文件直接落在包内，随后登记 `package.xml`。
+pub fn import_psd(req: &PsdRequest) -> Result<PsdReport, Error> {
+    let bytes = std::fs::read(&req.source)
+        .map_err(|e| Error::Io(format!("读 PSD {} 失败：{e}", req.source.display())))?;
+    let psd = Psd::from_bytes(&bytes)
+        .map_err(|e| Error::Invalid(format!("解析 PSD {} 失败：{e}", req.source.display())))?;
+    let width = psd.width() as i32;
+    let height = psd.height() as i32;
+    let pkg_dir = req.project.join("assets").join(&req.package);
+    if !pkg_dir.join("package.xml").is_file() {
+        return Err(Error::Invalid(format!(
+            "找不到包 {} 的 package.xml",
+            req.package
+        )));
+    }
+    let path = crate::normalize_path(&req.path)?;
+    let out_dir = pkg_dir.join(path.trim_start_matches('/'));
+    std::fs::create_dir_all(&out_dir)?;
+    let prefix = if req.prefix.is_empty() {
+        safe_stem(
+            req.source
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("psd"),
+            0,
+        )
+    } else {
+        req.prefix.clone()
+    };
+    let prefix = safe_stem(&prefix, 0);
+
+    let mut report = PsdReport {
+        canvas: [width, height],
+        flatten: None,
+        layers: Vec::new(),
+        layer_details: Vec::new(),
+        skipped: 0,
+    };
+
+    if req.flatten {
+        let name = format!("{prefix}_flatten.png");
+        let file = out_dir.join(&name);
+        let raw = psd.rgba();
+        let img = RgbaImage::from_raw(width as u32, height as u32, raw)
+            .ok_or_else(|| Error::Invalid("PSD 合成图尺寸不匹配".into()))?;
+        write_png(&img, &file)?;
+        report.flatten = Some(register(req, &path, &name, &file)?);
+    }
+
+    if req.layers {
+        let mut used: HashSet<String> = HashSet::new();
+        for (i, layer) in psd.layers().iter().enumerate() {
+            if !req.include_hidden && !layer.visible() {
+                report.skipped += 1;
+                continue;
+            }
+            if layer.name().starts_with("txt_") || layer.opacity() == 0 {
+                report.skipped += 1;
+                continue;
+            }
+            let (l, t, r, b) = (
+                layer.layer_left(),
+                layer.layer_top(),
+                layer.layer_right(),
+                layer.layer_bottom(),
+            );
+            let w = r - l + 1;
+            let h = b - t + 1;
+            if w <= 0 || h <= 0 {
+                report.skipped += 1;
+                continue;
+            }
+            let raw = layer.rgba();
+            let full = RgbaImage::from_raw(width as u32, height as u32, raw)
+                .ok_or_else(|| Error::Invalid("PSD 图层尺寸不匹配".into()))?;
+            let img = image::imageops::crop_imm(&full, l.max(0) as u32, t.max(0) as u32, w as u32, h as u32).to_image();
+            let mut stem = safe_stem(layer.name(), i);
+            if !stem.to_ascii_lowercase().ends_with(".png") {
+                stem.push_str(".png");
+            }
+            let mut name = format!("{prefix}_{stem}");
+            let mut n = 1;
+            while used.contains(&name) {
+                name = format!("{prefix}_{stem}_{n}");
+                n += 1;
+            }
+            used.insert(name.clone());
+            let file = out_dir.join(&name);
+            write_png(&img, &file)?;
+            let r = register(req, &path, &name, &file)?;
+            report.layer_details.push(PsdLayerReport {
+                layer: layer.name().to_string(),
+                file: name,
+                x: l,
+                y: t,
+                width: w,
+                height: h,
+                visible: layer.visible(),
+            });
+            report.layers.push(r);
+        }
+    }
+
+    if let Some(m) = &req.manifest {
+        let json = serde_json::to_string_pretty(&report)
+            .map_err(|e| Error::Invalid(format!("manifest JSON 失败：{e}")))?;
+        if let Some(parent) = m.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::write(m, json)?;
+    }
+    Ok(report)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    fn project(tag: &str) -> PathBuf {
+        let root = std::env::temp_dir().join(format!(
+            "fgui-psd-{tag}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let pkg = root.join("assets/Test");
+        std::fs::create_dir_all(&pkg).unwrap();
+        std::fs::write(
+            pkg.join("package.xml"),
+            "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<packageDescription id=\"testpkg\">\n  <resources>\n  </resources>\n</packageDescription>\n",
+        ).unwrap();
+        root
+    }
+
+    #[test]
+    fn psd_flatten_and_layers() {
+        let psd = PathBuf::from("D:/ai-work/fgui-agent/tools/fgui/examples/input/design-example.psd");
+        if !psd.is_file() {
+            eprintln!("SKIP: 缺少 PSD 夹具");
+            return;
+        }
+        let root = project("fixture");
+        let r = import_psd(&PsdRequest {
+            project: root.clone(),
+            package: "Test".into(),
+            source: psd,
+            path: "/psd/".into(),
+            prefix: "home".into(),
+            flatten: true,
+            layers: true,
+            include_hidden: true,
+            manifest: Some(root.join("manifest.json")),
+        })
+        .unwrap();
+        assert_eq!(r.canvas, [320, 480]);
+        assert!(r.flatten.is_some());
+        assert!(!r.layers.is_empty());
+        let xml = std::fs::read_to_string(root.join("assets/Test/package.xml")).unwrap();
+        assert!(xml.contains("<image "));
+        assert!(root.join("manifest.json").is_file());
+    }
+}

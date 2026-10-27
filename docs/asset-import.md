@@ -31,5 +31,30 @@ cargo run -p fgui-import -- \
 - 保留 `package.xml` 原有缩进与 CRLF/LF；
 - 支持重复 `--attr key=value` 追加属性。
 
-这不是完整的 PSD/Spine 导入：PSD 还需要图层解析、切图、组件树生成；Spine
-还需要 `.atlas` / 纹理关联与预览。下一步在同一个登记层上增加专用 importer。
+## PSD
+
+```bash
+# 合成图 + 所有有像素的图层（默认合成图；--layers 追加图层）
+cargo run -p fgui-import -- psd   --project D:/p --package Basic --file D:/art/home.psd   --path /psd/ --prefix home --layers --include-hidden   --manifest C:/Temp/home-manifest.json
+```
+
+- 合成图：`<prefix>_flatten.png`
+- 图层：按 bbox 裁切，`<prefix>_<layer>.png`
+- `txt_` 前缀图层跳过；非 ASCII 图层名会生成 `layer_<n>`
+- 输出 `manifest.json` 记录 canvas / 图层坐标 / 可见性
+
+仍不是完整 PSD→组件树：`@Component/@State`、控制器页、文本层样式和 FGUI 结构生成还没做。
+
+## Spine
+
+```bash
+cargo run -p fgui-import -- spine   --project D:/p --package Basic   --skeleton D:/art/hero.skel --atlas D:/art/hero.atlas   --texture D:/art/hero.png   --path /spine/ --width 100 --height 200 --anchor 50,190   --atlas-names hero
+```
+
+登记：
+
+- `<spine>` + `require="<atlas id>,<texture id>"`
+- `.atlas` 作为 `<misc>`，纹理作为 `<image>`
+- skeleton/atlas/texture 文件均复制进包
+
+Spine 的运行时骨骼预览/解析不在本模块。

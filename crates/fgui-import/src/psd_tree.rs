@@ -4,6 +4,7 @@
 //! 指针求出它在 layers 数组中的区间；同一 PSD 内安全。
 
 use crate::psd::{PsdLayerReport, PsdReport, PsdRequest};
+use crate::psd_text::text_element;
 use crate::{register_entry, Error};
 use psd::Psd;
 use std::collections::{HashMap, HashSet};
@@ -712,5 +713,22 @@ pub fn write_nested_component(
         component,
         &mut names,
     )?;
+    if !report.texts.is_empty() {
+        let mut name = component.to_string();
+        if !name.to_ascii_lowercase().ends_with(".xml") {
+            name.push_str(".xml");
+        }
+        let target = pkg_dir.join(cpath.trim_start_matches('/')).join(name);
+        let mut text = std::fs::read_to_string(&target)?;
+        if let Some(pos) = text.rfind("  </displayList>") {
+            let mut add = String::new();
+            for (i, t) in report.texts.iter().enumerate() {
+                add.push_str(&text_element(t, &format!("t{i}")));
+                add.push('\n');
+            }
+            text.insert_str(pos, &add);
+            std::fs::write(&target, text)?;
+        }
+    }
     Ok(())
 }

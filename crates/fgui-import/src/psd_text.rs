@@ -1,0 +1,127 @@
+//! 用 `ag-psd` 只读取 PSD 文本层（内容/字号/颜色/位置）。
+//!
+//! `psd` crate 不解析文本引擎；这里保留一个独立 sidecar，生成 FGUI `<text>`。
+
+use crate::Error;
+use ag_psd::psd::{Layer, ReadOptions};
+use ag_psd::read_psd;
+use serde::Serialize;
+use std::path::Path;
+
+#[derive(Debug, Serialize)]
+pub struct PsdTextReport {
+    pub layer: String,
+    pub content: String,
+    pub font_size: i32,
+    pub color: String,
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+    pub align: String,
+}
+
+fn hex(c: &ag_psd::psd::Color) -> String {
+    let f = |v: f64| v.round().clamp(0.0, 255.0) as u8;
+    match c {
+        ag_psd::psd::Color::Rgb(c) => format!("#{:02x}{:02x}{:02x}", f(c.r), f(c.g), f(c.b)),
+        ag_psd::psd::Color::Rgba(c) => format!("#{:02x}{:02x}{:02x}", f(c.r), f(c.g), f(c.b)),
+        ag_psd::psd::Color::Frgb(c) => format!("#{:02x}{:02x}{:02x}", f(c.fr * 255.0), f(c.fg * 255.0), f(c.fb * 255.0)),
+        ag_psd::psd::Color::Grayscale(c) => {
+            let v = (c.k * 255.0).round().clamp(0.0, 255.0) as u8;
+            format!("#{v:02x}{v:02x}{v:02x}")
+        }
+        _ => "#ffffff".into(),
+    }
+}
+
+fn walk(layer: &Layer, include_hidden: bool, out: &mut Vec<PsdTextReport>) {
+    if let Some(text) = &layer.additional_info.text {
+        if include_hidden || layer.hidden != Some(true) {
+            let style = text.style.as_ref();
+            let color = style
+                .and_then(|s| s.fill_color.as_ref())
+                .map(hex)
+                .unwrap_or_else(|| "#ffffff".into());
+            let align = text
+                .paragraph_style
+                .as_ref()
+                .and_then(|p| p.justification)
+                .map(|j| match j {
+                    ag_psd::psd::Justification::Center => "center",
+                    ag_psd::psd::Justification::Right => "right",
+                    _ => "left",
+                })
+                .unwrap_or("left")
+                .to_string();
+            let x = layer.left.unwrap_or(0.0).round() as i32;
+            let y = layer.top.unwrap_or(0.0).round() as i32;
+            let w = (layer.right.unwrap_or(0.0) - layer.left.unwrap_or(0.0)).max(0.0).round() as i32;
+            let h = (layer.bottom.unwrap_or(0.0) - layer.top.unwrap_or(0.0)).max(0.0).round() as i32;
+            out.push(PsdTextReport {
+                layer: layer.additional_info.name.clone().unwrap_or_default(),
+                content: text.text.replace('\r', ""),
+                font_size: style.and_then(|s| s.font_size).unwrap_or(12.0).round() as i32,
+                color,
+                x,
+                y,
+                width: w,
+                height: h,
+                align,
+            });
+        }
+    }
+    if let Some(children) = &layer.children {
+        for c in children {
+            walk(c, include_hidden, out);
+        }
+    }
+}
+
+pub fn extract_texts(path: &Path, include_hidden: bool) -> Result<Vec<PsdTextReport>, Error> {
+    let bytes = std::fs::read(path)
+        .map_err(|e| Error::Io(format!("读 PSD {} 失败：{e}", path.display())))?;
+    let opts = ReadOptions {
+        skip_layer_image_data: Some(true),
+        skip_composite_image_data: Some(true),
+        skip_thumbnail: Some(true),
+        ..Default::default()
+    };
+    let psd = read_psd(&bytes, &opts)
+        .map_err(|e| Error::Invalid(format!("ag-psd 解析 {} 失败：{e}", path.display())))?;
+    let mut out = Vec::new();
+    if let Some(children) = &psd.children {
+        for c in children {
+            walk(c, include_hidden, &mut out);
+        }
+    }
+    Ok(out)
+}
+
+
+pub fn text_element(t: &PsdTextReport, id: &str) -> String {
+    let auto = if t.width <= 0 || t.height <= 0 {
+        "both"
+    } else {
+        "none"
+    };
+    let align = if t.align == "left" {
+        String::new()
+    } else {
+        format!(" align=\"{}\"", fgui_xml::escape(&t.align))
+    };
+    format!(
+        "    <text id=\"{}\" name=\"{}\" xy=\"{},{}\" size=\"{},{}\" fontSize=\"{}\" color=\"{}\" autoSize=\"{}\"{} text=\"{}\"/>",
+        id,
+        fgui_xml::escape(&t.layer),
+        t.x,
+        t.y,
+        t.width,
+        t.height,
+        t.font_size,
+        t.color,
+        auto,
+        align,
+        fgui_xml::escape(&t.content)
+    )
+}

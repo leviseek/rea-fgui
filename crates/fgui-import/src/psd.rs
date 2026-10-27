@@ -3,6 +3,7 @@
 //! 这不是完整的 PSD→组件树（文本层、@Component/@State 语义、控制器页等仍需后续），
 //! 但能把设计稿稳定转成可登记的图片资产。
 
+use crate::psd_text::{extract_texts, text_element, PsdTextReport};
 use crate::psd_tree::write_nested_component;
 use crate::{import, register_entry, AssetKind, Error, ImportReport, ImportRequest};
 use image::{RgbaImage, ImageFormat};
@@ -51,6 +52,7 @@ pub struct PsdReport {
     pub flatten: Option<ImportReport>,
     pub layers: Vec<ImportReport>,
     pub layer_details: Vec<PsdLayerReport>,
+    pub texts: Vec<PsdTextReport>,
     pub skipped: usize,
 }
 
@@ -133,8 +135,14 @@ pub fn import_psd(req: &PsdRequest) -> Result<PsdReport, Error> {
         flatten: None,
         layers: Vec::new(),
         layer_details: Vec::new(),
+        texts: Vec::new(),
         skipped: 0,
     };
+
+    report.texts = extract_texts(&req.source, req.include_hidden).unwrap_or_else(|e| {
+        eprintln!("PSD text sidecar skipped: {e}");
+        Vec::new()
+    });
 
     if req.flatten {
         let name = format!("{prefix}_flatten.png");
@@ -279,8 +287,12 @@ fn write_component(
         ));
         n = 1;
     }
-    if n == 0 {
-        return Err(Error::Invalid("没有可写入组件的图片".into()));
+    if n == 0 && report.texts.is_empty() {
+        return Err(Error::Invalid("没有可写入组件的图片/文本".into()));
+    }
+    for (i, t) in report.texts.iter().enumerate() {
+        body.push_str(&text_element(t, &format!("t{i}")));
+        body.push('\n');
     }
     body.push_str("  </displayList>\n</component>\n");
     if let Some(parent) = target.parent() {
@@ -426,6 +438,9 @@ mod tests {
         assert!(list.contains("<list "));
         assert!(list.contains("defaultItem=\"ui://"));
         assert!(dir.join("ServerItemCom.xml").is_file());
+        let root_comp = std::fs::read_to_string(dir.join("Login.xml")).unwrap();
+        assert!(root_comp.contains("<text "));
+        assert!(root_comp.contains("text=\"登录\""));
     }
 
 }

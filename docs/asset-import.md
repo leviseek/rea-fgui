@@ -62,7 +62,9 @@ cargo run -p fgui-import -- psd   --project D:/p --package Basic --file D:/art/h
   - `@State(X)` → `XState.xml`
 - 这些目前只是命名/子组件边界，不自动设置 FGUI 扩展类型
 - 非 ASCII 组名会生成 `group_<n>.xml` 这类安全文件名
-- 文本图层仍跳过，不会生成 `<text>`
+- 文本图层：用 `ag-psd` sidecar 读取内容/字号/颜色/对齐，生成 `<text>`；
+  当前统一放在根组件（绝对坐标），不会跟随子组件/列表模板分组
+- `txt_` 图层仍不参与图片切图
 
 ## Spine
 

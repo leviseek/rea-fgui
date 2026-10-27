@@ -868,6 +868,19 @@ impl Component {
             "root_attrs": self.doc.root.attrs.iter().map(|a| (a.name.clone(), a.value.clone())).collect::<BTreeMap<_,_>>(),
             "controllers": self.controllers(),
             "pages": pages,
+            // 根级 relation 不在 displayList 里，单独下发；查看器不再自己解析 XML。
+            "relations": self
+                .doc
+                .root
+                .elems()
+                .filter(|e| e.name == "relation")
+                .map(|e| {
+                    e.attrs
+                        .iter()
+                        .map(|a| (a.name.clone(), a.value.clone()))
+                        .collect::<BTreeMap<_, _>>()
+                })
+                .collect::<Vec<_>>(),
             "elements": out,
         })
     }

@@ -1,0 +1,67 @@
+# 场景快照与命中测试（S4）
+
+> 落地：2026-10-28 · `apps/viewer/src/Stage.vue`、`crates/fgui-model`（根级 relations 下发）
+> 目标：P2 的选中/拖拽需要一个「和画出来的一模一样」的元素矩形表，同时让查看器不再解析 XML。
+
+## 1. 单一数据源：查看器不再解析 XML
+
+之前 `Stage.vue` 用 `DOMParser` 解析 `/api/asset` 返回的原始 XML，只为拿三样东西：
+
+1. 组件根级 `<relation target sidePair>`（`/api/component` 的 `elements` 只走 `displayList`，不含它）；
+2. 每个 displayList 元素的 `xy/size`；
+3. 元素自己的 `<gearXY/gearSize/gearDisplay>`。
+
+现在：
+
+- `Component::json_with_pages` 额外下发 **`relations`**（根级 relation 的属性数组）；
+- `elements` 本来就带深度与 attrs（含 depth-2 的 gear 子节点）；
+- 查看器用 `compXmlFrom(comp)` 组装同样的布局元数据，`DOMParser` 路径已删除。
+
+这样也顺手消灭了 P0 的裸换行坑：文本属性只经 Rust 的保真解析，不再进浏览器解析器。
+
+## 2. 场景快照
+
+每次 render 结束（且没有过期）后：
+
+```js
+window.__reaScene = [
+  {
+    id: 'n4', name: 'title', kind: 'text',
+    component: 'Basic/Button.xml',   // 所属组件（嵌套时是子组件）
+    depth: 0,                         // 嵌套层级
+    x: 0, y: 0, w: 85, h: 25          // 画布像素坐标（含 DPR×zoom、父级位移、旋转后的 AABB）
+  },
+  ...
+]
+```
+
+- 只为**实际画出来**的元素记录：`visible=false`、gearDisplay 隐藏、relation/group/gear 元数据都不会出现；
+- 顺序 = 绘制顺序（后画的在上面），命中测试从后往前找；
+- `canvas.dataset.sceneCount` 可快速看数量。
+
+## 3. 命中测试
+
+```js
+// 画布像素坐标
+window.__reaHitTest(px, py) -> SceneItem | null
+
+// 浏览器事件坐标（clientX/clientY），内部按 canvas 的 CSS 尺寸换算
+window.__reaHitTestCss(clientX, clientY) -> SceneItem | null
+```
+
+在 `capture_stage --eval` 里也能直接用（不用开 DevTools）：
+
+```js
+const r = document.querySelector('canvas').getBoundingClientRect()
+window.__reaHitTestCss(r.left + r.width / 2, r.top + r.height / 2)
+// => { id: "n4", kind: "text", ... }
+```
+
+## 4. 限制（P2 用之前要知道）
+
+- **AABB**：旋转元素记录的是四角映射后的包围盒，不是旋转后的精确多边形；
+- **裁剪**：滚动容器的 `clip` 不参与命中，滚出可视区的子元素仍可能命中；
+- **文本**：矩形是元素框，不是墨迹包围盒（选中标题用框更稳，拖拽也够用）；
+- **颜色/透明度**：不参与命中（透明元素若被绘制仍会命中）。
+
+这些都能在 P2 真正做拖拽时按需补；当前快照足够做「点选元素 → 属性面板/命令」。

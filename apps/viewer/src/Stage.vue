@@ -11,6 +11,29 @@ const missing = ref(0)
 const flat = computed(() => new URLSearchParams(location.search).has('flat'))
 const trace: unknown[] = []
 
+// 渲染时记录的场景快照（画布像素坐标，含缩放/嵌套位移/旋转后的 AABB）。
+// P2 的命中测试只吃这份数据，不再从 attrs 重新推一遍布局。
+type SceneItem = {
+  id: string
+  name: string
+  kind: string
+  component: string
+  depth: number
+  x: number
+  y: number
+  w: number
+  h: number
+}
+let scene: SceneItem[] = []
+
+function hitTest(px: number, py: number): SceneItem | null {
+  for (let i = scene.length - 1; i >= 0; i--) {
+    const s = scene[i]
+    if (px >= s.x && px <= s.x + s.w && py >= s.y && py <= s.y + s.h) return s
+  }
+  return null
+}
+
 function traceOn(): boolean {
   return new URLSearchParams(location.search).has('trace')
 }
@@ -341,47 +364,31 @@ interface CompXml {
 
 const compXmlCache = new Map<string, Promise<CompXml | null>>()
 
-function parseComponentXml(text: string): CompXml | null {
-  try {
-    const doc = new DOMParser().parseFromString(text, 'application/xml')
-    const root = doc.documentElement
-    if (!root || root.nodeName !== 'component') return null
-    const attrsOf = (n: Element): Record<string, string> => {
-      const o: Record<string, string> = {}
-      for (const a of Array.from(n.attributes)) o[a.name] = a.value
-      return o
+// 从 API 的组件 JSON 组装布局元数据（root relations / displayList 元素 / gear / 控制器）。
+// 以前这里用 DOMParser 解析原始 XML —— 违反「文档模型只有一份」，而且 P0 的裸换行坑
+// 在文本属性上会直接坏数据。现在 Rust 下发根级 relations，其余都能从 elements 还原。
+function compXmlFrom(comp: Comp): CompXml {
+  const children = new Map<string, CompXmlNode>()
+  const gears = new Map<string, CompXmlNode[]>()
+  let lastTop: CompXmlNode | null = null
+  for (const e of comp.elements) {
+    if (e.depth === 1) {
+      lastTop = { id: e.id, kind: e.kind, attrs: e.attrs }
+      children.set(e.id, lastTop)
+    } else if (e.depth === 2 && lastTop && e.kind.startsWith('gear')) {
+      const list = gears.get(lastTop.id) ?? []
+      list.push({ id: lastTop.id, kind: e.kind, attrs: e.attrs })
+      gears.set(lastTop.id, list)
     }
-    const relations: { target: string; sidePair: string }[] = []
-    const children = new Map<string, CompXmlNode>()
-    const gears = new Map<string, CompXmlNode[]>()
-    const controllers: { name: string; pages?: string; selected?: string }[] = []
-    for (const node of Array.from(root.children)) {
-      if (node.nodeName === 'relation') {
-        const target = node.getAttribute('target') ?? ''
-        if (target) relations.push({ target, sidePair: node.getAttribute('sidePair') ?? '' })
-      } else if (node.nodeName === 'controller') {
-        controllers.push({
-          name: node.getAttribute('name') ?? '',
-          pages: node.getAttribute('pages') ?? undefined,
-          selected: node.getAttribute('selected') ?? undefined,
-        })
-      } else if (node.nodeName === 'displayList') {
-        for (const c of Array.from(node.children)) {
-          const attrs = attrsOf(c)
-          if (!attrs.id) continue
-          children.set(attrs.id, { id: attrs.id, kind: c.nodeName, attrs })
-          const kids: CompXmlNode[] = []
-          for (const g of Array.from(c.children)) {
-            if (!g.nodeName.startsWith('gear')) continue
-            kids.push({ id: attrs.id, kind: g.nodeName, attrs: attrsOf(g) })
-          }
-          if (kids.length) gears.set(attrs.id, kids)
-        }
-      }
-    }
-    return { root: attrsOf(root), relations, children, gears, controllers }
-  } catch {
-    return null
+  }
+  return {
+    root: (comp.root_attrs ?? {}) as Record<string, string>,
+    relations: (comp.relations ?? [])
+      .map((r) => ({ target: String(r.target ?? ''), sidePair: String(r.sidePair ?? '') }))
+      .filter((r) => r.target),
+    children,
+    gears,
+    controllers: comp.controllers ?? [],
   }
 }
 
@@ -390,10 +397,17 @@ function loadComponentXml(pkg: string, src: string): Promise<CompXml | null> {
   if (!compXmlCache.has(key)) {
     compXmlCache.set(
       key,
-      fetch(assetUrl(pkg, src))
-        .then((r) => (r.ok ? r.text() : null))
-        .then((text) => (text ? parseComponentXml(text) : null))
-        .catch(() => null),
+      (async () => {
+        // src 可能是资源 id（嵌套实例的 src），也可能是组件名（根组件）。
+        let name = src
+        if (!/\.xml$/i.test(name)) {
+          const res = await ensureResMap(pkg)
+          name = (res.get(src) ?? '').split('/').pop() ?? ''
+        }
+        if (!name) return null
+        const comp = await loadComponent(pkg, name)
+        return comp ? compXmlFrom(comp) : null
+      })(),
     )
   }
   return compXmlCache.get(key)!
@@ -2047,6 +2061,35 @@ async function drawElement(
     ctx.rotate((rotation * Math.PI) / 180)
     ctx.translate(-(x + w / 2), -(y + h / 2))
   }
+  if (e.id || e.name) {
+    // 元素矩形的四个角经当前变换（DPR×zoom、父组件 translate、旋转）映射到画布像素。
+    const m = ctx.getTransform()
+    const xs = [x, x + w, x + w, x]
+    const ys = [y, y, y + h, y + h]
+    let x0 = Infinity
+    let y0 = Infinity
+    let x1 = -Infinity
+    let y1 = -Infinity
+    for (let i = 0; i < 4; i++) {
+      const wx = m.a * xs[i] + m.c * ys[i] + m.e
+      const wy = m.b * xs[i] + m.d * ys[i] + m.f
+      x0 = Math.min(x0, wx)
+      y0 = Math.min(y0, wy)
+      x1 = Math.max(x1, wx)
+      y1 = Math.max(y1, wy)
+    }
+    scene.push({
+      id: e.id || '',
+      name: e.name || '',
+      kind: e.kind,
+      component: stack[stack.length - 1] ?? '',
+      depth: stack.length,
+      x: x0,
+      y: y0,
+      w: x1 - x0,
+      h: y1 - y0,
+    })
+  }
 
   switch (e.kind) {
     case 'image': {
@@ -3076,6 +3119,7 @@ async function renderOnce() {
     return
   }
   missing.value = 0
+  scene = []
   // 根组件也用 prepareChild：根层元素同样可能带扩展实例（如 FrameValuePropsPanel
   // 里 NumericInput 上的 <Label title="100000"/>），扩展属性要作用到子组件的 text。
   const rootPages = new Map(Object.entries(props.pages ?? {}))
@@ -3092,6 +3136,19 @@ async function renderOnce() {
   el.dataset.rendered = String(Date.now())
   el.dataset.key = `${props.pkg}/${props.comp?.component ?? ''}`
   el.dataset.pages = JSON.stringify(props.pages ?? {})
+  el.dataset.sceneCount = String(scene.length)
+  ;(window as any).__reaScene = scene
+  ;(window as any).__reaHitTest = hitTest
+  ;(window as any).__reaHitTestCss = (clientX: number, clientY: number) => {
+    const cv = canvas.value
+    if (!cv) return null
+    const r = cv.getBoundingClientRect()
+    if (!r.width || !r.height) return null
+    return hitTest(
+      ((clientX - r.left) * cv.width) / r.width,
+      ((clientY - r.top) * cv.height) / r.height,
+    )
+  }
   el.dataset.unsupported = String(unsupportedCount)
   const atlasFallback = atlasStats.noSize + atlasStats.missingGlyph + atlasStats.notLoaded
   el.dataset.atlasText = String(atlasStats.drawn)

@@ -39,6 +39,8 @@ export interface Comp {
   file: string
   size: string
   controllers: Record<string, string>[]
+  /** 根级 relation（`<relation target sidePair/>`），由 Rust 下发 */
+  relations?: Record<string, string>[]
   elements: Elem[]
   // 组件根属性（bgColor/bgColorEnabled/extention 等）。编辑器设计态会给启用了
   // bgColor 的组件画底色（如 ControllerEdit_ActionItem 的 #3f3f3f）。

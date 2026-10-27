@@ -118,6 +118,9 @@ cargo run --release --bin plugin-host -- \
 控制器分页是一等视图状态：查看器可切页，URL `?page=align:1` 可复现，`/api/component?page=`
 按页计算 `gearDisplay` 可见性与组件尺寸；多页参考集见 [docs/pages.md](docs/pages.md)。
 
+渲染后会生成场景快照（`window.__reaScene` / `__reaHitTestCss`），P2 的选中与拖拽直接命中；
+查看器不再解析 XML（根级 relation 由 Rust 下发）。细则见 [docs/scene.md](docs/scene.md)。
+
 ## 资产导入
 
 `fgui-import` 把外部素材复制进包并登记 `package.xml`：

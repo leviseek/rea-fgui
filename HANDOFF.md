@@ -297,6 +297,17 @@ node scripts/gate.mjs --full     # 再加 cargo test 与 Basic/Builder 发布字
   只有「扩展 controller/page」和部分 layout 生效；`FramePropsPanel@tween=1`（13.686%）、
   `BasicPropsPanel@showRestrictSize=1`（10.691%）是反例，已写进 [docs/pages.md](docs/pages.md)。
 
+### 5.6 场景快照与去 XML（S4，2026-10-28）
+
+- **单一数据源**：`Component::json_with_pages` 下发根级 `relations`；查看器用 `compXmlFrom(comp)`
+  从 `/api/component` 的 JSON 组装布局元数据，**删掉 DOMParser**（不再解析 `/api/asset` 的原始 XML，
+  顺带绕开 P0 的裸换行坑）。
+- **场景快照**：render 结束发布 `window.__reaScene`（id/name/kind/component/depth + 画布像素 AABB，
+  只含实际画出来的元素，顺序=绘制顺序）与 `__reaHitTest(px,py)` / `__reaHitTestCss(clientX,clientY)`；
+  `canvas.dataset.sceneCount` 可看数量。契约见 [docs/scene.md](docs/scene.md)。
+- **限制**：旋转用 AABB、滚动 clip 不参与命中、文本用元素框而非墨迹框。
+- 验证：改完重抓 291 与改前逐字节一致（采样 addOtherButton/Checkbox/FlatTextButton_as/FramePropsPanel 均 0.000%）。
+
 ## 6. 环境
 
 - Rust 1.95（mise）、Node 24.22.1（mise，`rea` CLI 绑这个版本）、pnpm 11.18。
@@ -489,3 +500,4 @@ node scripts/gate.mjs --full     # 再加 cargo test 与 Basic/Builder 发布字
 - 本轮（S1 门禁盖章，2026-10-28）：八套 results 按 HEAD 重抓/重算（dist `d8cd41e3`；291 仍 **291/291** 两档、251 个逐像素一致、最差 `GroupPathBar` 13px/0.490%；218 **218/218**、184 个零差），新增 `scripts/gate.mjs`（指纹 + 八套结果 + 291 全量复算 + 基线自检，离线约 2s；`--full` 约 4s 跑完 cargo test 80 项与 Basic/Builder 字节对照）。过程中修掉三处会让门禁骗人的问题：① `baseline_project.mjs` 不传 `--source/--dest` 时 `resolve('')` 等于 cwd，会 `rmSync` 当前目录（误传 `--help` 触发，被 EPERM 挡下）；② 抓图失败会留着上一轮 PNG 被 diff 当成功（现在先删旧图 + `capture-failed`）；③ 尺寸不一致时 imgdiff 返回 `diff_pixels=0/ratio=1`，只比像素数会把换错的图判过（gate 同时校验 ratio，已做负向自检）。另：`HotKeyDefinePanel` 大小写使 `waitCanvas` 空等 37s，已改大小写不敏感比较；基线副本从源重建（此前 `Builder/package.xml` 尾部多一个换行，`--verify` 能抓到）。
 - 本轮（S2 写路径收口，2026-10-28）：命令层 + 逆命令 + JSONL 编辑日志 + 统一写锁；8 个新测试（撤销/重做、带子节点的删除还原、批次回滚、锁互斥、外部改动拒绝撤销、JSON 形状）全绿；HTTP `/api/commands`、`/api/undo` 实测（改属性→撤销→重做，sha256 逐字节回到原状）。门禁指纹增 `http`（fgui-http 二进制哈希），八套结果按新二进制重抓重算；`pick_components` 的我方抓图从「每张一个 Chrome」改为 `capture_batch`（c=10），291 张 10 分钟 → ~50s，与串行 153/153 逐字节一致。
 - 本轮（S3 控制器分页，2026-10-28）：页状态进模型/HTTP/查看器（`?page=`、切页按钮、画布尺寸跟页）；新增多页参考集 `refs/pages`（5/5 @0.000%，官方设计态可证的「扩展 controller/page」页）；门禁收录 `pages` 集。实测官方设计视图不刷新 `gearDisplay/gearColor` 的页（`FramePropsPanel@tween=1` 13.686%、`BasicPropsPanel@showRestrictSize=1` 10.691% 为反例），已记入 docs/pages.md，避免以后拿假参考图追渲染。
+- 本轮（S4 场景快照，2026-10-28）：根级 relation 进 `/api/component`，查看器删掉 DOMParser（XML 解析彻底回到 Rust）；渲染后发布 `window.__reaScene` 与 `__reaHitTestCss` 作为 P2 命中测试契约（画布像素 AABB、绘制顺序、只含可见元素）。291 重抓与改前逐字节一致，门禁 9 套 1151 行仍全绿。

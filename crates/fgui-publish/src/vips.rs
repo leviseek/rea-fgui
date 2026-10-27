@@ -16,11 +16,12 @@ struct Api {
     _lib: libloading::Library,
     svgload_buffer:
         unsafe extern "C" fn(*const c_void, usize, *mut *mut VipsImage, ...) -> i32,
-    thumbnail_buffer:
-        unsafe extern "C" fn(*const c_void, usize, *mut *mut VipsImage, c_int, ...) -> i32,
+    new_from_buffer:
+        unsafe extern "C" fn(*mut c_void, usize, *const c_char, ...) -> *mut VipsImage,
     image_get_width: unsafe extern "C" fn(*const VipsImage) -> i32,
     image_get_height: unsafe extern "C" fn(*const VipsImage) -> i32,
     image_write_to_file: unsafe extern "C" fn(*mut VipsImage, *const c_char, ...) -> i32,
+    resize: unsafe extern "C" fn(*mut VipsImage, *mut *mut VipsImage, f64, ...) -> i32,
     object_unref: unsafe extern "C" fn(*mut c_void),
     error_buffer: unsafe extern "C" fn() -> *const c_char,
     error_clear: unsafe extern "C" fn(),
@@ -77,7 +78,7 @@ fn load() -> Option<Api> {
                 Ok(v) => *v,
                 Err(_) => continue,
             };
-            let thumbnail_buffer = match lib.get(b"vips_thumbnail_buffer\0") {
+            let new_from_buffer = match lib.get(b"vips_image_new_from_buffer\0") {
                 Ok(v) => *v,
                 Err(_) => continue,
             };
@@ -90,6 +91,10 @@ fn load() -> Option<Api> {
                 Err(_) => continue,
             };
             let image_write_to_file = match lib.get(b"vips_image_write_to_file\0") {
+                Ok(v) => *v,
+                Err(_) => continue,
+            };
+            let resize = match lib.get(b"vips_resize\0") {
                 Ok(v) => *v,
                 Err(_) => continue,
             };
@@ -108,10 +113,11 @@ fn load() -> Option<Api> {
             return Some(Api {
                 _lib: lib,
                 svgload_buffer,
-                thumbnail_buffer,
+                new_from_buffer,
                 image_get_width,
                 image_get_height,
                 image_write_to_file,
+                resize,
                 object_unref,
                 error_buffer,
                 error_clear,
@@ -155,31 +161,38 @@ unsafe fn load_at(api: &Api, data: &[u8], scale: f64) -> Option<*mut VipsImage> 
     Some(out)
 }
 
-unsafe fn load_thumbnail(
+unsafe fn resize_to(
     api: &Api,
-    data: &[u8],
+    image: *mut VipsImage,
     width: i32,
     height: i32,
 ) -> Option<*mut VipsImage> {
+    let ow = (api.image_get_width)(image);
+    let oh = (api.image_get_height)(image);
+    if ow == width && oh == height {
+        return Some(image);
+    }
+    if ow <= 0 || oh <= 0 {
+        unref(api, image);
+        return None;
+    }
     let mut out: *mut VipsImage = std::ptr::null_mut();
-    let buf = data.to_vec();
-    let r = (api.thumbnail_buffer)(
-        buf.as_ptr() as *const c_void,
-        buf.len(),
+    let r = (api.resize)(
+        image,
         &mut out,
-        width as c_int,
-        b"height\0".as_ptr() as *const c_char,
-        height as c_int,
-        b"size\0".as_ptr() as *const c_char,
+        width as f64 / ow as f64,
+        b"vscale\0".as_ptr() as *const c_char,
+        height as f64 / oh as f64,
+        b"kernel\0".as_ptr() as *const c_char,
         0 as c_int,
-        b"crop\0".as_ptr() as *const c_char,
-        1 as c_int,
         std::ptr::null::<c_char>(),
     );
     if r != 0 || out.is_null() {
         (api.error_clear)();
+        unref(api, image);
         return None;
     }
+    unref(api, image);
     Some(out)
 }
 
@@ -216,6 +229,27 @@ unsafe fn unref(api: &Api, image: *mut VipsImage) {
     }
 }
 
+/// 用 libvips 解码内存中的 JPEG/PNG（`.jta` 帧纹理），与官方解码逐像素一致。
+pub fn decode_memory(data: &[u8]) -> Result<Option<RgbaImage>, Error> {
+    let Some(api) = api() else {
+        return Ok(None);
+    };
+    unsafe {
+        let mut buf = data.to_vec();
+        let image = (api.new_from_buffer)(
+            buf.as_mut_ptr() as *mut c_void,
+            buf.len(),
+            b"\0".as_ptr() as *const c_char,
+            std::ptr::null::<c_char>(),
+        );
+        if image.is_null() {
+            (api.error_clear)();
+            return Ok(None);
+        }
+        write_image(api, image)
+    }
+}
+
 /// 用 libvips 按目标尺寸渲染 SVG；不可用/尺寸不符时返回 `Ok(None)`。
 pub fn render_svg(path: &Path, width: i32, height: i32) -> Result<Option<RgbaImage>, Error> {
     if width <= 0 || height <= 0 {
@@ -237,26 +271,17 @@ pub fn render_svg(path: &Path, width: i32, height: i32) -> Result<Option<RgbaIma
         if iw <= 0 || ih <= 0 {
             return Ok(None);
         }
-        let scale = width as f64 / iw as f64;
+        // 官方 `VImage.New`：按 cover 比例加载，再用 hscale/vscale + kernel=NEAREST
+        // 精调到目标尺寸（非等比只发生在这一步）。
+        let scale = (width as f64 / iw as f64).max(height as f64 / ih as f64);
         let image = match load_at(api, &data, scale) {
             Some(v) => v,
             None => return Ok(None),
         };
-        let ow = (api.image_get_width)(image);
-        let oh = (api.image_get_height)(image);
-        if ow == width && oh == height {
-            return write_image(api, image);
-        }
-        unref(api, image);
-        // 非等比 SVG：官方 thumbnail 走 width/height + crop；返回尺寸仍不符则回退 resvg。
-        let thumb = match load_thumbnail(api, &data, width, height) {
+        let image = match resize_to(api, image, width, height) {
             Some(v) => v,
             None => return Ok(None),
         };
-        if (api.image_get_width)(thumb) != width || (api.image_get_height)(thumb) != height {
-            unref(api, thumb);
-            return Ok(None);
-        }
-        write_image(api, thumb)
+        write_image(api, image)
     }
 }

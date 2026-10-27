@@ -196,15 +196,6 @@ fn from_xml_basic_from_scratch_matches_official() {
         return;
     };
     let official = decode(&bytes).expect("decode Basic");
-    let fixture = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../docs/il2cpp-atlas/ida/basic-sprites.json");
-    let entries: Vec<serde_json::Value> =
-        serde_json::from_str(&std::fs::read_to_string(&fixture).expect("fixture"))
-            .expect("parse fixture");
-    let order: Vec<String> = entries
-        .iter()
-        .map(|e| e["sprite"].as_str().expect("sprite").to_string())
-        .collect();
     let opts = xmlpkg::Options {
         project: std::path::Path::new(&project),
         package: "Basic",
@@ -255,7 +246,7 @@ fn from_xml_builder_from_scratch_matches_official() {
         layout: None,
         atlas_page: None,
         atlas_order: None,
-        atlas_png: None,
+        atlas_png: Some(std::path::Path::new("C:/Temp/builder-auto-atlas.png")),
         atlas_auto: true,
         generate_raw: true,
         constructs: None,
@@ -286,4 +277,16 @@ fn from_xml_builder_from_scratch_matches_official() {
 {}",
         diff::report(&d, Some(&official), 10)
     );
+    let official_png = std::path::Path::new("C:/Temp/fgui-baseline2/ui_dist/Builder_atlas0.png");
+    if fgui_publish::vips::available() && official_png.is_file() {
+        let got = image::open("C:/Temp/builder-auto-atlas.png")
+            .expect("generated Builder atlas")
+            .to_rgba8();
+        let want = image::open(official_png)
+            .expect("official Builder atlas")
+            .to_rgba8();
+        assert_eq!(got.dimensions(), want.dimensions());
+        let n = got.pixels().zip(want.pixels()).filter(|(a, b)| a != b).count();
+        assert_eq!(n, 0, "Builder atlas PNG 差异 {n}");
+    }
 }

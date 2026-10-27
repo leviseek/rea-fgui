@@ -580,9 +580,10 @@ PNG 与官方逐像素一致（libvips）；`built.strings/s_indices` 与官方�
    都不再借 baseline。Builder 从 XML 自动生成主图集 atlas0 + 6 个独立图集
    （`atlas="alone_npot"`），并抽取 `.jta` 帧纹理入图集；无 `--layout` 下
    337755 B 逐字节一致。Basic 的 `.bytes` 逐字节一致；atlas PNG
-   **0/524288 像素差异**。FairyGUI Editor 实际用 libvips（`vips_svgload`）
+   Basic/Builder atlas0 均 **0/524288 像素差异**。FairyGUI Editor 实际用 libvips（`vips_svgload`）
    光栅化 SVG；`fgui-publish` 动态加载编辑器自带的 `libvips-42.dll`，与官方完全一致。
-   找不到 DLL 时回退 resvg，仅 SVG 边缘约 903 像素抗锯齿差。查找顺序：
+   非等比 SVG 用 libvips cover 加载 + `vips_resize`（kernel=NEAREST）
+   精调，`.jta` JPEG 帧也用 libvips 解码；找不到 DLL 时回退 resvg（约 903 差）。查找顺序：
    `FAIRYGUI_VIPS_DLL` / `VIPS_DLL` / `LIBVIPS_PATH`，其次
    `FAIRYGUI_EDITOR/FairyGUI-Editor_Data/Plugins/x86_64/libvips-42.dll`，
    再默认 `C:\dev\FairyGUI-Editor\...`。

@@ -809,9 +809,16 @@ fn load_cropped(source: &AtlasSource) -> Result<(RgbaImage, TrimInfo)> {
     let full = match source.kind {
         SourceKind::Svg => render_svg_rgba(&source.path, source.width, source.height)?,
         _ => match &source.data {
-            Some(bytes) => image::load_from_memory(bytes)
-                .map_err(|e| Error::Format(format!("解码图片 {} 失败：{e}", source.id)))?
-                .to_rgba8(),
+            Some(bytes) => {
+                // 官方同样用 libvips 解码 JPEG 帧；可用时避免 image crate 的 ±1 差。
+                if let Ok(Some(img)) = crate::vips::decode_memory(bytes) {
+                    img
+                } else {
+                    image::load_from_memory(bytes)
+                        .map_err(|e| Error::Format(format!("解码图片 {} 失败：{e}", source.id)))?
+                        .to_rgba8()
+                }
+            }
             None => image::ImageReader::open(&source.path)
                 .map_err(|e| Error::Io(format!("打开图片 {} 失败：{e}", source.path.display())))?
                 .with_guessed_format()

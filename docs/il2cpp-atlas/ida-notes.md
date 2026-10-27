@@ -119,9 +119,11 @@ trimmed 尺寸），当前 **87/87**；详见 §4。
   `AtlasSource.trim_override` 仅保留给当前无法解码的格式。
 - `xmlpkg::Options` 已接入 `atlas_auto/atlas_page/atlas_order/atlas_png`：
   `publish-encode from-xml --atlas-auto --atlas-png ...` 自动搜索页尺寸，
-  Basic **52516 字节逐字节一致**；PNG 与官方 **0/524288** 像素差（libvips）。
+  Basic/Builder 均**逐字节一致**；atlas0 PNG 与官方 **0/524288** 像素差（libvips）。
   FairyGUI Editor 的 SVG 光栅器是 libvips（`vips_svgload`）；`fgui-publish`
-  通过 `libloading` 动态加载 `libvips-42.dll`，找不到时回退 resvg（约 903 差）。
+  通过 `libloading` 动态加载 `libvips-42.dll`。非等比 SVG 用 cover 加载 +
+  `vips_resize`（kernel=NEAREST）精调；`.jta` JPEG 帧用 libvips 解码。
+  找不到 DLL 时回退 resvg（约 903 差）。
   `--atlas-auto` 现已复刻官方 `.NET List.Sort` introsort（按 trimmed max side
   降序、非稳定 tie），Basic/Builder 都无需 baseline sprite 顺序。
 - `--from-scratch` 已从 XML 生成 component/movieclip rawData + 包字符串表 +

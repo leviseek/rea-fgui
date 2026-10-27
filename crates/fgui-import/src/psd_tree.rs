@@ -477,7 +477,8 @@ fn render_list_group(
     }
     let mut attr = String::new();
     for (k, v) in &opts {
-        attr.push_str(&format!(" {}=\"{}\"", k, fgui_xml::escape(v)));
+        let key = if k == "selection" { "selectionMode" } else { k.as_str() };
+        attr.push_str(&format!(" {}=\"{}\"", key, fgui_xml::escape(v)));
     }
     if let Some(id) = item_id {
         attr.push_str(&format!(" defaultItem=\"ui://{}{}\"", pkg_id, id));

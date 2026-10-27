@@ -65,10 +65,22 @@ pub struct PsdTextReport {
 
 fn hex(c: &ag_psd::psd::Color) -> String {
     let f = |v: f64| v.round().clamp(0.0, 255.0) as u8;
+    let rgba = |r: u8, g: u8, b: u8, a: u8| {
+        if a < 255 {
+            format!("#{a:02x}{r:02x}{g:02x}{b:02x}")
+        } else {
+            format!("#{r:02x}{g:02x}{b:02x}")
+        }
+    };
     match c {
-        ag_psd::psd::Color::Rgb(c) => format!("#{:02x}{:02x}{:02x}", f(c.r), f(c.g), f(c.b)),
-        ag_psd::psd::Color::Rgba(c) => format!("#{:02x}{:02x}{:02x}", f(c.r), f(c.g), f(c.b)),
-        ag_psd::psd::Color::Frgb(c) => format!("#{:02x}{:02x}{:02x}", f(c.fr * 255.0), f(c.fg * 255.0), f(c.fb * 255.0)),
+        ag_psd::psd::Color::Rgb(c) => rgba(f(c.r), f(c.g), f(c.b), 255),
+        ag_psd::psd::Color::Rgba(c) => rgba(f(c.r), f(c.g), f(c.b), f(c.a)),
+        ag_psd::psd::Color::Frgb(c) => rgba(
+            f(c.fr * 255.0),
+            f(c.fg * 255.0),
+            f(c.fb * 255.0),
+            255,
+        ),
         ag_psd::psd::Color::Grayscale(c) => {
             let v = (c.k * 255.0).round().clamp(0.0, 255.0) as u8;
             format!("#{v:02x}{v:02x}{v:02x}")
@@ -382,4 +394,26 @@ pub fn text_element_at(
     }
     out.push_str("    </text>");
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hex_keeps_rgba_alpha() {
+        let c = ag_psd::psd::Color::Rgba(ag_psd::psd::Rgba {
+            r: 255.0,
+            g: 0.0,
+            b: 16.0,
+            a: 128.0,
+        });
+        assert_eq!(hex(&c), "#80ff0010");
+        let c = ag_psd::psd::Color::Rgb(ag_psd::psd::Rgb {
+            r: 255.0,
+            g: 0.0,
+            b: 16.0,
+        });
+        assert_eq!(hex(&c), "#ff0010");
+    }
 }

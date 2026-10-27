@@ -90,6 +90,36 @@ fn apply_layer_opacity(img: &mut RgbaImage, opacity: u8) {
     }
 }
 
+fn clipping_base_index(psd: &Psd, index: usize) -> Option<usize> {
+    let layer = psd.layers().get(index)?;
+    // psd crate 把 clipping 字节读反了：is_clipping_mask() == true 实际是基底
+    // （源码 clipping_base = byte == 0，而 PSD 规范 0 = base、1 = clipping）。
+    if layer.is_clipping_mask() {
+        return None;
+    }
+    let parent = layer.parent_id();
+    for j in (index + 1)..psd.layers().len() {
+        let candidate = &psd.layers()[j];
+        if candidate.parent_id() != parent {
+            break;
+        }
+        if candidate.is_clipping_mask() {
+            return Some(j);
+        }
+    }
+    None
+}
+
+fn apply_clipping_mask(full: &mut RgbaImage, base: &[u8], base_opacity: u8) {
+    if base.len() != full.len() {
+        return;
+    }
+    for (px, base_px) in full.as_mut().chunks_exact_mut(4).zip(base.chunks_exact(4)) {
+        let mask = (base_px[3] as u16 * base_opacity as u16 + 127) / 255;
+        px[3] = ((px[3] as u16 * mask + 127) / 255) as u8;
+    }
+}
+
 fn psd_group_path(psd: &Psd, mut id: Option<u32>) -> Vec<String> {
     let mut out = Vec::new();
     while let Some(gid) = id {
@@ -199,7 +229,9 @@ fn import_psd_inner(req: &PsdRequest) -> Result<PsdReport, Error> {
             .or_default()
             .push_back(i);
     }
+    let mut text_raw_names: HashSet<String> = HashSet::new();
     for t in &mut report.texts {
+        text_raw_names.insert(t.layer.clone());
         t.index = layer_indices
             .get_mut(&t.layer)
             .and_then(|q| q.pop_front());
@@ -233,6 +265,8 @@ fn import_psd_inner(req: &PsdRequest) -> Result<PsdReport, Error> {
 
     if req.layers {
         let mut used: HashSet<String> = HashSet::new();
+        let mut clipping_bases: std::collections::HashMap<usize, Vec<u8>> =
+            std::collections::HashMap::new();
         for (i, layer) in psd.layers().iter().enumerate() {
             let group_path = psd_group_path(&psd, layer.parent_id());
             let group = sidecar
@@ -240,7 +274,7 @@ fn import_psd_inner(req: &PsdRequest) -> Result<PsdReport, Error> {
                 .get(&group_path)
                 .copied()
                 .unwrap_or_default();
-            let mut layer_key = group_path;
+            let mut layer_key = group_path.clone();
             layer_key.push(layer.name().to_string());
             let layer_hidden = sidecar.layers.get(&layer_key).copied().unwrap_or(false);
             let visible = req.include_hidden || (!layer_hidden && !group.hidden);
@@ -251,6 +285,26 @@ fn import_psd_inner(req: &PsdRequest) -> Result<PsdReport, Error> {
             let opacity = ((layer.opacity() as f32 / 255.0) * group.opacity * 255.0)
                 .round()
                 .clamp(0.0, 255.0) as u8;
+            let mut clip_base = if layer.is_clipping_mask() {
+                None
+            } else {
+                clipping_base_index(&psd, i)
+            };
+            if let Some(base_idx) = clip_base {
+                let base = &psd.layers()[base_idx];
+                // 文本层没有可用的像素 alpha，不能作为 clipping 基底；保留原图。
+                if text_raw_names.contains(base.name()) {
+                    clip_base = None;
+                } else {
+                    let mut base_key = group_path;
+                    base_key.push(base.name().to_string());
+                    let base_hidden = sidecar.layers.get(&base_key).copied().unwrap_or(false);
+                    if base_hidden && !req.include_hidden {
+                        report.skipped += 1;
+                        continue;
+                    }
+                }
+            }
             let raw_name = layer.name();
             let meta = parse_layer_name(raw_name)?;
             if meta.name.starts_with("txt_")
@@ -273,8 +327,15 @@ fn import_psd_inner(req: &PsdRequest) -> Result<PsdReport, Error> {
                 continue;
             }
             let raw = layer.rgba();
-            let full = RgbaImage::from_raw(width as u32, height as u32, raw)
+            let mut full = RgbaImage::from_raw(width as u32, height as u32, raw)
                 .ok_or_else(|| Error::Invalid("PSD 图层尺寸不匹配".into()))?;
+            if let Some(base_idx) = clip_base {
+                let base_layer = &psd.layers()[base_idx];
+                let base = clipping_bases
+                    .entry(base_idx)
+                    .or_insert_with(|| base_layer.rgba());
+                apply_clipping_mask(&mut full, base, base_layer.opacity());
+            }
             let mut img =
                 image::imageops::crop_imm(&full, l.max(0) as u32, t.max(0) as u32, w as u32, h as u32)
                     .to_image();
@@ -1113,6 +1174,104 @@ mod tests {
         let img = image::open(&file).unwrap().to_rgba8();
         let alpha = img.get_pixel(0, 0)[3];
         assert!((120..=136).contains(&alpha), "alpha={alpha}");
+    }
+
+    #[test]
+    fn psd_clipping_layer_uses_base_alpha() {
+        let root = project("clipping");
+        let psd = root.join("clipping.psd");
+        let mut base = tree_image("img_base", 0.0, 0.0, 8.0, 8.0);
+        base.opacity = Some(0.5);
+        for (i, px) in base
+            .image_data
+            .as_mut()
+            .unwrap()
+            .data
+            .chunks_exact_mut(4)
+            .enumerate()
+        {
+            // 左半不透明，右半透明。
+            px[3] = if i % 8 < 4 { 255 } else { 0 };
+        }
+        let mut clip = tree_image("img_clip", 0.0, 0.0, 8.0, 8.0);
+        clip.clipping = Some(true);
+        write_tree_psd(&psd, vec![base, clip], 8.0, 8.0);
+
+        let report = import_psd(&PsdRequest {
+            project: root.clone(),
+            package: "Test".into(),
+            source: psd,
+            path: "/psd/".into(),
+            prefix: "demo".into(),
+            flatten: false,
+            layers: true,
+            include_hidden: true,
+            manifest: None,
+            component: None,
+            component_path: "/".into(),
+            nested: false,
+            text_padding: 0.25,
+        })
+        .unwrap();
+        let file = report
+            .layer_details
+            .iter()
+            .find(|l| l.layer == "img_clip")
+            .map(|l| l.file.clone())
+            .expect("clipped layer");
+        let img = image::open(root.join("assets/Test/psd").join(file))
+            .unwrap()
+            .to_rgba8();
+        let left = img.get_pixel(0, 0)[3];
+        assert!((120..=136).contains(&left), "left alpha={left}");
+        assert_eq!(img.get_pixel(7, 0)[3], 0);
+    }
+
+    #[test]
+    fn psd_clipping_layer_hides_with_hidden_base() {
+        let root = project("clipping-hidden-base");
+        let psd = root.join("clipping-hidden-base.psd");
+        let mut base = tree_image("img_base", 0.0, 0.0, 8.0, 8.0);
+        base.hidden = Some(true);
+        let mut clip = tree_image("img_clip", 0.0, 0.0, 8.0, 8.0);
+        clip.clipping = Some(true);
+        write_tree_psd(&psd, vec![base, clip], 8.0, 8.0);
+
+        let hidden = import_psd(&PsdRequest {
+            project: root.clone(),
+            package: "Test".into(),
+            source: psd.clone(),
+            path: "/psd/".into(),
+            prefix: "hidden".into(),
+            flatten: false,
+            layers: true,
+            include_hidden: false,
+            manifest: None,
+            component: None,
+            component_path: "/".into(),
+            nested: false,
+            text_padding: 0.25,
+        })
+        .unwrap();
+        assert!(hidden.layers.is_empty(), "隐藏基底时被裁剪层也不应导出");
+
+        let all = import_psd(&PsdRequest {
+            project: root,
+            package: "Test".into(),
+            source: psd,
+            path: "/psd/".into(),
+            prefix: "all".into(),
+            flatten: false,
+            layers: true,
+            include_hidden: true,
+            manifest: None,
+            component: None,
+            component_path: "/".into(),
+            nested: false,
+            text_padding: 0.25,
+        })
+        .unwrap();
+        assert_eq!(all.layers.len(), 2);
     }
 
     #[test]

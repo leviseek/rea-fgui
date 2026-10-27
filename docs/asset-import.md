@@ -58,7 +58,9 @@ cargo run -p fgui-import -- psd   --project D:/p --package Basic --file D:/art/h
   PNG alpha（逐层近似，重叠子层与 PS 组合成可能有差异）。组/图层 hidden 以
   `ag-psd` 元数据为准（`--include-hidden` 保留），避开 `psd` crate 在真实 PSD 上
   把可见层读成 false 的问题。文本层同样累计自身/父组 opacity，写成 `<text alpha="…">`。
-  blend mode 暂不展开。
+- clipping mask：被裁剪层按**同组下方最近基底**的 alpha × 基底自身 opacity 裁剪；
+  基底隐藏时被裁剪层默认一起隐藏（`--include-hidden` 保留）；基底是文本/组或
+  跨组时暂按原图导出。blend mode 暂不展开。
 - `txt_` 前缀图层跳过；非 ASCII 图层名会生成 `layer_<n>`
 - 输出 `manifest.json` 记录 canvas / 图层坐标 / 可见性
 - PSD 的 `layers()` 是**自顶向下**（背景层 index 最大）；生成 displayList 时统一

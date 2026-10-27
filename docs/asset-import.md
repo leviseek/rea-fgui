@@ -58,6 +58,7 @@ cargo run -p fgui-import -- psd   --project D:/p --package Basic --file D:/art/h
   - `@Item(ServerItem)` 生成 `ServerItemCom.xml`，作为 `defaultItem`
   - 列表背景图层平铺在 list 之前
   - `<list>` 内生成一个预览子项实例，便于编辑器查看
+  - 若模板项组件只有一个 controller，自动写 `selectionController`
 - `@State(name)` / `@Case(page)`：
   - 生成 `<controller name="..." pages="0,page1,1,page2" .../>`
   - `@Case` 内元素自动挂 `<gearDisplay controller="..." pages="N"/>`

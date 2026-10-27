@@ -488,6 +488,28 @@ fn render_list_group(
     if !has_selection {
         attr.push_str(" selectionMode=\"single\"");
     }
+    let has_selection_controller = opts.iter().any(|(k, _)| k == "selectionController");
+    if !has_selection_controller {
+        if let Some(child) = &item_rendered {
+            let item_path = pkg_dir.join(cpath.trim_start_matches('/')).join(&child.file);
+            if let Ok(xml) = std::fs::read_to_string(&item_path) {
+                if let Ok(doc) = fgui_xml::parse(&xml) {
+                    let controllers: Vec<&str> = doc
+                        .root
+                        .elems()
+                        .filter(|e| e.name == "controller")
+                        .filter_map(|e| e.attr("name"))
+                        .collect();
+                    if controllers.len() == 1 {
+                        attr.push_str(&format!(
+                            " selectionController=\"{}\"",
+                            fgui_xml::escape(controllers[0])
+                        ));
+                    }
+                }
+            }
+        }
+    }
     if let Some(id) = item_id {
         attr.push_str(&format!(" defaultItem=\"ui://{}{}\"", pkg_id, id));
     }

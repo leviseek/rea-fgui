@@ -1,23 +1,34 @@
 {
-  "generatedAt": "2026-10-24T05:12:01.581Z",
+  "generatedAt": "2026-10-27T16:57:41.275Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "seed": "2026-10-24",
-  "perBucket": 8,
+  "perBucket": 4,
+  "selectMode": "fixed",
+  "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\64.txt",
+  "fingerprint": {
+    "git": {
+      "rev": "5f1f41611d6d37167eaf7c630881edf6a9c8b11e",
+      "dirty": false,
+      "subject": "test: 增加离线像素与发布门禁"
+    },
+    "dist": {
+      "hash": "d8cd41e311d85667",
+      "files": 30,
+      "bytes": 1043082,
+      "builtAt": "2026-10-27T16:16:58.853Z"
+    }
+  },
   "bucketReport": [
     {
       "id": "pure-image",
       "label": "纯图",
       "candidates": 9,
-      "picked": 8,
+      "picked": 4,
       "keys": [
         "Basic/TabCloseButton.xml",
         "Builder/TweenLine.xml",
         "Basic/WindowCloseButton.xml",
-        "Basic/ProgressBar.xml",
-        "Basic/TreeExpandButton.xml",
-        "Builder/InfoButton.xml",
-        "Basic/HueSlider_grip.xml",
-        "Basic/MenuSeperator.xml"
+        "Basic/ProgressBar.xml"
       ],
       "enough": true
     },
@@ -25,16 +36,12 @@
       "id": "pure-text",
       "label": "纯文本",
       "candidates": 16,
-      "picked": 8,
+      "picked": 4,
       "keys": [
         "Basic/ListItemInput.xml",
         "Basic/ListItemInputCenter.xml",
         "Builder/CurveGraph.xml",
-        "Basic/TextButton.xml",
-        "Builder/ControllerItem.xml",
-        "Basic/TextButton_Radio.xml",
-        "Builder/EditingTransitionBar.xml",
-        "Builder/RelationPercent.xml"
+        "Basic/TextButton.xml"
       ],
       "enough": true
     },
@@ -42,16 +49,12 @@
       "id": "nine-grid",
       "label": "九宫格",
       "candidates": 37,
-      "picked": 8,
+      "picked": 4,
       "keys": [
         "Basic/EditableTreeItem.xml",
         "Basic/TreeItem.xml",
         "Basic/PopupMenu_check.xml",
-        "Basic/ColorPickerPopup.xml",
-        "Basic/FileTabButton.xml",
-        "Basic/ResourceInput.xml",
-        "Basic/TextInput.xml",
-        "Basic/PopupMenuItem.xml"
+        "Basic/ColorPickerPopup.xml"
       ],
       "enough": true
     },
@@ -59,16 +62,12 @@
       "id": "list",
       "label": "含 list",
       "candidates": 52,
-      "picked": 8,
+      "picked": 4,
       "keys": [
         "Builder/PublishPackageSettings.xml",
         "Builder/ControllerEditDialog.xml",
         "Builder/PreferencesDialog.xml",
-        "Builder/TimelineView.xml",
-        "Builder/FontEditDialog.xml",
-        "Builder/LibraryView.xml",
-        "Builder/ListItemsEditDialog.xml",
-        "Builder/StringsFunctionDialog.xml"
+        "Builder/TimelineView.xml"
       ],
       "enough": true
     },
@@ -76,16 +75,12 @@
       "id": "loader",
       "label": "含 loader",
       "candidates": 38,
-      "picked": 8,
+      "picked": 4,
       "keys": [
         "Builder/BasicPropsInTransPanel.xml",
         "Builder/HierarchyView_item.xml",
         "Builder/RelationPropsItem.xml",
-        "Builder/GearPropsItem.xml",
-        "Builder/ChildObjectInput.xml",
-        "Builder/FontList_item.xml",
-        "Builder/GearPropsItem2.xml",
-        "Basic/EditableAndCheckIconListItem.xml"
+        "Basic/FileTabButton.xml"
       ],
       "enough": true
     },
@@ -93,13 +88,12 @@
       "id": "richtext",
       "label": "含 richtext",
       "candidates": 5,
-      "picked": 5,
+      "picked": 4,
       "keys": [
         "Builder/StartScene.xml",
         "Builder/Hotkey_item.xml",
         "Builder/ConsoleView_item.xml",
-        "Builder/AboutDialog.xml",
-        "Builder/RecentItem.xml"
+        "Builder/AboutDialog.xml"
       ],
       "enough": true
     },
@@ -107,16 +101,12 @@
       "id": "controller",
       "label": "controllers>1",
       "candidates": 48,
-      "picked": 8,
+      "picked": 4,
       "keys": [
         "Builder/FrameValuePropsPanel.xml",
         "Builder/ImageEditDialog.xml",
         "Builder/PublishGlobalSettings.xml",
-        "Builder/CreateScrollBarDialog.xml",
-        "Builder/ListPropsPanel.xml",
-        "Builder/CreateSliderDialog.xml",
-        "Builder/GroupPropsPanel.xml",
-        "Builder/TextPropsPanel.xml"
+        "Builder/CreateScrollBarDialog.xml"
       ],
       "enough": true
     },
@@ -124,16 +114,12 @@
       "id": "nested",
       "label": "嵌套深度>=3",
       "candidates": 13,
-      "picked": 8,
+      "picked": 4,
       "keys": [
         "Builder/RelationTypePopup.xml",
         "Basic/ColorPickerDialog.xml",
         "Builder/PublishDialog.xml",
-        "Builder/ButtonPropsPanel2.xml",
-        "Basic/ComboBox2.xml",
-        "Builder/RelationTypePopup2.xml",
-        "Builder/SliderPropsPanel2.xml",
-        "Builder/ProgressBarPropsPanel2.xml"
+        "Builder/ButtonPropsPanel2.xml"
       ],
       "enough": true
     }
@@ -149,7 +135,7 @@
         298
       ],
       "buckets": [
-        "nested"
+        "fixed"
       ],
       "features": {
         "images": 1,
@@ -171,12 +157,7 @@
         "pureText": false
       },
       "ref": "ref/Basic__ColorPickerDialog.png",
-      "ours": "ours/Basic__ColorPickerDialog.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Basic__ColorPickerDialog.png"
     },
     {
       "key": "Basic/ColorPickerPopup.xml",
@@ -188,7 +169,7 @@
         228
       ],
       "buckets": [
-        "nine-grid"
+        "fixed"
       ],
       "features": {
         "images": 3,
@@ -210,12 +191,7 @@
         "pureText": false
       },
       "ref": "ref/Basic__ColorPickerPopup.png",
-      "ours": "ours/Basic__ColorPickerPopup.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Basic__ColorPickerPopup.png"
     },
     {
       "key": "Basic/ComboBox2.xml",
@@ -227,7 +203,7 @@
         20
       ],
       "buckets": [
-        "nested"
+        "fixed"
       ],
       "features": {
         "images": 3,
@@ -249,12 +225,7 @@
         "pureText": false
       },
       "ref": "ref/Basic__ComboBox2.png",
-      "ours": "ours/Basic__ComboBox2.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Basic__ComboBox2.png"
     },
     {
       "key": "Basic/EditableAndCheckIconListItem.xml",
@@ -266,7 +237,7 @@
         22
       ],
       "buckets": [
-        "loader"
+        "fixed"
       ],
       "features": {
         "images": 2,
@@ -288,12 +259,7 @@
         "pureText": false
       },
       "ref": "ref/Basic__EditableAndCheckIconListItem.png",
-      "ours": "ours/Basic__EditableAndCheckIconListItem.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Basic__EditableAndCheckIconListItem.png"
     },
     {
       "key": "Basic/EditableTreeItem.xml",
@@ -305,7 +271,7 @@
         22
       ],
       "buckets": [
-        "nine-grid"
+        "fixed"
       ],
       "features": {
         "images": 3,
@@ -327,12 +293,7 @@
         "pureText": false
       },
       "ref": "ref/Basic__EditableTreeItem.png",
-      "ours": "ours/Basic__EditableTreeItem.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Basic__EditableTreeItem.png"
     },
     {
       "key": "Basic/FileTabButton.xml",
@@ -344,7 +305,7 @@
         28
       ],
       "buckets": [
-        "nine-grid"
+        "fixed"
       ],
       "features": {
         "images": 2,
@@ -366,12 +327,7 @@
         "pureText": false
       },
       "ref": "ref/Basic__FileTabButton.png",
-      "ours": "ours/Basic__FileTabButton.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Basic__FileTabButton.png"
     },
     {
       "key": "Basic/HueSlider_grip.xml",
@@ -383,7 +339,7 @@
         18
       ],
       "buckets": [
-        "pure-image"
+        "fixed"
       ],
       "features": {
         "images": 2,
@@ -405,12 +361,7 @@
         "pureText": false
       },
       "ref": "ref/Basic__HueSlider_grip.png",
-      "ours": "ours/Basic__HueSlider_grip.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Basic__HueSlider_grip.png"
     },
     {
       "key": "Basic/ListItemInput.xml",
@@ -422,7 +373,7 @@
         20
       ],
       "buckets": [
-        "pure-text"
+        "fixed"
       ],
       "features": {
         "images": 0,
@@ -444,12 +395,7 @@
         "pureText": true
       },
       "ref": "ref/Basic__ListItemInput.png",
-      "ours": "ours/Basic__ListItemInput.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Basic__ListItemInput.png"
     },
     {
       "key": "Basic/ListItemInputCenter.xml",
@@ -461,7 +407,7 @@
         20
       ],
       "buckets": [
-        "pure-text"
+        "fixed"
       ],
       "features": {
         "images": 0,
@@ -483,12 +429,7 @@
         "pureText": true
       },
       "ref": "ref/Basic__ListItemInputCenter.png",
-      "ours": "ours/Basic__ListItemInputCenter.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Basic__ListItemInputCenter.png"
     },
     {
       "key": "Basic/MenuSeperator.xml",
@@ -500,7 +441,7 @@
         8
       ],
       "buckets": [
-        "pure-image"
+        "fixed"
       ],
       "features": {
         "images": 1,
@@ -522,12 +463,7 @@
         "pureText": false
       },
       "ref": "ref/Basic__MenuSeperator.png",
-      "ours": "ours/Basic__MenuSeperator.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Basic__MenuSeperator.png"
     },
     {
       "key": "Basic/PopupMenu_check.xml",
@@ -539,7 +475,7 @@
         120
       ],
       "buckets": [
-        "nine-grid"
+        "fixed"
       ],
       "features": {
         "images": 2,
@@ -561,12 +497,7 @@
         "pureText": false
       },
       "ref": "ref/Basic__PopupMenu_check.png",
-      "ours": "ours/Basic__PopupMenu_check.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Basic__PopupMenu_check.png"
     },
     {
       "key": "Basic/PopupMenuItem.xml",
@@ -578,7 +509,7 @@
         22
       ],
       "buckets": [
-        "nine-grid"
+        "fixed"
       ],
       "features": {
         "images": 3,
@@ -600,12 +531,7 @@
         "pureText": false
       },
       "ref": "ref/Basic__PopupMenuItem.png",
-      "ours": "ours/Basic__PopupMenuItem.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Basic__PopupMenuItem.png"
     },
     {
       "key": "Basic/ProgressBar.xml",
@@ -617,7 +543,7 @@
         14
       ],
       "buckets": [
-        "pure-image"
+        "fixed"
       ],
       "features": {
         "images": 2,
@@ -639,12 +565,7 @@
         "pureText": false
       },
       "ref": "ref/Basic__ProgressBar.png",
-      "ours": "ours/Basic__ProgressBar.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Basic__ProgressBar.png"
     },
     {
       "key": "Basic/ResourceInput.xml",
@@ -656,7 +577,7 @@
         20
       ],
       "buckets": [
-        "nine-grid"
+        "fixed"
       ],
       "features": {
         "images": 2,
@@ -678,12 +599,7 @@
         "pureText": false
       },
       "ref": "ref/Basic__ResourceInput.png",
-      "ours": "ours/Basic__ResourceInput.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Basic__ResourceInput.png"
     },
     {
       "key": "Basic/TabCloseButton.xml",
@@ -695,7 +611,7 @@
         20
       ],
       "buckets": [
-        "pure-image"
+        "fixed"
       ],
       "features": {
         "images": 3,
@@ -717,12 +633,7 @@
         "pureText": false
       },
       "ref": "ref/Basic__TabCloseButton.png",
-      "ours": "ours/Basic__TabCloseButton.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Basic__TabCloseButton.png"
     },
     {
       "key": "Basic/TextButton_Radio.xml",
@@ -734,7 +645,7 @@
         20
       ],
       "buckets": [
-        "pure-text"
+        "fixed"
       ],
       "features": {
         "images": 0,
@@ -756,12 +667,7 @@
         "pureText": true
       },
       "ref": "ref/Basic__TextButton_Radio.png",
-      "ours": "ours/Basic__TextButton_Radio.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Basic__TextButton_Radio.png"
     },
     {
       "key": "Basic/TextButton.xml",
@@ -773,7 +679,7 @@
         22
       ],
       "buckets": [
-        "pure-text"
+        "fixed"
       ],
       "features": {
         "images": 0,
@@ -795,12 +701,7 @@
         "pureText": true
       },
       "ref": "ref/Basic__TextButton.png",
-      "ours": "ours/Basic__TextButton.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Basic__TextButton.png"
     },
     {
       "key": "Basic/TextInput.xml",
@@ -812,7 +713,7 @@
         20
       ],
       "buckets": [
-        "nine-grid"
+        "fixed"
       ],
       "features": {
         "images": 2,
@@ -834,12 +735,7 @@
         "pureText": false
       },
       "ref": "ref/Basic__TextInput.png",
-      "ours": "ours/Basic__TextInput.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Basic__TextInput.png"
     },
     {
       "key": "Basic/TreeExpandButton.xml",
@@ -851,7 +747,7 @@
         15
       ],
       "buckets": [
-        "pure-image"
+        "fixed"
       ],
       "features": {
         "images": 2,
@@ -873,12 +769,7 @@
         "pureText": false
       },
       "ref": "ref/Basic__TreeExpandButton.png",
-      "ours": "ours/Basic__TreeExpandButton.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Basic__TreeExpandButton.png"
     },
     {
       "key": "Basic/TreeItem.xml",
@@ -890,7 +781,7 @@
         22
       ],
       "buckets": [
-        "nine-grid"
+        "fixed"
       ],
       "features": {
         "images": 2,
@@ -912,12 +803,7 @@
         "pureText": false
       },
       "ref": "ref/Basic__TreeItem.png",
-      "ours": "ours/Basic__TreeItem.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Basic__TreeItem.png"
     },
     {
       "key": "Basic/WindowCloseButton.xml",
@@ -929,7 +815,7 @@
         18
       ],
       "buckets": [
-        "pure-image"
+        "fixed"
       ],
       "features": {
         "images": 3,
@@ -951,12 +837,7 @@
         "pureText": false
       },
       "ref": "ref/Basic__WindowCloseButton.png",
-      "ours": "ours/Basic__WindowCloseButton.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Basic__WindowCloseButton.png"
     },
     {
       "key": "Builder/AboutDialog.xml",
@@ -968,7 +849,7 @@
         351
       ],
       "buckets": [
-        "richtext"
+        "fixed"
       ],
       "features": {
         "images": 1,
@@ -990,12 +871,7 @@
         "pureText": false
       },
       "ref": "ref/Builder__AboutDialog.png",
-      "ours": "ours/Builder__AboutDialog.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Builder__AboutDialog.png"
     },
     {
       "key": "Builder/BasicPropsInTransPanel.xml",
@@ -1007,7 +883,7 @@
         211
       ],
       "buckets": [
-        "loader"
+        "fixed"
       ],
       "features": {
         "images": 0,
@@ -1029,12 +905,7 @@
         "pureText": false
       },
       "ref": "ref/Builder__BasicPropsInTransPanel.png",
-      "ours": "ours/Builder__BasicPropsInTransPanel.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Builder__BasicPropsInTransPanel.png"
     },
     {
       "key": "Builder/ButtonPropsPanel2.xml",
@@ -1046,7 +917,7 @@
         143
       ],
       "buckets": [
-        "nested"
+        "fixed"
       ],
       "features": {
         "images": 1,
@@ -1068,12 +939,7 @@
         "pureText": false
       },
       "ref": "ref/Builder__ButtonPropsPanel2.png",
-      "ours": "ours/Builder__ButtonPropsPanel2.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Builder__ButtonPropsPanel2.png"
     },
     {
       "key": "Builder/ChildObjectInput.xml",
@@ -1085,7 +951,7 @@
         21
       ],
       "buckets": [
-        "loader"
+        "fixed"
       ],
       "features": {
         "images": 1,
@@ -1107,12 +973,7 @@
         "pureText": false
       },
       "ref": "ref/Builder__ChildObjectInput.png",
-      "ours": "ours/Builder__ChildObjectInput.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Builder__ChildObjectInput.png"
     },
     {
       "key": "Builder/ConsoleView_item.xml",
@@ -1124,7 +985,7 @@
         22
       ],
       "buckets": [
-        "richtext"
+        "fixed"
       ],
       "features": {
         "images": 1,
@@ -1146,12 +1007,7 @@
         "pureText": false
       },
       "ref": "ref/Builder__ConsoleView_item.png",
-      "ours": "ours/Builder__ConsoleView_item.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Builder__ConsoleView_item.png"
     },
     {
       "key": "Builder/ControllerEditDialog.xml",
@@ -1163,7 +1019,7 @@
         532
       ],
       "buckets": [
-        "list"
+        "fixed"
       ],
       "features": {
         "images": 1,
@@ -1185,12 +1041,7 @@
         "pureText": false
       },
       "ref": "ref/Builder__ControllerEditDialog.png",
-      "ours": "ours/Builder__ControllerEditDialog.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Builder__ControllerEditDialog.png"
     },
     {
       "key": "Builder/ControllerItem.xml",
@@ -1202,7 +1053,7 @@
         25
       ],
       "buckets": [
-        "pure-text"
+        "fixed"
       ],
       "features": {
         "images": 0,
@@ -1224,12 +1075,7 @@
         "pureText": true
       },
       "ref": "ref/Builder__ControllerItem.png",
-      "ours": "ours/Builder__ControllerItem.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Builder__ControllerItem.png"
     },
     {
       "key": "Builder/CreateScrollBarDialog.xml",
@@ -1241,7 +1087,7 @@
         415
       ],
       "buckets": [
-        "controller"
+        "fixed"
       ],
       "features": {
         "images": 2,
@@ -1263,12 +1109,7 @@
         "pureText": false
       },
       "ref": "ref/Builder__CreateScrollBarDialog.png",
-      "ours": "ours/Builder__CreateScrollBarDialog.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Builder__CreateScrollBarDialog.png"
     },
     {
       "key": "Builder/CreateSliderDialog.xml",
@@ -1280,7 +1121,7 @@
         407
       ],
       "buckets": [
-        "controller"
+        "fixed"
       ],
       "features": {
         "images": 2,
@@ -1302,12 +1143,7 @@
         "pureText": false
       },
       "ref": "ref/Builder__CreateSliderDialog.png",
-      "ours": "ours/Builder__CreateSliderDialog.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Builder__CreateSliderDialog.png"
     },
     {
       "key": "Builder/CurveGraph.xml",
@@ -1319,7 +1155,7 @@
         1200
       ],
       "buckets": [
-        "pure-text"
+        "fixed"
       ],
       "features": {
         "images": 0,
@@ -1341,12 +1177,7 @@
         "pureText": true
       },
       "ref": "ref/Builder__CurveGraph.png",
-      "ours": "ours/Builder__CurveGraph.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Builder__CurveGraph.png"
     },
     {
       "key": "Builder/EditingTransitionBar.xml",
@@ -1358,7 +1189,7 @@
         27
       ],
       "buckets": [
-        "pure-text"
+        "fixed"
       ],
       "features": {
         "images": 0,
@@ -1380,12 +1211,7 @@
         "pureText": true
       },
       "ref": "ref/Builder__EditingTransitionBar.png",
-      "ours": "ours/Builder__EditingTransitionBar.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Builder__EditingTransitionBar.png"
     },
     {
       "key": "Builder/FontEditDialog.xml",
@@ -1397,7 +1223,7 @@
         522
       ],
       "buckets": [
-        "list"
+        "fixed"
       ],
       "features": {
         "images": 5,
@@ -1419,12 +1245,7 @@
         "pureText": false
       },
       "ref": "ref/Builder__FontEditDialog.png",
-      "ours": "ours/Builder__FontEditDialog.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Builder__FontEditDialog.png"
     },
     {
       "key": "Builder/FontList_item.xml",
@@ -1436,7 +1257,7 @@
         45
       ],
       "buckets": [
-        "loader"
+        "fixed"
       ],
       "features": {
         "images": 2,
@@ -1458,12 +1279,7 @@
         "pureText": false
       },
       "ref": "ref/Builder__FontList_item.png",
-      "ours": "ours/Builder__FontList_item.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Builder__FontList_item.png"
     },
     {
       "key": "Builder/FrameValuePropsPanel.xml",
@@ -1475,7 +1291,7 @@
         146
       ],
       "buckets": [
-        "controller"
+        "fixed"
       ],
       "features": {
         "images": 0,
@@ -1497,12 +1313,7 @@
         "pureText": false
       },
       "ref": "ref/Builder__FrameValuePropsPanel.png",
-      "ours": "ours/Builder__FrameValuePropsPanel.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Builder__FrameValuePropsPanel.png"
     },
     {
       "key": "Builder/GearPropsItem.xml",
@@ -1514,7 +1325,7 @@
         30
       ],
       "buckets": [
-        "loader"
+        "fixed"
       ],
       "features": {
         "images": 0,
@@ -1536,12 +1347,7 @@
         "pureText": false
       },
       "ref": "ref/Builder__GearPropsItem.png",
-      "ours": "ours/Builder__GearPropsItem.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Builder__GearPropsItem.png"
     },
     {
       "key": "Builder/GearPropsItem2.xml",
@@ -1553,7 +1359,7 @@
         30
       ],
       "buckets": [
-        "loader"
+        "fixed"
       ],
       "features": {
         "images": 0,
@@ -1575,12 +1381,7 @@
         "pureText": false
       },
       "ref": "ref/Builder__GearPropsItem2.png",
-      "ours": "ours/Builder__GearPropsItem2.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Builder__GearPropsItem2.png"
     },
     {
       "key": "Builder/GroupPropsPanel.xml",
@@ -1592,7 +1393,7 @@
         159
       ],
       "buckets": [
-        "controller"
+        "fixed"
       ],
       "features": {
         "images": 0,
@@ -1614,12 +1415,7 @@
         "pureText": false
       },
       "ref": "ref/Builder__GroupPropsPanel.png",
-      "ours": "ours/Builder__GroupPropsPanel.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Builder__GroupPropsPanel.png"
     },
     {
       "key": "Builder/HierarchyView_item.xml",
@@ -1631,7 +1427,7 @@
         23
       ],
       "buckets": [
-        "loader"
+        "fixed"
       ],
       "features": {
         "images": 3,
@@ -1653,12 +1449,7 @@
         "pureText": false
       },
       "ref": "ref/Builder__HierarchyView_item.png",
-      "ours": "ours/Builder__HierarchyView_item.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Builder__HierarchyView_item.png"
     },
     {
       "key": "Builder/Hotkey_item.xml",
@@ -1670,7 +1461,7 @@
         21
       ],
       "buckets": [
-        "richtext"
+        "fixed"
       ],
       "features": {
         "images": 2,
@@ -1692,12 +1483,7 @@
         "pureText": false
       },
       "ref": "ref/Builder__Hotkey_item.png",
-      "ours": "ours/Builder__Hotkey_item.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Builder__Hotkey_item.png"
     },
     {
       "key": "Builder/ImageEditDialog.xml",
@@ -1709,7 +1495,7 @@
         507
       ],
       "buckets": [
-        "controller"
+        "fixed"
       ],
       "features": {
         "images": 0,
@@ -1731,12 +1517,7 @@
         "pureText": false
       },
       "ref": "ref/Builder__ImageEditDialog.png",
-      "ours": "ours/Builder__ImageEditDialog.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Builder__ImageEditDialog.png"
     },
     {
       "key": "Builder/InfoButton.xml",
@@ -1748,7 +1529,7 @@
         16
       ],
       "buckets": [
-        "pure-image"
+        "fixed"
       ],
       "features": {
         "images": 1,
@@ -1770,12 +1551,7 @@
         "pureText": false
       },
       "ref": "ref/Builder__InfoButton.png",
-      "ours": "ours/Builder__InfoButton.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Builder__InfoButton.png"
     },
     {
       "key": "Builder/LibraryView.xml",
@@ -1787,7 +1563,7 @@
         580
       ],
       "buckets": [
-        "list"
+        "fixed"
       ],
       "features": {
         "images": 0,
@@ -1809,12 +1585,7 @@
         "pureText": false
       },
       "ref": "ref/Builder__LibraryView.png",
-      "ours": "ours/Builder__LibraryView.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Builder__LibraryView.png"
     },
     {
       "key": "Builder/ListItemsEditDialog.xml",
@@ -1826,7 +1597,7 @@
         500
       ],
       "buckets": [
-        "list"
+        "fixed"
       ],
       "features": {
         "images": 6,
@@ -1848,12 +1619,7 @@
         "pureText": false
       },
       "ref": "ref/Builder__ListItemsEditDialog.png",
-      "ours": "ours/Builder__ListItemsEditDialog.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Builder__ListItemsEditDialog.png"
     },
     {
       "key": "Builder/ListPropsPanel.xml",
@@ -1865,7 +1631,7 @@
         353
       ],
       "buckets": [
-        "controller"
+        "fixed"
       ],
       "features": {
         "images": 1,
@@ -1887,12 +1653,7 @@
         "pureText": false
       },
       "ref": "ref/Builder__ListPropsPanel.png",
-      "ours": "ours/Builder__ListPropsPanel.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Builder__ListPropsPanel.png"
     },
     {
       "key": "Builder/PreferencesDialog.xml",
@@ -1904,7 +1665,7 @@
         465
       ],
       "buckets": [
-        "list"
+        "fixed"
       ],
       "features": {
         "images": 4,
@@ -1926,12 +1687,7 @@
         "pureText": false
       },
       "ref": "ref/Builder__PreferencesDialog.png",
-      "ours": "ours/Builder__PreferencesDialog.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Builder__PreferencesDialog.png"
     },
     {
       "key": "Builder/ProgressBarPropsPanel2.xml",
@@ -1943,7 +1699,7 @@
         92
       ],
       "buckets": [
-        "nested"
+        "fixed"
       ],
       "features": {
         "images": 0,
@@ -1965,12 +1721,7 @@
         "pureText": false
       },
       "ref": "ref/Builder__ProgressBarPropsPanel2.png",
-      "ours": "ours/Builder__ProgressBarPropsPanel2.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Builder__ProgressBarPropsPanel2.png"
     },
     {
       "key": "Builder/PublishDialog.xml",
@@ -1982,7 +1733,7 @@
         521
       ],
       "buckets": [
-        "nested"
+        "fixed"
       ],
       "features": {
         "images": 3,
@@ -2004,12 +1755,7 @@
         "pureText": false
       },
       "ref": "ref/Builder__PublishDialog.png",
-      "ours": "ours/Builder__PublishDialog.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Builder__PublishDialog.png"
     },
     {
       "key": "Builder/PublishGlobalSettings.xml",
@@ -2021,7 +1767,7 @@
         433
       ],
       "buckets": [
-        "controller"
+        "fixed"
       ],
       "features": {
         "images": 0,
@@ -2043,12 +1789,7 @@
         "pureText": false
       },
       "ref": "ref/Builder__PublishGlobalSettings.png",
-      "ours": "ours/Builder__PublishGlobalSettings.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Builder__PublishGlobalSettings.png"
     },
     {
       "key": "Builder/PublishPackageSettings.xml",
@@ -2060,7 +1801,7 @@
         433
       ],
       "buckets": [
-        "list"
+        "fixed"
       ],
       "features": {
         "images": 0,
@@ -2082,12 +1823,7 @@
         "pureText": false
       },
       "ref": "ref/Builder__PublishPackageSettings.png",
-      "ours": "ours/Builder__PublishPackageSettings.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Builder__PublishPackageSettings.png"
     },
     {
       "key": "Builder/RecentItem.xml",
@@ -2099,7 +1835,7 @@
         30
       ],
       "buckets": [
-        "richtext"
+        "fixed"
       ],
       "features": {
         "images": 0,
@@ -2121,12 +1857,7 @@
         "pureText": false
       },
       "ref": "ref/Builder__RecentItem.png",
-      "ours": "ours/Builder__RecentItem.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Builder__RecentItem.png"
     },
     {
       "key": "Builder/RelationPercent.xml",
@@ -2138,7 +1869,7 @@
         24
       ],
       "buckets": [
-        "pure-text"
+        "fixed"
       ],
       "features": {
         "images": 0,
@@ -2160,12 +1891,7 @@
         "pureText": true
       },
       "ref": "ref/Builder__RelationPercent.png",
-      "ours": "ours/Builder__RelationPercent.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Builder__RelationPercent.png"
     },
     {
       "key": "Builder/RelationPropsItem.xml",
@@ -2177,7 +1903,7 @@
         55
       ],
       "buckets": [
-        "loader"
+        "fixed"
       ],
       "features": {
         "images": 0,
@@ -2199,12 +1925,7 @@
         "pureText": false
       },
       "ref": "ref/Builder__RelationPropsItem.png",
-      "ours": "ours/Builder__RelationPropsItem.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Builder__RelationPropsItem.png"
     },
     {
       "key": "Builder/RelationTypePopup.xml",
@@ -2216,7 +1937,7 @@
         333
       ],
       "buckets": [
-        "nested"
+        "fixed"
       ],
       "features": {
         "images": 1,
@@ -2238,12 +1959,7 @@
         "pureText": false
       },
       "ref": "ref/Builder__RelationTypePopup.png",
-      "ours": "ours/Builder__RelationTypePopup.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Builder__RelationTypePopup.png"
     },
     {
       "key": "Builder/RelationTypePopup2.xml",
@@ -2255,7 +1971,7 @@
         107
       ],
       "buckets": [
-        "nested"
+        "fixed"
       ],
       "features": {
         "images": 1,
@@ -2277,12 +1993,7 @@
         "pureText": false
       },
       "ref": "ref/Builder__RelationTypePopup2.png",
-      "ours": "ours/Builder__RelationTypePopup2.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Builder__RelationTypePopup2.png"
     },
     {
       "key": "Builder/SliderPropsPanel2.xml",
@@ -2294,7 +2005,7 @@
         164
       ],
       "buckets": [
-        "nested"
+        "fixed"
       ],
       "features": {
         "images": 0,
@@ -2316,12 +2027,7 @@
         "pureText": false
       },
       "ref": "ref/Builder__SliderPropsPanel2.png",
-      "ours": "ours/Builder__SliderPropsPanel2.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Builder__SliderPropsPanel2.png"
     },
     {
       "key": "Builder/StartScene.xml",
@@ -2333,7 +2039,7 @@
         800
       ],
       "buckets": [
-        "richtext"
+        "fixed"
       ],
       "features": {
         "images": 1,
@@ -2355,12 +2061,7 @@
         "pureText": false
       },
       "ref": "ref/Builder__StartScene.png",
-      "ours": "ours/Builder__StartScene.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Builder__StartScene.png"
     },
     {
       "key": "Builder/StringsFunctionDialog.xml",
@@ -2372,7 +2073,7 @@
         396
       ],
       "buckets": [
-        "list"
+        "fixed"
       ],
       "features": {
         "images": 0,
@@ -2394,12 +2095,7 @@
         "pureText": false
       },
       "ref": "ref/Builder__StringsFunctionDialog.png",
-      "ours": "ours/Builder__StringsFunctionDialog.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Builder__StringsFunctionDialog.png"
     },
     {
       "key": "Builder/TextPropsPanel.xml",
@@ -2411,7 +2107,7 @@
         255
       ],
       "buckets": [
-        "controller"
+        "fixed"
       ],
       "features": {
         "images": 2,
@@ -2433,12 +2129,7 @@
         "pureText": false
       },
       "ref": "ref/Builder__TextPropsPanel.png",
-      "ours": "ours/Builder__TextPropsPanel.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Builder__TextPropsPanel.png"
     },
     {
       "key": "Builder/TimelineView.xml",
@@ -2450,7 +2141,7 @@
         103
       ],
       "buckets": [
-        "list"
+        "fixed"
       ],
       "features": {
         "images": 0,
@@ -2472,12 +2163,7 @@
         "pureText": false
       },
       "ref": "ref/Builder__TimelineView.png",
-      "ours": "ours/Builder__TimelineView.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Builder__TimelineView.png"
     },
     {
       "key": "Builder/TweenLine.xml",
@@ -2489,7 +2175,7 @@
         20
       ],
       "buckets": [
-        "pure-image"
+        "fixed"
       ],
       "features": {
         "images": 4,
@@ -2511,12 +2197,7 @@
         "pureText": false
       },
       "ref": "ref/Builder__TweenLine.png",
-      "ours": "ours/Builder__TweenLine.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
+      "ours": "ours/Builder__TweenLine.png"
     }
   ],
   "totals": {

@@ -1,26 +1,31 @@
 {
-  "generatedAt": "2026-10-25T04:08:42.388Z",
+  "generatedAt": "2026-10-27T16:57:57.208Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\64.txt",
   "fingerprint": {
     "git": {
-      "rev": "584bed33f965b245093706a747a61754cc3b75b8",
-      "dirty": true,
-      "subject": "feat: imgdiff 增 premult alpha 口径，七套 1% 档全 100%"
+      "rev": "5f1f41611d6d37167eaf7c630881edf6a9c8b11e",
+      "dirty": false,
+      "subject": "test: 增加离线像素与发布门禁"
     },
     "dist": {
-      "hash": "e49e743fe61a96c0",
+      "hash": "d8cd41e311d85667",
       "files": 30,
-      "bytes": 1040637,
-      "builtAt": "2026-10-25T03:34:57.096Z"
+      "bytes": 1043082,
+      "builtAt": "2026-10-27T16:16:58.853Z"
     }
   },
   "guideOk": true,
   "total": 61,
   "pass05": 61,
   "pass1": 61,
+  "absPx": 0,
+  "pass05Abs": 61,
+  "pass1Abs": 61,
+  "passRate05Abs": 1,
+  "passRate1Abs": 1,
   "passRate05": 1,
   "passRate1": 1,
   "byLabel": {
@@ -49,6 +54,8 @@
       "label": "nested",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 1,
         "texts": 10,
@@ -69,7 +76,7 @@
         "pureText": false
       },
       "buckets": [
-        "nested"
+        "fixed"
       ]
     },
     {
@@ -90,6 +97,8 @@
       "label": "9grid",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 3,
         "texts": 2,
@@ -110,7 +119,7 @@
         "pureText": false
       },
       "buckets": [
-        "nine-grid"
+        "fixed"
       ]
     },
     {
@@ -126,6 +135,8 @@
       "label": "9grid",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 3,
         "texts": 0,
@@ -146,7 +157,7 @@
         "pureText": false
       },
       "buckets": [
-        "nested"
+        "fixed"
       ]
     },
     {
@@ -162,6 +173,8 @@
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 2,
         "texts": 0,
@@ -182,7 +195,7 @@
         "pureText": false
       },
       "buckets": [
-        "loader"
+        "fixed"
       ]
     },
     {
@@ -198,6 +211,8 @@
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 3,
         "texts": 2,
@@ -218,7 +233,7 @@
         "pureText": false
       },
       "buckets": [
-        "nine-grid"
+        "fixed"
       ]
     },
     {
@@ -234,6 +249,8 @@
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 2,
         "texts": 1,
@@ -254,7 +271,7 @@
         "pureText": false
       },
       "buckets": [
-        "nine-grid"
+        "fixed"
       ]
     },
     {
@@ -270,6 +287,8 @@
       "label": "text",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 2,
         "texts": 0,
@@ -290,7 +309,7 @@
         "pureText": false
       },
       "buckets": [
-        "pure-image"
+        "fixed"
       ]
     },
     {
@@ -306,6 +325,8 @@
       "label": "text",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 0,
         "texts": 2,
@@ -326,7 +347,7 @@
         "pureText": true
       },
       "buckets": [
-        "pure-text"
+        "fixed"
       ]
     },
     {
@@ -342,6 +363,8 @@
       "label": "text",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 0,
         "texts": 2,
@@ -362,7 +385,7 @@
         "pureText": true
       },
       "buckets": [
-        "pure-text"
+        "fixed"
       ]
     },
     {
@@ -378,6 +401,8 @@
       "label": "text",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 1,
         "texts": 0,
@@ -398,7 +423,7 @@
         "pureText": false
       },
       "buckets": [
-        "pure-image"
+        "fixed"
       ]
     },
     {
@@ -414,6 +439,8 @@
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 2,
         "texts": 0,
@@ -434,7 +461,7 @@
         "pureText": false
       },
       "buckets": [
-        "nine-grid"
+        "fixed"
       ]
     },
     {
@@ -450,6 +477,8 @@
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 3,
         "texts": 2,
@@ -470,7 +499,7 @@
         "pureText": false
       },
       "buckets": [
-        "nine-grid"
+        "fixed"
       ]
     },
     {
@@ -486,6 +515,8 @@
       "label": "9grid",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 2,
         "texts": 0,
@@ -506,7 +537,7 @@
         "pureText": false
       },
       "buckets": [
-        "pure-image"
+        "fixed"
       ]
     },
     {
@@ -522,6 +553,8 @@
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 2,
         "texts": 2,
@@ -542,7 +575,7 @@
         "pureText": false
       },
       "buckets": [
-        "nine-grid"
+        "fixed"
       ]
     },
     {
@@ -558,6 +591,8 @@
       "label": "controller",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 3,
         "texts": 0,
@@ -578,7 +613,7 @@
         "pureText": false
       },
       "buckets": [
-        "pure-image"
+        "fixed"
       ]
     },
     {
@@ -594,6 +629,8 @@
       "label": "text",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 0,
         "texts": 1,
@@ -614,7 +651,7 @@
         "pureText": true
       },
       "buckets": [
-        "pure-text"
+        "fixed"
       ]
     },
     {
@@ -630,6 +667,8 @@
       "label": "text",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 0,
         "texts": 1,
@@ -650,7 +689,7 @@
         "pureText": true
       },
       "buckets": [
-        "pure-text"
+        "fixed"
       ]
     },
     {
@@ -666,6 +705,8 @@
       "label": "9grid",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 2,
         "texts": 1,
@@ -686,7 +727,7 @@
         "pureText": false
       },
       "buckets": [
-        "nine-grid"
+        "fixed"
       ]
     },
     {
@@ -702,6 +743,8 @@
       "label": "text",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 2,
         "texts": 0,
@@ -722,7 +765,7 @@
         "pureText": false
       },
       "buckets": [
-        "pure-image"
+        "fixed"
       ]
     },
     {
@@ -738,6 +781,8 @@
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 2,
         "texts": 1,
@@ -758,7 +803,7 @@
         "pureText": false
       },
       "buckets": [
-        "nine-grid"
+        "fixed"
       ]
     },
     {
@@ -774,6 +819,8 @@
       "label": "text",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 3,
         "texts": 0,
@@ -794,7 +841,7 @@
         "pureText": false
       },
       "buckets": [
-        "pure-image"
+        "fixed"
       ]
     },
     {
@@ -815,6 +862,8 @@
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 1,
         "texts": 1,
@@ -835,7 +884,7 @@
         "pureText": false
       },
       "buckets": [
-        "richtext"
+        "fixed"
       ]
     },
     {
@@ -851,6 +900,8 @@
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 0,
         "texts": 13,
@@ -871,7 +922,7 @@
         "pureText": false
       },
       "buckets": [
-        "loader"
+        "fixed"
       ]
     },
     {
@@ -887,6 +938,8 @@
       "label": "nested",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 1,
         "texts": 3,
@@ -907,7 +960,7 @@
         "pureText": false
       },
       "buckets": [
-        "nested"
+        "fixed"
       ]
     },
     {
@@ -923,6 +976,8 @@
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 1,
         "texts": 2,
@@ -943,7 +998,7 @@
         "pureText": false
       },
       "buckets": [
-        "loader"
+        "fixed"
       ]
     },
     {
@@ -959,6 +1014,8 @@
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 1,
         "texts": 0,
@@ -979,7 +1036,7 @@
         "pureText": false
       },
       "buckets": [
-        "richtext"
+        "fixed"
       ]
     },
     {
@@ -1000,6 +1057,8 @@
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 1,
         "texts": 8,
@@ -1020,7 +1079,7 @@
         "pureText": false
       },
       "buckets": [
-        "list"
+        "fixed"
       ]
     },
     {
@@ -1036,6 +1095,8 @@
       "label": "text",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 0,
         "texts": 1,
@@ -1056,7 +1117,7 @@
         "pureText": true
       },
       "buckets": [
-        "pure-text"
+        "fixed"
       ]
     },
     {
@@ -1072,6 +1133,8 @@
       "label": "controller",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 2,
         "texts": 23,
@@ -1092,7 +1155,7 @@
         "pureText": false
       },
       "buckets": [
-        "controller"
+        "fixed"
       ]
     },
     {
@@ -1108,6 +1171,8 @@
       "label": "controller",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 2,
         "texts": 14,
@@ -1128,7 +1193,7 @@
         "pureText": false
       },
       "buckets": [
-        "controller"
+        "fixed"
       ]
     },
     {
@@ -1136,19 +1201,21 @@
       "slug": "Builder__CurveGraph",
       "ref": true,
       "ours": true,
-      "ratio": 0.0008451388888888889,
-      "diffPixels": 1217,
+      "ratio": 0.0008395833333333333,
+      "diffPixels": 1209,
       "maxDelta": 156,
       "bbox": [
-        376,
+        383,
         386,
-        783,
+        780,
         803
       ],
       "unsupported": 0,
       "label": "text",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 0,
         "texts": 2,
@@ -1169,7 +1236,7 @@
         "pureText": true
       },
       "buckets": [
-        "pure-text"
+        "fixed"
       ]
     },
     {
@@ -1177,19 +1244,21 @@
       "slug": "Builder__EditingTransitionBar",
       "ref": true,
       "ours": true,
-      "ratio": 0.0032817627754336614,
-      "diffPixels": 7,
-      "maxDelta": 138,
+      "ratio": 0.0009376465072667605,
+      "diffPixels": 2,
+      "maxDelta": 58,
       "bbox": [
-        0,
-        1,
-        77,
-        26
+        28,
+        6,
+        28,
+        21
       ],
       "unsupported": 0,
       "label": "text",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 0,
         "texts": 2,
@@ -1210,7 +1279,7 @@
         "pureText": true
       },
       "buckets": [
-        "pure-text"
+        "fixed"
       ]
     },
     {
@@ -1226,6 +1295,8 @@
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 5,
         "texts": 9,
@@ -1246,7 +1317,7 @@
         "pureText": false
       },
       "buckets": [
-        "list"
+        "fixed"
       ]
     },
     {
@@ -1262,6 +1333,8 @@
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 2,
         "texts": 2,
@@ -1282,7 +1355,7 @@
         "pureText": false
       },
       "buckets": [
-        "loader"
+        "fixed"
       ]
     },
     {
@@ -1298,6 +1371,8 @@
       "label": "controller",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 0,
         "texts": 25,
@@ -1318,7 +1393,7 @@
         "pureText": false
       },
       "buckets": [
-        "controller"
+        "fixed"
       ]
     },
     {
@@ -1334,6 +1409,8 @@
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 0,
         "texts": 0,
@@ -1354,7 +1431,7 @@
         "pureText": false
       },
       "buckets": [
-        "loader"
+        "fixed"
       ]
     },
     {
@@ -1370,6 +1447,8 @@
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 0,
         "texts": 0,
@@ -1390,7 +1469,7 @@
         "pureText": false
       },
       "buckets": [
-        "loader"
+        "fixed"
       ]
     },
     {
@@ -1406,6 +1485,8 @@
       "label": "controller",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 0,
         "texts": 7,
@@ -1426,7 +1507,7 @@
         "pureText": false
       },
       "buckets": [
-        "controller"
+        "fixed"
       ]
     },
     {
@@ -1442,6 +1523,8 @@
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 3,
         "texts": 2,
@@ -1462,7 +1545,7 @@
         "pureText": false
       },
       "buckets": [
-        "loader"
+        "fixed"
       ]
     },
     {
@@ -1478,6 +1561,8 @@
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 2,
         "texts": 1,
@@ -1498,7 +1583,7 @@
         "pureText": false
       },
       "buckets": [
-        "richtext"
+        "fixed"
       ]
     },
     {
@@ -1519,6 +1604,8 @@
       "label": "controller",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 0,
         "texts": 11,
@@ -1539,7 +1626,7 @@
         "pureText": false
       },
       "buckets": [
-        "controller"
+        "fixed"
       ]
     },
     {
@@ -1555,6 +1642,8 @@
       "label": "text",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 1,
         "texts": 0,
@@ -1575,7 +1664,7 @@
         "pureText": false
       },
       "buckets": [
-        "pure-image"
+        "fixed"
       ]
     },
     {
@@ -1583,19 +1672,21 @@
       "slug": "Builder__LibraryView",
       "ref": true,
       "ours": true,
-      "ratio": 0.0022054343852808576,
-      "diffPixels": 362,
+      "ratio": 0.002187157304739856,
+      "diffPixels": 359,
       "maxDelta": 157,
       "bbox": [
         2,
         34,
-        151,
-        571
+        144,
+        564
       ],
       "unsupported": 0,
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 0,
         "texts": 0,
@@ -1616,7 +1707,7 @@
         "pureText": false
       },
       "buckets": [
-        "list"
+        "fixed"
       ]
     },
     {
@@ -1632,6 +1723,8 @@
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 6,
         "texts": 6,
@@ -1652,7 +1745,7 @@
         "pureText": false
       },
       "buckets": [
-        "list"
+        "fixed"
       ]
     },
     {
@@ -1668,6 +1761,8 @@
       "label": "controller",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 1,
         "texts": 14,
@@ -1688,7 +1783,7 @@
         "pureText": false
       },
       "buckets": [
-        "controller"
+        "fixed"
       ]
     },
     {
@@ -1709,6 +1804,8 @@
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 4,
         "texts": 8,
@@ -1729,7 +1826,7 @@
         "pureText": false
       },
       "buckets": [
-        "list"
+        "fixed"
       ]
     },
     {
@@ -1745,6 +1842,8 @@
       "label": "nested",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 0,
         "texts": 1,
@@ -1765,7 +1864,7 @@
         "pureText": false
       },
       "buckets": [
-        "nested"
+        "fixed"
       ]
     },
     {
@@ -1786,6 +1885,8 @@
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 3,
         "texts": 0,
@@ -1806,7 +1907,7 @@
         "pureText": false
       },
       "buckets": [
-        "nested"
+        "fixed"
       ]
     },
     {
@@ -1827,6 +1928,8 @@
       "label": "controller",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 0,
         "texts": 15,
@@ -1847,7 +1950,7 @@
         "pureText": false
       },
       "buckets": [
-        "controller"
+        "fixed"
       ]
     },
     {
@@ -1868,6 +1971,8 @@
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 0,
         "texts": 8,
@@ -1888,7 +1993,7 @@
         "pureText": false
       },
       "buckets": [
-        "list"
+        "fixed"
       ]
     },
     {
@@ -1904,6 +2009,8 @@
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 0,
         "texts": 1,
@@ -1924,7 +2031,7 @@
         "pureText": false
       },
       "buckets": [
-        "richtext"
+        "fixed"
       ]
     },
     {
@@ -1940,6 +2047,8 @@
       "label": "text",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 0,
         "texts": 1,
@@ -1960,7 +2069,7 @@
         "pureText": true
       },
       "buckets": [
-        "pure-text"
+        "fixed"
       ]
     },
     {
@@ -1976,6 +2085,8 @@
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 0,
         "texts": 1,
@@ -1996,7 +2107,7 @@
         "pureText": false
       },
       "buckets": [
-        "loader"
+        "fixed"
       ]
     },
     {
@@ -2012,6 +2123,8 @@
       "label": "nested",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 1,
         "texts": 8,
@@ -2032,7 +2145,7 @@
         "pureText": false
       },
       "buckets": [
-        "nested"
+        "fixed"
       ]
     },
     {
@@ -2048,6 +2161,8 @@
       "label": "nested",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 1,
         "texts": 0,
@@ -2068,7 +2183,7 @@
         "pureText": false
       },
       "buckets": [
-        "nested"
+        "fixed"
       ]
     },
     {
@@ -2084,6 +2199,8 @@
       "label": "nested",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 0,
         "texts": 1,
@@ -2104,7 +2221,7 @@
         "pureText": false
       },
       "buckets": [
-        "nested"
+        "fixed"
       ]
     },
     {
@@ -2125,6 +2242,8 @@
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 1,
         "texts": 3,
@@ -2145,7 +2264,7 @@
         "pureText": false
       },
       "buckets": [
-        "richtext"
+        "fixed"
       ]
     },
     {
@@ -2161,6 +2280,8 @@
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 0,
         "texts": 3,
@@ -2181,7 +2302,7 @@
         "pureText": false
       },
       "buckets": [
-        "list"
+        "fixed"
       ]
     },
     {
@@ -2197,6 +2318,8 @@
       "label": "controller",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 2,
         "texts": 7,
@@ -2217,7 +2340,7 @@
         "pureText": false
       },
       "buckets": [
-        "controller"
+        "fixed"
       ]
     },
     {
@@ -2225,19 +2348,21 @@
       "slug": "Builder__TimelineView",
       "ref": true,
       "ours": true,
-      "ratio": 0.0005227781926811053,
-      "diffPixels": 35,
+      "ratio": 0.0004779686333084391,
+      "diffPixels": 32,
       "maxDelta": 53,
       "bbox": [
         159,
         24,
         647,
-        97
+        90
       ],
       "unsupported": 0,
       "label": "unsupported",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 0,
         "texts": 7,
@@ -2258,7 +2383,7 @@
         "pureText": false
       },
       "buckets": [
-        "list"
+        "fixed"
       ]
     },
     {
@@ -2274,6 +2399,8 @@
       "label": "text",
       "pass05": true,
       "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
       "features": {
         "images": 4,
         "texts": 0,
@@ -2294,7 +2421,7 @@
         "pureText": false
       },
       "buckets": [
-        "pure-image"
+        "fixed"
       ]
     }
   ]

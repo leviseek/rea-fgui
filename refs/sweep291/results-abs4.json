@@ -1,20 +1,20 @@
 {
-  "generatedAt": "2026-10-25T12:26:44.008Z",
+  "generatedAt": "2026-10-27T16:46:51.259Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\291.txt",
   "fingerprint": {
     "git": {
-      "rev": "5c8f770a2310e542c024e52ccb3a980a13f87a99",
-      "dirty": false,
-      "subject": "fix: 结果指纹的 dirty 只统计代码/脚本变更"
+      "rev": "272f44547d6ac2218ab3351bed7b59dc8630ef6e",
+      "dirty": true,
+      "subject": "docs: 补充资产导入能力与验证命令"
     },
     "dist": {
-      "hash": "7c1eb7e8c75d8e79",
+      "hash": "d8cd41e311d85667",
       "files": 30,
-      "bytes": 1042533,
-      "builtAt": "2026-10-25T11:49:18.509Z"
+      "bytes": 1043082,
+      "builtAt": "2026-10-27T16:16:58.853Z"
     }
   },
   "guideOk": true,
@@ -30,8 +30,8 @@
   "passRate1": 1,
   "byLabel": {
     "9grid": 21,
-    "unsupported": 94,
-    "text": 147,
+    "unsupported": 93,
+    "text": 148,
     "controller": 20,
     "nested": 9
   },
@@ -4161,8 +4161,8 @@
       "diffPixels": 0,
       "maxDelta": 10,
       "bbox": null,
-      "unsupported": 1,
-      "label": "unsupported",
+      "unsupported": 0,
+      "label": "text",
       "pass05": true,
       "pass1": true,
       "pass05Abs": true,

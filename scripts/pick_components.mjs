@@ -24,6 +24,7 @@ import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve } from 'node:path'
+import { tmpdir } from 'node:os'
 import { createProgress, defaultProgressPath } from './lib/progress.mjs'
 
 const args = process.argv.slice(2)
@@ -35,7 +36,6 @@ const flag = (name) => args.includes(`--${name}`)
 
 const project = resolve(opt('project', 'C:/Temp/fgui-baseline2'))
 const outdir = resolve(opt('outdir', 'refs/sweep'))
-const capture = resolve('scripts/capture_stage.mjs')
 const imgdiff = resolve(opt('imgdiff', 'target/release/imgdiff.exe'))
 const editor = opt('editor', 'C:/dev/FairyGUI-Editor/FairyGUI-Editor.exe')
 const officialOut = opt('official-out', 'C:/Temp/fgui-official')
@@ -46,7 +46,6 @@ const minTotal = Number(opt('min-total', '20'))
 const maxTotal = Number(opt('max-total', '30'))
 const seed = opt('seed', '2026-10-24')
 const reportPath = opt('report', '')
-const captureTimeout = opt('capture-timeout', '120000') // 单张看门狗：页面挂死时别让整批卡住
 // 固定清单：一行一个 <包>/<组件>.xml（`#` 开头为注释）。给了就完全跳过抽样，
 // 保证“同一套数字”在重跑之间可比 —— 抽样集会随 seed/新增组件漂移。
 const keysFile = opt('keys', '')
@@ -514,62 +513,66 @@ if (wantOfficial) {
 }
 
 // ---------- 我方抓图 ----------
-
-function captureOne(key, port) {
-  const [pkg, ...rest] = key.split('/')
-  const comp = rest.join('/')
-  const slug = `${pkg}__${comp.replace(/\.xml$/i, '')}`
-  const out = join(oursDir, `${slug}.png`)
-  // 先删旧图：抓图失败时若留着上一轮的 PNG，diff 会拿旧构建的图当成功（静默假阳性）。
-  rmSync(out, { force: true })
-  const proj = `&project=${encodeURIComponent(project)}`
-  const url = `${base}/?package=${encodeURIComponent(pkg)}&component=${encodeURIComponent(comp)}&flat=1&scale=1&bg=202020${proj}`
-  const evalExpr = "document.querySelector('canvas').dataset.unsupported || '0'"
-  const run = (p) =>
-    spawnSync(
-      process.execPath,
-      [capture, '--url', url, '--out', out, '--port', String(p), '--key', `${pkg}/${comp}`, '--canvas-data', '--eval', evalExpr, '--timeout', captureTimeout],
-      { encoding: 'utf8', timeout: 120000 },
-    )
-  let r = run(port)
-  if (r.status !== 0 || r.signal) r = run(port + 100)
-  const ok = r.status === 0 && existsSync(out)
-  let unsupported = 0
-  // capture_stage 的 EVAL 行形如 `EVAL "15"`（值已 JSON 序列化），要先解掉引号，
-  // 直接 Number('"15"') 会得到 NaN → 0，把 unsupported 全报成 0。
-  const evLine = (r.stdout || '').split(/\r?\n/).find((l) => l.startsWith('EVAL '))
-  if (evLine) {
-    const raw = evLine.slice(5).trim()
-    try {
-      unsupported = Number(JSON.parse(raw)) || 0
-    } catch {
-      unsupported = Number(raw) || 0
+// 一个浏览器 + c=10 tab（scripts/capture_batch.mjs）。c=10 与串行逐字节一致；
+// c≥20 会换掉 5 张图的保真（脚本头注释有实测），所以这里锁 10。
+// 串行实现（每张一个 Chrome）在大集合上纯粹是浪费：218 张 7 分钟 → 30 秒。
+function captureOursBatch(keys, byKey) {
+  const listFile = join(tmpdir(), `rea-capture-${process.pid}.txt`)
+  const reportFile = join(tmpdir(), `rea-capture-${process.pid}.json`)
+  writeFileSync(listFile, keys.join('\n') + '\n')
+  console.log(`\n[ours] 抓取 ${keys.length} 个组件（单浏览器 c=10 并发）…`)
+  prog.update({ phase: 'capture-ours', total: keys.length, ok: 0, failed: 0, skipped: 0, note: '批量抓图中' })
+  const r = spawnSync(
+    process.execPath,
+    [
+      resolve('scripts/capture_batch.mjs'),
+      '--components', listFile,
+      '--out', oursDir,
+      '--project', project,
+      '--base', base,
+      '--concurrency', '10',
+      '--eval', "document.querySelector('canvas').dataset.unsupported || '0'",
+      '--report', reportFile,
+    ],
+    { encoding: 'utf8', timeout: 30 * 60 * 1000 },
+  )
+  let items = []
+  try {
+    items = JSON.parse(readFileSync(reportFile, 'utf8')).items || []
+  } catch {
+    console.error('[ours] capture_batch 没产出报告，按全部失败处理')
+  }
+  const byItem = new Map(items.map((it) => [it.key, it]))
+  let okN = 0
+  let badN = 0
+  for (const key of keys) {
+    const it = byItem.get(key)
+    const ok = !!it?.ok
+    const rec = byKey.get(key)
+    if (rec) {
+      rec.capture = {
+        ok,
+        unsupported: Number(it?.eval) || 0,
+        err: ok ? null : it?.error || 'batch 未返回该组件',
+      }
+    }
+    if (ok) okN++
+    else {
+      badN++
+      prog.fail(key, it?.error || 'capture failed')
+      console.log(`ERR ${key} ${it?.error || ''}`)
     }
   }
-  return { out, ok, unsupported, err: ok ? null : (r.stderr || r.stdout || '').trim().slice(0, 200) }
+  console.log(`[ours] 完成 ${okN}/${keys.length}${badN ? `，失败 ${badN}` : ''}`)
+  if (r.status !== 0) console.error(`[ours] capture_batch 退出码 ${r.status}`)
+  prog.update({ ok: okN, failed: badN, note: '' })
 }
 
 if (wantOurs) {
   const keys = loadSelectedKeys()
-  console.log(`\n[ours] 抓取 ${keys.length} 个组件…`)
   const mf = JSON.parse(readFileSync(manifestPath, 'utf8'))
   const byKey = new Map(mf.selected.map((s) => [s.key, s]))
-  prog.update({ phase: 'capture-ours', total: keys.length, ok: 0, failed: 0, skipped: 0, note: '我方渲染抓图中' })
-  let okN = 0
-  let badN = 0
-  keys.forEach((key, i) => {
-    const t = Date.now()
-    // 先把「正在抓谁」写进进度：spawnSync 会阻塞事件循环、打不出心跳，
-    // 卡住时这里就是唯一线索（`updatedAt` 不再变 + note 停在这一条）
-    prog.update({ note: `正在抓 ${key}` })
-    const r = captureOne(key, 9300 + i)
-    const rec = byKey.get(key)
-    if (rec) rec.capture = { ok: r.ok, unsupported: r.unsupported, err: r.err }
-    r.ok ? okN++ : badN++
-    console.log(`${r.ok ? 'ok ' : 'ERR'} ${key}${r.unsupported ? ` unsupported=${r.unsupported}` : ''}`)
-    if (!r.ok) prog.fail(key, r.err)
-    prog.update({ ok: okN, failed: badN, note: '', last: { key, ok: r.ok, ms: Date.now() - t } })
-  })
+  captureOursBatch(keys, byKey)
   writeFileSync(manifestPath, JSON.stringify(mf, null, 2) + '\n')
 }
 

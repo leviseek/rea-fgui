@@ -321,7 +321,7 @@ node scripts/gate.mjs
 node scripts/pick_components.mjs --plan         # 生成 refs/sweep/manifest.json 与 targets
 node scripts/pick_components.mjs --capture-official
 
-# 我方抓图 + 对照（fgui-http 需在 127.0.0.1:7879 运行）
+# 我方抓图 + 对照（fgui-http 需在 127.0.0.1:7879 运行；内部走 capture_batch c=10）
 node scripts/pick_components.mjs --capture-ours
 node scripts/pick_components.mjs --diff         # 默认 --alpha-model premult
 

@@ -33,7 +33,7 @@
  * ⚠️ 多 tab 共享同一 origin 的存储：调用方必须让每条 URL 自带 `project`，
  * 不要依赖 viewer 的 localStorage 兜底（那条兜底在并发下会串工程）。
  */
-import { readFileSync, writeFileSync, mkdirSync, renameSync, statSync, existsSync } from 'node:fs'
+import { readFileSync, writeFileSync, mkdirSync, renameSync, rmSync, statSync, existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { Browser, sleep } from './lib/cdp.mjs'
 import { createProgress, defaultProgressPath } from './lib/progress.mjs'
@@ -126,6 +126,8 @@ function heartbeat() {
 async function captureOne(key) {
   const started = Date.now()
   const out = join(OUT, `${slug(key)}.png`)
+  // 抓图失败时旧图还在，会被 diff 当成功；先删，失败就让它缺图。
+  rmSync(out, { force: true })
   if (SKIP_EXISTING && existsSync(out) && statSync(out).size > 0) {
     skipped++
     report.push({ key, out, ok: true, skipped: true, ms: 0 })

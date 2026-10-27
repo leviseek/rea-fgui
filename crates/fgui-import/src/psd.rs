@@ -438,6 +438,7 @@ mod tests {
         assert!(list.contains("<list "));
         assert!(list.contains("defaultItem=\"ui://"));
         assert!(dir.join("ServerItemCom.xml").is_file());
+        assert!(dir.join("ServerDialogPopup.xml").is_file());
         let topbar = std::fs::read_to_string(dir.join("TopBarCom.xml")).unwrap();
         assert!(topbar.contains("<text "));
         assert!(topbar.contains("text=\"登录\""));

@@ -91,6 +91,12 @@ fn group_nodes(psd: &Psd, leaf_count: usize) -> Vec<GroupNode> {
                 if best.map(|(_, l)| len < l).unwrap_or(true) {
                     best = Some((j, len));
                 }
+            } else if n.start == m.start && n.end == m.end
+                && n.name.starts_with("@Case(")
+                && !m.name.starts_with("@Case(")
+            {
+                // psd crate 不暴露父组；同范围的 @Case 优先当父（@Dialog/@List 常与 Case 同 range）
+                best = Some((j, 0));
             }
         }
         parents[i] = best.map(|(j, _)| j);

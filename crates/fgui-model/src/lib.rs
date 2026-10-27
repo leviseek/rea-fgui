@@ -508,24 +508,64 @@ impl Project {
                     });
                 }
             }
-            let controllers: HashMap<String, usize> = doc
-                .root
-                .elems()
-                .filter(|e| e.name == "controller")
-                .filter_map(|e| {
-                    let name = e.attr("name")?;
-                    let count = e
-                        .attr("pages")
-                        .unwrap_or("")
-                        .split(',')
-                        .filter(|p| !p.trim().is_empty())
-                        .count()
-                        / 2;
-                    Some((name.to_string(), count))
-                })
-                .collect();
+            let controllers = controller_page_counts(&doc);
             let component_for_issue = cname.clone();
+            let mut child_controllers: HashMap<String, HashMap<String, usize>> = HashMap::new();
             visit_elements(&doc.root, &mut |e| {
+                if e.name == "component" {
+                    if let (Some(src), Some(spec)) = (e.attr("src"), e.attr("controller")) {
+                        let child_pkg = e
+                            .attr("pkg")
+                            .and_then(|p| self.package_by_id(p))
+                            .unwrap_or(pkg);
+                        if let Some(res) = child_pkg.resource_by_id(src) {
+                            if res.kind == "component" {
+                                let key = format!("{}/{}", child_pkg.info.id, res.id);
+                                let child = child_controllers.entry(key).or_insert_with(|| {
+                                    std::fs::read_to_string(child_pkg.resource_file(res))
+                                        .ok()
+                                        .and_then(|t| parse(&t).ok())
+                                        .map(|d| controller_page_counts(&d))
+                                        .unwrap_or_default()
+                                });
+                                let parts: Vec<&str> = spec.split(',').map(str::trim).collect();
+                                if parts.len() % 2 == 0 {
+                                    for pair in parts.chunks_exact(2) {
+                                        let (name, page) = (pair[0], pair[1]);
+                                        match child.get(name) {
+                                            None => issues.push(Issue {
+                                                level: "warning".into(),
+                                                kind: "unknown_controller".into(),
+                                                package: pkg.info.dir.clone(),
+                                                component: component_for_issue.clone(),
+                                                element: e.attr("id").unwrap_or_default().to_string(),
+                                                message: format!(
+                                                    "组件实例引用了子组件不存在的控制器 \"{name}\""
+                                                ),
+                                            }),
+                                            Some(&page_count) => {
+                                                if let Ok(page) = page.parse::<usize>() {
+                                                    if page >= page_count {
+                                                        issues.push(Issue {
+                                                            level: "warning".into(),
+                                                            kind: "invalid_controller_page".into(),
+                                                            package: pkg.info.dir.clone(),
+                                                            component: component_for_issue.clone(),
+                                                            element: e.attr("id").unwrap_or_default().to_string(),
+                                                            message: format!(
+                                                                "组件实例控制器 \"{name}\" 页码 {page} 超出 {page_count} 页"
+                                                            ),
+                                                        });
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 if e.name.starts_with("gear") {
                     if let Some(controller) = e.attr("controller") {
                         match controllers.get(controller) {
@@ -836,6 +876,24 @@ fn walk_json(
     for c in e.elems() {
         walk_json(c, depth + 1, hidden, out);
     }
+}
+
+fn controller_page_counts(doc: &fgui_xml::Document) -> HashMap<String, usize> {
+    doc.root
+        .elems()
+        .filter(|e| e.name == "controller")
+        .filter_map(|e| {
+            let name = e.attr("name")?;
+            let count = e
+                .attr("pages")
+                .unwrap_or("")
+                .split(',')
+                .filter(|p| !p.trim().is_empty())
+                .count()
+                / 2;
+            Some((name.to_string(), count))
+        })
+        .collect()
 }
 
 fn visit_elements<'a>(e: &'a Element, f: &mut impl FnMut(&'a Element)) {

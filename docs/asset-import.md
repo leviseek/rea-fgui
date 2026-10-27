@@ -149,7 +149,8 @@ txt_title@gearColor(controller=button; pages=0,1; values=#bdbdbd,#000000|#ffffff
   只作用于当前图层；按钮三态需要分别标注（三态可各写不同九宫）。
 - `@gearColor`：`controller` 必填；`pages` 为控制器页索引（逗号分隔，从 0 起）；
   控制器不存在时 `fgui_validate` 会报 `unknown_controller` warning；`pages` 索引
-  超出控制器页数时报告 `invalid_controller_page` warning；
+  超出控制器页数时报告 `invalid_controller_page` warning。组件实例的
+  `controller="name,page"` 也会解析子组件 XML 校验控制器名与页码；
   `values` 用 `|` 分页，每页 1 或 2 个 `#rrggbb`/`#rrggbbaa` 颜色（文本色/描边色）；
   `default` 可选。生成时补齐 FGUI 的 `pages`/`values`/`default` 属性。
 - 注解从图层名剥离，不进入资源名、组件元素名或文件名。未识别的 `@...` 原样保留。

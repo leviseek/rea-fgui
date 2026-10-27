@@ -14,7 +14,7 @@ fn project() -> PathBuf {
     std::fs::create_dir_all(&pkg).unwrap();
     std::fs::write(
         pkg.join("package.xml"),
-        "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<packageDescription id=\"testpkg\">\n  <resources>\n    <component id=\"c1\" name=\"Good.xml\" path=\"/\"/>\n    <component id=\"c2\" name=\"Bad.xml\" path=\"/\"/>\n    <component id=\"c3\" name=\"BadPage.xml\" path=\"/\"/>\n  </resources>\n</packageDescription>\n",
+        "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<packageDescription id=\"testpkg\">\n  <resources>\n    <component id=\"c1\" name=\"Good.xml\" path=\"/\"/>\n    <component id=\"c2\" name=\"Bad.xml\" path=\"/\"/>\n    <component id=\"c3\" name=\"BadPage.xml\" path=\"/\"/>\n    <component id=\"c4\" name=\"Child.xml\" path=\"/\"/>\n    <component id=\"c5\" name=\"Parent.xml\" path=\"/\"/>\n  </resources>\n</packageDescription>\n",
     )
     .unwrap();
     std::fs::write(
@@ -30,6 +30,27 @@ fn project() -> PathBuf {
     <text id=\"n1\" xy=\"0,0\" size=\"10,10\" text=\"bad page\">
       <gearDisplay controller=\"state\" pages=\"2\"/>
     </text>
+  </displayList>
+</component>
+",
+    )
+    .unwrap();
+    std::fs::write(
+        pkg.join("Child.xml"),
+        "<component size=\"100,100\">
+  <controller name=\"state\" pages=\"0,a,1,b\"/>
+  <displayList/>
+</component>
+",
+    )
+    .unwrap();
+    std::fs::write(
+        pkg.join("Parent.xml"),
+        "<component size=\"100,100\">
+  <displayList>
+    <component id=\"ok\" src=\"c4\" controller=\"state,1\"/>
+    <component id=\"badname\" src=\"c4\" controller=\"missing,0\"/>
+    <component id=\"badpage\" src=\"c4\" controller=\"state,2\"/>
   </displayList>
 </component>
 ",
@@ -64,4 +85,25 @@ fn validate_warns_unknown_controller_refs() {
         .collect();
     assert_eq!(bad_page.len(), 1, "{issues:?}");
     assert_eq!(bad_page[0].level, "warning");
+
+    let parent: Vec<_> = issues
+        .iter()
+        .filter(|i| i.component == "Parent.xml")
+        .collect();
+    assert!(
+        parent.iter().any(|i| {
+            i.kind == "unknown_controller" && i.element == "badname"
+        }),
+        "{parent:?}"
+    );
+    assert!(
+        parent.iter().any(|i| {
+            i.kind == "invalid_controller_page" && i.element == "badpage"
+        }),
+        "{parent:?}"
+    );
+    assert!(
+        !parent.iter().any(|i| i.element == "ok"),
+        "合法实例不应报警：{parent:?}"
+    );
 }

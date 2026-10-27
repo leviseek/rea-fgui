@@ -652,23 +652,57 @@ fn render_group(
 }
 
 
+fn case_index(state_idx: usize, case: &str, nodes: &[GroupNode]) -> usize {
+    let mut cases: Vec<&GroupNode> = nodes[state_idx]
+        .children
+        .iter()
+        .map(|&c| &nodes[c])
+        .filter(|n| case_name(&n.name).is_some())
+        .collect();
+    cases.sort_by(|a, b| b.start.cmp(&a.start));
+    cases
+        .iter()
+        .position(|n| case_name(&n.name).as_deref() == Some(case))
+        .unwrap_or(0)
+}
+
 fn text_target(
     t: &crate::psd_text::PsdTextReport,
     nodes: &[GroupNode],
     bboxes: &[Option<[i32; 4]>],
     root_name: &str,
-) -> (String, (i32, i32)) {
+) -> (String, (i32, i32), Vec<(String, usize)>) {
     let mut target = root_name.to_string();
     let mut origin = (0, 0);
-    let mut idx = 0;
+    let mut gears: Vec<(String, usize)> = Vec::new();
+    let mut states: Vec<(String, usize)> = Vec::new();
     for seg in &t.group_path {
-        if seg.starts_with("@Page(") || seg.starts_with("@Case(") {
+        if seg.starts_with("@Page(") {
             continue;
         }
         let Some(pi) = nodes.iter().position(|n| &n.name == seg) else {
             continue;
         };
-        idx = pi;
+        if seg.starts_with("@Case(") {
+            if let Some((ctrl, state_idx)) = states.last() {
+                let page = case_index(*state_idx, &case_name(seg).unwrap_or_default(), nodes);
+                gears.push((ctrl.clone(), page));
+            }
+            continue;
+        }
+        if seg.starts_with("@State(") {
+            if let Some(base) = group_component_name(seg, pi) {
+                target = format!("{base}.xml");
+                if let Some(bb) = bboxes[pi] {
+                    origin = (bb[0], bb[1]);
+                }
+                states.push((state_name(seg).unwrap_or_else(|| "state".into()), pi));
+            }
+            continue;
+        }
+        // 进入子组件边界后，外层 state 的 gear 挂在该组件引用上，不挂内部文本。
+        gears.clear();
+        states.clear();
         let name = if let Some((list_name, _)) = parse_list(seg) {
             format!("{}Com.xml", safe_stem(&list_name, pi))
         } else if let Some(base) = group_component_name(seg, pi) {
@@ -681,8 +715,7 @@ fn text_target(
             origin = (bb[0], bb[1]);
         }
     }
-    let _ = idx;
-    (target, origin)
+    (target, origin, gears)
 }
 
 pub fn write_nested_component(
@@ -758,15 +791,20 @@ pub fn write_nested_component(
         if !root_name.to_ascii_lowercase().ends_with(".xml") {
             root_name.push_str(".xml");
         }
-        let mut targets: std::collections::HashMap<String, Vec<(crate::psd_text::PsdTextReport, (i32, i32))>> =
-            std::collections::HashMap::new();
+        let mut targets: std::collections::HashMap<
+            String,
+            Vec<(crate::psd_text::PsdTextReport, (i32, i32), Vec<(String, usize)>)>,
+        > = std::collections::HashMap::new();
         for t in &report.texts {
-            let (target, origin) = text_target(t, &nodes, &bboxes, &root_name);
+            let (target, origin, gears) = text_target(t, &nodes, &bboxes, &root_name);
             let exists = pkg_dir.join(cpath.trim_start_matches('/')).join(&target).is_file();
             if exists {
-                targets.entry(target).or_default().push((t.clone(), origin));
+                targets.entry(target).or_default().push((t.clone(), origin, gears));
             } else {
-                targets.entry(root_name.clone()).or_default().push((t.clone(), (0, 0)));
+                targets
+                    .entry(root_name.clone())
+                    .or_default()
+                    .push((t.clone(), (0, 0), Vec::new()));
             }
         }
         for (name, items) in targets {
@@ -774,8 +812,14 @@ pub fn write_nested_component(
             let mut text = std::fs::read_to_string(&target)?;
             if let Some(pos) = text.rfind("  </displayList>") {
                 let mut add = String::new();
-                for (i, (t, origin)) in items.iter().enumerate() {
-                    add.push_str(&text_element_at(t, &format!("t{i}"), origin.0, origin.1));
+                for (i, (t, origin, gears)) in items.iter().enumerate() {
+                    add.push_str(&text_element_at(
+                        t,
+                        &format!("t{i}"),
+                        origin.0,
+                        origin.1,
+                        gears,
+                    ));
                     add.push('\n');
                 }
                 text.insert_str(pos, &add);

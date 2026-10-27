@@ -136,7 +136,13 @@ pub fn text_element(t: &PsdTextReport, id: &str) -> String {
 }
 
 
-pub fn text_element_at(t: &PsdTextReport, id: &str, dx: i32, dy: i32) -> String {
+pub fn text_element_at(
+    t: &PsdTextReport,
+    id: &str,
+    dx: i32,
+    dy: i32,
+    gears: &[(String, usize)],
+) -> String {
     let local = PsdTextReport {
         layer: t.layer.clone(),
         content: t.content.clone(),
@@ -149,5 +155,20 @@ pub fn text_element_at(t: &PsdTextReport, id: &str, dx: i32, dy: i32) -> String 
         align: t.align.clone(),
         group_path: t.group_path.clone(),
     };
-    text_element(&local, id)
+    if gears.is_empty() {
+        return text_element(&local, id);
+    }
+    let mut out = text_element(&local, id);
+    // 自闭合 <text .../> → <text ...><gearDisplay .../></text>
+    out = out.trim_end_matches("/>").to_string();
+    out.push_str(">\n");
+    for (ctrl, page) in gears {
+        out.push_str(&format!(
+            "      <gearDisplay controller=\"{}\" pages=\"{}\"/>\n",
+            fgui_xml::escape(ctrl),
+            page
+        ));
+    }
+    out.push_str("    </text>");
+    out
 }

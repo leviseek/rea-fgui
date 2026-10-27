@@ -46,31 +46,44 @@ impl PackageTxn {
         })
     }
 
-    /// 删除本次新增的文件与空目录，并恢复 `package.xml`。
+    /// 恢复 `package.xml`，再删除本次新增的文件与空目录。
+    /// 优先恢复包清单：即使后续删除因占用失败，包也不会停在半登记状态。
     pub(crate) fn rollback(&self) -> Result<(), Error> {
+        std::fs::write(self.dir.join("package.xml"), &self.package_xml)
+            .map_err(|e| Error::Io(format!("回滚 package.xml 失败：{e}")))?;
+
         let mut current_files = HashSet::new();
         let mut current_dirs = HashSet::new();
         walk(&self.dir, &mut current_files, &mut current_dirs)?;
 
+        let mut first_error = None;
         for path in current_files.difference(&self.files) {
-            std::fs::remove_file(path)
-                .map_err(|e| Error::Io(format!("回滚删除 {} 失败：{e}", path.display())))?;
+            if let Err(e) = std::fs::remove_file(path) {
+                first_error.get_or_insert_with(|| {
+                    format!("回滚删除 {} 失败：{e}", path.display())
+                });
+            }
         }
-
-        std::fs::write(self.dir.join("package.xml"), &self.package_xml)
-            .map_err(|e| Error::Io(format!("回滚 package.xml 失败：{e}")))?;
 
         let mut extra_dirs: Vec<&PathBuf> = current_dirs.difference(&self.dirs).collect();
         // 先删深层目录。
         extra_dirs.sort_by_key(|p| std::cmp::Reverse(p.components().count()));
         for dir in extra_dirs {
-            if std::fs::read_dir(dir)?.next().is_none() {
-                std::fs::remove_dir(dir).map_err(|e| {
-                    Error::Io(format!("回滚删除目录 {} 失败：{e}", dir.display()))
-                })?;
+            let empty = std::fs::read_dir(dir)
+                .map(|mut it| it.next().is_none())
+                .unwrap_or(false);
+            if empty {
+                if let Err(e) = std::fs::remove_dir(dir) {
+                    first_error.get_or_insert_with(|| {
+                        format!("回滚删除目录 {} 失败：{e}", dir.display())
+                    });
+                }
             }
         }
-        Ok(())
+        match first_error {
+            Some(message) => Err(Error::Io(message)),
+            None => Ok(()),
+        }
     }
 }
 

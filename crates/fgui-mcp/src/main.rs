@@ -9,6 +9,7 @@
 //! - `fgui_set`            改单个元素的属性（支持 dry_run）
 //! - `fgui_bulk`           批量改（事务：全部成功才落盘）
 
+use fgui_import::{AssetKind, DragonBonesRequest, ImportRequest, PsdRequest, SpineRequest};
 use fgui_model::{ApplyReport, Project, SetOp, StructOp};
 use rmcp::{
     handler::server::{router::tool::ToolRouter, wrapper::Parameters},
@@ -123,6 +124,90 @@ impl From<StructOpArg> for StructOp {
             new_id: a.new_id,
         }
     }
+}
+
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct ImportAssetArg {
+    pub project: String,
+    pub package: String,
+    /// image / font / sound / misc
+    pub kind: String,
+    /// 外部源文件绝对路径
+    pub file: String,
+    /// 包内目录，默认按类型
+    pub path: Option<String>,
+    pub name: Option<String>,
+    #[serde(default)]
+    pub exported: bool,
+    #[serde(default)]
+    pub attrs: Option<std::collections::BTreeMap<String, String>>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct ImportPsdArg {
+    pub project: String,
+    pub package: String,
+    pub file: String,
+    #[serde(default)]
+    pub path: Option<String>,
+    #[serde(default)]
+    pub prefix: Option<String>,
+    #[serde(default)]
+    pub layers: bool,
+    #[serde(default)]
+    pub include_hidden: bool,
+    #[serde(default)]
+    pub component: Option<String>,
+    #[serde(default)]
+    pub component_path: Option<String>,
+    #[serde(default)]
+    pub nested: bool,
+    #[serde(default)]
+    pub manifest: Option<String>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct ImportSpineArg {
+    pub project: String,
+    pub package: String,
+    pub skeleton: String,
+    pub atlas: Option<String>,
+    #[serde(default)]
+    pub textures: Vec<String>,
+    #[serde(default)]
+    pub path: Option<String>,
+    #[serde(default)]
+    pub width: Option<i32>,
+    #[serde(default)]
+    pub height: Option<i32>,
+    #[serde(default)]
+    pub anchor: Option<String>,
+    #[serde(default)]
+    pub atlas_names: Option<String>,
+    #[serde(default)]
+    pub exported: bool,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct ImportDragonBonesArg {
+    pub project: String,
+    pub package: String,
+    pub skeleton: String,
+    pub texture_json: String,
+    pub texture: String,
+    #[serde(default)]
+    pub path: Option<String>,
+    #[serde(default)]
+    pub width: Option<i32>,
+    #[serde(default)]
+    pub height: Option<i32>,
+    #[serde(default)]
+    pub anchor: Option<String>,
+    #[serde(default)]
+    pub atlas_names: Option<String>,
+    #[serde(default)]
+    pub exported: bool,
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
@@ -241,7 +326,95 @@ impl FguiServer {
             .map_err(|e| McpError::invalid_params(format!("{e}"), None))?;
         json(&report)
     }
+    #[tool(description = "导入普通资产（image/font/sound/misc）到包并登记 package.xml。file 为外部绝对路径。")]
+    async fn fgui_import_asset(&self, Parameters(a): Parameters<ImportAssetArg>) -> Result<String, McpError> {
+        let kind = AssetKind::from_str(&a.kind)
+            .map_err(|e| McpError::invalid_params(format!("{e}"), None))?;
+        let path = a.path.unwrap_or_else(|| match kind {
+            AssetKind::Image => "/images/".into(),
+            AssetKind::Font => "/fonts/".into(),
+            AssetKind::Sound => "/sounds/".into(),
+            AssetKind::Misc => "/".into(),
+        });
+        let attrs: Vec<(String, String)> = a
+            .attrs
+            .unwrap_or_default()
+            .into_iter()
+            .collect();
+        let report = fgui_import::import(&ImportRequest {
+            project: PathBuf::from(&a.project),
+            package: a.package,
+            kind,
+            source: PathBuf::from(&a.file),
+            path,
+            name: a.name,
+            exported: a.exported,
+            attrs,
+        })
+        .map_err(|e| McpError::invalid_params(format!("{e}"), None))?;
+        json(&report)
+    }
+
+    #[tool(description = "导入 PSD：合成图/图层 + 可选 FGUI 组件（扁平或按组嵌套）。")]
+    async fn fgui_import_psd(&self, Parameters(a): Parameters<ImportPsdArg>) -> Result<String, McpError> {
+        let report = fgui_import::import_psd(&PsdRequest {
+            project: PathBuf::from(&a.project),
+            package: a.package,
+            source: PathBuf::from(&a.file),
+            path: a.path.unwrap_or_else(|| "/psd/".into()),
+            prefix: a.prefix.unwrap_or_default(),
+            flatten: true,
+            layers: a.layers,
+            include_hidden: a.include_hidden,
+            manifest: a.manifest.map(PathBuf::from),
+            component: a.component,
+            component_path: a.component_path.unwrap_or_else(|| "/".into()),
+            nested: a.nested,
+        })
+        .map_err(|e| McpError::invalid_params(format!("{e}"), None))?;
+        json(&report)
+    }
+
+    #[tool(description = "导入 Spine：skeleton + atlas + textures，登记 spine/misc/image。")]
+    async fn fgui_import_spine(&self, Parameters(a): Parameters<ImportSpineArg>) -> Result<String, McpError> {
+        let report = fgui_import::import_spine(&SpineRequest {
+            project: PathBuf::from(&a.project),
+            package: a.package,
+            path: a.path.unwrap_or_else(|| "/spine/".into()),
+            skeleton: PathBuf::from(&a.skeleton),
+            atlas: a.atlas.map(PathBuf::from),
+            textures: a.textures.into_iter().map(PathBuf::from).collect(),
+            width: a.width.unwrap_or(0),
+            height: a.height.unwrap_or(0),
+            anchor: a.anchor.unwrap_or_else(|| "0,0".into()),
+            atlas_names: a.atlas_names,
+            exported: a.exported,
+        })
+        .map_err(|e| McpError::invalid_params(format!("{e}"), None))?;
+        json(&report)
+    }
+
+    #[tool(description = "导入 DragonBones：skeleton + texture-json + png，登记 dragonbones/misc/image。")]
+    async fn fgui_import_dragonbones(&self, Parameters(a): Parameters<ImportDragonBonesArg>) -> Result<String, McpError> {
+        let report = fgui_import::import_dragonbones(&DragonBonesRequest {
+            project: PathBuf::from(&a.project),
+            package: a.package,
+            path: a.path.unwrap_or_else(|| "/dragon/".into()),
+            skeleton: PathBuf::from(&a.skeleton),
+            texture_json: PathBuf::from(&a.texture_json),
+            texture: PathBuf::from(&a.texture),
+            width: a.width.unwrap_or(0),
+            height: a.height.unwrap_or(0),
+            anchor: a.anchor.unwrap_or_else(|| "0,0".into()),
+            atlas_names: a.atlas_names.unwrap_or_default(),
+            exported: a.exported,
+        })
+        .map_err(|e| McpError::invalid_params(format!("{e}"), None))?;
+        json(&report)
+    }
+
 }
+
 
 #[tool_handler]
 impl ServerHandler for FguiServer {

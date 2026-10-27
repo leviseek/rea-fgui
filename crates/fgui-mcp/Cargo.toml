@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 fgui-model = { path = "../fgui-model" }
+fgui-import = { path = "../fgui-import" }
 rmcp = { version = "3.7", features = ["server", "macros", "transport-io"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "io-std"] }
 serde = { version = "1", features = ["derive"] }

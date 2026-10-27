@@ -7,7 +7,7 @@
 
 **P0/P1 已通过；P2 标记修正（2026-10-27）：按评估文档原口径（可写编辑器）未完成**——
 已交付的是前置切片（只读视图 + 画布预览 + 属性写入链路，CDP 实测写盘），拖拽/吸附/命令栈
-Undo-Redo 与「5 个界面全流程改造」验收未做；人用编辑面已由 MCP 8 工具在 agent 侧代偿，
+Undo-Redo 与「5 个界面全流程改造」验收未做；人用编辑面已由 MCP 12 工具在 agent 侧代偿，
 此换轨不阻塞 P3；**P2 维持搁置，出现真实阻塞时再逐步重启**（原由、依据与触发口径见
 [docs/p2-report.md](docs/p2-report.md) §6.1）。
 **P3 验收尺子已就绪**（发布对照 0 错误，像素对照工具链可用）：
@@ -22,7 +22,7 @@ Undo-Redo 与「5 个界面全流程改造」验收未做；人用编辑面已�
 | 规范化输出 → 再解析 | **590/590 语义一致** |
 | 全量解析耗时 | **6.9 ms**（12,953 元素 / 57,538 属性） |
 | 官方 Lua 插件 | **HelloWorld 零改动跑通**（菜单注册 → 点击 → onDestroy 清理） |
-| MCP 工具 | **8 个**，读/改/反查/校验/批量/结构编辑全能，全流程 0.5 s |
+| MCP 工具 | **12 个**，读/改/反查/校验/批量/结构编辑全能，全流程 0.5 s |
 | 结构编辑 | add / clone / move / remove，缩进与行尾跟随原文件；写锁 + 回滚 |
 | 只读视图 | 包/组件/元素/属性 + Canvas2D 预览（九宫格、文本、图形） |
 | 界面写入 | 改属性 → 保存 → 事务写回（CDP 实测：文件 sha256 变化、notice「已写入 1 个属性」） |
@@ -36,7 +36,7 @@ crates/
     src/lib.rs
     src/bin/roundtrip.rs   语料级回归工具（字节 + 语义双重校验）
   fgui-model/      工程模型：包/资源索引、组件读写、引用反查、校验、事务化编辑
-  fgui-mcp/        rmcp stdio MCP server（8 个工具）
+  fgui-mcp/        rmcp stdio MCP server（12 个工具）
   fgui-http/       只读 HTTP API + 静态站点（给 Vue 外壳用）
   fgui-publish/    发布包（*_fui.bytes）读取 + 与源工程对照（publish-check）
   fgui-import/     资产导入：image/font/sound + PSD 切图 + Spine/DragonBones
@@ -88,6 +88,10 @@ cargo run --release --bin plugin-host -- \
 | `fgui_validate` | 工程校验 |
 | `fgui_set` | 改单元素属性（`dry_run` 零写盘） |
 | `fgui_bulk` | 批量改（事务：引入新错误整批回滚） |
+| `fgui_import_asset` | 导入 image/font/sound/misc |
+| `fgui_import_psd` | 导入 PSD 合成图/图层/组件 |
+| `fgui_import_spine` | 导入 Spine |
+| `fgui_import_dragonbones` | 导入 DragonBones |
 | `fgui_struct` | 结构编辑：add / remove / move / clone（带工程写锁） |
 
 在 pi 里注册（`~/.pi/agent/mcp.json`）：

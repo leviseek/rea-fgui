@@ -27,6 +27,7 @@ Undo-Redo 与「5 个界面全流程改造」验收未做；人用编辑面已�
 | 只读视图 | 包/组件/元素/属性 + Canvas2D 预览（九宫格、文本、图形） |
 | 界面写入 | 改属性 → 保存 → 事务写回（CDP 实测：文件 sha256 变化、notice「已写入 1 个属性」） |
 | 写入 diff | 改 1 个属性 → 20 行文件只变 **1 行**；坏引用自动回滚 |
+| 资产导入 | PSD 合成图/图层/嵌套组件/文本/State/List/9grid/gearColor/透明度/clipping；Spine `.skel/.json`；DragonBones `aabb`；导入后校验 + 自动回滚 |
 
 ## 结构
 
@@ -105,6 +106,28 @@ cargo run --release --bin plugin-host -- \
     }
   }
 }
+```
+
+## 资产导入
+
+`fgui-import` 把外部素材复制进包并登记 `package.xml`：
+
+```bash
+cargo run -p fgui-import -- psd \
+  --project D:/path/to/project --package Basic \
+  --file D:/art/home.psd --path /psd/ --prefix home \
+  --layers --component Home.xml --nested
+```
+
+- **PSD**：合成图/图层、嵌套组件、Button 三态、文本（字号/颜色/对齐/粗斜体/下划线/删除线/字距/行距/描边/alpha）、`@State/@Case`、`@List/@Item`、`@Page/@Panel/@Dialog`、9grid、gearColor、组透明度、clipping mask。
+- **Spine**：`.json` / `.skel` 自动读取画布尺寸与版本。
+- **DragonBones**：从 `armature[0].aabb` 自动读取尺寸。
+- 所有 CLI/MCP 导入入口都会快照包目录并跑 `fgui_validate`；出现新增 error 自动回滚。
+
+细则与约定见 [docs/asset-import.md](docs/asset-import.md)；回归：
+
+```bash
+cargo test -p fgui-import
 ```
 
 ## 运行只读视图

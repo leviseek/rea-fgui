@@ -3,7 +3,7 @@
 //! 这不是完整的 PSD→组件树（文本层、@Component/@State 语义、控制器页等仍需后续），
 //! 但能把设计稿稳定转成可登记的图片资产。
 
-use crate::psd_text::{extract_texts, text_element, PsdTextReport};
+use crate::psd_text::{extract_texts, text_element, text_element_at, PsdTextReport};
 use crate::psd_tree::write_nested_component;
 use crate::{import, register_entry, AssetKind, Error, ImportReport, ImportRequest};
 use image::{RgbaImage, ImageFormat};
@@ -319,6 +319,7 @@ pub(crate) fn write_button_component(
     path: &str,
     cpath: &str,
     spec: &ButtonSpec,
+    title: Option<&PsdTextReport>,
 ) -> Result<(), Error> {
     let target = pkg_dir.join(cpath.trim_start_matches('/')).join(&spec.file);
     if target.exists() {
@@ -339,6 +340,10 @@ pub(crate) fn write_button_component(
             fgui_xml::escape(&file_name),
             spec.w, spec.h
         ));
+    }
+    if let Some(t) = title {
+        body.push_str(&text_element_at(t, "title", spec.x, spec.y, &[]));
+        body.push('\n');
     }
     body.push_str("  </displayList>\n  <Button/>\n</component>\n");
     if let Some(parent) = target.parent() { std::fs::create_dir_all(parent)?; }
@@ -366,13 +371,31 @@ fn write_component(
     }
     let path = crate::normalize_path(&req.path)?;
     let mut button_specs: Vec<ButtonSpec> = Vec::new();
+    let mut title_texts: std::collections::HashSet<usize> = std::collections::HashSet::new();
     let all_layers: Vec<&PsdLayerReport> = report.layer_details.iter().collect();
     for l in &report.layer_details {
         let Some(spec) = button_spec(l, &all_layers) else { continue; };
         if button_specs.iter().any(|s| s.id == spec.id) {
             continue;
         }
-        write_button_component(req, &pkg_dir, &path, &cpath, &spec)?;
+        let title = report.texts.iter().enumerate().find(|(i, t)| {
+            !title_texts.contains(i)
+                && t.x >= spec.x
+                && t.y >= spec.y
+                && t.x <= spec.x + spec.w
+                && t.y <= spec.y + spec.h
+        });
+        if let Some((i, _)) = title {
+            title_texts.insert(i);
+        }
+        write_button_component(
+            req,
+            &pkg_dir,
+            &path,
+            &cpath,
+            &spec,
+            title.map(|(_, t)| t),
+        )?;
         button_specs.push(spec);
     }
     let mut body = String::new();
@@ -436,6 +459,9 @@ fn write_component(
         return Err(Error::Invalid("没有可写入组件的图片/文本".into()));
     }
     for (i, t) in report.texts.iter().enumerate() {
+        if title_texts.contains(&i) {
+            continue;
+        }
         body.push_str(&text_element(t, &format!("t{i}")));
         body.push('\n');
     }
@@ -585,6 +611,8 @@ mod tests {
         assert!(dir.join("ServerItemCom.xml").is_file());
         assert!(dir.join("ServerDialogPopup.xml").is_file());
         assert!(dir.join("BtnOkCom.xml").is_file());
+        let btn = std::fs::read_to_string(dir.join("BtnOkCom.xml")).unwrap();
+        assert!(btn.contains("进入"));
         let topbar = std::fs::read_to_string(dir.join("TopBarCom.xml")).unwrap();
         assert!(topbar.contains("<text "));
         assert!(topbar.contains("text=\"登录\""));
@@ -615,11 +643,15 @@ mod tests {
         .unwrap();
         let dir = root.join("assets/Test");
         assert!(dir.join("BtnOkCom.xml").is_file());
+        let btn = std::fs::read_to_string(dir.join("BtnOkCom.xml")).unwrap();
+        assert!(btn.contains("进入"));
         let button = std::fs::read_to_string(dir.join("BtnOkCom.xml")).unwrap();
         assert!(button.contains("extention="));
         assert!(button.contains("<Button/>"));
+        assert!(button.contains("进入"));
         let login = std::fs::read_to_string(dir.join("Login.xml")).unwrap();
         assert!(login.contains("BtnOkCom.xml"));
+        assert!(!login.contains("txt_ok"));
     }
 
 }

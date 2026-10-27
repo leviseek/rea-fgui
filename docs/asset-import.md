@@ -52,7 +52,7 @@ cargo run -p fgui-import -- psd   --project D:/p --package Basic --file D:/art/h
   - 生成 `button` 控制器四页 + up/down/over gear
   - 自动识别 `btn_x_up/_down/_over` 三态素材；缺失态回退基础图/up 图
   - 三态图会从父组件 displayList 中消费，不再作为独立 image 输出
-  - 按钮标题 `txt_*` 尚未自动搬进 Button 的 `title`
+  - 按钮标题 `txt_*` 自动搬进 Button 的 `title`（扁平/嵌套均生效）
 - `@List(ServerList, lineGap=8)`：
   - 生成 `<list name="ServerList" defaultItem="ui://<pkgId><itemId>" .../>`
   - `@Item(ServerItem)` 生成 `ServerItemCom.xml`，作为 `defaultItem`

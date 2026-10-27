@@ -568,7 +568,7 @@ fn render_group(
                 continue;
             }
             if let Some(spec) = button_spec(r, &all_layers) {
-                write_button_component(req, pkg_dir, path, cpath, &spec)?;
+                write_button_component(req, pkg_dir, path, cpath, &spec, None)?;
                 let file_name = format!("{}{}{}", req.package, cpath, spec.component);
                 elems.push((
                     l,
@@ -818,6 +818,33 @@ pub fn write_nested_component(
         &mut names,
     )?;
     if !report.texts.is_empty() {
+        let all_layers: Vec<&PsdLayerReport> = report.layer_details.iter().collect();
+        let mut title_texts: std::collections::HashSet<usize> = std::collections::HashSet::new();
+        let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+        for l in &report.layer_details {
+            let Some(spec) = button_spec(l, &all_layers) else { continue; };
+            if !seen.insert(spec.id.clone()) {
+                continue;
+            }
+            let title = report.texts.iter().enumerate().find(|(i, t)| {
+                !title_texts.contains(i)
+                    && t.x >= spec.x
+                    && t.y >= spec.y
+                    && t.x <= spec.x + spec.w
+                    && t.y <= spec.y + spec.h
+            });
+            let Some((i, t)) = title else { continue; };
+            let target = pkg_dir.join(cpath.trim_start_matches('/')).join(&spec.file);
+            if let Ok(mut button) = std::fs::read_to_string(&target) {
+                if let Some(pos) = button.rfind("  </displayList>") {
+                    let mut add = text_element_at(t, "title", spec.x, spec.y, &[]);
+                    add.push('\n');
+                    button.insert_str(pos, &add);
+                    let _ = std::fs::write(&target, button);
+                    title_texts.insert(i);
+                }
+            }
+        }
         let mut root_name = component.to_string();
         if !root_name.to_ascii_lowercase().ends_with(".xml") {
             root_name.push_str(".xml");
@@ -826,7 +853,10 @@ pub fn write_nested_component(
             String,
             Vec<(crate::psd_text::PsdTextReport, (i32, i32), Vec<(String, usize)>)>,
         > = std::collections::HashMap::new();
-        for t in &report.texts {
+        for (ti, t) in report.texts.iter().enumerate() {
+            if title_texts.contains(&ti) {
+                continue;
+            }
             let (target, origin, gears) = text_target(t, &nodes, &bboxes, &root_name);
             let exists = pkg_dir.join(cpath.trim_start_matches('/')).join(&target).is_file();
             if exists {

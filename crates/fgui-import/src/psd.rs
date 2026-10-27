@@ -829,6 +829,7 @@ mod tests {
             align: "left".into(),
             bold: false,
             italic: false,
+            underline: false,
             alpha: 1.0,
             group_path: Vec::new(),
             gear_color: None,
@@ -1275,6 +1276,41 @@ mod tests {
     }
 
     #[test]
+    fn psd_text_underline_is_preserved() {
+        let root = project("underline");
+        let psd = root.join("underline.psd");
+        let mut text = tree_text("txt_underline", "UNDER", 0.0, 0.0, 80.0, 24.0, 20.0);
+        text.additional_info
+            .text
+            .as_mut()
+            .unwrap()
+            .style
+            .as_mut()
+            .unwrap()
+            .underline = Some(true);
+        write_tree_psd(&psd, vec![text], 80.0, 24.0);
+        import_psd(&PsdRequest {
+            project: root.clone(),
+            package: "Test".into(),
+            source: psd,
+            path: "/psd/".into(),
+            prefix: "demo".into(),
+            flatten: false,
+            layers: true,
+            include_hidden: false,
+            manifest: None,
+            component: Some("Home.xml".into()),
+            component_path: "/".into(),
+            nested: false,
+            text_padding: 0.25,
+        })
+        .unwrap();
+        let home = std::fs::read_to_string(root.join("assets/Test/Home.xml")).unwrap();
+        assert!(home.contains("underline=\"true\""), "{home}");
+        assert!(home.contains("text=\"UNDER\""), "{home}");
+    }
+
+    #[test]
     fn psd_text_uses_group_opacity_and_hidden() {
         let root = project("text-group-opacity");
         let psd = root.join("text-group-opacity.psd");
@@ -1701,6 +1737,7 @@ mod tests {
             .parse()
             .unwrap();
         assert!(width > 14, "title 未外扩：{back}");
+        assert_eq!(title.attr("singleLine"), Some("true"));
     }
 
     #[test]

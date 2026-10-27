@@ -50,6 +50,7 @@ pub struct PsdTextReport {
     pub align: String,
     pub bold: bool,
     pub italic: bool,
+    pub underline: bool,
     /// 文本层自身 opacity × 祖先组 opacity（0..=1）。
     pub alpha: f32,
     pub group_path: Vec<String>,
@@ -116,6 +117,7 @@ fn walk(
                 align,
                 bold: style.and_then(|s| s.faux_bold).unwrap_or(false),
                 italic: style.and_then(|s| s.faux_italic).unwrap_or(false),
+                underline: style.and_then(|s| s.underline).unwrap_or(false),
                 alpha: layer_alpha.clamp(0.0, 1.0),
                 group_path: path.clone(),
                 gear_color: None,
@@ -257,8 +259,20 @@ pub fn text_element(t: &PsdTextReport, id: &str) -> String {
     if t.italic {
         style.push_str(" italic=\"true\"");
     }
+    if t.underline {
+        style.push_str(" underline=\"true\"");
+    }
+    // 单行文本：无硬换行且 bbox 高度不超过约 1.5 行；避免 FGUI 在紧 bbox 内自动折行。
+    let single_line = !t.content.contains('\n')
+        && t.height > 0
+        && t.height as f32 <= t.font_size as f32 * 1.25 * 1.5;
+    let single = if single_line {
+        " singleLine=\"true\""
+    } else {
+        ""
+    };
     format!(
-        "    <text id=\"{}\" name=\"{}\" xy=\"{},{}\" size=\"{},{}\" fontSize=\"{}\" color=\"{}\" autoSize=\"{}\"{}{}{} text=\"{}\"/>",
+        "    <text id=\"{}\" name=\"{}\" xy=\"{},{}\" size=\"{},{}\" fontSize=\"{}\" color=\"{}\" autoSize=\"{}\"{}{}{}{} text=\"{}\"/>",
         id,
         fgui_xml::escape(&t.layer),
         t.x,
@@ -270,6 +284,7 @@ pub fn text_element(t: &PsdTextReport, id: &str) -> String {
         auto,
         align,
         style,
+        single,
         alpha_attr(t.alpha),
         fgui_xml::escape(&t.content)
     )
@@ -298,6 +313,7 @@ pub fn text_element_at(
         align: t.align.clone(),
         bold: t.bold,
         italic: t.italic,
+        underline: t.underline,
         alpha: t.alpha,
         group_path: t.group_path.clone(),
         gear_color: t.gear_color.clone(),

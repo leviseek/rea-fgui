@@ -12,6 +12,8 @@ use std::path::Path;
 #[derive(Debug, Clone, Serialize)]
 pub struct PsdTextReport {
     pub layer: String,
+    /// PSD 扁平图层数组中的 index（自顶向下）；用于 displayList z-order。
+    pub index: Option<usize>,
     pub content: String,
     pub font_size: i32,
     pub color: String,
@@ -66,6 +68,7 @@ fn walk(layer: &Layer, include_hidden: bool, path: &mut Vec<String>, out: &mut V
             let h = (layer.bottom.unwrap_or(0.0) - layer.top.unwrap_or(0.0)).max(0.0).round() as i32;
             out.push(PsdTextReport {
                 layer: layer.additional_info.name.clone().unwrap_or_default(),
+                index: None,
                 content: text.text.replace('\r', ""),
                 font_size: style.and_then(|s| s.font_size).unwrap_or(12.0).round() as i32,
                 color,
@@ -163,6 +166,7 @@ pub fn text_element_at(
 ) -> String {
     let local = PsdTextReport {
         layer: t.layer.clone(),
+        index: t.index,
         content: t.content.clone(),
         font_size: t.font_size,
         color: t.color.clone(),

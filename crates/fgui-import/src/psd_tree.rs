@@ -196,6 +196,35 @@ struct Rendered {
     height: i32,
 }
 
+#[derive(Clone)]
+struct TextPlacement {
+    text: crate::psd_text::PsdTextReport,
+    origin: (i32, i32),
+    gears: Vec<(String, usize)>,
+    rel: String,
+    z: usize,
+}
+
+type TextMap = HashMap<String, Vec<TextPlacement>>;
+
+fn append_texts(elems: &mut Vec<(usize, String)>, texts: Option<&Vec<TextPlacement>>) {
+    let Some(texts) = texts else { return };
+    for (i, p) in texts.iter().enumerate() {
+        elems.push((
+            p.z,
+            text_element_at(
+                &p.text,
+                &format!("t{i}"),
+                p.origin.0,
+                p.origin.1,
+                &p.gears,
+                p.text.gear_color.as_ref(),
+                &p.rel,
+            ),
+        ));
+    }
+}
+
 
 fn state_name(name: &str) -> Option<String> {
     let inner = name.strip_prefix("@State(")?.strip_suffix(')')?;
@@ -329,6 +358,7 @@ fn render_state_group(
     root: bool,
     root_name: &str,
     names: &mut HashSet<String>,
+    texts: &TextMap,
 ) -> Result<Option<Rendered>, Error> {
     let ctrl = state_name(&nodes[i].name).unwrap_or_else(|| "state".into());
     let Some(bb) = bboxes[i] else {
@@ -362,7 +392,7 @@ fn render_state_group(
         for &cc in &nodes[c].children {
             if let Some(child) = render_group(
                 cc, req, nodes, leaves, leaf_report, bboxes, pkg_dir, pkg_id, path, cpath, false,
-                &nodes[i].name, names,
+                &nodes[i].name, names, texts,
             )? {
                 push_component(
                     &mut elems,
@@ -401,11 +431,25 @@ fn render_state_group(
         );
         elems.push((l, attach_children(elem, "", r.gear_color.as_ref())));
     }
-    // psd.layers() 自顶向下（index 0 = 最上层）；displayList 需要底→顶，故降序。
-    elems.sort_by(|a, b| b.0.cmp(&a.0));
     if pages.is_empty() {
         return Ok(None);
     }
+    let name = if root {
+        root_name.to_string()
+    } else {
+        let base = group_component_name(&nodes[i].name, i)
+            .unwrap_or_else(|| safe_stem(&nodes[i].name, i));
+        let mut n = format!("{base}.xml");
+        let mut k = 1;
+        while names.contains(&n) {
+            n = format!("{base}_{k}.xml");
+            k += 1;
+        }
+        n
+    };
+    append_texts(&mut elems, texts.get(&name));
+    // psd.layers() 自顶向下（index 0 = 最上层）；displayList 需要底→顶，故降序。
+    elems.sort_by(|a, b| b.0.cmp(&a.0));
     let mut body = String::new();
     body.push_str(&format!("<component size=\"{width},{height}\">\n"));
     let mut page_attr = Vec::new();
@@ -423,20 +467,6 @@ fn render_state_group(
         body.push('\n');
     }
     body.push_str("  </displayList>\n</component>\n");
-
-    let name = if root {
-        root_name.to_string()
-    } else {
-        let base = group_component_name(&nodes[i].name, i)
-            .unwrap_or_else(|| safe_stem(&nodes[i].name, i));
-        let mut n = format!("{base}.xml");
-        let mut k = 1;
-        while names.contains(&n) {
-            n = format!("{base}_{k}.xml");
-            k += 1;
-        }
-        n
-    };
     names.insert(name.clone());
     let target = pkg_dir.join(cpath.trim_start_matches('/')).join(&name);
     if target.exists() {
@@ -479,6 +509,7 @@ fn render_list_group(
     path: &str,
     cpath: &str,
     names: &mut HashSet<String>,
+    texts: &TextMap,
 ) -> Result<Option<Rendered>, Error> {
     let Some((list_name, opts)) = parse_list(&nodes[i].name) else {
         return Ok(None);
@@ -499,7 +530,7 @@ fn render_list_group(
     let item_rendered = if let Some(c) = item {
         render_group(
             c, req, nodes, leaves, leaf_report, bboxes, pkg_dir, pkg_id, path, cpath, false,
-            &nodes[i].name, names,
+            &nodes[i].name, names, texts,
         )?
     } else {
         None
@@ -592,6 +623,14 @@ fn render_list_group(
     };
     // list 容器盖在同组背景图层之上；降序时用 0 放在最后。
     elems.push((0, list_elem));
+    let base = format!("{}Com", safe_stem(&list_name, i));
+    let mut name = format!("{base}.xml");
+    let mut k = 1;
+    while names.contains(&name) {
+        name = format!("{base}_{k}.xml");
+        k += 1;
+    }
+    append_texts(&mut elems, texts.get(&name));
     elems.sort_by(|a, b| b.0.cmp(&a.0));
     let mut body = String::new();
     body.push_str(&format!("<component size=\"{width},{height}\">\n  <displayList>\n"));
@@ -600,13 +639,6 @@ fn render_list_group(
         body.push('\n');
     }
     body.push_str("  </displayList>\n</component>\n");
-    let base = format!("{}Com", safe_stem(&list_name, i));
-    let mut name = format!("{base}.xml");
-    let mut k = 1;
-    while names.contains(&name) {
-        name = format!("{base}_{k}.xml");
-        k += 1;
-    }
     names.insert(name.clone());
     let target = pkg_dir.join(cpath.trim_start_matches('/')).join(&name);
     if target.exists() {
@@ -632,19 +664,20 @@ fn render_group(
     root: bool,
     root_name: &str,
     names: &mut HashSet<String>,
+    texts: &TextMap,
 ) -> Result<Option<Rendered>, Error> {
     let Some(bb) = bboxes[i] else {
         return Ok(None);
     };
     if !root && parse_list(&nodes[i].name).is_some() {
         return render_list_group(
-            i, req, nodes, leaves, leaf_report, bboxes, pkg_dir, pkg_id, path, cpath, names,
+            i, req, nodes, leaves, leaf_report, bboxes, pkg_dir, pkg_id, path, cpath, names, texts,
         );
     }
     if !root && state_name(&nodes[i].name).is_some() {
         return render_state_group(
             i, req, nodes, leaves, leaf_report, bboxes, pkg_dir, pkg_id, path, cpath, root,
-            root_name, names,
+            root_name, names, texts,
         );
     }
     let (x0, y0, x1, y1) = (bb[0], bb[1], bb[2], bb[3]);
@@ -715,6 +748,7 @@ fn render_group(
             false,
             root_name,
             names,
+            texts,
         )? {
             let file_name = format!("{}{}{}", req.package, cpath, child.file);
             let cb = bboxes[c].unwrap();
@@ -734,15 +768,6 @@ fn render_group(
             elems.push((nodes[c].start, attach_relation(elem, &rel)));
         }
     }
-    elems.sort_by(|a, b| b.0.cmp(&a.0));
-    let mut body = String::new();
-    body.push_str(&format!("<component size=\"{width},{height}\">\n  <displayList>\n"));
-    for (_, e) in elems {
-        body.push_str(&e);
-        body.push('\n');
-    }
-    body.push_str("  </displayList>\n</component>\n");
-
     let name = if root {
         let mut n = root_name.to_string();
         if !n.to_ascii_lowercase().ends_with(".xml") {
@@ -760,6 +785,15 @@ fn render_group(
         }
         n
     };
+    append_texts(&mut elems, texts.get(&name));
+    elems.sort_by(|a, b| b.0.cmp(&a.0));
+    let mut body = String::new();
+    body.push_str(&format!("<component size=\"{width},{height}\">\n  <displayList>\n"));
+    for (_, e) in elems {
+        body.push_str(&e);
+        body.push('\n');
+    }
+    body.push_str("  </displayList>\n</component>\n");
     names.insert(name.clone());
     let target = pkg_dir.join(cpath.trim_start_matches('/')).join(&name);
     if target.exists() {
@@ -906,6 +940,52 @@ pub fn write_nested_component(
     let path = crate::normalize_path(&req.path)?;
     let cpath = crate::normalize_path(&req.component_path)?;
     let mut names = HashSet::new();
+    let mut root_name = component.to_string();
+    if !root_name.to_ascii_lowercase().ends_with(".xml") {
+        root_name.push_str(".xml");
+    }
+
+    // 按钮标题先定位并从普通文本中剔除；按钮组件内部始终把标题画在图片之上。
+    let all_layers: Vec<&PsdLayerReport> = report.layer_details.iter().collect();
+    let mut title_texts: std::collections::HashSet<usize> = std::collections::HashSet::new();
+    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+    for l in &report.layer_details {
+        let Some(spec) = button_spec(l, &all_layers) else { continue; };
+        if !seen.insert(spec.id.clone()) {
+            continue;
+        }
+        let title = report.texts.iter().enumerate().find(|(i, t)| {
+            !title_texts.contains(i)
+                && t.x >= spec.x
+                && t.y >= spec.y
+                && t.x <= spec.x + spec.w
+                && t.y <= spec.y + spec.h
+        });
+        if let Some((i, _)) = title {
+            title_texts.insert(i);
+        }
+    }
+
+    // 文本按 PSD 图层 index 与图片/子组件混排；退化 bbox 的点文本同样保留。
+    let mut texts_by_component: TextMap = HashMap::new();
+    for (ti, t) in report.texts.iter().enumerate() {
+        if title_texts.contains(&ti) {
+            continue;
+        }
+        let (target, origin, gears, rel) =
+            text_target(t, &nodes, &bboxes, &root_name, width, height);
+        texts_by_component
+            .entry(target)
+            .or_default()
+            .push(TextPlacement {
+                text: t.clone(),
+                origin,
+                gears,
+                rel,
+                z: t.index.unwrap_or(0),
+            });
+    }
+
     render_group(
         root,
         req,
@@ -920,10 +1000,11 @@ pub fn write_nested_component(
         true,
         component,
         &mut names,
+        &texts_by_component,
     )?;
+
     if !report.texts.is_empty() {
-        let all_layers: Vec<&PsdLayerReport> = report.layer_details.iter().collect();
-        let mut title_texts: std::collections::HashSet<usize> = std::collections::HashSet::new();
+        // 把已定位的标题文本搬进对应 Button 组件。
         let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
         for l in &report.layer_details {
             let Some(spec) = button_spec(l, &all_layers) else { continue; };
@@ -931,13 +1012,13 @@ pub fn write_nested_component(
                 continue;
             }
             let title = report.texts.iter().enumerate().find(|(i, t)| {
-                !title_texts.contains(i)
+                title_texts.contains(i)
                     && t.x >= spec.x
                     && t.y >= spec.y
                     && t.x <= spec.x + spec.w
                     && t.y <= spec.y + spec.h
             });
-            let Some((i, t)) = title else { continue; };
+            let Some((_, t)) = title else { continue; };
             let target = pkg_dir.join(cpath.trim_start_matches('/')).join(&spec.file);
             if let Ok(mut button) = std::fs::read_to_string(&target) {
                 if let Some(pos) = button.rfind("  </displayList>") {
@@ -954,61 +1035,41 @@ pub fn write_nested_component(
                     add.push('\n');
                     button.insert_str(pos, &add);
                     let _ = std::fs::write(&target, button);
-                    title_texts.insert(i);
                 }
             }
         }
-        let mut root_name = component.to_string();
-        if !root_name.to_ascii_lowercase().ends_with(".xml") {
-            root_name.push_str(".xml");
-        }
-        let mut targets: std::collections::HashMap<
-            String,
-            Vec<(
-                crate::psd_text::PsdTextReport,
-                (i32, i32),
-                Vec<(String, usize)>,
-                String,
-            )>,
-        > = std::collections::HashMap::new();
-        let root_rel = |t: &crate::psd_text::PsdTextReport| text_relation(t, 0, 0, width, height);
-        for (ti, t) in report.texts.iter().enumerate() {
-            if title_texts.contains(&ti) {
+
+        // 目标组件因空组/命名冲突未生成时，回退到根组件（保持旧行为）。
+        let mut fallback = String::new();
+        let mut fallback_id = 0;
+        for (target, items) in &texts_by_component {
+            if target == &root_name {
                 continue;
             }
-            let (target, origin, gears, rel) =
-                text_target(t, &nodes, &bboxes, &root_name, width, height);
-            let exists = pkg_dir.join(cpath.trim_start_matches('/')).join(&target).is_file();
-            if exists {
-                targets
-                    .entry(target)
-                    .or_default()
-                    .push((t.clone(), origin, gears, rel));
-            } else {
-                targets
-                    .entry(root_name.clone())
-                    .or_default()
-                    .push((t.clone(), (0, 0), Vec::new(), root_rel(t)));
+            let path = pkg_dir.join(cpath.trim_start_matches('/')).join(target);
+            if path.is_file() {
+                continue;
+            }
+            for p in items {
+                let rel = text_relation(&p.text, 0, 0, width, height);
+                fallback.push_str(&text_element_at(
+                    &p.text,
+                    &format!("f{fallback_id}"),
+                    0,
+                    0,
+                    &[],
+                    p.text.gear_color.as_ref(),
+                    &rel,
+                ));
+                fallback.push('\n');
+                fallback_id += 1;
             }
         }
-        for (name, items) in targets {
-            let target = pkg_dir.join(cpath.trim_start_matches('/')).join(name);
+        if !fallback.is_empty() {
+            let target = pkg_dir.join(cpath.trim_start_matches('/')).join(&root_name);
             let mut text = std::fs::read_to_string(&target)?;
             if let Some(pos) = text.rfind("  </displayList>") {
-                let mut add = String::new();
-                for (i, (t, origin, gears, rel)) in items.iter().enumerate() {
-                    add.push_str(&text_element_at(
-                        t,
-                        &format!("t{i}"),
-                        origin.0,
-                        origin.1,
-                        gears,
-                        t.gear_color.as_ref(),
-                        rel,
-                    ));
-                    add.push('\n');
-                }
-                text.insert_str(pos, &add);
+                text.insert_str(pos, &fallback);
                 std::fs::write(&target, text)?;
             }
         }

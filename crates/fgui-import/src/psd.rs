@@ -170,7 +170,18 @@ fn import_psd_inner(req: &PsdRequest) -> Result<PsdReport, Error> {
         eprintln!("PSD text sidecar skipped: {e}");
         Vec::new()
     });
+    let mut layer_indices: std::collections::HashMap<String, std::collections::VecDeque<usize>> =
+        std::collections::HashMap::new();
+    for (i, layer) in psd.layers().iter().enumerate() {
+        layer_indices
+            .entry(layer.name().to_string())
+            .or_default()
+            .push_back(i);
+    }
     for t in &mut report.texts {
+        t.index = layer_indices
+            .get_mut(&t.layer)
+            .and_then(|q| q.pop_front());
         let meta = parse_layer_name(&t.layer)?;
         if meta.nine_grid.is_some() {
             return Err(Error::Invalid(format!(
@@ -549,8 +560,7 @@ fn write_component(
         )?;
         button_specs.push(spec);
     }
-    let mut body = String::new();
-    body.push_str(&format!("<component size=\"{width},{height}\">\n  <displayList>\n"));
+    let mut items: Vec<(usize, String)> = Vec::new();
     let mut n = 0;
     if !report.layer_details.is_empty() {
         // psd.layers() 自顶向下；扁平组件也按底→顶写。
@@ -576,8 +586,7 @@ fn write_component(
                     spec.w,
                     spec.h
                 );
-                body.push_str(&attach_relation(elem, &rel));
-                body.push('\n');
+                items.push((i, attach_relation(elem, &rel)));
                 n += 1;
                 continue;
             }
@@ -600,8 +609,7 @@ fn write_component(
                 l.width,
                 l.height
             );
-            body.push_str(&attach_children(elem, &rel, l.gear_color.as_ref()));
-            body.push('\n');
+            items.push((i, attach_children(elem, &rel, l.gear_color.as_ref())));
             n += 1;
         }
     } else if let Some(f) = &report.flatten {
@@ -613,8 +621,7 @@ fn write_component(
             f.id,
             fgui_xml::escape(&file_name)
         );
-        body.push_str(&attach_relation(elem, &rel));
-        body.push('\n');
+        items.push((usize::MAX, attach_relation(elem, &rel)));
         n = 1;
     }
     if n == 0 && report.texts.is_empty() {
@@ -625,15 +632,24 @@ fn write_component(
             continue;
         }
         let rel = text_relation(t, 0, 0, width, height);
-        body.push_str(&text_element_at(
-            t,
-            &format!("t{i}"),
-            0,
-            0,
-            &[],
-            t.gear_color.as_ref(),
-            &rel,
+        items.push((
+            t.index.unwrap_or(0),
+            text_element_at(
+                t,
+                &format!("t{i}"),
+                0,
+                0,
+                &[],
+                t.gear_color.as_ref(),
+                &rel,
+            ),
         ));
+    }
+    items.sort_by(|a, b| b.0.cmp(&a.0));
+    let mut body = String::new();
+    body.push_str(&format!("<component size=\"{width},{height}\">\n  <displayList>\n"));
+    for (_, e) in items {
+        body.push_str(&e);
         body.push('\n');
     }
     body.push_str("  </displayList>\n</component>\n");
@@ -671,6 +687,7 @@ mod tests {
     fn text_at(x: i32, y: i32, w: i32, h: i32) -> PsdTextReport {
         PsdTextReport {
             layer: "txt_demo".into(),
+            index: Some(0),
             content: "demo".into(),
             font_size: 20,
             color: "#ffffff".into(),
@@ -779,6 +796,33 @@ mod tests {
         layer
     }
 
+    fn tree_text(
+        name: &str,
+        content: &str,
+        x: f64,
+        y: f64,
+        w: f64,
+        h: f64,
+        font_size: f64,
+    ) -> ag_psd::psd::Layer {
+        use ag_psd::psd::{Layer, LayerTextData, TextStyle};
+        let mut layer = Layer::default();
+        layer.additional_info.name = Some(name.into());
+        layer.left = Some(x);
+        layer.top = Some(y);
+        layer.right = Some(x + w);
+        layer.bottom = Some(y + h);
+        layer.additional_info.text = Some(LayerTextData {
+            text: content.into(),
+            style: Some(TextStyle {
+                font_size: Some(font_size),
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+        layer
+    }
+
     fn write_tree_psd(path: &Path, children: Vec<ag_psd::psd::Layer>, w: f64, h: f64) {
         use ag_psd::psd::{ColorMode, Psd, WriteOptions};
         let psd = Psd {
@@ -791,6 +835,43 @@ mod tests {
         };
         let bytes = ag_psd::write_psd(&psd, &WriteOptions::default());
         std::fs::write(path, bytes).unwrap();
+    }
+
+    #[test]
+    fn psd_text_order_uses_layer_index() {
+        let root = project("text-z");
+        let psd = root.join("text-z.psd");
+        write_tree_psd(
+            &psd,
+            vec![
+                tree_image("img_bottom", 0.0, 0.0, 100.0, 100.0),
+                tree_text("mid_label", "MID", 10.0, 10.0, 80.0, 20.0, 20.0),
+                tree_image("img_top", 0.0, 0.0, 100.0, 100.0),
+            ],
+            100.0,
+            100.0,
+        );
+        import_psd(&PsdRequest {
+            project: root.clone(),
+            package: "Test".into(),
+            source: psd,
+            path: "/psd/".into(),
+            prefix: "demo".into(),
+            flatten: false,
+            layers: true,
+            include_hidden: true,
+            manifest: None,
+            component: Some("Home.xml".into()),
+            component_path: "/".into(),
+            nested: false,
+        })
+        .unwrap();
+        let home = std::fs::read_to_string(root.join("assets/Test/Home.xml")).unwrap();
+        let bottom = home.find("demo_img_bottom").expect("bottom image");
+        let text = home.find("mid_label").expect("text layer");
+        let top = home.find("demo_img_top").expect("top image");
+        assert!(bottom < text && text < top, "文本未按图层 index 混排：{home}");
+        assert!(home.contains("text=\"MID\""), "{home}");
     }
 
     #[test]
@@ -1092,6 +1173,10 @@ mod tests {
         let topbar = std::fs::read_to_string(dir.join("TopBarCom.xml")).unwrap();
         assert!(topbar.contains("<text "));
         assert!(topbar.contains("text=\"登录\""));
+        let bg = topbar.find("login_img_topbar_bg").unwrap();
+        let title = topbar.find("txt_title").unwrap();
+        let back = topbar.find("BtnBackCom.xml").unwrap();
+        assert!(bg < title && title < back, "嵌套文本未按 index 混排：{topbar}");
     }
 
     #[test]

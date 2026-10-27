@@ -185,6 +185,83 @@ fn collect_leaves(node: usize, nodes: &[GroupNode], out: &mut Vec<usize>) {
     }
 }
 
+
+#[allow(clippy::too_many_arguments)]
+fn push_leaf(
+    elems: &mut Vec<(usize, String)>,
+    leaf: usize,
+    file_prefix: &str,
+    leaf_report: &HashMap<usize, &PsdLayerReport>,
+    leaves: &HashMap<usize, [i32; 4]>,
+    origin: (i32, i32),
+    gear: Option<(&str, usize)>,
+) {
+    let (Some(r), Some(b)) = (leaf_report.get(&leaf), leaves.get(&leaf)) else {
+        return;
+    };
+    let (x0, y0) = origin;
+    let file_name = format!("{file_prefix}{}", r.file);
+    let base = format!(
+        "    <image id=\"n{}\" name=\"{}\" src=\"{}\" fileName=\"{}\" xy=\"{},{}\" size=\"{},{}\"",
+        leaf,
+        fgui_xml::escape(r.file.trim_end_matches(".png")),
+        r.id,
+        fgui_xml::escape(&file_name),
+        b[0] - x0,
+        b[1] - y0,
+        r.width,
+        r.height
+    );
+    let elem = if let Some((ctrl, page)) = gear {
+        format!(
+            "{base}>\n      <gearDisplay controller=\"{}\" pages=\"{}\"/>\n    </image>",
+            fgui_xml::escape(ctrl),
+            page
+        )
+    } else {
+        format!("{base}/>")
+    };
+    elems.push((leaf, elem));
+}
+
+#[allow(clippy::too_many_arguments)]
+fn push_component(
+    elems: &mut Vec<(usize, String)>,
+    idx: usize,
+    child: &Rendered,
+    bboxes: &[Option<[i32; 4]>],
+    origin: (i32, i32),
+    component_prefix: &str,
+    gear: Option<(&str, usize)>,
+) {
+    let Some(cb) = bboxes[idx] else {
+        return;
+    };
+    let (x0, y0) = origin;
+    let file_name = format!("{component_prefix}{}", child.file);
+    let base = format!(
+        "    <component id=\"c{}_{}\" src=\"{}\" fileName=\"{}\" xy=\"{},{}\" size=\"{},{}\"",
+        idx,
+        child.id,
+        child.id,
+        fgui_xml::escape(&file_name),
+        cb[0] - x0,
+        cb[1] - y0,
+        child.width,
+        child.height
+    );
+    let elem = if let Some((ctrl, page)) = gear {
+        format!(
+            "{base}>\n      <gearDisplay controller=\"{}\" pages=\"{}\"/>\n    </component>",
+            fgui_xml::escape(ctrl),
+            page
+        )
+    } else {
+        format!("{base}/>")
+    };
+    elems.push((cb[0].max(0) as usize, elem));
+}
+
 #[allow(clippy::too_many_arguments)]
 fn render_state_group(
     i: usize,
@@ -194,6 +271,7 @@ fn render_state_group(
     leaf_report: &HashMap<usize, &PsdLayerReport>,
     bboxes: &[Option<[i32; 4]>],
     pkg_dir: &Path,
+    pkg_id: &str,
     path: &str,
     cpath: &str,
     root: bool,
@@ -213,57 +291,36 @@ fn render_state_group(
     // PSD group 顺序是自底向上；@Case 的页序按画面自上而下取。
     child_order.sort_by(|&a, &b| nodes[b].start.cmp(&nodes[a].start));
     let mut pages = Vec::new();
+    let file_prefix = format!("{}{}", req.package, path);
     for &c in &child_order {
-        if let Some(page) = case_name(&nodes[c].name) {
+        let gear = case_name(&nodes[c].name).map(|page| {
             let page_index = pages.len();
             pages.push(page);
-            let mut ls = Vec::new();
-            collect_leaves(c, nodes, &mut ls);
-            for l in ls {
-                let (Some(r), Some(b)) = (leaf_report.get(&l), leaves.get(&l)) else {
-                    continue;
-                };
-                let file_name = format!("{}{}{}", req.package, path, r.file);
-                elems.push((
-                    l,
-                    format!(
-                        "    <image id=\"n{}\" name=\"{}\" src=\"{}\" fileName=\"{}\" xy=\"{},{}\" size=\"{},{}\">\n      <gearDisplay controller=\"{}\" pages=\"{}\"/>\n    </image>",
-                        l,
-                        fgui_xml::escape(r.file.trim_end_matches(".png")),
-                        r.id,
-                        fgui_xml::escape(&file_name),
-                        b[0] - x0,
-                        b[1] - y0,
-                        r.width,
-                        r.height,
-                        fgui_xml::escape(&ctrl),
-                        page_index
-                    ),
-                ));
-            }
-        } else {
-            // 非 @Case 子组：展开为普通元素（全部页可见），保留图层不丢。
-            let mut ls = Vec::new();
-            collect_leaves(c, nodes, &mut ls);
-            for l in ls {
-                let (Some(r), Some(b)) = (leaf_report.get(&l), leaves.get(&l)) else {
-                    continue;
-                };
-                let file_name = format!("{}{}{}", req.package, path, r.file);
-                elems.push((
-                    l,
-                    format!(
-                        "    <image id=\"n{}\" name=\"{}\" src=\"{}\" fileName=\"{}\" xy=\"{},{}\" size=\"{},{}\"/>",
-                        l,
-                        fgui_xml::escape(r.file.trim_end_matches(".png")),
-                        r.id,
-                        fgui_xml::escape(&file_name),
-                        b[0] - x0,
-                        b[1] - y0,
-                        r.width,
-                        r.height
-                    ),
-                ));
+            (ctrl.as_str(), page_index)
+        });
+        for &l in &nodes[c].leaves {
+            push_leaf(&mut elems, l, &file_prefix, leaf_report, leaves, (x0, y0), gear);
+        }
+        for &cc in &nodes[c].children {
+            if let Some(child) = render_group(
+                cc, req, nodes, leaves, leaf_report, bboxes, pkg_dir, pkg_id, path, cpath, false,
+                &nodes[i].name, names,
+            )? {
+                push_component(
+                    &mut elems,
+                    cc,
+                    &child,
+                    bboxes,
+                    (x0, y0),
+                    &format!("{}{}", req.package, cpath),
+                    gear,
+                );
+            } else {
+                let mut ls = Vec::new();
+                collect_leaves(cc, nodes, &mut ls);
+                for l in ls {
+                    push_leaf(&mut elems, l, &file_prefix, leaf_report, leaves, (x0, y0), gear);
+                }
             }
         }
     }
@@ -335,6 +392,124 @@ fn render_state_group(
     Ok(Some(Rendered { id, file: name, width, height }))
 }
 
+
+fn parse_list(name: &str) -> Option<(String, Vec<(String, String)>)> {
+    let inner = name.strip_prefix("@List(")?.strip_suffix(')')?;
+    let mut parts = inner.split(',').map(str::trim);
+    let list_name = parts.next()?.to_string();
+    if list_name.is_empty() {
+        return None;
+    }
+    let mut attrs = Vec::new();
+    for p in parts.filter(|p| !p.is_empty()) {
+        let (k, v) = p.split_once('=')?;
+        attrs.push((k.trim().to_string(), v.trim().to_string()));
+    }
+    Some((list_name, attrs))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_list_group(
+    i: usize,
+    req: &PsdRequest,
+    nodes: &[GroupNode],
+    leaves: &HashMap<usize, [i32; 4]>,
+    leaf_report: &HashMap<usize, &PsdLayerReport>,
+    bboxes: &[Option<[i32; 4]>],
+    pkg_dir: &Path,
+    pkg_id: &str,
+    path: &str,
+    cpath: &str,
+    names: &mut HashSet<String>,
+) -> Result<Option<Rendered>, Error> {
+    let Some((list_name, opts)) = parse_list(&nodes[i].name) else {
+        return Ok(None);
+    };
+    let Some(bb) = bboxes[i] else {
+        return Ok(None);
+    };
+    let (x0, y0, x1, y1) = (bb[0], bb[1], bb[2], bb[3]);
+    let width = (x1 - x0).max(1);
+    let height = (y1 - y0).max(1);
+    let mut elems: Vec<(usize, String)> = Vec::new();
+    // @Item 子组生成模板组件，作为 defaultItem；不出现在 displayList。
+    let item = nodes[i]
+        .children
+        .iter()
+        .find(|&&c| nodes[c].name.starts_with("@Item("))
+        .copied();
+    let item_id = if let Some(c) = item {
+        render_group(
+            c, req, nodes, leaves, leaf_report, bboxes, pkg_dir, pkg_id, path, cpath, false,
+            &nodes[i].name, names,
+        )?
+        .map(|r| r.id)
+    } else {
+        None
+    };
+    // 列表背景等直接图层。
+    for &l in &nodes[i].leaves {
+        let (Some(r), Some(b)) = (leaf_report.get(&l), leaves.get(&l)) else {
+            continue;
+        };
+        let file_name = format!("{}{}{}", req.package, path, r.file);
+        elems.push((
+            l,
+            format!(
+                "    <image id=\"n{}\" name=\"{}\" src=\"{}\" fileName=\"{}\" xy=\"{},{}\" size=\"{},{}\"/>",
+                l,
+                fgui_xml::escape(r.file.trim_end_matches(".png")),
+                r.id,
+                fgui_xml::escape(&file_name),
+                b[0] - x0,
+                b[1] - y0,
+                r.width,
+                r.height
+            ),
+        ));
+    }
+    let mut attr = String::new();
+    for (k, v) in &opts {
+        attr.push_str(&format!(" {}=\"{}\"", k, fgui_xml::escape(v)));
+    }
+    if let Some(id) = item_id {
+        attr.push_str(&format!(" defaultItem=\"ui://{}{}\"", pkg_id, id));
+    }
+    elems.push((
+        usize::MAX,
+        format!(
+            "    <list id=\"list\" name=\"{}\" xy=\"0,0\" size=\"{},{}\"{} />",
+            fgui_xml::escape(&list_name),
+            width,
+            height,
+            attr
+        ),
+    ));
+    elems.sort_by_key(|(idx, _)| *idx);
+    let mut body = String::new();
+    body.push_str(&format!("<component size=\"{width},{height}\">\n  <displayList>\n"));
+    for (_, e) in elems {
+        body.push_str(&e);
+        body.push('\n');
+    }
+    body.push_str("  </displayList>\n</component>\n");
+    let base = format!("{}Com", safe_stem(&list_name, i));
+    let mut name = format!("{base}.xml");
+    let mut k = 1;
+    while names.contains(&name) {
+        name = format!("{base}_{k}.xml");
+        k += 1;
+    }
+    names.insert(name.clone());
+    let target = pkg_dir.join(cpath.trim_start_matches('/')).join(&name);
+    if target.exists() {
+        return Err(Error::Conflict(format!("组件已存在：{}", target.display())));
+    }
+    std::fs::write(&target, body)?;
+    let id = register_entry(pkg_dir, "component", &name, cpath, false, &[])?;
+    Ok(Some(Rendered { id, file: name, width, height }))
+}
+
 #[allow(clippy::too_many_arguments)]
 fn render_group(
     i: usize,
@@ -344,6 +519,7 @@ fn render_group(
     leaf_report: &HashMap<usize, &PsdLayerReport>,
     bboxes: &[Option<[i32; 4]>],
     pkg_dir: &Path,
+    pkg_id: &str,
     path: &str,
     cpath: &str,
     root: bool,
@@ -353,10 +529,15 @@ fn render_group(
     let Some(bb) = bboxes[i] else {
         return Ok(None);
     };
+    if !root && parse_list(&nodes[i].name).is_some() {
+        return render_list_group(
+            i, req, nodes, leaves, leaf_report, bboxes, pkg_dir, pkg_id, path, cpath, names,
+        );
+    }
     if !root && state_name(&nodes[i].name).is_some() {
         return render_state_group(
-            i, req, nodes, leaves, leaf_report, bboxes, pkg_dir, path, cpath, root, root_name,
-            names,
+            i, req, nodes, leaves, leaf_report, bboxes, pkg_dir, pkg_id, path, cpath, root,
+            root_name, names,
         );
     }
     let (x0, y0, x1, y1) = (bb[0], bb[1], bb[2], bb[3]);
@@ -393,6 +574,7 @@ fn render_group(
             leaf_report,
             bboxes,
             pkg_dir,
+            pkg_id,
             path,
             cpath,
             false,
@@ -507,6 +689,11 @@ pub fn write_nested_component(
         .collect();
     bboxes[root] = Some([0, 0, width.max(1), height.max(1)]);
     let pkg_dir = req.project.join("assets").join(&req.package);
+    let pkg_id = std::fs::read_to_string(pkg_dir.join("package.xml"))
+        .ok()
+        .and_then(|t| fgui_xml::parse(&t).ok())
+        .and_then(|d| d.root.attr("id").map(str::to_string))
+        .unwrap_or_default();
     let path = crate::normalize_path(&req.path)?;
     let cpath = crate::normalize_path(&req.component_path)?;
     let mut names = HashSet::new();
@@ -518,6 +705,7 @@ pub fn write_nested_component(
         &report_by_index,
         &bboxes,
         &pkg_dir,
+        &pkg_id,
         &path,
         &cpath,
         true,

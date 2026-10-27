@@ -47,6 +47,10 @@ cargo run -p fgui-import -- psd   --project D:/p --package Basic --file D:/art/h
 - `--nested` 按 PSD 组范围生成嵌套子组件：根组件引用 `<component src=...>`，
   子组件资源自动登记；没有组时仍退化为扁平组件
 
+- `@List(ServerList, lineGap=8)`：
+  - 生成 `<list name="ServerList" defaultItem="ui://<pkgId><itemId>" .../>`
+  - `@Item(ServerItem)` 生成 `ServerItemCom.xml`，作为 `defaultItem`
+  - 列表背景图层平铺在 list 之前
 - `@State(name)` / `@Case(page)`：
   - 生成 `<controller name="..." pages="0,page1,1,page2" .../>`
   - `@Case` 内元素自动挂 `<gearDisplay controller="..." pages="N"/>`

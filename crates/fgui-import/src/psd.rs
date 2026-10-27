@@ -374,9 +374,13 @@ mod tests {
         .unwrap();
         let comp = std::fs::read_to_string(root.join("assets/Test/Home.xml")).unwrap();
         assert!(comp.contains("<component "));
-        assert!(root.join("assets/Test/Item.xml").is_file());
         let xml = std::fs::read_to_string(root.join("assets/Test/package.xml")).unwrap();
         assert!(xml.matches("<component ").count() >= 2);
+        assert!(std::fs::read_dir(root.join("assets/Test"))
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .any(|e| e.path().extension().and_then(|s| s.to_str()) == Some("xml")
+                && e.file_name().to_string_lossy().ends_with("Com.xml")));
     }
 
     #[test]
@@ -403,12 +407,25 @@ mod tests {
         })
         .unwrap();
         let dir = root.join("assets/Test");
-        let state = std::fs::read_to_string(dir.join("StateloginType.xml")).unwrap();
+        let state = std::fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .map(|e| e.path())
+            .filter(|p| p.extension().and_then(|s| s.to_str()) == Some("xml"))
+            .find_map(|p| {
+                let t = std::fs::read_to_string(&p).ok()?;
+                if t.contains("name=\"loginType\"") { Some(t) } else { None }
+            })
+            .expect("找不到 loginType 控制器组件");
         assert!(state.contains("<controller name=\"loginType\" pages=\"0,account,1,sms\""));
         assert!(state.contains("<gearDisplay controller=\"loginType\" pages=\"0\"/>"));
         assert!(state.contains("<gearDisplay controller=\"loginType\" pages=\"1\"/>"));
         assert!(state.contains("<displayList>"));
         fgui_xml::parse(&state).unwrap();
+        let list = std::fs::read_to_string(dir.join("ServerListCom.xml")).unwrap();
+        assert!(list.contains("<list "));
+        assert!(list.contains("defaultItem=\"ui://"));
+        assert!(dir.join("ServerItemCom.xml").is_file());
     }
 
 }

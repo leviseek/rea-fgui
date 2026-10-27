@@ -80,7 +80,31 @@ cargo run -p fgui-import -- psd   --project D:/p --package Basic --file D:/art/h
   `<gearDisplay>`，找不到目标组件时回退根组件
 - 文本与其他元素一样按目标组件画布推断 relation（铺满/贴边/居中）；点文本的
   `size="0,0"` 不跳过，按 xy 锚点判断（与 `compose.ts::inferRelations` 同口径）。
-  生成顺序为 `<gearDisplay>` 在前、`<relation>` 在后，与官方 XML 一致
+  生成顺序为 `<gearDisplay>` 在前、`<gearColor>` 次之、`<relation>` 最后，与官方 XML 一致
+
+### 图层注解（本项目约定，非官方协议）
+
+FairyGUI 没有 PSD 图层命名规范；以下后缀是本工具定义的**显式、可校验**约定，
+直接映射到 `package.xml` / FGUI 元素属性。后缀可同时使用、顺序任意；已识别但
+格式错误、九宫格越界、`values` 分段与 `pages` 数量不符都会让导入直接失败，不静默忽略。
+
+| 后缀 | 作用 | 映射 |
+| --- | --- | --- |
+| `@9grid(x,y,w,h)` | 图片资源九宫格 | `package.xml`：`scale="9grid" scale9grid="x,y,w,h"` |
+| `@gearColor(...)` | 元素颜色齿轮 | 元素内 `<gearColor/>` |
+
+```text
+img_window@9grid(12,20,576,540)
+txt_title@gearColor(controller=button; pages=0,1; values=#bdbdbd,#000000|#ffffff,#000000; default=#bdbdbd)
+```
+
+- `@9grid`：`x,y` 为九宫中心区左上角，`w,h` 为正；`x+w` / `y+h` 不得超出导出图片。
+  只作用于当前图层；按钮三态需要分别标注（三态可各写不同九宫）。
+- `@gearColor`：`controller` 必填；`pages` 为控制器页索引（逗号分隔，从 0 起）；
+  `values` 用 `|` 分页，每页 1 或 2 个 `#rrggbb`/`#rrggbbaa` 颜色（文本色/描边色）；
+  `default` 可选。生成时补齐 FGUI 的 `pages`/`values`/`default` 属性。
+- 注解从图层名剥离，不进入资源名、组件元素名或文件名。未识别的 `@...` 原样保留。
+- 文本图层可挂 `@gearColor`，不可挂 `@9grid`。
 - `txt_` 图层仍不参与图片切图
 
 ## Spine

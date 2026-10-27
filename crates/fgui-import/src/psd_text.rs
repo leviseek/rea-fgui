@@ -2,6 +2,7 @@
 //!
 //! `psd` crate 不解析文本引擎；这里保留一个独立 sidecar，生成 FGUI `<text>`。
 
+use crate::psd_meta::GearColor;
 use crate::Error;
 use ag_psd::psd::{Layer, ReadOptions};
 use ag_psd::read_psd;
@@ -22,6 +23,8 @@ pub struct PsdTextReport {
     pub bold: bool,
     pub italic: bool,
     pub group_path: Vec<String>,
+    /// 由图层名 `@gearColor(...)` 注解填充（import_psd 解析）。
+    pub gear_color: Option<GearColor>,
 }
 
 fn hex(c: &ag_psd::psd::Color) -> String {
@@ -74,6 +77,7 @@ fn walk(layer: &Layer, include_hidden: bool, path: &mut Vec<String>, out: &mut V
                 bold: style.and_then(|s| s.faux_bold).unwrap_or(false),
                 italic: style.and_then(|s| s.faux_italic).unwrap_or(false),
                 group_path: path.clone(),
+                gear_color: None,
             });
         }
     }
@@ -154,6 +158,7 @@ pub fn text_element_at(
     dx: i32,
     dy: i32,
     gears: &[(String, usize)],
+    gear_color: Option<&GearColor>,
     relation: &str,
 ) -> String {
     let local = PsdTextReport {
@@ -169,8 +174,9 @@ pub fn text_element_at(
         bold: t.bold,
         italic: t.italic,
         group_path: t.group_path.clone(),
+        gear_color: t.gear_color.clone(),
     };
-    if gears.is_empty() && relation.is_empty() {
+    if gears.is_empty() && gear_color.is_none() && relation.is_empty() {
         return text_element(&local, id);
     }
     let mut out = text_element(&local, id);
@@ -184,6 +190,11 @@ pub fn text_element_at(
             fgui_xml::escape(ctrl),
             page
         ));
+    }
+    if let Some(color) = gear_color {
+        out.push_str("      ");
+        out.push_str(&color.element());
+        out.push('\n');
     }
     if !relation.is_empty() {
         out.push_str(&format!(

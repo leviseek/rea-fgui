@@ -3,6 +3,7 @@
 //! 这不是完整的 PSD→组件树（文本层、@Component/@State 语义、控制器页等仍需后续），
 //! 但能把设计稿稳定转成可登记的图片资产。
 
+use crate::psd_meta::{parse_layer_name, validate_nine_grid, GearColor};
 use crate::psd_text::{extract_texts, text_element_at, PsdTextReport};
 use crate::psd_tree::write_nested_component;
 use crate::{import, register_entry, AssetKind, Error, ImportReport, ImportRequest};
@@ -35,8 +36,13 @@ pub struct PsdRequest {
 
 #[derive(Debug, Serialize)]
 pub struct PsdLayerReport {
+    /// 去掉 `@9grid` / `@gearColor` 注解后的图层名。
     pub layer: String,
+    /// PSD 中的原始图层名（含注解）。
+    pub raw_layer: String,
     pub index: usize,
+    pub nine_grid: Option<String>,
+    pub gear_color: Option<GearColor>,
     pub id: String,
     pub file: String,
     pub x: i32,
@@ -143,6 +149,17 @@ pub fn import_psd(req: &PsdRequest) -> Result<PsdReport, Error> {
         eprintln!("PSD text sidecar skipped: {e}");
         Vec::new()
     });
+    for t in &mut report.texts {
+        let meta = parse_layer_name(&t.layer)?;
+        if meta.nine_grid.is_some() {
+            return Err(Error::Invalid(format!(
+                "文本图层 {} 不支持 @9grid",
+                t.layer
+            )));
+        }
+        t.layer = meta.name;
+        t.gear_color = meta.gear_color;
+    }
 
     if req.flatten {
         let name = format!("{prefix}_flatten.png");
@@ -161,7 +178,9 @@ pub fn import_psd(req: &PsdRequest) -> Result<PsdReport, Error> {
                 report.skipped += 1;
                 continue;
             }
-            if layer.name().starts_with("txt_") || layer.opacity() == 0 {
+            let raw_name = layer.name();
+            let meta = parse_layer_name(raw_name)?;
+            if meta.name.starts_with("txt_") || layer.opacity() == 0 {
                 report.skipped += 1;
                 continue;
             }
@@ -181,7 +200,7 @@ pub fn import_psd(req: &PsdRequest) -> Result<PsdReport, Error> {
             let full = RgbaImage::from_raw(width as u32, height as u32, raw)
                 .ok_or_else(|| Error::Invalid("PSD 图层尺寸不匹配".into()))?;
             let img = image::imageops::crop_imm(&full, l.max(0) as u32, t.max(0) as u32, w as u32, h as u32).to_image();
-            let mut stem = safe_stem(layer.name(), i);
+            let mut stem = safe_stem(&meta.name, i);
             if !stem.to_ascii_lowercase().ends_with(".png") {
                 stem.push_str(".png");
             }
@@ -196,12 +215,27 @@ pub fn import_psd(req: &PsdRequest) -> Result<PsdReport, Error> {
                 n += 1;
             }
             used.insert(name.clone());
+            if let Some(grid) = &meta.nine_grid {
+                validate_nine_grid(grid, w, h, &meta.name)?;
+            }
             let file = out_dir.join(&name);
             write_png(&img, &file)?;
-            let r = register(req, &path, &name, &file)?;
+            let r = import(&ImportRequest {
+                project: req.project.clone(),
+                package: req.package.clone(),
+                kind: AssetKind::Image,
+                source: file.clone(),
+                path: path.clone(),
+                name: Some(name.clone()),
+                exported: false,
+                attrs: meta.nine_grid_attrs(),
+            })?;
             report.layer_details.push(PsdLayerReport {
-                layer: layer.name().to_string(),
+                layer: meta.name.clone(),
+                raw_layer: raw_name.to_string(),
                 index: i,
+                nine_grid: meta.nine_grid.clone(),
+                gear_color: meta.gear_color.clone(),
                 id: r.id.clone(),
                 file: name,
                 x: l,
@@ -343,7 +377,15 @@ pub(crate) fn write_button_component(
     }
     if let Some(t) = title {
         let rel = text_relation(t, spec.x, spec.y, spec.w, spec.h);
-        body.push_str(&text_element_at(t, "title", spec.x, spec.y, &[], &rel));
+        body.push_str(&text_element_at(
+            t,
+            "title",
+            spec.x,
+            spec.y,
+            &[],
+            t.gear_color.as_ref(),
+            &rel,
+        ));
         body.push('\n');
     }
     body.push_str("  </displayList>\n  <Button/>\n</component>\n");
@@ -397,7 +439,16 @@ pub(crate) fn text_relation(
 }
 
 pub(crate) fn attach_relation(elem: String, rel: &str) -> String {
-    if rel.is_empty() {
+    attach_children(elem, rel, None)
+}
+
+/// 给元素加 `<gearColor>`（可选）与 `<relation>`，顺序与官方编辑器一致。
+pub(crate) fn attach_children(
+    elem: String,
+    rel: &str,
+    gear_color: Option<&GearColor>,
+) -> String {
+    if rel.is_empty() && gear_color.is_none() {
         return elem;
     }
     let Some(tag) = elem.trim_start().strip_prefix('<') else {
@@ -405,10 +456,20 @@ pub(crate) fn attach_relation(elem: String, rel: &str) -> String {
     };
     let tag = tag.split_whitespace().next().unwrap_or("");
     let body = elem.trim_end_matches("/>");
-    format!(
-        "{body}>\n      <relation target=\"\" sidePair=\"{}\"/>\n    </{tag}>",
-        fgui_xml::escape(rel)
-    )
+    let mut out = format!("{body}>\n");
+    if let Some(color) = gear_color {
+        out.push_str("      ");
+        out.push_str(&color.element());
+        out.push('\n');
+    }
+    if !rel.is_empty() {
+        out.push_str(&format!(
+            "      <relation target=\"\" sidePair=\"{}\"/>\n",
+            fgui_xml::escape(rel)
+        ));
+    }
+    out.push_str(&format!("    </{tag}>"));
+    out
 }
 
 fn write_component(
@@ -506,7 +567,7 @@ fn write_component(
                 l.width,
                 l.height
             );
-            body.push_str(&attach_relation(elem, &rel));
+            body.push_str(&attach_children(elem, &rel, l.gear_color.as_ref()));
             body.push('\n');
             n += 1;
         }
@@ -531,7 +592,15 @@ fn write_component(
             continue;
         }
         let rel = text_relation(t, 0, 0, width, height);
-        body.push_str(&text_element_at(t, &format!("t{i}"), 0, 0, &[], &rel));
+        body.push_str(&text_element_at(
+            t,
+            &format!("t{i}"),
+            0,
+            0,
+            &[],
+            t.gear_color.as_ref(),
+            &rel,
+        ));
         body.push('\n');
     }
     body.push_str("  </displayList>\n</component>\n");
@@ -580,6 +649,7 @@ mod tests {
             bold: false,
             italic: false,
             group_path: Vec::new(),
+            gear_color: None,
         }
     }
 
@@ -592,22 +662,101 @@ mod tests {
         assert_eq!(text_relation(&text_at(50, 25, 0, 0), 0, 0, 100, 50), "center-center,middle-middle");
         assert_eq!(text_relation(&text_at(50, 25, 0, 0), 10, 5, 100, 50), "");
 
+        let color = GearColor {
+            controller: "state".into(),
+            pages: "0,1".into(),
+            values: "#ffffff|#000000".into(),
+            default: Some("#bdbdbd".into()),
+        };
         let elem = text_element_at(
             &text_at(0, 0, 100, 50),
             "t0",
             0,
             0,
             &[("state".into(), 1)],
+            Some(&color),
             "width-width,height-height",
         );
         let gear = elem.find("<gearDisplay").unwrap();
+        let gear_color = elem.find("<gearColor").unwrap();
         let rel = elem.find("<relation").unwrap();
-        assert!(gear < rel, "齿轮应先于关系：{elem}");
+        assert!(gear < gear_color && gear_color < rel, "子元素顺序错：{elem}");
         assert!(elem.contains("pages=\"1\""));
+        assert!(elem.contains("values=\"#ffffff|#000000\""));
         assert!(elem.contains("sidePair=\"width-width,height-height\""));
         let doc = fgui_xml::parse(&format!("<component size=\"100,50\">\n{elem}\n</component>"))
             .unwrap();
         assert_eq!(doc.root.elems().count(), 1);
+    }
+
+    fn write_synthetic_psd(path: &Path, layer_name: &str) {
+        use ag_psd::psd::{ColorMode, Layer, PixelData, Psd, WriteOptions};
+        let mut data = vec![0u8; 32 * 32 * 4];
+        for px in data.chunks_exact_mut(4) {
+            px.copy_from_slice(&[255, 0, 0, 255]);
+        }
+        let mut layer = Layer::default();
+        layer.additional_info.name = Some(layer_name.to_string());
+        layer.left = Some(0.0);
+        layer.top = Some(0.0);
+        layer.right = Some(32.0);
+        layer.bottom = Some(32.0);
+        layer.image_data = Some(PixelData {
+            width: 32,
+            height: 32,
+            data,
+        });
+        let psd = Psd {
+            width: 32.0,
+            height: 32.0,
+            color_mode: Some(ColorMode::Rgb),
+            bits_per_channel: Some(8.0),
+            children: Some(vec![layer]),
+            ..Default::default()
+        };
+        let bytes = ag_psd::write_psd(&psd, &WriteOptions::default());
+        std::fs::write(path, bytes).unwrap();
+    }
+
+    #[test]
+    fn psd_layer_annotations_register_nine_grid_and_gear_color() {
+        let root = project("annotations");
+        let psd = root.join("annotations.psd");
+        write_synthetic_psd(
+            &psd,
+            "img_bg@9grid(2,2,4,4)@gearColor(controller=state; pages=0,1; values=#ffffff|#000000)",
+        );
+        let report = import_psd(&PsdRequest {
+            project: root.clone(),
+            package: "Test".into(),
+            source: psd,
+            path: "/psd/".into(),
+            prefix: "demo".into(),
+            flatten: false,
+            layers: true,
+            include_hidden: true,
+            manifest: None,
+            component: Some("Home.xml".into()),
+            component_path: "/".into(),
+            nested: false,
+        })
+        .unwrap();
+        assert_eq!(report.layer_details[0].layer, "img_bg");
+        assert_eq!(report.layer_details[0].nine_grid.as_deref(), Some("2,2,4,4"));
+
+        let pkg = std::fs::read_to_string(root.join("assets/Test/package.xml")).unwrap();
+        assert!(pkg.contains("name=\"demo_img_bg.png\""), "{pkg}");
+        assert!(pkg.contains("scale=\"9grid\""), "{pkg}");
+        assert!(pkg.contains("scale9grid=\"2,2,4,4\""), "{pkg}");
+        assert!(!pkg.contains("@9grid"), "注解不应进资源名：{pkg}");
+
+        let comp = std::fs::read_to_string(root.join("assets/Test/Home.xml")).unwrap();
+        assert!(comp.contains("name=\"demo_img_bg\""), "{comp}");
+        assert!(comp.contains("<gearColor controller=\"state\" pages=\"0,1\" values=\"#ffffff|#000000\"/>"), "{comp}");
+        let rel = comp.find("<relation").unwrap();
+        let gear = comp.find("<gearColor").unwrap();
+        assert!(gear < rel, "gearColor 应在 relation 之前：{comp}");
+        fgui_xml::parse(&comp).unwrap();
     }
 
     #[test]

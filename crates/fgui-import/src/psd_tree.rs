@@ -4,8 +4,8 @@
 //! 指针求出它在 layers 数组中的区间；同一 PSD 内安全。
 
 use crate::psd::{
-    attach_relation, button_spec, infer_side_pair, text_relation, write_button_component,
-    PsdLayerReport, PsdReport, PsdRequest,
+    attach_children, attach_relation, button_spec, infer_side_pair, text_relation,
+    write_button_component, PsdLayerReport, PsdReport, PsdRequest,
 };
 use crate::psd_text::text_element_at;
 use crate::{register_entry, Error};
@@ -222,15 +222,27 @@ fn push_leaf(
         r.width,
         r.height
     );
-    let elem = if let Some((ctrl, page)) = gear {
-        format!(
-            "{base}>\n      <gearDisplay controller=\"{}\" pages=\"{}\"/>\n    </image>",
+    let mut elem = format!("{base}>\n");
+    let mut has_child = false;
+    if let Some((ctrl, page)) = gear {
+        elem.push_str(&format!(
+            "      <gearDisplay controller=\"{}\" pages=\"{}\"/>\n",
             fgui_xml::escape(ctrl),
             page
-        )
+        ));
+        has_child = true;
+    }
+    if let Some(color) = &r.gear_color {
+        elem.push_str("      ");
+        elem.push_str(&color.element());
+        elem.push('\n');
+        has_child = true;
+    }
+    if has_child {
+        elem.push_str("    </image>");
     } else {
-        format!("{base}/>")
-    };
+        elem = format!("{base}/>");
+    }
     elems.push((leaf, elem));
 }
 
@@ -339,20 +351,18 @@ fn render_state_group(
             continue;
         };
         let file_name = format!("{}{}{}", req.package, path, r.file);
-        elems.push((
+        let elem = format!(
+            "    <image id=\"n{}\" name=\"{}\" src=\"{}\" fileName=\"{}\" xy=\"{},{}\" size=\"{},{}\"/>",
             l,
-            format!(
-                "    <image id=\"n{}\" name=\"{}\" src=\"{}\" fileName=\"{}\" xy=\"{},{}\" size=\"{},{}\"/>",
-                l,
-                fgui_xml::escape(r.file.trim_end_matches(".png")),
-                r.id,
-                fgui_xml::escape(&file_name),
-                b[0] - x0,
-                b[1] - y0,
-                r.width,
-                r.height
-            ),
-        ));
+            fgui_xml::escape(r.file.trim_end_matches(".png")),
+            r.id,
+            fgui_xml::escape(&file_name),
+            b[0] - x0,
+            b[1] - y0,
+            r.width,
+            r.height
+        );
+        elems.push((l, attach_children(elem, "", r.gear_color.as_ref())));
     }
     elems.sort_by_key(|(idx, _)| *idx);
     if pages.is_empty() {
@@ -463,20 +473,18 @@ fn render_list_group(
             continue;
         };
         let file_name = format!("{}{}{}", req.package, path, r.file);
-        elems.push((
+        let elem = format!(
+            "    <image id=\"n{}\" name=\"{}\" src=\"{}\" fileName=\"{}\" xy=\"{},{}\" size=\"{},{}\"/>",
             l,
-            format!(
-                "    <image id=\"n{}\" name=\"{}\" src=\"{}\" fileName=\"{}\" xy=\"{},{}\" size=\"{},{}\"/>",
-                l,
-                fgui_xml::escape(r.file.trim_end_matches(".png")),
-                r.id,
-                fgui_xml::escape(&file_name),
-                b[0] - x0,
-                b[1] - y0,
-                r.width,
-                r.height
-            ),
-        ));
+            fgui_xml::escape(r.file.trim_end_matches(".png")),
+            r.id,
+            fgui_xml::escape(&file_name),
+            b[0] - x0,
+            b[1] - y0,
+            r.width,
+            r.height
+        );
+        elems.push((l, attach_children(elem, "", r.gear_color.as_ref())));
     }
     let mut attr = String::new();
     let has_overflow = opts.iter().any(|(k, _)| k == "overflow");
@@ -649,7 +657,7 @@ fn render_group(
                 r.width,
                 r.height
             );
-            elems.push((l, attach_relation(elem, &rel)));
+            elems.push((l, attach_children(elem, &rel, r.gear_color.as_ref())));
         }
     }
 
@@ -893,7 +901,15 @@ pub fn write_nested_component(
             if let Ok(mut button) = std::fs::read_to_string(&target) {
                 if let Some(pos) = button.rfind("  </displayList>") {
                     let rel = text_relation(t, spec.x, spec.y, spec.w, spec.h);
-                    let mut add = text_element_at(t, "title", spec.x, spec.y, &[], &rel);
+                    let mut add = text_element_at(
+                        t,
+                        "title",
+                        spec.x,
+                        spec.y,
+                        &[],
+                        t.gear_color.as_ref(),
+                        &rel,
+                    );
                     add.push('\n');
                     button.insert_str(pos, &add);
                     let _ = std::fs::write(&target, button);
@@ -946,6 +962,7 @@ pub fn write_nested_component(
                         origin.0,
                         origin.1,
                         gears,
+                        t.gear_color.as_ref(),
                         rel,
                     ));
                     add.push('\n');

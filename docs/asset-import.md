@@ -59,5 +59,6 @@ cargo run -p fgui-import -- spine   --project D:/p --package Basic   --skeleton 
 - `<spine>` + `require="<atlas id>,<texture id>"`
 - `.atlas` 作为 `<misc>`，纹理作为 `<image>`
 - skeleton/atlas/texture 文件均复制进包
+- skeleton 为 `.json` 且未给 `--width/--height` 时，自动读取 `skeleton.width/height`
 
 Spine 的运行时骨骼预览/解析不在本模块。

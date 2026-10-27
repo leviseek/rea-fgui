@@ -1,20 +1,24 @@
 {
-  "generatedAt": "2026-10-27T16:47:41.257Z",
+  "generatedAt": "2026-10-27T17:24:48.434Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\218.txt",
   "fingerprint": {
     "git": {
-      "rev": "272f44547d6ac2218ab3351bed7b59dc8630ef6e",
-      "dirty": true,
-      "subject": "docs: 补充资产导入能力与验证命令"
+      "rev": "f3eec3ed24d95a6da7f9516dcfdd2d3f38b2e08f",
+      "dirty": false,
+      "subject": "perf: 扫集抓图改单浏览器并发"
     },
     "dist": {
       "hash": "d8cd41e311d85667",
       "files": 30,
       "bytes": 1043082,
       "builtAt": "2026-10-27T16:16:58.853Z"
+    },
+    "http": {
+      "hash": "052c1d3bc4847879",
+      "bytes": 2538496
     }
   },
   "guideOk": true,

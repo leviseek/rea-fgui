@@ -1,20 +1,24 @@
 {
-  "generatedAt": "2026-10-27T16:57:41.095Z",
+  "generatedAt": "2026-10-27T17:19:32.992Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\30.txt",
   "fingerprint": {
     "git": {
-      "rev": "5f1f41611d6d37167eaf7c630881edf6a9c8b11e",
+      "rev": "f3eec3ed24d95a6da7f9516dcfdd2d3f38b2e08f",
       "dirty": false,
-      "subject": "test: 增加离线像素与发布门禁"
+      "subject": "perf: 扫集抓图改单浏览器并发"
     },
     "dist": {
       "hash": "d8cd41e311d85667",
       "files": 30,
       "bytes": 1043082,
       "builtAt": "2026-10-27T16:16:58.853Z"
+    },
+    "http": {
+      "hash": "052c1d3bc4847879",
+      "bytes": 2538496
     }
   },
   "guideOk": true,

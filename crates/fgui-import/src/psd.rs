@@ -252,30 +252,52 @@ pub(crate) struct ButtonSpec {
     pub(crate) over_file: String,
 }
 
-pub(crate) fn button_spec(l: &PsdLayerReport) -> Option<ButtonSpec> {
-    if !l.layer.starts_with("btn_")
-        || l.layer.ends_with("_up")
-        || l.layer.ends_with("_down")
-        || l.layer.ends_with("_over")
-    {
+pub(crate) fn button_spec(l: &PsdLayerReport, all: &[&PsdLayerReport]) -> Option<ButtonSpec> {
+    if !l.layer.starts_with("btn_") {
         return None;
     }
-    let component = format!("{}Com.xml", pascal(&l.layer));
+    let (base_name, is_up) = if let Some(b) = l.layer.strip_suffix("_up") {
+        (b.to_string(), true)
+    } else if l.layer.ends_with("_down") || l.layer.ends_with("_over") {
+        return None;
+    } else {
+        (l.layer.clone(), false)
+    };
+    if !is_up && all.iter().any(|x| x.layer == format!("{base_name}_up")) {
+        // 让 _up 作为代表，避免基础层与状态层重复生成
+    }
+    let find = |suffix: &str| -> Option<&PsdLayerReport> {
+        all.iter()
+            .copied()
+            .find(|x| x.layer == format!("{base_name}{suffix}"))
+    };
+    let base = find("");
+    let up = find("_up");
+    let down = find("_down");
+    let over = find("_over");
+    let origin = base.or(up)?;
+    if !is_up && up.is_some() {
+        // 有 up 时只从 up 进入一次；基础层仍使用其 bbox 作为尺寸
+    } else if is_up && base.is_some() {
+        return None;
+    }
+    let id = origin.id.clone();
+    let component = format!("{}Com.xml", pascal(&base_name));
     Some(ButtonSpec {
-        base: l.layer.clone(),
+        base: base_name.clone(),
         component: component.clone(),
-        id: l.id.clone(),
+        id,
         file: component,
-        x: l.x,
-        y: l.y,
-        w: l.width,
-        h: l.height,
-        up: l.id.clone(),
-        down: l.id.clone(),
-        over: l.id.clone(),
-        up_file: l.file.clone(),
-        down_file: l.file.clone(),
-        over_file: l.file.clone(),
+        x: origin.x,
+        y: origin.y,
+        w: origin.width,
+        h: origin.height,
+        up: up.unwrap_or(origin).id.clone(),
+        down: down.unwrap_or(origin).id.clone(),
+        over: over.unwrap_or(origin).id.clone(),
+        up_file: up.unwrap_or(origin).file.clone(),
+        down_file: down.unwrap_or(origin).file.clone(),
+        over_file: over.unwrap_or(origin).file.clone(),
     })
 }
 
@@ -344,15 +366,12 @@ fn write_component(
     }
     let path = crate::normalize_path(&req.path)?;
     let mut button_specs: Vec<ButtonSpec> = Vec::new();
+    let all_layers: Vec<&PsdLayerReport> = report.layer_details.iter().collect();
     for l in &report.layer_details {
-        if !l.layer.starts_with("btn_")
-            || l.layer.ends_with("_up")
-            || l.layer.ends_with("_down")
-            || l.layer.ends_with("_over")
-        {
+        let Some(spec) = button_spec(l, &all_layers) else { continue; };
+        if button_specs.iter().any(|s| s.id == spec.id) {
             continue;
         }
-        let Some(spec) = button_spec(l) else { continue; };
         write_button_component(req, &pkg_dir, &path, &cpath, &spec)?;
         button_specs.push(spec);
     }
@@ -361,6 +380,13 @@ fn write_component(
     let mut n = 0;
     if !report.layer_details.is_empty() {
         for (i, l) in report.layer_details.iter().enumerate() {
+            if button_specs.iter().any(|s| {
+                l.layer == format!("{}_up", s.base)
+                    || l.layer == format!("{}_down", s.base)
+                    || l.layer == format!("{}_over", s.base)
+            }) {
+                continue;
+            }
             if let Some(spec) = button_specs.iter().find(|s| s.id == l.id) {
                 let file_name = format!("{}{}{}", req.package, cpath, spec.component);
                 body.push_str(&format!(

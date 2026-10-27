@@ -552,10 +552,22 @@ fn render_group(
     let width = (x1 - x0).max(1);
     let height = (y1 - y0).max(1);
     let mut elems: Vec<(usize, String)> = Vec::new();
+    let all_layers: Vec<&PsdLayerReport> = leaf_report.values().copied().collect();
+    let button_specs: Vec<crate::psd::ButtonSpec> = all_layers
+        .iter()
+        .filter_map(|r| button_spec(r, &all_layers))
+        .collect();
 
     for &l in &nodes[i].leaves {
         if let (Some(r), Some(b)) = (leaf_report.get(&l), leaves.get(&l)) {
-            if let Some(spec) = button_spec(r) {
+            if button_specs.iter().any(|s| {
+                r.layer == format!("{}_up", s.base)
+                    || r.layer == format!("{}_down", s.base)
+                    || r.layer == format!("{}_over", s.base)
+            }) {
+                continue;
+            }
+            if let Some(spec) = button_spec(r, &all_layers) {
                 write_button_component(req, pkg_dir, path, cpath, &spec)?;
                 let file_name = format!("{}{}{}", req.package, cpath, spec.component);
                 elems.push((

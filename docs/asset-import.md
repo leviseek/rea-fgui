@@ -50,7 +50,8 @@ cargo run -p fgui-import -- psd   --project D:/p --package Basic --file D:/art/h
 - `btn_*` 图层（扁平 + 嵌套组件模式）：
   - 提升为 Button 子组件，例如 `BtnOkCom.xml`
   - 生成 `button` 控制器四页 + up/down/over gear
-  - 当前缺省三态共用同一张图；PSD 的 `_up/_down/_over` 素材尚未自动配对
+  - 自动识别 `btn_x_up/_down/_over` 三态素材；缺失态回退基础图/up 图
+  - 三态图会从父组件 displayList 中消费，不再作为独立 image 输出
   - 按钮标题 `txt_*` 尚未自动搬进 Button 的 `title`
 - `@List(ServerList, lineGap=8)`：
   - 生成 `<list name="ServerList" defaultItem="ui://<pkgId><itemId>" .../>`

@@ -92,6 +92,18 @@ fn hex(c: &ag_psd::psd::Color) -> String {
     }
 }
 
+fn text_color(style: Option<&ag_psd::psd::TextStyle>) -> String {
+    if style.and_then(|s| s.fill_flag) == Some(false) {
+        // PSD 关闭填充、只留描边：FGUI 用透明填充色 + strokeColor 表达。
+        "#00000000".into()
+    } else {
+        style
+            .and_then(|s| s.fill_color.as_ref())
+            .map(hex)
+            .unwrap_or_else(|| "#ffffff".into())
+    }
+}
+
 fn walk(
     layer: &Layer,
     include_hidden: bool,
@@ -105,10 +117,7 @@ fn walk(
     if let Some(text) = &layer.additional_info.text {
         if include_hidden || !layer_hidden {
             let style = text.style.as_ref();
-            let color = style
-                .and_then(|s| s.fill_color.as_ref())
-                .map(hex)
-                .unwrap_or_else(|| "#ffffff".into());
+            let color = text_color(style);
             let align = text
                 .paragraph_style
                 .as_ref()
@@ -424,6 +433,20 @@ pub fn text_element_at(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fill_flag_false_makes_text_transparent() {
+        let style = ag_psd::psd::TextStyle {
+            fill_flag: Some(false),
+            fill_color: Some(ag_psd::psd::Color::Rgb(ag_psd::psd::Rgb {
+                r: 255.0,
+                g: 0.0,
+                b: 0.0,
+            })),
+            ..Default::default()
+        };
+        assert_eq!(text_color(Some(&style)), "#00000000");
+    }
 
     #[test]
     fn hex_keeps_rgba_alpha() {

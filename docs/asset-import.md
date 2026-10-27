@@ -116,7 +116,8 @@ cargo run -p fgui-import -- psd   --project D:/p --package Basic --file D:/art/h
   原始 bbox。窄标签每边至少补 `fontSize × 0.25`。`--text-padding 0` 可关闭，
   MCP 对应 `text_padding` 参数
 - 文本图层：用 `ag-psd` sidecar 读取内容/字号/颜色/对齐/粗体/斜体/下划线/删除线，
-  fill color 带 alpha 时写成 FGUI 的 `#AARRGGBB`（与图层/组 alpha 相乘），
+  fill color 带 alpha 时写成 FGUI 的 `#AARRGGBB`（与图层/组 alpha 相乘）；
+  `fillFlag=false` 时填充色写透明 `#00000000`，保留描边；
   生成 `<text>`；文本描边映射 `strokeColor/strokeSize`；PSD tracking（1/1000 em）
   按 `tracking/1000 × fontSize` 转 `letterSpacing` 像素；PSD 明确
   `autoLeading=false` 时按

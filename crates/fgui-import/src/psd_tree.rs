@@ -481,19 +481,66 @@ fn render_state_group(
 }
 
 
-fn parse_list(name: &str) -> Option<(String, Vec<(String, String)>)> {
-    let inner = name.strip_prefix("@List(")?.strip_suffix(')')?;
+fn parse_list(name: &str) -> Result<Option<(String, Vec<(String, String)>)>, Error> {
+    let Some(rest) = name.strip_prefix("@List(") else {
+        return Ok(None);
+    };
+    let inner = rest
+        .strip_suffix(')')
+        .ok_or_else(|| Error::Invalid(format!("@List 缺少右括号：{name}")))?;
     let mut parts = inner.split(',').map(str::trim);
-    let list_name = parts.next()?.to_string();
+    let list_name = parts.next().unwrap_or_default().to_string();
     if list_name.is_empty() {
-        return None;
+        return Err(Error::Invalid(format!("@List 缺少列表名：{name}")));
     }
+    let enums: [(&str, &[&str]); 4] = [
+        (
+            "layout",
+            &[
+                "single_column",
+                "single_row",
+                "flow_hz",
+                "flow_vt",
+                "flow_hz_auto",
+                "flow_vt_auto",
+                "pagination",
+            ],
+        ),
+        ("overflow", &["visible", "hidden", "scroll"]),
+        ("selection", &["single", "multiple", "none"]),
+        ("selectionMode", &["single", "multiple", "none"]),
+    ];
+    let numbers = ["lineGap", "columnGap", "lineCount", "columnCount"];
     let mut attrs = Vec::new();
     for p in parts.filter(|p| !p.is_empty()) {
-        let (k, v) = p.split_once('=')?;
-        attrs.push((k.trim().to_string(), v.trim().to_string()));
+        let (k, v) = p.split_once('=').ok_or_else(|| {
+            Error::Invalid(format!("@List 参数需为 key=value：{name}（{p}）"))
+        })?;
+        let k = k.trim();
+        let v = v.trim();
+        if k.is_empty() || v.is_empty() {
+            return Err(Error::Invalid(format!("@List 参数不能为空：{name}（{p}）")));
+        }
+        if let Some((_, allowed)) = enums.iter().find(|(key, _)| *key == k) {
+            if !allowed.contains(&v) {
+                return Err(Error::Invalid(format!(
+                    "@List {k} 取值非法：{v}（可选 {}）",
+                    allowed.join("/")
+                )));
+            }
+        } else if numbers.contains(&k) {
+            let n: i64 = v.parse().map_err(|_| {
+                Error::Invalid(format!("@List {k} 需为非负整数：{v}"))
+            })?;
+            if n < 0 {
+                return Err(Error::Invalid(format!(
+                    "@List {k} 需为非负整数：{v}"
+                )));
+            }
+        }
+        attrs.push((k.to_string(), v.to_string()));
     }
-    Some((list_name, attrs))
+    Ok(Some((list_name, attrs)))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -511,7 +558,7 @@ fn render_list_group(
     names: &mut HashSet<String>,
     texts: &TextMap,
 ) -> Result<Option<Rendered>, Error> {
-    let Some((list_name, opts)) = parse_list(&nodes[i].name) else {
+    let Some((list_name, opts)) = parse_list(&nodes[i].name)? else {
         return Ok(None);
     };
     let Some(bb) = bboxes[i] else {
@@ -669,7 +716,7 @@ fn render_group(
     let Some(bb) = bboxes[i] else {
         return Ok(None);
     };
-    if !root && parse_list(&nodes[i].name).is_some() {
+    if !root && parse_list(&nodes[i].name)?.is_some() {
         return render_list_group(
             i, req, nodes, leaves, leaf_report, bboxes, pkg_dir, pkg_id, path, cpath, names, texts,
         );
@@ -868,7 +915,7 @@ fn text_target(
         // 进入子组件边界后，外层 state 的 gear 挂在该组件引用上，不挂内部文本。
         gears.clear();
         states.clear();
-        let name = if let Some((list_name, _)) = parse_list(seg) {
+        let name = if let Some((list_name, _)) = parse_list(seg).ok().flatten() {
             format!("{}Com.xml", safe_stem(&list_name, pi))
         } else if let Some(base) = group_component_name(seg, pi) {
             format!("{base}.xml")
@@ -939,6 +986,12 @@ pub fn write_nested_component(
         .unwrap_or_default();
     let path = crate::normalize_path(&req.path)?;
     let cpath = crate::normalize_path(&req.component_path)?;
+    // 先把 @List 参数全部校验一遍，避免写盘到一半才发现。
+    for n in &nodes {
+        if n.name.starts_with("@List(") {
+            let _ = parse_list(&n.name)?;
+        }
+    }
     let mut names = HashSet::new();
     let mut root_name = component.to_string();
     if !root_name.to_ascii_lowercase().ends_with(".xml") {
@@ -1078,4 +1131,35 @@ pub fn write_nested_component(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn list_options_are_validated() {
+        let err = parse_list("@List(Items, lineGap)").unwrap_err().to_string();
+        assert!(err.contains("key=value"), "{err}");
+
+        let err = parse_list("@List(Items, layout=nope)").unwrap_err().to_string();
+        assert!(err.contains("取值非法"), "{err}");
+
+        let err = parse_list("@List(Items, lineGap=-1)").unwrap_err().to_string();
+        assert!(err.contains("非负整数"), "{err}");
+
+        let err = parse_list("@List(Items, columnGap=)").unwrap_err().to_string();
+        assert!(err.contains("不能为空"), "{err}");
+
+        let (name, opts) = parse_list("@List(Items, layout=flow_hz, lineGap=8, custom=x)")
+            .unwrap()
+            .unwrap();
+        assert_eq!(name, "Items");
+        assert!(opts.contains(&("layout".into(), "flow_hz".into())));
+        assert!(opts.contains(&("lineGap".into(), "8".into())));
+        // 未知属性保留，方便扩展 FGUI 原生属性。
+        assert!(opts.contains(&("custom".into(), "x".into())));
+
+        assert!(parse_list("@Panel(NotList)").unwrap().is_none());
+    }
 }

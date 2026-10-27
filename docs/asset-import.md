@@ -85,6 +85,9 @@ cargo run -p fgui-import -- psd   --project D:/p --package Basic --file D:/art/h
   - 生成 `<controller name="..." pages="0,page1,1,page2" .../>`
   - `@Case` 内元素自动挂 `<gearDisplay controller="..." pages="N"/>`
   - 页序按 PSD 中自上而下排列
+  - `@List` 参数必须是 `key=value`；已知枚举（layout/overflow/selection）与
+    数量参数（lineGap/columnGap/lineCount/columnCount）会在导入前校验，非法值直接报错；
+    未知属性保留，便于传 FGUI 原生属性
 - 组名映射：
   - `@Page(X)` → `XView.xml`
   - `@Component(X)` / `@Panel(X)` / `@Item(X)` → `XCom.xml`

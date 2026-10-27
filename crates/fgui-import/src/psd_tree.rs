@@ -199,6 +199,7 @@ struct Rendered {
 #[derive(Clone)]
 struct TextPlacement {
     text: crate::psd_text::PsdTextReport,
+    display: crate::psd_text::PsdTextReport,
     origin: (i32, i32),
     gears: Vec<(String, usize)>,
     rel: String,
@@ -213,7 +214,7 @@ fn append_texts(elems: &mut Vec<(usize, String)>, texts: Option<&Vec<TextPlaceme
         elems.push((
             p.z,
             text_element_at(
-                &p.text,
+                &p.display,
                 &format!("t{i}"),
                 p.origin.0,
                 p.origin.1,
@@ -1032,6 +1033,7 @@ pub fn write_nested_component(
             .or_default()
             .push(TextPlacement {
                 text: t.clone(),
+                display: crate::psd::pad_text(t, req.text_padding),
                 origin,
                 gears,
                 rel,
@@ -1079,8 +1081,9 @@ pub fn write_nested_component(
             if let Ok(mut button) = std::fs::read_to_string(&target) {
                 if let Some(pos) = button.rfind("  </displayList>") {
                     let rel = text_relation(t, spec.x, spec.y, spec.w, spec.h);
+                    let display = crate::psd::pad_text(t, req.text_padding);
                     let mut add = text_element_at(
-                        t,
+                        &display,
                         "title",
                         spec.x,
                         spec.y,
@@ -1109,7 +1112,7 @@ pub fn write_nested_component(
             for p in items {
                 let rel = text_relation(&p.text, 0, 0, width, height);
                 fallback.push_str(&text_element_at(
-                    &p.text,
+                    &p.display,
                     &format!("f{fallback_id}"),
                     0,
                     0,

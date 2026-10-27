@@ -165,6 +165,9 @@ pub struct ImportPsdArg {
     pub nested: bool,
     #[serde(default)]
     pub manifest: Option<String>,
+    /// 文本 bbox 外扩比例，默认 0.25；0 关闭。
+    #[serde(default)]
+    pub text_padding: Option<f64>,
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
@@ -370,6 +373,7 @@ impl FguiServer {
             component: a.component,
             component_path: a.component_path.unwrap_or_else(|| "/".into()),
             nested: a.nested,
+            text_padding: a.text_padding.unwrap_or(0.25) as f32,
         })
         .map_err(|e| McpError::invalid_params(format!("{e}"), None))?;
         json(&report)

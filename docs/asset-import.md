@@ -104,6 +104,10 @@ cargo run -p fgui-import -- psd   --project D:/p --package Basic --file D:/art/h
   `@List > @Item` 在「只有一个子组」时不会挂反；空组（如空 `@Case`）
   不会因区间落点相同而互相嵌套，也不会被相邻页“吞掉”，仍作为控制器页保留。
   `@Case` 页序按画面自上而下；起点相同时后记录的组在上
+- 文本 bbox 默认按 **25% 外扩** 防止 FGUI `autoSize="none"` 横向裁剪；外扩按对齐
+  方向进行（左对齐只向右、居中两边、右对齐向左，垂直只向下），relation 仍用
+  原始 bbox。窄标签每边至少补 `fontSize × 0.25`。`--text-padding 0` 可关闭，
+  MCP 对应 `text_padding` 参数
 - 文本图层：用 `ag-psd` sidecar 读取内容/字号/颜色/对齐/粗体/斜体，生成 `<text>`；
   按 PSD 组路径注入对应子组件（坐标换算为组件局部坐标）；`@State/@Case`
   归入状态组件，`@List/@Item` 归入列表/模板项；`@Case` 内的文本会同步挂

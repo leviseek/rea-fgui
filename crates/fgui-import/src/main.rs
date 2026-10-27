@@ -109,6 +109,7 @@ fn run_psd(args: &[String]) {
     let mut component = None;
     let mut component_path = "/".to_string();
     let mut nested = false;
+    let mut text_padding: f32 = 0.25;
     let mut i = 0;
     while i < args.len() {
         let a = &args[i];
@@ -126,8 +127,20 @@ fn run_psd(args: &[String]) {
             "--component" => { i += 1; component = args.get(i).cloned(); }
             "--component-path" => { i += 1; component_path = args.get(i).cloned().unwrap_or(component_path); }
             "--nested" => nested = true,
+            "--text-padding" => {
+                i += 1;
+                let raw = args.get(i).map(String::as_str).unwrap_or_else(|| {
+                    eprintln!("--text-padding 缺少数值");
+                    std::process::exit(2)
+                });
+                text_padding = raw.parse().unwrap_or_else(|_| {
+                    eprintln!("--text-padding 需为数字：{raw}");
+                    std::process::exit(2)
+                });
+            }
+            "--no-text-padding" => text_padding = 0.0,
             "-h" | "--help" => {
-                eprintln!("用法：fgui-import psd --project <工程> --package <包> --file <psd> [--path /psd/] [--prefix x] [--no-flatten] [--layers] [--include-hidden] [--component Home.xml] [--nested] [--manifest out.json]");
+                eprintln!("用法：fgui-import psd --project <工程> --package <包> --file <psd> [--path /psd/] [--prefix x] [--no-flatten] [--layers] [--include-hidden] [--component Home.xml] [--nested] [--text-padding 0.25|0] [--manifest out.json]");
                 std::process::exit(2);
             }
             other => {
@@ -150,6 +163,7 @@ fn run_psd(args: &[String]) {
         component,
         component_path,
         nested,
+        text_padding,
     };
     match import_psd(&req) {
         Ok(r) => println!("{}", serde_json::to_string_pretty(&r).unwrap()),

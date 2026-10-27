@@ -9,7 +9,7 @@ use ag_psd::read_psd;
 use serde::Serialize;
 use std::path::Path;
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct PsdTextReport {
     pub layer: String,
     /// PSD 扁平图层数组中的 index（自顶向下）；用于 displayList z-order。

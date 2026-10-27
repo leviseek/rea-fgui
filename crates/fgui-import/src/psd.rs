@@ -32,6 +32,8 @@ pub struct PsdRequest {
     pub component_path: String,
     /// 按 PSD 组生成嵌套子组件
     pub nested: bool,
+    /// 文本 bbox 外扩比例（默认 0.25；0 关闭）。按对齐方向外扩，relation 仍用原始 bbox。
+    pub text_padding: f32,
 }
 
 #[derive(Debug, Serialize)]
@@ -117,6 +119,12 @@ fn register(
 /// 导入 PSD：合成图 + 可选图层。写出的文件直接落在包内，随后登记 `package.xml`。
 /// 导入结束后跑 FGUI 校验；新增 error 级问题会自动回滚本次新增文件。
 pub fn import_psd(req: &PsdRequest) -> Result<PsdReport, Error> {
+    if !req.text_padding.is_finite() || !(0.0..=4.0).contains(&req.text_padding) {
+        return Err(Error::Invalid(format!(
+            "text_padding 需在 0..=4：{}",
+            req.text_padding
+        )));
+    }
     let pkg_dir = req.project.join("assets").join(&req.package);
     if !pkg_dir.join("package.xml").is_file() {
         return Err(Error::Invalid(format!(
@@ -419,8 +427,9 @@ pub(crate) fn write_button_component(
     }
     if let Some(t) = title {
         let rel = text_relation(t, spec.x, spec.y, spec.w, spec.h);
+        let display = pad_text(t, req.text_padding);
         body.push_str(&text_element_at(
-            t,
+            &display,
             "title",
             spec.x,
             spec.y,
@@ -478,6 +487,36 @@ pub(crate) fn text_relation(
     ch: i32,
 ) -> String {
     infer_side_pair(t.x - dx, t.y - dy, t.width, t.height, cw, ch)
+}
+
+/// 真实 PSD 的文本 bbox 通常紧贴墨迹；FGUI `autoSize="none"` 会横向裁剪。
+/// 按对齐方向外扩，保持视觉锚点：左对齐只向右、居中两边、右对齐向左；
+/// 垂直只向下扩，避免改变 top 定位。
+pub(crate) fn pad_text(t: &PsdTextReport, ratio: f32) -> PsdTextReport {
+    if ratio <= 0.0 || t.width <= 0 || t.height <= 0 {
+        return t.clone();
+    }
+    // 宽文本按 25% 外扩；窄标签（如单个 "<"）按字号补足每边，避免 FGUI 横向裁剪。
+    let pad_x = ((t.width as f32 * ratio / 2.0).round() as i32)
+        .max((t.font_size as f32 * 0.25).round() as i32)
+        .max(1);
+    let pad_y = ((t.height as f32 * ratio / 2.0).round() as i32).max(1);
+    let mut out = t.clone();
+    match t.align.as_str() {
+        "center" => {
+            out.x -= pad_x;
+            out.width += pad_x * 2;
+        }
+        "right" => {
+            out.x -= pad_x * 2;
+            out.width += pad_x * 2;
+        }
+        _ => {
+            out.width += pad_x * 2;
+        }
+    }
+    out.height += pad_y * 2;
+    out
 }
 
 pub(crate) fn attach_relation(elem: String, rel: &str) -> String {
@@ -632,10 +671,11 @@ fn write_component(
             continue;
         }
         let rel = text_relation(t, 0, 0, width, height);
+        let display = pad_text(t, req.text_padding);
         items.push((
             t.index.unwrap_or(0),
             text_element_at(
-                t,
+                &display,
                 &format!("t{i}"),
                 0,
                 0,
@@ -701,6 +741,30 @@ mod tests {
             group_path: Vec::new(),
             gear_color: None,
         }
+    }
+
+    #[test]
+    fn text_padding_expands_by_alignment() {
+        let base = text_at(10, 10, 100, 20);
+        let left = pad_text(&base, 0.25);
+        assert_eq!((left.x, left.y, left.width, left.height), (10, 10, 126, 26));
+
+        let mut centered = base.clone();
+        centered.align = "center".into();
+        let centered = pad_text(&centered, 0.25);
+        assert_eq!((centered.x, centered.width), (-3, 126));
+
+        let mut right = base.clone();
+        right.align = "right".into();
+        let right = pad_text(&right, 0.25);
+        assert_eq!((right.x, right.width), (-16, 126));
+
+        let narrow = pad_text(&text_at(10, 10, 14, 16), 0.25);
+        assert_eq!((narrow.x, narrow.y, narrow.width, narrow.height), (10, 10, 24, 20));
+
+        assert_eq!(pad_text(&base, 0.0), base);
+        let point = text_at(10, 10, 0, 0);
+        assert_eq!(pad_text(&point, 0.25), point);
     }
 
     #[test]
@@ -864,6 +928,7 @@ mod tests {
             component: Some("Home.xml".into()),
             component_path: "/".into(),
             nested: false,
+            text_padding: 0.25,
         })
         .unwrap();
         let home = std::fs::read_to_string(root.join("assets/Test/Home.xml")).unwrap();
@@ -915,6 +980,7 @@ mod tests {
             component: Some("Root.xml".into()),
             component_path: "/".into(),
             nested: true,
+            text_padding: 0.25,
         })
         .unwrap();
 
@@ -972,6 +1038,7 @@ mod tests {
             component: Some("Root.xml".into()),
             component_path: "/".into(),
             nested: true,
+            text_padding: 0.25,
         })
         .unwrap();
         let dir = root.join("assets/Test");
@@ -1004,6 +1071,7 @@ mod tests {
             component: Some("Home.xml".into()),
             component_path: "/".into(),
             nested: false,
+            text_padding: 0.25,
         })
         .unwrap();
         assert_eq!(report.layer_details[0].layer, "img_bg");
@@ -1045,6 +1113,7 @@ mod tests {
             component: Some("Home.xml".into()),
             component_path: "/".into(),
             nested: true,
+            text_padding: 0.25,
         })
         .unwrap();
         assert_eq!(r.canvas, [320, 480]);
@@ -1080,6 +1149,7 @@ mod tests {
             component: Some("Home.xml".into()),
             component_path: "/".into(),
             nested: true,
+            text_padding: 0.25,
         })
         .unwrap();
         let comp = std::fs::read_to_string(root.join("assets/Test/Home.xml")).unwrap();
@@ -1114,6 +1184,7 @@ mod tests {
             component: Some("Login.xml".into()),
             component_path: "/".into(),
             nested: true,
+            text_padding: 0.25,
         })
         .unwrap();
         let dir = root.join("assets/Test");
@@ -1200,6 +1271,7 @@ mod tests {
             component: Some("Root.xml".into()),
             component_path: "/".into(),
             nested: true,
+            text_padding: 0.25,
         })
         .unwrap();
         let dir = root.join("assets/Test");
@@ -1212,6 +1284,25 @@ mod tests {
         let pkg = std::fs::read_to_string(dir.join("package.xml")).unwrap();
         assert!(!pkg.contains("login_btn_register.png"), "{pkg}");
         assert!(!pkg.contains("login_btn_forget.png"), "{pkg}");
+
+        // 真实 PSD 的紧 bbox 会被外扩，避免 autoSize=none 横向裁剪。
+        let back = std::fs::read_to_string(dir.join("BtnBackCom.xml")).unwrap();
+        let doc = fgui_xml::parse(&back).unwrap();
+        let title = doc
+            .root
+            .elems()
+            .flat_map(|e| e.elems())
+            .find(|e| e.attr("name") == Some("txt_back_icon"))
+            .expect("button title");
+        let width: i32 = title
+            .attr("size")
+            .unwrap()
+            .split(',')
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert!(width > 14, "title 未外扩：{back}");
     }
 
     #[test]
@@ -1258,6 +1349,7 @@ mod tests {
             component: None,
             component_path: "/".into(),
             nested: false,
+            text_padding: 0.25,
         })
         .unwrap();
         let file = root
@@ -1289,6 +1381,7 @@ mod tests {
             component: Some("Login.xml".into()),
             component_path: "/".into(),
             nested: false,
+            text_padding: 0.25,
         })
         .unwrap();
         let dir = root.join("assets/Test");

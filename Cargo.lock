@@ -314,6 +314,7 @@ version = "0.1.0"
 dependencies = [
  "ag-psd",
  "fgui-model",
+ "fgui-publish",
  "fgui-xml",
  "image",
  "psd",

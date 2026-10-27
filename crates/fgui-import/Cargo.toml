@@ -16,3 +16,6 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 [[bin]]
 name = "fgui-import"
 path = "src/main.rs"
+
+[dev-dependencies]
+fgui-publish = { path = "../fgui-publish" }

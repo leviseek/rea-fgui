@@ -109,6 +109,8 @@ cargo run -p fgui-import -- psd   --project D:/p --package Basic --file D:/art/h
   `@List > @Item` 在「只有一个子组」时不会挂反；空组（如空 `@Case`）
   不会因区间落点相同而互相嵌套，也不会被相邻页“吞掉”，仍作为控制器页保留。
   `@Case` 页序按画面自上而下；起点相同时后记录的组在上
+- 导入产物可直接走 `fgui-publish` 的 from-xml 发布；测试
+  `psd_imported_project_can_publish` 覆盖 alpha/描边/leading/字距/下划线/删除线等属性
 - 文本 bbox 默认按 **25% 外扩** 防止 FGUI `autoSize="none"` 横向裁剪；外扩按对齐
   方向进行（左对齐只向右、居中两边、右对齐向左，垂直只向下），relation 仍用
   原始 bbox。窄标签每边至少补 `fontSize × 0.25`。`--text-padding 0` 可关闭，

@@ -1085,6 +1085,83 @@ mod tests {
     }
 
     #[test]
+    fn psd_imported_project_can_publish() {
+        let root = project("publish");
+        let psd = root.join("publish.psd");
+        let mut text = tree_text("txt_title", "TITLE", 5.0, 5.0, 80.0, 20.0, 16.0);
+        let style = text
+            .additional_info
+            .text
+            .as_mut()
+            .unwrap()
+            .style
+            .as_mut()
+            .unwrap();
+        style.underline = Some(true);
+        style.strikethrough = Some(true);
+        style.tracking = Some(100.0);
+        style.auto_leading = Some(false);
+        style.leading = Some(24.0);
+        style.stroke_flag = Some(true);
+        style.stroke_color = Some(ag_psd::psd::Color::Rgb(ag_psd::psd::Rgb {
+            r: 255.0,
+            g: 0.0,
+            b: 0.0,
+        }));
+        style.outline_width = Some(2.0);
+        write_tree_psd(
+            &psd,
+            vec![tree_group(
+                "@Page(Test)",
+                vec![tree_group(
+                    "@Component(Card)",
+                    vec![
+                        tree_image("img_bg", 0.0, 0.0, 100.0, 60.0),
+                        text,
+                    ],
+                )],
+            )],
+            100.0,
+            60.0,
+        );
+        import_psd(&PsdRequest {
+            project: root.clone(),
+            package: "Test".into(),
+            source: psd,
+            path: "/psd/".into(),
+            prefix: "demo".into(),
+            flatten: false,
+            layers: true,
+            include_hidden: false,
+            manifest: None,
+            component: Some("Root.xml".into()),
+            component_path: "/".into(),
+            nested: true,
+            text_padding: 0.25,
+        })
+        .unwrap();
+
+        use fgui_publish::{encode, xmlpkg};
+        let exclude = std::collections::HashSet::new();
+        let opts = xmlpkg::Options {
+            project: &root,
+            package: "Test",
+            layout: None,
+            atlas_page: None,
+            atlas_order: None,
+            atlas_png: None,
+            atlas_auto: true,
+            generate_raw: true,
+            constructs: None,
+            exclude: &exclude,
+        };
+        let built = xmlpkg::build(&opts).expect("PSD 工程发布构建");
+        let bytes = encode::encode_preserving(&built).expect("PSD 工程编码");
+        assert!(bytes.len() > 4);
+        assert_eq!(&bytes[..4], b"FGUI");
+    }
+
+    #[test]
     fn psd_duplicate_component_names_keep_text_targets() {
         let root = project("dup-groups");
         let psd = root.join("dup-groups.psd");

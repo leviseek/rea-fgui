@@ -3,6 +3,7 @@
 //! 这不是完整的 PSD→组件树（文本层、@Component/@State 语义、控制器页等仍需后续），
 //! 但能把设计稿稳定转成可登记的图片资产。
 
+use crate::psd_tree::write_nested_component;
 use crate::{import, register_entry, AssetKind, Error, ImportReport, ImportRequest};
 use image::{RgbaImage, ImageFormat};
 use psd::Psd;
@@ -27,11 +28,14 @@ pub struct PsdRequest {
     pub component: Option<String>,
     /// 组件在包内的目录，默认 `/`
     pub component_path: String,
+    /// 按 PSD 组生成嵌套子组件
+    pub nested: bool,
 }
 
 #[derive(Debug, Serialize)]
 pub struct PsdLayerReport {
     pub layer: String,
+    pub index: usize,
     pub id: String,
     pub file: String,
     pub x: i32,
@@ -176,7 +180,11 @@ pub fn import_psd(req: &PsdRequest) -> Result<PsdReport, Error> {
             let mut name = format!("{prefix}_{stem}");
             let mut n = 1;
             while used.contains(&name) {
-                name = format!("{prefix}_{stem}_{n}");
+                name = if let Some(base) = stem.strip_suffix(".png") {
+                    format!("{prefix}_{base}_{n}.png")
+                } else {
+                    format!("{prefix}_{stem}_{n}")
+                };
                 n += 1;
             }
             used.insert(name.clone());
@@ -185,6 +193,7 @@ pub fn import_psd(req: &PsdRequest) -> Result<PsdReport, Error> {
             let r = register(req, &path, &name, &file)?;
             report.layer_details.push(PsdLayerReport {
                 layer: layer.name().to_string(),
+                index: i,
                 id: r.id.clone(),
                 file: name,
                 x: l,
@@ -198,7 +207,11 @@ pub fn import_psd(req: &PsdRequest) -> Result<PsdReport, Error> {
     }
 
     if let Some(component) = &req.component {
-        write_component(req, &report, width, height, component)?;
+        if req.nested {
+            write_nested_component(req, &psd, &report, width, height, component)?;
+        } else {
+            write_component(req, &report, width, height, component)?;
+        }
     }
 
     if let Some(m) = &req.manifest {
@@ -321,6 +334,7 @@ mod tests {
             manifest: Some(root.join("manifest.json")),
             component: Some("Home.xml".into()),
             component_path: "/".into(),
+            nested: true,
         })
         .unwrap();
         assert_eq!(r.canvas, [320, 480]);
@@ -335,4 +349,34 @@ mod tests {
         assert!(comp.contains("<displayList>"));
         fgui_xml::parse(&comp).unwrap();
     }
+    #[test]
+    fn psd_nested_groups_generate_child_components() {
+        let psd = PathBuf::from("D:/ai-work/fgui-agent/example/art/psd/Home/Home.psd");
+        if !psd.is_file() {
+            eprintln!("SKIP: 缺少 PSD group 夹具");
+            return;
+        }
+        let root = project("groups");
+        import_psd(&PsdRequest {
+            project: root.clone(),
+            package: "Test".into(),
+            source: psd,
+            path: "/psd/".into(),
+            prefix: "home".into(),
+            flatten: true,
+            layers: true,
+            include_hidden: true,
+            manifest: None,
+            component: Some("Home.xml".into()),
+            component_path: "/".into(),
+            nested: true,
+        })
+        .unwrap();
+        let comp = std::fs::read_to_string(root.join("assets/Test/Home.xml")).unwrap();
+        assert!(comp.contains("<component "));
+        assert!(root.join("assets/Test/Item.xml").is_file());
+        let xml = std::fs::read_to_string(root.join("assets/Test/package.xml")).unwrap();
+        assert!(xml.matches("<component ").count() >= 2);
+    }
+
 }

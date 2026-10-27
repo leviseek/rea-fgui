@@ -104,6 +104,7 @@ fn run_psd(args: &[String]) {
     let mut manifest = None;
     let mut component = None;
     let mut component_path = "/".to_string();
+    let mut nested = false;
     let mut i = 0;
     while i < args.len() {
         let a = &args[i];
@@ -120,8 +121,9 @@ fn run_psd(args: &[String]) {
             "--manifest" => { i += 1; manifest = args.get(i).map(PathBuf::from); }
             "--component" => { i += 1; component = args.get(i).cloned(); }
             "--component-path" => { i += 1; component_path = args.get(i).cloned().unwrap_or(component_path); }
+            "--nested" => nested = true,
             "-h" | "--help" => {
-                eprintln!("用法：fgui-import psd --project <工程> --package <包> --file <psd> [--path /psd/] [--prefix x] [--no-flatten] [--layers] [--include-hidden] [--manifest out.json]");
+                eprintln!("用法：fgui-import psd --project <工程> --package <包> --file <psd> [--path /psd/] [--prefix x] [--no-flatten] [--layers] [--include-hidden] [--component Home.xml] [--nested] [--manifest out.json]");
                 std::process::exit(2);
             }
             other => {
@@ -143,6 +145,7 @@ fn run_psd(args: &[String]) {
         manifest,
         component,
         component_path,
+        nested,
     };
     match import_psd(&req) {
         Ok(r) => println!("{}", serde_json::to_string_pretty(&r).unwrap()),

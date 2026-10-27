@@ -7,6 +7,7 @@ use fgui_xml::{escape, parse};
 use std::collections::HashSet;
 
 pub mod psd;
+pub mod psd_tree;
 pub mod spine;
 pub use psd::{import_psd, PsdRequest, PsdReport};
 pub use spine::{import_spine, SpineRequest, SpineReport};

@@ -1,0 +1,320 @@
+//! PSD 组层级 → 嵌套 FGUI 组件。
+//!
+//! `psd` crate 不暴露 group 的 range 字段，这里通过 `get_group_sub_layers` 的切片
+//! 指针求出它在 layers 数组中的区间；同一 PSD 内安全。
+
+use crate::psd::{PsdLayerReport, PsdReport, PsdRequest};
+use crate::{register_entry, Error};
+use psd::Psd;
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
+
+#[derive(Debug)]
+struct GroupNode {
+    name: String,
+    start: usize,
+    end: usize,
+    children: Vec<usize>,
+    leaves: Vec<usize>,
+}
+
+fn safe_stem(raw: &str, index: usize) -> String {
+    let mut s = String::new();
+    for c in raw.chars() {
+        if c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.') {
+            s.push(c);
+        } else if c.is_whitespace() {
+            s.push('_');
+        }
+    }
+    let s = s.trim_matches(['_', '-', '.']).to_string();
+    if s.is_empty() {
+        format!("group_{index}")
+    } else {
+        s
+    }
+}
+
+fn group_nodes(psd: &Psd, leaf_count: usize) -> Vec<GroupNode> {
+    let base = psd.layers().as_ptr();
+    let mut nodes = Vec::new();
+    for id in psd.group_ids_in_order() {
+        let g = &psd.groups()[id];
+        let Some(sub) = psd.get_group_sub_layers(id) else {
+            continue;
+        };
+        let start = unsafe { sub.as_ptr().offset_from(base) as usize };
+        nodes.push(GroupNode {
+            name: g.name().to_string(),
+            start,
+            end: start + sub.len(),
+            children: Vec::new(),
+            leaves: Vec::new(),
+        });
+    }
+    // 父组 = 最小的严格包含组；相同范围不互挂，避免环。
+    let mut parents = vec![None; nodes.len()];
+    for i in 0..nodes.len() {
+        let mut best: Option<(usize, usize)> = None;
+        for j in 0..nodes.len() {
+            if i == j {
+                continue;
+            }
+            let n = &nodes[j];
+            let m = &nodes[i];
+            if n.start <= m.start && m.end <= n.end && (n.start != m.start || n.end != m.end) {
+                let len = n.end - n.start;
+                if best.map(|(_, l)| len < l).unwrap_or(true) {
+                    best = Some((j, len));
+                }
+            }
+        }
+        parents[i] = best.map(|(j, _)| j);
+    }
+    for i in 0..nodes.len() {
+        if let Some(p) = parents[i] {
+            nodes[p].children.push(i);
+        }
+    }
+    // 叶子挂最小的包含组；未覆盖的叶子由调用方挂根。
+    for idx in 0..leaf_count {
+        let mut best: Option<(usize, usize)> = None;
+        for (i, n) in nodes.iter().enumerate() {
+            if n.start <= idx && idx < n.end {
+                let len = n.end - n.start;
+                if best.map(|(_, l)| len < l).unwrap_or(true) {
+                    best = Some((i, len));
+                }
+            }
+        }
+        if let Some((i, _)) = best {
+            nodes[i].leaves.push(idx);
+        }
+    }
+    nodes
+}
+
+fn union(a: [i32; 4], b: [i32; 4]) -> [i32; 4] {
+    [
+        a[0].min(b[0]),
+        a[1].min(b[1]),
+        a[2].max(b[2]),
+        a[3].max(b[3]),
+    ]
+}
+
+fn node_bbox(
+    i: usize,
+    nodes: &[GroupNode],
+    leaves: &HashMap<usize, [i32; 4]>,
+    memo: &mut Vec<Option<[i32; 4]>>,
+) -> Option<[i32; 4]> {
+    if let Some(v) = memo[i] {
+        return Some(v);
+    }
+    let mut out: Option<[i32; 4]> = None;
+    for &l in &nodes[i].leaves {
+        if let Some(&r) = leaves.get(&l) {
+            out = Some(out.map(|a| union(a, r)).unwrap_or(r));
+        }
+    }
+    for &c in &nodes[i].children {
+        if let Some(r) = node_bbox(c, nodes, leaves, memo) {
+            out = Some(out.map(|a| union(a, r)).unwrap_or(r));
+        }
+    }
+    memo[i] = out;
+    out
+}
+
+struct Rendered {
+    id: String,
+    file: String,
+    width: i32,
+    height: i32,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_group(
+    i: usize,
+    req: &PsdRequest,
+    nodes: &[GroupNode],
+    leaves: &HashMap<usize, [i32; 4]>,
+    leaf_report: &HashMap<usize, &PsdLayerReport>,
+    bboxes: &[Option<[i32; 4]>],
+    pkg_dir: &Path,
+    path: &str,
+    cpath: &str,
+    root: bool,
+    root_name: &str,
+    names: &mut HashSet<String>,
+) -> Result<Option<Rendered>, Error> {
+    let Some(bb) = bboxes[i] else {
+        return Ok(None);
+    };
+    let (x0, y0, x1, y1) = (bb[0], bb[1], bb[2], bb[3]);
+    let width = (x1 - x0).max(1);
+    let height = (y1 - y0).max(1);
+    let mut elems: Vec<(usize, String)> = Vec::new();
+
+    for &l in &nodes[i].leaves {
+        if let (Some(r), Some(b)) = (leaf_report.get(&l), leaves.get(&l)) {
+            let file_name = format!("{}{}{}", req.package, path, r.file);
+            elems.push((
+                l,
+                format!(
+                    "    <image id=\"n{}\" name=\"{}\" src=\"{}\" fileName=\"{}\" xy=\"{},{}\" size=\"{},{}\"/>",
+                    l,
+                    fgui_xml::escape(r.file.trim_end_matches(".png")),
+                    r.id,
+                    fgui_xml::escape(&file_name),
+                    b[0] - x0,
+                    b[1] - y0,
+                    r.width,
+                    r.height
+                ),
+            ));
+        }
+    }
+
+    for &c in &nodes[i].children {
+        if let Some(child) = render_group(
+            c,
+            req,
+            nodes,
+            leaves,
+            leaf_report,
+            bboxes,
+            pkg_dir,
+            path,
+            cpath,
+            false,
+            root_name,
+            names,
+        )? {
+            let file_name = format!("{}{}{}", req.package, cpath, child.file);
+            let cb = bboxes[c].unwrap();
+            elems.push((
+                cb[0].max(0) as usize,
+                format!(
+                    "    <component id=\"c{}_{}\" name=\"{}\" src=\"{}\" fileName=\"{}\" xy=\"{},{}\" size=\"{},{}\"/>",
+                    c,
+                    child.id,
+                    fgui_xml::escape(&nodes[c].name),
+                    child.id,
+                    fgui_xml::escape(&file_name),
+                    cb[0] - x0,
+                    cb[1] - y0,
+                    child.width,
+                    child.height
+                ),
+            ));
+        }
+    }
+    elems.sort_by_key(|(idx, _)| *idx);
+    let mut body = String::new();
+    body.push_str(&format!("<component size=\"{width},{height}\">\n  <displayList>\n"));
+    for (_, e) in elems {
+        body.push_str(&e);
+        body.push('\n');
+    }
+    body.push_str("  </displayList>\n</component>\n");
+
+    let name = if root {
+        let mut n = root_name.to_string();
+        if !n.to_ascii_lowercase().ends_with(".xml") {
+            n.push_str(".xml");
+        }
+        n
+    } else {
+        let base = safe_stem(&nodes[i].name, i);
+        let mut n = format!("{base}.xml");
+        let mut k = 1;
+        while names.contains(&n) {
+            n = format!("{base}_{k}.xml");
+            k += 1;
+        }
+        n
+    };
+    names.insert(name.clone());
+    let target = pkg_dir.join(cpath.trim_start_matches('/')).join(&name);
+    if target.exists() {
+        return Err(Error::Conflict(format!("组件已存在：{}", target.display())));
+    }
+    if let Some(parent) = target.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::write(&target, body)?;
+    let id = register_entry(pkg_dir, "component", &name, cpath, false, &[])?;
+    Ok(Some(Rendered {
+        id,
+        file: name,
+        width,
+        height,
+    }))
+}
+
+pub fn write_nested_component(
+    req: &PsdRequest,
+    psd: &Psd,
+    report: &PsdReport,
+    width: i32,
+    height: i32,
+    component: &str,
+) -> Result<(), Error> {
+    let mut nodes = group_nodes(psd, psd.layers().len());
+    let mut leaves: HashMap<usize, [i32; 4]> = HashMap::new();
+    let mut report_by_index: HashMap<usize, &PsdLayerReport> = HashMap::new();
+    for l in &report.layer_details {
+        leaves.insert(l.index, [l.x, l.y, l.x + l.width, l.y + l.height]);
+        report_by_index.insert(l.index, l);
+    }
+    let group_count = nodes.len();
+    nodes.push(GroupNode {
+        name: "__root".into(),
+        start: 0,
+        end: psd.layers().len(),
+        children: Vec::new(),
+        leaves: Vec::new(),
+    });
+    let root = nodes.len() - 1;
+    // 没有父组的组挂根；没有组覆盖的叶子也挂根。
+    for i in 0..group_count {
+        let n = &nodes[i];
+        let has_parent = nodes[..group_count].iter().any(|p| {
+            p.start <= n.start && n.end <= p.end && (p.start != n.start || p.end != n.end)
+        });
+        if !has_parent {
+            nodes[root].children.push(i);
+        }
+    }
+    for idx in 0..psd.layers().len() {
+        if leaves.contains_key(&idx) && !nodes.iter().any(|n| n.leaves.contains(&idx)) {
+            nodes[root].leaves.push(idx);
+        }
+    }
+    let mut memo = vec![None; nodes.len()];
+    let mut bboxes: Vec<Option<[i32; 4]>> = (0..nodes.len())
+        .map(|i| node_bbox(i, &nodes, &leaves, &mut memo))
+        .collect();
+    bboxes[root] = Some([0, 0, width.max(1), height.max(1)]);
+    let pkg_dir = req.project.join("assets").join(&req.package);
+    let path = crate::normalize_path(&req.path)?;
+    let cpath = crate::normalize_path(&req.component_path)?;
+    let mut names = HashSet::new();
+    render_group(
+        root,
+        req,
+        &nodes,
+        &leaves,
+        &report_by_index,
+        &bboxes,
+        &pkg_dir,
+        &path,
+        &cpath,
+        true,
+        component,
+        &mut names,
+    )?;
+    Ok(())
+}

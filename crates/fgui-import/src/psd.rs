@@ -221,20 +221,30 @@ fn import_psd_inner(req: &PsdRequest) -> Result<PsdReport, Error> {
         eprintln!("PSD text sidecar skipped: {e}");
         Vec::new()
     });
-    let mut layer_indices: std::collections::HashMap<String, std::collections::VecDeque<usize>> =
+    let mut layer_indices: std::collections::HashMap<String, Vec<(usize, i32, i32)>> =
         std::collections::HashMap::new();
     for (i, layer) in psd.layers().iter().enumerate() {
         layer_indices
             .entry(layer.name().to_string())
             .or_default()
-            .push_back(i);
+            .push((i, layer.layer_left(), layer.layer_top()));
     }
     let mut text_raw_names: HashSet<String> = HashSet::new();
     for t in &mut report.texts {
         text_raw_names.insert(t.layer.clone());
-        t.index = layer_indices
-            .get_mut(&t.layer)
-            .and_then(|q| q.pop_front());
+        t.index = layer_indices.get_mut(&t.layer).and_then(|q| {
+            // 同名图层优先按 xy 匹配，避免上下层 index 对调；匹配不到再取队列头。
+            let pos = q.iter().position(|(_, x, y)| {
+                (*x - t.x).abs() <= 1 && (*y - t.y).abs() <= 1
+            });
+            if let Some(pos) = pos {
+                Some(q.remove(pos).0)
+            } else if !q.is_empty() {
+                Some(q.remove(0).0)
+            } else {
+                None
+            }
+        });
         let meta = parse_layer_name(&t.layer)?;
         if meta.nine_grid.is_some() {
             return Err(Error::Invalid(format!(
@@ -995,6 +1005,43 @@ mod tests {
         };
         let bytes = ag_psd::write_psd(&psd, &WriteOptions::default());
         std::fs::write(path, bytes).unwrap();
+    }
+
+    #[test]
+    fn psd_duplicate_text_names_match_by_position() {
+        let root = project("dup-text");
+        let psd = root.join("dup-text.psd");
+        write_tree_psd(
+            &psd,
+            vec![
+                tree_text("txt_dup", "LOW", 0.0, 0.0, 40.0, 20.0, 20.0),
+                tree_image("img_mid", 0.0, 0.0, 100.0, 100.0),
+                tree_text("txt_dup", "HIGH", 50.0, 0.0, 40.0, 20.0, 20.0),
+            ],
+            100.0,
+            100.0,
+        );
+        import_psd(&PsdRequest {
+            project: root.clone(),
+            package: "Test".into(),
+            source: psd,
+            path: "/psd/".into(),
+            prefix: "demo".into(),
+            flatten: false,
+            layers: true,
+            include_hidden: true,
+            manifest: None,
+            component: Some("Home.xml".into()),
+            component_path: "/".into(),
+            nested: false,
+            text_padding: 0.25,
+        })
+        .unwrap();
+        let home = std::fs::read_to_string(root.join("assets/Test/Home.xml")).unwrap();
+        let low = home.find("text=\"LOW\"").expect("LOW text");
+        let mid = home.find("demo_img_mid").expect("mid image");
+        let high = home.find("text=\"HIGH\"").expect("HIGH text");
+        assert!(low < mid && mid < high, "同名文本 z-order 错：{home}");
     }
 
     #[test]

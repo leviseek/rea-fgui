@@ -730,6 +730,157 @@ mod tests {
         std::fs::write(path, bytes).unwrap();
     }
 
+    fn tree_image(name: &str, x: f64, y: f64, w: f64, h: f64) -> ag_psd::psd::Layer {
+        use ag_psd::psd::{Layer, PixelData};
+        let mut data = vec![0u8; (w as usize) * (h as usize) * 4];
+        for px in data.chunks_exact_mut(4) {
+            px.copy_from_slice(&[80, 90, 120, 255]);
+        }
+        let mut layer = Layer::default();
+        layer.additional_info.name = Some(name.into());
+        layer.left = Some(x);
+        layer.top = Some(y);
+        layer.right = Some(x + w);
+        layer.bottom = Some(y + h);
+        layer.image_data = Some(PixelData {
+            width: w as u32,
+            height: h as u32,
+            data,
+        });
+        layer
+    }
+
+    fn tree_group(name: &str, children: Vec<ag_psd::psd::Layer>) -> ag_psd::psd::Layer {
+        let mut layer = ag_psd::psd::Layer::default();
+        layer.additional_info.name = Some(name.into());
+        layer.children = Some(children);
+        layer.opened = Some(true);
+        layer
+    }
+
+    fn write_tree_psd(path: &Path, children: Vec<ag_psd::psd::Layer>, w: f64, h: f64) {
+        use ag_psd::psd::{ColorMode, Psd, WriteOptions};
+        let psd = Psd {
+            width: w,
+            height: h,
+            color_mode: Some(ColorMode::Rgb),
+            bits_per_channel: Some(8.0),
+            children: Some(children),
+            ..Default::default()
+        };
+        let bytes = ag_psd::write_psd(&psd, &WriteOptions::default());
+        std::fs::write(path, bytes).unwrap();
+    }
+
+    #[test]
+    fn psd_same_range_groups_nest_by_psd_order() {
+        let root = project("same-range");
+        let psd = root.join("same-range.psd");
+        write_tree_psd(
+            &psd,
+            vec![tree_group(
+                "@Page(Test)",
+                vec![
+                    tree_group(
+                        "@State(view)",
+                        vec![tree_group(
+                            "@Case(only)",
+                            vec![tree_image("img_bg", 0.0, 0.0, 200.0, 200.0)],
+                        )],
+                    ),
+                    tree_group(
+                        "@List(Items)",
+                        vec![tree_group(
+                            "@Item(Row)",
+                            vec![tree_image("img_row", 0.0, 0.0, 100.0, 50.0)],
+                        )],
+                    ),
+                ],
+            )],
+            200.0,
+            200.0,
+        );
+        import_psd(&PsdRequest {
+            project: root.clone(),
+            package: "Test".into(),
+            source: psd,
+            path: "/psd/".into(),
+            prefix: "demo".into(),
+            flatten: false,
+            layers: true,
+            include_hidden: true,
+            manifest: None,
+            component: Some("Root.xml".into()),
+            component_path: "/".into(),
+            nested: true,
+        })
+        .unwrap();
+
+        let dir = root.join("assets/Test");
+        let view = std::fs::read_to_string(dir.join("TestView.xml")).unwrap();
+        assert!(view.contains("viewState.xml"), "{view}");
+        assert!(view.contains("ItemsCom.xml"), "{view}");
+        assert!(!view.contains("RowCom.xml"), "@Item 不应越级到 @Page：{view}");
+        assert!(!dir.join("Caseonly.xml").exists(), "@Case 不应退化成普通组件");
+
+        let state = std::fs::read_to_string(dir.join("viewState.xml")).unwrap();
+        assert!(state.contains("<controller name=\"view\" pages=\"0,only\""), "{state}");
+        assert!(state.contains("<gearDisplay controller=\"view\" pages=\"0\"/>"), "{state}");
+
+        let list = std::fs::read_to_string(dir.join("ItemsCom.xml")).unwrap();
+        assert!(list.contains("<list "), "{list}");
+        assert!(list.contains("defaultItem=\"ui://"), "{list}");
+        assert!(list.contains("RowCom.xml"), "{list}");
+        assert!(dir.join("RowCom.xml").is_file());
+    }
+
+    #[test]
+    fn psd_empty_sibling_cases_stay_siblings() {
+        let root = project("empty-cases");
+        let psd = root.join("empty-cases.psd");
+        write_tree_psd(
+            &psd,
+            vec![tree_group(
+                "@Page(Test)",
+                vec![tree_group(
+                    "@State(view)",
+                    vec![
+                        tree_group(
+                            "@Case(one)",
+                            vec![tree_image("img_one", 0.0, 0.0, 100.0, 100.0)],
+                        ),
+                        tree_group("@Case(two)", Vec::new()),
+                        tree_group("@Case(three)", Vec::new()),
+                    ],
+                )],
+            )],
+            100.0,
+            100.0,
+        );
+        import_psd(&PsdRequest {
+            project: root.clone(),
+            package: "Test".into(),
+            source: psd,
+            path: "/psd/".into(),
+            prefix: "demo".into(),
+            flatten: false,
+            layers: true,
+            include_hidden: true,
+            manifest: None,
+            component: Some("Root.xml".into()),
+            component_path: "/".into(),
+            nested: true,
+        })
+        .unwrap();
+        let dir = root.join("assets/Test");
+        let state = std::fs::read_to_string(dir.join("viewState.xml")).unwrap();
+        assert!(state.contains("one"), "{state}");
+        assert!(state.contains("two"), "{state}");
+        assert!(state.contains("three"), "{state}");
+        assert!(!dir.join("Casetwo.xml").exists(), "空 @Case 不应变成普通组件");
+        assert!(!dir.join("Casethree.xml").exists(), "空 @Case 不应变成普通组件");
+    }
+
     #[test]
     fn psd_layer_annotations_register_nine_grid_and_gear_color() {
         let root = project("annotations");

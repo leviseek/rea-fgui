@@ -94,6 +94,9 @@ cargo run -p fgui-import -- psd   --project D:/p --package Basic --file D:/art/h
   `customExtention="<id>"`，不是 `extention`。`fgui_validate` 会把未知
   `extention` 报为 `unknown_extension`，防止手写或旧流程硬造类型
 - 非 ASCII 组名会生成 `group_<n>.xml` 这类安全文件名
+- 同范围的嵌套组按 PSD 组记录顺序取**后出现**的为父组：`@State > @Case`、
+  `@List > @Item` 在「只有一个子组」时不会挂反；空组（如空 `@Case`）
+  不会因区间落点相同而互相嵌套
 - 文本图层：用 `ag-psd` sidecar 读取内容/字号/颜色/对齐/粗体/斜体，生成 `<text>`；
   按 PSD 组路径注入对应子组件（坐标换算为组件局部坐标）；`@State/@Case`
   归入状态组件，`@List/@Item` 归入列表/模板项；`@Case` 内的文本会同步挂

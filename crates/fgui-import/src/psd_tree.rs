@@ -62,6 +62,18 @@ fn group_component_name(name: &str, index: usize) -> Option<String> {
     None
 }
 
+fn group_tag(name: &str) -> Option<&str> {
+    let rest = name.strip_prefix('@')?;
+    Some(rest.split_once('(').map(|(tag, _)| tag).unwrap_or(rest))
+}
+
+fn same_group_tag(a: &str, b: &str) -> bool {
+    match (group_tag(a), group_tag(b)) {
+        (Some(a), Some(b)) => a == b,
+        _ => false,
+    }
+}
+
 fn group_nodes(psd: &Psd, leaf_count: usize) -> Vec<GroupNode> {
     let base = psd.layers().as_ptr();
     let mut nodes = Vec::new();
@@ -79,30 +91,40 @@ fn group_nodes(psd: &Psd, leaf_count: usize) -> Vec<GroupNode> {
             leaves: Vec::new(),
         });
     }
-    // 父组 = 最小的严格包含组；相同范围不互挂，避免环。
+    // 父组：同范围时取 group_ids_in_order 中**后出现**的组（PSD 图层自底向上，子先父后）；
+    // 这样 @State > @Case > @Dialog 与 @List > @Item 的单子组嵌套都能成立。
+    // 非相同范围时仍取最小的严格包含组。
     let mut parents = vec![None; nodes.len()];
     for i in 0..nodes.len() {
-        let mut best: Option<(usize, usize)> = None;
+        let mut same_range: Option<(usize, usize)> = None;
+        let mut strict: Option<(usize, usize)> = None;
         for j in 0..nodes.len() {
             if i == j {
                 continue;
             }
             let n = &nodes[j];
             let m = &nodes[i];
-            if n.start <= m.start && m.end <= n.end && (n.start != m.start || n.end != m.end) {
-                let len = n.end - n.start;
-                if best.map(|(_, l)| len < l).unwrap_or(true) {
-                    best = Some((j, len));
+            if n.start == m.start && n.end == m.end {
+                // 同范围链：取最近的后继组当直接父组，再逐层向上。
+                // 空组（range 长度 0）可能是同级的空 @Case，不能按顺序互挂。
+                if n.end > n.start && j > i && same_range.is_none() {
+                    same_range = Some((j, 0));
                 }
-            } else if n.start == m.start && n.end == m.end
-                && n.name.starts_with("@Case(")
-                && !m.name.starts_with("@Case(")
-            {
-                // psd crate 不暴露父组；同范围的 @Case 优先当父（@Dialog/@List 常与 Case 同 range）
-                best = Some((j, 0));
+                continue;
+            }
+            if n.start <= m.start && m.end <= n.end {
+                // 空组的 range 是一个点，会同时落在同级非空组的区间内；
+                // 同标签（如 @Case 内套 @Case）不是合法父子关系，跳过。
+                if m.start == m.end && same_group_tag(&n.name, &m.name) {
+                    continue;
+                }
+                let len = n.end - n.start;
+                if strict.map(|(_, l)| len < l).unwrap_or(true) {
+                    strict = Some((j, len));
+                }
             }
         }
-        parents[i] = best.map(|(j, _)| j);
+        parents[i] = same_range.or(strict).map(|(j, _)| j);
     }
     for i in 0..nodes.len() {
         if let Some(p) = parents[i] {
@@ -837,15 +859,17 @@ pub fn write_nested_component(
     });
     let root = nodes.len() - 1;
     // 没有父组的组挂根；没有组覆盖的叶子也挂根。
+    // 父组关系已含「同范围 → 后出现当父」的链，不能再用严格包含重算。
+    let mut root_children = Vec::new();
     for i in 0..group_count {
-        let n = &nodes[i];
-        let has_parent = nodes[..group_count].iter().any(|p| {
-            p.start <= n.start && n.end <= p.end && (p.start != n.start || p.end != n.end)
-        });
+        let has_parent = nodes[..group_count]
+            .iter()
+            .any(|p| p.children.contains(&i));
         if !has_parent {
-            nodes[root].children.push(i);
+            root_children.push(i);
         }
     }
+    nodes[root].children = root_children;
     for idx in 0..psd.layers().len() {
         if leaves.contains_key(&idx) && !nodes.iter().any(|n| n.leaves.contains(&idx)) {
             nodes[root].leaves.push(idx);

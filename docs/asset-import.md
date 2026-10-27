@@ -69,7 +69,7 @@ cargo run -p fgui-import -- psd   --project D:/p --package Basic --file D:/art/h
   - `@State(X)` → `XState.xml`
 - 这些目前只是命名/子组件边界，不自动设置 FGUI 扩展类型
 - 非 ASCII 组名会生成 `group_<n>.xml` 这类安全文件名
-- 文本图层：用 `ag-psd` sidecar 读取内容/字号/颜色/对齐，生成 `<text>`；
+- 文本图层：用 `ag-psd` sidecar 读取内容/字号/颜色/对齐/粗体/斜体，生成 `<text>`；
   按 PSD 组路径注入对应子组件（坐标换算为组件局部坐标）；`@State/@Case`
   归入状态组件，`@List/@Item` 归入列表/模板项；`@Case` 内的文本会同步挂
   `<gearDisplay>`，找不到目标组件时回退根组件

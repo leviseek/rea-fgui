@@ -19,6 +19,8 @@ pub struct PsdTextReport {
     pub width: i32,
     pub height: i32,
     pub align: String,
+    pub bold: bool,
+    pub italic: bool,
     pub group_path: Vec<String>,
 }
 
@@ -69,6 +71,8 @@ fn walk(layer: &Layer, include_hidden: bool, path: &mut Vec<String>, out: &mut V
                 width: w,
                 height: h,
                 align,
+                bold: style.and_then(|s| s.faux_bold).unwrap_or(false),
+                italic: style.and_then(|s| s.faux_italic).unwrap_or(false),
                 group_path: path.clone(),
             });
         }
@@ -119,8 +123,15 @@ pub fn text_element(t: &PsdTextReport, id: &str) -> String {
     } else {
         format!(" align=\"{}\"", fgui_xml::escape(&t.align))
     };
+    let mut style = String::new();
+    if t.bold {
+        style.push_str(" bold=\"true\"");
+    }
+    if t.italic {
+        style.push_str(" italic=\"true\"");
+    }
     format!(
-        "    <text id=\"{}\" name=\"{}\" xy=\"{},{}\" size=\"{},{}\" fontSize=\"{}\" color=\"{}\" autoSize=\"{}\"{} text=\"{}\"/>",
+        "    <text id=\"{}\" name=\"{}\" xy=\"{},{}\" size=\"{},{}\" fontSize=\"{}\" color=\"{}\" autoSize=\"{}\"{}{} text=\"{}\"/>",
         id,
         fgui_xml::escape(&t.layer),
         t.x,
@@ -131,6 +142,7 @@ pub fn text_element(t: &PsdTextReport, id: &str) -> String {
         t.color,
         auto,
         align,
+        style,
         fgui_xml::escape(&t.content)
     )
 }
@@ -153,6 +165,8 @@ pub fn text_element_at(
         width: t.width,
         height: t.height,
         align: t.align.clone(),
+        bold: t.bold,
+        italic: t.italic,
         group_path: t.group_path.clone(),
     };
     if gears.is_empty() {

@@ -174,6 +174,51 @@ async fn set_props(Json(body): Json<SetBody>) -> Response {
 }
 
 #[derive(Debug, Deserialize)]
+struct CommandsBody {
+    project: String,
+    #[serde(default)]
+    commands: Vec<fgui_model::Command>,
+    #[serde(default)]
+    dry_run: bool,
+}
+
+/// 命令层：批量应用 + 返回逆命令（整批失败会回滚）。
+async fn apply_commands(Json(body): Json<CommandsBody>) -> Response {
+    let p = match project(&body.project) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    match p.apply_commands(&body.commands, body.dry_run) {
+        Ok(report) => match serde_json::to_value(&report) {
+            Ok(v) => Json(v).into_response(),
+            Err(e) => fail(e.to_string()),
+        },
+        Err(e) => fail(e.to_string()),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct UndoBody {
+    project: String,
+}
+
+/// 撤销最近一次编辑（返回的 inverse 就是重做命令）。
+async fn undo(Json(body): Json<UndoBody>) -> Response {
+    let p = match project(&body.project) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    match p.undo_last() {
+        Ok(Some(report)) => match serde_json::to_value(&report) {
+            Ok(v) => Json(serde_json::json!({ "undone": true, "report": v })).into_response(),
+            Err(e) => fail(e.to_string()),
+        },
+        Ok(None) => Json(serde_json::json!({ "undone": false, "report": null })).into_response(),
+        Err(e) => fail(e.to_string()),
+    }
+}
+
+#[derive(Debug, Deserialize)]
 struct StructBody {
     project: String,
     ops: Vec<StructOp>,
@@ -222,7 +267,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/api/validate", get(validate))
         .route("/api/asset", get(asset))
         .route("/api/set", post(set_props))
-        .route("/api/struct", post(struct_edit));
+        .route("/api/struct", post(struct_edit))
+        .route("/api/commands", post(apply_commands))
+        .route("/api/undo", post(undo));
 
     let mut app = api.layer(CorsLayer::permissive());
     if let Some(dir) = static_dir {

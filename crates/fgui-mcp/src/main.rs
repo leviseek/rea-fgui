@@ -122,6 +122,7 @@ impl From<StructOpArg> for StructOp {
             name: a.name,
             attrs: a.attrs,
             new_id: a.new_id,
+            raw: None,
         }
     }
 }

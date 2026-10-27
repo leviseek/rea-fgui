@@ -68,6 +68,13 @@ function walkFiles(dir, acc = []) {
   return acc
 }
 
+function httpFingerprint() {
+  const p = resolve('target/release/fgui-http.exe')
+  if (!existsSync(p)) return null
+  const bytes = readFileSync(p)
+  return { hash: createHash('sha256').update(bytes).digest('hex').slice(0, 16), bytes: bytes.length }
+}
+
 function distFingerprint() {
   const dir = resolve('apps/viewer/dist')
   if (!existsSync(dir)) return null
@@ -106,10 +113,12 @@ const readKeys = (p) =>
 // ---------- 1. 构建指纹 ----------
 
 const dist = distFingerprint()
+const http = httpFingerprint()
 const head = git(['rev-parse', 'HEAD'])
 const headShort = head ? head.slice(0, 8) : '(no git)'
 console.log(`[gate] root=${ROOT}`)
 console.log(`[gate] HEAD ${headShort} · dist ${dist ? `${dist.hash} (${dist.files} files, ${dist.bytes} B)` : '缺失'}\n`)
+console.log(`[gate] 服务端 fgui-http ${http ? `${http.hash} (${http.bytes} B)` : '缺失'}`)
 
 if (!dist) {
   fail('apps/viewer/dist 不存在：先 `cd apps/viewer && pnpm build`')
@@ -152,6 +161,9 @@ for (const s of SETS) {
   if (dist && r.fingerprint?.dist?.hash !== dist.hash) {
     msgs.push(`dist 指纹 ${r.fingerprint?.dist?.hash} ≠ 当前 ${dist.hash}（需要重抓重算）`)
   }
+  if (r.fingerprint?.http?.hash !== http?.hash) {
+    msgs.push(`服务端二进制 ${r.fingerprint?.http?.hash} ≠ 当前 ${http?.hash}（需要重抓重算）`)
+  }
   const expected = readKeys(keysPath)
   const got = rows.map((x) => x.key)
   if (expected.length === got.length && expected.some((k, i) => k !== got[i])) {
@@ -176,21 +188,6 @@ for (const s of SETS) {
     )
   }
 
-  // 盖章之后有没有动过渲染/模型链路：动了就必须重新盖章，即便 dist 恰好没变。
-  const fpRev = r.fingerprint?.git?.rev
-  if (head && fpRev && fpRev !== head) {
-    const changed = git([
-      'log',
-      '--oneline',
-      `${fpRev}..HEAD`,
-      '--',
-      'crates/fgui-model',
-      'crates/fgui-http',
-      'apps/viewer/src',
-      'apps/viewer/public',
-    ])
-    if (changed) fail(`${label}: 盖章后渲染/模型源码有新提交，需重抓：\n${changed}`)
-  }
   if (ALL_DIFF || s.name === '291') diffsToRun.push({ s, rows, dir })
 }
 

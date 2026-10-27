@@ -339,6 +339,13 @@ pub fn write_raw(doc: &Document) -> String {
     out
 }
 
+/// 原样写回单个元素（供结构编辑的撤销日志保存被删元素）。
+pub fn write_raw_element(e: &Element) -> String {
+    let mut out = String::new();
+    write_raw_elem(e, &mut out);
+    out
+}
+
 fn write_raw_elem(e: &Element, out: &mut String) {
     out.push('<');
     out.push_str(&e.name);

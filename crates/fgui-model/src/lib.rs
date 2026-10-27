@@ -12,8 +12,14 @@ use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::path::{Path, PathBuf};
 
+pub mod commands;
+pub mod journal;
+mod lock;
 pub mod structedit;
-pub use structedit::{next_element_id, ProjectLock, StructOp, StructReport};
+
+pub use commands::{Command, CommandReport};
+pub use lock::ProjectLock;
+pub use structedit::{next_element_id, StructOp, StructReport};
 
 pub type Result<T> = std::result::Result<T, Error>;
 
@@ -196,6 +202,8 @@ impl Package {
 pub struct Project {
     pub root: PathBuf,
     pub packages: Vec<Package>,
+    /// 编辑日志目录；None = 默认（`REA_JOURNAL_DIR` / `%USERPROFILE%/.rea/journal`）
+    pub journal_dir: Option<PathBuf>,
     by_dir: HashMap<String, usize>,
     by_id: HashMap<String, usize>,
 }
@@ -350,7 +358,13 @@ impl Project {
             .enumerate()
             .map(|(i, p)| (p.info.id.clone(), i))
             .collect();
-        Ok(Project { root, packages, by_dir, by_id })
+        Ok(Project { root, packages, journal_dir: None, by_dir, by_id })
+    }
+
+    /// 指定编辑日志目录（测试与多工程隔离用）；不调用则走默认目录。
+    pub fn with_journal_dir(mut self, dir: impl Into<PathBuf>) -> Self {
+        self.journal_dir = Some(dir.into());
+        self
     }
 
     pub fn package(&self, key: &str) -> Result<&Package> {
@@ -941,7 +955,7 @@ fn find_mut<'a>(e: &'a mut Element, key: &str) -> Option<&'a mut Element> {
 // 编辑（事务）
 // ---------------------------------------------------------------------------
 
-#[derive(Debug, Clone, serde::Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct SetOp {
     pub package: String,
     pub component: String,
@@ -972,11 +986,25 @@ pub struct ApplyReport {
     pub written: bool,
     /// 写入后校验新增了 error，已整批回滚
     pub rolled_back: bool,
+    /// 逆操作（按撤销顺序排列；dry_run 时是预演值）
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub inverse: Vec<SetOp>,
 }
 
 impl Project {
     /// 事务化修改：全部成功且校验无 error 才落盘。
     pub fn apply(&self, ops: &[SetOp], dry_run: bool) -> Result<ApplyReport> {
+        // 锁必须在校验/读取之前拿到：否则两个写者会各自读到旧状态。
+        let _lock = if dry_run {
+            None
+        } else {
+            Some(ProjectLock::acquire(&self.root)?)
+        };
+        self.apply_locked(ops, dry_run)
+    }
+
+    /// 调用方必须已持有写锁（或 dry_run）。
+    pub(crate) fn apply_locked(&self, ops: &[SetOp], dry_run: bool) -> Result<ApplyReport> {
         // 按文件分组，保证同一文件只读一次、写一次
         let mut groups: BTreeMap<(String, String), Vec<&SetOp>> = BTreeMap::new();
         for op in ops {
@@ -992,6 +1020,7 @@ impl Project {
             .filter(|i| i.level == "error")
             .count();
         let mut changes = Vec::new();
+        let mut inverse_ops: Vec<SetOp> = Vec::new();
         // (路径, 原文本, 新文本, 组件名)
         let mut pending: Vec<(PathBuf, String, String, String)> = Vec::new();
 
@@ -1008,9 +1037,23 @@ impl Project {
                 } else {
                     op.element.clone()
                 };
+                // 先按原值构造逆命令，再做修改；同一个属性被改两次时逆命令也按反序回放。
+                let mut inv = SetOp {
+                    package: op.package.clone(),
+                    component: op.component.clone(),
+                    element: op.element.clone(),
+                    attrs: BTreeMap::new(),
+                    remove: Vec::new(),
+                };
                 let elem = comp.element_mut(&op.element)?;
                 for (k, v) in &op.attrs {
                     let from = elem.attr(k).map(|s| s.to_string());
+                    match &from {
+                        Some(old) => {
+                            inv.attrs.insert(k.clone(), old.clone());
+                        }
+                        None => inv.remove.push(k.clone()),
+                    }
                     elem.set_attr(k, v);
                     changes.push(Change {
                         kind: "set_attr".into(),
@@ -1024,6 +1067,12 @@ impl Project {
                 }
                 for k in &op.remove {
                     let from = elem.attr(k).map(|s| s.to_string());
+                    match &from {
+                        Some(old) => {
+                            inv.attrs.insert(k.clone(), old.clone());
+                        }
+                        None => inv.remove.push(k.clone()),
+                    }
                     elem.remove_attr(k);
                     changes.push(Change {
                         kind: "set_attr".into(),
@@ -1035,6 +1084,7 @@ impl Project {
                         to: None,
                     });
                 }
+                inverse_ops.push(inv);
             }
             // 组件内校验
             let ids = duplicate_ids(&comp.doc.root);
@@ -1070,6 +1120,7 @@ impl Project {
         }
         let _ = has_error(&issues);
 
+        inverse_ops.reverse();
         Ok(ApplyReport {
             dry_run,
             changed_files: pending.len(),
@@ -1077,6 +1128,7 @@ impl Project {
             issues,
             written: !dry_run && !rolled_back,
             rolled_back,
+            inverse: inverse_ops,
         })
     }
 }

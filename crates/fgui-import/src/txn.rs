@@ -109,6 +109,9 @@ pub(crate) fn import_guarded<T>(
     package_dir: &Path,
     run: impl FnOnce() -> Result<T, Error>,
 ) -> Result<T, Error> {
+    // 与属性/结构编辑共用同一把工程锁：导入也是「读-改-写」。
+    let _lock = fgui_model::ProjectLock::acquire(project_root)
+        .map_err(|e| Error::Invalid(e.to_string()))?;
     let txn = PackageTxn::begin(package_dir)?;
     let before = issue_keys(project_root)?;
     match run() {

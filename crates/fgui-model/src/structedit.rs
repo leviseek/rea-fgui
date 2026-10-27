@@ -5,13 +5,14 @@
 //! - 插入的元素按同级缩进与该文件的行尾风格生成，未触碰的字节保持不变；
 //! - 与属性编辑同样走"事务 + 校验 + 回滚"。
 
+use crate::lock::ProjectLock;
 use crate::{Change, Component, Error, Issue, Project, Result};
 use fgui_xml::{Attr, Element, Node};
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 /// 一条结构操作。
-#[derive(Debug, Clone, Default, serde::Deserialize)]
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
 pub struct StructOp {
     /// add | remove | move | clone
     pub op: String,
@@ -33,6 +34,9 @@ pub struct StructOp {
     /// 显式指定新元素 id（默认自动分配）
     #[serde(default)]
     pub new_id: Option<String>,
+    /// restore 用的元素原文（撤销删除时由引擎回填）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub raw: Option<String>,
 }
 
 #[derive(Debug, serde::Serialize)]
@@ -45,65 +49,9 @@ pub struct StructReport {
     pub rolled_back: bool,
     /// 新建元素的实际 id
     pub created_ids: Vec<String>,
-}
-
-// ---------------------------------------------------------------------------
-// 工程写锁
-// ---------------------------------------------------------------------------
-
-pub struct ProjectLock {
-    path: PathBuf,
-}
-
-impl ProjectLock {
-    /// 排他锁：同一工程同一时刻只允许一个写者；超过 10 分钟的残留锁会被回收。
-    pub fn acquire(root: &Path) -> Result<ProjectLock> {
-        let path = root.join(".fgui-mcp.lock");
-        for _ in 0..2 {
-            match std::fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .open(&path)
-            {
-                Ok(mut f) => {
-                    use std::io::Write;
-                    let _ = writeln!(f, "{} {}", std::process::id(), now_secs());
-                    return Ok(ProjectLock { path });
-                }
-                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-                    let stale = std::fs::read_to_string(&path)
-                        .ok()
-                        .and_then(|s| s.split_whitespace().nth(1)?.parse::<u64>().ok())
-                        .map(|t| now_secs().saturating_sub(t) > 600)
-                        .unwrap_or(true);
-                    if stale {
-                        let _ = std::fs::remove_file(&path);
-                        continue;
-                    }
-                    let holder = std::fs::read_to_string(&path).unwrap_or_default();
-                    return Err(Error::Invalid(format!(
-                        "工程正被其他进程写入（{holder}）。稍后重试，或删除 {}",
-                        path.display()
-                    )));
-                }
-                Err(e) => return Err(Error::Io(e.to_string())),
-            }
-        }
-        Err(Error::Invalid("无法获取工程写锁".into()))
-    }
-}
-
-impl Drop for ProjectLock {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.path);
-    }
-}
-
-fn now_secs() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
+    /// 逆操作（按撤销顺序排列）
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub inverse: Vec<StructOp>,
 }
 
 // ---------------------------------------------------------------------------
@@ -220,6 +168,20 @@ fn insert_element_at(
     parent.children.insert(pos + 1, Node::Elem(elem));
 }
 
+fn parse_element_fragment(raw: &str) -> Result<Element> {
+    let wrapped = format!("<rea-restore>{raw}</rea-restore>");
+    let doc = fgui_xml::parse(&wrapped)
+        .map_err(|e| Error::Invalid(format!("restore 片段解析失败：{e}")))?;
+    doc.root
+        .children
+        .iter()
+        .find_map(|n| match n {
+            Node::Elem(e) => Some(e.clone()),
+            _ => None,
+        })
+        .ok_or_else(|| Error::Invalid("restore 片段里没有元素".into()))
+}
+
 fn build_element(kind: &str, attrs: &BTreeMap<String, String>) -> Element {
     Element {
         name: kind.to_string(),
@@ -287,6 +249,17 @@ fn short_hash(s: &str) -> String {
 
 impl Project {
     pub fn apply_struct(&self, ops: &[StructOp], dry_run: bool) -> Result<StructReport> {
+        // 锁在读工程之前拿：结构编辑同样是「读-改-写」，不能只锁写盘那一步。
+        let _lock = if dry_run {
+            None
+        } else {
+            Some(ProjectLock::acquire(&self.root)?)
+        };
+        self.apply_struct_locked(ops, dry_run)
+    }
+
+    /// 调用方必须已持有写锁（或 dry_run）。
+    pub(crate) fn apply_struct_locked(&self, ops: &[StructOp], dry_run: bool) -> Result<StructReport> {
         let baseline_errors = self
             .validate()
             .iter()
@@ -303,6 +276,7 @@ impl Project {
 
         let mut changes = Vec::new();
         let mut created_ids = Vec::new();
+        let mut inverse_ops: Vec<StructOp> = Vec::new();
         let mut pending: Vec<(PathBuf, String, String)> = Vec::new();
 
         for ((pkg_key, comp_key), group) in by_component {
@@ -336,6 +310,13 @@ impl Project {
                         let idx = op.index.unwrap_or_else(|| parent.elems().count());
                         insert_element_at(parent, idx, elem, 1, &style);
                         created_ids.push(id.clone());
+                        inverse_ops.push(StructOp {
+                            op: "remove".into(),
+                            package: op.package.clone(),
+                            component: op.component.clone(),
+                            element: id.clone(),
+                            ..Default::default()
+                        });
                         changes.push(Change {
                             kind: "add_element".into(),
                             file: file.clone(),
@@ -351,7 +332,21 @@ impl Project {
                         let parent = ensure_display_list(&mut comp.doc.root, &style)?;
                         let idx = child_element_index(parent, &key)
                             .ok_or_else(|| Error::NotFound(format!("{} 中找不到元素 {key}", comp.name)))?;
+                        let raw = parent
+                            .elems()
+                            .nth(idx)
+                            .map(fgui_xml::write_raw_element)
+                            .unwrap_or_default();
                         remove_element_from(parent, idx);
+                        inverse_ops.push(StructOp {
+                            op: "restore".into(),
+                            package: op.package.clone(),
+                            component: op.component.clone(),
+                            element: key.clone(),
+                            index: Some(idx),
+                            raw: Some(raw),
+                            ..Default::default()
+                        });
                         changes.push(Change {
                             kind: "remove_element".into(),
                             file: file.clone(),
@@ -382,6 +377,14 @@ impl Project {
                         }
                         let target = to.min(parent.elems().count());
                         insert_element_at(parent, target, taken, 1, &style);
+                        inverse_ops.push(StructOp {
+                            op: "move".into(),
+                            package: op.package.clone(),
+                            component: op.component.clone(),
+                            element: key.clone(),
+                            index: Some(idx),
+                            ..Default::default()
+                        });
                         changes.push(Change {
                             kind: "move_element".into(),
                             file: file.clone(),
@@ -416,6 +419,13 @@ impl Project {
                         let at = op.index.unwrap_or(idx + 1).min(parent.elems().count());
                         insert_element_at(parent, at, copy, 1, &style);
                         created_ids.push(new_id.clone());
+                        inverse_ops.push(StructOp {
+                            op: "remove".into(),
+                            package: op.package.clone(),
+                            component: op.component.clone(),
+                            element: new_id.clone(),
+                            ..Default::default()
+                        });
                         changes.push(Change {
                             kind: "clone_element".into(),
                             file: file.clone(),
@@ -424,6 +434,41 @@ impl Project {
                             attr: String::new(),
                             from: Some(key),
                             to: Some(format!("index {at}")),
+                        });
+                    }
+                    "restore" => {
+                        // 撤销删除：把当初删掉的元素原文放回原下标。
+                        let raw = op
+                            .raw
+                            .clone()
+                            .ok_or_else(|| Error::Invalid("restore 需要 raw".into()))?;
+                        let elem = parse_element_fragment(&raw)?;
+                        let id = elem.attr("id").unwrap_or_default().to_string();
+                        if comp.elements().iter().any(|e| e.id == id) {
+                            return Err(Error::Invalid(format!("元素 id 已存在，无法恢复：{id}")));
+                        }
+                        let parent = ensure_display_list(&mut comp.doc.root, &style)?;
+                        let idx = op
+                            .index
+                            .unwrap_or_else(|| parent.elems().count())
+                            .min(parent.elems().count());
+                        insert_element_at(parent, idx, elem, 1, &style);
+                        created_ids.push(id.clone());
+                        inverse_ops.push(StructOp {
+                            op: "remove".into(),
+                            package: op.package.clone(),
+                            component: op.component.clone(),
+                            element: id.clone(),
+                            ..Default::default()
+                        });
+                        changes.push(Change {
+                            kind: "restore_element".into(),
+                            file: file.clone(),
+                            component: comp.name.clone(),
+                            element: id,
+                            attr: String::new(),
+                            from: None,
+                            to: Some(format!("index {idx}")),
                         });
                     }
                     other => return Err(Error::Invalid(format!("未知结构操作：{other}"))),
@@ -436,7 +481,6 @@ impl Project {
         let mut issues = Vec::new();
         let mut rolled_back = false;
         if !dry_run {
-            let _lock = ProjectLock::acquire(&self.root)?;
             for (path, _old, text) in &pending {
                 std::fs::write(path, text)?;
             }
@@ -453,6 +497,7 @@ impl Project {
             issues = self.validate();
         }
 
+        inverse_ops.reverse();
         Ok(StructReport {
             dry_run,
             changed_files: pending.len(),
@@ -461,6 +506,7 @@ impl Project {
             written: !dry_run && !rolled_back,
             rolled_back,
             created_ids,
+            inverse: inverse_ops,
         })
     }
 }

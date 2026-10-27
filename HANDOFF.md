@@ -267,6 +267,21 @@ node scripts/gate.mjs --full     # 再加 cargo test 与 Basic/Builder 发布字
 - 换机/重抓：`baseline_project.mjs` 重建副本 → `pnpm -C apps/viewer build` →
   `pick_components.mjs --keys scripts/sets/291.txt --capture-ours --diff` → 其余套 `--diff`。
 
+### 5.4 命令层与写锁（S2，2026-10-28）
+
+- **写入口收口**：`apply` / `apply_struct` / 导入 / 撤销共用 `.fgui-mcp.lock`，并且**读工程之前**拿锁
+  （结构编辑原先只锁写盘那一段，两个写者会各自读到旧状态）。
+- **命令层**：`Command`（set / struct）+ `apply_commands`；一条命令一次事务，批次里后面的失败会
+  用已产生的逆命令把前面的也回滚；返回 `inverse`（已按撤销顺序）与 `journal_id`。
+- **逆操作**：set 改回旧值（原来没有就 remove）；add/clone → remove 新 id；move → move 回原下标；
+  remove → restore（元素原文 `raw` + 原下标，连 `<item>` 子节点与缩进逐字节还原）。
+- **编辑日志**：`REA_JOURNAL_DIR` 或 `%USERPROFILE%/.rea/journal` 下的 JSONL，一条命令一行，
+  记命令 + 逆命令 + 写入后文件 FNV 哈希；`/api/undo` 先校验哈希再回放，**toggle**（再调一次=重做）。
+  多步撤销由调用方持有 inverse 栈（P2 的命令栈），服务端不假装自己是无限撤销。
+- **HTTP**：`POST /api/commands`、`POST /api/undo`；契约在 [docs/commands.md](docs/commands.md)。
+- **门禁升级**：results 指纹增加 **fgui-http 二进制哈希**（dist 只覆盖前端，服务端换了也必须重抓）；
+  原先「盖章后源码有新提交」的检查删除，改为比对 dist + 二进制两个哈希。
+
 ## 6. 环境
 
 - Rust 1.95（mise）、Node 24.22.1（mise，`rea` CLI 绑这个版本）、pnpm 11.18。
@@ -457,3 +472,4 @@ node scripts/gate.mjs --full     # 再加 cargo test 与 Basic/Builder 发布字
 - 矩形边框角部合成（2026-10-25）：普通矩形边框原来画成四条独立边条、左右两条整高，四个角与上下边条叠加两次（显示域 205 vs 官方 176），`TimelineSelection2` 因此 18.000% FAIL；改为左右边条夹在上下边条之间后 **36px → 0px**，291 全集 0.5% 档 279 → **280/291 = 96.220%**、1.0% 档 280 → **281/291**。副作用：`EditingTransitionBar` 7 → 9px（仍 pass，已记入报告 §6 待查）。
 - 291 收口（2026-10-25 下午）：五项语义/工具修复——① 根视图不按 relation 重居中（只在实例尺寸≠声明尺寸时重算；middle 对文本保留行高居中、center 一律用声明 xy）；② Slider 扩展只在实例写了 max/value 时收窄 bar；③ 小椭圆（≤16px）内沿 +0.1；④ 嵌套组件 fileName 过期时按 src id 反查资源名；⑤ fgui-model 组件解析大小写不敏感回退。效果：PreviewView 634→9、PopupMenuButton 34→0、HotKeyDefinePanel 525→0（原 missing）、Slider_HZ 88→1、HueSlider 177→0、SliderArrow_HZ 4→1、ControllerEdit_ActionPropsPanel 734→0。291 全集 **280 → 287/291（98.625%）@0.5%、281 → 288/291（98.969%）@1%**；七套抽样无回归。余下 4 项：InlineSearchBar（20px）、GripButton_HZ/VT（各 4px）、GroupPathBar（20px），均为官方 `RoundedRectMesh` 硬边栅格的 1px 级残差（报告 §6·已知度量差异 4），不再改渲染。验收工具新增 `--abs-px N` 小画布绝对预算（默认 0 关）：N=4 时 291 集 0.5% 289/291、1.0% 290/291（`results-abs4.json`），七套抽样不变。另：alpha 不同的圆角边框先改官方 `SourceCopy` 外环模型（InlineSearchBar 20→12px）；随后**落地官方网格软件光栅器**（每角 3 点、第 2 点内凹 0.06r + 像素中心采样 + SourceCopy 环）：InlineSearchBar 12→0、GripButton_HZ/VT 4→0、ScrollBar_HZ/VT 4→0、EditingTransitionBar 9→2、EditingVerticesBar 7→0、GroupPathBar 20→13（0.490%）；291 全集 287→**291/291（100%）**，七套抽样全部 100%。
 - 本轮（S1 门禁盖章，2026-10-28）：八套 results 按 HEAD 重抓/重算（dist `d8cd41e3`；291 仍 **291/291** 两档、251 个逐像素一致、最差 `GroupPathBar` 13px/0.490%；218 **218/218**、184 个零差），新增 `scripts/gate.mjs`（指纹 + 八套结果 + 291 全量复算 + 基线自检，离线约 2s；`--full` 约 4s 跑完 cargo test 80 项与 Basic/Builder 字节对照）。过程中修掉三处会让门禁骗人的问题：① `baseline_project.mjs` 不传 `--source/--dest` 时 `resolve('')` 等于 cwd，会 `rmSync` 当前目录（误传 `--help` 触发，被 EPERM 挡下）；② 抓图失败会留着上一轮 PNG 被 diff 当成功（现在先删旧图 + `capture-failed`）；③ 尺寸不一致时 imgdiff 返回 `diff_pixels=0/ratio=1`，只比像素数会把换错的图判过（gate 同时校验 ratio，已做负向自检）。另：`HotKeyDefinePanel` 大小写使 `waitCanvas` 空等 37s，已改大小写不敏感比较；基线副本从源重建（此前 `Builder/package.xml` 尾部多一个换行，`--verify` 能抓到）。
+- 本轮（S2 写路径收口，2026-10-28）：命令层 + 逆命令 + JSONL 编辑日志 + 统一写锁；8 个新测试（撤销/重做、带子节点的删除还原、批次回滚、锁互斥、外部改动拒绝撤销、JSON 形状）全绿；HTTP `/api/commands`、`/api/undo` 实测（改属性→撤销→重做，sha256 逐字节回到原状）。门禁指纹增 `http`（fgui-http 二进制哈希），八套结果按新二进制重抓重算。

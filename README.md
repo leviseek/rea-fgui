@@ -108,6 +108,13 @@ cargo run --release --bin plugin-host -- \
 }
 ```
 
+## 编辑命令层（P2 的地基）
+
+`POST /api/commands` 提交一条或多条命令，返回**逆命令**（可直接撤销）；属性 / 结构 / 导入 / 撤销
+共用一把工程写锁，成功后落 JSONL 编辑日志（`%USERPROFILE%/.rea/journal`），撤销前先校验文件哈希。
+结构删除的逆操作用元素原文还原（含子节点与缩进），所以撤销是逐字节的。
+契约见 [docs/commands.md](docs/commands.md)。
+
 ## 资产导入
 
 `fgui-import` 把外部素材复制进包并登记 `package.xml`：

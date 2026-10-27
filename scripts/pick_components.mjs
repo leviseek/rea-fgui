@@ -148,7 +148,15 @@ function distFingerprint() {
   }
   return { hash: h.digest('hex').slice(0, 16), files: files.length, bytes, builtAt: new Date(builtAt).toISOString() }
 }
-const fingerprint = { git: gitFingerprint(), dist: distFingerprint() }
+function httpFingerprint() {
+  const p = resolve('target/release/fgui-http.exe')
+  if (!existsSync(p)) return null
+  const bytes = readFileSync(p)
+  return { hash: createHash('sha256').update(bytes).digest('hex').slice(0, 16), bytes: bytes.length }
+}
+// dist 决定前端渲染，fgui-http 决定后端下发的 JSON —— 两者都要钉进结果指纹，
+// 否则「换了服务端二进制但没重抓」会静默沿用旧图。
+const fingerprint = { git: gitFingerprint(), dist: distFingerprint(), http: httpFingerprint() }
 
 function walk(dir, acc = []) {
   for (const ent of readdirSync(dir, { withFileTypes: true })) {

@@ -1,0 +1,112 @@
+{
+  "generatedAt": "2026-10-27T17:44:11.283Z",
+  "project": "C:\\Temp\\fgui-baseline2",
+  "alphaModel": "premult",
+  "selectMode": "fixed",
+  "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\pages.txt",
+  "guideOk": true,
+  "total": 5,
+  "pass05": 5,
+  "pass1": 5,
+  "passRate05": 1,
+  "passRate1": 1,
+  "rows": [
+    {
+      "key": "Builder/TextPropsPanel.xml@align=1",
+      "slug": "Builder__TextPropsPanel__align-1",
+      "ref": true,
+      "ours": true,
+      "ratio": 0,
+      "diffPixels": 0,
+      "maxDelta": 10,
+      "bbox": null,
+      "unsupported": 0,
+      "label": "page",
+      "pass05": true,
+      "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true
+    },
+    {
+      "key": "Builder/TextPropsPanel.xml@align=2",
+      "slug": "Builder__TextPropsPanel__align-2",
+      "ref": true,
+      "ours": true,
+      "ratio": 0,
+      "diffPixels": 0,
+      "maxDelta": 10,
+      "bbox": null,
+      "unsupported": 0,
+      "label": "page",
+      "pass05": true,
+      "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true
+    },
+    {
+      "key": "Builder/TextPropsPanel.xml@verticalAlign=1",
+      "slug": "Builder__TextPropsPanel__verticalAlign-1",
+      "ref": true,
+      "ours": true,
+      "ratio": 0,
+      "diffPixels": 0,
+      "maxDelta": 10,
+      "bbox": null,
+      "unsupported": 0,
+      "label": "page",
+      "pass05": true,
+      "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true
+    },
+    {
+      "key": "Builder/TextPropsPanel.xml@verticalAlign=2",
+      "slug": "Builder__TextPropsPanel__verticalAlign-2",
+      "ref": true,
+      "ours": true,
+      "ratio": 0,
+      "diffPixels": 0,
+      "maxDelta": 10,
+      "bbox": null,
+      "unsupported": 0,
+      "label": "page",
+      "pass05": true,
+      "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true
+    },
+    {
+      "key": "Builder/TextPropsPanel.xml@align=1,verticalAlign=2",
+      "slug": "Builder__TextPropsPanel__align-1-verticalAlign-2",
+      "ref": true,
+      "ours": true,
+      "ratio": 0,
+      "diffPixels": 0,
+      "maxDelta": 10,
+      "bbox": null,
+      "unsupported": 0,
+      "label": "page",
+      "pass05": true,
+      "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true
+    }
+  ],
+  "fingerprint": {
+    "git": {
+      "rev": "f69da3510aa29ee608918d06a60d98fc1e858b2e",
+      "dirty": false,
+      "subject": "feat: 控制器分页进入模型与查看器"
+    },
+    "dist": {
+      "hash": "0b60ff89e502e913",
+      "files": 30,
+      "bytes": 1044676,
+      "builtAt": "2026-10-27T17:30:24.119Z"
+    },
+    "http": {
+      "hash": "349a95dd9a02f9c4",
+      "bytes": 2541056
+    }
+  }
+}

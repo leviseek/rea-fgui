@@ -400,22 +400,33 @@ function loadComponentXml(pkg: string, src: string): Promise<CompXml | null> {
 }
 
 let measureCtx: CanvasRenderingContext2D | null = null
-function textAdvance(text: string, fontSize: number, bold: boolean): number | null {
+function textAdvance(
+  text: string,
+  fontSize: number,
+  bold: boolean,
+  letterSpacing = 0,
+): number | null {
   if (!text) return 0
-  const adv = atlasTextWidth(text, fontSize, bold)
+  const adv = atlasTextWidth(text, fontSize, bold, letterSpacing)
   if (adv !== null) return adv
   if (!measureCtx) measureCtx = document.createElement('canvas').getContext('2d')
   if (!measureCtx) return null
   measureCtx.font = `${bold ? 'bold ' : ''}${fontSize}px "Microsoft YaHei", "Segoe UI", sans-serif`
-  return Math.round(measureCtx.measureText(text).width)
+  const gaps = Math.max(0, Array.from(text).length - 1)
+  return Math.round(measureCtx.measureText(text).width) + letterSpacing * gaps
 }
 
 // 官方 TextField 的测量宽度（textW）：
 // 由编辑器探针实测（FlatTextButton_as / 纯 text autoSize）：「左」16、「左右居中」52、
 // 「宽 -> 宽」45、「AB」19、「左A」23、「中 文」31、「左右居中␠」55、「␠」7 →
 // textW = Σadvance + 4（空格按官方 3px/4px…，见 atlas 的 space advance）。
-function textMeasureWidth(text: string, fontSize: number, bold: boolean): number | null {
-  const adv = textAdvance(text, fontSize, bold)
+function textMeasureWidth(
+  text: string,
+  fontSize: number,
+  bold: boolean,
+  letterSpacing = 0,
+): number | null {
+  const adv = textAdvance(text, fontSize, bold, letterSpacing)
   if (adv === null) return null
   return adv + 4
 }
@@ -430,6 +441,7 @@ function textNaturalBox(
   if (!raw) return null
   const fontSize = num(attrs.fontSize, 12)
   const bold = attrs.bold === 'true'
+  const letterSpacing = num(attrs.letterSpacing, 0)
   const gutter = 2
   const lineH = roundHalfEven(fontSize * 1.25)
   const leading = num(attrs.leading, 3)
@@ -437,7 +449,7 @@ function textNaturalBox(
   const lines = raw.replace(/\[\/?[a-zA-Z]+(=[^\]]*)?\]/g, '').split(/\r?\n/)
   let w = 0
   for (const line of lines) {
-    const adv = textMeasureWidth(line, fontSize, bold)
+    const adv = textMeasureWidth(line, fontSize, bold, letterSpacing)
     if (adv === null) return null
     if (adv > w) w = adv
   }
@@ -1497,6 +1509,7 @@ function drawAtlasText(
     return false
   }
   const chars = Array.from(text)
+  const letterSpacing = num(a.letterSpacing, 0)
   // 缺字时不再整行回退 fillText：官方 Skia 的光栅比 Chrome 的 13px 中文更细，
   // 整行回退会让「有一个字没烘」的整句都变粗（NewVersionPrompt 的标题就是这样）。
   // 改成缺哪个字就地用 fillText 补那个字，其余照旧贴官方字模。
@@ -1518,7 +1531,9 @@ function drawAtlasText(
     if (!fallbackAdv.has(ch)) fallbackAdv.set(ch, Math.round(ctx.measureText(ch).width))
   }
   const advOf = (ch: string): number => data.glyphs[ch]?.advance ?? fallbackAdv.get(ch) ?? 0
-  const total = chars.reduce((s, ch) => s + advOf(ch), 0)
+  const total =
+    chars.reduce((s, ch) => s + advOf(ch), 0) +
+    letterSpacing * Math.max(0, chars.length - 1)
   if (atlasDebug) (window as any).__atlasDebug = { key, text, hit: true, total, x, y, w, vOff }
   atlasStats.hit++
   let pen =
@@ -1531,7 +1546,8 @@ function drawAtlasText(
   ctx.globalAlpha *= spec.alpha
   ctx.imageSmoothingEnabled = false
   const inkOff = Math.round(0.2727 * fontSize + 1.27)
-  for (const ch of chars) {
+  for (let ci = 0; ci < chars.length; ci++) {
+    const ch = chars[ci]
     const g = data.glyphs[ch]
     if (!g) {
       // 缺失字形：用浏览器字体就地补绘（基线与非字模路径一致）
@@ -1544,7 +1560,7 @@ function drawAtlasText(
     } else if (g.w > 0 && g.h > 0) {
       ctx.drawImage(tinted, g.x, g.y, g.w, g.h, pen + g.bearingX, y + vOff + gutter + g.bearingY, g.w, g.h)
     }
-    pen += advOf(ch)
+    pen += advOf(ch) + (ci + 1 < chars.length ? letterSpacing : 0)
   }
   ctx.restore()
 
@@ -1562,16 +1578,22 @@ function drawAtlasText(
 
 // 旧版工程会省略文本框的 autoSize 属性；官方编辑器打开这类组件时按"自动适配
 // 文本"处理（size 变成 textW x textH，仅内存态不落盘），textW 用字模 advance 求和。
-function atlasTextWidth(text: string, fontSize: number, bold: boolean): number | null {
+function atlasTextWidth(
+  text: string,
+  fontSize: number,
+  bold: boolean,
+  letterSpacing = 0,
+): number | null {
   const data = atlasByKey.get(atlasKey(fontSize, bold))
   if (!data) return null
+  const chars = Array.from(text)
   let total = 0
-  for (const ch of Array.from(text)) {
+  for (const ch of chars) {
     const g = data.glyphs[ch]
     if (!g) return null
     total += g.advance
   }
-  return total
+  return total + letterSpacing * Math.max(0, chars.length - 1)
 }
 
 // 按可用宽度逐字符折行：官方 TextField 对 CJK 按字符断行（PublishPackageSettings
@@ -1582,6 +1604,7 @@ function wrapLine(
   fontSize: number,
   bold: boolean,
   avail: number,
+  letterSpacing = 0,
 ): string[] {
   const data = atlasByKey.get(atlasKey(fontSize, bold))
   const advOf = (ch: string): number => {
@@ -1593,13 +1616,14 @@ function wrapLine(
   let width = 0
   for (const ch of Array.from(text)) {
     const adv = advOf(ch)
-    if (width + adv > avail && line) {
+    const step = line ? adv + letterSpacing : adv
+    if (width + step > avail && line) {
       out.push(line)
       line = ch
       width = adv
     } else {
       line += ch
-      width += adv
+      width += step
     }
   }
   out.push(line)
@@ -2143,6 +2167,7 @@ async function drawElement(
     case 'richtext': {
       const fontSize = num(a.fontSize, 12)
       const bold = a.bold === 'true'
+      const letterSpacing = num(a.letterSpacing, 0)
       // 文本模板（`vars="true"`）：`{名字=默认值}` 用变量值替换，未定义时用默认值。
       // ReferenceView 的「4个结果 在1个文件」在设计态就是靠这个（{count=4} / {file_count=1}）。
       const textRaw =
@@ -2186,7 +2211,9 @@ async function drawElement(
         let adv = 0
         for (const line of lines) {
           const lineAdv =
-            atlasTextWidth(line, fontSize, bold) ?? Math.round(ctx.measureText(line).width)
+            atlasTextWidth(line, fontSize, bold, letterSpacing) ??
+            Math.round(ctx.measureText(line).width) +
+              letterSpacing * Math.max(0, Array.from(line).length - 1)
           adv = Math.max(adv, lineAdv)
         }
         if (adv > 0) {
@@ -2203,7 +2230,7 @@ async function drawElement(
         const wrapped: string[] = []
         const wrappedColors: (string | null)[] = []
         for (let li = 0; li < lines.length; li++) {
-          const frags = wrapLine(ctx, lines[li], fontSize, bold, avail)
+          const frags = wrapLine(ctx, lines[li], fontSize, bold, avail, letterSpacing)
           for (const frag of frags) {
             wrapped.push(frag)
             wrappedColors.push(lineColors[li] ?? null)
@@ -2224,6 +2251,7 @@ async function drawElement(
       const tx =
         a.align === 'center' ? x + tw / 2 : a.align === 'right' ? x + tw - gutter : x + gutter
       ctx.textAlign = a.align === 'center' ? 'center' : a.align === 'right' ? 'right' : 'left'
+      ;(ctx as any).letterSpacing = `${letterSpacing}px`
 
       let vOff = 0
       if (a.vAlign === 'middle') vOff = Math.max(0, Math.trunc((th - textH) / 2))
@@ -2241,6 +2269,7 @@ async function drawElement(
           ctx.fillText(line, tx, lineY + inkOffset)
         }
       }
+      ;(ctx as any).letterSpacing = '0px'
       break
     }
     case 'graph': {

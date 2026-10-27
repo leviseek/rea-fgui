@@ -54,6 +54,9 @@ pub struct PsdTextReport {
     pub strikethrough: bool,
     /// PSD tracking（1/1000 em）换算后的 FGUI 像素字距。
     pub letter_spacing: i32,
+    /// PSD 文本描边颜色/宽度（FGUI strokeColor / strokeSize）。
+    pub stroke_color: Option<String>,
+    pub stroke_size: i32,
     /// PSD 明确关闭自动行距时换算的 FGUI leading；None = 用 FGUI 默认。
     pub leading: Option<i32>,
     /// 文本层自身 opacity × 祖先组 opacity（0..=1）。
@@ -122,6 +125,17 @@ fn walk(
             let w = (layer.right.unwrap_or(0.0) - layer.left.unwrap_or(0.0)).max(0.0).round() as i32;
             let h = (layer.bottom.unwrap_or(0.0) - layer.top.unwrap_or(0.0)).max(0.0).round() as i32;
             let font_size = style.and_then(|s| s.font_size).unwrap_or(12.0).round() as i32;
+            let stroke_color = if style.and_then(|s| s.stroke_flag) == Some(false) {
+                None
+            } else {
+                style
+                    .and_then(|s| s.stroke_color.as_ref())
+                    .map(hex)
+            };
+            let stroke_size = style
+                .and_then(|s| s.outline_width)
+                .map(|w| w.round().max(1.0) as i32)
+                .unwrap_or(1);
             let leading = if style.and_then(|s| s.auto_leading) == Some(false) {
                 style.and_then(|s| s.leading).map(|l| {
                     // PSD leading 是基线距；FGUI leading 是额外行距（默认 3）。
@@ -153,6 +167,8 @@ fn walk(
                             .clamp(i16::MIN as i32, i16::MAX as i32)
                     })
                     .unwrap_or(0),
+                stroke_color,
+                stroke_size,
                 leading,
                 alpha: layer_alpha.clamp(0.0, 1.0),
                 group_path: path.clone(),
@@ -307,6 +323,13 @@ pub fn text_element(t: &PsdTextReport, id: &str) -> String {
     if let Some(leading) = t.leading {
         style.push_str(&format!(" leading=\"{leading}\""));
     }
+    if let Some(color) = &t.stroke_color {
+        style.push_str(&format!(
+            " strokeColor=\"{}\" strokeSize=\"{}\"",
+            fgui_xml::escape(color),
+            t.stroke_size
+        ));
+    }
     // 单行文本：无硬换行且 bbox 高度不超过约 1.5 行；避免 FGUI 在紧 bbox 内自动折行。
     let single_line = !t.content.contains('\n')
         && t.height > 0
@@ -361,6 +384,8 @@ pub fn text_element_at(
         underline: t.underline,
         strikethrough: t.strikethrough,
         letter_spacing: t.letter_spacing,
+        stroke_color: t.stroke_color.clone(),
+        stroke_size: t.stroke_size,
         leading: t.leading,
         alpha: t.alpha,
         group_path: t.group_path.clone(),

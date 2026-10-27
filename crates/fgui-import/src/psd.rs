@@ -842,6 +842,8 @@ mod tests {
             underline: false,
             strikethrough: false,
             letter_spacing: 0,
+            stroke_color: None,
+            stroke_size: 1,
             leading: None,
             alpha: 1.0,
             group_path: Vec::new(),
@@ -1403,6 +1405,13 @@ mod tests {
         style.tracking = Some(100.0);
         style.auto_leading = Some(false);
         style.leading = Some(30.0);
+        style.stroke_flag = Some(true);
+        style.stroke_color = Some(ag_psd::psd::Color::Rgb(ag_psd::psd::Rgb {
+            r: 255.0,
+            g: 0.0,
+            b: 0.0,
+        }));
+        style.outline_width = Some(2.0);
         write_tree_psd(&psd, vec![text], 80.0, 24.0);
         import_psd(&PsdRequest {
             project: root.clone(),
@@ -1426,6 +1435,8 @@ mod tests {
         // font 20 × tracking 100/1000 = 2px；leading 30 - 25 + 1 = 6
         assert!(home.contains("letterSpacing=\"2\""), "{home}");
         assert!(home.contains("leading=\"6\""), "{home}");
+        assert!(home.contains("strokeColor=\"#ff0000\""), "{home}");
+        assert!(home.contains("strokeSize=\"2\""), "{home}");
         assert!(home.contains("text=\"UNDER\""), "{home}");
     }
 

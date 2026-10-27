@@ -35,6 +35,29 @@ fn safe_stem(raw: &str, index: usize) -> String {
     }
 }
 
+
+fn group_component_name(name: &str, index: usize) -> Option<String> {
+    let map = [
+        ("@Page(", "View"),
+        ("@Component(", "Com"),
+        ("@Panel(", "Com"),
+        ("@Dialog(", "Popup"),
+        ("@Item(", "Com"),
+        ("@State(", "State"),
+    ];
+    for (prefix, suffix) in map {
+        if let Some(inner) = name.strip_prefix(prefix).and_then(|s| s.strip_suffix(')')) {
+            let inner = inner.trim();
+            if inner.is_empty() {
+                continue;
+            }
+            let safe = safe_stem(inner, index);
+            return Some(format!("{safe}{suffix}"));
+        }
+    }
+    None
+}
+
 fn group_nodes(psd: &Psd, leaf_count: usize) -> Vec<GroupNode> {
     let base = psd.layers().as_ptr();
     let mut nodes = Vec::new();
@@ -289,7 +312,8 @@ fn render_state_group(
     let name = if root {
         root_name.to_string()
     } else {
-        let base = safe_stem(&nodes[i].name, i);
+        let base = group_component_name(&nodes[i].name, i)
+            .unwrap_or_else(|| safe_stem(&nodes[i].name, i));
         let mut n = format!("{base}.xml");
         let mut k = 1;
         while names.contains(&n) {
@@ -410,7 +434,8 @@ fn render_group(
         }
         n
     } else {
-        let base = safe_stem(&nodes[i].name, i);
+        let base = group_component_name(&nodes[i].name, i)
+            .unwrap_or_else(|| safe_stem(&nodes[i].name, i));
         let mut n = format!("{base}.xml");
         let mut k = 1;
         while names.contains(&n) {

@@ -51,9 +51,13 @@ cargo run -p fgui-import -- psd   --project D:/p --package Basic --file D:/art/h
   - 生成 `<controller name="..." pages="0,page1,1,page2" .../>`
   - `@Case` 内元素自动挂 `<gearDisplay controller="..." pages="N"/>`
   - 页序按 PSD 中自上而下排列
-- `@Component/@Panel/@Dialog/@Item` 目前只作为普通组边界生成子组件，尚未映射为
-  对应 FGUI 扩展
-- 非 ASCII 组名会生成 `group_<n>.xml` / `Item.xml` 这类安全文件名
+- 组名映射：
+  - `@Page(X)` → `XView.xml`
+  - `@Component(X)` / `@Panel(X)` / `@Item(X)` → `XCom.xml`
+  - `@Dialog(X)` → `XPopup.xml`
+  - `@State(X)` → `XState.xml`
+- 这些目前只是命名/子组件边界，不自动设置 FGUI 扩展类型
+- 非 ASCII 组名会生成 `group_<n>.xml` 这类安全文件名
 - 文本图层仍跳过，不会生成 `<text>`
 
 ## Spine

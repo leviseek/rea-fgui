@@ -874,6 +874,14 @@ mod tests {
         assert!(dir.join("ServerItemCom.xml").is_file());
         assert!(dir.join("ServerDialogPopup.xml").is_file());
         assert!(dir.join("BtnOkCom.xml").is_file());
+        // FGUI 没有 Panel/Dialog 扩展；@Panel/@Dialog 只是子组件边界。
+        for name in ["ServerDialogPopup.xml", "LoginPanelCom.xml"] {
+            let text = std::fs::read_to_string(dir.join(name)).unwrap();
+            assert!(
+                !text.contains("extention="),
+                "{name} 不应写不存在的扩展：{text}"
+            );
+        }
         let btn = std::fs::read_to_string(dir.join("BtnOkCom.xml")).unwrap();
         assert!(btn.contains("进入"));
         let topbar = std::fs::read_to_string(dir.join("TopBarCom.xml")).unwrap();

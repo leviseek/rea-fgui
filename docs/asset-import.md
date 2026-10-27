@@ -72,7 +72,12 @@ cargo run -p fgui-import -- psd   --project D:/p --package Basic --file D:/art/h
   - `@Component(X)` / `@Panel(X)` / `@Item(X)` → `XCom.xml`
   - `@Dialog(X)` → `XPopup.xml`
   - `@State(X)` → `XState.xml`
-- 这些目前只是命名/子组件边界，不自动设置 FGUI 扩展类型
+- **`@Panel` / `@Dialog` 只是命名与子组件边界，不写 `extention`**。
+  FairyGUI 官方组件扩展只有 `Button` / `Label` / `ComboBox` / `ProgressBar` /
+  `Slider` / `ScrollBar` 六种（`ObjectType` 11–16）；`Window` / `Dialog` 是运行时
+  类，其内容仍是普通 `GComponent`，没有对应的组件扩展 XML。自定义扩展用
+  `customExtention="<id>"`，不是 `extention`。`fgui_validate` 会把未知
+  `extention` 报为 `unknown_extension`，防止手写或旧流程硬造类型
 - 非 ASCII 组名会生成 `group_<n>.xml` 这类安全文件名
 - 文本图层：用 `ag-psd` sidecar 读取内容/字号/颜色/对齐/粗体/斜体，生成 `<text>`；
   按 PSD 组路径注入对应子组件（坐标换算为组件局部坐标）；`@State/@Case`

@@ -486,6 +486,28 @@ impl Project {
                 });
                 continue;
             };
+            if let Some(ext) = doc.root.attr("extention") {
+                const KNOWN: [&str; 6] = [
+                    "Button",
+                    "Label",
+                    "ComboBox",
+                    "ProgressBar",
+                    "Slider",
+                    "ScrollBar",
+                ];
+                if !KNOWN.contains(&ext) {
+                    issues.push(Issue {
+                        level: "error".into(),
+                        kind: "unknown_extension".into(),
+                        package: pkg.info.dir.clone(),
+                        component: cname.clone(),
+                        element: String::new(),
+                        message: format!(
+                            "未知组件扩展 extention=\"{ext}\"；FGUI 仅支持 Button/Label/ComboBox/ProgressBar/Slider/ScrollBar（自定义扩展用 customExtention）"
+                        ),
+                    });
+                }
+            }
             let mut ids: HashMap<String, usize> = HashMap::new();
             visit_elements(&doc.root, &mut |e| {
                 if let Some(id) = e.attr("id") {

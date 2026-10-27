@@ -96,7 +96,8 @@ cargo run -p fgui-import -- psd   --project D:/p --package Basic --file D:/art/h
 - 非 ASCII 组名会生成 `group_<n>.xml` 这类安全文件名
 - 同范围的嵌套组按 PSD 组记录顺序取**后出现**的为父组：`@State > @Case`、
   `@List > @Item` 在「只有一个子组」时不会挂反；空组（如空 `@Case`）
-  不会因区间落点相同而互相嵌套
+  不会因区间落点相同而互相嵌套，也不会被相邻页“吞掉”，仍作为控制器页保留。
+  `@Case` 页序按画面自上而下；起点相同时后记录的组在上
 - 文本图层：用 `ag-psd` sidecar 读取内容/字号/颜色/对齐/粗体/斜体，生成 `<text>`；
   按 PSD 组路径注入对应子组件（坐标换算为组件局部坐标）；`@State/@Case`
   归入状态组件，`@List/@Item` 归入列表/模板项；`@Case` 内的文本会同步挂

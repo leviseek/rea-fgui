@@ -112,8 +112,15 @@ fn group_nodes(psd: &Psd, leaf_count: usize) -> Vec<GroupNode> {
                 }
                 continue;
             }
-            if n.start <= m.start && m.end <= n.end {
-                // 空组的 range 是一个点，会同时落在同级非空组的区间内；
+            let contains = if m.start == m.end {
+                // 空组落在两段相邻区间的边界上：只认「从该点开始」的后一段，
+                // 不认「刚好在该点结束」的前一段。
+                n.start <= m.start && m.start < n.end
+            } else {
+                n.start <= m.start && m.end <= n.end
+            };
+            if contains {
+                // 空组还会同时落在同级非空组的区间内；
                 // 同标签（如 @Case 内套 @Case）不是合法父子关系，跳过。
                 if m.start == m.end && same_group_tag(&n.name, &m.name) {
                     continue;
@@ -333,7 +340,13 @@ fn render_state_group(
 
     let mut child_order = nodes[i].children.clone();
     // PSD group 顺序是自底向上；@Case 的页序按画面自上而下取。
-    child_order.sort_by(|&a, &b| nodes[b].start.cmp(&nodes[a].start));
+    // start 相同（空 @Case 与相邻页同起点）时，后记录的组在画面上更靠上。
+    child_order.sort_by(|&a, &b| {
+        nodes[b]
+            .start
+            .cmp(&nodes[a].start)
+            .then_with(|| b.cmp(&a))
+    });
     let mut pages = Vec::new();
     let file_prefix = format!("{}{}", req.package, path);
     for &c in &child_order {

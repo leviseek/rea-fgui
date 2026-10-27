@@ -1036,6 +1036,20 @@ mod tests {
         assert!(state.contains("<gearDisplay controller=\"loginType\" pages=\"1\"/>"));
         assert!(state.contains("<displayList>"));
         fgui_xml::parse(&state).unwrap();
+        let view = std::fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .map(|e| e.path())
+            .filter(|p| p.extension().and_then(|s| s.to_str()) == Some("xml"))
+            .find_map(|p| {
+                let t = std::fs::read_to_string(&p).ok()?;
+                if t.contains("name=\"view\"") { Some(t) } else { None }
+            })
+            .expect("找不到 view 控制器组件");
+        assert!(
+            view.contains("<controller name=\"view\" pages=\"0,loading,1,main,2,serverList,3,loggingIn\""),
+            "{view}"
+        );
         let list = std::fs::read_to_string(dir.join("ServerListCom.xml")).unwrap();
         assert!(list.contains("<list "));
         assert!(list.contains("defaultItem=\"ui://"));

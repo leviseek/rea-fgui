@@ -313,6 +313,7 @@ name = "fgui-import"
 version = "0.1.0"
 dependencies = [
  "ag-psd",
+ "fgui-model",
  "fgui-xml",
  "image",
  "psd",

@@ -6,7 +6,7 @@
 //!   --file D:/p/JTFont.ttf --path /fonts/ --exported
 //! ```
 
-use fgui_import::{import, AssetKind, ImportRequest};
+use fgui_import::{import_checked, AssetKind, ImportRequest};
 use fgui_import::{import_dragonbones, import_psd, import_spine, DragonBonesRequest, PsdRequest, SpineRequest};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -86,7 +86,7 @@ fn main() {
         exported,
         attrs,
     };
-    match import(&req) {
+    match import_checked(&req) {
         Ok(r) => println!("{}", serde_json::to_string_pretty(&r).unwrap()),
         Err(e) => {
             eprintln!("导入失败：{e}");

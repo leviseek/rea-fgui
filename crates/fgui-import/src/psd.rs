@@ -106,7 +106,19 @@ fn register(
 }
 
 /// 导入 PSD：合成图 + 可选图层。写出的文件直接落在包内，随后登记 `package.xml`。
+/// 导入结束后跑 FGUI 校验；新增 error 级问题会自动回滚本次新增文件。
 pub fn import_psd(req: &PsdRequest) -> Result<PsdReport, Error> {
+    let pkg_dir = req.project.join("assets").join(&req.package);
+    if !pkg_dir.join("package.xml").is_file() {
+        return Err(Error::Invalid(format!(
+            "找不到包 {} 的 package.xml",
+            req.package
+        )));
+    }
+    crate::txn::import_guarded(&req.project, &pkg_dir, || import_psd_inner(req))
+}
+
+fn import_psd_inner(req: &PsdRequest) -> Result<PsdReport, Error> {
     let bytes = std::fs::read(&req.source)
         .map_err(|e| Error::Io(format!("读 PSD {} 失败：{e}", req.source.display())))?;
     let psd = Psd::from_bytes(&bytes)
@@ -630,7 +642,7 @@ mod tests {
         std::fs::create_dir_all(&pkg).unwrap();
         std::fs::write(
             pkg.join("package.xml"),
-            "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<packageDescription id=\"testpkg\">\n  <resources>\n  </resources>\n</packageDescription>\n",
+            "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<packageDescription id=\"testpkg1\">\n  <resources>\n  </resources>\n</packageDescription>\n",
         ).unwrap();
         root
     }

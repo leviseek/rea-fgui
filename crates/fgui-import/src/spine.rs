@@ -177,7 +177,19 @@ fn file_name(p: &Path) -> Result<String, Error> {
         .ok_or_else(|| Error::Invalid(format!("没有文件名：{}", p.display())))
 }
 
+/// 导入 Spine 资源；结束后跑 FGUI 校验，新增 error 级问题自动回滚。
 pub fn import_spine(req: &SpineRequest) -> Result<SpineReport, Error> {
+    let pkg_dir = req.project.join("assets").join(&req.package);
+    if !pkg_dir.join("package.xml").is_file() {
+        return Err(Error::Invalid(format!(
+            "找不到包 {} 的 package.xml",
+            req.package
+        )));
+    }
+    crate::txn::import_guarded(&req.project, &pkg_dir, || import_spine_inner(req))
+}
+
+fn import_spine_inner(req: &SpineRequest) -> Result<SpineReport, Error> {
     let pkg_dir = req.project.join("assets").join(&req.package);
     if !pkg_dir.join("package.xml").is_file() {
         return Err(Error::Invalid(format!(

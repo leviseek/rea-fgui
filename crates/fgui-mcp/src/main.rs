@@ -341,7 +341,7 @@ impl FguiServer {
             .unwrap_or_default()
             .into_iter()
             .collect();
-        let report = fgui_import::import(&ImportRequest {
+        let report = fgui_import::import_checked(&ImportRequest {
             project: PathBuf::from(&a.project),
             package: a.package,
             kind,

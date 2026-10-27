@@ -9,6 +9,7 @@ use std::collections::HashSet;
 pub mod psd;
 pub mod psd_meta;
 pub mod psd_text;
+pub mod txn;
 pub mod dragonbones;
 pub mod psd_tree;
 pub mod spine;
@@ -286,6 +287,15 @@ pub fn import(req: &ImportRequest) -> Result<ImportReport, Error> {
 }
 
 
+
+/// 导入单个资产并立即跑 FGUI 校验；新增 error 级问题时回滚本次新增文件。
+pub fn import_checked(req: &ImportRequest) -> Result<ImportReport, Error> {
+    let pkg_dir = req.project.join("assets").join(&req.package);
+    if !pkg_dir.join("package.xml").is_file() {
+        return import(req);
+    }
+    txn::import_guarded(&req.project, &pkg_dir, || import(req))
+}
 
 /// 直接登记一个资源项（不复制文件）。供 PSD/Spine 等专用 importer 复用。
 pub fn register_entry(

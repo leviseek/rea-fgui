@@ -53,7 +53,19 @@ fn copy_file(src: &Path, dst: &Path) -> Result<(), Error> {
     Ok(())
 }
 
+/// 导入 DragonBones 资源；结束后跑 FGUI 校验，新增 error 级问题自动回滚。
 pub fn import_dragonbones(req: &DragonBonesRequest) -> Result<DragonBonesReport, Error> {
+    let pkg_dir = req.project.join("assets").join(&req.package);
+    if !pkg_dir.join("package.xml").is_file() {
+        return Err(Error::Invalid(format!(
+            "找不到包 {} 的 package.xml",
+            req.package
+        )));
+    }
+    crate::txn::import_guarded(&req.project, &pkg_dir, || import_dragonbones_inner(req))
+}
+
+fn import_dragonbones_inner(req: &DragonBonesRequest) -> Result<DragonBonesReport, Error> {
     let pkg_dir = req.project.join("assets").join(&req.package);
     if !pkg_dir.join("package.xml").is_file() {
         return Err(Error::Invalid(format!(

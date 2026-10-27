@@ -445,15 +445,15 @@ fn render_list_group(
         .iter()
         .find(|&&c| nodes[c].name.starts_with("@Item("))
         .copied();
-    let item_id = if let Some(c) = item {
+    let item_rendered = if let Some(c) = item {
         render_group(
             c, req, nodes, leaves, leaf_report, bboxes, pkg_dir, pkg_id, path, cpath, false,
             &nodes[i].name, names,
         )?
-        .map(|r| r.id)
     } else {
         None
     };
+    let item_id = item_rendered.as_ref().map(|r| r.id.clone());
     // 列表背景等直接图层。
     for &l in &nodes[i].leaves {
         let (Some(r), Some(b)) = (leaf_report.get(&l), leaves.get(&l)) else {
@@ -483,16 +483,35 @@ fn render_list_group(
     if let Some(id) = item_id {
         attr.push_str(&format!(" defaultItem=\"ui://{}{}\"", pkg_id, id));
     }
-    elems.push((
-        usize::MAX,
+    let list_elem = if let (Some(child), Some(c)) = (&item_rendered, item) {
+        let cb = bboxes[c].unwrap_or([x0, y0, x0, y0]);
+        let file_name = format!("{}{}{}", req.package, cpath, child.file);
+        format!(
+            "    <list id=\"list\" name=\"{}\" xy=\"0,0\" size=\"{},{}\"{}>
+      <component id=\"preview\" name=\"{}\" src=\"{}\" fileName=\"{}\" xy=\"{},{}\" size=\"{},{}\" />
+    </list>",
+            fgui_xml::escape(&list_name),
+            width,
+            height,
+            attr,
+            fgui_xml::escape(&nodes[c].name),
+            child.id,
+            fgui_xml::escape(&file_name),
+            cb[0] - x0,
+            cb[1] - y0,
+            child.width,
+            child.height
+        )
+    } else {
         format!(
             "    <list id=\"list\" name=\"{}\" xy=\"0,0\" size=\"{},{}\"{} />",
             fgui_xml::escape(&list_name),
             width,
             height,
             attr
-        ),
-    ));
+        )
+    };
+    elems.push((usize::MAX, list_elem));
     elems.sort_by_key(|(idx, _)| *idx);
     let mut body = String::new();
     body.push_str(&format!("<component size=\"{width},{height}\">\n  <displayList>\n"));

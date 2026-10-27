@@ -608,6 +608,7 @@ mod tests {
         let list = std::fs::read_to_string(dir.join("ServerListCom.xml")).unwrap();
         assert!(list.contains("<list "));
         assert!(list.contains("defaultItem=\"ui://"));
+        assert!(list.contains("<component "));
         assert!(dir.join("ServerItemCom.xml").is_file());
         assert!(dir.join("ServerDialogPopup.xml").is_file());
         assert!(dir.join("BtnOkCom.xml").is_file());

@@ -8,7 +8,7 @@ use ag_psd::read_psd;
 use serde::Serialize;
 use std::path::Path;
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct PsdTextReport {
     pub layer: String,
     pub content: String,
@@ -19,6 +19,7 @@ pub struct PsdTextReport {
     pub width: i32,
     pub height: i32,
     pub align: String,
+    pub group_path: Vec<String>,
 }
 
 fn hex(c: &ag_psd::psd::Color) -> String {
@@ -35,7 +36,7 @@ fn hex(c: &ag_psd::psd::Color) -> String {
     }
 }
 
-fn walk(layer: &Layer, include_hidden: bool, out: &mut Vec<PsdTextReport>) {
+fn walk(layer: &Layer, include_hidden: bool, path: &mut Vec<String>, out: &mut Vec<PsdTextReport>) {
     if let Some(text) = &layer.additional_info.text {
         if include_hidden || layer.hidden != Some(true) {
             let style = text.style.as_ref();
@@ -68,12 +69,19 @@ fn walk(layer: &Layer, include_hidden: bool, out: &mut Vec<PsdTextReport>) {
                 width: w,
                 height: h,
                 align,
+                group_path: path.clone(),
             });
         }
     }
     if let Some(children) = &layer.children {
+        if let Some(name) = &layer.additional_info.name {
+            path.push(name.clone());
+        }
         for c in children {
-            walk(c, include_hidden, out);
+            walk(c, include_hidden, path, out);
+        }
+        if layer.additional_info.name.is_some() {
+            path.pop();
         }
     }
 }
@@ -91,8 +99,9 @@ pub fn extract_texts(path: &Path, include_hidden: bool) -> Result<Vec<PsdTextRep
         .map_err(|e| Error::Invalid(format!("ag-psd 解析 {} 失败：{e}", path.display())))?;
     let mut out = Vec::new();
     if let Some(children) = &psd.children {
+        let mut path = Vec::new();
         for c in children {
-            walk(c, include_hidden, &mut out);
+            walk(c, include_hidden, &mut path, &mut out);
         }
     }
     Ok(out)
@@ -124,4 +133,21 @@ pub fn text_element(t: &PsdTextReport, id: &str) -> String {
         align,
         fgui_xml::escape(&t.content)
     )
+}
+
+
+pub fn text_element_at(t: &PsdTextReport, id: &str, dx: i32, dy: i32) -> String {
+    let local = PsdTextReport {
+        layer: t.layer.clone(),
+        content: t.content.clone(),
+        font_size: t.font_size,
+        color: t.color.clone(),
+        x: t.x - dx,
+        y: t.y - dy,
+        width: t.width,
+        height: t.height,
+        align: t.align.clone(),
+        group_path: t.group_path.clone(),
+    };
+    text_element(&local, id)
 }

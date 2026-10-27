@@ -4,7 +4,7 @@
 //! 指针求出它在 layers 数组中的区间；同一 PSD 内安全。
 
 use crate::psd::{PsdLayerReport, PsdReport, PsdRequest};
-use crate::psd_text::text_element;
+use crate::psd_text::text_element_at;
 use crate::{register_entry, Error};
 use psd::Psd;
 use std::collections::{HashMap, HashSet};
@@ -645,6 +645,40 @@ fn render_group(
     }))
 }
 
+
+fn text_target(
+    t: &crate::psd_text::PsdTextReport,
+    nodes: &[GroupNode],
+    bboxes: &[Option<[i32; 4]>],
+    root_name: &str,
+) -> (String, (i32, i32)) {
+    let mut target = root_name.to_string();
+    let mut origin = (0, 0);
+    let mut idx = 0;
+    for seg in &t.group_path {
+        if seg.starts_with("@Page(") || seg.starts_with("@Case(") {
+            continue;
+        }
+        let Some(pi) = nodes.iter().position(|n| &n.name == seg) else {
+            continue;
+        };
+        idx = pi;
+        let name = if let Some((list_name, _)) = parse_list(seg) {
+            format!("{}Com.xml", safe_stem(&list_name, pi))
+        } else if let Some(base) = group_component_name(seg, pi) {
+            format!("{base}.xml")
+        } else {
+            continue;
+        };
+        target = name;
+        if let Some(bb) = bboxes[pi] {
+            origin = (bb[0], bb[1]);
+        }
+    }
+    let _ = idx;
+    (target, origin)
+}
+
 pub fn write_nested_component(
     req: &PsdRequest,
     psd: &Psd,
@@ -714,20 +748,33 @@ pub fn write_nested_component(
         &mut names,
     )?;
     if !report.texts.is_empty() {
-        let mut name = component.to_string();
-        if !name.to_ascii_lowercase().ends_with(".xml") {
-            name.push_str(".xml");
+        let mut root_name = component.to_string();
+        if !root_name.to_ascii_lowercase().ends_with(".xml") {
+            root_name.push_str(".xml");
         }
-        let target = pkg_dir.join(cpath.trim_start_matches('/')).join(name);
-        let mut text = std::fs::read_to_string(&target)?;
-        if let Some(pos) = text.rfind("  </displayList>") {
-            let mut add = String::new();
-            for (i, t) in report.texts.iter().enumerate() {
-                add.push_str(&text_element(t, &format!("t{i}")));
-                add.push('\n');
+        let mut targets: std::collections::HashMap<String, Vec<(crate::psd_text::PsdTextReport, (i32, i32))>> =
+            std::collections::HashMap::new();
+        for t in &report.texts {
+            let (target, origin) = text_target(t, &nodes, &bboxes, &root_name);
+            let exists = pkg_dir.join(cpath.trim_start_matches('/')).join(&target).is_file();
+            if exists {
+                targets.entry(target).or_default().push((t.clone(), origin));
+            } else {
+                targets.entry(root_name.clone()).or_default().push((t.clone(), (0, 0)));
             }
-            text.insert_str(pos, &add);
-            std::fs::write(&target, text)?;
+        }
+        for (name, items) in targets {
+            let target = pkg_dir.join(cpath.trim_start_matches('/')).join(name);
+            let mut text = std::fs::read_to_string(&target)?;
+            if let Some(pos) = text.rfind("  </displayList>") {
+                let mut add = String::new();
+                for (i, (t, origin)) in items.iter().enumerate() {
+                    add.push_str(&text_element_at(t, &format!("t{i}"), origin.0, origin.1));
+                    add.push('\n');
+                }
+                text.insert_str(pos, &add);
+                std::fs::write(&target, text)?;
+            }
         }
     }
     Ok(())

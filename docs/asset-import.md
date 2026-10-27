@@ -63,7 +63,8 @@ cargo run -p fgui-import -- psd   --project D:/p --package Basic --file D:/art/h
 - 这些目前只是命名/子组件边界，不自动设置 FGUI 扩展类型
 - 非 ASCII 组名会生成 `group_<n>.xml` 这类安全文件名
 - 文本图层：用 `ag-psd` sidecar 读取内容/字号/颜色/对齐，生成 `<text>`；
-  当前统一放在根组件（绝对坐标），不会跟随子组件/列表模板分组
+  按 PSD 组路径注入对应子组件（坐标换算为组件局部坐标）；`@State/@Case`
+  归入状态组件，找不到目标组件时回退根组件
 - `txt_` 图层仍不参与图片切图
 
 ## Spine

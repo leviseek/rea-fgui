@@ -438,9 +438,9 @@ mod tests {
         assert!(list.contains("<list "));
         assert!(list.contains("defaultItem=\"ui://"));
         assert!(dir.join("ServerItemCom.xml").is_file());
-        let root_comp = std::fs::read_to_string(dir.join("Login.xml")).unwrap();
-        assert!(root_comp.contains("<text "));
-        assert!(root_comp.contains("text=\"登录\""));
+        let topbar = std::fs::read_to_string(dir.join("TopBarCom.xml")).unwrap();
+        assert!(topbar.contains("<text "));
+        assert!(topbar.contains("text=\"登录\""));
     }
 
 }

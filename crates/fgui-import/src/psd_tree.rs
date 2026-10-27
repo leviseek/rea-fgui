@@ -476,9 +476,17 @@ fn render_list_group(
         ));
     }
     let mut attr = String::new();
+    let has_overflow = opts.iter().any(|(k, _)| k == "overflow");
+    let has_selection = opts.iter().any(|(k, _)| k == "selection" || k == "selectionMode");
     for (k, v) in &opts {
         let key = if k == "selection" { "selectionMode" } else { k.as_str() };
         attr.push_str(&format!(" {}=\"{}\"", key, fgui_xml::escape(v)));
+    }
+    if !has_overflow {
+        attr.push_str(" overflow=\"scroll\"");
+    }
+    if !has_selection {
+        attr.push_str(" selectionMode=\"single\"");
     }
     if let Some(id) = item_id {
         attr.push_str(&format!(" defaultItem=\"ui://{}{}\"", pkg_id, id));

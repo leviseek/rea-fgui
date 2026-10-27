@@ -6,6 +6,7 @@ import Stage from './Stage.vue'
 const STORAGE_KEY = 'fgui.project'
 
 const params = new URLSearchParams(location.search)
+const pageState = ref<Record<string, string>>(parsePageQuery(params.get('page') ?? ''))
 const project = ref(params.get('project') ?? localStorage.getItem(STORAGE_KEY) ?? 'C:/Temp/fgui-p1')
 const info = ref<Info | null>(null)
 const currentPkg = ref('')
@@ -38,6 +39,58 @@ const dirty = computed(() =>
     .filter(([k, v]) => v !== selected.value?.attrs[k]),
 )
 const errorCount = computed(() => issues.value.filter((i) => i.level === 'error').length)
+
+// 控制器页：URL `?page=state:1,type:a`（值 = pages 列表偶数位的页 id）。
+function parsePageQuery(s: string): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const part of s.split(',')) {
+    const i = part.indexOf(':')
+    if (i > 0) out[part.slice(0, i).trim()] = part.slice(i + 1).trim()
+  }
+  return out
+}
+
+// `pages="0,a,1,b"`：偶数位是页 id，奇数位是显示名。
+function pageOptions(c: { pages?: string }): { id: string; name: string }[] {
+  const parts = (c.pages ?? '').split(',')
+  const out: { id: string; name: string }[] = []
+  for (let i = 0; i < parts.length; i += 2) {
+    const id = (parts[i] ?? '').trim()
+    if (!id) continue
+    out.push({ id, name: (parts[i + 1] ?? '').trim() || id })
+  }
+  return out
+}
+
+function currentPage(c: { name: string; pages?: string }): string {
+  return pageState.value[c.name] ?? pageOptions(c)[0]?.id ?? ''
+}
+
+function syncPageUrl() {
+  const q = new URLSearchParams(location.search)
+  const spec = Object.entries(pageState.value)
+    .filter(([k, v]) => k && v)
+    .map(([k, v]) => `${k}:${v}`)
+    .join(',')
+  if (spec) q.set('page', spec)
+  else q.delete('page')
+  history.replaceState(null, '', `${location.pathname}?${q}`)
+}
+
+function setPage(c: { name: string; pages?: string }, id: string) {
+  pageState.value = { ...pageState.value, [c.name]: id }
+  syncPageUrl()
+}
+
+// 切换组件时丢掉不属于当前组件的页状态，避免 URL 里挂着别的组件的控制器。
+function prunePages() {
+  const names = new Set((comp.value?.controllers ?? []).map((c) => c.name))
+  const kept = Object.fromEntries(Object.entries(pageState.value).filter(([k]) => names.has(k)))
+  if (Object.keys(kept).length !== Object.keys(pageState.value).length) {
+    pageState.value = kept
+    syncPageUrl()
+  }
+}
 
 async function open() {
   busy.value = true
@@ -74,6 +127,7 @@ async function openComponent(name: string) {
   notice.value = ''
   try {
     comp.value = await api.component(project.value, currentPkg.value, name)
+    prunePages()
     selected.value = comp.value.elements[0] ?? null
   } catch (e) {
     error.value = String(e instanceof Error ? e.message : e)
@@ -162,7 +216,7 @@ onMounted(open)
 
       <div class="col">
         <div class="section-title">预览</div>
-        <Stage :comp="comp" :project="project" :pkg="currentPkg" />
+        <Stage :comp="comp" :project="project" :pkg="currentPkg" :pages="pageState" />
         <div class="section-title">
           {{ comp ? `${currentPkg} / ${comp.component}` : '元素' }}
           <span v-if="comp" style="color: var(--dim); text-transform: none; letter-spacing: 0">
@@ -212,9 +266,19 @@ onMounted(open)
 
         <template v-if="comp && comp.controllers.length">
           <div class="section-title">控制器</div>
-          <div v-for="c in comp.controllers" :key="c.name" class="attr" style="padding: 4px 10px">
+          <div v-for="c in comp.controllers" :key="c.name" class="page-row">
             <span class="k">{{ c.name }}</span>
-            <span class="v">{{ c.pages }}</span>
+            <div class="page-btns">
+              <button
+                v-for="p in pageOptions(c)"
+                :key="p.id"
+                class="page-btn"
+                :class="{ on: currentPage(c) === p.id }"
+                @click="setPage(c, p.id)"
+              >
+                {{ p.name }}
+              </button>
+            </div>
           </div>
         </template>
 

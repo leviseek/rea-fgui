@@ -84,9 +84,21 @@ local function load_targets()
     local list = {}
     local EOL = string.char(13) .. string.char(10)
     for line in tostring(text):gmatch("[^" .. EOL .. "]+") do
-        local pkg, comp = line:match("^%s*([^/]+)/(.+)$")
-        if pkg and comp then
-            table.insert(list, { pkg = pkg, comp = comp })
+        local pkg, rest = line:match("^%s*([^/]+)/(.+)$")
+        if pkg and rest then
+            -- `Pkg/Comp.xml@ctrl=1,ctrl2=2`：切控制器页后再截（页 id 即 selectedIndex）
+            local comp, spec = rest:match("^([^@]+)@(.+)$")
+            if comp == nil then comp = rest end
+            local pages = {}
+            if spec ~= nil then
+                for part in spec:gmatch("[^,]+") do
+                    local name, val = part:match("^%s*([^=]+)=(.+)$")
+                    if name ~= nil and val ~= nil then
+                        pages[name:match("^%s*(.-)%s*$")] = val:match("^%s*(.-)%s*$")
+                    end
+                end
+            end
+            table.insert(list, { pkg = pkg, comp = comp, pages = pages, page_spec = spec })
         end
     end
     if #list > 0 then
@@ -387,12 +399,54 @@ local function restore_hidden_objects(hidden)
 end
 
 
+-- 页规格 -> 文件名后缀（与 scripts/page_sweep.mjs 的 slugify 保持一致）
+local function page_slug(spec)
+    if spec == nil then return nil end
+    local s = tostring(spec):gsub("[^%w]+", "-"):gsub("^-+", ""):gsub("-+$", "")
+    if s == "" then return nil end
+    return s
+end
+
+-- 切换控制器页；返回原值供恢复。页 id 是控制器 selectedIndex（0..n-1）。
+local function apply_pages(c, pages)
+    local saved = {}
+    if pages == nil or next(pages) == nil then return saved end
+    for name, val in pairs(pages) do
+        local ctrl = nil
+        pcall(function() ctrl = c:GetController(name) end)
+        if ctrl == nil then
+            w("  MISS controller " .. tostring(name))
+        else
+            saved[name] = ctrl.selectedIndex
+            local idx = tonumber(val)
+            if idx ~= nil then
+                pcall(function() ctrl.selectedIndex = idx end)
+                w(string.format("  page %s -> %d", tostring(name), idx))
+            else
+                w("  BAD page " .. tostring(name) .. "=" .. tostring(val))
+            end
+        end
+    end
+    return saved
+end
+
+local function restore_pages(c, saved)
+    for name, idx in pairs(saved or {}) do
+        local ctrl = nil
+        pcall(function() ctrl = c:GetController(name) end)
+        if ctrl ~= nil then pcall(function() ctrl.selectedIndex = idx end) end
+    end
+end
+
 local function shoot(item, doc)
     local c = doc.content
     if c == nil then
         w("MISS content " .. item.pkg .. "/" .. item.comp)
         return
     end
+    -- 先切页再隐藏装饰：gearDisplay/gearSize 的可见性由控制器页决定，
+    -- 顺序反了会把「这一页才可见」的对象当成隐藏对象处理。
+    local saved_pages = apply_pages(c, item.pages)
     local hidden = {}
     if os ~= nil and os.getenv ~= nil and os.getenv("FGUI_CAPTURE_DUMP_TREE") ~= nil then
         pcall(function()
@@ -437,6 +491,8 @@ local function shoot(item, doc)
 
         local bytes = CS.UnityEngine.ImageConversion.EncodeToPNG(t2d)
         local short = tostring(item.comp):gsub("%.xml$", "")
+        local slug = page_slug(item.page_spec)
+        if slug ~= nil then short = short .. "__" .. slug end
         local path = OUT .. item.pkg .. "__" .. short .. ".png"
         CS.System.IO.File.WriteAllBytes(path, bytes)
 
@@ -452,6 +508,7 @@ local function shoot(item, doc)
             CS.UnityEngine.RenderTexture.ReleaseTemporary(tex)
         end)
     end)
+    pcall(restore_pages, c, saved_pages)
     pcall(restore_hidden_objects, invis)
     for i = #placeholders, 1, -1 do
         pcall(function() placeholders[i].obj.visible = placeholders[i].vis end)

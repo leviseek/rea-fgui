@@ -50,6 +50,8 @@ struct ComponentQuery {
     project: String,
     package: String,
     component: String,
+    /// 控制器页：`name:id,name2:id2`；缺省 = XML 的 selected（运行时）语义
+    page: Option<String>,
 }
 
 fn fail(msg: String) -> Response {
@@ -74,6 +76,30 @@ async fn resources(Query(q): Query<ListQuery>) -> Response {
     }
 }
 
+/// 解析 `state:1,type:a`：页 id 是 `pages` 列表里的偶数位（`0,a,1,b` => 0/1）。
+fn parse_pages(c: &fgui_model::Component, spec: &str) -> Result<BTreeMap<String, String>, String> {
+    let mut out = BTreeMap::new();
+    for part in spec.split(',').filter(|p| !p.trim().is_empty()) {
+        let (name, id) = part
+            .split_once(':')
+            .ok_or_else(|| format!("page 需要 name:id 形式：{part}"))?;
+        let name = name.trim();
+        let id = id.trim();
+        let ctrl = c
+            .controllers()
+            .into_iter()
+            .find(|x| x.get("name").map(|n| n == name).unwrap_or(false))
+            .ok_or_else(|| format!("组件没有控制器 {name}"))?;
+        let pages = ctrl.get("pages").cloned().unwrap_or_default();
+        let ids: Vec<&str> = pages.split(',').step_by(2).collect();
+        if !ids.contains(&id) {
+            return Err(format!("控制器 {name} 没有页 {id}（可选：{}）", ids.join(",")));
+        }
+        out.insert(name.to_string(), id.to_string());
+    }
+    Ok(out)
+}
+
 async fn component(Query(q): Query<ComponentQuery>) -> Response {
     let p = match project(&q.project) {
         Ok(p) => p,
@@ -83,10 +109,18 @@ async fn component(Query(q): Query<ComponentQuery>) -> Response {
         Ok(pkg) => pkg,
         Err(e) => return fail(e.to_string()),
     };
-    match p.load_component(pkg, &q.component) {
-        Ok(c) => Json(p.component_json(pkg, &c)).into_response(),
-        Err(e) => fail(e.to_string()),
-    }
+    let c = match p.load_component(pkg, &q.component) {
+        Ok(c) => c,
+        Err(e) => return fail(e.to_string()),
+    };
+    let pages = match q.page.as_deref() {
+        None => c.controller_pages(),
+        Some(spec) => match parse_pages(&c, spec) {
+            Ok(pages) => pages,
+            Err(e) => return fail(e),
+        },
+    };
+    Json(p.component_json_with_pages(pkg, &c, &pages)).into_response()
 }
 
 async fn validate(Query(q): Query<BaseQuery>) -> Response {

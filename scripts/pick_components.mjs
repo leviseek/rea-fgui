@@ -26,6 +26,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync,
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { createProgress, defaultProgressPath } from './lib/progress.mjs'
+import { gitFingerprint, distFingerprint, httpFingerprint } from './lib/fingerprint.mjs'
 
 const args = process.argv.slice(2)
 const opt = (name, fallback) => {
@@ -107,54 +108,6 @@ function shuffled(arr) {
 // ---------- 指纹：git rev + dist 内容哈希 ----------
 // 抓图期间绝不能 rebuild：ours 图会混着多个构建，通过率数字完全不可信（曾有 99%→43%
 // 的假结果）。把构建指纹写进 manifest/results，事后能验证一批数字是否出自同一个构建。
-function walkFiles(dir, acc = []) {
-  for (const ent of readdirSync(dir, { withFileTypes: true })) {
-    const p = join(dir, ent.name)
-    if (ent.isDirectory()) walkFiles(p, acc)
-    else if (ent.isFile()) acc.push(p)
-  }
-  return acc
-}
-function gitFingerprint() {
-  const g = (a) => {
-    const r = spawnSync('git', a, { encoding: 'utf8' })
-    return r.status === 0 ? (r.stdout || '').trim() : null
-  }
-  const rev = g(['rev-parse', 'HEAD'])
-  if (!rev) return null
-  // dirty 只看代码/脚本/构建产物；refs/ 下的图片与 results 本身就是跑扫输出，
-  // 重算时前一套的结果还没提交不应把后一套标成 dirty（否则七套里只有第一套是干净的）。
-  const dirty =
-    (g(['status', '--porcelain']) || '')
-      .split(String.fromCharCode(10))
-      .filter((l) => l && !/^\s*\S+\s+refs\//.test(l)).length > 0
-  return { rev, dirty, subject: g(['log', '-1', '--pretty=%s']) }
-}
-function distFingerprint() {
-  const dir = resolve('apps/viewer/dist')
-  if (!existsSync(dir)) return null
-  const files = walkFiles(dir).sort()
-  const h = createHash('sha256')
-  let bytes = 0
-  let builtAt = 0
-  for (const f of files) {
-    const st = statSync(f)
-    bytes += st.size
-    builtAt = Math.max(builtAt, st.mtimeMs)
-    h.update(relative(dir, f))
-    h.update(String(st.size))
-    h.update(readFileSync(f))
-  }
-  return { hash: h.digest('hex').slice(0, 16), files: files.length, bytes, builtAt: new Date(builtAt).toISOString() }
-}
-function httpFingerprint() {
-  const p = resolve('target/release/fgui-http.exe')
-  if (!existsSync(p)) return null
-  const bytes = readFileSync(p)
-  return { hash: createHash('sha256').update(bytes).digest('hex').slice(0, 16), bytes: bytes.length }
-}
-// dist 决定前端渲染，fgui-http 决定后端下发的 JSON —— 两者都要钉进结果指纹，
-// 否则「换了服务端二进制但没重抓」会静默沿用旧图。
 const fingerprint = { git: gitFingerprint(), dist: distFingerprint(), http: httpFingerprint() }
 
 function walk(dir, acc = []) {

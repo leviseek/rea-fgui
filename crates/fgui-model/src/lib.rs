@@ -231,7 +231,18 @@ pub struct Issue {
 impl Project {
     /// 组件渲染用 JSON：补上 src 资源的九宫格信息（元素自身属性优先）。
     pub fn component_json(&self, pkg: &Package, comp: &Component) -> serde_json::Value {
-        let mut json = comp.json();
+        self.component_json_with_pages(pkg, comp, &comp.controller_pages())
+    }
+
+    /// 指定控制器页（name -> page id）的组件 JSON。页 id 是 `pages` 列表里偶数位
+    /// （`pages="0,a,1,b"` => id 0/1，名字 a/b）；gearDisplay 按这份页状态算可见性。
+    pub fn component_json_with_pages(
+        &self,
+        pkg: &Package,
+        comp: &Component,
+        pages: &BTreeMap<String, String>,
+    ) -> serde_json::Value {
+        let mut json = comp.json_with_pages(pages);
         if let Some(elements) = json.get_mut("elements").and_then(|v| v.as_array_mut()) {
             for e in elements.iter_mut() {
                 if e.get("kind").and_then(|k| k.as_str()) != Some("image") {
@@ -801,7 +812,14 @@ impl Component {
 
     /// 被 gearDisplay 隐藏的元素 id 集合（控制器当前页不在 pages 里）。
     pub fn gear_hidden(&self) -> std::collections::HashSet<String> {
-        let pages = self.controller_pages();
+        self.gear_hidden_with(&self.controller_pages())
+    }
+
+    /// 指定控制器页的 gearDisplay 可见性。
+    pub fn gear_hidden_with(
+        &self,
+        pages: &BTreeMap<String, String>,
+    ) -> std::collections::HashSet<String> {
         let mut hidden = std::collections::HashSet::new();
         fn walk(e: &Element, pages: &BTreeMap<String, String>, hidden: &mut std::collections::HashSet<String>) {
             let gears: Vec<&Element> = e.elems().filter(|c| c.name == "gearDisplay" || c.name == "gearDisplay2").collect();
@@ -825,12 +843,17 @@ impl Component {
                 walk(c, pages, hidden);
             }
         }
-        walk(&self.doc.root, &pages, &mut hidden);
+        walk(&self.doc.root, pages, &mut hidden);
         hidden
     }
 
     pub fn json(&self) -> serde_json::Value {
-        let hidden = self.gear_hidden();
+        self.json_with_pages(&self.controller_pages())
+    }
+
+    /// 指定控制器页的组件 JSON（含 page 状态与按页计算的 gearDisplay 可见性）。
+    pub fn json_with_pages(&self, pages: &BTreeMap<String, String>) -> serde_json::Value {
+        let hidden = self.gear_hidden_with(pages);
         let mut out = Vec::new();
         if let Some(dl) = self.doc.root.elems().find(|e| e.name == "displayList") {
             for c in dl.elems() {
@@ -844,6 +867,7 @@ impl Component {
             "size": self.doc.root.attr("size").unwrap_or("0,0"),
             "root_attrs": self.doc.root.attrs.iter().map(|a| (a.name.clone(), a.value.clone())).collect::<BTreeMap<_,_>>(),
             "controllers": self.controllers(),
+            "pages": pages,
             "elements": out,
         })
     }

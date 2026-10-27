@@ -1,0 +1,11 @@
+# 多页参考集：`Pkg/Comp.xml@控制器=页id[,控制器=页id]`
+# 页 id = 控制器 `pages` 列表里的偶数位（`pages="0,left,1,center"` => id 0/1）。
+#
+# 只收「官方编辑器设计态能可靠切页」的组件：扩展上的 controller/page（如单选框选中态）
+# 与文本属性页。gearDisplay / gearColor 在官方设计视图里不随 selectedIndex 刷新，
+# 拿它当参考图会得到假差异（见 docs/pages.md §官方抓图限制）。
+Builder/TextPropsPanel.xml@align=1
+Builder/TextPropsPanel.xml@align=2
+Builder/TextPropsPanel.xml@verticalAlign=1
+Builder/TextPropsPanel.xml@verticalAlign=2
+Builder/TextPropsPanel.xml@align=1,verticalAlign=2

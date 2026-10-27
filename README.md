@@ -115,6 +115,9 @@ cargo run --release --bin plugin-host -- \
 结构删除的逆操作用元素原文还原（含子节点与缩进），所以撤销是逐字节的。
 契约见 [docs/commands.md](docs/commands.md)。
 
+控制器分页是一等视图状态：查看器可切页，URL `?page=align:1` 可复现，`/api/component?page=`
+按页计算 `gearDisplay` 可见性与组件尺寸；多页参考集见 [docs/pages.md](docs/pages.md)。
+
 ## 资产导入
 
 `fgui-import` 把外部素材复制进包并登记 `package.xml`：
@@ -174,7 +177,7 @@ node scripts/baseline.mjs --components "Basic/Button.xml,Basic/WindowFrame.xml" 
 
 - 像素与发布两把尺子已收口：291 全工程两档 100%、Basic/Builder 从 XML 逐字节一致；
   门禁 `node scripts/gate.mjs` 可离线复算（详见 [p3-sweep-report.md](docs/p3-sweep-report.md) §9）；
-- 语义面还差**控制器分页**（149/294 个组件带 controller，尺子只覆盖默认页）、**过渡/动效**（2 个组件）、
-  **movieclip**（1 个）；这三项是 P3 原口径里未被像素线覆盖的部分；
+- 语义面：控制器分页已能预览与对照（`refs/pages` 5/5 0.000%），但官方设计视图不刷新
+  `gearDisplay/gearColor` 的页，这部分要等运行时 oracle；**过渡/动效**（2 个组件）与 **movieclip**（1 个）仍未覆盖；
 - 干净 oracle（TestView / 运行时对象）、换 PixiJS 渲染层；
 - P2（人用编辑交互）已决议搁置，重启口径见 [p2-report.md](docs/p2-report.md) §6.1。

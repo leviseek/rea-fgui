@@ -17,6 +17,7 @@ import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { basename, join, relative, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
+import { distFingerprint, httpFingerprint } from './lib/fingerprint.mjs'
 
 const args = process.argv.slice(2)
 const flag = (n) => args.includes(`--${n}`)
@@ -50,6 +51,8 @@ const SETS = [
   { name: '200', dir: 'refs/sweep300', keys: 'scripts/sets/300.txt', total: 200 },
   { name: '218', dir: 'refs/sweep218', keys: 'scripts/sets/218.txt', total: 218 },
   { name: '291', dir: 'refs/sweep291', keys: 'scripts/sets/291.txt', total: 291 },
+  // 控制器分页（S3）：每行 `Pkg/Comp.xml@ctrl=页id`
+  { name: 'pages', dir: 'refs/pages', keys: 'scripts/sets/pages.txt', total: 5 },
 ]
 
 const fails = []
@@ -57,46 +60,7 @@ const warns = []
 const fail = (msg) => fails.push(msg)
 const warn = (msg) => warns.push(msg)
 
-// ---------- 指纹（必须与 pick_components.mjs 的算法逐字一致） ----------
-
-function walkFiles(dir, acc = []) {
-  for (const ent of readdirSync(dir, { withFileTypes: true })) {
-    const p = join(dir, ent.name)
-    if (ent.isDirectory()) walkFiles(p, acc)
-    else if (ent.isFile()) acc.push(p)
-  }
-  return acc
-}
-
-function httpFingerprint() {
-  const p = resolve('target/release/fgui-http.exe')
-  if (!existsSync(p)) return null
-  const bytes = readFileSync(p)
-  return { hash: createHash('sha256').update(bytes).digest('hex').slice(0, 16), bytes: bytes.length }
-}
-
-function distFingerprint() {
-  const dir = resolve('apps/viewer/dist')
-  if (!existsSync(dir)) return null
-  const files = walkFiles(dir).sort()
-  const h = createHash('sha256')
-  let bytes = 0
-  let builtAt = 0
-  for (const f of files) {
-    const st = statSync(f)
-    bytes += st.size
-    builtAt = Math.max(builtAt, st.mtimeMs)
-    h.update(relative(dir, f))
-    h.update(String(st.size))
-    h.update(readFileSync(f))
-  }
-  return {
-    hash: h.digest('hex').slice(0, 16),
-    files: files.length,
-    bytes,
-    builtAt: new Date(builtAt).toISOString(),
-  }
-}
+// ---------- 指纹（scripts/lib/fingerprint.mjs 与 pick_components 共用） ----------
 
 const git = (a) => {
   const r = spawnSync('git', a, { encoding: 'utf8' })

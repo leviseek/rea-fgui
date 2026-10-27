@@ -284,6 +284,19 @@ node scripts/gate.mjs --full     # 再加 cargo test 与 Basic/Builder 发布字
 - **门禁升级**：results 指纹增加 **fgui-http 二进制哈希**（dist 只覆盖前端，服务端换了也必须重抓）；
   原先「盖章后源码有新提交」的检查删除，改为比对 dist + 二进制两个哈希。
 
+### 5.5 控制器分页（S3，2026-10-28）
+
+- **模型**：`Component::json_with_pages` / `gear_hidden_with` 按传入页状态算可见性；
+  `json()` 仍用 XML `selected`（旧行为不变）。页 id = `pages` 列表偶数位（`0,left,1,center` => 0/1）。
+- **HTTP**：`/api/component?page=align:1,verticalAlign:2`；响应多 `"pages"`，未知控制器/页 id 返回 400。
+- **查看器**：控制器面板变成页按钮，URL `?page=...` 可复现；`rootCanvasSize` 用同一份页状态，
+  所以 `gearXY/gearSize` 改组件高度的页不会裁切（`FramePropsPanel tween=0` 270×65 与我方 0.000%）。
+- **多页尺子**：`scripts/page_sweep.mjs` + `scripts/sets/pages.txt` → `refs/pages`（5 行全部 0.000%），
+  门禁新增 `pages` 集；官方抓图仍走 `tools/editor-capture`，targets 支持 `@ctrl=id` 后缀。
+- **官方设计态限制**（实测，别踩）：切 `selectedIndex` 后 `gearDisplay/gearColor` 不刷新，
+  只有「扩展 controller/page」和部分 layout 生效；`FramePropsPanel@tween=1`（13.686%）、
+  `BasicPropsPanel@showRestrictSize=1`（10.691%）是反例，已写进 [docs/pages.md](docs/pages.md)。
+
 ## 6. 环境
 
 - Rust 1.95（mise）、Node 24.22.1（mise，`rea` CLI 绑这个版本）、pnpm 11.18。
@@ -475,3 +488,4 @@ node scripts/gate.mjs --full     # 再加 cargo test 与 Basic/Builder 发布字
 - 291 收口（2026-10-25 下午）：五项语义/工具修复——① 根视图不按 relation 重居中（只在实例尺寸≠声明尺寸时重算；middle 对文本保留行高居中、center 一律用声明 xy）；② Slider 扩展只在实例写了 max/value 时收窄 bar；③ 小椭圆（≤16px）内沿 +0.1；④ 嵌套组件 fileName 过期时按 src id 反查资源名；⑤ fgui-model 组件解析大小写不敏感回退。效果：PreviewView 634→9、PopupMenuButton 34→0、HotKeyDefinePanel 525→0（原 missing）、Slider_HZ 88→1、HueSlider 177→0、SliderArrow_HZ 4→1、ControllerEdit_ActionPropsPanel 734→0。291 全集 **280 → 287/291（98.625%）@0.5%、281 → 288/291（98.969%）@1%**；七套抽样无回归。余下 4 项：InlineSearchBar（20px）、GripButton_HZ/VT（各 4px）、GroupPathBar（20px），均为官方 `RoundedRectMesh` 硬边栅格的 1px 级残差（报告 §6·已知度量差异 4），不再改渲染。验收工具新增 `--abs-px N` 小画布绝对预算（默认 0 关）：N=4 时 291 集 0.5% 289/291、1.0% 290/291（`results-abs4.json`），七套抽样不变。另：alpha 不同的圆角边框先改官方 `SourceCopy` 外环模型（InlineSearchBar 20→12px）；随后**落地官方网格软件光栅器**（每角 3 点、第 2 点内凹 0.06r + 像素中心采样 + SourceCopy 环）：InlineSearchBar 12→0、GripButton_HZ/VT 4→0、ScrollBar_HZ/VT 4→0、EditingTransitionBar 9→2、EditingVerticesBar 7→0、GroupPathBar 20→13（0.490%）；291 全集 287→**291/291（100%）**，七套抽样全部 100%。
 - 本轮（S1 门禁盖章，2026-10-28）：八套 results 按 HEAD 重抓/重算（dist `d8cd41e3`；291 仍 **291/291** 两档、251 个逐像素一致、最差 `GroupPathBar` 13px/0.490%；218 **218/218**、184 个零差），新增 `scripts/gate.mjs`（指纹 + 八套结果 + 291 全量复算 + 基线自检，离线约 2s；`--full` 约 4s 跑完 cargo test 80 项与 Basic/Builder 字节对照）。过程中修掉三处会让门禁骗人的问题：① `baseline_project.mjs` 不传 `--source/--dest` 时 `resolve('')` 等于 cwd，会 `rmSync` 当前目录（误传 `--help` 触发，被 EPERM 挡下）；② 抓图失败会留着上一轮 PNG 被 diff 当成功（现在先删旧图 + `capture-failed`）；③ 尺寸不一致时 imgdiff 返回 `diff_pixels=0/ratio=1`，只比像素数会把换错的图判过（gate 同时校验 ratio，已做负向自检）。另：`HotKeyDefinePanel` 大小写使 `waitCanvas` 空等 37s，已改大小写不敏感比较；基线副本从源重建（此前 `Builder/package.xml` 尾部多一个换行，`--verify` 能抓到）。
 - 本轮（S2 写路径收口，2026-10-28）：命令层 + 逆命令 + JSONL 编辑日志 + 统一写锁；8 个新测试（撤销/重做、带子节点的删除还原、批次回滚、锁互斥、外部改动拒绝撤销、JSON 形状）全绿；HTTP `/api/commands`、`/api/undo` 实测（改属性→撤销→重做，sha256 逐字节回到原状）。门禁指纹增 `http`（fgui-http 二进制哈希），八套结果按新二进制重抓重算；`pick_components` 的我方抓图从「每张一个 Chrome」改为 `capture_batch`（c=10），291 张 10 分钟 → ~50s，与串行 153/153 逐字节一致。
+- 本轮（S3 控制器分页，2026-10-28）：页状态进模型/HTTP/查看器（`?page=`、切页按钮、画布尺寸跟页）；新增多页参考集 `refs/pages`（5/5 @0.000%，官方设计态可证的「扩展 controller/page」页）；门禁收录 `pages` 集。实测官方设计视图不刷新 `gearDisplay/gearColor` 的页（`FramePropsPanel@tween=1` 13.686%、`BasicPropsPanel@showRestrictSize=1` 10.691% 为反例），已记入 docs/pages.md，避免以后拿假参考图追渲染。

@@ -2,7 +2,7 @@
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { api, type Comp, type Elem } from './api'
 
-const props = defineProps<{ comp: Comp | null; project: string; pkg: string }>()
+const props = defineProps<{ comp: Comp | null; project: string; pkg: string; pages?: Record<string, string> }>()
 
 const wrap = ref<HTMLDivElement | null>(null)
 const canvas = ref<HTMLCanvasElement | null>(null)
@@ -3010,11 +3010,13 @@ async function renderOnce() {
   const pagesNow = new Map<string, string>()
   for (const c of props.comp.controllers ?? []) {
     const name = String((c as Record<string, string>).name ?? '')
+    // URL 指定的页优先：根级 gearXY/gearSize 会改组件自身尺寸，画布必须按同一页算。
+    const override = props.pages?.[name]
     pagesNow.set(
       name,
-      flatNow
+      override ?? (flatNow
         ? firstPage(c as { pages?: string })
-        : String((c as Record<string, string>).selected ?? ''),
+        : String((c as Record<string, string>).selected ?? '')),
     )
   }
   const rootSize = await rootCanvasSize(
@@ -3076,7 +3078,8 @@ async function renderOnce() {
   missing.value = 0
   // 根组件也用 prepareChild：根层元素同样可能带扩展实例（如 FrameValuePropsPanel
   // 里 NumericInput 上的 <Label title="100000"/>），扩展属性要作用到子组件的 text。
-  const rootItems = await prepareChild(props.comp, cw, ch, undefined, null)
+  const rootPages = new Map(Object.entries(props.pages ?? {}))
+  const rootItems = await prepareChild(props.comp, cw, ch, rootPages, null)
   for (const item of rootItems) {
     if (seq !== renderSeq) {
       ctx.restore()
@@ -3088,6 +3091,7 @@ async function renderOnce() {
   if (seq !== renderSeq) return
   el.dataset.rendered = String(Date.now())
   el.dataset.key = `${props.pkg}/${props.comp?.component ?? ''}`
+  el.dataset.pages = JSON.stringify(props.pages ?? {})
   el.dataset.unsupported = String(unsupportedCount)
   const atlasFallback = atlasStats.noSize + atlasStats.missingGlyph + atlasStats.notLoaded
   el.dataset.atlasText = String(atlasStats.drawn)
@@ -3110,7 +3114,7 @@ onMounted(() => {
   render()
 })
 onBeforeUnmount(() => observer?.disconnect())
-watch(() => [props.comp, props.project, props.pkg], render)
+watch(() => [props.comp, props.project, props.pkg, JSON.stringify(props.pages ?? {})], render)
 </script>
 
 <template>

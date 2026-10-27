@@ -78,6 +78,23 @@ pub fn import_spine(req: &SpineRequest) -> Result<SpineReport, Error> {
     }
     copy_file(&req.skeleton, &target_dir.join(&skel_name))?;
 
+    // JSON skeleton 自带画布尺寸；未显式给 --width/--height 时直接读取。
+    let mut width = req.width;
+    let mut height = req.height;
+    if (width <= 0 || height <= 0) && ext == "json" {
+        if let Ok(text) = std::fs::read_to_string(&req.skeleton) {
+            if let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) {
+                let sk = &v["skeleton"];
+                if width <= 0 {
+                    width = sk["width"].as_f64().unwrap_or(0.0).round() as i32;
+                }
+                if height <= 0 {
+                    height = sk["height"].as_f64().unwrap_or(0.0).round() as i32;
+                }
+            }
+        }
+    }
+
     let mut require = Vec::new();
     let atlas = if let Some(src) = &req.atlas {
         let name = file_name(src)?;
@@ -122,8 +139,8 @@ pub fn import_spine(req: &SpineRequest) -> Result<SpineReport, Error> {
             .map(str::to_string)
     });
     let mut attrs = vec![
-        ("width".into(), req.width.to_string()),
-        ("height".into(), req.height.to_string()),
+        ("width".into(), width.to_string()),
+        ("height".into(), height.to_string()),
         (
             "require".into(),
             require.join(","),
@@ -172,10 +189,10 @@ mod tests {
             pkg.join("package.xml"),
             "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<packageDescription id=\"testpkg\">\n  <resources>\n  </resources>\n</packageDescription>\n",
         ).unwrap();
-        let skel = root.join("hero.skel");
+        let skel = root.join("hero.json");
         let atlas = root.join("hero.atlas");
         let tex = root.join("hero.png");
-        std::fs::write(&skel, b"skel").unwrap();
+        std::fs::write(&skel, br#"{"skeleton":{"width":100.2,"height":200.6}}"#).unwrap();
         std::fs::write(&atlas, b"atlas").unwrap();
         std::fs::write(&tex, b"png").unwrap();
         let r = import_spine(&SpineRequest {
@@ -185,8 +202,8 @@ mod tests {
             skeleton: skel,
             atlas: Some(atlas),
             textures: vec![tex],
-            width: 100,
-            height: 200,
+            width: 0,
+            height: 0,
             anchor: "50,190".into(),
             atlas_names: Some("hero".into()),
             exported: false,
@@ -196,9 +213,11 @@ mod tests {
         let xml = std::fs::read_to_string(pkg.join("package.xml")).unwrap();
         assert!(xml.contains("<spine "));
         assert!(xml.contains("atlasNames=\"hero\""));
+        assert!(xml.contains("width=\"100\""));
+        assert!(xml.contains("height=\"201\""));
         assert!(xml.contains("require=\""));
         assert!(xml.contains("<misc "));
         assert!(xml.contains("<image "));
-        assert!(root.join("assets/Test/spine/hero.skel").is_file());
+        assert!(root.join("assets/Test/spine/hero.json").is_file());
     }
 }

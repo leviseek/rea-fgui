@@ -352,6 +352,51 @@ pub(crate) fn write_button_component(
     Ok(())
 }
 
+
+pub(crate) fn infer_side_pair(x: i32, y: i32, w: i32, h: i32, cw: i32, ch: i32) -> String {
+    let t = 2;
+    let full_w = x <= t && (w - cw).abs() <= t;
+    let full_h = y <= t && (h - ch).abs() <= t;
+    if full_w && full_h {
+        return "width-width,height-height".into();
+    }
+    let mut p = Vec::new();
+    if full_w {
+        p.push("width-width");
+    } else if (x + w - cw).abs() <= t {
+        p.push("right-right");
+    } else if x <= t {
+        p.push("left-left");
+    } else if (x + w / 2 - cw / 2).abs() <= t {
+        p.push("center-center");
+    }
+    if full_h {
+        p.push("height-height");
+    } else if (y + h - ch).abs() <= t {
+        p.push("bottom-bottom");
+    } else if y <= t {
+        p.push("top-top");
+    } else if (y + h / 2 - ch / 2).abs() <= t {
+        p.push("middle-middle");
+    }
+    p.join(",")
+}
+
+pub(crate) fn attach_relation(elem: String, rel: &str) -> String {
+    if rel.is_empty() {
+        return elem;
+    }
+    let Some(tag) = elem.trim_start().strip_prefix('<') else {
+        return elem;
+    };
+    let tag = tag.split_whitespace().next().unwrap_or("");
+    let body = elem.trim_end_matches("/>");
+    format!(
+        "{body}>\n      <relation target=\"\" sidePair=\"{}\"/>\n    </{tag}>",
+        fgui_xml::escape(rel)
+    )
+}
+
 fn write_component(
     req: &PsdRequest,
     report: &PsdReport,
@@ -412,8 +457,9 @@ fn write_component(
             }
             if let Some(spec) = button_specs.iter().find(|s| s.id == l.id) {
                 let file_name = format!("{}{}{}", req.package, cpath, spec.component);
-                body.push_str(&format!(
-                    "    <component id=\"n{i}\" name=\"{}\" src=\"{}\" fileName=\"{}\" xy=\"{},{}\" size=\"{},{}\"/>\n",
+                let rel = infer_side_pair(spec.x, spec.y, spec.w, spec.h, width, height);
+                let elem = format!(
+                    "    <component id=\"n{i}\" name=\"{}\" src=\"{}\" fileName=\"{}\" xy=\"{},{}\" size=\"{},{}\"/>",
                     fgui_xml::escape(&spec.base),
                     spec.id,
                     fgui_xml::escape(&file_name),
@@ -421,7 +467,9 @@ fn write_component(
                     spec.y,
                     spec.w,
                     spec.h
-                ));
+                );
+                body.push_str(&attach_relation(elem, &rel));
+                body.push('\n');
                 n += 1;
                 continue;
             }
@@ -433,8 +481,9 @@ fn write_component(
                 path,
                 l.file
             );
-            body.push_str(&format!(
-                "    <image id=\"{elem_id}\" name=\"{}\" src=\"{}\" fileName=\"{}\" xy=\"{},{}\" size=\"{},{}\"/>\n",
+            let rel = infer_side_pair(l.x, l.y, l.width, l.height, width, height);
+            let elem = format!(
+                "    <image id=\"{elem_id}\" name=\"{}\" src=\"{}\" fileName=\"{}\" xy=\"{},{}\" size=\"{},{}\"/>",
                 fgui_xml::escape(elem_name),
                 l.id,
                 fgui_xml::escape(&file_name),
@@ -442,17 +491,22 @@ fn write_component(
                 l.y,
                 l.width,
                 l.height
-            ));
+            );
+            body.push_str(&attach_relation(elem, &rel));
+            body.push('\n');
             n += 1;
         }
     } else if let Some(f) = &report.flatten {
         let file_name = format!("{}{}{}", req.package, path, f.name);
-        body.push_str(&format!(
-            "    <image id=\"n0\" name=\"{}\" src=\"{}\" fileName=\"{}\" xy=\"0,0\" size=\"{width},{height}\"/>\n",
+        let rel = infer_side_pair(0, 0, width, height, width, height);
+        let elem = format!(
+            "    <image id=\"n0\" name=\"{}\" src=\"{}\" fileName=\"{}\" xy=\"0,0\" size=\"{width},{height}\"/>",
             fgui_xml::escape(f.name.trim_end_matches(".png")),
             f.id,
             fgui_xml::escape(&file_name)
-        ));
+        );
+        body.push_str(&attach_relation(elem, &rel));
+        body.push('\n');
         n = 1;
     }
     if n == 0 && report.texts.is_empty() {

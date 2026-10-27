@@ -3,7 +3,7 @@
 //! `psd` crate 不暴露 group 的 range 字段，这里通过 `get_group_sub_layers` 的切片
 //! 指针求出它在 layers 数组中的区间；同一 PSD 内安全。
 
-use crate::psd::{button_spec, write_button_component, PsdLayerReport, PsdReport, PsdRequest};
+use crate::psd::{attach_relation, button_spec, infer_side_pair, write_button_component, PsdLayerReport, PsdReport, PsdRequest};
 use crate::psd_text::text_element_at;
 use crate::{register_entry, Error};
 use psd::Psd;
@@ -619,36 +619,34 @@ fn render_group(
             if let Some(spec) = button_spec(r, &all_layers) {
                 write_button_component(req, pkg_dir, path, cpath, &spec, None)?;
                 let file_name = format!("{}{}{}", req.package, cpath, spec.component);
-                elems.push((
-                    l,
-                    format!(
-                        "    <component id=\"b{l}\" name=\"{}\" src=\"{}\" fileName=\"{}\" xy=\"{},{}\" size=\"{},{}\"/>",
-                        fgui_xml::escape(&spec.base),
-                        spec.id,
-                        fgui_xml::escape(&file_name),
-                        b[0] - x0,
-                        b[1] - y0,
-                        spec.w,
-                        spec.h
-                    ),
-                ));
-                continue;
-            }
-            let file_name = format!("{}{}{}", req.package, path, r.file);
-            elems.push((
-                l,
-                format!(
-                    "    <image id=\"n{}\" name=\"{}\" src=\"{}\" fileName=\"{}\" xy=\"{},{}\" size=\"{},{}\"/>",
-                    l,
-                    fgui_xml::escape(r.file.trim_end_matches(".png")),
-                    r.id,
+                let rel = infer_side_pair(b[0] - x0, b[1] - y0, spec.w, spec.h, width, height);
+                let elem = format!(
+                    "    <component id=\"b{l}\" name=\"{}\" src=\"{}\" fileName=\"{}\" xy=\"{},{}\" size=\"{},{}\"/>",
+                    fgui_xml::escape(&spec.base),
+                    spec.id,
                     fgui_xml::escape(&file_name),
                     b[0] - x0,
                     b[1] - y0,
-                    r.width,
-                    r.height
-                ),
-            ));
+                    spec.w,
+                    spec.h
+                );
+                elems.push((l, attach_relation(elem, &rel)));
+                continue;
+            }
+            let file_name = format!("{}{}{}", req.package, path, r.file);
+            let rel = infer_side_pair(b[0] - x0, b[1] - y0, r.width, r.height, width, height);
+            let elem = format!(
+                "    <image id=\"n{}\" name=\"{}\" src=\"{}\" fileName=\"{}\" xy=\"{},{}\" size=\"{},{}\"/>",
+                l,
+                fgui_xml::escape(r.file.trim_end_matches(".png")),
+                r.id,
+                fgui_xml::escape(&file_name),
+                b[0] - x0,
+                b[1] - y0,
+                r.width,
+                r.height
+            );
+            elems.push((l, attach_relation(elem, &rel)));
         }
     }
 
@@ -670,21 +668,20 @@ fn render_group(
         )? {
             let file_name = format!("{}{}{}", req.package, cpath, child.file);
             let cb = bboxes[c].unwrap();
-            elems.push((
-                cb[0].max(0) as usize,
-                format!(
-                    "    <component id=\"c{}_{}\" name=\"{}\" src=\"{}\" fileName=\"{}\" xy=\"{},{}\" size=\"{},{}\"/>",
-                    c,
-                    child.id,
-                    fgui_xml::escape(&nodes[c].name),
-                    child.id,
-                    fgui_xml::escape(&file_name),
-                    cb[0] - x0,
-                    cb[1] - y0,
-                    child.width,
-                    child.height
-                ),
-            ));
+            let rel = infer_side_pair(cb[0] - x0, cb[1] - y0, child.width, child.height, width, height);
+            let elem = format!(
+                "    <component id=\"c{}_{}\" name=\"{}\" src=\"{}\" fileName=\"{}\" xy=\"{},{}\" size=\"{},{}\"/>",
+                c,
+                child.id,
+                fgui_xml::escape(&nodes[c].name),
+                child.id,
+                fgui_xml::escape(&file_name),
+                cb[0] - x0,
+                cb[1] - y0,
+                child.width,
+                child.height
+            );
+            elems.push((cb[0].max(0) as usize, attach_relation(elem, &rel)));
         }
     }
     elems.sort_by_key(|(idx, _)| *idx);

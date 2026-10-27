@@ -54,7 +54,8 @@ cargo run -p fgui-import -- psd   --project D:/p --package Basic --file D:/art/h
 ```
 
 - 合成图：`<prefix>_flatten.png`
-- 图层：按 bbox 裁切，`<prefix>_<layer>.png`
+- 图层：按 bbox 裁切，`<prefix>_<layer>.png`；图层 `opacity` 会乘到 PNG alpha
+  （blend mode、父组 opacity 不展开到单层）
 - `txt_` 前缀图层跳过；非 ASCII 图层名会生成 `layer_<n>`
 - 输出 `manifest.json` 记录 canvas / 图层坐标 / 可见性
 - PSD 的 `layers()` 是**自顶向下**（背景层 index 最大）；生成 displayList 时统一

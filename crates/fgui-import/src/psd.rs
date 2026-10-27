@@ -79,6 +79,15 @@ fn safe_stem(raw: &str, index: usize) -> String {
     }
 }
 
+fn apply_layer_opacity(img: &mut RgbaImage, opacity: u8) {
+    if opacity >= 255 {
+        return;
+    }
+    for px in img.pixels_mut() {
+        px[3] = ((px[3] as u16 * opacity as u16 + 127) / 255) as u8;
+    }
+}
+
 fn write_png(img: &RgbaImage, path: &Path) -> Result<(), Error> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
@@ -217,7 +226,11 @@ fn import_psd_inner(req: &PsdRequest) -> Result<PsdReport, Error> {
             let raw = layer.rgba();
             let full = RgbaImage::from_raw(width as u32, height as u32, raw)
                 .ok_or_else(|| Error::Invalid("PSD 图层尺寸不匹配".into()))?;
-            let img = image::imageops::crop_imm(&full, l.max(0) as u32, t.max(0) as u32, w as u32, h as u32).to_image();
+            let mut img =
+                image::imageops::crop_imm(&full, l.max(0) as u32, t.max(0) as u32, w as u32, h as u32)
+                    .to_image();
+            // psd crate 的 rgba() 不含图层 opacity；单层导出需要自己乘 alpha。
+            apply_layer_opacity(&mut img, layer.opacity());
             let mut stem = safe_stem(&meta.name, i);
             if !stem.to_ascii_lowercase().ends_with(".png") {
                 stem.push_str(".png");
@@ -1114,6 +1127,60 @@ mod tests {
         let pkg = std::fs::read_to_string(dir.join("package.xml")).unwrap();
         assert!(!pkg.contains("login_btn_register.png"), "{pkg}");
         assert!(!pkg.contains("login_btn_forget.png"), "{pkg}");
+    }
+
+    #[test]
+    fn psd_layer_opacity_is_applied_to_exported_png() {
+        use ag_psd::psd::{ColorMode, Layer, PixelData, Psd, WriteOptions};
+        let root = project("opacity");
+        let psd = root.join("opacity.psd");
+        let mut data = vec![0u8; 8 * 8 * 4];
+        for px in data.chunks_exact_mut(4) {
+            px.copy_from_slice(&[255, 255, 255, 255]);
+        }
+        let mut layer = Layer::default();
+        layer.additional_info.name = Some("img_half".into());
+        layer.left = Some(0.0);
+        layer.top = Some(0.0);
+        layer.right = Some(8.0);
+        layer.bottom = Some(8.0);
+        layer.opacity = Some(0.5);
+        layer.image_data = Some(PixelData {
+            width: 8,
+            height: 8,
+            data,
+        });
+        let doc = Psd {
+            width: 8.0,
+            height: 8.0,
+            color_mode: Some(ColorMode::Rgb),
+            bits_per_channel: Some(8.0),
+            children: Some(vec![layer]),
+            ..Default::default()
+        };
+        std::fs::write(&psd, ag_psd::write_psd(&doc, &WriteOptions::default())).unwrap();
+
+        let report = import_psd(&PsdRequest {
+            project: root.clone(),
+            package: "Test".into(),
+            source: psd,
+            path: "/psd/".into(),
+            prefix: "demo".into(),
+            flatten: false,
+            layers: true,
+            include_hidden: true,
+            manifest: None,
+            component: None,
+            component_path: "/".into(),
+            nested: false,
+        })
+        .unwrap();
+        let file = root
+            .join("assets/Test/psd")
+            .join(&report.layer_details[0].file);
+        let img = image::open(&file).unwrap().to_rgba8();
+        let alpha = img.get_pixel(0, 0)[3];
+        assert!((120..=136).contains(&alpha), "alpha={alpha}");
     }
 
     #[test]

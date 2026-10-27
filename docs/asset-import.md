@@ -35,15 +35,18 @@ cargo run -p fgui-import -- \
 
 ```bash
 # 合成图 + 所有有像素的图层（默认合成图；--layers 追加图层）
-cargo run -p fgui-import -- psd   --project D:/p --package Basic --file D:/art/home.psd   --path /psd/ --prefix home --layers --include-hidden   --manifest C:/Temp/home-manifest.json
+cargo run -p fgui-import -- psd   --project D:/p --package Basic --file D:/art/home.psd   --path /psd/ --prefix home --layers --include-hidden   --component Home.xml --manifest C:/Temp/home-manifest.json
 ```
 
 - 合成图：`<prefix>_flatten.png`
 - 图层：按 bbox 裁切，`<prefix>_<layer>.png`
 - `txt_` 前缀图层跳过；非 ASCII 图层名会生成 `layer_<n>`
 - 输出 `manifest.json` 记录 canvas / 图层坐标 / 可见性
+- `--component Home.xml` 会生成**扁平组件**：每个导出图层一个 `<image>`，
+  按 bbox 写 `xy/size`，`src` 指向刚登记的资源，并自动登记 `<component>`
 
-仍不是完整 PSD→组件树：`@Component/@State`、控制器页、文本层样式和 FGUI 结构生成还没做。
+仍是扁平结构：PSD 组、`@Component/@State`、控制器页、文本层样式和嵌套 FGUI
+树还没做；文本图层目前跳过，不会生成 `<text>`。
 
 ## Spine
 

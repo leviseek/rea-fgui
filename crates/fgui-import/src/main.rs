@@ -102,6 +102,8 @@ fn run_psd(args: &[String]) {
     let mut layers = false;
     let mut include_hidden = false;
     let mut manifest = None;
+    let mut component = None;
+    let mut component_path = "/".to_string();
     let mut i = 0;
     while i < args.len() {
         let a = &args[i];
@@ -116,6 +118,8 @@ fn run_psd(args: &[String]) {
             "--layers" => layers = true,
             "--include-hidden" => include_hidden = true,
             "--manifest" => { i += 1; manifest = args.get(i).map(PathBuf::from); }
+            "--component" => { i += 1; component = args.get(i).cloned(); }
+            "--component-path" => { i += 1; component_path = args.get(i).cloned().unwrap_or(component_path); }
             "-h" | "--help" => {
                 eprintln!("用法：fgui-import psd --project <工程> --package <包> --file <psd> [--path /psd/] [--prefix x] [--no-flatten] [--layers] [--include-hidden] [--manifest out.json]");
                 std::process::exit(2);
@@ -137,6 +141,8 @@ fn run_psd(args: &[String]) {
         layers,
         include_hidden,
         manifest,
+        component,
+        component_path,
     };
     match import_psd(&req) {
         Ok(r) => println!("{}", serde_json::to_string_pretty(&r).unwrap()),

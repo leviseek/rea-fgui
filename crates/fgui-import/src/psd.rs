@@ -3,7 +3,7 @@
 //! 这不是完整的 PSD→组件树（文本层、@Component/@State 语义、控制器页等仍需后续），
 //! 但能把设计稿稳定转成可登记的图片资产。
 
-use crate::{import, AssetKind, Error, ImportReport, ImportRequest};
+use crate::{import, register_entry, AssetKind, Error, ImportReport, ImportRequest};
 use image::{RgbaImage, ImageFormat};
 use psd::Psd;
 use serde::Serialize;
@@ -23,11 +23,16 @@ pub struct PsdRequest {
     pub layers: bool,
     pub include_hidden: bool,
     pub manifest: Option<PathBuf>,
+    /// 生成 `<component>` 的文件名，例如 Home.xml；不填只导图片。
+    pub component: Option<String>,
+    /// 组件在包内的目录，默认 `/`
+    pub component_path: String,
 }
 
 #[derive(Debug, Serialize)]
 pub struct PsdLayerReport {
     pub layer: String,
+    pub id: String,
     pub file: String,
     pub x: i32,
     pub y: i32,
@@ -180,6 +185,7 @@ pub fn import_psd(req: &PsdRequest) -> Result<PsdReport, Error> {
             let r = register(req, &path, &name, &file)?;
             report.layer_details.push(PsdLayerReport {
                 layer: layer.name().to_string(),
+                id: r.id.clone(),
                 file: name,
                 x: l,
                 y: t,
@@ -191,6 +197,10 @@ pub fn import_psd(req: &PsdRequest) -> Result<PsdReport, Error> {
         }
     }
 
+    if let Some(component) = &req.component {
+        write_component(req, &report, width, height, component)?;
+    }
+
     if let Some(m) = &req.manifest {
         let json = serde_json::to_string_pretty(&report)
             .map_err(|e| Error::Invalid(format!("manifest JSON 失败：{e}")))?;
@@ -200,6 +210,72 @@ pub fn import_psd(req: &PsdRequest) -> Result<PsdReport, Error> {
         std::fs::write(m, json)?;
     }
     Ok(report)
+}
+
+
+fn write_component(
+    req: &PsdRequest,
+    report: &PsdReport,
+    width: i32,
+    height: i32,
+    component: &str,
+) -> Result<(), Error> {
+    let mut name = component.to_string();
+    if !name.to_ascii_lowercase().ends_with(".xml") {
+        name.push_str(".xml");
+    }
+    let cpath = crate::normalize_path(&req.component_path)?;
+    let pkg_dir = req.project.join("assets").join(&req.package);
+    let target = pkg_dir.join(cpath.trim_start_matches('/')).join(&name);
+    if target.exists() {
+        return Err(Error::Conflict(format!("组件已存在：{}", target.display())));
+    }
+    let path = crate::normalize_path(&req.path)?;
+    let mut body = String::new();
+    body.push_str(&format!("<component size=\"{width},{height}\">\n  <displayList>\n"));
+    let mut n = 0;
+    if !report.layer_details.is_empty() {
+        for (i, l) in report.layer_details.iter().enumerate() {
+            let elem_id = format!("n{i}");
+            let elem_name = l.file.trim_end_matches(".png");
+            let file_name = format!(
+                "{}{}{}",
+                req.package,
+                path,
+                l.file
+            );
+            body.push_str(&format!(
+                "    <image id=\"{elem_id}\" name=\"{}\" src=\"{}\" fileName=\"{}\" xy=\"{},{}\" size=\"{},{}\"/>\n",
+                fgui_xml::escape(elem_name),
+                l.id,
+                fgui_xml::escape(&file_name),
+                l.x,
+                l.y,
+                l.width,
+                l.height
+            ));
+            n += 1;
+        }
+    } else if let Some(f) = &report.flatten {
+        let file_name = format!("{}{}{}", req.package, path, f.name);
+        body.push_str(&format!(
+            "    <image id=\"n0\" name=\"{}\" src=\"{}\" fileName=\"{}\" xy=\"0,0\" size=\"{width},{height}\"/>\n",
+            fgui_xml::escape(f.name.trim_end_matches(".png")),
+            f.id,
+            fgui_xml::escape(&file_name)
+        ));
+        n = 1;
+    }
+    if n == 0 {
+        return Err(Error::Invalid("没有可写入组件的图片".into()));
+    }
+    body.push_str("  </displayList>\n</component>\n");
+    if let Some(parent) = target.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::write(&target, body)?;
+    register_entry(&pkg_dir, "component", &name, &cpath, false, &[])?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -243,6 +319,8 @@ mod tests {
             layers: true,
             include_hidden: true,
             manifest: Some(root.join("manifest.json")),
+            component: Some("Home.xml".into()),
+            component_path: "/".into(),
         })
         .unwrap();
         assert_eq!(r.canvas, [320, 480]);
@@ -251,5 +329,10 @@ mod tests {
         let xml = std::fs::read_to_string(root.join("assets/Test/package.xml")).unwrap();
         assert!(xml.contains("<image "));
         assert!(root.join("manifest.json").is_file());
+        assert!(root.join("assets/Test/Home.xml").is_file());
+        let comp = std::fs::read_to_string(root.join("assets/Test/Home.xml")).unwrap();
+        assert!(comp.contains("<component "));
+        assert!(comp.contains("<displayList>"));
+        fgui_xml::parse(&comp).unwrap();
     }
 }

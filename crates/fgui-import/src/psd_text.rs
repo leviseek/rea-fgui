@@ -50,6 +50,8 @@ pub struct PsdTextReport {
     pub align: String,
     pub bold: bool,
     pub italic: bool,
+    /// 文本层自身 opacity × 祖先组 opacity（0..=1）。
+    pub alpha: f32,
     pub group_path: Vec<String>,
     /// 由图层名 `@gearColor(...)` 注解填充（import_psd 解析）。
     pub gear_color: Option<GearColor>,
@@ -69,9 +71,18 @@ fn hex(c: &ag_psd::psd::Color) -> String {
     }
 }
 
-fn walk(layer: &Layer, include_hidden: bool, path: &mut Vec<String>, out: &mut Vec<PsdTextReport>) {
+fn walk(
+    layer: &Layer,
+    include_hidden: bool,
+    path: &mut Vec<String>,
+    alpha: f32,
+    group_hidden: bool,
+    out: &mut Vec<PsdTextReport>,
+) {
+    let layer_alpha = alpha * layer.opacity.unwrap_or(1.0) as f32;
+    let layer_hidden = group_hidden || layer.hidden == Some(true);
     if let Some(text) = &layer.additional_info.text {
-        if include_hidden || layer.hidden != Some(true) {
+        if include_hidden || !layer_hidden {
             let style = text.style.as_ref();
             let color = style
                 .and_then(|s| s.fill_color.as_ref())
@@ -105,19 +116,32 @@ fn walk(layer: &Layer, include_hidden: bool, path: &mut Vec<String>, out: &mut V
                 align,
                 bold: style.and_then(|s| s.faux_bold).unwrap_or(false),
                 italic: style.and_then(|s| s.faux_italic).unwrap_or(false),
+                alpha: layer_alpha.clamp(0.0, 1.0),
                 group_path: path.clone(),
                 gear_color: None,
             });
         }
     }
     if let Some(children) = &layer.children {
-        if let Some(name) = &layer.additional_info.name {
+        let named = if let Some(name) = &layer.additional_info.name {
             path.push(name.clone());
-        }
+            true
+        } else {
+            false
+        };
+        let child_alpha = layer_alpha;
+        let child_hidden = layer_hidden;
         for c in children {
-            walk(c, include_hidden, path, out);
+            walk(
+                c,
+                include_hidden,
+                path,
+                child_alpha,
+                child_hidden,
+                out,
+            );
         }
-        if layer.additional_info.name.is_some() {
+        if named {
             path.pop();
         }
     }
@@ -138,7 +162,7 @@ pub fn extract_texts(path: &Path, include_hidden: bool) -> Result<Vec<PsdTextRep
     if let Some(children) = &psd.children {
         let mut path = Vec::new();
         for c in children {
-            walk(c, include_hidden, &mut path, &mut out);
+            walk(c, include_hidden, &mut path, 1.0, false, &mut out);
         }
     }
     Ok(out)
@@ -206,6 +230,15 @@ pub fn extract_meta(path: &Path) -> Result<PsdMeta, Error> {
     Ok(meta)
 }
 
+fn alpha_attr(alpha: f32) -> String {
+    if alpha >= 0.9995 {
+        return String::new();
+    }
+    let text = format!("{:.3}", alpha.clamp(0.0, 1.0));
+    let text = text.trim_end_matches('0').trim_end_matches('.');
+    format!(" alpha=\"{text}\"")
+}
+
 pub fn text_element(t: &PsdTextReport, id: &str) -> String {
     let auto = if t.width <= 0 || t.height <= 0 {
         "both"
@@ -225,7 +258,7 @@ pub fn text_element(t: &PsdTextReport, id: &str) -> String {
         style.push_str(" italic=\"true\"");
     }
     format!(
-        "    <text id=\"{}\" name=\"{}\" xy=\"{},{}\" size=\"{},{}\" fontSize=\"{}\" color=\"{}\" autoSize=\"{}\"{}{} text=\"{}\"/>",
+        "    <text id=\"{}\" name=\"{}\" xy=\"{},{}\" size=\"{},{}\" fontSize=\"{}\" color=\"{}\" autoSize=\"{}\"{}{}{} text=\"{}\"/>",
         id,
         fgui_xml::escape(&t.layer),
         t.x,
@@ -237,6 +270,7 @@ pub fn text_element(t: &PsdTextReport, id: &str) -> String {
         auto,
         align,
         style,
+        alpha_attr(t.alpha),
         fgui_xml::escape(&t.content)
     )
 }
@@ -264,6 +298,7 @@ pub fn text_element_at(
         align: t.align.clone(),
         bold: t.bold,
         italic: t.italic,
+        alpha: t.alpha,
         group_path: t.group_path.clone(),
         gear_color: t.gear_color.clone(),
     };

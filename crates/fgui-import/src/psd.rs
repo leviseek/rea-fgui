@@ -217,15 +217,6 @@ fn import_psd_inner(req: &PsdRequest) -> Result<PsdReport, Error> {
         eprintln!("PSD meta sidecar skipped: {e}");
         crate::psd_text::PsdMeta::default()
     });
-    if !req.include_hidden {
-        report.texts.retain(|t| {
-            !sidecar
-                .groups
-                .get(&t.group_path)
-                .map(|m| m.hidden)
-                .unwrap_or(false)
-        });
-    }
     // 文本层不一定带 txt_ 前缀（如 btn_register）；按 sidecar 的名字集合跳过，
     // 否则会导出空白 PNG 并误判成 Button。
     let text_layers: HashSet<String> = report.texts.iter().map(|t| t.layer.clone()).collect();
@@ -777,6 +768,7 @@ mod tests {
             align: "left".into(),
             bold: false,
             italic: false,
+            alpha: 1.0,
             group_path: Vec::new(),
             gear_color: None,
         }
@@ -1121,6 +1113,80 @@ mod tests {
         let img = image::open(&file).unwrap().to_rgba8();
         let alpha = img.get_pixel(0, 0)[3];
         assert!((120..=136).contains(&alpha), "alpha={alpha}");
+    }
+
+    #[test]
+    fn psd_text_uses_group_opacity_and_hidden() {
+        let root = project("text-group-opacity");
+        let psd = root.join("text-group-opacity.psd");
+        let mut group = tree_group(
+            "Group",
+            vec![tree_text("txt_half", "HALF", 0.0, 0.0, 40.0, 20.0, 20.0)],
+        );
+        group.opacity = Some(0.5);
+        write_tree_psd(&psd, vec![group], 40.0, 20.0);
+        import_psd(&PsdRequest {
+            project: root.clone(),
+            package: "Test".into(),
+            source: psd.clone(),
+            path: "/psd/".into(),
+            prefix: "demo".into(),
+            flatten: false,
+            layers: true,
+            include_hidden: false,
+            manifest: None,
+            component: Some("Home.xml".into()),
+            component_path: "/".into(),
+            nested: false,
+            text_padding: 0.25,
+        })
+        .unwrap();
+        let home = std::fs::read_to_string(root.join("assets/Test/Home.xml")).unwrap();
+        assert!(home.contains("alpha=\"0.5"), "{home}");
+        assert!(home.contains("text=\"HALF\""), "{home}");
+
+        let hidden_root = project("text-hidden-group");
+        let hidden_psd = hidden_root.join("text-hidden-group.psd");
+        let mut group = tree_group(
+            "HiddenGroup",
+            vec![tree_text("txt_hidden", "HIDDEN", 0.0, 0.0, 40.0, 20.0, 20.0)],
+        );
+        group.hidden = Some(true);
+        write_tree_psd(&hidden_psd, vec![group], 40.0, 20.0);
+        let hidden = import_psd(&PsdRequest {
+            project: hidden_root.clone(),
+            package: "Test".into(),
+            source: hidden_psd.clone(),
+            path: "/psd/".into(),
+            prefix: "demo".into(),
+            flatten: false,
+            layers: true,
+            include_hidden: false,
+            manifest: None,
+            component: None,
+            component_path: "/".into(),
+            nested: false,
+            text_padding: 0.25,
+        })
+        .unwrap();
+        assert!(hidden.texts.is_empty(), "隐藏组文本不应导入");
+        let shown = import_psd(&PsdRequest {
+            project: hidden_root,
+            package: "Test".into(),
+            source: hidden_psd,
+            path: "/psd/".into(),
+            prefix: "demo".into(),
+            flatten: false,
+            layers: true,
+            include_hidden: true,
+            manifest: None,
+            component: None,
+            component_path: "/".into(),
+            nested: false,
+            text_padding: 0.25,
+        })
+        .unwrap();
+        assert_eq!(shown.texts.len(), 1);
     }
 
     #[test]

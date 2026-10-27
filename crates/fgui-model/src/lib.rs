@@ -8,7 +8,7 @@
 
 use fgui_xml::{normalize, parse, write_raw, Element, Node};
 use serde::Serialize;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 use std::path::{Path, PathBuf};
 
@@ -508,6 +508,49 @@ impl Project {
                     });
                 }
             }
+            let controllers: HashSet<String> = doc
+                .root
+                .elems()
+                .filter(|e| e.name == "controller")
+                .filter_map(|e| e.attr("name"))
+                .map(str::to_string)
+                .collect();
+            let component_for_issue = cname.clone();
+            visit_elements(&doc.root, &mut |e| {
+                if e.name.starts_with("gear") {
+                    if let Some(controller) = e.attr("controller") {
+                        if !controllers.contains(controller) {
+                            issues.push(Issue {
+                                level: "warning".into(),
+                                kind: "unknown_controller".into(),
+                                package: pkg.info.dir.clone(),
+                                component: component_for_issue.clone(),
+                                element: e.attr("id").unwrap_or_default().to_string(),
+                                message: format!(
+                                    "{} 引用了不存在的控制器 \"{controller}\"",
+                                    e.name
+                                ),
+                            });
+                        }
+                    }
+                }
+                if e.name == "list" {
+                    if let Some(controller) = e.attr("selectionController") {
+                        if !controllers.contains(controller) {
+                            issues.push(Issue {
+                                level: "warning".into(),
+                                kind: "unknown_controller".into(),
+                                package: pkg.info.dir.clone(),
+                                component: component_for_issue.clone(),
+                                element: e.attr("id").unwrap_or_default().to_string(),
+                                message: format!(
+                                    "list selectionController 引用了不存在的控制器 \"{controller}\""
+                                ),
+                            });
+                        }
+                    }
+                }
+            });
             let mut ids: HashMap<String, usize> = HashMap::new();
             visit_elements(&doc.root, &mut |e| {
                 if let Some(id) = e.attr("id") {

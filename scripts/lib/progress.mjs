@@ -85,9 +85,18 @@ export function createProgress({ file, script, out = '', total = 0 }) {
 
   function write() {
     mkdirSync(dirname(file), { recursive: true })
+    const body = JSON.stringify(state, null, 2)
     const tmp = `${file}.tmp`
-    writeFileSync(tmp, JSON.stringify(state, null, 2))
-    renameSync(tmp, file)
+    try {
+      writeFileSync(tmp, body)
+      renameSync(tmp, file)
+    } catch {
+      // Windows 上并发读/杀软会让 rename 抛 EPERM；进度文件只是诊断件，不能拖垮整批。
+      // 2026-10-28 实测：轮询读进度时 rename 失败，291 集的抓图在 218/291 处整批崩掉。
+      try {
+        writeFileSync(file, body)
+      } catch {}
+    }
   }
 
   return {

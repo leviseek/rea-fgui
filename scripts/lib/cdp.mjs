@@ -149,7 +149,7 @@ export class Page {
       const c = document.querySelector(${JSON.stringify(selector)});
       if (c) {
         const styleW = c.tagName === 'CANVAS' ? parseInt(c.style.width || '0') : c.clientWidth;
-        const keyOk = !${JSON.stringify(key)} || c.dataset.key === ${JSON.stringify(key)};
+        const keyOk = !${JSON.stringify(key)} || (c.dataset.key || '').toLowerCase() === ${JSON.stringify(key)}.toLowerCase();
         if (c.tagName !== 'CANVAS' || (c.width > 0 && styleW > 0 && c.dataset.rendered && keyOk)) {
           const r = c.getBoundingClientRect();
           return { x: r.x, y: r.y, width: r.width, height: r.height, px: c.width || r.width, py: c.height || r.height };

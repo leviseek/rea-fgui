@@ -138,7 +138,7 @@ node scripts/pick_components.mjs --outdir refs/sweep218 --keys scripts/sets/218.
 
 ### 已知度量差异（比较口径本身的不一致，不为过线改渲染）
 
-1. **alpha 合成口径（2026-10-25 量化并修好工具链）**：官方**透明底**抓图是标准预乘——`rgb = C × cov`、`alpha = 255 × cov`（实测 `#bdbdbd` 文字在 cov=0.871 的像素上 rgb=165=189×0.871、alpha=222=255×0.871；填充 `#003366` 在 cov=0.62 的像素上 (0,32,63,158)），所以正确合成是 `rgb + bg×(1−alpha/255)`。历史 `imgdiff --capture-straight` 按 `cov = sqrt(alpha)` 复算，会把参考图整体提亮（低覆盖率像素最多 ~8 灰阶），**既造假差异也掩真差异**：218 集实测 sqrt 口径 54 个组件有 >12 差异、正确口径 36 个，其中 19 个纯属伪差异（`addOtherButton` 8px → 0、`GearPropsPanel` 26 → 0 等），而 `TextInputDialog` 反被 sqrt 掩盖（0 → 17px）。已给 imgdiff 加 `--alpha-model sqrt|premult|straight`（默认仍是历史 sqrt，保证旧数字可比），七套修正口径结果见 §3 表与 `refs/*/results-premult.json`。
+1. **alpha 合成口径（2026-10-25 量化并修好工具链）**：官方**透明底**抓图是标准预乘——`rgb = C × cov`、`alpha = 255 × cov`（实测 `#bdbdbd` 文字在 cov=0.871 的像素上 rgb=165=189×0.871、alpha=222=255×0.871；填充 `#003366` 在 cov=0.62 的像素上 (0,32,63,158)），所以正确合成是 `rgb + bg×(1−alpha/255)`。历史 `imgdiff --capture-straight` 按 `cov = sqrt(alpha)` 复算，会把参考图整体提亮（低覆盖率像素最多 ~8 灰阶），**既造假差异也掩真差异**：218 集实测 sqrt 口径 54 个组件有 >12 差异、正确口径 36 个，其中 19 个纯属伪差异（`addOtherButton` 8px → 0、`GearPropsPanel` 26 → 0 等），而 `TextInputDialog` 反被 sqrt 掩盖（0 → 17px）。已给 imgdiff 加 `--alpha-model sqrt|premult|straight`（**默认已改为 premult**，`--alpha-model sqrt` 可复现历史口径），七套修正口径结果见 §3 表与 `refs/<set>/results.json`（历史留档 `results-premult.json` 已删除）。
    口径切换只影响 1–2px 级的边缘像素，因此**修正口径下 218 集的真实残差仍全部 ≤0.255%**（最大 `CurveGraph` 0.085%、`PublishDialog` 0.209%、`Toolbar` 0.255%）。
 2. **半透明描边的层合成**：官方 Skia 在「半透明底 + 半透明笔触」叠层处的舍入与我方 canvas 差 6–14 灰阶（`#9e66ccff` 这类 alpha≈158 的框）。硬光栅化之后只剩几何差。
 3. **文字压在图片上**：官方把占位字/文本画在图片之上时的合成（预乘 + 层顺序）与我方差 10–30 灰阶；`GroupPathBar` 第二个 item 的重叠像素即此。
@@ -314,8 +314,11 @@ node scripts/pick_components.mjs --outdir refs/sweep218 --keys scripts/sets/218.
 cd D:\ai-work\rea
 pnpm -C apps/viewer build                       # viewer dist 供 fgui-http 静态服务
 
+# 0) 离线门禁：指纹 + 八套结果 + 291 全量复算 + 基线自检（--full 追加测试与发布字节）
+node scripts/gate.mjs
+
 # 官方参考图（需要 FairyGUI-Editor；插件见 tools/editor-capture）
-node scripts/pick_components.mjs --select       # 生成 refs/sweep/manifest.json 与 targets
+node scripts/pick_components.mjs --plan         # 生成 refs/sweep/manifest.json 与 targets
 node scripts/pick_components.mjs --capture-official
 
 # 我方抓图 + 对照（fgui-http 需在 127.0.0.1:7879 运行）
@@ -341,21 +344,17 @@ python scripts/guide_check.py refs/sweep/ref
 - 通过率是**结构抽样**（30 / 61 / 93 / 103 / 150 / 200）+ **全集 218** 的结果；`unsupported` 是启发式计数，只用于归因，不参与判定。
 - `refs/sweep*/ref` 依赖 `C:/Temp/fgui-baseline2`；工程重置/重抓后需整体刷新。
 - 度量口径的不一致（预乘 / sqrt / 层合成）集中记在 §6「已知度量差异」，判 FAIL 前先按该模型复算。
-- **数据新鲜度（2026-10-25 收尾）**：七套 `refs/<set>/results.json` 已统一为重跑后的
-  **premult + 冻结清单 + 指纹**口径（`alphaModel=premult`、`selectMode=fixed`、带 `fingerprint`）；
-  `refs/*/results-premult.json` 是首次修正口径的留档，`refs/official/` 与 `C:/Temp` 下的旧探针 PNG
-  （`fgui-official/`、`probe/`、`alpha_*.png`、`tr_*.png` 等）都只是**历史证据**，任何判定以
-  `refs/<set>/results.json` 为准。查看器重新构建后务必整轮重抓（`--capture-ours --diff`），否则 ours 图会混构建。
+- **数据新鲜度（2026-10-28 盖章）**：八套 `refs/<set>/results.json` 全部按 HEAD（dist `d8cd41e3`）
+  重抓/重算，**premult + 冻结清单 + 指纹**口径；判定只认 `refs/<set>/results.json`（218 的旧中间态
+  `results-premult.json` 与 291 的 `results-mesh/ring.json` 已删除）。`refs/official/` 与 `C:/Temp` 下的
+  旧探针 PNG 只是历史证据。改渲染后跑 `node scripts/gate.mjs`：当前 dist 与指纹不一致会直接红。
 - 后续优先级（按收益）：
-  1. **`GroupPathBar` 剩余 20px（修正口径）**：13px 属「文字压图标」的合成差（§6 已知度量差异 3），
-     7px 属官方圆角多边形的半像素细节（§6 已知度量差异 4）；两者都要复刻官方合成细节，暂不为单组件写特例。
-  2. **`addOtherButton` 已归零**：历史口径的 8px 是 alpha 口径伪差异（§6 已知度量差异 1）；同一原因让 19 个组件
-     从「有差异」变回逐像素一致，也让 `TextInputDialog` 的 17px 现形（两档仍过）。
-  3. **继续扩样（218 → 291 全工程）**：清单已可按 `--keys` 冻结复现，补 movieclip、嵌套 ≥4、richtext 富样式；
-     补完才谈得上「全工程覆盖」。
-  4. **回归工程化**：把 ref/ours 固定成离线快照门禁（不依赖编辑器），并在脚本里校验构建指纹，
-     让「扫的时候不能 rebuild」变成机器约束而不是纪律。
-  5. 功能面与发布侧：结构编辑 UI、控制器分页/动效预览；发布产物补齐真实 raw deflate 与 atlas 侧运行时校验。
+  1. **控制器分页/动效的尺子**：149/294 个组件带 controller、2 个带 transition，当前只对照默认页；
+     这是 P3 原口径里唯一没进像素线的部分（查看态切页顺带就是 P2 的预览地基）。
+  2. `GroupPathBar` 剩余 13px（0.490%）：13px 是设计态占位字压在 item 图标上的合成差（§6 已知度量差异 3），
+     不再为单组件写特例。
+  3. 干净 oracle（TestView / 运行时对象）与 PixiJS 渲染层替换。
+  4. 功能面与发布侧：结构编辑 UI（P2）、多目标发布、raw deflate 与图集运行时校验。
 
 ## 10. 61 组件扩展集逐项（非 0.000% 项）
 | 组件 | 差异率 | 像素 | 判定 |

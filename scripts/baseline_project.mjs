@@ -6,7 +6,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, copyFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
-import { join, relative, resolve } from 'node:path'
+import { join, parse, relative, resolve, sep } from 'node:path'
 
 const args = process.argv.slice(2)
 const opt = (name, fallback) => {
@@ -14,11 +14,26 @@ const opt = (name, fallback) => {
   return i >= 0 ? args[i + 1] : fallback
 }
 
-const source = resolve(opt('source', ''))
-const dest = resolve(opt('dest', ''))
 const verifyOnly = args.includes('--verify')
 const MANIFEST = '.baseline-manifest.json'
 const SKIP = new Set(['.objs', '.git', 'node_modules'])
+
+function usage(msg) {
+  if (msg) console.error(`error: ${msg}`)
+  console.error('usage: node scripts/baseline_project.mjs --source <project> --dest <copy> [--verify]')
+  process.exit(2)
+}
+
+if (args.includes('--help') || args.includes('-h')) usage()
+// 先看原始参数再 resolve：resolve('') 等于 cwd，后面 rmSync 会删掉当前目录。
+// 2026-10-28 实测：误传 --help 时脚本试图 rmSync(D:\\ai-work\\rea)，被 EPERM 挡下。
+if (!opt('source', '') || !opt('dest', '')) usage('--source 与 --dest 都是必填，不接受默认值')
+const source = resolve(opt('source', ''))
+const dest = resolve(opt('dest', ''))
+if (dest === source) usage('--dest 不能与 --source 相同')
+if (dest === process.cwd() || process.cwd().startsWith(dest + sep) || dest === parse(dest).root) {
+  usage('--dest 不能是当前目录、其祖先或盘根')
+}
 
 const sha = (path) => createHash('sha256').update(readFileSync(path)).digest('hex')
 
@@ -49,11 +64,6 @@ function manifestOf(root, files) {
     count: files.length,
     files: Object.fromEntries(files.map((f) => [f, sha(join(root, f))])),
   }
-}
-
-if (!source || !dest) {
-  console.error('usage: node scripts/baseline_project.mjs --source <project> --dest <copy> [--verify]')
-  process.exit(2)
 }
 
 if (verifyOnly) {

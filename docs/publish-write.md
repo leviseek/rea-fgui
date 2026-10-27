@@ -607,8 +607,8 @@ Basic 回归：`cargo test -p fgui-publish --test atlas_trim`（PNG + SVG trim +
 与 `--test atlas` 均为 **87/87**。
 
 依赖层面：`flate2` + `image`（`png` feature）+ `resvg`（SVG trim / 回退光栅）
-+ `libloading`（动态加载 libvips）；
-图集 PNG 编码仍待实现。
++ `libloading`（动态加载 libvips）；图集 PNG 由 `atlas::write_atlas_png` 输出（canonical 字节），
+Basic/Builder 的 atlas0 与官方逐像素 0 差异。
 
 ### 6.3 未覆盖的类型
 

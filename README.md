@@ -150,6 +150,9 @@ cd apps/viewer && pnpm install && pnpm dev   # http://127.0.0.1:5178，/api 已�
 ## 验收尺子
 
 ```bash
+# 0) 一道门：指纹 + 八套结果 + 291 全量复算 + 基线自检（离线，不依赖官方编辑器）
+node scripts/gate.mjs            # --full 追加 cargo test 与 Basic/Builder 发布字节对照
+
 # 1) 发布产物对照（源工程 vs 官方发布的 *_fui.bytes）
 cargo run --release --bin publish-check --   --project D:/path/to/project --published D:/path/to/project/ui_dist
 
@@ -160,14 +163,11 @@ node scripts/baseline.mjs --components "Basic/Button.xml,Basic/WindowFrame.xml" 
 官方截图：`tools/editor-capture/`（编辑器插件，进程内抓图，无需人工截图）。
 规范见 [refs/official/README.md](refs/official/README.md)。
 
-## 下一步（P3 渲染）
+## 下一步
 
-- 文本行框与 9grid 切片已对齐（见 [p3-baseline-report.md](docs/p3-baseline-report.md) §十六/§十七），
-  ProgressBar 已做到 0.000%；
-- 官方 glyph atlas 已批量化：10–32 + CJK + tint + bold 逐像素 0.000%，工程实收 485 字
-  （烘 484）@12/16 正常/bold 已全部烘入、80 字长串重组 0.000%
-  （见 [p3-glyph-atlas-prototype.md](docs/p3-glyph-atlas-prototype.md)）；
-  下一步 italic/多字重/多行；
-- 剩余：干净 oracle（TestView / 运行时对象）、多字号/彩色/多行文字、extension 子对象；
-- 换成 PixiJS 渲染层，再跑同一套基线；
-- 动效/控制器分页的预览与对照。
+- 像素与发布两把尺子已收口：291 全工程两档 100%、Basic/Builder 从 XML 逐字节一致；
+  门禁 `node scripts/gate.mjs` 可离线复算（详见 [p3-sweep-report.md](docs/p3-sweep-report.md) §9）；
+- 语义面还差**控制器分页**（149/294 个组件带 controller，尺子只覆盖默认页）、**过渡/动效**（2 个组件）、
+  **movieclip**（1 个）；这三项是 P3 原口径里未被像素线覆盖的部分；
+- 干净 oracle（TestView / 运行时对象）、换 PixiJS 渲染层；
+- P2（人用编辑交互）已决议搁置，重启口径见 [p2-report.md](docs/p2-report.md) §6.1。

@@ -22,7 +22,7 @@
  */
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { createProgress, defaultProgressPath } from './lib/progress.mjs'
 
@@ -512,6 +512,8 @@ function captureOne(key, port) {
   const comp = rest.join('/')
   const slug = `${pkg}__${comp.replace(/\.xml$/i, '')}`
   const out = join(oursDir, `${slug}.png`)
+  // 先删旧图：抓图失败时若留着上一轮的 PNG，diff 会拿旧构建的图当成功（静默假阳性）。
+  rmSync(out, { force: true })
   const proj = `&project=${encodeURIComponent(project)}`
   const url = `${base}/?package=${encodeURIComponent(pkg)}&component=${encodeURIComponent(comp)}&flat=1&scale=1&bg=202020${proj}`
   const evalExpr = "document.querySelector('canvas').dataset.unsupported || '0'"
@@ -588,6 +590,13 @@ if (wantDiff) {
     const ref = join(refDir, `${slug}.png`)
     const ours = join(oursDir, `${slug}.png`)
     const rec = { key, slug, ref: existsSync(ref), ours: existsSync(ours), ratio: 1, diffPixels: -1, maxDelta: -1, bbox: null, unsupported: 0 }
+    const m = mf.selected.find((s) => s.key === key)
+    // 抓图失败必须显式失败：即使目录里还躺着旧图，也不能让它参与判定。
+    if (m?.capture && m.capture.ok === false) {
+      rec.reason = 'capture-failed'
+      rows.push(rec)
+      continue
+    }
     if (!rec.ref || !rec.ours) {
       rec.reason = !rec.ref ? 'missing-ref' : 'missing-ours'
       rows.push(rec)
@@ -608,8 +617,8 @@ if (wantDiff) {
       rec.reason = 'imgdiff-error'
       rec.stderr = (d.stderr || '').slice(0, 200)
     }
-    const m = mf.selected.find((s) => s.key === key)
-    rec.unsupported = m?.capture?.unsupported || 0
+    const r = mf.selected.find((s) => s.key === key)
+    rec.unsupported = r?.capture?.unsupported || 0
     rows.push(rec)
   }
   const withReason = rows.some((r) => r.reason)

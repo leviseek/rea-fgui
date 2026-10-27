@@ -14,7 +14,7 @@
 crates/
   fgui-xml/        FGUI 工程 XML 保真解析 / 原样写回 / 规范化（P0）
   fgui-model/      工程模型：包/资源、组件、校验、引用、事务化编辑、结构编辑、gear 过滤、九宫格透传
-  fgui-mcp/        rmcp stdio MCP server（8 个工具）
+  fgui-mcp/        rmcp stdio MCP server（12 个工具）
   fgui-http/       只读 API + 静态站点 + POST /api/set（给 Vue 用）
   fgui-publish/    发布包 *_fui.bytes 解析 + 与源工程对照（publish-check）
   fgui-imgdiff/    PNG 像素对照（--bg / --grid 热力图）
@@ -246,6 +246,27 @@ python scripts/text_metrics.py refs/official refs/text-ours
 （JVM + Ghidra framework 启动是固定税）⇒ 宁可一次开会话问十个问题，也别跑十次。
 `--show-config` 看解析结果，`--reap-orphans` 列孤儿会话（只列不打）。
 
+### 5.3 离线门禁：`scripts/gate.mjs`（2026-10-28）
+
+像素数字只对产出它的那份构建有效。`gate.mjs` 把这件事变成机器约束：
+
+```bash
+node scripts/gate.mjs            # 指纹 + 八套结果 + 291 全量复算 + 基线自检（约 2s）
+node scripts/gate.mjs --all-diff # 八套全部复算
+node scripts/gate.mjs --full     # 再加 cargo test 与 Basic/Builder 发布字节对照（约 4s）
+```
+
+- **硬门禁是 dist 内容哈希**：`results.json` 里存了 dist sha256，当前 `apps/viewer/dist` 与它不一致就直接红
+  ——改了渲染没重抓，过不去。
+- 盖章后允许继续提交文档/脚本；只有 `crates/fgui-model`、`crates/fgui-http`、`apps/viewer/{src,public}`
+  有新提交才会拦（这几处会影响像素）。
+- 基线副本用 `baseline_project.mjs --verify` 核 manifest；抓图现在**先删旧图再抓**，失败显式 `capture-failed`，
+  不会拿上一轮的图冒充成功。
+- 负向自检（已验证）：把一张 ours 换成别的组件图 → gate 退出 1；恢复后退出 0。
+  **注意**：尺寸不一致时 imgdiff 返回 `diff_pixels=0 / diff_ratio=1`，只比像素数会漏判，gate 同时校验 ratio。
+- 换机/重抓：`baseline_project.mjs` 重建副本 → `pnpm -C apps/viewer build` →
+  `pick_components.mjs --keys scripts/sets/291.txt --capture-ours --diff` → 其余套 `--diff`。
+
 ## 6. 环境
 
 - Rust 1.95（mise）、Node 24.22.1（mise，`rea` CLI 绑这个版本）、pnpm 11.18。
@@ -435,3 +456,4 @@ python scripts/text_metrics.py refs/official refs/text-ours
 - 全工程覆盖面补齐（2026-10-25）：新增 **291 全集** `refs/sweep291`（清单 `scripts/sets/291.txt`，不做抽样）。73 个此前未进过抽样集的组件一次性补齐官方参考图（编辑器插件 `plugins/rea-capture`，12:15–12:16）与比对：0.5% 档 279/291 = **95.876%**、1.0% 档 280/291 = **96.220%**，零差 239 个；FAIL 12 项（含 1 项工具边角 `HotKeyDefinePanel` 大小写）。新暴露的 10 项是本轮之后的主战场：Builder/HotKeyDefinePanel.xml（100.000%）、Builder/TimelineSelection2.xml（18.000%）、Builder/PopupMenuButton.xml（8.854%）、Basic/Slider_HZ.xml（4.867%）、Builder/InlineSearchBar.xml（3.221%）、Builder/ControllerEdit_ActionPropsPanel.xml（2.877%）、Basic/GripButton_HZ.xml（2.000%）、Basic/GripButton_VT.xml（2.000%）、Basic/SliderArrow_HZ.xml（1.562%）、Basic/HueSlider.xml（1.491%）、Builder/PreviewView.xml（1.441%）、Builder/GroupPathBar.xml（0.754%）。至此「218 抽样 → 291 全覆盖」闭环，新增组件只需重跑 `--keys scripts/sets/291.txt --capture-ours --diff`。
 - 矩形边框角部合成（2026-10-25）：普通矩形边框原来画成四条独立边条、左右两条整高，四个角与上下边条叠加两次（显示域 205 vs 官方 176），`TimelineSelection2` 因此 18.000% FAIL；改为左右边条夹在上下边条之间后 **36px → 0px**，291 全集 0.5% 档 279 → **280/291 = 96.220%**、1.0% 档 280 → **281/291**。副作用：`EditingTransitionBar` 7 → 9px（仍 pass，已记入报告 §6 待查）。
 - 291 收口（2026-10-25 下午）：五项语义/工具修复——① 根视图不按 relation 重居中（只在实例尺寸≠声明尺寸时重算；middle 对文本保留行高居中、center 一律用声明 xy）；② Slider 扩展只在实例写了 max/value 时收窄 bar；③ 小椭圆（≤16px）内沿 +0.1；④ 嵌套组件 fileName 过期时按 src id 反查资源名；⑤ fgui-model 组件解析大小写不敏感回退。效果：PreviewView 634→9、PopupMenuButton 34→0、HotKeyDefinePanel 525→0（原 missing）、Slider_HZ 88→1、HueSlider 177→0、SliderArrow_HZ 4→1、ControllerEdit_ActionPropsPanel 734→0。291 全集 **280 → 287/291（98.625%）@0.5%、281 → 288/291（98.969%）@1%**；七套抽样无回归。余下 4 项：InlineSearchBar（20px）、GripButton_HZ/VT（各 4px）、GroupPathBar（20px），均为官方 `RoundedRectMesh` 硬边栅格的 1px 级残差（报告 §6·已知度量差异 4），不再改渲染。验收工具新增 `--abs-px N` 小画布绝对预算（默认 0 关）：N=4 时 291 集 0.5% 289/291、1.0% 290/291（`results-abs4.json`），七套抽样不变。另：alpha 不同的圆角边框先改官方 `SourceCopy` 外环模型（InlineSearchBar 20→12px）；随后**落地官方网格软件光栅器**（每角 3 点、第 2 点内凹 0.06r + 像素中心采样 + SourceCopy 环）：InlineSearchBar 12→0、GripButton_HZ/VT 4→0、ScrollBar_HZ/VT 4→0、EditingTransitionBar 9→2、EditingVerticesBar 7→0、GroupPathBar 20→13（0.490%）；291 全集 287→**291/291（100%）**，七套抽样全部 100%。
+- 本轮（S1 门禁盖章，2026-10-28）：八套 results 按 HEAD 重抓/重算（dist `d8cd41e3`；291 仍 **291/291** 两档、251 个逐像素一致、最差 `GroupPathBar` 13px/0.490%；218 **218/218**、184 个零差），新增 `scripts/gate.mjs`（指纹 + 八套结果 + 291 全量复算 + 基线自检，离线约 2s；`--full` 约 4s 跑完 cargo test 80 项与 Basic/Builder 字节对照）。过程中修掉三处会让门禁骗人的问题：① `baseline_project.mjs` 不传 `--source/--dest` 时 `resolve('')` 等于 cwd，会 `rmSync` 当前目录（误传 `--help` 触发，被 EPERM 挡下）；② 抓图失败会留着上一轮 PNG 被 diff 当成功（现在先删旧图 + `capture-failed`）；③ 尺寸不一致时 imgdiff 返回 `diff_pixels=0/ratio=1`，只比像素数会把换错的图判过（gate 同时校验 ratio，已做负向自检）。另：`HotKeyDefinePanel` 大小写使 `waitCanvas` 空等 37s，已改大小写不敏感比较；基线副本从源重建（此前 `Builder/package.xml` 尾部多一个换行，`--verify` 能抓到）。

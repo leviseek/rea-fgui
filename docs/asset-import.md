@@ -113,8 +113,9 @@ cargo run -p fgui-import -- psd   --project D:/p --package Basic --file D:/art/h
   方向进行（左对齐只向右、居中两边、右对齐向左，垂直只向下），relation 仍用
   原始 bbox。窄标签每边至少补 `fontSize × 0.25`。`--text-padding 0` 可关闭，
   MCP 对应 `text_padding` 参数
-- 文本图层：用 `ag-psd` sidecar 读取内容/字号/颜色/对齐/粗体/斜体/下划线，生成 `<text>`；
-  无硬换行且高度接近单行的文本写 `singleLine="true"`；
+- 文本图层：用 `ag-psd` sidecar 读取内容/字号/颜色/对齐/粗体/斜体/下划线/删除线，
+  生成 `<text>`；PSD tracking（1/1000 em）按 `tracking/1000 × fontSize` 转
+  `letterSpacing` 像素；无硬换行且高度接近单行的文本写 `singleLine="true"`；
   按 PSD 组路径注入对应子组件（坐标换算为组件局部坐标）；`@State/@Case`
   归入状态组件，`@List/@Item` 归入列表/模板项；`@Case` 内的文本会同步挂
   `<gearDisplay>`，找不到目标组件时回退根组件

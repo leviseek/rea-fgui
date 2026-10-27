@@ -51,6 +51,9 @@ pub struct PsdTextReport {
     pub bold: bool,
     pub italic: bool,
     pub underline: bool,
+    pub strikethrough: bool,
+    /// PSD tracking（1/1000 em）换算后的 FGUI 像素字距。
+    pub letter_spacing: i32,
     /// 文本层自身 opacity × 祖先组 opacity（0..=1）。
     pub alpha: f32,
     pub group_path: Vec<String>,
@@ -104,11 +107,12 @@ fn walk(
             let y = layer.top.unwrap_or(0.0).round() as i32;
             let w = (layer.right.unwrap_or(0.0) - layer.left.unwrap_or(0.0)).max(0.0).round() as i32;
             let h = (layer.bottom.unwrap_or(0.0) - layer.top.unwrap_or(0.0)).max(0.0).round() as i32;
+            let font_size = style.and_then(|s| s.font_size).unwrap_or(12.0).round() as i32;
             out.push(PsdTextReport {
                 layer: layer.additional_info.name.clone().unwrap_or_default(),
                 index: None,
                 content: text.text.replace('\r', ""),
-                font_size: style.and_then(|s| s.font_size).unwrap_or(12.0).round() as i32,
+                font_size,
                 color,
                 x,
                 y,
@@ -118,6 +122,11 @@ fn walk(
                 bold: style.and_then(|s| s.faux_bold).unwrap_or(false),
                 italic: style.and_then(|s| s.faux_italic).unwrap_or(false),
                 underline: style.and_then(|s| s.underline).unwrap_or(false),
+                strikethrough: style.and_then(|s| s.strikethrough).unwrap_or(false),
+                letter_spacing: style
+                    .and_then(|s| s.tracking)
+                    .map(|t| (t / 1000.0 * font_size as f64).round() as i32)
+                    .unwrap_or(0),
                 alpha: layer_alpha.clamp(0.0, 1.0),
                 group_path: path.clone(),
                 gear_color: None,
@@ -262,6 +271,12 @@ pub fn text_element(t: &PsdTextReport, id: &str) -> String {
     if t.underline {
         style.push_str(" underline=\"true\"");
     }
+    if t.strikethrough {
+        style.push_str(" strikethrough=\"true\"");
+    }
+    if t.letter_spacing != 0 {
+        style.push_str(&format!(" letterSpacing=\"{}\"", t.letter_spacing));
+    }
     // 单行文本：无硬换行且 bbox 高度不超过约 1.5 行；避免 FGUI 在紧 bbox 内自动折行。
     let single_line = !t.content.contains('\n')
         && t.height > 0
@@ -314,6 +329,8 @@ pub fn text_element_at(
         bold: t.bold,
         italic: t.italic,
         underline: t.underline,
+        strikethrough: t.strikethrough,
+        letter_spacing: t.letter_spacing,
         alpha: t.alpha,
         group_path: t.group_path.clone(),
         gear_color: t.gear_color.clone(),

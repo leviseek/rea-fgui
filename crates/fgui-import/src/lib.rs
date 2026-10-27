@@ -8,10 +8,12 @@ use std::collections::HashSet;
 
 pub mod psd;
 pub mod psd_text;
+pub mod dragonbones;
 pub mod psd_tree;
 pub mod spine;
 pub use psd::{import_psd, PsdRequest, PsdReport};
 pub use spine::{import_spine, SpineRequest, SpineReport};
+pub use dragonbones::{import_dragonbones, DragonBonesRequest, DragonBonesReport};
 use std::fmt;
 use std::path::{Path, PathBuf};
 

@@ -82,3 +82,23 @@ cargo run -p fgui-import -- spine   --project D:/p --package Basic   --skeleton 
 - skeleton 为 `.json` 且未给 `--width/--height` 时，自动读取 `skeleton.width/height`
 
 Spine 的运行时骨骼预览/解析不在本模块。
+
+
+## DragonBones
+
+```bash
+cargo run -p fgui-import -- dragonbones \
+  --project D:/p --package Basic \
+  --skeleton D:/art/dragon_ske.json \
+  --texture-json D:/art/dragon_tex.json \
+  --texture D:/art/dragon.png \
+  --path /dragon/ --width 100 --height 200 \
+  --anchor 0,0 --atlas-names dragon
+```
+
+登记：
+
+- `<dragonbones require="<tex.json id>,<png id>" atlasNames="...">`
+- `*_tex.json` 作为 `<misc>`
+- 纹理 PNG 作为 `<image>`
+- skeleton / texture-json / texture 文件均复制进包

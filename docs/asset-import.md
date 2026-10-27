@@ -78,6 +78,9 @@ cargo run -p fgui-import -- psd   --project D:/p --package Basic --file D:/art/h
   按 PSD 组路径注入对应子组件（坐标换算为组件局部坐标）；`@State/@Case`
   归入状态组件，`@List/@Item` 归入列表/模板项；`@Case` 内的文本会同步挂
   `<gearDisplay>`，找不到目标组件时回退根组件
+- 文本与其他元素一样按目标组件画布推断 relation（铺满/贴边/居中）；点文本的
+  `size="0,0"` 不跳过，按 xy 锚点判断（与 `compose.ts::inferRelations` 同口径）。
+  生成顺序为 `<gearDisplay>` 在前、`<relation>` 在后，与官方 XML 一致
 - `txt_` 图层仍不参与图片切图
 
 ## Spine

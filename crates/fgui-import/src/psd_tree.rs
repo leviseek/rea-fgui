@@ -3,7 +3,10 @@
 //! `psd` crate 不暴露 group 的 range 字段，这里通过 `get_group_sub_layers` 的切片
 //! 指针求出它在 layers 数组中的区间；同一 PSD 内安全。
 
-use crate::psd::{attach_relation, button_spec, infer_side_pair, write_button_component, PsdLayerReport, PsdReport, PsdRequest};
+use crate::psd::{
+    attach_relation, button_spec, infer_side_pair, text_relation, write_button_component,
+    PsdLayerReport, PsdReport, PsdRequest,
+};
 use crate::psd_text::text_element_at;
 use crate::{register_entry, Error};
 use psd::Psd;
@@ -748,9 +751,12 @@ fn text_target(
     nodes: &[GroupNode],
     bboxes: &[Option<[i32; 4]>],
     root_name: &str,
-) -> (String, (i32, i32), Vec<(String, usize)>) {
+    root_width: i32,
+    root_height: i32,
+) -> (String, (i32, i32), Vec<(String, usize)>, String) {
     let mut target = root_name.to_string();
     let mut origin = (0, 0);
+    let mut size = (root_width, root_height);
     let mut gears: Vec<(String, usize)> = Vec::new();
     let mut states: Vec<(String, usize)> = Vec::new();
     for seg in &t.group_path {
@@ -772,6 +778,7 @@ fn text_target(
                 target = format!("{base}.xml");
                 if let Some(bb) = bboxes[pi] {
                     origin = (bb[0], bb[1]);
+                    size = ((bb[2] - bb[0]).max(1), (bb[3] - bb[1]).max(1));
                 }
                 states.push((state_name(seg).unwrap_or_else(|| "state".into()), pi));
             }
@@ -790,9 +797,11 @@ fn text_target(
         target = name;
         if let Some(bb) = bboxes[pi] {
             origin = (bb[0], bb[1]);
+            size = ((bb[2] - bb[0]).max(1), (bb[3] - bb[1]).max(1));
         }
     }
-    (target, origin, gears)
+    let rel = text_relation(t, origin.0, origin.1, size.0, size.1);
+    (target, origin, gears, rel)
 }
 
 pub fn write_nested_component(
@@ -883,7 +892,8 @@ pub fn write_nested_component(
             let target = pkg_dir.join(cpath.trim_start_matches('/')).join(&spec.file);
             if let Ok(mut button) = std::fs::read_to_string(&target) {
                 if let Some(pos) = button.rfind("  </displayList>") {
-                    let mut add = text_element_at(t, "title", spec.x, spec.y, &[]);
+                    let rel = text_relation(t, spec.x, spec.y, spec.w, spec.h);
+                    let mut add = text_element_at(t, "title", spec.x, spec.y, &[], &rel);
                     add.push('\n');
                     button.insert_str(pos, &add);
                     let _ = std::fs::write(&target, button);
@@ -897,21 +907,31 @@ pub fn write_nested_component(
         }
         let mut targets: std::collections::HashMap<
             String,
-            Vec<(crate::psd_text::PsdTextReport, (i32, i32), Vec<(String, usize)>)>,
+            Vec<(
+                crate::psd_text::PsdTextReport,
+                (i32, i32),
+                Vec<(String, usize)>,
+                String,
+            )>,
         > = std::collections::HashMap::new();
+        let root_rel = |t: &crate::psd_text::PsdTextReport| text_relation(t, 0, 0, width, height);
         for (ti, t) in report.texts.iter().enumerate() {
             if title_texts.contains(&ti) {
                 continue;
             }
-            let (target, origin, gears) = text_target(t, &nodes, &bboxes, &root_name);
+            let (target, origin, gears, rel) =
+                text_target(t, &nodes, &bboxes, &root_name, width, height);
             let exists = pkg_dir.join(cpath.trim_start_matches('/')).join(&target).is_file();
             if exists {
-                targets.entry(target).or_default().push((t.clone(), origin, gears));
+                targets
+                    .entry(target)
+                    .or_default()
+                    .push((t.clone(), origin, gears, rel));
             } else {
                 targets
                     .entry(root_name.clone())
                     .or_default()
-                    .push((t.clone(), (0, 0), Vec::new()));
+                    .push((t.clone(), (0, 0), Vec::new(), root_rel(t)));
             }
         }
         for (name, items) in targets {
@@ -919,13 +939,14 @@ pub fn write_nested_component(
             let mut text = std::fs::read_to_string(&target)?;
             if let Some(pos) = text.rfind("  </displayList>") {
                 let mut add = String::new();
-                for (i, (t, origin, gears)) in items.iter().enumerate() {
+                for (i, (t, origin, gears, rel)) in items.iter().enumerate() {
                     add.push_str(&text_element_at(
                         t,
                         &format!("t{i}"),
                         origin.0,
                         origin.1,
                         gears,
+                        rel,
                     ));
                     add.push('\n');
                 }

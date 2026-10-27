@@ -3,7 +3,7 @@
 //! 这不是完整的 PSD→组件树（文本层、@Component/@State 语义、控制器页等仍需后续），
 //! 但能把设计稿稳定转成可登记的图片资产。
 
-use crate::psd_text::{extract_texts, text_element, text_element_at, PsdTextReport};
+use crate::psd_text::{extract_texts, text_element_at, PsdTextReport};
 use crate::psd_tree::write_nested_component;
 use crate::{import, register_entry, AssetKind, Error, ImportReport, ImportRequest};
 use image::{RgbaImage, ImageFormat};
@@ -342,7 +342,8 @@ pub(crate) fn write_button_component(
         ));
     }
     if let Some(t) = title {
-        body.push_str(&text_element_at(t, "title", spec.x, spec.y, &[]));
+        let rel = text_relation(t, spec.x, spec.y, spec.w, spec.h);
+        body.push_str(&text_element_at(t, "title", spec.x, spec.y, &[], &rel));
         body.push('\n');
     }
     body.push_str("  </displayList>\n  <Button/>\n</component>\n");
@@ -380,6 +381,19 @@ pub(crate) fn infer_side_pair(x: i32, y: i32, w: i32, h: i32, cw: i32, ch: i32) 
         p.push("middle-middle");
     }
     p.join(",")
+}
+
+/// 文本的 relation：按文本 bbox 相对目标组件画布推断。
+/// 点文本的 bbox 常退化为 0×0，此时 xy 仍可表达锚点（对齐/居中），沿用
+/// `compose.ts::inferRelations` 的口径，不因零尺寸跳过。
+pub(crate) fn text_relation(
+    t: &PsdTextReport,
+    dx: i32,
+    dy: i32,
+    cw: i32,
+    ch: i32,
+) -> String {
+    infer_side_pair(t.x - dx, t.y - dy, t.width, t.height, cw, ch)
 }
 
 pub(crate) fn attach_relation(elem: String, rel: &str) -> String {
@@ -516,7 +530,8 @@ fn write_component(
         if title_texts.contains(&i) {
             continue;
         }
-        body.push_str(&text_element(t, &format!("t{i}")));
+        let rel = text_relation(t, 0, 0, width, height);
+        body.push_str(&text_element_at(t, &format!("t{i}"), 0, 0, &[], &rel));
         body.push('\n');
     }
     body.push_str("  </displayList>\n</component>\n");
@@ -549,6 +564,50 @@ mod tests {
             "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<packageDescription id=\"testpkg\">\n  <resources>\n  </resources>\n</packageDescription>\n",
         ).unwrap();
         root
+    }
+
+    fn text_at(x: i32, y: i32, w: i32, h: i32) -> PsdTextReport {
+        PsdTextReport {
+            layer: "txt_demo".into(),
+            content: "demo".into(),
+            font_size: 20,
+            color: "#ffffff".into(),
+            x,
+            y,
+            width: w,
+            height: h,
+            align: "left".into(),
+            bold: false,
+            italic: false,
+            group_path: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn text_relation_uses_target_canvas_and_keeps_gear_order() {
+        // 铺满、贴边、居中与点文本锚点都沿用 compose.ts 的口径。
+        assert_eq!(text_relation(&text_at(0, 0, 100, 50), 0, 0, 100, 50), "width-width,height-height");
+        assert_eq!(text_relation(&text_at(82, 30, 18, 10), 0, 0, 100, 50), "right-right");
+        assert_eq!(text_relation(&text_at(0, 0, 0, 0), 0, 0, 100, 50), "left-left,top-top");
+        assert_eq!(text_relation(&text_at(50, 25, 0, 0), 0, 0, 100, 50), "center-center,middle-middle");
+        assert_eq!(text_relation(&text_at(50, 25, 0, 0), 10, 5, 100, 50), "");
+
+        let elem = text_element_at(
+            &text_at(0, 0, 100, 50),
+            "t0",
+            0,
+            0,
+            &[("state".into(), 1)],
+            "width-width,height-height",
+        );
+        let gear = elem.find("<gearDisplay").unwrap();
+        let rel = elem.find("<relation").unwrap();
+        assert!(gear < rel, "齿轮应先于关系：{elem}");
+        assert!(elem.contains("pages=\"1\""));
+        assert!(elem.contains("sidePair=\"width-width,height-height\""));
+        let doc = fgui_xml::parse(&format!("<component size=\"100,50\">\n{elem}\n</component>"))
+            .unwrap();
+        assert_eq!(doc.root.elems().count(), 1);
     }
 
     #[test]

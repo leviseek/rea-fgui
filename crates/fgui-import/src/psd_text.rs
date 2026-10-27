@@ -154,6 +154,7 @@ pub fn text_element_at(
     dx: i32,
     dy: i32,
     gears: &[(String, usize)],
+    relation: &str,
 ) -> String {
     let local = PsdTextReport {
         layer: t.layer.clone(),
@@ -169,11 +170,12 @@ pub fn text_element_at(
         italic: t.italic,
         group_path: t.group_path.clone(),
     };
-    if gears.is_empty() {
+    if gears.is_empty() && relation.is_empty() {
         return text_element(&local, id);
     }
     let mut out = text_element(&local, id);
-    // 自闭合 <text .../> → <text ...><gearDisplay .../></text>
+    // 自闭合 <text .../> → <text ...><gearDisplay .../><relation .../></text>
+    // 子元素顺序与官方编辑器一致：齿轮在前，关系在后。
     out = out.trim_end_matches("/>").to_string();
     out.push_str(">\n");
     for (ctrl, page) in gears {
@@ -181,6 +183,12 @@ pub fn text_element_at(
             "      <gearDisplay controller=\"{}\" pages=\"{}\"/>\n",
             fgui_xml::escape(ctrl),
             page
+        ));
+    }
+    if !relation.is_empty() {
+        out.push_str(&format!(
+            "      <relation target=\"\" sidePair=\"{}\"/>\n",
+            fgui_xml::escape(relation)
         ));
     }
     out.push_str("    </text>");

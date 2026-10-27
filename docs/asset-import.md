@@ -128,7 +128,9 @@ txt_title@gearColor(controller=button; pages=0,1; values=#bdbdbd,#000000|#ffffff
   `default` 可选。生成时补齐 FGUI 的 `pages`/`values`/`default` 属性。
 - 注解从图层名剥离，不进入资源名、组件元素名或文件名。未识别的 `@...` 原样保留。
 - 文本图层可挂 `@gearColor`，不可挂 `@9grid`。
-- `txt_` 图层仍不参与图片切图
+- 文本层按 `ag-psd` sidecar 识别，不依赖 `txt_` 前缀：没有该前缀的文本层
+  （如 `btn_register`）同样只生成 `<text>`，不会导出空白 PNG 或误判成 Button；
+  显式 `txt_` 前缀仍是推荐的命名单一约定
 
 ## Spine
 

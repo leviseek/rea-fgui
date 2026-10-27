@@ -172,6 +172,9 @@ fn import_psd_inner(req: &PsdRequest) -> Result<PsdReport, Error> {
         t.layer = meta.name;
         t.gear_color = meta.gear_color;
     }
+    // 文本层不一定带 txt_ 前缀（如 btn_register）；按 sidecar 的名字集合跳过，
+    // 否则会导出空白 PNG 并误判成 Button。
+    let text_layers: HashSet<String> = report.texts.iter().map(|t| t.layer.clone()).collect();
 
     if req.flatten {
         let name = format!("{prefix}_flatten.png");
@@ -192,7 +195,10 @@ fn import_psd_inner(req: &PsdRequest) -> Result<PsdReport, Error> {
             }
             let raw_name = layer.name();
             let meta = parse_layer_name(raw_name)?;
-            if meta.name.starts_with("txt_") || layer.opacity() == 0 {
+            if meta.name.starts_with("txt_")
+                || text_layers.contains(&meta.name)
+                || layer.opacity() == 0
+            {
                 report.skipped += 1;
                 continue;
             }
@@ -1050,6 +1056,41 @@ mod tests {
         let topbar = std::fs::read_to_string(dir.join("TopBarCom.xml")).unwrap();
         assert!(topbar.contains("<text "));
         assert!(topbar.contains("text=\"登录\""));
+    }
+
+    #[test]
+    fn psd_non_txt_prefixed_text_layer_is_text_not_button() {
+        let psd = PathBuf::from("D:/ai-work/psd2ccui/design/Login/Login.psd");
+        if !psd.is_file() {
+            eprintln!("SKIP: 缺少真实 PSD 文本夹具");
+            return;
+        }
+        let root = project("real-text");
+        import_psd(&PsdRequest {
+            project: root.clone(),
+            package: "Test".into(),
+            source: psd,
+            path: "/psd/".into(),
+            prefix: "login".into(),
+            flatten: false,
+            layers: true,
+            include_hidden: true,
+            manifest: None,
+            component: Some("Root.xml".into()),
+            component_path: "/".into(),
+            nested: true,
+        })
+        .unwrap();
+        let dir = root.join("assets/Test");
+        assert!(!dir.join("BtnRegisterCom.xml").exists());
+        assert!(!dir.join("BtnForgetCom.xml").exists());
+        let panel = std::fs::read_to_string(dir.join("LoginPanelCom.xml")).unwrap();
+        assert!(panel.contains("name=\"btn_register\""), "{panel}");
+        assert!(panel.contains("name=\"btn_forget\""), "{panel}");
+        assert!(panel.contains("text=\"注册账号\""), "{panel}");
+        let pkg = std::fs::read_to_string(dir.join("package.xml")).unwrap();
+        assert!(!pkg.contains("login_btn_register.png"), "{pkg}");
+        assert!(!pkg.contains("login_btn_forget.png"), "{pkg}");
     }
 
     #[test]

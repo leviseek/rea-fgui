@@ -1083,6 +1083,66 @@ mod tests {
     }
 
     #[test]
+    fn psd_duplicate_component_names_keep_text_targets() {
+        let root = project("dup-groups");
+        let psd = root.join("dup-groups.psd");
+        write_tree_psd(
+            &psd,
+            vec![tree_group(
+                "@Page(Test)",
+                vec![
+                    tree_group(
+                        "@Component(Same)",
+                        vec![
+                            tree_image("img_a", 0.0, 0.0, 40.0, 40.0),
+                            tree_text("txt_a", "A", 5.0, 5.0, 20.0, 20.0, 16.0),
+                        ],
+                    ),
+                    tree_group(
+                        "@Component(Same)",
+                        vec![
+                            tree_image("img_b", 60.0, 0.0, 40.0, 40.0),
+                            tree_text("txt_b", "B", 65.0, 5.0, 20.0, 20.0, 16.0),
+                        ],
+                    ),
+                ],
+            )],
+            100.0,
+            40.0,
+        );
+        import_psd(&PsdRequest {
+            project: root.clone(),
+            package: "Test".into(),
+            source: psd,
+            path: "/psd/".into(),
+            prefix: "demo".into(),
+            flatten: false,
+            layers: true,
+            include_hidden: true,
+            manifest: None,
+            component: Some("Root.xml".into()),
+            component_path: "/".into(),
+            nested: true,
+            text_padding: 0.25,
+        })
+        .unwrap();
+        let dir = root.join("assets/Test");
+        let one = std::fs::read_to_string(dir.join("SameCom.xml")).unwrap();
+        let two = std::fs::read_to_string(dir.join("SameCom_1.xml")).unwrap();
+        let all = format!("{one}
+{two}");
+        assert_eq!(all.matches("text=\"A\"").count(), 1, "{all}");
+        assert_eq!(all.matches("text=\"B\"").count(), 1, "{all}");
+        assert!((one.contains("text=\"A\"") && two.contains("text=\"B\""))
+            || (one.contains("text=\"B\"") && two.contains("text=\"A\"")),
+            "文本落错组件：{all}");
+        let root_xml = std::fs::read_to_string(dir.join("Root.xml")).unwrap();
+        let view = std::fs::read_to_string(dir.join("TestView.xml")).unwrap();
+        assert!(!root_xml.contains("text=\"A\"") && !root_xml.contains("text=\"B\""));
+        assert!(!view.contains("text=\"A\"") && !view.contains("text=\"B\""));
+    }
+
+    #[test]
     fn psd_same_range_groups_nest_by_psd_order() {
         let root = project("same-range");
         let psd = root.join("same-range.psd");

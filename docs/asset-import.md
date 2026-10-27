@@ -125,7 +125,8 @@ cargo run -p fgui-import -- psd   --project D:/p --package Basic --file D:/art/h
   `size="0,0"` 不跳过，按 xy 锚点判断（与 `compose.ts::inferRelations` 同口径）。
 - 文本不再是“永远追加到最后”：按 PSD 图层 index 与图片/子组件一起参与
   displayList 的底→顶排序（扁平/嵌套两种模式一致）；同名文本层优先按 xy
-  匹配 PSD 图层 index，避免上下层对调
+  匹配 PSD 图层 index，避免上下层对调。组件重名出现 `_1` 后缀时，文本按
+  预计算的实际文件名绑定；同名组再按文本坐标选最小包含 bbox，避免落错组件
   生成顺序为 `<gearDisplay>` 在前、`<gearColor>` 次之、`<relation>` 最后，与官方 XML 一致
 
 ### 图层注解（本项目约定，非官方协议）

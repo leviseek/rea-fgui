@@ -875,24 +875,150 @@ fn case_index(state_idx: usize, case: &str, nodes: &[GroupNode]) -> usize {
         .unwrap_or(0)
 }
 
+fn claim_component_name(base: &str, used: &mut HashSet<String>) -> String {
+    if used.insert(base.to_string()) {
+        return base.to_string();
+    }
+    let stem = base.strip_suffix(".xml").unwrap_or(base);
+    let mut k = 1;
+    loop {
+        let name = format!("{stem}_{k}.xml");
+        if used.insert(name.clone()) {
+            return name;
+        }
+        k += 1;
+    }
+}
+
+/// 预计算每个组会得到的实际组件文件名，规则与 render_* 的后序命名一致。
+fn compute_component_names(
+    nodes: &[GroupNode],
+    bboxes: &[Option<[i32; 4]>],
+    root: usize,
+    root_name: &str,
+) -> HashMap<usize, String> {
+    fn visit(
+        i: usize,
+        root: bool,
+        root_name: &str,
+        nodes: &[GroupNode],
+        bboxes: &[Option<[i32; 4]>],
+        used: &mut HashSet<String>,
+        map: &mut HashMap<usize, String>,
+    ) -> Option<()> {
+        bboxes[i]?;
+        if !root {
+            if let Some((list_name, _)) = parse_list(&nodes[i].name).ok().flatten() {
+                if let Some(item) = nodes[i]
+                    .children
+                    .iter()
+                    .find(|&&c| nodes[c].name.starts_with("@Item("))
+                    .copied()
+                {
+                    visit(item, false, root_name, nodes, bboxes, used, map);
+                }
+                let base = format!("{}Com.xml", safe_stem(&list_name, i));
+                let name = claim_component_name(&base, used);
+                map.insert(i, name);
+                return Some(());
+            }
+            if state_name(&nodes[i].name).is_some() {
+                let mut child_order = nodes[i].children.clone();
+                child_order.sort_by(|&a, &b| {
+                    nodes[b]
+                        .start
+                        .cmp(&nodes[a].start)
+                        .then_with(|| b.cmp(&a))
+                });
+                for &c in &child_order {
+                    for &cc in &nodes[c].children {
+                        visit(cc, false, root_name, nodes, bboxes, used, map);
+                    }
+                }
+                let has_case = child_order
+                    .iter()
+                    .any(|&c| case_name(&nodes[c].name).is_some());
+                if !has_case {
+                    return None;
+                }
+                let base = group_component_name(&nodes[i].name, i)
+                    .unwrap_or_else(|| safe_stem(&nodes[i].name, i));
+                let name = claim_component_name(&format!("{base}.xml"), used);
+                map.insert(i, name);
+                return Some(());
+            }
+        }
+        for &c in &nodes[i].children {
+            visit(c, false, root_name, nodes, bboxes, used, map);
+        }
+        let base = if root {
+            root_name.to_string()
+        } else {
+            let base = group_component_name(&nodes[i].name, i)
+                .unwrap_or_else(|| safe_stem(&nodes[i].name, i));
+            format!("{base}.xml")
+        };
+        let name = claim_component_name(&base, used);
+        map.insert(i, name);
+        Some(())
+    }
+
+    let mut used = HashSet::new();
+    let mut map = HashMap::new();
+    visit(root, true, root_name, nodes, bboxes, &mut used, &mut map);
+    map
+}
+
+/// 同名组可能出现在不同位置；优先选包含文本坐标的最小 bbox。
+fn node_for_text(
+    seg: &str,
+    t: &crate::psd_text::PsdTextReport,
+    nodes: &[GroupNode],
+    bboxes: &[Option<[i32; 4]>],
+) -> Option<usize> {
+    let candidates: Vec<usize> = nodes
+        .iter()
+        .enumerate()
+        .filter(|(_, n)| n.name == seg)
+        .map(|(i, _)| i)
+        .collect();
+    let mut best: Option<(usize, i64)> = None;
+    for &i in &candidates {
+        let Some(b) = bboxes[i] else { continue };
+        if t.x >= b[0] && t.x <= b[2] && t.y >= b[1] && t.y <= b[3] {
+            let area = (b[2] - b[0]) as i64 * (b[3] - b[1]) as i64;
+            if best.map(|(_, a)| area < a).unwrap_or(true) {
+                best = Some((i, area));
+            }
+        }
+    }
+    best.map(|(i, _)| i).or_else(|| candidates.first().copied())
+}
+
 fn text_target(
     t: &crate::psd_text::PsdTextReport,
     nodes: &[GroupNode],
     bboxes: &[Option<[i32; 4]>],
+    names: &HashMap<usize, String>,
     root_name: &str,
     root_width: i32,
     root_height: i32,
 ) -> (String, (i32, i32), Vec<(String, usize)>, String) {
+    let root_fallback = || {
+        (
+            root_name.to_string(),
+            (0, 0),
+            Vec::new(),
+            text_relation(t, 0, 0, root_width, root_height),
+        )
+    };
     let mut target = root_name.to_string();
     let mut origin = (0, 0);
     let mut size = (root_width, root_height);
     let mut gears: Vec<(String, usize)> = Vec::new();
     let mut states: Vec<(String, usize)> = Vec::new();
     for seg in &t.group_path {
-        if seg.starts_with("@Page(") {
-            continue;
-        }
-        let Some(pi) = nodes.iter().position(|n| &n.name == seg) else {
+        let Some(pi) = node_for_text(seg, t, nodes, bboxes) else {
             continue;
         };
         if seg.starts_with("@Case(") {
@@ -903,27 +1029,24 @@ fn text_target(
             continue;
         }
         if seg.starts_with("@State(") {
-            if let Some(base) = group_component_name(seg, pi) {
-                target = format!("{base}.xml");
-                if let Some(bb) = bboxes[pi] {
-                    origin = (bb[0], bb[1]);
-                    size = ((bb[2] - bb[0]).max(1), (bb[3] - bb[1]).max(1));
-                }
-                states.push((state_name(seg).unwrap_or_else(|| "state".into()), pi));
+            let Some(name) = names.get(&pi) else {
+                return root_fallback();
+            };
+            target = name.clone();
+            if let Some(bb) = bboxes[pi] {
+                origin = (bb[0], bb[1]);
+                size = ((bb[2] - bb[0]).max(1), (bb[3] - bb[1]).max(1));
             }
+            states.push((state_name(seg).unwrap_or_else(|| "state".into()), pi));
             continue;
         }
-        // 进入子组件边界后，外层 state 的 gear 挂在该组件引用上，不挂内部文本。
+        // 进入子组件边界（含 @Page）后，外层 state 的 gear 挂在该组件引用上。
+        let Some(name) = names.get(&pi) else {
+            return root_fallback();
+        };
         gears.clear();
         states.clear();
-        let name = if let Some((list_name, _)) = parse_list(seg).ok().flatten() {
-            format!("{}Com.xml", safe_stem(&list_name, pi))
-        } else if let Some(base) = group_component_name(seg, pi) {
-            format!("{base}.xml")
-        } else {
-            continue;
-        };
-        target = name;
+        target = name.clone();
         if let Some(bb) = bboxes[pi] {
             origin = (bb[0], bb[1]);
             size = ((bb[2] - bb[0]).max(1), (bb[3] - bb[1]).max(1));
@@ -998,6 +1121,11 @@ pub fn write_nested_component(
     if !root_name.to_ascii_lowercase().ends_with(".xml") {
         root_name.push_str(".xml");
     }
+    let component_names = compute_component_names(&nodes, &bboxes, root, &root_name);
+    let root_name = component_names
+        .get(&root)
+        .cloned()
+        .unwrap_or(root_name);
 
     // 按钮标题先定位并从普通文本中剔除；按钮组件内部始终把标题画在图片之上。
     let all_layers: Vec<&PsdLayerReport> = report.layer_details.iter().collect();
@@ -1026,8 +1154,15 @@ pub fn write_nested_component(
         if title_texts.contains(&ti) {
             continue;
         }
-        let (target, origin, gears, rel) =
-            text_target(t, &nodes, &bboxes, &root_name, width, height);
+        let (target, origin, gears, rel) = text_target(
+            t,
+            &nodes,
+            &bboxes,
+            &component_names,
+            &root_name,
+            width,
+            height,
+        );
         texts_by_component
             .entry(target)
             .or_default()

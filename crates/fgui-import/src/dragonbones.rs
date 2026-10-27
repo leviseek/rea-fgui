@@ -28,6 +28,9 @@ pub struct DragonBonesReport {
     pub texture_json: ImportReport,
     pub texture: ImportReport,
     pub require: Vec<String>,
+    pub width: i32,
+    pub height: i32,
+    pub version: Option<String>,
 }
 
 fn file_name(p: &Path) -> Result<String, Error> {
@@ -82,6 +85,24 @@ fn import_dragonbones_inner(req: &DragonBonesRequest) -> Result<DragonBonesRepor
     }
     copy_file(&req.skeleton, &target_dir.join(&skel_name))?;
 
+    // DragonBones 5.x 的 armature[0].aabb 提供骨架包围盒；未显式给尺寸时用它。
+    let mut width = req.width;
+    let mut height = req.height;
+    let mut version = None;
+    if let Ok(text) = std::fs::read_to_string(&req.skeleton) {
+        if let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) {
+            version = v["version"].as_str().map(str::to_string);
+            if let Some(aabb) = v["armature"].as_array().and_then(|a| a.first()).map(|a| &a["aabb"]) {
+                if width <= 0 {
+                    width = aabb["width"].as_f64().unwrap_or(0.0).round() as i32;
+                }
+                if height <= 0 {
+                    height = aabb["height"].as_f64().unwrap_or(0.0).round() as i32;
+                }
+            }
+        }
+    }
+
     let texture_json = import(&ImportRequest {
         project: req.project.clone(),
         package: req.package.clone(),
@@ -104,8 +125,8 @@ fn import_dragonbones_inner(req: &DragonBonesRequest) -> Result<DragonBonesRepor
     })?;
     let require = vec![texture_json.id.clone(), texture.id.clone()];
     let attrs = vec![
-        ("width".into(), req.width.to_string()),
-        ("height".into(), req.height.to_string()),
+        ("width".into(), width.to_string()),
+        ("height".into(), height.to_string()),
         ("require".into(), require.join(",")),
         ("atlasNames".into(), req.atlas_names.clone()),
         ("anchor".into(), req.anchor.clone()),
@@ -124,12 +145,68 @@ fn import_dragonbones_inner(req: &DragonBonesRequest) -> Result<DragonBonesRepor
         texture_json,
         texture,
         require,
+        width,
+        height,
+        version,
     })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dragonbones_auto_size_from_armature_aabb() {
+        let root = std::env::temp_dir().join(format!(
+            "fgui-db-size-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let pkg = root.join("assets/Test");
+        std::fs::create_dir_all(&pkg).unwrap();
+        std::fs::write(
+            pkg.join("package.xml"),
+            "<?xml version=\"1.0\" encoding=\"utf-8\"?>
+<packageDescription id=\"testpkg\">
+  <resources>
+  </resources>
+</packageDescription>
+",
+        )
+        .unwrap();
+        let skel = root.join("dragon_ske.json");
+        let texj = root.join("dragon_tex.json");
+        let tex = root.join("dragon.png");
+        std::fs::write(
+            &skel,
+            br#"{"version":"5.5","armature":[{"aabb":{"x":-64,"y":-10,"width":74.2,"height":20.6}}]}"#,
+        )
+        .unwrap();
+        std::fs::write(&texj, b"{}").unwrap();
+        std::fs::write(&tex, b"png").unwrap();
+        let r = import_dragonbones(&DragonBonesRequest {
+            project: root.clone(),
+            package: "Test".into(),
+            path: "/dragon/".into(),
+            skeleton: skel,
+            texture_json: texj,
+            texture: tex,
+            width: 0,
+            height: 0,
+            anchor: "0,0".into(),
+            atlas_names: "dragon".into(),
+            exported: false,
+        })
+        .unwrap();
+        assert_eq!((r.width, r.height), (74, 21));
+        assert_eq!(r.version.as_deref(), Some("5.5"));
+        let xml = std::fs::read_to_string(pkg.join("package.xml")).unwrap();
+        assert!(xml.contains("width=\"74\""), "{xml}");
+        assert!(xml.contains("height=\"21\""), "{xml}");
+    }
 
     #[test]
     fn dragonbones_import_registers_require() {

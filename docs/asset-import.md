@@ -190,3 +190,5 @@ cargo run -p fgui-import -- dragonbones \
 - `*_tex.json` 作为 `<misc>`
 - 纹理 PNG 作为 `<image>`
 - skeleton / texture-json / texture 文件均复制进包
+- 未显式给 `--width/--height` 时，从 `armature[0].aabb.width/height` 自动读取画布
+  尺寸，并记录 skeleton `version`；显式尺寸逐维优先

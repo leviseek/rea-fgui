@@ -123,7 +123,8 @@ trimmed 尺寸），当前 **87/87**；详见 §4。
   FairyGUI Editor 的 SVG 光栅器是 libvips（`vips_svgload`）；`fgui-publish`
   通过 `libloading` 动态加载 `libvips-42.dll`。非等比 SVG 用 cover 加载 +
   `vips_resize`（kernel=NEAREST）精调；`.jta` JPEG 帧用 libvips 解码。
-  找不到 DLL 时回退 resvg（约 903 差）。
+  找不到 DLL 时回退 resvg（约 903 差）。PNG 文件用本项目 canonical 编码
+  （RGBA8/NoFilter/固定压缩/无 ancillary chunk），像素一致、文件字节可复现。
   `--atlas-auto` 现已复刻官方 `.NET List.Sort` introsort（按 trimmed max side
   降序、非稳定 tie），Basic/Builder 都无需 baseline sprite 顺序。
 - `--from-scratch` 已从 XML 生成 component/movieclip rawData + 包字符串表 +

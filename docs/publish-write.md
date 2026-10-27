@@ -590,6 +590,19 @@ PNG 与官方逐像素一致（libvips）；`built.strings/s_indices` 与官方�
    `FAIRYGUI_EDITOR/FairyGUI-Editor_Data/Plugins/x86_64/libvips-42.dll`，
    再默认 `C:\dev\FairyGUI-Editor\...`。
 
+### Canonical PNG（本项目定义）
+
+官方 PNG 带 Adobe ImageReady 的 `iCCP/pHYs/tEXt/eXIf` 与 Adobe deflate，
+其文件字节不可由标准 zlib 参数复现；因此本项目定义自己的 canonical PNG：
+
+- 像素格式：RGBA8
+- chunk：仅 `IHDR` / `IDAT` / `IEND`（无 ICC/XMP/Exif/时间戳）
+- filter：`NoFilter`
+- 压缩：`CompressionType::Default`（固定，不随环境变化）
+- 单次写出，字节可复现（`canonical_png_is_deterministic` 测试）
+
+因此：**图集像素与官方 0 差异；PNG 文件字节是 canonical 字节，不追求与 Adobe 原文件相同。**
+
 Basic 回归：`cargo test -p fgui-publish --test atlas_trim`（PNG + SVG trim + PNG 合成）
 与 `--test atlas` 均为 **87/87**。
 

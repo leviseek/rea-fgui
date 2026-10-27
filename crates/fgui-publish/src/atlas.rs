@@ -734,7 +734,9 @@ pub fn build_layout_best(
 // 图集 PNG 合成
 // ---------------------------------------------------------------------------
 
-use image::{Rgba, RgbaImage};
+use image::codecs::png::{CompressionType, FilterType, PngEncoder};
+use image::{ImageEncoder, Rgba, RgbaImage};
+use std::fs::File;
 
 fn render_svg_resvg(path: &Path, width: i32, height: i32) -> Result<RgbaImage> {
     let data = std::fs::read(path)
@@ -902,6 +904,21 @@ fn paint_atlas(
     Ok(canvas)
 }
 
+/// 写出**本项目定义的 canonical PNG**：RGBA8、无 ancillary chunk（无 ICC/XMP/Exif）、
+/// 固定 `FilterType::NoFilter` + `CompressionType::Default`，字节可复现。
+pub fn write_png_canonical(img: &RgbaImage, path: &Path) -> Result<()> {
+    let file = File::create(path)
+        .map_err(|e| Error::Io(format!("创建 PNG {} 失败：{e}", path.display())))?;
+    PngEncoder::new_with_quality(file, CompressionType::Default, FilterType::NoFilter)
+        .write_image(
+            img.as_raw(),
+            img.width(),
+            img.height(),
+            image::ExtendedColorType::Rgba8,
+        )
+        .map_err(|e| Error::Io(format!("写 PNG {} 失败：{e}", path.display())))
+}
+
 /// 写主图集（兼容旧 API）。
 pub fn write_atlas_png(sources: &[AtlasSource], layout: &AtlasLayout, path: &Path) -> Result<()> {
     let Some(atlas) = layout.atlases.first() else {
@@ -914,9 +931,8 @@ pub fn write_atlas_png(sources: &[AtlasSource], layout: &AtlasLayout, path: &Pat
         .iter()
         .filter(|s| s.atlas_id.as_deref() == atlas.id.as_deref())
         .collect();
-    paint_atlas(&map, atlas, &sprites)?
-        .save(path)
-        .map_err(|e| Error::Io(format!("写 PNG {} 失败：{e}", path.display())))
+    let canvas = paint_atlas(&map, atlas, &sprites)?;
+    write_png_canonical(&canvas, path)
 }
 
 /// 写布局中的所有图集：主图集写到 `main_path`，独立图集按官方命名写到同目录。
@@ -948,9 +964,8 @@ pub fn write_atlas_pngs(
             .iter()
             .filter(|s| s.atlas_id.as_deref() == atlas.id.as_deref())
             .collect();
-        paint_atlas(&map, atlas, &sprites)?
-            .save(&path)
-            .map_err(|e| Error::Io(format!("写 PNG {} 失败：{e}", path.display())))?;
+        let canvas = paint_atlas(&map, atlas, &sprites)?;
+        write_png_canonical(&canvas, &path)?;
     }
     Ok(())
 }

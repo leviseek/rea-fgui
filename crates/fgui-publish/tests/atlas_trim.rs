@@ -2,8 +2,10 @@
 //!
 //! 依赖工程资源目录；找不到时跳过（和 roundtrip 测试同样的约定）。
 
-use fgui_publish::atlas::{build_layout, write_atlas_png, AtlasSource, PackSettings, SourceKind};
+use fgui_publish::atlas::{build_layout, write_atlas_png, write_png_canonical, AtlasSource, PackSettings, SourceKind};
 use std::path::{Path, PathBuf};
+
+use image::{Rgba, RgbaImage};
 
 const ASSET_DIRS: &[&str] = &[
     "D:/git-clone/future_lab/fgui_lab/assets/Basic",
@@ -169,4 +171,33 @@ fn standalone_atlas_matches_official_shape() {
     assert_eq!(sp.rect, [0, 0, 512, 512]);
     assert_eq!(sp.offset, None);
     assert!(!sp.rotated);
+}
+
+
+#[test]
+fn canonical_png_is_deterministic() {
+    let mut img = RgbaImage::new(4, 3);
+    for (x, y, p) in img.enumerate_pixels_mut() {
+        *p = Rgba([x as u8 * 30, y as u8 * 50, 7, 255]);
+    }
+    let a = std::env::temp_dir().join("fgui-canonical-a.png");
+    let b = std::env::temp_dir().join("fgui-canonical-b.png");
+    write_png_canonical(&img, &a).expect("write a");
+    write_png_canonical(&img, &b).expect("write b");
+    let da = std::fs::read(&a).expect("read a");
+    let db = std::fs::read(&b).expect("read b");
+    assert_eq!(da, db, "canonical PNG 必须可复现");
+    assert_eq!(&da[..8], &[0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    assert_eq!(&da[12..16], b"IHDR");
+    // 只允许 IHDR / IDAT / IEND 三个 chunk。
+    let mut i = 8;
+    let mut chunks = Vec::new();
+    while i < da.len() {
+        let len = u32::from_be_bytes(da[i..i + 4].try_into().unwrap()) as usize;
+        chunks.push(&da[i + 4..i + 8]);
+        i += 12 + len;
+    }
+    assert_eq!(chunks, vec![b"IHDR", b"IDAT", b"IEND"]);
+    let _ = std::fs::remove_file(a);
+    let _ = std::fs::remove_file(b);
 }

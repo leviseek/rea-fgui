@@ -1004,8 +1004,9 @@ pub fn write_nested_component(
     )?;
 
     if !report.texts.is_empty() {
-        // 把已定位的标题文本搬进对应 Button 组件。
+        // 把已定位的标题文本搬进对应 Button 组件（每段文本只用一次）。
         let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+        let mut used_titles: std::collections::HashSet<usize> = std::collections::HashSet::new();
         for l in &report.layer_details {
             let Some(spec) = button_spec(l, &all_layers) else { continue; };
             if !seen.insert(spec.id.clone()) {
@@ -1013,12 +1014,14 @@ pub fn write_nested_component(
             }
             let title = report.texts.iter().enumerate().find(|(i, t)| {
                 title_texts.contains(i)
+                    && !used_titles.contains(i)
                     && t.x >= spec.x
                     && t.y >= spec.y
                     && t.x <= spec.x + spec.w
                     && t.y <= spec.y + spec.h
             });
-            let Some((_, t)) = title else { continue; };
+            let Some((ti, t)) = title else { continue; };
+            used_titles.insert(ti);
             let target = pkg_dir.join(cpath.trim_start_matches('/')).join(&spec.file);
             if let Ok(mut button) = std::fs::read_to_string(&target) {
                 if let Some(pos) = button.rfind("  </displayList>") {

@@ -47,8 +47,14 @@ cargo run -p fgui-import -- psd   --project D:/p --package Basic --file D:/art/h
 - `--nested` 按 PSD 组范围生成嵌套子组件：根组件引用 `<component src=...>`，
   子组件资源自动登记；没有组时仍退化为扁平组件
 
-`@Component/@State` 语义、控制器页、文本层样式还没做；非 ASCII 组名会生成
-`group_<n>.xml` / `Item.xml` 这类安全文件名；文本图层目前跳过，不会生成 `<text>`。
+- `@State(name)` / `@Case(page)`：
+  - 生成 `<controller name="..." pages="0,page1,1,page2" .../>`
+  - `@Case` 内元素自动挂 `<gearDisplay controller="..." pages="N"/>`
+  - 页序按 PSD 中自上而下排列
+- `@Component/@Panel/@Dialog/@Item` 目前只作为普通组边界生成子组件，尚未映射为
+  对应 FGUI 扩展
+- 非 ASCII 组名会生成 `group_<n>.xml` / `Item.xml` 这类安全文件名
+- 文本图层仍跳过，不会生成 `<text>`
 
 ## Spine
 

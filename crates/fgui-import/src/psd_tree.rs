@@ -134,6 +134,183 @@ struct Rendered {
     height: i32,
 }
 
+
+fn state_name(name: &str) -> Option<String> {
+    let inner = name.strip_prefix("@State(")?.strip_suffix(')')?;
+    let n = inner.trim();
+    if n.is_empty() {
+        None
+    } else {
+        Some(n.to_string())
+    }
+}
+
+fn case_name(name: &str) -> Option<String> {
+    let inner = name.strip_prefix("@Case(")?.strip_suffix(')')?;
+    let n = inner.trim();
+    if n.is_empty() {
+        None
+    } else {
+        Some(n.to_string())
+    }
+}
+
+fn collect_leaves(node: usize, nodes: &[GroupNode], out: &mut Vec<usize>) {
+    out.extend(nodes[node].leaves.iter().copied());
+    for &c in &nodes[node].children {
+        collect_leaves(c, nodes, out);
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_state_group(
+    i: usize,
+    req: &PsdRequest,
+    nodes: &[GroupNode],
+    leaves: &HashMap<usize, [i32; 4]>,
+    leaf_report: &HashMap<usize, &PsdLayerReport>,
+    bboxes: &[Option<[i32; 4]>],
+    pkg_dir: &Path,
+    path: &str,
+    cpath: &str,
+    root: bool,
+    root_name: &str,
+    names: &mut HashSet<String>,
+) -> Result<Option<Rendered>, Error> {
+    let ctrl = state_name(&nodes[i].name).unwrap_or_else(|| "state".into());
+    let Some(bb) = bboxes[i] else {
+        return Ok(None);
+    };
+    let (x0, y0, x1, y1) = (bb[0], bb[1], bb[2], bb[3]);
+    let width = (x1 - x0).max(1);
+    let height = (y1 - y0).max(1);
+    let mut elems: Vec<(usize, String)> = Vec::new();
+
+    let mut child_order = nodes[i].children.clone();
+    // PSD group 顺序是自底向上；@Case 的页序按画面自上而下取。
+    child_order.sort_by(|&a, &b| nodes[b].start.cmp(&nodes[a].start));
+    let mut pages = Vec::new();
+    for &c in &child_order {
+        if let Some(page) = case_name(&nodes[c].name) {
+            let page_index = pages.len();
+            pages.push(page);
+            let mut ls = Vec::new();
+            collect_leaves(c, nodes, &mut ls);
+            for l in ls {
+                let (Some(r), Some(b)) = (leaf_report.get(&l), leaves.get(&l)) else {
+                    continue;
+                };
+                let file_name = format!("{}{}{}", req.package, path, r.file);
+                elems.push((
+                    l,
+                    format!(
+                        "    <image id=\"n{}\" name=\"{}\" src=\"{}\" fileName=\"{}\" xy=\"{},{}\" size=\"{},{}\">\n      <gearDisplay controller=\"{}\" pages=\"{}\"/>\n    </image>",
+                        l,
+                        fgui_xml::escape(r.file.trim_end_matches(".png")),
+                        r.id,
+                        fgui_xml::escape(&file_name),
+                        b[0] - x0,
+                        b[1] - y0,
+                        r.width,
+                        r.height,
+                        fgui_xml::escape(&ctrl),
+                        page_index
+                    ),
+                ));
+            }
+        } else {
+            // 非 @Case 子组：展开为普通元素（全部页可见），保留图层不丢。
+            let mut ls = Vec::new();
+            collect_leaves(c, nodes, &mut ls);
+            for l in ls {
+                let (Some(r), Some(b)) = (leaf_report.get(&l), leaves.get(&l)) else {
+                    continue;
+                };
+                let file_name = format!("{}{}{}", req.package, path, r.file);
+                elems.push((
+                    l,
+                    format!(
+                        "    <image id=\"n{}\" name=\"{}\" src=\"{}\" fileName=\"{}\" xy=\"{},{}\" size=\"{},{}\"/>",
+                        l,
+                        fgui_xml::escape(r.file.trim_end_matches(".png")),
+                        r.id,
+                        fgui_xml::escape(&file_name),
+                        b[0] - x0,
+                        b[1] - y0,
+                        r.width,
+                        r.height
+                    ),
+                ));
+            }
+        }
+    }
+    for &l in &nodes[i].leaves {
+        let (Some(r), Some(b)) = (leaf_report.get(&l), leaves.get(&l)) else {
+            continue;
+        };
+        let file_name = format!("{}{}{}", req.package, path, r.file);
+        elems.push((
+            l,
+            format!(
+                "    <image id=\"n{}\" name=\"{}\" src=\"{}\" fileName=\"{}\" xy=\"{},{}\" size=\"{},{}\"/>",
+                l,
+                fgui_xml::escape(r.file.trim_end_matches(".png")),
+                r.id,
+                fgui_xml::escape(&file_name),
+                b[0] - x0,
+                b[1] - y0,
+                r.width,
+                r.height
+            ),
+        ));
+    }
+    elems.sort_by_key(|(idx, _)| *idx);
+    if pages.is_empty() {
+        return Ok(None);
+    }
+    let mut body = String::new();
+    body.push_str(&format!("<component size=\"{width},{height}\">\n"));
+    let mut page_attr = Vec::new();
+    for (n, p) in pages.iter().enumerate() {
+        page_attr.push(format!("{n},{}", fgui_xml::escape(p)));
+    }
+    body.push_str(&format!(
+        "  <controller name=\"{}\" pages=\"{}\" selected=\"0\"/>\n",
+        fgui_xml::escape(&ctrl),
+        page_attr.join(",")
+    ));
+    body.push_str("  <displayList>\n");
+    for (_, e) in elems {
+        body.push_str(&e);
+        body.push('\n');
+    }
+    body.push_str("  </displayList>\n</component>\n");
+
+    let name = if root {
+        root_name.to_string()
+    } else {
+        let base = safe_stem(&nodes[i].name, i);
+        let mut n = format!("{base}.xml");
+        let mut k = 1;
+        while names.contains(&n) {
+            n = format!("{base}_{k}.xml");
+            k += 1;
+        }
+        n
+    };
+    names.insert(name.clone());
+    let target = pkg_dir.join(cpath.trim_start_matches('/')).join(&name);
+    if target.exists() {
+        return Err(Error::Conflict(format!("组件已存在：{}", target.display())));
+    }
+    if let Some(parent) = target.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::write(&target, body)?;
+    let id = register_entry(pkg_dir, "component", &name, cpath, false, &[])?;
+    Ok(Some(Rendered { id, file: name, width, height }))
+}
+
 #[allow(clippy::too_many_arguments)]
 fn render_group(
     i: usize,
@@ -152,6 +329,12 @@ fn render_group(
     let Some(bb) = bboxes[i] else {
         return Ok(None);
     };
+    if !root && state_name(&nodes[i].name).is_some() {
+        return render_state_group(
+            i, req, nodes, leaves, leaf_report, bboxes, pkg_dir, path, cpath, root, root_name,
+            names,
+        );
+    }
     let (x0, y0, x1, y1) = (bb[0], bb[1], bb[2], bb[3]);
     let width = (x1 - x0).max(1);
     let height = (y1 - y0).max(1);

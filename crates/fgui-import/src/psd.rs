@@ -379,4 +379,36 @@ mod tests {
         assert!(xml.matches("<component ").count() >= 2);
     }
 
+    #[test]
+    fn psd_state_cases_generate_controller_and_gears() {
+        let psd = PathBuf::from("D:/ai-work/fgui-agent/example/art/psd/Login/Login.psd");
+        if !psd.is_file() {
+            eprintln!("SKIP: 缺少 PSD @State 夹具");
+            return;
+        }
+        let root = project("states");
+        import_psd(&PsdRequest {
+            project: root.clone(),
+            package: "Test".into(),
+            source: psd,
+            path: "/psd/".into(),
+            prefix: "login".into(),
+            flatten: false,
+            layers: true,
+            include_hidden: true,
+            manifest: None,
+            component: Some("Login.xml".into()),
+            component_path: "/".into(),
+            nested: true,
+        })
+        .unwrap();
+        let dir = root.join("assets/Test");
+        let state = std::fs::read_to_string(dir.join("StateloginType.xml")).unwrap();
+        assert!(state.contains("<controller name=\"loginType\" pages=\"0,account,1,sms\""));
+        assert!(state.contains("<gearDisplay controller=\"loginType\" pages=\"0\"/>"));
+        assert!(state.contains("<gearDisplay controller=\"loginType\" pages=\"1\"/>"));
+        assert!(state.contains("<displayList>"));
+        fgui_xml::parse(&state).unwrap();
+    }
+
 }

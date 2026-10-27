@@ -7,7 +7,33 @@ use crate::Error;
 use ag_psd::psd::{Layer, ReadOptions};
 use ag_psd::read_psd;
 use serde::Serialize;
+use std::collections::HashMap;
 use std::path::Path;
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct PsdGroupMeta {
+    /// 含祖先组的累计 opacity（0..=1）。
+    pub opacity: f32,
+    /// 任一祖先组隐藏。
+    pub hidden: bool,
+}
+
+impl Default for PsdGroupMeta {
+    fn default() -> Self {
+        Self {
+            opacity: 1.0,
+            hidden: false,
+        }
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct PsdMeta {
+    /// 组路径（仅组名）→ 累计 opacity / 隐藏。
+    pub groups: HashMap<Vec<String>, PsdGroupMeta>,
+    /// 叶子层完整路径（组名… + 图层名）→ hidden。
+    pub layers: HashMap<Vec<String>, bool>,
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct PsdTextReport {
@@ -118,6 +144,67 @@ pub fn extract_texts(path: &Path, include_hidden: bool) -> Result<Vec<PsdTextRep
     Ok(out)
 }
 
+
+fn walk_meta(
+    layer: &Layer,
+    path: &mut Vec<String>,
+    opacity: f32,
+    hidden: bool,
+    meta: &mut PsdMeta,
+) {
+    let Some(children) = &layer.children else {
+        if let Some(name) = &layer.additional_info.name {
+            let mut key = path.clone();
+            key.push(name.clone());
+            meta.layers.insert(key, layer.hidden == Some(true));
+        }
+        return;
+    };
+    let (has_name, next_opacity, next_hidden) = if let Some(name) = &layer.additional_info.name {
+        path.push(name.clone());
+        let op = opacity * layer.opacity.unwrap_or(1.0) as f32;
+        let hid = hidden || layer.hidden == Some(true);
+        meta.groups.insert(
+            path.clone(),
+            PsdGroupMeta {
+                opacity: op,
+                hidden: hid,
+            },
+        );
+        (true, op, hid)
+    } else {
+        (false, opacity, hidden)
+    };
+    for c in children {
+        walk_meta(c, path, next_opacity, next_hidden, meta);
+    }
+    if has_name {
+        path.pop();
+    }
+}
+
+/// 读取 ag-psd 的组 opacity/隐藏与叶子层 hidden。`psd` crate 的 visible 位
+/// 在真实 PSD 上会全部读成 false，不能用于 `--include-hidden` 判断。
+pub fn extract_meta(path: &Path) -> Result<PsdMeta, Error> {
+    let bytes = std::fs::read(path)
+        .map_err(|e| Error::Io(format!("读 PSD {} 失败：{e}", path.display())))?;
+    let opts = ReadOptions {
+        skip_layer_image_data: Some(true),
+        skip_composite_image_data: Some(true),
+        skip_thumbnail: Some(true),
+        ..Default::default()
+    };
+    let psd = read_psd(&bytes, &opts)
+        .map_err(|e| Error::Invalid(format!("ag-psd 解析 {} 失败：{e}", path.display())))?;
+    let mut meta = PsdMeta::default();
+    if let Some(children) = &psd.children {
+        let mut path = Vec::new();
+        for c in children {
+            walk_meta(c, &mut path, 1.0, false, &mut meta);
+        }
+    }
+    Ok(meta)
+}
 
 pub fn text_element(t: &PsdTextReport, id: &str) -> String {
     let auto = if t.width <= 0 || t.height <= 0 {

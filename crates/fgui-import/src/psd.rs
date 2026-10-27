@@ -4,7 +4,7 @@
 //! 但能把设计稿稳定转成可登记的图片资产。
 
 use crate::psd_meta::{parse_layer_name, validate_nine_grid, GearColor};
-use crate::psd_text::{extract_texts, text_element_at, PsdTextReport};
+use crate::psd_text::{extract_meta, extract_texts, text_element_at, PsdTextReport};
 use crate::psd_tree::write_nested_component;
 use crate::{import, register_entry, AssetKind, Error, ImportReport, ImportRequest};
 use image::{RgbaImage, ImageFormat};
@@ -88,6 +88,19 @@ fn apply_layer_opacity(img: &mut RgbaImage, opacity: u8) {
     for px in img.pixels_mut() {
         px[3] = ((px[3] as u16 * opacity as u16 + 127) / 255) as u8;
     }
+}
+
+fn psd_group_path(psd: &Psd, mut id: Option<u32>) -> Vec<String> {
+    let mut out = Vec::new();
+    while let Some(gid) = id {
+        let Some(group) = psd.groups().get(&gid) else {
+            break;
+        };
+        out.push(group.name().to_string());
+        id = group.parent_id();
+    }
+    out.reverse();
+    out
 }
 
 fn write_png(img: &RgbaImage, path: &Path) -> Result<(), Error> {
@@ -200,6 +213,19 @@ fn import_psd_inner(req: &PsdRequest) -> Result<PsdReport, Error> {
         t.layer = meta.name;
         t.gear_color = meta.gear_color;
     }
+    let sidecar = extract_meta(&req.source).unwrap_or_else(|e| {
+        eprintln!("PSD meta sidecar skipped: {e}");
+        crate::psd_text::PsdMeta::default()
+    });
+    if !req.include_hidden {
+        report.texts.retain(|t| {
+            !sidecar
+                .groups
+                .get(&t.group_path)
+                .map(|m| m.hidden)
+                .unwrap_or(false)
+        });
+    }
     // 文本层不一定带 txt_ 前缀（如 btn_register）；按 sidecar 的名字集合跳过，
     // 否则会导出空白 PNG 并误判成 Button。
     let text_layers: HashSet<String> = report.texts.iter().map(|t| t.layer.clone()).collect();
@@ -217,15 +243,28 @@ fn import_psd_inner(req: &PsdRequest) -> Result<PsdReport, Error> {
     if req.layers {
         let mut used: HashSet<String> = HashSet::new();
         for (i, layer) in psd.layers().iter().enumerate() {
-            if !req.include_hidden && !layer.visible() {
+            let group_path = psd_group_path(&psd, layer.parent_id());
+            let group = sidecar
+                .groups
+                .get(&group_path)
+                .copied()
+                .unwrap_or_default();
+            let mut layer_key = group_path;
+            layer_key.push(layer.name().to_string());
+            let layer_hidden = sidecar.layers.get(&layer_key).copied().unwrap_or(false);
+            let visible = req.include_hidden || (!layer_hidden && !group.hidden);
+            if !visible {
                 report.skipped += 1;
                 continue;
             }
+            let opacity = ((layer.opacity() as f32 / 255.0) * group.opacity * 255.0)
+                .round()
+                .clamp(0.0, 255.0) as u8;
             let raw_name = layer.name();
             let meta = parse_layer_name(raw_name)?;
             if meta.name.starts_with("txt_")
                 || text_layers.contains(&meta.name)
-                || layer.opacity() == 0
+                || opacity == 0
             {
                 report.skipped += 1;
                 continue;
@@ -248,8 +287,8 @@ fn import_psd_inner(req: &PsdRequest) -> Result<PsdReport, Error> {
             let mut img =
                 image::imageops::crop_imm(&full, l.max(0) as u32, t.max(0) as u32, w as u32, h as u32)
                     .to_image();
-            // psd crate 的 rgba() 不含图层 opacity；单层导出需要自己乘 alpha。
-            apply_layer_opacity(&mut img, layer.opacity());
+            // psd crate 的 rgba() 不含图层/父组 opacity；单层导出需要自己乘 alpha。
+            apply_layer_opacity(&mut img, opacity);
             let mut stem = safe_stem(&meta.name, i);
             if !stem.to_ascii_lowercase().ends_with(".png") {
                 stem.push_str(".png");
@@ -1048,6 +1087,140 @@ mod tests {
         assert!(state.contains("three"), "{state}");
         assert!(!dir.join("Casetwo.xml").exists(), "空 @Case 不应变成普通组件");
         assert!(!dir.join("Casethree.xml").exists(), "空 @Case 不应变成普通组件");
+    }
+
+    #[test]
+    fn psd_group_opacity_is_applied_to_exported_png() {
+        let root = project("group-opacity");
+        let psd = root.join("group-opacity.psd");
+        let mut group = tree_group(
+            "Group",
+            vec![tree_image("img_half", 0.0, 0.0, 8.0, 8.0)],
+        );
+        group.opacity = Some(0.5);
+        write_tree_psd(&psd, vec![group], 8.0, 8.0);
+        let report = import_psd(&PsdRequest {
+            project: root.clone(),
+            package: "Test".into(),
+            source: psd,
+            path: "/psd/".into(),
+            prefix: "demo".into(),
+            flatten: false,
+            layers: true,
+            include_hidden: true,
+            manifest: None,
+            component: None,
+            component_path: "/".into(),
+            nested: false,
+            text_padding: 0.25,
+        })
+        .unwrap();
+        let file = root
+            .join("assets/Test/psd")
+            .join(&report.layer_details[0].file);
+        let img = image::open(&file).unwrap().to_rgba8();
+        let alpha = img.get_pixel(0, 0)[3];
+        assert!((120..=136).contains(&alpha), "alpha={alpha}");
+    }
+
+    #[test]
+    fn psd_hidden_layer_is_skipped_unless_include_hidden() {
+        let root = project("hidden-layer");
+        let psd = root.join("hidden-layer.psd");
+        let mut hidden = tree_image("img_hidden", 0.0, 0.0, 8.0, 8.0);
+        hidden.hidden = Some(true);
+        write_tree_psd(
+            &psd,
+            vec![tree_image("img_visible", 0.0, 0.0, 8.0, 8.0), hidden],
+            8.0,
+            8.0,
+        );
+
+        let visible = import_psd(&PsdRequest {
+            project: root.clone(),
+            package: "Test".into(),
+            source: psd.clone(),
+            path: "/psd/".into(),
+            prefix: "vis".into(),
+            flatten: false,
+            layers: true,
+            include_hidden: false,
+            manifest: None,
+            component: None,
+            component_path: "/".into(),
+            nested: false,
+            text_padding: 0.25,
+        })
+        .unwrap();
+        assert_eq!(visible.layers.len(), 1);
+        assert_eq!(visible.layer_details[0].layer, "img_visible");
+
+        let all = import_psd(&PsdRequest {
+            project: root,
+            package: "Test".into(),
+            source: psd,
+            path: "/psd/".into(),
+            prefix: "all".into(),
+            flatten: false,
+            layers: true,
+            include_hidden: true,
+            manifest: None,
+            component: None,
+            component_path: "/".into(),
+            nested: false,
+            text_padding: 0.25,
+        })
+        .unwrap();
+        assert_eq!(all.layers.len(), 2);
+    }
+
+    #[test]
+    fn psd_hidden_group_is_skipped_unless_include_hidden() {
+        let root = project("hidden-group");
+        let psd = root.join("hidden-group.psd");
+        let mut group = tree_group(
+            "HiddenGroup",
+            vec![tree_image("img_hidden", 0.0, 0.0, 8.0, 8.0)],
+        );
+        group.hidden = Some(true);
+        write_tree_psd(&psd, vec![group], 8.0, 8.0);
+
+        let hidden = import_psd(&PsdRequest {
+            project: root.clone(),
+            package: "Test".into(),
+            source: psd.clone(),
+            path: "/psd/".into(),
+            prefix: "demo".into(),
+            flatten: false,
+            layers: true,
+            include_hidden: false,
+            manifest: None,
+            component: None,
+            component_path: "/".into(),
+            nested: false,
+            text_padding: 0.25,
+        })
+        .unwrap();
+        assert!(hidden.layers.is_empty(), "隐藏组不应导出");
+        assert!(!root.join("assets/Test/psd/demo_img_hidden.png").exists());
+
+        let shown = import_psd(&PsdRequest {
+            project: root,
+            package: "Test".into(),
+            source: psd,
+            path: "/psd/".into(),
+            prefix: "demo".into(),
+            flatten: false,
+            layers: true,
+            include_hidden: true,
+            manifest: None,
+            component: None,
+            component_path: "/".into(),
+            nested: false,
+            text_padding: 0.25,
+        })
+        .unwrap();
+        assert_eq!(shown.layers.len(), 1);
     }
 
     #[test]

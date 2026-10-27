@@ -832,6 +832,7 @@ mod tests {
             underline: false,
             strikethrough: false,
             letter_spacing: 0,
+            leading: None,
             alpha: 1.0,
             group_path: Vec::new(),
             gear_color: None,
@@ -1293,6 +1294,8 @@ mod tests {
         style.underline = Some(true);
         style.strikethrough = Some(true);
         style.tracking = Some(100.0);
+        style.auto_leading = Some(false);
+        style.leading = Some(30.0);
         write_tree_psd(&psd, vec![text], 80.0, 24.0);
         import_psd(&PsdRequest {
             project: root.clone(),
@@ -1313,8 +1316,9 @@ mod tests {
         let home = std::fs::read_to_string(root.join("assets/Test/Home.xml")).unwrap();
         assert!(home.contains("underline=\"true\""), "{home}");
         assert!(home.contains("strikethrough=\"true\""), "{home}");
-        // font 20 × tracking 100/1000 = 2px
+        // font 20 × tracking 100/1000 = 2px；leading 30 - 25 + 1 = 6
         assert!(home.contains("letterSpacing=\"2\""), "{home}");
+        assert!(home.contains("leading=\"6\""), "{home}");
         assert!(home.contains("text=\"UNDER\""), "{home}");
     }
 

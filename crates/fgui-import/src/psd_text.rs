@@ -54,6 +54,8 @@ pub struct PsdTextReport {
     pub strikethrough: bool,
     /// PSD tracking（1/1000 em）换算后的 FGUI 像素字距。
     pub letter_spacing: i32,
+    /// PSD 明确关闭自动行距时换算的 FGUI leading；None = 用 FGUI 默认。
+    pub leading: Option<i32>,
     /// 文本层自身 opacity × 祖先组 opacity（0..=1）。
     pub alpha: f32,
     pub group_path: Vec<String>,
@@ -108,6 +110,15 @@ fn walk(
             let w = (layer.right.unwrap_or(0.0) - layer.left.unwrap_or(0.0)).max(0.0).round() as i32;
             let h = (layer.bottom.unwrap_or(0.0) - layer.top.unwrap_or(0.0)).max(0.0).round() as i32;
             let font_size = style.and_then(|s| s.font_size).unwrap_or(12.0).round() as i32;
+            let leading = if style.and_then(|s| s.auto_leading) == Some(false) {
+                style.and_then(|s| s.leading).map(|l| {
+                    // PSD leading 是基线距；FGUI leading 是额外行距（默认 3）。
+                    let line_h = (font_size as f64 * 1.25).round() as i32;
+                    (l.round() as i32 - line_h + 1).clamp(1, i16::MAX as i32)
+                })
+            } else {
+                None
+            };
             out.push(PsdTextReport {
                 layer: layer.additional_info.name.clone().unwrap_or_default(),
                 index: None,
@@ -125,8 +136,12 @@ fn walk(
                 strikethrough: style.and_then(|s| s.strikethrough).unwrap_or(false),
                 letter_spacing: style
                     .and_then(|s| s.tracking)
-                    .map(|t| (t / 1000.0 * font_size as f64).round() as i32)
+                    .map(|t| {
+                        ((t / 1000.0 * font_size as f64).round() as i32)
+                            .clamp(i16::MIN as i32, i16::MAX as i32)
+                    })
                     .unwrap_or(0),
+                leading,
                 alpha: layer_alpha.clamp(0.0, 1.0),
                 group_path: path.clone(),
                 gear_color: None,
@@ -277,6 +292,9 @@ pub fn text_element(t: &PsdTextReport, id: &str) -> String {
     if t.letter_spacing != 0 {
         style.push_str(&format!(" letterSpacing=\"{}\"", t.letter_spacing));
     }
+    if let Some(leading) = t.leading {
+        style.push_str(&format!(" leading=\"{leading}\""));
+    }
     // 单行文本：无硬换行且 bbox 高度不超过约 1.5 行；避免 FGUI 在紧 bbox 内自动折行。
     let single_line = !t.content.contains('\n')
         && t.height > 0
@@ -331,6 +349,7 @@ pub fn text_element_at(
         underline: t.underline,
         strikethrough: t.strikethrough,
         letter_spacing: t.letter_spacing,
+        leading: t.leading,
         alpha: t.alpha,
         group_path: t.group_path.clone(),
         gear_color: t.gear_color.clone(),

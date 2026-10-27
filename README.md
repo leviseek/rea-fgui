@@ -39,6 +39,7 @@ crates/
   fgui-mcp/        rmcp stdio MCP server（8 个工具）
   fgui-http/       只读 HTTP API + 静态站点（给 Vue 外壳用）
   fgui-publish/    发布包（*_fui.bytes）读取 + 与源工程对照（publish-check）
+  fgui-import/     资产导入：image / font / sound 登记进 package.xml
   fgui-imgdiff/    两张 PNG 的像素差统计（imgdiff）
   plugin-host/     最小 FGUI 插件宿主（mlua）：证明 Lua 插件可兼容
 apps/

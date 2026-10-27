@@ -300,6 +300,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "fgui-import"
+version = "0.1.0"
+dependencies = [
+ "fgui-xml",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "fgui-mcp"
 version = "0.1.0"
 dependencies = [

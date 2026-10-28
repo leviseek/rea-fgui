@@ -142,7 +142,8 @@ P2 未完成；本报告的交付物是 P2 的前置切片，P2 的准确状态�
 P2 交互层的第一段已经接上 S2 命令层与 S4 场景快照：画布点选 → 根级拖拽 →
 `POST /api/commands` 写回 → 客户端逆命令栈 Undo/Redo。属性面板「保存」也改走命令层，
 因此属性编辑同样进撤销栈。验收 `scripts/p2_smoke.mjs`（CDP 合成 PointerEvent）：
-`drag ok: n4 0,1 -> 20,11` / `undo ok` / `redo ok`。
+`drag ok: n4 0,1 -> 20,11` / `undo ok` / `redo ok`；另加 `scripts/p2_snap_smoke.mjs`
+验证吸附（B 拖到 12 吸到 A 左缘 10）与 Alt 关闭吸附（拖到 13 不吸）。
 
-仍未做（原口径）：吸附/对齐、多选/框选、resize、嵌套拖拽、结构编辑 UI、5 界面全流程验收。
+仍未做（原口径）：多选/框选、resize、嵌套拖拽、结构编辑 UI、5 界面全流程验收。
 选中框画在独立 overlay canvas 上，`?flat=1` 抓图与 291 像素基准不受影响（Basic/Button 0 diff）。

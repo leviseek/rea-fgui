@@ -55,7 +55,7 @@ try {
   const cy = y + h / 2
   await page.eval(`(() => {
     const c = document.querySelector('canvas');
-    const mk = (t, px, py) => new PointerEvent(t, { clientX: px, clientY: py, bubbles: true, pointerId: 1, buttons: 1 });
+    const mk = (t, px, py) => new PointerEvent(t, { clientX: px, clientY: py, bubbles: true, pointerId: 1, buttons: 1, altKey: true });
     c.dispatchEvent(mk('pointerdown', ${cx}, ${cy}));
     c.dispatchEvent(mk('pointermove', ${cx + 20}, ${cy + 10}));
     c.dispatchEvent(mk('pointerup', ${cx + 20}, ${cy + 10}));

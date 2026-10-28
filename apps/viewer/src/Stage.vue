@@ -56,7 +56,68 @@ let drag: {
   origX: number
   origY: number
   cw: number
+  ch: number
+  w: number
+  h: number
+  // 吸附后的额外位移（设计单位）与参考线位置
+  snapDx: number
+  snapDy: number
+  guideX: number | null
+  guideY: number | null
+  alt: boolean
 } | null = null
+
+// 拖拽吸附：把被拖元素的左/中/右、上/中/下与其他根级元素、组件边界对齐。
+// 阈值 6 CSS px（换算成设计单位），按住 Alt 临时关闭。
+function computeSnap(d: NonNullable<typeof drag>): { dx: number; dy: number; gx: number | null; gy: number | null } {
+  const cv = canvas.value
+  if (!cv || !cv.clientWidth) return { dx: 0, dy: 0, gx: null, gy: null }
+  const k = d.cw / cv.clientWidth // CSS px -> 设计单位
+  const kd = d.cw / cv.width // 设备 px -> 设计单位
+  const rawX = d.origX + d.dx * k
+  const rawY = d.origY + d.dy * k
+  const threshold = 6 * k
+  const xs: number[] = [0, d.cw / 2, d.cw]
+  const ys: number[] = [0, d.ch / 2, d.ch]
+  for (const s of scene) {
+    if (s.depth !== 0 || s.id === d.item.id) continue
+    const sx = s.x * kd
+    const sy = s.y * kd
+    const sw = s.w * kd
+    const sh = s.h * kd
+    xs.push(sx, sx + sw / 2, sx + sw)
+    ys.push(sy, sy + sh / 2, sy + sh)
+  }
+  const xEdges = [rawX, rawX + d.w / 2, rawX + d.w]
+  const yEdges = [rawY, rawY + d.h / 2, rawY + d.h]
+  let bestX = threshold + 1
+  let dx = 0
+  let gx: number | null = null
+  for (const t of xs) {
+    for (const e of xEdges) {
+      const delta = t - e
+      if (Math.abs(delta) <= threshold && Math.abs(delta) < Math.abs(bestX)) {
+        bestX = delta
+        dx = delta
+        gx = t
+      }
+    }
+  }
+  let bestY = threshold + 1
+  let dy = 0
+  let gy: number | null = null
+  for (const t of ys) {
+    for (const e of yEdges) {
+      const delta = t - e
+      if (Math.abs(delta) <= threshold && Math.abs(delta) < Math.abs(bestY)) {
+        bestY = delta
+        dy = delta
+        gy = t
+      }
+    }
+  }
+  return { dx, dy, gx, gy }
+}
 
 function drawOverlay() {
   const cv = canvas.value
@@ -79,12 +140,31 @@ function drawOverlay() {
     ctx.strokeRect(sel.x + 0.5, sel.y + 0.5, Math.max(0, sel.w - 1), Math.max(0, sel.h - 1))
   }
   if (drag?.moved) {
-    const k = cv.width / Math.max(1, cv.clientWidth)
+    const dev = cv.width / Math.max(1, drag.cw)
+    const x = (drag.origX + drag.dx * (drag.cw / Math.max(1, cv.clientWidth)) + drag.snapDx) * dev
+    const y = (drag.origY + drag.dy * (drag.cw / Math.max(1, cv.clientWidth)) + drag.snapDy) * dev
     ctx.save()
     ctx.setLineDash([6, 4])
     ctx.lineWidth = Math.max(2, Math.round(window.devicePixelRatio || 1))
     ctx.strokeStyle = '#d8d8e0'
-    ctx.strokeRect(drag.item.x + drag.dx * k, drag.item.y + drag.dy * k, drag.item.w, drag.item.h)
+    ctx.strokeRect(x, y, drag.w * dev, drag.h * dev)
+    // 对齐参考线
+    ctx.setLineDash([4, 4])
+    ctx.strokeStyle = '#ff7a7a'
+    if (drag.guideX !== null) {
+      const gx = drag.guideX * dev
+      ctx.beginPath()
+      ctx.moveTo(gx, 0)
+      ctx.lineTo(gx, cv.height)
+      ctx.stroke()
+    }
+    if (drag.guideY !== null) {
+      const gy = drag.guideY * dev
+      ctx.beginPath()
+      ctx.moveTo(0, gy)
+      ctx.lineTo(cv.width, gy)
+      ctx.stroke()
+    }
     ctx.restore()
   }
 }
@@ -109,8 +189,27 @@ function onPointerDown(e: PointerEvent) {
   const el = props.comp.elements.find((x) => x.id === hit.id && x.depth === 1)
   if (!el) return
   const [ox, oy] = size(el.attrs.xy)
-  const cw = size(props.comp.size)[0] || 1
-  drag = { item: hit, startX: e.clientX, startY: e.clientY, dx: 0, dy: 0, moved: false, origX: ox, origY: oy, cw }
+  const [ew, eh] = size(el.attrs.size)
+  const [cw, ch] = size(props.comp.size)
+  drag = {
+    item: hit,
+    startX: e.clientX,
+    startY: e.clientY,
+    dx: 0,
+    dy: 0,
+    moved: false,
+    origX: ox,
+    origY: oy,
+    cw: cw || 1,
+    ch: ch || 1,
+    w: ew || hit.w,
+    h: eh || hit.h,
+    snapDx: 0,
+    snapDy: 0,
+    guideX: null,
+    guideY: null,
+    alt: false,
+  }
   try {
     ;(e.currentTarget as HTMLCanvasElement).setPointerCapture(e.pointerId)
   } catch {}
@@ -120,7 +219,15 @@ function onPointerMove(e: PointerEvent) {
   if (!drag) return
   drag.dx = e.clientX - drag.startX
   drag.dy = e.clientY - drag.startY
+  drag.alt = e.altKey
   if (Math.abs(drag.dx) > 2 || Math.abs(drag.dy) > 2) drag.moved = true
+  if (drag.moved) {
+    const snap = e.altKey ? { dx: 0, dy: 0, gx: null, gy: null } : computeSnap(drag)
+    drag.snapDx = snap.dx
+    drag.snapDy = snap.dy
+    drag.guideX = snap.gx
+    drag.guideY = snap.gy
+  }
   drawOverlay()
 }
 
@@ -137,9 +244,10 @@ function onPointerUp(e: PointerEvent) {
   }
   // CSS 像素 → 设计坐标：画布 CSS 宽 = 设计宽 × zoom（四舍五入），用实际比例换算。
   const cv = canvas.value
-  const cw = cv ? cv.clientWidth : d.cw * zoom.value
-  const x = Math.round(d.origX + (d.dx * d.cw) / Math.max(1, cw))
-  const y = Math.round(d.origY + (d.dy * d.cw) / Math.max(1, cw))
+  const cssW = cv ? cv.clientWidth : d.cw * zoom.value
+  const alt = d.alt || e.altKey
+  const x = Math.round(d.origX + (d.dx * d.cw) / Math.max(1, cssW) + (alt ? 0 : d.snapDx))
+  const y = Math.round(d.origY + (d.dy * d.cw) / Math.max(1, cssW) + (alt ? 0 : d.snapDy))
   drawOverlay()
   if (x !== d.origX || y !== d.origY) emit('move', { id: d.item.id, x, y })
 }

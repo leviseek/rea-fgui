@@ -341,6 +341,14 @@ node scripts/gate.mjs --full     # 再加 cargo test 与 Basic/Builder 发布字
 - **但分页参考图确实截早了**：`refs/pages` 5 张旧图缺选中单选框高亮（76px/张）。新图已更新，
   并修了查看器 `controller/page` 选中判定（不再要求扩展上写 `checked="true"`）——修完 5/5 @0.000%。
 
+### 5.10 P2 吸附/对齐（2026-10-28）
+
+- 拖拽时把被拖元素的左/中/右、上/中/下与其他根级元素、组件边界比对，阈值 6 CSS px；
+  命中显示红色参考线并吸附到整数坐标；**Alt 临时关闭**。
+- 覆盖层仍画在独立 overlay canvas；flat 抓图不画，291 像素基准不受影响。
+- 验收：`scripts/p2_snap_smoke.mjs`（B 拖到 12 吸到 A 左缘 10；Alt 拖到 13 不吸）。
+- 未做：多选/框选、resize、嵌套拖拽、结构编辑 UI、5 界面验收。
+
 ## 6. 环境
 
 - Rust 1.95（mise）、Node 24.22.1（mise，`rea` CLI 绑这个版本）、pnpm 11.18。
@@ -538,3 +546,4 @@ node scripts/gate.mjs --full     # 再加 cargo test 与 Basic/Builder 发布字
 - 2026-10-28（分页语义 oracle）：新增 `tools/editor-gear-oracle` + `scripts/gear_oracle.mjs`，用官方 `FObject.internalVisible/grayed/color` 对比我方场景（8 项页变体全部通过）；确认「官方设计图像在页切换后不可信、模型可信」，S3 留下的 gearDisplay/gearColor 空白补齐。
 - 2026-10-28（P2 首段）：画布点选 + 根级拖拽 + 客户端撤销/重做栈接通 `/api/commands`（属性保存也走命令层）；选中/拖拽画在独立 overlay canvas，flat 抓图与 291 像素基准不变；`scripts/p2_smoke.mjs` 验收 drag/undo/redo 全过。
 - 2026-10-28（抓图稳定性）：官方抓图改「连续两次逐字节一致才落盘」（首抓 0.8s / 间隔 0.4s），291 重抓 290/290 与旧 refs 一致、零 stable=no；但 5 张分页参考图被证实截早了（缺选中单选框高亮），新图已更新，并修复 viewer 的 controller/page 选中判定，页参考恢复 5/5 @0.000%。
+- 2026-10-28（P2 吸附）：拖拽加 6px 吸附（边/中心对齐根级元素与组件边界）+ 红色参考线，Alt 关闭；`scripts/p2_snap_smoke.mjs` 验收「12→10 吸附、Alt 13 不吸」；overlay 独立，flat 抓图不变。

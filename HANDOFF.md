@@ -330,6 +330,17 @@ node scripts/gate.mjs --full     # 再加 cargo test 与 Basic/Builder 发布字
 - 验收：`node scripts/p2_smoke.mjs --project C:/Temp/rea-p2`（CDP 合成 PointerEvent，无 OS 输入合成）。
 - 仍差：吸附/对齐、多选/框选、resize、嵌套拖拽、结构编辑 UI、5 界面全流程验收。
 
+### 5.9 抓图稳定性门与分页选中态（2026-10-28）
+
+- **竞态**：官方抓图原来固定等 0.5s 就截，重组件/慢机器可能截到未画完的画面。
+- **稳定性门**：首抓 0.8s，之后每 0.4s 再抓，**连续两次 PNG 逐字节一致**才落盘（最多 6 次；
+  仍不稳记 `stable=no`）。时序可用 `C:/Temp/fgui-capture-options.txt` 覆盖；日志 `tries/stable`
+  是证据。另外 `pick_components` 的编辑器超时放到 30 分钟、参考图同步大小写不敏感。
+- **291 重抓结论**：290/290 与旧 refs 逐字节一致，`stable=no` 为 0 —— 291 基准没被竞态污染；
+  同一批 9 个重组件「0.5s vs 2.6s 首抓」也逐字节相同。
+- **但分页参考图确实截早了**：`refs/pages` 5 张旧图缺选中单选框高亮（76px/张）。新图已更新，
+  并修了查看器 `controller/page` 选中判定（不再要求扩展上写 `checked="true"`）——修完 5/5 @0.000%。
+
 ## 6. 环境
 
 - Rust 1.95（mise）、Node 24.22.1（mise，`rea` CLI 绑这个版本）、pnpm 11.18。
@@ -526,3 +537,4 @@ node scripts/gate.mjs --full     # 再加 cargo test 与 Basic/Builder 发布字
 - 2026-10-28（环境）：`plugins/ToolPlugin` 的 `opencc-js` 是 git submodule，未初始化时编辑器报「opencc 未找到」。源工程已 `git submodule update --init plugins/ToolPlugin/3rd/opencc-js`；`baseline_project.mjs` 在子模块仍缺失时会剔除该插件（基线只用于抓图），避免每次开编辑器都报错。
 - 2026-10-28（分页语义 oracle）：新增 `tools/editor-gear-oracle` + `scripts/gear_oracle.mjs`，用官方 `FObject.internalVisible/grayed/color` 对比我方场景（8 项页变体全部通过）；确认「官方设计图像在页切换后不可信、模型可信」，S3 留下的 gearDisplay/gearColor 空白补齐。
 - 2026-10-28（P2 首段）：画布点选 + 根级拖拽 + 客户端撤销/重做栈接通 `/api/commands`（属性保存也走命令层）；选中/拖拽画在独立 overlay canvas，flat 抓图与 291 像素基准不变；`scripts/p2_smoke.mjs` 验收 drag/undo/redo 全过。
+- 2026-10-28（抓图稳定性）：官方抓图改「连续两次逐字节一致才落盘」（首抓 0.8s / 间隔 0.4s），291 重抓 290/290 与旧 refs 一致、零 stable=no；但 5 张分页参考图被证实截早了（缺选中单选框高亮），新图已更新，并修复 viewer 的 controller/page 选中判定，页参考恢复 5/5 @0.000%。

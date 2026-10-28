@@ -33,6 +33,32 @@ local function load_targets()
     return list
 end
 
+-- 大小写不敏感兜底：编辑器 FindItemByName 区分大小写（Builder 里是 HotkeyDefinePanel，
+-- 清单写的是 HotKeyDefinePanel）。遍历 rootItem.children 按 name/fileName 小写匹配。
+local function find_item_ci(root, want, out)
+    if root == nil or (out[1] ~= nil) then return end
+    local want_base = tostring(want):gsub("%.xml$", ""):lower()
+    local t = ""
+    pcall(function() t = tostring(root.type or "") end)
+    if t == "component" then
+        local n, f = "", ""
+        pcall(function() n = tostring(root.name or "") end)
+        pcall(function() f = tostring(root.fileName or "") end)
+        if n:gsub("%.xml$", ""):lower() == want_base or f:lower() == want_base or f:lower() == want_base .. ".xml" then
+            out[1] = root
+            return
+        end
+    end
+    local count = 0
+    pcall(function() count = root.children.Count end)
+    if type(count) ~= "number" then count = 0 end
+    for i = 0, count - 1 do
+        local ch = nil
+        pcall(function() ch = root.children[i] end)
+        find_item_ci(ch, want, out)
+    end
+end
+
 local function find_item(pkgName, compName)
     local pkgs = App.project.allPackages
     local pkg
@@ -47,7 +73,9 @@ local function find_item(pkgName, compName)
         local ok, it = pcall(function() return pkg:FindItemByName(name) end)
         if ok and it ~= nil and it.type == "component" then return it end
     end
-    return nil
+    local out = {}
+    pcall(function() find_item_ci(pkg.rootItem, compName, out) end)
+    return out[1]
 end
 
 local function color_hex(c)

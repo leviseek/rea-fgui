@@ -1147,11 +1147,15 @@ async function prepareChild(
       // 控制器 c4 处于 page 0 时该按钮为选中态（CreateScrollBarDialog 的
       // 「垂直滚动条」单选）。这里先按宿主控制器解析成 __checked，组件层再据此
       // 选中子组件自己的按钮控制器页（down/selectedOver）。
-      if (el.kind === 'Button' && el.attrs.checked !== undefined) {
+      if (el.kind === 'Button' && (el.attrs.checked !== undefined || (el.attrs.controller && el.attrs.page))) {
         const hostCtl = (el.attrs.controller ?? '').trim()
         const hostPage = (el.attrs.page ?? '').trim()
         const cur = hostCtl ? selected.get(hostCtl) : undefined
-        const on = el.attrs.checked === 'true' && (hostPage === '' || cur === undefined || cur === hostPage)
+        // controller+page 绑定的是「宿主控制器当前页 == page」→ checked，
+        // 与扩展上是否写了 checked="true" 无关（写了的只是默认页的初始态）。
+        // 之前要求 checked="true" 才判定，导致 page=1/2 的单选永远不亮。
+        const bound = hostCtl !== '' && hostPage !== ''
+        const on = bound ? cur === hostPage : el.attrs.checked === 'true'
         extByEl.set(current, { ...el, attrs: { ...el.attrs, __checked: on ? 'true' : 'false' } })
       } else {
         extByEl.set(current, el)

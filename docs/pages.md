@@ -96,3 +96,25 @@ node scripts/page_sweep.mjs --diff               # premult 对照，写 results.
 
 `scripts/gate.mjs` 的 `SETS` 已含 `pages (refs/pages, 5)`：默认做指纹与结果校验，
 `--all-diff` 时连同 5 张页图一起复算。改动 viewer 或 fgui-http 后必须重抓（dist/http 指纹会拦）。
+
+## 抓图稳定性门（2026-10-28）
+
+原来的抓图是「打开文档 → 固定等 0.5s → 抓一张」，是竞态：慢机器/重组件上内容可能还没画完。
+现在 `tools/editor-capture` 改成：
+
+1. 首抓延迟默认 **800ms**；
+2. 之后每 **400ms** 再抓一次，**连续两次 PNG 逐字节一致**才落盘；
+3. 最多 6 次，仍不一致就用最后一帧并记 `stable=no`（正常工程不应出现）。
+
+时序可用 `C:/Temp/fgui-capture-options.txt` 覆盖（`open_delay_ms` / `settle_ms` / `max_tries`），
+方便做压力测试。日志里的 `tries=N stable=yes/no` 是抓图是否稳定的直接证据。
+
+验证：
+
+- 291 张官方图用新时序全量重抓：**290/290 与旧 refs 逐字节一致**（`HotKeyDefinePanel` 也一致），
+  `stable=no` 为 0 —— 现有 291 基准**没有**被提前截。
+- 同一批 9 个重组件用「首抓 0.5s」与「首抓 2.6s」对比：逐字节相同。
+- **但 5 张分页参考图确实截早了**：旧图缺了选中单选框的高亮（76px/张），新图带高亮。
+  这也暴露了查看器的一个真 bug：`<Button checked="true" controller="c" page="1"/>` 的选中态
+  原来要求扩展上写了 `checked="true"` 才判定，导致 page=1/2 的单选永远不亮；
+  已改成「宿主控制器当前页 == page」即选中。修完后页参考 **5/5 @0.000%**。

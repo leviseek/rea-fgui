@@ -445,16 +445,24 @@ if (wantOfficial) {
   console.log(`\n[official] 写入 ${keys.length} 个目标 -> ${targetsPath}，启动编辑器…`)
   prog.update({ phase: 'capture-official', total: keys.length, ok: 0, failed: 0, skipped: 0, note: '编辑器抓图中（一次性，最长 900s）' })
   const t0 = Date.now()
-  const r = spawnSync(editor, [fairy], { stdio: 'ignore', timeout: 900000 })
-  if (r.error && r.error.code === 'ETIMEDOUT') throw new Error('编辑器抓图超时（900s）')
+  // 稳定性门（两次抓图一致才落盘）会把 291 张拉到 ~10 分钟，留 30 分钟余量。
+  const r = spawnSync(editor, [fairy], { stdio: 'ignore', timeout: 1800000 })
+  if (r.error && r.error.code === 'ETIMEDOUT') throw new Error('编辑器抓图超时（1800s）')
   console.log(`[official] 编辑器退出 code=${r.status}，用时 ${((Date.now() - t0) / 1000).toFixed(1)}s`)
   if (existsSync(backup)) copyFileSync(backup, targetsPath)
   let hit = 0
   const miss = []
   for (const key of keys) {
     const [pkg, name] = key.split('/')
-    const src = join(officialOut, `${pkg}__${name.replace(/\.xml$/i, '')}.png`)
-    const dst = join(refDir, `${pkg}__${name.replace(/\.xml$/i, '')}.png`)
+    const slug = `${pkg}__${name.replace(/\.xml$/i, '')}`
+    // 编辑器输出按它自己解析到的资源名（大小写可能不同，如 HotkeyDefinePanel）。
+    let src = join(officialOut, `${slug}.png`)
+    if (!existsSync(src)) {
+      const want = `${slug}.png`.toLowerCase()
+      const found = readdirSync(officialOut).find((n) => n.toLowerCase() === want)
+      if (found) src = join(officialOut, found)
+    }
+    const dst = join(refDir, `${slug}.png`)
     if (existsSync(src)) {
       copyFileSync(src, dst)
       hit++

@@ -116,6 +116,32 @@ local function ensure_dir()
     end)
 end
 
+-- 大小写不敏感兜底：编辑器 FindItemByName 区分大小写（Builder 里是 HotkeyDefinePanel，
+-- 清单写的是 HotKeyDefinePanel）。遍历 rootItem.children 按 name/fileName 小写匹配。
+local function find_item_ci(root, want, out)
+    if root == nil or (out[1] ~= nil) then return end
+    local want_base = tostring(want):gsub("%.xml$", ""):lower()
+    local t = ""
+    pcall(function() t = tostring(root.type or "") end)
+    if t == "component" then
+        local n, f = "", ""
+        pcall(function() n = tostring(root.name or "") end)
+        pcall(function() f = tostring(root.fileName or "") end)
+        if n:gsub("%.xml$", ""):lower() == want_base or f:lower() == want_base or f:lower() == want_base .. ".xml" then
+            out[1] = root
+            return
+        end
+    end
+    local count = 0
+    pcall(function() count = root.children.Count end)
+    if type(count) ~= "number" then count = 0 end
+    for i = 0, count - 1 do
+        local ch = nil
+        pcall(function() ch = root.children[i] end)
+        find_item_ci(ch, want, out)
+    end
+end
+
 local function find_item(pkgName, compName)
     local pkgs = App.project.allPackages
     local pkg
@@ -142,6 +168,12 @@ local function find_item(pkgName, compName)
             w("  item " .. tostring(it.name) .. " id=" .. tostring(it.id) .. " type=" .. tostring(it.type))
             return it
         end
+    end
+    local out = {}
+    pcall(function() find_item_ci(pkg.rootItem, compName, out) end)
+    if out[1] ~= nil then
+        w("  item(ci) " .. tostring(out[1].name) .. " id=" .. tostring(out[1].id))
+        return out[1]
     end
     w("  MISS component " .. tostring(compName) .. " in " .. tostring(pkgName))
     return nil
@@ -456,11 +488,31 @@ local function restore_pages(doc, c, saved)
     end
 end
 
-local function shoot(item, doc)
+-- 抓图时序参数（可用 C:/Temp/fgui-capture-options.txt 覆盖，方便做稳定性压力测试）
+local function read_option(name, default)
+    local path = "C:/Temp/fgui-capture-options.txt"
+    local ok, text = pcall(function() return CS.System.IO.File.ReadAllText(path) end)
+    if ok and text ~= nil then
+        for line in tostring(text):gmatch("[^" .. string.char(13) .. string.char(10) .. "]+") do
+            local k, v = line:match("^%s*([%w_]+)%s*=%s*(%d+)")
+            if k == name then return tonumber(v) end
+        end
+    end
+    return default
+end
+local OPEN_DELAY_MS = read_option("open_delay_ms", 800)
+local SETTLE_MS = read_option("settle_ms", 400)
+local MAX_TRIES = read_option("max_tries", 6)
+
+-- 稳定性门：连续两次抓图逐字节一致才落盘。
+-- 固定 0.5s 是竞态：重组件/慢机器上图片/文本可能还没画完，截出来是失真图。
+-- 现在第一次 delay 0.5s 后抓，之后每 220ms 再抓一次，连续两次 base64 一致才算 stable。
+
+local function shoot(item, doc, done)
     local c = doc.content
     if c == nil then
         w("MISS content " .. item.pkg .. "/" .. item.comp)
-        return
+        return done()
     end
     -- 先切页再隐藏装饰：gearDisplay/gearSize 的可见性由控制器页决定，
     -- 顺序反了会把「这一页才可见」的对象当成隐藏对象处理。
@@ -496,7 +548,18 @@ local function shoot(item, doc)
 
     local width = math.max(1, math.floor(c.width))
     local height = math.max(1, math.floor(c.height))
-    local ok, err = pcall(function()
+
+    local function restore()
+        pcall(restore_pages, doc, c, saved_pages)
+        pcall(restore_hidden_objects, invis)
+        for i = #placeholders, 1, -1 do
+            pcall(function() placeholders[i].obj.visible = placeholders[i].vis end)
+        end
+        pcall(restore_deco_shapes, deco)
+        pcall(restore_graphs, hidden)
+    end
+
+    local function capture()
         local tex = CS.FairyGUI.CaptureCamera.CreateRenderTexture(width, height, false)
         CS.FairyGUI.CaptureCamera.Capture(c.displayObject, tex, height, CS.UnityEngine.Vector2(0, 0))
 
@@ -508,32 +571,70 @@ local function shoot(item, doc)
         CS.UnityEngine.RenderTexture.active = prev
 
         local bytes = CS.UnityEngine.ImageConversion.EncodeToPNG(t2d)
-        local short = tostring(item.comp):gsub("%.xml$", "")
-        local slug = page_slug(item.page_spec)
-        if slug ~= nil then short = short .. "__" .. slug end
-        local path = OUT .. item.pkg .. "__" .. short .. ".png"
-        CS.System.IO.File.WriteAllBytes(path, bytes)
-
+        -- 稳定性判定：byte[] 直接过 Lua 比较不了，base64 又要整块 marshal（实测 16s/张）。
+        -- 写成临时文件再用 Lua 原生 io 读回字符串，比较的是真实 PNG 字节。
+        local sig = nil
+        pcall(function()
+            local tmp = "C:/Temp/fgui-capture-sig.png"
+            CS.System.IO.File.WriteAllBytes(tmp, bytes)
+            local f = io.open(tmp, "rb")
+            if f ~= nil then
+                sig = f:read("*a")
+                f:close()
+            end
+        end)
         local px = "-"
         pcall(function()
             local col = t2d:GetPixel(math.floor(width / 2), math.floor(height / 2))
             px = string.format("%.2f,%.2f,%.2f,%.2f", col.r, col.g, col.b, col.a)
         end)
-        w(string.format("OK %s/%s %dx%d px=%s", item.pkg, item.comp, width, height, px))
-
         pcall(function()
             CS.UnityEngine.Object.Destroy(t2d)
-            CS.UnityEngine.RenderTexture.ReleaseTemporary(tex)
+            -- CreateRenderTexture 建的是普通 RT（new RenderTexture），不是 GetTemporary；
+            -- 用 ReleaseTemporary 只会刷 "non-temporary RenderTexture" 警告且不释放，改为先 Release 再 Destroy。
+            tex:Release()
+            CS.UnityEngine.Object.Destroy(tex)
         end)
-    end)
-    pcall(restore_pages, doc, c, saved_pages)
-    pcall(restore_hidden_objects, invis)
-    for i = #placeholders, 1, -1 do
-        pcall(function() placeholders[i].obj.visible = placeholders[i].vis end)
+        return bytes, sig, px
     end
-    pcall(restore_deco_shapes, deco)
-    pcall(restore_graphs, hidden)
-    if not ok then error(err) end
+
+    local prev_sig = nil
+    local tries = 0
+
+    local function finish(bytes, px, stable)
+        local short = tostring(item.comp):gsub("%.xml$", "")
+        local slug = page_slug(item.page_spec)
+        if slug ~= nil then short = short .. "__" .. slug end
+        local path = OUT .. item.pkg .. "__" .. short .. ".png"
+        CS.System.IO.File.WriteAllBytes(path, bytes)
+        w(string.format("OK %s/%s %dx%d px=%s tries=%d stable=%s",
+            item.pkg, item.comp, width, height, tostring(px), tries,
+            stable and "yes" or "no"))
+        restore()
+        done()
+    end
+
+    local function attempt()
+        tries = tries + 1
+        local ok, bytes, sig, px = pcall(capture)
+        if not ok then
+            w("CAPTURE_FAIL " .. item.pkg .. "/" .. item.comp .. " : " .. tostring(bytes))
+            restore()
+            done()
+            return
+        end
+        if prev_sig ~= nil and sig == prev_sig then
+            finish(bytes, px, true)
+            return
+        end
+        prev_sig = sig
+        if tries >= MAX_TRIES then
+            finish(bytes, px, false)
+            return
+        end
+        CS.FairyGUI.GTween.DelayedCall(SETTLE_MS / 1000):OnComplete(attempt)
+    end
+    attempt()
 end
 
 local queue = load_targets()
@@ -562,8 +663,8 @@ step = function()
     if not okOpen then
         w("OPEN_THROW " .. item.pkg .. "/" .. item.comp .. " : " .. tostring(openErr))
     end
-    -- 等文档内容完成构建（含动态字体）
-    CS.FairyGUI.GTween.DelayedCall(0.5):OnComplete(function()
+    -- 等文档内容完成构建（含动态字体）；OPEN_DELAY_MS 可调，配合 shoot 的稳定性门。
+    CS.FairyGUI.GTween.DelayedCall(OPEN_DELAY_MS / 1000):OnComplete(function()
         local doc = App.docView:FindDocument(url)
 
         if doc == nil then
@@ -572,15 +673,13 @@ step = function()
             return step()
         end
         measure(item, doc)
-        local ok, err = pcall(shoot, item, doc)
-        if not ok then
-            w("SHOOT_FAIL " .. item.pkg .. "/" .. item.comp .. " : " .. tostring(err))
-        end
-        pcall(function()
-            App.docView:CloseDocument(doc)
+        shoot(item, doc, function()
+            pcall(function()
+                App.docView:CloseDocument(doc)
+            end)
+            idx = idx + 1
+            step()
         end)
-        idx = idx + 1
-        step()
     end)
 end
 

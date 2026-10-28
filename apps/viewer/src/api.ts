@@ -75,6 +75,21 @@ export interface StructReport {
   created_ids: string[]
 }
 
+export type Command =
+  | { type: 'set'; package: string; component: string; element: string; attrs?: Record<string, string>; remove?: string[] }
+  | { type: 'struct'; [key: string]: unknown }
+
+export interface CommandReport {
+  dry_run: boolean
+  applied: number
+  written: boolean
+  rolled_back: boolean
+  changes: { kind: string; element: string; attr: string; from: string | null; to: string | null }[]
+  issues: Issue[]
+  inverse: Command[]
+  journal_id?: string
+}
+
 export interface Validation {
   errors: number
   total: number
@@ -124,6 +139,20 @@ export const api = {
     const data = await res.json()
     if (!res.ok) throw new Error(data.error ?? res.statusText)
     return data as StructReport
+  },
+  commands: async (body: {
+    project: string
+    commands: Command[]
+    dry_run?: boolean
+  }): Promise<CommandReport> => {
+    const res = await fetch('/api/commands', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error ?? res.statusText)
+    return data as CommandReport
   },
   set: async (body: {
     project: string

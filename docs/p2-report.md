@@ -135,3 +135,14 @@ P2 未完成；本报告的交付物是 P2 的前置切片，P2 的准确状态�
    控制器分页预览只需查看态切换）；
 3. 「编辑后重发布」融合回归若要先跑，用 MCP 侧 `fgui_set`/`fgui_struct` 合成即可，
    同样不依赖 P2。
+
+
+### 6.2 首段落地（2026-10-28）
+
+P2 交互层的第一段已经接上 S2 命令层与 S4 场景快照：画布点选 → 根级拖拽 →
+`POST /api/commands` 写回 → 客户端逆命令栈 Undo/Redo。属性面板「保存」也改走命令层，
+因此属性编辑同样进撤销栈。验收 `scripts/p2_smoke.mjs`（CDP 合成 PointerEvent）：
+`drag ok: n4 0,1 -> 20,11` / `undo ok` / `redo ok`。
+
+仍未做（原口径）：吸附/对齐、多选/框选、resize、嵌套拖拽、结构编辑 UI、5 界面全流程验收。
+选中框画在独立 overlay canvas 上，`?flat=1` 抓图与 291 像素基准不受影响（Basic/Button 0 diff）。

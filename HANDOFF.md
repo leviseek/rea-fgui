@@ -319,6 +319,17 @@ node scripts/gate.mjs --full     # 再加 cargo test 与 Basic/Builder 发布字
   证明是官方设计图像错了，不是我方渲染。
 - 以后扩页只需加 `gear-pages.txt` + 重跑官方 oracle 与 `--check`。
 
+### 5.8 P2 首段：画布选中 / 拖拽 / 撤销栈（2026-10-28）
+
+- **点选**：`Stage` 用 `__reaHitTestCss`（S4 场景快照）命中，发 `select`；画布/元素列表/属性面板三向同步，
+  选中框画在**独立 overlay canvas** 上。
+- **拖拽**：只拖根级元素；虚线预览 + 松开提交一条 `set xy` 到 `/api/commands`，坐标按画布 CSS 比例换算。
+- **撤销栈**：命令返回的 `inverse` 进客户端栈；顶栏按钮 + `Ctrl+Z` / `Ctrl+Shift+Z` / `Ctrl+Y`；
+  属性面板「保存」也改走 `/api/commands`，属性编辑同样可撤销。
+- **像素基准不受影响**：overlay 是第二个 canvas，`?flat=1` 不画；Basic/Button 抓图 0 diff。
+- 验收：`node scripts/p2_smoke.mjs --project C:/Temp/rea-p2`（CDP 合成 PointerEvent，无 OS 输入合成）。
+- 仍差：吸附/对齐、多选/框选、resize、嵌套拖拽、结构编辑 UI、5 界面全流程验收。
+
 ## 6. 环境
 
 - Rust 1.95（mise）、Node 24.22.1（mise，`rea` CLI 绑这个版本）、pnpm 11.18。
@@ -514,3 +525,4 @@ node scripts/gate.mjs --full     # 再加 cargo test 与 Basic/Builder 发布字
 - 本轮（S4 场景快照，2026-10-28）：根级 relation 进 `/api/component`，查看器删掉 DOMParser（XML 解析彻底回到 Rust）；渲染后发布 `window.__reaScene` 与 `__reaHitTestCss` 作为 P2 命中测试契约（画布像素 AABB、绘制顺序、只含可见元素）。291 重抓与改前逐字节一致，门禁 9 套 1151 行仍全绿。
 - 2026-10-28（环境）：`plugins/ToolPlugin` 的 `opencc-js` 是 git submodule，未初始化时编辑器报「opencc 未找到」。源工程已 `git submodule update --init plugins/ToolPlugin/3rd/opencc-js`；`baseline_project.mjs` 在子模块仍缺失时会剔除该插件（基线只用于抓图），避免每次开编辑器都报错。
 - 2026-10-28（分页语义 oracle）：新增 `tools/editor-gear-oracle` + `scripts/gear_oracle.mjs`，用官方 `FObject.internalVisible/grayed/color` 对比我方场景（8 项页变体全部通过）；确认「官方设计图像在页切换后不可信、模型可信」，S3 留下的 gearDisplay/gearColor 空白补齐。
+- 2026-10-28（P2 首段）：画布点选 + 根级拖拽 + 客户端撤销/重做栈接通 `/api/commands`（属性保存也走命令层）；选中/拖拽画在独立 overlay canvas，flat 抓图与 291 像素基准不变；`scripts/p2_smoke.mjs` 验收 drag/undo/redo 全过。

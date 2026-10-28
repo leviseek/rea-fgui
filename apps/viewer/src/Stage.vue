@@ -2,10 +2,21 @@
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { api, type Comp, type Elem } from './api'
 
-const props = defineProps<{ comp: Comp | null; project: string; pkg: string; pages?: Record<string, string> }>()
+const props = defineProps<{
+  comp: Comp | null
+  project: string
+  pkg: string
+  pages?: Record<string, string>
+  selectedId?: string
+}>()
+const emit = defineEmits<{
+  select: [id: string]
+  move: [p: { id: string; x: number; y: number }]
+}>()
 
 const wrap = ref<HTMLDivElement | null>(null)
 const canvas = ref<HTMLCanvasElement | null>(null)
+const overlay = ref<HTMLCanvasElement | null>(null)
 const zoom = ref(1)
 const missing = ref(0)
 const flat = computed(() => new URLSearchParams(location.search).has('flat'))
@@ -32,6 +43,105 @@ function hitTest(px: number, py: number): SceneItem | null {
     if (px >= s.x && px <= s.x + s.w && py >= s.y && py <= s.y + s.h) return s
   }
   return null
+}
+
+// 选中框 / 拖拽预览画在**独立 overlay canvas** 上：主 canvas 的像素（抓图基准）不受交互影响。
+let drag: {
+  item: SceneItem
+  startX: number
+  startY: number
+  dx: number
+  dy: number
+  moved: boolean
+  origX: number
+  origY: number
+  cw: number
+} | null = null
+
+function drawOverlay() {
+  const cv = canvas.value
+  const ov = overlay.value
+  if (!cv || !ov) return
+  if (ov.width !== cv.width) ov.width = cv.width
+  if (ov.height !== cv.height) ov.height = cv.height
+  ov.style.width = cv.style.width
+  ov.style.height = cv.style.height
+  const ctx = ov.getContext('2d')
+  if (!ctx) return
+  ctx.clearRect(0, 0, ov.width, ov.height)
+  if (flat.value) return
+  const sel =
+    scene.find((s) => s.id === props.selectedId && s.depth === 0) ??
+    scene.find((s) => s.id === props.selectedId)
+  if (sel) {
+    ctx.lineWidth = Math.max(2, Math.round(window.devicePixelRatio || 1))
+    ctx.strokeStyle = '#5b9dff'
+    ctx.strokeRect(sel.x + 0.5, sel.y + 0.5, Math.max(0, sel.w - 1), Math.max(0, sel.h - 1))
+  }
+  if (drag?.moved) {
+    const k = cv.width / Math.max(1, cv.clientWidth)
+    ctx.save()
+    ctx.setLineDash([6, 4])
+    ctx.lineWidth = Math.max(2, Math.round(window.devicePixelRatio || 1))
+    ctx.strokeStyle = '#d8d8e0'
+    ctx.strokeRect(drag.item.x + drag.dx * k, drag.item.y + drag.dy * k, drag.item.w, drag.item.h)
+    ctx.restore()
+  }
+}
+
+function toScene(e: PointerEvent): { x: number; y: number } | null {
+  const cv = canvas.value
+  if (!cv) return null
+  const r = cv.getBoundingClientRect()
+  if (!r.width || !r.height) return null
+  return { x: ((e.clientX - r.left) * cv.width) / r.width, y: ((e.clientY - r.top) * cv.height) / r.height }
+}
+
+function onPointerDown(e: PointerEvent) {
+  if (flat.value || !props.comp) return
+  const p = toScene(e)
+  if (!p) return
+  const hit = hitTest(p.x, p.y)
+  if (!hit || !hit.id) return
+  emit('select', hit.id)
+  // 只允许拖拽根级元素；嵌套元素先只做选中（P2 后续再开）
+  if (hit.depth !== 0) return
+  const el = props.comp.elements.find((x) => x.id === hit.id && x.depth === 1)
+  if (!el) return
+  const [ox, oy] = size(el.attrs.xy)
+  const cw = size(props.comp.size)[0] || 1
+  drag = { item: hit, startX: e.clientX, startY: e.clientY, dx: 0, dy: 0, moved: false, origX: ox, origY: oy, cw }
+  try {
+    ;(e.currentTarget as HTMLCanvasElement).setPointerCapture(e.pointerId)
+  } catch {}
+}
+
+function onPointerMove(e: PointerEvent) {
+  if (!drag) return
+  drag.dx = e.clientX - drag.startX
+  drag.dy = e.clientY - drag.startY
+  if (Math.abs(drag.dx) > 2 || Math.abs(drag.dy) > 2) drag.moved = true
+  drawOverlay()
+}
+
+function onPointerUp(e: PointerEvent) {
+  if (!drag) return
+  const d = drag
+  drag = null
+  try {
+    ;(e.currentTarget as HTMLCanvasElement).releasePointerCapture(e.pointerId)
+  } catch {}
+  if (!d.moved) {
+    drawOverlay()
+    return
+  }
+  // CSS 像素 → 设计坐标：画布 CSS 宽 = 设计宽 × zoom（四舍五入），用实际比例换算。
+  const cv = canvas.value
+  const cw = cv ? cv.clientWidth : d.cw * zoom.value
+  const x = Math.round(d.origX + (d.dx * d.cw) / Math.max(1, cw))
+  const y = Math.round(d.origY + (d.dy * d.cw) / Math.max(1, cw))
+  drawOverlay()
+  if (x !== d.origX || y !== d.origY) emit('move', { id: d.item.id, x, y })
 }
 
 function traceOn(): boolean {
@@ -3165,6 +3275,7 @@ async function renderOnce() {
   el.dataset.atlasFallbackGlyphs = JSON.stringify([...atlasStats.missingGlyphs].sort())
   el.dataset.atlasMissingKey = [...atlasStats.missingKeys].sort().join(',')
   el.dataset.atlasTextKeys = [...atlasStats.textKeys].sort().join(',')
+  drawOverlay()
   if (traceOn()) (window as any).__trace = (window as any).__trace ?? []
 }
 
@@ -3176,11 +3287,21 @@ onMounted(() => {
 })
 onBeforeUnmount(() => observer?.disconnect())
 watch(() => [props.comp, props.project, props.pkg, JSON.stringify(props.pages ?? {})], render)
+watch(() => props.selectedId, () => drawOverlay())
 </script>
 
 <template>
   <div ref="wrap" class="preview" :class="{ flat }">
-    <canvas ref="canvas" />
+    <div class="canvas-box">
+      <canvas
+        ref="canvas"
+        @pointerdown="onPointerDown"
+        @pointermove="onPointerMove"
+        @pointerup="onPointerUp"
+        @pointercancel="onPointerUp"
+      />
+      <canvas ref="overlay" class="overlay" />
+    </div>
     <div class="preview-meta">
       <span v-if="comp">{{ comp.size }} · zoom {{ (zoom * 100).toFixed(0) }}%</span>
       <span v-if="missing">· {{ missing }} 张图片缺失</span>
@@ -3202,10 +3323,24 @@ watch(() => [props.comp, props.project, props.pkg, JSON.stringify(props.pages ??
   overflow: auto;
   max-height: 340px;
 }
-canvas {
+.canvas-box {
+  position: relative;
   display: inline-block;
+  line-height: 0;
+}
+
+.canvas-box > canvas:first-child {
+  display: block;
   image-rendering: pixelated;
   box-shadow: 0 0 0 1px #333338;
+  touch-action: none;
+}
+
+.canvas-box .overlay {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
 }
 .preview-meta {
   margin-top: 4px;

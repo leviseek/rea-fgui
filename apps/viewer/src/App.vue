@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
-import { api, type Comp, type Elem, type Info, type Issue, type Res } from './api'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { api, type Command, type Comp, type Elem, type Info, type Issue, type Res } from './api'
 import Stage from './Stage.vue'
 
 const STORAGE_KEY = 'fgui.project'
@@ -21,6 +21,9 @@ const busy = ref(false)
 const saving = ref(false)
 
 const draft = ref<Record<string, string>>({})
+// P2 命令栈：每项是一批「可以撤销上一步」的命令；重做栈由撤销的返回值填。
+const undoStack = ref<Command[][]>([])
+const redoStack = ref<Command[][]>([])
 
 watch(selected, (s) => {
   draft.value = s ? { ...s.attrs } : {}
@@ -134,35 +137,114 @@ async function openComponent(name: string) {
   }
 }
 
-async function save() {
-  if (!comp.value || !selected.value || !dirty.value.length) return
-  saving.value = true
+// 统一走 /api/commands：返回逆命令，直接进撤销栈。成功时刷新组件并保留选中。
+async function applyCommands(cmds: Command[], label: string) {
+  busy.value = true
   error.value = ''
   notice.value = ''
   try {
-    const report = await api.set({
-      project: project.value,
+    const rep = await api.commands({ project: project.value, commands: cmds })
+    if (rep.rolled_back) {
+      error.value = '写入被回滚：校验发现新错误'
+      return null
+    }
+    if (!rep.written) {
+      error.value = '未写入'
+      return null
+    }
+    const keep = selected.value?.id
+    if (comp.value) {
+      comp.value = await api.component(project.value, currentPkg.value, comp.value.component)
+      selected.value = (keep && comp.value.elements.find((e) => e.id === keep)) || comp.value.elements[0] || null
+    }
+    const v = await api.validate(project.value)
+    issues.value = v.issues
+    notice.value = label
+    return rep
+  } catch (e) {
+    error.value = String(e instanceof Error ? e.message : e)
+    return null
+  } finally {
+    busy.value = false
+  }
+}
+
+async function save() {
+  if (!comp.value || !selected.value || !dirty.value.length) return
+  saving.value = true
+  const attrs = Object.fromEntries(dirty.value)
+  const cmds: Command[] = [
+    {
+      type: 'set',
       package: currentPkg.value,
       component: comp.value.component,
       element: selected.value.id || selected.value.name,
-      attrs: Object.fromEntries(dirty.value),
-    })
-    if (report.rolled_back) {
-      error.value = '写入被回滚：校验发现新错误'
-    } else if (!report.written) {
-      error.value = '未写入（dry run？）'
-    } else {
-      notice.value = `已写入 ${report.changes.length} 个属性`
-      const name = comp.value.component
-      await openComponent(name)
-      const v = await api.validate(project.value)
-      issues.value = v.issues
-      notice.value = `已写入 ${report.changes.length} 个属性`
-    }
-  } catch (e) {
-    error.value = String(e instanceof Error ? e.message : e)
-  } finally {
-    saving.value = false
+      attrs,
+    },
+  ]
+  const rep = await applyCommands(cmds, `已写入 ${Object.keys(attrs).length} 个属性`)
+  if (rep) {
+    undoStack.value.push(rep.inverse)
+    redoStack.value = []
+  }
+  saving.value = false
+}
+
+async function undo() {
+  if (busy.value) return
+  const cmds = undoStack.value.pop()
+  if (!cmds) return
+  const rep = await applyCommands(cmds, '已撤销')
+  if (rep) redoStack.value.push(rep.inverse)
+  else undoStack.value.push(cmds)
+}
+
+async function redo() {
+  if (busy.value) return
+  const cmds = redoStack.value.pop()
+  if (!cmds) return
+  const rep = await applyCommands(cmds, '已重做')
+  if (rep) undoStack.value.push(rep.inverse)
+  else redoStack.value.push(cmds)
+}
+
+function onCanvasSelect(id: string) {
+  const el = comp.value?.elements.find((e) => e.id === id)
+  if (el) selected.value = el
+}
+
+async function onCanvasMove(p: { id: string; x: number; y: number }) {
+  if (!comp.value || busy.value) return
+  const el = comp.value.elements.find((e) => e.id === p.id)
+  if (!el) return
+  const cmds: Command[] = [
+    {
+      type: 'set',
+      package: currentPkg.value,
+      component: comp.value.component,
+      element: p.id,
+      attrs: { xy: `${p.x},${p.y}` },
+    },
+  ]
+  const rep = await applyCommands(cmds, `已移动 → ${p.x},${p.y}`)
+  if (rep) {
+    undoStack.value.push(rep.inverse)
+    redoStack.value = []
+  }
+}
+
+function onKey(e: KeyboardEvent) {
+  if (!(e.ctrlKey || e.metaKey)) return
+  const t = e.target as HTMLElement | null
+  if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return
+  const k = e.key.toLowerCase()
+  if (k === 'z') {
+    e.preventDefault()
+    if (e.shiftKey) redo()
+    else undo()
+  } else if (k === 'y') {
+    e.preventDefault()
+    redo()
   }
 }
 
@@ -170,7 +252,11 @@ function revert() {
   if (selected.value) draft.value = { ...selected.value.attrs }
 }
 
-onMounted(open)
+onMounted(() => {
+  window.addEventListener('keydown', onKey)
+  open()
+})
+onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 </script>
 
 <template>
@@ -178,6 +264,12 @@ onMounted(open)
     <div class="top">
       <input v-model="project" placeholder="FGUI 工程目录（含 assets/ 与 *.fairy）" @keyup.enter="open" />
       <button :disabled="busy" @click="open">{{ busy ? '打开中…' : '打开' }}</button>
+      <button :disabled="!undoStack.length || busy" @click="undo">
+        撤销{{ undoStack.length ? ` (${undoStack.length})` : '' }}
+      </button>
+      <button :disabled="!redoStack.length || busy" @click="redo">
+        重做{{ redoStack.length ? ` (${redoStack.length})` : '' }}
+      </button>
       <span v-if="info" style="color: var(--dim)">{{ info.root }}</span>
     </div>
 
@@ -216,7 +308,15 @@ onMounted(open)
 
       <div class="col">
         <div class="section-title">预览</div>
-        <Stage :comp="comp" :project="project" :pkg="currentPkg" :pages="pageState" />
+        <Stage
+          :comp="comp"
+          :project="project"
+          :pkg="currentPkg"
+          :pages="pageState"
+          :selected-id="selected?.id"
+          @select="onCanvasSelect"
+          @move="onCanvasMove"
+        />
         <div class="section-title">
           {{ comp ? `${currentPkg} / ${comp.component}` : '元素' }}
           <span v-if="comp" style="color: var(--dim); text-transform: none; letter-spacing: 0">

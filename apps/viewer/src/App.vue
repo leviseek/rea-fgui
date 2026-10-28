@@ -49,6 +49,13 @@ const dirty = computed(() =>
 )
 const errorCount = computed(() => issues.value.filter((i) => i.level === 'error').length)
 
+// 结构编辑：只对根级元素开放（嵌套元素属于子组件，后续用「进入子组件」而不是内联改）。
+const rootSelection = computed(() =>
+  (comp.value?.elements ?? []).filter((e) => e.depth === 1 && selectedIds.value.includes(e.id)),
+)
+const rootOrder = computed(() => (comp.value?.elements ?? []).filter((e) => e.depth === 1).map((e) => e.id))
+const canStruct = computed(() => !busy.value && rootSelection.value.length > 0)
+
 // 控制器页：URL `?page=state:1,type:a`（值 = pages 列表偶数位的页 id）。
 function parsePageQuery(s: string): Record<string, string> {
   const out: Record<string, string> = {}
@@ -277,6 +284,85 @@ async function onCanvasMove(moves: { id: string; x: number; y: number }[]) {
   }
 }
 
+function structCmd(op: string, element: string, index?: number): Command {
+  const cmd: Record<string, unknown> = {
+    type: 'struct',
+    op,
+    package: currentPkg.value,
+    component: comp.value?.component ?? '',
+    element,
+  }
+  if (index !== undefined) cmd.index = index
+  return cmd as Command
+}
+
+async function structApply(cmds: Command[], label: string) {
+  if (!cmds.length) return null
+  const rep = await applyCommands(cmds, label)
+  if (rep) {
+    undoStack.value.push(rep.inverse)
+    redoStack.value = []
+  }
+  return rep
+}
+
+async function structDelete() {
+  if (!comp.value || busy.value) return
+  const ids = rootSelection.value.map((e) => e.id)
+  if (!ids.length) {
+    notice.value = '只支持根级元素（嵌套元素后续用「进入子组件」）'
+    return
+  }
+  const rep = await structApply(ids.map((id) => structCmd('remove', id)), `已删除 ${ids.length} 个元素`)
+  if (rep) selectIds([])
+}
+
+async function structClone() {
+  if (!comp.value || busy.value) return
+  const ids = rootSelection.value.map((e) => e.id)
+  if (!ids.length) {
+    notice.value = '只支持根级元素（嵌套元素后续用「进入子组件」）'
+    return
+  }
+  const rep = await structApply(ids.map((id) => structCmd('clone', id)), `已克隆 ${ids.length} 个元素`)
+  if (rep) {
+    const created = rep.changes.filter((c) => c.kind === 'clone_element').map((c) => c.element)
+    selectIds(created.length ? created : ids)
+  }
+}
+
+async function structMove(dir: -1 | 1) {
+  if (!comp.value || busy.value) return
+  const ids = rootSelection.value.map((e) => e.id)
+  if (!ids.length) {
+    notice.value = '只支持根级元素（嵌套元素后续用「进入子组件」）'
+    return
+  }
+  const sel = new Set(ids)
+  const order = rootOrder.value.slice()
+  const cmds: Command[] = []
+  if (dir < 0) {
+    for (let i = 1; i < order.length; i++) {
+      if (!sel.has(order[i]) || sel.has(order[i - 1])) continue
+      cmds.push(structCmd('move', order[i], i - 1))
+      const [x] = order.splice(i, 1)
+      order.splice(i - 1, 0, x)
+    }
+  } else {
+    for (let i = order.length - 2; i >= 0; i--) {
+      if (!sel.has(order[i]) || sel.has(order[i + 1])) continue
+      cmds.push(structCmd('move', order[i], i + 1))
+      const [x] = order.splice(i, 1)
+      order.splice(i + 1, 0, x)
+    }
+  }
+  if (!cmds.length) {
+    notice.value = dir < 0 ? '已经到顶' : '已经到底'
+    return
+  }
+  await structApply(cmds, `${dir < 0 ? '上移' : '下移'} ${ids.length} 个元素`)
+}
+
 function onKey(e: KeyboardEvent) {
   if (!(e.ctrlKey || e.metaKey)) return
   const t = e.target as HTMLElement | null
@@ -368,6 +454,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           <span v-if="comp" style="color: var(--dim); text-transform: none; letter-spacing: 0">
             · {{ comp.elements.length }} 个
           </span>
+        </div>
+        <div class="structbar">
+          <button :disabled="!canStruct" @click="structDelete">删除</button>
+          <button :disabled="!canStruct" @click="structClone">克隆</button>
+          <button :disabled="!canStruct" @click="structMove(-1)">上移</button>
+          <button :disabled="!canStruct" @click="structMove(1)">下移</button>
+          <span v-if="selectedIds.length && !rootSelection.length" class="hint">仅根级元素</span>
         </div>
         <div v-if="error" class="empty" style="color: var(--red)">{{ error }}</div>
         <div v-else-if="!comp" class="empty">左侧选一个组件</div>

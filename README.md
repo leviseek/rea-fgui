@@ -6,9 +6,9 @@
 ## 现状
 
 **P0/P1 已通过；P2 原口径仍未完成，但首段已落地（2026-10-28）**——画布点选、根级元素拖拽、
-吸附/对齐参考线、多选/框选、8 向 resize、命令栈 Undo/Redo 已跑通（`scripts/p2_smoke.mjs` /
-`p2_snap_smoke.mjs` / `p2_multi_smoke.mjs` / `p2_resize_smoke.mjs`），属性保存也走命令层；
-仍差嵌套拖拽、结构编辑 UI 与「5 个界面全流程改造」验收。细则见 [docs/p2.md](docs/p2.md)；
+吸附/对齐参考线、多选/框选、8 向 resize、结构编辑（删除/克隆/上移/下移）、命令栈 Undo/Redo
+已跑通（`scripts/p2_*_smoke.mjs`），属性保存也走命令层；仍差新增元素、嵌套编辑
+（建议改为进入子组件）与「5 个界面全流程改造」验收。细则见 [docs/p2.md](docs/p2.md)；
 暂停/重启的原始依据见 [docs/p2-report.md](docs/p2-report.md) §6.1。
 **P3 验收尺子已就绪**（发布对照 0 错误，像素对照工具链可用）：
 [docs/p0-report.md](docs/p0-report.md) · [docs/p1-report.md](docs/p1-report.md) ·

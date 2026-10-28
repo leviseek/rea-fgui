@@ -367,6 +367,15 @@ node scripts/gate.mjs --full     # 再加 cargo test 与 Basic/Builder 发布字
 - 验收：`scripts/p2_resize_smoke.mjs`（右下 40x30、左上 15,15/15x15、Shift 40x40）。
 - 仍未做：嵌套拖拽、结构编辑 UI、5 界面验收。
 
+### 5.13 P2 结构编辑第一刀（2026-10-28）
+
+- 元素面板加「删除 / 克隆 / 上移 / 下移」，支持多选批量；全部走 `/api/commands` 的 `struct`，
+  一次操作一条撤销。上移/下移按选中块整体挪一格（相邻选中不拆散）。
+- 删除带 `<item>` 子节点的 list 撤销后**逐字节还原**（`restore` 用元素原文）；
+  克隆后自动选中新元素；删除后清空选中。
+- 只对根级元素开放；嵌套元素后续用「双击进入子组件」而不是内联改。
+- 验收：`scripts/p2_struct_smoke.mjs`（克隆/删除 list/多选删除/上移，每步撤销字节一致）。
+
 ## 6. 环境
 
 - Rust 1.95（mise）、Node 24.22.1（mise，`rea` CLI 绑这个版本）、pnpm 11.18。
@@ -567,3 +576,4 @@ node scripts/gate.mjs --full     # 再加 cargo test 与 Basic/Builder 发布字
 - 2026-10-28（P2 吸附）：拖拽加 6px 吸附（边/中心对齐根级元素与组件边界）+ 红色参考线，Alt 关闭；`scripts/p2_snap_smoke.mjs` 验收「12→10 吸附、Alt 13 不吸」；overlay 独立，flat 抓图不变。
 - 2026-10-28（P2 多选）：Shift 点选/空白框选、多选批量拖动（一批命令、一条撤销）、元素列表 Shift 同步；`scripts/p2_multi_smoke.mjs` 验收 3 项；多选不吸附，选中框多选淡蓝/主选中加粗。
 - 2026-10-28（P2 resize）：单选 8 向手柄 + Shift 等比，resize 走一批命令一条撤销；`scripts/p2_resize_smoke.mjs` 验收右下/左上/等比；手柄画在 overlay，flat 抓图不变。
+- 2026-10-28（P2 结构编辑）：删除/克隆/上移/下移 + 多选批量，全部走 struct 命令与逆命令；删除带 item 的 list 撤销逐字节还原；`scripts/p2_struct_smoke.mjs` 验收 4 项。

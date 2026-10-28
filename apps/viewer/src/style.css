@@ -293,3 +293,21 @@ input:focus {
   border-color: var(--accent);
   background: #2a2a3a;
 }
+
+.structbar {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 6px 10px;
+  border-bottom: 1px solid #2a2a2e;
+}
+
+.structbar button {
+  padding: 2px 8px;
+  font-size: 12px;
+}
+
+.structbar .hint {
+  color: var(--dim);
+  font-size: 11px;
+}

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-10-28T14:24:50.671Z",
+  "generatedAt": "2026-10-28T14:39:27.080Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "seed": "2026-10-24",
   "perBucket": 4,
@@ -7,15 +7,15 @@
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\100.txt",
   "fingerprint": {
     "git": {
-      "rev": "47161e1f3a4ce3956d16f63e9c5f74571f46bff0",
+      "rev": "5fcc44373b72ffba6390a388b027a19911f4b92b",
       "dirty": false,
-      "subject": "feat: 拖拽吸附与对齐参考线"
+      "subject": "feat: 画布多选与框选"
     },
     "dist": {
-      "hash": "b47705e00d2048e7",
+      "hash": "e7c480a0de4d110e",
       "files": 30,
-      "bytes": 1050405,
-      "builtAt": "2026-10-28T14:20:51.243Z"
+      "bytes": 1052094,
+      "builtAt": "2026-10-28T14:36:12.889Z"
     },
     "http": {
       "hash": "b2098035613ebb72",

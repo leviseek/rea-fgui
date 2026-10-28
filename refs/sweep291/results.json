@@ -1,20 +1,20 @@
 {
-  "generatedAt": "2026-10-28T14:05:58.366Z",
+  "generatedAt": "2026-10-28T14:24:00.649Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\291.txt",
   "fingerprint": {
     "git": {
-      "rev": "5f780e3185681ce15d70aeca0612c63382c8ecab",
+      "rev": "47161e1f3a4ce3956d16f63e9c5f74571f46bff0",
       "dirty": false,
-      "subject": "fix: 抓图加稳定性门并修复分页选中态"
+      "subject": "feat: 拖拽吸附与对齐参考线"
     },
     "dist": {
-      "hash": "27c07bdb2c88206c",
+      "hash": "b47705e00d2048e7",
       "files": 30,
-      "bytes": 1049168,
-      "builtAt": "2026-10-28T14:00:23.309Z"
+      "bytes": 1050405,
+      "builtAt": "2026-10-28T14:20:51.243Z"
     },
     "http": {
       "hash": "b2098035613ebb72",

@@ -32,7 +32,7 @@ refs/official/     官方渲染黄金截图（含 Probe__S* 文字度量夹具�
 | --- | --- | --- |
 | P0 | 590 个真实 XML 解析→写回**字节一致**；官方 HelloWorld Lua 插件零改动跑通 | `docs/p0-report.md` |
 | P1 | MCP 8 工具，读/改/批量/校验/结构编辑；事务回滚；0.3s 全流程 | `docs/p1-report.md` |
-| P2 | **原口径（5 界面全流程）仍未完成**；人用编辑面已按切片重启并落地：画布选中/框选、拖拽+吸附、resize、结构编辑、新增文本/图形/图片/组件、进入子组件、撤销/重做栈（§5.8–§5.16）。不阻塞 P3 | `docs/p2.md` |
+| P2 | **原口径已完成（2026-10-29）**：画布选中/框选、拖拽+吸附、resize、结构编辑、新增文本/图形/图片/组件、进入子组件、撤销/重做栈（§5.8–§5.16）；五界面全流程验收通过——官方编辑器重开 5/5、像素 5/5 过 0.5%（§5.17） | `docs/p2.md` |
 | P3 | 发布包对照 **0 错误**（454 切片全部在界内）；官方 glyph atlas 默认接入 + 抓图 alpha 语义校正后 6 基准组件全部 **0.000%**；七套结构抽样 **30 → 30/30、61 → 61/61、93 → 93/93、103 → 103/103、150 → 150/150**（五套两档 100%）、**200 → 200/200（100%）两档**、**218 全集 → 217/218（99.541%）@0.5%、218/218（100%）@1%**、**291 全工程集 → 291/291（100.000%）@0.5% 与 @1%**（修正口径 `premult`；251 个 0.000%；带 ≤4px 预算同为 291/291，[p3-sweep-report.md](docs/p3-sweep-report.md)） | `docs/p3-baseline-report.md` |
 
 当前像素水位（基线工程已重置，两侧同源；空 graph + 设计态描边 Shape + 隐藏对象清理、抓图 straight-alpha 语义校正后）：
@@ -420,6 +420,30 @@ node scripts/gate.mjs --full     # 再加 cargo test 与 Basic/Builder 发布字
 - **边界**：跨包资源选择器未做（要进另一包选资源，先切左侧包/或后续补）；图片初始框是源尺寸，
   9grid 的拉伸由用户 resize 决定。
 
+### 5.17 P2 五界面全流程验收（2026-10-29）
+
+原口径最后一刀：`scripts/p2_5ui_accept.mjs` 在 `fgui_lab` 副本（`C:/Temp/rea-p2-5ui`）上
+只用 viewer 人用交互完成 5 个真实界面的改造，再让**官方编辑器重开**并逐像素对照：
+
+| 界面 | 改造 | XML diff |
+| --- | --- | --- |
+| Basic/Button.xml | 9grid 背景 85→89（撤销/重做）+ 标题「确定修改」 | +2 −2 |
+| Basic/ComboBox.xml | 箭头 83,3→80,4 + 新增 ComboBoxItem 实例 | +2 −1 |
+| Basic/WindowFrame.xml | 内容区 345×114→355×120 + 标题「我的窗口」 | +2 −2 |
+| Builder/MainView.xml | menuBar 0,0→8,8 + 进入 StartScene 改文案 + Esc 返回 | +1 −1 |
+| Builder/StartScene.xml | 克隆 richtext（330,166/「新建项目」）+ 删欢迎语 | +2 −2 |
+
+- **结果**：`/api/validate` **0 error**；官方编辑器重开改后工程 `code=0 / 7.9 s / 5/5 stable`；
+  `refs/p2-accept5` 像素 5/5 过 0.5%（Button/ComboBox/WindowFrame 0.000%、MainView 0.014%、
+  StartScene 0.059%）。StartScene 的 568px 是新增「体验」字模回退 + 链接/logo AA，非结构问题。
+- **固定清单** `scripts/sets/p2-accept5.txt`；官方抓图需要副本里装 `tools/editor-capture`
+  （`baseline_project.mjs` 会装）。该集是**改后**工程验收集，**不进 gate**（门禁仍锁 291 基线）。
+- **复现**：`baseline_project.mjs` → `p2_5ui_accept.mjs` → `pick_components --plan /
+  --capture-official / --capture-ours --diff`（完整命令在 `docs/p2.md`「五界面全流程验收」）。
+  证据 JSON `.agent-cache/p2-5ui-accept.json`（gitignored）。
+- **剩余债**：编辑后重发布（改后工程 → 官方发布 → 与 `publish-encode` 逐字节对照）未验证，
+  仍挂在 p2-report §6.1；五界面验收只证明「官方编辑器能打开/渲染改后 XML」。
+
 ## 6. 环境
 
 - Rust 1.95（mise）、Node 24.22.1（mise，`rea` CLI 绑这个版本）、pnpm 11.18。
@@ -462,7 +486,7 @@ node scripts/gate.mjs --full     # 再加 cargo test 与 Basic/Builder 发布字
    覆盖子控制器页、flat 抓图不画设计态占位/虚线。剩余为 toolbar 图标 AA 与头像圆环
    亚像素（见 [p3-baseline-report.md §二十](docs/p3-baseline-report.md)）；
 5. 动效/控制器分页的预览与对照；
-6. ~~结构编辑（增删/移动）接进 Vue 界面~~ 已完成（§5.13）；~~资源型元素新增~~ 已完成（§5.16）；P2 只剩「5 界面全流程」验收；
+6. ~~结构编辑（增删/移动）接进 Vue 界面~~（§5.13）· ~~资源型元素新增~~（§5.16）· ~~P2 五界面验收~~（§5.17）均已完成；剩余「编辑后重发布」融合回归（人改 XML → 重新发布逐字节一致）；
 7. ~~发布对齐（只锁 cocos2d-x 一个目标，byte 级对照）~~：容器层已**字节级 0 差异**（Basic 52516B、
    Builder 337755B，`publish-encode roundtrip/from-xml` 均可复现，见
    [publish-write.md](docs/publish-write.md)）；剩余是构造 `rawData`（占 71.6%，当前 `--fill-raw`
@@ -624,3 +648,4 @@ node scripts/gate.mjs --full     # 再加 cargo test 与 Basic/Builder 发布字
 - 2026-10-28（P2 新增元素）：文本/图形新增 + 插入位置 + 自动选中；顺带修掉 `<displayList/>` 自闭合不展开导致「written=true 但文件没变」的模型 bug，撤销恢复自闭合空壳（`tests/struct_empty.rs` 两条回归）。
 - 2026-10-29（P2 进入子组件）：双击/列表双击/按钮进入子组件，面包屑 + Esc + `path=` URL 复现；跨包子组件写入按文档 `package` 落盘；嵌套内容单击归到宿主实例。`scripts/p2_enter_smoke.mjs` 全过；前端重建后九套像素结果重抓重算，数值不变（见 §5.15 与 docs/p2.md）。
 - 2026-10-29（P2 资源型新增）：新增类型扩到图片/组件，资源选择器只列当前文档所在包；图片初始尺寸读声明/固有尺寸，组件取子组件声明尺寸并排除自实例化。`scripts/p2_add_resource_smoke.mjs` 全过（含连续新增 + 逐次撤销逐字节还原）；九套像素结果重抓重算（见 §5.16）。
+- 2026-10-29（P2 五界面验收）：`p2_5ui_accept.mjs` 在真工程副本上对 Button/ComboBox/WindowFrame/MainView/StartScene 做全流程改造；validate 0 error、5 文件 diff ≤2 行级；官方编辑器重开 5/5 stable、像素 5/5 过 0.5%（0.000/0.000/0.000/0.014/0.059%）。**P2 原口径完成**（§5.17、docs/p2.md）。

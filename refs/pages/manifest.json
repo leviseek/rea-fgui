@@ -90,15 +90,15 @@
   ],
   "fingerprint": {
     "git": {
-      "rev": "be7a8d0787df05f81f242b05758af4db9d0c2017",
+      "rev": "6a95cd4f07d2318b870040a44f08de3fa4c999af",
       "dirty": true,
-      "subject": "feat: 进入子组件（双击/面包屑/跨包写入）"
+      "subject": "feat: 新增图片/组件元素（资源选择器）"
     },
     "dist": {
-      "hash": "dc393212b88fbb85",
+      "hash": "decd49865e48f69b",
       "files": 30,
-      "bytes": 1067487,
-      "builtAt": "2026-10-28T17:03:16.357Z"
+      "bytes": 1067488,
+      "builtAt": "2026-10-28T17:12:52.593Z"
     },
     "http": {
       "hash": "d6a1e2aedcaffe2e",

@@ -1,0 +1,242 @@
+{
+  "generatedAt": "2026-10-28T17:34:11.860Z",
+  "project": "C:\\Temp\\rea-p2-5ui",
+  "alphaModel": "premult",
+  "selectMode": "fixed",
+  "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\p2-accept5.txt",
+  "fingerprint": {
+    "git": {
+      "rev": "6a95cd4f07d2318b870040a44f08de3fa4c999af",
+      "dirty": true,
+      "subject": "feat: 新增图片/组件元素（资源选择器）"
+    },
+    "dist": {
+      "hash": "decd49865e48f69b",
+      "files": 30,
+      "bytes": 1067488,
+      "builtAt": "2026-10-28T17:12:52.593Z"
+    },
+    "http": {
+      "hash": "d6a1e2aedcaffe2e",
+      "bytes": 2558464
+    }
+  },
+  "guideOk": true,
+  "total": 5,
+  "pass05": 5,
+  "pass1": 5,
+  "absPx": 0,
+  "pass05Abs": 5,
+  "pass1Abs": 5,
+  "passRate05Abs": 1,
+  "passRate1Abs": 1,
+  "passRate05": 1,
+  "passRate1": 1,
+  "byLabel": {
+    "9grid": 2,
+    "controller": 2,
+    "unsupported": 1
+  },
+  "rows": [
+    {
+      "key": "Basic/Button.xml",
+      "slug": "Basic__Button",
+      "ref": true,
+      "ours": true,
+      "ratio": 0,
+      "diffPixels": 0,
+      "maxDelta": 10,
+      "bbox": null,
+      "unsupported": 0,
+      "label": "9grid",
+      "pass05": true,
+      "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
+      "features": {
+        "images": 2,
+        "texts": 1,
+        "graphs": 0,
+        "components": 0,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 2,
+        "nineGridImages": 2,
+        "depth": 1,
+        "displayChildren": 10,
+        "extention": "Button",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "buckets": [
+        "fixed"
+      ]
+    },
+    {
+      "key": "Basic/ComboBox.xml",
+      "slug": "Basic__ComboBox",
+      "ref": true,
+      "ours": true,
+      "ratio": 0,
+      "diffPixels": 0,
+      "maxDelta": 2,
+      "bbox": null,
+      "unsupported": 0,
+      "label": "controller",
+      "pass05": true,
+      "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
+      "features": {
+        "images": 1,
+        "texts": 1,
+        "graphs": 3,
+        "components": 1,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 2,
+        "nineGridImages": 0,
+        "depth": 2,
+        "displayChildren": 17,
+        "extention": "ComboBox",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "buckets": [
+        "fixed"
+      ]
+    },
+    {
+      "key": "Basic/WindowFrame.xml",
+      "slug": "Basic__WindowFrame",
+      "ref": true,
+      "ours": true,
+      "ratio": 0,
+      "diffPixels": 0,
+      "maxDelta": 9,
+      "bbox": null,
+      "unsupported": 0,
+      "label": "9grid",
+      "pass05": true,
+      "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
+      "features": {
+        "images": 1,
+        "texts": 1,
+        "graphs": 2,
+        "components": 0,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 0,
+        "nineGridImages": 1,
+        "depth": 1,
+        "displayChildren": 9,
+        "extention": "Label",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "buckets": [
+        "fixed"
+      ]
+    },
+    {
+      "key": "Builder/MainView.xml",
+      "slug": "Builder__MainView",
+      "ref": true,
+      "ours": true,
+      "ratio": 0.00013958333333333333,
+      "diffPixels": 134,
+      "maxDelta": 246,
+      "bbox": [
+        506,
+        14,
+        617,
+        42
+      ],
+      "unsupported": 0,
+      "label": "controller",
+      "pass05": true,
+      "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
+      "features": {
+        "images": 0,
+        "texts": 0,
+        "graphs": 1,
+        "components": 6,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 4,
+        "controllers": 2,
+        "nineGridImages": 0,
+        "depth": 2,
+        "displayChildren": 22,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "buckets": [
+        "fixed"
+      ]
+    },
+    {
+      "key": "Builder/StartScene.xml",
+      "slug": "Builder__StartScene",
+      "ref": true,
+      "ours": true,
+      "ratio": 0.0005916666666666667,
+      "diffPixels": 568,
+      "maxDelta": 164,
+      "bbox": [
+        26,
+        20,
+        384,
+        341
+      ],
+      "unsupported": 0,
+      "label": "unsupported",
+      "pass05": true,
+      "pass1": true,
+      "pass05Abs": true,
+      "pass1Abs": true,
+      "features": {
+        "images": 1,
+        "texts": 2,
+        "graphs": 1,
+        "components": 0,
+        "lists": 1,
+        "loaders": 0,
+        "richtexts": 4,
+        "movieclips": 0,
+        "items": 4,
+        "controllers": 0,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 16,
+        "extention": "",
+        "exported": false,
+        "pureImage": false,
+        "pureText": false
+      },
+      "buckets": [
+        "fixed"
+      ]
+    }
+  ]
+}

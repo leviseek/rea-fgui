@@ -1,0 +1,332 @@
+{
+  "generatedAt": "2026-10-28T17:16:43.091Z",
+  "project": "C:\\Temp\\rea-p2-5ui",
+  "seed": "2026-10-24",
+  "perBucket": 4,
+  "selectMode": "fixed",
+  "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\p2-accept5.txt",
+  "fingerprint": {
+    "git": {
+      "rev": "6a95cd4f07d2318b870040a44f08de3fa4c999af",
+      "dirty": true,
+      "subject": "feat: 新增图片/组件元素（资源选择器）"
+    },
+    "dist": {
+      "hash": "decd49865e48f69b",
+      "files": 30,
+      "bytes": 1067488,
+      "builtAt": "2026-10-28T17:12:52.593Z"
+    },
+    "http": {
+      "hash": "d6a1e2aedcaffe2e",
+      "bytes": 2558464
+    }
+  },
+  "bucketReport": [
+    {
+      "id": "pure-image",
+      "label": "纯图",
+      "candidates": 9,
+      "picked": 4,
+      "keys": [
+        "Basic/TabCloseButton.xml",
+        "Builder/TweenLine.xml",
+        "Basic/WindowCloseButton.xml",
+        "Basic/ProgressBar.xml"
+      ],
+      "enough": true
+    },
+    {
+      "id": "pure-text",
+      "label": "纯文本",
+      "candidates": 16,
+      "picked": 4,
+      "keys": [
+        "Basic/ListItemInput.xml",
+        "Basic/ListItemInputCenter.xml",
+        "Builder/CurveGraph.xml",
+        "Basic/TextButton.xml"
+      ],
+      "enough": true
+    },
+    {
+      "id": "nine-grid",
+      "label": "九宫格",
+      "candidates": 37,
+      "picked": 4,
+      "keys": [
+        "Basic/EditableTreeItem.xml",
+        "Basic/TreeItem.xml",
+        "Basic/PopupMenu_check.xml",
+        "Basic/ColorPickerPopup.xml"
+      ],
+      "enough": true
+    },
+    {
+      "id": "list",
+      "label": "含 list",
+      "candidates": 52,
+      "picked": 4,
+      "keys": [
+        "Builder/PublishPackageSettings.xml",
+        "Builder/ControllerEditDialog.xml",
+        "Builder/PreferencesDialog.xml",
+        "Builder/TimelineView.xml"
+      ],
+      "enough": true
+    },
+    {
+      "id": "loader",
+      "label": "含 loader",
+      "candidates": 38,
+      "picked": 4,
+      "keys": [
+        "Builder/BasicPropsInTransPanel.xml",
+        "Builder/HierarchyView_item.xml",
+        "Builder/RelationPropsItem.xml",
+        "Basic/FileTabButton.xml"
+      ],
+      "enough": true
+    },
+    {
+      "id": "richtext",
+      "label": "含 richtext",
+      "candidates": 5,
+      "picked": 4,
+      "keys": [
+        "Builder/StartScene.xml",
+        "Builder/Hotkey_item.xml",
+        "Builder/ConsoleView_item.xml",
+        "Builder/AboutDialog.xml"
+      ],
+      "enough": true
+    },
+    {
+      "id": "controller",
+      "label": "controllers>1",
+      "candidates": 48,
+      "picked": 4,
+      "keys": [
+        "Builder/FrameValuePropsPanel.xml",
+        "Builder/ImageEditDialog.xml",
+        "Builder/PublishGlobalSettings.xml",
+        "Builder/CreateScrollBarDialog.xml"
+      ],
+      "enough": true
+    },
+    {
+      "id": "nested",
+      "label": "嵌套深度>=3",
+      "candidates": 13,
+      "picked": 4,
+      "keys": [
+        "Builder/RelationTypePopup.xml",
+        "Basic/ColorPickerDialog.xml",
+        "Builder/PublishDialog.xml",
+        "Builder/ButtonPropsPanel2.xml"
+      ],
+      "enough": true
+    }
+  ],
+  "selected": [
+    {
+      "key": "Basic/Button.xml",
+      "pkg": "Basic",
+      "name": "Button.xml",
+      "file": "assets/Basic/Button/Button.xml",
+      "size": [
+        85,
+        25
+      ],
+      "buckets": [
+        "fixed"
+      ],
+      "features": {
+        "images": 2,
+        "texts": 1,
+        "graphs": 0,
+        "components": 0,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 2,
+        "nineGridImages": 2,
+        "depth": 1,
+        "displayChildren": 10,
+        "extention": "Button",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Basic__Button.png",
+      "ours": "ours/Basic__Button.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/ComboBox.xml",
+      "pkg": "Basic",
+      "name": "ComboBox.xml",
+      "file": "assets/Basic/ComboBox/ComboBox.xml",
+      "size": [
+        100,
+        20
+      ],
+      "buckets": [
+        "fixed"
+      ],
+      "features": {
+        "images": 1,
+        "texts": 1,
+        "graphs": 3,
+        "components": 1,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 2,
+        "nineGridImages": 0,
+        "depth": 2,
+        "displayChildren": 17,
+        "extention": "ComboBox",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Basic__ComboBox.png",
+      "ours": "ours/Basic__ComboBox.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Basic/WindowFrame.xml",
+      "pkg": "Basic",
+      "name": "WindowFrame.xml",
+      "file": "assets/Basic/Window/WindowFrame.xml",
+      "size": [
+        353,
+        142
+      ],
+      "buckets": [
+        "fixed"
+      ],
+      "features": {
+        "images": 1,
+        "texts": 1,
+        "graphs": 2,
+        "components": 0,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 0,
+        "controllers": 0,
+        "nineGridImages": 1,
+        "depth": 1,
+        "displayChildren": 9,
+        "extention": "Label",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Basic__WindowFrame.png",
+      "ours": "ours/Basic__WindowFrame.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/MainView.xml",
+      "pkg": "Builder",
+      "name": "MainView.xml",
+      "file": "assets/Builder/MainView.xml",
+      "size": [
+        1200,
+        800
+      ],
+      "buckets": [
+        "fixed"
+      ],
+      "features": {
+        "images": 0,
+        "texts": 0,
+        "graphs": 1,
+        "components": 6,
+        "lists": 0,
+        "loaders": 0,
+        "richtexts": 0,
+        "movieclips": 0,
+        "items": 4,
+        "controllers": 2,
+        "nineGridImages": 0,
+        "depth": 2,
+        "displayChildren": 22,
+        "extention": "",
+        "exported": true,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__MainView.png",
+      "ours": "ours/Builder__MainView.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    },
+    {
+      "key": "Builder/StartScene.xml",
+      "pkg": "Builder",
+      "name": "StartScene.xml",
+      "file": "assets/Builder/StartScene.xml",
+      "size": [
+        1200,
+        800
+      ],
+      "buckets": [
+        "fixed"
+      ],
+      "features": {
+        "images": 1,
+        "texts": 2,
+        "graphs": 1,
+        "components": 0,
+        "lists": 1,
+        "loaders": 0,
+        "richtexts": 4,
+        "movieclips": 0,
+        "items": 4,
+        "controllers": 0,
+        "nineGridImages": 0,
+        "depth": 1,
+        "displayChildren": 16,
+        "extention": "",
+        "exported": false,
+        "pureImage": false,
+        "pureText": false
+      },
+      "ref": "ref/Builder__StartScene.png",
+      "ours": "ours/Builder__StartScene.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
+    }
+  ],
+  "totals": {
+    "scanned": 291,
+    "selected": 5
+  }
+}

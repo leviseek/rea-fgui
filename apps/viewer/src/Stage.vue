@@ -3734,7 +3734,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => observer?.disconnect())
 watch(() => [props.comp, props.project, props.pkg, JSON.stringify(props.pages ?? {})], render)
-watch(() => props.selectedId, () => drawOverlay())
+watch(() => props.selectedIds, () => drawOverlay())
 </script>
 
 <template>

@@ -1,20 +1,20 @@
 {
-  "generatedAt": "2026-10-28T12:55:11.980Z",
+  "generatedAt": "2026-10-28T13:20:06.382Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\30.txt",
   "fingerprint": {
     "git": {
-      "rev": "1646a22bba29718d7caa3cf82f3e70bc64ec5e5e",
+      "rev": "064263311b7b8304f75f9f824b18c8c245cb8f0b",
       "dirty": false,
-      "subject": "feat: 增加分页语义 oracle"
+      "subject": "feat: 画布选中与拖拽接入命令栈"
     },
     "dist": {
-      "hash": "0f0cac20adc92405",
+      "hash": "ebd05e72dccf5d4e",
       "files": 30,
-      "bytes": 1045115,
-      "builtAt": "2026-10-28T12:41:50.931Z"
+      "bytes": 1049140,
+      "builtAt": "2026-10-28T13:14:18.681Z"
     },
     "http": {
       "hash": "b2098035613ebb72",

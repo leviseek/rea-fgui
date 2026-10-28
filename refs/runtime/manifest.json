@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-10-28T18:08:49.499Z",
+  "generatedAt": "2026-10-28T18:18:44.511Z",
   "project": "C:\\Temp\\rea-oracle2",
   "oracle": "testview-runtime",
   "selected": [
@@ -16,7 +16,8 @@
       "capture": {
         "ok": true,
         "exit": 0,
-        "tail": "=== runtime oracle loaded ===\n=== target Basic/Button.xml\nitem=Button url=ui://nk9ejx23xualm\nStart ok=true err=nil\nobj=FairyGUI.GComponent: -342000600 size=85.0x25.0 content=85.0x25.0\nSNAP Basic__Button 85x25 expected=1375,713 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done"
+        "tail": "=== runtime oracle loaded ===\n=== target Basic/Button.xml\nitem=Button url=ui://nk9ejx23xualm\nStart ok=true err=nil\nobj=FairyGUI.GComponent: -1637131224 size=85.0x25.0 content=85.0x25.0\nSNAP Basic__Button 85x25 expected=1375,713 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
+        "attempts": 1
       },
       "ref": "ref/Basic__Button.png",
       "ours": "ours/Basic__Button.png",
@@ -56,7 +57,8 @@
       "capture": {
         "ok": true,
         "exit": 0,
-        "tail": "=== runtime oracle loaded ===\n=== target Basic/ComboBox.xml\nitem=ComboBox url=ui://nk9ejx23gcza18\nStart ok=true err=nil\nobj=FairyGUI.GComponent: 1076803624 size=100.0x20.0 content=100.0x20.0\nSNAP Basic__ComboBox 100x20 expected=1368,716 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done"
+        "tail": "=== runtime oracle loaded ===\n=== target Basic/ComboBox.xml\nitem=ComboBox url=ui://nk9ejx23gcza18\nStart ok=true err=nil\nobj=FairyGUI.GComponent: -2042470360 size=100.0x20.0 content=100.0x20.0\nSNAP Basic__ComboBox 100x20 expected=1368,716 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
+        "attempts": 1
       },
       "ref": "ref/Basic__ComboBox.png",
       "ours": "ours/Basic__ComboBox.png",
@@ -91,7 +93,8 @@
       "capture": {
         "ok": true,
         "exit": 0,
-        "tail": "=== runtime oracle loaded ===\n=== target Basic/WindowFrame.xml\nitem=WindowFrame url=ui://nk9ejx23gcza1l\nStart ok=true err=nil\nobj=FairyGUI.GComponent: 2144239656 size=353.0x142.0 content=353.0x142.0\nSNAP Basic__WindowFrame 353x142 expected=1241,655 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done"
+        "tail": "=== runtime oracle loaded ===\n=== target Basic/WindowFrame.xml\nitem=WindowFrame url=ui://nk9ejx23gcza1l\nStart ok=true err=nil\nobj=FairyGUI.GComponent: 2037305896 size=353.0x142.0 content=353.0x142.0\nSNAP Basic__WindowFrame 353x142 expected=1241,655 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
+        "attempts": 1
       },
       "ref": "ref/Basic__WindowFrame.png",
       "ours": "ours/Basic__WindowFrame.png",
@@ -131,7 +134,8 @@
       "capture": {
         "ok": true,
         "exit": 0,
-        "tail": "=== runtime oracle loaded ===\n=== target Basic/ProgressBar.xml\nitem=ProgressBar url=ui://nk9ejx23gcza1p\nStart ok=true err=nil\nobj=FairyGUI.GComponent: -1586781656 size=145.0x14.0 content=145.0x14.0\nSNAP Basic__ProgressBar 145x14 expected=1345,719 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done"
+        "tail": "=== runtime oracle loaded ===\n=== target Basic/ProgressBar.xml\nitem=ProgressBar url=ui://nk9ejx23gcza1p\nStart ok=true err=nil\nobj=FairyGUI.GComponent: 2036725800 size=145.0x14.0 content=145.0x14.0\nSNAP Basic__ProgressBar 145x14 expected=1345,719 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
+        "attempts": 1
       },
       "ref": "ref/Basic__ProgressBar.png",
       "ours": "ours/Basic__ProgressBar.png",
@@ -146,17 +150,12 @@
         1345,
         719
       ],
-      "diffPixels": 864,
-      "ratio": 0.42561576354679803,
-      "maxDelta": 149,
-      "bbox": [
-        71,
-        1,
-        142,
-        12
-      ],
-      "pass05": false,
-      "pass1": false
+      "diffPixels": 0,
+      "ratio": 0.0,
+      "maxDelta": 2,
+      "bbox": null,
+      "pass05": true,
+      "pass1": true
     },
     {
       "key": "Builder/MainView.xml",
@@ -171,7 +170,8 @@
       "capture": {
         "ok": true,
         "exit": 0,
-        "tail": "=== runtime oracle loaded ===\n=== target Builder/MainView.xml\nitem=MainView url=ui://2pshu6oiau3n0\nStart ok=true err=nil\nobj=FairyGUI.GComponent: -1577869272 size=1200.0x800.0 content=1200.0x800.0\nSNAP Builder__MainView 1200x800 expected=818,326 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done"
+        "tail": "=== runtime oracle loaded ===\n=== target Builder/MainView.xml\nitem=MainView url=ui://2pshu6oiau3n0\nStart ok=true err=nil\nobj=FairyGUI.GComponent: -1662918616 size=1200.0x800.0 content=1200.0x800.0\nSNAP Builder__MainView 1200x800 expected=818,326 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
+        "attempts": 1
       },
       "ref": "ref/Builder__MainView.png",
       "ours": "ours/Builder__MainView.png",
@@ -211,7 +211,8 @@
       "capture": {
         "ok": true,
         "exit": 0,
-        "tail": "=== runtime oracle loaded ===\n=== target Builder/StartScene.xml\nitem=StartScene url=ui://2pshu6oiet857iufd\nStart ok=true err=nil\nobj=FairyGUI.GComponent: 1568726568 size=1200.0x800.0 content=1200.0x800.0\nSNAP Builder__StartScene 1200x800 expected=818,326 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done"
+        "tail": "=== runtime oracle loaded ===\n=== target Builder/StartScene.xml\nitem=StartScene url=ui://2pshu6oiet857iufd\nStart ok=true err=nil\nobj=FairyGUI.GComponent: -1367987160 size=1200.0x800.0 content=1200.0x800.0\nSNAP Builder__StartScene 1200x800 expected=818,326 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
+        "attempts": 1
       },
       "ref": "ref/Builder__StartScene.png",
       "ours": "ours/Builder__StartScene.png",

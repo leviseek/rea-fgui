@@ -69,7 +69,14 @@ window.__reaHitTestCss(r.left + r.width / 2, r.top + r.height / 2)
   元素的命令层；
 - 一层只进一层；进入后面包屑/`Esc`/`path=` URL 负责回退与复现（见 `docs/p2.md`）。
 
-## 5. 限制（P2 用之前要知道）
+## 5. 运行时模式（`?runtime=1`，干净 oracle 用）
+
+设计视图/291 抓图**不带**这个参数。它只给「运行时与设计视图不同」的语义开小口，目前是
+裸 `<ProgressBar/>` 的 GProgressBar 默认 `value=50/max=100`（官方设计视图画满格、运行时画半格）。
+带 `value`/`max` 的实例仍按实例值；Slider 不受影响。单独验收见
+`scripts/p3_progress_runtime_smoke.mjs` 与 [p3-clean-oracle.md](p3-clean-oracle.md) §3.1。
+
+## 6. 限制（P2 用之前要知道）
 
 - **AABB**：旋转元素记录的是四角映射后的包围盒，不是旋转后的精确多边形；
 - **裁剪**：滚动容器的 `clip` 不参与命中，滚出可视区的子元素仍可能命中；

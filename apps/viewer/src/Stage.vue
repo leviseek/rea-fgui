@@ -1476,6 +1476,9 @@ function autoHeightFromGear(child: Comp, overrides?: Map<string, string>): numbe
 // 平面抓图（?flat=1）下不能画调试占位框：官方参考图里没有这些东西，
 // 占位框会被 imgdiff 当成真实差异。unsupported 计数留给 sweep 归因。
 let flatMode = false
+// 运行时模式（?runtime=1，干净 oracle 用）：只给运行时语义与设计视图不同的地方开小口，
+// 设计视图抓图不带这个参数，291 基线不受影响。
+let runtimeMode = false
 let unsupportedCount = 0
 // 官方编辑器设计视图统一把控制器显示在「首页」（pages 列表的第一个），
 // XML 的 selected 只影响运行时；?flat=1 抓参考图时按设计态渲染。
@@ -1697,9 +1700,16 @@ async function prepareChild(
   // value/max 收窄（TimelineView 的 `<Slider max="20"/>` 是真按 0 收到左边）。
   const sliderActive =
     progExt === 'Slider' && (ext?.attrs.value !== undefined || ext?.attrs.max !== undefined)
-  if (sliderActive || (progExt === 'ProgressBar' && ext?.attrs.value !== undefined)) {
+  // 运行时模式下裸 `<ProgressBar/>` 走 GProgressBar 的运行时默认值（value=50 / max=100），
+  // 画半格；设计视图官方画满格，所以只在 runtime 模式收窄，避免改坏 291 设计基线。
+  const runtimeBareProgress =
+    runtimeMode && progExt === 'ProgressBar' && ext?.attrs.value === undefined
+  if (
+    sliderActive ||
+    (progExt === 'ProgressBar' && (ext?.attrs.value !== undefined || runtimeBareProgress))
+  ) {
     const maxV = Number(ext?.attrs.max ?? 100)
-    const valueV = Number(ext?.attrs.value ?? 0)
+    const valueV = Number(ext?.attrs.value ?? (runtimeBareProgress ? 50 : 0))
     const ratio = maxV > 0 ? Math.min(1, Math.max(0, valueV / maxV)) : 0
     // ProgressBar 在组件被拉伸时也要按比例放大满格宽度：官方 FGUI 的
     // _barMaxWidth 会随组件尺寸缩放（DownloadDialog 实例 316 宽 / 组件声明 145 宽，
@@ -3672,6 +3682,7 @@ async function renderOnce() {
   ctx.scale(z, z)
   flatMode = flat
   designMode = flat
+  runtimeMode = qs.get('runtime') === '1'
   unsupportedCount = 0
   resetAtlasStats()
   await ensureAtlas()

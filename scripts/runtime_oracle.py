@@ -136,6 +136,7 @@ def capture_ours(base: str, project: Path, key: str, bg: tuple[int, int, int], o
             "component": comp,
             "flat": "1",
             "scale": "1",
+            "runtime": "1",
             "bg": "%02x%02x%02x" % bg,
         }
     )
@@ -311,8 +312,14 @@ def main() -> int:
             }
 
             if not args.skip_editor:
-                ok, code, tail = capture_runtime(project, editor, key)
-                entry["capture"] = {"ok": ok, "exit": code, "tail": tail}
+                ok, code, tail = False, -1, ""
+                for attempt in range(3):
+                    ok, code, tail = capture_runtime(project, editor, key)
+                    if ok:
+                        break
+                    print(f"  retry editor capture ({attempt + 1}/3) exit={code}")
+                    time.sleep(1.2)
+                entry["capture"] = {"ok": ok, "exit": code, "tail": tail, "attempts": attempt + 1}
                 if not ok:
                     raise RuntimeError(f"编辑器抓图失败 exit={code}：{tail[-400:]}")
                 if code not in (0, 139):

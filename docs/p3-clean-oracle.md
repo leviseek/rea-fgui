@@ -21,7 +21,8 @@
    `RenderTexture` 渲染 + `ReadPixels` 保存整张画面；
 4. `scripts/runtime_oracle.py`：
    - 按组件 `root_attrs.bgColorEnabled` 选背景：有根底色用 `bgColor`（运行时真的画），
-     否则 `202020`；同时用 `capture_stage` 抓查看器 `flat=1&scale=1&bg=<背景>`；
+     否则 `202020`；同时用 `capture_stage` 抓查看器 `flat=1&scale=1&runtime=1&bg=<背景>`
+     （`runtime=1` 见 §3.1；设计视图/291 抓图不带）；
    - 运行时 full 的 alpha bbox 正好等于设计尺寸时以 bbox 为准；否则从相机中心/设计尺寸
      反推位置，在 ±6px 内搜索与查看器图差异最小的裁剪；
    - 运行时裁剪按**预乘 alpha** 合成到背景（`rgb + bg×(1−a)`），与查看器图逐像素比较
@@ -43,18 +44,31 @@
 | Builder/StartScene.xml | **0.455%** | 4372 | PASS；列表/文本/richtext 区域 |
 | Basic/WindowFrame.xml | **1.265%** | 634 | FAIL@0.5%；9grid 边框/标题栏 1px |
 | Basic/Button.xml | **3.059%** | 65 | FAIL@0.5%；「确定」两字运行时 AA（maxΔ=16） |
-| Basic/ProgressBar.xml | **42.562%** | 864 | FAIL@0.5%；**运行时进度条 50% vs 设计视图满格** |
+| Basic/ProgressBar.xml | **0.000%** | 0 | PASS；运行时 `value=50/max=100`（`?runtime=1`，§3.1） |
 
-合计 **3/6 过 0.5%、3/6 过 1.0%**。这不是回归——三条 FAIL 正是设计视图尺子看不见的
+合计 **4/6 过 0.5%、4/6 过 1.0%**。两条 FAIL 是设计视图尺子看不见的
 **运行时 vs 设计态**差异：
 
-1. **ProgressBar（语义差）**：运行时按 `value/max` 画到约 50%，设计视图画满格；
-   查看器跟设计视图，所以整条 bar 右半段是 diff。若以后要对齐运行时，先给查看器的
-   ProgressBar 接 `value/max`。
-2. **Button（文字 AA 差）**：设计视图的字模来自 `glyph_bake`（`alpha=coverage²` 取 sqrt），
+1. **Button（文字 AA 差）**：设计视图的字模来自 `glyph_bake`（`alpha=coverage²` 取 sqrt），
    运行时的动态字体走真实字体栅格；两字区域 maxΔ=16、65px 超 tolerance。图形/9grid 区域一致。
-3. **WindowFrame（9grid 光栅差）**：运行时 GPU 9grid 与设计视图的软件 RoundedRectMesh
+2. **WindowFrame（9grid 光栅差）**：运行时 GPU 9grid 与设计视图的软件 RoundedRectMesh
    在边框/标题栏差 1px；老设计基线把两边都对齐到软件光栅，所以是 0.000%。
+
+### 3.1 ProgressBar：运行时 `value/max` 已接（2026-10-29）
+
+`Basic/ProgressBar.xml` 的根是裸 `<ProgressBar/>`：官方**设计视图画满格**，官方**运行时**
+GProgressBar 默认 `value=50/max=100`、画半格。查看器原来只有实例显式写 `value` 才收窄，
+所以设计视图 0.000%、运行时 42.562%。
+
+现在由 `?runtime=1`（Stage 的运行时模式）只给这一处开口：
+
+- 设计视图（无参数）：保持官方满格 → 291 设计基线 0.000%（`refs/sweep291` 重抓后逐张一致）；
+- 运行时模式（`?runtime=1`）：裸 ProgressBar 且无 `value` 时按 50/100 收窄；
+  有 `value`/`max` 时仍按实例值；Slider 不动。
+- 单独验收 `node scripts/p3_progress_runtime_smoke.mjs`：
+  `design 0px`（vs `refs/sweep291/ref`）、`runtime 0px`（vs `refs/runtime/ref`）、
+  `mode delta 864px / 42.562%`（证明参数真的走到渲染）。
+- 干净 oracle 重跑：ProgressBar **42.562% → 0.000%**（6 组件 4/6 过 0.5%）。
 
 `ComboBox/MainView/StartScene` 说明运行时路径本身是通的；`StartScene` 的 0.455% 仍在
 0.5% 内，MainView 甚至比设计基线（0.051%）更低。

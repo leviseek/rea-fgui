@@ -1,20 +1,20 @@
 {
-  "generatedAt": "2026-10-28T17:30:37.793Z",
+  "generatedAt": "2026-10-28T18:25:07.828Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\218.txt",
   "fingerprint": {
     "git": {
-      "rev": "6a95cd4f07d2318b870040a44f08de3fa4c999af",
+      "rev": "d1b1954fae47f0a732a193916fb248e437266ae4",
       "dirty": true,
-      "subject": "feat: 新增图片/组件元素（资源选择器）"
+      "subject": "test: 干净 oracle（TestView/运行时对象）"
     },
     "dist": {
-      "hash": "decd49865e48f69b",
+      "hash": "6e0af000b2cd2d0f",
       "files": 30,
-      "bytes": 1067488,
-      "builtAt": "2026-10-28T17:12:52.593Z"
+      "bytes": 1067583,
+      "builtAt": "2026-10-28T18:13:16.230Z"
     },
     "http": {
       "hash": "d6a1e2aedcaffe2e",

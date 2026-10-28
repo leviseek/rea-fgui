@@ -1,20 +1,20 @@
 {
-  "generatedAt": "2026-10-28T14:40:16.594Z",
+  "generatedAt": "2026-10-28T15:24:19.520Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\140.txt",
   "fingerprint": {
     "git": {
-      "rev": "5fcc44373b72ffba6390a388b027a19911f4b92b",
+      "rev": "02cbd0d70456abaf92a5228d5f18d6b6a47e4192",
       "dirty": false,
-      "subject": "feat: 画布多选与框选"
+      "subject": "feat: 画布 8 向 resize"
     },
     "dist": {
-      "hash": "e7c480a0de4d110e",
+      "hash": "18ac409ac15e05a6",
       "files": 30,
-      "bytes": 1052094,
-      "builtAt": "2026-10-28T14:36:12.889Z"
+      "bytes": 1055178,
+      "builtAt": "2026-10-28T15:18:30.239Z"
     },
     "http": {
       "hash": "b2098035613ebb72",

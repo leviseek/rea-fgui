@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-10-28T12:49:29.698Z",
+  "generatedAt": "2026-10-28T13:02:54.068Z",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\gear-pages.txt",
   "total": 8,
   "failed": 0,
@@ -55,9 +55,9 @@
   ],
   "fingerprint": {
     "git": {
-      "rev": "be4e119ae9f518c5b8724fe4a182284b623254bb",
-      "dirty": true,
-      "subject": "test: 九套结果按场景快照构建重算"
+      "rev": "2a0c36f9c0edf66ba3413fbce9d864a340c6483a",
+      "dirty": false,
+      "subject": "test: 九套结果按场景色字段构建重算"
     },
     "dist": {
       "hash": "0f0cac20adc92405",

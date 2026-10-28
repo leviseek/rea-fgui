@@ -123,6 +123,7 @@ impl From<StructOpArg> for StructOp {
             attrs: a.attrs,
             new_id: a.new_id,
             raw: None,
+            collapse_if_empty: None,
         }
     }
 }

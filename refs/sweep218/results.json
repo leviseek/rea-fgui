@@ -1,20 +1,20 @@
 {
-  "generatedAt": "2026-10-27T17:56:16.566Z",
+  "generatedAt": "2026-10-28T12:59:26.072Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\218.txt",
   "fingerprint": {
     "git": {
-      "rev": "0c5fb176d84c48ac0c171052ddcfd6763e7a333b",
+      "rev": "1646a22bba29718d7caa3cf82f3e70bc64ec5e5e",
       "dirty": false,
-      "subject": "feat: 场景快照与根级 relation 下发"
+      "subject": "feat: 增加分页语义 oracle"
     },
     "dist": {
-      "hash": "27fa61412c368fa1",
+      "hash": "0f0cac20adc92405",
       "files": 30,
-      "bytes": 1045035,
-      "builtAt": "2026-10-27T17:50:05.951Z"
+      "bytes": 1045115,
+      "builtAt": "2026-10-28T12:41:50.931Z"
     },
     "http": {
       "hash": "b2098035613ebb72",

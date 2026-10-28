@@ -32,7 +32,7 @@ refs/official/     官方渲染黄金截图（含 Probe__S* 文字度量夹具�
 | --- | --- | --- |
 | P0 | 590 个真实 XML 解析→写回**字节一致**；官方 HelloWorld Lua 插件零改动跑通 | `docs/p0-report.md` |
 | P1 | MCP 8 工具，读/改/批量/校验/结构编辑；事务回滚；0.3s 全流程 | `docs/p1-report.md` |
-| P2 | **（2026-10-27 标记修正）原口径未完成**：已验收的是前置切片——Vue 只读视图 + 画布 + 单属性写入（CDP 实测写盘）；拖拽/吸附/命令栈与「5 界面全流程改造」未做，人用编辑面由 MCP 代偿，不阻塞 P3；维持搁置，有真实阻塞再逐步开（详见 p2-report §6.1） | `docs/p2-report.md` §6.1 |
+| P2 | **原口径（5 界面全流程 + 资源型元素新增）仍未完成**；人用编辑面已按切片重启并落地：画布选中/框选、拖拽+吸附、resize、结构编辑、新增文本/图形、进入子组件、撤销/重做栈（§5.8–§5.15）。不阻塞 P3 | `docs/p2.md` |
 | P3 | 发布包对照 **0 错误**（454 切片全部在界内）；官方 glyph atlas 默认接入 + 抓图 alpha 语义校正后 6 基准组件全部 **0.000%**；七套结构抽样 **30 → 30/30、61 → 61/61、93 → 93/93、103 → 103/103、150 → 150/150**（五套两档 100%）、**200 → 200/200（100%）两档**、**218 全集 → 217/218（99.541%）@0.5%、218/218（100%）@1%**、**291 全工程集 → 291/291（100.000%）@0.5% 与 @1%**（修正口径 `premult`；251 个 0.000%；带 ≤4px 预算同为 291/291，[p3-sweep-report.md](docs/p3-sweep-report.md)） | `docs/p3-baseline-report.md` |
 
 当前像素水位（基线工程已重置，两侧同源；空 graph + 设计态描边 Shape + 隐藏对象清理、抓图 straight-alpha 语义校正后）：
@@ -328,7 +328,7 @@ node scripts/gate.mjs --full     # 再加 cargo test 与 Basic/Builder 发布字
   属性面板「保存」也改走 `/api/commands`，属性编辑同样可撤销。
 - **像素基准不受影响**：overlay 是第二个 canvas，`?flat=1` 不画；Basic/Button 抓图 0 diff。
 - 验收：`node scripts/p2_smoke.mjs --project C:/Temp/rea-p2`（CDP 合成 PointerEvent，无 OS 输入合成）。
-- 仍差：吸附/对齐、多选/框选、resize、嵌套拖拽、结构编辑 UI、5 界面全流程验收。
+- 仍差：5 界面全流程验收（吸附/多选/resize/结构编辑/进入子组件见 §5.10–§5.15）。
 
 ### 5.9 抓图稳定性门与分页选中态（2026-10-28）
 
@@ -373,7 +373,7 @@ node scripts/gate.mjs --full     # 再加 cargo test 与 Basic/Builder 发布字
   一次操作一条撤销。上移/下移按选中块整体挪一格（相邻选中不拆散）。
 - 删除带 `<item>` 子节点的 list 撤销后**逐字节还原**（`restore` 用元素原文）；
   克隆后自动选中新元素；删除后清空选中。
-- 只对根级元素开放；嵌套元素后续用「双击进入子组件」而不是内联改。
+- 只对根级元素开放；嵌套元素双击进入子组件后按「当前文档的根级元素」编辑（§5.15）。
 - 验收：`scripts/p2_struct_smoke.mjs`（克隆/删除 list/多选删除/上移，每步撤销字节一致）。
 
 ### 5.14 P2 新增元素 + 自闭合 displayList 修复（2026-10-28）
@@ -385,6 +385,26 @@ node scripts/gate.mjs --full     # 再加 cargo test 与 Basic/Builder 发布字
   已修：插入时强制展开；add/clone 的逆操作带 `collapse_if_empty`，撤销时若父节点变空且原本
   自闭合，则清空子节点并恢复 `<displayList/>`，保证逐字节还原。新增 `tests/struct_empty.rs` 两条回归。
 - 验收：`scripts/p2_add_smoke.mjs`（文本/图形/连续两次新增，撤销均逐字节还原）。
+
+### 5.15 P2 进入子组件（2026-10-29）
+
+- **交互**：双击画布上的组件实例进入子组件（点在实例内部任意元素上都算，包括没有
+  `size` 的 Toolbar 这类实例）；元素列表的根级 `component` 行双击同效；属性面板上方的
+  「进入子组件」按钮同效。面包屑 `根包/根组件 › 子包/子组件` 逐层可点，`Esc` 返回上级，
+  每层页状态与选中随面包屑保存/恢复。
+- **定位**：场景快照按绘制顺序排，实例子树紧跟在实例后面；双击/单击嵌套内容时从命中
+  位置往回找最近的 `depth 0` 元素（`rootOwnerAt`），不依赖实例矩形（实例 `size` 可能缺省）。
+  单击嵌套内容现在会选中宿主实例（此前会清空选中）；拖拽/双击都作用在实例上。
+- **解析**：`src` 资源 id 优先，`fileName` 仅在 id 缺失/查不到时兜底（官方编辑器旧缓存）；
+  `pkg` 是包 id，经 `/api/info` 的 `packages[].id` 换成包名；同一个组件已在路径里时拒绝递归。
+- **命令包名**：进入跨包子组件后，set/struct 命令用 `/api/component` 返回的 `package`，
+  不是左侧面板的包（`docPkg`），所以 `Builder/MainView → Basic/ComboBox` 的写入落在 Basic。
+- **URL**：`package`/`component` 是根文档，`path=包/组件,...` 是逐层进入；`page=` 只描述
+  当前层（`path` 存在时，加载完路径后再应用）。刷新可回到同一层。
+- **验收**：`node scripts/p2_enter_smoke.mjs` —— 嵌套内容点选宿主、同包/跨包进入、子组件
+  内改属性 + 撤销逐字节还原、面包屑返回/Esc 返回、跨文档撤销、列表双击、`path=` 复现。
+  真机抽查：`Builder/MainView → Builder/Toolbar → Basic/ComboBox`。
+- **像素基准**：crumbs 条在画布外；`?flat=1` 抓图不变——重建后九套 1151 张 ours 与改前**逐字节一致**（git 无 PNG 改动），results 只更新 dist/http 指纹与时间戳。
 
 ## 6. 环境
 
@@ -428,7 +448,7 @@ node scripts/gate.mjs --full     # 再加 cargo test 与 Basic/Builder 发布字
    覆盖子控制器页、flat 抓图不画设计态占位/虚线。剩余为 toolbar 图标 AA 与头像圆环
    亚像素（见 [p3-baseline-report.md §二十](docs/p3-baseline-report.md)）；
 5. 动效/控制器分页的预览与对照；
-6. 结构编辑（增删/移动）接进 Vue 界面（MCP 侧已具备）；
+6. ~~结构编辑（增删/移动）接进 Vue 界面~~ 已完成（§5.13）；P2 剩「5 界面全流程」验收与资源型元素新增（image/component 选择器）；
 7. ~~发布对齐（只锁 cocos2d-x 一个目标，byte 级对照）~~：容器层已**字节级 0 差异**（Basic 52516B、
    Builder 337755B，`publish-encode roundtrip/from-xml` 均可复现，见
    [publish-write.md](docs/publish-write.md)）；剩余是构造 `rawData`（占 71.6%，当前 `--fill-raw`
@@ -588,3 +608,4 @@ node scripts/gate.mjs --full     # 再加 cargo test 与 Basic/Builder 发布字
 - 2026-10-28（P2 resize）：单选 8 向手柄 + Shift 等比，resize 走一批命令一条撤销；`scripts/p2_resize_smoke.mjs` 验收右下/左上/等比；手柄画在 overlay，flat 抓图不变。
 - 2026-10-28（P2 结构编辑）：删除/克隆/上移/下移 + 多选批量，全部走 struct 命令与逆命令；删除带 item 的 list 撤销逐字节还原；`scripts/p2_struct_smoke.mjs` 验收 4 项。
 - 2026-10-28（P2 新增元素）：文本/图形新增 + 插入位置 + 自动选中；顺带修掉 `<displayList/>` 自闭合不展开导致「written=true 但文件没变」的模型 bug，撤销恢复自闭合空壳（`tests/struct_empty.rs` 两条回归）。
+- 2026-10-29（P2 进入子组件）：双击/列表双击/按钮进入子组件，面包屑 + Esc + `path=` URL 复现；跨包子组件写入按文档 `package` 落盘；嵌套内容单击归到宿主实例。`scripts/p2_enter_smoke.mjs` 全过；前端重建后九套像素结果重抓重算，数值不变（见 §5.15 与 docs/p2.md）。

@@ -161,7 +161,12 @@
         "pureText": false
       },
       "ref": "ref/Basic__ButtonWithIcon.png",
-      "ours": "ours/Basic__ButtonWithIcon.png"
+      "ours": "ours/Basic__ButtonWithIcon.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Basic/CheckIconListItem.xml",
@@ -195,7 +200,12 @@
         "pureText": false
       },
       "ref": "ref/Basic__CheckIconListItem.png",
-      "ours": "ours/Basic__CheckIconListItem.png"
+      "ours": "ours/Basic__CheckIconListItem.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Basic/ColorInput.xml",
@@ -229,7 +239,12 @@
         "pureText": false
       },
       "ref": "ref/Basic__ColorInput.png",
-      "ours": "ours/Basic__ColorInput.png"
+      "ours": "ours/Basic__ColorInput.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Basic/ColorPickerDialog.xml",
@@ -263,7 +278,12 @@
         "pureText": false
       },
       "ref": "ref/Basic__ColorPickerDialog.png",
-      "ours": "ours/Basic__ColorPickerDialog.png"
+      "ours": "ours/Basic__ColorPickerDialog.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Basic/ColorPickerPopup.xml",
@@ -297,7 +317,12 @@
         "pureText": false
       },
       "ref": "ref/Basic__ColorPickerPopup.png",
-      "ours": "ours/Basic__ColorPickerPopup.png"
+      "ours": "ours/Basic__ColorPickerPopup.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Basic/ComboBox2.xml",
@@ -331,7 +356,12 @@
         "pureText": false
       },
       "ref": "ref/Basic__ComboBox2.png",
-      "ours": "ours/Basic__ComboBox2.png"
+      "ours": "ours/Basic__ComboBox2.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Basic/ComboBoxItem.xml",
@@ -365,7 +395,12 @@
         "pureText": true
       },
       "ref": "ref/Basic__ComboBoxItem.png",
-      "ours": "ours/Basic__ComboBoxItem.png"
+      "ours": "ours/Basic__ComboBoxItem.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Basic/EditableAndCheckIconListItem.xml",
@@ -399,7 +434,12 @@
         "pureText": false
       },
       "ref": "ref/Basic__EditableAndCheckIconListItem.png",
-      "ours": "ours/Basic__EditableAndCheckIconListItem.png"
+      "ours": "ours/Basic__EditableAndCheckIconListItem.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Basic/EditableIconListItem.xml",
@@ -433,7 +473,12 @@
         "pureText": false
       },
       "ref": "ref/Basic__EditableIconListItem.png",
-      "ours": "ours/Basic__EditableIconListItem.png"
+      "ours": "ours/Basic__EditableIconListItem.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Basic/EditableIconListItemBig.xml",
@@ -467,7 +512,12 @@
         "pureText": false
       },
       "ref": "ref/Basic__EditableIconListItemBig.png",
-      "ours": "ours/Basic__EditableIconListItemBig.png"
+      "ours": "ours/Basic__EditableIconListItemBig.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Basic/EditableTreeItem.xml",
@@ -501,7 +551,12 @@
         "pureText": false
       },
       "ref": "ref/Basic__EditableTreeItem.png",
-      "ours": "ours/Basic__EditableTreeItem.png"
+      "ours": "ours/Basic__EditableTreeItem.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Basic/FileTabButton.xml",
@@ -535,7 +590,12 @@
         "pureText": false
       },
       "ref": "ref/Basic__FileTabButton.png",
-      "ours": "ours/Basic__FileTabButton.png"
+      "ours": "ours/Basic__FileTabButton.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Basic/FixedTabIconButton.xml",
@@ -569,7 +629,12 @@
         "pureText": false
       },
       "ref": "ref/Basic__FixedTabIconButton.png",
-      "ours": "ours/Basic__FixedTabIconButton.png"
+      "ours": "ours/Basic__FixedTabIconButton.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Basic/FlatIconButton.xml",
@@ -603,7 +668,12 @@
         "pureText": false
       },
       "ref": "ref/Basic__FlatIconButton.png",
-      "ours": "ours/Basic__FlatIconButton.png"
+      "ours": "ours/Basic__FlatIconButton.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Basic/FlatTextButton_as.xml",
@@ -637,7 +707,12 @@
         "pureText": true
       },
       "ref": "ref/Basic__FlatTextButton_as.png",
-      "ours": "ours/Basic__FlatTextButton_as.png"
+      "ours": "ours/Basic__FlatTextButton_as.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Basic/FlatTextButton_Check.xml",
@@ -671,7 +746,12 @@
         "pureText": true
       },
       "ref": "ref/Basic__FlatTextButton_Check.png",
-      "ours": "ours/Basic__FlatTextButton_Check.png"
+      "ours": "ours/Basic__FlatTextButton_Check.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Basic/HueSlider_grip.xml",
@@ -705,7 +785,12 @@
         "pureText": false
       },
       "ref": "ref/Basic__HueSlider_grip.png",
-      "ours": "ours/Basic__HueSlider_grip.png"
+      "ours": "ours/Basic__HueSlider_grip.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Basic/IconListItem.xml",
@@ -739,7 +824,12 @@
         "pureText": false
       },
       "ref": "ref/Basic__IconListItem.png",
-      "ours": "ours/Basic__IconListItem.png"
+      "ours": "ours/Basic__IconListItem.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Basic/LinkButton.xml",
@@ -773,7 +863,12 @@
         "pureText": true
       },
       "ref": "ref/Basic__LinkButton.png",
-      "ours": "ours/Basic__LinkButton.png"
+      "ours": "ours/Basic__LinkButton.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Basic/ListItemInput.xml",
@@ -807,7 +902,12 @@
         "pureText": true
       },
       "ref": "ref/Basic__ListItemInput.png",
-      "ours": "ours/Basic__ListItemInput.png"
+      "ours": "ours/Basic__ListItemInput.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Basic/ListItemInputCenter.xml",
@@ -841,7 +941,12 @@
         "pureText": true
       },
       "ref": "ref/Basic__ListItemInputCenter.png",
-      "ours": "ours/Basic__ListItemInputCenter.png"
+      "ours": "ours/Basic__ListItemInputCenter.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Basic/MenuSeperator.xml",
@@ -875,7 +980,12 @@
         "pureText": false
       },
       "ref": "ref/Basic__MenuSeperator.png",
-      "ours": "ours/Basic__MenuSeperator.png"
+      "ours": "ours/Basic__MenuSeperator.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Basic/NumericInput.xml",
@@ -909,7 +1019,12 @@
         "pureText": false
       },
       "ref": "ref/Basic__NumericInput.png",
-      "ours": "ours/Basic__NumericInput.png"
+      "ours": "ours/Basic__NumericInput.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Basic/PopupMenu_check.xml",
@@ -943,7 +1058,12 @@
         "pureText": false
       },
       "ref": "ref/Basic__PopupMenu_check.png",
-      "ours": "ours/Basic__PopupMenu_check.png"
+      "ours": "ours/Basic__PopupMenu_check.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Basic/PopupMenuItem.xml",
@@ -977,7 +1097,12 @@
         "pureText": false
       },
       "ref": "ref/Basic__PopupMenuItem.png",
-      "ours": "ours/Basic__PopupMenuItem.png"
+      "ours": "ours/Basic__PopupMenuItem.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Basic/ProgressBar.xml",
@@ -1011,7 +1136,12 @@
         "pureText": false
       },
       "ref": "ref/Basic__ProgressBar.png",
-      "ours": "ours/Basic__ProgressBar.png"
+      "ours": "ours/Basic__ProgressBar.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Basic/ResourceInput.xml",
@@ -1045,7 +1175,12 @@
         "pureText": false
       },
       "ref": "ref/Basic__ResourceInput.png",
-      "ours": "ours/Basic__ResourceInput.png"
+      "ours": "ours/Basic__ResourceInput.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Basic/TabCloseButton.xml",
@@ -1079,7 +1214,12 @@
         "pureText": false
       },
       "ref": "ref/Basic__TabCloseButton.png",
-      "ours": "ours/Basic__TabCloseButton.png"
+      "ours": "ours/Basic__TabCloseButton.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Basic/TabIconButton_as.xml",
@@ -1113,7 +1253,12 @@
         "pureText": false
       },
       "ref": "ref/Basic__TabIconButton_as.png",
-      "ours": "ours/Basic__TabIconButton_as.png"
+      "ours": "ours/Basic__TabIconButton_as.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Basic/TextButton_Check.xml",
@@ -1147,7 +1292,12 @@
         "pureText": true
       },
       "ref": "ref/Basic__TextButton_Check.png",
-      "ours": "ours/Basic__TextButton_Check.png"
+      "ours": "ours/Basic__TextButton_Check.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Basic/TextButton_Radio.xml",
@@ -1181,7 +1331,12 @@
         "pureText": true
       },
       "ref": "ref/Basic__TextButton_Radio.png",
-      "ours": "ours/Basic__TextButton_Radio.png"
+      "ours": "ours/Basic__TextButton_Radio.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Basic/TextButton.xml",
@@ -1215,7 +1370,12 @@
         "pureText": true
       },
       "ref": "ref/Basic__TextButton.png",
-      "ours": "ours/Basic__TextButton.png"
+      "ours": "ours/Basic__TextButton.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Basic/TextInput.xml",
@@ -1249,7 +1409,12 @@
         "pureText": false
       },
       "ref": "ref/Basic__TextInput.png",
-      "ours": "ours/Basic__TextInput.png"
+      "ours": "ours/Basic__TextInput.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Basic/TooltipsWin.xml",
@@ -1283,7 +1448,12 @@
         "pureText": true
       },
       "ref": "ref/Basic__TooltipsWin.png",
-      "ours": "ours/Basic__TooltipsWin.png"
+      "ours": "ours/Basic__TooltipsWin.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Basic/TreeExpandButton.xml",
@@ -1317,7 +1487,12 @@
         "pureText": false
       },
       "ref": "ref/Basic__TreeExpandButton.png",
-      "ours": "ours/Basic__TreeExpandButton.png"
+      "ours": "ours/Basic__TreeExpandButton.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Basic/TreeItem.xml",
@@ -1351,7 +1526,12 @@
         "pureText": false
       },
       "ref": "ref/Basic__TreeItem.png",
-      "ours": "ours/Basic__TreeItem.png"
+      "ours": "ours/Basic__TreeItem.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Basic/WindowCloseButton.xml",
@@ -1385,7 +1565,12 @@
         "pureText": false
       },
       "ref": "ref/Basic__WindowCloseButton.png",
-      "ours": "ours/Basic__WindowCloseButton.png"
+      "ours": "ours/Basic__WindowCloseButton.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Basic/XYInput.xml",
@@ -1419,7 +1604,12 @@
         "pureText": false
       },
       "ref": "ref/Basic__XYInput.png",
-      "ours": "ours/Basic__XYInput.png"
+      "ours": "ours/Basic__XYInput.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/AboutDialog.xml",
@@ -1453,7 +1643,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__AboutDialog.png",
-      "ours": "ours/Builder__AboutDialog.png"
+      "ours": "ours/Builder__AboutDialog.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/BasicPropsInTransPanel.xml",
@@ -1487,7 +1682,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__BasicPropsInTransPanel.png",
-      "ours": "ours/Builder__BasicPropsInTransPanel.png"
+      "ours": "ours/Builder__BasicPropsInTransPanel.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/ButtonPropsPanel2.xml",
@@ -1521,7 +1721,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__ButtonPropsPanel2.png",
-      "ours": "ours/Builder__ButtonPropsPanel2.png"
+      "ours": "ours/Builder__ButtonPropsPanel2.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/ChildObjectInput.xml",
@@ -1555,7 +1760,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__ChildObjectInput.png",
-      "ours": "ours/Builder__ChildObjectInput.png"
+      "ours": "ours/Builder__ChildObjectInput.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/ComboBoxEditDialog.xml",
@@ -1589,7 +1799,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__ComboBoxEditDialog.png",
-      "ours": "ours/Builder__ComboBoxEditDialog.png"
+      "ours": "ours/Builder__ComboBoxEditDialog.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/ComboBoxPropsPanel2.xml",
@@ -1623,7 +1838,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__ComboBoxPropsPanel2.png",
-      "ours": "ours/Builder__ComboBoxPropsPanel2.png"
+      "ours": "ours/Builder__ComboBoxPropsPanel2.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/ComPropertyEditDialog.xml",
@@ -1657,7 +1877,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__ComPropertyEditDialog.png",
-      "ours": "ours/Builder__ComPropertyEditDialog.png"
+      "ours": "ours/Builder__ComPropertyEditDialog.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/ConsoleView_item.xml",
@@ -1691,7 +1916,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__ConsoleView_item.png",
-      "ours": "ours/Builder__ConsoleView_item.png"
+      "ours": "ours/Builder__ConsoleView_item.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/ControllerEdit_ActionItem.xml",
@@ -1725,7 +1955,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__ControllerEdit_ActionItem.png",
-      "ours": "ours/Builder__ControllerEdit_ActionItem.png"
+      "ours": "ours/Builder__ControllerEdit_ActionItem.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/ControllerEditDialog.xml",
@@ -1759,7 +1994,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__ControllerEditDialog.png",
-      "ours": "ours/Builder__ControllerEditDialog.png"
+      "ours": "ours/Builder__ControllerEditDialog.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/ControllerItem.xml",
@@ -1793,7 +2033,12 @@
         "pureText": true
       },
       "ref": "ref/Builder__ControllerItem.png",
-      "ours": "ours/Builder__ControllerItem.png"
+      "ours": "ours/Builder__ControllerItem.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/CreateScrollBarDialog.xml",
@@ -1827,7 +2072,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__CreateScrollBarDialog.png",
-      "ours": "ours/Builder__CreateScrollBarDialog.png"
+      "ours": "ours/Builder__CreateScrollBarDialog.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/CreateSliderDialog.xml",
@@ -1861,7 +2111,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__CreateSliderDialog.png",
-      "ours": "ours/Builder__CreateSliderDialog.png"
+      "ours": "ours/Builder__CreateSliderDialog.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/CurveGraph.xml",
@@ -1895,7 +2150,12 @@
         "pureText": true
       },
       "ref": "ref/Builder__CurveGraph.png",
-      "ours": "ours/Builder__CurveGraph.png"
+      "ours": "ours/Builder__CurveGraph.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/DocumentView.xml",
@@ -1929,7 +2189,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__DocumentView.png",
-      "ours": "ours/Builder__DocumentView.png"
+      "ours": "ours/Builder__DocumentView.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/EditingTransitionBar.xml",
@@ -1963,7 +2228,12 @@
         "pureText": true
       },
       "ref": "ref/Builder__EditingTransitionBar.png",
-      "ours": "ours/Builder__EditingTransitionBar.png"
+      "ours": "ours/Builder__EditingTransitionBar.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/EditingVerticesBar.xml",
@@ -1997,7 +2267,12 @@
         "pureText": true
       },
       "ref": "ref/Builder__EditingVerticesBar.png",
-      "ours": "ours/Builder__EditingVerticesBar.png"
+      "ours": "ours/Builder__EditingVerticesBar.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/FindDuplicateResourceDialog.xml",
@@ -2031,7 +2306,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__FindDuplicateResourceDialog.png",
-      "ours": "ours/Builder__FindDuplicateResourceDialog.png"
+      "ours": "ours/Builder__FindDuplicateResourceDialog.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/FontEditDialog.xml",
@@ -2065,7 +2345,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__FontEditDialog.png",
-      "ours": "ours/Builder__FontEditDialog.png"
+      "ours": "ours/Builder__FontEditDialog.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/FontList_item.xml",
@@ -2099,7 +2384,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__FontList_item.png",
-      "ours": "ours/Builder__FontList_item.png"
+      "ours": "ours/Builder__FontList_item.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/FrameValuePropsPanel.xml",
@@ -2133,7 +2423,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__FrameValuePropsPanel.png",
-      "ours": "ours/Builder__FrameValuePropsPanel.png"
+      "ours": "ours/Builder__FrameValuePropsPanel.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/GearPropsItem.xml",
@@ -2167,7 +2462,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__GearPropsItem.png",
-      "ours": "ours/Builder__GearPropsItem.png"
+      "ours": "ours/Builder__GearPropsItem.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/GearPropsItem2.xml",
@@ -2201,7 +2501,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__GearPropsItem2.png",
-      "ours": "ours/Builder__GearPropsItem2.png"
+      "ours": "ours/Builder__GearPropsItem2.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/GraphPropsPanel.xml",
@@ -2235,7 +2540,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__GraphPropsPanel.png",
-      "ours": "ours/Builder__GraphPropsPanel.png"
+      "ours": "ours/Builder__GraphPropsPanel.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/GroupPropsPanel.xml",
@@ -2269,7 +2579,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__GroupPropsPanel.png",
-      "ours": "ours/Builder__GroupPropsPanel.png"
+      "ours": "ours/Builder__GroupPropsPanel.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/HierarchyView_item.xml",
@@ -2303,7 +2618,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__HierarchyView_item.png",
-      "ours": "ours/Builder__HierarchyView_item.png"
+      "ours": "ours/Builder__HierarchyView_item.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/Hotkey_item.xml",
@@ -2337,7 +2657,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__Hotkey_item.png",
-      "ours": "ours/Builder__Hotkey_item.png"
+      "ours": "ours/Builder__Hotkey_item.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/ImageEditDialog.xml",
@@ -2371,7 +2696,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__ImageEditDialog.png",
-      "ours": "ours/Builder__ImageEditDialog.png"
+      "ours": "ours/Builder__ImageEditDialog.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/InfoButton.xml",
@@ -2405,7 +2735,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__InfoButton.png",
-      "ours": "ours/Builder__InfoButton.png"
+      "ours": "ours/Builder__InfoButton.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/LabelPropsPanel2.xml",
@@ -2439,7 +2774,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__LabelPropsPanel2.png",
-      "ours": "ours/Builder__LabelPropsPanel2.png"
+      "ours": "ours/Builder__LabelPropsPanel2.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/LibraryView.xml",
@@ -2473,7 +2813,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__LibraryView.png",
-      "ours": "ours/Builder__LibraryView.png"
+      "ours": "ours/Builder__LibraryView.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/ListItemsEditDialog.xml",
@@ -2507,7 +2852,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__ListItemsEditDialog.png",
-      "ours": "ours/Builder__ListItemsEditDialog.png"
+      "ours": "ours/Builder__ListItemsEditDialog.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/ListPropsPanel.xml",
@@ -2541,7 +2891,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__ListPropsPanel.png",
-      "ours": "ours/Builder__ListPropsPanel.png"
+      "ours": "ours/Builder__ListPropsPanel.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/Loader3DPropsPanel.xml",
@@ -2575,7 +2930,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__Loader3DPropsPanel.png",
-      "ours": "ours/Builder__Loader3DPropsPanel.png"
+      "ours": "ours/Builder__Loader3DPropsPanel.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/LoaderPropsPanel.xml",
@@ -2609,7 +2969,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__LoaderPropsPanel.png",
-      "ours": "ours/Builder__LoaderPropsPanel.png"
+      "ours": "ours/Builder__LoaderPropsPanel.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/MainView.xml",
@@ -2643,7 +3008,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__MainView.png",
-      "ours": "ours/Builder__MainView.png"
+      "ours": "ours/Builder__MainView.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/MultiImageEditDialog.xml",
@@ -2677,7 +3047,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__MultiImageEditDialog.png",
-      "ours": "ours/Builder__MultiImageEditDialog.png"
+      "ours": "ours/Builder__MultiImageEditDialog.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/PackageGroupsEditDialog.xml",
@@ -2711,7 +3086,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__PackageGroupsEditDialog.png",
-      "ours": "ours/Builder__PackageGroupsEditDialog.png"
+      "ours": "ours/Builder__PackageGroupsEditDialog.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/PlayButton.xml",
@@ -2745,7 +3125,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__PlayButton.png",
-      "ours": "ours/Builder__PlayButton.png"
+      "ours": "ours/Builder__PlayButton.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/PlugInView_item.xml",
@@ -2779,7 +3164,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__PlugInView_item.png",
-      "ours": "ours/Builder__PlugInView_item.png"
+      "ours": "ours/Builder__PlugInView_item.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/PreferencesDialog.xml",
@@ -2813,7 +3203,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__PreferencesDialog.png",
-      "ours": "ours/Builder__PreferencesDialog.png"
+      "ours": "ours/Builder__PreferencesDialog.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/ProgressBarPropsPanel2.xml",
@@ -2847,7 +3242,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__ProgressBarPropsPanel2.png",
-      "ours": "ours/Builder__ProgressBarPropsPanel2.png"
+      "ours": "ours/Builder__ProgressBarPropsPanel2.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/ProjectSettings_adaptation.xml",
@@ -2881,7 +3281,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__ProjectSettings_adaptation.png",
-      "ours": "ours/Builder__ProjectSettings_adaptation.png"
+      "ours": "ours/Builder__ProjectSettings_adaptation.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/ProjectSettingsDialog.xml",
@@ -2915,7 +3320,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__ProjectSettingsDialog.png",
-      "ours": "ours/Builder__ProjectSettingsDialog.png"
+      "ours": "ours/Builder__ProjectSettingsDialog.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/PromptDialog.xml",
@@ -2949,7 +3359,12 @@
         "pureText": true
       },
       "ref": "ref/Builder__PromptDialog.png",
-      "ours": "ours/Builder__PromptDialog.png"
+      "ours": "ours/Builder__PromptDialog.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/PublishDialog.xml",
@@ -2983,7 +3398,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__PublishDialog.png",
-      "ours": "ours/Builder__PublishDialog.png"
+      "ours": "ours/Builder__PublishDialog.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/PublishGlobalSettings.xml",
@@ -3017,7 +3437,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__PublishGlobalSettings.png",
-      "ours": "ours/Builder__PublishGlobalSettings.png"
+      "ours": "ours/Builder__PublishGlobalSettings.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/PublishPackageSettings.xml",
@@ -3051,7 +3476,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__PublishPackageSettings.png",
-      "ours": "ours/Builder__PublishPackageSettings.png"
+      "ours": "ours/Builder__PublishPackageSettings.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/RecentItem.xml",
@@ -3085,7 +3515,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__RecentItem.png",
-      "ours": "ours/Builder__RecentItem.png"
+      "ours": "ours/Builder__RecentItem.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/ReferenceView.xml",
@@ -3119,7 +3554,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__ReferenceView.png",
-      "ours": "ours/Builder__ReferenceView.png"
+      "ours": "ours/Builder__ReferenceView.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/RefreshButton.xml",
@@ -3153,7 +3593,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__RefreshButton.png",
-      "ours": "ours/Builder__RefreshButton.png"
+      "ours": "ours/Builder__RefreshButton.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/RelationPercent.xml",
@@ -3187,7 +3632,12 @@
         "pureText": true
       },
       "ref": "ref/Builder__RelationPercent.png",
-      "ours": "ours/Builder__RelationPercent.png"
+      "ours": "ours/Builder__RelationPercent.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/RelationPropsItem.xml",
@@ -3221,7 +3671,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__RelationPropsItem.png",
-      "ours": "ours/Builder__RelationPropsItem.png"
+      "ours": "ours/Builder__RelationPropsItem.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/RelationTypePopup.xml",
@@ -3255,7 +3710,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__RelationTypePopup.png",
-      "ours": "ours/Builder__RelationTypePopup.png"
+      "ours": "ours/Builder__RelationTypePopup.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/RelationTypePopup2.xml",
@@ -3289,7 +3749,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__RelationTypePopup2.png",
-      "ours": "ours/Builder__RelationTypePopup2.png"
+      "ours": "ours/Builder__RelationTypePopup2.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/ScrollBarPropsPanel2.xml",
@@ -3323,7 +3788,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__ScrollBarPropsPanel2.png",
-      "ours": "ours/Builder__ScrollBarPropsPanel2.png"
+      "ours": "ours/Builder__ScrollBarPropsPanel2.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/SliderPropsPanel2.xml",
@@ -3357,7 +3827,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__SliderPropsPanel2.png",
-      "ours": "ours/Builder__SliderPropsPanel2.png"
+      "ours": "ours/Builder__SliderPropsPanel2.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/StartScene.xml",
@@ -3391,7 +3866,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__StartScene.png",
-      "ours": "ours/Builder__StartScene.png"
+      "ours": "ours/Builder__StartScene.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/StringsFunctionDialog.xml",
@@ -3425,7 +3905,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__StringsFunctionDialog.png",
-      "ours": "ours/Builder__StringsFunctionDialog.png"
+      "ours": "ours/Builder__StringsFunctionDialog.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/TestView.xml",
@@ -3459,7 +3944,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__TestView.png",
-      "ours": "ours/Builder__TestView.png"
+      "ours": "ours/Builder__TestView.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/TextPropsPanel.xml",
@@ -3493,7 +3983,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__TextPropsPanel.png",
-      "ours": "ours/Builder__TextPropsPanel.png"
+      "ours": "ours/Builder__TextPropsPanel.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/TimelineView.xml",
@@ -3527,7 +4022,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__TimelineView.png",
-      "ours": "ours/Builder__TimelineView.png"
+      "ours": "ours/Builder__TimelineView.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/TransitionListView_item.xml",
@@ -3561,7 +4061,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__TransitionListView_item.png",
-      "ours": "ours/Builder__TransitionListView_item.png"
+      "ours": "ours/Builder__TransitionListView_item.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/TweenLine.xml",
@@ -3595,7 +4100,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__TweenLine.png",
-      "ours": "ours/Builder__TweenLine.png"
+      "ours": "ours/Builder__TweenLine.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     },
     {
       "key": "Builder/ViewGrid.xml",
@@ -3629,7 +4139,12 @@
         "pureText": false
       },
       "ref": "ref/Builder__ViewGrid.png",
-      "ours": "ours/Builder__ViewGrid.png"
+      "ours": "ours/Builder__ViewGrid.png",
+      "capture": {
+        "ok": true,
+        "unsupported": 0,
+        "err": null
+      }
     }
   ],
   "totals": {

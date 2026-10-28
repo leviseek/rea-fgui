@@ -14,6 +14,7 @@ const emit = defineEmits<{
   marquee: [ids: string[]]
   move: [moves: { id: string; x: number; y: number }[]]
   resize: [p: { id: string; x: number; y: number; w: number; h: number }]
+  enter: [p: { id: string; name: string }]
 }>()
 
 const wrap = ref<HTMLDivElement | null>(null)
@@ -39,9 +40,40 @@ type SceneItem = {
 }
 let scene: SceneItem[] = []
 
-function hitTest(px: number, py: number): SceneItem | null {
+function hitIndex(px: number, py: number): number {
   for (let i = scene.length - 1; i >= 0; i--) {
     const s = scene[i]
+    if (px >= s.x && px <= s.x + s.w && py >= s.y && py <= s.y + s.h) return i
+  }
+  return -1
+}
+
+function hitTest(px: number, py: number): SceneItem | null {
+  const i = hitIndex(px, py)
+  return i >= 0 ? scene[i] : null
+}
+
+// 根级宿主：命中嵌套组件内部元素时，选中/拖拽/进入都归到当前文档里的那个实例。
+// 场景是按绘制顺序排的，实例的子树紧跟在它后面，所以往回找最近的 depth 0 就是宿主。
+function rootOwnerAt(idx: number): SceneItem | null {
+  for (let i = idx; i >= 0; i--) if (scene[i].depth === 0) return scene[i]
+  return null
+}
+
+// 双击进入子组件：从命中的元素往回找最近的一个**根级**元素（绘制顺序里它的子树紧随其后），
+// 那就是当前文档里的组件实例。不能用「矩形包含点」来找实例：Toolbar 这类实例自身没有
+// size（靠根 relation 撑开），场景矩形的 w/h 是 0，但它的子元素都在。
+function componentAt(px: number, py: number): SceneItem | null {
+  const idx = hitIndex(px, py)
+  if (idx >= 0) {
+    const s = rootOwnerAt(idx)
+    return s && s.kind === 'component' && (s.id || s.name) ? s : null
+  }
+  // 没有命中（实例背景透明、子元素也没画到这块）：退化为按矩形找最上层的根级组件实例。
+  for (let i = scene.length - 1; i >= 0; i--) {
+    const s = scene[i]
+    if (s.depth !== 0 || s.kind !== 'component' || (!s.id && !s.name)) continue
+    if (s.w <= 0 || s.h <= 0) continue
     if (px >= s.x && px <= s.x + s.w && py >= s.y && py <= s.y + s.h) return s
   }
   return null
@@ -388,12 +420,20 @@ function drawOverlay() {
   }
 }
 
-function toScene(e: PointerEvent): { x: number; y: number } | null {
+function toScene(e: { clientX: number; clientY: number }): { x: number; y: number } | null {
   const cv = canvas.value
   if (!cv) return null
   const r = cv.getBoundingClientRect()
   if (!r.width || !r.height) return null
   return { x: ((e.clientX - r.left) * cv.width) / r.width, y: ((e.clientY - r.top) * cv.height) / r.height }
+}
+
+function onDblClick(e: MouseEvent) {
+  if (flat.value || !props.comp) return
+  const p = toScene(e)
+  if (!p) return
+  const s = componentAt(p.x, p.y)
+  if (s) emit('enter', { id: s.id, name: s.name })
 }
 
 function onPointerDown(e: PointerEvent) {
@@ -405,7 +445,11 @@ function onPointerDown(e: PointerEvent) {
     startResize(rh, e)
     return
   }
-  const hit = hitTest(p.x, p.y)
+  const idx = hitIndex(p.x, p.y)
+  const raw = idx >= 0 ? scene[idx] : null
+  // 嵌套元素归到宿主实例：点按钮里的文字 = 选中按钮本身，再拖/双击都作用在实例上。
+  const host = idx >= 0 ? rootOwnerAt(idx) : null
+  const hit = host?.id ? host : raw
   if (!hit || !hit.id) {
     marquee = { x0: p.x, y0: p.y, x1: p.x, y1: p.y }
     try {
@@ -420,7 +464,6 @@ function onPointerDown(e: PointerEvent) {
   const cur = props.selectedIds ?? []
   const inSel = cur.includes(hit.id)
   if (!inSel) emit('select', { id: hit.id, additive: false })
-  // 只允许拖拽根级元素；嵌套元素先只做选中
   if (hit.depth !== 0) return
   const ids = inSel && cur.length > 0 ? cur : [hit.id]
   const targets: DragTarget[] = []
@@ -3703,6 +3746,7 @@ watch(() => props.selectedId, () => drawOverlay())
         @pointermove="onPointerMove"
         @pointerup="onPointerUp"
         @pointercancel="onPointerUp"
+        @dblclick="onDblClick"
       />
       <canvas ref="overlay" class="overlay" />
     </div>

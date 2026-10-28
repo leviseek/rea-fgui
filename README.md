@@ -5,10 +5,11 @@
 
 ## 现状
 
-**P0/P1 已通过；P2 原口径仍未完成，但首段已落地（2026-10-28）**——画布点选、根级元素拖拽、
-吸附/对齐参考线、多选/框选、8 向 resize、结构编辑（新增/删除/克隆/上移/下移）、
-命令栈 Undo/Redo 已跑通（`scripts/p2_*_smoke.mjs`），属性保存也走命令层；仍差资源型元素新增、
-嵌套编辑（建议改为进入子组件）与「5 个界面全流程改造」验收。细则见 [docs/p2.md](docs/p2.md)；
+**P0/P1 已通过；P2 原口径仍未完成，但人用编辑面已按切片落地（2026-10-28/29）**——画布点选、
+根级元素拖拽、吸附/对齐参考线、多选/框选、8 向 resize、结构编辑（新增/删除/克隆/上移/下移）、
+命令栈 Undo/Redo、**进入子组件**（双击实例 / 面包屑 / `Esc` / `path=` URL 复现，跨包子组件写入
+落到自己的包）都已跑通（`scripts/p2_*_smoke.mjs`），属性保存也走命令层；仍差 image/component 等
+资源型元素新增与「5 个界面全流程改造」验收。细则见 [docs/p2.md](docs/p2.md)；
 暂停/重启的原始依据见 [docs/p2-report.md](docs/p2-report.md) §6.1。
 **P3 验收尺子已就绪**（发布对照 0 错误，像素对照工具链可用）：
 [docs/p0-report.md](docs/p0-report.md) · [docs/p1-report.md](docs/p1-report.md) ·
@@ -184,4 +185,6 @@ node scripts/baseline.mjs --components "Basic/Button.xml,Basic/WindowFrame.xml" 
 - 语义面：控制器分页已能预览与对照（`refs/pages` 5/5 0.000%），但官方设计视图不刷新
   `gearDisplay/gearColor` 的页，这部分要等运行时 oracle；**过渡/动效**（2 个组件）与 **movieclip**（1 个）仍未覆盖；
 - 干净 oracle（TestView / 运行时对象）、换 PixiJS 渲染层；
-- P2（人用编辑交互）已决议搁置，重启口径见 [p2-report.md](docs/p2-report.md) §6.1。
+- P2（人用编辑交互）已从「搁置」转为按切片重启：选中/拖拽/吸附/多选/resize/结构编辑/新增文本图形/
+  进入子组件/撤销栈均已落地；剩资源型元素新增（image/component 选择器）与「5 个界面全流程」验收。
+  细则与边界见 [p2.md](docs/p2.md)；原始搁置/重启口径见 [p2-report.md](docs/p2-report.md) §6.1。

@@ -13,6 +13,13 @@ const currentPkg = ref('')
 const resources = ref<Res[]>([])
 const filter = ref('')
 const comp = ref<Comp | null>(null)
+// 文档导航：crumbs[0] 是从左侧列表打开的根文档，后面每层是「进入子组件」。
+// pages/selected 跟着每层走，返回上级时原样恢复。
+type Crumb = { pkg: string; comp: string; pages: Record<string, string>; selected: string[] }
+const crumbs = ref<Crumb[]>([])
+const currentCrumb = computed(() => crumbs.value[crumbs.value.length - 1] ?? null)
+// 命令必须写到「当前文档所在的包」，不能写左侧面板的包：进入跨包子组件后两者不同。
+const docPkg = computed(() => comp.value?.package ?? currentPkg.value)
 // 多选：selectedIds 顺序即选择顺序，最后一个为主选中（属性面板显示它）。
 const selectedIds = ref<string[]>([])
 const selected = computed<Elem | null>(() => {
@@ -48,6 +55,10 @@ const dirty = computed(() =>
     .filter(([k, v]) => v !== selected.value?.attrs[k]),
 )
 const errorCount = computed(() => issues.value.filter((i) => i.level === 'error').length)
+// 当前选中的是根级组件实例时可进入它的子组件（双击画布/列表同效）。
+const selectedChild = computed(() => selected.value?.kind === 'component' && selected.value.depth === 1)
+// 进入子组件的单航班门：双击/按钮连发时不能推两层面包屑。
+let entering = false
 
 // 结构编辑：只对根级元素开放（嵌套元素属于子组件，后续用「进入子组件」而不是内联改）。
 const rootSelection = computed(() =>
@@ -99,6 +110,28 @@ function setPage(c: { name: string; pages?: string }, id: string) {
   syncPageUrl()
 }
 
+// 文档路径进 URL：package/component 是根文档，path 是逐层进入的子组件（`包/组件`，逗号分隔）。
+// 刷新后用同一条 URL 能回到同一层，且 page= 仍然只描述**当前**这一层的页状态。
+function syncDocUrl() {
+  const q = new URLSearchParams(location.search)
+  const root = crumbs.value[0]
+  if (root) {
+    q.set('package', root.pkg)
+    q.set('component', root.comp)
+    const path = crumbs.value
+      .slice(1)
+      .map((c) => `${c.pkg}/${c.comp}`)
+      .join(',')
+    if (path) q.set('path', path)
+    else q.delete('path')
+  } else {
+    q.delete('package')
+    q.delete('component')
+    q.delete('path')
+  }
+  history.replaceState(null, '', `${location.pathname}?${q}`)
+}
+
 // 切换组件时丢掉不属于当前组件的页状态，避免 URL 里挂着别的组件的控制器。
 function prunePages() {
   const names = new Set((comp.value?.controllers ?? []).map((c) => c.name))
@@ -113,14 +146,35 @@ async function open() {
   busy.value = true
   error.value = ''
   notice.value = ''
+  // 重新打开时以**当前 URL** 为准（导航过程中 syncDocUrl 一直在维护它）。
+  const url = new URLSearchParams(location.search)
+  const path = (url.get('path') ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+  const pages = parsePageQuery(url.get('page') ?? '')
+  const want = url.get('component')
   try {
     localStorage.setItem(STORAGE_KEY, project.value)
+    resCache.clear()
+    // 有 path 时 page= 属于最深一层（见 syncDocUrl），根文档先用空页状态。
+    pageState.value = path.length ? {} : { ...pages }
     info.value = await api.info(project.value)
-    const first = params.get('package') ?? Object.keys(info.value.packages)[0] ?? ''
+    const first = url.get('package') ?? Object.keys(info.value.packages)[0] ?? ''
     // 指定了 component 时不要再先打开包内第一个组件：两次异步 render 会叠画
-    if (first) await pickPackage(first, !params.get('component'))
-    const want = params.get('component')
+    if (first) await pickPackage(first, !want)
     if (want) await openComponent(want)
+    for (const part of path) {
+      const i = part.indexOf('/')
+      if (i > 0) await enterDocument(part.slice(0, i), part.slice(i + 1))
+    }
+    if (path.length && Object.keys(pages).length) {
+      pageState.value = { ...pages }
+      prunePages()
+      if (currentCrumb.value) currentCrumb.value.pages = { ...pageState.value }
+      syncPageUrl()
+      syncDocUrl()
+    }
     const v = await api.validate(project.value)
     issues.value = v.issues
   } catch (e) {
@@ -133,6 +187,7 @@ async function open() {
 async function pickPackage(name: string, openFirst = true) {
   currentPkg.value = name
   comp.value = null
+  crumbs.value = []
   selectedIds.value = []
   const r = await api.resources(project.value, name, 'component')
   resources.value = r.resources
@@ -143,12 +198,158 @@ async function openComponent(name: string) {
   error.value = ''
   notice.value = ''
   try {
-    comp.value = await api.component(project.value, currentPkg.value, name)
+    const c = await api.component(project.value, currentPkg.value, name)
+    comp.value = c
     prunePages()
-    selectIds([comp.value.elements[0]?.id ?? ''])
+    crumbs.value = [{ pkg: c.package ?? currentPkg.value, comp: c.component, pages: { ...pageState.value }, selected: [] }]
+    selectIds([c.elements[0]?.id ?? ''])
+    syncDocUrl()
+    syncPageUrl()
   } catch (e) {
     error.value = String(e instanceof Error ? e.message : e)
   }
+}
+
+// ---------- 进入子组件 ----------
+
+const pkgIdToName = computed(() => {
+  const m = new Map<string, string>()
+  for (const [name, p] of Object.entries(info.value?.packages ?? {})) {
+    m.set(name, name)
+    if (p.id) m.set(p.id, name)
+  }
+  return m
+})
+
+const resCache = new Map<string, Promise<Res[]>>()
+function resourcesOf(pkgName: string): Promise<Res[]> {
+  const key = `${project.value}|${pkgName}`
+  let hit = resCache.get(key)
+  if (!hit) {
+    hit = api
+      .resources(project.value, pkgName)
+      .then((r) => r.resources)
+      .catch(() => [] as Res[])
+    resCache.set(key, hit)
+  }
+  return hit
+}
+
+// 组件实例 → 子组件的（包, 组件名）。官方以 src 资源 id 为准；fileName 可能是旧缓存，
+// 只在 src 缺失/查不到时兜底（与 Stage.vue 渲染时的解析口径一致）。
+async function resolveChild(elem: Elem | null): Promise<{ package: string; component: string } | null> {
+  if (!comp.value || !elem || elem.kind !== 'component' || elem.depth !== 1) return null
+  const attrs = elem.attrs ?? {}
+  // 跨包引用写了 pkg 但工程里没有这个包 id/名：宁可报错，也不要回退到当前包按 src 误配。
+  const pkgRef = (attrs.pkg ?? '').trim()
+  const mappedPkg = pkgRef ? pkgIdToName.value.get(pkgRef) : ''
+  if (pkgRef && !mappedPkg) return null
+  const pkgName = mappedPkg || comp.value.package || currentPkg.value
+  const list = (await resourcesOf(pkgName)).filter((r) => r.kind === 'component')
+  const base = (s: string) => s.replace(/\\/g, '/').split('/').pop()?.toLowerCase() ?? ''
+  const bySrc = attrs.src ? list.find((r) => r.id === attrs.src) : undefined
+  if (bySrc) return { package: pkgName, component: bySrc.name }
+  const guess = elem.name.toLowerCase().endsWith('.xml') ? elem.name : `${elem.name}.xml`
+  for (const want of [attrs.fileName, guess]) {
+    if (!want) continue
+    const hit = list.find((r) => r.name.toLowerCase() === base(want))
+    if (hit) return { package: pkgName, component: hit.name }
+  }
+  return null
+}
+
+function snapshotCurrentCrumb() {
+  const c = currentCrumb.value
+  if (!c) return
+  c.pages = { ...pageState.value }
+  c.selected = [...selectedIds.value]
+}
+
+function goToCrumb(i: number) {
+  const target = crumbs.value[i]
+  if (!target || busy.value) return
+  snapshotCurrentCrumb()
+  busy.value = true
+  error.value = ''
+  notice.value = ''
+  void (async () => {
+    try {
+      const c = await api.component(project.value, target.pkg, target.comp)
+      comp.value = c
+      pageState.value = { ...target.pages }
+      selectIds(target.selected)
+      prunePages()
+      crumbs.value = crumbs.value.slice(0, i + 1)
+      syncDocUrl()
+      syncPageUrl()
+    } catch (e) {
+      error.value = String(e instanceof Error ? e.message : e)
+    } finally {
+      busy.value = false
+    }
+  })()
+}
+
+function goUp() {
+  if (crumbs.value.length > 1) goToCrumb(crumbs.value.length - 2)
+}
+
+async function enterDocument(pkgName: string, compName: string): Promise<boolean> {
+  if (entering) return false
+  if (crumbs.value.some((c) => c.pkg === pkgName && c.comp === compName)) {
+    notice.value = `${pkgName} / ${compName} 已在当前路径里，不能递归进入`
+    return false
+  }
+  const wasBusy = busy.value
+  entering = true
+  busy.value = true
+  try {
+    const c = await api.component(project.value, pkgName, compName)
+    snapshotCurrentCrumb()
+    comp.value = c
+    pageState.value = {}
+    selectIds([])
+    prunePages()
+    crumbs.value = [
+      ...crumbs.value,
+      { pkg: c.package ?? pkgName, comp: c.component, pages: { ...pageState.value }, selected: [] },
+    ]
+    syncDocUrl()
+    syncPageUrl()
+    return true
+  } catch (e) {
+    error.value = String(e instanceof Error ? e.message : e)
+    return false
+  } finally {
+    entering = false
+    if (!wasBusy) busy.value = false
+  }
+}
+
+// 双击进入时先选中这个实例：回到上级后面包屑/选中框都落在它身上。
+async function enterChild(elem: Elem | null) {
+  if (!elem || busy.value || entering) return
+  const target = await resolveChild(elem)
+  if (!target) {
+    notice.value = `「${elem.name}」不是可进入的组件实例（缺 src/fileName 或资源不存在）`
+    return
+  }
+  await enterDocument(target.package, target.component)
+}
+
+function enterSelected() {
+  if (selected.value) void enterChild(selected.value)
+}
+
+function onCanvasEnter(p: { id: string; name: string }) {
+  const el = comp.value?.elements.find((e) => e.depth === 1 && (p.id ? e.id === p.id : e.name === p.name))
+  if (!el) return
+  if (el.id) selectIds([el.id])
+  void enterChild(el)
+}
+
+function onListEnter(e: Elem) {
+  if (e.depth === 1) void enterChild(e)
 }
 
 // 统一走 /api/commands：返回逆命令，直接进撤销栈。成功时刷新组件并保留选中。
@@ -168,7 +369,7 @@ async function applyCommands(cmds: Command[], label: string) {
     }
     const keep = [...selectedIds.value]
     if (comp.value) {
-      comp.value = await api.component(project.value, currentPkg.value, comp.value.component)
+      comp.value = await api.component(project.value, comp.value.package ?? currentPkg.value, comp.value.component)
       selectIds(keep)
       if (!selectedIds.value.length) selectIds([comp.value.elements[0]?.id ?? ''])
     }
@@ -191,7 +392,7 @@ async function save() {
   const cmds: Command[] = [
     {
       type: 'set',
-      package: currentPkg.value,
+      package: docPkg.value,
       component: comp.value.component,
       element: selected.value.id || selected.value.name,
       attrs,
@@ -254,7 +455,7 @@ async function onCanvasResize(p: { id: string; x: number; y: number; w: number; 
   const cmds: Command[] = [
     {
       type: 'set',
-      package: currentPkg.value,
+      package: docPkg.value,
       component: comp.value.component,
       element: p.id,
       attrs: { xy: `${p.x},${p.y}`, size: `${p.w},${p.h}` },
@@ -272,7 +473,7 @@ async function onCanvasMove(moves: { id: string; x: number; y: number }[]) {
   const compName = comp.value.component
   const cmds: Command[] = moves.map((m) => ({
     type: 'set',
-    package: currentPkg.value,
+    package: docPkg.value,
     component: compName,
     element: m.id,
     attrs: { xy: `${m.x},${m.y}` },
@@ -289,7 +490,7 @@ function structCmd(op: string, element: string, index?: number): Command {
   const cmd: Record<string, unknown> = {
     type: 'struct',
     op,
-    package: currentPkg.value,
+    package: docPkg.value,
     component: comp.value?.component ?? '',
     element,
   }
@@ -324,7 +525,7 @@ async function structAdd() {
   const cmd: Record<string, unknown> = {
     type: 'struct',
     op: 'add',
-    package: currentPkg.value,
+    package: docPkg.value,
     component: comp.value.component,
     kind,
     name: kind,
@@ -342,7 +543,7 @@ async function structDelete() {
   if (!comp.value || busy.value) return
   const ids = rootSelection.value.map((e) => e.id)
   if (!ids.length) {
-    notice.value = '只支持根级元素（嵌套元素后续用「进入子组件」）'
+    notice.value = '只支持根级元素（嵌套元素请双击进入子组件）'
     return
   }
   const rep = await structApply(ids.map((id) => structCmd('remove', id)), `已删除 ${ids.length} 个元素`)
@@ -353,7 +554,7 @@ async function structClone() {
   if (!comp.value || busy.value) return
   const ids = rootSelection.value.map((e) => e.id)
   if (!ids.length) {
-    notice.value = '只支持根级元素（嵌套元素后续用「进入子组件」）'
+    notice.value = '只支持根级元素（嵌套元素请双击进入子组件）'
     return
   }
   const rep = await structApply(ids.map((id) => structCmd('clone', id)), `已克隆 ${ids.length} 个元素`)
@@ -367,7 +568,7 @@ async function structMove(dir: -1 | 1) {
   if (!comp.value || busy.value) return
   const ids = rootSelection.value.map((e) => e.id)
   if (!ids.length) {
-    notice.value = '只支持根级元素（嵌套元素后续用「进入子组件」）'
+    notice.value = '只支持根级元素（嵌套元素请双击进入子组件）'
     return
   }
   const sel = new Set(ids)
@@ -396,9 +597,17 @@ async function structMove(dir: -1 | 1) {
 }
 
 function onKey(e: KeyboardEvent) {
-  if (!(e.ctrlKey || e.metaKey)) return
   const t = e.target as HTMLElement | null
-  if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return
+  const inField = !!t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)
+  if (e.key === 'Escape' && !inField) {
+    if (crumbs.value.length > 1) {
+      e.preventDefault()
+      goUp()
+    }
+    return
+  }
+  if (!(e.ctrlKey || e.metaKey)) return
+  if (inField) return
   const k = e.key.toLowerCase()
   if (k === 'z') {
     e.preventDefault()
@@ -470,19 +679,43 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
       <div class="col">
         <div class="section-title">预览</div>
+        <div v-if="comp" class="crumbs">
+          <button class="crumb-up" :disabled="busy || crumbs.length < 2" title="返回上级（Esc）" @click="goUp">←</button>
+          <template v-for="(c, i) in crumbs" :key="i">
+            <span v-if="i" class="crumb-sep">›</span>
+            <button
+              class="crumb"
+              :class="{ current: i === crumbs.length - 1 }"
+              :disabled="busy || i === crumbs.length - 1"
+              @click="goToCrumb(i)"
+            >
+              <span class="crumb-pkg">{{ c.pkg }}</span> / {{ c.comp }}
+            </button>
+          </template>
+          <span style="flex: 1" />
+          <button
+            class="crumb-enter"
+            :disabled="busy || !selectedChild"
+            title="也可以双击画布上的组件实例或元素列表"
+            @click="enterSelected"
+          >
+            进入子组件
+          </button>
+        </div>
         <Stage
           :comp="comp"
           :project="project"
-          :pkg="currentPkg"
+          :pkg="comp?.package ?? currentPkg"
           :pages="pageState"
           :selected-ids="selectedIds"
           @select="onCanvasSelect"
           @marquee="onCanvasMarquee"
           @move="onCanvasMove"
           @resize="onCanvasResize"
+          @enter="onCanvasEnter"
         />
         <div class="section-title">
-          {{ comp ? `${currentPkg} / ${comp.component}` : '元素' }}
+          {{ comp ? `${comp.package} / ${comp.component}` : '元素' }}
           <span v-if="comp" style="color: var(--dim); text-transform: none; letter-spacing: 0">
             · {{ comp.elements.length }} 个
           </span>
@@ -509,11 +742,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
             class="elem"
             :class="{ active: selectedIds.includes(e.id) }"
             :style="{ paddingLeft: `${10 + (e.depth - 1) * 14}px` }"
+            :title="e.kind === 'component' && e.depth === 1 ? '双击进入子组件' : undefined"
             @click="onListSelect(e, $event)"
+            @dblclick="onListEnter(e)"
           >
             <span class="kind">{{ e.kind }}</span>
             <span class="name">{{ e.name }}</span>
             <span class="id">{{ e.id }}</span>
+            <span v-if="e.kind === 'component' && e.depth === 1" class="enter-mark">›</span>
           </div>
         </div>
       </div>

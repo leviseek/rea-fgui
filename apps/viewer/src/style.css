@@ -163,6 +163,59 @@ input:focus {
   font-size: 11px;
 }
 
+.elem .enter-mark {
+  margin-left: auto;
+  color: var(--dim);
+  padding-right: 2px;
+}
+
+/* 进入子组件的导航条：根文档 + 逐层面包屑；不动画布尺寸，像素基准不受影响。 */
+.crumbs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--line);
+  background: #202023;
+  white-space: nowrap;
+  overflow-x: auto;
+}
+
+.crumbs button {
+  padding: 2px 7px;
+  font-size: 12px;
+  border-radius: 4px;
+}
+
+.crumbs button:disabled {
+  opacity: 0.55;
+  cursor: default;
+  border-color: var(--line);
+}
+
+.crumb .crumb-pkg {
+  color: var(--blue);
+}
+
+.crumb.current {
+  background: var(--panel);
+  color: var(--text);
+  opacity: 1;
+}
+
+.crumb-sep {
+  color: var(--dim);
+}
+
+.crumb-enter {
+  border-color: #3b5c86;
+  color: #cfe0f5;
+}
+
+.crumb-enter:not(:disabled):hover {
+  border-color: var(--accent);
+}
+
 .attrs {
   padding: 8px 10px;
 }

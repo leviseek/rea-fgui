@@ -1,20 +1,20 @@
 {
-  "generatedAt": "2026-10-28T16:13:48.621Z",
+  "generatedAt": "2026-10-28T16:55:59.869Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\291.txt",
   "fingerprint": {
     "git": {
-      "rev": "e34d43504cf92126c3f01fc697ca99d4dfd5bbbd",
-      "dirty": false,
-      "subject": "feat: 新增文本与图形元素并修复自闭合 displayList"
+      "rev": "cc840e5d91ed9dfd91a9b3054d18e0167f09d82b",
+      "dirty": true,
+      "subject": "fix: 补 StructOp 新字段的 MCP 构造"
     },
     "dist": {
-      "hash": "3940de33cdba2a3c",
+      "hash": "55b95b23449e9981",
       "files": 30,
-      "bytes": 1059729,
-      "builtAt": "2026-10-28T16:08:30.957Z"
+      "bytes": 1065128,
+      "builtAt": "2026-10-28T16:46:07.585Z"
     },
     "http": {
       "hash": "d6a1e2aedcaffe2e",

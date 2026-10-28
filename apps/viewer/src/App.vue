@@ -241,6 +241,24 @@ function onListSelect(e: Elem, ev: MouseEvent) {
   onCanvasSelect({ id: e.id, additive: ev.shiftKey })
 }
 
+async function onCanvasResize(p: { id: string; x: number; y: number; w: number; h: number }) {
+  if (!comp.value || busy.value) return
+  const cmds: Command[] = [
+    {
+      type: 'set',
+      package: currentPkg.value,
+      component: comp.value.component,
+      element: p.id,
+      attrs: { xy: `${p.x},${p.y}`, size: `${p.w},${p.h}` },
+    },
+  ]
+  const rep = await applyCommands(cmds, `已调整尺寸 → ${p.w}×${p.h}`)
+  if (rep) {
+    undoStack.value.push(rep.inverse)
+    redoStack.value = []
+  }
+}
+
 async function onCanvasMove(moves: { id: string; x: number; y: number }[]) {
   if (!comp.value || busy.value || !moves.length) return
   const compName = comp.value.component
@@ -343,6 +361,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           @select="onCanvasSelect"
           @marquee="onCanvasMarquee"
           @move="onCanvasMove"
+          @resize="onCanvasResize"
         />
         <div class="section-title">
           {{ comp ? `${currentPkg} / ${comp.component}` : '元素' }}

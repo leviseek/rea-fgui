@@ -13,6 +13,7 @@ const emit = defineEmits<{
   select: [p: { id: string; additive: boolean }]
   marquee: [ids: string[]]
   move: [moves: { id: string; x: number; y: number }[]]
+  resize: [p: { id: string; x: number; y: number; w: number; h: number }]
 }>()
 
 const wrap = ref<HTMLDivElement | null>(null)
@@ -66,6 +67,187 @@ let drag: {
   alt: boolean
 } | null = null
 let marquee: { x0: number; y0: number; x1: number; y1: number } | null = null
+
+type ResizeDir = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w'
+let resize: {
+  dir: ResizeDir
+  id: string
+  x: number
+  y: number
+  w: number
+  h: number
+  cw: number
+  ch: number
+  startX: number
+  startY: number
+  moved: boolean
+  px: number
+  py: number
+  pw: number
+  ph: number
+} | null = null
+
+const RESIZE_CURSOR: Record<ResizeDir, string> = {
+  nw: 'nwse-resize',
+  se: 'nwse-resize',
+  ne: 'nesw-resize',
+  sw: 'nesw-resize',
+  n: 'ns-resize',
+  s: 'ns-resize',
+  e: 'ew-resize',
+  w: 'ew-resize',
+}
+
+function selectedRootRect(): { id: string; x: number; y: number; w: number; h: number; scene: SceneItem } | null {
+  const ids = props.selectedIds ?? []
+  if (ids.length !== 1 || !props.comp) return null
+  const el = props.comp.elements.find((e) => e.id === ids[0] && e.depth === 1)
+  if (!el) return null
+  const sc = scene.find((s) => s.id === el.id && s.depth === 0)
+  if (!sc) return null
+  const [x, y] = size(el.attrs.xy)
+  const [w, h] = size(el.attrs.size)
+  return { id: el.id, x, y, w, h, scene: sc }
+}
+
+function handlePoints(x: number, y: number, w: number, h: number): [ResizeDir, number, number][] {
+  return [
+    ['nw', x, y],
+    ['n', x + w / 2, y],
+    ['ne', x + w, y],
+    ['e', x + w, y + h / 2],
+    ['se', x + w, y + h],
+    ['s', x + w / 2, y + h],
+    ['sw', x, y + h],
+    ['w', x, y + h / 2],
+  ]
+}
+
+function hitHandle(px: number, py: number): ResizeDir | null {
+  const r = selectedRootRect()
+  if (!r) return null
+  const rad = 7 * Math.max(1, window.devicePixelRatio || 1)
+  for (const [dir, hx, hy] of handlePoints(r.scene.x, r.scene.y, r.scene.w, r.scene.h)) {
+    if (Math.abs(px - hx) <= rad && Math.abs(py - hy) <= rad) return dir
+  }
+  return null
+}
+
+function drawHandles(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
+  const s = 7
+  ctx.save()
+  ctx.fillStyle = '#ffffff'
+  ctx.strokeStyle = '#5b9dff'
+  ctx.lineWidth = 2
+  for (const [, hx, hy] of handlePoints(x, y, w, h)) {
+    ctx.fillRect(hx - s / 2, hy - s / 2, s, s)
+    ctx.strokeRect(hx - s / 2, hy - s / 2, s, s)
+  }
+  ctx.restore()
+}
+
+function startResize(dir: ResizeDir, e: PointerEvent) {
+  const r = selectedRootRect()
+  if (!r || !props.comp) return
+  const [cw, ch] = size(props.comp.size)
+  resize = {
+    dir,
+    id: r.id,
+    x: r.x,
+    y: r.y,
+    w: r.w,
+    h: r.h,
+    cw: cw || 1,
+    ch: ch || 1,
+    startX: e.clientX,
+    startY: e.clientY,
+    moved: false,
+    px: r.x,
+    py: r.y,
+    pw: r.w,
+    ph: r.h,
+  }
+  try {
+    ;(e.currentTarget as HTMLCanvasElement).setPointerCapture(e.pointerId)
+  } catch {}
+}
+
+function updateResize(e: PointerEvent) {
+  if (!resize) return
+  const cv = canvas.value
+  if (!cv) return
+  const k = resize.cw / Math.max(1, cv.clientWidth)
+  const dx = (e.clientX - resize.startX) * k
+  const dy = (e.clientY - resize.startY) * k
+  if (Math.abs(dx) > 1 || Math.abs(dy) > 1) resize.moved = true
+  let x = resize.x
+  let y = resize.y
+  let w = resize.w
+  let h = resize.h
+  if (resize.dir.includes('e')) w += dx
+  if (resize.dir.includes('w')) {
+    x += dx
+    w -= dx
+  }
+  if (resize.dir.includes('s')) h += dy
+  if (resize.dir.includes('n')) {
+    y += dy
+    h -= dy
+  }
+  const min = 1
+  if (w < min) {
+    if (resize.dir.includes('w')) x -= min - w
+    w = min
+  }
+  if (h < min) {
+    if (resize.dir.includes('n')) y -= min - h
+    h = min
+  }
+  // Shift：角手柄保持原始宽高比
+  if (e.shiftKey && ['nw', 'ne', 'sw', 'se'].includes(resize.dir)) {
+    const ratio = resize.w / Math.max(1, resize.h)
+    if (Math.abs(w - resize.w) >= Math.abs(h - resize.h)) h = w / ratio
+    else w = h * ratio
+    if (resize.dir.includes('w')) x = resize.x + resize.w - w
+    if (resize.dir.includes('n')) y = resize.y + resize.h - h
+  }
+  resize.px = x
+  resize.py = y
+  resize.pw = Math.max(min, w)
+  resize.ph = Math.max(min, h)
+  cv.style.cursor = RESIZE_CURSOR[resize.dir]
+}
+
+function finishResize(e: PointerEvent) {
+  if (!resize) return
+  const r = resize
+  resize = null
+  try {
+    ;(e.currentTarget as HTMLCanvasElement).releasePointerCapture(e.pointerId)
+  } catch {}
+  const cv = canvas.value
+  if (cv) cv.style.cursor = 'default'
+  if (!r.moved) {
+    drawOverlay()
+    return
+  }
+  const x = Math.round(r.px)
+  const y = Math.round(r.py)
+  const w = Math.max(1, Math.round(r.pw))
+  const h = Math.max(1, Math.round(r.ph))
+  drawOverlay()
+  if (x !== r.x || y !== r.y || w !== r.w || h !== r.h) emit('resize', { id: r.id, x, y, w, h })
+}
+
+function updateCursor(e: PointerEvent) {
+  const cv = canvas.value
+  if (!cv || drag || marquee || resize) return
+  const p = toScene(e)
+  if (!p) return
+  const dir = hitHandle(p.x, p.y)
+  cv.style.cursor = dir ? RESIZE_CURSOR[dir] : hitTest(p.x, p.y) ? 'move' : 'default'
+}
+
 
 // 拖拽吸附：把被拖元素的左/中/右、上/中/下与其他根级元素、组件边界对齐。
 // 阈值 6 CSS px（换算成设计单位），按住 Alt 临时关闭。多选拖动不吸附。
@@ -141,6 +323,10 @@ function drawOverlay() {
     ctx.strokeStyle = i === ids.length - 1 ? '#5b9dff' : 'rgba(91,157,255,0.55)'
     ctx.strokeRect(sel.x + 0.5, sel.y + 0.5, Math.max(0, sel.w - 1), Math.max(0, sel.h - 1))
   })
+  const single = selectedRootRect()
+  if (single && !drag && !resize) {
+    drawHandles(ctx, single.scene.x, single.scene.y, single.scene.w, single.scene.h)
+  }
   if (drag?.moved) {
     const dev = cv.width / Math.max(1, drag.cw)
     const k = drag.cw / Math.max(1, cv.clientWidth)
@@ -172,6 +358,20 @@ function drawOverlay() {
     }
     ctx.restore()
   }
+  if (resize?.moved) {
+    const dev = cv.width / Math.max(1, resize.cw)
+    const x = resize.px * dev
+    const y = resize.py * dev
+    const w = resize.pw * dev
+    const h = resize.ph * dev
+    ctx.save()
+    ctx.setLineDash([6, 4])
+    ctx.lineWidth = lw
+    ctx.strokeStyle = '#d8d8e0'
+    ctx.strokeRect(x, y, w, h)
+    ctx.restore()
+    drawHandles(ctx, x, y, w, h)
+  }
   if (marquee) {
     const x = Math.min(marquee.x0, marquee.x1)
     const y = Math.min(marquee.y0, marquee.y1)
@@ -200,6 +400,11 @@ function onPointerDown(e: PointerEvent) {
   if (flat.value || !props.comp) return
   const p = toScene(e)
   if (!p) return
+  const rh = hitHandle(p.x, p.y)
+  if (rh) {
+    startResize(rh, e)
+    return
+  }
   const hit = hitTest(p.x, p.y)
   if (!hit || !hit.id) {
     marquee = { x0: p.x, y0: p.y, x1: p.x, y1: p.y }
@@ -252,6 +457,11 @@ function onPointerDown(e: PointerEvent) {
 }
 
 function onPointerMove(e: PointerEvent) {
+  if (resize) {
+    updateResize(e)
+    drawOverlay()
+    return
+  }
   if (marquee) {
     const p = toScene(e)
     if (p) {
@@ -261,7 +471,10 @@ function onPointerMove(e: PointerEvent) {
     }
     return
   }
-  if (!drag) return
+  if (!drag) {
+    updateCursor(e)
+    return
+  }
   drag.dx = e.clientX - drag.startX
   drag.dy = e.clientY - drag.startY
   drag.alt = e.altKey
@@ -284,6 +497,10 @@ function onPointerMove(e: PointerEvent) {
 }
 
 function onPointerUp(e: PointerEvent) {
+  if (resize) {
+    finishResize(e)
+    return
+  }
   if (marquee) {
     const m = marquee
     marquee = null

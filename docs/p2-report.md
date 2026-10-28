@@ -144,7 +144,8 @@ P2 交互层的第一段已经接上 S2 命令层与 S4 场景快照：画布点
 因此属性编辑同样进撤销栈。验收 `scripts/p2_smoke.mjs`（CDP 合成 PointerEvent）：
 `drag ok: n4 0,1 -> 20,11` / `undo ok` / `redo ok`；另加 `scripts/p2_snap_smoke.mjs`
 验证吸附（B 拖到 12 吸到 A 左缘 10）与 Alt 关闭吸附（拖到 13 不吸）；
-        `scripts/p2_multi_smoke.mjs` 验证多选/框选（A+B 一起拖、一次撤销一起回、框选 3 个）。
+        `scripts/p2_multi_smoke.mjs` 验证多选/框选（A+B 一起拖、一次撤销一起回、框选 3 个）；
+        `scripts/p2_resize_smoke.mjs` 验证 8 向 resize（右下/左上/Shift 等比）。
 
-仍未做（原口径）：resize、嵌套拖拽、结构编辑 UI、5 界面全流程验收。
+仍未做（原口径）：嵌套拖拽、结构编辑 UI、5 界面全流程验收。
 选中框画在独立 overlay canvas 上，`?flat=1` 抓图与 291 像素基准不受影响（Basic/Button 0 diff）。

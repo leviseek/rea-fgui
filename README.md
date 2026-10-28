@@ -185,7 +185,8 @@ node scripts/baseline.mjs --components "Basic/Button.xml,Basic/WindowFrame.xml" 
   门禁 `node scripts/gate.mjs` 可离线复算（详见 [p3-sweep-report.md](docs/p3-sweep-report.md) §9）；
 - 语义面：控制器分页已能预览与对照（`refs/pages` 5/5 0.000%），但官方设计视图不刷新
   `gearDisplay/gearColor` 的页，这部分要等运行时 oracle；**过渡/动效**（2 个组件）与 **movieclip**（1 个）仍未覆盖；
-- 干净 oracle（TestView / 运行时对象）、换 PixiJS 渲染层；
+- ~~干净 oracle（TestView / 运行时对象）~~ 已落地（6 组件、运行时 vs 设计视图差异见
+  [p3-clean-oracle.md](docs/p3-clean-oracle.md)）；剩余换 PixiJS 渲染层；
 - **P2 已完成（2026-10-29）**：选中/拖拽/吸附/多选/resize/结构编辑/新增文本图形图片组件/
   进入子组件/撤销栈 + 五界面全流程验收（官方编辑器重开 5/5、像素 5/5 过 0.5%）。
   细则与边界见 [p2.md](docs/p2.md)；原始搁置/重启口径见 [p2-report.md](docs/p2-report.md) §6.1。

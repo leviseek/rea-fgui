@@ -1,0 +1,9 @@
+{
+  "name": "com.rea.runtimeoracle",
+  "displayName": "REA Runtime Oracle",
+  "description": "Capture the official runtime render via TestView (one component per editor process)",
+  "version": "0.0.1",
+  "author": { "name": "rea" },
+  "icon": "",
+  "main": "main.lua"
+}

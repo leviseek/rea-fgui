@@ -444,6 +444,28 @@ node scripts/gate.mjs --full     # 再加 cargo test 与 Basic/Builder 发布字
 - **剩余债**：编辑后重发布（改后工程 → 官方发布 → 与 `publish-encode` 逐字节对照）未验证，
   仍挂在 p2-report §6.1；五界面验收只证明「官方编辑器能打开/渲染改后 XML」。
 
+### 5.18 干净 oracle：TestView / 运行时对象（2026-10-29）
+
+设计视图尺子（`refs/sweep*`）看不见运行时语义；新加一把**运行时**尺子：
+
+- 插件 `tools/editor-runtime-oracle/`：打开文档 → `App.testView:Start()` → 把 **Test Camera**
+  的 clear color 改透明 → `RenderTexture` 渲染 + `ReadPixels` 保存整张画面。组件是真正的
+  运行时对象，不需要空 graph/设计态描边/loader 占位/visible=false 清理。
+- **一次编辑器进程只测一个组件**：实测同一进程第二次 `TestView.Start()`/`Reload()` 会让
+  编辑器退出（打开第二个文档也会）。`scripts/runtime_oracle.py` 每个组件起一次编辑器；
+  6 个 ~1 分钟。ComboBox 退出偶发 segfault 139，PNG 已落盘时按成功处理。
+- 采集器按 `root_attrs.bgColorEnabled` 选背景（运行时画根 bgColor，设计视图不画），
+  alpha bbox 恰好是设计尺寸时用 bbox，否则在相机中心 ±6px 搜索对齐；运行时裁剪按
+  预乘 alpha 合成后与查看器比（tolerance 12）。
+- **结果（`refs/runtime`，6 组件）**：ComboBox **0.000%**、MainView **0.015%**、
+  StartScene **0.455%** PASS；WindowFrame **1.265%**（9grid 边框/标题栏 1px）、
+  Button **3.059%**（「确定」运行时字体 AA，maxΔ=16）、ProgressBar **42.562%**
+  （**运行时 bar 按 value/max 到 ~50%，设计视图满格**）FAIL。三条 FAIL 是真实的
+  **运行时 vs 设计态**差异，不是回归；老设计基线仍是 `gate.mjs` 的 291 套（100%）。
+- 参考集 `scripts/sets/runtime6.txt`；**不进 gate**（目标不同 + 一次一个编辑器进程）。
+  291 全量约 50 分钟：`python scripts/runtime_oracle.py --keys scripts/sets/291.txt`。
+  细则与复现见 [p3-clean-oracle.md](docs/p3-clean-oracle.md)。
+
 ## 6. 环境
 
 - Rust 1.95（mise）、Node 24.22.1（mise，`rea` CLI 绑这个版本）、pnpm 11.18。
@@ -649,3 +671,4 @@ node scripts/gate.mjs --full     # 再加 cargo test 与 Basic/Builder 发布字
 - 2026-10-29（P2 进入子组件）：双击/列表双击/按钮进入子组件，面包屑 + Esc + `path=` URL 复现；跨包子组件写入按文档 `package` 落盘；嵌套内容单击归到宿主实例。`scripts/p2_enter_smoke.mjs` 全过；前端重建后九套像素结果重抓重算，数值不变（见 §5.15 与 docs/p2.md）。
 - 2026-10-29（P2 资源型新增）：新增类型扩到图片/组件，资源选择器只列当前文档所在包；图片初始尺寸读声明/固有尺寸，组件取子组件声明尺寸并排除自实例化。`scripts/p2_add_resource_smoke.mjs` 全过（含连续新增 + 逐次撤销逐字节还原）；九套像素结果重抓重算（见 §5.16）。
 - 2026-10-29（P2 五界面验收）：`p2_5ui_accept.mjs` 在真工程副本上对 Button/ComboBox/WindowFrame/MainView/StartScene 做全流程改造；validate 0 error、5 文件 diff ≤2 行级；官方编辑器重开 5/5 stable、像素 5/5 过 0.5%（0.000/0.000/0.000/0.014/0.059%）。**P2 原口径完成**（§5.17、docs/p2.md）。
+- 2026-10-29（干净 oracle）：`tools/editor-runtime-oracle` + `scripts/runtime_oracle.py` 走 TestView/Test Camera 抓官方运行时；6 组件参考集 `refs/runtime`：ComboBox 0.000%、MainView 0.015%、StartScene 0.455% PASS；WindowFrame 1.265%、Button 3.059%（文字 AA）、ProgressBar 42.562%（运行时 bar value vs 设计满格）FAIL——设计视图尺子看不见的运行时差异，见 §5.18 / p3-clean-oracle.md。

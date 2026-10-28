@@ -353,7 +353,8 @@ python scripts/guide_check.py refs/sweep/ref
      这是 P3 原口径里唯一没进像素线的部分（查看态切页顺带就是 P2 的预览地基）。
   2. `GroupPathBar` 剩余 13px（0.490%）：13px 是设计态占位字压在 item 图标上的合成差（§6 已知度量差异 3），
      不再为单组件写特例。
-  3. 干净 oracle（TestView / 运行时对象）与 PixiJS 渲染层替换。
+  3. ~~干净 oracle（TestView / 运行时对象）~~ 已落地（`refs/runtime` 6 组件；运行时 vs 设计视图的
+     差异清单见 [p3-clean-oracle.md](p3-clean-oracle.md)）；剩余 PixiJS 渲染层替换。
   4. 功能面与发布侧：结构编辑 UI（P2）、多目标发布、raw deflate 与图集运行时校验。
 
 ## 10. 61 组件扩展集逐项（非 0.000% 项）

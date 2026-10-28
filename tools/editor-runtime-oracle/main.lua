@@ -1,0 +1,232 @@
+-- REA 干净 oracle：用官方编辑器 TestView（运行时对象 + Test Camera）抓一个组件。
+--
+-- 与 tools/editor-capture 的区别：
+--   * 不打开文档的 doc.content（设计视图），不隐藏空 graph / 设计态描边 / loader 占位；
+--   * 走 TestView 的运行时对象，组件被放在 Test Camera 的运行时舞台里（默认控制器页）；
+--   * 只渲染 Test Camera（layer 9），编辑器工具栏/设备条不在画面里；
+--   * 每个编辑器进程只测一个组件：实测 TestView 第二次 Start/Reload 会让编辑器退出。
+--
+-- 输入：C:/Temp/fgui-runtime-target.txt，单行 `Pkg/Comp.xml`
+-- 输出：C:/Temp/fgui-runtime/full-<Pkg>__<Comp>.png（Test Camera 全画面，带透明 alpha）
+--       C:/Temp/fgui-runtime/<Pkg>__<Comp>.json（尺寸/内容中心/相机矩形）
+-- 裁剪/对齐/与查看器对照由 scripts/runtime_oracle.py 做（PIL/numpy）。
+-- 日志：C:/Temp/fgui-runtime.log
+
+local LOG = "C:/Temp/fgui-runtime.log"
+local OUT = "C:/Temp/fgui-runtime/"
+local TARGET = "C:/Temp/fgui-runtime-target.txt"
+
+-- TestView 的内容中心相对 Test Camera 视口中心向左上偏 6.5px（2560x1369 实测，
+-- Button 85x25 与 ComboBox 100x20 的 bbox 中心一致）。设备/窗口尺寸变化时按视口中心推导。
+local CENTER_BIAS = 6.5
+local OPEN_DELAY_MS = 1200
+local ACTIVATE_DELAY_MS = 800
+local START_DELAY_MS = 1800
+
+local function w(s)
+    pcall(function() CS.System.IO.File.AppendAllText(LOG, tostring(s) .. "\n") end)
+end
+
+local function cnt(o)
+    local ok, n = pcall(function() return o.numChildren end)
+    if ok and type(n) == "number" then return math.floor(n) end
+    return 0
+end
+
+local function ensure_dir()
+    pcall(function()
+        if not CS.System.IO.Directory.Exists(OUT) then
+            CS.System.IO.Directory.CreateDirectory(OUT)
+        end
+    end)
+end
+
+local function low(s)
+    return tostring(s or ""):gsub("%.xml$", ""):lower()
+end
+
+-- TestView 不在 App.docView 的文档树里；运行时对象在 tv -> content -> docContainer 下。
+local function find_named(root, name, depth)
+    if root == nil or depth > 8 then return nil end
+    local n = ""
+    pcall(function() n = tostring(root.name or "") end)
+    if n == name then return root end
+    for i = 0, cnt(root) - 1 do
+        local ch = nil
+        pcall(function() ch = root:GetChildAt(i) end)
+        local hit = find_named(ch, name, depth + 1)
+        if hit ~= nil then return hit end
+    end
+    return nil
+end
+
+local function find_item_ci(root, want, out)
+    if root == nil or out[1] ~= nil then return end
+    local t = ""
+    pcall(function() t = tostring(root.type or "") end)
+    if t == "component" then
+        local n, f = "", ""
+        pcall(function() n = tostring(root.name or "") end)
+        pcall(function() f = tostring(root.fileName or "") end)
+        if low(n) == low(want) or low(f) == low(want) then
+            out[1] = root
+            return
+        end
+    end
+    local count = 0
+    pcall(function() count = root.children.Count end)
+    if type(count) ~= "number" then count = 0 end
+    for i = 0, count - 1 do
+        local ch = nil
+        pcall(function() ch = root.children[i] end)
+        find_item_ci(ch, want, out)
+    end
+end
+
+local function find_item(pkgName, compName)
+    local pkgs = App.project.allPackages
+    local pkg
+    for i = 0, pkgs.Count - 1 do
+        if pkgs[i].name == pkgName then pkg = pkgs[i] end
+    end
+    if not pkg then w("MISS package " .. tostring(pkgName)); return nil end
+    pcall(function() pkg:EnsureOpen() end)
+    local candidates = { compName, compName:gsub("%.xml$", "") }
+    for _, name in ipairs(candidates) do
+        local ok, it = pcall(function() return pkg:FindItemByName(name) end)
+        if ok and it ~= nil and it.type == "component" then return it end
+    end
+    local out = {}
+    pcall(function() find_item_ci(pkg.rootItem, compName, out) end)
+    if out[1] ~= nil then return out[1] end
+    w("MISS component " .. tostring(compName) .. " in " .. tostring(pkgName))
+    return nil
+end
+
+local function test_camera()
+    local cams = CS.UnityEngine.Camera.allCameras
+    for i = 0, cams.Length - 1 do
+        if tostring(cams[i].name) == "Test Camera" then return cams[i] end
+    end
+    return nil
+end
+
+local function read_target()
+    local ok, text = pcall(function() return CS.System.IO.File.ReadAllText(TARGET) end)
+    if not ok or text == nil then w("MISS target file " .. TARGET); return nil end
+    local pkg, comp = tostring(text):match("^%s*([^/]+)/([^%s]+)")
+    if not pkg or not comp then w("BAD target: " .. tostring(text)); return nil end
+    return { pkg = pkg, comp = comp }
+end
+
+local function save_png(tex, path)
+    local bytes = CS.UnityEngine.ImageConversion.EncodeToPNG(tex)
+    CS.System.IO.File.WriteAllBytes(path, bytes)
+end
+
+local function round(x)
+    return math.floor(x + 0.5)
+end
+
+local function run()
+    ensure_dir()
+    local item = read_target()
+    if item == nil then
+        pcall(function() CS.UnityEngine.Application.Quit() end)
+        return
+    end
+    w("=== target " .. item.pkg .. "/" .. item.comp)
+    local pi = find_item(item.pkg, item.comp)
+    if pi == nil then
+        pcall(function() CS.UnityEngine.Application.Quit() end)
+        return
+    end
+    local url = "ui://" .. pi.owner.id .. pi.id
+    w("item=" .. tostring(pi.name) .. " url=" .. url)
+    local doc = nil
+    pcall(function() doc = App.docView:OpenDocument(url, true) end)
+    CS.FairyGUI.GTween.DelayedCall(OPEN_DELAY_MS / 1000):OnComplete(function()
+        if doc == nil then
+            w("OPEN_FAIL")
+            pcall(function() CS.UnityEngine.Application.Quit() end)
+            return
+        end
+        pcall(function() App.docView.activeDoc = doc end)
+        pcall(function() App.activeDoc = doc end)
+        CS.FairyGUI.GTween.DelayedCall(ACTIVATE_DELAY_MS / 1000):OnComplete(function()
+            local okStart, err = pcall(function() App.testView:Start() end)
+            w("Start ok=" .. tostring(okStart) .. " err=" .. tostring(err))
+            CS.FairyGUI.GTween.DelayedCall(START_DELAY_MS / 1000):OnComplete(function()
+                local tv = App.testView
+                local dc = find_named(tv, "docContainer", 0)
+                local obj = nil
+                if dc ~= nil and cnt(dc) > 0 then obj = dc:GetChildAt(0) end
+                local content = nil
+                pcall(function() content = doc.content end)
+                local w0 = obj and obj.width or (content and content.width) or 0
+                local h0 = obj and obj.height or (content and content.height) or 0
+                w(string.format("obj=%s size=%.1fx%.1f content=%.1fx%.1f",
+                    tostring(obj), tonumber(w0) or -1, tonumber(h0) or -1,
+                    tonumber(content and content.width) or -1, tonumber(content and content.height) or -1))
+                local cam = test_camera()
+                if cam == nil then
+                    w("MISS Test Camera")
+                    pcall(function() CS.UnityEngine.Application.Quit() end)
+                    return
+                end
+                local sw, sh = CS.UnityEngine.Screen.width, CS.UnityEngine.Screen.height
+                local rt = CS.UnityEngine.RenderTexture(sw, sh, 24)
+                local old = cam.targetTexture
+                local ok, err = pcall(function()
+                    -- Test Camera 的灰底是相机的 clear color（实测 SolidColor #666）；
+                    -- 改成透明 clear，得到带 alpha 的运行时渲染，便于与查看器按 alpha 模型对比。
+                    pcall(function() cam.clearFlags = CS.UnityEngine.CameraClearFlags.SolidColor end)
+                    pcall(function() cam.backgroundColor = CS.UnityEngine.Color(0, 0, 0, 0) end)
+                    cam.targetTexture = rt
+                    cam:Render()
+                    CS.UnityEngine.RenderTexture.active = rt
+
+                    local full = CS.UnityEngine.Texture2D(sw, sh, CS.UnityEngine.TextureFormat.RGBA32, false)
+                    full:ReadPixels(CS.UnityEngine.Rect(0, 0, sw, sh), 0, 0)
+                    full:Apply()
+                    local slug = item.pkg .. "__" .. item.comp:gsub("%.xml$", "")
+                    save_png(full, OUT .. "full-" .. slug .. ".png")
+
+                    -- 相机视口（Unity 左下有原点）→ 画面左上为原点
+                    local vp = cam.pixelRect
+                    local top = sh - (vp.y + vp.height)
+                    local cx = vp.x + vp.width / 2 - CENTER_BIAS
+                    local cy = top + vp.height / 2 - CENTER_BIAS
+                    local ww = math.max(1, round(tonumber(w0) or 0))
+                    local hh = math.max(1, round(tonumber(h0) or 0))
+                    local cropX = round(cx - ww / 2)
+                    local cropY = round(cy - hh / 2)
+                    local meta = string.format(
+                        '{"package":"%s","component":"%s","width":%d,"height":%d,"center":[%.2f,%.2f],"expectedTopLeft":[%d,%d],"camRect":[%.2f,%.2f,%.2f,%.2f],"screen":[%d,%d],"bias":%.2f}\n',
+                        item.pkg, item.comp, ww, hh, cx, cy, cropX, cropY,
+                        vp.x, vp.y, vp.width, vp.height, sw, sh, CENTER_BIAS)
+                    CS.System.IO.File.WriteAllText(OUT .. slug .. ".json", meta)
+                    w(string.format("SNAP %s %dx%d expected=%d,%d center=%.2f,%.2f camRect=%.1f,%.1f,%.1f,%.1f",
+                        slug, ww, hh, cropX, cropY, cx, cy, vp.x, vp.y, vp.width, vp.height))
+                    pcall(function() CS.UnityEngine.Object.Destroy(full) end)
+                end)
+                if not ok then w("SNAP_FAIL " .. tostring(err)) end
+                pcall(function() cam.targetTexture = old end)
+                pcall(function() CS.UnityEngine.RenderTexture.active = nil end)
+                pcall(function() rt:Release(); CS.UnityEngine.Object.Destroy(rt) end)
+                w("=== done")
+                pcall(function() CS.UnityEngine.Application.Quit() end)
+            end)
+        end)
+    end)
+end
+
+pcall(function() CS.System.IO.File.Delete(LOG) end)
+w("=== runtime oracle loaded ===")
+CS.FairyGUI.GTween.DelayedCall(1.0):OnComplete(function()
+    local ok, err = pcall(run)
+    if not ok then
+        w("RUN_FAIL " .. tostring(err))
+        pcall(function() CS.UnityEngine.Application.Quit() end)
+    end
+end)

@@ -307,6 +307,18 @@ input:focus {
   font-size: 12px;
 }
 
+.structbar .kind {
+  font-size: 12px;
+  padding: 1px 4px;
+}
+
+.structbar .sep {
+  width: 1px;
+  height: 16px;
+  background: #333338;
+  margin: 0 2px;
+}
+
 .structbar .hint {
   color: var(--dim);
   font-size: 11px;

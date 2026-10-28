@@ -146,7 +146,8 @@ P2 交互层的第一段已经接上 S2 命令层与 S4 场景快照：画布点
 验证吸附（B 拖到 12 吸到 A 左缘 10）与 Alt 关闭吸附（拖到 13 不吸）；
         `scripts/p2_multi_smoke.mjs` 验证多选/框选（A+B 一起拖、一次撤销一起回、框选 3 个）；
         `scripts/p2_resize_smoke.mjs` 验证 8 向 resize（右下/左上/Shift 等比）；
-        `scripts/p2_struct_smoke.mjs` 验证删除/克隆/上移与撤销逐字节还原（含带 `<item>` 的 list）。
+        `scripts/p2_struct_smoke.mjs` 验证删除/克隆/上移与撤销逐字节还原（含带 `<item>` 的 list）；
+        `scripts/p2_add_smoke.mjs` 验证新增文本/图形、插入位置与撤销逐字节还原。
 
-仍未做（原口径）：嵌套拖拽（建议改成进入子组件）、新增元素 UI、5 界面全流程验收。
+仍未做（原口径）：嵌套拖拽（建议改成进入子组件）、资源型元素新增、5 界面全流程验收。
 选中框画在独立 overlay canvas 上，`?flat=1` 抓图与 291 像素基准不受影响（Basic/Button 0 diff）。

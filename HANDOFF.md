@@ -376,6 +376,16 @@ node scripts/gate.mjs --full     # 再加 cargo test 与 Basic/Builder 发布字
 - 只对根级元素开放；嵌套元素后续用「双击进入子组件」而不是内联改。
 - 验收：`scripts/p2_struct_smoke.mjs`（克隆/删除 list/多选删除/上移，每步撤销字节一致）。
 
+### 5.14 P2 新增元素 + 自闭合 displayList 修复（2026-10-28）
+
+- 元素面板新增「文本 / 图形」下拉 + 「新增」：插到当前选中之后（无选中追加），新增后自动选中，
+  一条撤销。
+- **模型 bug（重要）**：`<displayList/>` 自闭合时，`insert_element_at` 只插子节点、不清
+  `self_closing`，`write_raw` 仍输出 `/>` —— API 报 `written=true` 但文件没变。
+  已修：插入时强制展开；add/clone 的逆操作带 `collapse_if_empty`，撤销时若父节点变空且原本
+  自闭合，则清空子节点并恢复 `<displayList/>`，保证逐字节还原。新增 `tests/struct_empty.rs` 两条回归。
+- 验收：`scripts/p2_add_smoke.mjs`（文本/图形/连续两次新增，撤销均逐字节还原）。
+
 ## 6. 环境
 
 - Rust 1.95（mise）、Node 24.22.1（mise，`rea` CLI 绑这个版本）、pnpm 11.18。
@@ -577,3 +587,4 @@ node scripts/gate.mjs --full     # 再加 cargo test 与 Basic/Builder 发布字
 - 2026-10-28（P2 多选）：Shift 点选/空白框选、多选批量拖动（一批命令、一条撤销）、元素列表 Shift 同步；`scripts/p2_multi_smoke.mjs` 验收 3 项；多选不吸附，选中框多选淡蓝/主选中加粗。
 - 2026-10-28（P2 resize）：单选 8 向手柄 + Shift 等比，resize 走一批命令一条撤销；`scripts/p2_resize_smoke.mjs` 验收右下/左上/等比；手柄画在 overlay，flat 抓图不变。
 - 2026-10-28（P2 结构编辑）：删除/克隆/上移/下移 + 多选批量，全部走 struct 命令与逆命令；删除带 item 的 list 撤销逐字节还原；`scripts/p2_struct_smoke.mjs` 验收 4 项。
+- 2026-10-28（P2 新增元素）：文本/图形新增 + 插入位置 + 自动选中；顺带修掉 `<displayList/>` 自闭合不展开导致「written=true 但文件没变」的模型 bug，撤销恢复自闭合空壳（`tests/struct_empty.rs` 两条回归）。

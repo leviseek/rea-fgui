@@ -55,6 +55,7 @@ const rootSelection = computed(() =>
 )
 const rootOrder = computed(() => (comp.value?.elements ?? []).filter((e) => e.depth === 1).map((e) => e.id))
 const canStruct = computed(() => !busy.value && rootSelection.value.length > 0)
+const newKind = ref<'text' | 'graph'>('text')
 
 // 控制器页：URL `?page=state:1,type:a`（值 = pages 列表偶数位的页 id）。
 function parsePageQuery(s: string): Record<string, string> {
@@ -306,6 +307,37 @@ async function structApply(cmds: Command[], label: string) {
   return rep
 }
 
+async function structAdd() {
+  if (!comp.value || busy.value) return
+  const kind = newKind.value
+  const attrs: Record<string, string> =
+    kind === 'text'
+      ? { xy: '10,10', size: '80,20', text: 'Text', fontSize: '12', color: '#bdbdbd' }
+      : { xy: '10,10', size: '80,40', type: 'rect', lineSize: '1', lineColor: '#ffffff', fillColor: '#3f3f3f' }
+  // 插到选中元素之后；没选中就追加到末尾。
+  let index: number | undefined
+  if (rootSelection.value.length) {
+    const order = rootOrder.value
+    const max = Math.max(...rootSelection.value.map((e) => order.indexOf(e.id)))
+    if (max >= 0) index = max + 1
+  }
+  const cmd: Record<string, unknown> = {
+    type: 'struct',
+    op: 'add',
+    package: currentPkg.value,
+    component: comp.value.component,
+    kind,
+    name: kind,
+    attrs,
+  }
+  if (index !== undefined) cmd.index = index
+  const rep = await structApply([cmd as Command], `已新增${kind === 'text' ? '文本' : '图形'}`)
+  if (rep) {
+    const created = rep.changes.filter((c) => c.kind === 'add_element').map((c) => c.element)
+    if (created.length) selectIds(created)
+  }
+}
+
 async function structDelete() {
   if (!comp.value || busy.value) return
   const ids = rootSelection.value.map((e) => e.id)
@@ -456,6 +488,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           </span>
         </div>
         <div class="structbar">
+          <select v-model="newKind" :disabled="busy" class="kind">
+            <option value="text">文本</option>
+            <option value="graph">图形</option>
+          </select>
+          <button :disabled="busy" @click="structAdd">新增</button>
+          <span class="sep" />
           <button :disabled="!canStruct" @click="structDelete">删除</button>
           <button :disabled="!canStruct" @click="structClone">克隆</button>
           <button :disabled="!canStruct" @click="structMove(-1)">上移</button>

@@ -37,6 +37,9 @@ pub struct StructOp {
     /// restore 用的元素原文（撤销删除时由引擎回填）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub raw: Option<String>,
+    /// remove 时：父 displayList 变空且原本自闭合，则恢复 `<displayList/>`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub collapse_if_empty: Option<bool>,
 }
 
 #[derive(Debug, serde::Serialize)]
@@ -149,6 +152,9 @@ fn insert_element_at(
     parent_depth: usize,
     style: &Style,
 ) {
+    // 自闭合的 <displayList/> 一旦插入子节点就必须展开，否则 write_raw 仍输出 `/>`，
+    // 子节点会被静默丢掉（2026-10-28 实测：add 报告 written=true 但文件没变）。
+    parent.self_closing = false;
     let count = parent.elems().count();
     // 规则：插在"目标元素之前的空白文本"前面，保证每个元素都有自己的前导缩进。
     let pos = if element_index < count {
@@ -307,6 +313,7 @@ impl Project {
                         attrs.insert("name".into(), name.clone());
                         let elem = build_element(&kind, &attrs);
                         let parent = ensure_display_list(&mut comp.doc.root, &style)?;
+                        let was_self_closing = parent.self_closing;
                         let idx = op.index.unwrap_or_else(|| parent.elems().count());
                         insert_element_at(parent, idx, elem, 1, &style);
                         created_ids.push(id.clone());
@@ -315,6 +322,7 @@ impl Project {
                             package: op.package.clone(),
                             component: op.component.clone(),
                             element: id.clone(),
+                            collapse_if_empty: Some(was_self_closing),
                             ..Default::default()
                         });
                         changes.push(Change {
@@ -338,6 +346,11 @@ impl Project {
                             .map(fgui_xml::write_raw_element)
                             .unwrap_or_default();
                         remove_element_from(parent, idx);
+                        if parent.elems().count() == 0 && op.collapse_if_empty == Some(true) {
+                            // 原来是 `<displayList/>`：撤销 add 时连空壳一起还原，保证逐字节一致。
+                            parent.children.clear();
+                            parent.self_closing = true;
+                        }
                         inverse_ops.push(StructOp {
                             op: "restore".into(),
                             package: op.package.clone(),
@@ -416,6 +429,7 @@ impl Project {
                         for (k, v) in op.attrs.clone().unwrap_or_default() {
                             copy.set_attr(&k, &v);
                         }
+                        let was_self_closing = parent.self_closing;
                         let at = op.index.unwrap_or(idx + 1).min(parent.elems().count());
                         insert_element_at(parent, at, copy, 1, &style);
                         created_ids.push(new_id.clone());
@@ -424,6 +438,7 @@ impl Project {
                             package: op.package.clone(),
                             component: op.component.clone(),
                             element: new_id.clone(),
+                            collapse_if_empty: Some(was_self_closing),
                             ..Default::default()
                         });
                         changes.push(Change {

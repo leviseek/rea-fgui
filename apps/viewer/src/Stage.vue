@@ -2088,6 +2088,10 @@ async function drawElement(
       y: y0,
       w: x1 - x0,
       h: y1 - y0,
+      // 分页语义 oracle 用：gearColor 之后的最终颜色 / grayed / 局部 alpha
+      color: (e.attrs.color ?? '').trim() || null,
+      grayed: e.attrs.grayed === 'true',
+      alpha: alpha * grayedAlpha,
     })
   }
 

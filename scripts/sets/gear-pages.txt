@@ -1,0 +1,10 @@
+# gearDisplay / gearColor 分页语义 oracle（官方 FObject.internalVisible，不抓像素）
+# 官方设计视图的渲染不随 SwitchPage 重建显示列表，但模型里的 internalVisible 会正确翻转。
+Builder/FramePropsPanel.xml@tween=0
+Builder/FramePropsPanel.xml@tween=1
+Builder/BasicPropsPanel.xml@showRestrictSize=0
+Builder/BasicPropsPanel.xml@showRestrictSize=1
+Basic/ComboBox.xml@button=0
+Basic/ComboBox.xml@button=1
+Basic/Checkbox.xml@button=0
+Basic/Checkbox.xml@button=1

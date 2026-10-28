@@ -407,34 +407,52 @@ local function page_slug(spec)
     return s
 end
 
--- 切换控制器页；返回原值供恢复。页 id 是控制器 selectedIndex（0..n-1）。
-local function apply_pages(c, pages)
+-- 切换控制器页。优先用文档 API `doc:SwitchPage(name, index)`：
+-- 直接改 content 的 selectedIndex 只影响运行时，设计视图的 gearDisplay/gearColor 不刷新
+-- （2026-10-28 实测：FramePropsPanel@tween=1 下半区全黑、BasicPropsPanel 少两行）。
+-- SwitchPage 会走编辑器的「切页」路径，gear/关系一起重算。
+local function apply_pages(doc, c, pages)
     local saved = {}
     if pages == nil or next(pages) == nil then return saved end
     for name, val in pairs(pages) do
-        local ctrl = nil
-        pcall(function() ctrl = c:GetController(name) end)
-        if ctrl == nil then
-            w("  MISS controller " .. tostring(name))
+        local idx = tonumber(val)
+        if idx == nil then
+            w("  BAD page " .. tostring(name) .. "=" .. tostring(val))
         else
-            saved[name] = ctrl.selectedIndex
-            local idx = tonumber(val)
-            if idx ~= nil then
-                pcall(function() ctrl.selectedIndex = idx end)
-                w(string.format("  page %s -> %d", tostring(name), idx))
-            else
-                w("  BAD page " .. tostring(name) .. "=" .. tostring(val))
+            local ok = false
+            pcall(function()
+                saved[name] = doc:SwitchPage(name, idx)
+                ok = true
+            end)
+            if not ok then
+                -- 兜底：没有文档 API 时退回改控制器（只保证运行时语义）
+                local ctrl = nil
+                pcall(function() ctrl = c:GetController(name) end)
+                if ctrl == nil then
+                    w("  MISS controller " .. tostring(name))
+                else
+                    saved[name] = ctrl.selectedIndex
+                    pcall(function() ctrl.selectedIndex = idx end)
+                end
             end
+            w(string.format("  page %s -> %d%s", tostring(name), idx, ok and " (doc)" or " (ctrl)"))
         end
     end
     return saved
 end
 
-local function restore_pages(c, saved)
+local function restore_pages(doc, c, saved)
     for name, idx in pairs(saved or {}) do
-        local ctrl = nil
-        pcall(function() ctrl = c:GetController(name) end)
-        if ctrl ~= nil then pcall(function() ctrl.selectedIndex = idx end) end
+        local ok = false
+        pcall(function()
+            doc:SwitchPage(name, idx)
+            ok = true
+        end)
+        if not ok then
+            local ctrl = nil
+            pcall(function() ctrl = c:GetController(name) end)
+            if ctrl ~= nil then pcall(function() ctrl.selectedIndex = idx end) end
+        end
     end
 end
 
@@ -446,7 +464,7 @@ local function shoot(item, doc)
     end
     -- 先切页再隐藏装饰：gearDisplay/gearSize 的可见性由控制器页决定，
     -- 顺序反了会把「这一页才可见」的对象当成隐藏对象处理。
-    local saved_pages = apply_pages(c, item.pages)
+    local saved_pages = apply_pages(doc, c, item.pages)
     local hidden = {}
     if os ~= nil and os.getenv ~= nil and os.getenv("FGUI_CAPTURE_DUMP_TREE") ~= nil then
         pcall(function()
@@ -508,7 +526,7 @@ local function shoot(item, doc)
             CS.UnityEngine.RenderTexture.ReleaseTemporary(tex)
         end)
     end)
-    pcall(restore_pages, c, saved_pages)
+    pcall(restore_pages, doc, c, saved_pages)
     pcall(restore_hidden_objects, invis)
     for i = #placeholders, 1, -1 do
         pcall(function() placeholders[i].obj.visible = placeholders[i].vis end)

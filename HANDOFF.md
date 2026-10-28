@@ -308,6 +308,17 @@ node scripts/gate.mjs --full     # 再加 cargo test 与 Basic/Builder 发布字
 - **限制**：旋转用 AABB、滚动 clip 不参与命中、文本用元素框而非墨迹框。
 - 验证：改完重抓 291 与改前逐字节一致（采样 addOtherButton/Checkbox/FlatTextButton_as/FramePropsPanel 均 0.000%）。
 
+### 5.7 分页语义 oracle（gearDisplay / gearColor，2026-10-28）
+
+- 设计视图的**像素**不随 `SwitchPage` 重建显示列表，但**模型**会：`FObject.internalVisible` /
+  `internalVisible2` / `grayed` / `color` 是可靠官方语义。
+- `tools/editor-gear-oracle`（项目插件）按 `Pkg/Comp@ctrl=page` 切页，输出 FObject 树 TSV；
+  `scripts/gear_oracle.mjs --check` 用查看器 `window.__reaScene` 逐元素对比（隐藏/可见、grayed、文本色）。
+- 目标集 `scripts/sets/gear-pages.txt`（8 项），结果 `refs/gear/`；2026-10-28 **8/8 通过**，
+  包含此前的像素反例（FramePropsPanel tween=1、BasicPropsPanel showRestrictSize=1）——
+  证明是官方设计图像错了，不是我方渲染。
+- 以后扩页只需加 `gear-pages.txt` + 重跑官方 oracle 与 `--check`。
+
 ## 6. 环境
 
 - Rust 1.95（mise）、Node 24.22.1（mise，`rea` CLI 绑这个版本）、pnpm 11.18。
@@ -501,3 +512,5 @@ node scripts/gate.mjs --full     # 再加 cargo test 与 Basic/Builder 发布字
 - 本轮（S2 写路径收口，2026-10-28）：命令层 + 逆命令 + JSONL 编辑日志 + 统一写锁；8 个新测试（撤销/重做、带子节点的删除还原、批次回滚、锁互斥、外部改动拒绝撤销、JSON 形状）全绿；HTTP `/api/commands`、`/api/undo` 实测（改属性→撤销→重做，sha256 逐字节回到原状）。门禁指纹增 `http`（fgui-http 二进制哈希），八套结果按新二进制重抓重算；`pick_components` 的我方抓图从「每张一个 Chrome」改为 `capture_batch`（c=10），291 张 10 分钟 → ~50s，与串行 153/153 逐字节一致。
 - 本轮（S3 控制器分页，2026-10-28）：页状态进模型/HTTP/查看器（`?page=`、切页按钮、画布尺寸跟页）；新增多页参考集 `refs/pages`（5/5 @0.000%，官方设计态可证的「扩展 controller/page」页）；门禁收录 `pages` 集。实测官方设计视图不刷新 `gearDisplay/gearColor` 的页（`FramePropsPanel@tween=1` 13.686%、`BasicPropsPanel@showRestrictSize=1` 10.691% 为反例），已记入 docs/pages.md，避免以后拿假参考图追渲染。
 - 本轮（S4 场景快照，2026-10-28）：根级 relation 进 `/api/component`，查看器删掉 DOMParser（XML 解析彻底回到 Rust）；渲染后发布 `window.__reaScene` 与 `__reaHitTestCss` 作为 P2 命中测试契约（画布像素 AABB、绘制顺序、只含可见元素）。291 重抓与改前逐字节一致，门禁 9 套 1151 行仍全绿。
+- 2026-10-28（环境）：`plugins/ToolPlugin` 的 `opencc-js` 是 git submodule，未初始化时编辑器报「opencc 未找到」。源工程已 `git submodule update --init plugins/ToolPlugin/3rd/opencc-js`；`baseline_project.mjs` 在子模块仍缺失时会剔除该插件（基线只用于抓图），避免每次开编辑器都报错。
+- 2026-10-28（分页语义 oracle）：新增 `tools/editor-gear-oracle` + `scripts/gear_oracle.mjs`，用官方 `FObject.internalVisible/grayed/color` 对比我方场景（8 项页变体全部通过）；确认「官方设计图像在页切换后不可信、模型可信」，S3 留下的 gearDisplay/gearColor 空白补齐。

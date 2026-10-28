@@ -1,0 +1,73 @@
+{
+  "generatedAt": "2026-10-28T12:49:29.698Z",
+  "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\gear-pages.txt",
+  "total": 8,
+  "failed": 0,
+  "rows": [
+    {
+      "key": "Builder/FramePropsPanel.xml@tween=0",
+      "slug": "Builder__FramePropsPanel__tween-0",
+      "checked": 11,
+      "mismatches": []
+    },
+    {
+      "key": "Builder/FramePropsPanel.xml@tween=1",
+      "slug": "Builder__FramePropsPanel__tween-1",
+      "checked": 11,
+      "mismatches": []
+    },
+    {
+      "key": "Builder/BasicPropsPanel.xml@showRestrictSize=0",
+      "slug": "Builder__BasicPropsPanel__showRestrictSize-0",
+      "checked": 36,
+      "mismatches": []
+    },
+    {
+      "key": "Builder/BasicPropsPanel.xml@showRestrictSize=1",
+      "slug": "Builder__BasicPropsPanel__showRestrictSize-1",
+      "checked": 36,
+      "mismatches": []
+    },
+    {
+      "key": "Basic/ComboBox.xml@button=0",
+      "slug": "Basic__ComboBox__button-0",
+      "checked": 5,
+      "mismatches": []
+    },
+    {
+      "key": "Basic/ComboBox.xml@button=1",
+      "slug": "Basic__ComboBox__button-1",
+      "checked": 5,
+      "mismatches": []
+    },
+    {
+      "key": "Basic/Checkbox.xml@button=0",
+      "slug": "Basic__Checkbox__button-0",
+      "checked": 4,
+      "mismatches": []
+    },
+    {
+      "key": "Basic/Checkbox.xml@button=1",
+      "slug": "Basic__Checkbox__button-1",
+      "checked": 4,
+      "mismatches": []
+    }
+  ],
+  "fingerprint": {
+    "git": {
+      "rev": "be4e119ae9f518c5b8724fe4a182284b623254bb",
+      "dirty": true,
+      "subject": "test: 九套结果按场景快照构建重算"
+    },
+    "dist": {
+      "hash": "0f0cac20adc92405",
+      "files": 30,
+      "bytes": 1045115,
+      "builtAt": "2026-10-28T12:41:50.931Z"
+    },
+    "http": {
+      "hash": "b2098035613ebb72",
+      "bytes": 2544640
+    }
+  }
+}

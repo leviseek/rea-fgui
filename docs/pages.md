@@ -65,8 +65,32 @@ node scripts/page_sweep.mjs --diff               # premult 对照，写 results.
 - `Builder/BasicPropsPanel.xml@showRestrictSize=1`：官方画布 270×306（尺寸生效），
   内容仍是首页（缺「最小/最大尺寸」两行）→ 10.691%。
 
-所以当前参考集只收**可被官方设计态证明**的页：`refs/pages` 5 行全部 0.000%。
-`gearDisplay/gearColor` 的页要等另一种 oracle（运行时对象或官方源码级渲染）再补。
+所以**像素参考集**只收可被官方设计态证明的页：`refs/pages` 5 行全部 0.000%。
+
+## 语义 oracle：gearDisplay / gearColor 的页
+
+设计视图的**像素**不可信，但设计视图的**模型**是官方语义：`doc:SwitchPage(name, index)`
+之后，`FObject.internalVisible` / `internalVisible2` / `grayed` / `color` 会按页正确翻转
+（2026-10-28 实测：`FramePropsPanel@tween=0` 的 n86/n105/n127 `internalVisible=false`，
+`tween=1` 全部 true；这与官方设计图像相反，证明图像是坏的、模型是对的）。
+
+- 官方侧：`tools/editor-gear-oracle`（项目插件）读 `C:/Temp/rea-gear-targets.txt`，
+  切页后把 FObject 树写成 `C:/Temp/fgui-gear-oracle.tsv`；
+- 我方侧：`scripts/gear_oracle.mjs --check` 用查看器的 `window.__reaScene`（id + color/grayed）
+  逐元素对比：官方隐藏的必须没画、官方可见的必须画、文本颜色/grayed 一致；
+- 目标集：`scripts/sets/gear-pages.txt`（8 个页变体）；结果 `refs/gear/results.json`。
+
+2026-10-28 结果：**8/8 通过**，包括此前像素反例：
+
+| 目标 | 官方语义 | 结果 |
+| --- | --- | --- |
+| `FramePropsPanel@tween=0` | n86/n105/n127 隐藏 | 我方没画 ✓ |
+| `FramePropsPanel@tween=1` | 全部可见 | 我方全画 ✓ |
+| `BasicPropsPanel@showRestrictSize=1` | 最小/最大尺寸行可见 | 我方全画 ✓ |
+| `ComboBox@button=0/1`、`Checkbox@button=0/1` | 可见性/grayed/文本色 | 一致 ✓ |
+
+结论：`gearDisplay/gearColor` 的页不需要再等像素参考图；**语义对齐已完成**。
+以后新增页只要加进 `gear-pages.txt`，跑一次官方 oracle + `--check`。
 
 ## 门禁
 

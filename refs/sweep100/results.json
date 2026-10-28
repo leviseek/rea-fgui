@@ -1,20 +1,20 @@
 {
-  "generatedAt": "2026-10-28T16:49:11.323Z",
+  "generatedAt": "2026-10-28T17:05:02.619Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\100.txt",
   "fingerprint": {
     "git": {
-      "rev": "cc840e5d91ed9dfd91a9b3054d18e0167f09d82b",
+      "rev": "be7a8d0787df05f81f242b05758af4db9d0c2017",
       "dirty": true,
-      "subject": "fix: 补 StructOp 新字段的 MCP 构造"
+      "subject": "feat: 进入子组件（双击/面包屑/跨包写入）"
     },
     "dist": {
-      "hash": "55b95b23449e9981",
+      "hash": "dc393212b88fbb85",
       "files": 30,
-      "bytes": 1065128,
-      "builtAt": "2026-10-28T16:46:07.585Z"
+      "bytes": 1067487,
+      "builtAt": "2026-10-28T17:03:16.357Z"
     },
     "http": {
       "hash": "d6a1e2aedcaffe2e",

@@ -66,7 +66,49 @@ const rootSelection = computed(() =>
 )
 const rootOrder = computed(() => (comp.value?.elements ?? []).filter((e) => e.depth === 1).map((e) => e.id))
 const canStruct = computed(() => !busy.value && rootSelection.value.length > 0)
-const newKind = ref<'text' | 'graph'>('text')
+const newKind = ref<'text' | 'graph' | 'image' | 'component'>('text')
+// 新增图片/组件用的资源清单：只列**当前文档所在包**（跨包资源留给以后）。
+const addResources = ref<Res[]>([])
+const newRes = ref('')
+let addResSeq = 0
+async function refreshAddResources() {
+  const pkg = docPkg.value
+  if (!pkg) {
+    addResources.value = []
+    return
+  }
+  const seq = ++addResSeq
+  const list = await resourcesOf(pkg)
+  if (seq !== addResSeq) return
+  addResources.value = list.filter((r) => r.kind === 'image' || r.kind === 'component')
+}
+// 组件不能实例化自己（渲染器会跳过，但写进文件就是坏结构）。
+const selfResId = computed(() => {
+  const name = comp.value?.component
+  return addResources.value.find((r) => r.kind === 'component' && r.name === name)?.id ?? ''
+})
+const addChoices = computed(() =>
+  addResources.value
+    .filter((r) => r.kind === newKind.value)
+    .filter((r) => !(r.kind === 'component' && r.id === selfResId.value))
+    .sort((a, b) => (a.path + a.name).localeCompare(b.path + b.name)),
+)
+const resLabel = (r: Res) => `${r.path === '/' ? '' : r.path.replace(/^\//, '')}${r.name}`
+watch(
+  [project, docPkg],
+  () => {
+    void refreshAddResources()
+  },
+  { immediate: true },
+)
+watch(
+  [newKind, addChoices],
+  () => {
+    if (newKind.value !== 'image' && newKind.value !== 'component') return
+    if (!addChoices.value.some((r) => r.id === newRes.value)) newRes.value = addChoices.value[0]?.id ?? ''
+  },
+  { immediate: true },
+)
 
 // 控制器页：URL `?page=state:1,type:a`（值 = pages 列表偶数位的页 id）。
 function parsePageQuery(s: string): Record<string, string> {
@@ -508,34 +550,87 @@ async function structApply(cmds: Command[], label: string) {
   return rep
 }
 
+const ADD_LABEL = { text: '文本', graph: '图形', image: '图片', component: '组件' } as const
+
+// 图片的初始尺寸：package.xml 声明了 width/height（SVG 常见）就用它，否则读位图固有尺寸。
+// 9grid 图片也用整图像素尺寸——官方编辑器拖进来的初始框就是源尺寸。
+async function imageAssetSize(pkg: string, res: Res): Promise<[number, number]> {
+  if (res.width && res.height) return [res.width, res.height]
+  const q = new URLSearchParams({ project: project.value, package: pkg, id: res.id })
+  const img = new Image()
+  img.src = `/api/asset?${q.toString()}`
+  try {
+    await img.decode()
+  } catch {
+    return [0, 0]
+  }
+  return [img.naturalWidth, img.naturalHeight]
+}
+
+const adding = ref(false)
+const canAdd = computed(
+  () =>
+    !busy.value &&
+    !adding.value &&
+    (newKind.value === 'text' || newKind.value === 'graph' || addChoices.value.length > 0),
+)
 async function structAdd() {
-  if (!comp.value || busy.value) return
-  const kind = newKind.value
-  const attrs: Record<string, string> =
-    kind === 'text'
-      ? { xy: '10,10', size: '80,20', text: 'Text', fontSize: '12', color: '#bdbdbd' }
-      : { xy: '10,10', size: '80,40', type: 'rect', lineSize: '1', lineColor: '#ffffff', fillColor: '#3f3f3f' }
-  // 插到选中元素之后；没选中就追加到末尾。
-  let index: number | undefined
-  if (rootSelection.value.length) {
-    const order = rootOrder.value
-    const max = Math.max(...rootSelection.value.map((e) => order.indexOf(e.id)))
-    if (max >= 0) index = max + 1
-  }
-  const cmd: Record<string, unknown> = {
-    type: 'struct',
-    op: 'add',
-    package: docPkg.value,
-    component: comp.value.component,
-    kind,
-    name: kind,
-    attrs,
-  }
-  if (index !== undefined) cmd.index = index
-  const rep = await structApply([cmd as Command], `已新增${kind === 'text' ? '文本' : '图形'}`)
-  if (rep) {
-    const created = rep.changes.filter((c) => c.kind === 'add_element').map((c) => c.element)
-    if (created.length) selectIds(created)
+  if (!comp.value || busy.value || adding.value) return
+  adding.value = true
+  try {
+    const kind = newKind.value
+    const pkg = docPkg.value
+    const doc = comp.value.component
+    let attrs: Record<string, string>
+    let name: string = kind
+    if (kind === 'text') {
+      attrs = { xy: '10,10', size: '80,20', text: 'Text', fontSize: '12', color: '#bdbdbd' }
+    } else if (kind === 'graph') {
+      attrs = { xy: '10,10', size: '80,40', type: 'rect', lineSize: '1', lineColor: '#ffffff', fillColor: '#3f3f3f' }
+    } else {
+      const res = addChoices.value.find((r) => r.id === newRes.value)
+      if (!res) {
+        notice.value = kind === 'image' ? '当前包里没有图片资源' : '当前包里没有可用组件'
+        return
+      }
+      attrs = { xy: '10,10', src: res.id, fileName: res.name }
+      name = res.name.replace(/\.xml$/i, '')
+      if (kind === 'image') {
+        const [w, h] = await imageAssetSize(pkg, res)
+        attrs.size = `${w || 100},${h || 100}`
+      } else {
+        // 组件实例按子组件的声明尺寸落框；拿不到就 100×100（可再 resize）。
+        const child = await api.component(project.value, pkg, res.name).catch(() => null)
+        attrs.size = child?.size || '100,100'
+      }
+    }
+    // 读图/读子组件尺寸是异步的：期间换了文档就放弃这次新增，别写错文件。
+    if (!comp.value || comp.value.component !== doc || docPkg.value !== pkg) return
+    // 插到选中元素之后；没选中就追加到末尾。
+    let index: number | undefined
+    if (rootSelection.value.length) {
+      const order = rootOrder.value
+      const max = Math.max(...rootSelection.value.map((e) => order.indexOf(e.id)))
+      if (max >= 0) index = max + 1
+    }
+    const cmd: Record<string, unknown> = {
+      type: 'struct',
+      op: 'add',
+      package: pkg,
+      component: comp.value.component,
+      kind,
+      name,
+      attrs,
+    }
+    if (index !== undefined) cmd.index = index
+    const suffix = kind === 'image' || kind === 'component' ? ` ${name}` : ''
+    const rep = await structApply([cmd as Command], `已新增${ADD_LABEL[kind]}${suffix}`)
+    if (rep) {
+      const created = rep.changes.filter((c) => c.kind === 'add_element').map((c) => c.element)
+      if (created.length) selectIds(created)
+    }
+  } finally {
+    adding.value = false
   }
 }
 
@@ -724,8 +819,22 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           <select v-model="newKind" :disabled="busy" class="kind">
             <option value="text">文本</option>
             <option value="graph">图形</option>
+            <option value="image">图片</option>
+            <option value="component">组件</option>
           </select>
-          <button :disabled="busy" @click="structAdd">新增</button>
+          <select
+            v-if="newKind === 'image' || newKind === 'component'"
+            v-model="newRes"
+            :disabled="busy || !addChoices.length"
+            class="res"
+            :title="addChoices.length ? '选择当前包里的资源' : '当前包里没有这类资源'"
+          >
+            <option v-for="r in addChoices" :key="r.id" :value="r.id">{{ resLabel(r) }}</option>
+          </select>
+          <button :disabled="!canAdd" @click="structAdd">新增</button>
+          <span v-if="(newKind === 'image' || newKind === 'component') && !addChoices.length" class="hint">
+            当前包无此类资源
+          </span>
           <span class="sep" />
           <button :disabled="!canStruct" @click="structDelete">删除</button>
           <button :disabled="!canStruct" @click="structClone">克隆</button>

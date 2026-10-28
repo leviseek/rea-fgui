@@ -360,9 +360,14 @@ input:focus {
   font-size: 12px;
 }
 
-.structbar .kind {
+.structbar .kind,
+.structbar .res {
   font-size: 12px;
   padding: 1px 4px;
+}
+
+.structbar .res {
+  max-width: 190px;
 }
 
 .structbar .sep {

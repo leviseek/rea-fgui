@@ -32,7 +32,7 @@ refs/official/     官方渲染黄金截图（含 Probe__S* 文字度量夹具�
 | --- | --- | --- |
 | P0 | 590 个真实 XML 解析→写回**字节一致**；官方 HelloWorld Lua 插件零改动跑通 | `docs/p0-report.md` |
 | P1 | MCP 8 工具，读/改/批量/校验/结构编辑；事务回滚；0.3s 全流程 | `docs/p1-report.md` |
-| P2 | **原口径（5 界面全流程 + 资源型元素新增）仍未完成**；人用编辑面已按切片重启并落地：画布选中/框选、拖拽+吸附、resize、结构编辑、新增文本/图形、进入子组件、撤销/重做栈（§5.8–§5.15）。不阻塞 P3 | `docs/p2.md` |
+| P2 | **原口径（5 界面全流程）仍未完成**；人用编辑面已按切片重启并落地：画布选中/框选、拖拽+吸附、resize、结构编辑、新增文本/图形/图片/组件、进入子组件、撤销/重做栈（§5.8–§5.16）。不阻塞 P3 | `docs/p2.md` |
 | P3 | 发布包对照 **0 错误**（454 切片全部在界内）；官方 glyph atlas 默认接入 + 抓图 alpha 语义校正后 6 基准组件全部 **0.000%**；七套结构抽样 **30 → 30/30、61 → 61/61、93 → 93/93、103 → 103/103、150 → 150/150**（五套两档 100%）、**200 → 200/200（100%）两档**、**218 全集 → 217/218（99.541%）@0.5%、218/218（100%）@1%**、**291 全工程集 → 291/291（100.000%）@0.5% 与 @1%**（修正口径 `premult`；251 个 0.000%；带 ≤4px 预算同为 291/291，[p3-sweep-report.md](docs/p3-sweep-report.md)） | `docs/p3-baseline-report.md` |
 
 当前像素水位（基线工程已重置，两侧同源；空 graph + 设计态描边 Shape + 隐藏对象清理、抓图 straight-alpha 语义校正后）：
@@ -328,7 +328,7 @@ node scripts/gate.mjs --full     # 再加 cargo test 与 Basic/Builder 发布字
   属性面板「保存」也改走 `/api/commands`，属性编辑同样可撤销。
 - **像素基准不受影响**：overlay 是第二个 canvas，`?flat=1` 不画；Basic/Button 抓图 0 diff。
 - 验收：`node scripts/p2_smoke.mjs --project C:/Temp/rea-p2`（CDP 合成 PointerEvent，无 OS 输入合成）。
-- 仍差：5 界面全流程验收（吸附/多选/resize/结构编辑/进入子组件见 §5.10–§5.15）。
+- 仍差：5 界面全流程验收（吸附/多选/resize/结构编辑/进入子组件/资源型新增见 §5.10–§5.16）。
 
 ### 5.9 抓图稳定性门与分页选中态（2026-10-28）
 
@@ -406,6 +406,20 @@ node scripts/gate.mjs --full     # 再加 cargo test 与 Basic/Builder 发布字
   真机抽查：`Builder/MainView → Builder/Toolbar → Basic/ComboBox`。
 - **像素基准**：crumbs 条在画布外；`?flat=1` 抓图不变——重建后九套 1151 张 ours 与改前**逐字节一致**（git 无 PNG 改动），results 只更新 dist/http 指纹与时间戳。
 
+### 5.16 P2 资源型元素新增（2026-10-29）
+
+- **入口**：元素面板「新增」的类型扩到 `文本 / 图形 / 图片 / 组件`；选图片/组件时旁边出现
+  资源选择器，只列**当前文档所在包**的资源（`docPkg`，不是左侧面板的包）。
+- **初始尺寸**：图片优先用 package.xml 声明尺寸（SVG 的 `width/height`），否则读位图固有尺寸
+  （`img.decode()`，4×3 夹具实测）；组件取子组件 `<component size>` 的声明尺寸。
+  XML 写完是 `src`/`fileName`/`size`/`xy`，9grid 仍由 package.xml 的资源元数据在渲染时生效。
+- **防呆**：组件选择器排除当前文档自己（自实例化）；异步读尺寸期间换了文档就放弃这次新增；
+  选择器没有这类资源时「新增」禁用并提示「当前包无此类资源」。
+- **验收**：`node scripts/p2_add_resource_smoke.mjs` —— 图片 4×3 + 场景渲染、组件 100×60 +
+  自实例化排除、连续新增两次后逐次撤销、字节还原全过。
+- **边界**：跨包资源选择器未做（要进另一包选资源，先切左侧包/或后续补）；图片初始框是源尺寸，
+  9grid 的拉伸由用户 resize 决定。
+
 ## 6. 环境
 
 - Rust 1.95（mise）、Node 24.22.1（mise，`rea` CLI 绑这个版本）、pnpm 11.18。
@@ -448,7 +462,7 @@ node scripts/gate.mjs --full     # 再加 cargo test 与 Basic/Builder 发布字
    覆盖子控制器页、flat 抓图不画设计态占位/虚线。剩余为 toolbar 图标 AA 与头像圆环
    亚像素（见 [p3-baseline-report.md §二十](docs/p3-baseline-report.md)）；
 5. 动效/控制器分页的预览与对照；
-6. ~~结构编辑（增删/移动）接进 Vue 界面~~ 已完成（§5.13）；P2 剩「5 界面全流程」验收与资源型元素新增（image/component 选择器）；
+6. ~~结构编辑（增删/移动）接进 Vue 界面~~ 已完成（§5.13）；~~资源型元素新增~~ 已完成（§5.16）；P2 只剩「5 界面全流程」验收；
 7. ~~发布对齐（只锁 cocos2d-x 一个目标，byte 级对照）~~：容器层已**字节级 0 差异**（Basic 52516B、
    Builder 337755B，`publish-encode roundtrip/from-xml` 均可复现，见
    [publish-write.md](docs/publish-write.md)）；剩余是构造 `rawData`（占 71.6%，当前 `--fill-raw`
@@ -609,3 +623,4 @@ node scripts/gate.mjs --full     # 再加 cargo test 与 Basic/Builder 发布字
 - 2026-10-28（P2 结构编辑）：删除/克隆/上移/下移 + 多选批量，全部走 struct 命令与逆命令；删除带 item 的 list 撤销逐字节还原；`scripts/p2_struct_smoke.mjs` 验收 4 项。
 - 2026-10-28（P2 新增元素）：文本/图形新增 + 插入位置 + 自动选中；顺带修掉 `<displayList/>` 自闭合不展开导致「written=true 但文件没变」的模型 bug，撤销恢复自闭合空壳（`tests/struct_empty.rs` 两条回归）。
 - 2026-10-29（P2 进入子组件）：双击/列表双击/按钮进入子组件，面包屑 + Esc + `path=` URL 复现；跨包子组件写入按文档 `package` 落盘；嵌套内容单击归到宿主实例。`scripts/p2_enter_smoke.mjs` 全过；前端重建后九套像素结果重抓重算，数值不变（见 §5.15 与 docs/p2.md）。
+- 2026-10-29（P2 资源型新增）：新增类型扩到图片/组件，资源选择器只列当前文档所在包；图片初始尺寸读声明/固有尺寸，组件取子组件声明尺寸并排除自实例化。`scripts/p2_add_resource_smoke.mjs` 全过（含连续新增 + 逐次撤销逐字节还原）；九套像素结果重抓重算（见 §5.16）。

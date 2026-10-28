@@ -349,6 +349,15 @@ node scripts/gate.mjs --full     # 再加 cargo test 与 Basic/Builder 发布字
 - 验收：`scripts/p2_snap_smoke.mjs`（B 拖到 12 吸到 A 左缘 10；Alt 拖到 13 不吸）。
 - 未做：多选/框选、resize、嵌套拖拽、结构编辑 UI、5 界面验收。
 
+### 5.11 P2 多选/框选（2026-10-28）
+
+- **Shift 点选**切换单个；**空白处拖框**选中与矩形相交的根级元素；元素列表 Shift 点击同效。
+- 多选后拖任一选中元素 → 一起移动，提交为**一批 set 命令**，撤销栈只占一条；
+  主选中（最后选中的）显示在属性面板，顶部标「已选 N 个」。
+- **多选拖动不吸附**（单选才吸附）；选中框：多选淡蓝、主选中加粗。
+- 验收：`scripts/p2_multi_smoke.mjs`（A+B 一起 +20、C 不动；撤销一次一起回；空白框选 3 个）。
+- 仍未做：resize、嵌套拖拽、结构编辑 UI、5 界面验收。
+
 ## 6. 环境
 
 - Rust 1.95（mise）、Node 24.22.1（mise，`rea` CLI 绑这个版本）、pnpm 11.18。
@@ -547,3 +556,4 @@ node scripts/gate.mjs --full     # 再加 cargo test 与 Basic/Builder 发布字
 - 2026-10-28（P2 首段）：画布点选 + 根级拖拽 + 客户端撤销/重做栈接通 `/api/commands`（属性保存也走命令层）；选中/拖拽画在独立 overlay canvas，flat 抓图与 291 像素基准不变；`scripts/p2_smoke.mjs` 验收 drag/undo/redo 全过。
 - 2026-10-28（抓图稳定性）：官方抓图改「连续两次逐字节一致才落盘」（首抓 0.8s / 间隔 0.4s），291 重抓 290/290 与旧 refs 一致、零 stable=no；但 5 张分页参考图被证实截早了（缺选中单选框高亮），新图已更新，并修复 viewer 的 controller/page 选中判定，页参考恢复 5/5 @0.000%。
 - 2026-10-28（P2 吸附）：拖拽加 6px 吸附（边/中心对齐根级元素与组件边界）+ 红色参考线，Alt 关闭；`scripts/p2_snap_smoke.mjs` 验收「12→10 吸附、Alt 13 不吸」；overlay 独立，flat 抓图不变。
+- 2026-10-28（P2 多选）：Shift 点选/空白框选、多选批量拖动（一批命令、一条撤销）、元素列表 Shift 同步；`scripts/p2_multi_smoke.mjs` 验收 3 项；多选不吸附，选中框多选淡蓝/主选中加粗。

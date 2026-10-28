@@ -7,11 +7,12 @@ const props = defineProps<{
   project: string
   pkg: string
   pages?: Record<string, string>
-  selectedId?: string
+  selectedIds?: string[]
 }>()
 const emit = defineEmits<{
-  select: [id: string]
-  move: [p: { id: string; x: number; y: number }]
+  select: [p: { id: string; additive: boolean }]
+  marquee: [ids: string[]]
+  move: [moves: { id: string; x: number; y: number }[]]
 }>()
 
 const wrap = ref<HTMLDivElement | null>(null)
@@ -46,41 +47,41 @@ function hitTest(px: number, py: number): SceneItem | null {
 }
 
 // 选中框 / 拖拽预览画在**独立 overlay canvas** 上：主 canvas 的像素（抓图基准）不受交互影响。
+type DragTarget = { id: string; x: number; y: number; w: number; h: number }
 let drag: {
+  targets: DragTarget[]
+  primary: DragTarget
   item: SceneItem
   startX: number
   startY: number
   dx: number
   dy: number
   moved: boolean
-  origX: number
-  origY: number
   cw: number
   ch: number
-  w: number
-  h: number
-  // 吸附后的额外位移（设计单位）与参考线位置
   snapDx: number
   snapDy: number
   guideX: number | null
   guideY: number | null
   alt: boolean
 } | null = null
+let marquee: { x0: number; y0: number; x1: number; y1: number } | null = null
 
 // 拖拽吸附：把被拖元素的左/中/右、上/中/下与其他根级元素、组件边界对齐。
-// 阈值 6 CSS px（换算成设计单位），按住 Alt 临时关闭。
+// 阈值 6 CSS px（换算成设计单位），按住 Alt 临时关闭。多选拖动不吸附。
 function computeSnap(d: NonNullable<typeof drag>): { dx: number; dy: number; gx: number | null; gy: number | null } {
   const cv = canvas.value
   if (!cv || !cv.clientWidth) return { dx: 0, dy: 0, gx: null, gy: null }
   const k = d.cw / cv.clientWidth // CSS px -> 设计单位
   const kd = d.cw / cv.width // 设备 px -> 设计单位
-  const rawX = d.origX + d.dx * k
-  const rawY = d.origY + d.dy * k
+  const rawX = d.primary.x + d.dx * k
+  const rawY = d.primary.y + d.dy * k
   const threshold = 6 * k
   const xs: number[] = [0, d.cw / 2, d.cw]
   const ys: number[] = [0, d.ch / 2, d.ch]
+  const skip = new Set(d.targets.map((t) => t.id))
   for (const s of scene) {
-    if (s.depth !== 0 || s.id === d.item.id) continue
+    if (s.depth !== 0 || !s.id || skip.has(s.id)) continue
     const sx = s.x * kd
     const sy = s.y * kd
     const sw = s.w * kd
@@ -88,8 +89,8 @@ function computeSnap(d: NonNullable<typeof drag>): { dx: number; dy: number; gx:
     xs.push(sx, sx + sw / 2, sx + sw)
     ys.push(sy, sy + sh / 2, sy + sh)
   }
-  const xEdges = [rawX, rawX + d.w / 2, rawX + d.w]
-  const yEdges = [rawY, rawY + d.h / 2, rawY + d.h]
+  const xEdges = [rawX, rawX + d.primary.w / 2, rawX + d.primary.w]
+  const yEdges = [rawY, rawY + d.primary.h / 2, rawY + d.primary.h]
   let bestX = threshold + 1
   let dx = 0
   let gx: number | null = null
@@ -131,24 +132,28 @@ function drawOverlay() {
   if (!ctx) return
   ctx.clearRect(0, 0, ov.width, ov.height)
   if (flat.value) return
-  const sel =
-    scene.find((s) => s.id === props.selectedId && s.depth === 0) ??
-    scene.find((s) => s.id === props.selectedId)
-  if (sel) {
-    ctx.lineWidth = Math.max(2, Math.round(window.devicePixelRatio || 1))
-    ctx.strokeStyle = '#5b9dff'
+  const lw = Math.max(2, Math.round(window.devicePixelRatio || 1))
+  const ids = props.selectedIds ?? []
+  ids.forEach((id, i) => {
+    const sel = scene.find((s) => s.id === id && s.depth === 0) ?? scene.find((s) => s.id === id)
+    if (!sel) return
+    ctx.lineWidth = i === ids.length - 1 ? lw + 1 : lw
+    ctx.strokeStyle = i === ids.length - 1 ? '#5b9dff' : 'rgba(91,157,255,0.55)'
     ctx.strokeRect(sel.x + 0.5, sel.y + 0.5, Math.max(0, sel.w - 1), Math.max(0, sel.h - 1))
-  }
+  })
   if (drag?.moved) {
     const dev = cv.width / Math.max(1, drag.cw)
-    const x = (drag.origX + drag.dx * (drag.cw / Math.max(1, cv.clientWidth)) + drag.snapDx) * dev
-    const y = (drag.origY + drag.dy * (drag.cw / Math.max(1, cv.clientWidth)) + drag.snapDy) * dev
+    const k = drag.cw / Math.max(1, cv.clientWidth)
+    const dx = drag.dx * k + drag.snapDx
+    const dy = drag.dy * k + drag.snapDy
     ctx.save()
     ctx.setLineDash([6, 4])
-    ctx.lineWidth = Math.max(2, Math.round(window.devicePixelRatio || 1))
+    ctx.lineWidth = lw
     ctx.strokeStyle = '#d8d8e0'
-    ctx.strokeRect(x, y, drag.w * dev, drag.h * dev)
-    // 对齐参考线
+    for (const t of drag.targets) {
+      ctx.strokeRect((t.x + dx) * dev, (t.y + dy) * dev, t.w * dev, t.h * dev)
+    }
+    // 对齐参考线（仅单选）
     ctx.setLineDash([4, 4])
     ctx.strokeStyle = '#ff7a7a'
     if (drag.guideX !== null) {
@@ -167,6 +172,20 @@ function drawOverlay() {
     }
     ctx.restore()
   }
+  if (marquee) {
+    const x = Math.min(marquee.x0, marquee.x1)
+    const y = Math.min(marquee.y0, marquee.y1)
+    const w = Math.abs(marquee.x1 - marquee.x0)
+    const h = Math.abs(marquee.y1 - marquee.y0)
+    ctx.save()
+    ctx.fillStyle = 'rgba(91,157,255,0.08)'
+    ctx.fillRect(x, y, w, h)
+    ctx.strokeStyle = '#5b9dff'
+    ctx.lineWidth = lw
+    ctx.setLineDash([4, 4])
+    ctx.strokeRect(x + 0.5, y + 0.5, w, h)
+    ctx.restore()
+  }
 }
 
 function toScene(e: PointerEvent): { x: number; y: number } | null {
@@ -182,28 +201,45 @@ function onPointerDown(e: PointerEvent) {
   const p = toScene(e)
   if (!p) return
   const hit = hitTest(p.x, p.y)
-  if (!hit || !hit.id) return
-  emit('select', hit.id)
-  // 只允许拖拽根级元素；嵌套元素先只做选中（P2 后续再开）
+  if (!hit || !hit.id) {
+    marquee = { x0: p.x, y0: p.y, x1: p.x, y1: p.y }
+    try {
+      ;(e.currentTarget as HTMLCanvasElement).setPointerCapture(e.pointerId)
+    } catch {}
+    return
+  }
+  if (e.shiftKey) {
+    emit('select', { id: hit.id, additive: true })
+    return
+  }
+  const cur = props.selectedIds ?? []
+  const inSel = cur.includes(hit.id)
+  if (!inSel) emit('select', { id: hit.id, additive: false })
+  // 只允许拖拽根级元素；嵌套元素先只做选中
   if (hit.depth !== 0) return
-  const el = props.comp.elements.find((x) => x.id === hit.id && x.depth === 1)
-  if (!el) return
-  const [ox, oy] = size(el.attrs.xy)
-  const [ew, eh] = size(el.attrs.size)
+  const ids = inSel && cur.length > 0 ? cur : [hit.id]
+  const targets: DragTarget[] = []
+  for (const id of ids) {
+    const el = props.comp.elements.find((x) => x.id === id && x.depth === 1)
+    if (!el) continue
+    const [x, y] = size(el.attrs.xy)
+    const [w, h] = size(el.attrs.size)
+    targets.push({ id, x, y, w, h })
+  }
+  if (!targets.length) return
+  const primary = targets.find((t) => t.id === hit.id) ?? targets[0]
   const [cw, ch] = size(props.comp.size)
   drag = {
+    targets,
+    primary,
     item: hit,
     startX: e.clientX,
     startY: e.clientY,
     dx: 0,
     dy: 0,
     moved: false,
-    origX: ox,
-    origY: oy,
     cw: cw || 1,
     ch: ch || 1,
-    w: ew || hit.w,
-    h: eh || hit.h,
     snapDx: 0,
     snapDy: 0,
     guideX: null,
@@ -216,22 +252,55 @@ function onPointerDown(e: PointerEvent) {
 }
 
 function onPointerMove(e: PointerEvent) {
+  if (marquee) {
+    const p = toScene(e)
+    if (p) {
+      marquee.x1 = p.x
+      marquee.y1 = p.y
+      drawOverlay()
+    }
+    return
+  }
   if (!drag) return
   drag.dx = e.clientX - drag.startX
   drag.dy = e.clientY - drag.startY
   drag.alt = e.altKey
   if (Math.abs(drag.dx) > 2 || Math.abs(drag.dy) > 2) drag.moved = true
   if (drag.moved) {
-    const snap = e.altKey ? { dx: 0, dy: 0, gx: null, gy: null } : computeSnap(drag)
-    drag.snapDx = snap.dx
-    drag.snapDy = snap.dy
-    drag.guideX = snap.gx
-    drag.guideY = snap.gy
+    if (drag.targets.length === 1 && !e.altKey) {
+      const snap = computeSnap(drag)
+      drag.snapDx = snap.dx
+      drag.snapDy = snap.dy
+      drag.guideX = snap.gx
+      drag.guideY = snap.gy
+    } else {
+      drag.snapDx = 0
+      drag.snapDy = 0
+      drag.guideX = null
+      drag.guideY = null
+    }
   }
   drawOverlay()
 }
 
 function onPointerUp(e: PointerEvent) {
+  if (marquee) {
+    const m = marquee
+    marquee = null
+    const l = Math.min(m.x0, m.x1)
+    const t = Math.min(m.y0, m.y1)
+    const r = Math.max(m.x0, m.x1)
+    const b = Math.max(m.y0, m.y1)
+    const ids = scene
+      .filter((s) => s.depth === 0 && s.id && s.x < r && s.x + s.w > l && s.y < b && s.y + s.h > t)
+      .map((s) => s.id)
+    try {
+      ;(e.currentTarget as HTMLCanvasElement).releasePointerCapture(e.pointerId)
+    } catch {}
+    emit('marquee', ids)
+    drawOverlay()
+    return
+  }
   if (!drag) return
   const d = drag
   drag = null
@@ -242,14 +311,20 @@ function onPointerUp(e: PointerEvent) {
     drawOverlay()
     return
   }
-  // CSS 像素 → 设计坐标：画布 CSS 宽 = 设计宽 × zoom（四舍五入），用实际比例换算。
   const cv = canvas.value
   const cssW = cv ? cv.clientWidth : d.cw * zoom.value
   const alt = d.alt || e.altKey
-  const x = Math.round(d.origX + (d.dx * d.cw) / Math.max(1, cssW) + (alt ? 0 : d.snapDx))
-  const y = Math.round(d.origY + (d.dy * d.cw) / Math.max(1, cssW) + (alt ? 0 : d.snapDy))
+  const k = d.cw / Math.max(1, cssW)
+  const snapX = d.targets.length === 1 && !alt ? d.snapDx : 0
+  const snapY = d.targets.length === 1 && !alt ? d.snapDy : 0
+  const moves: { id: string; x: number; y: number }[] = []
+  for (const t of d.targets) {
+    const x = Math.round(t.x + d.dx * k + snapX)
+    const y = Math.round(t.y + d.dy * k + snapY)
+    if (x !== t.x || y !== t.y) moves.push({ id: t.id, x, y })
+  }
   drawOverlay()
-  if (x !== d.origX || y !== d.origY) emit('move', { id: d.item.id, x, y })
+  if (moves.length) emit('move', moves)
 }
 
 function traceOn(): boolean {

@@ -13,7 +13,13 @@ const currentPkg = ref('')
 const resources = ref<Res[]>([])
 const filter = ref('')
 const comp = ref<Comp | null>(null)
-const selected = ref<Elem | null>(null)
+// 多选：selectedIds 顺序即选择顺序，最后一个为主选中（属性面板显示它）。
+const selectedIds = ref<string[]>([])
+const selected = computed<Elem | null>(() => {
+  const ids = selectedIds.value
+  if (!ids.length) return null
+  return comp.value?.elements.find((e) => e.id === ids[ids.length - 1]) ?? null
+})
 const issues = ref<Issue[]>([])
 const error = ref('')
 const notice = ref('')
@@ -119,7 +125,7 @@ async function open() {
 async function pickPackage(name: string, openFirst = true) {
   currentPkg.value = name
   comp.value = null
-  selected.value = null
+  selectedIds.value = []
   const r = await api.resources(project.value, name, 'component')
   resources.value = r.resources
   if (openFirst && r.resources.length) await openComponent(r.resources[0].name)
@@ -131,7 +137,7 @@ async function openComponent(name: string) {
   try {
     comp.value = await api.component(project.value, currentPkg.value, name)
     prunePages()
-    selected.value = comp.value.elements[0] ?? null
+    selectIds([comp.value.elements[0]?.id ?? ''])
   } catch (e) {
     error.value = String(e instanceof Error ? e.message : e)
   }
@@ -152,10 +158,11 @@ async function applyCommands(cmds: Command[], label: string) {
       error.value = '未写入'
       return null
     }
-    const keep = selected.value?.id
+    const keep = [...selectedIds.value]
     if (comp.value) {
       comp.value = await api.component(project.value, currentPkg.value, comp.value.component)
-      selected.value = (keep && comp.value.elements.find((e) => e.id === keep)) || comp.value.elements[0] || null
+      selectIds(keep)
+      if (!selectedIds.value.length) selectIds([comp.value.elements[0]?.id ?? ''])
     }
     const v = await api.validate(project.value)
     issues.value = v.issues
@@ -208,25 +215,44 @@ async function redo() {
   else redoStack.value.push(cmds)
 }
 
-function onCanvasSelect(id: string) {
-  const el = comp.value?.elements.find((e) => e.id === id)
-  if (el) selected.value = el
+function selectIds(ids: string[]) {
+  const uniq: string[] = []
+  for (const id of ids) {
+    if (!id || uniq.includes(id)) continue
+    if (comp.value?.elements.some((e) => e.id === id)) uniq.push(id)
+  }
+  selectedIds.value = uniq
 }
 
-async function onCanvasMove(p: { id: string; x: number; y: number }) {
-  if (!comp.value || busy.value) return
-  const el = comp.value.elements.find((e) => e.id === p.id)
-  if (!el) return
-  const cmds: Command[] = [
-    {
-      type: 'set',
-      package: currentPkg.value,
-      component: comp.value.component,
-      element: p.id,
-      attrs: { xy: `${p.x},${p.y}` },
-    },
-  ]
-  const rep = await applyCommands(cmds, `已移动 → ${p.x},${p.y}`)
+function onCanvasSelect(p: { id: string; additive: boolean }) {
+  if (p.additive) {
+    const cur = selectedIds.value
+    selectIds(cur.includes(p.id) ? cur.filter((id) => id !== p.id) : [...cur, p.id])
+  } else {
+    selectIds([p.id])
+  }
+}
+
+function onCanvasMarquee(ids: string[]) {
+  selectIds(ids)
+}
+
+function onListSelect(e: Elem, ev: MouseEvent) {
+  onCanvasSelect({ id: e.id, additive: ev.shiftKey })
+}
+
+async function onCanvasMove(moves: { id: string; x: number; y: number }[]) {
+  if (!comp.value || busy.value || !moves.length) return
+  const compName = comp.value.component
+  const cmds: Command[] = moves.map((m) => ({
+    type: 'set',
+    package: currentPkg.value,
+    component: compName,
+    element: m.id,
+    attrs: { xy: `${m.x},${m.y}` },
+  }))
+  const label = moves.length > 1 ? `已移动 ${moves.length} 个元素` : `已移动 → ${moves[0].x},${moves[0].y}`
+  const rep = await applyCommands(cmds, label)
   if (rep) {
     undoStack.value.push(rep.inverse)
     redoStack.value = []
@@ -313,8 +339,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           :project="project"
           :pkg="currentPkg"
           :pages="pageState"
-          :selected-id="selected?.id"
+          :selected-ids="selectedIds"
           @select="onCanvasSelect"
+          @marquee="onCanvasMarquee"
           @move="onCanvasMove"
         />
         <div class="section-title">
@@ -330,9 +357,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
             v-for="e in comp?.elements ?? []"
             :key="e.id + e.depth"
             class="elem"
-            :class="{ active: selected === e }"
+            :class="{ active: selectedIds.includes(e.id) }"
             :style="{ paddingLeft: `${10 + (e.depth - 1) * 14}px` }"
-            @click="selected = e"
+            @click="onListSelect(e, $event)"
           >
             <span class="kind">{{ e.kind }}</span>
             <span class="name">{{ e.name }}</span>
@@ -344,6 +371,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
       <div class="col">
         <div class="section-title">
           属性 · {{ selected?.name ?? '' }}
+          <span v-if="selectedIds.length > 1" style="color: var(--dim); text-transform: none">
+            · 已选 {{ selectedIds.length }} 个
+          </span>
           <span v-if="dirty.length" style="color: var(--accent); text-transform: none">
             · {{ dirty.length }} 项待保存
           </span>

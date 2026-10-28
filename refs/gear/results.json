@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-10-28T13:02:54.068Z",
+  "generatedAt": "2026-10-28T13:28:04.959Z",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\gear-pages.txt",
   "total": 8,
   "failed": 0,
@@ -55,15 +55,15 @@
   ],
   "fingerprint": {
     "git": {
-      "rev": "2a0c36f9c0edf66ba3413fbce9d864a340c6483a",
+      "rev": "54f85cbca970c622f33b7dd4da7d3aa0c44c4529",
       "dirty": false,
-      "subject": "test: 九套结果按场景色字段构建重算"
+      "subject": "test: 九套结果按 P2 首段构建重算"
     },
     "dist": {
-      "hash": "0f0cac20adc92405",
+      "hash": "ebd05e72dccf5d4e",
       "files": 30,
-      "bytes": 1045115,
-      "builtAt": "2026-10-28T12:41:50.931Z"
+      "bytes": 1049140,
+      "builtAt": "2026-10-28T13:14:18.681Z"
     },
     "http": {
       "hash": "b2098035613ebb72",

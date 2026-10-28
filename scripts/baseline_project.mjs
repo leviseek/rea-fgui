@@ -117,6 +117,15 @@ function copyDir(from, to) {
   }
 }
 
+// ToolPlugin 的 opencc-js 是 git submodule（plugins/ToolPlugin/3rd/opencc-js）。
+// 未初始化时编辑器会报「opencc 未找到」；基线只用于抓图，缺依赖就剔除该插件。
+const toolPlugin = join(dest, 'plugins', 'ToolPlugin')
+const opencc = join(toolPlugin, '3rd', 'opencc-js', 'dist', 'umd', 'full.js')
+if (existsSync(toolPlugin) && !existsSync(opencc)) {
+  rmSync(toolPlugin, { recursive: true, force: true })
+  console.log('  剔除 plugins/ToolPlugin：opencc 子模块未初始化（需要它请先在源工程跑 git submodule update --init）')
+}
+
 // 安装抓图插件
 const pluginSrc = resolve('tools/editor-capture')
 const pluginDst = join(dest, 'plugins', 'rea-capture')

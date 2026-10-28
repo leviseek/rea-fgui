@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-10-28T15:24:59.348Z",
+  "generatedAt": "2026-10-28T16:03:05.492Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "seed": "2026-10-24",
   "perBucket": 4,
@@ -7,15 +7,15 @@
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\300.txt",
   "fingerprint": {
     "git": {
-      "rev": "02cbd0d70456abaf92a5228d5f18d6b6a47e4192",
+      "rev": "caa7b52cd727dd1774e3bb4c3f61c40508b26a27",
       "dirty": false,
-      "subject": "feat: 画布 8 向 resize"
+      "subject": "feat: 结构编辑删除克隆与层级移动"
     },
     "dist": {
-      "hash": "18ac409ac15e05a6",
+      "hash": "abc78bfa8fe77082",
       "files": 30,
-      "bytes": 1055178,
-      "builtAt": "2026-10-28T15:18:30.239Z"
+      "bytes": 1057490,
+      "builtAt": "2026-10-28T15:57:32.376Z"
     },
     "http": {
       "hash": "b2098035613ebb72",

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-10-28T13:28:04.959Z",
+  "generatedAt": "2026-10-28T14:17:42.843Z",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\gear-pages.txt",
   "total": 8,
   "failed": 0,
@@ -55,15 +55,15 @@
   ],
   "fingerprint": {
     "git": {
-      "rev": "54f85cbca970c622f33b7dd4da7d3aa0c44c4529",
+      "rev": "5f780e3185681ce15d70aeca0612c63382c8ecab",
       "dirty": false,
-      "subject": "test: 九套结果按 P2 首段构建重算"
+      "subject": "fix: 抓图加稳定性门并修复分页选中态"
     },
     "dist": {
-      "hash": "ebd05e72dccf5d4e",
+      "hash": "27c07bdb2c88206c",
       "files": 30,
-      "bytes": 1049140,
-      "builtAt": "2026-10-28T13:14:18.681Z"
+      "bytes": 1049168,
+      "builtAt": "2026-10-28T14:00:23.309Z"
     },
     "http": {
       "hash": "b2098035613ebb72",

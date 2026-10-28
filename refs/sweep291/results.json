@@ -1,20 +1,20 @@
 {
-  "generatedAt": "2026-10-28T13:19:04.510Z",
+  "generatedAt": "2026-10-28T14:05:58.366Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\291.txt",
   "fingerprint": {
     "git": {
-      "rev": "064263311b7b8304f75f9f824b18c8c245cb8f0b",
+      "rev": "5f780e3185681ce15d70aeca0612c63382c8ecab",
       "dirty": false,
-      "subject": "feat: 画布选中与拖拽接入命令栈"
+      "subject": "fix: 抓图加稳定性门并修复分页选中态"
     },
     "dist": {
-      "hash": "ebd05e72dccf5d4e",
+      "hash": "27c07bdb2c88206c",
       "files": 30,
-      "bytes": 1049140,
-      "builtAt": "2026-10-28T13:14:18.681Z"
+      "bytes": 1049168,
+      "builtAt": "2026-10-28T14:00:23.309Z"
     },
     "http": {
       "hash": "b2098035613ebb72",
@@ -7284,12 +7284,12 @@
       "slug": "Builder__LibraryView",
       "ref": true,
       "ours": true,
-      "ratio": 0.002187157304739856,
-      "diffPixels": 359,
+      "ratio": 0.0012915803582307787,
+      "diffPixels": 212,
       "maxDelta": 157,
       "bbox": [
-        2,
-        34,
+        51,
+        36,
         144,
         564
       ],

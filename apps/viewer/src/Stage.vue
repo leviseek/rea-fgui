@@ -2759,7 +2759,24 @@ async function drawElement(
         typeof shapeFill === 'string' && /^#[0-9a-fA-F]{2}0{6}$/.test(shapeFill)
       const shapeLine = a.lineColor ?? (shapeType || a.fillColor !== undefined ? '#000000' : undefined)
       if (pixiMatrix) {
-        if (a.type === 'polygon' || num(a.corner, 0) > 0) unsupportedPixi(`图形 ${a.type ?? 'corner'}`)
+        if (a.type === 'polygon' && a.points) {
+          recordPixi({
+            kind: 'graph',
+            matrix: pixiMatrix,
+            x,
+            y,
+            w,
+            h,
+            alpha: ctx.globalAlpha,
+            shape: 'polygon',
+            points: String(a.points)
+              .split(',')
+              .map((v) => Number(v) || 0),
+            fill: a.fillColor ?? null,
+            stroke: a.lineColor ?? null,
+            lineSize: a.lineSize === undefined ? (a.lineColor ? 1 : 0) : num(a.lineSize, 0),
+          })
+        } else if (num(a.corner, 0) > 0) unsupportedPixi('圆角图形')
         else if (a.type === 'rect' || a.type === 'ellipse' || a.type === 'eclipse') {
           recordPixi({
             kind: 'graph',

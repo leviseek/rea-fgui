@@ -1,19 +1,19 @@
 {
-  "generatedAt": "2026-10-29T21:50:38.686Z",
+  "generatedAt": "2026-10-29T22:08:15.999Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\218.txt",
   "fingerprint": {
     "git": {
-      "rev": "1f6a08a07397f4d533523535291dc9be954303bb",
+      "rev": "08be5cfcf7baf83a422447d7ef839c2dd01e4cdb",
       "dirty": true,
-      "subject": "feat(viewer): PixiJS 实验后端（图片/9grid/文字/图形）"
+      "subject": "feat(viewer): Pixi 改为 drawElement 逐 op 记录，覆盖嵌套与字模"
     },
     "dist": {
-      "hash": "4a113c5e955d2727",
+      "hash": "cec99b829a03a0b0",
       "files": 44,
-      "bytes": 1182284,
+      "bytes": 1183023,
       "scope": "viewer-src+public+lock"
     },
     "backend": {

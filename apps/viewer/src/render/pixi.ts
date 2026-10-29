@@ -59,7 +59,9 @@ export type PixiGraphItem = {
   w: number
   h: number
   alpha: number
-  shape: 'rect' | 'ellipse'
+  shape: 'rect' | 'ellipse' | 'polygon'
+  /** polygon 的相对点（x0,y0,x1,y1,...） */
+  points?: number[]
   fill: string | null
   stroke: string | null
   lineSize: number
@@ -234,6 +236,8 @@ export async function renderPixi(
         const g = new PIXI.Graphics()
         if (item.shape === 'ellipse') {
           g.ellipse(item.x + item.w / 2, item.y + item.h / 2, item.w / 2, item.h / 2)
+        } else if (item.shape === 'polygon' && item.points) {
+          g.poly(item.points.map((v, i) => (i % 2 ? item.y + v : item.x + v)))
         } else {
           g.rect(item.x, item.y, item.w, item.h)
         }

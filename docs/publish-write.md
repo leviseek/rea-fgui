@@ -5,7 +5,7 @@
 >
 > 结论（2026-10-30）：**容器 + rawData + 图集布局/PNG 都能从 XML 从零生成**。两个真实包
 > 都能重新构建出**逐字节一致**的文件（52516 B / 337755 B），块偏移、`nextRel`、计数全部由代码重算。
-> 剩余是 branch 的 XML 来源、id 重映射、font 纹理页导出；
+> 剩余是 branch 自动推导（成员关系在编辑器资源库，XML 无来源）、id 重映射（运行时 API）、font 纹理页导出；
 > 详见 §7 与 [STATUS.md](STATUS.md)。
 
 ## 复现命令
@@ -648,6 +648,7 @@ block3（像素命中）也已对齐：组件根 `hitTest="<子图片>"` 时，r
   “从 XML 自动推导分支列表”仍未做。
 * **像素命中块（block3）**：已用合成包（Probe11/16）对齐官方字节，采样规则见 §6.3；
   Basic/Builder 本身没有命中组件，SVG 掩码不支持（明确报错）。
-* **id 重映射**：官方 `getPublishedItemId` 支持发布时改 id；本实现假定 id 不变。
+* **id 重映射**：编辑器 Assembly-CSharp 方法表里没有 `getPublishedItemId`（应为运行时 API），
+  未找到可复现语义；本实现假定 id 不变。
 * **未使用的旧 API**：`lib.rs::parse` 只投影对照字段，`crates/fgui-publish/src/bin/publish_check.rs`
   仍依赖它；扩展格式时注意保持兼容。

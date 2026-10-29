@@ -204,8 +204,9 @@ node scripts/baseline.mjs --components "Basic/Button.xml,Basic/WindowFrame.xml" 
   同 52,527 B、**100.0000% 逐字节一致**（默认按旧基线 w/h 顺序）。
 - **exotic 发布**：sound/misc、spine/dragonbones、font、像素命中 block3 已用合成包对齐官方字节
   （214/351/238/272/435/762 B 全等；font 的 `.fnt` 内嵌为大端 rawData）。
-- **PixiJS 实验后端**：`?renderer=pixi` 逐 draw op 渲染图片/9grid/字模文字/rect/ellipse，
-  WindowFrame、TextButton 与 Canvas2D 0 差异；未覆盖类型整体回退。30 样本覆盖 15/30
-  （7 个 ≤0.5%），默认仍是 Canvas2D。
-- **未完成**：branch 从 XML 推导、id 重映射；Pixi 完整替换渲染层（嵌套/裁剪/richtext 等）；
+- **PixiJS 实验后端**：`?renderer=pixi` 逐 draw op 渲染图片/9grid/字模文字/rect/ellipse/polygon，
+  WindowFrame、TextButton 与 Canvas2D 0 差异；loader/list 整体回退。30 样本覆盖 16/30
+  （8 个 ≤0.5%），默认仍是 Canvas2D。
+- **未完成**：branch 自动推导（成员关系在编辑器资源库）、id 重映射（运行时 API）；
+  Pixi 完整替换渲染层（loader/list 与 SVG/硬边 AA）；
   远端 CI 首跑（本地干净工作树已按 CI 步骤全过）。

@@ -10,6 +10,7 @@ pub mod atlas;
 pub mod decode;
 pub mod diff;
 pub mod encode;
+pub mod font;
 pub mod rawdata;
 pub mod vips;
 pub mod xmlcomponent;

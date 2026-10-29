@@ -235,6 +235,77 @@ fn sound_misc_file_names_use_id() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
+/// 官方 PublishHandler 实测（Probe2/3/5，351/238/272 B 逐字节一致）：
+/// spine/dragonbones 的 file 是源文件名；font 不写 file，.fnt 解析成大端 rawData。
+#[test]
+fn spine_dragonbones_and_font_descriptor_fields() {
+    let root = std::env::temp_dir().join(format!("fgui-publish-exotic-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let pkg_dir = root.join("assets/Probe2");
+    for dir in ["spine", "db", "font"] {
+        std::fs::create_dir_all(pkg_dir.join(dir)).unwrap();
+    }
+    std::fs::write(
+        pkg_dir.join("package.xml"),
+        concat!(
+            "<?xml version=\"1.0\" encoding=\"utf-8\"?>\r\n",
+            "<packageDescription id=\"probe002\">\r\n",
+            "  <resources>\r\n",
+            "    <spine id=\"spn00001\" name=\"hero.skel\" path=\"/spine/\" exported=\"true\"/>\r\n",
+            "    <dragonbones id=\"drg00001\" name=\"dragon_ske.json\" path=\"/db/\" exported=\"true\"/>\r\n",
+            "    <font id=\"fnt00001\" name=\"px.fnt\" path=\"/font/\" exported=\"true\"/>\r\n",
+            "  </resources>\r\n",
+            "</packageDescription>\r\n",
+        ),
+    )
+    .unwrap();
+    std::fs::write(pkg_dir.join("spine/hero.skel"), b"{}").unwrap();
+    std::fs::write(pkg_dir.join("db/dragon_ske.json"), b"{}").unwrap();
+    std::fs::write(
+        pkg_dir.join("font/px.fnt"),
+        "info size=12\ncommon lineHeight=14\nchar id=65 x=0 y=0 width=1 height=1 xoffset=0 yoffset=0 xadvance=2\n",
+    )
+    .unwrap();
+
+    let opts = xmlpkg::Options {
+        project: &root,
+        package: "Probe2",
+        layout: None,
+        atlas_page: None,
+        atlas_order: None,
+        atlas_png: None,
+        atlas_auto: false,
+        generate_raw: true,
+        constructs: None,
+        exclude: &Default::default(),
+        branches: None,
+    };
+    let built = xmlpkg::build(&opts).expect("build Probe2");
+    let item = |id: &str| {
+        built
+            .items
+            .iter()
+            .find(|it| it.id.as_deref() == Some(id))
+            .expect(id)
+    };
+    assert_eq!(item("spn00001").file.as_deref(), Some("hero.skel"));
+    assert_eq!(item("drg00001").file.as_deref(), Some("dragon_ske.json"));
+    assert_eq!(item("fnt00001").file, None);
+    assert_eq!(item("fnt00001").raw_data.len(), 65, "1 字形 font raw");
+
+    let out = encode_preserving(&built).expect("encode Probe2");
+    let back = decode(&out).expect("decode Probe2");
+    assert_eq!(back.items.len(), 3);
+    assert_eq!(
+        back.items
+            .iter()
+            .find(|it| it.id.as_deref() == Some("fnt00001"))
+            .map(|it| it.raw_data.len()),
+        Some(65)
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
 /// 编码器必须真的在算偏移，而不是依赖解码出来的 `block_offsets`。
 #[test]
 fn fresh_encode_ignores_decoded_block_offsets() {

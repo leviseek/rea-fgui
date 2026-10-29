@@ -14,7 +14,7 @@
 | --- | --- | --- |
 | `cargo fmt --all -- --check` | 通过 | CI + 本机 |
 | `cargo clippy --workspace --all-targets -- -D warnings` | 通过 | CI + 本机 |
-| `cargo test --release` | **104 passed / 0 failed** | 本机 |
+| `cargo test --release` | **108 passed / 0 failed** | 本机 |
 | `pnpm -C apps/viewer typecheck` | 通过（vue-tsc） | CI + 本机 |
 | `node scripts/gate.mjs --full` | **PASS**：9 套 / 1151 行；291 复算逐张一致；Basic 52516 B、Builder 337755 B 发布字节一致 | 本机 |
 | 像素 | 291/291 @0.5% 与 @1.0%；251 逐像素一致；最差 GroupPathBar 13 px / 0.490% | `refs/sweep291` |
@@ -24,7 +24,7 @@
 | MCP undo/publish | `python scripts/mcp_advanced_smoke.py` PASS；Basic 52516 B 逐字节一致 | 本机 |
 | HTTP 安全 | evil Origin→403、缺 token→401、绑定工程不一致→403、`--dev` 放行并带 CORS | 本机 curl |
 | 官方重发布 | 改 XML 后官方 `PublishHandler` vs 我方 `--rotated-wh` 从零发布：同 52,527 B，**100.0000% 一致** | `scripts/official_republish_smoke.py` |
-| sound/misc 发布 | 合成 Probe 包（sound+misc）：官方 `PublishHandler` vs 我方 from-xml，同 214 B，**100.0000% 一致**；`file` 字段是 `{id}.{ext}` 而非源文件名 | 本机 `C:/Temp/rea-exotic` + `sound_misc_file_names_use_id` 测试 |
+| exotic 发布 | 合成包官方对照：Probe sound/misc 214 B、Probe2 spine+dragonbones+font 351 B、Probe3 font 238 B、Probe5 font 多页/非 BMP 272 B，全部 **100.0000%** | `C:/Temp/rea-exotic2` + `font::tests` / `spine_dragonbones_and_font_descriptor_fields` |
 | CI | `.github/workflows/ci.yml` 已配置 fmt/clippy/test/gate --full/vue-tsc | **远端尚未实际跑过** |
 
 `gate --full` 在无 `C:/Temp/fgui-baseline2` / `D:/git-clone/future_lab` 的机器上会明确
@@ -58,8 +58,8 @@ warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算�
   帧滑杆、循环开关、0.5×/1×/2× 倍速、按帧间隔计时与总时长；空格播放/暂停，←→ 切帧，
   Esc 关闭。弹窗关闭/切换资源会清计时器。
 - **发布**：decode/encode/atlas/rawData；Basic/Builder 从 XML 从零逐字节一致；
-  raw deflate（官方同款）往返测试；sound/misc 有官方字节对照（合成 Probe，214 B 全等，
-  `file` 用 `{id}.{ext}`）；font/spine/dragonbones 类型编解码闭环；
+  raw deflate（官方同款）往返测试；sound/misc、spine/dragonbones、font 均有官方字节对照
+  （合成包 214/351/238/272 B 全等）；font 的 `.fnt` 编码成官方大端 rawData；
   branch 显式写入 + block3 往返；压缩往返；
   “改 XML → 从零发布 → 改回 → 与官方字节一致”融合回归（`publish_after_edit_smoke.py`）。
 - **导入**：PSD/Spine/DragonBones；导入事务 + 新增 error 回滚；写入原子化。
@@ -72,7 +72,7 @@ warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算�
    `(x,y,w,h)`（`gate --full` 的 Basic/Builder 字节对照继续走默认）。
 2. **发布格式**：branch 已支持显式写入（XML 里没有分支来源，自动推导未做）；
    block3 已有自定义块往返、无官方样本；id 重映射未支持；
-   spine/dragonbones/font 只有格式闭环、无官方字节样本（sound/misc 已用合成 Probe 对齐）。
+   sound/misc、spine/dragonbones、font 已用合成包对齐官方字节；font 仅字节层对齐，纹理页资源仍依赖工程内图片。
 3. **动效/运行时**：过渡预览与 movieclip 逐帧播放已做；运行时 oracle 仅 6 个组件、
    PixiJS 运行时渲染层仍未开始。设计视图 291 像素不等于运行时动画覆盖，
    预览也不等于官方运行时逐帧复刻。

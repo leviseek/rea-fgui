@@ -610,12 +610,21 @@ Basic 回归：`cargo test -p fgui-publish --test atlas_trim`（PNG + SVG trim +
 + `libloading`（动态加载 libvips）；图集 PNG 由 `atlas::write_atlas_png` 输出（canonical 字节），
 Basic/Builder 的 atlas0 与官方逐像素 0 差异。
 
-### 6.3 未覆盖的类型
+### 6.3 exotic 类型（合成包官方对照）
 
-`sound`(2)、`misc`(7)、`spine`(9)、`dragonbones`(10)、`font`(5) 已按格式实现字节
-布局（`xmlpkg` 只在遇到未知类型时 `Error::Unsupported`），并有
-`exotic_item_types_roundtrip` 做编解码闭环；但 Basic/Builder 里没有这些类型，
-仍缺官方产物字节对照。
+Basic/Builder 里没有这些类型。2026-10-30 用合成包 + 官方 `PublishHandler` 补齐对照：
+
+| 包 | 内容 | 官方 vs 我方 |
+| --- | --- | --- |
+| Probe | sound + misc | 214 B，**100.0000%** |
+| Probe2 | spine + dragonbones + font | 351 B，**100.0000%** |
+| Probe3 | font（1 字形） | 238 B，**100.0000%** |
+| Probe5 | font（2 页 / chnl 0·7 / 非 BMP 码位 / 行序不排序） | 272 B，**100.0000%** |
+
+实测规则：sound/misc 的 `file` 是 `{id}.{ext}`；spine/dragonbones 用源文件名；
+font 不写 `file`，把 `.fnt` 解析成**大端** rawData（格式与实测证据见
+`crates/fgui-publish/src/font.rs` 模块注释）。`font` 未覆盖：多页字形的纹理页索引
+如何进入运行时（当前 rawData 与官方逐字节一致，但编辑器不导出页图资源）。
 
 ## 7. 剩余风险
 

@@ -1110,7 +1110,8 @@ pub fn build(opts: &Options<'_>) -> Result<Package, Error> {
         it.name = Some(stem(&r.name).to_string());
         it.path = Some(r.path.clone());
         it.exported = r.exported;
-        // 官方把 sound/misc 的发布文件名改成 `{id}.{ext}`（源文件名会重名）；image/component/movieclip 不写。
+        // sound/misc 的发布文件名是 `{id}.{ext}`（源名可重名）；spine/dragonbones 用源文件名；
+        // image/component/movieclip/font 不写 file（font 把字形数据内嵌在 rawData）。
         if matches!(tid, 2 | 7) {
             let ext = ext_of(&r.name);
             it.file = Some(if ext.is_empty() {
@@ -1118,6 +1119,8 @@ pub fn build(opts: &Options<'_>) -> Result<Package, Error> {
             } else {
                 format!("{}.{}", r.id, ext)
             });
+        } else if matches!(tid, 9 | 10) {
+            it.file = Some(r.name.clone());
         }
         match tid {
             0 => {
@@ -1145,6 +1148,12 @@ pub fn build(opts: &Options<'_>) -> Result<Package, Error> {
                 it.width = w;
                 it.height = h;
                 it.extension = ext;
+            }
+            5 => {
+                // 位图字体：官方把 .fnt 解析后内嵌成 rawData，不写 file。
+                it.raw_data = crate::font::encode_file(&res_path(&pkg_dir, r))?;
+                it.width = r.width.unwrap_or(0);
+                it.height = r.height.unwrap_or(0);
             }
             _ => {
                 it.width = r.width.unwrap_or(0);

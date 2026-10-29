@@ -1,19 +1,19 @@
 {
-  "generatedAt": "2026-10-29T20:18:45.188Z",
+  "generatedAt": "2026-10-29T20:24:04.407Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\200.txt",
   "fingerprint": {
     "git": {
-      "rev": "fd9ab2f8200c4bde977c01d6cc7c6aa573f11156",
+      "rev": "5c8e5273d7930ba221dafb544d368edff2d7f146",
       "dirty": true,
-      "subject": "feat(viewer): movieclip 时间轴与播放控制"
+      "subject": "feat(viewer): 撤销/重做栈按工程持久化"
     },
     "dist": {
-      "hash": "fb33ef0d4512c50b",
+      "hash": "ac59896d8d5bd0b8",
       "files": 43,
-      "bytes": 1156867,
+      "bytes": 1157204,
       "scope": "viewer-src+public+lock"
     },
     "backend": {

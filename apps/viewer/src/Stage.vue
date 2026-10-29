@@ -275,8 +275,22 @@ function computeSnap(d: NonNullable<typeof drag>): { dx: number; dy: number; gx:
   if (!cv || !cv.clientWidth) return { dx: 0, dy: 0, gx: null, gy: null }
   const k = d.cw / cv.clientWidth // CSS px -> 设计单位
   const kd = d.cw / cv.width // 设备 px -> 设计单位
-  const rawX = d.primary.x + d.dx * k
-  const rawY = d.primary.y + d.dy * k
+  // 多选时按并集包围盒吸附（与主选中元素单一吸附同一套阈值/参考线）。
+  let bx = Infinity
+  let by = Infinity
+  let bx1 = -Infinity
+  let by1 = -Infinity
+  for (const t of d.targets) {
+    bx = Math.min(bx, t.x)
+    by = Math.min(by, t.y)
+    bx1 = Math.max(bx1, t.x + t.w)
+    by1 = Math.max(by1, t.y + t.h)
+  }
+  if (!Number.isFinite(bx)) return { dx: 0, dy: 0, gx: null, gy: null }
+  const bw = bx1 - bx
+  const bh = by1 - by
+  const rawX = bx + d.dx * k
+  const rawY = by + d.dy * k
   const threshold = 6 * k
   const xs: number[] = [0, d.cw / 2, d.cw]
   const ys: number[] = [0, d.ch / 2, d.ch]
@@ -290,8 +304,8 @@ function computeSnap(d: NonNullable<typeof drag>): { dx: number; dy: number; gx:
     xs.push(sx, sx + sw / 2, sx + sw)
     ys.push(sy, sy + sh / 2, sy + sh)
   }
-  const xEdges = [rawX, rawX + d.primary.w / 2, rawX + d.primary.w]
-  const yEdges = [rawY, rawY + d.primary.h / 2, rawY + d.primary.h]
+  const xEdges = [rawX, rawX + bw / 2, rawX + bw]
+  const yEdges = [rawY, rawY + bh / 2, rawY + bh]
   let bestX = threshold + 1
   let dx = 0
   let gx: number | null = null
@@ -358,7 +372,7 @@ function drawOverlay() {
     for (const t of drag.targets) {
       ctx.strokeRect((t.x + dx) * dev, (t.y + dy) * dev, t.w * dev, t.h * dev)
     }
-    // 对齐参考线（仅单选）
+    // 对齐参考线（单选/多选并集）
     ctx.setLineDash([4, 4])
     ctx.strokeStyle = '#ff7a7a'
     if (drag.guideX !== null) {
@@ -510,7 +524,7 @@ function onPointerMove(e: PointerEvent) {
   drag.alt = e.altKey
   if (Math.abs(drag.dx) > 2 || Math.abs(drag.dy) > 2) drag.moved = true
   if (drag.moved) {
-    if (drag.targets.length === 1 && !e.altKey) {
+    if (!e.altKey) {
       const snap = computeSnap(drag)
       drag.snapDx = snap.dx
       drag.snapDy = snap.dy
@@ -562,8 +576,8 @@ function onPointerUp(e: PointerEvent) {
   const cssW = cv ? cv.clientWidth : d.cw * zoom.value
   const alt = d.alt || e.altKey
   const k = d.cw / Math.max(1, cssW)
-  const snapX = d.targets.length === 1 && !alt ? d.snapDx : 0
-  const snapY = d.targets.length === 1 && !alt ? d.snapDy : 0
+  const snapX = !alt ? d.snapDx : 0
+  const snapY = !alt ? d.snapDy : 0
   const moves: { id: string; x: number; y: number }[] = []
   for (const t of d.targets) {
     const x = Math.round(t.x + d.dx * k + snapX)

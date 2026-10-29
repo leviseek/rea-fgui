@@ -119,6 +119,15 @@ try {
   const title2 = await titleOf()
   if (!title2.includes('已选 3 个')) throw new Error(`框选失败：${title2}`)
   console.log('marquee ok: 3 selected')
+
+  // 多选吸附：并集左边缘 10 → 左移 9.5 落在 0.5，应被吸到 0（A/B/C 一起走）
+  const [mx0, my0] = css(110, 20)
+  const mdx = (-9.5 / 200) * rw
+  await page.eval(`(() => { ${ev('pointerdown', mx0, my0)} ${ev('pointermove', mx0 + mdx, my0)} ${ev('pointerup', mx0 + mdx, my0)} return true })()`)
+  if (!(await waitXy('n0_a', '0,10'))) throw new Error(`多选吸附失败 A：${xy(await comp(), 'n0_a')}`)
+  if (!(await waitXy('n1_b', '90,10'))) throw new Error(`多选吸附失败 B：${xy(await comp(), 'n1_b')}`)
+  if (xy(await comp(), 'n2_c') !== '90,60') throw new Error(`多选吸附失败 C：${xy(await comp(), 'n2_c')}`)
+  console.log('multi snap ok: union left 0, A/B/C moved together')
   console.log('PASS p2 multi smoke')
 } catch (e) {
   failed = e

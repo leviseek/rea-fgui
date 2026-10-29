@@ -921,6 +921,25 @@ impl Component {
                         .collect::<BTreeMap<_, _>>()
                 })
                 .collect::<Vec<_>>(),
+            // 过渡/动效：查看器用它做预览；默认不自动播放，不影响设计视图抓图。
+            "transitions": self
+                .doc
+                .root
+                .elems()
+                .filter(|e| e.name == "transition")
+                .map(|t| {
+                    serde_json::json!({
+                        "name": t.attr("name").unwrap_or(""),
+                        "options": t.attr("options").unwrap_or(""),
+                        "autoPlay": t.attr("autoPlay") == Some("true"),
+                        "autoPlayRepeat": t.attr("autoPlayRepeat").and_then(|v| v.parse::<i32>().ok()).unwrap_or(0),
+                        "items": t.elems()
+                            .filter(|i| i.name == "item")
+                            .map(|i| i.attrs.iter().map(|a| (a.name.clone(), a.value.clone())).collect::<BTreeMap<_, _>>())
+                            .collect::<Vec<_>>(),
+                    })
+                })
+                .collect::<Vec<_>>(),
             "elements": out,
         })
     }

@@ -39,12 +39,21 @@ export interface ControllerInfo {
   selected?: string
 }
 
+export interface TransitionInfo {
+  name: string
+  options?: string
+  autoPlay?: boolean
+  autoPlayRepeat?: number
+  items: Record<string, string>[]
+}
+
 export interface Comp {
   package: string
   component: string
   file: string
   size: string
   controllers: ControllerInfo[]
+  transitions?: TransitionInfo[]
   /** 根级 relation（`<relation target sidePair/>`），由 Rust 下发 */
   relations?: Record<string, string>[]
   elements: Elem[]

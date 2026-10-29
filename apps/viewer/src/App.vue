@@ -46,6 +46,7 @@ const saving = ref(false)
 const draft = ref<Record<string, string>>({})
 // P2 命令栈：每项是一批「可以撤销上一步」的命令；重做栈由撤销的返回值填。
 type UndoEntry = { commands: Command[]; expect?: Record<string, string> }
+const stageRef = ref<InstanceType<typeof Stage> | null>(null)
 const undoStack = ref<UndoEntry[]>([])
 const redoStack = ref<UndoEntry[]>([])
 
@@ -805,6 +806,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           </button>
         </div>
         <Stage
+          ref="stageRef"
           :comp="comp"
           :project="project"
           :pkg="comp?.package ?? currentPkg"
@@ -910,6 +912,24 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
               >
                 {{ p.name }}
               </button>
+            </div>
+          </div>
+        </template>
+
+        <template v-if="comp && comp.transitions?.length">
+          <div class="section-title">动效</div>
+          <div class="page-row">
+            <span class="k">预览</span>
+            <div class="page-btns">
+              <button
+                v-for="t in comp.transitions"
+                :key="t.name"
+                class="page-btn"
+                @click="stageRef?.playTransition(t)"
+              >
+                {{ t.name || 'transition' }}
+              </button>
+              <button class="page-btn" @click="stageRef?.stopTransition()">停止</button>
             </div>
           </div>
         </template>

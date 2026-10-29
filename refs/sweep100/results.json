@@ -1,30 +1,30 @@
 {
-  "generatedAt": "2026-10-29T18:54:35.659Z",
+  "generatedAt": "2026-10-29T19:06:15.252Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\100.txt",
   "fingerprint": {
     "git": {
-      "rev": "3c2f714768c6a024ac32d26f09995e45b641d0b6",
+      "rev": "192d0a0a436bde51f96d546ca1b23e3bb1d82d5c",
       "dirty": true,
-      "subject": "refactor(viewer): 抽出 atlas 状态、tint 与占位字"
+      "subject": "fix(model): 写锁心跳续租并只删自己的锁"
     },
     "dist": {
-      "hash": "4718691dc7c9c635",
+      "hash": "c66f5076317b560c",
       "files": 30,
-      "bytes": 1068313,
-      "builtAt": "2026-10-29T18:48:02.709Z"
+      "bytes": 1070916,
+      "builtAt": "2026-10-29T19:04:26.022Z"
     },
     "backend": {
-      "hash": "53ba5c4d9d13ebc1",
+      "hash": "15b88aad81fb50bf",
       "files": 11,
-      "bytes": 190409,
+      "bytes": 191415,
       "scope": "fgui-xml+fgui-model+fgui-http+Cargo.toml+Cargo.lock"
     },
     "http": {
-      "hash": "1833e61f23c1b5e0",
-      "bytes": 2740736
+      "hash": "8a4c7aa3b08d639c",
+      "bytes": 2766848
     }
   },
   "guideOk": true,

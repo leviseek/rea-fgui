@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
-import { api, assetUrl as apiAssetUrl, type Comp, type Elem } from './api'
+import {
+  api,
+  assetUrl as apiAssetUrl,
+  type Comp,
+  type Elem,
+  type TransitionInfo,
+} from './api'
 import {
   color,
   colorSpec,
@@ -3173,6 +3179,106 @@ async function render() {
   }
 }
 
+// 过渡预览：只改目标元素的临时 attrs，停止/切换时恢复原值。
+// 设计视图默认不播放，抓图不会触发；这是预览，不是官方运行时动画的逐帧复刻。
+let transitionRaf = 0
+let transitionOriginal: [Elem, Record<string, string>][] = []
+
+function stopTransition(redraw = true) {
+  if (transitionRaf) cancelAnimationFrame(transitionRaf)
+  transitionRaf = 0
+  if (canvas.value) delete canvas.value.dataset.transition
+  if (!transitionOriginal.length) return
+  for (const [el, attrs] of transitionOriginal) el.attrs = { ...attrs }
+  transitionOriginal = []
+  if (redraw) void renderOnce()
+}
+
+function pairAt(value: string | undefined, old: string | undefined): [number, number] {
+  const parts = (value ?? '').split(',')
+  const cur = (old ?? '0,0').split(',')
+  const pick = (i: number): number => {
+    const p = (parts[i] ?? '').trim()
+    if (p && p !== '-' && Number.isFinite(Number(p))) return Number(p)
+    const c = Number((cur[i] ?? '0').trim())
+    return Number.isFinite(c) ? c : 0
+  }
+  return [pick(0), pick(1)]
+}
+
+function playTransition(t: TransitionInfo) {
+  stopTransition(false)
+  const comp = props.comp
+  if (!comp || !t.items?.length) return
+
+  const targets = new Map<string, Elem>()
+  for (const item of t.items) {
+    const key = item.target
+    if (!key) continue
+    const el =
+      comp.elements.find((e) => e.depth === 1 && (e.id === key || e.name === key)) ??
+      comp.elements.find((e) => e.id === key || e.name === key)
+    if (el) targets.set(key, el)
+  }
+  if (!targets.size) return
+  if (canvas.value) canvas.value.dataset.transition = `${t.name}:${targets.size}`
+
+  transitionOriginal = [...targets.values()].map((el) => [el, { ...el.attrs }])
+  type TimedItem = { attrs: Record<string, string>; time: number; duration: number }
+  const items: TimedItem[] = t.items.map((item) => ({
+    attrs: item,
+    time: num(item.time, 0),
+    duration: num(item.duration, 0),
+  }))
+  const end = Math.max(...items.map((item) => item.time + item.duration), 1)
+  const started = performance.now()
+
+  const tick = () => {
+    const frame = Math.min(end, ((performance.now() - started) / 1000) * 60)
+    for (const [key, el] of targets) {
+      const original = transitionOriginal.find(([e]) => e === el)?.[1]
+      for (const item of items) {
+        const a = item.attrs
+        if (!a.target || a.target !== key || frame < item.time) continue
+        const p =
+          item.duration > 0 ? Math.min(1, (frame - item.time) / item.duration) : 1
+        const type = (a.type ?? '').toLowerCase()
+        if (type === 'xy') {
+          const [x0, y0] = pairAt(a.startValue, original?.xy)
+          const [x1, y1] = pairAt(a.endValue, original?.xy)
+          el.attrs.xy = `${Math.round(x0 + (x1 - x0) * p)},${Math.round(y0 + (y1 - y0) * p)}`
+        } else if (type === 'rotation') {
+          const start = num(a.startValue, 0)
+          const end = num(a.endValue, 0)
+          el.attrs.rotation = String(start + (end - start) * p)
+        } else if (type === 'alpha') {
+          const start = num(a.startValue, 1)
+          const end = num(a.endValue, 1)
+          el.attrs.alpha = String(start + (end - start) * p)
+        } else if (type === 'scale') {
+          const [x0, y0] = pairAt(a.startValue, original?.scale ?? '1,1')
+          const [x1, y1] = pairAt(a.endValue, original?.scale ?? '1,1')
+          el.attrs.scale = `${x0 + (x1 - x0) * p},${y0 + (y1 - y0) * p}`
+        } else if (type === 'size') {
+          const [w0, h0] = pairAt(a.startValue, original?.size)
+          const [w1, h1] = pairAt(a.endValue, original?.size)
+          el.attrs.size = `${Math.round(w0 + (w1 - w0) * p)},${Math.round(h0 + (h1 - h0) * p)}`
+        } else if (type === 'visible') {
+          el.attrs.visible = a.value === 'true' ? 'true' : 'false'
+        } else if (type === 'color' && a.endValue) {
+          el.attrs.color = a.endValue
+        }
+      }
+    }
+    void renderOnce()
+    if (frame < end) transitionRaf = requestAnimationFrame(tick)
+    else transitionRaf = 0
+  }
+  transitionRaf = requestAnimationFrame(tick)
+}
+
+defineExpose({ playTransition, stopTransition })
+
 async function renderOnce() {
   const el = canvas.value
   const box = wrap.value
@@ -3303,7 +3409,10 @@ onMounted(() => {
   if (wrap.value) observer.observe(wrap.value)
   render()
 })
-onBeforeUnmount(() => observer?.disconnect())
+onBeforeUnmount(() => {
+  stopTransition(false)
+  observer?.disconnect()
+})
 watch(() => [props.comp, props.project, props.pkg, JSON.stringify(props.pages ?? {})], render)
 watch(() => props.selectedIds, () => drawOverlay())
 </script>

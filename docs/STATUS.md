@@ -76,9 +76,10 @@ warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算�
 3. **动效/运行时**：过渡预览与 movieclip 逐帧播放已做；运行时 oracle 仅 6 个组件、
    PixiJS 运行时渲染层仍未开始。设计视图 291 像素不等于运行时动画覆盖，
    预览也不等于官方运行时逐帧复刻。
-4. **查看器边界**（沿用 `docs/p2.md`）：单选 resize、旋转按 AABB、
-   资源选择器仅当前包、嵌套编辑用“进入子组件”。撤销/重做栈已按工程持久化，刷新不丢；
-   多选拖动按并集包围盒吸附（`p2_multi_smoke.mjs` 覆盖，Alt 仍可临时关闭）。
+4. **查看器边界**（沿用 `docs/p2.md`）：单选 resize、旋转按 AABB、嵌套编辑用“进入子组件”。
+   撤销/重做栈已按工程持久化，刷新不丢；多选拖动按并集包围盒吸附
+   （`p2_multi_smoke.mjs` 覆盖，Alt 仍可临时关闭）；新增图片/组件可选全工程资源，
+   跨包写 `pkg="<包 id>"`（实测 Builder 资源插入 Basic 文档后渲染无占位）。
 5. **token 与查看器**：已打通——浏览器首次用 `/?token=<token>` 打开后存 localStorage，
    后续 API 走 `X-Rea-Token`、`/api/asset` 走 `?token=`；外部客户端也可用 header/query。
    query token 会出现在访问日志/URL 历史里，生产可优先用 header。

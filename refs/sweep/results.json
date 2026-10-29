@@ -1,19 +1,19 @@
 {
-  "generatedAt": "2026-10-29T20:23:03.474Z",
+  "generatedAt": "2026-10-29T20:27:27.995Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\30.txt",
   "fingerprint": {
     "git": {
-      "rev": "5c8e5273d7930ba221dafb544d368edff2d7f146",
+      "rev": "df4a6af171dbbed13100c496f6bf118621df4d56",
       "dirty": true,
-      "subject": "feat(viewer): 撤销/重做栈按工程持久化"
+      "subject": "feat(viewer): 多选拖动按并集包围盒吸附"
     },
     "dist": {
-      "hash": "ac59896d8d5bd0b8",
+      "hash": "a827e24e61b9c677",
       "files": 43,
-      "bytes": 1157204,
+      "bytes": 1158039,
       "scope": "viewer-src+public+lock"
     },
     "backend": {

@@ -135,35 +135,47 @@ const rootSelection = computed(() =>
 const rootOrder = computed(() => (comp.value?.elements ?? []).filter((e) => e.depth === 1).map((e) => e.id))
 const canStruct = computed(() => !busy.value && rootSelection.value.length > 0)
 const newKind = ref<'text' | 'graph' | 'image' | 'component'>('text')
-// 新增图片/组件用的资源清单：只列**当前文档所在包**（跨包资源留给以后）。
+// 新增图片/组件用的资源清单：全工程包都列出，跨包时写 `pkg="<包 id>"`（官方 XML 同义）。
 const addResources = ref<Res[]>([])
 const newRes = ref('')
 let addResSeq = 0
+const resKey = (r: Res) => `${r.package}/${r.id}`
+
 async function refreshAddResources() {
-  const pkg = docPkg.value
-  if (!pkg) {
+  const doc = docPkg.value
+  const names = packages.value.length ? packages.value : doc ? [doc] : []
+  if (!names.length) {
     addResources.value = []
     return
   }
   const seq = ++addResSeq
-  const list = await resourcesOf(pkg)
+  const lists = await Promise.all(
+    names.map(async (p) => (await resourcesOf(p)).map((r) => ({ ...r, package: r.package || p }))),
+  )
   if (seq !== addResSeq) return
-  addResources.value = list.filter((r) => r.kind === 'image' || r.kind === 'component')
+  addResources.value = lists.flat().filter((r) => r.kind === 'image' || r.kind === 'component')
 }
-// 组件不能实例化自己（渲染器会跳过，但写进文件就是坏结构）。
-const selfResId = computed(() => {
+// 组件不能实例化自己（渲染器会跳过，但写进文件就是坏结构）；只排除同一包内的同名组件。
+const selfResKey = computed(() => {
   const name = comp.value?.component
-  return addResources.value.find((r) => r.kind === 'component' && r.name === name)?.id ?? ''
+  const pkg = docPkg.value
+  const self = addResources.value.find(
+    (r) => r.package === pkg && r.kind === 'component' && r.name === name,
+  )
+  return self ? resKey(self) : ''
 })
 const addChoices = computed(() =>
   addResources.value
     .filter((r) => r.kind === newKind.value)
-    .filter((r) => !(r.kind === 'component' && r.id === selfResId.value))
-    .sort((a, b) => (a.path + a.name).localeCompare(b.path + b.name)),
+    .filter((r) => !(r.kind === 'component' && resKey(r) === selfResKey.value))
+    .sort((a, b) => (a.package + a.path + a.name).localeCompare(b.package + b.path + b.name)),
 )
-const resLabel = (r: Res) => `${r.path === '/' ? '' : r.path.replace(/^\//, '')}${r.name}`
+const resLabel = (r: Res) => {
+  const inner = `${r.path === '/' ? '' : r.path.replace(/^\//, '')}${r.name}`
+  return r.package === docPkg.value ? inner : `[${r.package}] ${inner}`
+}
 watch(
-  [project, docPkg],
+  [project, docPkg, packages],
   () => {
     void refreshAddResources()
   },
@@ -173,7 +185,9 @@ watch(
   [newKind, addChoices],
   () => {
     if (newKind.value !== 'image' && newKind.value !== 'component') return
-    if (!addChoices.value.some((r) => r.id === newRes.value)) newRes.value = addChoices.value[0]?.id ?? ''
+    if (!addChoices.value.some((r) => resKey(r) === newRes.value)) {
+      newRes.value = addChoices.value[0] ? resKey(addChoices.value[0]) : ''
+    }
   },
   { immediate: true },
 )
@@ -760,19 +774,24 @@ async function structAdd() {
     } else if (kind === 'graph') {
       attrs = { xy: '10,10', size: '80,40', type: 'rect', lineSize: '1', lineColor: '#ffffff', fillColor: '#3f3f3f' }
     } else {
-      const res = addChoices.value.find((r) => r.id === newRes.value)
+      const res = addChoices.value.find((r) => resKey(r) === newRes.value)
       if (!res) {
-        notice.value = kind === 'image' ? '当前包里没有图片资源' : '当前包里没有可用组件'
+        notice.value = kind === 'image' ? '工程里没有图片资源' : '工程里没有可用组件'
         return
       }
+      const resPkg = res.package || pkg
       attrs = { xy: '10,10', src: res.id, fileName: res.name }
+      if (resPkg !== pkg) {
+        // 官方 XML 的跨包引用写 packageDescription 的 id，不是目录名。
+        attrs.pkg = info.value?.packages[resPkg]?.id ?? resPkg
+      }
       name = res.name.replace(/\.xml$/i, '')
       if (kind === 'image') {
-        const [w, h] = await imageAssetSize(pkg, res)
+        const [w, h] = await imageAssetSize(resPkg, res)
         attrs.size = `${w || 100},${h || 100}`
       } else {
         // 组件实例按子组件的声明尺寸落框；拿不到就 100×100（可再 resize）。
-        const child = await api.component(project.value, pkg, res.name).catch(() => null)
+        const child = await api.component(project.value, resPkg, res.name).catch(() => null)
         attrs.size = child?.size || '100,100'
       }
     }
@@ -1032,13 +1051,15 @@ onBeforeUnmount(() => {
             v-model="newRes"
             :disabled="busy || !addChoices.length"
             class="res"
-            :title="addChoices.length ? '选择当前包里的资源' : '当前包里没有这类资源'"
+            :title="addChoices.length ? '选择资源（跨包会写 pkg）' : '工程里没有这类资源'"
           >
-            <option v-for="r in addChoices" :key="r.id" :value="r.id">{{ resLabel(r) }}</option>
+            <option v-for="r in addChoices" :key="resKey(r)" :value="resKey(r)">
+              {{ resLabel(r) }}
+            </option>
           </select>
           <button :disabled="!canAdd" @click="structAdd">新增</button>
           <span v-if="(newKind === 'image' || newKind === 'component') && !addChoices.length" class="hint">
-            当前包无此类资源
+            工程内无此类资源
           </span>
           <span class="sep" />
           <button :disabled="!canStruct" @click="structDelete">删除</button>

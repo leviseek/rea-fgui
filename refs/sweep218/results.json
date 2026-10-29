@@ -1,20 +1,20 @@
 {
-  "generatedAt": "2026-10-29T19:35:49.366Z",
+  "generatedAt": "2026-10-29T19:44:47.517Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\218.txt",
   "fingerprint": {
     "git": {
-      "rev": "a39a04a088aeedc1f0dd0c6a8a56542173a9c75a",
+      "rev": "8901cb6d50f624da15b21d3e843cb4902fb5dae8",
       "dirty": true,
-      "subject": "feat(viewer): movieclip 首帧预览"
+      "subject": "chore(ci): 前端构建输入强制 LF，保证 dist 指纹可复现"
     },
     "dist": {
-      "hash": "23d5011a30879dae",
-      "files": 30,
-      "bytes": 1073463,
-      "builtAt": "2026-10-29T19:32:00.914Z"
+      "hash": "2fca4b5b46b5afc0",
+      "files": 42,
+      "bytes": 1145146,
+      "scope": "viewer-src+public+lock"
     },
     "backend": {
       "hash": "23515b4eb6e2c2ff",

@@ -7,9 +7,9 @@
  *   node scripts/gate.mjs --full        # 再加 cargo test 与 Basic/Builder 发布字节对照
  *   node scripts/gate.mjs --no-baseline # 跳过 C:/Temp 副本自检（没有副本的机器）
  *
- * 设计：**dist 内容哈希是硬门禁**。像素数字只对「产出它的那份构建」有效，
- * 所以 results.json 里存了 git rev + dist sha256（见 pick_components.mjs 的
- * fingerprint）；这里先要求当前 dist 与记录一致，再逐张复算 imgdiff。
+ * 设计：**viewer 源码指纹是硬门禁**（index/package/lock + src + public，文本 EOL 归一）。
+ * dist 字节会随 CRLF/scoped-id 变化，不跨 checkout 可复现，所以不参与比较；
+ * results.json 里存了 git rev + 前端/后端源码指纹（见 pick_components.mjs 的 fingerprint）。
  * 允许盖章后继续提交文档/脚本（这些不影响像素）；只要没动渲染链路。
  */
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs'
@@ -89,7 +89,7 @@ console.log(
 console.log(`[gate] 本机 fgui-http 二进制 ${http ? `${http.hash} (${http.bytes} B)` : '缺失（CI 可忽略）'}`)
 
 if (!dist) {
-  fail('apps/viewer/dist 不存在：先 `cd apps/viewer && pnpm build`')
+  fail('apps/viewer 源文件缺失：检查 apps/viewer/src 与 index.html')
 }
 
 // ---------- 2. 结果文件与指纹 ----------
@@ -127,7 +127,7 @@ for (const s of SETS) {
   if (r.total !== s.total || rows.length !== s.total) msgs.push(`total=${r.total}/rows=${rows.length}，期望 ${s.total}`)
   if (r.guideOk !== true) msgs.push('guideOk=false（参考图含虚线导引）')
   if (dist && r.fingerprint?.dist?.hash !== dist.hash) {
-    msgs.push(`dist 指纹 ${r.fingerprint?.dist?.hash} ≠ 当前 ${dist.hash}（需要重抓重算）`)
+    msgs.push(`viewer 源码指纹 ${r.fingerprint?.dist?.hash} ≠ 当前 ${dist.hash}（需要重抓重算）`)
   }
   if (!r.fingerprint?.backend) {
     msgs.push('结果缺少 backend 源码指纹（旧结果，需要重抓重算）')

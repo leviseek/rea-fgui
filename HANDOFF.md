@@ -7,7 +7,7 @@
 ## 0. 一句话现状
 
 内核（Rust）已能无损读写 FGUI 工程、能被 agent 通过 MCP 操作、能在浏览器里预览并**回写**；
-「像素对齐官方渲染」的度量体系已经建好：修正 alpha 口径（`premult`）下七套结构抽样 **30/61/93/103/150/200 六套两档 100%、218 全集 217/218（99.541%）@0.5%、218/218（100%）@1%**；**291 全工程集（不做抽样）0.5% 与 1.0% 两档都是 291/291 = 100.000%**（251 个逐像素一致；非零项最大 `GroupPathBar` 13px / 0.490%）。此前四项硬边栅格 FAIL 由**官方 RoundedRectMesh 软件光栅器**解决：`InlineSearchBar` 20 → 0、`GripButton_HZ/VT` 4 → 0、`ScrollBar_HZ/VT` 4 → 0、`GroupPathBar` 20 → 13px（PASS），细则见 [p3-sweep-report.md §6·已知度量差异 4](docs/p3-sweep-report.md)。小画布绝对预算（`--abs-px 4`）保留为旁路口径，291 同值 291/291。七套结果文件带 `fingerprint`（git rev + dist sha256）与冻结清单（`scripts/sets/*.txt`，`--keys` 复现同一批组件），脚本会在跑扫前校验收 entry 是否与结果一致（[p3-sweep-report.md §8/§9](docs/p3-sweep-report.md)）。
+「像素对齐官方渲染」的度量体系已经建好：修正 alpha 口径（`premult`）下七套结构抽样 **30/61/93/103/150/200 六套两档 100%、218 全集 217/218（99.541%）@0.5%、218/218（100%）@1%**；**291 全工程集（不做抽样）0.5% 与 1.0% 两档都是 291/291 = 100.000%**（251 个逐像素一致；非零项最大 `GroupPathBar` 13px / 0.490%）。此前四项硬边栅格 FAIL 由**官方 RoundedRectMesh 软件光栅器**解决：`InlineSearchBar` 20 → 0、`GripButton_HZ/VT` 4 → 0、`ScrollBar_HZ/VT` 4 → 0、`GroupPathBar` 20 → 13px（PASS），细则见 [p3-sweep-report.md §6·已知度量差异 4](docs/p3-sweep-report.md)。小画布绝对预算（`--abs-px 4`）保留为旁路口径，291 同值 291/291。七套结果文件带 `fingerprint`（git rev + 前端/后端源码指纹）与冻结清单（`scripts/sets/*.txt`，`--keys` 复现同一批组件），脚本会在跑扫前校验收 entry 是否与结果一致（[p3-sweep-report.md §8/§9](docs/p3-sweep-report.md)）。
 
 ## 1. 仓库地图
 
@@ -258,7 +258,7 @@ node scripts/gate.mjs --all-diff # 八套全部复算
 node scripts/gate.mjs --full     # 再加 cargo test 与 Basic/Builder 发布字节对照（约 4s）
 ```
 
-- **硬门禁是 dist 内容哈希**：`results.json` 里存了 dist sha256，当前 `apps/viewer/dist` 与它不一致就直接红
+- **硬门禁是 viewer 源码指纹**：`results.json` 里存了 src/public/lock 的 EOL 归一哈希，源码一变就直接红；dist 字节不参与比较（CRLF/scoped-id 不可跨 checkout 复现）
   ——改了渲染没重抓，过不去。
 - 盖章后允许继续提交文档/脚本；只有 `crates/fgui-model`、`crates/fgui-http`、`apps/viewer/{src,public}`
   有新提交才会拦（这几处会影响像素）。

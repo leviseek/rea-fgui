@@ -27,7 +27,7 @@
 | 官方重发布 | 改 XML 后官方 `PublishHandler` vs 我方 `--rotated-wh` 从零发布：同 52,527 B，**100.0000% 一致** | `scripts/official_republish_smoke.py` |
 | exotic 发布 | 合成包官方对照：Probe sound/misc 214 B、Probe2 spine+dragonbones+font 351 B、Probe3 font 238 B、Probe5 font 多页/非 BMP 272 B，全部 **100.0000%** | `C:/Temp/rea-exotic2` + `font::tests` / `spine_dragonbones_and_font_descriptor_fields` |
 | 像素命中 block3 | Probe11 双掩码 762 B、Probe16 带偏移 435 B，官方 vs 我方 **100.0000%**；Probe12/13/15 定采样/位序/alpha 阈值 | `hittest::tests` + `C:/Temp/rea-exotic2` |
-| Pixi 实验后端 | 图片/loader/字模文字/9grid/polygon/list 可渲染（列表内容裁剪走 Pixi mask，空列表与滚动条 chrome 同步录制）；WindowFrame、TextButton vs Canvas2D **0 差异**；StartScene 设计/运行时 0.433%；30 样本覆盖 30/30（12 个 ≤0.5%） | `node scripts/pixi_smoke.mjs`（需起 viewer） |
+| Pixi 实验后端 | 图片/loader/字模文字/9grid/polygon/list 可渲染（列表内容裁剪走 Pixi mask，空列表与滚动条 chrome 同步录制）；WindowFrame、TextButton vs Canvas2D **0 差异**；StartScene 设计/运行时 0.302%（冒烟含 list）；30 样本覆盖 30/30（12 个 ≤0.5%） | `node scripts/pixi_smoke.mjs`（需起 viewer） |
 | CI | `.github/workflows/ci.yml` 已配置 fmt/clippy/test/gate --full/vue-tsc | 2026-10-30 干净工作树本地复跑全过（等同于 CI 步骤）；**远端尚未实际跑过** |
 
 `gate --full` 在无 `C:/Temp/fgui-baseline2` / `D:/git-clone/future_lab` 的机器上会明确
@@ -79,8 +79,8 @@ warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算�
   纵向/横向滚动条与 grip 走同一份录制（占位字仅设计态）。运行时由代码 AddItem 注入的项
   静态抓图看不到，与 Canvas2D 同口径；动态数据绑定仍未做。
   验收 `node scripts/pixi_smoke.mjs`：图片、WindowFrame、TextButton 均与 Canvas2D **0 差异**，
-  嵌套 MainView 正确回退。30 组件样本覆盖 **30/30**，其中 **12 个 ≤0.5%**；StartScene（list）
-  设计/运行时均 **0.433%**（差异为 logo 半透明边与 1px 硬边的 GPU AA/预乘）。`runtime=1&renderer=pixi`
+  StartScene 的 list 设计/运行时均 **0.302%**（差异为 logo 半透明边与 1px 硬边的 GPU AA/预乘），
+  嵌套 MainView 正确回退。30 组件样本覆盖 **30/30**，其中 **12 个 ≤0.5%**。`runtime=1&renderer=pixi`
   也能用：WindowFrame 运行时截图与 Canvas2D 0 差异；官方 runtime oracle 的 Pixi 读回受
   预乘 alpha 影响（WindowFrame 1.265%），暂不作为门禁。默认仍 Canvas2D，不参与 291 门禁。
 

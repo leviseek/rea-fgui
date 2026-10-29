@@ -176,6 +176,38 @@ if (tbDiff.diff_ratio > 0.005) {
 }
 console.log(`glyph text ok: TextButton diff ${(tbDiff.diff_ratio * 100).toFixed(3)}%`)
 
+// list：StartScene 的 recentList（4 个 XML item、overflow=hidden），设计态还有占位字。
+// 设计/运行时都要走 Pixi，且与 Canvas2D 的差异 ≤0.5%（logo 半透明边与 1px 硬边是 GPU AA）。
+for (const runtime of [false, true]) {
+  const listParams = new URLSearchParams({
+    project: BASELINE,
+    package: 'Builder',
+    component: 'StartScene.xml',
+    flat: '1',
+    scale: '1',
+  })
+  if (runtime) listParams.set('runtime', '1')
+  const suffix = runtime ? 'runtime' : 'design'
+  const listC2d = join(TMP, `list-${suffix}-c2d.png`)
+  const listGl = join(TMP, `list-${suffix}-gl.png`)
+  capture(listC2d, `${BASE}/?${listParams}`, 'canvas')
+  listParams.set('renderer', 'pixi')
+  const listState = capture(
+    listGl,
+    `${BASE}/?${listParams}`,
+    '.pixi-canvas',
+    `(() => { const m = document.querySelector('.canvas-box canvas'); return { renderer: m?.dataset.renderer, items: document.querySelector('.pixi-canvas')?.dataset.items } })()`,
+  )
+  if (listState?.renderer !== 'pixi') {
+    throw new Error(`StartScene list 没有走 Pixi（${suffix}）：${JSON.stringify(listState)}`)
+  }
+  const listDiff = diff(listC2d, listGl)
+  if (listDiff.diff_ratio > 0.005) {
+    throw new Error(`StartScene list Pixi/Canvas 差异 ${(listDiff.diff_ratio * 100).toFixed(3)}% > 0.5%`)
+  }
+  console.log(`list ok: StartScene ${suffix} items=${listState.items}, diff ${(listDiff.diff_ratio * 100).toFixed(3)}%`)
+}
+
 const fallbackParams = new URLSearchParams({
   project: BASELINE,
   package: 'Builder',

@@ -473,6 +473,33 @@ mod tests {
     use super::*;
 
     #[test]
+    fn token_header_bearer_and_query() {
+        let header = Request::builder()
+            .header("x-rea-token", "abc")
+            .body(axum::body::Body::empty())
+            .unwrap();
+        assert_eq!(request_token(&header).as_deref(), Some("abc"));
+
+        let bearer = Request::builder()
+            .header(header::AUTHORIZATION, "Bearer def")
+            .body(axum::body::Body::empty())
+            .unwrap();
+        assert_eq!(request_token(&bearer).as_deref(), Some("def"));
+
+        let query = Request::builder()
+            .uri("/api/info?project=x&token=ghi")
+            .body(axum::body::Body::empty())
+            .unwrap();
+        assert_eq!(request_token(&query).as_deref(), Some("ghi"));
+
+        let none = Request::builder()
+            .uri("/api/info")
+            .body(axum::body::Body::empty())
+            .unwrap();
+        assert_eq!(request_token(&none), None);
+    }
+
+    #[test]
     fn origin_check_is_port_scoped() {
         assert!(origin_allowed("http://127.0.0.1:7878", 7878));
         assert!(origin_allowed("http://localhost:7878", 7878));

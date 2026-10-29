@@ -1,14 +1,14 @@
 {
-  "generatedAt": "2026-10-29T15:24:36.527Z",
+  "generatedAt": "2026-10-29T17:16:35.848Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\291.txt",
   "fingerprint": {
     "git": {
-      "rev": "219eb0e07789fc9603bc7bc07086f2a30df9f760",
-      "dirty": true,
-      "subject": "feat: 运行时文字覆盖率（?runtime=1）"
+      "rev": "7f22650712e66e40cb59cbc1b16e74c592b15bdd",
+      "dirty": false,
+      "subject": "docs: 修订 9grid 软硬差异结论并补取证链"
     },
     "dist": {
       "hash": "750989ab89a3fcce",

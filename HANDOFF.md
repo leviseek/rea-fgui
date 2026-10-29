@@ -2,6 +2,7 @@
 
 > 目的：把「用 Rust + Vue 3 重写 FairyGUI 编辑器」的进行中工作交给下一位 agent（DSH）。
 > 本文件只讲**现状、结论、坑、下一步**；细节在各 `docs/*.md` 与本文件末尾的命令清单。
+> **进度/门禁读数/剩余边界的唯一事实源是 [docs/STATUS.md](docs/STATUS.md)（2026-10-30）；本文若与它冲突，以 STATUS 为准。**
 
 ## 0. 一句话现状
 
@@ -442,8 +443,9 @@ node scripts/gate.mjs --full     # 再加 cargo test 与 Basic/Builder 发布字
 - **复现**：`baseline_project.mjs` → `p2_5ui_accept.mjs` → `pick_components --plan /
   --capture-official / --capture-ours --diff`（完整命令在 `docs/p2.md`「五界面全流程验收」）。
   证据 JSON `.agent-cache/p2-5ui-accept.json`（gitignored）。
-- **剩余债**：编辑后重发布（改后工程 → 官方发布 → 与 `publish-encode` 逐字节对照）未验证，
-  仍挂在 p2-report §6.1；五界面验收只证明「官方编辑器能打开/渲染改后 XML」。
+- **剩余债**：我方的「编辑 → 从零发布 → 改回 → 与官方字节一致」已由
+  `scripts/publish_after_edit_smoke.py` 验证；**官方编辑器对改后工程重新发布**的字节对照
+  仍未自动化（batch 发布是付费功能），五界面验收只证明官方编辑器能打开/渲染改后 XML。
 
 ### 5.18 干净 oracle：TestView / 运行时对象（2026-10-29 建 · 2026-10-30 收口 6/6）
 
@@ -522,8 +524,9 @@ node scripts/gate.mjs --full     # 再加 cargo test 与 Basic/Builder 发布字
    `alpha=coverage²` 被当覆盖率烘焙 + 旧 oracle 除 alpha（见
    [p3-baseline-report.md §十九](docs/p3-baseline-report.md)）。官方 glyph atlas 已批量化：
    12/16 正常+bold 四套（工程实收 485 字、烘 484）重组 0.000%；
-   **10/20/32 还没有 atlas，仍走 `fillText` 回退（Probe S10*/S20*/S32* 分别 1.9%/2.6%/3.4%）**，
-   属于覆盖矩阵待补项。多行已按 `\n` + `lineH` 分行实现；下一步 italic/多字重，不急着换 WebGPU；
+   **20/32 还没有 atlas，仍走 `fillText` 回退（Probe S20*/S32* 分别 2.6%/3.4%）**；
+   10/11/12/12bold/13/14/16/16bold/18/24/30/36 已有字模。多行已按 `\n` + `lineH` 分行实现；
+   下一步 italic/多字重，不急着换 WebGPU；
 2. ~~WindowFrame 2px 之谜~~ 已定位：`size()` 只返回两个值，9grid 全走整图拉伸；已修
    `size4()` + `ctx.translate(x,y)`。随后清理了官方抓图里的空 graph 占位和设计态描边 Shape
    （规则见 [p3-baseline-report.md §十八](docs/p3-baseline-report.md)），WindowFrame/ProgressBar/
@@ -540,11 +543,11 @@ node scripts/gate.mjs --full     # 再加 cargo test 与 Basic/Builder 发布字
    覆盖子控制器页、flat 抓图不画设计态占位/虚线。剩余为 toolbar 图标 AA 与头像圆环
    亚像素（见 [p3-baseline-report.md §二十](docs/p3-baseline-report.md)）；
 5. 动效/控制器分页的预览与对照；
-6. ~~结构编辑（增删/移动）接进 Vue 界面~~（§5.13）· ~~资源型元素新增~~（§5.16）· ~~P2 五界面验收~~（§5.17）均已完成；剩余「编辑后重发布」融合回归（人改 XML → 重新发布逐字节一致）；
-7. ~~发布对齐（只锁 cocos2d-x 一个目标，byte 级对照）~~：容器层已**字节级 0 差异**（Basic 52516B、
-   Builder 337755B，`publish-encode roundtrip/from-xml` 均可复现，见
-   [publish-write.md](docs/publish-write.md)）；剩余是构造 `rawData`（占 71.6%，当前 `--fill-raw`
-   借基线）、图集装箱/PNG、raw deflate、branch/block3，属于发布数据生成而非格式；
+6. ~~结构编辑（增删/移动）接进 Vue 界面~~（§5.13）· ~~资源型元素新增~~（§5.16）· ~~P2 五界面验收~~（§5.17）均已完成；我方「编辑 → 从零发布 → 改回」已由 `publish_after_edit_smoke.py` 验证，**官方编辑器重发布对照**仍待补；
+7. ~~发布对齐（只锁 cocos2d-x 一个目标，byte 级对照）~~：容器/rawData/图集已能从 XML **从零**生成
+   （Basic 52516B、Builder 337755B，`publish-encode from-xml --from-scratch` 可复现，见
+   [publish-write.md](docs/publish-write.md)）；raw deflate 已改官方同款并有往返测试；
+   剩余是 branch 从 XML 推导、block3、未覆盖类型的官方字节样本、id 重映射；
 8. ~~扩样剩余项~~：已到 **30/30（0.5% 与 1% 双档 100%）**。两条关键语义：
    - 文本自然宽 `textW = Σadvance + 4`，空格 advance 官方为 12:3、13:3、16:4、24:5、30:7、36:8
      （此前 atlas 里 12px 空格写成 5，导致所有含空格的标题窄 2–4px）；组件根级 relation

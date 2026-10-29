@@ -2,6 +2,8 @@
 
 > 目标不是"再写一个编辑器"，而是把 FGUI 的编辑能力做成**可编程、AI 可驱动**的内核：
 > 一个 Rust 内核（文档模型 / 编解码 / 校验 / 发布 / MCP），两个外壳（CLI 与 Vue 3 界面）。
+>
+> **当前进度、门禁读数与剩余边界以 [docs/STATUS.md](docs/STATUS.md) 为准（2026-10-30）。**
 
 ## 现状
 
@@ -173,7 +175,7 @@ cd apps/viewer && pnpm install && pnpm dev   # http://127.0.0.1:5178，/api 已�
 ## 验收尺子
 
 ```bash
-# 0) 一道门：指纹 + 八套结果 + 291 全量复算 + 基线自检（离线，不依赖官方编辑器）
+# 0) 一道门：指纹 + 九套结果 + 291 全量复算 + 基线自检（离线，不依赖官方编辑器）
 node scripts/gate.mjs            # --full 追加 cargo test 与 Basic/Builder 发布字节对照
 
 # 1) 发布产物对照（源工程 vs 官方发布的 *_fui.bytes）
@@ -193,17 +195,11 @@ node scripts/baseline.mjs --components "Basic/Button.xml,Basic/WindowFrame.xml" 
 
 ## 下一步
 
-- 像素与发布两把尺子已收口：291 全工程两档 100%、Basic/Builder 从 XML 逐字节一致；
-  门禁 `node scripts/gate.mjs` 可离线复算（详见 [p3-sweep-report.md](docs/p3-sweep-report.md) §9）；
-- 语义面：控制器分页已能预览与对照（`refs/pages` 5/5 0.000%），但官方设计视图不刷新
-  `gearDisplay/gearColor` 的页，这部分要等运行时 oracle；**过渡/动效**（2 个组件）与 **movieclip**（1 个）仍未覆盖；
-- ~~干净 oracle（TestView / 运行时对象）~~ 已落地并**收口到 6/6 过 0.5%**（ProgressBar `value/max`、
-  Button 文字、List 设计引导符已对齐；WindowFrame 外框 1.265% 查明**不是 9grid 软硬差异**——运行时与
-  设计视图的 9grid 几何/采样逐像素一致，差的是 TestView 垫在内容底下的不透明底色（无 root bgColor 时
-  `#999999`）没被当成对照背景，改口径后 634px → 0px；证据见
-  [p3-clean-oracle.md §3.3](docs/p3-clean-oracle.md)）；剩余换 PixiJS 渲染层；
-- **P2 已完成（2026-10-29）**：选中/拖拽/吸附/多选/resize/结构编辑/新增文本图形图片组件/
-  进入子组件/撤销栈 + 五界面全流程验收（官方编辑器重开 5/5、像素 5/5 过 0.5%）。
-  细则与边界见 [p2.md](docs/p2.md)；原始搁置/重启口径见 [p2-report.md](docs/p2-report.md) §6.1。
-- 剩余债：**编辑后重发布**的融合回归（人改 XML → 重新发布仍逐字节一致）尚未验证；
-  需要时用官方编辑器发布改后工程做对照。
+完整清单与边界见 [docs/STATUS.md](docs/STATUS.md) §3；概要：
+
+- **已收口**：291/291 设计视图像素两档 100%；Basic/Builder 从 XML 从零发布逐字节一致；
+  原子写/批次快照/撤销预期哈希；HTTP 同源+token+单工程绑定；MCP 写入口统一并补 undo/publish；
+  fmt/clippy/test/gate --full/vue-tsc 门禁与 CI 工作流。
+- **未完成**：官方编辑器对“改后工程重新发布”的字节对照；branch 从 XML 推导、block3、id 重映射；
+  sound/misc/spine/dragonbones 的官方样本；过渡/movieclip 预览与 PixiJS 运行时渲染层；
+  token 模式与静态查看器打通；远端 CI 首跑。

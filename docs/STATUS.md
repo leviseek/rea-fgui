@@ -1,0 +1,88 @@
+# 项目状态（单一事实源）
+
+> 2026-10-30 · 本表是当前进度的唯一事实源；README / HANDOFF 的“下一步/现状”若与本表冲突，以本表为准。
+> 数字来自本机最后一次 `node scripts/gate.mjs --full` 与 `cargo test --release`。
+
+## 0. 一句话
+
+内核（保真 XML / 事务编辑 / 发布）与“可编辑的查看器”已达到可本地生产试用的水平；
+距离“替代官方编辑器”仍缺动画/运行时预览与一部分发布字节对照，未宣称全量完成。
+
+## 1. 门禁与实测
+
+| 门禁 | 结果 | 证据 |
+| --- | --- | --- |
+| `cargo fmt --all -- --check` | 通过 | CI + 本机 |
+| `cargo clippy --workspace --all-targets -- -D warnings` | 通过 | CI + 本机 |
+| `cargo test --release` | **98 passed / 0 failed** | 本机 |
+| `pnpm -C apps/viewer typecheck` | 通过（vue-tsc） | CI + 本机 |
+| `node scripts/gate.mjs --full` | **PASS**：9 套 / 1151 行；291 复算逐张一致；Basic 52516 B、Builder 337755 B 发布字节一致 | 本机 |
+| 像素 | 291/291 @0.5% 与 @1.0%；251 逐像素一致；最差 GroupPathBar 13 px / 0.490% | `refs/sweep291` |
+| 分页 | 5/5 全部 0.000% | `refs/pages` |
+| 基线 | 762 个文件与 manifest 一致 | `C:/Temp/fgui-baseline2` |
+| MCP smoke | `python scripts/mcp_smoke.py` PASS | 14 工具 |
+| MCP undo/publish | `python scripts/mcp_advanced_smoke.py` PASS；Basic 52516 B 逐字节一致 | 本机 |
+| HTTP 安全 | evil Origin→403、缺 token→401、绑定工程不一致→403、`--dev` 放行并带 CORS | 本机 curl |
+| CI | `.github/workflows/ci.yml` 已配置 fmt/clippy/test/gate --full/vue-tsc | **远端尚未实际跑过** |
+
+`gate --full` 在无 `C:/Temp/fgui-baseline2` / `D:/git-clone/future_lab` 的机器上会明确
+warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算。CI 使用 `--no-baseline`。
+
+## 2. 能力状态
+
+- **P0 XML**：590/590 字节一致；590/590 规范化语义一致；全量 6.9 ms。
+- **P1 编辑**：单元素/批量/结构编辑；写锁 + 事务 + 回滚；MCP 14 工具。
+- **数据完整性**：XML/package.xml/生成组件/manifest 走临时文件 + fsync + rename；
+  批次开始前快照，失败/校验新增 error 整批恢复；命令返回 `files` 哈希，客户端撤销带
+  `expect`，外部改动时拒绝覆盖。
+- **HTTP**：默认同源；`--token`（X-Rea-Token/Bearer）；`--project` 绑定单工程；
+  `--dev` 才开 permissive CORS。静态查看器同源使用无需 CORS。
+- **MCP**：`set/bulk/struct` 统一走命令层（有 inverse/journal）；新增 `fgui_undo`、
+  `fgui_publish`（默认从零发布，可借 baseline 对照）。
+- **P2 查看器**：选中/框选/拖拽/吸附/多选/resize/结构编辑/新增元素/进入子组件/撤销栈；
+  五界面全流程验收 5/5（历史结果，未在本次重跑）。
+- **渲染器拆分**：`apps/viewer/src/render/{geometry,text,layout,hit}.ts`；
+  `Stage.vue` 3824 → 3551 行；拆分后 291 集与 gate 全过。
+- **发布**：decode/encode/atlas/rawData；Basic/Builder 从 XML 从零逐字节一致；
+  raw deflate（官方同款）往返测试；sound/misc/font/spine/dragonbones 类型编解码闭环；
+  “改 XML → 从零发布 → 改回 → 与官方字节一致”融合回归（`publish_after_edit_smoke.py`）。
+- **导入**：PSD/Spine/DragonBones；导入事务 + 新增 error 回滚；写入原子化。
+
+## 3. 未完成 / 明确边界
+
+1. **官方编辑器重新发布对照**：我们自己的“编辑→发布”已验证；用官方编辑器对改后工程
+   重新发布并逐字节对照仍未自动化（batch 发布是付费功能）。
+2. **发布格式**：从 XML 推导 branch 列表未做；block3（像素命中）无官方样本；
+   id 重映射未支持；spine/dragonbones/sound/misc/font 只有格式闭环、无官方字节样本。
+3. **动效/运行时**：过渡与 movieclip 的预览/编辑未做；运行时 oracle 仅 6 个组件；
+   PixiJS 运行时渲染层未开始。设计视图 291 像素不等于运行时动画覆盖。
+4. **查看器边界**（沿用 `docs/p2.md`）：单选 resize、旋转按 AABB、多选拖动不吸附、
+   资源选择器仅当前包、撤销栈刷新丢失、嵌套编辑用“进入子组件”。
+5. **token 与查看器**：默认同源模式开箱即用；显式 `--token` 主要面向外部客户端，
+   静态查看器目前不会自动带 token（需要反向代理或后续注入）。
+6. **CI**：工作流已提交但未在远端跑过；首次远端运行需确认 Windows runner 的
+   dist 哈希与本地一致（源码/锁文件相同，理论应一致）。
+
+## 4. 复现
+
+```bash
+cargo build --release
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --release
+pnpm -C apps/viewer install --frozen-lockfile
+pnpm -C apps/viewer typecheck
+pnpm -C apps/viewer build
+node scripts/gate.mjs --full
+python scripts/mcp_smoke.py
+python scripts/mcp_advanced_smoke.py
+python scripts/publish_after_edit_smoke.py
+```
+
+## 5. 仍建议优先处理
+
+1. 让 token 模式与查看器打通（或明确生产只用同源模式）。
+2. 把锁的 10 分钟固定回收改成进程存活/租约刷新，并明确“官方编辑器打开时不要并发写”。
+3. 用官方编辑器做一次“改后重发布”对照，补上发布融合回归的最后一段。
+4. 给 transitions/movieclip 做设计态预览；运行时 PixiJS 另立专项，不要与设计视图门禁混用。
+5. 远端 CI 首跑后把实际结果写回本表。

@@ -22,8 +22,10 @@ export type PixiImageItem = {
   h: number
   alpha: number
   url: string
-  /** 直接来自 canvas（字模图集的 tinted 画布），优先于 url */
+  /** 直接来自 canvas（字模图集 / SVG 超采样画布），优先于 url */
   source?: HTMLCanvasElement
+  /** canvas 源是否需要线性采样（SVG 超采样降采样；字模图集用 nearest） */
+  smooth?: boolean
   /** 源图裁剪 [x,y,w,h]（字模图集用） */
   src?: [number, number, number, number]
   /** 9grid: [x,y,w,h] 源图切片；tile: 平铺 */
@@ -181,10 +183,10 @@ export async function renderPixi(
           tex = canvasTextures.get(item.source)
           if (!tex) {
             tex = PIXI.Texture.from(item.source)
-            tex.source.scaleMode = 'nearest'
             canvasTextures.set(item.source, tex)
             canvasIds.set(item.source, ++canvasSeq)
           }
+          tex.source.scaleMode = item.smooth ? 'linear' : 'nearest'
         } else {
           tex = textures.get(item.url)
           if (!tex) {

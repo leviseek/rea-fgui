@@ -2559,10 +2559,18 @@ async function drawElement(
         const flipRaw = a.flip ?? ''
         const flipX = flipRaw.includes('hz') || flipRaw === 'h'
         const flipY = flipRaw.includes('vt') || flipRaw === 'v'
+        // 普通 SVG（非九宫格/非平铺）在下面 ensureSvgHi 之后按 Canvas2D 实际使用的
+        // 超采样画布录制，避免 Pixi 直接上传原始 SVG 产生不同的矢量栅格 AA。
+        const nineSlice =
+          (nine?.scale === '9grid' && !!nine?.grid) || (a.scale === '9grid' && !!a.scale9grid)
+        const isSvg = !!a.fileName?.toLowerCase().endsWith('.svg')
+        const svgPlain = isSvg && !nineSlice && nine?.scale !== 'tile'
         if (pixiMatrix) {
           if (!img) unsupportedPixi('图片缺失')
           else if ((nine?.scale === '9grid' || a.scale === '9grid') && !!a.fileName?.toLowerCase().endsWith('.svg')) unsupportedPixi('SVG 九宫格')
-          else {
+          else if (svgPlain) {
+            /* 延迟到栅格化之后再录 */
+          } else {
             const gridArr =
               nine?.scale === '9grid' && grid && grid.length === 4
                 ? [grid[0], grid[1], grid[2], grid[3]]
@@ -2603,9 +2611,6 @@ async function drawElement(
         // 九宫格/平铺走原图切片。但 SVG 的 9 宫格坐标是**资源坐标**（add.svg 在
         // package.xml 里声明 16x16，Chrome 却把位图栅格成 128x128），按位图切会切出
         // 116px 的边角把图形挤出画布；所以先按资源声明尺寸把矢量重新栅格化，再照常切片。
-        const nineSlice =
-          (nine?.scale === '9grid' && !!nine?.grid) || (a.scale === '9grid' && !!a.scale9grid)
-        const isSvg = !!a.fileName?.toLowerCase().endsWith('.svg')
         let sliceSource: CanvasImageSource = img
         if (
           nineSlice &&
@@ -2634,6 +2639,47 @@ async function drawElement(
           if (seq !== renderSeq) {
             ctx.restore()
             return
+          }
+          if (pixiMatrix) {
+            const src = img.currentSrc || img.src
+            const hi = svgHiCache.get(`${src}|${Math.round(dw)}x${Math.round(dh)}`)
+            const raster = rasterSvg(hi ?? img, `${src}|${hi ? 'hi' : 'lo'}`, dw, dh, svgSs(dw, dh))
+            const tintRaw = String(a.color ?? '').trim()
+            const tintedSvg =
+              /^#[0-9a-fA-F]{6}$/.test(tintRaw) && tintRaw.toLowerCase() !== '#ffffff'
+                ? tintedRaster(img, src, dw, dh, tintRaw)
+                : null
+            const source = tintedSvg ?? raster
+            if (source) {
+              recordPixi({
+                kind: 'image',
+                matrix: pixiMatrix,
+                x,
+                y,
+                w: dw,
+                h: dh,
+                alpha: ctx.globalAlpha,
+                url: '',
+                source,
+                smooth: true,
+                flipX,
+                flipY,
+              })
+            } else {
+              recordPixi({
+                kind: 'image',
+                matrix: pixiMatrix,
+                x,
+                y,
+                w: dw,
+                h: dh,
+                alpha: ctx.globalAlpha,
+                url: src,
+                flipX,
+                flipY,
+                tint: /^#[0-9a-fA-F]{6}$/.test(tintRaw) ? tintRaw : null,
+              })
+            }
           }
         }
         if (nine?.scale === '9grid' && grid && grid.length === 4) {

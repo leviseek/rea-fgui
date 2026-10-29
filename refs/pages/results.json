@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-10-29T22:59:28.646Z",
+  "generatedAt": "2026-10-29T23:22:30.413Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
@@ -94,14 +94,14 @@
   ],
   "fingerprint": {
     "git": {
-      "rev": "8cf0e4019473909c6abb28996ecbec65f70084ed",
+      "rev": "98c2d3ef7ce675ea3db6f85132dd747f131be466",
       "dirty": true,
-      "subject": "feat(viewer): Pixi 支持 loader 图片"
+      "subject": "docs: 状态表补查看器交互与过渡 Sound 读数"
     },
     "dist": {
-      "hash": "0680a8d18699abe1",
+      "hash": "0cf833ca4ab8f341",
       "files": 45,
-      "bytes": 1193777,
+      "bytes": 1195664,
       "scope": "viewer-src+public+lock"
     },
     "backend": {

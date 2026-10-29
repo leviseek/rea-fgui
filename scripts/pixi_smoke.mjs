@@ -42,13 +42,24 @@ const png = findPng(join(BASELINE, 'assets'))
 if (!png) throw new Error(`找不到基线图片：${BASELINE}`)
 copyFileSync(png, join(PROJECT, 'assets/P/icon.png'))
 writeFileSync(
+  join(PROJECT, 'assets/P/icon.svg'),
+  `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <path d="M2 2h5v5H2z" fill="#e8b34a"/>
+  <path d="M9 9h5v5H9z" fill="#68baba" opacity="0.75"/>
+  <circle cx="11.5" cy="4.5" r="3.5" fill="none" stroke="#ffffff" stroke-width="1.5"/>
+</svg>
+`,
+)
+writeFileSync(
   join(PROJECT, 'assets/P/package.xml'),
   `<?xml version="1.0" encoding="utf-8"?>
 <packageDescription id="pixismoke">
   <resources>
     <image id="img00001" name="icon.png" path="/" width="16" height="16"/>
+    <image id="svg00001" name="icon.svg" path="/" width="16" height="16"/>
     <component id="cmp00001" name="ImageOnly.xml" path="/" exported="true"/>
     <component id="cmp00002" name="TextOnly.xml" path="/" exported="true"/>
+    <component id="cmp00003" name="SvgOnly.xml" path="/" exported="true"/>
   </resources>
 </packageDescription>
 `,
@@ -70,6 +81,17 @@ writeFileSync(
 <component size="120,40">
   <displayList>
     <text id="n0_t" name="t" xy="4,4" size="100,20" text="Pixi 文本" fontSize="14" color="#ffffff"/>
+  </displayList>
+</component>
+`,
+)
+writeFileSync(
+  join(PROJECT, 'assets/P/SvgOnly.xml'),
+  `<?xml version="1.0" encoding="utf-8"?>
+<component size="80,40">
+  <displayList>
+    <image id="n0_svg" name="icon" fileName="icon.svg" xy="4,4" size="16,16" src="svg00001"/>
+    <image id="n1_svg" name="icon2" fileName="icon.svg" xy="28,8" size="24,24" src="svg00001"/>
   </displayList>
 </component>
 `,
@@ -122,6 +144,25 @@ if (textState?.renderer !== 'pixi' || Number(textState?.items) < 1) {
   throw new Error(`文字场景没有走 Pixi：${JSON.stringify(textState)}`)
 }
 console.log(`text ok: pixi 渲染 ${textState.items} 项（字模 op）`)
+
+// SVG：Pixi 必须录制 Canvas2D 实际使用的超采样画布，而不是直接上传原始 SVG。
+const svgC2d = join(TMP, 'svg-c2d.png')
+const svgGl = join(TMP, 'svg-gl.png')
+capture(svgC2d, `${BASE}/?${q({ component: 'SvgOnly.xml', renderer: '' })}`, 'canvas')
+const svgState = capture(
+  svgGl,
+  `${BASE}/?${q({ component: 'SvgOnly.xml' })}`,
+  '.pixi-canvas',
+  `(() => { const m = document.querySelector('.canvas-box canvas'); return { renderer: m?.dataset.renderer, items: document.querySelector('.pixi-canvas')?.dataset.items } })()`,
+)
+if (svgState?.renderer !== 'pixi' || svgState?.items !== '2') {
+  throw new Error(`SVG 场景没有走 Pixi：${JSON.stringify(svgState)}`)
+}
+const svgDiff = diff(svgC2d, svgGl)
+if (svgDiff.diff_ratio > 0.005) {
+  throw new Error(`SVG Pixi/Canvas 差异 ${(svgDiff.diff_ratio * 100).toFixed(3)}% > 0.5%`)
+}
+console.log(`svg ok: pixi items=2, diff ${(svgDiff.diff_ratio * 100).toFixed(3)}%`)
 
 if (!existsSync(BASELINE)) {
   console.log('SKIP 9grid/fallback：没有基线工程')

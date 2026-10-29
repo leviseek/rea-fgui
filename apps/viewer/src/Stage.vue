@@ -37,6 +37,7 @@ import {
   destroyPixi,
   hidePixi,
   renderPixi,
+  type PixiBackground,
   type PixiItem,
   type PixiMatrix,
   type PixiPlan,
@@ -4143,12 +4144,19 @@ async function renderOnce() {
       el.dataset.renderer = 'canvas'
       pixiState.value = { ok: false, reason }
     } else {
+      const deviceScale = el.width / Math.max(1e-6, cw * z)
+      const background: PixiBackground = bg
+        ? { kind: 'color', color: `#${bg}` }
+        : flat
+          ? { kind: 'transparent' }
+          : { kind: 'checker', square: 8 * deviceScale, dark: '#1e1e21', light: '#232326' }
       const plan: PixiPlan = {
         width: el.width,
         height: el.height,
         cssWidth: el.style.width,
         cssHeight: el.style.height,
         key: `${props.pkg}/${props.comp?.component ?? ''}`,
+        background,
         items: pixiOps.slice(),
       }
       const r = await renderPixi(pixiHost.value!, plan)

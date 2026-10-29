@@ -145,6 +145,32 @@ if (imgDiff.diff_ratio > 0.03) {
 }
 console.log(`image ok: pixi items=2, diff ${(imgDiff.diff_ratio * 100).toFixed(2)}%`)
 
+// 默认棋盘背景：Pixi 也要画与 Canvas2D 相同的 8px 棋盘（不能只剩页面底色）。
+{
+  const bq = new URLSearchParams({
+    project: PROJECT,
+    package: 'P',
+    component: 'ImageOnly.xml',
+    scale: '1',
+  })
+  const bgC2d = join(TMP, 'bg-c2d.png')
+  const bgGl = join(TMP, 'bg-gl.png')
+  capture(bgC2d, `${BASE}/?${bq}`, 'canvas')
+  bq.set('renderer', 'pixi')
+  const bgState = capture(
+    bgGl,
+    `${BASE}/?${bq}`,
+    '.pixi-canvas',
+    `(() => { const m = document.querySelector('.canvas-box canvas'); return { renderer: m?.dataset.renderer } })()`,
+  )
+  if (bgState?.renderer !== 'pixi') throw new Error(`棋盘背景没有走 Pixi：${JSON.stringify(bgState)}`)
+  const bgDiff = diff(bgC2d, bgGl)
+  if (bgDiff.diff_ratio > 0.005) {
+    throw new Error(`棋盘背景 Pixi/Canvas 差异 ${(bgDiff.diff_ratio * 100).toFixed(3)}% > 0.5%`)
+  }
+  console.log(`background ok: checker diff ${(bgDiff.diff_ratio * 100).toFixed(3)}%`)
+}
+
 const textState = capture(
   join(TMP, 'text-gl.png'),
   `${BASE}/?${q({ component: 'TextOnly.xml' })}`,

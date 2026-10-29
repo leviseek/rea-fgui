@@ -102,12 +102,18 @@ export type PixiItem =
   | PixiClipItem
   | PixiUnclipItem
 
+export type PixiBackground =
+  | { kind: 'transparent' }
+  | { kind: 'color'; color: string }
+  | { kind: 'checker'; square: number; dark: string; light: string }
+
 export type PixiPlan = {
   width: number
   height: number
   cssWidth: string
   cssHeight: string
   key: string
+  background: PixiBackground
   items: PixiItem[]
 }
 
@@ -118,6 +124,33 @@ const canvasTextures = new WeakMap<HTMLCanvasElement, Texture>()
 const subTextures = new Map<string, Texture>()
 const canvasIds = new WeakMap<HTMLCanvasElement, number>()
 let canvasSeq = 0
+const checkerTextures = new Map<string, Texture>()
+
+function checkerTexture(
+  PIXI: typeof import('pixi.js'),
+  square: number,
+  dark: string,
+  light: string,
+): Texture {
+  const step = Math.max(1, Math.round(square))
+  const key = `${step}|${dark}|${light}`
+  const hit = checkerTextures.get(key)
+  if (hit) return hit
+  const c = document.createElement('canvas')
+  c.width = step * 2
+  c.height = step * 2
+  const g = c.getContext('2d')
+  if (!g) return PIXI.Texture.WHITE
+  g.fillStyle = dark
+  g.fillRect(0, 0, step * 2, step * 2)
+  g.fillStyle = light
+  g.fillRect(step, 0, step, step)
+  g.fillRect(0, step, step, step)
+  const tex = PIXI.Texture.from(c)
+  tex.source.scaleMode = 'nearest'
+  checkerTextures.set(key, tex)
+  return tex
+}
 
 function rgba(raw: string | null): { color: string; alpha: number } | null {
   if (!raw) return null
@@ -167,6 +200,23 @@ export async function renderPixi(
     app.renderer.resize(plan.width, plan.height)
 
     for (const child of app.stage.removeChildren()) child.destroy({ children: true })
+
+    const bg = plan.background
+    if (bg.kind === 'color') {
+      app.renderer.background.color = parseInt(bg.color.slice(1), 16)
+      app.renderer.background.alpha = 1
+    } else {
+      app.renderer.background.alpha = 0
+    }
+    if (bg.kind === 'checker') {
+      const tile = new PIXI.TilingSprite({
+        texture: checkerTexture(PIXI, bg.square, bg.dark, bg.light),
+        width: plan.width,
+        height: plan.height,
+      })
+      tile.position.set(0, 0)
+      app.stage.addChild(tile)
+    }
 
     let parent: import('pixi.js').Container = app.stage
     const clipStack: import('pixi.js').Container[] = []

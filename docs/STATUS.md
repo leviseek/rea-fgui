@@ -27,7 +27,7 @@
 | 官方重发布 | 改 XML 后官方 `PublishHandler` vs 我方 `--rotated-wh` 从零发布：同 52,527 B，**100.0000% 一致** | `scripts/official_republish_smoke.py` |
 | exotic 发布 | 合成包官方对照：Probe sound/misc 214 B、Probe2 spine+dragonbones+font 351 B、Probe3 font 238 B、Probe5 font 多页/非 BMP 272 B，全部 **100.0000%** | `C:/Temp/rea-exotic2` + `font::tests` / `spine_dragonbones_and_font_descriptor_fields` |
 | 像素命中 block3 | Probe11 双掩码 762 B、Probe16 带偏移 435 B，官方 vs 我方 **100.0000%**；Probe12/13/15 定采样/位序/alpha 阈值 | `hittest::tests` + `C:/Temp/rea-exotic2` |
-| Pixi 实验后端 | 图片/loader/字模文字/9grid/polygon/list 可渲染（列表内容裁剪走 Pixi mask，空列表与滚动条 chrome 同步录制）；WindowFrame、TextButton vs Canvas2D **0 差异**；StartScene 设计/运行时 0.302%、嵌套整页 MainView 设计/运行时 0.004%；30 样本覆盖 30/30 全部 ≤0.5%（23 个 0 差异；SVG/硬边 rect/圆角 rect/loader 图标逐像素一致） | `node scripts/pixi_smoke.mjs`（需起 viewer） |
+| Pixi 实验后端 | 图片/loader/字模文字/9grid/polygon/list 可渲染（列表内容裁剪走 Pixi mask，空列表与滚动条 chrome 同步录制）；WindowFrame、TextButton vs Canvas2D **0 差异**；StartScene 设计/运行时 0.302%、嵌套整页 MainView 设计/运行时 0.004%、默认棋盘背景 0 差异；30 样本覆盖 30/30 全部 ≤0.5%（23 个 0 差异；SVG/硬边 rect/圆角 rect/loader 图标逐像素一致） | `node scripts/pixi_smoke.mjs`（需起 viewer） |
 | 查看器交互 | p2 multi/resize/snap/struct/add/enter 冒烟全 PASS；enter 冒烟的 busy 竞态与 Esc「先清选中再返回」已按现行语义修正 | `scripts/p2_*_smoke.mjs` |
 | 过渡 Sound | plays=1、volume=0.5、`/api/asset` URL、停止时 pause | `node scripts/transition_sound_smoke.mjs` |
 | CI | `.github/workflows/ci.yml` 已配置 fmt/clippy/test/gate --full/vue-tsc | 2026-10-30 干净工作树本地复跑全过（等同于 CI 步骤）；**远端尚未实际跑过** |
@@ -82,7 +82,8 @@ warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算�
   静态抓图看不到，与 Canvas2D 同口径；动态数据绑定仍未做。
   验收 `node scripts/pixi_smoke.mjs`：图片、WindowFrame、TextButton 均与 Canvas2D **0 差异**，
   StartScene 的 list 设计/运行时均 **0.302%**（差异为 logo 半透明边与 1px 硬边的 GPU AA/预乘），
-  嵌套整页 Builder/MainView 也走 Pixi（设计 51 op / 运行时 50 op，均 **0.004%**）。30 组件样本覆盖 **30/30**，
+  嵌套整页 Builder/MainView 也走 Pixi（设计 51 op / 运行时 50 op，均 **0.004%**）。
+  默认视图（`?flat` 外）的 8px 棋盘背景也由 Pixi 重画，冒烟 **0 差异**；`?bg=` 时同样铺底色。30 组件样本覆盖 **30/30**，
   **全部 ≤0.5%**（23 个 0 差异，最差 AboutDialog 0.209%）。带 `fileName` 的 SVG 与 loader
   图标录制 Canvas2D 实际使用的栅格/调色画布，硬边 rect 用 1x1 tint 逐条复刻，圆角 rect 直接
   复用 Canvas2D 的硬光栅画布；冒烟中 SVG 16/24px 两档、WindowFrame/TextButton 均 **0 差异**，

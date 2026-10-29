@@ -206,7 +206,7 @@ node scripts/baseline.mjs --components "Basic/Button.xml,Basic/WindowFrame.xml" 
   （214/351/238/272/435/762 B 全等；font 的 `.fnt` 内嵌为大端 rawData）。
 - **PixiJS 实验后端**：`?renderer=pixi` 逐 draw op 渲染图片/loader/9grid/字模文字/
   rect/ellipse/polygon/list（含内容裁剪与滚动条 chrome），WindowFrame、TextButton 与
-  Canvas2D 0 差异；30 样本覆盖 30/30 全部 ≤0.5%（23 个 0 差异，SVG/硬边与圆角 rect/loader 图标 0 差异；整页 MainView 设计/运行时 0.004%），默认仍是 Canvas2D。
+  Canvas2D 0 差异；30 样本覆盖 30/30 全部 ≤0.5%（23 个 0 差异，SVG/硬边与圆角 rect/loader 图标 0 差异；整页 MainView 设计/运行时 0.004%、默认棋盘背景 0 差异），默认仍是 Canvas2D。
 - **未完成**：branch 自动推导（成员关系在编辑器资源库）、id 重映射（运行时 API）；
   Pixi 完整替换渲染层（文字回退/椭圆/贴图缩放精度）与过渡的 Transition 动作；
   远端 CI 首跑（本地干净工作树已按 CI 步骤全过）。

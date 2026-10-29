@@ -2,7 +2,7 @@
 /**
  * PixiJS 后端（实验）验收：
  *   1) 图片：Pixi 渲染出现，且与 Canvas2D 的差异 ≤ 3%（缩放图片的透明边缘采样差）；
- *   2) 9grid + 文字 + 图形（Basic/WindowFrame）：与 Canvas2D 逐像素一致；
+ *   2) 9grid（Basic/WindowFrame）与字模文字（Basic/TextButton）：与 Canvas2D 逐像素一致；
  *   3) 未覆盖类型（嵌套组件）：明确回退 Canvas2D，主画布可见。
  *
  * 需要先在 7879/7881 起 fgui-http（--static apps/viewer/dist）与 Chrome。
@@ -118,10 +118,10 @@ const textState = capture(
   '.pixi-canvas',
   `(() => { const m = document.querySelector('.canvas-box canvas'); return { renderer: m?.dataset.renderer, items: document.querySelector('.pixi-canvas')?.dataset.items } })()`,
 )
-if (textState?.renderer !== 'pixi' || textState?.items !== '1') {
+if (textState?.renderer !== 'pixi' || Number(textState?.items) < 1) {
   throw new Error(`文字场景没有走 Pixi：${JSON.stringify(textState)}`)
 }
-console.log('text ok: pixi 渲染 1 项')
+console.log(`text ok: pixi 渲染 ${textState.items} 项（字模 op）`)
 
 if (!existsSync(BASELINE)) {
   console.log('SKIP 9grid/fallback：没有基线工程')
@@ -151,6 +151,30 @@ if (wfDiff.diff_ratio > 0.005) {
   throw new Error(`WindowFrame Pixi/Canvas 差异 ${(wfDiff.diff_ratio * 100).toFixed(3)}% > 0.5%`)
 }
 console.log(`9grid ok: WindowFrame items=${wfState.items}, diff ${(wfDiff.diff_ratio * 100).toFixed(3)}%`)
+
+const tbParams = new URLSearchParams({
+  project: BASELINE,
+  package: 'Basic',
+  component: 'TextButton.xml',
+  flat: '1',
+  scale: '1',
+})
+const tbC2d = join(TMP, 'tb-c2d.png')
+const tbGl = join(TMP, 'tb-gl.png')
+capture(tbC2d, `${BASE}/?${tbParams}`, 'canvas')
+tbParams.set('renderer', 'pixi')
+const tbState = capture(
+  tbGl,
+  `${BASE}/?${tbParams}`,
+  '.pixi-canvas',
+  `(() => { const m = document.querySelector('.canvas-box canvas'); return { renderer: m?.dataset.renderer } })()`,
+)
+if (tbState?.renderer !== 'pixi') throw new Error(`TextButton 没有走 Pixi：${JSON.stringify(tbState)}`)
+const tbDiff = diff(tbC2d, tbGl)
+if (tbDiff.diff_ratio > 0.005) {
+  throw new Error(`TextButton 字模文字 Pixi/Canvas 差异 ${(tbDiff.diff_ratio * 100).toFixed(3)}% > 0.5%`)
+}
+console.log(`glyph text ok: TextButton diff ${(tbDiff.diff_ratio * 100).toFixed(3)}%`)
 
 const fallbackParams = new URLSearchParams({
   project: BASELINE,

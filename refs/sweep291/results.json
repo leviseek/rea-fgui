@@ -1,19 +1,19 @@
 {
-  "generatedAt": "2026-10-29T21:34:38.743Z",
+  "generatedAt": "2026-10-29T21:51:11.499Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\291.txt",
   "fingerprint": {
     "git": {
-      "rev": "14fe7c9c31aba7bc5242c2c92ef799c2732ad3da",
+      "rev": "1f6a08a07397f4d533523535291dc9be954303bb",
       "dirty": true,
-      "subject": "docs: 修正 publish-write 的 block3 剩余项"
+      "subject": "feat(viewer): PixiJS 实验后端（图片/9grid/文字/图形）"
     },
     "dist": {
-      "hash": "54b33918da415819",
+      "hash": "4a113c5e955d2727",
       "files": 44,
-      "bytes": 1178288,
+      "bytes": 1182284,
       "scope": "viewer-src+public+lock"
     },
     "backend": {

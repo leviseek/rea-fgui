@@ -37,6 +37,7 @@ import {
   hidePixi,
   renderPixi,
   type PixiItem,
+  type PixiMatrix,
   type PixiPlan,
 } from './render/pixi'
 import {
@@ -97,6 +98,18 @@ const flat = computed(() => new URLSearchParams(location.search).has('flat'))
 // 实验渲染后端：?renderer=pixi 时尝试用 PixiJS 重画同一份 scene；不支持则整体回退 Canvas2D。
 const pixiMode = new URLSearchParams(location.search).get('renderer') === 'pixi'
 const pixiState = ref<{ ok: boolean; reason?: string } | null>(null)
+let pixiOps: PixiItem[] = []
+let pixiUnsupported: string | null = null
+function recordPixi(item: PixiItem) {
+  if (pixiMode) pixiOps.push(item)
+}
+function unsupportedPixi(reason: string) {
+  if (pixiMode && !pixiUnsupported) pixiUnsupported = reason
+}
+function pixiMatrixOf(ctx: CanvasRenderingContext2D): PixiMatrix {
+  const m = ctx.getTransform()
+  return [m.a, m.b, m.c, m.d, m.e, m.f]
+}
 const trace: unknown[] = []
 
 // 渲染时记录的场景快照（画布像素坐标，含缩放/嵌套位移/旋转后的 AABB）。
@@ -1931,9 +1944,42 @@ function drawAtlasText(
       ctx.textAlign = 'left'
       ctx.fillStyle = color(a.color, '#000000')
       ctx.fillText(ch, pen, y + vOff + inkOff)
+      if (pixiMode) {
+        recordPixi({
+          kind: 'text',
+          matrix: pixiMatrixOf(ctx),
+          x: pen,
+          y: y + vOff + inkOff,
+          w: 0,
+          h: fontSize,
+          alpha: ctx.globalAlpha,
+          text: ch,
+          fontSize,
+          lineHeight: roundHalfEven(fontSize * 1.25),
+          letterSpacing: 0,
+          color: a.color ?? '#000000',
+          bold,
+          align: 'left',
+          vAlign: 'top',
+        })
+      }
       ctx.restore()
     } else if (g.w > 0 && g.h > 0) {
       ctx.drawImage(tinted, g.x, g.y, g.w, g.h, pen + g.bearingX, y + vOff + gutter + g.bearingY, g.w, g.h)
+      if (pixiMode) {
+        recordPixi({
+          kind: 'image',
+          matrix: pixiMatrixOf(ctx),
+          x: pen + g.bearingX,
+          y: y + vOff + gutter + g.bearingY,
+          w: g.w,
+          h: g.h,
+          alpha: ctx.globalAlpha,
+          url: '',
+          source: tinted as HTMLCanvasElement,
+          src: [g.x, g.y, g.w, g.h],
+        })
+      }
     }
     pen += advOf(ch) + (ci + 1 < chars.length ? letterSpacing : 0)
   }
@@ -1946,6 +1992,21 @@ function drawAtlasText(
     if (uh > 0) {
       ctx.fillStyle = color(a.color, '#000000')
       ctx.fillRect(pen - total, y + vOff + uh, total, 1)
+      if (pixiMode) {
+        recordPixi({
+          kind: 'graph',
+          matrix: pixiMatrixOf(ctx),
+          x: pen - total,
+          y: y + vOff + uh,
+          w: total,
+          h: 1,
+          alpha: ctx.globalAlpha,
+          shape: 'rect',
+          fill: a.color ?? '#000000',
+          stroke: null,
+          lineSize: 0,
+        })
+      }
     }
   }
   return true
@@ -1989,95 +2050,6 @@ function wrapLine(
 
 function idOf(image: Elem): string | null {
   return image.attrs.src ?? null
-}
-
-async function imageUrlFor(e: Elem): Promise<string | null> {
-  const source = idOf(e)
-  if (!source) return null
-  if (source.startsWith('ui://')) await ensurePkgMap()
-  const ui = parseUiUrl(source)
-  const pkg = ui ? ui.pkg : e.attrs.pkg ? await resolvePkg(e.attrs.pkg) : props.pkg
-  const id = ui ? ui.id : source
-  return assetUrl(pkg, id)
-}
-
-/** 把当前 scene 转成 Pixi 可画的平面列表；遇到任何未覆盖特性就返回原因，整体回退。 */
-async function buildPixiPlan(): Promise<{ plan: PixiPlan } | { reason: string }> {
-  const comp = props.comp
-  const el = canvas.value
-  if (!comp || !el || !scene.length) return { reason: '空场景' }
-  const [cw] = size(comp.size)
-  const items: PixiItem[] = []
-  for (const s of scene) {
-    if (s.depth !== 0 || !s.id) return { reason: '含嵌套组件' }
-    const e = comp.elements.find((x) => x.id === s.id && x.depth === 1)
-    if (!e) return { reason: `找不到元素 ${s.id}` }
-    const a = e.attrs
-    if (num(a.rotation, 0) !== 0) return { reason: '含旋转元素' }
-    if (s.kind === 'image') {
-      const url = await imageUrlFor(e)
-      if (!url) return { reason: '图片地址缺失' }
-      const item: PixiItem = { kind: 'image', x: s.x, y: s.y, w: s.w, h: s.h, alpha: s.alpha ?? 1, url }
-      const g = e.nine?.grid
-      if (e.nine?.scale === '9grid') {
-        if (!g || g.length < 4) return { reason: '九宫格缺少切片' }
-        item.nine = { grid: [g[0], g[1], g[2], g[3]], tile: false }
-      } else if (e.nine?.scale === 'tile') {
-        item.nine = { grid: [0, 0, 0, 0], tile: true }
-      }
-      items.push(item)
-    } else if (s.kind === 'text') {
-      const text = a.text ?? ''
-      if (!text) continue
-      if (text.includes(String.fromCharCode(10)) || text.includes(String.fromCharCode(13))) return { reason: '含多行文字' }
-      if (a.ubb === 'true' || a.html === 'true') return { reason: '含富文本' }
-      items.push({
-        kind: 'text',
-        x: s.x,
-        y: s.y,
-        w: s.w,
-        h: s.h,
-        alpha: s.alpha ?? 1,
-        text,
-        fontSize: num(a.fontSize, 12),
-        color: a.color ?? '#000000',
-        bold: a.bold === 'true',
-        align: a.align ?? 'left',
-        vAlign: a.vAlign ?? 'top',
-      })
-    } else if (s.kind === 'graph') {
-      const shape = a.type ?? 'rect'
-      if (shape !== 'rect' && shape !== 'ellipse') return { reason: `图形 ${shape}` }
-      if (num(a.corner, 0) > 0) return { reason: '圆角图形' }
-      items.push({
-        kind: 'graph',
-        x: s.x,
-        y: s.y,
-        w: s.w,
-        h: s.h,
-        alpha: s.alpha ?? 1,
-        shape,
-        fill: a.fillColor ?? null,
-        stroke: a.lineColor ?? null,
-        lineSize: num(a.lineSize, 1),
-      })
-    } else {
-      return { reason: `类型 ${s.kind}` }
-    }
-  }
-  const cssWidth = el.style.width
-  const cssHeight = el.style.height
-  return {
-    plan: {
-      width: el.width,
-      height: el.height,
-      cssWidth,
-      cssHeight,
-      key: `${props.pkg}/${comp.component}`,
-      scale: cw ? el.width / cw : 1,
-      items,
-    },
-  }
 }
 
 // 官方编辑器的 graph 形状是无抗锯齿栅格化的：EditingTransitionBar 的圆角框在参考图里
@@ -2457,6 +2429,7 @@ async function drawElement(
     ctx.rotate((rotation * Math.PI) / 180)
     ctx.translate(-(x + w / 2), -(y + h / 2))
   }
+  const pixiMatrix = pixiMode ? pixiMatrixOf(ctx) : null
   if (e.id || e.name) {
     // 元素矩形的四个角经当前变换（DPR×zoom、父组件 translate、旋转）映射到画布像素。
     const m = ctx.getTransform()
@@ -2491,6 +2464,10 @@ async function drawElement(
     })
   }
 
+  if (pixiMode && !['image', 'text', 'richtext', 'graph', 'component'].includes(e.kind)) {
+    unsupportedPixi(`类型 ${e.kind}`)
+  }
+
   switch (e.kind) {
     case 'image': {
       const src = idOf(e)
@@ -2518,6 +2495,41 @@ async function drawElement(
         const flipRaw = a.flip ?? ''
         const flipX = flipRaw.includes('hz') || flipRaw === 'h'
         const flipY = flipRaw.includes('vt') || flipRaw === 'v'
+        if (pixiMatrix) {
+          if (!img) unsupportedPixi('图片缺失')
+          else if ((nine?.scale === '9grid' || a.scale === '9grid') && !!a.fileName?.toLowerCase().endsWith('.svg')) unsupportedPixi('SVG 九宫格')
+          else {
+            const gridArr =
+              nine?.scale === '9grid' && grid && grid.length === 4
+                ? [grid[0], grid[1], grid[2], grid[3]]
+                : a.scale === '9grid' && a.scale9grid
+                  ? size4(a.scale9grid)
+                  : null
+            if (a.scale === '9grid' && !gridArr) unsupportedPixi('九宫格缺少切片')
+            else {
+              const tintRaw = String(a.color ?? '').trim()
+              const tint = /^#[0-9a-fA-F]{6}$/.test(tintRaw) ? tintRaw : null
+              recordPixi({
+                kind: 'image',
+                matrix: pixiMatrix,
+                x,
+                y,
+                w: dw,
+                h: dh,
+                alpha: ctx.globalAlpha,
+                url: img.currentSrc || img.src,
+                nine: gridArr
+                  ? { grid: gridArr as [number, number, number, number], tile: false }
+                  : nine?.scale === 'tile'
+                    ? { grid: [0, 0, 0, 0], tile: true }
+                    : undefined,
+                flipX,
+                flipY,
+                tint,
+              })
+            }
+          }
+        }
         if (flipX || flipY) {
           ctx.save()
           ctx.translate(x + dw / 2, y + dh / 2)
@@ -2710,6 +2722,25 @@ async function drawElement(
         if (!drawAtlasText(ctx, line, fontSize, bold, lineA, x, lineY, tw, 0, e.kind === 'richtext' ? roundHalfEven(fontSize * 1.25) : undefined)) {
           ctx.fillStyle = color(lineA.color, '#000000')
           ctx.fillText(line, tx, lineY + inkOffset)
+          if (pixiMode) {
+            recordPixi({
+              kind: 'text',
+              matrix: pixiMatrixOf(ctx),
+              x: tx,
+              y: lineY + inkOffset,
+              w: 0,
+              h: lineH,
+              alpha: ctx.globalAlpha,
+              text: line,
+              fontSize,
+              lineHeight: lineStep,
+              letterSpacing,
+              color: lineA.color ?? '#000000',
+              bold,
+              align: a.align ?? 'left',
+              vAlign: 'top',
+            })
+          }
         }
       }
       ;(ctx as any).letterSpacing = '0px'
@@ -2727,6 +2758,28 @@ async function drawElement(
       const fillInvisible =
         typeof shapeFill === 'string' && /^#[0-9a-fA-F]{2}0{6}$/.test(shapeFill)
       const shapeLine = a.lineColor ?? (shapeType || a.fillColor !== undefined ? '#000000' : undefined)
+      if (pixiMatrix) {
+        if (a.type === 'polygon' || num(a.corner, 0) > 0) unsupportedPixi(`图形 ${a.type ?? 'corner'}`)
+        else if (a.type === 'rect' || a.type === 'ellipse' || a.type === 'eclipse') {
+          recordPixi({
+            kind: 'graph',
+            matrix: pixiMatrix,
+            x,
+            y,
+            w,
+            h,
+            alpha: ctx.globalAlpha,
+            shape: a.type === 'rect' ? 'rect' : 'ellipse',
+            fill: fillInvisible ? null : (shapeFill ?? null),
+            stroke: shapeLine ?? null,
+            lineSize: num(a.lineSize, shapeLine ? 1 : 0),
+          })
+        } else if (a.type !== undefined && a.type !== '') {
+          unsupportedPixi(`图形 ${a.type}`)
+        } else if (a.fillColor !== undefined || a.lineColor !== undefined) {
+          unsupportedPixi('无类型图形')
+        }
+      }
       const drawShape = (c: CanvasRenderingContext2D) => {
         if (a.type === 'ellipse' || a.type === 'eclipse') {
           // 官方把椭圆边框画在形状**内沿**（UserInfo 参考图：r=12 的外椭圆里，环占
@@ -3568,6 +3621,8 @@ async function renderOnce() {
   const box = wrap.value
   if (!el || !box || !props.comp) return
   const seq = ++renderSeq
+  pixiOps = []
+  pixiUnsupported = null
   const [w0, h0] = size(props.comp.size)
   // 根级 relation 会改组件自身尺寸（见 rootCanvasSize），画布必须按同一份尺寸建。
   const flatNow = new URLSearchParams(location.search).has('flat')
@@ -3684,15 +3739,22 @@ async function renderOnce() {
   el.dataset.atlasMissingKey = [...atlasStats.missingKeys].sort().join(',')
   el.dataset.atlasTextKeys = [...atlasStats.textKeys].sort().join(',')
   if (pixiMode) {
-    const built = await buildPixiPlan()
-    if (seq !== renderSeq) return
-    if ('reason' in built) {
+    const reason = pixiUnsupported ?? (pixiOps.length ? null : '空场景')
+    if (reason) {
       hidePixi()
       el.style.opacity = ''
       el.dataset.renderer = 'canvas'
-      pixiState.value = { ok: false, reason: built.reason }
+      pixiState.value = { ok: false, reason }
     } else {
-      const r = await renderPixi(pixiHost.value!, built.plan)
+      const plan: PixiPlan = {
+        width: el.width,
+        height: el.height,
+        cssWidth: el.style.width,
+        cssHeight: el.style.height,
+        key: `${props.pkg}/${props.comp?.component ?? ''}`,
+        items: pixiOps.slice(),
+      }
+      const r = await renderPixi(pixiHost.value!, plan)
       if (seq !== renderSeq) return
       if (r.ok) {
         el.style.opacity = '0'

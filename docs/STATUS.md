@@ -44,7 +44,8 @@ warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算�
 - **MCP**：`set/bulk/struct` 统一走命令层（有 inverse/journal）；新增 `fgui_undo`、
   `fgui_publish`（默认从零发布，可借 baseline 对照）。
 - **P2 查看器**：选中/框选/拖拽/吸附/多选/resize/结构编辑/新增元素/进入子组件/撤销栈；
-  五界面全流程验收 5/5（历史结果，未在本次重跑）。
+  快捷键：方向键 1px、Shift+方向键 10px、Delete/Backspace 删除、Ctrl+D 克隆、Ctrl+A 全选、
+  Esc 清选择（再按返回上级）、Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y；五界面全流程验收 5/5（历史结果）。
 - **渲染器拆分**：`apps/viewer/src/render/{geometry,text,layout,hit,atlas}.ts`；
   `Stage.vue` 3824 → 3373 行；拆分后 291 集与 gate 全过。
 - **过渡预览**：模型 JSON 下发 `<transition>`；查看器“动效”面板可播放

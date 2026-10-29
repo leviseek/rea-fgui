@@ -12,6 +12,7 @@ import {
   type Res,
 } from './api'
 import Stage from './Stage.vue'
+import { size } from './render/geometry'
 
 const STORAGE_KEY = 'fgui.project'
 
@@ -703,6 +704,26 @@ async function onCanvasResize(p: { id: string; x: number; y: number; w: number; 
   if (rep) remember(rep)
 }
 
+// 方向键微调（Shift=10px）；与拖拽同走命令层，撤销一次退一步。
+async function nudgeSelection(dx: number, dy: number) {
+  if (!comp.value || busy.value) return
+  const els = rootSelection.value
+  if (!els.length) return
+  const cmds: Command[] = els.map((el) => {
+    const [x, y] = size(el.attrs.xy)
+    return {
+      type: 'set',
+      package: docPkg.value,
+      component: comp.value?.component ?? '',
+      element: el.id,
+      attrs: { xy: `${x + dx},${y + dy}` },
+    }
+  })
+  const dir = dx < 0 ? '左' : dx > 0 ? '右' : dy < 0 ? '上' : '下'
+  const rep = await applyCommands(cmds, `已移动 ${els.length} 个元素 → ${dir} ${Math.abs(dx || dy)}`)
+  if (rep) remember(rep)
+}
+
 async function onCanvasMove(moves: { id: string; x: number; y: number }[]) {
   if (!comp.value || busy.value || !moves.length) return
   const compName = comp.value.component
@@ -902,23 +923,55 @@ function onKey(e: KeyboardEvent) {
       return
     }
   }
-  if (e.key === 'Escape' && !inField) {
+  if (inField) return
+  if (e.key === 'Escape') {
+    if (selectedIds.value.length) {
+      e.preventDefault()
+      selectIds([])
+      return
+    }
     if (crumbs.value.length > 1) {
       e.preventDefault()
       goUp()
     }
     return
   }
-  if (!(e.ctrlKey || e.metaKey)) return
-  if (inField) return
-  const k = e.key.toLowerCase()
-  if (k === 'z') {
+  if (e.ctrlKey || e.metaKey) {
+    const k = e.key.toLowerCase()
+    if (k === 'z') {
+      e.preventDefault()
+      if (e.shiftKey) redo()
+      else undo()
+    } else if (k === 'y') {
+      e.preventDefault()
+      redo()
+    } else if (k === 'd') {
+      e.preventDefault()
+      void structClone()
+    } else if (k === 'a') {
+      e.preventDefault()
+      selectIds(rootOrder.value)
+    }
+    return
+  }
+  if (e.key === 'Delete' || e.key === 'Backspace') {
     e.preventDefault()
-    if (e.shiftKey) redo()
-    else undo()
-  } else if (k === 'y') {
+    void structDelete()
+    return
+  }
+  if (e.key.startsWith('Arrow')) {
+    if (!rootSelection.value.length) return
     e.preventDefault()
-    redo()
+    const step = e.shiftKey ? 10 : 1
+    const [dx, dy] =
+      e.key === 'ArrowLeft'
+        ? [-step, 0]
+        : e.key === 'ArrowRight'
+          ? [step, 0]
+          : e.key === 'ArrowUp'
+            ? [0, -step]
+            : [0, step]
+    void nudgeSelection(dx, dy)
   }
 }
 

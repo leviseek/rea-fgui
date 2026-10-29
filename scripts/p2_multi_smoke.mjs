@@ -128,6 +128,42 @@ try {
   if (!(await waitXy('n1_b', '90,10'))) throw new Error(`多选吸附失败 B：${xy(await comp(), 'n1_b')}`)
   if (xy(await comp(), 'n2_c') !== '90,60') throw new Error(`多选吸附失败 C：${xy(await comp(), 'n2_c')}`)
   console.log('multi snap ok: union left 0, A/B/C moved together')
+
+  // 键盘：方向键微调（Shift=10）、Ctrl+D 克隆、Delete 删除、Ctrl+A/Esc 选择
+  const press = (key, extra = '') =>
+    page.eval(`window.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, bubbles: true${extra} }))`)
+  // 文件写入早于 applyCommands 的 validate/reload；等 busy 落下再发下一次按键
+  await sleep(600)
+  const count = async () => (await comp()).elements.filter((e) => e.depth === 1).length
+  await press('ArrowRight')
+  if (!(await waitXy('n0_a', '1,10'))) throw new Error(`方向键 1px 失败：${xy(await comp(), 'n0_a')}`)
+  if (!(await waitXy('n2_c', '91,60'))) throw new Error(`方向键应同步移动 C：${xy(await comp(), 'n2_c')}`)
+  await sleep(500)
+  await press('ArrowDown', ', shiftKey: true')
+  if (!(await waitXy('n0_a', '1,20'))) throw new Error(`Shift+方向键 10px 失败：${xy(await comp(), 'n0_a')}`)
+  console.log('arrow nudge ok: 1px + Shift 10px, multi selection kept')
+  await sleep(500)
+
+  await press('d', ', ctrlKey: true')
+  for (let i = 0; i < 60 && (await count()) !== 6; i++) await sleep(100)
+  if ((await count()) !== 6) throw new Error(`Ctrl+D 没克隆 3 个：${await count()}`)
+  await sleep(500)
+  await press('Delete')
+  for (let i = 0; i < 60 && (await count()) !== 3; i++) await sleep(100)
+  if ((await count()) !== 3) throw new Error(`Delete 没删掉克隆：${await count()}`)
+  if (!(await waitXy('n0_a', '1,20'))) throw new Error(`Delete 误删原元素：${xy(await comp(), 'n0_a')}`)
+  console.log('clone/delete ok: 3 → 6 → 3, originals untouched')
+  await sleep(400)
+
+  await press('a', ', ctrlKey: true')
+  await sleep(200)
+  const selAll = await titleOf()
+  if (!selAll.includes('已选 3 个')) throw new Error(`Ctrl+A 失败：${selAll}`)
+  await press('Escape')
+  await sleep(150)
+  const cleared = await titleOf()
+  if (cleared.includes('已选')) throw new Error(`Esc 没清空选择：${cleared}`)
+  console.log('select-all/escape ok')
   console.log('PASS p2 multi smoke')
 } catch (e) {
   failed = e

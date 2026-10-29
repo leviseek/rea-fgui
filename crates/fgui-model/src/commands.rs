@@ -6,11 +6,12 @@
 //! - 成功后把「命令 + 逆命令 + 写入后文件哈希」追加到 JSONL 编辑日志；
 //! - `undo_last` 校验哈希后应用逆命令，并把这次撤销本身也记成一条日志 ⇒ 再撤一次就是重做。
 
+use crate::atomic::FileSnapshot;
 use crate::journal::{file_hash, new_entry_id, now_secs, Journal, JournalEntry};
 use crate::lock::ProjectLock;
 use crate::{Change, Error, Issue, Project, Result, SetOp, StructOp};
-use std::collections::BTreeMap;
-use std::path::Path;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
 
 /// 一条可撤销的编辑命令。JSON 形如 `{"type":"set", ...SetOp 字段}`。
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -31,26 +32,69 @@ pub struct CommandReport {
     pub issues: Vec<Issue>,
     /// 逆命令（已按撤销顺序排列）
     pub inverse: Vec<Command>,
+    /// 写入后每个文件的 FNV-1a 哈希（相对工程根）；撤销时用来做乐观并发校验。
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub files: BTreeMap<String, String>,
     pub journal_id: Option<String>,
 }
 
 impl Project {
     /// 批量应用命令：整批要么写成，要么回滚。`dry_run` 不写盘、不记日志。
     pub fn apply_commands(&self, commands: &[Command], dry_run: bool) -> Result<CommandReport> {
+        self.apply_commands_checked(commands, dry_run, None)
+    }
+
+    /// 带乐观并发校验的命令：`expect` 是上一份 `CommandReport.files`，
+    /// 当前文件与它不一致时拒绝写入，避免撤销覆盖外部改动。
+    pub fn apply_commands_checked(
+        &self,
+        commands: &[Command],
+        dry_run: bool,
+        expect: Option<&BTreeMap<String, String>>,
+    ) -> Result<CommandReport> {
         let _lock = if dry_run {
             None
         } else {
             Some(ProjectLock::acquire(&self.root)?)
         };
-        let mut report = self.apply_commands_locked(commands, dry_run)?;
+        if !dry_run {
+            if let Some(expect) = expect {
+                self.verify_expected(expect)?;
+            }
+        }
+        // 批次共享快照：即使某条命令的局部回滚失败，也能恢复到批次开始前。
+        let snapshot = if dry_run {
+            None
+        } else {
+            Some(FileSnapshot::capture(self.command_paths(commands)?)?)
+        };
+        let mut report = match self.apply_commands_locked(commands, dry_run) {
+            Ok(report) => report,
+            Err(err) => {
+                if let Some(snapshot) = &snapshot {
+                    if let Err(restore) = snapshot.restore() {
+                        return Err(Error::Invalid(format!(
+                            "{err}；批次快照回滚也失败：{restore}"
+                        )));
+                    }
+                }
+                return Err(err);
+            }
+        };
+        if report.rolled_back {
+            if let Some(snapshot) = &snapshot {
+                snapshot.restore()?;
+            }
+        }
         if !dry_run && report.written && !report.rolled_back {
+            report.files = self.hashes_for(&report.changes)?;
             let entry = JournalEntry {
                 id: new_entry_id(),
                 at: now_secs(),
                 project: self.root.display().to_string(),
                 commands: commands.to_vec(),
                 inverse: report.inverse.clone(),
-                files: self.hashes_for(&report.changes)?,
+                files: report.files.clone(),
             };
             let journal = Journal::for_project(&self.root, self.journal_dir.as_deref())?;
             report.journal_id = Some(journal.append(&entry)?);
@@ -66,15 +110,30 @@ impl Project {
             return Ok(None);
         };
         journal.verify(&entry, &self.root)?;
-        let mut report = self.apply_commands_locked(&entry.inverse, false)?;
+        let snapshot = FileSnapshot::capture(self.command_paths(&entry.inverse)?)?;
+        let mut report = match self.apply_commands_locked(&entry.inverse, false) {
+            Ok(report) => report,
+            Err(err) => {
+                if let Err(restore) = snapshot.restore() {
+                    return Err(Error::Invalid(format!(
+                        "{err}；撤销快照回滚也失败：{restore}"
+                    )));
+                }
+                return Err(err);
+            }
+        };
+        if report.rolled_back {
+            snapshot.restore()?;
+        }
         if report.written && !report.rolled_back {
+            report.files = self.hashes_for(&report.changes)?;
             let next = JournalEntry {
                 id: new_entry_id(),
                 at: now_secs(),
                 project: self.root.display().to_string(),
                 commands: entry.inverse.clone(),
                 inverse: entry.commands.clone(),
-                files: self.hashes_for(&report.changes)?,
+                files: report.files.clone(),
             };
             report.journal_id = Some(journal.append(&next)?);
         }
@@ -109,6 +168,7 @@ impl Project {
             changes: Vec::new(),
             issues: Vec::new(),
             inverse: Vec::new(),
+            files: BTreeMap::new(),
             journal_id: None,
         };
         let mut inverses: Vec<Command> = Vec::new();
@@ -153,7 +213,9 @@ impl Project {
                 if !dry_run && report.applied > 0 {
                     let mut undo = inverses.clone();
                     undo.reverse();
-                    let _ = self.apply_commands_inner(&undo, false, false);
+                    if let Err(rollback) = self.apply_commands_inner(&undo, false, false) {
+                        return Err(Error::Invalid(format!("回滚已应用的命令失败：{rollback}")));
+                    }
                 }
                 report.rolled_back = true;
                 report.applied += 1;
@@ -193,6 +255,47 @@ impl Project {
             }
         }
         Err(err)
+    }
+
+    fn command_paths(&self, commands: &[Command]) -> Result<Vec<PathBuf>> {
+        let mut paths = BTreeSet::new();
+        for command in commands {
+            let (package, component) = match command {
+                Command::Set(op) => (&op.package, &op.component),
+                Command::Struct(op) => (&op.package, &op.component),
+            };
+            if component.is_empty() {
+                continue;
+            }
+            let Ok(pkg) = self.package(package) else {
+                continue;
+            };
+            if let Ok((_, path)) = self.component_path(pkg, component) {
+                paths.insert(path);
+            }
+        }
+        Ok(paths.into_iter().collect())
+    }
+
+    fn verify_expected(&self, expect: &BTreeMap<String, String>) -> Result<()> {
+        for (relative, want) in expect {
+            let rel = Path::new(relative);
+            if rel.is_absolute()
+                || rel
+                    .components()
+                    .any(|c| !matches!(c, std::path::Component::Normal(_)))
+            {
+                return Err(Error::Invalid(format!("非法的预期文件路径：{relative}")));
+            }
+            let path = self.root.join(rel);
+            let got = file_hash(&path)?;
+            if &got != want {
+                return Err(Error::Invalid(format!(
+                    "{relative} 在这次编辑之后又被改过，拒绝覆盖"
+                )));
+            }
+        }
+        Ok(())
     }
 
     fn hashes_for(&self, changes: &[Change]) -> Result<BTreeMap<String, String>> {

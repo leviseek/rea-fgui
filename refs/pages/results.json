@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-10-29T17:54:33.675Z",
+  "generatedAt": "2026-10-29T18:05:52.064Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
@@ -94,9 +94,9 @@
   ],
   "fingerprint": {
     "git": {
-      "rev": "51fb1f969c36ca1c22d5d6ce8b9e4f199f7b9539",
+      "rev": "4c8110ba089908fe8ecda2016306b1c866190078",
       "dirty": true,
-      "subject": "chore(workspace): 统一 Rust 换行与格式，清零 clippy 告警"
+      "subject": "feat(gate): 增加 vue-tsc 与可复现指纹，重签像素结果"
     },
     "dist": {
       "hash": "89b869fe5445111a",
@@ -105,14 +105,14 @@
       "builtAt": "2026-10-29T17:45:30.167Z"
     },
     "backend": {
-      "hash": "6f0258acc944023b",
-      "files": 10,
-      "bytes": 169790,
+      "hash": "76bafa98838e2283",
+      "files": 11,
+      "bytes": 180025,
       "scope": "fgui-xml+fgui-model+fgui-http+Cargo.toml+Cargo.lock"
     },
     "http": {
-      "hash": "d6edcf54e4736497",
-      "bytes": 2560512
+      "hash": "ce97f7108aacbacd",
+      "bytes": 2584064
     }
   }
 }

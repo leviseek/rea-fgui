@@ -504,16 +504,24 @@ impl Project {
 
         let mut issues;
         let mut rolled_back = false;
+        let batch = crate::atomic::BatchWrite::new(
+            pending
+                .iter()
+                .map(|(path, old, new)| {
+                    (
+                        path.clone(),
+                        old.as_bytes().to_vec(),
+                        new.as_bytes().to_vec(),
+                    )
+                })
+                .collect(),
+        );
         if !dry_run {
-            for (path, _old, text) in &pending {
-                std::fs::write(path, text)?;
-            }
+            batch.commit()?;
             issues = self.validate();
             let now_errors = issues.iter().filter(|i| i.level == "error").count();
             if now_errors > baseline_errors {
-                for (path, old, _new) in &pending {
-                    std::fs::write(path, old)?;
-                }
+                batch.rollback()?;
                 rolled_back = true;
                 issues = self.validate();
             }

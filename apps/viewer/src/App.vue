@@ -1,6 +1,15 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { api, type Command, type Comp, type Elem, type Info, type Issue, type Res } from './api'
+import {
+  api,
+  type Command,
+  type CommandReport,
+  type Comp,
+  type Elem,
+  type Info,
+  type Issue,
+  type Res,
+} from './api'
 import Stage from './Stage.vue'
 
 const STORAGE_KEY = 'fgui.project'
@@ -35,8 +44,14 @@ const saving = ref(false)
 
 const draft = ref<Record<string, string>>({})
 // P2 命令栈：每项是一批「可以撤销上一步」的命令；重做栈由撤销的返回值填。
-const undoStack = ref<Command[][]>([])
-const redoStack = ref<Command[][]>([])
+type UndoEntry = { commands: Command[]; expect?: Record<string, string> }
+const undoStack = ref<UndoEntry[]>([])
+const redoStack = ref<UndoEntry[]>([])
+
+function remember(rep: CommandReport) {
+  undoStack.value.push({ commands: rep.inverse, expect: rep.files })
+  redoStack.value = []
+}
 
 watch(selected, (s) => {
   draft.value = s ? { ...s.attrs } : {}
@@ -395,12 +410,16 @@ function onListEnter(e: Elem) {
 }
 
 // 统一走 /api/commands：返回逆命令，直接进撤销栈。成功时刷新组件并保留选中。
-async function applyCommands(cmds: Command[], label: string) {
+async function applyCommands(
+  cmds: Command[],
+  label: string,
+  expect?: Record<string, string>,
+) {
   busy.value = true
   error.value = ''
   notice.value = ''
   try {
-    const rep = await api.commands({ project: project.value, commands: cmds })
+    const rep = await api.commands({ project: project.value, commands: cmds, expect })
     if (rep.rolled_back) {
       error.value = '写入被回滚：校验发现新错误'
       return null
@@ -441,29 +460,26 @@ async function save() {
     },
   ]
   const rep = await applyCommands(cmds, `已写入 ${Object.keys(attrs).length} 个属性`)
-  if (rep) {
-    undoStack.value.push(rep.inverse)
-    redoStack.value = []
-  }
+  if (rep) remember(rep)
   saving.value = false
 }
 
 async function undo() {
   if (busy.value) return
-  const cmds = undoStack.value.pop()
-  if (!cmds) return
-  const rep = await applyCommands(cmds, '已撤销')
-  if (rep) redoStack.value.push(rep.inverse)
-  else undoStack.value.push(cmds)
+  const entry = undoStack.value.pop()
+  if (!entry) return
+  const rep = await applyCommands(entry.commands, '已撤销', entry.expect)
+  if (rep) redoStack.value.push({ commands: rep.inverse, expect: rep.files })
+  else undoStack.value.push(entry)
 }
 
 async function redo() {
   if (busy.value) return
-  const cmds = redoStack.value.pop()
-  if (!cmds) return
-  const rep = await applyCommands(cmds, '已重做')
-  if (rep) undoStack.value.push(rep.inverse)
-  else redoStack.value.push(cmds)
+  const entry = redoStack.value.pop()
+  if (!entry) return
+  const rep = await applyCommands(entry.commands, '已重做', entry.expect)
+  if (rep) undoStack.value.push({ commands: rep.inverse, expect: rep.files })
+  else redoStack.value.push(entry)
 }
 
 function selectIds(ids: string[]) {
@@ -504,10 +520,7 @@ async function onCanvasResize(p: { id: string; x: number; y: number; w: number; 
     },
   ]
   const rep = await applyCommands(cmds, `已调整尺寸 → ${p.w}×${p.h}`)
-  if (rep) {
-    undoStack.value.push(rep.inverse)
-    redoStack.value = []
-  }
+  if (rep) remember(rep)
 }
 
 async function onCanvasMove(moves: { id: string; x: number; y: number }[]) {
@@ -522,10 +535,7 @@ async function onCanvasMove(moves: { id: string; x: number; y: number }[]) {
   }))
   const label = moves.length > 1 ? `已移动 ${moves.length} 个元素` : `已移动 → ${moves[0].x},${moves[0].y}`
   const rep = await applyCommands(cmds, label)
-  if (rep) {
-    undoStack.value.push(rep.inverse)
-    redoStack.value = []
-  }
+  if (rep) remember(rep)
 }
 
 function structCmd(op: string, element: string, index?: number): Command {
@@ -543,10 +553,7 @@ function structCmd(op: string, element: string, index?: number): Command {
 async function structApply(cmds: Command[], label: string) {
   if (!cmds.length) return null
   const rep = await applyCommands(cmds, label)
-  if (rep) {
-    undoStack.value.push(rep.inverse)
-    redoStack.value = []
-  }
+  if (rep) remember(rep)
   return rep
 }
 

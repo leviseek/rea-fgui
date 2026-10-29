@@ -34,7 +34,8 @@ P1 的写入口是两条独立路径（`fgui_set` 单属性、`fgui_struct` 结�
 - **一条命令 = 一次事务**：校验 → 落盘 → 复查，新增 error 就整条回滚（沿用 K1 的口径：
   比较「错误数变化」，不是「是否为零」）。
 - **批次**：`commands: [c1, c2, ...]` 按顺序应用；`c2` 失败时用已产生的逆命令把 `c1` 也回滚，
-  整批保持一致。跨类型的多命令批次因此也是原子的（逆命令回放，不是文件快照）。
+  整批保持一致。批次开始前还会对涉及的文件做快照，逆命令回滚本身失败时由快照兜底。
+- **原子写**：所有 XML 落盘走同目录临时文件 + fsync + rename；进程崩溃/磁盘写失败不会留下半写文件。
 - **锁**：`apply` / `apply_struct` / 导入 / 撤销共用工程根 `.fgui-mcp.lock`，
   且**在读工程之前**就拿到——结构编辑以前只锁写盘那一步，两个写者会各自读到旧状态。
   残留锁 10 分钟后自动回收。
@@ -48,9 +49,13 @@ P1 的写入口是两条独立路径（`fgui_set` 单属性、`fgui_struct` 结�
   "issues": [],
   "inverse": [{"type":"set","package":"Basic","component":"Button.xml",
                "element":"n5_f37u","attrs":{},"remove":["alpha"]}],
+  "files": {"assets/Basic/Button.xml": "97da7da1c25f36f1"},
   "journal_id": "18e271ebf86ec8cc"
 }
 ```
+
+`files` 是写入后每个文件的 FNV-1a 哈希（相对工程根）。客户端撤销/重做时把它原样放进
+`/api/commands` 的 `expect` 字段；服务端先校验，工程被外部改过就返回 400，不覆盖别人的改动。
 
 - **逆命令**（已按撤销顺序排好）：
   - `set`：改回旧值；原来没有该属性就 `remove`（同一个属性被改两次时按反序回放）；
@@ -72,7 +77,8 @@ P1 的写入口是两条独立路径（`fgui_set` 单属性、`fgui_struct` 结�
 ```bash
 curl -X POST http://127.0.0.1:7879/api/commands -H "Content-Type: application/json" -d '{
   "project":"C:/Temp/fgui-baseline2",
-  "commands":[{"type":"set","package":"Basic","component":"Button.xml","element":"n5_f37u","attrs":{"alpha":"0.5"}}]
+  "commands":[{"type":"set","package":"Basic","component":"Button.xml","element":"n5_f37u","attrs":{"alpha":"0.5"}}],
+  "expect":{"assets/Basic/Button.xml":"<上一份 report.files 里的哈希>"}
 }'
 
 curl -X POST http://127.0.0.1:7879/api/undo -H "Content-Type: application/json" -d '{

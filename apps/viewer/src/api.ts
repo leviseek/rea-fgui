@@ -93,6 +93,7 @@ export interface CommandReport {
   changes: { kind: string; element: string; attr: string; from: string | null; to: string | null }[]
   issues: Issue[]
   inverse: Command[]
+  files?: Record<string, string>
   journal_id?: string
 }
 
@@ -150,6 +151,7 @@ export const api = {
     project: string
     commands: Command[]
     dry_run?: boolean
+    expect?: Record<string, string>
   }): Promise<CommandReport> => {
     const res = await fetch('/api/commands', {
       method: 'POST',

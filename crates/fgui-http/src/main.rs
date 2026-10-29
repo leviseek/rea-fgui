@@ -225,6 +225,9 @@ struct CommandsBody {
     commands: Vec<fgui_model::Command>,
     #[serde(default)]
     dry_run: bool,
+    /// 上一份 CommandReport.files；用于撤销/重做时拒绝覆盖外部改动
+    #[serde(default)]
+    expect: Option<BTreeMap<String, String>>,
 }
 
 /// 命令层：批量应用 + 返回逆命令（整批失败会回滚）。
@@ -233,7 +236,7 @@ async fn apply_commands(Json(body): Json<CommandsBody>) -> Response {
         Ok(p) => p,
         Err(r) => return r,
     };
-    match p.apply_commands(&body.commands, body.dry_run) {
+    match p.apply_commands_checked(&body.commands, body.dry_run, body.expect.as_ref()) {
         Ok(report) => match serde_json::to_value(&report) {
             Ok(v) => Json(v).into_response(),
             Err(e) => fail(e.to_string()),

@@ -1,19 +1,19 @@
 {
-  "generatedAt": "2026-10-29T22:22:59.613Z",
+  "generatedAt": "2026-10-29T22:40:25.503Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\100.txt",
   "fingerprint": {
     "git": {
-      "rev": "2cfed42ac37c2cd551edad54a45f8f5cc8fc0e57",
+      "rev": "1287809c5f32a9acca6188f1f5248ec59609d89c",
       "dirty": true,
-      "subject": "refactor(viewer): 交互 overlay 拆到 render/overlay.ts"
+      "subject": "feat(viewer): 过渡 Sound 动作"
     },
     "dist": {
-      "hash": "b91e59b014766495",
+      "hash": "e0e7efb325fc03dc",
       "files": 45,
-      "bytes": 1187173,
+      "bytes": 1187803,
       "scope": "viewer-src+public+lock"
     },
     "backend": {

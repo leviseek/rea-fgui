@@ -2409,7 +2409,10 @@ async function drawElement(
     })
   }
 
-  if (pixiMode && !['image', 'text', 'richtext', 'graph', 'component'].includes(e.kind)) {
+  if (
+    pixiMode &&
+    !['image', 'text', 'richtext', 'graph', 'component', 'loader'].includes(e.kind)
+  ) {
     unsupportedPixi(`类型 ${e.kind}`)
   }
 
@@ -3066,6 +3069,20 @@ async function drawElement(
       const dy = Math.trunc(
         a.vAlign === 'middle' ? y + (h - dh) / 2 : a.vAlign === 'bottom' ? y + h - dh : y,
       )
+      if (pixiMatrix) {
+        const tintRaw = String(a.color ?? '').trim()
+        recordPixi({
+          kind: 'image',
+          matrix: pixiMatrix,
+          x: dx,
+          y: dy,
+          w: dw,
+          h: dh,
+          alpha: ctx.globalAlpha,
+          url: img.currentSrc || img.src,
+          tint: /^#[0-9a-fA-F]{6}$/.test(tintRaw) ? tintRaw : null,
+        })
+      }
       if (a.fileName?.toLowerCase().endsWith('.svg') || resSvg.has(`${imgPkg}|${imgId}`)) {
         await ensureSvgHi(img, img.currentSrc || img.src, dw, dh)
         if (seq !== renderSeq) return
@@ -3097,6 +3114,7 @@ async function drawElement(
       const mr = mRight
       const mb = mBottom
       if (!items.length || !def.startsWith('ui://')) {
+        unsupportedPixi('空列表/无 defaultItem')
         if (items.length) unsupportedCount++
         // 空列表（PublishPackageSettings 的 excludedList）官方仍画占位字与轨道。
         ctx.save()
@@ -3108,6 +3126,7 @@ async function drawElement(
       await ensurePkgMap()
       const ui = parseUiUrl(def)
       if (!ui) {
+        unsupportedPixi('List defaultItem 无法解析')
         if (flatMode) unsupportedCount++
         break
       }
@@ -3115,6 +3134,7 @@ async function drawElement(
       const resMap = await ensureResMap(lpkg)
       const resName = resMap.get(ui.id)
       if (!resName) {
+        unsupportedPixi('List defaultItem 资源缺失')
         if (flatMode) unsupportedCount++
         break
       }
@@ -3126,6 +3146,7 @@ async function drawElement(
         return
       }
       if (!child) {
+        unsupportedPixi('List defaultItem 组件缺失')
         if (flatMode) unsupportedCount++
         break
       }

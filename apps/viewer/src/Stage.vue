@@ -33,6 +33,13 @@ import {
   parseControllerOverrides,
 } from './render/layout'
 import {
+  easeFn,
+  itemProgress,
+  itemSpan,
+  mixColor,
+  type TimedItem,
+} from './render/transition'
+import {
   atlasCount,
   atlasImageCount,
   atlasKey,
@@ -3177,12 +3184,21 @@ async function render() {
   } finally {
     rendering = false
   }
+  // autoPlay 只在交互界面触发（?flat=1 抓图不播），且每个组件只自动播一次。
+  const key = `${props.project}|${props.pkg}|${props.comp?.file ?? ''}`
+  if (key !== transitionAutoKey) {
+    stopTransition(false)
+    transitionAutoKey = key
+    const auto = props.comp?.transitions?.find((t) => t.autoPlay)
+    if (auto && !flatMode) playTransition(auto, auto.autoPlayRepeat ?? 0)
+  }
 }
 
 // 过渡预览：只改目标元素的临时 attrs，停止/切换时恢复原值。
 // 设计视图默认不播放，抓图不会触发；这是预览，不是官方运行时动画的逐帧复刻。
 let transitionRaf = 0
 let transitionOriginal: [Elem, Record<string, string>][] = []
+let transitionAutoKey = ''
 
 function stopTransition(redraw = true) {
   if (transitionRaf) cancelAnimationFrame(transitionRaf)
@@ -3206,7 +3222,14 @@ function pairAt(value: string | undefined, old: string | undefined): [number, nu
   return [pick(0), pick(1)]
 }
 
-function playTransition(t: TransitionInfo) {
+function scalarAt(value: string | undefined, old: string | undefined, fallback: number): number {
+  const v = (value ?? '').trim()
+  if (v && v !== '-' && Number.isFinite(Number(v))) return Number(v)
+  const o = Number((old ?? '').trim())
+  return Number.isFinite(o) ? o : fallback
+}
+
+function playTransition(t: TransitionInfo, repeat = 0) {
   stopTransition(false)
   const comp = props.comp
   if (!comp || !t.items?.length) return
@@ -3224,37 +3247,42 @@ function playTransition(t: TransitionInfo) {
   if (canvas.value) canvas.value.dataset.transition = `${t.name}:${targets.size}`
 
   transitionOriginal = [...targets.values()].map((el) => [el, { ...el.attrs }])
-  type TimedItem = { attrs: Record<string, string>; time: number; duration: number }
-  const items: TimedItem[] = t.items.map((item) => ({
+  const items: (TimedItem & { attrs: Record<string, string> })[] = t.items.map((item) => ({
     attrs: item,
     time: num(item.time, 0),
     duration: num(item.duration, 0),
+    repeat: num(item.repeat, 0),
+    yoyo: item.yoyo === 'true',
+    ease: easeFn(item.ease),
   }))
-  const end = Math.max(...items.map((item) => item.time + item.duration), 1)
+  const end = Math.max(...items.map((item) => item.time + itemSpan(item)), 1)
+  // 过渡级重复：0 = 一次，n = 再播 n 次，-1 = 一直播（autoPlayRepeat 同义）。
+  const total = repeat < 0 ? Infinity : end * (repeat + 1)
   const started = performance.now()
 
   const tick = () => {
-    const frame = Math.min(end, ((performance.now() - started) / 1000) * 60)
+    const raw = ((performance.now() - started) / 1000) * 60
+    const frame = total === Infinity ? (end === Infinity ? raw : raw % end) : Math.min(raw, total)
     for (const [key, el] of targets) {
       const original = transitionOriginal.find(([e]) => e === el)?.[1]
       for (const item of items) {
         const a = item.attrs
-        if (!a.target || a.target !== key || frame < item.time) continue
-        const p =
-          item.duration > 0 ? Math.min(1, (frame - item.time) / item.duration) : 1
+        if (!a.target || a.target !== key) continue
+        const p = itemProgress(item, frame)
+        if (p === null) continue
         const type = (a.type ?? '').toLowerCase()
         if (type === 'xy') {
           const [x0, y0] = pairAt(a.startValue, original?.xy)
           const [x1, y1] = pairAt(a.endValue, original?.xy)
           el.attrs.xy = `${Math.round(x0 + (x1 - x0) * p)},${Math.round(y0 + (y1 - y0) * p)}`
         } else if (type === 'rotation') {
-          const start = num(a.startValue, 0)
-          const end = num(a.endValue, 0)
-          el.attrs.rotation = String(start + (end - start) * p)
+          const start = scalarAt(a.startValue, original?.rotation, 0)
+          const finish = scalarAt(a.endValue, original?.rotation, start)
+          el.attrs.rotation = String(start + (finish - start) * p)
         } else if (type === 'alpha') {
-          const start = num(a.startValue, 1)
-          const end = num(a.endValue, 1)
-          el.attrs.alpha = String(start + (end - start) * p)
+          const start = scalarAt(a.startValue, original?.alpha, 1)
+          const finish = scalarAt(a.endValue, original?.alpha, start)
+          el.attrs.alpha = String(start + (finish - start) * p)
         } else if (type === 'scale') {
           const [x0, y0] = pairAt(a.startValue, original?.scale ?? '1,1')
           const [x1, y1] = pairAt(a.endValue, original?.scale ?? '1,1')
@@ -3266,12 +3294,12 @@ function playTransition(t: TransitionInfo) {
         } else if (type === 'visible') {
           el.attrs.visible = a.value === 'true' ? 'true' : 'false'
         } else if (type === 'color' && a.endValue) {
-          el.attrs.color = a.endValue
+          el.attrs.color = mixColor(a.startValue ?? original?.color, a.endValue, p) ?? a.endValue
         }
       }
     }
     void renderOnce()
-    if (frame < end) transitionRaf = requestAnimationFrame(tick)
+    if (raw < total) transitionRaf = requestAnimationFrame(tick)
     else transitionRaf = 0
   }
   transitionRaf = requestAnimationFrame(tick)

@@ -46,8 +46,11 @@ warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算�
 - **渲染器拆分**：`apps/viewer/src/render/{geometry,text,layout,hit,atlas}.ts`；
   `Stage.vue` 3824 → 3373 行；拆分后 291 集与 gate 全过。
 - **过渡预览**：模型 JSON 下发 `<transition>`；查看器“动效”面板可播放
-  XY/Rotation/Alpha/Scale/Size/Visible/Color（Linear），停止后恢复原属性。
-  这是设计态预览，不是官方运行时的逐帧复刻；AutoPlay 不会在抓图时自动触发。
+  XY/Rotation/Alpha/Scale/Size/Visible/Color，支持 ease 名称（Penner 曲线，未知按 Linear）、
+  单项 repeat/yoyo、颜色插值与 autoPlay/autoPlayRepeat；停止后恢复原属性。
+  纯数学部分在 `apps/viewer/src/render/transition.ts`，由 `scripts/transition_check.mjs` 离线验收
+  （已进 `gate --full` 与 CI）。`?flat=1` 抓图不触发 autoPlay，291 门禁不受影响；
+  这是设计态预览，不是官方运行时逐帧复刻（ease 参数为近似值）。
 - **movieclip 预览**：`/api/movieclip` 解 `.jta` 帧与间隔；侧栏“动效资源”
   点击弹窗逐帧播放（`loading.jta` 实测 6 帧 / 41ms / 21×19）。
 - **发布**：decode/encode/atlas/rawData；Basic/Builder 从 XML 从零逐字节一致；
@@ -95,6 +98,7 @@ python scripts/publish_after_edit_smoke.py
 
 ## 5. 仍建议优先处理
 
-1. 过渡预览补 ease/repeat/autoPlay；movieclip 可继续补时间轴/循环控制；
-   运行时 PixiJS 另立专项，不要与设计视图门禁混用。
+1. movieclip 可继续补时间轴/循环控制；过渡的 Sound/Transition 动作尚未实现
+   （当前覆盖 XY/Size/Scale/Rotation/Alpha/Color/Visible）。运行时 PixiJS 另立专项，
+   不要与设计视图门禁混用。
 2. 远端 CI 首跑后把实际结果写回本表。

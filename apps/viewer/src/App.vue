@@ -984,9 +984,10 @@ onBeforeUnmount(() => {
                 v-for="t in comp.transitions"
                 :key="t.name"
                 class="page-btn"
+                :title="`${t.items.length} 项${t.autoPlay ? ` · autoPlay${t.autoPlayRepeat === -1 ? ' (循环)' : ''}` : ''}`"
                 @click="stageRef?.playTransition(t)"
               >
-                {{ t.name || 'transition' }}
+                {{ t.name || 'transition' }}{{ t.autoPlay ? ' ·auto' : '' }}
               </button>
               <button class="page-btn" @click="stageRef?.stopTransition()">停止</button>
             </div>

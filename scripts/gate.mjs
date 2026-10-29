@@ -237,6 +237,13 @@ if (!CHECK_BASELINE) {
 
 if (FULL) {
   console.log('\n[4/4] 测试与发布字节')
+  const tm = spawnSync(process.execPath, ['scripts/transition_check.mjs'], {
+    encoding: 'utf8',
+    timeout: 60000,
+  })
+  if (tm.status === 0) console.log('  ✓ 过渡预览数学（ease/repeat/yoyo/color）')
+  else fail(`过渡预览数学失败：\n${(tm.stderr || tm.stdout || '').slice(-800)}`)
+
   const t = spawnSync('cargo', ['test', '--release'], { encoding: 'utf8', timeout: 900000 })
   const out = `${t.stdout || ''}\n${t.stderr || ''}`
   const passed = [...out.matchAll(/test result: ok\. (\d+) passed/g)].reduce((a, m) => a + Number(m[1]), 0)

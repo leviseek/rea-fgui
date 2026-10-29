@@ -1,19 +1,19 @@
 {
-  "generatedAt": "2026-10-29T19:42:51.946Z",
+  "generatedAt": "2026-10-29T20:04:54.199Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\30.txt",
   "fingerprint": {
     "git": {
-      "rev": "8901cb6d50f624da15b21d3e843cb4902fb5dae8",
+      "rev": "b794e6024825c64100f7cc211f3603ec22372e10",
       "dirty": true,
-      "subject": "chore(ci): 前端构建输入强制 LF，保证 dist 指纹可复现"
+      "subject": "feat(publish): sound/misc 发布文件名对齐官方 {id}.{ext}"
     },
     "dist": {
-      "hash": "2fca4b5b46b5afc0",
-      "files": 42,
-      "bytes": 1145146,
+      "hash": "2c97d148a13450ec",
+      "files": 43,
+      "bytes": 1151257,
       "scope": "viewer-src+public+lock"
     },
     "backend": {

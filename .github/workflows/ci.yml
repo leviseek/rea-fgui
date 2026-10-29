@@ -39,6 +39,9 @@ jobs:
       - name: Viewer typecheck
         run: pnpm --dir apps/viewer typecheck
 
+      - name: Transition math
+        run: node scripts/transition_check.mjs
+
       - name: Viewer build
         run: pnpm --dir apps/viewer build
 

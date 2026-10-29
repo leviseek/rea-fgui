@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-10-29T22:08:48.953Z",
+  "generatedAt": "2026-10-29T22:19:47.474Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
@@ -94,14 +94,14 @@
   ],
   "fingerprint": {
     "git": {
-      "rev": "08be5cfcf7baf83a422447d7ef839c2dd01e4cdb",
+      "rev": "6e62b0e6f1c8a740167b97db05f9851a081cb2c4",
       "dirty": true,
-      "subject": "feat(viewer): Pixi 改为 drawElement 逐 op 记录，覆盖嵌套与字模"
+      "subject": "feat(oracle): 运行时对照可切 Pixi 后端并记录 alpha 读回边界"
     },
     "dist": {
-      "hash": "cec99b829a03a0b0",
-      "files": 44,
-      "bytes": 1183023,
+      "hash": "7b2f44e78ae1aff0",
+      "files": 45,
+      "bytes": 1185614,
       "scope": "viewer-src+public+lock"
     },
     "backend": {

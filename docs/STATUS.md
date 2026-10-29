@@ -51,8 +51,9 @@ warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算�
 - **P2 查看器**：选中/框选/拖拽/吸附/多选/resize/结构编辑/新增元素/进入子组件/撤销栈；
   快捷键：方向键 1px、Shift+方向键 10px、Delete/Backspace 删除、Ctrl+D 克隆、Ctrl+A 全选、
   Esc 清选择（再按返回上级）、Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y；五界面全流程验收 5/5（历史结果）。
-- **渲染器拆分**：`apps/viewer/src/render/{geometry,text,layout,hit,atlas}.ts`；
-  `Stage.vue` 3824 → 3373 行；拆分后 291 集与 gate 全过。
+- **渲染器拆分**：`apps/viewer/src/render/{geometry,text,layout,hit,atlas,transition,overlay,pixi}.ts`；
+  文本度量、图集、九宫格、布局/关系、命中、overlay 绘制、过渡数学与 Pixi 后端均已外置；
+  `Stage.vue` 保留场景遍历与 pointer 状态机（3829 行，含后续过渡/时间轴/op 记录新增）。
 - **过渡预览**：模型 JSON 下发 `<transition>`；查看器“动效”面板可播放
   XY/Rotation/Alpha/Scale/Size/Visible/Color，支持 ease 名称（Penner 曲线，未知按 Linear）、
   单项 repeat/yoyo、颜色插值与 autoPlay/autoPlayRepeat；停止后恢复原属性。

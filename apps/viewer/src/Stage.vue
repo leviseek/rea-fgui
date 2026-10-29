@@ -32,6 +32,7 @@ import {
   gearValue,
   parseControllerOverrides,
 } from './render/layout'
+import { drawEditorOverlay } from './render/overlay'
 import {
   destroyPixi,
   hidePixi,
@@ -253,19 +254,6 @@ function hitHandle(px: number, py: number): ResizeDir | null {
     }
   }
   return null
-}
-
-function drawHandles(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
-  const s = 7
-  ctx.save()
-  ctx.fillStyle = '#ffffff'
-  ctx.strokeStyle = '#5b9dff'
-  ctx.lineWidth = 2
-  for (const [, hx, hy] of handlePoints(x, y, w, h)) {
-    ctx.fillRect(hx - s / 2, hy - s / 2, s, s)
-    ctx.strokeRect(hx - s / 2, hy - s / 2, s, s)
-  }
-  ctx.restore()
 }
 
 function startResize(dir: ResizeDir, e: PointerEvent) {
@@ -501,90 +489,47 @@ function drawOverlay() {
   if (!ctx) return
   ctx.clearRect(0, 0, ov.width, ov.height)
   if (flat.value) return
-  const lw = Math.max(2, Math.round(window.devicePixelRatio || 1))
-  const ids = props.selectedIds ?? []
-  ids.forEach((id, i) => {
-    const sel = scene.find((s) => s.id === id && s.depth === 0) ?? scene.find((s) => s.id === id)
-    if (!sel) return
-    ctx.lineWidth = i === ids.length - 1 ? lw + 1 : lw
-    ctx.strokeStyle = i === ids.length - 1 ? '#5b9dff' : 'rgba(91,157,255,0.55)'
-    ctx.strokeRect(sel.x + 0.5, sel.y + 0.5, Math.max(0, sel.w - 1), Math.max(0, sel.h - 1))
-  })
   const single = selectedRootRect()
-  if (!drag && !resize) {
-    if (single) {
-      drawHandles(ctx, single.scene.x, single.scene.y, single.scene.w, single.scene.h)
-    } else {
-      const m = multiResizeBox()
-      if (m) drawHandles(ctx, m.sceneX, m.sceneY, m.sceneW, m.sceneH)
-    }
-  }
-  if (drag?.moved) {
-    const dev = cv.width / Math.max(1, drag.cw)
-    const k = drag.cw / Math.max(1, cv.clientWidth)
-    const dx = drag.dx * k + drag.snapDx
-    const dy = drag.dy * k + drag.snapDy
-    ctx.save()
-    ctx.setLineDash([6, 4])
-    ctx.lineWidth = lw
-    ctx.strokeStyle = '#d8d8e0'
-    for (const t of drag.targets) {
-      ctx.strokeRect((t.x + dx) * dev, (t.y + dy) * dev, t.w * dev, t.h * dev)
-    }
-    // 对齐参考线（单选/多选并集）
-    ctx.setLineDash([4, 4])
-    ctx.strokeStyle = '#ff7a7a'
-    if (drag.guideX !== null) {
-      const gx = drag.guideX * dev
-      ctx.beginPath()
-      ctx.moveTo(gx, 0)
-      ctx.lineTo(gx, cv.height)
-      ctx.stroke()
-    }
-    if (drag.guideY !== null) {
-      const gy = drag.guideY * dev
-      ctx.beginPath()
-      ctx.moveTo(0, gy)
-      ctx.lineTo(cv.width, gy)
-      ctx.stroke()
-    }
-    ctx.restore()
-  }
-  if (resize?.moved) {
-    const dev = cv.width / Math.max(1, resize.cw)
-    const x = resize.px * dev
-    const y = resize.py * dev
-    const w = resize.pw * dev
-    const h = resize.ph * dev
-    ctx.save()
-    ctx.setLineDash([6, 4])
-    ctx.lineWidth = lw
-    ctx.strokeStyle = '#d8d8e0'
-    if (resize.multi) {
-      // 多选：每个目标按缩放后的矩形画虚线（预览与最终提交同一组数）
-      for (const t of resize.out) {
-        ctx.strokeRect(t.x * dev, t.y * dev, t.w * dev, t.h * dev)
-      }
-    } else {
-      ctx.strokeRect(x, y, w, h)
-    }
-    ctx.restore()
-    drawHandles(ctx, x, y, w, h)
-  }
-  if (marquee) {
-    const x = Math.min(marquee.x0, marquee.x1)
-    const y = Math.min(marquee.y0, marquee.y1)
-    const w = Math.abs(marquee.x1 - marquee.x0)
-    const h = Math.abs(marquee.y1 - marquee.y0)
-    ctx.save()
-    ctx.fillStyle = 'rgba(91,157,255,0.08)'
-    ctx.fillRect(x, y, w, h)
-    ctx.strokeStyle = '#5b9dff'
-    ctx.lineWidth = lw
-    ctx.setLineDash([4, 4])
-    ctx.strokeRect(x + 0.5, y + 0.5, w, h)
-    ctx.restore()
-  }
+  const multi = !drag && !resize && !single ? multiResizeBox() : null
+  drawEditorOverlay(ctx, handlePoints, {
+    width: cv.width,
+    height: cv.height,
+    clientWidth: cv.clientWidth,
+    lw: Math.max(2, Math.round(window.devicePixelRatio || 1)),
+    scene,
+    selectedIds: props.selectedIds ?? [],
+    singleRect: single
+      ? { x: single.scene.x, y: single.scene.y, w: single.scene.w, h: single.scene.h }
+      : null,
+    multiRect: multi
+      ? { x: multi.sceneX, y: multi.sceneY, w: multi.sceneW, h: multi.sceneH }
+      : null,
+    drag: drag?.moved
+      ? {
+          targets: drag.targets,
+          dx: drag.dx,
+          dy: drag.dy,
+          snapDx: drag.snapDx,
+          snapDy: drag.snapDy,
+          cw: drag.cw,
+          cssWidth: cv.clientWidth,
+          guideX: drag.guideX,
+          guideY: drag.guideY,
+        }
+      : null,
+    resize: resize?.moved
+      ? {
+          multi: resize.multi,
+          out: resize.out,
+          px: resize.px,
+          py: resize.py,
+          pw: resize.pw,
+          ph: resize.ph,
+          cw: resize.cw,
+        }
+      : null,
+    marquee,
+  })
 }
 
 function toScene(e: { clientX: number; clientY: number }): { x: number; y: number } | null {

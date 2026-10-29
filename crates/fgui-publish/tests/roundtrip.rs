@@ -179,6 +179,62 @@ fn exotic_item_types_roundtrip() {
     }
 }
 
+/// 官方把 sound/misc 的发布文件名写成 `{id}.{ext}`（源文件名允许重名）；
+/// 用官方 PublishHandler 产物对照过：Probe.bytes 214 B 逐字节一致。
+#[test]
+fn sound_misc_file_names_use_id() {
+    let root = std::env::temp_dir().join(format!("fgui-publish-probe-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let pkg_dir = root.join("assets/Probe");
+    std::fs::create_dir_all(pkg_dir.join("sounds")).unwrap();
+    std::fs::create_dir_all(pkg_dir.join("misc")).unwrap();
+    std::fs::write(
+        pkg_dir.join("package.xml"),
+        concat!(
+            "<?xml version=\"1.0\" encoding=\"utf-8\"?>\r\n",
+            "<packageDescription id=\"probe001\">\r\n",
+            "  <resources>\r\n",
+            "    <sound id=\"snd00001\" name=\"beep.mp3\" path=\"/sounds/\" exported=\"true\"/>\r\n",
+            "    <misc id=\"msc00001\" name=\"blob.bin\" path=\"/misc/\" exported=\"true\"/>\r\n",
+            "  </resources>\r\n",
+            "</packageDescription>\r\n",
+        ),
+    )
+    .unwrap();
+    std::fs::write(pkg_dir.join("sounds/beep.mp3"), b"x").unwrap();
+    std::fs::write(pkg_dir.join("misc/blob.bin"), b"y").unwrap();
+
+    let opts = xmlpkg::Options {
+        project: &root,
+        package: "Probe",
+        layout: None,
+        atlas_page: None,
+        atlas_order: None,
+        atlas_png: None,
+        atlas_auto: false,
+        generate_raw: true,
+        constructs: None,
+        exclude: &Default::default(),
+        branches: None,
+    };
+    let built = xmlpkg::build(&opts).expect("build Probe");
+    let file_of = |id: &str| {
+        built
+            .items
+            .iter()
+            .find(|it| it.id.as_deref() == Some(id))
+            .and_then(|it| it.file.clone())
+    };
+    assert_eq!(file_of("snd00001").as_deref(), Some("snd00001.mp3"));
+    assert_eq!(file_of("msc00001").as_deref(), Some("msc00001.bin"));
+
+    let out = encode_preserving(&built).expect("encode Probe");
+    let back = decode(&out).expect("decode Probe");
+    assert_eq!(back.items.len(), 2);
+    assert_eq!(back.strings.len(), 8);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
 /// 编码器必须真的在算偏移，而不是依赖解码出来的 `block_offsets`。
 #[test]
 fn fresh_encode_ignores_decoded_block_offsets() {

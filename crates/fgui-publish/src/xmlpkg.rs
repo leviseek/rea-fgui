@@ -1110,6 +1110,15 @@ pub fn build(opts: &Options<'_>) -> Result<Package, Error> {
         it.name = Some(stem(&r.name).to_string());
         it.path = Some(r.path.clone());
         it.exported = r.exported;
+        // 官方把 sound/misc 的发布文件名改成 `{id}.{ext}`（源文件名会重名）；image/component/movieclip 不写。
+        if matches!(tid, 2 | 7) {
+            let ext = ext_of(&r.name);
+            it.file = Some(if ext.is_empty() {
+                r.id.clone()
+            } else {
+                format!("{}.{}", r.id, ext)
+            });
+        }
         match tid {
             0 => {
                 let (w, h) = image_size(&res_path(&pkg_dir, r), &r.name, r.width, r.height)?;

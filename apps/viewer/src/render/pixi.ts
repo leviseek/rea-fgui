@@ -71,6 +71,18 @@ export type PixiGraphItem = {
   lineSize: number
 }
 
+/** 硬边纯色矩形：用 1x1 白贴图 + tint，避免 Graphics 的 GPU 边缘 AA。 */
+export type PixiSolidItem = {
+  kind: 'solid'
+  matrix: PixiMatrix
+  x: number
+  y: number
+  w: number
+  h: number
+  alpha: number
+  color: string
+}
+
 export type PixiClipItem = {
   kind: 'clip'
   matrix: PixiMatrix
@@ -82,7 +94,13 @@ export type PixiClipItem = {
 
 export type PixiUnclipItem = { kind: 'unclip' }
 
-export type PixiItem = PixiImageItem | PixiTextItem | PixiGraphItem | PixiClipItem | PixiUnclipItem
+export type PixiItem =
+  | PixiImageItem
+  | PixiTextItem
+  | PixiGraphItem
+  | PixiSolidItem
+  | PixiClipItem
+  | PixiUnclipItem
 
 export type PixiPlan = {
   width: number
@@ -177,7 +195,18 @@ export async function renderPixi(
       holder.setFromMatrix(new PIXI.Matrix(m[0], m[1], m[2], m[3], m[4], m[5]))
       holder.alpha = item.alpha
       let node: import('pixi.js').Container | null = null
-      if (item.kind === 'image') {
+      if (item.kind === 'solid') {
+        const c = rgba(item.color)
+        if (c) {
+          const sp = new PIXI.Sprite(PIXI.Texture.WHITE)
+          sp.position.set(item.x, item.y)
+          sp.width = item.w
+          sp.height = item.h
+          sp.tint = parseInt(c.color.slice(1), 16)
+          sp.alpha = c.alpha
+          node = sp
+        }
+      } else if (item.kind === 'image') {
         let tex: Texture | undefined
         if (item.source) {
           tex = canvasTextures.get(item.source)

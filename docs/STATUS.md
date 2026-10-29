@@ -27,7 +27,7 @@
 | 官方重发布 | 改 XML 后官方 `PublishHandler` vs 我方 `--rotated-wh` 从零发布：同 52,527 B，**100.0000% 一致** | `scripts/official_republish_smoke.py` |
 | exotic 发布 | 合成包官方对照：Probe sound/misc 214 B、Probe2 spine+dragonbones+font 351 B、Probe3 font 238 B、Probe5 font 多页/非 BMP 272 B，全部 **100.0000%** | `C:/Temp/rea-exotic2` + `font::tests` / `spine_dragonbones_and_font_descriptor_fields` |
 | 像素命中 block3 | Probe11 双掩码 762 B、Probe16 带偏移 435 B，官方 vs 我方 **100.0000%**；Probe12/13/15 定采样/位序/alpha 阈值 | `hittest::tests` + `C:/Temp/rea-exotic2` |
-| Pixi 实验后端 | 图片/loader/字模文字/9grid/polygon/list 可渲染（列表内容裁剪走 Pixi mask，空列表与滚动条 chrome 同步录制）；WindowFrame、TextButton vs Canvas2D **0 差异**；StartScene 设计/运行时 0.302%（冒烟含 list）；30 样本覆盖 30/30（14 个 ≤0.5%；SVG 图标与 Canvas2D 0 差异） | `node scripts/pixi_smoke.mjs`（需起 viewer） |
+| Pixi 实验后端 | 图片/loader/字模文字/9grid/polygon/list 可渲染（列表内容裁剪走 Pixi mask，空列表与滚动条 chrome 同步录制）；WindowFrame、TextButton vs Canvas2D **0 差异**；StartScene 设计/运行时 0.302%（冒烟含 list）；30 样本覆盖 30/30（26 个 ≤0.5%；SVG 与硬边 rect 逐像素一致） | `node scripts/pixi_smoke.mjs`（需起 viewer） |
 | 查看器交互 | p2 multi/resize/snap/struct/add/enter 冒烟全 PASS；enter 冒烟的 busy 竞态与 Esc「先清选中再返回」已按现行语义修正 | `scripts/p2_*_smoke.mjs` |
 | 过渡 Sound | plays=1、volume=0.5、`/api/asset` URL、停止时 pause | `node scripts/transition_sound_smoke.mjs` |
 | CI | `.github/workflows/ci.yml` 已配置 fmt/clippy/test/gate --full/vue-tsc | 2026-10-30 干净工作树本地复跑全过（等同于 CI 步骤）；**远端尚未实际跑过** |
@@ -82,7 +82,7 @@ warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算�
   静态抓图看不到，与 Canvas2D 同口径；动态数据绑定仍未做。
   验收 `node scripts/pixi_smoke.mjs`：图片、WindowFrame、TextButton 均与 Canvas2D **0 差异**，
   StartScene 的 list 设计/运行时均 **0.302%**（差异为 logo 半透明边与 1px 硬边的 GPU AA/预乘），
-  嵌套 MainView 正确回退。30 组件样本覆盖 **30/30**，其中 **14 个 ≤0.5%**；带 `fileName` 的 SVG 录制 Canvas2D 同一份超采样画布，冒烟中 16/24px 两档均 **0 差异**。`runtime=1&renderer=pixi`
+  嵌套 MainView 正确回退。30 组件样本覆盖 **30/30**，其中 **26 个 ≤0.5%**；带 `fileName` 的 SVG 录制 Canvas2D 同一份超采样画布，硬边 rect 用 1x1 tint 逐条复刻（fill + 四条边条），冒烟中 SVG 16/24px 两档、WindowFrame/TextButton 均 **0 差异**。`runtime=1&renderer=pixi`
   也能用：WindowFrame 运行时截图与 Canvas2D 0 差异；官方 runtime oracle 的 Pixi 读回受
   预乘 alpha 影响（WindowFrame 1.265%），暂不作为门禁。默认仍 Canvas2D，不参与 291 门禁。
 
@@ -97,8 +97,8 @@ warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算�
    自动推导不可行。id 重映射未支持（编辑器 Assembly-CSharp 无 `getPublishedItemId`，属运行时 API，
    未找到可复现语义）；font 的纹理页资源仍依赖工程内图片（rawData 已对齐）；block3 的 SVG 掩码不支持。
 3. **动效/运行时**：过渡预览与 movieclip 逐帧播放已做；运行时 oracle 仅 6 个组件。
-   PixiJS 后端已有实验切片（见 §2，30/30 覆盖、14 个组件 ≤0.5%），距替换渲染层仍缺：
-   list 的运行时动态数据绑定、1px 硬边与文字回退的 AA、设计态之外的交互语义。
+   PixiJS 后端已有实验切片（见 §2，30/30 覆盖、26 个组件 ≤0.5%），距替换渲染层仍缺：
+   list 的运行时动态数据绑定、文字回退/椭圆圆角/贴图缩放的 AA、设计态之外的交互语义。
    设计视图 291 像素不等于运行时动画覆盖，预览也不等于官方运行时逐帧复刻。
 4. **查看器边界**（沿用 `docs/p2.md`）：单选/多选 resize（多选按并集比例缩放，限无旋转/无缩放的根元素；
    单选旋转后仍按 AABB 命中）、嵌套编辑用“进入子组件”。
@@ -131,5 +131,5 @@ python scripts/publish_after_edit_smoke.py
 
 1. 过渡的 Transition（播放另一条过渡）动作尚未实现；Sound 已实现。movieclip 已补时间轴/循环/倍速。
    PixiJS 已按 draw op 渲染（含嵌套与 list 裁剪/chrome），下一步补 list 运行时动态数据与
-   1px 硬边与文字回退的 AA；不要与设计视图门禁混用。
+   文字回退/椭圆圆角/贴图缩放的 AA；不要与设计视图门禁混用。
 2. 远端 CI 首跑后把实际结果写回本表。

@@ -2355,7 +2355,16 @@ function recordScrollPaneChrome(
     lineSize: 0,
   }
   if (scroll !== 'horizontal') {
-    recordPixi({ ...base, x: vTrackX, y: 0, w: 12, h: vTrackH, fill: '#3f3f3f' })
+    recordPixi({
+      kind: 'solid',
+      matrix,
+      alpha,
+      x: vTrackX,
+      y: 0,
+      w: 12,
+      h: vTrackH,
+      color: '#3f3f3f',
+    })
     if (overflowV) {
       const gh = Math.max(20, Math.round((vTrackH * vTrackH) / contentH))
       recordPixi({
@@ -2371,12 +2380,14 @@ function recordScrollPaneChrome(
   }
   if (both) {
     recordPixi({
-      ...base,
+      kind: 'solid',
+      matrix,
+      alpha,
       x: 0,
       y: Math.max(0, h - 12),
       w: Math.max(0, w - 12),
       h: 12,
-      fill: '#3f3f3f',
+      color: '#3f3f3f',
     })
   }
 }
@@ -2421,7 +2432,16 @@ function recordListChrome(
     stroke: null,
     lineSize: 0,
   }
-  recordPixi({ ...base, x: trackX, y: 0, w: 12, h: barH, fill: '#3f3f3f' })
+  recordPixi({
+    kind: 'solid',
+    matrix,
+    alpha,
+    x: trackX,
+    y: 0,
+    w: 12,
+    h: barH,
+    color: '#3f3f3f',
+  })
   const contentH =
     itemW > 0
       ? mt +
@@ -2887,7 +2907,38 @@ async function drawElement(
             lineSize: a.lineSize === undefined ? (a.lineColor ? 1 : 0) : num(a.lineSize, 0),
           })
         } else if (num(a.corner, 0) > 0) unsupportedPixi('圆角图形')
-        else if (a.type === 'rect' || a.type === 'ellipse' || a.type === 'eclipse') {
+        else if (a.type === 'rect') {
+          // 官方 rect 用 fillRect + 四条独立边条（硬边、无 AA）。Pixi 用 1x1 白贴图
+          // 逐条 tint，等价于无 AA 的 fillRect；Graphics 的 GPU 边缘 AA 会多出 1px 灰边。
+          const ls = a.lineSize === undefined ? (shapeLine ? 1 : 0) : num(a.lineSize, 0)
+          const borderOn = !!shapeLine && ls > 0
+          const base = { kind: 'solid' as const, matrix: pixiMatrix, alpha: ctx.globalAlpha }
+          const fill = fillInvisible ? null : (shapeFill ?? null)
+          if (fill) {
+            const iw = borderOn ? w - 2 * ls : w
+            const ih = borderOn ? h - 2 * ls : h
+            if (iw > 0 && ih > 0) {
+              recordPixi({
+                ...base,
+                x: borderOn ? x + ls : x,
+                y: borderOn ? y + ls : y,
+                w: iw,
+                h: ih,
+                color: fill,
+              })
+            }
+          }
+          if (borderOn) {
+            const line = String(shapeLine)
+            recordPixi({ ...base, x, y, w, h: ls, color: line })
+            recordPixi({ ...base, x, y: y + h - ls, w, h: ls, color: line })
+            const vh = Math.max(0, h - 2 * ls)
+            if (vh > 0) {
+              recordPixi({ ...base, x, y: y + ls, w: ls, h: vh, color: line })
+              recordPixi({ ...base, x: x + w - ls, y: y + ls, w: ls, h: vh, color: line })
+            }
+          }
+        } else if (a.type === 'ellipse' || a.type === 'eclipse') {
           recordPixi({
             kind: 'graph',
             matrix: pixiMatrix,
@@ -2896,7 +2947,7 @@ async function drawElement(
             w,
             h,
             alpha: ctx.globalAlpha,
-            shape: a.type === 'rect' ? 'rect' : 'ellipse',
+            shape: 'ellipse',
             fill: fillInvisible ? null : (shapeFill ?? null),
             stroke: shapeLine ?? null,
             lineSize: num(a.lineSize, shapeLine ? 1 : 0),
@@ -3636,17 +3687,14 @@ async function drawElement(
             const matrix = pixiMatrixOf(ctx)
             const alpha = ctx.globalAlpha
             recordPixi({
-              kind: 'graph',
+              kind: 'solid',
               matrix,
               x: bx0,
               y: by,
               w: bx1 - bx0,
               h: barHpx,
               alpha,
-              shape: 'rect',
-              fill: '#3f3f3f',
-              stroke: null,
-              lineSize: 0,
+              color: '#3f3f3f',
             })
             if (gw > 0) {
               recordPixi({

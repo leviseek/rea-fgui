@@ -83,7 +83,7 @@ warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算�
   验收 `node scripts/pixi_smoke.mjs`：图片、WindowFrame、TextButton 均与 Canvas2D **0 差异**，
   StartScene 的 list 设计/运行时均 **0.302%**（差异为 logo 半透明边与 1px 硬边的 GPU AA/预乘），
   嵌套整页 Builder/MainView 也走 Pixi（设计 51 op / 运行时 50 op，均 **0.004%**）。
-  默认视图（`?flat` 外）的 8px 棋盘背景也由 Pixi 重画，冒烟 **0 差异**；`?bg=` 时同样铺底色。30 组件样本覆盖 **30/30**，
+  默认视图（`?flat` 外）的 8px 棋盘背景也由 Pixi 重画，冒烟 **0 差异**；`?bg=` 时同样铺底色（fixture 0.5%，图标透明边缘预乘差）。30 组件样本覆盖 **30/30**，
   **全部 ≤0.5%**（23 个 0 差异，最差 AboutDialog 0.209%）。带 `fileName` 的 SVG 与 loader
   图标录制 Canvas2D 实际使用的栅格/调色画布，硬边 rect 用 1x1 tint 逐条复刻，圆角 rect 直接
   复用 Canvas2D 的硬光栅画布；冒烟中 SVG 16/24px 两档、WindowFrame/TextButton 均 **0 差异**，

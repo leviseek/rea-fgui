@@ -171,6 +171,35 @@ console.log(`image ok: pixi items=2, diff ${(imgDiff.diff_ratio * 100).toFixed(2
   console.log(`background ok: checker diff ${(bgDiff.diff_ratio * 100).toFixed(3)}%`)
 }
 
+// 显式 bg 底色：Pixi 用 renderer 背景色铺满，与 Canvas2D 的 fillRect 一致。
+{
+  const cq = new URLSearchParams({
+    project: PROJECT,
+    package: 'P',
+    component: 'ImageOnly.xml',
+    flat: '1',
+    bg: '335577',
+    scale: '1',
+  })
+  const colorC2d = join(TMP, 'bgcolor-c2d.png')
+  const colorGl = join(TMP, 'bgcolor-gl.png')
+  capture(colorC2d, `${BASE}/?${cq}`, 'canvas')
+  cq.set('renderer', 'pixi')
+  const colorState = capture(
+    colorGl,
+    `${BASE}/?${cq}`,
+    '.pixi-canvas',
+    `(() => { const m = document.querySelector('.canvas-box canvas'); return { renderer: m?.dataset.renderer } })()`,
+  )
+  if (colorState?.renderer !== 'pixi') throw new Error(`bg 底色没有走 Pixi：${JSON.stringify(colorState)}`)
+  const colorDiff = diff(colorC2d, colorGl)
+  // 图标透明边缘在纯色底上会有少量预乘差异；底色缺失时会是整屏差异（>50%）。
+  if (colorDiff.diff_ratio > 0.01) {
+    throw new Error(`bg 底色 Pixi/Canvas 差异 ${(colorDiff.diff_ratio * 100).toFixed(3)}% > 1%`)
+  }
+  console.log(`bg color ok: diff ${(colorDiff.diff_ratio * 100).toFixed(3)}%`)
+}
+
 const textState = capture(
   join(TMP, 'text-gl.png'),
   `${BASE}/?${q({ component: 'TextOnly.xml' })}`,

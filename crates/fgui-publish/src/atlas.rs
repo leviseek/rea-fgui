@@ -171,8 +171,10 @@ fn commit(free: &mut Vec<Rect>, placed: Rect) {
     prune_no_decrement(free);
 }
 
+type AreaFit = ((i32, i32, usize), Rect, bool, i32, i32);
+
 fn best_area_fit(free: &[Rect], w: i32, h: i32, rotation: bool) -> Option<(Rect, bool, i32, i32)> {
-    let mut best: Option<((i32, i32, usize), Rect, bool, i32, i32)> = None;
+    let mut best: Option<AreaFit> = None;
     for (idx, f) in free.iter().copied().enumerate() {
         for &(rot, rw, rh) in &[(false, w, h), (true, h, w)] {
             if rot && !rotation {
@@ -184,7 +186,7 @@ fn best_area_fit(free: &[Rect], w: i32, h: i32, rotation: bool) -> Option<(Rect,
             let area_fit = f.w * f.h - rw * rh;
             let short = (f.w - rw).abs().min((f.h - rh).abs());
             let key = (area_fit, short, idx);
-            if best.as_ref().map_or(true, |b| key < b.0) {
+            if best.as_ref().is_none_or(|b| key < b.0) {
                 best = Some((key, f, rot, rw, rh));
             }
         }
@@ -330,7 +332,12 @@ fn heap_sort(order: &mut [usize], lo: usize, hi: usize, cmp: &impl Fn(usize, usi
     }
 }
 
-fn pick_pivot(order: &mut [usize], lo: usize, hi: usize, cmp: &impl Fn(usize, usize) -> i32) -> usize {
+fn pick_pivot(
+    order: &mut [usize],
+    lo: usize,
+    hi: usize,
+    cmp: &impl Fn(usize, usize) -> i32,
+) -> usize {
     let mid = lo + ((hi - lo) >> 1);
     swap_if(order, lo, mid, cmp);
     swap_if(order, lo, hi, cmp);
@@ -637,11 +644,11 @@ fn prepare_sources(sources: &[AtlasSource]) -> Result<(Vec<AtlasInput>, Vec<[i32
 
 /// 先 trim，再按官方 .NET introsort 重排 `sources`；用于无显式 sprite 顺序的
 /// `--atlas-auto`（Basic/Builder 的 tie 顺序由它决定）。
-pub fn sort_sources_fast(sources: &mut Vec<AtlasSource>) -> Result<()> {
+pub fn sort_sources_fast(sources: &mut [AtlasSource]) -> Result<()> {
     let (inputs, _) = prepare_sources(sources)?;
     let mut order: Vec<usize> = (0..inputs.len()).collect();
     sort_indices_fast(&mut order, &|a, b| cmp_max_side(&inputs[a], &inputs[b]));
-    let old = sources.clone();
+    let old = sources.to_vec();
     for (dst, src) in order.into_iter().enumerate() {
         sources[dst] = old[src].clone();
     }
@@ -826,7 +833,9 @@ fn load_cropped(source: &AtlasSource) -> Result<(RgbaImage, TrimInfo)> {
                 .with_guessed_format()
                 .map_err(|e| Error::Io(format!("识别图片 {} 失败：{e}", source.path.display())))?
                 .decode()
-                .map_err(|e| Error::Format(format!("解码图片 {} 失败：{e}", source.path.display())))?
+                .map_err(|e| {
+                    Error::Format(format!("解码图片 {} 失败：{e}", source.path.display()))
+                })?
                 .to_rgba8(),
         },
     };

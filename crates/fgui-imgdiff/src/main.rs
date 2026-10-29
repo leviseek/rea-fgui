@@ -194,8 +194,8 @@ fn main() {
     // 网格热力：每格差异比例（按格内像素统计，忽略透明格）
     let mut cells: Vec<Cell> = Vec::new();
     if grid > 0 && same_size {
-        let cw = (wa as usize + grid - 1) / grid;
-        let ch = (ha as usize + grid - 1) / grid;
+        let cw = (wa as usize).div_ceil(grid);
+        let ch = (ha as usize).div_ceil(grid);
         for row in 0..grid {
             for col in 0..grid {
                 let mut n = 0u64;
@@ -215,15 +215,27 @@ fn main() {
                     }
                 }
                 if n > 0 {
-                    cells.push(Cell { row, col, ratio: d as f64 / n as f64 });
+                    cells.push(Cell {
+                        row,
+                        col,
+                        ratio: d as f64 / n as f64,
+                    });
                 }
             }
         }
-        cells.sort_by(|a, b| b.ratio.partial_cmp(&a.ratio).unwrap_or(std::cmp::Ordering::Equal));
+        cells.sort_by(|a, b| {
+            b.ratio
+                .partial_cmp(&a.ratio)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
         cells.truncate(12);
     }
 
-    let ratio = if total == 0 { 1.0 } else { diff_pixels as f64 / total as f64 };
+    let ratio = if total == 0 {
+        1.0
+    } else {
+        diff_pixels as f64 / total as f64
+    };
     let report = Report {
         a,
         b,
@@ -234,7 +246,11 @@ fn main() {
         diff_pixels,
         diff_ratio: ratio,
         max_delta,
-        mean_delta: if total == 0 { 0.0 } else { sum_delta / total as f64 },
+        mean_delta: if total == 0 {
+            0.0
+        } else {
+            sum_delta / total as f64
+        },
         bbox,
         tolerance,
         alpha_model: model.name().to_string(),

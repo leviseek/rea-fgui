@@ -19,9 +19,9 @@ use axum::{
     Json, Router,
 };
 use fgui_model::{Project, SetOp, StructOp};
-use std::collections::BTreeMap;
 use serde::Deserialize;
 use serde_json::Value;
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use tower_http::{cors::CorsLayer, services::ServeDir};
 
@@ -55,9 +55,14 @@ struct ComponentQuery {
 }
 
 fn fail(msg: String) -> Response {
-    (StatusCode::BAD_REQUEST, Json(serde_json::json!({ "error": msg }))).into_response()
+    (
+        StatusCode::BAD_REQUEST,
+        Json(serde_json::json!({ "error": msg })),
+    )
+        .into_response()
 }
 
+#[allow(clippy::result_large_err)]
 fn project(path: &str) -> Result<Project, Response> {
     Project::open(&PathBuf::from(path)).map_err(|e| fail(e.to_string()))
 }
@@ -93,7 +98,10 @@ fn parse_pages(c: &fgui_model::Component, spec: &str) -> Result<BTreeMap<String,
         let pages = ctrl.get("pages").cloned().unwrap_or_default();
         let ids: Vec<&str> = pages.split(',').step_by(2).collect();
         if !ids.contains(&id) {
-            return Err(format!("控制器 {name} 没有页 {id}（可选：{}）", ids.join(",")));
+            return Err(format!(
+                "控制器 {name} 没有页 {id}（可选：{}）",
+                ids.join(",")
+            ));
         }
         out.insert(name.to_string(), id.to_string());
     }
@@ -135,7 +143,10 @@ async fn asset(Query(q): Query<AssetQuery>) -> Response {
         Ok(p) => p,
         Err(r) => return r,
     };
-    let path = match p.package(&q.package).and_then(|pkg| pkg.resource_path(&q.id)) {
+    let path = match p
+        .package(&q.package)
+        .and_then(|pkg| pkg.resource_path(&q.id))
+    {
         Ok(x) => x,
         Err(e) => return fail(e.to_string()),
     };

@@ -60,10 +60,20 @@ pub struct Document {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ParseError {
     Eof(usize),
-    Expected { at: usize, byte: u8 },
+    Expected {
+        at: usize,
+        byte: u8,
+    },
     BadName(usize),
-    Unterminated { at: usize, what: &'static str },
-    MismatchedClose { at: usize, expected: String, found: String },
+    Unterminated {
+        at: usize,
+        what: &'static str,
+    },
+    MismatchedClose {
+        at: usize,
+        expected: String,
+        found: String,
+    },
     BadEntity(String),
     TrailingData(usize),
     NoRoot,
@@ -80,8 +90,15 @@ impl fmt::Display for ParseError {
             ParseError::Unterminated { at, what } => {
                 write!(f, "unterminated {what} starting at byte {at}")
             }
-            ParseError::MismatchedClose { at, expected, found } => {
-                write!(f, "mismatched close at {at}: expected </{expected}>, found </{found}>")
+            ParseError::MismatchedClose {
+                at,
+                expected,
+                found,
+            } => {
+                write!(
+                    f,
+                    "mismatched close at {at}: expected </{expected}>, found </{found}>"
+                )
             }
             ParseError::BadEntity(e) => write!(f, "bad entity &{e}"),
             ParseError::TrailingData(at) => write!(f, "trailing data at byte {at}"),
@@ -93,7 +110,11 @@ impl fmt::Display for ParseError {
 impl std::error::Error for ParseError {}
 
 pub fn parse(src: &str) -> Result<Document, ParseError> {
-    let mut p = Parser { src, b: src.as_bytes(), i: 0 };
+    let mut p = Parser {
+        src,
+        b: src.as_bytes(),
+        i: 0,
+    };
     if p.b.starts_with(&[0xEF, 0xBB, 0xBF]) {
         p.i = 3;
     }
@@ -147,7 +168,10 @@ impl<'a> Parser<'a> {
     fn expect(&mut self, want: u8) -> Result<(), ParseError> {
         match self.next() {
             Some(c) if c == want => Ok(()),
-            Some(c) => Err(ParseError::Expected { at: self.i - 1, byte: c }),
+            Some(c) => Err(ParseError::Expected {
+                at: self.i - 1,
+                byte: c,
+            }),
             None => Err(ParseError::Eof(self.i)),
         }
     }
@@ -213,7 +237,10 @@ impl<'a> Parser<'a> {
                     self.skip_ws();
                     let q = self.next().ok_or(ParseError::Eof(self.i))?;
                     if q != b'"' && q != b'\'' {
-                        return Err(ParseError::Expected { at: self.i - 1, byte: q });
+                        return Err(ParseError::Expected {
+                            at: self.i - 1,
+                            byte: q,
+                        });
                     }
                     let vs = self.i;
                     while self.peek() != Some(q) {
@@ -228,7 +255,11 @@ impl<'a> Parser<'a> {
                     let raw = self.src[vs..self.i].to_string();
                     self.i += 1;
                     let value = unescape(&raw)?;
-                    attrs.push(Attr { name: an, raw, value });
+                    attrs.push(Attr {
+                        name: an,
+                        raw,
+                        value,
+                    });
                 }
                 None => return Err(ParseError::Eof(self.i)),
             }
@@ -247,15 +278,25 @@ impl<'a> Parser<'a> {
                     self.skip_ws();
                     self.expect(b'>')?;
                     if close != name {
-                        return Err(ParseError::MismatchedClose { at, expected: name, found: close });
+                        return Err(ParseError::MismatchedClose {
+                            at,
+                            expected: name,
+                            found: close,
+                        });
                     }
                     break;
                 } else if self.starts_with("<!--") {
-                    let end = self.find("-->").ok_or(ParseError::Unterminated { at: self.i, what: "comment" })?;
+                    let end = self.find("-->").ok_or(ParseError::Unterminated {
+                        at: self.i,
+                        what: "comment",
+                    })?;
                     children.push(Node::Comment(self.src[self.i..end + 3].to_string()));
                     self.i = end + 3;
                 } else if self.starts_with("<?") {
-                    let end = self.find("?>").ok_or(ParseError::Unterminated { at: self.i, what: "processing instruction" })?;
+                    let end = self.find("?>").ok_or(ParseError::Unterminated {
+                        at: self.i,
+                        what: "processing instruction",
+                    })?;
                     children.push(Node::Processing(self.src[self.i..end + 2].to_string()));
                     self.i = end + 2;
                 } else if self.peek() == Some(b'<') {
@@ -273,7 +314,12 @@ impl<'a> Parser<'a> {
             }
         }
 
-        Ok(Element { name, attrs, children, self_closing })
+        Ok(Element {
+            name,
+            attrs,
+            children,
+            self_closing,
+        })
     }
 }
 
@@ -286,7 +332,9 @@ pub fn unescape(raw: &str) -> Result<String, ParseError> {
     while let Some(pos) = rest.find('&') {
         out.push_str(&rest[..pos]);
         let after = &rest[pos + 1..];
-        let semi = after.find(';').ok_or_else(|| ParseError::BadEntity(after.to_string()))?;
+        let semi = after
+            .find(';')
+            .ok_or_else(|| ParseError::BadEntity(after.to_string()))?;
         let ent = &after[..semi];
         match ent {
             "amp" => out.push('&'),
@@ -297,13 +345,17 @@ pub fn unescape(raw: &str) -> Result<String, ParseError> {
             _ if ent.starts_with("#x") || ent.starts_with("#X") => {
                 let code = u32::from_str_radix(&ent[2..], 16)
                     .map_err(|_| ParseError::BadEntity(ent.to_string()))?;
-                out.push(char::from_u32(code).ok_or_else(|| ParseError::BadEntity(ent.to_string()))?);
+                out.push(
+                    char::from_u32(code).ok_or_else(|| ParseError::BadEntity(ent.to_string()))?,
+                );
             }
             _ if ent.starts_with('#') => {
                 let code: u32 = ent[1..]
                     .parse()
                     .map_err(|_| ParseError::BadEntity(ent.to_string()))?;
-                out.push(char::from_u32(code).ok_or_else(|| ParseError::BadEntity(ent.to_string()))?);
+                out.push(
+                    char::from_u32(code).ok_or_else(|| ParseError::BadEntity(ent.to_string()))?,
+                );
             }
             _ => return Err(ParseError::BadEntity(ent.to_string())),
         }
@@ -395,10 +447,9 @@ fn write_elem(e: &Element, depth: usize, out: &mut String) {
         out.push_str(&escape(&a.value));
         out.push('"');
     }
-    let has_meaningful_children = e
-        .children
-        .iter()
-        .any(|c| !matches!(c, Node::Text(t) if t.trim().is_empty()) && !matches!(c, Node::Comment(_)));
+    let has_meaningful_children = e.children.iter().any(|c| {
+        !matches!(c, Node::Text(t) if t.trim().is_empty()) && !matches!(c, Node::Comment(_))
+    });
     if !has_meaningful_children {
         out.push_str("/>");
         return;
@@ -499,7 +550,10 @@ pub struct Stats {
 }
 
 pub fn stats(doc: &Document, bytes: usize) -> Stats {
-    let mut s = Stats { bytes, ..Default::default() };
+    let mut s = Stats {
+        bytes,
+        ..Default::default()
+    };
     fn walk(e: &Element, d: usize, s: &mut Stats) {
         s.elements += 1;
         s.attrs += e.attrs.len();
@@ -533,7 +587,11 @@ impl Element {
         if let Some(a) = self.attr_mut(name) {
             a.set(value);
         } else {
-            self.attrs.push(Attr { name: name.to_string(), raw: escape(value), value: value.to_string() });
+            self.attrs.push(Attr {
+                name: name.to_string(),
+                raw: escape(value),
+                value: value.to_string(),
+            });
         }
     }
 

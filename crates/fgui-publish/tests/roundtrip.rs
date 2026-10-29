@@ -259,8 +259,10 @@ fn from_xml_builder_from_scratch_matches_official() {
         0,
         "字段不一致：
 {}",
-        field.rows.join("
-")
+        field.rows.join(
+            "
+"
+        )
     );
     assert_eq!(built.strings, official.strings);
     assert_eq!(built.s_indices, official.s_indices);
@@ -290,9 +292,15 @@ fn from_xml_builder_from_scratch_matches_official() {
             let got = image::open(generated_dir.join(&*name))
                 .unwrap_or_else(|e| panic!("missing generated {name}: {e}"))
                 .to_rgba8();
-            let want = image::open(entry.path()).expect("official atlas").to_rgba8();
+            let want = image::open(entry.path())
+                .expect("official atlas")
+                .to_rgba8();
             assert_eq!(got.dimensions(), want.dimensions(), "{name} size");
-            let n = got.pixels().zip(want.pixels()).filter(|(a, b)| a != b).count();
+            let n = got
+                .pixels()
+                .zip(want.pixels())
+                .filter(|(a, b)| a != b)
+                .count();
             assert_eq!(n, 0, "{name} PNG 差异 {n}");
         }
     }

@@ -21,10 +21,6 @@ impl W {
         W { buf: Vec::new() }
     }
 
-    fn with_capacity(n: usize) -> Self {
-        W { buf: Vec::with_capacity(n) }
-    }
-
     fn u8(&mut self, v: u8) {
         self.buf.push(v);
     }
@@ -88,7 +84,10 @@ impl<'a> StrTab<'a> {
     }
 
     fn preserving(raw: &'a [u16]) -> Self {
-        StrTab { raw: Some(raw), ..Default::default() }
+        StrTab {
+            raw: Some(raw),
+            ..Default::default()
+        }
     }
 
     /// 返回要写入的 u16 索引：null→65534，空串→65533，其余→表内下标。
@@ -229,7 +228,11 @@ fn encode_with(pkg: &Package, preserve: bool) -> Result<Vec<u8>, Error> {
     let ver2 = pkg.version >= 2;
     let seg_count = pkg.seg_count.max(1);
 
-    let mut tab = if preserve { StrTab::preserving(&pkg.s_indices) } else { StrTab::new() };
+    let mut tab = if preserve {
+        StrTab::preserving(&pkg.s_indices)
+    } else {
+        StrTab::new()
+    };
     let mut blocks: Vec<Option<Vec<u8>>> = vec![None; seg_count as usize];
 
     // block0：依赖 + 分支
@@ -369,7 +372,8 @@ fn encode_with(pkg: &Package, preserve: bool) -> Result<Vec<u8>, Error> {
         use flate2::write::ZlibEncoder;
         use std::io::Write;
         let mut e = ZlibEncoder::new(Vec::new(), flate2::Compression::default());
-        e.write_all(&out[index_pos..]).map_err(|e| Error::Io(e.to_string()))?;
+        e.write_all(&out[index_pos..])
+            .map_err(|e| Error::Io(e.to_string()))?;
         let body = e.finish().map_err(|e| Error::Io(e.to_string()))?;
         out.truncate(index_pos);
         out.extend_from_slice(&body);

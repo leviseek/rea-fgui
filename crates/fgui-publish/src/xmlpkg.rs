@@ -309,11 +309,9 @@ fn movieclip_size(path: &Path) -> Result<(i32, i32), Error> {
             w = c.u16()? as i32;
             h = c.u16()? as i32;
         }
-        100 => {
-            if min_x != i32::MAX {
-                w = max_x - min_x.min(0);
-                h = max_y - min_y.min(0);
-            }
+        100 if min_x != i32::MAX => {
+            w = max_x - min_x.min(0);
+            h = max_y - min_y.min(0);
         }
         _ => {}
     }
@@ -369,7 +367,9 @@ fn package_duplicate_padding(pkg_dir: &Path) -> Result<HashMap<String, bool>, Er
 /// 解析 `.jta` 内嵌纹理，返回 `spriteId -> (JPEG/PNG 字节, w, h)`。
 ///
 /// spriteId 与 `movieclip_data` 一致：`<mcId>_<texture 首次出现的帧下标>`。
-fn jta_textures(path: &Path, mc_id: &str) -> Result<HashMap<String, (Vec<u8>, i32, i32)>, Error> {
+type JtaTexture = (Vec<u8>, i32, i32);
+
+fn jta_textures(path: &Path, mc_id: &str) -> Result<HashMap<String, JtaTexture>, Error> {
     let data =
         std::fs::read(path).map_err(|e| Error::Io(format!("读 {} 失败：{e}", path.display())))?;
     let mut c = Be::new(&data);
@@ -428,8 +428,9 @@ fn jta_textures(path: &Path, mc_id: &str) -> Result<HashMap<String, (Vec<u8>, i3
             .get(tex as usize)
             .ok_or_else(|| Error::Format(format!("texture {tex} 越界")))?
             .clone();
-        let img = image::load_from_memory(&bytes)
-            .map_err(|e| Error::Format(format!("解码 {} texture {tex} 失败：{e}", path.display())))?;
+        let img = image::load_from_memory(&bytes).map_err(|e| {
+            Error::Format(format!("解码 {} texture {tex} 失败：{e}", path.display()))
+        })?;
         let (w, h) = (img.width(), img.height());
         out.insert(format!("{mc_id}_{first}"), (bytes, w as i32, h as i32));
     }
@@ -488,15 +489,16 @@ fn generated_layout(
     let duplicate = package_duplicate_padding(pkg_dir)?;
     let standalone = package_standalone(pkg_dir)?;
     // 先把 movieclip 帧纹理抽出来；顺序由 `order` 决定，未给 order 时按帧下标。
-    let mut movie_frames: HashMap<String, (Vec<u8>, i32, i32)> = HashMap::new();
+    let mut movie_frames: HashMap<String, JtaTexture> = HashMap::new();
     let mut movie_order: HashMap<String, Vec<String>> = HashMap::new();
     for it in items.iter().filter(|it| it.type_id == 1) {
         let Some(id) = it.id.as_deref() else { continue };
         let r = by_id
             .get(id)
             .ok_or_else(|| Error::Format(format!("找不到 movieclip 资源 {id}")))?;
-        let mut frames: Vec<(String, (Vec<u8>, i32, i32))> =
-            jta_textures(&res_path(pkg_dir, r), id)?.into_iter().collect();
+        let mut frames: Vec<(String, JtaTexture)> = jta_textures(&res_path(pkg_dir, r), id)?
+            .into_iter()
+            .collect();
         frames.sort_by_key(|(sid, _)| {
             sid.rsplit('_')
                 .next()
@@ -604,8 +606,12 @@ fn generated_layout(
             }
         }
         groups.sort_by(|a, b| {
-            let ab = a.2.iter().find(|it| !it.name.as_deref().unwrap_or("").contains('@'));
-            let bb = b.2.iter().find(|it| !it.name.as_deref().unwrap_or("").contains('@'));
+            let ab =
+                a.2.iter()
+                    .find(|it| !it.name.as_deref().unwrap_or("").contains('@'));
+            let bb =
+                b.2.iter()
+                    .find(|it| !it.name.as_deref().unwrap_or("").contains('@'));
             let (ae, ai) = ab
                 .map(|it| (it.exported, it.id.clone().unwrap_or_default()))
                 .unwrap_or((false, String::new()));

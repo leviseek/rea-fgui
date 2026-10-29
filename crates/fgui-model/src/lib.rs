@@ -105,15 +105,18 @@ impl Package {
             let name = res.attr("name").unwrap_or_default().to_string();
             let path = res.attr("path").unwrap_or("/").to_string();
             let kind = res.name.clone();
-            let rel = format!(
-                "{}{}",
-                path.trim_start_matches('/'),
-                name
-            );
+            let rel = format!("{}{}", path.trim_start_matches('/'), name);
             let file_abs = dir.join(path.trim_start_matches('/')).join(&name);
             let has_file = matches!(
                 kind.as_str(),
-                "component" | "image" | "font" | "sound" | "movieclip" | "atlas" | "spine" | "dragonbones"
+                "component"
+                    | "image"
+                    | "font"
+                    | "sound"
+                    | "movieclip"
+                    | "atlas"
+                    | "spine"
+                    | "dragonbones"
             );
             let file = if has_file {
                 Some(
@@ -128,7 +131,11 @@ impl Package {
             let scale = res.attr("scale").map(|s| s.to_string());
             let scale9 = res.attr("scale9grid").and_then(|v| {
                 let nums: Vec<i32> = v.split(',').filter_map(|x| x.trim().parse().ok()).collect();
-                if nums.len() == 4 { Some([nums[0], nums[1], nums[2], nums[3]]) } else { None }
+                if nums.len() == 4 {
+                    Some([nums[0], nums[1], nums[2], nums[3]])
+                } else {
+                    None
+                }
             });
             let width = res.attr("width").and_then(|v| v.trim().parse().ok());
             let height = res.attr("height").and_then(|v| v.trim().parse().ok());
@@ -160,7 +167,11 @@ impl Package {
             .map(|s| s.to_string_lossy().to_string())
             .unwrap_or_default();
         Ok(Package {
-            info: PackageInfo { id, dir: dir_name, resources },
+            info: PackageInfo {
+                id,
+                dir: dir_name,
+                resources,
+            },
             dir: dir.to_path_buf(),
             by_id,
             by_name,
@@ -369,7 +380,13 @@ impl Project {
             .enumerate()
             .map(|(i, p)| (p.info.id.clone(), i))
             .collect();
-        Ok(Project { root, packages, journal_dir: None, by_dir, by_id })
+        Ok(Project {
+            root,
+            packages,
+            journal_dir: None,
+            by_dir,
+            by_id,
+        })
     }
 
     /// 指定编辑日志目录（测试与多工程隔离用）；不调用则走默认目录。
@@ -423,9 +440,13 @@ impl Project {
     pub fn load_component(&self, pkg: &Package, key: &str) -> Result<Component> {
         let (name, path) = self.component_path(pkg, key)?;
         let text = std::fs::read_to_string(&path)?;
-        let doc = parse(&text)
-            .map_err(|e| Error::Parse(format!("{}: {e}", path.display())))?;
-        Ok(Component { package: pkg.info.dir.clone(), name, path, doc })
+        let doc = parse(&text).map_err(|e| Error::Parse(format!("{}: {e}", path.display())))?;
+        Ok(Component {
+            package: pkg.info.dir.clone(),
+            name,
+            path,
+            doc,
+        })
     }
 
     /// 组件 XML 迭代器：返回 (包, 组件名, 路径)
@@ -447,7 +468,9 @@ impl Project {
             .ok_or_else(|| Error::NotFound(format!("{} 中的资源 {resource}", pkg.info.dir)))?;
         let mut hits = Vec::new();
         for (owner, cname, path) in self.component_files() {
-            let Ok(text) = std::fs::read_to_string(&path) else { continue };
+            let Ok(text) = std::fs::read_to_string(&path) else {
+                continue;
+            };
             let Ok(doc) = parse(&text) else { continue };
             visit_elements(&doc.root, &mut |e| {
                 if e.attr("src") == Some(res.id.as_str())
@@ -499,7 +522,9 @@ impl Project {
             }
         }
         for (pkg, cname, path) in self.component_files() {
-            let Ok(text) = std::fs::read_to_string(&path) else { continue };
+            let Ok(text) = std::fs::read_to_string(&path) else {
+                continue;
+            };
             let Ok(doc) = parse(&text) else {
                 issues.push(Issue {
                     level: "error".into(),
@@ -554,7 +579,7 @@ impl Project {
                                         .unwrap_or_default()
                                 });
                                 let parts: Vec<&str> = spec.split(',').map(str::trim).collect();
-                                if parts.len() % 2 == 0 {
+                                if parts.len().is_multiple_of(2) {
                                     for pair in parts.chunks_exact(2) {
                                         let (name, page) = (pair[0], pair[1]);
                                         match child.get(name) {
@@ -563,7 +588,10 @@ impl Project {
                                                 kind: "unknown_controller".into(),
                                                 package: pkg.info.dir.clone(),
                                                 component: component_for_issue.clone(),
-                                                element: e.attr("id").unwrap_or_default().to_string(),
+                                                element: e
+                                                    .attr("id")
+                                                    .unwrap_or_default()
+                                                    .to_string(),
                                                 message: format!(
                                                     "组件实例引用了子组件不存在的控制器 \"{name}\""
                                                 ),
@@ -652,7 +680,10 @@ impl Project {
                     *ids.entry(id.to_string()).or_insert(0) += 1;
                 }
                 if let Some(src) = e.attr("src") {
-                    let target_pkg = e.attr("pkg").and_then(|p| self.package_by_id(p)).or(Some(pkg));
+                    let target_pkg = e
+                        .attr("pkg")
+                        .and_then(|p| self.package_by_id(p))
+                        .or(Some(pkg));
                     let known = target_pkg
                         .map(|p| p.resource_by_id(src).is_some())
                         .unwrap_or(false);
@@ -821,8 +852,15 @@ impl Component {
         pages: &BTreeMap<String, String>,
     ) -> std::collections::HashSet<String> {
         let mut hidden = std::collections::HashSet::new();
-        fn walk(e: &Element, pages: &BTreeMap<String, String>, hidden: &mut std::collections::HashSet<String>) {
-            let gears: Vec<&Element> = e.elems().filter(|c| c.name == "gearDisplay" || c.name == "gearDisplay2").collect();
+        fn walk(
+            e: &Element,
+            pages: &BTreeMap<String, String>,
+            hidden: &mut std::collections::HashSet<String>,
+        ) {
+            let gears: Vec<&Element> = e
+                .elems()
+                .filter(|c| c.name == "gearDisplay" || c.name == "gearDisplay2")
+                .collect();
             if !gears.is_empty() {
                 if let Some(id) = e.attr("id") {
                     let mut visible = true;
@@ -1131,11 +1169,15 @@ impl Project {
                     comp.name, ids
                 )));
             }
-            pending.push((comp.path.clone(), original, comp.to_bytes(), comp.name.clone()));
+            pending.push((
+                comp.path.clone(),
+                original,
+                comp.to_bytes(),
+                comp.name.clone(),
+            ));
         }
 
-        let mut issues = Vec::new();
-        let has_error = |issues: &Vec<Issue>| issues.iter().any(|i| i.level == "error");
+        let mut issues;
 
         let mut rolled_back = false;
         if !dry_run {
@@ -1155,7 +1197,6 @@ impl Project {
         } else {
             issues = self.validate();
         }
-        let _ = has_error(&issues);
 
         inverse_ops.reverse();
         Ok(ApplyReport {

@@ -38,7 +38,9 @@ struct Output {
 }
 
 fn collect(root: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(rd) = std::fs::read_dir(root) else { return };
+    let Ok(rd) = std::fs::read_dir(root) else {
+        return;
+    };
     for entry in rd.flatten() {
         let p = entry.path();
         if p.is_dir() {
@@ -180,7 +182,11 @@ fn main() {
         }
     }
 
-    let out = Output { roots, totals, files: reports };
+    let out = Output {
+        roots,
+        totals,
+        files: reports,
+    };
     if let Some(path) = dump {
         let payload = serde_json::json!({
             "summary": out,
@@ -204,19 +210,37 @@ fn main() {
         out.totals.canonical_bytes_equal,
     );
     if std::env::var("DIAG").is_ok() {
-        let mut shown = 0;
-        for f in out.files.iter().filter(|f| !f.raw_ok || !f.canonical_reparses) {
-            if shown >= 6 { break; }
-            shown += 1;
+        for (shown, f) in out
+            .files
+            .iter()
+            .filter(|f| !f.raw_ok || !f.canonical_reparses)
+            .enumerate()
+        {
+            if shown >= 6 {
+                break;
+            }
             let bytes = std::fs::read(&f.path).unwrap_or_default();
-            let Ok(text) = std::str::from_utf8(&bytes) else { continue };
+            let Ok(text) = std::str::from_utf8(&bytes) else {
+                continue;
+            };
             if let Ok(doc) = fgui_xml::parse(text) {
                 let raw = fgui_xml::write_raw(&doc);
                 let canon = fgui_xml::write_canonical(&doc);
-                println!("--- {} raw_ok={} canon={}", f.path, f.raw_ok, f.canonical_reparses);
+                println!(
+                    "--- {} raw_ok={} canon={}",
+                    f.path, f.raw_ok, f.canonical_reparses
+                );
                 if !f.raw_ok {
-                    let at = raw.bytes().zip(text.bytes()).position(|(a, b)| a != b).unwrap_or(raw.len().min(text.len()));
-                    println!("  raw diff at {at}: orig={:?} gen={:?}", text.get(at.saturating_sub(30)..(at + 30).min(text.len())), raw.get(at.saturating_sub(30)..(at + 30).min(raw.len())));
+                    let at = raw
+                        .bytes()
+                        .zip(text.bytes())
+                        .position(|(a, b)| a != b)
+                        .unwrap_or(raw.len().min(text.len()));
+                    println!(
+                        "  raw diff at {at}: orig={:?} gen={:?}",
+                        text.get(at.saturating_sub(30)..(at + 30).min(text.len())),
+                        raw.get(at.saturating_sub(30)..(at + 30).min(raw.len()))
+                    );
                 }
                 if let Ok(d2) = fgui_xml::parse(&canon) {
                     let a = fgui_xml::normalize(&doc.root);
@@ -229,14 +253,21 @@ fn main() {
         }
     }
 
-    for f in out.files.iter().filter(|f| !f.raw_ok || !f.canonical_reparses) {
-        println!("FAIL {} raw_ok={} canon={} err={:?}", f.path, f.raw_ok, f.canonical_reparses, f.error);
+    for f in out
+        .files
+        .iter()
+        .filter(|f| !f.raw_ok || !f.canonical_reparses)
+    {
+        println!(
+            "FAIL {} raw_ok={} canon={} err={:?}",
+            f.path, f.raw_ok, f.canonical_reparses, f.error
+        );
     }
-    if out.totals.raw_ok != out.totals.files || out.totals.canonical_reparses_ok != out.totals.files {
+    if out.totals.raw_ok != out.totals.files || out.totals.canonical_reparses_ok != out.totals.files
+    {
         std::process::exit(1);
     }
 }
-
 
 fn first_diff(a: &fgui_xml::Element, b: &fgui_xml::Element, path: &str) -> String {
     if a.name != b.name {
@@ -247,18 +278,28 @@ fn first_diff(a: &fgui_xml::Element, b: &fgui_xml::Element, path: &str) -> Strin
     }
     for (x, y) in a.attrs.iter().zip(b.attrs.iter()) {
         if x.name != y.name || x.value != y.value {
-            return format!("{path}: attr {} = {:?} vs {} = {:?}", x.name, x.value, y.name, y.value);
+            return format!(
+                "{path}: attr {} = {:?} vs {} = {:?}",
+                x.name, x.value, y.name, y.value
+            );
         }
     }
     if a.children.len() != b.children.len() {
-        return format!("{path}: child count {} vs {} ({} vs {})", a.children.len(), b.children.len(),
-            a.children.first().map(describe).unwrap_or_default(), b.children.first().map(describe).unwrap_or_default());
+        return format!(
+            "{path}: child count {} vs {} ({} vs {})",
+            a.children.len(),
+            b.children.len(),
+            a.children.first().map(describe).unwrap_or_default(),
+            b.children.first().map(describe).unwrap_or_default()
+        );
     }
     for (x, y) in a.children.iter().zip(b.children.iter()) {
         match (x, y) {
             (fgui_xml::Node::Elem(ex), fgui_xml::Node::Elem(ey)) => {
                 let r = first_diff(ex, ey, &format!("{path}/{}", ex.name));
-                if !r.is_empty() { return r; }
+                if !r.is_empty() {
+                    return r;
+                }
             }
             (fgui_xml::Node::Text(tx), fgui_xml::Node::Text(ty)) => {
                 if tx != ty {

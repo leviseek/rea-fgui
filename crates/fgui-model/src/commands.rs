@@ -137,7 +137,12 @@ impl Project {
                             inverse: r.inverse.into_iter().map(Command::Struct).collect(),
                         },
                         Err(e) => {
-                            return self.rollback_after_error(&inverses, e, dry_run, rollback_on_error)
+                            return self.rollback_after_error(
+                                &inverses,
+                                e,
+                                dry_run,
+                                rollback_on_error,
+                            )
                         }
                     }
                 }
@@ -182,7 +187,9 @@ impl Project {
             let mut undo = inverses.to_vec();
             undo.reverse();
             if let Err(rb) = self.apply_commands_inner(&undo, false, false) {
-                return Err(Error::Invalid(format!("{err}；回滚已应用的命令也失败：{rb}")));
+                return Err(Error::Invalid(format!(
+                    "{err}；回滚已应用的命令也失败：{rb}"
+                )));
             }
         }
         Err(err)

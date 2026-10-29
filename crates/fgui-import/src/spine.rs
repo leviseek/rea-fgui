@@ -134,9 +134,7 @@ pub(crate) fn read_binary_meta(data: &[u8]) -> Result<SpineBinaryMeta, Error> {
         let _hash = r.read_string()?;
         let v = r.read_string()?;
         if !looks_like_version(&v) {
-            return Err(Error::Invalid(format!(
-                "Spine .skel 版本头不识别：{v}"
-            )));
+            return Err(Error::Invalid(format!("Spine .skel 版本头不识别：{v}")));
         }
         version = Some(v);
     }
@@ -304,25 +302,12 @@ fn import_spine_inner(req: &SpineRequest) -> Result<SpineReport, Error> {
     let mut attrs = vec![
         ("width".into(), width.to_string()),
         ("height".into(), height.to_string()),
-        (
-            "require".into(),
-            require.join(","),
-        ),
-        (
-            "atlasNames".into(),
-            atlas_names.unwrap_or_default(),
-        ),
+        ("require".into(), require.join(",")),
+        ("atlasNames".into(), atlas_names.unwrap_or_default()),
         ("anchor".into(), req.anchor.clone()),
     ];
     attrs.retain(|(k, v)| k != "atlasNames" || !v.is_empty());
-    let spine_id = register_entry(
-        &pkg_dir,
-        "spine",
-        &skel_name,
-        &path,
-        req.exported,
-        &attrs,
-    )?;
+    let spine_id = register_entry(&pkg_dir, "spine", &skel_name, &path, req.exported, &attrs)?;
     Ok(SpineReport {
         spine_id,
         skeleton: skel_name,

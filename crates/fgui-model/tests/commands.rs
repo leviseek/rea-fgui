@@ -90,7 +90,9 @@ fn set_undo_redo_restores_bytes() {
     let before = main_xml(&root);
     let p = open(&root);
 
-    let r = p.apply_commands(&[set_op("n0_abcd", "xy", "10,20")], false).unwrap();
+    let r = p
+        .apply_commands(&[set_op("n0_abcd", "xy", "10,20")], false)
+        .unwrap();
     assert!(r.written && !r.rolled_back, "{r:?}");
     assert!(r.journal_id.is_some());
     assert_eq!(r.inverse.len(), 1);

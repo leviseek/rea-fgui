@@ -7,7 +7,7 @@ use crate::psd_meta::{parse_layer_name, validate_nine_grid, GearColor};
 use crate::psd_text::{extract_meta, extract_texts, text_element_at, PsdTextReport};
 use crate::psd_tree::write_nested_component;
 use crate::{import, register_entry, AssetKind, Error, ImportReport, ImportRequest};
-use image::{RgbaImage, ImageFormat};
+use image::{ImageFormat, RgbaImage};
 use psd::Psd;
 use serde::Serialize;
 use std::collections::HashSet;
@@ -82,7 +82,7 @@ fn safe_stem(raw: &str, index: usize) -> String {
 }
 
 fn apply_layer_opacity(img: &mut RgbaImage, opacity: u8) {
-    if opacity >= 255 {
+    if opacity == 255 {
         return;
     }
     for px in img.pixels_mut() {
@@ -141,12 +141,7 @@ fn write_png(img: &RgbaImage, path: &Path) -> Result<(), Error> {
         .map_err(|e| Error::Io(format!("写 PNG {} 失败：{e}", path.display())))
 }
 
-fn register(
-    req: &PsdRequest,
-    path: &str,
-    name: &str,
-    file: &Path,
-) -> Result<ImportReport, Error> {
+fn register(req: &PsdRequest, path: &str, name: &str, file: &Path) -> Result<ImportReport, Error> {
     import(&ImportRequest {
         project: req.project.clone(),
         package: req.package.clone(),
@@ -234,9 +229,9 @@ fn import_psd_inner(req: &PsdRequest) -> Result<PsdReport, Error> {
         text_raw_names.insert(t.layer.clone());
         t.index = layer_indices.get_mut(&t.layer).and_then(|q| {
             // 同名图层优先按 xy 匹配，避免上下层 index 对调；匹配不到再取队列头。
-            let pos = q.iter().position(|(_, x, y)| {
-                (*x - t.x).abs() <= 1 && (*y - t.y).abs() <= 1
-            });
+            let pos = q
+                .iter()
+                .position(|(_, x, y)| (*x - t.x).abs() <= 1 && (*y - t.y).abs() <= 1);
             if let Some(pos) = pos {
                 Some(q.remove(pos).0)
             } else if !q.is_empty() {
@@ -279,11 +274,7 @@ fn import_psd_inner(req: &PsdRequest) -> Result<PsdReport, Error> {
             std::collections::HashMap::new();
         for (i, layer) in psd.layers().iter().enumerate() {
             let group_path = psd_group_path(&psd, layer.parent_id());
-            let group = sidecar
-                .groups
-                .get(&group_path)
-                .copied()
-                .unwrap_or_default();
+            let group = sidecar.groups.get(&group_path).copied().unwrap_or_default();
             let mut layer_key = group_path.clone();
             layer_key.push(layer.name().to_string());
             let layer_hidden = sidecar.layers.get(&layer_key).copied().unwrap_or(false);
@@ -317,10 +308,7 @@ fn import_psd_inner(req: &PsdRequest) -> Result<PsdReport, Error> {
             }
             let raw_name = layer.name();
             let meta = parse_layer_name(raw_name)?;
-            if meta.name.starts_with("txt_")
-                || text_layers.contains(&meta.name)
-                || opacity == 0
-            {
+            if meta.name.starts_with("txt_") || text_layers.contains(&meta.name) || opacity == 0 {
                 report.skipped += 1;
                 continue;
             }
@@ -346,9 +334,14 @@ fn import_psd_inner(req: &PsdRequest) -> Result<PsdReport, Error> {
                     .or_insert_with(|| base_layer.rgba());
                 apply_clipping_mask(&mut full, base, base_layer.opacity());
             }
-            let mut img =
-                image::imageops::crop_imm(&full, l.max(0) as u32, t.max(0) as u32, w as u32, h as u32)
-                    .to_image();
+            let mut img = image::imageops::crop_imm(
+                &full,
+                l.max(0) as u32,
+                t.max(0) as u32,
+                w as u32,
+                h as u32,
+            )
+            .to_image();
             // psd crate 的 rgba() 不含图层/父组 opacity；单层导出需要自己乘 alpha。
             apply_layer_opacity(&mut img, opacity);
             let mut stem = safe_stem(&meta.name, i);
@@ -417,8 +410,6 @@ fn import_psd_inner(req: &PsdRequest) -> Result<PsdReport, Error> {
     }
     Ok(report)
 }
-
-
 
 pub(crate) struct ButtonSpec {
     pub(crate) base: String,
@@ -508,7 +499,10 @@ pub(crate) fn write_button_component(
 ) -> Result<(), Error> {
     let target = pkg_dir.join(cpath.trim_start_matches('/')).join(&spec.file);
     if target.exists() {
-        return Err(Error::Conflict(format!("按钮组件已存在：{}", target.display())));
+        return Err(Error::Conflict(format!(
+            "按钮组件已存在：{}",
+            target.display()
+        )));
     }
     let mut body = format!(
         "<component size=\"{},{}\" extention=\"Button\">\n  <controller name=\"button\" pages=\"0,up,1,down,2,over,3,selectedOver\" selected=\"0\"/>\n  <displayList>\n",
@@ -541,12 +535,13 @@ pub(crate) fn write_button_component(
         body.push('\n');
     }
     body.push_str("  </displayList>\n  <Button/>\n</component>\n");
-    if let Some(parent) = target.parent() { std::fs::create_dir_all(parent)?; }
+    if let Some(parent) = target.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
     std::fs::write(&target, body)?;
     register_entry(pkg_dir, "component", &spec.file, cpath, false, &[])?;
     Ok(())
 }
-
 
 pub(crate) fn infer_side_pair(x: i32, y: i32, w: i32, h: i32, cw: i32, ch: i32) -> String {
     let t = 2;
@@ -580,13 +575,7 @@ pub(crate) fn infer_side_pair(x: i32, y: i32, w: i32, h: i32, cw: i32, ch: i32) 
 /// 文本的 relation：按文本 bbox 相对目标组件画布推断。
 /// 点文本的 bbox 常退化为 0×0，此时 xy 仍可表达锚点（对齐/居中），沿用
 /// `compose.ts::inferRelations` 的口径，不因零尺寸跳过。
-pub(crate) fn text_relation(
-    t: &PsdTextReport,
-    dx: i32,
-    dy: i32,
-    cw: i32,
-    ch: i32,
-) -> String {
+pub(crate) fn text_relation(t: &PsdTextReport, dx: i32, dy: i32, cw: i32, ch: i32) -> String {
     infer_side_pair(t.x - dx, t.y - dy, t.width, t.height, cw, ch)
 }
 
@@ -625,11 +614,7 @@ pub(crate) fn attach_relation(elem: String, rel: &str) -> String {
 }
 
 /// 给元素加 `<gearColor>`（可选）与 `<relation>`，顺序与官方编辑器一致。
-pub(crate) fn attach_children(
-    elem: String,
-    rel: &str,
-    gear_color: Option<&GearColor>,
-) -> String {
+pub(crate) fn attach_children(elem: String, rel: &str, gear_color: Option<&GearColor>) -> String {
     if rel.is_empty() && gear_color.is_none() {
         return elem;
     }
@@ -676,7 +661,9 @@ fn write_component(
     let mut title_texts: std::collections::HashSet<usize> = std::collections::HashSet::new();
     let all_layers: Vec<&PsdLayerReport> = report.layer_details.iter().collect();
     for l in &report.layer_details {
-        let Some(spec) = button_spec(l, &all_layers) else { continue; };
+        let Some(spec) = button_spec(l, &all_layers) else {
+            continue;
+        };
         if button_specs.iter().any(|s| s.id == spec.id) {
             continue;
         }
@@ -690,14 +677,7 @@ fn write_component(
         if let Some((i, _)) = title {
             title_texts.insert(i);
         }
-        write_button_component(
-            req,
-            &pkg_dir,
-            &path,
-            &cpath,
-            &spec,
-            title.map(|(_, t)| t),
-        )?;
+        write_button_component(req, &pkg_dir, &path, &cpath, &spec, title.map(|(_, t)| t))?;
         button_specs.push(spec);
     }
     let mut items: Vec<(usize, String)> = Vec::new();
@@ -732,12 +712,7 @@ fn write_component(
             }
             let elem_id = format!("n{i}");
             let elem_name = l.file.trim_end_matches(".png");
-            let file_name = format!(
-                "{}{}{}",
-                req.package,
-                path,
-                l.file
-            );
+            let file_name = format!("{}{}{}", req.package, path, l.file);
             let rel = infer_side_pair(l.x, l.y, l.width, l.height, width, height);
             let elem = format!(
                 "    <image id=\"{elem_id}\" name=\"{}\" src=\"{}\" fileName=\"{}\" xy=\"{},{}\" size=\"{},{}\"/>",
@@ -786,9 +761,11 @@ fn write_component(
             ),
         ));
     }
-    items.sort_by(|a, b| b.0.cmp(&a.0));
+    items.sort_by_key(|x| std::cmp::Reverse(x.0));
     let mut body = String::new();
-    body.push_str(&format!("<component size=\"{width},{height}\">\n  <displayList>\n"));
+    body.push_str(&format!(
+        "<component size=\"{width},{height}\">\n  <displayList>\n"
+    ));
     for (_, e) in items {
         body.push_str(&e);
         body.push('\n');
@@ -868,7 +845,10 @@ mod tests {
         assert_eq!((right.x, right.width), (-16, 126));
 
         let narrow = pad_text(&text_at(10, 10, 14, 16), 0.25);
-        assert_eq!((narrow.x, narrow.y, narrow.width, narrow.height), (10, 10, 24, 20));
+        assert_eq!(
+            (narrow.x, narrow.y, narrow.width, narrow.height),
+            (10, 10, 24, 20)
+        );
 
         assert_eq!(pad_text(&base, 0.0), base);
         let point = text_at(10, 10, 0, 0);
@@ -878,10 +858,22 @@ mod tests {
     #[test]
     fn text_relation_uses_target_canvas_and_keeps_gear_order() {
         // 铺满、贴边、居中与点文本锚点都沿用 compose.ts 的口径。
-        assert_eq!(text_relation(&text_at(0, 0, 100, 50), 0, 0, 100, 50), "width-width,height-height");
-        assert_eq!(text_relation(&text_at(82, 30, 18, 10), 0, 0, 100, 50), "right-right");
-        assert_eq!(text_relation(&text_at(0, 0, 0, 0), 0, 0, 100, 50), "left-left,top-top");
-        assert_eq!(text_relation(&text_at(50, 25, 0, 0), 0, 0, 100, 50), "center-center,middle-middle");
+        assert_eq!(
+            text_relation(&text_at(0, 0, 100, 50), 0, 0, 100, 50),
+            "width-width,height-height"
+        );
+        assert_eq!(
+            text_relation(&text_at(82, 30, 18, 10), 0, 0, 100, 50),
+            "right-right"
+        );
+        assert_eq!(
+            text_relation(&text_at(0, 0, 0, 0), 0, 0, 100, 50),
+            "left-left,top-top"
+        );
+        assert_eq!(
+            text_relation(&text_at(50, 25, 0, 0), 0, 0, 100, 50),
+            "center-center,middle-middle"
+        );
         assert_eq!(text_relation(&text_at(50, 25, 0, 0), 10, 5, 100, 50), "");
 
         let color = GearColor {
@@ -902,12 +894,17 @@ mod tests {
         let gear = elem.find("<gearDisplay").unwrap();
         let gear_color = elem.find("<gearColor").unwrap();
         let rel = elem.find("<relation").unwrap();
-        assert!(gear < gear_color && gear_color < rel, "子元素顺序错：{elem}");
+        assert!(
+            gear < gear_color && gear_color < rel,
+            "子元素顺序错：{elem}"
+        );
         assert!(elem.contains("pages=\"1\""));
         assert!(elem.contains("values=\"#ffffff|#000000\""));
         assert!(elem.contains("sidePair=\"width-width,height-height\""));
-        let doc = fgui_xml::parse(&format!("<component size=\"100,50\">\n{elem}\n</component>"))
-            .unwrap();
+        let doc = fgui_xml::parse(&format!(
+            "<component size=\"100,50\">\n{elem}\n</component>"
+        ))
+        .unwrap();
         assert_eq!(doc.root.elems().count(), 1);
     }
 
@@ -1080,7 +1077,10 @@ mod tests {
         let bottom = home.find("demo_img_bottom").expect("bottom image");
         let text = home.find("mid_label").expect("text layer");
         let top = home.find("demo_img_top").expect("top image");
-        assert!(bottom < text && text < top, "文本未按图层 index 混排：{home}");
+        assert!(
+            bottom < text && text < top,
+            "文本未按图层 index 混排：{home}"
+        );
         assert!(home.contains("text=\"MID\""), "{home}");
     }
 
@@ -1115,10 +1115,7 @@ mod tests {
                 "@Page(Test)",
                 vec![tree_group(
                     "@Component(Card)",
-                    vec![
-                        tree_image("img_bg", 0.0, 0.0, 100.0, 60.0),
-                        text,
-                    ],
+                    vec![tree_image("img_bg", 0.0, 0.0, 100.0, 60.0), text],
                 )],
             )],
             100.0,
@@ -1208,13 +1205,17 @@ mod tests {
         let dir = root.join("assets/Test");
         let one = std::fs::read_to_string(dir.join("SameCom.xml")).unwrap();
         let two = std::fs::read_to_string(dir.join("SameCom_1.xml")).unwrap();
-        let all = format!("{one}
-{two}");
+        let all = format!(
+            "{one}
+{two}"
+        );
         assert_eq!(all.matches("text=\"A\"").count(), 1, "{all}");
         assert_eq!(all.matches("text=\"B\"").count(), 1, "{all}");
-        assert!((one.contains("text=\"A\"") && two.contains("text=\"B\""))
-            || (one.contains("text=\"B\"") && two.contains("text=\"A\"")),
-            "文本落错组件：{all}");
+        assert!(
+            (one.contains("text=\"A\"") && two.contains("text=\"B\""))
+                || (one.contains("text=\"B\"") && two.contains("text=\"A\"")),
+            "文本落错组件：{all}"
+        );
         let root_xml = std::fs::read_to_string(dir.join("Root.xml")).unwrap();
         let view = std::fs::read_to_string(dir.join("TestView.xml")).unwrap();
         assert!(!root_xml.contains("text=\"A\"") && !root_xml.contains("text=\"B\""));
@@ -1270,12 +1271,24 @@ mod tests {
         let view = std::fs::read_to_string(dir.join("TestView.xml")).unwrap();
         assert!(view.contains("viewState.xml"), "{view}");
         assert!(view.contains("ItemsCom.xml"), "{view}");
-        assert!(!view.contains("RowCom.xml"), "@Item 不应越级到 @Page：{view}");
-        assert!(!dir.join("Caseonly.xml").exists(), "@Case 不应退化成普通组件");
+        assert!(
+            !view.contains("RowCom.xml"),
+            "@Item 不应越级到 @Page：{view}"
+        );
+        assert!(
+            !dir.join("Caseonly.xml").exists(),
+            "@Case 不应退化成普通组件"
+        );
 
         let state = std::fs::read_to_string(dir.join("viewState.xml")).unwrap();
-        assert!(state.contains("<controller name=\"view\" pages=\"0,only\""), "{state}");
-        assert!(state.contains("<gearDisplay controller=\"view\" pages=\"0\"/>"), "{state}");
+        assert!(
+            state.contains("<controller name=\"view\" pages=\"0,only\""),
+            "{state}"
+        );
+        assert!(
+            state.contains("<gearDisplay controller=\"view\" pages=\"0\"/>"),
+            "{state}"
+        );
 
         let list = std::fs::read_to_string(dir.join("ItemsCom.xml")).unwrap();
         assert!(list.contains("<list "), "{list}");
@@ -1328,18 +1341,21 @@ mod tests {
         assert!(state.contains("one"), "{state}");
         assert!(state.contains("two"), "{state}");
         assert!(state.contains("three"), "{state}");
-        assert!(!dir.join("Casetwo.xml").exists(), "空 @Case 不应变成普通组件");
-        assert!(!dir.join("Casethree.xml").exists(), "空 @Case 不应变成普通组件");
+        assert!(
+            !dir.join("Casetwo.xml").exists(),
+            "空 @Case 不应变成普通组件"
+        );
+        assert!(
+            !dir.join("Casethree.xml").exists(),
+            "空 @Case 不应变成普通组件"
+        );
     }
 
     #[test]
     fn psd_group_opacity_is_applied_to_exported_png() {
         let root = project("group-opacity");
         let psd = root.join("group-opacity.psd");
-        let mut group = tree_group(
-            "Group",
-            vec![tree_image("img_half", 0.0, 0.0, 8.0, 8.0)],
-        );
+        let mut group = tree_group("Group", vec![tree_image("img_half", 0.0, 0.0, 8.0, 8.0)]);
         group.opacity = Some(0.5);
         write_tree_psd(&psd, vec![group], 8.0, 8.0);
         let report = import_psd(&PsdRequest {
@@ -1551,7 +1567,15 @@ mod tests {
         let hidden_psd = hidden_root.join("text-hidden-group.psd");
         let mut group = tree_group(
             "HiddenGroup",
-            vec![tree_text("txt_hidden", "HIDDEN", 0.0, 0.0, 40.0, 20.0, 20.0)],
+            vec![tree_text(
+                "txt_hidden",
+                "HIDDEN",
+                0.0,
+                0.0,
+                40.0,
+                20.0,
+                20.0,
+            )],
         );
         group.hidden = Some(true);
         write_tree_psd(&hidden_psd, vec![group], 40.0, 20.0);
@@ -1716,7 +1740,10 @@ mod tests {
         })
         .unwrap();
         assert_eq!(report.layer_details[0].layer, "img_bg");
-        assert_eq!(report.layer_details[0].nine_grid.as_deref(), Some("2,2,4,4"));
+        assert_eq!(
+            report.layer_details[0].nine_grid.as_deref(),
+            Some("2,2,4,4")
+        );
 
         let pkg = std::fs::read_to_string(root.join("assets/Test/package.xml")).unwrap();
         assert!(pkg.contains("name=\"demo_img_bg.png\""), "{pkg}");
@@ -1726,7 +1753,12 @@ mod tests {
 
         let comp = std::fs::read_to_string(root.join("assets/Test/Home.xml")).unwrap();
         assert!(comp.contains("name=\"demo_img_bg\""), "{comp}");
-        assert!(comp.contains("<gearColor controller=\"state\" pages=\"0,1\" values=\"#ffffff|#000000\"/>"), "{comp}");
+        assert!(
+            comp.contains(
+                "<gearColor controller=\"state\" pages=\"0,1\" values=\"#ffffff|#000000\"/>"
+            ),
+            "{comp}"
+        );
         let rel = comp.find("<relation").unwrap();
         let gear = comp.find("<gearColor").unwrap();
         assert!(gear < rel, "gearColor 应在 relation 之前：{comp}");
@@ -1735,7 +1767,8 @@ mod tests {
 
     #[test]
     fn psd_flatten_and_layers() {
-        let psd = PathBuf::from("D:/ai-work/fgui-agent/tools/fgui/examples/input/design-example.psd");
+        let psd =
+            PathBuf::from("D:/ai-work/fgui-agent/tools/fgui/examples/input/design-example.psd");
         if !psd.is_file() {
             eprintln!("SKIP: 缺少 PSD 夹具");
             return;
@@ -1800,8 +1833,10 @@ mod tests {
         assert!(std::fs::read_dir(root.join("assets/Test"))
             .unwrap()
             .filter_map(|e| e.ok())
-            .any(|e| e.path().extension().and_then(|s| s.to_str()) == Some("xml")
-                && e.file_name().to_string_lossy().ends_with("Com.xml")));
+            .any(
+                |e| e.path().extension().and_then(|s| s.to_str()) == Some("xml")
+                    && e.file_name().to_string_lossy().ends_with("Com.xml")
+            ));
     }
 
     #[test]
@@ -1836,7 +1871,11 @@ mod tests {
             .filter(|p| p.extension().and_then(|s| s.to_str()) == Some("xml"))
             .find_map(|p| {
                 let t = std::fs::read_to_string(&p).ok()?;
-                if t.contains("name=\"loginType\"") { Some(t) } else { None }
+                if t.contains("name=\"loginType\"") {
+                    Some(t)
+                } else {
+                    None
+                }
             })
             .expect("找不到 loginType 控制器组件");
         assert!(state.contains("<controller name=\"loginType\" pages=\"0,account,1,sms\""));
@@ -1851,11 +1890,17 @@ mod tests {
             .filter(|p| p.extension().and_then(|s| s.to_str()) == Some("xml"))
             .find_map(|p| {
                 let t = std::fs::read_to_string(&p).ok()?;
-                if t.contains("name=\"view\"") { Some(t) } else { None }
+                if t.contains("name=\"view\"") {
+                    Some(t)
+                } else {
+                    None
+                }
             })
             .expect("找不到 view 控制器组件");
         assert!(
-            view.contains("<controller name=\"view\" pages=\"0,loading,1,main,2,serverList,3,loggingIn\""),
+            view.contains(
+                "<controller name=\"view\" pages=\"0,loading,1,main,2,serverList,3,loggingIn\""
+            ),
             "{view}"
         );
         // psd.layers() 自顶向下；输出必须底→顶：背景 → 顶栏 → 面板 → 状态层。
@@ -1864,7 +1909,10 @@ mod tests {
         let topbar = view_root.find("@Component(TopBar)").unwrap();
         let panel = view_root.find("@Panel(LoginPanel)").unwrap();
         let state_layer = view_root.find("@State(view)").unwrap();
-        assert!(bg < topbar && topbar < panel && panel < state_layer, "{view_root}");
+        assert!(
+            bg < topbar && topbar < panel && panel < state_layer,
+            "{view_root}"
+        );
         let list = std::fs::read_to_string(dir.join("ServerListCom.xml")).unwrap();
         assert!(list.contains("<list "));
         assert!(list.contains("defaultItem=\"ui://"));
@@ -1888,7 +1936,10 @@ mod tests {
         let bg = topbar.find("login_img_topbar_bg").unwrap();
         let title = topbar.find("txt_title").unwrap();
         let back = topbar.find("BtnBackCom.xml").unwrap();
-        assert!(bg < title && title < back, "嵌套文本未按 index 混排：{topbar}");
+        assert!(
+            bg < title && title < back,
+            "嵌套文本未按 index 混排：{topbar}"
+        );
     }
 
     #[test]
@@ -2041,5 +2092,4 @@ mod tests {
         let button = login.find("BtnLoginCom.xml").unwrap();
         assert!(bg < button, "扁平模式背景应在按钮之前：{login}");
     }
-
 }

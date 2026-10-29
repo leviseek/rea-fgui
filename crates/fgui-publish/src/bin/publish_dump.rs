@@ -44,10 +44,19 @@ fn scale_label(s: &Scale) -> String {
 }
 
 fn opt(s: &Option<String>) -> &str {
-    s.as_deref().map(|v| if v.is_empty() { "\"\"" } else { v }).unwrap_or("null")
+    s.as_deref()
+        .map(|v| if v.is_empty() { "\"\"" } else { v })
+        .unwrap_or("null")
 }
 
-fn dump_text(pkg: &Package, bytes: &[u8], strings_limit: usize, raw: usize, items_from: usize, dump_marks: bool) {
+fn dump_text(
+    pkg: &Package,
+    bytes: &[u8],
+    strings_limit: usize,
+    raw: usize,
+    items_from: usize,
+    dump_marks: bool,
+) {
     println!("== {}_fui.bytes ==", pkg.name);
     println!("文件大小   {} 字节", bytes.len());
     println!("magic      FGUI");
@@ -55,7 +64,11 @@ fn dump_text(pkg: &Package, bytes: &[u8], strings_limit: usize, raw: usize, item
     println!("compressed {}", pkg.compressed);
     println!("id         {}", pkg.id);
     println!("name       {}", pkg.name);
-    println!("reserved   {} 字节（{:02x?}）", pkg.reserved.len(), pkg.reserved);
+    println!(
+        "reserved   {} 字节（{:02x?}）",
+        pkg.reserved.len(),
+        pkg.reserved
+    );
     println!(
         "索引表     segCount={} useShort={} 块偏移={:?}（相对索引表起点）",
         pkg.seg_count, pkg.use_short_offsets, pkg.block_offsets
@@ -100,7 +113,7 @@ fn dump_text(pkg: &Package, bytes: &[u8], strings_limit: usize, raw: usize, item
             it.height,
             extra
         );
-        if !it.branch.is_none() && it.branch.is_some() {
+        if it.branch.is_some() && it.branch.is_some() {
             println!("        branch={}", opt(&it.branch));
         }
         if !it.branches.is_empty() {
@@ -161,7 +174,11 @@ fn dump_text(pkg: &Package, bytes: &[u8], strings_limit: usize, raw: usize, item
     present.sort_by_key(|(_, o)| *o);
     for w in 0..present.len() {
         let (i, s) = present[w];
-        let e = if w + 1 < present.len() { present[w + 1].1 } else { bytes.len() };
+        let e = if w + 1 < present.len() {
+            present[w + 1].1
+        } else {
+            bytes.len()
+        };
         println!("   block{i} [{s}, {e}) 长 {}", e - s);
     }
     let end_of_sprites = pkg
@@ -173,11 +190,23 @@ fn dump_text(pkg: &Package, bytes: &[u8], strings_limit: usize, raw: usize, item
     if let Some(e) = end_of_sprites {
         println!("   切片块结束于 {e}");
     }
-    println!("   结构归因条目 {} 条（供 publish-diff 使用）", pkg.marks.len());
+    println!(
+        "   结构归因条目 {} 条（供 publish-diff 使用）",
+        pkg.marks.len()
+    );
     if dump_marks {
         for m in &pkg.marks {
-            if m.label.starts_with("items[") || m.label.starts_with("sprites[") || m.label.starts_with("block") {
-                println!("   mark {}[{}, {}) {}", m.label, m.start, m.end, m.end - m.start);
+            if m.label.starts_with("items[")
+                || m.label.starts_with("sprites[")
+                || m.label.starts_with("block")
+            {
+                println!(
+                    "   mark {}[{}, {}) {}",
+                    m.label,
+                    m.start,
+                    m.end,
+                    m.end - m.start
+                );
             }
         }
     }
@@ -253,7 +282,12 @@ fn main() {
         match a.as_str() {
             "--json" => json = true,
             "--marks" => dump_marks = true,
-            "--strings" => strings_limit = args.next().and_then(|v| v.parse().ok()).unwrap_or(usize::MAX),
+            "--strings" => {
+                strings_limit = args
+                    .next()
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(usize::MAX)
+            }
             "--raw" => raw = args.next().and_then(|v| v.parse().ok()).unwrap_or(0),
             "--items-from" => items_from = args.next().and_then(|v| v.parse().ok()).unwrap_or(0),
             "-h" | "--help" => {
@@ -265,7 +299,9 @@ fn main() {
         }
     }
     let Some(path) = path else {
-        eprintln!("usage: publish-dump <pkg>_fui.bytes [--json] [--strings N] [--raw N] [--items-from M]");
+        eprintln!(
+            "usage: publish-dump <pkg>_fui.bytes [--json] [--strings N] [--raw N] [--items-from M]"
+        );
         std::process::exit(2);
     };
     let bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("读 {path} 失败：{e}"));

@@ -15,7 +15,11 @@ pub(crate) struct PackageTxn {
     dirs: HashSet<PathBuf>,
 }
 
-fn walk(root: &Path, files: &mut HashSet<PathBuf>, dirs: &mut HashSet<PathBuf>) -> Result<(), Error> {
+fn walk(
+    root: &Path,
+    files: &mut HashSet<PathBuf>,
+    dirs: &mut HashSet<PathBuf>,
+) -> Result<(), Error> {
     for entry in std::fs::read_dir(root)? {
         let entry = entry?;
         let path = entry.path();
@@ -59,9 +63,7 @@ impl PackageTxn {
         let mut first_error = None;
         for path in current_files.difference(&self.files) {
             if let Err(e) = std::fs::remove_file(path) {
-                first_error.get_or_insert_with(|| {
-                    format!("回滚删除 {} 失败：{e}", path.display())
-                });
+                first_error.get_or_insert_with(|| format!("回滚删除 {} 失败：{e}", path.display()));
             }
         }
 
@@ -74,9 +76,8 @@ impl PackageTxn {
                 .unwrap_or(false);
             if empty {
                 if let Err(e) = std::fs::remove_dir(dir) {
-                    first_error.get_or_insert_with(|| {
-                        format!("回滚删除目录 {} 失败：{e}", dir.display())
-                    });
+                    first_error
+                        .get_or_insert_with(|| format!("回滚删除目录 {} 失败：{e}", dir.display()));
                 }
             }
         }

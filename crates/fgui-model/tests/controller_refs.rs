@@ -91,15 +91,15 @@ fn validate_warns_unknown_controller_refs() {
         .filter(|i| i.component == "Parent.xml")
         .collect();
     assert!(
-        parent.iter().any(|i| {
-            i.kind == "unknown_controller" && i.element == "badname"
-        }),
+        parent
+            .iter()
+            .any(|i| { i.kind == "unknown_controller" && i.element == "badname" }),
         "{parent:?}"
     );
     assert!(
-        parent.iter().any(|i| {
-            i.kind == "invalid_controller_page" && i.element == "badpage"
-        }),
+        parent
+            .iter()
+            .any(|i| { i.kind == "invalid_controller_page" && i.element == "badpage" }),
         "{parent:?}"
     );
     assert!(

@@ -7,11 +7,11 @@
 use std::fmt;
 
 pub mod atlas;
-pub mod vips;
 pub mod decode;
 pub mod diff;
 pub mod encode;
 pub mod rawdata;
+pub mod vips;
 pub mod xmlcomponent;
 pub mod xmlpkg;
 
@@ -104,7 +104,12 @@ struct Buf<'a> {
 
 impl<'a> Buf<'a> {
     fn new(data: &'a [u8]) -> Self {
-        Buf { data, pos: 0, version: 0, strings: Vec::new() }
+        Buf {
+            data,
+            pos: 0,
+            version: 0,
+            strings: Vec::new(),
+        }
     }
 
     fn need(&self, n: usize) -> Result<()> {
@@ -239,7 +244,7 @@ pub fn parse(bytes: &[u8]) -> Result<PubPackage> {
     // 字符串表（块 4）
     if b.seek(index_pos, 4)? {
         let cnt = b.i32()?;
-        if cnt < 0 || cnt > 1_000_000 {
+        if !(0..=1_000_000).contains(&cnt) {
             return Err(Error::Format(format!("字符串表条目异常：{cnt}")));
         }
         let mut table = Vec::with_capacity(cnt as usize);
@@ -376,12 +381,26 @@ pub fn parse(bytes: &[u8]) -> Result<PubPackage> {
             if version >= 2 && b.bool()? {
                 offset = Some([b.i32()?, b.i32()?, b.i32()?, b.i32()?]);
             }
-            sprites.push(PubSprite { item_id, atlas_id, rect, rotated, offset });
+            sprites.push(PubSprite {
+                item_id,
+                atlas_id,
+                rect,
+                rotated,
+                offset,
+            });
             b.pos = next_pos.min(b.data.len());
         }
     }
 
-    Ok(PubPackage { version, compressed, id, name, dependencies, items, sprites })
+    Ok(PubPackage {
+        version,
+        compressed,
+        id,
+        name,
+        dependencies,
+        items,
+        sprites,
+    })
 }
 
 /// PNG 宽高（读 IHDR，不解码像素）。

@@ -39,7 +39,9 @@ fn main() {
             "--json" => json_out = args.next(),
             "--dump-items" => dump_items = args.next(),
             "-h" | "--help" => {
-                println!("usage: publish-check --project <dir> --published <dir> [--json out.json]");
+                println!(
+                    "usage: publish-check --project <dir> --published <dir> [--json out.json]"
+                );
                 return;
             }
             other => panic!("unknown argument: {other}"),
@@ -169,8 +171,12 @@ fn is_hires(name: &str) -> bool {
 fn referenced_ids(proj: &Project) -> BTreeSet<String> {
     let mut set = BTreeSet::new();
     for (_, _, path) in proj.component_files() {
-        let Ok(text) = std::fs::read_to_string(&path) else { continue };
-        let Ok(doc) = fgui_xml::parse(&text) else { continue };
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        let Ok(doc) = fgui_xml::parse(&text) else {
+            continue;
+        };
         fn walk(e: &fgui_xml::Element, set: &mut BTreeSet<String>) {
             if let Some(src) = e.attr("src") {
                 set.insert(src.to_string());
@@ -234,7 +240,9 @@ fn compare(
             });
             continue;
         }
-        let Some(res) = pkg.info.resources.iter().find(|x| x.id == it.id) else { continue };
+        let Some(res) = pkg.info.resources.iter().find(|x| x.id == it.id) else {
+            continue;
+        };
         if let Some(want) = kind_to_type(&res.kind) {
             if want != it.type_id {
                 r.errors.push(Mismatch {
@@ -311,7 +319,9 @@ fn compare(
         }
     }
     for sp in &pubpkg.sprites {
-        let Some((aw, ah)) = atlas_size.get(sp.atlas_id.as_str()) else { continue };
+        let Some((aw, ah)) = atlas_size.get(sp.atlas_id.as_str()) else {
+            continue;
+        };
         let [x, y, w, h] = sp.rect;
         if x < 0 || y < 0 || w < 0 || h < 0 || x + w > *aw as i32 || y + h > *ah as i32 {
             r.errors.push(Mismatch {

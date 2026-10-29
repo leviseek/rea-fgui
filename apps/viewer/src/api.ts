@@ -39,6 +39,12 @@ export interface ControllerInfo {
   selected?: string
 }
 
+export interface MovieclipFrame {
+  index: number
+  delay: number
+  png: string
+}
+
 export interface TransitionInfo {
   name: string
   options?: string
@@ -169,6 +175,12 @@ export const api = {
       project,
       package: packageName,
       kind: 'movieclip',
+    }),
+  movieclipMeta: (project: string, packageName: string, id: string) =>
+    get<{ count: number; frames: MovieclipFrame[] }>('movieclip', {
+      project,
+      package: packageName,
+      id,
     }),
   component: (project: string, packageName: string, component: string) =>
     get<Comp>('component', { project, package: packageName, component }),

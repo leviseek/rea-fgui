@@ -1,30 +1,30 @@
 {
-  "generatedAt": "2026-10-29T19:29:26.672Z",
+  "generatedAt": "2026-10-29T19:35:49.366Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\218.txt",
   "fingerprint": {
     "git": {
-      "rev": "c93e44b5831e82f3336654d1e564278f22e735a5",
+      "rev": "a39a04a088aeedc1f0dd0c6a8a56542173a9c75a",
       "dirty": true,
-      "subject": "chore(gate): 重签 102 tests 后的结果指纹"
+      "subject": "feat(viewer): movieclip 首帧预览"
     },
     "dist": {
-      "hash": "a1fb13d1266575fb",
+      "hash": "23d5011a30879dae",
       "files": 30,
-      "bytes": 1073026,
-      "builtAt": "2026-10-29T19:25:38.050Z"
+      "bytes": 1073463,
+      "builtAt": "2026-10-29T19:32:00.914Z"
     },
     "backend": {
-      "hash": "c2d8a616fc5f6304",
+      "hash": "23515b4eb6e2c2ff",
       "files": 11,
-      "bytes": 193677,
+      "bytes": 195035,
       "scope": "fgui-xml+fgui-model+fgui-http+Cargo.toml+Cargo.lock"
     },
     "http": {
-      "hash": "c1321bec13917d81",
-      "bytes": 3270144
+      "hash": "b60d1534695b945b",
+      "bytes": 3320320
     }
   },
   "guideOk": true,

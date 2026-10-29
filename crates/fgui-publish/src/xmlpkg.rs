@@ -805,26 +805,43 @@ fn movieclip_data(path: &Path, mc_id: &str) -> Result<crate::rawdata::MovieClipF
     })
 }
 
+/// 取 movieclip 的逐帧 PNG + 帧间隔（毫秒）；无纹理的帧用空 PNG 跳过。
+pub fn movieclip_frames_png(path: &Path, mc_id: &str) -> Result<Vec<(u32, Vec<u8>)>, Error> {
+    let data = movieclip_data(path, mc_id)?;
+    let textures = jta_textures(path, mc_id)?;
+    let mut decoded: HashMap<String, Vec<u8>> = HashMap::new();
+    let mut frames = Vec::new();
+    for frame in data.frames {
+        if frame.sprite_id.is_empty() {
+            continue;
+        }
+        let png = if let Some(png) = decoded.get(&frame.sprite_id) {
+            png.clone()
+        } else {
+            let Some((bytes, _, _)) = textures.get(&frame.sprite_id) else {
+                continue;
+            };
+            let image = image::load_from_memory(bytes)
+                .map_err(|e| Error::Format(format!("movieclip 纹理解码失败：{e}")))?;
+            let mut out = std::io::Cursor::new(Vec::new());
+            image
+                .write_to(&mut out, image::ImageFormat::Png)
+                .map_err(|e| Error::Format(format!("movieclip PNG 编码失败：{e}")))?;
+            let png = out.into_inner();
+            decoded.insert(frame.sprite_id.clone(), png.clone());
+            png
+        };
+        frames.push((frame.add_delay.max(0) as u32, png));
+    }
+    Ok(frames)
+}
+
 /// 取 movieclip 第一帧的 PNG（设计态预览用；找不到纹理时返回 None）。
 pub fn movieclip_first_frame_png(path: &Path, mc_id: &str) -> Result<Option<Vec<u8>>, Error> {
-    let data = movieclip_data(path, mc_id)?;
-    let Some(first) = data.frames.first() else {
-        return Ok(None);
-    };
-    if first.sprite_id.is_empty() {
-        return Ok(None);
-    }
-    let textures = jta_textures(path, mc_id)?;
-    let Some((bytes, _, _)) = textures.get(&first.sprite_id) else {
-        return Ok(None);
-    };
-    let image = image::load_from_memory(bytes)
-        .map_err(|e| Error::Format(format!("movieclip 纹理解码失败：{e}")))?;
-    let mut out = std::io::Cursor::new(Vec::new());
-    image
-        .write_to(&mut out, image::ImageFormat::Png)
-        .map_err(|e| Error::Format(format!("movieclip PNG 编码失败：{e}")))?;
-    Ok(Some(out.into_inner()))
+    Ok(movieclip_frames_png(path, mc_id)?
+        .into_iter()
+        .next()
+        .map(|(_, png)| png))
 }
 
 /// 从 XML 生成 component rawData 与包字符串表 / s_indices。

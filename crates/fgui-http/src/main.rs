@@ -63,6 +63,9 @@ struct MovieclipQuery {
     project: Option<String>,
     package: String,
     id: String,
+    /// 指定帧返回 PNG；省略则返回逐帧 meta（data URL + delay）
+    #[serde(default)]
+    frame: Option<usize>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -257,16 +260,39 @@ async fn movieclip(State(state): State<AppState>, Query(q): Query<MovieclipQuery
         Ok(path) => path,
         Err(e) => return fail(e.to_string()),
     };
-    match fgui_publish::xmlpkg::movieclip_first_frame_png(&path, &res.id) {
-        Ok(Some(png)) => (
-            [
-                (header::CONTENT_TYPE, "image/png"),
-                (header::CACHE_CONTROL, "no-cache"),
-            ],
-            png,
-        )
-            .into_response(),
-        Ok(None) => fail("movieclip 没有可预览的第一帧".into()),
+    match fgui_publish::xmlpkg::movieclip_frames_png(&path, &res.id) {
+        Ok(frames) if frames.is_empty() => fail("movieclip 没有可预览的帧".into()),
+        Ok(frames) => {
+            if let Some(index) = q.frame {
+                let Some((_, png)) = frames.get(index) else {
+                    return fail(format!("帧 {index} 越界（共 {} 帧）", frames.len()));
+                };
+                return (
+                    [
+                        (header::CONTENT_TYPE, "image/png"),
+                        (header::CACHE_CONTROL, "no-cache"),
+                    ],
+                    png.clone(),
+                )
+                    .into_response();
+            }
+            use base64::Engine;
+            let frames: Vec<Value> = frames
+                .iter()
+                .enumerate()
+                .map(|(index, (delay, png))| {
+                    serde_json::json!({
+                        "index": index,
+                        "delay": delay,
+                        "png": format!(
+                            "data:image/png;base64,{}",
+                            base64::engine::general_purpose::STANDARD.encode(png)
+                        ),
+                    })
+                })
+                .collect();
+            Json(serde_json::json!({ "count": frames.len(), "frames": frames })).into_response()
+        }
         Err(e) => fail(e.to_string()),
     }
 }

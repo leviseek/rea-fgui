@@ -3,7 +3,6 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   api,
   assetUrl,
-  movieclipUrl,
   type Command,
   type CommandReport,
   type Comp,
@@ -23,7 +22,12 @@ const info = ref<Info | null>(null)
 const currentPkg = ref('')
 const resources = ref<Res[]>([])
 const movieclips = ref<Res[]>([])
-const movieclipPreview = ref<{ name: string; url: string } | null>(null)
+const movieclipPreview = ref<{
+  name: string
+  frames: { delay: number; png: string }[]
+  index: number
+} | null>(null)
+let movieclipTimer = 0
 const filter = ref('')
 const comp = ref<Comp | null>(null)
 // 文档导航：crumbs[0] 是从左侧列表打开的根文档，后面每层是「进入子组件」。
@@ -517,10 +521,36 @@ function onListSelect(e: Elem, ev: MouseEvent) {
   onCanvasSelect({ id: e.id, additive: ev.shiftKey })
 }
 
+async function scheduleMovieclip() {
+  const preview = movieclipPreview.value
+  if (!preview) return
+  const delay = Math.max(30, preview.frames[preview.index]?.delay || 80)
+  movieclipTimer = window.setTimeout(() => {
+    const cur = movieclipPreview.value
+    if (!cur) return
+    movieclipPreview.value = { ...cur, index: (cur.index + 1) % cur.frames.length }
+    scheduleMovieclip()
+  }, delay)
+}
+
+function closeMovieclip() {
+  if (movieclipTimer) clearTimeout(movieclipTimer)
+  movieclipTimer = 0
+  movieclipPreview.value = null
+}
+
 async function previewMovieclip(m: Res) {
-  movieclipPreview.value = {
-    name: m.name,
-    url: movieclipUrl({ project: project.value, package: m.package, id: m.id }),
+  closeMovieclip()
+  try {
+    const meta = await api.movieclipMeta(project.value, m.package, m.id)
+    if (!meta.frames.length) {
+      error.value = `${m.name} 没有可预览的帧`
+      return
+    }
+    movieclipPreview.value = { name: m.name, frames: meta.frames, index: 0 }
+    scheduleMovieclip()
+  } catch (e) {
+    error.value = String(e instanceof Error ? e.message : e)
   }
 }
 
@@ -744,7 +774,10 @@ onMounted(() => {
   window.addEventListener('keydown', onKey)
   open()
 })
-onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKey)
+  if (movieclipTimer) clearTimeout(movieclipTimer)
+})
 </script>
 
 <template>
@@ -979,12 +1012,19 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
       </span>
     </div>
 
-    <div v-if="movieclipPreview" class="movieclip-modal" @click.self="movieclipPreview = null">
+    <div v-if="movieclipPreview" class="movieclip-modal" @click.self="closeMovieclip">
       <div class="movieclip-card">
-        <img :src="movieclipPreview.url" :alt="movieclipPreview.name" />
+        <img
+          :src="movieclipPreview.frames[movieclipPreview.index]?.png"
+          :alt="movieclipPreview.name"
+        />
         <div class="movieclip-cap">
-          <span>{{ movieclipPreview.name }}</span>
-          <button class="page-btn" @click="movieclipPreview = null">关闭</button>
+          <span>
+            {{ movieclipPreview.name }} · {{ movieclipPreview.index + 1 }}/{{
+              movieclipPreview.frames.length
+            }}
+          </span>
+          <button class="page-btn" @click="closeMovieclip">关闭</button>
         </div>
       </div>
     </div>

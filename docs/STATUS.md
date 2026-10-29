@@ -14,7 +14,7 @@
 | --- | --- | --- |
 | `cargo fmt --all -- --check` | 通过 | CI + 本机 |
 | `cargo clippy --workspace --all-targets -- -D warnings` | 通过 | CI + 本机 |
-| `cargo test --release` | **102 passed / 0 failed** | 本机 |
+| `cargo test --release` | **103 passed / 0 failed** | 本机 |
 | `pnpm -C apps/viewer typecheck` | 通过（vue-tsc） | CI + 本机 |
 | `node scripts/gate.mjs --full` | **PASS**：9 套 / 1151 行；291 复算逐张一致；Basic 52516 B、Builder 337755 B 发布字节一致 | 本机 |
 | 像素 | 291/291 @0.5% 与 @1.0%；251 逐像素一致；最差 GroupPathBar 13 px / 0.490% | `refs/sweep291` |
@@ -47,6 +47,8 @@ warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算�
 - **过渡预览**：模型 JSON 下发 `<transition>`；查看器“动效”面板可播放
   XY/Rotation/Alpha/Scale/Size/Visible/Color（Linear），停止后恢复原属性。
   这是设计态预览，不是官方运行时的逐帧复刻；AutoPlay 不会在抓图时自动触发。
+- **movieclip 预览**：`/api/movieclip` 解 `.jta` 首帧并返回 PNG；侧栏“动效资源”
+  点击弹窗预览（已用 `loading.jta` 实测 21×19 加载成功）。
 - **发布**：decode/encode/atlas/rawData；Basic/Builder 从 XML 从零逐字节一致；
   raw deflate（官方同款）往返测试；sound/misc/font/spine/dragonbones 类型编解码闭环；
   branch 显式写入 + block3 往返；压缩往返；
@@ -62,8 +64,8 @@ warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算�
 2. **发布格式**：branch 已支持显式写入（XML 里没有分支来源，自动推导未做）；
    block3 已有自定义块往返、无官方样本；id 重映射未支持；
    spine/dragonbones/sound/misc/font 只有格式闭环、无官方字节样本。
-3. **动效/运行时**：过渡已有设计态预览（Linear + 常用属性）；movieclip 预览未做；
-   运行时 oracle 仅 6 个组件；PixiJS 运行时渲染层未开始。
+3. **动效/运行时**：过渡与 movieclip 首帧预览已做；MovieClip 的逐帧/时间轴播放、
+   运行时 oracle 仅 6 个组件、PixiJS 运行时渲染层仍未开始。
    设计视图 291 像素不等于运行时动画覆盖，预览也不等于官方运行时逐帧复刻。
 4. **查看器边界**（沿用 `docs/p2.md`）：单选 resize、旋转按 AABB、多选拖动不吸附、
    资源选择器仅当前包、撤销栈刷新丢失、嵌套编辑用“进入子组件”。
@@ -91,6 +93,6 @@ python scripts/publish_after_edit_smoke.py
 
 ## 5. 仍建议优先处理
 
-1. 给 movieclip 做设计态预览；过渡预览可继续补 ease/repeat/autoPlay；
+1. 过渡预览补 ease/repeat/autoPlay；movieclip 补逐帧/时间轴播放；
    运行时 PixiJS 另立专项，不要与设计视图门禁混用。
 2. 远端 CI 首跑后把实际结果写回本表。

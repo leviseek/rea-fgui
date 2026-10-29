@@ -805,6 +805,28 @@ fn movieclip_data(path: &Path, mc_id: &str) -> Result<crate::rawdata::MovieClipF
     })
 }
 
+/// 取 movieclip 第一帧的 PNG（设计态预览用；找不到纹理时返回 None）。
+pub fn movieclip_first_frame_png(path: &Path, mc_id: &str) -> Result<Option<Vec<u8>>, Error> {
+    let data = movieclip_data(path, mc_id)?;
+    let Some(first) = data.frames.first() else {
+        return Ok(None);
+    };
+    if first.sprite_id.is_empty() {
+        return Ok(None);
+    }
+    let textures = jta_textures(path, mc_id)?;
+    let Some((bytes, _, _)) = textures.get(&first.sprite_id) else {
+        return Ok(None);
+    };
+    let image = image::load_from_memory(bytes)
+        .map_err(|e| Error::Format(format!("movieclip 纹理解码失败：{e}")))?;
+    let mut out = std::io::Cursor::new(Vec::new());
+    image
+        .write_to(&mut out, image::ImageFormat::Png)
+        .map_err(|e| Error::Format(format!("movieclip PNG 编码失败：{e}")))?;
+    Ok(Some(out.into_inner()))
+}
+
 /// 从 XML 生成 component rawData 与包字符串表 / s_indices。
 ///
 /// 顺序与官方写入器一致：包 id/name → deps/branches → items（含 rawData）→

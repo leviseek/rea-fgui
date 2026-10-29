@@ -79,6 +79,20 @@ fn compressed_package_roundtrips_with_raw_deflate() {
     assert_eq!(back.strings.len(), pkg.strings.len());
 }
 
+/// movieclip 第一帧预览：真实 `.jta` 应能解出 PNG。
+#[test]
+fn movieclip_first_frame_png_smoke() {
+    let path = std::path::Path::new("C:/Temp/fgui-baseline2/assets/Builder/images/loading.jta");
+    if !path.is_file() {
+        eprintln!("SKIP: 找不到 loading.jta");
+        return;
+    }
+    let png = xmlpkg::movieclip_first_frame_png(path, "jkkbiubt")
+        .expect("decode movieclip")
+        .expect("first frame");
+    assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+}
+
 /// 包级 branch 目前没有 XML 来源；显式传入时应写入并往返。
 #[test]
 fn explicit_branches_roundtrip() {

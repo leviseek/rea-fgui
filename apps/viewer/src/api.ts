@@ -143,6 +143,16 @@ export function assetUrl(params: {
   return token ? `${base}&token=${encodeURIComponent(token)}` : base
 }
 
+export function movieclipUrl(params: {
+  project: string
+  package: string
+  id: string
+}): string {
+  const base = `/api/movieclip?${qs(params)}`
+  const token = authToken()
+  return token ? `${base}&token=${encodeURIComponent(token)}` : base
+}
+
 async function get<T>(path: string, params: Record<string, string | undefined>): Promise<T> {
   const res = await fetch(`/api/${path}?${qs(params)}`, { headers: authHeaders() })
   const body = await res.json()
@@ -154,6 +164,12 @@ export const api = {
   info: (project: string) => get<Info>('info', { project }),
   resources: (project: string, packageName?: string, kind?: string) =>
     get<{ count: number; resources: Res[] }>('resources', { project, package: packageName, kind }),
+  movieclips: (project: string, packageName: string) =>
+    get<{ count: number; resources: Res[] }>('resources', {
+      project,
+      package: packageName,
+      kind: 'movieclip',
+    }),
   component: (project: string, packageName: string, component: string) =>
     get<Comp>('component', { project, package: packageName, component }),
   validate: (project: string) => get<Validation>('validate', { project }),

@@ -59,6 +59,13 @@ struct AssetQuery {
 }
 
 #[derive(Debug, Deserialize)]
+struct MovieclipQuery {
+    project: Option<String>,
+    package: String,
+    id: String,
+}
+
+#[derive(Debug, Deserialize)]
 struct ComponentQuery {
     project: Option<String>,
     package: String,
@@ -228,6 +235,40 @@ async fn component(State(state): State<AppState>, Query(q): Query<ComponentQuery
         },
     };
     Json(p.component_json_with_pages(pkg, &c, &pages)).into_response()
+}
+
+/// movieclip 第一帧 PNG（设计态预览）。
+async fn movieclip(State(state): State<AppState>, Query(q): Query<MovieclipQuery>) -> Response {
+    let p = match resolve_project(&state, q.project.as_deref()) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    let pkg = match p.package(&q.package) {
+        Ok(pkg) => pkg,
+        Err(e) => return fail(e.to_string()),
+    };
+    let Some(res) = pkg.resource_by_id(&q.id) else {
+        return fail(format!("找不到资源 {}", q.id));
+    };
+    if res.kind != "movieclip" {
+        return fail(format!("{} 不是 movieclip", q.id));
+    }
+    let path = match pkg.resource_path(&q.id) {
+        Ok(path) => path,
+        Err(e) => return fail(e.to_string()),
+    };
+    match fgui_publish::xmlpkg::movieclip_first_frame_png(&path, &res.id) {
+        Ok(Some(png)) => (
+            [
+                (header::CONTENT_TYPE, "image/png"),
+                (header::CACHE_CONTROL, "no-cache"),
+            ],
+            png,
+        )
+            .into_response(),
+        Ok(None) => fail("movieclip 没有可预览的第一帧".into()),
+        Err(e) => fail(e.to_string()),
+    }
 }
 
 async fn validate(State(state): State<AppState>, Query(q): Query<BaseQuery>) -> Response {
@@ -444,6 +485,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/api/component", get(component))
         .route("/api/validate", get(validate))
         .route("/api/asset", get(asset))
+        .route("/api/movieclip", get(movieclip))
         .route("/api/set", post(set_props))
         .route("/api/struct", post(struct_edit))
         .route("/api/commands", post(apply_commands))

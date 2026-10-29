@@ -381,3 +381,37 @@ input:focus {
   color: var(--dim);
   font-size: 11px;
 }
+.movieclip-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(0, 0, 0, 0.65);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.movieclip-card {
+  max-width: 82vw;
+  max-height: 82vh;
+  padding: 10px;
+  background: var(--panel, #252529);
+  border: 1px solid #3a3a40;
+  border-radius: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.movieclip-card img {
+  max-width: 76vw;
+  max-height: 70vh;
+  object-fit: contain;
+  background: #202020;
+  image-rendering: auto;
+}
+.movieclip-cap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--dim);
+  font-size: 12px;
+}

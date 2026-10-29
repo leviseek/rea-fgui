@@ -203,4 +203,4 @@ node scripts/baseline.mjs --components "Basic/Button.xml,Basic/WindowFrame.xml" 
 - **官方重发布**：进程内 `PublishHandler` 已跑通；改后官方 vs 我方 `--rotated-wh`
   同 52,527 B、**100.0000% 逐字节一致**（默认按旧基线 w/h 顺序）。
 - **未完成**：branch 从 XML 推导、block3/id 重映射；sound/misc/spine/dragonbones 官方样本；
-  movieclip 预览与 PixiJS 运行时渲染层；远端 CI 首跑。
+  movieclip 逐帧播放与 PixiJS 运行时渲染层；远端 CI 首跑。

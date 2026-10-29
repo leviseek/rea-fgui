@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   api,
   assetUrl,
+  movieclipUrl,
   type Command,
   type CommandReport,
   type Comp,
@@ -21,6 +22,8 @@ const project = ref(params.get('project') ?? localStorage.getItem(STORAGE_KEY) ?
 const info = ref<Info | null>(null)
 const currentPkg = ref('')
 const resources = ref<Res[]>([])
+const movieclips = ref<Res[]>([])
+const movieclipPreview = ref<{ name: string; url: string } | null>(null)
 const filter = ref('')
 const comp = ref<Comp | null>(null)
 // 文档导航：crumbs[0] 是从左侧列表打开的根文档，后面每层是「进入子组件」。
@@ -248,8 +251,12 @@ async function pickPackage(name: string, openFirst = true) {
   comp.value = null
   crumbs.value = []
   selectedIds.value = []
-  const r = await api.resources(project.value, name, 'component')
+  const [r, mc] = await Promise.all([
+    api.resources(project.value, name, 'component'),
+    api.movieclips(project.value, name).catch(() => ({ resources: [] as Res[] })),
+  ])
   resources.value = r.resources
+  movieclips.value = mc.resources
   if (openFirst && r.resources.length) await openComponent(r.resources[0].name)
 }
 
@@ -508,6 +515,13 @@ function onCanvasMarquee(ids: string[]) {
 
 function onListSelect(e: Elem, ev: MouseEvent) {
   onCanvasSelect({ id: e.id, additive: ev.shiftKey })
+}
+
+async function previewMovieclip(m: Res) {
+  movieclipPreview.value = {
+    name: m.name,
+    url: movieclipUrl({ project: project.value, package: m.package, id: m.id }),
+  }
 }
 
 async function onCanvasResize(p: { id: string; x: number; y: number; w: number; h: number }) {
@@ -777,6 +791,18 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           >
             {{ c.name }}
           </div>
+          <template v-if="movieclips.length">
+            <div class="section-title" style="padding: 8px 10px 0">动效资源</div>
+            <div
+              v-for="m in movieclips"
+              :key="m.id"
+              class="comp"
+              :title="m.name"
+              @click="previewMovieclip(m)"
+            >
+              {{ m.name }}
+            </div>
+          </template>
         </template>
       </div>
 
@@ -951,6 +977,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
       <span :class="errorCount ? 'err' : 'ok'">
         {{ errorCount ? `校验 ${errorCount} 错误` : '校验通过' }}
       </span>
+    </div>
+
+    <div v-if="movieclipPreview" class="movieclip-modal" @click.self="movieclipPreview = null">
+      <div class="movieclip-card">
+        <img :src="movieclipPreview.url" :alt="movieclipPreview.name" />
+        <div class="movieclip-cap">
+          <span>{{ movieclipPreview.name }}</span>
+          <button class="page-btn" @click="movieclipPreview = null">关闭</button>
+        </div>
+      </div>
     </div>
   </div>
 </template>

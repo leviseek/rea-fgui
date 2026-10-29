@@ -1,30 +1,30 @@
 {
-  "generatedAt": "2026-10-29T19:20:43.940Z",
+  "generatedAt": "2026-10-29T19:28:31.762Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\200.txt",
   "fingerprint": {
     "git": {
-      "rev": "ebb7f4f60d22cbad07bc8daed17cafc1916d8a79",
-      "dirty": false,
-      "subject": "test(http): 覆盖 token header/bearer/query 解析"
+      "rev": "c93e44b5831e82f3336654d1e564278f22e735a5",
+      "dirty": true,
+      "subject": "chore(gate): 重签 102 tests 后的结果指纹"
     },
     "dist": {
-      "hash": "c66f5076317b560c",
+      "hash": "a1fb13d1266575fb",
       "files": 30,
-      "bytes": 1070916,
-      "builtAt": "2026-10-29T19:04:26.022Z"
+      "bytes": 1073026,
+      "builtAt": "2026-10-29T19:25:38.050Z"
     },
     "backend": {
-      "hash": "d16bf4ea74eb3e54",
+      "hash": "c2d8a616fc5f6304",
       "files": 11,
-      "bytes": 192337,
+      "bytes": 193677,
       "scope": "fgui-xml+fgui-model+fgui-http+Cargo.toml+Cargo.lock"
     },
     "http": {
-      "hash": "8a4c7aa3b08d639c",
-      "bytes": 2766848
+      "hash": "c1321bec13917d81",
+      "bytes": 3270144
     }
   },
   "guideOk": true,

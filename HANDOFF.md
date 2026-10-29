@@ -458,17 +458,25 @@ node scripts/gate.mjs --full     # 再加 cargo test 与 Basic/Builder 发布字
   alpha bbox 恰好是设计尺寸时用 bbox，否则在相机中心 ±6px 搜索对齐；运行时裁剪按
   预乘 alpha 合成后与查看器比（tolerance 12）。
 - **结果（`refs/runtime`，6 组件）**：ComboBox **0.000%**、ProgressBar **0.000%**、
-  MainView **0.015%**、StartScene **0.455%** PASS；WindowFrame **1.265%**
-  （9grid 边框/标题栏 1px）、Button **3.059%**（「确定」运行时字体 AA，maxΔ=16）FAIL。
-  两条 FAIL 是真实的**运行时 vs 设计态**差异，不是回归；老设计基线仍是
-  `gate.mjs` 的 291 套（100%）。
-- **运行时模式 `?runtime=1`（ProgressBar 语义修复，2026-10-29）**：裸 `<ProgressBar/>`
-  官方设计视图画满格、运行时 GProgressBar 默认 `value=50/max=100` 画半格。Stage 只在
-  `?runtime=1` 时按 50/100 收窄（实例显式 value/max 仍按实例；Slider 不动），设计视图/
-  291 抓图不带该参数。单独验收 `scripts/p3_progress_runtime_smoke.mjs`：design **0px** vs
-  291 设计参考、runtime **0px** vs TestView 参考、mode delta **864px/42.562%**；
-  干净 oracle 的 ProgressBar **42.562% → 0.000%**（`runtime_oracle.py` 的 ours 现在带
-  `runtime=1`）。
+  Button **0.000%**、MainView **0.015%**、StartScene **0.010%** PASS；WindowFrame
+  **1.265%**（外框右/下 2px 的运行时 9grid 边框采样）是唯一剩余。老设计基线仍是
+  `gate.mjs` 的 291 套（100%）。`docContainer` 的 inspector 弹窗（270×255）曾让 MainView
+  抓错对象；插件现在按 `doc.content` 设计尺寸选，采集器再校验尺寸/重抓。
+- **运行时模式 `?runtime=1`（2026-10-29）**：
+  - ProgressBar：裸 `<ProgressBar/>` 官方设计视图画满格、运行时 GProgressBar 默认
+    `value=50/max=100` 画半格。Stage 只在 `?runtime=1` 时按 50/100 收窄（实例显式
+    value/max 仍按实例；Slider 不动）。单独验收 `scripts/p3_progress_runtime_smoke.mjs`：
+    design 0px、runtime 0px、mode delta 864px/42.562%；ProgressBar **42.562% → 0.000%**。
+  - 文字：运行时动态字体的覆盖率比设计字模高，字形 alpha 做 `a' = 255·(a/255)^0.8`。
+    Button **3.059% → 0.000%**、StartScene **0.455% → 0.010%**；单独验收
+    `scripts/p3_button_text_runtime_smoke.mjs`（design 0px / runtime 0px）。
+  - 两者只在 `?runtime=1` 生效；设计视图/291 抓图不带参数，全部 0.000%。
+  干净 oracle 的 ours 现在带 `runtime=1`。
+- **WindowFrame 剩余 1.265%**：右/下外框最后 2px 的运行时 9grid 边框 alpha 比设计视图亮
+  （#666 背景上 70/93 vs 46/62）；隐藏 TestView 预览背景 `n21`、关 `tv`/`docContainer` 的
+  `opaque` 都无效果；clip-before-9grid 也试过，反而 4.014%（排除裁剪顺序）。这是运行时光栅/
+  资源路径差异，不是查看器设计态回归；要收需实现 Unity-sliced 9grid 的运行时边框采样
+  （或对齐运行时图集 border/padding）。
 - 参考集 `scripts/sets/runtime6.txt`；**不进 gate**（目标不同 + 一次一个编辑器进程）。
   291 全量约 50 分钟：`python scripts/runtime_oracle.py --keys scripts/sets/291.txt`。
   细则与复现见 [p3-clean-oracle.md](docs/p3-clean-oracle.md)。
@@ -679,4 +687,5 @@ node scripts/gate.mjs --full     # 再加 cargo test 与 Basic/Builder 发布字
 - 2026-10-29（P2 资源型新增）：新增类型扩到图片/组件，资源选择器只列当前文档所在包；图片初始尺寸读声明/固有尺寸，组件取子组件声明尺寸并排除自实例化。`scripts/p2_add_resource_smoke.mjs` 全过（含连续新增 + 逐次撤销逐字节还原）；九套像素结果重抓重算（见 §5.16）。
 - 2026-10-29（P2 五界面验收）：`p2_5ui_accept.mjs` 在真工程副本上对 Button/ComboBox/WindowFrame/MainView/StartScene 做全流程改造；validate 0 error、5 文件 diff ≤2 行级；官方编辑器重开 5/5 stable、像素 5/5 过 0.5%（0.000/0.000/0.000/0.014/0.059%）。**P2 原口径完成**（§5.17、docs/p2.md）。
 - 2026-10-29（干净 oracle）：`tools/editor-runtime-oracle` + `scripts/runtime_oracle.py` 走 TestView/Test Camera 抓官方运行时；6 组件参考集 `refs/runtime`：ComboBox 0.000%、MainView 0.015%、StartScene 0.455% PASS；WindowFrame 1.265%、Button 3.059%（文字 AA）FAIL——设计视图尺子看不见的运行时差异，见 §5.18 / p3-clean-oracle.md。
-- 2026-10-29（ProgressBar 运行时语义）：Stage 加 `?runtime=1`，裸 `<ProgressBar/>` 按 GProgressBar 默认 value=50/max=100 收窄；设计视图/291 门禁不带参数、仍 0.000%。`scripts/p3_progress_runtime_smoke.mjs`：design 0 / runtime 0 / mode delta 864px；干净 oracle 的 ProgressBar 42.562% → 0.000%，6 组件 4/6 过 0.5%。
+- 2026-10-29（ProgressBar 运行时语义）：Stage 加 `?runtime=1`，裸 `<ProgressBar/>` 按 GProgressBar 默认 value=50/max=100 收窄；设计视图/291 门禁不带参数、仍 0.000%。`scripts/p3_progress_runtime_smoke.mjs`：design 0 / runtime 0 / mode delta 864px；干净 oracle 的 ProgressBar 42.562% → 0.000%。
+- 2026-10-29（运行时文字 + MainView 抓图）：`?runtime=1` 时字形 alpha^0.8（运行时覆盖率比设计字模高），Button 3.059% → 0.000%、StartScene 0.455% → 0.010%；`p3_button_text_runtime_smoke.mjs` design/runtime 均 0。插件按 `doc.content` 设计尺寸选 docContainer 对象（避开 270×255 inspector 弹窗），采集器校验尺寸/重抓；干净 oracle 6 组件 **5/6** 过 0.5%，唯一剩 WindowFrame 外框 2px 的运行时 9grid 边框差。

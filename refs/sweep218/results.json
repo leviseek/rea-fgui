@@ -1,20 +1,20 @@
 {
-  "generatedAt": "2026-10-28T18:25:07.828Z",
+  "generatedAt": "2026-10-28T18:59:48.439Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\218.txt",
   "fingerprint": {
     "git": {
-      "rev": "d1b1954fae47f0a732a193916fb248e437266ae4",
+      "rev": "99cc68fc061b6e1378ca4e869efe1aea327d8a48",
       "dirty": true,
-      "subject": "test: 干净 oracle（TestView/运行时对象）"
+      "subject": "feat: ProgressBar 运行时 value/max（?runtime=1）"
     },
     "dist": {
-      "hash": "6e0af000b2cd2d0f",
+      "hash": "db94b8939e34e85e",
       "files": 30,
-      "bytes": 1067583,
-      "builtAt": "2026-10-28T18:13:16.230Z"
+      "bytes": 1067737,
+      "builtAt": "2026-10-28T18:42:56.713Z"
     },
     "http": {
       "hash": "d6a1e2aedcaffe2e",

@@ -316,6 +316,17 @@ def main() -> int:
                 for attempt in range(3):
                     ok, code, tail = capture_runtime(project, editor, key)
                     if ok:
+                        # 编辑器有时会把 inspector 弹窗（270x255）当成 docContainer 的第一个子节点；
+                        # 插件已按设计尺寸选对象，这里再校一次，尺寸不对就重抓。
+                        try:
+                            m = json.loads((RUNTIME_DIR / f"{slug}.json").read_text(encoding="utf-8"))
+                            if (m.get("width"), m.get("height")) != (w, h):
+                                ok = False
+                                tail += chr(10) + "size mismatch %sx%s != %sx%s" % (m.get('width'), m.get('height'), w, h)
+                        except Exception as e:
+                            ok = False
+                            tail += chr(10) + "meta unreadable: %s" % e
+                    if ok:
                         break
                     print(f"  retry editor capture ({attempt + 1}/3) exit={code}")
                     time.sleep(1.2)

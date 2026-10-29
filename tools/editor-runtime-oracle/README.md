@@ -55,6 +55,12 @@ Button 85×25 与 ComboBox 100×20 的 alpha bbox 标定）。插件按相机 `p
 - 只覆盖**默认控制器页**（TestView 第一次 Start 的页）；页/动效切换还没接。
 - 一次一个组件；291 全量也可以跑（`runtime_oracle.py --keys scripts/sets/291.txt`），
   约 50 分钟，别塞进 `gate.mjs`。
+- `docContainer` 里除了运行时对象，还可能有 inspector 弹窗（270×255 等）；插件按 `doc.content`
+  的设计尺寸选对象，采集器再校验尺寸、不对重抓（不要用 `GetChildAt(0)`，Button 85×25 时
+  弹窗反而更大）。
 - 运行时根 `bgColor` 会被 TestView 画出来（设计视图不画）；采集器按 `root_attrs` 选背景，
   否则会得到「整屏差」。`WindowFrame` 的 n0 超出组件尺寸（-4,-4 359×149）时用设计尺寸裁剪，
   溢出部分被裁掉，与查看器画布一致。
+- `WindowFrame` 外框右/下最后 2px 的运行时 9grid 边框 alpha 比设计视图亮（隐藏预览背景
+  `n21`、关 `tv`/`docContainer` 的 `opaque` 都无效果；clip-before-9grid 反而 4.014%）；
+  这是运行时光栅/资源路径差异，设计视图/291 仍是 0.000%，不是查看器回归。

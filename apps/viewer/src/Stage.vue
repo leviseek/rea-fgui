@@ -716,6 +716,16 @@ function tintedAtlas(key: string, rgb: string): HTMLCanvasElement | null {
   ctx.globalCompositeOperation = 'source-in'
   ctx.fillStyle = rgb
   ctx.fillRect(0, 0, canvas.width, canvas.height)
+  // 运行时模式：官方运行时（TestView 动态字体）的字形覆盖率比设计字模略高，
+  // 实测 Button「确定」的边缘 alpha 满足 runtime ≈ design^0.8；只改 alpha、不动 RGB。
+  if (runtimeMode) {
+    const id = ctx.getImageData(0, 0, canvas.width, canvas.height)
+    const px = id.data
+    for (let i = 3; i < px.length; i += 4) {
+      px[i] = Math.round(255 * Math.pow(px[i] / 255, 0.8))
+    }
+    ctx.putImageData(id, 0, 0)
+  }
   tintCache.set(key, canvas)
   return canvas
 }

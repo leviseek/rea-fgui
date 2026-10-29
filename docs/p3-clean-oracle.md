@@ -35,24 +35,21 @@
 
 ## 3. 参考集结果（2026-10-29）
 
-查看器 dist `decd49865e48f69b` · 工程 `C:/Temp/rea-oracle2`（baseline 副本）
+查看器 dist `db94b8939e34e85e` · 工程 `C:/Temp/rea-oracle2`（baseline 副本）
 
 | 组件 | 差异 | 像素 | 结论 |
 | --- | --- | --- | --- |
 | Basic/ComboBox.xml | **0.000%** | 0 | 运行时与查看器一致（maxΔ=2，低于 tolerance） |
 | Builder/MainView.xml | **0.015%** | 141 | PASS；toolbar 图标 AA |
-| Builder/StartScene.xml | **0.455%** | 4372 | PASS；列表/文本/richtext 区域 |
-| Basic/WindowFrame.xml | **1.265%** | 634 | FAIL@0.5%；9grid 边框/标题栏 1px |
-| Basic/Button.xml | **3.059%** | 65 | FAIL@0.5%；「确定」两字运行时 AA（maxΔ=16） |
+| Builder/StartScene.xml | **0.010%** | 92 | PASS；列表/文本/richtext 区域 |
+| Basic/Button.xml | **0.000%** | 0 | PASS；运行时文字覆盖率 alpha^0.8（§3.2） |
 | Basic/ProgressBar.xml | **0.000%** | 0 | PASS；运行时 `value=50/max=100`（`?runtime=1`，§3.1） |
+| Basic/WindowFrame.xml | **1.265%** | 634 | 唯一剩余；外框右/下 2px 的运行时 9grid 边框差（§4） |
 
-合计 **4/6 过 0.5%、4/6 过 1.0%**。两条 FAIL 是设计视图尺子看不见的
-**运行时 vs 设计态**差异：
-
-1. **Button（文字 AA 差）**：设计视图的字模来自 `glyph_bake`（`alpha=coverage²` 取 sqrt），
-   运行时的动态字体走真实字体栅格；两字区域 maxΔ=16、65px 超 tolerance。图形/9grid 区域一致。
-2. **WindowFrame（9grid 光栅差）**：运行时 GPU 9grid 与设计视图的软件 RoundedRectMesh
-   在边框/标题栏差 1px；老设计基线把两边都对齐到软件光栅，所以是 0.000%。
+合计 **5/6 过 0.5%、5/6 过 1.0%**。唯一剩下的是 WindowFrame 外侧 2px 的**运行时 9grid 边框
+采样**：设计视图/291 是 0.000%；运行时把外框最后 2px 采成更亮的 alpha（#666 背景上 70/93 vs
+查看器 46/62），不是查看器的设计态回归。隐藏 TestView 预览背景 `n21` 无效果；要收需要一条
+Unity-sliced 9grid 的运行时边框实现，不是 1 行参数。
 
 ### 3.1 ProgressBar：运行时 `value/max` 已接（2026-10-29）
 
@@ -68,10 +65,27 @@ GProgressBar 默认 `value=50/max=100`、画半格。查看器原来只有实例
 - 单独验收 `node scripts/p3_progress_runtime_smoke.mjs`：
   `design 0px`（vs `refs/sweep291/ref`）、`runtime 0px`（vs `refs/runtime/ref`）、
   `mode delta 864px / 42.562%`（证明参数真的走到渲染）。
-- 干净 oracle 重跑：ProgressBar **42.562% → 0.000%**（6 组件 4/6 过 0.5%）。
+- 干净 oracle 重跑：ProgressBar **42.562% → 0.000%**。
 
-`ComboBox/MainView/StartScene` 说明运行时路径本身是通的；`StartScene` 的 0.455% 仍在
-0.5% 内，MainView 甚至比设计基线（0.051%）更低。
+### 3.2 Button：运行时文字覆盖率 alpha^0.8（2026-10-29）
+
+设计字模来自 `glyph_bake`（`alpha=coverage²` 取 sqrt），运行时动态字体走真实字体栅格：
+Button「确定」的边缘 alpha 在运行时约等于设计字模的 **alpha^0.8**（同位置、同核心色，
+maxΔ=16、65px 超 tolerance）。
+
+`?runtime=1` 时 `tintedAtlas` 在 tint 后对 alpha 做 `a' = 255·(a/255)^0.8`（只动 alpha，
+不动 RGB；设计视图无参数、完全不经过）。干净 oracle 重跑：
+
+- Button **3.059% → 0.000%**（0px，maxΔ=7）；
+- StartScene 的文字区 **0.455% → 0.010%**（92px）；
+- MainView 不变（0.015%）；设计视图/291 全部 0.000%。
+
+单独验收 `node scripts/p3_button_text_runtime_smoke.mjs`：
+`design 0px`（vs `refs/sweep291/ref`）、`runtime 0px`（vs `refs/runtime/ref`）。
+
+> 插件采集侧同时修了 `docContainer` 里 inspector 弹窗（270×255）被误当运行时对象的问题：
+> 按 `doc.content` 的设计尺寸选，采集器再校验尺寸、不对重抓（MainView 曾因此抓成 270×255）。
+
 
 ## 4. 边界
 
@@ -84,6 +98,10 @@ GProgressBar 默认 `value=50/max=100`、画半格。查看器原来只有实例
   先用 Button 核对 bbox 中心。
 - 根 `bgColor` 必须按组件设置，否则整屏差；`WindowFrame` 的 n0 超出组件尺寸时按设计尺寸
   裁剪，溢出部分与查看器画布一样被裁掉。
+- **WindowFrame 的外框边缘**：运行时 9grid 把右/下最后 2px 采成更亮的 alpha；这是运行时光栅/
+  资源路径与设计视图软件 9grid 的差异，设计视图/291 仍是 0.000%。TestView 预览背景 `n21`
+  隐藏、`tv`/`docContainer` 的 `opaque` 关闭都无效果；要收需实现 Unity-sliced 9grid 的运行时
+  边框采样（或对齐运行时图集的 border/padding），不影响设计门禁。
 - 参考图是**运行时**语义，不能直接替换 `refs/sweep*` 的设计视图基线；两者并列为两把尺子。
 
 ## 5. 复现

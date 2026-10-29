@@ -159,12 +159,31 @@ local function run()
             CS.FairyGUI.GTween.DelayedCall(START_DELAY_MS / 1000):OnComplete(function()
                 local tv = App.testView
                 local dc = find_named(tv, "docContainer", 0)
-                local obj = nil
-                if dc ~= nil and cnt(dc) > 0 then obj = dc:GetChildAt(0) end
                 local content = nil
                 pcall(function() content = doc.content end)
-                local w0 = obj and obj.width or (content and content.width) or 0
-                local h0 = obj and obj.height or (content and content.height) or 0
+                local cw = content and content.width or 0
+                local ch = content and content.height or 0
+                -- docContainer 里除了运行时对象，还可能有编辑器的 inspector 弹窗（270x255 等）。
+                -- 按组件设计尺寸选，别拿 GetChildAt(0)（Button 85x25 时弹窗反而更大）。
+                local obj = nil
+                if dc ~= nil then
+                    local n = cnt(dc)
+                    for i = 0, n - 1 do
+                        local child = dc:GetChildAt(i)
+                        if child ~= nil then
+                            local cwid = tonumber(child.width) or 0
+                            local chei = tonumber(child.height) or 0
+                            w(string.format("  dc child[%d] %s size=%.1fx%.1f", i, tostring(child), cwid, chei))
+                            if obj == nil and cw > 0 and ch > 0
+                                and math.abs(cwid - cw) <= 1 and math.abs(chei - ch) <= 1 then
+                                obj = child
+                            end
+                        end
+                    end
+                    if obj == nil and n > 0 then obj = dc:GetChildAt(0) end
+                end
+                local w0 = obj and obj.width or cw
+                local h0 = obj and obj.height or ch
                 w(string.format("obj=%s size=%.1fx%.1f content=%.1fx%.1f",
                     tostring(obj), tonumber(w0) or -1, tonumber(h0) or -1,
                     tonumber(content and content.width) or -1, tonumber(content and content.height) or -1))

@@ -406,7 +406,7 @@ fn import_psd_inner(req: &PsdRequest) -> Result<PsdReport, Error> {
         if let Some(parent) = m.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        std::fs::write(m, json)?;
+        fgui_model::write_atomic(m, json.as_bytes())?;
     }
     Ok(report)
 }
@@ -538,7 +538,7 @@ pub(crate) fn write_button_component(
     if let Some(parent) = target.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    std::fs::write(&target, body)?;
+    fgui_model::write_atomic(&target, body.as_bytes())?;
     register_entry(pkg_dir, "component", &spec.file, cpath, false, &[])?;
     Ok(())
 }
@@ -774,7 +774,7 @@ fn write_component(
     if let Some(parent) = target.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    std::fs::write(&target, body)?;
+    fgui_model::write_atomic(&target, body.as_bytes())?;
     register_entry(&pkg_dir, "component", &name, &cpath, false, &[])?;
     Ok(())
 }

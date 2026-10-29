@@ -496,7 +496,7 @@ fn render_state_group(
     if let Some(parent) = target.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    std::fs::write(&target, body)?;
+    fgui_model::write_atomic(&target, body.as_bytes())?;
     let id = register_entry(pkg_dir, "component", &name, cpath, false, &[])?;
     Ok(Some(Rendered {
         id,
@@ -738,7 +738,7 @@ fn render_list_group(
     if target.exists() {
         return Err(Error::Conflict(format!("组件已存在：{}", target.display())));
     }
-    std::fs::write(&target, body)?;
+    fgui_model::write_atomic(&target, body.as_bytes())?;
     let id = register_entry(pkg_dir, "component", &name, cpath, false, &[])?;
     Ok(Some(Rendered {
         id,
@@ -933,7 +933,7 @@ fn render_group(
     if let Some(parent) = target.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    std::fs::write(&target, body)?;
+    fgui_model::write_atomic(&target, body.as_bytes())?;
     let id = register_entry(pkg_dir, "component", &name, cpath, false, &[])?;
     Ok(Some(Rendered {
         id,
@@ -1309,7 +1309,7 @@ pub fn write_nested_component(
                     );
                     add.push('\n');
                     button.insert_str(pos, &add);
-                    let _ = std::fs::write(&target, button);
+                    let _ = fgui_model::write_atomic(&target, button.as_bytes());
                 }
             }
         }
@@ -1345,7 +1345,7 @@ pub fn write_nested_component(
             let mut text = std::fs::read_to_string(&target)?;
             if let Some(pos) = text.rfind("  </displayList>") {
                 text.insert_str(pos, &fallback);
-                std::fs::write(&target, text)?;
+                fgui_model::write_atomic(&target, text.as_bytes())?;
             }
         }
     }

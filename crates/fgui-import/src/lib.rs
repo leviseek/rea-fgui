@@ -44,6 +44,12 @@ impl From<std::io::Error> for Error {
     }
 }
 
+impl From<fgui_model::Error> for Error {
+    fn from(e: fgui_model::Error) -> Self {
+        Error::Io(e.to_string())
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AssetKind {
     Image,
@@ -273,7 +279,7 @@ pub fn import(req: &ImportRequest) -> Result<ImportReport, Error> {
     out.push_str(&line);
     out.push_str(nl);
     out.push_str(&text[line_start..]);
-    std::fs::write(&pkg_file, out)?;
+    fgui_model::write_atomic(&pkg_file, out.as_bytes())?;
 
     // 重新解析一次，保证登记后仍是合法 XML。
     let check = std::fs::read_to_string(&pkg_file)?;
@@ -356,7 +362,7 @@ pub fn register_entry(
     out.push_str(&line);
     out.push_str(nl);
     out.push_str(&text[line_start..]);
-    std::fs::write(&pkg_file, out)?;
+    fgui_model::write_atomic(&pkg_file, out.as_bytes())?;
     let check = std::fs::read_to_string(&pkg_file)?;
     parse(&check).map_err(|e| Error::Invalid(format!("写入后 package.xml 非法：{e}")))?;
     Ok(id)

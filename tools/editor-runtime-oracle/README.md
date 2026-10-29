@@ -16,7 +16,12 @@ FairyGUI-Editor.exe "C:/Temp/rea-oracle2/fgui_lab.fairy"
 3. 把 **Test Camera** 渲染到 RenderTexture，`ReadPixels` 保存整张画面；
 4. 抓之前把 Test Camera 的 clear color 改成**透明 alpha**（默认是 `SolidColor #666`），
    这样组件边缘的 alpha 不丢；
-5. 退出编辑器。
+5. 把 TestView 垫在内容底下的**不透明底色**读出来写进 meta 的 `backdrop`（有 root `bgColor`
+   时就是 bgColor，没有时是编辑器默认的 `#999999`）。底色**故意不隐**〔未核，按混合模型推得〕：
+   隐了以后半透明像素直接落在透明黑上，RT 的 alpha 会变成 `a²`，预乘合成口径就失真了；
+   正确做法是让查看器用同一块底色当背景（见
+   [docs/p3-clean-oracle.md §3.3](../../docs/p3-clean-oracle.md)）；
+6. 退出编辑器。
 
 TestView 里的组件是真正的 `UIPackage` 运行时对象：空 graph / 设计态描边 / loader 占位 /
 `visible=false` 对象都不会出现，控制器/gear/scroll 走运行时语义；不需要 `editor-capture`
@@ -40,7 +45,11 @@ C:/Temp/fgui-runtime-target.txt   ->   Basic/Button.xml
 - `C:/Temp/fgui-runtime/full-<Pkg>__<Comp>.png`：**整张 Test Camera 画面**，透明 alpha。
   组件在画面中心；不在这里裁，因为裁切/对齐要用查看器图做匹配（见 `runtime_oracle.py`）。
 - `C:/Temp/fgui-runtime/<Pkg>__<Comp>.json`：`width/height`、内容中心 `center`、
-  `expectedTopLeft`、Test Camera 的 `pixelRect`、屏幕尺寸、中心偏置 `bias`。
+  `expectedTopLeft`、Test Camera 的 `pixelRect`、屏幕尺寸、中心偏置 `bias`，以及
+  **`backdrop`**：TestView 垫在内容底下的不透明底色（十六进制，没探到则 `null`）。
+  采集器拿它当对照背景：有 root `bgColor` 时它就是 bgColor，没有时是编辑器默认的
+  `#999999`（rgba(0.6,0.6,0.6,1)）。证据与来龙去脉见
+  [docs/p3-clean-oracle.md §3.3](../../docs/p3-clean-oracle.md)。
 - 日志：`C:/Temp/fgui-runtime.log`（每次启动先清空；采集器会复制到 `refs/runtime/logs/`）。
 
 ## 中心偏置
@@ -61,8 +70,10 @@ Button 85×25 与 ComboBox 100×20 的 alpha bbox 标定）。插件按相机 `p
 - 运行时根 `bgColor` 会被 TestView 画出来（设计视图不画）；采集器按 `root_attrs` 选背景，
   否则会得到「整屏差」。`WindowFrame` 的 n0 超出组件尺寸（-4,-4 359×149）时用设计尺寸裁剪，
   溢出部分被裁掉，与查看器画布一致。
-- `WindowFrame` 外框右/下最后 2px 的运行时 9grid 边框 alpha 比设计视图亮（隐藏预览背景
-  `n21`、关 `tv`/`docContainer` 的 `opaque` 都无效果；clip-before-9grid 反而 4.014%）；
-  编辑器属性探针：WindowFrame 根 `overflow=visible`、`margin=0`、`clipSoftness=0`；
-  `recentList` `overflow=hidden`、`margin=0`、`clipSoftness=0` —— 边缘虚化/GList 虚化都未启用。
-  这是运行时光栅/资源路径差异，设计视图/291 仍是 0.000%，不是查看器回归。
+- ~~`WindowFrame` 外框右/下最后 2px 比设计视图亮~~ **已收口（2026-10-30，0.000%）**：不是运行时
+  9grid 与设计视图软件 9grid 的差异（两者几何与采样逐像素一致），而是 TestView 在内容底下
+  垫了一张恰好等于内容尺寸的不透明底色（无 root bgColor 时 = `#999999`），而采集器拿
+  `#202020` 当对照背景。现在底色由插件实测上报（`backdrop`）、采集器跟着选 bg。
+  当时走不通的几条路（隐藏 `n21`、关 `opaque`、clip-before-9grid、4.804% 的 source shift）
+  为何必然无效，见 [docs/p3-clean-oracle.md §3.3](../../docs/p3-clean-oracle.md)；取证用
+  的树 dump 工具是 `tools/editor-runtime-probe/`。

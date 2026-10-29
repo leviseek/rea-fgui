@@ -128,6 +128,43 @@ local function round(x)
     return math.floor(x + 0.5)
 end
 
+-- TestView 给运行时对象套的 wrapper 里有一张**恰好等于内容尺寸**的不透明底色 GGraph：
+-- 组件有 root bgColor 时用它，没有时用编辑器默认的 0.6 灰（#999999）。
+-- 进程内取证（tools/editor-runtime-probe，2026-10-30）：
+--   WindowFrame 353x142 / ProgressBar 145x14 → rgba(0.600,0.600,0.600,1) = #999999
+--   StartScene 1200x800（bgColorEnabled bgColor=#383838）→ rgba(0.220,0.220,0.220,1) = #383838
+-- 采集器必须用这块底色当对照背景：官方画面里组件边缘的半透明像素（WindowFrame 外框软阴影）
+-- 是合成到它上面的，按 #202020 算会凭空多出 1.265% 差异。
+local function backdrop_of(obj)
+    if obj == nil then return nil end
+    local n = 0
+    pcall(function() n = obj.numChildren end)
+    if type(n) ~= "number" then return nil end
+    for i = 0, n - 1 do
+        local ch = nil
+        pcall(function() ch = obj:GetChildAt(i) end)
+        if ch ~= nil then
+            local tn = ""
+            pcall(function() tn = ch:GetType().Name end)
+            local c = nil
+            if tn == "GGraph" then pcall(function() c = ch.color end) end
+            if c ~= nil then
+                local a = 0
+                pcall(function() a = c.a end)
+                if type(a) == "number" and a > 0.5 then
+                    local r, g, b = 0, 0, 0
+                    pcall(function() r = c.r end)
+                    pcall(function() g = c.g end)
+                    pcall(function() b = c.b end)
+                    return string.format("#%02x%02x%02x",
+                        round(r * 255), round(g * 255), round(b * 255))
+                end
+            end
+        end
+    end
+    return nil
+end
+
 local function run()
     ensure_dir()
     local item = read_target()
@@ -187,6 +224,8 @@ local function run()
                 w(string.format("obj=%s size=%.1fx%.1f content=%.1fx%.1f",
                     tostring(obj), tonumber(w0) or -1, tonumber(h0) or -1,
                     tonumber(content and content.width) or -1, tonumber(content and content.height) or -1))
+                local backdrop = backdrop_of(obj)
+                w("backdrop=" .. tostring(backdrop))
                 local cam = test_camera()
                 if cam == nil then
                     w("MISS Test Camera")
@@ -221,9 +260,10 @@ local function run()
                     local cropX = round(cx - ww / 2)
                     local cropY = round(cy - hh / 2)
                     local meta = string.format(
-                        '{"package":"%s","component":"%s","width":%d,"height":%d,"center":[%.2f,%.2f],"expectedTopLeft":[%d,%d],"camRect":[%.2f,%.2f,%.2f,%.2f],"screen":[%d,%d],"bias":%.2f}\n',
+                        '{"package":"%s","component":"%s","width":%d,"height":%d,"center":[%.2f,%.2f],"expectedTopLeft":[%d,%d],"camRect":[%.2f,%.2f,%.2f,%.2f],"screen":[%d,%d],"bias":%.2f,"backdrop":%s}\n',
                         item.pkg, item.comp, ww, hh, cx, cy, cropX, cropY,
-                        vp.x, vp.y, vp.width, vp.height, sw, sh, CENTER_BIAS)
+                        vp.x, vp.y, vp.width, vp.height, sw, sh, CENTER_BIAS,
+                        backdrop and ('"' .. backdrop .. '"') or 'null')
                     CS.System.IO.File.WriteAllText(OUT .. slug .. ".json", meta)
                     w(string.format("SNAP %s %dx%d expected=%d,%d center=%.2f,%.2f camRect=%.1f,%.1f,%.1f,%.1f",
                         slug, ww, hh, cropX, cropY, cx, cy, vp.x, vp.y, vp.width, vp.height))

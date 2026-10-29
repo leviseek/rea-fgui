@@ -10,8 +10,9 @@
   1. 写 `C:/Temp/fgui-runtime-target.txt`，启动编辑器，`tools/editor-runtime-oracle` 插件
      输出 `C:/Temp/fgui-runtime/full-<Pkg>__<Comp>.png`（透明 alpha）+ JSON（内容中心/相机矩形）；
   2. 用 `capture_stage.mjs` 抓查看器同一组件的 `flat=1&scale=1&bg=<背景>`；
-  3. 从运行时全画面裁出组件设计尺寸（有 root bgColor 用 bgColor，否则 202020；
-     alpha bbox 不等于设计尺寸时在期望位置附近 ±N 搜索最佳对齐）；
+  3. 从运行时全画面裁出组件设计尺寸（背景按 TestView 实际垫的底色：有 root bgColor 用 bgColor，
+     否则用插件实测到的预览底色（无则 #999999）；alpha bbox 不等于设计尺寸时在期望位置附近
+     ±N 搜索最佳对齐）；
   4. 运行时裁剪按预乘 alpha 合成到背景，与查看器图逐像素比较（tolerance 12）。
 
 前置：
@@ -48,7 +49,12 @@ DEFAULT_EDITOR = Path("C:/dev/FairyGUI-Editor/FairyGUI-Editor.exe")
 RUNTIME_DIR = Path("C:/Temp/fgui-runtime")
 TARGET_FILE = Path("C:/Temp/fgui-runtime-target.txt")
 RUNTIME_LOG = Path("C:/Temp/fgui-runtime.log")
-BG_DEFAULT = (32, 32, 32)
+# TestView 在运行时对象底下垫了一张**恰好等于内容尺寸**的不透明底色：组件有 root bgColor 时用它，
+# 没有时用编辑器默认的 0.6 灰。实测（tools/editor-runtime-probe 进程内读 GGraph.color，2026-10-30）：
+# WindowFrame 353x142 / ProgressBar 145x14 → rgba(0.600,0.600,0.600,1)=#999999；
+# StartScene 1200x800（bgColorEnabled bgColor=#383838）→ rgba(0.220,0.220,0.220,1)=#383838。
+# 对照背景必须跟它一致：组件边缘的半透明像素在官方画面里是合成到这块底色上的。
+BG_DEFAULT = (153, 153, 153)
 TOLERANCE = 12
 
 
@@ -300,6 +306,7 @@ def main() -> int:
             ra = meta_api.get("root_attrs") or {}
             bg_hex = ra.get("bgColor") if str(ra.get("bgColorEnabled", "")).lower() == "true" else None
             bg = hex_rgb(bg_hex) or BG_DEFAULT
+            bg_source = "rootBgColor" if bg_hex else "default"
 
             entry = {
                 "key": key,
@@ -342,6 +349,14 @@ def main() -> int:
             meta = json.loads(meta_path.read_text(encoding="utf-8"))
             if (meta.get("width"), meta.get("height")) != (w, h):
                 entry["capture"]["sizeMismatch"] = [meta.get("width"), meta.get("height")]
+            # 没有 root bgColor 时，以插件实测到的 TestView 底色为准（旧插件不报就用 BG_DEFAULT）。
+            if not bg_hex:
+                bd = hex_rgb(meta.get("backdrop"))
+                if bd:
+                    bg = bd
+                    bg_source = "testViewBackdrop"
+                entry["bg"] = "#%02x%02x%02x" % bg
+            entry["bgSource"] = bg_source
 
             ours_path = outdir / "ours" / f"{slug}.png"
             if not capture_ours(base, project, key, bg, ours_path):

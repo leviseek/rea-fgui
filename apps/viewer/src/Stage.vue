@@ -10,6 +10,28 @@ import {
   size,
   size4,
 } from './render/geometry'
+import {
+  componentAt,
+  handlePoints,
+  hitIndex,
+  hitTest,
+  RESIZE_CURSOR,
+  rootOwnerAt,
+  type ResizeDir,
+  type SceneItem,
+} from './render/hit'
+import {
+  computeGearHidden,
+  firstPage,
+  gearValue,
+  parseControllerOverrides,
+} from './render/layout'
+import {
+  setAtlasWidthProvider,
+  textAdvance,
+  textMeasureWidth,
+  textNaturalBox,
+} from './render/text'
 
 const props = defineProps<{
   comp: Comp | null
@@ -36,60 +58,7 @@ const trace: unknown[] = []
 
 // 渲染时记录的场景快照（画布像素坐标，含缩放/嵌套位移/旋转后的 AABB）。
 // P2 的命中测试只吃这份数据，不再从 attrs 重新推一遍布局。
-type SceneItem = {
-  id: string
-  name: string
-  kind: string
-  component: string
-  depth: number
-  x: number
-  y: number
-  w: number
-  h: number
-  color?: string | null
-  grayed?: boolean
-  alpha?: number
-}
 let scene: SceneItem[] = []
-
-function hitIndex(px: number, py: number): number {
-  for (let i = scene.length - 1; i >= 0; i--) {
-    const s = scene[i]
-    if (px >= s.x && px <= s.x + s.w && py >= s.y && py <= s.y + s.h) return i
-  }
-  return -1
-}
-
-function hitTest(px: number, py: number): SceneItem | null {
-  const i = hitIndex(px, py)
-  return i >= 0 ? scene[i] : null
-}
-
-// 根级宿主：命中嵌套组件内部元素时，选中/拖拽/进入都归到当前文档里的那个实例。
-// 场景是按绘制顺序排的，实例的子树紧跟在它后面，所以往回找最近的 depth 0 就是宿主。
-function rootOwnerAt(idx: number): SceneItem | null {
-  for (let i = idx; i >= 0; i--) if (scene[i].depth === 0) return scene[i]
-  return null
-}
-
-// 双击进入子组件：从命中的元素往回找最近的一个**根级**元素（绘制顺序里它的子树紧随其后），
-// 那就是当前文档里的组件实例。不能用「矩形包含点」来找实例：Toolbar 这类实例自身没有
-// size（靠根 relation 撑开），场景矩形的 w/h 是 0，但它的子元素都在。
-function componentAt(px: number, py: number): SceneItem | null {
-  const idx = hitIndex(px, py)
-  if (idx >= 0) {
-    const s = rootOwnerAt(idx)
-    return s && s.kind === 'component' && (s.id || s.name) ? s : null
-  }
-  // 没有命中（实例背景透明、子元素也没画到这块）：退化为按矩形找最上层的根级组件实例。
-  for (let i = scene.length - 1; i >= 0; i--) {
-    const s = scene[i]
-    if (s.depth !== 0 || s.kind !== 'component' || (!s.id && !s.name)) continue
-    if (s.w <= 0 || s.h <= 0) continue
-    if (px >= s.x && px <= s.x + s.w && py >= s.y && py <= s.y + s.h) return s
-  }
-  return null
-}
 
 // 选中框 / 拖拽预览画在**独立 overlay canvas** 上：主 canvas 的像素（抓图基准）不受交互影响。
 type DragTarget = { id: string; x: number; y: number; w: number; h: number }
@@ -112,7 +81,6 @@ let drag: {
 } | null = null
 let marquee: { x0: number; y0: number; x1: number; y1: number } | null = null
 
-type ResizeDir = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w'
 let resize: {
   dir: ResizeDir
   id: string
@@ -131,17 +99,6 @@ let resize: {
   ph: number
 } | null = null
 
-const RESIZE_CURSOR: Record<ResizeDir, string> = {
-  nw: 'nwse-resize',
-  se: 'nwse-resize',
-  ne: 'nesw-resize',
-  sw: 'nesw-resize',
-  n: 'ns-resize',
-  s: 'ns-resize',
-  e: 'ew-resize',
-  w: 'ew-resize',
-}
-
 function selectedRootRect(): { id: string; x: number; y: number; w: number; h: number; scene: SceneItem } | null {
   const ids = props.selectedIds ?? []
   if (ids.length !== 1 || !props.comp) return null
@@ -152,19 +109,6 @@ function selectedRootRect(): { id: string; x: number; y: number; w: number; h: n
   const [x, y] = size(el.attrs.xy)
   const [w, h] = size(el.attrs.size)
   return { id: el.id, x, y, w, h, scene: sc }
-}
-
-function handlePoints(x: number, y: number, w: number, h: number): [ResizeDir, number, number][] {
-  return [
-    ['nw', x, y],
-    ['n', x + w / 2, y],
-    ['ne', x + w, y],
-    ['e', x + w, y + h / 2],
-    ['se', x + w, y + h],
-    ['s', x + w / 2, y + h],
-    ['sw', x, y + h],
-    ['w', x, y + h / 2],
-  ]
 }
 
 function hitHandle(px: number, py: number): ResizeDir | null {
@@ -289,7 +233,7 @@ function updateCursor(e: PointerEvent) {
   const p = toScene(e)
   if (!p) return
   const dir = hitHandle(p.x, p.y)
-  cv.style.cursor = dir ? RESIZE_CURSOR[dir] : hitTest(p.x, p.y) ? 'move' : 'default'
+  cv.style.cursor = dir ? RESIZE_CURSOR[dir] : hitTest(scene, p.x, p.y) ? 'move' : 'default'
 }
 
 
@@ -444,7 +388,7 @@ function onDblClick(e: MouseEvent) {
   if (flat.value || !props.comp) return
   const p = toScene(e)
   if (!p) return
-  const s = componentAt(p.x, p.y)
+  const s = componentAt(scene, p.x, p.y)
   if (s) emit('enter', { id: s.id, name: s.name })
 }
 
@@ -457,10 +401,10 @@ function onPointerDown(e: PointerEvent) {
     startResize(rh, e)
     return
   }
-  const idx = hitIndex(p.x, p.y)
+  const idx = hitIndex(scene, p.x, p.y)
   const raw = idx >= 0 ? scene[idx] : null
   // 嵌套元素归到宿主实例：点按钮里的文字 = 选中按钮本身，再拖/双击都作用在实例上。
-  const host = idx >= 0 ? rootOwnerAt(idx) : null
+  const host = idx >= 0 ? rootOwnerAt(scene, idx) : null
   const hit = host?.id ? host : raw
   if (!hit || !hit.id) {
     marquee = { x0: p.x, y0: p.y, x1: p.x, y1: p.y }
@@ -940,64 +884,6 @@ function loadComponentXml(pkg: string, src: string): Promise<CompXml | null> {
   return compXmlCache.get(key)!
 }
 
-let measureCtx: CanvasRenderingContext2D | null = null
-function textAdvance(
-  text: string,
-  fontSize: number,
-  bold: boolean,
-  letterSpacing = 0,
-): number | null {
-  if (!text) return 0
-  const adv = atlasTextWidth(text, fontSize, bold, letterSpacing)
-  if (adv !== null) return adv
-  if (!measureCtx) measureCtx = document.createElement('canvas').getContext('2d')
-  if (!measureCtx) return null
-  measureCtx.font = `${bold ? 'bold ' : ''}${fontSize}px "Microsoft YaHei", "Segoe UI", sans-serif`
-  const gaps = Math.max(0, Array.from(text).length - 1)
-  return Math.round(measureCtx.measureText(text).width) + letterSpacing * gaps
-}
-
-// 官方 TextField 的测量宽度（textW）：
-// 由编辑器探针实测（FlatTextButton_as / 纯 text autoSize）：「左」16、「左右居中」52、
-// 「宽 -> 宽」45、「AB」19、「左A」23、「中 文」31、「左右居中␠」55、「␠」7 →
-// textW = Σadvance + 4（空格按官方 3px/4px…，见 atlas 的 space advance）。
-function textMeasureWidth(
-  text: string,
-  fontSize: number,
-  bold: boolean,
-  letterSpacing = 0,
-): number | null {
-  const adv = textAdvance(text, fontSize, bold, letterSpacing)
-  if (adv === null) return null
-  return adv + 4
-}
-
-// 文本框的自然尺寸：与渲染用同一套度量（gutter 2、行高 round(1.25*fontSize)、
-// leading 默认 3），供根级 relation 计算用。返回 null 表示文本为空。
-function textNaturalBox(
-  attrs: Record<string, string | undefined>,
-  text: string,
-): { w: number; h: number } | null {
-  const raw = String(text ?? '')
-  if (!raw) return null
-  const fontSize = num(attrs.fontSize, 12)
-  const bold = attrs.bold === 'true'
-  const letterSpacing = num(attrs.letterSpacing, 0)
-  const gutter = 2
-  const lineH = roundHalfEven(fontSize * 1.25)
-  const leading = num(attrs.leading, 3)
-  const lineStep = lineH + (leading > 0 ? leading - 1 : 0)
-  const lines = raw.replace(/\[\/?[a-zA-Z]+(=[^\]]*)?\]/g, '').split(/\r?\n/)
-  let w = 0
-  for (const line of lines) {
-    const adv = textMeasureWidth(line, fontSize, bold, letterSpacing)
-    if (adv === null) return null
-    if (adv > w) w = adv
-  }
-  const h = lineH + lineStep * (lines.length - 1) + gutter * 2
-  return { w, h }
-}
-
 // 组件实例的自然尺寸：根级 relation 的 target 指向子元素，子元素本身的自然尺寸
 // 又要递归（RelationLabel.title 是 FlatTextButton_as，其宽度又跟随自己的文本）。
 // 返回 null 表示「没有根级 relation 或尺寸不变」。
@@ -1402,29 +1288,6 @@ function loadComponent(pkg: string, name: string): Promise<Comp | null> {
 const EXT_KINDS = new Set(['Button', 'Label', 'ComboBox', 'ProgressBar', 'Slider', 'ScrollBar', 'Tree', 'List'])
 type ChildItem = { el: Elem; ext: Elem | null }
 
-function gearValue(gear: Elem, page: string | undefined): string | undefined {
-  const pages = (gear.attrs.pages ?? '').split(',')
-  const i = page === undefined ? -1 : pages.indexOf(page)
-  if (i >= 0) {
-    const values = (gear.attrs.values ?? '').split('|')
-    if (values[i]) return values[i]
-  }
-  return gear.attrs.default
-}
-
-// 实例元素上的 controller="名字,页,名字,页" 覆盖子组件内部控制器选中页。
-function parseControllerOverrides(raw?: string): Map<string, string> {
-  const out = new Map<string, string>()
-  if (!raw) return out
-  const parts = raw.split(',')
-  for (let i = 0; i + 1 < parts.length; i += 2) {
-    const name = parts[i]?.trim()
-    const page = parts[i + 1]?.trim()
-    if (name && page !== undefined && page !== '') out.set(name, page)
-  }
-  return out
-}
-
 // 自动高度组件：根级 `<relation target="X" sidePair="height-height"/>` 让组件高度跟着
 // 某个子对象走，而那个子对象又用 gearSize 在不同控制器页换高度（ComPropertyInput 的
 // 背景 graph n81 在 propertyId=1 页是 270,30，组件因此从 20 长到 30）。
@@ -1461,10 +1324,6 @@ let unsupportedCount = 0
 // XML 的 selected 只影响运行时；?flat=1 抓参考图时按设计态渲染。
 let designMode = false
 
-function firstPage(c: { pages?: string }): string {
-  return (c.pages ?? '').split(',')[0] ?? ''
-}
-
 // 控制器当前页：设计态取首页，运行态取 XML selected；实例 controller 覆盖在外层再叠加。
 function effectivePages(
   controllers: { name: string; pages?: string; selected?: string }[] | undefined,
@@ -1472,69 +1331,6 @@ function effectivePages(
   const out = new Map<string, string>()
   for (const c of controllers ?? []) out.set(c.name, designMode ? firstPage(c) : (c.selected ?? ''))
   return out
-}
-
-// FairyGUI 的 group 不是显示对象，但它可以挂 gearDisplay 控制整组可见性
-// （FrameValuePropsPanel 的 X/Y、Alpha、Text 等分区都是 group + gearDisplay）。
-// 被隐藏的组里的元素要跟着一起跳过。这里自己按生效页算，因为设计态下
-// 后端返回的 gear_hidden 是按 XML selected 算的，不能直接复用。
-// 注意：成员元素的 group 属性可能写组 id（n147_lry0）而不是组名（n147），
-// 组还可能嵌套在另一个组里，所以用 id/name 双键 + 不动点传播。
-function computeGearHidden(
-  elements: Elem[],
-  pages: Map<string, string>,
-): { elems: Set<Elem>; groups: Set<string> } {
-  const elems = new Set<Elem>()
-  const hiddenGroupKeys = new Set<string>()
-  const groupKeys = new Map<Elem, string[]>()
-  const groupParent = new Map<Elem, string>()
-  const groupEls: Elem[] = []
-  const gearFailed = new Set<Elem>()
-  let current: Elem | null = null
-  for (const el of elements) {
-    if (el.depth === 1) {
-      current = el
-      if (el.kind !== 'group') continue
-      groupEls.push(el)
-      const keys = [el.attrs.name, el.id, el.attrs.id].filter(
-        (k): k is string => !!k && k !== '',
-      )
-      groupKeys.set(el, keys)
-      if (el.attrs.group) groupParent.set(el, el.attrs.group)
-      // 官方设计视图忽略 group 的 visible 属性（TextInputDialog 的 inputPanel 组
-      // visible="false"，编辑器抓图里组员全都 vis=true 并被画出来），所以这里不再
-      // 用 visible="false" 隐藏组成员。
-      continue
-    }
-    if (el.depth !== 2 || !current || !el.kind.startsWith('gearDisplay')) continue
-    const page = pages.get(el.attrs.controller ?? '') ?? ''
-    const allowed = (el.attrs.pages ?? '0').split(',')
-    if (!allowed.includes(page)) gearFailed.add(current)
-  }
-  // group 自身 gearDisplay 不满足 → 整组隐藏
-  for (const g of groupEls) {
-    if (!gearFailed.has(g)) continue
-    for (const k of groupKeys.get(g) ?? []) hiddenGroupKeys.add(k)
-  }
-  // 嵌套组：父组隐藏时子组也隐藏，迭代到稳定
-  for (let changed = true; changed; ) {
-    changed = false
-    for (const g of groupEls) {
-      const parent = groupParent.get(g)
-      if (!parent || !hiddenGroupKeys.has(parent)) continue
-      for (const k of groupKeys.get(g) ?? []) {
-        if (!hiddenGroupKeys.has(k)) {
-          hiddenGroupKeys.add(k)
-          changed = true
-        }
-      }
-    }
-  }
-  for (const el of elements) {
-    if (el.depth !== 1 || el.kind === 'group') continue
-    if (gearFailed.has(el)) elems.add(el)
-  }
-  return { elems, groups: hiddenGroupKeys }
 }
 
 async function prepareChild(
@@ -2153,6 +1949,8 @@ function atlasTextWidth(
   }
   return total + letterSpacing * Math.max(0, chars.length - 1)
 }
+
+setAtlasWidthProvider(atlasTextWidth)
 
 // 按可用宽度逐字符折行：官方 TextField 对 CJK 按字符断行（PublishPackageSettings
 // 的「…发布包中）」就断在词中间），这里同样不做单词回退。
@@ -3649,13 +3447,14 @@ async function renderOnce() {
   el.dataset.pages = JSON.stringify(props.pages ?? {})
   el.dataset.sceneCount = String(scene.length)
   ;(window as any).__reaScene = scene
-  ;(window as any).__reaHitTest = hitTest
+  ;(window as any).__reaHitTest = (px: number, py: number) => hitTest(scene, px, py)
   ;(window as any).__reaHitTestCss = (clientX: number, clientY: number) => {
     const cv = canvas.value
     if (!cv) return null
     const r = cv.getBoundingClientRect()
     if (!r.width || !r.height) return null
     return hitTest(
+      scene,
       ((clientX - r.left) * cv.width) / r.width,
       ((clientY - r.top) * cv.height) / r.height,
     )

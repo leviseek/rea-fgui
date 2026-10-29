@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-10-29T18:21:53.345Z",
+  "generatedAt": "2026-10-29T18:27:49.260Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
@@ -94,15 +94,15 @@
   ],
   "fingerprint": {
     "git": {
-      "rev": "65f631b413290f6688c418ce981e957cac36e6d3",
+      "rev": "eafda5b83cd6a8ade3902dd6d150a85082eeca9b",
       "dirty": true,
-      "subject": "feat(mcp): 写入口统一到命令层，补 undo/publish 工具"
+      "subject": "refactor(viewer): 抽出 geometry/9grid 纯函数"
     },
     "dist": {
-      "hash": "04a09c23ba5e1887",
+      "hash": "8d35973eed106b5f",
       "files": 30,
-      "bytes": 1067826,
-      "builtAt": "2026-10-29T18:18:30.150Z"
+      "bytes": 1067879,
+      "builtAt": "2026-10-29T18:24:29.341Z"
     },
     "backend": {
       "hash": "6a7201570da54a94",

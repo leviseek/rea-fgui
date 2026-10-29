@@ -1,20 +1,20 @@
 {
-  "generatedAt": "2026-10-29T18:15:17.028Z",
+  "generatedAt": "2026-10-29T18:19:57.647Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\30.txt",
   "fingerprint": {
     "git": {
-      "rev": "5b4af7cc14d3c902a50a5efbcd96079ca552a912",
+      "rev": "65f631b413290f6688c418ce981e957cac36e6d3",
       "dirty": true,
-      "subject": "feat(http): 默认同源、可选令牌与单工程绑定"
+      "subject": "feat(mcp): 写入口统一到命令层，补 undo/publish 工具"
     },
     "dist": {
-      "hash": "89b869fe5445111a",
+      "hash": "04a09c23ba5e1887",
       "files": 30,
-      "bytes": 1067742,
-      "builtAt": "2026-10-29T17:45:30.167Z"
+      "bytes": 1067826,
+      "builtAt": "2026-10-29T18:18:30.150Z"
     },
     "backend": {
       "hash": "6a7201570da54a94",

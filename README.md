@@ -200,7 +200,7 @@ node scripts/baseline.mjs --components "Basic/Button.xml,Basic/WindowFrame.xml" 
 - **已收口**：291/291 设计视图像素两档 100%；Basic/Builder 从 XML 从零发布逐字节一致；
   原子写/批次快照/撤销预期哈希；HTTP 同源+token+单工程绑定；MCP 写入口统一并补 undo/publish；
   fmt/clippy/test/gate --full/vue-tsc 门禁与 CI 工作流。
-- **官方重发布**：进程内 `PublishHandler` 已跑通；改后官方 vs 我方同 52,527 B、99.901%
-  一致，剩余 52 B 为图集旋转矩形 w/h 顺序（46 段），尚未逐字节。
+- **官方重发布**：进程内 `PublishHandler` 已跑通；改后官方 vs 我方 `--rotated-wh`
+  同 52,527 B、**100.0000% 逐字节一致**（默认按旧基线 w/h 顺序）。
 - **未完成**：branch 从 XML 推导、block3/id 重映射；sound/misc/spine/dragonbones 官方样本；
   movieclip 预览与 PixiJS 运行时渲染层；远端 CI 首跑。

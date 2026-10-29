@@ -100,7 +100,7 @@ fn main() {
             "publish-encode compare   --in <expected> --actual <actual> [--detail] [--max-runs N]"
         );
         println!(
-            "publish-encode from-xml  --project <dir> --package <name> [--baseline <bytes>] [--layout <bytes>] [--atlas-page WxH] [--atlas-order <json>] [--atlas-png <path>] [--atlas-auto] [--from-scratch] [--fill-raw] [--fill-strings] [--exclude id1,id2] [--out <bytes>] [--detail]"
+            "publish-encode from-xml  --project <dir> --package <name> [--baseline <bytes>] [--layout <bytes>] [--atlas-page WxH] [--atlas-order <json>] [--atlas-png <path>] [--atlas-auto] [--from-scratch] [--fill-raw] [--fill-strings] [--branches a,b] [--rotated-wh] [--exclude id1,id2] [--out <bytes>] [--detail]"
         );
         std::process::exit(0);
     }
@@ -262,7 +262,15 @@ fn main() {
                     Some(&branches)
                 },
             };
-            let built = xmlpkg::build(&opts).unwrap_or_else(|e| panic!("从 XML 构建失败：{e}"));
+            let mut built = xmlpkg::build(&opts).unwrap_or_else(|e| panic!("从 XML 构建失败：{e}"));
+            if f.flag("rotated-wh") {
+                // 当前编辑器版本对 rotated sprite 的 rect 写 (x,y,h,w)；旧基线写 (x,y,w,h)。
+                for sp in &mut built.sprites {
+                    if sp.rotated {
+                        sp.rect.swap(2, 3);
+                    }
+                }
+            }
             print_summary("XML 构建", &built);
             if let Some(p) = f.val("items-tsv") {
                 let mut s = String::new();

@@ -241,6 +241,9 @@ pub struct PublishArg {
     /// 包级分支列表（XML 无分支定义时显式给出）
     #[serde(default)]
     pub branches: Option<Vec<String>>,
+    /// 当前编辑器版本把 rotated sprite 的 rect 写成 (x,y,h,w)；旧基线是 (x,y,w,h)
+    #[serde(default)]
+    pub rotated_wh: Option<bool>,
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
@@ -399,8 +402,15 @@ impl FguiServer {
             exclude: &exclude,
             branches: a.branches.as_deref(),
         };
-        let built = fgui_publish::xmlpkg::build(&opts)
+        let mut built = fgui_publish::xmlpkg::build(&opts)
             .map_err(|e| McpError::invalid_params(format!("{e}"), None))?;
+        if a.rotated_wh.unwrap_or(false) {
+            for sprite in &mut built.sprites {
+                if sprite.rotated {
+                    sprite.rect.swap(2, 3);
+                }
+            }
+        }
         let bytes = fgui_publish::encode::encode_preserving(&built)
             .map_err(|e| McpError::invalid_params(format!("{e}"), None))?;
         if let Some(parent) = out.parent() {

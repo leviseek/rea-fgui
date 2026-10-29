@@ -65,13 +65,14 @@ def main() -> int:
 
     ours = OFFICIAL_OUT / "Basic_ours.bytes"
     run([str(PUBLISH), "from-xml", "--project", str(WORK), "--package", "Basic",
-         "--from-scratch", "--atlas-auto", "--out", str(ours)])
+         "--from-scratch", "--atlas-auto", "--rotated-wh", "--out", str(ours)])
     diff = run([str(PUBLISH), "compare", "--in", str(official), "--actual", str(ours)],
                ok_codes=(0, 1))
     m = re.search(r"([0-9.]+)%", diff)
     assert m, diff
     rate = float(m.group(1))
     assert official.stat().st_size == ours.stat().st_size, (official.stat().st_size, ours.stat().st_size)
+    assert rate == 100.0, f"当前编辑器 rotated-wh 口径下应逐字节一致，实际 {rate}%"
 
     dump = json.loads(run([str(DUMP), "--json", str(official)]))
     assert "PublishAfterEdit" in dump["strings"], "官方产物没有带上编辑后的文本"

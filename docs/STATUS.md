@@ -23,7 +23,7 @@
 | MCP smoke | `python scripts/mcp_smoke.py` PASS | 14 工具 |
 | MCP undo/publish | `python scripts/mcp_advanced_smoke.py` PASS；Basic 52516 B 逐字节一致 | 本机 |
 | HTTP 安全 | evil Origin→403、缺 token→401、绑定工程不一致→403、`--dev` 放行并带 CORS | 本机 curl |
-| 官方重发布 | 改 XML 后官方 `PublishHandler` vs 我方从零发布：同 52,527 B，**99.901% 一致**；52 B / 46 段全是图集旋转矩形 w/h 顺序 | `scripts/official_republish_smoke.py` |
+| 官方重发布 | 改 XML 后官方 `PublishHandler` vs 我方 `--rotated-wh` 从零发布：同 52,527 B，**100.0000% 一致** | `scripts/official_republish_smoke.py` |
 | CI | `.github/workflows/ci.yml` 已配置 fmt/clippy/test/gate --full/vue-tsc | **远端尚未实际跑过** |
 
 `gate --full` 在无 `C:/Temp/fgui-baseline2` / `D:/git-clone/future_lab` 的机器上会明确
@@ -56,8 +56,9 @@ warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算�
 ## 3. 未完成 / 明确边界
 
 1. **官方编辑器重新发布对照**：已用进程内 `PublishHandler` 跑通（不依赖 batch 付费功能）。
-   改 XML 后官方 vs 我方同 52,527 B、99.901% 一致；剩余 52 B 是图集旋转矩形的 w/h
-   顺序（46 段），判定为编辑器版本/打包约定差异，尚不是逐字节一致。
+   改 XML 后官方 vs 我方 `--rotated-wh` 同 52,527 B、**100.0000% 逐字节一致**。
+   `--rotated-wh` 对应当前编辑器把 rotated sprite 的 rect 写成 `(x,y,h,w)`；默认仍按旧基线
+   `(x,y,w,h)`（`gate --full` 的 Basic/Builder 字节对照继续走默认）。
 2. **发布格式**：branch 已支持显式写入（XML 里没有分支来源，自动推导未做）；
    block3 已有自定义块往返、无官方样本；id 重映射未支持；
    spine/dragonbones/sound/misc/font 只有格式闭环、无官方字节样本。
@@ -90,8 +91,6 @@ python scripts/publish_after_edit_smoke.py
 
 ## 5. 仍建议优先处理
 
-1. 让我方发布对齐当前编辑器的旋转矩形 w/h 约定（或明确按旧基线版本锁定），
-   目标把官方重发布从 99.901% 推到 100%。
-2. 给 movieclip 做设计态预览；过渡预览可继续补 ease/repeat/autoPlay；
+1. 给 movieclip 做设计态预览；过渡预览可继续补 ease/repeat/autoPlay；
    运行时 PixiJS 另立专项，不要与设计视图门禁混用。
-3. 远端 CI 首跑后把实际结果写回本表。
+2. 远端 CI 首跑后把实际结果写回本表。

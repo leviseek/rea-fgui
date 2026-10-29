@@ -2326,6 +2326,122 @@ function drawScrollPaneChrome(
   }
 }
 
+// Pixi 后端录制 chrome：与上面两个 Canvas2D 函数逐项对应（坐标/颜色/圆角一致），
+// 否则 Pixi 模式会少画占位字与滚动条。
+function recordScrollPaneChrome(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  contentH: number,
+  scroll: string,
+  scrollBar: string,
+): void {
+  if (!pixiMode) return
+  if (scrollBar === 'hidden') return
+  if (h <= 0 || w <= 0) return
+  const overflowV = contentH > h
+  if (scrollBar === 'auto' && !overflowV) return
+  const both = scroll === 'both'
+  const vTrackH = both ? Math.max(0, h - 12) : h
+  const vTrackX = Math.max(0, w - 12)
+  const matrix = pixiMatrixOf(ctx)
+  const alpha = ctx.globalAlpha
+  const base = {
+    kind: 'graph' as const,
+    matrix,
+    alpha,
+    shape: 'rect' as const,
+    stroke: null,
+    lineSize: 0,
+  }
+  if (scroll !== 'horizontal') {
+    recordPixi({ ...base, x: vTrackX, y: 0, w: 12, h: vTrackH, fill: '#3f3f3f' })
+    if (overflowV) {
+      const gh = Math.max(20, Math.round((vTrackH * vTrackH) / contentH))
+      recordPixi({
+        ...base,
+        x: vTrackX + 1,
+        y: 1,
+        w: 10,
+        h: Math.max(2, gh - 2),
+        radius: 5,
+        fill: '#505050',
+      })
+    }
+  }
+  if (both) {
+    recordPixi({
+      ...base,
+      x: 0,
+      y: Math.max(0, h - 12),
+      w: Math.max(0, w - 12),
+      h: 12,
+      fill: '#3f3f3f',
+    })
+  }
+}
+
+function recordListChrome(
+  ctx: CanvasRenderingContext2D,
+  a: Record<string, string | undefined>,
+  w: number,
+  h: number,
+  mt: number,
+  mb: number,
+  itemCount: number,
+  itemH: number,
+  gap: number,
+  itemW = 0,
+): void {
+  if (!pixiMode) return
+  const matrix = pixiMatrixOf(ctx)
+  const alpha = ctx.globalAlpha
+  if (designMode && !runtimeMode) {
+    const bmp = chromeListBitmap()
+    recordPixi({
+      kind: 'image',
+      matrix,
+      x: Math.floor((w - 19) / 2 + 0.5),
+      y: 5,
+      w: bmp.width,
+      h: bmp.height,
+      alpha,
+      url: '',
+      source: bmp,
+    })
+  }
+  if (a.overflow !== 'scroll' || effectiveScrollBar(a) === 'hidden') return
+  const trackX = w - 12
+  const barH = a.scroll === 'both' ? Math.max(1, h - 12) : h
+  const base = {
+    kind: 'graph' as const,
+    matrix,
+    alpha,
+    shape: 'rect' as const,
+    stroke: null,
+    lineSize: 0,
+  }
+  recordPixi({ ...base, x: trackX, y: 0, w: 12, h: barH, fill: '#3f3f3f' })
+  const contentH =
+    itemW > 0
+      ? mt +
+        mb +
+        Math.ceil(itemCount / Math.max(1, Math.floor(h / Math.max(1, itemH)))) * (itemH + gap)
+      : mt + mb + itemCount * (itemH + gap)
+  if (contentH > barH) {
+    const gh = Math.max(20, Math.round((barH * barH) / contentH))
+    recordPixi({
+      ...base,
+      x: trackX + 1,
+      y: 1,
+      w: 10,
+      h: Math.max(2, gh - 2),
+      radius: 5,
+      fill: '#505050',
+    })
+  }
+}
+
 async function drawElement(
   ctx: CanvasRenderingContext2D,
   e: Elem,
@@ -2411,7 +2527,7 @@ async function drawElement(
 
   if (
     pixiMode &&
-    !['image', 'text', 'richtext', 'graph', 'component', 'loader'].includes(e.kind)
+    !['image', 'text', 'richtext', 'graph', 'component', 'loader', 'list'].includes(e.kind)
   ) {
     unsupportedPixi(`类型 ${e.kind}`)
   }
@@ -3003,6 +3119,14 @@ async function drawElement(
         await drawElement(ctx, item.el, seq, childPkg, [...stack, key], childExt)
       }
       if (scrollRoot) {
+        recordScrollPaneChrome(
+          ctx,
+          w,
+          h,
+          contentH,
+          String(rootBg?.scroll ?? ''),
+          effectiveScrollBar(rootBg),
+        )
         drawScrollPaneChrome(
           ctx,
           w,
@@ -3113,10 +3237,20 @@ async function drawElement(
       const mt = mTop
       const mr = mRight
       const mb = mBottom
-      if (!items.length || !def.startsWith('ui://')) {
-        unsupportedPixi('空列表/无 defaultItem')
-        if (items.length) unsupportedCount++
-        // 空列表（PublishPackageSettings 的 excludedList）官方仍画占位字与轨道。
+      if (!items.length) {
+        // 空列表（PublishPackageSettings 的 excludedList）只有 chrome（设计态占位字、
+        // 可见滚动条轨道），不需要 defaultItem；Pixi 后端同样按 op 重画。
+        ctx.save()
+        ctx.translate(x, y)
+        recordListChrome(ctx, a, w, h, mt, mb, 0, 0, 0)
+        drawListChrome(ctx, a, w, h, mt, mb, 0, 0, 0)
+        ctx.restore()
+        break
+      }
+      if (!def.startsWith('ui://')) {
+        unsupportedPixi('List 缺少 defaultItem')
+        unsupportedCount++
+        // 无法实例化 item 时官方仍画占位字与轨道（与旧行为一致，Canvas2D 像素不变）。
         ctx.save()
         ctx.translate(x, y)
         drawListChrome(ctx, a, w, h, mt, mb, 0, 0, 0)
@@ -3355,6 +3489,16 @@ async function drawElement(
       const rowItemH = stretchH ? Math.max(0, h - mt0 - mb - barH) : 0
       ctx.rect(ml0, mt0, Math.max(0, w - ml0 - mr - barW), Math.max(0, h - mt0 - mb - barH))
       ctx.clip()
+      if (pixiMode) {
+        recordPixi({
+          kind: 'clip',
+          matrix: pixiMatrixOf(ctx),
+          x: ml0,
+          y: mt0,
+          w: Math.max(0, w - ml0 - mr - barW),
+          h: Math.max(0, h - mt0 - mb - barH),
+        })
+      }
       let oy = mt0
       let ox = ml0
       let itemIndex = 0
@@ -3416,10 +3560,12 @@ async function drawElement(
       }
       // 内容裁剪到此为止：占位字与滚动条属于列表自身，画在 margin 框外。
       ctx.restore()
+      if (pixiMode) recordPixi({ kind: 'unclip' })
       ctx.save()
       ctx.translate(x, y)
       // 编辑器设计态会在 List 顶部居中画占位文字「List」（官方抓图里存在，
       // 运行时没有），它压在 item 之上，因此放在 item 循环之后、滚动条之前。
+      recordListChrome(ctx, a, w, h, mt, mb, items.length, ih, gap, horizontal ? iw : 0)
       drawListChrome(ctx, a, w, h, mt, mb, items.length, ih, gap, horizontal ? iw : 0)
       // 横向滚动条（scroll="both" 的列表，TimelineView 的帧轨道）：设计视图画一条
       // 12px 轨道，位置/宽度由 scrollBarMargin 的内边距决定（margin 顺序是
@@ -3432,12 +3578,48 @@ async function drawElement(
         const bx1 = w - mr - sRight - 12
         const by = h - barHpx - (Number.isFinite(sBottom) ? sBottom : 0)
         if (bx1 > bx0 && by > mt0) {
-          ctx.fillStyle = '#3f3f3f'
-          ctx.fillRect(bx0, by, bx1 - bx0, barHpx)
           const contentW = horizontal ? Math.max(hContentW, hContentTotal) : itemW
           const trackW = bx1 - bx0
-          if (horizontal && contentW > trackW) {
-            const gw = Math.max(20, Math.round((trackW * trackW) / contentW))
+          const gw =
+            horizontal && contentW > trackW
+              ? Math.max(20, Math.round((trackW * trackW) / contentW))
+              : 0
+          ctx.fillStyle = '#3f3f3f'
+          ctx.fillRect(bx0, by, bx1 - bx0, barHpx)
+          if (pixiMode) {
+            const matrix = pixiMatrixOf(ctx)
+            const alpha = ctx.globalAlpha
+            recordPixi({
+              kind: 'graph',
+              matrix,
+              x: bx0,
+              y: by,
+              w: bx1 - bx0,
+              h: barHpx,
+              alpha,
+              shape: 'rect',
+              fill: '#3f3f3f',
+              stroke: null,
+              lineSize: 0,
+            })
+            if (gw > 0) {
+              recordPixi({
+                kind: 'graph',
+                matrix,
+                x: bx0 + 1,
+                y: by + 1,
+                w: Math.max(2, gw - 2),
+                h: barHpx - 2,
+                alpha,
+                shape: 'rect',
+                radius: 5,
+                fill: '#505050',
+                stroke: null,
+                lineSize: 0,
+              })
+            }
+          }
+          if (gw > 0) {
             ctx.fillStyle = '#505050'
             ctx.beginPath()
             ;(ctx as any).roundRect(bx0 + 1, by + 1, Math.max(2, gw - 2), barHpx - 2, 5)

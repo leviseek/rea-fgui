@@ -1,19 +1,19 @@
 {
-  "generatedAt": "2026-10-29T22:40:25.503Z",
+  "generatedAt": "2026-10-29T22:57:15.430Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\100.txt",
   "fingerprint": {
     "git": {
-      "rev": "1287809c5f32a9acca6188f1f5248ec59609d89c",
+      "rev": "8cf0e4019473909c6abb28996ecbec65f70084ed",
       "dirty": true,
-      "subject": "feat(viewer): 过渡 Sound 动作"
+      "subject": "feat(viewer): Pixi 支持 loader 图片"
     },
     "dist": {
-      "hash": "e0e7efb325fc03dc",
+      "hash": "0680a8d18699abe1",
       "files": 45,
-      "bytes": 1187803,
+      "bytes": 1193777,
       "scope": "viewer-src+public+lock"
     },
     "backend": {

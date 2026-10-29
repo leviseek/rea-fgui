@@ -62,12 +62,25 @@ export type PixiGraphItem = {
   shape: 'rect' | 'ellipse' | 'polygon'
   /** polygon 的相对点（x0,y0,x1,y1,...） */
   points?: number[]
+  /** 圆角半径（rect 专用，list 滚动条 grip） */
+  radius?: number
   fill: string | null
   stroke: string | null
   lineSize: number
 }
 
-export type PixiItem = PixiImageItem | PixiTextItem | PixiGraphItem
+export type PixiClipItem = {
+  kind: 'clip'
+  matrix: PixiMatrix
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+export type PixiUnclipItem = { kind: 'unclip' }
+
+export type PixiItem = PixiImageItem | PixiTextItem | PixiGraphItem | PixiClipItem | PixiUnclipItem
 
 export type PixiPlan = {
   width: number
@@ -135,7 +148,28 @@ export async function renderPixi(
 
     for (const child of app.stage.removeChildren()) child.destroy({ children: true })
 
+    let parent: import('pixi.js').Container = app.stage
+    const clipStack: import('pixi.js').Container[] = []
     for (const item of plan.items) {
+      if (item.kind === 'clip') {
+        const box = new PIXI.Container()
+        const mask = new PIXI.Graphics()
+        mask
+          .rect(item.x, item.y, Math.max(0, item.w), Math.max(0, item.h))
+          .fill({ color: '#ffffff', alpha: 1 })
+        const cm = item.matrix
+        mask.setFromMatrix(new PIXI.Matrix(cm[0], cm[1], cm[2], cm[3], cm[4], cm[5]))
+        box.addChild(mask)
+        box.mask = mask
+        parent.addChild(box)
+        clipStack.push(parent)
+        parent = box
+        continue
+      }
+      if (item.kind === 'unclip') {
+        parent = clipStack.pop() ?? app.stage
+        continue
+      }
       const holder = new PIXI.Container()
       const m = item.matrix
       holder.setFromMatrix(new PIXI.Matrix(m[0], m[1], m[2], m[3], m[4], m[5]))
@@ -238,6 +272,14 @@ export async function renderPixi(
           g.ellipse(item.x + item.w / 2, item.y + item.h / 2, item.w / 2, item.h / 2)
         } else if (item.shape === 'polygon' && item.points) {
           g.poly(item.points.map((v, i) => (i % 2 ? item.y + v : item.x + v)))
+        } else if (item.radius && item.radius > 0) {
+          g.roundRect(
+            item.x,
+            item.y,
+            item.w,
+            item.h,
+            Math.min(item.radius, item.w / 2, item.h / 2),
+          )
         } else {
           g.rect(item.x, item.y, item.w, item.h)
         }
@@ -254,7 +296,7 @@ export async function renderPixi(
         node = fill || stroke ? g : null
       }
       if (node) holder.addChild(node)
-      app.stage.addChild(holder)
+      parent.addChild(holder)
     }
     app.render()
     view.dataset.rendered = String(Date.now())

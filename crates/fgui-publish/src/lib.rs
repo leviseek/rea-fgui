@@ -225,10 +225,10 @@ pub fn parse(bytes: &[u8]) -> Result<PubPackage> {
 
     let owned;
     let mut b = if compressed {
-        use flate2::read::ZlibDecoder;
+        use flate2::read::DeflateDecoder;
         use std::io::Read;
         let mut out = Vec::new();
-        ZlibDecoder::new(&bytes[b.pos..])
+        DeflateDecoder::new(&bytes[b.pos..])
             .read_to_end(&mut out)
             .map_err(|e| Error::Io(e.to_string()))?;
         owned = out;

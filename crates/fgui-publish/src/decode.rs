@@ -305,10 +305,10 @@ pub fn decode(data: &[u8]) -> Res<Package> {
     // 因此块偏移都相对 0。
     let body: Vec<u8>;
     let mut c = if compressed {
-        use flate2::read::ZlibDecoder;
+        use flate2::read::DeflateDecoder;
         use std::io::Read;
         let mut out = Vec::new();
-        ZlibDecoder::new(&data[c.p..])
+        DeflateDecoder::new(&data[c.p..])
             .read_to_end(&mut out)
             .map_err(|e| Error::Io(format!("zlib: {e}")))?;
         body = out;

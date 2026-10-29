@@ -613,13 +613,15 @@ Basic/Builder 的 atlas0 与官方逐像素 0 差异。
 ### 6.3 未覆盖的类型
 
 `sound`(2)、`misc`(7)、`spine`(9)、`dragonbones`(10)、`font`(5) 已按格式实现字节
-布局（`xmlpkg` 只在遇到未知类型时 `Error::Unsupported`），但没有对应测试样本；
-Basic/Builder 里没有这些类型。
+布局（`xmlpkg` 只在遇到未知类型时 `Error::Unsupported`），并有
+`exotic_item_types_roundtrip` 做编解码闭环；但 Basic/Builder 里没有这些类型，
+仍缺官方产物字节对照。
 
 ## 7. 剩余风险
 
-* **压缩分支未验证**：官方压缩用 **raw deflate**（`deflateRaw_1`），本实现用的是
-  `flate2` 的 zlib 包装；`compressed=0` 时不影响，开压缩需改。
+* **压缩分支**：已改为官方同款 **raw deflate**（`flate2::DeflateEncoder/DeflateDecoder`），
+  并有 `compressed_package_roundtrips_with_raw_deflate` 往返测试；但仓库里没有官方
+  `compressed=1` 样本，尚未做字节级对照。
 * **分支（branch）**：Basic 的 `branchCnt=0`、Builder=2 都能往返；但"从 XML 推导
   分支列表"还没做（`xmlpkg` 目前写空），开分支发布需补。
 * **像素命中块（block3）**：Basic/Builder 都没有，二进制布局按官方实现写了但无样本。

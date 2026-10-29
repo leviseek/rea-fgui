@@ -369,9 +369,10 @@ fn encode_with(pkg: &Package, preserve: bool) -> Result<Vec<u8>, Error> {
     }
 
     if pkg.compressed {
-        use flate2::write::ZlibEncoder;
+        use flate2::write::DeflateEncoder;
         use std::io::Write;
-        let mut e = ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+        // 官方 compressed=1 的 body 是 raw DEFLATE（deflateRaw_1），不带 zlib 头。
+        let mut e = DeflateEncoder::new(Vec::new(), flate2::Compression::default());
         e.write_all(&out[index_pos..])
             .map_err(|e| Error::Io(e.to_string()))?;
         let body = e.finish().map_err(|e| Error::Io(e.to_string()))?;

@@ -63,6 +63,57 @@ fn roundtrip_builder_is_byte_identical() {
     );
 }
 
+/// 压缩分支：官方 compressed=1 的 body 是 raw DEFLATE；编码后能被本解码器读回。
+#[test]
+fn compressed_package_roundtrips_with_raw_deflate() {
+    let Some(bytes) = find(BASELINE_DIRS, "Basic_fui.bytes") else {
+        eprintln!("SKIP: 找不到 Basic_fui.bytes 基线");
+        return;
+    };
+    let mut pkg = decode(&bytes).expect("decode Basic");
+    pkg.compressed = true;
+    let out = encode_preserving(&pkg).expect("encode compressed Basic");
+    assert_eq!(out[8], 1, "compressed 标志位应为 1");
+    let back = decode(&out).expect("decode compressed Basic");
+    assert_eq!(back.items.len(), pkg.items.len());
+    assert_eq!(back.strings.len(), pkg.strings.len());
+}
+
+/// sound/misc/font/spine/dragonbones 当前只做到格式布局；用类型改写验证编解码闭环。
+#[test]
+fn exotic_item_types_roundtrip() {
+    let Some(bytes) = find(BASELINE_DIRS, "Basic_fui.bytes") else {
+        eprintln!("SKIP: 找不到 Basic_fui.bytes 基线");
+        return;
+    };
+    for (type_id, skeleton) in [
+        (2u8, None),
+        (5u8, None),
+        (7u8, None),
+        (9u8, Some((1.5f32, -2.5f32))),
+        (10u8, Some((3.0f32, 4.0f32))),
+    ] {
+        let mut pkg = decode(&bytes).expect("decode Basic");
+        let item = &mut pkg.items[0];
+        item.type_id = type_id;
+        item.raw_data = if type_id == 5 {
+            vec![1, 2, 3]
+        } else {
+            Vec::new()
+        };
+        item.skeleton = skeleton;
+        let out = encode_preserving(&pkg).expect("encode exotic type");
+        let back = decode(&out).expect("decode exotic type");
+        assert_eq!(back.items[0].type_id, type_id);
+        if let Some(s) = skeleton {
+            assert_eq!(back.items[0].skeleton, Some(s));
+        }
+        if type_id == 5 {
+            assert_eq!(back.items[0].raw_data, vec![1, 2, 3]);
+        }
+    }
+}
+
 /// 编码器必须真的在算偏移，而不是依赖解码出来的 `block_offsets`。
 #[test]
 fn fresh_encode_ignores_decoded_block_offsets() {

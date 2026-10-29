@@ -1,14 +1,14 @@
 {
-  "generatedAt": "2026-10-29T18:01:19.799Z",
+  "generatedAt": "2026-10-29T18:09:12.495Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\30.txt",
   "fingerprint": {
     "git": {
-      "rev": "4c8110ba089908fe8ecda2016306b1c866190078",
+      "rev": "783dfa3ecfbce0ad2554ce7aa7e71295e22f111e",
       "dirty": true,
-      "subject": "feat(gate): 增加 vue-tsc 与可复现指纹，重签像素结果"
+      "subject": "feat(model): 原子写盘、批次快照与撤销预期哈希"
     },
     "dist": {
       "hash": "89b869fe5445111a",
@@ -17,14 +17,14 @@
       "builtAt": "2026-10-29T17:45:30.167Z"
     },
     "backend": {
-      "hash": "76bafa98838e2283",
+      "hash": "0a077753c825763d",
       "files": 11,
-      "bytes": 180025,
+      "bytes": 185209,
       "scope": "fgui-xml+fgui-model+fgui-http+Cargo.toml+Cargo.lock"
     },
     "http": {
-      "hash": "ce97f7108aacbacd",
-      "bytes": 2584064
+      "hash": "46fdf87d2d64b9e1",
+      "bytes": 2728960
     }
   },
   "guideOk": true,

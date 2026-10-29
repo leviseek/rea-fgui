@@ -149,17 +149,22 @@ cargo test -p fgui-import
 ## 运行只读视图
 
 ```bash
-# 1) 起后端（内置静态托管）
-cargo run --release --bin fgui-http -- --port 7878 --static apps/viewer/dist
+# 1) 起后端（内置静态托管；推荐绑定单工程 + 令牌）
+cargo run --release --bin fgui-http -- --port 7878 --static apps/viewer/dist \
+  --project D:/path/to/project --token <random-token>
 
 # 2) 浏览器打开
 #    http://127.0.0.1:7878/
+
+# 不带 --project 时沿用旧用法：每个请求自带 project 参数。
+# 默认只接受同源请求；外部客户端用 --token 或 REA_HTTP_TOKEN 加令牌。
 ```
 
 开发模式：
 
 ```bash
-cargo run --release --bin fgui-http -- --port 7878
+# Vite 5178 是跨源，必须显式 --dev 才会开放宽松 CORS
+cargo run --release --bin fgui-http -- --port 7878 --dev
 cd apps/viewer && pnpm install && pnpm dev   # http://127.0.0.1:5178，/api 已代理
 ```
 

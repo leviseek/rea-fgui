@@ -3470,10 +3470,17 @@ async function render() {
 let transitionRaf = 0
 let transitionOriginal: [Elem, Record<string, string>][] = []
 let transitionAutoKey = ''
+let transitionAudios: HTMLAudioElement[] = []
 
 function stopTransition(redraw = true) {
   if (transitionRaf) cancelAnimationFrame(transitionRaf)
   transitionRaf = 0
+  for (const audio of transitionAudios) {
+    try {
+      audio.pause()
+    } catch {}
+  }
+  transitionAudios = []
   if (canvas.value) delete canvas.value.dataset.transition
   if (!transitionOriginal.length) return
   for (const [el, attrs] of transitionOriginal) el.attrs = { ...attrs }
@@ -3500,11 +3507,13 @@ function scalarAt(value: string | undefined, old: string | undefined, fallback: 
   return Number.isFinite(o) ? o : fallback
 }
 
-function playTransition(t: TransitionInfo, repeat = 0) {
+async function playTransition(t: TransitionInfo, repeat = 0) {
   stopTransition(false)
   const comp = props.comp
   if (!comp || !t.items?.length) return
+  if (t.items.some((i) => (i.type ?? '').toLowerCase() === 'sound')) await ensurePkgMap()
 
+  const hasSound = t.items.some((i) => (i.type ?? '').toLowerCase() === 'sound')
   const targets = new Map<string, Elem>()
   for (const item of t.items) {
     const key = item.target
@@ -3514,7 +3523,7 @@ function playTransition(t: TransitionInfo, repeat = 0) {
       comp.elements.find((e) => e.id === key || e.name === key)
     if (el) targets.set(key, el)
   }
-  if (!targets.size) return
+  if (!targets.size && !hasSound) return
   if (canvas.value) canvas.value.dataset.transition = `${t.name}:${targets.size}`
 
   transitionOriginal = [...targets.values()].map((el) => [el, { ...el.attrs }])
@@ -3530,10 +3539,32 @@ function playTransition(t: TransitionInfo, repeat = 0) {
   // 过渡级重复：0 = 一次，n = 再播 n 次，-1 = 一直播（autoPlayRepeat 同义）。
   const total = repeat < 0 ? Infinity : end * (repeat + 1)
   const started = performance.now()
+  let playedCycle = -1
+  const playedSounds = new Set<number>()
+
+  const playSound = (raw: string, volume: number) => {
+    const ui = raw.startsWith('ui://') ? parseUiUrl(raw) : null
+    const url = ui ? assetUrl(ui.pkg, ui.id) : raw ? assetUrl(props.pkg, raw) : null
+    if (!url) return
+    const audio = new Audio(url)
+    audio.volume = Math.max(0, Math.min(1, volume))
+    transitionAudios.push(audio)
+    void audio.play().catch(() => {})
+    if (canvas.value) {
+      const n = Number(canvas.value.dataset.transitionSound ?? '0') + 1
+      canvas.value.dataset.transitionSound = String(n)
+    }
+  }
 
   const tick = () => {
     const raw = ((performance.now() - started) / 1000) * 60
     const frame = total === Infinity ? (end === Infinity ? raw : raw % end) : Math.min(raw, total)
+    const cycle = end > 0 && Number.isFinite(end) ? Math.floor(raw / end) : 0
+    // 最后一帧 raw>=total 时不再开启新一轮，否则 0 时长的 Sound 会被重放一次。
+    if (raw < total && cycle !== playedCycle) {
+      playedCycle = cycle
+      playedSounds.clear()
+    }
     for (const [key, el] of targets) {
       const original = transitionOriginal.find(([e]) => e === el)?.[1]
       for (const item of items) {
@@ -3568,6 +3599,13 @@ function playTransition(t: TransitionInfo, repeat = 0) {
           el.attrs.color = mixColor(a.startValue ?? original?.color, a.endValue, p) ?? a.endValue
         }
       }
+    }
+    for (let i = 0; i < items.length; i++) {
+      const a = items[i].attrs
+      if ((a.type ?? '').toLowerCase() !== 'sound' || frame < items[i].time) continue
+      if (playedSounds.has(i)) continue
+      playedSounds.add(i)
+      playSound(String(a.sound ?? a.value ?? a.url ?? ''), num(a.volume, 1))
     }
     void renderOnce()
     if (raw < total) transitionRaf = requestAnimationFrame(tick)

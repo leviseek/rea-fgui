@@ -55,8 +55,9 @@ warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算�
   文本度量、图集、九宫格、布局/关系、命中、overlay 绘制、过渡数学与 Pixi 后端均已外置；
   `Stage.vue` 保留场景遍历与 pointer 状态机（3829 行，含后续过渡/时间轴/op 记录新增）。
 - **过渡预览**：模型 JSON 下发 `<transition>`；查看器“动效”面板可播放
-  XY/Rotation/Alpha/Scale/Size/Visible/Color，支持 ease 名称（Penner 曲线，未知按 Linear）、
-  单项 repeat/yoyo、颜色插值与 autoPlay/autoPlayRepeat；停止后恢复原属性。
+  XY/Rotation/Alpha/Scale/Size/Visible/Color 与 Sound（`sound`+`volume`，仅音效的过渡也能播），
+  支持 ease 名称（Penner 曲线，未知按 Linear）、单项 repeat/yoyo、颜色插值与 autoPlay/autoPlayRepeat；
+  停止后恢复原属性并 pause 音效。`scripts/transition_sound_smoke.mjs` 验收播放一次/音量/停止暂停。
   纯数学部分在 `apps/viewer/src/render/transition.ts`，由 `scripts/transition_check.mjs` 离线验收
   （已进 `gate --full` 与 CI）。`?flat=1` 抓图不触发 autoPlay，291 门禁不受影响；
   这是设计态预览，不是官方运行时逐帧复刻（ease 参数为近似值）。
@@ -124,7 +125,7 @@ python scripts/publish_after_edit_smoke.py
 
 ## 5. 仍建议优先处理
 
-1. 过渡的 Sound/Transition 动作尚未实现（当前覆盖 XY/Size/Scale/Rotation/Alpha/Color/Visible）；
-   movieclip 已补时间轴/循环/倍速。PixiJS 下一步是把 `drawElement` 的即时绘制记录成
-   显示列表（含嵌套/裁剪），再扩大后端覆盖；不要与设计视图门禁混用。
+1. 过渡的 Transition（播放另一条过渡）动作尚未实现；Sound 已实现。movieclip 已补时间轴/循环/倍速。
+   PixiJS 已按 draw op 渲染（含嵌套），下一步补 loader/list 的裁剪/数据绑定与 SVG/硬边 AA；
+   不要与设计视图门禁混用。
 2. 远端 CI 首跑后把实际结果写回本表。

@@ -1,19 +1,19 @@
 {
-  "generatedAt": "2026-10-29T22:17:18.347Z",
+  "generatedAt": "2026-10-29T22:22:35.801Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\30.txt",
   "fingerprint": {
     "git": {
-      "rev": "6e62b0e6f1c8a740167b97db05f9851a081cb2c4",
+      "rev": "2cfed42ac37c2cd551edad54a45f8f5cc8fc0e57",
       "dirty": true,
-      "subject": "feat(oracle): 运行时对照可切 Pixi 后端并记录 alpha 读回边界"
+      "subject": "refactor(viewer): 交互 overlay 拆到 render/overlay.ts"
     },
     "dist": {
-      "hash": "7b2f44e78ae1aff0",
+      "hash": "b91e59b014766495",
       "files": 45,
-      "bytes": 1185614,
+      "bytes": 1187173,
       "scope": "viewer-src+public+lock"
     },
     "backend": {

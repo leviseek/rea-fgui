@@ -1,19 +1,19 @@
 {
-  "generatedAt": "2026-10-29T23:33:44.147Z",
+  "generatedAt": "2026-10-29T23:44:50.082Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\300.txt",
   "fingerprint": {
     "git": {
-      "rev": "6387db756a45e22e8dea6dee5dcf237eb03a0cc1",
+      "rev": "a8a7f9c2910725dab11e443f19322e6d13f8cbc9",
       "dirty": true,
-      "subject": "feat(viewer): Pixi 硬边 rect 用 1x1 tint 复刻"
+      "subject": "feat(viewer): Pixi loader 图标按 Canvas2D 实际栅格录制"
     },
     "dist": {
-      "hash": "a4def90c81518bc2",
+      "hash": "78175c2fe4ce2e6e",
       "files": 45,
-      "bytes": 1199386,
+      "bytes": 1200638,
       "scope": "viewer-src+public+lock"
     },
     "backend": {

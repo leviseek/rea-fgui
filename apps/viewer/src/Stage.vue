@@ -2071,8 +2071,7 @@ function rgbaOf(css: string | undefined, fallback: string): [number, number, num
 }
 // 圆角 graph 的软件光栅器：1 采样/像素（像素中心）+ even-odd，直接写像素而不是
 // 让 canvas 先抗锯齿再多数表决——官方的 SourceCopy 环与 2/3 点内凹都依赖这一点。
-function rasterizeRoundRect(
-  ctx: CanvasRenderingContext2D,
+function roundRectRaster(
   x: number,
   y: number,
   w: number,
@@ -2083,12 +2082,12 @@ function rasterizeRoundRect(
   lineCss: string | undefined,
   fillInvisible: boolean,
   borderOn: boolean,
-): boolean {
+): { canvas: HTMLCanvasElement; x0: number; y0: number } | null {
   const x0 = Math.floor(x) - 1
   const y0 = Math.floor(y) - 1
   const w0 = Math.ceil(w) + 3
   const h0 = Math.ceil(h) + 3
-  if (w0 <= 0 || h0 <= 0 || w0 * h0 > 600000) return false
+  if (w0 <= 0 || h0 <= 0 || w0 * h0 > 600000) return null
   const outer = dentedPoly(x, y, w, h, Math.max(0, r))
   const inner = borderOn
     ? dentedPoly(x + ls, y + ls, Math.max(0, w - 2 * ls), Math.max(0, h - 2 * ls), Math.max(0, r - ls))
@@ -2099,7 +2098,7 @@ function rasterizeRoundRect(
   out.width = w0
   out.height = h0
   const oc = out.getContext('2d')
-  if (!oc) return false
+  if (!oc) return null
   const img = oc.createImageData(w0, h0)
   const d = img.data
   for (let yy = 0; yy < h0; yy++) {
@@ -2121,7 +2120,25 @@ function rasterizeRoundRect(
     }
   }
   oc.putImageData(img, 0, 0)
-  ctx.drawImage(out, x0, y0)
+  return { canvas: out, x0, y0 }
+}
+
+function rasterizeRoundRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+  ls: number,
+  fillCss: string | undefined,
+  lineCss: string | undefined,
+  fillInvisible: boolean,
+  borderOn: boolean,
+): boolean {
+  const r0 = roundRectRaster(x, y, w, h, r, ls, fillCss, lineCss, fillInvisible, borderOn)
+  if (!r0) return false
+  ctx.drawImage(r0.canvas, r0.x0, r0.y0)
   return true
 }
 
@@ -2204,7 +2221,6 @@ function drawHardShape(
     }
   }
   oc.putImageData(img, 0, 0)
-  ctx.drawImage(out, x0, y0)
   return true
 }
 
@@ -2906,7 +2922,38 @@ async function drawElement(
             stroke: a.lineColor ?? null,
             lineSize: a.lineSize === undefined ? (a.lineColor ? 1 : 0) : num(a.lineSize, 0),
           })
-        } else if (num(a.corner, 0) > 0) unsupportedPixi('圆角图形')
+        } else if (num(a.corner, 0) > 0) {
+          const corner = num(a.corner, 0)
+          const rrLs = a.lineSize === undefined ? (shapeLine ? 1 : 0) : num(a.lineSize, 0)
+          const rrBorder = !!shapeLine && rrLs > 0
+          const rr = roundRectRaster(
+            x,
+            y,
+            w,
+            h,
+            Math.min(corner, w / 2, h / 2),
+            rrLs,
+            shapeFill,
+            shapeLine,
+            fillInvisible,
+            rrBorder,
+          )
+          if (rr) {
+            recordPixi({
+              kind: 'image',
+              matrix: pixiMatrix,
+              x: rr.x0,
+              y: rr.y0,
+              w: rr.canvas.width,
+              h: rr.canvas.height,
+              alpha: ctx.globalAlpha,
+              url: '',
+              source: rr.canvas,
+            })
+          } else {
+            unsupportedPixi('圆角图形')
+          }
+        }
         else if (a.type === 'rect') {
           // 官方 rect 用 fillRect + 四条独立边条（硬边、无 AA）。Pixi 用 1x1 白贴图
           // 逐条 tint，等价于无 AA 的 fillRect；Graphics 的 GPU 边缘 AA 会多出 1px 灰边。

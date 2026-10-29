@@ -3,7 +3,7 @@
  * PixiJS 后端（实验）验收：
  *   1) 图片：Pixi 渲染出现，且与 Canvas2D 的差异 ≤ 3%（缩放图片的透明边缘采样差）；
  *   2) 9grid（Basic/WindowFrame）与字模文字（Basic/TextButton）：与 Canvas2D 逐像素一致；
- *   3) 未覆盖类型（嵌套组件）：明确回退 Canvas2D，主画布可见。
+ *   3) 未覆盖类型（movieclip）：明确回退 Canvas2D，主画布可见。
  *
  * 需要先在 7879/7881 起 fgui-http（--static apps/viewer/dist）与 Chrome。
  *   REA_BASE=http://127.0.0.1:7881 node scripts/pixi_smoke.mjs
@@ -60,6 +60,7 @@ writeFileSync(
     <component id="cmp00001" name="ImageOnly.xml" path="/" exported="true"/>
     <component id="cmp00002" name="TextOnly.xml" path="/" exported="true"/>
     <component id="cmp00003" name="SvgOnly.xml" path="/" exported="true"/>
+    <component id="cmp00004" name="MovieclipOnly.xml" path="/" exported="true"/>
   </resources>
 </packageDescription>
 `,
@@ -81,6 +82,16 @@ writeFileSync(
 <component size="120,40">
   <displayList>
     <text id="n0_t" name="t" xy="4,4" size="100,20" text="Pixi 文本" fontSize="14" color="#ffffff"/>
+  </displayList>
+</component>
+`,
+)
+writeFileSync(
+  join(PROJECT, 'assets/P/MovieclipOnly.xml'),
+  `<?xml version="1.0" encoding="utf-8"?>
+<component size="80,40">
+  <displayList>
+    <movieclip id="n0_mc" name="mc" xy="4,4" size="32,32" src="mc00001"/>
   </displayList>
 </component>
 `,
@@ -249,10 +260,40 @@ for (const runtime of [false, true]) {
   console.log(`list ok: StartScene ${suffix} items=${listState.items}, diff ${(listDiff.diff_ratio * 100).toFixed(3)}%`)
 }
 
+// 嵌套整页（Builder/MainView）：包含列表、圆角矩形、loader 图标与多层组件，
+// 用来证明 Pixi 不只会画孤立小组件。
+{
+  const mvParams = new URLSearchParams({
+    project: BASELINE,
+    package: 'Builder',
+    component: 'MainView.xml',
+    flat: '1',
+    scale: '1',
+  })
+  const mvC2d = join(TMP, 'main-c2d.png')
+  const mvGl = join(TMP, 'main-gl.png')
+  capture(mvC2d, `${BASE}/?${mvParams}`, 'canvas')
+  mvParams.set('renderer', 'pixi')
+  const mvState = capture(
+    mvGl,
+    `${BASE}/?${mvParams}`,
+    '.pixi-canvas',
+    `(() => { const m = document.querySelector('.canvas-box canvas'); return { renderer: m?.dataset.renderer, items: document.querySelector('.pixi-canvas')?.dataset.items } })()`,
+  )
+  if (mvState?.renderer !== 'pixi') {
+    throw new Error(`MainView 没有走 Pixi：${JSON.stringify(mvState)}`)
+  }
+  const mvDiff = diff(mvC2d, mvGl)
+  if (mvDiff.diff_ratio > 0.005) {
+    throw new Error(`MainView Pixi/Canvas 差异 ${(mvDiff.diff_ratio * 100).toFixed(3)}% > 0.5%`)
+  }
+  console.log(`nested page ok: MainView items=${mvState.items}, diff ${(mvDiff.diff_ratio * 100).toFixed(3)}%`)
+}
+
 const fallbackParams = new URLSearchParams({
-  project: BASELINE,
-  package: 'Builder',
-  component: 'MainView.xml',
+  project: PROJECT,
+  package: 'P',
+  component: 'MovieclipOnly.xml',
   flat: '1',
   scale: '1',
   renderer: 'pixi',

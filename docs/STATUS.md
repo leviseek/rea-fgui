@@ -14,7 +14,7 @@
 | --- | --- | --- |
 | `cargo fmt --all -- --check` | 通过 | CI + 本机 |
 | `cargo clippy --workspace --all-targets -- -D warnings` | 通过 | CI + 本机 |
-| `cargo test --release` | **98 passed / 0 failed** | 本机 |
+| `cargo test --release` | **100 passed / 0 failed** | 本机 |
 | `pnpm -C apps/viewer typecheck` | 通过（vue-tsc） | CI + 本机 |
 | `node scripts/gate.mjs --full` | **PASS**：9 套 / 1151 行；291 复算逐张一致；Basic 52516 B、Builder 337755 B 发布字节一致 | 本机 |
 | 像素 | 291/291 @0.5% 与 @1.0%；251 逐像素一致；最差 GroupPathBar 13 px / 0.490% | `refs/sweep291` |
@@ -45,6 +45,7 @@ warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算�
   `Stage.vue` 3824 → 3551 行；拆分后 291 集与 gate 全过。
 - **发布**：decode/encode/atlas/rawData；Basic/Builder 从 XML 从零逐字节一致；
   raw deflate（官方同款）往返测试；sound/misc/font/spine/dragonbones 类型编解码闭环；
+  branch 显式写入 + block3 往返；压缩往返；
   “改 XML → 从零发布 → 改回 → 与官方字节一致”融合回归（`publish_after_edit_smoke.py`）。
 - **导入**：PSD/Spine/DragonBones；导入事务 + 新增 error 回滚；写入原子化。
 
@@ -52,14 +53,16 @@ warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算�
 
 1. **官方编辑器重新发布对照**：我们自己的“编辑→发布”已验证；用官方编辑器对改后工程
    重新发布并逐字节对照仍未自动化（batch 发布是付费功能）。
-2. **发布格式**：从 XML 推导 branch 列表未做；block3（像素命中）无官方样本；
-   id 重映射未支持；spine/dragonbones/sound/misc/font 只有格式闭环、无官方字节样本。
+2. **发布格式**：branch 已支持显式写入（XML 里没有分支来源，自动推导未做）；
+   block3 已有自定义块往返、无官方样本；id 重映射未支持；
+   spine/dragonbones/sound/misc/font 只有格式闭环、无官方字节样本。
 3. **动效/运行时**：过渡与 movieclip 的预览/编辑未做；运行时 oracle 仅 6 个组件；
    PixiJS 运行时渲染层未开始。设计视图 291 像素不等于运行时动画覆盖。
 4. **查看器边界**（沿用 `docs/p2.md`）：单选 resize、旋转按 AABB、多选拖动不吸附、
    资源选择器仅当前包、撤销栈刷新丢失、嵌套编辑用“进入子组件”。
 5. **token 与查看器**：已打通——浏览器首次用 `/?token=<token>` 打开后存 localStorage，
    后续 API 走 `X-Rea-Token`、`/api/asset` 走 `?token=`；外部客户端也可用 header/query。
+   query token 会出现在访问日志/URL 历史里，生产可优先用 header。
 6. **CI**：工作流已提交但未在远端跑过；首次远端运行需确认 Windows runner 的
    dist 哈希与本地一致（源码/锁文件相同，理论应一致）。
 
@@ -81,8 +84,7 @@ python scripts/publish_after_edit_smoke.py
 
 ## 5. 仍建议优先处理
 
-1. 让 token 模式与查看器打通（或明确生产只用同源模式）。
-2. 把锁的 10 分钟固定回收改成进程存活/租约刷新，并明确“官方编辑器打开时不要并发写”。
-3. 用官方编辑器做一次“改后重发布”对照，补上发布融合回归的最后一段。
-4. 给 transitions/movieclip 做设计态预览；运行时 PixiJS 另立专项，不要与设计视图门禁混用。
-5. 远端 CI 首跑后把实际结果写回本表。
+1. 把锁的 10 分钟固定回收改成进程存活/租约刷新，并明确“官方编辑器打开时不要并发写”。
+2. 用官方编辑器做一次“改后重发布”对照，补上发布融合回归的最后一段。
+3. 给 transitions/movieclip 做设计态预览；运行时 PixiJS 另立专项，不要与设计视图门禁混用。
+4. 远端 CI 首跑后把实际结果写回本表。

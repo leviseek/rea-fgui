@@ -3290,8 +3290,75 @@ async function drawElement(
       const dy = Math.trunc(
         a.vAlign === 'middle' ? y + (h - dh) / 2 : a.vAlign === 'bottom' ? y + h - dh : y,
       )
+      const loaderSvg =
+        !!a.fileName?.toLowerCase().endsWith('.svg') || resSvg.has(`${imgPkg}|${imgId}`)
+      if (loaderSvg) {
+        await ensureSvgHi(img, img.currentSrc || img.src, dw, dh)
+        if (seq !== renderSeq) return
+        if (pixiMatrix) {
+          const src = img.currentSrc || img.src
+          const hi = svgHiCache.get(`${src}|${Math.round(dw)}x${Math.round(dh)}`)
+          const raster = rasterSvg(hi ?? img, `${src}|${hi ? 'hi' : 'lo'}`, dw, dh, svgSs(dw, dh))
+          const tintRaw = String(a.color ?? '').trim()
+          const tintedSvg =
+            /^#[0-9a-fA-F]{6}$/.test(tintRaw) && tintRaw.toLowerCase() !== '#ffffff'
+              ? tintedRaster(img, src, dw, dh, tintRaw)
+              : null
+          const source = tintedSvg ?? raster
+          recordPixi(
+            source
+              ? {
+                  kind: 'image',
+                  matrix: pixiMatrix,
+                  x: dx,
+                  y: dy,
+                  w: dw,
+                  h: dh,
+                  alpha: ctx.globalAlpha,
+                  url: '',
+                  source,
+                  smooth: true,
+                }
+              : {
+                  kind: 'image',
+                  matrix: pixiMatrix,
+                  x: dx,
+                  y: dy,
+                  w: dw,
+                  h: dh,
+                  alpha: ctx.globalAlpha,
+                  url: src,
+                  tint: /^#[0-9a-fA-F]{6}$/.test(tintRaw) ? tintRaw : null,
+                },
+          )
+        }
+        drawImageMaybeSvg(ctx, img, dx, dy, dw, dh, true)
+        break
+      }
+      const tint = String(a.color ?? '').trim()
+      const tintOk = /^#[0-9a-fA-F]{6}$/.test(tint) && tint.toLowerCase() !== '#ffffff'
+      if (tintOk) {
+        const tinted = tintedRaster(img, img.currentSrc || img.src, dw, dh, tint)
+        if (tinted) {
+          if (pixiMatrix) {
+            recordPixi({
+              kind: 'image',
+              matrix: pixiMatrix,
+              x: dx,
+              y: dy,
+              w: dw,
+              h: dh,
+              alpha: ctx.globalAlpha,
+              url: '',
+              source: tinted,
+              smooth: true,
+            })
+          }
+          ctx.drawImage(tinted, dx, dy, dw, dh)
+          break
+        }
+      }
       if (pixiMatrix) {
-        const tintRaw = String(a.color ?? '').trim()
         recordPixi({
           kind: 'image',
           matrix: pixiMatrix,
@@ -3301,22 +3368,8 @@ async function drawElement(
           h: dh,
           alpha: ctx.globalAlpha,
           url: img.currentSrc || img.src,
-          tint: /^#[0-9a-fA-F]{6}$/.test(tintRaw) ? tintRaw : null,
+          tint: null,
         })
-      }
-      if (a.fileName?.toLowerCase().endsWith('.svg') || resSvg.has(`${imgPkg}|${imgId}`)) {
-        await ensureSvgHi(img, img.currentSrc || img.src, dw, dh)
-        if (seq !== renderSeq) return
-        drawImageMaybeSvg(ctx, img, dx, dy, dw, dh, true)
-        break
-      }
-      const tint = String(a.color ?? '').trim()
-      if (/^#[0-9a-fA-F]{6}$/.test(tint) && tint.toLowerCase() !== '#ffffff') {
-        const tinted = tintedRaster(img, img.currentSrc || img.src, dw, dh, tint)
-        if (tinted) {
-          ctx.drawImage(tinted, dx, dy, dw, dh)
-          break
-        }
       }
       ctx.drawImage(img, dx, dy, dw, dh)
       break

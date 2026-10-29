@@ -262,7 +262,7 @@ for (const runtime of [false, true]) {
 
 // 嵌套整页（Builder/MainView）：包含列表、圆角矩形、loader 图标与多层组件，
 // 用来证明 Pixi 不只会画孤立小组件。
-{
+for (const runtime of [false, true]) {
   const mvParams = new URLSearchParams({
     project: BASELINE,
     package: 'Builder',
@@ -270,8 +270,10 @@ for (const runtime of [false, true]) {
     flat: '1',
     scale: '1',
   })
-  const mvC2d = join(TMP, 'main-c2d.png')
-  const mvGl = join(TMP, 'main-gl.png')
+  if (runtime) mvParams.set('runtime', '1')
+  const suffix = runtime ? 'runtime' : 'design'
+  const mvC2d = join(TMP, `main-${suffix}-c2d.png`)
+  const mvGl = join(TMP, `main-${suffix}-gl.png`)
   capture(mvC2d, `${BASE}/?${mvParams}`, 'canvas')
   mvParams.set('renderer', 'pixi')
   const mvState = capture(
@@ -281,13 +283,15 @@ for (const runtime of [false, true]) {
     `(() => { const m = document.querySelector('.canvas-box canvas'); return { renderer: m?.dataset.renderer, items: document.querySelector('.pixi-canvas')?.dataset.items } })()`,
   )
   if (mvState?.renderer !== 'pixi') {
-    throw new Error(`MainView 没有走 Pixi：${JSON.stringify(mvState)}`)
+    throw new Error(`MainView 没有走 Pixi（${suffix}）：${JSON.stringify(mvState)}`)
   }
   const mvDiff = diff(mvC2d, mvGl)
   if (mvDiff.diff_ratio > 0.005) {
     throw new Error(`MainView Pixi/Canvas 差异 ${(mvDiff.diff_ratio * 100).toFixed(3)}% > 0.5%`)
   }
-  console.log(`nested page ok: MainView items=${mvState.items}, diff ${(mvDiff.diff_ratio * 100).toFixed(3)}%`)
+  console.log(
+    `nested page ok: MainView ${suffix} items=${mvState.items}, diff ${(mvDiff.diff_ratio * 100).toFixed(3)}%`,
+  )
 }
 
 const fallbackParams = new URLSearchParams({

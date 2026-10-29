@@ -35,21 +35,22 @@
 
 ## 3. 参考集结果（2026-10-29）
 
-查看器 dist `db94b8939e34e85e` · 工程 `C:/Temp/rea-oracle2`（baseline 副本）
+查看器 dist `750989ab89a3fcce` · 工程 `C:/Temp/rea-oracle2`（baseline 副本）
 
 | 组件 | 差异 | 像素 | 结论 |
 | --- | --- | --- | --- |
 | Basic/ComboBox.xml | **0.000%** | 0 | 运行时与查看器一致（maxΔ=2，低于 tolerance） |
-| Builder/MainView.xml | **0.015%** | 141 | PASS；toolbar 图标 AA |
-| Builder/StartScene.xml | **0.010%** | 92 | PASS；列表/文本/richtext 区域 |
+| Builder/MainView.xml | **0.009%** | 82 | PASS；去掉设计态「List」占位字后 |
+| Builder/StartScene.xml | **0.004%** | 40 | PASS；去掉设计态「List」占位字后 |
 | Basic/Button.xml | **0.000%** | 0 | PASS；运行时文字覆盖率 alpha^0.8（§3.2） |
 | Basic/ProgressBar.xml | **0.000%** | 0 | PASS；运行时 `value=50/max=100`（`?runtime=1`，§3.1） |
-| Basic/WindowFrame.xml | **1.265%** | 634 | 唯一剩余；外框右/下 2px 的运行时 9grid 边框差（§4） |
+| Basic/WindowFrame.xml | **1.265%** | 634 | 唯一剩余；外框右/下 2px 的**软阴影**采样（§4） |
 
-合计 **5/6 过 0.5%、5/6 过 1.0%**。唯一剩下的是 WindowFrame 外侧 2px 的**运行时 9grid 边框
-采样**：设计视图/291 是 0.000%；运行时把外框最后 2px 采成更亮的 alpha（#666 背景上 70/93 vs
-查看器 46/62），不是查看器的设计态回归。隐藏 TestView 预览背景 `n21` 无效果；要收需要一条
-Unity-sliced 9grid 的运行时边框实现，不是 1 行参数。
+合计 **5/6 过 0.5%、5/6 过 1.0%**。唯一剩下的是 WindowFrame 外侧 2px 的**软阴影**（源图
+`f1.png` 外圈 alpha 139/100/66/40）：运行时 9grid 采最外 2px（#666 上 70/93），设计视图/查看器
+采内侧 2px（46/62）。这是**同一张图的软阴影**，不是 GList blur——WindowFrame 根是 `Label`，
+不含 GList；图 2 就是图 1 第 6 行的边缘放大。clip-before-9grid 试过 4.014%、外圈 source
+shift 试过 4.804%，都更差；要收需按运行时 9grid UV/顶点做逐边采样。
 
 ### 3.1 ProgressBar：运行时 `value/max` 已接（2026-10-29）
 
@@ -66,6 +67,9 @@ GProgressBar 默认 `value=50/max=100`、画半格。查看器原来只有实例
   `design 0px`（vs `refs/sweep291/ref`）、`runtime 0px`（vs `refs/runtime/ref`）、
   `mode delta 864px / 42.562%`（证明参数真的走到渲染）。
 - 干净 oracle 重跑：ProgressBar **42.562% → 0.000%**。
+- **「List」占位字是设计态引导符**，官方预览/TestView 不画；`?runtime=1` 下不画：
+  MainView **0.015% → 0.009%**、StartScene **0.010% → 0.004%**（设计视图/291 仍画，
+  因为官方设计图里有它）。
 
 ### 3.2 Button：运行时文字覆盖率 alpha^0.8（2026-10-29）
 

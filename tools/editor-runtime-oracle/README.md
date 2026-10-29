@@ -63,4 +63,6 @@ Button 85×25 与 ComboBox 100×20 的 alpha bbox 标定）。插件按相机 `p
   溢出部分被裁掉，与查看器画布一致。
 - `WindowFrame` 外框右/下最后 2px 的运行时 9grid 边框 alpha 比设计视图亮（隐藏预览背景
   `n21`、关 `tv`/`docContainer` 的 `opaque` 都无效果；clip-before-9grid 反而 4.014%）；
+  编辑器属性探针：WindowFrame 根 `overflow=visible`、`margin=0`、`clipSoftness=0`；
+  `recentList` `overflow=hidden`、`margin=0`、`clipSoftness=0` —— 边缘虚化/GList 虚化都未启用。
   这是运行时光栅/资源路径差异，设计视图/291 仍是 0.000%，不是查看器回归。

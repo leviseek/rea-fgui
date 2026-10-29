@@ -2522,7 +2522,8 @@ function drawListChrome(
   gap: number,
   itemW = 0,
 ): void {
-  if (designMode) {
+  // 设计态「List」占位字是引导符，不是组件内容；官方预览/TestView 不画它。
+  if (designMode && !runtimeMode) {
     // 官方占位字是一张固定的 19x9 硬边位图：水平居中于列表宽度、顶边下移 5px。
     // 逐个列表核对（InspectorView / GearPropsPanel / RelationPropsPanel /
     // MultiObjectSelectPanel / ComboBoxPopup / PopupMenu2 / PopupMenu_check /

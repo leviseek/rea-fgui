@@ -73,9 +73,11 @@ window.__reaHitTestCss(r.left + r.width / 2, r.top + r.height / 2)
 
 设计视图/291 抓图**不带**这个参数。它只给「运行时与设计视图不同」的语义开小口：
 
-1. 裸 `<ProgressBar/>` 的 GProgressBar 默认 `value=50/max=100`（官方设计视图画满格、
+1. 设计态「List」占位字是引导符，官方预览/TestView 不画；`?runtime=1` 下跳过
+   （设计视图/291 仍画，因为官方设计图里有它）；
+2. 裸 `<ProgressBar/>` 的 GProgressBar 默认 `value=50/max=100`（官方设计视图画满格、
    运行时画半格）；带 `value`/`max` 的实例仍按实例值，Slider 不受影响；
-2. 文字字形 alpha 做 `a' = 255·(a/255)^0.8`（运行时动态字体的覆盖率比设计字模略高；
+3. 文字字形 alpha 做 `a' = 255·(a/255)^0.8`（运行时动态字体的覆盖率比设计字模略高；
    Button「确定」3.059% → 0.000%，StartScene 0.455% → 0.010%）。
 
 设计视图/291 全部走原路径、仍 0.000%。单独验收：

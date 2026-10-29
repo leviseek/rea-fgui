@@ -33,6 +33,13 @@ import {
   parseControllerOverrides,
 } from './render/layout'
 import {
+  destroyPixi,
+  hidePixi,
+  renderPixi,
+  type PixiItem,
+  type PixiPlan,
+} from './render/pixi'
+import {
   easeFn,
   itemProgress,
   itemSpan,
@@ -81,11 +88,15 @@ const emit = defineEmits<{
 }>()
 
 const wrap = ref<HTMLDivElement | null>(null)
+const pixiHost = ref<HTMLDivElement | null>(null)
 const canvas = ref<HTMLCanvasElement | null>(null)
 const overlay = ref<HTMLCanvasElement | null>(null)
 const zoom = ref(1)
 const missing = ref(0)
 const flat = computed(() => new URLSearchParams(location.search).has('flat'))
+// 实验渲染后端：?renderer=pixi 时尝试用 PixiJS 重画同一份 scene；不支持则整体回退 Canvas2D。
+const pixiMode = new URLSearchParams(location.search).get('renderer') === 'pixi'
+const pixiState = ref<{ ok: boolean; reason?: string } | null>(null)
 const trace: unknown[] = []
 
 // 渲染时记录的场景快照（画布像素坐标，含缩放/嵌套位移/旋转后的 AABB）。
@@ -1980,6 +1991,95 @@ function idOf(image: Elem): string | null {
   return image.attrs.src ?? null
 }
 
+async function imageUrlFor(e: Elem): Promise<string | null> {
+  const source = idOf(e)
+  if (!source) return null
+  if (source.startsWith('ui://')) await ensurePkgMap()
+  const ui = parseUiUrl(source)
+  const pkg = ui ? ui.pkg : e.attrs.pkg ? await resolvePkg(e.attrs.pkg) : props.pkg
+  const id = ui ? ui.id : source
+  return assetUrl(pkg, id)
+}
+
+/** 把当前 scene 转成 Pixi 可画的平面列表；遇到任何未覆盖特性就返回原因，整体回退。 */
+async function buildPixiPlan(): Promise<{ plan: PixiPlan } | { reason: string }> {
+  const comp = props.comp
+  const el = canvas.value
+  if (!comp || !el || !scene.length) return { reason: '空场景' }
+  const [cw] = size(comp.size)
+  const items: PixiItem[] = []
+  for (const s of scene) {
+    if (s.depth !== 0 || !s.id) return { reason: '含嵌套组件' }
+    const e = comp.elements.find((x) => x.id === s.id && x.depth === 1)
+    if (!e) return { reason: `找不到元素 ${s.id}` }
+    const a = e.attrs
+    if (num(a.rotation, 0) !== 0) return { reason: '含旋转元素' }
+    if (s.kind === 'image') {
+      const url = await imageUrlFor(e)
+      if (!url) return { reason: '图片地址缺失' }
+      const item: PixiItem = { kind: 'image', x: s.x, y: s.y, w: s.w, h: s.h, alpha: s.alpha ?? 1, url }
+      const g = e.nine?.grid
+      if (e.nine?.scale === '9grid') {
+        if (!g || g.length < 4) return { reason: '九宫格缺少切片' }
+        item.nine = { grid: [g[0], g[1], g[2], g[3]], tile: false }
+      } else if (e.nine?.scale === 'tile') {
+        item.nine = { grid: [0, 0, 0, 0], tile: true }
+      }
+      items.push(item)
+    } else if (s.kind === 'text') {
+      const text = a.text ?? ''
+      if (!text) continue
+      if (text.includes(String.fromCharCode(10)) || text.includes(String.fromCharCode(13))) return { reason: '含多行文字' }
+      if (a.ubb === 'true' || a.html === 'true') return { reason: '含富文本' }
+      items.push({
+        kind: 'text',
+        x: s.x,
+        y: s.y,
+        w: s.w,
+        h: s.h,
+        alpha: s.alpha ?? 1,
+        text,
+        fontSize: num(a.fontSize, 12),
+        color: a.color ?? '#000000',
+        bold: a.bold === 'true',
+        align: a.align ?? 'left',
+        vAlign: a.vAlign ?? 'top',
+      })
+    } else if (s.kind === 'graph') {
+      const shape = a.type ?? 'rect'
+      if (shape !== 'rect' && shape !== 'ellipse') return { reason: `图形 ${shape}` }
+      if (num(a.corner, 0) > 0) return { reason: '圆角图形' }
+      items.push({
+        kind: 'graph',
+        x: s.x,
+        y: s.y,
+        w: s.w,
+        h: s.h,
+        alpha: s.alpha ?? 1,
+        shape,
+        fill: a.fillColor ?? null,
+        stroke: a.lineColor ?? null,
+        lineSize: num(a.lineSize, 1),
+      })
+    } else {
+      return { reason: `类型 ${s.kind}` }
+    }
+  }
+  const cssWidth = el.style.width
+  const cssHeight = el.style.height
+  return {
+    plan: {
+      width: el.width,
+      height: el.height,
+      cssWidth,
+      cssHeight,
+      key: `${props.pkg}/${comp.component}`,
+      scale: cw ? el.width / cw : 1,
+      items,
+    },
+  }
+}
+
 // 官方编辑器的 graph 形状是无抗锯齿栅格化的：EditingTransitionBar 的圆角框在参考图里
 // 只有「全有 / 全无」两种 alpha（0 与 158，没有半覆盖像素），UserInfo 的椭圆环顶点是
 // 一行 6 个纯色像素而不是渐变。canvas2d 画路径一定带 AA，所以这里把形状按 4 倍超采样
@@ -3583,6 +3683,29 @@ async function renderOnce() {
   el.dataset.atlasFallbackGlyphs = JSON.stringify([...atlasStats.missingGlyphs].sort())
   el.dataset.atlasMissingKey = [...atlasStats.missingKeys].sort().join(',')
   el.dataset.atlasTextKeys = [...atlasStats.textKeys].sort().join(',')
+  if (pixiMode) {
+    const built = await buildPixiPlan()
+    if (seq !== renderSeq) return
+    if ('reason' in built) {
+      hidePixi()
+      el.style.opacity = ''
+      el.dataset.renderer = 'canvas'
+      pixiState.value = { ok: false, reason: built.reason }
+    } else {
+      const r = await renderPixi(pixiHost.value!, built.plan)
+      if (seq !== renderSeq) return
+      if (r.ok) {
+        el.style.opacity = '0'
+        el.dataset.renderer = 'pixi'
+        pixiState.value = { ok: true }
+      } else {
+        hidePixi()
+        el.style.opacity = ''
+        el.dataset.renderer = 'canvas'
+        pixiState.value = { ok: false, reason: r.reason }
+      }
+    }
+  }
   drawOverlay()
   if (traceOn()) (window as any).__trace = (window as any).__trace ?? []
 }
@@ -3596,6 +3719,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   stopTransition(false)
   observer?.disconnect()
+  void destroyPixi()
 })
 watch(() => [props.comp, props.project, props.pkg, JSON.stringify(props.pages ?? {})], render)
 watch(() => props.selectedIds, () => drawOverlay())
@@ -3603,7 +3727,7 @@ watch(() => props.selectedIds, () => drawOverlay())
 
 <template>
   <div ref="wrap" class="preview" :class="{ flat }">
-    <div class="canvas-box">
+    <div ref="pixiHost" class="canvas-box">
       <canvas
         ref="canvas"
         @pointerdown="onPointerDown"
@@ -3613,6 +3737,13 @@ watch(() => props.selectedIds, () => drawOverlay())
         @dblclick="onDblClick"
       />
       <canvas ref="overlay" class="overlay" />
+    </div>
+    <div v-if="pixiMode" class="pixi-note" :class="{ ok: pixiState?.ok }">
+      {{
+        pixiState?.ok
+          ? 'Pixi 渲染（实验：图片/文字/矩形/椭圆）'
+          : `Pixi 未覆盖：${pixiState?.reason ?? '初始化中'}（回退 Canvas2D）`
+      }}
     </div>
     <div class="preview-meta">
       <span v-if="comp">{{ comp.size }} · zoom {{ (zoom * 100).toFixed(0) }}%</span>
@@ -3653,6 +3784,14 @@ watch(() => props.selectedIds, () => drawOverlay())
   left: 0;
   top: 0;
   pointer-events: none;
+}
+.pixi-note {
+  margin-top: 4px;
+  font-size: 11px;
+  color: #d0a45a;
+}
+.pixi-note.ok {
+  color: #6fbf73;
 }
 .preview-meta {
   margin-top: 4px;

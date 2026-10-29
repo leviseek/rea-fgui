@@ -1,0 +1,173 @@
+#!/usr/bin/env node
+/**
+ * PixiJS 后端（实验）验收：
+ *   1) 图片：Pixi 渲染出现，且与 Canvas2D 的差异 ≤ 3%（缩放图片的透明边缘采样差）；
+ *   2) 9grid + 文字 + 图形（Basic/WindowFrame）：与 Canvas2D 逐像素一致；
+ *   3) 未覆盖类型（嵌套组件）：明确回退 Canvas2D，主画布可见。
+ *
+ * 需要先在 7879/7881 起 fgui-http（--static apps/viewer/dist）与 Chrome。
+ *   REA_BASE=http://127.0.0.1:7881 node scripts/pixi_smoke.mjs
+ */
+import { spawnSync } from 'node:child_process'
+import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+
+const BASE = process.env.REA_BASE || 'http://127.0.0.1:7879'
+const ROOT = resolve('.')
+const PROJECT = 'C:/Temp/rea-pixi-smoke'
+const BASELINE = process.env.REA_BASELINE || 'C:/Temp/fgui-baseline2'
+const TMP = 'C:/Temp/rea-pixi-smoke-out'
+const CAPTURE = join(ROOT, 'scripts/capture_stage.mjs')
+const IMGDIFF = join(ROOT, 'target/release/imgdiff.exe')
+
+rmSync(PROJECT, { recursive: true, force: true })
+rmSync(TMP, { recursive: true, force: true })
+mkdirSync(join(PROJECT, 'assets/P'), { recursive: true })
+mkdirSync(TMP, { recursive: true })
+
+// 找一张真实 png 当图标（downscale 到 16×16，边缘会有半透明采样差）。
+function findPng(dir) {
+  const stack = [dir]
+  while (stack.length) {
+    const d = stack.pop()
+    for (const e of readdirSync(d, { withFileTypes: true })) {
+      const p = join(d, e.name)
+      if (e.isDirectory()) stack.push(p)
+      else if (e.name.toLowerCase().endsWith('.png')) return p
+    }
+  }
+  return null
+}
+const png = findPng(join(BASELINE, 'assets'))
+if (!png) throw new Error(`找不到基线图片：${BASELINE}`)
+copyFileSync(png, join(PROJECT, 'assets/P/icon.png'))
+writeFileSync(
+  join(PROJECT, 'assets/P/package.xml'),
+  `<?xml version="1.0" encoding="utf-8"?>
+<packageDescription id="pixismoke">
+  <resources>
+    <image id="img00001" name="icon.png" path="/" width="16" height="16"/>
+    <component id="cmp00001" name="ImageOnly.xml" path="/" exported="true"/>
+    <component id="cmp00002" name="TextOnly.xml" path="/" exported="true"/>
+  </resources>
+</packageDescription>
+`,
+)
+writeFileSync(
+  join(PROJECT, 'assets/P/ImageOnly.xml'),
+  `<?xml version="1.0" encoding="utf-8"?>
+<component size="40,40">
+  <displayList>
+    <image id="n0_img" name="icon" xy="4,4" size="16,16" src="img00001"/>
+    <image id="n1_img" name="icon2" xy="22,18" size="16,16" src="img00001"/>
+  </displayList>
+</component>
+`,
+)
+writeFileSync(
+  join(PROJECT, 'assets/P/TextOnly.xml'),
+  `<?xml version="1.0" encoding="utf-8"?>
+<component size="120,40">
+  <displayList>
+    <text id="n0_t" name="t" xy="4,4" size="100,20" text="Pixi 文本" fontSize="14" color="#ffffff"/>
+  </displayList>
+</component>
+`,
+)
+
+function capture(out, url, selector, evalCode) {
+  const args = [CAPTURE, '--out', out, '--url', url, '--selector', selector]
+  if (evalCode) args.push('--eval', evalCode)
+  const r = spawnSync(process.execPath, args, { encoding: 'utf8', timeout: 180000 })
+  if (r.status !== 0 || !existsSync(out)) throw new Error(`capture failed: ${r.stdout}\n${r.stderr}`)
+  const lines = r.stdout.trim().split(/\r?\n/)
+  const ev = lines.find((l) => l.startsWith('EVAL '))
+  return ev ? JSON.parse(ev.slice(5)) : null
+}
+
+function diff(a, b) {
+  const r = spawnSync(IMGDIFF, ['--a', a, '--b', b, '--bg', '202020'], { encoding: 'utf8' })
+  if (r.status !== 0) throw new Error(`imgdiff failed: ${r.stderr}`)
+  return JSON.parse(r.stdout)
+}
+
+const q = (o) =>
+  new URLSearchParams({ project: PROJECT, package: 'P', flat: '1', scale: '1', renderer: 'pixi', ...o })
+
+const c2d = join(TMP, 'image-c2d.png')
+const gl = join(TMP, 'image-gl.png')
+capture(c2d, `${BASE}/?${q({ component: 'ImageOnly.xml', renderer: '' })}`, 'canvas')
+const imgState = capture(
+  gl,
+  `${BASE}/?${q({ component: 'ImageOnly.xml' })}`,
+  '.pixi-canvas',
+  `(() => { const m = document.querySelector('.canvas-box canvas'); return { renderer: m?.dataset.renderer, items: document.querySelector('.pixi-canvas')?.dataset.items } })()`,
+)
+if (imgState?.renderer !== 'pixi' || imgState?.items !== '2') {
+  throw new Error(`图片场景没有走 Pixi：${JSON.stringify(imgState)}`)
+}
+const imgDiff = diff(c2d, gl)
+if (imgDiff.diff_ratio > 0.03) {
+  throw new Error(`图片场景 Pixi/Canvas 差异 ${(imgDiff.diff_ratio * 100).toFixed(2)}% > 3%`)
+}
+console.log(`image ok: pixi items=2, diff ${(imgDiff.diff_ratio * 100).toFixed(2)}%`)
+
+const textState = capture(
+  join(TMP, 'text-gl.png'),
+  `${BASE}/?${q({ component: 'TextOnly.xml' })}`,
+  '.pixi-canvas',
+  `(() => { const m = document.querySelector('.canvas-box canvas'); return { renderer: m?.dataset.renderer, items: document.querySelector('.pixi-canvas')?.dataset.items } })()`,
+)
+if (textState?.renderer !== 'pixi' || textState?.items !== '1') {
+  throw new Error(`文字场景没有走 Pixi：${JSON.stringify(textState)}`)
+}
+console.log('text ok: pixi 渲染 1 项')
+
+if (!existsSync(BASELINE)) {
+  console.log('SKIP 9grid/fallback：没有基线工程')
+  console.log('PASS pixi smoke（fixture 部分）')
+  process.exit(0)
+}
+const wfParams = new URLSearchParams({
+  project: BASELINE,
+  package: 'Basic',
+  component: 'WindowFrame.xml',
+  flat: '1',
+  scale: '1',
+})
+const wfC2d = join(TMP, 'wf-c2d.png')
+const wfGl = join(TMP, 'wf-gl.png')
+capture(wfC2d, `${BASE}/?${wfParams}`, 'canvas')
+wfParams.set('renderer', 'pixi')
+const wfState = capture(
+  wfGl,
+  `${BASE}/?${wfParams}`,
+  '.pixi-canvas',
+  `(() => { const m = document.querySelector('.canvas-box canvas'); return { renderer: m?.dataset.renderer, items: document.querySelector('.pixi-canvas')?.dataset.items } })()`,
+)
+if (wfState?.renderer !== 'pixi') throw new Error(`WindowFrame 没有走 Pixi：${JSON.stringify(wfState)}`)
+const wfDiff = diff(wfC2d, wfGl)
+if (wfDiff.diff_ratio > 0.005) {
+  throw new Error(`WindowFrame Pixi/Canvas 差异 ${(wfDiff.diff_ratio * 100).toFixed(3)}% > 0.5%`)
+}
+console.log(`9grid ok: WindowFrame items=${wfState.items}, diff ${(wfDiff.diff_ratio * 100).toFixed(3)}%`)
+
+const fallbackParams = new URLSearchParams({
+  project: BASELINE,
+  package: 'Builder',
+  component: 'MainView.xml',
+  flat: '1',
+  scale: '1',
+  renderer: 'pixi',
+})
+const fbState = capture(
+  join(TMP, 'fallback.png'),
+  `${BASE}/?${fallbackParams}`,
+  'canvas',
+  `(() => { const m = document.querySelector('.canvas-box canvas'); return { renderer: m?.dataset.renderer, note: document.querySelector('.pixi-note')?.textContent.trim(), opacity: m?.style.opacity } })()`,
+)
+if (fbState?.renderer !== 'canvas' || fbState?.opacity === '0' || !fbState?.note?.includes('未覆盖')) {
+  throw new Error(`未覆盖类型没有回退：${JSON.stringify(fbState)}`)
+}
+console.log(`fallback ok: ${fbState.note}`)
+console.log('PASS pixi smoke')

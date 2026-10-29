@@ -27,6 +27,7 @@
 | 官方重发布 | 改 XML 后官方 `PublishHandler` vs 我方 `--rotated-wh` 从零发布：同 52,527 B，**100.0000% 一致** | `scripts/official_republish_smoke.py` |
 | exotic 发布 | 合成包官方对照：Probe sound/misc 214 B、Probe2 spine+dragonbones+font 351 B、Probe3 font 238 B、Probe5 font 多页/非 BMP 272 B，全部 **100.0000%** | `C:/Temp/rea-exotic2` + `font::tests` / `spine_dragonbones_and_font_descriptor_fields` |
 | 像素命中 block3 | Probe11 双掩码 762 B、Probe16 带偏移 435 B，官方 vs 我方 **100.0000%**；Probe12/13/15 定采样/位序/alpha 阈值 | `hittest::tests` + `C:/Temp/rea-exotic2` |
+| Pixi 实验后端 | 图片/文字/9grid 可渲染；WindowFrame vs Canvas2D **0 差异**；未覆盖类型回退并报原因；30 样本覆盖 6/30 | `node scripts/pixi_smoke.mjs`（需起 viewer） |
 | CI | `.github/workflows/ci.yml` 已配置 fmt/clippy/test/gate --full/vue-tsc | 2026-10-30 干净工作树本地复跑全过（等同于 CI 步骤）；**远端尚未实际跑过** |
 
 `gate --full` 在无 `C:/Temp/fgui-baseline2` / `D:/git-clone/future_lab` 的机器上会明确
@@ -69,6 +70,12 @@ warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算�
   branch 显式写入；压缩往返；
   “改 XML → 从零发布 → 改回 → 与官方字节一致”融合回归（`publish_after_edit_smoke.py`）。
 - **导入**：PSD/Spine/DragonBones；导入事务 + 新增 error 回滚；写入原子化。
+- **PixiJS 后端（实验，`?renderer=pixi`）**：复用 Canvas2D 已算好的 scene，只负责
+  图片（含 9grid/tile）、单行文字、rect/ellipse；其余类型（嵌套组件/loader/list/richtext/
+  polygon/旋转）整体回退 Canvas2D 并显示原因。验收 `node scripts/pixi_smoke.mjs`：
+  图片/9grid/文字出现，WindowFrame 与 Canvas2D **0 差异**，嵌套 MainView 正确回退。
+  30 组件样本覆盖率 **6/30**（回退：component 13、loader 6、richtext 3、list 1、polygon 1）；
+  默认渲染仍是 Canvas2D，不参与 291 门禁。
 
 ## 3. 未完成 / 明确边界
 
@@ -79,9 +86,10 @@ warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算�
 2. **发布格式**：branch 已支持显式写入（XML 里没有分支来源，自动推导未做）；
    id 重映射未支持；font 的纹理页资源仍依赖工程内图片（rawData 已对齐）；
    block3 的 SVG 掩码暂不支持（明确报错）。
-3. **动效/运行时**：过渡预览与 movieclip 逐帧播放已做；运行时 oracle 仅 6 个组件、
-   PixiJS 运行时渲染层仍未开始。设计视图 291 像素不等于运行时动画覆盖，
-   预览也不等于官方运行时逐帧复刻。
+3. **动效/运行时**：过渡预览与 movieclip 逐帧播放已做；运行时 oracle 仅 6 个组件。
+   PixiJS 后端已有实验切片（见 §2），但距替换渲染层仍缺：嵌套组件/loader/list/richtext
+   的逐 draw 记录、图形硬边与文字字模保真、设计态之外的运行时语义（默认控制器页/交互）。
+   设计视图 291 像素不等于运行时动画覆盖，预览也不等于官方运行时逐帧复刻。
 4. **查看器边界**（沿用 `docs/p2.md`）：单选/多选 resize（多选按并集比例缩放，限无旋转/无缩放的根元素；
    单选旋转后仍按 AABB 命中）、嵌套编辑用“进入子组件”。
    撤销/重做栈已按工程持久化，刷新不丢；多选拖动按并集包围盒吸附
@@ -112,6 +120,6 @@ python scripts/publish_after_edit_smoke.py
 ## 5. 仍建议优先处理
 
 1. 过渡的 Sound/Transition 动作尚未实现（当前覆盖 XY/Size/Scale/Rotation/Alpha/Color/Visible）；
-   movieclip 已补时间轴/循环/倍速。运行时 PixiJS 仍是独立专项：需要把 `drawElement` 的
-   即时绘制拆成显示列表，再落 Pixi 后端，不要与设计视图门禁混用。
+   movieclip 已补时间轴/循环/倍速。PixiJS 下一步是把 `drawElement` 的即时绘制记录成
+   显示列表（含嵌套/裁剪），再扩大后端覆盖；不要与设计视图门禁混用。
 2. 远端 CI 首跑后把实际结果写回本表。

@@ -1,19 +1,19 @@
 {
-  "generatedAt": "2026-10-29T20:59:54.227Z",
+  "generatedAt": "2026-10-29T21:32:49.697Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\140.txt",
   "fingerprint": {
     "git": {
-      "rev": "59f9f1b44ef33893a6010bc652b59ea12940f821",
+      "rev": "14fe7c9c31aba7bc5242c2c92ef799c2732ad3da",
       "dirty": true,
-      "subject": "docs: 记录干净工作树 CI 等价验证结果"
+      "subject": "docs: 修正 publish-write 的 block3 剩余项"
     },
     "dist": {
-      "hash": "9b0b46d98ae2f72c",
-      "files": 43,
-      "bytes": 1164011,
+      "hash": "54b33918da415819",
+      "files": 44,
+      "bytes": 1178288,
       "scope": "viewer-src+public+lock"
     },
     "backend": {

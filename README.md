@@ -157,8 +157,8 @@ cargo test -p fgui-import
 cargo run --release --bin fgui-http -- --port 7878 --static apps/viewer/dist \
   --project D:/path/to/project --token <random-token>
 
-# 2) 浏览器打开
-#    http://127.0.0.1:7878/
+# 2) 浏览器打开（用了 --token 时首次带 ?token=，之后存 localStorage）
+#    http://127.0.0.1:7878/?token=<random-token>
 
 # 不带 --project 时沿用旧用法：每个请求自带 project 参数。
 # 默认只接受同源请求；外部客户端用 --token 或 REA_HTTP_TOKEN 加令牌。

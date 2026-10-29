@@ -111,8 +111,31 @@ const qs = (params: Record<string, string | undefined>) => {
   return s.toString()
 }
 
+const TOKEN_KEY = 'fgui.token'
+const urlToken = new URLSearchParams(location.search).get('token')
+if (urlToken) localStorage.setItem(TOKEN_KEY, urlToken)
+
+export function authToken(): string {
+  return localStorage.getItem(TOKEN_KEY) ?? ''
+}
+
+function authHeaders(extra: Record<string, string> = {}): Record<string, string> {
+  const token = authToken()
+  return token ? { ...extra, 'x-rea-token': token } : extra
+}
+
+export function assetUrl(params: {
+  project: string
+  package: string
+  id: string
+}): string {
+  const base = `/api/asset?${qs(params)}`
+  const token = authToken()
+  return token ? `${base}&token=${encodeURIComponent(token)}` : base
+}
+
 async function get<T>(path: string, params: Record<string, string | undefined>): Promise<T> {
-  const res = await fetch(`/api/${path}?${qs(params)}`)
+  const res = await fetch(`/api/${path}?${qs(params)}`, { headers: authHeaders() })
   const body = await res.json()
   if (!res.ok) throw new Error(body.error ?? res.statusText)
   return body as T
@@ -142,7 +165,7 @@ export const api = {
   }): Promise<StructReport> => {
     const res = await fetch('/api/struct', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: authHeaders({ 'content-type': 'application/json' }),
       body: JSON.stringify(body),
     })
     const data = await res.json()
@@ -157,7 +180,7 @@ export const api = {
   }): Promise<CommandReport> => {
     const res = await fetch('/api/commands', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: authHeaders({ 'content-type': 'application/json' }),
       body: JSON.stringify(body),
     })
     const data = await res.json()
@@ -174,7 +197,7 @@ export const api = {
   }): Promise<ApplyReport> => {
     const res = await fetch('/api/set', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: authHeaders({ 'content-type': 'application/json' }),
       body: JSON.stringify(body),
     })
     const data = await res.json()

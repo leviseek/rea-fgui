@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   api,
+  assetUrl,
   type Command,
   type CommandReport,
   type Comp,
@@ -563,9 +564,8 @@ const ADD_LABEL = { text: '文本', graph: '图形', image: '图片', component:
 // 9grid 图片也用整图像素尺寸——官方编辑器拖进来的初始框就是源尺寸。
 async function imageAssetSize(pkg: string, res: Res): Promise<[number, number]> {
   if (res.width && res.height) return [res.width, res.height]
-  const q = new URLSearchParams({ project: project.value, package: pkg, id: res.id })
   const img = new Image()
-  img.src = `/api/asset?${q.toString()}`
+  img.src = assetUrl({ project: project.value, package: pkg, id: res.id })
   try {
     await img.decode()
   } catch {

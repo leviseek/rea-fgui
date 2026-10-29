@@ -120,15 +120,26 @@ fn origin_allowed(origin: &str, port: u16) -> bool {
     .any(|allowed| allowed == origin)
 }
 
-fn request_token(req: &Request) -> Option<&str> {
+fn request_token(req: &Request) -> Option<String> {
     req.headers()
         .get("x-rea-token")
         .and_then(|v| v.to_str().ok())
+        .map(str::to_string)
         .or_else(|| {
             req.headers()
                 .get(header::AUTHORIZATION)
                 .and_then(|v| v.to_str().ok())
                 .and_then(|v| v.strip_prefix("Bearer "))
+                .map(str::to_string)
+        })
+        .or_else(|| {
+            // 静态查看器给 <img>/<canvas> 资源 URL 带 token 用；本地工具，可接受。
+            req.uri().query().and_then(|q| {
+                q.split('&')
+                    .find_map(|p| p.strip_prefix("token="))
+                    .filter(|t| !t.is_empty())
+                    .map(str::to_string)
+            })
         })
 }
 
@@ -136,7 +147,7 @@ async fn guard(State(state): State<AppState>, req: Request, next: Next) -> Respo
     let path = req.uri().path().to_string();
     if path.starts_with("/api/") && path != "/api/health" {
         if let Some(expected) = &state.token {
-            if request_token(&req) != Some(expected.as_str()) {
+            if request_token(&req).as_deref() != Some(expected.as_str()) {
                 return unauthorized();
             }
         }

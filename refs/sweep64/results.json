@@ -1,30 +1,30 @@
 {
-  "generatedAt": "2026-10-29T18:26:03.625Z",
+  "generatedAt": "2026-10-29T18:43:00.813Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\64.txt",
   "fingerprint": {
     "git": {
-      "rev": "eafda5b83cd6a8ade3902dd6d150a85082eeca9b",
+      "rev": "dc01a0e7cb40aefa1c8ff2327cacea4cbdc431b3",
       "dirty": true,
-      "subject": "refactor(viewer): 抽出 geometry/9grid 纯函数"
+      "subject": "feat(publish): 支持显式包级分支与 block3 往返"
     },
     "dist": {
-      "hash": "8d35973eed106b5f",
+      "hash": "ed03b8656a8474ab",
       "files": 30,
-      "bytes": 1067879,
-      "builtAt": "2026-10-29T18:24:29.341Z"
+      "bytes": 1068132,
+      "builtAt": "2026-10-29T18:41:20.535Z"
     },
     "backend": {
-      "hash": "6a7201570da54a94",
+      "hash": "bb78f2b326817e35",
       "files": 11,
-      "bytes": 186087,
+      "bytes": 186540,
       "scope": "fgui-xml+fgui-model+fgui-http+Cargo.toml+Cargo.lock"
     },
     "http": {
-      "hash": "46fdf87d2d64b9e1",
-      "bytes": 2728960
+      "hash": "1833e61f23c1b5e0",
+      "bytes": 2740736
     }
   },
   "guideOk": true,

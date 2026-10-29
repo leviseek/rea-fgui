@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
-import { api, type Comp, type Elem } from './api'
+import { api, assetUrl as apiAssetUrl, type Comp, type Elem } from './api'
 import {
   color,
   colorSpec,
@@ -780,8 +780,7 @@ function tintedRaster(
 }
 
 function assetUrl(pkg: string, id: string): string {
-  const q = new URLSearchParams({ project: props.project, package: pkg, id })
-  return `/api/asset?${q.toString()}`
+  return apiAssetUrl({ project: props.project, package: pkg, id })
 }
 
 // XML 里 image/component 的 pkg 是 package id（如 nk9ejx23），API 要 package name（Basic）。

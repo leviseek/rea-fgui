@@ -26,7 +26,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync,
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { createProgress, defaultProgressPath } from './lib/progress.mjs'
-import { gitFingerprint, distFingerprint, httpFingerprint } from './lib/fingerprint.mjs'
+import { gitFingerprint, distFingerprint, backendFingerprint, httpFingerprint } from './lib/fingerprint.mjs'
 
 const args = process.argv.slice(2)
 const opt = (name, fallback) => {
@@ -108,7 +108,12 @@ function shuffled(arr) {
 // ---------- 指纹：git rev + dist 内容哈希 ----------
 // 抓图期间绝不能 rebuild：ours 图会混着多个构建，通过率数字完全不可信（曾有 99%→43%
 // 的假结果）。把构建指纹写进 manifest/results，事后能验证一批数字是否出自同一个构建。
-const fingerprint = { git: gitFingerprint(), dist: distFingerprint(), http: httpFingerprint() }
+const fingerprint = {
+  git: gitFingerprint(),
+  dist: distFingerprint(),
+  backend: backendFingerprint(),
+  http: httpFingerprint(),
+}
 
 function walk(dir, acc = []) {
   for (const ent of readdirSync(dir, { withFileTypes: true })) {

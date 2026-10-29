@@ -33,12 +33,18 @@ export interface Elem {
   attrs: Record<string, string>
 }
 
+export interface ControllerInfo {
+  name: string
+  pages?: string
+  selected?: string
+}
+
 export interface Comp {
   package: string
   component: string
   file: string
   size: string
-  controllers: Record<string, string>[]
+  controllers: ControllerInfo[]
   /** 根级 relation（`<relation target sidePair/>`），由 Rust 下发 */
   relations?: Record<string, string>[]
   elements: Elem[]

@@ -17,7 +17,7 @@ import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { basename, join, relative, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
-import { distFingerprint, httpFingerprint } from './lib/fingerprint.mjs'
+import { distFingerprint, backendFingerprint, httpFingerprint } from './lib/fingerprint.mjs'
 
 const args = process.argv.slice(2)
 const flag = (n) => args.includes(`--${n}`)
@@ -77,12 +77,16 @@ const readKeys = (p) =>
 // ---------- 1. 构建指纹 ----------
 
 const dist = distFingerprint()
+const backend = backendFingerprint()
 const http = httpFingerprint()
 const head = git(['rev-parse', 'HEAD'])
 const headShort = head ? head.slice(0, 8) : '(no git)'
 console.log(`[gate] root=${ROOT}`)
 console.log(`[gate] HEAD ${headShort} · dist ${dist ? `${dist.hash} (${dist.files} files, ${dist.bytes} B)` : '缺失'}\n`)
-console.log(`[gate] 服务端 fgui-http ${http ? `${http.hash} (${http.bytes} B)` : '缺失'}`)
+console.log(
+  `[gate] 后端源码 ${backend.hash} (${backend.files} files, ${backend.bytes} B; ${backend.scope})`,
+)
+console.log(`[gate] 本机 fgui-http 二进制 ${http ? `${http.hash} (${http.bytes} B)` : '缺失（CI 可忽略）'}`)
 
 if (!dist) {
   fail('apps/viewer/dist 不存在：先 `cd apps/viewer && pnpm build`')
@@ -125,8 +129,12 @@ for (const s of SETS) {
   if (dist && r.fingerprint?.dist?.hash !== dist.hash) {
     msgs.push(`dist 指纹 ${r.fingerprint?.dist?.hash} ≠ 当前 ${dist.hash}（需要重抓重算）`)
   }
-  if (r.fingerprint?.http?.hash !== http?.hash) {
-    msgs.push(`服务端二进制 ${r.fingerprint?.http?.hash} ≠ 当前 ${http?.hash}（需要重抓重算）`)
+  if (!r.fingerprint?.backend) {
+    msgs.push('结果缺少 backend 源码指纹（旧结果，需要重抓重算）')
+  } else if (r.fingerprint.backend.hash !== backend.hash) {
+    msgs.push(
+      `后端源码指纹 ${r.fingerprint.backend.hash} ≠ 当前 ${backend.hash}（需要重抓重算）`,
+    )
   }
   const expected = readKeys(keysPath)
   const got = rows.map((x) => x.key)

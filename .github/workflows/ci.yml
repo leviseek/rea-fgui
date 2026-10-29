@@ -1,0 +1,61 @@
+name: ci
+
+on:
+  push:
+    branches: [main, qoder/dev]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gates:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.18.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: apps/viewer/pnpm-lock.yaml
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install viewer deps
+        run: pnpm --dir apps/viewer install --frozen-lockfile
+
+      - name: Viewer typecheck
+        run: pnpm --dir apps/viewer typecheck
+
+      - name: Viewer build
+        run: pnpm --dir apps/viewer build
+
+      - name: Rust format
+        run: cargo fmt --all -- --check
+
+      - name: Rust clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Rust tests
+        run: cargo test --release
+
+      - name: Build release binaries
+        run: cargo build --release
+
+      # 291 像素集 + 基线副本在 CI 上不可用；--no-baseline 只跳过本机基线自检，
+      # 已提交的 291 ours 图与结果仍会逐张复算。发布字节对照需要外部源工程，
+      # gate 会在缺失时明确 warn 并跳过。
+      - name: Offline gate (full)
+        run: node scripts/gate.mjs --full --no-baseline

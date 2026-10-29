@@ -37,6 +37,9 @@ type SceneItem = {
   y: number
   w: number
   h: number
+  color?: string | null
+  grayed?: boolean
+  alpha?: number
 }
 let scene: SceneItem[] = []
 
@@ -1039,7 +1042,10 @@ function textNaturalBox(
 // 返回 null 表示「没有根级 relation 或尺寸不变」。
 // 实例扩展与子组件自带扩展的合并：自带的 title/icon 是组件默认值，
 // 实例（外层 <Button title>）的优先。
-function mergeExt(own: Elem | null, outer: Elem | null): Elem | null {
+function mergeExt(
+  own: Elem | null | undefined,
+  outer: Elem | null | undefined,
+): Elem | null | undefined {
   if (!outer) return own
   if (!own) return outer
   const attrs = { ...own.attrs }
@@ -1053,7 +1059,7 @@ async function naturalComponentSize(
   pkg: string,
   src: string,
   attrs: Record<string, string | undefined>,
-  ext: Elem | null,
+  ext: Elem | null | undefined,
   depth = 0,
 ): Promise<{ w: number; h: number } | null> {
   if (!src || depth > 4) return null
@@ -3634,14 +3640,12 @@ async function renderOnce() {
   const flatNow = new URLSearchParams(location.search).has('flat')
   const pagesNow = new Map<string, string>()
   for (const c of props.comp.controllers ?? []) {
-    const name = String((c as Record<string, string>).name ?? '')
+    const name = String(c.name ?? '')
     // URL 指定的页优先：根级 gearXY/gearSize 会改组件自身尺寸，画布必须按同一页算。
     const override = props.pages?.[name]
     pagesNow.set(
       name,
-      override ?? (flatNow
-        ? firstPage(c as { pages?: string })
-        : String((c as Record<string, string>).selected ?? '')),
+      override ?? (flatNow ? firstPage(c) : String(c.selected ?? '')),
     )
   }
   const rootSize = await rootCanvasSize(

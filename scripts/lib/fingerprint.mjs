@@ -63,6 +63,48 @@ export function httpFingerprint(root = resolve('.')) {
   return { hash: createHash('sha256').update(bytes).digest('hex').slice(0, 16), bytes: bytes.length }
 }
 
+// 后端行为指纹：不锁本机二进制（CI/换机重建后必然不同），锁影响 viewer JSON 的源码。
+// 文本按 LF 归一后哈希，避免 Windows autocrlf 改变结果。
+export function backendFingerprint(root = resolve('.')) {
+  const entries = [
+    'Cargo.toml',
+    'Cargo.lock',
+    'crates/fgui-xml/src',
+    'crates/fgui-model/src',
+    'crates/fgui-http/src',
+  ]
+  const files = []
+  for (const rel of entries) {
+    const p = resolve(root, rel)
+    if (!existsSync(p)) continue
+    if (statSync(p).isDirectory()) walkFiles(p, files)
+    else files.push(p)
+  }
+  files.sort()
+  const h = createHash('sha256')
+  let bytes = 0
+  for (const f of files) {
+    const rel = relative(root, f).replace(/\\/g, '/')
+    const raw = readFileSync(f)
+    const norm = Buffer.from(raw.toString('utf8').replace(/\r\n/g, '\n'), 'utf8')
+    bytes += norm.length
+    h.update(rel)
+    h.update(String(norm.length))
+    h.update(norm)
+  }
+  return {
+    hash: h.digest('hex').slice(0, 16),
+    files: files.length,
+    bytes,
+    scope: 'fgui-xml+fgui-model+fgui-http+Cargo.toml+Cargo.lock',
+  }
+}
+
 export function fingerprint() {
-  return { git: gitFingerprint(), dist: distFingerprint(), http: httpFingerprint() }
+  return {
+    git: gitFingerprint(),
+    dist: distFingerprint(),
+    backend: backendFingerprint(),
+    http: httpFingerprint(),
+  }
 }

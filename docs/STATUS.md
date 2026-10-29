@@ -37,6 +37,8 @@ warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算�
 - **数据完整性**：XML/package.xml/生成组件/manifest 走临时文件 + fsync + rename；
   批次开始前快照，失败/校验新增 error 整批恢复；命令返回 `files` 哈希，客户端撤销带
   `expect`，外部改动时拒绝覆盖；写锁每 60 秒心跳续租，10 分钟无刷新才回收。
+  查看器的撤销/重做栈按工程存 localStorage（每工程最多 100 条），刷新后恢复，
+  恢复的每条命令仍带原 `expect` 哈希。
 - **HTTP**：默认同源；`--token`（X-Rea-Token/Bearer）；`--project` 绑定单工程；
   `--dev` 才开 permissive CORS。静态查看器同源使用无需 CORS。
 - **MCP**：`set/bulk/struct` 统一走命令层（有 inverse/journal）；新增 `fgui_undo`、
@@ -75,7 +77,7 @@ warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算�
    PixiJS 运行时渲染层仍未开始。设计视图 291 像素不等于运行时动画覆盖，
    预览也不等于官方运行时逐帧复刻。
 4. **查看器边界**（沿用 `docs/p2.md`）：单选 resize、旋转按 AABB、多选拖动不吸附、
-   资源选择器仅当前包、撤销栈刷新丢失、嵌套编辑用“进入子组件”。
+   资源选择器仅当前包、嵌套编辑用“进入子组件”。撤销/重做栈已按工程持久化，刷新不丢。
 5. **token 与查看器**：已打通——浏览器首次用 `/?token=<token>` 打开后存 localStorage，
    后续 API 走 `X-Rea-Token`、`/api/asset` 走 `?token=`；外部客户端也可用 header/query。
    query token 会出现在访问日志/URL 历史里，生产可优先用 header。

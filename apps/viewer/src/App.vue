@@ -59,6 +59,47 @@ type UndoEntry = { commands: Command[]; expect?: Record<string, string> }
 const stageRef = ref<InstanceType<typeof Stage> | null>(null)
 const undoStack = ref<UndoEntry[]>([])
 const redoStack = ref<UndoEntry[]>([])
+const UNDO_KEY = 'rea.undo.v1'
+const UNDO_LIMIT = 100
+
+function undoStoreKey(root: string): string {
+  return `${UNDO_KEY}:${root}`
+}
+
+function isUndoEntry(x: unknown): x is UndoEntry {
+  return !!x && typeof x === 'object' && Array.isArray((x as UndoEntry).commands)
+}
+
+/** 刷新后恢复撤销/重做栈；外部改动仍由每条命令的 expect 哈希拦截。 */
+function loadUndoStacks(root: string) {
+  undoStack.value = []
+  redoStack.value = []
+  try {
+    const raw = localStorage.getItem(undoStoreKey(root))
+    if (!raw) return
+    const v = JSON.parse(raw) as { undo?: unknown; redo?: unknown }
+    if (Array.isArray(v.undo)) undoStack.value = v.undo.filter(isUndoEntry).slice(-UNDO_LIMIT)
+    if (Array.isArray(v.redo)) redoStack.value = v.redo.filter(isUndoEntry).slice(-UNDO_LIMIT)
+  } catch {
+    // 损坏的本地记录直接忽略，下一次写入会覆盖
+  }
+}
+
+function saveUndoStacks() {
+  try {
+    localStorage.setItem(
+      undoStoreKey(project.value),
+      JSON.stringify({
+        undo: undoStack.value.slice(-UNDO_LIMIT),
+        redo: redoStack.value.slice(-UNDO_LIMIT),
+      }),
+    )
+  } catch {
+    // localStorage 满/禁用时静默降级为仅本次会话
+  }
+}
+
+watch([undoStack, redoStack], saveUndoStacks, { deep: true })
 
 function remember(rep: CommandReport) {
   undoStack.value.push({ commands: rep.inverse, expect: rep.files })
@@ -229,6 +270,7 @@ async function open() {
     // 有 path 时 page= 属于最深一层（见 syncDocUrl），根文档先用空页状态。
     pageState.value = path.length ? {} : { ...pages }
     info.value = await api.info(project.value)
+    loadUndoStacks(project.value)
     const first = url.get('package') ?? Object.keys(info.value.packages)[0] ?? ''
     // 指定了 component 时不要再先打开包内第一个组件：两次异步 render 会叠画
     if (first) await pickPackage(first, !want)

@@ -4208,7 +4208,7 @@ watch(() => props.selectedIds, () => drawOverlay())
     <div v-if="pixiMode" class="pixi-note" :class="{ ok: pixiState?.ok }">
       {{
         pixiState?.ok
-          ? 'Pixi 渲染（实验：图片/文字/矩形/椭圆）'
+          ? 'Pixi 渲染（实验：图片/文字/图形/组件/list）'
           : `Pixi 未覆盖：${pixiState?.reason ?? '初始化中'}（回退 Canvas2D）`
       }}
     </div>

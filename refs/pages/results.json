@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-10-29T23:53:48.706Z",
+  "generatedAt": "2026-10-29T23:58:57.908Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
@@ -94,14 +94,14 @@
   ],
   "fingerprint": {
     "git": {
-      "rev": "0257c912bc8733861b62213978a471917552fccc",
+      "rev": "3ccd5ed51b959a4e4803330789cee08b5902cc52",
       "dirty": true,
-      "subject": "test(viewer): Pixi 冒烟覆盖 MainView 设计与运行时"
+      "subject": "test(viewer): Pixi 冒烟覆盖显式 bg 底色"
     },
     "dist": {
-      "hash": "1f65a08fe89c3162",
+      "hash": "ece6f1c9ce8a0aec",
       "files": 45,
-      "bytes": 1202421,
+      "bytes": 1202426,
       "scope": "viewer-src+public+lock"
     },
     "backend": {

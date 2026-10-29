@@ -646,8 +646,8 @@ block3（像素命中）也已对齐：组件根 `hitTest="<子图片>"` 时，r
 * **分支（branch）**：XML 里没有分支定义；现在可通过 `publish-encode --branches a,b`
   （或 MCP `fgui_publish.branches`）在 from-scratch 时显式写入，并有往返测试。
   “从 XML 自动推导分支列表”仍未做。
-* **像素命中块（block3）**：Basic/Builder 都没有官方样本；自定义块已做往返测试
-  （`hit_test_block_roundtrips`），官方字节对照仍缺。
+* **像素命中块（block3）**：已用合成包（Probe11/16）对齐官方字节，采样规则见 §6.3；
+  Basic/Builder 本身没有命中组件，SVG 掩码不支持（明确报错）。
 * **id 重映射**：官方 `getPublishedItemId` 支持发布时改 id；本实现假定 id 不变。
 * **未使用的旧 API**：`lib.rs::parse` 只投影对照字段，`crates/fgui-publish/src/bin/publish_check.rs`
   仍依赖它；扩展格式时注意保持兼容。

@@ -1,19 +1,19 @@
 {
-  "generatedAt": "2026-10-29T20:05:33.641Z",
+  "generatedAt": "2026-10-29T20:13:42.853Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\140.txt",
   "fingerprint": {
     "git": {
-      "rev": "b794e6024825c64100f7cc211f3603ec22372e10",
+      "rev": "ed6d1b8f07f9b82b3e9f55598c1eb77e56cf25b1",
       "dirty": true,
-      "subject": "feat(publish): sound/misc 发布文件名对齐官方 {id}.{ext}"
+      "subject": "feat(viewer): 过渡补 ease/repeat/yoyo/autoPlay 与颜色插值"
     },
     "dist": {
-      "hash": "2c97d148a13450ec",
+      "hash": "b8bf28b06a7d1559",
       "files": 43,
-      "bytes": 1151257,
+      "bytes": 1155566,
       "scope": "viewer-src+public+lock"
     },
     "backend": {

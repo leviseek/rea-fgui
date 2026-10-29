@@ -52,7 +52,9 @@ warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算�
   （已进 `gate --full` 与 CI）。`?flat=1` 抓图不触发 autoPlay，291 门禁不受影响；
   这是设计态预览，不是官方运行时逐帧复刻（ease 参数为近似值）。
 - **movieclip 预览**：`/api/movieclip` 解 `.jta` 帧与间隔；侧栏“动效资源”
-  点击弹窗逐帧播放（`loading.jta` 实测 6 帧 / 41ms / 21×19）。
+  点击弹窗播放（`loading.jta` 实测 6 帧 / 41ms / 21×19）。带播放/暂停、上一帧/下一帧、
+  帧滑杆、循环开关、0.5×/1×/2× 倍速、按帧间隔计时与总时长；空格播放/暂停，←→ 切帧，
+  Esc 关闭。弹窗关闭/切换资源会清计时器。
 - **发布**：decode/encode/atlas/rawData；Basic/Builder 从 XML 从零逐字节一致；
   raw deflate（官方同款）往返测试；sound/misc 有官方字节对照（合成 Probe，214 B 全等，
   `file` 用 `{id}.{ext}`）；font/spine/dragonbones 类型编解码闭环；
@@ -98,7 +100,7 @@ python scripts/publish_after_edit_smoke.py
 
 ## 5. 仍建议优先处理
 
-1. movieclip 可继续补时间轴/循环控制；过渡的 Sound/Transition 动作尚未实现
-   （当前覆盖 XY/Size/Scale/Rotation/Alpha/Color/Visible）。运行时 PixiJS 另立专项，
-   不要与设计视图门禁混用。
+1. 过渡的 Sound/Transition 动作尚未实现（当前覆盖 XY/Size/Scale/Rotation/Alpha/Color/Visible）；
+   movieclip 已补时间轴/循环/倍速。运行时 PixiJS 仍是独立专项：需要把 `drawElement` 的
+   即时绘制拆成显示列表，再落 Pixi 后端，不要与设计视图门禁混用。
 2. 远端 CI 首跑后把实际结果写回本表。

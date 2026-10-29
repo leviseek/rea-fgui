@@ -26,6 +26,9 @@ const movieclipPreview = ref<{
   name: string
   frames: { delay: number; png: string }[]
   index: number
+  playing: boolean
+  loop: boolean
+  speed: number
 } | null>(null)
 let movieclipTimer = 0
 const filter = ref('')
@@ -521,16 +524,84 @@ function onListSelect(e: Elem, ev: MouseEvent) {
   onCanvasSelect({ id: e.id, additive: ev.shiftKey })
 }
 
-async function scheduleMovieclip() {
+function movieclipDelay(i: number): number {
+  const p = movieclipPreview.value
+  const base = p?.frames[i]?.delay || 80
+  return Math.max(20, base / (p?.speed || 1))
+}
+
+function scheduleMovieclip() {
   const preview = movieclipPreview.value
-  if (!preview) return
-  const delay = Math.max(30, preview.frames[preview.index]?.delay || 80)
+  if (!preview?.playing) return
+  if (movieclipTimer) clearTimeout(movieclipTimer)
   movieclipTimer = window.setTimeout(() => {
     const cur = movieclipPreview.value
-    if (!cur) return
-    movieclipPreview.value = { ...cur, index: (cur.index + 1) % cur.frames.length }
+    if (!cur?.playing) return
+    const next = cur.index + 1
+    if (next >= cur.frames.length && !cur.loop) {
+      movieclipPreview.value = { ...cur, playing: false }
+      movieclipTimer = 0
+      return
+    }
+    movieclipPreview.value = { ...cur, index: next % cur.frames.length }
     scheduleMovieclip()
-  }, delay)
+  }, movieclipDelay(preview.index))
+}
+
+function rescheduleMovieclip() {
+  if (movieclipTimer) clearTimeout(movieclipTimer)
+  movieclipTimer = 0
+  scheduleMovieclip()
+}
+
+function toggleMovieclipPlay() {
+  const cur = movieclipPreview.value
+  if (!cur) return
+  movieclipPreview.value = { ...cur, playing: !cur.playing }
+  rescheduleMovieclip()
+}
+
+function stepMovieclip(delta: number) {
+  const cur = movieclipPreview.value
+  if (!cur) return
+  const n = cur.frames.length
+  movieclipPreview.value = { ...cur, playing: false, index: (cur.index + delta + n) % n }
+  rescheduleMovieclip()
+}
+
+function seekMovieclip(index: number) {
+  const cur = movieclipPreview.value
+  if (!cur) return
+  const n = cur.frames.length
+  const i = Math.max(0, Math.min(n - 1, Math.round(index) || 0))
+  movieclipPreview.value = { ...cur, index: i, playing: false }
+  rescheduleMovieclip()
+}
+
+function setMovieclipSpeed(speed: number) {
+  const cur = movieclipPreview.value
+  if (!cur) return
+  movieclipPreview.value = { ...cur, speed: speed > 0 ? speed : 1 }
+  rescheduleMovieclip()
+}
+
+function toggleMovieclipLoop() {
+  const cur = movieclipPreview.value
+  if (!cur) return
+  movieclipPreview.value = { ...cur, loop: !cur.loop }
+  rescheduleMovieclip()
+}
+
+const movieclipDuration = computed(() =>
+  (movieclipPreview.value?.frames ?? []).reduce((sum, f) => sum + Math.max(20, f.delay || 80), 0),
+)
+
+function onMovieclipSeek(ev: Event) {
+  seekMovieclip(Number((ev.target as HTMLInputElement).value))
+}
+
+function onMovieclipSpeed(ev: Event) {
+  setMovieclipSpeed(Number((ev.target as HTMLSelectElement).value))
 }
 
 function closeMovieclip() {
@@ -547,7 +618,14 @@ async function previewMovieclip(m: Res) {
       error.value = `${m.name} 没有可预览的帧`
       return
     }
-    movieclipPreview.value = { name: m.name, frames: meta.frames, index: 0 }
+    movieclipPreview.value = {
+      name: m.name,
+      frames: meta.frames,
+      index: 0,
+      playing: true,
+      loop: true,
+      speed: 1,
+    }
     scheduleMovieclip()
   } catch (e) {
     error.value = String(e instanceof Error ? e.message : e)
@@ -746,6 +824,23 @@ async function structMove(dir: -1 | 1) {
 function onKey(e: KeyboardEvent) {
   const t = e.target as HTMLElement | null
   const inField = !!t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)
+  if (movieclipPreview.value && !inField) {
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      closeMovieclip()
+      return
+    }
+    if (e.key === ' ') {
+      e.preventDefault()
+      toggleMovieclipPlay()
+      return
+    }
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault()
+      stepMovieclip(e.key === 'ArrowLeft' ? -1 : 1)
+      return
+    }
+  }
   if (e.key === 'Escape' && !inField) {
     if (crumbs.value.length > 1) {
       e.preventDefault()
@@ -1019,12 +1114,39 @@ onBeforeUnmount(() => {
           :src="movieclipPreview.frames[movieclipPreview.index]?.png"
           :alt="movieclipPreview.name"
         />
+        <div class="movieclip-controls">
+          <button class="page-btn" @click="toggleMovieclipPlay">
+            {{ movieclipPreview.playing ? '暂停' : '播放' }}
+          </button>
+          <button class="page-btn" title="上一帧（←）" @click="stepMovieclip(-1)">◀</button>
+          <button class="page-btn" title="下一帧（→）" @click="stepMovieclip(1)">▶</button>
+          <input
+            class="mc-range"
+            type="range"
+            min="0"
+            :max="movieclipPreview.frames.length - 1"
+            :value="movieclipPreview.index"
+            aria-label="帧"
+            @input="onMovieclipSeek"
+          />
+          <span class="mc-frame">
+            {{ movieclipPreview.index + 1 }}/{{ movieclipPreview.frames.length }}
+          </span>
+        </div>
         <div class="movieclip-cap">
           <span>
-            {{ movieclipPreview.name }} · {{ movieclipPreview.index + 1 }}/{{
-              movieclipPreview.frames.length
-            }}
+            {{ movieclipPreview.name }} · {{ movieclipPreview.frames[movieclipPreview.index]?.delay || 0 }}ms
+            · 共 {{ movieclipDuration }}ms
           </span>
+          <label class="mc-loop" title="循环（空格播放/暂停，←→ 切帧）">
+            <input type="checkbox" :checked="movieclipPreview.loop" @change="toggleMovieclipLoop" />
+            循环
+          </label>
+          <select class="mc-speed" :value="String(movieclipPreview.speed)" @change="onMovieclipSpeed">
+            <option value="0.5">0.5×</option>
+            <option value="1">1×</option>
+            <option value="2">2×</option>
+          </select>
           <button class="page-btn" @click="closeMovieclip">关闭</button>
         </div>
       </div>

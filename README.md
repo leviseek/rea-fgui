@@ -204,4 +204,4 @@ node scripts/baseline.mjs --components "Basic/Button.xml,Basic/WindowFrame.xml" 
   同 52,527 B、**100.0000% 逐字节一致**（默认按旧基线 w/h 顺序）。
 - **exotic 发布**：sound/misc、spine/dragonbones、font 已用合成包对齐官方字节
   （214/351/238/272 B 全等，font 的 `.fnt` 内嵌为大端 rawData）。
-- **未完成**：branch 从 XML 推导、block3/id 重映射；PixiJS 运行时渲染层；远端 CI 首跑。
+- **未完成**：branch 从 XML 推导、block3/id 重映射；PixiJS 运行时渲染层；远端 CI 首跑（本地干净工作树已按 CI 步骤全过）。

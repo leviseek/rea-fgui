@@ -25,7 +25,7 @@
 | HTTP 安全 | evil Origin→403、缺 token→401、绑定工程不一致→403、`--dev` 放行并带 CORS | 本机 curl |
 | 官方重发布 | 改 XML 后官方 `PublishHandler` vs 我方 `--rotated-wh` 从零发布：同 52,527 B，**100.0000% 一致** | `scripts/official_republish_smoke.py` |
 | exotic 发布 | 合成包官方对照：Probe sound/misc 214 B、Probe2 spine+dragonbones+font 351 B、Probe3 font 238 B、Probe5 font 多页/非 BMP 272 B，全部 **100.0000%** | `C:/Temp/rea-exotic2` + `font::tests` / `spine_dragonbones_and_font_descriptor_fields` |
-| CI | `.github/workflows/ci.yml` 已配置 fmt/clippy/test/gate --full/vue-tsc | **远端尚未实际跑过** |
+| CI | `.github/workflows/ci.yml` 已配置 fmt/clippy/test/gate --full/vue-tsc | 2026-10-30 干净工作树本地复跑全过（等同于 CI 步骤）；**远端尚未实际跑过** |
 
 `gate --full` 在无 `C:/Temp/fgui-baseline2` / `D:/git-clone/future_lab` 的机器上会明确
 warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算。CI 使用 `--no-baseline`。

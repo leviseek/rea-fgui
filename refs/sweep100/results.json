@@ -1,20 +1,20 @@
 {
-  "generatedAt": "2026-10-29T18:43:14.436Z",
+  "generatedAt": "2026-10-29T18:49:55.469Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\100.txt",
   "fingerprint": {
     "git": {
-      "rev": "dc01a0e7cb40aefa1c8ff2327cacea4cbdc431b3",
+      "rev": "479901b7af42900cc22a18842d8b961f4923ad91",
       "dirty": true,
-      "subject": "feat(publish): 支持显式包级分支与 block3 往返"
+      "subject": "docs(status): 刷新 100 tests、token 打通、branch/block3 状态"
     },
     "dist": {
-      "hash": "ed03b8656a8474ab",
+      "hash": "4718691dc7c9c635",
       "files": 30,
-      "bytes": 1068132,
-      "builtAt": "2026-10-29T18:41:20.535Z"
+      "bytes": 1068313,
+      "builtAt": "2026-10-29T18:48:02.709Z"
     },
     "backend": {
       "hash": "bb78f2b326817e35",

@@ -50,6 +50,25 @@ pub fn parse_component(src: &str, version: i32) -> Result<ComponentDef, String> 
     def.scroll.header_res = attr(root, "headerRes").map(str::to_string);
     def.scroll.footer_res = attr(root, "footerRes").map(str::to_string);
 
+    if let Some(hit) = attr(root, "hitTest") {
+        let target = ordered_all(root)
+            .into_iter()
+            .find(|e| e.attr("id") == Some(hit) || e.attr("name") == Some(hit));
+        if let Some(img) = target.filter(|e| e.name == "image") {
+            if let Some(src) = img.attr("src") {
+                let id = match src.strip_prefix("ui://") {
+                    Some(rest) if rest.len() >= 8 => rest[8..]
+                        .chars()
+                        .take_while(|c| c.is_ascii_alphanumeric())
+                        .collect::<String>(),
+                    _ => src.to_string(),
+                };
+                let (x, y) = pair_i32(img.attr("xy")).unwrap_or((0, 0));
+                def.hit_test = Some(HitTestDef { image: id, x, y });
+            }
+        }
+    }
+
     let dl = root.elems().find(|e| e.name == "displayList");
     // 普通 group 只是编辑器布局辅助，不发布；只有 advanced="true" 的 group 才是真实子节点
     let ordered: Vec<&Element> = dl
@@ -877,6 +896,16 @@ fn float_attr(e: &Element, name: &str, default: f32) -> f32 {
     attr(e, name)
         .and_then(|s| s.trim().parse().ok())
         .unwrap_or(default)
+}
+
+fn ordered_all(root: &Element) -> Vec<&Element> {
+    let mut out = Vec::new();
+    let mut stack: Vec<&Element> = root.elems().collect();
+    while let Some(e) = stack.pop() {
+        out.push(e);
+        stack.extend(e.elems());
+    }
+    out
 }
 
 fn bool_attr(e: &Element, name: &str, default: bool) -> bool {

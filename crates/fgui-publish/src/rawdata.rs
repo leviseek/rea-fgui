@@ -170,6 +170,15 @@ pub struct ComponentDef {
     pub scroll: ScrollPaneDef,
     /// 过渡（block5）
     pub transitions: Vec<TransitionDef>,
+    /// 像素命中：掩码图片 id + 子图片在组件内的偏移（官方 `hitTest` 属性）
+    pub hit_test: Option<HitTestDef>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct HitTestDef {
+    pub image: String,
+    pub x: i32,
+    pub y: i32,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -1896,9 +1905,15 @@ fn write_advanced(buf: &mut WriteBuffer, def: &ComponentDef) {
     buf.write_sex(def.custom_data.as_deref(), true, true);
     buf.write_bool(def.opaque);
     buf.write_i16(-1); // mask
-    buf.write_s(None); // hitTest 前缀
-    buf.write_i32(0);
-    buf.write_i32(0);
+    if let Some(h) = &def.hit_test {
+        buf.write_s(Some(&h.image));
+        buf.write_i32(h.x);
+        buf.write_i32(h.y);
+    } else {
+        buf.write_s(None);
+        buf.write_i32(0);
+        buf.write_i32(0);
+    }
     if def.version >= 5 {
         buf.write_s(None); // addedToStageSound
         buf.write_s(None); // removedFromStageSound

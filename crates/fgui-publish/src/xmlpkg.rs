@@ -1261,6 +1261,9 @@ pub fn build(opts: &Options<'_>) -> Result<Package, Error> {
         (strings, s_indices)
     };
 
+    let hit_test_raw =
+        crate::hittest::build_block(&pkg_dir, &pkg.info.resources, &keep, &strings, &pkg_id)?;
+
     Ok(Package {
         version: 7,
         compressed: false,
@@ -1276,7 +1279,7 @@ pub fn build(opts: &Options<'_>) -> Result<Package, Error> {
         sprites,
         strings,
         custom_strings: Vec::new(),
-        hit_test_raw: None,
+        hit_test_raw,
         s_indices,
         marks: Vec::new(),
     })

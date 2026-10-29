@@ -202,6 +202,6 @@ node scripts/baseline.mjs --components "Basic/Button.xml,Basic/WindowFrame.xml" 
   fmt/clippy/test/gate --full/vue-tsc 门禁与 CI 工作流。
 - **官方重发布**：进程内 `PublishHandler` 已跑通；改后官方 vs 我方 `--rotated-wh`
   同 52,527 B、**100.0000% 逐字节一致**（默认按旧基线 w/h 顺序）。
-- **exotic 发布**：sound/misc、spine/dragonbones、font 已用合成包对齐官方字节
-  （214/351/238/272 B 全等，font 的 `.fnt` 内嵌为大端 rawData）。
-- **未完成**：branch 从 XML 推导、block3/id 重映射；PixiJS 运行时渲染层；远端 CI 首跑（本地干净工作树已按 CI 步骤全过）。
+- **exotic 发布**：sound/misc、spine/dragonbones、font、像素命中 block3 已用合成包对齐官方字节
+  （214/351/238/272/435/762 B 全等；font 的 `.fnt` 内嵌为大端 rawData）。
+- **未完成**：branch 从 XML 推导、id 重映射；PixiJS 运行时渲染层；远端 CI 首跑（本地干净工作树已按 CI 步骤全过）。

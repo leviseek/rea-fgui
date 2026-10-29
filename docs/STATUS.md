@@ -75,8 +75,9 @@ warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算�
   变换矩阵，所以嵌套组件与旋转也能画。loader/list 整体回退 Canvas2D 并显示原因。
   验收 `node scripts/pixi_smoke.mjs`：图片、WindowFrame、TextButton 均与 Canvas2D **0 差异**，
   CurveGraph 0.079%，嵌套 MainView 正确回退。30 组件样本覆盖 **16/30**（回退：loader 8、
-  list 6）；16 个里 **8 个 ≤0.5%**（其余为 SVG/硬边图形 AA 差异）。默认仍 Canvas2D，
-  不参与 291 门禁。
+  list 6）；16 个里 **8 个 ≤0.5%**（其余为 SVG/硬边图形 AA 差异）。`runtime=1&renderer=pixi`
+  也能用：WindowFrame 运行时截图与 Canvas2D 0 差异；官方 runtime oracle 的 Pixi 读回受
+  预乘 alpha 影响（WindowFrame 1.265%），暂不作为门禁。默认仍 Canvas2D，不参与 291 门禁。
 
 ## 3. 未完成 / 明确边界
 

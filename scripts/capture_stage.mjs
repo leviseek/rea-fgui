@@ -51,7 +51,7 @@ async function run() {
   const rect = await page.waitCanvas({ selector: SELECTOR, ready: READY, key: KEY })
   if (EVAL) console.log('EVAL ' + JSON.stringify(await page.eval(EVAL)))
   // 直接取 canvas 像素，避免宽画布被 viewer 侧栏/浮层盖住
-  const png = CANVAS_DATA ? await page.canvasPng('canvas') : await page.screenshotClip(rect)
+  const png = CANVAS_DATA ? await page.canvasPng(SELECTOR) : await page.screenshotClip(rect)
   writeFileSync(OUT, png)
   if (TRACE) console.log(await page.eval('JSON.stringify(window.__trace || [])'))
   console.log(JSON.stringify({ out: OUT, url: URL, css: [rect.width, rect.height], device: [rect.px, rect.py] }))

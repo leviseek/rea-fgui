@@ -133,7 +133,9 @@ def capture_runtime(project: Path, editor: Path, key: str, timeout: int = 120) -
     return ok, code, tail
 
 
-def capture_ours(base: str, project: Path, key: str, bg: tuple[int, int, int], out: Path) -> bool:
+def capture_ours(
+    base: str, project: Path, key: str, bg: tuple[int, int, int], out: Path, renderer: str = ""
+) -> bool:
     pkg, comp = key.split("/", 1)
     q = urllib.parse.urlencode(
         {
@@ -144,6 +146,7 @@ def capture_ours(base: str, project: Path, key: str, bg: tuple[int, int, int], o
             "scale": "1",
             "runtime": "1",
             "bg": "%02x%02x%02x" % bg,
+            **({"renderer": renderer} if renderer else {}),
         }
     )
     url = f"{base}/?{q}"
@@ -157,6 +160,8 @@ def capture_ours(base: str, project: Path, key: str, bg: tuple[int, int, int], o
             "--url",
             url,
             "--canvas-data",
+            "--selector",
+            ".pixi-canvas" if renderer == "pixi" else "canvas",
             "--key",
             key,
         ],
@@ -268,6 +273,11 @@ def main() -> int:
     ap.add_argument("--max-items", type=int, default=0)
     ap.add_argument("--search", type=int, default=6, help="非整尺寸 alpha bbox 时的对齐搜索半径")
     ap.add_argument("--tolerance", type=int, default=TOLERANCE)
+    ap.add_argument(
+        "--renderer",
+        default="",
+        help="viewer 渲染后端：pixi 时抓 .pixi-canvas（默认 canvas）",
+    )
     args = ap.parse_args()
 
     keys_path = Path(args.keys)
@@ -359,7 +369,7 @@ def main() -> int:
             entry["bgSource"] = bg_source
 
             ours_path = outdir / "ours" / f"{slug}.png"
-            if not capture_ours(base, project, key, bg, ours_path):
+            if not capture_ours(base, project, key, bg, ours_path, args.renderer):
                 raise RuntimeError("查看器抓图失败")
             ours = np.asarray(Image.open(ours_path).convert("RGB"))
             if ours.shape[0] != h or ours.shape[1] != w:

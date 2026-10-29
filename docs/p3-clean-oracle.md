@@ -34,6 +34,10 @@
 会让编辑器退出（打开第二个文档也会）。`scripts/runtime_oracle.py` 为每个组件起一次
 编辑器；6 个组件约 1 分钟。`ComboBox` 退出偶发 segfault（139），PNG 已落盘时按成功处理。
 
+查看器侧可用 `--renderer pixi` 改抓 `.pixi-canvas`（需 `apps/viewer/dist` 已构建）：
+`python scripts/runtime_oracle.py --skip-editor --renderer pixi --outdir C:/Temp/rea-runtime-pixi`。
+Pixi 只覆盖 image/text/graph 组件；loader/list 会回退，Wrapper 组件的 `.pixi-canvas` 不存在。
+
 ## 3. 参考集结果（2026-10-29 建集 · 2026-10-30 收口）
 
 查看器 dist `750989ab89a3fcce` · 工程 `C:/Temp/rea-oracle2`（baseline 副本）· 重跑耗时 58 s

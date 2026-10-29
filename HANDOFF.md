@@ -20,7 +20,8 @@ crates/
   fgui-imgdiff/    PNG 像素对照（--bg / --grid 热力图）
   plugin-host/     mlua 插件宿主（证明官方 Lua 插件可复用）
 apps/viewer/       Vite 8 + Vue 3.5：包/组件/元素/属性/画布/写入
-tools/editor-capture/  官方编辑器抓图插件（Lua）
+tools/editor-capture/  官方编辑器抓图插件（Lua）；另有 editor-runtime-oracle（TestView 运行时抓图）
+                       与 editor-runtime-probe（运行时树/相机/像素进程内取证）
 scripts/           基线、抓图、对照、Probe 工具
 docs/              P0~P3 报告（先读 p3-baseline-report.md）
 refs/official/     官方渲染黄金截图（含 Probe__S* 文字度量夹具）
@@ -444,7 +445,7 @@ node scripts/gate.mjs --full     # 再加 cargo test 与 Basic/Builder 发布字
 - **剩余债**：编辑后重发布（改后工程 → 官方发布 → 与 `publish-encode` 逐字节对照）未验证，
   仍挂在 p2-report §6.1；五界面验收只证明「官方编辑器能打开/渲染改后 XML」。
 
-### 5.18 干净 oracle：TestView / 运行时对象（2026-10-29）
+### 5.18 干净 oracle：TestView / 运行时对象（2026-10-29 建 · 2026-10-30 收口 6/6）
 
 设计视图尺子（`refs/sweep*`）看不见运行时语义；新加一把**运行时**尺子：
 
@@ -454,14 +455,16 @@ node scripts/gate.mjs --full     # 再加 cargo test 与 Basic/Builder 发布字
 - **一次编辑器进程只测一个组件**：实测同一进程第二次 `TestView.Start()`/`Reload()` 会让
   编辑器退出（打开第二个文档也会）。`scripts/runtime_oracle.py` 每个组件起一次编辑器；
   6 个 ~1 分钟。ComboBox 退出偶发 segfault 139，PNG 已落盘时按成功处理。
-- 采集器按 `root_attrs.bgColorEnabled` 选背景（运行时画根 bgColor，设计视图不画），
+- 采集器按 **TestView 实际垫的底色**选背景：插件把 wrapper 里那张底色 GGraph 的颜色写进
+  meta 的 `backdrop`（有 root `bgColor` 时就是 bgColor，没有时是编辑器默认的 `#999999`），
+  没有该字段则用 `BG_DEFAULT=#999999`；`bgSource` 记在 results 里。
   alpha bbox 恰好是设计尺寸时用 bbox，否则在相机中心 ±6px 搜索对齐；运行时裁剪按
   预乘 alpha 合成后与查看器比（tolerance 12）。
-- **结果（`refs/runtime`，6 组件）**：ComboBox **0.000%**、ProgressBar **0.000%**、
-  Button **0.000%**、MainView **0.009%**、StartScene **0.004%** PASS；WindowFrame
-  **1.265%**（外框右/下 2px 的**软阴影**采样）是唯一剩余。老设计基线仍是 `gate.mjs` 的
-  291 套（100%）。`docContainer` 的 inspector 弹窗（270×255）曾让 MainView 抓错对象；
-  插件现在按 `doc.content` 设计尺寸选，采集器再校验尺寸/重抓。
+- **结果（`refs/runtime`，6 组件，2026-10-30 重跑 58 s）**：**6/6 全过 0.5% 与 1.0%**——
+  ComboBox / ProgressBar / Button / **WindowFrame** 均 **0.000%**（maxΔ ≤7）、
+  MainView **0.009%**、82px）、StartScene **0.004%**（40px）。老设计基线仍是 `gate.mjs` 的
+  291 套（100%，本轮重跑 9 套 / 1151 行全过）。`docContainer` 的 inspector 弹窗（270×255）
+  曾让 MainView 抓错对象；插件现在按 `doc.content` 设计尺寸选，采集器再校验尺寸/重抓。
 - **设计态「List」占位字是引导符**（2026-10-29 主人指出）：官方预览/TestView 不画，
   `?runtime=1` 下跳过；MainView 0.015% → **0.009%**、StartScene 0.010% → **0.004%**。
   设计视图/291 仍画（官方设计图里有它），门禁不变。
@@ -475,14 +478,22 @@ node scripts/gate.mjs --full     # 再加 cargo test 与 Basic/Builder 发布字
     `scripts/p3_button_text_runtime_smoke.mjs`（design 0px / runtime 0px）。
   - 两者只在 `?runtime=1` 生效；设计视图/291 抓图不带参数，全部 0.000%。
   干净 oracle 的 ours 现在带 `runtime=1`。
-- **WindowFrame 剩余 1.265% 是软阴影**（2026-10-29 查清）：源图 `f1.png` 右/下外圈是
-  alpha 139/100/66/40 的软阴影；运行时 9grid 采最外 2px（#666 上 70/93），设计视图/查看器
-  采内侧 2px（46/62）。WindowFrame 根是 `Label`，不含 GList；这是同一张图的软阴影，不是
-  GList blur。编辑器属性探针：WindowFrame 根 `overflow=visible`、`margin=0`、
-  `clipSoftnessX/Y=0`；StartScene `recentList` `overflow=hidden`、`margin=0`、`clipSoftness=0`
-  —— 边缘留空/虚化与 GList 虚化都未启用。隐藏 `n21`、关 `opaque` 无效；clip-before-9grid
-  **4.014%**、外圈 source shift **4.804%**，都更差。要收需按运行时 9grid UV/顶点做逐边
-  软阴影采样；设计视图/291 仍 0.000%。
+- ~~**WindowFrame 剩余 1.265% 是软阴影**~~ **已收口（2026-10-30）0.000%，且旧归因作废**：
+  新增取证插件 `tools/editor-runtime-probe/`（进程内 dump 相机 + 运行时 GObject/DisplayObject 树 +
+  Unity Renderer + `GetPixel` 采样）证明两件事：① **运行时与设计视图的 9grid 几何/采样逐像素
+  一致**（映射就是 `源 = 目标 + (27,108)`，组件矩形外的右/下外圈 alpha 66,40 / 100,66,40 与源图
+  逐字节相等）；② 矩形内最后 2px 之所以不同，是因为 **TestView 在内容底下垫了一张恰好等于
+  内容尺寸的不透明底色 GGraph**（`FairyGUI.Shape` + `RectMesh` + White Texture），12 个采样点全部
+  满足 `RT = 153×(1−a_src)`（残差 ≤0.9/255）、alpha 恒 255。底色规则：**有 root bgColor 用 bgColor
+  （StartScene 实测 `#383838`），没有用编辑器默认 0.6 灰（WindowFrame / ProgressBar 实测
+  `#999999`）**。所以只需把对照背景改成它（`BG_DEFAULT` 由 `#202020` → `#999999`，并优先用插件
+  上报值）：WindowFrame **634px → 0px**，`refs/runtime/ref/*` 一个字节没变（错的一直是我方
+  对照背景）。旧结论里「运行时采外圈 / 设计采内圈」与「#666 上 70/93」均作废（#666 是相机
+  默认 clear color，不是底色）；`n21` 是 790×400 的 `fillColor=#00383838`（alpha=0），
+  `Container.opaque` 只管命中测试不画东西（上游 `Container.cs:637`），所以那两条路必然无效；
+  clip-before-9grid（4.014%）/ source shift（4.804%）是在改一个本来正确的渲染。证据链与遗留
+  观察（ref RGB 已含底色、脚本再合成一次 bg 造成 MainView/StartScene 残差）见
+  [p3-clean-oracle.md §3.3](docs/p3-clean-oracle.md)。
 - 参考集 `scripts/sets/runtime6.txt`；**不进 gate**（目标不同 + 一次一个编辑器进程）。
   291 全量约 50 分钟：`python scripts/runtime_oracle.py --keys scripts/sets/291.txt`。
   细则与复现见 [p3-clean-oracle.md](docs/p3-clean-oracle.md)。
@@ -695,4 +706,5 @@ node scripts/gate.mjs --full     # 再加 cargo test 与 Basic/Builder 发布字
 - 2026-10-29（干净 oracle）：`tools/editor-runtime-oracle` + `scripts/runtime_oracle.py` 走 TestView/Test Camera 抓官方运行时；6 组件参考集 `refs/runtime`：ComboBox 0.000%、MainView 0.015%、StartScene 0.455% PASS；WindowFrame 1.265%、Button 3.059%（文字 AA）FAIL——设计视图尺子看不见的运行时差异，见 §5.18 / p3-clean-oracle.md。
 - 2026-10-29（ProgressBar 运行时语义）：Stage 加 `?runtime=1`，裸 `<ProgressBar/>` 按 GProgressBar 默认 value=50/max=100 收窄；设计视图/291 门禁不带参数、仍 0.000%。`scripts/p3_progress_runtime_smoke.mjs`：design 0 / runtime 0 / mode delta 864px；干净 oracle 的 ProgressBar 42.562% → 0.000%。
 - 2026-10-29（运行时文字 + MainView 抓图）：`?runtime=1` 时字形 alpha^0.8（运行时覆盖率比设计字模高），Button 3.059% → 0.000%、StartScene 0.455% → 0.010%；`p3_button_text_runtime_smoke.mjs` design/runtime 均 0。插件按 `doc.content` 设计尺寸选 docContainer 对象（避开 270×255 inspector 弹窗），采集器校验尺寸/重抓；干净 oracle 6 组件 **5/6** 过 0.5%，唯一剩 WindowFrame 外框 2px 的运行时 9grid 边框差。
-- 2026-10-29（List 引导符 + 软阴影确认）：`?runtime=1` 下跳过设计态「List」占位字（预览不算内容），MainView 0.015→0.009、StartScene 0.010→0.004；WindowFrame 外框 2px 确认是 `f1.png` 的软阴影（运行时采外圈、设计采内圈），clip/source-shift 都更差。设计门禁仍 9 套 1151 行；干净 oracle 5/6。
+- 2026-10-29（List 引导符 + 软阴影确认）：`?runtime=1` 下跳过设计态「List」占位字（预览不算内容），MainView 0.015→0.009、StartScene 0.010→0.004；WindowFrame 外框 2px 确认是 `f1.png` 的软阴影（运行时采外圈、设计采内圈），clip/source-shift 都更差。设计门禁仍 9 套 1151 行；干净 oracle 5/6。⚠️ 本条对 WindowFrame 的归因（「运行时采外圈 / 设计采内圈」）与 clip/source-shift 两条试路**已作废**，见下一条。
+- 2026-10-30（WindowFrame 收口：不是 9grid 软硬差异，是对照背景）：新取证插件 `tools/editor-runtime-probe/`（一次编辑器进程内 dump 相机 + TestView 运行时 GObject/DisplayObject 树 + 祖先链 + Unity Renderer，并用 `GetPixel` 采样边缘；注意 GetPixel 的 y 要 `sh-1-y` 翻）定位到：**TestView 在内容底下垫了一张恰好等于内容尺寸的不透明底色 GGraph**（`Shape` + `RectMesh` + White Texture）——有 root `bgColor` 时用它（StartScene 实测 `#383838`），没有时用编辑器默认的 0.6 灰（WindowFrame / ProgressBar 实测 `#999999`）。而**运行时 9grid 与设计视图软件 9grid 的几何/采样逐像素一致**（映射就是 `源 = 目标 + (27,108)`；组件矩形外的右/下外圈 alpha 66,40 / 100,66,40 与源图逐字节相等；矩形内 12 个采样点全部满足 `RT = 153×(1−a_src)`，残差 ≤0.9/255、alpha 恒 255）。所以修复只动**对照口径**、不动渲染：插件把底色写进 meta 的 `backdrop`，`runtime_oracle.py` 没 root bgColor 时用它选 bg，`BG_DEFAULT` `#202020`→`#999999`。结果：WindowFrame **1.265%（634px）→ 0.000%（0px，maxΔ=1）**，干净 oracle **6/6 全过两档**（ComboBox/ProgressBar/Button 0.000%、MainView 0.009%、StartScene 0.004%）；`refs/runtime/ref/*` 一个字节未变（错的一直是我方对照背景），设计门禁 `node scripts/gate.mjs` 重跑 9 套 / 1151 行全过、291 复算逐张一致。旧归因必然无效的理由（`n21` 是 `fillColor=#00383838` alpha=0；`Container.opaque` 只管命中测试，上游 `Container.cs:637`）与遗留观察（ref 的 RGB 已含底色，脚本再按预乘 alpha 合成一次 bg → MainView 82px / StartScene 40px 残差）见 §5.18 与 [p3-clean-oracle.md §3.3](docs/p3-clean-oracle.md)。

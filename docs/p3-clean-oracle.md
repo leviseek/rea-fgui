@@ -2,6 +2,7 @@
 
 > 落地：2026-10-29 · 插件 `tools/editor-runtime-oracle/` · 采集/对照 `scripts/runtime_oracle.py`
 > 参考集：`scripts/sets/runtime6.txt` · `refs/runtime/`
+> 2026-10-30 收口：6/6 过 0.5%（WindowFrame 1.265% → 0.000%，§3.3）· 取证插件 `tools/editor-runtime-probe/`
 
 ## 1. 为什么还要一把尺子
 
@@ -33,9 +34,9 @@
 会让编辑器退出（打开第二个文档也会）。`scripts/runtime_oracle.py` 为每个组件起一次
 编辑器；6 个组件约 1 分钟。`ComboBox` 退出偶发 segfault（139），PNG 已落盘时按成功处理。
 
-## 3. 参考集结果（2026-10-29）
+## 3. 参考集结果（2026-10-29 建集 · 2026-10-30 收口）
 
-查看器 dist `750989ab89a3fcce` · 工程 `C:/Temp/rea-oracle2`（baseline 副本）
+查看器 dist `750989ab89a3fcce` · 工程 `C:/Temp/rea-oracle2`（baseline 副本）· 重跑耗时 58 s
 
 | 组件 | 差异 | 像素 | 结论 |
 | --- | --- | --- | --- |
@@ -44,13 +45,13 @@
 | Builder/StartScene.xml | **0.004%** | 40 | PASS；去掉设计态「List」占位字后 |
 | Basic/Button.xml | **0.000%** | 0 | PASS；运行时文字覆盖率 alpha^0.8（§3.2） |
 | Basic/ProgressBar.xml | **0.000%** | 0 | PASS；运行时 `value=50/max=100`（`?runtime=1`，§3.1） |
-| Basic/WindowFrame.xml | **1.265%** | 634 | 唯一剩余；外框右/下 2px 的**软阴影**采样（§4） |
+| Basic/WindowFrame.xml | **0.000%** | 0 | PASS；maxΔ=1。对照背景改用 TestView 实测底色 `#999999`（§3.3） |
 
-合计 **5/6 过 0.5%、5/6 过 1.0%**。唯一剩下的是 WindowFrame 外侧 2px 的**软阴影**（源图
-`f1.png` 外圈 alpha 139/100/66/40）：运行时 9grid 采最外 2px（#666 上 70/93），设计视图/查看器
-采内侧 2px（46/62）。这是**同一张图的软阴影**，不是 GList blur——WindowFrame 根是 `Label`，
-不含 GList；图 2 就是图 1 第 6 行的边缘放大。clip-before-9grid 试过 4.014%、外圈 source
-shift 试过 4.804%，都更差；要收需按运行时 9grid UV/顶点做逐边采样。
+合计 **6/6 过 0.5%、6/6 过 1.0%**（2026-10-30 重跑，58 s）。
+
+> WindowFrame 曾长期挂在 **1.265%（634px）**，被记成「运行时 9grid 采最外 2px、设计视图采内侧
+> 2px 的软阴影差异」。**这个结论是错的**，2026-10-30 进程内取证推翻：运行时与设计视图的 9grid
+> 几何与采样**逐像素一致**，差异全部来自「对照背景色选错」。细则与证据见 §3.3。
 
 ### 3.1 ProgressBar：运行时 `value/max` 已接（2026-10-29）
 
@@ -90,6 +91,73 @@ maxΔ=16、65px 超 tolerance）。
 > 插件采集侧同时修了 `docContainer` 里 inspector 弹窗（270×255）被误当运行时对象的问题：
 > 按 `doc.content` 的设计尺寸选，采集器再校验尺寸、不对重抓（MainView 曾因此抓成 270×255）。
 
+### 3.3 WindowFrame 收口：不是 9grid 软硬差异，是 TestView 底色（2026-10-30）
+
+**取证工具**：`tools/editor-runtime-probe/`（新）——一次编辑器进程内 dump 相机 + TestView
+运行时 GObject/DisplayObject 树 + Unity Renderer，并**在进程内 `GetPixel` 采样**右/下边缘。
+此前只探针过**设计态**对象（`FairyEditor.FComponent`），所以一直没看见运行时树里的东西。
+
+**第一步：先证明 9grid 本身没有软硬差异。** 把运行时全画面（`C:/Temp/fgui-runtime/full-*.png`）
+与源图 `f1.png`（382×253，`scale9grid="18,36,345,205"`，四边 4px 黑色软阴影 alpha 139/100/66/40）
+按 9grid 几何对齐后逐像素核对：
+
+- 映射就是 `源坐标 = 目标坐标 + (27,108)`（左边框 18 / 上边框 36 按 1:1，右 19 / 下 12 按 1:1）；
+- 内部不透明像素逐个相等；**组件矩形外**的右/下外圈（目标 dx=353,354 / dy=142..144）
+  alpha = 66,40 / 100,66,40，与源图逐字节一致；
+- 只有**组件矩形内**的最后 2px 不一样：源图那里是 alpha 139/100 的黑阴影，运行时读出
+  **不透明**的 70/93。
+
+12 个采样点全部满足 `RT = 153 × (1 − a_src)`（拟合残差 ≤0.9/255），且 alpha 恒为 255
+⇒ 那些像素是**合成在一块不透明 153 灰上**的，不是采样位置不同。
+
+**第二步：找到那块灰。** 探针 dump 出来的运行时树（WindowFrame）：
+
+```
+G0 docContainer (FairyGUI.GComponent, 2262x1228, opaque=true)
+  G1 (FairyGUI.GComponent, 353x142)          ← 采集器认作「运行时对象」的 wrapper
+    G2 FairyGUI.GGraph 353x142 color=rgba(0.600,0.600,0.600,1.000) = #999999   ← 就是它
+    G2 FairyGUI.GGraph 353x142 color=rgba(0,0,0,0)
+D0 FairyGUI.Container 353x142 (layer 9)
+  D1 FairyGUI.Shape  gColor=#999999  mesh=FairyGUI.RectMesh  tex=White Texture(1x1)
+  D1 FairyGUI.Container → D2 FairyEditor.FDisplayObject(FComponent) → 真正的内容
+```
+
+即 **TestView 在内容底下垫了一张恰好等于内容尺寸的不透明底色**。三个组件交叉验证：
+
+| 组件 | root `bgColorEnabled` | 垫底 GGraph 实测色 |
+| --- | --- | --- |
+| Basic/WindowFrame.xml（353×142） | 无 | `rgba(0.6,0.6,0.6,1)` = **#999999** |
+| Basic/ProgressBar.xml（145×14） | 无 | `rgba(0.6,0.6,0.6,1)` = **#999999** |
+| Builder/StartScene.xml（1200×800） | `bgColor="#383838"` | `rgba(0.220,0.220,0.220,1)` = **#383838** |
+
+⇒ 规则：**有 root bgColor 用 bgColor，没有用编辑器默认的 0.6 灰**。这也解释了为什么只有
+WindowFrame 露馅：Button/MainView/StartScene 有 bgColor，而采集器本来就把 bg 取成 bgColor；
+ComboBox/ProgressBar 内容全不透明，底色根本不露面。
+
+**第三步：改对照背景，而不是改渲染。** 插件把实测底色写进 meta（`"backdrop":"#999999"`），
+`runtime_oracle.py` 在没有 root bgColor 时用它当 bg（`bgSource=testViewBackdrop`），
+`BG_DEFAULT` 从 `#202020` 改成 `#999999` 兜底。结果：
+
+- WindowFrame **1.265%（634px）→ 0.000%（0px，maxΔ=1）**；
+- 其余 5 个不动（Button/ComboBox/ProgressBar 0.000%、MainView 0.009%、StartScene 0.004%）；
+- 参考图 `refs/runtime/ref/*` **一个字节都没变**（那些像素本来就是合成好的不透明色），
+  变的只有 `ours/Basic__WindowFrame.png`——**错的一直是我方对照背景，不是官方渲染**。
+- 设计视图门禁不受影响：`node scripts/gate.mjs` 9 套 / 1151 行全过（291 复算逐张一致）。
+
+**被推翻的旧假设（别再走）**：`TestView.xml` 的 `n21` 声明为 790×400 `fillColor="#00383838"`，
+探针实测运行时被 relation 拉到 2264×1293、`color=rgba(0.220,0.220,0.220,0.000)`——**alpha=0**，
+藏它当然无效；`Container.opaque` 只管命中测试、不画任何东西
+（上游 `FairyGUI-unity/Scripts/Core/Container.cs:637`；本机 vendored 副本
+  `D:/git-clone/XIHFrameWork/Packages/FairyGUI-unity/Scripts/Core/Container.cs`：`opaque` 只出现在
+  `HitTest` 的 `if (target == null && opaque && ...)` 里，全文没有任何绘制分支），所以「关 opaque 无效」也是必然；
+clip-before-9grid（4.014%）与外圈 source shift（4.804%）都是在改一个本来正确的渲染。
+
+**遗留观察（本轮不动）**：ref 的 RGB 已经合成在不透明底色上，脚本还会按预乘 alpha 再合成一次
+bg。不透明像素是恒等变换；半透明像素（字模边缘）会多加 `bg×(1−a')`，而 RT 里的 a' **不是真实覆盖率**
+（StartScene 实测最小 183/255≈0.72；符合「alpha 通道也走 `SrcAlpha OneMinusSrcAlpha`、在不透明底上
+累加」的模型 `a'=a²+(1−a)`〔未核，模型最小值 0.75 与实测 0.72 差一点〕），
+所以 MainView 82px / StartScene 40px 的残差来自这一次多余合成。要归零得把对照改成直接比 RGB，
+并顺带解决 Button 那 1px 的 crop 偏移（其 alpha bbox 比 `expectedTopLeft` 低 1 行）。
 
 ## 4. 边界
 
@@ -102,10 +170,13 @@ maxΔ=16、65px 超 tolerance）。
   先用 Button 核对 bbox 中心。
 - 根 `bgColor` 必须按组件设置，否则整屏差；`WindowFrame` 的 n0 超出组件尺寸时按设计尺寸
   裁剪，溢出部分与查看器画布一样被裁掉。
-- **WindowFrame 的外框边缘**：运行时 9grid 把右/下最后 2px 采成更亮的 alpha；这是运行时光栅/
-  资源路径与设计视图软件 9grid 的差异，设计视图/291 仍是 0.000%。TestView 预览背景 `n21`
-  隐藏、`tv`/`docContainer` 的 `opaque` 关闭都无效果；要收需实现 Unity-sliced 9grid 的运行时
-  边框采样（或对齐运行时图集的 border/padding），不影响设计门禁。
+- **对照背景 = TestView 实际垫的底色**（有 root bgColor 用它，没有用 `#999999`；插件写进 meta
+  的 `backdrop` 字段，脚本据此选 bg）。**不要**把它改成固定值，也**不要**去隐藏那块底色
+  〔未核，按混合模型推得〕：底色一隐，半透明像素就直接落在透明黑上，按
+  `Blend SrcAlpha OneMinusSrcAlpha` 会得到 `rgb=S·a`、`alpha=a²`，而脚本的预乘合成会拿
+  `a²` 当覆盖率用（a=0.545 时算出 107 而不是 70），口径整体失真（§3.3）。
+- WindowFrame 的外框边缘已收口（0.000%）；「运行时 9grid 与设计视图软件 9grid 有差异」的旧结论
+  作废，证据见 §3.3。
 - 参考图是**运行时**语义，不能直接替换 `refs/sweep*` 的设计视图基线；两者并列为两把尺子。
 
 ## 5. 复现
@@ -122,7 +193,16 @@ mv C:/Temp/rea-oracle2/plugins/rea-capture C:/Temp/rea-oracle2/plugins/rea-captu
 # 2) 采集 + 对照（默认 runtime6；--skip-editor 复用上次 full PNG）
 python scripts/runtime_oracle.py --base http://127.0.0.1:7879
 python scripts/runtime_oracle.py --base http://127.0.0.1:7879 --skip-editor
+
+# 3) （只在要查运行时画面里的未知常量色/常量 alpha 时）进程内取证：
+#    探针与 oracle 互斥，先把 oracle 插件改名，免得两个插件抢 TestView
+mv C:/Temp/rea-oracle2/plugins/rea-runtime-oracle C:/Temp/rea-oracle2/plugins/rea-runtime-oracle.disabled
+cp -r tools/editor-runtime-probe C:/Temp/rea-oracle2/plugins/rea-runtime-probe
+echo "Basic/WindowFrame.xml" > C:/Temp/fgui-runtime-target.txt
+C:/dev/FairyGUI-Editor/FairyGUI-Editor.exe C:/Temp/rea-oracle2/fgui_lab.fairy   # 自己会退；个别组件不退用 timeout 兜
+#    读 C:/Temp/fgui-runtime-probe.log
 ```
 
-产物：`refs/runtime/results.json`（每行 `ratio/diffPixels/maxDelta/bbox/offset/bg`）、
-`logs/`（每次编辑器进程的 TestView 日志）、`meta/`（中心/相机矩形）。
+产物：`refs/runtime/results.json`（每行 `ratio/diffPixels/maxDelta/bbox/offset/bg/bgSource`）、
+`logs/`（每次编辑器进程的 TestView 日志，含插件报的 `backdrop=`）、
+`meta/`（中心/相机矩形/`backdrop`）。

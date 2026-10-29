@@ -179,15 +179,22 @@ node scripts/baseline.mjs --components "Basic/Button.xml,Basic/WindowFrame.xml" 
 官方截图：`tools/editor-capture/`（编辑器插件，进程内抓图，无需人工截图）。
 规范见 [refs/official/README.md](refs/official/README.md)。
 
+运行时（TestView / Test Camera）那把尺子：`tools/editor-runtime-oracle/` +
+`python scripts/runtime_oracle.py`（6/6 过 0.5%，见 [docs/p3-clean-oracle.md](docs/p3-clean-oracle.md)）；
+官方运行时画面里出现解释不了的常量色/常量 alpha 时，用 `tools/editor-runtime-probe/`
+在进程内 dump 相机 + 运行时显示树 + 边缘像素取证。
+
 ## 下一步
 
 - 像素与发布两把尺子已收口：291 全工程两档 100%、Basic/Builder 从 XML 逐字节一致；
   门禁 `node scripts/gate.mjs` 可离线复算（详见 [p3-sweep-report.md](docs/p3-sweep-report.md) §9）；
 - 语义面：控制器分页已能预览与对照（`refs/pages` 5/5 0.000%），但官方设计视图不刷新
   `gearDisplay/gearColor` 的页，这部分要等运行时 oracle；**过渡/动效**（2 个组件）与 **movieclip**（1 个）仍未覆盖；
-- ~~干净 oracle（TestView / 运行时对象）~~ 已落地（6 组件 5/6 过 0.5%；ProgressBar `value/max`、
-  Button 文字、List 设计引导符已对齐，WindowFrame 外框软阴影 1.265% 待运行时逐边采样；差异见
-  [p3-clean-oracle.md](docs/p3-clean-oracle.md)）；剩余换 PixiJS 渲染层；
+- ~~干净 oracle（TestView / 运行时对象）~~ 已落地并**收口到 6/6 过 0.5%**（ProgressBar `value/max`、
+  Button 文字、List 设计引导符已对齐；WindowFrame 外框 1.265% 查明**不是 9grid 软硬差异**——运行时与
+  设计视图的 9grid 几何/采样逐像素一致，差的是 TestView 垫在内容底下的不透明底色（无 root bgColor 时
+  `#999999`）没被当成对照背景，改口径后 634px → 0px；证据见
+  [p3-clean-oracle.md §3.3](docs/p3-clean-oracle.md)）；剩余换 PixiJS 渲染层；
 - **P2 已完成（2026-10-29）**：选中/拖拽/吸附/多选/resize/结构编辑/新增文本图形图片组件/
   进入子组件/撤销栈 + 五界面全流程验收（官方编辑器重开 5/5、像素 5/5 过 0.5%）。
   细则与边界见 [p2.md](docs/p2.md)；原始搁置/重启口径见 [p2-report.md](docs/p2-report.md) §6.1。

@@ -622,6 +622,9 @@ Basic/Builder 的 atlas0 与官方逐像素 0 差异。
 * **压缩分支**：已改为官方同款 **raw deflate**（`flate2::DeflateEncoder/DeflateDecoder`），
   并有 `compressed_package_roundtrips_with_raw_deflate` 往返测试；但仓库里没有官方
   `compressed=1` 样本，尚未做字节级对照。
+* **官方重发布**：`tools/editor-publish`（进程内 `PublishHandler`）已能对改后工程重发布；
+  与 `publish-encode from-scratch` 对比同 52,527 B、99.901% 一致，剩余 52 B 为图集
+  旋转矩形的 w/h 顺序（46 段），属于编辑器版本/打包约定差异。
 * **分支（branch）**：XML 里没有分支定义；现在可通过 `publish-encode --branches a,b`
   （或 MCP `fgui_publish.branches`）在 from-scratch 时显式写入，并有往返测试。
   “从 XML 自动推导分支列表”仍未做。

@@ -1,14 +1,14 @@
 {
-  "generatedAt": "2026-10-29T18:50:32.168Z",
+  "generatedAt": "2026-10-29T18:55:12.558Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\200.txt",
   "fingerprint": {
     "git": {
-      "rev": "479901b7af42900cc22a18842d8b961f4923ad91",
+      "rev": "3c2f714768c6a024ac32d26f09995e45b641d0b6",
       "dirty": true,
-      "subject": "docs(status): 刷新 100 tests、token 打通、branch/block3 状态"
+      "subject": "refactor(viewer): 抽出 atlas 状态、tint 与占位字"
     },
     "dist": {
       "hash": "4718691dc7c9c635",
@@ -17,9 +17,9 @@
       "builtAt": "2026-10-29T18:48:02.709Z"
     },
     "backend": {
-      "hash": "bb78f2b326817e35",
+      "hash": "53ba5c4d9d13ebc1",
       "files": 11,
-      "bytes": 186540,
+      "bytes": 190409,
       "scope": "fgui-xml+fgui-model+fgui-http+Cargo.toml+Cargo.lock"
     },
     "http": {

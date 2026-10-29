@@ -34,7 +34,7 @@ warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算�
 - **P1 编辑**：单元素/批量/结构编辑；写锁 + 事务 + 回滚；MCP 14 工具。
 - **数据完整性**：XML/package.xml/生成组件/manifest 走临时文件 + fsync + rename；
   批次开始前快照，失败/校验新增 error 整批恢复；命令返回 `files` 哈希，客户端撤销带
-  `expect`，外部改动时拒绝覆盖。
+  `expect`，外部改动时拒绝覆盖；写锁每 60 秒心跳续租，10 分钟无刷新才回收。
 - **HTTP**：默认同源；`--token`（X-Rea-Token/Bearer）；`--project` 绑定单工程；
   `--dev` 才开 permissive CORS。静态查看器同源使用无需 CORS。
 - **MCP**：`set/bulk/struct` 统一走命令层（有 inverse/journal）；新增 `fgui_undo`、
@@ -84,7 +84,6 @@ python scripts/publish_after_edit_smoke.py
 
 ## 5. 仍建议优先处理
 
-1. 把锁的 10 分钟固定回收改成进程存活/租约刷新，并明确“官方编辑器打开时不要并发写”。
-2. 用官方编辑器做一次“改后重发布”对照，补上发布融合回归的最后一段。
-3. 给 transitions/movieclip 做设计态预览；运行时 PixiJS 另立专项，不要与设计视图门禁混用。
-4. 远端 CI 首跑后把实际结果写回本表。
+1. 用官方编辑器做一次“改后重发布”对照，补上发布融合回归的最后一段。
+2. 给 transitions/movieclip 做设计态预览；运行时 PixiJS 另立专项，不要与设计视图门禁混用。
+3. 远端 CI 首跑后把实际结果写回本表。

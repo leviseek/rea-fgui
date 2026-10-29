@@ -1,19 +1,19 @@
 {
-  "generatedAt": "2026-10-29T20:42:36.010Z",
+  "generatedAt": "2026-10-29T20:48:39.253Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\30.txt",
   "fingerprint": {
     "git": {
-      "rev": "cec19994e708703cf8d544503d74446f2204e085",
+      "rev": "6e849d0893d7d7fda35e447e6f23a76cea5759e3",
       "dirty": true,
-      "subject": "feat(publish): 对齐 spine/dragonbones/font 官方描述"
+      "subject": "feat(viewer): 编辑快捷键（微调/删除/克隆/全选/清选择）"
     },
     "dist": {
-      "hash": "5cf4a5e7d610ad54",
+      "hash": "9b0b46d98ae2f72c",
       "files": 43,
-      "bytes": 1159572,
+      "bytes": 1164011,
       "scope": "viewer-src+public+lock"
     },
     "backend": {

@@ -724,6 +724,20 @@ async function nudgeSelection(dx: number, dy: number) {
   if (rep) remember(rep)
 }
 
+async function onCanvasResizeMany(items: { id: string; x: number; y: number; w: number; h: number }[]) {
+  if (!comp.value || busy.value || !items.length) return
+  const compName = comp.value.component
+  const cmds: Command[] = items.map((t) => ({
+    type: 'set',
+    package: docPkg.value,
+    component: compName,
+    element: t.id,
+    attrs: { xy: `${t.x},${t.y}`, size: `${t.w},${t.h}` },
+  }))
+  const rep = await applyCommands(cmds, `已缩放 ${items.length} 个元素`)
+  if (rep) remember(rep)
+}
+
 async function onCanvasMove(moves: { id: string; x: number; y: number }[]) {
   if (!comp.value || busy.value || !moves.length) return
   const compName = comp.value.component
@@ -1084,6 +1098,7 @@ onBeforeUnmount(() => {
           @marquee="onCanvasMarquee"
           @move="onCanvasMove"
           @resize="onCanvasResize"
+          @resize-many="onCanvasResizeMany"
           @enter="onCanvasEnter"
         />
         <div class="section-title">

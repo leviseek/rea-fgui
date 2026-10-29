@@ -111,9 +111,9 @@ try {
     await sleep(100)
   }
 
-  // 空白处框选 A/B/C
-  const [sx, sy] = css(5, 5)
-  const [ex, ey] = css(150, 100)
+  // 空白处框选 A/B/C（从右下空白起手：A/B 的并集手柄在左上角附近）
+  const [sx, sy] = css(5, 110)
+  const [ex, ey] = css(150, 5)
   await page.eval(`(() => { ${ev('pointerdown', sx, sy)} ${ev('pointermove', ex, ey)} ${ev('pointerup', ex, ey)} return true })()`)
   await sleep(250)
   const title2 = await titleOf()
@@ -164,6 +164,25 @@ try {
   const cleared = await titleOf()
   if (cleared.includes('已选')) throw new Error(`Esc 没清空选择：${cleared}`)
   console.log('select-all/escape ok')
+
+  // 多选整体缩放：再框选 A/B/C（1,20 / 91,20 / 91,70），拖并集 SE 手柄 +11 → 宽度 ×1.1
+  const [msx, msy] = css(5, 5)
+  const [mex, mey] = css(150, 110)
+  await page.eval(`(() => { ${ev('pointerdown', msx, msy)} ${ev('pointermove', mex, mey)} ${ev('pointerup', mex, mey)} return true })()`)
+  await sleep(250)
+  const [hx, hy] = css(111, 90)
+  const rdx = (11 / 200) * rw
+  await page.eval(`(() => { ${ev('pointerdown', hx, hy)} ${ev('pointermove', hx + rdx, hy)} ${ev('pointerup', hx + rdx, hy)} return true })()`)
+  const sizeOf = async (id) => (await comp()).elements.find((e) => e.id === id)?.attrs?.size
+  for (let i = 0; i < 60; i++) {
+    if ((await sizeOf('n0_a')) === '22,20') break
+    await sleep(100)
+  }
+  if ((await sizeOf('n0_a')) !== '22,20') throw new Error(`多选缩放 A：${await sizeOf('n0_a')}`)
+  if (!(await waitXy('n1_b', '100,20'))) throw new Error(`多选缩放 B 位置：${xy(await comp(), 'n1_b')}`)
+  if ((await sizeOf('n2_c')) !== '22,20') throw new Error(`多选缩放 C 尺寸：${await sizeOf('n2_c')}`)
+  if (!(await waitXy('n2_c', '100,70'))) throw new Error(`多选缩放 C 位置：${xy(await comp(), 'n2_c')}`)
+  console.log('multi resize ok: union ×1.1, A/B/C scaled together')
   console.log('PASS p2 multi smoke')
 } catch (e) {
   failed = e

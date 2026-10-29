@@ -76,6 +76,7 @@ const emit = defineEmits<{
   marquee: [ids: string[]]
   move: [moves: { id: string; x: number; y: number }[]]
   resize: [p: { id: string; x: number; y: number; w: number; h: number }]
+  'resize-many': [items: { id: string; x: number; y: number; w: number; h: number }[]]
   enter: [p: { id: string; name: string }]
 }>()
 
@@ -112,13 +113,21 @@ let drag: {
 } | null = null
 let marquee: { x0: number; y0: number; x1: number; y1: number } | null = null
 
+type ResizeTarget = { id: string; x: number; y: number; w: number; h: number }
 let resize: {
   dir: ResizeDir
   id: string
+  ids: string[]
+  targets: ResizeTarget[]
+  multi: boolean
   x: number
   y: number
   w: number
   h: number
+  sceneX: number
+  sceneY: number
+  sceneW: number
+  sceneH: number
   cw: number
   ch: number
   startX: number
@@ -128,6 +137,7 @@ let resize: {
   py: number
   pw: number
   ph: number
+  out: ResizeTarget[]
 } | null = null
 
 function selectedRootRect(): { id: string; x: number; y: number; w: number; h: number; scene: SceneItem } | null {
@@ -142,12 +152,81 @@ function selectedRootRect(): { id: string; x: number; y: number; w: number; h: n
   return { id: el.id, x, y, w, h, scene: sc }
 }
 
+type MultiResizeBox = {
+  ids: string[]
+  targets: ResizeTarget[]
+  x: number
+  y: number
+  w: number
+  h: number
+  sceneX: number
+  sceneY: number
+  sceneW: number
+  sceneH: number
+}
+
+// 多选缩放：只接受无旋转、无缩放的根元素（否则 attrs 的 xy/size 与场景 AABB 不同构）。
+function multiResizeBox(): MultiResizeBox | null {
+  const ids = props.selectedIds ?? []
+  if (ids.length < 2 || !props.comp) return null
+  const targets: ResizeTarget[] = []
+  let x0 = Infinity
+  let y0 = Infinity
+  let x1 = -Infinity
+  let y1 = -Infinity
+  let sx0 = Infinity
+  let sy0 = Infinity
+  let sx1 = -Infinity
+  let sy1 = -Infinity
+  for (const id of ids) {
+    const el = props.comp.elements.find((e) => e.id === id && e.depth === 1)
+    if (!el) return null
+    if (num(el.attrs.rotation, 0) !== 0) return null
+    const [scx, scy] = size(el.attrs.scale ?? '1,1')
+    if (scx !== 1 || scy !== 1) return null
+    const sc = scene.find((s) => s.id === id && s.depth === 0)
+    if (!sc) return null
+    const [x, y] = size(el.attrs.xy)
+    const [w, h] = size(el.attrs.size)
+    if (w <= 0 || h <= 0) return null
+    targets.push({ id, x, y, w, h })
+    x0 = Math.min(x0, x)
+    y0 = Math.min(y0, y)
+    x1 = Math.max(x1, x + w)
+    y1 = Math.max(y1, y + h)
+    sx0 = Math.min(sx0, sc.x)
+    sy0 = Math.min(sy0, sc.y)
+    sx1 = Math.max(sx1, sc.x + sc.w)
+    sy1 = Math.max(sy1, sc.y + sc.h)
+  }
+  return {
+    ids,
+    targets,
+    x: x0,
+    y: y0,
+    w: Math.max(1, x1 - x0),
+    h: Math.max(1, y1 - y0),
+    sceneX: sx0,
+    sceneY: sy0,
+    sceneW: Math.max(1, sx1 - sx0),
+    sceneH: Math.max(1, sy1 - sy0),
+  }
+}
+
 function hitHandle(px: number, py: number): ResizeDir | null {
-  const r = selectedRootRect()
-  if (!r) return null
   const rad = 7 * Math.max(1, window.devicePixelRatio || 1)
-  for (const [dir, hx, hy] of handlePoints(r.scene.x, r.scene.y, r.scene.w, r.scene.h)) {
-    if (Math.abs(px - hx) <= rad && Math.abs(py - hy) <= rad) return dir
+  const r = selectedRootRect()
+  if (r) {
+    for (const [dir, hx, hy] of handlePoints(r.scene.x, r.scene.y, r.scene.w, r.scene.h)) {
+      if (Math.abs(px - hx) <= rad && Math.abs(py - hy) <= rad) return dir
+    }
+    return null
+  }
+  const m = multiResizeBox()
+  if (m) {
+    for (const [dir, hx, hy] of handlePoints(m.sceneX, m.sceneY, m.sceneW, m.sceneH)) {
+      if (Math.abs(px - hx) <= rad && Math.abs(py - hy) <= rad) return dir
+    }
   }
   return null
 }
@@ -166,25 +245,49 @@ function drawHandles(ctx: CanvasRenderingContext2D, x: number, y: number, w: num
 }
 
 function startResize(dir: ResizeDir, e: PointerEvent) {
-  const r = selectedRootRect()
-  if (!r || !props.comp) return
+  if (!props.comp) return
   const [cw, ch] = size(props.comp.size)
+  const r = selectedRootRect()
+  const m = r ? null : multiResizeBox()
+  if (!r && !m) return
+  const box = r
+    ? {
+        ids: [r.id],
+        targets: [{ id: r.id, x: r.x, y: r.y, w: r.w, h: r.h }],
+        x: r.x,
+        y: r.y,
+        w: r.w,
+        h: r.h,
+        sceneX: r.scene.x,
+        sceneY: r.scene.y,
+        sceneW: r.scene.w,
+        sceneH: r.scene.h,
+      }
+    : m!
   resize = {
     dir,
-    id: r.id,
-    x: r.x,
-    y: r.y,
-    w: r.w,
-    h: r.h,
+    id: r?.id ?? '',
+    ids: box.ids,
+    targets: box.targets,
+    multi: !r,
+    x: box.x,
+    y: box.y,
+    w: box.w,
+    h: box.h,
+    sceneX: box.sceneX,
+    sceneY: box.sceneY,
+    sceneW: box.sceneW,
+    sceneH: box.sceneH,
     cw: cw || 1,
     ch: ch || 1,
     startX: e.clientX,
     startY: e.clientY,
     moved: false,
-    px: r.x,
-    py: r.y,
-    pw: r.w,
-    ph: r.h,
+    px: box.x,
+    py: box.y,
+    pw: box.w,
+    ph: box.h,
+    out: [],
   }
   try {
     ;(e.currentTarget as HTMLCanvasElement).setPointerCapture(e.pointerId)
@@ -234,6 +337,18 @@ function updateResize(e: PointerEvent) {
   resize.py = y
   resize.pw = Math.max(min, w)
   resize.ph = Math.max(min, h)
+  if (resize.multi) {
+    const sx = resize.pw / Math.max(1, resize.w)
+    const sy = resize.ph / Math.max(1, resize.h)
+    const r = resize
+    r.out = r.targets.map((t) => ({
+      id: t.id,
+      x: r.px + (t.x - r.x) * sx,
+      y: r.py + (t.y - r.y) * sy,
+      w: Math.max(1, t.w * sx),
+      h: Math.max(1, t.h * sy),
+    }))
+  }
   cv.style.cursor = RESIZE_CURSOR[resize.dir]
 }
 
@@ -250,11 +365,26 @@ function finishResize(e: PointerEvent) {
     drawOverlay()
     return
   }
+  drawOverlay()
+  if (r.multi) {
+    const out = r.out.map((t) => ({
+      id: t.id,
+      x: Math.round(t.x),
+      y: Math.round(t.y),
+      w: Math.max(1, Math.round(t.w)),
+      h: Math.max(1, Math.round(t.h)),
+    }))
+    const changed = out.some((t, i) => {
+      const before = r.targets[i]
+      return t.x !== before.x || t.y !== before.y || t.w !== before.w || t.h !== before.h
+    })
+    if (changed) emit('resize-many', out)
+    return
+  }
   const x = Math.round(r.px)
   const y = Math.round(r.py)
   const w = Math.max(1, Math.round(r.pw))
   const h = Math.max(1, Math.round(r.ph))
-  drawOverlay()
   if (x !== r.x || y !== r.y || w !== r.w || h !== r.h) emit('resize', { id: r.id, x, y, w, h })
 }
 
@@ -357,8 +487,13 @@ function drawOverlay() {
     ctx.strokeRect(sel.x + 0.5, sel.y + 0.5, Math.max(0, sel.w - 1), Math.max(0, sel.h - 1))
   })
   const single = selectedRootRect()
-  if (single && !drag && !resize) {
-    drawHandles(ctx, single.scene.x, single.scene.y, single.scene.w, single.scene.h)
+  if (!drag && !resize) {
+    if (single) {
+      drawHandles(ctx, single.scene.x, single.scene.y, single.scene.w, single.scene.h)
+    } else {
+      const m = multiResizeBox()
+      if (m) drawHandles(ctx, m.sceneX, m.sceneY, m.sceneW, m.sceneH)
+    }
   }
   if (drag?.moved) {
     const dev = cv.width / Math.max(1, drag.cw)
@@ -401,7 +536,14 @@ function drawOverlay() {
     ctx.setLineDash([6, 4])
     ctx.lineWidth = lw
     ctx.strokeStyle = '#d8d8e0'
-    ctx.strokeRect(x, y, w, h)
+    if (resize.multi) {
+      // 多选：每个目标按缩放后的矩形画虚线（预览与最终提交同一组数）
+      for (const t of resize.out) {
+        ctx.strokeRect(t.x * dev, t.y * dev, t.w * dev, t.h * dev)
+      }
+    } else {
+      ctx.strokeRect(x, y, w, h)
+    }
     ctx.restore()
     drawHandles(ctx, x, y, w, h)
   }

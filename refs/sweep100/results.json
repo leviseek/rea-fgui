@@ -1,14 +1,14 @@
 {
-  "generatedAt": "2026-10-29T20:49:02.987Z",
+  "generatedAt": "2026-10-29T20:59:38.498Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\100.txt",
   "fingerprint": {
     "git": {
-      "rev": "6e849d0893d7d7fda35e447e6f23a76cea5759e3",
+      "rev": "59f9f1b44ef33893a6010bc652b59ea12940f821",
       "dirty": true,
-      "subject": "feat(viewer): 编辑快捷键（微调/删除/克隆/全选/清选择）"
+      "subject": "docs: 记录干净工作树 CI 等价验证结果"
     },
     "dist": {
       "hash": "9b0b46d98ae2f72c",
@@ -17,14 +17,14 @@
       "scope": "viewer-src+public+lock"
     },
     "backend": {
-      "hash": "23515b4eb6e2c2ff",
+      "hash": "c7e07fc6f4d9fa77",
       "files": 11,
-      "bytes": 195035,
+      "bytes": 197348,
       "scope": "fgui-xml+fgui-model+fgui-http+Cargo.toml+Cargo.lock"
     },
     "http": {
-      "hash": "b60d1534695b945b",
-      "bytes": 3320320
+      "hash": "2619d3e101fc7491",
+      "bytes": 7729152
     }
   },
   "guideOk": true,

@@ -363,67 +363,32 @@ impl FguiServer {
     ) -> Result<String, McpError> {
         let from_scratch = a.from_scratch.unwrap_or(a.baseline.is_none());
         let baseline = match a.baseline.as_deref() {
-            Some(path) => {
-                let bytes = std::fs::read(path)
-                    .map_err(|e| McpError::invalid_params(format!("读 {path} 失败：{e}"), None))?;
-                Some(
-                    fgui_publish::decode::decode(&bytes)
-                        .map_err(|e| McpError::invalid_params(format!("{e}"), None))?,
-                )
-            }
+            Some(path) => Some(
+                std::fs::read(path)
+                    .map_err(|e| McpError::invalid_params(format!("读 {path} 失败：{e}"), None))?,
+            ),
             None => None,
         };
-        if !from_scratch && baseline.is_none() {
-            return Err(McpError::invalid_params(
-                "from_scratch=false 时必须提供 baseline",
-                None,
-            ));
-        }
-        let layout = baseline
-            .as_ref()
-            .map(fgui_publish::xmlpkg::Layout::from_package);
-        let constructs = baseline
-            .as_ref()
-            .map(fgui_publish::xmlpkg::Constructs::from_package);
         let project = PathBuf::from(&a.project);
         let out = PathBuf::from(&a.out);
         let atlas_png = a.atlas_png.as_ref().map(PathBuf::from);
-        let exclude = std::collections::HashSet::new();
-        let opts = fgui_publish::xmlpkg::Options {
+        let req = fgui_publish::publish::Request {
             project: &project,
             package: &a.package,
-            layout: layout.as_ref(),
-            atlas_page: None,
-            atlas_order: None,
+            baseline: baseline.as_deref(),
+            from_scratch,
+            out: &out,
             atlas_png: atlas_png.as_deref(),
-            atlas_auto: from_scratch,
-            generate_raw: from_scratch,
-            constructs: constructs.as_ref(),
-            exclude: &exclude,
             branches: a.branches.as_deref(),
+            rotated_wh: a.rotated_wh.unwrap_or(false),
         };
-        let mut built = fgui_publish::xmlpkg::build(&opts)
+        let outcome = fgui_publish::publish::from_xml(&req)
             .map_err(|e| McpError::invalid_params(format!("{e}"), None))?;
-        if a.rotated_wh.unwrap_or(false) {
-            for sprite in &mut built.sprites {
-                if sprite.rotated {
-                    sprite.rect.swap(2, 3);
-                }
-            }
-        }
-        let bytes = fgui_publish::encode::encode_preserving(&built)
-            .map_err(|e| McpError::invalid_params(format!("{e}"), None))?;
-        if let Some(parent) = out.parent() {
-            std::fs::create_dir_all(parent)
-                .map_err(|e| McpError::internal_error(format!("创建目录失败：{e}"), None))?;
-        }
-        fgui_model::write_atomic(&out, &bytes)
-            .map_err(|e| McpError::internal_error(format!("写发布包失败：{e}"), None))?;
         json(&serde_json::json!({
             "out": out.display().to_string(),
             "package": a.package,
-            "bytes": bytes.len(),
-            "from_scratch": from_scratch,
+            "bytes": outcome.bytes,
+            "from_scratch": outcome.from_scratch,
         }))
     }
 

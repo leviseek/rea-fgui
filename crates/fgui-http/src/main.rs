@@ -433,6 +433,71 @@ async fn undo(State(state): State<AppState>, Json(body): Json<UndoBody>) -> Resp
 }
 
 #[derive(Debug, Deserialize)]
+struct PublishBody {
+    project: String,
+    package: String,
+    /// 缺省 `<project>/ui_dist/<package>.bytes`；显式路径必须在工程目录内
+    #[serde(default)]
+    out: Option<String>,
+    #[serde(default)]
+    baseline: Option<String>,
+    #[serde(default)]
+    from_scratch: Option<bool>,
+    #[serde(default)]
+    atlas_png: Option<String>,
+    #[serde(default)]
+    branches: Option<Vec<String>>,
+    #[serde(default)]
+    rotated_wh: Option<bool>,
+}
+
+/// 从工程 XML 发布一个包（与 MCP `fgui_publish` 同一套 fgui-publish 逻辑）。
+/// 输出路径限定在工程目录内，避免 HTTP 写入口被用来写任意文件。
+async fn publish(Json(body): Json<PublishBody>) -> Response {
+    let project = PathBuf::from(&body.project);
+    let out =
+        match fgui_publish::publish::http_out_path(&project, &body.package, body.out.as_deref()) {
+            Ok(p) => p,
+            Err(e) => return fail(e.to_string()),
+        };
+    let atlas_png = match body.atlas_png.as_deref() {
+        None => None,
+        Some(p) => match fgui_publish::publish::http_out_path(&project, &body.package, Some(p)) {
+            Ok(p) => Some(p),
+            Err(e) => return fail(e.to_string()),
+        },
+    };
+    let baseline = match body.baseline.as_deref() {
+        None => None,
+        Some(path) => match tokio::fs::read(path).await {
+            Ok(b) => Some(b),
+            Err(e) => return fail(format!("读 baseline {path} 失败：{e}")),
+        },
+    };
+    let from_scratch = body.from_scratch.unwrap_or(baseline.is_none());
+    let req = fgui_publish::publish::Request {
+        project: &project,
+        package: &body.package,
+        baseline: baseline.as_deref(),
+        from_scratch,
+        out: &out,
+        atlas_png: atlas_png.as_deref(),
+        branches: body.branches.as_deref(),
+        rotated_wh: body.rotated_wh.unwrap_or(false),
+    };
+    match fgui_publish::publish::from_xml(&req) {
+        Ok(o) => Json(serde_json::json!({
+            "out": out.display().to_string(),
+            "package": body.package,
+            "bytes": o.bytes,
+            "from_scratch": o.from_scratch,
+        }))
+        .into_response(),
+        Err(e) => fail(e.to_string()),
+    }
+}
+
+#[derive(Debug, Deserialize)]
 struct StructBody {
     project: Option<String>,
     ops: Vec<StructOp>,
@@ -516,6 +581,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/api/struct", post(struct_edit))
         .route("/api/commands", post(apply_commands))
         .route("/api/undo", post(undo))
+        .route("/api/publish", post(publish))
         .layer(middleware::from_fn_with_state(state.clone(), guard))
         .with_state(state);
 

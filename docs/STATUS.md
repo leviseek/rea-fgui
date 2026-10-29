@@ -14,7 +14,7 @@
 | --- | --- | --- |
 | `cargo fmt --all -- --check` | 通过 | CI + 本机 |
 | `cargo clippy --workspace --all-targets -- -D warnings` | 通过 | CI + 本机 |
-| `cargo test --release` | **108 passed / 0 failed** | 本机 |
+| `cargo test --release` | **109 passed / 0 failed** | 本机 |
 | `pnpm -C apps/viewer typecheck` | 通过（vue-tsc） | CI + 本机 |
 | `node scripts/gate.mjs --full` | **PASS**：9 套 / 1151 行；291 复算逐张一致；Basic 52516 B、Builder 337755 B 发布字节一致 | 本机 |
 | 像素 | 291/291 @0.5% 与 @1.0%；251 逐像素一致；最差 GroupPathBar 13 px / 0.490% | `refs/sweep291` |
@@ -23,6 +23,7 @@
 | MCP smoke | `python scripts/mcp_smoke.py` PASS | 14 工具 |
 | MCP undo/publish | `python scripts/mcp_advanced_smoke.py` PASS；Basic 52516 B 逐字节一致 | 本机 |
 | HTTP 安全 | evil Origin→403、缺 token→401、绑定工程不一致→403、`--dev` 放行并带 CORS | 本机 curl |
+| HTTP 发布 | `POST /api/publish` 从 XML 发布 Basic：52,516 B 与官方逐字节一致；`out` 越出工程目录→400 且不落盘 | 本机 curl |
 | 官方重发布 | 改 XML 后官方 `PublishHandler` vs 我方 `--rotated-wh` 从零发布：同 52,527 B，**100.0000% 一致** | `scripts/official_republish_smoke.py` |
 | exotic 发布 | 合成包官方对照：Probe sound/misc 214 B、Probe2 spine+dragonbones+font 351 B、Probe3 font 238 B、Probe5 font 多页/非 BMP 272 B，全部 **100.0000%** | `C:/Temp/rea-exotic2` + `font::tests` / `spine_dragonbones_and_font_descriptor_fields` |
 | CI | `.github/workflows/ci.yml` 已配置 fmt/clippy/test/gate --full/vue-tsc | 2026-10-30 干净工作树本地复跑全过（等同于 CI 步骤）；**远端尚未实际跑过** |
@@ -41,6 +42,8 @@ warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算�
   恢复的每条命令仍带原 `expect` 哈希。
 - **HTTP**：默认同源；`--token`（X-Rea-Token/Bearer）；`--project` 绑定单工程；
   `--dev` 才开 permissive CORS。静态查看器同源使用无需 CORS。
+  `POST /api/publish` 与 MCP `fgui_publish` 共用同一套 from-xml 发布；输出限定工程目录内，
+  实测 Basic 52516 B 与官方逐字节一致。
 - **MCP**：`set/bulk/struct` 统一走命令层（有 inverse/journal）；新增 `fgui_undo`、
   `fgui_publish`（默认从零发布，可借 baseline 对照）。
 - **P2 查看器**：选中/框选/拖拽/吸附/多选/resize/结构编辑/新增元素/进入子组件/撤销栈；

@@ -1,7 +1,7 @@
 # 命令层：统一写入口 / 逆命令 / 编辑日志（S2）
 
 > 落地：2026-10-28 · 代码：`crates/fgui-model/src/{commands,journal,lock}.rs` ·
-> HTTP：`POST /api/commands`、`POST /api/undo`
+> HTTP：`POST /api/commands`、`POST /api/undo`、`POST /api/publish`
 
 ## 为什么要有这一层
 
@@ -88,6 +88,20 @@ curl -X POST http://127.0.0.1:7879/api/undo -H "Content-Type: application/json" 
 ```
 
 `/api/undo` 是 **toggle**：第一次撤销，第二次就是重做（返回的 `inverse` 是下一次的逆命令）。
+
+发布（与 MCP `fgui_publish` 同一套 `fgui-publish` 逻辑）：
+
+```bash
+curl -X POST http://127.0.0.1:7879/api/publish -H "Content-Type: application/json" -d '{
+  "project":"C:/Temp/fgui-baseline2",
+  "package":"Basic"
+}'
+# => {"out":"...\ui_dist\Basic.bytes","bytes":52516,"from_scratch":true,...}
+```
+
+`out` 缺省为 `<project>/ui_dist/<package>.bytes`；显式 `out`/`atlas_png` 必须在工程目录内
+（词法归一后校验，`..` 与绝对外路径都返回 400）。`baseline` 可选：给了且
+`from_scratch=false` 时借用官方包的布局/rawData。
 
 ## 限制（P2 前要记住）
 

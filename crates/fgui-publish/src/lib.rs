@@ -11,6 +11,7 @@ pub mod decode;
 pub mod diff;
 pub mod encode;
 pub mod font;
+pub mod publish;
 pub mod rawdata;
 pub mod vips;
 pub mod xmlcomponent;

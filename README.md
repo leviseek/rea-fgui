@@ -24,7 +24,7 @@
 | 规范化输出 → 再解析 | **590/590 语义一致** |
 | 全量解析耗时 | **6.9 ms**（12,953 元素 / 57,538 属性） |
 | 官方 Lua 插件 | **HelloWorld 零改动跑通**（菜单注册 → 点击 → onDestroy 清理） |
-| MCP 工具 | **12 个**，读/改/反查/校验/批量/结构编辑全能，全流程 0.5 s |
+| MCP 工具 | **14 个**，读/改/反查/校验/批量/结构编辑/撤销/发布全能，全流程 0.5 s |
 | 结构编辑 | add / clone / move / remove，缩进与行尾跟随原文件；写锁 + 回滚 |
 | 只读视图 | 包/组件/元素/属性 + Canvas2D 预览（九宫格、文本、图形） |
 | 界面写入 | 改属性 → 保存 → 事务写回（CDP 实测：文件 sha256 变化、notice「已写入 1 个属性」） |
@@ -39,7 +39,7 @@ crates/
     src/lib.rs
     src/bin/roundtrip.rs   语料级回归工具（字节 + 语义双重校验）
   fgui-model/      工程模型：包/资源索引、组件读写、引用反查、校验、事务化编辑
-  fgui-mcp/        rmcp stdio MCP server（12 个工具）
+  fgui-mcp/        rmcp stdio MCP server（14 个工具）
   fgui-http/       只读 HTTP API + 静态站点（给 Vue 外壳用）
   fgui-publish/    发布包（*_fui.bytes）读取 + 与源工程对照（publish-check）
   fgui-import/     资产导入：image/font/sound + PSD 切图 + Spine/DragonBones
@@ -96,6 +96,8 @@ cargo run --release --bin plugin-host -- \
 | `fgui_import_spine` | 导入 Spine |
 | `fgui_import_dragonbones` | 导入 DragonBones |
 | `fgui_struct` | 结构编辑：add / remove / move / clone（带工程写锁） |
+| `fgui_undo` | 撤销最近一次命令层编辑（文件哈希校验；返回的 inverse 可重做） |
+| `fgui_publish` | 从 XML 发布 `*_fui.bytes`（默认从零；可借 baseline 做对照） |
 
 在 pi 里注册（`~/.pi/agent/mcp.json`）：
 

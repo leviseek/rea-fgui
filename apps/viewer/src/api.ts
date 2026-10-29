@@ -88,11 +88,13 @@ export type Command =
 export interface CommandReport {
   dry_run: boolean
   applied: number
+  changed_files: number
   written: boolean
   rolled_back: boolean
   changes: { kind: string; element: string; attr: string; from: string | null; to: string | null }[]
   issues: Issue[]
   inverse: Command[]
+  created_ids?: string[]
   files?: Record<string, string>
   journal_id?: string
 }

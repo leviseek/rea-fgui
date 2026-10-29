@@ -25,7 +25,7 @@ fn io_err(path: &Path, what: &str, e: std::io::Error) -> Error {
 }
 
 /// 原子写：同目录临时文件 + fsync + rename。目标文件要么是旧内容，要么是新内容。
-pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
+pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     let tmp = temp_path(path);
     let mut file = OpenOptions::new()
         .write(true)

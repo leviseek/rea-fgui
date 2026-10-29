@@ -14,7 +14,7 @@
 crates/
   fgui-xml/        FGUI 工程 XML 保真解析 / 原样写回 / 规范化（P0）
   fgui-model/      工程模型：包/资源、组件、校验、引用、事务化编辑、结构编辑、gear 过滤、九宫格透传
-  fgui-mcp/        rmcp stdio MCP server（12 个工具）
+  fgui-mcp/        rmcp stdio MCP server（14 个工具）
   fgui-http/       只读 API + 静态站点 + POST /api/set（给 Vue 用）
   fgui-publish/    发布包 *_fui.bytes 解析 + 与源工程对照（publish-check）
   fgui-imgdiff/    PNG 像素对照（--bg / --grid 热力图）

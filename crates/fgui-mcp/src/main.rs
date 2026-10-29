@@ -10,7 +10,7 @@
 //! - `fgui_bulk`           批量改（事务：全部成功才落盘）
 
 use fgui_import::{AssetKind, DragonBonesRequest, ImportRequest, PsdRequest, SpineRequest};
-use fgui_model::{ApplyReport, Project, SetOp, StructOp};
+use fgui_model::{Command, Project, SetOp, StructOp};
 use rmcp::{
     handler::server::{router::tool::ToolRouter, wrapper::Parameters},
     model::*,
@@ -223,6 +223,24 @@ pub struct ImportDragonBonesArg {
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct PublishArg {
+    pub project: String,
+    /// 包目录名，如 Basic / Builder
+    pub package: String,
+    /// 输出 *_fui.bytes 的绝对路径
+    pub out: String,
+    /// 可选官方发布包；提供且 from_scratch=false 时借用其 rawData/布局/字符串表
+    #[serde(default)]
+    pub baseline: Option<String>,
+    /// 默认：没有 baseline 就从 XML 从零生成
+    #[serde(default)]
+    pub from_scratch: Option<bool>,
+    /// from-scratch 自动图集时可选写出的 atlas0.png 路径
+    #[serde(default)]
+    pub atlas_png: Option<String>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
 pub struct SetOpArg {
     pub package: String,
     pub component: String,
@@ -318,6 +336,83 @@ impl FguiServer {
         json(&open(&a.project)?.validate_json())
     }
 
+    #[tool(description = "撤销最近一次命令层编辑（带文件哈希校验；返回的 inverse 就是重做命令）。")]
+    async fn fgui_undo(&self, Parameters(a): Parameters<ProjectArg>) -> Result<String, McpError> {
+        let p = open(&a.project)?;
+        match p
+            .undo_last()
+            .map_err(|e| McpError::invalid_params(format!("{e}"), None))?
+        {
+            Some(report) => json(&serde_json::json!({ "undone": true, "report": report })),
+            None => json(&serde_json::json!({ "undone": false, "report": null })),
+        }
+    }
+
+    #[tool(
+        description = "发布包：从工程 XML 构建 *_fui.bytes。默认从零生成；给 baseline 且 from_scratch=false 时借用官方 rawData/布局/字符串表做对照。"
+    )]
+    async fn fgui_publish(
+        &self,
+        Parameters(a): Parameters<PublishArg>,
+    ) -> Result<String, McpError> {
+        let from_scratch = a.from_scratch.unwrap_or(a.baseline.is_none());
+        let baseline = match a.baseline.as_deref() {
+            Some(path) => {
+                let bytes = std::fs::read(path)
+                    .map_err(|e| McpError::invalid_params(format!("读 {path} 失败：{e}"), None))?;
+                Some(
+                    fgui_publish::decode::decode(&bytes)
+                        .map_err(|e| McpError::invalid_params(format!("{e}"), None))?,
+                )
+            }
+            None => None,
+        };
+        if !from_scratch && baseline.is_none() {
+            return Err(McpError::invalid_params(
+                "from_scratch=false 时必须提供 baseline",
+                None,
+            ));
+        }
+        let layout = baseline
+            .as_ref()
+            .map(fgui_publish::xmlpkg::Layout::from_package);
+        let constructs = baseline
+            .as_ref()
+            .map(fgui_publish::xmlpkg::Constructs::from_package);
+        let project = PathBuf::from(&a.project);
+        let out = PathBuf::from(&a.out);
+        let atlas_png = a.atlas_png.as_ref().map(PathBuf::from);
+        let exclude = std::collections::HashSet::new();
+        let opts = fgui_publish::xmlpkg::Options {
+            project: &project,
+            package: &a.package,
+            layout: layout.as_ref(),
+            atlas_page: None,
+            atlas_order: None,
+            atlas_png: atlas_png.as_deref(),
+            atlas_auto: from_scratch,
+            generate_raw: from_scratch,
+            constructs: constructs.as_ref(),
+            exclude: &exclude,
+        };
+        let built = fgui_publish::xmlpkg::build(&opts)
+            .map_err(|e| McpError::invalid_params(format!("{e}"), None))?;
+        let bytes = fgui_publish::encode::encode_preserving(&built)
+            .map_err(|e| McpError::invalid_params(format!("{e}"), None))?;
+        if let Some(parent) = out.parent() {
+            std::fs::create_dir_all(parent)
+                .map_err(|e| McpError::internal_error(format!("创建目录失败：{e}"), None))?;
+        }
+        fgui_model::write_atomic(&out, &bytes)
+            .map_err(|e| McpError::internal_error(format!("写发布包失败：{e}"), None))?;
+        json(&serde_json::json!({
+            "out": out.display().to_string(),
+            "package": a.package,
+            "bytes": bytes.len(),
+            "from_scratch": from_scratch,
+        }))
+    }
+
     #[tool(
         description = "修改单个元素的属性（或删除属性）。dry_run=true 只返回将要发生的变更，不写盘。写回按字节保留其他内容。"
     )]
@@ -330,8 +425,8 @@ impl FguiServer {
             attrs: a.attrs.unwrap_or_default(),
             remove: a.remove.unwrap_or_default(),
         };
-        let report: ApplyReport = p
-            .apply(&[op], a.dry_run.unwrap_or(false))
+        let report = p
+            .apply_commands(&[Command::Set(op)], a.dry_run.unwrap_or(false))
             .map_err(|e| McpError::invalid_params(format!("{e}"), None))?;
         json(&report)
     }
@@ -341,9 +436,13 @@ impl FguiServer {
     )]
     async fn fgui_struct(&self, Parameters(a): Parameters<StructArg>) -> Result<String, McpError> {
         let p = open(&a.project)?;
-        let ops: Vec<StructOp> = a.ops.into_iter().map(StructOp::from).collect();
+        let commands: Vec<Command> = a
+            .ops
+            .into_iter()
+            .map(|op| Command::Struct(StructOp::from(op)))
+            .collect();
         let report = p
-            .apply_struct(&ops, a.dry_run.unwrap_or(false))
+            .apply_commands(&commands, a.dry_run.unwrap_or(false))
             .map_err(|e| McpError::invalid_params(format!("{e}"), None))?;
         json(&report)
     }
@@ -353,9 +452,13 @@ impl FguiServer {
     )]
     async fn fgui_bulk(&self, Parameters(a): Parameters<BulkArg>) -> Result<String, McpError> {
         let p = open(&a.project)?;
-        let ops: Vec<SetOp> = a.ops.into_iter().map(SetOp::from).collect();
+        let commands: Vec<Command> = a
+            .ops
+            .into_iter()
+            .map(|op| Command::Set(SetOp::from(op)))
+            .collect();
         let report = p
-            .apply(&ops, a.dry_run.unwrap_or(false))
+            .apply_commands(&commands, a.dry_run.unwrap_or(false))
             .map_err(|e| McpError::invalid_params(format!("{e}"), None))?;
         json(&report)
     }

@@ -18,6 +18,7 @@ pub mod journal;
 mod lock;
 pub mod structedit;
 
+pub use atomic::write_atomic;
 pub use commands::{Command, CommandReport};
 pub use lock::ProjectLock;
 pub use structedit::{next_element_id, StructOp, StructReport};

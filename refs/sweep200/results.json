@@ -1,14 +1,14 @@
 {
-  "generatedAt": "2026-10-29T18:10:13.241Z",
+  "generatedAt": "2026-10-29T18:16:18.048Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\200.txt",
   "fingerprint": {
     "git": {
-      "rev": "783dfa3ecfbce0ad2554ce7aa7e71295e22f111e",
+      "rev": "5b4af7cc14d3c902a50a5efbcd96079ca552a912",
       "dirty": true,
-      "subject": "feat(model): 原子写盘、批次快照与撤销预期哈希"
+      "subject": "feat(http): 默认同源、可选令牌与单工程绑定"
     },
     "dist": {
       "hash": "89b869fe5445111a",
@@ -17,9 +17,9 @@
       "builtAt": "2026-10-29T17:45:30.167Z"
     },
     "backend": {
-      "hash": "0a077753c825763d",
+      "hash": "6a7201570da54a94",
       "files": 11,
-      "bytes": 185209,
+      "bytes": 186087,
       "scope": "fgui-xml+fgui-model+fgui-http+Cargo.toml+Cargo.lock"
     },
     "http": {

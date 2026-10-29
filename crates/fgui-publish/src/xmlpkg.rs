@@ -88,6 +88,8 @@ pub struct Options<'a> {
     pub constructs: Option<&'a Constructs>,
     /// 强制排除的资源 id（对齐历史发布快照用）
     pub exclude: &'a HashSet<String>,
+    /// 包级分支列表；XML 里没有分支定义，调用方显式给出时才写入
+    pub branches: Option<&'a [String]>,
 }
 
 /// 官方 `EDITOR_TYPE_STRING`：排序用的类型名字符串。
@@ -813,6 +815,7 @@ fn generate_raw_data(
     items: &mut [Item],
     sprites: &[Sprite],
     deps: &[Dependency],
+    branches: &[Option<String>],
 ) -> Result<(Vec<String>, Vec<u16>), Error> {
     let mut buf = crate::rawdata::WriteBuffer::new();
     buf.strict_order = true;
@@ -820,6 +823,9 @@ fn generate_raw_data(
     for dep in deps {
         s_indices.push(buf.write_s_idx(dep.id.as_deref()));
         s_indices.push(buf.write_s_idx(dep.name.as_deref()));
+    }
+    for branch in branches {
+        s_indices.push(buf.write_s_idx(branch.as_deref()));
     }
     for it in items.iter_mut().filter(|it| it.type_id != 4) {
         let id = it.id.clone().unwrap_or_default();
@@ -1162,8 +1168,24 @@ pub fn build(opts: &Options<'_>) -> Result<Package, Error> {
     // 8. 构造数据：优先从 XML 生成；否则借基线。
     //    块偏移/nextRel/计数一律由编码器重算。
     let sprites = layout.map(|l| l.sprites.clone()).unwrap_or_default();
+    let package_branches: Vec<Option<String>> = opts
+        .branches
+        .map(|b| b.iter().cloned().map(Some).collect())
+        .unwrap_or_default();
+    if !opts.generate_raw && !package_branches.is_empty() {
+        return Err(Error::Unsupported(
+            "branches 需要 from-scratch（借用基线的字符串表无法引入新分支）".into(),
+        ));
+    }
     let (strings, s_indices) = if opts.generate_raw {
-        generate_raw_data(&pkg_dir, &pkg, &mut items, &sprites, &deps)?
+        generate_raw_data(
+            &pkg_dir,
+            &pkg,
+            &mut items,
+            &sprites,
+            &deps,
+            &package_branches,
+        )?
     } else {
         let mut s_indices = Vec::new();
         let mut strings = Vec::new();
@@ -1192,7 +1214,7 @@ pub fn build(opts: &Options<'_>) -> Result<Package, Error> {
         seg_count: 6,
         block_offsets: vec![0u32; 6],
         dependencies: deps,
-        branches: Vec::new(),
+        branches: package_branches,
         items,
         sprites,
         strings,

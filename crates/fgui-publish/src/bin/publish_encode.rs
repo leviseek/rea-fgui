@@ -235,6 +235,15 @@ fn main() {
                         .collect()
                 })
                 .unwrap_or_default();
+            let branches: Vec<String> = f
+                .val("branches")
+                .map(|s| {
+                    s.split(',')
+                        .map(|x| x.trim().to_string())
+                        .filter(|x| !x.is_empty())
+                        .collect()
+                })
+                .unwrap_or_default();
 
             let opts = xmlpkg::Options {
                 project: std::path::Path::new(project),
@@ -247,6 +256,11 @@ fn main() {
                 generate_raw,
                 constructs: constructs.as_ref(),
                 exclude: &exclude,
+                branches: if branches.is_empty() {
+                    None
+                } else {
+                    Some(&branches)
+                },
             };
             let built = xmlpkg::build(&opts).unwrap_or_else(|e| panic!("从 XML 构建失败：{e}"));
             print_summary("XML 构建", &built);

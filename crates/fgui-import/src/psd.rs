@@ -1151,6 +1151,7 @@ mod tests {
             generate_raw: true,
             constructs: None,
             exclude: &exclude,
+            branches: None,
         };
         let built = xmlpkg::build(&opts).expect("PSD 工程发布构建");
         let bytes = encode::encode_preserving(&built).expect("PSD 工程编码");

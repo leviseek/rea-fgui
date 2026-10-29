@@ -238,6 +238,9 @@ pub struct PublishArg {
     /// from-scratch 自动图集时可选写出的 atlas0.png 路径
     #[serde(default)]
     pub atlas_png: Option<String>,
+    /// 包级分支列表（XML 无分支定义时显式给出）
+    #[serde(default)]
+    pub branches: Option<Vec<String>>,
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
@@ -394,6 +397,7 @@ impl FguiServer {
             generate_raw: from_scratch,
             constructs: constructs.as_ref(),
             exclude: &exclude,
+            branches: a.branches.as_deref(),
         };
         let built = fgui_publish::xmlpkg::build(&opts)
             .map_err(|e| McpError::invalid_params(format!("{e}"), None))?;

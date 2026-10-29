@@ -1178,6 +1178,7 @@ mod builder_package_tests {
             generate_raw: false,
             constructs: Some(&constructs),
             exclude: &exclude,
+            branches: None,
         };
         let mut built = crate::xmlpkg::build(&opts).expect("build");
         let root = "C:/Temp/fgui-baseline2/assets/Builder";
@@ -1289,6 +1290,7 @@ mod builder_table_tests {
             generate_raw: false,
             constructs: Some(&constructs),
             exclude: &exclude,
+            branches: None,
         };
         let built = crate::xmlpkg::build(&opts).expect("build");
         let root = "C:/Temp/fgui-baseline2/assets/Builder";
@@ -1398,6 +1400,7 @@ mod package_tests {
             generate_raw: false,
             constructs: Some(&constructs),
             exclude: &exclude,
+            branches: None,
         };
         let mut built = crate::xmlpkg::build(&opts).expect("build");
         let root = "C:/Temp/fgui-baseline2/assets/Basic";

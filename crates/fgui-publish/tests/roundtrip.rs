@@ -79,6 +79,57 @@ fn compressed_package_roundtrips_with_raw_deflate() {
     assert_eq!(back.strings.len(), pkg.strings.len());
 }
 
+/// 包级 branch 目前没有 XML 来源；显式传入时应写入并往返。
+#[test]
+fn explicit_branches_roundtrip() {
+    let Some(project) = find_dir(PROJECT_DIRS) else {
+        eprintln!("SKIP: 找不到 fgui_lab 工程");
+        return;
+    };
+    let Some(bytes) = find(BASELINE_DIRS, "Basic_fui.bytes") else {
+        eprintln!("SKIP: 找不到 Basic_fui.bytes 基线");
+        return;
+    };
+    let official = decode(&bytes).expect("decode Basic");
+    let layout = xmlpkg::Layout::from_package(&official);
+    let branches = vec!["release".to_string(), "dev".to_string()];
+    let opts = xmlpkg::Options {
+        project: std::path::Path::new(&project),
+        package: "Basic",
+        layout: Some(&layout),
+        atlas_page: None,
+        atlas_order: None,
+        atlas_png: None,
+        atlas_auto: false,
+        generate_raw: true,
+        constructs: None,
+        exclude: &Default::default(),
+        branches: Some(&branches),
+    };
+    let built = xmlpkg::build(&opts).expect("build with branches");
+    assert_eq!(built.branches.len(), 2);
+    let out = encode_preserving(&built).expect("encode branches");
+    let back = decode(&out).expect("decode branches");
+    assert_eq!(
+        back.branches,
+        vec![Some("release".into()), Some("dev".into())]
+    );
+}
+
+/// block3（像素命中）没有官方样本；至少保证自定义块能原样往返。
+#[test]
+fn hit_test_block_roundtrips() {
+    let Some(bytes) = find(BASELINE_DIRS, "Basic_fui.bytes") else {
+        eprintln!("SKIP: 找不到 Basic_fui.bytes 基线");
+        return;
+    };
+    let mut pkg = decode(&bytes).expect("decode Basic");
+    pkg.hit_test_raw = Some(vec![1, 2, 3, 4, 5]);
+    let out = encode_preserving(&pkg).expect("encode hit test");
+    let back = decode(&out).expect("decode hit test");
+    assert_eq!(back.hit_test_raw, Some(vec![1, 2, 3, 4, 5]));
+}
+
 /// sound/misc/font/spine/dragonbones 当前只做到格式布局；用类型改写验证编解码闭环。
 #[test]
 fn exotic_item_types_roundtrip() {
@@ -151,6 +202,7 @@ fn from_xml_basic_reproduces_official_bytes() {
         generate_raw: false,
         constructs: Some(&constructs),
         exclude: &Default::default(),
+        branches: None,
     };
     let built = xmlpkg::build(&opts).expect("从 XML 构建 Basic");
     let field = xmlpkg::compare(&built, &official);
@@ -215,6 +267,7 @@ fn from_xml_basic_generated_atlas_matches_official() {
         generate_raw: false,
         constructs: Some(&constructs),
         exclude: &Default::default(),
+        branches: None,
     };
     let built = xmlpkg::build(&opts).expect("从 XML 构建 Basic（自动图集）");
     assert!(std::path::Path::new("C:/Temp/basic-auto-atlas.png").is_file());
@@ -258,6 +311,7 @@ fn from_xml_basic_from_scratch_matches_official() {
         generate_raw: true,
         constructs: None,
         exclude: &Default::default(),
+        branches: None,
     };
     let built = xmlpkg::build(&opts).expect("从 XML 从零构建 Basic");
     let field = xmlpkg::compare(&built, &official);
@@ -302,6 +356,7 @@ fn from_xml_builder_from_scratch_matches_official() {
         generate_raw: true,
         constructs: None,
         exclude: &Default::default(),
+        branches: None,
     };
     let built = xmlpkg::build(&opts).expect("Builder 从零布局/rawData");
     let field = xmlpkg::compare(&built, &official);

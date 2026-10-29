@@ -3,10 +3,10 @@
 > 目标：把 FairyGUI 工程（`assets/<Pkg>/package.xml` + 组件 XML）序列化成官方发布的
 > `Basic_fui.bytes` / `Builder_fui.bytes`，做 **byte 级**对照。
 >
-> 结论（2026-10）：**容器层已 100% 攻破**。两个真实包都能从 XML 重新构建出
-> **逐字节一致**的文件（52516 B / 337755 B），块偏移、`nextRel`、计数全部由代码重算。
-> 仍缺两块：**组件等资源的构造序列化（rawData）** 与 **图集装箱 + PNG 编码**；
-> 对照实验里这两块借用了官方产物，借用的边界在 §5 写清楚。
+> 结论（2026-10-30）：**容器 + rawData + 图集布局/PNG 都能从 XML 从零生成**。两个真实包
+> 都能重新构建出**逐字节一致**的文件（52516 B / 337755 B），块偏移、`nextRel`、计数全部由代码重算。
+> 剩余是 branch 的 XML 来源、block3、未覆盖类型的官方字节样本、id 重映射；
+> 详见 §7 与 [STATUS.md](STATUS.md)。
 
 ## 复现命令
 
@@ -622,9 +622,11 @@ Basic/Builder 的 atlas0 与官方逐像素 0 差异。
 * **压缩分支**：已改为官方同款 **raw deflate**（`flate2::DeflateEncoder/DeflateDecoder`），
   并有 `compressed_package_roundtrips_with_raw_deflate` 往返测试；但仓库里没有官方
   `compressed=1` 样本，尚未做字节级对照。
-* **分支（branch）**：Basic 的 `branchCnt=0`、Builder=2 都能往返；但"从 XML 推导
-  分支列表"还没做（`xmlpkg` 目前写空），开分支发布需补。
-* **像素命中块（block3）**：Basic/Builder 都没有，二进制布局按官方实现写了但无样本。
+* **分支（branch）**：XML 里没有分支定义；现在可通过 `publish-encode --branches a,b`
+  （或 MCP `fgui_publish.branches`）在 from-scratch 时显式写入，并有往返测试。
+  “从 XML 自动推导分支列表”仍未做。
+* **像素命中块（block3）**：Basic/Builder 都没有官方样本；自定义块已做往返测试
+  （`hit_test_block_roundtrips`），官方字节对照仍缺。
 * **id 重映射**：官方 `getPublishedItemId` 支持发布时改 id；本实现假定 id 不变。
 * **未使用的旧 API**：`lib.rs::parse` 只投影对照字段，`crates/fgui-publish/src/bin/publish_check.rs`
   仍依赖它；扩展格式时注意保持兼容。

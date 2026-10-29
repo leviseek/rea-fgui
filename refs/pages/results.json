@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-10-29T19:07:47.654Z",
+  "generatedAt": "2026-10-29T19:21:38.812Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
@@ -94,9 +94,9 @@
   ],
   "fingerprint": {
     "git": {
-      "rev": "192d0a0a436bde51f96d546ca1b23e3bb1d82d5c",
-      "dirty": true,
-      "subject": "fix(model): 写锁心跳续租并只删自己的锁"
+      "rev": "ebb7f4f60d22cbad07bc8daed17cafc1916d8a79",
+      "dirty": false,
+      "subject": "test(http): 覆盖 token header/bearer/query 解析"
     },
     "dist": {
       "hash": "c66f5076317b560c",
@@ -105,9 +105,9 @@
       "builtAt": "2026-10-29T19:04:26.022Z"
     },
     "backend": {
-      "hash": "15b88aad81fb50bf",
+      "hash": "d16bf4ea74eb3e54",
       "files": 11,
-      "bytes": 191415,
+      "bytes": 192337,
       "scope": "fgui-xml+fgui-model+fgui-http+Cargo.toml+Cargo.lock"
     },
     "http": {

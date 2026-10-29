@@ -14,7 +14,7 @@
 | --- | --- | --- |
 | `cargo fmt --all -- --check` | 通过 | CI + 本机 |
 | `cargo clippy --workspace --all-targets -- -D warnings` | 通过 | CI + 本机 |
-| `cargo test --release` | **100 passed / 0 failed** | 本机 |
+| `cargo test --release` | **102 passed / 0 failed** | 本机 |
 | `pnpm -C apps/viewer typecheck` | 通过（vue-tsc） | CI + 本机 |
 | `node scripts/gate.mjs --full` | **PASS**：9 套 / 1151 行；291 复算逐张一致；Basic 52516 B、Builder 337755 B 发布字节一致 | 本机 |
 | 像素 | 291/291 @0.5% 与 @1.0%；251 逐像素一致；最差 GroupPathBar 13 px / 0.490% | `refs/sweep291` |

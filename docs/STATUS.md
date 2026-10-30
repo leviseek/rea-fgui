@@ -27,7 +27,7 @@
 | 官方重发布 | 改 XML 后官方 `PublishHandler` vs 我方 `--rotated-wh` 从零发布：同 52,527 B，**100.0000% 一致** | `scripts/official_republish_smoke.py` |
 | exotic 发布 | 合成包官方对照：Probe sound/misc 214 B、Probe2 spine+dragonbones+font 351 B、Probe3 font 238 B、Probe5 font 多页/非 BMP 272 B，全部 **100.0000%** | `C:/Temp/rea-exotic2` + `font::tests` / `spine_dragonbones_and_font_descriptor_fields` |
 | 像素命中 block3 | Probe11 双掩码 762 B、Probe16 带偏移 435 B 整包 **100.0000%**；Probe18 SVG 掩码的 block3 29 B 逐字节一致（整包 435 vs 451 B，差异在 atlas SVG trim 元数据，不在 block3）；Probe12/13/15 定采样/位序/alpha 阈值 | `hittest::tests` + `C:/Temp/rea-exotic2` |
-| Pixi 实验后端 | 图片/loader/字模文字/9grid/polygon/list 可渲染（列表内容裁剪走 Pixi mask，空列表与滚动条 chrome 同步录制）；WindowFrame、TextButton vs Canvas2D **0 差异**；StartScene/MainView 设计/运行时 0.004%、默认棋盘背景 0 差异；**291/291 样本全部走 Pixi 且逐像素一致（0 差异）**，30/61/93 子集亦全 0；SVG/缩放位图/SVG 九宫格/硬边与圆角 rect/椭圆/多边形/loader 图标/文字框裁剪均与 Canvas2D 一致 | `node scripts/pixi_smoke.mjs`（需起 viewer） |
+| Pixi 实验后端 | 图片/loader/字模文字/9grid/polygon/list 可渲染（列表内容裁剪走 Pixi mask，空列表与滚动条 chrome 同步录制）；WindowFrame、TextButton vs Canvas2D **0 差异**；StartScene/MainView 设计/运行时 0.004%、默认棋盘背景 0 差异；**291/291 样本全部走 Pixi 且逐像素一致（0 差异）**，30/61/93 子集亦全 0；SVG/缩放位图/SVG 九宫格/硬边与圆角 rect/椭圆/多边形/loader 图标/文字框裁剪均与 Canvas2D 一致 | `node scripts/pixi_smoke.mjs`；`node scripts/pixi_coverage.mjs --keys scripts/sets/291.txt`（均需起 viewer） |
 | 运行时 oracle（Pixi） | 6/6 @1.0% 与 @0.5%；Button/ComboBox/WindowFrame/ProgressBar 0%，MainView 0.009%、StartScene 0.004% | `python scripts/runtime_oracle.py --skip-editor --renderer pixi` |
 | 五界面验收 | 5/5 PASS：9grid resize/文案/撤销、拖动+新增实例、resize+标题、进子组件改文案、克隆/删除；validation 0/190，10.2 s；官方编辑器重开 code=0、5/5，改后像素 5/5 ≤0.5%（3 个 0，MainView 0.057%、StartScene 0.059%） | `node scripts/p2_5ui_accept.mjs --project C:/Temp/rea-p2-5ui2 --base http://127.0.0.1:7880`；`pick_components --project C:/Temp/rea-p2-5ui2 --capture-official/--capture-ours --diff`（证据在 `C:/Temp/rea-accept5-verify`） |
 | 查看器交互 | p2 multi/resize/snap/struct/add/enter 冒烟全 PASS；enter 冒烟的 busy 竞态与 Esc「先清选中再返回」已按现行语义修正 | `scripts/p2_*_smoke.mjs` |
@@ -93,6 +93,7 @@ warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算�
   MainView 51/50 op）。默认视图（`?flat` 外）的 8px 棋盘背景也由 Pixi 重画，冒烟 **0 差异**；
   `?bg=` 底色同样 **0 差异**。291 组件样本覆盖 **291/291**，**全部逐像素一致（0 差异）**；
   30/61/93 子集同样全 0，291 里已没有 Canvas2D 回退。空组件会生成空 plan，按背景/透明正确落屏。
+  批量复算：`node scripts/pixi_coverage.mjs --keys scripts/sets/291.txt --base <viewer>`。
   带 `fileName` 的 SVG、缩放位图与 loader 图标录制 Canvas2D 实际使用的栅格/调色画布，
   硬边 rect 用 1x1 tint 逐条复刻，圆角 rect/椭圆复用 Canvas2D 硬光栅，多边形复用 Canvas2D
   AA 光栅；文字按文本框裁剪，组件根 `overflow="scroll"` 也录 Pixi mask；冒烟中

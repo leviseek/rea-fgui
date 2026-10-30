@@ -20,6 +20,7 @@
 //! * 未被任何组件引用、也没标 `exported`、又不是某个已发布图片高清变体的图片
 //!   不进入发布（Basic 的 `a9.png` / `cursor_default.png` 就是这样被剔除的）。
 
+use crate::branch::{BranchContext, BranchItem, BranchMode};
 use crate::decode::{Dependency, Item, Package, Scale, Sprite};
 use crate::{type_name, Error};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -166,6 +167,114 @@ fn walk_xml(dir: &Path) -> Result<Vec<String>, Error> {
         }
     }
     Ok(out)
+}
+
+/// 用分支资源的内容/尺寸覆盖一个已建好的资源项（id/name/path/exported 保持主干）。
+fn apply_branch_content(it: &mut Item, b: &BranchItem) -> Result<(), Error> {
+    let file = &b.file;
+    if !file.is_file() {
+        return Err(Error::Io(format!("分支资源文件不存在：{}", file.display())));
+    }
+    match it.type_id {
+        0 => {
+            let (w, h) = image_size(file, &b.name, b.width, b.height)?;
+            it.width = w;
+            it.height = h;
+            it.scale = match b.scale.as_deref() {
+                // 分支 XML 的 gridTile 未解析，tile 置 0（普通九宫格默认值）。
+                Some("9grid") => Scale::Grid {
+                    rect: b.scale9.unwrap_or([0; 4]),
+                    tile: 0,
+                },
+                Some("tile") => Scale::Tile,
+                _ => Scale::None,
+            };
+            it.smoothing = true;
+        }
+        1 => {
+            let (w, h) = movieclip_size(file)?;
+            it.width = w;
+            it.height = h;
+            it.smoothing = true;
+        }
+        3 => {
+            let (w, h, ext) = component_meta(file)?;
+            it.width = w;
+            it.height = h;
+            it.extension = ext;
+        }
+        5 => {
+            it.raw_data = crate::font::encode_file(file)?;
+            it.width = b.width.unwrap_or(0);
+            it.height = b.height.unwrap_or(0);
+        }
+        _ => {
+            it.width = b.width.unwrap_or(0);
+            it.height = b.height.unwrap_or(0);
+        }
+    }
+    Ok(())
+}
+
+/// 独立分支资源项（separate 模式）。`branch_field` 决定是否写 `branch`。
+fn branch_item(b: &BranchItem, branch_field: bool) -> Result<Item, Error> {
+    let tid = type_id_of(&b.kind)
+        .ok_or_else(|| Error::Unsupported(format!("分支资源类型 {}", b.kind)))?;
+    let mut it = Item::new(tid);
+    it.id = Some(b.id.clone());
+    it.name = Some(stem(&b.name).to_string());
+    it.path = Some(b.path.clone());
+    it.exported = b.exported;
+    if matches!(tid, 2 | 7) {
+        let ext = ext_of(&b.name);
+        it.file = Some(if ext.is_empty() {
+            b.id.clone()
+        } else {
+            format!("{}.{}", b.id, ext)
+        });
+    } else if matches!(tid, 9 | 10) {
+        it.file = Some(b.name.clone());
+    }
+    if branch_field {
+        it.branch = Some(b.branch.clone());
+    }
+    apply_branch_content(&mut it, b)?;
+    Ok(it)
+}
+
+/// 单段 XML 文本里的本包资源引用（`ui://<pkg><id>` 的 id，以及 `src`/`fileName`
+/// 的值与文件名）。只用于分支发布集合判断，不追求与主扫描完全同构。
+fn collect_ref_ids(text: &str, pkg_id: &str, out: &mut HashSet<String>) {
+    let mut rest = text;
+    while let Some(i) = rest.find("ui://") {
+        let after = &rest[i + 5..];
+        if after.len() >= 8 {
+            let (pid, tail) = after.split_at(8);
+            let id: String = tail
+                .chars()
+                .take_while(|c| c.is_ascii_alphanumeric())
+                .collect();
+            if pid == pkg_id && !id.is_empty() {
+                out.insert(id);
+            }
+        }
+        rest = after;
+    }
+    for cap in ["src=\"", "fileName=\""] {
+        let mut rest = text;
+        while let Some(i) = rest.find(cap) {
+            let after = &rest[i + cap.len()..];
+            if let Some(j) = after.find('"') {
+                let v = &after[..j];
+                out.insert(v.to_string());
+                if let Some(base) = v.rsplit('/').next() {
+                    out.insert(base.to_string());
+                    out.insert(stem(base).to_string());
+                }
+            }
+            rest = after;
+        }
+    }
 }
 
 /// 图片尺寸：PNG 读 IHDR；SVG/JPG 用 package.xml 记录的 width/height。
@@ -473,15 +582,58 @@ fn package_standalone(pkg_dir: &Path) -> Result<HashSet<String>, Error> {
     Ok(out)
 }
 
+/// separate 模式：分支图集 id/文件改成 `atlas{分支序号+1}{页:02}` / `atlas{页}_{分支}.png`。
+fn rename_branch_atlas(layout: &mut Layout, branch: &str, ordinal: usize) {
+    let mut id_map: HashMap<String, String> = HashMap::new();
+    for (page, atlas) in layout.atlases.iter_mut().enumerate() {
+        let new_id = format!("atlas{}{:02}", ordinal + 1, page);
+        if let Some(old) = atlas.id.clone() {
+            id_map.insert(old, new_id.clone());
+        }
+        atlas.id = Some(new_id);
+        atlas.file = Some(format!("atlas{}_{}.png", page, branch));
+    }
+    for sp in &mut layout.sprites {
+        if let Some(old) = sp.atlas_id.clone() {
+            if let Some(new) = id_map.get(&old) {
+                sp.atlas_id = Some(new.clone());
+            }
+        }
+    }
+}
+
+/// separate 模式：分支图集 PNG 与主干同目录，文件名取 `atlas{N}_{分支}.png`。
+fn write_branch_atlas_pngs(
+    sources: &[crate::atlas::AtlasSource],
+    layout: &Layout,
+    main_png: &Path,
+) -> Result<(), Error> {
+    let dir = main_png.parent().unwrap_or_else(|| Path::new("."));
+    let prefix = main_png
+        .file_name()
+        .and_then(|s| s.to_str())
+        .and_then(|s| s.strip_suffix("atlas0.png"))
+        .unwrap_or("");
+    crate::atlas::write_atlas_pngs_named(sources, &atlas_layout(layout), dir, prefix)
+}
+
+fn atlas_layout(layout: &Layout) -> crate::atlas::AtlasLayout {
+    crate::atlas::AtlasLayout {
+        atlases: layout.atlases.clone(),
+        sprites: layout.sprites.clone(),
+    }
+}
+
 /// 从 `items`（已按官方资源顺序排序）生成一页图集的布局。
+/// 返回布局与图集源（供调用方写出 PNG；`file_overrides` 让分支资源用分支实体文件）。
 fn generated_layout(
     pkg_dir: &Path,
     pkg: &fgui_model::Package,
     items: &[Item],
     page: Option<(i32, i32)>,
     order: Option<&[String]>,
-    png: Option<&Path>,
-) -> Result<Layout, Error> {
+    file_overrides: &HashMap<String, PathBuf>,
+) -> Result<(Layout, Vec<crate::atlas::AtlasSource>), Error> {
     let by_id: HashMap<&str, &fgui_model::ResourceInfo> = pkg
         .info
         .resources
@@ -495,12 +647,16 @@ fn generated_layout(
     let mut movie_order: HashMap<String, Vec<String>> = HashMap::new();
     for it in items.iter().filter(|it| it.type_id == 1) {
         let Some(id) = it.id.as_deref() else { continue };
-        let r = by_id
-            .get(id)
-            .ok_or_else(|| Error::Format(format!("找不到 movieclip 资源 {id}")))?;
-        let mut frames: Vec<(String, JtaTexture)> = jta_textures(&res_path(pkg_dir, r), id)?
-            .into_iter()
-            .collect();
+        let jta = match file_overrides.get(id) {
+            Some(p) => p.clone(),
+            None => {
+                let r = by_id
+                    .get(id)
+                    .ok_or_else(|| Error::Format(format!("找不到 movieclip 资源 {id}")))?;
+                res_path(pkg_dir, r)
+            }
+        };
+        let mut frames: Vec<(String, JtaTexture)> = jta_textures(&jta, id)?.into_iter().collect();
         frames.sort_by_key(|(sid, _)| {
             sid.rsplit('_')
                 .next()
@@ -562,10 +718,22 @@ fn generated_layout(
         if it.type_id != 0 {
             return Err(Error::Format(format!("图集顺序里的 {id} 不是 image")));
         }
-        let r = by_id
-            .get(id.as_str())
-            .ok_or_else(|| Error::Format(format!("找不到图片资源 {id}")))?;
-        let ext = r.name.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+        let (path, name) = match file_overrides.get(id) {
+            Some(p) => (
+                p.clone(),
+                p.file_name()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("")
+                    .to_string(),
+            ),
+            None => {
+                let r = by_id
+                    .get(id.as_str())
+                    .ok_or_else(|| Error::Format(format!("找不到图片资源 {id}")))?;
+                (res_path(pkg_dir, r), r.name.clone())
+            }
+        };
+        let ext = name.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
         let kind = match ext.as_str() {
             "png" => crate::atlas::SourceKind::Png,
             "svg" => crate::atlas::SourceKind::Svg,
@@ -574,7 +742,7 @@ fn generated_layout(
         let trim = !matches!(it.scale, Scale::Grid { .. }) && !matches!(it.scale, Scale::Tile);
         sources.push(crate::atlas::AtlasSource {
             id: id.clone(),
-            path: res_path(pkg_dir, r),
+            path,
             width: it.width,
             height: it.height,
             kind,
@@ -674,42 +842,52 @@ fn generated_layout(
             layout
         }
     };
-    if let Some(path) = png {
-        // `layout` 里 standalone 图集不参与主 pack；补上它们的源用于逐图集写 PNG。
-        let mut png_sources = sources.clone();
-        for (id, _, _) in &standalone_specs {
-            let it = items
-                .iter()
-                .find(|it| it.id.as_deref() == Some(id.as_str()))
-                .ok_or_else(|| Error::Format(format!("独立纹理集 {id} 不在发布集合")))?;
-            let r = by_id
-                .get(id.as_str())
-                .ok_or_else(|| Error::Format(format!("找不到图片资源 {id}")))?;
-            let ext = r.name.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
-            let kind = match ext.as_str() {
-                "png" => crate::atlas::SourceKind::Png,
-                "svg" => crate::atlas::SourceKind::Svg,
-                _ => crate::atlas::SourceKind::Other,
-            };
-            png_sources.push(crate::atlas::AtlasSource {
-                id: id.clone(),
-                path: res_path(pkg_dir, r),
-                width: it.width,
-                height: it.height,
-                kind,
-                trim: false,
-                trim_override: None,
-                duplicate_padding: false,
-                data: None,
-                publish_offset: false,
-            });
-        }
-        crate::atlas::write_atlas_pngs(&png_sources, &layout, path)?;
+    // `layout` 里 standalone 图集不参与主 pack；补上它们的源用于逐图集写 PNG。
+    let mut png_sources = sources.clone();
+    for (id, _, _) in &standalone_specs {
+        let it = items
+            .iter()
+            .find(|it| it.id.as_deref() == Some(id.as_str()))
+            .ok_or_else(|| Error::Format(format!("独立纹理集 {id} 不在发布集合")))?;
+        let r = by_id
+            .get(id.as_str())
+            .ok_or_else(|| Error::Format(format!("找不到图片资源 {id}")))?;
+        let (path, name) = match file_overrides.get(id) {
+            Some(p) => (
+                p.clone(),
+                p.file_name()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("")
+                    .to_string(),
+            ),
+            None => (res_path(pkg_dir, r), r.name.clone()),
+        };
+        let ext = name.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+        let kind = match ext.as_str() {
+            "png" => crate::atlas::SourceKind::Png,
+            "svg" => crate::atlas::SourceKind::Svg,
+            _ => crate::atlas::SourceKind::Other,
+        };
+        png_sources.push(crate::atlas::AtlasSource {
+            id: id.clone(),
+            path,
+            width: it.width,
+            height: it.height,
+            kind,
+            trim: false,
+            trim_override: None,
+            duplicate_padding: false,
+            data: None,
+            publish_offset: false,
+        });
     }
-    Ok(Layout {
-        atlases: layout.atlases,
-        sprites: layout.sprites,
-    })
+    Ok((
+        Layout {
+            atlases: layout.atlases,
+            sprites: layout.sprites,
+        },
+        png_sources,
+    ))
 }
 
 /// `.jta` → MovieClip rawData 数据（interval/repeat/帧，字符串 spriteId）。
@@ -855,6 +1033,7 @@ fn generate_raw_data(
     sprites: &[Sprite],
     deps: &[Dependency],
     branches: &[Option<String>],
+    file_overrides: &HashMap<String, PathBuf>,
 ) -> Result<(Vec<String>, Vec<u16>), Error> {
     let mut buf = crate::rawdata::WriteBuffer::new();
     buf.strict_order = true;
@@ -874,42 +1053,50 @@ fn generate_raw_data(
         let idx_name = buf.write_s_idx(Some(&name));
         let idx_path = buf.write_s_idx(Some(&path));
         let idx_file = buf.write_s_idx(it.file.as_deref());
-        let mut idx_high = Vec::new();
-        for h in &it.high_res {
-            idx_high.push(buf.write_s_idx(h.as_deref()));
-        }
-        let idx_branch = buf.write_s_idx(it.branch.as_deref());
-        let mut idx_branches = Vec::new();
-        for b in &it.branches {
-            idx_branches.push(buf.write_s_idx(b.as_deref()));
-        }
-        // 容器写入顺序：id/name/path/file → branch → branches → high_res。
-        s_indices.extend([idx_id, idx_name, idx_path, idx_file, idx_branch]);
-        s_indices.extend(idx_branches);
-        s_indices.extend(idx_high);
+        // 编码器实际写入顺序：id/name/path/file → rawData 内部字符串 → branch → branches → high_res。
+        // s_indices 必须同序，否则带分支字段时字符串下标会错位。
+        s_indices.extend([idx_id, idx_name, idx_path, idx_file]);
         match it.type_id {
             3 => {
-                let xml_path = pkg_dir
-                    .join(path.trim_start_matches('/'))
-                    .join(format!("{name}.xml"));
+                let xml_path = match file_overrides.get(&id) {
+                    Some(p) => p.clone(),
+                    None => pkg_dir
+                        .join(path.trim_start_matches('/'))
+                        .join(format!("{name}.xml")),
+                };
                 let xml = read_text(&xml_path)?;
                 let def = crate::xmlcomponent::parse_component(&xml, 7)
                     .map_err(|e| Error::Format(format!("{name}: {e}")))?;
                 it.raw_data = crate::rawdata::encode_component(&def, &mut buf);
             }
             1 => {
-                let r = pkg
-                    .info
-                    .resources
-                    .iter()
-                    .find(|r| r.id == id)
-                    .ok_or_else(|| Error::Format(format!("找不到 movieclip 资源 {id}")))?;
-                let jta = res_path(pkg_dir, r);
+                let jta =
+                    match file_overrides.get(&id) {
+                        Some(p) => p.clone(),
+                        None => {
+                            let r = pkg.info.resources.iter().find(|r| r.id == id).ok_or_else(
+                                || Error::Format(format!("找不到 movieclip 资源 {id}")),
+                            )?;
+                            res_path(pkg_dir, r)
+                        }
+                    };
                 let data = movieclip_data(&jta, &id)?;
                 it.raw_data = crate::rawdata::encode_movieclip_frames(&data, &mut buf);
             }
             _ => {}
         }
+        let idx_branch = buf.write_s_idx(it.branch.as_deref());
+        let mut idx_branches = Vec::new();
+        for b in &it.branches {
+            idx_branches.push(buf.write_s_idx(b.as_deref()));
+        }
+        let mut idx_high = Vec::new();
+        for h in &it.high_res {
+            idx_high.push(buf.write_s_idx(h.as_deref()));
+        }
+        s_indices.push(idx_branch);
+        s_indices.extend(idx_branches);
+        s_indices.extend(idx_high);
     }
     // 表顺序：resources（含 movieclip rawData 的 frame id）→ atlas items
     // （每个 atlas 的 id/file 连写）→ sprites（sprite_id / atlas_id）。
@@ -924,14 +1111,14 @@ fn generate_raw_data(
         let idx_name = buf.write_s_idx(it.name.as_deref());
         let idx_path = buf.write_s_idx(it.path.as_deref());
         let idx_file = buf.write_s_idx(it.file.as_deref());
-        let mut idx_high = Vec::new();
-        for h in &it.high_res {
-            idx_high.push(buf.write_s_idx(h.as_deref()));
-        }
         let idx_branch = buf.write_s_idx(it.branch.as_deref());
         let mut idx_branches = Vec::new();
         for b in &it.branches {
             idx_branches.push(buf.write_s_idx(b.as_deref()));
+        }
+        let mut idx_high = Vec::new();
+        for h in &it.high_res {
+            idx_high.push(buf.write_s_idx(h.as_deref()));
         }
         atlas_indices.extend([idx_id, idx_name, idx_path, idx_file, idx_branch]);
         atlas_indices.extend(idx_branches);
@@ -969,6 +1156,18 @@ fn generate_raw_data(
 }
 
 pub fn build(opts: &Options<'_>) -> Result<Package, Error> {
+    build_impl(opts, None)
+}
+
+/// 带分支上下文的构建入口（见 [`crate::branch::BranchMode`]）。
+pub fn build_branch(opts: &Options<'_>, ctx: &BranchContext<'_>) -> Result<Package, Error> {
+    build_impl(opts, Some(ctx))
+}
+
+fn build_impl(
+    opts: &Options<'_>,
+    branch_ctx: Option<&BranchContext<'_>>,
+) -> Result<Package, Error> {
     let proj = fgui_model::Project::open(opts.project)
         .map_err(|e| Error::Format(format!("打开工程 {} 失败：{e}", opts.project.display())))?;
 
@@ -994,8 +1193,49 @@ pub fn build(opts: &Options<'_>) -> Result<Package, Error> {
         .collect();
     let pkg = proj.packages.into_iter().nth(idx).expect("index checked");
 
+    // 分支上下文：merged 必须给活跃分支；两种模式都需要从 XML 生成。
+    let branch_ctx = match branch_ctx {
+        None => None,
+        Some(ctx) => {
+            if !opts.generate_raw {
+                return Err(Error::Unsupported(
+                    "branch 发布需要 from-scratch（借基线字符串表无法引入分支）".into(),
+                ));
+            }
+            if ctx.mode == BranchMode::Merged {
+                let active = ctx.active.ok_or_else(|| {
+                    Error::Format("merged 分支发布需要指定活跃分支（--branch）".into())
+                })?;
+                if !ctx.plan.branches.iter().any(|b| b == active) {
+                    return Err(Error::Format(format!(
+                        "工程里没有分支 {active}（已发现：{:?}）",
+                        ctx.plan.branches
+                    )));
+                }
+            }
+            Some(ctx)
+        }
+    };
+
     // 1. 扫描所有 XML：src / fileName / ui:// 引用，以及跨包依赖。
     let texts = walk_xml(&pkg_dir)?;
+    // 分支 XML 里的引用：merged 用来保证被分支覆盖/引用的主干资源进入发布集合，
+    // separate 用来决定分支资源是否被引用。
+    let mut branch_referenced: HashSet<String> = HashSet::new();
+    if let Some(ctx) = branch_ctx {
+        for branch in &ctx.plan.branches {
+            let dir = opts
+                .project
+                .join(format!("assets_{branch}"))
+                .join(&pkg_name);
+            if !dir.is_dir() {
+                continue;
+            }
+            for text in &walk_xml(&dir)? {
+                collect_ref_ids(text, &pkg_id, &mut branch_referenced);
+            }
+        }
+    }
     let mut referenced: HashSet<String> = HashSet::new();
     let mut dep_ids: Vec<String> = Vec::new();
     for text in &texts {
@@ -1095,9 +1335,56 @@ pub fn build(opts: &Options<'_>) -> Result<Package, Error> {
         }
     }
 
+    // 3.2 分支发布集合。merged：主干资源被分支覆盖或分支资源自身被引用/导出时纳入；
+    //     separate：分支资源按其 exported/引用独立判定。
+    let mut branch_publish: Vec<&BranchItem> = Vec::new();
+    let mut merged_overrides: HashMap<String, &BranchItem> = HashMap::new();
+    if let Some(ctx) = branch_ctx {
+        let is_ref = |b: &BranchItem| {
+            b.exported
+                || branch_referenced.contains(&b.id)
+                || branch_referenced.contains(&b.name)
+                || branch_referenced.contains(stem(&b.name))
+        };
+        match ctx.mode {
+            BranchMode::Merged => {
+                let active = ctx.active.expect("validated");
+                for b in ctx.plan.items.iter().filter(|b| b.branch == active) {
+                    let included = is_ref(b);
+                    if let Some(main) = &b.main_id {
+                        if keep.contains(main) || included {
+                            keep.insert(main.clone());
+                            merged_overrides.insert(main.clone(), b);
+                        }
+                    } else if included {
+                        branch_publish.push(b);
+                    }
+                }
+            }
+            BranchMode::Separate => {
+                for b in &ctx.plan.items {
+                    if is_ref(b) {
+                        branch_publish.push(b);
+                    }
+                }
+            }
+        }
+    }
+    let mut branch_by_main: HashMap<String, Vec<String>> = HashMap::new();
+    for b in &branch_publish {
+        if let Some(main) = &b.main_id {
+            branch_by_main
+                .entry(main.clone())
+                .or_default()
+                .push(b.id.clone());
+        }
+    }
+
     // 4. 资源项
     let grid_tiles = package_grid_tiles(&pkg_dir)?;
     let mut items: Vec<Item> = Vec::new();
+    // 分支实体文件覆盖：merged 用主干 id 指向分支文件；separate 用分支 id。
+    let mut file_overrides: HashMap<String, PathBuf> = HashMap::new();
     for r in &pkg.info.resources {
         if !keep.contains(&r.id) {
             continue;
@@ -1122,44 +1409,80 @@ pub fn build(opts: &Options<'_>) -> Result<Package, Error> {
         } else if matches!(tid, 9 | 10) {
             it.file = Some(r.name.clone());
         }
-        match tid {
-            0 => {
-                let (w, h) = image_size(&res_path(&pkg_dir, r), &r.name, r.width, r.height)?;
-                it.width = w;
-                it.height = h;
-                it.scale = match r.scale.as_deref() {
-                    Some("9grid") => Scale::Grid {
-                        rect: r.scale9.unwrap_or([0; 4]),
-                        tile: grid_tiles.get(&r.id).copied().unwrap_or(0),
-                    },
-                    Some("tile") => Scale::Tile,
-                    _ => Scale::None,
-                };
-                it.smoothing = true;
+        if let Some(b) = merged_overrides.get(&r.id) {
+            apply_branch_content(&mut it, b)?;
+            it.branches = vec![Some(b.id.clone())];
+            file_overrides.insert(r.id.clone(), b.file.clone());
+        } else {
+            match tid {
+                0 => {
+                    let (w, h) = image_size(&res_path(&pkg_dir, r), &r.name, r.width, r.height)?;
+                    it.width = w;
+                    it.height = h;
+                    it.scale = match r.scale.as_deref() {
+                        Some("9grid") => Scale::Grid {
+                            rect: r.scale9.unwrap_or([0; 4]),
+                            tile: grid_tiles.get(&r.id).copied().unwrap_or(0),
+                        },
+                        Some("tile") => Scale::Tile,
+                        _ => Scale::None,
+                    };
+                    it.smoothing = true;
+                }
+                1 => {
+                    let (w, h) = movieclip_size(&res_path(&pkg_dir, r))?;
+                    it.width = w;
+                    it.height = h;
+                    it.smoothing = true;
+                }
+                3 => {
+                    let (w, h, ext) = component_meta(&res_path(&pkg_dir, r))?;
+                    it.width = w;
+                    it.height = h;
+                    it.extension = ext;
+                }
+                5 => {
+                    // 位图字体：官方把 .fnt 解析后内嵌成 rawData，不写 file。
+                    it.raw_data = crate::font::encode_file(&res_path(&pkg_dir, r))?;
+                    it.width = r.width.unwrap_or(0);
+                    it.height = r.height.unwrap_or(0);
+                }
+                _ => {
+                    it.width = r.width.unwrap_or(0);
+                    it.height = r.height.unwrap_or(0);
+                }
             }
-            1 => {
-                let (w, h) = movieclip_size(&res_path(&pkg_dir, r))?;
-                it.width = w;
-                it.height = h;
-                it.smoothing = true;
-            }
-            3 => {
-                let (w, h, ext) = component_meta(&res_path(&pkg_dir, r))?;
-                it.width = w;
-                it.height = h;
-                it.extension = ext;
-            }
-            5 => {
-                // 位图字体：官方把 .fnt 解析后内嵌成 rawData，不写 file。
-                it.raw_data = crate::font::encode_file(&res_path(&pkg_dir, r))?;
-                it.width = r.width.unwrap_or(0);
-                it.height = r.height.unwrap_or(0);
-            }
-            _ => {
-                it.width = r.width.unwrap_or(0);
-                it.height = r.height.unwrap_or(0);
+            if let Some(branch_ids) = branch_by_main.get(&r.id) {
+                it.branches = branch_ids.iter().cloned().map(Some).collect();
             }
         }
+        items.push(it);
+    }
+    // merged 中主干不存在的分支资源：按分支 id 独立输出。
+    for b in &branch_publish {
+        if b.main_id.is_some() {
+            continue;
+        }
+        let Some(tid) = type_id_of(&b.kind) else {
+            return Err(Error::Unsupported(format!("分支资源类型 {}", b.kind)));
+        };
+        let mut it = Item::new(tid);
+        it.id = Some(b.id.clone());
+        it.name = Some(stem(&b.name).to_string());
+        it.path = Some(b.path.clone());
+        it.exported = b.exported;
+        if matches!(tid, 2 | 7) {
+            let ext = ext_of(&b.name);
+            it.file = Some(if ext.is_empty() {
+                b.id.clone()
+            } else {
+                format!("{}.{}", b.id, ext)
+            });
+        } else if matches!(tid, 9 | 10) {
+            it.file = Some(b.name.clone());
+        }
+        apply_branch_content(&mut it, b)?;
+        file_overrides.insert(b.id.clone(), b.file.clone());
         items.push(it);
     }
 
@@ -1198,18 +1521,110 @@ pub fn build(opts: &Options<'_>) -> Result<Package, Error> {
         it.high_res = highs;
     }
 
+    // 6.1 separate：分支资源紧随对应主干项（无主干的追加在末尾），带 branch 字段。
+    if let Some(ctx) = branch_ctx.filter(|c| c.mode == BranchMode::Separate) {
+        let mut by_main: HashMap<String, Vec<Item>> = HashMap::new();
+        let mut orphan: Vec<Item> = Vec::new();
+        for b in &branch_publish {
+            let it = branch_item(b, true)?;
+            file_overrides.insert(b.id.clone(), b.file.clone());
+            match &b.main_id {
+                Some(main) => by_main.entry(main.clone()).or_default().push(it),
+                None => orphan.push(it),
+            }
+        }
+        let mut ordered: Vec<Item> = Vec::with_capacity(items.len() + branch_publish.len());
+        for it in items.drain(..) {
+            let id = it.id.clone().unwrap_or_default();
+            ordered.push(it);
+            if let Some(extra) = by_main.remove(&id) {
+                ordered.extend(extra);
+            }
+        }
+        for extra in by_main.into_values().flatten() {
+            ordered.push(extra);
+        }
+        ordered.extend(orphan);
+        items = ordered;
+        let _ = ctx;
+    }
+
     // 7. 图集项（追加在最后）
     let generated = if opts.layout.is_none()
         && (opts.atlas_auto || opts.atlas_page.is_some() || opts.atlas_order.is_some())
     {
-        Some(generated_layout(
-            &pkg_dir,
-            &pkg,
-            &items,
-            opts.atlas_page,
-            opts.atlas_order,
-            opts.atlas_png,
-        )?)
+        let separate = branch_ctx.map(|c| c.mode) == Some(BranchMode::Separate);
+        if separate {
+            let branch_ids: HashSet<String> = branch_publish.iter().map(|b| b.id.clone()).collect();
+            let branch_of: HashMap<String, String> = branch_publish
+                .iter()
+                .map(|b| (b.id.clone(), b.branch.clone()))
+                .collect();
+            let main_items: Vec<Item> = items
+                .iter()
+                .filter(|it| {
+                    !it.id
+                        .as_deref()
+                        .map(|id| branch_ids.contains(id))
+                        .unwrap_or(false)
+                })
+                .cloned()
+                .collect();
+            let (main_layout, main_sources) = generated_layout(
+                &pkg_dir,
+                &pkg,
+                &main_items,
+                opts.atlas_page,
+                opts.atlas_order,
+                &file_overrides,
+            )?;
+            if let Some(png) = opts.atlas_png {
+                crate::atlas::write_atlas_pngs(&main_sources, &atlas_layout(&main_layout), png)?;
+            }
+            let mut combined = Layout {
+                atlases: Vec::new(),
+                sprites: Vec::new(),
+            };
+            if let Some(ctx) = branch_ctx {
+                for (ordinal, branch) in ctx.plan.branches.iter().enumerate() {
+                    let group: Vec<Item> = items
+                        .iter()
+                        .filter(|it| {
+                            it.type_id == 0
+                                && branch_of.get(it.id.as_deref().unwrap_or("")) == Some(branch)
+                        })
+                        .cloned()
+                        .collect();
+                    if group.is_empty() {
+                        continue;
+                    }
+                    let (mut bl, bsources) =
+                        generated_layout(&pkg_dir, &pkg, &group, None, None, &file_overrides)?;
+                    rename_branch_atlas(&mut bl, branch, ordinal);
+                    if let Some(png) = opts.atlas_png {
+                        write_branch_atlas_pngs(&bsources, &bl, png)?;
+                    }
+                    combined.atlases.extend(bl.atlases);
+                    combined.sprites.extend(bl.sprites);
+                }
+            }
+            combined.atlases.extend(main_layout.atlases);
+            combined.sprites.extend(main_layout.sprites);
+            Some(combined)
+        } else {
+            let (layout, sources) = generated_layout(
+                &pkg_dir,
+                &pkg,
+                &items,
+                opts.atlas_page,
+                opts.atlas_order,
+                &file_overrides,
+            )?;
+            if let Some(png) = opts.atlas_png {
+                crate::atlas::write_atlas_pngs(&sources, &atlas_layout(&layout), png)?;
+            }
+            Some(layout)
+        }
     } else {
         None
     };
@@ -1225,10 +1640,16 @@ pub fn build(opts: &Options<'_>) -> Result<Package, Error> {
     // 8. 构造数据：优先从 XML 生成；否则借基线。
     //    块偏移/nextRel/计数一律由编码器重算。
     let sprites = layout.map(|l| l.sprites.clone()).unwrap_or_default();
-    let package_branches: Vec<Option<String>> = opts
-        .branches
-        .map(|b| b.iter().cloned().map(Some).collect())
-        .unwrap_or_default();
+    let package_branches: Vec<Option<String>> = if let Some(ctx) = branch_ctx {
+        match ctx.mode {
+            BranchMode::Separate => ctx.plan.branches.iter().cloned().map(Some).collect(),
+            BranchMode::Merged => Vec::new(),
+        }
+    } else {
+        opts.branches
+            .map(|b| b.iter().cloned().map(Some).collect())
+            .unwrap_or_default()
+    };
     if !opts.generate_raw && !package_branches.is_empty() {
         return Err(Error::Unsupported(
             "branches 需要 from-scratch（借用基线的字符串表无法引入新分支）".into(),
@@ -1242,6 +1663,7 @@ pub fn build(opts: &Options<'_>) -> Result<Package, Error> {
             &sprites,
             &deps,
             &package_branches,
+            &file_overrides,
         )?
     } else {
         let mut s_indices = Vec::new();

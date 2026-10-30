@@ -10,7 +10,8 @@
 //!   item.branches 记录分支 id，字符串保留分支 id，单 atlas；
 //! - separate（`branchProcessing=0`）：主干与分支 item 都输出，分支 item 带 branch=dev，
 //!   双 atlas（`atlas100/atlas0_dev.png` + `atlas0/atlas0.png`），无 block5。
-//!   这两种发布模式的接线是后续步骤；本模块不臆造其中的字节结构。
+//!   这两种发布模式由 [`crate::xmlpkg::build_branch`] 接线：merged 用主干 id + 分支内容，
+//!   separate 输出双 item/双 atlas；fixture 与官方产物逐字节一致。
 
 use crate::Error;
 use fgui_model::ResourceInfo;
@@ -40,6 +41,41 @@ pub struct BranchItem {
 pub struct BranchPlan {
     pub branches: Vec<String>,
     pub items: Vec<BranchItem>,
+}
+
+/// 官方 `branchProcessing` 的两种发布模式。
+///
+/// - `Merged`（`branchProcessing=1`）：只输出主干 id，内容取活跃分支；
+/// - `Separate`（`branchProcessing=0`）：主干与所有分支资源都输出。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BranchMode {
+    Merged,
+    Separate,
+}
+
+impl BranchMode {
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "merged" => Some(BranchMode::Merged),
+            "separate" => Some(BranchMode::Separate),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            BranchMode::Merged => "merged",
+            BranchMode::Separate => "separate",
+        }
+    }
+}
+
+/// 构建时携带的分支上下文（`xmlpkg::build_branch` 使用）。
+pub struct BranchContext<'a> {
+    pub mode: BranchMode,
+    pub plan: &'a BranchPlan,
+    /// merged 模式使用的活跃分支；separate 忽略
+    pub active: Option<&'a str>,
 }
 
 fn parse_i32(v: Option<&str>) -> Option<i32> {

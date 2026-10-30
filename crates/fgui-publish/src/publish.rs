@@ -18,6 +18,10 @@ pub struct Request<'a> {
     /// 自动生成图集时写出 atlas0.png 的路径（可选）
     pub atlas_png: Option<&'a Path>,
     pub branches: Option<&'a [String]>,
+    /// 分支发布模式；`None` = 普通（不含分支）发布
+    pub branch_mode: Option<crate::branch::BranchMode>,
+    /// merged 模式的活跃分支
+    pub branch: Option<&'a str>,
     /// 显式资源 id 映射（分支覆盖等）；键值均为 8 位字母数字
     pub id_map: Option<&'a HashMap<String, String>>,
     /// 当前编辑器把 rotated sprite 的 rect 写成 `(x,y,h,w)`
@@ -53,7 +57,18 @@ pub fn from_xml(req: &Request) -> Result<Outcome, Error> {
         exclude: &exclude,
         branches: req.branches,
     };
-    let mut built = xmlpkg::build(&opts)?;
+    let mut built = match req.branch_mode {
+        None => xmlpkg::build(&opts)?,
+        Some(mode) => {
+            let plan = crate::branch::discover(req.project, req.package)?;
+            let ctx = crate::branch::BranchContext {
+                mode,
+                plan: &plan,
+                active: req.branch,
+            };
+            xmlpkg::build_branch(&opts, &ctx)?
+        }
+    };
     if let Some(map) = req.id_map {
         crate::idmap::apply(&mut built, map)?;
     }

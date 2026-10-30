@@ -210,6 +210,10 @@ pub fn pack_page(
     }
     let pad = settings.padding.max(0);
     let border = pad / 2;
+    // 官方：只有存在 duplicatePadding 图片时才把输出矩形整体内缩 padding/2；
+    // 没有该标记的图集（如 Branch fixture）矩形从 (0,0) 起。
+    let dup_padding = inputs.iter().any(|i| i.duplicate_padding);
+    let offset = if dup_padding { border } else { 0 };
     let mut free = vec![Rect {
         x: 0,
         y: 0,
@@ -238,7 +242,7 @@ pub fn pack_page(
         };
         placements.push(Placement {
             id: input.id.clone(),
-            rect: [f.x + border, f.y + border, rw - pad, rh - pad],
+            rect: [f.x + offset, f.y + offset, rw - pad, rh - pad],
             rotated: rot,
             index,
         });
@@ -635,7 +639,7 @@ fn prepare_sources(sources: &[AtlasSource]) -> Result<(Vec<AtlasInput>, Vec<[i32
             width: trim.width,
             height: trim.height,
             rotation_forbidden: false,
-            duplicate_padding: true,
+            duplicate_padding: source.duplicate_padding,
         });
         offsets.push(trim.offset);
     }
@@ -968,6 +972,32 @@ pub fn write_atlas_pngs(
                 .unwrap_or("");
             dir.join(format!("{prefix}{file}"))
         };
+        let sprites: Vec<&Sprite> = layout
+            .sprites
+            .iter()
+            .filter(|s| s.atlas_id.as_deref() == atlas.id.as_deref())
+            .collect();
+        let canvas = paint_atlas(&map, atlas, &sprites)?;
+        write_png_canonical(&canvas, &path)?;
+    }
+    Ok(())
+}
+
+/// 逐图集写 PNG：路径 = `dir/prefix + atlas.file`（分支图集的 `atlas0_dev.png` 等）。
+pub fn write_atlas_pngs_named(
+    sources: &[AtlasSource],
+    layout: &AtlasLayout,
+    dir: &Path,
+    prefix: &str,
+) -> Result<()> {
+    let map: std::collections::HashMap<&str, &AtlasSource> =
+        sources.iter().map(|s| (s.id.as_str(), s)).collect();
+    for atlas in &layout.atlases {
+        let file = atlas
+            .file
+            .as_deref()
+            .ok_or_else(|| Error::Format("图集缺少 file".into()))?;
+        let path = dir.join(format!("{prefix}{file}"));
         let sprites: Vec<&Sprite> = layout
             .sprites
             .iter()

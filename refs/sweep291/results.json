@@ -1,14 +1,14 @@
 {
-  "generatedAt": "2026-10-30T17:05:50.859Z",
+  "generatedAt": "2026-10-30T17:30:07.644Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\291.txt",
   "fingerprint": {
     "git": {
-      "rev": "4f83be337a4e1ea39c144cb99403b7ff28fa0924",
+      "rev": "95724d8305e3124bf405d02a977661e6762ffeda",
       "dirty": true,
-      "subject": "docs: 校对 separate 分支双 atlas 实测结果"
+      "subject": "feat(viewer): 补齐过渡剩余动作类型"
     },
     "dist": {
       "hash": "9fcc0d24bc0f87e9",
@@ -17,14 +17,14 @@
       "scope": "viewer-src+public+lock"
     },
     "backend": {
-      "hash": "a4bcb15378d64dc5",
+      "hash": "33a6e126c0c9d503",
       "files": 11,
-      "bytes": 197524,
+      "bytes": 198070,
       "scope": "fgui-xml+fgui-model+fgui-http+Cargo.toml+Cargo.lock"
     },
     "http": {
-      "hash": "9be74a600111ee78",
-      "bytes": 7780864
+      "hash": "050959844b46686d",
+      "bytes": 7871488
     }
   },
   "guideOk": true,

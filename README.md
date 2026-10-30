@@ -207,7 +207,10 @@ node scripts/baseline.mjs --components "Basic/Button.xml,Basic/WindowFrame.xml" 
 - **PixiJS 实验后端**：`?renderer=pixi` 逐 draw op 渲染图片/loader/9grid/字模文字/
   rect/ellipse/polygon/list（含内容裁剪与滚动条 chrome），WindowFrame、TextButton 与
   Canvas2D 0 差异；`node scripts/pixi_coverage.mjs` 批量复算：291 样本覆盖 291/291 **全部 0 差异**（30/61/93 子集亦然；SVG/缩放位图/SVG 九宫格/硬边与圆角 rect/椭圆/多边形/loader 图标/文字框裁剪均一致；整页 MainView 设计/运行时 0.004%、默认棋盘背景 0 差异），默认仍是 Canvas2D。
-- **未完成**：branch 发布模式接线（merged/separate；自动发现已支持）；
+- **分支发布**：merged（469 B）/ separate（806 B）与官方 `PublishHandler` **逐字节一致**，
+  双 atlas PNG 0 像素差；`--branch-mode merged --branch dev` / `--branch-mode separate`，
+  HTTP/MCP 同名字段；`python scripts/branch_publish_smoke.py` 回归。
+- **未完成**：多分支 atlas 命名与无主干 merged 分支资源（仅单分支 fixture 验证）；
   Pixi 完整替换渲染层（文字回退/椭圆精度）；过渡的官方逐帧等价
   （剩余动作已识别，Shake 用衰减近似、Animation 待 movieclip 画布、子过渡 autoPlay 未做）；
   list 运行时可 `?listItems=` / `__reaSetListItems` 预览动态项；

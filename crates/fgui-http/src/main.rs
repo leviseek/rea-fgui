@@ -447,6 +447,12 @@ struct PublishBody {
     atlas_png: Option<String>,
     #[serde(default)]
     branches: Option<Vec<String>>,
+    /// merged / separate；合并/分离分支发布
+    #[serde(default)]
+    branch_mode: Option<String>,
+    /// merged 模式的活跃分支
+    #[serde(default)]
+    branch: Option<String>,
     /// 显式资源 id 重映射：{"old00001":"new00001"}
     #[serde(default)]
     id_map: Option<HashMap<String, String>>,
@@ -478,6 +484,13 @@ async fn publish(Json(body): Json<PublishBody>) -> Response {
         },
     };
     let from_scratch = body.from_scratch.unwrap_or(baseline.is_none());
+    let branch_mode = match body.branch_mode.as_deref() {
+        None => None,
+        Some(s) => match fgui_publish::branch::BranchMode::parse(s) {
+            Some(m) => Some(m),
+            None => return fail(format!("branch_mode 只支持 merged/separate：{s}")),
+        },
+    };
     let req = fgui_publish::publish::Request {
         project: &project,
         package: &body.package,
@@ -486,6 +499,8 @@ async fn publish(Json(body): Json<PublishBody>) -> Response {
         out: &out,
         atlas_png: atlas_png.as_deref(),
         branches: body.branches.as_deref(),
+        branch_mode,
+        branch: body.branch.as_deref(),
         id_map: body.id_map.as_ref(),
         rotated_wh: body.rotated_wh.unwrap_or(false),
     };

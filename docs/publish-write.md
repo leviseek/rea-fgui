@@ -5,7 +5,7 @@
 >
 > 结论（2026-10-30）：**容器 + rawData + 图集布局/PNG 都能从 XML 从零生成**。两个真实包
 > 都能重新构建出**逐字节一致**的文件（52516 B / 337755 B），块偏移、`nextRel`、计数全部由代码重算。
-> 剩余是 branch 发布模式接线、font 纹理页导出；
+> 剩余是 font 纹理页导出；branch 发布模式（merged/separate）已接线并与官方逐字节一致，
 > 详见 §7 与 [STATUS.md](STATUS.md)。
 
 ## 复现命令
@@ -656,7 +656,14 @@ Probe18（`rect + circle` 的 16×16 SVG）block3 29 B 与官方逐字节一致�
   - separate（=0）：806 B；主干与分支 item 都输出，分支 item `branch=dev`，双 atlas
     （`atlas100/atlas0_dev.png` + `atlas0/atlas0.png`），item block 的 ver2 分支表含 ["dev"]。
     实测两张 atlas 的 sprite 区域与主/分支源 PNG 逐像素一致，区域外 alpha 全 0。
-  发布接线（merged/separate 两种字节布局）尚未做；现有 `--branches` 只写 block5，不等同这两种模式。
+  发布接线已实现：`publish-encode from-xml --branch-mode merged --branch dev` / `--branch-mode separate`，
+  HTTP `branch_mode`/`branch`、MCP 同名字段。两种模式与官方产物 **逐字节一致**
+  （merged 469 B、separate 806 B），atlas PNG 逐像素 0 差异；`scripts/branch_publish_smoke.py`
+  与 `crates/fgui-publish/tests/branch_publish.rs` 用固化基准回归。
+  边界：separate 按 `seperatedAtlasForBranch=true` 生成双 atlas；多分支的 atlas 命名
+  （`atlas{分支序号+1}{页:02}` / `atlas{页}_{分支}.png`）只验证了单分支 fixture；
+  无主干的 merged 分支资源按自身 id 输出；分支 movieclip/font、`package_branch.xml` 的
+  gridTile/duplicatePadding 未与官方对照。现有 `--branches` 仍是显式 block5，不等同这两种模式。
 * **像素命中块（block3）**：已用合成包（Probe11/16 整包；Probe18 SVG 掩码的 block3）
   对齐官方字节，采样规则见 §6.3；Basic/Builder 本身没有命中组件。含 SVG 的整包
   仍可能因 atlas trim 元数据不同而字节不等，不影响 block3。

@@ -10,7 +10,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from mcp_smoke import Client  # noqa: E402
 
-EXE = Path(__file__).resolve().parents[1] / "target" / "release" / "fgui-mcp.exe"
+ROOT = Path(__file__).resolve().parents[1]
+EXE = ROOT / "target" / "release" / "fgui-mcp.exe"
 SOURCE = Path(r"C:\Temp\fgui-baseline2")
 PROJECT = Path(r"C:\Temp\rea-mcp-adv")
 OUT = Path(r"C:\Temp\rea-mcp-adv-out")
@@ -94,6 +95,27 @@ def main() -> int:
         )
         assert sha(out) == sha(official), "published bytes differ from official"
         print(f"[undo] set -> undo -> redo ok; [publish] {pub['bytes']} B byte-identical")
+
+        branch = ROOT / "crates" / "fgui-publish" / "tests" / "fixtures" / "branch"
+        for name, extra in (
+            ("merged", {"branch_mode": "merged", "branch": "dev"}),
+            ("separate", {"branch_mode": "separate"}),
+        ):
+            bout = OUT / f"Branch_{name}.bytes"
+            c.call(
+                "fgui_publish",
+                {
+                    "project": str(branch / "project"),
+                    "package": "Branch",
+                    "out": str(bout),
+                    "from_scratch": True,
+                    **extra,
+                },
+            )
+            assert bout.read_bytes() == (branch / "golden" / f"{name}.bytes").read_bytes(), (
+                f"branch {name} bytes differ from official"
+            )
+        print("[branch] merged 469 B / separate 806 B byte-identical")
         return 0
     finally:
         c.close()

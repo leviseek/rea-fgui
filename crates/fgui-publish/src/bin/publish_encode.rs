@@ -101,7 +101,7 @@ fn main() {
         );
         println!(
             "publish-encode branch-plan --project <dir> --package <name> [--out <json>]
-         publish-encode from-xml  --project <dir> --package <name> [--baseline <bytes>] [--layout <bytes>] [--atlas-page WxH] [--atlas-order <json>] [--atlas-png <path>] [--atlas-auto] [--from-scratch] [--fill-raw] [--fill-strings] [--branches a,b] [--id-map old=new,...] [--rotated-wh] [--exclude id1,id2] [--out <bytes>] [--detail]"
+         publish-encode from-xml  --project <dir> --package <name> [--baseline <bytes>] [--layout <bytes>] [--atlas-page WxH] [--atlas-order <json>] [--atlas-png <path>] [--atlas-auto] [--from-scratch] [--fill-raw] [--fill-strings] [--branches a,b] [--branch-mode merged|separate] [--branch <name>] [--id-map old=new,...] [--rotated-wh] [--exclude id1,id2] [--out <bytes>] [--detail]"
         );
         std::process::exit(0);
     }
@@ -315,7 +315,26 @@ fn main() {
                     Some(&branches)
                 },
             };
-            let mut built = xmlpkg::build(&opts).unwrap_or_else(|e| panic!("从 XML 构建失败：{e}"));
+            let branch_mode = f.val("branch-mode").map(|s| {
+                fgui_publish::branch::BranchMode::parse(s)
+                    .unwrap_or_else(|| panic!("--branch-mode 只支持 merged/separate：{s}"))
+            });
+            let branch = f.val("branch");
+            let mut built = match branch_mode {
+                None => xmlpkg::build(&opts),
+                Some(mode) => {
+                    let plan =
+                        fgui_publish::branch::discover(std::path::Path::new(project), package)
+                            .unwrap_or_else(|e| panic!("分支发现失败：{e}"));
+                    let ctx = fgui_publish::branch::BranchContext {
+                        mode,
+                        plan: &plan,
+                        active: branch,
+                    };
+                    xmlpkg::build_branch(&opts, &ctx)
+                }
+            }
+            .unwrap_or_else(|e| panic!("从 XML 构建失败：{e}"));
             if !id_map.is_empty() {
                 fgui_publish::idmap::apply(&mut built, &id_map)
                     .unwrap_or_else(|e| panic!("应用 id 映射失败：{e}"));

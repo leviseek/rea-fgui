@@ -241,6 +241,12 @@ pub struct PublishArg {
     /// 包级分支列表（XML 无分支定义时显式给出）
     #[serde(default)]
     pub branches: Option<Vec<String>>,
+    /// 分支发布模式：merged（主干 id + 分支内容）或 separate（主干+分支双 item）
+    #[serde(default)]
+    pub branch_mode: Option<String>,
+    /// merged 模式的活跃分支名（如 dev）
+    #[serde(default)]
+    pub branch: Option<String>,
     /// 显式资源 id 重映射：{"old00001":"new00001"}
     #[serde(default)]
     pub id_map: Option<std::collections::HashMap<String, String>>,
@@ -375,6 +381,12 @@ impl FguiServer {
         let project = PathBuf::from(&a.project);
         let out = PathBuf::from(&a.out);
         let atlas_png = a.atlas_png.as_ref().map(PathBuf::from);
+        let branch_mode = match a.branch_mode.as_deref() {
+            None => None,
+            Some(s) => Some(fgui_publish::branch::BranchMode::parse(s).ok_or_else(|| {
+                McpError::invalid_params(format!("branch_mode 只支持 merged/separate：{s}"), None)
+            })?),
+        };
         let req = fgui_publish::publish::Request {
             project: &project,
             package: &a.package,
@@ -383,6 +395,8 @@ impl FguiServer {
             out: &out,
             atlas_png: atlas_png.as_deref(),
             branches: a.branches.as_deref(),
+            branch_mode,
+            branch: a.branch.as_deref(),
             id_map: a.id_map.as_ref(),
             rotated_wh: a.rotated_wh.unwrap_or(false),
         };

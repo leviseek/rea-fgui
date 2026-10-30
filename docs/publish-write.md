@@ -653,7 +653,8 @@ Probe18（`rect + circle` 的 16×16 SVG）block3 29 B 与官方逐字节一致�
 * **像素命中块（block3）**：已用合成包（Probe11/16 整包；Probe18 SVG 掩码的 block3）
   对齐官方字节，采样规则见 §6.3；Basic/Builder 本身没有命中组件。含 SVG 的整包
   仍可能因 atlas trim 元数据不同而字节不等，不影响 block3。
-* **id 重映射**：编辑器 Assembly-CSharp 方法表里没有 `getPublishedItemId`（应为运行时 API），
-  未找到可复现语义；本实现假定 id 不变。
+* **id 重映射**：OpenFairyGUI 的 `getPublishedItemId(item)` 是 `effectiveResourceIds.get(id) ?? id`；
+  有效 id 由分支覆盖合并产生（分支资源沿用主分支资源 id）。工程 XML 里没有分支成员信息，
+  无法自动推导；当前也未提供显式 id-map 入口，本实现假定 id 不变。
 * **未使用的旧 API**：`lib.rs::parse` 只投影对照字段，`crates/fgui-publish/src/bin/publish_check.rs`
   仍依赖它；扩展格式时注意保持兼容。

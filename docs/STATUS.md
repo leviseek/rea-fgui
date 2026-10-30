@@ -108,8 +108,9 @@ warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算�
    `(x,y,w,h)`（`gate --full` 的 Basic/Builder 字节对照继续走默认）。
 2. **发布格式**：branch 已支持显式写入；分支成员关系存在编辑器资源库
    （IDA：`FProject.ScanBranches` / `FPackageItem.get_branch/isBranchRoot`），package.xml 无来源，
-   自动推导不可行。id 重映射未支持（编辑器 Assembly-CSharp 无 `getPublishedItemId`，属运行时 API，
-   未找到可复现语义）；font 的纹理页资源仍依赖工程内图片（rawData 已对齐）；block3 的 SVG 掩码按 package.xml 宽高光栅化（vips 优先、resvg 回退），Probe18 的 block3 29 B 与官方一致；含 SVG 的整包在 atlas trim 元数据上仍可能与官方不同（不影响 block3）。
+   自动推导不可行。id 重映射未支持（OpenFairyGUI 的 `getPublishedItemId` 语义为 `effectiveResourceIds.get(id) ?? id`，
+   有效 id 来自分支覆盖合并：分支资源沿用主分支资源 id；但工程 XML 无分支成员信息，无法自动推导，
+   也未提供显式 id-map）；font 的纹理页资源仍依赖工程内图片（rawData 已对齐）；block3 的 SVG 掩码按 package.xml 宽高光栅化（vips 优先、resvg 回退），Probe18 的 block3 29 B 与官方一致；含 SVG 的整包在 atlas trim 元数据上仍可能与官方不同（不影响 block3）。
 3. **动效/运行时**：过渡预览（含 Sound 与嵌套 Transition）、movieclip 逐帧播放已做；
    嵌套 Transition 覆盖属性动画与 Sound，支持递归（深度上限 8）；运行时 oracle 覆盖 6 个组件
    （Canvas2D 6/6 @0.5%；Pixi 6/6 @0.5%）。

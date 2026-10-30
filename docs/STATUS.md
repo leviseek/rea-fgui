@@ -29,6 +29,7 @@
 | 像素命中 block3 | Probe11 双掩码 762 B、Probe16 带偏移 435 B 整包 **100.0000%**；Probe18 SVG 掩码的 block3 29 B 逐字节一致（整包 435 vs 451 B，差异在 atlas SVG trim 元数据，不在 block3）；Probe12/13/15 定采样/位序/alpha 阈值 | `hittest::tests` + `C:/Temp/rea-exotic2` |
 | Pixi 实验后端 | 图片/loader/字模文字/9grid/polygon/list 可渲染（列表内容裁剪走 Pixi mask，空列表与滚动条 chrome 同步录制）；WindowFrame、TextButton vs Canvas2D **0 差异**；StartScene/MainView 设计/运行时 0.004%、默认棋盘背景 0 差异；**291/291 样本全部走 Pixi 且逐像素一致（0 差异）**，30/61/93 子集亦全 0；SVG/缩放位图/SVG 九宫格/硬边与圆角 rect/椭圆/多边形/loader 图标/文字框裁剪均与 Canvas2D 一致 | `node scripts/pixi_smoke.mjs`；`node scripts/pixi_coverage.mjs --keys scripts/sets/291.txt`（均需起 viewer） |
 | 运行时 oracle（Pixi） | 6/6 @1.0% 与 @0.5%；Button/ComboBox/WindowFrame/ProgressBar 0%，MainView 0.009%、StartScene 0.004% | `python scripts/runtime_oracle.py --skip-editor --renderer pixi` |
+| list 运行时预览 | `listItems=list:5` 渲染 5 项；`__reaSetListItems` 注入 3 项；未给参数/设计态为 0；Pixi/Canvas 0 差异 | `node scripts/list_runtime_smoke.mjs` |
 | 五界面验收 | 5/5 PASS：9grid resize/文案/撤销、拖动+新增实例、resize+标题、进子组件改文案、克隆/删除；validation 0/190，10.2 s；官方编辑器重开 code=0、5/5，改后像素 5/5 ≤0.5%（3 个 0，MainView 0.057%、StartScene 0.059%） | `node scripts/p2_5ui_accept.mjs --project C:/Temp/rea-p2-5ui2 --base http://127.0.0.1:7880`；`pick_components --project C:/Temp/rea-p2-5ui2 --capture-official/--capture-ours --diff`（证据在 `C:/Temp/rea-accept5-verify`） |
 | 查看器交互 | p2 multi/resize/snap/struct/add/enter 冒烟全 PASS；enter 冒烟的 busy 竞态与 Esc「先清选中再返回」已按现行语义修正 | `scripts/p2_*_smoke.mjs` |
 | 过渡 Sound | plays=1、volume=0.5、`/api/asset` URL、停止时 pause | `node scripts/transition_sound_smoke.mjs` |
@@ -86,8 +87,11 @@ warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算�
   记录（图片含 9grid/tile、loader 的图片、字模图集 drawImage、文字回退、rect/ellipse/polygon、
   list 内容与 chrome），带 Canvas 变换矩阵，所以嵌套组件与旋转也能画。list 按 XML `<item>`
   实例化 defaultItem，内容用 Pixi mask 复刻 Canvas2D 的 margin 裁剪；空列表、设计态占位字、
-  纵向/横向滚动条与 grip 走同一份录制（占位字仅设计态）。运行时由代码 AddItem 注入的项
-  静态抓图看不到，与 Canvas2D 同口径；动态数据绑定仍未做。
+  纵向/横向滚动条与 grip 走同一份录制（占位字仅设计态）。运行时可用
+  `?runtime=1&listItems=<name|id>:<count>` 用 defaultItem 复刻 N 项，或用
+  `window.__reaSetListItems(name, [{title,icon,url}])` 注入任意 item 属性（`__reaClearListItems` 清除）；
+  这是查看器的数据预览（模拟代码 AddItem），不执行游戏代码、不接真实数据源，设计态忽略。
+  `scripts/list_runtime_smoke.mjs` 验收 5 项预览、注入 3 项、设计态忽略、Pixi/Canvas 0 差异。
   验收 `node scripts/pixi_smoke.mjs`：图片、WindowFrame、TextButton 均与 Canvas2D **0 差异**，
   StartScene 的 list 与嵌套整页 Builder/MainView 设计/运行时均 **0.004%**（list 228/227 op，
   MainView 51/50 op）。默认视图（`?flat` 外）的 8px 棋盘背景也由 Pixi 重画，冒烟 **0 差异**；
@@ -118,7 +122,7 @@ warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算�
    嵌套 Transition 覆盖属性动画与 Sound，支持递归（深度上限 8）；运行时 oracle 覆盖 6 个组件
    （Canvas2D 6/6 @0.5%；Pixi 6/6 @0.5%）。
    PixiJS 后端已有实验切片（见 §2，291/291 覆盖、全部 0 差异），距替换渲染层仍缺：
-   list 的运行时动态数据绑定、运行时组件覆盖（当前 6 个）、设计态之外的交互语义。
+   list 的真实数据源接入（预览注入已做）、运行时组件覆盖（当前 6 个）、设计态之外的交互语义。
    设计视图 291 像素不等于运行时动画覆盖，预览也不等于官方运行时逐帧复刻。
 4. **查看器边界**（沿用 `docs/p2.md`）：单选/多选 resize（多选按并集比例缩放，限无旋转/无缩放的根元素；
    单选旋转后仍按 AABB 命中）、嵌套编辑用“进入子组件”。
@@ -151,5 +155,5 @@ python scripts/publish_after_edit_smoke.py
 
 1. 过渡的 Sound 与 Transition（播放子组件另一条过渡）已实现；嵌套覆盖属性动画与 Sound，支持递归（深度上限 8）。movieclip 已补时间轴/循环/倍速。
    PixiJS 已按 draw op 渲染（含嵌套、list 裁剪/chrome、SVG/硬边 rect/loader 图标），
-   291 样本已全部逐像素一致；下一步补 list 运行时动态数据与运行时覆盖；不要与设计视图门禁混用。
+   291 样本已全部逐像素一致；下一步补 list 真实数据源接入与运行时覆盖；不要与设计视图门禁混用。
 2. 远端 CI 首跑后把实际结果写回本表。

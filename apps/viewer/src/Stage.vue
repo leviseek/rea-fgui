@@ -118,6 +118,10 @@ const trace: unknown[] = []
 // 渲染时记录的场景快照（画布像素坐标，含缩放/嵌套位移/旋转后的 AABB）。
 // P2 的命中测试只吃这份数据，不再从 attrs 重新推一遍布局。
 let scene: SceneItem[] = []
+// 运行时 list 预览：?runtime=1&listItems=<name|id>:<count> 用 defaultItem 复刻 N 项，
+// 模拟代码 AddItem；不是游戏数据绑定，只影响查看器预览。
+let listRuntimeCounts = new Map<string, number>()
+const listRuntimeItems = new Map<string, Record<string, string>[]>()
 
 // 选中框 / 拖拽预览画在**独立 overlay canvas** 上：主 canvas 的像素（抓图基准）不受交互影响。
 type DragTarget = { id: string; x: number; y: number; w: number; h: number }
@@ -3642,7 +3646,26 @@ async function drawElement(
     case 'list': {
       // 列表项来自 XML 的 <item> 子节点 + defaultItem 组件。设计态/抓图按 XML
       // 里的 item 顺序实例化（运行时是代码 AddItem，静态抓图看不到那些项）。
-      const items = ((e as any).__items ?? []) as Elem[]
+      const listName = String(a.name ?? '')
+      const listId = String(a.id ?? '')
+      const itemKey = (n: string) => `${props.pkg}/${props.comp?.file ?? ''}:${n}`
+      const override = runtimeMode
+        ? listRuntimeItems.get(itemKey(listName)) ?? listRuntimeItems.get(itemKey(listId))
+        : undefined
+      const previewCount = runtimeMode
+        ? (listRuntimeCounts.get(listName) ?? listRuntimeCounts.get(listId))
+        : undefined
+      const items = override
+        ? (override.map((attrs) => ({ id: '', name: '', kind: 'item', depth: 2, attrs: { ...attrs } })) as Elem[])
+        : previewCount !== undefined
+          ? (Array.from({ length: previewCount }, () => ({
+              id: '',
+              name: '',
+              kind: 'item',
+              depth: 2,
+              attrs: {},
+            })) as Elem[])
+          : (((e as any).__items ?? []) as Elem[])
       const def = (a.defaultItem ?? '').trim()
       // FGUI 的 Margin.parse 顺序是 **上,下,左,右**（不是 CSS 的左/上/右/下）：
       // TimelineView 的 list margin="0,3,0,0" 官方顶边从 y=23 起（上=0），若按
@@ -4502,6 +4525,12 @@ async function renderOnce() {
   flatMode = flat
   designMode = flat
   runtimeMode = qs.get('runtime') === '1'
+  listRuntimeCounts = new Map()
+  for (const part of (qs.get('listItems') ?? '').split(',')) {
+    const [name, raw] = part.split(':')
+    const n = Number(raw)
+    if (name && Number.isFinite(n) && n >= 0) listRuntimeCounts.set(name.trim(), Math.floor(n))
+  }
   setAtlasRuntimeMode(runtimeMode)
   unsupportedCount = 0
   resetAtlasStats()
@@ -4600,6 +4629,17 @@ async function renderOnce() {
 
 let observer: ResizeObserver | null = null
 onMounted(() => {
+  // 运行时 list 数据预览（模拟代码 AddItem）：items 是 item 的属性数组，
+  // 如 [{title:'A', icon:'ui://...'}]；仅运行态生效，不是游戏数据绑定。
+  const listKey = (name: string) => `${props.pkg}/${props.comp?.file ?? ''}:${name}`
+  ;(window as any).__reaSetListItems = (name: string, items: Record<string, string>[]) => {
+    listRuntimeItems.set(listKey(name), items.map((x) => ({ ...x })))
+    render()
+  }
+  ;(window as any).__reaClearListItems = (name: string) => {
+    listRuntimeItems.delete(listKey(name))
+    render()
+  }
   observer = new ResizeObserver(() => render())
   if (wrap.value) observer.observe(wrap.value)
   render()

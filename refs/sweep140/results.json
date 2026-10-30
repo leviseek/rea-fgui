@@ -1,19 +1,19 @@
 {
-  "generatedAt": "2026-10-30T15:54:13.046Z",
+  "generatedAt": "2026-10-30T16:02:38.137Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\140.txt",
   "fingerprint": {
     "git": {
-      "rev": "b6f27a9ef3be4052d1b239bad1aa42ddb62a817c",
+      "rev": "7132f2061e0c9b32c452177e12cea4f6bb9b8c80",
       "dirty": true,
-      "subject": "feat(viewer): Pixi 30 样本逐像素一致"
+      "subject": "test(viewer): 提交 Pixi 批量像素覆盖脚本"
     },
     "dist": {
-      "hash": "6dc88637463e1c5c",
+      "hash": "4bd4d9ed6a02a1ab",
       "files": 45,
-      "bytes": 1216518,
+      "bytes": 1218481,
       "scope": "viewer-src+public+lock"
     },
     "backend": {

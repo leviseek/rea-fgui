@@ -26,7 +26,7 @@
 | HTTP 发布 | `POST /api/publish` 从 XML 发布 Basic：52,516 B 与官方逐字节一致；`out` 越出工程目录→400 且不落盘 | 本机 curl |
 | 官方重发布 | 改 XML 后官方 `PublishHandler` vs 我方 `--rotated-wh` 从零发布：同 52,527 B，**100.0000% 一致** | `scripts/official_republish_smoke.py` |
 | exotic 发布 | 合成包官方对照：Probe sound/misc 214 B、Probe2 spine+dragonbones+font 351 B、Probe3 font 238 B、Probe5 font 多页/非 BMP 272 B，全部 **100.0000%** | `C:/Temp/rea-exotic2` + `font::tests` / `spine_dragonbones_and_font_descriptor_fields` |
-| 像素命中 block3 | Probe11 双掩码 762 B、Probe16 带偏移 435 B，官方 vs 我方 **100.0000%**；Probe12/13/15 定采样/位序/alpha 阈值 | `hittest::tests` + `C:/Temp/rea-exotic2` |
+| 像素命中 block3 | Probe11 双掩码 762 B、Probe16 带偏移 435 B 整包 **100.0000%**；Probe18 SVG 掩码的 block3 29 B 逐字节一致（整包 435 vs 451 B，差异在 atlas SVG trim 元数据，不在 block3）；Probe12/13/15 定采样/位序/alpha 阈值 | `hittest::tests` + `C:/Temp/rea-exotic2` |
 | Pixi 实验后端 | 图片/loader/字模文字/9grid/polygon/list 可渲染（列表内容裁剪走 Pixi mask，空列表与滚动条 chrome 同步录制）；WindowFrame、TextButton vs Canvas2D **0 差异**；StartScene/MainView 设计/运行时 0.004%、默认棋盘背景 0 差异；30 样本覆盖 30/30 全部 ≤0.5%（26 个 0 差异，最差 CurveGraph 0.049%；SVG/缩放位图/硬边与圆角 rect/loader 图标逐像素一致） | `node scripts/pixi_smoke.mjs`（需起 viewer） |
 | 运行时 oracle（Pixi） | 6/6 @1.0% 与 @0.5%；Button/ComboBox/WindowFrame/ProgressBar 0%，MainView 0.013%、StartScene 0.004% | `python scripts/runtime_oracle.py --skip-editor --renderer pixi` |
 | 五界面验收 | 5/5 PASS：9grid resize/文案/撤销、拖动+新增实例、resize+标题、进子组件改文案、克隆/删除；validation 0/190，10.2 s；官方编辑器重开 code=0、5/5，改后像素 5/5 ≤0.5%（3 个 0，MainView 0.057%、StartScene 0.059%） | `node scripts/p2_5ui_accept.mjs --project C:/Temp/rea-p2-5ui2 --base http://127.0.0.1:7880`；`pick_components --project C:/Temp/rea-p2-5ui2 --capture-official/--capture-ours --diff`（证据在 `C:/Temp/rea-accept5-verify`） |
@@ -109,7 +109,7 @@ warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算�
 2. **发布格式**：branch 已支持显式写入；分支成员关系存在编辑器资源库
    （IDA：`FProject.ScanBranches` / `FPackageItem.get_branch/isBranchRoot`），package.xml 无来源，
    自动推导不可行。id 重映射未支持（编辑器 Assembly-CSharp 无 `getPublishedItemId`，属运行时 API，
-   未找到可复现语义）；font 的纹理页资源仍依赖工程内图片（rawData 已对齐）；block3 的 SVG 掩码不支持。
+   未找到可复现语义）；font 的纹理页资源仍依赖工程内图片（rawData 已对齐）；block3 的 SVG 掩码按 package.xml 宽高光栅化（vips 优先、resvg 回退），Probe18 的 block3 29 B 与官方一致；含 SVG 的整包在 atlas trim 元数据上仍可能与官方不同（不影响 block3）。
 3. **动效/运行时**：过渡预览（含 Sound 与嵌套 Transition）、movieclip 逐帧播放已做；
    嵌套 Transition 覆盖属性动画与 Sound，支持递归（深度上限 8）；运行时 oracle 覆盖 6 个组件
    （Canvas2D 6/6 @0.5%；Pixi 6/6 @0.5%）。

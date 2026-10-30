@@ -124,15 +124,21 @@ pub fn build_block(
             .and_then(|e| e.to_str())
             .unwrap_or("")
             .to_ascii_lowercase();
-        if ext == "svg" {
-            return Err(Error::Unsupported(format!(
-                "像素命中掩码暂不支持 SVG：{}",
-                path.display()
-            )));
-        }
-        let img = image::open(&path)
-            .map_err(|e| Error::Io(format!("读掩码图 {} 失败：{e}", path.display())))?
-            .to_rgba8();
+        let img = if ext == "svg" {
+            let w = mask.width.unwrap_or(0);
+            let h = mask.height.unwrap_or(0);
+            if w <= 0 || h <= 0 {
+                return Err(Error::Format(format!(
+                    "SVG 命中掩码 {} 缺少 package.xml 宽高",
+                    path.display()
+                )));
+            }
+            crate::atlas::render_svg_rgba(&path, w, h)?
+        } else {
+            image::open(&path)
+                .map_err(|e| Error::Io(format!("读掩码图 {} 失败：{e}", path.display())))?
+                .to_rgba8()
+        };
         let (w, h) = img.dimensions();
         let pw = w / 2;
         let ph = h / 2;
@@ -305,6 +311,53 @@ mod tests {
             .expect("hit test");
         let want = "0001000000170000000000000000000802000000080e07000000000000";
         assert_eq!(hex(&block), want);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// SVG 掩码：按 package.xml 宽高光栅化后采样，硬边矩形应与同形 PNG 位图一致。
+    #[test]
+    fn svg_mask_matches_equivalent_png() {
+        let root = std::env::temp_dir().join(format!("fgui-hit-svg-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        write_mask(&root, "mask.png", 16, 16, |x, y| {
+            if (2..8).contains(&x) && (2..8).contains(&y) {
+                255
+            } else {
+                0
+            }
+        });
+        std::fs::write(
+            root.join("mask.svg"),
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\">             <rect x=\"2\" y=\"2\" width=\"6\" height=\"6\" fill=\"#ffffff\"/></svg>
+",
+        )
+        .unwrap();
+        write_comp(&root, "Hit.xml", "msk00090", 16, 16);
+        let strings: Vec<String> = ["msk00090", "mask", "/", "hit00090", "Hit", "n0_mask"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        let build = |name: &str, w: Option<i32>| {
+            let mut svg = res("msk00090", name, "image");
+            svg.width = w;
+            svg.height = w;
+            let resources = vec![svg, res("hit00090", "Hit.xml", "component")];
+            let keep: HashSet<String> = resources.iter().map(|r| r.id.clone()).collect();
+            build_block(&root, &resources, &keep, &strings, "probe018")
+        };
+        let svg = build("mask.svg", Some(16))
+            .expect("build svg")
+            .expect("svg hit");
+        let png = build("mask.png", None)
+            .expect("build png")
+            .expect("png hit");
+        assert_eq!(hex(&svg), hex(&png));
+        assert_eq!(
+            hex(&svg),
+            "000100000017000000000000000000080200000008000e0e0e00000000"
+        );
+        assert!(build("mask.svg", None).is_err(), "SVG 缺少声明宽高应报错");
         let _ = std::fs::remove_dir_all(&root);
     }
 

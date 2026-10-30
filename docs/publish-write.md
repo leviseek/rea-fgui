@@ -622,6 +622,7 @@ Basic/Builder 里没有这些类型。2026-10-30 用合成包 + 官方 `PublishH
 | Probe5 | font（2 页 / chnl 0·7 / 非 BMP 码位 / 行序不排序） | 272 B，**100.0000%** |
 | Probe11 | 像素命中（两张 16×16 掩码） | 762 B，**100.0000%** |
 | Probe16 | 像素命中（掩码子图 xy=4,4） | 435 B，**100.0000%** |
+| Probe18 | 像素命中（SVG 掩码） | block3 29 B **100.0000%**；整包 435 vs 451 B，差异仅在 atlas SVG trim 元数据（block2） |
 
 实测规则：sound/misc 的 `file` 是 `{id}.{ext}`；spine/dragonbones 用源文件名；
 font 不写 `file`，把 `.fnt` 解析成**大端** rawData（格式与实测证据见
@@ -632,7 +633,10 @@ block3（像素命中）也已对齐：组件根 `hitTest="<子图片>"` 时，r
 `S 掩码资源 id + i32 x + i32 y`；block3 按掩码图生成——字符串表下标、8 字节头、
 `pixelWidth = 源宽/2`、`scale = 2`、位图；采样取源图 `(2x+1, 2y+1)`，`alpha > 10`
 命中，行内 LSB-first。证据与格式见 `crates/fgui-publish/src/hittest.rs`。
-边界：SVG 掩码暂不支持（明确 `Unsupported`）；一个掩码被多个组件引用只写一条。
+SVG 掩码：按 package.xml 声明的宽高光栅化后再采样（有 libvips 时优先，缺失时回退 resvg）。
+Probe18（`rect + circle` 的 16×16 SVG）block3 29 B 与官方逐字节一致。注意含 SVG 的整包
+仍可能因 atlas 的 SVG trim 元数据（block2 offset/rect）与官方不同；这不影响 block3。
+一个掩码被多个组件引用只写一条。
 
 ## 7. 剩余风险
 
@@ -646,8 +650,9 @@ block3（像素命中）也已对齐：组件根 `hitTest="<子图片>"` 时，r
 * **分支（branch）**：XML 里没有分支定义；现在可通过 `publish-encode --branches a,b`
   （或 MCP `fgui_publish.branches`）在 from-scratch 时显式写入，并有往返测试。
   “从 XML 自动推导分支列表”仍未做。
-* **像素命中块（block3）**：已用合成包（Probe11/16）对齐官方字节，采样规则见 §6.3；
-  Basic/Builder 本身没有命中组件，SVG 掩码不支持（明确报错）。
+* **像素命中块（block3）**：已用合成包（Probe11/16 整包；Probe18 SVG 掩码的 block3）
+  对齐官方字节，采样规则见 §6.3；Basic/Builder 本身没有命中组件。含 SVG 的整包
+  仍可能因 atlas trim 元数据不同而字节不等，不影响 block3。
 * **id 重映射**：编辑器 Assembly-CSharp 方法表里没有 `getPublishedItemId`（应为运行时 API），
   未找到可复现语义；本实现假定 id 不变。
 * **未使用的旧 API**：`lib.rs::parse` 只投影对照字段，`crates/fgui-publish/src/bin/publish_check.rs`

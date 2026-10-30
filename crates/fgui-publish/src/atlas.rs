@@ -780,7 +780,7 @@ fn render_svg_resvg(path: &Path, width: i32, height: i32) -> Result<RgbaImage> {
     Ok(out)
 }
 
-fn render_svg_rgba(path: &Path, width: i32, height: i32) -> Result<RgbaImage> {
+pub(crate) fn render_svg_rgba(path: &Path, width: i32, height: i32) -> Result<RgbaImage> {
     // 官方编辑器用 libvips；可用时优先，保证 SVG 抗锯齿逐像素一致。
     if let Ok(Some(img)) = crate::vips::render_svg(path, width, height) {
         return Ok(img);

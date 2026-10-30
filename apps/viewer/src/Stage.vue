@@ -3232,6 +3232,14 @@ async function drawElement(
         }
       }
       const items = await prepareChild(child, w, h, overrides, ext)
+      const nOv = nestedOverrideMap.get(String(a.id ?? a.name ?? ''))
+      if (nOv) {
+        for (const item of items) {
+          const k = String(item.el.attrs.id ?? item.el.attrs.name ?? '')
+          const diff = nOv[k]
+          if (diff) item.el = { ...item.el, attrs: { ...item.el.attrs, ...diff } }
+        }
+      }
       // 滚动容器：内容按实例矩形裁剪，画完再补右侧滚动条。
       const scrollRoot = rootBg?.overflow === 'scroll'
       if (scrollRoot) {
@@ -3866,11 +3874,16 @@ async function render() {
 // 过渡预览：只改目标元素的临时 attrs，停止/切换时恢复原值。
 // 设计视图默认不播放，抓图不会触发；这是预览，不是官方运行时动画的逐帧复刻。
 let transitionRaf = 0
+let transitionGen = 0
 let transitionOriginal: [Elem, Record<string, string>][] = []
 let transitionAutoKey = ''
 let transitionAudios: HTMLAudioElement[] = []
+// 嵌套过渡：外层 Transition 动作触发子组件自己的 transition 时，把子元素属性覆盖
+// 暂存在这里（按宿主实例 id 索引），渲染子组件时合并，不改共享的子组件定义。
+const nestedOverrideMap = new Map<string, Record<string, Record<string, string>>>()
 
 function stopTransition(redraw = true) {
+  transitionGen++
   if (transitionRaf) cancelAnimationFrame(transitionRaf)
   transitionRaf = 0
   for (const audio of transitionAudios) {
@@ -3879,7 +3892,11 @@ function stopTransition(redraw = true) {
     } catch {}
   }
   transitionAudios = []
-  if (canvas.value) delete canvas.value.dataset.transition
+  nestedOverrideMap.clear()
+  if (canvas.value) {
+    delete canvas.value.dataset.transition
+    delete canvas.value.dataset.transitionNested
+  }
   if (!transitionOriginal.length) return
   for (const [el, attrs] of transitionOriginal) el.attrs = { ...attrs }
   transitionOriginal = []
@@ -3905,6 +3922,58 @@ function scalarAt(value: string | undefined, old: string | undefined, fallback: 
   return Number.isFinite(o) ? o : fallback
 }
 
+async function childCompFor(el: Elem): Promise<Comp | null> {
+  const a = el.attrs
+  let pkgName = a.pkg ? await resolvePkg(a.pkg) : (props.pkg ?? '')
+  let fileName = String(a.fileName ?? '')
+  if (!fileName && a.src) {
+    await ensurePkgMap()
+    const ui = parseUiUrl(a.src)
+    if (ui) {
+      const p2 = await resolvePkg(ui.pkg)
+      const map = await ensureResMap(p2)
+      fileName = map.get(ui.id) ?? ''
+      if (fileName) pkgName = p2
+    }
+  }
+  if (!fileName) return null
+  return await loadComponent(pkgName, fileName.split('/').pop() ?? fileName)
+}
+
+function applyTransitionItem(
+  el: Elem,
+  a: Record<string, string>,
+  original: Record<string, string> | undefined,
+  p: number,
+) {
+  const type = (a.type ?? '').toLowerCase()
+  if (type === 'xy') {
+    const [x0, y0] = pairAt(a.startValue, original?.xy)
+    const [x1, y1] = pairAt(a.endValue, original?.xy)
+    el.attrs.xy = `${Math.round(x0 + (x1 - x0) * p)},${Math.round(y0 + (y1 - y0) * p)}`
+  } else if (type === 'rotation') {
+    const start = scalarAt(a.startValue, original?.rotation, 0)
+    const finish = scalarAt(a.endValue, original?.rotation, start)
+    el.attrs.rotation = String(start + (finish - start) * p)
+  } else if (type === 'alpha') {
+    const start = scalarAt(a.startValue, original?.alpha, 1)
+    const finish = scalarAt(a.endValue, original?.alpha, start)
+    el.attrs.alpha = String(start + (finish - start) * p)
+  } else if (type === 'scale') {
+    const [x0, y0] = pairAt(a.startValue, original?.scale ?? '1,1')
+    const [x1, y1] = pairAt(a.endValue, original?.scale ?? '1,1')
+    el.attrs.scale = `${x0 + (x1 - x0) * p},${y0 + (y1 - y0) * p}`
+  } else if (type === 'size') {
+    const [w0, h0] = pairAt(a.startValue, original?.size)
+    const [w1, h1] = pairAt(a.endValue, original?.size)
+    el.attrs.size = `${Math.round(w0 + (w1 - w0) * p)},${Math.round(h0 + (h1 - h0) * p)}`
+  } else if (type === 'visible') {
+    el.attrs.visible = a.value === 'true' ? 'true' : 'false'
+  } else if (type === 'color' && a.endValue) {
+    el.attrs.color = mixColor(a.startValue ?? original?.color, a.endValue, p) ?? a.endValue
+  }
+}
+
 async function playTransition(t: TransitionInfo, repeat = 0) {
   stopTransition(false)
   const comp = props.comp
@@ -3925,6 +3994,67 @@ async function playTransition(t: TransitionInfo, repeat = 0) {
   if (canvas.value) canvas.value.dataset.transition = `${t.name}:${targets.size}`
 
   transitionOriginal = [...targets.values()].map((el) => [el, { ...el.attrs }])
+  type NestedTimeline = {
+    rootKey: string
+    start: number
+    items: (TimedItem & { attrs: Record<string, string> })[]
+    targets: Map<string, Elem>
+    originals: Map<Elem, Record<string, string>>
+  }
+  let end = 1
+  let total = 1
+  const nestedTimelines: NestedTimeline[] = []
+  // 子组件定义要异步取；外层过渡先跑，子过渡加载完再按同一时钟并入，避免卡住起始帧。
+  const gen = ++transitionGen
+  void (async () => {
+    for (const item of t.items) {
+      if ((item.type ?? '').toLowerCase() !== 'transition') continue
+      const key = item.target
+      if (!key) continue
+      const root = targets.get(key)
+      if (!root) continue
+      const tname = String(item.value ?? item.transition ?? item.transitionName ?? '').trim()
+      if (!tname) continue
+      const child = await childCompFor(root)
+      if (gen !== transitionGen) return
+      const ct = child?.transitions?.find((x) => x.name === tname)
+      if (!child || !ct?.items?.length) continue
+      const nItems: (TimedItem & { attrs: Record<string, string> })[] = ct.items.map((it) => ({
+        attrs: it,
+        time: num(it.time, 0),
+        duration: num(it.duration, 0),
+        repeat: num(it.repeat, 0),
+        yoyo: it.yoyo === 'true',
+        ease: easeFn(it.ease),
+      }))
+      const nTargets = new Map<string, Elem>()
+      for (const it of nItems) {
+        const k = it.attrs.target
+        if (!k) continue
+        const el2 =
+          child.elements.find((e) => e.depth === 1 && (e.id === k || e.name === k)) ??
+          child.elements.find((e) => e.id === k || e.name === k)
+        if (el2) nTargets.set(k, el2)
+      }
+      if (!nTargets.size) continue
+      const nestedEnd = Math.max(...nItems.map((it) => it.time + itemSpan(it)), 1)
+      const need = num(item.time, 0) + nestedEnd
+      if (need > end) {
+        end = need
+        total = repeat < 0 ? Infinity : end * (repeat + 1)
+      }
+      nestedTimelines.push({
+        rootKey: String(root.attrs.id ?? root.attrs.name ?? ''),
+        start: num(item.time, 0),
+        items: nItems,
+        targets: nTargets,
+        originals: new Map([...nTargets.values()].map((e) => [e, { ...e.attrs }])),
+      })
+      if (canvas.value) {
+        canvas.value.dataset.transitionNested = String(nestedTimelines.length)
+      }
+    }
+  })()
   const items: (TimedItem & { attrs: Record<string, string> })[] = t.items.map((item) => ({
     attrs: item,
     time: num(item.time, 0),
@@ -3933,9 +4063,9 @@ async function playTransition(t: TransitionInfo, repeat = 0) {
     yoyo: item.yoyo === 'true',
     ease: easeFn(item.ease),
   }))
-  const end = Math.max(...items.map((item) => item.time + itemSpan(item)), 1)
+  end = Math.max(...items.map((item) => item.time + itemSpan(item)), 1)
   // 过渡级重复：0 = 一次，n = 再播 n 次，-1 = 一直播（autoPlayRepeat 同义）。
-  const total = repeat < 0 ? Infinity : end * (repeat + 1)
+  total = repeat < 0 ? Infinity : end * (repeat + 1)
   const started = performance.now()
   let playedCycle = -1
   const playedSounds = new Set<number>()
@@ -3970,33 +4100,31 @@ async function playTransition(t: TransitionInfo, repeat = 0) {
         if (!a.target || a.target !== key) continue
         const p = itemProgress(item, frame)
         if (p === null) continue
-        const type = (a.type ?? '').toLowerCase()
-        if (type === 'xy') {
-          const [x0, y0] = pairAt(a.startValue, original?.xy)
-          const [x1, y1] = pairAt(a.endValue, original?.xy)
-          el.attrs.xy = `${Math.round(x0 + (x1 - x0) * p)},${Math.round(y0 + (y1 - y0) * p)}`
-        } else if (type === 'rotation') {
-          const start = scalarAt(a.startValue, original?.rotation, 0)
-          const finish = scalarAt(a.endValue, original?.rotation, start)
-          el.attrs.rotation = String(start + (finish - start) * p)
-        } else if (type === 'alpha') {
-          const start = scalarAt(a.startValue, original?.alpha, 1)
-          const finish = scalarAt(a.endValue, original?.alpha, start)
-          el.attrs.alpha = String(start + (finish - start) * p)
-        } else if (type === 'scale') {
-          const [x0, y0] = pairAt(a.startValue, original?.scale ?? '1,1')
-          const [x1, y1] = pairAt(a.endValue, original?.scale ?? '1,1')
-          el.attrs.scale = `${x0 + (x1 - x0) * p},${y0 + (y1 - y0) * p}`
-        } else if (type === 'size') {
-          const [w0, h0] = pairAt(a.startValue, original?.size)
-          const [w1, h1] = pairAt(a.endValue, original?.size)
-          el.attrs.size = `${Math.round(w0 + (w1 - w0) * p)},${Math.round(h0 + (h1 - h0) * p)}`
-        } else if (type === 'visible') {
-          el.attrs.visible = a.value === 'true' ? 'true' : 'false'
-        } else if (type === 'color' && a.endValue) {
-          el.attrs.color = mixColor(a.startValue ?? original?.color, a.endValue, p) ?? a.endValue
-        }
+        applyTransitionItem(el, a, original, p)
       }
+    }
+    for (const n of nestedTimelines) nestedOverrideMap.delete(n.rootKey)
+    for (const n of nestedTimelines) {
+      const local = frame - n.start
+      if (local < 0) continue
+      const overrides: Record<string, Record<string, string>> = {}
+      for (const [key, cel] of n.targets) {
+        const orig = n.originals.get(cel)
+        if (!orig) continue
+        const copy: Elem = { ...cel, attrs: { ...cel.attrs } }
+        for (const it of n.items) {
+          if (it.attrs.target !== key) continue
+          const p = itemProgress(it, local)
+          if (p === null) continue
+          applyTransitionItem(copy, it.attrs, orig, p)
+        }
+        const diff: Record<string, string> = {}
+        for (const k of Object.keys(copy.attrs)) {
+          if (copy.attrs[k] !== orig[k]) diff[k] = copy.attrs[k]
+        }
+        if (Object.keys(diff).length) overrides[key] = diff
+      }
+      nestedOverrideMap.set(n.rootKey, overrides)
     }
     for (let i = 0; i < items.length; i++) {
       const a = items[i].attrs

@@ -31,6 +31,7 @@
 | 运行时 oracle（Pixi） | 6/6 @1.0%、5/6 @0.5%；Button/ComboBox/WindowFrame 0%，MainView 0.013%、StartScene 0.037%、ProgressBar 0.591% | `python scripts/runtime_oracle.py --skip-editor --renderer pixi` |
 | 查看器交互 | p2 multi/resize/snap/struct/add/enter 冒烟全 PASS；enter 冒烟的 busy 竞态与 Esc「先清选中再返回」已按现行语义修正 | `scripts/p2_*_smoke.mjs` |
 | 过渡 Sound | plays=1、volume=0.5、`/api/asset` URL、停止时 pause | `node scripts/transition_sound_smoke.mjs` |
+| 过渡嵌套 | Transition 动作播放子组件过渡：alpha 255→0→停止恢复 255；外层时长不足时自动延长 | `node scripts/transition_nested_smoke.mjs` |
 | CI | `.github/workflows/ci.yml` 已配置 fmt/clippy/test/gate --full/vue-tsc | 2026-10-30 干净工作树本地复跑全过（等同于 CI 步骤）；**远端尚未实际跑过** |
 
 `gate --full` 在无 `C:/Temp/fgui-baseline2` / `D:/git-clone/future_lab` 的机器上会明确
@@ -58,9 +59,12 @@ warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算�
   文本度量、图集、九宫格、布局/关系、命中、overlay 绘制、过渡数学与 Pixi 后端均已外置；
   `Stage.vue` 保留场景遍历与 pointer 状态机（3829 行，含后续过渡/时间轴/op 记录新增）。
 - **过渡预览**：模型 JSON 下发 `<transition>`；查看器“动效”面板可播放
-  XY/Rotation/Alpha/Scale/Size/Visible/Color 与 Sound（`sound`+`volume`，仅音效的过渡也能播），
+  XY/Rotation/Alpha/Scale/Size/Visible/Color、Sound（`sound`+`volume`，仅音效的过渡也能播）
+  与 Transition（播放目标子组件的另一条过渡；外层时长不足时按子过渡延长），
   支持 ease 名称（Penner 曲线，未知按 Linear）、单项 repeat/yoyo、颜色插值与 autoPlay/autoPlayRepeat；
-  停止后恢复原属性并 pause 音效。`scripts/transition_sound_smoke.mjs` 验收播放一次/音量/停止暂停。
+  停止后恢复原属性并 pause 音效。`scripts/transition_sound_smoke.mjs` 验收播放一次/音量/停止暂停；
+  `scripts/transition_nested_smoke.mjs` 验收子过渡 alpha 1→0→停止恢复。嵌套只覆盖属性动画，
+  子过渡内的 Sound/再次嵌套与 autoPlay 选项未做。
   纯数学部分在 `apps/viewer/src/render/transition.ts`，由 `scripts/transition_check.mjs` 离线验收
   （已进 `gate --full` 与 CI）。`?flat=1` 抓图不触发 autoPlay，291 门禁不受影响；
   这是设计态预览，不是官方运行时逐帧复刻（ease 参数为近似值）。
@@ -103,7 +107,9 @@ warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算�
    （IDA：`FProject.ScanBranches` / `FPackageItem.get_branch/isBranchRoot`），package.xml 无来源，
    自动推导不可行。id 重映射未支持（编辑器 Assembly-CSharp 无 `getPublishedItemId`，属运行时 API，
    未找到可复现语义）；font 的纹理页资源仍依赖工程内图片（rawData 已对齐）；block3 的 SVG 掩码不支持。
-3. **动效/运行时**：过渡预览与 movieclip 逐帧播放已做；运行时 oracle 覆盖 6 个组件（Canvas2D 与 Pixi 均 6/6 @1.0%）。
+3. **动效/运行时**：过渡预览（含 Sound 与嵌套 Transition）、movieclip 逐帧播放已做；
+   嵌套 Transition 只覆盖属性动画（子过渡 Sound/再次嵌套未做）；运行时 oracle 覆盖 6 个组件
+   （Canvas2D 与 Pixi 均 6/6 @1.0%）。
    PixiJS 后端已有实验切片（见 §2，30/30 覆盖、全部 ≤0.5%、23 个 0 差异），距替换渲染层仍缺：
    list 的运行时动态数据绑定、文字回退/椭圆/贴图缩放的边缘精度（已在 0.5% 内）、设计态之外的交互语义。
    设计视图 291 像素不等于运行时动画覆盖，预览也不等于官方运行时逐帧复刻。
@@ -136,7 +142,8 @@ python scripts/publish_after_edit_smoke.py
 
 ## 5. 仍建议优先处理
 
-1. 过渡的 Transition（播放另一条过渡）动作尚未实现；Sound 已实现。movieclip 已补时间轴/循环/倍速。
+1. 过渡的 Sound 与 Transition（播放子组件另一条过渡）已实现；嵌套只覆盖属性动画，
+   子过渡内 Sound/再次嵌套未做。movieclip 已补时间轴/循环/倍速。
    PixiJS 已按 draw op 渲染（含嵌套、list 裁剪/chrome、SVG/硬边 rect/loader 图标），
    30 样本全部 ≤0.5%；下一步补 list 运行时动态数据与文字/椭圆/缩放贴图精度；不要与设计视图门禁混用。
 2. 远端 CI 首跑后把实际结果写回本表。

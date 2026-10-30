@@ -1,19 +1,19 @@
 {
-  "generatedAt": "2026-10-29T23:57:28.621Z",
+  "generatedAt": "2026-10-30T00:08:19.748Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\200.txt",
   "fingerprint": {
     "git": {
-      "rev": "3ccd5ed51b959a4e4803330789cee08b5902cc52",
+      "rev": "219355875190eab129cf251d3eff0b4f009d77f2",
       "dirty": true,
-      "subject": "test(viewer): Pixi 冒烟覆盖显式 bg 底色"
+      "subject": "test(viewer): Pixi 运行时 oracle 6/6 @1.0%"
     },
     "dist": {
-      "hash": "ece6f1c9ce8a0aec",
+      "hash": "13a869b216c664e8",
       "files": 45,
-      "bytes": 1202426,
+      "bytes": 1207051,
       "scope": "viewer-src+public+lock"
     },
     "backend": {

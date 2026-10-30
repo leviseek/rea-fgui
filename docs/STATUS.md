@@ -32,6 +32,7 @@
 | 五界面验收 | 5/5 PASS：9grid resize/文案/撤销、拖动+新增实例、resize+标题、进子组件改文案、克隆/删除；validation 0/190，10.2 s | `node scripts/p2_5ui_accept.mjs --project C:/Temp/rea-p2-5ui2 --base http://127.0.0.1:7880` |
 | 查看器交互 | p2 multi/resize/snap/struct/add/enter 冒烟全 PASS；enter 冒烟的 busy 竞态与 Esc「先清选中再返回」已按现行语义修正 | `scripts/p2_*_smoke.mjs` |
 | 过渡 Sound | plays=1、volume=0.5、`/api/asset` URL、停止时 pause | `node scripts/transition_sound_smoke.mjs` |
+| movieclip 预览 | Builder/loading.jta 6 帧：播放前进、暂停停住、逐帧、2× 调速、关闭 | `node scripts/movieclip_smoke.mjs` |
 | 过渡嵌套 | Transition 动作播放子组件过渡：alpha 255→0→停止恢复 255；子过渡 Sound 0.3 只播一次；外层时长不足时自动延长 | `node scripts/transition_nested_smoke.mjs` |
 | CI | `.github/workflows/ci.yml` 已配置 fmt/clippy/test/gate --full/vue-tsc | 2026-10-30 干净工作树本地复跑全过（等同于 CI 步骤）；**远端尚未实际跑过** |
 

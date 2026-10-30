@@ -2602,10 +2602,26 @@ async function drawElement(
 
   ctx.save()
   ctx.globalAlpha = Math.max(0, Math.min(1, alpha * grayedAlpha))
+  // 官方旋转/缩放围绕 pivot（默认 0.5,0.5）；anchor=true 时 xy 已经是 pivot 位置。
+  const pivotRaw = String(a.pivot ?? '').trim()
+  const pivotParts = /^-?\d+(?:\.\d+)?,-?\d+(?:\.\d+)?$/.test(pivotRaw)
+    ? size(pivotRaw)
+    : [0.5, 0.5]
+  const originX = a.anchor === 'true' ? x : x + w * pivotParts[0]
+  const originY = a.anchor === 'true' ? y : y + h * pivotParts[1]
   if (rotation) {
-    ctx.translate(x + w / 2, y + h / 2)
+    ctx.translate(originX, originY)
     ctx.rotate((rotation * Math.PI) / 180)
-    ctx.translate(-(x + w / 2), -(y + h / 2))
+    ctx.translate(-originX, -originY)
+  }
+  const scaleRaw = String(a.scale ?? '').trim()
+  const scaleParts = /^-?\d+(?:\.\d+)?,-?\d+(?:\.\d+)?$/.test(scaleRaw)
+    ? size(scaleRaw)
+    : [1, 1]
+  if (scaleParts[0] !== 1 || scaleParts[1] !== 1) {
+    ctx.translate(originX, originY)
+    ctx.scale(scaleParts[0], scaleParts[1])
+    ctx.translate(-originX, -originY)
   }
   const pixiMatrix = pixiMode ? pixiMatrixOf(ctx) : null
   if (e.id || e.name) {
@@ -3431,7 +3447,27 @@ async function drawElement(
           }
         }
       }
-      const items = await prepareChild(child, w, h, overrides, ext)
+      // 过渡 Text/Icon 动作作用在组件实例上时，映射到子对象的 title/icon。
+      let selfExt: Elem | null | undefined = ext
+      if (a.icon) {
+        selfExt = mergeExt(selfExt, {
+          id: '',
+          name: '',
+          kind: 'Loader',
+          depth: 2,
+          attrs: { icon: a.icon, url: a.icon },
+        })
+      }
+      if (a.title !== undefined) {
+        selfExt = mergeExt(selfExt, {
+          id: '',
+          name: '',
+          kind: 'Label',
+          depth: 2,
+          attrs: { title: a.title },
+        })
+      }
+      const items = await prepareChild(child, w, h, overrides, selfExt ?? null)
       const nOv = nestedOverrideMap.get(path)
       if (nOv) {
         for (const item of items) {
@@ -3477,8 +3513,8 @@ async function drawElement(
         // 必须覆盖它，因此对 name=title/icon 的子对象优先传外层扩展。
         const cname = item.el.attrs.name
         let childExt: Elem | null = item.ext
-        if (ext && (cname === 'title' || cname === 'icon')) childExt = ext
-        else if (ext && titleItem && item.el === titleItem.el) childExt = ext
+        if (selfExt && (cname === 'title' || cname === 'icon')) childExt = selfExt
+        else if (selfExt && titleItem && item.el === titleItem.el) childExt = selfExt
         const childId = String(item.el.attrs.id ?? item.el.attrs.name ?? '')
         const childPath = childId ? (path ? `${path}/${childId}` : childId) : path
         await drawElement(ctx, item.el, seq, childPkg, [...stack, key], childExt, childPath)
@@ -4128,6 +4164,7 @@ function stopTransition(redraw = true) {
   if (canvas.value) {
     delete canvas.value.dataset.transition
     delete canvas.value.dataset.transitionNested
+    delete canvas.value.dataset.transitionActions
   }
   if (!transitionOriginal.length) return
   for (const [el, attrs] of transitionOriginal) el.attrs = { ...attrs }
@@ -4177,6 +4214,7 @@ function applyTransitionItem(
   a: Record<string, string>,
   original: Record<string, string> | undefined,
   p: number,
+  local = 0,
 ) {
   const type = (a.type ?? '').toLowerCase()
   if (type === 'xy') {
@@ -4203,6 +4241,46 @@ function applyTransitionItem(
     el.attrs.visible = a.value === 'true' ? 'true' : 'false'
   } else if (type === 'color' && a.endValue) {
     el.attrs.color = mixColor(a.startValue ?? original?.color, a.endValue, p) ?? a.endValue
+  } else if (type === 'pivot') {
+    const start = a.startValue ?? a.value
+    const [x0, y0] = pairAt(start, original?.pivot ?? '0.5,0.5')
+    const [x1, y1] = pairAt(a.endValue ?? start, original?.pivot ?? '0.5,0.5')
+    el.attrs.pivot = `${x0 + (x1 - x0) * p},${y0 + (y1 - y0) * p}`
+  } else if (type === 'skew') {
+    const start = a.startValue ?? a.value
+    const [x0, y0] = pairAt(start, original?.skew ?? '0,0')
+    const [x1, y1] = pairAt(a.endValue ?? start, original?.skew ?? '0,0')
+    el.attrs.skew = `${x0 + (x1 - x0) * p},${y0 + (y1 - y0) * p}`
+  } else if (type === 'animation') {
+    const parts = String(a.value ?? a.startValue ?? '').split(',')
+    const frame = Number(parts[0])
+    if (Number.isFinite(frame) && frame >= 0) el.attrs.frame = String(frame)
+    if (parts.length > 1) {
+      el.attrs.playing = parts[1] === 'p' || parts[1] === 'true' ? 'true' : 'false'
+    }
+  } else if (type === 'shake') {
+    const [ampRaw, durRaw] = String(a.value ?? a.startValue ?? '').split(',')
+    const amp = Number(ampRaw) || 0
+    const durFrames = Math.max(1, (Number(durRaw) || 0.3) * 60)
+    const base = pairAt(original?.xy, '0,0')
+    if (local < durFrames) {
+      const r = amp * (1 - local / durFrames)
+      const ox = r * (Math.random() > 0.5 ? 1 : -1)
+      const oy = r * (Math.random() > 0.5 ? 1 : -1)
+      el.attrs.xy = `${Math.round(base[0] + ox)},${Math.round(base[1] + oy)}`
+    } else {
+      el.attrs.xy = `${Math.round(base[0])},${Math.round(base[1])}`
+    }
+  } else if (type === 'colorfilter') {
+    el.attrs.colorFilter = String(a.value ?? a.startValue ?? '')
+  } else if (type === 'text') {
+    const v = String(a.value ?? a.startValue ?? '')
+    el.attrs.text = v
+    el.attrs.title = v
+  } else if (type === 'icon') {
+    const v = String(a.value ?? a.startValue ?? '')
+    el.attrs.icon = v
+    el.attrs.url = v
   }
 }
 
@@ -4323,6 +4401,10 @@ async function playTransition(t: TransitionInfo, repeat = 0) {
     yoyo: item.yoyo === 'true',
     ease: easeFn(item.ease),
   }))
+  if (canvas.value) {
+    const acts = [...new Set(items.map((it) => (it.attrs.type ?? '').toLowerCase()).filter(Boolean))]
+    canvas.value.dataset.transitionActions = acts.sort().join(',')
+  }
   let end = Math.max(...items.map((item) => item.time + itemSpan(item)), 1)
   // 过渡级重复：0 = 一次，n = 再播 n 次，-1 = 一直播（autoPlayRepeat 同义）。
   let total = repeat < 0 ? Infinity : end * (repeat + 1)
@@ -4402,7 +4484,7 @@ async function playTransition(t: TransitionInfo, repeat = 0) {
         if (!a.target || a.target !== key) continue
         const p = itemProgress(item, frame)
         if (p === null) continue
-        applyTransitionItem(el, a, original, p)
+        applyTransitionItem(el, a, original, p, frame - item.time)
       }
     }
     for (const n of nestedTimelines) nestedOverrideMap.delete(n.path)
@@ -4418,7 +4500,7 @@ async function playTransition(t: TransitionInfo, repeat = 0) {
           if (it.attrs.target !== key) continue
           const p = itemProgress(it, local)
           if (p === null) continue
-          applyTransitionItem(copy, it.attrs, orig, p)
+          applyTransitionItem(copy, it.attrs, orig, p, local - it.time)
         }
         const diff: Record<string, string> = {}
         for (const k of Object.keys(copy.attrs)) {

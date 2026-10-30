@@ -69,7 +69,7 @@ if (!out.first?.n || out.first.n < 2) throw new Error(`帧数异常：${JSON.str
 if (out.playing.i === out.first.i) throw new Error(`播放后帧号没有前进：${JSON.stringify(out.playing)}`)
 if (!out.pauseLabel.includes('暂停')) throw new Error(`播放中按钮没有变成暂停：${out.pauseLabel}`)
 if (out.pausedB.i !== out.pausedA.i) throw new Error(`暂停后帧号仍在变：${out.pausedA.i} → ${out.pausedB.i}`)
-if (out.stepped.i !== (out.pausedB.i + 1) % out.first.n) {
+if (out.stepped.i !== (out.pausedB.i % out.first.n) + 1) {
   throw new Error(`下一帧不对：${out.pausedB.i} → ${out.stepped.i}`)
 }
 if (out.speedNow !== '2') throw new Error(`调速没有生效：${out.speedNow}`)

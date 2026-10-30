@@ -1,19 +1,19 @@
 {
-  "generatedAt": "2026-10-30T16:17:49.564Z",
+  "generatedAt": "2026-10-30T17:00:57.879Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\100.txt",
   "fingerprint": {
     "git": {
-      "rev": "5b62e39c413a3abb35707bc4544eb3286f2856d4",
+      "rev": "4f83be337a4e1ea39c144cb99403b7ff28fa0924",
       "dirty": true,
-      "subject": "feat(viewer): 运行时 list 数据预览注入"
+      "subject": "docs: 校对 separate 分支双 atlas 实测结果"
     },
     "dist": {
-      "hash": "4bd4d9ed6a02a1ab",
+      "hash": "9fcc0d24bc0f87e9",
       "files": 45,
-      "bytes": 1218481,
+      "bytes": 1221935,
       "scope": "viewer-src+public+lock"
     },
     "backend": {
@@ -23,8 +23,8 @@
       "scope": "fgui-xml+fgui-model+fgui-http+Cargo.toml+Cargo.lock"
     },
     "http": {
-      "hash": "2619d3e101fc7491",
-      "bytes": 7729152
+      "hash": "9be74a600111ee78",
+      "bytes": 7780864
     }
   },
   "guideOk": true,

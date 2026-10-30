@@ -37,6 +37,7 @@
 | 过渡 Sound | plays=1、volume=0.5、`/api/asset` URL、停止时 pause | `node scripts/transition_sound_smoke.mjs` |
 | movieclip 预览 | Builder/loading.jta 6 帧：播放前进、暂停停住、逐帧、2× 调速、关闭 | `node scripts/movieclip_smoke.mjs` |
 | 过渡嵌套 | Transition 动作播放子组件过渡，支持两层递归：Leaf alpha 255→0→停止恢复 255；子过渡 Sound 0.3 只播一次；外层时长不足时自动延长 | `node scripts/transition_nested_smoke.mjs` |
+| 过渡动作全集 | Text/Icon 像素变化、停止恢复；Pivot+Rotation 改变 AABB 后归位；Shake 位移后归位；`dataset.transitionActions` 识别 animation/colorfilter/icon/pivot/rotation/shake/skew/text 八类 | `node scripts/transition_actions_smoke.mjs` |
 | CI | `.github/workflows/ci.yml` 已配置 fmt/clippy/test/gate --full/vue-tsc | 2026-10-30 干净工作树本地复跑全过（等同于 CI 步骤）；**远端尚未实际跑过** |
 
 `gate --full` 在无 `C:/Temp/fgui-baseline2` / `D:/git-clone/future_lab` 的机器上会明确
@@ -62,18 +63,24 @@ warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算�
   Esc 清选择（再按返回上级）、Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y；五界面全流程验收 5/5（当前 HEAD 复跑：0 校验错误，10.2 s；官方编辑器重开 5/5、改后像素 5/5 ≤0.5%）。
 - **渲染器拆分**：`apps/viewer/src/render/{geometry,text,layout,hit,atlas,transition,overlay,pixi}.ts`；
   文本度量、图集、九宫格、布局/关系、命中、overlay 绘制、过渡数学与 Pixi 后端均已外置；
-  `Stage.vue` 保留场景遍历与 pointer 状态机（3829 行，含后续过渡/时间轴/op 记录新增）。
+  `Stage.vue` 保留场景遍历与 pointer 状态机（4815 行，含后续过渡/时间轴/op 记录新增）。
 - **过渡预览**：模型 JSON 下发 `<transition>`；查看器“动效”面板可播放
-  XY/Rotation/Alpha/Scale/Size/Visible/Color、Sound（`sound`+`volume`，仅音效的过渡也能播）
+  XY/Rotation/Alpha/Scale/Size/Visible/Color、Pivot/Skew、Text/Icon（组件目标同步标题/图标）、
+  Animation（写 `frame`/`playing`，需 movieclip 画布才可见）、Shake（按幅度衰减抖动后归位）、
+  Sound（`sound`+`volume`，仅音效的过渡也能播）
   与 Transition（播放目标子组件的另一条过渡；外层时长不足时按子过渡延长），
   支持 ease 名称（Penner 曲线，未知按 Linear）、单项 repeat/yoyo、过渡级 repeat 整轮回绕、
-  颜色插值与 autoPlay/autoPlayRepeat；
+  颜色插值与 autoPlay/autoPlayRepeat；旋转/缩放围绕 `pivot`（缺省 0.5,0.5，`anchor=true` 用原点）；
+  ColorFilter/Skew 只写属性——官方 CC 运行时同样不生效（`applyValue` 中 Skew 被注释、ColorFilter 留 TODO）。
   停止后恢复原属性并 pause 音效。`scripts/transition_sound_smoke.mjs` 验收播放一次/音量/停止暂停；
   `scripts/transition_nested_smoke.mjs` 验收两层嵌套：Leaf 的 alpha 255→0→停止恢复 255，
-  子过渡 Sound 只播一次。嵌套覆盖属性动画与 Sound，支持递归（深度上限 8）；子过渡 autoPlay 选项未做。
+  子过渡 Sound 只播一次；`scripts/transition_actions_smoke.mjs` 验收剩余动作（Text/Icon 可见、
+  Pivot+Rotation 与 Shake 改变 AABB 后归位、八类动作被识别）。嵌套覆盖属性动画与 Sound，
+  支持递归（深度上限 8）；子过渡 autoPlay 选项未做。Shake 用线性衰减近似官方随机抖动，
+  Animation 只写属性（查看器尚无 movieclip 画布）；这是设计态预览，不是官方运行时逐帧复刻。
   纯数学部分在 `apps/viewer/src/render/transition.ts`，由 `scripts/transition_check.mjs` 离线验收
   （已进 `gate --full` 与 CI）。`?flat=1` 抓图不触发 autoPlay，291 门禁不受影响；
-  这是设计态预览，不是官方运行时逐帧复刻（ease 参数为近似值）。
+  ease 参数为近似值。
 - **movieclip 预览**：`/api/movieclip` 解 `.jta` 帧与间隔；侧栏“动效资源”
   点击弹窗播放（`loading.jta` 实测 6 帧 / 41ms / 21×19）。带播放/暂停、上一帧/下一帧、
   帧滑杆、循环开关、0.5×/1×/2× 倍速、按帧间隔计时与总时长；空格播放/暂停，←→ 切帧，
@@ -125,9 +132,11 @@ warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算�
    HTTP `id_map` / MCP `id_map`（语义同 OpenFairyGUI `effectiveResourceIds.get(id) ?? id`）。
    构建后重写字符串表及 item/sprite/file 字段，rawData/block3 的字符串下标自动跟随；目标 id 必须唯一
    且为 8 位字母数字；movieclip 帧 id 不重映射。font 的纹理页资源仍依赖工程内图片（rawData 已对齐）；block3 的 SVG 掩码按 package.xml 宽高光栅化（vips 优先、resvg 回退），Probe18 的 block3 29 B 与官方一致；含 SVG 的整包在 atlas trim 元数据上仍可能与官方不同（不影响 block3）。
-3. **动效/运行时**：过渡预览（含 Sound 与嵌套 Transition）、movieclip 逐帧播放已做；
+3. **动效/运行时**：过渡预览（含 Sound、嵌套 Transition 与 Text/Icon/Pivot/Shake/Animation 等剩余动作）、movieclip 逐帧播放已做；
    嵌套 Transition 覆盖属性动画与 Sound，支持递归（深度上限 8）；运行时 oracle 覆盖 6 个组件
    （Canvas2D 6/6 @0.5%；Pixi 6/6 @0.5%）。
+   过渡仍非官方逐帧等价：Shake 用线性衰减近似随机抖动、Animation 只写属性（无 movieclip 画布）、
+   子过渡 autoPlay 未做。
    PixiJS 后端已有实验切片（见 §2，291/291 覆盖、全部 0 差异），距替换渲染层仍缺：
    list 的真实数据源接入（预览注入已做）、运行时组件覆盖（当前 6 个）、设计态之外的交互语义。
    设计视图 291 像素不等于运行时动画覆盖，预览也不等于官方运行时逐帧复刻。
@@ -160,7 +169,7 @@ python scripts/publish_after_edit_smoke.py
 
 ## 5. 仍建议优先处理
 
-1. 过渡的 Sound 与 Transition（播放子组件另一条过渡）已实现；嵌套覆盖属性动画与 Sound，支持递归（深度上限 8）。movieclip 已补时间轴/循环/倍速。
+1. 过渡的 Sound 与 Transition（播放子组件另一条过渡）已实现；嵌套覆盖属性动画与 Sound，支持递归（深度上限 8）；剩余动作类型（Text/Icon/Pivot/Shake/Animation 等）已补齐，Shake 为近似、Animation 待 movieclip 画布。movieclip 已补时间轴/循环/倍速。
    PixiJS 已按 draw op 渲染（含嵌套、list 裁剪/chrome、SVG/硬边 rect/loader 图标），
    291 样本已全部逐像素一致；下一步补 list 真实数据源接入与运行时覆盖；不要与设计视图门禁混用。
 2. 远端 CI 首跑后把实际结果写回本表。

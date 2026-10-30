@@ -90,25 +90,25 @@
   ],
   "fingerprint": {
     "git": {
-      "rev": "4c8110ba089908fe8ecda2016306b1c866190078",
+      "rev": "4f83be337a4e1ea39c144cb99403b7ff28fa0924",
       "dirty": true,
-      "subject": "feat(gate): 增加 vue-tsc 与可复现指纹，重签像素结果"
+      "subject": "docs: 校对 separate 分支双 atlas 实测结果"
     },
     "dist": {
-      "hash": "89b869fe5445111a",
-      "files": 30,
-      "bytes": 1067742,
-      "builtAt": "2026-10-29T17:45:30.167Z"
+      "hash": "9fcc0d24bc0f87e9",
+      "files": 45,
+      "bytes": 1221935,
+      "scope": "viewer-src+public+lock"
     },
     "backend": {
-      "hash": "76bafa98838e2283",
+      "hash": "a4bcb15378d64dc5",
       "files": 11,
-      "bytes": 180025,
+      "bytes": 197524,
       "scope": "fgui-xml+fgui-model+fgui-http+Cargo.toml+Cargo.lock"
     },
     "http": {
-      "hash": "ce97f7108aacbacd",
-      "bytes": 2584064
+      "hash": "9be74a600111ee78",
+      "bytes": 7780864
     }
   }
 }

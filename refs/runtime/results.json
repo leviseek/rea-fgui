@@ -1,21 +1,21 @@
 {
-  "generatedAt": "2026-10-30T15:10:41.564Z",
+  "generatedAt": "2026-10-30T15:53:04.826Z",
   "project": "C:\\Temp\\rea-oracle2",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\runtime6.txt",
   "selectMode": "fixed",
   "alphaModel": "premult",
   "oracle": "testview-runtime",
-  "startedAt": "2026-10-30T15:10:25.306Z",
+  "startedAt": "2026-10-30T15:52:47.591Z",
   "fingerprint": {
     "git": {
-      "rev": "d71321e2826ce80e57a9ce89580415fd9590b43c",
+      "rev": "b6f27a9ef3be4052d1b239bad1aa42ddb62a817c",
       "dirty": true,
-      "subject": "docs: 补 id 重映射的分支覆盖语义"
+      "subject": "feat(viewer): Pixi 30 样本逐像素一致"
     },
     "dist": {
-      "hash": "25f02d5cde8e9b94",
+      "hash": "6dc88637463e1c5c",
       "files": 45,
-      "bytes": 1215146,
+      "bytes": 1216518,
       "scope": "viewer-src+public+lock"
     },
     "backend": {
@@ -189,14 +189,14 @@
         818,
         326
       ],
-      "diffPixels": 102,
-      "ratio": 0.00010625,
-      "maxDelta": 104,
+      "diffPixels": 82,
+      "ratio": 8.541666666666666e-05,
+      "maxDelta": 67,
       "bbox": [
         506,
-        24,
-        1187,
-        47
+        29,
+        521,
+        42
       ],
       "pass05": true,
       "pass1": true

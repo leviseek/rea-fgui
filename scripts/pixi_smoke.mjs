@@ -63,6 +63,7 @@ writeFileSync(
     <component id="cmp00004" name="MovieclipOnly.xml" path="/" exported="true"/>
     <component id="cmp00005" name="ShapesOnly.xml" path="/" exported="true"/>
     <component id="cmp00006" name="ClippedText.xml" path="/" exported="true"/>
+    <component id="cmp00007" name="EmptyOnly.xml" path="/" exported="true"/>
   </resources>
 </packageDescription>
 `,
@@ -106,6 +107,14 @@ writeFileSync(
   <displayList>
     <text id="t" name="t" xy="4,2" size="12,16" text="ClippedTitle" fontSize="12" color="#ffffff" singleLine="true" autoSize="none"/>
   </displayList>
+</component>
+`,
+)
+writeFileSync(
+  join(PROJECT, 'assets/P/EmptyOnly.xml'),
+  `<?xml version="1.0" encoding="utf-8"?>
+<component size="40,20">
+  <displayList/>
 </component>
 `,
 )
@@ -376,6 +385,7 @@ for (const runtime of [false, true]) {
 for (const [comp, label, threshold] of [
   ['ShapesOnly.xml', 'shapes', 0.005],
   ['ClippedText.xml', 'clipped text', 0.005],
+  ['EmptyOnly.xml', 'empty plan', 0.005],
 ]) {
   const qq = new URLSearchParams({ project: PROJECT, package: 'P', component: comp, flat: '1', scale: '1' })
   const c2d = join(TMP, `${label.replace(/[^a-z]/g, '')}-c2d.png`)
@@ -392,6 +402,37 @@ for (const [comp, label, threshold] of [
   const d = diff(c2d, gl)
   if (d.diff_ratio > threshold) {
     throw new Error(`${label} Pixi/Canvas 差异 ${(d.diff_ratio * 100).toFixed(3)}% > ${threshold * 100}%`)
+  }
+  console.log(`${label} ok: diff ${(d.diff_ratio * 100).toFixed(3)}%`)
+}
+
+// 大样本回归：UserInfo 的 eclipse+corner、DocumentView 的 SVG 九宫格。
+for (const [comp, label] of [
+  ['UserInfo.xml', 'eclipse+corner'],
+  ['DocumentView.xml', 'svg 9grid'],
+]) {
+  if (!existsSync(BASELINE)) break
+  const bp = new URLSearchParams({
+    project: BASELINE,
+    package: 'Builder',
+    component: comp,
+    flat: '1',
+    scale: '1',
+  })
+  const c2d = join(TMP, `${label.replace(/[^a-z0-9]/g, '')}-c2d.png`)
+  const gl = join(TMP, `${label.replace(/[^a-z0-9]/g, '')}-gl.png`)
+  capture(c2d, `${BASE}/?${bp}`, 'canvas')
+  bp.set('renderer', 'pixi')
+  const st = capture(
+    gl,
+    `${BASE}/?${bp}`,
+    '.pixi-canvas',
+    `(() => { const m = document.querySelector('.canvas-box canvas'); return { renderer: m?.dataset.renderer } })()`,
+  )
+  if (st?.renderer !== 'pixi') throw new Error(`${label} 没有走 Pixi：${JSON.stringify(st)}`)
+  const d = diff(c2d, gl)
+  if (d.diff_ratio > 0.005) {
+    throw new Error(`${label} Pixi/Canvas 差异 ${(d.diff_ratio * 100).toFixed(3)}% > 0.5%`)
   }
   console.log(`${label} ok: diff ${(d.diff_ratio * 100).toFixed(3)}%`)
 }

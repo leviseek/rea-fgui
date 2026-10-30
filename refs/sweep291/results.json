@@ -1,19 +1,19 @@
 {
-  "generatedAt": "2026-10-30T15:17:01.672Z",
+  "generatedAt": "2026-10-30T15:56:03.322Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\291.txt",
   "fingerprint": {
     "git": {
-      "rev": "d71321e2826ce80e57a9ce89580415fd9590b43c",
+      "rev": "b6f27a9ef3be4052d1b239bad1aa42ddb62a817c",
       "dirty": true,
-      "subject": "docs: 补 id 重映射的分支覆盖语义"
+      "subject": "feat(viewer): Pixi 30 样本逐像素一致"
     },
     "dist": {
-      "hash": "37c87e2e777d918f",
+      "hash": "6dc88637463e1c5c",
       "files": 45,
-      "bytes": 1215253,
+      "bytes": 1216518,
       "scope": "viewer-src+public+lock"
     },
     "backend": {

@@ -2679,10 +2679,18 @@ async function drawElement(
         const isSvg = !!a.fileName?.toLowerCase().endsWith('.svg')
         const svgPlain = isSvg && !nineSlice && nine?.scale !== 'tile'
         const rasterPlain = !isSvg && !nineSlice && nine?.scale !== 'tile'
+        const svgNine =
+          (nine?.scale === '9grid' || a.scale === '9grid') && isSvg
+        const svgNineRaster =
+          svgNine &&
+          !!nine?.resW &&
+          !!nine?.resH &&
+          img.naturalWidth / nine.resW > 1.5 &&
+          img.naturalHeight / nine.resH > 1.5
         if (pixiMatrix) {
           if (!img) unsupportedPixi('图片缺失')
-          else if ((nine?.scale === '9grid' || a.scale === '9grid') && !!a.fileName?.toLowerCase().endsWith('.svg')) unsupportedPixi('SVG 九宫格')
-          else if (svgPlain || rasterPlain) {
+          else if (svgNine && !svgNineRaster) unsupportedPixi('SVG 九宫格')
+          else if (svgPlain || rasterPlain || svgNineRaster) {
             /* 延迟到栅格化/缩放之后再录 */
           } else {
             const gridArr =
@@ -2748,6 +2756,30 @@ async function drawElement(
           )
           const base = rasterSvg(hi ?? img, `${url}|16`, nine.resW, nine.resH)
           if (base) sliceSource = base
+          if (pixiMatrix) {
+            const gridArr =
+              nine?.scale === '9grid' && grid && grid.length === 4
+                ? ([grid[0], grid[1], grid[2], grid[3]] as [number, number, number, number])
+                : (size4(a.scale9grid) as [number, number, number, number])
+            if (base) {
+              recordPixi({
+                kind: 'image',
+                matrix: pixiMatrix,
+                x,
+                y,
+                w: dw,
+                h: dh,
+                alpha: ctx.globalAlpha,
+                url: '',
+                source: base,
+                nine: { grid: gridArr, tile: false },
+                flipX,
+                flipY,
+              })
+            } else {
+              unsupportedPixi('SVG 九宫格栅格化失败')
+            }
+          }
         } else if (!nineSlice && isSvg) {
           await ensureSvgHi(img, img.currentSrc || img.src, dw, dh)
           if (seq !== renderSeq) {
@@ -3020,7 +3052,11 @@ async function drawElement(
       if (pixiMatrix) {
         if (a.type === 'polygon' && a.points) {
           /* 延迟到 AA 光栅之后录制 */
-        } else if (num(a.corner, 0) > 0) {
+        } else if (
+          num(a.corner, 0) > 0 &&
+          a.type !== 'ellipse' &&
+          a.type !== 'eclipse'
+        ) {
           const corner = num(a.corner, 0)
           const rrLs = a.lineSize === undefined ? (shapeLine ? 1 : 0) : num(a.lineSize, 0)
           const rrBorder = !!shapeLine && rrLs > 0
@@ -4520,7 +4556,9 @@ async function renderOnce() {
   el.dataset.atlasMissingKey = [...atlasStats.missingKeys].sort().join(',')
   el.dataset.atlasTextKeys = [...atlasStats.textKeys].sort().join(',')
   if (pixiMode) {
-    const reason = pixiUnsupported ?? (pixiOps.length ? null : '空场景')
+    // 空 plan 是合法的（组件本来就没有可见内容/全是alpha=0）；只有录制到未覆盖
+    // 类型或失败原因时才整体回退 Canvas2D。
+    const reason = pixiUnsupported
     if (reason) {
       hidePixi()
       el.style.opacity = ''

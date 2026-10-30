@@ -44,6 +44,7 @@ import {
 } from './render/pixi'
 import {
   easeFn,
+  transitionFrame,
   itemProgress,
   itemSpan,
   mixColor,
@@ -4088,7 +4089,7 @@ async function playTransition(t: TransitionInfo, repeat = 0) {
 
   const tick = () => {
     const raw = ((performance.now() - started) / 1000) * 60
-    const frame = total === Infinity ? (end === Infinity ? raw : raw % end) : Math.min(raw, total)
+    const frame = transitionFrame(raw, end, total)
     const cycle = end > 0 && Number.isFinite(end) ? Math.floor(raw / end) : 0
     // 最后一帧 raw>=total 时不再开启新一轮，否则 0 时长的 Sound 会被重放一次。
     if (raw < total && cycle !== playedCycle) {

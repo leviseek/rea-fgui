@@ -6,7 +6,14 @@
  *   node scripts/transition_check.mjs
  */
 import assert from 'node:assert/strict'
-import { easeFn, itemProgress, itemSpan, mixColor, rgb } from '../apps/viewer/src/render/transition.ts'
+import {
+  easeFn,
+  itemProgress,
+  itemSpan,
+  mixColor,
+  rgb,
+  transitionFrame,
+} from '../apps/viewer/src/render/transition.ts'
 
 const linear = (p) => p
 const item = (over) => ({
@@ -43,6 +50,13 @@ assert.equal(itemProgress(item({ repeat: 1 }), 20), 1)
 assert.equal(itemProgress(item({ repeat: 1, yoyo: true }), 15), 0.5)
 assert.equal(itemProgress(item({ repeat: 1, yoyo: true }), 20), 0)
 assert.equal(itemSpan(item({ repeat: 1 })), 20)
+
+// 过渡级 repeat：每轮回绕，播完整轮后停在末帧；无限轮一直回绕
+assert.equal(transitionFrame(15, 10, 30), 5)
+assert.equal(transitionFrame(30, 10, 30), 10)
+assert.equal(transitionFrame(35, 10, 30), 10)
+assert.equal(transitionFrame(15, 10, Infinity), 5)
+assert.equal(transitionFrame(123, Infinity, Infinity), 123)
 
 // repeat=-1：无限，进度按周期回绕
 assert.equal(itemSpan(item({ repeat: -1 })), Infinity)

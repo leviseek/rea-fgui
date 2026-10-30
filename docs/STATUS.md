@@ -61,7 +61,8 @@ warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算�
 - **过渡预览**：模型 JSON 下发 `<transition>`；查看器“动效”面板可播放
   XY/Rotation/Alpha/Scale/Size/Visible/Color、Sound（`sound`+`volume`，仅音效的过渡也能播）
   与 Transition（播放目标子组件的另一条过渡；外层时长不足时按子过渡延长），
-  支持 ease 名称（Penner 曲线，未知按 Linear）、单项 repeat/yoyo、颜色插值与 autoPlay/autoPlayRepeat；
+  支持 ease 名称（Penner 曲线，未知按 Linear）、单项 repeat/yoyo、过渡级 repeat 整轮回绕、
+  颜色插值与 autoPlay/autoPlayRepeat；
   停止后恢复原属性并 pause 音效。`scripts/transition_sound_smoke.mjs` 验收播放一次/音量/停止暂停；
   `scripts/transition_nested_smoke.mjs` 验收子过渡 alpha 1→0→停止恢复。嵌套覆盖属性动画与 Sound；
   再次嵌套与子过渡 autoPlay 选项未做。

@@ -1,19 +1,19 @@
 {
-  "generatedAt": "2026-10-30T00:13:20.405Z",
+  "generatedAt": "2026-10-30T00:16:52.393Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\291.txt",
   "fingerprint": {
     "git": {
-      "rev": "96a9b018126f66b6f9171fadf35ffaba8d5fb1b4",
+      "rev": "f2dd7195ec31b6eb27f8db0d5dc4c3c284f31666",
       "dirty": true,
-      "subject": "feat(viewer): 过渡 Transition 动作播放子组件过渡"
+      "subject": "feat(viewer): 嵌套过渡支持 Sound 动作"
     },
     "dist": {
-      "hash": "f73f94584890ae0b",
+      "hash": "d4132f3a2850b05b",
       "files": 45,
-      "bytes": 1207560,
+      "bytes": 1207820,
       "scope": "viewer-src+public+lock"
     },
     "backend": {

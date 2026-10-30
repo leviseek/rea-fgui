@@ -104,6 +104,13 @@ const EASINGS: Record<string, (t: number) => number> = {
           : (2 ** (-20 * t + 10) * Math.sin((20 * t - 11.125) * ((2 * Math.PI) / 4.5))) / 2 + 1,
 }
 
+/** 过渡级总帧：repeat>0 时每轮按 end 回绕，播完整轮后停在末帧。 */
+export function transitionFrame(raw: number, end: number, total: number): number {
+  if (!Number.isFinite(end)) return raw
+  if (total !== Infinity && raw >= total) return end
+  return raw % end
+}
+
 export function easeFn(name: string | undefined): (t: number) => number {
   return EASINGS[(name ?? '').toLowerCase()] ?? EASINGS.linear
 }

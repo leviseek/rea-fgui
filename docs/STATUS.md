@@ -29,7 +29,7 @@
 | 像素命中 block3 | Probe11 双掩码 762 B、Probe16 带偏移 435 B，官方 vs 我方 **100.0000%**；Probe12/13/15 定采样/位序/alpha 阈值 | `hittest::tests` + `C:/Temp/rea-exotic2` |
 | Pixi 实验后端 | 图片/loader/字模文字/9grid/polygon/list 可渲染（列表内容裁剪走 Pixi mask，空列表与滚动条 chrome 同步录制）；WindowFrame、TextButton vs Canvas2D **0 差异**；StartScene/MainView 设计/运行时 0.004%、默认棋盘背景 0 差异；30 样本覆盖 30/30 全部 ≤0.5%（26 个 0 差异，最差 CurveGraph 0.049%；SVG/缩放位图/硬边与圆角 rect/loader 图标逐像素一致） | `node scripts/pixi_smoke.mjs`（需起 viewer） |
 | 运行时 oracle（Pixi） | 6/6 @1.0% 与 @0.5%；Button/ComboBox/WindowFrame/ProgressBar 0%，MainView 0.013%、StartScene 0.004% | `python scripts/runtime_oracle.py --skip-editor --renderer pixi` |
-| 五界面验收 | 5/5 PASS：9grid resize/文案/撤销、拖动+新增实例、resize+标题、进子组件改文案、克隆/删除；validation 0/190，10.2 s | `node scripts/p2_5ui_accept.mjs --project C:/Temp/rea-p2-5ui2 --base http://127.0.0.1:7880` |
+| 五界面验收 | 5/5 PASS：9grid resize/文案/撤销、拖动+新增实例、resize+标题、进子组件改文案、克隆/删除；validation 0/190，10.2 s；官方编辑器重开 code=0、5/5，改后像素 5/5 ≤0.5%（3 个 0，MainView 0.057%、StartScene 0.059%） | `node scripts/p2_5ui_accept.mjs --project C:/Temp/rea-p2-5ui2 --base http://127.0.0.1:7880`；`pick_components --project C:/Temp/rea-p2-5ui2 --capture-official/--capture-ours --diff`（证据在 `C:/Temp/rea-accept5-verify`） |
 | 查看器交互 | p2 multi/resize/snap/struct/add/enter 冒烟全 PASS；enter 冒烟的 busy 竞态与 Esc「先清选中再返回」已按现行语义修正 | `scripts/p2_*_smoke.mjs` |
 | 过渡 Sound | plays=1、volume=0.5、`/api/asset` URL、停止时 pause | `node scripts/transition_sound_smoke.mjs` |
 | movieclip 预览 | Builder/loading.jta 6 帧：播放前进、暂停停住、逐帧、2× 调速、关闭 | `node scripts/movieclip_smoke.mjs` |
@@ -56,7 +56,7 @@ warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算�
   `fgui_publish`（默认从零发布，可借 baseline 对照）。
 - **P2 查看器**：选中/框选/拖拽/吸附/多选/resize/结构编辑/新增元素/进入子组件/撤销栈；
   快捷键：方向键 1px、Shift+方向键 10px、Delete/Backspace 删除、Ctrl+D 克隆、Ctrl+A 全选、
-  Esc 清选择（再按返回上级）、Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y；五界面全流程验收 5/5（当前 HEAD 复跑：0 校验错误，10.2 s）。
+  Esc 清选择（再按返回上级）、Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y；五界面全流程验收 5/5（当前 HEAD 复跑：0 校验错误，10.2 s；官方编辑器重开 5/5、改后像素 5/5 ≤0.5%）。
 - **渲染器拆分**：`apps/viewer/src/render/{geometry,text,layout,hit,atlas,transition,overlay,pixi}.ts`；
   文本度量、图集、九宫格、布局/关系、命中、overlay 绘制、过渡数学与 Pixi 后端均已外置；
   `Stage.vue` 保留场景遍历与 pointer 状态机（3829 行，含后续过渡/时间轴/op 记录新增）。

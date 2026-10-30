@@ -5,7 +5,7 @@
 >
 > 结论（2026-10-30）：**容器 + rawData + 图集布局/PNG 都能从 XML 从零生成**。两个真实包
 > 都能重新构建出**逐字节一致**的文件（52516 B / 337755 B），块偏移、`nextRel`、计数全部由代码重算。
-> 剩余是 branch 自动推导（成员关系在编辑器资源库，XML 无来源）、font 纹理页导出；
+> 剩余是 branch 发布模式接线、font 纹理页导出；
 > 详见 §7 与 [STATUS.md](STATUS.md)。
 
 ## 复现命令
@@ -647,9 +647,15 @@ Probe18（`rect + circle` 的 16×16 SVG）block3 29 B 与官方逐字节一致�
   当前编辑器对 rotated sprite 写 `(x,y,h,w)`，加 `--rotated-wh` 后与
   `publish-encode from-scratch` 同 52,527 B、**100.0000% 逐字节一致**。
   默认仍按旧基线 `(x,y,w,h)`，两套约定并存。
-* **分支（branch）**：XML 里没有分支定义；现在可通过 `publish-encode --branches a,b`
-  （或 MCP `fgui_publish.branches`）在 from-scratch 时显式写入，并有往返测试。
-  “从 XML 自动推导分支列表”仍未做。
+* **分支（branch）**：自动发现已实现。分支差异放在 `<project>/assets_<branch>/<pkg>/package_branch.xml`
+  （根 `branchDescription`）；按 **类型 + path + name** 与主干匹配。`publish-encode branch-plan
+  --project <dir> --package <pkg>` 输出 `branches` 和每个分支资源的 `mainId`（fixture 验证
+  `dev`、kn7w3→kn7w0、kn7w2→kn7w1）。官方两种发布模式已用同一 fixture 实测：
+  - merged（`Publish.json branchProcessing=1`）：469 B；只保留主干 id，内容/尺寸取分支，
+    `item.branches` 写分支 id，字符串保留分支 id，单 atlas，无 block5；
+  - separate（=0）：806 B；主干与分支 item 都输出，分支 item `branch=dev`，双 atlas
+    （`atlas100/atlas0_dev.png` + `atlas0/atlas0.png`），无 block5。
+  发布接线（merged/separate 两种字节布局）尚未做；现有 `--branches` 只写 block5，不等同这两种模式。
 * **像素命中块（block3）**：已用合成包（Probe11/16 整包；Probe18 SVG 掩码的 block3）
   对齐官方字节，采样规则见 §6.3；Basic/Builder 本身没有命中组件。含 SVG 的整包
   仍可能因 atlas trim 元数据不同而字节不等，不影响 block3。

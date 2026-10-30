@@ -26,6 +26,7 @@
 | HTTP 发布 | `POST /api/publish` 从 XML 发布 Basic：52,516 B 与官方逐字节一致；`out` 越出工程目录→400 且不落盘 | 本机 curl |
 | 官方重发布 | 改 XML 后官方 `PublishHandler` vs 我方 `--rotated-wh` 从零发布：同 52,527 B，**100.0000% 一致** | `scripts/official_republish_smoke.py` |
 | exotic 发布 | 合成包官方对照：Probe sound/misc 214 B、Probe2 spine+dragonbones+font 351 B、Probe3 font 238 B、Probe5 font 多页/非 BMP 272 B，全部 **100.0000%** | `C:/Temp/rea-exotic2` + `font::tests` / `spine_dragonbones_and_font_descriptor_fields` |
+| branch 自动发现 | fixture `dev`：kn7w3→kn7w0、kn7w2→kn7w1；`branch-plan` 输出 JSON；官方 merged 469 B / separate 806 B 模式已实测 | `cargo test -p fgui-publish branch`；`publish-encode branch-plan --project ... --package Branch` |
 | id 重映射 | Probe18 `msk00081→nmsk0081`：item id/sprite id/字符串表全变；CLI 与 HTTP `id_map` 均产出 451 B、dump 为新 id；`idmap` 单测 2 个；旧 id 不再出现在表内 | `cargo test -p fgui-publish idmap`；`publish-encode from-xml --id-map` |
 | 像素命中 block3 | Probe11 双掩码 762 B、Probe16 带偏移 435 B 整包 **100.0000%**；Probe18 SVG 掩码的 block3 29 B 逐字节一致（整包 435 vs 451 B，差异在 atlas SVG trim 元数据，不在 block3）；Probe12/13/15 定采样/位序/alpha 阈值 | `hittest::tests` + `C:/Temp/rea-exotic2` |
 | Pixi 实验后端 | 图片/loader/字模文字/9grid/polygon/list 可渲染（列表内容裁剪走 Pixi mask，空列表与滚动条 chrome 同步录制）；WindowFrame、TextButton vs Canvas2D **0 差异**；StartScene/MainView 设计/运行时 0.004%、默认棋盘背景 0 差异；**291/291 样本全部走 Pixi 且逐像素一致（0 差异）**，30/61/93 子集亦全 0；SVG/缩放位图/SVG 九宫格/硬边与圆角 rect/椭圆/多边形/loader 图标/文字框裁剪均与 Canvas2D 一致 | `node scripts/pixi_smoke.mjs`；`node scripts/pixi_coverage.mjs --keys scripts/sets/291.txt`（均需起 viewer） |
@@ -81,7 +82,7 @@ warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算�
   raw deflate（官方同款）往返测试；sound/misc、spine/dragonbones、font、block3 均有官方字节对照
   （合成包 214/351/238/272/435/762 B 全等）；font 的 `.fnt` 编码成官方大端 rawData；
   block3 按命中掩码生成（2× 降采样、alpha>10、LSB-first）；
-  branch 显式写入；压缩往返；
+  branch 自动发现（`branch-plan`）+ 显式写入；压缩往返；
   “改 XML → 从零发布 → 改回 → 与官方字节一致”融合回归（`publish_after_edit_smoke.py`）。
 - **导入**：PSD/Spine/DragonBones；导入事务 + 新增 error 回滚；写入原子化。
 - **PixiJS 后端（实验，`?renderer=pixi`）**：在 `drawElement`/`drawAtlasText` 绘制时逐 op
@@ -114,12 +115,16 @@ warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算�
    改 XML 后官方 vs 我方 `--rotated-wh` 同 52,527 B、**100.0000% 逐字节一致**。
    `--rotated-wh` 对应当前编辑器把 rotated sprite 的 rect 写成 `(x,y,h,w)`；默认仍按旧基线
    `(x,y,w,h)`（`gate --full` 的 Basic/Builder 字节对照继续走默认）。
-2. **发布格式**：branch 已支持显式写入；分支成员关系存在编辑器资源库
-   （IDA：`FProject.ScanBranches` / `FPackageItem.get_branch/isBranchRoot`），package.xml 无来源，
-   自动推导不可行。id 重映射支持显式 map：`publish-encode from-xml --id-map old=new,...`、
+2. **发布格式**：branch 自动发现已实现：分支名来自 `assets_<branch>/`，分支资源清单在
+   `<branch>/<pkg>/package_branch.xml`（`branchDescription`），按 类型+path+name 匹配主干；
+   `publish-encode branch-plan` 输出 branches 与 branch id→main id（fixture 验证 `dev`、
+   kn7w3→kn7w0、kn7w2→kn7w1）。官方两种发布模式已实测：merged（`branchProcessing=1`）469 B
+   （主干 id + 分支内容/尺寸 + item.branches + 单 atlas + 无 block5）；separate（=0）806 B
+   （主干/分支双 item、branch=dev、双 atlas、无 block5）。**发布接线尚未做**；现有 `--branches`
+   只是显式 block5，不等同这两种模式。id 重映射支持显式 map：`publish-encode from-xml --id-map old=new,...`、
    HTTP `id_map` / MCP `id_map`（语义同 OpenFairyGUI `effectiveResourceIds.get(id) ?? id`）。
    构建后重写字符串表及 item/sprite/file 字段，rawData/block3 的字符串下标自动跟随；目标 id 必须唯一
-   且为 8 位字母数字；movieclip 帧 id 不重映射。分支自动推导仍不可行（XML 无成员信息）；font 的纹理页资源仍依赖工程内图片（rawData 已对齐）；block3 的 SVG 掩码按 package.xml 宽高光栅化（vips 优先、resvg 回退），Probe18 的 block3 29 B 与官方一致；含 SVG 的整包在 atlas trim 元数据上仍可能与官方不同（不影响 block3）。
+   且为 8 位字母数字；movieclip 帧 id 不重映射。font 的纹理页资源仍依赖工程内图片（rawData 已对齐）；block3 的 SVG 掩码按 package.xml 宽高光栅化（vips 优先、resvg 回退），Probe18 的 block3 29 B 与官方一致；含 SVG 的整包在 atlas trim 元数据上仍可能与官方不同（不影响 block3）。
 3. **动效/运行时**：过渡预览（含 Sound 与嵌套 Transition）、movieclip 逐帧播放已做；
    嵌套 Transition 覆盖属性动画与 Sound，支持递归（深度上限 8）；运行时 oracle 覆盖 6 个组件
    （Canvas2D 6/6 @0.5%；Pixi 6/6 @0.5%）。

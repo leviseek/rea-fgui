@@ -100,7 +100,8 @@ fn main() {
             "publish-encode compare   --in <expected> --actual <actual> [--detail] [--max-runs N]"
         );
         println!(
-            "publish-encode from-xml  --project <dir> --package <name> [--baseline <bytes>] [--layout <bytes>] [--atlas-page WxH] [--atlas-order <json>] [--atlas-png <path>] [--atlas-auto] [--from-scratch] [--fill-raw] [--fill-strings] [--branches a,b] [--id-map old=new,...] [--rotated-wh] [--exclude id1,id2] [--out <bytes>] [--detail]"
+            "publish-encode branch-plan --project <dir> --package <name> [--out <json>]
+         publish-encode from-xml  --project <dir> --package <name> [--baseline <bytes>] [--layout <bytes>] [--atlas-page WxH] [--atlas-order <json>] [--atlas-png <path>] [--atlas-auto] [--from-scratch] [--fill-raw] [--fill-strings] [--branches a,b] [--id-map old=new,...] [--rotated-wh] [--exclude id1,id2] [--out <bytes>] [--detail]"
         );
         std::process::exit(0);
     }
@@ -154,6 +155,47 @@ fn main() {
             }
             if !d.identical {
                 std::process::exit(1);
+            }
+        }
+        "branch-plan" => {
+            let project = f
+                .val("project")
+                .unwrap_or_else(|| panic!("branch-plan 需要 --project"));
+            let package = f
+                .val("package")
+                .unwrap_or_else(|| panic!("branch-plan 需要 --package"));
+            let plan = fgui_publish::branch::discover(std::path::Path::new(project), package)
+                .unwrap_or_else(|e| panic!("分支发现失败：{e}"));
+            let items: Vec<_> = plan
+                .items
+                .iter()
+                .map(|it| {
+                    serde_json::json!({
+                        "branch": it.branch,
+                        "id": it.id,
+                        "kind": it.kind,
+                        "name": it.name,
+                        "path": it.path,
+                        "exported": it.exported,
+                        "width": it.width,
+                        "height": it.height,
+                        "scale": it.scale,
+                        "scale9": it.scale9,
+                        "file": it.file.display().to_string(),
+                        "mainId": it.main_id,
+                    })
+                })
+                .collect();
+            let json = serde_json::json!({
+                "branches": plan.branches,
+                "items": items,
+            });
+            let text = serde_json::to_string_pretty(&json).unwrap();
+            if let Some(p) = f.val("out") {
+                std::fs::write(p, &text).unwrap_or_else(|e| panic!("写 {p} 失败：{e}"));
+                println!("已写出 {p}");
+            } else {
+                println!("{text}");
             }
         }
         "from-xml" => {

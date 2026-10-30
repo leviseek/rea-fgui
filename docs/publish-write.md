@@ -652,9 +652,10 @@ Probe18（`rect + circle` 的 16×16 SVG）block3 29 B 与官方逐字节一致�
   --project <dir> --package <pkg>` 输出 `branches` 和每个分支资源的 `mainId`（fixture 验证
   `dev`、kn7w3→kn7w0、kn7w2→kn7w1）。官方两种发布模式已用同一 fixture 实测：
   - merged（`Publish.json branchProcessing=1`）：469 B；只保留主干 id，内容/尺寸取分支，
-    `item.branches` 写分支 id，字符串保留分支 id，单 atlas，无 block5；
+    `item.branches` 写分支 id，字符串保留分支 id，单 atlas，item 分支表为空；
   - separate（=0）：806 B；主干与分支 item 都输出，分支 item `branch=dev`，双 atlas
-    （`atlas100/atlas0_dev.png` + `atlas0/atlas0.png`），无 block5。
+    （`atlas100/atlas0_dev.png` + `atlas0/atlas0.png`），item block 的 ver2 分支表含 ["dev"]。
+    实测两张 atlas 的 sprite 区域与主/分支源 PNG 逐像素一致，区域外 alpha 全 0。
   发布接线（merged/separate 两种字节布局）尚未做；现有 `--branches` 只写 block5，不等同这两种模式。
 * **像素命中块（block3）**：已用合成包（Probe11/16 整包；Probe18 SVG 掩码的 block3）
   对齐官方字节，采样规则见 §6.3；Basic/Builder 本身没有命中组件。含 SVG 的整包

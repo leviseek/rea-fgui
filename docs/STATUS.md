@@ -26,7 +26,7 @@
 | HTTP 发布 | `POST /api/publish` 从 XML 发布 Basic：52,516 B 与官方逐字节一致；`out` 越出工程目录→400 且不落盘 | 本机 curl |
 | 官方重发布 | 改 XML 后官方 `PublishHandler` vs 我方 `--rotated-wh` 从零发布：同 52,527 B，**100.0000% 一致** | `scripts/official_republish_smoke.py` |
 | exotic 发布 | 合成包官方对照：Probe sound/misc 214 B、Probe2 spine+dragonbones+font 351 B、Probe3 font 238 B、Probe5 font 多页/非 BMP 272 B，全部 **100.0000%** | `C:/Temp/rea-exotic2` + `font::tests` / `spine_dragonbones_and_font_descriptor_fields` |
-| branch 自动发现 | fixture `dev`：kn7w3→kn7w0、kn7w2→kn7w1；`branch-plan` 输出 JSON；官方 merged 469 B / separate 806 B 模式已实测 | `cargo test -p fgui-publish branch`；`publish-encode branch-plan --project ... --package Branch` |
+| branch 自动发现 | fixture `dev`：kn7w3→kn7w0、kn7w2→kn7w1；`branch-plan` 输出 JSON；官方 merged 469 B / separate 806 B 模式已实测；separate 双 atlas 区域与源 PNG 逐像素一致、区外 alpha=0 | `cargo test -p fgui-publish branch`；`publish-encode branch-plan --project ... --package Branch` |
 | id 重映射 | Probe18 `msk00081→nmsk0081`：item id/sprite id/字符串表全变；CLI 与 HTTP `id_map` 均产出 451 B、dump 为新 id；`idmap` 单测 2 个；旧 id 不再出现在表内 | `cargo test -p fgui-publish idmap`；`publish-encode from-xml --id-map` |
 | 像素命中 block3 | Probe11 双掩码 762 B、Probe16 带偏移 435 B 整包 **100.0000%**；Probe18 SVG 掩码的 block3 29 B 逐字节一致（整包 435 vs 451 B，差异在 atlas SVG trim 元数据，不在 block3）；Probe12/13/15 定采样/位序/alpha 阈值 | `hittest::tests` + `C:/Temp/rea-exotic2` |
 | Pixi 实验后端 | 图片/loader/字模文字/9grid/polygon/list 可渲染（列表内容裁剪走 Pixi mask，空列表与滚动条 chrome 同步录制）；WindowFrame、TextButton vs Canvas2D **0 差异**；StartScene/MainView 设计/运行时 0.004%、默认棋盘背景 0 差异；**291/291 样本全部走 Pixi 且逐像素一致（0 差异）**，30/61/93 子集亦全 0；SVG/缩放位图/SVG 九宫格/硬边与圆角 rect/椭圆/多边形/loader 图标/文字框裁剪均与 Canvas2D 一致 | `node scripts/pixi_smoke.mjs`；`node scripts/pixi_coverage.mjs --keys scripts/sets/291.txt`（均需起 viewer） |
@@ -119,8 +119,8 @@ warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算�
    `<branch>/<pkg>/package_branch.xml`（`branchDescription`），按 类型+path+name 匹配主干；
    `publish-encode branch-plan` 输出 branches 与 branch id→main id（fixture 验证 `dev`、
    kn7w3→kn7w0、kn7w2→kn7w1）。官方两种发布模式已实测：merged（`branchProcessing=1`）469 B
-   （主干 id + 分支内容/尺寸 + item.branches + 单 atlas + 无 block5）；separate（=0）806 B
-   （主干/分支双 item、branch=dev、双 atlas、无 block5）。**发布接线尚未做**；现有 `--branches`
+   （主干 id + 分支内容/尺寸 + item.branches + 单 atlas，item 分支表为空）；separate（=0）806 B
+   （主干/分支双 item、branch=dev、双 atlas，item block 的 ver2 分支表含 ["dev"]）。**发布接线尚未做**；现有 `--branches`
    只是显式 block5，不等同这两种模式。id 重映射支持显式 map：`publish-encode from-xml --id-map old=new,...`、
    HTTP `id_map` / MCP `id_map`（语义同 OpenFairyGUI `effectiveResourceIds.get(id) ?? id`）。
    构建后重写字符串表及 item/sprite/file 字段，rawData/block3 的字符串下标自动跟随；目标 id 必须唯一

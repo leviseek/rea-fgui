@@ -1,19 +1,19 @@
 {
-  "generatedAt": "2026-10-30T00:15:25.021Z",
+  "generatedAt": "2026-10-30T00:21:42.141Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\200.txt",
   "fingerprint": {
     "git": {
-      "rev": "f2dd7195ec31b6eb27f8db0d5dc4c3c284f31666",
+      "rev": "bcb6ffb8ae7ec59cfcda088ee4cf8252465c3142",
       "dirty": true,
-      "subject": "feat(viewer): 嵌套过渡支持 Sound 动作"
+      "subject": "fix(viewer): 过渡级 repeat 按整轮重播"
     },
     "dist": {
-      "hash": "d4132f3a2850b05b",
+      "hash": "8e6413fe01dd3285",
       "files": 45,
-      "bytes": 1207820,
+      "bytes": 1209556,
       "scope": "viewer-src+public+lock"
     },
     "backend": {

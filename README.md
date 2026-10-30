@@ -189,7 +189,7 @@ node scripts/baseline.mjs --components "Basic/Button.xml,Basic/WindowFrame.xml" 
 规范见 [refs/official/README.md](refs/official/README.md)。
 
 运行时（TestView / Test Camera）那把尺子：`tools/editor-runtime-oracle/` +
-`python scripts/runtime_oracle.py`（Canvas2D 6/6 过 0.5%；Pixi 6/6 过 1.0%，见 [docs/p3-clean-oracle.md](docs/p3-clean-oracle.md)）；
+`python scripts/runtime_oracle.py`（Canvas2D 6/6 过 0.5%；Pixi 6/6 过 0.5%，见 [docs/p3-clean-oracle.md](docs/p3-clean-oracle.md)）；
 官方运行时画面里出现解释不了的常量色/常量 alpha 时，用 `tools/editor-runtime-probe/`
 在进程内 dump 相机 + 运行时显示树 + 边缘像素取证。
 
@@ -206,8 +206,8 @@ node scripts/baseline.mjs --components "Basic/Button.xml,Basic/WindowFrame.xml" 
   （214/351/238/272/435/762 B 全等；font 的 `.fnt` 内嵌为大端 rawData）。
 - **PixiJS 实验后端**：`?renderer=pixi` 逐 draw op 渲染图片/loader/9grid/字模文字/
   rect/ellipse/polygon/list（含内容裁剪与滚动条 chrome），WindowFrame、TextButton 与
-  Canvas2D 0 差异；30 样本覆盖 30/30 全部 ≤0.5%（23 个 0 差异，SVG/硬边与圆角 rect/loader 图标 0 差异；整页 MainView 设计/运行时 0.004%、默认棋盘背景 0 差异），默认仍是 Canvas2D。
+  Canvas2D 0 差异；30 样本覆盖 30/30 全部 ≤0.5%（26 个 0 差异，SVG/缩放位图/硬边与圆角 rect/loader 图标 0 差异；整页 MainView 设计/运行时 0.004%、默认棋盘背景 0 差异），默认仍是 Canvas2D。
 - **未完成**：branch 自动推导（成员关系在编辑器资源库）、id 重映射（运行时 API）；
-  Pixi 完整替换渲染层（文字回退/椭圆/贴图缩放精度）；过渡嵌套覆盖属性动画与 Sound
+  Pixi 完整替换渲染层（文字回退/椭圆精度）；过渡嵌套覆盖属性动画与 Sound
   （再次嵌套未做）；
   远端 CI 首跑（本地干净工作树已按 CI 步骤全过）。

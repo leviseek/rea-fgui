@@ -1,21 +1,21 @@
 {
-  "generatedAt": "2026-10-29T23:59:59.115Z",
+  "generatedAt": "2026-10-30T00:19:14.250Z",
   "project": "C:\\Temp\\rea-oracle2",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\runtime6.txt",
   "selectMode": "fixed",
   "alphaModel": "premult",
   "oracle": "testview-runtime",
-  "startedAt": "2026-10-29T23:59:42.921Z",
+  "startedAt": "2026-10-30T00:18:58.249Z",
   "fingerprint": {
     "git": {
-      "rev": "d40287b44b361c15b944afb4f5e1c6af2e66c631",
-      "dirty": false,
-      "subject": "feat(viewer): Pixi 状态条同步当前覆盖范围"
+      "rev": "bcb6ffb8ae7ec59cfcda088ee4cf8252465c3142",
+      "dirty": true,
+      "subject": "fix(viewer): 过渡级 repeat 按整轮重播"
     },
     "dist": {
-      "hash": "ece6f1c9ce8a0aec",
+      "hash": "8e6413fe01dd3285",
       "files": 45,
-      "bytes": 1202426,
+      "bytes": 1209556,
       "scope": "viewer-src+public+lock"
     },
     "backend": {
@@ -31,9 +31,9 @@
   },
   "total": 6,
   "captured": 6,
-  "pass05": 5,
+  "pass05": 6,
   "pass1": 6,
-  "passRate05": 0.8333333333333334,
+  "passRate05": 1.0,
   "passRate1": 1.0,
   "rows": [
     {
@@ -157,16 +157,11 @@
         1345,
         719
       ],
-      "diffPixels": 12,
-      "ratio": 0.005911330049261084,
-      "maxDelta": 36,
-      "bbox": [
-        71,
-        1,
-        71,
-        12
-      ],
-      "pass05": false,
+      "diffPixels": 0,
+      "ratio": 0.0,
+      "maxDelta": 2,
+      "bbox": null,
+      "pass05": true,
       "pass1": true
     },
     {
@@ -231,9 +226,9 @@
         818,
         326
       ],
-      "diffPixels": 352,
-      "ratio": 0.00036666666666666667,
-      "maxDelta": 139,
+      "diffPixels": 40,
+      "ratio": 4.1666666666666665e-05,
+      "maxDelta": 37,
       "bbox": [
         26,
         20,

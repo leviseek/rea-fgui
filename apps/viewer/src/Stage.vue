@@ -1120,6 +1120,31 @@ function svgSs(w: number, h: number): number {
 }
 
 const svgRasterCache = new Map<string, HTMLCanvasElement>()
+const scaledRasterCache = new Map<string, HTMLCanvasElement>()
+
+/** 位图缩放后的显示尺寸画布：Pixi 用 1:1 贴图，避免 GPU 采样与 Canvas2D 平滑缩放差 1px。 */
+function scaledImageRaster(
+  img: HTMLImageElement,
+  key: string,
+  w: number,
+  h: number,
+): HTMLCanvasElement | null {
+  const cw = Math.max(1, Math.round(w))
+  const ch = Math.max(1, Math.round(h))
+  const ck = `${key}|${cw}x${ch}`
+  const hit = scaledRasterCache.get(ck)
+  if (hit) return hit
+  const c = document.createElement('canvas')
+  c.width = cw
+  c.height = ch
+  const g = c.getContext('2d')
+  if (!g) return null
+  g.imageSmoothingEnabled = true
+  g.imageSmoothingQuality = 'high'
+  g.drawImage(img, 0, 0, cw, ch)
+  scaledRasterCache.set(ck, c)
+  return c
+}
 // Chrome 对 <img src=xxx.svg> 只按**固有尺寸**栅格化，drawImage 放大时是位图拉伸；
 // 要让矢量在目标分辨率上重新栅格化，得把 SVG 源码的 width/height 改写成目标尺寸再当图加载。
 // 官方 Skia 是直接按目标尺寸解析矢量，两者在小图标上的覆盖率因此差 1 段 AA
@@ -2603,11 +2628,12 @@ async function drawElement(
           (nine?.scale === '9grid' && !!nine?.grid) || (a.scale === '9grid' && !!a.scale9grid)
         const isSvg = !!a.fileName?.toLowerCase().endsWith('.svg')
         const svgPlain = isSvg && !nineSlice && nine?.scale !== 'tile'
+        const rasterPlain = !isSvg && !nineSlice && nine?.scale !== 'tile'
         if (pixiMatrix) {
           if (!img) unsupportedPixi('图片缺失')
           else if ((nine?.scale === '9grid' || a.scale === '9grid') && !!a.fileName?.toLowerCase().endsWith('.svg')) unsupportedPixi('SVG 九宫格')
-          else if (svgPlain) {
-            /* 延迟到栅格化之后再录 */
+          else if (svgPlain || rasterPlain) {
+            /* 延迟到栅格化/缩放之后再录 */
           } else {
             const gridArr =
               nine?.scale === '9grid' && grid && grid.length === 4
@@ -2751,6 +2777,30 @@ async function drawElement(
             /^#[0-9a-fA-F]{6}$/.test(tintHex) && tintHex.toLowerCase() !== '#ffffff'
               ? tintedRaster(img, img.currentSrc || img.src, dw, dh, tintHex)
               : null
+          if (pixiMatrix && rasterPlain) {
+            const src = img.currentSrc || img.src
+            const scaled =
+              !tinted && (dw !== img.naturalWidth || dh !== img.naturalHeight)
+                ? scaledImageRaster(img, src, dw, dh)
+                : null
+            const source = tinted ?? scaled
+            recordPixi({
+              kind: 'image',
+              matrix: pixiMatrix,
+              x,
+              y,
+              w: dw,
+              h: dh,
+              alpha: ctx.globalAlpha,
+              url: source ? '' : src,
+              source: source ?? undefined,
+              smooth: !!source,
+              flipX,
+              flipY,
+              tint: !source && /^#[0-9a-fA-F]{6}$/.test(tintHex) ? tintHex : null,
+              nine: nine?.scale === 'tile' ? { grid: [0, 0, 0, 0], tile: true } : undefined,
+            })
+          }
           if (tinted) ctx.drawImage(tinted, x, y, dw, dh)
           else drawImageMaybeSvg(ctx, img, x, y, dw, dh, !!a.fileName?.toLowerCase().endsWith('.svg'))
         }

@@ -1,21 +1,21 @@
 {
-  "generatedAt": "2026-10-30T00:19:14.250Z",
+  "generatedAt": "2026-10-30T15:10:41.564Z",
   "project": "C:\\Temp\\rea-oracle2",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\runtime6.txt",
   "selectMode": "fixed",
   "alphaModel": "premult",
   "oracle": "testview-runtime",
-  "startedAt": "2026-10-30T00:18:58.249Z",
+  "startedAt": "2026-10-30T15:10:25.306Z",
   "fingerprint": {
     "git": {
-      "rev": "bcb6ffb8ae7ec59cfcda088ee4cf8252465c3142",
+      "rev": "d71321e2826ce80e57a9ce89580415fd9590b43c",
       "dirty": true,
-      "subject": "fix(viewer): 过渡级 repeat 按整轮重播"
+      "subject": "docs: 补 id 重映射的分支覆盖语义"
     },
     "dist": {
-      "hash": "8e6413fe01dd3285",
+      "hash": "25f02d5cde8e9b94",
       "files": 45,
-      "bytes": 1209556,
+      "bytes": 1215146,
       "scope": "viewer-src+public+lock"
     },
     "backend": {
@@ -189,8 +189,8 @@
         818,
         326
       ],
-      "diffPixels": 122,
-      "ratio": 0.00012708333333333332,
+      "diffPixels": 102,
+      "ratio": 0.00010625,
       "maxDelta": 104,
       "bbox": [
         506,

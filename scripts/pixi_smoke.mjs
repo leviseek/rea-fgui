@@ -61,6 +61,8 @@ writeFileSync(
     <component id="cmp00002" name="TextOnly.xml" path="/" exported="true"/>
     <component id="cmp00003" name="SvgOnly.xml" path="/" exported="true"/>
     <component id="cmp00004" name="MovieclipOnly.xml" path="/" exported="true"/>
+    <component id="cmp00005" name="ShapesOnly.xml" path="/" exported="true"/>
+    <component id="cmp00006" name="ClippedText.xml" path="/" exported="true"/>
   </resources>
 </packageDescription>
 `,
@@ -82,6 +84,27 @@ writeFileSync(
 <component size="120,40">
   <displayList>
     <text id="n0_t" name="t" xy="4,4" size="100,20" text="Pixi 文本" fontSize="14" color="#ffffff"/>
+  </displayList>
+</component>
+`,
+)
+writeFileSync(
+  join(PROJECT, 'assets/P/ShapesOnly.xml'),
+  `<?xml version="1.0" encoding="utf-8"?>
+<component size="80,40">
+  <displayList>
+    <graph id="s1" name="ellipse" xy="4,4" size="20,20" type="eclipse" lineColor="#ffffffff" fillColor="#80202020" lineSize="2"/>
+    <graph id="s2" name="polygon" xy="30,4" size="40,30" type="polygon" lineColor="#ff68baba" lineSize="1" fillColor="#604a90d0" points="0,30,20,0,40,30"/>
+  </displayList>
+</component>
+`,
+)
+writeFileSync(
+  join(PROJECT, 'assets/P/ClippedText.xml'),
+  `<?xml version="1.0" encoding="utf-8"?>
+<component size="80,20">
+  <displayList>
+    <text id="t" name="t" xy="4,2" size="12,16" text="ClippedTitle" fontSize="12" color="#ffffff" singleLine="true" autoSize="none"/>
   </displayList>
 </component>
 `,
@@ -347,6 +370,30 @@ for (const runtime of [false, true]) {
   console.log(
     `nested page ok: MainView ${suffix} items=${mvState.items}, diff ${(mvDiff.diff_ratio * 100).toFixed(3)}%`,
   )
+}
+
+// 椭圆/多边形走 Canvas2D 光栅后录制；文字按自身文本框裁剪，Pixi 也要一致。
+for (const [comp, label, threshold] of [
+  ['ShapesOnly.xml', 'shapes', 0.005],
+  ['ClippedText.xml', 'clipped text', 0.005],
+]) {
+  const qq = new URLSearchParams({ project: PROJECT, package: 'P', component: comp, flat: '1', scale: '1' })
+  const c2d = join(TMP, `${label.replace(/[^a-z]/g, '')}-c2d.png`)
+  const gl = join(TMP, `${label.replace(/[^a-z]/g, '')}-gl.png`)
+  capture(c2d, `${BASE}/?${qq}`, 'canvas')
+  qq.set('renderer', 'pixi')
+  const st = capture(
+    gl,
+    `${BASE}/?${qq}`,
+    '.pixi-canvas',
+    `(() => { const m = document.querySelector('.canvas-box canvas'); return { renderer: m?.dataset.renderer } })()`,
+  )
+  if (st?.renderer !== 'pixi') throw new Error(`${label} 没有走 Pixi：${JSON.stringify(st)}`)
+  const d = diff(c2d, gl)
+  if (d.diff_ratio > threshold) {
+    throw new Error(`${label} Pixi/Canvas 差异 ${(d.diff_ratio * 100).toFixed(3)}% > ${threshold * 100}%`)
+  }
+  console.log(`${label} ok: diff ${(d.diff_ratio * 100).toFixed(3)}%`)
 }
 
 const fallbackParams = new URLSearchParams({

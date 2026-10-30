@@ -2169,8 +2169,7 @@ function rasterizeRoundRect(
   return true
 }
 
-function drawHardShape(
-  ctx: CanvasRenderingContext2D,
+function hardShapeRaster(
   bx: number,
   by: number,
   bw: number,
@@ -2178,19 +2177,19 @@ function drawHardShape(
   draw: (c: CanvasRenderingContext2D) => void,
   cover = 0.5,
   superSample = HARD_SHAPE_S,
-): boolean {
+): { canvas: HTMLCanvasElement; x0: number; y0: number } | null {
   const x0 = Math.floor(bx) - 1
   const y0 = Math.floor(by) - 1
   const w0 = Math.ceil(bw) + 3
   const h0 = Math.ceil(bh) + 3
-  if (w0 <= 0 || h0 <= 0 || w0 * h0 > 600000) return false
+  if (w0 <= 0 || h0 <= 0 || w0 * h0 > 600000) return null
   let S = superSample
   if (w0 * S * h0 * S > 4194304) S = HARD_SHAPE_S
   const big = document.createElement('canvas')
   big.width = w0 * S
   big.height = h0 * S
   const bc = big.getContext('2d')
-  if (!bc) return false
+  if (!bc) return null
   bc.setTransform(S, 0, 0, S, -x0 * S, -y0 * S)
   draw(bc)
   const src = bc.getImageData(0, 0, big.width, big.height).data
@@ -2198,7 +2197,7 @@ function drawHardShape(
   out.width = w0
   out.height = h0
   const oc = out.getContext('2d')
-  if (!oc) return false
+  if (!oc) return null
   const img = oc.createImageData(w0, h0)
   const dst = img.data
   // 官方是「1 采样/像素」的硬光栅化（参考图里没有任何半覆盖像素），所以这里不能只取
@@ -2248,7 +2247,57 @@ function drawHardShape(
     }
   }
   oc.putImageData(img, 0, 0)
+  return { canvas: out, x0, y0 }
+}
+
+function drawHardShape(
+  ctx: CanvasRenderingContext2D,
+  bx: number,
+  by: number,
+  bw: number,
+  bh: number,
+  draw: (c: CanvasRenderingContext2D) => void,
+  cover = 0.5,
+  superSample = HARD_SHAPE_S,
+): boolean {
+  const r = hardShapeRaster(bx, by, bw, bh, draw, cover, superSample)
+  if (!r) return false
+  ctx.drawImage(r.canvas, r.x0, r.y0)
   return true
+}
+
+function polygonRaster(
+  x: number,
+  y: number,
+  points: number[],
+  draw: (c: CanvasRenderingContext2D) => void,
+): { canvas: HTMLCanvasElement; x0: number; y0: number } | null {
+  if (points.length < 6) return null
+  let minX = Infinity
+  let minY = Infinity
+  let maxX = -Infinity
+  let maxY = -Infinity
+  for (let i = 0; i + 1 < points.length; i += 2) {
+    const px = x + (points[i] || 0)
+    const py = y + (points[i + 1] || 0)
+    minX = Math.min(minX, px)
+    minY = Math.min(minY, py)
+    maxX = Math.max(maxX, px)
+    maxY = Math.max(maxY, py)
+  }
+  const x0 = Math.floor(minX) - 2
+  const y0 = Math.floor(minY) - 2
+  const w0 = Math.ceil(maxX - minX) + 5
+  const h0 = Math.ceil(maxY - minY) + 5
+  if (w0 <= 0 || h0 <= 0 || w0 * h0 > 600000) return null
+  const out = document.createElement('canvas')
+  out.width = w0
+  out.height = h0
+  const oc = out.getContext('2d')
+  if (!oc) return null
+  oc.translate(-x0, -y0)
+  draw(oc)
+  return { canvas: out, x0, y0 }
 }
 
 function drawPlaceholder(
@@ -2901,6 +2950,16 @@ async function drawElement(
       ctx.beginPath()
       ctx.rect(x, y, Math.max(1, tw), Math.max(1, th))
       ctx.clip()
+      if (pixiMode) {
+        recordPixi({
+          kind: 'clip',
+          matrix: pixiMatrixOf(ctx),
+          x,
+          y,
+          w: Math.max(1, tw),
+          h: Math.max(1, th),
+        })
+      }
 
       const tx =
         a.align === 'center' ? x + tw / 2 : a.align === 'right' ? x + tw - gutter : x + gutter
@@ -2943,6 +3002,7 @@ async function drawElement(
         }
       }
       ;(ctx as any).letterSpacing = '0px'
+      if (pixiMode) recordPixi({ kind: 'unclip' })
       break
     }
     case 'graph': {
@@ -2959,22 +3019,7 @@ async function drawElement(
       const shapeLine = a.lineColor ?? (shapeType || a.fillColor !== undefined ? '#000000' : undefined)
       if (pixiMatrix) {
         if (a.type === 'polygon' && a.points) {
-          recordPixi({
-            kind: 'graph',
-            matrix: pixiMatrix,
-            x,
-            y,
-            w,
-            h,
-            alpha: ctx.globalAlpha,
-            shape: 'polygon',
-            points: String(a.points)
-              .split(',')
-              .map((v) => Number(v) || 0),
-            fill: a.fillColor ?? null,
-            stroke: a.lineColor ?? null,
-            lineSize: a.lineSize === undefined ? (a.lineColor ? 1 : 0) : num(a.lineSize, 0),
-          })
+          /* 延迟到 AA 光栅之后录制 */
         } else if (num(a.corner, 0) > 0) {
           const corner = num(a.corner, 0)
           const rrLs = a.lineSize === undefined ? (shapeLine ? 1 : 0) : num(a.lineSize, 0)
@@ -3039,19 +3084,7 @@ async function drawElement(
             }
           }
         } else if (a.type === 'ellipse' || a.type === 'eclipse') {
-          recordPixi({
-            kind: 'graph',
-            matrix: pixiMatrix,
-            x,
-            y,
-            w,
-            h,
-            alpha: ctx.globalAlpha,
-            shape: 'ellipse',
-            fill: fillInvisible ? null : (shapeFill ?? null),
-            stroke: shapeLine ?? null,
-            lineSize: num(a.lineSize, shapeLine ? 1 : 0),
-          })
+          /* 延迟到硬光栅之后录制 */
         } else if (a.type !== undefined && a.type !== '') {
           unsupportedPixi(`图形 ${a.type}`)
         } else if (a.fillColor !== undefined || a.lineColor !== undefined) {
@@ -3185,6 +3218,81 @@ async function drawElement(
       ) {
         break
       }
+      if (a.type === 'polygon' && a.points) {
+        // Canvas2D 仍走原来的直接 AA 绘制（缩放/DPR 下不失真）；Pixi 只在 1:1 预览时
+        // 复用同一份 1x 光栅画布，避免 GPU 与 Canvas2D 的 AA 差。
+        if (pixiMatrix) {
+          const pts = String(a.points).split(',').map((v) => Number(v) || 0)
+          const pr = polygonRaster(x, y, pts, drawShape)
+          if (pr) {
+            recordPixi({
+              kind: 'image',
+              matrix: pixiMatrix,
+              x: pr.x0,
+              y: pr.y0,
+              w: pr.canvas.width,
+              h: pr.canvas.height,
+              alpha: ctx.globalAlpha,
+              url: '',
+              source: pr.canvas,
+            })
+          } else {
+            recordPixi({
+              kind: 'graph',
+              matrix: pixiMatrix,
+              x,
+              y,
+              w,
+              h,
+              alpha: ctx.globalAlpha,
+              shape: 'polygon',
+              points: pts,
+              fill: a.fillColor ?? null,
+              stroke: a.lineColor ?? null,
+              lineSize: a.lineSize === undefined ? (a.lineColor ? 1 : 0) : num(a.lineSize, 0),
+            })
+          }
+        }
+        drawShape(ctx)
+        break
+      }
+      if (isEllipse) {
+        const hr = hardShapeRaster(x, y, w, h, drawShape, 0.5, HARD_ELLIPSE_S)
+        if (hr) {
+          if (pixiMatrix) {
+            recordPixi({
+              kind: 'image',
+              matrix: pixiMatrix,
+              x: hr.x0,
+              y: hr.y0,
+              w: hr.canvas.width,
+              h: hr.canvas.height,
+              alpha: ctx.globalAlpha,
+              url: '',
+              source: hr.canvas,
+            })
+          }
+          ctx.drawImage(hr.canvas, hr.x0, hr.y0)
+        } else {
+          if (pixiMatrix) {
+            recordPixi({
+              kind: 'graph',
+              matrix: pixiMatrix,
+              x,
+              y,
+              w,
+              h,
+              alpha: ctx.globalAlpha,
+              shape: 'ellipse',
+              fill: fillInvisible ? null : (shapeFill ?? null),
+              stroke: shapeLine ?? null,
+              lineSize: num(a.lineSize, shapeLine ? 1 : 0),
+            })
+          }
+          drawShape(ctx)
+        }
+        break
+      }
       if (
         !hardNeeded ||
         !drawHardShape(
@@ -3298,6 +3406,16 @@ async function drawElement(
         ctx.beginPath()
         ctx.rect(0, 0, w, h)
         ctx.clip()
+        if (pixiMode) {
+          recordPixi({
+            kind: 'clip',
+            matrix: pixiMatrixOf(ctx),
+            x: 0,
+            y: 0,
+            w,
+            h,
+          })
+        }
       }
       let contentH = 0
       for (const item of items) {
@@ -3343,6 +3461,7 @@ async function drawElement(
           effectiveScrollBar(rootBg),
         )
       }
+      if (scrollRoot && pixiMode) recordPixi({ kind: 'unclip' })
       ctx.restore()
       break
     }

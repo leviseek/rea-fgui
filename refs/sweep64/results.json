@@ -1,19 +1,19 @@
 {
-  "generatedAt": "2026-10-30T00:07:28.186Z",
+  "generatedAt": "2026-10-30T00:11:01.778Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\64.txt",
   "fingerprint": {
     "git": {
-      "rev": "219355875190eab129cf251d3eff0b4f009d77f2",
+      "rev": "96a9b018126f66b6f9171fadf35ffaba8d5fb1b4",
       "dirty": true,
-      "subject": "test(viewer): Pixi 运行时 oracle 6/6 @1.0%"
+      "subject": "feat(viewer): 过渡 Transition 动作播放子组件过渡"
     },
     "dist": {
-      "hash": "13a869b216c664e8",
+      "hash": "f73f94584890ae0b",
       "files": 45,
-      "bytes": 1207051,
+      "bytes": 1207560,
       "scope": "viewer-src+public+lock"
     },
     "backend": {

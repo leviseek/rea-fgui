@@ -16,11 +16,13 @@ const CAPTURE = join(resolve('.'), 'scripts/capture_stage.mjs')
 
 rmSync(ROOT, { recursive: true, force: true })
 mkdirSync(join(ROOT, 'assets/P'), { recursive: true })
+writeFileSync(join(ROOT, 'assets/P/beep.wav'), Buffer.alloc(64))
 writeFileSync(
   join(ROOT, 'assets/P/package.xml'),
   `<?xml version="1.0" encoding="utf-8"?>
 <packageDescription id="nstpkg01">
   <resources>
+    <sound id="snd00001" name="beep.wav" path="/" exported="true"/>
     <component id="cmpinner" name="Inner.xml" path="/" exported="true"/>
     <component id="cmpouter" name="Outer.xml" path="/" exported="true"/>
   </resources>
@@ -33,6 +35,7 @@ writeFileSync(
 <component size="40,20">
   <transition name="tInner">
     <item time="0" type="Alpha" target="n0" startValue="1" endValue="0" tween="true" duration="20" ease="Linear"/>
+    <item time="0" type="Sound" sound="ui://nstpkg01snd00001" volume="0.3"/>
   </transition>
   <displayList>
     <graph id="n0" name="n0" xy="0,0" size="40,20" type="rect" fillColor="#ffffffff" lineSize="0"/>
@@ -56,6 +59,14 @@ writeFileSync(
 
 const url = `${BASE}/?project=${encodeURIComponent(ROOT)}&package=P&component=Outer.xml&flat=1&scale=1`
 const evalCode = `(async()=>{
+  window.__nestedSnd={plays:0,vol:null,src:null};
+  window.Audio=class{
+    constructor(src){window.__nestedSnd.src=src}
+    set volume(v){window.__nestedSnd.vol=v}
+    get volume(){return window.__nestedSnd.vol}
+    play(){window.__nestedSnd.plays++;return Promise.resolve()}
+    pause(){}
+  };
   const cv=()=>document.querySelector('.canvas-box canvas');
   const alpha=()=>{const c=cv();const g=c.getContext('2d');return g.getImageData(c.width>>1,c.height>>1,1,1).data[3]};
   const before=alpha();
@@ -67,7 +78,7 @@ const evalCode = `(async()=>{
   const during={alpha:alpha(),transition:c?.dataset.transition??null,nested:c?.dataset.transitionNested??null};
   [...document.querySelectorAll('.page-btn')].find(x=>x.textContent.trim()==='停止').click();
   await new Promise(r=>setTimeout(r,120));
-  return {before,during,after:alpha()};
+  return {before,during,after:alpha(),sound:{...window.__nestedSnd}};
 })()`
 const r = spawnSync(
   process.execPath,
@@ -92,7 +103,9 @@ if (!String(out.during.transition || '').startsWith('tOuter')) {
 }
 if (out.during.alpha > 60) throw new Error(`子过渡没有把 alpha 降下来：${out.during.alpha}`)
 if (out.after < 200) throw new Error(`停止后 alpha 没有恢复：${out.after}`)
+if (out.sound.plays !== 1) throw new Error(`子过渡 Sound 应只播一次，实际 ${out.sound.plays}`)
+if (out.sound.vol !== 0.3) throw new Error(`子过渡 Sound 音量应为 0.3，实际 ${out.sound.vol}`)
 console.log(
   `PASS transition nested: alpha ${out.before} → ${out.during.alpha} → ${out.after}, ` +
-    `transition=${out.during.transition}, nested=${out.during.nested}`,
+    `transition=${out.during.transition}, nested=${out.during.nested}, sound=${out.sound.plays}`,
 )

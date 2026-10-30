@@ -4000,6 +4000,7 @@ async function playTransition(t: TransitionInfo, repeat = 0) {
     items: (TimedItem & { attrs: Record<string, string> })[]
     targets: Map<string, Elem>
     originals: Map<Elem, Record<string, string>>
+    playedSounds: Set<number>
   }
   let end = 1
   let total = 1
@@ -4049,6 +4050,7 @@ async function playTransition(t: TransitionInfo, repeat = 0) {
         items: nItems,
         targets: nTargets,
         originals: new Map([...nTargets.values()].map((e) => [e, { ...e.attrs }])),
+        playedSounds: new Set(),
       })
       if (canvas.value) {
         canvas.value.dataset.transitionNested = String(nestedTimelines.length)
@@ -4125,6 +4127,17 @@ async function playTransition(t: TransitionInfo, repeat = 0) {
         if (Object.keys(diff).length) overrides[key] = diff
       }
       nestedOverrideMap.set(n.rootKey, overrides)
+    }
+    for (const n of nestedTimelines) {
+      const local = frame - n.start
+      if (local < 0) continue
+      for (let i = 0; i < n.items.length; i++) {
+        const a = n.items[i].attrs
+        if ((a.type ?? '').toLowerCase() !== 'sound' || n.playedSounds.has(i)) continue
+        if (local < n.items[i].time) continue
+        n.playedSounds.add(i)
+        playSound(String(a.sound ?? a.value ?? a.url ?? ''), num(a.volume, 1))
+      }
     }
     for (let i = 0; i < items.length; i++) {
       const a = items[i].attrs

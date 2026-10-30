@@ -100,7 +100,7 @@ fn main() {
             "publish-encode compare   --in <expected> --actual <actual> [--detail] [--max-runs N]"
         );
         println!(
-            "publish-encode from-xml  --project <dir> --package <name> [--baseline <bytes>] [--layout <bytes>] [--atlas-page WxH] [--atlas-order <json>] [--atlas-png <path>] [--atlas-auto] [--from-scratch] [--fill-raw] [--fill-strings] [--branches a,b] [--rotated-wh] [--exclude id1,id2] [--out <bytes>] [--detail]"
+            "publish-encode from-xml  --project <dir> --package <name> [--baseline <bytes>] [--layout <bytes>] [--atlas-page WxH] [--atlas-order <json>] [--atlas-png <path>] [--atlas-auto] [--from-scratch] [--fill-raw] [--fill-strings] [--branches a,b] [--id-map old=new,...] [--rotated-wh] [--exclude id1,id2] [--out <bytes>] [--detail]"
         );
         std::process::exit(0);
     }
@@ -244,6 +244,17 @@ fn main() {
                         .collect()
                 })
                 .unwrap_or_default();
+            let id_map: HashMap<String, String> = f
+                .val("id-map")
+                .map(|s| {
+                    s.split(',')
+                        .filter_map(|pair| {
+                            let (old, new) = pair.split_once('=')?;
+                            Some((old.trim().to_string(), new.trim().to_string()))
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
 
             let opts = xmlpkg::Options {
                 project: std::path::Path::new(project),
@@ -263,6 +274,10 @@ fn main() {
                 },
             };
             let mut built = xmlpkg::build(&opts).unwrap_or_else(|e| panic!("从 XML 构建失败：{e}"));
+            if !id_map.is_empty() {
+                fgui_publish::idmap::apply(&mut built, &id_map)
+                    .unwrap_or_else(|e| panic!("应用 id 映射失败：{e}"));
+            }
             if f.flag("rotated-wh") {
                 // 当前编辑器版本对 rotated sprite 的 rect 写 (x,y,h,w)；旧基线写 (x,y,w,h)。
                 for sp in &mut built.sprites {

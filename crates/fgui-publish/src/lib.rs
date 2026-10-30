@@ -12,6 +12,7 @@ pub mod diff;
 pub mod encode;
 pub mod font;
 pub mod hittest;
+pub mod idmap;
 pub mod publish;
 pub mod rawdata;
 pub mod vips;

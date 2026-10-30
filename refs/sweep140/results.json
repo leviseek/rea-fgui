@@ -1,14 +1,14 @@
 {
-  "generatedAt": "2026-10-30T16:02:38.137Z",
+  "generatedAt": "2026-10-30T16:18:05.958Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\140.txt",
   "fingerprint": {
     "git": {
-      "rev": "7132f2061e0c9b32c452177e12cea4f6bb9b8c80",
+      "rev": "5b62e39c413a3abb35707bc4544eb3286f2856d4",
       "dirty": true,
-      "subject": "test(viewer): 提交 Pixi 批量像素覆盖脚本"
+      "subject": "feat(viewer): 运行时 list 数据预览注入"
     },
     "dist": {
       "hash": "4bd4d9ed6a02a1ab",
@@ -17,9 +17,9 @@
       "scope": "viewer-src+public+lock"
     },
     "backend": {
-      "hash": "c7e07fc6f4d9fa77",
+      "hash": "a4bcb15378d64dc5",
       "files": 11,
-      "bytes": 197348,
+      "bytes": 197524,
       "scope": "fgui-xml+fgui-model+fgui-http+Cargo.toml+Cargo.lock"
     },
     "http": {

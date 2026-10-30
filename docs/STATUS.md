@@ -26,6 +26,7 @@
 | HTTP 发布 | `POST /api/publish` 从 XML 发布 Basic：52,516 B 与官方逐字节一致；`out` 越出工程目录→400 且不落盘 | 本机 curl |
 | 官方重发布 | 改 XML 后官方 `PublishHandler` vs 我方 `--rotated-wh` 从零发布：同 52,527 B，**100.0000% 一致** | `scripts/official_republish_smoke.py` |
 | exotic 发布 | 合成包官方对照：Probe sound/misc 214 B、Probe2 spine+dragonbones+font 351 B、Probe3 font 238 B、Probe5 font 多页/非 BMP 272 B，全部 **100.0000%** | `C:/Temp/rea-exotic2` + `font::tests` / `spine_dragonbones_and_font_descriptor_fields` |
+| id 重映射 | Probe18 `msk00081→nmsk0081`：item id/sprite id/字符串表全变；`idmap` 单测 2 个；旧 id 不再出现在表内 | `cargo test -p fgui-publish idmap`；`publish-encode from-xml --id-map` |
 | 像素命中 block3 | Probe11 双掩码 762 B、Probe16 带偏移 435 B 整包 **100.0000%**；Probe18 SVG 掩码的 block3 29 B 逐字节一致（整包 435 vs 451 B，差异在 atlas SVG trim 元数据，不在 block3）；Probe12/13/15 定采样/位序/alpha 阈值 | `hittest::tests` + `C:/Temp/rea-exotic2` |
 | Pixi 实验后端 | 图片/loader/字模文字/9grid/polygon/list 可渲染（列表内容裁剪走 Pixi mask，空列表与滚动条 chrome 同步录制）；WindowFrame、TextButton vs Canvas2D **0 差异**；StartScene/MainView 设计/运行时 0.004%、默认棋盘背景 0 差异；**291/291 样本全部走 Pixi 且逐像素一致（0 差异）**，30/61/93 子集亦全 0；SVG/缩放位图/SVG 九宫格/硬边与圆角 rect/椭圆/多边形/loader 图标/文字框裁剪均与 Canvas2D 一致 | `node scripts/pixi_smoke.mjs`；`node scripts/pixi_coverage.mjs --keys scripts/sets/291.txt`（均需起 viewer） |
 | 运行时 oracle（Pixi） | 6/6 @1.0% 与 @0.5%；Button/ComboBox/WindowFrame/ProgressBar 0%，MainView 0.009%、StartScene 0.004% | `python scripts/runtime_oracle.py --skip-editor --renderer pixi` |
@@ -115,9 +116,10 @@ warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算�
    `(x,y,w,h)`（`gate --full` 的 Basic/Builder 字节对照继续走默认）。
 2. **发布格式**：branch 已支持显式写入；分支成员关系存在编辑器资源库
    （IDA：`FProject.ScanBranches` / `FPackageItem.get_branch/isBranchRoot`），package.xml 无来源，
-   自动推导不可行。id 重映射未支持（OpenFairyGUI 的 `getPublishedItemId` 语义为 `effectiveResourceIds.get(id) ?? id`，
-   有效 id 来自分支覆盖合并：分支资源沿用主分支资源 id；但工程 XML 无分支成员信息，无法自动推导，
-   也未提供显式 id-map）；font 的纹理页资源仍依赖工程内图片（rawData 已对齐）；block3 的 SVG 掩码按 package.xml 宽高光栅化（vips 优先、resvg 回退），Probe18 的 block3 29 B 与官方一致；含 SVG 的整包在 atlas trim 元数据上仍可能与官方不同（不影响 block3）。
+   自动推导不可行。id 重映射支持显式 map：`publish-encode from-xml --id-map old=new,...`、
+   HTTP `id_map` / MCP `id_map`（语义同 OpenFairyGUI `effectiveResourceIds.get(id) ?? id`）。
+   构建后重写字符串表及 item/sprite/file 字段，rawData/block3 的字符串下标自动跟随；目标 id 必须唯一
+   且为 8 位字母数字；movieclip 帧 id 不重映射。分支自动推导仍不可行（XML 无成员信息）；font 的纹理页资源仍依赖工程内图片（rawData 已对齐）；block3 的 SVG 掩码按 package.xml 宽高光栅化（vips 优先、resvg 回退），Probe18 的 block3 29 B 与官方一致；含 SVG 的整包在 atlas trim 元数据上仍可能与官方不同（不影响 block3）。
 3. **动效/运行时**：过渡预览（含 Sound 与嵌套 Transition）、movieclip 逐帧播放已做；
    嵌套 Transition 覆盖属性动画与 Sound，支持递归（深度上限 8）；运行时 oracle 覆盖 6 个组件
    （Canvas2D 6/6 @0.5%；Pixi 6/6 @0.5%）。

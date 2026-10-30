@@ -23,7 +23,7 @@ use axum::{
 use fgui_model::{Project, SetOp, StructOp};
 use serde::Deserialize;
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use tower_http::{cors::CorsLayer, services::ServeDir};
 
@@ -447,6 +447,9 @@ struct PublishBody {
     atlas_png: Option<String>,
     #[serde(default)]
     branches: Option<Vec<String>>,
+    /// 显式资源 id 重映射：{"old00001":"new00001"}
+    #[serde(default)]
+    id_map: Option<HashMap<String, String>>,
     #[serde(default)]
     rotated_wh: Option<bool>,
 }
@@ -483,6 +486,7 @@ async fn publish(Json(body): Json<PublishBody>) -> Response {
         out: &out,
         atlas_png: atlas_png.as_deref(),
         branches: body.branches.as_deref(),
+        id_map: body.id_map.as_ref(),
         rotated_wh: body.rotated_wh.unwrap_or(false),
     };
     match fgui_publish::publish::from_xml(&req) {

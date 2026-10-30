@@ -207,7 +207,7 @@ node scripts/baseline.mjs --components "Basic/Button.xml,Basic/WindowFrame.xml" 
 - **PixiJS 实验后端**：`?renderer=pixi` 逐 draw op 渲染图片/loader/9grid/字模文字/
   rect/ellipse/polygon/list（含内容裁剪与滚动条 chrome），WindowFrame、TextButton 与
   Canvas2D 0 差异；`node scripts/pixi_coverage.mjs` 批量复算：291 样本覆盖 291/291 **全部 0 差异**（30/61/93 子集亦然；SVG/缩放位图/SVG 九宫格/硬边与圆角 rect/椭圆/多边形/loader 图标/文字框裁剪均一致；整页 MainView 设计/运行时 0.004%、默认棋盘背景 0 差异），默认仍是 Canvas2D。
-- **未完成**：branch 自动推导（成员关系在编辑器资源库）、id 重映射（运行时 API）；
+- **未完成**：branch 自动推导（成员关系在编辑器资源库）；
   Pixi 完整替换渲染层（文字回退/椭圆精度）；过渡嵌套覆盖属性动画与 Sound
   （支持递归嵌套，深度上限 8）；list 运行时可 `?listItems=` / `__reaSetListItems` 预览动态项；
   远端 CI 首跑（本地干净工作树已按 CI 步骤全过）。

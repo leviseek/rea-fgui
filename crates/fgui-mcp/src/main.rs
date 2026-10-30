@@ -241,6 +241,9 @@ pub struct PublishArg {
     /// 包级分支列表（XML 无分支定义时显式给出）
     #[serde(default)]
     pub branches: Option<Vec<String>>,
+    /// 显式资源 id 重映射：{"old00001":"new00001"}
+    #[serde(default)]
+    pub id_map: Option<std::collections::HashMap<String, String>>,
     /// 当前编辑器版本把 rotated sprite 的 rect 写成 (x,y,h,w)；旧基线是 (x,y,w,h)
     #[serde(default)]
     pub rotated_wh: Option<bool>,
@@ -380,6 +383,7 @@ impl FguiServer {
             out: &out,
             atlas_png: atlas_png.as_deref(),
             branches: a.branches.as_deref(),
+            id_map: a.id_map.as_ref(),
             rotated_wh: a.rotated_wh.unwrap_or(false),
         };
         let outcome = fgui_publish::publish::from_xml(&req)

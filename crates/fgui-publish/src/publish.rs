@@ -5,6 +5,7 @@
 //! 写出走 `fgui_model::write_atomic`（临时文件 + fsync + rename）。
 
 use crate::{decode, encode, xmlpkg, Error};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 pub struct Request<'a> {
@@ -17,6 +18,8 @@ pub struct Request<'a> {
     /// 自动生成图集时写出 atlas0.png 的路径（可选）
     pub atlas_png: Option<&'a Path>,
     pub branches: Option<&'a [String]>,
+    /// 显式资源 id 映射（分支覆盖等）；键值均为 8 位字母数字
+    pub id_map: Option<&'a HashMap<String, String>>,
     /// 当前编辑器把 rotated sprite 的 rect 写成 `(x,y,h,w)`
     pub rotated_wh: bool,
 }
@@ -51,6 +54,9 @@ pub fn from_xml(req: &Request) -> Result<Outcome, Error> {
         branches: req.branches,
     };
     let mut built = xmlpkg::build(&opts)?;
+    if let Some(map) = req.id_map {
+        crate::idmap::apply(&mut built, map)?;
+    }
     if req.rotated_wh {
         for sprite in &mut built.sprites {
             if sprite.rotated {

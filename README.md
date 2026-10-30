@@ -189,7 +189,7 @@ node scripts/baseline.mjs --components "Basic/Button.xml,Basic/WindowFrame.xml" 
 规范见 [refs/official/README.md](refs/official/README.md)。
 
 运行时（TestView / Test Camera）那把尺子：`tools/editor-runtime-oracle/` +
-`python scripts/runtime_oracle.py`（6/6 过 0.5%，见 [docs/p3-clean-oracle.md](docs/p3-clean-oracle.md)）；
+`python scripts/runtime_oracle.py`（Canvas2D 6/6 过 0.5%；Pixi 6/6 过 1.0%，见 [docs/p3-clean-oracle.md](docs/p3-clean-oracle.md)）；
 官方运行时画面里出现解释不了的常量色/常量 alpha 时，用 `tools/editor-runtime-probe/`
 在进程内 dump 相机 + 运行时显示树 + 边缘像素取证。
 

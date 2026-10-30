@@ -28,6 +28,7 @@
 | exotic 发布 | 合成包官方对照：Probe sound/misc 214 B、Probe2 spine+dragonbones+font 351 B、Probe3 font 238 B、Probe5 font 多页/非 BMP 272 B，全部 **100.0000%** | `C:/Temp/rea-exotic2` + `font::tests` / `spine_dragonbones_and_font_descriptor_fields` |
 | 像素命中 block3 | Probe11 双掩码 762 B、Probe16 带偏移 435 B，官方 vs 我方 **100.0000%**；Probe12/13/15 定采样/位序/alpha 阈值 | `hittest::tests` + `C:/Temp/rea-exotic2` |
 | Pixi 实验后端 | 图片/loader/字模文字/9grid/polygon/list 可渲染（列表内容裁剪走 Pixi mask，空列表与滚动条 chrome 同步录制）；WindowFrame、TextButton vs Canvas2D **0 差异**；StartScene 设计/运行时 0.302%、嵌套整页 MainView 设计/运行时 0.004%、默认棋盘背景 0 差异；30 样本覆盖 30/30 全部 ≤0.5%（23 个 0 差异；SVG/硬边 rect/圆角 rect/loader 图标逐像素一致） | `node scripts/pixi_smoke.mjs`（需起 viewer） |
+| 运行时 oracle（Pixi） | 6/6 @1.0%、5/6 @0.5%；Button/ComboBox/WindowFrame 0%，MainView 0.013%、StartScene 0.037%、ProgressBar 0.591% | `python scripts/runtime_oracle.py --skip-editor --renderer pixi` |
 | 查看器交互 | p2 multi/resize/snap/struct/add/enter 冒烟全 PASS；enter 冒烟的 busy 竞态与 Esc「先清选中再返回」已按现行语义修正 | `scripts/p2_*_smoke.mjs` |
 | 过渡 Sound | plays=1、volume=0.5、`/api/asset` URL、停止时 pause | `node scripts/transition_sound_smoke.mjs` |
 | CI | `.github/workflows/ci.yml` 已配置 fmt/clippy/test/gate --full/vue-tsc | 2026-10-30 干净工作树本地复跑全过（等同于 CI 步骤）；**远端尚未实际跑过** |
@@ -88,8 +89,9 @@ warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算�
   图标录制 Canvas2D 实际使用的栅格/调色画布，硬边 rect 用 1x1 tint 逐条复刻，圆角 rect 直接
   复用 Canvas2D 的硬光栅画布；冒烟中 SVG 16/24px 两档、WindowFrame/TextButton 均 **0 差异**，
   仅 movieclip 等未覆盖类型回退（冒烟 fixture 验证）。`runtime=1&renderer=pixi`
-  也能用：WindowFrame 运行时截图与 Canvas2D 0 差异；官方 runtime oracle 的 Pixi 读回受
-  预乘 alpha 影响（WindowFrame 1.265%），暂不作为门禁。默认仍 Canvas2D，不参与 291 门禁。
+  也能用：WindowFrame 运行时截图与 Canvas2D 0 差异；官方 runtime oracle（Pixi）在补齐棋盘/
+  底色后 **6/6 @1.0%、5/6 @0.5%**（Button/ComboBox/WindowFrame 0%，MainView 0.013%，
+  StartScene 0.037%，ProgressBar 0.591%）。默认仍 Canvas2D，不参与 291 门禁。
 
 ## 3. 未完成 / 明确边界
 
@@ -101,7 +103,7 @@ warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算�
    （IDA：`FProject.ScanBranches` / `FPackageItem.get_branch/isBranchRoot`），package.xml 无来源，
    自动推导不可行。id 重映射未支持（编辑器 Assembly-CSharp 无 `getPublishedItemId`，属运行时 API，
    未找到可复现语义）；font 的纹理页资源仍依赖工程内图片（rawData 已对齐）；block3 的 SVG 掩码不支持。
-3. **动效/运行时**：过渡预览与 movieclip 逐帧播放已做；运行时 oracle 仅 6 个组件。
+3. **动效/运行时**：过渡预览与 movieclip 逐帧播放已做；运行时 oracle 覆盖 6 个组件（Canvas2D 与 Pixi 均 6/6 @1.0%）。
    PixiJS 后端已有实验切片（见 §2，30/30 覆盖、全部 ≤0.5%、23 个 0 差异），距替换渲染层仍缺：
    list 的运行时动态数据绑定、文字回退/椭圆/贴图缩放的边缘精度（已在 0.5% 内）、设计态之外的交互语义。
    设计视图 291 像素不等于运行时动画覆盖，预览也不等于官方运行时逐帧复刻。

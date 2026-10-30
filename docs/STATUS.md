@@ -26,7 +26,7 @@
 | HTTP 发布 | `POST /api/publish` 从 XML 发布 Basic：52,516 B 与官方逐字节一致；`out` 越出工程目录→400 且不落盘 | 本机 curl |
 | 官方重发布 | 改 XML 后官方 `PublishHandler` vs 我方 `--rotated-wh` 从零发布：同 52,527 B，**100.0000% 一致** | `scripts/official_republish_smoke.py` |
 | exotic 发布 | 合成包官方对照：Probe sound/misc 214 B、Probe2 spine+dragonbones+font 351 B、Probe3 font 238 B、Probe5 font 多页/非 BMP 272 B，全部 **100.0000%** | `C:/Temp/rea-exotic2` + `font::tests` / `spine_dragonbones_and_font_descriptor_fields` |
-| id 重映射 | Probe18 `msk00081→nmsk0081`：item id/sprite id/字符串表全变；`idmap` 单测 2 个；旧 id 不再出现在表内 | `cargo test -p fgui-publish idmap`；`publish-encode from-xml --id-map` |
+| id 重映射 | Probe18 `msk00081→nmsk0081`：item id/sprite id/字符串表全变；CLI 与 HTTP `id_map` 均产出 451 B、dump 为新 id；`idmap` 单测 2 个；旧 id 不再出现在表内 | `cargo test -p fgui-publish idmap`；`publish-encode from-xml --id-map` |
 | 像素命中 block3 | Probe11 双掩码 762 B、Probe16 带偏移 435 B 整包 **100.0000%**；Probe18 SVG 掩码的 block3 29 B 逐字节一致（整包 435 vs 451 B，差异在 atlas SVG trim 元数据，不在 block3）；Probe12/13/15 定采样/位序/alpha 阈值 | `hittest::tests` + `C:/Temp/rea-exotic2` |
 | Pixi 实验后端 | 图片/loader/字模文字/9grid/polygon/list 可渲染（列表内容裁剪走 Pixi mask，空列表与滚动条 chrome 同步录制）；WindowFrame、TextButton vs Canvas2D **0 差异**；StartScene/MainView 设计/运行时 0.004%、默认棋盘背景 0 差异；**291/291 样本全部走 Pixi 且逐像素一致（0 差异）**，30/61/93 子集亦全 0；SVG/缩放位图/SVG 九宫格/硬边与圆角 rect/椭圆/多边形/loader 图标/文字框裁剪均与 Canvas2D 一致 | `node scripts/pixi_smoke.mjs`；`node scripts/pixi_coverage.mjs --keys scripts/sets/291.txt`（均需起 viewer） |
 | 运行时 oracle（Pixi） | 6/6 @1.0% 与 @0.5%；Button/ComboBox/WindowFrame/ProgressBar 0%，MainView 0.009%、StartScene 0.004% | `python scripts/runtime_oracle.py --skip-editor --renderer pixi` |

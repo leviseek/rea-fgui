@@ -209,5 +209,5 @@ node scripts/baseline.mjs --components "Basic/Button.xml,Basic/WindowFrame.xml" 
   Canvas2D 0 差异；30 样本覆盖 30/30 全部 ≤0.5%（26 个 0 差异，SVG/缩放位图/硬边与圆角 rect/loader 图标 0 差异；整页 MainView 设计/运行时 0.004%、默认棋盘背景 0 差异），默认仍是 Canvas2D。
 - **未完成**：branch 自动推导（成员关系在编辑器资源库）、id 重映射（运行时 API）；
   Pixi 完整替换渲染层（文字回退/椭圆精度）；过渡嵌套覆盖属性动画与 Sound
-  （再次嵌套未做）；
+  （支持递归嵌套，深度上限 8）；
   远端 CI 首跑（本地干净工作树已按 CI 步骤全过）。

@@ -2512,6 +2512,7 @@ async function drawElement(
   pkg: string,
   stack: string[],
   ext: Elem | null = null,
+  path = '',
 ) {
   e = applyExtension(e, ext)
   const a = e.attrs
@@ -3283,7 +3284,7 @@ async function drawElement(
         }
       }
       const items = await prepareChild(child, w, h, overrides, ext)
-      const nOv = nestedOverrideMap.get(String(a.id ?? a.name ?? ''))
+      const nOv = nestedOverrideMap.get(path)
       if (nOv) {
         for (const item of items) {
           const k = String(item.el.attrs.id ?? item.el.attrs.name ?? '')
@@ -3320,7 +3321,9 @@ async function drawElement(
         let childExt: Elem | null = item.ext
         if (ext && (cname === 'title' || cname === 'icon')) childExt = ext
         else if (ext && titleItem && item.el === titleItem.el) childExt = ext
-        await drawElement(ctx, item.el, seq, childPkg, [...stack, key], childExt)
+        const childId = String(item.el.attrs.id ?? item.el.attrs.name ?? '')
+        const childPath = childId ? (path ? `${path}/${childId}` : childId) : path
+        await drawElement(ctx, item.el, seq, childPkg, [...stack, key], childExt, childPath)
       }
       if (scrollRoot) {
         recordScrollPaneChrome(
@@ -4025,8 +4028,97 @@ function applyTransitionItem(
   }
 }
 
+type TimedTransitionItem = TimedItem & { attrs: Record<string, string> }
+
+type NestedTimeline = {
+  /** 该过渡所属组件实例的路径（顶层实例 id，逐层用 / 拼接）。 */
+  path: string
+  start: number
+  items: TimedTransitionItem[]
+  targets: Map<string, Elem>
+  originals: Map<Elem, Record<string, string>>
+  playedSounds: Set<number>
+}
+
+function timedTransitionItems(raw: Record<string, string>[]): TimedTransitionItem[] {
+  return raw.map((it) => ({
+    attrs: it,
+    time: num(it.time, 0),
+    duration: num(it.duration, 0),
+    repeat: num(it.repeat, 0),
+    yoyo: it.yoyo === 'true',
+    ease: easeFn(it.ease),
+  }))
+}
+
+function transitionTargets(comp: Comp, items: TimedTransitionItem[]): Map<string, Elem> {
+  const out = new Map<string, Elem>()
+  for (const it of items) {
+    const key = it.attrs.target
+    if (!key) continue
+    const el =
+      comp.elements.find((e) => e.depth === 1 && (e.id === key || e.name === key)) ??
+      comp.elements.find((e) => e.id === key || e.name === key)
+    if (el) out.set(key, el)
+  }
+  return out
+}
+
+/** 递归展开 Transition 动作：返回这条过渡（含所有后代）的最晚结束帧。 */
+async function buildNestedTimelines(
+  comp: Comp,
+  transition: TransitionInfo,
+  path: string,
+  start: number,
+  depth: number,
+  out: NestedTimeline[],
+): Promise<number> {
+  if (depth > 8) return start
+  const items = timedTransitionItems(transition.items ?? [])
+  if (!items.length) return start
+  const targets = transitionTargets(comp, items)
+  const hasSound = items.some((it) => (it.attrs.type ?? '').toLowerCase() === 'sound')
+  let end = start + Math.max(...items.map((it) => it.time + itemSpan(it)), 1)
+  if (targets.size || hasSound) {
+    out.push({
+      path,
+      start,
+      items,
+      targets,
+      originals: new Map([...targets.values()].map((e) => [e, { ...e.attrs }])),
+      playedSounds: new Set(),
+    })
+  }
+  for (const it of items) {
+    if ((it.attrs.type ?? '').toLowerCase() !== 'transition') continue
+    const key = it.attrs.target
+    if (!key) continue
+    const el = targets.get(key) ?? comp.elements.find((e) => e.id === key || e.name === key)
+    if (!el || el.kind !== 'component') continue
+    const tname = String(it.attrs.value ?? it.attrs.transition ?? it.attrs.transitionName ?? '').trim()
+    if (!tname) continue
+    const child = await childCompFor(el)
+    const ct = child?.transitions?.find((x) => x.name === tname)
+    if (!child || !ct?.items?.length) continue
+    const childId = String(el.attrs.id ?? el.attrs.name ?? '')
+    if (!childId) continue
+    const childPath = path ? `${path}/${childId}` : childId
+    const childEnd = await buildNestedTimelines(
+      child,
+      ct,
+      childPath,
+      start + it.time,
+      depth + 1,
+      out,
+    )
+    end = Math.max(end, childEnd)
+  }
+  return end
+}
+
 async function playTransition(t: TransitionInfo, repeat = 0) {
   stopTransition(false)
+  const gen = ++transitionGen
   const comp = props.comp
   if (!comp || !t.items?.length) return
   if (t.items.some((i) => (i.type ?? '').toLowerCase() === 'sound')) await ensurePkgMap()
@@ -4045,69 +4137,6 @@ async function playTransition(t: TransitionInfo, repeat = 0) {
   if (canvas.value) canvas.value.dataset.transition = `${t.name}:${targets.size}`
 
   transitionOriginal = [...targets.values()].map((el) => [el, { ...el.attrs }])
-  type NestedTimeline = {
-    rootKey: string
-    start: number
-    items: (TimedItem & { attrs: Record<string, string> })[]
-    targets: Map<string, Elem>
-    originals: Map<Elem, Record<string, string>>
-    playedSounds: Set<number>
-  }
-  let end = 1
-  let total = 1
-  const nestedTimelines: NestedTimeline[] = []
-  // 子组件定义要异步取；外层过渡先跑，子过渡加载完再按同一时钟并入，避免卡住起始帧。
-  const gen = ++transitionGen
-  void (async () => {
-    for (const item of t.items) {
-      if ((item.type ?? '').toLowerCase() !== 'transition') continue
-      const key = item.target
-      if (!key) continue
-      const root = targets.get(key)
-      if (!root) continue
-      const tname = String(item.value ?? item.transition ?? item.transitionName ?? '').trim()
-      if (!tname) continue
-      const child = await childCompFor(root)
-      if (gen !== transitionGen) return
-      const ct = child?.transitions?.find((x) => x.name === tname)
-      if (!child || !ct?.items?.length) continue
-      const nItems: (TimedItem & { attrs: Record<string, string> })[] = ct.items.map((it) => ({
-        attrs: it,
-        time: num(it.time, 0),
-        duration: num(it.duration, 0),
-        repeat: num(it.repeat, 0),
-        yoyo: it.yoyo === 'true',
-        ease: easeFn(it.ease),
-      }))
-      const nTargets = new Map<string, Elem>()
-      for (const it of nItems) {
-        const k = it.attrs.target
-        if (!k) continue
-        const el2 =
-          child.elements.find((e) => e.depth === 1 && (e.id === k || e.name === k)) ??
-          child.elements.find((e) => e.id === k || e.name === k)
-        if (el2) nTargets.set(k, el2)
-      }
-      if (!nTargets.size) continue
-      const nestedEnd = Math.max(...nItems.map((it) => it.time + itemSpan(it)), 1)
-      const need = num(item.time, 0) + nestedEnd
-      if (need > end) {
-        end = need
-        total = repeat < 0 ? Infinity : end * (repeat + 1)
-      }
-      nestedTimelines.push({
-        rootKey: String(root.attrs.id ?? root.attrs.name ?? ''),
-        start: num(item.time, 0),
-        items: nItems,
-        targets: nTargets,
-        originals: new Map([...nTargets.values()].map((e) => [e, { ...e.attrs }])),
-        playedSounds: new Set(),
-      })
-      if (canvas.value) {
-        canvas.value.dataset.transitionNested = String(nestedTimelines.length)
-      }
-    }
-  })()
   const items: (TimedItem & { attrs: Record<string, string> })[] = t.items.map((item) => ({
     attrs: item,
     time: num(item.time, 0),
@@ -4116,9 +4145,51 @@ async function playTransition(t: TransitionInfo, repeat = 0) {
     yoyo: item.yoyo === 'true',
     ease: easeFn(item.ease),
   }))
-  end = Math.max(...items.map((item) => item.time + itemSpan(item)), 1)
+  let end = Math.max(...items.map((item) => item.time + itemSpan(item)), 1)
   // 过渡级重复：0 = 一次，n = 再播 n 次，-1 = 一直播（autoPlayRepeat 同义）。
-  total = repeat < 0 ? Infinity : end * (repeat + 1)
+  let total = repeat < 0 ? Infinity : end * (repeat + 1)
+  const nestedTimelines: NestedTimeline[] = []
+  let nestedPending = 0
+  // 子组件定义异步取；外层先按已知时长跑，子过渡加载完再并入同一时钟。
+  // 加载期间用 nestedPending 保持 RAF 存活，避免 0 时长的 Transition 动作提前收尾。
+  for (const item of items) {
+    if ((item.attrs.type ?? '').toLowerCase() !== 'transition') continue
+    const key = item.attrs.target
+    if (!key) continue
+    const root = targets.get(key)
+    if (!root) continue
+    const tname = String(item.attrs.value ?? item.attrs.transition ?? item.attrs.transitionName ?? '').trim()
+    if (!tname) continue
+    nestedPending++
+    void (async () => {
+      try {
+        const child = await childCompFor(root)
+        if (gen !== transitionGen) return
+        const ct = child?.transitions?.find((x) => x.name === tname)
+        if (!child || !ct?.items?.length) return
+        const rootId = String(root.attrs.id ?? root.attrs.name ?? '')
+        if (!rootId) return
+        const nestedEnd = await buildNestedTimelines(
+          child,
+          ct,
+          rootId,
+          item.time,
+          1,
+          nestedTimelines,
+        )
+        if (gen !== transitionGen) return
+        if (nestedEnd > end) {
+          end = nestedEnd
+          total = repeat < 0 ? Infinity : end * (repeat + 1)
+        }
+        if (canvas.value) {
+          canvas.value.dataset.transitionNested = String(nestedTimelines.length)
+        }
+      } finally {
+        nestedPending--
+      }
+    })()
+  }
   const started = performance.now()
   let playedCycle = -1
   const playedSounds = new Set<number>()
@@ -4156,7 +4227,7 @@ async function playTransition(t: TransitionInfo, repeat = 0) {
         applyTransitionItem(el, a, original, p)
       }
     }
-    for (const n of nestedTimelines) nestedOverrideMap.delete(n.rootKey)
+    for (const n of nestedTimelines) nestedOverrideMap.delete(n.path)
     for (const n of nestedTimelines) {
       const local = frame - n.start
       if (local < 0) continue
@@ -4177,7 +4248,7 @@ async function playTransition(t: TransitionInfo, repeat = 0) {
         }
         if (Object.keys(diff).length) overrides[key] = diff
       }
-      nestedOverrideMap.set(n.rootKey, overrides)
+      nestedOverrideMap.set(n.path, overrides)
     }
     for (const n of nestedTimelines) {
       const local = frame - n.start
@@ -4198,7 +4269,7 @@ async function playTransition(t: TransitionInfo, repeat = 0) {
       playSound(String(a.sound ?? a.value ?? a.url ?? ''), num(a.volume, 1))
     }
     void renderOnce()
-    if (raw < total) transitionRaf = requestAnimationFrame(tick)
+    if (raw < total || nestedPending > 0) transitionRaf = requestAnimationFrame(tick)
     else transitionRaf = 0
   }
   transitionRaf = requestAnimationFrame(tick)
@@ -4295,7 +4366,8 @@ async function renderOnce() {
       ctx.restore()
       return
     }
-    await drawElement(ctx, item.el, seq, props.pkg, [], item.ext)
+    const rootPath = String(item.el.attrs.id ?? item.el.attrs.name ?? '')
+    await drawElement(ctx, item.el, seq, props.pkg, [], item.ext, rootPath)
   }
   ctx.restore()
   if (seq !== renderSeq) return

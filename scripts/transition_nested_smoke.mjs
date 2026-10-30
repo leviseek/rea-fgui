@@ -23,6 +23,7 @@ writeFileSync(
 <packageDescription id="nstpkg01">
   <resources>
     <sound id="snd00001" name="beep.wav" path="/" exported="true"/>
+    <component id="cmpleaf" name="Leaf.xml" path="/" exported="true"/>
     <component id="cmpinner" name="Inner.xml" path="/" exported="true"/>
     <component id="cmpouter" name="Outer.xml" path="/" exported="true"/>
   </resources>
@@ -30,15 +31,28 @@ writeFileSync(
 `,
 )
 writeFileSync(
+  join(ROOT, 'assets/P/Leaf.xml'),
+  `<?xml version="1.0" encoding="utf-8"?>
+<component size="40,20">
+  <transition name="tLeaf">
+    <item time="0" type="Alpha" target="n0" startValue="1" endValue="0" tween="true" duration="20" ease="Linear"/>
+  </transition>
+  <displayList>
+    <graph id="n0" name="n0" xy="0,0" size="40,20" type="rect" fillColor="#ffffffff" lineSize="0"/>
+  </displayList>
+</component>
+`,
+)
+writeFileSync(
   join(ROOT, 'assets/P/Inner.xml'),
   `<?xml version="1.0" encoding="utf-8"?>
 <component size="40,20">
   <transition name="tInner">
-    <item time="0" type="Alpha" target="n0" startValue="1" endValue="0" tween="true" duration="20" ease="Linear"/>
+    <item time="0" type="Transition" target="leaf1" value="tLeaf"/>
     <item time="0" type="Sound" sound="ui://nstpkg01snd00001" volume="0.3"/>
   </transition>
   <displayList>
-    <graph id="n0" name="n0" xy="0,0" size="40,20" type="rect" fillColor="#ffffffff" lineSize="0"/>
+    <component id="leaf1" name="leaf1" src="cmpleaf" fileName="Leaf.xml" xy="0,0"/>
   </displayList>
 </component>
 `,
@@ -97,7 +111,7 @@ if (!line) {
 const out = JSON.parse(line.slice(5))
 if (out.error) throw new Error(out.error)
 if (out.before < 200) throw new Error(`起始 alpha 应接近不透明，实际 ${out.before}`)
-if (out.during.nested !== '1') throw new Error(`未识别到嵌套过渡：${JSON.stringify(out.during)}`)
+if (out.during.nested !== '2') throw new Error(`未识别到两层嵌套过渡：${JSON.stringify(out.during)}`)
 if (!String(out.during.transition || '').startsWith('tOuter')) {
   throw new Error(`外层过渡没有成为当前过渡：${JSON.stringify(out.during)}`)
 }
@@ -106,6 +120,6 @@ if (out.after < 200) throw new Error(`停止后 alpha 没有恢复：${out.after
 if (out.sound.plays !== 1) throw new Error(`子过渡 Sound 应只播一次，实际 ${out.sound.plays}`)
 if (out.sound.vol !== 0.3) throw new Error(`子过渡 Sound 音量应为 0.3，实际 ${out.sound.vol}`)
 console.log(
-  `PASS transition nested: alpha ${out.before} → ${out.during.alpha} → ${out.after}, ` +
+  `PASS transition nested(2 levels): alpha ${out.before} → ${out.during.alpha} → ${out.after}, ` +
     `transition=${out.during.transition}, nested=${out.during.nested}, sound=${out.sound.plays}`,
 )

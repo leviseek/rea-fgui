@@ -1,19 +1,19 @@
 {
-  "generatedAt": "2026-10-30T00:22:08.673Z",
+  "generatedAt": "2026-10-30T14:45:40.194Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\300.txt",
   "fingerprint": {
     "git": {
-      "rev": "bcb6ffb8ae7ec59cfcda088ee4cf8252465c3142",
+      "rev": "0e5b24238af74359db909bd7c30d39558ad65e04",
       "dirty": true,
-      "subject": "fix(viewer): 过渡级 repeat 按整轮重播"
+      "subject": "docs: 修正 STATUS 中过期的 Pixi 与 oracle 读数"
     },
     "dist": {
-      "hash": "8e6413fe01dd3285",
+      "hash": "0e0878d16ddbfaf7",
       "files": 45,
-      "bytes": 1209556,
+      "bytes": 1211822,
       "scope": "viewer-src+public+lock"
     },
     "backend": {

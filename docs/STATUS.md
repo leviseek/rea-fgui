@@ -33,7 +33,7 @@
 | 查看器交互 | p2 multi/resize/snap/struct/add/enter 冒烟全 PASS；enter 冒烟的 busy 竞态与 Esc「先清选中再返回」已按现行语义修正 | `scripts/p2_*_smoke.mjs` |
 | 过渡 Sound | plays=1、volume=0.5、`/api/asset` URL、停止时 pause | `node scripts/transition_sound_smoke.mjs` |
 | movieclip 预览 | Builder/loading.jta 6 帧：播放前进、暂停停住、逐帧、2× 调速、关闭 | `node scripts/movieclip_smoke.mjs` |
-| 过渡嵌套 | Transition 动作播放子组件过渡：alpha 255→0→停止恢复 255；子过渡 Sound 0.3 只播一次；外层时长不足时自动延长 | `node scripts/transition_nested_smoke.mjs` |
+| 过渡嵌套 | Transition 动作播放子组件过渡，支持两层递归：Leaf alpha 255→0→停止恢复 255；子过渡 Sound 0.3 只播一次；外层时长不足时自动延长 | `node scripts/transition_nested_smoke.mjs` |
 | CI | `.github/workflows/ci.yml` 已配置 fmt/clippy/test/gate --full/vue-tsc | 2026-10-30 干净工作树本地复跑全过（等同于 CI 步骤）；**远端尚未实际跑过** |
 
 `gate --full` 在无 `C:/Temp/fgui-baseline2` / `D:/git-clone/future_lab` 的机器上会明确
@@ -66,8 +66,8 @@ warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算�
   支持 ease 名称（Penner 曲线，未知按 Linear）、单项 repeat/yoyo、过渡级 repeat 整轮回绕、
   颜色插值与 autoPlay/autoPlayRepeat；
   停止后恢复原属性并 pause 音效。`scripts/transition_sound_smoke.mjs` 验收播放一次/音量/停止暂停；
-  `scripts/transition_nested_smoke.mjs` 验收子过渡 alpha 1→0→停止恢复。嵌套覆盖属性动画与 Sound；
-  再次嵌套与子过渡 autoPlay 选项未做。
+  `scripts/transition_nested_smoke.mjs` 验收两层嵌套：Leaf 的 alpha 255→0→停止恢复 255，
+  子过渡 Sound 只播一次。嵌套覆盖属性动画与 Sound，支持递归（深度上限 8）；子过渡 autoPlay 选项未做。
   纯数学部分在 `apps/viewer/src/render/transition.ts`，由 `scripts/transition_check.mjs` 离线验收
   （已进 `gate --full` 与 CI）。`?flat=1` 抓图不触发 autoPlay，291 门禁不受影响；
   这是设计态预览，不是官方运行时逐帧复刻（ease 参数为近似值）。
@@ -111,7 +111,7 @@ warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算�
    自动推导不可行。id 重映射未支持（编辑器 Assembly-CSharp 无 `getPublishedItemId`，属运行时 API，
    未找到可复现语义）；font 的纹理页资源仍依赖工程内图片（rawData 已对齐）；block3 的 SVG 掩码不支持。
 3. **动效/运行时**：过渡预览（含 Sound 与嵌套 Transition）、movieclip 逐帧播放已做；
-   嵌套 Transition 覆盖属性动画与 Sound（再次嵌套未做）；运行时 oracle 覆盖 6 个组件
+   嵌套 Transition 覆盖属性动画与 Sound，支持递归（深度上限 8）；运行时 oracle 覆盖 6 个组件
    （Canvas2D 6/6 @0.5%；Pixi 6/6 @0.5%）。
    PixiJS 后端已有实验切片（见 §2，30/30 覆盖、全部 ≤0.5%、26 个 0 差异），距替换渲染层仍缺：
    list 的运行时动态数据绑定、文字回退/椭圆的边缘精度（已在 0.5% 内）、设计态之外的交互语义。
@@ -145,7 +145,7 @@ python scripts/publish_after_edit_smoke.py
 
 ## 5. 仍建议优先处理
 
-1. 过渡的 Sound 与 Transition（播放子组件另一条过渡）已实现；嵌套覆盖属性动画与 Sound，再次嵌套未做。movieclip 已补时间轴/循环/倍速。
+1. 过渡的 Sound 与 Transition（播放子组件另一条过渡）已实现；嵌套覆盖属性动画与 Sound，支持递归（深度上限 8）。movieclip 已补时间轴/循环/倍速。
    PixiJS 已按 draw op 渲染（含嵌套、list 裁剪/chrome、SVG/硬边 rect/loader 图标），
    30 样本全部 ≤0.5%；下一步补 list 运行时动态数据与文字/椭圆精度；不要与设计视图门禁混用。
 2. 远端 CI 首跑后把实际结果写回本表。

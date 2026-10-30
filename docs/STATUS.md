@@ -89,12 +89,12 @@ warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算�
   纵向/横向滚动条与 grip 走同一份录制（占位字仅设计态）。运行时由代码 AddItem 注入的项
   静态抓图看不到，与 Canvas2D 同口径；动态数据绑定仍未做。
   验收 `node scripts/pixi_smoke.mjs`：图片、WindowFrame、TextButton 均与 Canvas2D **0 差异**，
-  StartScene 的 list 设计/运行时均 **0.302%**（差异为 logo 半透明边与 1px 硬边的 GPU AA/预乘），
-  嵌套整页 Builder/MainView 也走 Pixi（设计 51 op / 运行时 50 op，均 **0.004%**）。
-  默认视图（`?flat` 外）的 8px 棋盘背景也由 Pixi 重画，冒烟 **0 差异**；`?bg=` 时同样铺底色（fixture 0.5%，图标透明边缘预乘差）。30 组件样本覆盖 **30/30**，
-  **全部 ≤0.5%**（23 个 0 差异，最差 AboutDialog 0.209%）。带 `fileName` 的 SVG 与 loader
-  图标录制 Canvas2D 实际使用的栅格/调色画布，硬边 rect 用 1x1 tint 逐条复刻，圆角 rect 直接
-  复用 Canvas2D 的硬光栅画布；冒烟中 SVG 16/24px 两档、WindowFrame/TextButton 均 **0 差异**，
+  StartScene 的 list 与嵌套整页 Builder/MainView 设计/运行时均 **0.004%**（list 228/227 op，
+  MainView 51/50 op）。默认视图（`?flat` 外）的 8px 棋盘背景也由 Pixi 重画，冒烟 **0 差异**；
+  `?bg=` 底色同样 **0 差异**。30 组件样本覆盖 **30/30**，**全部 ≤0.5%**（26 个 0 差异，
+  最差 CurveGraph 0.049%）。带 `fileName` 的 SVG、缩放位图与 loader 图标录制 Canvas2D 实际
+  使用的栅格/调色画布，硬边 rect 用 1x1 tint 逐条复刻，圆角 rect 直接复用 Canvas2D 的硬光栅
+  画布；冒烟中 SVG 16/24px 两档、WindowFrame/TextButton 均 **0 差异**，
   仅 movieclip 等未覆盖类型回退（冒烟 fixture 验证）。`runtime=1&renderer=pixi`
   也能用：WindowFrame 运行时截图与 Canvas2D 0 差异；官方 runtime oracle（Pixi）在补齐棋盘/
   底色与缩放位图后 **6/6 @1.0% 与 @0.5%**（Button/ComboBox/WindowFrame/ProgressBar 0%，
@@ -112,8 +112,8 @@ warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算�
    未找到可复现语义）；font 的纹理页资源仍依赖工程内图片（rawData 已对齐）；block3 的 SVG 掩码不支持。
 3. **动效/运行时**：过渡预览（含 Sound 与嵌套 Transition）、movieclip 逐帧播放已做；
    嵌套 Transition 覆盖属性动画与 Sound（再次嵌套未做）；运行时 oracle 覆盖 6 个组件
-   （Canvas2D 与 Pixi 均 6/6 @1.0%）。
-   PixiJS 后端已有实验切片（见 §2，30/30 覆盖、全部 ≤0.5%、23 个 0 差异），距替换渲染层仍缺：
+   （Canvas2D 6/6 @0.5%；Pixi 6/6 @0.5%）。
+   PixiJS 后端已有实验切片（见 §2，30/30 覆盖、全部 ≤0.5%、26 个 0 差异），距替换渲染层仍缺：
    list 的运行时动态数据绑定、文字回退/椭圆的边缘精度（已在 0.5% 内）、设计态之外的交互语义。
    设计视图 291 像素不等于运行时动画覆盖，预览也不等于官方运行时逐帧复刻。
 4. **查看器边界**（沿用 `docs/p2.md`）：单选/多选 resize（多选按并集比例缩放，限无旋转/无缩放的根元素；

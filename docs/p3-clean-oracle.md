@@ -178,17 +178,27 @@ bg。不透明像素是恒等变换；半透明像素（字模边缘）会多加
 3. 查看器用 `?runtime=1&trans=t0&at=<秒>` 定格同一时刻（只算 attrs、渲染一次）；
 4. 预乘 alpha 合成 + tolerance 12，逐像素比。
 
-结果（`refs/runtime-trans`，4 个时刻）：
+结果（`refs/runtime-trans`，6 个定格）：
 
-| t | 期望 rotation | 差异 |
-| --- | --- | --- |
-| 0 | 0° | **0.000%（0px）** |
-| 0.25 | 90° | **0.000%（0px）** |
-| 0.5 | 180° | **0.000%（0px）** |
-| 0.75 | 270° | **0.000%（0px）** |
+| 组件 / 过渡 | t | 期望 | 差异 |
+| --- | --- | --- | --- |
+| RefreshButton / t0 | 0 | rotation 0° | **0.000%（0px）** |
+| RefreshButton / t0 | 0.25 | rotation 90° | **0.000%（0px）** |
+| RefreshButton / t0 | 0.5 | rotation 180° | **0.000%（0px）** |
+| RefreshButton / t0 | 0.75 | rotation 270° | **0.000%（0px）** |
+| MainView / newVersionShow | 0.25 | `newVersionPrompt` y=-6.5（滑入中途） | **0.009%（82px）** |
+| MainView / newVersionShow | 0.5 | y=21（到位） | **0.158%（1514px）** |
 
-四点全零说明：XML 帧→秒的 fps 口径、旋转方向、`pivot=0.5,0.5` 轴心、`repeat=-1` 的整轮循环
-都与官方预览一致。顺带修正了一个真实 bug：查看器此前把过渡帧当 60fps 播，
+RefreshButton 四点全零说明：XML 帧→秒的 fps 口径、旋转方向、`pivot=0.5,0.5` 轴心、
+`repeat=-1` 的整轮循环都与官方预览一致。
+
+MainView 的 `newVersionShow` 是 `Visible true` + `XY y:-34→21`（12 帧 @24fps）：
+- 0.25s 的 82px 正好等于 MainView 基线（无过渡）的运行时文字残差，说明**滑入中途的位置/
+  可见性完全一致**；
+- 0.5s 的 1514px 全部落在 banner 的文字与三个按钮上（bbox y=31..47、x=395..932），
+  背景/边框/位置 0 差异——这是 13px 动态字体的 AA/覆盖率差，不是过渡语义。
+- 目标首次 `Visible=true` 时要加载嵌套组件，采集器的默认 1.4s settle 不够（会停在冻结前的帧）；
+  `runtime_oracle.py` 对过渡项改为 `--wait 15000`。顺带修正了一个真实 bug：查看器此前把过渡帧当 60fps 播，
 24fps 的 1s 动画 0.4s 就播完（预览快 2.5 倍）；`render/transition.ts` 现在按 `fps` 折算，
 `scripts/transition_check.mjs` 有 fps 断言（进 `gate --full`）。
 

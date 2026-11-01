@@ -195,20 +195,25 @@ def capture_ours(
     q = urllib.parse.urlencode(params)
     url = f"{base}/?{q}"
     out.parent.mkdir(parents=True, exist_ok=True)
+    cmd = [
+        "node",
+        str(ROOT / "scripts/capture_stage.mjs"),
+        "--out",
+        str(out),
+        "--url",
+        url,
+        "--canvas-data",
+        "--selector",
+        ".pixi-canvas" if renderer == "pixi" else "canvas",
+        "--key",
+        key,
+    ]
+    if trans:
+        # 过渡目标组件（如 MainView 的 newVersionPrompt）首次可见时要加载嵌套资源，
+        # 1.4s 的默认 settle 不够，画面会停在冻结前的帧上。
+        cmd += ["--wait", "15000"]
     r = subprocess.run(
-        [
-            "node",
-            str(ROOT / "scripts/capture_stage.mjs"),
-            "--out",
-            str(out),
-            "--url",
-            url,
-            "--canvas-data",
-            "--selector",
-            ".pixi-canvas" if renderer == "pixi" else "canvas",
-            "--key",
-            key,
-        ],
+        cmd,
         cwd=str(ROOT),
         capture_output=True,
         text=True,

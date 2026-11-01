@@ -9,6 +9,9 @@
  * **不要再改成「每次新建档」**：一批 200 张图 = 200 × 14MB = 2.8GB 死档。
  * 底座（锁/认领/端口归属/收尾）在 `scripts/lib/cdp.mjs`，与 `capture_batch.mjs` 共用。
  *
+ * `--wait <ms>`：额外等待（默认 0）。过渡定格让首次可见的嵌套组件加载资源时，
+ * 1.4s 的默认 settle 会停在冻结前的帧上（MainView 的 newVersionPrompt）。
+ *
  * ⚠️ `--timeout`（默认 120000）是**看门狗**：页面挂死时 `Runtime.evaluate` 会一直不 settle
  * （实测 Node 直接以 "unsettled top-level await" 退出，收尾都跑不到）。到点主动报错 + 关浏览器。
  */
@@ -34,6 +37,8 @@ const FRESH = args.includes('--fresh-profile')
 const RESET = args.includes('--reset-profile')
 const LOCK_WAIT = Number(opt('lock-wait', 60000))
 const TIMEOUT = Number(opt('timeout', 120000))
+// 额外等待（ms）：过渡定格等异步渲染用；默认 0 保持原行为。
+const WAIT = Number(opt('wait', '0')) || 0
 const PROFILE = opt('profile', process.env.FGUI_CDP_PROFILE ?? 'C:/Temp/fgui-cdp-capture-profile')
 
 let browser = null
@@ -48,6 +53,7 @@ async function run() {
   await page.navigate(URL)
   await sleep(600)
   await sleep(800)
+  if (WAIT > 0) await sleep(WAIT)
   const rect = await page.waitCanvas({ selector: SELECTOR, ready: READY, key: KEY })
   if (EVAL) console.log('EVAL ' + JSON.stringify(await page.eval(EVAL)))
   // 直接取 canvas 像素，避免宽画布被 viewer 侧栏/浮层盖住

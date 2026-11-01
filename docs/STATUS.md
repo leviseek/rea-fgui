@@ -31,7 +31,7 @@
 | 像素命中 block3 | Probe11 双掩码 762 B、Probe16 带偏移 435 B 整包 **100.0000%**；Probe18 SVG 掩码的 block3 29 B 逐字节一致（整包 435 vs 451 B，差异在 atlas SVG trim 元数据，不在 block3）；Probe12/13/15 定采样/位序/alpha 阈值 | `hittest::tests` + `C:/Temp/rea-exotic2` |
 | Pixi 实验后端 | 图片/loader/字模文字/9grid/polygon/list 可渲染（列表内容裁剪走 Pixi mask，空列表与滚动条 chrome 同步录制）；WindowFrame、TextButton vs Canvas2D **0 差异**；StartScene/MainView 设计/运行时 0.004%、默认棋盘背景 0 差异；**291/291 样本全部走 Pixi 且逐像素一致（0 差异）**，30/61/93 子集亦全 0；SVG/缩放位图/SVG 九宫格/硬边与圆角 rect/椭圆/多边形/loader 图标/文字框裁剪均与 Canvas2D 一致 | `node scripts/pixi_smoke.mjs`；`node scripts/pixi_coverage.mjs --keys scripts/sets/291.txt`（均需起 viewer） |
 | 运行时 oracle（Pixi） | 6/6 @1.0% 与 @0.5%；Button/ComboBox/WindowFrame/ProgressBar 0%，MainView 0.009%、StartScene 0.004% | `python scripts/runtime_oracle.py --skip-editor --renderer pixi` |
-| 过渡定格 oracle | RefreshButton 的 t0（Rotation 0→360，24 帧 @24fps，repeat=-1）在 t=0/0.25/0.5/0.75s **4/4 @0.000%**；证明 fps/方向/轴心/循环与官方预览一致 | `python scripts/runtime_oracle.py --keys scripts/sets/runtime-trans.txt`（`refs/runtime-trans`） |
+| 过渡定格 oracle | RefreshButton t0（Rotation）t=0/0.25/0.5/0.75s **4/4 @0.000%**；MainView newVersionShow（Visible+XY）t=0.25/0.5 **2/2 @0.009%/0.158%**（余量为 banner 文字 AA）；共 **6/6** | `python scripts/runtime_oracle.py --keys scripts/sets/runtime-trans.txt`（`refs/runtime-trans`） |
 | list 运行时预览 | `listItems=list:5` 渲染 5 项；`__reaSetListItems` 注入 3 项；未给参数/设计态为 0；Pixi/Canvas 0 差异 | `node scripts/list_runtime_smoke.mjs` |
 | 五界面验收 | 5/5 PASS：9grid resize/文案/撤销、拖动+新增实例、resize+标题、进子组件改文案、克隆/删除；validation 0/190，10.2 s；官方编辑器重开 code=0、5/5，改后像素 5/5 ≤0.5%（3 个 0，MainView 0.057%、StartScene 0.059%） | `node scripts/p2_5ui_accept.mjs --project C:/Temp/rea-p2-5ui2 --base http://127.0.0.1:7880`；`pick_components --project C:/Temp/rea-p2-5ui2 --capture-official/--capture-ours --diff`（证据在 `C:/Temp/rea-accept5-verify`） |
 | 查看器交互 | p2 multi/resize/snap/struct/add/enter 冒烟全 PASS；enter 冒烟的 busy 竞态与 Esc「先清选中再返回」已按现行语义修正 | `scripts/p2_*_smoke.mjs` |
@@ -143,10 +143,13 @@ warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算�
    嵌套 Transition 覆盖属性动画与 Sound，支持递归（深度上限 8）；运行时 oracle 覆盖 6 个组件
    （Canvas2D 6/6 @0.5%；Pixi 6/6 @0.5%）。
    **过渡定格 oracle（2026-11-01）**：`scripts/sets/runtime-trans.txt` 对 RefreshButton t0 的
-   0/0.25/0.5/0.75s 四点全部 **0.000%**（`refs/runtime-trans`）。方法：官方
+   0/0.25/0.5/0.75s 四点全部 **0.000%**；MainView `newVersionShow`（Visible true + XY
+   y=-34→21）在 0.25/0.5s 为 **0.009%/0.158%**（前者等于 MainView 基线文字残差 82px，
+   后者是 banner 文字/按钮 AA）——位置、尺寸、可见性一致（`refs/runtime-trans`）。方法：官方
    `TestView:PlayTransition(name)` + `Time.timeScale=0.05` 慢放（一帧抖动 16ms → 0.8ms，
    24fps 下约 0.02°）+ 插件实测 elapsed；查看器 `?runtime=1&trans=<name>&at=<秒>` 定格。
-   顺带修正：预览此前按 60fps 计时，24fps 过渡会快 2.5 倍（1s 动画只播 0.4s）。
+   顺带修正：预览此前按 60fps 计时，24fps 过渡会快 2.5 倍（1s 动画只播 0.4s）；定格在
+   t=end 时也不能按循环回绕到 0（newVersionShow 到位的 y=21 曾被打回 y=-34）。
    仍非逐帧等价：中间帧靠实时采样（定格已对齐），Shake 用线性衰减近似随机抖动、
    Animation 只写属性（无 movieclip 画布）、子过渡 autoPlay 未做。
    PixiJS 后端已有实验切片（见 §2，291/291 覆盖、全部 0 差异），距替换渲染层仍缺：

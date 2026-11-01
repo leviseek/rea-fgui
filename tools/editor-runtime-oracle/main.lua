@@ -6,9 +6,13 @@
 --   * 只渲染 Test Camera（layer 9），编辑器工具栏/设备条不在画面里；
 --   * 每个编辑器进程只测一个组件：实测 TestView 第二次 Start/Reload 会让编辑器退出。
 --
--- 输入：C:/Temp/fgui-runtime-target.txt，单行 `Pkg/Comp.xml`
--- 输出：C:/Temp/fgui-runtime/full-<Pkg>__<Comp>.png（Test Camera 全画面，带透明 alpha）
---       C:/Temp/fgui-runtime/<Pkg>__<Comp>.json（尺寸/内容中心/相机矩形）
+-- 输入：C:/Temp/fgui-runtime-target.txt，单行 `Pkg/Comp.xml[@trans=<name>@t=<秒>]`
+--   * 不加 @：默认控制器页抓图（runtime6 等）；
+--   * 加 @trans：用 TestView:PlayTransition(name) 播过渡，把引擎时间放慢 20 倍，
+--     在游戏时间 t 秒抓图（一帧抖动 16ms → 0.8ms，24fps 下 ≈0.02°，可与查看器
+--     `?trans=<name>&at=<秒>` 逐像素对齐）；实测 elapsed 写进 meta 的 transitionElapsed。
+-- 输出：C:/Temp/fgui-runtime/full-<Pkg>__<Comp>[_<trans>_t<ms>ms].png（Test Camera 全画面，带透明 alpha）
+--       C:/Temp/fgui-runtime/<slug>.json（尺寸/内容中心/相机矩形/实测过渡时刻）
 -- 裁剪/对齐/与查看器对照由 scripts/runtime_oracle.py 做（PIL/numpy）。
 -- 日志：C:/Temp/fgui-runtime.log
 
@@ -114,9 +118,24 @@ end
 local function read_target()
     local ok, text = pcall(function() return CS.System.IO.File.ReadAllText(TARGET) end)
     if not ok or text == nil then w("MISS target file " .. TARGET); return nil end
-    local pkg, comp = tostring(text):match("^%s*([^/]+)/([^%s]+)")
+    -- 支持 `Pkg/Comp.xml@trans=<name>@t=<秒>`：定格到官方过渡的某一时刻再抓图。
+    -- 不加 @ 就是原来的默认页抓图（runtime6 等）。
+    local line = tostring(text):match("^%s*([^%s]+)") or ""
+    local base, spec = line:match("^([^@]+)@?(.*)$")
+    local pkg, comp = base:match("^([^/]+)/(.+)$")
     if not pkg or not comp then w("BAD target: " .. tostring(text)); return nil end
-    return { pkg = pkg, comp = comp }
+    local trans, at = nil, nil
+    if spec ~= nil and spec ~= "" then
+        for part in spec:gmatch("[^@]+") do
+            local k, v = part:match("^%s*([^=]+)=(.+)$")
+            if k == "trans" then
+                trans = v:match("^%s*(.-)%s*$")
+            elseif k == "t" then
+                at = tonumber(v)
+            end
+        end
+    end
+    return { pkg = pkg, comp = comp, trans = trans, t = at }
 end
 
 local function save_png(tex, path)
@@ -226,55 +245,93 @@ local function run()
                     tonumber(content and content.width) or -1, tonumber(content and content.height) or -1))
                 local backdrop = backdrop_of(obj)
                 w("backdrop=" .. tostring(backdrop))
-                local cam = test_camera()
-                if cam == nil then
-                    w("MISS Test Camera")
+                local transStart = nil
+                -- 官方 TestView 只能 PlayTransition(name)、不能 seek；把引擎时间放慢 20 倍，
+                -- 一帧的抖动就从 16ms 变成 0.8ms（24fps 下 ≈0.02°），再按游戏时间定格。
+                local transScale = 1
+                local function shoot()
+                    local transElapsed = nil
+                    if transStart ~= nil then
+                        transElapsed = (CS.UnityEngine.Time.realtimeSinceStartup - transStart) * transScale
+                    end
+                    local cam = test_camera()
+                    if cam == nil then
+                        w("MISS Test Camera")
+                        pcall(function() CS.UnityEngine.Application.Quit() end)
+                        return
+                    end
+                    local sw, sh = CS.UnityEngine.Screen.width, CS.UnityEngine.Screen.height
+                    local rt = CS.UnityEngine.RenderTexture(sw, sh, 24)
+                    local old = cam.targetTexture
+                    local ok, err = pcall(function()
+                        -- Test Camera 的灰底是相机的 clear color（实测 SolidColor #666）；
+                        -- 改成透明 clear，得到带 alpha 的运行时渲染，便于与查看器按 alpha 模型对比。
+                        pcall(function() cam.clearFlags = CS.UnityEngine.CameraClearFlags.SolidColor end)
+                        pcall(function() cam.backgroundColor = CS.UnityEngine.Color(0, 0, 0, 0) end)
+                        cam.targetTexture = rt
+                        cam:Render()
+                        CS.UnityEngine.RenderTexture.active = rt
+
+                        local full = CS.UnityEngine.Texture2D(sw, sh, CS.UnityEngine.TextureFormat.RGBA32, false)
+                        full:ReadPixels(CS.UnityEngine.Rect(0, 0, sw, sh), 0, 0)
+                        full:Apply()
+                        local slug = item.pkg .. "__" .. item.comp:gsub("%.xml$", "")
+                        -- 与 runtime_oracle.py 的 slug_of 同口径：过渡定格加 __<trans>_t<ms>ms，
+                        -- 否则同一组件的不同定格会互相覆盖。
+                        if item.trans ~= nil then
+                            slug = slug .. "__" .. tostring(item.trans):gsub("[^%w_.-]", "_")
+                            if item.t ~= nil then
+                                slug = slug .. string.format("_t%04dms", math.floor(item.t * 1000 + 0.5))
+                            end
+                        end
+                        save_png(full, OUT .. "full-" .. slug .. ".png")
+
+                        -- 相机视口（Unity 左下有原点）→ 画面左上为原点
+                        local vp = cam.pixelRect
+                        local top = sh - (vp.y + vp.height)
+                        local cx = vp.x + vp.width / 2 - CENTER_BIAS
+                        local cy = top + vp.height / 2 - CENTER_BIAS
+                        local ww = math.max(1, round(tonumber(w0) or 0))
+                        local hh = math.max(1, round(tonumber(h0) or 0))
+                        local cropX = round(cx - ww / 2)
+                        local cropY = round(cy - hh / 2)
+                        local meta = string.format(
+                            '{"package":"%s","component":"%s","width":%d,"height":%d,"center":[%.2f,%.2f],"expectedTopLeft":[%d,%d],"camRect":[%.2f,%.2f,%.2f,%.2f],"screen":[%d,%d],"bias":%.2f,"backdrop":%s,"transitionElapsed":%s}\n',
+                            item.pkg, item.comp, ww, hh, cx, cy, cropX, cropY,
+                            vp.x, vp.y, vp.width, vp.height, sw, sh, CENTER_BIAS,
+                            backdrop and ('"' .. backdrop .. '"') or 'null',
+                            transElapsed and string.format("%.4f", transElapsed) or 'null')
+                        CS.System.IO.File.WriteAllText(OUT .. slug .. ".json", meta)
+                        w(string.format("SNAP %s %dx%d expected=%d,%d center=%.2f,%.2f camRect=%.1f,%.1f,%.1f,%.1f",
+                            slug, ww, hh, cropX, cropY, cx, cy, vp.x, vp.y, vp.width, vp.height))
+                        pcall(function() CS.UnityEngine.Object.Destroy(full) end)
+                    end)
+                    if not ok then w("SNAP_FAIL " .. tostring(err)) end
+                    pcall(function() cam.targetTexture = old end)
+                    pcall(function() CS.UnityEngine.RenderTexture.active = nil end)
+                    pcall(function() rt:Release(); CS.UnityEngine.Object.Destroy(rt) end)
+                    w("=== done")
                     pcall(function() CS.UnityEngine.Application.Quit() end)
+                end
+
+                if item.trans ~= nil and obj ~= nil then
+                    -- TestView 的正式入口：PlayTransition(name)。它播的是编辑器预览树
+                    -- （FairyEditor.FDisplayObject），没有 GTransition.time 可直接 seek，
+                    -- 只能从播放起点等 t 秒再抓。
+                    transScale = 0.05
+                    pcall(function() CS.UnityEngine.Time.timeScale = transScale end)
+                    local okp, errp = pcall(function() App.testView:PlayTransition(item.trans) end)
+                    -- 记下起点；回调里按游戏时间（real × transScale）记录实际 elapsed，
+                    -- 采集器用它定格，才能和查看器同一时刻对齐。
+                    transStart = CS.UnityEngine.Time.realtimeSinceStartup
+                    w(string.format("PlayTransition %s ok=%s %s scale=%.2f", tostring(item.trans), tostring(okp), tostring(errp), transScale))
+                    CS.FairyGUI.GTween.DelayedCall(item.t or 0):OnComplete(function()
+                        pcall(function() CS.UnityEngine.Time.timeScale = 1 end)
+                        shoot()
+                    end)
                     return
                 end
-                local sw, sh = CS.UnityEngine.Screen.width, CS.UnityEngine.Screen.height
-                local rt = CS.UnityEngine.RenderTexture(sw, sh, 24)
-                local old = cam.targetTexture
-                local ok, err = pcall(function()
-                    -- Test Camera 的灰底是相机的 clear color（实测 SolidColor #666）；
-                    -- 改成透明 clear，得到带 alpha 的运行时渲染，便于与查看器按 alpha 模型对比。
-                    pcall(function() cam.clearFlags = CS.UnityEngine.CameraClearFlags.SolidColor end)
-                    pcall(function() cam.backgroundColor = CS.UnityEngine.Color(0, 0, 0, 0) end)
-                    cam.targetTexture = rt
-                    cam:Render()
-                    CS.UnityEngine.RenderTexture.active = rt
-
-                    local full = CS.UnityEngine.Texture2D(sw, sh, CS.UnityEngine.TextureFormat.RGBA32, false)
-                    full:ReadPixels(CS.UnityEngine.Rect(0, 0, sw, sh), 0, 0)
-                    full:Apply()
-                    local slug = item.pkg .. "__" .. item.comp:gsub("%.xml$", "")
-                    save_png(full, OUT .. "full-" .. slug .. ".png")
-
-                    -- 相机视口（Unity 左下有原点）→ 画面左上为原点
-                    local vp = cam.pixelRect
-                    local top = sh - (vp.y + vp.height)
-                    local cx = vp.x + vp.width / 2 - CENTER_BIAS
-                    local cy = top + vp.height / 2 - CENTER_BIAS
-                    local ww = math.max(1, round(tonumber(w0) or 0))
-                    local hh = math.max(1, round(tonumber(h0) or 0))
-                    local cropX = round(cx - ww / 2)
-                    local cropY = round(cy - hh / 2)
-                    local meta = string.format(
-                        '{"package":"%s","component":"%s","width":%d,"height":%d,"center":[%.2f,%.2f],"expectedTopLeft":[%d,%d],"camRect":[%.2f,%.2f,%.2f,%.2f],"screen":[%d,%d],"bias":%.2f,"backdrop":%s}\n',
-                        item.pkg, item.comp, ww, hh, cx, cy, cropX, cropY,
-                        vp.x, vp.y, vp.width, vp.height, sw, sh, CENTER_BIAS,
-                        backdrop and ('"' .. backdrop .. '"') or 'null')
-                    CS.System.IO.File.WriteAllText(OUT .. slug .. ".json", meta)
-                    w(string.format("SNAP %s %dx%d expected=%d,%d center=%.2f,%.2f camRect=%.1f,%.1f,%.1f,%.1f",
-                        slug, ww, hh, cropX, cropY, cx, cy, vp.x, vp.y, vp.width, vp.height))
-                    pcall(function() CS.UnityEngine.Object.Destroy(full) end)
-                end)
-                if not ok then w("SNAP_FAIL " .. tostring(err)) end
-                pcall(function() cam.targetTexture = old end)
-                pcall(function() CS.UnityEngine.RenderTexture.active = nil end)
-                pcall(function() rt:Release(); CS.UnityEngine.Object.Destroy(rt) end)
-                w("=== done")
-                pcall(function() CS.UnityEngine.Application.Quit() end)
+                shoot()
             end)
         end)
     end)

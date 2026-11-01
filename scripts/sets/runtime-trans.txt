@@ -1,0 +1,6 @@
+# 过渡定格运行时对照：RefreshButton 的 t0 = Rotation 0→360，24 帧 @24fps，repeat=-1。
+# 官方用 GTransition.Play(1, 0, t, t) seek 到 t；查看器用 ?runtime=1&trans=t0&at=<秒> 定格。
+Builder/RefreshButton.xml@trans=t0@t=0
+Builder/RefreshButton.xml@trans=t0@t=0.25
+Builder/RefreshButton.xml@trans=t0@t=0.5
+Builder/RefreshButton.xml@trans=t0@t=0.75

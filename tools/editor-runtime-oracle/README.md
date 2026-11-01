@@ -23,9 +23,11 @@ FairyGUI-Editor.exe "C:/Temp/rea-oracle2/fgui_lab.fairy"
    [docs/p3-clean-oracle.md §3.3](../../docs/p3-clean-oracle.md)）；
 6. 退出编辑器。
 
-TestView 里的组件是真正的 `UIPackage` 运行时对象：空 graph / 设计态描边 / loader 占位 /
-`visible=false` 对象都不会出现，控制器/gear/scroll 走运行时语义；不需要 `editor-capture`
-那套设计态清理规则。
+TestView 的像素/扩展语义走运行时（空 graph / 设计态描边 / loader 占位 / `visible=false`
+对象都不出现，控制器/gear/scroll 按运行时算），不需要 `editor-capture` 那套设计态清理规则。
+但进程内 dump（2026-11-01）显示它的可见显示树是 **`FairyEditor.FDisplayObject` 预览树**
+（`docContainer` 下的 GComponent 只是背板），不是可直接取 `GTransition` 的 `UIPackage` 对象；
+所以过渡只能 `PlayTransition`，不能 seek（见下节）。
 
 ## 一次只能测一个组件
 
@@ -34,7 +36,14 @@ TestView 里的组件是真正的 `UIPackage` 运行时对象：空 graph / 设�
 
 ```
 C:/Temp/fgui-runtime-target.txt   ->   Basic/Button.xml
+                                      Builder/RefreshButton.xml@trans=t0@t=0.25
 ```
+
+`@trans=<name>@t=<秒>` 是过渡定格：插件 `TestView:PlayTransition(name)` 播放，
+并把 `Time.timeScale` 降到 0.05（一帧抖动 16ms → 0.8ms，24fps 下 ≈0.02°），
+在游戏时间 t 秒抓图；实测时刻写进 meta 的 `transitionElapsed`，采集器据此让查看器
+`?trans=&at=` 定格同一时刻。四个时刻（0/0.25/0.5/0.75s）与查看器逐像素 0 差异，
+见 [docs/p3-clean-oracle.md §3.4](../../docs/p3-clean-oracle.md)。
 
 采集器 `scripts/runtime_oracle.py` 为每个组件起一次编辑器进程；6 个组件约 1 分钟。
 `Basic/ComboBox.xml` 在退出时偶发 segfault（139），但 PNG/JSON 已落盘；采集器把
@@ -61,7 +70,8 @@ Button 85×25 与 ComboBox 100×20 的 alpha bbox 标定）。插件按相机 `p
 
 ## 限制
 
-- 只覆盖**默认控制器页**（TestView 第一次 Start 的页）；页/动效切换还没接。
+- 默认只覆盖**默认控制器页**（TestView 第一次 Start 的页）；页切换走 `gear-pages`，
+  过渡定格用 `runtime-trans`（`@trans`/`at`）。
 - 一次一个组件；291 全量也可以跑（`runtime_oracle.py --keys scripts/sets/291.txt`），
   约 50 分钟，别塞进 `gate.mjs`。
 - `docContainer` 里除了运行时对象，还可能有 inspector 弹窗（270×255 等）；插件按 `doc.content`

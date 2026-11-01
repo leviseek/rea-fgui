@@ -24,6 +24,9 @@
   python scripts/runtime_oracle.py                     # 默认 runtime6 + 采集 + 对照
   python scripts/runtime_oracle.py --skip-editor       # 复用 C:/Temp/fgui-runtime 里已有的全画面
   python scripts/runtime_oracle.py --keys scripts/sets/runtime6.txt --max-items 2
+  python scripts/runtime_oracle.py --keys scripts/sets/runtime-trans.txt
+      # 过渡定格：key 写 `Pkg/Comp.xml@trans=<name>@t=<秒>`；官方 PlayTransition 播到该时刻，
+      # 查看器用 ?trans=&at= 定格，逐像素对照（见 scripts/sets/runtime-trans.txt）
 """
 
 from __future__ import annotations
@@ -58,8 +61,38 @@ BG_DEFAULT = (153, 153, 153)
 TOLERANCE = 12
 
 
-def slug_of(key: str) -> str:
-    return key.replace("/", "__").replace(".xml", "")
+def parse_key(spec: str) -> tuple[str, str | None, float | None]:
+    """把 `Pkg/Comp.xml@trans=t0@t=0.25` 拆成 (组件 key, 过渡名, 秒)。
+
+    不写 @ 就是原来的默认页抓图。过渡定格靠官方 `GTransition.Play(1,0,t,t)` 与
+    查看器 `?trans=<name>&at=<秒>` 对齐同一时刻。
+    """
+    base, _, rest = spec.partition("@")
+    trans = None
+    at = None
+    for part in rest.split("@"):
+        part = part.strip()
+        if not part:
+            continue
+        k, _, v = part.partition("=")
+        if k == "trans":
+            trans = v.strip() or None
+        elif k == "t":
+            try:
+                at = float(v)
+            except ValueError:
+                at = None
+    return base.strip(), trans, at
+
+
+def slug_of(base: str, trans: str | None = None, at: float | None = None) -> str:
+    slug = base.replace("/", "__").replace(".xml", "")
+    if trans:
+        safe = "".join(ch if ch.isalnum() or ch in "_.-" else "_" for ch in trans)
+        slug += f"__{safe}"
+        if at is not None:
+            slug += "_t%04dms" % round(at * 1000)
+    return slug
 
 
 def read_keys(path: Path) -> list[str]:
@@ -101,15 +134,16 @@ def hex_rgb(s: str | None) -> tuple[int, int, int] | None:
         return None
 
 
-def capture_runtime(project: Path, editor: Path, key: str, timeout: int = 120) -> tuple[bool, int, str]:
+def capture_runtime(
+    project: Path, editor: Path, spec: str, slug: str, timeout: int = 120
+) -> tuple[bool, int, str]:
     """启动一次编辑器抓 full PNG。返回 (ok, exit_code, log_tail)。"""
-    slug = slug_of(key)
     full = RUNTIME_DIR / f"full-{slug}.png"
     meta = RUNTIME_DIR / f"{slug}.json"
     for p in (full, meta):
         p.unlink(missing_ok=True)
     TARGET_FILE.parent.mkdir(parents=True, exist_ok=True)
-    TARGET_FILE.write_text(key + "\n", encoding="utf-8")
+    TARGET_FILE.write_text(spec + "\n", encoding="utf-8")
     fairy = project / "fgui_lab.fairy"
     if not fairy.exists():
         return False, -1, f"missing project: {fairy}"
@@ -134,21 +168,31 @@ def capture_runtime(project: Path, editor: Path, key: str, timeout: int = 120) -
 
 
 def capture_ours(
-    base: str, project: Path, key: str, bg: tuple[int, int, int], out: Path, renderer: str = ""
+    base: str,
+    project: Path,
+    key: str,
+    bg: tuple[int, int, int],
+    out: Path,
+    renderer: str = "",
+    trans: str | None = None,
+    at: float | None = None,
 ) -> bool:
     pkg, comp = key.split("/", 1)
-    q = urllib.parse.urlencode(
-        {
-            "project": str(project),
-            "package": pkg,
-            "component": comp,
-            "flat": "1",
-            "scale": "1",
-            "runtime": "1",
-            "bg": "%02x%02x%02x" % bg,
-            **({"renderer": renderer} if renderer else {}),
-        }
-    )
+    params = {
+        "project": str(project),
+        "package": pkg,
+        "component": comp,
+        "flat": "1",
+        "scale": "1",
+        "runtime": "1",
+        "bg": "%02x%02x%02x" % bg,
+        **({"renderer": renderer} if renderer else {}),
+    }
+    if trans:
+        params["trans"] = trans
+    if at is not None:
+        params["at"] = repr(at)
+    q = urllib.parse.urlencode(params)
     url = f"{base}/?{q}"
     out.parent.mkdir(parents=True, exist_ok=True)
     r = subprocess.run(
@@ -305,10 +349,12 @@ def main() -> int:
     rows = []
     selected = []
     started = time.time()
-    for i, key in enumerate(keys, 1):
+    for i, spec in enumerate(keys, 1):
+        key, trans, at = parse_key(spec)
         pkg, comp = key.split("/", 1)
-        slug = slug_of(key)
-        print(f"[{i}/{len(keys)}] {key}")
+        slug = slug_of(key, trans, at)
+        extra = f" (trans={trans}, t={at}s)" if trans else ""
+        print(f"[{i}/{len(keys)}] {spec}{extra}")
         try:
             meta_api = api_component(base, project, key)
             size = meta_api.get("size") or "0,0"
@@ -319,7 +365,10 @@ def main() -> int:
             bg_source = "rootBgColor" if bg_hex else "default"
 
             entry = {
-                "key": key,
+                "key": spec,
+                "baseKey": key,
+                "trans": trans,
+                "at": at,
                 "slug": slug,
                 "package": pkg,
                 "component": comp,
@@ -331,7 +380,7 @@ def main() -> int:
             if not args.skip_editor:
                 ok, code, tail = False, -1, ""
                 for attempt in range(3):
-                    ok, code, tail = capture_runtime(project, editor, key)
+                    ok, code, tail = capture_runtime(project, editor, spec, slug)
                     if ok:
                         # 编辑器有时会把 inspector 弹窗（270x255）当成 docContainer 的第一个子节点；
                         # 插件已按设计尺寸选对象，这里再校一次，尺寸不对就重抓。
@@ -359,6 +408,12 @@ def main() -> int:
             meta = json.loads(meta_path.read_text(encoding="utf-8"))
             if (meta.get("width"), meta.get("height")) != (w, h):
                 entry["capture"]["sizeMismatch"] = [meta.get("width"), meta.get("height")]
+            # 官方 PlayTransition 的实际起点比名义 t 晚 1 帧左右（GTween 延迟回调）。
+            # 插件把实测 elapsed 写进 meta，查看器用它定格到同一时刻；名义 t 只用于 slug。
+            if trans and meta.get("transitionElapsed") is not None:
+                entry["atNominal"] = at
+                at = round(float(meta["transitionElapsed"]), 4)
+                entry["at"] = at
             # 没有 root bgColor 时，以插件实测到的 TestView 底色为准（旧插件不报就用 BG_DEFAULT）。
             if not bg_hex:
                 bd = hex_rgb(meta.get("backdrop"))
@@ -369,7 +424,7 @@ def main() -> int:
             entry["bgSource"] = bg_source
 
             ours_path = outdir / "ours" / f"{slug}.png"
-            if not capture_ours(base, project, key, bg, ours_path, args.renderer):
+            if not capture_ours(base, project, key, bg, ours_path, args.renderer, trans, at):
                 raise RuntimeError("查看器抓图失败")
             ours = np.asarray(Image.open(ours_path).convert("RGB"))
             if ours.shape[0] != h or ours.shape[1] != w:
@@ -412,7 +467,10 @@ def main() -> int:
         except Exception as e:
             rows.append(
                 {
-                    "key": key,
+                    "key": spec,
+                    "baseKey": key,
+                    "trans": trans,
+                    "at": at,
                     "slug": slug,
                     "package": pkg,
                     "component": comp,

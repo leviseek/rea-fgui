@@ -163,10 +163,45 @@ bg。不透明像素是恒等变换；半透明像素（字模边缘）会多加
 所以 MainView 82px / StartScene 40px 的残差来自这一次多余合成。要归零得把对照改成直接比 RGB，
 并顺带解决 Button 那 1px 的 crop 偏移（其 alpha bbox 比 `expectedTopLeft` 低 1 行）。
 
+### 3.4 过渡定格：fps / 方向 / 轴心 / 循环（2026-11-01）
+
+组件：`Builder/RefreshButton.xml` 的 `t0` —— `Rotation 0→360`，`time=0`、`duration=24`、
+`ease=Linear`、`repeat=-1`。XML 的帧按过渡 `fps`（缺省 24）折算，所以一圈 = 1 s。
+
+方法（`scripts/sets/runtime-trans.txt`）：
+
+1. 插件对 `Pkg/Comp.xml@trans=t0@t=<秒>` 调 `TestView:PlayTransition("t0")`；
+2. TestView **没有** `GTransition.time`/seek 入口——进程内 dump 显示可见内容是
+   `FairyEditor.FDisplayObject` 预览树（`docContainer` 下的 GComponent 只是背板），
+   所以用 `Time.timeScale=0.05` 把一帧抖动从 16 ms 压到 0.8 ms（24fps ≈0.02°），
+   再按实测游戏时间（meta 的 `transitionElapsed`）抓图；
+3. 查看器用 `?runtime=1&trans=t0&at=<秒>` 定格同一时刻（只算 attrs、渲染一次）；
+4. 预乘 alpha 合成 + tolerance 12，逐像素比。
+
+结果（`refs/runtime-trans`，4 个时刻）：
+
+| t | 期望 rotation | 差异 |
+| --- | --- | --- |
+| 0 | 0° | **0.000%（0px）** |
+| 0.25 | 90° | **0.000%（0px）** |
+| 0.5 | 180° | **0.000%（0px）** |
+| 0.75 | 270° | **0.000%（0px）** |
+
+四点全零说明：XML 帧→秒的 fps 口径、旋转方向、`pivot=0.5,0.5` 轴心、`repeat=-1` 的整轮循环
+都与官方预览一致。顺带修正了一个真实 bug：查看器此前把过渡帧当 60fps 播，
+24fps 的 1s 动画 0.4s 就播完（预览快 2.5 倍）；`render/transition.ts` 现在按 `fps` 折算，
+`scripts/transition_check.mjs` 有 fps 断言（进 `gate --full`）。
+
+边界：这是**定格**对照，不是逐帧等价；中间帧靠 `PlayTransition` 实时采样（时序已用慢放压到
+<1 帧），Shake 仍是线性衰减近似、Animation 只写属性、子过渡 autoPlay 未做。
+
 ## 4. 边界
 
-- **默认控制器页**：TestView 第一次 Start 的页；页/动效切换尚未接（控制器分页另有
-  `gear-pages` oracle）。
+- **默认控制器页**：TestView 第一次 Start 的页；页切换另有 `gear-pages` oracle，
+  过渡另有 `runtime-trans` 定格集（§3.4）。
+- **TestView 的内容是编辑器预览树**：进程内 dump 的可见树是 `FairyEditor.FDisplayObject`
+  （`docContainer` 下的 GComponent 只是背板），不是可直接取 `GTransition` 的 `UIPackage`
+  对象；过渡只能走 `TestView:PlayTransition`，不能 seek（用慢放 + 实测 elapsed 对齐，§3.4）。
 - **一次一个组件**：291 全量可跑
   `python scripts/runtime_oracle.py --keys scripts/sets/291.txt`，约 50 分钟；
   **不进 `gate.mjs`**（门禁仍锁设计视图的 291 基线，两者目标不同）。

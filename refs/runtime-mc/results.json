@@ -1,0 +1,304 @@
+{
+  "generatedAt": "2026-11-01T14:43:08.921Z",
+  "project": "C:\\Temp\\rea-oracle2",
+  "keysFile": "scripts\\sets\\runtime-mc.txt",
+  "selectMode": "fixed",
+  "alphaModel": "premult",
+  "oracle": "testview-runtime",
+  "startedAt": "2026-11-01T14:42:13.352Z",
+  "fingerprint": {
+    "git": {
+      "rev": "718e864a0a6f770d31660b66a9d7ab33601bd2f6",
+      "dirty": true,
+      "subject": "test: 刷新过渡与像素结果指纹并补 hideProbe"
+    },
+    "dist": {
+      "hash": "37aaa731125e059b",
+      "files": 45,
+      "bytes": 1229812,
+      "scope": "viewer-src+public+lock"
+    },
+    "backend": {
+      "hash": "bffaee20dc680c40",
+      "files": 11,
+      "bytes": 198879,
+      "scope": "fgui-xml+fgui-model+fgui-http+Cargo.toml+Cargo.lock"
+    },
+    "http": {
+      "hash": "41a7f196f8c5da46",
+      "bytes": 7870464
+    }
+  },
+  "total": 6,
+  "captured": 6,
+  "pass05": 6,
+  "pass1": 6,
+  "passRate05": 1.0,
+  "passRate1": 1.0,
+  "rows": [
+    {
+      "key": "Builder/McProbe.xml@mc=mc@frame=0",
+      "baseKey": "Builder/McProbe.xml",
+      "trans": null,
+      "at": null,
+      "pre": null,
+      "preT": null,
+      "mc": "mc",
+      "frame": 0,
+      "slug": "Builder__McProbe__mc_mc_f0",
+      "package": "Builder",
+      "component": "McProbe.xml",
+      "size": [
+        21,
+        19
+      ],
+      "bg": "#999999",
+      "capture": {
+        "ok": true,
+        "exit": 0,
+        "tail": "=== runtime oracle loaded ===\n=== target Builder/McProbe.xml\nitem=McProbe url=ui://2pshu6oimcprobe1\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: 1462074408 size=21.0x19.0\nobj=FairyGUI.GComponent: 1462074408 size=21.0x19.0 content=21.0x19.0\nbackdrop=#999999\nMC mc target=mc {loading}: -1136844432\nMC mc frame=0 actual=0 ok=true nil\nSNAP Builder__McProbe__mc_mc_f0 21x19 expected=1407,716 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
+        "attempts": 1
+      },
+      "bgSource": "testViewBackdrop",
+      "ref": "ref/Builder__McProbe__mc_mc_f0.png",
+      "ours": "ours/Builder__McProbe__mc_mc_f0.png",
+      "width": 21,
+      "height": 19,
+      "offset": [
+        0,
+        0
+      ],
+      "searchRadius": 2,
+      "expectedTopLeft": [
+        1407,
+        716
+      ],
+      "diffPixels": 0,
+      "ratio": 0.0,
+      "maxDelta": 2,
+      "bbox": null,
+      "pass05": true,
+      "pass1": true
+    },
+    {
+      "key": "Builder/McProbe.xml@mc=mc@frame=1",
+      "baseKey": "Builder/McProbe.xml",
+      "trans": null,
+      "at": null,
+      "pre": null,
+      "preT": null,
+      "mc": "mc",
+      "frame": 1,
+      "slug": "Builder__McProbe__mc_mc_f1",
+      "package": "Builder",
+      "component": "McProbe.xml",
+      "size": [
+        21,
+        19
+      ],
+      "bg": "#999999",
+      "capture": {
+        "ok": true,
+        "exit": 0,
+        "tail": "=== runtime oracle loaded ===\n=== target Builder/McProbe.xml\nitem=McProbe url=ui://2pshu6oimcprobe1\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: 797838888 size=21.0x19.0\nobj=FairyGUI.GComponent: 797838888 size=21.0x19.0 content=21.0x19.0\nbackdrop=#999999\nMC mc target=mc {loading}: 930879200\nMC mc frame=1 actual=1 ok=true nil\nSNAP Builder__McProbe__mc_mc_f1 21x19 expected=1407,716 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
+        "attempts": 1
+      },
+      "bgSource": "testViewBackdrop",
+      "ref": "ref/Builder__McProbe__mc_mc_f1.png",
+      "ours": "ours/Builder__McProbe__mc_mc_f1.png",
+      "width": 21,
+      "height": 19,
+      "offset": [
+        0,
+        0
+      ],
+      "searchRadius": 2,
+      "expectedTopLeft": [
+        1407,
+        716
+      ],
+      "diffPixels": 0,
+      "ratio": 0.0,
+      "maxDelta": 2,
+      "bbox": null,
+      "pass05": true,
+      "pass1": true
+    },
+    {
+      "key": "Builder/McProbe.xml@mc=mc@frame=2",
+      "baseKey": "Builder/McProbe.xml",
+      "trans": null,
+      "at": null,
+      "pre": null,
+      "preT": null,
+      "mc": "mc",
+      "frame": 2,
+      "slug": "Builder__McProbe__mc_mc_f2",
+      "package": "Builder",
+      "component": "McProbe.xml",
+      "size": [
+        21,
+        19
+      ],
+      "bg": "#999999",
+      "capture": {
+        "ok": true,
+        "exit": 0,
+        "tail": "=== runtime oracle loaded ===\n=== target Builder/McProbe.xml\nitem=McProbe url=ui://2pshu6oimcprobe1\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: 1156326952 size=21.0x19.0\nobj=FairyGUI.GComponent: 1156326952 size=21.0x19.0 content=21.0x19.0\nbackdrop=#999999\nMC mc target=mc {loading}: 687587040\nMC mc frame=2 actual=2 ok=true nil\nSNAP Builder__McProbe__mc_mc_f2 21x19 expected=1407,716 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
+        "attempts": 1
+      },
+      "bgSource": "testViewBackdrop",
+      "ref": "ref/Builder__McProbe__mc_mc_f2.png",
+      "ours": "ours/Builder__McProbe__mc_mc_f2.png",
+      "width": 21,
+      "height": 19,
+      "offset": [
+        0,
+        0
+      ],
+      "searchRadius": 2,
+      "expectedTopLeft": [
+        1407,
+        716
+      ],
+      "diffPixels": 0,
+      "ratio": 0.0,
+      "maxDelta": 2,
+      "bbox": null,
+      "pass05": true,
+      "pass1": true
+    },
+    {
+      "key": "Builder/McProbe.xml@mc=mc@frame=3",
+      "baseKey": "Builder/McProbe.xml",
+      "trans": null,
+      "at": null,
+      "pre": null,
+      "preT": null,
+      "mc": "mc",
+      "frame": 3,
+      "slug": "Builder__McProbe__mc_mc_f3",
+      "package": "Builder",
+      "component": "McProbe.xml",
+      "size": [
+        21,
+        19
+      ],
+      "bg": "#999999",
+      "capture": {
+        "ok": true,
+        "exit": 0,
+        "tail": "=== runtime oracle loaded ===\n=== target Builder/McProbe.xml\nitem=McProbe url=ui://2pshu6oimcprobe1\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: 1760421928 size=21.0x19.0\nobj=FairyGUI.GComponent: 1760421928 size=21.0x19.0 content=21.0x19.0\nbackdrop=#999999\nMC mc target=mc {loading}: -1392115672\nMC mc frame=3 actual=3 ok=true nil\nSNAP Builder__McProbe__mc_mc_f3 21x19 expected=1407,716 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
+        "attempts": 1
+      },
+      "bgSource": "testViewBackdrop",
+      "ref": "ref/Builder__McProbe__mc_mc_f3.png",
+      "ours": "ours/Builder__McProbe__mc_mc_f3.png",
+      "width": 21,
+      "height": 19,
+      "offset": [
+        0,
+        0
+      ],
+      "searchRadius": 2,
+      "expectedTopLeft": [
+        1407,
+        716
+      ],
+      "diffPixels": 0,
+      "ratio": 0.0,
+      "maxDelta": 2,
+      "bbox": null,
+      "pass05": true,
+      "pass1": true
+    },
+    {
+      "key": "Builder/McProbe.xml@mc=mc@frame=4",
+      "baseKey": "Builder/McProbe.xml",
+      "trans": null,
+      "at": null,
+      "pre": null,
+      "preT": null,
+      "mc": "mc",
+      "frame": 4,
+      "slug": "Builder__McProbe__mc_mc_f4",
+      "package": "Builder",
+      "component": "McProbe.xml",
+      "size": [
+        21,
+        19
+      ],
+      "bg": "#999999",
+      "capture": {
+        "ok": true,
+        "exit": 0,
+        "tail": "=== runtime oracle loaded ===\n=== target Builder/McProbe.xml\nitem=McProbe url=ui://2pshu6oimcprobe1\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: -1454623704 size=21.0x19.0\nobj=FairyGUI.GComponent: -1454623704 size=21.0x19.0 content=21.0x19.0\nbackdrop=#999999\nMC mc target=mc {loading}: -782806488\nMC mc frame=4 actual=4 ok=true nil\nSNAP Builder__McProbe__mc_mc_f4 21x19 expected=1407,716 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
+        "attempts": 1
+      },
+      "bgSource": "testViewBackdrop",
+      "ref": "ref/Builder__McProbe__mc_mc_f4.png",
+      "ours": "ours/Builder__McProbe__mc_mc_f4.png",
+      "width": 21,
+      "height": 19,
+      "offset": [
+        0,
+        0
+      ],
+      "searchRadius": 2,
+      "expectedTopLeft": [
+        1407,
+        716
+      ],
+      "diffPixels": 0,
+      "ratio": 0.0,
+      "maxDelta": 2,
+      "bbox": null,
+      "pass05": true,
+      "pass1": true
+    },
+    {
+      "key": "Builder/McProbe.xml@mc=mc@frame=5",
+      "baseKey": "Builder/McProbe.xml",
+      "trans": null,
+      "at": null,
+      "pre": null,
+      "preT": null,
+      "mc": "mc",
+      "frame": 5,
+      "slug": "Builder__McProbe__mc_mc_f5",
+      "package": "Builder",
+      "component": "McProbe.xml",
+      "size": [
+        21,
+        19
+      ],
+      "bg": "#999999",
+      "capture": {
+        "ok": true,
+        "exit": 0,
+        "tail": "=== runtime oracle loaded ===\n=== target Builder/McProbe.xml\nitem=McProbe url=ui://2pshu6oimcprobe1\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: 1133135912 size=21.0x19.0\nobj=FairyGUI.GComponent: 1133135912 size=21.0x19.0 content=21.0x19.0\nbackdrop=#999999\nMC mc target=mc {loading}: 19285728\nMC mc frame=5 actual=5 ok=true nil\nSNAP Builder__McProbe__mc_mc_f5 21x19 expected=1407,716 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
+        "attempts": 1
+      },
+      "bgSource": "testViewBackdrop",
+      "ref": "ref/Builder__McProbe__mc_mc_f5.png",
+      "ours": "ours/Builder__McProbe__mc_mc_f5.png",
+      "width": 21,
+      "height": 19,
+      "offset": [
+        0,
+        0
+      ],
+      "searchRadius": 2,
+      "expectedTopLeft": [
+        1407,
+        716
+      ],
+      "diffPixels": 0,
+      "ratio": 0.0,
+      "maxDelta": 2,
+      "bbox": null,
+      "pass05": true,
+      "pass1": true
+    }
+  ]
+}

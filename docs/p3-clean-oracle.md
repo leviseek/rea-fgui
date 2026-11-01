@@ -204,8 +204,9 @@ MainView 的 `newVersionShow` 是 `Visible true` + `XY y:-34→21`（12 帧 @24f
 `Visible true`；官方 `TestView.PlayTransition` 每次都从设计态起播，所以直接播 hide
 永远是隐藏的（实测 4.957%，不是渲染差异）。为了对照同一组动作，`scripts/transition_fixture.mjs`
 往 **oracle 副本**的 MainView.xml 注入 `hideProbe`（hide 的 items 前面补一条
-`Visible true`，其余相同）；0.25 的 82px 是滑出中途（menuBar 遮挡上半部）、0.5 的 82px
-是隐藏后的基线残差。fixture 只改 `C:/Temp/rea-oracle2`，不碰源工程，幂等，重建 oracle
+`Visible true`，startValue 用 **20** 让 t=0.25 落在整数 y=-7，避开半像素边框 AA；
+其余相同）；0.25 的 82px 是滑出中途（menuBar 遮挡上半部）、0.5 的 82px 是隐藏后的
+基线残差。fixture 只改 `C:/Temp/rea-oracle2`，不碰源工程，幂等，重建 oracle
 副本后要先跑一次。
 
 - 目标首次 `Visible=true` 时要加载嵌套组件，采集器的默认 1.4s settle 不够（会停在冻结前的帧）；

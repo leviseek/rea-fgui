@@ -6,8 +6,9 @@
  * 里没有 `Visible true`——官方 `TestView:PlayTransition` 每次都从设计态起播，所以直接
  * 播 hide 永远是不可见的（不是渲染差异，2026-11-01 实测）。
  *
- * `hideProbe` = hide 的 items 前面补一条 `Visible true`（time=0），其余与
- * `newVersionHide` 相同：用来对照 XY(19→-34) + 末帧 Visible false 的语义。
+ * `hideProbe` = hide 的 items 前面补一条 `Visible true`（time=0），startValue 用 20
+ * （让 t=0.25 落在整数 y=-7，避开半像素边框 AA），其余与 `newVersionHide` 相同：
+ * 用来对照 XY(20→-34) + 末帧 Visible false 的语义。
  * 幂等：已存在同名过渡就跳过。
  *
  *   node scripts/transition_fixture.mjs [project]
@@ -28,7 +29,7 @@ if (xml.includes('name="hideProbe"')) {
 }
 const probe = `  <transition name="hideProbe">
     <item time="0" type="Visible" target="n100_ah2b" value="true"/>
-    <item time="0" type="XY" target="n100_ah2b" tween="true" startValue="-,19" endValue="-,-34" duration="12" ease="Linear"/>
+    <item time="0" type="XY" target="n100_ah2b" tween="true" startValue="-,20" endValue="-,-34" duration="12" ease="Linear"/>
     <item time="12" type="Visible" target="n100_ah2b" value="false"/>
   </transition>
 `

@@ -1,19 +1,19 @@
 {
-  "generatedAt": "2026-11-01T06:01:19.470Z",
+  "generatedAt": "2026-11-01T14:52:38.444Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\300.txt",
   "fingerprint": {
     "git": {
-      "rev": "f6a3e3b60d843fb901c996a60bf4190c8e365c02",
-      "dirty": true,
-      "subject": "test: 刷新过渡与像素结果指纹并补 MainView 过渡"
+      "rev": "5d4b535895914946a40c27e527b4fbdb6f6dd8af",
+      "dirty": false,
+      "subject": "docs: 补 movieclip 帧对照说明"
     },
     "dist": {
-      "hash": "a2f77171b5b462c7",
+      "hash": "37aaa731125e059b",
       "files": 45,
-      "bytes": 1227705,
+      "bytes": 1229812,
       "scope": "viewer-src+public+lock"
     },
     "backend": {

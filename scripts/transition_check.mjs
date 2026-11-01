@@ -55,6 +55,9 @@ assert.equal(itemSpan(item({ repeat: 1 })), 20)
 
 // 过渡级 repeat：每轮回绕，播完整轮后停在末帧；无限轮一直回绕
 assert.equal(transitionFrame(15, 10, 30), 5)
+// 定格到末尾：total 必须是有限的 end（不能传 Infinity，否则 12 % 12 = 0，y=21 会被打回 -34）
+assert.equal(transitionFrame(12, 12, 12), 12)
+assert.equal(transitionFrame(6, 12, 12), 6)
 assert.equal(transitionFrame(30, 10, 30), 10)
 assert.equal(transitionFrame(35, 10, 30), 10)
 assert.equal(transitionFrame(15, 10, Infinity), 5)

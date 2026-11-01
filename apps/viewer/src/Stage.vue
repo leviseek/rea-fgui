@@ -4590,8 +4590,9 @@ async function freezeTransition(t: TransitionInfo, atSeconds: number) {
   transitionOriginal = [...targets.values()].map((el) => [el, { ...el.attrs }])
   const items = timedTransitionItems(t.items)
   const end = Math.max(...items.map((it) => it.time + itemSpan(it)), 1)
-  // 官方 seek 到某时刻：过渡自己的 repeat=0 视为一次，无限循环用总时长取模。
-  const frame = transitionFrame(secondsToFrames(atSeconds, t.fps), end, Infinity)
+  // 官方 PlayTransition 一次只播一轮：t ≥ 总时长应停在末帧，不能按循环回绕到 0。
+  // （item 自己 repeat=-1 时 end=Infinity，transitionFrame 会原样返回 raw。）
+  const frame = transitionFrame(secondsToFrames(atSeconds, t.fps), end, end)
   for (const [key, el] of targets) {
     const original = transitionOriginal.find(([e]) => e === el)?.[1]
     for (const item of items) {
@@ -4606,7 +4607,12 @@ async function freezeTransition(t: TransitionInfo, atSeconds: number) {
     canvas.value.dataset.transition = `${t.name}:${targets.size}`
     canvas.value.dataset.transitionAt = String(atSeconds)
   }
-  await renderOnce()
+  try {
+    await renderOnce()
+  } catch (err) {
+    // 首次显示嵌套组件要加载资源；失败时留个痕，别让 capture 静默拿旧帧。
+    if (canvas.value) canvas.value.dataset.freezeErr = String(err)
+  }
 }
 
 defineExpose({ playTransition, stopTransition, freezeTransition })

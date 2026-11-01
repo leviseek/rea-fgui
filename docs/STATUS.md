@@ -174,6 +174,9 @@ pnpm -C apps/viewer install --frozen-lockfile
 pnpm -C apps/viewer typecheck
 pnpm -C apps/viewer build
 node scripts/gate.mjs --full
+# 运行时 oracle（需官方编辑器 + C:/Temp/rea-oracle2）
+python scripts/runtime_oracle.py
+python scripts/runtime_oracle.py --keys scripts/sets/runtime-trans.txt
 python scripts/mcp_smoke.py
 python scripts/mcp_advanced_smoke.py
 python scripts/publish_after_edit_smoke.py
@@ -184,6 +187,8 @@ python scripts/publish_after_edit_smoke.py
 1. branch merged/separate 发布已接线并与官方 469/806 B 逐字节一致；剩余边界是多分支 atlas 命名与
    无主干 merged 分支资源（只有单分支 fixture 验证），下一步可加第二个分支 fixture 对照。
 2. 过渡的 Sound 与 Transition（播放子组件另一条过渡）已实现；嵌套覆盖属性动画与 Sound，支持递归（深度上限 8）；剩余动作类型（Text/Icon/Pivot/Shake/Animation 等）已补齐，Shake 为近似、Animation 待 movieclip 画布。movieclip 已补时间轴/循环/倍速。
+   过渡定格 oracle 已对 RefreshButton t0 四点 **0.000%**（fps/方向/轴心/循环）；下一步可把 `runtime-trans` 扩到
+   带 XY/Alpha/Visible 的 MainView 过渡（需先让 TestView 能切页/触发），以及给 movieclip 做官方帧对照。
    PixiJS 已按 draw op 渲染（含嵌套、list 裁剪/chrome、SVG/硬边 rect/loader 图标），
    291 样本已全部逐像素一致；下一步补 list 真实数据源接入与运行时覆盖；不要与设计视图门禁混用。
 3. 远端 CI 首跑后把实际结果写回本表。

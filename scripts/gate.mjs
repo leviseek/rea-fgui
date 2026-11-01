@@ -241,7 +241,7 @@ if (FULL) {
     encoding: 'utf8',
     timeout: 60000,
   })
-  if (tm.status === 0) console.log('  ✓ 过渡预览数学（ease/repeat/yoyo/color）')
+  if (tm.status === 0) console.log('  ✓ 过渡预览数学（ease/repeat/yoyo/color/fps）')
   else fail(`过渡预览数学失败：\n${(tm.stderr || tm.stdout || '').slice(-800)}`)
 
   const t = spawnSync('cargo', ['test', '--release'], { encoding: 'utf8', timeout: 900000 })

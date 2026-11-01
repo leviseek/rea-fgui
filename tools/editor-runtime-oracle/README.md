@@ -4,7 +4,7 @@
 （如 `rea-capture`）移走/改名，避免同时抢 TestView。然后用编辑器打开工程即可。
 
 ```bash
-FairyGUI-Editor.exe "C:/Temp/rea-oracle2/fgui_lab.fairy"
+FairyGUI-Editor.exe "C:/Temp/rea-oracle2/FairyGUI-Editor.fairy"
 ```
 
 ## 它抓什么

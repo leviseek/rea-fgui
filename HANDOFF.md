@@ -173,7 +173,7 @@ node scripts/baseline_project.mjs --source D:/git-clone/future_lab/fgui_lab --de
 # 官方抓图：先写目标清单，再用 .fairy 打开编辑器
 #   echo "Basic/Button" > C:/Temp/rea-capture-targets.txt   （或 Probe/S12L 等）
 #   插件装在 <工程>/plugins/rea-capture（tools/editor-capture 复制过去）
-"C:/dev/FairyGUI-Editor/FairyGUI-Editor.exe" "C:/Temp/fgui-baseline/fgui_lab.fairy"
+"C:/dev/FairyGUI-Editor/FairyGUI-Editor.exe" "C:/Temp/fgui-baseline2/FairyGUI-Editor.fairy"
 # 输出 C:/Temp/fgui-official/<包>__<组件>.png，日志 C:/Temp/fgui-capture.log
 
 # 我方渲染 + 对照

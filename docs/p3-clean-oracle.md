@@ -282,7 +282,7 @@ python scripts/runtime_oracle.py --base http://127.0.0.1:7879 --skip-editor
 mv C:/Temp/rea-oracle2/plugins/rea-runtime-oracle C:/Temp/rea-oracle2/plugins/rea-runtime-oracle.disabled
 cp -r tools/editor-runtime-probe C:/Temp/rea-oracle2/plugins/rea-runtime-probe
 echo "Basic/WindowFrame.xml" > C:/Temp/fgui-runtime-target.txt
-C:/dev/FairyGUI-Editor/FairyGUI-Editor.exe C:/Temp/rea-oracle2/fgui_lab.fairy   # 自己会退；个别组件不退用 timeout 兜
+C:/dev/FairyGUI-Editor/FairyGUI-Editor.exe C:/Temp/rea-oracle2/FairyGUI-Editor.fairy   # 自己会退；个别组件不退用 timeout 兜
 #    读 C:/Temp/fgui-runtime-probe.log
 ```
 

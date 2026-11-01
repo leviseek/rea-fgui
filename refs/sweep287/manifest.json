@@ -1,25 +1,31 @@
 {
-  "generatedAt": "2026-10-27T17:18:23.596Z",
+  "generatedAt": "2026-11-01T15:22:02.315Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "seed": "2026-10-24",
   "perBucket": 4,
   "selectMode": "fixed",
-  "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\291.txt",
+  "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\287.txt",
   "fingerprint": {
     "git": {
-      "rev": "f3eec3ed24d95a6da7f9516dcfdd2d3f38b2e08f",
-      "dirty": false,
-      "subject": "perf: 扫集抓图改单浏览器并发"
+      "rev": "7f0c8bac33968bb35b392ce103c214167d4bac1b",
+      "dirty": true,
+      "subject": "fix: 修正 UI 闭环脚本的项目版本读取"
     },
     "dist": {
-      "hash": "d8cd41e311d85667",
-      "files": 30,
-      "bytes": 1043082,
-      "builtAt": "2026-10-27T16:16:58.853Z"
+      "hash": "37aaa731125e059b",
+      "files": 45,
+      "bytes": 1229812,
+      "scope": "viewer-src+public+lock"
+    },
+    "backend": {
+      "hash": "bffaee20dc680c40",
+      "files": 11,
+      "bytes": 198879,
+      "scope": "fgui-xml+fgui-model+fgui-http+Cargo.toml+Cargo.lock"
     },
     "http": {
-      "hash": "052c1d3bc4847879",
-      "bytes": 2538496
+      "hash": "41a7f196f8c5da46",
+      "bytes": 7870464
     }
   },
   "bucketReport": [
@@ -52,7 +58,7 @@
     {
       "id": "nine-grid",
       "label": "九宫格",
-      "candidates": 37,
+      "candidates": 36,
       "picked": 4,
       "keys": [
         "Basic/EditableTreeItem.xml",
@@ -83,8 +89,8 @@
       "keys": [
         "Builder/BasicPropsInTransPanel.xml",
         "Builder/HierarchyView_item.xml",
-        "Builder/RelationPropsItem.xml",
-        "Basic/FileTabButton.xml"
+        "Basic/FileTabButton.xml",
+        "Builder/RelationPropsItem.xml"
       ],
       "enough": true
     },
@@ -123,7 +129,7 @@
         "Builder/RelationTypePopup.xml",
         "Basic/ColorPickerDialog.xml",
         "Builder/PublishDialog.xml",
-        "Builder/ButtonPropsPanel2.xml"
+        "Basic/ComboBox2.xml"
       ],
       "enough": true
     }
@@ -11321,166 +11327,10 @@
         "unsupported": 0,
         "err": null
       }
-    },
-    {
-      "key": "Test/Component1.xml",
-      "pkg": "Test",
-      "name": "Component1.xml",
-      "file": "assets/Test/com/Component1.xml",
-      "size": [
-        800,
-        600
-      ],
-      "buckets": [
-        "fixed"
-      ],
-      "features": {
-        "images": 0,
-        "texts": 0,
-        "graphs": 0,
-        "components": 0,
-        "lists": 0,
-        "loaders": 0,
-        "richtexts": 0,
-        "movieclips": 0,
-        "items": 0,
-        "controllers": 0,
-        "nineGridImages": 0,
-        "depth": 1,
-        "displayChildren": 0,
-        "extention": "",
-        "exported": false,
-        "pureImage": false,
-        "pureText": false
-      },
-      "ref": "ref/Test__Component1.png",
-      "ours": "ours/Test__Component1.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
-    },
-    {
-      "key": "Test/TestMediator.xml",
-      "pkg": "Test",
-      "name": "TestMediator.xml",
-      "file": "assets/Test/TestMediator.xml",
-      "size": [
-        800,
-        600
-      ],
-      "buckets": [
-        "fixed"
-      ],
-      "features": {
-        "images": 0,
-        "texts": 0,
-        "graphs": 0,
-        "components": 2,
-        "lists": 0,
-        "loaders": 0,
-        "richtexts": 0,
-        "movieclips": 0,
-        "items": 0,
-        "controllers": 0,
-        "nineGridImages": 0,
-        "depth": 2,
-        "displayChildren": 3,
-        "extention": "",
-        "exported": true,
-        "pureImage": false,
-        "pureText": false
-      },
-      "ref": "ref/Test__TestMediator.png",
-      "ours": "ours/Test__TestMediator.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
-    },
-    {
-      "key": "Test/TestView.xml",
-      "pkg": "Test",
-      "name": "TestView.xml",
-      "file": "assets/Test/view/TestView.xml",
-      "size": [
-        800,
-        600
-      ],
-      "buckets": [
-        "fixed"
-      ],
-      "features": {
-        "images": 0,
-        "texts": 0,
-        "graphs": 0,
-        "components": 0,
-        "lists": 0,
-        "loaders": 0,
-        "richtexts": 0,
-        "movieclips": 0,
-        "items": 0,
-        "controllers": 0,
-        "nineGridImages": 0,
-        "depth": 1,
-        "displayChildren": 0,
-        "extention": "",
-        "exported": true,
-        "pureImage": false,
-        "pureText": false
-      },
-      "ref": "ref/Test__TestView.png",
-      "ours": "ours/Test__TestView.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
-    },
-    {
-      "key": "Test/btn_sure.xml",
-      "pkg": "Test",
-      "name": "btn_sure.xml",
-      "file": "assets/Test/com/btn_sure.xml",
-      "size": [
-        85,
-        25
-      ],
-      "buckets": [
-        "fixed"
-      ],
-      "features": {
-        "images": 1,
-        "texts": 1,
-        "graphs": 0,
-        "components": 0,
-        "lists": 0,
-        "loaders": 0,
-        "richtexts": 0,
-        "movieclips": 0,
-        "items": 0,
-        "controllers": 1,
-        "nineGridImages": 1,
-        "depth": 1,
-        "displayChildren": 5,
-        "extention": "Button",
-        "exported": false,
-        "pureImage": false,
-        "pureText": false
-      },
-      "ref": "ref/Test__btn_sure.png",
-      "ours": "ours/Test__btn_sure.png",
-      "capture": {
-        "ok": true,
-        "unsupported": 0,
-        "err": null
-      }
     }
   ],
   "totals": {
-    "scanned": 291,
-    "selected": 291
+    "scanned": 287,
+    "selected": 287
   }
 }

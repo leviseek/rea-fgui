@@ -285,7 +285,3 @@ Builder/ViewGrid.xml
 Builder/ViewGrid_content.xml
 Builder/WaitingDialog.xml
 Builder/addOtherButton.xml
-Test/Component1.xml
-Test/TestMediator.xml
-Test/TestView.xml
-Test/btn_sure.xml

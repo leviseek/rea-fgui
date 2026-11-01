@@ -1,14 +1,14 @@
 {
-  "generatedAt": "2026-11-01T14:51:06.120Z",
+  "generatedAt": "2026-11-01T15:32:31.901Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\140.txt",
   "fingerprint": {
     "git": {
-      "rev": "5d4b535895914946a40c27e527b4fbdb6f6dd8af",
-      "dirty": false,
-      "subject": "docs: 补 movieclip 帧对照说明"
+      "rev": "7f0c8bac33968bb35b392ce103c214167d4bac1b",
+      "dirty": true,
+      "subject": "fix: 修正 UI 闭环脚本的项目版本读取"
     },
     "dist": {
       "hash": "37aaa731125e059b",

@@ -1,16 +1,16 @@
 {
-  "generatedAt": "2026-11-01T15:06:19.386Z",
+  "generatedAt": "2026-11-01T15:42:35.730Z",
   "project": "C:\\Temp\\rea-oracle2",
   "keysFile": "scripts\\sets\\runtime-trans.txt",
   "selectMode": "fixed",
   "alphaModel": "premult",
   "oracle": "testview-runtime",
-  "startedAt": "2026-11-01T15:01:31.099Z",
+  "startedAt": "2026-11-01T15:36:27.037Z",
   "fingerprint": {
     "git": {
-      "rev": "5d4b535895914946a40c27e527b4fbdb6f6dd8af",
+      "rev": "7f0c8bac33968bb35b392ce103c214167d4bac1b",
       "dirty": true,
-      "subject": "docs: 补 movieclip 帧对照说明"
+      "subject": "fix: 修正 UI 闭环脚本的项目版本读取"
     },
     "dist": {
       "hash": "37aaa731125e059b",
@@ -40,7 +40,7 @@
       "key": "Builder/RefreshButton.xml@trans=t0@t=0",
       "baseKey": "Builder/RefreshButton.xml",
       "trans": "t0",
-      "at": 0.0007,
+      "at": 0.0006,
       "pre": null,
       "preT": null,
       "mc": null,
@@ -56,7 +56,7 @@
       "capture": {
         "ok": true,
         "exit": 0,
-        "tail": "=== runtime oracle loaded ===\n=== target Builder/RefreshButton.xml\nitem=RefreshButton url=ui://2pshu6oiso5uixicsd\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: -2077391832 size=22.0x22.0\nobj=FairyGUI.GComponent: -2077391832 size=22.0x22.0 content=22.0x22.0\nbackdrop=#383838\nPlayTransition t0 ok=true nil scale=0.05\nSNAP Builder__RefreshButton__t0_t0000ms 22x22 expected=1407,715 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
+        "tail": "=== runtime oracle loaded ===\n=== target Builder/RefreshButton.xml\nitem=RefreshButton url=ui://2pshu6oiso5uixicsd\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: -977044440 size=22.0x22.0\nobj=FairyGUI.GComponent: -977044440 size=22.0x22.0 content=22.0x22.0\nbackdrop=#383838\nPlayTransition t0 ok=true nil scale=0.05\nSNAP Builder__RefreshButton__t0_t0000ms 22x22 expected=1407,715 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
         "attempts": 1
       },
       "atNominal": 0.0,
@@ -85,7 +85,7 @@
       "key": "Builder/RefreshButton.xml@trans=t0@t=0.25",
       "baseKey": "Builder/RefreshButton.xml",
       "trans": "t0",
-      "at": 0.2499,
+      "at": 0.2498,
       "pre": null,
       "preT": null,
       "mc": null,
@@ -101,7 +101,7 @@
       "capture": {
         "ok": true,
         "exit": 0,
-        "tail": "=== runtime oracle loaded ===\n=== target Builder/RefreshButton.xml\nitem=RefreshButton url=ui://2pshu6oiso5uixicsd\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: -2045253592 size=22.0x22.0\nobj=FairyGUI.GComponent: -2045253592 size=22.0x22.0 content=22.0x22.0\nbackdrop=#383838\nPlayTransition t0 ok=true nil scale=0.05\nSNAP Builder__RefreshButton__t0_t0250ms 22x22 expected=1407,715 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
+        "tail": "=== runtime oracle loaded ===\n=== target Builder/RefreshButton.xml\nitem=RefreshButton url=ui://2pshu6oiso5uixicsd\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: -522357720 size=22.0x22.0\nobj=FairyGUI.GComponent: -522357720 size=22.0x22.0 content=22.0x22.0\nbackdrop=#383838\nPlayTransition t0 ok=true nil scale=0.05\nSNAP Builder__RefreshButton__t0_t0250ms 22x22 expected=1407,715 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
         "attempts": 1
       },
       "atNominal": 0.25,
@@ -130,7 +130,7 @@
       "key": "Builder/RefreshButton.xml@trans=t0@t=0.5",
       "baseKey": "Builder/RefreshButton.xml",
       "trans": "t0",
-      "at": 0.4999,
+      "at": 0.4998,
       "pre": null,
       "preT": null,
       "mc": null,
@@ -146,7 +146,7 @@
       "capture": {
         "ok": true,
         "exit": 0,
-        "tail": "=== runtime oracle loaded ===\n=== target Builder/RefreshButton.xml\nitem=RefreshButton url=ui://2pshu6oiso5uixicsd\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: 110535720 size=22.0x22.0\nobj=FairyGUI.GComponent: 110535720 size=22.0x22.0 content=22.0x22.0\nbackdrop=#383838\nPlayTransition t0 ok=true nil scale=0.05\nSNAP Builder__RefreshButton__t0_t0500ms 22x22 expected=1407,715 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
+        "tail": "=== runtime oracle loaded ===\n=== target Builder/RefreshButton.xml\nitem=RefreshButton url=ui://2pshu6oiso5uixicsd\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: 1725077544 size=22.0x22.0\nobj=FairyGUI.GComponent: 1725077544 size=22.0x22.0 content=22.0x22.0\nbackdrop=#383838\nPlayTransition t0 ok=true nil scale=0.05\nSNAP Builder__RefreshButton__t0_t0500ms 22x22 expected=1407,715 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
         "attempts": 1
       },
       "atNominal": 0.5,
@@ -175,7 +175,7 @@
       "key": "Builder/RefreshButton.xml@trans=t0@t=0.75",
       "baseKey": "Builder/RefreshButton.xml",
       "trans": "t0",
-      "at": 0.7502,
+      "at": 0.7498,
       "pre": null,
       "preT": null,
       "mc": null,
@@ -191,7 +191,7 @@
       "capture": {
         "ok": true,
         "exit": 0,
-        "tail": "=== runtime oracle loaded ===\n=== target Builder/RefreshButton.xml\nitem=RefreshButton url=ui://2pshu6oiso5uixicsd\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: -1777966552 size=22.0x22.0\nobj=FairyGUI.GComponent: -1777966552 size=22.0x22.0 content=22.0x22.0\nbackdrop=#383838\nPlayTransition t0 ok=true nil scale=0.05\nSNAP Builder__RefreshButton__t0_t0750ms 22x22 expected=1407,715 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
+        "tail": "=== runtime oracle loaded ===\n=== target Builder/RefreshButton.xml\nitem=RefreshButton url=ui://2pshu6oiso5uixicsd\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: 857270824 size=22.0x22.0\nobj=FairyGUI.GComponent: 857270824 size=22.0x22.0 content=22.0x22.0\nbackdrop=#383838\nPlayTransition t0 ok=true nil scale=0.05\nSNAP Builder__RefreshButton__t0_t0750ms 22x22 expected=1407,715 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
         "attempts": 1
       },
       "atNominal": 0.75,
@@ -220,7 +220,7 @@
       "key": "Builder/MainView.xml@trans=newVersionShow@t=0.2",
       "baseKey": "Builder/MainView.xml",
       "trans": "newVersionShow",
-      "at": 0.1997,
+      "at": 0.1996,
       "pre": null,
       "preT": null,
       "mc": null,
@@ -236,7 +236,7 @@
       "capture": {
         "ok": true,
         "exit": 0,
-        "tail": "=== runtime oracle loaded ===\n=== target Builder/MainView.xml\nitem=MainView url=ui://2pshu6oiau3n0\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: 1116630056 size=1200.0x800.0\nobj=FairyGUI.GComponent: 1116630056 size=1200.0x800.0 content=1200.0x800.0\nbackdrop=#383838\nPlayTransition newVersionShow ok=true nil scale=0.05\nSNAP Builder__MainView__newVersionShow_t0200ms 1200x800 expected=818,326 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
+        "tail": "=== runtime oracle loaded ===\n=== target Builder/MainView.xml\nitem=MainView url=ui://2pshu6oiau3n0\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: 361246248 size=1200.0x800.0\nobj=FairyGUI.GComponent: 361246248 size=1200.0x800.0 content=1200.0x800.0\nbackdrop=#383838\nPlayTransition newVersionShow ok=true nil scale=0.05\nSNAP Builder__MainView__newVersionShow_t0200ms 1200x800 expected=818,326 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
         "attempts": 1
       },
       "atNominal": 0.2,
@@ -270,7 +270,7 @@
       "key": "Builder/MainView.xml@trans=newVersionShow@t=0.5",
       "baseKey": "Builder/MainView.xml",
       "trans": "newVersionShow",
-      "at": 0.5,
+      "at": 4.726,
       "pre": null,
       "preT": null,
       "mc": null,
@@ -286,7 +286,7 @@
       "capture": {
         "ok": true,
         "exit": 0,
-        "tail": "=== runtime oracle loaded ===\n=== target Builder/MainView.xml\nitem=MainView url=ui://2pshu6oiau3n0\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: -1969538520 size=1200.0x800.0\nobj=FairyGUI.GComponent: -1969538520 size=1200.0x800.0 content=1200.0x800.0\nbackdrop=#383838\nPlayTransition newVersionShow ok=true nil scale=0.05\nSNAP Builder__MainView__newVersionShow_t0500ms 1200x800 expected=818,326 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
+        "tail": "=== runtime oracle loaded ===\n=== target Builder/MainView.xml\nitem=MainView url=ui://2pshu6oiau3n0\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: 1565867560 size=1200.0x800.0\nobj=FairyGUI.GComponent: 1565867560 size=1200.0x800.0 content=1200.0x800.0\nbackdrop=#383838\nPlayTransition newVersionShow ok=true nil scale=0.05\nSNAP Builder__MainView__newVersionShow_t0500ms 1200x800 expected=818,326 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
         "attempts": 1
       },
       "atNominal": 0.5,
@@ -320,7 +320,7 @@
       "key": "Builder/MainView.xml@trans=hideProbe@t=0.25",
       "baseKey": "Builder/MainView.xml",
       "trans": "hideProbe",
-      "at": 0.2507,
+      "at": 0.2497,
       "pre": null,
       "preT": null,
       "mc": null,
@@ -336,7 +336,7 @@
       "capture": {
         "ok": true,
         "exit": 0,
-        "tail": "=== runtime oracle loaded ===\n=== target Builder/MainView.xml\nitem=MainView url=ui://2pshu6oiau3n0\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: -535956952 size=1200.0x800.0\nobj=FairyGUI.GComponent: -535956952 size=1200.0x800.0 content=1200.0x800.0\nbackdrop=#383838\nPlayTransition hideProbe ok=true nil scale=0.05\nSNAP Builder__MainView__hideProbe_t0250ms 1200x800 expected=818,326 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
+        "tail": "=== runtime oracle loaded ===\n=== target Builder/MainView.xml\nitem=MainView url=ui://2pshu6oiau3n0\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: -188027864 size=1200.0x800.0\nobj=FairyGUI.GComponent: -188027864 size=1200.0x800.0 content=1200.0x800.0\nbackdrop=#383838\nPlayTransition hideProbe ok=true nil scale=0.05\nSNAP Builder__MainView__hideProbe_t0250ms 1200x800 expected=818,326 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
         "attempts": 1
       },
       "atNominal": 0.25,
@@ -370,7 +370,7 @@
       "key": "Builder/MainView.xml@trans=hideProbe@t=0.5",
       "baseKey": "Builder/MainView.xml",
       "trans": "hideProbe",
-      "at": 0.5003,
+      "at": 0.4998,
       "pre": null,
       "preT": null,
       "mc": null,
@@ -386,7 +386,7 @@
       "capture": {
         "ok": true,
         "exit": 0,
-        "tail": "=== runtime oracle loaded ===\n=== target Builder/MainView.xml\nitem=MainView url=ui://2pshu6oiau3n0\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: -1999773144 size=1200.0x800.0\nobj=FairyGUI.GComponent: -1999773144 size=1200.0x800.0 content=1200.0x800.0\nbackdrop=#383838\nPlayTransition hideProbe ok=true nil scale=0.05\nSNAP Builder__MainView__hideProbe_t0500ms 1200x800 expected=818,326 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
+        "tail": "=== runtime oracle loaded ===\n=== target Builder/MainView.xml\nitem=MainView url=ui://2pshu6oiau3n0\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: 223732776 size=1200.0x800.0\nobj=FairyGUI.GComponent: 223732776 size=1200.0x800.0 content=1200.0x800.0\nbackdrop=#383838\nPlayTransition hideProbe ok=true nil scale=0.05\nSNAP Builder__MainView__hideProbe_t0500ms 1200x800 expected=818,326 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
         "attempts": 1
       },
       "atNominal": 0.5,

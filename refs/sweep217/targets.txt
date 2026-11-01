@@ -215,4 +215,3 @@ Builder/TweenLine.xml
 Builder/UserInfo.xml
 Builder/ViewGrid.xml
 Builder/addOtherButton.xml
-Test/btn_sure.xml

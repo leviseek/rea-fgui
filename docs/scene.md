@@ -83,6 +83,8 @@ window.__reaHitTestCss(r.left + r.width / 2, r.top + r.height / 2)
    只渲染一次、不启动 RAF（官方 `TestView.PlayTransition` 定格对照用）。`flat=1` 也生效；
    291/设计视图抓图不带 `trans`/`at`，不受影响。过渡的 `time/duration` 是 XML 帧，
    按过渡 `fps`（缺省 24）折算成秒；实时播放也走同一口径。
+5. **movieclip 帧定格** `?runtime=1&mc=<name|id>:<frame>`：画布上的 `<movieclip>` 画指定帧
+   （默认第 0 帧），供官方 `FMovieClip` 帧对照；`flat=1` 也生效，291 抓图不带 `mc`。
 
 设计视图/291 全部走原路径、仍 0.000%。单独验收：
 `scripts/p3_progress_runtime_smoke.mjs`、`scripts/p3_button_text_runtime_smoke.mjs`，

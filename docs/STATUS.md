@@ -32,6 +32,7 @@
 | Pixi 实验后端 | 图片/loader/字模文字/9grid/polygon/list 可渲染（列表内容裁剪走 Pixi mask，空列表与滚动条 chrome 同步录制）；WindowFrame、TextButton vs Canvas2D **0 差异**；StartScene/MainView 设计/运行时 0.004%、默认棋盘背景 0 差异；**291/291 样本全部走 Pixi 且逐像素一致（0 差异）**，30/61/93 子集亦全 0；SVG/缩放位图/SVG 九宫格/硬边与圆角 rect/椭圆/多边形/loader 图标/文字框裁剪均与 Canvas2D 一致 | `node scripts/pixi_smoke.mjs`；`node scripts/pixi_coverage.mjs --keys scripts/sets/291.txt`（均需起 viewer） |
 | 运行时 oracle（Pixi） | 6/6 @1.0% 与 @0.5%；Button/ComboBox/WindowFrame/ProgressBar 0%，MainView 0.009%、StartScene 0.004% | `python scripts/runtime_oracle.py --skip-editor --renderer pixi` |
 | 过渡定格 oracle | RefreshButton t0（Rotation）t=0/0.25/0.5/0.75s **4/4 @0.000%**；MainView newVersionShow 0.2/0.5 **0.009%/0.158%**；hideProbe（hide fixture）0.25/0.5 **0.009%/0.009%**；共 **8/8** | `node scripts/transition_fixture.mjs` + `python scripts/runtime_oracle.py --keys scripts/sets/runtime-trans.txt`（`refs/runtime-trans`） |
+| movieclip 帧 oracle | McProbe 的 6 帧（loading.jta，21×19）**6/6 @0.000%（0px）** | `node scripts/movieclip_fixture.mjs` + `python scripts/runtime_oracle.py --keys scripts/sets/runtime-mc.txt`（`refs/runtime-mc`） |
 | list 运行时预览 | `listItems=list:5` 渲染 5 项；`__reaSetListItems` 注入 3 项；未给参数/设计态为 0；Pixi/Canvas 0 差异 | `node scripts/list_runtime_smoke.mjs` |
 | 五界面验收 | 5/5 PASS：9grid resize/文案/撤销、拖动+新增实例、resize+标题、进子组件改文案、克隆/删除；validation 0/190，10.2 s；官方编辑器重开 code=0、5/5，改后像素 5/5 ≤0.5%（3 个 0，MainView 0.057%、StartScene 0.059%） | `node scripts/p2_5ui_accept.mjs --project C:/Temp/rea-p2-5ui2 --base http://127.0.0.1:7880`；`pick_components --project C:/Temp/rea-p2-5ui2 --capture-official/--capture-ours --diff`（证据在 `C:/Temp/rea-accept5-verify`） |
 | 查看器交互 | p2 multi/resize/snap/struct/add/enter 冒烟全 PASS；enter 冒烟的 busy 竞态与 Esc「先清选中再返回」已按现行语义修正 | `scripts/p2_*_smoke.mjs` |
@@ -156,7 +157,10 @@ warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算�
    2.5 倍（1s 动画只播 0.4s）；定格在 t=end 时也不能按循环回绕到 0（newVersionShow 到位的
    y=21 曾被打回 y=-34）。
    仍非逐帧等价：中间帧靠实时采样（定格已对齐），Shake 用线性衰减近似随机抖动、
-   Animation 只写属性（无 movieclip 画布）、子过渡 autoPlay 未做。
+   Animation 只写属性、子过渡 autoPlay 未做。
+   **movieclip 画布帧**：`Stage` 已能画 `<movieclip>`（`?runtime=1&mc=<name>:<frame>` 定格，
+   默认第 0 帧）；官方 `FMovieClip` 的 frame/playing 可写，`McProbe` fixture 的 6 帧
+   **6/6 @0.000%**（`refs/runtime-mc`）。画布内按 delay 自动播放还没做，侧栏弹窗播放器已有。
    PixiJS 后端已有实验切片（见 §2，291/291 覆盖、全部 0 差异），距替换渲染层仍缺：
    list 的真实数据源接入（预览注入已做）、运行时组件覆盖（当前 6 个）、设计态之外的交互语义。
    设计视图 291 像素不等于运行时动画覆盖，预览也不等于官方运行时逐帧复刻。
@@ -184,7 +188,10 @@ pnpm -C apps/viewer build
 node scripts/gate.mjs --full
 # 运行时 oracle（需官方编辑器 + C:/Temp/rea-oracle2）
 python scripts/runtime_oracle.py
+node scripts/transition_fixture.mjs
 python scripts/runtime_oracle.py --keys scripts/sets/runtime-trans.txt
+node scripts/movieclip_fixture.mjs
+python scripts/runtime_oracle.py --keys scripts/sets/runtime-mc.txt
 python scripts/mcp_smoke.py
 python scripts/mcp_advanced_smoke.py
 python scripts/publish_after_edit_smoke.py

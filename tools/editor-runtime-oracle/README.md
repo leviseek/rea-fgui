@@ -37,6 +37,7 @@ TestView 的像素/扩展语义走运行时（空 graph / 设计态描边 / load
 ```
 C:/Temp/fgui-runtime-target.txt   ->   Basic/Button.xml
                                       Builder/RefreshButton.xml@trans=t0@t=0.25
+                                      Builder/McProbe.xml@mc=mc@frame=3
 ```
 
 `@trans=<name>@t=<秒>` 是过渡定格：插件 `TestView:PlayTransition(name)` 播放，
@@ -44,6 +45,10 @@ C:/Temp/fgui-runtime-target.txt   ->   Basic/Button.xml
 在游戏时间 t 秒抓图；实测时刻写进 meta 的 `transitionElapsed`，采集器据此让查看器
 `?trans=&at=` 定格同一时刻。RefreshButton 的四个时刻（0/0.25/0.5/0.75s）与查看器逐像素
 0 差异；MainView 的 `newVersionShow` 0.2/0.5s 见 §3.4。
+
+`@mc=<name>@frame=N` 是 movieclip 帧定格：需要 fixture
+`node scripts/movieclip_fixture.mjs` 往 oracle 副本注入 `Builder/McProbe.xml`；
+插件先 `playing=false`、等 0.2s 建好显示对象、设帧、再等 0.05s 抓图。
 
 `@pre=<name>@preT=<秒>` 会先播一条前置过渡再播主过渡（查看器按同样顺序叠 attrs）。
 注意：`PlayTransition` 每次从**设计态**起播，`newVersionHide` 的目标设计态

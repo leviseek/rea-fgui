@@ -64,6 +64,27 @@ local function find_named(root, name, depth)
     return nil
 end
 
+-- FObject 树（编辑器设计对象）用 children 列表，不是 GObject 的 GetChildAt。
+local function find_fobj(root, name, depth)
+    if root == nil or depth > 8 then return nil end
+    local n = ""
+    pcall(function() n = tostring(root.name) end)
+    if n == name then return root end
+    local list = nil
+    pcall(function() list = root.children end)
+    if list ~= nil then
+        local count = 0
+        pcall(function() count = list.Count end)
+        for i = 0, count - 1 do
+            local ch = nil
+            pcall(function() ch = list[i] end)
+            local hit = find_fobj(ch, name, depth + 1)
+            if hit ~= nil then return hit end
+        end
+    end
+    return nil
+end
+
 local function find_item_ci(root, want, out)
     if root == nil or out[1] ~= nil then return end
     local t = ""
@@ -126,6 +147,7 @@ local function read_target()
     local pkg, comp = base:match("^([^/]+)/(.+)$")
     if not pkg or not comp then w("BAD target: " .. tostring(text)); return nil end
     local trans, at, pre, pre_t = nil, nil, nil, nil
+    local mc, frame = nil, nil
     if spec ~= nil and spec ~= "" then
         for part in spec:gmatch("[^@]+") do
             local k, v = part:match("^%s*([^=]+)=(.+)$")
@@ -137,10 +159,14 @@ local function read_target()
                 pre = v:match("^%s*(.-)%s*$")
             elseif k == "preT" then
                 pre_t = tonumber(v)
+            elseif k == "mc" then
+                mc = v:match("^%s*(.-)%s*$")
+            elseif k == "frame" then
+                frame = tonumber(v)
             end
         end
     end
-    return { pkg = pkg, comp = comp, trans = trans, t = at, pre = pre, preT = pre_t }
+    return { pkg = pkg, comp = comp, trans = trans, t = at, pre = pre, preT = pre_t, mc = mc, frame = frame }
 end
 
 local function save_png(tex, path)
@@ -295,6 +321,12 @@ local function run()
                                 end
                             end
                         end
+                        if item.mc ~= nil then
+                            slug = slug .. "__mc_" .. tostring(item.mc):gsub("[^%w_.-]", "_")
+                            if item.frame ~= nil then
+                                slug = slug .. string.format("_f%d", math.floor(item.frame))
+                            end
+                        end
                         save_png(full, OUT .. "full-" .. slug .. ".png")
 
                         -- 相机视口（Unity 左下有原点）→ 画面左上为原点
@@ -323,6 +355,32 @@ local function run()
                     pcall(function() rt:Release(); CS.UnityEngine.Object.Destroy(rt) end)
                     w("=== done")
                     pcall(function() CS.UnityEngine.Application.Quit() end)
+                end
+
+                if item.mc ~= nil then
+                    -- movieclip 帧对照：TestView 的预览对象是 FairyEditor.FMovieClip，
+                    -- frame/playing 都有 setter；在 shoot 前定格到指定帧。
+                    local target = find_fobj(content, item.mc, 0)
+                    if target == nil then target = find_named(obj, item.mc, 0) end
+                    w("MC " .. tostring(item.mc) .. " target=" .. tostring(target))
+                    if target ~= nil then
+                        -- 先停播，等预览树把显示对象建好，再设帧、等一帧后抓；
+                        -- 顺序反了会在 0.2s 里继续推进（官方画面会比目标帧大几帧）。
+                        pcall(function() target.playing = false end)
+                        CS.FairyGUI.GTween.DelayedCall(0.2):OnComplete(function()
+                            local okmc, errmc = pcall(function()
+                                target.playing = false
+                                target.frame = item.frame or 0
+                            end)
+                            local f = nil
+                            pcall(function() f = target.frame end)
+                            w(string.format("MC %s frame=%s actual=%s ok=%s %s",
+                                tostring(item.mc), tostring(item.frame), tostring(f),
+                                tostring(okmc), tostring(errmc)))
+                            CS.FairyGUI.GTween.DelayedCall(0.05):OnComplete(shoot)
+                        end)
+                        return
+                    end
                 end
 
                 if item.trans ~= nil and obj ~= nil then

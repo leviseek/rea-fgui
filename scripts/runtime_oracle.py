@@ -61,7 +61,9 @@ BG_DEFAULT = (153, 153, 153)
 TOLERANCE = 12
 
 
-def parse_key(spec: str) -> tuple[str, str | None, float | None, str | None, float | None]:
+def parse_key(
+    spec: str,
+) -> tuple[str, str | None, float | None, str | None, float | None, str | None, int | None]:
     """把 `Pkg/Comp.xml@trans=t0@t=0.25[@pre=show@preT=0.7]` 拆成
     (组件 key, 过渡名, 秒, 前置过渡名, 前置秒)。
 
@@ -73,6 +75,8 @@ def parse_key(spec: str) -> tuple[str, str | None, float | None, str | None, flo
     at = None
     pre = None
     pre_t = None
+    mc = None
+    frame = None
     for part in rest.split("@"):
         part = part.strip()
         if not part:
@@ -92,7 +96,14 @@ def parse_key(spec: str) -> tuple[str, str | None, float | None, str | None, flo
                 pre_t = float(v)
             except ValueError:
                 pre_t = None
-    return base.strip(), trans, at, pre, pre_t
+        elif k == "mc":
+            mc = v.strip() or None
+        elif k == "frame":
+            try:
+                frame = int(v)
+            except ValueError:
+                frame = None
+    return base.strip(), trans, at, pre, pre_t, mc, frame
 
 
 def _safe(name: str) -> str:
@@ -105,6 +116,8 @@ def slug_of(
     at: float | None = None,
     pre: str | None = None,
     pre_t: float | None = None,
+    mc: str | None = None,
+    frame: int | None = None,
 ) -> str:
     slug = base.replace("/", "__").replace(".xml", "")
     if trans:
@@ -115,6 +128,10 @@ def slug_of(
             slug += f"__pre_{_safe(pre)}"
             if pre_t is not None:
                 slug += "_p%04dms" % round(pre_t * 1000)
+    if mc:
+        slug += f"__mc_{_safe(mc)}"
+        if frame is not None:
+            slug += f"_f{frame}"
     return slug
 
 
@@ -201,6 +218,8 @@ def capture_ours(
     at: float | None = None,
     pre: str | None = None,
     pre_t: float | None = None,
+    mc: str | None = None,
+    frame: int | None = None,
 ) -> bool:
     pkg, comp = key.split("/", 1)
     params = {
@@ -221,6 +240,10 @@ def capture_ours(
         params["pre"] = pre
     if pre_t is not None:
         params["preT"] = repr(pre_t)
+    if mc:
+        params["mc"] = mc
+    if frame is not None:
+        params["frame"] = str(frame)
     q = urllib.parse.urlencode(params)
     url = f"{base}/?{q}"
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -384,10 +407,12 @@ def main() -> int:
     selected = []
     started = time.time()
     for i, spec in enumerate(keys, 1):
-        key, trans, at, pre, pre_t = parse_key(spec)
+        key, trans, at, pre, pre_t, mc, frame = parse_key(spec)
         pkg, comp = key.split("/", 1)
-        slug = slug_of(key, trans, at, pre, pre_t)
+        slug = slug_of(key, trans, at, pre, pre_t, mc, frame)
         extra = f" (trans={trans}, t={at}s)" if trans else ""
+        if mc:
+            extra += f" (mc={mc}, frame={frame})"
         print(f"[{i}/{len(keys)}] {spec}{extra}")
         try:
             meta_api = api_component(base, project, key)
@@ -405,6 +430,8 @@ def main() -> int:
                 "at": at,
                 "pre": pre,
                 "preT": pre_t,
+                "mc": mc,
+                "frame": frame,
                 "slug": slug,
                 "package": pkg,
                 "component": comp,
@@ -460,7 +487,7 @@ def main() -> int:
             entry["bgSource"] = bg_source
 
             ours_path = outdir / "ours" / f"{slug}.png"
-            if not capture_ours(base, project, key, bg, ours_path, args.renderer, trans, at, pre, pre_t):
+            if not capture_ours(base, project, key, bg, ours_path, args.renderer, trans, at, pre, pre_t, mc, frame):
                 raise RuntimeError("查看器抓图失败")
             ours = np.asarray(Image.open(ours_path).convert("RGB"))
             if ours.shape[0] != h or ours.shape[1] != w:
@@ -509,6 +536,8 @@ def main() -> int:
                     "at": at,
                     "pre": pre,
                     "preT": pre_t,
+                    "mc": mc,
+                    "frame": frame,
                     "slug": slug,
                     "package": pkg,
                     "component": comp,

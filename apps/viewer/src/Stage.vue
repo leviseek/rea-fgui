@@ -5,6 +5,7 @@ import {
   assetUrl as apiAssetUrl,
   type Comp,
   type Elem,
+  type MovieclipFrame,
   type TransitionInfo,
 } from './api'
 import {
@@ -124,6 +125,9 @@ let scene: SceneItem[] = []
 // 模拟代码 AddItem；不是游戏数据绑定，只影响查看器预览。
 let listRuntimeCounts = new Map<string, number>()
 const listRuntimeItems = new Map<string, Record<string, string>[]>()
+// movieclip 预览：?runtime=1&mc=<name|id>:<frame> 定格到指定帧；没给就画第 0 帧。
+let mcFrameMap = new Map<string, number>()
+const mcFrameCache = new Map<string, MovieclipFrame[]>()
 
 // 选中框 / 拖拽预览画在**独立 overlay canvas** 上：主 canvas 的像素（抓图基准）不受交互影响。
 type DragTarget = { id: string; x: number; y: number; w: number; h: number }
@@ -1111,6 +1115,21 @@ function loadImage(url: string): Promise<HTMLImageElement | null> {
     }
     img.src = url
   })
+}
+
+/** movieclip 帧表（data URL）；同一个包/资源只取一次。 */
+async function loadMovieclipFrames(pkg: string, id: string): Promise<MovieclipFrame[]> {
+  const key = `${pkg}|${id}`
+  const hit = mcFrameCache.get(key)
+  if (hit) return hit
+  try {
+    const meta = await api.movieclipMeta(props.project, pkg, id)
+    mcFrameCache.set(key, meta.frames)
+    return meta.frames
+  } catch {
+    mcFrameCache.set(key, [])
+    return []
+  }
 }
 
 // 官方编辑器用 Skia 光栅化 SVG；Chrome 在目标尺寸直接栅格化的抗锯齿更“硬”，
@@ -3543,6 +3562,44 @@ async function drawElement(
       ctx.restore()
       break
     }
+    case 'movieclip': {
+      const raw = a.src ?? a.url ?? ''
+      if (!raw) break
+      const ui = raw.startsWith('ui://') ? parseUiUrl(raw) : null
+      const mcPkg = ui ? ui.pkg : a.pkg ? await resolvePkg(a.pkg) : pkg
+      const mcId = ui ? ui.id : raw
+      const frames = await loadMovieclipFrames(mcPkg, mcId)
+      if (seq !== renderSeq) {
+        ctx.restore()
+        return
+      }
+      if (!frames.length) break
+      const key = String(a.id ?? a.name ?? '')
+      const idx = Math.max(0, Math.min(frames.length - 1, mcFrameMap.get(key) ?? 0))
+      const img = await loadImage(frames[idx].png)
+      if (seq !== renderSeq) {
+        ctx.restore()
+        return
+      }
+      if (!img) break
+      // 元素没写 size 时用帧的自然尺寸（loading.jta 是 21x19）。
+      const dw = w > 0 ? w : img.naturalWidth
+      const dh = h > 0 ? h : img.naturalHeight
+      ctx.drawImage(img, x, y, dw, dh)
+      if (pixiMatrix) {
+        recordPixi({
+          kind: 'image',
+          matrix: pixiMatrix,
+          x,
+          y,
+          w: dw,
+          h: dh,
+          alpha: ctx.globalAlpha,
+          url: img.currentSrc || img.src,
+        })
+      }
+      break
+    }
     case 'loader': {
       const raw = a.url ?? a.icon
       if (!raw) break
@@ -4726,6 +4783,12 @@ async function renderOnce() {
     const [name, raw] = part.split(':')
     const n = Number(raw)
     if (name && Number.isFinite(n) && n >= 0) listRuntimeCounts.set(name.trim(), Math.floor(n))
+  }
+  mcFrameMap = new Map()
+  for (const part of (qs.get('mc') ?? '').split(',')) {
+    const [name, raw] = part.split(':')
+    const n = Number(raw)
+    if (name && Number.isFinite(n) && n >= 0) mcFrameMap.set(name.trim(), Math.floor(n))
   }
   setAtlasRuntimeMode(runtimeMode)
   unsupportedCount = 0

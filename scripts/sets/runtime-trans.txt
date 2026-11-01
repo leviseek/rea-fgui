@@ -4,6 +4,12 @@ Builder/RefreshButton.xml@trans=t0@t=0
 Builder/RefreshButton.xml@trans=t0@t=0.25
 Builder/RefreshButton.xml@trans=t0@t=0.5
 Builder/RefreshButton.xml@trans=t0@t=0.75
-# MainView newVersionShow = Visible(true) + XY y:-34→21，12 帧 @24fps（0.25 中途 / 0.5 到位）。
-Builder/MainView.xml@trans=newVersionShow@t=0.25
+# MainView newVersionShow = Visible(true) + XY y:-34→21，12 帧 @24fps。
+# 0.2 在滑入中途（y=-12，整数边），0.5 到位（y=21）。
+Builder/MainView.xml@trans=newVersionShow@t=0.2
 Builder/MainView.xml@trans=newVersionShow@t=0.5
+# hideProbe 是 oracle 副本里的 fixture（scripts/transition_fixture.mjs）：
+# newVersionHide + 首帧 Visible(true)。官方 PlayTransition 从设计态起播，直接播 hide 永远不可见。
+# 0.25 滑出中途（y=-7.5），0.5 末帧 Visible(false)。
+Builder/MainView.xml@trans=hideProbe@t=0.25
+Builder/MainView.xml@trans=hideProbe@t=0.5

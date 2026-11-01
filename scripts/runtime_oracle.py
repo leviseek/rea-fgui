@@ -61,8 +61,9 @@ BG_DEFAULT = (153, 153, 153)
 TOLERANCE = 12
 
 
-def parse_key(spec: str) -> tuple[str, str | None, float | None]:
-    """把 `Pkg/Comp.xml@trans=t0@t=0.25` 拆成 (组件 key, 过渡名, 秒)。
+def parse_key(spec: str) -> tuple[str, str | None, float | None, str | None, float | None]:
+    """把 `Pkg/Comp.xml@trans=t0@t=0.25[@pre=show@preT=0.7]` 拆成
+    (组件 key, 过渡名, 秒, 前置过渡名, 前置秒)。
 
     不写 @ 就是原来的默认页抓图。过渡定格靠官方 `GTransition.Play(1,0,t,t)` 与
     查看器 `?trans=<name>&at=<秒>` 对齐同一时刻。
@@ -70,6 +71,8 @@ def parse_key(spec: str) -> tuple[str, str | None, float | None]:
     base, _, rest = spec.partition("@")
     trans = None
     at = None
+    pre = None
+    pre_t = None
     for part in rest.split("@"):
         part = part.strip()
         if not part:
@@ -82,16 +85,36 @@ def parse_key(spec: str) -> tuple[str, str | None, float | None]:
                 at = float(v)
             except ValueError:
                 at = None
-    return base.strip(), trans, at
+        elif k == "pre":
+            pre = v.strip() or None
+        elif k == "preT":
+            try:
+                pre_t = float(v)
+            except ValueError:
+                pre_t = None
+    return base.strip(), trans, at, pre, pre_t
 
 
-def slug_of(base: str, trans: str | None = None, at: float | None = None) -> str:
+def _safe(name: str) -> str:
+    return "".join(ch if ch.isalnum() or ch in "_.-" else "_" for ch in name)
+
+
+def slug_of(
+    base: str,
+    trans: str | None = None,
+    at: float | None = None,
+    pre: str | None = None,
+    pre_t: float | None = None,
+) -> str:
     slug = base.replace("/", "__").replace(".xml", "")
     if trans:
-        safe = "".join(ch if ch.isalnum() or ch in "_.-" else "_" for ch in trans)
-        slug += f"__{safe}"
+        slug += f"__{_safe(trans)}"
         if at is not None:
             slug += "_t%04dms" % round(at * 1000)
+        if pre:
+            slug += f"__pre_{_safe(pre)}"
+            if pre_t is not None:
+                slug += "_p%04dms" % round(pre_t * 1000)
     return slug
 
 
@@ -176,6 +199,8 @@ def capture_ours(
     renderer: str = "",
     trans: str | None = None,
     at: float | None = None,
+    pre: str | None = None,
+    pre_t: float | None = None,
 ) -> bool:
     pkg, comp = key.split("/", 1)
     params = {
@@ -192,6 +217,10 @@ def capture_ours(
         params["trans"] = trans
     if at is not None:
         params["at"] = repr(at)
+    if pre:
+        params["pre"] = pre
+    if pre_t is not None:
+        params["preT"] = repr(pre_t)
     q = urllib.parse.urlencode(params)
     url = f"{base}/?{q}"
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -355,9 +384,9 @@ def main() -> int:
     selected = []
     started = time.time()
     for i, spec in enumerate(keys, 1):
-        key, trans, at = parse_key(spec)
+        key, trans, at, pre, pre_t = parse_key(spec)
         pkg, comp = key.split("/", 1)
-        slug = slug_of(key, trans, at)
+        slug = slug_of(key, trans, at, pre, pre_t)
         extra = f" (trans={trans}, t={at}s)" if trans else ""
         print(f"[{i}/{len(keys)}] {spec}{extra}")
         try:
@@ -374,6 +403,8 @@ def main() -> int:
                 "baseKey": key,
                 "trans": trans,
                 "at": at,
+                "pre": pre,
+                "preT": pre_t,
                 "slug": slug,
                 "package": pkg,
                 "component": comp,
@@ -429,7 +460,7 @@ def main() -> int:
             entry["bgSource"] = bg_source
 
             ours_path = outdir / "ours" / f"{slug}.png"
-            if not capture_ours(base, project, key, bg, ours_path, args.renderer, trans, at):
+            if not capture_ours(base, project, key, bg, ours_path, args.renderer, trans, at, pre, pre_t):
                 raise RuntimeError("查看器抓图失败")
             ours = np.asarray(Image.open(ours_path).convert("RGB"))
             if ours.shape[0] != h or ours.shape[1] != w:
@@ -476,6 +507,8 @@ def main() -> int:
                     "baseKey": key,
                     "trans": trans,
                     "at": at,
+                    "pre": pre,
+                    "preT": pre_t,
                     "slug": slug,
                     "package": pkg,
                     "component": comp,

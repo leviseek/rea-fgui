@@ -4136,17 +4136,22 @@ async function render() {
   const q = new URLSearchParams(location.search)
   const freezeName = q.get('trans')
   const freezeAt = q.get('at')
-  // 过渡定格（官方运行时 oracle 用）：?runtime=1&trans=<name>&at=<秒>
+  const preName = q.get('pre')
+  const preAtRaw = q.get('preT')
+  const preAt =
+    preAtRaw !== null && Number.isFinite(Number(preAtRaw)) ? Number(preAtRaw) : undefined
+  const pre = preName && preAt !== undefined ? { name: preName, at: preAt } : undefined
+  // 过渡定格（官方运行时 oracle 用）：?runtime=1&trans=<name>&at=<秒>[&pre=<name>&preT=<秒>]
   // 只算目标时刻的 attrs、渲染一次，不启动 RAF；设计视图/291 抓图不带这些参数。
   const frozen =
     runtimeMode && !!freezeName && freezeAt !== null && Number.isFinite(Number(freezeAt))
   if (frozen) {
-    const freezeKey = `${key}|${freezeName}|${freezeAt}`
+    const freezeKey = `${key}|${freezeName}|${freezeAt}|${pre?.name ?? ''}|${pre?.at ?? ''}`
     if (freezeKey !== transitionFreezeKey) {
       transitionFreezeKey = freezeKey
       stopTransition(false)
       const t = props.comp?.transitions?.find((x) => x.name === freezeName)
-      if (t) void freezeTransition(t, Number(freezeAt))
+      if (t) void freezeTransition(t, Number(freezeAt), pre)
     }
     return
   }
@@ -4567,45 +4572,74 @@ async function playTransition(t: TransitionInfo, repeat = 0) {
   transitionRaf = requestAnimationFrame(tick)
 }
 
-/**
- * 把一条过渡定格在 `atSeconds`：只算目标元素的临时 attrs、单次渲染，不启动 RAF。
- * 官方运行时 oracle 用 `?runtime=1&trans=<name>&at=<秒>` 对照同一时刻的 TestView 画面。
- * 只展开顶层动作（嵌套 Transition 的定格留给后续）；Sound 不播。
- */
-async function freezeTransition(t: TransitionInfo, atSeconds: number) {
-  stopTransition(false)
-  const comp = props.comp
-  if (!comp || !t.items?.length) return
-  const fps = transitionFps(t.fps)
-  const targets = new Map<string, Elem>()
-  for (const item of t.items) {
+type FreezePre = { name: string; at: number }
+
+/** 过渡的目标元素：先按根级 id/name，再退回任意深度。 */
+function transitionTargetsOf(comp: Comp, tr: TransitionInfo): Map<string, Elem> {
+  const out = new Map<string, Elem>()
+  for (const item of tr.items ?? []) {
     const key = item.target
     if (!key) continue
     const el =
       comp.elements.find((e) => e.depth === 1 && (e.id === key || e.name === key)) ??
       comp.elements.find((e) => e.id === key || e.name === key)
-    if (el) targets.set(key, el)
+    if (el) out.set(key, el)
   }
-  if (!targets.size) return
-  transitionOriginal = [...targets.values()].map((el) => [el, { ...el.attrs }])
-  const items = timedTransitionItems(t.items)
+  return out
+}
+
+/**
+ * 把一条过渡在 `atSeconds` 的属性套到元素上（不渲染）。
+ * `base` 取套用前的 attrs：`-` 占位和缺省值都从它来；originals 只在第一次见该元素时记录，
+ * 供 stopTransition 恢复（pre + 主过渡叠在一起也只回到最初状态）。
+ */
+function applyTransitionAt(comp: Comp, tr: TransitionInfo, atSeconds: number): number {
+  const targets = transitionTargetsOf(comp, tr)
+  if (!targets.size) return 0
+  const base = new Map([...targets.values()].map((el) => [el, { ...el.attrs }]))
+  for (const el of targets.values()) {
+    if (!transitionOriginal.some(([e]) => e === el)) {
+      transitionOriginal.push([el, { ...el.attrs }])
+    }
+  }
+  const fps = transitionFps(tr.fps)
+  const items = timedTransitionItems(tr.items ?? [])
   const end = Math.max(...items.map((it) => it.time + itemSpan(it)), 1)
   // 官方 PlayTransition 一次只播一轮：t ≥ 总时长应停在末帧，不能按循环回绕到 0。
   // （item 自己 repeat=-1 时 end=Infinity，transitionFrame 会原样返回 raw。）
-  const frame = transitionFrame(secondsToFrames(atSeconds, t.fps), end, end)
+  const frame = transitionFrame(secondsToFrames(atSeconds, tr.fps), end, end)
   for (const [key, el] of targets) {
-    const original = transitionOriginal.find(([e]) => e === el)?.[1]
     for (const item of items) {
       const a = item.attrs
       if (!a.target || a.target !== key) continue
       const p = itemProgress(item, frame)
       if (p === null) continue
-      applyTransitionItem(el, a, original, p, frame - item.time, fps)
+      applyTransitionItem(el, a, base.get(el), p, frame - item.time, fps)
     }
   }
+  return targets.size
+}
+
+/**
+ * 把一条过渡定格在 `atSeconds`：只算目标元素的临时 attrs、单次渲染，不启动 RAF。
+ * 官方运行时 oracle 用 `?runtime=1&trans=<name>&at=<秒>` 对照同一时刻的 TestView 画面。
+ * `pre` 先按它的结束态铺一遍（hide 前先 show）：官方 TestView 一次只能播一条过渡，
+ * 插件先播 pre、再播主过渡；查看器按同样顺序叠两条的 attrs。
+ */
+async function freezeTransition(t: TransitionInfo, atSeconds: number, pre?: FreezePre) {
+  stopTransition(false)
+  const comp = props.comp
+  if (!comp || !t.items?.length) return
+  if (pre) {
+    const pt = comp.transitions?.find((x) => x.name === pre.name)
+    if (pt?.items?.length) applyTransitionAt(comp, pt, pre.at)
+  }
+  const n = applyTransitionAt(comp, t, atSeconds)
+  if (!n) return
   if (canvas.value) {
-    canvas.value.dataset.transition = `${t.name}:${targets.size}`
+    canvas.value.dataset.transition = `${t.name}:${n}`
     canvas.value.dataset.transitionAt = String(atSeconds)
+    if (pre) canvas.value.dataset.transitionPre = `${pre.name}:${pre.at}`
   }
   try {
     await renderOnce()

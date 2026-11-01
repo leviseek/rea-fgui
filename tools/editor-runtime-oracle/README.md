@@ -42,8 +42,13 @@ C:/Temp/fgui-runtime-target.txt   ->   Basic/Button.xml
 `@trans=<name>@t=<秒>` 是过渡定格：插件 `TestView:PlayTransition(name)` 播放，
 并把 `Time.timeScale` 降到 0.05（一帧抖动 16ms → 0.8ms，24fps 下 ≈0.02°），
 在游戏时间 t 秒抓图；实测时刻写进 meta 的 `transitionElapsed`，采集器据此让查看器
-`?trans=&at=` 定格同一时刻。四个时刻（0/0.25/0.5/0.75s）与查看器逐像素 0 差异，
-见 [docs/p3-clean-oracle.md §3.4](../../docs/p3-clean-oracle.md)。
+`?trans=&at=` 定格同一时刻。RefreshButton 的四个时刻（0/0.25/0.5/0.75s）与查看器逐像素
+0 差异；MainView 的 `newVersionShow` 0.2/0.5s 见 §3.4。
+
+`@pre=<name>@preT=<秒>` 会先播一条前置过渡再播主过渡（查看器按同样顺序叠 attrs）。
+注意：`PlayTransition` 每次从**设计态**起播，`newVersionHide` 的目标设计态
+`visible=false` 且没有 `Visible true` 项，直接播 hide 永远不可见；对照 hide 用
+`node scripts/transition_fixture.mjs` 注入的 `hideProbe`（hide + 首帧 Visible true）。
 
 采集器 `scripts/runtime_oracle.py` 为每个组件起一次编辑器进程；6 个组件约 1 分钟。
 `Basic/ComboBox.xml` 在退出时偶发 segfault（139），但 PNG/JSON 已落盘；采集器把

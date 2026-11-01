@@ -118,13 +118,14 @@ end
 local function read_target()
     local ok, text = pcall(function() return CS.System.IO.File.ReadAllText(TARGET) end)
     if not ok or text == nil then w("MISS target file " .. TARGET); return nil end
-    -- 支持 `Pkg/Comp.xml@trans=<name>@t=<秒>`：定格到官方过渡的某一时刻再抓图。
-    -- 不加 @ 就是原来的默认页抓图（runtime6 等）。
+    -- 支持 `Pkg/Comp.xml@trans=<name>@t=<秒>[@pre=<name>@preT=<秒>]`：
+    -- 定格到官方过渡的某一时刻再抓图；@pre 先播另一条过渡（如 hide 前先 show），
+    -- 否则 hide 的目标一开始就 visible=false，播了也看不见。不加 @ 就是默认页抓图。
     local line = tostring(text):match("^%s*([^%s]+)") or ""
     local base, spec = line:match("^([^@]+)@?(.*)$")
     local pkg, comp = base:match("^([^/]+)/(.+)$")
     if not pkg or not comp then w("BAD target: " .. tostring(text)); return nil end
-    local trans, at = nil, nil
+    local trans, at, pre, pre_t = nil, nil, nil, nil
     if spec ~= nil and spec ~= "" then
         for part in spec:gmatch("[^@]+") do
             local k, v = part:match("^%s*([^=]+)=(.+)$")
@@ -132,10 +133,14 @@ local function read_target()
                 trans = v:match("^%s*(.-)%s*$")
             elseif k == "t" then
                 at = tonumber(v)
+            elseif k == "pre" then
+                pre = v:match("^%s*(.-)%s*$")
+            elseif k == "preT" then
+                pre_t = tonumber(v)
             end
         end
     end
-    return { pkg = pkg, comp = comp, trans = trans, t = at }
+    return { pkg = pkg, comp = comp, trans = trans, t = at, pre = pre, preT = pre_t }
 end
 
 local function save_png(tex, path)
@@ -283,6 +288,12 @@ local function run()
                             if item.t ~= nil then
                                 slug = slug .. string.format("_t%04dms", math.floor(item.t * 1000 + 0.5))
                             end
+                            if item.pre ~= nil then
+                                slug = slug .. "__pre_" .. tostring(item.pre):gsub("[^%w_.-]", "_")
+                                if item.preT ~= nil then
+                                    slug = slug .. string.format("_p%04dms", math.floor(item.preT * 1000 + 0.5))
+                                end
+                            end
                         end
                         save_png(full, OUT .. "full-" .. slug .. ".png")
 
@@ -320,15 +331,25 @@ local function run()
                     -- 只能从播放起点等 t 秒再抓。
                     transScale = 0.05
                     pcall(function() CS.UnityEngine.Time.timeScale = transScale end)
-                    local okp, errp = pcall(function() App.testView:PlayTransition(item.trans) end)
-                    -- 记下起点；回调里按游戏时间（real × transScale）记录实际 elapsed，
-                    -- 采集器用它定格，才能和查看器同一时刻对齐。
-                    transStart = CS.UnityEngine.Time.realtimeSinceStartup
-                    w(string.format("PlayTransition %s ok=%s %s scale=%.2f", tostring(item.trans), tostring(okp), tostring(errp), transScale))
-                    CS.FairyGUI.GTween.DelayedCall(item.t or 0):OnComplete(function()
-                        pcall(function() CS.UnityEngine.Time.timeScale = 1 end)
-                        shoot()
-                    end)
+                    local function play_main()
+                        local okp, errp = pcall(function() App.testView:PlayTransition(item.trans) end)
+                        -- 记下起点；回调里按游戏时间（real × transScale）记录实际 elapsed，
+                        -- 采集器用它定格，才能和查看器同一时刻对齐。
+                        transStart = CS.UnityEngine.Time.realtimeSinceStartup
+                        w(string.format("PlayTransition %s ok=%s %s scale=%.2f", tostring(item.trans), tostring(okp), tostring(errp), transScale))
+                        CS.FairyGUI.GTween.DelayedCall(item.t or 0):OnComplete(function()
+                            pcall(function() CS.UnityEngine.Time.timeScale = 1 end)
+                            shoot()
+                        end)
+                    end
+                    if item.pre ~= nil then
+                        -- 先播前置过渡并在 preT（默认 0.7s，show 的 12 帧=0.5s 已走完）后接主过渡。
+                        local okpre, errpre = pcall(function() App.testView:PlayTransition(item.pre) end)
+                        w(string.format("PlayPre %s ok=%s %s preT=%.3f", tostring(item.pre), tostring(okpre), tostring(errpre), item.preT or 0.7))
+                        CS.FairyGUI.GTween.DelayedCall(item.preT or 0.7):OnComplete(play_main)
+                    else
+                        play_main()
+                    end
                     return
                 end
                 shoot()

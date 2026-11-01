@@ -35,8 +35,10 @@ function walk(dir, out = []) {
 function projectInfo(root) {
   const fairy = readdirSync(root).find((n) => n.endsWith('.fairy'))
   const text = fairy ? readFileSync(join(root, fairy), 'utf8') : ''
-  const type = /type="([^"]+)"/.exec(text)?.[1] ?? '(unknown)'
-  const version = /version="([^"]+)"/.exec(text)?.[1] ?? '(unknown)'
+  // 只读 projectDescription 标签；XML 声明里的 version="1.0" 不是工程类型版本。
+  const tag = /<projectDescription[^>]*>/.exec(text)?.[0] ?? text
+  const type = /type="([^"]+)"/.exec(tag)?.[1] ?? '(unknown)'
+  const version = /version="([^"]+)"/.exec(tag)?.[1] ?? '(unknown)'
   let publish = {}
   try {
     publish = JSON.parse(readFileSync(join(root, 'settings/Publish.json'), 'utf8'))

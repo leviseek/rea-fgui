@@ -7,6 +7,11 @@
 > 都能重新构建出**逐字节一致**的文件（52516 B / 337755 B），块偏移、`nextRel`、计数全部由代码重算。
 > 剩余是 font 纹理页导出；branch 发布模式（merged/separate）已接线并与官方逐字节一致，
 > 详见 §7 与 [STATUS.md](STATUS.md)。
+>
+> **口径（2026-11-01）**：canonical 编辑器 UI（`D:/ai-work/fgui-agent/FairyGUI-Editor/ui`，
+> Unity，LF）发布为 **52,516 / 337,744 B**；本文与 gate 里的 **52,516 / 337,755 B** 是
+> `fgui_lab`（同一套 UI 的 CocosCreator fork，CRLF）——Builder 多出的 11 B 是属性值裸换行的 11 个 CR，不是格式/语义差异。闭环冒烟 `scripts/editor_ui_publish_smoke.py`
+> 对 canonical UI 为 **100.0000%**。
 
 ## 复现命令
 
@@ -643,10 +648,11 @@ Probe18（`rect + circle` 的 16×16 SVG）block3 29 B 与官方逐字节一致�
 * **压缩分支**：已改为官方同款 **raw deflate**（`flate2::DeflateEncoder/DeflateDecoder`），
   并有 `compressed_package_roundtrips_with_raw_deflate` 往返测试；但仓库里没有官方
   `compressed=1` 样本，尚未做字节级对照。
-* **官方重发布**：`tools/editor-publish`（进程内 `PublishHandler`）已能对改后工程重发布；
-  当前编辑器对 rotated sprite 写 `(x,y,h,w)`，加 `--rotated-wh` 后与
-  `publish-encode from-scratch` 同 52,527 B、**100.0000% 逐字节一致**。
-  默认仍按旧基线 `(x,y,w,h)`，两套约定并存。
+* **官方重发布**：`tools/editor-publish`（进程内 `PublishHandler`）已能对改后工程重发布。
+  rotated sprite 的 rect 口径随目标不同：`fgui_lab`（CocosCreator fork）当前重发布写
+  `(x,y,h,w)`，加 `--rotated-wh` 后同 52,527 B、**100.0000%**；canonical 编辑器 UI
+  （`ui/`，Unity）写 `(x,y,w,h)`，默认口径同 52,516 / 337,744 B、**100.0000%**
+  （`scripts/editor_ui_publish_smoke.py`）。两套约定并存，别混用。
 * **分支（branch）**：自动发现已实现。分支差异放在 `<project>/assets_<branch>/<pkg>/package_branch.xml`
   （根 `branchDescription`）；按 **类型 + path + name** 与主干匹配。`publish-encode branch-plan
   --project <dir> --package <pkg>` 输出 `branches` 和每个分支资源的 `mainId`（fixture 验证

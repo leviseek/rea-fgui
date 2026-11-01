@@ -33,6 +33,11 @@
 | 写入 diff | 改 1 个属性 → 20 行文件只变 **1 行**；坏引用自动回滚 |
 | 资产导入 | PSD 合成图/图层/嵌套组件/文本/State/List/9grid/gearColor/透明度/clipping；Spine `.skel/.json`；DragonBones `aabb`；导入后校验 + 自动回滚 |
 
+> 语料里的 Basic/Builder **就是官方编辑器自己的 UI**：canonical `D:/ai-work/fgui-agent/FairyGUI-Editor/ui`
+> （Unity，287 组件）与测试副本 `fgui_lab`（CocosCreator fork）Basic/Builder 归一化后 748/748 相同；
+> `Test` 是 lab fixture。编辑器 UI 闭环（官方发布自身 UI / 我方从零发布 100%）见
+> [docs/STATUS.md](docs/STATUS.md)「编辑器 UI 闭环」。
+
 ## 结构
 
 ```

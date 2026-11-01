@@ -509,7 +509,10 @@ node scripts/gate.mjs --full     # 再加 cargo test 与 Basic/Builder 发布字
   `StreamingAssets/Scripts/Puerts/editor.d.ts`（官方 API 声明）；但 Ghidra 直接分析 45MB 的
   IL2CPP `GameAssembly.dll` 在默认 330s 启动超时内完不成，文本规则优先用 Lua 插件读
   `FairyGUI.TextField.lines/textHeight`（进程内、秒级、直接证据）。
-- 源工程（**只读，别改**）：`D:/git-clone/future_lab/fgui_lab`；一切实验都在 `C:/Temp/` 副本里做。
+- 源工程（**只读，别改**）：canonical 编辑器 UI = `D:/ai-work/fgui-agent/FairyGUI-Editor/ui`
+  （`fairygui/FairyGUI-Editor`，Unity，Publish 到 `../UnityProject/Assets/Resources/UI`）；
+  测试副本 = `D:/git-clone/future_lab/fgui_lab`（同一套 UI 的 CocosCreator fork，Basic/Builder
+  归一化后 748/748 相同，额外 Test/翻译/plugins）。一切实验都在 `C:/Temp/` 副本里做。
 
 ## 7. 边界与纪律
 

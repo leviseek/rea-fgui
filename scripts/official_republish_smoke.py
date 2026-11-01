@@ -1,4 +1,8 @@
-"""官方编辑器改后重发布对照：改 XML → 官方 PublishHandler → 我方从零发布 → 对比。
+"""官方编辑器改后重发布对照（fgui_lab / CocosCreator fork）：改 XML → 官方 PublishHandler → 我方从零发布 → 对比。
+
+注意：本脚本用 `--rotated-wh`，对应 lab（Cocos）当前重发布的 rect 口径；编辑器自身 UI
+（`D:/ai-work/fgui-agent/FairyGUI-Editor/ui`，Unity）用默认口径，见
+`scripts/editor_ui_publish_smoke.py`。
 
 需要：C:/dev/FairyGUI-Editor 可用、C:/Temp/fgui-baseline2 存在、target/release 已构建。
 官方发布走进程内 Lua 插件（tools/editor-publish），不依赖 batch 付费功能。

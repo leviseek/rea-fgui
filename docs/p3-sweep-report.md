@@ -22,6 +22,11 @@
 
 
 
+> 语料来源：`D:/git-clone/future_lab/fgui_lab`（编辑器 UI 的 CocosCreator fork；Basic/Builder
+> 与 canonical `D:/ai-work/fgui-agent/FairyGUI-Editor/ui` 归一化后 748/748 相同）。291 集里
+> 287 个 Basic/Builder 就是官方编辑器自己的 UI，4 个 `Test` 是 lab fixture；canonical 闭环
+> 见 [STATUS.md](STATUS.md)「编辑器 UI 闭环」。
+
 ## 1. 为什么要扩样
 
 原有的 6 组件基准（Button/Checkbox/WindowFrame/ProgressBar/ComboBox/MainView）只能证明

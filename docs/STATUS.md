@@ -20,11 +20,14 @@
 | 像素 | 291/291 @0.5% 与 @1.0%；251 逐像素一致；最差 GroupPathBar 13 px / 0.490% | `refs/sweep291` |
 | 分页 | 5/5 全部 0.000% | `refs/pages` |
 | 基线 | 762 个文件与 manifest 一致 | `C:/Temp/fgui-baseline2` |
-| MCP smoke | `python scripts/mcp_smoke.py` PASS | 14 工具 |
+| MCP smoke | `node scripts/editor_ui_parity.mjs
+python scripts/editor_ui_publish_smoke.py
+python scripts/mcp_smoke.py` PASS | 14 工具 |
 | MCP undo/publish | `python scripts/mcp_advanced_smoke.py` PASS；Basic 52516 B 逐字节一致 | 本机 |
 | HTTP 安全 | evil Origin→403、缺 token→401、绑定工程不一致→403、`--dev` 放行并带 CORS | 本机 curl |
 | HTTP 发布 | `POST /api/publish` 从 XML 发布 Basic：52,516 B 与官方逐字节一致；`out` 越出工程目录→400 且不落盘 | 本机 curl |
 | 官方重发布 | 改 XML 后官方 `PublishHandler` vs 我方 `--rotated-wh` 从零发布：同 52,527 B，**100.0000% 一致** | `scripts/official_republish_smoke.py` |
+| 编辑器 UI 闭环 | 官方编辑器 UI 工程 `D:/ai-work/fgui-agent/FairyGUI-Editor/ui`（Unity，287 组件，LF）由编辑器自身发布：Basic **52,516 B** / Builder **337,744 B**，我方默认从零发布 **100.0000%**；`fgui_lab` 是同一套 UI 的 CocosCreator fork（CRLF，Builder 的属性值裸换行多 11 个 CR = 337,755 B），Basic/Builder 748 文件归一化后逐字节相同 | `node scripts/editor_ui_parity.mjs`；`python scripts/editor_ui_publish_smoke.py` |
 | exotic 发布 | 合成包官方对照：Probe sound/misc 214 B、Probe2 spine+dragonbones+font 351 B、Probe3 font 238 B、Probe5 font 多页/非 BMP 272 B，全部 **100.0000%** | `C:/Temp/rea-exotic2` + `font::tests` / `spine_dragonbones_and_font_descriptor_fields` |
 | branch 发布接线 | merged 469 B / separate 806 B 与官方 **逐字节一致**；merged 用主干 id + 分支内容、`item.branches` 写分支 id、单 atlas；separate 双 item（`branch=dev`）+ 双 atlas（`atlas100/atlas0_dev.png`、`atlas0/atlas0.png`）+ block0 `dev`；三种 atlas PNG 均 0 像素差 | `cargo test -p fgui-publish --test branch_publish`；`python scripts/branch_publish_smoke.py`；CLI `--branch-mode merged --branch dev` / `--branch-mode separate` |
 | id 重映射 | Probe18 `msk00081→nmsk0081`：item id/sprite id/字符串表全变；CLI 与 HTTP `id_map` 均产出 451 B、dump 为新 id；`idmap` 单测 2 个；旧 id 不再出现在表内 | `cargo test -p fgui-publish idmap`；`publish-encode from-xml --id-map` |
@@ -87,6 +90,13 @@ warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算�
   点击弹窗播放（`loading.jta` 实测 6 帧 / 41ms / 21×19）。带播放/暂停、上一帧/下一帧、
   帧滑杆、循环开关、0.5×/1×/2× 倍速、按帧间隔计时与总时长；空格播放/暂停，←→ 切帧，
   Esc 关闭。弹窗关闭/切换资源会清计时器。
+- **编辑器 UI 闭环**：官方编辑器的界面就是 `D:/ai-work/fgui-agent/FairyGUI-Editor/ui`
+  这个 FGUI 工程（`fairygui/FairyGUI-Editor`，Unity，Publish 到
+  `../UnityProject/Assets/Resources/UI`）——编辑器发布自己的 UI、再加载它。测试语料
+  `fgui_lab` 是同一套 UI 的 **CocosCreator fork**：Basic/Builder 归一化后 748/748 相同
+  （CRLF；Builder 多 11 个裸换行 CR），额外带 Test（4 个 lab fixture）/翻译/plugins/ui_dist。
+  所以 291 里的 287 个 Basic/Builder 就是编辑器自己的界面；canonical 发布闭环
+  Basic 52,516 / Builder 337,744，我方默认从零发布 100.0000%。
 - **发布**：decode/encode/atlas/rawData；Basic/Builder 从 XML 从零逐字节一致；
   raw deflate（官方同款）往返测试；sound/misc、spine/dragonbones、font、block3 均有官方字节对照
   （合成包 214/351/238/272/435/762 B 全等）；font 的 `.fnt` 编码成官方大端 rawData；
@@ -122,8 +132,10 @@ warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算�
 
 1. **官方编辑器重新发布对照**：已用进程内 `PublishHandler` 跑通（不依赖 batch 付费功能）。
    改 XML 后官方 vs 我方 `--rotated-wh` 同 52,527 B、**100.0000% 逐字节一致**。
-   `--rotated-wh` 对应当前编辑器把 rotated sprite 的 rect 写成 `(x,y,h,w)`；默认仍按旧基线
-   `(x,y,w,h)`（`gate --full` 的 Basic/Builder 字节对照继续走默认）。
+   `--rotated-wh` 对应的是 **`fgui_lab`（CocosCreator fork）当前重发布** 把 rotated sprite
+   写成 `(x,y,h,w)`；canonical 编辑器 UI（`ui/`，Unity）用默认 `(x,y,w,h)`，闭环冒烟同样
+   **100.0000%**（`scripts/editor_ui_publish_smoke.py`）。`gate --full` 的 Basic/Builder
+   继续走 lab 的旧 `ui_dist` + 默认口径。
 2. **发布格式**：branch 自动发现已实现：分支名来自 `assets_<branch>/`，分支资源清单在
    `<branch>/<pkg>/package_branch.xml`（`branchDescription`），按 类型+path+name 匹配主干；
    `publish-encode branch-plan` 输出 branches 与 branch id→main id（fixture 验证 `dev`、

@@ -12,7 +12,10 @@ const BASELINE_DIRS: &[&str] = &[
     "D:/git-clone/future_lab/fgui_lab/ui_dist",
 ];
 
-const PROJECT_DIRS: &[&str] = &["D:/git-clone/future_lab/fgui_lab"];
+const PROJECT_DIRS: &[&str] = &[
+    "D:/ai-work/fgui-agent/FairyGUI-Editor/ui",
+    "D:/git-clone/future_lab/fgui_lab",
+];
 
 fn find(dir_candidates: &[&str], file: &str) -> Option<Vec<u8>> {
     for d in dir_candidates {

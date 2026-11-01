@@ -2,7 +2,7 @@
 /**
  * 离线验收门禁：把「像素 100%」与「发布字节一致」压成一条命令，不依赖官方编辑器。
  *
- *   node scripts/gate.mjs              # 默认：指纹 + 结果 + 291 全量复算 + 基线自检
+ *   node scripts/gate.mjs              # 默认：指纹 + 结果 + 287 全量复算 + 基线自检
  *   node scripts/gate.mjs --all-diff    # 八套全部复算（约 40s）
  *   node scripts/gate.mjs --full        # 再加 cargo test 与 Basic/Builder 发布字节对照
  *   node scripts/gate.mjs --no-baseline # 跳过 C:/Temp 副本自检（没有副本的机器）
@@ -33,7 +33,7 @@ if (flag('help')) {
 }
 
 const ROOT = resolve('.')
-const SOURCE = resolve(opt('source', 'D:/git-clone/future_lab/fgui_lab'))
+const SOURCE = resolve(opt('source', 'D:/ai-work/fgui-agent/FairyGUI-Editor/ui'))
 const BASELINE = resolve(opt('baseline', 'C:/Temp/fgui-baseline2'))
 const IMGDIFF = resolve(opt('imgdiff', 'target/release/imgdiff.exe'))
 const ENCODE = resolve('target/release/publish-encode.exe')
@@ -49,8 +49,8 @@ const SETS = [
   { name: '103', dir: 'refs/sweep140', keys: 'scripts/sets/140.txt', total: 103 },
   { name: '150', dir: 'refs/sweep200', keys: 'scripts/sets/200.txt', total: 150 },
   { name: '200', dir: 'refs/sweep300', keys: 'scripts/sets/300.txt', total: 200 },
-  { name: '218', dir: 'refs/sweep218', keys: 'scripts/sets/218.txt', total: 218 },
-  { name: '291', dir: 'refs/sweep291', keys: 'scripts/sets/291.txt', total: 291 },
+  { name: '217', dir: 'refs/sweep217', keys: 'scripts/sets/217.txt', total: 217 },
+  { name: '287', dir: 'refs/sweep287', keys: 'scripts/sets/287.txt', total: 287 },
   // 控制器分页（S3）：每行 `Pkg/Comp.xml@ctrl=页id`
   { name: 'pages', dir: 'refs/pages', keys: 'scripts/sets/pages.txt', total: 5 },
 ]
@@ -160,7 +160,7 @@ for (const s of SETS) {
     )
   }
 
-  if (ALL_DIFF || s.name === '291') diffsToRun.push({ s, rows, dir })
+  if (ALL_DIFF || s.name === '287') diffsToRun.push({ s, rows, dir })
 }
 
 // ---------- 3. 像素复算 ----------
@@ -253,20 +253,20 @@ if (FULL) {
 
   if (!existsSync(ENCODE)) {
     fail(`缺 publish-encode：${ENCODE}`)
-  } else if (!existsSync(join(SOURCE, 'ui_dist'))) {
-    warn(`源工程没有 ui_dist：${SOURCE}/ui_dist，跳过发布字节对照`)
+  } else if (!existsSync(join(BASELINE, 'ui_dist'))) {
+    warn(`基线副本没有 ui_dist：${BASELINE}/ui_dist，跳过发布字节对照`)
   } else {
     const outDir = join(tmpdir(), 'rea-gate')
     mkdirSync(outDir, { recursive: true })
     for (const pkg of ['Basic', 'Builder']) {
-      const official = join(SOURCE, 'ui_dist', `${pkg}_fui.bytes`)
+      const official = join(BASELINE, 'ui_dist', `${pkg}_fui.bytes`)
       const built = join(outDir, `${pkg}_fui.bytes`)
       const r = spawnSync(
         ENCODE,
         [
           'from-xml',
           '--project',
-          SOURCE,
+          BASELINE,
           '--package',
           pkg,
           '--baseline',

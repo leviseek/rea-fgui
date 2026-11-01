@@ -441,8 +441,9 @@ function loadSelectedKeys() {
 if (wantOfficial) {
   const keys = loadSelectedKeys()
   if (!existsSync(editor)) throw new Error(`找不到编辑器：${editor}`)
-  const fairy = join(project, 'fgui_lab.fairy')
-  if (!existsSync(fairy)) throw new Error(`找不到工程：${fairy}`)
+  const fairyName = readdirSync(project).find((n) => n.endsWith('.fairy'))
+  if (!fairyName) throw new Error(`找不到 .fairy：${project}`)
+  const fairy = join(project, fairyName)
   const backup = targetsPath + '.prev'
   mkdirSync(dirname(targetsPath), { recursive: true })
   if (existsSync(targetsPath)) copyFileSync(targetsPath, backup)
@@ -450,7 +451,7 @@ if (wantOfficial) {
   console.log(`\n[official] 写入 ${keys.length} 个目标 -> ${targetsPath}，启动编辑器…`)
   prog.update({ phase: 'capture-official', total: keys.length, ok: 0, failed: 0, skipped: 0, note: '编辑器抓图中（一次性，最长 900s）' })
   const t0 = Date.now()
-  // 稳定性门（两次抓图一致才落盘）会把 291 张拉到 ~10 分钟，留 30 分钟余量。
+  // 稳定性门（两次抓图一致才落盘）会把 287 张拉到 ~10 分钟，留 30 分钟余量。
   const r = spawnSync(editor, [fairy], { stdio: 'ignore', timeout: 1800000 })
   if (r.error && r.error.code === 'ETIMEDOUT') throw new Error('编辑器抓图超时（1800s）')
   console.log(`[official] 编辑器退出 code=${r.status}，用时 ${((Date.now() - t0) / 1000).toFixed(1)}s`)

@@ -184,9 +184,9 @@ def capture_runtime(
         p.unlink(missing_ok=True)
     TARGET_FILE.parent.mkdir(parents=True, exist_ok=True)
     TARGET_FILE.write_text(spec + "\n", encoding="utf-8")
-    fairy = project / "fgui_lab.fairy"
-    if not fairy.exists():
-        return False, -1, f"missing project: {fairy}"
+    fairy = next(iter(sorted(project.glob("*.fairy"))), None)
+    if fairy is None:
+        return False, -1, f"missing project .fairy: {project}"
     code = -1
     try:
         r = subprocess.run(

@@ -3,7 +3,7 @@
  * Pixi/Canvas2D 像素覆盖测量：逐组件在 ?renderer=pixi 下抓 .pixi-canvas，
  * 再抓同组件 Canvas2D 画布，imgdiff 记录差异比；同时统计未覆盖回退原因。
  *
- *   node scripts/pixi_coverage.mjs [--keys scripts/sets/291.txt]
+ *   node scripts/pixi_coverage.mjs [--keys scripts/sets/287.txt]
  *     [--base http://127.0.0.1:7879] [--project C:/Temp/fgui-baseline2]
  *     [--out C:/Temp/rea-pixi-coverage.json] [--max 0]
  *
@@ -22,7 +22,7 @@ const opt = (name, fallback) => {
 }
 const BASE = opt('base', 'http://127.0.0.1:7879')
 const PROJECT = opt('project', 'C:/Temp/fgui-baseline2')
-const KEYS = resolve(opt('keys', 'scripts/sets/291.txt'))
+const KEYS = resolve(opt('keys', 'scripts/sets/287.txt'))
 const OUT = opt('out', 'C:/Temp/rea-pixi-coverage.json')
 const MAX = Number(opt('max', '0')) || 0
 const IMGDIFF = resolve('target/release/imgdiff.exe')

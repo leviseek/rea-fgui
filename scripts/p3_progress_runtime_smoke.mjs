@@ -5,7 +5,7 @@
  *   node scripts/p3_progress_runtime_smoke.mjs
  *
  * 三件事一起验：
- *   1) 设计视图（无 ?runtime=1）仍与官方设计参考 0 差异 → 291 门禁不受影响；
+ *   1) 设计视图（无 ?runtime=1）仍与官方设计参考 0 差异 → 287 门禁不受影响；
  *   2) 运行时视图（?runtime=1）与 TestView 运行时参考 0 差异 → value=50/max=100 生效；
  *   3) 设计视图与运行时视图确实不同（证明参数真的走到了渲染）。
  */
@@ -22,7 +22,7 @@ const ROOT = resolve('.')
 const BASE = opt('base', 'http://127.0.0.1:7879')
 const PROJECT = opt('project', 'C:/Temp/fgui-baseline2')
 const TMP = opt('tmp', 'C:/Temp/p3-progress-runtime')
-const DESIGN_REF = join(ROOT, 'refs/sweep291/ref/Basic__ProgressBar.png')
+const DESIGN_REF = join(ROOT, 'refs/sweep287/ref/Basic__ProgressBar.png')
 const RUNTIME_REF = join(ROOT, 'refs/runtime/ref/Basic__ProgressBar.png')
 const CAPTURE = join(ROOT, 'scripts/capture_stage.mjs')
 const IMGDIFF = join(ROOT, 'target/release/imgdiff.exe')
@@ -73,14 +73,14 @@ if (dDesign.diff_pixels !== 0) throw new Error(`设计视图与官方设计参�
 if (dRuntime.diff_pixels !== 0) throw new Error(`运行时视图与 TestView 参考不是 0：${dRuntime.diff_pixels}px / ${dRuntime.diff_ratio}`)
 if (dMode.diff_pixels <= 0) throw new Error('?runtime=1 没有改变渲染（设计/运行时图完全一样）')
 
-console.log(`design  0px vs 官方设计参考（291 门禁路径不受影响）`)
+console.log(`design  0px vs 官方设计参考（287 门禁路径不受影响）`)
 console.log(`runtime 0px vs TestView 运行时参考（value=50/max=100 生效）`)
 console.log(`mode delta ${dMode.diff_pixels}px / ${(dMode.diff_ratio * 100).toFixed(3)}%（证明 ?runtime=1 真的走到渲染）`)
 console.log('PASS p3 progress runtime smoke')
 const evidence = {
   generatedAt: new Date().toISOString(),
   project: PROJECT,
-  design: { ref: 'refs/sweep291/ref/Basic__ProgressBar.png', ...dDesign },
+  design: { ref: 'refs/sweep287/ref/Basic__ProgressBar.png', ...dDesign },
   runtime: { ref: 'refs/runtime/ref/Basic__ProgressBar.png', ...dRuntime },
   modeDelta: dMode,
 }

@@ -59,7 +59,8 @@ def main() -> int:
     log = Path(r"C:\Temp\fgui-publish.log")
     if log.exists():
         log.unlink()
-    subprocess.run([str(EDITOR), str(WORK / "fgui_lab.fairy")], timeout=180)
+    fairy = next(WORK.glob("*.fairy"))
+    subprocess.run([str(EDITOR), str(fairy)], timeout=180)
     deadline = time.time() + 15
     official = OFFICIAL_OUT / "Basic.bytes"
     while time.time() < deadline and not official.is_file():

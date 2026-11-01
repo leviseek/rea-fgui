@@ -57,8 +57,8 @@ jobs:
       - name: Build release binaries
         run: cargo build --release
 
-      # 291 像素集 + 基线副本在 CI 上不可用；--no-baseline 只跳过本机基线自检，
-      # 已提交的 291 ours 图与结果仍会逐张复算。发布字节对照需要外部源工程，
+      # 287 像素集 + 基线副本在 CI 上不可用；--no-baseline 只跳过本机基线自检，
+      # 已提交的 287 ours 图与结果仍会逐张复算。发布字节对照需要外部源工程，
       # gate 会在缺失时明确 warn 并跳过。
       - name: Offline gate (full)
         run: node scripts/gate.mjs --full --no-baseline

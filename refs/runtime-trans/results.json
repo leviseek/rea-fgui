@@ -1,21 +1,21 @@
 {
-  "generatedAt": "2026-11-01T04:13:07.219Z",
+  "generatedAt": "2026-11-01T05:27:25.340Z",
   "project": "C:\\Temp\\rea-oracle2",
   "keysFile": "scripts\\sets\\runtime-trans.txt",
   "selectMode": "fixed",
   "alphaModel": "premult",
   "oracle": "testview-runtime",
-  "startedAt": "2026-11-01T04:12:01.719Z",
+  "startedAt": "2026-11-01T05:24:00.051Z",
   "fingerprint": {
     "git": {
-      "rev": "9003d532ad752c488b7059556c66117d748ff400",
+      "rev": "5a53bb35b612f56756d178d32e03a45a8ac2df90",
       "dirty": false,
-      "subject": "style: 恢复文档 LF 行尾"
+      "subject": "style: 恢复脚本 LF 行尾"
     },
     "dist": {
-      "hash": "62b0a85d06701bcc",
+      "hash": "150c21a049821e68",
       "files": 45,
-      "bytes": 1225903,
+      "bytes": 1226197,
       "scope": "viewer-src+public+lock"
     },
     "backend": {
@@ -29,10 +29,10 @@
       "bytes": 7870464
     }
   },
-  "total": 4,
-  "captured": 4,
-  "pass05": 4,
-  "pass1": 4,
+  "total": 6,
+  "captured": 6,
+  "pass05": 6,
+  "pass1": 6,
   "passRate05": 1.0,
   "passRate1": 1.0,
   "rows": [
@@ -52,7 +52,7 @@
       "capture": {
         "ok": true,
         "exit": 0,
-        "tail": "=== runtime oracle loaded ===\n=== target Builder/RefreshButton.xml\nitem=RefreshButton url=ui://2pshu6oiso5uixicsd\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: -1549797336 size=22.0x22.0\nobj=FairyGUI.GComponent: -1549797336 size=22.0x22.0 content=22.0x22.0\nbackdrop=#383838\nPlayTransition t0 ok=true nil scale=0.05\nSNAP Builder__RefreshButton__t0_t0000ms 22x22 expected=1407,715 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
+        "tail": "=== runtime oracle loaded ===\n=== target Builder/RefreshButton.xml\nitem=RefreshButton url=ui://2pshu6oiso5uixicsd\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: -1201616344 size=22.0x22.0\nobj=FairyGUI.GComponent: -1201616344 size=22.0x22.0 content=22.0x22.0\nbackdrop=#383838\nPlayTransition t0 ok=true nil scale=0.05\nSNAP Builder__RefreshButton__t0_t0000ms 22x22 expected=1407,715 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
         "attempts": 1
       },
       "atNominal": 0.0,
@@ -93,7 +93,7 @@
       "capture": {
         "ok": true,
         "exit": 0,
-        "tail": "=== runtime oracle loaded ===\n=== target Builder/RefreshButton.xml\nitem=RefreshButton url=ui://2pshu6oiso5uixicsd\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: 794546216 size=22.0x22.0\nobj=FairyGUI.GComponent: 794546216 size=22.0x22.0 content=22.0x22.0\nbackdrop=#383838\nPlayTransition t0 ok=true nil scale=0.05\nSNAP Builder__RefreshButton__t0_t0250ms 22x22 expected=1407,715 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
+        "tail": "=== runtime oracle loaded ===\n=== target Builder/RefreshButton.xml\nitem=RefreshButton url=ui://2pshu6oiso5uixicsd\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: -679435224 size=22.0x22.0\nobj=FairyGUI.GComponent: -679435224 size=22.0x22.0 content=22.0x22.0\nbackdrop=#383838\nPlayTransition t0 ok=true nil scale=0.05\nSNAP Builder__RefreshButton__t0_t0250ms 22x22 expected=1407,715 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
         "attempts": 1
       },
       "atNominal": 0.25,
@@ -134,7 +134,7 @@
       "capture": {
         "ok": true,
         "exit": 0,
-        "tail": "=== runtime oracle loaded ===\n=== target Builder/RefreshButton.xml\nitem=RefreshButton url=ui://2pshu6oiso5uixicsd\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: 323172392 size=22.0x22.0\nobj=FairyGUI.GComponent: 323172392 size=22.0x22.0 content=22.0x22.0\nbackdrop=#383838\nPlayTransition t0 ok=true nil scale=0.05\nSNAP Builder__RefreshButton__t0_t0500ms 22x22 expected=1407,715 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
+        "tail": "=== runtime oracle loaded ===\n=== target Builder/RefreshButton.xml\nitem=RefreshButton url=ui://2pshu6oiso5uixicsd\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: -940305880 size=22.0x22.0\nobj=FairyGUI.GComponent: -940305880 size=22.0x22.0 content=22.0x22.0\nbackdrop=#383838\nPlayTransition t0 ok=true nil scale=0.05\nSNAP Builder__RefreshButton__t0_t0500ms 22x22 expected=1407,715 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
         "attempts": 1
       },
       "atNominal": 0.5,
@@ -163,7 +163,7 @@
       "key": "Builder/RefreshButton.xml@trans=t0@t=0.75",
       "baseKey": "Builder/RefreshButton.xml",
       "trans": "t0",
-      "at": 0.75,
+      "at": 0.7499,
       "slug": "Builder__RefreshButton__t0_t0750ms",
       "package": "Builder",
       "component": "RefreshButton.xml",
@@ -175,7 +175,7 @@
       "capture": {
         "ok": true,
         "exit": 0,
-        "tail": "=== runtime oracle loaded ===\n=== target Builder/RefreshButton.xml\nitem=RefreshButton url=ui://2pshu6oiso5uixicsd\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: 447015976 size=22.0x22.0\nobj=FairyGUI.GComponent: 447015976 size=22.0x22.0 content=22.0x22.0\nbackdrop=#383838\nPlayTransition t0 ok=true nil scale=0.05\nSNAP Builder__RefreshButton__t0_t0750ms 22x22 expected=1407,715 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
+        "tail": "=== runtime oracle loaded ===\n=== target Builder/RefreshButton.xml\nitem=RefreshButton url=ui://2pshu6oiso5uixicsd\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: 672753192 size=22.0x22.0\nobj=FairyGUI.GComponent: 672753192 size=22.0x22.0 content=22.0x22.0\nbackdrop=#383838\nPlayTransition t0 ok=true nil scale=0.05\nSNAP Builder__RefreshButton__t0_t0750ms 22x22 expected=1407,715 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
         "attempts": 1
       },
       "atNominal": 0.75,
@@ -197,6 +197,98 @@
       "ratio": 0.0,
       "maxDelta": 7,
       "bbox": null,
+      "pass05": true,
+      "pass1": true
+    },
+    {
+      "key": "Builder/MainView.xml@trans=newVersionShow@t=0.25",
+      "baseKey": "Builder/MainView.xml",
+      "trans": "newVersionShow",
+      "at": 0.25,
+      "slug": "Builder__MainView__newVersionShow_t0250ms",
+      "package": "Builder",
+      "component": "MainView.xml",
+      "size": [
+        1200,
+        800
+      ],
+      "bg": "#383838",
+      "capture": {
+        "ok": true,
+        "exit": 0,
+        "tail": "=== runtime oracle loaded ===\n=== target Builder/MainView.xml\nitem=MainView url=ui://2pshu6oiau3n0\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: 938106920 size=1200.0x800.0\nobj=FairyGUI.GComponent: 938106920 size=1200.0x800.0 content=1200.0x800.0\nbackdrop=#383838\nPlayTransition newVersionShow ok=true nil scale=0.05\nSNAP Builder__MainView__newVersionShow_t0250ms 1200x800 expected=818,326 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
+        "attempts": 1
+      },
+      "atNominal": 0.25,
+      "bgSource": "rootBgColor",
+      "ref": "ref/Builder__MainView__newVersionShow_t0250ms.png",
+      "ours": "ours/Builder__MainView__newVersionShow_t0250ms.png",
+      "width": 1200,
+      "height": 800,
+      "offset": [
+        0,
+        0
+      ],
+      "searchRadius": 6,
+      "expectedTopLeft": [
+        818,
+        326
+      ],
+      "diffPixels": 82,
+      "ratio": 8.541666666666666e-05,
+      "maxDelta": 67,
+      "bbox": [
+        506,
+        29,
+        521,
+        42
+      ],
+      "pass05": true,
+      "pass1": true
+    },
+    {
+      "key": "Builder/MainView.xml@trans=newVersionShow@t=0.5",
+      "baseKey": "Builder/MainView.xml",
+      "trans": "newVersionShow",
+      "at": 0.5,
+      "slug": "Builder__MainView__newVersionShow_t0500ms",
+      "package": "Builder",
+      "component": "MainView.xml",
+      "size": [
+        1200,
+        800
+      ],
+      "bg": "#383838",
+      "capture": {
+        "ok": true,
+        "exit": 0,
+        "tail": "=== runtime oracle loaded ===\n=== target Builder/MainView.xml\nitem=MainView url=ui://2pshu6oiau3n0\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: -343236568 size=1200.0x800.0\nobj=FairyGUI.GComponent: -343236568 size=1200.0x800.0 content=1200.0x800.0\nbackdrop=#383838\nPlayTransition newVersionShow ok=true nil scale=0.05\nSNAP Builder__MainView__newVersionShow_t0500ms 1200x800 expected=818,326 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
+        "attempts": 1
+      },
+      "atNominal": 0.5,
+      "bgSource": "rootBgColor",
+      "ref": "ref/Builder__MainView__newVersionShow_t0500ms.png",
+      "ours": "ours/Builder__MainView__newVersionShow_t0500ms.png",
+      "width": 1200,
+      "height": 800,
+      "offset": [
+        0,
+        0
+      ],
+      "searchRadius": 2,
+      "expectedTopLeft": [
+        818,
+        326
+      ],
+      "diffPixels": 1514,
+      "ratio": 0.0015770833333333333,
+      "maxDelta": 65,
+      "bbox": [
+        395,
+        31,
+        932,
+        47
+      ],
       "pass05": true,
       "pass1": true
     }

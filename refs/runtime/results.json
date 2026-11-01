@@ -1,21 +1,21 @@
 {
-  "generatedAt": "2026-11-01T04:11:57.814Z",
+  "generatedAt": "2026-11-01T05:23:54.661Z",
   "project": "C:\\Temp\\rea-oracle2",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\runtime6.txt",
   "selectMode": "fixed",
   "alphaModel": "premult",
   "oracle": "testview-runtime",
-  "startedAt": "2026-11-01T04:10:52.801Z",
+  "startedAt": "2026-11-01T05:22:49.555Z",
   "fingerprint": {
     "git": {
-      "rev": "9003d532ad752c488b7059556c66117d748ff400",
+      "rev": "5a53bb35b612f56756d178d32e03a45a8ac2df90",
       "dirty": false,
-      "subject": "style: 恢复文档 LF 行尾"
+      "subject": "style: 恢复脚本 LF 行尾"
     },
     "dist": {
-      "hash": "62b0a85d06701bcc",
+      "hash": "150c21a049821e68",
       "files": 45,
-      "bytes": 1225903,
+      "bytes": 1226197,
       "scope": "viewer-src+public+lock"
     },
     "backend": {
@@ -52,7 +52,7 @@
       "capture": {
         "ok": true,
         "exit": 0,
-        "tail": "=== runtime oracle loaded ===\n=== target Basic/Button.xml\nitem=Button url=ui://nk9ejx23xualm\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: -464771544 size=85.0x25.0\nobj=FairyGUI.GComponent: -464771544 size=85.0x25.0 content=85.0x25.0\nbackdrop=#383838\nSNAP Basic__Button 85x25 expected=1375,713 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
+        "tail": "=== runtime oracle loaded ===\n=== target Basic/Button.xml\nitem=Button url=ui://nk9ejx23xualm\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: -1567938008 size=85.0x25.0\nobj=FairyGUI.GComponent: -1567938008 size=85.0x25.0 content=85.0x25.0\nbackdrop=#383838\nSNAP Basic__Button 85x25 expected=1375,713 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
         "attempts": 1
       },
       "bgSource": "rootBgColor",
@@ -92,7 +92,7 @@
       "capture": {
         "ok": true,
         "exit": 0,
-        "tail": "=== runtime oracle loaded ===\n=== target Basic/ComboBox.xml\nitem=ComboBox url=ui://nk9ejx23gcza18\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: 1429514280 size=100.0x20.0\nobj=FairyGUI.GComponent: 1429514280 size=100.0x20.0 content=100.0x20.0\nbackdrop=#999999\nSNAP Basic__ComboBox 100x20 expected=1368,716 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
+        "tail": "=== runtime oracle loaded ===\n=== target Basic/ComboBox.xml\nitem=ComboBox url=ui://nk9ejx23gcza18\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: 524283432 size=100.0x20.0\nobj=FairyGUI.GComponent: 524283432 size=100.0x20.0 content=100.0x20.0\nbackdrop=#999999\nSNAP Basic__ComboBox 100x20 expected=1368,716 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
         "attempts": 1
       },
       "bgSource": "testViewBackdrop",
@@ -132,7 +132,7 @@
       "capture": {
         "ok": true,
         "exit": 0,
-        "tail": "=== runtime oracle loaded ===\n=== target Basic/WindowFrame.xml\nitem=WindowFrame url=ui://nk9ejx23gcza1l\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: -1717990360 size=353.0x142.0\nobj=FairyGUI.GComponent: -1717990360 size=353.0x142.0 content=353.0x142.0\nbackdrop=#999999\nSNAP Basic__WindowFrame 353x142 expected=1241,655 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
+        "tail": "=== runtime oracle loaded ===\n=== target Basic/WindowFrame.xml\nitem=WindowFrame url=ui://nk9ejx23gcza1l\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: -1506174424 size=353.0x142.0\nobj=FairyGUI.GComponent: -1506174424 size=353.0x142.0 content=353.0x142.0\nbackdrop=#999999\nSNAP Basic__WindowFrame 353x142 expected=1241,655 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
         "attempts": 1
       },
       "bgSource": "testViewBackdrop",
@@ -172,7 +172,7 @@
       "capture": {
         "ok": true,
         "exit": 0,
-        "tail": "=== runtime oracle loaded ===\n=== target Basic/ProgressBar.xml\nitem=ProgressBar url=ui://nk9ejx23gcza1p\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: -856353240 size=145.0x14.0\nobj=FairyGUI.GComponent: -856353240 size=145.0x14.0 content=145.0x14.0\nbackdrop=#999999\nSNAP Basic__ProgressBar 145x14 expected=1345,719 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
+        "tail": "=== runtime oracle loaded ===\n=== target Basic/ProgressBar.xml\nitem=ProgressBar url=ui://nk9ejx23gcza1p\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: -587718616 size=145.0x14.0\nobj=FairyGUI.GComponent: -587718616 size=145.0x14.0 content=145.0x14.0\nbackdrop=#999999\nSNAP Basic__ProgressBar 145x14 expected=1345,719 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
         "attempts": 1
       },
       "bgSource": "testViewBackdrop",
@@ -212,7 +212,7 @@
       "capture": {
         "ok": true,
         "exit": 0,
-        "tail": "=== runtime oracle loaded ===\n=== target Builder/MainView.xml\nitem=MainView url=ui://2pshu6oiau3n0\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: -1455080408 size=1200.0x800.0\nobj=FairyGUI.GComponent: -1455080408 size=1200.0x800.0 content=1200.0x800.0\nbackdrop=#383838\nSNAP Builder__MainView 1200x800 expected=818,326 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
+        "tail": "=== runtime oracle loaded ===\n=== target Builder/MainView.xml\nitem=MainView url=ui://2pshu6oiau3n0\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: 2055651880 size=1200.0x800.0\nobj=FairyGUI.GComponent: 2055651880 size=1200.0x800.0 content=1200.0x800.0\nbackdrop=#383838\nSNAP Builder__MainView 1200x800 expected=818,326 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
         "attempts": 1
       },
       "bgSource": "rootBgColor",
@@ -257,7 +257,7 @@
       "capture": {
         "ok": true,
         "exit": 0,
-        "tail": "=== runtime oracle loaded ===\n=== target Builder/StartScene.xml\nitem=StartScene url=ui://2pshu6oiet857iufd\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: 888085544 size=1200.0x800.0\nobj=FairyGUI.GComponent: 888085544 size=1200.0x800.0 content=1200.0x800.0\nbackdrop=#383838\nSNAP Builder__StartScene 1200x800 expected=818,326 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
+        "tail": "=== runtime oracle loaded ===\n=== target Builder/StartScene.xml\nitem=StartScene url=ui://2pshu6oiet857iufd\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: 424316456 size=1200.0x800.0\nobj=FairyGUI.GComponent: 424316456 size=1200.0x800.0 content=1200.0x800.0\nbackdrop=#383838\nSNAP Builder__StartScene 1200x800 expected=818,326 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
         "attempts": 1
       },
       "bgSource": "rootBgColor",

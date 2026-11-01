@@ -3,7 +3,8 @@
 > 目标不是"再写一个编辑器"，而是把 FGUI 的编辑能力做成**可编程、AI 可驱动**的内核：
 > 一个 Rust 内核（文档模型 / 编解码 / 校验 / 发布 / MCP），两个外壳（CLI 与 Vue 3 界面）。
 >
-> **当前进度、门禁读数与剩余边界以 [docs/STATUS.md](docs/STATUS.md) 为准（2026-10-30）。**
+> **当前进度、门禁读数与剩余边界以 [docs/STATUS.md](docs/STATUS.md) 为准（2026-11-01）。**
+> 2026-11-01 基线已切到 canonical 编辑器 UI（Unity，287 组件；291→287 去 Test，218→217 去 Test 1）。
 
 ## 现状
 
@@ -180,7 +181,7 @@ cd apps/viewer && pnpm install && pnpm dev   # http://127.0.0.1:5178，/api 已�
 ## 验收尺子
 
 ```bash
-# 0) 一道门：指纹 + 九套结果 + 291 全量复算 + 基线自检（离线，不依赖官方编辑器）
+# 0) 一道门：指纹 + 九套结果 + 287 全量复算 + 基线自检（离线，不依赖官方编辑器）
 node scripts/gate.mjs            # --full 追加 cargo test 与 Basic/Builder 发布字节对照
 
 # 1) 发布产物对照（源工程 vs 官方发布的 *_fui.bytes）
@@ -202,7 +203,7 @@ node scripts/baseline.mjs --components "Basic/Button.xml,Basic/WindowFrame.xml" 
 
 完整清单与边界见 [docs/STATUS.md](docs/STATUS.md) §3；概要：
 
-- **已收口**：291/291 设计视图像素两档 100%；Basic/Builder 从 XML 从零发布逐字节一致；
+- **已收口**：287/287 设计视图像素两档 100%；Basic/Builder 从 XML 从零发布逐字节一致；
   原子写/批次快照/撤销预期哈希；HTTP 同源+token+单工程绑定；MCP 写入口统一并补 undo/publish；
   fmt/clippy/test/gate --full/vue-tsc 门禁与 CI 工作流。
 - **官方重发布**：进程内 `PublishHandler` 已跑通；改后官方 vs 我方 `--rotated-wh`
@@ -211,7 +212,7 @@ node scripts/baseline.mjs --components "Basic/Button.xml,Basic/WindowFrame.xml" 
   （214/351/238/272/435/762 B 全等；font 的 `.fnt` 内嵌为大端 rawData）。
 - **PixiJS 实验后端**：`?renderer=pixi` 逐 draw op 渲染图片/loader/9grid/字模文字/
   rect/ellipse/polygon/list（含内容裁剪与滚动条 chrome），WindowFrame、TextButton 与
-  Canvas2D 0 差异；`node scripts/pixi_coverage.mjs` 批量复算：291 样本覆盖 291/291 **全部 0 差异**（30/61/93 子集亦然；SVG/缩放位图/SVG 九宫格/硬边与圆角 rect/椭圆/多边形/loader 图标/文字框裁剪均一致；整页 MainView 设计/运行时 0.004%、默认棋盘背景 0 差异），默认仍是 Canvas2D。
+  Canvas2D 0 差异；`node scripts/pixi_coverage.mjs` 批量复算：287 样本覆盖 287/287 **全部 0 差异**（30/61/93 子集亦然；SVG/缩放位图/SVG 九宫格/硬边与圆角 rect/椭圆/多边形/loader 图标/文字框裁剪均一致；整页 MainView 设计/运行时 0.004%、默认棋盘背景 0 差异），默认仍是 Canvas2D。
 - **分支发布**：merged（469 B）/ separate（806 B）与官方 `PublishHandler` **逐字节一致**，
   双 atlas PNG 0 像素差；`--branch-mode merged --branch dev` / `--branch-mode separate`，
   HTTP/MCP 同名字段；`python scripts/branch_publish_smoke.py` 回归。

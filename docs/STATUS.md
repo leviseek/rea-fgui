@@ -1,7 +1,9 @@
 # 项目状态（单一事实源）
 
-> 2026-10-30 · 本表是当前进度的唯一事实源；README / HANDOFF 的“下一步/现状”若与本表冲突，以本表为准。
+> 2026-11-01 · 本表是当前进度的唯一事实源；README / HANDOFF 的“下一步/现状”若与本表冲突，以本表为准。
 > 数字来自本机最后一次 `node scripts/gate.mjs --full` 与 `cargo test --release`。
+
+> 2026-11-01 基线切换：canonical 编辑器 UI（`D:/ai-work/fgui-agent/FairyGUI-Editor/ui`，Unity，287 组件）取代 `fgui_lab`；291→287（去掉 Test 4），218→217（去掉 Test 1）。下文**历史**段落里的 291/218 指旧 lab 副本。
 
 ## 0. 一句话
 
@@ -16,8 +18,8 @@
 | `cargo clippy --workspace --all-targets -- -D warnings` | 通过 | CI + 本机 |
 | `cargo test --release` | **119 passed / 0 failed** | 本机 |
 | `pnpm -C apps/viewer typecheck` | 通过（vue-tsc） | CI + 本机 |
-| `node scripts/gate.mjs --full` | **PASS**：9 套 / 1151 行；291 复算逐张一致；Basic 52516 B、Builder 337755 B 发布字节一致 | 本机 |
-| 像素 | 291/291 @0.5% 与 @1.0%；251 逐像素一致；最差 GroupPathBar 13 px / 0.490% | `refs/sweep291` |
+| `node scripts/gate.mjs --full` | **PASS**：9 套 / 1146 行；287 复算逐张一致；Basic 52516 B、Builder 337744 B 发布字节一致 | 本机 |
+| 像素 | 287/287 @0.5% 与 @1.0%；247 逐像素一致；最差 GroupPathBar 13 px / 0.490% | `refs/sweep287` |
 | 分页 | 5/5 全部 0.000% | `refs/pages` |
 | 基线 | 762 个文件与 manifest 一致 | `C:/Temp/fgui-baseline2` |
 | MCP smoke | `node scripts/editor_ui_parity.mjs
@@ -32,7 +34,7 @@ python scripts/mcp_smoke.py` PASS | 14 工具 |
 | branch 发布接线 | merged 469 B / separate 806 B 与官方 **逐字节一致**；merged 用主干 id + 分支内容、`item.branches` 写分支 id、单 atlas；separate 双 item（`branch=dev`）+ 双 atlas（`atlas100/atlas0_dev.png`、`atlas0/atlas0.png`）+ block0 `dev`；三种 atlas PNG 均 0 像素差 | `cargo test -p fgui-publish --test branch_publish`；`python scripts/branch_publish_smoke.py`；CLI `--branch-mode merged --branch dev` / `--branch-mode separate` |
 | id 重映射 | Probe18 `msk00081→nmsk0081`：item id/sprite id/字符串表全变；CLI 与 HTTP `id_map` 均产出 451 B、dump 为新 id；`idmap` 单测 2 个；旧 id 不再出现在表内 | `cargo test -p fgui-publish idmap`；`publish-encode from-xml --id-map` |
 | 像素命中 block3 | Probe11 双掩码 762 B、Probe16 带偏移 435 B 整包 **100.0000%**；Probe18 SVG 掩码的 block3 29 B 逐字节一致（整包 435 vs 451 B，差异在 atlas SVG trim 元数据，不在 block3）；Probe12/13/15 定采样/位序/alpha 阈值 | `hittest::tests` + `C:/Temp/rea-exotic2` |
-| Pixi 实验后端 | 图片/loader/字模文字/9grid/polygon/list 可渲染（列表内容裁剪走 Pixi mask，空列表与滚动条 chrome 同步录制）；WindowFrame、TextButton vs Canvas2D **0 差异**；StartScene/MainView 设计/运行时 0.004%、默认棋盘背景 0 差异；**291/291 样本全部走 Pixi 且逐像素一致（0 差异）**，30/61/93 子集亦全 0；SVG/缩放位图/SVG 九宫格/硬边与圆角 rect/椭圆/多边形/loader 图标/文字框裁剪均与 Canvas2D 一致 | `node scripts/pixi_smoke.mjs`；`node scripts/pixi_coverage.mjs --keys scripts/sets/291.txt`（均需起 viewer） |
+| Pixi 实验后端 | 图片/loader/字模文字/9grid/polygon/list 可渲染（列表内容裁剪走 Pixi mask，空列表与滚动条 chrome 同步录制）；WindowFrame、TextButton vs Canvas2D **0 差异**；StartScene/MainView 设计/运行时 0.004%、默认棋盘背景 0 差异；**287/287 样本全部走 Pixi 且逐像素一致（0 差异）**，30/61/93 子集亦全 0；SVG/缩放位图/SVG 九宫格/硬边与圆角 rect/椭圆/多边形/loader 图标/文字框裁剪均与 Canvas2D 一致 | `node scripts/pixi_smoke.mjs`；`node scripts/pixi_coverage.mjs --keys scripts/sets/287.txt`（均需起 viewer） |
 | 运行时 oracle（Pixi） | 6/6 @1.0% 与 @0.5%；Button/ComboBox/WindowFrame/ProgressBar 0%，MainView 0.009%、StartScene 0.004% | `python scripts/runtime_oracle.py --skip-editor --renderer pixi` |
 | 过渡定格 oracle | RefreshButton t0（Rotation）t=0/0.25/0.5/0.75s **4/4 @0.000%**；MainView newVersionShow 0.2/0.5 **0.009%/0.158%**；hideProbe（hide fixture）0.25/0.5 **0.009%/0.009%**；共 **8/8** | `node scripts/transition_fixture.mjs` + `python scripts/runtime_oracle.py --keys scripts/sets/runtime-trans.txt`（`refs/runtime-trans`） |
 | movieclip 帧 oracle | McProbe 的 6 帧（loading.jta，21×19）**6/6 @0.000%（0px）** | `node scripts/movieclip_fixture.mjs` + `python scripts/runtime_oracle.py --keys scripts/sets/runtime-mc.txt`（`refs/runtime-mc`） |
@@ -46,7 +48,7 @@ python scripts/mcp_smoke.py` PASS | 14 工具 |
 | CI | `.github/workflows/ci.yml` 已配置 fmt/clippy/test/gate --full/vue-tsc | 2026-10-30 干净工作树本地复跑全过（等同于 CI 步骤）；**远端尚未实际跑过** |
 
 `gate --full` 在无 `C:/Temp/fgui-baseline2` / `D:/git-clone/future_lab` 的机器上会明确
-warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算。CI 使用 `--no-baseline`。
+warn 并跳过基线/发布字节；已提交的 287 ours 图仍会逐张复算。CI 使用 `--no-baseline`。
 
 ## 2. 能力状态
 
@@ -84,7 +86,7 @@ warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算�
   支持递归（深度上限 8）；子过渡 autoPlay 选项未做。Shake 用线性衰减近似官方随机抖动，
   Animation 只写属性（查看器尚无 movieclip 画布）；这是设计态预览，不是官方运行时逐帧复刻。
   纯数学部分在 `apps/viewer/src/render/transition.ts`，由 `scripts/transition_check.mjs` 离线验收
-  （已进 `gate --full` 与 CI）。`?flat=1` 抓图不触发 autoPlay，291 门禁不受影响；
+  （已进 `gate --full` 与 CI）。`?flat=1` 抓图不触发 autoPlay，287 门禁不受影响；
   ease 参数为近似值。
 - **movieclip 预览**：`/api/movieclip` 解 `.jta` 帧与间隔；侧栏“动效资源”
   点击弹窗播放（`loading.jta` 实测 6 帧 / 41ms / 21×19）。带播放/暂停、上一帧/下一帧、
@@ -95,7 +97,7 @@ warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算�
   `../UnityProject/Assets/Resources/UI`）——编辑器发布自己的 UI、再加载它。测试语料
   `fgui_lab` 是同一套 UI 的 **CocosCreator fork**：Basic/Builder 归一化后 748/748 相同
   （CRLF；Builder 多 11 个裸换行 CR），额外带 Test（4 个 lab fixture）/翻译/plugins/ui_dist。
-  所以 291 里的 287 个 Basic/Builder 就是编辑器自己的界面；canonical 发布闭环
+  所以 287 个 Basic/Builder 全部就是编辑器自己的界面；canonical 发布闭环
   Basic 52,516 / Builder 337,744，我方默认从零发布 100.0000%。
 - **发布**：decode/encode/atlas/rawData；Basic/Builder 从 XML 从零逐字节一致；
   raw deflate（官方同款）往返测试；sound/misc、spine/dragonbones、font、block3 均有官方字节对照
@@ -116,9 +118,9 @@ warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算�
   验收 `node scripts/pixi_smoke.mjs`：图片、WindowFrame、TextButton 均与 Canvas2D **0 差异**，
   StartScene 的 list 与嵌套整页 Builder/MainView 设计/运行时均 **0.004%**（list 228/227 op，
   MainView 51/50 op）。默认视图（`?flat` 外）的 8px 棋盘背景也由 Pixi 重画，冒烟 **0 差异**；
-  `?bg=` 底色同样 **0 差异**。291 组件样本覆盖 **291/291**，**全部逐像素一致（0 差异）**；
-  30/61/93 子集同样全 0，291 里已没有 Canvas2D 回退。空组件会生成空 plan，按背景/透明正确落屏。
-  批量复算：`node scripts/pixi_coverage.mjs --keys scripts/sets/291.txt --base <viewer>`。
+  `?bg=` 底色同样 **0 差异**。287 组件样本覆盖 **287/287**，**全部逐像素一致（0 差异）**；
+  30/61/93 子集同样全 0，287 里已没有 Canvas2D 回退。空组件会生成空 plan，按背景/透明正确落屏。
+  批量复算：`node scripts/pixi_coverage.mjs --keys scripts/sets/287.txt --base <viewer>`。
   带 `fileName` 的 SVG、缩放位图与 loader 图标录制 Canvas2D 实际使用的栅格/调色画布，
   硬边 rect 用 1x1 tint 逐条复刻，圆角 rect/椭圆复用 Canvas2D 硬光栅，多边形复用 Canvas2D
   AA 光栅；文字按文本框裁剪，组件根 `overflow="scroll"` 也录 Pixi mask；冒烟中
@@ -126,7 +128,7 @@ warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算�
   仅 movieclip 等未覆盖类型回退（冒烟 fixture 验证）。`runtime=1&renderer=pixi`
   也能用：WindowFrame 运行时截图与 Canvas2D 0 差异；官方 runtime oracle（Pixi）在补齐棋盘/
   底色与缩放位图后 **6/6 @1.0% 与 @0.5%**（Button/ComboBox/WindowFrame/ProgressBar 0%，
-  MainView 0.009%，StartScene 0.004%）。默认仍 Canvas2D，不参与 291 门禁。
+  MainView 0.009%，StartScene 0.004%）。默认仍 Canvas2D，不参与 287 门禁。
 
 ## 3. 未完成 / 明确边界
 
@@ -173,9 +175,9 @@ warn 并跳过基线/发布字节；已提交的 291 ours 图仍会逐张复算�
    **movieclip 画布帧**：`Stage` 已能画 `<movieclip>`（`?runtime=1&mc=<name>:<frame>` 定格，
    默认第 0 帧）；官方 `FMovieClip` 的 frame/playing 可写，`McProbe` fixture 的 6 帧
    **6/6 @0.000%**（`refs/runtime-mc`）。画布内按 delay 自动播放还没做，侧栏弹窗播放器已有。
-   PixiJS 后端已有实验切片（见 §2，291/291 覆盖、全部 0 差异），距替换渲染层仍缺：
+   PixiJS 后端已有实验切片（见 §2，287/287 覆盖、全部 0 差异），距替换渲染层仍缺：
    list 的真实数据源接入（预览注入已做）、运行时组件覆盖（当前 6 个）、设计态之外的交互语义。
-   设计视图 291 像素不等于运行时动画覆盖，预览也不等于官方运行时逐帧复刻。
+   设计视图 287 像素不等于运行时动画覆盖，预览也不等于官方运行时逐帧复刻。
 4. **查看器边界**（沿用 `docs/p2.md`）：单选/多选 resize（多选按并集比例缩放，限无旋转/无缩放的根元素；
    单选旋转后仍按 AABB 命中）、嵌套编辑用“进入子组件”。
    撤销/重做栈已按工程持久化，刷新不丢；多选拖动按并集包围盒吸附
@@ -217,5 +219,5 @@ python scripts/publish_after_edit_smoke.py
    过渡定格 oracle 已对 RefreshButton t0 四点 **0.000%**（fps/方向/轴心/循环）；下一步可把 `runtime-trans` 扩到
    带 XY/Alpha/Visible 的 MainView 过渡（需先让 TestView 能切页/触发），以及给 movieclip 做官方帧对照。
    PixiJS 已按 draw op 渲染（含嵌套、list 裁剪/chrome、SVG/硬边 rect/loader 图标），
-   291 样本已全部逐像素一致；下一步补 list 真实数据源接入与运行时覆盖；不要与设计视图门禁混用。
+   287 样本已全部逐像素一致；下一步补 list 真实数据源接入与运行时覆盖；不要与设计视图门禁混用。
 3. 远端 CI 首跑后把实际结果写回本表。

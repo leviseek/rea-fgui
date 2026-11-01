@@ -231,7 +231,7 @@ node scripts/baseline_project.mjs --dest C:/Temp/fgui-baseline --verify   # 查�
 ```
 
 - 每次**删库重建**副本（跳过 `.objs/.git/node_modules`），并装入 `tools/editor-capture` 插件；
-- 写 `.baseline-manifest.json`（assets + settings 全量 sha256，762 个文件）；
+- 写 `.baseline-manifest.json`（assets + settings 全量 sha256，753 个文件）；
 - 基线抓图与渲染对照都指向这个副本，`--verify` 能立刻发现"工程被测试改脏"。
 
 ## 十五、九宫格透传（第 1 步）
@@ -537,7 +537,7 @@ UserInfo 头像圆环亚像素（1–2 灰阶）。都不再是语义错误，�
 ## 二十一、扩样到 30 个组件：通过率与剩余归因（2026-10-24）
 
 6 个基准只覆盖最简单的渲染路径，不能代表 `list`/`loader`/`richtext`/多控制器/深嵌套。
-`scripts/pick_components.mjs` 从工程 291 个组件按 8 个结构桶各抽 4 个（seed 固定），
+`scripts/pick_components.mjs` 从工程 287 个组件按 8 个结构桶各抽 4 个（seed 固定），
 由官方编辑器一次抓图、viewer 抓图后用 `imgdiff --capture-straight` 对照，得到：
 
 | 阈值 | 通过 | 通过率 |

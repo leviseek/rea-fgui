@@ -1,9 +1,11 @@
-# P3 扩样对照：从 30 个到 218 个真实组件的像素通过率与归因
+# P3 扩样对照：从 30 个到 287 个真实组件的像素通过率与归因
 
-> 更新：2026-10-25 · 工程：`C:/Temp/fgui-baseline2`（源 `D:/git-clone/future_lab/fgui_lab` 的副本，762 文件 sha256 同源）
+> 2026-11-01 基线切换：canonical 编辑器 UI（Unity，287 组件）取代 `fgui_lab`；291→287（去 Test 4），218→217（去 Test 1）。§7 的历史推进数字保留旧 lab 口径。
+
+> 更新：2026-11-01 · 工程：`C:/Temp/fgui-baseline2`（源 canonical `D:/ai-work/fgui-agent/FairyGUI-Editor/ui` 的副本，753 文件 sha256 同源）
 > 脚本：`scripts/pick_components.mjs` · 结果：各套 `refs/sweep*/results.json`、`refs/sweep*/manifest.json`
 > 参考图：`refs/sweep*/ref/`（官方编辑器抓图）· 我方：`refs/sweep*/ours/`
-> 抽样阶梯：30 / 61 / 93 / 103 / 150 / 200（结构桶分层） + 218（全集，不做抽样）
+> 抽样阶梯：30 / 61 / 93 / 103 / 150 / 200（结构桶分层） + 217（全集，不做抽样；canonical 切换后）
 
 
 
@@ -23,7 +25,7 @@
 
 
 > 语料来源：`D:/git-clone/future_lab/fgui_lab`（编辑器 UI 的 CocosCreator fork；Basic/Builder
-> 与 canonical `D:/ai-work/fgui-agent/FairyGUI-Editor/ui` 归一化后 748/748 相同）。291 集里
+> 与 canonical `D:/ai-work/fgui-agent/FairyGUI-Editor/ui` 归一化后 748/748 相同）。287 集里
 > 287 个 Basic/Builder 就是官方编辑器自己的 UI，4 个 `Test` 是 lab fixture；canonical 闭环
 > 见 [STATUS.md](STATUS.md)「编辑器 UI 闭环」。
 
@@ -55,24 +57,24 @@
 是 viewer 抓图时 canvas `dataset.unsupported`（未实现的 list/loader/richtext/movieclip/items 等计数）。
 
 ## 3. 通过率
-| 口径 | 阈值 | 30 组件集 | 61 组件集 | 93 组件集 | 103 组件集 | 150 组件集 | 200 组件集 | 218 全集 | 291 全工程集 |
+| 口径 | 阈值 | 30 组件集 | 61 组件集 | 93 组件集 | 103 组件集 | 150 组件集 | 200 组件集 | 217 全集 | 287 全工程集 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| **premult**（正确合成，见 §6·已知度量差异 1） | 0.5% | 30/30 = **100.000%** | 61/61 = **100.000%** | 93/93 = **100.000%** | 103/103 = **100.000%** | 150/150 = **100.000%** | 200/200 = **100.000%** | 218/218 = **100.000%** | 291/291 = **100.000%** |
-| **premult** | 1.0% | 30/30 = **100.000%** | 61/61 = **100.000%** | 93/93 = **100.000%** | 103/103 = **100.000%** | 150/150 = **100.000%** | 200/200 = **100.000%** | 218/218 = **100.000%** | 291/291 = **100.000%** |
-| **premult + ≤4px 预算**（`--abs-px 4`，见下） | 0.5% | 30/30 = **100.000%** | 61/61 = **100.000%** | 93/93 = **100.000%** | 103/103 = **100.000%** | 150/150 = **100.000%** | 200/200 = **100.000%** | 218/218 = **100.000%** | 291/291 = **100.000%** |
-| **premult + ≤4px 预算** | 1.0% | 30/30 = **100.000%** | 61/61 = **100.000%** | 93/93 = **100.000%** | 103/103 = **100.000%** | 150/150 = **100.000%** | 200/200 = **100.000%** | 218/218 = **100.000%** | 291/291 = **100.000%** |
+| **premult**（正确合成，见 §6·已知度量差异 1） | 0.5% | 30/30 = **100.000%** | 61/61 = **100.000%** | 93/93 = **100.000%** | 103/103 = **100.000%** | 150/150 = **100.000%** | 200/200 = **100.000%** | 217/217 = **100.000%** | 287/287 = **100.000%** |
+| **premult** | 1.0% | 30/30 = **100.000%** | 61/61 = **100.000%** | 93/93 = **100.000%** | 103/103 = **100.000%** | 150/150 = **100.000%** | 200/200 = **100.000%** | 217/217 = **100.000%** | 287/287 = **100.000%** |
+| **premult + ≤4px 预算**（`--abs-px 4`，见下） | 0.5% | 30/30 = **100.000%** | 61/61 = **100.000%** | 93/93 = **100.000%** | 103/103 = **100.000%** | 150/150 = **100.000%** | 200/200 = **100.000%** | 217/217 = **100.000%** | 287/287 = **100.000%** |
+| **premult + ≤4px 预算** | 1.0% | 30/30 = **100.000%** | 61/61 = **100.000%** | 93/93 = **100.000%** | 103/103 = **100.000%** | 150/150 = **100.000%** | 200/200 = **100.000%** | 217/217 = **100.000%** | 287/287 = **100.000%** |
 | sqrt（历史口径 `--capture-straight`） | 0.5% | 30/30 = **100.000%** | 61/61 = **100.000%** | 93/93 = **100.000%** | 103/103 = **100.000%** | 150/150 = **100.000%** | 199/200 = 99.500% | 216/218 = 99.083% | （新增集，只跑 premult） |
 | sqrt | 1.0% | 30/30 = **100.000%** | 61/61 = **100.000%** | 93/93 = **100.000%** | 103/103 = **100.000%** | 150/150 = **100.000%** | 199/200 = 99.500% | 217/218 = 99.541% | （新增集，只跑 premult） |
 
-`--abs-px N` 是**小画布绝对预算**（默认 0 = 关闭）：PASS = 比例 ≤ 阈值 **或** 差异像素 ≤ N。官方网格光栅器落地后 291 全集已两档 100%，这个开关不再承担达标任务，只保留给小画布 1px 级噪声的旁路口径；带预算的结果落 `refs/*/results-abs4.json`（与严格口径同值 291/291）。
+`--abs-px N` 是**小画布绝对预算**（默认 0 = 关闭）：PASS = 比例 ≤ 阈值 **或** 差异像素 ≤ N。官方网格光栅器落地后 287 全集已两档 100%，这个开关不再承担达标任务，只保留给小画布 1px 级噪声的旁路口径；带预算的结果落 `refs/*/results-abs4.json`（与严格口径同值 287/287）。
 
 修正口径（premult）已是 `--alpha-model` 的**默认值**；`--keys` 指向冻结清单即可复现同一批组件：
 
 ```powershell
-node scripts/pick_components.mjs --outdir refs/sweep218 --keys scripts/sets/218.txt --diff
+node scripts/pick_components.mjs --outdir refs/sweep217 --keys scripts/sets/217.txt --diff
 ```
 
-冻结清单在 `scripts/sets/{30,64,100,140,200,300,218}.txt`（各自从 `refs/<set>/manifest.json` 的 `selected` 抽出，
+冻结清单在 `scripts/sets/{30,64,100,140,200,300,217}.txt`（各自从 `refs/<set>/manifest.json` 的 `selected` 抽出，
 `#` 开头为注释）；`--alpha-model sqrt` 可复现历史口径。`results.json` / `manifest.json` 现在带
 `selectMode`（`sampled` / `fixed`）、`keysFile` 与 `fingerprint`（git rev + dirty + dist 的 sha256 / 文件数 /
 构建时间）——**判读数字前先看指纹**，避免混构建（脚本内的 `walkFiles/distFingerprint` 只读 dist，不触发构建）。
@@ -91,9 +93,9 @@ node scripts/pick_components.mjs --outdir refs/sweep218 --keys scripts/sets/218.
 
 **200 组件集（`refs/sweep300`）**：153 个 0.000%（sqrt 口径）；修正口径 **两档都是 200/200 = 100.000%**——`addOtherButton` 的 8px 是 sqrt 口径的伪差异（修正口径 0px）。
 
-**218 全集（`refs/sweep218`）**：修正口径两档 **218/218 = 100.000%**（`GroupPathBar` 在官方网格光栅器落地后 20 → 13px = 0.490%，已过线）。
+**217 全集（`refs/sweep217`）**：修正口径两档 **217/217 = 100.000%**（`GroupPathBar` 在官方网格光栅器落地后 20 → 13px = 0.490%，已过线）。
 
-**291 全工程集（`refs/sweep291`）**：`scripts/sets/291.txt` 是**全工程清单**（Basic 76 + Builder 211 + Test 4 = 291，key 口径与脚本一致 = `<包>/<文件基名>`），其中 73 个此前从未进过抽样集。结果（premult）：**251 个 0.000%**；0.5% 档与 1.0% 档都是 **291/291 = 100.000%**。非零项 40 个全部在阈值内，最大 `GroupPathBar`（13px / 0.490%，圆角框 4 角 + 占位字压图标）、`SliderArrow_HZ`（1px / 0.391%）。把 `GroupPathBar` 从 20px 收到 13px、`InlineSearchBar` 从 20px 收到 0 的是**官方 RoundedRectMesh 的软件光栅器**（每角 3 点、第 2 点内凹 0.06r + 像素中心采样 + SourceCopy 环，见 §6·已知度量差异 4）。`HotKeyDefinePanel` 的声明名/磁盘名大小写不一致由 `fgui-model` 的大小写不敏感回退修掉（0px）。
+**287 全工程集（`refs/sweep287`）**：`scripts/sets/287.txt` 是**canonical 编辑器 UI 全量清单**（Basic 76 + Builder 211 = 287，key 口径与脚本一致 = `<包>/<文件基名>`），其中 73 个此前从未进过抽样集。结果（premult）：**247 个 0.000%**；0.5% 档与 1.0% 档都是 **287/287 = 100.000%**。非零项 40 个全部在阈值内，最大 `GroupPathBar`（13px / 0.490%，圆角框 4 角 + 占位字压图标）、`SliderArrow_HZ`（1px / 0.391%）。把 `GroupPathBar` 从 20px 收到 13px、`InlineSearchBar` 从 20px 收到 0 的是**官方 RoundedRectMesh 的软件光栅器**（每角 3 点、第 2 点内凹 0.06r + 像素中心采样 + SourceCopy 环，见 §6·已知度量差异 4）。`HotKeyDefinePanel` 的声明名/磁盘名大小写不一致由 `fgui-model` 的大小写不敏感回退修掉（0px）。
 
 ## 4. 结构桶覆盖（`manifest.bucketReport`）
 
@@ -108,7 +110,7 @@ node scripts/pick_components.mjs --outdir refs/sweep218 --keys scripts/sets/218.
 | controllers>1 | 48 | 4 | 组件 controller 数 > 1 |
 | 嵌套 ≥3 | 13 | 4 | 递归嵌套深度 ≥ 3 |
 
-扫描总组件 291 个，抽样 30 个；所有桶 `enough=true`（richtext 桶候选刚好 4 个）。
+扫描总组件 287 个，抽样 30 个；所有桶 `enough=true`（richtext 桶候选刚好 4 个）。
 扩样时同一套桶定义改用 `--per-bucket 8 --max-total 64`（61 个）与 `--per-bucket 12 --max-total 96`（93 个），两次都因 richtext 等小桶候选不足而少于上限。
 
 ## 5. 30 组件集逐项（非 0.000% 项）
@@ -131,7 +133,7 @@ node scripts/pick_components.mjs --outdir refs/sweep218 --keys scripts/sets/218.
 
 ## 6. 剩余失败与归因
 
-291 全集与七套抽样在修正口径（premult）下 **0.5% 与 1.0% 两档全部 100.000%**；218 全集 218/218、291 全集 291/291。全工程仍有 40 个组件不是逐像素一致，但都远在阈值内（最大 0.490%）：
+287 全集与各套抽样在修正口径（premult）下 **0.5% 与 1.0% 两档全部 100.000%**；217 全集 217/217、287 全集 287/287。全工程仍有 40 个组件不是逐像素一致，但都远在阈值内（最大 0.490%）：
 
 | 组件 | 差异率 | 像素 | 归因 |
 | --- | --- | --- | --- |
@@ -319,7 +321,7 @@ node scripts/pick_components.mjs --outdir refs/sweep218 --keys scripts/sets/218.
 cd D:\ai-work\rea
 pnpm -C apps/viewer build                       # viewer dist 供 fgui-http 静态服务
 
-# 0) 离线门禁：指纹 + 八套结果 + 291 全量复算 + 基线自检（--full 追加测试与发布字节）
+# 0) 离线门禁：指纹 + 九套结果 + 287 全量复算 + 基线自检（--full 追加测试与发布字节）
 node scripts/gate.mjs
 
 # 官方参考图（需要 FairyGUI-Editor；插件见 tools/editor-capture）
@@ -331,13 +333,13 @@ node scripts/pick_components.mjs --capture-ours
 node scripts/pick_components.mjs --diff         # 默认 --alpha-model premult
 
 # 固化清单复现（不重新抽样，顺序与集合完全一致）
-node scripts/pick_components.mjs --outdir refs/sweep218 --keys scripts/sets/218.txt --diff
+node scripts/pick_components.mjs --outdir refs/sweep217 --keys scripts/sets/217.txt --diff
 node scripts/pick_components.mjs --outdir refs/sweep64 --keys scripts/sets/64.txt --diff
 # 小画布绝对预算变体（0.5% 或 ≤4px 取宽；默认关）：
-node scripts/pick_components.mjs --outdir refs/sweep291 --keys scripts/sets/291.txt --diff --abs-px 4 --results results-abs4.json
+node scripts/pick_components.mjs --outdir refs/sweep287 --keys scripts/sets/287.txt --diff --abs-px 4 --results results-abs4.json
 
 # 历史口径（仅用于对比旧数字）
-node scripts/pick_components.mjs --outdir refs/sweep218 --keys scripts/sets/218.txt --diff ^
+node scripts/pick_components.mjs --outdir refs/sweep217 --keys scripts/sets/217.txt --diff ^
   --alpha-model sqrt --results results-sqrt.json
 
 python scripts/guide_check.py refs/sweep/ref
@@ -346,7 +348,7 @@ python scripts/guide_check.py refs/sweep/ref
 
 ## 9. 限制与后续
 
-- 通过率是**结构抽样**（30 / 61 / 93 / 103 / 150 / 200）+ **全集 218** 的结果；`unsupported` 是启发式计数，只用于归因，不参与判定。
+- 通过率是**结构抽样**（30 / 61 / 93 / 103 / 150 / 200）+ **全集 217** 的结果；`unsupported` 是启发式计数，只用于归因，不参与判定。
 - `refs/sweep*/ref` 依赖 `C:/Temp/fgui-baseline2`；工程重置/重抓后需整体刷新。
 - 度量口径的不一致（预乘 / sqrt / 层合成）集中记在 §6「已知度量差异」，判 FAIL 前先按该模型复算。
 - **数据新鲜度（2026-10-28 盖章）**：八套 `refs/<set>/results.json` 全部按 HEAD（dist `d8cd41e3`）
@@ -507,7 +509,7 @@ python scripts/guide_check.py refs/sweep/ref
 
 其余 167 个组件逐像素一致（差异率 0.000%）；抽样 200 个，0.5% 阈值 200/200 = **100.000%**，1.0% 阈值 200/200 = **100.000%**。
 
-## 15. 218 全组件集逐项（非 0.000% 项）
+## 15. 218 全组件集逐项（历史；canonical 切换后为 217 集，183 个 0.000%、两档 100%）
 | 组件 | 差异率 | 像素 | 判定 |
 | --- | --- | --- | --- |
 | Builder/GroupPathBar.xml | 0.754% | 20 | FAIL |
@@ -551,7 +553,7 @@ python scripts/guide_check.py refs/sweep/ref
 
 FAIL：Builder/GroupPathBar.xml（0.754% / 20px）
 
-## 16. 291 全工程集逐项（非 0.000% 项）
+## 16. 287 全工程集（canonical 编辑器 UI）逐项（非 0.000% 项）
 | 组件 | 差异率 | 像素 | 判定 |
 | --- | --- | --- | --- |
 | Builder/GroupPathBar.xml | 0.490% | 13 | PASS |
@@ -595,10 +597,10 @@ FAIL：Builder/GroupPathBar.xml（0.754% / 20px）
 | Builder/ControllerEditDialog.xml | 0.004% | 17 | PASS |
 | Builder/MovieClipEditDialog.xml | 0.001% | 4 | PASS |
 
-其余 251 个组件逐像素一致（差异率 0.000%）；全集 291 个，0.5% 阈值 291/291 = **100.000%**，1.0% 阈值 291/291 = **100.000%**。
+其余 247 个组件逐像素一致（差异率 0.000%）；全集 287 个，0.5% 阈值 287/287 = **100.000%**，1.0% 阈值 287/287 = **100.000%**。
 
 FAIL：无
 
-带 ≤4px 绝对预算（`--abs-px 4`）：0.5% 与 1.0% 档同为 **291/291 = 100.000%**（`refs/sweep291/results-abs4.json`）。
+带 ≤4px 绝对预算（`--abs-px 4`）：0.5% 与 1.0% 档同为 **287/287 = 100.000%**（`refs/sweep287/results-abs4.json`）。
 
 > 本表按修正口径（premult）重新生成；§10–§15 的逐项表保留历史 sqrt 口径。

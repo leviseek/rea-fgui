@@ -2,12 +2,14 @@
 
 > 目的：把「用 Rust + Vue 3 重写 FairyGUI 编辑器」的进行中工作交给下一位 agent（DSH）。
 > 本文件只讲**现状、结论、坑、下一步**；细节在各 `docs/*.md` 与本文件末尾的命令清单。
-> **进度/门禁读数/剩余边界的唯一事实源是 [docs/STATUS.md](docs/STATUS.md)（2026-10-30）；本文若与它冲突，以 STATUS 为准。**
+> **进度/门禁读数/剩余边界的唯一事实源是 [docs/STATUS.md](docs/STATUS.md)（2026-11-01）；本文若与它冲突，以 STATUS 为准。**
+
+> 2026-11-01 基线切换：canonical 编辑器 UI（`D:/ai-work/fgui-agent/FairyGUI-Editor/ui`，Unity，287 组件）取代 `fgui_lab`；291→287（去 Test 4），218→217（去 Test 1）。历史条目里的 291/218/1151 保留旧 lab 口径。
 
 ## 0. 一句话现状
 
 内核（Rust）已能无损读写 FGUI 工程、能被 agent 通过 MCP 操作、能在浏览器里预览并**回写**；
-「像素对齐官方渲染」的度量体系已经建好：修正 alpha 口径（`premult`）下七套结构抽样 **30/61/93/103/150/200 六套两档 100%、218 全集 217/218（99.541%）@0.5%、218/218（100%）@1%**；**291 全工程集（不做抽样）0.5% 与 1.0% 两档都是 291/291 = 100.000%**（251 个逐像素一致；非零项最大 `GroupPathBar` 13px / 0.490%）。此前四项硬边栅格 FAIL 由**官方 RoundedRectMesh 软件光栅器**解决：`InlineSearchBar` 20 → 0、`GripButton_HZ/VT` 4 → 0、`ScrollBar_HZ/VT` 4 → 0、`GroupPathBar` 20 → 13px（PASS），细则见 [p3-sweep-report.md §6·已知度量差异 4](docs/p3-sweep-report.md)。小画布绝对预算（`--abs-px 4`）保留为旁路口径，291 同值 291/291。七套结果文件带 `fingerprint`（git rev + 前端/后端源码指纹）与冻结清单（`scripts/sets/*.txt`，`--keys` 复现同一批组件），脚本会在跑扫前校验收 entry 是否与结果一致（[p3-sweep-report.md §8/§9](docs/p3-sweep-report.md)）。
+「像素对齐官方渲染」的度量体系已经建好：canonical 编辑器 UI（Unity，287 组件）下，结构抽样 **30/61/93/103/150/200 两档 100%**、**217 全集 217/217**、**287 全集 287/287 = 100.000%**（247 个逐像素一致；非零项最大 `GroupPathBar` 13px / 0.490%）。发布：canonical LF 的 Basic **52,516 B** / Builder **337,744 B** 从 XML 从零发布逐字节一致；`fgui_lab`（Cocos fork，CRLF）Builder 是 337,755 B（多 11 个 CR），仅作带 Test/翻译的 lab 副本。结果文件带 `fingerprint`（git rev + 前端/后端源码指纹）与冻结清单（`scripts/sets/*.txt`，`--keys` 复现同一批组件），脚本会在跑扫前校验收 entry 是否与结果一致（[p3-sweep-report.md §8/§9](docs/p3-sweep-report.md)）。
 
 ## 1. 仓库地图
 
@@ -35,7 +37,7 @@ refs/official/     官方渲染黄金截图（含 Probe__S* 文字度量夹具�
 | P0 | 590 个真实 XML 解析→写回**字节一致**；官方 HelloWorld Lua 插件零改动跑通 | `docs/p0-report.md` |
 | P1 | MCP 8 工具，读/改/批量/校验/结构编辑；事务回滚；0.3s 全流程 | `docs/p1-report.md` |
 | P2 | **原口径已完成（2026-10-29）**：画布选中/框选、拖拽+吸附、resize、结构编辑、新增文本/图形/图片/组件、进入子组件、撤销/重做栈（§5.8–§5.16）；五界面全流程验收通过——官方编辑器重开 5/5、像素 5/5 过 0.5%（§5.17） | `docs/p2.md` |
-| P3 | 发布包对照 **0 错误**（454 切片全部在界内）；官方 glyph atlas 默认接入 + 抓图 alpha 语义校正后 6 基准组件全部 **0.000%**；七套结构抽样 **30 → 30/30、61 → 61/61、93 → 93/93、103 → 103/103、150 → 150/150**（五套两档 100%）、**200 → 200/200（100%）两档**、**218 全集 → 217/218（99.541%）@0.5%、218/218（100%）@1%**、**291 全工程集 → 291/291（100.000%）@0.5% 与 @1%**（修正口径 `premult`；251 个 0.000%；带 ≤4px 预算同为 291/291，[p3-sweep-report.md](docs/p3-sweep-report.md)） | `docs/p3-baseline-report.md` |
+| P3 | 发布包对照 **0 错误**（454 切片全部在界内）；官方 glyph atlas 默认接入 + 抓图 alpha 语义校正后 6 基准组件全部 **0.000%**；结构抽样 **30/61/93/103/150/200 两档 100%**、**217 全集 217/217**、**287 全集 287/287（100.000%）@0.5% 与 @1%**（canonical 编辑器 UI；修正口径 `premult`；247 个 0.000%；带 ≤4px 预算同为 287/287，[p3-sweep-report.md](docs/p3-sweep-report.md)） | `docs/p3-baseline-report.md` |
 
 当前像素水位（基线工程已重置，两侧同源；空 graph + 设计态描边 Shape + 隐藏对象清理、抓图 straight-alpha 语义校正后）：
 
@@ -253,7 +255,7 @@ python scripts/text_metrics.py refs/official refs/text-ours
 像素数字只对产出它的那份构建有效。`gate.mjs` 把这件事变成机器约束：
 
 ```bash
-node scripts/gate.mjs            # 指纹 + 八套结果 + 291 全量复算 + 基线自检（约 2s）
+node scripts/gate.mjs            # 指纹 + 九套结果 + 287 全量复算 + 基线自检（约 2s）
 node scripts/gate.mjs --all-diff # 八套全部复算
 node scripts/gate.mjs --full     # 再加 cargo test 与 Basic/Builder 发布字节对照（约 4s）
 ```
@@ -267,8 +269,8 @@ node scripts/gate.mjs --full     # 再加 cargo test 与 Basic/Builder 发布字
 - 负向自检（已验证）：把一张 ours 换成别的组件图 → gate 退出 1；恢复后退出 0。
   **注意**：尺寸不一致时 imgdiff 返回 `diff_pixels=0 / diff_ratio=1`，只比像素数会漏判，gate 同时校验 ratio。
 - 换机/重抓：`baseline_project.mjs` 重建副本 → `pnpm -C apps/viewer build` →
-  `pick_components.mjs --keys scripts/sets/291.txt --capture-ours --diff` → 其余套 `--diff`。
-  我方抓图内部走 `scripts/capture_batch.mjs`（**单浏览器 c=10 并发**）：291 张 ~50s；
+  `pick_components.mjs --keys scripts/sets/287.txt --capture-ours --diff` → 其余套 `--diff`。
+  我方抓图内部走 `scripts/capture_batch.mjs`（**单浏览器 c=10 并发**）：287 张 ~50s；
   c=10 与串行逐字节一致（2026-10-28 实测 153/153），**c≥20 会换掉保真，别调**。
 
 ### 5.4 命令层与写锁（S2，2026-10-28）
@@ -308,7 +310,7 @@ node scripts/gate.mjs --full     # 再加 cargo test 与 Basic/Builder 发布字
   只含实际画出来的元素，顺序=绘制顺序）与 `__reaHitTest(px,py)` / `__reaHitTestCss(clientX,clientY)`；
   `canvas.dataset.sceneCount` 可看数量。契约见 [docs/scene.md](docs/scene.md)。
 - **限制**：旋转用 AABB、滚动 clip 不参与命中、文本用元素框而非墨迹框。
-- 验证：改完重抓 291 与改前逐字节一致（采样 addOtherButton/Checkbox/FlatTextButton_as/FramePropsPanel 均 0.000%）。
+- 验证：改完重抓 287 与改前逐字节一致（采样 addOtherButton/Checkbox/FlatTextButton_as/FramePropsPanel 均 0.000%）。
 
 ### 5.7 分页语义 oracle（gearDisplay / gearColor，2026-10-28）
 
@@ -338,7 +340,7 @@ node scripts/gate.mjs --full     # 再加 cargo test 与 Basic/Builder 发布字
 - **稳定性门**：首抓 0.8s，之后每 0.4s 再抓，**连续两次 PNG 逐字节一致**才落盘（最多 6 次；
   仍不稳记 `stable=no`）。时序可用 `C:/Temp/fgui-capture-options.txt` 覆盖；日志 `tries/stable`
   是证据。另外 `pick_components` 的编辑器超时放到 30 分钟、参考图同步大小写不敏感。
-- **291 重抓结论**：290/290 与旧 refs 逐字节一致，`stable=no` 为 0 —— 291 基准没被竞态污染；
+- **全量重抓结论**：与旧 refs 逐字节一致，`stable=no` 为 0 —— 基准没被竞态污染（旧 291 lab 集）；
   同一批 9 个重组件「0.5s vs 2.6s 首抓」也逐字节相同。
 - **但分页参考图确实截早了**：`refs/pages` 5 张旧图缺选中单选框高亮（76px/张）。新图已更新，
   并修了查看器 `controller/page` 选中判定（不再要求扩展上写 `checked="true"`）——修完 5/5 @0.000%。
@@ -347,7 +349,7 @@ node scripts/gate.mjs --full     # 再加 cargo test 与 Basic/Builder 发布字
 
 - 拖拽时把被拖元素的左/中/右、上/中/下与其他根级元素、组件边界比对，阈值 6 CSS px；
   命中显示红色参考线并吸附到整数坐标；**Alt 临时关闭**。
-- 覆盖层仍画在独立 overlay canvas；flat 抓图不画，291 像素基准不受影响。
+- 覆盖层仍画在独立 overlay canvas；flat 抓图不画，287 像素基准不受影响。
 - 验收：`scripts/p2_snap_smoke.mjs`（B 拖到 12 吸到 A 左缘 10；Alt 拖到 13 不吸）。
 - 未做：多选/框选、resize、嵌套拖拽、结构编辑 UI、5 界面验收。
 
@@ -439,7 +441,7 @@ node scripts/gate.mjs --full     # 再加 cargo test 与 Basic/Builder 发布字
   `refs/p2-accept5` 像素 5/5 过 0.5%（Button/ComboBox/WindowFrame 0.000%、MainView 0.014%、
   StartScene 0.059%）。StartScene 的 568px 是新增「体验」字模回退 + 链接/logo AA，非结构问题。
 - **固定清单** `scripts/sets/p2-accept5.txt`；官方抓图需要副本里装 `tools/editor-capture`
-  （`baseline_project.mjs` 会装）。该集是**改后**工程验收集，**不进 gate**（门禁仍锁 291 基线）。
+  （`baseline_project.mjs` 会装）。该集是**改后**工程验收集，**不进 gate**（门禁仍锁 287 基线）。
 - **复现**：`baseline_project.mjs` → `p2_5ui_accept.mjs` → `pick_components --plan /
   --capture-official / --capture-ours --diff`（完整命令在 `docs/p2.md`「五界面全流程验收」）。
   证据 JSON `.agent-cache/p2-5ui-accept.json`（gitignored）。
@@ -465,11 +467,11 @@ node scripts/gate.mjs --full     # 再加 cargo test 与 Basic/Builder 发布字
 - **结果（`refs/runtime`，6 组件，2026-10-30 重跑 58 s）**：**6/6 全过 0.5% 与 1.0%**——
   ComboBox / ProgressBar / Button / **WindowFrame** 均 **0.000%**（maxΔ ≤7）、
   MainView **0.009%**、82px）、StartScene **0.004%**（40px）。老设计基线仍是 `gate.mjs` 的
-  291 套（100%，本轮重跑 9 套 / 1151 行全过）。`docContainer` 的 inspector 弹窗（270×255）
+  287 套（100%，本轮重跑 9 套 / 1146 行全过）。`docContainer` 的 inspector 弹窗（270×255）
   曾让 MainView 抓错对象；插件现在按 `doc.content` 设计尺寸选，采集器再校验尺寸/重抓。
 - **设计态「List」占位字是引导符**（2026-10-29 主人指出）：官方预览/TestView 不画，
   `?runtime=1` 下跳过；MainView 0.015% → **0.009%**、StartScene 0.010% → **0.004%**。
-  设计视图/291 仍画（官方设计图里有它），门禁不变。
+  设计视图/287 仍画（官方设计图里有它），门禁不变。
 - **运行时模式 `?runtime=1`（2026-10-29）**：
   - ProgressBar：裸 `<ProgressBar/>` 官方设计视图画满格、运行时 GProgressBar 默认
     `value=50/max=100` 画半格。Stage 只在 `?runtime=1` 时按 50/100 收窄（实例显式
@@ -478,7 +480,7 @@ node scripts/gate.mjs --full     # 再加 cargo test 与 Basic/Builder 发布字
   - 文字：运行时动态字体的覆盖率比设计字模高，字形 alpha 做 `a' = 255·(a/255)^0.8`。
     Button **3.059% → 0.000%**、StartScene **0.455% → 0.010%**；单独验收
     `scripts/p3_button_text_runtime_smoke.mjs`（design 0px / runtime 0px）。
-  - 两者只在 `?runtime=1` 生效；设计视图/291 抓图不带参数，全部 0.000%。
+  - 两者只在 `?runtime=1` 生效；设计视图/287 抓图不带参数，全部 0.000%。
   干净 oracle 的 ours 现在带 `runtime=1`。
 - ~~**WindowFrame 剩余 1.265% 是软阴影**~~ **已收口（2026-10-30）0.000%，且旧归因作废**：
   新增取证插件 `tools/editor-runtime-probe/`（进程内 dump 相机 + 运行时 GObject/DisplayObject 树 +
@@ -497,7 +499,7 @@ node scripts/gate.mjs --full     # 再加 cargo test 与 Basic/Builder 发布字
   观察（ref RGB 已含底色、脚本再合成一次 bg 造成 MainView/StartScene 残差）见
   [p3-clean-oracle.md §3.3](docs/p3-clean-oracle.md)。
 - 参考集 `scripts/sets/runtime6.txt`；**不进 gate**（目标不同 + 一次一个编辑器进程）。
-  291 全量约 50 分钟：`python scripts/runtime_oracle.py --keys scripts/sets/291.txt`。
+  287 全量约 50 分钟：`python scripts/runtime_oracle.py --keys scripts/sets/287.txt`。
   细则与复现见 [p3-clean-oracle.md](docs/p3-clean-oracle.md)。
 
 ## 6. 环境

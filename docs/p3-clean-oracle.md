@@ -1,5 +1,7 @@
 # 干净 oracle：官方运行时（TestView / Test Camera）
 
+> 2026-11-01 基线切换：canonical 编辑器 UI（`D:/ai-work/fgui-agent/FairyGUI-Editor/ui`，Unity，287 组件）取代 `fgui_lab`；291→287（去掉 Test 4），218→217（去掉 Test 1）。下文**历史**段落里的 291/218 指旧 lab 副本。
+
 > 落地：2026-10-29 · 插件 `tools/editor-runtime-oracle/` · 采集/对照 `scripts/runtime_oracle.py`
 > 参考集：`scripts/sets/runtime6.txt` · `refs/runtime/`
 > 2026-10-30 收口：6/6 过 0.5%（WindowFrame 1.265% → 0.000%，§3.3）· 取证插件 `tools/editor-runtime-probe/`
@@ -23,7 +25,7 @@
 4. `scripts/runtime_oracle.py`：
    - 按组件 `root_attrs.bgColorEnabled` 选背景：有根底色用 `bgColor`（运行时真的画），
      否则 `202020`；同时用 `capture_stage` 抓查看器 `flat=1&scale=1&runtime=1&bg=<背景>`
-     （`runtime=1` 见 §3.1；设计视图/291 抓图不带）；
+     （`runtime=1` 见 §3.1；设计视图/287 抓图不带）；
    - 运行时 full 的 alpha bbox 正好等于设计尺寸时以 bbox 为准；否则从相机中心/设计尺寸
      反推位置，在 ±6px 内搜索与查看器图差异最小的裁剪；
    - 运行时裁剪按**预乘 alpha** 合成到背景（`rgb + bg×(1−a)`），与查看器图逐像素比较
@@ -65,15 +67,15 @@ GProgressBar 默认 `value=50/max=100`、画半格。查看器原来只有实例
 
 现在由 `?runtime=1`（Stage 的运行时模式）只给这一处开口：
 
-- 设计视图（无参数）：保持官方满格 → 291 设计基线 0.000%（`refs/sweep291` 重抓后逐张一致）；
+- 设计视图（无参数）：保持官方满格 → 287 设计基线 0.000%（`refs/sweep287` 重抓后逐张一致）；
 - 运行时模式（`?runtime=1`）：裸 ProgressBar 且无 `value` 时按 50/100 收窄；
   有 `value`/`max` 时仍按实例值；Slider 不动。
 - 单独验收 `node scripts/p3_progress_runtime_smoke.mjs`：
-  `design 0px`（vs `refs/sweep291/ref`）、`runtime 0px`（vs `refs/runtime/ref`）、
+  `design 0px`（vs `refs/sweep287/ref`）、`runtime 0px`（vs `refs/runtime/ref`）、
   `mode delta 864px / 42.562%`（证明参数真的走到渲染）。
 - 干净 oracle 重跑：ProgressBar **42.562% → 0.000%**。
 - **「List」占位字是设计态引导符**，官方预览/TestView 不画；`?runtime=1` 下不画：
-  MainView **0.015% → 0.009%**、StartScene **0.010% → 0.004%**（设计视图/291 仍画，
+  MainView **0.015% → 0.009%**、StartScene **0.010% → 0.004%**（设计视图/287 仍画，
   因为官方设计图里有它）。
 
 ### 3.2 Button：运行时文字覆盖率 alpha^0.8（2026-10-29）
@@ -87,10 +89,10 @@ maxΔ=16、65px 超 tolerance）。
 
 - Button **3.059% → 0.000%**（0px，maxΔ=7）；
 - StartScene 的文字区 **0.455% → 0.010%**（92px）；
-- MainView 不变（0.015%）；设计视图/291 全部 0.000%。
+- MainView 不变（0.015%）；设计视图/287 全部 0.000%。
 
 单独验收 `node scripts/p3_button_text_runtime_smoke.mjs`：
-`design 0px`（vs `refs/sweep291/ref`）、`runtime 0px`（vs `refs/runtime/ref`）。
+`design 0px`（vs `refs/sweep287/ref`）、`runtime 0px`（vs `refs/runtime/ref`）。
 
 > 插件采集侧同时修了 `docContainer` 里 inspector 弹窗（270×255）被误当运行时对象的问题：
 > 按 `doc.content` 的设计尺寸选，采集器再校验尺寸、不对重抓（MainView 曾因此抓成 270×255）。
@@ -146,7 +148,7 @@ ComboBox/ProgressBar 内容全不透明，底色根本不露面。
 - 其余 5 个不动（Button/ComboBox/ProgressBar 0.000%、MainView 0.009%、StartScene 0.004%）；
 - 参考图 `refs/runtime/ref/*` **一个字节都没变**（那些像素本来就是合成好的不透明色），
   变的只有 `ours/Basic__WindowFrame.png`——**错的一直是我方对照背景，不是官方渲染**。
-- 设计视图门禁不受影响：`node scripts/gate.mjs` 9 套 / 1151 行全过（291 复算逐张一致）。
+- 设计视图门禁不受影响：`node scripts/gate.mjs` 9 套 / 1146 行全过（287 复算逐张一致）。
 
 **被推翻的旧假设（别再走）**：`TestView.xml` 的 `n21` 声明为 790×400 `fillColor="#00383838"`，
 探针实测运行时被 relation 拉到 2264×1293、`color=rgba(0.220,0.220,0.220,0.000)`——**alpha=0**，
@@ -244,9 +246,9 @@ MainView 的 `newVersionShow` 是 `Visible true` + `XY y:-34→21`（12 帧 @24f
 - **TestView 的内容是编辑器预览树**：进程内 dump 的可见树是 `FairyEditor.FDisplayObject`
   （`docContainer` 下的 GComponent 只是背板），不是可直接取 `GTransition` 的 `UIPackage`
   对象；过渡只能走 `TestView:PlayTransition`，不能 seek（用慢放 + 实测 elapsed 对齐，§3.4）。
-- **一次一个组件**：291 全量可跑
-  `python scripts/runtime_oracle.py --keys scripts/sets/291.txt`，约 50 分钟；
-  **不进 `gate.mjs`**（门禁仍锁设计视图的 291 基线，两者目标不同）。
+- **一次一个组件**：287 全量可跑
+  `python scripts/runtime_oracle.py --keys scripts/sets/287.txt`，约 50 分钟；
+  **不进 `gate.mjs`**（门禁仍锁设计视图的 287 基线，两者目标不同）。
 - 内容中心偏置 6.5px 是本机 2560×1369 标定的；插件按相机 `pixelRect` 推导，换窗口/DPI
   先用 Button 核对 bbox 中心。
 - 根 `bgColor` 必须按组件设置，否则整屏差；`WindowFrame` 的 n0 超出组件尺寸时按设计尺寸

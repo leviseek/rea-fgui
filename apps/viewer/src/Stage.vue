@@ -44,6 +44,8 @@ import {
 } from './render/pixi'
 import {
   easeFn,
+  secondsToFrames,
+  transitionFps,
   transitionFrame,
   itemProgress,
   itemSpan,
@@ -4131,11 +4133,29 @@ async function render() {
   }
   // autoPlay 只在交互界面触发（?flat=1 抓图不播），且每个组件只自动播一次。
   const key = `${props.project}|${props.pkg}|${props.comp?.file ?? ''}`
+  const q = new URLSearchParams(location.search)
+  const freezeName = q.get('trans')
+  const freezeAt = q.get('at')
+  // 过渡定格（官方运行时 oracle 用）：?runtime=1&trans=<name>&at=<秒>
+  // 只算目标时刻的 attrs、渲染一次，不启动 RAF；设计视图/291 抓图不带这些参数。
+  const frozen =
+    runtimeMode && !!freezeName && freezeAt !== null && Number.isFinite(Number(freezeAt))
+  if (frozen) {
+    const freezeKey = `${key}|${freezeName}|${freezeAt}`
+    if (freezeKey !== transitionFreezeKey) {
+      transitionFreezeKey = freezeKey
+      stopTransition(false)
+      const t = props.comp?.transitions?.find((x) => x.name === freezeName)
+      if (t) void freezeTransition(t, Number(freezeAt))
+    }
+    return
+  }
+  transitionFreezeKey = ''
   if (key !== transitionAutoKey) {
     stopTransition(false)
     transitionAutoKey = key
     const auto = props.comp?.transitions?.find((t) => t.autoPlay)
-    if (auto && !flatMode) playTransition(auto, auto.autoPlayRepeat ?? 0)
+    if (auto && !flatMode) playTransition(auto, autoRepeatCount(auto))
   }
 }
 
@@ -4145,6 +4165,7 @@ let transitionRaf = 0
 let transitionGen = 0
 let transitionOriginal: [Elem, Record<string, string>][] = []
 let transitionAutoKey = ''
+let transitionFreezeKey = ''
 let transitionAudios: HTMLAudioElement[] = []
 // 嵌套过渡：外层 Transition 动作触发子组件自己的 transition 时，把子元素属性覆盖
 // 暂存在这里（按宿主实例 id 索引），渲染子组件时合并，不改共享的子组件定义。
@@ -4215,6 +4236,7 @@ function applyTransitionItem(
   original: Record<string, string> | undefined,
   p: number,
   local = 0,
+  fps = 24,
 ) {
   const type = (a.type ?? '').toLowerCase()
   if (type === 'xy') {
@@ -4261,7 +4283,8 @@ function applyTransitionItem(
   } else if (type === 'shake') {
     const [ampRaw, durRaw] = String(a.value ?? a.startValue ?? '').split(',')
     const amp = Number(ampRaw) || 0
-    const durFrames = Math.max(1, (Number(durRaw) || 0.3) * 60)
+    // Shake 的 value 是「幅度,秒」，官方 GTween 的 duration 也用秒；换成本过渡的帧。
+    const durFrames = Math.max(1, (Number(durRaw) || 0.3) * fps)
     const base = pairAt(original?.xy, '0,0')
     if (local < durFrames) {
       const r = amp * (1 - local / durFrames)
@@ -4372,11 +4395,19 @@ async function buildNestedTimelines(
   return end
 }
 
+/** 官方 autoPlay 的 times 语义（1 = 一次，-1 = 无限）→ 预览的 repeat 语义（0 = 一次）。 */
+function autoRepeatCount(t: TransitionInfo): number {
+  const n = t.autoPlayTimes ?? t.autoPlayRepeat ?? 1
+  if (n < 0) return -1
+  return Math.max(0, n - 1)
+}
+
 async function playTransition(t: TransitionInfo, repeat = 0) {
   stopTransition(false)
   const gen = ++transitionGen
   const comp = props.comp
   if (!comp || !t.items?.length) return
+  const fps = transitionFps(t.fps)
   if (t.items.some((i) => (i.type ?? '').toLowerCase() === 'sound')) await ensurePkgMap()
 
   const hasSound = t.items.some((i) => (i.type ?? '').toLowerCase() === 'sound')
@@ -4469,7 +4500,8 @@ async function playTransition(t: TransitionInfo, repeat = 0) {
   }
 
   const tick = () => {
-    const raw = ((performance.now() - started) / 1000) * 60
+    // XML 的帧按过渡自己的 fps 折算，不再假定 60fps（否则 24fps 的过渡会快 2.5 倍）。
+    const raw = ((performance.now() - started) / 1000) * fps
     const frame = transitionFrame(raw, end, total)
     const cycle = end > 0 && Number.isFinite(end) ? Math.floor(raw / end) : 0
     // 最后一帧 raw>=total 时不再开启新一轮，否则 0 时长的 Sound 会被重放一次。
@@ -4484,7 +4516,7 @@ async function playTransition(t: TransitionInfo, repeat = 0) {
         if (!a.target || a.target !== key) continue
         const p = itemProgress(item, frame)
         if (p === null) continue
-        applyTransitionItem(el, a, original, p, frame - item.time)
+        applyTransitionItem(el, a, original, p, frame - item.time, fps)
       }
     }
     for (const n of nestedTimelines) nestedOverrideMap.delete(n.path)
@@ -4500,7 +4532,7 @@ async function playTransition(t: TransitionInfo, repeat = 0) {
           if (it.attrs.target !== key) continue
           const p = itemProgress(it, local)
           if (p === null) continue
-          applyTransitionItem(copy, it.attrs, orig, p, local - it.time)
+          applyTransitionItem(copy, it.attrs, orig, p, local - it.time, fps)
         }
         const diff: Record<string, string> = {}
         for (const k of Object.keys(copy.attrs)) {
@@ -4535,7 +4567,49 @@ async function playTransition(t: TransitionInfo, repeat = 0) {
   transitionRaf = requestAnimationFrame(tick)
 }
 
-defineExpose({ playTransition, stopTransition })
+/**
+ * 把一条过渡定格在 `atSeconds`：只算目标元素的临时 attrs、单次渲染，不启动 RAF。
+ * 官方运行时 oracle 用 `?runtime=1&trans=<name>&at=<秒>` 对照同一时刻的 TestView 画面。
+ * 只展开顶层动作（嵌套 Transition 的定格留给后续）；Sound 不播。
+ */
+async function freezeTransition(t: TransitionInfo, atSeconds: number) {
+  stopTransition(false)
+  const comp = props.comp
+  if (!comp || !t.items?.length) return
+  const fps = transitionFps(t.fps)
+  const targets = new Map<string, Elem>()
+  for (const item of t.items) {
+    const key = item.target
+    if (!key) continue
+    const el =
+      comp.elements.find((e) => e.depth === 1 && (e.id === key || e.name === key)) ??
+      comp.elements.find((e) => e.id === key || e.name === key)
+    if (el) targets.set(key, el)
+  }
+  if (!targets.size) return
+  transitionOriginal = [...targets.values()].map((el) => [el, { ...el.attrs }])
+  const items = timedTransitionItems(t.items)
+  const end = Math.max(...items.map((it) => it.time + itemSpan(it)), 1)
+  // 官方 seek 到某时刻：过渡自己的 repeat=0 视为一次，无限循环用总时长取模。
+  const frame = transitionFrame(secondsToFrames(atSeconds, t.fps), end, Infinity)
+  for (const [key, el] of targets) {
+    const original = transitionOriginal.find(([e]) => e === el)?.[1]
+    for (const item of items) {
+      const a = item.attrs
+      if (!a.target || a.target !== key) continue
+      const p = itemProgress(item, frame)
+      if (p === null) continue
+      applyTransitionItem(el, a, original, p, frame - item.time, fps)
+    }
+  }
+  if (canvas.value) {
+    canvas.value.dataset.transition = `${t.name}:${targets.size}`
+    canvas.value.dataset.transitionAt = String(atSeconds)
+  }
+  await renderOnce()
+}
+
+defineExpose({ playTransition, stopTransition, freezeTransition })
 
 async function renderOnce() {
   const el = canvas.value

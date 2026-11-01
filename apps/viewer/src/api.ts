@@ -48,8 +48,12 @@ export interface MovieclipFrame {
 export interface TransitionInfo {
   name: string
   options?: string
+  /** XML 的 time/duration 是帧，fps 决定折算成秒；官方发布缺省 24。 */
+  fps?: number
   autoPlay?: boolean
   autoPlayRepeat?: number
+  /** 播放次数（官方 play(times) 语义）：1 = 播一次，-1 = 无限。 */
+  autoPlayTimes?: number
   items: Record<string, string>[]
 }
 

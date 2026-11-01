@@ -12,6 +12,8 @@ import {
   itemSpan,
   mixColor,
   rgb,
+  secondsToFrames,
+  transitionFps,
   transitionFrame,
 } from '../apps/viewer/src/render/transition.ts'
 
@@ -77,4 +79,14 @@ assert.equal(mixColor('#000000', '#ffffff', 0.5), '#808080')
 assert.equal(mixColor('#ff0000', '#0000ff', 1), '#0000ff')
 assert.equal(mixColor(undefined, '#123456', 0.3), null)
 
-console.log('PASS: transition math（ease/repeat/yoyo/color）')
+// 过渡帧率：XML 的帧按 fps 折算（官方发布缺省 24，旧预览错误地按 60fps 播）
+assert.equal(transitionFps(undefined), 24)
+assert.equal(transitionFps(0), 24)
+assert.equal(transitionFps(-1), 24)
+assert.equal(transitionFps(30), 30)
+assert.equal(secondsToFrames(0, 24), 0)
+assert.equal(secondsToFrames(0.25, 24), 6)
+assert.equal(secondsToFrames(0.5, 30), 15)
+assert.equal(secondsToFrames(1, undefined), 24)
+
+console.log('PASS: transition math（ease/repeat/yoyo/color/fps）')

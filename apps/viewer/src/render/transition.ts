@@ -111,6 +111,20 @@ export function transitionFrame(raw: number, end: number, total: number): number
   return raw % end
 }
 
+/**
+ * 过渡帧率：XML 的 time/duration 按它折算成秒（官方发布缺省 24）。
+ * 查看器实时播放和 `?trans=&at=` 定格都必须走同一口径，否则会比官方快 fps/60 倍。
+ */
+export function transitionFps(fps: number | undefined | null): number {
+  const n = Number(fps)
+  return Number.isFinite(n) && n > 0 ? n : 24
+}
+
+/** 秒 → 过渡帧。 */
+export function secondsToFrames(seconds: number, fps: number | undefined | null): number {
+  return Math.max(0, Number(seconds) || 0) * transitionFps(fps)
+}
+
 export function easeFn(name: string | undefined): (t: number) => number {
   return EASINGS[(name ?? '').toLowerCase()] ?? EASINGS.linear
 }

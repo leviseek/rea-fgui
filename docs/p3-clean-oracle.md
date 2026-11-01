@@ -178,7 +178,7 @@ bg。不透明像素是恒等变换；半透明像素（字模边缘）会多加
 3. 查看器用 `?runtime=1&trans=t0&at=<秒>` 定格同一时刻（只算 attrs、渲染一次）；
 4. 预乘 alpha 合成 + tolerance 12，逐像素比。
 
-结果（`refs/runtime-trans`，6 个定格）：
+结果（`refs/runtime-trans`，8 个定格）：
 
 | 组件 / 过渡 | t | 期望 | 差异 |
 | --- | --- | --- | --- |
@@ -186,17 +186,28 @@ bg。不透明像素是恒等变换；半透明像素（字模边缘）会多加
 | RefreshButton / t0 | 0.25 | rotation 90° | **0.000%（0px）** |
 | RefreshButton / t0 | 0.5 | rotation 180° | **0.000%（0px）** |
 | RefreshButton / t0 | 0.75 | rotation 270° | **0.000%（0px）** |
-| MainView / newVersionShow | 0.25 | `newVersionPrompt` y=-6.5（滑入中途） | **0.009%（82px）** |
+| MainView / newVersionShow | 0.2 | `newVersionPrompt` y=-12（滑入中途） | **0.009%（82px）** |
 | MainView / newVersionShow | 0.5 | y=21（到位） | **0.158%（1514px）** |
+| MainView / hideProbe | 0.25 | y=-7.5（滑出中途） | **0.009%（82px）** |
+| MainView / hideProbe | 0.5 | y=-34 + `visible=false` | **0.009%（82px）** |
 
 RefreshButton 四点全零说明：XML 帧→秒的 fps 口径、旋转方向、`pivot=0.5,0.5` 轴心、
 `repeat=-1` 的整轮循环都与官方预览一致。
 
 MainView 的 `newVersionShow` 是 `Visible true` + `XY y:-34→21`（12 帧 @24fps）：
-- 0.25s 的 82px 正好等于 MainView 基线（无过渡）的运行时文字残差，说明**滑入中途的位置/
-  可见性完全一致**；
+- 0.2s 的 82px 正好等于 MainView 基线（无过渡）的运行时文字残差，说明**滑入中途的位置/
+  可见性完全一致**（menuBar 在 prompt 之后绘制，盖住 banner 上半部，所以没有文字差）；
 - 0.5s 的 1514px 全部落在 banner 的文字与三个按钮上（bbox y=31..47、x=395..932），
   背景/边框/位置 0 差异——这是 13px 动态字体的 AA/覆盖率差，不是过渡语义。
+
+**hide 的边界**：`newVersionHide` 的目标设计态 `visible=false`，且 items 里没有
+`Visible true`；官方 `TestView.PlayTransition` 每次都从设计态起播，所以直接播 hide
+永远是隐藏的（实测 4.957%，不是渲染差异）。为了对照同一组动作，`scripts/transition_fixture.mjs`
+往 **oracle 副本**的 MainView.xml 注入 `hideProbe`（hide 的 items 前面补一条
+`Visible true`，其余相同）；0.25 的 82px 是滑出中途（menuBar 遮挡上半部）、0.5 的 82px
+是隐藏后的基线残差。fixture 只改 `C:/Temp/rea-oracle2`，不碰源工程，幂等，重建 oracle
+副本后要先跑一次。
+
 - 目标首次 `Visible=true` 时要加载嵌套组件，采集器的默认 1.4s settle 不够（会停在冻结前的帧）；
   `runtime_oracle.py` 对过渡项改为 `--wait 15000`。顺带修正了一个真实 bug：查看器此前把过渡帧当 60fps 播，
 24fps 的 1s 动画 0.4s 就播完（预览快 2.5 倍）；`render/transition.ts` 现在按 `fps` 折算，

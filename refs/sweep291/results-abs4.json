@@ -1,24 +1,30 @@
 {
-  "generatedAt": "2026-10-29T17:17:43.210Z",
+  "generatedAt": "2026-11-01T04:05:29.835Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\291.txt",
   "fingerprint": {
     "git": {
-      "rev": "7f22650712e66e40cb59cbc1b16e74c592b15bdd",
+      "rev": "9003d532ad752c488b7059556c66117d748ff400",
       "dirty": false,
-      "subject": "docs: 修订 9grid 软硬差异结论并补取证链"
+      "subject": "style: 恢复文档 LF 行尾"
     },
     "dist": {
-      "hash": "750989ab89a3fcce",
-      "files": 30,
-      "bytes": 1067742,
-      "builtAt": "2026-10-29T15:14:51.794Z"
+      "hash": "62b0a85d06701bcc",
+      "files": 45,
+      "bytes": 1225903,
+      "scope": "viewer-src+public+lock"
+    },
+    "backend": {
+      "hash": "bffaee20dc680c40",
+      "files": 11,
+      "bytes": 198879,
+      "scope": "fgui-xml+fgui-model+fgui-http+Cargo.toml+Cargo.lock"
     },
     "http": {
-      "hash": "d6a1e2aedcaffe2e",
-      "bytes": 2558464
+      "hash": "41a7f196f8c5da46",
+      "bytes": 7870464
     }
   },
   "guideOk": true,

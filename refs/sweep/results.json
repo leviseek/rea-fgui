@@ -1,30 +1,30 @@
 {
-  "generatedAt": "2026-10-30T17:25:02.051Z",
+  "generatedAt": "2026-11-01T04:05:45.407Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\30.txt",
   "fingerprint": {
     "git": {
-      "rev": "95724d8305e3124bf405d02a977661e6762ffeda",
-      "dirty": true,
-      "subject": "feat(viewer): 补齐过渡剩余动作类型"
+      "rev": "9003d532ad752c488b7059556c66117d748ff400",
+      "dirty": false,
+      "subject": "style: 恢复文档 LF 行尾"
     },
     "dist": {
-      "hash": "9fcc0d24bc0f87e9",
+      "hash": "62b0a85d06701bcc",
       "files": 45,
-      "bytes": 1221935,
+      "bytes": 1225903,
       "scope": "viewer-src+public+lock"
     },
     "backend": {
-      "hash": "33a6e126c0c9d503",
+      "hash": "bffaee20dc680c40",
       "files": 11,
-      "bytes": 198070,
+      "bytes": 198879,
       "scope": "fgui-xml+fgui-model+fgui-http+Cargo.toml+Cargo.lock"
     },
     "http": {
-      "hash": "050959844b46686d",
-      "bytes": 7871488
+      "hash": "41a7f196f8c5da46",
+      "bytes": 7870464
     }
   },
   "guideOk": true,

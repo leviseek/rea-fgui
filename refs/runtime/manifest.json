@@ -1,10 +1,13 @@
 {
-  "generatedAt": "2026-10-30T15:53:04.826Z",
+  "generatedAt": "2026-11-01T04:11:57.814Z",
   "project": "C:\\Temp\\rea-oracle2",
   "oracle": "testview-runtime",
   "selected": [
     {
       "key": "Basic/Button.xml",
+      "baseKey": "Basic/Button.xml",
+      "trans": null,
+      "at": null,
       "slug": "Basic__Button",
       "package": "Basic",
       "component": "Button.xml",
@@ -13,7 +16,12 @@
         25
       ],
       "bg": "#383838",
-      "capture": {},
+      "capture": {
+        "ok": true,
+        "exit": 0,
+        "tail": "=== runtime oracle loaded ===\n=== target Basic/Button.xml\nitem=Button url=ui://nk9ejx23xualm\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: -464771544 size=85.0x25.0\nobj=FairyGUI.GComponent: -464771544 size=85.0x25.0 content=85.0x25.0\nbackdrop=#383838\nSNAP Basic__Button 85x25 expected=1375,713 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
+        "attempts": 1
+      },
       "bgSource": "rootBgColor",
       "ref": "ref/Basic__Button.png",
       "ours": "ours/Basic__Button.png",
@@ -37,6 +45,9 @@
     },
     {
       "key": "Basic/ComboBox.xml",
+      "baseKey": "Basic/ComboBox.xml",
+      "trans": null,
+      "at": null,
       "slug": "Basic__ComboBox",
       "package": "Basic",
       "component": "ComboBox.xml",
@@ -45,7 +56,12 @@
         20
       ],
       "bg": "#999999",
-      "capture": {},
+      "capture": {
+        "ok": true,
+        "exit": 0,
+        "tail": "=== runtime oracle loaded ===\n=== target Basic/ComboBox.xml\nitem=ComboBox url=ui://nk9ejx23gcza18\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: 1429514280 size=100.0x20.0\nobj=FairyGUI.GComponent: 1429514280 size=100.0x20.0 content=100.0x20.0\nbackdrop=#999999\nSNAP Basic__ComboBox 100x20 expected=1368,716 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
+        "attempts": 1
+      },
       "bgSource": "testViewBackdrop",
       "ref": "ref/Basic__ComboBox.png",
       "ours": "ours/Basic__ComboBox.png",
@@ -62,13 +78,16 @@
       ],
       "diffPixels": 0,
       "ratio": 0.0,
-      "maxDelta": 3,
+      "maxDelta": 2,
       "bbox": null,
       "pass05": true,
       "pass1": true
     },
     {
       "key": "Basic/WindowFrame.xml",
+      "baseKey": "Basic/WindowFrame.xml",
+      "trans": null,
+      "at": null,
       "slug": "Basic__WindowFrame",
       "package": "Basic",
       "component": "WindowFrame.xml",
@@ -77,7 +96,12 @@
         142
       ],
       "bg": "#999999",
-      "capture": {},
+      "capture": {
+        "ok": true,
+        "exit": 0,
+        "tail": "=== runtime oracle loaded ===\n=== target Basic/WindowFrame.xml\nitem=WindowFrame url=ui://nk9ejx23gcza1l\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: -1717990360 size=353.0x142.0\nobj=FairyGUI.GComponent: -1717990360 size=353.0x142.0 content=353.0x142.0\nbackdrop=#999999\nSNAP Basic__WindowFrame 353x142 expected=1241,655 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
+        "attempts": 1
+      },
       "bgSource": "testViewBackdrop",
       "ref": "ref/Basic__WindowFrame.png",
       "ours": "ours/Basic__WindowFrame.png",
@@ -101,6 +125,9 @@
     },
     {
       "key": "Basic/ProgressBar.xml",
+      "baseKey": "Basic/ProgressBar.xml",
+      "trans": null,
+      "at": null,
       "slug": "Basic__ProgressBar",
       "package": "Basic",
       "component": "ProgressBar.xml",
@@ -109,7 +136,12 @@
         14
       ],
       "bg": "#999999",
-      "capture": {},
+      "capture": {
+        "ok": true,
+        "exit": 0,
+        "tail": "=== runtime oracle loaded ===\n=== target Basic/ProgressBar.xml\nitem=ProgressBar url=ui://nk9ejx23gcza1p\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: -856353240 size=145.0x14.0\nobj=FairyGUI.GComponent: -856353240 size=145.0x14.0 content=145.0x14.0\nbackdrop=#999999\nSNAP Basic__ProgressBar 145x14 expected=1345,719 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
+        "attempts": 1
+      },
       "bgSource": "testViewBackdrop",
       "ref": "ref/Basic__ProgressBar.png",
       "ours": "ours/Basic__ProgressBar.png",
@@ -133,6 +165,9 @@
     },
     {
       "key": "Builder/MainView.xml",
+      "baseKey": "Builder/MainView.xml",
+      "trans": null,
+      "at": null,
       "slug": "Builder__MainView",
       "package": "Builder",
       "component": "MainView.xml",
@@ -141,7 +176,12 @@
         800
       ],
       "bg": "#383838",
-      "capture": {},
+      "capture": {
+        "ok": true,
+        "exit": 0,
+        "tail": "=== runtime oracle loaded ===\n=== target Builder/MainView.xml\nitem=MainView url=ui://2pshu6oiau3n0\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: -1455080408 size=1200.0x800.0\nobj=FairyGUI.GComponent: -1455080408 size=1200.0x800.0 content=1200.0x800.0\nbackdrop=#383838\nSNAP Builder__MainView 1200x800 expected=818,326 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
+        "attempts": 1
+      },
       "bgSource": "rootBgColor",
       "ref": "ref/Builder__MainView.png",
       "ours": "ours/Builder__MainView.png",
@@ -170,6 +210,9 @@
     },
     {
       "key": "Builder/StartScene.xml",
+      "baseKey": "Builder/StartScene.xml",
+      "trans": null,
+      "at": null,
       "slug": "Builder__StartScene",
       "package": "Builder",
       "component": "StartScene.xml",
@@ -178,7 +221,12 @@
         800
       ],
       "bg": "#383838",
-      "capture": {},
+      "capture": {
+        "ok": true,
+        "exit": 0,
+        "tail": "=== runtime oracle loaded ===\n=== target Builder/StartScene.xml\nitem=StartScene url=ui://2pshu6oiet857iufd\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: 888085544 size=1200.0x800.0\nobj=FairyGUI.GComponent: 888085544 size=1200.0x800.0 content=1200.0x800.0\nbackdrop=#383838\nSNAP Builder__StartScene 1200x800 expected=818,326 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
+        "attempts": 1
+      },
       "bgSource": "rootBgColor",
       "ref": "ref/Builder__StartScene.png",
       "ours": "ours/Builder__StartScene.png",

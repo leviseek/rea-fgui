@@ -111,7 +111,8 @@ FairyGUI 本体没有可搬运的软件光栅器。因此这里按 Unity 的固�
 - **纹理**：1024×1024，`ARGB32`，`Bilinear`，`Repeat`，`mips=1`；`EncodeToPNG`
   后与仓库里的 `alien.png` **逐像素完全相同**；
 - **材质**：`alien-ess_Mat` / `Spine/Skeleton`；`localPosition=(176,-380)`，
-  `localScale=(100,100)`（`asset.scale=0.01`）；
+  `localScale=(100,100)`（`asset.scale=0.01`）；编辑器
+  `QualitySettings.activeColorSpace=Gamma`（不是 Linear）；
 - **Mesh**：68 个顶点（17 个 quad）；官方顶点 `×100 + localPosition` 与
   spine-canvas 逐顶点一致；官方三角形 `[0,2,1, 2,3,1]` 与我们的
   `[0,1,2, 2,3,0]` 是同一对角线，只是顶点环起点/方向不同；官方 UV 的 V 轴

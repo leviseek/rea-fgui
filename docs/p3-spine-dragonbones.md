@@ -138,6 +138,26 @@ FairyGUI 本体没有可搬运的软件光栅器。因此这里按 Unity 的固�
 
 `refs/runtime-spine` 仍只收 mini 的 0.000%；复杂样本不进 gate。
 
+### 3.5 静态性复核：不是帧、也没有插帧
+
+`SpineJsonProbe.xml` 的 loader3D **没有 `animation`/`playing`/`frame`**；官方
+`SkeletonAnimation` 的 `_animationName` 为空，`Initialize` 不会建动画 track，
+`OnChangeSpine` 走 `state.ClearTrack(0)`，最终是 setup pose。为排除“延时截到
+随机帧”：
+
+- 同一 fixture 在官方编辑器里分别等 **1.8s 与 5.0s** 抓全画面，PNG 的 md5 都是
+  `eb5f4971ea182acc10a39d1b17401119`，逐字节相同；
+- 两次独立 oracle 的 ref 都是 `176eb2806f6eec36185f6a2d227b1a6d`，ours 都是
+  `4ec448aab767089e6b778efd6b3e403d`；
+- 1.8s→5.0s 若在播 30fps 动画会推进约 96 帧，不可能逐字节相同。
+
+官方 `SkeletonAnimation.Initialize` 只有 `_animationName` 非空才
+`state.SetAnimation`，否则 `LateUpdate -> Update(0)` 不推进时间；FairyGUI
+`GLoader3D.OnChangeSpine` 在无动画时只 `ClearTrack(0)`。因此**不存在起始帧偏差**，
+也不存在为首尾连贯插帧；1~2 帧的假设与“内部逐像素一致、仅 1px 边缘”的差异形态
+不符。动画对比如果以后要做，必须显式 `playing=false + frame` 或
+`Time.timeScale=0` 定格。
+
 ## 4. DragonBones
 
 仍是 4.0 资产（`dragon_ske.json`/`dragon_tex.json`/`dragon.png`），

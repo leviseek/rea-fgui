@@ -1,30 +1,30 @@
 {
-  "generatedAt": "2026-11-02T13:07:41.434Z",
+  "generatedAt": "2026-11-02T13:50:56.921Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\300.txt",
   "fingerprint": {
     "git": {
-      "rev": "7a806fb8c509c8c3289f26071c6ad4d9f5c84346",
+      "rev": "eec8fdd9f879756668f374bccf658249ee499b20",
       "dirty": true,
-      "subject": "docs: 修正 oracle 示例的 .fairy 文件名"
+      "subject": "docs: 补 Spine JSON 复测与官方 loader3D 语义"
     },
     "dist": {
-      "hash": "148f025c4c6fd622",
+      "hash": "faf9d96cc57b8f28",
       "files": 45,
-      "bytes": 1232684,
+      "bytes": 1238469,
       "scope": "viewer-src+public+lock"
     },
     "backend": {
-      "hash": "bffaee20dc680c40",
+      "hash": "b1aaafe5c440cd2b",
       "files": 11,
-      "bytes": 198879,
+      "bytes": 199813,
       "scope": "fgui-xml+fgui-model+fgui-http+Cargo.toml+Cargo.lock"
     },
     "http": {
-      "hash": "41a7f196f8c5da46",
-      "bytes": 7870464
+      "hash": "5f6db3465b37e664",
+      "bytes": 7875584
     }
   },
   "guideOk": true,

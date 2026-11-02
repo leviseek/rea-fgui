@@ -1,0 +1,46 @@
+{
+  "generatedAt": "2026-11-02T13:51:28.835Z",
+  "project": "C:\\Temp\\rea-spine",
+  "oracle": "testview-runtime",
+  "selected": [
+    {
+      "key": "Loader/MiniSpine.xml",
+      "baseKey": "Loader/MiniSpine.xml",
+      "trans": null,
+      "at": null,
+      "pre": null,
+      "preT": null,
+      "mc": null,
+      "frame": null,
+      "slug": "Loader__MiniSpine",
+      "package": "Loader",
+      "component": "MiniSpine.xml",
+      "size": [
+        16,
+        16
+      ],
+      "bg": "#999999",
+      "capture": {},
+      "bgSource": "testViewBackdrop",
+      "ref": "ref/Loader__MiniSpine.png",
+      "ours": "ours/Loader__MiniSpine.png",
+      "width": 16,
+      "height": 16,
+      "offset": [
+        0,
+        0
+      ],
+      "searchRadius": 2,
+      "expectedTopLeft": [
+        1410,
+        718
+      ],
+      "diffPixels": 0,
+      "ratio": 0.0,
+      "maxDelta": 0,
+      "bbox": null,
+      "pass05": true,
+      "pass1": true
+    }
+  ]
+}

@@ -1,0 +1,79 @@
+{
+  "generatedAt": "2026-11-02T13:51:28.835Z",
+  "project": "C:\\Temp\\rea-spine",
+  "keysFile": "scripts\\sets\\runtime-spine.txt",
+  "selectMode": "fixed",
+  "alphaModel": "premult",
+  "oracle": "testview-runtime",
+  "startedAt": "2026-11-02T13:51:26.645Z",
+  "fingerprint": {
+    "git": {
+      "rev": "eec8fdd9f879756668f374bccf658249ee499b20",
+      "dirty": true,
+      "subject": "docs: 补 Spine JSON 复测与官方 loader3D 语义"
+    },
+    "dist": {
+      "hash": "faf9d96cc57b8f28",
+      "files": 45,
+      "bytes": 1238469,
+      "scope": "viewer-src+public+lock"
+    },
+    "backend": {
+      "hash": "b1aaafe5c440cd2b",
+      "files": 11,
+      "bytes": 199813,
+      "scope": "fgui-xml+fgui-model+fgui-http+Cargo.toml+Cargo.lock"
+    },
+    "http": {
+      "hash": "5f6db3465b37e664",
+      "bytes": 7875584
+    }
+  },
+  "total": 1,
+  "captured": 1,
+  "pass05": 1,
+  "pass1": 1,
+  "passRate05": 1.0,
+  "passRate1": 1.0,
+  "rows": [
+    {
+      "key": "Loader/MiniSpine.xml",
+      "baseKey": "Loader/MiniSpine.xml",
+      "trans": null,
+      "at": null,
+      "pre": null,
+      "preT": null,
+      "mc": null,
+      "frame": null,
+      "slug": "Loader__MiniSpine",
+      "package": "Loader",
+      "component": "MiniSpine.xml",
+      "size": [
+        16,
+        16
+      ],
+      "bg": "#999999",
+      "capture": {},
+      "bgSource": "testViewBackdrop",
+      "ref": "ref/Loader__MiniSpine.png",
+      "ours": "ours/Loader__MiniSpine.png",
+      "width": 16,
+      "height": 16,
+      "offset": [
+        0,
+        0
+      ],
+      "searchRadius": 2,
+      "expectedTopLeft": [
+        1410,
+        718
+      ],
+      "diffPixels": 0,
+      "ratio": 0.0,
+      "maxDelta": 0,
+      "bbox": null,
+      "pass05": true,
+      "pass1": true
+    }
+  ]
+}

@@ -238,7 +238,7 @@ MainView 的 `newVersionShow` 是 `Visible true` + `XY y:-34→21`（12 帧 @24f
 结果 `refs/runtime-mc`：frame **0..5 全部 6/6 @0.000%（0px）**；`mcTime` 四点与官方帧
 **0px**（`scripts/movieclip_playback_smoke.mjs`，含显式 `mc` 优先与实时播放推进）。
 
-边界：画布播放 30fps 节流（.jta 41ms，视觉可能跳帧）；`spine/dragonbones` 仍未覆盖；
+边界：画布播放 30fps 节流（.jta 41ms，视觉可能跳帧）；`spine/dragonbones` 仍未接对，评估与官方测试参考见 [p3-spine-dragonbones.md](p3-spine-dragonbones.md)；
 重建 oracle 副本后要先跑一次 fixture 脚本。
 
 ## 4. 边界

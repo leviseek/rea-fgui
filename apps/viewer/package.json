@@ -9,7 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@esotericsoftware/spine-canvas": "4.0.31",
+    "@esotericsoftware/spine-canvas": "4.2.22",
     "pixi.js": "^8.22.0",
     "vue": "^3.5.0"
   },

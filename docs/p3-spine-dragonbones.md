@@ -31,7 +31,7 @@ OpenFairyGUI 的示例工程，带真实资产：
 
 ## 2. 实现与两次关键修正
 
-查看器新增 `loader3D` + `@esotericsoftware/spine-canvas@4.0.31`（**与编辑器实际 Spine40 对齐**；骨架数据仍是 4.2.22），
+查看器新增 `loader3D` + `@esotericsoftware/spine-canvas@4.2.22`（骨架数据 4.2.22；对拍时临时切 4.0.31 验证，输出逐字节相同），
 按官方 `SpineLoader.cs` 语义：
 
 ```csharp

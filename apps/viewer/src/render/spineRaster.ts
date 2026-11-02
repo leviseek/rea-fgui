@@ -17,7 +17,6 @@ import {
   type Slot,
 } from '@esotericsoftware/spine-canvas'
 
-
 const imageDataCache = new WeakMap<HTMLImageElement | ImageBitmap, ImageData>()
 const pmaDataCache = new WeakMap<HTMLImageElement | ImageBitmap, ImageData>()
 
@@ -235,7 +234,7 @@ export function drawSpineSoftware(
     if (attachment instanceof RegionAttachment) {
       const verts = new Array(8).fill(0)
       // Spine 4.0 的 RegionAttachment 取 Bone；4.2 取 Slot。
-      attachment.computeWorldVertices(slot.bone, verts, 0, 2)
+      attachment.computeWorldVertices(slot, verts, 0, 2)
       for (let i = 0; i < 4; i++) {
         xs.push(verts[i * 2] * ss)
         ys.push(verts[i * 2 + 1] * ss)

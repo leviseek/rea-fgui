@@ -1,19 +1,19 @@
 {
-  "generatedAt": "2026-11-02T17:07:47.491Z",
+  "generatedAt": "2026-11-02T17:20:28.849Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\30.txt",
   "fingerprint": {
     "git": {
-      "rev": "1711dea8d826b9a24837f9e13f9720f3720d1a9f",
+      "rev": "6339aeaf4c8ac92e2b4bb3f6c4d653d18782e61d",
       "dirty": true,
-      "subject": "docs: 按 IL2CPP 实际运行时修正 Spine 核对"
+      "subject": "fix: 对齐 Spine 官方混合并收敛复杂骨架"
     },
     "dist": {
-      "hash": "f50dc20788834481",
+      "hash": "9f60f664a09f05df",
       "files": 46,
-      "bytes": 1249325,
+      "bytes": 1249310,
       "scope": "viewer-src+public+lock"
     },
     "backend": {

@@ -99,7 +99,7 @@ warn 并跳过基线/发布字节；已提交的 287 ours 图仍会逐张复算�
   带播放/暂停、上一帧/下一帧、
   帧滑杆、循环开关、0.5×/1×/2× 倍速、按帧间隔计时与总时长；空格播放/暂停，←→ 切帧，
   Esc 关闭。弹窗关闭/切换资源会清计时器。
-- **Spine loader3D**：`@esotericsoftware/spine-canvas@4.0.31` + 官方
+- **Spine loader3D**：`@esotericsoftware/spine-canvas@4.2.22` + 官方
   `SpineLoader.cs` 语义（`localPosition=(anchor.x,-anchor.y)`、`scale=1/asset.scale`、
   `frame` 是 0..100 百分比）；JSON/二进制都走 `loader3D`。单 region `MiniSpine`
   **0.000%**；复杂 `alien`（19 slots/20 bones）改用 `render/spineRaster.ts` 的软件
@@ -234,7 +234,7 @@ python scripts/publish_after_edit_smoke.py
 
 1. branch merged/separate 发布已接线并与官方 469/806 B 逐字节一致；剩余边界是多分支 atlas 命名与
    无主干 merged 分支资源（只有单分支 fixture 验证），下一步可加第二个分支 fixture 对照。
-2. Spine loader3D 已接（`spine-canvas@4.0.31`，对齐编辑器 Spine40）：单 region `MiniSpine` **0.000%**；复杂 `alien` 软件光栅器 **0.215%**（已过 0.5%，暂不进门禁）；DragonBones 4.0 仍未接。见 [p3-spine-dragonbones.md](p3-spine-dragonbones.md)。
+2. Spine loader3D 已接（`spine-canvas@4.2.22`；对拍临时 4.0.31）：单 region `MiniSpine` **0.000%**；复杂 `alien` 软件光栅器 **0.215%**（已过 0.5%，暂不进门禁）；DragonBones 4.0 仍未接。见 [p3-spine-dragonbones.md](p3-spine-dragonbones.md)。
    过渡的 Sound 与 Transition（播放子组件另一条过渡）已实现；嵌套覆盖属性动画与 Sound，支持递归（深度上限 8）；剩余动作类型（Text/Icon/Pivot/Shake/Animation 等）已补齐，Shake 为近似、Animation 写 frame/playing，画布 movieclip 可定格；movieclip 已补画布播放/循环/倍速。
    过渡定格 oracle 已对 RefreshButton t0 四点 **0.000%**（fps/方向/轴心/循环）；下一步可把 `runtime-trans` 扩到
    带 XY/Alpha/Visible 的 MainView 过渡（需先让 TestView 能切页/触发），以及给 movieclip 做官方帧对照。

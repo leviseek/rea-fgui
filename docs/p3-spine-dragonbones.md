@@ -158,6 +158,34 @@ FairyGUI 本体没有可搬运的软件光栅器。因此这里按 Unity 的固�
 不符。动画对比如果以后要做，必须显式 `playing=false + frame` 或
 `Time.timeScale=0` 定格。
 
+### 3.6 实际编辑器二进制的 IL2CPP 核对（修正 GitHub 源码假设）
+
+之前用 FairyGUI-unity / spine-unity 的 GitHub 源码推断“官方行为”，这**不能代表
+编辑器内置运行时**；编辑器是 IL2CPP，实际绑定版本要按 `GameAssembly.dll` 的
+方法指针确认。按 `scripts/il2cpp-map.py` 的方法表 + capstone 反汇编：
+
+- `FairyGUI.GLoader3D.OnChangeSpine` 实际 VA `0x180633150`；
+- 它调用的是 **Spine40**，不是 GitHub 上的 4.2/spine42：
+  - `AnimationState.GetCurrent` `0x181411b60`
+  - `AnimationState.SetAnimation` `0x181472f30`
+  - `AnimationState.ClearTrack` `0x181472380`
+  - `SkeletonData.FindAnimation` `0x181498f60`
+  - `Skeleton.SetSkin` `0x18148c8e0`
+  - `Skeleton.SetSlotsToSetupPose` `0x18148cab0`
+- 无 `animation` 时走 `ClearTrack(0)`；`frame` 的 `AnimationEnd-AnimationStart`
+  只在 `SetAnimation` 分支里，不存在额外插帧/起始帧补偿；
+- `SkeletonAnimation.Initialize` 实际 VA `0x1814ad120`，只有 `_animationName`
+  非空才调 `SetAnimation`；`SpineJsonProbe` 为空，所以是 setup pose。
+
+这解释了为什么“1~2 帧偏差”不成立，但同时暴露一个真实差异：**编辑器捆绑的是
+Spine40 运行时，查看器现在用的是 spine-canvas 4.2.22**。纹理和 mesh 顶点虽然
+已对上，渲染算法/UV 细节仍可能来自版本差；这是下一轮应优先对齐的，而不是继续
+在 4.2.22 上调软件采样。
+
+OpenFairyGUI 本地仓库是 headless 工程工具链（没有渲染器）；其线上编辑器用
+LayaAir + Laya.SpineSkeleton，和 Unity 不是同一渲染器，不能作为 Unity 0.5
+像素基线；只能另做 Laya 对照。
+
 ## 4. DragonBones
 
 仍是 4.0 资产（`dragon_ske.json`/`dragon_tex.json`/`dragon.png`），

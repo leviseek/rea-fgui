@@ -128,6 +128,26 @@ const listRuntimeItems = new Map<string, Record<string, string>[]>()
 // movieclip 预览：?runtime=1&mc=<name|id>:<frame> 定格到指定帧；没给就画第 0 帧。
 let mcFrameMap = new Map<string, number>()
 const mcFrameCache = new Map<string, MovieclipFrame[]>()
+// movieclip 播放：?runtime=1 默认按 .jta 的 delay 循环；mcTime=<ms> 定格到播放时刻，
+// mc=<name>:<frame> 直接定格到帧（官方向导用）。
+let mcTimeMs: number | null = null
+let mcStart = 0
+let mcCompKey = ''
+let mcRaf = 0
+let mcLastRender = 0
+
+/** 按 .jta 的 delay 求播放到 ms 时的帧号（循环）。 */
+function movieclipFrameAt(frames: MovieclipFrame[], ms: number): number {
+  if (!frames.length) return 0
+  const total = frames.reduce((sum, f) => sum + Math.max(1, f.delay || 0), 0)
+  let t = total > 0 ? Math.max(0, ms) % total : 0
+  for (let i = 0; i < frames.length; i++) {
+    const d = Math.max(1, frames[i].delay || 0)
+    if (t < d) return i
+    t -= d
+  }
+  return frames.length - 1
+}
 
 // 选中框 / 拖拽预览画在**独立 overlay canvas** 上：主 canvas 的像素（抓图基准）不受交互影响。
 type DragTarget = { id: string; x: number; y: number; w: number; h: number }
@@ -3575,7 +3595,24 @@ async function drawElement(
       }
       if (!frames.length) break
       const key = String(a.id ?? a.name ?? '')
-      const idx = Math.max(0, Math.min(frames.length - 1, mcFrameMap.get(key) ?? 0))
+      // 过渡 Animation 动作会写 frame/playing；显式 mc= / mcTime= 之外也认这个。
+      const attrFrameRaw = String(a.frame ?? '')
+      const attrFrame =
+        attrFrameRaw !== '' && Number.isFinite(Number(attrFrameRaw))
+          ? Math.max(0, Math.floor(Number(attrFrameRaw)))
+          : undefined
+      const explicit =
+        mcFrameMap.get(key) ??
+        mcFrameMap.get(String(a.name ?? '')) ??
+        mcFrameMap.get(String(a.id ?? '')) ??
+        attrFrame
+      const idx =
+        explicit !== undefined
+          ? Math.max(0, Math.min(frames.length - 1, explicit))
+          : runtimeMode
+            ? movieclipFrameAt(frames, mcTimeMs ?? performance.now() - mcStart)
+            : 0
+      if (canvas.value) canvas.value.dataset.mcFrame = `${key}:${idx}`
       const img = await loadImage(frames[idx].png)
       if (seq !== renderSeq) {
         ctx.restore()
@@ -4219,6 +4256,7 @@ async function render() {
     const auto = props.comp?.transitions?.find((t) => t.autoPlay)
     if (auto && !flatMode) playTransition(auto, autoRepeatCount(auto))
   }
+  startMovieclipPlayback()
 }
 
 // 过渡预览：只改目标元素的临时 attrs，停止/切换时恢复原值。
@@ -4706,6 +4744,41 @@ async function freezeTransition(t: TransitionInfo, atSeconds: number, pre?: Free
   }
 }
 
+function stopMovieclipPlayback() {
+  if (mcRaf) cancelAnimationFrame(mcRaf)
+  mcRaf = 0
+}
+
+/**
+ * 运行时 movieclip 播放：按 .jta delay 逐帧重绘（30fps 节流）。
+ * `?flat=1` / `mcTime` / `mc=name:frame` 下定格，不启动循环；设计视图画第 0 帧。
+ */
+function startMovieclipPlayback() {
+  stopMovieclipPlayback()
+  if (!runtimeMode || flatMode || mcTimeMs !== null || mcFrameMap.size) return
+  if (
+    !props.comp?.elements.some(
+      (e) =>
+        e.kind === 'movieclip' && e.attrs.playing !== 'false' && e.attrs.frame === undefined,
+    )
+  )
+    return
+  const step = (ts: number) => {
+    mcRaf = 0
+    if (!runtimeMode || flatMode || mcTimeMs !== null || mcFrameMap.size || transitionRaf) return
+    if (ts - mcLastRender < 1000 / 30) {
+      mcRaf = requestAnimationFrame(step)
+      return
+    }
+    mcLastRender = ts
+    void renderOnce().finally(() => {
+      if (!runtimeMode || flatMode || mcTimeMs !== null || mcFrameMap.size || transitionRaf) return
+      mcRaf = requestAnimationFrame(step)
+    })
+  }
+  mcRaf = requestAnimationFrame(step)
+}
+
 defineExpose({ playTransition, stopTransition, freezeTransition })
 
 async function renderOnce() {
@@ -4715,6 +4788,12 @@ async function renderOnce() {
   const seq = ++renderSeq
   pixiOps = []
   pixiUnsupported = null
+  const compKey = `${props.pkg}|${props.comp.file ?? ''}`
+  if (compKey !== mcCompKey) {
+    mcCompKey = compKey
+    mcStart = performance.now()
+    mcLastRender = 0
+  }
   const [w0, h0] = size(props.comp.size)
   // 根级 relation 会改组件自身尺寸（见 rootCanvasSize），画布必须按同一份尺寸建。
   const flatNow = new URLSearchParams(location.search).has('flat')
@@ -4790,6 +4869,8 @@ async function renderOnce() {
     const n = Number(raw)
     if (name && Number.isFinite(n) && n >= 0) mcFrameMap.set(name.trim(), Math.floor(n))
   }
+  const mt = qs.get('mcTime')
+  mcTimeMs = mt !== null && Number.isFinite(Number(mt)) ? Math.max(0, Number(mt)) : null
   setAtlasRuntimeMode(runtimeMode)
   unsupportedCount = 0
   resetAtlasStats()
@@ -4904,6 +4985,7 @@ onMounted(() => {
   render()
 })
 onBeforeUnmount(() => {
+  stopMovieclipPlayback()
   stopTransition(false)
   observer?.disconnect()
   void destroyPixi()

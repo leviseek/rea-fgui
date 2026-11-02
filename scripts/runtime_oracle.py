@@ -241,9 +241,7 @@ def capture_ours(
     if pre_t is not None:
         params["preT"] = repr(pre_t)
     if mc:
-        params["mc"] = mc
-    if frame is not None:
-        params["frame"] = str(frame)
+        params["mc"] = f"{mc}:{frame}" if frame is not None else mc
     q = urllib.parse.urlencode(params)
     url = f"{base}/?{q}"
     out.parent.mkdir(parents=True, exist_ok=True)

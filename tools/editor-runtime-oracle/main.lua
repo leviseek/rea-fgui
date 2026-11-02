@@ -358,27 +358,36 @@ local function run()
                 end
 
                 if item.mc ~= nil then
-                    -- movieclip 帧对照：TestView 的预览对象是 FairyEditor.FMovieClip，
-                    -- frame/playing 都有 setter；在 shoot 前定格到指定帧。
-                    local target = find_fobj(content, item.mc, 0)
-                    if target == nil then target = find_named(obj, item.mc, 0) end
-                    w("MC " .. tostring(item.mc) .. " target=" .. tostring(target))
+                    -- 真正渲染 movieclip 的是 display tree 里的 FairyEditor.AniSprite；
+                    -- 设计对象 FMovieClip 的 frame 改了不会同步到它（实测 0.2s 后总是末帧）。
+                    local function find_ani(o, depth)
+                        if o == nil or depth > 8 then return nil end
+                        local t = ""
+                        pcall(function() t = tostring(o:GetType().FullName) end)
+                        if t:find("AniSprite") then return o end
+                        local n2 = 0
+                        pcall(function() n2 = o.numChildren end)
+                        for i = 0, n2 - 1 do
+                            local hit = nil
+                            pcall(function() hit = find_ani(o:GetChildAt(i), depth + 1) end)
+                            if hit ~= nil then return hit end
+                        end
+                        return nil
+                    end
+                    local target = find_ani(obj and obj.displayObject, 0)
+                    if target == nil then target = find_ani(content and content.displayObject, 0) end
+                    w("MC " .. tostring(item.mc) .. " ani=" .. tostring(target))
                     if target ~= nil then
-                        -- 先停播，等预览树把显示对象建好，再设帧、等一帧后抓；
-                        -- 顺序反了会在 0.2s 里继续推进（官方画面会比目标帧大几帧）。
-                        pcall(function() target.playing = false end)
-                        CS.FairyGUI.GTween.DelayedCall(0.2):OnComplete(function()
-                            local okmc, errmc = pcall(function()
-                                target.playing = false
-                                target.frame = item.frame or 0
-                            end)
-                            local f = nil
-                            pcall(function() f = target.frame end)
-                            w(string.format("MC %s frame=%s actual=%s ok=%s %s",
-                                tostring(item.mc), tostring(item.frame), tostring(f),
-                                tostring(okmc), tostring(errmc)))
-                            CS.FairyGUI.GTween.DelayedCall(0.05):OnComplete(shoot)
+                        local okmc, errmc = pcall(function()
+                            target.playing = false
+                            target.frame = item.frame or 0
                         end)
+                        local f = nil
+                        pcall(function() f = target.frame end)
+                        w(string.format("MC %s frame=%s actual=%s ok=%s %s",
+                            tostring(item.mc), tostring(item.frame), tostring(f),
+                            tostring(okmc), tostring(errmc)))
+                        CS.FairyGUI.GTween.DelayedCall(0.2):OnComplete(shoot)
                         return
                     end
                 end

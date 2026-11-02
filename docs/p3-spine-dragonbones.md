@@ -45,11 +45,39 @@ OpenFairyGUI 的示例工程，带真实的 Spine/DragonBones 资产：
 已回退全部未提交改动（`Stage.vue`、`api.ts`、`fgui-model` 的 require 字段、
 `package.json`/lock），`gate --full` 仍 PASS；不把错误渲染器留在仓库。
 
+## 2.1 JSON 复测（2026-11-02 晚）
+
+为排除二进制兼容问题，改用示例工程里的 **`alien-ess.json`**（Spine 4.2.22 JSON）
++ **`alien.atlas`/`alien.png`**（非 PMA），在 `C:/Temp/rea-spine` 里建
+`Loader/SpineJsonProbe.xml`（单 loader3D，368×384），官方 TestView 参考：
+
+```
+C:/Temp/rea-spine-json/ref/Loader__SpineJsonProbe.png   # 粉色/青色侧视，368x384
+```
+
+用 `spine-canvas@4.2.120` + `SkeletonJson` 渲染：
+
+- **art 正确了**：ours 也是粉色/青色侧视（之前的灰/橙色是 `alien-pro.skel` 二进制路径
+  的装配差异，不是 atlas 问题）；
+- 最佳对齐：`skel.x=176, skel.y=374, scale=1, scaleY=-1`（元素左上为原点）→
+  与官方差 **10,630 px / 7.5%**（368×384），差异集中在轮廓边缘；
+- 试过动画 `death/hit/jump/run`、scale 0.98–1.01、半像素位移，均没有更好；
+- 官方 `SpineLoader.cs` 的定位公式是
+  `localPosition = (anchor.x, -anchor.y)`、`localScale = 1/asset.scale`，
+  且 `animation` 为空时 `ClearTrack(0)` + `SetToSetupPose`；
+  `frame` 是 `TrackTime = Lerp(0, AnimationEnd-AnimationStart, frame/100)`，
+  **不是** `frame/fps`（这点之前的实现错了）。
+
+结论：Spine 的 **语义预览**（setup pose/动画）已经能画对，但 0.5% 像素门禁
+还没达到；剩余是 Unity spine-unity 与 Canvas spine-canvas 的**栅格化/版本差异**
+（7.5% 集中在边缘），以及 anchor 的 6px 级落点。要按门禁做，需要先固定
+Spine runtime 到与骨架完全一致的 4.2.22，并逐附件核对 `TrackTime`/skin。
+
 ## 3. 下一轮的正确做法
 
 1. **先对齐版本**：示例骨架是 Spine **4.2.22**；npm 的 `@esotericsoftware/spine-canvas`
-   有 `4.2.116..4.2.120`，先用 **4.2.22 导出的 JSON 版**骨架（`alien-ess.json`）验证
-   runtime 解析，排除二进制版本差。
+   有 `4.2.116..4.2.120`。JSON 版已验证 art 正确（§2.1）；下一步固定 runtime 到
+   4.2.22 对应版本，并把 `frame` 改成官方 `frame/100 × 动画时长`。
 2. **定位 skin/region**：在 Node/浏览器里 dump `SkeletonData.skins`、每个 slot 的
    attachment、`TextureAtlas.regions` 的 name/u/v，和官方渲染逐附件对照；重点查
    重名 region（alien 与 mix-and-match 共用 atlas）和 `path` 前缀。

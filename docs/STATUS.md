@@ -21,6 +21,7 @@
 | `node scripts/gate.mjs --full` | **PASS**：9 套 / 1146 行；287 复算逐张一致；Basic 52516 B、Builder 337744 B 发布字节一致 | 本机 |
 | 像素 | 287/287 @0.5% 与 @1.0%；247 逐像素一致；最差 GroupPathBar 13 px / 0.490% | `refs/sweep287` |
 | 分页 | 5/5 全部 0.000% | `refs/pages` |
+| P4.0 官方 MainView 壳 | 1200×800；与官方运行时 MainView **82px / 0.0085%**；命令总线 validate + toolbar.save 通过 | `node scripts/shell_smoke.mjs`；见 [p4-shell.md](p4-shell.md) |
 | 基线 | 762 个文件与 manifest 一致 | `C:/Temp/fgui-baseline2` |
 | MCP smoke | `node scripts/editor_ui_parity.mjs
 python scripts/editor_ui_publish_smoke.py

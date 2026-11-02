@@ -1,19 +1,19 @@
 {
-  "generatedAt": "2026-11-02T17:47:35.268Z",
+  "generatedAt": "2026-11-02T18:11:02.089Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\100.txt",
   "fingerprint": {
     "git": {
-      "rev": "c7cdf861b5d543e518dc26ca2f84ac382cc97073",
+      "rev": "ad11cbcc5578d3d10cf2b7262078841ad12895f8",
       "dirty": true,
-      "subject": "feat: 支持 DragonBones 4.0 setup pose"
+      "subject": "chore: 合并 qoder/dev 到 main"
     },
     "dist": {
-      "hash": "e5b955857a7241ce",
-      "files": 47,
-      "bytes": 1255698,
+      "hash": "8cc59ab8ee8d472f",
+      "files": 48,
+      "bytes": 1261541,
       "scope": "viewer-src+public+lock"
     },
     "backend": {

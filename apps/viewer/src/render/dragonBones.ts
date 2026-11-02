@@ -28,6 +28,31 @@ function local(t: any): Mat {
   return { a: Math.cos(skY) * sx, b: Math.sin(skY) * sx, c: -Math.sin(skX) * sy, d: Math.cos(skX) * sy, tx: x, ty: y }
 }
 
+type AnimTransform = { x?: number; y?: number; skX?: number; skY?: number; scX?: number; scY?: number }
+
+function boneFrameValue(anim: any, bone: any, target: number): AnimTransform | null {
+  const timeline = (anim?.bone ?? []).find((t: any) => t.name === bone.name)
+  if (!timeline?.frame?.length) return null
+  const frames = timeline.frame
+  let acc = 0
+  for (let i = 0; i < frames.length; i++) {
+    const f = frames[i]
+    const dur = Number(f.duration ?? 0)
+    const t = f.transform ?? {}
+    // DragonBones 4.0 的 bone 帧 transform 是对 setup 的增量；只取目标所在帧，
+    // 未写的字段保持 setup（不是沿用上一帧）。
+    if (target < acc + dur || (dur === 0 && target >= acc)) {
+      const value: AnimTransform = {}
+      for (const k of ['x', 'y', 'skX', 'skY', 'scX', 'scY'] as const) {
+        if (t[k] !== undefined) value[k] = Number(t[k])
+      }
+      return value
+    }
+    acc += dur
+  }
+  return null
+}
+
 export function drawDragonBones(
   ctx: CanvasRenderingContext2D,
   ske: any,
@@ -35,11 +60,14 @@ export function drawDragonBones(
   image: HTMLImageElement,
   x: number,
   y: number,
+  animationName = '',
+  frame = 0,
 ): void {
   const arm = ske?.armature?.[0]
   if (!arm) return
   const bones = new Map<string, Mat>()
   const boneList = arm.bone ?? []
+  const anim = animationName ? (arm.animation ?? []).find((a: any) => a.name === animationName) : null
   // JSON 顺序通常父先子后；最多迭代到稳定，避免手工排序。
   for (let pass = 0; pass < boneList.length + 1; pass++) {
     let changed = false
@@ -47,7 +75,16 @@ export function drawDragonBones(
       if (bones.has(b.name)) continue
       const parent = b.parent ? bones.get(b.parent) : id()
       if (parent) {
-        bones.set(b.name, mul(parent, local(b.transform)))
+        const t = { ...(b.transform ?? {}) }
+        if (anim) {
+          const f = boneFrameValue(anim, b, frame)
+          if (f) {
+            for (const k of ['x', 'y', 'skX', 'skY', 'scX', 'scY'] as const) {
+              if (f[k] !== undefined) t[k] = Number(t[k] ?? (k === 'scX' || k === 'scY' ? 1 : 0)) + Number(f[k])
+            }
+          }
+        }
+        bones.set(b.name, mul(parent, local(t)))
         changed = true
       }
     }

@@ -27,12 +27,20 @@ if (!/<dragonbones[^>]*name="dragon_ske\.json"/.test(xml)) {
   console.error('package.xml 里没有 dragon_ske.json 资源（需要 Loader 包的 biss6/biss7/biss8）')
   process.exit(2)
 }
-writeFileSync(
-  resolve(pkg, 'DragonProbe.xml'),
-  `<?xml version="1.0" encoding="utf-8"?>
+const probe = `<?xml version="1.0" encoding="utf-8"?>
 <component size="800,600">
   <displayList>
     <loader3D id="n1" name="dragon" xy="0,0" size="800,600" url="ui://hzobybbtbiss6" autoSize="false"/>
+  </displayList>
+</component>
+`
+writeFileSync(resolve(pkg, 'DragonProbe.xml'), probe)
+writeFileSync(
+  resolve(pkg, 'DragonProbeAnim.xml'),
+  `<?xml version="1.0" encoding="utf-8"?>
+<component size="800,600">
+  <displayList>
+    <loader3D id="n1" name="dragon" xy="0,0" size="800,600" url="ui://hzobybbtbiss6" autoSize="false" animation="stand" playing="false" frame="15"/>
   </displayList>
 </component>
 `,

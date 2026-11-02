@@ -1,19 +1,19 @@
 {
-  "generatedAt": "2026-11-02T17:32:38.140Z",
+  "generatedAt": "2026-11-02T17:46:00.490Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\287.txt",
   "fingerprint": {
     "git": {
-      "rev": "56c1519b0d4bc734c9fdeab5ec8cb2b7cb0e6978",
+      "rev": "c7cdf861b5d543e518dc26ca2f84ac382cc97073",
       "dirty": true,
-      "subject": "fix: 恢复 Spine 4.2.22 查看器运行时"
+      "subject": "feat: 支持 DragonBones 4.0 setup pose"
     },
     "dist": {
-      "hash": "6502b86548a22b67",
+      "hash": "e5b955857a7241ce",
       "files": 47,
-      "bytes": 1254201,
+      "bytes": 1255698,
       "scope": "viewer-src+public+lock"
     },
     "backend": {

@@ -196,12 +196,14 @@ LayaAir + Laya.SpineSkeleton，和 Unity 不是同一渲染器，不能作为 Un
 - `loader3D` 的 `dragonbones` 分支不再画占位框，直接绘制 setup pose；
 - fixture：`scripts/dragon_fixture.mjs` 注入 `Loader/DragonProbe.xml`（800×600，
   `ui://hzobybbtbiss6`，`autoSize=false`）；
-- 官方组件固定裁剪（`--search 0`）对照：**913 px / 0.190%**，maxΔ=20；
-  差异只在 author 图片边缘，龙本体逐像素一致；
+- 官方组件固定裁剪（`--search 0`）对照：setup pose **913 px / 0.190%**，maxΔ=20；
+  `DragonProbeAnim`（`stand`，`playing=false`，`frame=15`）**922 px / 0.192%**；
+  差异只在 author / 龙边缘，龙本体逐像素一致；
+- `drawDragonBones` 把 bone 帧 `transform` 视为对 setup 的**增量**，按目标帧定格；
 - `refs/runtime-dragon` + `scripts/sets/runtime-dragon.txt` 留证。
 
-边界：目前只支持 JSON image display 的 setup pose；DragonBones 动画、mesh/deform、
-IK/约束未接；复杂 DragonBones 仍需 runtime 才能追逐帧。
+边界：目前只支持 JSON image display 的 setup pose 和**单帧定格**；实时时间轴播放、
+mesh/deform、slot 动画、IK/约束未接；复杂 DragonBones 仍需完整 runtime 才能追逐帧。
 
 ## 5. 复现（本机外部素材，不入库）
 

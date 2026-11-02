@@ -3828,7 +3828,7 @@ async function drawElement(
           return
         }
         if (!data) break
-        drawDragonBones(ctx, data.ske, data.tex, data.image, x, y)
+        drawDragonBones(ctx, data.ske, data.tex, data.image, x, y, String(a.animation ?? ''), Number(a.frame ?? 0))
         if (pixiMatrix) unsupportedPixi('loader3D/dragonbones')
         break
       }

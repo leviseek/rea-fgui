@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-03T01:25:00.000Z",
+  "generatedAt": "2026-11-03T01:45:00.000Z",
   "project": "C:\\Temp\\rea-dragon",
   "keysFile": "C:\\Temp\\dragon-key.txt",
   "selectMode": "fixed",
@@ -29,10 +29,10 @@
       "bytes": 7875584
     }
   },
-  "total": 1,
-  "captured": 1,
-  "pass05": 1,
-  "pass1": 1,
+  "total": 2,
+  "captured": 2,
+  "pass05": 2,
+  "pass1": 2,
   "passRate05": 1.0,
   "passRate1": 1.0,
   "rows": [
@@ -73,6 +73,50 @@
       "maxDelta": 20,
       "bbox": [
         166,
+        4,
+        534,
+        136
+      ],
+      "pass05": true,
+      "pass1": true
+    },
+    {
+      "key": "Loader/DragonProbeAnim.xml",
+      "baseKey": "Loader/DragonProbeAnim.xml",
+      "trans": null,
+      "at": null,
+      "pre": null,
+      "preT": null,
+      "mc": null,
+      "frame": null,
+      "slug": "Loader__DragonProbeAnim",
+      "package": "Loader",
+      "component": "DragonProbeAnim.xml",
+      "size": [
+        800,
+        600
+      ],
+      "bg": "#999999",
+      "capture": {},
+      "bgSource": "testViewBackdrop",
+      "ref": "ref/Loader__DragonProbeAnim.png",
+      "ours": "ours/Loader__DragonProbeAnim.png",
+      "width": 800,
+      "height": 600,
+      "offset": [
+        0,
+        0
+      ],
+      "searchRadius": 0,
+      "expectedTopLeft": [
+        1018,
+        426
+      ],
+      "diffPixels": 922,
+      "ratio": 0.0019208333333333334,
+      "maxDelta": 35,
+      "bbox": [
+        95,
         4,
         534,
         136

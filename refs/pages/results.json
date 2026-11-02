@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-02T13:51:26.429Z",
+  "generatedAt": "2026-11-02T13:57:01.528Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
@@ -94,14 +94,14 @@
   ],
   "fingerprint": {
     "git": {
-      "rev": "eec8fdd9f879756668f374bccf658249ee499b20",
+      "rev": "2a4fc0a3cf6819c8d51c792ffb93fb0b641ae1b1",
       "dirty": true,
-      "subject": "docs: 补 Spine JSON 复测与官方 loader3D 语义"
+      "subject": "docs: 记录 Spine 严格 0.5% 判定（mini 过/复杂 7.5%）"
     },
     "dist": {
-      "hash": "faf9d96cc57b8f28",
+      "hash": "1616033bfb9c6f39",
       "files": 45,
-      "bytes": 1238469,
+      "bytes": 1238513,
       "scope": "viewer-src+public+lock"
     },
     "backend": {

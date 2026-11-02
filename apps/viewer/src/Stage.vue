@@ -247,6 +247,17 @@ function drawSpine(
   // 官方 Unity GPU 的软件近似：逐像素三角形 + 双线性采样（见 render/spineRaster.ts）。
   const qp = new URLSearchParams(location.search)
   // 默认 PMA（官方 Spine 材质路径）；spinePma=0 / spineSS=2|4 仅用于 A/B 诊断。
+  if (qp.get('spineOfficial') !== '0') {
+    // 官方 Spine/Skeleton 材质：no _STRAIGHT_ALPHA_INPUT + One/OneMinusSrcAlpha。
+    // 非 PMA atlas 输入 straight，shader 不预乘；PMA atlas 才预乘。直接在当前背景上 One 混合。
+    let backdrop: ImageData | null = null
+    try { backdrop = ctx.getImageData(x, y, dw, dh) } catch { backdrop = null }
+    if (backdrop) {
+      const r = drawSpineSoftware(octx, skel, dw, dh, true, 1, false, backdrop, true)
+      ctx.putImageData(r.image, x, y)
+      return
+    }
+  }
   drawSpineSoftware(octx, skel, dw, dh, qp.get('spinePma') !== '0', Number(qp.get('spineSS') ?? 1))
   ctx.drawImage(off, x, y, dw, dh)
 }

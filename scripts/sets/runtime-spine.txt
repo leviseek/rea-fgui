@@ -1,3 +1,4 @@
-# Spine 4.2.22 单 region fixture：验证 JSON + atlas + texture + loader3D anchor 的管线。
-# 复杂 alien 骨架有运行时/网格残差（7.5%），不放进 0.5% 集；见 docs/p3-spine-dragonbones.md。
+# Spine 官方像素对照：单 region mini + 复杂 alien（官方组件固定裁剪 --search 0）。
+# 复杂 alien 已对齐官方 straight+One 混合，304px / 0.215%，过 0.5%。
 Loader/MiniSpine.xml
+Loader/SpineJsonProbe.xml

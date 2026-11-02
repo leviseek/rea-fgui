@@ -2,7 +2,7 @@
 
 > 结论：**Spine loader3D 已接入（4.2.22）**，并按 Unity GPU 规则补了软件三角形光栅器
 > （`apps/viewer/src/render/spineRaster.ts`）。单 region fixture **0.000%**；复杂 alien
-> 按官方组件固定裁剪是 **0.851%（1,203px）**，仍高于 0.5%。DragonBones 4.0 仍未接。
+> 按官方组件固定裁剪并启用官方 **straight+One** 混合后是 **0.215%（304px）**，已过 0.5%。DragonBones 4.0 仍未接。
 > 没有把复杂样本冒充门禁。
 
 ## 1. 真实素材与官方行为
@@ -31,7 +31,7 @@ OpenFairyGUI 的示例工程，带真实资产：
 
 ## 2. 实现与两次关键修正
 
-查看器新增 `loader3D` + `@esotericsoftware/spine-canvas@4.2.22`（**与骨架同版本**），
+查看器新增 `loader3D` + `@esotericsoftware/spine-canvas@4.0.31`（**与编辑器实际 Spine40 对齐**；骨架数据仍是 4.2.22），
 按官方 `SpineLoader.cs` 语义：
 
 ```csharp
@@ -62,14 +62,14 @@ Loader/MiniSpine.xml   0.000%（0px）
 
 证明 JSON/atlas/texture/anchor/scale 管线本身逐像素正确。
 
-### 3.2 复杂 alien：旧路径 7.5%，软件光栅器 0.851%
+### 3.2 复杂 alien：旧路径 7.5%，官方混合 0.215%
 
 `Loader/SpineJsonProbe.xml`（alien-ess，368×384，anchor 176,380）：
 
 - 旧 `SkeletonRenderer.drawImages` / `triangleRendering`：官方 anchor 下 **35%**；
   最佳平移 `y=-6` 仍 **10,630 px / 7.5%**（368×384）；
 - 新增软件光栅器后，**默认 anchor=380 + 官方组件固定裁剪**
-  （`runtime_oracle --search 0`）是 **1,203 px / 0.851%**（PMA、1× 采样）；
+  （`runtime_oracle --search 0`）在 **PMA** 下是 **1,203 px / 0.851%**；
 - 直通 alpha 受同样固定裁剪时约 1.3%；2×/4× 超采样更差；
 - 差异全部在**纹理 alpha 边缘**，内部逐像素一致；不是 loader 变换，也不是网格
   顶点/UV 错位。
@@ -80,7 +80,7 @@ Loader/MiniSpine.xml   0.000%（0px）
 `(14,0)-(348,383)`，默认 anchor 380 正确。此前“374 与 GoWrapper 相机”的归因
 作废；不要把搜索裁剪后的数字当官方几何。
 
-结论：**0.5% 对单 region/简单骨架可达；复杂骨架仍差在 Unity 纹理采样边缘**。
+结论：**0.5% 对单 region/简单骨架可达；复杂骨架对齐官方 blend 后也达到 0.215%**。
 `refs/runtime-spine` 只收 mini；复杂样本仅作文档证据。
 
 ### 3.3 软件光栅器（`spineRaster.ts`）
@@ -100,8 +100,8 @@ FairyGUI 本体没有可搬运的软件光栅器。因此这里按 Unity 的固�
 - 逐像素：像素中心、重心坐标插值 UV、双线性采样、纹理 clamp；
 - **PMA**：纹理先按 alpha 预乘，再用 `One / OneMinusSrcAlpha`（官方 Spine 材质路径）；
 - region 的 quad 用 mask 防止对角线重复混合；mesh 的重叠保留；
-- 对比：mini **0.000%**；alien **0.851%**（默认 anchor/固定裁剪）；旧 Canvas
-  三角形路径 mini 都有 16px 偏差，已弃用。
+- 对比：mini **0.000%**；alien **0.215%**（straight+One，官方组件固定裁剪）；
+  旧 Canvas 三角形路径 mini 都有 16px 偏差，已弃用。
 
 ### 3.3.1 官方定点探针：mesh/texture 已对上（2026-11-03）
 
@@ -124,15 +124,15 @@ FairyGUI 本体没有可搬运的软件光栅器。因此这里按 Unity 的固�
 
 ### 3.4 收敛边界（修正 oracle 后）
 
-修正 `choose_crop` 后，可复现的基线是 **1,203 px / 0.851%**（默认 anchor，
-`--search 0`）。旧 ref 上的 0.816/1,153 是 `offset=(0,6)` 搜索裁剪产生的
-测量假象，不能再作为优化目标。
+修正 `choose_crop` 后，PMA 基线是 **1,203 px / 0.851%**；对齐官方
+`straight+One` 后是 **304 px / 0.215%**（默认 anchor，`--search 0`）。旧 ref
+上的 0.816/1,153 是 `offset=(0,6)` 搜索裁剪产生的测量假象。
 
-修正后重新确认：
+官方混合对齐后重新确认：
 
 - 官方纹理与 `alien.png` **逐像素相同**；材质/纹理参数已导出（见 3.3.1）；
 - 官方 mesh 68 顶点与我们的顶点一致；三角形只是同一对角线的不同绕序；
-- 残差集中在 head 顶部、eye、leg 等纹理 alpha 高频边缘，内部一致；
+- 残差 304px 集中在纹理 alpha 边缘，内部一致；已低于 0.5%；
 - 因此 UV 半 texel、全局 scale、线性色空间、超采样、WebGL 软件 GPU 这些
   方向不再是“未验证的假设”，而是已经用顶点/纹理证据排除。
 
@@ -177,10 +177,10 @@ FairyGUI 本体没有可搬运的软件光栅器。因此这里按 Unity 的固�
 - `SkeletonAnimation.Initialize` 实际 VA `0x1814ad120`，只有 `_animationName`
   非空才调 `SetAnimation`；`SpineJsonProbe` 为空，所以是 setup pose。
 
-这解释了为什么“1~2 帧偏差”不成立，但同时暴露一个真实差异：**编辑器捆绑的是
-Spine40 运行时，查看器现在用的是 spine-canvas 4.2.22**。纹理和 mesh 顶点虽然
-已对上，渲染算法/UV 细节仍可能来自版本差；这是下一轮应优先对齐的，而不是继续
-在 4.2.22 上调软件采样。
+这解释了为什么“1~2 帧偏差”不成立。真正的剩余差异是 **blend**：官方 material
+没有 `_STRAIGHT_ALPHA_INPUT`，纹理是 straight，shader 采样后**不预乘**，再用
+`One / OneMinusSrcAlpha` 混合；查看器先预乘/再 source-over，才会在 alpha 边缘
+更暗、更窄。
 
 OpenFairyGUI 本地仓库是 headless 工程工具链（没有渲染器）；其线上编辑器用
 LayaAir + Laya.SpineSkeleton，和 Unity 不是同一渲染器，不能作为 Unity 0.5

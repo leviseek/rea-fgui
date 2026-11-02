@@ -17,6 +17,7 @@ import {
   type Slot,
 } from '@esotericsoftware/spine-canvas'
 
+
 const imageDataCache = new WeakMap<HTMLImageElement | ImageBitmap, ImageData>()
 const pmaDataCache = new WeakMap<HTMLImageElement | ImageBitmap, ImageData>()
 
@@ -65,6 +66,10 @@ function colorOf(slot: Slot, attachment: RegionAttachment | MeshAttachment): RGB
 }
 
 function sampleBilinear(px: ImageData, u: number, v: number): RGBA {
+  return sampleBilinearRaw(px, u, v)
+}
+
+function sampleBilinearRaw(px: ImageData, u: number, v: number): RGBA {
   const x = u * px.width - 0.5
   const y = v * px.height - 0.5
   const x0 = Math.floor(x)
@@ -74,9 +79,10 @@ function sampleBilinear(px: ImageData, u: number, v: number): RGBA {
   const d = px.data
   const W = px.width
   const H = px.height
+  const wrap = (v: number, n: number): number => ((v % n) + n) % n
   const at = (xx: number, yy: number, c: number): number => {
-    const xa = Math.min(W - 1, Math.max(0, xx))
-    const ya = Math.min(H - 1, Math.max(0, yy))
+    const xa = wrap(xx, W)
+    const ya = wrap(yy, H)
     return d[(ya * W + xa) * 4 + c]
   }
   const out: RGBA = [0, 0, 0, 0]
@@ -188,7 +194,10 @@ export function drawSpineSoftware(
   height: number,
   pma = true,
   supersample = 1,
-): { attachments: number; triangles: number } {
+  texturePremult = pma,
+  backdrop: ImageData | null = null,
+  autoPagePma = false,
+): { attachments: number; triangles: number; image: ImageData } {
   const ss = Math.max(1, Math.min(4, Math.floor(supersample)))
   const W = Math.max(1, Math.round(width * ss))
   const H = Math.max(1, Math.round(height * ss))
@@ -196,9 +205,10 @@ export function drawSpineSoftware(
   canvas.width = W
   canvas.height = H
   const off = canvas.getContext('2d')
-  if (!off) return { attachments: 0, triangles: 0 }
+  if (!off) return { attachments: 0, triangles: 0, image: new ImageData(W, H) }
   const out = off.createImageData(W, H)
   const buf = out.data
+  if (backdrop && backdrop.width === W && backdrop.height === H) buf.set(backdrop.data)
   let attachments = 0
   let triangles = 0
 
@@ -206,10 +216,13 @@ export function drawSpineSoftware(
     if (!slot.bone.active) continue
     const attachment = slot.getAttachment()
     if (!(attachment instanceof RegionAttachment) && !(attachment instanceof MeshAttachment)) continue
-    const region = attachment.region
+    const region = attachment.region as any
     if (!region) continue
-    const image = region.texture.getImage() as HTMLImageElement | ImageBitmap
-    const tex = pma ? premultipliedOf(image) : pixelsOf(image)
+    // Spine 4.0: TextureAtlasRegion -> page.texture；4.2 直接 region.texture。
+    const texture = region.page?.texture ?? region.texture
+    const image = texture.getImage() as HTMLImageElement | ImageBitmap
+    const pagePma = Boolean((region as any).page?.pma)
+    const tex = texturePremult || (autoPagePma && pagePma) ? premultipliedOf(image) : pixelsOf(image)
     if (!tex) continue
     const color = colorOf(slot, attachment)
     if (color[3] <= 0) continue
@@ -221,7 +234,8 @@ export function drawSpineSoftware(
     let tris: number[] = []
     if (attachment instanceof RegionAttachment) {
       const verts = new Array(8).fill(0)
-      attachment.computeWorldVertices(slot, verts, 0, 2)
+      // Spine 4.0 的 RegionAttachment 取 Bone；4.2 取 Slot。
+      attachment.computeWorldVertices(slot.bone, verts, 0, 2)
       for (let i = 0; i < 4; i++) {
         xs.push(verts[i * 2] * ss)
         ys.push(verts[i * 2 + 1] * ss)
@@ -270,5 +284,5 @@ export function drawSpineSoftware(
 
   off.putImageData(out, 0, 0)
   ctx.drawImage(canvas, 0, 0, width, height)
-  return { attachments, triangles }
+  return { attachments, triangles, image: out }
 }

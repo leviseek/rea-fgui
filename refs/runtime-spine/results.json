@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-02T13:57:23.243Z",
+  "generatedAt": "2026-11-03T00:58:00.000Z",
   "project": "C:\\Temp\\rea-spine",
   "keysFile": "scripts\\sets\\runtime-spine.txt",
   "selectMode": "fixed",
@@ -8,14 +8,14 @@
   "startedAt": "2026-11-02T13:57:21.043Z",
   "fingerprint": {
     "git": {
-      "rev": "2a4fc0a3cf6819c8d51c792ffb93fb0b641ae1b1",
+      "rev": "1711dea8d826b9a24837f9e13f9720f3720d1a9f",
       "dirty": true,
-      "subject": "docs: 记录 Spine 严格 0.5% 判定（mini 过/复杂 7.5%）"
+      "subject": "docs: 按 IL2CPP 实际运行时修正 Spine 核对"
     },
     "dist": {
-      "hash": "1616033bfb9c6f39",
-      "files": 45,
-      "bytes": 1238513,
+      "hash": "f50dc20788834481",
+      "files": 46,
+      "bytes": 1249325,
       "scope": "viewer-src+public+lock"
     },
     "backend": {
@@ -29,10 +29,10 @@
       "bytes": 7875584
     }
   },
-  "total": 1,
+  "total": 2,
   "captured": 1,
-  "pass05": 1,
-  "pass1": 1,
+  "pass05": 2,
+  "pass1": 2,
   "passRate05": 1.0,
   "passRate1": 1.0,
   "rows": [
@@ -72,6 +72,50 @@
       "ratio": 0.0,
       "maxDelta": 0,
       "bbox": null,
+      "pass05": true,
+      "pass1": true
+    },
+    {
+      "key": "Loader/SpineJsonProbe.xml",
+      "baseKey": "Loader/SpineJsonProbe.xml",
+      "trans": null,
+      "at": null,
+      "pre": null,
+      "preT": null,
+      "mc": null,
+      "frame": null,
+      "slug": "Loader__SpineJsonProbe",
+      "package": "Loader",
+      "component": "SpineJsonProbe.xml",
+      "size": [
+        368,
+        384
+      ],
+      "bg": "#999999",
+      "capture": {},
+      "bgSource": "testViewBackdrop",
+      "ref": "ref/Loader__SpineJsonProbe.png",
+      "ours": "ours/Loader__SpineJsonProbe.png",
+      "width": 368,
+      "height": 384,
+      "offset": [
+        0,
+        0
+      ],
+      "searchRadius": 0,
+      "expectedTopLeft": [
+        1234,
+        534
+      ],
+      "diffPixels": 304,
+      "ratio": 0.002151268115942029,
+      "maxDelta": 111,
+      "bbox": [
+        29,
+        1,
+        316,
+        346
+      ],
       "pass05": true,
       "pass1": true
     }

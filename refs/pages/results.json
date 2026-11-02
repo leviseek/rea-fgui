@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-02T14:55:05.938Z",
+  "generatedAt": "2026-11-02T17:13:59.814Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
@@ -94,14 +94,14 @@
   ],
   "fingerprint": {
     "git": {
-      "rev": "dd7438bf0e3842a9c075e29adec196db67bc1268",
+      "rev": "1711dea8d826b9a24837f9e13f9720f3720d1a9f",
       "dirty": true,
-      "subject": "docs: 更新 Spine 预览收口状态"
+      "subject": "docs: 按 IL2CPP 实际运行时修正 Spine 核对"
     },
     "dist": {
-      "hash": "3b7851a9f6d6083e",
+      "hash": "f50dc20788834481",
       "files": 46,
-      "bytes": 1248110,
+      "bytes": 1249325,
       "scope": "viewer-src+public+lock"
     },
     "backend": {

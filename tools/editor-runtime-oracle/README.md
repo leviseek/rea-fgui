@@ -47,8 +47,10 @@ C:/Temp/fgui-runtime-target.txt   ->   Basic/Button.xml
 0 差异；MainView 的 `newVersionShow` 0.2/0.5s 见 §3.4。
 
 `@mc=<name>@frame=N` 是 movieclip 帧定格：需要 fixture
-`node scripts/movieclip_fixture.mjs` 往 oracle 副本注入 `Builder/McProbe.xml`；
-插件先 `playing=false`、等 0.2s 建好显示对象、设帧、再等 0.05s 抓图。
+`node scripts/movieclip_fixture.mjs` 往 oracle 副本注入 `Builder/McProbe.xml`。
+TestView 真正渲染的是 display tree 里的 **`FairyEditor.AniSprite`**；设计对象 `FMovieClip`
+的 `frame` 改了不会同步过去（早先 refs 全同、oracle 空过）。插件在 AniSprite 上
+`playing=false; frame=N`，等 0.2s 重绘后抓图；`scripts/movieclip_playback_smoke.mjs` 验时序。
 
 `@pre=<name>@preT=<秒>` 会先播一条前置过渡再播主过渡（查看器按同样顺序叠 attrs）。
 注意：`PlayTransition` 每次从**设计态**起播，`newVersionHide` 的目标设计态

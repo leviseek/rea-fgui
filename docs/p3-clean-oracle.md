@@ -219,25 +219,27 @@ MainView 的 `newVersionShow` 是 `Visible true` + `XY y:-34→21`（12 帧 @24f
 边界：这是**定格**对照，不是逐帧等价；中间帧靠 `PlayTransition` 实时采样（时序已用慢放压到
 <1 帧），Shake 仍是线性衰减近似、Animation 只写属性、子过渡 autoPlay 未做。
 
-### 3.5 movieclip 帧：6/6 @0.000%（2026-11-01）
+### 3.5 movieclip 帧/时序：6/6 @0.000%（2026-11-01）
 
 `Builder/loading.jta`（6 帧 / 41ms / 21×19）在源工程里没有被任何组件引用，没法直接抓
 官方帧。fixture：`scripts/movieclip_fixture.mjs` 往 **oracle 副本**注入
 `Builder/McProbe.xml`（21×19 的 `<movieclip src="jkkbiubt">`），只改 `C:/Temp/rea-oracle2`。
 
-官方：TestView 的预览对象是 `FairyEditor.FMovieClip`，`frame/playing` 都有 setter。
-插件顺序很重要——先 `playing=false`，等 **0.2s** 让预览树把显示对象建好，再设
-`frame=N`，再等 **0.05s** 抓图。反过来（先设帧再等）会在 0.2s 里继续推进，
-官方画面比目标帧大几帧（实测 frame 3 抓到的是后面的帧）。
+**官方渲染对象不是设计 FMovieClip**：TestView 的 display tree 里真正画 movieclip 的是
+`FairyEditor.AniSprite`；改设计 `FMovieClip` 的 `frame` 不会同步过去。早先的 6 张 refs
+全同、oracle 空过（2026-11-01 发现）。插件现在在 AniSprite 上 `playing=false; frame=N`，
+等 0.2s 重绘后抓图；顺序是**先停播再设帧**，反过来（先等再设）不会重绘，6 帧全抓成第 0 帧。
 
-查看器：`?runtime=1&mc=<name|id>:<frame>` 在画布上定格到该帧（默认第 0 帧），
-`<movieclip>` 元素按帧 PNG 的自然尺寸画（没写 `size` 时）。
+查看器：
+- `?runtime=1&mc=<name|id>:<frame>` 定格到帧；
+- `?mcTime=<ms>` 按 `.jta` delay 定格到播放时刻（0/50/100/250 → f0/f1/f2/f0）；
+- 运行时默认按 delay 以 30fps 循环重绘；设计视图画第 0 帧。
 
-结果 `refs/runtime-mc`：frame **0..5 全部 6/6 @0.000%（0px）**。
+结果 `refs/runtime-mc`：frame **0..5 全部 6/6 @0.000%（0px）**；`mcTime` 四点与官方帧
+**0px**（`scripts/movieclip_playback_smoke.mjs`，含显式 `mc` 优先与实时播放推进）。
 
-边界：画布只画**静止帧**，按 delay 自动播放还没做（侧栏“动效资源”弹窗播放器已有）；
-`spine/dragonbones` 仍未覆盖。重建 oracle 副本后要先跑一次 fixture 脚本。
-
+边界：画布播放 30fps 节流（.jta 41ms，视觉可能跳帧）；`spine/dragonbones` 仍未覆盖；
+重建 oracle 副本后要先跑一次 fixture 脚本。
 
 ## 4. 边界
 

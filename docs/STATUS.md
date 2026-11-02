@@ -37,7 +37,9 @@ python scripts/mcp_smoke.py` PASS | 14 工具 |
 | Pixi 实验后端 | 图片/loader/字模文字/9grid/polygon/list 可渲染（列表内容裁剪走 Pixi mask，空列表与滚动条 chrome 同步录制）；WindowFrame、TextButton vs Canvas2D **0 差异**；StartScene/MainView 设计/运行时 0.004%、默认棋盘背景 0 差异；**287/287 样本全部走 Pixi 且逐像素一致（0 差异）**，30/61/93 子集亦全 0；SVG/缩放位图/SVG 九宫格/硬边与圆角 rect/椭圆/多边形/loader 图标/文字框裁剪均与 Canvas2D 一致 | `node scripts/pixi_smoke.mjs`；`node scripts/pixi_coverage.mjs --keys scripts/sets/287.txt`（均需起 viewer） |
 | 运行时 oracle（Pixi） | 6/6 @1.0% 与 @0.5%；Button/ComboBox/WindowFrame/ProgressBar 0%，MainView 0.009%、StartScene 0.004% | `python scripts/runtime_oracle.py --skip-editor --renderer pixi` |
 | 过渡定格 oracle | RefreshButton t0（Rotation）t=0/0.25/0.5/0.75s **4/4 @0.000%**；MainView newVersionShow 0.2/0.5 **0.009%/0.158%**；hideProbe（hide fixture）0.25/0.5 **0.009%/0.009%**；共 **8/8** | `node scripts/transition_fixture.mjs` + `python scripts/runtime_oracle.py --keys scripts/sets/runtime-trans.txt`（`refs/runtime-trans`） |
-| movieclip 帧 oracle | McProbe 的 6 帧（loading.jta，21×19）**6/6 @0.000%（0px）** | `node scripts/movieclip_fixture.mjs` + `python scripts/runtime_oracle.py --keys scripts/sets/runtime-mc.txt`（`refs/runtime-mc`） |
+| movieclip 帧 oracle | McProbe 的 6 帧（loading.jta，21×19）**6/6 @0.000%（0px）**；官方渲染对象是 `FairyEditor.AniSprite`（不是设计 FMovieClip） | `node scripts/movieclip_fixture.mjs` + `python scripts/runtime_oracle.py --keys scripts/sets/runtime-mc.txt
+node scripts/movieclip_playback_smoke.mjs`（`refs/runtime-mc`） |
+| movieclip 时序 | `mcTime` 0/50/100/250 → f0/f1/f2/f0（循环），与官方帧 **0px**；显式 `mc` 优先；实时播放帧号推进 | `node scripts/movieclip_playback_smoke.mjs` |
 | list 运行时预览 | `listItems=list:5` 渲染 5 项；`__reaSetListItems` 注入 3 项；未给参数/设计态为 0；Pixi/Canvas 0 差异 | `node scripts/list_runtime_smoke.mjs` |
 | 五界面验收 | 5/5 PASS：9grid resize/文案/撤销、拖动+新增实例、resize+标题、进子组件改文案、克隆/删除；validation 0/190，10.2 s；官方编辑器重开 code=0、5/5，改后像素 5/5 ≤0.5%（3 个 0，MainView 0.057%、StartScene 0.059%） | `node scripts/p2_5ui_accept.mjs --project C:/Temp/rea-p2-5ui2 --base http://127.0.0.1:7880`；`pick_components --project C:/Temp/rea-p2-5ui2 --capture-official/--capture-ours --diff`（证据在 `C:/Temp/rea-accept5-verify`） |
 | 查看器交互 | p2 multi/resize/snap/struct/add/enter 冒烟全 PASS；enter 冒烟的 busy 竞态与 Esc「先清选中再返回」已按现行语义修正 | `scripts/p2_*_smoke.mjs` |
@@ -84,12 +86,14 @@ warn 并跳过基线/发布字节；已提交的 287 ours 图仍会逐张复算�
   子过渡 Sound 只播一次；`scripts/transition_actions_smoke.mjs` 验收剩余动作（Text/Icon 可见、
   Pivot+Rotation 与 Shake 改变 AABB 后归位、八类动作被识别）。嵌套覆盖属性动画与 Sound，
   支持递归（深度上限 8）；子过渡 autoPlay 选项未做。Shake 用线性衰减近似官方随机抖动，
-  Animation 只写属性（查看器尚无 movieclip 画布）；这是设计态预览，不是官方运行时逐帧复刻。
+  Animation 写 `frame`/`playing`，画布上的 movieclip 会按 `frame` 定格；这是设计态预览，不是官方运行时逐帧复刻。
   纯数学部分在 `apps/viewer/src/render/transition.ts`，由 `scripts/transition_check.mjs` 离线验收
   （已进 `gate --full` 与 CI）。`?flat=1` 抓图不触发 autoPlay，287 门禁不受影响；
   ease 参数为近似值。
 - **movieclip 预览**：`/api/movieclip` 解 `.jta` 帧与间隔；侧栏“动效资源”
-  点击弹窗播放（`loading.jta` 实测 6 帧 / 41ms / 21×19）。带播放/暂停、上一帧/下一帧、
+  点击弹窗播放（`loading.jta` 实测 6 帧 / 41ms / 21×19）。画布：运行时按 delay 以 30fps
+  循环重绘，`?mcTime=<ms>` 定格到播放时刻、`?mc=<name|id>:<frame>` 定格到帧；纯设计视图画第 0 帧。
+  带播放/暂停、上一帧/下一帧、
   帧滑杆、循环开关、0.5×/1×/2× 倍速、按帧间隔计时与总时长；空格播放/暂停，←→ 切帧，
   Esc 关闭。弹窗关闭/切换资源会清计时器。
 - **编辑器 UI 闭环**：官方编辑器的界面就是 `D:/ai-work/fgui-agent/FairyGUI-Editor/ui`
@@ -172,9 +176,12 @@ warn 并跳过基线/发布字节；已提交的 287 ours 图仍会逐张复算�
    y=21 曾被打回 y=-34）。
    仍非逐帧等价：中间帧靠实时采样（定格已对齐），Shake 用线性衰减近似随机抖动、
    Animation 只写属性、子过渡 autoPlay 未做。
-   **movieclip 画布帧**：`Stage` 已能画 `<movieclip>`（`?runtime=1&mc=<name>:<frame>` 定格，
-   默认第 0 帧）；官方 `FMovieClip` 的 frame/playing 可写，`McProbe` fixture 的 6 帧
-   **6/6 @0.000%**（`refs/runtime-mc`）。画布内按 delay 自动播放还没做，侧栏弹窗播放器已有。
+   **movieclip 画布帧/时序**：`Stage` 已能画 `<movieclip>` 并按 `.jta` delay 在运行时循环播放
+   （30fps 重绘）；`?mcTime=<ms>` 定格播放时刻、`?mc=<name>:<frame>` 定格帧。官方渲染对象是
+   display tree 里的 `FairyEditor.AniSprite`（改设计 `FMovieClip` 的 frame 不生效；早先 6 张
+   refs 全同、oracle 空过，2026-11-01 已修正）；`McProbe` 的 6 帧 **6/6 @0.000%**，
+   `mcTime` 0/50/100/250 → f0/f1/f2/f0 与官方帧 **0px**（`refs/runtime-mc`，
+   `scripts/movieclip_playback_smoke.mjs`）。侧栏弹窗播放器保留。
    PixiJS 后端已有实验切片（见 §2，287/287 覆盖、全部 0 差异），距替换渲染层仍缺：
    list 的真实数据源接入（预览注入已做）、运行时组件覆盖（当前 6 个）、设计态之外的交互语义。
    设计视图 287 像素不等于运行时动画覆盖，预览也不等于官方运行时逐帧复刻。
@@ -206,6 +213,7 @@ node scripts/transition_fixture.mjs
 python scripts/runtime_oracle.py --keys scripts/sets/runtime-trans.txt
 node scripts/movieclip_fixture.mjs
 python scripts/runtime_oracle.py --keys scripts/sets/runtime-mc.txt
+node scripts/movieclip_playback_smoke.mjs
 python scripts/mcp_smoke.py
 python scripts/mcp_advanced_smoke.py
 python scripts/publish_after_edit_smoke.py
@@ -215,7 +223,7 @@ python scripts/publish_after_edit_smoke.py
 
 1. branch merged/separate 发布已接线并与官方 469/806 B 逐字节一致；剩余边界是多分支 atlas 命名与
    无主干 merged 分支资源（只有单分支 fixture 验证），下一步可加第二个分支 fixture 对照。
-2. 过渡的 Sound 与 Transition（播放子组件另一条过渡）已实现；嵌套覆盖属性动画与 Sound，支持递归（深度上限 8）；剩余动作类型（Text/Icon/Pivot/Shake/Animation 等）已补齐，Shake 为近似、Animation 待 movieclip 画布。movieclip 已补时间轴/循环/倍速。
+2. 过渡的 Sound 与 Transition（播放子组件另一条过渡）已实现；嵌套覆盖属性动画与 Sound，支持递归（深度上限 8）；剩余动作类型（Text/Icon/Pivot/Shake/Animation 等）已补齐，Shake 为近似、Animation 写 frame/playing，画布 movieclip 可定格；movieclip 已补画布播放/循环/倍速。
    过渡定格 oracle 已对 RefreshButton t0 四点 **0.000%**（fps/方向/轴心/循环）；下一步可把 `runtime-trans` 扩到
    带 XY/Alpha/Visible 的 MainView 过渡（需先让 TestView 能切页/触发），以及给 movieclip 做官方帧对照。
    PixiJS 已按 draw op 渲染（含嵌套、list 裁剪/chrome、SVG/硬边 rect/loader 图标），

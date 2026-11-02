@@ -199,6 +199,9 @@ mod tests {
             scale9: None,
             width: None,
             height: None,
+            require: Vec::new(),
+            atlas_names: None,
+            anchor: None,
             file: Some(name.into()),
             file_exists: true,
         }

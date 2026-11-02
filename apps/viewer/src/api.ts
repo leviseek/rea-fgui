@@ -21,6 +21,9 @@ export interface Res {
   exists: boolean
   width?: number | null
   height?: number | null
+  require?: string[]
+  atlasNames?: string | null
+  anchor?: string | null
 }
 
 export interface Elem {

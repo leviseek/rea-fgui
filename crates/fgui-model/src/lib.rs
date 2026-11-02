@@ -76,6 +76,12 @@ pub struct ResourceInfo {
     /// package.xml 里记录的显示宽高（SVG 等无像素尺寸的资源靠它）
     pub width: Option<i32>,
     pub height: Option<i32>,
+    /// spine/dragonbones 的依赖资源 id（atlas/texture JSON/PNG）
+    pub require: Vec<String>,
+    /// spine/dragonbones 的 atlas 名前缀
+    pub atlas_names: Option<String>,
+    /// spine/dragonbones 的 pivot（`x,y`，Spine 坐标）
+    pub anchor: Option<String>,
     /// 相对工程根的磁盘路径（仅 component/image 等有实体文件的类型）
     pub file: Option<String>,
     pub file_exists: bool,
@@ -151,6 +157,18 @@ impl Package {
                 width,
                 height,
                 exported: res.attr("exported") == Some("true"),
+                require: res
+                    .attr("require")
+                    .map(|v| {
+                        v.split(',')
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty())
+                            .map(str::to_string)
+                            .collect()
+                    })
+                    .unwrap_or_default(),
+                atlas_names: res.attr("atlasNames").map(str::to_string),
+                anchor: res.attr("anchor").map(str::to_string),
                 file,
                 file_exists: if has_file { file_abs.exists() } else { true },
             });
@@ -337,6 +355,9 @@ impl Project {
                     "exists": r.file_exists,
                     "width": r.width,
                     "height": r.height,
+                    "require": r.require,
+                    "atlasNames": r.atlas_names,
+                    "anchor": r.anchor,
                 }));
             }
         }

@@ -1,10 +1,22 @@
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import {
+  AnimationState,
+  AnimationStateData,
+  AtlasAttachmentLoader,
+  CanvasTexture,
+  Skeleton,
+  SkeletonBinary,
+  SkeletonJson,
+  SkeletonRenderer,
+  TextureAtlas,
+} from '@esotericsoftware/spine-canvas'
+import {
   api,
   assetUrl as apiAssetUrl,
   type Comp,
   type Elem,
+  type Res,
   type MovieclipFrame,
   type TransitionInfo,
 } from './api'
@@ -128,6 +140,111 @@ const listRuntimeItems = new Map<string, Record<string, string>[]>()
 // movieclip 预览：?runtime=1&mc=<name|id>:<frame> 定格到指定帧；没给就画第 0 帧。
 let mcFrameMap = new Map<string, number>()
 const mcFrameCache = new Map<string, MovieclipFrame[]>()
+const resListCache = new Map<string, Res[]>()
+const spineCache = new Map<string, any>()
+
+async function packageResources(pkg: string): Promise<Res[]> {
+  const hit = resListCache.get(pkg)
+  if (hit) return hit
+  const r = await api.resources(props.project, pkg)
+  resListCache.set(pkg, r.resources ?? [])
+  return r.resources ?? []
+}
+
+/** 解析 Spine 4.2 的 JSON/二进制骨架 + atlas + 纹理（loader3D 用）。 */
+async function loadSpineData(pkg: string, spineId: string, requireIds: string[]): Promise<any | null> {
+  const key = `${pkg}|${spineId}`
+  if (spineCache.has(key)) return spineCache.get(key)!
+  const all = await packageResources(pkg)
+  const byId = new Map(all.map((r) => [r.id, r]))
+  const spine = byId.get(spineId)
+  if (!spine) return null
+  const req = (requireIds.length ? requireIds : spine.require ?? [])
+    .map((id) => byId.get(id))
+    .filter(Boolean) as Res[]
+  const atlasRes = req.find((r) => r.kind === 'misc' && /\.atlas$/i.test(r.name))
+  const texRes = req.filter((r) => r.kind === 'image')
+  if (!atlasRes) return null
+  let data: any = null
+  try {
+    const atlasText = await fetch(assetUrl(pkg, atlasRes.id)).then((r) => r.text())
+    const atlas = new TextureAtlas(atlasText)
+    for (const page of atlas.pages) {
+      const match = texRes.find((r) => r.name.toLowerCase() === page.name.toLowerCase()) ?? texRes[0]
+      if (!match) continue
+      const img = await loadImage(assetUrl(pkg, match.id))
+      if (img) page.setTexture(new CanvasTexture(img))
+    }
+    const bytes = await fetch(assetUrl(pkg, spineId)).then((r) => r.arrayBuffer())
+    if (/\.json$/i.test(spine.name)) {
+      data = new SkeletonJson(new AtlasAttachmentLoader(atlas)).readSkeletonData(
+        new TextDecoder().decode(bytes),
+      )
+    } else {
+      data = new SkeletonBinary(new AtlasAttachmentLoader(atlas)).readSkeletonData(new Uint8Array(bytes))
+    }
+    ;(window as any).__spineDebug = { file: spine.name, anchor: spine.anchor, dataW: data.width, dataH: data.height }
+  } catch (err) {
+    ;(window as any).__spineDebug = { error: String(err), file: spine.name }
+    data = null
+  }
+  spineCache.set(key, data)
+  return data
+}
+
+/** 按官方 SpineLoader 语义画 loader3D：localPosition=(anchor.x,-anchor.y)、scale=1/asset.scale。 */
+function drawSpine(
+  ctx: CanvasRenderingContext2D,
+  data: any,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  attrs: Record<string, string>,
+  anchorRaw: string | null | undefined,
+) {
+  const skel = new Skeleton(data)
+  skel.setToSetupPose()
+  const skin = String(attrs.skin ?? '').trim()
+  if (skin) {
+    try {
+      skel.setSkinByName(skin)
+      skel.setSlotsToSetupPose()
+    } catch {}
+  }
+  const anim = String(attrs.animation ?? '').trim()
+  if (anim) {
+    try {
+      const state = new AnimationState(new AnimationStateData(data))
+      state.setAnimation(0, anim, attrs.loop !== 'false')
+      // 官方 frame 是 0..100 的百分比，不是帧号。
+      const pct = Math.max(0, Math.min(100, Number(attrs.frame ?? 0))) / 100
+      const entry = state.getCurrent(0)
+      const end = entry?.animationEnd ?? entry?.animation?.duration ?? 0
+      const start = entry?.animationStart ?? 0
+      state.update(start + (end - start) * pct)
+      state.apply(skel)
+    } catch {}
+  }
+  const [ax, ay] = (anchorRaw ?? '').split(',').map((v) => Number(v.trim()))
+  const anchorX = Number.isFinite(ax) ? ax : 0
+  const anchorY = Number.isFinite(ay) ? ay : 0
+  // Canvas Y-down：官方 localPosition (ax,-ay) + GoWrapper 的 Y 翻转等价于 y=ay、scaleY=-1。
+  skel.x = anchorX
+  skel.y = anchorY
+  skel.scaleX = 1
+  skel.scaleY = -1
+  skel.updateWorldTransform()
+  const dw = Math.max(1, Math.round(w > 0 ? w : data.width || 16))
+  const dh = Math.max(1, Math.round(h > 0 ? h : data.height || 16))
+  const off = document.createElement('canvas')
+  off.width = dw
+  off.height = dh
+  const octx = off.getContext('2d')
+  if (!octx) return
+  new SkeletonRenderer(octx).draw(skel)
+  ctx.drawImage(off, x, y, dw, dh)
+}
 // movieclip 播放：?runtime=1 默认按 .jta 的 delay 循环；mcTime=<ms> 定格到播放时刻，
 // mc=<name>:<frame> 直接定格到帧（官方向导用）。
 let mcTimeMs: number | null = null
@@ -3634,6 +3751,31 @@ async function drawElement(
           alpha: ctx.globalAlpha,
           url: img.currentSrc || img.src,
         })
+      }
+      break
+    }
+    case 'loader3D': {
+      const raw = a.url ?? a.icon ?? ''
+      if (!raw.startsWith('ui://')) break
+      await ensurePkgMap()
+      const ui = parseUiUrl(raw)
+      if (!ui) break
+      const spPkg = await resolvePkg(ui.pkg)
+      const all = await packageResources(spPkg)
+      const res = all.find((r) => r.id === ui.id)
+      if (!res) break
+      if (res.kind === 'spine') {
+        const data = await loadSpineData(spPkg, res.id, res.require ?? [])
+        if (seq !== renderSeq) {
+          ctx.restore()
+          return
+        }
+        if (!data) break
+        const dw = w > 0 ? w : res.width || data.width || 16
+        const dh = h > 0 ? h : res.height || data.height || 16
+        drawSpine(ctx, data, x, y, dw, dh, a, res.anchor)
+        if (pixiMatrix) unsupportedPixi('loader3D/spine')
+        break
       }
       break
     }

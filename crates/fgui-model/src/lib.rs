@@ -12,11 +12,13 @@ use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::path::{Path, PathBuf};
 
+mod atomic;
 pub mod commands;
 pub mod journal;
 mod lock;
 pub mod structedit;
 
+pub use atomic::write_atomic;
 pub use commands::{Command, CommandReport};
 pub use lock::ProjectLock;
 pub use structedit::{next_element_id, StructOp, StructReport};
@@ -74,6 +76,12 @@ pub struct ResourceInfo {
     /// package.xml 里记录的显示宽高（SVG 等无像素尺寸的资源靠它）
     pub width: Option<i32>,
     pub height: Option<i32>,
+    /// spine/dragonbones 的依赖资源 id（atlas/texture JSON/PNG）
+    pub require: Vec<String>,
+    /// spine/dragonbones 的 atlas 名前缀
+    pub atlas_names: Option<String>,
+    /// spine/dragonbones 的 pivot（`x,y`，Spine 坐标）
+    pub anchor: Option<String>,
     /// 相对工程根的磁盘路径（仅 component/image 等有实体文件的类型）
     pub file: Option<String>,
     pub file_exists: bool,
@@ -105,15 +113,18 @@ impl Package {
             let name = res.attr("name").unwrap_or_default().to_string();
             let path = res.attr("path").unwrap_or("/").to_string();
             let kind = res.name.clone();
-            let rel = format!(
-                "{}{}",
-                path.trim_start_matches('/'),
-                name
-            );
+            let rel = format!("{}{}", path.trim_start_matches('/'), name);
             let file_abs = dir.join(path.trim_start_matches('/')).join(&name);
             let has_file = matches!(
                 kind.as_str(),
-                "component" | "image" | "font" | "sound" | "movieclip" | "atlas" | "spine" | "dragonbones"
+                "component"
+                    | "image"
+                    | "font"
+                    | "sound"
+                    | "movieclip"
+                    | "atlas"
+                    | "spine"
+                    | "dragonbones"
             );
             let file = if has_file {
                 Some(
@@ -128,7 +139,11 @@ impl Package {
             let scale = res.attr("scale").map(|s| s.to_string());
             let scale9 = res.attr("scale9grid").and_then(|v| {
                 let nums: Vec<i32> = v.split(',').filter_map(|x| x.trim().parse().ok()).collect();
-                if nums.len() == 4 { Some([nums[0], nums[1], nums[2], nums[3]]) } else { None }
+                if nums.len() == 4 {
+                    Some([nums[0], nums[1], nums[2], nums[3]])
+                } else {
+                    None
+                }
             });
             let width = res.attr("width").and_then(|v| v.trim().parse().ok());
             let height = res.attr("height").and_then(|v| v.trim().parse().ok());
@@ -142,6 +157,18 @@ impl Package {
                 width,
                 height,
                 exported: res.attr("exported") == Some("true"),
+                require: res
+                    .attr("require")
+                    .map(|v| {
+                        v.split(',')
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty())
+                            .map(str::to_string)
+                            .collect()
+                    })
+                    .unwrap_or_default(),
+                atlas_names: res.attr("atlasNames").map(str::to_string),
+                anchor: res.attr("anchor").map(str::to_string),
                 file,
                 file_exists: if has_file { file_abs.exists() } else { true },
             });
@@ -160,7 +187,11 @@ impl Package {
             .map(|s| s.to_string_lossy().to_string())
             .unwrap_or_default();
         Ok(Package {
-            info: PackageInfo { id, dir: dir_name, resources },
+            info: PackageInfo {
+                id,
+                dir: dir_name,
+                resources,
+            },
             dir: dir.to_path_buf(),
             by_id,
             by_name,
@@ -324,6 +355,9 @@ impl Project {
                     "exists": r.file_exists,
                     "width": r.width,
                     "height": r.height,
+                    "require": r.require,
+                    "atlasNames": r.atlas_names,
+                    "anchor": r.anchor,
                 }));
             }
         }
@@ -369,7 +403,13 @@ impl Project {
             .enumerate()
             .map(|(i, p)| (p.info.id.clone(), i))
             .collect();
-        Ok(Project { root, packages, journal_dir: None, by_dir, by_id })
+        Ok(Project {
+            root,
+            packages,
+            journal_dir: None,
+            by_dir,
+            by_id,
+        })
     }
 
     /// 指定编辑日志目录（测试与多工程隔离用）；不调用则走默认目录。
@@ -423,9 +463,13 @@ impl Project {
     pub fn load_component(&self, pkg: &Package, key: &str) -> Result<Component> {
         let (name, path) = self.component_path(pkg, key)?;
         let text = std::fs::read_to_string(&path)?;
-        let doc = parse(&text)
-            .map_err(|e| Error::Parse(format!("{}: {e}", path.display())))?;
-        Ok(Component { package: pkg.info.dir.clone(), name, path, doc })
+        let doc = parse(&text).map_err(|e| Error::Parse(format!("{}: {e}", path.display())))?;
+        Ok(Component {
+            package: pkg.info.dir.clone(),
+            name,
+            path,
+            doc,
+        })
     }
 
     /// 组件 XML 迭代器：返回 (包, 组件名, 路径)
@@ -447,7 +491,9 @@ impl Project {
             .ok_or_else(|| Error::NotFound(format!("{} 中的资源 {resource}", pkg.info.dir)))?;
         let mut hits = Vec::new();
         for (owner, cname, path) in self.component_files() {
-            let Ok(text) = std::fs::read_to_string(&path) else { continue };
+            let Ok(text) = std::fs::read_to_string(&path) else {
+                continue;
+            };
             let Ok(doc) = parse(&text) else { continue };
             visit_elements(&doc.root, &mut |e| {
                 if e.attr("src") == Some(res.id.as_str())
@@ -499,7 +545,9 @@ impl Project {
             }
         }
         for (pkg, cname, path) in self.component_files() {
-            let Ok(text) = std::fs::read_to_string(&path) else { continue };
+            let Ok(text) = std::fs::read_to_string(&path) else {
+                continue;
+            };
             let Ok(doc) = parse(&text) else {
                 issues.push(Issue {
                     level: "error".into(),
@@ -554,7 +602,7 @@ impl Project {
                                         .unwrap_or_default()
                                 });
                                 let parts: Vec<&str> = spec.split(',').map(str::trim).collect();
-                                if parts.len() % 2 == 0 {
+                                if parts.len().is_multiple_of(2) {
                                     for pair in parts.chunks_exact(2) {
                                         let (name, page) = (pair[0], pair[1]);
                                         match child.get(name) {
@@ -563,7 +611,10 @@ impl Project {
                                                 kind: "unknown_controller".into(),
                                                 package: pkg.info.dir.clone(),
                                                 component: component_for_issue.clone(),
-                                                element: e.attr("id").unwrap_or_default().to_string(),
+                                                element: e
+                                                    .attr("id")
+                                                    .unwrap_or_default()
+                                                    .to_string(),
                                                 message: format!(
                                                     "组件实例引用了子组件不存在的控制器 \"{name}\""
                                                 ),
@@ -652,7 +703,10 @@ impl Project {
                     *ids.entry(id.to_string()).or_insert(0) += 1;
                 }
                 if let Some(src) = e.attr("src") {
-                    let target_pkg = e.attr("pkg").and_then(|p| self.package_by_id(p)).or(Some(pkg));
+                    let target_pkg = e
+                        .attr("pkg")
+                        .and_then(|p| self.package_by_id(p))
+                        .or(Some(pkg));
                     let known = target_pkg
                         .map(|p| p.resource_by_id(src).is_some())
                         .unwrap_or(false);
@@ -821,8 +875,15 @@ impl Component {
         pages: &BTreeMap<String, String>,
     ) -> std::collections::HashSet<String> {
         let mut hidden = std::collections::HashSet::new();
-        fn walk(e: &Element, pages: &BTreeMap<String, String>, hidden: &mut std::collections::HashSet<String>) {
-            let gears: Vec<&Element> = e.elems().filter(|c| c.name == "gearDisplay" || c.name == "gearDisplay2").collect();
+        fn walk(
+            e: &Element,
+            pages: &BTreeMap<String, String>,
+            hidden: &mut std::collections::HashSet<String>,
+        ) {
+            let gears: Vec<&Element> = e
+                .elems()
+                .filter(|c| c.name == "gearDisplay" || c.name == "gearDisplay2")
+                .collect();
             if !gears.is_empty() {
                 if let Some(id) = e.attr("id") {
                     let mut visible = true;
@@ -879,6 +940,35 @@ impl Component {
                         .iter()
                         .map(|a| (a.name.clone(), a.value.clone()))
                         .collect::<BTreeMap<_, _>>()
+                })
+                .collect::<Vec<_>>(),
+            // 过渡/动效：查看器用它做预览；默认不自动播放，不影响设计视图抓图。
+            "transitions": self
+                .doc
+                .root
+                .elems()
+                .filter(|e| e.name == "transition")
+                .map(|t| {
+                    serde_json::json!({
+                        "name": t.attr("name").unwrap_or(""),
+                        "options": t.attr("options").unwrap_or(""),
+                        // XML 的 time/duration 是帧，官方发布按 fps 折算成秒（publish 缺省 24）。
+                        // 查看器预览必须用同一口径，否则会比官方快/慢 fps/60 倍。
+                        "fps": t.attr("fps").and_then(|v| v.parse::<f64>().ok()).filter(|v| *v > 0.0).unwrap_or(24.0),
+                        "autoPlay": t.attr("autoPlay") == Some("true"),
+                        "autoPlayRepeat": t.attr("autoPlayRepeat").and_then(|v| v.parse::<i32>().ok()).unwrap_or(0),
+                        // 官方 GTransition.play(times=1) 是「播 1 次」；autoPlayTimes 才是次数，
+                        // autoPlayRepeat 是旧写法。两者都缺省时按 1 次。
+                        "autoPlayTimes": t
+                            .attr("autoPlayTimes")
+                            .or_else(|| t.attr("autoPlayRepeat"))
+                            .and_then(|v| v.parse::<i32>().ok())
+                            .unwrap_or(1),
+                        "items": t.elems()
+                            .filter(|i| i.name == "item")
+                            .map(|i| i.attrs.iter().map(|a| (a.name.clone(), a.value.clone())).collect::<BTreeMap<_, _>>())
+                            .collect::<Vec<_>>(),
+                    })
                 })
                 .collect::<Vec<_>>(),
             "elements": out,
@@ -1131,31 +1221,42 @@ impl Project {
                     comp.name, ids
                 )));
             }
-            pending.push((comp.path.clone(), original, comp.to_bytes(), comp.name.clone()));
+            pending.push((
+                comp.path.clone(),
+                original,
+                comp.to_bytes(),
+                comp.name.clone(),
+            ));
         }
 
-        let mut issues = Vec::new();
-        let has_error = |issues: &Vec<Issue>| issues.iter().any(|i| i.level == "error");
+        let mut issues;
 
         let mut rolled_back = false;
+        let batch = atomic::BatchWrite::new(
+            pending
+                .iter()
+                .map(|(path, old, new, _name)| {
+                    (
+                        path.clone(),
+                        old.as_bytes().to_vec(),
+                        new.as_bytes().to_vec(),
+                    )
+                })
+                .collect(),
+        );
         if !dry_run {
-            for (path, _old, text, _name) in &pending {
-                std::fs::write(path, text)?;
-            }
+            batch.commit()?;
             issues = self.validate();
             let now_errors = issues.iter().filter(|i| i.level == "error").count();
             if now_errors > baseline_errors {
-                // 引入了新错误：整批回滚
-                for (path, old, _new, _name) in &pending {
-                    std::fs::write(path, old)?;
-                }
+                // 引入了新错误：整批回滚（原子写，失败会返回错误而不是留半成品）
+                batch.rollback()?;
                 rolled_back = true;
                 issues = self.validate();
             }
         } else {
             issues = self.validate();
         }
-        let _ = has_error(&issues);
 
         inverse_ops.reverse();
         Ok(ApplyReport {

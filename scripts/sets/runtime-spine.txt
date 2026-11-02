@@ -1,0 +1,4 @@
+# Spine 官方像素对照：单 region mini + 复杂 alien（官方组件固定裁剪 --search 0）。
+# 复杂 alien 已对齐官方 straight+One 混合，304px / 0.215%，过 0.5%。
+Loader/MiniSpine.xml
+Loader/SpineJsonProbe.xml

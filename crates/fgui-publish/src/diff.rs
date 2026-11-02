@@ -67,7 +67,11 @@ pub fn diff(expected: &[u8], actual: &[u8]) -> ByteDiff {
                     while i < end && expected[i] != actual[i] {
                         i += 1;
                     }
-                    runs.push(Run { start, end_exp: i, end_act: i });
+                    runs.push(Run {
+                        start,
+                        end_exp: i,
+                        end_act: i,
+                    });
                 } else {
                     i += 1;
                 }
@@ -85,7 +89,11 @@ pub fn diff(expected: &[u8], actual: &[u8]) -> ByteDiff {
         actual_len: actual.len(),
         common_prefix,
         common_suffix,
-        same_len_matches: if expected.len() == actual.len() { expected.len() - runs.iter().map(|r| r.end_exp - r.start).sum::<usize>() } else { common_prefix },
+        same_len_matches: if expected.len() == actual.len() {
+            expected.len() - runs.iter().map(|r| r.end_exp - r.start).sum::<usize>()
+        } else {
+            common_prefix
+        },
         runs,
         identical,
     }
@@ -100,7 +108,7 @@ fn hexbytes(d: &[u8], limit: usize) -> String {
         s.push_str(&format!("{b:02x}"));
     }
     if d.len() > limit {
-        s.push_str("…");
+        s.push('…');
     }
     s
 }

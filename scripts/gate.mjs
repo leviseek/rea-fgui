@@ -2,14 +2,14 @@
 /**
  * 离线验收门禁：把「像素 100%」与「发布字节一致」压成一条命令，不依赖官方编辑器。
  *
- *   node scripts/gate.mjs              # 默认：指纹 + 结果 + 291 全量复算 + 基线自检
+ *   node scripts/gate.mjs              # 默认：指纹 + 结果 + 287 全量复算 + 基线自检
  *   node scripts/gate.mjs --all-diff    # 八套全部复算（约 40s）
  *   node scripts/gate.mjs --full        # 再加 cargo test 与 Basic/Builder 发布字节对照
  *   node scripts/gate.mjs --no-baseline # 跳过 C:/Temp 副本自检（没有副本的机器）
  *
- * 设计：**dist 内容哈希是硬门禁**。像素数字只对「产出它的那份构建」有效，
- * 所以 results.json 里存了 git rev + dist sha256（见 pick_components.mjs 的
- * fingerprint）；这里先要求当前 dist 与记录一致，再逐张复算 imgdiff。
+ * 设计：**viewer 源码指纹是硬门禁**（index/package/lock + src + public，文本 EOL 归一）。
+ * dist 字节会随 CRLF/scoped-id 变化，不跨 checkout 可复现，所以不参与比较；
+ * results.json 里存了 git rev + 前端/后端源码指纹（见 pick_components.mjs 的 fingerprint）。
  * 允许盖章后继续提交文档/脚本（这些不影响像素）；只要没动渲染链路。
  */
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from 'node:fs'
@@ -17,7 +17,7 @@ import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { basename, join, relative, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
-import { distFingerprint, httpFingerprint } from './lib/fingerprint.mjs'
+import { distFingerprint, backendFingerprint, httpFingerprint } from './lib/fingerprint.mjs'
 
 const args = process.argv.slice(2)
 const flag = (n) => args.includes(`--${n}`)
@@ -33,7 +33,7 @@ if (flag('help')) {
 }
 
 const ROOT = resolve('.')
-const SOURCE = resolve(opt('source', 'D:/git-clone/future_lab/fgui_lab'))
+const SOURCE = resolve(opt('source', 'D:/ai-work/fgui-agent/FairyGUI-Editor/ui'))
 const BASELINE = resolve(opt('baseline', 'C:/Temp/fgui-baseline2'))
 const IMGDIFF = resolve(opt('imgdiff', 'target/release/imgdiff.exe'))
 const ENCODE = resolve('target/release/publish-encode.exe')
@@ -49,8 +49,8 @@ const SETS = [
   { name: '103', dir: 'refs/sweep140', keys: 'scripts/sets/140.txt', total: 103 },
   { name: '150', dir: 'refs/sweep200', keys: 'scripts/sets/200.txt', total: 150 },
   { name: '200', dir: 'refs/sweep300', keys: 'scripts/sets/300.txt', total: 200 },
-  { name: '218', dir: 'refs/sweep218', keys: 'scripts/sets/218.txt', total: 218 },
-  { name: '291', dir: 'refs/sweep291', keys: 'scripts/sets/291.txt', total: 291 },
+  { name: '217', dir: 'refs/sweep217', keys: 'scripts/sets/217.txt', total: 217 },
+  { name: '287', dir: 'refs/sweep287', keys: 'scripts/sets/287.txt', total: 287 },
   // 控制器分页（S3）：每行 `Pkg/Comp.xml@ctrl=页id`
   { name: 'pages', dir: 'refs/pages', keys: 'scripts/sets/pages.txt', total: 5 },
 ]
@@ -77,15 +77,19 @@ const readKeys = (p) =>
 // ---------- 1. 构建指纹 ----------
 
 const dist = distFingerprint()
+const backend = backendFingerprint()
 const http = httpFingerprint()
 const head = git(['rev-parse', 'HEAD'])
 const headShort = head ? head.slice(0, 8) : '(no git)'
 console.log(`[gate] root=${ROOT}`)
 console.log(`[gate] HEAD ${headShort} · dist ${dist ? `${dist.hash} (${dist.files} files, ${dist.bytes} B)` : '缺失'}\n`)
-console.log(`[gate] 服务端 fgui-http ${http ? `${http.hash} (${http.bytes} B)` : '缺失'}`)
+console.log(
+  `[gate] 后端源码 ${backend.hash} (${backend.files} files, ${backend.bytes} B; ${backend.scope})`,
+)
+console.log(`[gate] 本机 fgui-http 二进制 ${http ? `${http.hash} (${http.bytes} B)` : '缺失（CI 可忽略）'}`)
 
 if (!dist) {
-  fail('apps/viewer/dist 不存在：先 `cd apps/viewer && pnpm build`')
+  fail('apps/viewer 源文件缺失：检查 apps/viewer/src 与 index.html')
 }
 
 // ---------- 2. 结果文件与指纹 ----------
@@ -123,10 +127,14 @@ for (const s of SETS) {
   if (r.total !== s.total || rows.length !== s.total) msgs.push(`total=${r.total}/rows=${rows.length}，期望 ${s.total}`)
   if (r.guideOk !== true) msgs.push('guideOk=false（参考图含虚线导引）')
   if (dist && r.fingerprint?.dist?.hash !== dist.hash) {
-    msgs.push(`dist 指纹 ${r.fingerprint?.dist?.hash} ≠ 当前 ${dist.hash}（需要重抓重算）`)
+    msgs.push(`viewer 源码指纹 ${r.fingerprint?.dist?.hash} ≠ 当前 ${dist.hash}（需要重抓重算）`)
   }
-  if (r.fingerprint?.http?.hash !== http?.hash) {
-    msgs.push(`服务端二进制 ${r.fingerprint?.http?.hash} ≠ 当前 ${http?.hash}（需要重抓重算）`)
+  if (!r.fingerprint?.backend) {
+    msgs.push('结果缺少 backend 源码指纹（旧结果，需要重抓重算）')
+  } else if (r.fingerprint.backend.hash !== backend.hash) {
+    msgs.push(
+      `后端源码指纹 ${r.fingerprint.backend.hash} ≠ 当前 ${backend.hash}（需要重抓重算）`,
+    )
   }
   const expected = readKeys(keysPath)
   const got = rows.map((x) => x.key)
@@ -152,7 +160,7 @@ for (const s of SETS) {
     )
   }
 
-  if (ALL_DIFF || s.name === '291') diffsToRun.push({ s, rows, dir })
+  if (ALL_DIFF || s.name === '287') diffsToRun.push({ s, rows, dir })
 }
 
 // ---------- 3. 像素复算 ----------
@@ -229,6 +237,13 @@ if (!CHECK_BASELINE) {
 
 if (FULL) {
   console.log('\n[4/4] 测试与发布字节')
+  const tm = spawnSync(process.execPath, ['scripts/transition_check.mjs'], {
+    encoding: 'utf8',
+    timeout: 60000,
+  })
+  if (tm.status === 0) console.log('  ✓ 过渡预览数学（ease/repeat/yoyo/color/fps）')
+  else fail(`过渡预览数学失败：\n${(tm.stderr || tm.stdout || '').slice(-800)}`)
+
   const t = spawnSync('cargo', ['test', '--release'], { encoding: 'utf8', timeout: 900000 })
   const out = `${t.stdout || ''}\n${t.stderr || ''}`
   const passed = [...out.matchAll(/test result: ok\. (\d+) passed/g)].reduce((a, m) => a + Number(m[1]), 0)
@@ -238,20 +253,20 @@ if (FULL) {
 
   if (!existsSync(ENCODE)) {
     fail(`缺 publish-encode：${ENCODE}`)
-  } else if (!existsSync(join(SOURCE, 'ui_dist'))) {
-    warn(`源工程没有 ui_dist：${SOURCE}/ui_dist，跳过发布字节对照`)
+  } else if (!existsSync(join(BASELINE, 'ui_dist'))) {
+    warn(`基线副本没有 ui_dist：${BASELINE}/ui_dist，跳过发布字节对照`)
   } else {
     const outDir = join(tmpdir(), 'rea-gate')
     mkdirSync(outDir, { recursive: true })
     for (const pkg of ['Basic', 'Builder']) {
-      const official = join(SOURCE, 'ui_dist', `${pkg}_fui.bytes`)
+      const official = join(BASELINE, 'ui_dist', `${pkg}_fui.bytes`)
       const built = join(outDir, `${pkg}_fui.bytes`)
       const r = spawnSync(
         ENCODE,
         [
           'from-xml',
           '--project',
-          SOURCE,
+          BASELINE,
           '--package',
           pkg,
           '--baseline',

@@ -1,7 +1,18 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { api, type Command, type Comp, type Elem, type Info, type Issue, type Res } from './api'
+import {
+  api,
+  assetUrl,
+  type Command,
+  type CommandReport,
+  type Comp,
+  type Elem,
+  type Info,
+  type Issue,
+  type Res,
+} from './api'
 import Stage from './Stage.vue'
+import { size } from './render/geometry'
 
 const STORAGE_KEY = 'fgui.project'
 
@@ -11,6 +22,16 @@ const project = ref(params.get('project') ?? localStorage.getItem(STORAGE_KEY) ?
 const info = ref<Info | null>(null)
 const currentPkg = ref('')
 const resources = ref<Res[]>([])
+const movieclips = ref<Res[]>([])
+const movieclipPreview = ref<{
+  name: string
+  frames: { delay: number; png: string }[]
+  index: number
+  playing: boolean
+  loop: boolean
+  speed: number
+} | null>(null)
+let movieclipTimer = 0
 const filter = ref('')
 const comp = ref<Comp | null>(null)
 // 文档导航：crumbs[0] 是从左侧列表打开的根文档，后面每层是「进入子组件」。
@@ -35,8 +56,56 @@ const saving = ref(false)
 
 const draft = ref<Record<string, string>>({})
 // P2 命令栈：每项是一批「可以撤销上一步」的命令；重做栈由撤销的返回值填。
-const undoStack = ref<Command[][]>([])
-const redoStack = ref<Command[][]>([])
+type UndoEntry = { commands: Command[]; expect?: Record<string, string> }
+const stageRef = ref<InstanceType<typeof Stage> | null>(null)
+const undoStack = ref<UndoEntry[]>([])
+const redoStack = ref<UndoEntry[]>([])
+const UNDO_KEY = 'rea.undo.v1'
+const UNDO_LIMIT = 100
+
+function undoStoreKey(root: string): string {
+  return `${UNDO_KEY}:${root}`
+}
+
+function isUndoEntry(x: unknown): x is UndoEntry {
+  return !!x && typeof x === 'object' && Array.isArray((x as UndoEntry).commands)
+}
+
+/** 刷新后恢复撤销/重做栈；外部改动仍由每条命令的 expect 哈希拦截。 */
+function loadUndoStacks(root: string) {
+  undoStack.value = []
+  redoStack.value = []
+  try {
+    const raw = localStorage.getItem(undoStoreKey(root))
+    if (!raw) return
+    const v = JSON.parse(raw) as { undo?: unknown; redo?: unknown }
+    if (Array.isArray(v.undo)) undoStack.value = v.undo.filter(isUndoEntry).slice(-UNDO_LIMIT)
+    if (Array.isArray(v.redo)) redoStack.value = v.redo.filter(isUndoEntry).slice(-UNDO_LIMIT)
+  } catch {
+    // 损坏的本地记录直接忽略，下一次写入会覆盖
+  }
+}
+
+function saveUndoStacks() {
+  try {
+    localStorage.setItem(
+      undoStoreKey(project.value),
+      JSON.stringify({
+        undo: undoStack.value.slice(-UNDO_LIMIT),
+        redo: redoStack.value.slice(-UNDO_LIMIT),
+      }),
+    )
+  } catch {
+    // localStorage 满/禁用时静默降级为仅本次会话
+  }
+}
+
+watch([undoStack, redoStack], saveUndoStacks, { deep: true })
+
+function remember(rep: CommandReport) {
+  undoStack.value.push({ commands: rep.inverse, expect: rep.files })
+  redoStack.value = []
+}
 
 watch(selected, (s) => {
   draft.value = s ? { ...s.attrs } : {}
@@ -67,35 +136,47 @@ const rootSelection = computed(() =>
 const rootOrder = computed(() => (comp.value?.elements ?? []).filter((e) => e.depth === 1).map((e) => e.id))
 const canStruct = computed(() => !busy.value && rootSelection.value.length > 0)
 const newKind = ref<'text' | 'graph' | 'image' | 'component'>('text')
-// 新增图片/组件用的资源清单：只列**当前文档所在包**（跨包资源留给以后）。
+// 新增图片/组件用的资源清单：全工程包都列出，跨包时写 `pkg="<包 id>"`（官方 XML 同义）。
 const addResources = ref<Res[]>([])
 const newRes = ref('')
 let addResSeq = 0
+const resKey = (r: Res) => `${r.package}/${r.id}`
+
 async function refreshAddResources() {
-  const pkg = docPkg.value
-  if (!pkg) {
+  const doc = docPkg.value
+  const names = packages.value.length ? packages.value : doc ? [doc] : []
+  if (!names.length) {
     addResources.value = []
     return
   }
   const seq = ++addResSeq
-  const list = await resourcesOf(pkg)
+  const lists = await Promise.all(
+    names.map(async (p) => (await resourcesOf(p)).map((r) => ({ ...r, package: r.package || p }))),
+  )
   if (seq !== addResSeq) return
-  addResources.value = list.filter((r) => r.kind === 'image' || r.kind === 'component')
+  addResources.value = lists.flat().filter((r) => r.kind === 'image' || r.kind === 'component')
 }
-// 组件不能实例化自己（渲染器会跳过，但写进文件就是坏结构）。
-const selfResId = computed(() => {
+// 组件不能实例化自己（渲染器会跳过，但写进文件就是坏结构）；只排除同一包内的同名组件。
+const selfResKey = computed(() => {
   const name = comp.value?.component
-  return addResources.value.find((r) => r.kind === 'component' && r.name === name)?.id ?? ''
+  const pkg = docPkg.value
+  const self = addResources.value.find(
+    (r) => r.package === pkg && r.kind === 'component' && r.name === name,
+  )
+  return self ? resKey(self) : ''
 })
 const addChoices = computed(() =>
   addResources.value
     .filter((r) => r.kind === newKind.value)
-    .filter((r) => !(r.kind === 'component' && r.id === selfResId.value))
-    .sort((a, b) => (a.path + a.name).localeCompare(b.path + b.name)),
+    .filter((r) => !(r.kind === 'component' && resKey(r) === selfResKey.value))
+    .sort((a, b) => (a.package + a.path + a.name).localeCompare(b.package + b.path + b.name)),
 )
-const resLabel = (r: Res) => `${r.path === '/' ? '' : r.path.replace(/^\//, '')}${r.name}`
+const resLabel = (r: Res) => {
+  const inner = `${r.path === '/' ? '' : r.path.replace(/^\//, '')}${r.name}`
+  return r.package === docPkg.value ? inner : `[${r.package}] ${inner}`
+}
 watch(
-  [project, docPkg],
+  [project, docPkg, packages],
   () => {
     void refreshAddResources()
   },
@@ -105,7 +186,9 @@ watch(
   [newKind, addChoices],
   () => {
     if (newKind.value !== 'image' && newKind.value !== 'component') return
-    if (!addChoices.value.some((r) => r.id === newRes.value)) newRes.value = addChoices.value[0]?.id ?? ''
+    if (!addChoices.value.some((r) => resKey(r) === newRes.value)) {
+      newRes.value = addChoices.value[0] ? resKey(addChoices.value[0]) : ''
+    }
   },
   { immediate: true },
 )
@@ -202,6 +285,7 @@ async function open() {
     // 有 path 时 page= 属于最深一层（见 syncDocUrl），根文档先用空页状态。
     pageState.value = path.length ? {} : { ...pages }
     info.value = await api.info(project.value)
+    loadUndoStacks(project.value)
     const first = url.get('package') ?? Object.keys(info.value.packages)[0] ?? ''
     // 指定了 component 时不要再先打开包内第一个组件：两次异步 render 会叠画
     if (first) await pickPackage(first, !want)
@@ -231,8 +315,12 @@ async function pickPackage(name: string, openFirst = true) {
   comp.value = null
   crumbs.value = []
   selectedIds.value = []
-  const r = await api.resources(project.value, name, 'component')
+  const [r, mc] = await Promise.all([
+    api.resources(project.value, name, 'component'),
+    api.movieclips(project.value, name).catch(() => ({ resources: [] as Res[] })),
+  ])
   resources.value = r.resources
+  movieclips.value = mc.resources
   if (openFirst && r.resources.length) await openComponent(r.resources[0].name)
 }
 
@@ -395,12 +483,16 @@ function onListEnter(e: Elem) {
 }
 
 // 统一走 /api/commands：返回逆命令，直接进撤销栈。成功时刷新组件并保留选中。
-async function applyCommands(cmds: Command[], label: string) {
+async function applyCommands(
+  cmds: Command[],
+  label: string,
+  expect?: Record<string, string>,
+) {
   busy.value = true
   error.value = ''
   notice.value = ''
   try {
-    const rep = await api.commands({ project: project.value, commands: cmds })
+    const rep = await api.commands({ project: project.value, commands: cmds, expect })
     if (rep.rolled_back) {
       error.value = '写入被回滚：校验发现新错误'
       return null
@@ -441,29 +533,26 @@ async function save() {
     },
   ]
   const rep = await applyCommands(cmds, `已写入 ${Object.keys(attrs).length} 个属性`)
-  if (rep) {
-    undoStack.value.push(rep.inverse)
-    redoStack.value = []
-  }
+  if (rep) remember(rep)
   saving.value = false
 }
 
 async function undo() {
   if (busy.value) return
-  const cmds = undoStack.value.pop()
-  if (!cmds) return
-  const rep = await applyCommands(cmds, '已撤销')
-  if (rep) redoStack.value.push(rep.inverse)
-  else undoStack.value.push(cmds)
+  const entry = undoStack.value.pop()
+  if (!entry) return
+  const rep = await applyCommands(entry.commands, '已撤销', entry.expect)
+  if (rep) redoStack.value.push({ commands: rep.inverse, expect: rep.files })
+  else undoStack.value.push(entry)
 }
 
 async function redo() {
   if (busy.value) return
-  const cmds = redoStack.value.pop()
-  if (!cmds) return
-  const rep = await applyCommands(cmds, '已重做')
-  if (rep) undoStack.value.push(rep.inverse)
-  else redoStack.value.push(cmds)
+  const entry = redoStack.value.pop()
+  if (!entry) return
+  const rep = await applyCommands(entry.commands, '已重做', entry.expect)
+  if (rep) undoStack.value.push({ commands: rep.inverse, expect: rep.files })
+  else redoStack.value.push(entry)
 }
 
 function selectIds(ids: string[]) {
@@ -492,6 +581,114 @@ function onListSelect(e: Elem, ev: MouseEvent) {
   onCanvasSelect({ id: e.id, additive: ev.shiftKey })
 }
 
+function movieclipDelay(i: number): number {
+  const p = movieclipPreview.value
+  const base = p?.frames[i]?.delay || 80
+  return Math.max(20, base / (p?.speed || 1))
+}
+
+function scheduleMovieclip() {
+  const preview = movieclipPreview.value
+  if (!preview?.playing) return
+  if (movieclipTimer) clearTimeout(movieclipTimer)
+  movieclipTimer = window.setTimeout(() => {
+    const cur = movieclipPreview.value
+    if (!cur?.playing) return
+    const next = cur.index + 1
+    if (next >= cur.frames.length && !cur.loop) {
+      movieclipPreview.value = { ...cur, playing: false }
+      movieclipTimer = 0
+      return
+    }
+    movieclipPreview.value = { ...cur, index: next % cur.frames.length }
+    scheduleMovieclip()
+  }, movieclipDelay(preview.index))
+}
+
+function rescheduleMovieclip() {
+  if (movieclipTimer) clearTimeout(movieclipTimer)
+  movieclipTimer = 0
+  scheduleMovieclip()
+}
+
+function toggleMovieclipPlay() {
+  const cur = movieclipPreview.value
+  if (!cur) return
+  movieclipPreview.value = { ...cur, playing: !cur.playing }
+  rescheduleMovieclip()
+}
+
+function stepMovieclip(delta: number) {
+  const cur = movieclipPreview.value
+  if (!cur) return
+  const n = cur.frames.length
+  movieclipPreview.value = { ...cur, playing: false, index: (cur.index + delta + n) % n }
+  rescheduleMovieclip()
+}
+
+function seekMovieclip(index: number) {
+  const cur = movieclipPreview.value
+  if (!cur) return
+  const n = cur.frames.length
+  const i = Math.max(0, Math.min(n - 1, Math.round(index) || 0))
+  movieclipPreview.value = { ...cur, index: i, playing: false }
+  rescheduleMovieclip()
+}
+
+function setMovieclipSpeed(speed: number) {
+  const cur = movieclipPreview.value
+  if (!cur) return
+  movieclipPreview.value = { ...cur, speed: speed > 0 ? speed : 1 }
+  rescheduleMovieclip()
+}
+
+function toggleMovieclipLoop() {
+  const cur = movieclipPreview.value
+  if (!cur) return
+  movieclipPreview.value = { ...cur, loop: !cur.loop }
+  rescheduleMovieclip()
+}
+
+const movieclipDuration = computed(() =>
+  (movieclipPreview.value?.frames ?? []).reduce((sum, f) => sum + Math.max(20, f.delay || 80), 0),
+)
+
+function onMovieclipSeek(ev: Event) {
+  seekMovieclip(Number((ev.target as HTMLInputElement).value))
+}
+
+function onMovieclipSpeed(ev: Event) {
+  setMovieclipSpeed(Number((ev.target as HTMLSelectElement).value))
+}
+
+function closeMovieclip() {
+  if (movieclipTimer) clearTimeout(movieclipTimer)
+  movieclipTimer = 0
+  movieclipPreview.value = null
+}
+
+async function previewMovieclip(m: Res) {
+  closeMovieclip()
+  try {
+    const meta = await api.movieclipMeta(project.value, m.package, m.id)
+    if (!meta.frames.length) {
+      error.value = `${m.name} 没有可预览的帧`
+      return
+    }
+    movieclipPreview.value = {
+      name: m.name,
+      frames: meta.frames,
+      index: 0,
+      playing: true,
+      loop: true,
+      speed: 1,
+    }
+    scheduleMovieclip()
+  } catch (e) {
+    error.value = String(e instanceof Error ? e.message : e)
+  }
+}
+
 async function onCanvasResize(p: { id: string; x: number; y: number; w: number; h: number }) {
   if (!comp.value || busy.value) return
   const cmds: Command[] = [
@@ -504,10 +701,41 @@ async function onCanvasResize(p: { id: string; x: number; y: number; w: number; 
     },
   ]
   const rep = await applyCommands(cmds, `已调整尺寸 → ${p.w}×${p.h}`)
-  if (rep) {
-    undoStack.value.push(rep.inverse)
-    redoStack.value = []
-  }
+  if (rep) remember(rep)
+}
+
+// 方向键微调（Shift=10px）；与拖拽同走命令层，撤销一次退一步。
+async function nudgeSelection(dx: number, dy: number) {
+  if (!comp.value || busy.value) return
+  const els = rootSelection.value
+  if (!els.length) return
+  const cmds: Command[] = els.map((el) => {
+    const [x, y] = size(el.attrs.xy)
+    return {
+      type: 'set',
+      package: docPkg.value,
+      component: comp.value?.component ?? '',
+      element: el.id,
+      attrs: { xy: `${x + dx},${y + dy}` },
+    }
+  })
+  const dir = dx < 0 ? '左' : dx > 0 ? '右' : dy < 0 ? '上' : '下'
+  const rep = await applyCommands(cmds, `已移动 ${els.length} 个元素 → ${dir} ${Math.abs(dx || dy)}`)
+  if (rep) remember(rep)
+}
+
+async function onCanvasResizeMany(items: { id: string; x: number; y: number; w: number; h: number }[]) {
+  if (!comp.value || busy.value || !items.length) return
+  const compName = comp.value.component
+  const cmds: Command[] = items.map((t) => ({
+    type: 'set',
+    package: docPkg.value,
+    component: compName,
+    element: t.id,
+    attrs: { xy: `${t.x},${t.y}`, size: `${t.w},${t.h}` },
+  }))
+  const rep = await applyCommands(cmds, `已缩放 ${items.length} 个元素`)
+  if (rep) remember(rep)
 }
 
 async function onCanvasMove(moves: { id: string; x: number; y: number }[]) {
@@ -522,10 +750,7 @@ async function onCanvasMove(moves: { id: string; x: number; y: number }[]) {
   }))
   const label = moves.length > 1 ? `已移动 ${moves.length} 个元素` : `已移动 → ${moves[0].x},${moves[0].y}`
   const rep = await applyCommands(cmds, label)
-  if (rep) {
-    undoStack.value.push(rep.inverse)
-    redoStack.value = []
-  }
+  if (rep) remember(rep)
 }
 
 function structCmd(op: string, element: string, index?: number): Command {
@@ -543,10 +768,7 @@ function structCmd(op: string, element: string, index?: number): Command {
 async function structApply(cmds: Command[], label: string) {
   if (!cmds.length) return null
   const rep = await applyCommands(cmds, label)
-  if (rep) {
-    undoStack.value.push(rep.inverse)
-    redoStack.value = []
-  }
+  if (rep) remember(rep)
   return rep
 }
 
@@ -556,9 +778,8 @@ const ADD_LABEL = { text: '文本', graph: '图形', image: '图片', component:
 // 9grid 图片也用整图像素尺寸——官方编辑器拖进来的初始框就是源尺寸。
 async function imageAssetSize(pkg: string, res: Res): Promise<[number, number]> {
   if (res.width && res.height) return [res.width, res.height]
-  const q = new URLSearchParams({ project: project.value, package: pkg, id: res.id })
   const img = new Image()
-  img.src = `/api/asset?${q.toString()}`
+  img.src = assetUrl({ project: project.value, package: pkg, id: res.id })
   try {
     await img.decode()
   } catch {
@@ -588,19 +809,24 @@ async function structAdd() {
     } else if (kind === 'graph') {
       attrs = { xy: '10,10', size: '80,40', type: 'rect', lineSize: '1', lineColor: '#ffffff', fillColor: '#3f3f3f' }
     } else {
-      const res = addChoices.value.find((r) => r.id === newRes.value)
+      const res = addChoices.value.find((r) => resKey(r) === newRes.value)
       if (!res) {
-        notice.value = kind === 'image' ? '当前包里没有图片资源' : '当前包里没有可用组件'
+        notice.value = kind === 'image' ? '工程里没有图片资源' : '工程里没有可用组件'
         return
       }
+      const resPkg = res.package || pkg
       attrs = { xy: '10,10', src: res.id, fileName: res.name }
+      if (resPkg !== pkg) {
+        // 官方 XML 的跨包引用写 packageDescription 的 id，不是目录名。
+        attrs.pkg = info.value?.packages[resPkg]?.id ?? resPkg
+      }
       name = res.name.replace(/\.xml$/i, '')
       if (kind === 'image') {
-        const [w, h] = await imageAssetSize(pkg, res)
+        const [w, h] = await imageAssetSize(resPkg, res)
         attrs.size = `${w || 100},${h || 100}`
       } else {
         // 组件实例按子组件的声明尺寸落框；拿不到就 100×100（可再 resize）。
-        const child = await api.component(project.value, pkg, res.name).catch(() => null)
+        const child = await api.component(project.value, resPkg, res.name).catch(() => null)
         attrs.size = child?.size || '100,100'
       }
     }
@@ -694,23 +920,72 @@ async function structMove(dir: -1 | 1) {
 function onKey(e: KeyboardEvent) {
   const t = e.target as HTMLElement | null
   const inField = !!t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)
-  if (e.key === 'Escape' && !inField) {
+  if (movieclipPreview.value && !inField) {
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      closeMovieclip()
+      return
+    }
+    if (e.key === ' ') {
+      e.preventDefault()
+      toggleMovieclipPlay()
+      return
+    }
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault()
+      stepMovieclip(e.key === 'ArrowLeft' ? -1 : 1)
+      return
+    }
+  }
+  if (inField) return
+  if (e.key === 'Escape') {
+    if (selectedIds.value.length) {
+      e.preventDefault()
+      selectIds([])
+      return
+    }
     if (crumbs.value.length > 1) {
       e.preventDefault()
       goUp()
     }
     return
   }
-  if (!(e.ctrlKey || e.metaKey)) return
-  if (inField) return
-  const k = e.key.toLowerCase()
-  if (k === 'z') {
+  if (e.ctrlKey || e.metaKey) {
+    const k = e.key.toLowerCase()
+    if (k === 'z') {
+      e.preventDefault()
+      if (e.shiftKey) redo()
+      else undo()
+    } else if (k === 'y') {
+      e.preventDefault()
+      redo()
+    } else if (k === 'd') {
+      e.preventDefault()
+      void structClone()
+    } else if (k === 'a') {
+      e.preventDefault()
+      selectIds(rootOrder.value)
+    }
+    return
+  }
+  if (e.key === 'Delete' || e.key === 'Backspace') {
     e.preventDefault()
-    if (e.shiftKey) redo()
-    else undo()
-  } else if (k === 'y') {
+    void structDelete()
+    return
+  }
+  if (e.key.startsWith('Arrow')) {
+    if (!rootSelection.value.length) return
     e.preventDefault()
-    redo()
+    const step = e.shiftKey ? 10 : 1
+    const [dx, dy] =
+      e.key === 'ArrowLeft'
+        ? [-step, 0]
+        : e.key === 'ArrowRight'
+          ? [step, 0]
+          : e.key === 'ArrowUp'
+            ? [0, -step]
+            : [0, step]
+    void nudgeSelection(dx, dy)
   }
 }
 
@@ -722,7 +997,10 @@ onMounted(() => {
   window.addEventListener('keydown', onKey)
   open()
 })
-onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKey)
+  if (movieclipTimer) clearTimeout(movieclipTimer)
+})
 </script>
 
 <template>
@@ -769,6 +1047,18 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           >
             {{ c.name }}
           </div>
+          <template v-if="movieclips.length">
+            <div class="section-title" style="padding: 8px 10px 0">动效资源</div>
+            <div
+              v-for="m in movieclips"
+              :key="m.id"
+              class="comp"
+              :title="m.name"
+              @click="previewMovieclip(m)"
+            >
+              {{ m.name }}
+            </div>
+          </template>
         </template>
       </div>
 
@@ -798,6 +1088,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           </button>
         </div>
         <Stage
+          ref="stageRef"
           :comp="comp"
           :project="project"
           :pkg="comp?.package ?? currentPkg"
@@ -807,6 +1098,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           @marquee="onCanvasMarquee"
           @move="onCanvasMove"
           @resize="onCanvasResize"
+          @resize-many="onCanvasResizeMany"
           @enter="onCanvasEnter"
         />
         <div class="section-title">
@@ -827,13 +1119,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
             v-model="newRes"
             :disabled="busy || !addChoices.length"
             class="res"
-            :title="addChoices.length ? '选择当前包里的资源' : '当前包里没有这类资源'"
+            :title="addChoices.length ? '选择资源（跨包会写 pkg）' : '工程里没有这类资源'"
           >
-            <option v-for="r in addChoices" :key="r.id" :value="r.id">{{ resLabel(r) }}</option>
+            <option v-for="r in addChoices" :key="resKey(r)" :value="resKey(r)">
+              {{ resLabel(r) }}
+            </option>
           </select>
           <button :disabled="!canAdd" @click="structAdd">新增</button>
           <span v-if="(newKind === 'image' || newKind === 'component') && !addChoices.length" class="hint">
-            当前包无此类资源
+            工程内无此类资源
           </span>
           <span class="sep" />
           <button :disabled="!canStruct" @click="structDelete">删除</button>
@@ -907,6 +1201,25 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           </div>
         </template>
 
+        <template v-if="comp && comp.transitions?.length">
+          <div class="section-title">动效</div>
+          <div class="page-row">
+            <span class="k">预览</span>
+            <div class="page-btns">
+              <button
+                v-for="t in comp.transitions"
+                :key="t.name"
+                class="page-btn"
+                :title="`${t.items.length} 项${t.autoPlay ? ` · autoPlay${t.autoPlayRepeat === -1 ? ' (循环)' : ''}` : ''}`"
+                @click="stageRef?.playTransition(t)"
+              >
+                {{ t.name || 'transition' }}{{ t.autoPlay ? ' ·auto' : '' }}
+              </button>
+              <button class="page-btn" @click="stageRef?.stopTransition()">停止</button>
+            </div>
+          </div>
+        </template>
+
         <template v-if="issues.length">
           <div class="section-title">校验（{{ errorCount }} 错误）</div>
           <div v-for="(i, idx) in issues" :key="idx" class="issue">
@@ -924,6 +1237,50 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
       <span :class="errorCount ? 'err' : 'ok'">
         {{ errorCount ? `校验 ${errorCount} 错误` : '校验通过' }}
       </span>
+    </div>
+
+    <div v-if="movieclipPreview" class="movieclip-modal" @click.self="closeMovieclip">
+      <div class="movieclip-card">
+        <img
+          :src="movieclipPreview.frames[movieclipPreview.index]?.png"
+          :alt="movieclipPreview.name"
+        />
+        <div class="movieclip-controls">
+          <button class="page-btn" @click="toggleMovieclipPlay">
+            {{ movieclipPreview.playing ? '暂停' : '播放' }}
+          </button>
+          <button class="page-btn" title="上一帧（←）" @click="stepMovieclip(-1)">◀</button>
+          <button class="page-btn" title="下一帧（→）" @click="stepMovieclip(1)">▶</button>
+          <input
+            class="mc-range"
+            type="range"
+            min="0"
+            :max="movieclipPreview.frames.length - 1"
+            :value="movieclipPreview.index"
+            aria-label="帧"
+            @input="onMovieclipSeek"
+          />
+          <span class="mc-frame">
+            {{ movieclipPreview.index + 1 }}/{{ movieclipPreview.frames.length }}
+          </span>
+        </div>
+        <div class="movieclip-cap">
+          <span>
+            {{ movieclipPreview.name }} · {{ movieclipPreview.frames[movieclipPreview.index]?.delay || 0 }}ms
+            · 共 {{ movieclipDuration }}ms
+          </span>
+          <label class="mc-loop" title="循环（空格播放/暂停，←→ 切帧）">
+            <input type="checkbox" :checked="movieclipPreview.loop" @change="toggleMovieclipLoop" />
+            循环
+          </label>
+          <select class="mc-speed" :value="String(movieclipPreview.speed)" @change="onMovieclipSpeed">
+            <option value="0.5">0.5×</option>
+            <option value="1">1×</option>
+            <option value="2">2×</option>
+          </select>
+          <button class="page-btn" @click="closeMovieclip">关闭</button>
+        </div>
+      </div>
     </div>
   </div>
 </template>

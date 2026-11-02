@@ -1,0 +1,9 @@
+{
+  "name": "com.rea.publish",
+  "displayName": "REA Publish",
+  "description": "Run official PublishHandler for byte comparison",
+  "version": "0.0.1",
+  "author": { "name": "rea" },
+  "icon": "",
+  "main": "main.lua"
+}

@@ -10,7 +10,7 @@
 //! - `fgui_bulk`           批量改（事务：全部成功才落盘）
 
 use fgui_import::{AssetKind, DragonBonesRequest, ImportRequest, PsdRequest, SpineRequest};
-use fgui_model::{ApplyReport, Project, SetOp, StructOp};
+use fgui_model::{Command, Project, SetOp, StructOp};
 use rmcp::{
     handler::server::{router::tool::ToolRouter, wrapper::Parameters},
     model::*,
@@ -21,7 +21,15 @@ use std::path::PathBuf;
 
 #[derive(Clone)]
 pub struct FguiServer {
+    // rmcp 的 #[tool_router] 宏通过这个字段生成路由；编译器看不到宏内部读取。
+    #[allow(dead_code)]
     tool_router: ToolRouter<Self>,
+}
+
+impl Default for FguiServer {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 // ----------------------------- 参数模型 -----------------------------
@@ -128,7 +136,6 @@ impl From<StructOpArg> for StructOp {
     }
 }
 
-
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
 pub struct ImportAssetArg {
     pub project: String,
@@ -216,6 +223,39 @@ pub struct ImportDragonBonesArg {
 }
 
 #[derive(Debug, Deserialize, schemars::JsonSchema)]
+pub struct PublishArg {
+    pub project: String,
+    /// 包目录名，如 Basic / Builder
+    pub package: String,
+    /// 输出 *_fui.bytes 的绝对路径
+    pub out: String,
+    /// 可选官方发布包；提供且 from_scratch=false 时借用其 rawData/布局/字符串表
+    #[serde(default)]
+    pub baseline: Option<String>,
+    /// 默认：没有 baseline 就从 XML 从零生成
+    #[serde(default)]
+    pub from_scratch: Option<bool>,
+    /// from-scratch 自动图集时可选写出的 atlas0.png 路径
+    #[serde(default)]
+    pub atlas_png: Option<String>,
+    /// 包级分支列表（XML 无分支定义时显式给出）
+    #[serde(default)]
+    pub branches: Option<Vec<String>>,
+    /// 分支发布模式：merged（主干 id + 分支内容）或 separate（主干+分支双 item）
+    #[serde(default)]
+    pub branch_mode: Option<String>,
+    /// merged 模式的活跃分支名（如 dev）
+    #[serde(default)]
+    pub branch: Option<String>,
+    /// 显式资源 id 重映射：{"old00001":"new00001"}
+    #[serde(default)]
+    pub id_map: Option<std::collections::HashMap<String, String>>,
+    /// 当前编辑器版本把 rotated sprite 的 rect 写成 (x,y,h,w)；旧基线是 (x,y,w,h)
+    #[serde(default)]
+    pub rotated_wh: Option<bool>,
+}
+
+#[derive(Debug, Deserialize, schemars::JsonSchema)]
 pub struct SetOpArg {
     pub package: String,
     pub component: String,
@@ -253,15 +293,21 @@ fn json<T: serde::Serialize>(v: &T) -> Result<String, McpError> {
 #[tool_router]
 impl FguiServer {
     pub fn new() -> Self {
-        Self { tool_router: Self::tool_router() }
+        Self {
+            tool_router: Self::tool_router(),
+        }
     }
 
-    #[tool(description = "打开 FGUI 工程并返回概览：包、资源统计、校验错误数。project 为工程根目录绝对路径。")]
+    #[tool(
+        description = "打开 FGUI 工程并返回概览：包、资源统计、校验错误数。project 为工程根目录绝对路径。"
+    )]
     async fn fgui_open(&self, Parameters(a): Parameters<ProjectArg>) -> Result<String, McpError> {
         json(&open(&a.project)?.info_json())
     }
 
-    #[tool(description = "列出工程资源（可按包、类型过滤），返回 id/name/kind/path/exported/文件是否存在。")]
+    #[tool(
+        description = "列出工程资源（可按包、类型过滤），返回 id/name/kind/path/exported/文件是否存在。"
+    )]
     async fn fgui_list_resources(
         &self,
         Parameters(a): Parameters<ListResourcesArg>,
@@ -270,7 +316,9 @@ impl FguiServer {
         json(&p.resources_json(a.package.as_deref(), a.kind.as_deref()))
     }
 
-    #[tool(description = "读取组件结构：返回 displayList 元素树（id、name、kind、全部属性、深度）。")]
+    #[tool(
+        description = "读取组件结构：返回 displayList 元素树（id、name、kind、全部属性、深度）。"
+    )]
     async fn fgui_read(&self, Parameters(a): Parameters<ReadArg>) -> Result<String, McpError> {
         let p = open(&a.project)?;
         let pkg = p
@@ -282,7 +330,9 @@ impl FguiServer {
         json(&p.component_json(pkg, &comp))
     }
 
-    #[tool(description = "反查资源引用：某个图片/组件被哪些组件的哪些元素引用（src / ui:// url）。")]
+    #[tool(
+        description = "反查资源引用：某个图片/组件被哪些组件的哪些元素引用（src / ui:// url）。"
+    )]
     async fn fgui_find_refs(&self, Parameters(a): Parameters<RefsArg>) -> Result<String, McpError> {
         let p = open(&a.project)?;
         let hits = p
@@ -291,12 +341,78 @@ impl FguiServer {
         json(&serde_json::json!({ "count": hits.len(), "refs": hits }))
     }
 
-    #[tool(description = "工程校验：缺失文件、未知 src、坏 ui:// 引用、重复元素 id、XML 解析失败。")]
-    async fn fgui_validate(&self, Parameters(a): Parameters<ProjectArg>) -> Result<String, McpError> {
+    #[tool(
+        description = "工程校验：缺失文件、未知 src、坏 ui:// 引用、重复元素 id、XML 解析失败。"
+    )]
+    async fn fgui_validate(
+        &self,
+        Parameters(a): Parameters<ProjectArg>,
+    ) -> Result<String, McpError> {
         json(&open(&a.project)?.validate_json())
     }
 
-    #[tool(description = "修改单个元素的属性（或删除属性）。dry_run=true 只返回将要发生的变更，不写盘。写回按字节保留其他内容。")]
+    #[tool(description = "撤销最近一次命令层编辑（带文件哈希校验；返回的 inverse 就是重做命令）。")]
+    async fn fgui_undo(&self, Parameters(a): Parameters<ProjectArg>) -> Result<String, McpError> {
+        let p = open(&a.project)?;
+        match p
+            .undo_last()
+            .map_err(|e| McpError::invalid_params(format!("{e}"), None))?
+        {
+            Some(report) => json(&serde_json::json!({ "undone": true, "report": report })),
+            None => json(&serde_json::json!({ "undone": false, "report": null })),
+        }
+    }
+
+    #[tool(
+        description = "发布包：从工程 XML 构建 *_fui.bytes。默认从零生成；给 baseline 且 from_scratch=false 时借用官方 rawData/布局/字符串表做对照。"
+    )]
+    async fn fgui_publish(
+        &self,
+        Parameters(a): Parameters<PublishArg>,
+    ) -> Result<String, McpError> {
+        let from_scratch = a.from_scratch.unwrap_or(a.baseline.is_none());
+        let baseline = match a.baseline.as_deref() {
+            Some(path) => Some(
+                std::fs::read(path)
+                    .map_err(|e| McpError::invalid_params(format!("读 {path} 失败：{e}"), None))?,
+            ),
+            None => None,
+        };
+        let project = PathBuf::from(&a.project);
+        let out = PathBuf::from(&a.out);
+        let atlas_png = a.atlas_png.as_ref().map(PathBuf::from);
+        let branch_mode = match a.branch_mode.as_deref() {
+            None => None,
+            Some(s) => Some(fgui_publish::branch::BranchMode::parse(s).ok_or_else(|| {
+                McpError::invalid_params(format!("branch_mode 只支持 merged/separate：{s}"), None)
+            })?),
+        };
+        let req = fgui_publish::publish::Request {
+            project: &project,
+            package: &a.package,
+            baseline: baseline.as_deref(),
+            from_scratch,
+            out: &out,
+            atlas_png: atlas_png.as_deref(),
+            branches: a.branches.as_deref(),
+            branch_mode,
+            branch: a.branch.as_deref(),
+            id_map: a.id_map.as_ref(),
+            rotated_wh: a.rotated_wh.unwrap_or(false),
+        };
+        let outcome = fgui_publish::publish::from_xml(&req)
+            .map_err(|e| McpError::invalid_params(format!("{e}"), None))?;
+        json(&serde_json::json!({
+            "out": out.display().to_string(),
+            "package": a.package,
+            "bytes": outcome.bytes,
+            "from_scratch": outcome.from_scratch,
+        }))
+    }
+
+    #[tool(
+        description = "修改单个元素的属性（或删除属性）。dry_run=true 只返回将要发生的变更，不写盘。写回按字节保留其他内容。"
+    )]
     async fn fgui_set(&self, Parameters(a): Parameters<SetArg>) -> Result<String, McpError> {
         let p = open(&a.project)?;
         let op = SetOp {
@@ -306,33 +422,50 @@ impl FguiServer {
             attrs: a.attrs.unwrap_or_default(),
             remove: a.remove.unwrap_or_default(),
         };
-        let report: ApplyReport = p
-            .apply(&[op], a.dry_run.unwrap_or(false))
+        let report = p
+            .apply_commands(&[Command::Set(op)], a.dry_run.unwrap_or(false))
             .map_err(|e| McpError::invalid_params(format!("{e}"), None))?;
         json(&report)
     }
 
-    #[tool(description = "结构编辑：add/remove/move/clone（作用在 displayList 直接子级）。带工程写锁、校验与回滚；dry_run=true 只报告。")]
+    #[tool(
+        description = "结构编辑：add/remove/move/clone（作用在 displayList 直接子级）。带工程写锁、校验与回滚；dry_run=true 只报告。"
+    )]
     async fn fgui_struct(&self, Parameters(a): Parameters<StructArg>) -> Result<String, McpError> {
         let p = open(&a.project)?;
-        let ops: Vec<StructOp> = a.ops.into_iter().map(StructOp::from).collect();
+        let commands: Vec<Command> = a
+            .ops
+            .into_iter()
+            .map(|op| Command::Struct(StructOp::from(op)))
+            .collect();
         let report = p
-            .apply_struct(&ops, a.dry_run.unwrap_or(false))
+            .apply_commands(&commands, a.dry_run.unwrap_or(false))
             .map_err(|e| McpError::invalid_params(format!("{e}"), None))?;
         json(&report)
     }
 
-    #[tool(description = "批量修改（跨组件、跨包）。事务语义：任一操作失败则整体不写；写后自动校验。dry_run=true 只报告。")]
+    #[tool(
+        description = "批量修改（跨组件、跨包）。事务语义：任一操作失败则整体不写；写后自动校验。dry_run=true 只报告。"
+    )]
     async fn fgui_bulk(&self, Parameters(a): Parameters<BulkArg>) -> Result<String, McpError> {
         let p = open(&a.project)?;
-        let ops: Vec<SetOp> = a.ops.into_iter().map(SetOp::from).collect();
+        let commands: Vec<Command> = a
+            .ops
+            .into_iter()
+            .map(|op| Command::Set(SetOp::from(op)))
+            .collect();
         let report = p
-            .apply(&ops, a.dry_run.unwrap_or(false))
+            .apply_commands(&commands, a.dry_run.unwrap_or(false))
             .map_err(|e| McpError::invalid_params(format!("{e}"), None))?;
         json(&report)
     }
-    #[tool(description = "导入普通资产（image/font/sound/misc）到包并登记 package.xml。file 为外部绝对路径。")]
-    async fn fgui_import_asset(&self, Parameters(a): Parameters<ImportAssetArg>) -> Result<String, McpError> {
+    #[tool(
+        description = "导入普通资产（image/font/sound/misc）到包并登记 package.xml。file 为外部绝对路径。"
+    )]
+    async fn fgui_import_asset(
+        &self,
+        Parameters(a): Parameters<ImportAssetArg>,
+    ) -> Result<String, McpError> {
         let kind = AssetKind::from_str(&a.kind)
             .map_err(|e| McpError::invalid_params(format!("{e}"), None))?;
         let path = a.path.unwrap_or_else(|| match kind {
@@ -341,11 +474,7 @@ impl FguiServer {
             AssetKind::Sound => "/sounds/".into(),
             AssetKind::Misc => "/".into(),
         });
-        let attrs: Vec<(String, String)> = a
-            .attrs
-            .unwrap_or_default()
-            .into_iter()
-            .collect();
+        let attrs: Vec<(String, String)> = a.attrs.unwrap_or_default().into_iter().collect();
         let report = fgui_import::import_checked(&ImportRequest {
             project: PathBuf::from(&a.project),
             package: a.package,
@@ -361,7 +490,10 @@ impl FguiServer {
     }
 
     #[tool(description = "导入 PSD：合成图/图层 + 可选 FGUI 组件（扁平或按组嵌套）。")]
-    async fn fgui_import_psd(&self, Parameters(a): Parameters<ImportPsdArg>) -> Result<String, McpError> {
+    async fn fgui_import_psd(
+        &self,
+        Parameters(a): Parameters<ImportPsdArg>,
+    ) -> Result<String, McpError> {
         let report = fgui_import::import_psd(&PsdRequest {
             project: PathBuf::from(&a.project),
             package: a.package,
@@ -382,7 +514,10 @@ impl FguiServer {
     }
 
     #[tool(description = "导入 Spine：skeleton + atlas + textures，登记 spine/misc/image。")]
-    async fn fgui_import_spine(&self, Parameters(a): Parameters<ImportSpineArg>) -> Result<String, McpError> {
+    async fn fgui_import_spine(
+        &self,
+        Parameters(a): Parameters<ImportSpineArg>,
+    ) -> Result<String, McpError> {
         let report = fgui_import::import_spine(&SpineRequest {
             project: PathBuf::from(&a.project),
             package: a.package,
@@ -400,8 +535,13 @@ impl FguiServer {
         json(&report)
     }
 
-    #[tool(description = "导入 DragonBones：skeleton + texture-json + png，登记 dragonbones/misc/image。")]
-    async fn fgui_import_dragonbones(&self, Parameters(a): Parameters<ImportDragonBonesArg>) -> Result<String, McpError> {
+    #[tool(
+        description = "导入 DragonBones：skeleton + texture-json + png，登记 dragonbones/misc/image。"
+    )]
+    async fn fgui_import_dragonbones(
+        &self,
+        Parameters(a): Parameters<ImportDragonBonesArg>,
+    ) -> Result<String, McpError> {
         let report = fgui_import::import_dragonbones(&DragonBonesRequest {
             project: PathBuf::from(&a.project),
             package: a.package,
@@ -418,9 +558,7 @@ impl FguiServer {
         .map_err(|e| McpError::invalid_params(format!("{e}"), None))?;
         json(&report)
     }
-
 }
-
 
 #[tool_handler]
 impl ServerHandler for FguiServer {

@@ -78,12 +78,7 @@ fn hex(c: &ag_psd::psd::Color) -> String {
     match c {
         ag_psd::psd::Color::Rgb(c) => rgba(f(c.r), f(c.g), f(c.b), 255),
         ag_psd::psd::Color::Rgba(c) => rgba(f(c.r), f(c.g), f(c.b), f(c.a)),
-        ag_psd::psd::Color::Frgb(c) => rgba(
-            f(c.fr * 255.0),
-            f(c.fg * 255.0),
-            f(c.fb * 255.0),
-            255,
-        ),
+        ag_psd::psd::Color::Frgb(c) => rgba(f(c.fr * 255.0), f(c.fg * 255.0), f(c.fb * 255.0), 255),
         ag_psd::psd::Color::Grayscale(c) => {
             let v = (c.k * 255.0).round().clamp(0.0, 255.0) as u8;
             format!("#{v:02x}{v:02x}{v:02x}")
@@ -131,15 +126,17 @@ fn walk(
                 .to_string();
             let x = layer.left.unwrap_or(0.0).round() as i32;
             let y = layer.top.unwrap_or(0.0).round() as i32;
-            let w = (layer.right.unwrap_or(0.0) - layer.left.unwrap_or(0.0)).max(0.0).round() as i32;
-            let h = (layer.bottom.unwrap_or(0.0) - layer.top.unwrap_or(0.0)).max(0.0).round() as i32;
+            let w = (layer.right.unwrap_or(0.0) - layer.left.unwrap_or(0.0))
+                .max(0.0)
+                .round() as i32;
+            let h = (layer.bottom.unwrap_or(0.0) - layer.top.unwrap_or(0.0))
+                .max(0.0)
+                .round() as i32;
             let font_size = style.and_then(|s| s.font_size).unwrap_or(12.0).round() as i32;
             let stroke_color = if style.and_then(|s| s.stroke_flag) == Some(false) {
                 None
             } else {
-                style
-                    .and_then(|s| s.stroke_color.as_ref())
-                    .map(hex)
+                style.and_then(|s| s.stroke_color.as_ref()).map(hex)
             };
             let stroke_size = style
                 .and_then(|s| s.outline_width)
@@ -195,14 +192,7 @@ fn walk(
         let child_alpha = layer_alpha;
         let child_hidden = layer_hidden;
         for c in children {
-            walk(
-                c,
-                include_hidden,
-                path,
-                child_alpha,
-                child_hidden,
-                out,
-            );
+            walk(c, include_hidden, path, child_alpha, child_hidden, out);
         }
         if named {
             path.pop();
@@ -230,7 +220,6 @@ pub fn extract_texts(path: &Path, include_hidden: bool) -> Result<Vec<PsdTextRep
     }
     Ok(out)
 }
-
 
 fn walk_meta(
     layer: &Layer,
@@ -366,7 +355,6 @@ pub fn text_element(t: &PsdTextReport, id: &str) -> String {
         fgui_xml::escape(&t.content)
     )
 }
-
 
 pub fn text_element_at(
     t: &PsdTextReport,

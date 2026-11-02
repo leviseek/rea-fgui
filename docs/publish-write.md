@@ -3,10 +3,15 @@
 > 目标：把 FairyGUI 工程（`assets/<Pkg>/package.xml` + 组件 XML）序列化成官方发布的
 > `Basic_fui.bytes` / `Builder_fui.bytes`，做 **byte 级**对照。
 >
-> 结论（2026-10）：**容器层已 100% 攻破**。两个真实包都能从 XML 重新构建出
-> **逐字节一致**的文件（52516 B / 337755 B），块偏移、`nextRel`、计数全部由代码重算。
-> 仍缺两块：**组件等资源的构造序列化（rawData）** 与 **图集装箱 + PNG 编码**；
-> 对照实验里这两块借用了官方产物，借用的边界在 §5 写清楚。
+> 结论（2026-10-30）：**容器 + rawData + 图集布局/PNG 都能从 XML 从零生成**。两个真实包
+> 都能重新构建出**逐字节一致**的文件（52516 B / 337755 B），块偏移、`nextRel`、计数全部由代码重算。
+> 剩余是 font 纹理页导出；branch 发布模式（merged/separate）已接线并与官方逐字节一致，
+> 详见 §7 与 [STATUS.md](STATUS.md)。
+>
+> **口径（2026-11-01）**：canonical 编辑器 UI（`D:/ai-work/fgui-agent/FairyGUI-Editor/ui`，
+> Unity，LF）发布为 **52,516 / 337,744 B**；本文与 gate 里的 **52,516 / 337,755 B** 是
+> `fgui_lab`（同一套 UI 的 CocosCreator fork，CRLF）——Builder 多出的 11 B 是属性值裸换行的 11 个 CR，不是格式/语义差异。闭环冒烟 `scripts/editor_ui_publish_smoke.py`
+> 对 canonical UI 为 **100.0000%**。
 
 ## 复现命令
 
@@ -610,19 +615,68 @@ Basic 回归：`cargo test -p fgui-publish --test atlas_trim`（PNG + SVG trim +
 + `libloading`（动态加载 libvips）；图集 PNG 由 `atlas::write_atlas_png` 输出（canonical 字节），
 Basic/Builder 的 atlas0 与官方逐像素 0 差异。
 
-### 6.3 未覆盖的类型
+### 6.3 exotic 类型（合成包官方对照）
 
-`sound`(2)、`misc`(7)、`spine`(9)、`dragonbones`(10)、`font`(5) 已按格式实现字节
-布局（`xmlpkg` 只在遇到未知类型时 `Error::Unsupported`），但没有对应测试样本；
-Basic/Builder 里没有这些类型。
+Basic/Builder 里没有这些类型。2026-10-30 用合成包 + 官方 `PublishHandler` 补齐对照：
+
+| 包 | 内容 | 官方 vs 我方 |
+| --- | --- | --- |
+| Probe | sound + misc | 214 B，**100.0000%** |
+| Probe2 | spine + dragonbones + font | 351 B，**100.0000%** |
+| Probe3 | font（1 字形） | 238 B，**100.0000%** |
+| Probe5 | font（2 页 / chnl 0·7 / 非 BMP 码位 / 行序不排序） | 272 B，**100.0000%** |
+| Probe11 | 像素命中（两张 16×16 掩码） | 762 B，**100.0000%** |
+| Probe16 | 像素命中（掩码子图 xy=4,4） | 435 B，**100.0000%** |
+| Probe18 | 像素命中（SVG 掩码） | block3 29 B **100.0000%**；整包 435 vs 451 B，差异仅在 atlas SVG trim 元数据（block2） |
+
+实测规则：sound/misc 的 `file` 是 `{id}.{ext}`；spine/dragonbones 用源文件名；
+font 不写 `file`，把 `.fnt` 解析成**大端** rawData（格式与实测证据见
+`crates/fgui-publish/src/font.rs` 模块注释）。`font` 未覆盖：多页字形的纹理页索引
+如何进入运行时（当前 rawData 与官方逐字节一致，但编辑器不导出页图资源）。
+
+block3（像素命中）也已对齐：组件根 `hitTest="<子图片>"` 时，rawData 末尾写
+`S 掩码资源 id + i32 x + i32 y`；block3 按掩码图生成——字符串表下标、8 字节头、
+`pixelWidth = 源宽/2`、`scale = 2`、位图；采样取源图 `(2x+1, 2y+1)`，`alpha > 10`
+命中，行内 LSB-first。证据与格式见 `crates/fgui-publish/src/hittest.rs`。
+SVG 掩码：按 package.xml 声明的宽高光栅化后再采样（有 libvips 时优先，缺失时回退 resvg）。
+Probe18（`rect + circle` 的 16×16 SVG）block3 29 B 与官方逐字节一致。注意含 SVG 的整包
+仍可能因 atlas 的 SVG trim 元数据（block2 offset/rect）与官方不同；这不影响 block3。
+一个掩码被多个组件引用只写一条。
 
 ## 7. 剩余风险
 
-* **压缩分支未验证**：官方压缩用 **raw deflate**（`deflateRaw_1`），本实现用的是
-  `flate2` 的 zlib 包装；`compressed=0` 时不影响，开压缩需改。
-* **分支（branch）**：Basic 的 `branchCnt=0`、Builder=2 都能往返；但"从 XML 推导
-  分支列表"还没做（`xmlpkg` 目前写空），开分支发布需补。
-* **像素命中块（block3）**：Basic/Builder 都没有，二进制布局按官方实现写了但无样本。
-* **id 重映射**：官方 `getPublishedItemId` 支持发布时改 id；本实现假定 id 不变。
+* **压缩分支**：已改为官方同款 **raw deflate**（`flate2::DeflateEncoder/DeflateDecoder`），
+  并有 `compressed_package_roundtrips_with_raw_deflate` 往返测试；但仓库里没有官方
+  `compressed=1` 样本，尚未做字节级对照。
+* **官方重发布**：`tools/editor-publish`（进程内 `PublishHandler`）已能对改后工程重发布。
+  rotated sprite 的 rect 口径随目标不同：`fgui_lab`（CocosCreator fork）当前重发布写
+  `(x,y,h,w)`，加 `--rotated-wh` 后同 52,527 B、**100.0000%**；canonical 编辑器 UI
+  （`ui/`，Unity）写 `(x,y,w,h)`，默认口径同 52,516 / 337,744 B、**100.0000%**
+  （`scripts/editor_ui_publish_smoke.py`）。两套约定并存，别混用。
+* **分支（branch）**：自动发现已实现。分支差异放在 `<project>/assets_<branch>/<pkg>/package_branch.xml`
+  （根 `branchDescription`）；按 **类型 + path + name** 与主干匹配。`publish-encode branch-plan
+  --project <dir> --package <pkg>` 输出 `branches` 和每个分支资源的 `mainId`（fixture 验证
+  `dev`、kn7w3→kn7w0、kn7w2→kn7w1）。官方两种发布模式已用同一 fixture 实测：
+  - merged（`Publish.json branchProcessing=1`）：469 B；只保留主干 id，内容/尺寸取分支，
+    `item.branches` 写分支 id，字符串保留分支 id，单 atlas，item 分支表为空；
+  - separate（=0）：806 B；主干与分支 item 都输出，分支 item `branch=dev`，双 atlas
+    （`atlas100/atlas0_dev.png` + `atlas0/atlas0.png`），item block 的 ver2 分支表含 ["dev"]。
+    实测两张 atlas 的 sprite 区域与主/分支源 PNG 逐像素一致，区域外 alpha 全 0。
+  发布接线已实现：`publish-encode from-xml --branch-mode merged --branch dev` / `--branch-mode separate`，
+  HTTP `branch_mode`/`branch`、MCP 同名字段。两种模式与官方产物 **逐字节一致**
+  （merged 469 B、separate 806 B），atlas PNG 逐像素 0 差异；`scripts/branch_publish_smoke.py`
+  与 `crates/fgui-publish/tests/branch_publish.rs` 用固化基准回归。
+  边界：separate 按 `seperatedAtlasForBranch=true` 生成双 atlas；多分支的 atlas 命名
+  （`atlas{分支序号+1}{页:02}` / `atlas{页}_{分支}.png`）只验证了单分支 fixture；
+  无主干的 merged 分支资源按自身 id 输出；分支 movieclip/font、`package_branch.xml` 的
+  gridTile/duplicatePadding 未与官方对照。现有 `--branches` 仍是显式 block5，不等同这两种模式。
+* **像素命中块（block3）**：已用合成包（Probe11/16 整包；Probe18 SVG 掩码的 block3）
+  对齐官方字节，采样规则见 §6.3；Basic/Builder 本身没有命中组件。含 SVG 的整包
+  仍可能因 atlas trim 元数据不同而字节不等，不影响 block3。
+* **id 重映射**：支持显式映射 `publish-encode from-xml --id-map old=new,...`（HTTP `id_map` /
+  MCP `id_map` 同义）。语义同 OpenFairyGUI `getPublishedItemId(item) = effectiveResourceIds.get(id) ?? id`。
+  实现是构建后重写 `Package::strings` 及 item/sprite/file：rawData/block3 都是字符串下标，
+  会自动跟随；目标 id 必须唯一、8 位字母数字。分支自动推导仍不可行（XML 无成员信息）；
+  movieclip 帧 id 不重映射。
 * **未使用的旧 API**：`lib.rs::parse` 只投影对照字段，`crates/fgui-publish/src/bin/publish_check.rs`
   仍依赖它；扩展格式时注意保持兼容。

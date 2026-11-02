@@ -103,7 +103,10 @@ fn ensure_display_list<'a>(root: &'a mut Element, style: &Style) -> Result<&'a m
     let pos = root.children.len();
     root.children.insert(pos, Node::Elem(elem));
     // 换行 + 一级缩进
-    root.children.insert(pos, Node::Text(format!("{}{}", style.eol, indent(style, 1))));
+    root.children.insert(
+        pos,
+        Node::Text(format!("{}{}", style.eol, indent(style, 1))),
+    );
     Ok(display_list(root).expect("just created"))
 }
 
@@ -138,7 +141,8 @@ fn remove_element_from(parent: &mut Element, element_index: usize) {
     if pos >= parent.children.len() {
         return;
     }
-    let take_prev = pos > 0 && matches!(&parent.children[pos - 1], Node::Text(t) if t.trim().is_empty());
+    let take_prev =
+        pos > 0 && matches!(&parent.children[pos - 1], Node::Text(t) if t.trim().is_empty());
     parent.children.remove(pos);
     if take_prev {
         parent.children.remove(pos - 1);
@@ -265,7 +269,11 @@ impl Project {
     }
 
     /// 调用方必须已持有写锁（或 dry_run）。
-    pub(crate) fn apply_struct_locked(&self, ops: &[StructOp], dry_run: bool) -> Result<StructReport> {
+    pub(crate) fn apply_struct_locked(
+        &self,
+        ops: &[StructOp],
+        dry_run: bool,
+    ) -> Result<StructReport> {
         let baseline_errors = self
             .validate()
             .iter()
@@ -338,8 +346,9 @@ impl Project {
                     "remove" => {
                         let key = op.element.clone();
                         let parent = ensure_display_list(&mut comp.doc.root, &style)?;
-                        let idx = child_element_index(parent, &key)
-                            .ok_or_else(|| Error::NotFound(format!("{} 中找不到元素 {key}", comp.name)))?;
+                        let idx = child_element_index(parent, &key).ok_or_else(|| {
+                            Error::NotFound(format!("{} 中找不到元素 {key}", comp.name))
+                        })?;
                         let raw = parent
                             .elems()
                             .nth(idx)
@@ -493,18 +502,26 @@ impl Project {
             pending.push((comp.path.clone(), original, comp.to_bytes()));
         }
 
-        let mut issues = Vec::new();
+        let mut issues;
         let mut rolled_back = false;
+        let batch = crate::atomic::BatchWrite::new(
+            pending
+                .iter()
+                .map(|(path, old, new)| {
+                    (
+                        path.clone(),
+                        old.as_bytes().to_vec(),
+                        new.as_bytes().to_vec(),
+                    )
+                })
+                .collect(),
+        );
         if !dry_run {
-            for (path, _old, text) in &pending {
-                std::fs::write(path, text)?;
-            }
+            batch.commit()?;
             issues = self.validate();
             let now_errors = issues.iter().filter(|i| i.level == "error").count();
             if now_errors > baseline_errors {
-                for (path, old, _new) in &pending {
-                    std::fs::write(path, old)?;
-                }
+                batch.rollback()?;
                 rolled_back = true;
                 issues = self.validate();
             }

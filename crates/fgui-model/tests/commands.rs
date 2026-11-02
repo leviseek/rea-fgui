@@ -90,7 +90,9 @@ fn set_undo_redo_restores_bytes() {
     let before = main_xml(&root);
     let p = open(&root);
 
-    let r = p.apply_commands(&[set_op("n0_abcd", "xy", "10,20")], false).unwrap();
+    let r = p
+        .apply_commands(&[set_op("n0_abcd", "xy", "10,20")], false)
+        .unwrap();
     assert!(r.written && !r.rolled_back, "{r:?}");
     assert!(r.journal_id.is_some());
     assert_eq!(r.inverse.len(), 1);
@@ -240,6 +242,42 @@ fn undo_refuses_after_external_change() {
 
     let err = p.undo_last().unwrap_err();
     assert!(format!("{err}").contains("又被改过"), "{err}");
+}
+
+#[test]
+fn checked_commands_refuse_stale_expect() {
+    let root = fixture("expect");
+    let p = open(&root);
+    let first = p
+        .apply_commands(&[set_op("n0_abcd", "xy", "1,1")], false)
+        .unwrap();
+    assert!(first.files.contains_key("assets/P/Main.xml"), "{first:?}");
+
+    // 外部改动后再撤销：expect 与当前文件不一致，必须拒绝，不能覆盖。
+    let path = root.join("assets/P/Main.xml");
+    let mut text = std::fs::read_to_string(&path).unwrap();
+    text = text.replace(r#"xy="1,1""#, r#"xy="2,2""#);
+    std::fs::write(&path, &text).unwrap();
+
+    let err = p
+        .apply_commands_checked(&first.inverse, false, Some(&first.files))
+        .unwrap_err();
+    assert!(format!("{err}").contains("拒绝覆盖"), "{err}");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
+}
+
+#[test]
+fn checked_commands_accept_current_expect() {
+    let root = fixture("expect-ok");
+    let p = open(&root);
+    let first = p
+        .apply_commands(&[set_op("n0_abcd", "xy", "1,1")], false)
+        .unwrap();
+    let undo = p
+        .apply_commands_checked(&first.inverse, false, Some(&first.files))
+        .unwrap();
+    assert!(undo.written, "{undo:?}");
+    assert!(undo.files.contains_key("assets/P/Main.xml"), "{undo:?}");
 }
 
 #[test]

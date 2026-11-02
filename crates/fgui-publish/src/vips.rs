@@ -14,10 +14,8 @@ type VipsImage = c_void;
 
 struct Api {
     _lib: libloading::Library,
-    svgload_buffer:
-        unsafe extern "C" fn(*const c_void, usize, *mut *mut VipsImage, ...) -> i32,
-    new_from_buffer:
-        unsafe extern "C" fn(*mut c_void, usize, *const c_char, ...) -> *mut VipsImage,
+    svgload_buffer: unsafe extern "C" fn(*const c_void, usize, *mut *mut VipsImage, ...) -> i32,
+    new_from_buffer: unsafe extern "C" fn(*mut c_void, usize, *const c_char, ...) -> *mut VipsImage,
     image_get_width: unsafe extern "C" fn(*const VipsImage) -> i32,
     image_get_height: unsafe extern "C" fn(*const VipsImage) -> i32,
     image_write_to_file: unsafe extern "C" fn(*mut VipsImage, *const c_char, ...) -> i32,
@@ -42,10 +40,7 @@ fn candidates() -> Vec<PathBuf> {
         }
     }
     if let Ok(root) = std::env::var("FAIRYGUI_EDITOR") {
-        out.push(
-            PathBuf::from(root)
-                .join("FairyGUI-Editor_Data/Plugins/x86_64/libvips-42.dll"),
-        );
+        out.push(PathBuf::from(root).join("FairyGUI-Editor_Data/Plugins/x86_64/libvips-42.dll"));
     }
     out.push(PathBuf::from(
         r"C:\dev\FairyGUI-Editor\FairyGUI-Editor_Data\Plugins\x86_64\libvips-42.dll",
@@ -146,7 +141,7 @@ unsafe fn load_at(api: &Api, data: &[u8], scale: f64) -> Option<*mut VipsImage> 
         buf.as_mut_ptr() as *const c_void,
         buf.len(),
         &mut out,
-        b"scale\0".as_ptr() as *const c_char,
+        c"scale".as_ptr(),
         scale,
         std::ptr::null::<c_char>(),
     );
@@ -181,9 +176,9 @@ unsafe fn resize_to(
         image,
         &mut out,
         width as f64 / ow as f64,
-        b"vscale\0".as_ptr() as *const c_char,
+        c"vscale".as_ptr(),
         height as f64 / oh as f64,
-        b"kernel\0".as_ptr() as *const c_char,
+        c"kernel".as_ptr(),
         0 as c_int,
         std::ptr::null::<c_char>(),
     );
@@ -196,10 +191,7 @@ unsafe fn resize_to(
     Some(out)
 }
 
-unsafe fn write_image(
-    api: &Api,
-    image: *mut VipsImage,
-) -> Result<Option<RgbaImage>, Error> {
+unsafe fn write_image(api: &Api, image: *mut VipsImage) -> Result<Option<RgbaImage>, Error> {
     let tmp = std::env::temp_dir().join(format!(
         "fgui-svg-{}-{}.png",
         std::process::id(),
@@ -217,15 +209,15 @@ unsafe fn write_image(
         let _ = std::fs::remove_file(&tmp);
         return Ok(None);
     }
-    let img = image::open(&tmp)
-        .map_err(|e| Error::Format(format!("libvips 输出 PNG 失败：{e}")))?;
+    let img =
+        image::open(&tmp).map_err(|e| Error::Format(format!("libvips 输出 PNG 失败：{e}")))?;
     let _ = std::fs::remove_file(&tmp);
     Ok(Some(img.to_rgba8()))
 }
 
 unsafe fn unref(api: &Api, image: *mut VipsImage) {
     if !image.is_null() {
-        (api.object_unref)(image as *mut c_void);
+        (api.object_unref)(image);
     }
 }
 
@@ -239,7 +231,7 @@ pub fn decode_memory(data: &[u8]) -> Result<Option<RgbaImage>, Error> {
         let image = (api.new_from_buffer)(
             buf.as_mut_ptr() as *mut c_void,
             buf.len(),
-            b"\0".as_ptr() as *const c_char,
+            c"".as_ptr(),
             std::ptr::null::<c_char>(),
         );
         if image.is_null() {

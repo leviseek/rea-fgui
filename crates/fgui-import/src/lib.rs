@@ -6,16 +6,16 @@
 use fgui_xml::{escape, parse};
 use std::collections::HashSet;
 
+pub mod dragonbones;
 pub mod psd;
 pub mod psd_meta;
 pub mod psd_text;
-pub mod txn;
-pub mod dragonbones;
 pub mod psd_tree;
 pub mod spine;
-pub use psd::{import_psd, PsdRequest, PsdReport};
-pub use spine::{import_spine, SpineRequest, SpineReport};
-pub use dragonbones::{import_dragonbones, DragonBonesRequest, DragonBonesReport};
+pub mod txn;
+pub use dragonbones::{import_dragonbones, DragonBonesReport, DragonBonesRequest};
+pub use psd::{import_psd, PsdReport, PsdRequest};
+pub use spine::{import_spine, SpineReport, SpineRequest};
 use std::fmt;
 use std::path::{Path, PathBuf};
 
@@ -44,6 +44,12 @@ impl From<std::io::Error> for Error {
     }
 }
 
+impl From<fgui_model::Error> for Error {
+    fn from(e: fgui_model::Error) -> Self {
+        Error::Io(e.to_string())
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AssetKind {
     Image,
@@ -62,6 +68,7 @@ impl AssetKind {
         }
     }
 
+    #[allow(clippy::should_implement_trait)]
     pub fn from_str(s: &str) -> Result<Self, Error> {
         match s {
             "image" | "img" => Ok(Self::Image),
@@ -205,7 +212,10 @@ pub fn import(req: &ImportRequest) -> Result<ImportReport, Error> {
         )));
     }
     if !req.source.is_file() {
-        return Err(Error::Invalid(format!("源文件不存在：{}", req.source.display())));
+        return Err(Error::Invalid(format!(
+            "源文件不存在：{}",
+            req.source.display()
+        )));
     }
     let path = normalize_path(&req.path)?;
     let target_dir = pkg_dir.join(path.trim_start_matches('/'));
@@ -227,9 +237,7 @@ pub fn import(req: &ImportRequest) -> Result<ImportReport, Error> {
         }
     }
     if names.contains(&(path.clone(), name.clone())) {
-        return Err(Error::Conflict(format!(
-            "资源已登记：{path}{name}"
-        )));
+        return Err(Error::Conflict(format!("资源已登记：{path}{name}")));
     }
     let id = next_id(&ids, &format!("{}:{}:{}", req.package, path, name));
 
@@ -271,7 +279,7 @@ pub fn import(req: &ImportRequest) -> Result<ImportReport, Error> {
     out.push_str(&line);
     out.push_str(nl);
     out.push_str(&text[line_start..]);
-    std::fs::write(&pkg_file, out)?;
+    fgui_model::write_atomic(&pkg_file, out.as_bytes())?;
 
     // 重新解析一次，保证登记后仍是合法 XML。
     let check = std::fs::read_to_string(&pkg_file)?;
@@ -285,8 +293,6 @@ pub fn import(req: &ImportRequest) -> Result<ImportReport, Error> {
         kind: req.kind.xml_name().into(),
     })
 }
-
-
 
 /// 导入单个资产并立即跑 FGUI 校验；新增 error 级问题时回滚本次新增文件。
 pub fn import_checked(req: &ImportRequest) -> Result<ImportReport, Error> {
@@ -356,7 +362,7 @@ pub fn register_entry(
     out.push_str(&line);
     out.push_str(nl);
     out.push_str(&text[line_start..]);
-    std::fs::write(&pkg_file, out)?;
+    fgui_model::write_atomic(&pkg_file, out.as_bytes())?;
     let check = std::fs::read_to_string(&pkg_file)?;
     parse(&check).map_err(|e| Error::Invalid(format!("写入后 package.xml 非法：{e}")))?;
     Ok(id)

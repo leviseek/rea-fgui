@@ -1,0 +1,244 @@
+# 项目状态（单一事实源）
+
+> 2026-11-01 · 本表是当前进度的唯一事实源；README / HANDOFF 的“下一步/现状”若与本表冲突，以本表为准。
+> 数字来自本机最后一次 `node scripts/gate.mjs --full` 与 `cargo test --release`。
+
+> 2026-11-01 基线切换：canonical 编辑器 UI（`D:/ai-work/fgui-agent/FairyGUI-Editor/ui`，Unity，287 组件）取代 `fgui_lab`；291→287（去掉 Test 4），218→217（去掉 Test 1）。下文**历史**段落里的 291/218 指旧 lab 副本。
+
+## 0. 一句话
+
+内核（保真 XML / 事务编辑 / 发布）与“可编辑的查看器”已达到可本地生产试用的水平；
+距离“替代官方编辑器”仍缺动画/运行时预览与一部分发布字节对照，未宣称全量完成。
+
+## 1. 门禁与实测
+
+| 门禁 | 结果 | 证据 |
+| --- | --- | --- |
+| `cargo fmt --all -- --check` | 通过 | CI + 本机 |
+| `cargo clippy --workspace --all-targets -- -D warnings` | 通过 | CI + 本机 |
+| `cargo test --release` | **119 passed / 0 failed** | 本机 |
+| `pnpm -C apps/viewer typecheck` | 通过（vue-tsc） | CI + 本机 |
+| `node scripts/gate.mjs --full` | **PASS**：9 套 / 1146 行；287 复算逐张一致；Basic 52516 B、Builder 337744 B 发布字节一致 | 本机 |
+| 像素 | 287/287 @0.5% 与 @1.0%；247 逐像素一致；最差 GroupPathBar 13 px / 0.490% | `refs/sweep287` |
+| 分页 | 5/5 全部 0.000% | `refs/pages` |
+| 基线 | 762 个文件与 manifest 一致 | `C:/Temp/fgui-baseline2` |
+| MCP smoke | `node scripts/editor_ui_parity.mjs
+python scripts/editor_ui_publish_smoke.py
+python scripts/mcp_smoke.py` PASS | 14 工具 |
+| MCP undo/publish | `python scripts/mcp_advanced_smoke.py` PASS；Basic 52516 B 逐字节一致 | 本机 |
+| HTTP 安全 | evil Origin→403、缺 token→401、绑定工程不一致→403、`--dev` 放行并带 CORS | 本机 curl |
+| HTTP 发布 | `POST /api/publish` 从 XML 发布 Basic：52,516 B 与官方逐字节一致；`out` 越出工程目录→400 且不落盘 | 本机 curl |
+| 官方重发布 | 改 XML 后官方 `PublishHandler` vs 我方 `--rotated-wh` 从零发布：同 52,527 B，**100.0000% 一致** | `scripts/official_republish_smoke.py` |
+| 编辑器 UI 闭环 | 官方编辑器 UI 工程 `D:/ai-work/fgui-agent/FairyGUI-Editor/ui`（Unity，287 组件，LF）由编辑器自身发布：Basic **52,516 B** / Builder **337,744 B**，我方默认从零发布 **100.0000%**；`fgui_lab` 是同一套 UI 的 CocosCreator fork（CRLF，Builder 的属性值裸换行多 11 个 CR = 337,755 B），Basic/Builder 748 文件归一化后逐字节相同 | `node scripts/editor_ui_parity.mjs`；`python scripts/editor_ui_publish_smoke.py` |
+| exotic 发布 | 合成包官方对照：Probe sound/misc 214 B、Probe2 spine+dragonbones+font 351 B、Probe3 font 238 B、Probe5 font 多页/非 BMP 272 B，全部 **100.0000%** | `C:/Temp/rea-exotic2` + `font::tests` / `spine_dragonbones_and_font_descriptor_fields` |
+| branch 发布接线 | merged 469 B / separate 806 B 与官方 **逐字节一致**；merged 用主干 id + 分支内容、`item.branches` 写分支 id、单 atlas；separate 双 item（`branch=dev`）+ 双 atlas（`atlas100/atlas0_dev.png`、`atlas0/atlas0.png`）+ block0 `dev`；三种 atlas PNG 均 0 像素差 | `cargo test -p fgui-publish --test branch_publish`；`python scripts/branch_publish_smoke.py`；CLI `--branch-mode merged --branch dev` / `--branch-mode separate` |
+| id 重映射 | Probe18 `msk00081→nmsk0081`：item id/sprite id/字符串表全变；CLI 与 HTTP `id_map` 均产出 451 B、dump 为新 id；`idmap` 单测 2 个；旧 id 不再出现在表内 | `cargo test -p fgui-publish idmap`；`publish-encode from-xml --id-map` |
+| 像素命中 block3 | Probe11 双掩码 762 B、Probe16 带偏移 435 B 整包 **100.0000%**；Probe18 SVG 掩码的 block3 29 B 逐字节一致（整包 435 vs 451 B，差异在 atlas SVG trim 元数据，不在 block3）；Probe12/13/15 定采样/位序/alpha 阈值 | `hittest::tests` + `C:/Temp/rea-exotic2` |
+| Pixi 实验后端 | 图片/loader/字模文字/9grid/polygon/list 可渲染（列表内容裁剪走 Pixi mask，空列表与滚动条 chrome 同步录制）；WindowFrame、TextButton vs Canvas2D **0 差异**；StartScene/MainView 设计/运行时 0.004%、默认棋盘背景 0 差异；**287/287 样本全部走 Pixi 且逐像素一致（0 差异）**，30/61/93 子集亦全 0；SVG/缩放位图/SVG 九宫格/硬边与圆角 rect/椭圆/多边形/loader 图标/文字框裁剪均与 Canvas2D 一致 | `node scripts/pixi_smoke.mjs`；`node scripts/pixi_coverage.mjs --keys scripts/sets/287.txt`（均需起 viewer） |
+| 运行时 oracle（Pixi） | 6/6 @1.0% 与 @0.5%；Button/ComboBox/WindowFrame/ProgressBar 0%，MainView 0.009%、StartScene 0.004% | `python scripts/runtime_oracle.py --skip-editor --renderer pixi` |
+| 过渡定格 oracle | RefreshButton t0（Rotation）t=0/0.25/0.5/0.75s **4/4 @0.000%**；MainView newVersionShow 0.2/0.5 **0.009%/0.158%**；hideProbe（hide fixture）0.25/0.5 **0.009%/0.009%**；共 **8/8** | `node scripts/transition_fixture.mjs` + `python scripts/runtime_oracle.py --keys scripts/sets/runtime-trans.txt`（`refs/runtime-trans`） |
+| movieclip 帧 oracle | McProbe 的 6 帧（loading.jta，21×19）**6/6 @0.000%（0px）**；官方渲染对象是 `FairyEditor.AniSprite`（不是设计 FMovieClip） | `node scripts/movieclip_fixture.mjs` + `python scripts/runtime_oracle.py --keys scripts/sets/runtime-mc.txt
+node scripts/spine_mini_fixture.mjs
+python scripts/runtime_oracle.py --project C:/Temp/rea-spine --keys scripts/sets/runtime-spine.txt
+node scripts/movieclip_playback_smoke.mjs`（`refs/runtime-mc`） |
+| movieclip 时序 | `mcTime` 0/50/100/250 → f0/f1/f2/f0（循环），与官方帧 **0px**；显式 `mc` 优先；实时播放帧号推进 | `node scripts/movieclip_playback_smoke.mjs` |
+| Spine loader3D | 单 region `MiniSpine` **0.000%（0px）**；复杂 `alien` 软件光栅器 **0.215%**（官方 straight+One；默认 anchor/官方组件固定裁剪，`--search 0`；已过 0.5%） | `node scripts/spine_mini_fixture.mjs` + `python scripts/runtime_oracle.py --project C:/Temp/rea-spine --keys scripts/sets/runtime-spine.txt`（`refs/runtime-spine`）；复杂样本只作文档证据 |
+| DragonBones 4.0 | setup pose **913px / 0.190%**；`stand` 单帧定格 **922px / 0.192%**，均过 0.5%；实时播放/mesh/deform/IK 未接 | `node scripts/dragon_fixture.mjs` + `python scripts/runtime_oracle.py --project C:/Temp/rea-dragon --keys scripts/sets/runtime-dragon.txt`（`refs/runtime-dragon`） |
+| list 运行时预览 | `listItems=list:5` 渲染 5 项；`__reaSetListItems` 注入 3 项；未给参数/设计态为 0；Pixi/Canvas 0 差异 | `node scripts/list_runtime_smoke.mjs` |
+| 五界面验收 | 5/5 PASS：9grid resize/文案/撤销、拖动+新增实例、resize+标题、进子组件改文案、克隆/删除；validation 0/190，10.2 s；官方编辑器重开 code=0、5/5，改后像素 5/5 ≤0.5%（3 个 0，MainView 0.057%、StartScene 0.059%） | `node scripts/p2_5ui_accept.mjs --project C:/Temp/rea-p2-5ui2 --base http://127.0.0.1:7880`；`pick_components --project C:/Temp/rea-p2-5ui2 --capture-official/--capture-ours --diff`（证据在 `C:/Temp/rea-accept5-verify`） |
+| 查看器交互 | p2 multi/resize/snap/struct/add/enter 冒烟全 PASS；enter 冒烟的 busy 竞态与 Esc「先清选中再返回」已按现行语义修正 | `scripts/p2_*_smoke.mjs` |
+| 过渡 Sound | plays=1、volume=0.5、`/api/asset` URL、停止时 pause | `node scripts/transition_sound_smoke.mjs` |
+| movieclip 预览 | Builder/loading.jta 6 帧：播放前进、暂停停住、逐帧、2× 调速、关闭 | `node scripts/movieclip_smoke.mjs` |
+| 过渡嵌套 | Transition 动作播放子组件过渡，支持两层递归：Leaf alpha 255→0→停止恢复 255；子过渡 Sound 0.3 只播一次；外层时长不足时自动延长 | `node scripts/transition_nested_smoke.mjs` |
+| 过渡动作全集 | Text/Icon 像素变化、停止恢复；Pivot+Rotation 改变 AABB 后归位；Shake 位移后归位；`dataset.transitionActions` 识别 animation/colorfilter/icon/pivot/rotation/shake/skew/text 八类 | `node scripts/transition_actions_smoke.mjs` |
+| CI | `.github/workflows/ci.yml` 已配置 fmt/clippy/test/gate --full/vue-tsc | 2026-10-30 干净工作树本地复跑全过（等同于 CI 步骤）；**远端尚未实际跑过** |
+
+`gate --full` 在无 `C:/Temp/fgui-baseline2` / `D:/git-clone/future_lab` 的机器上会明确
+warn 并跳过基线/发布字节；已提交的 287 ours 图仍会逐张复算。CI 使用 `--no-baseline`。
+
+## 2. 能力状态
+
+- **P0 XML**：590/590 字节一致；590/590 规范化语义一致；全量 6.9 ms。
+- **P1 编辑**：单元素/批量/结构编辑；写锁 + 事务 + 回滚；MCP 14 工具。
+- **数据完整性**：XML/package.xml/生成组件/manifest 走临时文件 + fsync + rename；
+  批次开始前快照，失败/校验新增 error 整批恢复；命令返回 `files` 哈希，客户端撤销带
+  `expect`，外部改动时拒绝覆盖；写锁每 60 秒心跳续租，10 分钟无刷新才回收。
+  查看器的撤销/重做栈按工程存 localStorage（每工程最多 100 条），刷新后恢复，
+  恢复的每条命令仍带原 `expect` 哈希。
+- **HTTP**：默认同源；`--token`（X-Rea-Token/Bearer）；`--project` 绑定单工程；
+  `--dev` 才开 permissive CORS。静态查看器同源使用无需 CORS。
+  `POST /api/publish` 与 MCP `fgui_publish` 共用同一套 from-xml 发布；输出限定工程目录内，
+  实测 Basic 52516 B 与官方逐字节一致。
+- **MCP**：`set/bulk/struct` 统一走命令层（有 inverse/journal）；新增 `fgui_undo`、
+  `fgui_publish`（默认从零发布，可借 baseline 对照）。
+- **P2 查看器**：选中/框选/拖拽/吸附/多选/resize/结构编辑/新增元素/进入子组件/撤销栈；
+  快捷键：方向键 1px、Shift+方向键 10px、Delete/Backspace 删除、Ctrl+D 克隆、Ctrl+A 全选、
+  Esc 清选择（再按返回上级）、Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y；五界面全流程验收 5/5（当前 HEAD 复跑：0 校验错误，10.2 s；官方编辑器重开 5/5、改后像素 5/5 ≤0.5%）。
+- **渲染器拆分**：`apps/viewer/src/render/{geometry,text,layout,hit,atlas,transition,overlay,pixi}.ts`；
+  文本度量、图集、九宫格、布局/关系、命中、overlay 绘制、过渡数学与 Pixi 后端均已外置；
+  `Stage.vue` 保留场景遍历与 pointer 状态机（4815 行，含后续过渡/时间轴/op 记录新增）。
+- **过渡预览**：模型 JSON 下发 `<transition>`；查看器“动效”面板可播放
+  XY/Rotation/Alpha/Scale/Size/Visible/Color、Pivot/Skew、Text/Icon（组件目标同步标题/图标）、
+  Animation（写 `frame`/`playing`，需 movieclip 画布才可见）、Shake（按幅度衰减抖动后归位）、
+  Sound（`sound`+`volume`，仅音效的过渡也能播）
+  与 Transition（播放目标子组件的另一条过渡；外层时长不足时按子过渡延长），
+  支持 ease 名称（Penner 曲线，未知按 Linear）、单项 repeat/yoyo、过渡级 repeat 整轮回绕、
+  颜色插值与 autoPlay/autoPlayRepeat；旋转/缩放围绕 `pivot`（缺省 0.5,0.5，`anchor=true` 用原点）；
+  ColorFilter/Skew 只写属性——官方 CC 运行时同样不生效（`applyValue` 中 Skew 被注释、ColorFilter 留 TODO）。
+  停止后恢复原属性并 pause 音效。`scripts/transition_sound_smoke.mjs` 验收播放一次/音量/停止暂停；
+  `scripts/transition_nested_smoke.mjs` 验收两层嵌套：Leaf 的 alpha 255→0→停止恢复 255，
+  子过渡 Sound 只播一次；`scripts/transition_actions_smoke.mjs` 验收剩余动作（Text/Icon 可见、
+  Pivot+Rotation 与 Shake 改变 AABB 后归位、八类动作被识别）。嵌套覆盖属性动画与 Sound，
+  支持递归（深度上限 8）；子过渡 autoPlay 选项未做。Shake 用线性衰减近似官方随机抖动，
+  Animation 写 `frame`/`playing`，画布上的 movieclip 会按 `frame` 定格；这是设计态预览，不是官方运行时逐帧复刻。
+  纯数学部分在 `apps/viewer/src/render/transition.ts`，由 `scripts/transition_check.mjs` 离线验收
+  （已进 `gate --full` 与 CI）。`?flat=1` 抓图不触发 autoPlay，287 门禁不受影响；
+  ease 参数为近似值。
+- **movieclip 预览**：`/api/movieclip` 解 `.jta` 帧与间隔；侧栏“动效资源”
+  点击弹窗播放（`loading.jta` 实测 6 帧 / 41ms / 21×19）。画布：运行时按 delay 以 30fps
+  循环重绘，`?mcTime=<ms>` 定格到播放时刻、`?mc=<name|id>:<frame>` 定格到帧；纯设计视图画第 0 帧。
+  带播放/暂停、上一帧/下一帧、
+  帧滑杆、循环开关、0.5×/1×/2× 倍速、按帧间隔计时与总时长；空格播放/暂停，←→ 切帧，
+  Esc 关闭。弹窗关闭/切换资源会清计时器。
+- **Spine loader3D**：`@esotericsoftware/spine-canvas@4.2.22` + 官方
+  `SpineLoader.cs` 语义（`localPosition=(anchor.x,-anchor.y)`、`scale=1/asset.scale`、
+  `frame` 是 0..100 百分比）；JSON/二进制都走 `loader3D`。单 region `MiniSpine`
+  **0.000%**；复杂 `alien`（19 slots/20 bones）改用 `render/spineRaster.ts` 的软件
+  三角形光栅器（像素中心 + 重心 UV + 双线性 + PMA）后 **0.215%**（官方 straight+One；默认 anchor，`runtime_oracle --search 0` 固定裁剪），
+  残差全在纹理 alpha 边缘；旧 0.816/374 是 `choose_crop` 搜索裁剪的测量假象。
+  复杂骨架已过 0.5%。DragonBones 4.0 setup pose **0.190%**、`stand` 单帧 **0.192%** 已接；实时播放/mesh/deform 未接。
+  细则见 [p3-spine-dragonbones.md](p3-spine-dragonbones.md)。
+- **编辑器 UI 闭环**：官方编辑器的界面就是 `D:/ai-work/fgui-agent/FairyGUI-Editor/ui`
+  这个 FGUI 工程（`fairygui/FairyGUI-Editor`，Unity，Publish 到
+  `../UnityProject/Assets/Resources/UI`）——编辑器发布自己的 UI、再加载它。测试语料
+  `fgui_lab` 是同一套 UI 的 **CocosCreator fork**：Basic/Builder 归一化后 748/748 相同
+  （CRLF；Builder 多 11 个裸换行 CR），额外带 Test（4 个 lab fixture）/翻译/plugins/ui_dist。
+  所以 287 个 Basic/Builder 全部就是编辑器自己的界面；canonical 发布闭环
+  Basic 52,516 / Builder 337,744，我方默认从零发布 100.0000%。
+- **发布**：decode/encode/atlas/rawData；Basic/Builder 从 XML 从零逐字节一致；
+  raw deflate（官方同款）往返测试；sound/misc、spine/dragonbones、font、block3 均有官方字节对照
+  （合成包 214/351/238/272/435/762 B 全等）；font 的 `.fnt` 编码成官方大端 rawData；
+  block3 按命中掩码生成（2× 降采样、alpha>10、LSB-first）；
+  branch 自动发现（`branch-plan`）+ merged/separate 发布（与官方逐字节一致）；压缩往返；
+  “改 XML → 从零发布 → 改回 → 与官方字节一致”融合回归（`publish_after_edit_smoke.py`）。
+- **导入**：PSD/Spine/DragonBones；导入事务 + 新增 error 回滚；写入原子化。
+- **PixiJS 后端（实验，`?renderer=pixi`）**：在 `drawElement`/`drawAtlasText` 绘制时逐 op
+  记录（图片含 9grid/tile、loader 的图片、字模图集 drawImage、文字回退、rect/ellipse/polygon、
+  list 内容与 chrome），带 Canvas 变换矩阵，所以嵌套组件与旋转也能画。list 按 XML `<item>`
+  实例化 defaultItem，内容用 Pixi mask 复刻 Canvas2D 的 margin 裁剪；空列表、设计态占位字、
+  纵向/横向滚动条与 grip 走同一份录制（占位字仅设计态）。运行时可用
+  `?runtime=1&listItems=<name|id>:<count>` 用 defaultItem 复刻 N 项，或用
+  `window.__reaSetListItems(name, [{title,icon,url}])` 注入任意 item 属性（`__reaClearListItems` 清除）；
+  这是查看器的数据预览（模拟代码 AddItem），不执行游戏代码、不接真实数据源，设计态忽略。
+  `scripts/list_runtime_smoke.mjs` 验收 5 项预览、注入 3 项、设计态忽略、Pixi/Canvas 0 差异。
+  验收 `node scripts/pixi_smoke.mjs`：图片、WindowFrame、TextButton 均与 Canvas2D **0 差异**，
+  StartScene 的 list 与嵌套整页 Builder/MainView 设计/运行时均 **0.004%**（list 228/227 op，
+  MainView 51/50 op）。默认视图（`?flat` 外）的 8px 棋盘背景也由 Pixi 重画，冒烟 **0 差异**；
+  `?bg=` 底色同样 **0 差异**。287 组件样本覆盖 **287/287**，**全部逐像素一致（0 差异）**；
+  30/61/93 子集同样全 0，287 里已没有 Canvas2D 回退。空组件会生成空 plan，按背景/透明正确落屏。
+  批量复算：`node scripts/pixi_coverage.mjs --keys scripts/sets/287.txt --base <viewer>`。
+  带 `fileName` 的 SVG、缩放位图与 loader 图标录制 Canvas2D 实际使用的栅格/调色画布，
+  硬边 rect 用 1x1 tint 逐条复刻，圆角 rect/椭圆复用 Canvas2D 硬光栅，多边形复用 Canvas2D
+  AA 光栅；文字按文本框裁剪，组件根 `overflow="scroll"` 也录 Pixi mask；冒烟中
+  SVG 16/24px 两档、WindowFrame/TextButton、椭圆/多边形、裁剪文字均 **0 差异**，
+  仅 movieclip 等未覆盖类型回退（冒烟 fixture 验证）。`runtime=1&renderer=pixi`
+  也能用：WindowFrame 运行时截图与 Canvas2D 0 差异；官方 runtime oracle（Pixi）在补齐棋盘/
+  底色与缩放位图后 **6/6 @1.0% 与 @0.5%**（Button/ComboBox/WindowFrame/ProgressBar 0%，
+  MainView 0.009%，StartScene 0.004%）。默认仍 Canvas2D，不参与 287 门禁。
+
+## 3. 未完成 / 明确边界
+
+1. **官方编辑器重新发布对照**：已用进程内 `PublishHandler` 跑通（不依赖 batch 付费功能）。
+   改 XML 后官方 vs 我方 `--rotated-wh` 同 52,527 B、**100.0000% 逐字节一致**。
+   `--rotated-wh` 对应的是 **`fgui_lab`（CocosCreator fork）当前重发布** 把 rotated sprite
+   写成 `(x,y,h,w)`；canonical 编辑器 UI（`ui/`，Unity）用默认 `(x,y,w,h)`，闭环冒烟同样
+   **100.0000%**（`scripts/editor_ui_publish_smoke.py`）。`gate --full` 的 Basic/Builder
+   继续走 lab 的旧 `ui_dist` + 默认口径。
+2. **发布格式**：branch 自动发现已实现：分支名来自 `assets_<branch>/`，分支资源清单在
+   `<branch>/<pkg>/package_branch.xml`（`branchDescription`），按 类型+path+name 匹配主干；
+   `publish-encode branch-plan` 输出 branches 与 branch id→main id（fixture 验证 `dev`、
+   kn7w3→kn7w0、kn7w2→kn7w1）。官方两种发布模式已实测：merged（`branchProcessing=1`）469 B
+   （主干 id + 分支内容/尺寸 + item.branches + 单 atlas，item 分支表为空）；separate（=0）806 B
+   （主干/分支双 item、branch=dev、双 atlas，item block 的 ver2 分支表含 ["dev"]）。
+   **发布接线已完成且逐字节一致**：`--branch-mode merged --branch dev` / `--branch-mode separate`
+   （HTTP `branch_mode`/`branch`、MCP 同名字段）；双模式 atlas PNG 均 0 像素差，
+   `cargo test -p fgui-publish --test branch_publish` 与 `scripts/branch_publish_smoke.py` 用官方基准回归。
+   边界：separate 按 `seperatedAtlasForBranch=true` 生成双 atlas；多分支 atlas 命名只验证了单分支 fixture；
+   无主干的 merged 分支资源按自身 id 输出；分支 movieclip/font、`package_branch.xml` 的
+   gridTile/duplicatePadding 未与官方对照。现有 `--branches` 仍是显式 block5，不等同这两种模式。
+   id 重映射支持显式 map：`publish-encode from-xml --id-map old=new,...`、
+   HTTP `id_map` / MCP `id_map`（语义同 OpenFairyGUI `effectiveResourceIds.get(id) ?? id`）。
+   构建后重写字符串表及 item/sprite/file 字段，rawData/block3 的字符串下标自动跟随；目标 id 必须唯一
+   且为 8 位字母数字；movieclip 帧 id 不重映射。font 的纹理页资源仍依赖工程内图片（rawData 已对齐）；block3 的 SVG 掩码按 package.xml 宽高光栅化（vips 优先、resvg 回退），Probe18 的 block3 29 B 与官方一致；含 SVG 的整包在 atlas trim 元数据上仍可能与官方不同（不影响 block3）。
+3. **动效/运行时**：过渡预览（含 Sound、嵌套 Transition 与 Text/Icon/Pivot/Shake/Animation 等剩余动作）、movieclip 逐帧播放已做；
+   嵌套 Transition 覆盖属性动画与 Sound，支持递归（深度上限 8）；运行时 oracle 覆盖 6 个组件
+   （Canvas2D 6/6 @0.5%；Pixi 6/6 @0.5%）。
+   **过渡定格 oracle（2026-11-01）**：`scripts/sets/runtime-trans.txt` 对 RefreshButton t0 的
+   0/0.25/0.5/0.75s 四点全部 **0.000%**；MainView `newVersionShow`（Visible true + XY
+   y=-34→21）在 0.2/0.5s 为 **0.009%/0.158%**（0.2 等于 MainView 基线文字残差 82px，
+   0.5 是 banner 文字/按钮 AA）——位置、尺寸、可见性一致（`refs/runtime-trans`）。
+   **hide 的边界**：`newVersionHide` 的目标设计态 `visible=false` 且没有 `Visible true` 项，
+   官方 `PlayTransition` 每次从设计态起播，直接播 hide 永远不可见（实测 4.957%/隐藏）。
+   用 fixture `hideProbe`（hide + 首帧 `Visible true`，`scripts/transition_fixture.mjs` 注入
+   oracle 副本）对照同一组动作：0.25 滑出中途 **0.009%**（banner 上半被 menuBar 遮住）、
+   0.5 末帧隐藏 **0.009%**。方法：官方 `TestView:PlayTransition(name)` + `Time.timeScale=0.05`
+   慢放（一帧抖动 16ms → 0.8ms，24fps 下约 0.02°）+ 插件实测 elapsed；查看器
+   `?runtime=1&trans=<name>&at=<秒>` 定格。顺带修正：预览此前按 60fps 计时，24fps 过渡会快
+   2.5 倍（1s 动画只播 0.4s）；定格在 t=end 时也不能按循环回绕到 0（newVersionShow 到位的
+   y=21 曾被打回 y=-34）。
+   仍非逐帧等价：中间帧靠实时采样（定格已对齐），Shake 用线性衰减近似随机抖动、
+   Animation 只写属性、子过渡 autoPlay 未做。
+   **movieclip 画布帧/时序**：`Stage` 已能画 `<movieclip>` 并按 `.jta` delay 在运行时循环播放
+   （30fps 重绘）；`?mcTime=<ms>` 定格播放时刻、`?mc=<name>:<frame>` 定格帧。官方渲染对象是
+   display tree 里的 `FairyEditor.AniSprite`（改设计 `FMovieClip` 的 frame 不生效；早先 6 张
+   refs 全同、oracle 空过，2026-11-01 已修正）；`McProbe` 的 6 帧 **6/6 @0.000%**，
+   `mcTime` 0/50/100/250 → f0/f1/f2/f0 与官方帧 **0px**（`refs/runtime-mc`，
+   `scripts/movieclip_playback_smoke.mjs`）。侧栏弹窗播放器保留。
+   PixiJS 后端已有实验切片（见 §2，287/287 覆盖、全部 0 差异），距替换渲染层仍缺：
+   list 的真实数据源接入（预览注入已做）、运行时组件覆盖（当前 6 个）、设计态之外的交互语义。
+   设计视图 287 像素不等于运行时动画覆盖，预览也不等于官方运行时逐帧复刻。
+4. **查看器边界**（沿用 `docs/p2.md`）：单选/多选 resize（多选按并集比例缩放，限无旋转/无缩放的根元素；
+   单选旋转后仍按 AABB 命中）、嵌套编辑用“进入子组件”。
+   撤销/重做栈已按工程持久化，刷新不丢；多选拖动按并集包围盒吸附
+   （`p2_multi_smoke.mjs` 覆盖，Alt 仍可临时关闭）；新增图片/组件可选全工程资源，
+   跨包写 `pkg="<包 id>"`（实测 Builder 资源插入 Basic 文档后渲染无占位）。
+5. **token 与查看器**：已打通——浏览器首次用 `/?token=<token>` 打开后存 localStorage，
+   后续 API 走 `X-Rea-Token`、`/api/asset` 走 `?token=`；外部客户端也可用 header/query。
+   query token 会出现在访问日志/URL 历史里，生产可优先用 header。
+6. **CI**：工作流已提交但未在远端跑过；首次远端运行需确认 Windows runner 的
+   dist 哈希与本地一致（源码/锁文件相同，理论应一致）。
+
+## 4. 复现
+
+```bash
+cargo build --release
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --release
+pnpm -C apps/viewer install --frozen-lockfile
+pnpm -C apps/viewer typecheck
+pnpm -C apps/viewer build
+node scripts/gate.mjs --full
+# 运行时 oracle（需官方编辑器 + C:/Temp/rea-oracle2）
+python scripts/runtime_oracle.py
+node scripts/transition_fixture.mjs
+python scripts/runtime_oracle.py --keys scripts/sets/runtime-trans.txt
+node scripts/movieclip_fixture.mjs
+python scripts/runtime_oracle.py --keys scripts/sets/runtime-mc.txt
+node scripts/movieclip_playback_smoke.mjs
+python scripts/mcp_smoke.py
+python scripts/mcp_advanced_smoke.py
+python scripts/publish_after_edit_smoke.py
+```
+
+## 5. 仍建议优先处理
+
+1. branch merged/separate 发布已接线并与官方 469/806 B 逐字节一致；剩余边界是多分支 atlas 命名与
+   无主干 merged 分支资源（只有单分支 fixture 验证），下一步可加第二个分支 fixture 对照。
+2. Spine loader3D 已接（`spine-canvas@4.2.22`；对拍临时 4.0.31）：单 region `MiniSpine` **0.000%**；复杂 `alien` 软件光栅器 **0.215%**（已过 0.5%，暂不进门禁）；DragonBones 4.0 setup pose **0.190%**、`stand` 单帧 **0.192%**；实时播放/mesh 未接。见 [p3-spine-dragonbones.md](p3-spine-dragonbones.md)。
+   过渡的 Sound 与 Transition（播放子组件另一条过渡）已实现；嵌套覆盖属性动画与 Sound，支持递归（深度上限 8）；剩余动作类型（Text/Icon/Pivot/Shake/Animation 等）已补齐，Shake 为近似、Animation 写 frame/playing，画布 movieclip 可定格；movieclip 已补画布播放/循环/倍速。
+   过渡定格 oracle 已对 RefreshButton t0 四点 **0.000%**（fps/方向/轴心/循环）；下一步可把 `runtime-trans` 扩到
+   带 XY/Alpha/Visible 的 MainView 过渡（需先让 TestView 能切页/触发），以及给 movieclip 做官方帧对照。
+   PixiJS 已按 draw op 渲染（含嵌套、list 裁剪/chrome、SVG/硬边 rect/loader 图标），
+   287 样本已全部逐像素一致；下一步补 list 真实数据源接入与运行时覆盖；不要与设计视图门禁混用。
+3. 远端 CI 首跑后把实际结果写回本表。

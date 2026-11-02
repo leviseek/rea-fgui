@@ -15,7 +15,11 @@ pub(crate) struct PackageTxn {
     dirs: HashSet<PathBuf>,
 }
 
-fn walk(root: &Path, files: &mut HashSet<PathBuf>, dirs: &mut HashSet<PathBuf>) -> Result<(), Error> {
+fn walk(
+    root: &Path,
+    files: &mut HashSet<PathBuf>,
+    dirs: &mut HashSet<PathBuf>,
+) -> Result<(), Error> {
     for entry in std::fs::read_dir(root)? {
         let entry = entry?;
         let path = entry.path();
@@ -49,7 +53,7 @@ impl PackageTxn {
     /// 恢复 `package.xml`，再删除本次新增的文件与空目录。
     /// 优先恢复包清单：即使后续删除因占用失败，包也不会停在半登记状态。
     pub(crate) fn rollback(&self) -> Result<(), Error> {
-        std::fs::write(self.dir.join("package.xml"), &self.package_xml)
+        fgui_model::write_atomic(&self.dir.join("package.xml"), &self.package_xml)
             .map_err(|e| Error::Io(format!("回滚 package.xml 失败：{e}")))?;
 
         let mut current_files = HashSet::new();
@@ -59,9 +63,7 @@ impl PackageTxn {
         let mut first_error = None;
         for path in current_files.difference(&self.files) {
             if let Err(e) = std::fs::remove_file(path) {
-                first_error.get_or_insert_with(|| {
-                    format!("回滚删除 {} 失败：{e}", path.display())
-                });
+                first_error.get_or_insert_with(|| format!("回滚删除 {} 失败：{e}", path.display()));
             }
         }
 
@@ -74,9 +76,8 @@ impl PackageTxn {
                 .unwrap_or(false);
             if empty {
                 if let Err(e) = std::fs::remove_dir(dir) {
-                    first_error.get_or_insert_with(|| {
-                        format!("回滚删除目录 {} 失败：{e}", dir.display())
-                    });
+                    first_error
+                        .get_or_insert_with(|| format!("回滚删除目录 {} 失败：{e}", dir.display()));
                 }
             }
         }

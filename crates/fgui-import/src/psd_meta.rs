@@ -181,10 +181,7 @@ pub fn parse_layer_name(raw: &str) -> Result<LayerMeta, Error> {
     let mut name = raw.trim().to_string();
     let mut nine_grid = None;
     let mut gear_color = None;
-    loop {
-        let Some(pos) = name.rfind('@') else {
-            break;
-        };
+    while let Some(pos) = name.rfind('@') {
         let suffix = &name[pos..];
         if let Some(inner) = suffix
             .strip_prefix("@9grid(")

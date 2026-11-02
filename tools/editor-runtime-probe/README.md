@@ -7,7 +7,7 @@
 cp -r tools/editor-runtime-probe C:/Temp/rea-oracle2/plugins/rea-runtime-probe
 mv C:/Temp/rea-oracle2/plugins/rea-runtime-oracle C:/Temp/rea-oracle2/plugins/rea-runtime-oracle.disabled
 echo "Basic/WindowFrame.xml" > C:/Temp/fgui-runtime-target.txt
-C:/dev/FairyGUI-Editor/FairyGUI-Editor.exe C:/Temp/rea-oracle2/fgui_lab.fairy
+C:/dev/FairyGUI-Editor/FairyGUI-Editor.exe C:/Temp/rea-oracle2/FairyGUI-Editor.fairy
 ```
 
 一次进程只探一个组件（与 runtime-oracle 同一个限制：TestView 第二次 `Start()`/`Reload()`

@@ -381,3 +381,69 @@ input:focus {
   color: var(--dim);
   font-size: 11px;
 }
+.movieclip-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(0, 0, 0, 0.65);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.movieclip-card {
+  max-width: 82vw;
+  max-height: 82vh;
+  padding: 10px;
+  background: var(--panel, #252529);
+  border: 1px solid #3a3a40;
+  border-radius: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.movieclip-card img {
+  max-width: 76vw;
+  max-height: 70vh;
+  object-fit: contain;
+  background: #202020;
+  image-rendering: auto;
+}
+.movieclip-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.movieclip-controls .mc-range {
+  flex: 1;
+  min-width: 160px;
+  accent-color: #6aa9ff;
+}
+.mc-frame {
+  color: var(--dim);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  min-width: 48px;
+  text-align: right;
+}
+.movieclip-cap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: space-between;
+  color: var(--dim);
+  font-size: 12px;
+}
+.mc-loop {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.mc-speed {
+  background: #1c1c20;
+  color: var(--fg, #ddd);
+  border: 1px solid #3a3a40;
+  border-radius: 4px;
+  font-size: 12px;
+  padding: 1px 2px;
+}

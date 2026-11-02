@@ -1,6 +1,10 @@
 /**
  * 生成可重置的基线工程副本：
  *   node scripts/baseline_project.mjs --source <FGUI 工程> --dest <副本目录>
+ *
+ * 注意：`D:/git-clone/future_lab/fgui_lab` 是**测试副本**（编辑器 UI 的 CocosCreator fork，
+ * CRLF；canonical 是 `D:/ai-work/fgui-agent/FairyGUI-Editor/ui`，Unity，LF）。两者
+ * Basic/Builder 归一化后 748/748 相同；用 lab 是因为它带 ui_dist/plugins/Test。
  * 幂等：每次都会删掉旧副本重新拷贝，并写入 manifest（sha256）。
  * 校验：--verify 会重算 hash，发现副本被手改过就报错。
  */

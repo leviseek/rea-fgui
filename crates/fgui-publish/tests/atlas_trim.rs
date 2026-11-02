@@ -2,7 +2,9 @@
 //!
 //! 依赖工程资源目录；找不到时跳过（和 roundtrip 测试同样的约定）。
 
-use fgui_publish::atlas::{build_layout, write_atlas_png, write_png_canonical, AtlasSource, PackSettings, SourceKind};
+use fgui_publish::atlas::{
+    build_layout, write_atlas_png, write_png_canonical, AtlasSource, PackSettings, SourceKind,
+};
 use std::path::{Path, PathBuf};
 
 use image::{Rgba, RgbaImage};
@@ -172,7 +174,6 @@ fn standalone_atlas_matches_official_shape() {
     assert_eq!(sp.offset, None);
     assert!(!sp.rotated);
 }
-
 
 #[test]
 fn canonical_png_is_deterministic() {

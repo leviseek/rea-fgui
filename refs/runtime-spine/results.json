@@ -1,0 +1,123 @@
+{
+  "generatedAt": "2026-11-03T01:25:00.000Z",
+  "project": "C:\\Temp\\rea-spine",
+  "keysFile": "scripts\\sets\\runtime-spine.txt",
+  "selectMode": "fixed",
+  "alphaModel": "premult",
+  "oracle": "testview-runtime",
+  "startedAt": "2026-11-02T13:57:21.043Z",
+  "fingerprint": {
+    "git": {
+      "rev": "56c1519b0d4bc734c9fdeab5ec8cb2b7cb0e6978",
+      "dirty": true,
+      "subject": "fix: 恢复 Spine 4.2.22 查看器运行时"
+    },
+    "dist": {
+      "hash": "6502b86548a22b67",
+      "files": 47,
+      "bytes": 1254201,
+      "scope": "viewer-src+public+lock"
+    },
+    "backend": {
+      "hash": "b1aaafe5c440cd2b",
+      "files": 11,
+      "bytes": 199813,
+      "scope": "fgui-xml+fgui-model+fgui-http+Cargo.toml+Cargo.lock"
+    },
+    "http": {
+      "hash": "5f6db3465b37e664",
+      "bytes": 7875584
+    }
+  },
+  "total": 2,
+  "captured": 1,
+  "pass05": 2,
+  "pass1": 2,
+  "passRate05": 1.0,
+  "passRate1": 1.0,
+  "rows": [
+    {
+      "key": "Loader/MiniSpine.xml",
+      "baseKey": "Loader/MiniSpine.xml",
+      "trans": null,
+      "at": null,
+      "pre": null,
+      "preT": null,
+      "mc": null,
+      "frame": null,
+      "slug": "Loader__MiniSpine",
+      "package": "Loader",
+      "component": "MiniSpine.xml",
+      "size": [
+        16,
+        16
+      ],
+      "bg": "#999999",
+      "capture": {},
+      "bgSource": "testViewBackdrop",
+      "ref": "ref/Loader__MiniSpine.png",
+      "ours": "ours/Loader__MiniSpine.png",
+      "width": 16,
+      "height": 16,
+      "offset": [
+        0,
+        0
+      ],
+      "searchRadius": 2,
+      "expectedTopLeft": [
+        1410,
+        718
+      ],
+      "diffPixels": 0,
+      "ratio": 0.0,
+      "maxDelta": 0,
+      "bbox": null,
+      "pass05": true,
+      "pass1": true
+    },
+    {
+      "key": "Loader/SpineJsonProbe.xml",
+      "baseKey": "Loader/SpineJsonProbe.xml",
+      "trans": null,
+      "at": null,
+      "pre": null,
+      "preT": null,
+      "mc": null,
+      "frame": null,
+      "slug": "Loader__SpineJsonProbe",
+      "package": "Loader",
+      "component": "SpineJsonProbe.xml",
+      "size": [
+        368,
+        384
+      ],
+      "bg": "#999999",
+      "capture": {},
+      "bgSource": "testViewBackdrop",
+      "ref": "ref/Loader__SpineJsonProbe.png",
+      "ours": "ours/Loader__SpineJsonProbe.png",
+      "width": 368,
+      "height": 384,
+      "offset": [
+        0,
+        0
+      ],
+      "searchRadius": 0,
+      "expectedTopLeft": [
+        1234,
+        534
+      ],
+      "diffPixels": 304,
+      "ratio": 0.002151268115942029,
+      "maxDelta": 111,
+      "bbox": [
+        29,
+        1,
+        316,
+        346
+      ],
+      "pass05": true,
+      "pass1": true
+    }
+  ]
+}

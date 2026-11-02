@@ -171,8 +171,10 @@ fn commit(free: &mut Vec<Rect>, placed: Rect) {
     prune_no_decrement(free);
 }
 
+type AreaFit = ((i32, i32, usize), Rect, bool, i32, i32);
+
 fn best_area_fit(free: &[Rect], w: i32, h: i32, rotation: bool) -> Option<(Rect, bool, i32, i32)> {
-    let mut best: Option<((i32, i32, usize), Rect, bool, i32, i32)> = None;
+    let mut best: Option<AreaFit> = None;
     for (idx, f) in free.iter().copied().enumerate() {
         for &(rot, rw, rh) in &[(false, w, h), (true, h, w)] {
             if rot && !rotation {
@@ -184,7 +186,7 @@ fn best_area_fit(free: &[Rect], w: i32, h: i32, rotation: bool) -> Option<(Rect,
             let area_fit = f.w * f.h - rw * rh;
             let short = (f.w - rw).abs().min((f.h - rh).abs());
             let key = (area_fit, short, idx);
-            if best.as_ref().map_or(true, |b| key < b.0) {
+            if best.as_ref().is_none_or(|b| key < b.0) {
                 best = Some((key, f, rot, rw, rh));
             }
         }
@@ -208,6 +210,10 @@ pub fn pack_page(
     }
     let pad = settings.padding.max(0);
     let border = pad / 2;
+    // 官方：只有存在 duplicatePadding 图片时才把输出矩形整体内缩 padding/2；
+    // 没有该标记的图集（如 Branch fixture）矩形从 (0,0) 起。
+    let dup_padding = inputs.iter().any(|i| i.duplicate_padding);
+    let offset = if dup_padding { border } else { 0 };
     let mut free = vec![Rect {
         x: 0,
         y: 0,
@@ -236,7 +242,7 @@ pub fn pack_page(
         };
         placements.push(Placement {
             id: input.id.clone(),
-            rect: [f.x + border, f.y + border, rw - pad, rh - pad],
+            rect: [f.x + offset, f.y + offset, rw - pad, rh - pad],
             rotated: rot,
             index,
         });
@@ -330,7 +336,12 @@ fn heap_sort(order: &mut [usize], lo: usize, hi: usize, cmp: &impl Fn(usize, usi
     }
 }
 
-fn pick_pivot(order: &mut [usize], lo: usize, hi: usize, cmp: &impl Fn(usize, usize) -> i32) -> usize {
+fn pick_pivot(
+    order: &mut [usize],
+    lo: usize,
+    hi: usize,
+    cmp: &impl Fn(usize, usize) -> i32,
+) -> usize {
     let mid = lo + ((hi - lo) >> 1);
     swap_if(order, lo, mid, cmp);
     swap_if(order, lo, hi, cmp);
@@ -628,7 +639,7 @@ fn prepare_sources(sources: &[AtlasSource]) -> Result<(Vec<AtlasInput>, Vec<[i32
             width: trim.width,
             height: trim.height,
             rotation_forbidden: false,
-            duplicate_padding: true,
+            duplicate_padding: source.duplicate_padding,
         });
         offsets.push(trim.offset);
     }
@@ -637,11 +648,11 @@ fn prepare_sources(sources: &[AtlasSource]) -> Result<(Vec<AtlasInput>, Vec<[i32
 
 /// 先 trim，再按官方 .NET introsort 重排 `sources`；用于无显式 sprite 顺序的
 /// `--atlas-auto`（Basic/Builder 的 tie 顺序由它决定）。
-pub fn sort_sources_fast(sources: &mut Vec<AtlasSource>) -> Result<()> {
+pub fn sort_sources_fast(sources: &mut [AtlasSource]) -> Result<()> {
     let (inputs, _) = prepare_sources(sources)?;
     let mut order: Vec<usize> = (0..inputs.len()).collect();
     sort_indices_fast(&mut order, &|a, b| cmp_max_side(&inputs[a], &inputs[b]));
-    let old = sources.clone();
+    let old = sources.to_vec();
     for (dst, src) in order.into_iter().enumerate() {
         sources[dst] = old[src].clone();
     }
@@ -773,7 +784,7 @@ fn render_svg_resvg(path: &Path, width: i32, height: i32) -> Result<RgbaImage> {
     Ok(out)
 }
 
-fn render_svg_rgba(path: &Path, width: i32, height: i32) -> Result<RgbaImage> {
+pub(crate) fn render_svg_rgba(path: &Path, width: i32, height: i32) -> Result<RgbaImage> {
     // 官方编辑器用 libvips；可用时优先，保证 SVG 抗锯齿逐像素一致。
     if let Ok(Some(img)) = crate::vips::render_svg(path, width, height) {
         return Ok(img);
@@ -826,7 +837,9 @@ fn load_cropped(source: &AtlasSource) -> Result<(RgbaImage, TrimInfo)> {
                 .with_guessed_format()
                 .map_err(|e| Error::Io(format!("识别图片 {} 失败：{e}", source.path.display())))?
                 .decode()
-                .map_err(|e| Error::Format(format!("解码图片 {} 失败：{e}", source.path.display())))?
+                .map_err(|e| {
+                    Error::Format(format!("解码图片 {} 失败：{e}", source.path.display()))
+                })?
                 .to_rgba8(),
         },
     };
@@ -959,6 +972,32 @@ pub fn write_atlas_pngs(
                 .unwrap_or("");
             dir.join(format!("{prefix}{file}"))
         };
+        let sprites: Vec<&Sprite> = layout
+            .sprites
+            .iter()
+            .filter(|s| s.atlas_id.as_deref() == atlas.id.as_deref())
+            .collect();
+        let canvas = paint_atlas(&map, atlas, &sprites)?;
+        write_png_canonical(&canvas, &path)?;
+    }
+    Ok(())
+}
+
+/// 逐图集写 PNG：路径 = `dir/prefix + atlas.file`（分支图集的 `atlas0_dev.png` 等）。
+pub fn write_atlas_pngs_named(
+    sources: &[AtlasSource],
+    layout: &AtlasLayout,
+    dir: &Path,
+    prefix: &str,
+) -> Result<()> {
+    let map: std::collections::HashMap<&str, &AtlasSource> =
+        sources.iter().map(|s| (s.id.as_str(), s)).collect();
+    for atlas in &layout.atlases {
+        let file = atlas
+            .file
+            .as_deref()
+            .ok_or_else(|| Error::Format("图集缺少 file".into()))?;
+        let path = dir.join(format!("{prefix}{file}"));
         let sprites: Vec<&Sprite> = layout
             .sprites
             .iter()

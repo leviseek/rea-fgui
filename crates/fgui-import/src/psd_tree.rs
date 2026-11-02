@@ -39,7 +39,6 @@ fn safe_stem(raw: &str, index: usize) -> String {
     }
 }
 
-
 fn group_component_name(name: &str, index: usize) -> Option<String> {
     let map = [
         ("@Page(", "View"),
@@ -133,9 +132,9 @@ fn group_nodes(psd: &Psd, leaf_count: usize) -> Vec<GroupNode> {
         }
         parents[i] = same_range.or(strict).map(|(j, _)| j);
     }
-    for i in 0..nodes.len() {
-        if let Some(p) = parents[i] {
-            nodes[p].children.push(i);
+    for (i, parent) in parents.iter().enumerate() {
+        if let Some(p) = parent {
+            nodes[*p].children.push(i);
         }
     }
     // 叶子挂最小的包含组；未覆盖的叶子由调用方挂根。
@@ -226,7 +225,6 @@ fn append_texts(elems: &mut Vec<(usize, String)>, texts: Option<&Vec<TextPlaceme
     }
 }
 
-
 fn state_name(name: &str) -> Option<String> {
     let inner = name.strip_prefix("@State(")?.strip_suffix(')')?;
     let n = inner.trim();
@@ -253,7 +251,6 @@ fn collect_leaves(node: usize, nodes: &[GroupNode], out: &mut Vec<usize>) {
         collect_leaves(c, nodes, out);
     }
 }
-
 
 #[allow(clippy::too_many_arguments)]
 fn push_leaf(
@@ -373,12 +370,7 @@ fn render_state_group(
     let mut child_order = nodes[i].children.clone();
     // PSD group 顺序是自底向上；@Case 的页序按画面自上而下取。
     // start 相同（空 @Case 与相邻页同起点）时，后记录的组在画面上更靠上。
-    child_order.sort_by(|&a, &b| {
-        nodes[b]
-            .start
-            .cmp(&nodes[a].start)
-            .then_with(|| b.cmp(&a))
-    });
+    child_order.sort_by(|&a, &b| nodes[b].start.cmp(&nodes[a].start).then_with(|| b.cmp(&a)));
     let mut pages = Vec::new();
     let file_prefix = format!("{}{}", req.package, path);
     for &c in &child_order {
@@ -388,12 +380,32 @@ fn render_state_group(
             (ctrl.as_str(), page_index)
         });
         for &l in &nodes[c].leaves {
-            push_leaf(&mut elems, l, &file_prefix, leaf_report, leaves, (x0, y0), gear);
+            push_leaf(
+                &mut elems,
+                l,
+                &file_prefix,
+                leaf_report,
+                leaves,
+                (x0, y0),
+                gear,
+            );
         }
         for &cc in &nodes[c].children {
             if let Some(child) = render_group(
-                cc, req, nodes, leaves, leaf_report, bboxes, pkg_dir, pkg_id, path, cpath, false,
-                &nodes[i].name, names, texts,
+                cc,
+                req,
+                nodes,
+                leaves,
+                leaf_report,
+                bboxes,
+                pkg_dir,
+                pkg_id,
+                path,
+                cpath,
+                false,
+                &nodes[i].name,
+                names,
+                texts,
             )? {
                 push_component(
                     &mut elems,
@@ -409,7 +421,15 @@ fn render_state_group(
                 let mut ls = Vec::new();
                 collect_leaves(cc, nodes, &mut ls);
                 for l in ls {
-                    push_leaf(&mut elems, l, &file_prefix, leaf_report, leaves, (x0, y0), gear);
+                    push_leaf(
+                        &mut elems,
+                        l,
+                        &file_prefix,
+                        leaf_report,
+                        leaves,
+                        (x0, y0),
+                        gear,
+                    );
                 }
             }
         }
@@ -438,8 +458,8 @@ fn render_state_group(
     let name = if root {
         root_name.to_string()
     } else {
-        let base = group_component_name(&nodes[i].name, i)
-            .unwrap_or_else(|| safe_stem(&nodes[i].name, i));
+        let base =
+            group_component_name(&nodes[i].name, i).unwrap_or_else(|| safe_stem(&nodes[i].name, i));
         let mut n = format!("{base}.xml");
         let mut k = 1;
         while names.contains(&n) {
@@ -450,7 +470,7 @@ fn render_state_group(
     };
     append_texts(&mut elems, texts.get(&name));
     // psd.layers() 自顶向下（index 0 = 最上层）；displayList 需要底→顶，故降序。
-    elems.sort_by(|a, b| b.0.cmp(&a.0));
+    elems.sort_by_key(|x| std::cmp::Reverse(x.0));
     let mut body = String::new();
     body.push_str(&format!("<component size=\"{width},{height}\">\n"));
     let mut page_attr = Vec::new();
@@ -476,13 +496,19 @@ fn render_state_group(
     if let Some(parent) = target.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    std::fs::write(&target, body)?;
+    fgui_model::write_atomic(&target, body.as_bytes())?;
     let id = register_entry(pkg_dir, "component", &name, cpath, false, &[])?;
-    Ok(Some(Rendered { id, file: name, width, height }))
+    Ok(Some(Rendered {
+        id,
+        file: name,
+        width,
+        height,
+    }))
 }
 
+type ListSpec = (String, Vec<(String, String)>);
 
-fn parse_list(name: &str) -> Result<Option<(String, Vec<(String, String)>)>, Error> {
+fn parse_list(name: &str) -> Result<Option<ListSpec>, Error> {
     let Some(rest) = name.strip_prefix("@List(") else {
         return Ok(None);
     };
@@ -514,9 +540,9 @@ fn parse_list(name: &str) -> Result<Option<(String, Vec<(String, String)>)>, Err
     let numbers = ["lineGap", "columnGap", "lineCount", "columnCount"];
     let mut attrs = Vec::new();
     for p in parts.filter(|p| !p.is_empty()) {
-        let (k, v) = p.split_once('=').ok_or_else(|| {
-            Error::Invalid(format!("@List 参数需为 key=value：{name}（{p}）"))
-        })?;
+        let (k, v) = p
+            .split_once('=')
+            .ok_or_else(|| Error::Invalid(format!("@List 参数需为 key=value：{name}（{p}）")))?;
         let k = k.trim();
         let v = v.trim();
         if k.is_empty() || v.is_empty() {
@@ -530,13 +556,11 @@ fn parse_list(name: &str) -> Result<Option<(String, Vec<(String, String)>)>, Err
                 )));
             }
         } else if numbers.contains(&k) {
-            let n: i64 = v.parse().map_err(|_| {
-                Error::Invalid(format!("@List {k} 需为非负整数：{v}"))
-            })?;
+            let n: i64 = v
+                .parse()
+                .map_err(|_| Error::Invalid(format!("@List {k} 需为非负整数：{v}")))?;
             if n < 0 {
-                return Err(Error::Invalid(format!(
-                    "@List {k} 需为非负整数：{v}"
-                )));
+                return Err(Error::Invalid(format!("@List {k} 需为非负整数：{v}")));
             }
         }
         attrs.push((k.to_string(), v.to_string()));
@@ -577,8 +601,20 @@ fn render_list_group(
         .copied();
     let item_rendered = if let Some(c) = item {
         render_group(
-            c, req, nodes, leaves, leaf_report, bboxes, pkg_dir, pkg_id, path, cpath, false,
-            &nodes[i].name, names, texts,
+            c,
+            req,
+            nodes,
+            leaves,
+            leaf_report,
+            bboxes,
+            pkg_dir,
+            pkg_id,
+            path,
+            cpath,
+            false,
+            &nodes[i].name,
+            names,
+            texts,
         )?
     } else {
         None
@@ -605,9 +641,15 @@ fn render_list_group(
     }
     let mut attr = String::new();
     let has_overflow = opts.iter().any(|(k, _)| k == "overflow");
-    let has_selection = opts.iter().any(|(k, _)| k == "selection" || k == "selectionMode");
+    let has_selection = opts
+        .iter()
+        .any(|(k, _)| k == "selection" || k == "selectionMode");
     for (k, v) in &opts {
-        let key = if k == "selection" { "selectionMode" } else { k.as_str() };
+        let key = if k == "selection" {
+            "selectionMode"
+        } else {
+            k.as_str()
+        };
         attr.push_str(&format!(" {}=\"{}\"", key, fgui_xml::escape(v)));
     }
     if !has_overflow {
@@ -619,7 +661,9 @@ fn render_list_group(
     let has_selection_controller = opts.iter().any(|(k, _)| k == "selectionController");
     if !has_selection_controller {
         if let Some(child) = &item_rendered {
-            let item_path = pkg_dir.join(cpath.trim_start_matches('/')).join(&child.file);
+            let item_path = pkg_dir
+                .join(cpath.trim_start_matches('/'))
+                .join(&child.file);
             if let Ok(xml) = std::fs::read_to_string(&item_path) {
                 if let Ok(doc) = fgui_xml::parse(&xml) {
                     let controllers: Vec<&str> = doc
@@ -679,9 +723,11 @@ fn render_list_group(
         k += 1;
     }
     append_texts(&mut elems, texts.get(&name));
-    elems.sort_by(|a, b| b.0.cmp(&a.0));
+    elems.sort_by_key(|x| std::cmp::Reverse(x.0));
     let mut body = String::new();
-    body.push_str(&format!("<component size=\"{width},{height}\">\n  <displayList>\n"));
+    body.push_str(&format!(
+        "<component size=\"{width},{height}\">\n  <displayList>\n"
+    ));
     for (_, e) in elems {
         body.push_str(&e);
         body.push('\n');
@@ -692,9 +738,14 @@ fn render_list_group(
     if target.exists() {
         return Err(Error::Conflict(format!("组件已存在：{}", target.display())));
     }
-    std::fs::write(&target, body)?;
+    fgui_model::write_atomic(&target, body.as_bytes())?;
     let id = register_entry(pkg_dir, "component", &name, cpath, false, &[])?;
-    Ok(Some(Rendered { id, file: name, width, height }))
+    Ok(Some(Rendered {
+        id,
+        file: name,
+        width,
+        height,
+    }))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -719,13 +770,36 @@ fn render_group(
     };
     if !root && parse_list(&nodes[i].name)?.is_some() {
         return render_list_group(
-            i, req, nodes, leaves, leaf_report, bboxes, pkg_dir, pkg_id, path, cpath, names, texts,
+            i,
+            req,
+            nodes,
+            leaves,
+            leaf_report,
+            bboxes,
+            pkg_dir,
+            pkg_id,
+            path,
+            cpath,
+            names,
+            texts,
         );
     }
     if !root && state_name(&nodes[i].name).is_some() {
         return render_state_group(
-            i, req, nodes, leaves, leaf_report, bboxes, pkg_dir, pkg_id, path, cpath, root,
-            root_name, names, texts,
+            i,
+            req,
+            nodes,
+            leaves,
+            leaf_report,
+            bboxes,
+            pkg_dir,
+            pkg_id,
+            path,
+            cpath,
+            root,
+            root_name,
+            names,
+            texts,
         );
     }
     let (x0, y0, x1, y1) = (bb[0], bb[1], bb[2], bb[3]);
@@ -800,7 +874,14 @@ fn render_group(
         )? {
             let file_name = format!("{}{}{}", req.package, cpath, child.file);
             let cb = bboxes[c].unwrap();
-            let rel = infer_side_pair(cb[0] - x0, cb[1] - y0, child.width, child.height, width, height);
+            let rel = infer_side_pair(
+                cb[0] - x0,
+                cb[1] - y0,
+                child.width,
+                child.height,
+                width,
+                height,
+            );
             let elem = format!(
                 "    <component id=\"c{}_{}\" name=\"{}\" src=\"{}\" fileName=\"{}\" xy=\"{},{}\" size=\"{},{}\"/>",
                 c,
@@ -823,8 +904,8 @@ fn render_group(
         }
         n
     } else {
-        let base = group_component_name(&nodes[i].name, i)
-            .unwrap_or_else(|| safe_stem(&nodes[i].name, i));
+        let base =
+            group_component_name(&nodes[i].name, i).unwrap_or_else(|| safe_stem(&nodes[i].name, i));
         let mut n = format!("{base}.xml");
         let mut k = 1;
         while names.contains(&n) {
@@ -834,9 +915,11 @@ fn render_group(
         n
     };
     append_texts(&mut elems, texts.get(&name));
-    elems.sort_by(|a, b| b.0.cmp(&a.0));
+    elems.sort_by_key(|x| std::cmp::Reverse(x.0));
     let mut body = String::new();
-    body.push_str(&format!("<component size=\"{width},{height}\">\n  <displayList>\n"));
+    body.push_str(&format!(
+        "<component size=\"{width},{height}\">\n  <displayList>\n"
+    ));
     for (_, e) in elems {
         body.push_str(&e);
         body.push('\n');
@@ -850,7 +933,7 @@ fn render_group(
     if let Some(parent) = target.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    std::fs::write(&target, body)?;
+    fgui_model::write_atomic(&target, body.as_bytes())?;
     let id = register_entry(pkg_dir, "component", &name, cpath, false, &[])?;
     Ok(Some(Rendered {
         id,
@@ -860,7 +943,6 @@ fn render_group(
     }))
 }
 
-
 fn case_index(state_idx: usize, case: &str, nodes: &[GroupNode]) -> usize {
     let mut cases: Vec<&GroupNode> = nodes[state_idx]
         .children
@@ -868,7 +950,7 @@ fn case_index(state_idx: usize, case: &str, nodes: &[GroupNode]) -> usize {
         .map(|&c| &nodes[c])
         .filter(|n| case_name(&n.name).is_some())
         .collect();
-    cases.sort_by(|a, b| b.start.cmp(&a.start));
+    cases.sort_by_key(|x| std::cmp::Reverse(x.start));
     cases
         .iter()
         .position(|n| case_name(&n.name).as_deref() == Some(case))
@@ -924,12 +1006,8 @@ fn compute_component_names(
             }
             if state_name(&nodes[i].name).is_some() {
                 let mut child_order = nodes[i].children.clone();
-                child_order.sort_by(|&a, &b| {
-                    nodes[b]
-                        .start
-                        .cmp(&nodes[a].start)
-                        .then_with(|| b.cmp(&a))
-                });
+                child_order
+                    .sort_by(|&a, &b| nodes[b].start.cmp(&nodes[a].start).then_with(|| b.cmp(&a)));
                 for &c in &child_order {
                     for &cc in &nodes[c].children {
                         visit(cc, false, root_name, nodes, bboxes, used, map);
@@ -995,6 +1073,8 @@ fn node_for_text(
     best.map(|(i, _)| i).or_else(|| candidates.first().copied())
 }
 
+type TextTarget = (String, (i32, i32), Vec<(String, usize)>, String);
+
 fn text_target(
     t: &crate::psd_text::PsdTextReport,
     nodes: &[GroupNode],
@@ -1003,7 +1083,7 @@ fn text_target(
     root_name: &str,
     root_width: i32,
     root_height: i32,
-) -> (String, (i32, i32), Vec<(String, usize)>, String) {
+) -> TextTarget {
     let root_fallback = || {
         (
             root_name.to_string(),
@@ -1084,9 +1164,7 @@ pub fn write_nested_component(
     // 父组关系已含「同范围 → 后出现当父」的链，不能再用严格包含重算。
     let mut root_children = Vec::new();
     for i in 0..group_count {
-        let has_parent = nodes[..group_count]
-            .iter()
-            .any(|p| p.children.contains(&i));
+        let has_parent = nodes[..group_count].iter().any(|p| p.children.contains(&i));
         if !has_parent {
             root_children.push(i);
         }
@@ -1122,17 +1200,16 @@ pub fn write_nested_component(
         root_name.push_str(".xml");
     }
     let component_names = compute_component_names(&nodes, &bboxes, root, &root_name);
-    let root_name = component_names
-        .get(&root)
-        .cloned()
-        .unwrap_or(root_name);
+    let root_name = component_names.get(&root).cloned().unwrap_or(root_name);
 
     // 按钮标题先定位并从普通文本中剔除；按钮组件内部始终把标题画在图片之上。
     let all_layers: Vec<&PsdLayerReport> = report.layer_details.iter().collect();
     let mut title_texts: std::collections::HashSet<usize> = std::collections::HashSet::new();
     let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
     for l in &report.layer_details {
-        let Some(spec) = button_spec(l, &all_layers) else { continue; };
+        let Some(spec) = button_spec(l, &all_layers) else {
+            continue;
+        };
         if !seen.insert(spec.id.clone()) {
             continue;
         }
@@ -1198,7 +1275,9 @@ pub fn write_nested_component(
         let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
         let mut used_titles: std::collections::HashSet<usize> = std::collections::HashSet::new();
         for l in &report.layer_details {
-            let Some(spec) = button_spec(l, &all_layers) else { continue; };
+            let Some(spec) = button_spec(l, &all_layers) else {
+                continue;
+            };
             if !seen.insert(spec.id.clone()) {
                 continue;
             }
@@ -1210,7 +1289,9 @@ pub fn write_nested_component(
                     && t.x <= spec.x + spec.w
                     && t.y <= spec.y + spec.h
             });
-            let Some((ti, t)) = title else { continue; };
+            let Some((ti, t)) = title else {
+                continue;
+            };
             used_titles.insert(ti);
             let target = pkg_dir.join(cpath.trim_start_matches('/')).join(&spec.file);
             if let Ok(mut button) = std::fs::read_to_string(&target) {
@@ -1228,7 +1309,7 @@ pub fn write_nested_component(
                     );
                     add.push('\n');
                     button.insert_str(pos, &add);
-                    let _ = std::fs::write(&target, button);
+                    let _ = fgui_model::write_atomic(&target, button.as_bytes());
                 }
             }
         }
@@ -1264,7 +1345,7 @@ pub fn write_nested_component(
             let mut text = std::fs::read_to_string(&target)?;
             if let Some(pos) = text.rfind("  </displayList>") {
                 text.insert_str(pos, &fallback);
-                std::fs::write(&target, text)?;
+                fgui_model::write_atomic(&target, text.as_bytes())?;
             }
         }
     }
@@ -1280,13 +1361,19 @@ mod tests {
         let err = parse_list("@List(Items, lineGap)").unwrap_err().to_string();
         assert!(err.contains("key=value"), "{err}");
 
-        let err = parse_list("@List(Items, layout=nope)").unwrap_err().to_string();
+        let err = parse_list("@List(Items, layout=nope)")
+            .unwrap_err()
+            .to_string();
         assert!(err.contains("取值非法"), "{err}");
 
-        let err = parse_list("@List(Items, lineGap=-1)").unwrap_err().to_string();
+        let err = parse_list("@List(Items, lineGap=-1)")
+            .unwrap_err()
+            .to_string();
         assert!(err.contains("非负整数"), "{err}");
 
-        let err = parse_list("@List(Items, columnGap=)").unwrap_err().to_string();
+        let err = parse_list("@List(Items, columnGap=)")
+            .unwrap_err()
+            .to_string();
         assert!(err.contains("不能为空"), "{err}");
 
         let (name, opts) = parse_list("@List(Items, layout=flow_hz, lineGap=8, custom=x)")

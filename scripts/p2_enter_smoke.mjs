@@ -73,8 +73,31 @@ async function search(page) {
   return page.eval('location.search')
 }
 
+// busy 期间导航/双击/Esc 都会被 App 拦下；用顶部「打开」按钮的文字判断空闲。
+async function waitIdle(page, ms = 5000) {
+  const t0 = Date.now()
+  while (Date.now() - t0 < ms) {
+    const idle = await page.eval(
+      `(() => { const b = [...document.querySelectorAll('.top button')][0]; return !!b && b.textContent.trim() === '打开' && !b.disabled })()`,
+    )
+    if (idle) return true
+    await sleep(50)
+  }
+  return false
+}
+
 async function clickCrumb(page, i) {
-  return page.eval(`(() => { const b = [...document.querySelectorAll('.crumbs .crumb')][${i}]; if (!b) return false; b.click(); return true })()`)
+  // 面包屑在 busy（保存/撤销请求中）时是 disabled，点了会被忽略；等它恢复可点再点，
+  // 否则「撤销后立刻返回」会撞上这个窗口。
+  const t0 = Date.now()
+  while (Date.now() - t0 < 5000) {
+    const done = await page.eval(
+      `(() => { const b = [...document.querySelectorAll('.crumbs .crumb')][${i}]; if (!b || b.disabled) return false; b.click(); return true })()`,
+    )
+    if (done) return true
+    await sleep(100)
+  }
+  return false
 }
 
 async function clickEnterButton(page) {
@@ -219,6 +242,7 @@ try {
   console.log('edit inside child + undo ok')
 
   // 3) 面包屑返回：选中恢复成实例 inner1，URL 去掉 path
+  await waitIdle(page)
   if (!(await clickCrumb(page, 0))) throw new Error('面包屑根节点不可点')
   await waitKey(page, 'P/Outer.xml')
   await waitSelection(page, 'inner1')
@@ -241,7 +265,11 @@ try {
   await waitFile(FILES.leaf, (t) => t.includes('LeafEdited'))
   console.log('enter cross-package + write to Q ok')
 
-  // 5) Esc 返回
+  // 5) Esc 返回（保存请求期间 goUp 会被 busy 拦下，等空闲再按）
+  await waitIdle(page)
+  // Esc 的语义：先清选中，再按一次才返回上级（保存后 n3 仍是选中态）。
+  await page.eval(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`)
+  await sleep(120)
   await page.eval(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`)
   await waitKey(page, 'P/Outer.xml')
   if ((await crumbs(page)).length !== 1) throw new Error('Esc 后面包屑没有回到 1 层')
@@ -255,6 +283,7 @@ try {
   console.log('undo cross-package while on parent ok')
 
   // 7) 元素列表双击进入
+  await waitIdle(page)
   if (!(await dblclickRow(page, 'inner1'))) throw new Error('列表里没有 inner1')
   await waitKey(page, 'P/Inner.xml')
   console.log('list dblclick enter ok')

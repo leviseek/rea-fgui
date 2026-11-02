@@ -1,0 +1,9 @@
+# movieclip 官方帧对照：McProbe 是 oracle 副本里的 21x19 `<movieclip src="jkkbiubt">`
+# （scripts/movieclip_fixture.mjs 注入；loading.jta 共 6 帧 / 41ms）。
+# 官方 TestView 预览对象 FMovieClip 的 frame/playing 可写，插件先停播再设帧。
+Builder/McProbe.xml@mc=mc@frame=0
+Builder/McProbe.xml@mc=mc@frame=1
+Builder/McProbe.xml@mc=mc@frame=2
+Builder/McProbe.xml@mc=mc@frame=3
+Builder/McProbe.xml@mc=mc@frame=4
+Builder/McProbe.xml@mc=mc@frame=5

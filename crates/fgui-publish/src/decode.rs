@@ -68,7 +68,12 @@ pub struct Item {
 
 impl Item {
     pub fn new(type_id: u8) -> Self {
-        Item { type_id, width: 0, height: 0, ..Default::default() }
+        Item {
+            type_id,
+            width: 0,
+            height: 0,
+            ..Default::default()
+        }
     }
 
     pub fn is_atlas(&self) -> bool {
@@ -173,7 +178,11 @@ type Res<T> = std::result::Result<T, Error>;
 
 impl<'a> Cur<'a> {
     fn new(d: &'a [u8]) -> Self {
-        Cur { d, p: 0, s_rec: Vec::new() }
+        Cur {
+            d,
+            p: 0,
+            s_rec: Vec::new(),
+        }
     }
 
     fn need(&self, n: usize) -> Res<()> {
@@ -271,12 +280,24 @@ pub fn decode(data: &[u8]) -> Res<Package> {
     let compressed = c.bool()?;
     let id_at = c.p;
     let id = c.utf()?;
-    marks.push(Mark { start: id_at, end: c.p, label: "header.id".into() });
+    marks.push(Mark {
+        start: id_at,
+        end: c.p,
+        label: "header.id".into(),
+    });
     let name_at = c.p;
     let name = c.utf()?;
-    marks.push(Mark { start: name_at, end: c.p, label: "header.name".into() });
+    marks.push(Mark {
+        start: name_at,
+        end: c.p,
+        label: "header.name".into(),
+    });
     let reserved = c.raw(20)?;
-    marks.push(Mark { start: c.p - 20, end: c.p, label: "header.reserved(20)".into() });
+    marks.push(Mark {
+        start: c.p - 20,
+        end: c.p,
+        label: "header.reserved(20)".into(),
+    });
     // 以下所有 mark 都先按"body 内相对偏移"记录，最后统一平移到文件绝对偏移。
     let header_marks = marks.len();
 
@@ -284,10 +305,10 @@ pub fn decode(data: &[u8]) -> Res<Package> {
     // 因此块偏移都相对 0。
     let body: Vec<u8>;
     let mut c = if compressed {
-        use flate2::read::ZlibDecoder;
+        use flate2::read::DeflateDecoder;
         use std::io::Read;
         let mut out = Vec::new();
-        ZlibDecoder::new(&data[c.p..])
+        DeflateDecoder::new(&data[c.p..])
             .read_to_end(&mut out)
             .map_err(|e| Error::Io(format!("zlib: {e}")))?;
         body = out;
@@ -295,7 +316,11 @@ pub fn decode(data: &[u8]) -> Res<Package> {
     } else {
         Cur::new(&data[c.p..])
     };
-    let body_base = if compressed { 0 } else { data.len() - c.d.len() };
+    let body_base = if compressed {
+        0
+    } else {
+        data.len() - c.d.len()
+    };
     marks.push(Mark {
         start: c.p,
         end: c.p,
@@ -305,12 +330,18 @@ pub fn decode(data: &[u8]) -> Res<Package> {
     let index_pos = c.p;
     let seg_count = c.u8()?;
     if seg_count > 6 {
-        return Err(Error::Format(format!("segCount={seg_count} 超出已知的 6 个块")));
+        return Err(Error::Format(format!(
+            "segCount={seg_count} 超出已知的 6 个块"
+        )));
     }
     let use_short_offsets = c.bool()?;
     let mut block_offsets = Vec::with_capacity(seg_count as usize);
     for _ in 0..seg_count {
-        block_offsets.push(if use_short_offsets { c.u16()? as u32 } else { c.u32()? });
+        block_offsets.push(if use_short_offsets {
+            c.u16()? as u32
+        } else {
+            c.u32()?
+        });
     }
     marks.push(Mark {
         start: index_pos,
@@ -329,7 +360,11 @@ pub fn decode(data: &[u8]) -> Res<Package> {
             .collect();
         present.sort_by_key(|(_, abs)| *abs);
         for w in 0..present.len() {
-            let end = if w + 1 < present.len() { present[w + 1].1 } else { c.d.len() };
+            let end = if w + 1 < present.len() {
+                present[w + 1].1
+            } else {
+                c.d.len()
+            };
             bounds[present[w].0] = (present[w].1, end);
         }
     }
@@ -354,11 +389,19 @@ pub fn decode(data: &[u8]) -> Res<Package> {
         for i in 0..cnt {
             let at = c.p;
             let s = c.utf()?;
-            marks.push(Mark { start: at, end: c.p, label: format!("strings[{i}]") });
+            marks.push(Mark {
+                start: at,
+                end: c.p,
+                label: format!("strings[{i}]"),
+            });
             strings.push(s);
         }
         let (bs, _) = bounds[4];
-        marks.push(Mark { start: bs, end: c.p.max(bs), label: format!("block4 strings[{cnt}]") });
+        marks.push(Mark {
+            start: bs,
+            end: c.p.max(bs),
+            label: format!("block4 strings[{cnt}]"),
+        });
         let _ = b0;
     }
 
@@ -376,10 +419,18 @@ pub fn decode(data: &[u8]) -> Res<Package> {
             }
             let v = c.raw(len as usize)?;
             let s = String::from_utf8_lossy(&v).into_owned();
-            marks.push(Mark { start: at, end: c.p, label: format!("customStrings[{i}] @{idx}") });
+            marks.push(Mark {
+                start: at,
+                end: c.p,
+                label: format!("customStrings[{i}] @{idx}"),
+            });
             custom_strings.push((idx, s));
         }
-        marks.push(Mark { start: bs, end: c.p, label: "block5 customStrings".into() });
+        marks.push(Mark {
+            start: bs,
+            end: c.p,
+            label: "block5 customStrings".into(),
+        });
     }
     // 覆盖进字符串表（与运行时一致）
     for (idx, s) in &custom_strings {
@@ -401,20 +452,35 @@ pub fn decode(data: &[u8]) -> Res<Package> {
             marks.push(Mark {
                 start: at,
                 end: c.p,
-                label: format!("deps[{i}] {} -> {}", dep_id.as_deref().unwrap_or("-"), dep_name.as_deref().unwrap_or("-")),
+                label: format!(
+                    "deps[{i}] {} -> {}",
+                    dep_id.as_deref().unwrap_or("-"),
+                    dep_name.as_deref().unwrap_or("-")
+                ),
             });
-            dependencies.push(Dependency { id: dep_id, name: dep_name });
+            dependencies.push(Dependency {
+                id: dep_id,
+                name: dep_name,
+            });
         }
         if version >= 2 {
             let cnt = c.i16()?;
             for i in 0..cnt.max(0) {
                 let at = c.p;
                 let b = c.s(&strings)?;
-                marks.push(Mark { start: at, end: c.p, label: format!("block0.branches[{i}]") });
+                marks.push(Mark {
+                    start: at,
+                    end: c.p,
+                    label: format!("block0.branches[{i}]"),
+                });
                 branches.push(b);
             }
         }
-        marks.push(Mark { start: bs, end: c.p, label: "block0 deps".into() });
+        marks.push(Mark {
+            start: bs,
+            end: c.p,
+            label: "block0 deps".into(),
+        });
     }
 
     // block1 资源项
@@ -484,7 +550,11 @@ pub fn decode(data: &[u8]) -> Res<Package> {
             c.p = next_pos.min(c.d.len());
         }
         let (bs, _) = bounds[1];
-        marks.push(Mark { start: bs, end: c.p, label: format!("block1 items[{cnt}]") });
+        marks.push(Mark {
+            start: bs,
+            end: c.p,
+            label: format!("block1 items[{cnt}]"),
+        });
     }
 
     // block2 图集切片
@@ -513,7 +583,13 @@ pub fn decode(data: &[u8]) -> Res<Package> {
                     atlas_id.as_deref().unwrap_or("-")
                 ),
             });
-            sprites.push(Sprite { sprite_id, atlas_id, rect, rotated, offset });
+            sprites.push(Sprite {
+                sprite_id,
+                atlas_id,
+                rect,
+                rotated,
+                offset,
+            });
             c.p = next_pos.min(c.d.len());
         }
         let _ = bs;

@@ -50,12 +50,31 @@ pub fn parse_component(src: &str, version: i32) -> Result<ComponentDef, String> 
     def.scroll.header_res = attr(root, "headerRes").map(str::to_string);
     def.scroll.footer_res = attr(root, "footerRes").map(str::to_string);
 
+    if let Some(hit) = attr(root, "hitTest") {
+        let target = ordered_all(root)
+            .into_iter()
+            .find(|e| e.attr("id") == Some(hit) || e.attr("name") == Some(hit));
+        if let Some(img) = target.filter(|e| e.name == "image") {
+            if let Some(src) = img.attr("src") {
+                let id = match src.strip_prefix("ui://") {
+                    Some(rest) if rest.len() >= 8 => rest[8..]
+                        .chars()
+                        .take_while(|c| c.is_ascii_alphanumeric())
+                        .collect::<String>(),
+                    _ => src.to_string(),
+                };
+                let (x, y) = pair_i32(img.attr("xy")).unwrap_or((0, 0));
+                def.hit_test = Some(HitTestDef { image: id, x, y });
+            }
+        }
+    }
+
     let dl = root.elems().find(|e| e.name == "displayList");
     // 普通 group 只是编辑器布局辅助，不发布；只有 advanced="true" 的 group 才是真实子节点
     let ordered: Vec<&Element> = dl
         .map(|dl| {
             dl.elems()
-                .filter(|e| !(e.name == "group" && !bool_attr(e, "advanced", false)))
+                .filter(|e| e.name != "group" || bool_attr(e, "advanced", false))
                 .collect()
         })
         .unwrap_or_default();
@@ -70,7 +89,9 @@ pub fn parse_component(src: &str, version: i32) -> Result<ComponentDef, String> 
             if let Some(id) = attr(e, "id") {
                 group_parent.insert(
                     id.to_string(),
-                    attr(e, "group").filter(|s| !s.is_empty()).map(str::to_string),
+                    attr(e, "group")
+                        .filter(|s| !s.is_empty())
+                        .map(str::to_string),
                 );
             }
         }
@@ -169,7 +190,8 @@ fn parse_child(
             c.src = attr(e, "src").map(str::to_string);
             c.pkg_id = attr(e, "pkg").map(str::to_string);
             let color = attr(e, "color").unwrap_or("#ffffff");
-            let has_color = !color.eq_ignore_ascii_case("#ffffff") && !color.eq_ignore_ascii_case("#ffffffff");
+            let has_color =
+                !color.eq_ignore_ascii_case("#ffffff") && !color.eq_ignore_ascii_case("#ffffffff");
             c.kind = ChildKind::Image {
                 has_color,
                 color: parse_color_argb(color),
@@ -227,8 +249,10 @@ fn parse_child(
                 for pair in parts.chunks(2) {
                     let name = pair.first().copied().unwrap_or("");
                     if !name.is_empty() {
-                        c.controller_overrides
-                            .push((name.to_string(), pair.get(1).copied().unwrap_or("").to_string()));
+                        c.controller_overrides.push((
+                            name.to_string(),
+                            pair.get(1).copied().unwrap_or("").to_string(),
+                        ));
                     }
                 }
             }
@@ -236,9 +260,15 @@ fn parse_child(
         "loader" => {
             c.obj_type = 4;
             let color = attr(e, "color");
-            let has_color = color.map(|c| !c.eq_ignore_ascii_case("#ffffff") && !c.eq_ignore_ascii_case("#ffffffff")).unwrap_or(false);
+            let has_color = color
+                .map(|c| !c.eq_ignore_ascii_case("#ffffff") && !c.eq_ignore_ascii_case("#ffffffff"))
+                .unwrap_or(false);
             c.kind = ChildKind::Loader {
-                url: if bool_attr(e, "clearOnPublish", false) { None } else { attr(e, "url").map(str::to_string) },
+                url: if bool_attr(e, "clearOnPublish", false) {
+                    None
+                } else {
+                    attr(e, "url").map(str::to_string)
+                },
                 align: align_code(attr(e, "align")),
                 valign: valign_code(attr(e, "vAlign")),
                 fill: loader_fill_code(attr(e, "fill")),
@@ -246,7 +276,11 @@ fn parse_child(
                 auto_size: bool_attr(e, "autoSize", false),
                 playing: bool_attr(e, "playing", true),
                 frame: int_attr(e, "frame", 0),
-                color: if has_color { Some(parse_color_argb(color.unwrap())) } else { None },
+                color: if has_color {
+                    Some(parse_color_argb(color.unwrap()))
+                } else {
+                    None
+                },
                 fill_method: fill_code(attr(e, "fillMethod")),
                 fill_origin: int_attr(e, "fillOrigin", 0) as u8,
                 fill_clockwise: bool_attr(e, "fillClockwise", true),
@@ -289,9 +323,8 @@ fn parse_text(e: &Element) -> ChildKind {
         italic: bool_attr(e, "italic", false),
         bold: bool_attr(e, "bold", false),
         single_line: bool_attr(e, "singleLine", false),
-        stroke: attr(e, "strokeColor").map(|color| {
-            (parse_color_argb(color), float_attr(e, "strokeSize", 1.0))
-        }),
+        stroke: attr(e, "strokeColor")
+            .map(|color| (parse_color_argb(color), float_attr(e, "strokeSize", 1.0))),
         shadow,
         strikethrough: bool_attr(e, "strikethrough", false),
         face_dilate: float_attr(e, "faceDilate", 0.0),
@@ -312,7 +345,12 @@ fn parse_graph(e: &Element) -> ChildKind {
         match v.len() {
             0 => [0.0; 4],
             1 => [v[0]; 4],
-            _ => [v[0], v.get(1).copied().unwrap_or(v[0]), v.get(2).copied().unwrap_or(v[0]), v.get(3).copied().unwrap_or(v[0])],
+            _ => [
+                v[0],
+                v.get(1).copied().unwrap_or(v[0]),
+                v.get(2).copied().unwrap_or(v[0]),
+                v.get(3).copied().unwrap_or(v[0]),
+            ],
         }
     });
     ChildKind::Graph {
@@ -329,7 +367,11 @@ fn parse_graph(e: &Element) -> ChildKind {
         fill_color: parse_color_argb(attr(e, "fillColor").unwrap_or("#ffffff")),
         corner,
         points: attr(e, "points")
-            .map(|v| v.split(',').filter_map(|x| x.trim().parse::<f32>().ok()).collect())
+            .map(|v| {
+                v.split(',')
+                    .filter_map(|x| x.trim().parse::<f32>().ok())
+                    .collect()
+            })
             .unwrap_or_default(),
         sides: int_attr(e, "sides", 3) as i16,
         start_angle: float_attr(e, "startAngle", 0.0),
@@ -446,12 +488,16 @@ fn parse_transition(e: &Element) -> TransitionDef {
         let start = if tween {
             attr(it, "startValue").map(str::to_string)
         } else {
-            attr(it, "value").map(str::to_string).or_else(|| attr(it, "startValue").map(str::to_string))
+            attr(it, "value")
+                .map(str::to_string)
+                .or_else(|| attr(it, "startValue").map(str::to_string))
         };
         items.push(TransitionItemDef {
             action_type,
             time: int_attr(it, "time", 0),
-            target: attr(it, "target").filter(|s| !s.is_empty()).map(str::to_string),
+            target: attr(it, "target")
+                .filter(|s| !s.is_empty())
+                .map(str::to_string),
             label: attr(it, "label").map(str::to_string),
             tween,
             duration: int_attr(it, "duration", 0),
@@ -599,8 +645,12 @@ fn parse_relations(e: &Element) -> Vec<RelationDef> {
 
 fn parse_relation_elem(rel: &Element) -> Vec<RelationDef> {
     let mut out = Vec::new();
-    let target = attr(rel, "target").filter(|s| !s.is_empty()).map(str::to_string);
-    let Some(sp) = attr(rel, "sidePair") else { return out };
+    let target = attr(rel, "target")
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    let Some(sp) = attr(rel, "sidePair") else {
+        return out;
+    };
     for part in sp.split(',') {
         let part = part.trim();
         if part.is_empty() {
@@ -611,7 +661,11 @@ fn parse_relation_elem(rel: &Element) -> Vec<RelationDef> {
             None => (part, false),
         };
         if let Some(code) = relation_code(name) {
-            out.push(RelationDef { target: target.clone(), rtype: code, use_percent: pct });
+            out.push(RelationDef {
+                target: target.clone(),
+                rtype: code,
+                use_percent: pct,
+            });
         }
     }
     out
@@ -715,7 +769,9 @@ fn extension_from_name(name: &str, e: &Element) -> Option<ExtensionDef> {
             down_effect_value: float_attr(e, "downEffectValue", 0.8),
         },
         "Label" => ExtensionDef::Label,
-        "ComboBox" => ExtensionDef::ComboBox { dropdown: attr(e, "dropdown").map(str::to_string) },
+        "ComboBox" => ExtensionDef::ComboBox {
+            dropdown: attr(e, "dropdown").map(str::to_string),
+        },
         "ProgressBar" => ExtensionDef::ProgressBar {
             title_type: int_attr(e, "titleType", 0) as u8,
             reverse: bool_attr(e, "reverse", false),
@@ -726,7 +782,9 @@ fn extension_from_name(name: &str, e: &Element) -> Option<ExtensionDef> {
             whole_numbers: bool_attr(e, "wholeNumbers", false),
             change_on_click: bool_attr(e, "changeOnClick", true),
         },
-        "ScrollBar" => ExtensionDef::ScrollBar { fixed_grip_size: bool_attr(e, "fixedGripSize", false) },
+        "ScrollBar" => ExtensionDef::ScrollBar {
+            fixed_grip_size: bool_attr(e, "fixedGripSize", false),
+        },
         _ => return None,
     })
 }
@@ -829,11 +887,25 @@ fn attr<'a>(e: &'a Element, name: &str) -> Option<&'a str> {
 }
 
 fn int_attr(e: &Element, name: &str, default: i32) -> i32 {
-    attr(e, name).and_then(|s| s.trim().parse().ok()).unwrap_or(default)
+    attr(e, name)
+        .and_then(|s| s.trim().parse().ok())
+        .unwrap_or(default)
 }
 
 fn float_attr(e: &Element, name: &str, default: f32) -> f32 {
-    attr(e, name).and_then(|s| s.trim().parse().ok()).unwrap_or(default)
+    attr(e, name)
+        .and_then(|s| s.trim().parse().ok())
+        .unwrap_or(default)
+}
+
+fn ordered_all(root: &Element) -> Vec<&Element> {
+    let mut out = Vec::new();
+    let mut stack: Vec<&Element> = root.elems().collect();
+    while let Some(e) = stack.pop() {
+        out.push(e);
+        stack.extend(e.elems());
+    }
+    out
 }
 
 fn bool_attr(e: &Element, name: &str, default: bool) -> bool {
@@ -891,14 +963,19 @@ pub fn resolve_instance_controllers(
     for child in &mut def.children {
         let controller = match &child.ext_instance {
             Some(ExtensionInstanceDef::Button { controller, .. }) => controller.clone(),
-            Some(ExtensionInstanceDef::ComboBox { selection_controller, .. }) => selection_controller.clone(),
+            Some(ExtensionInstanceDef::ComboBox {
+                selection_controller,
+                ..
+            }) => selection_controller.clone(),
             _ => None,
         };
         let Some(name) = controller else { continue };
         if name.starts_with('#') {
             continue;
         }
-        let Some(file) = &child.file_name else { continue };
+        let Some(file) = &child.file_name else {
+            continue;
+        };
         let dir = child
             .pkg_id
             .as_ref()
@@ -924,7 +1001,10 @@ pub fn resolve_instance_controllers(
                 Some(ExtensionInstanceDef::Button { controller, .. }) => {
                     *controller = Some(format!("#{i}"));
                 }
-                Some(ExtensionInstanceDef::ComboBox { selection_controller, .. }) => {
+                Some(ExtensionInstanceDef::ComboBox {
+                    selection_controller,
+                    ..
+                }) => {
                     *selection_controller = Some(format!("#{i}"));
                 }
                 _ => {}
@@ -936,7 +1016,6 @@ pub fn resolve_instance_controllers(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::rawdata::*;
 
     fn check(pkg_path: &str, name: &str, xml_path: &str, zero_idx: Option<u16>) {
         let Ok(bytes) = std::fs::read(pkg_path) else {
@@ -960,7 +1039,12 @@ mod tests {
         if out != item.raw_data {
             let n = out.len().min(item.raw_data.len());
             let first = (0..n).find(|&i| out[i] != item.raw_data[i]);
-            let hex = |b: &[u8]| b.iter().map(|x| format!("{x:02x}")).collect::<Vec<_>>().join(" ");
+            let hex = |b: &[u8]| {
+                b.iter()
+                    .map(|x| format!("{x:02x}"))
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            };
             panic!(
                 "{name} rawData 不一致 len ours={} official={} first_diff={:?}\nours: {}\noff : {}",
                 out.len(),
@@ -978,32 +1062,62 @@ mod tests {
 
     #[test]
     fn xml_menu_seperator() {
-        check(BASIC, "MenuSeperator", &format!("{A}/Basic/Menu/MenuSeperator.xml"), None);
+        check(
+            BASIC,
+            "MenuSeperator",
+            &format!("{A}/Basic/Menu/MenuSeperator.xml"),
+            None,
+        );
     }
 
     #[test]
     fn xml_link_button() {
-        check(BASIC, "LinkButton", &format!("{A}/Basic/Button/LinkButton.xml"), None);
+        check(
+            BASIC,
+            "LinkButton",
+            &format!("{A}/Basic/Button/LinkButton.xml"),
+            None,
+        );
     }
 
     #[test]
     fn xml_group_path_bar() {
-        check(BUILDER, "GroupPathBar", &format!("{A}/Builder/GroupPathBar.xml"), None);
+        check(
+            BUILDER,
+            "GroupPathBar",
+            &format!("{A}/Builder/GroupPathBar.xml"),
+            None,
+        );
     }
 
     #[test]
     fn xml_console_view() {
-        check(BUILDER, "ConsoleView", &format!("{A}/Builder/ConsoleView.xml"), None);
+        check(
+            BUILDER,
+            "ConsoleView",
+            &format!("{A}/Builder/ConsoleView.xml"),
+            None,
+        );
     }
 
     #[test]
     fn xml_controller_page_input() {
-        check(BUILDER, "ControllerPageInput", &format!("{A}/Builder/basic/ControllerPageInput.xml"), None);
+        check(
+            BUILDER,
+            "ControllerPageInput",
+            &format!("{A}/Builder/basic/ControllerPageInput.xml"),
+            None,
+        );
     }
 
     #[test]
     fn xml_scroll_bar_props_panel2() {
-        check(BUILDER, "ScrollBarPropsPanel2", &format!("{A}/Builder/inspectors/extention/ScrollBarPropsPanel2.xml"), None);
+        check(
+            BUILDER,
+            "ScrollBarPropsPanel2",
+            &format!("{A}/Builder/inspectors/extention/ScrollBarPropsPanel2.xml"),
+            None,
+        );
     }
 
     #[test]
@@ -1026,7 +1140,6 @@ mod tests {
 #[cfg(test)]
 mod table_prefix_tests {
     use super::*;
-    use crate::rawdata::*;
 
     /// 按官方顺序（包 id/name → 每项 id/name/path/file → rawData 字符串）建表，
     /// 前 8 个 Basic 组件应逐串匹配官方表前缀（71 条）。
@@ -1052,7 +1165,8 @@ mod table_prefix_tests {
             buf.write_s(Some(path));
             buf.write_s(it.file.as_deref());
             let xml_path = format!("{root}{path}{name}.xml");
-            let xml = std::fs::read_to_string(&xml_path).unwrap_or_else(|e| panic!("{xml_path}: {e}"));
+            let xml =
+                std::fs::read_to_string(&xml_path).unwrap_or_else(|e| panic!("{xml_path}: {e}"));
             let def = parse_component(&xml, pkg.version).expect("parse");
             encode_component(&def, &mut buf);
         }
@@ -1065,7 +1179,7 @@ mod table_prefix_tests {
 #[cfg(test)]
 mod builder_package_tests {
     use super::*;
-    use crate::rawdata::*;
+
     use std::collections::HashSet;
     use std::path::Path;
 
@@ -1093,6 +1207,7 @@ mod builder_package_tests {
             generate_raw: false,
             constructs: Some(&constructs),
             exclude: &exclude,
+            branches: None,
         };
         let mut built = crate::xmlpkg::build(&opts).expect("build");
         let root = "C:/Temp/fgui-baseline2/assets/Builder";
@@ -1165,7 +1280,11 @@ mod builder_package_tests {
         let re = crate::encode::encode_preserving(&built).expect("encode");
         assert_eq!(re.len(), bytes.len());
         if let Some(i) = re.iter().zip(&bytes).position(|(a, b)| a != b) {
-            panic!("Builder 整包在 {i} 处不一致（ours {} / official {}）", re.len(), bytes.len());
+            panic!(
+                "Builder 整包在 {i} 处不一致（ours {} / official {}）",
+                re.len(),
+                bytes.len()
+            );
         }
     }
 }
@@ -1173,7 +1292,7 @@ mod builder_package_tests {
 #[cfg(test)]
 mod builder_table_tests {
     use super::*;
-    use crate::rawdata::*;
+
     use std::collections::HashSet;
     use std::path::Path;
 
@@ -1200,8 +1319,9 @@ mod builder_table_tests {
             generate_raw: false,
             constructs: Some(&constructs),
             exclude: &exclude,
+            branches: None,
         };
-        let mut built = crate::xmlpkg::build(&opts).expect("build");
+        let built = crate::xmlpkg::build(&opts).expect("build");
         let root = "C:/Temp/fgui-baseline2/assets/Builder";
         let mut buf = WriteBuffer::new();
         buf.strict_order = true;
@@ -1246,7 +1366,8 @@ mod builder_table_tests {
             }
         }
         add_items(&mut buf, &built.items, official.version, root, false);
-        let mut sprite_ids: Vec<Option<String>> = built.sprites.iter().map(|s| s.sprite_id.clone()).collect();
+        let mut sprite_ids: Vec<Option<String>> =
+            built.sprites.iter().map(|s| s.sprite_id.clone()).collect();
         sprite_ids.sort();
         for id in &sprite_ids {
             buf.write_s(id.as_deref());
@@ -1255,11 +1376,23 @@ mod builder_table_tests {
 
         let ours = buf.strings();
         if ours != official.strings {
-            let i = ours.iter().zip(&official.strings).position(|(a, b)| a != b).unwrap_or(ours.len().min(official.strings.len()));
+            let i = ours
+                .iter()
+                .zip(&official.strings)
+                .position(|(a, b)| a != b)
+                .unwrap_or(ours.len().min(official.strings.len()));
             for j in i.saturating_sub(4)..(i + 8).min(ours.len()) {
-                eprintln!("[{j}] ours={:?} off={:?}", ours.get(j), official.strings.get(j));
+                eprintln!(
+                    "[{j}] ours={:?} off={:?}",
+                    ours.get(j),
+                    official.strings.get(j)
+                );
             }
-            panic!("Builder 字符串表在 {i} 处不一致（ours {} / official {}）", ours.len(), official.strings.len());
+            panic!(
+                "Builder 字符串表在 {i} 处不一致（ours {} / official {}）",
+                ours.len(),
+                official.strings.len()
+            );
         }
     }
 }
@@ -1267,7 +1400,7 @@ mod builder_table_tests {
 #[cfg(test)]
 mod package_tests {
     use super::*;
-    use crate::rawdata::*;
+
     use std::collections::HashSet;
     use std::path::Path;
 
@@ -1296,6 +1429,7 @@ mod package_tests {
             generate_raw: false,
             constructs: Some(&constructs),
             exclude: &exclude,
+            branches: None,
         };
         let mut built = crate::xmlpkg::build(&opts).expect("build");
         let root = "C:/Temp/fgui-baseline2/assets/Basic";
@@ -1343,7 +1477,11 @@ mod package_tests {
         let re = crate::encode::encode_preserving(&built).expect("encode");
         assert_eq!(re.len(), bytes.len());
         if let Some(i) = re.iter().zip(&bytes).position(|(a, b)| a != b) {
-            panic!("Basic 整包在 {i} 处不一致（ours {} / official {}）", re.len(), bytes.len());
+            panic!(
+                "Basic 整包在 {i} 处不一致（ours {} / official {}）",
+                re.len(),
+                bytes.len()
+            );
         }
     }
 }
@@ -1351,7 +1489,6 @@ mod package_tests {
 #[cfg(test)]
 mod table_full_tests {
     use super::*;
-    use crate::rawdata::*;
 
     /// 按官方顺序建整张 Basic 字符串表（164 项，588 条），应与官方完全一致。
     #[test]

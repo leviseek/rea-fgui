@@ -90,19 +90,25 @@
   ],
   "fingerprint": {
     "git": {
-      "rev": "219eb0e07789fc9603bc7bc07086f2a30df9f760",
+      "rev": "7f0c8bac33968bb35b392ce103c214167d4bac1b",
       "dirty": true,
-      "subject": "feat: 运行时文字覆盖率（?runtime=1）"
+      "subject": "fix: 修正 UI 闭环脚本的项目版本读取"
     },
     "dist": {
-      "hash": "750989ab89a3fcce",
-      "files": 30,
-      "bytes": 1067742,
-      "builtAt": "2026-10-29T15:14:51.794Z"
+      "hash": "37aaa731125e059b",
+      "files": 45,
+      "bytes": 1229812,
+      "scope": "viewer-src+public+lock"
+    },
+    "backend": {
+      "hash": "bffaee20dc680c40",
+      "files": 11,
+      "bytes": 198879,
+      "scope": "fgui-xml+fgui-model+fgui-http+Cargo.toml+Cargo.lock"
     },
     "http": {
-      "hash": "d6a1e2aedcaffe2e",
-      "bytes": 2558464
+      "hash": "41a7f196f8c5da46",
+      "bytes": 7870464
     }
   }
 }

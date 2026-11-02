@@ -34,7 +34,11 @@ fn main() {
     let d = diff::diff(&expected, &actual);
     println!("== {} vs {} ==", files[0], files[1]);
     print!("{}", diff::report(&d, pkg.as_ref(), max_runs));
-    let show = if all { d.runs.len() } else { d.runs.len().min(8) };
+    let show = if all {
+        d.runs.len()
+    } else {
+        d.runs.len().min(8)
+    };
     for i in 0..show {
         println!("\n{}", diff::detail(&d, &expected, &actual, i, 96));
     }

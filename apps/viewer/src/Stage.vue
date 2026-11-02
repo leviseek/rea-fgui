@@ -1,6 +1,95 @@
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
-import { api, type Comp, type Elem } from './api'
+import {
+  AnimationState,
+  AnimationStateData,
+  AtlasAttachmentLoader,
+  CanvasTexture,
+  Skeleton,
+  SkeletonBinary,
+  SkeletonJson,
+  TextureAtlas,
+} from '@esotericsoftware/spine-canvas'
+import {
+  api,
+  assetUrl as apiAssetUrl,
+  type Comp,
+  type Elem,
+  type Res,
+  type MovieclipFrame,
+  type TransitionInfo,
+} from './api'
+import {
+  color,
+  colorSpec,
+  drawNineSlice,
+  num,
+  roundHalfEven,
+  size,
+  size4,
+} from './render/geometry'
+import {
+  componentAt,
+  handlePoints,
+  hitIndex,
+  hitTest,
+  RESIZE_CURSOR,
+  rootOwnerAt,
+  type ResizeDir,
+  type SceneItem,
+} from './render/hit'
+import { drawSpineSoftware } from './render/spineRaster'
+import { drawDragonBones, parseDragonTex, type DragonTex } from './render/dragonBones'
+import {
+  computeGearHidden,
+  firstPage,
+  gearValue,
+  parseControllerOverrides,
+} from './render/layout'
+import { drawEditorOverlay } from './render/overlay'
+import {
+  destroyPixi,
+  hidePixi,
+  renderPixi,
+  type PixiBackground,
+  type PixiItem,
+  type PixiMatrix,
+  type PixiPlan,
+} from './render/pixi'
+import {
+  easeFn,
+  secondsToFrames,
+  transitionFps,
+  transitionFrame,
+  itemProgress,
+  itemSpan,
+  mixColor,
+  type TimedItem,
+} from './render/transition'
+import {
+  atlasCount,
+  atlasImageCount,
+  atlasKey,
+  atlasStats,
+  atlasTextWidth,
+  chromeListBitmap,
+  getAtlas,
+  getAtlasByKey,
+  hardAtlas,
+  resetAtlasStats,
+  setAtlas,
+  setAtlasRuntimeMode,
+  tintedAtlas,
+  tintedRaster,
+  type AtlasData,
+  type AtlasIndex,
+} from './render/atlas'
+import {
+  setAtlasWidthProvider,
+  textAdvance,
+  textMeasureWidth,
+  textNaturalBox,
+} from './render/text'
 
 const props = defineProps<{
   comp: Comp | null
@@ -14,69 +103,211 @@ const emit = defineEmits<{
   marquee: [ids: string[]]
   move: [moves: { id: string; x: number; y: number }[]]
   resize: [p: { id: string; x: number; y: number; w: number; h: number }]
+  'resize-many': [items: { id: string; x: number; y: number; w: number; h: number }[]]
   enter: [p: { id: string; name: string }]
 }>()
 
 const wrap = ref<HTMLDivElement | null>(null)
+const pixiHost = ref<HTMLDivElement | null>(null)
 const canvas = ref<HTMLCanvasElement | null>(null)
 const overlay = ref<HTMLCanvasElement | null>(null)
 const zoom = ref(1)
 const missing = ref(0)
 const flat = computed(() => new URLSearchParams(location.search).has('flat'))
+// 实验渲染后端：?renderer=pixi 时尝试用 PixiJS 重画同一份 scene；不支持则整体回退 Canvas2D。
+const pixiMode = new URLSearchParams(location.search).get('renderer') === 'pixi'
+const pixiState = ref<{ ok: boolean; reason?: string } | null>(null)
+let pixiOps: PixiItem[] = []
+let pixiUnsupported: string | null = null
+function recordPixi(item: PixiItem) {
+  if (pixiMode) pixiOps.push(item)
+}
+function unsupportedPixi(reason: string) {
+  if (pixiMode && !pixiUnsupported) pixiUnsupported = reason
+}
+function pixiMatrixOf(ctx: CanvasRenderingContext2D): PixiMatrix {
+  const m = ctx.getTransform()
+  return [m.a, m.b, m.c, m.d, m.e, m.f]
+}
 const trace: unknown[] = []
 
 // 渲染时记录的场景快照（画布像素坐标，含缩放/嵌套位移/旋转后的 AABB）。
 // P2 的命中测试只吃这份数据，不再从 attrs 重新推一遍布局。
-type SceneItem = {
-  id: string
-  name: string
-  kind: string
-  component: string
-  depth: number
-  x: number
-  y: number
-  w: number
-  h: number
-}
 let scene: SceneItem[] = []
+// 运行时 list 预览：?runtime=1&listItems=<name|id>:<count> 用 defaultItem 复刻 N 项，
+// 模拟代码 AddItem；不是游戏数据绑定，只影响查看器预览。
+let listRuntimeCounts = new Map<string, number>()
+const listRuntimeItems = new Map<string, Record<string, string>[]>()
+// movieclip 预览：?runtime=1&mc=<name|id>:<frame> 定格到指定帧；没给就画第 0 帧。
+let mcFrameMap = new Map<string, number>()
+const mcFrameCache = new Map<string, MovieclipFrame[]>()
+const resListCache = new Map<string, Res[]>()
+const spineCache = new Map<string, any>()
+const dragonCache = new Map<string, { ske: any; tex: DragonTex; image: HTMLImageElement } | null>()
 
-function hitIndex(px: number, py: number): number {
-  for (let i = scene.length - 1; i >= 0; i--) {
-    const s = scene[i]
-    if (px >= s.x && px <= s.x + s.w && py >= s.y && py <= s.y + s.h) return i
-  }
-  return -1
+async function packageResources(pkg: string): Promise<Res[]> {
+  const hit = resListCache.get(pkg)
+  if (hit) return hit
+  const r = await api.resources(props.project, pkg)
+  resListCache.set(pkg, r.resources ?? [])
+  return r.resources ?? []
 }
 
-function hitTest(px: number, py: number): SceneItem | null {
-  const i = hitIndex(px, py)
-  return i >= 0 ? scene[i] : null
+/** 解析 Spine 4.2 的 JSON/二进制骨架 + atlas + 纹理（loader3D 用）。 */
+async function loadSpineData(pkg: string, spineId: string, requireIds: string[]): Promise<any | null> {
+  const key = `${pkg}|${spineId}`
+  if (spineCache.has(key)) return spineCache.get(key)!
+  const all = await packageResources(pkg)
+  const byId = new Map(all.map((r) => [r.id, r]))
+  const spine = byId.get(spineId)
+  if (!spine) return null
+  const req = (requireIds.length ? requireIds : spine.require ?? [])
+    .map((id) => byId.get(id))
+    .filter(Boolean) as Res[]
+  const atlasRes = req.find((r) => r.kind === 'misc' && /\.atlas$/i.test(r.name))
+  const texRes = req.filter((r) => r.kind === 'image')
+  if (!atlasRes) return null
+  let data: any = null
+  try {
+    const atlasText = await fetch(assetUrl(pkg, atlasRes.id)).then((r) => r.text())
+    const atlas = new TextureAtlas(atlasText)
+    for (const page of atlas.pages) {
+      const match = texRes.find((r) => r.name.toLowerCase() === page.name.toLowerCase()) ?? texRes[0]
+      if (!match) continue
+      const img = await loadImage(assetUrl(pkg, match.id))
+      if (img) page.setTexture(new CanvasTexture(img))
+    }
+    const bytes = await fetch(assetUrl(pkg, spineId)).then((r) => r.arrayBuffer())
+    if (/\.json$/i.test(spine.name)) {
+      data = new SkeletonJson(new AtlasAttachmentLoader(atlas)).readSkeletonData(
+        new TextDecoder().decode(bytes),
+      )
+    } else {
+      data = new SkeletonBinary(new AtlasAttachmentLoader(atlas)).readSkeletonData(new Uint8Array(bytes))
+    }
+  } catch (err) {
+    data = null
+  }
+  spineCache.set(key, data)
+  return data
 }
 
-// 根级宿主：命中嵌套组件内部元素时，选中/拖拽/进入都归到当前文档里的那个实例。
-// 场景是按绘制顺序排的，实例的子树紧跟在它后面，所以往回找最近的 depth 0 就是宿主。
-function rootOwnerAt(idx: number): SceneItem | null {
-  for (let i = idx; i >= 0; i--) if (scene[i].depth === 0) return scene[i]
-  return null
+/** 解析 DragonBones 4.0 的 JSON + texture JSON + PNG（loader3D setup pose 用）。 */
+async function loadDragonData(pkg: string, dragonId: string, requireIds: string[]): Promise<{ ske: any; tex: DragonTex; image: HTMLImageElement } | null> {
+  const key = `${pkg}|${dragonId}`
+  if (dragonCache.has(key)) return dragonCache.get(key)!
+  const all = await packageResources(pkg)
+  const byId = new Map(all.map((r) => [r.id, r]))
+  const dragon = byId.get(dragonId)
+  if (!dragon) return null
+  const req = (requireIds.length ? requireIds : dragon.require ?? []).map((id) => byId.get(id)).filter(Boolean) as Res[]
+  const texJson = req.find((r) => r.kind === 'misc' && /\.json$/i.test(r.name))
+  const imgRes = req.find((r) => r.kind === 'image')
+  if (!texJson || !imgRes) return null
+  try {
+    const ske = await fetch(assetUrl(pkg, dragonId)).then((r) => r.json())
+    const texRaw = await fetch(assetUrl(pkg, texJson.id)).then((r) => r.json())
+    const image = await loadImage(assetUrl(pkg, imgRes.id))
+    if (!image) return null
+    const data = { ske, tex: parseDragonTex(texRaw), image }
+    dragonCache.set(key, data)
+    return data
+  } catch {
+    dragonCache.set(key, null)
+    return null
+  }
 }
 
-// 双击进入子组件：从命中的元素往回找最近的一个**根级**元素（绘制顺序里它的子树紧随其后），
-// 那就是当前文档里的组件实例。不能用「矩形包含点」来找实例：Toolbar 这类实例自身没有
-// size（靠根 relation 撑开），场景矩形的 w/h 是 0，但它的子元素都在。
-function componentAt(px: number, py: number): SceneItem | null {
-  const idx = hitIndex(px, py)
-  if (idx >= 0) {
-    const s = rootOwnerAt(idx)
-    return s && s.kind === 'component' && (s.id || s.name) ? s : null
+/** 按官方 SpineLoader 语义画 loader3D：localPosition=(anchor.x,-anchor.y)、scale=1/asset.scale。 */
+function drawSpine(
+  ctx: CanvasRenderingContext2D,
+  data: any,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  attrs: Record<string, string>,
+  anchorRaw: string | null | undefined,
+) {
+  const skel = new Skeleton(data)
+  skel.setToSetupPose()
+  const skin = String(attrs.skin ?? '').trim()
+  if (skin) {
+    try {
+      skel.setSkinByName(skin)
+      skel.setSlotsToSetupPose()
+    } catch {}
   }
-  // 没有命中（实例背景透明、子元素也没画到这块）：退化为按矩形找最上层的根级组件实例。
-  for (let i = scene.length - 1; i >= 0; i--) {
-    const s = scene[i]
-    if (s.depth !== 0 || s.kind !== 'component' || (!s.id && !s.name)) continue
-    if (s.w <= 0 || s.h <= 0) continue
-    if (px >= s.x && px <= s.x + s.w && py >= s.y && py <= s.y + s.h) return s
+  const anim = String(attrs.animation ?? '').trim()
+  if (anim) {
+    try {
+      const state = new AnimationState(new AnimationStateData(data))
+      state.setAnimation(0, anim, attrs.loop !== 'false')
+      // 官方 frame 是 0..100 的百分比，不是帧号。
+      const pct = Math.max(0, Math.min(100, Number(attrs.frame ?? 0))) / 100
+      const entry = state.getCurrent(0)
+      const end = entry?.animationEnd ?? entry?.animation?.duration ?? 0
+      const start = entry?.animationStart ?? 0
+      state.update(start + (end - start) * pct)
+      state.apply(skel)
+    } catch {}
   }
-  return null
+  const [ax, ay] = (anchorRaw ?? '').split(',').map((v) => Number(v.trim()))
+  const anchorX = Number.isFinite(ax) ? ax : 0
+  const anchorY = Number.isFinite(ay) ? ay : 0
+  // Canvas Y-down：官方 localPosition (ax,-ay) + GoWrapper 的 Y 翻转等价于 y=ay、scaleY=-1。
+  // 诊断：官方 loader3D 经过 GoWrapper 的相机/RenderTexture，资源 anchor 不等于最终
+  // 画布坐标（alien fixture 官方等效 y=374，而资源是 380）。默认仍按资源值。
+  const anchorXOverride = new URLSearchParams(location.search).get('spineAnchorX')
+  skel.x = anchorXOverride !== null ? Number(anchorXOverride) : anchorX
+  const anchorYOverride = new URLSearchParams(location.search).get('spineAnchorY')
+  skel.y = anchorYOverride !== null ? Number(anchorYOverride) : anchorY
+  skel.scaleX = 1
+  skel.scaleY = -1
+  skel.updateWorldTransform()
+  const dw = Math.max(1, Math.round(w > 0 ? w : data.width || 16))
+  const dh = Math.max(1, Math.round(h > 0 ? h : data.height || 16))
+  const off = document.createElement('canvas')
+  off.width = dw
+  off.height = dh
+  const octx = off.getContext('2d')
+  if (!octx) return
+  // 官方 Unity GPU 的软件近似：逐像素三角形 + 双线性采样（见 render/spineRaster.ts）。
+  const qp = new URLSearchParams(location.search)
+  // 默认官方 straight+One 混合；spinePma=0 / spineSS=2|4 仅用于 A/B 诊断。
+  if (qp.get('spineOfficial') !== '0') {
+    // 官方 Spine/Skeleton 材质：no _STRAIGHT_ALPHA_INPUT + One/OneMinusSrcAlpha。
+    // 非 PMA atlas 输入 straight，shader 不预乘；PMA atlas 才预乘。直接在当前背景上 One 混合。
+    let backdrop: ImageData | null = null
+    try { backdrop = ctx.getImageData(x, y, dw, dh) } catch { backdrop = null }
+    if (backdrop) {
+      const r = drawSpineSoftware(octx, skel, dw, dh, true, 1, false, backdrop, true)
+      ctx.putImageData(r.image, x, y)
+      return
+    }
+  }
+  drawSpineSoftware(octx, skel, dw, dh, qp.get('spinePma') !== '0', Number(qp.get('spineSS') ?? 1))
+  ctx.drawImage(off, x, y, dw, dh)
+}
+// movieclip 播放：?runtime=1 默认按 .jta 的 delay 循环；mcTime=<ms> 定格到播放时刻，
+// mc=<name>:<frame> 直接定格到帧（官方向导用）。
+let mcTimeMs: number | null = null
+let mcStart = 0
+let mcCompKey = ''
+let mcRaf = 0
+let mcLastRender = 0
+
+/** 按 .jta 的 delay 求播放到 ms 时的帧号（循环）。 */
+function movieclipFrameAt(frames: MovieclipFrame[], ms: number): number {
+  if (!frames.length) return 0
+  const total = frames.reduce((sum, f) => sum + Math.max(1, f.delay || 0), 0)
+  let t = total > 0 ? Math.max(0, ms) % total : 0
+  for (let i = 0; i < frames.length; i++) {
+    const d = Math.max(1, frames[i].delay || 0)
+    if (t < d) return i
+    t -= d
+  }
+  return frames.length - 1
 }
 
 // 选中框 / 拖拽预览画在**独立 overlay canvas** 上：主 canvas 的像素（抓图基准）不受交互影响。
@@ -100,14 +331,21 @@ let drag: {
 } | null = null
 let marquee: { x0: number; y0: number; x1: number; y1: number } | null = null
 
-type ResizeDir = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w'
+type ResizeTarget = { id: string; x: number; y: number; w: number; h: number }
 let resize: {
   dir: ResizeDir
   id: string
+  ids: string[]
+  targets: ResizeTarget[]
+  multi: boolean
   x: number
   y: number
   w: number
   h: number
+  sceneX: number
+  sceneY: number
+  sceneW: number
+  sceneH: number
   cw: number
   ch: number
   startX: number
@@ -117,18 +355,8 @@ let resize: {
   py: number
   pw: number
   ph: number
+  out: ResizeTarget[]
 } | null = null
-
-const RESIZE_CURSOR: Record<ResizeDir, string> = {
-  nw: 'nwse-resize',
-  se: 'nwse-resize',
-  ne: 'nesw-resize',
-  sw: 'nesw-resize',
-  n: 'ns-resize',
-  s: 'ns-resize',
-  e: 'ew-resize',
-  w: 'ew-resize',
-}
 
 function selectedRootRect(): { id: string; x: number; y: number; w: number; h: number; scene: SceneItem } | null {
   const ids = props.selectedIds ?? []
@@ -142,62 +370,129 @@ function selectedRootRect(): { id: string; x: number; y: number; w: number; h: n
   return { id: el.id, x, y, w, h, scene: sc }
 }
 
-function handlePoints(x: number, y: number, w: number, h: number): [ResizeDir, number, number][] {
-  return [
-    ['nw', x, y],
-    ['n', x + w / 2, y],
-    ['ne', x + w, y],
-    ['e', x + w, y + h / 2],
-    ['se', x + w, y + h],
-    ['s', x + w / 2, y + h],
-    ['sw', x, y + h],
-    ['w', x, y + h / 2],
-  ]
+type MultiResizeBox = {
+  ids: string[]
+  targets: ResizeTarget[]
+  x: number
+  y: number
+  w: number
+  h: number
+  sceneX: number
+  sceneY: number
+  sceneW: number
+  sceneH: number
+}
+
+// 多选缩放：只接受无旋转、无缩放的根元素（否则 attrs 的 xy/size 与场景 AABB 不同构）。
+function multiResizeBox(): MultiResizeBox | null {
+  const ids = props.selectedIds ?? []
+  if (ids.length < 2 || !props.comp) return null
+  const targets: ResizeTarget[] = []
+  let x0 = Infinity
+  let y0 = Infinity
+  let x1 = -Infinity
+  let y1 = -Infinity
+  let sx0 = Infinity
+  let sy0 = Infinity
+  let sx1 = -Infinity
+  let sy1 = -Infinity
+  for (const id of ids) {
+    const el = props.comp.elements.find((e) => e.id === id && e.depth === 1)
+    if (!el) return null
+    if (num(el.attrs.rotation, 0) !== 0) return null
+    const [scx, scy] = size(el.attrs.scale ?? '1,1')
+    if (scx !== 1 || scy !== 1) return null
+    const sc = scene.find((s) => s.id === id && s.depth === 0)
+    if (!sc) return null
+    const [x, y] = size(el.attrs.xy)
+    const [w, h] = size(el.attrs.size)
+    if (w <= 0 || h <= 0) return null
+    targets.push({ id, x, y, w, h })
+    x0 = Math.min(x0, x)
+    y0 = Math.min(y0, y)
+    x1 = Math.max(x1, x + w)
+    y1 = Math.max(y1, y + h)
+    sx0 = Math.min(sx0, sc.x)
+    sy0 = Math.min(sy0, sc.y)
+    sx1 = Math.max(sx1, sc.x + sc.w)
+    sy1 = Math.max(sy1, sc.y + sc.h)
+  }
+  return {
+    ids,
+    targets,
+    x: x0,
+    y: y0,
+    w: Math.max(1, x1 - x0),
+    h: Math.max(1, y1 - y0),
+    sceneX: sx0,
+    sceneY: sy0,
+    sceneW: Math.max(1, sx1 - sx0),
+    sceneH: Math.max(1, sy1 - sy0),
+  }
 }
 
 function hitHandle(px: number, py: number): ResizeDir | null {
-  const r = selectedRootRect()
-  if (!r) return null
   const rad = 7 * Math.max(1, window.devicePixelRatio || 1)
-  for (const [dir, hx, hy] of handlePoints(r.scene.x, r.scene.y, r.scene.w, r.scene.h)) {
-    if (Math.abs(px - hx) <= rad && Math.abs(py - hy) <= rad) return dir
+  const r = selectedRootRect()
+  if (r) {
+    for (const [dir, hx, hy] of handlePoints(r.scene.x, r.scene.y, r.scene.w, r.scene.h)) {
+      if (Math.abs(px - hx) <= rad && Math.abs(py - hy) <= rad) return dir
+    }
+    return null
+  }
+  const m = multiResizeBox()
+  if (m) {
+    for (const [dir, hx, hy] of handlePoints(m.sceneX, m.sceneY, m.sceneW, m.sceneH)) {
+      if (Math.abs(px - hx) <= rad && Math.abs(py - hy) <= rad) return dir
+    }
   }
   return null
 }
 
-function drawHandles(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
-  const s = 7
-  ctx.save()
-  ctx.fillStyle = '#ffffff'
-  ctx.strokeStyle = '#5b9dff'
-  ctx.lineWidth = 2
-  for (const [, hx, hy] of handlePoints(x, y, w, h)) {
-    ctx.fillRect(hx - s / 2, hy - s / 2, s, s)
-    ctx.strokeRect(hx - s / 2, hy - s / 2, s, s)
-  }
-  ctx.restore()
-}
-
 function startResize(dir: ResizeDir, e: PointerEvent) {
-  const r = selectedRootRect()
-  if (!r || !props.comp) return
+  if (!props.comp) return
   const [cw, ch] = size(props.comp.size)
+  const r = selectedRootRect()
+  const m = r ? null : multiResizeBox()
+  if (!r && !m) return
+  const box = r
+    ? {
+        ids: [r.id],
+        targets: [{ id: r.id, x: r.x, y: r.y, w: r.w, h: r.h }],
+        x: r.x,
+        y: r.y,
+        w: r.w,
+        h: r.h,
+        sceneX: r.scene.x,
+        sceneY: r.scene.y,
+        sceneW: r.scene.w,
+        sceneH: r.scene.h,
+      }
+    : m!
   resize = {
     dir,
-    id: r.id,
-    x: r.x,
-    y: r.y,
-    w: r.w,
-    h: r.h,
+    id: r?.id ?? '',
+    ids: box.ids,
+    targets: box.targets,
+    multi: !r,
+    x: box.x,
+    y: box.y,
+    w: box.w,
+    h: box.h,
+    sceneX: box.sceneX,
+    sceneY: box.sceneY,
+    sceneW: box.sceneW,
+    sceneH: box.sceneH,
     cw: cw || 1,
     ch: ch || 1,
     startX: e.clientX,
     startY: e.clientY,
     moved: false,
-    px: r.x,
-    py: r.y,
-    pw: r.w,
-    ph: r.h,
+    px: box.x,
+    py: box.y,
+    pw: box.w,
+    ph: box.h,
+    out: [],
   }
   try {
     ;(e.currentTarget as HTMLCanvasElement).setPointerCapture(e.pointerId)
@@ -247,6 +542,18 @@ function updateResize(e: PointerEvent) {
   resize.py = y
   resize.pw = Math.max(min, w)
   resize.ph = Math.max(min, h)
+  if (resize.multi) {
+    const sx = resize.pw / Math.max(1, resize.w)
+    const sy = resize.ph / Math.max(1, resize.h)
+    const r = resize
+    r.out = r.targets.map((t) => ({
+      id: t.id,
+      x: r.px + (t.x - r.x) * sx,
+      y: r.py + (t.y - r.y) * sy,
+      w: Math.max(1, t.w * sx),
+      h: Math.max(1, t.h * sy),
+    }))
+  }
   cv.style.cursor = RESIZE_CURSOR[resize.dir]
 }
 
@@ -263,11 +570,26 @@ function finishResize(e: PointerEvent) {
     drawOverlay()
     return
   }
+  drawOverlay()
+  if (r.multi) {
+    const out = r.out.map((t) => ({
+      id: t.id,
+      x: Math.round(t.x),
+      y: Math.round(t.y),
+      w: Math.max(1, Math.round(t.w)),
+      h: Math.max(1, Math.round(t.h)),
+    }))
+    const changed = out.some((t, i) => {
+      const before = r.targets[i]
+      return t.x !== before.x || t.y !== before.y || t.w !== before.w || t.h !== before.h
+    })
+    if (changed) emit('resize-many', out)
+    return
+  }
   const x = Math.round(r.px)
   const y = Math.round(r.py)
   const w = Math.max(1, Math.round(r.pw))
   const h = Math.max(1, Math.round(r.ph))
-  drawOverlay()
   if (x !== r.x || y !== r.y || w !== r.w || h !== r.h) emit('resize', { id: r.id, x, y, w, h })
 }
 
@@ -277,7 +599,7 @@ function updateCursor(e: PointerEvent) {
   const p = toScene(e)
   if (!p) return
   const dir = hitHandle(p.x, p.y)
-  cv.style.cursor = dir ? RESIZE_CURSOR[dir] : hitTest(p.x, p.y) ? 'move' : 'default'
+  cv.style.cursor = dir ? RESIZE_CURSOR[dir] : hitTest(scene, p.x, p.y) ? 'move' : 'default'
 }
 
 
@@ -288,8 +610,22 @@ function computeSnap(d: NonNullable<typeof drag>): { dx: number; dy: number; gx:
   if (!cv || !cv.clientWidth) return { dx: 0, dy: 0, gx: null, gy: null }
   const k = d.cw / cv.clientWidth // CSS px -> 设计单位
   const kd = d.cw / cv.width // 设备 px -> 设计单位
-  const rawX = d.primary.x + d.dx * k
-  const rawY = d.primary.y + d.dy * k
+  // 多选时按并集包围盒吸附（与主选中元素单一吸附同一套阈值/参考线）。
+  let bx = Infinity
+  let by = Infinity
+  let bx1 = -Infinity
+  let by1 = -Infinity
+  for (const t of d.targets) {
+    bx = Math.min(bx, t.x)
+    by = Math.min(by, t.y)
+    bx1 = Math.max(bx1, t.x + t.w)
+    by1 = Math.max(by1, t.y + t.h)
+  }
+  if (!Number.isFinite(bx)) return { dx: 0, dy: 0, gx: null, gy: null }
+  const bw = bx1 - bx
+  const bh = by1 - by
+  const rawX = bx + d.dx * k
+  const rawY = by + d.dy * k
   const threshold = 6 * k
   const xs: number[] = [0, d.cw / 2, d.cw]
   const ys: number[] = [0, d.ch / 2, d.ch]
@@ -303,8 +639,8 @@ function computeSnap(d: NonNullable<typeof drag>): { dx: number; dy: number; gx:
     xs.push(sx, sx + sw / 2, sx + sw)
     ys.push(sy, sy + sh / 2, sy + sh)
   }
-  const xEdges = [rawX, rawX + d.primary.w / 2, rawX + d.primary.w]
-  const yEdges = [rawY, rawY + d.primary.h / 2, rawY + d.primary.h]
+  const xEdges = [rawX, rawX + bw / 2, rawX + bw]
+  const yEdges = [rawY, rawY + bh / 2, rawY + bh]
   let bestX = threshold + 1
   let dx = 0
   let gx: number | null = null
@@ -346,78 +682,47 @@ function drawOverlay() {
   if (!ctx) return
   ctx.clearRect(0, 0, ov.width, ov.height)
   if (flat.value) return
-  const lw = Math.max(2, Math.round(window.devicePixelRatio || 1))
-  const ids = props.selectedIds ?? []
-  ids.forEach((id, i) => {
-    const sel = scene.find((s) => s.id === id && s.depth === 0) ?? scene.find((s) => s.id === id)
-    if (!sel) return
-    ctx.lineWidth = i === ids.length - 1 ? lw + 1 : lw
-    ctx.strokeStyle = i === ids.length - 1 ? '#5b9dff' : 'rgba(91,157,255,0.55)'
-    ctx.strokeRect(sel.x + 0.5, sel.y + 0.5, Math.max(0, sel.w - 1), Math.max(0, sel.h - 1))
-  })
   const single = selectedRootRect()
-  if (single && !drag && !resize) {
-    drawHandles(ctx, single.scene.x, single.scene.y, single.scene.w, single.scene.h)
-  }
-  if (drag?.moved) {
-    const dev = cv.width / Math.max(1, drag.cw)
-    const k = drag.cw / Math.max(1, cv.clientWidth)
-    const dx = drag.dx * k + drag.snapDx
-    const dy = drag.dy * k + drag.snapDy
-    ctx.save()
-    ctx.setLineDash([6, 4])
-    ctx.lineWidth = lw
-    ctx.strokeStyle = '#d8d8e0'
-    for (const t of drag.targets) {
-      ctx.strokeRect((t.x + dx) * dev, (t.y + dy) * dev, t.w * dev, t.h * dev)
-    }
-    // 对齐参考线（仅单选）
-    ctx.setLineDash([4, 4])
-    ctx.strokeStyle = '#ff7a7a'
-    if (drag.guideX !== null) {
-      const gx = drag.guideX * dev
-      ctx.beginPath()
-      ctx.moveTo(gx, 0)
-      ctx.lineTo(gx, cv.height)
-      ctx.stroke()
-    }
-    if (drag.guideY !== null) {
-      const gy = drag.guideY * dev
-      ctx.beginPath()
-      ctx.moveTo(0, gy)
-      ctx.lineTo(cv.width, gy)
-      ctx.stroke()
-    }
-    ctx.restore()
-  }
-  if (resize?.moved) {
-    const dev = cv.width / Math.max(1, resize.cw)
-    const x = resize.px * dev
-    const y = resize.py * dev
-    const w = resize.pw * dev
-    const h = resize.ph * dev
-    ctx.save()
-    ctx.setLineDash([6, 4])
-    ctx.lineWidth = lw
-    ctx.strokeStyle = '#d8d8e0'
-    ctx.strokeRect(x, y, w, h)
-    ctx.restore()
-    drawHandles(ctx, x, y, w, h)
-  }
-  if (marquee) {
-    const x = Math.min(marquee.x0, marquee.x1)
-    const y = Math.min(marquee.y0, marquee.y1)
-    const w = Math.abs(marquee.x1 - marquee.x0)
-    const h = Math.abs(marquee.y1 - marquee.y0)
-    ctx.save()
-    ctx.fillStyle = 'rgba(91,157,255,0.08)'
-    ctx.fillRect(x, y, w, h)
-    ctx.strokeStyle = '#5b9dff'
-    ctx.lineWidth = lw
-    ctx.setLineDash([4, 4])
-    ctx.strokeRect(x + 0.5, y + 0.5, w, h)
-    ctx.restore()
-  }
+  const multi = !drag && !resize && !single ? multiResizeBox() : null
+  drawEditorOverlay(ctx, handlePoints, {
+    width: cv.width,
+    height: cv.height,
+    clientWidth: cv.clientWidth,
+    lw: Math.max(2, Math.round(window.devicePixelRatio || 1)),
+    scene,
+    selectedIds: props.selectedIds ?? [],
+    singleRect: single
+      ? { x: single.scene.x, y: single.scene.y, w: single.scene.w, h: single.scene.h }
+      : null,
+    multiRect: multi
+      ? { x: multi.sceneX, y: multi.sceneY, w: multi.sceneW, h: multi.sceneH }
+      : null,
+    drag: drag?.moved
+      ? {
+          targets: drag.targets,
+          dx: drag.dx,
+          dy: drag.dy,
+          snapDx: drag.snapDx,
+          snapDy: drag.snapDy,
+          cw: drag.cw,
+          cssWidth: cv.clientWidth,
+          guideX: drag.guideX,
+          guideY: drag.guideY,
+        }
+      : null,
+    resize: resize?.moved
+      ? {
+          multi: resize.multi,
+          out: resize.out,
+          px: resize.px,
+          py: resize.py,
+          pw: resize.pw,
+          ph: resize.ph,
+          cw: resize.cw,
+        }
+      : null,
+    marquee,
+  })
 }
 
 function toScene(e: { clientX: number; clientY: number }): { x: number; y: number } | null {
@@ -432,7 +737,7 @@ function onDblClick(e: MouseEvent) {
   if (flat.value || !props.comp) return
   const p = toScene(e)
   if (!p) return
-  const s = componentAt(p.x, p.y)
+  const s = componentAt(scene, p.x, p.y)
   if (s) emit('enter', { id: s.id, name: s.name })
 }
 
@@ -445,10 +750,10 @@ function onPointerDown(e: PointerEvent) {
     startResize(rh, e)
     return
   }
-  const idx = hitIndex(p.x, p.y)
+  const idx = hitIndex(scene, p.x, p.y)
   const raw = idx >= 0 ? scene[idx] : null
   // 嵌套元素归到宿主实例：点按钮里的文字 = 选中按钮本身，再拖/双击都作用在实例上。
-  const host = idx >= 0 ? rootOwnerAt(idx) : null
+  const host = idx >= 0 ? rootOwnerAt(scene, idx) : null
   const hit = host?.id ? host : raw
   if (!hit || !hit.id) {
     marquee = { x0: p.x, y0: p.y, x1: p.x, y1: p.y }
@@ -523,7 +828,7 @@ function onPointerMove(e: PointerEvent) {
   drag.alt = e.altKey
   if (Math.abs(drag.dx) > 2 || Math.abs(drag.dy) > 2) drag.moved = true
   if (drag.moved) {
-    if (drag.targets.length === 1 && !e.altKey) {
+    if (!e.altKey) {
       const snap = computeSnap(drag)
       drag.snapDx = snap.dx
       drag.snapDy = snap.dy
@@ -575,8 +880,8 @@ function onPointerUp(e: PointerEvent) {
   const cssW = cv ? cv.clientWidth : d.cw * zoom.value
   const alt = d.alt || e.altKey
   const k = d.cw / Math.max(1, cssW)
-  const snapX = d.targets.length === 1 && !alt ? d.snapDx : 0
-  const snapY = d.targets.length === 1 && !alt ? d.snapDy : 0
+  const snapX = !alt ? d.snapDx : 0
+  const snapY = !alt ? d.snapDy : 0
   const moves: { id: string; x: number; y: number }[] = []
   for (const t of d.targets) {
     const x = Math.round(t.x + d.dx * k + snapX)
@@ -599,52 +904,12 @@ let renderSeq = 0
 
 // 官方 glyph atlas：默认加载 /glyph-atlas/index.json；
 // ?atlas=<index.json | atlas-12.json> 可覆盖，?atlas=off 可禁用。
-type AtlasGlyph = { x: number; y: number; w: number; h: number; bearingX: number; bearingY: number; advance: number }
-type AtlasData = { fontSize: number; bold?: boolean; lineHeight: number; image: string; glyphs: Record<string, AtlasGlyph> }
-type AtlasIndex = {
-  sizes?: Record<string, string>
-  glyphs?: Record<string, AtlasGlyph>
-  image?: string
-  fontSize?: number
-  bold?: boolean
-}
 const atlasQuery = new URLSearchParams(location.search).get('atlas')
 const atlasOff = atlasQuery === '0' || atlasQuery === 'off'
 const atlasParam = atlasOff ? null : (atlasQuery ?? '/glyph-atlas/index.json')
 const atlasDebug = new URLSearchParams(location.search).has('atlasDebug')
-const atlasByKey = new Map<string, AtlasData>()
-const atlasImageByKey = new Map<string, HTMLImageElement>()
 let atlasReady: Promise<void> | null = null
 let atlasFailed = false
-
-// 本次渲染的 atlas 覆盖统计（renderOnce 重置；嵌套组件共用同一份计数）。
-// 回退原因分开计：字号档不存在 / 档内缺字形 / atlas 根本没加载。
-// ?atlas=off 是显式关闭，不计入回退率。
-const atlasStats = {
-  drawn: 0,
-  hit: 0,
-  noSize: 0,
-  missingGlyph: 0,
-  notLoaded: 0,
-  missingKeys: new Set<string>(),
-  missingGlyphs: new Set<string>(),
-  textKeys: new Set<string>(),
-}
-
-function resetAtlasStats() {
-  atlasStats.drawn = 0
-  atlasStats.hit = 0
-  atlasStats.noSize = 0
-  atlasStats.missingGlyph = 0
-  atlasStats.notLoaded = 0
-  atlasStats.missingKeys.clear()
-  atlasStats.missingGlyphs.clear()
-  atlasStats.textKeys.clear()
-}
-
-function atlasKey(fontSize: number, bold: boolean): string {
-  return `${fontSize}${bold ? '|bold' : ''}`
-}
 
 async function loadAtlasFile(url: URL, raw: AtlasIndex) {
   if (raw.glyphs && raw.image && raw.fontSize) {
@@ -652,8 +917,7 @@ async function loadAtlasFile(url: URL, raw: AtlasIndex) {
     if (!img) return
     const data = raw as AtlasData
     const key = atlasKey(data.fontSize, !!data.bold)
-    atlasByKey.set(key, data)
-    atlasImageByKey.set(key, img)
+    setAtlas(key, data, img)
     return
   }
   for (const [key, file] of Object.entries(raw.sizes ?? {})) {
@@ -662,8 +926,7 @@ async function loadAtlasFile(url: URL, raw: AtlasIndex) {
     const one = (await fetch(oneUrl).then((r) => r.json())) as AtlasData
     const img = await loadImage(new URL(one.image, oneUrl).href)
     if (!img) continue
-    atlasByKey.set(key, one)
-    atlasImageByKey.set(key, img)
+    setAtlas(key, one, img)
   }
 }
 
@@ -675,7 +938,7 @@ async function ensureAtlas() {
         const url = new URL(atlasParam, location.href)
         const raw = (await fetch(url).then((r) => r.json())) as AtlasIndex
         await loadAtlasFile(url, raw)
-        if (atlasByKey.size === 0) throw new Error('no atlas loaded')
+        if (atlasCount() === 0) throw new Error('no atlas loaded')
       } catch {
         atlasFailed = true
       }
@@ -684,196 +947,13 @@ async function ensureAtlas() {
   await atlasReady
 }
 
-function colorSpec(c?: string): { rgb: string; alpha: number } {
-  // FGUI 文本框默认颜色是黑色（WindowFrame 的标题在浅色 caption 上即为黑）
-  const raw = c || '#000000'
-  if (raw.length === 9 && raw[0] === '#') {
-    return { rgb: `#${raw.slice(3)}`, alpha: parseInt(raw.slice(1, 3), 16) / 255 }
-  }
-  return { rgb: raw, alpha: 1 }
-}
-
 // 实验开关：是否绘制组件根 bgColor。官方抓图里 ControllerEdit_ActionItem 的面板是
 // 56（#383838）而不是 bgColor 的 63（#3f3f3f），疑似编辑器把 graph 半透明 fill 当
 // 不透明色覆盖了根 bgColor；先关掉根 bgColor，逐项对比再定语义。
 const ROOT_BG_FILL = false
 
-const tintCache = new Map<string, HTMLCanvasElement>()
-
-// 官方 mask 是白色 + alpha；按文本颜色做一张 tinted atlas，保留 alpha
-function tintedAtlas(key: string, rgb: string): HTMLCanvasElement | null {
-  const img = atlasImageByKey.get(key)
-  if (!img) return null
-  const cacheKey = `${key}|${rgb}`
-  const hit = tintCache.get(cacheKey)
-  if (hit) return hit
-  const canvas = document.createElement('canvas')
-  canvas.width = img.naturalWidth
-  canvas.height = img.naturalHeight
-  const ctx = canvas.getContext('2d')
-  if (!ctx) return null
-  ctx.drawImage(img, 0, 0)
-  ctx.globalCompositeOperation = 'source-in'
-  ctx.fillStyle = rgb
-  ctx.fillRect(0, 0, canvas.width, canvas.height)
-  // 运行时模式：官方运行时（TestView 动态字体）的字形覆盖率比设计字模略高，
-  // 实测 Button「确定」的边缘 alpha 满足 runtime ≈ design^0.8；只改 alpha、不动 RGB。
-  if (runtimeMode) {
-    const id = ctx.getImageData(0, 0, canvas.width, canvas.height)
-    const px = id.data
-    for (let i = 3; i < px.length; i += 4) {
-      px[i] = Math.round(255 * Math.pow(px[i] / 255, 0.8))
-    }
-    ctx.putImageData(id, 0, 0)
-  }
-  tintCache.set(key, canvas)
-  return canvas
-}
-
-const hardCache = new Map<string, HTMLCanvasElement>()
-
-// 编辑器 UI 自己画的占位字（列表的「List」）在官方图里是单色硬边栅格，
-// 而字模按覆盖率烘（满覆盖也只有 0.85 alpha）。按阈值二值化后再上色。
-// 阈值取 0.5：再高会把 't' 这类细竖笔（覆盖率 0.3~0.7）整段抹掉。
-function hardAtlas(key: string, rgb: string, thr: number): HTMLCanvasElement | null {
-  const img = atlasImageByKey.get(key)
-  if (!img) return null
-  const cacheKey = `${key}|${rgb}|${thr}`
-  const hit = hardCache.get(cacheKey)
-  if (hit) return hit
-  const src = document.createElement('canvas')
-  src.width = img.naturalWidth
-  src.height = img.naturalHeight
-  const sctx = src.getContext('2d', { willReadFrequently: true })
-  if (!sctx) return null
-  sctx.drawImage(img, 0, 0)
-  const data = sctx.getImageData(0, 0, src.width, src.height)
-  const px = data.data
-  const r = parseInt(rgb.slice(1, 3), 16)
-  const g = parseInt(rgb.slice(3, 5), 16)
-  const b = parseInt(rgb.slice(5, 7), 16)
-  const cut = Math.round(thr * 255)
-  for (let i = 0; i < px.length; i += 4) {
-    if (px[i + 3] >= cut) {
-      px[i] = r
-      px[i + 1] = g
-      px[i + 2] = b
-      px[i + 3] = 255
-    } else {
-      px[i + 3] = 0
-    }
-  }
-  sctx.putImageData(data, 0, 0)
-  // 预乘：putImageData 给的是直通 alpha，画到画布上由浏览器合成
-  hardCache.set(cacheKey, src)
-  return src
-}
-
-// 官方设计态占位字「List」的 19x9 硬边位图：编辑器 UI 用自己那套字体（Arial 系）栅格，
-// 与工程字体字模不是同一套（字模按分数相位烘，竖笔会摊成 2px；官方是 1px 硬边）。
-// 数据取自官方抓图（InspectorView 的 alpha 通道；另有 8 个列表逐像素相同），
-// 每行 19 字节的十六进制 alpha，RGB 恒为 #000000。
-const CHROME_LIST_HEX =
-  'ff000000000000ff000000000000000000b400' +
-  'ff00000000000000000000000000000000ff00' +
-  'ff000000000000ff00001af5ef9d0f00ffffff' +
-  'ff000000000000ff0000f52b001cbc0000ff00' +
-  'ff000000000000ff000088751200000000ff00' +
-  'ff000000000000ff00000292f3e90a0000ff00' +
-  'ff000000000000ff000000000027d10000ff00' +
-  'ff000000000000ff0000b21d001af50000f502' +
-  'ffffffffffff00ff00000caaf7f51a00006feb'
-
-let chromeListTile: HTMLCanvasElement | null = null
-
-function chromeListBitmap(): HTMLCanvasElement {
-  if (chromeListTile) return chromeListTile
-  const canvas = document.createElement('canvas')
-  canvas.width = 19
-  canvas.height = 9
-  const ctx = canvas.getContext('2d')
-  if (!ctx) return canvas
-  const img = ctx.createImageData(19, 9)
-  for (let i = 0; i < 171; i++) {
-    img.data[i * 4 + 3] = parseInt(CHROME_LIST_HEX.substr(i * 2, 2), 16)
-  }
-  ctx.putImageData(img, 0, 0)
-  chromeListTile = canvas
-  return canvas
-}
-
-const tintImgCache = new Map<string, HTMLCanvasElement>()
-
-// loader 的 color 是**乘法**调色（不是 source-in 替换）：官方把位图颜色乘以
-// color 的 RGB，保留图形内部的色相（如 FileTabButton 图标的蓝色线条）。
-function tintedRaster(
-  img: HTMLImageElement,
-  key: string,
-  w: number,
-  h: number,
-  rgb: string,
-): HTMLCanvasElement | null {
-  const cacheKey = `${key}|${Math.round(w)}|${Math.round(h)}|${rgb}`
-  const hit = tintImgCache.get(cacheKey)
-  if (hit) return hit
-  const canvas = document.createElement('canvas')
-  canvas.width = Math.max(1, Math.round(w))
-  canvas.height = Math.max(1, Math.round(h))
-  const ctx = canvas.getContext('2d')
-  if (!ctx) return null
-  ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
-  ctx.globalCompositeOperation = 'multiply'
-  ctx.fillStyle = rgb
-  ctx.fillRect(0, 0, canvas.width, canvas.height)
-  // multiply 会把透明区域也涂满，再用原图 alpha 裁回形状。
-  ctx.globalCompositeOperation = 'destination-in'
-  ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
-  tintImgCache.set(cacheKey, canvas)
-  return canvas
-}
-
-function size(s?: string): [number, number] {
-  if (!s) return [0, 0]
-  const [w, h] = s.split(',').map((v) => Number(v.trim()))
-  return [Number.isFinite(w) ? w : 0, Number.isFinite(h) ? h : 0]
-}
-
-// 9grid 参数是 4 元组（x,y,w,h），不能复用只返回 2 个值的 size()
-function size4(s?: string): [number, number, number, number] {
-  if (!s) return [0, 0, 0, 0]
-  const parts = s.split(',').map((v) => Number(v.trim()))
-  const v = (i: number) => (Number.isFinite(parts[i]) ? parts[i] : 0)
-  return [v(0), v(1), v(2), v(3)]
-}
-
-function color(c?: string, fallback = 'transparent'): string {
-  if (!c) return fallback
-  if (c.length === 9 && c[0] === '#') {
-    const a = parseInt(c.slice(1, 3), 16) / 255
-    const r = parseInt(c.slice(3, 5), 16)
-    const g = parseInt(c.slice(5, 7), 16)
-    const b = parseInt(c.slice(7, 9), 16)
-    return `rgba(${r},${g},${b},${a})`
-  }
-  return c
-}
-
-function num(v: string | undefined, d = 0): number {
-  if (v === undefined) return d
-  const n = Number(v)
-  return Number.isFinite(n) ? n : d
-}
-
-// C# Mathf.RoundToInt 用银行家舍入（中点取偶），与 JS Math.round 不同
-function roundHalfEven(v: number): number {
-  const floor = Math.floor(v)
-  if (v - floor === 0.5) return floor % 2 === 0 ? floor : floor + 1
-  return Math.round(v)
-}
-
 function assetUrl(pkg: string, id: string): string {
-  const q = new URLSearchParams({ project: props.project, package: pkg, id })
-  return `/api/asset?${q.toString()}`
+  return apiAssetUrl({ project: props.project, package: pkg, id })
 }
 
 // XML 里 image/component 的 pkg 是 package id（如 nk9ejx23），API 要 package name（Basic）。
@@ -976,70 +1056,15 @@ function loadComponentXml(pkg: string, src: string): Promise<CompXml | null> {
   return compXmlCache.get(key)!
 }
 
-let measureCtx: CanvasRenderingContext2D | null = null
-function textAdvance(
-  text: string,
-  fontSize: number,
-  bold: boolean,
-  letterSpacing = 0,
-): number | null {
-  if (!text) return 0
-  const adv = atlasTextWidth(text, fontSize, bold, letterSpacing)
-  if (adv !== null) return adv
-  if (!measureCtx) measureCtx = document.createElement('canvas').getContext('2d')
-  if (!measureCtx) return null
-  measureCtx.font = `${bold ? 'bold ' : ''}${fontSize}px "Microsoft YaHei", "Segoe UI", sans-serif`
-  const gaps = Math.max(0, Array.from(text).length - 1)
-  return Math.round(measureCtx.measureText(text).width) + letterSpacing * gaps
-}
-
-// 官方 TextField 的测量宽度（textW）：
-// 由编辑器探针实测（FlatTextButton_as / 纯 text autoSize）：「左」16、「左右居中」52、
-// 「宽 -> 宽」45、「AB」19、「左A」23、「中 文」31、「左右居中␠」55、「␠」7 →
-// textW = Σadvance + 4（空格按官方 3px/4px…，见 atlas 的 space advance）。
-function textMeasureWidth(
-  text: string,
-  fontSize: number,
-  bold: boolean,
-  letterSpacing = 0,
-): number | null {
-  const adv = textAdvance(text, fontSize, bold, letterSpacing)
-  if (adv === null) return null
-  return adv + 4
-}
-
-// 文本框的自然尺寸：与渲染用同一套度量（gutter 2、行高 round(1.25*fontSize)、
-// leading 默认 3），供根级 relation 计算用。返回 null 表示文本为空。
-function textNaturalBox(
-  attrs: Record<string, string | undefined>,
-  text: string,
-): { w: number; h: number } | null {
-  const raw = String(text ?? '')
-  if (!raw) return null
-  const fontSize = num(attrs.fontSize, 12)
-  const bold = attrs.bold === 'true'
-  const letterSpacing = num(attrs.letterSpacing, 0)
-  const gutter = 2
-  const lineH = roundHalfEven(fontSize * 1.25)
-  const leading = num(attrs.leading, 3)
-  const lineStep = lineH + (leading > 0 ? leading - 1 : 0)
-  const lines = raw.replace(/\[\/?[a-zA-Z]+(=[^\]]*)?\]/g, '').split(/\r?\n/)
-  let w = 0
-  for (const line of lines) {
-    const adv = textMeasureWidth(line, fontSize, bold, letterSpacing)
-    if (adv === null) return null
-    if (adv > w) w = adv
-  }
-  const h = lineH + lineStep * (lines.length - 1) + gutter * 2
-  return { w, h }
-}
-
 // 组件实例的自然尺寸：根级 relation 的 target 指向子元素，子元素本身的自然尺寸
 // 又要递归（RelationLabel.title 是 FlatTextButton_as，其宽度又跟随自己的文本）。
 // 返回 null 表示「没有根级 relation 或尺寸不变」。
 // 实例扩展与子组件自带扩展的合并：自带的 title/icon 是组件默认值，
 // 实例（外层 <Button title>）的优先。
-function mergeExt(own: Elem | null, outer: Elem | null): Elem | null {
+function mergeExt(
+  own: Elem | null | undefined,
+  outer: Elem | null | undefined,
+): Elem | null | undefined {
   if (!outer) return own
   if (!own) return outer
   const attrs = { ...own.attrs }
@@ -1053,7 +1078,7 @@ async function naturalComponentSize(
   pkg: string,
   src: string,
   attrs: Record<string, string | undefined>,
-  ext: Elem | null,
+  ext: Elem | null | undefined,
   depth = 0,
 ): Promise<{ w: number; h: number } | null> {
   if (!src || depth > 4) return null
@@ -1273,6 +1298,21 @@ function loadImage(url: string): Promise<HTMLImageElement | null> {
   })
 }
 
+/** movieclip 帧表（data URL）；同一个包/资源只取一次。 */
+async function loadMovieclipFrames(pkg: string, id: string): Promise<MovieclipFrame[]> {
+  const key = `${pkg}|${id}`
+  const hit = mcFrameCache.get(key)
+  if (hit) return hit
+  try {
+    const meta = await api.movieclipMeta(props.project, pkg, id)
+    mcFrameCache.set(key, meta.frames)
+    return meta.frames
+  } catch {
+    mcFrameCache.set(key, [])
+    return []
+  }
+}
+
 // 官方编辑器用 Skia 光栅化 SVG；Chrome 在目标尺寸直接栅格化的抗锯齿更“硬”，
 // 细斜线会多出 1 段覆盖（TabCloseButton 的 X）。把 SVG 放大若干倍再盒式降采样，
 // 逼近 Skia 的覆盖率分布。
@@ -1286,6 +1326,31 @@ function svgSs(w: number, h: number): number {
 }
 
 const svgRasterCache = new Map<string, HTMLCanvasElement>()
+const scaledRasterCache = new Map<string, HTMLCanvasElement>()
+
+/** 位图缩放后的显示尺寸画布：Pixi 用 1:1 贴图，避免 GPU 采样与 Canvas2D 平滑缩放差 1px。 */
+function scaledImageRaster(
+  img: HTMLImageElement,
+  key: string,
+  w: number,
+  h: number,
+): HTMLCanvasElement | null {
+  const cw = Math.max(1, Math.round(w))
+  const ch = Math.max(1, Math.round(h))
+  const ck = `${key}|${cw}x${ch}`
+  const hit = scaledRasterCache.get(ck)
+  if (hit) return hit
+  const c = document.createElement('canvas')
+  c.width = cw
+  c.height = ch
+  const g = c.getContext('2d')
+  if (!g) return null
+  g.imageSmoothingEnabled = true
+  g.imageSmoothingQuality = 'high'
+  g.drawImage(img, 0, 0, cw, ch)
+  scaledRasterCache.set(ck, c)
+  return c
+}
 // Chrome 对 <img src=xxx.svg> 只按**固有尺寸**栅格化，drawImage 放大时是位图拉伸；
 // 要让矢量在目标分辨率上重新栅格化，得把 SVG 源码的 width/height 改写成目标尺寸再当图加载。
 // 官方 Skia 是直接按目标尺寸解析矢量，两者在小图标上的覆盖率因此差 1 段 AA
@@ -1435,29 +1500,6 @@ function loadComponent(pkg: string, name: string): Promise<Comp | null> {
 const EXT_KINDS = new Set(['Button', 'Label', 'ComboBox', 'ProgressBar', 'Slider', 'ScrollBar', 'Tree', 'List'])
 type ChildItem = { el: Elem; ext: Elem | null }
 
-function gearValue(gear: Elem, page: string | undefined): string | undefined {
-  const pages = (gear.attrs.pages ?? '').split(',')
-  const i = page === undefined ? -1 : pages.indexOf(page)
-  if (i >= 0) {
-    const values = (gear.attrs.values ?? '').split('|')
-    if (values[i]) return values[i]
-  }
-  return gear.attrs.default
-}
-
-// 实例元素上的 controller="名字,页,名字,页" 覆盖子组件内部控制器选中页。
-function parseControllerOverrides(raw?: string): Map<string, string> {
-  const out = new Map<string, string>()
-  if (!raw) return out
-  const parts = raw.split(',')
-  for (let i = 0; i + 1 < parts.length; i += 2) {
-    const name = parts[i]?.trim()
-    const page = parts[i + 1]?.trim()
-    if (name && page !== undefined && page !== '') out.set(name, page)
-  }
-  return out
-}
-
 // 自动高度组件：根级 `<relation target="X" sidePair="height-height"/>` 让组件高度跟着
 // 某个子对象走，而那个子对象又用 gearSize 在不同控制器页换高度（ComPropertyInput 的
 // 背景 graph n81 在 propertyId=1 页是 270,30，组件因此从 20 长到 30）。
@@ -1494,10 +1536,6 @@ let unsupportedCount = 0
 // XML 的 selected 只影响运行时；?flat=1 抓参考图时按设计态渲染。
 let designMode = false
 
-function firstPage(c: { pages?: string }): string {
-  return (c.pages ?? '').split(',')[0] ?? ''
-}
-
 // 控制器当前页：设计态取首页，运行态取 XML selected；实例 controller 覆盖在外层再叠加。
 function effectivePages(
   controllers: { name: string; pages?: string; selected?: string }[] | undefined,
@@ -1505,69 +1543,6 @@ function effectivePages(
   const out = new Map<string, string>()
   for (const c of controllers ?? []) out.set(c.name, designMode ? firstPage(c) : (c.selected ?? ''))
   return out
-}
-
-// FairyGUI 的 group 不是显示对象，但它可以挂 gearDisplay 控制整组可见性
-// （FrameValuePropsPanel 的 X/Y、Alpha、Text 等分区都是 group + gearDisplay）。
-// 被隐藏的组里的元素要跟着一起跳过。这里自己按生效页算，因为设计态下
-// 后端返回的 gear_hidden 是按 XML selected 算的，不能直接复用。
-// 注意：成员元素的 group 属性可能写组 id（n147_lry0）而不是组名（n147），
-// 组还可能嵌套在另一个组里，所以用 id/name 双键 + 不动点传播。
-function computeGearHidden(
-  elements: Elem[],
-  pages: Map<string, string>,
-): { elems: Set<Elem>; groups: Set<string> } {
-  const elems = new Set<Elem>()
-  const hiddenGroupKeys = new Set<string>()
-  const groupKeys = new Map<Elem, string[]>()
-  const groupParent = new Map<Elem, string>()
-  const groupEls: Elem[] = []
-  const gearFailed = new Set<Elem>()
-  let current: Elem | null = null
-  for (const el of elements) {
-    if (el.depth === 1) {
-      current = el
-      if (el.kind !== 'group') continue
-      groupEls.push(el)
-      const keys = [el.attrs.name, el.id, el.attrs.id].filter(
-        (k): k is string => !!k && k !== '',
-      )
-      groupKeys.set(el, keys)
-      if (el.attrs.group) groupParent.set(el, el.attrs.group)
-      // 官方设计视图忽略 group 的 visible 属性（TextInputDialog 的 inputPanel 组
-      // visible="false"，编辑器抓图里组员全都 vis=true 并被画出来），所以这里不再
-      // 用 visible="false" 隐藏组成员。
-      continue
-    }
-    if (el.depth !== 2 || !current || !el.kind.startsWith('gearDisplay')) continue
-    const page = pages.get(el.attrs.controller ?? '') ?? ''
-    const allowed = (el.attrs.pages ?? '0').split(',')
-    if (!allowed.includes(page)) gearFailed.add(current)
-  }
-  // group 自身 gearDisplay 不满足 → 整组隐藏
-  for (const g of groupEls) {
-    if (!gearFailed.has(g)) continue
-    for (const k of groupKeys.get(g) ?? []) hiddenGroupKeys.add(k)
-  }
-  // 嵌套组：父组隐藏时子组也隐藏，迭代到稳定
-  for (let changed = true; changed; ) {
-    changed = false
-    for (const g of groupEls) {
-      const parent = groupParent.get(g)
-      if (!parent || !hiddenGroupKeys.has(parent)) continue
-      for (const k of groupKeys.get(g) ?? []) {
-        if (!hiddenGroupKeys.has(k)) {
-          hiddenGroupKeys.add(k)
-          changed = true
-        }
-      }
-    }
-  }
-  for (const el of elements) {
-    if (el.depth !== 1 || el.kind === 'group') continue
-    if (gearFailed.has(el)) elems.add(el)
-  }
-  return { elems, groups: hiddenGroupKeys }
 }
 
 async function prepareChild(
@@ -2082,9 +2057,9 @@ function drawAtlasText(
   const key = atlasKey(fontSize, bold)
   atlasStats.drawn++
   atlasStats.textKeys.add(key)
-  const data = atlasByKey.get(key)
+  const data = getAtlasByKey(key)
   if (!data) {
-    if (atlasImageByKey.size === 0) atlasStats.notLoaded++
+    if (atlasImageCount() === 0) atlasStats.notLoaded++
     else {
       atlasStats.noSize++
       atlasStats.missingKeys.add(key)
@@ -2147,9 +2122,42 @@ function drawAtlasText(
       ctx.textAlign = 'left'
       ctx.fillStyle = color(a.color, '#000000')
       ctx.fillText(ch, pen, y + vOff + inkOff)
+      if (pixiMode) {
+        recordPixi({
+          kind: 'text',
+          matrix: pixiMatrixOf(ctx),
+          x: pen,
+          y: y + vOff + inkOff,
+          w: 0,
+          h: fontSize,
+          alpha: ctx.globalAlpha,
+          text: ch,
+          fontSize,
+          lineHeight: roundHalfEven(fontSize * 1.25),
+          letterSpacing: 0,
+          color: a.color ?? '#000000',
+          bold,
+          align: 'left',
+          vAlign: 'top',
+        })
+      }
       ctx.restore()
     } else if (g.w > 0 && g.h > 0) {
       ctx.drawImage(tinted, g.x, g.y, g.w, g.h, pen + g.bearingX, y + vOff + gutter + g.bearingY, g.w, g.h)
+      if (pixiMode) {
+        recordPixi({
+          kind: 'image',
+          matrix: pixiMatrixOf(ctx),
+          x: pen + g.bearingX,
+          y: y + vOff + gutter + g.bearingY,
+          w: g.w,
+          h: g.h,
+          alpha: ctx.globalAlpha,
+          url: '',
+          source: tinted as HTMLCanvasElement,
+          src: [g.x, g.y, g.w, g.h],
+        })
+      }
     }
     pen += advOf(ch) + (ci + 1 < chars.length ? letterSpacing : 0)
   }
@@ -2162,30 +2170,27 @@ function drawAtlasText(
     if (uh > 0) {
       ctx.fillStyle = color(a.color, '#000000')
       ctx.fillRect(pen - total, y + vOff + uh, total, 1)
+      if (pixiMode) {
+        recordPixi({
+          kind: 'graph',
+          matrix: pixiMatrixOf(ctx),
+          x: pen - total,
+          y: y + vOff + uh,
+          w: total,
+          h: 1,
+          alpha: ctx.globalAlpha,
+          shape: 'rect',
+          fill: a.color ?? '#000000',
+          stroke: null,
+          lineSize: 0,
+        })
+      }
     }
   }
   return true
 }
 
-// 旧版工程会省略文本框的 autoSize 属性；官方编辑器打开这类组件时按"自动适配
-// 文本"处理（size 变成 textW x textH，仅内存态不落盘），textW 用字模 advance 求和。
-function atlasTextWidth(
-  text: string,
-  fontSize: number,
-  bold: boolean,
-  letterSpacing = 0,
-): number | null {
-  const data = atlasByKey.get(atlasKey(fontSize, bold))
-  if (!data) return null
-  const chars = Array.from(text)
-  let total = 0
-  for (const ch of chars) {
-    const g = data.glyphs[ch]
-    if (!g) return null
-    total += g.advance
-  }
-  return total + letterSpacing * Math.max(0, chars.length - 1)
-}
+setAtlasWidthProvider(atlasTextWidth)
 
 // 按可用宽度逐字符折行：官方 TextField 对 CJK 按字符断行（PublishPackageSettings
 // 的「…发布包中）」就断在词中间），这里同样不做单词回退。
@@ -2197,7 +2202,7 @@ function wrapLine(
   avail: number,
   letterSpacing = 0,
 ): string[] {
-  const data = atlasByKey.get(atlasKey(fontSize, bold))
+  const data = getAtlas(fontSize, bold)
   const advOf = (ch: string): number => {
     const g = data?.glyphs[ch]
     return g ? g.advance : ctx.measureText(ch).width
@@ -2223,43 +2228,6 @@ function wrapLine(
 
 function idOf(image: Elem): string | null {
   return image.attrs.src ?? null
-}
-
-function drawNineSlice(
-  ctx: CanvasRenderingContext2D,
-  source: CanvasImageSource,
-  box: string,
-  w: number,
-  h: number,
-) {
-  const [gx, gy, gw, gh] = size4(box)
-  const iw =
-    (source as HTMLImageElement).naturalWidth || (source as HTMLCanvasElement).width
-  const ih =
-    (source as HTMLImageElement).naturalHeight || (source as HTMLCanvasElement).height
-  if (!iw || !ih) return
-  if (!gw || !gh || gw >= iw || gh >= ih) {
-    ctx.drawImage(source, 0, 0, iw, ih, 0, 0, w, h)
-    return
-  }
-  const right = iw - gx - gw
-  const bottom = ih - gy - gh
-  const dw = Math.max(0, w - gx - right)
-  const dh = Math.max(0, h - gy - bottom)
-  const sx = [0, gx, gx + gw]
-  const sy = [0, gy, gy + gh]
-  const dx = [0, gx, gx + dw]
-  const dy = [0, gy, gy + dh]
-  const sw = [gx, gw, right]
-  const sh = [gy, gh, bottom]
-  const dwid = [gx, dw, right]
-  const dhei = [gy, dh, bottom]
-  for (let i = 0; i < 3; i++) {
-    for (let j = 0; j < 3; j++) {
-      if (sw[i] <= 0 || sh[j] <= 0 || dwid[i] <= 0 || dhei[j] <= 0) continue
-      ctx.drawImage(source, sx[i], sy[j], sw[i], sh[j], dx[i], dy[j], dwid[i], dhei[j])
-    }
-  }
 }
 
 // 官方编辑器的 graph 形状是无抗锯齿栅格化的：EditingTransitionBar 的圆角框在参考图里
@@ -2336,8 +2304,7 @@ function rgbaOf(css: string | undefined, fallback: string): [number, number, num
 }
 // 圆角 graph 的软件光栅器：1 采样/像素（像素中心）+ even-odd，直接写像素而不是
 // 让 canvas 先抗锯齿再多数表决——官方的 SourceCopy 环与 2/3 点内凹都依赖这一点。
-function rasterizeRoundRect(
-  ctx: CanvasRenderingContext2D,
+function roundRectRaster(
   x: number,
   y: number,
   w: number,
@@ -2348,12 +2315,12 @@ function rasterizeRoundRect(
   lineCss: string | undefined,
   fillInvisible: boolean,
   borderOn: boolean,
-): boolean {
+): { canvas: HTMLCanvasElement; x0: number; y0: number } | null {
   const x0 = Math.floor(x) - 1
   const y0 = Math.floor(y) - 1
   const w0 = Math.ceil(w) + 3
   const h0 = Math.ceil(h) + 3
-  if (w0 <= 0 || h0 <= 0 || w0 * h0 > 600000) return false
+  if (w0 <= 0 || h0 <= 0 || w0 * h0 > 600000) return null
   const outer = dentedPoly(x, y, w, h, Math.max(0, r))
   const inner = borderOn
     ? dentedPoly(x + ls, y + ls, Math.max(0, w - 2 * ls), Math.max(0, h - 2 * ls), Math.max(0, r - ls))
@@ -2364,7 +2331,7 @@ function rasterizeRoundRect(
   out.width = w0
   out.height = h0
   const oc = out.getContext('2d')
-  if (!oc) return false
+  if (!oc) return null
   const img = oc.createImageData(w0, h0)
   const d = img.data
   for (let yy = 0; yy < h0; yy++) {
@@ -2386,12 +2353,29 @@ function rasterizeRoundRect(
     }
   }
   oc.putImageData(img, 0, 0)
-  ctx.drawImage(out, x0, y0)
+  return { canvas: out, x0, y0 }
+}
+
+function rasterizeRoundRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+  ls: number,
+  fillCss: string | undefined,
+  lineCss: string | undefined,
+  fillInvisible: boolean,
+  borderOn: boolean,
+): boolean {
+  const r0 = roundRectRaster(x, y, w, h, r, ls, fillCss, lineCss, fillInvisible, borderOn)
+  if (!r0) return false
+  ctx.drawImage(r0.canvas, r0.x0, r0.y0)
   return true
 }
 
-function drawHardShape(
-  ctx: CanvasRenderingContext2D,
+function hardShapeRaster(
   bx: number,
   by: number,
   bw: number,
@@ -2399,19 +2383,19 @@ function drawHardShape(
   draw: (c: CanvasRenderingContext2D) => void,
   cover = 0.5,
   superSample = HARD_SHAPE_S,
-): boolean {
+): { canvas: HTMLCanvasElement; x0: number; y0: number } | null {
   const x0 = Math.floor(bx) - 1
   const y0 = Math.floor(by) - 1
   const w0 = Math.ceil(bw) + 3
   const h0 = Math.ceil(bh) + 3
-  if (w0 <= 0 || h0 <= 0 || w0 * h0 > 600000) return false
+  if (w0 <= 0 || h0 <= 0 || w0 * h0 > 600000) return null
   let S = superSample
   if (w0 * S * h0 * S > 4194304) S = HARD_SHAPE_S
   const big = document.createElement('canvas')
   big.width = w0 * S
   big.height = h0 * S
   const bc = big.getContext('2d')
-  if (!bc) return false
+  if (!bc) return null
   bc.setTransform(S, 0, 0, S, -x0 * S, -y0 * S)
   draw(bc)
   const src = bc.getImageData(0, 0, big.width, big.height).data
@@ -2419,7 +2403,7 @@ function drawHardShape(
   out.width = w0
   out.height = h0
   const oc = out.getContext('2d')
-  if (!oc) return false
+  if (!oc) return null
   const img = oc.createImageData(w0, h0)
   const dst = img.data
   // 官方是「1 采样/像素」的硬光栅化（参考图里没有任何半覆盖像素），所以这里不能只取
@@ -2469,8 +2453,57 @@ function drawHardShape(
     }
   }
   oc.putImageData(img, 0, 0)
-  ctx.drawImage(out, x0, y0)
+  return { canvas: out, x0, y0 }
+}
+
+function drawHardShape(
+  ctx: CanvasRenderingContext2D,
+  bx: number,
+  by: number,
+  bw: number,
+  bh: number,
+  draw: (c: CanvasRenderingContext2D) => void,
+  cover = 0.5,
+  superSample = HARD_SHAPE_S,
+): boolean {
+  const r = hardShapeRaster(bx, by, bw, bh, draw, cover, superSample)
+  if (!r) return false
+  ctx.drawImage(r.canvas, r.x0, r.y0)
   return true
+}
+
+function polygonRaster(
+  x: number,
+  y: number,
+  points: number[],
+  draw: (c: CanvasRenderingContext2D) => void,
+): { canvas: HTMLCanvasElement; x0: number; y0: number } | null {
+  if (points.length < 6) return null
+  let minX = Infinity
+  let minY = Infinity
+  let maxX = -Infinity
+  let maxY = -Infinity
+  for (let i = 0; i + 1 < points.length; i += 2) {
+    const px = x + (points[i] || 0)
+    const py = y + (points[i + 1] || 0)
+    minX = Math.min(minX, px)
+    minY = Math.min(minY, py)
+    maxX = Math.max(maxX, px)
+    maxY = Math.max(maxY, py)
+  }
+  const x0 = Math.floor(minX) - 2
+  const y0 = Math.floor(minY) - 2
+  const w0 = Math.ceil(maxX - minX) + 5
+  const h0 = Math.ceil(maxY - minY) + 5
+  if (w0 <= 0 || h0 <= 0 || w0 * h0 > 600000) return null
+  const out = document.createElement('canvas')
+  out.width = w0
+  out.height = h0
+  const oc = out.getContext('2d')
+  if (!oc) return null
+  oc.translate(-x0, -y0)
+  draw(oc)
+  return { canvas: out, x0, y0 }
 }
 
 function drawPlaceholder(
@@ -2591,6 +2624,142 @@ function drawScrollPaneChrome(
   }
 }
 
+// Pixi 后端录制 chrome：与上面两个 Canvas2D 函数逐项对应（坐标/颜色/圆角一致），
+// 否则 Pixi 模式会少画占位字与滚动条。
+function recordScrollPaneChrome(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  contentH: number,
+  scroll: string,
+  scrollBar: string,
+): void {
+  if (!pixiMode) return
+  if (scrollBar === 'hidden') return
+  if (h <= 0 || w <= 0) return
+  const overflowV = contentH > h
+  if (scrollBar === 'auto' && !overflowV) return
+  const both = scroll === 'both'
+  const vTrackH = both ? Math.max(0, h - 12) : h
+  const vTrackX = Math.max(0, w - 12)
+  const matrix = pixiMatrixOf(ctx)
+  const alpha = ctx.globalAlpha
+  const base = {
+    kind: 'graph' as const,
+    matrix,
+    alpha,
+    shape: 'rect' as const,
+    stroke: null,
+    lineSize: 0,
+  }
+  if (scroll !== 'horizontal') {
+    recordPixi({
+      kind: 'solid',
+      matrix,
+      alpha,
+      x: vTrackX,
+      y: 0,
+      w: 12,
+      h: vTrackH,
+      color: '#3f3f3f',
+    })
+    if (overflowV) {
+      const gh = Math.max(20, Math.round((vTrackH * vTrackH) / contentH))
+      recordPixi({
+        ...base,
+        x: vTrackX + 1,
+        y: 1,
+        w: 10,
+        h: Math.max(2, gh - 2),
+        radius: 5,
+        fill: '#505050',
+      })
+    }
+  }
+  if (both) {
+    recordPixi({
+      kind: 'solid',
+      matrix,
+      alpha,
+      x: 0,
+      y: Math.max(0, h - 12),
+      w: Math.max(0, w - 12),
+      h: 12,
+      color: '#3f3f3f',
+    })
+  }
+}
+
+function recordListChrome(
+  ctx: CanvasRenderingContext2D,
+  a: Record<string, string | undefined>,
+  w: number,
+  h: number,
+  mt: number,
+  mb: number,
+  itemCount: number,
+  itemH: number,
+  gap: number,
+  itemW = 0,
+): void {
+  if (!pixiMode) return
+  const matrix = pixiMatrixOf(ctx)
+  const alpha = ctx.globalAlpha
+  if (designMode && !runtimeMode) {
+    const bmp = chromeListBitmap()
+    recordPixi({
+      kind: 'image',
+      matrix,
+      x: Math.floor((w - 19) / 2 + 0.5),
+      y: 5,
+      w: bmp.width,
+      h: bmp.height,
+      alpha,
+      url: '',
+      source: bmp,
+    })
+  }
+  if (a.overflow !== 'scroll' || effectiveScrollBar(a) === 'hidden') return
+  const trackX = w - 12
+  const barH = a.scroll === 'both' ? Math.max(1, h - 12) : h
+  const base = {
+    kind: 'graph' as const,
+    matrix,
+    alpha,
+    shape: 'rect' as const,
+    stroke: null,
+    lineSize: 0,
+  }
+  recordPixi({
+    kind: 'solid',
+    matrix,
+    alpha,
+    x: trackX,
+    y: 0,
+    w: 12,
+    h: barH,
+    color: '#3f3f3f',
+  })
+  const contentH =
+    itemW > 0
+      ? mt +
+        mb +
+        Math.ceil(itemCount / Math.max(1, Math.floor(h / Math.max(1, itemH)))) * (itemH + gap)
+      : mt + mb + itemCount * (itemH + gap)
+  if (contentH > barH) {
+    const gh = Math.max(20, Math.round((barH * barH) / contentH))
+    recordPixi({
+      ...base,
+      x: trackX + 1,
+      y: 1,
+      w: 10,
+      h: Math.max(2, gh - 2),
+      radius: 5,
+      fill: '#505050',
+    })
+  }
+}
+
 async function drawElement(
   ctx: CanvasRenderingContext2D,
   e: Elem,
@@ -2598,6 +2767,7 @@ async function drawElement(
   pkg: string,
   stack: string[],
   ext: Elem | null = null,
+  path = '',
 ) {
   e = applyExtension(e, ext)
   const a = e.attrs
@@ -2634,11 +2804,28 @@ async function drawElement(
 
   ctx.save()
   ctx.globalAlpha = Math.max(0, Math.min(1, alpha * grayedAlpha))
+  // 官方旋转/缩放围绕 pivot（默认 0.5,0.5）；anchor=true 时 xy 已经是 pivot 位置。
+  const pivotRaw = String(a.pivot ?? '').trim()
+  const pivotParts = /^-?\d+(?:\.\d+)?,-?\d+(?:\.\d+)?$/.test(pivotRaw)
+    ? size(pivotRaw)
+    : [0.5, 0.5]
+  const originX = a.anchor === 'true' ? x : x + w * pivotParts[0]
+  const originY = a.anchor === 'true' ? y : y + h * pivotParts[1]
   if (rotation) {
-    ctx.translate(x + w / 2, y + h / 2)
+    ctx.translate(originX, originY)
     ctx.rotate((rotation * Math.PI) / 180)
-    ctx.translate(-(x + w / 2), -(y + h / 2))
+    ctx.translate(-originX, -originY)
   }
+  const scaleRaw = String(a.scale ?? '').trim()
+  const scaleParts = /^-?\d+(?:\.\d+)?,-?\d+(?:\.\d+)?$/.test(scaleRaw)
+    ? size(scaleRaw)
+    : [1, 1]
+  if (scaleParts[0] !== 1 || scaleParts[1] !== 1) {
+    ctx.translate(originX, originY)
+    ctx.scale(scaleParts[0], scaleParts[1])
+    ctx.translate(-originX, -originY)
+  }
+  const pixiMatrix = pixiMode ? pixiMatrixOf(ctx) : null
   if (e.id || e.name) {
     // 元素矩形的四个角经当前变换（DPR×zoom、父组件 translate、旋转）映射到画布像素。
     const m = ctx.getTransform()
@@ -2673,6 +2860,13 @@ async function drawElement(
     })
   }
 
+  if (
+    pixiMode &&
+    !['image', 'text', 'richtext', 'graph', 'component', 'loader', 'list'].includes(e.kind)
+  ) {
+    unsupportedPixi(`类型 ${e.kind}`)
+  }
+
   switch (e.kind) {
     case 'image': {
       const src = idOf(e)
@@ -2700,6 +2894,58 @@ async function drawElement(
         const flipRaw = a.flip ?? ''
         const flipX = flipRaw.includes('hz') || flipRaw === 'h'
         const flipY = flipRaw.includes('vt') || flipRaw === 'v'
+        // 普通 SVG（非九宫格/非平铺）在下面 ensureSvgHi 之后按 Canvas2D 实际使用的
+        // 超采样画布录制，避免 Pixi 直接上传原始 SVG 产生不同的矢量栅格 AA。
+        const nineSlice =
+          (nine?.scale === '9grid' && !!nine?.grid) || (a.scale === '9grid' && !!a.scale9grid)
+        const isSvg = !!a.fileName?.toLowerCase().endsWith('.svg')
+        const svgPlain = isSvg && !nineSlice && nine?.scale !== 'tile'
+        const rasterPlain = !isSvg && !nineSlice && nine?.scale !== 'tile'
+        const svgNine =
+          (nine?.scale === '9grid' || a.scale === '9grid') && isSvg
+        const svgNineRaster =
+          svgNine &&
+          !!nine?.resW &&
+          !!nine?.resH &&
+          img.naturalWidth / nine.resW > 1.5 &&
+          img.naturalHeight / nine.resH > 1.5
+        if (pixiMatrix) {
+          if (!img) unsupportedPixi('图片缺失')
+          else if (svgNine && !svgNineRaster) unsupportedPixi('SVG 九宫格')
+          else if (svgPlain || rasterPlain || svgNineRaster) {
+            /* 延迟到栅格化/缩放之后再录 */
+          } else {
+            const gridArr =
+              nine?.scale === '9grid' && grid && grid.length === 4
+                ? [grid[0], grid[1], grid[2], grid[3]]
+                : a.scale === '9grid' && a.scale9grid
+                  ? size4(a.scale9grid)
+                  : null
+            if (a.scale === '9grid' && !gridArr) unsupportedPixi('九宫格缺少切片')
+            else {
+              const tintRaw = String(a.color ?? '').trim()
+              const tint = /^#[0-9a-fA-F]{6}$/.test(tintRaw) ? tintRaw : null
+              recordPixi({
+                kind: 'image',
+                matrix: pixiMatrix,
+                x,
+                y,
+                w: dw,
+                h: dh,
+                alpha: ctx.globalAlpha,
+                url: img.currentSrc || img.src,
+                nine: gridArr
+                  ? { grid: gridArr as [number, number, number, number], tile: false }
+                  : nine?.scale === 'tile'
+                    ? { grid: [0, 0, 0, 0], tile: true }
+                    : undefined,
+                flipX,
+                flipY,
+                tint,
+              })
+            }
+          }
+        }
         if (flipX || flipY) {
           ctx.save()
           ctx.translate(x + dw / 2, y + dh / 2)
@@ -2709,9 +2955,6 @@ async function drawElement(
         // 九宫格/平铺走原图切片。但 SVG 的 9 宫格坐标是**资源坐标**（add.svg 在
         // package.xml 里声明 16x16，Chrome 却把位图栅格成 128x128），按位图切会切出
         // 116px 的边角把图形挤出画布；所以先按资源声明尺寸把矢量重新栅格化，再照常切片。
-        const nineSlice =
-          (nine?.scale === '9grid' && !!nine?.grid) || (a.scale === '9grid' && !!a.scale9grid)
-        const isSvg = !!a.fileName?.toLowerCase().endsWith('.svg')
         let sliceSource: CanvasImageSource = img
         if (
           nineSlice &&
@@ -2735,11 +2978,76 @@ async function drawElement(
           )
           const base = rasterSvg(hi ?? img, `${url}|16`, nine.resW, nine.resH)
           if (base) sliceSource = base
+          if (pixiMatrix) {
+            const gridArr =
+              nine?.scale === '9grid' && grid && grid.length === 4
+                ? ([grid[0], grid[1], grid[2], grid[3]] as [number, number, number, number])
+                : (size4(a.scale9grid) as [number, number, number, number])
+            if (base) {
+              recordPixi({
+                kind: 'image',
+                matrix: pixiMatrix,
+                x,
+                y,
+                w: dw,
+                h: dh,
+                alpha: ctx.globalAlpha,
+                url: '',
+                source: base,
+                nine: { grid: gridArr, tile: false },
+                flipX,
+                flipY,
+              })
+            } else {
+              unsupportedPixi('SVG 九宫格栅格化失败')
+            }
+          }
         } else if (!nineSlice && isSvg) {
           await ensureSvgHi(img, img.currentSrc || img.src, dw, dh)
           if (seq !== renderSeq) {
             ctx.restore()
             return
+          }
+          if (pixiMatrix) {
+            const src = img.currentSrc || img.src
+            const hi = svgHiCache.get(`${src}|${Math.round(dw)}x${Math.round(dh)}`)
+            const raster = rasterSvg(hi ?? img, `${src}|${hi ? 'hi' : 'lo'}`, dw, dh, svgSs(dw, dh))
+            const tintRaw = String(a.color ?? '').trim()
+            const tintedSvg =
+              /^#[0-9a-fA-F]{6}$/.test(tintRaw) && tintRaw.toLowerCase() !== '#ffffff'
+                ? tintedRaster(img, src, dw, dh, tintRaw)
+                : null
+            const source = tintedSvg ?? raster
+            if (source) {
+              recordPixi({
+                kind: 'image',
+                matrix: pixiMatrix,
+                x,
+                y,
+                w: dw,
+                h: dh,
+                alpha: ctx.globalAlpha,
+                url: '',
+                source,
+                smooth: true,
+                flipX,
+                flipY,
+              })
+            } else {
+              recordPixi({
+                kind: 'image',
+                matrix: pixiMatrix,
+                x,
+                y,
+                w: dw,
+                h: dh,
+                alpha: ctx.globalAlpha,
+                url: src,
+                flipX,
+                flipY,
+                tint: /^#[0-9a-fA-F]{6}$/.test(tintRaw) ? tintRaw : null,
+              })
+            }
           }
         }
         if (nine?.scale === '9grid' && grid && grid.length === 4) {
@@ -2773,6 +3081,30 @@ async function drawElement(
             /^#[0-9a-fA-F]{6}$/.test(tintHex) && tintHex.toLowerCase() !== '#ffffff'
               ? tintedRaster(img, img.currentSrc || img.src, dw, dh, tintHex)
               : null
+          if (pixiMatrix && rasterPlain) {
+            const src = img.currentSrc || img.src
+            const scaled =
+              !tinted && (dw !== img.naturalWidth || dh !== img.naturalHeight)
+                ? scaledImageRaster(img, src, dw, dh)
+                : null
+            const source = tinted ?? scaled
+            recordPixi({
+              kind: 'image',
+              matrix: pixiMatrix,
+              x,
+              y,
+              w: dw,
+              h: dh,
+              alpha: ctx.globalAlpha,
+              url: source ? '' : src,
+              source: source ?? undefined,
+              smooth: !!source,
+              flipX,
+              flipY,
+              tint: !source && /^#[0-9a-fA-F]{6}$/.test(tintHex) ? tintHex : null,
+              nine: nine?.scale === 'tile' ? { grid: [0, 0, 0, 0], tile: true } : undefined,
+            })
+          }
           if (tinted) ctx.drawImage(tinted, x, y, dw, dh)
           else drawImageMaybeSvg(ctx, img, x, y, dw, dh, !!a.fileName?.toLowerCase().endsWith('.svg'))
         }
@@ -2872,6 +3204,16 @@ async function drawElement(
       ctx.beginPath()
       ctx.rect(x, y, Math.max(1, tw), Math.max(1, th))
       ctx.clip()
+      if (pixiMode) {
+        recordPixi({
+          kind: 'clip',
+          matrix: pixiMatrixOf(ctx),
+          x,
+          y,
+          w: Math.max(1, tw),
+          h: Math.max(1, th),
+        })
+      }
 
       const tx =
         a.align === 'center' ? x + tw / 2 : a.align === 'right' ? x + tw - gutter : x + gutter
@@ -2892,9 +3234,29 @@ async function drawElement(
         if (!drawAtlasText(ctx, line, fontSize, bold, lineA, x, lineY, tw, 0, e.kind === 'richtext' ? roundHalfEven(fontSize * 1.25) : undefined)) {
           ctx.fillStyle = color(lineA.color, '#000000')
           ctx.fillText(line, tx, lineY + inkOffset)
+          if (pixiMode) {
+            recordPixi({
+              kind: 'text',
+              matrix: pixiMatrixOf(ctx),
+              x: tx,
+              y: lineY + inkOffset,
+              w: 0,
+              h: lineH,
+              alpha: ctx.globalAlpha,
+              text: line,
+              fontSize,
+              lineHeight: lineStep,
+              letterSpacing,
+              color: lineA.color ?? '#000000',
+              bold,
+              align: a.align ?? 'left',
+              vAlign: 'top',
+            })
+          }
         }
       }
       ;(ctx as any).letterSpacing = '0px'
+      if (pixiMode) recordPixi({ kind: 'unclip' })
       break
     }
     case 'graph': {
@@ -2909,6 +3271,84 @@ async function drawElement(
       const fillInvisible =
         typeof shapeFill === 'string' && /^#[0-9a-fA-F]{2}0{6}$/.test(shapeFill)
       const shapeLine = a.lineColor ?? (shapeType || a.fillColor !== undefined ? '#000000' : undefined)
+      if (pixiMatrix) {
+        if (a.type === 'polygon' && a.points) {
+          /* 延迟到 AA 光栅之后录制 */
+        } else if (
+          num(a.corner, 0) > 0 &&
+          a.type !== 'ellipse' &&
+          a.type !== 'eclipse'
+        ) {
+          const corner = num(a.corner, 0)
+          const rrLs = a.lineSize === undefined ? (shapeLine ? 1 : 0) : num(a.lineSize, 0)
+          const rrBorder = !!shapeLine && rrLs > 0
+          const rr = roundRectRaster(
+            x,
+            y,
+            w,
+            h,
+            Math.min(corner, w / 2, h / 2),
+            rrLs,
+            shapeFill,
+            shapeLine,
+            fillInvisible,
+            rrBorder,
+          )
+          if (rr) {
+            recordPixi({
+              kind: 'image',
+              matrix: pixiMatrix,
+              x: rr.x0,
+              y: rr.y0,
+              w: rr.canvas.width,
+              h: rr.canvas.height,
+              alpha: ctx.globalAlpha,
+              url: '',
+              source: rr.canvas,
+            })
+          } else {
+            unsupportedPixi('圆角图形')
+          }
+        }
+        else if (a.type === 'rect') {
+          // 官方 rect 用 fillRect + 四条独立边条（硬边、无 AA）。Pixi 用 1x1 白贴图
+          // 逐条 tint，等价于无 AA 的 fillRect；Graphics 的 GPU 边缘 AA 会多出 1px 灰边。
+          const ls = a.lineSize === undefined ? (shapeLine ? 1 : 0) : num(a.lineSize, 0)
+          const borderOn = !!shapeLine && ls > 0
+          const base = { kind: 'solid' as const, matrix: pixiMatrix, alpha: ctx.globalAlpha }
+          const fill = fillInvisible ? null : (shapeFill ?? null)
+          if (fill) {
+            const iw = borderOn ? w - 2 * ls : w
+            const ih = borderOn ? h - 2 * ls : h
+            if (iw > 0 && ih > 0) {
+              recordPixi({
+                ...base,
+                x: borderOn ? x + ls : x,
+                y: borderOn ? y + ls : y,
+                w: iw,
+                h: ih,
+                color: fill,
+              })
+            }
+          }
+          if (borderOn) {
+            const line = String(shapeLine)
+            recordPixi({ ...base, x, y, w, h: ls, color: line })
+            recordPixi({ ...base, x, y: y + h - ls, w, h: ls, color: line })
+            const vh = Math.max(0, h - 2 * ls)
+            if (vh > 0) {
+              recordPixi({ ...base, x, y: y + ls, w: ls, h: vh, color: line })
+              recordPixi({ ...base, x: x + w - ls, y: y + ls, w: ls, h: vh, color: line })
+            }
+          }
+        } else if (a.type === 'ellipse' || a.type === 'eclipse') {
+          /* 延迟到硬光栅之后录制 */
+        } else if (a.type !== undefined && a.type !== '') {
+          unsupportedPixi(`图形 ${a.type}`)
+        } else if (a.fillColor !== undefined || a.lineColor !== undefined) {
+          unsupportedPixi('无类型图形')
+        }
+      }
       const drawShape = (c: CanvasRenderingContext2D) => {
         if (a.type === 'ellipse' || a.type === 'eclipse') {
           // 官方把椭圆边框画在形状**内沿**（UserInfo 参考图：r=12 的外椭圆里，环占
@@ -3036,6 +3476,81 @@ async function drawElement(
       ) {
         break
       }
+      if (a.type === 'polygon' && a.points) {
+        // Canvas2D 仍走原来的直接 AA 绘制（缩放/DPR 下不失真）；Pixi 只在 1:1 预览时
+        // 复用同一份 1x 光栅画布，避免 GPU 与 Canvas2D 的 AA 差。
+        if (pixiMatrix) {
+          const pts = String(a.points).split(',').map((v) => Number(v) || 0)
+          const pr = polygonRaster(x, y, pts, drawShape)
+          if (pr) {
+            recordPixi({
+              kind: 'image',
+              matrix: pixiMatrix,
+              x: pr.x0,
+              y: pr.y0,
+              w: pr.canvas.width,
+              h: pr.canvas.height,
+              alpha: ctx.globalAlpha,
+              url: '',
+              source: pr.canvas,
+            })
+          } else {
+            recordPixi({
+              kind: 'graph',
+              matrix: pixiMatrix,
+              x,
+              y,
+              w,
+              h,
+              alpha: ctx.globalAlpha,
+              shape: 'polygon',
+              points: pts,
+              fill: a.fillColor ?? null,
+              stroke: a.lineColor ?? null,
+              lineSize: a.lineSize === undefined ? (a.lineColor ? 1 : 0) : num(a.lineSize, 0),
+            })
+          }
+        }
+        drawShape(ctx)
+        break
+      }
+      if (isEllipse) {
+        const hr = hardShapeRaster(x, y, w, h, drawShape, 0.5, HARD_ELLIPSE_S)
+        if (hr) {
+          if (pixiMatrix) {
+            recordPixi({
+              kind: 'image',
+              matrix: pixiMatrix,
+              x: hr.x0,
+              y: hr.y0,
+              w: hr.canvas.width,
+              h: hr.canvas.height,
+              alpha: ctx.globalAlpha,
+              url: '',
+              source: hr.canvas,
+            })
+          }
+          ctx.drawImage(hr.canvas, hr.x0, hr.y0)
+        } else {
+          if (pixiMatrix) {
+            recordPixi({
+              kind: 'graph',
+              matrix: pixiMatrix,
+              x,
+              y,
+              w,
+              h,
+              alpha: ctx.globalAlpha,
+              shape: 'ellipse',
+              fill: fillInvisible ? null : (shapeFill ?? null),
+              stroke: shapeLine ?? null,
+              lineSize: num(a.lineSize, shapeLine ? 1 : 0),
+            })
+          }
+          drawShape(ctx)
+        }
+        break
+      }
       if (
         !hardNeeded ||
         !drawHardShape(
@@ -3134,13 +3649,51 @@ async function drawElement(
           }
         }
       }
-      const items = await prepareChild(child, w, h, overrides, ext)
+      // 过渡 Text/Icon 动作作用在组件实例上时，映射到子对象的 title/icon。
+      let selfExt: Elem | null | undefined = ext
+      if (a.icon) {
+        selfExt = mergeExt(selfExt, {
+          id: '',
+          name: '',
+          kind: 'Loader',
+          depth: 2,
+          attrs: { icon: a.icon, url: a.icon },
+        })
+      }
+      if (a.title !== undefined) {
+        selfExt = mergeExt(selfExt, {
+          id: '',
+          name: '',
+          kind: 'Label',
+          depth: 2,
+          attrs: { title: a.title },
+        })
+      }
+      const items = await prepareChild(child, w, h, overrides, selfExt ?? null)
+      const nOv = nestedOverrideMap.get(path)
+      if (nOv) {
+        for (const item of items) {
+          const k = String(item.el.attrs.id ?? item.el.attrs.name ?? '')
+          const diff = nOv[k]
+          if (diff) item.el = { ...item.el, attrs: { ...item.el.attrs, ...diff } }
+        }
+      }
       // 滚动容器：内容按实例矩形裁剪，画完再补右侧滚动条。
       const scrollRoot = rootBg?.overflow === 'scroll'
       if (scrollRoot) {
         ctx.beginPath()
         ctx.rect(0, 0, w, h)
         ctx.clip()
+        if (pixiMode) {
+          recordPixi({
+            kind: 'clip',
+            matrix: pixiMatrixOf(ctx),
+            x: 0,
+            y: 0,
+            w,
+            h,
+          })
+        }
       }
       let contentH = 0
       for (const item of items) {
@@ -3162,11 +3715,21 @@ async function drawElement(
         // 必须覆盖它，因此对 name=title/icon 的子对象优先传外层扩展。
         const cname = item.el.attrs.name
         let childExt: Elem | null = item.ext
-        if (ext && (cname === 'title' || cname === 'icon')) childExt = ext
-        else if (ext && titleItem && item.el === titleItem.el) childExt = ext
-        await drawElement(ctx, item.el, seq, childPkg, [...stack, key], childExt)
+        if (selfExt && (cname === 'title' || cname === 'icon')) childExt = selfExt
+        else if (selfExt && titleItem && item.el === titleItem.el) childExt = selfExt
+        const childId = String(item.el.attrs.id ?? item.el.attrs.name ?? '')
+        const childPath = childId ? (path ? `${path}/${childId}` : childId) : path
+        await drawElement(ctx, item.el, seq, childPkg, [...stack, key], childExt, childPath)
       }
       if (scrollRoot) {
+        recordScrollPaneChrome(
+          ctx,
+          w,
+          h,
+          contentH,
+          String(rootBg?.scroll ?? ''),
+          effectiveScrollBar(rootBg),
+        )
         drawScrollPaneChrome(
           ctx,
           w,
@@ -3176,7 +3739,102 @@ async function drawElement(
           effectiveScrollBar(rootBg),
         )
       }
+      if (scrollRoot && pixiMode) recordPixi({ kind: 'unclip' })
       ctx.restore()
+      break
+    }
+    case 'movieclip': {
+      const raw = a.src ?? a.url ?? ''
+      if (!raw) break
+      const ui = raw.startsWith('ui://') ? parseUiUrl(raw) : null
+      const mcPkg = ui ? ui.pkg : a.pkg ? await resolvePkg(a.pkg) : pkg
+      const mcId = ui ? ui.id : raw
+      const frames = await loadMovieclipFrames(mcPkg, mcId)
+      if (seq !== renderSeq) {
+        ctx.restore()
+        return
+      }
+      if (!frames.length) break
+      const key = String(a.id ?? a.name ?? '')
+      // 过渡 Animation 动作会写 frame/playing；显式 mc= / mcTime= 之外也认这个。
+      const attrFrameRaw = String(a.frame ?? '')
+      const attrFrame =
+        attrFrameRaw !== '' && Number.isFinite(Number(attrFrameRaw))
+          ? Math.max(0, Math.floor(Number(attrFrameRaw)))
+          : undefined
+      const explicit =
+        mcFrameMap.get(key) ??
+        mcFrameMap.get(String(a.name ?? '')) ??
+        mcFrameMap.get(String(a.id ?? '')) ??
+        attrFrame
+      const idx =
+        explicit !== undefined
+          ? Math.max(0, Math.min(frames.length - 1, explicit))
+          : runtimeMode
+            ? movieclipFrameAt(frames, mcTimeMs ?? performance.now() - mcStart)
+            : 0
+      if (canvas.value) canvas.value.dataset.mcFrame = `${key}:${idx}`
+      const img = await loadImage(frames[idx].png)
+      if (seq !== renderSeq) {
+        ctx.restore()
+        return
+      }
+      if (!img) break
+      // 元素没写 size 时用帧的自然尺寸（loading.jta 是 21x19）。
+      const dw = w > 0 ? w : img.naturalWidth
+      const dh = h > 0 ? h : img.naturalHeight
+      ctx.drawImage(img, x, y, dw, dh)
+      if (pixiMatrix) {
+        recordPixi({
+          kind: 'image',
+          matrix: pixiMatrix,
+          x,
+          y,
+          w: dw,
+          h: dh,
+          alpha: ctx.globalAlpha,
+          url: img.currentSrc || img.src,
+        })
+      }
+      break
+    }
+    case 'loader3D': {
+      const raw = a.url ?? a.icon ?? ''
+      if (!raw.startsWith('ui://')) break
+      await ensurePkgMap()
+      const ui = parseUiUrl(raw)
+      if (!ui) break
+      const spPkg = await resolvePkg(ui.pkg)
+      const all = await packageResources(spPkg)
+      const res = all.find((r) => r.id === ui.id)
+      if (!res) break
+      if (res.kind === 'spine') {
+        const data = await loadSpineData(spPkg, res.id, res.require ?? [])
+        if (seq !== renderSeq) {
+          ctx.restore()
+          return
+        }
+        if (!data) break
+        const dw = w > 0 ? w : res.width || data.width || 16
+        const dh = h > 0 ? h : res.height || data.height || 16
+        drawSpine(ctx, data, x, y, dw, dh, a, res.anchor)
+        if (pixiMatrix) unsupportedPixi('loader3D/spine')
+        break
+      }
+      if (res.kind === 'dragonbones') {
+        const data = await loadDragonData(spPkg, res.id, res.require ?? [])
+        if (seq !== renderSeq) {
+          ctx.restore()
+          return
+        }
+        if (!data) break
+        drawDragonBones(ctx, data.ske, data.tex, data.image, x, y, String(a.animation ?? ''), Number(a.frame ?? 0))
+        if (pixiMatrix) unsupportedPixi('loader3D/dragonbones')
+        break
+      }
+      // DragonBones 4.0 还未接：预览模式画占位框，flat 抓图计入 unsupported。
+      if (flatMode) unsupportedCount++
+      else drawPlaceholder(ctx, x, y, w || res.width || 16, h || res.height || 16, a.name ?? res.name)
       break
     }
     case 'loader': {
@@ -3233,19 +3891,86 @@ async function drawElement(
       const dy = Math.trunc(
         a.vAlign === 'middle' ? y + (h - dh) / 2 : a.vAlign === 'bottom' ? y + h - dh : y,
       )
-      if (a.fileName?.toLowerCase().endsWith('.svg') || resSvg.has(`${imgPkg}|${imgId}`)) {
+      const loaderSvg =
+        !!a.fileName?.toLowerCase().endsWith('.svg') || resSvg.has(`${imgPkg}|${imgId}`)
+      if (loaderSvg) {
         await ensureSvgHi(img, img.currentSrc || img.src, dw, dh)
         if (seq !== renderSeq) return
+        if (pixiMatrix) {
+          const src = img.currentSrc || img.src
+          const hi = svgHiCache.get(`${src}|${Math.round(dw)}x${Math.round(dh)}`)
+          const raster = rasterSvg(hi ?? img, `${src}|${hi ? 'hi' : 'lo'}`, dw, dh, svgSs(dw, dh))
+          const tintRaw = String(a.color ?? '').trim()
+          const tintedSvg =
+            /^#[0-9a-fA-F]{6}$/.test(tintRaw) && tintRaw.toLowerCase() !== '#ffffff'
+              ? tintedRaster(img, src, dw, dh, tintRaw)
+              : null
+          const source = tintedSvg ?? raster
+          recordPixi(
+            source
+              ? {
+                  kind: 'image',
+                  matrix: pixiMatrix,
+                  x: dx,
+                  y: dy,
+                  w: dw,
+                  h: dh,
+                  alpha: ctx.globalAlpha,
+                  url: '',
+                  source,
+                  smooth: true,
+                }
+              : {
+                  kind: 'image',
+                  matrix: pixiMatrix,
+                  x: dx,
+                  y: dy,
+                  w: dw,
+                  h: dh,
+                  alpha: ctx.globalAlpha,
+                  url: src,
+                  tint: /^#[0-9a-fA-F]{6}$/.test(tintRaw) ? tintRaw : null,
+                },
+          )
+        }
         drawImageMaybeSvg(ctx, img, dx, dy, dw, dh, true)
         break
       }
       const tint = String(a.color ?? '').trim()
-      if (/^#[0-9a-fA-F]{6}$/.test(tint) && tint.toLowerCase() !== '#ffffff') {
+      const tintOk = /^#[0-9a-fA-F]{6}$/.test(tint) && tint.toLowerCase() !== '#ffffff'
+      if (tintOk) {
         const tinted = tintedRaster(img, img.currentSrc || img.src, dw, dh, tint)
         if (tinted) {
+          if (pixiMatrix) {
+            recordPixi({
+              kind: 'image',
+              matrix: pixiMatrix,
+              x: dx,
+              y: dy,
+              w: dw,
+              h: dh,
+              alpha: ctx.globalAlpha,
+              url: '',
+              source: tinted,
+              smooth: true,
+            })
+          }
           ctx.drawImage(tinted, dx, dy, dw, dh)
           break
         }
+      }
+      if (pixiMatrix) {
+        recordPixi({
+          kind: 'image',
+          matrix: pixiMatrix,
+          x: dx,
+          y: dy,
+          w: dw,
+          h: dh,
+          alpha: ctx.globalAlpha,
+          url: img.currentSrc || img.src,
+          tint: null,
+        })
       }
       ctx.drawImage(img, dx, dy, dw, dh)
       break
@@ -3253,7 +3978,26 @@ async function drawElement(
     case 'list': {
       // 列表项来自 XML 的 <item> 子节点 + defaultItem 组件。设计态/抓图按 XML
       // 里的 item 顺序实例化（运行时是代码 AddItem，静态抓图看不到那些项）。
-      const items = ((e as any).__items ?? []) as Elem[]
+      const listName = String(a.name ?? '')
+      const listId = String(a.id ?? '')
+      const itemKey = (n: string) => `${props.pkg}/${props.comp?.file ?? ''}:${n}`
+      const override = runtimeMode
+        ? listRuntimeItems.get(itemKey(listName)) ?? listRuntimeItems.get(itemKey(listId))
+        : undefined
+      const previewCount = runtimeMode
+        ? (listRuntimeCounts.get(listName) ?? listRuntimeCounts.get(listId))
+        : undefined
+      const items = override
+        ? (override.map((attrs) => ({ id: '', name: '', kind: 'item', depth: 2, attrs: { ...attrs } })) as Elem[])
+        : previewCount !== undefined
+          ? (Array.from({ length: previewCount }, () => ({
+              id: '',
+              name: '',
+              kind: 'item',
+              depth: 2,
+              attrs: {},
+            })) as Elem[])
+          : (((e as any).__items ?? []) as Elem[])
       const def = (a.defaultItem ?? '').trim()
       // FGUI 的 Margin.parse 顺序是 **上,下,左,右**（不是 CSS 的左/上/右/下）：
       // TimelineView 的 list margin="0,3,0,0" 官方顶边从 y=23 起（上=0），若按
@@ -3263,9 +4007,20 @@ async function drawElement(
       const mt = mTop
       const mr = mRight
       const mb = mBottom
-      if (!items.length || !def.startsWith('ui://')) {
-        if (items.length) unsupportedCount++
-        // 空列表（PublishPackageSettings 的 excludedList）官方仍画占位字与轨道。
+      if (!items.length) {
+        // 空列表（PublishPackageSettings 的 excludedList）只有 chrome（设计态占位字、
+        // 可见滚动条轨道），不需要 defaultItem；Pixi 后端同样按 op 重画。
+        ctx.save()
+        ctx.translate(x, y)
+        recordListChrome(ctx, a, w, h, mt, mb, 0, 0, 0)
+        drawListChrome(ctx, a, w, h, mt, mb, 0, 0, 0)
+        ctx.restore()
+        break
+      }
+      if (!def.startsWith('ui://')) {
+        unsupportedPixi('List 缺少 defaultItem')
+        unsupportedCount++
+        // 无法实例化 item 时官方仍画占位字与轨道（与旧行为一致，Canvas2D 像素不变）。
         ctx.save()
         ctx.translate(x, y)
         drawListChrome(ctx, a, w, h, mt, mb, 0, 0, 0)
@@ -3275,6 +4030,7 @@ async function drawElement(
       await ensurePkgMap()
       const ui = parseUiUrl(def)
       if (!ui) {
+        unsupportedPixi('List defaultItem 无法解析')
         if (flatMode) unsupportedCount++
         break
       }
@@ -3282,6 +4038,7 @@ async function drawElement(
       const resMap = await ensureResMap(lpkg)
       const resName = resMap.get(ui.id)
       if (!resName) {
+        unsupportedPixi('List defaultItem 资源缺失')
         if (flatMode) unsupportedCount++
         break
       }
@@ -3293,6 +4050,7 @@ async function drawElement(
         return
       }
       if (!child) {
+        unsupportedPixi('List defaultItem 组件缺失')
         if (flatMode) unsupportedCount++
         break
       }
@@ -3501,6 +4259,16 @@ async function drawElement(
       const rowItemH = stretchH ? Math.max(0, h - mt0 - mb - barH) : 0
       ctx.rect(ml0, mt0, Math.max(0, w - ml0 - mr - barW), Math.max(0, h - mt0 - mb - barH))
       ctx.clip()
+      if (pixiMode) {
+        recordPixi({
+          kind: 'clip',
+          matrix: pixiMatrixOf(ctx),
+          x: ml0,
+          y: mt0,
+          w: Math.max(0, w - ml0 - mr - barW),
+          h: Math.max(0, h - mt0 - mb - barH),
+        })
+      }
       let oy = mt0
       let ox = ml0
       let itemIndex = 0
@@ -3562,10 +4330,12 @@ async function drawElement(
       }
       // 内容裁剪到此为止：占位字与滚动条属于列表自身，画在 margin 框外。
       ctx.restore()
+      if (pixiMode) recordPixi({ kind: 'unclip' })
       ctx.save()
       ctx.translate(x, y)
       // 编辑器设计态会在 List 顶部居中画占位文字「List」（官方抓图里存在，
       // 运行时没有），它压在 item 之上，因此放在 item 循环之后、滚动条之前。
+      recordListChrome(ctx, a, w, h, mt, mb, items.length, ih, gap, horizontal ? iw : 0)
       drawListChrome(ctx, a, w, h, mt, mb, items.length, ih, gap, horizontal ? iw : 0)
       // 横向滚动条（scroll="both" 的列表，TimelineView 的帧轨道）：设计视图画一条
       // 12px 轨道，位置/宽度由 scrollBarMargin 的内边距决定（margin 顺序是
@@ -3578,12 +4348,45 @@ async function drawElement(
         const bx1 = w - mr - sRight - 12
         const by = h - barHpx - (Number.isFinite(sBottom) ? sBottom : 0)
         if (bx1 > bx0 && by > mt0) {
-          ctx.fillStyle = '#3f3f3f'
-          ctx.fillRect(bx0, by, bx1 - bx0, barHpx)
           const contentW = horizontal ? Math.max(hContentW, hContentTotal) : itemW
           const trackW = bx1 - bx0
-          if (horizontal && contentW > trackW) {
-            const gw = Math.max(20, Math.round((trackW * trackW) / contentW))
+          const gw =
+            horizontal && contentW > trackW
+              ? Math.max(20, Math.round((trackW * trackW) / contentW))
+              : 0
+          ctx.fillStyle = '#3f3f3f'
+          ctx.fillRect(bx0, by, bx1 - bx0, barHpx)
+          if (pixiMode) {
+            const matrix = pixiMatrixOf(ctx)
+            const alpha = ctx.globalAlpha
+            recordPixi({
+              kind: 'solid',
+              matrix,
+              x: bx0,
+              y: by,
+              w: bx1 - bx0,
+              h: barHpx,
+              alpha,
+              color: '#3f3f3f',
+            })
+            if (gw > 0) {
+              recordPixi({
+                kind: 'graph',
+                matrix,
+                x: bx0 + 1,
+                y: by + 1,
+                w: Math.max(2, gw - 2),
+                h: barHpx - 2,
+                alpha,
+                shape: 'rect',
+                radius: 5,
+                fill: '#505050',
+                stroke: null,
+                lineSize: 0,
+              })
+            }
+          }
+          if (gw > 0) {
             ctx.fillStyle = '#505050'
             ctx.beginPath()
             ;(ctx as any).roundRect(bx0 + 1, by + 1, Math.max(2, gw - 2), barHpx - 2, 5)
@@ -3622,26 +4425,586 @@ async function render() {
   } finally {
     rendering = false
   }
+  // autoPlay 只在交互界面触发（?flat=1 抓图不播），且每个组件只自动播一次。
+  const key = `${props.project}|${props.pkg}|${props.comp?.file ?? ''}`
+  const q = new URLSearchParams(location.search)
+  const freezeName = q.get('trans')
+  const freezeAt = q.get('at')
+  const preName = q.get('pre')
+  const preAtRaw = q.get('preT')
+  const preAt =
+    preAtRaw !== null && Number.isFinite(Number(preAtRaw)) ? Number(preAtRaw) : undefined
+  const pre = preName && preAt !== undefined ? { name: preName, at: preAt } : undefined
+  // 过渡定格（官方运行时 oracle 用）：?runtime=1&trans=<name>&at=<秒>[&pre=<name>&preT=<秒>]
+  // 只算目标时刻的 attrs、渲染一次，不启动 RAF；设计视图/291 抓图不带这些参数。
+  const frozen =
+    runtimeMode && !!freezeName && freezeAt !== null && Number.isFinite(Number(freezeAt))
+  if (frozen) {
+    const freezeKey = `${key}|${freezeName}|${freezeAt}|${pre?.name ?? ''}|${pre?.at ?? ''}`
+    if (freezeKey !== transitionFreezeKey) {
+      transitionFreezeKey = freezeKey
+      stopTransition(false)
+      const t = props.comp?.transitions?.find((x) => x.name === freezeName)
+      if (t) void freezeTransition(t, Number(freezeAt), pre)
+    }
+    return
+  }
+  transitionFreezeKey = ''
+  if (key !== transitionAutoKey) {
+    stopTransition(false)
+    transitionAutoKey = key
+    const auto = props.comp?.transitions?.find((t) => t.autoPlay)
+    if (auto && !flatMode) playTransition(auto, autoRepeatCount(auto))
+  }
+  startMovieclipPlayback()
 }
+
+// 过渡预览：只改目标元素的临时 attrs，停止/切换时恢复原值。
+// 设计视图默认不播放，抓图不会触发；这是预览，不是官方运行时动画的逐帧复刻。
+let transitionRaf = 0
+let transitionGen = 0
+let transitionOriginal: [Elem, Record<string, string>][] = []
+let transitionAutoKey = ''
+let transitionFreezeKey = ''
+let transitionAudios: HTMLAudioElement[] = []
+// 嵌套过渡：外层 Transition 动作触发子组件自己的 transition 时，把子元素属性覆盖
+// 暂存在这里（按宿主实例 id 索引），渲染子组件时合并，不改共享的子组件定义。
+const nestedOverrideMap = new Map<string, Record<string, Record<string, string>>>()
+
+function stopTransition(redraw = true) {
+  transitionGen++
+  if (transitionRaf) cancelAnimationFrame(transitionRaf)
+  transitionRaf = 0
+  for (const audio of transitionAudios) {
+    try {
+      audio.pause()
+    } catch {}
+  }
+  transitionAudios = []
+  nestedOverrideMap.clear()
+  if (canvas.value) {
+    delete canvas.value.dataset.transition
+    delete canvas.value.dataset.transitionNested
+    delete canvas.value.dataset.transitionActions
+  }
+  if (!transitionOriginal.length) return
+  for (const [el, attrs] of transitionOriginal) el.attrs = { ...attrs }
+  transitionOriginal = []
+  if (redraw) void renderOnce()
+}
+
+function pairAt(value: string | undefined, old: string | undefined): [number, number] {
+  const parts = (value ?? '').split(',')
+  const cur = (old ?? '0,0').split(',')
+  const pick = (i: number): number => {
+    const p = (parts[i] ?? '').trim()
+    if (p && p !== '-' && Number.isFinite(Number(p))) return Number(p)
+    const c = Number((cur[i] ?? '0').trim())
+    return Number.isFinite(c) ? c : 0
+  }
+  return [pick(0), pick(1)]
+}
+
+function scalarAt(value: string | undefined, old: string | undefined, fallback: number): number {
+  const v = (value ?? '').trim()
+  if (v && v !== '-' && Number.isFinite(Number(v))) return Number(v)
+  const o = Number((old ?? '').trim())
+  return Number.isFinite(o) ? o : fallback
+}
+
+async function childCompFor(el: Elem): Promise<Comp | null> {
+  const a = el.attrs
+  let pkgName = a.pkg ? await resolvePkg(a.pkg) : (props.pkg ?? '')
+  let fileName = String(a.fileName ?? '')
+  if (!fileName && a.src) {
+    await ensurePkgMap()
+    const ui = parseUiUrl(a.src)
+    if (ui) {
+      const p2 = await resolvePkg(ui.pkg)
+      const map = await ensureResMap(p2)
+      fileName = map.get(ui.id) ?? ''
+      if (fileName) pkgName = p2
+    }
+  }
+  if (!fileName) return null
+  return await loadComponent(pkgName, fileName.split('/').pop() ?? fileName)
+}
+
+function applyTransitionItem(
+  el: Elem,
+  a: Record<string, string>,
+  original: Record<string, string> | undefined,
+  p: number,
+  local = 0,
+  fps = 24,
+) {
+  const type = (a.type ?? '').toLowerCase()
+  if (type === 'xy') {
+    const [x0, y0] = pairAt(a.startValue, original?.xy)
+    const [x1, y1] = pairAt(a.endValue, original?.xy)
+    el.attrs.xy = `${Math.round(x0 + (x1 - x0) * p)},${Math.round(y0 + (y1 - y0) * p)}`
+  } else if (type === 'rotation') {
+    const start = scalarAt(a.startValue, original?.rotation, 0)
+    const finish = scalarAt(a.endValue, original?.rotation, start)
+    el.attrs.rotation = String(start + (finish - start) * p)
+  } else if (type === 'alpha') {
+    const start = scalarAt(a.startValue, original?.alpha, 1)
+    const finish = scalarAt(a.endValue, original?.alpha, start)
+    el.attrs.alpha = String(start + (finish - start) * p)
+  } else if (type === 'scale') {
+    const [x0, y0] = pairAt(a.startValue, original?.scale ?? '1,1')
+    const [x1, y1] = pairAt(a.endValue, original?.scale ?? '1,1')
+    el.attrs.scale = `${x0 + (x1 - x0) * p},${y0 + (y1 - y0) * p}`
+  } else if (type === 'size') {
+    const [w0, h0] = pairAt(a.startValue, original?.size)
+    const [w1, h1] = pairAt(a.endValue, original?.size)
+    el.attrs.size = `${Math.round(w0 + (w1 - w0) * p)},${Math.round(h0 + (h1 - h0) * p)}`
+  } else if (type === 'visible') {
+    el.attrs.visible = a.value === 'true' ? 'true' : 'false'
+  } else if (type === 'color' && a.endValue) {
+    el.attrs.color = mixColor(a.startValue ?? original?.color, a.endValue, p) ?? a.endValue
+  } else if (type === 'pivot') {
+    const start = a.startValue ?? a.value
+    const [x0, y0] = pairAt(start, original?.pivot ?? '0.5,0.5')
+    const [x1, y1] = pairAt(a.endValue ?? start, original?.pivot ?? '0.5,0.5')
+    el.attrs.pivot = `${x0 + (x1 - x0) * p},${y0 + (y1 - y0) * p}`
+  } else if (type === 'skew') {
+    const start = a.startValue ?? a.value
+    const [x0, y0] = pairAt(start, original?.skew ?? '0,0')
+    const [x1, y1] = pairAt(a.endValue ?? start, original?.skew ?? '0,0')
+    el.attrs.skew = `${x0 + (x1 - x0) * p},${y0 + (y1 - y0) * p}`
+  } else if (type === 'animation') {
+    const parts = String(a.value ?? a.startValue ?? '').split(',')
+    const frame = Number(parts[0])
+    if (Number.isFinite(frame) && frame >= 0) el.attrs.frame = String(frame)
+    if (parts.length > 1) {
+      el.attrs.playing = parts[1] === 'p' || parts[1] === 'true' ? 'true' : 'false'
+    }
+  } else if (type === 'shake') {
+    const [ampRaw, durRaw] = String(a.value ?? a.startValue ?? '').split(',')
+    const amp = Number(ampRaw) || 0
+    // Shake 的 value 是「幅度,秒」，官方 GTween 的 duration 也用秒；换成本过渡的帧。
+    const durFrames = Math.max(1, (Number(durRaw) || 0.3) * fps)
+    const base = pairAt(original?.xy, '0,0')
+    if (local < durFrames) {
+      const r = amp * (1 - local / durFrames)
+      const ox = r * (Math.random() > 0.5 ? 1 : -1)
+      const oy = r * (Math.random() > 0.5 ? 1 : -1)
+      el.attrs.xy = `${Math.round(base[0] + ox)},${Math.round(base[1] + oy)}`
+    } else {
+      el.attrs.xy = `${Math.round(base[0])},${Math.round(base[1])}`
+    }
+  } else if (type === 'colorfilter') {
+    el.attrs.colorFilter = String(a.value ?? a.startValue ?? '')
+  } else if (type === 'text') {
+    const v = String(a.value ?? a.startValue ?? '')
+    el.attrs.text = v
+    el.attrs.title = v
+  } else if (type === 'icon') {
+    const v = String(a.value ?? a.startValue ?? '')
+    el.attrs.icon = v
+    el.attrs.url = v
+  }
+}
+
+type TimedTransitionItem = TimedItem & { attrs: Record<string, string> }
+
+type NestedTimeline = {
+  /** 该过渡所属组件实例的路径（顶层实例 id，逐层用 / 拼接）。 */
+  path: string
+  start: number
+  items: TimedTransitionItem[]
+  targets: Map<string, Elem>
+  originals: Map<Elem, Record<string, string>>
+  playedSounds: Set<number>
+}
+
+function timedTransitionItems(raw: Record<string, string>[]): TimedTransitionItem[] {
+  return raw.map((it) => ({
+    attrs: it,
+    time: num(it.time, 0),
+    duration: num(it.duration, 0),
+    repeat: num(it.repeat, 0),
+    yoyo: it.yoyo === 'true',
+    ease: easeFn(it.ease),
+  }))
+}
+
+function transitionTargets(comp: Comp, items: TimedTransitionItem[]): Map<string, Elem> {
+  const out = new Map<string, Elem>()
+  for (const it of items) {
+    const key = it.attrs.target
+    if (!key) continue
+    const el =
+      comp.elements.find((e) => e.depth === 1 && (e.id === key || e.name === key)) ??
+      comp.elements.find((e) => e.id === key || e.name === key)
+    if (el) out.set(key, el)
+  }
+  return out
+}
+
+/** 递归展开 Transition 动作：返回这条过渡（含所有后代）的最晚结束帧。 */
+async function buildNestedTimelines(
+  comp: Comp,
+  transition: TransitionInfo,
+  path: string,
+  start: number,
+  depth: number,
+  out: NestedTimeline[],
+): Promise<number> {
+  if (depth > 8) return start
+  const items = timedTransitionItems(transition.items ?? [])
+  if (!items.length) return start
+  const targets = transitionTargets(comp, items)
+  const hasSound = items.some((it) => (it.attrs.type ?? '').toLowerCase() === 'sound')
+  let end = start + Math.max(...items.map((it) => it.time + itemSpan(it)), 1)
+  if (targets.size || hasSound) {
+    out.push({
+      path,
+      start,
+      items,
+      targets,
+      originals: new Map([...targets.values()].map((e) => [e, { ...e.attrs }])),
+      playedSounds: new Set(),
+    })
+  }
+  for (const it of items) {
+    if ((it.attrs.type ?? '').toLowerCase() !== 'transition') continue
+    const key = it.attrs.target
+    if (!key) continue
+    const el = targets.get(key) ?? comp.elements.find((e) => e.id === key || e.name === key)
+    if (!el || el.kind !== 'component') continue
+    const tname = String(it.attrs.value ?? it.attrs.transition ?? it.attrs.transitionName ?? '').trim()
+    if (!tname) continue
+    const child = await childCompFor(el)
+    const ct = child?.transitions?.find((x) => x.name === tname)
+    if (!child || !ct?.items?.length) continue
+    const childId = String(el.attrs.id ?? el.attrs.name ?? '')
+    if (!childId) continue
+    const childPath = path ? `${path}/${childId}` : childId
+    const childEnd = await buildNestedTimelines(
+      child,
+      ct,
+      childPath,
+      start + it.time,
+      depth + 1,
+      out,
+    )
+    end = Math.max(end, childEnd)
+  }
+  return end
+}
+
+/** 官方 autoPlay 的 times 语义（1 = 一次，-1 = 无限）→ 预览的 repeat 语义（0 = 一次）。 */
+function autoRepeatCount(t: TransitionInfo): number {
+  const n = t.autoPlayTimes ?? t.autoPlayRepeat ?? 1
+  if (n < 0) return -1
+  return Math.max(0, n - 1)
+}
+
+async function playTransition(t: TransitionInfo, repeat = 0) {
+  stopTransition(false)
+  const gen = ++transitionGen
+  const comp = props.comp
+  if (!comp || !t.items?.length) return
+  const fps = transitionFps(t.fps)
+  if (t.items.some((i) => (i.type ?? '').toLowerCase() === 'sound')) await ensurePkgMap()
+
+  const hasSound = t.items.some((i) => (i.type ?? '').toLowerCase() === 'sound')
+  const targets = new Map<string, Elem>()
+  for (const item of t.items) {
+    const key = item.target
+    if (!key) continue
+    const el =
+      comp.elements.find((e) => e.depth === 1 && (e.id === key || e.name === key)) ??
+      comp.elements.find((e) => e.id === key || e.name === key)
+    if (el) targets.set(key, el)
+  }
+  if (!targets.size && !hasSound) return
+  if (canvas.value) canvas.value.dataset.transition = `${t.name}:${targets.size}`
+
+  transitionOriginal = [...targets.values()].map((el) => [el, { ...el.attrs }])
+  const items: (TimedItem & { attrs: Record<string, string> })[] = t.items.map((item) => ({
+    attrs: item,
+    time: num(item.time, 0),
+    duration: num(item.duration, 0),
+    repeat: num(item.repeat, 0),
+    yoyo: item.yoyo === 'true',
+    ease: easeFn(item.ease),
+  }))
+  if (canvas.value) {
+    const acts = [...new Set(items.map((it) => (it.attrs.type ?? '').toLowerCase()).filter(Boolean))]
+    canvas.value.dataset.transitionActions = acts.sort().join(',')
+  }
+  let end = Math.max(...items.map((item) => item.time + itemSpan(item)), 1)
+  // 过渡级重复：0 = 一次，n = 再播 n 次，-1 = 一直播（autoPlayRepeat 同义）。
+  let total = repeat < 0 ? Infinity : end * (repeat + 1)
+  const nestedTimelines: NestedTimeline[] = []
+  let nestedPending = 0
+  // 子组件定义异步取；外层先按已知时长跑，子过渡加载完再并入同一时钟。
+  // 加载期间用 nestedPending 保持 RAF 存活，避免 0 时长的 Transition 动作提前收尾。
+  for (const item of items) {
+    if ((item.attrs.type ?? '').toLowerCase() !== 'transition') continue
+    const key = item.attrs.target
+    if (!key) continue
+    const root = targets.get(key)
+    if (!root) continue
+    const tname = String(item.attrs.value ?? item.attrs.transition ?? item.attrs.transitionName ?? '').trim()
+    if (!tname) continue
+    nestedPending++
+    void (async () => {
+      try {
+        const child = await childCompFor(root)
+        if (gen !== transitionGen) return
+        const ct = child?.transitions?.find((x) => x.name === tname)
+        if (!child || !ct?.items?.length) return
+        const rootId = String(root.attrs.id ?? root.attrs.name ?? '')
+        if (!rootId) return
+        const nestedEnd = await buildNestedTimelines(
+          child,
+          ct,
+          rootId,
+          item.time,
+          1,
+          nestedTimelines,
+        )
+        if (gen !== transitionGen) return
+        if (nestedEnd > end) {
+          end = nestedEnd
+          total = repeat < 0 ? Infinity : end * (repeat + 1)
+        }
+        if (canvas.value) {
+          canvas.value.dataset.transitionNested = String(nestedTimelines.length)
+        }
+      } finally {
+        nestedPending--
+      }
+    })()
+  }
+  const started = performance.now()
+  let playedCycle = -1
+  const playedSounds = new Set<number>()
+
+  const playSound = (raw: string, volume: number) => {
+    const ui = raw.startsWith('ui://') ? parseUiUrl(raw) : null
+    const url = ui ? assetUrl(ui.pkg, ui.id) : raw ? assetUrl(props.pkg, raw) : null
+    if (!url) return
+    const audio = new Audio(url)
+    audio.volume = Math.max(0, Math.min(1, volume))
+    transitionAudios.push(audio)
+    void audio.play().catch(() => {})
+    if (canvas.value) {
+      const n = Number(canvas.value.dataset.transitionSound ?? '0') + 1
+      canvas.value.dataset.transitionSound = String(n)
+    }
+  }
+
+  const tick = () => {
+    // XML 的帧按过渡自己的 fps 折算，不再假定 60fps（否则 24fps 的过渡会快 2.5 倍）。
+    const raw = ((performance.now() - started) / 1000) * fps
+    const frame = transitionFrame(raw, end, total)
+    const cycle = end > 0 && Number.isFinite(end) ? Math.floor(raw / end) : 0
+    // 最后一帧 raw>=total 时不再开启新一轮，否则 0 时长的 Sound 会被重放一次。
+    if (raw < total && cycle !== playedCycle) {
+      playedCycle = cycle
+      playedSounds.clear()
+    }
+    for (const [key, el] of targets) {
+      const original = transitionOriginal.find(([e]) => e === el)?.[1]
+      for (const item of items) {
+        const a = item.attrs
+        if (!a.target || a.target !== key) continue
+        const p = itemProgress(item, frame)
+        if (p === null) continue
+        applyTransitionItem(el, a, original, p, frame - item.time, fps)
+      }
+    }
+    for (const n of nestedTimelines) nestedOverrideMap.delete(n.path)
+    for (const n of nestedTimelines) {
+      const local = frame - n.start
+      if (local < 0) continue
+      const overrides: Record<string, Record<string, string>> = {}
+      for (const [key, cel] of n.targets) {
+        const orig = n.originals.get(cel)
+        if (!orig) continue
+        const copy: Elem = { ...cel, attrs: { ...cel.attrs } }
+        for (const it of n.items) {
+          if (it.attrs.target !== key) continue
+          const p = itemProgress(it, local)
+          if (p === null) continue
+          applyTransitionItem(copy, it.attrs, orig, p, local - it.time, fps)
+        }
+        const diff: Record<string, string> = {}
+        for (const k of Object.keys(copy.attrs)) {
+          if (copy.attrs[k] !== orig[k]) diff[k] = copy.attrs[k]
+        }
+        if (Object.keys(diff).length) overrides[key] = diff
+      }
+      nestedOverrideMap.set(n.path, overrides)
+    }
+    for (const n of nestedTimelines) {
+      const local = frame - n.start
+      if (local < 0) continue
+      for (let i = 0; i < n.items.length; i++) {
+        const a = n.items[i].attrs
+        if ((a.type ?? '').toLowerCase() !== 'sound' || n.playedSounds.has(i)) continue
+        if (local < n.items[i].time) continue
+        n.playedSounds.add(i)
+        playSound(String(a.sound ?? a.value ?? a.url ?? ''), num(a.volume, 1))
+      }
+    }
+    for (let i = 0; i < items.length; i++) {
+      const a = items[i].attrs
+      if ((a.type ?? '').toLowerCase() !== 'sound' || frame < items[i].time) continue
+      if (playedSounds.has(i)) continue
+      playedSounds.add(i)
+      playSound(String(a.sound ?? a.value ?? a.url ?? ''), num(a.volume, 1))
+    }
+    void renderOnce()
+    if (raw < total || nestedPending > 0) transitionRaf = requestAnimationFrame(tick)
+    else transitionRaf = 0
+  }
+  transitionRaf = requestAnimationFrame(tick)
+}
+
+type FreezePre = { name: string; at: number }
+
+/** 过渡的目标元素：先按根级 id/name，再退回任意深度。 */
+function transitionTargetsOf(comp: Comp, tr: TransitionInfo): Map<string, Elem> {
+  const out = new Map<string, Elem>()
+  for (const item of tr.items ?? []) {
+    const key = item.target
+    if (!key) continue
+    const el =
+      comp.elements.find((e) => e.depth === 1 && (e.id === key || e.name === key)) ??
+      comp.elements.find((e) => e.id === key || e.name === key)
+    if (el) out.set(key, el)
+  }
+  return out
+}
+
+/**
+ * 把一条过渡在 `atSeconds` 的属性套到元素上（不渲染）。
+ * `base` 取套用前的 attrs：`-` 占位和缺省值都从它来；originals 只在第一次见该元素时记录，
+ * 供 stopTransition 恢复（pre + 主过渡叠在一起也只回到最初状态）。
+ */
+function applyTransitionAt(comp: Comp, tr: TransitionInfo, atSeconds: number): number {
+  const targets = transitionTargetsOf(comp, tr)
+  if (!targets.size) return 0
+  const base = new Map([...targets.values()].map((el) => [el, { ...el.attrs }]))
+  for (const el of targets.values()) {
+    if (!transitionOriginal.some(([e]) => e === el)) {
+      transitionOriginal.push([el, { ...el.attrs }])
+    }
+  }
+  const fps = transitionFps(tr.fps)
+  const items = timedTransitionItems(tr.items ?? [])
+  const end = Math.max(...items.map((it) => it.time + itemSpan(it)), 1)
+  // 官方 PlayTransition 一次只播一轮：t ≥ 总时长应停在末帧，不能按循环回绕到 0。
+  // （item 自己 repeat=-1 时 end=Infinity，transitionFrame 会原样返回 raw。）
+  const frame = transitionFrame(secondsToFrames(atSeconds, tr.fps), end, end)
+  for (const [key, el] of targets) {
+    for (const item of items) {
+      const a = item.attrs
+      if (!a.target || a.target !== key) continue
+      const p = itemProgress(item, frame)
+      if (p === null) continue
+      applyTransitionItem(el, a, base.get(el), p, frame - item.time, fps)
+    }
+  }
+  return targets.size
+}
+
+/**
+ * 把一条过渡定格在 `atSeconds`：只算目标元素的临时 attrs、单次渲染，不启动 RAF。
+ * 官方运行时 oracle 用 `?runtime=1&trans=<name>&at=<秒>` 对照同一时刻的 TestView 画面。
+ * `pre` 先按它的结束态铺一遍（hide 前先 show）：官方 TestView 一次只能播一条过渡，
+ * 插件先播 pre、再播主过渡；查看器按同样顺序叠两条的 attrs。
+ */
+async function freezeTransition(t: TransitionInfo, atSeconds: number, pre?: FreezePre) {
+  stopTransition(false)
+  const comp = props.comp
+  if (!comp || !t.items?.length) return
+  if (pre) {
+    const pt = comp.transitions?.find((x) => x.name === pre.name)
+    if (pt?.items?.length) applyTransitionAt(comp, pt, pre.at)
+  }
+  const n = applyTransitionAt(comp, t, atSeconds)
+  if (!n) return
+  if (canvas.value) {
+    canvas.value.dataset.transition = `${t.name}:${n}`
+    canvas.value.dataset.transitionAt = String(atSeconds)
+    if (pre) canvas.value.dataset.transitionPre = `${pre.name}:${pre.at}`
+  }
+  try {
+    await renderOnce()
+  } catch (err) {
+    // 首次显示嵌套组件要加载资源；失败时留个痕，别让 capture 静默拿旧帧。
+    if (canvas.value) canvas.value.dataset.freezeErr = String(err)
+  }
+}
+
+function stopMovieclipPlayback() {
+  if (mcRaf) cancelAnimationFrame(mcRaf)
+  mcRaf = 0
+}
+
+/**
+ * 运行时 movieclip 播放：按 .jta delay 逐帧重绘（30fps 节流）。
+ * `?flat=1` / `mcTime` / `mc=name:frame` 下定格，不启动循环；设计视图画第 0 帧。
+ */
+function startMovieclipPlayback() {
+  stopMovieclipPlayback()
+  if (!runtimeMode || flatMode || mcTimeMs !== null || mcFrameMap.size) return
+  if (
+    !props.comp?.elements.some(
+      (e) =>
+        e.kind === 'movieclip' && e.attrs.playing !== 'false' && e.attrs.frame === undefined,
+    )
+  )
+    return
+  const step = (ts: number) => {
+    mcRaf = 0
+    if (!runtimeMode || flatMode || mcTimeMs !== null || mcFrameMap.size || transitionRaf) return
+    if (ts - mcLastRender < 1000 / 30) {
+      mcRaf = requestAnimationFrame(step)
+      return
+    }
+    mcLastRender = ts
+    void renderOnce().finally(() => {
+      if (!runtimeMode || flatMode || mcTimeMs !== null || mcFrameMap.size || transitionRaf) return
+      mcRaf = requestAnimationFrame(step)
+    })
+  }
+  mcRaf = requestAnimationFrame(step)
+}
+
+defineExpose({ playTransition, stopTransition, freezeTransition })
 
 async function renderOnce() {
   const el = canvas.value
   const box = wrap.value
   if (!el || !box || !props.comp) return
   const seq = ++renderSeq
+  pixiOps = []
+  pixiUnsupported = null
+  const compKey = `${props.pkg}|${props.comp.file ?? ''}`
+  if (compKey !== mcCompKey) {
+    mcCompKey = compKey
+    mcStart = performance.now()
+    mcLastRender = 0
+  }
   const [w0, h0] = size(props.comp.size)
   // 根级 relation 会改组件自身尺寸（见 rootCanvasSize），画布必须按同一份尺寸建。
   const flatNow = new URLSearchParams(location.search).has('flat')
   const pagesNow = new Map<string, string>()
   for (const c of props.comp.controllers ?? []) {
-    const name = String((c as Record<string, string>).name ?? '')
+    const name = String(c.name ?? '')
     // URL 指定的页优先：根级 gearXY/gearSize 会改组件自身尺寸，画布必须按同一页算。
     const override = props.pages?.[name]
     pagesNow.set(
       name,
-      override ?? (flatNow
-        ? firstPage(c as { pages?: string })
-        : String((c as Record<string, string>).selected ?? '')),
+      override ?? (flatNow ? firstPage(c) : String(c.selected ?? '')),
     )
   }
   const rootSize = await rootCanvasSize(
@@ -3694,6 +5057,21 @@ async function renderOnce() {
   flatMode = flat
   designMode = flat
   runtimeMode = qs.get('runtime') === '1'
+  listRuntimeCounts = new Map()
+  for (const part of (qs.get('listItems') ?? '').split(',')) {
+    const [name, raw] = part.split(':')
+    const n = Number(raw)
+    if (name && Number.isFinite(n) && n >= 0) listRuntimeCounts.set(name.trim(), Math.floor(n))
+  }
+  mcFrameMap = new Map()
+  for (const part of (qs.get('mc') ?? '').split(',')) {
+    const [name, raw] = part.split(':')
+    const n = Number(raw)
+    if (name && Number.isFinite(n) && n >= 0) mcFrameMap.set(name.trim(), Math.floor(n))
+  }
+  const mt = qs.get('mcTime')
+  mcTimeMs = mt !== null && Number.isFinite(Number(mt)) ? Math.max(0, Number(mt)) : null
+  setAtlasRuntimeMode(runtimeMode)
   unsupportedCount = 0
   resetAtlasStats()
   await ensureAtlas()
@@ -3712,7 +5090,8 @@ async function renderOnce() {
       ctx.restore()
       return
     }
-    await drawElement(ctx, item.el, seq, props.pkg, [], item.ext)
+    const rootPath = String(item.el.attrs.id ?? item.el.attrs.name ?? '')
+    await drawElement(ctx, item.el, seq, props.pkg, [], item.ext, rootPath)
   }
   ctx.restore()
   if (seq !== renderSeq) return
@@ -3721,13 +5100,14 @@ async function renderOnce() {
   el.dataset.pages = JSON.stringify(props.pages ?? {})
   el.dataset.sceneCount = String(scene.length)
   ;(window as any).__reaScene = scene
-  ;(window as any).__reaHitTest = hitTest
+  ;(window as any).__reaHitTest = (px: number, py: number) => hitTest(scene, px, py)
   ;(window as any).__reaHitTestCss = (clientX: number, clientY: number) => {
     const cv = canvas.value
     if (!cv) return null
     const r = cv.getBoundingClientRect()
     if (!r.width || !r.height) return null
     return hitTest(
+      scene,
       ((clientX - r.left) * cv.width) / r.width,
       ((clientY - r.top) * cv.height) / r.height,
     )
@@ -3744,24 +5124,79 @@ async function renderOnce() {
   el.dataset.atlasFallbackGlyphs = JSON.stringify([...atlasStats.missingGlyphs].sort())
   el.dataset.atlasMissingKey = [...atlasStats.missingKeys].sort().join(',')
   el.dataset.atlasTextKeys = [...atlasStats.textKeys].sort().join(',')
+  if (pixiMode) {
+    // 空 plan 是合法的（组件本来就没有可见内容/全是alpha=0）；只有录制到未覆盖
+    // 类型或失败原因时才整体回退 Canvas2D。
+    const reason = pixiUnsupported
+    if (reason) {
+      hidePixi()
+      el.style.opacity = ''
+      el.dataset.renderer = 'canvas'
+      pixiState.value = { ok: false, reason }
+    } else {
+      const deviceScale = el.width / Math.max(1e-6, cw * z)
+      const background: PixiBackground = bg
+        ? { kind: 'color', color: `#${bg}` }
+        : flat
+          ? { kind: 'transparent' }
+          : { kind: 'checker', square: 8 * deviceScale, dark: '#1e1e21', light: '#232326' }
+      const plan: PixiPlan = {
+        width: el.width,
+        height: el.height,
+        cssWidth: el.style.width,
+        cssHeight: el.style.height,
+        key: `${props.pkg}/${props.comp?.component ?? ''}`,
+        background,
+        items: pixiOps.slice(),
+      }
+      const r = await renderPixi(pixiHost.value!, plan)
+      if (seq !== renderSeq) return
+      if (r.ok) {
+        el.style.opacity = '0'
+        el.dataset.renderer = 'pixi'
+        pixiState.value = { ok: true }
+      } else {
+        hidePixi()
+        el.style.opacity = ''
+        el.dataset.renderer = 'canvas'
+        pixiState.value = { ok: false, reason: r.reason }
+      }
+    }
+  }
   drawOverlay()
   if (traceOn()) (window as any).__trace = (window as any).__trace ?? []
 }
 
 let observer: ResizeObserver | null = null
 onMounted(() => {
+  // 运行时 list 数据预览（模拟代码 AddItem）：items 是 item 的属性数组，
+  // 如 [{title:'A', icon:'ui://...'}]；仅运行态生效，不是游戏数据绑定。
+  const listKey = (name: string) => `${props.pkg}/${props.comp?.file ?? ''}:${name}`
+  ;(window as any).__reaSetListItems = (name: string, items: Record<string, string>[]) => {
+    listRuntimeItems.set(listKey(name), items.map((x) => ({ ...x })))
+    render()
+  }
+  ;(window as any).__reaClearListItems = (name: string) => {
+    listRuntimeItems.delete(listKey(name))
+    render()
+  }
   observer = new ResizeObserver(() => render())
   if (wrap.value) observer.observe(wrap.value)
   render()
 })
-onBeforeUnmount(() => observer?.disconnect())
+onBeforeUnmount(() => {
+  stopMovieclipPlayback()
+  stopTransition(false)
+  observer?.disconnect()
+  void destroyPixi()
+})
 watch(() => [props.comp, props.project, props.pkg, JSON.stringify(props.pages ?? {})], render)
 watch(() => props.selectedIds, () => drawOverlay())
 </script>
 
 <template>
   <div ref="wrap" class="preview" :class="{ flat }">
-    <div class="canvas-box">
+    <div ref="pixiHost" class="canvas-box">
       <canvas
         ref="canvas"
         @pointerdown="onPointerDown"
@@ -3771,6 +5206,13 @@ watch(() => props.selectedIds, () => drawOverlay())
         @dblclick="onDblClick"
       />
       <canvas ref="overlay" class="overlay" />
+    </div>
+    <div v-if="pixiMode" class="pixi-note" :class="{ ok: pixiState?.ok }">
+      {{
+        pixiState?.ok
+          ? 'Pixi 渲染（实验：图片/文字/图形/组件/list）'
+          : `Pixi 未覆盖：${pixiState?.reason ?? '初始化中'}（回退 Canvas2D）`
+      }}
     </div>
     <div class="preview-meta">
       <span v-if="comp">{{ comp.size }} · zoom {{ (zoom * 100).toFixed(0) }}%</span>
@@ -3811,6 +5253,14 @@ watch(() => props.selectedIds, () => drawOverlay())
   left: 0;
   top: 0;
   pointer-events: none;
+}
+.pixi-note {
+  margin-top: 4px;
+  font-size: 11px;
+  color: #d0a45a;
+}
+.pixi-note.ok {
+  color: #6fbf73;
 }
 .preview-meta {
   margin-top: 4px;

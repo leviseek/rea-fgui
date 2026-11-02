@@ -7,7 +7,9 @@
 //! ```
 
 use fgui_import::{import_checked, AssetKind, ImportRequest};
-use fgui_import::{import_dragonbones, import_psd, import_spine, DragonBonesRequest, PsdRequest, SpineRequest};
+use fgui_import::{
+    import_dragonbones, import_psd, import_spine, DragonBonesRequest, PsdRequest, SpineRequest,
+};
 use std::collections::HashMap;
 use std::path::PathBuf;
 
@@ -95,7 +97,6 @@ fn main() {
     }
 }
 
-
 fn run_psd(args: &[String]) {
     let mut project = None;
     let mut package = None;
@@ -114,18 +115,42 @@ fn run_psd(args: &[String]) {
     while i < args.len() {
         let a = &args[i];
         match a.as_str() {
-            "--project" => { i += 1; project = args.get(i).map(PathBuf::from); }
-            "--package" => { i += 1; package = args.get(i).cloned(); }
-            "--file" | "--input" => { i += 1; file = args.get(i).map(PathBuf::from); }
-            "--path" => { i += 1; path = args.get(i).cloned().unwrap_or(path); }
-            "--prefix" => { i += 1; prefix = args.get(i).cloned().unwrap_or_default(); }
+            "--project" => {
+                i += 1;
+                project = args.get(i).map(PathBuf::from);
+            }
+            "--package" => {
+                i += 1;
+                package = args.get(i).cloned();
+            }
+            "--file" | "--input" => {
+                i += 1;
+                file = args.get(i).map(PathBuf::from);
+            }
+            "--path" => {
+                i += 1;
+                path = args.get(i).cloned().unwrap_or(path);
+            }
+            "--prefix" => {
+                i += 1;
+                prefix = args.get(i).cloned().unwrap_or_default();
+            }
             "--no-flatten" => flatten = false,
             "--flatten" => flatten = true,
             "--layers" => layers = true,
             "--include-hidden" => include_hidden = true,
-            "--manifest" => { i += 1; manifest = args.get(i).map(PathBuf::from); }
-            "--component" => { i += 1; component = args.get(i).cloned(); }
-            "--component-path" => { i += 1; component_path = args.get(i).cloned().unwrap_or(component_path); }
+            "--manifest" => {
+                i += 1;
+                manifest = args.get(i).map(PathBuf::from);
+            }
+            "--component" => {
+                i += 1;
+                component = args.get(i).cloned();
+            }
+            "--component-path" => {
+                i += 1;
+                component_path = args.get(i).cloned().unwrap_or(component_path);
+            }
             "--nested" => nested = true,
             "--text-padding" => {
                 i += 1;
@@ -151,9 +176,18 @@ fn run_psd(args: &[String]) {
         i += 1;
     }
     let req = PsdRequest {
-        project: project.unwrap_or_else(|| { eprintln!("缺少 --project"); std::process::exit(2) }),
-        package: package.unwrap_or_else(|| { eprintln!("缺少 --package"); std::process::exit(2) }),
-        source: file.unwrap_or_else(|| { eprintln!("缺少 --file"); std::process::exit(2) }),
+        project: project.unwrap_or_else(|| {
+            eprintln!("缺少 --project");
+            std::process::exit(2)
+        }),
+        package: package.unwrap_or_else(|| {
+            eprintln!("缺少 --package");
+            std::process::exit(2)
+        }),
+        source: file.unwrap_or_else(|| {
+            eprintln!("缺少 --file");
+            std::process::exit(2)
+        }),
         path,
         prefix,
         flatten,
@@ -174,7 +208,6 @@ fn run_psd(args: &[String]) {
     }
 }
 
-
 fn run_spine(args: &[String]) {
     let mut project = None;
     let mut package = None;
@@ -191,16 +224,48 @@ fn run_spine(args: &[String]) {
     while i < args.len() {
         let a = &args[i];
         match a.as_str() {
-            "--project" => { i += 1; project = args.get(i).map(PathBuf::from); }
-            "--package" => { i += 1; package = args.get(i).cloned(); }
-            "--file" | "--skeleton" => { i += 1; skeleton = args.get(i).map(PathBuf::from); }
-            "--atlas" => { i += 1; atlas = args.get(i).map(PathBuf::from); }
-            "--texture" => { i += 1; if let Some(p) = args.get(i) { textures.push(PathBuf::from(p)); } }
-            "--path" => { i += 1; path = args.get(i).cloned().unwrap_or(path); }
-            "--width" => { i += 1; width = args.get(i).and_then(|s| s.parse().ok()).unwrap_or(0); }
-            "--height" => { i += 1; height = args.get(i).and_then(|s| s.parse().ok()).unwrap_or(0); }
-            "--anchor" => { i += 1; anchor = args.get(i).cloned().unwrap_or(anchor); }
-            "--atlas-names" => { i += 1; atlas_names = args.get(i).cloned(); }
+            "--project" => {
+                i += 1;
+                project = args.get(i).map(PathBuf::from);
+            }
+            "--package" => {
+                i += 1;
+                package = args.get(i).cloned();
+            }
+            "--file" | "--skeleton" => {
+                i += 1;
+                skeleton = args.get(i).map(PathBuf::from);
+            }
+            "--atlas" => {
+                i += 1;
+                atlas = args.get(i).map(PathBuf::from);
+            }
+            "--texture" => {
+                i += 1;
+                if let Some(p) = args.get(i) {
+                    textures.push(PathBuf::from(p));
+                }
+            }
+            "--path" => {
+                i += 1;
+                path = args.get(i).cloned().unwrap_or(path);
+            }
+            "--width" => {
+                i += 1;
+                width = args.get(i).and_then(|s| s.parse().ok()).unwrap_or(0);
+            }
+            "--height" => {
+                i += 1;
+                height = args.get(i).and_then(|s| s.parse().ok()).unwrap_or(0);
+            }
+            "--anchor" => {
+                i += 1;
+                anchor = args.get(i).cloned().unwrap_or(anchor);
+            }
+            "--atlas-names" => {
+                i += 1;
+                atlas_names = args.get(i).cloned();
+            }
             "--exported" => exported = true,
             "-h" | "--help" => {
                 eprintln!("用法：fgui-import spine --project <工程> --package <包> --skeleton <skel|json> [--atlas a.atlas] [--texture t.png ...] [--path /spine/] [--width N --height N] [--anchor x,y] [--atlas-names name] [--exported]");
@@ -214,10 +279,19 @@ fn run_spine(args: &[String]) {
         i += 1;
     }
     let req = SpineRequest {
-        project: project.unwrap_or_else(|| { eprintln!("缺少 --project"); std::process::exit(2) }),
-        package: package.unwrap_or_else(|| { eprintln!("缺少 --package"); std::process::exit(2) }),
+        project: project.unwrap_or_else(|| {
+            eprintln!("缺少 --project");
+            std::process::exit(2)
+        }),
+        package: package.unwrap_or_else(|| {
+            eprintln!("缺少 --package");
+            std::process::exit(2)
+        }),
         path,
-        skeleton: skeleton.unwrap_or_else(|| { eprintln!("缺少 --skeleton"); std::process::exit(2) }),
+        skeleton: skeleton.unwrap_or_else(|| {
+            eprintln!("缺少 --skeleton");
+            std::process::exit(2)
+        }),
         atlas,
         textures,
         width,
@@ -235,7 +309,6 @@ fn run_spine(args: &[String]) {
     }
 }
 
-
 fn run_dragonbones(args: &[String]) {
     let mut project = None;
     let mut package = None;
@@ -252,32 +325,80 @@ fn run_dragonbones(args: &[String]) {
     while i < args.len() {
         let a = &args[i];
         match a.as_str() {
-            "--project" => { i += 1; project = args.get(i).map(PathBuf::from); }
-            "--package" => { i += 1; package = args.get(i).cloned(); }
-            "--skeleton" | "--file" => { i += 1; skeleton = args.get(i).map(PathBuf::from); }
-            "--texture-json" => { i += 1; texture_json = args.get(i).map(PathBuf::from); }
-            "--texture" => { i += 1; texture = args.get(i).map(PathBuf::from); }
-            "--path" => { i += 1; path = args.get(i).cloned().unwrap_or(path); }
-            "--width" => { i += 1; width = args.get(i).and_then(|s| s.parse().ok()).unwrap_or(0); }
-            "--height" => { i += 1; height = args.get(i).and_then(|s| s.parse().ok()).unwrap_or(0); }
-            "--anchor" => { i += 1; anchor = args.get(i).cloned().unwrap_or(anchor); }
-            "--atlas-names" => { i += 1; atlas_names = args.get(i).cloned().unwrap_or_default(); }
+            "--project" => {
+                i += 1;
+                project = args.get(i).map(PathBuf::from);
+            }
+            "--package" => {
+                i += 1;
+                package = args.get(i).cloned();
+            }
+            "--skeleton" | "--file" => {
+                i += 1;
+                skeleton = args.get(i).map(PathBuf::from);
+            }
+            "--texture-json" => {
+                i += 1;
+                texture_json = args.get(i).map(PathBuf::from);
+            }
+            "--texture" => {
+                i += 1;
+                texture = args.get(i).map(PathBuf::from);
+            }
+            "--path" => {
+                i += 1;
+                path = args.get(i).cloned().unwrap_or(path);
+            }
+            "--width" => {
+                i += 1;
+                width = args.get(i).and_then(|s| s.parse().ok()).unwrap_or(0);
+            }
+            "--height" => {
+                i += 1;
+                height = args.get(i).and_then(|s| s.parse().ok()).unwrap_or(0);
+            }
+            "--anchor" => {
+                i += 1;
+                anchor = args.get(i).cloned().unwrap_or(anchor);
+            }
+            "--atlas-names" => {
+                i += 1;
+                atlas_names = args.get(i).cloned().unwrap_or_default();
+            }
             "--exported" => exported = true,
             "-h" | "--help" => {
                 eprintln!("用法：fgui-import dragonbones --project <工程> --package <包> --skeleton <ske.json> --texture-json <tex.json> --texture <png> [--path /dragon/] [--width N --height N] [--anchor x,y] [--atlas-names name] [--exported]");
                 std::process::exit(2);
             }
-            other => { eprintln!("未知参数：{other}"); std::process::exit(2); }
+            other => {
+                eprintln!("未知参数：{other}");
+                std::process::exit(2);
+            }
         }
         i += 1;
     }
     let req = DragonBonesRequest {
-        project: project.unwrap_or_else(|| { eprintln!("缺少 --project"); std::process::exit(2) }),
-        package: package.unwrap_or_else(|| { eprintln!("缺少 --package"); std::process::exit(2) }),
+        project: project.unwrap_or_else(|| {
+            eprintln!("缺少 --project");
+            std::process::exit(2)
+        }),
+        package: package.unwrap_or_else(|| {
+            eprintln!("缺少 --package");
+            std::process::exit(2)
+        }),
         path,
-        skeleton: skeleton.unwrap_or_else(|| { eprintln!("缺少 --skeleton"); std::process::exit(2) }),
-        texture_json: texture_json.unwrap_or_else(|| { eprintln!("缺少 --texture-json"); std::process::exit(2) }),
-        texture: texture.unwrap_or_else(|| { eprintln!("缺少 --texture"); std::process::exit(2) }),
+        skeleton: skeleton.unwrap_or_else(|| {
+            eprintln!("缺少 --skeleton");
+            std::process::exit(2)
+        }),
+        texture_json: texture_json.unwrap_or_else(|| {
+            eprintln!("缺少 --texture-json");
+            std::process::exit(2)
+        }),
+        texture: texture.unwrap_or_else(|| {
+            eprintln!("缺少 --texture");
+            std::process::exit(2)
+        }),
         width,
         height,
         anchor,
@@ -286,6 +407,9 @@ fn run_dragonbones(args: &[String]) {
     };
     match import_dragonbones(&req) {
         Ok(r) => println!("{}", serde_json::to_string_pretty(&r).unwrap()),
-        Err(e) => { eprintln!("DragonBones 导入失败：{e}"); std::process::exit(1); }
+        Err(e) => {
+            eprintln!("DragonBones 导入失败：{e}");
+            std::process::exit(1);
+        }
     }
 }

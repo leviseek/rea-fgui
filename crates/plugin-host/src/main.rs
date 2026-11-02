@@ -24,7 +24,9 @@ fn main() {
         eprintln!("usage: plugin-host <main.lua> [item-id-to-click]");
         std::process::exit(2);
     });
-    let click_id = std::env::args().nth(2).unwrap_or_else(|| "test".to_string());
+    let click_id = std::env::args()
+        .nth(2)
+        .unwrap_or_else(|| "test".to_string());
     let source = std::fs::read_to_string(&path).expect("read plugin");
 
     let lua = Lua::new();
@@ -51,11 +53,17 @@ fn main() {
             let st = state.clone();
             menu.set(
                 "AddItem",
-                lua.create_function(move |lua, (_this, text, id, handler): (Value, String, String, Function)| {
-                    let key = lua.create_registry_value(handler)?;
-                    st.borrow_mut().items.push(MenuItem { id, text, handler: key });
-                    Ok(())
-                })?,
+                lua.create_function(
+                    move |lua, (_this, text, id, handler): (Value, String, String, Function)| {
+                        let key = lua.create_registry_value(handler)?;
+                        st.borrow_mut().items.push(MenuItem {
+                            id,
+                            text,
+                            handler: key,
+                        });
+                        Ok(())
+                    },
+                )?,
             )?;
             let st = state.clone();
             menu.set(
@@ -85,8 +93,10 @@ fn main() {
         menu_api
             .set(
                 "GetSubMenu",
-                lua.create_function(move |lua, (_this, name): (Value, String)| make_menu(lua, name))
-                    .expect("GetSubMenu"),
+                lua.create_function(move |lua, (_this, name): (Value, String)| {
+                    make_menu(lua, name)
+                })
+                .expect("GetSubMenu"),
             )
             .expect("set GetSubMenu");
     }
@@ -94,7 +104,10 @@ fn main() {
     lua.globals().set("App", app).expect("set App");
 
     // ---- load plugin ----
-    lua.load(&source).set_name(path.as_str()).exec().expect("plugin load");
+    lua.load(&source)
+        .set_name(path.as_str())
+        .exec()
+        .expect("plugin load");
 
     {
         let s = state.borrow();
@@ -109,10 +122,10 @@ fn main() {
     // ---- simulate click ----
     let key = {
         let s = state.borrow();
-        s.items
-            .iter()
-            .position(|i| i.id == click_id)
-            .map(|pos| lua.registry_value::<Function>(&s.items[pos].handler).expect("registry fn"))
+        s.items.iter().position(|i| i.id == click_id).map(|pos| {
+            lua.registry_value::<Function>(&s.items[pos].handler)
+                .expect("registry fn")
+        })
     };
     match key {
         Some(f) => {

@@ -21,6 +21,9 @@ export interface Res {
   exists: boolean
   width?: number | null
   height?: number | null
+  require?: string[]
+  atlasNames?: string | null
+  anchor?: string | null
 }
 
 export interface Elem {
@@ -33,12 +36,37 @@ export interface Elem {
   attrs: Record<string, string>
 }
 
+export interface ControllerInfo {
+  name: string
+  pages?: string
+  selected?: string
+}
+
+export interface MovieclipFrame {
+  index: number
+  delay: number
+  png: string
+}
+
+export interface TransitionInfo {
+  name: string
+  options?: string
+  /** XML 的 time/duration 是帧，fps 决定折算成秒；官方发布缺省 24。 */
+  fps?: number
+  autoPlay?: boolean
+  autoPlayRepeat?: number
+  /** 播放次数（官方 play(times) 语义）：1 = 播一次，-1 = 无限。 */
+  autoPlayTimes?: number
+  items: Record<string, string>[]
+}
+
 export interface Comp {
   package: string
   component: string
   file: string
   size: string
-  controllers: Record<string, string>[]
+  controllers: ControllerInfo[]
+  transitions?: TransitionInfo[]
   /** 根级 relation（`<relation target sidePair/>`），由 Rust 下发 */
   relations?: Record<string, string>[]
   elements: Elem[]
@@ -82,11 +110,14 @@ export type Command =
 export interface CommandReport {
   dry_run: boolean
   applied: number
+  changed_files: number
   written: boolean
   rolled_back: boolean
   changes: { kind: string; element: string; attr: string; from: string | null; to: string | null }[]
   issues: Issue[]
   inverse: Command[]
+  created_ids?: string[]
+  files?: Record<string, string>
   journal_id?: string
 }
 
@@ -102,8 +133,41 @@ const qs = (params: Record<string, string | undefined>) => {
   return s.toString()
 }
 
+const TOKEN_KEY = 'fgui.token'
+const urlToken = new URLSearchParams(location.search).get('token')
+if (urlToken) localStorage.setItem(TOKEN_KEY, urlToken)
+
+export function authToken(): string {
+  return localStorage.getItem(TOKEN_KEY) ?? ''
+}
+
+function authHeaders(extra: Record<string, string> = {}): Record<string, string> {
+  const token = authToken()
+  return token ? { ...extra, 'x-rea-token': token } : extra
+}
+
+export function assetUrl(params: {
+  project: string
+  package: string
+  id: string
+}): string {
+  const base = `/api/asset?${qs(params)}`
+  const token = authToken()
+  return token ? `${base}&token=${encodeURIComponent(token)}` : base
+}
+
+export function movieclipUrl(params: {
+  project: string
+  package: string
+  id: string
+}): string {
+  const base = `/api/movieclip?${qs(params)}`
+  const token = authToken()
+  return token ? `${base}&token=${encodeURIComponent(token)}` : base
+}
+
 async function get<T>(path: string, params: Record<string, string | undefined>): Promise<T> {
-  const res = await fetch(`/api/${path}?${qs(params)}`)
+  const res = await fetch(`/api/${path}?${qs(params)}`, { headers: authHeaders() })
   const body = await res.json()
   if (!res.ok) throw new Error(body.error ?? res.statusText)
   return body as T
@@ -113,6 +177,18 @@ export const api = {
   info: (project: string) => get<Info>('info', { project }),
   resources: (project: string, packageName?: string, kind?: string) =>
     get<{ count: number; resources: Res[] }>('resources', { project, package: packageName, kind }),
+  movieclips: (project: string, packageName: string) =>
+    get<{ count: number; resources: Res[] }>('resources', {
+      project,
+      package: packageName,
+      kind: 'movieclip',
+    }),
+  movieclipMeta: (project: string, packageName: string, id: string) =>
+    get<{ count: number; frames: MovieclipFrame[] }>('movieclip', {
+      project,
+      package: packageName,
+      id,
+    }),
   component: (project: string, packageName: string, component: string) =>
     get<Comp>('component', { project, package: packageName, component }),
   validate: (project: string) => get<Validation>('validate', { project }),
@@ -133,7 +209,7 @@ export const api = {
   }): Promise<StructReport> => {
     const res = await fetch('/api/struct', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: authHeaders({ 'content-type': 'application/json' }),
       body: JSON.stringify(body),
     })
     const data = await res.json()
@@ -144,10 +220,11 @@ export const api = {
     project: string
     commands: Command[]
     dry_run?: boolean
+    expect?: Record<string, string>
   }): Promise<CommandReport> => {
     const res = await fetch('/api/commands', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: authHeaders({ 'content-type': 'application/json' }),
       body: JSON.stringify(body),
     })
     const data = await res.json()
@@ -164,7 +241,7 @@ export const api = {
   }): Promise<ApplyReport> => {
     const res = await fetch('/api/set', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: authHeaders({ 'content-type': 'application/json' }),
       body: JSON.stringify(body),
     })
     const data = await res.json()

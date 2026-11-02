@@ -170,6 +170,15 @@ pub struct ComponentDef {
     pub scroll: ScrollPaneDef,
     /// 过渡（block5）
     pub transitions: Vec<TransitionDef>,
+    /// 像素命中：掩码图片 id + 子图片在组件内的偏移（官方 `hitTest` 属性）
+    pub hit_test: Option<HitTestDef>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct HitTestDef {
+    pub image: String,
+    pub x: i32,
+    pub y: i32,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -1391,13 +1400,13 @@ fn write_gear(buf: &mut WriteBuffer, gear: &GearDef, controllers: &[ControllerDe
         }
     } else {
         buf.write_i16(page_count as i16);
-        for i in 0..page_count {
+        for (i, page) in pages.iter().enumerate() {
             let value = values.get(i).copied().unwrap_or("");
             if gear_null_page(gear.gear_type, value) {
                 buf.write_s(None);
                 continue;
             }
-            buf.write_s(Some(pages[i]));
+            buf.write_s(Some(page));
             write_gear_status(buf, gear.gear_type, value);
         }
         let has_default = !gear.default_value.is_empty();
@@ -1436,13 +1445,13 @@ fn write_gear(buf: &mut WriteBuffer, gear: &GearDef, controllers: &[ControllerDe
     if version >= 2 && gear.gear_type == 1 {
         buf.write_bool(gear.positions_in_percent);
         if gear.positions_in_percent {
-            for i in 0..page_count {
+            for (i, page) in pages.iter().enumerate() {
                 let value = values.get(i).copied().unwrap_or("");
                 if gear_null_page(1, value) {
                     buf.write_s(None);
                     continue;
                 }
-                buf.write_s(Some(pages[i]));
+                buf.write_s(Some(page));
                 write_gear_xy_ext(buf, value);
             }
             let has_default = !gear.default_value.is_empty();
@@ -1721,10 +1730,8 @@ fn write_transitions(buf: &mut WriteBuffer, def: &ComponentDef) {
                 write_transition_value(buf, item.action_type, item.start_value.as_deref());
                 ib3 = (buf.pos() - index_pos) as u16;
                 write_transition_value(buf, item.action_type, item.end_value.as_deref());
-                if buf.strict_order || true {
-                    // 官方 version>=2 对 tween item 总是写路径数据（无路径时 i32 0）
-                    buf.write_i32(0);
-                }
+                // 官方 version>=2 对 tween item 总是写路径数据（无路径时 i32 0）
+                buf.write_i32(0);
             } else {
                 ib1 = 0;
                 ib2 = (buf.pos() - index_pos) as u16;
@@ -1898,9 +1905,15 @@ fn write_advanced(buf: &mut WriteBuffer, def: &ComponentDef) {
     buf.write_sex(def.custom_data.as_deref(), true, true);
     buf.write_bool(def.opaque);
     buf.write_i16(-1); // mask
-    buf.write_s(None); // hitTest 前缀
-    buf.write_i32(0);
-    buf.write_i32(0);
+    if let Some(h) = &def.hit_test {
+        buf.write_s(Some(&h.image));
+        buf.write_i32(h.x);
+        buf.write_i32(h.y);
+    } else {
+        buf.write_s(None);
+        buf.write_i32(0);
+        buf.write_i32(0);
+    }
     if def.version >= 5 {
         buf.write_s(None); // addedToStageSound
         buf.write_s(None); // removedFromStageSound
@@ -2856,7 +2869,6 @@ mod console_view_tests {
 
 #[cfg(test)]
 mod table_order_tests {
-    use super::*;
 
     /// 官方字符串表的写入顺序：包 id/name → 每个资源 id/name/path(/file) → 该资源 rawData 内字符串。
     /// 这里用 Basic 的前几个资源做结构性断言（Characterization test，防止后续建表实现跑偏）。

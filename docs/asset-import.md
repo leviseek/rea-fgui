@@ -37,7 +37,8 @@ cargo run -p fgui-import -- \
 
 1. 快照目标包目录（文件清单 + `package.xml` 原字节）；
 2. 记录导入前 `fgui_model::validate()` 的 error 级问题；
-3. 执行导入；
+3. 执行导入；`package.xml`、生成组件、manifest 都走
+   `fgui_model::write_atomic`（临时文件 + fsync + rename）；
 4. 再跑一次校验，只比较**新增** error；
 5. 若有新增 error（或导入中途失败）：恢复 `package.xml`、删除本次新增的
    文件与空目录，并返回校验明细；原有错误不会阻止导入。

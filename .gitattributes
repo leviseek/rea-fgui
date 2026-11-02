@@ -1,0 +1,10 @@
+# Rust 源文件统一 LF；显式声明避免 Windows 的 core.autocrlf 制造整文件假 diff。
+*.rs text eol=lf
+
+# 前端构建输入也必须 LF：Vite 会把 CRLF 的 index.html 转成不同的 dist 字节，
+# 导致 CI 的 dist 指纹与本地/已提交结果不一致。
+*.html text eol=lf
+*.ts text eol=lf
+*.vue text eol=lf
+*.css text eol=lf
+*.json text eol=lf

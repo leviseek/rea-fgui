@@ -340,12 +340,18 @@ async function main() {
       await drag(page, 'n10', 3, 3)
       const moved = await waitApi(page, 'Builder', 'MainView.xml', (c) => Number(byId(c, 'n10')?.attrs.xy?.split(',')[1]) > oldY, 'MainView menuBar moved')
       const newXy = byId(moved, 'n10')?.attrs.xy
+      // 拖动保存后 App 还会 reload/validate 一轮；等列表稳定再双击，否则会点在旧 DOM 上。
+      await sleep(350)
       await dblclickRow(page, 'n128_et85')
       await page.waitCanvas({ selector: 'canvas', key: 'Builder/StartScene.xml' })
       await sleep(250)
       await clickRow(page, 'n2_et85')
       await setAttrAndSave(page, 'text', '开始体验')
       await waitApi(page, 'Builder', 'StartScene.xml', (c) => byId(c, 'n2_et85')?.attrs.text === '开始体验', 'StartScene text via MainView')
+      await sleep(200)
+      // Esc 语义：先清选中，再按一次才返回上级（保存后 n2 仍是选中态）。
+      await page.eval(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`)
+      await sleep(120)
       await page.eval(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`)
       await page.waitCanvas({ selector: 'canvas', key: 'Builder/MainView.xml' })
       evidence.screens['Builder/MainView.xml'] = `menuBar 0,0 → ${newXy}; entered StartScene and set n2 开始体验`

@@ -108,7 +108,8 @@ pub(crate) fn fnv_hex(bytes: &[u8]) -> String {
 }
 
 pub(crate) fn file_hash(path: &Path) -> Result<String> {
-    let bytes = std::fs::read(path).map_err(|e| Error::Io(format!("读 {} 失败：{e}", path.display())))?;
+    let bytes =
+        std::fs::read(path).map_err(|e| Error::Io(format!("读 {} 失败：{e}", path.display())))?;
     Ok(fnv_hex(&bytes))
 }
 

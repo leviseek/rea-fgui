@@ -92,7 +92,11 @@ fn import_dragonbones_inner(req: &DragonBonesRequest) -> Result<DragonBonesRepor
     if let Ok(text) = std::fs::read_to_string(&req.skeleton) {
         if let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) {
             version = v["version"].as_str().map(str::to_string);
-            if let Some(aabb) = v["armature"].as_array().and_then(|a| a.first()).map(|a| &a["aabb"]) {
+            if let Some(aabb) = v["armature"]
+                .as_array()
+                .and_then(|a| a.first())
+                .map(|a| &a["aabb"])
+            {
                 if width <= 0 {
                     width = aabb["width"].as_f64().unwrap_or(0.0).round() as i32;
                 }

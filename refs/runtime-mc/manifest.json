@@ -1,0 +1,241 @@
+{
+  "generatedAt": "2026-11-02T13:08:31.251Z",
+  "project": "C:\\Temp\\rea-oracle2",
+  "oracle": "testview-runtime",
+  "selected": [
+    {
+      "key": "Builder/McProbe.xml@mc=mc@frame=0",
+      "baseKey": "Builder/McProbe.xml",
+      "trans": null,
+      "at": null,
+      "pre": null,
+      "preT": null,
+      "mc": "mc",
+      "frame": 0,
+      "slug": "Builder__McProbe__mc_mc_f0",
+      "package": "Builder",
+      "component": "McProbe.xml",
+      "size": [
+        21,
+        19
+      ],
+      "bg": "#999999",
+      "capture": {},
+      "bgSource": "testViewBackdrop",
+      "ref": "ref/Builder__McProbe__mc_mc_f0.png",
+      "ours": "ours/Builder__McProbe__mc_mc_f0.png",
+      "width": 21,
+      "height": 19,
+      "offset": [
+        0,
+        0
+      ],
+      "searchRadius": 2,
+      "expectedTopLeft": [
+        1407,
+        716
+      ],
+      "diffPixels": 0,
+      "ratio": 0.0,
+      "maxDelta": 2,
+      "bbox": null,
+      "pass05": true,
+      "pass1": true
+    },
+    {
+      "key": "Builder/McProbe.xml@mc=mc@frame=1",
+      "baseKey": "Builder/McProbe.xml",
+      "trans": null,
+      "at": null,
+      "pre": null,
+      "preT": null,
+      "mc": "mc",
+      "frame": 1,
+      "slug": "Builder__McProbe__mc_mc_f1",
+      "package": "Builder",
+      "component": "McProbe.xml",
+      "size": [
+        21,
+        19
+      ],
+      "bg": "#999999",
+      "capture": {},
+      "bgSource": "testViewBackdrop",
+      "ref": "ref/Builder__McProbe__mc_mc_f1.png",
+      "ours": "ours/Builder__McProbe__mc_mc_f1.png",
+      "width": 21,
+      "height": 19,
+      "offset": [
+        0,
+        0
+      ],
+      "searchRadius": 2,
+      "expectedTopLeft": [
+        1407,
+        716
+      ],
+      "diffPixels": 0,
+      "ratio": 0.0,
+      "maxDelta": 2,
+      "bbox": null,
+      "pass05": true,
+      "pass1": true
+    },
+    {
+      "key": "Builder/McProbe.xml@mc=mc@frame=2",
+      "baseKey": "Builder/McProbe.xml",
+      "trans": null,
+      "at": null,
+      "pre": null,
+      "preT": null,
+      "mc": "mc",
+      "frame": 2,
+      "slug": "Builder__McProbe__mc_mc_f2",
+      "package": "Builder",
+      "component": "McProbe.xml",
+      "size": [
+        21,
+        19
+      ],
+      "bg": "#999999",
+      "capture": {},
+      "bgSource": "testViewBackdrop",
+      "ref": "ref/Builder__McProbe__mc_mc_f2.png",
+      "ours": "ours/Builder__McProbe__mc_mc_f2.png",
+      "width": 21,
+      "height": 19,
+      "offset": [
+        0,
+        0
+      ],
+      "searchRadius": 2,
+      "expectedTopLeft": [
+        1407,
+        716
+      ],
+      "diffPixels": 0,
+      "ratio": 0.0,
+      "maxDelta": 2,
+      "bbox": null,
+      "pass05": true,
+      "pass1": true
+    },
+    {
+      "key": "Builder/McProbe.xml@mc=mc@frame=3",
+      "baseKey": "Builder/McProbe.xml",
+      "trans": null,
+      "at": null,
+      "pre": null,
+      "preT": null,
+      "mc": "mc",
+      "frame": 3,
+      "slug": "Builder__McProbe__mc_mc_f3",
+      "package": "Builder",
+      "component": "McProbe.xml",
+      "size": [
+        21,
+        19
+      ],
+      "bg": "#999999",
+      "capture": {},
+      "bgSource": "testViewBackdrop",
+      "ref": "ref/Builder__McProbe__mc_mc_f3.png",
+      "ours": "ours/Builder__McProbe__mc_mc_f3.png",
+      "width": 21,
+      "height": 19,
+      "offset": [
+        0,
+        0
+      ],
+      "searchRadius": 2,
+      "expectedTopLeft": [
+        1407,
+        716
+      ],
+      "diffPixels": 0,
+      "ratio": 0.0,
+      "maxDelta": 2,
+      "bbox": null,
+      "pass05": true,
+      "pass1": true
+    },
+    {
+      "key": "Builder/McProbe.xml@mc=mc@frame=4",
+      "baseKey": "Builder/McProbe.xml",
+      "trans": null,
+      "at": null,
+      "pre": null,
+      "preT": null,
+      "mc": "mc",
+      "frame": 4,
+      "slug": "Builder__McProbe__mc_mc_f4",
+      "package": "Builder",
+      "component": "McProbe.xml",
+      "size": [
+        21,
+        19
+      ],
+      "bg": "#999999",
+      "capture": {},
+      "bgSource": "testViewBackdrop",
+      "ref": "ref/Builder__McProbe__mc_mc_f4.png",
+      "ours": "ours/Builder__McProbe__mc_mc_f4.png",
+      "width": 21,
+      "height": 19,
+      "offset": [
+        0,
+        0
+      ],
+      "searchRadius": 2,
+      "expectedTopLeft": [
+        1407,
+        716
+      ],
+      "diffPixels": 0,
+      "ratio": 0.0,
+      "maxDelta": 2,
+      "bbox": null,
+      "pass05": true,
+      "pass1": true
+    },
+    {
+      "key": "Builder/McProbe.xml@mc=mc@frame=5",
+      "baseKey": "Builder/McProbe.xml",
+      "trans": null,
+      "at": null,
+      "pre": null,
+      "preT": null,
+      "mc": "mc",
+      "frame": 5,
+      "slug": "Builder__McProbe__mc_mc_f5",
+      "package": "Builder",
+      "component": "McProbe.xml",
+      "size": [
+        21,
+        19
+      ],
+      "bg": "#999999",
+      "capture": {},
+      "bgSource": "testViewBackdrop",
+      "ref": "ref/Builder__McProbe__mc_mc_f5.png",
+      "ours": "ours/Builder__McProbe__mc_mc_f5.png",
+      "width": 21,
+      "height": 19,
+      "offset": [
+        0,
+        0
+      ],
+      "searchRadius": 2,
+      "expectedTopLeft": [
+        1407,
+        716
+      ],
+      "diffPixels": 0,
+      "ratio": 0.0,
+      "maxDelta": 2,
+      "bbox": null,
+      "pass05": true,
+      "pass1": true
+    }
+  ]
+}

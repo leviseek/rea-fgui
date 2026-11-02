@@ -78,9 +78,16 @@ window.__reaHitTestCss(r.left + r.width / 2, r.top + r.height / 2)
 2. 裸 `<ProgressBar/>` 的 GProgressBar 默认 `value=50/max=100`（官方设计视图画满格、
    运行时画半格）；带 `value`/`max` 的实例仍按实例值，Slider 不受影响；
 3. 文字字形 alpha 做 `a' = 255·(a/255)^0.8`（运行时动态字体的覆盖率比设计字模略高；
-   Button「确定」3.059% → 0.000%，StartScene 0.455% → 0.010%）。
+   Button「确定」3.059% → 0.000%，StartScene 0.455% → 0.010%）；
+4. **过渡定格** `?runtime=1&trans=<name>&at=<秒>`：把该过渡在指定时刻的属性应用到目标元素上，
+   只渲染一次、不启动 RAF（官方 `TestView.PlayTransition` 定格对照用）。`flat=1` 也生效；
+   291/设计视图抓图不带 `trans`/`at`，不受影响。过渡的 `time/duration` 是 XML 帧，
+   按过渡 `fps`（缺省 24）折算成秒；实时播放也走同一口径。
+5. **movieclip 帧/时序**：`?runtime=1&mc=<name|id>:<frame>` 定格到帧；`?mcTime=<ms>` 按
+   `.jta` delay 定格到播放时刻（0/50/100/250 → f0/f1/f2/f0）；运行时默认按 delay 以 30fps
+   循环重绘，设计视图画第 0 帧。`flat=1` 也生效，287 抓图不带 `mc`/`mcTime`。
 
-设计视图/291 全部走原路径、仍 0.000%。单独验收：
+设计视图/287 全部走原路径、仍 0.000%。单独验收：
 `scripts/p3_progress_runtime_smoke.mjs`、`scripts/p3_button_text_runtime_smoke.mjs`，
 细则见 [p3-clean-oracle.md](p3-clean-oracle.md) §3.1/§3.2。
 

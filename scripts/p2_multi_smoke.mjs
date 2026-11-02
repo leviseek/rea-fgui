@@ -111,14 +111,78 @@ try {
     await sleep(100)
   }
 
-  // 空白处框选 A/B/C
-  const [sx, sy] = css(5, 5)
-  const [ex, ey] = css(150, 100)
+  // 空白处框选 A/B/C（从右下空白起手：A/B 的并集手柄在左上角附近）
+  const [sx, sy] = css(5, 110)
+  const [ex, ey] = css(150, 5)
   await page.eval(`(() => { ${ev('pointerdown', sx, sy)} ${ev('pointermove', ex, ey)} ${ev('pointerup', ex, ey)} return true })()`)
   await sleep(250)
   const title2 = await titleOf()
   if (!title2.includes('已选 3 个')) throw new Error(`框选失败：${title2}`)
   console.log('marquee ok: 3 selected')
+
+  // 多选吸附：并集左边缘 10 → 左移 9.5 落在 0.5，应被吸到 0（A/B/C 一起走）
+  const [mx0, my0] = css(110, 20)
+  const mdx = (-9.5 / 200) * rw
+  await page.eval(`(() => { ${ev('pointerdown', mx0, my0)} ${ev('pointermove', mx0 + mdx, my0)} ${ev('pointerup', mx0 + mdx, my0)} return true })()`)
+  if (!(await waitXy('n0_a', '0,10'))) throw new Error(`多选吸附失败 A：${xy(await comp(), 'n0_a')}`)
+  if (!(await waitXy('n1_b', '90,10'))) throw new Error(`多选吸附失败 B：${xy(await comp(), 'n1_b')}`)
+  if (xy(await comp(), 'n2_c') !== '90,60') throw new Error(`多选吸附失败 C：${xy(await comp(), 'n2_c')}`)
+  console.log('multi snap ok: union left 0, A/B/C moved together')
+
+  // 键盘：方向键微调（Shift=10）、Ctrl+D 克隆、Delete 删除、Ctrl+A/Esc 选择
+  const press = (key, extra = '') =>
+    page.eval(`window.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, bubbles: true${extra} }))`)
+  // 文件写入早于 applyCommands 的 validate/reload；等 busy 落下再发下一次按键
+  await sleep(600)
+  const count = async () => (await comp()).elements.filter((e) => e.depth === 1).length
+  await press('ArrowRight')
+  if (!(await waitXy('n0_a', '1,10'))) throw new Error(`方向键 1px 失败：${xy(await comp(), 'n0_a')}`)
+  if (!(await waitXy('n2_c', '91,60'))) throw new Error(`方向键应同步移动 C：${xy(await comp(), 'n2_c')}`)
+  await sleep(500)
+  await press('ArrowDown', ', shiftKey: true')
+  if (!(await waitXy('n0_a', '1,20'))) throw new Error(`Shift+方向键 10px 失败：${xy(await comp(), 'n0_a')}`)
+  console.log('arrow nudge ok: 1px + Shift 10px, multi selection kept')
+  await sleep(500)
+
+  await press('d', ', ctrlKey: true')
+  for (let i = 0; i < 60 && (await count()) !== 6; i++) await sleep(100)
+  if ((await count()) !== 6) throw new Error(`Ctrl+D 没克隆 3 个：${await count()}`)
+  await sleep(500)
+  await press('Delete')
+  for (let i = 0; i < 60 && (await count()) !== 3; i++) await sleep(100)
+  if ((await count()) !== 3) throw new Error(`Delete 没删掉克隆：${await count()}`)
+  if (!(await waitXy('n0_a', '1,20'))) throw new Error(`Delete 误删原元素：${xy(await comp(), 'n0_a')}`)
+  console.log('clone/delete ok: 3 → 6 → 3, originals untouched')
+  await sleep(400)
+
+  await press('a', ', ctrlKey: true')
+  await sleep(200)
+  const selAll = await titleOf()
+  if (!selAll.includes('已选 3 个')) throw new Error(`Ctrl+A 失败：${selAll}`)
+  await press('Escape')
+  await sleep(150)
+  const cleared = await titleOf()
+  if (cleared.includes('已选')) throw new Error(`Esc 没清空选择：${cleared}`)
+  console.log('select-all/escape ok')
+
+  // 多选整体缩放：再框选 A/B/C（1,20 / 91,20 / 91,70），拖并集 SE 手柄 +11 → 宽度 ×1.1
+  const [msx, msy] = css(5, 5)
+  const [mex, mey] = css(150, 110)
+  await page.eval(`(() => { ${ev('pointerdown', msx, msy)} ${ev('pointermove', mex, mey)} ${ev('pointerup', mex, mey)} return true })()`)
+  await sleep(250)
+  const [hx, hy] = css(111, 90)
+  const rdx = (11 / 200) * rw
+  await page.eval(`(() => { ${ev('pointerdown', hx, hy)} ${ev('pointermove', hx + rdx, hy)} ${ev('pointerup', hx + rdx, hy)} return true })()`)
+  const sizeOf = async (id) => (await comp()).elements.find((e) => e.id === id)?.attrs?.size
+  for (let i = 0; i < 60; i++) {
+    if ((await sizeOf('n0_a')) === '22,20') break
+    await sleep(100)
+  }
+  if ((await sizeOf('n0_a')) !== '22,20') throw new Error(`多选缩放 A：${await sizeOf('n0_a')}`)
+  if (!(await waitXy('n1_b', '100,20'))) throw new Error(`多选缩放 B 位置：${xy(await comp(), 'n1_b')}`)
+  if ((await sizeOf('n2_c')) !== '22,20') throw new Error(`多选缩放 C 尺寸：${await sizeOf('n2_c')}`)
+  if (!(await waitXy('n2_c', '100,70'))) throw new Error(`多选缩放 C 位置：${xy(await comp(), 'n2_c')}`)
+  console.log('multi resize ok: union ×1.1, A/B/C scaled together')
   console.log('PASS p2 multi smoke')
 } catch (e) {
   failed = e

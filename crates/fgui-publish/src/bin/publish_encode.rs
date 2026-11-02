@@ -100,7 +100,8 @@ fn main() {
             "publish-encode compare   --in <expected> --actual <actual> [--detail] [--max-runs N]"
         );
         println!(
-            "publish-encode from-xml  --project <dir> --package <name> [--baseline <bytes>] [--layout <bytes>] [--atlas-page WxH] [--atlas-order <json>] [--atlas-png <path>] [--atlas-auto] [--from-scratch] [--fill-raw] [--fill-strings] [--exclude id1,id2] [--out <bytes>] [--detail]"
+            "publish-encode branch-plan --project <dir> --package <name> [--out <json>]
+         publish-encode from-xml  --project <dir> --package <name> [--baseline <bytes>] [--layout <bytes>] [--atlas-page WxH] [--atlas-order <json>] [--atlas-png <path>] [--atlas-auto] [--from-scratch] [--fill-raw] [--fill-strings] [--branches a,b] [--branch-mode merged|separate] [--branch <name>] [--id-map old=new,...] [--rotated-wh] [--exclude id1,id2] [--out <bytes>] [--detail]"
         );
         std::process::exit(0);
     }
@@ -154,6 +155,47 @@ fn main() {
             }
             if !d.identical {
                 std::process::exit(1);
+            }
+        }
+        "branch-plan" => {
+            let project = f
+                .val("project")
+                .unwrap_or_else(|| panic!("branch-plan 需要 --project"));
+            let package = f
+                .val("package")
+                .unwrap_or_else(|| panic!("branch-plan 需要 --package"));
+            let plan = fgui_publish::branch::discover(std::path::Path::new(project), package)
+                .unwrap_or_else(|e| panic!("分支发现失败：{e}"));
+            let items: Vec<_> = plan
+                .items
+                .iter()
+                .map(|it| {
+                    serde_json::json!({
+                        "branch": it.branch,
+                        "id": it.id,
+                        "kind": it.kind,
+                        "name": it.name,
+                        "path": it.path,
+                        "exported": it.exported,
+                        "width": it.width,
+                        "height": it.height,
+                        "scale": it.scale,
+                        "scale9": it.scale9,
+                        "file": it.file.display().to_string(),
+                        "mainId": it.main_id,
+                    })
+                })
+                .collect();
+            let json = serde_json::json!({
+                "branches": plan.branches,
+                "items": items,
+            });
+            let text = serde_json::to_string_pretty(&json).unwrap();
+            if let Some(p) = f.val("out") {
+                std::fs::write(p, &text).unwrap_or_else(|e| panic!("写 {p} 失败：{e}"));
+                println!("已写出 {p}");
+            } else {
+                println!("{text}");
             }
         }
         "from-xml" => {
@@ -235,6 +277,26 @@ fn main() {
                         .collect()
                 })
                 .unwrap_or_default();
+            let branches: Vec<String> = f
+                .val("branches")
+                .map(|s| {
+                    s.split(',')
+                        .map(|x| x.trim().to_string())
+                        .filter(|x| !x.is_empty())
+                        .collect()
+                })
+                .unwrap_or_default();
+            let id_map: HashMap<String, String> = f
+                .val("id-map")
+                .map(|s| {
+                    s.split(',')
+                        .filter_map(|pair| {
+                            let (old, new) = pair.split_once('=')?;
+                            Some((old.trim().to_string(), new.trim().to_string()))
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
 
             let opts = xmlpkg::Options {
                 project: std::path::Path::new(project),
@@ -247,8 +309,44 @@ fn main() {
                 generate_raw,
                 constructs: constructs.as_ref(),
                 exclude: &exclude,
+                branches: if branches.is_empty() {
+                    None
+                } else {
+                    Some(&branches)
+                },
             };
-            let built = xmlpkg::build(&opts).unwrap_or_else(|e| panic!("从 XML 构建失败：{e}"));
+            let branch_mode = f.val("branch-mode").map(|s| {
+                fgui_publish::branch::BranchMode::parse(s)
+                    .unwrap_or_else(|| panic!("--branch-mode 只支持 merged/separate：{s}"))
+            });
+            let branch = f.val("branch");
+            let mut built = match branch_mode {
+                None => xmlpkg::build(&opts),
+                Some(mode) => {
+                    let plan =
+                        fgui_publish::branch::discover(std::path::Path::new(project), package)
+                            .unwrap_or_else(|e| panic!("分支发现失败：{e}"));
+                    let ctx = fgui_publish::branch::BranchContext {
+                        mode,
+                        plan: &plan,
+                        active: branch,
+                    };
+                    xmlpkg::build_branch(&opts, &ctx)
+                }
+            }
+            .unwrap_or_else(|e| panic!("从 XML 构建失败：{e}"));
+            if !id_map.is_empty() {
+                fgui_publish::idmap::apply(&mut built, &id_map)
+                    .unwrap_or_else(|e| panic!("应用 id 映射失败：{e}"));
+            }
+            if f.flag("rotated-wh") {
+                // 当前编辑器版本对 rotated sprite 的 rect 写 (x,y,h,w)；旧基线写 (x,y,w,h)。
+                for sp in &mut built.sprites {
+                    if sp.rotated {
+                        sp.rect.swap(2, 3);
+                    }
+                }
+            }
             print_summary("XML 构建", &built);
             if let Some(p) = f.val("items-tsv") {
                 let mut s = String::new();

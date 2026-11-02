@@ -36,7 +36,10 @@ fn add_into_self_closing_display_list() {
     let r = p.apply_commands(&[cmd], false).unwrap();
     assert!(r.written, "{r:?}");
     let text = std::fs::read_to_string(root.join("assets/P/Empty.xml")).unwrap();
-    assert!(text.contains("<text"), "自闭合 displayList 没有展开：{text}");
+    assert!(
+        text.contains("<text"),
+        "自闭合 displayList 没有展开：{text}"
+    );
     assert!(text.contains("</displayList>"), "{text}");
 
     // 撤销后回到自闭合原样

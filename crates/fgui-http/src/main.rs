@@ -9,45 +9,68 @@
 //!
 //! - `POST /api/set`：改属性（JSON body，支持 dry_run）
 //!
-//! 启动：`fgui-http --port 7878 [--static apps/viewer/dist]`
+//! 默认只接受同源请求，并可用 `--token` 要求令牌；`--dev` 才开放任意 Origin。
+//! 启动：`fgui-http --port 7878 [--static apps/viewer/dist] [--project <工程>] [--token <token>] [--dev]`
 
 use axum::{
-    extract::Query,
+    extract::{Query, Request, State},
     http::{header, StatusCode},
+    middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::{get, post},
     Json, Router,
 };
 use fgui_model::{Project, SetOp, StructOp};
-use std::collections::BTreeMap;
 use serde::Deserialize;
 use serde_json::Value;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use tower_http::{cors::CorsLayer, services::ServeDir};
 
+#[derive(Clone)]
+struct AppState {
+    /// 启动时绑定的唯一工程；None = 每个请求自带 project。
+    bound: Option<PathBuf>,
+    /// 非空时 /api/* 必须带 X-Rea-Token 或 Authorization: Bearer。
+    token: Option<String>,
+    /// 显式 dev：允许任意 Origin（Vite 5178 等），仅此模式开 permissive CORS。
+    dev: bool,
+    port: u16,
+}
+
 #[derive(Debug, Deserialize)]
 struct BaseQuery {
-    project: String,
+    project: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
 struct ListQuery {
-    project: String,
+    project: Option<String>,
     package: Option<String>,
     kind: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
 struct AssetQuery {
-    project: String,
+    project: Option<String>,
     package: String,
     /// 资源 id 或文件名
     id: String,
 }
 
 #[derive(Debug, Deserialize)]
+struct MovieclipQuery {
+    project: Option<String>,
+    package: String,
+    id: String,
+    /// 指定帧返回 PNG；省略则返回逐帧 meta（data URL + delay）
+    #[serde(default)]
+    frame: Option<usize>,
+}
+
+#[derive(Debug, Deserialize)]
 struct ComponentQuery {
-    project: String,
+    project: Option<String>,
     package: String,
     component: String,
     /// 控制器页：`name:id,name2:id2`；缺省 = XML 的 selected（运行时）语义
@@ -55,22 +78,113 @@ struct ComponentQuery {
 }
 
 fn fail(msg: String) -> Response {
-    (StatusCode::BAD_REQUEST, Json(serde_json::json!({ "error": msg }))).into_response()
+    (
+        StatusCode::BAD_REQUEST,
+        Json(serde_json::json!({ "error": msg })),
+    )
+        .into_response()
 }
 
-fn project(path: &str) -> Result<Project, Response> {
-    Project::open(&PathBuf::from(path)).map_err(|e| fail(e.to_string()))
+fn forbidden(msg: &str) -> Response {
+    (
+        StatusCode::FORBIDDEN,
+        Json(serde_json::json!({ "error": msg })),
+    )
+        .into_response()
 }
 
-async fn info(Query(q): Query<BaseQuery>) -> Response {
-    match project(&q.project) {
+fn unauthorized() -> Response {
+    (
+        StatusCode::UNAUTHORIZED,
+        Json(serde_json::json!({ "error": "需要有效的 X-Rea-Token" })),
+    )
+        .into_response()
+}
+
+#[allow(clippy::result_large_err)]
+fn resolve_project(state: &AppState, requested: Option<&str>) -> Result<Project, Response> {
+    let path = match (&state.bound, requested) {
+        (Some(bound), Some(requested)) => {
+            let requested = PathBuf::from(requested)
+                .canonicalize()
+                .map_err(|e| fail(format!("project 路径无法解析：{e}")))?;
+            if &requested != bound {
+                return Err(forbidden("project 与启动时绑定的工程不一致"));
+            }
+            bound.clone()
+        }
+        (Some(bound), None) => bound.clone(),
+        (None, Some(requested)) => PathBuf::from(requested),
+        (None, None) => return Err(fail("缺少 project 参数".into())),
+    };
+    Project::open(&path).map_err(|e| fail(e.to_string()))
+}
+
+fn origin_allowed(origin: &str, port: u16) -> bool {
+    [
+        format!("http://127.0.0.1:{port}"),
+        format!("http://localhost:{port}"),
+        format!("http://[::1]:{port}"),
+    ]
+    .iter()
+    .any(|allowed| allowed == origin)
+}
+
+fn request_token(req: &Request) -> Option<String> {
+    req.headers()
+        .get("x-rea-token")
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_string)
+        .or_else(|| {
+            req.headers()
+                .get(header::AUTHORIZATION)
+                .and_then(|v| v.to_str().ok())
+                .and_then(|v| v.strip_prefix("Bearer "))
+                .map(str::to_string)
+        })
+        .or_else(|| {
+            // 静态查看器给 <img>/<canvas> 资源 URL 带 token 用；本地工具，可接受。
+            req.uri().query().and_then(|q| {
+                q.split('&')
+                    .find_map(|p| p.strip_prefix("token="))
+                    .filter(|t| !t.is_empty())
+                    .map(str::to_string)
+            })
+        })
+}
+
+async fn guard(State(state): State<AppState>, req: Request, next: Next) -> Response {
+    let path = req.uri().path().to_string();
+    if path.starts_with("/api/") && path != "/api/health" {
+        if let Some(expected) = &state.token {
+            if request_token(&req).as_deref() != Some(expected.as_str()) {
+                return unauthorized();
+            }
+        }
+        // 默认只允许同源；curl / Node 脚本没有 Origin，按本地可信调用处理。
+        if !state.dev {
+            if let Some(origin) = req.headers().get(header::ORIGIN) {
+                let Ok(origin) = origin.to_str() else {
+                    return forbidden("Origin 非法");
+                };
+                if !origin_allowed(origin, state.port) {
+                    return forbidden("跨域写请求被拒绝；开发模式请显式加 --dev");
+                }
+            }
+        }
+    }
+    next.run(req).await
+}
+
+async fn info(State(state): State<AppState>, Query(q): Query<BaseQuery>) -> Response {
+    match resolve_project(&state, q.project.as_deref()) {
         Ok(p) => Json(p.info_json()).into_response(),
         Err(r) => r,
     }
 }
 
-async fn resources(Query(q): Query<ListQuery>) -> Response {
-    match project(&q.project) {
+async fn resources(State(state): State<AppState>, Query(q): Query<ListQuery>) -> Response {
+    match resolve_project(&state, q.project.as_deref()) {
         Ok(p) => Json(p.resources_json(q.package.as_deref(), q.kind.as_deref())).into_response(),
         Err(r) => r,
     }
@@ -93,15 +207,18 @@ fn parse_pages(c: &fgui_model::Component, spec: &str) -> Result<BTreeMap<String,
         let pages = ctrl.get("pages").cloned().unwrap_or_default();
         let ids: Vec<&str> = pages.split(',').step_by(2).collect();
         if !ids.contains(&id) {
-            return Err(format!("控制器 {name} 没有页 {id}（可选：{}）", ids.join(",")));
+            return Err(format!(
+                "控制器 {name} 没有页 {id}（可选：{}）",
+                ids.join(",")
+            ));
         }
         out.insert(name.to_string(), id.to_string());
     }
     Ok(out)
 }
 
-async fn component(Query(q): Query<ComponentQuery>) -> Response {
-    let p = match project(&q.project) {
+async fn component(State(state): State<AppState>, Query(q): Query<ComponentQuery>) -> Response {
+    let p = match resolve_project(&state, q.project.as_deref()) {
         Ok(p) => p,
         Err(r) => return r,
     };
@@ -123,19 +240,79 @@ async fn component(Query(q): Query<ComponentQuery>) -> Response {
     Json(p.component_json_with_pages(pkg, &c, &pages)).into_response()
 }
 
-async fn validate(Query(q): Query<BaseQuery>) -> Response {
-    match project(&q.project) {
+/// movieclip 第一帧 PNG（设计态预览）。
+async fn movieclip(State(state): State<AppState>, Query(q): Query<MovieclipQuery>) -> Response {
+    let p = match resolve_project(&state, q.project.as_deref()) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    let pkg = match p.package(&q.package) {
+        Ok(pkg) => pkg,
+        Err(e) => return fail(e.to_string()),
+    };
+    let Some(res) = pkg.resource_by_id(&q.id) else {
+        return fail(format!("找不到资源 {}", q.id));
+    };
+    if res.kind != "movieclip" {
+        return fail(format!("{} 不是 movieclip", q.id));
+    }
+    let path = match pkg.resource_path(&q.id) {
+        Ok(path) => path,
+        Err(e) => return fail(e.to_string()),
+    };
+    match fgui_publish::xmlpkg::movieclip_frames_png(&path, &res.id) {
+        Ok(frames) if frames.is_empty() => fail("movieclip 没有可预览的帧".into()),
+        Ok(frames) => {
+            if let Some(index) = q.frame {
+                let Some((_, png)) = frames.get(index) else {
+                    return fail(format!("帧 {index} 越界（共 {} 帧）", frames.len()));
+                };
+                return (
+                    [
+                        (header::CONTENT_TYPE, "image/png"),
+                        (header::CACHE_CONTROL, "no-cache"),
+                    ],
+                    png.clone(),
+                )
+                    .into_response();
+            }
+            use base64::Engine;
+            let frames: Vec<Value> = frames
+                .iter()
+                .enumerate()
+                .map(|(index, (delay, png))| {
+                    serde_json::json!({
+                        "index": index,
+                        "delay": delay,
+                        "png": format!(
+                            "data:image/png;base64,{}",
+                            base64::engine::general_purpose::STANDARD.encode(png)
+                        ),
+                    })
+                })
+                .collect();
+            Json(serde_json::json!({ "count": frames.len(), "frames": frames })).into_response()
+        }
+        Err(e) => fail(e.to_string()),
+    }
+}
+
+async fn validate(State(state): State<AppState>, Query(q): Query<BaseQuery>) -> Response {
+    match resolve_project(&state, q.project.as_deref()) {
         Ok(p) => Json(p.validate_json()).into_response(),
         Err(r) => r,
     }
 }
 
-async fn asset(Query(q): Query<AssetQuery>) -> Response {
-    let p = match project(&q.project) {
+async fn asset(State(state): State<AppState>, Query(q): Query<AssetQuery>) -> Response {
+    let p = match resolve_project(&state, q.project.as_deref()) {
         Ok(p) => p,
         Err(r) => return r,
     };
-    let path = match p.package(&q.package).and_then(|pkg| pkg.resource_path(&q.id)) {
+    let path = match p
+        .package(&q.package)
+        .and_then(|pkg| pkg.resource_path(&q.id))
+    {
         Ok(x) => x,
         Err(e) => return fail(e.to_string()),
     };
@@ -174,7 +351,7 @@ async fn asset(Query(q): Query<AssetQuery>) -> Response {
 
 #[derive(Debug, Deserialize)]
 struct SetBody {
-    project: String,
+    project: Option<String>,
     package: String,
     component: String,
     element: String,
@@ -186,8 +363,8 @@ struct SetBody {
     dry_run: bool,
 }
 
-async fn set_props(Json(body): Json<SetBody>) -> Response {
-    let p = match project(&body.project) {
+async fn set_props(State(state): State<AppState>, Json(body): Json<SetBody>) -> Response {
+    let p = match resolve_project(&state, body.project.as_deref()) {
         Ok(p) => p,
         Err(r) => return r,
     };
@@ -209,20 +386,23 @@ async fn set_props(Json(body): Json<SetBody>) -> Response {
 
 #[derive(Debug, Deserialize)]
 struct CommandsBody {
-    project: String,
+    project: Option<String>,
     #[serde(default)]
     commands: Vec<fgui_model::Command>,
     #[serde(default)]
     dry_run: bool,
+    /// 上一份 CommandReport.files；用于撤销/重做时拒绝覆盖外部改动
+    #[serde(default)]
+    expect: Option<BTreeMap<String, String>>,
 }
 
 /// 命令层：批量应用 + 返回逆命令（整批失败会回滚）。
-async fn apply_commands(Json(body): Json<CommandsBody>) -> Response {
-    let p = match project(&body.project) {
+async fn apply_commands(State(state): State<AppState>, Json(body): Json<CommandsBody>) -> Response {
+    let p = match resolve_project(&state, body.project.as_deref()) {
         Ok(p) => p,
         Err(r) => return r,
     };
-    match p.apply_commands(&body.commands, body.dry_run) {
+    match p.apply_commands_checked(&body.commands, body.dry_run, body.expect.as_ref()) {
         Ok(report) => match serde_json::to_value(&report) {
             Ok(v) => Json(v).into_response(),
             Err(e) => fail(e.to_string()),
@@ -233,12 +413,12 @@ async fn apply_commands(Json(body): Json<CommandsBody>) -> Response {
 
 #[derive(Debug, Deserialize)]
 struct UndoBody {
-    project: String,
+    project: Option<String>,
 }
 
 /// 撤销最近一次编辑（返回的 inverse 就是重做命令）。
-async fn undo(Json(body): Json<UndoBody>) -> Response {
-    let p = match project(&body.project) {
+async fn undo(State(state): State<AppState>, Json(body): Json<UndoBody>) -> Response {
+    let p = match resolve_project(&state, body.project.as_deref()) {
         Ok(p) => p,
         Err(r) => return r,
     };
@@ -253,8 +433,92 @@ async fn undo(Json(body): Json<UndoBody>) -> Response {
 }
 
 #[derive(Debug, Deserialize)]
-struct StructBody {
+struct PublishBody {
     project: String,
+    package: String,
+    /// 缺省 `<project>/ui_dist/<package>.bytes`；显式路径必须在工程目录内
+    #[serde(default)]
+    out: Option<String>,
+    #[serde(default)]
+    baseline: Option<String>,
+    #[serde(default)]
+    from_scratch: Option<bool>,
+    #[serde(default)]
+    atlas_png: Option<String>,
+    #[serde(default)]
+    branches: Option<Vec<String>>,
+    /// merged / separate；合并/分离分支发布
+    #[serde(default)]
+    branch_mode: Option<String>,
+    /// merged 模式的活跃分支
+    #[serde(default)]
+    branch: Option<String>,
+    /// 显式资源 id 重映射：{"old00001":"new00001"}
+    #[serde(default)]
+    id_map: Option<HashMap<String, String>>,
+    #[serde(default)]
+    rotated_wh: Option<bool>,
+}
+
+/// 从工程 XML 发布一个包（与 MCP `fgui_publish` 同一套 fgui-publish 逻辑）。
+/// 输出路径限定在工程目录内，避免 HTTP 写入口被用来写任意文件。
+async fn publish(Json(body): Json<PublishBody>) -> Response {
+    let project = PathBuf::from(&body.project);
+    let out =
+        match fgui_publish::publish::http_out_path(&project, &body.package, body.out.as_deref()) {
+            Ok(p) => p,
+            Err(e) => return fail(e.to_string()),
+        };
+    let atlas_png = match body.atlas_png.as_deref() {
+        None => None,
+        Some(p) => match fgui_publish::publish::http_out_path(&project, &body.package, Some(p)) {
+            Ok(p) => Some(p),
+            Err(e) => return fail(e.to_string()),
+        },
+    };
+    let baseline = match body.baseline.as_deref() {
+        None => None,
+        Some(path) => match tokio::fs::read(path).await {
+            Ok(b) => Some(b),
+            Err(e) => return fail(format!("读 baseline {path} 失败：{e}")),
+        },
+    };
+    let from_scratch = body.from_scratch.unwrap_or(baseline.is_none());
+    let branch_mode = match body.branch_mode.as_deref() {
+        None => None,
+        Some(s) => match fgui_publish::branch::BranchMode::parse(s) {
+            Some(m) => Some(m),
+            None => return fail(format!("branch_mode 只支持 merged/separate：{s}")),
+        },
+    };
+    let req = fgui_publish::publish::Request {
+        project: &project,
+        package: &body.package,
+        baseline: baseline.as_deref(),
+        from_scratch,
+        out: &out,
+        atlas_png: atlas_png.as_deref(),
+        branches: body.branches.as_deref(),
+        branch_mode,
+        branch: body.branch.as_deref(),
+        id_map: body.id_map.as_ref(),
+        rotated_wh: body.rotated_wh.unwrap_or(false),
+    };
+    match fgui_publish::publish::from_xml(&req) {
+        Ok(o) => Json(serde_json::json!({
+            "out": out.display().to_string(),
+            "package": body.package,
+            "bytes": o.bytes,
+            "from_scratch": o.from_scratch,
+        }))
+        .into_response(),
+        Err(e) => fail(e.to_string()),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct StructBody {
+    project: Option<String>,
     ops: Vec<StructOp>,
     #[serde(default)]
     dry_run: bool,
@@ -262,8 +526,8 @@ struct StructBody {
 
 /// 结构编辑（增删/复制/移动）：与 MCP 的 fgui_struct 走同一套 fgui-model 事务，
 /// 校验失败会回滚；`dry_run` 只报告不落盘。
-async fn struct_edit(Json(body): Json<StructBody>) -> Response {
-    let p = match project(&body.project) {
+async fn struct_edit(State(state): State<AppState>, Json(body): Json<StructBody>) -> Response {
+    let p = match resolve_project(&state, body.project.as_deref()) {
         Ok(p) => p,
         Err(r) => return r,
     };
@@ -284,15 +548,46 @@ async fn health() -> Json<Value> {
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut port: u16 = 7878;
     let mut static_dir: Option<String> = None;
+    let mut bound: Option<PathBuf> = None;
+    let mut token = std::env::var("REA_HTTP_TOKEN")
+        .ok()
+        .filter(|t| !t.trim().is_empty());
+    let mut dev = false;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
             "--port" => port = args.next().and_then(|v| v.parse().ok()).unwrap_or(7878),
             "--static" => static_dir = args.next(),
+            "--project" => bound = args.next().map(PathBuf::from),
+            "--token" => token = args.next().filter(|t| !t.trim().is_empty()),
+            "--dev" => dev = true,
             other => eprintln!("unknown arg: {other}"),
         }
     }
 
+    let bound = match bound {
+        Some(path) => {
+            let path = path.canonicalize()?;
+            Project::open(&path)?;
+            eprintln!("bound project: {}", path.display());
+            Some(path)
+        }
+        None => None,
+    };
+    match &token {
+        Some(_) => eprintln!("token: required for /api/*"),
+        None => eprintln!("token: disabled（仅同源保护；外部客户端建议 --token）"),
+    }
+    if dev {
+        eprintln!("dev: permissive CORS enabled");
+    }
+
+    let state = AppState {
+        bound,
+        token,
+        dev,
+        port,
+    };
     let api = Router::new()
         .route("/api/health", get(health))
         .route("/api/info", get(info))
@@ -300,12 +595,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/api/component", get(component))
         .route("/api/validate", get(validate))
         .route("/api/asset", get(asset))
+        .route("/api/movieclip", get(movieclip))
         .route("/api/set", post(set_props))
         .route("/api/struct", post(struct_edit))
         .route("/api/commands", post(apply_commands))
-        .route("/api/undo", post(undo));
+        .route("/api/undo", post(undo))
+        .route("/api/publish", post(publish))
+        .layer(middleware::from_fn_with_state(state.clone(), guard))
+        .with_state(state);
 
-    let mut app = api.layer(CorsLayer::permissive());
+    let mut app = if dev {
+        api.layer(CorsLayer::permissive())
+    } else {
+        api
+    };
     if let Some(dir) = static_dir {
         app = app.fallback_service(ServeDir::new(dir).append_index_html_on_directories(true));
         eprintln!("static: serving viewer from given dir");
@@ -316,4 +619,46 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let listener = tokio::net::TcpListener::bind(addr).await?;
     axum::serve(listener, app).await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn token_header_bearer_and_query() {
+        let header = Request::builder()
+            .header("x-rea-token", "abc")
+            .body(axum::body::Body::empty())
+            .unwrap();
+        assert_eq!(request_token(&header).as_deref(), Some("abc"));
+
+        let bearer = Request::builder()
+            .header(header::AUTHORIZATION, "Bearer def")
+            .body(axum::body::Body::empty())
+            .unwrap();
+        assert_eq!(request_token(&bearer).as_deref(), Some("def"));
+
+        let query = Request::builder()
+            .uri("/api/info?project=x&token=ghi")
+            .body(axum::body::Body::empty())
+            .unwrap();
+        assert_eq!(request_token(&query).as_deref(), Some("ghi"));
+
+        let none = Request::builder()
+            .uri("/api/info")
+            .body(axum::body::Body::empty())
+            .unwrap();
+        assert_eq!(request_token(&none), None);
+    }
+
+    #[test]
+    fn origin_check_is_port_scoped() {
+        assert!(origin_allowed("http://127.0.0.1:7878", 7878));
+        assert!(origin_allowed("http://localhost:7878", 7878));
+        assert!(origin_allowed("http://[::1]:7878", 7878));
+        assert!(!origin_allowed("http://127.0.0.1:5178", 7878));
+        assert!(!origin_allowed("https://evil.example", 7878));
+        assert!(!origin_allowed("null", 7878));
+    }
 }

@@ -1,19 +1,19 @@
 {
-  "generatedAt": "2026-11-02T13:57:01.447Z",
+  "generatedAt": "2026-11-02T14:55:05.846Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\217.txt",
   "fingerprint": {
     "git": {
-      "rev": "2a4fc0a3cf6819c8d51c792ffb93fb0b641ae1b1",
+      "rev": "dd7438bf0e3842a9c075e29adec196db67bc1268",
       "dirty": true,
-      "subject": "docs: 记录 Spine 严格 0.5% 判定（mini 过/复杂 7.5%）"
+      "subject": "docs: 更新 Spine 预览收口状态"
     },
     "dist": {
-      "hash": "1616033bfb9c6f39",
-      "files": 45,
-      "bytes": 1238513,
+      "hash": "3b7851a9f6d6083e",
+      "files": 46,
+      "bytes": 1248110,
       "scope": "viewer-src+public+lock"
     },
     "backend": {

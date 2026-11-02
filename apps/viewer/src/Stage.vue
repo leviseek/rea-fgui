@@ -8,7 +8,6 @@ import {
   Skeleton,
   SkeletonBinary,
   SkeletonJson,
-  SkeletonRenderer,
   TextureAtlas,
 } from '@esotericsoftware/spine-canvas'
 import {
@@ -39,6 +38,7 @@ import {
   type ResizeDir,
   type SceneItem,
 } from './render/hit'
+import { drawSpineSoftware } from './render/spineRaster'
 import {
   computeGearHidden,
   firstPage,
@@ -228,8 +228,12 @@ function drawSpine(
   const anchorX = Number.isFinite(ax) ? ax : 0
   const anchorY = Number.isFinite(ay) ? ay : 0
   // Canvas Y-down：官方 localPosition (ax,-ay) + GoWrapper 的 Y 翻转等价于 y=ay、scaleY=-1。
-  skel.x = anchorX
-  skel.y = anchorY
+  // 诊断：官方 loader3D 经过 GoWrapper 的相机/RenderTexture，资源 anchor 不等于最终
+  // 画布坐标（alien fixture 官方等效 y=374，而资源是 380）。默认仍按资源值。
+  const anchorXOverride = new URLSearchParams(location.search).get('spineAnchorX')
+  skel.x = anchorXOverride !== null ? Number(anchorXOverride) : anchorX
+  const anchorYOverride = new URLSearchParams(location.search).get('spineAnchorY')
+  skel.y = anchorYOverride !== null ? Number(anchorYOverride) : anchorY
   skel.scaleX = 1
   skel.scaleY = -1
   skel.updateWorldTransform()
@@ -240,7 +244,10 @@ function drawSpine(
   off.height = dh
   const octx = off.getContext('2d')
   if (!octx) return
-  new SkeletonRenderer(octx).draw(skel)
+  // 官方 Unity GPU 的软件近似：逐像素三角形 + 双线性采样（见 render/spineRaster.ts）。
+  const qp = new URLSearchParams(location.search)
+  // 默认 PMA（官方 Spine 材质路径）；spinePma=0 / spineSS=2|4 仅用于 A/B 诊断。
+  drawSpineSoftware(octx, skel, dw, dh, qp.get('spinePma') !== '0', Number(qp.get('spineSS') ?? 1))
   ctx.drawImage(off, x, y, dw, dh)
 }
 // movieclip 播放：?runtime=1 默认按 .jta 的 delay 循环；mcTime=<ms> 定格到播放时刻，

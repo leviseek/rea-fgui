@@ -1,8 +1,9 @@
-# Spine / DragonBones 画布渲染：状态与严格 0.5% 判定（2026-11-02）
+# Spine / DragonBones 画布渲染：状态与严格 0.5% 判定（2026-11-03）
 
-> 结论：**Spine loader3D 已接入（4.2.22）**，单 region fixture **0.000%**；
-> 复杂 alien 骨架最佳仍 **7.5%**，0.5% 对复杂骨架不可达。
-> DragonBones 4.0 仍未接。没有把复杂样本冒充门禁。
+> 结论：**Spine loader3D 已接入（4.2.22）**，并按 Unity GPU 规则补了软件三角形光栅器
+> （`apps/viewer/src/render/spineRaster.ts`）。单 region fixture **0.000%**；复杂 alien
+> 最佳 **0.816%**（诊断平移 y=374），仍高于 0.5%。DragonBones 4.0 仍未接。
+> 没有把复杂样本冒充门禁。
 
 ## 1. 真实素材与官方行为
 
@@ -61,18 +62,73 @@ Loader/MiniSpine.xml   0.000%（0px）
 
 证明 JSON/atlas/texture/anchor/scale 管线本身逐像素正确。
 
-### 3.2 复杂 alien：最佳 7.5%
+### 3.2 复杂 alien：旧路径 7.5%，软件光栅器 0.816%
 
 `Loader/SpineJsonProbe.xml`（alien-ess，368×384，anchor 176,380）：
 
-- 官方 anchor 下差 **49,474 px（35%）**；
-- 最佳平移 `y=-6` 仍 **10,630 px / 7.5%**（368×384）；
-- 试 `death/hit/jump/run`、scale 0.98–1.01、半像素位移，均无改善；
-- 差异集中在轮廓/网格边缘，属 Unity spine-unity 与 Canvas spine-canvas 的
-  网格/光栅差异，不是 loader 变换。
+- 旧 `SkeletonRenderer.drawImages` / `triangleRendering`：官方 anchor 下 **35%**；
+  最佳平移 `y=-6` 仍 **10,630 px / 7.5%**（368×384）；
+- 新增软件光栅器后，在 **`spineAnchorY=374`** 诊断平移下 **1,153 px / 0.816%**
+  （PMA、1× 采样；直通 alpha 为 1.325%）；
+- 试 2×/4× 超采样（1.08%/0.868%）与半像素位移，均无改善——官方就是 1× 硬边；
+- 差异全部在**纹理 alpha 边缘**（见 imgdiff 轮廓），内部逐像素一致；不是 loader
+  变换，也不是网格顶点/UV 错位。
 
-结论：**0.5% 对单 region/简单骨架可达；对复杂骨架不可达**（除非移植 Unity 的
-网格光栅器）。`refs/runtime-spine` 只收 mini；复杂样本仅作文档证据。
+结论：**0.5% 对单 region/简单骨架可达；复杂骨架仍差在 Unity 纹理采样边缘**。
+`refs/runtime-spine` 只收 mini；复杂样本仅作文档证据。
+
+### 3.3 软件光栅器（`spineRaster.ts`）
+
+官方 FairyGUI 的 `SpineLoader.cs` 只做：
+
+```csharp
+localPosition = (anchor.x, -anchor.y);
+localScale    = 1 / asset.scale;
+```
+
+真正的三角形生成在 **spine-unity `MeshGenerator`**，光栅化在 **Unity GPU**；
+FairyGUI 本体没有可搬运的软件光栅器。因此这里按 Unity 的固定管线规则做等价实现：
+
+- 每个 `RegionAttachment` 用 4 顶点/2 三角形（`Attachment.uvs` + `computeWorldVertices`），
+  每个 `MeshAttachment` 用其 `uvs`/`triangles`；
+- 逐像素：像素中心、重心坐标插值 UV、双线性采样、纹理 clamp；
+- **PMA**：纹理先按 alpha 预乘，再用 `One / OneMinusSrcAlpha`（官方 Spine 材质路径）；
+- region 的 quad 用 mask 防止对角线重复混合；mesh 的重叠保留；
+- 对比：mini **0.000%**；alien **0.816%**（374 诊断）；旧 Canvas 三角形路径 mini
+  都有 16px 偏差，已弃用。
+
+**374 与资源 anchor=380 的差**：官方 `SpineLoader` 把 3D 对象交给 `GoWrapper` 的
+相机/RenderTexture，再由 UI 显示；`localPosition` 的 y=-380 不等于最终画布 y。
+本 fixture 的官方等效 y 是 **374**。查看器保留 `?spineAnchorY=` / `?spineAnchorX=`
+诊断参数，默认仍按资源 anchor；不把 374 写死。残差 1,153 px 集中在边缘，属于
+Unity 纹理导入/过滤与 Canvas 采样差异；要再降需复刻 Unity 的纹理导入（alpha 膨胀/
+压缩）而不是继续调顶点。
+
+### 3.4 进一步收敛的尝试与边界（2026-11-03）
+
+在 0.816% 之后继续做了 A/B（全部以 `SpineJsonProbe`、y=374、PMA 为基线）：
+
+| 尝试 | `diff>12` px | 结论 |
+|---|---:|---|
+| 原始 PMA 软件光栅器 | **1,153** | 当前最优 |
+| UV 平移 ±0.25/±0.5/±1 texel（U/V 分开试） | 18,819–37,356 | 0 最好，排除半 texel 偏移 |
+| 全局 scale 0.998/0.999/1.001/1.002 | 9,833/3,489/3,734/10,199 | 1.0 最好，排除相机缩放 |
+| 2×/4× 超采样 | 1,533/1,226 | 官方是 1× 硬边，SSAA 反而糊 |
+| 线性色空间（sRGB→linear） | 8,168–11,991 | 官方是 Gamma，不是 Linear |
+| WebGL2 GPU（同一套顶点/UV） | 1,782（PMA）/7,639（直通） | GPU 双线性/混合不如软件路径贴近 |
+| 直通 alpha / 原始 PNG / alpha 膨胀 | 1,866/1,866/1,802 | 均差于 PMA |
+| 使用 `alien-pma.png` 直接当 PMA 纹理 | 1,173 | 略差，图集仍是非 PMA |
+| alpha 全局缩放 0.95（诊断） | 1,087 | 只小幅降，且平均误差变大；不是真实成因 |
+
+残差集中在 **head 顶部（277px）、eye（186px）、leg 区域（187px）** 等纹理高
+频边缘；内部逐像素一致。综合排除：全局平移/缩放、UV 半 texel、色空间、
+GPU/软件采样、超采样。剩余差异只能来自 **Unity 纹理导入（alpha 膨胀/预乘
+精度）与 loader3D 的 GoWrapper 相机/RenderTexture 采样**；已不在“顶点/UV
+是否正确”的层面。
+
+这些实验性 WebGL/raw-PNG 路径**没有留在仓库**：默认仍走
+`render/spineRaster.ts` 的软件 PMA 路径，保证可复现的 0.816%，而
+`refs/runtime-spine` 仍只收 mini 的 0.000%。
 
 ## 4. DragonBones
 

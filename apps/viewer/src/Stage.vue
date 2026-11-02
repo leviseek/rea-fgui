@@ -39,6 +39,7 @@ import {
   type SceneItem,
 } from './render/hit'
 import { drawSpineSoftware } from './render/spineRaster'
+import { drawDragonBones, parseDragonTex, type DragonTex } from './render/dragonBones'
 import {
   computeGearHidden,
   firstPage,
@@ -142,6 +143,7 @@ let mcFrameMap = new Map<string, number>()
 const mcFrameCache = new Map<string, MovieclipFrame[]>()
 const resListCache = new Map<string, Res[]>()
 const spineCache = new Map<string, any>()
+const dragonCache = new Map<string, { ske: any; tex: DragonTex; image: HTMLImageElement } | null>()
 
 async function packageResources(pkg: string): Promise<Res[]> {
   const hit = resListCache.get(pkg)
@@ -188,6 +190,32 @@ async function loadSpineData(pkg: string, spineId: string, requireIds: string[])
   }
   spineCache.set(key, data)
   return data
+}
+
+/** 解析 DragonBones 4.0 的 JSON + texture JSON + PNG（loader3D setup pose 用）。 */
+async function loadDragonData(pkg: string, dragonId: string, requireIds: string[]): Promise<{ ske: any; tex: DragonTex; image: HTMLImageElement } | null> {
+  const key = `${pkg}|${dragonId}`
+  if (dragonCache.has(key)) return dragonCache.get(key)!
+  const all = await packageResources(pkg)
+  const byId = new Map(all.map((r) => [r.id, r]))
+  const dragon = byId.get(dragonId)
+  if (!dragon) return null
+  const req = (requireIds.length ? requireIds : dragon.require ?? []).map((id) => byId.get(id)).filter(Boolean) as Res[]
+  const texJson = req.find((r) => r.kind === 'misc' && /\.json$/i.test(r.name))
+  const imgRes = req.find((r) => r.kind === 'image')
+  if (!texJson || !imgRes) return null
+  try {
+    const ske = await fetch(assetUrl(pkg, dragonId)).then((r) => r.json())
+    const texRaw = await fetch(assetUrl(pkg, texJson.id)).then((r) => r.json())
+    const image = await loadImage(assetUrl(pkg, imgRes.id))
+    if (!image) return null
+    const data = { ske, tex: parseDragonTex(texRaw), image }
+    dragonCache.set(key, data)
+    return data
+  } catch {
+    dragonCache.set(key, null)
+    return null
+  }
 }
 
 /** 按官方 SpineLoader 语义画 loader3D：localPosition=(anchor.x,-anchor.y)、scale=1/asset.scale。 */
@@ -3791,6 +3819,17 @@ async function drawElement(
         const dh = h > 0 ? h : res.height || data.height || 16
         drawSpine(ctx, data, x, y, dw, dh, a, res.anchor)
         if (pixiMatrix) unsupportedPixi('loader3D/spine')
+        break
+      }
+      if (res.kind === 'dragonbones') {
+        const data = await loadDragonData(spPkg, res.id, res.require ?? [])
+        if (seq !== renderSeq) {
+          ctx.restore()
+          return
+        }
+        if (!data) break
+        drawDragonBones(ctx, data.ske, data.tex, data.image, x, y)
+        if (pixiMatrix) unsupportedPixi('loader3D/dragonbones')
         break
       }
       // DragonBones 4.0 还未接：预览模式画占位框，flat 抓图计入 unsupported。

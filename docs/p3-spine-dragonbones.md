@@ -2,7 +2,7 @@
 
 > 结论：**Spine loader3D 已接入（4.2.22）**，并按 Unity GPU 规则补了软件三角形光栅器
 > （`apps/viewer/src/render/spineRaster.ts`）。单 region fixture **0.000%**；复杂 alien
-> 按官方组件固定裁剪并启用官方 **straight+One** 混合后是 **0.215%（304px）**，已过 0.5%。DragonBones 4.0 仍未接。
+> 按官方组件固定裁剪并启用官方 **straight+One** 混合后是 **0.215%（304px）**，已过 0.5%；DragonBones 4.0 setup pose **0.190%（913px）** 也已过 0.5%。
 > 没有把复杂样本冒充门禁。
 
 ## 1. 真实素材与官方行为
@@ -186,11 +186,22 @@ OpenFairyGUI 本地仓库是 headless 工程工具链（没有渲染器）；其
 LayaAir + Laya.SpineSkeleton，和 Unity 不是同一渲染器，不能作为 Unity 0.5
 像素基线；只能另做 Laya 对照。
 
-## 4. DragonBones
+## 4. DragonBones 4.0 setup pose：0.190%
 
-仍是 4.0 资产（`dragon_ske.json`/`dragon_tex.json`/`dragon.png`），
-`loader3D` 分支尚未渲染；需要 DragonBones 4.0 runtime 或单 slot 自写 display。
-先做单 slot fixture，再决定是否值得追 0.5%。
+`dragon_ske.json` / `dragon_tex.json` / `dragon.png` 已接（DragonBones **4.0** JSON，
+33 bones / 33 image displays，无 mesh/deform）：
+
+- `apps/viewer/src/render/dragonBones.ts` 按 DragonBones 4.0 的 Y-down setup pose
+  解析 bone 链、slot z 顺序和 image display；
+- `loader3D` 的 `dragonbones` 分支不再画占位框，直接绘制 setup pose；
+- fixture：`scripts/dragon_fixture.mjs` 注入 `Loader/DragonProbe.xml`（800×600，
+  `ui://hzobybbtbiss6`，`autoSize=false`）；
+- 官方组件固定裁剪（`--search 0`）对照：**913 px / 0.190%**，maxΔ=20；
+  差异只在 author 图片边缘，龙本体逐像素一致；
+- `refs/runtime-dragon` + `scripts/sets/runtime-dragon.txt` 留证。
+
+边界：目前只支持 JSON image display 的 setup pose；DragonBones 动画、mesh/deform、
+IK/约束未接；复杂 DragonBones 仍需 runtime 才能追逐帧。
 
 ## 5. 复现（本机外部素材，不入库）
 

@@ -1,0 +1,3 @@
+# DragonBones 4.0 setup pose（image display，无 animation）的官方像素对照。
+# 官方 800×600；我方最小 DragonBones JSON 渲染器和官方 setup pose 对齐。
+Loader/DragonProbe.xml

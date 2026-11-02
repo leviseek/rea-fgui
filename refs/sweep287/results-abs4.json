@@ -1,19 +1,19 @@
 {
-  "generatedAt": "2026-11-01T15:30:52.559Z",
+  "generatedAt": "2026-11-02T13:05:44.933Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\287.txt",
   "fingerprint": {
     "git": {
-      "rev": "7f0c8bac33968bb35b392ce103c214167d4bac1b",
+      "rev": "7a806fb8c509c8c3289f26071c6ad4d9f5c84346",
       "dirty": true,
-      "subject": "fix: 修正 UI 闭环脚本的项目版本读取"
+      "subject": "docs: 修正 oracle 示例的 .fairy 文件名"
     },
     "dist": {
-      "hash": "37aaa731125e059b",
+      "hash": "148f025c4c6fd622",
       "files": 45,
-      "bytes": 1229812,
+      "bytes": 1232684,
       "scope": "viewer-src+public+lock"
     },
     "backend": {

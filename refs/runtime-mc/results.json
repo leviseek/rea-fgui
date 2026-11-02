@@ -1,21 +1,21 @@
 {
-  "generatedAt": "2026-11-01T15:43:34.442Z",
+  "generatedAt": "2026-11-02T13:08:31.251Z",
   "project": "C:\\Temp\\rea-oracle2",
   "keysFile": "scripts\\sets\\runtime-mc.txt",
   "selectMode": "fixed",
   "alphaModel": "premult",
   "oracle": "testview-runtime",
-  "startedAt": "2026-11-01T15:42:42.736Z",
+  "startedAt": "2026-11-02T13:08:17.653Z",
   "fingerprint": {
     "git": {
-      "rev": "7f0c8bac33968bb35b392ce103c214167d4bac1b",
+      "rev": "7a806fb8c509c8c3289f26071c6ad4d9f5c84346",
       "dirty": true,
-      "subject": "fix: 修正 UI 闭环脚本的项目版本读取"
+      "subject": "docs: 修正 oracle 示例的 .fairy 文件名"
     },
     "dist": {
-      "hash": "37aaa731125e059b",
+      "hash": "148f025c4c6fd622",
       "files": 45,
-      "bytes": 1229812,
+      "bytes": 1232684,
       "scope": "viewer-src+public+lock"
     },
     "backend": {
@@ -53,12 +53,7 @@
         19
       ],
       "bg": "#999999",
-      "capture": {
-        "ok": true,
-        "exit": 0,
-        "tail": "=== runtime oracle loaded ===\n=== target Builder/McProbe.xml\nitem=McProbe url=ui://2pshu6oimcprobe1\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: 2090766376 size=21.0x19.0\nobj=FairyGUI.GComponent: 2090766376 size=21.0x19.0 content=21.0x19.0\nbackdrop=#999999\nMC mc target=mc {loading}: 1476015368\nMC mc frame=0 actual=0 ok=true nil\nSNAP Builder__McProbe__mc_mc_f0 21x19 expected=1407,716 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
-        "attempts": 1
-      },
+      "capture": {},
       "bgSource": "testViewBackdrop",
       "ref": "ref/Builder__McProbe__mc_mc_f0.png",
       "ours": "ours/Builder__McProbe__mc_mc_f0.png",
@@ -97,12 +92,7 @@
         19
       ],
       "bg": "#999999",
-      "capture": {
-        "ok": true,
-        "exit": 0,
-        "tail": "=== runtime oracle loaded ===\n=== target Builder/McProbe.xml\nitem=McProbe url=ui://2pshu6oimcprobe1\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: -1231686616 size=21.0x19.0\nobj=FairyGUI.GComponent: -1231686616 size=21.0x19.0 content=21.0x19.0\nbackdrop=#999999\nMC mc target=mc {loading}: -2089970688\nMC mc frame=1 actual=1 ok=true nil\nSNAP Builder__McProbe__mc_mc_f1 21x19 expected=1407,716 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
-        "attempts": 1
-      },
+      "capture": {},
       "bgSource": "testViewBackdrop",
       "ref": "ref/Builder__McProbe__mc_mc_f1.png",
       "ours": "ours/Builder__McProbe__mc_mc_f1.png",
@@ -141,12 +131,7 @@
         19
       ],
       "bg": "#999999",
-      "capture": {
-        "ok": true,
-        "exit": 0,
-        "tail": "=== runtime oracle loaded ===\n=== target Builder/McProbe.xml\nitem=McProbe url=ui://2pshu6oimcprobe1\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: -636556760 size=21.0x19.0\nobj=FairyGUI.GComponent: -636556760 size=21.0x19.0 content=21.0x19.0\nbackdrop=#999999\nMC mc target=mc {loading}: -395942464\nMC mc frame=2 actual=2 ok=true nil\nSNAP Builder__McProbe__mc_mc_f2 21x19 expected=1407,716 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
-        "attempts": 1
-      },
+      "capture": {},
       "bgSource": "testViewBackdrop",
       "ref": "ref/Builder__McProbe__mc_mc_f2.png",
       "ours": "ours/Builder__McProbe__mc_mc_f2.png",
@@ -185,12 +170,7 @@
         19
       ],
       "bg": "#999999",
-      "capture": {
-        "ok": true,
-        "exit": 0,
-        "tail": "=== runtime oracle loaded ===\n=== target Builder/McProbe.xml\nitem=McProbe url=ui://2pshu6oimcprobe1\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: -441809368 size=21.0x19.0\nobj=FairyGUI.GComponent: -441809368 size=21.0x19.0 content=21.0x19.0\nbackdrop=#999999\nMC mc target=mc {loading}: -1741070808\nMC mc frame=3 actual=3 ok=true nil\nSNAP Builder__McProbe__mc_mc_f3 21x19 expected=1407,716 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
-        "attempts": 1
-      },
+      "capture": {},
       "bgSource": "testViewBackdrop",
       "ref": "ref/Builder__McProbe__mc_mc_f3.png",
       "ours": "ours/Builder__McProbe__mc_mc_f3.png",
@@ -229,12 +209,7 @@
         19
       ],
       "bg": "#999999",
-      "capture": {
-        "ok": true,
-        "exit": 0,
-        "tail": "=== runtime oracle loaded ===\n=== target Builder/McProbe.xml\nitem=McProbe url=ui://2pshu6oimcprobe1\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: -1703587800 size=21.0x19.0\nobj=FairyGUI.GComponent: -1703587800 size=21.0x19.0 content=21.0x19.0\nbackdrop=#999999\nMC mc target=mc {loading}: -2107884608\nMC mc frame=4 actual=4 ok=true nil\nSNAP Builder__McProbe__mc_mc_f4 21x19 expected=1407,716 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
-        "attempts": 1
-      },
+      "capture": {},
       "bgSource": "testViewBackdrop",
       "ref": "ref/Builder__McProbe__mc_mc_f4.png",
       "ours": "ours/Builder__McProbe__mc_mc_f4.png",
@@ -273,12 +248,7 @@
         19
       ],
       "bg": "#999999",
-      "capture": {
-        "ok": true,
-        "exit": 0,
-        "tail": "=== runtime oracle loaded ===\n=== target Builder/McProbe.xml\nitem=McProbe url=ui://2pshu6oimcprobe1\nStart ok=true err=nil\n  dc child[0] FairyGUI.GComponent: -1511483352 size=21.0x19.0\nobj=FairyGUI.GComponent: -1511483352 size=21.0x19.0 content=21.0x19.0\nbackdrop=#999999\nMC mc target=mc {loading}: -662278144\nMC mc frame=5 actual=5 ok=true nil\nSNAP Builder__McProbe__mc_mc_f5 21x19 expected=1407,716 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
-        "attempts": 1
-      },
+      "capture": {},
       "bgSource": "testViewBackdrop",
       "ref": "ref/Builder__McProbe__mc_mc_f5.png",
       "ours": "ours/Builder__McProbe__mc_mc_f5.png",

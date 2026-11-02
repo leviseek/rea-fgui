@@ -183,9 +183,7 @@ async function loadSpineData(pkg: string, spineId: string, requireIds: string[])
     } else {
       data = new SkeletonBinary(new AtlasAttachmentLoader(atlas)).readSkeletonData(new Uint8Array(bytes))
     }
-    ;(window as any).__spineDebug = { file: spine.name, anchor: spine.anchor, dataW: data.width, dataH: data.height }
   } catch (err) {
-    ;(window as any).__spineDebug = { error: String(err), file: spine.name }
     data = null
   }
   spineCache.set(key, data)
@@ -3777,6 +3775,9 @@ async function drawElement(
         if (pixiMatrix) unsupportedPixi('loader3D/spine')
         break
       }
+      // DragonBones 4.0 还未接：预览模式画占位框，flat 抓图计入 unsupported。
+      if (flatMode) unsupportedCount++
+      else drawPlaceholder(ctx, x, y, w || res.width || 16, h || res.height || 16, a.name ?? res.name)
       break
     }
     case 'loader': {

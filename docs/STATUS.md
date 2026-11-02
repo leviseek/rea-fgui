@@ -42,7 +42,7 @@ node scripts/spine_mini_fixture.mjs
 python scripts/runtime_oracle.py --project C:/Temp/rea-spine --keys scripts/sets/runtime-spine.txt
 node scripts/movieclip_playback_smoke.mjs`（`refs/runtime-mc`） |
 | movieclip 时序 | `mcTime` 0/50/100/250 → f0/f1/f2/f0（循环），与官方帧 **0px**；显式 `mc` 优先；实时播放帧号推进 | `node scripts/movieclip_playback_smoke.mjs` |
-| Spine loader3D | 单 region `MiniSpine` **0.000%（0px）**；复杂 `alien` 软件光栅器 **0.816%**（`spineAnchorY=374` 诊断；0.5% 仍不可达，见文档） | `node scripts/spine_mini_fixture.mjs` + `python scripts/runtime_oracle.py --project C:/Temp/rea-spine --keys scripts/sets/runtime-spine.txt`（`refs/runtime-spine`）；复杂样本只作文档证据 |
+| Spine loader3D | 单 region `MiniSpine` **0.000%（0px）**；复杂 `alien` 软件光栅器 **0.851%**（默认 anchor/官方组件固定裁剪，`--search 0`；0.5% 仍不可达，见文档） | `node scripts/spine_mini_fixture.mjs` + `python scripts/runtime_oracle.py --project C:/Temp/rea-spine --keys scripts/sets/runtime-spine.txt`（`refs/runtime-spine`）；复杂样本只作文档证据 |
 | list 运行时预览 | `listItems=list:5` 渲染 5 项；`__reaSetListItems` 注入 3 项；未给参数/设计态为 0；Pixi/Canvas 0 差异 | `node scripts/list_runtime_smoke.mjs` |
 | 五界面验收 | 5/5 PASS：9grid resize/文案/撤销、拖动+新增实例、resize+标题、进子组件改文案、克隆/删除；validation 0/190，10.2 s；官方编辑器重开 code=0、5/5，改后像素 5/5 ≤0.5%（3 个 0，MainView 0.057%、StartScene 0.059%） | `node scripts/p2_5ui_accept.mjs --project C:/Temp/rea-p2-5ui2 --base http://127.0.0.1:7880`；`pick_components --project C:/Temp/rea-p2-5ui2 --capture-official/--capture-ours --diff`（证据在 `C:/Temp/rea-accept5-verify`） |
 | 查看器交互 | p2 multi/resize/snap/struct/add/enter 冒烟全 PASS；enter 冒烟的 busy 竞态与 Esc「先清选中再返回」已按现行语义修正 | `scripts/p2_*_smoke.mjs` |
@@ -103,8 +103,9 @@ warn 并跳过基线/发布字节；已提交的 287 ours 图仍会逐张复算�
   `SpineLoader.cs` 语义（`localPosition=(anchor.x,-anchor.y)`、`scale=1/asset.scale`、
   `frame` 是 0..100 百分比）；JSON/二进制都走 `loader3D`。单 region `MiniSpine`
   **0.000%**；复杂 `alien`（19 slots/20 bones）改用 `render/spineRaster.ts` 的软件
-  三角形光栅器（像素中心 + 重心 UV + 双线性 + PMA）后 **0.816%**（`spineAnchorY=374`
-  诊断），残差全在纹理 alpha 边缘；0.5% 对复杂骨架仍不可达。DragonBones 4.0 仍未接。
+  三角形光栅器（像素中心 + 重心 UV + 双线性 + PMA）后 **0.851%**（默认 anchor，
+  `runtime_oracle --search 0` 固定裁剪），残差全在纹理 alpha 边缘；旧 0.816/374 是
+  `choose_crop` 搜索裁剪的测量假象。0.5% 对复杂骨架仍不可达。DragonBones 4.0 仍未接。
   细则见 [p3-spine-dragonbones.md](p3-spine-dragonbones.md)。
 - **编辑器 UI 闭环**：官方编辑器的界面就是 `D:/ai-work/fgui-agent/FairyGUI-Editor/ui`
   这个 FGUI 工程（`fairygui/FairyGUI-Editor`，Unity，Publish 到
@@ -233,7 +234,7 @@ python scripts/publish_after_edit_smoke.py
 
 1. branch merged/separate 发布已接线并与官方 469/806 B 逐字节一致；剩余边界是多分支 atlas 命名与
    无主干 merged 分支资源（只有单分支 fixture 验证），下一步可加第二个分支 fixture 对照。
-2. Spine loader3D 已接（`spine-canvas@4.2.22`）：单 region `MiniSpine` **0.000%**；复杂 `alien` 软件光栅器 **0.816%**（0.5% 不可达，不进门禁）；DragonBones 4.0 仍未接。见 [p3-spine-dragonbones.md](p3-spine-dragonbones.md)。
+2. Spine loader3D 已接（`spine-canvas@4.2.22`）：单 region `MiniSpine` **0.000%**；复杂 `alien` 软件光栅器 **0.851%**（0.5% 不可达，不进门禁）；DragonBones 4.0 仍未接。见 [p3-spine-dragonbones.md](p3-spine-dragonbones.md)。
    过渡的 Sound 与 Transition（播放子组件另一条过渡）已实现；嵌套覆盖属性动画与 Sound，支持递归（深度上限 8）；剩余动作类型（Text/Icon/Pivot/Shake/Animation 等）已补齐，Shake 为近似、Animation 写 frame/playing，画布 movieclip 可定格；movieclip 已补画布播放/循环/倍速。
    过渡定格 oracle 已对 RefreshButton t0 四点 **0.000%**（fps/方向/轴心/循环）；下一步可把 `runtime-trans` 扩到
    带 XY/Alpha/Visible 的 MainView 过渡（需先让 TestView 能切页/触发），以及给 movieclip 做官方帧对照。

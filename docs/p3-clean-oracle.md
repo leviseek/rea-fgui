@@ -241,6 +241,23 @@ MainView 的 `newVersionShow` 是 `Visible true` + `XY y:-34→21`（12 帧 @24f
 边界：画布播放 30fps 节流（.jta 41ms，视觉可能跳帧）；`spine/dragonbones` 仍未接对，评估与官方测试参考见 [p3-spine-dragonbones.md](p3-spine-dragonbones.md)；
 重建 oracle 副本后要先跑一次 fixture 脚本。
 
+### 3.6 Spine loader3D：严格 0.5% 可行性（2026-11-02）
+
+真实素材在 `FairyGUI-Experiments`（Spine 4.2.22，`Loader/Main.xml` 用 `<loader3D>`；
+`<spine>` 元素设计视图/TestView 都不渲染）。用 `spine-canvas@4.2.22` 按官方
+`SpineLoader.cs` 语义（`localPosition=(anchor.x,-anchor.y)`、`scale=1/asset.scale`、
+`frame` 是 0..100 百分比）接 `loader3D`。
+
+- **简单 fixture（单 bone/单 slot/单 region，16×16）**：官方 TestView 与查看器
+  **0.000%（0px）**，证明 JSON/atlas/texture/anchor 管线本身逐像素正确。
+- **复杂 alien**（19 slots/20 bones、带网格）：官方 anchor 下差 49,474 px（35%）；
+  最佳平移（y=-6）仍 **10,630 px / 7.5%**；试 `death/hit/jump/run`、scale、半像素都无改善。
+  剩余是 Unity spine-unity 与 Canvas spine-canvas 的网格/光栅差异，不是 loader 变换。
+
+结论：**0.5% 对单 region/简单骨架可达；对复杂骨架不可达**（除非移植 Unity 的网格光栅）。
+`refs/runtime-spine` 只放 mini（0.000%）；复杂样本仅作文档证据，不冒充门禁。
+DragonBones 4.0 仍未接。
+
 ## 4. 边界
 
 - **默认控制器页**：TestView 第一次 Start 的页；页切换另有 `gear-pages` oracle，

@@ -38,8 +38,11 @@ python scripts/mcp_smoke.py` PASS | 14 工具 |
 | 运行时 oracle（Pixi） | 6/6 @1.0% 与 @0.5%；Button/ComboBox/WindowFrame/ProgressBar 0%，MainView 0.009%、StartScene 0.004% | `python scripts/runtime_oracle.py --skip-editor --renderer pixi` |
 | 过渡定格 oracle | RefreshButton t0（Rotation）t=0/0.25/0.5/0.75s **4/4 @0.000%**；MainView newVersionShow 0.2/0.5 **0.009%/0.158%**；hideProbe（hide fixture）0.25/0.5 **0.009%/0.009%**；共 **8/8** | `node scripts/transition_fixture.mjs` + `python scripts/runtime_oracle.py --keys scripts/sets/runtime-trans.txt`（`refs/runtime-trans`） |
 | movieclip 帧 oracle | McProbe 的 6 帧（loading.jta，21×19）**6/6 @0.000%（0px）**；官方渲染对象是 `FairyEditor.AniSprite`（不是设计 FMovieClip） | `node scripts/movieclip_fixture.mjs` + `python scripts/runtime_oracle.py --keys scripts/sets/runtime-mc.txt
+node scripts/spine_mini_fixture.mjs
+python scripts/runtime_oracle.py --project C:/Temp/rea-spine --keys scripts/sets/runtime-spine.txt
 node scripts/movieclip_playback_smoke.mjs`（`refs/runtime-mc`） |
 | movieclip 时序 | `mcTime` 0/50/100/250 → f0/f1/f2/f0（循环），与官方帧 **0px**；显式 `mc` 优先；实时播放帧号推进 | `node scripts/movieclip_playback_smoke.mjs` |
+| Spine loader3D | 单 region `MiniSpine` **0.000%（0px）**；复杂 `alien` 官方 anchor 35%、最佳平移 **7.5%**（0.5% 不可达，见文档） | `node scripts/spine_mini_fixture.mjs` + `python scripts/runtime_oracle.py --project C:/Temp/rea-spine --keys scripts/sets/runtime-spine.txt`（`refs/runtime-spine`） |
 | list 运行时预览 | `listItems=list:5` 渲染 5 项；`__reaSetListItems` 注入 3 项；未给参数/设计态为 0；Pixi/Canvas 0 差异 | `node scripts/list_runtime_smoke.mjs` |
 | 五界面验收 | 5/5 PASS：9grid resize/文案/撤销、拖动+新增实例、resize+标题、进子组件改文案、克隆/删除；validation 0/190，10.2 s；官方编辑器重开 code=0、5/5，改后像素 5/5 ≤0.5%（3 个 0，MainView 0.057%、StartScene 0.059%） | `node scripts/p2_5ui_accept.mjs --project C:/Temp/rea-p2-5ui2 --base http://127.0.0.1:7880`；`pick_components --project C:/Temp/rea-p2-5ui2 --capture-official/--capture-ours --diff`（证据在 `C:/Temp/rea-accept5-verify`） |
 | 查看器交互 | p2 multi/resize/snap/struct/add/enter 冒烟全 PASS；enter 冒烟的 busy 竞态与 Esc「先清选中再返回」已按现行语义修正 | `scripts/p2_*_smoke.mjs` |
@@ -96,6 +99,12 @@ warn 并跳过基线/发布字节；已提交的 287 ours 图仍会逐张复算�
   带播放/暂停、上一帧/下一帧、
   帧滑杆、循环开关、0.5×/1×/2× 倍速、按帧间隔计时与总时长；空格播放/暂停，←→ 切帧，
   Esc 关闭。弹窗关闭/切换资源会清计时器。
+- **Spine loader3D**：`@esotericsoftware/spine-canvas@4.2.22` + 官方
+  `SpineLoader.cs` 语义（`localPosition=(anchor.x,-anchor.y)`、`scale=1/asset.scale`、
+  `frame` 是 0..100 百分比）；JSON/二进制都走 `loader3D`。单 region `MiniSpine`
+  **0.000%**；复杂 `alien`（19 slots/20 bones）官方 anchor 35%、最佳平移 7.5%——
+  Unity spine-unity 与 Canvas spine-canvas 的网格/光栅差异，0.5% 对复杂骨架不可达。
+  DragonBones 4.0 仍未接。细则见 [p3-spine-dragonbones.md](p3-spine-dragonbones.md)。
 - **编辑器 UI 闭环**：官方编辑器的界面就是 `D:/ai-work/fgui-agent/FairyGUI-Editor/ui`
   这个 FGUI 工程（`fairygui/FairyGUI-Editor`，Unity，Publish 到
   `../UnityProject/Assets/Resources/UI`）——编辑器发布自己的 UI、再加载它。测试语料

@@ -75,7 +75,25 @@ MenuBar 仍是官方 `list`，运行时 item 需要 P4.1 的 List/事件层；�
   `menu.file` → popup 打开 → `menu.file.newProject` → popup 关闭 → `toolbar.save`；
 - MainView 主截图仍是 **608px / 0.063%**（TestView ref 不含菜单/popup）。
 
-## 6. 还缺什么（P4.1/P4.2）
+## 6. P4.4 Window/Dialog：About
+
+- Help → About 打开官方 `Builder/dialogs/AboutDialog.xml`（494×351），用透明 Stage 叠加在
+  `.shell-modal` 遮罩上；
+- 关闭按钮（坐标 392,310 / 按钮实例）与 `Escape` 均可关闭；
+- `node scripts/shell_smoke.mjs` 现在巡检：
+  File popup → `menu.file.newProject`；Help popup → About 打开/关闭；Toolbar → `toolbar.save`；
+- 主 MainView 主截图仍 **608px / 0.063%**（TestView ref 不含菜单/popup/modal）。
+
+## 7. P4.5 真实 Publish 命令
+
+- Toolbar Publish / File → Publish 不再走 stub：Shell 调 `POST /api/publish`；
+- 在 `C:/Temp/fgui-baseline2` 上用官方 UI 壳发布 Basic：
+  `bytes=52516`、`from_scratch=true`，输出
+  `_rea-shell-publish/Basic.bytes`，与官方 Basic 字节数一致；
+- `scripts/shell_publish_smoke.mjs` 覆盖并在 finally 清理临时输出；
+- 这是 P4 的第一个完整闭环：官方 MainView UI → command bus → Rust publish。
+
+## 8. 还缺什么（P4.1/P4.2）
 
 - Runtime UI：Tree/List/ScrollPane、Popup/Window/Dialog、TextInput、焦点/键盘、Drag/Drop、Tooltip；
 - 官方 MenuBar/Toolbar 的真实按钮事件与状态（不只是坐标热点）；
@@ -83,4 +101,5 @@ MenuBar 仍是官方 `list`，运行时 item 需要 P4.1 的 List/事件层；�
 - 命令总线从 stub 切到真实 `POST /api/commands` / publish；
 - AI 面板与 MCP 复用同一命令层。
 
-P4.0/P4.3 的“闭环”是**官方壳 + 可观测命令总线 + 像素对照**；功能闭环在后续阶段补齐。
+P4.0/P4.5 的“闭环”是**官方壳 + 命令总线 + 真实 publish**；Tree/List/Scroll、
+TextInput/焦点与编辑器功能仍在后续阶段补齐。

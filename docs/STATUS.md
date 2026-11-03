@@ -25,6 +25,8 @@
 | P4.1 nested UI hit | 点击保存命中 `raw=icon`、`owner=tbSave`，命令 `toolbar.save`；不再用坐标硬编码 | 同上 |
 | P4.2 MenuBar runtime | 注入 File/Edit/View/Help；点击 File → `menu.file`；MainView + 菜单对 TestView ref **608px / 0.063%** | `node scripts/shell_smoke.mjs`；见 [p4-shell.md](p4-shell.md) |
 | P4.3 PopupMenu | File 打开官方 `PopupMenu.xml`（transparent Stage）；首项 → `menu.file.newProject` 并关闭 | 同上 |
+| P4.4 About Dialog | Help → 官方 `AboutDialog.xml`（494×351）modal；关闭按钮/Escape；shell smoke 覆盖开关 | 同上 |
+| P4.5 真实 Publish | 官方壳 Toolbar Publish → `/api/publish`；Basic **52516 B**，from-scratch；临时输出自动清理 | `node scripts/shell_publish_smoke.mjs`；见 [p4-shell.md](p4-shell.md) |
 | 基线 | 762 个文件与 manifest 一致 | `C:/Temp/fgui-baseline2` |
 | MCP smoke | `node scripts/editor_ui_parity.mjs
 python scripts/editor_ui_publish_smoke.py

@@ -192,6 +192,20 @@ export const api = {
   component: (project: string, packageName: string, component: string) =>
     get<Comp>('component', { project, package: packageName, component }),
   validate: (project: string) => get<Validation>('validate', { project }),
+  publish: async (body: {
+    project: string
+    package: string
+    out?: string
+  }): Promise<{ out: string; package: string; bytes: number; from_scratch: boolean }> => {
+    const res = await fetch('/api/publish', {
+      method: 'POST',
+      headers: authHeaders({ 'content-type': 'application/json' }),
+      body: JSON.stringify(body),
+    })
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error ?? res.statusText)
+    return data
+  },
   struct: async (body: {
     project: string
     ops: {

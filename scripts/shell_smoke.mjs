@@ -26,7 +26,7 @@ const capture = resolve('scripts/capture_stage.mjs')
 
 const url =
   `${base}/?shell=official&project=${encodeURIComponent(project)}&package=Builder&component=MainView.xml`
-const evalExpr = `(async()=>{const s=window.__reaShell;if(!s)return JSON.stringify({error:'NO_SHELL'});const v=await s.dispatch('validate');const main=document.querySelector('.shell-stage canvas');const click=(c,x,y)=>c.dispatchEvent(new PointerEvent('pointerdown',{clientX:c.getBoundingClientRect().left+x,clientY:c.getBoundingClientRect().top+y,bubbles:true}));click(main,15,10);await new Promise(x=>setTimeout(x,900));const menu=s.lastMenu?.command||null;const menuLabel=s.lastMenu?.label||null;let popupCommand=null,popupClosed=false;const pop=document.querySelector('.shell-popup canvas');if(pop){click(pop,25,12);await new Promise(x=>setTimeout(x,180));popupCommand=s.lastCommand?.name;popupClosed=!document.querySelector('.shell-popup canvas')}click(main,316,35);await new Promise(x=>setTimeout(x,120));return JSON.stringify({ready:s.ready,w:main.width,h:main.height,menu,menuLabel,popupCommand,popupClosed,last:s.lastCommand?.name,hit:s.lastHit?.owner?.name,raw:s.lastHit?.raw?.name,validate:!!v})})()`
+const evalExpr = `(async()=>{const s=window.__reaShell;if(!s)return JSON.stringify({error:'NO_SHELL'});const v=await s.dispatch('validate');const main=document.querySelector('.shell-stage canvas');const click=(c,x,y)=>c.dispatchEvent(new PointerEvent('pointerdown',{clientX:c.getBoundingClientRect().left+x,clientY:c.getBoundingClientRect().top+y,bubbles:true}));click(main,15,10);await new Promise(x=>setTimeout(x,900));const menu=s.lastMenu?.command||null;const menuLabel=s.lastMenu?.label||null;let popupCommand=null,popupClosed=false;const pop=document.querySelector('.shell-popup canvas');if(pop){click(pop,25,12);await new Promise(x=>setTimeout(x,180));popupCommand=s.lastCommand?.name;popupClosed=!document.querySelector('.shell-popup canvas')}click(main,170,10);await new Promise(x=>setTimeout(x,900));const helpPop=document.querySelector('.shell-popup canvas');let aboutOpened=false,aboutClosed=false;if(helpPop){click(helpPop,25,12);await new Promise(x=>setTimeout(x,800));aboutOpened=!!s.about;window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));await new Promise(x=>setTimeout(x,150));aboutClosed=!s.about}click(main,316,35);await new Promise(x=>setTimeout(x,120));return JSON.stringify({ready:s.ready,w:main.width,h:main.height,menu,menuLabel,popupCommand,popupClosed,aboutOpened,aboutClosed,last:s.lastCommand?.name,hit:s.lastHit?.owner?.name,raw:s.lastHit?.raw?.name,validate:!!v})})()`
 const cap = spawnSync(process.execPath, [capture, '--out', out, '--canvas-data', '--wait', '8000', '--eval', evalExpr, '--url', url], {
   encoding: 'utf8',
   timeout: 180_000,
@@ -42,7 +42,7 @@ if (!evalLine) {
 }
 const raw = JSON.parse(evalLine.slice(5))
 const got = typeof raw === 'string' ? JSON.parse(raw) : raw
-if (!got.ready || got.w !== 1200 || got.h !== 800 || got.last !== 'toolbar.save' || got.hit !== 'tbSave' || got.menu !== 'menu.file' || got.menuLabel !== 'File' || got.popupCommand !== 'menu.file.newProject' || !got.popupClosed) {
+if (!got.ready || got.w !== 1200 || got.h !== 800 || got.last !== 'toolbar.save' || got.hit !== 'tbSave' || got.menu !== 'menu.file' || got.menuLabel !== 'File' || got.popupCommand !== 'menu.file.newProject' || !got.popupClosed || !got.aboutOpened || !got.aboutClosed) {
   console.error('shell bus 失败：', got)
   process.exit(1)
 }
@@ -57,4 +57,4 @@ if (!Number.isFinite(ratio) || ratio > 0.005) {
   console.error(`MainView 像素失败：${px}px / ${(ratio * 100).toFixed(3)}%`)
   process.exit(1)
 }
-console.log(JSON.stringify({ ok: true, w: got.w, h: got.h, menu: got.menu, popupCommand: got.popupCommand, last: got.last, hit: got.hit, raw: got.raw, diffPixels: px, ratio }))
+console.log(JSON.stringify({ ok: true, w: got.w, h: got.h, menu: got.menu, popupCommand: got.popupCommand, aboutOpened: got.aboutOpened, aboutClosed: got.aboutClosed, last: got.last, hit: got.hit, raw: got.raw, diffPixels: px, ratio }))

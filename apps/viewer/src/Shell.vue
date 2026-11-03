@@ -32,7 +32,7 @@ const MENU_ITEMS: Record<string, MenuItem[]> = {
   File: [
     { title: 'New Project', command: 'menu.file.newProject' },
     { title: 'Open Project...', command: 'menu.file.openProject' },
-    { title: 'Save', command: 'menu.file.save' },
+    { title: 'Publish', command: 'menu.file.publish' },
   ],
   Edit: [
     { title: 'Undo', command: 'menu.edit.undo' },
@@ -48,6 +48,7 @@ const MENU_ITEMS: Record<string, MenuItem[]> = {
 }
 const popup = ref<PopupState | null>(null)
 const popupComp = ref<Comp | null>(null)
+const about = ref<Comp | null>(null)
 
 type ShellCommand = {
   name: string
@@ -65,6 +66,12 @@ async function dispatch(name: string, payload?: unknown): Promise<ShellCommand> 
     else if (name === 'open') {
       await load()
       result = { component: comp.value?.component ?? component }
+    } else if (name === 'publish' || name === 'toolbar.publish' || name === 'menu.file.publish') {
+      result = await api.publish({
+        project,
+        package: 'Basic',
+        out: '_rea-shell-publish/Basic.bytes',
+      })
     } else {
       // P4.0 命令总线：先保证 UI 动作可被观测/替换，具体编辑命令在 P4.1+ 接。
       result = { stub: true, command: name }
@@ -189,6 +196,25 @@ function onPopupHit(p: { raw: any; owner: any }) {
   if (!item) return
   void dispatch(item.command)
   closePopup()
+  if (item.command === 'menu.help.about') void openAbout()
+}
+
+async function openAbout() {
+  try {
+    about.value = await api.component(project, 'Builder', 'AboutDialog.xml')
+  } catch {
+    about.value = null
+  }
+}
+
+function closeAbout() {
+  about.value = null
+}
+
+function onModalHit(p: { raw: any; owner: any }) {
+  // AboutDialog 的关闭按钮在 (392,310)，按钮实例名 n14；坐标兜底避免依赖内部命名。
+  const raw = p.raw
+  if (p.owner?.name === 'n14' || (raw && raw.x >= 380 && raw.y >= 300)) closeAbout()
 }
 
 function onKey(e: KeyboardEvent) {
@@ -202,9 +228,10 @@ function onKey(e: KeyboardEvent) {
   } else if (e.key === 'F5') {
     e.preventDefault()
     void dispatch('test')
-  } else if (e.key === 'Escape' && popup.value) {
+  } else if (e.key === 'Escape' && (about.value || popup.value)) {
     e.preventDefault()
-    closePopup()
+    if (about.value) closeAbout()
+    else closePopup()
   }
 }
 
@@ -235,6 +262,9 @@ onMounted(async () => {
     },
     get popup() {
       return popup.value
+    },
+    get about() {
+      return about.value
     },
     hits,
     dispatch,
@@ -294,6 +324,18 @@ onBeforeUnmount(() => {
         @hit="onPopupHit"
       />
     </div>
+    <div v-if="about" class="shell-modal" @pointerdown.self="closeAbout">
+      <div class="shell-dialog">
+        <Stage
+          :comp="about"
+          :project="project"
+          pkg="Builder"
+          :selected-ids="[]"
+          :transparent="true"
+          @hit="onModalHit"
+        />
+      </div>
+    </div>
     <div v-if="error" class="shell-error">{{ error }}</div>
   </div>
 </template>
@@ -327,6 +369,34 @@ onBeforeUnmount(() => {
   z-index: 20;
   width: 200px;
   height: 60px;
+}
+.shell-modal {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.45);
+}
+.shell-dialog {
+  width: 494px;
+  height: 351px;
+}
+:deep(.shell-dialog .preview) {
+  padding: 0;
+  background: transparent !important;
+  border: 0;
+  min-height: 0;
+  text-align: left;
+  overflow: visible;
+}
+:deep(.shell-dialog .canvas-box) {
+  display: block;
+}
+:deep(.shell-dialog .preview-meta),
+:deep(.shell-dialog .pixi-note) {
+  display: none;
 }
 :deep(.shell-popup .preview) {
   padding: 0;

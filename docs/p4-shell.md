@@ -93,7 +93,19 @@ MenuBar 仍是官方 `list`，运行时 item 需要 P4.1 的 List/事件层；�
 - `scripts/shell_publish_smoke.mjs` 覆盖并在 finally 清理临时输出；
 - 这是 P4 的第一个完整闭环：官方 MainView UI → command bus → Rust publish。
 
-## 8. 还缺什么（P4.1/P4.2）
+## 8. P4.6 List 运行时滚动
+
+- `Stage` 增加列表滚动：内容超出可视区时可滚轮滚动（纵向/横向），裁剪仍在
+  列表 margin 内框；滚轮只作用于指针命中的那个 List；
+- PopupMenu 通过 `:list-scroll="true"` 强制列表可滚（官方设计态 200×60 只放
+  3 项，运行时菜单需要滚动）；
+- 点中滚动后的项：`__reaListScroll()` 暴露偏移，`Shell` 用它把 raw.y 映射回
+  菜单索引，而不是固定 `(raw.y-1)/22`；
+- `scripts/shell_scroll_smoke.mjs`：
+  File → 滚轮（偏移 **22**）→ 点 Publish → 真实发布 **52516 B**，弹出层关闭；
+- 主 MainView 截图仍 **608px / 0.063%**。
+
+## 9. 还缺什么（P4.1/P4.2）
 
 - Runtime UI：Tree/List/ScrollPane、Popup/Window/Dialog、TextInput、焦点/键盘、Drag/Drop、Tooltip；
 - 官方 MenuBar/Toolbar 的真实按钮事件与状态（不只是坐标热点）；

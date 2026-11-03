@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-03T03:35:00.000Z",
+  "generatedAt": "2026-11-03T03:55:00.000Z",
   "project": "C:\\Temp\\rea-spine",
   "keysFile": "scripts\\sets\\runtime-spine.txt",
   "selectMode": "fixed",
@@ -8,14 +8,14 @@
   "startedAt": "2026-11-02T13:57:21.043Z",
   "fingerprint": {
     "git": {
-      "rev": "48055236aa69292cd3dc845d710c2aad2a3a1bfd",
+      "rev": "a30b2178cae473dddb21667222be6049ae9af173",
       "dirty": true,
-      "subject": "feat: 接入官方 PopupMenu 浮层"
+      "subject": "feat: 接入官方 AboutDialog 与真实发布"
     },
     "dist": {
-      "hash": "cdf2ee512c8ea3f8",
+      "hash": "003b42db11942230",
       "files": 48,
-      "bytes": 1269246,
+      "bytes": 1271744,
       "scope": "viewer-src+public+lock"
     },
     "backend": {

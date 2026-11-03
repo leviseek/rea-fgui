@@ -99,6 +99,8 @@ const props = defineProps<{
   pages?: Record<string, string>
   selectedIds?: string[]
   transparent?: boolean
+  /** 运行时列表滚动（P4.6）：PopupMenu 等设计高度小于内容高度的列表。 */
+  listScroll?: boolean
 }>()
 const emit = defineEmits<{
   select: [p: { id: string; additive: boolean }]
@@ -117,6 +119,20 @@ const overlay = ref<HTMLCanvasElement | null>(null)
 const zoom = ref(1)
 const missing = ref(0)
 const flat = computed(() => new URLSearchParams(location.search).has('flat'))
+type ListRect = {
+  key: string
+  x: number
+  y: number
+  w: number
+  h: number
+  viewW: number
+  viewH: number
+  contentW: number
+  contentH: number
+  dir: string
+}
+const scrollOffsets = new Map<string, number>()
+let listRects: ListRect[] = []
 // 实验渲染后端：?renderer=pixi 时尝试用 PixiJS 重画同一份 scene；不支持则整体回退 Canvas2D。
 const pixiMode = new URLSearchParams(location.search).get('renderer') === 'pixi'
 const pixiState = ref<{ ok: boolean; reason?: string } | null>(null)
@@ -734,6 +750,31 @@ function toScene(e: { clientX: number; clientY: number }): { x: number; y: numbe
   const r = cv.getBoundingClientRect()
   if (!r.width || !r.height) return null
   return { x: ((e.clientX - r.left) * cv.width) / r.width, y: ((e.clientY - r.top) * cv.height) / r.height }
+}
+
+function onWheel(e: WheelEvent) {
+  if (!props.comp) return
+  const p = toScene(e)
+  if (!p) return
+  for (let i = listRects.length - 1; i >= 0; i--) {
+    const r = listRects[i]
+    if (p.x < r.x || p.x >= r.x + r.w || p.y < r.y || p.y >= r.y + r.h) continue
+    const dir = r.dir
+    const vertical = dir === '' || dir.includes('vertical') || dir === 'both'
+    const horizontal = dir.includes('horizontal') || dir === 'both'
+    const max = vertical ? Math.max(0, r.contentH - r.viewH) : Math.max(0, r.contentW - r.viewW)
+    if (max <= 0) return
+    const delta = vertical ? e.deltaY : e.deltaX
+    if (!delta) return
+    const cur = scrollOffsets.get(r.key) ?? 0
+    const next = Math.max(0, Math.min(max, cur + delta))
+    if (next !== cur) {
+      scrollOffsets.set(r.key, next)
+      void render()
+    }
+    e.preventDefault()
+    return
+  }
 }
 
 function onDblClick(e: MouseEvent) {
@@ -4117,7 +4158,7 @@ async function drawElement(
       // margin 是 FList 内容区的内边距，与 overflow 无关：ProjectSettingsDialog 的
       // 页签列表（visible）margin=1,1,1,1，官方首项从 y=24(=23+1) 起；PreferencesDialog
       // 的 tab list margin 上/下按 FGUI 顺序（上,下,左,右）解析后上=0，不受影响。
-      const scrollable = a.overflow === 'scroll'
+      const scrollable = a.overflow === 'scroll' || props.listScroll === true
       const ml0 = ml
       const mt0 = mt
       // GList 的 autoResizeItem（编辑器序列化成 autoItemSize，缺省 **开**：全工程只有
@@ -4244,6 +4285,17 @@ async function drawElement(
         mt0 +
         itemDefs.reduce((s, d) => s + (horizontal ? d.ih : d.ih), 0) +
         Math.max(0, items.length - 1) * lineStep
+      const viewW = Math.max(0, w - ml0 - mr - (scrollable ? 12 : 0))
+      const viewH = Math.max(0, h - mt0 - mb - (scrollable ? 12 : 0))
+      const maxScrollX = scrollable ? Math.max(0, hContentTotal - viewW) : 0
+      const maxScrollY = scrollable ? Math.max(0, vContentTotal - viewH) : 0
+      const scrollKey = `${stack.join('/')}:${String(a.name ?? a.id ?? 'list')}`
+      const offX = Math.max(0, Math.min(scrollOffsets.get(scrollKey) ?? 0, maxScrollX))
+      const offY = Math.max(0, Math.min(scrollOffsets.get(scrollKey) ?? 0, maxScrollY))
+      if (scrollable) {
+        scrollOffsets.set(scrollKey, offY)
+        listRects.push({ key: scrollKey, x, y, w, h, viewW, viewH, contentW: hContentTotal, contentH: vContentTotal, dir: String(a.scroll ?? '') })
+      }
       ctx.save()
       ctx.translate(x, y)
       ctx.beginPath()
@@ -4280,8 +4332,8 @@ async function drawElement(
           h: Math.max(0, h - mt0 - mb - barH),
         })
       }
-      let oy = mt0
-      let ox = ml0
+      let oy = mt0 - offY
+      let ox = ml0 - offX
       let itemIndex = 0
       let hContentW = 0
       let lineMaxH = 0
@@ -4324,8 +4376,8 @@ async function drawElement(
         // 再用 relation 把背景图拉开。autoItemSize="false" 也不影响这个自然尺寸。
         // 宽度已在预扫里算好（itemWidths），这里直接用。
         const itemWRender = horizontal ? itemWidths[itemIndex] ?? d.iw : itemW
-        if (flowHz && ox > ml0 && ox - ml0 + itemWRender > w - ml0 - mr) {
-          ox = ml0
+        if (flowHz && ox > ml0 - offX && ox - (ml0 - offX) + itemWRender > w - ml0 - mr) {
+          ox = ml0 - offX
           oy += lineMaxH + lineStep
           lineMaxH = 0
         }
@@ -5092,6 +5144,7 @@ async function renderOnce() {
   }
   missing.value = 0
   scene = []
+  listRects = []
   // 根组件也用 prepareChild：根层元素同样可能带扩展实例（如 FrameValuePropsPanel
   // 里 NumericInput 上的 <Label title="100000"/>），扩展属性要作用到子组件的 text。
   const rootPages = new Map(Object.entries(props.pages ?? {}))
@@ -5112,6 +5165,8 @@ async function renderOnce() {
   el.dataset.sceneCount = String(scene.length)
   ;(window as any).__reaScene = scene
   ;(window as any).__reaHitTest = (px: number, py: number) => hitTest(scene, px, py)
+  ;(window as any).__reaListRects = listRects
+  ;(window as any).__reaListScroll = () => [...scrollOffsets.entries()]
   ;(window as any).__reaHitTestCss = (clientX: number, clientY: number) => {
     const cv = canvas.value
     if (!cv) return null
@@ -5215,6 +5270,7 @@ watch(() => props.selectedIds, () => drawOverlay())
         @pointerup="onPointerUp"
         @pointercancel="onPointerUp"
         @dblclick="onDblClick"
+        @wheel.prevent="onWheel"
       />
       <canvas ref="overlay" class="overlay" />
     </div>

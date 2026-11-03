@@ -188,10 +188,21 @@ function closePopup() {
   popupComp.value = null
 }
 
+function popupScrollOffset(): number {
+  const rows = (window as any).__reaListScroll?.() as [string, number][] | undefined
+  return Array.isArray(rows) && rows.length ? rows[0][1] : 0
+}
+
 function onPopupHit(p: { raw: any; owner: any }) {
   const raw = p.raw
   if (!popup.value || raw?.component !== 'Basic/PopupMenuItem.xml') return
-  const idx = Math.max(0, Math.min(popup.value.items.length - 1, Math.floor((raw.y - 1) / 22)))
+  const idx = Math.max(
+    0,
+    Math.min(
+      popup.value.items.length - 1,
+      Math.floor((raw.y + popupScrollOffset() - 1) / 22),
+    ),
+  )
   const item = popup.value.items[idx]
   if (!item) return
   void dispatch(item.command)
@@ -321,6 +332,7 @@ onBeforeUnmount(() => {
         pkg="Basic"
         :selected-ids="[]"
         :transparent="true"
+        :list-scroll="true"
         @hit="onPopupHit"
       />
     </div>

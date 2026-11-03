@@ -105,7 +105,19 @@ MenuBar 仍是官方 `list`，运行时 item 需要 P4.1 的 List/事件层；�
   File → 滚轮（偏移 **22**）→ 点 Publish → 真实发布 **52516 B**，弹出层关闭；
 - 主 MainView 截图仍 **608px / 0.063%**。
 
-## 9. 还缺什么（P4.1/P4.2）
+## 9. P4.7 TextInput 焦点 + PreferencesDialog
+
+- Stage 对 `Basic/Input/TextInput.xml` 的命中打开 HTML 输入层（位置/尺寸跟随 zoom）；
+  输入写回 `textInputValues` 并重绘 TextInput 的 title；
+- 失焦 / Escape 关闭输入层；
+- Edit → Preferences 打开官方 `PreferencesDialog.xml`（587×465）模态；
+- `scripts/shell_prefs_smoke.mjs`：
+  Edit popup → 滚动 → Preferences；
+  点 TextInput（293,149）→ 输入 `Hello` → `__reaTextInputs()` 得到
+  `[["n72_oqea","Hello"]]` → Escape 关闭窗口；
+- 只做运行时 UI，不回写工程设置。
+
+## 10. 还缺什么（P4.1/P4.2）
 
 - Runtime UI：Tree/List/ScrollPane、Popup/Window/Dialog、TextInput、焦点/键盘、Drag/Drop、Tooltip；
 - 官方 MenuBar/Toolbar 的真实按钮事件与状态（不只是坐标热点）；

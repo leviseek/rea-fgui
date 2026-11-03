@@ -38,6 +38,7 @@ const MENU_ITEMS: Record<string, MenuItem[]> = {
     { title: 'Undo', command: 'menu.edit.undo' },
     { title: 'Redo', command: 'menu.edit.redo' },
     { title: 'Cut', command: 'menu.edit.cut' },
+    { title: 'Preferences...', command: 'menu.edit.preferences' },
   ],
   View: [
     { title: 'Zoom In', command: 'menu.view.zoomIn' },
@@ -49,6 +50,7 @@ const MENU_ITEMS: Record<string, MenuItem[]> = {
 const popup = ref<PopupState | null>(null)
 const popupComp = ref<Comp | null>(null)
 const about = ref<Comp | null>(null)
+const prefs = ref<Comp | null>(null)
 
 type ShellCommand = {
   name: string
@@ -208,6 +210,7 @@ function onPopupHit(p: { raw: any; owner: any }) {
   void dispatch(item.command)
   closePopup()
   if (item.command === 'menu.help.about') void openAbout()
+  if (item.command === 'menu.edit.preferences') void openPrefs()
 }
 
 async function openAbout() {
@@ -220,6 +223,18 @@ async function openAbout() {
 
 function closeAbout() {
   about.value = null
+}
+
+async function openPrefs() {
+  try {
+    prefs.value = await api.component(project, 'Builder', 'PreferencesDialog.xml')
+  } catch {
+    prefs.value = null
+  }
+}
+
+function closePrefs() {
+  prefs.value = null
 }
 
 function onModalHit(p: { raw: any; owner: any }) {
@@ -239,9 +254,10 @@ function onKey(e: KeyboardEvent) {
   } else if (e.key === 'F5') {
     e.preventDefault()
     void dispatch('test')
-  } else if (e.key === 'Escape' && (about.value || popup.value)) {
+  } else if (e.key === 'Escape' && (prefs.value || about.value || popup.value)) {
     e.preventDefault()
-    if (about.value) closeAbout()
+    if (prefs.value) closePrefs()
+    else if (about.value) closeAbout()
     else closePopup()
   }
 }
@@ -276,6 +292,9 @@ onMounted(async () => {
     },
     get about() {
       return about.value
+    },
+    get prefs() {
+      return prefs.value
     },
     hits,
     dispatch,
@@ -336,6 +355,17 @@ onBeforeUnmount(() => {
         @hit="onPopupHit"
       />
     </div>
+    <div v-if="prefs" class="shell-modal" @pointerdown.self="closePrefs">
+      <div class="shell-dialog shell-prefs">
+        <Stage
+          :comp="prefs"
+          :project="project"
+          pkg="Builder"
+          :selected-ids="[]"
+          :transparent="true"
+        />
+      </div>
+    </div>
     <div v-if="about" class="shell-modal" @pointerdown.self="closeAbout">
       <div class="shell-dialog">
         <Stage
@@ -394,6 +424,10 @@ onBeforeUnmount(() => {
 .shell-dialog {
   width: 494px;
   height: 351px;
+}
+.shell-prefs {
+  width: 587px;
+  height: 465px;
 }
 :deep(.shell-dialog .preview) {
   padding: 0;

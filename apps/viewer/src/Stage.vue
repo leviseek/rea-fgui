@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import {
   AnimationState,
   AnimationStateData,
@@ -119,6 +119,18 @@ const overlay = ref<HTMLCanvasElement | null>(null)
 const zoom = ref(1)
 const missing = ref(0)
 const flat = computed(() => new URLSearchParams(location.search).has('flat'))
+const inputStyle = computed(() => {
+  const f = inputFocus.value
+  if (!f) return {}
+  const z = zoom.value
+  return {
+    left: `${f.x * z}px`,
+    top: `${f.y * z}px`,
+    width: `${Math.max(24, f.w * z)}px`,
+    height: `${Math.max(12, f.h * z)}px`,
+    fontSize: `${Math.max(10, Math.min(18, f.h * z * 0.62))}px`,
+  }
+})
 type ListRect = {
   key: string
   x: number
@@ -133,6 +145,10 @@ type ListRect = {
 }
 const scrollOffsets = new Map<string, number>()
 let listRects: ListRect[] = []
+type InputFocus = { id: string; x: number; y: number; w: number; h: number; value: string }
+const textInputValues = new Map<string, string>()
+const inputFocus = ref<InputFocus | null>(null)
+const inputEl = ref<HTMLInputElement | null>(null)
 // 实验渲染后端：?renderer=pixi 时尝试用 PixiJS 重画同一份 scene；不支持则整体回退 Canvas2D。
 const pixiMode = new URLSearchParams(location.search).get('renderer') === 'pixi'
 const pixiState = ref<{ ok: boolean; reason?: string } | null>(null)
@@ -777,6 +793,33 @@ function onWheel(e: WheelEvent) {
   }
 }
 
+function openTextInput(owner: any) {
+  const id = String(owner.id ?? '')
+  inputFocus.value = {
+    id,
+    x: Number(owner.x ?? 0),
+    y: Number(owner.y ?? 0),
+    w: Number(owner.w ?? 0),
+    h: Number(owner.h ?? 0),
+    value: textInputValues.get(id) ?? '',
+  }
+  void nextTick(() => {
+    inputEl.value?.focus()
+    inputEl.value?.select()
+  })
+}
+
+function closeTextInput() {
+  inputFocus.value = null
+}
+
+function onTextInput() {
+  const f = inputFocus.value
+  if (!f) return
+  textInputValues.set(f.id, f.value)
+  void render()
+}
+
 function onDblClick(e: MouseEvent) {
   if (flat.value || !props.comp) return
   const p = toScene(e)
@@ -799,6 +842,11 @@ function onPointerDown(e: PointerEvent) {
   // UI 点击：命中 icon/text 时取最近的 depth=1 组件；选择和拖拽仍走 rootOwnerAt。
   if (idx >= 0) {
     const ui = uiOwnerAt(scene, idx, p.x, p.y)
+    const rawIsInput = /\/Input\/TextInput\.xml$/.test(String(raw?.component ?? ''))
+    const uiIsInput = /\/Input\/TextInput\.xml$/.test(String(ui?.component ?? ''))
+    const host = componentAt(scene, p.x, p.y)
+    if ((rawIsInput || uiIsInput) && (host || ui || raw)) openTextInput(host ?? ui ?? raw)
+    else if (inputFocus.value) closeTextInput()
     emit('hit', {
       raw: raw ? { id: raw.id, name: raw.name, kind: raw.kind, component: raw.component, depth: raw.depth, x: raw.x, y: raw.y, w: raw.w, h: raw.h } : null,
       owner: ui ? { id: ui.id, name: ui.name, kind: ui.kind, component: ui.component, depth: ui.depth, x: ui.x, y: ui.y, w: ui.w, h: ui.h } : null,
@@ -3760,6 +3808,15 @@ async function drawElement(
       const titleItem =
         textItems.find((i) => i.el.attrs.name === 'title') ??
         (textItems.length === 1 ? textItems[0] : null)
+      // P4.7：知道 TextInput 实例 id 的运行时输入值，作为标题扩展叠到 title 文本上。
+      const typed = key.endsWith('/Input/TextInput.xml') ? textInputValues.get(String(a.id ?? '')) : undefined
+      const selfExtLive =
+        typed === undefined
+          ? selfExt
+          : ({
+              ...(selfExt ?? { id: '', name: '', kind: 'Label', depth: 0, attrs: {} }),
+              attrs: { ...(selfExt?.attrs ?? {}), title: typed },
+            } as Elem)
       for (const item of items) {
         // 当前组件实例的扩展属性（如 <Button icon>）要作用到它的直接 loader/text；
         // 嵌套组件自身也可能带默认扩展（如 RelationLabel 的 title 是
@@ -3767,8 +3824,8 @@ async function drawElement(
         // 必须覆盖它，因此对 name=title/icon 的子对象优先传外层扩展。
         const cname = item.el.attrs.name
         let childExt: Elem | null = item.ext
-        if (selfExt && (cname === 'title' || cname === 'icon')) childExt = selfExt
-        else if (selfExt && titleItem && item.el === titleItem.el) childExt = selfExt
+        if (selfExtLive && (cname === 'title' || cname === 'icon')) childExt = selfExtLive
+        else if (selfExtLive && titleItem && item.el === titleItem.el) childExt = selfExtLive
         const childId = String(item.el.attrs.id ?? item.el.attrs.name ?? '')
         const childPath = childId ? (path ? `${path}/${childId}` : childId) : path
         await drawElement(ctx, item.el, seq, childPkg, [...stack, key], childExt, childPath)
@@ -5167,6 +5224,7 @@ async function renderOnce() {
   ;(window as any).__reaHitTest = (px: number, py: number) => hitTest(scene, px, py)
   ;(window as any).__reaListRects = listRects
   ;(window as any).__reaListScroll = () => [...scrollOffsets.entries()]
+  ;(window as any).__reaTextInputs = () => [...textInputValues.entries()]
   ;(window as any).__reaHitTestCss = (clientX: number, clientY: number) => {
     const cv = canvas.value
     if (!cv) return null
@@ -5273,6 +5331,16 @@ watch(() => props.selectedIds, () => drawOverlay())
         @wheel.prevent="onWheel"
       />
       <canvas ref="overlay" class="overlay" />
+      <input
+        v-if="inputFocus"
+        ref="inputEl"
+        v-model="inputFocus.value"
+        class="stage-input"
+        :style="inputStyle"
+        @input="onTextInput"
+        @blur="closeTextInput"
+        @keydown.escape.stop.prevent="closeTextInput"
+      />
     </div>
     <div v-if="pixiMode" class="pixi-note" :class="{ ok: pixiState?.ok }">
       {{
@@ -5315,6 +5383,17 @@ watch(() => props.selectedIds, () => drawOverlay())
   touch-action: none;
 }
 
+.canvas-box .stage-input {
+  position: absolute;
+  box-sizing: border-box;
+  z-index: 3;
+  padding: 0 3px;
+  border: 1px solid #3b82f6;
+  outline: none;
+  color: #e8e8e8;
+  background: rgba(20, 20, 22, 0.92);
+  font-family: Arial, sans-serif;
+}
 .canvas-box .overlay {
   position: absolute;
   left: 0;

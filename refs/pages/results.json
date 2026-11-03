@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-03T12:56:06.612Z",
+  "generatedAt": "2026-11-03T13:34:32.176Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
@@ -94,14 +94,14 @@
   ],
   "fingerprint": {
     "git": {
-      "rev": "a30b2178cae473dddb21667222be6049ae9af173",
+      "rev": "e5f6713d31493637d7ef24fe33d3764ce58e1966",
       "dirty": true,
-      "subject": "feat: 接入官方 AboutDialog 与真实发布"
+      "subject": "feat: 支持 List 滚轮滚动与滚动后命中"
     },
     "dist": {
-      "hash": "003b42db11942230",
+      "hash": "aadd7bb1614e64b3",
       "files": 48,
-      "bytes": 1271744,
+      "bytes": 1275146,
       "scope": "viewer-src+public+lock"
     },
     "backend": {

@@ -28,6 +28,7 @@
 | P4.4 About Dialog | Help → 官方 `AboutDialog.xml`（494×351）modal；关闭按钮/Escape；shell smoke 覆盖开关 | 同上 |
 | P4.5 真实 Publish | 官方壳 Toolbar Publish → `/api/publish`；Basic **52516 B**，from-scratch；临时输出自动清理 | `node scripts/shell_publish_smoke.mjs`；见 [p4-shell.md](p4-shell.md) |
 | P4.6 List 运行时滚动 | 内容超出可视区时滚轮滚动；PopupMenu 强制可滚；滚动后点击命中正确菜单项（偏移 22 → Publish 52516 B） | `node scripts/shell_scroll_smoke.mjs`；见 [p4-shell.md](p4-shell.md) |
+| P4.7 TextInput + Preferences | 官方 PreferencesDialog（587×465）；TextInput 焦点/输入 `Hello`；Escape 关闭 | `node scripts/shell_prefs_smoke.mjs`；见 [p4-shell.md](p4-shell.md) |
 | 基线 | 762 个文件与 manifest 一致 | `C:/Temp/fgui-baseline2` |
 | MCP smoke | `node scripts/editor_ui_parity.mjs
 python scripts/editor_ui_publish_smoke.py

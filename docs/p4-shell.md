@@ -63,7 +63,19 @@ MenuBar 仍是官方 `list`，运行时 item 需要 P4.1 的 List/事件层；�
 加上菜单后，MainView 与 TestView 官方运行时参考图差异为 **608px / 0.063%**
 （TestView 不填充编辑器菜单，真实编辑器有菜单；仍远低于 0.5%）。
 
-## 5. 还缺什么（P4.1/P4.2）
+## 5. P4.3 PopupMenu
+
+- 点击 MenuBar `File` 打开官方 `Basic/PopupMenu.xml`（200×60）的第二个 take：
+  Shell 用独立 `Stage`（`:transparent="true"`）渲染 popup，并注入
+  `New Project / Open Project... / Save`；
+- 点击第一项命中 `Basic/PopupMenuItem.xml` 的 title，按 y 行映射到
+  `menu.file.newProject`，随后关闭 popup；
+- Stage 新增 `transparent` prop：popup 不铺背景，主 MainView 仍 #383838；
+- 验证：`node scripts/shell_smoke.mjs` 现在断言
+  `menu.file` → popup 打开 → `menu.file.newProject` → popup 关闭 → `toolbar.save`；
+- MainView 主截图仍是 **608px / 0.063%**（TestView ref 不含菜单/popup）。
+
+## 6. 还缺什么（P4.1/P4.2）
 
 - Runtime UI：Tree/List/ScrollPane、Popup/Window/Dialog、TextInput、焦点/键盘、Drag/Drop、Tooltip；
 - 官方 MenuBar/Toolbar 的真实按钮事件与状态（不只是坐标热点）；
@@ -71,4 +83,4 @@ MenuBar 仍是官方 `list`，运行时 item 需要 P4.1 的 List/事件层；�
 - 命令总线从 stub 切到真实 `POST /api/commands` / publish；
 - AI 面板与 MCP 复用同一命令层。
 
-P4.0/P4.2 的“闭环”是**官方壳 + 可观测命令总线 + 像素对照**；功能闭环在后续阶段补齐。
+P4.0/P4.3 的“闭环”是**官方壳 + 可观测命令总线 + 像素对照**；功能闭环在后续阶段补齐。

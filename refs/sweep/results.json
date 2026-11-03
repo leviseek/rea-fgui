@@ -1,19 +1,19 @@
 {
-  "generatedAt": "2026-11-03T06:36:12.743Z",
+  "generatedAt": "2026-11-03T07:19:19.824Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\30.txt",
   "fingerprint": {
     "git": {
-      "rev": "68b7427e165d6cfcc0948be20f91d003da333e5c",
+      "rev": "283fee27feedd9a199dab40c0c3000bdc0b5718d",
       "dirty": true,
-      "subject": "feat: 接入官方 MainView 壳与命令总线"
+      "subject": "feat: 接入官方 Shell 嵌套事件与 MenuBar"
     },
     "dist": {
-      "hash": "44ade82321ac088a",
+      "hash": "6c91e6b559e82458",
       "files": 48,
-      "bytes": 1263902,
+      "bytes": 1267022,
       "scope": "viewer-src+public+lock"
     },
     "backend": {

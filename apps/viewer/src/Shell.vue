@@ -26,6 +26,28 @@ const MENU_LABELS = ['File', 'Edit', 'View', 'Help']
 type MenuSpot = { x: number; y: number; w: number; h: number; label: string; command: string }
 const menuSpots = ref<MenuSpot[]>([])
 const lastMenu = ref<MenuSpot | null>(null)
+type MenuItem = { title: string; command: string }
+type PopupState = { menu: string; x: number; y: number; items: MenuItem[] }
+const MENU_ITEMS: Record<string, MenuItem[]> = {
+  File: [
+    { title: 'New Project', command: 'menu.file.newProject' },
+    { title: 'Open Project...', command: 'menu.file.openProject' },
+    { title: 'Save', command: 'menu.file.save' },
+  ],
+  Edit: [
+    { title: 'Undo', command: 'menu.edit.undo' },
+    { title: 'Redo', command: 'menu.edit.redo' },
+    { title: 'Cut', command: 'menu.edit.cut' },
+  ],
+  View: [
+    { title: 'Zoom In', command: 'menu.view.zoomIn' },
+    { title: 'Zoom Out', command: 'menu.view.zoomOut' },
+    { title: 'Reset Zoom', command: 'menu.view.resetZoom' },
+  ],
+  Help: [{ title: 'About FairyGUI Editor', command: 'menu.help.about' }],
+}
+const popup = ref<PopupState | null>(null)
+const popupComp = ref<Comp | null>(null)
 
 type ShellCommand = {
   name: string
@@ -101,12 +123,14 @@ const TOOLBAR_COMMANDS: Record<string, string> = {
 function onHit(p: { raw: any; owner: any }) {
   lastHit.value = p
   const raw = p.raw
+  if (popup.value && raw?.component !== 'Basic/MenuBarItem.xml') closePopup()
   if (raw?.component === 'Basic/MenuBarItem.xml') {
     if (!menuSpots.value.length) buildMenuSpots()
     const spot = menuSpots.value.find((s) => raw.x >= s.x && raw.x <= s.x + s.w)
     if (spot) {
       lastMenu.value = spot
       void dispatch(spot.command)
+      void openMenu(spot)
       return
     }
   }
@@ -131,6 +155,42 @@ function buildMenuSpots() {
   }))
 }
 
+async function openMenu(spot: MenuSpot) {
+  if (popup.value?.menu === spot.label) {
+    closePopup()
+    return
+  }
+  const items = MENU_ITEMS[spot.label] ?? []
+  popup.value = { menu: spot.label, x: Math.max(0, spot.x - 2), y: 22, items }
+  popupComp.value = null
+  try {
+    popupComp.value = await api.component(project, 'Basic', 'PopupMenu.xml')
+  } catch {
+    popupComp.value = null
+    return
+  }
+  await nextTick()
+  setTimeout(() => {
+    const set = (window as any).__reaSetListItems
+    if (typeof set === 'function') set('list', items.map((it) => ({ title: it.title })))
+  }, 250)
+}
+
+function closePopup() {
+  popup.value = null
+  popupComp.value = null
+}
+
+function onPopupHit(p: { raw: any; owner: any }) {
+  const raw = p.raw
+  if (!popup.value || raw?.component !== 'Basic/PopupMenuItem.xml') return
+  const idx = Math.max(0, Math.min(popup.value.items.length - 1, Math.floor((raw.y - 1) / 22)))
+  const item = popup.value.items[idx]
+  if (!item) return
+  void dispatch(item.command)
+  closePopup()
+}
+
 function onKey(e: KeyboardEvent) {
   if (!ready.value) return
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
@@ -142,6 +202,9 @@ function onKey(e: KeyboardEvent) {
   } else if (e.key === 'F5') {
     e.preventDefault()
     void dispatch('test')
+  } else if (e.key === 'Escape' && popup.value) {
+    e.preventDefault()
+    closePopup()
   }
 }
 
@@ -170,6 +233,9 @@ onMounted(async () => {
     get lastMenu() {
       return lastMenu.value
     },
+    get popup() {
+      return popup.value
+    },
     hits,
     dispatch,
     commands: [
@@ -190,6 +256,7 @@ onMounted(async () => {
       'menu.edit',
       'menu.view',
       'menu.help',
+      ...Object.values(MENU_ITEMS).flat().map((it) => it.command),
     ],
   }
 })
@@ -202,28 +269,45 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="shell">
-    <Stage
-      v-if="comp"
-      :comp="comp"
-      :project="project"
-      :pkg="comp.package ?? pkg"
-      :selected-ids="[]"
-      @select="onSelect"
-      @hit="onHit"
-    />
+    <div class="shell-stage">
+      <Stage
+        v-if="comp"
+        :comp="comp"
+        :project="project"
+        :pkg="comp.package ?? pkg"
+        :selected-ids="[]"
+        @select="onSelect"
+        @hit="onHit"
+      />
+    </div>
+    <div
+      v-if="popup && popupComp"
+      class="shell-popup"
+      :style="{ left: popup.x + 'px', top: popup.y + 'px' }"
+    >
+      <Stage
+        :comp="popupComp"
+        :project="project"
+        pkg="Basic"
+        :selected-ids="[]"
+        :transparent="true"
+        @hit="onPopupHit"
+      />
+    </div>
     <div v-if="error" class="shell-error">{{ error }}</div>
   </div>
 </template>
 
 <style scoped>
 .shell {
+  position: relative;
   width: 1200px;
   height: 800px;
   margin: 0 auto;
   background: #383838;
   overflow: hidden;
 }
-:deep(.preview) {
+:deep(.shell-stage .preview) {
   padding: 0;
   background: #383838 !important;
   border: 0;
@@ -231,11 +315,32 @@ onBeforeUnmount(() => {
   text-align: left;
   overflow: visible;
 }
-:deep(.canvas-box) {
+:deep(.shell-stage .canvas-box) {
   display: block;
 }
-:deep(.preview-meta),
-:deep(.pixi-note) {
+:deep(.shell-stage .preview-meta),
+:deep(.shell-stage .pixi-note) {
+  display: none;
+}
+.shell-popup {
+  position: absolute;
+  z-index: 20;
+  width: 200px;
+  height: 60px;
+}
+:deep(.shell-popup .preview) {
+  padding: 0;
+  background: transparent !important;
+  border: 0;
+  min-height: 0;
+  text-align: left;
+  overflow: visible;
+}
+:deep(.shell-popup .canvas-box) {
+  display: block;
+}
+:deep(.shell-popup .preview-meta),
+:deep(.shell-popup .pixi-note) {
   display: none;
 }
 .shell-error {

@@ -98,6 +98,7 @@ const props = defineProps<{
   pkg: string
   pages?: Record<string, string>
   selectedIds?: string[]
+  transparent?: boolean
 }>()
 const emit = defineEmits<{
   select: [p: { id: string; additive: boolean }]
@@ -5043,11 +5044,11 @@ async function renderOnce() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
   ctx.clearRect(0, 0, cw * z, ch * z)
 
-  // 棋盘底（?flat=1 时留透明，便于像素对照）
+  // 棋盘底（?flat=1 或 popup 的 transparent 时留透明）
   const params = new URLSearchParams(location.search)
-  const flat = params.has('flat')
+  const flat = params.has('flat') || props.transparent
   const bg = params.get('bg')
-  if (bg) {
+  if (bg && !props.transparent) {
     ctx.save()
     ctx.fillStyle = '#' + bg
     ctx.fillRect(0, 0, cw * z, ch * z)

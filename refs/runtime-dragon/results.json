@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-03T04:20:00.000Z",
+  "generatedAt": "2026-11-03T04:45:00.000Z",
   "project": "C:\\Temp\\rea-dragon",
   "keysFile": "C:\\Temp\\dragon-key.txt",
   "selectMode": "fixed",
@@ -8,14 +8,14 @@
   "startedAt": "2026-11-02T17:28:34.289Z",
   "fingerprint": {
     "git": {
-      "rev": "e5f6713d31493637d7ef24fe33d3764ce58e1966",
+      "rev": "6d91d512cb50529f34e01e505a4f152edc3a770c",
       "dirty": true,
-      "subject": "feat: 支持 List 滚轮滚动与滚动后命中"
+      "subject": "feat: 支持 TextInput 焦点与官方首选项窗口"
     },
     "dist": {
-      "hash": "aadd7bb1614e64b3",
+      "hash": "fd9101272817b66a",
       "files": 48,
-      "bytes": 1275146,
+      "bytes": 1277046,
       "scope": "viewer-src+public+lock"
     },
     "backend": {

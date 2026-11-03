@@ -117,7 +117,17 @@ MenuBar 仍是官方 `list`，运行时 item 需要 P4.1 的 List/事件层；�
   `[["n72_oqea","Hello"]]` → Escape 关闭窗口；
 - 只做运行时 UI，不回写工程设置。
 
-## 10. 还缺什么（P4.1/P4.2）
+## 10. P4.8 GTree 展开/折叠
+
+- Stage 的 treeView 列表按 `level` 建立父子关系，维护每个列表的折叠集合；
+- 折叠父项后整棵子树不绘制；展开恢复；
+- 点击树项时给场景项标注 `listKey/listIndex`，由 `toggleTreeItem` 翻转折叠；
+- 用官方 `Builder/LibraryView.xml`（`Basic/EditableTreeItem.xml`）验证：
+  注入 Root/ChildA/ChildB/Grand（0/1/1/2），点击根节点 **4 行 → 1 行**，
+  再点 **恢复 4 行**；`scripts/tree_smoke.mjs`；
+- Tree 控件本身已在运行时可用，但还没有接进 Shell 的 Library 面板。
+
+## 11. 还缺什么（P4.1/P4.2）
 
 - Runtime UI：Tree/List/ScrollPane、Popup/Window/Dialog、TextInput、焦点/键盘、Drag/Drop、Tooltip；
 - 官方 MenuBar/Toolbar 的真实按钮事件与状态（不只是坐标热点）；

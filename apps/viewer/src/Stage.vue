@@ -145,6 +145,9 @@ type ListRect = {
 }
 const scrollOffsets = new Map<string, number>()
 let listRects: ListRect[] = []
+type TreeMeta = { levels: number[]; parents: number[] }
+const treeMeta = new Map<string, TreeMeta>()
+const collapsedTree = new Set<string>()
 type InputFocus = { id: string; x: number; y: number; w: number; h: number; value: string }
 const textInputValues = new Map<string, string>()
 const inputFocus = ref<InputFocus | null>(null)
@@ -793,6 +796,21 @@ function onWheel(e: WheelEvent) {
   }
 }
 
+function toggleTreeItem(raw: any): boolean {
+  const key = String(raw?.listKey ?? '')
+  const idx = Number(raw?.listIndex)
+  if (!key || !Number.isFinite(idx)) return false
+  const meta = treeMeta.get(key)
+  if (!meta) return false
+  const nextLv = meta.levels[idx + 1] ?? -1
+  if (nextLv <= meta.levels[idx]) return false
+  const id = `${key}:${idx}`
+  if (collapsedTree.has(id)) collapsedTree.delete(id)
+  else collapsedTree.add(id)
+  void render()
+  return true
+}
+
 function openTextInput(owner: any) {
   const id = String(owner.id ?? '')
   inputFocus.value = {
@@ -847,8 +865,9 @@ function onPointerDown(e: PointerEvent) {
     const host = componentAt(scene, p.x, p.y)
     if ((rawIsInput || uiIsInput) && (host || ui || raw)) openTextInput(host ?? ui ?? raw)
     else if (inputFocus.value) closeTextInput()
+    if (raw) toggleTreeItem(raw)
     emit('hit', {
-      raw: raw ? { id: raw.id, name: raw.name, kind: raw.kind, component: raw.component, depth: raw.depth, x: raw.x, y: raw.y, w: raw.w, h: raw.h } : null,
+      raw: raw ? { id: raw.id, name: raw.name, kind: raw.kind, component: raw.component, depth: raw.depth, x: raw.x, y: raw.y, w: raw.w, h: raw.h, listKey: (raw as any).listKey, listIndex: (raw as any).listIndex } : null,
       owner: ui ? { id: ui.id, name: ui.name, kind: ui.kind, component: ui.component, depth: ui.depth, x: ui.x, y: ui.y, w: ui.w, h: ui.h } : null,
     })
   }
@@ -4335,18 +4354,36 @@ async function drawElement(
           if (delta > 0) d.ih += delta
         }
       }
+      const levels = items.map((it) => Number(it.attrs.level ?? 0))
+      const parents = new Array<number>(levels.length).fill(-1)
+      const ancestorStack: number[] = []
+      for (let i = 0; i < levels.length; i++) {
+        while (ancestorStack.length && levels[ancestorStack[ancestorStack.length - 1]] >= levels[i]) {
+          ancestorStack.pop()
+        }
+        parents[i] = ancestorStack.length ? ancestorStack[ancestorStack.length - 1] : -1
+        ancestorStack.push(i)
+      }
+      const scrollKey = `${stack.join('/')}:${String(a.name ?? a.id ?? 'list')}`
+      const visibleFlags: boolean[] = []
+      for (let i = 0; i < levels.length; i++) {
+        const p = parents[i]
+        visibleFlags.push(p < 0 || (!collapsedTree.has(`${scrollKey}:${p}`) && visibleFlags[p]))
+      }
+      const visibleIndices = items.map((_, i) => i).filter((i) => visibleFlags[i])
+      if (tree) treeMeta.set(scrollKey, { levels, parents })
       const hContentTotal = horizontal
-        ? itemWidths.reduce((s, v) => s + v, 0) + Math.max(0, items.length - 1) * gap
+        ? visibleIndices.reduce((s, i) => s + itemWidths[i], 0) +
+          Math.max(0, visibleIndices.length - 1) * gap
         : 0
       const vContentTotal =
         mt0 +
-        itemDefs.reduce((s, d) => s + (horizontal ? d.ih : d.ih), 0) +
-        Math.max(0, items.length - 1) * lineStep
+        visibleIndices.reduce((s, i) => s + itemDefs[i].ih, 0) +
+        Math.max(0, visibleIndices.length - 1) * lineStep
       const viewW = Math.max(0, w - ml0 - mr - (scrollable ? 12 : 0))
       const viewH = Math.max(0, h - mt0 - mb - (scrollable ? 12 : 0))
       const maxScrollX = scrollable ? Math.max(0, hContentTotal - viewW) : 0
       const maxScrollY = scrollable ? Math.max(0, vContentTotal - viewH) : 0
-      const scrollKey = `${stack.join('/')}:${String(a.name ?? a.id ?? 'list')}`
       const offX = Math.max(0, Math.min(scrollOffsets.get(scrollKey) ?? 0, maxScrollX))
       const offY = Math.max(0, Math.min(scrollOffsets.get(scrollKey) ?? 0, maxScrollY))
       if (scrollable) {
@@ -4391,24 +4428,25 @@ async function drawElement(
       }
       let oy = mt0 - offY
       let ox = ml0 - offX
-      let itemIndex = 0
       let hContentW = 0
       let lineMaxH = 0
-      for (const it of items) {
+      for (const srcIndex of visibleIndices) {
         if (seq !== renderSeq) {
           ctx.restore()
           return
         }
-        const d = itemDefs[itemIndex]
+        const it = items[srcIndex]
+        const d = itemDefs[srcIndex]
         // 单行列表的 item 高由列表可视高决定（见 stretchH 注释），其余布局用自身高度。
         const ihRender = stretchH ? rowItemH : d.ih
-        const ctlParts = [it.attrs.controllers, itemIndex === 0 ? firstSelected : '']
+        const ctlParts = [it.attrs.controllers, srcIndex === 0 ? firstSelected : '']
         if (tree) {
-          const lv = Number(it.attrs.level ?? 0)
-          const nextLv = Number(items[itemIndex + 1]?.attrs.level ?? -1)
+          const lv = levels[srcIndex]
+          const nextLv = levels[srcIndex + 1] ?? -1
           const hasChildren = nextLv > lv
+          const isCollapsed = collapsedTree.has(`${scrollKey}:${srcIndex}`)
           if (leafCtrl) ctlParts.push(`${leafCtrl},${hasChildren ? 0 : 1}`)
-          if (expCtrl) ctlParts.push(`${expCtrl},1`)
+          if (expCtrl) ctlParts.push(`${expCtrl},${hasChildren && !isCollapsed ? 1 : 0}`)
         }
         const ctl = ctlParts.filter(Boolean).join(',')
         const itemEl: Elem = {
@@ -4432,7 +4470,7 @@ async function drawElement(
         // FileTabButton 声明 55x28，官方按标题文本算成 77x28（图标 + 文本 + 内边距），
         // 再用 relation 把背景图拉开。autoItemSize="false" 也不影响这个自然尺寸。
         // 宽度已在预扫里算好（itemWidths），这里直接用。
-        const itemWRender = horizontal ? itemWidths[itemIndex] ?? d.iw : itemW
+        const itemWRender = horizontal ? itemWidths[srcIndex] ?? d.iw : itemW
         if (flowHz && ox > ml0 - offX && ox - (ml0 - offX) + itemWRender > w - ml0 - mr) {
           ox = ml0 - offX
           oy += lineMaxH + lineStep
@@ -4440,13 +4478,17 @@ async function drawElement(
         }
         itemEl.attrs.xy = horizontal ? `${ox},${oy}` : `${ml0},${oy}`
         itemEl.attrs.size = `${itemWRender},${ihRender}`
+        const sceneStart = scene.length
         await drawElement(ctx, itemEl, seq, d.pkg, [...stack, listKey], itemExt)
+        for (let si = sceneStart; si < scene.length; si++) {
+          ;(scene[si] as any).listKey = scrollKey
+          ;(scene[si] as any).listIndex = srcIndex
+        }
         if (horizontal) {
           hContentW = Math.max(hContentW, ox - ml0 + itemWRender)
           ox += itemWRender + gap
           lineMaxH = Math.max(lineMaxH, ihRender)
         } else oy += d.ih + gap
-        itemIndex++
       }
       // 内容裁剪到此为止：占位字与滚动条属于列表自身，画在 margin 框外。
       ctx.restore()

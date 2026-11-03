@@ -1,19 +1,19 @@
 {
-  "generatedAt": "2026-11-02T18:15:55.474Z",
+  "generatedAt": "2026-11-03T06:50:41.662Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\217.txt",
   "fingerprint": {
     "git": {
-      "rev": "ad11cbcc5578d3d10cf2b7262078841ad12895f8",
+      "rev": "68b7427e165d6cfcc0948be20f91d003da333e5c",
       "dirty": true,
-      "subject": "chore: 合并 qoder/dev 到 main"
+      "subject": "feat: 接入官方 MainView 壳与命令总线"
     },
     "dist": {
-      "hash": "8cc59ab8ee8d472f",
+      "hash": "44ade82321ac088a",
       "files": 48,
-      "bytes": 1261541,
+      "bytes": 1263902,
       "scope": "viewer-src+public+lock"
     },
     "backend": {

@@ -37,16 +37,33 @@ lastHit
 hits
 ```
 
-P4.0 已接：
+已接：
 
 - `validate` / `info` → 现有 HTTP API；
-- `toolbar.save/saveAll/publish/test/import/newPackage` → 命令事件（目前 stub，等 P4.2 接真实编辑/发布）；
-- Toolbar 坐标热点（来自 `Toolbar.xml`，MainView y=23）；
+- `toolbar.save/saveAll/publish/test/import/newPackage/...` → 命令事件（目前 stub，等 P4.2 接真实编辑/发布）；
+- **P4.1 nested UI hit**：Stage 的 `hit` 事件给出 `raw`（如 FlatIconButton 的 icon）
+  和最近的 `depth=1` 组件 `owner`（如 `tbSave`）；Shell 按 `owner.name` 映射命令，
+  **不再使用坐标硬编码热点**；
 - Ctrl+S / F9 / F5 快捷键。
+
+`node scripts/shell_smoke.mjs` 当前断言：点击保存 → `owner=tbSave`、`raw=icon`、
+命令 `toolbar.save`。
 
 MenuBar 仍是官方 `list`，运行时 item 需要 P4.1 的 List/事件层；当前只保证壳的视觉与总线骨架。
 
-## 4. 还缺什么（P4.1/P4.2）
+## 4. P4.2 MenuBar runtime list
+
+- `MenuBar` 的 `list` 由 Shell 在 Stage ready 后注入官方顶层菜单名：
+  `File / Edit / View / Help`（来源：编辑器 `StreamingAssets/Locales/en/strings2.xml`）；
+- 菜单项通过 Stage 的 list runtime 实例化 `Basic/MenuBarItem`，实测 4 项出现在 y=1、
+  x=10/59/108/160；
+- 点击 File 命中 `title` → `menu.file`，`__reaShell.lastMenu` 记录 label/command；
+- 命令目前只进总线（PopupMenu 展开留给 P4.3）。
+
+加上菜单后，MainView 与 TestView 官方运行时参考图差异为 **608px / 0.063%**
+（TestView 不填充编辑器菜单，真实编辑器有菜单；仍远低于 0.5%）。
+
+## 5. 还缺什么（P4.1/P4.2）
 
 - Runtime UI：Tree/List/ScrollPane、Popup/Window/Dialog、TextInput、焦点/键盘、Drag/Drop、Tooltip；
 - 官方 MenuBar/Toolbar 的真实按钮事件与状态（不只是坐标热点）；
@@ -54,4 +71,4 @@ MenuBar 仍是官方 `list`，运行时 item 需要 P4.1 的 List/事件层；�
 - 命令总线从 stub 切到真实 `POST /api/commands` / publish；
 - AI 面板与 MCP 复用同一命令层。
 
-P4.0 的“闭环”是**官方壳 + 可观测命令总线 + 像素对照**；功能闭环在后续阶段补齐。
+P4.0/P4.2 的“闭环”是**官方壳 + 可观测命令总线 + 像素对照**；功能闭环在后续阶段补齐。

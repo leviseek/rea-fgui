@@ -35,6 +35,22 @@ export function rootOwnerAt(scene: SceneItem[], idx: number): SceneItem | null {
   return null
 }
 
+/**
+ * UI 事件宿主：命中嵌套按钮内部（icon/text）时，往回找最近的 depth=1 组件实例。
+ * 与 rootOwnerAt 的区别：选择/拖拽仍归根文档，UI 点击要归到按钮实例（如 tbSave）。
+ */
+export function uiOwnerAt(scene: SceneItem[], idx: number, px?: number, py?: number): SceneItem | null {
+  for (let i = idx; i >= 0; i--) {
+    const s = scene[i]
+    if (s.depth !== 1 || s.kind !== 'component' || (!s.id && !s.name)) continue
+    if (px !== undefined && py !== undefined) {
+      if (px < s.x || px > s.x + s.w || py < s.y || py > s.y + s.h) continue
+    }
+    return s
+  }
+  return null
+}
+
 // 双击进入子组件：从命中的元素往回找最近的一个**根级**元素（绘制顺序里它的子树紧随其后），
 // 那就是当前文档里的组件实例。不能用「矩形包含点」来找实例：Toolbar 这类实例自身没有
 // size（靠根 relation 撑开），场景矩形的 w/h 是 0，但它的子元素都在。

@@ -35,6 +35,7 @@ import {
   hitTest,
   RESIZE_CURSOR,
   rootOwnerAt,
+  uiOwnerAt,
   type ResizeDir,
   type SceneItem,
 } from './render/hit'
@@ -105,6 +106,7 @@ const emit = defineEmits<{
   resize: [p: { id: string; x: number; y: number; w: number; h: number }]
   'resize-many': [items: { id: string; x: number; y: number; w: number; h: number }[]]
   enter: [p: { id: string; name: string }]
+  hit: [p: { raw: any; owner: any }]
 }>()
 
 const wrap = ref<HTMLDivElement | null>(null)
@@ -752,6 +754,14 @@ function onPointerDown(e: PointerEvent) {
   }
   const idx = hitIndex(scene, p.x, p.y)
   const raw = idx >= 0 ? scene[idx] : null
+  // UI 点击：命中 icon/text 时取最近的 depth=1 组件；选择和拖拽仍走 rootOwnerAt。
+  if (idx >= 0) {
+    const ui = uiOwnerAt(scene, idx, p.x, p.y)
+    emit('hit', {
+      raw: raw ? { id: raw.id, name: raw.name, kind: raw.kind, component: raw.component, depth: raw.depth, x: raw.x, y: raw.y, w: raw.w, h: raw.h } : null,
+      owner: ui ? { id: ui.id, name: ui.name, kind: ui.kind, component: ui.component, depth: ui.depth, x: ui.x, y: ui.y, w: ui.w, h: ui.h } : null,
+    })
+  }
   // 嵌套元素归到宿主实例：点按钮里的文字 = 选中按钮本身，再拖/双击都作用在实例上。
   const host = idx >= 0 ? rootOwnerAt(scene, idx) : null
   const hit = host?.id ? host : raw

@@ -5,7 +5,7 @@
  * 这是壳，不是完整编辑器：MainView 的 menu/toolbar 先通过命令总线接出来；
  * 业务命令的完整实现仍在 Rust / 后续 P4.1/P4.2。
  */
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { api, type Comp } from './api'
 import Stage from './Stage.vue'
 
@@ -20,6 +20,12 @@ const ready = ref(false)
 const lastHit = ref<unknown>(null)
 const lastCommand = ref<unknown>(null)
 const hits: unknown[] = []
+// 官方 editor 的 MenuBar 是代码 AddItem；这里用 strings2 的顶层菜单名复刻。
+// 菜单项点击只进命令总线；PopupMenu 的展开留给 P4.2 的 popup/window 层。
+const MENU_LABELS = ['File', 'Edit', 'View', 'Help']
+type MenuSpot = { x: number; y: number; w: number; h: number; label: string; command: string }
+const menuSpots = ref<MenuSpot[]>([])
+const lastMenu = ref<MenuSpot | null>(null)
 
 type ShellCommand = {
   name: string
@@ -64,30 +70,65 @@ async function load() {
 function onSelect(p: { id: string; additive: boolean }) {
   const el = comp.value?.elements.find((e) => e.id === p.id)
   const hit = { id: p.id, name: el?.name ?? '', kind: el?.kind ?? '', at: new Date().toISOString() }
-  lastHit.value = hit
   hits.push(hit)
   if (hits.length > 100) hits.shift()
 }
 
-// 官方 Toolbar 在 MainView 的 y=23；按钮坐标来自 Toolbar.xml。
-// 这是 P4.0 的最小点击->命令桥；正式 UI 事件在 P4.1 接。
-const TOOLBAR: { x: number; y: number; w: number; h: number; name: string }[] = [
-  { x: 2, y: 24, w: 28, h: 24, name: 'toolbar.newPackage' },
-  { x: 263, y: 24, w: 28, h: 24, name: 'toolbar.import' },
-  { x: 302, y: 24, w: 28, h: 24, name: 'toolbar.save' },
-  { x: 332, y: 24, w: 28, h: 24, name: 'toolbar.saveAll' },
-  { x: 368, y: 24, w: 28, h: 24, name: 'toolbar.publish' },
-  { x: 469, y: 24, w: 28, h: 24, name: 'toolbar.test' },
-]
+const TOOLBAR_COMMANDS: Record<string, string> = {
+  tbCreatePkg: 'newPackage',
+  tbCreateCom: 'newComponent',
+  tbCreateButton: 'newButton',
+  tbCreateLabel: 'newLabel',
+  tbCreateComboBox: 'newComboBox',
+  tbCreateProgressBar: 'newProgressBar',
+  tbCreateSlider: 'newSlider',
+  tbCreateFont: 'newFont',
+  tbCreateMc: 'newMovieClip',
+  tbImport: 'import',
+  tbSave: 'save',
+  tbSaveAll: 'saveAll',
+  tbPublish: 'publish',
+  tbPublishSettings: 'publishSettings',
+  tbPublishDesc: 'publishDesc',
+  tbTest: 'test',
+  tbStopTest: 'stopTest',
+  tbReload: 'reload',
+  tbBranch: 'branch',
+  tbLang: 'lang',
+}
 
-let canvasEl: HTMLCanvasElement | null = null
-function onCanvasPointer(e: PointerEvent) {
-  if (!canvasEl || !ready.value) return
-  const r = canvasEl.getBoundingClientRect()
-  const x = ((e.clientX - r.left) / r.width) * 1200
-  const y = ((e.clientY - r.top) / r.height) * 800
-  const hit = TOOLBAR.find((it) => x >= it.x && x < it.x + it.w && y >= it.y && y < it.y + it.h)
-  if (hit) void dispatch(hit.name)
+/** Stage 的 UI 事件：最深 depth=1 组件名（tbSave 等）→ 命令总线。 */
+function onHit(p: { raw: any; owner: any }) {
+  lastHit.value = p
+  const raw = p.raw
+  if (raw?.component === 'Basic/MenuBarItem.xml') {
+    if (!menuSpots.value.length) buildMenuSpots()
+    const spot = menuSpots.value.find((s) => raw.x >= s.x && raw.x <= s.x + s.w)
+    if (spot) {
+      lastMenu.value = spot
+      void dispatch(spot.command)
+      return
+    }
+  }
+  const name = p.owner?.name ?? p.raw?.name ?? ''
+  const cmd = TOOLBAR_COMMANDS[name]
+  if (cmd) void dispatch(`toolbar.${cmd}`)
+}
+
+function buildMenuSpots() {
+  const scene = (window as any).__reaScene as any[] | undefined
+  if (!scene) return
+  const titles = scene
+    .filter((s) => s.component === 'Basic/MenuBarItem.xml' && s.name === 'title')
+    .sort((a, b) => a.x - b.x)
+  menuSpots.value = titles.slice(0, MENU_LABELS.length).map((s, i) => ({
+    x: s.x,
+    y: s.y,
+    w: s.w,
+    h: s.h,
+    label: MENU_LABELS[i],
+    command: `menu.${MENU_LABELS[i].toLowerCase()}`,
+  }))
 }
 
 function onKey(e: KeyboardEvent) {
@@ -104,14 +145,14 @@ function onKey(e: KeyboardEvent) {
   }
 }
 
-function bindCanvas() {
-  canvasEl = document.querySelector('.preview canvas') as HTMLCanvasElement | null
-  canvasEl?.addEventListener('pointerdown', onCanvasPointer, true)
-}
-
 onMounted(async () => {
   await load()
-  bindCanvas()
+  await nextTick()
+  setTimeout(() => {
+    const set = (window as any).__reaSetListItems
+    if (typeof set === 'function') set('list', MENU_LABELS.map((title) => ({ title })))
+    setTimeout(buildMenuSpots, 300)
+  }, 300)
   window.addEventListener('keydown', onKey)
   ;(window as any).__reaShell = {
     project,
@@ -125,6 +166,9 @@ onMounted(async () => {
     },
     get lastHit() {
       return lastHit.value
+    },
+    get lastMenu() {
+      return lastMenu.value
     },
     hits,
     dispatch,
@@ -142,12 +186,15 @@ onMounted(async () => {
       'toolbar.saveAll',
       'toolbar.publish',
       'toolbar.test',
+      'menu.file',
+      'menu.edit',
+      'menu.view',
+      'menu.help',
     ],
   }
 })
 
 onBeforeUnmount(() => {
-  canvasEl?.removeEventListener('pointerdown', onCanvasPointer, true)
   window.removeEventListener('keydown', onKey)
   delete (window as any).__reaShell
 })
@@ -162,6 +209,7 @@ onBeforeUnmount(() => {
       :pkg="comp.package ?? pkg"
       :selected-ids="[]"
       @select="onSelect"
+      @hit="onHit"
     />
     <div v-if="error" class="shell-error">{{ error }}</div>
   </div>

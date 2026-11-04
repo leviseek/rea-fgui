@@ -22,7 +22,7 @@ const params = new URLSearchParams(location.search)
 const project = params.get('project') ?? 'D:/ai-work/fgui-agent/FairyGUI-Editor/ui'
 const pkg = params.get('package') ?? 'Builder'
 const component = params.get('component') ?? 'MainView.xml'
-const showLibrary = params.get('library') === '1'
+const showLibrary = params.get('library') !== '0'
 
 const shellEl = ref<HTMLDivElement | null>(null)
 const comp = ref<Comp | null>(null)

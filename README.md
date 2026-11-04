@@ -156,15 +156,17 @@ cargo run -p fgui-import -- psd \
 cargo test -p fgui-import
 ```
 
-## 运行只读视图
+## 运行编辑器
 
 ```bash
 # 1) 起后端（内置静态托管；推荐绑定单工程 + 令牌）
 cargo run --release --bin fgui-http -- --port 7878 --static apps/viewer/dist \
   --project D:/path/to/project --token <random-token>
 
-# 2) 浏览器打开（用了 --token 时首次带 ?token=，之后存 localStorage）
+# 2) 浏览器打开（默认就是编辑器工作区：官方壳 + Library + 文档/层级/检查器/时间轴）
 #    http://127.0.0.1:7878/?token=<random-token>
+#    未绑定 --project 时用 ?project=<工程目录>
+#    旧查看器调试入口：?shell=viewer 或 ?viewer=1
 
 # 不带 --project 时沿用旧用法：每个请求自带 project 参数。
 # 默认只接受同源请求；外部客户端用 --token 或 REA_HTTP_TOKEN 加令牌。

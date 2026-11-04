@@ -13,6 +13,21 @@ export type SceneItem = {
   color?: string | null
   grayed?: boolean
   alpha?: number
+  /** 文本对象的内容（菜单项标题等运行时映射用）。 */
+  text?: string
+  /** 组件实例引用的资源（fileName），用于识别 TextInput 等控件。 */
+  source?: string
+  /** 文本对象是否声明了 input="true"（官方编辑器可编辑的输入框）。 */
+  input?: boolean
+  /** 组件实例的 tooltips 文本。 */
+  tooltip?: string
+  /** List 运行时：项所属的列表 key 与源下标（P4.6/P4.8）。 */
+  listKey?: string
+  listIndex?: number
+  /** List 的 selectionController（运行时点击页签时切换宿主控制器）。 */
+  listSelectionController?: string
+  /** selectionController 的 pages 定义（`id,label,id,label`）。 */
+  listSelectionPages?: string
 }
 
 export function hitIndex(scene: SceneItem[], px: number, py: number): number {
@@ -70,6 +85,30 @@ export function componentAt(
     if (s.depth !== 0 || s.kind !== 'component' || (!s.id && !s.name)) continue
     if (s.w <= 0 || s.h <= 0) continue
     if (px >= s.x && px <= s.x + s.w && py >= s.y && py <= s.y + s.h) return s
+  }
+  return null
+}
+
+// 官方编辑器的输入控件（TextInput/NumericInput/XYInput/TextArea/ResourceInput…）。
+// 场景项的 source 是实例的 fileName（如 `Input/TextInput.xml`）。
+export function isInputSource(source?: string): boolean {
+  return /(^|\/)Input\/[^/]+\.xml$/.test(source ?? '')
+}
+
+/** 命中输入控件内部文本时，往回找最近的输入控件实例（不是文档根组件）。 */
+export function inputOwnerAt(
+  scene: SceneItem[],
+  idx: number,
+  px?: number,
+  py?: number,
+): SceneItem | null {
+  for (let i = idx; i >= 0; i--) {
+    const s = scene[i]
+    if (s.kind !== 'component' || !isInputSource(s.source)) continue
+    if (px !== undefined && py !== undefined) {
+      if (px < s.x || px > s.x + s.w || py < s.y || py > s.y + s.h) continue
+    }
+    return s
   }
   return null
 }

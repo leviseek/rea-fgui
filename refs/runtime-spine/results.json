@@ -1,36 +1,36 @@
 {
-  "generatedAt": "2026-11-03T09:55:00.000Z",
+  "generatedAt": "2026-11-04T18:02:43.686Z",
   "project": "C:\\Temp\\rea-spine",
   "keysFile": "scripts\\sets\\runtime-spine.txt",
   "selectMode": "fixed",
   "alphaModel": "premult",
   "oracle": "testview-runtime",
-  "startedAt": "2026-11-02T13:57:21.043Z",
+  "startedAt": "2026-11-04T18:02:37.114Z",
   "fingerprint": {
     "git": {
-      "rev": "5f0ec3017965fb9079b8367cf707cccc6feb252a",
+      "rev": "a70bfda1aef3cef81c14e4cf2e7cb3d89c21459b",
       "dirty": true,
-      "subject": "feat: 接入 Library 工具栏与 settings JSON API"
+      "subject": "feat: 支持 settings JSON 编辑器"
     },
     "dist": {
-      "hash": "84caa4975e6381d8",
+      "hash": "178d73361875457b",
       "files": 48,
-      "bytes": 1291797,
+      "bytes": 1336549,
       "scope": "viewer-src+public+lock"
     },
     "backend": {
-      "hash": "0a21c095621d6e8e",
-      "files": 11,
-      "bytes": 202459,
+      "hash": "423e2876521c5438",
+      "files": 12,
+      "bytes": 219390,
       "scope": "fgui-xml+fgui-model+fgui-http+Cargo.toml+Cargo.lock"
     },
     "http": {
-      "hash": "5f6db3465b37e664",
-      "bytes": 7875584
+      "hash": "e4eca4722bb91e2f",
+      "bytes": 8219136
     }
   },
   "total": 2,
-  "captured": 1,
+  "captured": 2,
   "pass05": 2,
   "pass1": 2,
   "passRate05": 1.0,
@@ -102,7 +102,7 @@
         0,
         0
       ],
-      "searchRadius": 0,
+      "searchRadius": 6,
       "expectedTopLeft": [
         1234,
         534

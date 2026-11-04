@@ -16,11 +16,14 @@ mod atomic;
 pub mod commands;
 pub mod journal;
 mod lock;
+pub mod projectedit;
 pub mod structedit;
+pub mod transitionedit;
 
 pub use atomic::write_atomic;
 pub use commands::{Command, CommandReport};
 pub use lock::ProjectLock;
+pub use projectedit::{CreateComponentReport, CreatePackageReport};
 pub use structedit::{next_element_id, StructOp, StructReport};
 
 pub type Result<T> = std::result::Result<T, Error>;

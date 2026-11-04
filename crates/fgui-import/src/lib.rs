@@ -55,6 +55,7 @@ pub enum AssetKind {
     Image,
     Font,
     Sound,
+    Movieclip,
     Misc,
 }
 
@@ -64,6 +65,7 @@ impl AssetKind {
             AssetKind::Image => "image",
             AssetKind::Font => "font",
             AssetKind::Sound => "sound",
+            AssetKind::Movieclip => "movieclip",
             AssetKind::Misc => "misc",
         }
     }
@@ -74,9 +76,10 @@ impl AssetKind {
             "image" | "img" => Ok(Self::Image),
             "font" | "ttf" | "fnt" => Ok(Self::Font),
             "sound" | "audio" => Ok(Self::Sound),
+            "movieclip" | "mc" => Ok(Self::Movieclip),
             "misc" | "other" => Ok(Self::Misc),
             _ => Err(Error::Invalid(format!(
-                "未知资产类型 {s}（支持 image/font/sound/misc）"
+                "未知资产类型 {s}（支持 image/font/sound/movieclip/misc）"
             ))),
         }
     }
@@ -86,6 +89,7 @@ impl AssetKind {
             Self::Image => &["png", "jpg", "jpeg", "svg", "webp", "gif"],
             Self::Font => &["ttf", "otf", "ttc", "fnt"],
             Self::Sound => &["wav", "mp3", "ogg"],
+            Self::Movieclip => &["jta"],
             Self::Misc => &[],
         }
     }

@@ -5,8 +5,17 @@
  * 这是壳，不是完整编辑器：MainView 的 menu/toolbar 先通过命令总线接出来；
  * 业务命令的完整实现仍在 Rust / 后续 P4.1/P4.2。
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
-import { api, type Command, type Comp } from './api'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import {
+  api,
+  type Command,
+  type CommandReport,
+  type Comp,
+  type Elem,
+  type Res,
+  type TransitionInfo,
+} from './api'
+import { size } from './render/geometry'
 import Stage from './Stage.vue'
 
 const params = new URLSearchParams(location.search)
@@ -15,6 +24,7 @@ const pkg = params.get('package') ?? 'Builder'
 const component = params.get('component') ?? 'MainView.xml'
 const showLibrary = params.get('library') === '1'
 
+const shellEl = ref<HTMLDivElement | null>(null)
 const comp = ref<Comp | null>(null)
 const error = ref('')
 const ready = ref(false)
@@ -46,6 +56,7 @@ const MENU_ITEMS: Record<string, MenuItem[]> = {
     { title: 'Zoom In', command: 'menu.view.zoomIn' },
     { title: 'Zoom Out', command: 'menu.view.zoomOut' },
     { title: 'Reset Zoom', command: 'menu.view.resetZoom' },
+    { title: 'AI Console...', command: 'menu.view.aiConsole' },
     { title: 'Settings JSON...', command: 'menu.view.settingsJson' },
   ],
   Help: [{ title: 'About FairyGUI Editor', command: 'menu.help.about' }],
@@ -55,20 +66,461 @@ const popupComp = ref<Comp | null>(null)
 const about = ref<Comp | null>(null)
 const prefs = ref<Comp | null>(null)
 const settings = ref<Comp | null>(null)
+const canvasSettings = ref<Comp | null>(null)
 const redoCommands = ref<Command[] | null>(null)
 const library = ref<Comp | null>(null)
 const libraryStage = ref<any>(null)
+const mainStage = ref<any>(null)
+const popupStage = ref<any>(null)
+const docStage = ref<any>(null)
+const packageIds = ref<Record<string, string>>({})
+const dragDrop = ref<{ row: LibraryRow; x: number; y: number; active: boolean } | null>(null)
+let dropStart: { row: LibraryRow; x: number; y: number } | null = null
 const selectedLibraryIndex = ref(-1)
 const settingsJson = ref<string | null>(null)
 const settingsJsonName = ref('Adaptation')
 const settingsJsonError = ref('')
-type LibraryRow = { title: string; level: string; resource?: { package: string; name: string; file: string } }
+const filterOpen = ref(false)
+const filterText = ref('')
+const appliedFilter = ref('')
+// P4.22 Tooltip：官方 UI 的 tooltips 文本，悬停 450ms 后显示。
+const tooltipComp = ref<Comp | null>(null)
+const tooltipText = ref('')
+const tooltipVisible = ref(false)
+const tooltipPos = ref({ x: 0, y: 0 })
+let tooltipTimer = 0
+// P4.23 新建包/组件对话框。
+const createComp = ref<Comp | null>(null)
+const createStage = ref<any>(null)
+const createKind = ref<'package' | 'component'>('package')
+const createExtension = ref<string | null>(null)
+const createError = ref('')
+// P4.24 资产导入。
+const importOpen = ref(false)
+const importError = ref('')
+const importBusy = ref(false)
+const importData = ref<string | null>(null)
+const importDataName = ref('')
+const importForm = ref({ package: 'Basic', kind: 'image', source: '', name: '', path: '/', exported: true })
+const importPackages = ref<string[]>([])
+// P4.25 官方 ProjectSettingsDialog 的 Adaptation 字段绑定。
+const settingsTab = ref('0')
+const settingsStage = ref<any>(null)
+const settingsError = ref('')
+const adaptation = ref<Record<string, unknown> | null>(null)
+// P4.26 窗口管理：对话框拖动 / Library 面板宽度。
+const dialogOffsets = ref<Record<string, { x: number; y: number }>>({})
+const libraryWidth = ref(280)
+let dragState: { key: string; startX: number; startY: number; ox: number; oy: number } | null = null
+let resizeState: { startX: number; startW: number } | null = null
+// P4.27 AI 命令台：与 MCP 共用 /api/commands 命令层。
+const aiOpen = ref(false)
+const aiText = ref('{\n  "commands": []\n}')
+const aiResult = ref('')
+const aiError = ref('')
+const status = ref('')
+type LibraryRow = {
+  title: string
+  level: string
+  resource?: {
+    package: string
+    id: string
+    name: string
+    file: string
+    kind: string
+    path: string
+    width?: number | null
+    height?: number | null
+  }
+}
 const libraryRows = ref<LibraryRow[]>([])
 const lastLibraryHit = ref<{ index: number; at: number } | null>(null)
-type DocTab = { key: string; name: string; comp: Comp }
+type DocUndoEntry = { commands: Command[]; expect?: Record<string, string> }
+type DocTab = {
+  key: string
+  name: string
+  comp: Comp
+  selected: string[]
+  pages: Record<string, string>
+  undo: DocUndoEntry[]
+  redo: DocUndoEntry[]
+}
 const docs = ref<DocTab[]>([])
 const activeDoc = ref(-1)
 const doc = computed<Comp | null>(() => (activeDoc.value >= 0 ? docs.value[activeDoc.value]?.comp ?? null : null))
+const docSelectedIds = computed<string[]>(() => docs.value[activeDoc.value]?.selected ?? [])
+const docPages = computed<Record<string, string>>(() => docs.value[activeDoc.value]?.pages ?? {})
+const docUndoCount = computed(() => docs.value[activeDoc.value]?.undo.length ?? 0)
+const docRedoCount = computed(() => docs.value[activeDoc.value]?.redo.length ?? 0)
+const docSelected = computed<Elem | null>(() => {
+  const ids = docSelectedIds.value
+  return doc.value?.elements.find((e) => e.id === ids[ids.length - 1]) ?? null
+})
+const docRootSelection = computed(() =>
+  (doc.value?.elements ?? []).filter((e) => e.depth === 1 && docSelectedIds.value.includes(e.id)),
+)
+const docRootOrder = computed(() =>
+  (doc.value?.elements ?? []).filter((e) => e.depth === 1).map((e) => e.id),
+)
+const docSelectedAttrs = computed(() =>
+  docSelected.value
+    ? Object.entries(docSelected.value.attrs).sort(([a], [b]) => a.localeCompare(b))
+    : [],
+)
+const docDirty = computed(() =>
+  docSelectedAttrs.value
+    .map(([k, v]) => [k, docDraft.value[k] ?? v] as const)
+    .filter(([k, v]) => v !== docSelected.value?.attrs[k]),
+)
+const docCanStruct = computed(() => !docBusy.value && docRootSelection.value.length > 0)
+const docTransitionsDirty = computed(
+  () => JSON.stringify(docTransitions.value) !== JSON.stringify(doc.value?.transitions ?? []),
+)
+const docSelectedChild = computed(
+  () => docSelected.value?.kind === 'component' && docSelected.value.depth === 1,
+)
+const docNewKind = ref<'text' | 'graph' | 'image' | 'component'>('text')
+const docNewRes = ref('')
+const docAddResources = ref<Res[]>([])
+const docBusy = ref(false)
+const docAdding = ref(false)
+const docNotice = ref('')
+const docError = ref('')
+const docDraft = ref<Record<string, string>>({})
+const docTransitions = ref<TransitionInfo[]>([])
+const docFrame = ref<Comp | null>(null)
+const docFrameStage = ref<any>(null)
+const basicProps = ref<Comp | null>(null)
+const basicPropsStage = ref<any>(null)
+const hierarchyComp = ref<Comp | null>(null)
+const hierarchyStage = ref<any>(null)
+const timelineComp = ref<Comp | null>(null)
+const timelineStage = ref<any>(null)
+const lastHierarchyHit = ref<{ index: number; at: number } | null>(null)
+const docFrameScale = 0.9
+let docResSeq = 0
+const docAddChoices = computed(() =>
+  docAddResources.value
+    .filter((r) => r.kind === docNewKind.value)
+    .sort((a, b) => (a.package + a.path + a.name).localeCompare(b.package + b.path + b.name)),
+)
+const hierarchyElements = computed(() =>
+  (doc.value?.elements ?? []).filter(
+    (e) =>
+      e.depth >= 1 &&
+      e.kind !== 'relation' &&
+      e.kind !== 'item' &&
+      !e.kind.startsWith('gear'),
+  ),
+)
+const hierarchySelectedIndex = computed(() => {
+  const id = docSelected.value?.id
+  if (!id) return -1
+  return hierarchyElements.value.findIndex((e) => e.id === id)
+})
+const docResKey = (r: Res) => `${r.package}/${r.id}`
+const docResLabel = (r: Res) => {
+  const inner = `${r.path === '/' ? '' : r.path.replace(/^\//, '')}${r.name}`
+  return r.package === doc.value?.package ? inner : `[${r.package}] ${inner}`
+}
+
+function currentDocTab(): DocTab | null {
+  return activeDoc.value >= 0 ? (docs.value[activeDoc.value] ?? null) : null
+}
+
+function docKeyOf(): string {
+  return doc.value ? `${doc.value.package}/${doc.value.component}` : ''
+}
+
+function selectDocIds(ids: string[]) {
+  const tab = currentDocTab()
+  if (!tab) return
+  const uniq: string[] = []
+  for (const id of ids) {
+    if (!id || uniq.includes(id)) continue
+    if (tab.comp.elements.some((e) => e.id === id)) uniq.push(id)
+  }
+  tab.selected = uniq
+}
+
+watch(
+  () => [docKeyOf(), docSelected.value?.id ?? ''],
+  () => {
+    docDraft.value = docSelected.value ? { ...docSelected.value.attrs } : {}
+  },
+  { immediate: true },
+)
+
+watch(
+  () => [docNewKind.value, docAddChoices.value],
+  () => {
+    if (docNewKind.value !== 'image' && docNewKind.value !== 'component') return
+    if (!docAddChoices.value.some((r) => docResKey(r) === docNewRes.value)) {
+      docNewRes.value = docAddChoices.value[0] ? docResKey(docAddChoices.value[0]) : ''
+    }
+  },
+  { immediate: true },
+)
+
+async function refreshDocAddResources() {
+  const seq = ++docResSeq
+  try {
+    const r = await api.resources(project)
+    if (seq !== docResSeq) return
+    docAddResources.value = r.resources.filter((x) => x.kind === 'image' || x.kind === 'component')
+  } catch {
+    if (seq === docResSeq) docAddResources.value = []
+  }
+}
+async function loadEditorPanels() {
+  const loadOne = async (name: string) => {
+    try {
+      return await api.component(project, 'Builder', name)
+    } catch {
+      return null
+    }
+  }
+  const [df, bp, hv, tv] = await Promise.all([
+    loadOne('DocumentView.xml'),
+    loadOne('BasicPropsPanel.xml'),
+    loadOne('HierarchyView.xml'),
+    loadOne('TimelineView.xml'),
+  ])
+  docFrame.value = df
+  basicProps.value = bp
+  hierarchyComp.value = hv
+  timelineComp.value = tv
+  await nextTick()
+  setTimeout(() => {
+    void syncOfficialPanels()
+  }, 260)
+}
+
+watch(
+  () => [docFrame.value, basicProps.value, hierarchyComp.value, timelineComp.value],
+  () => {
+    void syncOfficialPanels()
+  },
+)
+
+function hierarchyItems(): Record<string, string>[] {
+  return hierarchyElements.value.map((e) => ({
+    title: e.name || e.kind || e.id,
+    level: String(Math.max(0, e.depth - 1)),
+  }))
+}
+
+function setBasicInput(name: string, value: string, tries = 12) {
+  const ok = basicPropsStage.value?.setInput?.(name, value)
+  if (!ok && tries > 0) setTimeout(() => setBasicInput(name, value, tries - 1), 120)
+}
+
+function setBasicPage(name: string, ctrl: string, page: string, tries = 12) {
+  const ok = basicPropsStage.value?.setComponentPage?.(name, ctrl, page)
+  if (!ok && tries > 0) setTimeout(() => setBasicPage(name, ctrl, page, tries - 1), 120)
+}
+
+function setBasicTitle(name: string, value: string, tries = 12) {
+  const ok = basicPropsStage.value?.setComponentTitle?.(name, value)
+  if (!ok && tries > 0) setTimeout(() => setBasicTitle(name, value, tries - 1), 120)
+}
+
+function prefillBasicProps() {
+  const s = docSelected.value
+  if (!s) return
+  setBasicTitle('name', s.name || s.id)
+  const [x, y] = size(s.attrs.xy)
+  const [w, h] = size(s.attrs.size)
+  setBasicInput('x', String(x))
+  setBasicInput('y', String(y))
+  setBasicInput('width', String(w))
+  setBasicInput('height', String(h))
+  const alpha = Number(s.attrs.alpha ?? 1)
+  setBasicInput('alpha', String(Math.round((Number.isFinite(alpha) ? alpha : 1) * 100)))
+  setBasicInput('rotation', String(Number(s.attrs.rotation ?? 0) || 0))
+  setBasicPage('visible', 'button', s.attrs.visible === 'false' ? '1' : '0')
+  setBasicPage('grayed', 'button', s.attrs.grayed === 'true' ? '1' : '0')
+  setBasicPage('touchable', 'button', s.attrs.touchable === 'false' ? '1' : '0')
+}
+
+function onBasicPropsHit(p: { raw: any; owner: any; comp?: any }) {
+  const s = docSelected.value
+  if (!s) return
+  const name = String(p.comp?.name ?? p.owner?.name ?? p.raw?.name ?? '')
+  const toggle = async (attr: string, next: string, label: string) => {
+    const rep = await applyDocCommands(
+      [
+        {
+          type: 'set',
+          package: doc.value?.package ?? '',
+          component: doc.value?.component ?? '',
+          element: s.id || s.name,
+          attrs: { [attr]: next },
+        },
+      ],
+      label,
+    )
+    if (rep) rememberDoc(rep)
+  }
+  if (name === 'visible') {
+    const next = s.attrs.visible === 'false' ? 'true' : 'false'
+    basicPropsStage.value?.setComponentPage?.('visible', 'button', next === 'false' ? '1' : '0')
+    void toggle('visible', next, next === 'false' ? '已设为不可见' : '已设为可见')
+  } else if (name === 'grayed') {
+    const next = s.attrs.grayed === 'true' ? 'false' : 'true'
+    basicPropsStage.value?.setComponentPage?.('grayed', 'button', next === 'true' ? '1' : '0')
+    void toggle('grayed', next, next === 'true' ? '已变灰' : '已取消变灰')
+  } else if (name === 'touchable') {
+    const next = s.attrs.touchable === 'false' ? 'true' : 'false'
+    basicPropsStage.value?.setComponentPage?.('touchable', 'button', next === 'false' ? '1' : '0')
+    void toggle('touchable', next, next === 'false' ? '已设为不可触摸' : '已设为可触摸')
+  }
+}
+
+async function syncOfficialPanels() {
+  await nextTick()
+  setTimeout(() => {
+    docFrameStage.value?.setListItems?.(
+      'tabs',
+      docs.value.map((d) => ({ title: d.name })),
+    )
+    hierarchyStage.value?.setListItems?.('list', hierarchyItems())
+    timelineStage.value?.setListItems?.(
+      'nameList',
+      docTransitions.value.map((t) => ({ title: t.name || 'transition' })),
+    )
+    prefillBasicProps()
+  }, 220)
+}
+
+watch(
+  () => [
+    docKeyOf(),
+    docSelected.value?.id ?? '',
+    docs.value.map((d) => d.key).join('|'),
+    activeDoc.value,
+    docTransitions.value.map((t) => t.name).join('|'),
+    hierarchyElements.value.length,
+  ],
+  () => {
+    void syncOfficialPanels()
+  },
+  { immediate: true },
+)
+
+function onDocFrameHit(p: { raw: any; owner: any }) {
+  const raw = p.raw
+  const idx = Number(raw?.listIndex)
+  if (!Number.isFinite(idx)) return
+  const comp = String(raw?.component ?? '')
+  const name = String(p.owner?.name ?? raw?.name ?? '')
+  if (name === 'closeButton' || comp.includes('TabCloseButton')) {
+    closeDoc(idx)
+    return
+  }
+  if (comp.includes('FileTabButton') || comp.includes('TabButton') || comp.includes('MenuBarItem')) {
+    activeDoc.value = idx
+  }
+}
+
+function onHierarchyHit(p: { raw: any; owner: any }) {
+  const raw = p.raw
+  const idx = Number(raw?.listIndex)
+  if (!Number.isFinite(idx)) return
+  const el = hierarchyElements.value[idx]
+  if (!el?.id) return
+  selectDocIds([el.id])
+  const now = Date.now()
+  const prev = lastHierarchyHit.value
+  if (prev && prev.index === idx && now - prev.at < 450) {
+    lastHierarchyHit.value = null
+    if (el.kind === 'component' && el.depth === 1) void enterDocChild(el)
+    return
+  }
+  lastHierarchyHit.value = { index: idx, at: now }
+}
+
+async function saveBasicProps() {
+  const s = docSelected.value
+  const stage = basicPropsStage.value
+  if (!s || !stage) return
+  const num = (name: string) => Number.parseFloat(String(stage.getInput?.(name) ?? ''))
+  const x = num('x')
+  const y = num('y')
+  const w = num('width')
+  const h = num('height')
+  const alpha = num('alpha')
+  const rotation = num('rotation')
+  const attrs: Record<string, string> = {}
+  if (Number.isFinite(x) && Number.isFinite(y)) attrs.xy = `${x},${y}`
+  if (Number.isFinite(w) && Number.isFinite(h)) attrs.size = `${w},${h}`
+  if (Number.isFinite(alpha) && (s.attrs.alpha !== undefined || Math.abs(alpha - 100) > 0.01)) {
+    attrs.alpha = String(alpha / 100)
+  }
+  if (Number.isFinite(rotation) && (s.attrs.rotation !== undefined || Math.abs(rotation) > 0.01)) {
+    attrs.rotation = String(rotation)
+  }
+  const changed = Object.entries(attrs).filter(([k, v]) => s.attrs[k] !== v)
+  if (!changed.length) {
+    docNotice.value = '基本属性没有变化'
+    return
+  }
+  const rep = await applyDocCommands(
+    [
+      {
+        type: 'set',
+        package: doc.value?.package ?? '',
+        component: doc.value?.component ?? '',
+        element: s.id || s.name,
+        attrs: Object.fromEntries(changed),
+      },
+    ],
+    `已写入 ${changed.length} 个基本属性`,
+  )
+  if (rep) rememberDoc(rep)
+}
+
+function onTimelineHit(p: { raw: any; owner: any }) {
+  const idx = Number(p.raw?.listIndex)
+  if (!Number.isFinite(idx)) return
+  const t = docTransitions.value[idx]
+  if (t) docStage.value?.playTransition?.(t)
+}
+
+const settingsPages = computed<Record<string, string>>(() => ({ c1: settingsTab.value }))
+const libraryStyle = computed(() => ({ width: `${libraryWidth.value}px` }))
+const docStyle = computed(() => ({ left: `${showLibrary ? libraryWidth.value + 6 : 4}px` }))
+const tooltipView = computed<Comp | null>(() => {
+  const c = tooltipComp.value
+  if (!c) return null
+  const text = tooltipText.value || ' '
+  const lines = text.split('\n')
+  const ctx = document.createElement('canvas').getContext('2d')
+  if (ctx) ctx.font = '12px Arial, sans-serif'
+  const maxLine = Math.max(...lines.map((line) => (ctx ? ctx.measureText(line).width : line.length * 7)))
+  const w = Math.max(40, Math.min(420, Math.ceil(maxLine) + 14))
+  const h = Math.max(30, lines.length * 18 + 12)
+  return {
+    ...c,
+    size: `${w},${h}`,
+    elements: c.elements.map((el) => {
+      if (el.kind === 'text' && el.attrs.name === 'title') {
+        return { ...el, attrs: { ...el.attrs, text, size: `${w - 10},${h - 10}` } }
+      }
+      if (el.kind === 'graph') {
+        return { ...el, attrs: { ...el.attrs, size: `${w},${h}` } }
+      }
+      return el
+    }),
+  }
+})
+const tooltipStyle = computed(() => {
+  const c = tooltipView.value
+  const [w, h] = (c?.size ?? '40,30').split(',').map(Number)
+  const x = Math.max(2, Math.min(1198 - (w || 40), tooltipPos.value.x))
+  const y = Math.max(2, Math.min(798 - (h || 30), tooltipPos.value.y))
+  return { left: `${x}px`, top: `${y}px` }
+})
 
 type ShellCommand = {
   name: string
@@ -93,12 +545,18 @@ async function dispatch(name: string, payload?: unknown): Promise<ShellCommand> 
         out: '_rea-shell-publish/Basic.bytes',
       })
     } else if (name === 'undo' || name === 'menu.edit.undo' || name === 'toolbar.undo') {
-      const r = await api.undo(project)
-      const inv = (r.report as any)?.inverse
-      redoCommands.value = r.undone && Array.isArray(inv) ? (inv as Command[]) : null
-      result = r
+      if (doc.value && (currentDocTab()?.undo.length ?? 0) > 0) {
+        result = await docUndo()
+      } else {
+        const r = await api.undo(project)
+        const inv = (r.report as any)?.inverse
+        redoCommands.value = r.undone && Array.isArray(inv) ? (inv as Command[]) : null
+        result = r
+      }
     } else if (name === 'redo' || name === 'menu.edit.redo' || name === 'toolbar.redo') {
-      if (!redoCommands.value?.length) result = { redone: false, reason: 'no-undo' }
+      if (doc.value && (currentDocTab()?.redo.length ?? 0) > 0) {
+        result = await docRedo()
+      } else if (!redoCommands.value?.length) result = { redone: false, reason: 'no-undo' }
       else {
         result = await api.commands({ project, commands: redoCommands.value })
         redoCommands.value = null
@@ -120,11 +578,112 @@ async function dispatch(name: string, payload?: unknown): Promise<ShellCommand> 
       name === 'toolbar.saveAll' ||
       name === 'menu.file.save'
     ) {
+      if (doc.value && (docDirty.value.length || docTransitionsDirty.value)) {
+        const ok = await saveAllDoc()
+        result = { saved: ok, errors: ok ? 0 : 1, mode: 'editor' }
+      } else {
+        const v = await api.validate(project)
+        result = { saved: true, errors: v.errors, total: v.total, mode: 'validate' }
+      }
+    } else if (name === 'commands') {
+      const p = (payload ?? {}) as {
+        commands?: Command[]
+        expect?: Record<string, string>
+        dry_run?: boolean
+      }
+      result = await api.commands({
+        project,
+        commands: p.commands ?? (Array.isArray(payload) ? (payload as Command[]) : []),
+        expect: p.expect,
+        dry_run: p.dry_run === true,
+      })
+    } else if (name === 'createPackage') {
+      const p = (payload ?? {}) as { name?: string }
+      result = await api.createPackage({ project, name: String(p.name ?? '') })
+    } else if (name === 'createComponent') {
+      const p = (payload ?? {}) as {
+        package?: string
+        name?: string
+        path?: string
+        width?: number
+        height?: number
+        extension?: string | null
+      }
+      result = await api.createComponent({
+        project,
+        package: String(p.package ?? pkg),
+        name: String(p.name ?? ''),
+        path: p.path,
+        width: p.width,
+        height: p.height,
+        extension: p.extension ?? null,
+      })
+    } else if (name === 'importAsset') {
+      result = await api.importAsset({ project, ...(payload as any) })
+    } else if (name === 'menu.help.about') {
+      await openAbout()
+      result = { dialog: 'about' }
+    } else if (name === 'menu.edit.preferences') {
+      await openPrefs()
+      result = { dialog: 'preferences' }
+    } else if (name === 'menu.file.projectSettings') {
+      await openSettings()
+      result = { dialog: 'projectSettings' }
+    } else if (name === 'newPackage' || name === 'toolbar.newPackage') {
+      await openCreatePackage()
+      result = { dialog: 'createPackage' }
+    } else if (name === 'newComponent' || name === 'toolbar.newComponent') {
+      await openCreateComponent(null)
+      result = { dialog: 'createComponent' }
+    } else if (
+      name === 'newButton' ||
+      name === 'newLabel' ||
+      name === 'newComboBox' ||
+      name === 'newProgressBar' ||
+      name === 'newSlider' ||
+      name === 'toolbar.newButton' ||
+      name === 'toolbar.newLabel' ||
+      name === 'toolbar.newComboBox' ||
+      name === 'toolbar.newProgressBar' ||
+      name === 'toolbar.newSlider'
+    ) {
+      const ext = name.replace('toolbar.', '').replace('new', '')
+      await openCreateComponent(ext)
+      result = { dialog: 'createComponent', extension: ext }
+    } else if (name === 'import' || name === 'toolbar.import') {
+      await openImport()
+      result = { dialog: 'import' }
+    } else if (name === 'newFont' || name === 'toolbar.newFont') {
+      await openImport('font')
+      result = { dialog: 'import', kind: 'font' }
+    } else if (name === 'newMovieClip' || name === 'toolbar.newMovieClip') {
+      await openImport('movieclip')
+      result = { dialog: 'import', kind: 'movieclip' }
+    } else if (name === 'canvas' || name === 'toolbar.canvas') {
+      await openCanvasSettings()
+      result = { dialog: 'canvasSettings' }
+    } else if (name === 'publishSettings' || name === 'toolbar.publishSettings') {
+      await openSettingsJson('Publish')
+      result = { dialog: 'settingsJson', name: 'Publish' }
+    } else if (name === 'branch' || name === 'toolbar.branch' || name === 'publishDesc' || name === 'toolbar.publishDesc') {
+      await openSettingsJson('Publish')
+      result = { dialog: 'settingsJson', name: 'Publish' }
+    } else if (name === 'lang' || name === 'toolbar.lang') {
+      await openSettingsJson('i18n')
+      result = { dialog: 'settingsJson', name: 'i18n' }
+    } else if (name === 'settingsJson' || name === 'menu.view.settingsJson') {
+      await openSettingsJson('Adaptation')
+      result = { dialog: 'settingsJson', name: 'Adaptation' }
+    } else if (name === 'aiConsole' || name === 'menu.view.aiConsole') {
+      openAiConsole()
+      result = { dialog: 'aiConsole' }
+    } else if (name === 'test' || name === 'toolbar.test' || name === 'stopTest' || name === 'toolbar.stopTest') {
       const v = await api.validate(project)
-      result = { saved: true, errors: v.errors, total: v.total, mode: 'validate' }
+      status.value = `Test mode: validate ${v.errors} error(s) / ${v.total} total`
+      result = { testMode: name.includes('stop') ? 'stop' : 'validate', errors: v.errors, total: v.total }
     } else {
-      // P4.0 命令总线：先保证 UI 动作可被观测/替换，具体编辑命令在 P4.1+ 接。
-      result = { stub: true, command: name }
+      // 明确未实现的编辑器动作（不是静默吞掉）：调用方能在 lastCommand.result 看到。
+      result = { unsupported: true, command: name }
     }
   } catch (e) {
     result = { error: e instanceof Error ? e.message : String(e) }
@@ -147,13 +706,34 @@ async function load() {
 }
 
 /** P4.11：真实工程 → LibraryView 的包/目录树（资源叶暂不展开）。 */
-async function buildLibraryItems(): Promise<Record<string, string>[]> {
-  const { resources } = await api.resources(project)
-  const byPkg = new Map<string, Map<string, { name: string; file: string }[]>>()
+async function buildLibraryItems(filter = appliedFilter.value): Promise<Record<string, string>[]> {
+  const { resources: allResources } = await api.resources(project)
+  const needle = filter.trim().toLowerCase()
+  const resources = needle
+    ? allResources.filter((r) => r.name.toLowerCase().includes(needle))
+    : allResources
+  type RowRes = {
+    id: string
+    name: string
+    file: string
+    kind: string
+    path: string
+    width?: number | null
+    height?: number | null
+  }
+  const byPkg = new Map<string, Map<string, RowRes[]>>()
   for (const r of resources) {
-    const paths = byPkg.get(r.package) ?? new Map<string, { name: string; file: string }[]>()
+    const paths = byPkg.get(r.package) ?? new Map<string, RowRes[]>()
     const arr = paths.get(r.path) ?? []
-    arr.push({ name: r.name, file: r.file ?? '' })
+    arr.push({
+      id: r.id,
+      name: r.name,
+      file: r.file ?? '',
+      kind: r.kind,
+      path: r.path,
+      width: r.width,
+      height: r.height,
+    })
     paths.set(r.path, arr)
     byPkg.set(r.package, paths)
   }
@@ -165,10 +745,14 @@ async function buildLibraryItems(): Promise<Record<string, string>[]> {
   }
   for (const pkgName of [...byPkg.keys()].sort()) {
     push({ title: pkgName, level: '0' })
-    const paths = byPkg.get(pkgName) ?? new Map<string, { name: string; file: string }[]>()
+    const paths = byPkg.get(pkgName) ?? new Map<string, RowRes[]>()
     const rootRows = paths.get('/') ?? []
     for (const r of [...rootRows].sort((a, b) => a.name.localeCompare(b.name))) {
-      push({ title: r.name, level: '1', resource: { package: pkgName, name: r.name, file: r.file } })
+      push({
+        title: r.name,
+        level: '1',
+        resource: { package: pkgName, ...r },
+      })
     }
     const keys = [...paths.keys()]
       .filter((p) => p && p !== '/')
@@ -181,7 +765,7 @@ async function buildLibraryItems(): Promise<Record<string, string>[]> {
         push({
           title: r.name,
           level: String(segs.length + 1),
-          resource: { package: pkgName, name: r.name, file: r.file },
+          resource: { package: pkgName, ...r },
         })
       }
     }
@@ -200,8 +784,17 @@ async function openDoc(r: { package: string; name: string; file: string }) {
   }
   try {
     const c = await api.component(project, r.package, r.name)
-    docs.value.push({ key, name: r.name, comp: c })
+    docs.value.push({
+      key,
+      name: r.name,
+      comp: c,
+      selected: [c.elements[0]?.id ?? ''],
+      pages: {},
+      undo: [],
+      redo: [],
+    })
     activeDoc.value = docs.value.length - 1
+    void refreshDocAddResources()
   } catch {
     // 资源不是可打开组件/加载失败时保持当前文档
   }
@@ -215,6 +808,25 @@ function closeDoc(index = activeDoc.value) {
   else if (index === activeDoc.value) activeDoc.value = Math.min(index, docs.value.length - 1)
 }
 
+async function applyLibraryFilter() {
+  appliedFilter.value = filterText.value.trim()
+  selectedLibraryIndex.value = -1
+  const items = await buildLibraryItems()
+  await nextTick()
+  libraryStage.value?.setListItems?.('treeView', items)
+  filterOpen.value = false
+}
+
+async function clearLibraryFilter() {
+  filterText.value = ''
+  appliedFilter.value = ''
+  selectedLibraryIndex.value = -1
+  const items = await buildLibraryItems()
+  await nextTick()
+  libraryStage.value?.setListItems?.('treeView', items)
+  filterOpen.value = false
+}
+
 async function refreshLibrary() {
   const items = await buildLibraryItems()
   await nextTick()
@@ -222,6 +834,7 @@ async function refreshLibrary() {
 }
 
 function onLibraryHit(p: { raw: any; owner: any }) {
+  hideTooltip()
   const owner = String(p.owner?.name ?? (p as any).comp?.name ?? '')
   if (owner === 'btnCollapseAll') {
     libraryStage.value?.collapseAllTrees?.()
@@ -248,6 +861,578 @@ function onLibraryHit(p: { raw: any; owner: any }) {
 }
 
 
+
+async function packageIdOf(name: string): Promise<string> {
+  if (!packageIds.value[name]) {
+    const info = await api.info(project)
+    packageIds.value = Object.fromEntries(
+      Object.entries(info.packages).map(([key, value]) => [key, value.id]),
+    )
+  }
+  return packageIds.value[name] ?? ''
+}
+
+async function reloadActiveDoc() {
+  const cur = doc.value
+  if (!cur) return
+  try {
+    const c = await api.component(project, cur.package, cur.component)
+    const i = activeDoc.value
+    if (i >= 0 && docs.value[i]) docs.value.splice(i, 1, { ...docs.value[i], comp: c })
+  } catch {
+    // 保持旧画面
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 文档区真编辑：选中 / 拖拽 / resize / 结构增删 / 属性写回 / 撤销
+// ---------------------------------------------------------------------------
+
+function rememberDoc(rep: CommandReport) {
+  const tab = currentDocTab()
+  if (!tab) return
+  tab.undo.push({ commands: rep.inverse, expect: rep.files })
+  tab.redo = []
+}
+
+async function applyDocCommands(
+  cmds: Command[],
+  label: string,
+  expect?: Record<string, string>,
+): Promise<CommandReport | null> {
+  const key = docKeyOf()
+  if (!key || !cmds.length) return null
+  docBusy.value = true
+  docError.value = ''
+  docNotice.value = ''
+  try {
+    const rep = await api.commands({ project, commands: cmds, expect })
+    if (rep.rolled_back) {
+      docError.value = '写入被回滚：校验发现新错误'
+      return null
+    }
+    if (!rep.written) {
+      docError.value = '未写入'
+      return null
+    }
+    const tab = docs.value.find((d) => d.key === key)
+    if (tab) {
+      const keep = [...tab.selected]
+      const c = await api.component(project, tab.comp.package, tab.comp.component)
+      tab.comp = c
+      tab.selected = keep.filter((id) => c.elements.some((e) => e.id === id))
+      if (!tab.selected.length) tab.selected = [c.elements[0]?.id ?? '']
+    }
+    docNotice.value = label
+    return rep
+  } catch (e) {
+    docError.value = e instanceof Error ? e.message : String(e)
+    return null
+  } finally {
+    docBusy.value = false
+  }
+}
+
+async function docUndo(): Promise<{ undone: boolean; report: CommandReport | null }> {
+  const tab = currentDocTab()
+  if (!tab || docBusy.value) return { undone: false, report: null }
+  const entry = tab.undo.pop()
+  if (!entry) {
+    docNotice.value = '没有可撤销的操作'
+    return { undone: false, report: null }
+  }
+  const rep = await applyDocCommands(entry.commands, '已撤销', entry.expect)
+  if (rep) {
+    tab.redo.push({ commands: rep.inverse, expect: rep.files })
+    return { undone: true, report: rep }
+  }
+  tab.undo.push(entry)
+  return { undone: false, report: null }
+}
+
+async function docRedo(): Promise<{ undone: boolean; report: CommandReport | null }> {
+  const tab = currentDocTab()
+  if (!tab || docBusy.value) return { undone: false, report: null }
+  const entry = tab.redo.pop()
+  if (!entry) {
+    docNotice.value = '没有可重做的操作'
+    return { undone: false, report: null }
+  }
+  const rep = await applyDocCommands(entry.commands, '已重做', entry.expect)
+  if (rep) {
+    tab.undo.push({ commands: rep.inverse, expect: rep.files })
+    return { undone: true, report: rep }
+  }
+  tab.redo.push(entry)
+  return { undone: false, report: null }
+}
+
+watch(
+  () => [docKeyOf(), JSON.stringify(doc.value?.transitions ?? [])],
+  () => {
+    docTransitions.value = JSON.parse(JSON.stringify(doc.value?.transitions ?? [])) as TransitionInfo[]
+  },
+  { immediate: true },
+)
+
+async function saveDocTransitions() {
+  if (!doc.value) return
+  docBusy.value = true
+  docError.value = ''
+  docNotice.value = ''
+  try {
+    const payload = docTransitions.value.map((t) => {
+      const copy: Record<string, unknown> = { ...t }
+      // API 会把缺省值补成 false/0/24；写回时去掉这些默认值，避免 XML 被无意义膨胀。
+      if (copy.autoPlay === false) delete copy.autoPlay
+      if (copy.autoPlayRepeat === 0) delete copy.autoPlayRepeat
+      if (copy.fps === 24) delete copy.fps
+      if (copy.options === '') delete copy.options
+      return copy
+    })
+    await api.saveTransitions({
+      project,
+      package: doc.value.package,
+      component: doc.value.component,
+      transitions: payload as unknown as TransitionInfo[],
+    })
+    const tab = currentDocTab()
+    if (tab) {
+      const c = await api.component(project, tab.comp.package, tab.comp.component)
+      const keep = [...tab.selected]
+      tab.comp = c
+      tab.selected = keep.filter((id) => c.elements.some((e) => e.id === id))
+    }
+    docTransitions.value = JSON.parse(
+      JSON.stringify(currentDocTab()?.comp.transitions ?? []),
+    ) as TransitionInfo[]
+    docNotice.value = '动效已保存'
+  } catch (e) {
+    docError.value = e instanceof Error ? e.message : String(e)
+  } finally {
+    docBusy.value = false
+  }
+}
+
+function revertDocTransitions() {
+  docTransitions.value = JSON.parse(
+    JSON.stringify(currentDocTab()?.comp.transitions ?? []),
+  ) as TransitionInfo[]
+}
+
+async function saveAllDoc(): Promise<boolean> {
+  let ok = true
+  if (docTransitionsDirty.value) {
+    await saveDocTransitions()
+    if (docError.value) ok = false
+  }
+  if (docDirty.value.length) {
+    const rep = await saveDocProps()
+    if (!rep) ok = false
+  }
+  return ok
+}
+
+async function saveDocProps(): Promise<CommandReport | null> {
+  if (!doc.value || !docSelected.value || !docDirty.value.length) return null
+  const attrs = Object.fromEntries(docDirty.value)
+  const rep = await applyDocCommands(
+    [
+      {
+        type: 'set',
+        package: doc.value.package,
+        component: doc.value.component,
+        element: docSelected.value.id || docSelected.value.name,
+        attrs,
+      },
+    ],
+    `已写入 ${Object.keys(attrs).length} 个属性`,
+  )
+  if (rep) rememberDoc(rep)
+  return rep
+}
+
+function revertDocDraft() {
+  docDraft.value = docSelected.value ? { ...docSelected.value.attrs } : {}
+}
+
+function onDocSelect(p: { id: string; additive: boolean }) {
+  if (p.additive) {
+    const cur = docSelectedIds.value
+    selectDocIds(cur.includes(p.id) ? cur.filter((id) => id !== p.id) : [...cur, p.id])
+  } else {
+    selectDocIds([p.id])
+  }
+}
+
+function onDocMarquee(ids: string[]) {
+  selectDocIds(ids)
+}
+
+async function onDocResize(p: { id: string; x: number; y: number; w: number; h: number }) {
+  if (!doc.value || docBusy.value) return
+  const rep = await applyDocCommands(
+    [
+      {
+        type: 'set',
+        package: doc.value.package,
+        component: doc.value.component,
+        element: p.id,
+        attrs: { xy: `${p.x},${p.y}`, size: `${p.w},${p.h}` },
+      },
+    ],
+    `已调整尺寸 → ${p.w}×${p.h}`,
+  )
+  if (rep) rememberDoc(rep)
+}
+
+async function onDocResizeMany(items: { id: string; x: number; y: number; w: number; h: number }[]) {
+  if (!doc.value || docBusy.value || !items.length) return
+  const comp = doc.value
+  const rep = await applyDocCommands(
+    items.map((t) => ({
+      type: 'set',
+      package: comp.package,
+      component: comp.component,
+      element: t.id,
+      attrs: { xy: `${t.x},${t.y}`, size: `${t.w},${t.h}` },
+    })),
+    `已缩放 ${items.length} 个元素`,
+  )
+  if (rep) rememberDoc(rep)
+}
+
+async function onDocMove(moves: { id: string; x: number; y: number }[]) {
+  if (!doc.value || docBusy.value || !moves.length) return
+  const comp = doc.value
+  const rep = await applyDocCommands(
+    moves.map((m) => ({
+      type: 'set',
+      package: comp.package,
+      component: comp.component,
+      element: m.id,
+      attrs: { xy: `${m.x},${m.y}` },
+    })),
+    moves.length > 1 ? `已移动 ${moves.length} 个元素` : `已移动 → ${moves[0].x},${moves[0].y}`,
+  )
+  if (rep) rememberDoc(rep)
+}
+
+async function nudgeDocSelection(dx: number, dy: number) {
+  if (!doc.value || docBusy.value) return
+  const els = docRootSelection.value
+  if (!els.length) return
+  const comp = doc.value
+  const rep = await applyDocCommands(
+    els.map((el) => {
+      const [x, y] = size(el.attrs.xy)
+      return {
+        type: 'set',
+        package: comp.package,
+        component: comp.component,
+        element: el.id,
+        attrs: { xy: `${x + dx},${y + dy}` },
+      }
+    }),
+    `已移动 ${els.length} 个元素`,
+  )
+  if (rep) rememberDoc(rep)
+}
+
+function docStructCmd(op: string, element: string, index?: number): Command {
+  const cmd: Record<string, unknown> = {
+    type: 'struct',
+    op,
+    package: doc.value?.package ?? '',
+    component: doc.value?.component ?? '',
+    element,
+  }
+  if (index !== undefined) cmd.index = index
+  return cmd as Command
+}
+
+async function docStructApply(cmds: Command[], label: string) {
+  if (!cmds.length) return null
+  const rep = await applyDocCommands(cmds, label)
+  if (rep) rememberDoc(rep)
+  return rep
+}
+
+async function docStructAdd() {
+  if (!doc.value || docBusy.value || docAdding.value) return
+  docAdding.value = true
+  try {
+    const kind = docNewKind.value
+    const pkg = doc.value.package
+    const docName = doc.value.component
+    let attrs: Record<string, string>
+    let name: string = kind
+    if (kind === 'text') {
+      attrs = { xy: '10,10', size: '80,20', text: 'Text', fontSize: '12', color: '#bdbdbd' }
+    } else if (kind === 'graph') {
+      attrs = {
+        xy: '10,10',
+        size: '80,40',
+        type: 'rect',
+        lineSize: '1',
+        lineColor: '#ffffff',
+        fillColor: '#3f3f3f',
+      }
+    } else {
+      const res = docAddChoices.value.find((r) => docResKey(r) === docNewRes.value)
+      if (!res) {
+        docNotice.value = kind === 'image' ? '工程里没有图片资源' : '工程里没有可用组件'
+        return
+      }
+      attrs = { xy: '10,10', src: res.id, fileName: res.name }
+      if (res.package !== pkg) {
+        const pid = await packageIdOf(res.package)
+        if (pid) attrs.pkg = pid
+      }
+      name = res.name.replace(/\.xml$/i, '')
+      if (kind === 'image') {
+        attrs.size = `${res.width ?? 100},${res.height ?? 100}`
+      } else {
+        const child = await api.component(project, res.package, res.name).catch(() => null)
+        attrs.size = child?.size || '100,100'
+      }
+    }
+    if (!doc.value || doc.value.component !== docName || doc.value.package !== pkg) return
+    let index: number | undefined
+    if (docRootSelection.value.length) {
+      const order = docRootOrder.value
+      const max = Math.max(...docRootSelection.value.map((e) => order.indexOf(e.id)))
+      if (max >= 0) index = max + 1
+    }
+    const cmd: Record<string, unknown> = {
+      type: 'struct',
+      op: 'add',
+      package: pkg,
+      component: docName,
+      kind,
+      name,
+      attrs,
+    }
+    if (index !== undefined) cmd.index = index
+    const label = kind === 'text' ? '已新增文本' : kind === 'graph' ? '已新增图形' : `已新增 ${name}`
+    const rep = await docStructApply([cmd as Command], label)
+    if (rep) {
+      const created = rep.changes
+        .filter((c) => c.kind === 'add_element')
+        .map((c) => c.element)
+      if (created.length) selectDocIds(created)
+    }
+  } finally {
+    docAdding.value = false
+  }
+}
+
+async function docStructDelete() {
+  if (!doc.value || docBusy.value) return
+  const ids = docRootSelection.value.map((e) => e.id)
+  if (!ids.length) {
+    docNotice.value = '只支持根级元素（嵌套元素请双击进入子组件）'
+    return
+  }
+  await docStructApply(ids.map((id) => docStructCmd('remove', id)), `已删除 ${ids.length} 个元素`)
+  selectDocIds([])
+}
+
+async function docStructClone() {
+  if (!doc.value || docBusy.value) return
+  const ids = docRootSelection.value.map((e) => e.id)
+  if (!ids.length) {
+    docNotice.value = '只支持根级元素（嵌套元素请双击进入子组件）'
+    return
+  }
+  const rep = await docStructApply(ids.map((id) => docStructCmd('clone', id)), `已克隆 ${ids.length} 个元素`)
+  if (rep) {
+    const created = rep.changes
+      .filter((c) => c.kind === 'clone_element')
+      .map((c) => c.element)
+    selectDocIds(created.length ? created : ids)
+  }
+}
+
+async function docStructMove(dir: -1 | 1) {
+  if (!doc.value || docBusy.value) return
+  const ids = docRootSelection.value.map((e) => e.id)
+  if (!ids.length) {
+    docNotice.value = '只支持根级元素（嵌套元素请双击进入子组件）'
+    return
+  }
+  const sel = new Set(ids)
+  const order = docRootOrder.value.slice()
+  const cmds: Command[] = []
+  if (dir < 0) {
+    for (let i = 1; i < order.length; i++) {
+      if (!sel.has(order[i]) || sel.has(order[i - 1])) continue
+      cmds.push(docStructCmd('move', order[i], i - 1))
+      const [x] = order.splice(i, 1)
+      order.splice(i - 1, 0, x)
+    }
+  } else {
+    for (let i = order.length - 2; i >= 0; i--) {
+      if (!sel.has(order[i]) || sel.has(order[i + 1])) continue
+      cmds.push(docStructCmd('move', order[i], i + 1))
+      const [x] = order.splice(i, 1)
+      order.splice(i + 1, 0, x)
+    }
+  }
+  if (!cmds.length) {
+    docNotice.value = dir < 0 ? '已经到顶' : '已经到底'
+    return
+  }
+  await docStructApply(cmds, `${dir < 0 ? '上移' : '下移'} ${ids.length} 个元素`)
+}
+
+function docPageOptions(c: { pages?: string }): { id: string; name: string }[] {
+  const parts = (c.pages ?? '').split(',')
+  const out: { id: string; name: string }[] = []
+  for (let i = 0; i < parts.length; i += 2) {
+    const id = (parts[i] ?? '').trim()
+    if (!id) continue
+    out.push({ id, name: (parts[i + 1] ?? '').trim() || id })
+  }
+  return out
+}
+
+function docCurrentPage(c: { name: string; pages?: string }): string {
+  return docPages.value[c.name] ?? docPageOptions(c)[0]?.id ?? ''
+}
+
+function setDocPage(c: { name: string }, id: string) {
+  const tab = currentDocTab()
+  if (!tab) return
+  tab.pages = { ...tab.pages, [c.name]: id }
+}
+
+async function enterDocChild(el: Elem) {
+  if (!doc.value || el.kind !== 'component' || el.depth !== 1) return
+  const attrs = el.attrs ?? {}
+  const info = await api.info(project)
+  let pkgName = doc.value.package
+  const pkgRef = (attrs.pkg ?? '').trim()
+  if (pkgRef) {
+    const found = Object.entries(info.packages).find(([name, p]) => name === pkgRef || p.id === pkgRef)
+    if (!found) {
+      docNotice.value = `跨包引用 ${pkgRef} 不存在`
+      return
+    }
+    pkgName = found[0]
+  }
+  const { resources } = await api.resources(project, pkgName)
+  const base = (s: string) => s.replace(/\\/g, '/').split('/').pop()?.toLowerCase() ?? ''
+  const list = resources.filter((r) => r.kind === 'component')
+  const hit =
+    (attrs.src ? list.find((r) => r.id === attrs.src) : undefined) ??
+    list.find((r) => r.name.toLowerCase() === base(attrs.fileName ?? '')) ??
+    list.find((r) => r.name.toLowerCase() === base(el.name))
+  if (!hit) {
+    docNotice.value = `「${el.name}」不是可进入的组件实例`
+    return
+  }
+  if (pkgName === doc.value.package && hit.name === doc.value.component) {
+    docNotice.value = '不能进入自身'
+    return
+  }
+  await openDoc({ package: pkgName, name: hit.name, file: hit.file ?? '' })
+}
+
+function onDocEnter(p: { id: string; name: string }) {
+  const el = doc.value?.elements.find(
+    (e) => e.depth === 1 && (p.id ? e.id === p.id : e.name === p.name),
+  )
+  if (!el) return
+  if (el.id) selectDocIds([el.id])
+  void enterDocChild(el)
+}
+
+async function dropResource(row: LibraryRow, e: PointerEvent) {
+  const res = row.resource
+  const cur = doc.value
+  if (!res || !cur) return
+  if (res.kind !== 'image' && res.kind !== 'component') {
+    status.value = `Drop ${res.kind} is not supported yet`
+    return
+  }
+  const p = docStage.value?.toSceneAt?.(e.clientX, e.clientY)
+  if (!p) return
+  const fileName = `${res.path.replace(/^\/+/, '')}${res.name}`
+  const attrs: Record<string, string> = {
+    src: res.id,
+    fileName,
+    xy: `${Math.round(p.x)},${Math.round(p.y)}`,
+  }
+  if (res.kind === 'image') attrs.size = `${res.width ?? 64},${res.height ?? 64}`
+  if (res.package !== cur.package) {
+    const pid = await packageIdOf(res.package)
+    if (pid) attrs.pkg = pid
+  }
+  const name = res.name.replace(/\.[^.]+$/, '')
+  const cmd = await dispatch('commands', {
+    commands: [
+      {
+        type: 'struct',
+        op: 'add',
+        package: cur.package,
+        component: cur.component,
+        kind: res.kind,
+        name,
+        attrs,
+      },
+    ],
+  })
+  const result = cmd.result as any
+  if (result?.error) {
+    status.value = String(result.error)
+    return
+  }
+  status.value = `Dropped ${res.name} into ${cur.component}`
+  await reloadActiveDoc()
+}
+
+function onLibraryDragMove(e: PointerEvent) {
+  if (!dropStart) return
+  const dx = e.clientX - dropStart.x
+  const dy = e.clientY - dropStart.y
+  if (!dragDrop.value && Math.hypot(dx, dy) > 4) {
+    dragDrop.value = { row: dropStart.row, x: e.clientX, y: e.clientY, active: true }
+  } else if (dragDrop.value) {
+    dragDrop.value = { ...dragDrop.value, x: e.clientX, y: e.clientY }
+  }
+}
+
+function endLibraryDrag() {
+  dropStart = null
+  dragDrop.value = null
+  window.removeEventListener('pointermove', onLibraryDragMove)
+  window.removeEventListener('pointerup', onLibraryDragUp)
+}
+
+function onLibraryDragUp(e: PointerEvent) {
+  const drop = dragDrop.value
+  const wasActive = !!drop?.active
+  const row = drop?.row
+  const docEl = shellEl.value?.querySelector('.shell-doc') as HTMLElement | null
+  const rect = docEl?.getBoundingClientRect()
+  endLibraryDrag()
+  if (!wasActive || !row || !rect) return
+  if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) return
+  void dropResource(row, e)
+}
+
+function onLibraryPointerDown(e: PointerEvent) {
+  if (e.button !== 0) return
+  const hit = libraryStage.value?.hitAt?.(e.clientX, e.clientY)
+  const idx = Number(hit?.listIndex)
+  const row = Number.isFinite(idx) ? libraryRows.value[idx] : null
+  if (!row?.resource) return
+  dropStart = { row, x: e.clientX, y: e.clientY }
+  window.addEventListener('pointermove', onLibraryDragMove)
+  window.addEventListener('pointerup', onLibraryDragUp)
+}
+
 function onSelect(p: { id: string; additive: boolean }) {
   const el = comp.value?.elements.find((e) => e.id === p.id)
   const hit = { id: p.id, name: el?.name ?? '', kind: el?.kind ?? '', at: new Date().toISOString() }
@@ -273,6 +1458,7 @@ const TOOLBAR_COMMANDS: Record<string, string> = {
   tbPublishDesc: 'publishDesc',
   tbTest: 'test',
   tbStopTest: 'stopTest',
+  tbCanvas: 'canvas',
   tbReload: 'reload',
   tbBranch: 'branch',
   tbLang: 'lang',
@@ -281,12 +1467,20 @@ const TOOLBAR_COMMANDS: Record<string, string> = {
 /** Stage 的 UI 事件：最深 depth=1 组件名（tbSave 等）→ 命令总线。 */
 function onHit(p: { raw: any; owner: any }) {
   lastHit.value = p
+  hideTooltip()
   const raw = p.raw
   if (popup.value && raw?.component !== 'Basic/MenuBarItem.xml') closePopup()
-  if (raw?.component === 'Basic/MenuBarItem.xml') {
-    if (!menuSpots.value.length) buildMenuSpots()
-    const spot = menuSpots.value.find((s) => raw.x >= s.x && raw.x <= s.x + s.w)
-    if (spot) {
+  if (raw?.component === 'Basic/MenuBarItem.xml' && raw.name === 'title') {
+    const label = String(raw.text ?? '').trim()
+    if (label) {
+      const spot: MenuSpot = {
+        x: Number(raw.x ?? 0),
+        y: Number(raw.y ?? 0),
+        w: Number(raw.w ?? 0),
+        h: Number(raw.h ?? 0),
+        label,
+        command: `menu.${label.toLowerCase()}`,
+      }
       lastMenu.value = spot
       void dispatch(spot.command)
       void openMenu(spot)
@@ -299,19 +1493,22 @@ function onHit(p: { raw: any; owner: any }) {
 }
 
 function buildMenuSpots() {
-  const scene = (window as any).__reaScene as any[] | undefined
+  const scene = (mainStage.value?.getScene?.() ?? (window as any).__reaScene) as any[] | undefined
   if (!scene) return
   const titles = scene
     .filter((s) => s.component === 'Basic/MenuBarItem.xml' && s.name === 'title')
     .sort((a, b) => a.x - b.x)
-  menuSpots.value = titles.slice(0, MENU_LABELS.length).map((s, i) => ({
-    x: s.x,
-    y: s.y,
-    w: s.w,
-    h: s.h,
-    label: MENU_LABELS[i],
-    command: `menu.${MENU_LABELS[i].toLowerCase()}`,
-  }))
+  menuSpots.value = titles.map((s) => {
+    const label = String(s.text ?? '').trim()
+    return {
+      x: s.x,
+      y: s.y,
+      w: s.w,
+      h: s.h,
+      label,
+      command: `menu.${label.toLowerCase()}`,
+    }
+  })
 }
 
 async function openMenu(spot: MenuSpot) {
@@ -330,8 +1527,7 @@ async function openMenu(spot: MenuSpot) {
   }
   await nextTick()
   setTimeout(() => {
-    const set = (window as any).__reaSetListItems
-    if (typeof set === 'function') set('list', items.map((it) => ({ title: it.title })))
+    popupStage.value?.setListItems?.('list', items.map((it) => ({ title: it.title })))
   }, 250)
 }
 
@@ -341,11 +1537,12 @@ function closePopup() {
 }
 
 function popupScrollOffset(): number {
-  const rows = (window as any).__reaListScroll?.() as [string, number][] | undefined
+  const rows = popupStage.value?.listScroll?.() as [string, number][] | undefined
   return Array.isArray(rows) && rows.length ? rows[0][1] : 0
 }
 
 function onPopupHit(p: { raw: any; owner: any }) {
+  hideTooltip()
   const raw = p.raw
   if (!popup.value || raw?.component !== 'Basic/PopupMenuItem.xml') return
   const idx = Math.max(
@@ -359,10 +1556,6 @@ function onPopupHit(p: { raw: any; owner: any }) {
   if (!item) return
   void dispatch(item.command)
   closePopup()
-  if (item.command === 'menu.help.about') void openAbout()
-  if (item.command === 'menu.edit.preferences') void openPrefs()
-  if (item.command === 'menu.file.projectSettings') void openSettings()
-  if (item.command === 'menu.view.settingsJson') void openSettingsJson()
 }
 
 async function openAbout() {
@@ -389,9 +1582,25 @@ function closePrefs() {
   prefs.value = null
 }
 
+async function openCanvasSettings() {
+  try {
+    canvasSettings.value = await api.component(project, 'Builder', 'CanvasSettingsPanel.xml')
+  } catch {
+    canvasSettings.value = null
+  }
+}
+
+function closeCanvasSettings() {
+  canvasSettings.value = null
+}
+
 async function openSettings() {
   try {
+    settingsTab.value = '0'
+    settingsError.value = ''
     settings.value = await api.component(project, 'Builder', 'ProjectSettingsDialog.xml')
+    await nextTick()
+    setTimeout(() => prefillSettingsTab(), 350)
   } catch {
     settings.value = null
   }
@@ -401,9 +1610,9 @@ function closeSettings() {
   settings.value = null
 }
 
-async function openSettingsJson() {
+async function openSettingsJson(name = 'Adaptation') {
   try {
-    settingsJsonName.value = 'Adaptation'
+    settingsJsonName.value = name
     const r = await api.settings(project, settingsJsonName.value)
     settingsJsonError.value = ''
     settingsJson.value = JSON.stringify(r.value, null, 2)
@@ -429,7 +1638,412 @@ async function saveSettingsJson() {
   }
 }
 
+// ---------------------------------------------------------------------------
+// P4.22 Tooltip
+// ---------------------------------------------------------------------------
+async function ensureTooltip() {
+  if (tooltipComp.value) return
+  try {
+    tooltipComp.value = await api.component(project, 'Basic', 'TooltipsWin.xml')
+  } catch {
+    tooltipComp.value = null
+  }
+}
+
+async function onHover(p: { text: string; clientX: number; clientY: number } | null) {
+  if (!p) {
+    hideTooltip()
+    return
+  }
+  const rect = shellEl.value?.getBoundingClientRect()
+  tooltipPos.value = {
+    x: p.clientX - (rect?.left ?? 0) + 14,
+    y: p.clientY - (rect?.top ?? 0) + 18,
+  }
+  const same = tooltipText.value === p.text && tooltipVisible.value
+  tooltipText.value = p.text
+  if (same) return
+  tooltipVisible.value = false
+  window.clearTimeout(tooltipTimer)
+  await ensureTooltip()
+  tooltipTimer = window.setTimeout(() => {
+    tooltipVisible.value = true
+  }, 450)
+}
+
+function hideTooltip() {
+  window.clearTimeout(tooltipTimer)
+  tooltipVisible.value = false
+  tooltipText.value = ''
+}
+
+// ---------------------------------------------------------------------------
+// P4.23 新建包 / 新建组件
+// ---------------------------------------------------------------------------
+function closeCreate() {
+  createComp.value = null
+  createError.value = ''
+}
+
+function setCreateInput(name: string, value: string, tries = 12) {
+  const ok = createStage.value?.setInput?.(name, value)
+  if (!ok && tries > 0) setTimeout(() => setCreateInput(name, value, tries - 1), 120)
+}
+
+async function openCreatePackage() {
+  createKind.value = 'package'
+  createExtension.value = null
+  createError.value = ''
+  try {
+    createComp.value = await api.component(project, 'Builder', 'CreatePackageDialog.xml')
+    await nextTick()
+    setTimeout(() => setCreateInput('n3', ''), 320)
+  } catch (e) {
+    createComp.value = null
+    status.value = e instanceof Error ? e.message : String(e)
+  }
+}
+
+async function openCreateComponent(extension: string | null) {
+  createKind.value = 'component'
+  createExtension.value = extension
+  createError.value = ''
+  try {
+    createComp.value = await api.component(project, 'Builder', 'CreateComDialog.xml')
+    await nextTick()
+    setTimeout(() => {
+      setCreateInput('n3', '')
+      setCreateInput('n8', '100')
+      setCreateInput('n10', '100')
+      setCreateInput('n13', '/')
+    }, 320)
+  } catch (e) {
+    createComp.value = null
+    status.value = e instanceof Error ? e.message : String(e)
+  }
+}
+
+function createTargetPackage(): string {
+  const row = libraryRows.value[selectedLibraryIndex.value]
+  if (row?.resource?.package) return row.resource.package
+  if (showLibrary) {
+    const root = libraryRows.value.find((r) => r.level === '0')
+    if (root?.title) return root.title
+  }
+  return pkg
+}
+
+async function submitCreate() {
+  createError.value = ''
+  if (createKind.value === 'package') {
+    const name = String(createStage.value?.getInput?.('n3') ?? '').trim()
+    if (!name) {
+      createError.value = '包名不能为空'
+      return
+    }
+    const cmd = await dispatch('createPackage', { name })
+    if ((cmd.result as any)?.error) {
+      createError.value = String((cmd.result as any).error)
+      return
+    }
+    status.value = `Created package ${name}`
+  } else {
+    const name = String(createStage.value?.getInput?.('n3') ?? '').trim()
+    if (!name) {
+      createError.value = '组件名不能为空'
+      return
+    }
+    const packageName = createTargetPackage()
+    const path = String(createStage.value?.getInput?.('n13') ?? '/') || '/'
+    const width = Number.parseInt(String(createStage.value?.getInput?.('n8') ?? '100'), 10) || 100
+    const height = Number.parseInt(String(createStage.value?.getInput?.('n10') ?? '100'), 10) || 100
+    const cmd = await dispatch('createComponent', {
+      package: packageName,
+      name,
+      path,
+      width,
+      height,
+      extension: createExtension.value,
+    })
+    if ((cmd.result as any)?.error) {
+      createError.value = String((cmd.result as any).error)
+      return
+    }
+    status.value = `Created ${packageName}/${name}${createExtension.value ? ` (${createExtension.value})` : ''}`
+  }
+  closeCreate()
+  await refreshLibrary()
+}
+
+function onCreateHit(p: { raw: any; owner: any; comp?: any }) {
+  hideTooltip()
+  const owner = String(p.comp?.name ?? p.owner?.name ?? p.raw?.name ?? '')
+  if (owner === 'n7' || owner === 'cancel') {
+    closeCreate()
+    return
+  }
+  if (owner === 'n6' || owner === 'btnCreate' || owner === 'ok') void submitCreate()
+}
+
+// ---------------------------------------------------------------------------
+// P4.24 资产导入
+// ---------------------------------------------------------------------------
+async function openImport(kind = 'image') {
+  importError.value = ''
+  importData.value = null
+  importDataName.value = ''
+  importForm.value = {
+    package: createTargetPackage(),
+    kind,
+    source: '',
+    name: '',
+    path: '/',
+    exported: true,
+  }
+  try {
+    const info = await api.info(project)
+    importPackages.value = Object.keys(info.packages).sort()
+  } catch {
+    importPackages.value = []
+  }
+  importOpen.value = true
+}
+
+function closeImport() {
+  importOpen.value = false
+  importError.value = ''
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let out = ''
+  const chunk = 0x8000
+  for (let i = 0; i < bytes.length; i += chunk) {
+    out += String.fromCharCode(...bytes.subarray(i, i + chunk))
+  }
+  return btoa(out)
+}
+
+async function onImportFile(e: Event) {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) {
+    importData.value = null
+    importDataName.value = ''
+    return
+  }
+  importData.value = bytesToBase64(new Uint8Array(await file.arrayBuffer()))
+  importDataName.value = file.name
+  importForm.value.name = file.name
+  importForm.value.source = ''
+  if (file.name.toLowerCase().endsWith('.ttf') || file.name.toLowerCase().endsWith('.otf')) {
+    importForm.value.kind = 'font'
+  } else if (/\.(wav|mp3|ogg)$/i.test(file.name)) {
+    importForm.value.kind = 'sound'
+  } else if (/\.jta$/i.test(file.name)) {
+    importForm.value.kind = 'movieclip'
+  }
+}
+
+async function submitImport() {
+  importError.value = ''
+  importBusy.value = true
+  try {
+    const f = importForm.value
+    if (!importData.value && !f.source.trim()) {
+      importError.value = '请选择文件或填写服务器上的源路径'
+      return
+    }
+    const body: Record<string, unknown> = {
+      package: f.package,
+      kind: f.kind,
+      path: f.path || '/',
+      exported: f.exported,
+    }
+    if (f.name.trim()) body.name = f.name.trim()
+    if (importData.value) body.data_base64 = importData.value
+    else body.source = f.source.trim()
+    const cmd = await dispatch('importAsset', body)
+    if ((cmd.result as any)?.error) {
+      importError.value = String((cmd.result as any).error)
+      return
+    }
+    const r = cmd.result as any
+    status.value = `Imported ${r?.name ?? f.name} → ${r?.file ?? ''}`
+    closeImport()
+    await refreshLibrary()
+  } finally {
+    importBusy.value = false
+  }
+}
+
+// ---------------------------------------------------------------------------
+// P4.25 ProjectSettingsDialog 绑定（Adaptation / Common）
+// ---------------------------------------------------------------------------
+function setSettingsInput(name: string, value: string, tries = 12) {
+  const ok = settingsStage.value?.setInput?.(name, value)
+  if (!ok && tries > 0) setTimeout(() => setSettingsInput(name, value, tries - 1), 120)
+}
+
+async function prefillSettingsTab() {
+  settingsError.value = ''
+  if (settingsTab.value === '4') {
+    try {
+      const r = await api.settings(project, 'Adaptation')
+      adaptation.value = (r.value ?? {}) as Record<string, unknown>
+      const a = adaptation.value
+      setSettingsInput('designResolutionX', String(a.designResolutionX ?? 0))
+      setSettingsInput('designResolutionY', String(a.designResolutionY ?? 0))
+    } catch (e) {
+      settingsError.value = e instanceof Error ? e.message : String(e)
+    }
+  } else if (settingsTab.value === '1') {
+    try {
+      const r = await api.settings(project, 'Common')
+      const common = (r.value ?? {}) as Record<string, unknown>
+      setSettingsInput('fontSize', String(common.fontSize ?? 12))
+      setSettingsInput('fontName', String(common.font ?? ''))
+    } catch (e) {
+      settingsError.value = e instanceof Error ? e.message : String(e)
+    }
+  }
+}
+
+async function saveSettingsTab(): Promise<boolean> {
+  settingsError.value = ''
+  try {
+    if (settingsTab.value === '4') {
+      const r = await api.settings(project, 'Adaptation')
+      const value = { ...(r.value as Record<string, unknown>) }
+      const x = Number.parseInt(String(settingsStage.value?.getInput?.('designResolutionX') ?? ''), 10)
+      const y = Number.parseInt(String(settingsStage.value?.getInput?.('designResolutionY') ?? ''), 10)
+      if (Number.isFinite(x)) value.designResolutionX = x
+      if (Number.isFinite(y)) value.designResolutionY = y
+      await api.writeSettings(project, 'Adaptation', value)
+      adaptation.value = value
+      status.value = `Adaptation saved (${value.designResolutionX}×${value.designResolutionY})`
+    } else if (settingsTab.value === '1') {
+      const r = await api.settings(project, 'Common')
+      const value = { ...(r.value as Record<string, unknown>) }
+      const fontSize = Number.parseInt(String(settingsStage.value?.getInput?.('fontSize') ?? ''), 10)
+      const font = String(settingsStage.value?.getInput?.('fontName') ?? '').trim()
+      if (Number.isFinite(fontSize)) value.fontSize = fontSize
+      if (font) value.font = font
+      await api.writeSettings(project, 'Common', value)
+      status.value = 'Common settings saved'
+    }
+    return true
+  } catch (e) {
+    settingsError.value = e instanceof Error ? e.message : String(e)
+    return false
+  }
+}
+
+async function onSettingsHit(p: { raw: any; owner: any; comp?: any }) {
+  hideTooltip()
+  const raw = p.raw
+  if (raw?.listSelectionController === 'c1' && Number.isFinite(Number(raw.listIndex))) {
+    const page = String(raw.listSelectionPages ?? '').split(',')[Number(raw.listIndex) * 2]
+    if (page) {
+      settingsTab.value = page
+      setTimeout(() => prefillSettingsTab(), 260)
+    }
+    return
+  }
+  const owner = String(p.comp?.name ?? p.owner?.name ?? raw?.name ?? '')
+  if (owner === 'cancel') {
+    closeSettings()
+    return
+  }
+  if (owner === 'ok') {
+    if (await saveSettingsTab()) closeSettings()
+    return
+  }
+  if (owner === 'apply') await saveSettingsTab()
+}
+
+// ---------------------------------------------------------------------------
+// P4.26 窗口管理：拖对话框 / 拖 Library 宽度
+// ---------------------------------------------------------------------------
+function dialogStyle(key: string) {
+  const p = dialogOffsets.value[key]
+  return p ? { transform: `translate(${p.x}px, ${p.y}px)` } : {}
+}
+
+function onDialogDrag(e: PointerEvent) {
+  if (!dragState) return
+  const { key, startX, startY, ox, oy } = dragState
+  dialogOffsets.value = {
+    ...dialogOffsets.value,
+    [key]: { x: ox + e.clientX - startX, y: oy + e.clientY - startY },
+  }
+}
+
+function endDialogDrag() {
+  dragState = null
+  window.removeEventListener('pointermove', onDialogDrag)
+  window.removeEventListener('pointerup', endDialogDrag)
+}
+
+function beginDialogDrag(key: string, e: PointerEvent) {
+  const pos = dialogOffsets.value[key] ?? { x: 0, y: 0 }
+  dragState = { key, startX: e.clientX, startY: e.clientY, ox: pos.x, oy: pos.y }
+  window.addEventListener('pointermove', onDialogDrag)
+  window.addEventListener('pointerup', endDialogDrag)
+}
+
+function onLibraryResize(e: PointerEvent) {
+  if (!resizeState) return
+  libraryWidth.value = Math.max(220, Math.min(620, resizeState.startW + e.clientX - resizeState.startX))
+}
+
+function endLibraryResize() {
+  resizeState = null
+  window.removeEventListener('pointermove', onLibraryResize)
+  window.removeEventListener('pointerup', endLibraryResize)
+}
+
+function beginLibraryResize(e: PointerEvent) {
+  resizeState = { startX: e.clientX, startW: libraryWidth.value }
+  window.addEventListener('pointermove', onLibraryResize)
+  window.addEventListener('pointerup', endLibraryResize)
+}
+
+// ---------------------------------------------------------------------------
+// P4.27 AI 命令台（与 MCP 复用 /api/commands）
+// ---------------------------------------------------------------------------
+function openAiConsole() {
+  aiOpen.value = true
+  aiError.value = ''
+  aiResult.value = ''
+}
+
+function closeAiConsole() {
+  aiOpen.value = false
+}
+
+async function runAiConsole() {
+  aiError.value = ''
+  aiResult.value = ''
+  try {
+    const parsed = JSON.parse(aiText.value || '{}')
+    const body = Array.isArray(parsed) ? { commands: parsed } : parsed
+    const r = await api.commands({
+      project,
+      commands: body.commands ?? [],
+      dry_run: body.dry_run === true,
+      expect: body.expect,
+    })
+    aiResult.value = JSON.stringify(r, null, 2)
+    lastCommand.value = { name: 'ai.commands', payload: body, at: new Date().toISOString(), result: r }
+    window.dispatchEvent(new CustomEvent('rea-shell-command', { detail: lastCommand.value }))
+    if (r.written) status.value = `AI commands applied (${r.changes.length} change(s))`
+  } catch (e) {
+    aiError.value = e instanceof Error ? e.message : String(e)
+  }
+}
+
 function onModalHit(p: { raw: any; owner: any }) {
+  hideTooltip()
   // AboutDialog 的关闭按钮在 (392,310)，按钮实例名 n14；坐标兜底避免依赖内部命名。
   const raw = p.raw
   if (p.owner?.name === 'n14' || (raw && raw.x >= 380 && raw.y >= 300)) closeAbout()
@@ -437,6 +2051,47 @@ function onModalHit(p: { raw: any; owner: any }) {
 
 function onKey(e: KeyboardEvent) {
   if (!ready.value) return
+  const target = e.target as HTMLElement | null
+  const inField = !!target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)
+  if (e.key === 'Escape' && !inField && doc.value && docSelectedIds.value.length) {
+    e.preventDefault()
+    selectDocIds([])
+    return
+  }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f' && showLibrary) {
+    e.preventDefault()
+    filterOpen.value = true
+    return
+  }
+  if ((e.ctrlKey || e.metaKey) && !inField && e.key.toLowerCase() === 'd' && doc.value) {
+    e.preventDefault()
+    void docStructClone()
+    return
+  }
+  if ((e.ctrlKey || e.metaKey) && !inField && e.key.toLowerCase() === 'a' && doc.value) {
+    e.preventDefault()
+    selectDocIds(docRootOrder.value)
+    return
+  }
+  if (!inField && doc.value && (e.key === 'Delete' || e.key === 'Backspace')) {
+    e.preventDefault()
+    void docStructDelete()
+    return
+  }
+  if (!inField && doc.value && e.key.startsWith('Arrow') && docRootSelection.value.length) {
+    e.preventDefault()
+    const step = e.shiftKey ? 10 : 1
+    const [dx, dy] =
+      e.key === 'ArrowLeft'
+        ? [-step, 0]
+        : e.key === 'ArrowRight'
+          ? [step, 0]
+          : e.key === 'ArrowUp'
+            ? [0, -step]
+            : [0, step]
+    void nudgeDocSelection(dx, dy)
+    return
+  }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
     e.preventDefault()
     void dispatch('save')
@@ -455,11 +2110,30 @@ function onKey(e: KeyboardEvent) {
   } else if (e.key === 'F5') {
     e.preventDefault()
     void dispatch('test')
-  } else if (e.key === 'Escape' && (settingsJson.value !== null || doc.value || settings.value || prefs.value || about.value || popup.value)) {
+  } else if (
+    e.key === 'Escape' &&
+    (filterOpen.value ||
+      importOpen.value ||
+      aiOpen.value ||
+      createComp.value ||
+      settingsJson.value !== null ||
+      doc.value ||
+      settings.value ||
+      canvasSettings.value ||
+      prefs.value ||
+      about.value ||
+      popup.value)
+  ) {
     e.preventDefault()
-    if (settingsJson.value !== null) closeSettingsJson()
+    if (filterOpen.value) {
+      filterOpen.value = false
+    } else if (importOpen.value) closeImport()
+    else if (aiOpen.value) closeAiConsole()
+    else if (createComp.value) closeCreate()
+    else if (settingsJson.value !== null) closeSettingsJson()
     else if (doc.value) closeDoc()
     else if (settings.value) closeSettings()
+    else if (canvasSettings.value) closeCanvasSettings()
     else if (prefs.value) closePrefs()
     else if (about.value) closeAbout()
     else closePopup()
@@ -468,6 +2142,8 @@ function onKey(e: KeyboardEvent) {
 
 onMounted(async () => {
   await load()
+  void loadEditorPanels()
+  void refreshDocAddResources()
   if (showLibrary) {
     try {
       library.value = await api.component(project, 'Builder', 'LibraryView.xml')
@@ -480,8 +2156,7 @@ onMounted(async () => {
   }
   await nextTick()
   setTimeout(() => {
-    const set = (window as any).__reaSetListItems
-    if (typeof set === 'function') set('list', MENU_LABELS.map((title) => ({ title })))
+    mainStage.value?.setListItems?.('list', MENU_LABELS.map((title) => ({ title })))
     setTimeout(buildMenuSpots, 300)
   }, 300)
   window.addEventListener('keydown', onKey)
@@ -513,6 +2188,9 @@ onMounted(async () => {
     get settings() {
       return settings.value
     },
+    get canvasSettings() {
+      return canvasSettings.value
+    },
     get doc() {
       return doc.value
     },
@@ -522,8 +2200,52 @@ onMounted(async () => {
     get settingsJson() {
       return settingsJson.value
     },
+    get settingsTab() {
+      return settingsTab.value
+    },
+    get create() {
+      return createComp.value
+    },
+    get createKind() {
+      return createKind.value
+    },
+    get importOpen() {
+      return importOpen.value
+    },
+    get aiOpen() {
+      return aiOpen.value
+    },
+    get tooltip() {
+      return tooltipVisible.value ? tooltipText.value : null
+    },
+    get status() {
+      return status.value
+    },
+    get libraryWidth() {
+      return libraryWidth.value
+    },
+    get dialogOffsets() {
+      return dialogOffsets.value
+    },
     hits,
     dispatch,
+    openCreatePackage,
+    openCreateComponent,
+    openImport,
+    openSettingsJson,
+    openAiConsole,
+    runAiConsole,
+    syncOfficialPanels,
+    get panels() {
+      return {
+        docFrame: !!docFrame.value,
+        basicProps: !!basicProps.value,
+        hierarchy: !!hierarchyComp.value,
+        timeline: !!timelineComp.value,
+        docFrameReady: !!docFrameStage.value,
+        timelineReady: !!timelineStage.value,
+      }
+    },
     commands: [
       'validate',
       'info',
@@ -532,7 +2254,28 @@ onMounted(async () => {
       'saveAll',
       'publish',
       'test',
+      'commands',
+      'createPackage',
+      'createComponent',
+      'importAsset',
+      'newPackage',
+      'newComponent',
+      'newLabel',
+      'newButton',
+      'newComboBox',
+      'newProgressBar',
+      'newSlider',
+      'newFont',
+      'newMovieClip',
+      'canvas',
+      'import',
+      'publishSettings',
+      'branch',
+      'lang',
+      'settingsJson',
+      'aiConsole',
       'toolbar.newPackage',
+      'toolbar.newComponent',
       'toolbar.import',
       'toolbar.save',
       'toolbar.saveAll',
@@ -554,9 +2297,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="shell">
+  <div ref="shellEl" class="shell">
     <div class="shell-stage">
       <Stage
+        ref="mainStage"
         v-if="comp"
         :comp="comp"
         :project="project"
@@ -564,9 +2308,16 @@ onBeforeUnmount(() => {
         :selected-ids="[]"
         @select="onSelect"
         @hit="onHit"
+        @hover="onHover"
       />
     </div>
-    <div v-if="showLibrary && library" class="shell-library">
+    <div
+      v-if="showLibrary && library"
+      class="shell-library"
+      :style="libraryStyle"
+      @pointerdown.capture="onLibraryPointerDown"
+    >
+      <div class="shell-library-resize" @pointerdown.stop.prevent="beginLibraryResize" />
       <Stage
         ref="libraryStage"
         :comp="library"
@@ -577,38 +2328,224 @@ onBeforeUnmount(() => {
         :list-scroll="true"
         :tree-selected="selectedLibraryIndex"
         @hit="onLibraryHit"
+        @hover="onHover"
       />
     </div>
-    <div v-if="doc" class="shell-doc">
-      <div class="shell-doc-head">
-        <div class="shell-doc-tabs">
-          <div
-            v-for="(d, i) in docs"
-            :key="d.key"
-            class="shell-doc-tab"
-            :class="{ active: i === activeDoc }"
-            @click="activeDoc = i"
-          >
-            <span>{{ d.name }}</span>
-            <button class="shell-doc-tab-close" @click.stop="closeDoc(i)">×</button>
+    <div v-if="doc" class="shell-doc" :style="docStyle">
+          <div class="shell-doc-body">
+            <div class="shell-doc-main">
+              <div v-if="docFrame" class="shell-doc-frame-wrap">
+                <div class="shell-doc-frame" :style="{ transform: `scale(${docFrameScale})` }">
+                  <Stage
+                    ref="docFrameStage"
+                    :comp="docFrame"
+                    :project="project"
+                    pkg="Builder"
+                    :selected-ids="[]"
+                    :transparent="true"
+                    :tree-selected="activeDoc"
+                    @hit="onDocFrameHit"
+                  />
+                  <div class="shell-doc-canvas">
+                    <Stage
+                      ref="docStage"
+                      :comp="doc"
+                      :project="project"
+                      :pkg="doc.package"
+                      :pages="docPages"
+                      :selected-ids="docSelectedIds"
+                      :transparent="true"
+                      @select="onDocSelect"
+                      @marquee="onDocMarquee"
+                      @move="onDocMove"
+                      @resize="onDocResize"
+                      @resize-many="onDocResizeMany"
+                      @enter="onDocEnter"
+                    />
+                  </div>
+                </div>
+              </div>
+              <div v-else class="shell-doc-canvas shell-doc-canvas-fallback">
+                <Stage
+                  ref="docStage"
+                  :comp="doc"
+                  :project="project"
+                  :pkg="doc.package"
+                  :pages="docPages"
+                  :selected-ids="docSelectedIds"
+                  :transparent="true"
+                  @select="onDocSelect"
+                  @marquee="onDocMarquee"
+                  @move="onDocMove"
+                  @resize="onDocResize"
+                  @resize-many="onDocResizeMany"
+                  @enter="onDocEnter"
+                />
+              </div>
+              <div v-if="timelineComp" class="shell-timeline-wrap">
+                <div class="shell-timeline-frame" :style="{ transform: `scale(${docFrameScale})` }">
+                  <Stage
+                    ref="timelineStage"
+                    :comp="timelineComp"
+                    :project="project"
+                    pkg="Builder"
+                    :selected-ids="[]"
+                    :transparent="true"
+                    :list-scroll="true"
+                    @hit="onTimelineHit"
+                  />
+                </div>
+              </div>
+            </div>
+            <aside class="shell-inspector">
+              <div class="shell-inspector-title">
+                属性 · {{ docSelected?.name || '未选择' }}
+                <span v-if="docSelectedIds.length > 1">· 已选 {{ docSelectedIds.length }}</span>
+                <span v-if="docDirty.length" class="dirty">· {{ docDirty.length }} 项待保存</span>
+                <button class="shell-doc-close" title="关闭当前文档" @click="closeDoc()">×</button>
+              </div>
+              <div class="shell-structbar">
+                <select v-model="docNewKind" :disabled="docBusy">
+                  <option value="text">文本</option>
+                  <option value="graph">图形</option>
+                  <option value="image">图片</option>
+                  <option value="component">组件</option>
+                </select>
+                <select
+                  v-if="docNewKind === 'image' || docNewKind === 'component'"
+                  v-model="docNewRes"
+                  :disabled="docBusy || !docAddChoices.length"
+                  class="res"
+                >
+                  <option v-for="r in docAddChoices" :key="docResKey(r)" :value="docResKey(r)">
+                    {{ docResLabel(r) }}
+                  </option>
+                </select>
+                <button
+                  :disabled="docBusy || docAdding || ((docNewKind === 'image' || docNewKind === 'component') && !docAddChoices.length)"
+                  @click="docStructAdd"
+                >新增</button>
+                <button :disabled="!docCanStruct" @click="docStructDelete">删除</button>
+                <button :disabled="!docCanStruct" @click="docStructClone">克隆</button>
+                <button :disabled="!docCanStruct" @click="docStructMove(-1)">上移</button>
+                <button :disabled="!docCanStruct" @click="docStructMove(1)">下移</button>
+                <button :disabled="!docSelectedChild || docBusy" @click="docSelected && enterDocChild(docSelected)">进入</button>
+              </div>
+              <div v-if="basicProps" class="shell-official-panel shell-basic-props">
+                <Stage
+                  ref="basicPropsStage"
+                  :comp="basicProps"
+                  :project="project"
+                  pkg="Builder"
+                  :selected-ids="[]"
+                  :transparent="true"
+                />
+              </div>
+              <div v-if="basicProps" class="shell-official-actions">
+                <button :disabled="docBusy" @click="saveBasicProps">应用基本属性</button>
+                <button @click="prefillBasicProps">还原</button>
+              </div>
+              <details class="shell-more">
+                <summary>更多属性</summary>
+                <div v-if="docSelected" class="shell-attrs">
+                  <label v-for="[k, v] in docSelectedAttrs" :key="k" class="shell-attr">
+                    <span>{{ k }}</span>
+                    <input v-model="docDraft[k]" :placeholder="v" :disabled="docBusy" />
+                  </label>
+                  <div class="shell-savebar">
+                    <button :disabled="!docDirty.length || docBusy" @click="saveDocProps">
+                      保存属性{{ docDirty.length ? ` (${docDirty.length})` : '' }}
+                    </button>
+                    <button :disabled="!docDirty.length" @click="revertDocDraft">还原</button>
+                  </div>
+                </div>
+                <div v-else class="shell-inspector-empty">选一个元件，或从 Library 拖资源进来</div>
+              </details>
+              <div class="shell-inspector-section">层级</div>
+              <div v-if="hierarchyComp" class="shell-official-panel shell-hierarchy-official">
+                <Stage
+                  ref="hierarchyStage"
+                  :comp="hierarchyComp"
+                  :project="project"
+                  pkg="Builder"
+                  :selected-ids="[]"
+                  :transparent="true"
+                  :list-scroll="true"
+                  :tree-selected="hierarchySelectedIndex"
+                  @hit="onHierarchyHit"
+                />
+              </div>
+              <div v-else class="shell-hierarchy">
+                <div
+                  v-for="e in hierarchyElements"
+                  :key="e.id + ':' + e.depth"
+                  class="shell-hier-row"
+                  :class="{ active: docSelectedIds.includes(e.id) }"
+                  :style="{ paddingLeft: `${8 + Math.max(0, e.depth - 1) * 12}px` }"
+                  @click="onDocSelect({ id: e.id, additive: $event.shiftKey })"
+                  @dblclick="e.kind === 'component' && e.depth === 1 && enterDocChild(e)"
+                >
+                  <span class="kind">{{ e.kind }}</span>
+                  <span class="name">{{ e.name }}</span>
+                </div>
+              </div>
+              <template v-if="doc.controllers.length">
+                <div class="shell-inspector-section">控制器</div>
+                <div v-for="c in doc.controllers" :key="c.name" class="shell-controller">
+                  <span class="name">{{ c.name }}</span>
+                  <div class="shell-pages">
+                    <button
+                      v-for="p in docPageOptions(c)"
+                      :key="p.id"
+                      class="shell-page-btn"
+                      :class="{ on: docCurrentPage(c) === p.id }"
+                      @click="setDocPage(c, p.id)"
+                    >{{ p.name }}</button>
+                  </div>
+                </div>
+              </template>
+              <div class="shell-inspector-section">动效编辑</div>
+              <div class="shell-transition-editor">
+                <div v-for="(t, ti) in docTransitions" :key="ti" class="shell-transition-block">
+                  <div class="shell-transition-head">
+                    <input v-model="t.name" placeholder="name" />
+                    <label><input v-model="t.autoPlay" type="checkbox" /> auto</label>
+                    <button @click="docTransitions.splice(ti, 1)">×</button>
+                  </div>
+                  <div v-for="(it, ii) in t.items" :key="ii" class="shell-transition-item">
+                    <input v-model="it.time" placeholder="time" title="time" />
+                    <input v-model="it.type" placeholder="type" title="type" />
+                    <input v-model="it.target" placeholder="target" title="target" />
+                    <input v-model="it.value" placeholder="value" title="value" />
+                    <input v-model="it.duration" placeholder="duration" title="duration" />
+                    <button @click="t.items.splice(ii, 1)">×</button>
+                  </div>
+                  <div class="shell-transition-actions">
+                    <button @click="t.items.push({ time: '0', type: 'XY', target: '', value: '' })">+ 项</button>
+                    <button @click="docStage?.playTransition?.(t)">播放</button>
+                  </div>
+                </div>
+                <div class="shell-transition-actions">
+                  <button @click="docTransitions.push({ name: `transition${docTransitions.length + 1}`, items: [] })">
+                    + 过渡
+                  </button>
+                  <button :disabled="docBusy" @click="saveDocTransitions">保存动效</button>
+                  <button @click="revertDocTransitions">还原</button>
+                  <button @click="docStage?.stopTransition?.()">停止</button>
+                </div>
+              </div>
+              <div v-if="docNotice" class="shell-inspector-notice">{{ docNotice }}</div>
+              <div v-if="docError" class="shell-inspector-error">{{ docError }}</div>
+            </aside>
           </div>
         </div>
-        <button class="shell-doc-close" @click="closeDoc()">×</button>
-      </div>
-      <Stage
-        :comp="doc"
-        :project="project"
-        :pkg="doc.package"
-        :selected-ids="[]"
-        :transparent="true"
-      />
-    </div>
     <div
       v-if="popup && popupComp"
       class="shell-popup"
       :style="{ left: popup.x + 'px', top: popup.y + 'px' }"
     >
       <Stage
+        ref="popupStage"
         :comp="popupComp"
         :project="project"
         pkg="Basic"
@@ -617,6 +2554,24 @@ onBeforeUnmount(() => {
         :list-scroll="true"
         @hit="onPopupHit"
       />
+    </div>
+    <div v-if="filterOpen" class="shell-modal" @pointerdown.self="filterOpen = false">
+      <div class="shell-filter">
+        <div class="shell-json-head">
+          <span>Filter Library</span>
+          <button class="shell-doc-close" @click="filterOpen = false">×</button>
+        </div>
+        <input
+          v-model="filterText"
+          class="shell-filter-input"
+          placeholder="resource name..."
+          @keydown.enter="applyLibraryFilter"
+        />
+        <div class="shell-filter-actions">
+          <button @click="clearLibraryFilter">Clear</button>
+          <button class="shell-json-save" @click="applyLibraryFilter">Apply</button>
+        </div>
+      </div>
     </div>
     <div v-if="settingsJson !== null" class="shell-modal" @pointerdown.self="closeSettingsJson">
       <div class="shell-json">
@@ -632,9 +2587,26 @@ onBeforeUnmount(() => {
       </div>
     </div>
     <div v-if="settings" class="shell-modal" @pointerdown.self="closeSettings">
-      <div class="shell-dialog shell-settings">
+      <div class="shell-dialog shell-settings" :style="dialogStyle('settings')">
+        <div class="shell-drag" @pointerdown.stop.prevent="beginDialogDrag('settings', $event)" />
         <Stage
+          ref="settingsStage"
           :comp="settings"
+          :project="project"
+          pkg="Builder"
+          :selected-ids="[]"
+          :transparent="true"
+          :pages="settingsPages"
+          @hit="onSettingsHit"
+        />
+        <div v-if="settingsError" class="shell-modal-error">{{ settingsError }}</div>
+      </div>
+    </div>
+    <div v-if="canvasSettings" class="shell-modal" @pointerdown.self="closeCanvasSettings">
+      <div class="shell-dialog shell-canvas" :style="dialogStyle('canvas')">
+        <div class="shell-drag" @pointerdown.stop.prevent="beginDialogDrag('canvas', $event)" />
+        <Stage
+          :comp="canvasSettings"
           :project="project"
           pkg="Builder"
           :selected-ids="[]"
@@ -643,7 +2615,8 @@ onBeforeUnmount(() => {
       </div>
     </div>
     <div v-if="prefs" class="shell-modal" @pointerdown.self="closePrefs">
-      <div class="shell-dialog shell-prefs">
+      <div class="shell-dialog shell-prefs" :style="dialogStyle('prefs')">
+        <div class="shell-drag" @pointerdown.stop.prevent="beginDialogDrag('prefs', $event)" />
         <Stage
           :comp="prefs"
           :project="project"
@@ -654,7 +2627,8 @@ onBeforeUnmount(() => {
       </div>
     </div>
     <div v-if="about" class="shell-modal" @pointerdown.self="closeAbout">
-      <div class="shell-dialog">
+      <div class="shell-dialog" :style="dialogStyle('about')">
+        <div class="shell-drag" @pointerdown.stop.prevent="beginDialogDrag('about', $event)" />
         <Stage
           :comp="about"
           :project="project"
@@ -665,6 +2639,102 @@ onBeforeUnmount(() => {
         />
       </div>
     </div>
+    <div v-if="createComp" class="shell-modal" @pointerdown.self="closeCreate">
+      <div class="shell-dialog shell-create" :style="dialogStyle('create')">
+        <div class="shell-drag" @pointerdown.stop.prevent="beginDialogDrag('create', $event)" />
+        <Stage
+          ref="createStage"
+          :comp="createComp"
+          :project="project"
+          pkg="Builder"
+          :selected-ids="[]"
+          :transparent="true"
+          @hit="onCreateHit"
+        />
+        <div v-if="createExtension" class="shell-create-note">Extension: {{ createExtension }}</div>
+        <div v-if="createError" class="shell-modal-error">{{ createError }}</div>
+      </div>
+    </div>
+    <div v-if="importOpen" class="shell-modal" @pointerdown.self="closeImport">
+      <div class="shell-import" @pointerdown.stop>
+        <div class="shell-json-head">
+          <span>Import Resource</span>
+          <button class="shell-doc-close" @click="closeImport">×</button>
+        </div>
+        <div class="shell-import-body">
+          <label>Package
+            <select v-model="importForm.package">
+              <option v-for="p in importPackages" :key="p" :value="p">{{ p }}</option>
+              <option v-if="!importPackages.includes(importForm.package)" :value="importForm.package">
+                {{ importForm.package }}
+              </option>
+            </select>
+          </label>
+          <label>Kind
+            <select v-model="importForm.kind">
+              <option value="image">image</option>
+              <option value="font">font</option>
+              <option value="sound">sound</option>
+              <option value="movieclip">movieclip</option>
+              <option value="misc">misc</option>
+            </select>
+          </label>
+          <label>File
+            <input type="file" @change="onImportFile" />
+          </label>
+          <div v-if="importDataName" class="shell-import-file">{{ importDataName }}</div>
+          <label>Source path
+            <input v-model="importForm.source" :disabled="!!importData" placeholder="D:/art/icon.png" />
+          </label>
+          <label>Target name
+            <input v-model="importForm.name" placeholder="icon.png" />
+          </label>
+          <label>Package path
+            <input v-model="importForm.path" placeholder="/" />
+          </label>
+          <label class="shell-import-check">
+            <input v-model="importForm.exported" type="checkbox" /> exported
+          </label>
+          <div class="shell-import-actions">
+            <span class="shell-json-error">{{ importError }}</span>
+            <button class="shell-json-save" :disabled="importBusy" @click="submitImport">
+              {{ importBusy ? 'Importing…' : 'Import' }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div v-if="aiOpen" class="shell-modal" @pointerdown.self="closeAiConsole">
+      <div class="shell-ai" @pointerdown.stop>
+        <div class="shell-json-head">
+          <span>AI Console · /api/commands（与 MCP 同一命令层）</span>
+          <button class="shell-doc-close" @click="closeAiConsole">×</button>
+        </div>
+        <textarea v-model="aiText" spellcheck="false"></textarea>
+        <div class="shell-json-actions">
+          <span class="shell-json-error">{{ aiError }}</span>
+          <button class="shell-json-save" @click="runAiConsole">Run</button>
+        </div>
+        <pre v-if="aiResult" class="shell-ai-result">{{ aiResult }}</pre>
+      </div>
+    </div>
+    <div
+      v-if="dragDrop?.active"
+      class="shell-drag-ghost"
+      :style="{ left: dragDrop.x + 12 + 'px', top: dragDrop.y + 12 + 'px' }"
+    >
+      {{ dragDrop.row.title }}
+    </div>
+    <div v-if="tooltipVisible && tooltipView" class="shell-tooltip" :style="tooltipStyle">
+      <Stage
+        :comp="tooltipView"
+        :project="project"
+        pkg="Basic"
+        :selected-ids="[]"
+        :transparent="true"
+      />
+    </div>
+    <div v-if="status" class="shell-status">{{ status }}</div>
     <div v-if="error" class="shell-error">{{ error }}</div>
   </div>
 </template>
@@ -695,14 +2765,27 @@ onBeforeUnmount(() => {
 }
 .shell-library {
   position: absolute;
-  left: 0;
-  top: 22px;
+  left: 4px;
+  top: 54px;
+  bottom: 4px;
   width: 300px;
-  height: 640px;
   z-index: 10;
   background: #2b2b2b;
-  border-right: 1px solid #111;
+  border: 1px solid #111;
   overflow: hidden;
+}
+.shell-library-resize {
+  position: absolute;
+  top: 0;
+  right: -1px;
+  width: 5px;
+  height: 100%;
+  cursor: ew-resize;
+  z-index: 12;
+  background: transparent;
+}
+.shell-library-resize:hover {
+  background: #4583cc55;
 }
 :deep(.shell-library .preview) {
   padding: 0;
@@ -719,14 +2802,127 @@ onBeforeUnmount(() => {
 }
 .shell-doc {
   position: absolute;
-  left: 300px;
-  top: 22px;
-  right: 0;
-  bottom: 0;
+  left: 306px;
+  top: 54px;
+  right: 4px;
+  bottom: 4px;
   z-index: 15;
   background: #383838;
-  border-left: 1px solid #111;
+  border: 1px solid #111;
+  overflow: hidden;
+}
+.shell-doc-body {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+}
+.shell-doc-main {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+.shell-doc-frame-wrap {
+  position: relative;
+  width: 639px;
+  height: 613px;
+  overflow: hidden;
+}
+.shell-doc-frame {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 710px;
+  height: 681px;
+  transform-origin: top left;
+}
+.shell-doc-frame .shell-doc-canvas {
+  position: absolute;
+  left: 37px;
+  top: 61px;
+  width: 672px;
+  height: 619px;
   overflow: auto;
+  background: #666;
+}
+.shell-doc-canvas-fallback {
+  width: 100%;
+  height: 100%;
+  overflow: auto;
+}
+.shell-timeline-wrap {
+  position: relative;
+  width: 585px;
+  height: 93px;
+  margin-top: 4px;
+  overflow: hidden;
+}
+.shell-timeline-frame {
+  width: 650px;
+  height: 103px;
+  transform-origin: top left;
+}
+.shell-doc-frame :deep(.preview),
+.shell-timeline-frame :deep(.preview),
+.shell-official-panel :deep(.preview) {
+  padding: 0;
+  background: transparent !important;
+  border: 0;
+  min-height: 0;
+  max-height: none;
+  text-align: left;
+  overflow: visible;
+}
+.shell-doc-frame :deep(.preview-meta),
+.shell-doc-frame :deep(.pixi-note),
+.shell-timeline-frame :deep(.preview-meta),
+.shell-timeline-frame :deep(.pixi-note),
+.shell-official-panel :deep(.preview-meta),
+.shell-official-panel :deep(.pixi-note) {
+  display: none;
+}
+.shell-official-panel {
+  background: #383838;
+  overflow: hidden;
+}
+.shell-basic-props {
+  width: 270px;
+  height: 261px;
+}
+.shell-hierarchy-official {
+  width: 270px;
+  height: 193px;
+}
+.shell-hierarchy-official :deep(.preview) {
+  transform: scale(0.964);
+  transform-origin: top left;
+}
+.shell-official-actions {
+  display: flex;
+  gap: 4px;
+  padding: 3px 6px;
+  background: #333;
+  border-bottom: 1px solid #111;
+}
+.shell-official-actions button {
+  background: #3d5070;
+  color: #fff;
+  border: 1px solid #6f8fbf;
+  padding: 2px 8px;
+  font: 11px Arial, sans-serif;
+}
+.shell-more {
+  border-bottom: 1px solid #111;
+}
+.shell-more > summary {
+  padding: 4px 8px;
+  background: #333;
+  color: #aaa;
+  cursor: pointer;
+}
+.shell-inspector-title .shell-doc-close {
+  float: right;
+  color: #bbb;
 }
 .shell-doc-head {
   height: 24px;
@@ -773,6 +2969,212 @@ onBeforeUnmount(() => {
   cursor: pointer;
   font-size: 16px;
 }
+.shell-inspector {
+  width: 270px;
+  flex: 0 0 270px;
+  overflow: auto;
+  background: #2b2b2b;
+  border-left: 1px solid #111;
+  color: #d8d8d8;
+  font: 12px Arial, sans-serif;
+}
+.shell-inspector-title {
+  padding: 6px 8px;
+  background: #333;
+  color: #fff;
+  border-bottom: 1px solid #111;
+}
+.shell-inspector-title span {
+  color: #d19036;
+  margin-left: 4px;
+}
+.shell-structbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding: 5px;
+  border-bottom: 1px solid #111;
+}
+.shell-structbar select,
+.shell-structbar button {
+  height: 22px;
+  background: #1e1e1e;
+  color: #d8d8d8;
+  border: 1px solid #111;
+  font: 11px Arial, sans-serif;
+}
+.shell-structbar .res {
+  min-width: 90px;
+  max-width: 140px;
+}
+.shell-attrs {
+  padding: 4px 6px;
+  border-bottom: 1px solid #111;
+}
+.shell-attr {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 2px 0;
+}
+.shell-attr span {
+  width: 78px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #9ad;
+}
+.shell-attr input {
+  flex: 1;
+  min-width: 0;
+  height: 19px;
+  background: #1e1e1e;
+  color: #d8d8d8;
+  border: 1px solid #111;
+  padding: 1px 4px;
+  font: 11px Consolas, monospace;
+}
+.shell-savebar {
+  display: flex;
+  gap: 4px;
+  padding: 4px 0 2px;
+}
+.shell-savebar button {
+  background: #3d5070;
+  color: #fff;
+  border: 1px solid #6f8fbf;
+  padding: 2px 8px;
+}
+.shell-inspector-empty {
+  padding: 6px 8px;
+  color: #888;
+}
+.shell-inspector-section {
+  padding: 5px 8px;
+  background: #333;
+  border-top: 1px solid #111;
+  border-bottom: 1px solid #111;
+  color: #aaa;
+  font-weight: bold;
+}
+.shell-hierarchy {
+  max-height: 220px;
+  overflow: auto;
+  padding: 3px 0;
+}
+.shell-hier-row {
+  display: flex;
+  gap: 5px;
+  padding: 1px 6px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.shell-hier-row:hover {
+  background: #3a3a3a;
+}
+.shell-hier-row.active {
+  background: #3d5070;
+  color: #fff;
+}
+.shell-hier-row .kind {
+  width: 58px;
+  color: #8a8a8a;
+  overflow: hidden;
+}
+.shell-hier-row .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.shell-controller {
+  padding: 3px 6px;
+}
+.shell-controller > .name {
+  display: block;
+  color: #9ad;
+  margin-bottom: 2px;
+}
+.shell-pages,
+.shell-transitions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+.shell-transition-editor {
+  padding: 4px 6px;
+}
+.shell-transition-block {
+  border: 1px solid #3a3a3a;
+  margin: 3px 0;
+  padding: 3px;
+  background: #262626;
+}
+.shell-transition-head {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  margin-bottom: 3px;
+}
+.shell-transition-head input[type='text'],
+.shell-transition-head input:not([type]) {
+  flex: 1;
+  min-width: 0;
+  background: #1e1e1e;
+  color: #d8d8d8;
+  border: 1px solid #111;
+  font: 11px Consolas, monospace;
+}
+.shell-transition-item {
+  display: grid;
+  grid-template-columns: 34px 38px 1fr 1fr 46px 18px;
+  gap: 2px;
+  margin: 2px 0;
+}
+.shell-transition-item input {
+  min-width: 0;
+  background: #1e1e1e;
+  color: #d8d8d8;
+  border: 1px solid #111;
+  font: 10px Consolas, monospace;
+}
+.shell-transition-item button,
+.shell-transition-head button {
+  background: #333;
+  color: #d8d8d8;
+  border: 1px solid #111;
+  font: 11px Arial, sans-serif;
+}
+.shell-transition-actions {
+  display: flex;
+  gap: 3px;
+  margin-top: 3px;
+}
+.shell-transition-actions button {
+  background: #1e1e1e;
+  color: #bdbdbd;
+  border: 1px solid #111;
+  padding: 1px 6px;
+  font: 11px Arial, sans-serif;
+}
+.shell-page-btn {
+  background: #1e1e1e;
+  color: #bdbdbd;
+  border: 1px solid #111;
+  padding: 1px 6px;
+  font: 11px Arial, sans-serif;
+}
+.shell-page-btn.on {
+  background: #3d5070;
+  color: #fff;
+  border-color: #6f8fbf;
+}
+.shell-inspector-notice {
+  padding: 5px 8px;
+  color: #9ad;
+}
+.shell-inspector-error {
+  padding: 5px 8px;
+  color: #f88;
+}
 :deep(.shell-doc .preview) {
   padding: 8px;
   background: #383838 !important;
@@ -791,6 +3193,117 @@ onBeforeUnmount(() => {
   z-index: 20;
   width: 200px;
   height: 60px;
+}
+.shell-import {
+  width: 380px;
+  background: #2b2b2b;
+  border: 1px solid #111;
+  color: #d8d8d8;
+  font: 12px Arial, sans-serif;
+}
+.shell-import-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+}
+.shell-import-body label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.shell-import-body input:not([type='checkbox']),
+.shell-import-body select {
+  flex: 1;
+  min-width: 0;
+  background: #1e1e1e;
+  color: #d8d8d8;
+  border: 1px solid #111;
+  padding: 3px 5px;
+  font: 12px Arial, sans-serif;
+}
+.shell-import-check {
+  justify-content: flex-start !important;
+}
+.shell-import-file {
+  color: #9ad;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shell-import-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.shell-ai {
+  width: 620px;
+  max-height: 600px;
+  display: flex;
+  flex-direction: column;
+  background: #2b2b2b;
+  border: 1px solid #111;
+  color: #d8d8d8;
+  font: 12px Arial, sans-serif;
+}
+.shell-ai textarea {
+  height: 150px;
+  margin: 4px;
+  box-sizing: border-box;
+  resize: vertical;
+  background: #1e1e1e;
+  color: #d8d8d8;
+  border: 1px solid #111;
+  font: 12px Consolas, monospace;
+  padding: 6px;
+}
+.shell-ai-result {
+  max-height: 320px;
+  overflow: auto;
+  margin: 0 4px 4px;
+  padding: 6px;
+  background: #1e1e1e;
+  color: #bdbdbd;
+  font: 11px Consolas, monospace;
+  white-space: pre-wrap;
+}
+.shell-drag-ghost {
+  position: absolute;
+  z-index: 55;
+  padding: 3px 8px;
+  background: #3d5070;
+  border: 1px solid #6f8fbf;
+  color: #fff;
+  font: 12px Arial, sans-serif;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.shell-tooltip {
+  position: absolute;
+  z-index: 60;
+  pointer-events: none;
+}
+.shell-tooltip :deep(.preview) {
+  padding: 0;
+  background: transparent !important;
+  border: 0;
+  min-height: 0;
+  text-align: left;
+  overflow: visible;
+}
+.shell-tooltip :deep(.preview-meta),
+.shell-tooltip :deep(.pixi-note) {
+  display: none;
+}
+.shell-status {
+  position: absolute;
+  left: 4px;
+  bottom: 2px;
+  z-index: 40;
+  color: #9ad;
+  font: 11px Arial, sans-serif;
+  pointer-events: none;
 }
 .shell-json {
   width: 560px;
@@ -844,8 +3357,42 @@ onBeforeUnmount(() => {
   background: rgba(0, 0, 0, 0.45);
 }
 .shell-dialog {
+  position: relative;
   width: 494px;
   height: 351px;
+}
+.shell-drag {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 24px;
+  z-index: 5;
+  cursor: move;
+}
+.shell-create {
+  width: 350px;
+  height: 200px;
+}
+.shell-canvas {
+  width: 342px;
+  height: 203px;
+}
+.shell-create-note {
+  position: absolute;
+  left: 8px;
+  bottom: 4px;
+  color: #d19036;
+  font: 11px Arial, sans-serif;
+}
+.shell-modal-error {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 4px;
+  color: #ff8888;
+  font: 11px Arial, sans-serif;
+  pointer-events: none;
 }
 .shell-prefs {
   width: 587px;

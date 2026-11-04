@@ -16,7 +16,7 @@
 | --- | --- | --- |
 | `cargo fmt --all -- --check` | 通过 | CI + 本机 |
 | `cargo clippy --workspace --all-targets -- -D warnings` | 通过 | CI + 本机 |
-| `cargo test --release` | **119 passed / 0 failed** | 本机 |
+| `cargo test --release` | **123 passed / 0 failed** | 本机 |
 | `pnpm -C apps/viewer typecheck` | 通过（vue-tsc） | CI + 本机 |
 | `node scripts/gate.mjs --full` | **PASS**：9 套 / 1146 行；287 复算逐张一致；Basic 52516 B、Builder 337744 B 发布字节一致 | 本机 |
 | 像素 | 287/287 @0.5% 与 @1.0%；247 逐像素一致；最差 GroupPathBar 13 px / 0.490% | `refs/sweep287` |
@@ -42,6 +42,16 @@
 | P4.18 Library 顶部按钮 | btnCollapseAll 779→2；btnRefresh 重新拉取 resources（779） | `node scripts/shell_library_toolbar_smoke.mjs`；见 [p4-shell.md](p4-shell.md) |
 | P4.19 settings JSON | `/api/settings` 白名单读写；Shell `settings.read/write`；Adaptation 0→777→0 | `node scripts/shell_settings_json_smoke.mjs`；见 [p4-shell.md](p4-shell.md) |
 | P4.20 Settings JSON 编辑器 | View → Settings JSON；textarea Save 写回；Adaptation designResolutionX=888 | `node scripts/shell_settings_editor_smoke.mjs`；见 [p4-shell.md](p4-shell.md) |
+| P4.21 Library 过滤 | Ctrl+F 按资源名过滤；779→59（Button）；Clear 恢复 779 | `node scripts/shell_library_filter_smoke.mjs`；见 [p4-shell.md](p4-shell.md) |
+| P4.22 Tooltip + 输入控件 | 官方 TooltipsWin 悬停 `tbSave` →「保存(Ctrl+S)」；XYInput/NumericInput/TextArea 等 input 文本可编辑，值挂最近输入实例 | `node scripts/shell_tooltip_smoke.mjs`；见 [p4-shell.md](p4-shell.md) |
+| P4.23 新建包/组件 | 官方 CreatePackage/CreateCom 对话框；临时工程建 P4Pack + Builder/P4Com.xml（100×100 模板） | `node scripts/shell_create_smoke.mjs`；见 [p4-shell.md](p4-shell.md) |
+| P4.24 导入素材 | `/api/import`（source 或 base64）→ Builder//p4/p4icon.svg 落盘并登记；image/font/sound/movieclip/misc | `node scripts/shell_import_smoke.mjs`；见 [p4-shell.md](p4-shell.md) |
+| P4.25 ProjectSettings 字段 | 页签点击切控制器；Adaptation X=888、Common fontSize=14 写回 JSON | `node scripts/shell_settings_fields_smoke.mjs`；见 [p4-shell.md](p4-shell.md) |
+| P4.26 窗口管理 | 对话框标题栏拖动 (40,30)；Library 300→380；官方 CanvasSettingsPanel 可拖动 | `node scripts/shell_window_smoke.mjs`；见 [p4-shell.md](p4-shell.md) |
+| P4.27 AI 命令台 | View → AI Console；`/api/commands` dry-run set → applied=1/written=false | `node scripts/shell_ai_smoke.mjs`；见 [p4-shell.md](p4-shell.md) |
+| P4.28 Drag/Drop | Library 拖 Checkbox 到 Button 文档 → struct.add 落盘并重载；多 Stage ref 隔离，`?library=1` 菜单按标题文本命中 | `node scripts/shell_dragdrop_smoke.mjs`；见 [p4-shell.md](p4-shell.md) |
+| 编辑器工作区（官方 UI） | 官方 DocumentView/HierarchyView/BasicPropsPanel/TimelineView 接入；Library 从 y=54 起、文档落在 DocumentView 的 docContainer；tabs 切换/关闭、层级选中、基本属性应用、动效列表/播放；自绘面板只作 fallback/「更多属性」 | `node scripts/shell_editor_smoke.mjs`；见 [p4-shell.md](p4-shell.md) §33 |
+| 动效编辑 | Inspector 表格式 time/type/target/value/duration 编辑，`/api/transitions` 整体重建 `<transition>`；官方 TimelineView 显示 transition 名称并可点击播放 | `shell_editor_smoke`（newVersionShow time 0→7）；`cargo test -p fgui-model transitionedit` |
 | 基线 | 762 个文件与 manifest 一致 | `C:/Temp/fgui-baseline2` |
 | MCP smoke | `node scripts/editor_ui_parity.mjs
 python scripts/editor_ui_publish_smoke.py
@@ -228,6 +238,10 @@ warn 并跳过基线/发布字节；已提交的 287 ours 图仍会逐张复算�
    query token 会出现在访问日志/URL 历史里，生产可优先用 header。
 6. **CI**：工作流已提交但未在远端跑过；首次远端运行需确认 Windows runner 的
    dist 哈希与本地一致（源码/锁文件相同，理论应一致）。
+7. **P4 官方壳边界**：P4.0–P4.28 的官方壳/运行时/命令层已收口；ComboBox 下拉、
+   ScrollBar 拇指拖动、Tab 焦点遍历、属性检查器/时间轴、New/Open Project、
+   Cut/Copy/Paste、菜单缩放等仍是后续范围。未实现动作返回 `{unsupported:true}`；
+   详见 [p4-shell.md](p4-shell.md) §32。
 
 ## 4. 复现
 

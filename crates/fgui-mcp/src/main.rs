@@ -460,7 +460,7 @@ impl FguiServer {
         json(&report)
     }
     #[tool(
-        description = "导入普通资产（image/font/sound/misc）到包并登记 package.xml。file 为外部绝对路径。"
+        description = "导入普通资产（image/font/sound/movieclip/misc）到包并登记 package.xml。file 为外部绝对路径。"
     )]
     async fn fgui_import_asset(
         &self,
@@ -472,6 +472,7 @@ impl FguiServer {
             AssetKind::Image => "/images/".into(),
             AssetKind::Font => "/fonts/".into(),
             AssetKind::Sound => "/sounds/".into(),
+            AssetKind::Movieclip => "/movieclips/".into(),
             AssetKind::Misc => "/".into(),
         });
         let attrs: Vec<(String, String)> = a.attrs.unwrap_or_default().into_iter().collect();

@@ -252,6 +252,85 @@ export const api = {
     if (!res.ok) throw new Error(data.error ?? res.statusText)
     return data as StructReport
   },
+  createPackage: async (body: {
+    project: string
+    name: string
+  }): Promise<{ id: string; name: string; dir: string; file: string }> => {
+    const res = await fetch('/api/create-package', {
+      method: 'POST',
+      headers: authHeaders({ 'content-type': 'application/json' }),
+      body: JSON.stringify(body),
+    })
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error ?? res.statusText)
+    return data
+  },
+  createComponent: async (body: {
+    project: string
+    package: string
+    name: string
+    path?: string
+    width?: number
+    height?: number
+    extension?: string | null
+  }): Promise<{
+    id: string
+    package: string
+    name: string
+    path: string
+    file: string
+    size: string
+  }> => {
+    const res = await fetch('/api/create-component', {
+      method: 'POST',
+      headers: authHeaders({ 'content-type': 'application/json' }),
+      body: JSON.stringify(body),
+    })
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error ?? res.statusText)
+    return data
+  },
+  importAsset: async (body: {
+    project: string
+    package: string
+    kind: string
+    source?: string
+    data_base64?: string
+    name?: string
+    path?: string
+    exported?: boolean
+    attrs?: Record<string, string>
+  }): Promise<{
+    id: string
+    name: string
+    path: string
+    file: string
+    kind: string
+  }> => {
+    const res = await fetch('/api/import', {
+      method: 'POST',
+      headers: authHeaders({ 'content-type': 'application/json' }),
+      body: JSON.stringify(body),
+    })
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error ?? res.statusText)
+    return data
+  },
+  saveTransitions: async (body: {
+    project: string
+    package: string
+    component: string
+    transitions: TransitionInfo[]
+  }): Promise<{ written: boolean; count: number }> => {
+    const res = await fetch('/api/transitions', {
+      method: 'POST',
+      headers: authHeaders({ 'content-type': 'application/json' }),
+      body: JSON.stringify(body),
+    })
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error ?? res.statusText)
+    return data
+  },
   commands: async (body: {
     project: string
     commands: Command[]

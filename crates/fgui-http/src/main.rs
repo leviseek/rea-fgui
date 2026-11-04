@@ -8,6 +8,8 @@
 //! - `GET /api/asset?project=...&package=...&id=...`（图片字节，带目录穿越防护）
 //!
 //! - `POST /api/set`：改属性（JSON body，支持 dry_run）
+//! - `POST /api/create-package` / `POST /api/create-component`：新建包/组件
+//! - `POST /api/import`：导入图片/字体/音频（可用源路径或 base64 上传）
 //!
 //! 默认只接受同源请求，并可用 `--token` 要求令牌；`--dev` 才开放任意 Origin。
 //! 启动：`fgui-http --port 7878 [--static apps/viewer/dist] [--project <工程>] [--token <token>] [--dev]`
@@ -20,6 +22,7 @@ use axum::{
     routing::{get, post},
     Json, Router,
 };
+use fgui_import::{import_checked, AssetKind, ImportRequest};
 use fgui_model::{Project, SetOp, StructOp};
 use serde::Deserialize;
 use serde_json::Value;
@@ -412,8 +415,193 @@ async fn apply_commands(State(state): State<AppState>, Json(body): Json<Commands
 }
 
 #[derive(Debug, Deserialize)]
+struct TransitionsBody {
+    project: Option<String>,
+    package: String,
+    component: String,
+    transitions: Vec<Value>,
+}
+
+/// 动效时间轴保存：整体替换组件的 `<transition>` 节点。
+async fn set_transitions(
+    State(state): State<AppState>,
+    Json(body): Json<TransitionsBody>,
+) -> Response {
+    let p = match resolve_project(&state, body.project.as_deref()) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    match p.save_transitions(&body.package, &body.component, &body.transitions) {
+        Ok(()) => Json(serde_json::json!({ "written": true, "count": body.transitions.len() }))
+            .into_response(),
+        Err(e) => fail(e.to_string()),
+    }
+}
+
+#[derive(Debug, Deserialize)]
 struct UndoBody {
     project: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct CreatePackageBody {
+    project: Option<String>,
+    name: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct CreateComponentBody {
+    project: Option<String>,
+    package: String,
+    name: String,
+    #[serde(default)]
+    path: Option<String>,
+    #[serde(default)]
+    width: Option<i32>,
+    #[serde(default)]
+    height: Option<i32>,
+    /// Button / Label / ComboBox / ProgressBar / Slider / ScrollBar
+    #[serde(default)]
+    extension: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ImportBody {
+    project: Option<String>,
+    package: String,
+    kind: String,
+    /// 服务器本地源文件路径（与 data_base64 二选一）
+    #[serde(default)]
+    source: Option<String>,
+    /// 浏览器上传：源文件内容（与 source 二选一）
+    #[serde(default)]
+    data_base64: Option<String>,
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    path: Option<String>,
+    #[serde(default)]
+    exported: bool,
+    #[serde(default)]
+    attrs: Option<BTreeMap<String, String>>,
+}
+
+async fn create_package(
+    State(state): State<AppState>,
+    Json(body): Json<CreatePackageBody>,
+) -> Response {
+    let p = match resolve_project(&state, body.project.as_deref()) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    match p.create_package(&body.name) {
+        Ok(report) => match serde_json::to_value(&report) {
+            Ok(v) => Json(v).into_response(),
+            Err(e) => fail(e.to_string()),
+        },
+        Err(e) => fail(e.to_string()),
+    }
+}
+
+async fn create_component(
+    State(state): State<AppState>,
+    Json(body): Json<CreateComponentBody>,
+) -> Response {
+    let p = match resolve_project(&state, body.project.as_deref()) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    match p.create_component(
+        &body.package,
+        &body.name,
+        body.path.as_deref().unwrap_or("/"),
+        body.width.unwrap_or(100),
+        body.height.unwrap_or(100),
+        body.extension.as_deref(),
+    ) {
+        Ok(report) => match serde_json::to_value(&report) {
+            Ok(v) => Json(v).into_response(),
+            Err(e) => fail(e.to_string()),
+        },
+        Err(e) => fail(e.to_string()),
+    }
+}
+
+async fn import_asset(State(state): State<AppState>, Json(body): Json<ImportBody>) -> Response {
+    let p = match resolve_project(&state, body.project.as_deref()) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    let kind = match AssetKind::from_str(&body.kind) {
+        Ok(k) => k,
+        Err(e) => return fail(e.to_string()),
+    };
+    let mut temp: Option<PathBuf> = None;
+    let source = if let Some(path) = body
+        .source
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        PathBuf::from(path)
+    } else if let Some(data) = body
+        .data_base64
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        use base64::Engine;
+        let bytes = match base64::engine::general_purpose::STANDARD.decode(data) {
+            Ok(b) => b,
+            Err(e) => return fail(format!("上传内容不是合法 base64：{e}")),
+        };
+        let name = body
+            .name
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("upload.bin");
+        let safe = std::path::Path::new(name)
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("upload.bin");
+        let path = std::env::temp_dir().join(format!(
+            "rea-import-{}-{}-{safe}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        if let Err(e) = std::fs::write(&path, &bytes) {
+            return fail(format!("写临时上传文件失败：{e}"));
+        }
+        temp = Some(path.clone());
+        path
+    } else {
+        return fail("导入需要 source 或 data_base64".into());
+    };
+    let req = ImportRequest {
+        project: p.root.clone(),
+        package: body.package,
+        kind,
+        source,
+        path: body.path.unwrap_or_else(|| "/".into()),
+        name: body.name,
+        exported: body.exported,
+        attrs: body.attrs.unwrap_or_default().into_iter().collect(),
+    };
+    let report = import_checked(&req);
+    if let Some(path) = temp {
+        let _ = std::fs::remove_file(path);
+    }
+    match report {
+        Ok(report) => match serde_json::to_value(&report) {
+            Ok(v) => Json(v).into_response(),
+            Err(e) => fail(e.to_string()),
+        },
+        Err(e) => fail(e.to_string()),
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -429,8 +617,15 @@ struct SettingsBody {
     value: Value,
 }
 
+#[allow(clippy::result_large_err)]
 fn settings_path(project: &std::path::Path, name: &str) -> Result<PathBuf, Response> {
-    const ALLOWED: &[&str] = &["Adaptation", "Common", "CustomProperties", "Publish", "i18n"];
+    const ALLOWED: &[&str] = &[
+        "Adaptation",
+        "Common",
+        "CustomProperties",
+        "Publish",
+        "i18n",
+    ];
     if !ALLOWED.contains(&name) {
         return Err(fail(format!("不支持的 settings 文件：{name}")));
     }
@@ -472,8 +667,10 @@ async fn set_settings(State(state): State<AppState>, Json(body): Json<SettingsBo
         Err(r) => return r,
     };
     let text = match serde_json::to_string_pretty(&body.value) {
-        Ok(t) => t + "
-",
+        Ok(t) => {
+            t + "
+"
+        }
         Err(e) => return fail(format!("settings 序列化失败：{e}")),
     };
     if let Some(parent) = path.parent() {
@@ -678,6 +875,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/api/commands", post(apply_commands))
         .route("/api/undo", post(undo))
         .route("/api/settings", get(get_settings).post(set_settings))
+        .route("/api/transitions", post(set_transitions))
+        .route("/api/create-package", post(create_package))
+        .route("/api/create-component", post(create_component))
+        .route("/api/import", post(import_asset))
         .route("/api/publish", post(publish))
         .layer(middleware::from_fn_with_state(state.clone(), guard))
         .with_state(state);

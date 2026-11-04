@@ -215,7 +215,7 @@ MenuBar 仍是官方 `list`，运行时 item 需要 P4.1 的 List/事件层；�
 - Shell 命令 `settings.read` / `settings.write` 走该 API；
 - `scripts/shell_settings_json_smoke.mjs` 在临时工程上：
   读 Adaptation（designResolutionX=0）→ 写 777 → 读回 777 → 恢复 0；
-- 尚未把官方 ProjectSettingsDialog 的输入框绑定到这些字段。
+- 官方 ProjectSettingsDialog 的字段绑定见 §27（Adaptation/Common 两页）。
 
 ## 22. P4.20 Settings JSON 编辑器
 
@@ -223,15 +223,135 @@ MenuBar 仍是官方 `list`，运行时 item 需要 P4.1 的 List/事件层；�
 - textarea 读写 `/api/settings`，Save 直接写回工程 `settings/Adaptation.json`；
 - `scripts/shell_settings_editor_smoke.mjs`：临时工程把 `designResolutionX`
   改成 **888**，Save 后文件确认 888，Escape 关闭；
-- 这是通用 JSON 编辑器，尚未把官方 ProjectSettingsDialog 的字段逐个绑定。
+- 这是通用 JSON 编辑器；官方对话框的 Adaptation/Common 字段绑定见 §27，其余页签仍走 JSON。
 
-## 23. 还缺什么（P4.1/P4.2）
+## 23. P4.21 Library 过滤
 
-- Runtime UI：Tree/List/ScrollPane、Popup/Window/Dialog、TextInput、焦点/键盘、Drag/Drop、Tooltip；
-- 官方 MenuBar/Toolbar 的真实按钮事件与状态（不只是坐标热点）；
-- 编辑器逻辑：包/组件/项目设置、导入、发布、撤销、窗口管理；
-- 命令总线从 stub 切到真实 `POST /api/commands` / publish；
-- AI 面板与 MCP 复用同一命令层。
+- Ctrl+F 打开 Filter Library 模态，按资源名子串过滤；
+- Apply：**779 行 → 59 行**（Button 相关）；Clear 恢复 779；
+- 过滤后包/目录按结果重建，空包不显示；
+- `scripts/shell_library_filter_smoke.mjs` 覆盖。
 
-P4.0/P4.5 的“闭环”是**官方壳 + 命令总线 + 真实 publish**；Tree/List/Scroll、
-TextInput/焦点与编辑器功能仍在后续阶段补齐。
+## 24. P4.22 Tooltip + 输入控件泛化
+
+- Stage 从场景项的 `tooltips` 属性生成 hover 事件；Shell 用官方
+  `Basic/Tooltips/TooltipsWin.xml` 渲染提示（标题换行、宽度按文本测量、右下越界回夹），
+  悬停 **450 ms** 后显示，移开/点击即隐藏；
+- 输入控件从只认 `Basic/Input/TextInput.xml` 扩展为所有 `input="true"` 文本 +
+  `/Input/*.xml` 控件（XYInput / NumericInput / TextArea / ResourceInput 等）；
+  输入值挂在**最近的输入控件实例**上（此前挂到文档根，多个输入框会串值）；
+- `scripts/shell_tooltip_smoke.mjs`：悬停 `tbSave` 显示「保存(Ctrl+S)」，移开为 `null`。
+
+## 25. P4.23 新建包 / 新建组件
+
+- 后端新增 `POST /api/create-package`、`POST /api/create-component`，模型层
+  `Project::create_package` / `create_component` 走同一把工程写锁与原子写；
+- `package.xml` 保留原 CRLF/LF 与缩进；新组件生成
+  `<component size="W,H">` 模板，可带官方扩展（Button/Label/ComboBox/ProgressBar/Slider/ScrollBar）；
+- 官方 `CreatePackageDialog.xml` / `CreateComDialog.xml` 直接作为模态；
+  Toolbar 新建包、新建组件、新建标签/按钮/下拉框/进度条/滑动条均接真实命令；
+- `scripts/shell_create_smoke.mjs`：临时工程建 `P4Pack` 与 `Builder/P4Com.xml`，
+  校验文件、XML 与资源登记。
+
+## 26. P4.24 导入素材
+
+- 后端新增 `POST /api/import`，复用 `fgui-import`；支持服务器本地 `source` 或浏览器
+  `data_base64` 上传（临时文件导入后删除）；kind：image/font/sound/movieclip/misc；
+- 导入仍走原有的快照 + 新增 error 回滚；文件复制、`package.xml` 登记与组件生成都是
+  原子写；
+- Shell Import 模态支持选择包/类型、文件选择或源路径、目标名与包内路径；
+  Toolbar 导入素材、新建位图字体、新建动画分别打开对应 kind；
+- `scripts/shell_import_smoke.mjs`：导入 `Builder//p4/p4icon.svg` 并确认登记。
+
+## 27. P4.25 ProjectSettings 字段绑定
+
+- Stage 运行时支持 List 的 `selectionController`：点击页签第 N 项 → 宿主控制器切到
+  `pages[2N]`，并把控制器名/pages 随 hit 事件交给 Shell；
+- 官方 `ProjectSettingsDialog.xml` 的页签现在可切换； Adaptation 绑定设计分辨率
+  X/Y，Common 绑定字体大小/字体名；`ok`/`apply`/`cancel` 分别写回并关闭/留开；
+- 其余页签仍按官方 UI 显示，但不逐个字段绑定（见 §32）；
+- `scripts/shell_settings_fields_smoke.mjs`：Adaptation X=888、Common fontSize=14。
+
+## 28. P4.26 窗口管理
+
+- 对话框标题栏可拖动（`.shell-drag`，按对话框记录偏移，打开期间保持）；
+- Library 面板右缘可拖宽（220–620 px），文档覆盖区随宽度移动；
+- `scripts/shell_window_smoke.mjs`：设置窗拖动 (40,30)，Library 300→380。
+- 官方 `CanvasSettingsPanel.xml` 也接成可拖动模态（Toolbar 显示设置）。
+
+## 29. P4.27 AI 命令台
+
+- View → AI Console... 打开 JSON 命令台，直接 `POST /api/commands`；
+  支持命令数组或 `{commands, expect, dry_run}`，输出完整 `CommandReport`；
+- 这是与 MCP 共用的**命令层**（`fgui-model` 的 set/struct + 逆命令 + 日志），
+  不是另起一套编辑 API；面板本身不是 LLM 对话，不执行模型调用；
+- `scripts/shell_ai_smoke.mjs`：dry-run 一条 set，`applied=1 / written=false`。
+
+## 30. P4.28 Library → 文档 Drag/Drop + 多 Stage 隔离
+
+- Library 资源拖到已打开文档：拖动阈值 4 px，显示拖影；落点换算成设计坐标后，
+  通过 `/api/commands` 的 `struct.add` 写入并重载当前文档；
+- 支持 image（写 src/fileName/size）与 component（写 src/fileName）；跨包自动补
+  `pkg="<包 id>"`；其他资源类型明确提示暂不支持；
+- 同一轮修复多 Stage 的全局句柄冲突：主 Stage / popup Stage / Library Stage 各用
+  ref 调 `setListItems` / `listScroll` / `getScene`，MenuBar 命中改用标题文本
+  （`File/Edit/View/Help`）而不是 x 坐标区间；`?library=1` 下菜单不再失效；
+- `scripts/shell_dragdrop_smoke.mjs`：Button 文档拖入 Checkbox 组件，新元素落盘并重载。
+
+## 31. P4 验收脚本汇总
+
+```bash
+node scripts/shell_smoke.mjs                 # P4.0~P4.4
+node scripts/shell_publish_smoke.mjs         # P4.5
+node scripts/shell_scroll_smoke.mjs          # P4.6
+node scripts/shell_prefs_smoke.mjs           # P4.7
+node scripts/tree_smoke.mjs                  # P4.8
+node scripts/shell_settings_smoke.mjs        # P4.9
+node scripts/shell_library_smoke.mjs         # P4.10/P4.11/P4.13
+node scripts/shell_redo_smoke.mjs            # P4.12
+node scripts/shell_library_open_smoke.mjs    # P4.14
+node scripts/shell_tabs_smoke.mjs            # P4.15
+node scripts/shell_commands_smoke.mjs        # P4.16
+node scripts/shell_library_select_smoke.mjs  # P4.17
+node scripts/shell_library_toolbar_smoke.mjs # P4.18
+node scripts/shell_settings_json_smoke.mjs   # P4.19
+node scripts/shell_settings_editor_smoke.mjs # P4.20
+node scripts/shell_library_filter_smoke.mjs  # P4.21
+node scripts/shell_tooltip_smoke.mjs         # P4.22
+node scripts/shell_create_smoke.mjs          # P4.23
+node scripts/shell_import_smoke.mjs          # P4.24
+node scripts/shell_settings_fields_smoke.mjs # P4.25
+node scripts/shell_window_smoke.mjs          # P4.26
+node scripts/shell_ai_smoke.mjs              # P4.27
+node scripts/shell_dragdrop_smoke.mjs        # P4.28
+```
+
+## 32. 明确边界（P4 目标内已收口，以下不在本轮）
+
+- Runtime UI：ComboBox 的下拉/选择、ScrollBar 拇指拖动、完整焦点遍历（Tab 顺序）
+  尚未做；List 滚轮滚动、Tree 展开/折叠、TextInput、Drag/Drop、Tooltip、Popup/
+  Window/Dialog 已可用。
+- 编辑器内核：属性检查器、控制器/关系/动效时间轴编辑、DocumentView 的拖拽停靠、
+  New/Open Project、Cut/Copy/Paste、菜单缩放等仍是 P5+ 范围；未实现的命令总线动作
+  返回 `{unsupported:true,command}`，不再伪装成 stub。
+- ProjectSettings 只绑定 Adaptation/Common 两页；其余页签是官方 UI + JSON 编辑器可改。
+- AI Console 是命令台，不是聊天/模型调用；MCP 与本面板共用 `fgui-model` 命令层，
+  但没有在浏览器里启动 MCP 进程。
+- Pixi/渲染/发布/过渡的既有边界见 `docs/STATUS.md` §3，本文不重复。
+
+
+## 33. 编辑器工作区（官方 UI 面板）
+
+- 文档区不再用自绘 tab/画布：官方 `Builder/DocumentView.xml` 作为框，`tabs` 列表注入
+  当前打开文档，`docContainer` 位置叠真实 Stage；点击 tab 切换、关闭按钮/Inspector × 关闭。
+- 右侧 Inspector 使用官方 `Builder/HierarchyView.xml`、`inspectors/BasicPropsPanel.xml`；
+  层级点击选中、双击进入子组件；BasicPropsPanel 绑定 x/y/width/height/alpha/rotation
+  以及可见/变灰/不可触摸复选框；未覆盖的属性保留在「更多属性」通用表。
+- 文档下方使用官方 `timeline/TimelineView.xml`，`nameList` 注入 transition 名称，
+  点击播放；transition 的 time/type/target/value/duration 仍在 Inspector 表格编辑，
+  保存走 `POST /api/transitions`（整体重建 `<transition>`，保留 displayList）。
+- 布局：Library 从 `y=54`（工具栏下）起，文档从 DocumentView 的 `docContainer`
+  (37,61,672,619) 起，不再覆盖顶部菜单/工具栏；文档框按 0.9 缩放以容纳右侧 Inspector。
+- `scripts/shell_editor_smoke.mjs` 验收：官方 tabs、HierarchyView、BasicPropsPanel、
+  TimelineView 均存在；BasicProps 改 X=20 写回；层级选 title、改 text、拖拽、增删撤销；
+  MainView transition time 0→7 保存。

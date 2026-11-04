@@ -33,6 +33,8 @@ import {
   handlePoints,
   hitIndex,
   hitTest,
+  inputOwnerAt,
+  isInputSource,
   RESIZE_CURSOR,
   rootOwnerAt,
   uiOwnerAt,
@@ -112,6 +114,7 @@ const emit = defineEmits<{
   'resize-many': [items: { id: string; x: number; y: number; w: number; h: number }[]]
   enter: [p: { id: string; name: string }]
   hit: [p: { raw: any; owner: any; comp?: any }]
+  hover: [p: { text: string; clientX: number; clientY: number } | null]
 }>()
 
 const wrap = ref<HTMLDivElement | null>(null)
@@ -152,6 +155,11 @@ const treeMeta = new Map<string, TreeMeta>()
 const collapsedTree = new Set<string>()
 type InputFocus = { id: string; x: number; y: number; w: number; h: number; value: string }
 const textInputValues = new Map<string, string>()
+// 运行时 List 的 selectionController 页覆盖（P4.22）：点击官方页签列表时切换宿主控制器。
+const runtimePages = new Map<string, string>()
+// 官方属性面板的复选框：按实例 id/name 覆盖子组件控制器页（visible/grayed/touchable）。
+const componentPageOverrides = new Map<string, Record<string, string>>()
+const componentTitleOverrides = new Map<string, string>()
 const inputFocus = ref<InputFocus | null>(null)
 const inputEl = ref<HTMLInputElement | null>(null)
 // 实验渲染后端：?renderer=pixi 时尝试用 PixiJS 重画同一份 scene；不支持则整体回退 Canvas2D。
@@ -642,6 +650,31 @@ function updateCursor(e: PointerEvent) {
   cv.style.cursor = dir ? RESIZE_CURSOR[dir] : hitTest(scene, p.x, p.y) ? 'move' : 'default'
 }
 
+// P4.22 Tooltip：从命中点往回找最近的带 tooltips 的组件实例。
+let lastHoverText = ''
+function updateHover(e: PointerEvent) {
+  const p = toScene(e)
+  if (!p) return
+  const idx = hitIndex(scene, p.x, p.y)
+  let text = ''
+  for (let i = idx; i >= 0; i--) {
+    const s = scene[i]
+    if (!s.tooltip) continue
+    if (p.x < s.x || p.x > s.x + s.w || p.y < s.y || p.y > s.y + s.h) continue
+    text = String(s.tooltip)
+    break
+  }
+  if (text === lastHoverText) return
+  lastHoverText = text
+  emit('hover', text ? { text, clientX: e.clientX, clientY: e.clientY } : null)
+}
+
+function onPointerLeave() {
+  if (!lastHoverText) return
+  lastHoverText = ''
+  emit('hover', null)
+}
+
 
 // 拖拽吸附：把被拖元素的左/中/右、上/中/下与其他根级元素、组件边界对齐。
 // 阈值 6 CSS px（换算成设计单位），按住 Alt 临时关闭。多选拖动不吸附。
@@ -862,17 +895,74 @@ function onPointerDown(e: PointerEvent) {
   // UI 点击：命中 icon/text 时取最近的 depth=1 组件；选择和拖拽仍走 rootOwnerAt。
   if (idx >= 0) {
     const ui = uiOwnerAt(scene, idx, p.x, p.y)
-    const rawIsInput = /\/Input\/TextInput\.xml$/.test(String(raw?.component ?? ''))
-    const uiIsInput = /\/Input\/TextInput\.xml$/.test(String(ui?.component ?? ''))
-    const host = componentAt(scene, p.x, p.y)
-    if ((rawIsInput || uiIsInput) && (host || ui || raw)) openTextInput(host ?? ui ?? raw)
+    // P4.22：官方输入控件不止 TextInput；XYInput/NumericInput/TextArea 的 input="true"
+    // 文本同样可编辑。命中控件内部时把值记在最近的输入控件实例上（不是文档根）。
+    const inputHost = inputOwnerAt(scene, idx, p.x, p.y)
+    const rawIsInput =
+      raw?.input === true || /\/Input\/[^/]+\.xml$/.test(String(raw?.component ?? ''))
+    const uiIsInput = isInputSource(ui?.source)
+    if (inputHost || rawIsInput || uiIsInput) openTextInput(inputHost ?? ui ?? raw)
     else if (inputFocus.value) closeTextInput()
     if (raw) toggleTreeItem(raw)
+    // List 的 selectionController：点击页签第 N 项 → 宿主控制器切到 pages[2N]。
+    if (raw?.listSelectionController && Number.isFinite(Number(raw.listIndex))) {
+      const pageId = String(raw.listSelectionPages ?? '').split(',')[Number(raw.listIndex) * 2]
+      if (pageId) {
+        runtimePages.set(String(raw.listSelectionController), pageId)
+        void render()
+      }
+    }
     const rootComp = componentAt(scene, p.x, p.y)
     emit('hit', {
-      raw: raw ? { id: raw.id, name: raw.name, kind: raw.kind, component: raw.component, depth: raw.depth, x: raw.x, y: raw.y, w: raw.w, h: raw.h, listKey: (raw as any).listKey, listIndex: (raw as any).listIndex } : null,
-      owner: ui ? { id: ui.id, name: ui.name, kind: ui.kind, component: ui.component, depth: ui.depth, x: ui.x, y: ui.y, w: ui.w, h: ui.h } : null,
-      comp: rootComp ? { id: rootComp.id, name: rootComp.name, kind: rootComp.kind, component: rootComp.component, depth: rootComp.depth, x: rootComp.x, y: rootComp.y, w: rootComp.w, h: rootComp.h } : null,
+      raw: raw
+        ? {
+            id: raw.id,
+            name: raw.name,
+            kind: raw.kind,
+            component: raw.component,
+            depth: raw.depth,
+            x: raw.x,
+            y: raw.y,
+            w: raw.w,
+            h: raw.h,
+            source: raw.source,
+            text: raw.text,
+            input: raw.input,
+            tooltip: raw.tooltip,
+            listKey: (raw as any).listKey,
+            listIndex: (raw as any).listIndex,
+            listSelectionController: (raw as any).listSelectionController,
+            listSelectionPages: (raw as any).listSelectionPages,
+          }
+        : null,
+      owner: ui
+        ? {
+            id: ui.id,
+            name: ui.name,
+            kind: ui.kind,
+            component: ui.component,
+            depth: ui.depth,
+            x: ui.x,
+            y: ui.y,
+            w: ui.w,
+            h: ui.h,
+            source: ui.source,
+            tooltip: ui.tooltip,
+          }
+        : null,
+      comp: rootComp
+        ? {
+            id: rootComp.id,
+            name: rootComp.name,
+            kind: rootComp.kind,
+            component: rootComp.component,
+            depth: rootComp.depth,
+            x: rootComp.x,
+            y: rootComp.y,
+            w: rootComp.w,
+            h: rootComp.h,
+          }
+        : null,
     })
   }
   // 嵌套元素归到宿主实例：点按钮里的文字 = 选中按钮本身，再拖/双击都作用在实例上。
@@ -944,6 +1034,7 @@ function onPointerMove(e: PointerEvent) {
   }
   if (!drag) {
     updateCursor(e)
+    updateHover(e)
     return
   }
   drag.dx = e.clientX - drag.startX
@@ -2980,6 +3071,11 @@ async function drawElement(
       color: (e.attrs.color ?? '').trim() || null,
       grayed: e.attrs.grayed === 'true',
       alpha: alpha * grayedAlpha,
+      // 组件实例的资源名（如 Input/TextInput.xml）与 tooltips；文本的 input 标记。
+      source: String(a.fileName ?? ''),
+      text: e.kind === 'text' || e.kind === 'richtext' ? String(a.text ?? '') : undefined,
+      tooltip: String(a.tooltips ?? ''),
+      input: e.kind === 'text' && a.input === 'true',
     })
   }
 
@@ -3738,6 +3834,8 @@ async function drawElement(
       }
       const childPkg = child.package ?? childPkgName
       const overrides = parseControllerOverrides(a.controller)
+      const pageOv = componentPageOverrides.get(String(a.id ?? a.name ?? ''))
+      if (pageOv) for (const [k, v] of Object.entries(pageOv)) overrides.set(k, v)
       const childCtrls: any[] = child.controllers
         ? Array.isArray(child.controllers)
           ? child.controllers
@@ -3774,6 +3872,16 @@ async function drawElement(
       }
       // 过渡 Text/Icon 动作作用在组件实例上时，映射到子对象的 title/icon。
       let selfExt: Elem | null | undefined = ext
+      const titleOv = componentTitleOverrides.get(String(a.id ?? a.name ?? ''))
+      if (titleOv !== undefined) {
+        selfExt = mergeExt(selfExt, {
+          id: '',
+          name: '',
+          kind: 'Label',
+          depth: 2,
+          attrs: { title: titleOv },
+        })
+      }
       if (a.icon) {
         selfExt = mergeExt(selfExt, {
           id: '',
@@ -3831,8 +3939,9 @@ async function drawElement(
       const titleItem =
         textItems.find((i) => i.el.attrs.name === 'title') ??
         (textItems.length === 1 ? textItems[0] : null)
-      // P4.7：知道 TextInput 实例 id 的运行时输入值，作为标题扩展叠到 title 文本上。
-      const typed = key.endsWith('/Input/TextInput.xml') ? textInputValues.get(String(a.id ?? '')) : undefined
+      // P4.7/P4.22：输入控件（TextInput/NumericInput/XYInput/TextArea/ResourceInput…）
+      // 的运行时输入值，作为标题扩展叠到 title 文本上。
+      const typed = isInputSource(key) ? textInputValues.get(String(a.id ?? '')) : undefined
       const selfExtLive =
         typed === undefined
           ? selfExt
@@ -4485,9 +4594,21 @@ async function drawElement(
         itemEl.attrs.size = `${itemWRender},${ihRender}`
         const sceneStart = scene.length
         await drawElement(ctx, itemEl, seq, d.pkg, [...stack, listKey], itemExt)
+        // P4.22：官方 ProjectSettings/Preferences 的页签列表用 selectionController 切页。
+        // 把控制器名与 pages 带给点击方；Scene 自身也在点击时切运行时页。
+        const listSelCtrl = String(a.selectionController ?? '').trim()
+        const listSelPages = listSelCtrl
+          ? String(
+              (props.comp?.controllers ?? []).find((c) => c.name === listSelCtrl)?.pages ?? '',
+            )
+          : ''
         for (let si = sceneStart; si < scene.length; si++) {
           ;(scene[si] as any).listKey = scrollKey
           ;(scene[si] as any).listIndex = srcIndex
+          if (listSelCtrl) {
+            ;(scene[si] as any).listSelectionController = listSelCtrl
+            ;(scene[si] as any).listSelectionPages = listSelPages
+          }
         }
         if (horizontal) {
           hContentW = Math.max(hContentW, ox - ml0 + itemWRender)
@@ -5160,7 +5281,88 @@ function setListItems(name: string, items: Record<string, string>[]) {
   void render()
 }
 
-defineExpose({ playTransition, stopTransition, freezeTransition, setListItems, collapseAllTrees })
+function findInput(name: string): SceneItem | null {
+  return (
+    scene.find(
+      (s) =>
+        s.kind === 'component' &&
+        (s.name === name || s.id === name) &&
+        isInputSource(s.source),
+    ) ?? null
+  )
+}
+
+/** 设置输入控件实例（按实例名或 id）的运行时文本；供官方对话框预填/读取。 */
+function setInput(name: string, value: string): boolean {
+  const s = findInput(name)
+  if (!s) return false
+  textInputValues.set(s.id, value)
+  void render()
+  return true
+}
+
+function getInput(name: string): string {
+  const s = findInput(name)
+  return s ? (textInputValues.get(s.id) ?? '') : ''
+}
+
+/** 覆盖组件实例的 title（官方 BasicPropsPanel 的名称框等）。 */
+function setComponentTitle(name: string, value: string): boolean {
+  const s = scene.find((x) => x.kind === 'component' && (x.name === name || x.id === name))
+  if (!s) return false
+  componentTitleOverrides.set(s.id, value)
+  void render()
+  return true
+}
+
+/** 设置任意组件实例（按 name/id）的子控制器页；供官方 BasicPropsPanel 复选框等使用。 */
+function setComponentPage(name: string, ctrl: string, page: string): boolean {
+  const s = scene.find(
+    (x) => x.kind === 'component' && (x.name === name || x.id === name),
+  )
+  if (!s) return false
+  const cur = componentPageOverrides.get(s.id) ?? {}
+  componentPageOverrides.set(s.id, { ...cur, [ctrl]: page })
+  void render()
+  return true
+}
+
+/** 客户端坐标 → 设计坐标（拖放/截图脚本用）。 */
+function toSceneAt(clientX: number, clientY: number) {
+  return toScene({ clientX, clientY })
+}
+
+/** 客户端坐标下的场景项（含 listIndex/tooltip/source）。 */
+function hitAt(clientX: number, clientY: number): SceneItem | null {
+  const p = toSceneAt(clientX, clientY)
+  if (!p) return null
+  const idx = hitIndex(scene, p.x, p.y)
+  return idx >= 0 ? scene[idx] : null
+}
+
+function getScene(): SceneItem[] {
+  return scene
+}
+
+function listScroll(): [string, number][] {
+  return [...scrollOffsets.entries()]
+}
+
+defineExpose({
+  playTransition,
+  stopTransition,
+  freezeTransition,
+  setListItems,
+  collapseAllTrees,
+  setInput,
+  getInput,
+  setComponentPage,
+  setComponentTitle,
+  toSceneAt,
+  hitAt,
+  getScene,
+  listScroll,
+})
 
 async function renderOnce() {
   const el = canvas.value
@@ -5181,8 +5383,8 @@ async function renderOnce() {
   const pagesNow = new Map<string, string>()
   for (const c of props.comp.controllers ?? []) {
     const name = String(c.name ?? '')
-    // URL 指定的页优先：根级 gearXY/gearSize 会改组件自身尺寸，画布必须按同一页算。
-    const override = props.pages?.[name]
+    // URL / props 指定的页优先；其次是运行时点击 selectionController 页签产生的覆盖。
+    const override = props.pages?.[name] ?? runtimePages.get(name)
     pagesNow.set(
       name,
       override ?? (flatNow ? firstPage(c) : String(c.selected ?? '')),
@@ -5376,7 +5578,13 @@ onBeforeUnmount(() => {
   observer?.disconnect()
   void destroyPixi()
 })
-watch(() => [props.comp, props.project, props.pkg, JSON.stringify(props.pages ?? {})], render)
+watch(
+  () => [props.comp, props.project, props.pkg, JSON.stringify(props.pages ?? {})],
+  () => {
+    runtimePages.clear()
+    render()
+  },
+)
 watch(() => props.selectedIds, () => drawOverlay())
 </script>
 
@@ -5389,6 +5597,7 @@ watch(() => props.selectedIds, () => drawOverlay())
         @pointermove="onPointerMove"
         @pointerup="onPointerUp"
         @pointercancel="onPointerUp"
+        @pointerleave="onPointerLeave"
         @dblclick="onDblClick"
         @wheel.prevent="onWheel"
       />

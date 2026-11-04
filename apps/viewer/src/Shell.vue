@@ -105,6 +105,35 @@ async function load() {
   }
 }
 
+/** P4.11：真实工程 → LibraryView 的包/目录树（资源叶暂不展开）。 */
+async function buildLibraryItems(): Promise<Record<string, string>[]> {
+  const { resources } = await api.resources(project)
+  const byPkg = new Map<string, { path: string }[]>()
+  for (const r of resources) {
+    const arr = byPkg.get(r.package) ?? []
+    arr.push({ path: r.path })
+    byPkg.set(r.package, arr)
+  }
+  const items: Record<string, string>[] = []
+  for (const pkgName of [...byPkg.keys()].sort()) {
+    items.push({ title: pkgName, level: '0' })
+    const rows = byPkg.get(pkgName) ?? []
+    const counts = new Map<string, number>()
+    for (const r of rows) counts.set(r.path, (counts.get(r.path) ?? 0) + 1)
+    const paths = [...counts.keys()]
+      .filter((p) => p && p !== '/')
+      .sort((a, b) => a.localeCompare(b))
+    for (const p of paths) {
+      const segs = p.split('/').filter(Boolean)
+      items.push({
+        title: `${segs[segs.length - 1] ?? p} (${counts.get(p) ?? 0})`,
+        level: String(segs.length),
+      })
+    }
+  }
+  return items
+}
+
 function onSelect(p: { id: string; additive: boolean }) {
   const el = comp.value?.elements.find((e) => e.id === p.id)
   const hit = { id: p.id, name: el?.name ?? '', kind: el?.kind ?? '', at: new Date().toISOString() }
@@ -288,15 +317,9 @@ onMounted(async () => {
   if (showLibrary) {
     try {
       library.value = await api.component(project, 'Builder', 'LibraryView.xml')
+      const treeItems = await buildLibraryItems()
       await nextTick()
-      setTimeout(() => {
-        libraryStage.value?.setListItems?.('treeView', [
-          { title: 'Assets', level: '0' },
-          { title: 'Basic', level: '1' },
-          { title: 'Builder', level: '1' },
-          { title: 'Images', level: '2' },
-        ])
-      }, 400)
+      setTimeout(() => libraryStage.value?.setListItems?.('treeView', treeItems), 400)
     } catch {
       library.value = null
     }

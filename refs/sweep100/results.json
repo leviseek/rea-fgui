@@ -1,19 +1,19 @@
 {
-  "generatedAt": "2026-11-04T03:01:13.210Z",
+  "generatedAt": "2026-11-04T05:30:30.252Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\100.txt",
   "fingerprint": {
     "git": {
-      "rev": "8dc11fdaaca7fc5f2858b365678aa6eceb3d1020",
+      "rev": "fe59faa9cc98b39e354e542758a273a90ed7e054",
       "dirty": true,
-      "subject": "feat: 接入项目设置窗口与真实撤销"
+      "subject": "feat: 接入官方 LibraryView 左侧面板"
     },
     "dist": {
-      "hash": "742571a9b42d588f",
+      "hash": "bf654bede4ed53ca",
       "files": 48,
-      "bytes": 1280027,
+      "bytes": 1280958,
       "scope": "viewer-src+public+lock"
     },
     "backend": {

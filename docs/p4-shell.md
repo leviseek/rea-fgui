@@ -145,7 +145,15 @@ MenuBar 仍是官方 `list`，运行时 item 需要 P4.1 的 List/事件层；�
 - `scripts/shell_library_smoke.mjs`：树 4 行 → 点根 1 行 → 再点 4 行；
 - 默认 `?shell=official` 不显示 Library，MainView 主截图仍 608px。
 
-## 13. 还缺什么（P4.1/P4.2）
+## 13. P4.11 真实 Library 树
+
+- Shell 调 `/api/resources`（当前工程 746 个资源），按包 → 目录聚合为
+  `Basic` / `Builder` 两棵真实目录树，共 33 行；
+- 目录标题带资源计数；资源叶暂不展开（下一阶段补）；
+- `scripts/shell_library_smoke.mjs`：33 行 → 点 Basic 折叠 14 行 → 再展开 33 行；
+- 去掉 P4.10 的演示树。
+
+## 14. 还缺什么（P4.1/P4.2）
 
 - Runtime UI：Tree/List/ScrollPane、Popup/Window/Dialog、TextInput、焦点/键盘、Drag/Drop、Tooltip；
 - 官方 MenuBar/Toolbar 的真实按钮事件与状态（不只是坐标热点）；

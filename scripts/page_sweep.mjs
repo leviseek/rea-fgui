@@ -32,7 +32,7 @@ const PROJECT = resolve(opt('project', 'C:/Temp/fgui-baseline2'))
 const BASE = opt('base', 'http://127.0.0.1:7879')
 const OFFICIAL = opt('official-out', 'C:/Temp/fgui-official')
 const TARGETS = opt('targets', 'C:/Temp/rea-capture-targets.txt')
-const IMGDIFF = resolve('target/release/imgdiff.exe')
+const IMGDIFF = resolve(opt('imgdiff', 'target/release/deps/imgdiff.exe'))
 const CAPTURE = resolve('scripts/capture_stage.mjs')
 const ABS_PX = Math.max(0, Number(opt('abs-px', '0')) || 0)
 

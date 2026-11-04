@@ -32,6 +32,7 @@
 | P4.8 GTree 展开/折叠 | treeView 按 level 折叠子树；官方 LibraryView 注入 4 节点，点击根 4→1→4 | `node scripts/tree_smoke.mjs`；见 [p4-shell.md](p4-shell.md) |
 | P4.9 ProjectSettings + Undo | File → 官方 ProjectSettingsDialog（600×500）；`menu.edit.undo` → `/api/undo`；临时副本 `undo=false` | `node scripts/shell_settings_smoke.mjs`；见 [p4-shell.md](p4-shell.md) |
 | P4.10 LibraryView 面板 | `?library=1` 左侧 300×640 官方 LibraryView；注入演示树；Tree 4→1→4 | `node scripts/shell_library_smoke.mjs`；见 [p4-shell.md](p4-shell.md) |
+| P4.11 真实 Library 树 | `/api/resources` 746 → Basic/Builder 目录树 33 行；Basic 折叠 14，展开 33 | `node scripts/shell_library_smoke.mjs`；见 [p4-shell.md](p4-shell.md) |
 | 基线 | 762 个文件与 manifest 一致 | `C:/Temp/fgui-baseline2` |
 | MCP smoke | `node scripts/editor_ui_parity.mjs
 python scripts/editor_ui_publish_smoke.py

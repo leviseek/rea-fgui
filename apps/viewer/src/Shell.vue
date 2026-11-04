@@ -98,6 +98,20 @@ async function dispatch(name: string, payload?: unknown): Promise<ShellCommand> 
         result = await api.commands({ project, commands: redoCommands.value })
         redoCommands.value = null
       }
+    } else if (name === 'reload' || name === 'toolbar.reload') {
+      docs.value = []
+      activeDoc.value = -1
+      await load()
+      result = { reloaded: true }
+    } else if (
+      name === 'save' ||
+      name === 'saveAll' ||
+      name === 'toolbar.save' ||
+      name === 'toolbar.saveAll' ||
+      name === 'menu.file.save'
+    ) {
+      const v = await api.validate(project)
+      result = { saved: true, errors: v.errors, total: v.total, mode: 'validate' }
     } else {
       // P4.0 命令总线：先保证 UI 动作可被观测/替换，具体编辑命令在 P4.1+ 接。
       result = { stub: true, command: name }
@@ -371,6 +385,15 @@ function onKey(e: KeyboardEvent) {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
     e.preventDefault()
     void dispatch('save')
+  } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
+    e.preventDefault()
+    void dispatch('menu.edit.undo')
+  } else if (
+    (e.ctrlKey || e.metaKey) &&
+    (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey))
+  ) {
+    e.preventDefault()
+    void dispatch('menu.edit.redo')
   } else if (e.key === 'F9') {
     e.preventDefault()
     void dispatch('publish')

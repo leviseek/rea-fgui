@@ -1,19 +1,19 @@
 {
-  "generatedAt": "2026-11-04T14:49:30.391Z",
+  "generatedAt": "2026-11-04T15:12:27.152Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\300.txt",
   "fingerprint": {
     "git": {
-      "rev": "d08be9916d6c453ce8fc9ec29bd0e0a880d91297",
+      "rev": "931fd3788026618681eda772281a0af73a904489",
       "dirty": true,
-      "subject": "feat: 双击 Library 资源打开组件文档"
+      "subject": "feat: 支持多页签文档"
     },
     "dist": {
-      "hash": "fb0be94aa35e73be",
+      "hash": "ace9fffbaf3be518",
       "files": 48,
-      "bytes": 1286087,
+      "bytes": 1286897,
       "scope": "viewer-src+public+lock"
     },
     "backend": {

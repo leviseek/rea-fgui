@@ -184,7 +184,15 @@ MenuBar 仍是官方 `list`，运行时 item 需要 P4.1 的 List/事件层；�
   关闭 active 剩 Button → 关闭全部 `doc=false`；
 - 文档区仍是自定义覆盖层，不是官方 DocumentView 的完整拖拽/停靠。
 
-## 18. 还缺什么（P4.1/P4.2）
+## 18. P4.16 Reload / Save 语义
+
+- Toolbar Reload → 重新 `api.component` 载入 MainView，并清空文档页签；
+- Toolbar Save → 当前查看器没有未落盘的编辑缓冲，改为 `/api/validate` 校验
+  （编辑命令本身即时写 XML），返回 `{saved:true, errors:0, total:190}`；
+- 快捷键：Ctrl/Cmd+S、Ctrl/Cmd+Z、Ctrl/Cmd+Shift+Z / Y；
+- `scripts/shell_commands_smoke.mjs` 覆盖 reload/save 和 1200×800。
+
+## 19. 还缺什么（P4.1/P4.2）
 
 - Runtime UI：Tree/List/ScrollPane、Popup/Window/Dialog、TextInput、焦点/键盘、Drag/Drop、Tooltip；
 - 官方 MenuBar/Toolbar 的真实按钮事件与状态（不只是坐标热点）；

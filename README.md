@@ -178,6 +178,23 @@ cargo run --release --bin fgui-http -- --port 7878 --dev
 cd apps/viewer && pnpm install && pnpm dev   # http://127.0.0.1:5178，/api 已代理
 ```
 
+## 发布 Windows 免安装包
+
+```bash
+# 构建 viewer + Rust（静态 CRT）+ 组装 + 冒烟 + zip
+node scripts/release.mjs
+
+# 打包前跑 Rust 测试
+node scripts/release.mjs --test
+
+# 只重新组装现有产物
+node scripts/release.mjs --skip-build
+```
+
+产物在 `out/release/rea-<version>-<commit>[-dirty]-win64/`，同名 `.zip` 与 `.zip.sha256`。
+包内 `start-viewer.cmd` 双击启动（本地 HTTP + 浏览器）；核心 exe 是 `fgui-http.exe`，
+不是单文件桌面程序。没有代码签名，SmartScreen 可能提示未知发布者。
+
 ## 验收尺子
 
 ```bash

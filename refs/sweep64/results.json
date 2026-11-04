@@ -1,19 +1,19 @@
 {
-  "generatedAt": "2026-11-04T16:33:38.660Z",
+  "generatedAt": "2026-11-04T16:47:04.495Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\64.txt",
   "fingerprint": {
     "git": {
-      "rev": "9d187aa7ccb06c6bb40319b3be909edf5efe39ab",
+      "rev": "5f0ec3017965fb9079b8367cf707cccc6feb252a",
       "dirty": true,
-      "subject": "feat: 支持 Library 资源选中态"
+      "subject": "feat: 接入 Library 工具栏与 settings JSON API"
     },
     "dist": {
-      "hash": "cba13fe26cbbc185",
+      "hash": "84caa4975e6381d8",
       "files": 48,
-      "bytes": 1289160,
+      "bytes": 1291797,
       "scope": "viewer-src+public+lock"
     },
     "backend": {

@@ -46,6 +46,7 @@ const MENU_ITEMS: Record<string, MenuItem[]> = {
     { title: 'Zoom In', command: 'menu.view.zoomIn' },
     { title: 'Zoom Out', command: 'menu.view.zoomOut' },
     { title: 'Reset Zoom', command: 'menu.view.resetZoom' },
+    { title: 'Settings JSON...', command: 'menu.view.settingsJson' },
   ],
   Help: [{ title: 'About FairyGUI Editor', command: 'menu.help.about' }],
 }
@@ -58,6 +59,9 @@ const redoCommands = ref<Command[] | null>(null)
 const library = ref<Comp | null>(null)
 const libraryStage = ref<any>(null)
 const selectedLibraryIndex = ref(-1)
+const settingsJson = ref<string | null>(null)
+const settingsJsonName = ref('Adaptation')
+const settingsJsonError = ref('')
 type LibraryRow = { title: string; level: string; resource?: { package: string; name: string; file: string } }
 const libraryRows = ref<LibraryRow[]>([])
 const lastLibraryHit = ref<{ index: number; at: number } | null>(null)
@@ -358,6 +362,7 @@ function onPopupHit(p: { raw: any; owner: any }) {
   if (item.command === 'menu.help.about') void openAbout()
   if (item.command === 'menu.edit.preferences') void openPrefs()
   if (item.command === 'menu.file.projectSettings') void openSettings()
+  if (item.command === 'menu.view.settingsJson') void openSettingsJson()
 }
 
 async function openAbout() {
@@ -396,6 +401,34 @@ function closeSettings() {
   settings.value = null
 }
 
+async function openSettingsJson() {
+  try {
+    settingsJsonName.value = 'Adaptation'
+    const r = await api.settings(project, settingsJsonName.value)
+    settingsJsonError.value = ''
+    settingsJson.value = JSON.stringify(r.value, null, 2)
+  } catch (e) {
+    settingsJson.value = null
+    settingsJsonError.value = e instanceof Error ? e.message : String(e)
+  }
+}
+
+function closeSettingsJson() {
+  settingsJson.value = null
+  settingsJsonError.value = ''
+}
+
+async function saveSettingsJson() {
+  try {
+    const value = JSON.parse(settingsJson.value ?? '{}')
+    settingsJsonError.value = ''
+    await api.writeSettings(project, settingsJsonName.value, value)
+    settingsJson.value = JSON.stringify(value, null, 2)
+  } catch (e) {
+    settingsJsonError.value = e instanceof Error ? e.message : String(e)
+  }
+}
+
 function onModalHit(p: { raw: any; owner: any }) {
   // AboutDialog 的关闭按钮在 (392,310)，按钮实例名 n14；坐标兜底避免依赖内部命名。
   const raw = p.raw
@@ -422,9 +455,10 @@ function onKey(e: KeyboardEvent) {
   } else if (e.key === 'F5') {
     e.preventDefault()
     void dispatch('test')
-  } else if (e.key === 'Escape' && (doc.value || settings.value || prefs.value || about.value || popup.value)) {
+  } else if (e.key === 'Escape' && (settingsJson.value !== null || doc.value || settings.value || prefs.value || about.value || popup.value)) {
     e.preventDefault()
-    if (doc.value) closeDoc()
+    if (settingsJson.value !== null) closeSettingsJson()
+    else if (doc.value) closeDoc()
     else if (settings.value) closeSettings()
     else if (prefs.value) closePrefs()
     else if (about.value) closeAbout()
@@ -484,6 +518,9 @@ onMounted(async () => {
     },
     get selectedLibraryIndex() {
       return selectedLibraryIndex.value
+    },
+    get settingsJson() {
+      return settingsJson.value
     },
     hits,
     dispatch,
@@ -580,6 +617,19 @@ onBeforeUnmount(() => {
         :list-scroll="true"
         @hit="onPopupHit"
       />
+    </div>
+    <div v-if="settingsJson !== null" class="shell-modal" @pointerdown.self="closeSettingsJson">
+      <div class="shell-json">
+        <div class="shell-json-head">
+          <span>Settings JSON · {{ settingsJsonName }}</span>
+          <button class="shell-doc-close" @click="closeSettingsJson">×</button>
+        </div>
+        <textarea v-model="settingsJson" spellcheck="false"></textarea>
+        <div class="shell-json-actions">
+          <span class="shell-json-error">{{ settingsJsonError }}</span>
+          <button class="shell-json-save" @click="saveSettingsJson">Save</button>
+        </div>
+      </div>
     </div>
     <div v-if="settings" class="shell-modal" @pointerdown.self="closeSettings">
       <div class="shell-dialog shell-settings">
@@ -741,6 +791,48 @@ onBeforeUnmount(() => {
   z-index: 20;
   width: 200px;
   height: 60px;
+}
+.shell-json {
+  width: 560px;
+  height: 380px;
+  display: flex;
+  flex-direction: column;
+  background: #2b2b2b;
+  border: 1px solid #111;
+  color: #d8d8d8;
+  font: 12px Arial, sans-serif;
+}
+.shell-json-head {
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 6px;
+  background: #383838;
+}
+.shell-json textarea {
+  flex: 1;
+  margin: 4px;
+  box-sizing: border-box;
+  resize: none;
+  background: #1e1e1e;
+  color: #d8d8d8;
+  border: 1px solid #111;
+  font: 12px Consolas, monospace;
+  padding: 6px;
+}
+.shell-json-actions {
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 6px;
+}
+.shell-json-save {
+  padding: 2px 12px;
+}
+.shell-json-error {
+  color: #ff8888;
 }
 .shell-modal {
   position: absolute;

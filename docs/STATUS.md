@@ -41,6 +41,7 @@
 | P4.17 Library 选中态 | 单击选中（button,3），双击打开 Button 85×25；`selectedLibraryIndex=7` | `node scripts/shell_library_select_smoke.mjs`；见 [p4-shell.md](p4-shell.md) |
 | P4.18 Library 顶部按钮 | btnCollapseAll 779→2；btnRefresh 重新拉取 resources（779） | `node scripts/shell_library_toolbar_smoke.mjs`；见 [p4-shell.md](p4-shell.md) |
 | P4.19 settings JSON | `/api/settings` 白名单读写；Shell `settings.read/write`；Adaptation 0→777→0 | `node scripts/shell_settings_json_smoke.mjs`；见 [p4-shell.md](p4-shell.md) |
+| P4.20 Settings JSON 编辑器 | View → Settings JSON；textarea Save 写回；Adaptation designResolutionX=888 | `node scripts/shell_settings_editor_smoke.mjs`；见 [p4-shell.md](p4-shell.md) |
 | 基线 | 762 个文件与 manifest 一致 | `C:/Temp/fgui-baseline2` |
 | MCP smoke | `node scripts/editor_ui_parity.mjs
 python scripts/editor_ui_publish_smoke.py

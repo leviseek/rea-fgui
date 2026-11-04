@@ -217,7 +217,15 @@ MenuBar 仍是官方 `list`，运行时 item 需要 P4.1 的 List/事件层；�
   读 Adaptation（designResolutionX=0）→ 写 777 → 读回 777 → 恢复 0；
 - 尚未把官方 ProjectSettingsDialog 的输入框绑定到这些字段。
 
-## 22. 还缺什么（P4.1/P4.2）
+## 22. P4.20 Settings JSON 编辑器
+
+- View → Settings JSON... 打开 `.shell-json` 模态（Adaptation）；
+- textarea 读写 `/api/settings`，Save 直接写回工程 `settings/Adaptation.json`；
+- `scripts/shell_settings_editor_smoke.mjs`：临时工程把 `designResolutionX`
+  改成 **888**，Save 后文件确认 888，Escape 关闭；
+- 这是通用 JSON 编辑器，尚未把官方 ProjectSettingsDialog 的字段逐个绑定。
+
+## 23. 还缺什么（P4.1/P4.2）
 
 - Runtime UI：Tree/List/ScrollPane、Popup/Window/Dialog、TextInput、焦点/键盘、Drag/Drop、Tooltip；
 - 官方 MenuBar/Toolbar 的真实按钮事件与状态（不只是坐标热点）；

@@ -118,27 +118,32 @@ async function load() {
 /** P4.11：真实工程 → LibraryView 的包/目录树（资源叶暂不展开）。 */
 async function buildLibraryItems(): Promise<Record<string, string>[]> {
   const { resources } = await api.resources(project)
-  const byPkg = new Map<string, { path: string }[]>()
+  const byPkg = new Map<string, Map<string, { name: string }[]>>()
   for (const r of resources) {
-    const arr = byPkg.get(r.package) ?? []
-    arr.push({ path: r.path })
-    byPkg.set(r.package, arr)
+    const paths = byPkg.get(r.package) ?? new Map<string, { name: string }[]>()
+    const arr = paths.get(r.path) ?? []
+    arr.push({ name: r.name })
+    paths.set(r.path, arr)
+    byPkg.set(r.package, paths)
   }
   const items: Record<string, string>[] = []
   for (const pkgName of [...byPkg.keys()].sort()) {
     items.push({ title: pkgName, level: '0' })
-    const rows = byPkg.get(pkgName) ?? []
-    const counts = new Map<string, number>()
-    for (const r of rows) counts.set(r.path, (counts.get(r.path) ?? 0) + 1)
-    const paths = [...counts.keys()]
+    const paths = byPkg.get(pkgName) ?? new Map<string, { name: string }[]>()
+    const rootRows = paths.get('/') ?? []
+    for (const r of [...rootRows].sort((a, b) => a.name.localeCompare(b.name))) {
+      items.push({ title: r.name, level: '1' })
+    }
+    const keys = [...paths.keys()]
       .filter((p) => p && p !== '/')
       .sort((a, b) => a.localeCompare(b))
-    for (const p of paths) {
+    for (const p of keys) {
       const segs = p.split('/').filter(Boolean)
-      items.push({
-        title: `${segs[segs.length - 1] ?? p} (${counts.get(p) ?? 0})`,
-        level: String(segs.length),
-      })
+      const rows = paths.get(p) ?? []
+      items.push({ title: `${segs[segs.length - 1] ?? p} (${rows.length})`, level: String(segs.length) })
+      for (const r of [...rows].sort((a, b) => a.name.localeCompare(b.name))) {
+        items.push({ title: r.name, level: String(segs.length + 1) })
+      }
     }
   }
   return items

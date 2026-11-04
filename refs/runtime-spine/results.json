@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-03T06:30:00.000Z",
+  "generatedAt": "2026-11-03T06:55:00.000Z",
   "project": "C:\\Temp\\rea-spine",
   "keysFile": "scripts\\sets\\runtime-spine.txt",
   "selectMode": "fixed",
@@ -8,14 +8,14 @@
   "startedAt": "2026-11-02T13:57:21.043Z",
   "fingerprint": {
     "git": {
-      "rev": "24e18eb0e64c8f556521ffede2c8019f9a87edf3",
+      "rev": "3e3de63f0a7f1dcb9361a7a864557acd71dc53b3",
       "dirty": true,
-      "subject": "feat: 接入真实 Library 包目录树"
+      "subject": "feat: 接入真实撤销重做"
     },
     "dist": {
-      "hash": "9cebd8f21da681b2",
+      "hash": "9320264960b5666f",
       "files": 48,
-      "bytes": 1281479,
+      "bytes": 1281854,
       "scope": "viewer-src+public+lock"
     },
     "backend": {

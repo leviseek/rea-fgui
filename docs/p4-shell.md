@@ -161,7 +161,14 @@ MenuBar 仍是官方 `list`，运行时 item 需要 P4.1 的 List/事件层；�
   `text="RedoProbe"`；
 - `scripts/shell_redo_smoke.mjs` 覆盖并在 finally 清理。
 
-## 15. 还缺什么（P4.1/P4.2）
+## 15. P4.13 真实资源叶
+
+- Library 树现在包含真实资源叶：746 个资源 + 包/目录，总计 **779 行**；
+- 仍按包 → 目录 → 资源排序；目录标题保留资源计数；
+- `scripts/shell_library_smoke.mjs`：779 行 → 点 Basic 折叠 **595 行** → 再展开 **779 行**；
+- 面板仍为 300×640，树滚动/折叠复用 P4.8/P4.6 的运行时能力。
+
+## 16. 还缺什么（P4.1/P4.2）
 
 - Runtime UI：Tree/List/ScrollPane、Popup/Window/Dialog、TextInput、焦点/键盘、Drag/Drop、Tooltip；
 - 官方 MenuBar/Toolbar 的真实按钮事件与状态（不只是坐标热点）；

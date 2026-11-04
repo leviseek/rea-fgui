@@ -33,6 +33,7 @@
 | P4.9 ProjectSettings + Undo | File → 官方 ProjectSettingsDialog（600×500）；`menu.edit.undo` → `/api/undo`；临时副本 `undo=false` | `node scripts/shell_settings_smoke.mjs`；见 [p4-shell.md](p4-shell.md) |
 | P4.10 LibraryView 面板 | `?library=1` 左侧 300×640 官方 LibraryView；注入演示树；Tree 4→1→4 | `node scripts/shell_library_smoke.mjs`；见 [p4-shell.md](p4-shell.md) |
 | P4.11 真实 Library 树 | `/api/resources` 746 → Basic/Builder 目录树 33 行；Basic 折叠 14，展开 33 | `node scripts/shell_library_smoke.mjs`；见 [p4-shell.md](p4-shell.md) |
+| P4.12 真实 Redo | Undo 保存 inverse；Redo 经 `/api/commands` 应用；临时副本回到 `RedoProbe` | `node scripts/shell_redo_smoke.mjs`；见 [p4-shell.md](p4-shell.md) |
 | 基线 | 762 个文件与 manifest 一致 | `C:/Temp/fgui-baseline2` |
 | MCP smoke | `node scripts/editor_ui_parity.mjs
 python scripts/editor_ui_publish_smoke.py

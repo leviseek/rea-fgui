@@ -153,7 +153,15 @@ MenuBar 仍是官方 `list`，运行时 item 需要 P4.1 的 List/事件层；�
 - `scripts/shell_library_smoke.mjs`：33 行 → 点 Basic 折叠 14 行 → 再展开 33 行；
 - 去掉 P4.10 的演示树。
 
-## 14. 还缺什么（P4.1/P4.2）
+## 14. P4.12 真实 Redo
+
+- `menu.edit.undo` 保存 `/api/undo` 返回的 `report.inverse`；
+- `menu.edit.redo` 用 `/api/commands` 应用 inverse，形成真正的 Undo → Redo；
+- 临时副本上 `set Button.title.text=RedoProbe`，undo 后 redo，文件回到
+  `text="RedoProbe"`；
+- `scripts/shell_redo_smoke.mjs` 覆盖并在 finally 清理。
+
+## 15. 还缺什么（P4.1/P4.2）
 
 - Runtime UI：Tree/List/ScrollPane、Popup/Window/Dialog、TextInput、焦点/键盘、Drag/Drop、Tooltip；
 - 官方 MenuBar/Toolbar 的真实按钮事件与状态（不只是坐标热点）；

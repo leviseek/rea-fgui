@@ -6,7 +6,7 @@
  * 业务命令的完整实现仍在 Rust / 后续 P4.1/P4.2。
  */
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
-import { api, type Comp } from './api'
+import { api, type Command, type Comp } from './api'
 import Stage from './Stage.vue'
 
 const params = new URLSearchParams(location.search)
@@ -54,6 +54,7 @@ const popupComp = ref<Comp | null>(null)
 const about = ref<Comp | null>(null)
 const prefs = ref<Comp | null>(null)
 const settings = ref<Comp | null>(null)
+const redoCommands = ref<Command[] | null>(null)
 const library = ref<Comp | null>(null)
 const libraryStage = ref<any>(null)
 
@@ -80,7 +81,16 @@ async function dispatch(name: string, payload?: unknown): Promise<ShellCommand> 
         out: '_rea-shell-publish/Basic.bytes',
       })
     } else if (name === 'undo' || name === 'menu.edit.undo' || name === 'toolbar.undo') {
-      result = await api.undo(project)
+      const r = await api.undo(project)
+      const inv = (r.report as any)?.inverse
+      redoCommands.value = r.undone && Array.isArray(inv) ? (inv as Command[]) : null
+      result = r
+    } else if (name === 'redo' || name === 'menu.edit.redo' || name === 'toolbar.redo') {
+      if (!redoCommands.value?.length) result = { redone: false, reason: 'no-undo' }
+      else {
+        result = await api.commands({ project, commands: redoCommands.value })
+        redoCommands.value = null
+      }
     } else {
       // P4.0 命令总线：先保证 UI 动作可被观测/替换，具体编辑命令在 P4.1+ 接。
       result = { stub: true, command: name }

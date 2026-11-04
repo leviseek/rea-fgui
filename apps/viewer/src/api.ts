@@ -192,6 +192,16 @@ export const api = {
   component: (project: string, packageName: string, component: string) =>
     get<Comp>('component', { project, package: packageName, component }),
   validate: (project: string) => get<Validation>('validate', { project }),
+  undo: async (project: string): Promise<{ undone: boolean; report: unknown }> => {
+    const res = await fetch('/api/undo', {
+      method: 'POST',
+      headers: authHeaders({ 'content-type': 'application/json' }),
+      body: JSON.stringify({ project }),
+    })
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error ?? res.statusText)
+    return data
+  },
   publish: async (body: {
     project: string
     package: string

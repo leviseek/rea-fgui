@@ -33,6 +33,7 @@ const MENU_ITEMS: Record<string, MenuItem[]> = {
     { title: 'New Project', command: 'menu.file.newProject' },
     { title: 'Open Project...', command: 'menu.file.openProject' },
     { title: 'Publish', command: 'menu.file.publish' },
+    { title: 'Project Settings...', command: 'menu.file.projectSettings' },
   ],
   Edit: [
     { title: 'Undo', command: 'menu.edit.undo' },
@@ -51,6 +52,7 @@ const popup = ref<PopupState | null>(null)
 const popupComp = ref<Comp | null>(null)
 const about = ref<Comp | null>(null)
 const prefs = ref<Comp | null>(null)
+const settings = ref<Comp | null>(null)
 
 type ShellCommand = {
   name: string
@@ -74,6 +76,8 @@ async function dispatch(name: string, payload?: unknown): Promise<ShellCommand> 
         package: 'Basic',
         out: '_rea-shell-publish/Basic.bytes',
       })
+    } else if (name === 'undo' || name === 'menu.edit.undo' || name === 'toolbar.undo') {
+      result = await api.undo(project)
     } else {
       // P4.0 命令总线：先保证 UI 动作可被观测/替换，具体编辑命令在 P4.1+ 接。
       result = { stub: true, command: name }
@@ -211,6 +215,7 @@ function onPopupHit(p: { raw: any; owner: any }) {
   closePopup()
   if (item.command === 'menu.help.about') void openAbout()
   if (item.command === 'menu.edit.preferences') void openPrefs()
+  if (item.command === 'menu.file.projectSettings') void openSettings()
 }
 
 async function openAbout() {
@@ -237,6 +242,18 @@ function closePrefs() {
   prefs.value = null
 }
 
+async function openSettings() {
+  try {
+    settings.value = await api.component(project, 'Builder', 'ProjectSettingsDialog.xml')
+  } catch {
+    settings.value = null
+  }
+}
+
+function closeSettings() {
+  settings.value = null
+}
+
 function onModalHit(p: { raw: any; owner: any }) {
   // AboutDialog 的关闭按钮在 (392,310)，按钮实例名 n14；坐标兜底避免依赖内部命名。
   const raw = p.raw
@@ -254,9 +271,10 @@ function onKey(e: KeyboardEvent) {
   } else if (e.key === 'F5') {
     e.preventDefault()
     void dispatch('test')
-  } else if (e.key === 'Escape' && (prefs.value || about.value || popup.value)) {
+  } else if (e.key === 'Escape' && (settings.value || prefs.value || about.value || popup.value)) {
     e.preventDefault()
-    if (prefs.value) closePrefs()
+    if (settings.value) closeSettings()
+    else if (prefs.value) closePrefs()
     else if (about.value) closeAbout()
     else closePopup()
   }
@@ -295,6 +313,9 @@ onMounted(async () => {
     },
     get prefs() {
       return prefs.value
+    },
+    get settings() {
+      return settings.value
     },
     hits,
     dispatch,
@@ -354,6 +375,17 @@ onBeforeUnmount(() => {
         :list-scroll="true"
         @hit="onPopupHit"
       />
+    </div>
+    <div v-if="settings" class="shell-modal" @pointerdown.self="closeSettings">
+      <div class="shell-dialog shell-settings">
+        <Stage
+          :comp="settings"
+          :project="project"
+          pkg="Builder"
+          :selected-ids="[]"
+          :transparent="true"
+        />
+      </div>
     </div>
     <div v-if="prefs" class="shell-modal" @pointerdown.self="closePrefs">
       <div class="shell-dialog shell-prefs">
@@ -428,6 +460,10 @@ onBeforeUnmount(() => {
 .shell-prefs {
   width: 587px;
   height: 465px;
+}
+.shell-settings {
+  width: 600px;
+  height: 500px;
 }
 :deep(.shell-dialog .preview) {
   padding: 0;

@@ -102,7 +102,7 @@ MenuBar 仍是官方 `list`，运行时 item 需要 P4.1 的 List/事件层；�
 - 点中滚动后的项：`__reaListScroll()` 暴露偏移，`Shell` 用它把 raw.y 映射回
   菜单索引，而不是固定 `(raw.y-1)/22`；
 - `scripts/shell_scroll_smoke.mjs`：
-  File → 滚轮（偏移 **22**）→ 点 Publish → 真实发布 **52516 B**，弹出层关闭；
+  File → 滚轮（偏移 **44**）→ 点 Publish → 真实发布 **52516 B**，弹出层关闭；
 - 主 MainView 截图仍 **608px / 0.063%**。
 
 ## 9. P4.7 TextInput 焦点 + PreferencesDialog
@@ -127,7 +127,15 @@ MenuBar 仍是官方 `list`，运行时 item 需要 P4.1 的 List/事件层；�
   再点 **恢复 4 行**；`scripts/tree_smoke.mjs`；
 - Tree 控件本身已在运行时可用，但还没有接进 Shell 的 Library 面板。
 
-## 11. 还缺什么（P4.1/P4.2）
+## 11. P4.9 ProjectSettingsDialog + 真实 Undo
+
+- File → Project Settings 打开官方 `ProjectSettingsDialog.xml`（600×500）模态；
+- Edit → Undo / `menu.edit.undo` 调 `POST /api/undo`，不再走 stub；
+- `scripts/shell_settings_smoke.mjs` 复制一份临时工程：
+  `undo=false`（无历史）→ File 滚动 → Project Settings（600）→ Escape 关闭；
+  副本在 finally 清理，不触碰正式工程与基线。
+
+## 12. 还缺什么（P4.1/P4.2）
 
 - Runtime UI：Tree/List/ScrollPane、Popup/Window/Dialog、TextInput、焦点/键盘、Drag/Drop、Tooltip；
 - 官方 MenuBar/Toolbar 的真实按钮事件与状态（不只是坐标热点）；

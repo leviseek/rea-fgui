@@ -416,6 +416,83 @@ struct UndoBody {
     project: Option<String>,
 }
 
+#[derive(Debug, Deserialize)]
+struct SettingsQuery {
+    project: Option<String>,
+    name: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct SettingsBody {
+    project: Option<String>,
+    name: String,
+    value: Value,
+}
+
+fn settings_path(project: &std::path::Path, name: &str) -> Result<PathBuf, Response> {
+    const ALLOWED: &[&str] = &["Adaptation", "Common", "CustomProperties", "Publish", "i18n"];
+    if !ALLOWED.contains(&name) {
+        return Err(fail(format!("不支持的 settings 文件：{name}")));
+    }
+    Ok(project.join("settings").join(format!("{name}.json")))
+}
+
+/// 读取工程 settings/*.json（白名单）。
+async fn get_settings(State(state): State<AppState>, Query(q): Query<SettingsQuery>) -> Response {
+    let p = match resolve_project(&state, q.project.as_deref()) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    let path = match settings_path(&p.root, &q.name) {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    match tokio::fs::read_to_string(&path).await {
+        Ok(text) => match serde_json::from_str::<Value>(&text) {
+            Ok(value) => Json(serde_json::json!({
+                "name": q.name,
+                "value": value,
+                "path": path.display().to_string(),
+            }))
+            .into_response(),
+            Err(e) => fail(format!("settings JSON 解析失败：{e}")),
+        },
+        Err(e) => fail(format!("读 settings 失败：{e}")),
+    }
+}
+
+/// 写回工程 settings/*.json（白名单 + pretty JSON + LF）。
+async fn set_settings(State(state): State<AppState>, Json(body): Json<SettingsBody>) -> Response {
+    let p = match resolve_project(&state, body.project.as_deref()) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    let path = match settings_path(&p.root, &body.name) {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    let text = match serde_json::to_string_pretty(&body.value) {
+        Ok(t) => t + "
+",
+        Err(e) => return fail(format!("settings 序列化失败：{e}")),
+    };
+    if let Some(parent) = path.parent() {
+        if let Err(e) = tokio::fs::create_dir_all(parent).await {
+            return fail(format!("创建 settings 目录失败：{e}"));
+        }
+    }
+    match tokio::fs::write(&path, text.as_bytes()).await {
+        Ok(()) => Json(serde_json::json!({
+            "written": true,
+            "name": body.name,
+            "bytes": text.len(),
+            "path": path.display().to_string(),
+        }))
+        .into_response(),
+        Err(e) => fail(format!("写 settings 失败：{e}")),
+    }
+}
+
 /// 撤销最近一次编辑（返回的 inverse 就是重做命令）。
 async fn undo(State(state): State<AppState>, Json(body): Json<UndoBody>) -> Response {
     let p = match resolve_project(&state, body.project.as_deref()) {
@@ -600,6 +677,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/api/struct", post(struct_edit))
         .route("/api/commands", post(apply_commands))
         .route("/api/undo", post(undo))
+        .route("/api/settings", get(get_settings).post(set_settings))
         .route("/api/publish", post(publish))
         .layer(middleware::from_fn_with_state(state.clone(), guard))
         .with_state(state);

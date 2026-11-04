@@ -192,6 +192,18 @@ export const api = {
   component: (project: string, packageName: string, component: string) =>
     get<Comp>('component', { project, package: packageName, component }),
   validate: (project: string) => get<Validation>('validate', { project }),
+  settings: (project: string, name: string) =>
+    get<{ name: string; value: unknown; path: string }>('settings', { project, name }),
+  writeSettings: async (project: string, name: string, value: unknown) => {
+    const res = await fetch('/api/settings', {
+      method: 'POST',
+      headers: authHeaders({ 'content-type': 'application/json' }),
+      body: JSON.stringify({ project, name, value }),
+    })
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error ?? res.statusText)
+    return data as { written: boolean; name: string; bytes: number; path: string }
+  },
   undo: async (project: string): Promise<{ undone: boolean; report: unknown }> => {
     const res = await fetch('/api/undo', {
       method: 'POST',

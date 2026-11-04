@@ -202,7 +202,22 @@ MenuBar 仍是官方 `list`，运行时 item 需要 P4.1 的 List/事件层；�
   双击 → 文档打开 85×25；
 - 选中态在关闭文档后仍保留。
 
-## 20. 还缺什么（P4.1/P4.2）
+## 20. P4.18 Library 顶部按钮
+
+- Stage 的 hit 事件带根级组件 `comp`，解决按钮 icon（loader）没有 depth-1 owner 的问题；
+- `btnCollapseAll` → 把所有有子节点的树项加入折叠集合：**779 行 → 2 行**（Basic/Builder）；
+- `btnRefresh` → 重新 `/api/resources` 构建并 `setListItems`，rows 仍 **779**；
+- `scripts/shell_library_toolbar_smoke.mjs` 覆盖。
+
+## 21. P4.19 settings JSON 读写
+
+- 新后端 `GET/POST /api/settings`，白名单：Adaptation / Common / CustomProperties / Publish / i18n；
+- Shell 命令 `settings.read` / `settings.write` 走该 API；
+- `scripts/shell_settings_json_smoke.mjs` 在临时工程上：
+  读 Adaptation（designResolutionX=0）→ 写 777 → 读回 777 → 恢复 0；
+- 尚未把官方 ProjectSettingsDialog 的输入框绑定到这些字段。
+
+## 22. 还缺什么（P4.1/P4.2）
 
 - Runtime UI：Tree/List/ScrollPane、Popup/Window/Dialog、TextInput、焦点/键盘、Drag/Drop、Tooltip；
 - 官方 MenuBar/Toolbar 的真实按钮事件与状态（不只是坐标热点）；

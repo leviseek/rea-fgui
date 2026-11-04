@@ -1,25 +1,25 @@
 {
-  "generatedAt": "2026-11-04T15:46:46.191Z",
+  "generatedAt": "2026-11-04T16:33:10.335Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\30.txt",
   "fingerprint": {
     "git": {
-      "rev": "88ba3b706592fc136bbb28808f772c95c59d5438",
+      "rev": "9d187aa7ccb06c6bb40319b3be909edf5efe39ab",
       "dirty": true,
-      "subject": "feat: 接入工具栏重载与保存语义"
+      "subject": "feat: 支持 Library 资源选中态"
     },
     "dist": {
-      "hash": "27f74a7a142648ef",
+      "hash": "cba13fe26cbbc185",
       "files": 48,
-      "bytes": 1287286,
+      "bytes": 1289160,
       "scope": "viewer-src+public+lock"
     },
     "backend": {
-      "hash": "b1aaafe5c440cd2b",
+      "hash": "0a21c095621d6e8e",
       "files": 11,
-      "bytes": 199813,
+      "bytes": 202459,
       "scope": "fgui-xml+fgui-model+fgui-http+Cargo.toml+Cargo.lock"
     },
     "http": {

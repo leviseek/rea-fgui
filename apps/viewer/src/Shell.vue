@@ -99,6 +99,11 @@ async function dispatch(name: string, payload?: unknown): Promise<ShellCommand> 
         result = await api.commands({ project, commands: redoCommands.value })
         redoCommands.value = null
       }
+    } else if (name === 'settings.read' || name === 'settings.write') {
+      const p = (payload ?? {}) as { name?: string; value?: unknown }
+      const settingsName = String(p.name ?? 'Adaptation')
+      if (name === 'settings.read') result = await api.settings(project, settingsName)
+      else result = await api.writeSettings(project, settingsName, p.value)
     } else if (name === 'reload' || name === 'toolbar.reload') {
       docs.value = []
       activeDoc.value = -1
@@ -206,7 +211,22 @@ function closeDoc(index = activeDoc.value) {
   else if (index === activeDoc.value) activeDoc.value = Math.min(index, docs.value.length - 1)
 }
 
+async function refreshLibrary() {
+  const items = await buildLibraryItems()
+  await nextTick()
+  libraryStage.value?.setListItems?.('treeView', items)
+}
+
 function onLibraryHit(p: { raw: any; owner: any }) {
+  const owner = String(p.owner?.name ?? (p as any).comp?.name ?? '')
+  if (owner === 'btnCollapseAll') {
+    libraryStage.value?.collapseAllTrees?.()
+    return
+  }
+  if (owner === 'btnRefresh') {
+    void refreshLibrary()
+    return
+  }
   const raw = p.raw
   const idx = Number(raw?.listIndex)
   if (!Number.isFinite(idx)) return

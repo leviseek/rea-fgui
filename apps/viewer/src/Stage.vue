@@ -111,7 +111,7 @@ const emit = defineEmits<{
   resize: [p: { id: string; x: number; y: number; w: number; h: number }]
   'resize-many': [items: { id: string; x: number; y: number; w: number; h: number }[]]
   enter: [p: { id: string; name: string }]
-  hit: [p: { raw: any; owner: any }]
+  hit: [p: { raw: any; owner: any; comp?: any }]
 }>()
 
 const wrap = ref<HTMLDivElement | null>(null)
@@ -868,9 +868,11 @@ function onPointerDown(e: PointerEvent) {
     if ((rawIsInput || uiIsInput) && (host || ui || raw)) openTextInput(host ?? ui ?? raw)
     else if (inputFocus.value) closeTextInput()
     if (raw) toggleTreeItem(raw)
+    const rootComp = componentAt(scene, p.x, p.y)
     emit('hit', {
       raw: raw ? { id: raw.id, name: raw.name, kind: raw.kind, component: raw.component, depth: raw.depth, x: raw.x, y: raw.y, w: raw.w, h: raw.h, listKey: (raw as any).listKey, listIndex: (raw as any).listIndex } : null,
       owner: ui ? { id: ui.id, name: ui.name, kind: ui.kind, component: ui.component, depth: ui.depth, x: ui.x, y: ui.y, w: ui.w, h: ui.h } : null,
+      comp: rootComp ? { id: rootComp.id, name: rootComp.name, kind: rootComp.kind, component: rootComp.component, depth: rootComp.depth, x: rootComp.x, y: rootComp.y, w: rootComp.w, h: rootComp.h } : null,
     })
   }
   // 嵌套元素归到宿主实例：点按钮里的文字 = 选中按钮本身，再拖/双击都作用在实例上。
@@ -5144,12 +5146,21 @@ function startMovieclipPlayback() {
   mcRaf = requestAnimationFrame(step)
 }
 
+function collapseAllTrees() {
+  for (const [key, meta] of treeMeta) {
+    for (let i = 0; i < meta.levels.length; i++) {
+      if ((meta.levels[i + 1] ?? -1) > meta.levels[i]) collapsedTree.add(`${key}:${i}`)
+    }
+  }
+  void render()
+}
+
 function setListItems(name: string, items: Record<string, string>[]) {
   listRuntimeItems.set(`${props.pkg}/${props.comp?.file ?? ''}:${name}`, items.map((x) => ({ ...x })))
   void render()
 }
 
-defineExpose({ playTransition, stopTransition, freezeTransition, setListItems })
+defineExpose({ playTransition, stopTransition, freezeTransition, setListItems, collapseAllTrees })
 
 async function renderOnce() {
   const el = canvas.value

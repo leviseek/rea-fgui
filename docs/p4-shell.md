@@ -192,7 +192,17 @@ MenuBar 仍是官方 `list`，运行时 item 需要 P4.1 的 List/事件层；�
 - 快捷键：Ctrl/Cmd+S、Ctrl/Cmd+Z、Ctrl/Cmd+Shift+Z / Y；
 - `scripts/shell_commands_smoke.mjs` 覆盖 reload/save 和 1200×800。
 
-## 19. 还缺什么（P4.1/P4.2）
+## 19. P4.17 Library 选中态
+
+- Library 资源单击只选中，不打开；双击才打开文档；
+- Stage 新增 `treeSelected`，给对应树项的 `EditableTreeItem` 注入
+  `button,3`（官方 selectedOver 页）；
+- `scripts/shell_library_select_smoke.mjs`：
+  单击 Button.xml → `selectedLibraryIndex=7`、`doc=false`；
+  双击 → 文档打开 85×25；
+- 选中态在关闭文档后仍保留。
+
+## 20. 还缺什么（P4.1/P4.2）
 
 - Runtime UI：Tree/List/ScrollPane、Popup/Window/Dialog、TextInput、焦点/键盘、Drag/Drop、Tooltip；
 - 官方 MenuBar/Toolbar 的真实按钮事件与状态（不只是坐标热点）；

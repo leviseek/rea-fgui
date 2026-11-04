@@ -57,6 +57,7 @@ const settings = ref<Comp | null>(null)
 const redoCommands = ref<Command[] | null>(null)
 const library = ref<Comp | null>(null)
 const libraryStage = ref<any>(null)
+const selectedLibraryIndex = ref(-1)
 type LibraryRow = { title: string; level: string; resource?: { package: string; name: string; file: string } }
 const libraryRows = ref<LibraryRow[]>([])
 const lastLibraryHit = ref<{ index: number; at: number } | null>(null)
@@ -209,6 +210,7 @@ function onLibraryHit(p: { raw: any; owner: any }) {
   const raw = p.raw
   const idx = Number(raw?.listIndex)
   if (!Number.isFinite(idx)) return
+  selectedLibraryIndex.value = idx
   const row = libraryRows.value[idx]
   if (!row?.resource) return
   const now = Date.now()
@@ -460,6 +462,9 @@ onMounted(async () => {
     get doc() {
       return doc.value
     },
+    get selectedLibraryIndex() {
+      return selectedLibraryIndex.value
+    },
     hits,
     dispatch,
     commands: [
@@ -513,6 +518,7 @@ onBeforeUnmount(() => {
         :selected-ids="[]"
         :transparent="true"
         :list-scroll="true"
+        :tree-selected="selectedLibraryIndex"
         @hit="onLibraryHit"
       />
     </div>

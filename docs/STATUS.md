@@ -38,6 +38,7 @@
 | P4.14 资源叶双击打开 | 双击 `Basic/Button.xml` 打开 85×25 文档覆盖区；Escape 关闭 | `node scripts/shell_library_open_smoke.mjs`；见 [p4-shell.md](p4-shell.md) |
 | P4.15 多页签文档 | Button + Checkbox 两个 tab；关闭 active 剩 1；全部关闭 `doc=false` | `node scripts/shell_tabs_smoke.mjs`；见 [p4-shell.md](p4-shell.md) |
 | P4.16 Reload / Save | Reload 重载 MainView 并清文档；Save 走 validate（无编辑缓冲）；Undo/Redo 快捷键 | `node scripts/shell_commands_smoke.mjs`；见 [p4-shell.md](p4-shell.md) |
+| P4.17 Library 选中态 | 单击选中（button,3），双击打开 Button 85×25；`selectedLibraryIndex=7` | `node scripts/shell_library_select_smoke.mjs`；见 [p4-shell.md](p4-shell.md) |
 | 基线 | 762 个文件与 manifest 一致 | `C:/Temp/fgui-baseline2` |
 | MCP smoke | `node scripts/editor_ui_parity.mjs
 python scripts/editor_ui_publish_smoke.py

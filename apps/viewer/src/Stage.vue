@@ -101,6 +101,8 @@ const props = defineProps<{
   transparent?: boolean
   /** 运行时列表滚动（P4.6）：PopupMenu 等设计高度小于内容高度的列表。 */
   listScroll?: boolean
+  /** 运行时树选中项（P4.17）：注入按钮选中页，供 LibraryView 使用。 */
+  treeSelected?: number
 }>()
 const emit = defineEmits<{
   select: [p: { id: string; additive: boolean }]
@@ -4447,6 +4449,7 @@ async function drawElement(
           const isCollapsed = collapsedTree.has(`${scrollKey}:${srcIndex}`)
           if (leafCtrl) ctlParts.push(`${leafCtrl},${hasChildren ? 0 : 1}`)
           if (expCtrl) ctlParts.push(`${expCtrl},${hasChildren && !isCollapsed ? 1 : 0}`)
+          if (props.treeSelected === srcIndex) ctlParts.push('button,3')
         }
         const ctl = ctlParts.filter(Boolean).join(',')
         const itemEl: Elem = {

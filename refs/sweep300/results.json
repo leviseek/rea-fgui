@@ -1,19 +1,19 @@
 {
-  "generatedAt": "2026-11-04T15:12:27.152Z",
+  "generatedAt": "2026-11-04T15:57:12.516Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\300.txt",
   "fingerprint": {
     "git": {
-      "rev": "931fd3788026618681eda772281a0af73a904489",
+      "rev": "88ba3b706592fc136bbb28808f772c95c59d5438",
       "dirty": true,
-      "subject": "feat: 支持多页签文档"
+      "subject": "feat: 接入工具栏重载与保存语义"
     },
     "dist": {
-      "hash": "ace9fffbaf3be518",
+      "hash": "27f74a7a142648ef",
       "files": 48,
-      "bytes": 1286897,
+      "bytes": 1287286,
       "scope": "viewer-src+public+lock"
     },
     "backend": {

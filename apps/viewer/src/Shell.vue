@@ -13,6 +13,7 @@ const params = new URLSearchParams(location.search)
 const project = params.get('project') ?? 'D:/ai-work/fgui-agent/FairyGUI-Editor/ui'
 const pkg = params.get('package') ?? 'Builder'
 const component = params.get('component') ?? 'MainView.xml'
+const showLibrary = params.get('library') === '1'
 
 const comp = ref<Comp | null>(null)
 const error = ref('')
@@ -53,6 +54,8 @@ const popupComp = ref<Comp | null>(null)
 const about = ref<Comp | null>(null)
 const prefs = ref<Comp | null>(null)
 const settings = ref<Comp | null>(null)
+const library = ref<Comp | null>(null)
+const libraryStage = ref<any>(null)
 
 type ShellCommand = {
   name: string
@@ -282,6 +285,22 @@ function onKey(e: KeyboardEvent) {
 
 onMounted(async () => {
   await load()
+  if (showLibrary) {
+    try {
+      library.value = await api.component(project, 'Builder', 'LibraryView.xml')
+      await nextTick()
+      setTimeout(() => {
+        libraryStage.value?.setListItems?.('treeView', [
+          { title: 'Assets', level: '0' },
+          { title: 'Basic', level: '1' },
+          { title: 'Builder', level: '1' },
+          { title: 'Images', level: '2' },
+        ])
+      }, 400)
+    } catch {
+      library.value = null
+    }
+  }
   await nextTick()
   setTimeout(() => {
     const set = (window as any).__reaSetListItems
@@ -361,6 +380,17 @@ onBeforeUnmount(() => {
         @hit="onHit"
       />
     </div>
+    <div v-if="showLibrary && library" class="shell-library">
+      <Stage
+        ref="libraryStage"
+        :comp="library"
+        :project="project"
+        pkg="Builder"
+        :selected-ids="[]"
+        :transparent="true"
+        :list-scroll="true"
+      />
+    </div>
     <div
       v-if="popup && popupComp"
       class="shell-popup"
@@ -436,6 +466,30 @@ onBeforeUnmount(() => {
 }
 :deep(.shell-stage .preview-meta),
 :deep(.shell-stage .pixi-note) {
+  display: none;
+}
+.shell-library {
+  position: absolute;
+  left: 0;
+  top: 22px;
+  width: 300px;
+  height: 640px;
+  z-index: 10;
+  background: #2b2b2b;
+  border-right: 1px solid #111;
+  overflow: hidden;
+}
+:deep(.shell-library .preview) {
+  padding: 0;
+  background: transparent !important;
+  border: 0;
+  min-height: 0;
+  max-height: none;
+  text-align: left;
+  overflow: visible;
+}
+:deep(.shell-library .preview-meta),
+:deep(.shell-library .pixi-note) {
   display: none;
 }
 .shell-popup {

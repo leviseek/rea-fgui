@@ -5141,7 +5141,12 @@ function startMovieclipPlayback() {
   mcRaf = requestAnimationFrame(step)
 }
 
-defineExpose({ playTransition, stopTransition, freezeTransition })
+function setListItems(name: string, items: Record<string, string>[]) {
+  listRuntimeItems.set(`${props.pkg}/${props.comp?.file ?? ''}:${name}`, items.map((x) => ({ ...x })))
+  void render()
+}
+
+defineExpose({ playTransition, stopTransition, freezeTransition, setListItems })
 
 async function renderOnce() {
   const el = canvas.value
@@ -5263,6 +5268,7 @@ async function renderOnce() {
   el.dataset.pages = JSON.stringify(props.pages ?? {})
   el.dataset.sceneCount = String(scene.length)
   ;(window as any).__reaScene = scene
+  ;(el as any).__scene = scene
   ;(window as any).__reaHitTest = (px: number, py: number) => hitTest(scene, px, py)
   ;(window as any).__reaListRects = listRects
   ;(window as any).__reaListScroll = () => [...scrollOffsets.entries()]

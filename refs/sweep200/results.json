@@ -1,19 +1,19 @@
 {
-  "generatedAt": "2026-11-03T17:37:01.267Z",
+  "generatedAt": "2026-11-04T03:06:10.136Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\200.txt",
   "fingerprint": {
     "git": {
-      "rev": "24d303e740a5d87aa313a3e74b97149164b2c443",
+      "rev": "8dc11fdaaca7fc5f2858b365678aa6eceb3d1020",
       "dirty": true,
-      "subject": "feat: 支持 GTree 展开与折叠"
+      "subject": "feat: 接入项目设置窗口与真实撤销"
     },
     "dist": {
-      "hash": "fdd80de8333b8497",
+      "hash": "742571a9b42d588f",
       "files": 48,
-      "bytes": 1278464,
+      "bytes": 1280027,
       "scope": "viewer-src+public+lock"
     },
     "backend": {

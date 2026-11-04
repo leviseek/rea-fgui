@@ -135,7 +135,17 @@ MenuBar 仍是官方 `list`，运行时 item 需要 P4.1 的 List/事件层；�
   `undo=false`（无历史）→ File 滚动 → Project Settings（600）→ Escape 关闭；
   副本在 finally 清理，不触碰正式工程与基线。
 
-## 12. 还缺什么（P4.1/P4.2）
+## 12. P4.10 LibraryView 左侧面板
+
+- `?shell=official&library=1` 时加载官方 `Builder/LibraryView.xml`，放在 Shell 左侧
+  300×640 面板；
+- Stage 暴露自己的 `canvas.__scene`，避免多 Stage 时 `window.__reaScene` 互相覆盖；
+- Shell 通过 `Stage.setListItems('treeView', ...)` 注入演示树
+  Assets / Basic / Builder / Images（0/1/1/2）；
+- `scripts/shell_library_smoke.mjs`：树 4 行 → 点根 1 行 → 再点 4 行；
+- 默认 `?shell=official` 不显示 Library，MainView 主截图仍 608px。
+
+## 13. 还缺什么（P4.1/P4.2）
 
 - Runtime UI：Tree/List/ScrollPane、Popup/Window/Dialog、TextInput、焦点/键盘、Drag/Drop、Tooltip；
 - 官方 MenuBar/Toolbar 的真实按钮事件与状态（不只是坐标热点）；

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-03T07:20:00.000Z",
+  "generatedAt": "2026-11-03T07:45:00.000Z",
   "project": "C:\\Temp\\rea-dragon",
   "keysFile": "C:\\Temp\\dragon-key.txt",
   "selectMode": "fixed",
@@ -8,14 +8,14 @@
   "startedAt": "2026-11-02T17:28:34.289Z",
   "fingerprint": {
     "git": {
-      "rev": "347cf8d70f0db3e93af618f4cdf4551b8b1b79d4",
+      "rev": "d08be9916d6c453ce8fc9ec29bd0e0a880d91297",
       "dirty": true,
-      "subject": "feat: 展开真实 Library 资源叶"
+      "subject": "feat: 双击 Library 资源打开组件文档"
     },
     "dist": {
-      "hash": "29ecc3c5923bff38",
+      "hash": "fb0be94aa35e73be",
       "files": 48,
-      "bytes": 1284534,
+      "bytes": 1286087,
       "scope": "viewer-src+public+lock"
     },
     "backend": {

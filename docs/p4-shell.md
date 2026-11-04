@@ -176,7 +176,15 @@ MenuBar 仍是官方 `list`，运行时 item 需要 P4.1 的 List/事件层；�
   打开 **85×25** 的 Button 文档，Escape 后关闭；
 - 这是文档打开的最小切片，还不是官方多页签 DocumentView。
 
-## 17. 还缺什么（P4.1/P4.2）
+## 17. P4.15 多页签文档
+
+- `.shell-doc` 头部改成标签页：双击不同 Library 资源会追加 tab，重复打开只激活已有 tab；
+- 关闭 active tab 后自动切到相邻 tab；全部关闭后 `.shell-doc` 消失；
+- `scripts/shell_tabs_smoke.mjs`：Button + Checkbox 两个 tab（active Checkbox）→
+  关闭 active 剩 Button → 关闭全部 `doc=false`；
+- 文档区仍是自定义覆盖层，不是官方 DocumentView 的完整拖拽/停靠。
+
+## 18. 还缺什么（P4.1/P4.2）
 
 - Runtime UI：Tree/List/ScrollPane、Popup/Window/Dialog、TextInput、焦点/键盘、Drag/Drop、Tooltip；
 - 官方 MenuBar/Toolbar 的真实按钮事件与状态（不只是坐标热点）；

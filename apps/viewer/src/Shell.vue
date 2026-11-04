@@ -5,7 +5,7 @@
  * 这是壳，不是完整编辑器：MainView 的 menu/toolbar 先通过命令总线接出来；
  * 业务命令的完整实现仍在 Rust / 后续 P4.1/P4.2。
  */
-import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { api, type Command, type Comp } from './api'
 import Stage from './Stage.vue'
 
@@ -60,8 +60,10 @@ const libraryStage = ref<any>(null)
 type LibraryRow = { title: string; level: string; resource?: { package: string; name: string; file: string } }
 const libraryRows = ref<LibraryRow[]>([])
 const lastLibraryHit = ref<{ index: number; at: number } | null>(null)
-const doc = ref<Comp | null>(null)
-const docName = ref('')
+type DocTab = { key: string; name: string; comp: Comp }
+const docs = ref<DocTab[]>([])
+const activeDoc = ref(-1)
+const doc = computed<Comp | null>(() => (activeDoc.value >= 0 ? docs.value[activeDoc.value]?.comp ?? null : null))
 
 type ShellCommand = {
   name: string
@@ -166,17 +168,27 @@ async function buildLibraryItems(): Promise<Record<string, string>[]> {
 }
 
 async function openDoc(r: { package: string; name: string; file: string }) {
+  const key = `${r.package}/${r.name}`
+  const existing = docs.value.findIndex((d) => d.key === key)
+  if (existing >= 0) {
+    activeDoc.value = existing
+    return
+  }
   try {
-    docName.value = r.name
-    doc.value = await api.component(project, r.package, r.name)
-    } catch (e) {
-    doc.value = null
+    const c = await api.component(project, r.package, r.name)
+    docs.value.push({ key, name: r.name, comp: c })
+    activeDoc.value = docs.value.length - 1
+  } catch {
+    // 资源不是可打开组件/加载失败时保持当前文档
   }
 }
 
-function closeDoc() {
-  doc.value = null
-  docName.value = ''
+function closeDoc(index = activeDoc.value) {
+  if (index < 0 || index >= docs.value.length) return
+  docs.value.splice(index, 1)
+  if (!docs.value.length) activeDoc.value = -1
+  else if (index < activeDoc.value) activeDoc.value--
+  else if (index === activeDoc.value) activeDoc.value = Math.min(index, docs.value.length - 1)
 }
 
 function onLibraryHit(p: { raw: any; owner: any }) {
@@ -483,8 +495,19 @@ onBeforeUnmount(() => {
     </div>
     <div v-if="doc" class="shell-doc">
       <div class="shell-doc-head">
-        <span>{{ docName }}</span>
-        <button class="shell-doc-close" @click="closeDoc">×</button>
+        <div class="shell-doc-tabs">
+          <div
+            v-for="(d, i) in docs"
+            :key="d.key"
+            class="shell-doc-tab"
+            :class="{ active: i === activeDoc }"
+            @click="activeDoc = i"
+          >
+            <span>{{ d.name }}</span>
+            <button class="shell-doc-tab-close" @click.stop="closeDoc(i)">×</button>
+          </div>
+        </div>
+        <button class="shell-doc-close" @click="closeDoc()">×</button>
       </div>
       <Stage
         :comp="doc"
@@ -607,14 +630,42 @@ onBeforeUnmount(() => {
   overflow: auto;
 }
 .shell-doc-head {
-  height: 22px;
+  height: 24px;
   display: flex;
-  align-items: center;
+  align-items: stretch;
   justify-content: space-between;
-  padding: 0 6px;
+  padding: 0 4px;
   background: #2b2b2b;
   color: #d8d8d8;
   font: 12px Arial, sans-serif;
+}
+.shell-doc-tabs {
+  display: flex;
+  gap: 2px;
+  overflow: hidden;
+}
+.shell-doc-tab {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  border: 1px solid #111;
+  border-bottom: 0;
+  background: #333;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.shell-doc-tab.active {
+  background: #383838;
+  color: #fff;
+}
+.shell-doc-tab-close {
+  border: 0;
+  background: transparent;
+  color: #bbb;
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
 }
 .shell-doc-close {
   border: 0;

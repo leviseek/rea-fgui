@@ -168,7 +168,15 @@ MenuBar 仍是官方 `list`，运行时 item 需要 P4.1 的 List/事件层；�
 - `scripts/shell_library_smoke.mjs`：779 行 → 点 Basic 折叠 **595 行** → 再展开 **779 行**；
 - 面板仍为 300×640，树滚动/折叠复用 P4.8/P4.6 的运行时能力。
 
-## 16. 还缺什么（P4.1/P4.2）
+## 16. P4.14 资源叶双击打开组件
+
+- Library 资源叶双击（450ms 内同一 listIndex）→ `api.component` 载入官方组件；
+- 在 `.shell-doc` 覆盖区显示，带标题与关闭按钮；Escape 关闭；
+- `scripts/shell_library_open_smoke.mjs`：真实 Library 树双击 `Basic/Button.xml`，
+  打开 **85×25** 的 Button 文档，Escape 后关闭；
+- 这是文档打开的最小切片，还不是官方多页签 DocumentView。
+
+## 17. 还缺什么（P4.1/P4.2）
 
 - Runtime UI：Tree/List/ScrollPane、Popup/Window/Dialog、TextInput、焦点/键盘、Drag/Drop、Tooltip；
 - 官方 MenuBar/Toolbar 的真实按钮事件与状态（不只是坐标热点）；

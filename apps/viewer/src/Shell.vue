@@ -57,6 +57,11 @@ const settings = ref<Comp | null>(null)
 const redoCommands = ref<Command[] | null>(null)
 const library = ref<Comp | null>(null)
 const libraryStage = ref<any>(null)
+type LibraryRow = { title: string; level: string; resource?: { package: string; name: string; file: string } }
+const libraryRows = ref<LibraryRow[]>([])
+const lastLibraryHit = ref<{ index: number; at: number } | null>(null)
+const doc = ref<Comp | null>(null)
+const docName = ref('')
 
 type ShellCommand = {
   name: string
@@ -118,36 +123,78 @@ async function load() {
 /** P4.11：真实工程 → LibraryView 的包/目录树（资源叶暂不展开）。 */
 async function buildLibraryItems(): Promise<Record<string, string>[]> {
   const { resources } = await api.resources(project)
-  const byPkg = new Map<string, Map<string, { name: string }[]>>()
+  const byPkg = new Map<string, Map<string, { name: string; file: string }[]>>()
   for (const r of resources) {
-    const paths = byPkg.get(r.package) ?? new Map<string, { name: string }[]>()
+    const paths = byPkg.get(r.package) ?? new Map<string, { name: string; file: string }[]>()
     const arr = paths.get(r.path) ?? []
-    arr.push({ name: r.name })
+    arr.push({ name: r.name, file: r.file ?? '' })
     paths.set(r.path, arr)
     byPkg.set(r.package, paths)
   }
   const items: Record<string, string>[] = []
+  const rows: LibraryRow[] = []
+  const push = (row: LibraryRow) => {
+    rows.push(row)
+    items.push({ title: row.title, level: row.level })
+  }
   for (const pkgName of [...byPkg.keys()].sort()) {
-    items.push({ title: pkgName, level: '0' })
-    const paths = byPkg.get(pkgName) ?? new Map<string, { name: string }[]>()
+    push({ title: pkgName, level: '0' })
+    const paths = byPkg.get(pkgName) ?? new Map<string, { name: string; file: string }[]>()
     const rootRows = paths.get('/') ?? []
     for (const r of [...rootRows].sort((a, b) => a.name.localeCompare(b.name))) {
-      items.push({ title: r.name, level: '1' })
+      push({ title: r.name, level: '1', resource: { package: pkgName, name: r.name, file: r.file } })
     }
     const keys = [...paths.keys()]
       .filter((p) => p && p !== '/')
       .sort((a, b) => a.localeCompare(b))
     for (const p of keys) {
       const segs = p.split('/').filter(Boolean)
-      const rows = paths.get(p) ?? []
-      items.push({ title: `${segs[segs.length - 1] ?? p} (${rows.length})`, level: String(segs.length) })
-      for (const r of [...rows].sort((a, b) => a.name.localeCompare(b.name))) {
-        items.push({ title: r.name, level: String(segs.length + 1) })
+      const rowsAt = paths.get(p) ?? []
+      push({ title: `${segs[segs.length - 1] ?? p} (${rowsAt.length})`, level: String(segs.length) })
+      for (const r of [...rowsAt].sort((a, b) => a.name.localeCompare(b.name))) {
+        push({
+          title: r.name,
+          level: String(segs.length + 1),
+          resource: { package: pkgName, name: r.name, file: r.file },
+        })
       }
     }
   }
+  libraryRows.value = rows
+  ;(window as any).__reaLibraryRows = rows
   return items
 }
+
+async function openDoc(r: { package: string; name: string; file: string }) {
+  try {
+    docName.value = r.name
+    doc.value = await api.component(project, r.package, r.name)
+    } catch (e) {
+    doc.value = null
+  }
+}
+
+function closeDoc() {
+  doc.value = null
+  docName.value = ''
+}
+
+function onLibraryHit(p: { raw: any; owner: any }) {
+  const raw = p.raw
+  const idx = Number(raw?.listIndex)
+  if (!Number.isFinite(idx)) return
+  const row = libraryRows.value[idx]
+  if (!row?.resource) return
+  const now = Date.now()
+  const prev = lastLibraryHit.value
+  if (prev && prev.index === idx && now - prev.at < 450) {
+    lastLibraryHit.value = null
+    void openDoc(row.resource)
+    return
+  }
+  lastLibraryHit.value = { index: idx, at: now }
+}
+
 
 function onSelect(p: { id: string; additive: boolean }) {
   const el = comp.value?.elements.find((e) => e.id === p.id)
@@ -318,9 +365,10 @@ function onKey(e: KeyboardEvent) {
   } else if (e.key === 'F5') {
     e.preventDefault()
     void dispatch('test')
-  } else if (e.key === 'Escape' && (settings.value || prefs.value || about.value || popup.value)) {
+  } else if (e.key === 'Escape' && (doc.value || settings.value || prefs.value || about.value || popup.value)) {
     e.preventDefault()
-    if (settings.value) closeSettings()
+    if (doc.value) closeDoc()
+    else if (settings.value) closeSettings()
     else if (prefs.value) closePrefs()
     else if (about.value) closeAbout()
     else closePopup()
@@ -373,6 +421,9 @@ onMounted(async () => {
     },
     get settings() {
       return settings.value
+    },
+    get doc() {
+      return doc.value
     },
     hits,
     dispatch,
@@ -427,6 +478,20 @@ onBeforeUnmount(() => {
         :selected-ids="[]"
         :transparent="true"
         :list-scroll="true"
+        @hit="onLibraryHit"
+      />
+    </div>
+    <div v-if="doc" class="shell-doc">
+      <div class="shell-doc-head">
+        <span>{{ docName }}</span>
+        <button class="shell-doc-close" @click="closeDoc">×</button>
+      </div>
+      <Stage
+        :comp="doc"
+        :project="project"
+        :pkg="doc.package"
+        :selected-ids="[]"
+        :transparent="true"
       />
     </div>
     <div
@@ -528,6 +593,47 @@ onBeforeUnmount(() => {
 }
 :deep(.shell-library .preview-meta),
 :deep(.shell-library .pixi-note) {
+  display: none;
+}
+.shell-doc {
+  position: absolute;
+  left: 300px;
+  top: 22px;
+  right: 0;
+  bottom: 0;
+  z-index: 15;
+  background: #383838;
+  border-left: 1px solid #111;
+  overflow: auto;
+}
+.shell-doc-head {
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 6px;
+  background: #2b2b2b;
+  color: #d8d8d8;
+  font: 12px Arial, sans-serif;
+}
+.shell-doc-close {
+  border: 0;
+  background: transparent;
+  color: #d8d8d8;
+  cursor: pointer;
+  font-size: 16px;
+}
+:deep(.shell-doc .preview) {
+  padding: 8px;
+  background: #383838 !important;
+  border: 0;
+  min-height: 0;
+  max-height: none;
+  text-align: left;
+  overflow: visible;
+}
+:deep(.shell-doc .preview-meta),
+:deep(.shell-doc .pixi-note) {
   display: none;
 }
 .shell-popup {

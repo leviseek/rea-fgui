@@ -1,19 +1,19 @@
 {
-  "generatedAt": "2026-11-04T06:50:55.462Z",
+  "generatedAt": "2026-11-04T14:17:50.566Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\200.txt",
   "fingerprint": {
     "git": {
-      "rev": "3e3de63f0a7f1dcb9361a7a864557acd71dc53b3",
+      "rev": "347cf8d70f0db3e93af618f4cdf4551b8b1b79d4",
       "dirty": true,
-      "subject": "feat: 接入真实撤销重做"
+      "subject": "feat: 展开真实 Library 资源叶"
     },
     "dist": {
-      "hash": "9320264960b5666f",
+      "hash": "29ecc3c5923bff38",
       "files": 48,
-      "bytes": 1281854,
+      "bytes": 1284534,
       "scope": "viewer-src+public+lock"
     },
     "backend": {

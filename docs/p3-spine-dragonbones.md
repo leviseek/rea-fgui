@@ -220,3 +220,20 @@ python scripts/runtime_oracle.py --project C:/Temp/rea-spine \
 ```
 
 素材来源：`C:/Temp/OpenFairyGUI/packages/test-utils/test/fixtures/FairyGUI-Experiments`。
+
+## 6. loader3D 布局与预览裁剪（2026-11-06）
+
+- 官方 `GLoader3D.SetDragonBones` 的 `localPosition=(anchor.x,-anchor.y)`、`UpdateLayout`
+  会把内容按 `align`/`vAlign`/`fill` 放进 loader 框；**只有 package.xml 里的
+  `width/height` 非 0 才会执行这段布局**。资源尺寸写 0 时内容固定落在左上角。
+- 屏坐标换算：DragonBones 原点在 loader 内的偏移就是资源 `anchor`（**不是** AABB 的
+  `x/y` 本身），Canvas y-down 下等价于 `translate(anchor.x, anchor.y)`；align 偏移在
+  外层，先 `align` 后 `anchor`。查看器之前漏了 `anchor`，所以非 0 anchor 的资源会整体
+  偏到左上角；现在 `Stage` 把 `res.anchor` 传进 `drawDragonBones`。
+- 预览/截图只覆盖组件显示区域，超出部分会被裁掉。mesh fixture 的 `width/height/anchor`
+  取 **mesh display 顶点的真实包围盒**：`w=maxX-minX`、`h=maxY-minY`、
+  `anchor=(-minX,-minY)`；再加 `align="center" vAlign="middle"`，居中偏移用 `floor`
+  （官方整数落点）。这样 600×300 画布内内容 bbox 是 57..534 / 24..275，不贴边。
+- 证据：`refs/runtime-dragon-mesh` 的 mesh / 5.5 时间轴 / FFD 三帧在居中布局下仍是
+  **3/3 @0.000%（0px）**；`MechaProbe`（500×500，居中）**0.140%**。
+  老 `DragonProbe` 保持原来的左上角布局以复用 `refs/runtime-dragon` 的 4.0 基线。

@@ -31,6 +31,10 @@ pub struct BranchItem {
     pub height: Option<i32>,
     pub scale: Option<String>,
     pub scale9: Option<[i32; 4]>,
+    /// package_branch.xml 的 `gridTile`（发布格式的 tileGridIndice）
+    pub grid_tile: Option<i32>,
+    /// package_branch.xml 的 `duplicatePadding`（图集打包用）
+    pub duplicate_padding: bool,
     /// 分支目录下的实体文件
     pub file: PathBuf,
     /// 主干同类型/path/name 的资源 id；匹配不到为 None
@@ -170,6 +174,8 @@ pub fn discover(project: &Path, package: &str) -> Result<BranchPlan, Error> {
                 height: parse_i32(res.attr("height")),
                 scale: res.attr("scale").map(str::to_string),
                 scale9: parse_scale9(res.attr("scale9grid")),
+                grid_tile: parse_i32(res.attr("gridTile")),
+                duplicate_padding: res.attr("duplicatePadding") == Some("true"),
                 file,
                 main_id,
             });
@@ -200,7 +206,7 @@ mod tests {
         );
         write(
             &root.join("assets_dev/P/package_branch.xml"),
-            "<?xml version=\"1.0\" encoding=\"utf-8\"?><branchDescription><resources><component id=\"dev00001\" name=\"Main.xml\" path=\"/\"/><image id=\"dev00002\" name=\"branch_only.png\" path=\"/\" width=\"8\" height=\"9\"/></resources></branchDescription>",
+            "<?xml version=\"1.0\" encoding=\"utf-8\"?><branchDescription><resources><component id=\"dev00001\" name=\"Main.xml\" path=\"/\"/><image id=\"dev00002\" name=\"branch_only.png\" path=\"/\" width=\"8\" height=\"9\" scale=\"9grid\" gridTile=\"7\" duplicatePadding=\"true\"/></resources></branchDescription>",
         );
         write(&root.join("assets_dev/P/Main.xml"), "<component/>");
         write(&root.join("assets_dev/P/branch_only.png"), "");
@@ -220,6 +226,8 @@ mod tests {
         assert_eq!(dev.main_id, None);
         assert_eq!(dev.width, Some(8));
         assert_eq!(dev.height, Some(9));
+        assert_eq!(dev.grid_tile, Some(7));
+        assert!(dev.duplicate_padding);
         let prod = plan.items.iter().find(|i| i.branch == "prod").unwrap();
         assert_eq!(prod.main_id.as_deref(), Some("main0001"));
         let _ = std::fs::remove_dir_all(&root);

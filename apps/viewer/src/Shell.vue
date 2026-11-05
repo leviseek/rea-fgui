@@ -196,7 +196,7 @@ type DocTab = {
   pages: Record<string, string>
   undo: DocUndoEntry[]
   redo: DocUndoEntry[]
-  /** 浮动文档：从 DocumentView 页签拖出后只做预览，停靠后恢复编辑。 */
+  /** 浮动文档：从 DocumentView 页签拖出后独立成窗；激活时与停靠态共用编辑/保存。 */
   floating?: { x: number; y: number; w: number; h: number }
 }
 const docs = ref<DocTab[]>([])
@@ -206,7 +206,10 @@ const dockedDocs = computed(() =>
 )
 const floatingTab = computed(() => docs.value.find((d) => d.floating) ?? null)
 const floatingIndex = computed(() => docs.value.findIndex((d) => d.floating))
-const doc = computed<Comp | null>(() => (activeDoc.value >= 0 ? docs.value[activeDoc.value]?.comp ?? null : null))
+const activeDocTab = computed<DocTab | null>(() =>
+  activeDoc.value >= 0 ? docs.value[activeDoc.value] ?? null : null,
+)
+const doc = computed<Comp | null>(() => activeDocTab.value?.comp ?? null)
 const docSelectedIds = computed<string[]>(() => docs.value[activeDoc.value]?.selected ?? [])
 const docPages = computed<Record<string, string>>(() => docs.value[activeDoc.value]?.pages ?? {})
 const docUndoCount = computed(() => docs.value[activeDoc.value]?.undo.length ?? 0)
@@ -828,6 +831,8 @@ function onDocFrameHit(p: { raw: any; owner: any; clientX?: number; clientY?: nu
     return
   }
   if (comp.includes('FileTabButton') || comp.includes('TabButton') || comp.includes('MenuBarItem')) {
+    // 浮动窗与停靠页签共用一套文档状态；切到停靠页签时先把浮窗停靠，避免两个入口同时编辑。
+    if (floatingIndex.value >= 0 && floatingIndex.value !== docIndex) dockFloating()
     activeDoc.value = docIndex
     docTabDrag = {
       index: docIndex,
@@ -887,9 +892,9 @@ function undockDoc(index: number, clientX: number, clientY: number) {
   const maxY = (shellEl.value?.clientHeight ?? 800) - 80
   const x = Math.max(8, Math.min(maxX, (sr ? clientX - sr.left : clientX) - w / 2))
   const y = Math.max(8, Math.min(maxY, (sr ? clientY - sr.top : clientY) - 24))
-  const next = dockedDocs.value.find((x) => x.index !== index)?.index ?? -1
   tab.floating = { x, y, w, h }
-  if (activeDoc.value === index) activeDoc.value = next
+  // 浮动窗就是当前文档：保留 activeDoc 指向它，右侧 Inspector / 保存/撤销继续可用。
+  activeDoc.value = index
   void syncOfficialPanels()
   status.value = `已浮动 ${tab.name}`
 }
@@ -901,6 +906,15 @@ function dockFloating() {
   activeDoc.value = idx
   void syncOfficialPanels()
   status.value = `已停靠 ${docs.value[idx].name}`
+}
+
+/** 点击浮动窗时把它设为当前文档（右侧 Inspector / 快捷键都跟它走）。 */
+function focusFloating() {
+  const idx = floatingIndex.value
+  if (idx >= 0 && activeDoc.value !== idx) {
+    activeDoc.value = idx
+    void syncOfficialPanels()
+  }
 }
 
 function closeFloating() {
@@ -1302,6 +1316,57 @@ function applyPreviewData(stage: any, comp: Comp | null): boolean {
       const items = previewComboItems(values)
       if (items.length && stage.setComboBoxItems?.(name, items) === false) ok = false
     }
+  }
+  return ok
+}
+
+// ---------------------------------------------------------------------------
+// 运行时数据源协议：外部游戏逻辑/调试脚本可注入 List/ComboBox 数据。
+// 这是“查看器数据预览”的公开入口，不执行游戏代码；数据只覆盖当前画布。
+// ---------------------------------------------------------------------------
+function runtimeStages(): any[] {
+  const out: any[] = []
+  for (const st of [mainStage.value, docStage.value]) {
+    if (st && !out.includes(st)) out.push(st)
+  }
+  return out
+}
+
+/** `window.__reaRuntime.setListItems(name, [{title,icon,url}...])`。 */
+function runtimeSetListItems(name: string, items: unknown): boolean {
+  const rows = previewItems(items)
+  let ok = false
+  for (const st of runtimeStages()) {
+    ok = st.setListItems?.(name, rows) === true || ok
+  }
+  return ok
+}
+
+/** `window.__reaRuntime.setComboBoxItems(name, ['A','B'])`。 */
+function runtimeSetComboBoxItems(name: string, items: unknown): boolean {
+  const titles = previewComboItems(items)
+  if (!titles.length) return false
+  let ok = false
+  for (const st of runtimeStages()) {
+    ok = st.setComboBoxItems?.(name, titles) === true || ok
+  }
+  return ok
+}
+
+/** 设置 ComboBox 当前选中项（同时写回显示文本）。 */
+function runtimeSetComboTitle(name: string, value: string): boolean {
+  let ok = false
+  for (const st of runtimeStages()) {
+    ok = st.setComboTitle?.(name, String(value)) === true || ok
+  }
+  return ok
+}
+
+/** 清空所有外部注入的 List/ComboBox 数据。 */
+function runtimeClear(): boolean {
+  let ok = false
+  for (const st of runtimeStages()) {
+    ok = st.clearRuntimeData?.() === true || ok
   }
   return ok
 }
@@ -4077,6 +4142,12 @@ onMounted(async () => {
     }
   }, 300)
   window.addEventListener('keydown', onKey)
+  ;(window as any).__reaRuntime = {
+    setListItems: runtimeSetListItems,
+    setComboBoxItems: runtimeSetComboBoxItems,
+    setComboTitle: runtimeSetComboTitle,
+    clear: runtimeClear,
+  }
   ;(window as any).__reaShell = {
     project,
     package: pkg,
@@ -4136,6 +4207,19 @@ onMounted(async () => {
       applyPreviewData(mainStage.value, comp.value)
       return !!comp.value
     },
+    get floating() {
+      return floatingTab.value ? { ...floatingTab.value.floating } : null
+    },
+    get activeDocIndex() {
+      return activeDoc.value
+    },
+    get floatingEditable() {
+      return floatingIndex.value >= 0 && activeDoc.value === floatingIndex.value
+    },
+    setListItems: runtimeSetListItems,
+    setComboBoxItems: runtimeSetComboBoxItems,
+    setComboTitle: runtimeSetComboTitle,
+    clearRuntimeData: runtimeClear,
     get newProject() {
       return newProjectComp.value
     },
@@ -4242,6 +4326,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('pointerup', endFloatingDrag)
   window.removeEventListener('keydown', onKey)
   delete (window as any).__reaShell
+  delete (window as any).__reaRuntime
 })
 </script>
 
@@ -4352,7 +4437,7 @@ onBeforeUnmount(() => {
                       @hit="onControllerPanelHit"
                     />
                   </div>
-                  <div class="shell-doc-canvas">
+                  <div v-if="!activeDocTab?.floating" class="shell-doc-canvas">
                     <Stage
                       ref="docStage"
                       :comp="doc"
@@ -4370,9 +4455,12 @@ onBeforeUnmount(() => {
                       @enter="onDocEnter"
                     />
                   </div>
+                  <div v-else class="shell-doc-canvas shell-doc-float-placeholder">
+                    当前文档在浮动窗中编辑；拖动页签外或点「停靠」可回到这里。
+                  </div>
                 </div>
               </div>
-              <div v-else class="shell-doc-canvas shell-doc-canvas-fallback">
+              <div v-else-if="!activeDocTab?.floating" class="shell-doc-canvas shell-doc-canvas-fallback">
                 <Stage
                   ref="docStage"
                   :comp="doc"
@@ -4390,7 +4478,7 @@ onBeforeUnmount(() => {
                   @enter="onDocEnter"
                 />
               </div>
-              <div v-if="timelineComp" class="shell-timeline-wrap">
+              <div v-if="timelineComp && !activeDocTab?.floating" class="shell-timeline-wrap">
                 <div class="shell-timeline-frame" :style="{ transform: `scale(${docFrameScale})` }">
                   <Stage
                     ref="timelineStage"
@@ -4668,8 +4756,26 @@ onBeforeUnmount(() => {
           <button @click.stop="closeFloating">×</button>
         </span>
       </div>
-      <div class="shell-floating-body">
+      <div class="shell-floating-body" @pointerdown.capture="focusFloating">
         <Stage
+          v-if="activeDoc === floatingIndex"
+          ref="docStage"
+          :comp="floatingTab.comp"
+          :project="project"
+          :pkg="floatingTab.comp.package"
+          :zoom="viewZoom"
+          :pages="docPages"
+          :selected-ids="docSelectedIds"
+          :transparent="true"
+          @select="onDocSelect"
+          @marquee="onDocMarquee"
+          @move="onDocMove"
+          @resize="onDocResize"
+          @resize-many="onDocResizeMany"
+          @enter="onDocEnter"
+        />
+        <Stage
+          v-else
           :comp="floatingTab.comp"
           :project="project"
           :pkg="floatingTab.comp.package"
@@ -5769,6 +5875,17 @@ onBeforeUnmount(() => {
 .shell-combo-popup {
   width: 158px;
   height: 58px;
+}
+.shell-doc-float-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: 24px;
+  color: #8a8a8a;
+  background: #242424;
+  border: 1px dashed #3a3a3a;
+  font: 12px Arial, sans-serif;
 }
 .shell-floating-doc {
   position: absolute;

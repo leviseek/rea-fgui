@@ -62,6 +62,8 @@
 | 左栏 Search/Console | 左栏 Library/Search/Console 三个官方面板切换；Search 关键字过滤全工程资源，结果列表双击打开；Console 记录命令/错误，支持清空/复制 | `node scripts/shell_search_console_smoke.mjs`（Button 搜索命中、validate 进 Console） |
 | P4.29 Runtime UI 收口 | ComboBox 用官方 `Basic/ComboBoxPopup.xml` 下拉/选中（含无 XML item 的注入项）；List/树 ScrollBar 拇指拖动；Tab/Shift+Tab 在输入控件间遍历；空 item 的 ComboBox 可注入选项（ProjectSettings 项目类型） | `node scripts/shell_remaining_smoke.mjs`；`cargo test --release` |
 | P4.29 编辑器命令收口 | View Zoom In/Out/Reset（Ctrl+=/-/0）接文档 Stage 缩放；Edit Cut/Copy/Paste（同组件 clone、跨组件 add）；New Project 建 `.fairy`+settings+Package1/Main；Open Project 选包/组件后重载；控制器 add/remove/rename/改页（同步 controller/selectionController/controllers 引用）；DocumentView 页签拖动排序 + 浮动/停靠 | `node scripts/shell_remaining_smoke.mjs`；`cargo test -p fgui-model controlleredit`；`node scripts/shell_settings_fields_smoke.mjs` |
+| P4.30 浮动文档编辑 | 拖出 DocumentView 的文档独立成窗；浮窗就是当前文档，选中/拖拽/resize/结构编辑/Inspector/保存/撤销全部复用停靠态；其余页签仍可见，点「停靠」回原位 | `node scripts/shell_remaining_smoke.mjs`（floatingDock + 浮窗画布） |
+| P4.31 运行时数据源协议 | `window.__reaRuntime.setListItems/setComboBoxItems/setComboTitle/clear`（同 `__reaShell`）；对主 Stage 与当前文档 Stage 同时生效；`settings/PreviewData.json` 仍作文件型预置 | `node scripts/preview_data_smoke.mjs`；`node scripts/shell_remaining_smoke.mjs` |
 | ProjectSettings 全页签 | Basic 项目名/类型；Common 字体/字号；Quick 三套 scheme；Adaptation；Branch 目录新建/重命名/删除 + 清单；i18n 语言文件增删；CustomProperties 键值增删；底部按钮在页面内容溢出时仍可命中 | `node scripts/shell_remaining_smoke.mjs`（Quick/Custom/i18n/ComboBox/项目类型/分支） |
 | PreviewData 数据源 | `settings/PreviewData.json` 按包/组件注入 List 项与 ComboBox 选项；View → Preview Data 编辑 JSON；主 Stage/文档 Stage 就绪后应用 | `node scripts/preview_data_smoke.mjs`（PopupMenu 列表 Alpha/Beta、适配页 ComboBox One/Two） |
 | 基线 | 762 个文件与 manifest 一致 | `C:/Temp/fgui-baseline2` |
@@ -86,7 +88,7 @@ python scripts/runtime_oracle.py --project C:/Temp/rea-spine --keys scripts/sets
 node scripts/movieclip_playback_smoke.mjs`（`refs/runtime-mc`） |
 | movieclip 时序 | `mcTime` 0/50/100/250 → f0/f1/f2/f0（循环），与官方帧 **0px**；显式 `mc` 优先；实时播放帧号推进 | `node scripts/movieclip_playback_smoke.mjs` |
 | Spine loader3D | 单 region `MiniSpine` **0.000%（0px）**；复杂 `alien` 软件光栅器 **0.215%**（官方 straight+One；默认 anchor/官方组件固定裁剪，`--search 0`；已过 0.5%） | `node scripts/spine_mini_fixture.mjs` + `python scripts/runtime_oracle.py --project C:/Temp/rea-spine --keys scripts/sets/runtime-spine.txt`（`refs/runtime-spine`）；复杂样本只作文档证据 |
-| DragonBones 4.0 | setup pose **913px / 0.190%**；`stand` 单帧定格 **922px / 0.192%**，均过 0.5%；实时播放/mesh/deform/IK 未接 | `node scripts/dragon_fixture.mjs` + `python scripts/runtime_oracle.py --project C:/Temp/rea-dragon --keys scripts/sets/runtime-dragon.txt`（`refs/runtime-dragon`） |
+| DragonBones 4.0/5.5 | 4.0 setup pose **913px / 0.190%**、`stand` 单帧 **922px / 0.192%**；5.5 mesh / 5.5 分时间轴 / FFD **3/3 @0.000%（0px）**（资源 width/height/anchor 取 mesh 顶点包围盒 + `align=center/vAlign=middle`；查看器已按 `skeletonAnchor` 平移）；实时播放已接；IK 约束数据尚未求值（idle/walk 实测 0.002%，因目标与链骨同步动画） | `node scripts/dragon_fixture.mjs` + `scripts/dragon_mesh_fixture.mjs`；`python scripts/runtime_oracle.py --project C:/Temp/rea-dragon --keys scripts/sets/runtime-dragon.txt` / `runtime-dragon-mesh.txt`（`refs/runtime-dragon`、`refs/runtime-dragon-mesh`） |
 | list 运行时预览 | `listItems=list:5` 渲染 5 项；`__reaSetListItems` 注入 3 项；未给参数/设计态为 0；Pixi/Canvas 0 差异 | `node scripts/list_runtime_smoke.mjs` |
 | 五界面验收 | 5/5 PASS：9grid resize/文案/撤销、拖动+新增实例、resize+标题、进子组件改文案、克隆/删除；validation 0/190，10.2 s；官方编辑器重开 code=0、5/5，改后像素 5/5 ≤0.5%（3 个 0，MainView 0.057%、StartScene 0.059%） | `node scripts/p2_5ui_accept.mjs --project C:/Temp/rea-p2-5ui2 --base http://127.0.0.1:7880`；`pick_components --project C:/Temp/rea-p2-5ui2 --capture-official/--capture-ours --diff`（证据在 `C:/Temp/rea-accept5-verify`） |
 | 查看器交互 | p2 multi/resize/snap/struct/add/enter 冒烟全 PASS；enter 冒烟的 busy 竞态与 Esc「先清选中再返回」已按现行语义修正 | `scripts/p2_*_smoke.mjs` |
@@ -94,7 +96,7 @@ node scripts/movieclip_playback_smoke.mjs`（`refs/runtime-mc`） |
 | movieclip 预览 | Builder/loading.jta 6 帧：播放前进、暂停停住、逐帧、2× 调速、关闭 | `node scripts/movieclip_smoke.mjs` |
 | 过渡嵌套 | Transition 动作播放子组件过渡，支持两层递归：Leaf alpha 255→0→停止恢复 255；子过渡 Sound 0.3 只播一次；外层时长不足时自动延长 | `node scripts/transition_nested_smoke.mjs` |
 | 过渡动作全集 | Text/Icon 像素变化、停止恢复；Pivot+Rotation 改变 AABB 后归位；Shake 位移后归位；`dataset.transitionActions` 识别 animation/colorfilter/icon/pivot/rotation/shake/skew/text 八类 | `node scripts/transition_actions_smoke.mjs` |
-| CI | `.github/workflows/ci.yml` 已配置 fmt/clippy/test/gate --full/vue-tsc | 2026-10-30 干净工作树本地复跑全过（等同于 CI 步骤）；**远端尚未实际跑过** |
+| CI | `.github/workflows/ci.yml` 已配置 fmt/clippy/test/gate --full/vue-tsc | 2026-11-06 用远端同款 Rust **1.99.1** 本地复跑 fmt/clippy/test/gate --full 全过；远端 Actions 待推送后确认 |
 
 `gate --full` 在无 `C:/Temp/fgui-baseline2` / `D:/git-clone/future_lab` 的机器上会明确
 warn 并跳过基线/发布字节；已提交的 287 ours 图仍会逐张复算。CI 使用 `--no-baseline`。
@@ -149,7 +151,9 @@ warn 并跳过基线/发布字节；已提交的 287 ours 图仍会逐张复算�
   **0.000%**；复杂 `alien`（19 slots/20 bones）改用 `render/spineRaster.ts` 的软件
   三角形光栅器（像素中心 + 重心 UV + 双线性 + PMA）后 **0.215%**（官方 straight+One；默认 anchor，`runtime_oracle --search 0` 固定裁剪），
   残差全在纹理 alpha 边缘；旧 0.816/374 是 `choose_crop` 搜索裁剪的测量假象。
-  复杂骨架已过 0.5%。DragonBones 4.0 setup pose **0.190%**、`stand` 单帧 **0.192%** 已接；实时播放/mesh/deform 未接。
+  复杂骨架已过 0.5%。DragonBones 4.0 setup pose **0.190%**、`stand` 单帧 **0.192%** 已接；
+  5.5 mesh / FFD / 分时间轴 / displayIndex 动画 **3/3 @0.000%**；实时播放已接；
+  IK 约束数据尚未求值（idle/walk 0.002%，目标与链骨同步动画时无可见差）。
   细则见 [p3-spine-dragonbones.md](p3-spine-dragonbones.md)。
 - **编辑器 UI 闭环**：官方编辑器的界面就是 `D:/ai-work/fgui-agent/FairyGUI-Editor/ui`
   这个 FGUI 工程（`fairygui/FairyGUI-Editor`，Unity，Publish 到
@@ -238,7 +242,9 @@ warn 并跳过基线/发布字节；已提交的 287 ours 图仍会逐张复算�
    `mcTime` 0/50/100/250 → f0/f1/f2/f0 与官方帧 **0px**（`refs/runtime-mc`，
    `scripts/movieclip_playback_smoke.mjs`）。侧栏弹窗播放器保留。
    PixiJS 后端已有实验切片（见 §2，287/287 覆盖、全部 0 差异），距替换渲染层仍缺：
-   list 的真实数据源接入（预览注入已做）、运行时组件覆盖（当前 6 个）、设计态之外的交互语义。
+   运行时组件覆盖（当前 6 个）、设计态之外的交互语义；List/ComboBox 已可通过
+   `window.__reaRuntime` 注入游戏数据（`setListItems/setComboBoxItems/setComboTitle/clear`，
+   `PreviewData.json` 作文件型预置），但查看器本身不执行游戏脚本。
    设计视图 287 像素不等于运行时动画覆盖，预览也不等于官方运行时逐帧复刻。
 4. **查看器边界**（沿用 `docs/p2.md`）：单选/多选 resize（多选按并集比例缩放，限无旋转/无缩放的根元素；
    单选旋转后仍按 AABB 命中）、嵌套编辑用“进入子组件”。
@@ -248,14 +254,15 @@ warn 并跳过基线/发布字节；已提交的 287 ours 图仍会逐张复算�
 5. **token 与查看器**：已打通——浏览器首次用 `/?token=<token>` 打开后存 localStorage，
    后续 API 走 `X-Rea-Token`、`/api/asset` 走 `?token=`；外部客户端也可用 header/query。
    query token 会出现在访问日志/URL 历史里，生产可优先用 header。
-6. **CI**：工作流已提交但未在远端跑过；首次远端运行需确认 Windows runner 的
-   dist 哈希与本地一致（源码/锁文件相同，理论应一致）。
-7. **P4 官方壳边界**：P4.0–P4.29 的官方壳/运行时/命令层已收口；ComboBox 下拉、
+6. **CI**：工作流已提交；远端 Windows runner 已实际运行过，暴露出 Rust 1.99 的
+   `clippy::chunks_exact_to_as_chunks`（本地 1.95 不报），已改为 `as_chunks::<2>()`；
+   修复后以远端 Actions 结果为准（见 §5.3）。
+7. **P4 官方壳边界**：P4.0–P4.31 的官方壳/运行时/命令层已收口；ComboBox 下拉、
    ScrollBar 拇指拖动、Tab 焦点遍历、New/Open Project、Cut/Copy/Paste、菜单缩放、
-   控制器增删改都已接真实编辑命令。剩余边界：DocumentView 只做到页签拖动排序，
-   浮动/停靠窗口未做；Runtime 的 ComboBox 只覆盖 Shell 内嵌实例，游戏数据源仍由
-   预览注入；ProjectSettings 的 Branch 页只读目录清单（新建/删除分支仍走文件系统）。
-   未实现动作仍返回 `{unsupported:true}`；详见 [p4-shell.md](p4-shell.md) §32/§40。
+   控制器增删改、浮动文档编辑、Branch 目录增删改都已接真实编辑/写盘命令。
+   运行时 List/ComboBox 数据由 `window.__reaRuntime` 注入（游戏侧可调用），
+   `PreviewData.json` 仍作文件型预置；查看器不执行游戏脚本。
+   未实现动作仍返回 `{unsupported:true}`；详见 [p4-shell.md](p4-shell.md) §32/§40/§41。
 
 ## 4. 复现
 
@@ -286,13 +293,15 @@ python scripts/publish_after_edit_smoke.py
    「两分支（dev/prod）」官方 golden：**1143 B 逐字节一致**，atlas id `atlas100`/`atlas101`，
    三张 PNG 0 像素差；并加「两分支 + 无主干资源」`discover` 测试（branches/main_id=None/尺寸）。
    多分支无主干 merged 的官方字节仍只有单分支 fixture。
-2. Spine loader3D 已接（`spine-canvas@4.2.22`；对拍临时 4.0.31）：单 region `MiniSpine` **0.000%**；复杂 `alien` 软件光栅器 **0.215%**（已过 0.5%，暂不进门禁）；DragonBones 4.0 setup pose **0.190%**、`stand` 单帧 **0.192%**；实时播放/mesh 未接。见 [p3-spine-dragonbones.md](p3-spine-dragonbones.md)。
+2. Spine loader3D 已接（`spine-canvas@4.2.22`；对拍临时 4.0.31）：单 region `MiniSpine` **0.000%**；复杂 `alien` 软件光栅器 **0.215%**（已过 0.5%，暂不进门禁）；DragonBones 4.0 setup pose **0.190%**、`stand` 单帧 **0.192%**；5.5 mesh/FFD/分时间轴 **3/3 @0.000%**；实时播放已接，IK 仍未求值。见 [p3-spine-dragonbones.md](p3-spine-dragonbones.md)。
    过渡的 Sound 与 Transition（播放子组件另一条过渡）已实现；嵌套覆盖属性动画与 Sound，支持递归（深度上限 8）；剩余动作类型（Text/Icon/Pivot/Shake/Animation 等）已补齐，Shake 为近似、Animation 写 frame/playing，画布 movieclip 可定格；movieclip 已补画布播放/循环/倍速。
    过渡定格 oracle 已对 RefreshButton t0 四点 **0.000%**（fps/方向/轴心/循环）；下一步可把 `runtime-trans` 扩到
    带 XY/Alpha/Visible 的 MainView 过渡（需先让 TestView 能切页/触发），以及给 movieclip 做官方帧对照。
    **2026-11-05 续**：loader3D 的 `playing="true"` 已接 runtime 循环播放（Spine AnimationState
    时长取模；DragonBones 按 frameRate 推进 bone 帧），`?spineTime` / `?dragonTime` 可定格；
-   mesh/deform/IK 仍未接，DragonBones 仍是 JSON image display。
+   DragonBones 已补 5.5 mesh / FFD / translate-rotate-scale 分时间轴 / displayIndex 动画
+   （`refs/runtime-dragon-mesh` 3/3 0px）；IK 约束仍未求值（见 §3.3 / p3 文档）。
    PixiJS 已按 draw op 渲染（含嵌套、list 裁剪/chrome、SVG/硬边 rect/loader 图标），
    287 样本已全部逐像素一致；下一步补 list 真实数据源接入与运行时覆盖；不要与设计视图门禁混用。
-3. 远端 CI 首跑后把实际结果写回本表。
+3. 远端 CI：已修掉 Rust 1.99 的 `chunks_exact_to_as_chunks`（fgui-model + fgui-import psd），
+   Rust 1.99.1 本地 fmt/clippy/test/gate --full 全过；推送后以 Actions 结论为准。

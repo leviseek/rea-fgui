@@ -1,0 +1,175 @@
+{
+  "generatedAt": "2026-11-05T16:02:31.047Z",
+  "project": "C:\\Temp\\rea-dragon",
+  "keysFile": "scripts\\sets\\runtime-dragon-mesh.txt",
+  "selectMode": "fixed",
+  "alphaModel": "premult",
+  "oracle": "testview-runtime",
+  "startedAt": "2026-11-05T16:02:05.280Z",
+  "fingerprint": {
+    "git": {
+      "rev": "4418d64349bb7c0c4f185750f2c0882604613597",
+      "dirty": true,
+      "subject": "feat: 收口 P4 运行时与多分支发布剩余项"
+    },
+    "dist": {
+      "hash": "745fb98b97b59ccc",
+      "files": 48,
+      "bytes": 1509793,
+      "scope": "viewer-src+public+lock"
+    },
+    "backend": {
+      "hash": "404bf3a0fd3e61bc",
+      "files": 18,
+      "bytes": 287711,
+      "scope": "fgui-xml+fgui-model+fgui-http+Cargo.toml+Cargo.lock"
+    },
+    "http": {
+      "hash": "77f164f5b1c018b1",
+      "bytes": 8625152
+    }
+  },
+  "total": 3,
+  "captured": 3,
+  "pass05": 3,
+  "pass1": 3,
+  "passRate05": 1.0,
+  "passRate1": 1.0,
+  "rows": [
+    {
+      "key": "Loader/MeshProbe.xml",
+      "baseKey": "Loader/MeshProbe.xml",
+      "trans": null,
+      "at": null,
+      "pre": null,
+      "preT": null,
+      "mc": null,
+      "frame": null,
+      "slug": "Loader__MeshProbe",
+      "package": "Loader",
+      "component": "MeshProbe.xml",
+      "size": [
+        600,
+        300
+      ],
+      "bg": "#999999",
+      "capture": {
+        "ok": true,
+        "exit": 0,
+        "tail": "=== runtime oracle loaded ===\n=== target Loader/MeshProbe.xml\nitem=MeshProbe url=ui://hzobybbtmeshprb0\nStart ok=true err=nil\nCOLORSPACE active=Gamma: 0\nCOLORSPACE gamma=true\n  dc child[0] FairyGUI.GComponent: 1005020200 size=600.0x300.0\nobj=FairyGUI.GComponent: 1005020200 size=600.0x300.0 content=600.0x300.0\nbackdrop=#999999\nSNAP Loader__MeshProbe 600x300 expected=1118,576 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
+        "attempts": 1
+      },
+      "bgSource": "testViewBackdrop",
+      "ref": "ref/Loader__MeshProbe.png",
+      "ours": "ours/Loader__MeshProbe.png",
+      "width": 600,
+      "height": 300,
+      "offset": [
+        0,
+        0
+      ],
+      "searchRadius": 0,
+      "expectedTopLeft": [
+        1118,
+        576
+      ],
+      "diffPixels": 0,
+      "ratio": 0.0,
+      "maxDelta": 9,
+      "bbox": null,
+      "pass05": true,
+      "pass1": true,
+      "touchesEdge": false
+    },
+    {
+      "key": "Loader/MeshProbeAnim0.xml",
+      "baseKey": "Loader/MeshProbeAnim0.xml",
+      "trans": null,
+      "at": null,
+      "pre": null,
+      "preT": null,
+      "mc": null,
+      "frame": null,
+      "slug": "Loader__MeshProbeAnim0",
+      "package": "Loader",
+      "component": "MeshProbeAnim0.xml",
+      "size": [
+        600,
+        300
+      ],
+      "bg": "#999999",
+      "capture": {
+        "ok": true,
+        "exit": 0,
+        "tail": "=== runtime oracle loaded ===\n=== target Loader/MeshProbeAnim0.xml\nitem=MeshProbeAnim0 url=ui://hzobybbtmeshprb4\nStart ok=true err=nil\nCOLORSPACE active=Gamma: 0\nCOLORSPACE gamma=true\n  dc child[0] FairyGUI.GComponent: -1719549400 size=600.0x300.0\nobj=FairyGUI.GComponent: -1719549400 size=600.0x300.0 content=600.0x300.0\nbackdrop=#999999\nSNAP Loader__MeshProbeAnim0 600x300 expected=1118,576 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
+        "attempts": 1
+      },
+      "bgSource": "testViewBackdrop",
+      "ref": "ref/Loader__MeshProbeAnim0.png",
+      "ours": "ours/Loader__MeshProbeAnim0.png",
+      "width": 600,
+      "height": 300,
+      "offset": [
+        0,
+        0
+      ],
+      "searchRadius": 0,
+      "expectedTopLeft": [
+        1118,
+        576
+      ],
+      "diffPixels": 0,
+      "ratio": 0.0,
+      "maxDelta": 4,
+      "bbox": null,
+      "pass05": true,
+      "pass1": true,
+      "touchesEdge": false
+    },
+    {
+      "key": "Loader/MeshProbeFfd0.xml",
+      "baseKey": "Loader/MeshProbeFfd0.xml",
+      "trans": null,
+      "at": null,
+      "pre": null,
+      "preT": null,
+      "mc": null,
+      "frame": null,
+      "slug": "Loader__MeshProbeFfd0",
+      "package": "Loader",
+      "component": "MeshProbeFfd0.xml",
+      "size": [
+        600,
+        300
+      ],
+      "bg": "#999999",
+      "capture": {
+        "ok": true,
+        "exit": 0,
+        "tail": "=== runtime oracle loaded ===\n=== target Loader/MeshProbeFfd0.xml\nitem=MeshProbeFfd0 url=ui://hzobybbtmeshprb3\nStart ok=true err=nil\nCOLORSPACE active=Gamma: 0\nCOLORSPACE gamma=true\n  dc child[0] FairyGUI.GComponent: -1042546648 size=600.0x300.0\nobj=FairyGUI.GComponent: -1042546648 size=600.0x300.0 content=600.0x300.0\nbackdrop=#999999\nSNAP Loader__MeshProbeFfd0 600x300 expected=1118,576 center=1417.50,725.50 camRect=293.0,23.0,2262.0,1228.0\n=== done",
+        "attempts": 1
+      },
+      "bgSource": "testViewBackdrop",
+      "ref": "ref/Loader__MeshProbeFfd0.png",
+      "ours": "ours/Loader__MeshProbeFfd0.png",
+      "width": 600,
+      "height": 300,
+      "offset": [
+        0,
+        0
+      ],
+      "searchRadius": 0,
+      "expectedTopLeft": [
+        1118,
+        576
+      ],
+      "diffPixels": 0,
+      "ratio": 0.0,
+      "maxDelta": 4,
+      "bbox": null,
+      "pass05": true,
+      "pass1": true,
+      "touchesEdge": false
+    }
+  ]
+}

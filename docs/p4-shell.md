@@ -334,11 +334,11 @@ node scripts/preview_data_smoke.mjs          # P4.30 PreviewData → List/ComboB
   输入焦点遍历已补（§40）；List 滚轮滚动、Tree 展开/折叠、TextInput、Drag/Drop、
   Tooltip、Popup/Window/Dialog 已可用。
 - 编辑器内核：属性检查器、控制器/关系/动效时间轴编辑、控制器增删改/改页、
-  New/Open Project、Cut/Copy/Paste、菜单缩放已补（§40）；DocumentView 目前只做到
-  页签拖动排序，浮动/停靠窗口仍未做。未实现的命令总线动作返回
+  New/Open Project、Cut/Copy/Paste、菜单缩放已补（§40）；DocumentView 页签拖动排序、
+  浮动/停靠、浮窗内继续编辑已补（§41）。未实现的命令总线动作返回
   `{unsupported:true,command}`，不再伪装成 stub。
 - ProjectSettings 已绑定 Basic/Common/Quick/Adaptation/Branch 列表/i18n/
-  CustomProperties；Branch 页只读目录清单，新建/删除分支仍走文件系统。
+  CustomProperties；Branch 页已接新建/重命名/删除目录（`POST /api/branches`）。
 - AI Console 是命令台，不是聊天/模型调用；MCP 与本面板共用 `fgui-model` 命令层，
   但没有在浏览器里启动 MCP 进程。
 - Pixi/渲染/发布/过渡的既有边界见 `docs/STATUS.md` §3，本文不重复。
@@ -469,7 +469,8 @@ node scripts/preview_data_smoke.mjs          # P4.30 PreviewData → List/ComboB
   用 capture 处理「确定/应用/取消」，避免命中被 134px 的 colorScheme 输入框抢走。
 - **DocumentView 页签拖动 / 浮动**：Stage 的 hit 事件带 clientX/clientY；Shell 在
   pointerup 时用 `hitAt` 找目标 tab，移动 `docs` 数组实现排序；拖出 DocumentView
-  进入浮动预览窗（可拖动标题栏、停靠回页签；浮窗当前是预览态，停靠后继续编辑）。
+  进入浮动窗（可拖动标题栏、停靠回页签；浮窗内仍是同一个文档，选中/拖拽/resize/
+  结构编辑/Inspector/保存/撤销全部可用，详见 §41）。
 - **项目分支目录**：Branch 页可新建 / 重命名 / 删除 `assets_<branch>` 目录
   （`POST /api/branches`，走工程锁）；新建得到空分支目录，分支包内容仍由
   `package_branch.xml` / 官方编辑器维护。
@@ -492,3 +493,28 @@ node scripts/preview_data_smoke.mjs          # P4.30 PreviewData → List/ComboB
 - 验收：`node scripts/shell_remaining_smoke.mjs`（ComboBox、滚动条、焦点、缩放、
   剪贴板、控制器、页签排序、ProjectSettings 四页）；`node scripts/gate.mjs --full`
   （9 套 / 1146 行，287 复算逐张一致，130 个 Rust 测试，Basic/Builder 字节一致）。
+
+
+## 41. 浮动文档编辑 / 运行时数据源 / DragonBones 5.5
+
+- **浮动文档编辑**：`undockDoc` 把 activeDoc 指到浮窗本身，浮窗 Stage 使用与停靠态
+  相同的 `comp/pages/selected/zoom` 和 `select/marquee/move/resize/enter` 事件；
+  主 DocumentView 只隐藏画布、保留页签条，因此其余页签仍可见可切。点浮窗时
+  `focusFloating` 把它设为当前文档；点其他页签会先停靠浮窗，避免两个入口同时编辑。
+  `scripts/shell_remaining_smoke.mjs` 断言：拖出后 `floatingEditable=true`、浮窗画布存在、
+  停靠后页签恢复 2 个。
+- **运行时数据源协议**：`window.__reaRuntime.setListItems(name, items)` /
+  `setComboBoxItems(name, titles)` / `setComboTitle(name, value)` / `clear()`；
+  同时作用于主 Stage 与当前文档 Stage（浮窗也是 docStage）。`__reaShell` 暴露同名方法
+  和 `floating/activeDocIndex/floatingEditable`。`settings/PreviewData.json` 继续作
+  文件型预置；两者都只改查看器画布，不执行游戏代码。
+- **DragonBones 5.5**：`render/dragonBones.ts` 新增 mesh display 的软件三角形光栅器
+  （像素中心 + 双线性 + straight-alpha source-over）、FFD/deform 顶点偏移、
+  `translateFrame/rotateFrame/scaleFrame` 分时间轴与 `slot.displayFrame` 的
+  displayIndex 动画（-1 隐藏）；`frame` 到 duration 时钳到最后一个可播放帧。
+  官方对照：`Loader/MeshProbe.xml`（mesh）、`MeshProbeAnim0.xml`（5.5 时间轴）、
+  `MeshProbeFfd0.xml`（FFD）**3/3 @0.000% / 0px**（`refs/runtime-dragon-mesh`）。
+  fixture 在 `package.xml` 写 mesh 顶点包围盒的 width/height/anchor，并用
+  `align="center" vAlign="middle"` 居中；查看器按官方公式先 align（偏移 floor）再
+  按 `skeletonAnchor` 平移，避免非 0 anchor 的资源整体偏到左上角、被预览裁掉。素材不入库，注入脚本 `scripts/dragon_mesh_fixture.mjs`；
+  IK 约束仍未求值。

@@ -294,6 +294,45 @@ async function loadDragonData(pkg: string, dragonId: string, requireIds: string[
   }
 }
 
+/** GLoader3D 的 align/vAlign/fill：返回内容在 loader 框内的偏移与缩放。 */
+function loader3dPlacement(
+  attrs: Record<string, string>,
+  w: number,
+  h: number,
+  srcW: number,
+  srcH: number,
+): { nx: number; ny: number; sx: number; sy: number } {
+  const sw = Math.max(1, srcW || 0)
+  const sh = Math.max(1, srcH || 0)
+  const fill = String(attrs.fill ?? 'none')
+  let sx = 1
+  let sy = 1
+  if (fill !== 'none' && w > 0 && h > 0) {
+    sx = w / sw
+    sy = h / sh
+    if (fill === 'scaleMatchHeight') sx = sy
+    else if (fill === 'scaleMatchWidth') sy = sx
+    else if (fill === 'scale' || fill === 'scaleNoBorder') {
+      const s = fill === 'scale' ? Math.min(sx, sy) : Math.max(sx, sy)
+      sx = s
+      sy = s
+    }
+    if (attrs.shrinkOnly === 'true') {
+      sx = Math.min(1, sx)
+      sy = Math.min(1, sy)
+    }
+  }
+  const cw = sw * sx
+  const ch = sh * sy
+  let nx = 0
+  let ny = 0
+  if (attrs.align === 'center') nx = Math.floor((w - cw) / 2)
+  else if (attrs.align === 'right') nx = w - cw
+  if (attrs.vAlign === 'middle') ny = Math.floor((h - ch) / 2)
+  else if (attrs.vAlign === 'bottom') ny = h - ch
+  return { nx, ny, sx, sy }
+}
+
 /** 按官方 SpineLoader 语义画 loader3D：localPosition=(anchor.x,-anchor.y)、scale=1/asset.scale。 */
 function drawSpine(
   ctx: CanvasRenderingContext2D,
@@ -4301,7 +4340,8 @@ async function drawElement(
         if (!data) break
         const dw = w > 0 ? w : res.width || data.width || 16
         const dh = h > 0 ? h : res.height || data.height || 16
-        drawSpine(ctx, data, x, y, dw, dh, a, res.anchor)
+        const place = loader3dPlacement(a, dw, dh, res.width || data.width || dw, res.height || data.height || dh)
+        drawSpine(ctx, data, x + place.nx, y + place.ny, dw, dh, a, res.anchor)
         if (pixiMatrix) unsupportedPixi('loader3D/spine')
         break
       }
@@ -4327,7 +4367,27 @@ async function drawElement(
             dragonFrame = ((performance.now() - animStart) / 1000) * fps % dur
           }
         }
-        drawDragonBones(ctx, data.ske, data.tex, data.image, x, y, dragonAnim, dragonFrame)
+        const aabb = data.ske?.armature?.[0]?.aabb
+        const srcW = res.width || Number(aabb?.width) || w || 0
+        const srcH = res.height || Number(aabb?.height) || h || 0
+        const place = loader3dPlacement(a, w, h, srcW, srcH)
+        const [dax, day] = String(res.anchor ?? '')
+          .split(',')
+          .map((v) => Number(v.trim()))
+        drawDragonBones(
+          ctx,
+          data.ske,
+          data.tex,
+          data.image,
+          x + place.nx,
+          y + place.ny,
+          dragonAnim,
+          dragonFrame,
+          place.sx,
+          place.sy,
+          Number.isFinite(dax) ? dax : 0,
+          Number.isFinite(day) ? day : 0,
+        )
         if (pixiMatrix) unsupportedPixi('loader3D/dragonbones')
         break
       }
@@ -5617,9 +5677,19 @@ function collapseAllTrees() {
   void render()
 }
 
-function setListItems(name: string, items: Record<string, string>[]) {
+function setListItems(name: string, items: Record<string, string>[]): boolean {
   listRuntimeItems.set(`${props.pkg}/${props.comp?.file ?? ''}:${name}`, items.map((x) => ({ ...x })))
   void render()
+  return true
+}
+
+/** 清空外部注入的 List/ComboBox 运行时数据（回到 XML 定义/默认值）。 */
+function clearRuntimeData(): boolean {
+  listRuntimeItems.clear()
+  comboItemsOverrides.clear()
+  comboTitleOverrides.clear()
+  void render()
+  return true
 }
 
 function findInput(name: string): SceneItem | null {
@@ -5733,6 +5803,7 @@ defineExpose({
   stopTransition,
   freezeTransition,
   setListItems,
+  clearRuntimeData,
   collapseAllTrees,
   setInput,
   getInput,

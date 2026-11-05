@@ -278,6 +278,13 @@ def capture_ours(
     return True
 
 
+def touches_edge(rgba: np.ndarray, bg: tuple[int, int, int], tol: int = 5) -> bool:
+    """内容是否贴到组件四边；贴边意味着预览/截图可能把它裁掉。"""
+    d = np.abs(rgba[..., :3].astype(np.int16) - np.asarray(bg, dtype=np.int16)).max(axis=2)
+    m = d > tol
+    return bool(m[0].any() or m[-1].any() or m[:, 0].any() or m[:, -1].any())
+
+
 def composite_premult(rgba: np.ndarray, bg: tuple[int, int, int]) -> np.ndarray:
     """运行时 RT 是预乘 alpha：显示色 = rgb + bg×(1−alpha)。"""
     a = rgba[..., 3:4].astype(np.float64) / 255.0
@@ -515,6 +522,7 @@ def main() -> int:
             }
             row["pass05"] = (not row.get("error")) and row["ratio"] <= 0.005
             row["pass1"] = (not row.get("error")) and row["ratio"] <= 0.01
+            row["touchesEdge"] = touches_edge(ours, bg)
             rows.append(row)
             selected.append(row)
             status = "PASS" if row["pass05"] else ("WARN" if row["pass1"] else "FAIL")
@@ -522,6 +530,8 @@ def main() -> int:
                 f"  {status} {row['diffPixels']}px / {row['ratio'] * 100:.3f}% "
                 f"offset={off} radius={radius} bg={row['bg']}"
             )
+            if row["touchesEdge"]:
+                print("    WARN 内容贴到组件边缘；预览/截图可能只保留组件区域，考虑加大组件或 align/vAlign")
             if not args.skip_editor and RUNTIME_LOG.exists():
                 shutil.copyfile(RUNTIME_LOG, outdir / "logs" / f"{slug}.log")
             shutil.copyfile(meta_path, outdir / "meta" / f"{slug}.json")

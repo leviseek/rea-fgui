@@ -1,0 +1,4 @@
+# DragonBones 5.5 mesh / FFD 官方像素对照（需先跑 scripts/dragon_mesh_fixture.mjs）
+Loader/MeshProbe.xml
+Loader/MeshProbeAnim0.xml
+Loader/MeshProbeFfd0.xml

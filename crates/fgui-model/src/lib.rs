@@ -615,7 +615,7 @@ impl Project {
                                 });
                                 let parts: Vec<&str> = spec.split(',').map(str::trim).collect();
                                 if parts.len().is_multiple_of(2) {
-                                    for pair in parts.chunks_exact(2) {
+                                    for pair in parts.as_chunks::<2>().0 {
                                         let (name, page) = (pair[0], pair[1]);
                                         match child.get(name) {
                                             None => issues.push(Issue {

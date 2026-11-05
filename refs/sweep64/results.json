@@ -1,29 +1,29 @@
 {
-  "generatedAt": "2026-11-05T14:51:58.308Z",
+  "generatedAt": "2026-11-05T16:09:26.834Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\64.txt",
   "fingerprint": {
     "git": {
-      "rev": "3d052590c14f0259a57f9bea422e036546e3238c",
+      "rev": "4418d64349bb7c0c4f185750f2c0882604613597",
       "dirty": true,
-      "subject": "feat: 接入左栏搜索与控制台"
+      "subject": "feat: 收口 P4 运行时与多分支发布剩余项"
     },
     "dist": {
-      "hash": "f712ebcceb7bc376",
+      "hash": "745fb98b97b59ccc",
       "files": 48,
-      "bytes": 1491860,
+      "bytes": 1509793,
       "scope": "viewer-src+public+lock"
     },
     "backend": {
-      "hash": "d89d29363605acb2",
+      "hash": "404bf3a0fd3e61bc",
       "files": 18,
-      "bytes": 287708,
+      "bytes": 287711,
       "scope": "fgui-xml+fgui-model+fgui-http+Cargo.toml+Cargo.lock"
     },
     "http": {
-      "hash": "834d250665801d2d",
+      "hash": "77f164f5b1c018b1",
       "bytes": 8625152
     }
   },

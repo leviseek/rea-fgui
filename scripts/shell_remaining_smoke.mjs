@@ -212,6 +212,10 @@ const expr = `(async()=>{
   await sleep(800)
   const fc=document.querySelector('.shell-doc-frame canvas')
   const tabs=()=> (fc?.__scene||[]).filter(x=>String(x.component||'').includes('FileTabButton')&&x.name==='title')
+  const dockedTabs=()=>{
+    const c=document.querySelector('.shell-doc-frame canvas')
+    return (c?.__scene||[]).filter(x=>String(x.component||'').includes('FileTabButton')&&x.name==='title')
+  }
   let tabOrderBefore=tabs().map(x=>x.text)
   let tabOrderAfter=tabOrderBefore
   if(tabs().length>=2){
@@ -237,10 +241,13 @@ const expr = `(async()=>{
     window.dispatchEvent(new PointerEvent('pointerup',{clientX:1100,clientY:640,bubbles:true}))
     await sleep(900)
     const floated=!!document.querySelector('.shell-floating-doc')
-    const tabsFloat=tabs().map(x=>x.text)
+    const floatEditable=!!s.floatingEditable && !!document.querySelector('.shell-floating-doc .preview canvas')
+    const tabsFloat=dockedTabs().map(x=>x.text)
     document.querySelector('.shell-floating-actions button')?.dispatchEvent(new MouseEvent('click',{bubbles:true}))
-    await sleep(900)
-    floatingDock=floated&&tabsFloat.length===1&&tabs().length===2&&!document.querySelector('.shell-floating-doc')
+    await sleep(1200)
+    const afterDock=!!document.querySelector('.shell-floating-doc')
+    const afterTabs=dockedTabs().length
+    floatingDock=floated&&floatEditable&&tabsFloat.length===1&&afterTabs===2&&!afterDock
   }
 
   // Open Project 模态（只验开关；真正打开会导航，见单独手工/API 验证）。

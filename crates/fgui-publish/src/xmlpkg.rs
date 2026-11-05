@@ -181,10 +181,9 @@ fn apply_branch_content(it: &mut Item, b: &BranchItem) -> Result<(), Error> {
             it.width = w;
             it.height = h;
             it.scale = match b.scale.as_deref() {
-                // 分支 XML 的 gridTile 未解析，tile 置 0（普通九宫格默认值）。
                 Some("9grid") => Scale::Grid {
                     rect: b.scale9.unwrap_or([0; 4]),
-                    tile: 0,
+                    tile: b.grid_tile.unwrap_or(0),
                 },
                 Some("tile") => Scale::Tile,
                 _ => Scale::None,
@@ -635,6 +634,7 @@ fn generated_layout(
     page: Option<(i32, i32)>,
     order: Option<&[String]>,
     file_overrides: &HashMap<String, PathBuf>,
+    duplicate_overrides: Option<&HashMap<String, bool>>,
 ) -> Result<(Layout, Vec<crate::atlas::AtlasSource>), Error> {
     let by_id: HashMap<&str, &fgui_model::ResourceInfo> = pkg
         .info
@@ -750,7 +750,9 @@ fn generated_layout(
             kind,
             trim,
             trim_override: None,
-            duplicate_padding: duplicate.get(id).copied().unwrap_or(false),
+            duplicate_padding: duplicate_overrides
+                .and_then(|m| m.get(id).copied())
+                .unwrap_or_else(|| duplicate.get(id).copied().unwrap_or(false)),
             data: None,
             publish_offset: true,
         });
@@ -1579,6 +1581,7 @@ fn build_impl(
                 opts.atlas_page,
                 opts.atlas_order,
                 &file_overrides,
+                None,
             )?;
             if let Some(png) = opts.atlas_png {
                 crate::atlas::write_atlas_pngs(&main_sources, &atlas_layout(&main_layout), png)?;
@@ -1600,8 +1603,22 @@ fn build_impl(
                     if group.is_empty() {
                         continue;
                     }
-                    let (mut bl, bsources) =
-                        generated_layout(&pkg_dir, &pkg, &group, None, None, &file_overrides)?;
+                    let dup: HashMap<String, bool> = ctx
+                        .plan
+                        .items
+                        .iter()
+                        .filter(|b| b.branch == *branch)
+                        .map(|b| (b.id.clone(), b.duplicate_padding))
+                        .collect();
+                    let (mut bl, bsources) = generated_layout(
+                        &pkg_dir,
+                        &pkg,
+                        &group,
+                        None,
+                        None,
+                        &file_overrides,
+                        Some(&dup),
+                    )?;
                     rename_branch_atlas(&mut bl, branch, ordinal);
                     if let Some(png) = opts.atlas_png {
                         write_branch_atlas_pngs(&bsources, &bl, png)?;
@@ -1614,6 +1631,24 @@ fn build_impl(
             combined.sprites.extend(main_layout.sprites);
             Some(combined)
         } else {
+            let dup: HashMap<String, bool> = if let Some(ctx) = branch_ctx {
+                if ctx.mode == BranchMode::Merged {
+                    ctx.plan
+                        .items
+                        .iter()
+                        .map(|b| {
+                            (
+                                b.main_id.clone().unwrap_or_else(|| b.id.clone()),
+                                b.duplicate_padding,
+                            )
+                        })
+                        .collect()
+                } else {
+                    HashMap::new()
+                }
+            } else {
+                HashMap::new()
+            };
             let (layout, sources) = generated_layout(
                 &pkg_dir,
                 &pkg,
@@ -1621,6 +1656,7 @@ fn build_impl(
                 opts.atlas_page,
                 opts.atlas_order,
                 &file_overrides,
+                if dup.is_empty() { None } else { Some(&dup) },
             )?;
             if let Some(png) = opts.atlas_png {
                 crate::atlas::write_atlas_pngs(&sources, &atlas_layout(&layout), png)?;

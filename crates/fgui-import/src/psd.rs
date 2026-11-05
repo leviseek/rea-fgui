@@ -114,7 +114,13 @@ fn apply_clipping_mask(full: &mut RgbaImage, base: &[u8], base_opacity: u8) {
     if base.len() != full.len() {
         return;
     }
-    for (px, base_px) in full.as_mut().chunks_exact_mut(4).zip(base.chunks_exact(4)) {
+    for (px, base_px) in full
+        .as_mut()
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .zip(base.as_chunks::<4>().0)
+    {
         let mask = (base_px[3] as u16 * base_opacity as u16 + 127) / 255;
         px[3] = ((px[3] as u16 * mask + 127) / 255) as u8;
     }
@@ -911,7 +917,7 @@ mod tests {
     fn write_synthetic_psd(path: &Path, layer_name: &str) {
         use ag_psd::psd::{ColorMode, Layer, PixelData, Psd, WriteOptions};
         let mut data = vec![0u8; 32 * 32 * 4];
-        for px in data.chunks_exact_mut(4) {
+        for px in data.as_chunks_mut::<4>().0 {
             px.copy_from_slice(&[255, 0, 0, 255]);
         }
         let mut layer = Layer::default();
@@ -940,7 +946,7 @@ mod tests {
     fn tree_image(name: &str, x: f64, y: f64, w: f64, h: f64) -> ag_psd::psd::Layer {
         use ag_psd::psd::{Layer, PixelData};
         let mut data = vec![0u8; (w as usize) * (h as usize) * 4];
-        for px in data.chunks_exact_mut(4) {
+        for px in data.as_chunks_mut::<4>().0 {
             px.copy_from_slice(&[80, 90, 120, 255]);
         }
         let mut layer = Layer::default();
@@ -1394,7 +1400,9 @@ mod tests {
             .as_mut()
             .unwrap()
             .data
-            .chunks_exact_mut(4)
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
             .enumerate()
         {
             // 左半不透明，右半透明。
@@ -2005,7 +2013,7 @@ mod tests {
         let root = project("opacity");
         let psd = root.join("opacity.psd");
         let mut data = vec![0u8; 8 * 8 * 4];
-        for px in data.chunks_exact_mut(4) {
+        for px in data.as_chunks_mut::<4>().0 {
             px.copy_from_slice(&[255, 255, 255, 255]);
         }
         let mut layer = Layer::default();

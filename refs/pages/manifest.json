@@ -90,25 +90,25 @@
   ],
   "fingerprint": {
     "git": {
-      "rev": "7f0c8bac33968bb35b392ce103c214167d4bac1b",
+      "rev": "3d052590c14f0259a57f9bea422e036546e3238c",
       "dirty": true,
-      "subject": "fix: 修正 UI 闭环脚本的项目版本读取"
+      "subject": "feat: 接入左栏搜索与控制台"
     },
     "dist": {
-      "hash": "37aaa731125e059b",
-      "files": 45,
-      "bytes": 1229812,
+      "hash": "f712ebcceb7bc376",
+      "files": 48,
+      "bytes": 1491860,
       "scope": "viewer-src+public+lock"
     },
     "backend": {
-      "hash": "bffaee20dc680c40",
-      "files": 11,
-      "bytes": 198879,
+      "hash": "d89d29363605acb2",
+      "files": 18,
+      "bytes": 287708,
       "scope": "fgui-xml+fgui-model+fgui-http+Cargo.toml+Cargo.lock"
     },
     "http": {
-      "hash": "41a7f196f8c5da46",
-      "bytes": 7870464
+      "hash": "834d250665801d2d",
+      "bytes": 8625152
     }
   }
 }

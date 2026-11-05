@@ -324,17 +324,21 @@ node scripts/shell_settings_fields_smoke.mjs # P4.25
 node scripts/shell_window_smoke.mjs          # P4.26
 node scripts/shell_ai_smoke.mjs              # P4.27
 node scripts/shell_dragdrop_smoke.mjs        # P4.28
+node scripts/shell_remaining_smoke.mjs       # P4.29 剩余项（ComboBox/滚动条/剪贴板/控制器/页签）
+node scripts/preview_data_smoke.mjs          # P4.30 PreviewData → List/ComboBox 注入
 ```
 
 ## 32. 明确边界（P4 目标内已收口，以下不在本轮）
 
-- Runtime UI：ComboBox 的下拉/选择、ScrollBar 拇指拖动、完整焦点遍历（Tab 顺序）
-  尚未做；List 滚轮滚动、Tree 展开/折叠、TextInput、Drag/Drop、Tooltip、Popup/
-  Window/Dialog 已可用。
-- 编辑器内核：属性检查器、控制器/关系/动效时间轴编辑、DocumentView 的拖拽停靠、
-  New/Open Project、Cut/Copy/Paste、菜单缩放等仍是 P5+ 范围；未实现的命令总线动作
-  返回 `{unsupported:true,command}`，不再伪装成 stub。
-- ProjectSettings 只绑定 Adaptation/Common 两页；其余页签是官方 UI + JSON 编辑器可改。
+- Runtime UI：ComboBox 下拉/选择、List/树 ScrollBar 拇指拖动、Tab/Shift+Tab
+  输入焦点遍历已补（§40）；List 滚轮滚动、Tree 展开/折叠、TextInput、Drag/Drop、
+  Tooltip、Popup/Window/Dialog 已可用。
+- 编辑器内核：属性检查器、控制器/关系/动效时间轴编辑、控制器增删改/改页、
+  New/Open Project、Cut/Copy/Paste、菜单缩放已补（§40）；DocumentView 目前只做到
+  页签拖动排序，浮动/停靠窗口仍未做。未实现的命令总线动作返回
+  `{unsupported:true,command}`，不再伪装成 stub。
+- ProjectSettings 已绑定 Basic/Common/Quick/Adaptation/Branch 列表/i18n/
+  CustomProperties；Branch 页只读目录清单，新建/删除分支仍走文件系统。
 - AI Console 是命令台，不是聊天/模型调用；MCP 与本面板共用 `fgui-model` 命令层，
   但没有在浏览器里启动 MCP 进程。
 - Pixi/渲染/发布/过渡的既有边界见 `docs/STATUS.md` §3，本文不重复。
@@ -433,3 +437,58 @@ node scripts/shell_dragdrop_smoke.mjs        # P4.28
 - 边界：Console 只记录编辑器命令/通知，不接游戏运行日志；Search 只按资源名匹配，
   不做全文/引用搜索。
 - `scripts/shell_search_console_smoke.mjs` 覆盖。
+
+
+## 40. P4.29 剩余项收口
+
+- **ComboBox 运行时**：Shell 加载官方 `Basic/ComboBoxPopup.xml`，按实例的
+  `<item title>`（或 Stage 注入的选项）实例化下拉列表；选中后由
+  `Stage.setComboTitle` 覆盖显示项，并关闭 popup。ProjectSettings 的项目类型
+  ComboBox 没有 XML item，用 `Stage.setComboBoxItems` 注入
+  Unity/CocosCreator/Egret/Laya/Other；保存时写回 `.fairy` 的 type。
+- **ScrollBar 拇指拖动**：Stage 绘制 List/树滚动条时记录轨道/拇指的场景矩形
+  （`canvasRect` 走当前 DPR×zoom 变换），pointerdown 命中拇指或轨道后拖动，
+  按 `track - grip` 的行程映射到 `scrollOffsets`；Library 779 行树可用。
+  轨道仍遵循 `scrollBarFlags` bit2 的隐藏语义。
+- **Tab 焦点遍历**：Input/* 控件按场景顺序收集，Tab/Shift+Tab 移动；
+  输入层内按 Tab 直接切到下一个输入框，Escape 关闭。
+- **缩放**：View → Zoom In/Out/Reset（Ctrl+= / Ctrl+- / Ctrl+0）写 `viewZoom`，
+  只作用于文档 Stage（不影响官方 MainView 壳的 1200×800 基线）。
+- **Cut/Copy/Paste**：根级元素进剪贴板；同组件粘贴走 `struct clone`（保留子节点与
+  extension），跨组件或源元素已删除时走 `struct add`（保留同名属性）。
+  Ctrl+C/X/V 与 Edit 菜单共用一套命令。
+- **New / Open Project**：官方 `CreateProjectDialog.xml` 收集名称/位置，后端
+  `POST /api/create-project` 生成 `.fairy`、5 个 settings、`Package1/Main.xml`；
+  Open Project 是路径模态，先 `/api/info` + `/api/resources` 选第一个包/组件再重载。
+- **控制器编辑**：`POST /api/controller`（`fgui-model` 的 `edit_controller`）
+  支持 add/remove/rename/set；rename 会同步 `controller`/`selectionController`/
+  `controllers` 引用。Inspector 控制器条目提供「改名 / 页 / 删除」，底部可新建。
+- **ProjectSettings 全页签**：Basic 名称/类型、Common 字体、Quick 三套 scheme、
+  Adaptation、Branch 目录清单、i18n、CustomProperties 都有预填/保存；
+  Quick 页内容溢出会盖住底部按钮，Shell 在 `.shell-settings` 的 footer 区域
+  用 capture 处理「确定/应用/取消」，避免命中被 134px 的 colorScheme 输入框抢走。
+- **DocumentView 页签拖动 / 浮动**：Stage 的 hit 事件带 clientX/clientY；Shell 在
+  pointerup 时用 `hitAt` 找目标 tab，移动 `docs` 数组实现排序；拖出 DocumentView
+  进入浮动预览窗（可拖动标题栏、停靠回页签；浮窗当前是预览态，停靠后继续编辑）。
+- **项目分支目录**：Branch 页可新建 / 重命名 / 删除 `assets_<branch>` 目录
+  （`POST /api/branches`，走工程锁）；新建得到空分支目录，分支包内容仍由
+  `package_branch.xml` / 官方编辑器维护。
+- **PreviewData 数据源协议**：工程 `settings/PreviewData.json` 按
+  `<package>/<component.xml>` 分组，`lists.<name>` 与 `combos.<name>` 注入
+  List / ComboBox；View → Preview Data 复用 Settings JSON 编辑器。Shell 在主 Stage
+  和文档 Stage 就绪后应用，停止把 MenuBar 的 File/Edit 菜单误注入非 MainView 组件。
+  `scripts/preview_data_smoke.mjs` 用 PopupMenu 列表 + ProjectSettings 适配页
+  ComboBox 验收。
+- **多分支发布命名**：`separate` 的分支 atlas id 改为官方
+  `atlas{页+1}{分支序号:02}`（dev=`atlas100`、prod=`atlas101`，原实现误为 `atlas200`）。
+  `branch2` fixture（两分支 + 无主干资源）与官方 1143 B 逐字节一致，三张 atlas PNG 0 像素差。
+- **Spine / DragonBones 实时播放**：loader3D 的 `playing="true"` 在 runtime 模式下
+  按资源时长循环重绘（30fps，Spine 用 AnimationState track、DragonBones 用
+  bone 帧时间）；`?spineTime=<ms>` / `?dragonTime=<ms>` 可定格。mesh / deform /
+  IK 仍未接，DragonBones 仍是 JSON image display。
+- **像素基线工具修正**：`capture_batch` / `page_sweep` 的像素抓图
+  URL 显式带 `viewer=1`。默认入口已改成官方 Shell（强制 `runtime=1`），
+  不带 viewer 会把运行时 ProgressBar 半格等语义混进设计态参考图。
+- 验收：`node scripts/shell_remaining_smoke.mjs`（ComboBox、滚动条、焦点、缩放、
+  剪贴板、控制器、页签排序、ProjectSettings 四页）；`node scripts/gate.mjs --full`
+  （9 套 / 1146 行，287 复算逐张一致，130 个 Rust 测试，Basic/Builder 字节一致）。

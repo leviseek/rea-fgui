@@ -105,6 +105,8 @@ const props = defineProps<{
   listScroll?: boolean
   /** 运行时树选中项（P4.17）：注入按钮选中页，供 LibraryView 使用。 */
   treeSelected?: number
+  /** 编辑器缩放倍数（菜单 View → Zoom In/Out/Reset）。 */
+  zoom?: number
 }>()
 const emit = defineEmits<{
   select: [p: { id: string; additive: boolean }]
@@ -113,7 +115,7 @@ const emit = defineEmits<{
   resize: [p: { id: string; x: number; y: number; w: number; h: number }]
   'resize-many': [items: { id: string; x: number; y: number; w: number; h: number }[]]
   enter: [p: { id: string; name: string }]
-  hit: [p: { raw: any; owner: any; comp?: any }]
+  hit: [p: { raw: any; owner: any; comp?: any; clientX?: number; clientY?: number }]
   hover: [p: { text: string; clientX: number; clientY: number } | null]
 }>()
 
@@ -148,8 +150,29 @@ type ListRect = {
   contentH: number
   dir: string
 }
+type ScrollBarRect = {
+  key: string
+  axis: 'v' | 'h'
+  x: number
+  y: number
+  w: number
+  h: number
+  gripX: number
+  gripY: number
+  gripW: number
+  gripH: number
+  max: number
+}
 const scrollOffsets = new Map<string, number>()
 let listRects: ListRect[] = []
+let scrollBars: ScrollBarRect[] = []
+let scrollBarDrag: {
+  bar: ScrollBarRect
+  startX: number
+  startY: number
+  startOff: number
+  moved: boolean
+} | null = null
 type TreeMeta = { levels: number[]; parents: number[] }
 const treeMeta = new Map<string, TreeMeta>()
 const collapsedTree = new Set<string>()
@@ -162,6 +185,9 @@ const runtimePages = new Map<string, string>()
 // 官方属性面板的复选框：按实例 id/name 覆盖子组件控制器页（visible/grayed/touchable）。
 const componentPageOverrides = new Map<string, Record<string, string>>()
 const componentTitleOverrides = new Map<string, string>()
+// ComboBox 运行时选中项覆盖（key = 实例 id/name）；Popup 选择后由 Shell 写回。
+const comboTitleOverrides = new Map<string, string>()
+const comboItemsOverrides = new Map<string, string[]>()
 const inputFocus = ref<InputFocus | null>(null)
 const inputEl = ref<HTMLInputElement | null>(null)
 // 实验渲染后端：?renderer=pixi 时尝试用 PixiJS 重画同一份 scene；不支持则整体回退 Canvas2D。
@@ -293,12 +319,20 @@ function drawSpine(
     try {
       const state = new AnimationState(new AnimationStateData(data))
       state.setAnimation(0, anim, attrs.loop !== 'false')
-      // 官方 frame 是 0..100 的百分比，不是帧号。
-      const pct = Math.max(0, Math.min(100, Number(attrs.frame ?? 0))) / 100
       const entry = state.getCurrent(0)
       const end = entry?.animationEnd ?? entry?.animation?.duration ?? 0
       const start = entry?.animationStart ?? 0
-      state.update(start + (end - start) * pct)
+      const dur = Math.max(0, end - start)
+      // 官方 frame 是 0..100 的百分比，不是帧号；?spineTime=<ms> 可定格。
+      let pct = Math.max(0, Math.min(100, Number(attrs.frame ?? 0))) / 100
+      const fixed = new URLSearchParams(location.search).get('spineTime')
+      if (fixed !== null && Number.isFinite(Number(fixed)) && dur > 0) {
+        pct = Math.max(0, Number(fixed) / 1000 / dur)
+      } else if (runtimeMode && String(attrs.playing ?? '') === 'true' && dur > 0) {
+        skeletonActive = true
+        pct = ((performance.now() - animStart) / 1000) % dur / dur
+      }
+      state.update(start + dur * pct)
       state.apply(skel)
     } catch {}
   }
@@ -346,6 +380,12 @@ let mcStart = 0
 let mcCompKey = ''
 let mcRaf = 0
 let mcLastRender = 0
+// Spine / DragonBones 运行时播放：同一个组件用一条共享时钟，按资源时长取模。
+let skeletonRaf = 0
+let skeletonLastRender = 0
+let skeletonActive = false
+let animStart = 0
+let animCompKey = ''
 
 /** 按 .jta 的 delay 求播放到 ms 时的帧号（循环）。 */
 function movieclipFrameAt(frames: MovieclipFrame[], ms: number): number {
@@ -833,6 +873,45 @@ function onWheel(e: WheelEvent) {
   }
 }
 
+function scrollBarAt(px: number, py: number): ScrollBarRect | null {
+  if (!props.listScroll && !runtimeMode) return null
+  for (let i = scrollBars.length - 1; i >= 0; i--) {
+    const b = scrollBars[i]
+    if (px >= b.x && px < b.x + b.w && py >= b.y && py < b.y + b.h) return b
+  }
+  return null
+}
+
+function startScrollBarDrag(bar: ScrollBarRect, e: PointerEvent, p: { x: number; y: number }) {
+  const inGrip =
+    p.x >= bar.gripX &&
+    p.x < bar.gripX + bar.gripW &&
+    p.y >= bar.gripY &&
+    p.y < bar.gripY + bar.gripH
+  const off = scrollOffsets.get(bar.key) ?? 0
+  if (!inGrip) {
+    // 点击轨道：把 thumb 中心移到点击位置，然后继续拖动。
+    const span = bar.axis === 'v' ? bar.h - bar.gripH : bar.w - bar.gripW
+    const pos = bar.axis === 'v' ? p.y - bar.y - bar.gripH / 2 : p.x - bar.x - bar.gripW / 2
+    if (span > 0) {
+      const next = Math.max(0, Math.min(bar.max, (pos / span) * bar.max))
+      scrollOffsets.set(bar.key, next)
+      void render()
+    }
+  }
+  scrollBarDrag = {
+    bar,
+    startX: p.x,
+    startY: p.y,
+    startOff: inGrip ? off : (scrollOffsets.get(bar.key) ?? 0),
+    moved: false,
+  }
+  try {
+    ;(e.currentTarget as HTMLCanvasElement).setPointerCapture(e.pointerId)
+  } catch {}
+  e.preventDefault()
+}
+
 function toggleTreeItem(raw: any): boolean {
   const key = String(raw?.listKey ?? '')
   const idx = Number(raw?.listIndex)
@@ -868,6 +947,22 @@ function closeTextInput() {
   inputFocus.value = null
 }
 
+/** 运行时焦点遍历：按场景顺序在可输入控件间移动（Tab / Shift+Tab）。 */
+function focusInput(delta: 1 | -1): boolean {
+  const list = scene.filter(
+    (s) =>
+      s.kind === 'component' &&
+      (isInputSource(s.source) || /\/Input\/[^/]+\.xml$/.test(String(s.source ?? ''))),
+  )
+  if (!list.length) return false
+  const cur = inputFocus.value?.id ?? ''
+  let idx = list.findIndex((s) => s.id === cur)
+  if (idx < 0) idx = delta > 0 ? -1 : 0
+  const next = (idx + delta + list.length) % list.length
+  openTextInput(list[next])
+  return true
+}
+
 function onTextInput() {
   const f = inputFocus.value
   if (!f) return
@@ -887,6 +982,11 @@ function onPointerDown(e: PointerEvent) {
   if (flat.value || !props.comp) return
   const p = toScene(e)
   if (!p) return
+  const bar = scrollBarAt(p.x, p.y)
+  if (bar) {
+    startScrollBarDrag(bar, e, p)
+    return
+  }
   const rh = hitHandle(p.x, p.y)
   if (rh) {
     startResize(rh, e)
@@ -916,6 +1016,8 @@ function onPointerDown(e: PointerEvent) {
     }
     const rootComp = componentAt(scene, p.x, p.y)
     emit('hit', {
+      clientX: e.clientX,
+      clientY: e.clientY,
       raw: raw
         ? {
             id: raw.id,
@@ -935,6 +1037,8 @@ function onPointerDown(e: PointerEvent) {
             listIndex: (raw as any).listIndex,
             listSelectionController: (raw as any).listSelectionController,
             listSelectionPages: (raw as any).listSelectionPages,
+            comboItems: (raw as any).comboItems,
+            comboSelected: (raw as any).comboSelected,
           }
         : null,
       owner: ui
@@ -950,6 +1054,8 @@ function onPointerDown(e: PointerEvent) {
             h: ui.h,
             source: ui.source,
             tooltip: ui.tooltip,
+            comboItems: (ui as any).comboItems,
+            comboSelected: (ui as any).comboSelected,
           }
         : null,
       comp: rootComp
@@ -1020,6 +1126,24 @@ function onPointerDown(e: PointerEvent) {
 }
 
 function onPointerMove(e: PointerEvent) {
+  if (scrollBarDrag) {
+    const p = toScene(e)
+    if (!p) return
+    const d = scrollBarDrag
+    const bar = d.bar
+    const span = bar.axis === 'v' ? bar.h - bar.gripH : bar.w - bar.gripW
+    if (span > 0) {
+      const delta = bar.axis === 'v' ? p.y - d.startY : p.x - d.startX
+      const next = Math.max(0, Math.min(bar.max, d.startOff + (delta / span) * bar.max))
+      if (Math.abs(next - (scrollOffsets.get(bar.key) ?? 0)) > 0.01) {
+        scrollOffsets.set(bar.key, next)
+        d.moved = true
+        void render()
+      }
+    }
+    e.preventDefault()
+    return
+  }
   if (resize) {
     updateResize(e)
     drawOverlay()
@@ -1061,6 +1185,13 @@ function onPointerMove(e: PointerEvent) {
 }
 
 function onPointerUp(e: PointerEvent) {
+  if (scrollBarDrag) {
+    scrollBarDrag = null
+    try {
+      ;(e.currentTarget as HTMLCanvasElement).releasePointerCapture(e.pointerId)
+    } catch {}
+    return
+  }
   if (resize) {
     finishResize(e)
     return
@@ -1821,11 +1952,21 @@ async function prepareChild(
   // 选项下标），实例上的 <ComboBox title="自定义"> 只是编辑器下拉里的当前编辑项。
   // item 是 depth 3（挂在 depth 2 的 <ComboBox> 元素下）。
   const comboItems = new Map<Elem, string[]>()
+  const comboHosts = new Map<Elem, string>()
   let curCombo: Elem | null = null
+  let curHost = ''
   for (const el of child.elements) {
+    if (el.depth === 1) {
+      curHost = String(el.attrs.id || el.attrs.name || '')
+      curCombo = null
+      continue
+    }
     if (el.depth === 2) {
       curCombo = el.kind === 'ComboBox' ? el : null
-      if (curCombo) comboItems.set(curCombo, [])
+      if (curCombo) {
+        comboItems.set(curCombo, [])
+        comboHosts.set(curCombo, curHost)
+      }
       continue
     }
     if (el.depth === 3 && el.kind === 'item' && curCombo) {
@@ -1834,6 +1975,11 @@ async function prepareChild(
   }
   const comboTitles = new Map<Elem, string>()
   for (const [combo, titles] of comboItems) {
+    const injected = comboItemsOverrides.get(comboHosts.get(combo) ?? '')
+    if (injected?.length) {
+      titles.length = 0
+      titles.push(...injected)
+    }
     const ctlName = (combo.attrs.selectionController ?? '').trim()
     let idx = 0
     if (ctlName) {
@@ -2170,7 +2316,16 @@ async function prepareChild(
       attrsChanged = true
     }
     const baseExt = extByEl.get(el) ?? null
-    const comboTitle = baseExt ? comboTitles.get(baseExt) : undefined
+    const comboTitle0 = baseExt ? comboTitles.get(baseExt) : undefined
+    const comboHostKey = String(el.attrs.id || el.attrs.name || '')
+    const comboTitle =
+      comboTitleOverrides.get(comboHostKey) ??
+      (el.attrs.name ? comboTitleOverrides.get(String(el.attrs.name)) : undefined) ??
+      comboTitle0
+    if (baseExt) {
+      ;(el as any).__comboItems = comboItems.get(baseExt) ?? []
+      ;(el as any).__comboSelected = comboTitle
+    }
     // 组自身的 relation 位移记下来，循环结束后再平移到成员上（组不绘制，但成员要跟）。
     // 官方 GGroup.SetXY 就是按增量平移成员，gearXY 换页同理（ReferenceView 的 n24
     // 在 c1 页 1 上是 35,90），所以这里记「相对声明 xy 的总位移」。
@@ -2756,6 +2911,32 @@ function effectiveScrollBar(a: Record<string, string | undefined> | undefined): 
   return String(a?.scrollBar ?? '')
 }
 
+/** 当前 canvas 变换下的矩形 → 场景（设备像素）AABB；滚动条命中用。 */
+function canvasRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+): { x: number; y: number; w: number; h: number } {
+  const m = ctx.getTransform()
+  const xs = [x, x + w, x + w, x]
+  const ys = [y, y, y + h, y + h]
+  let x0 = Infinity
+  let y0 = Infinity
+  let x1 = -Infinity
+  let y1 = -Infinity
+  for (let i = 0; i < 4; i++) {
+    const wx = m.a * xs[i] + m.c * ys[i] + m.e
+    const wy = m.b * xs[i] + m.d * ys[i] + m.f
+    x0 = Math.min(x0, wx)
+    y0 = Math.min(y0, wy)
+    x1 = Math.max(x1, wx)
+    y1 = Math.max(y1, wy)
+  }
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
+}
+
 // List 的设计态外框（官方编辑器绘制、运行时没有）：顶部居中占位字「List」，
 // 以及右侧 12px 滚动条轨道（空列表也画轨道）；内容超出时再画 10px 圆角 grip。
 // 逐文档设计态抓图只关心像素，滚动位置为 0（grip 贴顶）。
@@ -2770,6 +2951,13 @@ function drawListChrome(
   itemH: number,
   gap: number,
   itemW = 0,
+  originX = 0,
+  originY = 0,
+  scrollKey = '',
+  contentW = 0,
+  contentH = 0,
+  maxScrollY = 0,
+  offY = 0,
 ): void {
   // 设计态「List」占位字是引导符，不是组件内容；官方预览/TestView 不画它。
   if (designMode && !runtimeMode) {
@@ -2789,15 +2977,37 @@ function drawListChrome(
   ctx.fillRect(trackX, 0, 12, barH)
   // 横向列表（layout=row，TimelineView 的刻度尺）只在内容超宽时出水平 grip，
   // 设计视图里不画纵向轨道（该列表 scrollBar=hidden 时也不会走到这里）。
-  const contentH =
-    itemW > 0 ? mt + mb + Math.ceil(itemCount / Math.max(1, Math.floor(h / Math.max(1, itemH)))) * (itemH + gap) : mt + mb + itemCount * (itemH + gap)
-  if (contentH > barH) {
-    const gh = Math.max(20, Math.round((barH * barH) / contentH))
+  const contentHFinal =
+    contentH ||
+    (itemW > 0
+      ? mt + mb + Math.ceil(itemCount / Math.max(1, Math.floor(h / Math.max(1, itemH)))) * (itemH + gap)
+      : mt + mb + itemCount * (itemH + gap))
+  if (contentHFinal > barH) {
+    const gh = Math.max(20, Math.round((barH * barH) / contentHFinal))
+    const gy = maxScrollY > 0 ? Math.round((barH - gh) * Math.max(0, Math.min(1, offY / maxScrollY))) : 0
     ctx.fillStyle = '#505050'
     ctx.beginPath()
-    ;(ctx as any).roundRect(trackX + 1, 1, 10, Math.max(2, gh - 2), 5)
+    ;(ctx as any).roundRect(trackX + 1, 1 + gy, 10, Math.max(2, gh - 2), 5)
     ctx.fill()
+    if (scrollKey) {
+      const track = canvasRect(ctx, trackX, 0, 12, barH)
+      const grip = canvasRect(ctx, trackX + 1, 1 + gy, 10, Math.max(2, gh - 2))
+      scrollBars.push({
+        key: scrollKey,
+        axis: 'v',
+        x: track.x,
+        y: track.y,
+        w: track.w,
+        h: track.h,
+        gripX: grip.x,
+        gripY: grip.y,
+        gripW: grip.w,
+        gripH: grip.h,
+        max: maxScrollY,
+      })
+    }
   }
+  void contentW
 }
 
 // 组件根 overflow=scroll（PublishPackageSettings 这类整页滚动面板）：设计视图会画
@@ -2917,6 +3127,9 @@ function recordListChrome(
   itemH: number,
   gap: number,
   itemW = 0,
+  contentH = 0,
+  maxScrollY = 0,
+  offY = 0,
 ): void {
   if (!pixiMode) return
   const matrix = pixiMatrixOf(ctx)
@@ -2956,18 +3169,20 @@ function recordListChrome(
     h: barH,
     color: '#3f3f3f',
   })
-  const contentH =
-    itemW > 0
+  const contentHFinal =
+    contentH ||
+    (itemW > 0
       ? mt +
         mb +
         Math.ceil(itemCount / Math.max(1, Math.floor(h / Math.max(1, itemH)))) * (itemH + gap)
-      : mt + mb + itemCount * (itemH + gap)
-  if (contentH > barH) {
-    const gh = Math.max(20, Math.round((barH * barH) / contentH))
+      : mt + mb + itemCount * (itemH + gap))
+  if (contentHFinal > barH) {
+    const gh = Math.max(20, Math.round((barH * barH) / contentHFinal))
+    const gy = maxScrollY > 0 ? Math.round((barH - gh) * Math.max(0, Math.min(1, offY / maxScrollY))) : 0
     recordPixi({
       ...base,
       x: trackX + 1,
-      y: 1,
+      y: 1 + gy,
       w: 10,
       h: Math.max(2, gh - 2),
       radius: 5,
@@ -3080,6 +3295,8 @@ async function drawElement(
       text: e.kind === 'text' || e.kind === 'richtext' ? String(a.text ?? '') : undefined,
       tooltip: String(a.tooltips ?? ''),
       input: e.kind === 'text' && a.input === 'true',
+      comboItems: (e as any).__comboItems,
+      comboSelected: (e as any).__comboSelected,
     })
   }
 
@@ -3836,6 +4053,14 @@ async function drawElement(
         ctx.fillStyle = color(rootBg.bgColor, 'transparent')
         ctx.fillRect(0, 0, w, h)
       }
+      // 根 overflow=scroll：内容必须裁到组件边界，否则 ProjectSettings_quick
+      // 这类 420 高的页面会把 colorScheme 的 134 高输入框画到对话框按钮上，
+      // 挡住「应用/确定/取消」的命中（P4.25 页签切换后 apply 失效）。
+      if (String(rootBg?.overflow ?? '') === 'scroll') {
+        ctx.beginPath()
+        ctx.rect(0, 0, w, h)
+        ctx.clip()
+      }
       const childPkg = child.package ?? childPkgName
       const overrides = parseControllerOverrides(a.controller)
       const pageOv = componentPageOverrides.get(String(a.id ?? a.name ?? ''))
@@ -3962,6 +4187,20 @@ async function drawElement(
         let childExt: Elem | null = item.ext
         if (selfExtLive && (cname === 'title' || cname === 'icon')) childExt = selfExtLive
         else if (selfExtLive && titleItem && item.el === titleItem.el) childExt = selfExtLive
+        else if (selfExtLive && ['text', 'value', 'path', 'label', 'branchName'].includes(cname)) {
+          // 列表项组件（ProjectProps_item 的 text/value、Lang_item 的 path）用子对象
+          // 名当字段名；把 item 的 text/value/path 覆盖成该子对象标题。
+          const av = String(selfExtLive.attrs[cname] ?? '')
+          if (av) {
+            childExt = {
+              id: '',
+              name: '',
+              kind: 'Label',
+              depth: 2,
+              attrs: { title: av },
+            }
+          }
+        }
         const childId = String(item.el.attrs.id ?? item.el.attrs.name ?? '')
         const childPath = childId ? (path ? `${path}/${childId}` : childId) : path
         await drawElement(ctx, item.el, seq, childPkg, [...stack, key], childExt, childPath)
@@ -4073,7 +4312,22 @@ async function drawElement(
           return
         }
         if (!data) break
-        drawDragonBones(ctx, data.ske, data.tex, data.image, x, y, String(a.animation ?? ''), Number(a.frame ?? 0))
+        let dragonFrame = Number(a.frame ?? 0)
+        const dragonAnim = String(a.animation ?? '')
+        if (dragonAnim) {
+          const arm = data.ske?.armature?.[0]
+          const animDef = (arm?.animation ?? []).find((it: any) => it.name === dragonAnim)
+          const dur = Number(animDef?.duration ?? 0)
+          const fps = Number(data.ske?.frameRate ?? 24)
+          const fixed = new URLSearchParams(location.search).get('dragonTime')
+          if (fixed !== null && Number.isFinite(Number(fixed)) && dur > 0) {
+            dragonFrame = (Math.max(0, Number(fixed)) / 1000) * fps % dur
+          } else if (runtimeMode && String(a.playing ?? '') === 'true' && dur > 0) {
+            skeletonActive = true
+            dragonFrame = ((performance.now() - animStart) / 1000) * fps % dur
+          }
+        }
+        drawDragonBones(ctx, data.ske, data.tex, data.image, x, y, dragonAnim, dragonFrame)
         if (pixiMatrix) unsupportedPixi('loader3D/dragonbones')
         break
       }
@@ -4627,8 +4881,40 @@ async function drawElement(
       ctx.translate(x, y)
       // 编辑器设计态会在 List 顶部居中画占位文字「List」（官方抓图里存在，
       // 运行时没有），它压在 item 之上，因此放在 item 循环之后、滚动条之前。
-      recordListChrome(ctx, a, w, h, mt, mb, items.length, ih, gap, horizontal ? iw : 0)
-      drawListChrome(ctx, a, w, h, mt, mb, items.length, ih, gap, horizontal ? iw : 0)
+      recordListChrome(
+        ctx,
+        a,
+        w,
+        h,
+        mt,
+        mb,
+        items.length,
+        ih,
+        gap,
+        horizontal ? iw : 0,
+        vContentTotal,
+        maxScrollY,
+        offY,
+      )
+      drawListChrome(
+        ctx,
+        a,
+        w,
+        h,
+        mt,
+        mb,
+        items.length,
+        ih,
+        gap,
+        horizontal ? iw : 0,
+        x,
+        y,
+        scrollKey,
+        hContentTotal,
+        vContentTotal,
+        maxScrollY,
+        offY,
+      )
       // 横向滚动条（scroll="both" 的列表，TimelineView 的帧轨道）：设计视图画一条
       // 12px 轨道，位置/宽度由 scrollBarMargin 的内边距决定（margin 顺序是
       // 上,下,左,右：scrollBarMargin="0,0,104,0" 时轨道从 x=ml+104 起、右边缘贴到 w-mr）。
@@ -4679,10 +4965,30 @@ async function drawElement(
             }
           }
           if (gw > 0) {
+            const maxS = horizontal ? Math.max(0, hContentTotal - (w - ml0 - mr)) : 0
+            const gx =
+              maxS > 0
+                ? Math.round((trackW - gw) * Math.max(0, Math.min(1, offX / maxS)))
+                : 0
             ctx.fillStyle = '#505050'
             ctx.beginPath()
-            ;(ctx as any).roundRect(bx0 + 1, by + 1, Math.max(2, gw - 2), barHpx - 2, 5)
+            ;(ctx as any).roundRect(bx0 + 1 + gx, by + 1, Math.max(2, gw - 2), barHpx - 2, 5)
             ctx.fill()
+            const track = canvasRect(ctx, bx0, by, bx1 - bx0, barHpx)
+            const grip = canvasRect(ctx, bx0 + 1 + gx, by + 1, Math.max(2, gw - 2), barHpx - 2)
+            scrollBars.push({
+              key: scrollKey,
+              axis: 'h',
+              x: track.x,
+              y: track.y,
+              w: track.w,
+              h: track.h,
+              gripX: grip.x,
+              gripY: grip.y,
+              gripW: grip.w,
+              gripH: grip.h,
+              max: maxS,
+            })
           }
         }
       }
@@ -4749,6 +5055,7 @@ async function render() {
     if (auto && !flatMode) playTransition(auto, autoRepeatCount(auto))
   }
   startMovieclipPlayback()
+  startSkeletonPlayback()
 }
 
 // 过渡预览：只改目标元素的临时 attrs，停止/切换时恢复原值。
@@ -5271,6 +5578,36 @@ function startMovieclipPlayback() {
   mcRaf = requestAnimationFrame(step)
 }
 
+function stopSkeletonPlayback() {
+  if (skeletonRaf) cancelAnimationFrame(skeletonRaf)
+  skeletonRaf = 0
+}
+
+/**
+ * 运行时 Spine / DragonBones 播放：只在 `playing="true"` 且 runtime 模式启用，
+ * 30fps 节流重绘；`?spineTime` / `?dragonTime` 定格时不动画。
+ */
+function startSkeletonPlayback() {
+  stopSkeletonPlayback()
+  if (!runtimeMode || flatMode || !skeletonActive) return
+  if (new URLSearchParams(location.search).has('spineTime')) return
+  if (new URLSearchParams(location.search).has('dragonTime')) return
+  const step = (ts: number) => {
+    skeletonRaf = 0
+    if (!runtimeMode || flatMode || !skeletonActive) return
+    if (ts - skeletonLastRender < 1000 / 30) {
+      skeletonRaf = requestAnimationFrame(step)
+      return
+    }
+    skeletonLastRender = ts
+    void renderOnce().finally(() => {
+      if (!runtimeMode || flatMode || !skeletonActive) return
+      skeletonRaf = requestAnimationFrame(step)
+    })
+  }
+  skeletonRaf = requestAnimationFrame(step)
+}
+
 function collapseAllTrees() {
   for (const [key, meta] of treeMeta) {
     for (let i = 0; i < meta.levels.length; i++) {
@@ -5321,6 +5658,30 @@ function setText(name: string, value: string): boolean {
   return true
 }
 
+/** 给没有 XML <item> 的 ComboBox 注入运行时选项（如 ProjectSettings 的项目类型）。 */
+function setComboBoxItems(name: string, items: string[]): boolean {
+  const s = scene.find((x) => x.kind === 'component' && (x.name === name || x.id === name))
+  if (!s) return false
+  comboItemsOverrides.set(s.id || s.name, [...items])
+  void render()
+  return true
+}
+
+/** 读取 ComboBox 当前显示项（运行时选择后的覆盖值）。 */
+function getComboTitle(name: string): string {
+  const s = scene.find((x) => x.kind === 'component' && (x.name === name || x.id === name))
+  return String(s?.comboSelected ?? '')
+}
+
+/** 设置 ComboBox 实例的当前选中项标题（运行时下拉选择后写回）。 */
+function setComboTitle(name: string, value: string): boolean {
+  const s = scene.find((x) => x.kind === 'component' && (x.name === name || x.id === name))
+  if (!s) return false
+  comboTitleOverrides.set(s.id || s.name, value)
+  void render()
+  return true
+}
+
 /** 覆盖组件实例的 title（官方 BasicPropsPanel 的名称框等）。 */
 function setComponentTitle(name: string, value: string): boolean {
   const s = scene.find((x) => x.kind === 'component' && (x.name === name || x.id === name))
@@ -5363,6 +5724,10 @@ function listScroll(): [string, number][] {
   return [...scrollOffsets.entries()]
 }
 
+function scrollBarRects(): ScrollBarRect[] {
+  return scrollBars.map((b) => ({ ...b }))
+}
+
 defineExpose({
   playTransition,
   stopTransition,
@@ -5371,6 +5736,10 @@ defineExpose({
   collapseAllTrees,
   setInput,
   getInput,
+  focusInput,
+  setComboTitle,
+  setComboBoxItems,
+  getComboTitle,
   setComponentPage,
   setComponentTitle,
   setText,
@@ -5378,6 +5747,7 @@ defineExpose({
   hitAt,
   getScene,
   listScroll,
+  scrollBarRects,
 })
 
 async function renderOnce() {
@@ -5420,7 +5790,8 @@ async function renderOnce() {
   const qs = new URLSearchParams(location.search)
   const noZoom = qs.has('scale')
   const zoomParam = Number(qs.get('zoom') || 0)
-  const z = zoomParam > 0 ? zoomParam : noZoom ? 1 : Math.min((box.clientWidth - 16) / cw, 300 / ch, 1)
+  const baseZ = zoomParam > 0 ? zoomParam : noZoom ? 1 : Math.min((box.clientWidth - 16) / cw, 300 / ch, 1)
+  const z = baseZ * (props.zoom && props.zoom > 0 ? props.zoom : 1)
   zoom.value = z
   const dpr = window.devicePixelRatio || 1
   el.width = Math.round(cw * z * dpr)
@@ -5481,6 +5852,12 @@ async function renderOnce() {
   missing.value = 0
   scene = []
   listRects = []
+  scrollBars = []
+  skeletonActive = false
+  if (compKey !== animCompKey) {
+    animCompKey = compKey
+    animStart = performance.now()
+  }
   // 根组件也用 prepareChild：根层元素同样可能带扩展实例（如 FrameValuePropsPanel
   // 里 NumericInput 上的 <Label title="100000"/>），扩展属性要作用到子组件的 text。
   const rootPages = new Map(Object.entries(props.pages ?? {}))
@@ -5501,6 +5878,9 @@ async function renderOnce() {
   el.dataset.sceneCount = String(scene.length)
   ;(window as any).__reaScene = scene
   ;(el as any).__scene = scene
+  ;(el as any).__listScroll = () => [...scrollOffsets.entries()]
+  ;(el as any).__textInputs = () => [...textInputValues.entries()]
+  ;(el as any).__scrollBars = scrollBars.map((b) => ({ ...b }))
   ;(window as any).__reaHitTest = (px: number, py: number) => hitTest(scene, px, py)
   ;(window as any).__reaListRects = listRects
   ;(window as any).__reaListScroll = () => [...scrollOffsets.entries()]
@@ -5590,6 +5970,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   stopMovieclipPlayback()
+  stopSkeletonPlayback()
   stopTransition(false)
   observer?.disconnect()
   void destroyPixi()
@@ -5602,6 +5983,7 @@ watch(
   },
 )
 watch(() => props.selectedIds, () => drawOverlay())
+watch(() => props.zoom, () => { void render() })
 </script>
 
 <template>
@@ -5609,6 +5991,8 @@ watch(() => props.selectedIds, () => drawOverlay())
     <div ref="pixiHost" class="canvas-box">
       <canvas
         ref="canvas"
+        tabindex="0"
+        @keydown.tab.prevent.stop="focusInput($event.shiftKey ? -1 : 1)"
         @pointerdown="onPointerDown"
         @pointermove="onPointerMove"
         @pointerup="onPointerUp"
@@ -5627,6 +6011,7 @@ watch(() => props.selectedIds, () => drawOverlay())
         @input="onTextInput"
         @blur="closeTextInput"
         @keydown.escape.stop.prevent="closeTextInput"
+        @keydown.tab.prevent.stop="focusInput($event.shiftKey ? -1 : 1)"
       />
     </div>
     <div v-if="pixiMode" class="pixi-note" :class="{ ok: pixiState?.ok }">

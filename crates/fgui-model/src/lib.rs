@@ -13,7 +13,10 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 mod atomic;
+pub mod branchedit;
 pub mod commands;
+pub mod controlleredit;
+pub mod createproject;
 pub mod journal;
 mod lock;
 pub mod nodeedit;

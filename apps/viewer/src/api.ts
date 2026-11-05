@@ -427,4 +427,77 @@ export const api = {
     if (!res.ok) throw new Error(data.error ?? res.statusText)
     return data as ApplyReport
   },
+  editController: async (body: {
+    project: string
+    package: string
+    component: string
+    action: 'add' | 'remove' | 'rename' | 'set'
+    name: string
+    new_name?: string
+    pages?: string
+    selected?: string
+  }): Promise<{ name: string; pages: string; selected: string }> => {
+    const res = await fetch('/api/controller', {
+      method: 'POST',
+      headers: authHeaders({ 'content-type': 'application/json' }),
+      body: JSON.stringify(body),
+    })
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error ?? res.statusText)
+    return data
+  },
+  createProject: async (body: {
+    dir: string
+    name: string
+    project_type?: string
+  }): Promise<{
+    root: string
+    name: string
+    project_type: string
+    package: string
+    component: string
+  }> => {
+    const res = await fetch('/api/create-project', {
+      method: 'POST',
+      headers: authHeaders({ 'content-type': 'application/json' }),
+      body: JSON.stringify(body),
+    })
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error ?? res.statusText)
+    return data
+  },
+  branches: (project: string) => get<{ branches: string[] }>('branches', { project }),
+  editBranch: async (body: {
+    project: string
+    action: 'create' | 'remove' | 'rename'
+    name: string
+    new_name?: string
+  }): Promise<{ branch: string; dir: string }> => {
+    const res = await fetch('/api/branches', {
+      method: 'POST',
+      headers: authHeaders({ 'content-type': 'application/json' }),
+      body: JSON.stringify(body),
+    })
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error ?? res.statusText)
+    return data
+  },
+  projectMeta: (project: string) =>
+    get<{
+      root: string
+      name: string
+      project_type: string
+      id: string
+      version: string
+    }>('project', { project }),
+  writeProjectMeta: async (project: string, projectType: string) => {
+    const res = await fetch('/api/project', {
+      method: 'POST',
+      headers: authHeaders({ 'content-type': 'application/json' }),
+      body: JSON.stringify({ project, type: projectType }),
+    })
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error ?? res.statusText)
+    return data as { root: string; name: string; project_type: string; id: string; version: string }
+  },
 }

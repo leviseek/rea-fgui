@@ -52,6 +52,8 @@ const MENU_ITEMS: Record<string, MenuItem[]> = {
     { title: 'Undo', command: 'menu.edit.undo' },
     { title: 'Redo', command: 'menu.edit.redo' },
     { title: 'Cut', command: 'menu.edit.cut' },
+    { title: 'Copy', command: 'menu.edit.copy' },
+    { title: 'Paste', command: 'menu.edit.paste' },
     { title: 'Preferences...', command: 'menu.edit.preferences' },
   ],
   View: [
@@ -59,6 +61,7 @@ const MENU_ITEMS: Record<string, MenuItem[]> = {
     { title: 'Zoom Out', command: 'menu.view.zoomOut' },
     { title: 'Reset Zoom', command: 'menu.view.resetZoom' },
     { title: 'AI Console...', command: 'menu.view.aiConsole' },
+    { title: 'Preview Data...', command: 'menu.view.previewData' },
     { title: 'Settings JSON...', command: 'menu.view.settingsJson' },
   ],
   Help: [{ title: 'About FairyGUI Editor', command: 'menu.help.about' }],
@@ -117,6 +120,38 @@ const adaptation = ref<Record<string, unknown> | null>(null)
 // P4.26 窗口管理：对话框拖动 / Library 面板宽度。
 const dialogOffsets = ref<Record<string, { x: number; y: number }>>({})
 const libraryWidth = ref(280)
+// P4.29：编辑器缩放 / 剪贴板 / ComboBox 运行时弹层 / 工程对话框。
+const viewZoom = ref(1)
+type DocClipboardItem = { id: string; name: string; kind: string; attrs: Record<string, string> }
+const docClipboard = ref<{
+  package: string
+  component: string
+  items: DocClipboardItem[]
+} | null>(null)
+type ComboPopupState = {
+  ownerId: string
+  ownerName: string
+  index: number
+  items: string[]
+  comp: Comp
+  stage: any
+}
+const comboPopup = ref<ComboPopupState | null>(null)
+const comboPopupComp = ref<Comp | null>(null)
+const comboPopupStage = ref<any>(null)
+const comboPopupPos = ref({ x: 0, y: 0 })
+const newProjectComp = ref<Comp | null>(null)
+const newProjectStage = ref<any>(null)
+const newProjectError = ref('')
+const newProjectBusy = ref(false)
+const openProjectOpen = ref(false)
+const openProjectPath = ref('')
+const openProjectError = ref('')
+const openProjectBusy = ref(false)
+// P4.30 运行时数据：按 `<package>/<component.xml>` 给 List/ComboBox 注入预览数据。
+const previewData = ref<Record<string, any>>({})
+// P4.29 DocumentView 页签拖动排序（dock 的最小切片）。
+let docTabDrag: { index: number; startX: number; startY: number; moved: boolean } | null = null
 let dragState: { key: string; startX: number; startY: number; ox: number; oy: number } | null = null
 let resizeState: { startX: number; startW: number } | null = null
 // P4.27 AI 命令台：与 MCP 共用 /api/commands 命令层。
@@ -161,9 +196,16 @@ type DocTab = {
   pages: Record<string, string>
   undo: DocUndoEntry[]
   redo: DocUndoEntry[]
+  /** 浮动文档：从 DocumentView 页签拖出后只做预览，停靠后恢复编辑。 */
+  floating?: { x: number; y: number; w: number; h: number }
 }
 const docs = ref<DocTab[]>([])
 const activeDoc = ref(-1)
+const dockedDocs = computed(() =>
+  docs.value.map((doc, index) => ({ doc, index })).filter((x) => !x.doc.floating),
+)
+const floatingTab = computed(() => docs.value.find((d) => d.floating) ?? null)
+const floatingIndex = computed(() => docs.value.findIndex((d) => d.floating))
 const doc = computed<Comp | null>(() => (activeDoc.value >= 0 ? docs.value[activeDoc.value]?.comp ?? null : null))
 const docSelectedIds = computed<string[]>(() => docs.value[activeDoc.value]?.selected ?? [])
 const docPages = computed<Record<string, string>>(() => docs.value[activeDoc.value]?.pages ?? {})
@@ -544,6 +586,14 @@ function prefillTypePanel() {
   } else if (s.kind === 'loader') {
     for (const n of ['frame', 'fillAmount']) set(n)
   }
+  // 注册表以外：官方面板里所有 Input 控件的名字与元素属性同名时自动预填。
+  const scene = (typePanelStage.value?.getScene?.() ?? []) as any[]
+  for (const el of scene) {
+    if (el.kind !== 'component' || !String(el.source ?? '').includes('Input/')) continue
+    const n = String(el.name ?? '')
+    if (!n || s.attrs[n] === undefined) continue
+    setTypeInput(n, s.attrs[n])
+  }
 }
 
 async function toggleTypeAttr(attr: string, next: string, label: string) {
@@ -640,6 +690,16 @@ async function saveTypePanel() {
   } else if (s.kind === 'loader') {
     for (const n of ['frame', 'fillAmount']) read(n)
   }
+  // 注册表以外：面板里所有 Input 控件按同名属性写回（空值视为未填）。
+  const scene = (stage.getScene?.() ?? []) as any[]
+  for (const el of scene) {
+    if (el.kind !== 'component' || !String(el.source ?? '').includes('Input/')) continue
+    const n = String(el.name ?? '')
+    if (!n) continue
+    const v = String(stage.getInput?.(n) ?? '')
+    if (v === '') continue
+    if (s.attrs[n] !== v) attrs[n] = v
+  }
   if (!Object.keys(attrs).length) {
     docNotice.value = '类型属性没有变化'
     return
@@ -698,7 +758,7 @@ async function syncOfficialPanels() {
   setTimeout(() => {
     docFrameStage.value?.setListItems?.(
       'tabs',
-      docs.value.map((d) => ({ title: d.name })),
+      dockedDocs.value.map((x) => ({ title: x.doc.name })),
     )
     hierarchyStage.value?.setListItems?.('list', hierarchyItems())
     timelineStage.value?.setListItems?.(
@@ -710,6 +770,24 @@ async function syncOfficialPanels() {
     prefillTypePanel()
   }, 220)
 }
+
+watch(
+  () => [comp.value?.component ?? '', comp.value?.package ?? '', JSON.stringify(previewData.value)],
+  async () => {
+    await nextTick()
+    applyPreviewLater(mainStage, comp)
+  },
+  { immediate: true },
+)
+
+watch(
+  () => [docKeyOf(), JSON.stringify(previewData.value)],
+  async () => {
+    await nextTick()
+    applyPreviewLater(docStage, doc)
+  },
+  { immediate: true },
+)
 
 watch(
   () => [typePanelKey.value, docSelected.value?.id ?? ''],
@@ -737,19 +815,119 @@ watch(
   { immediate: true },
 )
 
-function onDocFrameHit(p: { raw: any; owner: any }) {
+function onDocFrameHit(p: { raw: any; owner: any; clientX?: number; clientY?: number }) {
   const raw = p.raw
   const idx = Number(raw?.listIndex)
   if (!Number.isFinite(idx)) return
+  const docIndex = dockedDocs.value[idx]?.index ?? -1
+  if (docIndex < 0) return
   const comp = String(raw?.component ?? '')
   const name = String(p.owner?.name ?? raw?.name ?? '')
   if (name === 'closeButton' || comp.includes('TabCloseButton')) {
-    closeDoc(idx)
+    closeDoc(docIndex)
     return
   }
   if (comp.includes('FileTabButton') || comp.includes('TabButton') || comp.includes('MenuBarItem')) {
-    activeDoc.value = idx
+    activeDoc.value = docIndex
+    docTabDrag = {
+      index: docIndex,
+      startX: Number(p.clientX ?? 0),
+      startY: Number(p.clientY ?? 0),
+      moved: false,
+    }
   }
+}
+
+function onDocTabPointerMove(e: PointerEvent) {
+  if (!docTabDrag) return
+  if (Math.hypot(e.clientX - docTabDrag.startX, e.clientY - docTabDrag.startY) > 4) {
+    docTabDrag.moved = true
+  }
+}
+
+function onDocTabPointerUp(e: PointerEvent) {
+  const d = docTabDrag
+  docTabDrag = null
+  if (!d?.moved) return
+  const hit = docFrameStage.value?.hitAt?.(e.clientX, e.clientY) as any
+  const targetTab = Number(hit?.listIndex)
+  const el = shellEl.value?.querySelector('.shell-doc') as HTMLElement | null
+  const rect = el?.getBoundingClientRect()
+  const outside =
+    !rect ||
+    e.clientX < rect.left ||
+    e.clientX > rect.right ||
+    e.clientY < rect.top ||
+    e.clientY > rect.bottom
+  if (!Number.isFinite(targetTab) || outside) {
+    undockDoc(d.index, e.clientX, e.clientY)
+    return
+  }
+  const target = dockedDocs.value[targetTab]?.index ?? -1
+  if (target < 0 || target === d.index) return
+  if (d.index < 0 || d.index >= docs.value.length) return
+  const [moved] = docs.value.splice(d.index, 1)
+  if (!moved) return
+  const to = Math.max(0, Math.min(docs.value.length, target))
+  docs.value.splice(to, 0, moved)
+  activeDoc.value = to
+  void syncOfficialPanels()
+  status.value = `Tab ${moved.name} → #${to + 1}`
+}
+
+function undockDoc(index: number, clientX: number, clientY: number) {
+  const tab = docs.value[index]
+  if (!tab || tab.floating) return
+  // 一次只保留一个浮动窗；先把旧的停靠回去。
+  if (floatingIndex.value >= 0) dockFloating()
+  const sr = shellEl.value?.getBoundingClientRect()
+  const w = 480
+  const h = 360
+  const maxX = (shellEl.value?.clientWidth ?? 1200) - 120
+  const maxY = (shellEl.value?.clientHeight ?? 800) - 80
+  const x = Math.max(8, Math.min(maxX, (sr ? clientX - sr.left : clientX) - w / 2))
+  const y = Math.max(8, Math.min(maxY, (sr ? clientY - sr.top : clientY) - 24))
+  const next = dockedDocs.value.find((x) => x.index !== index)?.index ?? -1
+  tab.floating = { x, y, w, h }
+  if (activeDoc.value === index) activeDoc.value = next
+  void syncOfficialPanels()
+  status.value = `已浮动 ${tab.name}`
+}
+
+function dockFloating() {
+  const idx = floatingIndex.value
+  if (idx < 0) return
+  delete docs.value[idx].floating
+  activeDoc.value = idx
+  void syncOfficialPanels()
+  status.value = `已停靠 ${docs.value[idx].name}`
+}
+
+function closeFloating() {
+  const idx = floatingIndex.value
+  if (idx >= 0) closeDoc(idx)
+}
+
+let floatingDrag: { startX: number; startY: number; ox: number; oy: number } | null = null
+function beginFloatingDrag(e: PointerEvent) {
+  const f = floatingTab.value?.floating
+  if (!f) return
+  floatingDrag = { startX: e.clientX, startY: e.clientY, ox: f.x, oy: f.y }
+  window.addEventListener('pointermove', onFloatingDrag)
+  window.addEventListener('pointerup', endFloatingDrag)
+}
+function onFloatingDrag(e: PointerEvent) {
+  if (!floatingDrag) return
+  const idx = floatingIndex.value
+  const f = idx >= 0 ? docs.value[idx].floating : null
+  if (!f) return
+  f.x = Math.max(0, Math.min((shellEl.value?.clientWidth ?? 1200) - 120, floatingDrag.ox + e.clientX - floatingDrag.startX))
+  f.y = Math.max(0, Math.min((shellEl.value?.clientHeight ?? 800) - 40, floatingDrag.oy + e.clientY - floatingDrag.startY))
+}
+function endFloatingDrag() {
+  floatingDrag = null
+  window.removeEventListener('pointermove', onFloatingDrag)
+  window.removeEventListener('pointerup', endFloatingDrag)
 }
 
 function onHierarchyHit(p: { raw: any; owner: any }) {
@@ -864,7 +1042,35 @@ async function dispatch(name: string, payload?: unknown): Promise<ShellCommand> 
   try {
     if (name === 'validate') result = await api.validate(project)
     else if (name === 'info') result = await api.info(project)
-    else if (name === 'open') {
+    else if (name === 'menu.view.zoomIn' || name === 'zoomIn') {
+      viewZoom.value = Math.min(4, Math.round((viewZoom.value + 0.1) * 100) / 100)
+      result = { zoom: viewZoom.value }
+    } else if (name === 'menu.view.zoomOut' || name === 'zoomOut') {
+      viewZoom.value = Math.max(0.25, Math.round((viewZoom.value - 0.1) * 100) / 100)
+      result = { zoom: viewZoom.value }
+    } else if (name === 'menu.view.resetZoom' || name === 'resetZoom') {
+      viewZoom.value = 1
+      result = { zoom: viewZoom.value }
+    } else if (name === 'menu.file.newProject') {
+      await openNewProject()
+      result = { dialog: 'newProject' }
+    } else if (name === 'menu.file.openProject') {
+      openOpenProject()
+      result = { dialog: 'openProject' }
+    } else if (name === 'menu.edit.copy') {
+      result = copyDocSelection()
+    } else if (name === 'menu.edit.cut') {
+      result = await cutDocSelection()
+    } else if (name === 'menu.edit.paste') {
+      result = await pasteDocClipboard()
+    } else if (name === 'createProject') {
+      const c = (payload ?? {}) as { dir?: string; name?: string; type?: string }
+      result = await api.createProject({
+        dir: String(c.dir ?? ''),
+        name: String(c.name ?? ''),
+        project_type: c.type,
+      })
+    } else if (name === 'open') {
       await load()
       result = { component: comp.value?.component ?? component }
     } else if (name === 'publish' || name === 'toolbar.publish' || name === 'menu.file.publish') {
@@ -1000,6 +1206,9 @@ async function dispatch(name: string, payload?: unknown): Promise<ShellCommand> 
     } else if (name === 'lang' || name === 'toolbar.lang') {
       await openSettingsJson('i18n')
       result = { dialog: 'settingsJson', name: 'i18n' }
+    } else if (name === 'previewData' || name === 'menu.view.previewData') {
+      await openSettingsJson('PreviewData')
+      result = { dialog: 'settingsJson', name: 'PreviewData' }
     } else if (name === 'settingsJson' || name === 'menu.view.settingsJson') {
       await openSettingsJson('Adaptation')
       result = { dialog: 'settingsJson', name: 'Adaptation' }
@@ -1034,6 +1243,87 @@ async function load() {
     error.value = e instanceof Error ? e.message : String(e)
     ready.value = false
   }
+}
+
+// ---------------------------------------------------------------------------
+// P4.30 PreviewData：工程 settings/PreviewData.json → List/ComboBox 运行时注入
+// ---------------------------------------------------------------------------
+function previewItems(v: unknown): Record<string, string>[] {
+  if (!Array.isArray(v)) return []
+  return v.map((it, i) => {
+    if (typeof it === 'string') return { title: it }
+    if (it && typeof it === 'object') return Object.fromEntries(
+      Object.entries(it as Record<string, unknown>).map(([k, x]) => [k, String(x ?? '')]),
+    )
+    return { title: String(it ?? i) }
+  })
+}
+
+function previewComboItems(v: unknown): string[] {
+  if (!Array.isArray(v)) return []
+  return v.map((it) => {
+    if (typeof it === 'string') return it
+    if (it && typeof it === 'object') {
+      const o = it as Record<string, unknown>
+      return String(o.title ?? o.name ?? o.text ?? '')
+    }
+    return String(it ?? '')
+  }).filter(Boolean)
+}
+
+function previewEntry(comp: Comp | null) {
+  if (!comp) return null
+  const keys = [
+    `${comp.package}/${comp.component}`,
+    `${comp.package}/${comp.file ?? ''}`,
+    comp.component,
+    comp.component.replace(/\.xml$/i, ''),
+  ]
+  for (const k of keys) {
+    const hit = previewData.value[k]
+    if (hit && typeof hit === 'object') return hit as Record<string, unknown>
+  }
+  return null
+}
+
+function applyPreviewData(stage: any, comp: Comp | null): boolean {
+  const entry = previewEntry(comp)
+  if (!entry || !stage) return false
+  let ok = true
+  const lists = entry.lists as Record<string, unknown> | undefined
+  if (lists && typeof lists === 'object') {
+    for (const [name, values] of Object.entries(lists)) {
+      stage.setListItems?.(name, previewItems(values))
+    }
+  }
+  const combos = entry.combos as Record<string, unknown> | undefined
+  if (combos && typeof combos === 'object') {
+    for (const [name, values] of Object.entries(combos)) {
+      const items = previewComboItems(values)
+      if (items.length && stage.setComboBoxItems?.(name, items) === false) ok = false
+    }
+  }
+  return ok
+}
+
+async function loadPreviewData() {
+  try {
+    const r = await api.settings(project, 'PreviewData')
+    previewData.value = (r.value && typeof r.value === 'object' ? r.value : {}) as Record<string, any>
+  } catch {
+    previewData.value = {}
+  }
+}
+
+function applyPreviewLater(stageRef: { value: any }, compRef: { value: Comp | null }, tries = 12) {
+  setTimeout(() => {
+    if (!stageRef.value && tries > 0) {
+      applyPreviewLater(stageRef, compRef, tries - 1)
+      return
+    }
+    const ok = applyPreviewData(stageRef.value, compRef.value)
+    if (!ok && tries > 0) applyPreviewLater(stageRef, compRef, tries - 1)
+  }, 260)
 }
 
 /** P4.11：真实工程 → LibraryView 的包/目录树（资源叶暂不展开）。 */
@@ -1110,6 +1400,10 @@ async function openDoc(r: { package: string; name: string; file?: string | null 
   const key = `${r.package}/${r.name}`
   const existing = docs.value.findIndex((d) => d.key === key)
   if (existing >= 0) {
+    if (docs.value[existing].floating) {
+      delete docs.value[existing].floating
+      void syncOfficialPanels()
+    }
     activeDoc.value = existing
     return
   }
@@ -2294,11 +2588,10 @@ async function previewMovieclip(res: { package: string; name: string; id: string
       id: res.id,
       frames: meta.frames,
       index: 0,
-      playing: true,
+      playing: false,
       loop: true,
       speed: 1,
     }
-    scheduleMovieclip()
   } catch (e) {
     docError.value = e instanceof Error ? e.message : String(e)
   }
@@ -2383,6 +2676,11 @@ const TOOLBAR_COMMANDS: Record<string, string> = {
 function onHit(p: { raw: any; owner: any }) {
   lastHit.value = p
   hideTooltip()
+  if (isComboOwner(p.owner)) {
+    void maybeOpenCombo(p.owner, comp.value, mainStage.value)
+    return
+  }
+  closeCombo()
   const raw = p.raw
   if (popup.value && raw?.component !== 'Basic/MenuBarItem.xml') closePopup()
   if (raw?.component === 'Basic/MenuBarItem.xml' && raw.name === 'title') {
@@ -2405,6 +2703,395 @@ function onHit(p: { raw: any; owner: any }) {
   const name = p.owner?.name ?? p.raw?.name ?? ''
   const cmd = TOOLBAR_COMMANDS[name]
   if (cmd) void dispatch(`toolbar.${cmd}`)
+}
+
+// ---------------------------------------------------------------------------
+// P4.29 ComboBox 运行时下拉
+// ---------------------------------------------------------------------------
+function isComboOwner(owner: any): boolean {
+  return /ComboBox\.xml$/i.test(String(owner?.source ?? '')) || owner?.kind === 'ComboBox'
+}
+
+/** 从组件展平元素里取某个 ComboBox 实例的 item 标题（depth 3 的 <item>）。 */
+function comboItemsFor(comp: Comp | null, key: string): string[] {
+  if (!comp || !key) return []
+  const els = comp.elements
+  let host = -1
+  for (let i = 0; i < els.length; i++) {
+    const e = els[i]
+    if (e.depth === 1 && (e.id === key || e.name === key)) {
+      host = i
+      break
+    }
+  }
+  if (host < 0) return []
+  let combo = -1
+  for (let i = host + 1; i < els.length; i++) {
+    const e = els[i]
+    if (e.depth <= 1) break
+    if (e.depth === 2 && e.kind === 'ComboBox') {
+      combo = i
+      break
+    }
+  }
+  if (combo < 0) return []
+  const out: string[] = []
+  for (let i = combo + 1; i < els.length; i++) {
+    const e = els[i]
+    if (e.depth <= 2) break
+    if (e.depth === 3 && e.kind === 'item') out.push(String(e.attrs.title ?? ''))
+  }
+  return out
+}
+
+function comboPopupPosition(stage: any, owner: any) {
+  const cv = stage?.$el?.querySelector?.('canvas') as HTMLCanvasElement | null
+  const sr = shellEl.value?.getBoundingClientRect()
+  if (!cv || !sr) return { x: 4, y: 4 }
+  const r = cv.getBoundingClientRect()
+  const sx = cv.width ? r.width / cv.width : 1
+  const sy = cv.height ? r.height / cv.height : 1
+  const x = r.left - sr.left + Number(owner?.x ?? 0) * sx
+  const y = r.top - sr.top + (Number(owner?.y ?? 0) + Number(owner?.h ?? 0)) * sy
+  return {
+    x: Math.max(4, Math.min((shellEl.value?.clientWidth ?? 1200) - 170, x)),
+    y: Math.max(4, Math.min((shellEl.value?.clientHeight ?? 800) - 70, y)),
+  }
+}
+
+async function maybeOpenCombo(owner: any, comp: Comp | null, stage: any): Promise<boolean> {
+  if (!owner || !isComboOwner(owner)) return false
+  const key = String(owner.id || owner.name || '')
+  const items = Array.isArray(owner.comboItems) && owner.comboItems.length
+    ? (owner.comboItems as string[])
+    : comboItemsFor(comp, key)
+  if (!items.length) return false
+  if (comboPopup.value?.ownerId === key) {
+    closeCombo()
+    return true
+  }
+  closeCombo()
+  const selectedIdx = Math.max(0, items.indexOf(String(owner.comboSelected ?? '')))
+  comboPopup.value = {
+    ownerId: key,
+    ownerName: String(owner.name || key),
+    index: selectedIdx,
+    items,
+    comp: (comp ?? { package: '', component: '', file: '', size: '', controllers: [], elements: [] }) as Comp,
+    stage,
+  }
+  comboPopupPos.value = comboPopupPosition(stage, owner)
+  comboPopupComp.value = null
+  stage?.setComponentPage?.(owner.name, 'button', '1')
+  try {
+    comboPopupComp.value = await api.component(project, 'Basic', 'ComboBoxPopup.xml')
+  } catch {
+    comboPopupComp.value = null
+    comboPopup.value = null
+    return true
+  }
+  await nextTick()
+  setTimeout(() => {
+    comboPopupStage.value?.setListItems?.(
+      'list',
+      items.map((title) => ({ title })),
+    )
+  }, 220)
+  return true
+}
+
+function closeCombo() {
+  const st = comboPopup.value
+  if (st) st.stage?.setComponentPage?.(st.ownerName, 'button', '0')
+  comboPopup.value = null
+  comboPopupComp.value = null
+}
+
+function onComboPopupHit(p: { raw: any; owner: any }) {
+  const st = comboPopup.value
+  if (!st) return
+  const raw = p.raw
+  if (!String(raw?.component ?? '').includes('ComboBoxItem')) return
+  const offRaw = comboPopupStage.value?.listScroll?.() as [string, number][] | undefined
+  const off = Array.isArray(offRaw) && offRaw.length ? offRaw[0][1] : 0
+  const idx = Math.max(
+    0,
+    Math.min(st.items.length - 1, Math.floor((Number(raw.y ?? 0) + off - 1) / 19)),
+  )
+  const title = st.items[idx]
+  if (title !== undefined) {
+    st.stage?.setComboTitle?.(st.ownerName, title)
+    st.index = idx
+    status.value = `ComboBox → ${title}`
+  }
+  closeCombo()
+}
+
+// ---------------------------------------------------------------------------
+// P4.29 剪贴板：Copy / Cut / Paste（根级元素；同组件克隆保留子节点）
+// ---------------------------------------------------------------------------
+function copyDocSelection(): { copied: number } {
+  if (!doc.value) return { copied: 0 }
+  const items = docRootSelection.value.map((e) => ({
+    id: e.id,
+    name: e.name,
+    kind: e.kind,
+    attrs: { ...e.attrs },
+  }))
+  if (!items.length) {
+    docNotice.value = '没有可复制的根级元素'
+    return { copied: 0 }
+  }
+  docClipboard.value = {
+    package: doc.value.package,
+    component: doc.value.component,
+    items,
+  }
+  docNotice.value = `已复制 ${items.length} 个元素`
+  return { copied: items.length }
+}
+
+async function cutDocSelection(): Promise<{ cut: number }> {
+  const r = copyDocSelection()
+  if (!r.copied) return { cut: 0 }
+  await docStructDelete()
+  docNotice.value = `已剪切 ${r.copied} 个元素`
+  return { cut: r.copied }
+}
+
+async function pasteDocClipboard(): Promise<{ pasted: number }> {
+  const clip = docClipboard.value
+  if (!doc.value || !clip || !clip.items.length) {
+    docNotice.value = '剪贴板为空'
+    return { pasted: 0 }
+  }
+  const same = clip.package === doc.value.package && clip.component === doc.value.component
+  const cmds: Command[] = clip.items.map((it) => {
+    if (same && (doc.value?.elements ?? []).some((e) => e.id === it.id)) {
+      return {
+        type: 'struct',
+        op: 'clone',
+        package: doc.value!.package,
+        component: doc.value!.component,
+        element: it.id,
+      } as Command
+    }
+    const attrs = { ...it.attrs }
+    delete attrs.id
+    delete attrs.name
+    return {
+      type: 'struct',
+      op: 'add',
+      package: doc.value!.package,
+      component: doc.value!.component,
+      kind: it.kind,
+      name: it.name || it.kind,
+      attrs,
+    } as Command
+  })
+  const rep = await docStructApply(cmds, `已粘贴 ${cmds.length} 个元素`)
+  if (!rep) return { pasted: 0 }
+  const created = rep.changes
+    .filter((c) => c.kind === 'clone_element' || c.kind === 'add_element')
+    .map((c) => c.element)
+  if (created.length) selectDocIds(created)
+  return { pasted: cmds.length }
+}
+
+// ---------------------------------------------------------------------------
+// P4.29 New / Open Project
+// ---------------------------------------------------------------------------
+async function openNewProject() {
+  newProjectError.value = ''
+  newProjectBusy.value = false
+  try {
+    newProjectComp.value = await api.component(project, 'Builder', 'CreateProjectDialog.xml')
+    await nextTick()
+    const parent = project.replace(/[\\/][^\\/]+$/, '') || project
+    setTimeout(() => {
+      newProjectStage.value?.setInput?.('name', 'NewProject')
+      newProjectStage.value?.setInput?.('path', parent)
+    }, 320)
+  } catch (e) {
+    newProjectComp.value = null
+    status.value = e instanceof Error ? e.message : String(e)
+  }
+}
+
+function closeNewProject() {
+  newProjectComp.value = null
+  newProjectError.value = ''
+}
+
+async function submitNewProject() {
+  if (!newProjectComp.value || newProjectBusy.value) return
+  const name = String(newProjectStage.value?.getInput?.('name') ?? '').trim()
+  const dir = String(newProjectStage.value?.getInput?.('path') ?? '').trim()
+  if (!name || !dir) {
+    newProjectError.value = '项目名称与位置不能为空'
+    return
+  }
+  newProjectBusy.value = true
+  newProjectError.value = ''
+  try {
+    const cmd = await dispatch('createProject', { dir, name, type: 'Unity' })
+    const res = cmd.result as any
+    if (res?.error) throw new Error(String(res.error))
+    if (!res?.root) throw new Error('创建工程没有返回路径')
+    const u = new URL(location.href)
+    u.searchParams.set('project', res.root)
+    u.searchParams.set('package', res.package)
+    u.searchParams.set('component', res.component)
+    u.searchParams.set('library', '1')
+    location.href = u.toString()
+  } catch (e) {
+    newProjectError.value = e instanceof Error ? e.message : String(e)
+  } finally {
+    newProjectBusy.value = false
+  }
+}
+
+function onNewProjectHit(p: { raw: any; owner: any; comp?: any }) {
+  hideTooltip()
+  if (isComboOwner(p.owner)) {
+    void maybeOpenCombo(p.owner, newProjectComp.value, newProjectStage.value)
+    return
+  }
+  closeCombo()
+  const owner = String(p.comp?.name ?? p.owner?.name ?? p.raw?.name ?? '')
+  if (owner === 'cancel' || owner === 'n7') {
+    closeNewProject()
+    return
+  }
+  if (owner === 'ok' || owner === 'n6') void submitNewProject()
+}
+
+function openOpenProject() {
+  openProjectPath.value = project
+  openProjectError.value = ''
+  openProjectBusy.value = false
+  openProjectOpen.value = true
+}
+
+function closeOpenProject() {
+  openProjectOpen.value = false
+  openProjectError.value = ''
+}
+
+async function submitOpenProject() {
+  if (openProjectBusy.value) return
+  openProjectBusy.value = true
+  openProjectError.value = ''
+  try {
+    const path = openProjectPath.value.trim().replace(/^"|"$/g, '')
+    if (!path) throw new Error('工程路径不能为空')
+    const info = await api.info(path)
+    const pkgNames = Object.keys(info.packages).sort()
+    if (!pkgNames.length) throw new Error('工程里没有包')
+    let chosenPkg = pkgNames[0]
+    let chosenComp = ''
+    for (const p of pkgNames) {
+      const { resources } = await api.resources(path, p)
+      const c = resources.find((r) => r.kind === 'component')
+      if (c) {
+        chosenPkg = p
+        chosenComp = c.name
+        break
+      }
+    }
+    const u = new URL(location.href)
+    u.searchParams.set('project', path)
+    u.searchParams.set('package', chosenPkg)
+    if (chosenComp) u.searchParams.set('component', chosenComp)
+    u.searchParams.set('library', '1')
+    location.href = u.toString()
+  } catch (e) {
+    openProjectError.value = e instanceof Error ? e.message : String(e)
+  } finally {
+    openProjectBusy.value = false
+  }
+}
+
+// ---------------------------------------------------------------------------
+// P4.29 控制器新建/删除/重命名/改页
+// ---------------------------------------------------------------------------
+async function addDocController() {
+  if (!doc.value || docBusy.value) return
+  const name = window.prompt('控制器名', `c${(doc.value.controllers?.length ?? 0) + 1}`)
+  if (!name) return
+  try {
+    await api.editController({
+      project,
+      package: doc.value.package,
+      component: doc.value.component,
+      action: 'add',
+      name: name.trim(),
+      pages: '0,Page1',
+      selected: '0',
+    })
+    await reloadDocOnly()
+    docNotice.value = `已新建控制器 ${name.trim()}`
+  } catch (e) {
+    docError.value = e instanceof Error ? e.message : String(e)
+  }
+}
+
+async function renameDocController(c: { name: string }) {
+  if (!doc.value || docBusy.value) return
+  const name = window.prompt('重命名控制器', c.name)
+  if (!name || name.trim() === c.name) return
+  try {
+    await api.editController({
+      project,
+      package: doc.value.package,
+      component: doc.value.component,
+      action: 'rename',
+      name: c.name,
+      new_name: name.trim(),
+    })
+    await reloadDocOnly()
+    docNotice.value = `控制器 ${c.name} → ${name.trim()}`
+  } catch (e) {
+    docError.value = e instanceof Error ? e.message : String(e)
+  }
+}
+
+async function removeDocController(c: { name: string }) {
+  if (!doc.value || docBusy.value) return
+  if (!window.confirm(`删除控制器 ${c.name}？引用它的 gear/页签会留下悬空引用。`)) return
+  try {
+    await api.editController({
+      project,
+      package: doc.value.package,
+      component: doc.value.component,
+      action: 'remove',
+      name: c.name,
+    })
+    await reloadDocOnly()
+    docNotice.value = `已删除控制器 ${c.name}`
+  } catch (e) {
+    docError.value = e instanceof Error ? e.message : String(e)
+  }
+}
+
+async function editDocControllerPages(c: { name: string; pages?: string }) {
+  if (!doc.value || docBusy.value) return
+  const pages = window.prompt('控制器页（格式 id,标签,id,标签）', c.pages ?? '0,Page1')
+  if (pages === null) return
+  try {
+    await api.editController({
+      project,
+      package: doc.value.package,
+      component: doc.value.component,
+      action: 'set',
+      name: c.name,
+      pages,
+    })
+    await reloadDocOnly()
+    docNotice.value = `已更新控制器 ${c.name} 的页`
+  } catch (e) {
+    docError.value = e instanceof Error ? e.message : String(e)
+  }
 }
 
 function buildMenuSpots() {
@@ -2580,6 +3267,7 @@ async function saveSettingsJson() {
     settingsJsonError.value = ''
     await api.writeSettings(project, settingsJsonName.value, value)
     settingsJson.value = JSON.stringify(value, null, 2)
+    if (settingsJsonName.value === 'PreviewData') await loadPreviewData()
   } catch (e) {
     settingsJsonError.value = e instanceof Error ? e.message : String(e)
   }
@@ -2673,10 +3361,9 @@ async function openCreateComponent(extension: string | null) {
 function createTargetPackage(): string {
   const row = libraryRows.value[selectedLibraryIndex.value]
   if (row?.resource?.package) return row.resource.package
-  if (showLibrary) {
-    const root = libraryRows.value.find((r) => r.level === '0')
-    if (root?.title) return root.title
-  }
+  // 选中的是包根时用它；没有选择时落到当前文档的包，而不是第一个包
+  // （否则新建组件/导入会莫名其妙写进 Basic）。
+  if (row?.level === '0' && row.title) return row.title
   return pkg
 }
 
@@ -2724,6 +3411,11 @@ async function submitCreate() {
 
 function onCreateHit(p: { raw: any; owner: any; comp?: any }) {
   hideTooltip()
+  if (isComboOwner(p.owner)) {
+    void maybeOpenCombo(p.owner, createComp.value, createStage.value)
+    return
+  }
+  closeCombo()
   const owner = String(p.comp?.name ?? p.owner?.name ?? p.raw?.name ?? '')
   if (owner === 'n7' || owner === 'cancel') {
     closeCreate()
@@ -2831,9 +3523,96 @@ function setSettingsInput(name: string, value: string, tries = 12) {
   if (!ok && tries > 0) setTimeout(() => setSettingsInput(name, value, tries - 1), 120)
 }
 
+function setSettingsList(name: string, items: Record<string, string>[], tries = 12) {
+  const ok = settingsStage.value?.setListItems?.(name, items)
+  if (ok === false && tries > 0) setTimeout(() => setSettingsList(name, items, tries - 1), 120)
+}
+
+function setSettingsComboItems(name: string, items: string[], tries = 12) {
+  const ok = settingsStage.value?.setComboBoxItems?.(name, items)
+  if (ok === false && tries > 0) setTimeout(() => setSettingsComboItems(name, items, tries - 1), 120)
+}
+
+function setSettingsTitle(name: string, value: string, tries = 12) {
+  const ok = settingsStage.value?.setComboTitle?.(name, value)
+  if (ok === false && tries > 0) setTimeout(() => setSettingsTitle(name, value, tries - 1), 120)
+}
+
+function linesOf(value: unknown): string {
+  if (!Array.isArray(value)) return ''
+  return value.map((x) => String(x ?? '')).join('\n')
+}
+
+function arrayOfLines(text: string): string[] {
+  return text
+    .split(/\r?\n/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+}
+
+let settingsCustom: Record<string, unknown> = {}
+let settingsI18n: { langFiles?: { name?: string; path?: string }[] } = {}
+
 async function prefillSettingsTab() {
   settingsError.value = ''
-  if (settingsTab.value === '4') {
+  if (settingsTab.value === '0') {
+    try {
+      const meta = await api.projectMeta(project)
+      setSettingsInput('projectName', meta.name)
+      setSettingsComboItems('projectType', ['Unity', 'CocosCreator', 'Egret', 'Laya', 'Other'])
+      setSettingsTitle('projectType', meta.project_type)
+    } catch (e) {
+      settingsError.value = e instanceof Error ? e.message : String(e)
+    }
+  } else if (settingsTab.value === '2') {
+    try {
+      const r = await api.settings(project, 'Common')
+      const common = (r.value ?? {}) as Record<string, unknown>
+      setSettingsInput('fontSizeScheme', linesOf(common.fontSizeScheme))
+      setSettingsInput('colorScheme', linesOf(common.colorScheme))
+      setSettingsInput('fontScheme', linesOf(common.fontScheme))
+    } catch (e) {
+      settingsError.value = e instanceof Error ? e.message : String(e)
+    }
+  } else if (settingsTab.value === '5') {
+    try {
+      const r = await api.settings(project, 'CustomProperties')
+      settingsCustom = (r.value ?? {}) as Record<string, unknown>
+      const items = Object.entries(settingsCustom).map(([k, v]) => ({
+        title: k,
+        text: k,
+        value: String(v ?? ''),
+        target: k,
+        label: String(v ?? ''),
+      }))
+      setSettingsList('customProps', items)
+    } catch (e) {
+      settingsError.value = e instanceof Error ? e.message : String(e)
+    }
+  } else if (settingsTab.value === '6') {
+    try {
+      const r = await api.settings(project, 'i18n')
+      settingsI18n = (r.value ?? {}) as { langFiles?: { name?: string; path?: string }[] }
+      const items = (settingsI18n.langFiles ?? []).map((f) => ({
+        title: String(f.name ?? ''),
+        name: String(f.name ?? ''),
+        path: String(f.path ?? ''),
+      }))
+      setSettingsList('langs', items)
+    } catch (e) {
+      settingsError.value = e instanceof Error ? e.message : String(e)
+    }
+  } else if (settingsTab.value === '7') {
+    try {
+      const r = await api.branches(project)
+      setSettingsList(
+        'branches',
+        r.branches.map((name) => ({ title: name, name, branchName: name })),
+      )
+    } catch (e) {
+      settingsError.value = e instanceof Error ? e.message : String(e)
+    }
+  } else if (settingsTab.value === '4') {
     try {
       const r = await api.settings(project, 'Adaptation')
       adaptation.value = (r.value ?? {}) as Record<string, unknown>
@@ -2858,7 +3637,31 @@ async function prefillSettingsTab() {
 async function saveSettingsTab(): Promise<boolean> {
   settingsError.value = ''
   try {
-    if (settingsTab.value === '4') {
+    if (settingsTab.value === '0') {
+      const meta = await api.projectMeta(project)
+      const projectType = String(settingsStage.value?.getComboTitle?.('projectType') ?? '').trim()
+      if (projectType && projectType !== meta.project_type) {
+        await api.writeProjectMeta(project, projectType)
+        status.value = `Project type → ${projectType}`
+      } else {
+        setSettingsInput('projectName', meta.name)
+        status.value = 'Project name comes from the folder name'
+      }
+    } else if (settingsTab.value === '2') {
+      const r = await api.settings(project, 'Common')
+      const value = { ...(r.value as Record<string, unknown>) }
+      value.fontSizeScheme = arrayOfLines(String(settingsStage.value?.getInput?.('fontSizeScheme') ?? ''))
+      value.colorScheme = arrayOfLines(String(settingsStage.value?.getInput?.('colorScheme') ?? ''))
+      value.fontScheme = arrayOfLines(String(settingsStage.value?.getInput?.('fontScheme') ?? ''))
+      await api.writeSettings(project, 'Common', value)
+      status.value = 'Quick menu schemes saved'
+    } else if (settingsTab.value === '5') {
+      await api.writeSettings(project, 'CustomProperties', settingsCustom)
+      status.value = `Custom properties saved (${Object.keys(settingsCustom).length})`
+    } else if (settingsTab.value === '6') {
+      await api.writeSettings(project, 'i18n', settingsI18n)
+      status.value = `i18n files saved (${settingsI18n.langFiles?.length ?? 0})`
+    } else if (settingsTab.value === '4') {
       const r = await api.settings(project, 'Adaptation')
       const value = { ...(r.value as Record<string, unknown>) }
       const x = Number.parseInt(String(settingsStage.value?.getInput?.('designResolutionX') ?? ''), 10)
@@ -2885,8 +3688,115 @@ async function saveSettingsTab(): Promise<boolean> {
   }
 }
 
+async function addCustomProperty() {
+  const key = window.prompt('自定义属性 Key', '')
+  if (!key) return
+  const value = window.prompt('自定义属性 Value', '')
+  if (value === null) return
+  settingsCustom[key] = value
+  await api.writeSettings(project, 'CustomProperties', settingsCustom)
+  await prefillSettingsTab()
+  status.value = `Custom property +${key}`
+}
+
+async function removeCustomProperty() {
+  const key = window.prompt('要删除的自定义属性 Key', '')
+  if (!key || !(key in settingsCustom)) return
+  delete settingsCustom[key]
+  await api.writeSettings(project, 'CustomProperties', settingsCustom)
+  await prefillSettingsTab()
+  status.value = `Custom property -${key}`
+}
+
+async function addBranch() {
+  const name = window.prompt('新分支名（assets_<name>）', 'dev')
+  if (!name) return
+  try {
+    await api.editBranch({ project, action: 'create', name: name.trim() })
+    await prefillSettingsTab()
+    status.value = `Branch +${name.trim()}`
+  } catch (e) {
+    settingsError.value = e instanceof Error ? e.message : String(e)
+  }
+}
+
+async function removeBranch() {
+  const name = window.prompt('要删除的分支名', '')
+  if (!name) return
+  if (!window.confirm(`删除分支 ${name} 的整个 assets_${name} 目录？`)) return
+  try {
+    await api.editBranch({ project, action: 'remove', name: name.trim() })
+    await prefillSettingsTab()
+    status.value = `Branch -${name.trim()}`
+  } catch (e) {
+    settingsError.value = e instanceof Error ? e.message : String(e)
+  }
+}
+
+async function renameBranch() {
+  const name = window.prompt('要重命名的分支名', '')
+  if (!name) return
+  const next = window.prompt('新分支名', `${name}_new`)
+  if (!next) return
+  try {
+    await api.editBranch({ project, action: 'rename', name: name.trim(), new_name: next.trim() })
+    await prefillSettingsTab()
+    status.value = `Branch ${name.trim()} → ${next.trim()}`
+  } catch (e) {
+    settingsError.value = e instanceof Error ? e.message : String(e)
+  }
+}
+
+async function addLangFile() {
+  const name = window.prompt('语言名称', 'Japanese')
+  if (!name) return
+  const path = window.prompt('语言文件路径', `../Assets/StreamingAssets/locales/${name.toLowerCase()}/strings1.xml`)
+  if (!path) return
+  settingsI18n.langFiles = [...(settingsI18n.langFiles ?? []), { name, path }]
+  await api.writeSettings(project, 'i18n', settingsI18n)
+  await prefillSettingsTab()
+  status.value = `Language +${name}`
+}
+
+async function removeLangFile() {
+  const name = window.prompt('要删除的语言名称', '')
+  if (!name) return
+  settingsI18n.langFiles = (settingsI18n.langFiles ?? []).filter((f) => f.name !== name)
+  await api.writeSettings(project, 'i18n', settingsI18n)
+  await prefillSettingsTab()
+  status.value = `Language -${name}`
+}
+
+function onSettingsFooterPointer(e: PointerEvent) {
+  const wrap = e.currentTarget as HTMLElement | null
+  const cv = wrap?.querySelector('canvas') as HTMLCanvasElement | null
+  if (!cv) return
+  const r = cv.getBoundingClientRect()
+  if (!r.width || !r.height) return
+  const x = ((e.clientX - r.left) * cv.width) / r.width
+  const y = ((e.clientY - r.top) * cv.height) / r.height
+  if (y < 455 || y > 495) return
+  e.preventDefault()
+  e.stopPropagation()
+  if (x >= 150 && x < 245) {
+    void saveSettingsTab().then((ok) => {
+      if (ok) closeSettings()
+    })
+  } else if (x >= 250 && x < 350) {
+    void saveSettingsTab()
+  } else if (x >= 355 && x < 450) {
+    closeSettings()
+  }
+}
+
 async function onSettingsHit(p: { raw: any; owner: any; comp?: any }) {
+  lastHit.value = p
   hideTooltip()
+  if (isComboOwner(p.owner)) {
+    void maybeOpenCombo(p.owner, settings.value, settingsStage.value)
+    return
+  }
+  closeCombo()
   const raw = p.raw
   if (raw?.listSelectionController === 'c1' && Number.isFinite(Number(raw.listIndex))) {
     const page = String(raw.listSelectionPages ?? '').split(',')[Number(raw.listIndex) * 2]
@@ -2896,7 +3806,7 @@ async function onSettingsHit(p: { raw: any; owner: any; comp?: any }) {
     }
     return
   }
-  const owner = String(p.comp?.name ?? p.owner?.name ?? raw?.name ?? '')
+  const owner = String(p.owner?.name ?? p.comp?.name ?? raw?.name ?? '')
   if (owner === 'cancel') {
     closeSettings()
     return
@@ -2906,6 +3816,13 @@ async function onSettingsHit(p: { raw: any; owner: any; comp?: any }) {
     return
   }
   if (owner === 'apply') await saveSettingsTab()
+  else if (owner === 'addProp') void addCustomProperty()
+  else if (owner === 'removeProp') void removeCustomProperty()
+  else if (owner === 'addLang') void addLangFile()
+  else if (owner === 'removeLang') void removeLangFile()
+  else if (owner === 'addBranch') void addBranch()
+  else if (owner === 'removeBranch') void removeBranch()
+  else if (owner === 'editBranch') void renameBranch()
 }
 
 // ---------------------------------------------------------------------------
@@ -3039,6 +3956,36 @@ function onKey(e: KeyboardEvent) {
     void nudgeDocSelection(dx, dy)
     return
   }
+  if ((e.ctrlKey || e.metaKey) && !inField && e.key.toLowerCase() === 'c' && doc.value) {
+    e.preventDefault()
+    void dispatch('menu.edit.copy')
+    return
+  }
+  if ((e.ctrlKey || e.metaKey) && !inField && e.key.toLowerCase() === 'x' && doc.value) {
+    e.preventDefault()
+    void dispatch('menu.edit.cut')
+    return
+  }
+  if ((e.ctrlKey || e.metaKey) && !inField && e.key.toLowerCase() === 'v' && doc.value) {
+    e.preventDefault()
+    void dispatch('menu.edit.paste')
+    return
+  }
+  if ((e.ctrlKey || e.metaKey) && !inField && (e.key === '=' || e.key === '+')) {
+    e.preventDefault()
+    void dispatch('menu.view.zoomIn')
+    return
+  }
+  if ((e.ctrlKey || e.metaKey) && !inField && e.key === '-') {
+    e.preventDefault()
+    void dispatch('menu.view.zoomOut')
+    return
+  }
+  if ((e.ctrlKey || e.metaKey) && !inField && e.key === '0') {
+    e.preventDefault()
+    void dispatch('menu.view.resetZoom')
+    return
+  }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
     e.preventDefault()
     void dispatch('save')
@@ -3071,6 +4018,9 @@ function onKey(e: KeyboardEvent) {
       canvasSettings.value ||
       prefs.value ||
       about.value ||
+      newProjectComp.value ||
+      openProjectOpen.value ||
+      comboPopup.value ||
       popup.value)
   ) {
     e.preventDefault()
@@ -3088,11 +4038,17 @@ function onKey(e: KeyboardEvent) {
     else if (canvasSettings.value) closeCanvasSettings()
     else if (prefs.value) closePrefs()
     else if (about.value) closeAbout()
+    else if (newProjectComp.value) closeNewProject()
+    else if (openProjectOpen.value) closeOpenProject()
+    else if (comboPopup.value) closeCombo()
     else closePopup()
   }
 }
 
 onMounted(async () => {
+  window.addEventListener('pointermove', onDocTabPointerMove)
+  window.addEventListener('pointerup', onDocTabPointerUp)
+  await loadPreviewData()
   await load()
   void loadEditorPanels()
   void refreshDocAddResources()
@@ -3108,8 +4064,17 @@ onMounted(async () => {
   }
   await nextTick()
   setTimeout(() => {
-    mainStage.value?.setListItems?.('list', MENU_LABELS.map((title) => ({ title })))
-    setTimeout(buildMenuSpots, 300)
+    // 只有官方 MainView（含 MenuBar）才注入 File/Edit/View/Help；把任意组件当主画布
+    // 打开时（如 PopupMenu/ProjectSettings 页）不能覆盖 PreviewData 的 list。
+    const isMainView =
+      comp.value?.component === 'MainView.xml' ||
+      (comp.value?.elements ?? []).some((e) =>
+        String(e.attrs.fileName ?? '').includes('MenuBar'),
+      )
+    if (isMainView) {
+      mainStage.value?.setListItems?.('list', MENU_LABELS.map((title) => ({ title })))
+      setTimeout(buildMenuSpots, 300)
+    }
   }, 300)
   window.addEventListener('keydown', onKey)
   ;(window as any).__reaShell = {
@@ -3154,6 +4119,28 @@ onMounted(async () => {
     },
     get settingsTab() {
       return settingsTab.value
+    },
+    get zoom() {
+      return viewZoom.value
+    },
+    get clipboard() {
+      return docClipboard.value
+    },
+    get combo() {
+      return comboPopup.value
+    },
+    get previewData() {
+      return previewData.value
+    },
+    applyPreviewData() {
+      applyPreviewData(mainStage.value, comp.value)
+      return !!comp.value
+    },
+    get newProject() {
+      return newProjectComp.value
+    },
+    get openProject() {
+      return openProjectOpen.value
     },
     get create() {
       return createComp.value
@@ -3249,6 +4236,10 @@ onMounted(async () => {
 
 onBeforeUnmount(() => {
   if (movieclipTimer) window.clearTimeout(movieclipTimer)
+  window.removeEventListener('pointermove', onDocTabPointerMove)
+  window.removeEventListener('pointerup', onDocTabPointerUp)
+  window.removeEventListener('pointermove', onFloatingDrag)
+  window.removeEventListener('pointerup', endFloatingDrag)
   window.removeEventListener('keydown', onKey)
   delete (window as any).__reaShell
 })
@@ -3367,6 +4358,7 @@ onBeforeUnmount(() => {
                       :comp="doc"
                       :project="project"
                       :pkg="doc.package"
+                      :zoom="viewZoom"
                       :pages="docPages"
                       :selected-ids="docSelectedIds"
                       :transparent="true"
@@ -3386,6 +4378,7 @@ onBeforeUnmount(() => {
                   :comp="doc"
                   :project="project"
                   :pkg="doc.package"
+                  :zoom="viewZoom"
                   :pages="docPages"
                   :selected-ids="docSelectedIds"
                   :transparent="true"
@@ -3564,8 +4557,16 @@ onBeforeUnmount(() => {
                       @click="setDocPage(c, p.id)"
                     >{{ p.name }}</button>
                   </div>
+                  <div class="shell-controller-actions">
+                    <button @click="renameDocController(c)">改名</button>
+                    <button @click="editDocControllerPages(c)">页</button>
+                    <button @click="removeDocController(c)">删除</button>
+                  </div>
                 </div>
               </template>
+              <div class="shell-node-actions">
+                <button :disabled="!doc || docBusy" @click="addDocController">+ 控制器</button>
+              </div>
               <div class="shell-inspector-section">关键帧时间轴</div>
               <div class="shell-keyframe-editor">
                 <div class="shell-timeline-toolbar">
@@ -3651,6 +4652,33 @@ onBeforeUnmount(() => {
           </div>
         </div>
     <div
+      v-if="floatingTab && floatingIndex >= 0"
+      class="shell-floating-doc"
+      :style="{
+        left: (floatingTab.floating?.x ?? 0) + 'px',
+        top: (floatingTab.floating?.y ?? 0) + 'px',
+        width: (floatingTab.floating?.w ?? 480) + 'px',
+        height: (floatingTab.floating?.h ?? 360) + 'px',
+      }"
+    >
+      <div class="shell-floating-head" @pointerdown.stop.prevent="beginFloatingDrag">
+        <span>{{ floatingTab.name }} · 浮动</span>
+        <span class="shell-floating-actions">
+          <button @click.stop="dockFloating">停靠</button>
+          <button @click.stop="closeFloating">×</button>
+        </span>
+      </div>
+      <div class="shell-floating-body">
+        <Stage
+          :comp="floatingTab.comp"
+          :project="project"
+          :pkg="floatingTab.comp.package"
+          :selected-ids="[]"
+          :transparent="true"
+        />
+      </div>
+    </div>
+    <div
       v-if="popup && popupComp"
       class="shell-popup"
       :style="{ left: popup.x + 'px', top: popup.y + 'px' }"
@@ -3664,6 +4692,22 @@ onBeforeUnmount(() => {
         :transparent="true"
         :list-scroll="true"
         @hit="onPopupHit"
+      />
+    </div>
+    <div
+      v-if="comboPopup && comboPopupComp"
+      class="shell-popup shell-combo-popup"
+      :style="{ left: comboPopupPos.x + 'px', top: comboPopupPos.y + 'px' }"
+    >
+      <Stage
+        ref="comboPopupStage"
+        :comp="comboPopupComp"
+        :project="project"
+        pkg="Basic"
+        :selected-ids="[]"
+        :transparent="true"
+        :list-scroll="true"
+        @hit="onComboPopupHit"
       />
     </div>
     <div v-if="libraryAction" class="shell-modal" @pointerdown.self="libraryAction = null">
@@ -3768,7 +4812,11 @@ onBeforeUnmount(() => {
       </div>
     </div>
     <div v-if="settings" class="shell-modal" @pointerdown.self="closeSettings">
-      <div class="shell-dialog shell-settings" :style="dialogStyle('settings')">
+      <div
+        class="shell-dialog shell-settings"
+        :style="dialogStyle('settings')"
+        @pointerdown.capture="onSettingsFooterPointer"
+      >
         <div class="shell-drag" @pointerdown.stop.prevent="beginDialogDrag('settings', $event)" />
         <Stage
           ref="settingsStage"
@@ -3834,6 +4882,44 @@ onBeforeUnmount(() => {
         />
         <div v-if="createExtension" class="shell-create-note">Extension: {{ createExtension }}</div>
         <div v-if="createError" class="shell-modal-error">{{ createError }}</div>
+      </div>
+    </div>
+    <div v-if="newProjectComp" class="shell-modal" @pointerdown.self="closeNewProject">
+      <div class="shell-dialog shell-new-project" :style="dialogStyle('newProject')">
+        <div class="shell-drag" @pointerdown.stop.prevent="beginDialogDrag('newProject', $event)" />
+        <Stage
+          ref="newProjectStage"
+          :comp="newProjectComp"
+          :project="project"
+          pkg="Builder"
+          :selected-ids="[]"
+          :transparent="true"
+          @hit="onNewProjectHit"
+        />
+        <div v-if="newProjectError" class="shell-modal-error">{{ newProjectError }}</div>
+      </div>
+    </div>
+    <div v-if="openProjectOpen" class="shell-modal" @pointerdown.self="closeOpenProject">
+      <div class="shell-resource-action shell-open-project" @pointerdown.stop>
+        <div class="shell-json-head">
+          <span>打开工程</span>
+          <button class="shell-doc-close" @click="closeOpenProject">×</button>
+        </div>
+        <div class="shell-resource-action-body">
+          <label>
+            工程路径
+            <input
+              v-model="openProjectPath"
+              placeholder="D:/ai-work/fgui-agent/FairyGUI-Editor/ui"
+              @keydown.enter="submitOpenProject"
+            />
+          </label>
+          <div v-if="openProjectError" class="shell-modal-error">{{ openProjectError }}</div>
+          <div class="shell-json-actions">
+            <button :disabled="openProjectBusy" @click="submitOpenProject">打开</button>
+            <button @click="closeOpenProject">取消</button>
+          </div>
+        </div>
       </div>
     </div>
     <div v-if="importOpen" class="shell-modal" @pointerdown.self="closeImport">
@@ -4482,6 +5568,18 @@ onBeforeUnmount(() => {
   color: #9ad;
   margin-bottom: 2px;
 }
+.shell-controller-actions {
+  display: flex;
+  gap: 3px;
+  margin-top: 2px;
+}
+.shell-controller-actions button {
+  background: #1e1e1e;
+  color: #bdbdbd;
+  border: 1px solid #111;
+  font: 10px Arial, sans-serif;
+  padding: 0 4px;
+}
 .shell-pages,
 .shell-transitions {
   display: flex;
@@ -4667,6 +5765,57 @@ onBeforeUnmount(() => {
   z-index: 20;
   width: 200px;
   height: 60px;
+}
+.shell-combo-popup {
+  width: 158px;
+  height: 58px;
+}
+.shell-floating-doc {
+  position: absolute;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  background: #2b2b2b;
+  border: 1px solid #111;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+}
+.shell-floating-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 24px;
+  padding: 0 6px;
+  background: #1f1f1f;
+  color: #bdbdbd;
+  font: 11px Arial, sans-serif;
+  cursor: move;
+}
+.shell-floating-actions {
+  display: flex;
+  gap: 3px;
+}
+.shell-floating-actions button {
+  background: #2f2f2f;
+  color: #bdbdbd;
+  border: 1px solid #111;
+  font: 10px Arial, sans-serif;
+  padding: 0 5px;
+}
+.shell-floating-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+:deep(.shell-floating-doc .preview) {
+  padding: 0;
+  background: transparent !important;
+  border: 0;
+  min-height: 0;
+}
+:deep(.shell-floating-doc .preview-meta),
+:deep(.shell-floating-doc .pixi-note) {
+  display: none;
 }
 .shell-import {
   width: 380px;
@@ -4949,6 +6098,13 @@ onBeforeUnmount(() => {
 .shell-create {
   width: 350px;
   height: 200px;
+}
+.shell-new-project {
+  width: 500px;
+  height: 300px;
+}
+.shell-open-project {
+  width: 460px;
 }
 .shell-canvas {
   width: 342px;

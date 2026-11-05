@@ -1,6 +1,6 @@
 # 项目状态（单一事实源）
 
-> 2026-11-01 · 本表是当前进度的唯一事实源；README / HANDOFF 的“下一步/现状”若与本表冲突，以本表为准。
+> 2026-11-05 · 本表是当前进度的唯一事实源；README / HANDOFF 的“下一步/现状”若与本表冲突，以本表为准。
 > 数字来自本机最后一次 `node scripts/gate.mjs --full` 与 `cargo test --release`。
 
 > 2026-11-01 基线切换：canonical 编辑器 UI（`D:/ai-work/fgui-agent/FairyGUI-Editor/ui`，Unity，287 组件）取代 `fgui_lab`；291→287（去掉 Test 4），218→217（去掉 Test 1）。下文**历史**段落里的 291/218 指旧 lab 副本。
@@ -16,7 +16,7 @@
 | --- | --- | --- |
 | `cargo fmt --all -- --check` | 通过 | CI + 本机 |
 | `cargo clippy --workspace --all-targets -- -D warnings` | 通过 | CI + 本机 |
-| `cargo test --release` | **126 passed / 0 failed** | 本机 |
+| `cargo test --release` | **134 passed / 0 failed** | 本机 |
 | `pnpm -C apps/viewer typecheck` | 通过（vue-tsc） | CI + 本机 |
 | `node scripts/gate.mjs --full` | **PASS**：9 套 / 1146 行；287 复算逐张一致；Basic 52516 B、Builder 337744 B 发布字节一致 | 本机 |
 | 像素 | 287/287 @0.5% 与 @1.0%；247 逐像素一致；最差 GroupPathBar 13 px / 0.490% | `refs/sweep287` |
@@ -60,6 +60,10 @@
 | 发布设置 | Toolbar 发布设置打开表单：输出路径/扩展名/binary/compress/JPEG/高清/分支/图集 maxSize/paging/rotation/trim，写回 `settings/Publish.json` | `node scripts/shell_publish_settings_smoke.mjs`（path=&lt;../Out/UI&gt;、atlas.maxSize=1024） |
 | DocumentView ControllerPanel | 官方 `ControllerPanel.xml` 覆盖 DocumentView 顶部（672×32），控制器名/页项来自当前组件；点击页项切换 `docPages`，Inspector 同步高亮 | `shell_editor_smoke`（Button down 页点击后 on=down,0） |
 | 左栏 Search/Console | 左栏 Library/Search/Console 三个官方面板切换；Search 关键字过滤全工程资源，结果列表双击打开；Console 记录命令/错误，支持清空/复制 | `node scripts/shell_search_console_smoke.mjs`（Button 搜索命中、validate 进 Console） |
+| P4.29 Runtime UI 收口 | ComboBox 用官方 `Basic/ComboBoxPopup.xml` 下拉/选中（含无 XML item 的注入项）；List/树 ScrollBar 拇指拖动；Tab/Shift+Tab 在输入控件间遍历；空 item 的 ComboBox 可注入选项（ProjectSettings 项目类型） | `node scripts/shell_remaining_smoke.mjs`；`cargo test --release` |
+| P4.29 编辑器命令收口 | View Zoom In/Out/Reset（Ctrl+=/-/0）接文档 Stage 缩放；Edit Cut/Copy/Paste（同组件 clone、跨组件 add）；New Project 建 `.fairy`+settings+Package1/Main；Open Project 选包/组件后重载；控制器 add/remove/rename/改页（同步 controller/selectionController/controllers 引用）；DocumentView 页签拖动排序 + 浮动/停靠 | `node scripts/shell_remaining_smoke.mjs`；`cargo test -p fgui-model controlleredit`；`node scripts/shell_settings_fields_smoke.mjs` |
+| ProjectSettings 全页签 | Basic 项目名/类型；Common 字体/字号；Quick 三套 scheme；Adaptation；Branch 目录新建/重命名/删除 + 清单；i18n 语言文件增删；CustomProperties 键值增删；底部按钮在页面内容溢出时仍可命中 | `node scripts/shell_remaining_smoke.mjs`（Quick/Custom/i18n/ComboBox/项目类型/分支） |
+| PreviewData 数据源 | `settings/PreviewData.json` 按包/组件注入 List 项与 ComboBox 选项；View → Preview Data 编辑 JSON；主 Stage/文档 Stage 就绪后应用 | `node scripts/preview_data_smoke.mjs`（PopupMenu 列表 Alpha/Beta、适配页 ComboBox One/Two） |
 | 基线 | 762 个文件与 manifest 一致 | `C:/Temp/fgui-baseline2` |
 | MCP smoke | `node scripts/editor_ui_parity.mjs
 python scripts/editor_ui_publish_smoke.py
@@ -70,7 +74,7 @@ python scripts/mcp_smoke.py` PASS | 14 工具 |
 | 官方重发布 | 改 XML 后官方 `PublishHandler` vs 我方 `--rotated-wh` 从零发布：同 52,527 B，**100.0000% 一致** | `scripts/official_republish_smoke.py` |
 | 编辑器 UI 闭环 | 官方编辑器 UI 工程 `D:/ai-work/fgui-agent/FairyGUI-Editor/ui`（Unity，287 组件，LF）由编辑器自身发布：Basic **52,516 B** / Builder **337,744 B**，我方默认从零发布 **100.0000%**；`fgui_lab` 是同一套 UI 的 CocosCreator fork（CRLF，Builder 的属性值裸换行多 11 个 CR = 337,755 B），Basic/Builder 748 文件归一化后逐字节相同 | `node scripts/editor_ui_parity.mjs`；`python scripts/editor_ui_publish_smoke.py` |
 | exotic 发布 | 合成包官方对照：Probe sound/misc 214 B、Probe2 spine+dragonbones+font 351 B、Probe3 font 238 B、Probe5 font 多页/非 BMP 272 B，全部 **100.0000%** | `C:/Temp/rea-exotic2` + `font::tests` / `spine_dragonbones_and_font_descriptor_fields` |
-| branch 发布接线 | merged 469 B / separate 806 B 与官方 **逐字节一致**；merged 用主干 id + 分支内容、`item.branches` 写分支 id、单 atlas；separate 双 item（`branch=dev`）+ 双 atlas（`atlas100/atlas0_dev.png`、`atlas0/atlas0.png`）+ block0 `dev`；三种 atlas PNG 均 0 像素差 | `cargo test -p fgui-publish --test branch_publish`；`python scripts/branch_publish_smoke.py`；CLI `--branch-mode merged --branch dev` / `--branch-mode separate` |
+| branch 发布接线 | merged 469 B / separate 806 B 与官方 **逐字节一致**；merged 用主干 id + 分支内容、`item.branches` 写分支 id、单 atlas；separate 双 item（`branch=dev`）+ 双 atlas（`atlas100/atlas0_dev.png`、`atlas0/atlas0.png`）+ block0 `dev`；**两分支**（dev/prod，1143 B）也已与官方逐字节一致，atlas id `atlas100`/`atlas101`，三张 PNG 0 像素差 | `cargo test -p fgui-publish --test branch_publish`；`python scripts/branch_publish_smoke.py`；CLI `--branch-mode merged --branch dev` / `--branch-mode separate` |
 | id 重映射 | Probe18 `msk00081→nmsk0081`：item id/sprite id/字符串表全变；CLI 与 HTTP `id_map` 均产出 451 B、dump 为新 id；`idmap` 单测 2 个；旧 id 不再出现在表内 | `cargo test -p fgui-publish idmap`；`publish-encode from-xml --id-map` |
 | 像素命中 block3 | Probe11 双掩码 762 B、Probe16 带偏移 435 B 整包 **100.0000%**；Probe18 SVG 掩码的 block3 29 B 逐字节一致（整包 435 vs 451 B，差异在 atlas SVG trim 元数据，不在 block3）；Probe12/13/15 定采样/位序/alpha 阈值 | `hittest::tests` + `C:/Temp/rea-exotic2` |
 | Pixi 实验后端 | 图片/loader/字模文字/9grid/polygon/list 可渲染（列表内容裁剪走 Pixi mask，空列表与滚动条 chrome 同步录制）；WindowFrame、TextButton vs Canvas2D **0 差异**；StartScene/MainView 设计/运行时 0.004%、默认棋盘背景 0 差异；**287/287 样本全部走 Pixi 且逐像素一致（0 差异）**，30/61/93 子集亦全 0；SVG/缩放位图/SVG 九宫格/硬边与圆角 rect/椭圆/多边形/loader 图标/文字框裁剪均与 Canvas2D 一致 | `node scripts/pixi_smoke.mjs`；`node scripts/pixi_coverage.mjs --keys scripts/sets/287.txt`（均需起 viewer） |
@@ -246,10 +250,12 @@ warn 并跳过基线/发布字节；已提交的 287 ours 图仍会逐张复算�
    query token 会出现在访问日志/URL 历史里，生产可优先用 header。
 6. **CI**：工作流已提交但未在远端跑过；首次远端运行需确认 Windows runner 的
    dist 哈希与本地一致（源码/锁文件相同，理论应一致）。
-7. **P4 官方壳边界**：P4.0–P4.28 的官方壳/运行时/命令层已收口；ComboBox 下拉、
-   ScrollBar 拇指拖动、Tab 焦点遍历、属性检查器/时间轴、New/Open Project、
-   Cut/Copy/Paste、菜单缩放等仍是后续范围。未实现动作返回 `{unsupported:true}`；
-   详见 [p4-shell.md](p4-shell.md) §32。
+7. **P4 官方壳边界**：P4.0–P4.29 的官方壳/运行时/命令层已收口；ComboBox 下拉、
+   ScrollBar 拇指拖动、Tab 焦点遍历、New/Open Project、Cut/Copy/Paste、菜单缩放、
+   控制器增删改都已接真实编辑命令。剩余边界：DocumentView 只做到页签拖动排序，
+   浮动/停靠窗口未做；Runtime 的 ComboBox 只覆盖 Shell 内嵌实例，游戏数据源仍由
+   预览注入；ProjectSettings 的 Branch 页只读目录清单（新建/删除分支仍走文件系统）。
+   未实现动作仍返回 `{unsupported:true}`；详见 [p4-shell.md](p4-shell.md) §32/§40。
 
 ## 4. 复现
 
@@ -276,12 +282,17 @@ python scripts/publish_after_edit_smoke.py
 
 ## 5. 仍建议优先处理
 
-1. branch merged/separate 发布已接线并与官方 469/806 B 逐字节一致；剩余边界是多分支 atlas 命名与
-   无主干 merged 分支资源（只有单分支 fixture 验证），下一步可加第二个分支 fixture 对照。
+1. branch merged/separate 发布已接线并与官方 469/806 B 逐字节一致；2026-11-05 已补
+   「两分支（dev/prod）」官方 golden：**1143 B 逐字节一致**，atlas id `atlas100`/`atlas101`，
+   三张 PNG 0 像素差；并加「两分支 + 无主干资源」`discover` 测试（branches/main_id=None/尺寸）。
+   多分支无主干 merged 的官方字节仍只有单分支 fixture。
 2. Spine loader3D 已接（`spine-canvas@4.2.22`；对拍临时 4.0.31）：单 region `MiniSpine` **0.000%**；复杂 `alien` 软件光栅器 **0.215%**（已过 0.5%，暂不进门禁）；DragonBones 4.0 setup pose **0.190%**、`stand` 单帧 **0.192%**；实时播放/mesh 未接。见 [p3-spine-dragonbones.md](p3-spine-dragonbones.md)。
    过渡的 Sound 与 Transition（播放子组件另一条过渡）已实现；嵌套覆盖属性动画与 Sound，支持递归（深度上限 8）；剩余动作类型（Text/Icon/Pivot/Shake/Animation 等）已补齐，Shake 为近似、Animation 写 frame/playing，画布 movieclip 可定格；movieclip 已补画布播放/循环/倍速。
    过渡定格 oracle 已对 RefreshButton t0 四点 **0.000%**（fps/方向/轴心/循环）；下一步可把 `runtime-trans` 扩到
    带 XY/Alpha/Visible 的 MainView 过渡（需先让 TestView 能切页/触发），以及给 movieclip 做官方帧对照。
+   **2026-11-05 续**：loader3D 的 `playing="true"` 已接 runtime 循环播放（Spine AnimationState
+   时长取模；DragonBones 按 frameRate 推进 bone 帧），`?spineTime` / `?dragonTime` 可定格；
+   mesh/deform/IK 仍未接，DragonBones 仍是 JSON image display。
    PixiJS 已按 draw op 渲染（含嵌套、list 裁剪/chrome、SVG/硬边 rect/loader 图标），
    287 样本已全部逐像素一致；下一步补 list 真实数据源接入与运行时覆盖；不要与设计视图门禁混用。
 3. 远端 CI 首跑后把实际结果写回本表。

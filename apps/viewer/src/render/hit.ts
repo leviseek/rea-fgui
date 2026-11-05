@@ -28,6 +28,10 @@ export type SceneItem = {
   listSelectionController?: string
   /** selectionController 的 pages 定义（`id,label,id,label`）。 */
   listSelectionPages?: string
+  /** ComboBox 实例的选项标题（运行时下拉用）。 */
+  comboItems?: string[]
+  /** ComboBox 当前显示项。 */
+  comboSelected?: string
 }
 
 export function hitIndex(scene: SceneItem[], px: number, py: number): number {

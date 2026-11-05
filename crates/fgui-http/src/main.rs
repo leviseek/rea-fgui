@@ -23,7 +23,7 @@ use axum::{
     Json, Router,
 };
 use fgui_import::{import_checked, AssetKind, ImportRequest};
-use fgui_model::{Project, SetOp, StructOp};
+use fgui_model::{createproject, Project, SetOp, StructOp};
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
@@ -516,6 +516,138 @@ async fn edit_node(State(state): State<AppState>, Json(body): Json<NodeEditBody>
 }
 
 #[derive(Debug, Deserialize)]
+struct ControllerBody {
+    project: Option<String>,
+    package: String,
+    component: String,
+    /// add / remove / rename / set
+    action: String,
+    name: String,
+    #[serde(default)]
+    new_name: Option<String>,
+    #[serde(default)]
+    pages: Option<String>,
+    #[serde(default)]
+    selected: Option<String>,
+}
+
+/// 控制器新建/删除/重命名/改页。重命名会同步 controller/selectionController/
+/// controllers 引用。
+async fn edit_controller(
+    State(state): State<AppState>,
+    Json(body): Json<ControllerBody>,
+) -> Response {
+    let p = match resolve_project(&state, body.project.as_deref()) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    match p.edit_controller(
+        &body.package,
+        &body.component,
+        &body.action,
+        &body.name,
+        body.new_name.as_deref(),
+        body.pages.as_deref(),
+        body.selected.as_deref(),
+    ) {
+        Ok(r) => Json(r).into_response(),
+        Err(e) => fail(e.to_string()),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct CreateProjectBody {
+    /// 父目录（不存在时自动创建）
+    dir: String,
+    name: String,
+    #[serde(default)]
+    project_type: Option<String>,
+}
+
+/// 新建工程：目标目录必须不存在或为空；成功后返回默认包/组件。
+async fn create_project(
+    State(_state): State<AppState>,
+    Json(body): Json<CreateProjectBody>,
+) -> Response {
+    let parent = std::path::PathBuf::from(body.dir.trim());
+    if let Err(e) = std::fs::create_dir_all(&parent) {
+        return fail(format!("无法创建父目录 {}：{e}", parent.display()));
+    }
+    match createproject::create_project(
+        &parent,
+        &body.name,
+        body.project_type.as_deref().unwrap_or("Unity"),
+    ) {
+        Ok(r) => Json(r).into_response(),
+        Err(e) => fail(e.to_string()),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct ProjectMetaBody {
+    project: Option<String>,
+    #[serde(rename = "type")]
+    project_type: Option<String>,
+}
+
+async fn branches(State(state): State<AppState>, Query(q): Query<BaseQuery>) -> Response {
+    let p = match resolve_project(&state, q.project.as_deref()) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    match fgui_model::branchedit::list_branches(&p.root) {
+        Ok(out) => Json(serde_json::json!({ "branches": out })).into_response(),
+        Err(e) => fail(e.to_string()),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct BranchBody {
+    project: Option<String>,
+    action: String,
+    name: String,
+    #[serde(default)]
+    new_name: Option<String>,
+}
+
+async fn edit_branch(State(state): State<AppState>, Json(body): Json<BranchBody>) -> Response {
+    let p = match resolve_project(&state, body.project.as_deref()) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    match p.edit_branch(&body.action, &body.name, body.new_name.as_deref()) {
+        Ok(r) => Json(r).into_response(),
+        Err(e) => fail(e.to_string()),
+    }
+}
+
+async fn project_meta(State(state): State<AppState>, Query(q): Query<BaseQuery>) -> Response {
+    let p = match resolve_project(&state, q.project.as_deref()) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    match createproject::read_project_meta(&p.root) {
+        Ok(r) => Json(r).into_response(),
+        Err(e) => fail(e.to_string()),
+    }
+}
+
+async fn set_project_meta(
+    State(state): State<AppState>,
+    Json(body): Json<ProjectMetaBody>,
+) -> Response {
+    let p = match resolve_project(&state, body.project.as_deref()) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    let ty = body.project_type.as_deref().unwrap_or("");
+    match createproject::write_project_type(&p.root, ty) {
+        Ok(r) => Json(r).into_response(),
+        Err(e) => fail(e.to_string()),
+    }
+}
+
+#[derive(Debug, Deserialize)]
 struct TransitionsBody {
     project: Option<String>,
     package: String,
@@ -726,6 +858,7 @@ fn settings_path(project: &std::path::Path, name: &str) -> Result<PathBuf, Respo
         "CustomProperties",
         "Publish",
         "i18n",
+        "PreviewData",
     ];
     if !ALLOWED.contains(&name) {
         return Err(fail(format!("不支持的 settings 文件：{name}")));
@@ -753,6 +886,14 @@ async fn get_settings(State(state): State<AppState>, Query(q): Query<SettingsQue
             .into_response(),
             Err(e) => fail(format!("settings JSON 解析失败：{e}")),
         },
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound && q.name == "PreviewData" => {
+            Json(serde_json::json!({
+                "name": q.name,
+                "value": {},
+                "path": path.display().to_string(),
+            }))
+            .into_response()
+        }
         Err(e) => fail(format!("读 settings 失败：{e}")),
     }
 }
@@ -978,6 +1119,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/api/settings", get(get_settings).post(set_settings))
         .route("/api/transitions", post(set_transitions))
         .route("/api/node", post(edit_node))
+        .route("/api/controller", post(edit_controller))
+        .route("/api/project", get(project_meta).post(set_project_meta))
+        .route("/api/branches", get(branches).post(edit_branch))
+        .route("/api/create-project", post(create_project))
         .route("/api/resource/rename", post(rename_resource))
         .route("/api/resource/move", post(move_resource))
         .route("/api/resource/delete", post(delete_resource))

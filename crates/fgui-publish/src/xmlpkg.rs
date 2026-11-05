@@ -586,7 +586,9 @@ fn package_standalone(pkg_dir: &Path) -> Result<HashSet<String>, Error> {
 fn rename_branch_atlas(layout: &mut Layout, branch: &str, ordinal: usize) {
     let mut id_map: HashMap<String, String> = HashMap::new();
     for (page, atlas) in layout.atlases.iter_mut().enumerate() {
-        let new_id = format!("atlas{}{:02}", ordinal + 1, page);
+        // 官方命名：atlas{页+1}{分支序号:02}。单分支 dev → atlas100；
+        // 两分支 dev/prod → atlas100/atlas101（不是 atlas200）。
+        let new_id = format!("atlas{}{:02}", page + 1, ordinal);
         if let Some(old) = atlas.id.clone() {
             id_map.insert(old, new_id.clone());
         }

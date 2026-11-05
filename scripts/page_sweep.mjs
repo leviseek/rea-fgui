@@ -134,6 +134,7 @@ if (wantOurs) {
     const out = join(oursDir, `${r.slug}.png`)
     const page = r.pages.map((p) => `${p.name}:${p.id}`).join(',')
     const q = new URLSearchParams({
+      viewer: '1',
       project: PROJECT,
       package: r.pkg,
       component: r.comp,

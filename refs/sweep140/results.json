@@ -1,30 +1,30 @@
 {
-  "generatedAt": "2026-11-05T12:28:17.029Z",
+  "generatedAt": "2026-11-05T14:53:18.588Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\140.txt",
   "fingerprint": {
     "git": {
-      "rev": "958b5af068ae943263efce6e3e675a41ddc98381",
+      "rev": "3d052590c14f0259a57f9bea422e036546e3238c",
       "dirty": true,
-      "subject": "feat: 接入官方控制器面板"
+      "subject": "feat: 接入左栏搜索与控制台"
     },
     "dist": {
-      "hash": "4f51436a1d02a98e",
+      "hash": "f712ebcceb7bc376",
       "files": 48,
-      "bytes": 1436607,
+      "bytes": 1491860,
       "scope": "viewer-src+public+lock"
     },
     "backend": {
-      "hash": "7187df1a30476217",
-      "files": 15,
-      "bytes": 254229,
+      "hash": "d89d29363605acb2",
+      "files": 18,
+      "bytes": 287708,
       "scope": "fgui-xml+fgui-model+fgui-http+Cargo.toml+Cargo.lock"
     },
     "http": {
-      "hash": "3524189f66f6f5bf",
-      "bytes": 8412672
+      "hash": "834d250665801d2d",
+      "bytes": 8625152
     }
   },
   "guideOk": true,
@@ -1852,14 +1852,14 @@
       "slug": "Builder__ControllerEditDialog",
       "ref": true,
       "ours": true,
-      "ratio": 0.00003863952505204971,
-      "diffPixels": 17,
+      "ratio": 0.0001113727486794374,
+      "diffPixels": 49,
       "maxDelta": 17,
       "bbox": [
         805,
         128,
         814,
-        397
+        402
       ],
       "unsupported": 0,
       "label": "unsupported",
@@ -3903,13 +3903,13 @@
       "slug": "Builder__TimelineView",
       "ref": true,
       "ours": true,
-      "ratio": 0.0004779686333084391,
-      "diffPixels": 32,
+      "ratio": 0.0007766990291262136,
+      "diffPixels": 52,
       "maxDelta": 53,
       "bbox": [
         159,
         24,
-        647,
+        648,
         90
       ],
       "unsupported": 0,

@@ -84,6 +84,9 @@ const urlFor = (key) => {
   const u = new globalThis.URL(`${BASE}/`)
   u.searchParams.set('package', key.slice(0, i))
   u.searchParams.set('component', key.slice(i + 1))
+  // 像素基线必须走旧 viewer（App.vue）；默认入口是官方壳（Shell），
+  // 它会强制 runtime=1，ProgressBar 等运行时语义会污染设计态参考图。
+  u.searchParams.set('viewer', '1')
   u.searchParams.set('flat', '1')
   u.searchParams.set('scale', '1')
   u.searchParams.set('bg', '202020')

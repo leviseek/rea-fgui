@@ -191,6 +191,41 @@ mod tests {
     }
 
     #[test]
+    fn discovers_two_branches_and_unmatched_resources() {
+        let root = std::env::temp_dir().join(format!("fgui-branch-two-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        write(
+            &root.join("assets/P/package.xml"),
+            "<?xml version=\"1.0\" encoding=\"utf-8\"?><packageDescription id=\"pkg00001\"><resources><component id=\"main0001\" name=\"Main.xml\" path=\"/\"/></resources></packageDescription>",
+        );
+        write(
+            &root.join("assets_dev/P/package_branch.xml"),
+            "<?xml version=\"1.0\" encoding=\"utf-8\"?><branchDescription><resources><component id=\"dev00001\" name=\"Main.xml\" path=\"/\"/><image id=\"dev00002\" name=\"branch_only.png\" path=\"/\" width=\"8\" height=\"9\"/></resources></branchDescription>",
+        );
+        write(&root.join("assets_dev/P/Main.xml"), "<component/>");
+        write(&root.join("assets_dev/P/branch_only.png"), "");
+        write(
+            &root.join("assets_prod/P/package_branch.xml"),
+            "<?xml version=\"1.0\" encoding=\"utf-8\"?><branchDescription><resources><component id=\"prod00001\" name=\"Main.xml\" path=\"/\"/></resources></branchDescription>",
+        );
+        write(&root.join("assets_prod/P/Main.xml"), "<component/>");
+        let plan = discover(&root, "P").unwrap();
+        assert_eq!(plan.branches, ["dev", "prod"]);
+        assert_eq!(plan.items.len(), 3);
+        let dev = plan
+            .items
+            .iter()
+            .find(|i| i.branch == "dev" && i.name == "branch_only.png")
+            .unwrap();
+        assert_eq!(dev.main_id, None);
+        assert_eq!(dev.width, Some(8));
+        assert_eq!(dev.height, Some(9));
+        let prod = plan.items.iter().find(|i| i.branch == "prod").unwrap();
+        assert_eq!(prod.main_id.as_deref(), Some("main0001"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn discovers_branch_names_and_main_matches() {
         let root = std::env::temp_dir().join(format!("fgui-branch-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);

@@ -37,6 +37,13 @@ const expr = `(async()=>{
   const tabsButton=tabTitles();
   const officialBasic=!!document.querySelector('.shell-basic-props canvas');
   const officialHierarchy=!!document.querySelector('.shell-hierarchy-official canvas');
+  const cp=document.querySelector('.shell-controller-panel canvas');
+  const officialController=!!cp&&cp.width===672&&cp.height===32;
+  let pageOn='';
+  if(cp){
+    const down=(cp.__scene||[]).find(x=>x.text==='down');
+    if(down){const cr=cp.getBoundingClientRect();cp.dispatchEvent(new PointerEvent('pointerdown',{clientX:cr.left+down.x+4,clientY:cr.top+down.y+4,bubbles:true}));cp.dispatchEvent(new PointerEvent('pointerup',{clientX:cr.left+down.x+4,clientY:cr.top+down.y+4,bubbles:true}));await new Promise(r=>setTimeout(r,400));pageOn=[...document.querySelectorAll('.shell-controller .shell-page-btn.on')].map(b=>b.textContent).join(',')}
+  }
   const hierCanvas=document.querySelector('.shell-hierarchy-official canvas');
   const hierScene=hierCanvas?.__scene||[];
   const hierRows=hierScene.filter(x=>x.listIndex!==undefined);
@@ -118,7 +125,7 @@ const expr = `(async()=>{
   const trans=main.transitions?.find(t=>t.name==='newVersionShow');
   const transSaved=trans?.items?.some(i=>i.time==='7');
 
-  return JSON.stringify({hasInspector,hier:hierRows.length,tabsButton,officialBasic,officialHierarchy,officialType,basicApplied,textSaved,moved,beforeCount,afterAdd,afterUndo,tabsMain,officialTimeline,transBlocks:blocks.length,transSaved})
+  return JSON.stringify({hasInspector,hier:hierRows.length,tabsButton,officialBasic,officialHierarchy,officialController,pageOn,officialType,basicApplied,textSaved,moved,beforeCount,afterAdd,afterUndo,tabsMain,officialTimeline,transBlocks:blocks.length,transSaved})
 })()`
 
 try {
@@ -138,6 +145,8 @@ try {
     got.hier > 3 &&
     got.officialBasic &&
     got.officialHierarchy &&
+    got.officialController &&
+    String(got.pageOn).includes('down') &&
     got.officialType &&
     got.basicApplied &&
     got.textSaved &&

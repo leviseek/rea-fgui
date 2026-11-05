@@ -262,6 +262,8 @@ const hierarchyComp = ref<Comp | null>(null)
 const hierarchyStage = ref<any>(null)
 const timelineComp = ref<Comp | null>(null)
 const timelineStage = ref<any>(null)
+const controllerPanel = ref<Comp | null>(null)
+const controllerPanelStage = ref<any>(null)
 const typePanel = ref<Comp | null>(null)
 const typePanelStage = ref<any>(null)
 const typePanelCache = new Map<string, Comp | null>()
@@ -390,16 +392,18 @@ async function loadEditorPanels() {
       return null
     }
   }
-  const [df, bp, hv, tv] = await Promise.all([
+  const [df, bp, hv, tv, cp] = await Promise.all([
     loadOne('DocumentView.xml'),
     loadOne('BasicPropsPanel.xml'),
     loadOne('HierarchyView.xml'),
     loadOne('TimelineView.xml'),
+    loadOne('ControllerPanel.xml'),
   ])
   docFrame.value = df
   basicProps.value = bp
   hierarchyComp.value = hv
   timelineComp.value = tv
+  controllerPanel.value = cp
   await nextTick()
   setTimeout(() => {
     void syncOfficialPanels()
@@ -407,7 +411,7 @@ async function loadEditorPanels() {
 }
 
 watch(
-  () => [docFrame.value, basicProps.value, hierarchyComp.value, timelineComp.value],
+  () => [docFrame.value, basicProps.value, hierarchyComp.value, timelineComp.value, controllerPanel.value],
   () => {
     void syncOfficialPanels()
   },
@@ -688,6 +692,7 @@ async function syncOfficialPanels() {
       'nameList',
       docTransitions.value.map((t) => ({ title: t.name || 'transition' })),
     )
+    controllerPanelStage.value?.setListItems?.('list', controllerPanelMeta.value.items)
     prefillBasicProps()
     prefillTypePanel()
   }, 220)
@@ -710,6 +715,7 @@ watch(
     docs.value.map((d) => d.key).join('|'),
     activeDoc.value,
     docTransitions.value.map((t) => t.name).join('|'),
+    JSON.stringify(docPages.value),
     hierarchyElements.value.length,
   ],
   () => {
@@ -1990,6 +1996,41 @@ function setDocPage(c: { name: string }, id: string) {
   tab.pages = { ...tab.pages, [c.name]: id }
 }
 
+const controllerPanelView = computed<Comp | null>(() =>
+  controllerPanel.value ? { ...controllerPanel.value, size: '672,32' } : null,
+)
+const controllerPanelMeta = computed(() => {
+  const items: Record<string, string>[] = []
+  const map: { name: string; page?: string }[] = []
+  for (const c of doc.value?.controllers ?? []) {
+    items.push({ title: c.name })
+    map.push({ name: c.name })
+    for (const p of docPageOptions(c)) {
+      items.push({ title: p.name, url: 'ui://2pshu6oiau3n3g' })
+      map.push({ name: c.name, page: p.id })
+    }
+  }
+  return { items, map }
+})
+const controllerPanelSelectedIndex = computed(() => {
+  const sel = docPages.value
+  const map = controllerPanelMeta.value.map
+  for (let i = 0; i < map.length; i++) {
+    const m = map[i]
+    if (m.page !== undefined && (sel[m.name] ?? docPageOptions(doc.value?.controllers.find((c) => c.name === m.name) ?? { name: m.name })[0]?.id) === m.page) {
+      return i
+    }
+  }
+  return -1
+})
+
+function onControllerPanelHit(p: { raw: any; owner: any }) {
+  const idx = Number(p.raw?.listIndex)
+  if (!Number.isFinite(idx)) return
+  const m = controllerPanelMeta.value.map[idx]
+  if (m?.page !== undefined) setDocPage({ name: m.name }, m.page)
+}
+
 async function enterDocChild(el: Elem) {
   if (!doc.value || el.kind !== 'component' || el.depth !== 1) return
   const attrs = el.attrs ?? {}
@@ -3169,6 +3210,19 @@ onBeforeUnmount(() => {
                     :tree-selected="activeDoc"
                     @hit="onDocFrameHit"
                   />
+                  <div v-if="controllerPanelView" class="shell-controller-panel">
+                    <Stage
+                      ref="controllerPanelStage"
+                      :comp="controllerPanelView"
+                      :project="project"
+                      pkg="Builder"
+                      :selected-ids="[]"
+                      :transparent="true"
+                      :list-scroll="true"
+                      :tree-selected="controllerPanelSelectedIndex"
+                      @hit="onControllerPanelHit"
+                    />
+                  </div>
                   <div class="shell-doc-canvas">
                     <Stage
                       ref="docStage"
@@ -3926,6 +3980,28 @@ onBeforeUnmount(() => {
   height: 619px;
   overflow: auto;
   background: #666;
+}
+.shell-controller-panel {
+  position: absolute;
+  left: 37px;
+  top: 28px;
+  width: 672px;
+  height: 32px;
+  overflow: hidden;
+  background: #383838;
+  z-index: 2;
+}
+.shell-controller-panel :deep(.preview) {
+  padding: 0;
+  background: transparent !important;
+  border: 0;
+  min-height: 0;
+  text-align: left;
+  overflow: visible;
+}
+.shell-controller-panel :deep(.preview-meta),
+.shell-controller-panel :deep(.pixi-note) {
+  display: none;
 }
 .shell-doc-canvas-fallback {
   width: 100%;

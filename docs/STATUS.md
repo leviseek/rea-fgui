@@ -58,6 +58,7 @@
 | MovieClip 预览 | Library 双击 `.jta` 打开帧浏览：播放/暂停、前后帧、滑杆、0.5–4×、loop；导入入口支持 movieclip kind | `node scripts/shell_movieclip_smoke.mjs`（loading.jta 6 帧，1→3） |
 | 资源管理 | Library 操作条：重命名/移动/复制/删除；文件 + package.xml 同步，id 不变；`/api/resource/*` | `node scripts/shell_resource_smoke.mjs`（Button.xml 重命名、复制、移动、删除；validate 0 错误）；`cargo test -p fgui-model resourceedit` |
 | 发布设置 | Toolbar 发布设置打开表单：输出路径/扩展名/binary/compress/JPEG/高清/分支/图集 maxSize/paging/rotation/trim，写回 `settings/Publish.json` | `node scripts/shell_publish_settings_smoke.mjs`（path=&lt;../Out/UI&gt;、atlas.maxSize=1024） |
+| DocumentView ControllerPanel | 官方 `ControllerPanel.xml` 覆盖 DocumentView 顶部（672×32），控制器名/页项来自当前组件；点击页项切换 `docPages`，Inspector 同步高亮 | `shell_editor_smoke`（Button down 页点击后 on=down,0） |
 | 基线 | 762 个文件与 manifest 一致 | `C:/Temp/fgui-baseline2` |
 | MCP smoke | `node scripts/editor_ui_parity.mjs
 python scripts/editor_ui_publish_smoke.py

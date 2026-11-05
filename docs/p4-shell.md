@@ -411,3 +411,12 @@ node scripts/shell_dragdrop_smoke.mjs        # P4.28
   compressDesc/PNG、JPEG 质量、高清倍数、分支处理、图集 maxSize/paging/
   forceSquare/allowRotation/trimImage/尺寸选项），保存写回 `settings/Publish.json`。
 - `scripts/shell_resource_smoke.mjs`、`scripts/shell_publish_settings_smoke.mjs` 覆盖。
+
+
+## 38. DocumentView ControllerPanel
+
+- 官方 `Builder/controller/ControllerPanel.xml` 覆盖在 DocumentView 的 controllerPanel 位置
+  (37,28,672×32)，按当前组件 controllers 注入「控制器名 + 页项」列表。
+- 点击页项写 `docPages`，Stage 重绘；Inspector 控制器按钮与官方条同步高亮。
+- 资源管理、发布设置见 §37；`controllers` 仍不支持新建/删除/重命名（只切页）。
+- `shell_editor_smoke` 覆盖官方条存在与 Button down 页切换。

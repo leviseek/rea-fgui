@@ -16,7 +16,7 @@
 | --- | --- | --- |
 | `cargo fmt --all -- --check` | 通过 | CI + 本机 |
 | `cargo clippy --workspace --all-targets -- -D warnings` | 通过 | CI + 本机 |
-| `cargo test --release` | **125 passed / 0 failed** | 本机 |
+| `cargo test --release` | **126 passed / 0 failed** | 本机 |
 | `pnpm -C apps/viewer typecheck` | 通过（vue-tsc） | CI + 本机 |
 | `node scripts/gate.mjs --full` | **PASS**：9 套 / 1146 行；287 复算逐张一致；Basic 52516 B、Builder 337744 B 发布字节一致 | 本机 |
 | 像素 | 287/287 @0.5% 与 @1.0%；247 逐像素一致；最差 GroupPathBar 13 px / 0.490% | `refs/sweep287` |
@@ -56,6 +56,8 @@
 | 关系/齿轮/分组 | relation/gear* 子节点增删改（`/api/node`，保留其它字节）；成组/解组走 struct+set 批次；Inspector 有官方条目编辑 | `node scripts/shell_node_smoke.mjs`（2 元件成组/解组、relation 增改删、gearDisplay 增删）；`cargo test -p fgui-model nodeedit` |
 | 关键帧时间轴 | Inspector 时间轴有播放头/标尺；点击标尺 scrub 预览；添加/删除关键帧；拖动改 time、拖右缘改 duration；保存走 `/api/transitions` | `node scripts/shell_timeline_smoke.mjs`（2→3 帧、frame 28、拖到 35、写回） |
 | MovieClip 预览 | Library 双击 `.jta` 打开帧浏览：播放/暂停、前后帧、滑杆、0.5–4×、loop；导入入口支持 movieclip kind | `node scripts/shell_movieclip_smoke.mjs`（loading.jta 6 帧，1→3） |
+| 资源管理 | Library 操作条：重命名/移动/复制/删除；文件 + package.xml 同步，id 不变；`/api/resource/*` | `node scripts/shell_resource_smoke.mjs`（Button.xml 重命名、复制、移动、删除；validate 0 错误）；`cargo test -p fgui-model resourceedit` |
+| 发布设置 | Toolbar 发布设置打开表单：输出路径/扩展名/binary/compress/JPEG/高清/分支/图集 maxSize/paging/rotation/trim，写回 `settings/Publish.json` | `node scripts/shell_publish_settings_smoke.mjs`（path=&lt;../Out/UI&gt;、atlas.maxSize=1024） |
 | 基线 | 762 个文件与 manifest 一致 | `C:/Temp/fgui-baseline2` |
 | MCP smoke | `node scripts/editor_ui_parity.mjs
 python scripts/editor_ui_publish_smoke.py

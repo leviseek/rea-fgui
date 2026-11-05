@@ -415,6 +415,73 @@ async fn apply_commands(State(state): State<AppState>, Json(body): Json<Commands
 }
 
 #[derive(Debug, Deserialize)]
+struct ResourceEditBody {
+    project: Option<String>,
+    package: String,
+    id: String,
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    path: Option<String>,
+}
+
+async fn rename_resource(
+    State(state): State<AppState>,
+    Json(body): Json<ResourceEditBody>,
+) -> Response {
+    let p = match resolve_project(&state, body.project.as_deref()) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    match p.rename_resource(&body.package, &body.id, body.name.as_deref().unwrap_or("")) {
+        Ok(r) => Json(r).into_response(),
+        Err(e) => fail(e.to_string()),
+    }
+}
+
+async fn move_resource(
+    State(state): State<AppState>,
+    Json(body): Json<ResourceEditBody>,
+) -> Response {
+    let p = match resolve_project(&state, body.project.as_deref()) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    match p.move_resource(&body.package, &body.id, body.path.as_deref().unwrap_or("/")) {
+        Ok(r) => Json(r).into_response(),
+        Err(e) => fail(e.to_string()),
+    }
+}
+
+async fn delete_resource(
+    State(state): State<AppState>,
+    Json(body): Json<ResourceEditBody>,
+) -> Response {
+    let p = match resolve_project(&state, body.project.as_deref()) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    match p.delete_resource(&body.package, &body.id) {
+        Ok(r) => Json(r).into_response(),
+        Err(e) => fail(e.to_string()),
+    }
+}
+
+async fn copy_resource(
+    State(state): State<AppState>,
+    Json(body): Json<ResourceEditBody>,
+) -> Response {
+    let p = match resolve_project(&state, body.project.as_deref()) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    match p.copy_resource(&body.package, &body.id, body.name.as_deref()) {
+        Ok(r) => Json(r).into_response(),
+        Err(e) => fail(e.to_string()),
+    }
+}
+
+#[derive(Debug, Deserialize)]
 struct NodeEditBody {
     project: Option<String>,
     package: String,
@@ -911,6 +978,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/api/settings", get(get_settings).post(set_settings))
         .route("/api/transitions", post(set_transitions))
         .route("/api/node", post(edit_node))
+        .route("/api/resource/rename", post(rename_resource))
+        .route("/api/resource/move", post(move_resource))
+        .route("/api/resource/delete", post(delete_resource))
+        .route("/api/resource/copy", post(copy_resource))
         .route("/api/create-package", post(create_package))
         .route("/api/create-component", post(create_component))
         .route("/api/import", post(import_asset))

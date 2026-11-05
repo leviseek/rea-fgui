@@ -18,6 +18,7 @@ pub mod journal;
 mod lock;
 pub mod nodeedit;
 pub mod projectedit;
+pub mod resourceedit;
 pub mod structedit;
 pub mod transitionedit;
 
@@ -200,6 +201,10 @@ impl Package {
             by_id,
             by_name,
         })
+    }
+
+    pub(crate) fn dir(&self) -> &Path {
+        &self.dir
     }
 
     pub fn resource_by_id(&self, id: &str) -> Option<&ResourceInfo> {

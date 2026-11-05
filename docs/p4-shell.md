@@ -399,3 +399,15 @@ node scripts/shell_dragdrop_smoke.mjs        # P4.28
   0.5×/1×/2×/4×、loop；导入模态已支持 `movieclip` kind。
 - 边界：MovieClip 目前是预览/播放/导入，不是 `.jta` 帧级编辑器（增删/重排/替换帧未做）。
 - `scripts/shell_timeline_smoke.mjs` / `scripts/shell_movieclip_smoke.mjs` 覆盖。
+
+
+## 37. 资源管理 / 发布设置
+
+- Library 底部操作条：重命名、移动、复制、删除；重命名/移动用模态输入，
+  删除带确认。后端 `/api/resource/{rename,move,copy,delete}` 同步文件与
+  `package.xml`；资源 id 不变，组件里的 `src` 引用继续有效。
+- 复制自动生成 `<name>_copy.<ext>`，保留原资源属性（scale9grid 等）。
+- 发布设置：Toolbar 发布设置 → 表单（输出路径、扩展名、binaryFormat、
+  compressDesc/PNG、JPEG 质量、高清倍数、分支处理、图集 maxSize/paging/
+  forceSquare/allowRotation/trimImage/尺寸选项），保存写回 `settings/Publish.json`。
+- `scripts/shell_resource_smoke.mjs`、`scripts/shell_publish_settings_smoke.mjs` 覆盖。

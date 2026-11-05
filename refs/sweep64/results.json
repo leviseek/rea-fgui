@@ -1,30 +1,30 @@
 {
-  "generatedAt": "2026-11-05T06:07:49.642Z",
+  "generatedAt": "2026-11-05T07:17:03.104Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\64.txt",
   "fingerprint": {
     "git": {
-      "rev": "43a20fe6dc8c00e871d12e33ff3d31417863cebe",
+      "rev": "1d1107fda39e2e2459884193a72e1bb8d688e6bd",
       "dirty": true,
-      "subject": "feat: 补齐关系齿轮与成组编辑"
+      "subject": "feat: 补齐关键帧时间轴与 MovieClip 预览"
     },
     "dist": {
-      "hash": "4b2e9481c32cdfd6",
+      "hash": "bb964d6fd9feff51",
       "files": 48,
-      "bytes": 1415698,
+      "bytes": 1428121,
       "scope": "viewer-src+public+lock"
     },
     "backend": {
-      "hash": "ae1a3d7466724ce6",
-      "files": 14,
-      "bytes": 237425,
+      "hash": "7187df1a30476217",
+      "files": 15,
+      "bytes": 254229,
       "scope": "fgui-xml+fgui-model+fgui-http+Cargo.toml+Cargo.lock"
     },
     "http": {
-      "hash": "56ce3b306cabdf2a",
-      "bytes": 8326144
+      "hash": "3524189f66f6f5bf",
+      "bytes": 8412672
     }
   },
   "guideOk": true,

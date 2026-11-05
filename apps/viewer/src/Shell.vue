@@ -80,6 +80,10 @@ const selectedLibraryIndex = ref(-1)
 const settingsJson = ref<string | null>(null)
 const settingsJsonName = ref('Adaptation')
 const settingsJsonError = ref('')
+const publishSettingsOpen = ref(false)
+const publishSettingsError = ref('')
+const publishSettingsBusy = ref(false)
+const publishForm = ref<Record<string, any>>({})
 const filterOpen = ref(false)
 const filterText = ref('')
 const appliedFilter = ref('')
@@ -135,6 +139,10 @@ type LibraryRow = {
 }
 const libraryRows = ref<LibraryRow[]>([])
 const lastLibraryHit = ref<{ index: number; at: number } | null>(null)
+const libraryAction = ref<{ mode: 'rename' | 'move' | 'copy'; row: LibraryRow; value: string } | null>(null)
+const libraryActionError = ref('')
+const libraryActionBusy = ref(false)
+const librarySelectedResource = computed(() => libraryRows.value[selectedLibraryIndex.value]?.resource ?? null)
 type DocUndoEntry = { commands: Command[]; expect?: Record<string, string> }
 type DocTab = {
   key: string
@@ -965,8 +973,8 @@ async function dispatch(name: string, payload?: unknown): Promise<ShellCommand> 
       await openCanvasSettings()
       result = { dialog: 'canvasSettings' }
     } else if (name === 'publishSettings' || name === 'toolbar.publishSettings') {
-      await openSettingsJson('Publish')
-      result = { dialog: 'settingsJson', name: 'Publish' }
+      await openPublishSettings()
+      result = { dialog: 'publishSettings' }
     } else if (name === 'branch' || name === 'toolbar.branch' || name === 'publishDesc' || name === 'toolbar.publishDesc') {
       await openSettingsJson('Publish')
       result = { dialog: 'settingsJson', name: 'Publish' }
@@ -1164,6 +1172,76 @@ function onLibraryHit(p: { raw: any; owner: any }) {
 }
 
 
+
+function defaultCopyName(name: string): string {
+  const i = name.lastIndexOf('.')
+  return i > 0 ? `${name.slice(0, i)}_copy${name.slice(i)}` : `${name}_copy`
+}
+
+function openLibraryAction(mode: 'rename' | 'move' | 'copy') {
+  const row = libraryRows.value[selectedLibraryIndex.value]
+  const res = row?.resource
+  if (!res) {
+    status.value = '先在 Library 选一个资源'
+    return
+  }
+  libraryActionError.value = ''
+  libraryAction.value = {
+    mode,
+    row,
+    value: mode === 'rename' ? res.name : mode === 'move' ? res.path : defaultCopyName(res.name),
+  }
+}
+
+async function deleteLibraryResource() {
+  const row = libraryRows.value[selectedLibraryIndex.value]
+  const res = row?.resource
+  if (!res) {
+    status.value = '先在 Library 选一个资源'
+    return
+  }
+  if (!window.confirm(`删除资源 ${res.package}/${res.name}？此操作会删除文件与 package.xml 登记。`)) return
+  libraryActionBusy.value = true
+  try {
+    await api.deleteResource({ project, package: res.package, id: res.id })
+    status.value = `已删除 ${res.name}`
+    const key = `${res.package}/${res.name}`
+    const tab = docs.value.findIndex((d) => d.key === key)
+    if (tab >= 0) closeDoc(tab)
+    await refreshLibrary()
+  } catch (e) {
+    status.value = e instanceof Error ? e.message : String(e)
+  } finally {
+    libraryActionBusy.value = false
+  }
+}
+
+async function submitLibraryAction() {
+  const a = libraryAction.value
+  if (!a) return
+  const res = a.row.resource
+  if (!res) return
+  libraryActionError.value = ''
+  libraryActionBusy.value = true
+  try {
+    if (a.mode === 'rename') {
+      await api.renameResource({ project, package: res.package, id: res.id, name: a.value.trim() })
+      status.value = `已重命名 ${res.name} → ${a.value.trim()}`
+    } else if (a.mode === 'move') {
+      await api.moveResource({ project, package: res.package, id: res.id, path: a.value.trim() || '/' })
+      status.value = `已移动 ${res.name} → ${a.value.trim() || '/'}`
+    } else {
+      const r = await api.copyResource({ project, package: res.package, id: res.id, name: a.value.trim() })
+      status.value = `已复制 ${res.name} → ${r.name}`
+    }
+    libraryAction.value = null
+    await refreshLibrary()
+  } catch (e) {
+    libraryActionError.value = e instanceof Error ? e.message : String(e)
+  } finally {
+    libraryActionBusy.value = false
+  }
+}
 
 async function packageIdOf(name: string): Promise<string> {
   if (!packageIds.value[name]) {
@@ -2306,6 +2384,38 @@ function closeSettings() {
   settings.value = null
 }
 
+async function openPublishSettings() {
+  try {
+    const r = await api.settings(project, 'Publish')
+    const v = (r.value ?? {}) as Record<string, any>
+    if (!v.atlasSetting || typeof v.atlasSetting !== 'object') v.atlasSetting = {}
+    publishForm.value = v
+    publishSettingsError.value = ''
+    publishSettingsOpen.value = true
+  } catch (e) {
+    publishSettingsError.value = e instanceof Error ? e.message : String(e)
+  }
+}
+
+function closePublishSettings() {
+  publishSettingsOpen.value = false
+  publishSettingsError.value = ''
+}
+
+async function savePublishSettings() {
+  publishSettingsBusy.value = true
+  publishSettingsError.value = ''
+  try {
+    await api.writeSettings(project, 'Publish', publishForm.value)
+    status.value = '发布设置已保存'
+    publishSettingsOpen.value = false
+  } catch (e) {
+    publishSettingsError.value = e instanceof Error ? e.message : String(e)
+  } finally {
+    publishSettingsBusy.value = false
+  }
+}
+
 async function openSettingsJson(name = 'Adaptation') {
   try {
     settingsJsonName.value = name
@@ -2813,6 +2923,7 @@ function onKey(e: KeyboardEvent) {
       aiOpen.value ||
       createComp.value ||
       settingsJson.value !== null ||
+      publishSettingsOpen.value ||
       movieclipPreview.value ||
       doc.value ||
       settings.value ||
@@ -2824,10 +2935,12 @@ function onKey(e: KeyboardEvent) {
     e.preventDefault()
     if (filterOpen.value) {
       filterOpen.value = false
-    } else if (importOpen.value) closeImport()
+    } else if (libraryAction.value) libraryAction.value = null
+    else if (importOpen.value) closeImport()
     else if (aiOpen.value) closeAiConsole()
     else if (createComp.value) closeCreate()
     else if (settingsJson.value !== null) closeSettingsJson()
+    else if (publishSettingsOpen.value) closePublishSettings()
     else if (movieclipPreview.value) closeMovieclip()
     else if (doc.value) closeDoc()
     else if (settings.value) closeSettings()
@@ -3034,6 +3147,12 @@ onBeforeUnmount(() => {
         @hit="onLibraryHit"
         @hover="onHover"
       />
+      <div class="shell-library-actions">
+        <button :disabled="!librarySelectedResource" @click="openLibraryAction('rename')">重命名</button>
+        <button :disabled="!librarySelectedResource" @click="openLibraryAction('move')">移动</button>
+        <button :disabled="!librarySelectedResource" @click="openLibraryAction('copy')">复制</button>
+        <button :disabled="!librarySelectedResource || libraryActionBusy" @click="deleteLibraryResource">删除</button>
+      </div>
     </div>
     <div v-if="doc" class="shell-doc" :style="docStyle">
           <div class="shell-doc-body">
@@ -3355,6 +3474,27 @@ onBeforeUnmount(() => {
         @hit="onPopupHit"
       />
     </div>
+    <div v-if="libraryAction" class="shell-modal" @pointerdown.self="libraryAction = null">
+      <div class="shell-resource-action" @pointerdown.stop>
+        <div class="shell-json-head">
+          <span>
+            {{ libraryAction.mode === 'rename' ? '重命名资源' : libraryAction.mode === 'move' ? '移动资源' : '复制资源' }}
+            · {{ libraryAction.row.resource?.name }}
+          </span>
+          <button class="shell-doc-close" @click="libraryAction = null">×</button>
+        </div>
+        <div class="shell-resource-action-body">
+          <label>
+            {{ libraryAction.mode === 'move' ? '包内路径' : '资源名' }}
+            <input v-model="libraryAction.value" @keydown.enter="submitLibraryAction" />
+          </label>
+          <div class="shell-resource-action-actions">
+            <span class="shell-json-error">{{ libraryActionError }}</span>
+            <button :disabled="libraryActionBusy" @click="submitLibraryAction">确定</button>
+          </div>
+        </div>
+      </div>
+    </div>
     <div v-if="filterOpen" class="shell-modal" @pointerdown.self="filterOpen = false">
       <div class="shell-filter">
         <div class="shell-json-head">
@@ -3370,6 +3510,55 @@ onBeforeUnmount(() => {
         <div class="shell-filter-actions">
           <button @click="clearLibraryFilter">Clear</button>
           <button class="shell-json-save" @click="applyLibraryFilter">Apply</button>
+        </div>
+      </div>
+    </div>
+    <div v-if="publishSettingsOpen" class="shell-modal" @pointerdown.self="closePublishSettings">
+      <div class="shell-publish-settings" @pointerdown.stop>
+        <div class="shell-json-head">
+          <span>Publish Settings</span>
+          <button class="shell-doc-close" @click="closePublishSettings">×</button>
+        </div>
+        <div class="shell-publish-body">
+          <label>输出目录 <input v-model="publishForm.path" /></label>
+          <label>扩展名 <input v-model="publishForm.fileExtension" /></label>
+          <div class="shell-publish-row">
+            <label><input v-model="publishForm.binaryFormat" type="checkbox" /> binaryFormat</label>
+            <label><input v-model="publishForm.compressDesc" type="checkbox" /> compressDesc</label>
+            <label><input v-model="publishForm.compressPNG" type="checkbox" /> compressPNG</label>
+          </div>
+          <div class="shell-publish-row">
+            <label>JPEG 质量 <input v-model.number="publishForm.jpegQuality" type="number" min="0" max="100" /></label>
+            <label>高清倍数 <input v-model.number="publishForm.includeHighResolution" type="number" min="0" /></label>
+            <label>分支处理
+              <select v-model.number="publishForm.branchProcessing">
+                <option :value="0">不处理</option>
+                <option :value="1">合并分支</option>
+              </select>
+            </label>
+          </div>
+          <fieldset>
+            <legend>图集</legend>
+            <div class="shell-publish-row">
+              <label>最大尺寸 <input v-model.number="publishForm.atlasSetting.maxSize" type="number" min="64" /></label>
+              <label>尺寸选项
+                <select v-model="publishForm.atlasSetting.sizeOption">
+                  <option value="pot">POT</option>
+                  <option value="any">任意</option>
+                </select>
+              </label>
+              <label><input v-model="publishForm.atlasSetting.paging" type="checkbox" /> 分页</label>
+            </div>
+            <div class="shell-publish-row">
+              <label><input v-model="publishForm.atlasSetting.forceSquare" type="checkbox" /> 强制正方形</label>
+              <label><input v-model="publishForm.atlasSetting.allowRotation" type="checkbox" /> 允许旋转</label>
+              <label><input v-model="publishForm.atlasSetting.trimImage" type="checkbox" /> 裁剪空白</label>
+            </div>
+          </fieldset>
+        </div>
+        <div class="shell-publish-actions">
+          <span class="shell-json-error">{{ publishSettingsError }}</span>
+          <button :disabled="publishSettingsBusy" @click="savePublishSettings">保存</button>
         </div>
       </div>
     </div>
@@ -3610,6 +3799,62 @@ onBeforeUnmount(() => {
   background: #2b2b2b;
   border: 1px solid #111;
   overflow: hidden;
+}
+.shell-library-actions {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 4px;
+  background: #2b2b2b;
+  border-top: 1px solid #111;
+}
+.shell-library-actions button {
+  background: #1e1e1e;
+  color: #bdbdbd;
+  border: 1px solid #111;
+  font: 11px Arial, sans-serif;
+  padding: 1px 6px;
+}
+.shell-resource-action {
+  width: 360px;
+  background: #2b2b2b;
+  border: 1px solid #111;
+  color: #d8d8d8;
+  font: 12px Arial, sans-serif;
+}
+.shell-resource-action-body {
+  padding: 8px;
+}
+.shell-resource-action-body label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.shell-resource-action-body input {
+  flex: 1;
+  min-width: 0;
+  background: #1e1e1e;
+  color: #d8d8d8;
+  border: 1px solid #111;
+  padding: 3px 5px;
+  font: 12px Arial, sans-serif;
+}
+.shell-resource-action-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 8px;
+}
+.shell-resource-action-actions button {
+  background: #3d5070;
+  color: #fff;
+  border: 1px solid #6f8fbf;
+  padding: 2px 12px;
 }
 .shell-library-resize {
   position: absolute;
@@ -4322,6 +4567,68 @@ onBeforeUnmount(() => {
   color: #9ad;
   font: 11px Arial, sans-serif;
   pointer-events: none;
+}
+.shell-publish-settings {
+  width: 500px;
+  max-height: 720px;
+  display: flex;
+  flex-direction: column;
+  background: #2b2b2b;
+  border: 1px solid #111;
+  color: #d8d8d8;
+  font: 12px Arial, sans-serif;
+}
+.shell-publish-body {
+  padding: 8px;
+  overflow: auto;
+}
+.shell-publish-body > label,
+.shell-publish-row > label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 3px 0;
+}
+.shell-publish-body input:not([type='checkbox']),
+.shell-publish-body select {
+  background: #1e1e1e;
+  color: #d8d8d8;
+  border: 1px solid #111;
+  padding: 2px 4px;
+  font: 12px Arial, sans-serif;
+  min-width: 0;
+}
+.shell-publish-body > label input {
+  flex: 1;
+}
+.shell-publish-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.shell-publish-row input[type='number'] {
+  width: 64px;
+}
+.shell-publish-body fieldset {
+  border: 1px solid #3a3a3a;
+  margin: 6px 0;
+  padding: 4px 8px;
+}
+.shell-publish-body legend {
+  color: #9ad;
+}
+.shell-publish-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 8px;
+  border-top: 1px solid #111;
+}
+.shell-publish-actions button {
+  background: #3d5070;
+  color: #fff;
+  border: 1px solid #6f8fbf;
+  padding: 2px 12px;
 }
 .shell-json {
   width: 560px;

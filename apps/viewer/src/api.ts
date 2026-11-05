@@ -316,6 +316,51 @@ export const api = {
     if (!res.ok) throw new Error(data.error ?? res.statusText)
     return data
   },
+  renameResource: async (body: { project: string; package: string; id: string; name: string }) => {
+    const res = await fetch('/api/resource/rename', {
+      method: 'POST',
+      headers: authHeaders({ 'content-type': 'application/json' }),
+      body: JSON.stringify(body),
+    })
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error ?? res.statusText)
+    return data as { id: string; name: string; path: string; file: string | null }
+  },
+  moveResource: async (body: { project: string; package: string; id: string; path: string }) => {
+    const res = await fetch('/api/resource/move', {
+      method: 'POST',
+      headers: authHeaders({ 'content-type': 'application/json' }),
+      body: JSON.stringify(body),
+    })
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error ?? res.statusText)
+    return data as { id: string; name: string; path: string; file: string | null }
+  },
+  deleteResource: async (body: { project: string; package: string; id: string }) => {
+    const res = await fetch('/api/resource/delete', {
+      method: 'POST',
+      headers: authHeaders({ 'content-type': 'application/json' }),
+      body: JSON.stringify(body),
+    })
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error ?? res.statusText)
+    return data as { id: string; name: string; path: string; file: string | null }
+  },
+  copyResource: async (body: {
+    project: string
+    package: string
+    id: string
+    name?: string
+  }) => {
+    const res = await fetch('/api/resource/copy', {
+      method: 'POST',
+      headers: authHeaders({ 'content-type': 'application/json' }),
+      body: JSON.stringify(body),
+    })
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error ?? res.statusText)
+    return data as { id: string; name: string; path: string; file: string | null }
+  },
   editNode: async (body: {
     project: string
     package: string

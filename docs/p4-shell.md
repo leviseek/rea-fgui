@@ -373,3 +373,17 @@ node scripts/shell_dragdrop_smoke.mjs        # P4.28
   其余字段继续按同一注册表补。
 - `scripts/shell_editor_smoke.mjs` 新增：官方 TextPropsPanel 存在（270×255）、
   改 text=EditorProbe 写回；BasicPropsPanel 改 X=20 写回；tabs/hierarchy/timeline 同时验收。
+
+
+## 35. 关系 / 齿轮 / 分组
+
+- Inspector 的「关系/齿轮」区列出选中元件的 relation/gear* 子节点；可改属性、删除；
+  下拉添加 relation / gearDisplay / gearXY / gearSize / gearColor / gearLook /
+  gearText / gearIcon。
+- 写入走 `POST /api/node`（`fgui-model` 的 `Project::edit_node`）：只改指定父元件的
+  子节点，保留 displayList 及其它字节；`cargo test -p fgui-model nodeedit` 覆盖
+  relation 增改删与 gearDisplay 添加。暂未并入逆命令栈。
+- 「成组/解组」走现有命令层：`struct add` 生成 `<group advanced="true">` +
+  `set group=<id>` 批量写入，逆命令可撤销；解组清 `group` 并在成员全选时删除 group 节点。
+- `scripts/shell_node_smoke.mjs`：Button 的 n5/n6 成组→解组；n5 添加 relation、
+  改 target=n6、删除；添加/删除 gearDisplay；全部通过。

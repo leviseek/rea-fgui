@@ -415,6 +415,40 @@ async fn apply_commands(State(state): State<AppState>, Json(body): Json<Commands
 }
 
 #[derive(Debug, Deserialize)]
+struct NodeEditBody {
+    project: Option<String>,
+    package: String,
+    component: String,
+    parent: String,
+    kind: String,
+    #[serde(default)]
+    index: Option<usize>,
+    action: String,
+    #[serde(default)]
+    attrs: BTreeMap<String, String>,
+}
+
+/// 元件子节点（relation / gear*）编辑。
+async fn edit_node(State(state): State<AppState>, Json(body): Json<NodeEditBody>) -> Response {
+    let p = match resolve_project(&state, body.project.as_deref()) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    match p.edit_node(
+        &body.package,
+        &body.component,
+        &body.parent,
+        &body.kind,
+        body.index,
+        &body.action,
+        &body.attrs,
+    ) {
+        Ok(()) => Json(serde_json::json!({ "written": true })).into_response(),
+        Err(e) => fail(e.to_string()),
+    }
+}
+
+#[derive(Debug, Deserialize)]
 struct TransitionsBody {
     project: Option<String>,
     package: String,
@@ -876,6 +910,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/api/undo", post(undo))
         .route("/api/settings", get(get_settings).post(set_settings))
         .route("/api/transitions", post(set_transitions))
+        .route("/api/node", post(edit_node))
         .route("/api/create-package", post(create_package))
         .route("/api/create-component", post(create_component))
         .route("/api/import", post(import_asset))

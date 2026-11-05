@@ -173,6 +173,10 @@ const docDirty = computed(() =>
     .filter(([k, v]) => v !== docSelected.value?.attrs[k]),
 )
 const docCanStruct = computed(() => !docBusy.value && docRootSelection.value.length > 0)
+const docCanGroup = computed(() => !docBusy.value && docRootSelection.value.length >= 2)
+const docCanUngroup = computed(
+  () => !docBusy.value && docRootSelection.value.some((e) => (e.attrs.group ?? '') !== ''),
+)
 const docTransitionsDirty = computed(
   () => JSON.stringify(docTransitions.value) !== JSON.stringify(doc.value?.transitions ?? []),
 )
@@ -188,6 +192,8 @@ const docNotice = ref('')
 const docError = ref('')
 const docDraft = ref<Record<string, string>>({})
 const docTransitions = ref<TransitionInfo[]>([])
+const docNewNodeKind = ref('relation')
+const docNodeDraft = ref<Record<string, string>[]>([])
 const docFrame = ref<Comp | null>(null)
 const docFrameStage = ref<any>(null)
 const basicProps = ref<Comp | null>(null)
@@ -232,6 +238,36 @@ const hierarchySelectedIndex = computed(() => {
   if (!id) return -1
   return hierarchyElements.value.findIndex((e) => e.id === id)
 })
+type DocNodeChild = { kind: string; index: number; attrs: Record<string, string> }
+const docNodeChildren = computed<DocNodeChild[]>(() => {
+  const sel = docSelected.value
+  const els = doc.value?.elements ?? []
+  if (!sel) return []
+  const at = els.findIndex((e) => e === sel)
+  if (at < 0) return []
+  const out: DocNodeChild[] = []
+  const counts = new Map<string, number>()
+  for (let i = at + 1; i < els.length; i++) {
+    const e = els[i]
+    if (e.depth <= sel.depth) break
+    if (e.depth !== sel.depth + 1) continue
+    if (e.kind !== 'relation' && !e.kind.startsWith('gear')) continue
+    const index = counts.get(e.kind) ?? 0
+    counts.set(e.kind, index + 1)
+    out.push({ kind: e.kind, index, attrs: { ...e.attrs } })
+  }
+  return out
+})
+
+function resetDocNodeDraft() {
+  docNodeDraft.value = docNodeChildren.value.map((n) => ({ ...n.attrs }))
+}
+
+watch(
+  () => docNodeChildren.value.map((n) => `${n.kind}:${n.index}`).join('|'),
+  () => resetDocNodeDraft(),
+  { immediate: true },
+)
 const docResKey = (r: Res) => `${r.package}/${r.id}`
 const docResLabel = (r: Res) => {
   const inner = `${r.path === '/' ? '' : r.path.replace(/^\//, '')}${r.name}`
@@ -1468,6 +1504,192 @@ async function docStructClone() {
   }
 }
 
+function nextGroupId(): string {
+  let max = 0
+  for (const e of doc.value?.elements ?? []) {
+    const m = /^n(\d+)(?:_|$)/.exec(e.id || '')
+    if (m) max = Math.max(max, Number(m[1]))
+  }
+  return `n${max + 1}_grp`
+}
+
+async function docStructGroup() {
+  if (!doc.value || docBusy.value) return
+  const els = docRootSelection.value
+  if (els.length < 2) {
+    docNotice.value = '至少选两个元件才能成组'
+    return
+  }
+  let x0 = Infinity
+  let y0 = Infinity
+  let x1 = -Infinity
+  let y1 = -Infinity
+  for (const e of els) {
+    const [x, y] = size(e.attrs.xy)
+    const [w, h] = size(e.attrs.size)
+    x0 = Math.min(x0, x)
+    y0 = Math.min(y0, y)
+    x1 = Math.max(x1, x + w)
+    y1 = Math.max(y1, y + h)
+  }
+  const gid = nextGroupId()
+  const comp = doc.value
+  const cmds: Command[] = [
+    {
+      type: 'struct',
+      op: 'add',
+      package: comp.package,
+      component: comp.component,
+      kind: 'group',
+      name: 'group',
+      new_id: gid,
+      attrs: {
+        xy: `${Math.round(x0)},${Math.round(y0)}`,
+        size: `${Math.max(1, Math.round(x1 - x0))},${Math.max(1, Math.round(y1 - y0))}`,
+        advanced: 'true',
+      },
+    } as Command,
+    ...els.map(
+      (e) =>
+        ({
+          type: 'set',
+          package: comp.package,
+          component: comp.component,
+          element: e.id,
+          attrs: { group: gid },
+        }) as Command,
+    ),
+  ]
+  const rep = await applyDocCommands(cmds, `已成组（${els.length} 个元件）`)
+  if (rep) {
+    rememberDoc(rep)
+    selectDocIds([gid])
+  }
+}
+
+async function docStructUngroup() {
+  if (!doc.value || docBusy.value) return
+  const comp = doc.value
+  const els = docRootSelection.value.filter((e) => (e.attrs.group ?? '') !== '')
+  if (!els.length) {
+    docNotice.value = '选中的元件不在组里'
+    return
+  }
+  const groups = new Set(els.map((e) => String(e.attrs.group)))
+  const cmds: Command[] = els.map(
+    (e) =>
+      ({
+        type: 'set',
+        package: comp.package,
+        component: comp.component,
+        element: e.id,
+        remove: ['group'],
+      }) as Command,
+  )
+  for (const gid of groups) {
+    const members = (doc.value?.elements ?? []).filter((e) => e.attrs.group === gid)
+    if (members.every((e) => docSelectedIds.value.includes(e.id))) {
+      cmds.push(docStructCmd('remove', gid))
+    }
+  }
+  const rep = await docApplyBatch(cmds, '已解组')
+  if (rep) rememberDoc(rep)
+}
+
+async function docApplyBatch(cmds: Command[], label: string) {
+  return applyDocCommands(cmds, label)
+}
+
+async function reloadDocOnly() {
+  const tab = currentDocTab()
+  if (!tab) return
+  try {
+    const c = await api.component(project, tab.comp.package, tab.comp.component)
+    const keep = [...tab.selected]
+    tab.comp = c
+    tab.selected = keep.filter((id) => c.elements.some((e) => e.id === id))
+  } catch {
+    // 保持画面
+  }
+}
+
+async function addDocNode() {
+  const s = docSelected.value
+  if (!s || !doc.value) return
+  const kind = docNewNodeKind.value
+  let attrs: Record<string, string> = {}
+  if (kind === 'relation') {
+    attrs = { target: '', sidePair: 'center-center' }
+  } else if (kind.startsWith('gear')) {
+    const c = doc.value.controllers[0]
+    attrs = {
+      controller: c?.name ?? '',
+      pages: c ? (docPageOptions(c)[0]?.id ?? '0') : '0',
+    }
+    if (kind === 'gearColor') attrs.values = '#ffffff'
+    if (kind === 'gearText') attrs.values = ''
+    if (kind === 'gearIcon') attrs.values = ''
+  }
+  try {
+    await api.editNode({
+      project,
+      package: doc.value.package,
+      component: doc.value.component,
+      parent: s.id || s.name,
+      kind,
+      action: 'add',
+      attrs,
+    })
+    await reloadDocOnly()
+    docNotice.value = `已添加 ${kind}`
+  } catch (e) {
+    docError.value = e instanceof Error ? e.message : String(e)
+  }
+}
+
+async function saveDocNode(i: number) {
+  const s = docSelected.value
+  const n = docNodeChildren.value[i]
+  if (!s || !n || !doc.value) return
+  try {
+    await api.editNode({
+      project,
+      package: doc.value.package,
+      component: doc.value.component,
+      parent: s.id || s.name,
+      kind: n.kind,
+      index: n.index,
+      action: 'set',
+      attrs: docNodeDraft.value[i] ?? {},
+    })
+    await reloadDocOnly()
+    docNotice.value = `已保存 ${n.kind}`
+  } catch (e) {
+    docError.value = e instanceof Error ? e.message : String(e)
+  }
+}
+
+async function removeDocNode(i: number) {
+  const s = docSelected.value
+  const n = docNodeChildren.value[i]
+  if (!s || !n || !doc.value) return
+  try {
+    await api.editNode({
+      project,
+      package: doc.value.package,
+      component: doc.value.component,
+      parent: s.id || s.name,
+      kind: n.kind,
+      index: n.index,
+      action: 'remove',
+    })
+    await reloadDocOnly()
+    docNotice.value = `已删除 ${n.kind}`
+  } catch (e) {
+    docError.value = e instanceof Error ? e.message : String(e)
+  }
+}
+
 async function docStructMove(dir: -1 | 1) {
   if (!doc.value || docBusy.value) return
   const ids = docRootSelection.value.map((e) => e.id)
@@ -2450,6 +2672,9 @@ onMounted(async () => {
     openAiConsole,
     runAiConsole,
     syncOfficialPanels,
+    selectDocIds,
+    docStructGroup,
+    docStructUngroup,
     get panels() {
       return {
         docFrame: !!docFrame.value,
@@ -2646,6 +2871,8 @@ onBeforeUnmount(() => {
                 <button :disabled="!docCanStruct" @click="docStructMove(-1)">上移</button>
                 <button :disabled="!docCanStruct" @click="docStructMove(1)">下移</button>
                 <button :disabled="!docSelectedChild || docBusy" @click="docSelected && enterDocChild(docSelected)">进入</button>
+                <button :disabled="!docCanGroup" @click="docStructGroup">成组</button>
+                <button :disabled="!docCanUngroup" @click="docStructUngroup">解组</button>
               </div>
               <div v-if="basicProps" class="shell-official-panel shell-basic-props">
                 <Stage
@@ -2719,6 +2946,35 @@ onBeforeUnmount(() => {
                 >
                   <span class="kind">{{ e.kind }}</span>
                   <span class="name">{{ e.name }}</span>
+                </div>
+              </div>
+              <div class="shell-inspector-section">关系/齿轮</div>
+              <div class="shell-node-editor">
+                <div v-for="(n, ni) in docNodeChildren" :key="n.kind + ':' + n.index" class="shell-node-block">
+                  <div class="shell-node-head">
+                    <span>{{ n.kind }}</span>
+                    <button @click="removeDocNode(ni)">×</button>
+                  </div>
+                  <label v-for="[k, v] in Object.entries(n.attrs)" :key="k" class="shell-node-attr">
+                    <span>{{ k }}</span>
+                    <input v-model="docNodeDraft[ni][k]" :placeholder="v" />
+                  </label>
+                  <div class="shell-node-actions">
+                    <button @click="saveDocNode(ni)">保存 {{ n.kind }}</button>
+                  </div>
+                </div>
+                <div class="shell-node-actions">
+                  <select v-model="docNewNodeKind">
+                    <option value="relation">relation</option>
+                    <option value="gearDisplay">gearDisplay</option>
+                    <option value="gearXY">gearXY</option>
+                    <option value="gearSize">gearSize</option>
+                    <option value="gearColor">gearColor</option>
+                    <option value="gearLook">gearLook</option>
+                    <option value="gearText">gearText</option>
+                    <option value="gearIcon">gearIcon</option>
+                  </select>
+                  <button :disabled="!docSelected" @click="addDocNode">添加</button>
                 </div>
               </div>
               <template v-if="doc.controllers.length">
@@ -3319,6 +3575,59 @@ onBeforeUnmount(() => {
 .shell-hier-row .name {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.shell-node-editor {
+  padding: 4px 6px;
+}
+.shell-node-block {
+  border: 1px solid #3a3a3a;
+  background: #262626;
+  margin: 3px 0;
+  padding: 3px;
+}
+.shell-node-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #9ad;
+  margin-bottom: 2px;
+}
+.shell-node-head button {
+  background: #333;
+  color: #d8d8d8;
+  border: 1px solid #111;
+}
+.shell-node-attr {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 1px 0;
+}
+.shell-node-attr span {
+  width: 72px;
+  color: #8a8a8a;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.shell-node-attr input {
+  flex: 1;
+  min-width: 0;
+  background: #1e1e1e;
+  color: #d8d8d8;
+  border: 1px solid #111;
+  font: 10px Consolas, monospace;
+}
+.shell-node-actions {
+  display: flex;
+  gap: 3px;
+  margin-top: 3px;
+}
+.shell-node-actions select,
+.shell-node-actions button {
+  background: #1e1e1e;
+  color: #bdbdbd;
+  border: 1px solid #111;
+  font: 11px Arial, sans-serif;
 }
 .shell-controller {
   padding: 3px 6px;

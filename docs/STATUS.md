@@ -16,7 +16,7 @@
 | --- | --- | --- |
 | `cargo fmt --all -- --check` | 通过 | CI + 本机 |
 | `cargo clippy --workspace --all-targets -- -D warnings` | 通过 | CI + 本机 |
-| `cargo test --release` | **123 passed / 0 failed** | 本机 |
+| `cargo test --release` | **125 passed / 0 failed** | 本机 |
 | `pnpm -C apps/viewer typecheck` | 通过（vue-tsc） | CI + 本机 |
 | `node scripts/gate.mjs --full` | **PASS**：9 套 / 1146 行；287 复算逐张一致；Basic 52516 B、Builder 337744 B 发布字节一致 | 本机 |
 | 像素 | 287/287 @0.5% 与 @1.0%；247 逐像素一致；最差 GroupPathBar 13 px / 0.490% | `refs/sweep287` |
@@ -53,6 +53,7 @@
 | 编辑器工作区（官方 UI） | 官方 DocumentView/HierarchyView/BasicPropsPanel/TimelineView 接入；Library 从 y=54 起、文档落在 DocumentView 的 docContainer；tabs 切换/关闭、层级选中、基本属性应用、动效列表/播放；自绘面板只作 fallback/「更多属性」 | `node scripts/shell_editor_smoke.mjs`；见 [p4-shell.md](p4-shell.md) §33 |
 | 动效编辑 | Inspector 表格式 time/type/target/value/duration 编辑，`/api/transitions` 整体重建 `<transition>`；官方 TimelineView 显示 transition 名称并可点击播放 | `shell_editor_smoke`（newVersionShow time 0→7）；`cargo test -p fgui-model transitionedit` |
 | 专用属性面板 | 按选中 kind 加载官方 Text/Image/Graph/Com/List/Group/Loader/MovieClip PropsPanel；TextPropsPanel 已绑定 text/fontSize/leading/letterSpacing/bold/italic/underline/strike/align/vAlign 并可写回；Image 绑定 brightness/flip/fillAmount | `node scripts/shell_editor_smoke.mjs`（TextPropsPanel 改 text=EditorProbe）；其余面板字段按同一注册表继续补 |
+| 关系/齿轮/分组 | relation/gear* 子节点增删改（`/api/node`，保留其它字节）；成组/解组走 struct+set 批次；Inspector 有官方条目编辑 | `node scripts/shell_node_smoke.mjs`（2 元件成组/解组、relation 增改删、gearDisplay 增删）；`cargo test -p fgui-model nodeedit` |
 | 基线 | 762 个文件与 manifest 一致 | `C:/Temp/fgui-baseline2` |
 | MCP smoke | `node scripts/editor_ui_parity.mjs
 python scripts/editor_ui_publish_smoke.py

@@ -16,6 +16,7 @@ mod atomic;
 pub mod commands;
 pub mod journal;
 mod lock;
+pub mod nodeedit;
 pub mod projectedit;
 pub mod structedit;
 pub mod transitionedit;

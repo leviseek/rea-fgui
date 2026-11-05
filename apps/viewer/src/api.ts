@@ -316,6 +316,25 @@ export const api = {
     if (!res.ok) throw new Error(data.error ?? res.statusText)
     return data
   },
+  editNode: async (body: {
+    project: string
+    package: string
+    component: string
+    parent: string
+    kind: string
+    index?: number
+    action: 'add' | 'set' | 'remove'
+    attrs?: Record<string, string>
+  }): Promise<{ written: boolean }> => {
+    const res = await fetch('/api/node', {
+      method: 'POST',
+      headers: authHeaders({ 'content-type': 'application/json' }),
+      body: JSON.stringify(body),
+    })
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error ?? res.statusText)
+    return data
+  },
   saveTransitions: async (body: {
     project: string
     package: string

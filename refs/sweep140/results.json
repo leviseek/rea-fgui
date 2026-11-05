@@ -1,19 +1,19 @@
 {
-  "generatedAt": "2026-11-05T05:06:41.506Z",
+  "generatedAt": "2026-11-05T06:08:39.252Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\140.txt",
   "fingerprint": {
     "git": {
-      "rev": "c95ed6a08d21dc82f5244eb69dba1243a53aaa8a",
+      "rev": "43a20fe6dc8c00e871d12e33ff3d31417863cebe",
       "dirty": true,
-      "subject": "feat: 接入官方专用属性面板"
+      "subject": "feat: 补齐关系齿轮与成组编辑"
     },
     "dist": {
-      "hash": "b57c00a5259bddfc",
+      "hash": "4b2e9481c32cdfd6",
       "files": 48,
-      "bytes": 1401045,
+      "bytes": 1415698,
       "scope": "viewer-src+public+lock"
     },
     "backend": {

@@ -387,3 +387,15 @@ node scripts/shell_dragdrop_smoke.mjs        # P4.28
   `set group=<id>` 批量写入，逆命令可撤销；解组清 `group` 并在成员全选时删除 group 节点。
 - `scripts/shell_node_smoke.mjs`：Button 的 n5/n6 成组→解组；n5 添加 relation、
   改 target=n6、删除；添加/删除 gearDisplay；全部通过。
+
+
+## 36. 关键帧时间轴与 MovieClip
+
+- Inspector 新增「关键帧时间轴」：选择 transition，标尺点击/拖动 scrub，
+  调用 `Stage.freezeTransition` 定格；「+帧」「删帧」；关键帧拖动改 `time`
+  （右缘手柄改 `duration`）；「保存」走 `/api/transitions`。
+- 时间轴状态与 Table 编辑共用 `docTransitions`；当前帧按 transition.fps 换算成秒。
+- Library 双击 `.jta` 打开 MovieClip 预览：帧图、播放/暂停、前后帧、滑杆、
+  0.5×/1×/2×/4×、loop；导入模态已支持 `movieclip` kind。
+- 边界：MovieClip 目前是预览/播放/导入，不是 `.jta` 帧级编辑器（增删/重排/替换帧未做）。
+- `scripts/shell_timeline_smoke.mjs` / `scripts/shell_movieclip_smoke.mjs` 覆盖。

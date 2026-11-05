@@ -54,6 +54,8 @@
 | 动效编辑 | Inspector 表格式 time/type/target/value/duration 编辑，`/api/transitions` 整体重建 `<transition>`；官方 TimelineView 显示 transition 名称并可点击播放 | `shell_editor_smoke`（newVersionShow time 0→7）；`cargo test -p fgui-model transitionedit` |
 | 专用属性面板 | 按选中 kind 加载官方 Text/Image/Graph/Com/List/Group/Loader/MovieClip PropsPanel；TextPropsPanel 已绑定 text/fontSize/leading/letterSpacing/bold/italic/underline/strike/align/vAlign 并可写回；Image 绑定 brightness/flip/fillAmount | `node scripts/shell_editor_smoke.mjs`（TextPropsPanel 改 text=EditorProbe）；其余面板字段按同一注册表继续补 |
 | 关系/齿轮/分组 | relation/gear* 子节点增删改（`/api/node`，保留其它字节）；成组/解组走 struct+set 批次；Inspector 有官方条目编辑 | `node scripts/shell_node_smoke.mjs`（2 元件成组/解组、relation 增改删、gearDisplay 增删）；`cargo test -p fgui-model nodeedit` |
+| 关键帧时间轴 | Inspector 时间轴有播放头/标尺；点击标尺 scrub 预览；添加/删除关键帧；拖动改 time、拖右缘改 duration；保存走 `/api/transitions` | `node scripts/shell_timeline_smoke.mjs`（2→3 帧、frame 28、拖到 35、写回） |
+| MovieClip 预览 | Library 双击 `.jta` 打开帧浏览：播放/暂停、前后帧、滑杆、0.5–4×、loop；导入入口支持 movieclip kind | `node scripts/shell_movieclip_smoke.mjs`（loading.jta 6 帧，1→3） |
 | 基线 | 762 个文件与 manifest 一致 | `C:/Temp/fgui-baseline2` |
 | MCP smoke | `node scripts/editor_ui_parity.mjs
 python scripts/editor_ui_publish_smoke.py

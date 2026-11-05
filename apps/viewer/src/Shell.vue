@@ -180,6 +180,41 @@ const docCanUngroup = computed(
 const docTransitionsDirty = computed(
   () => JSON.stringify(docTransitions.value) !== JSON.stringify(doc.value?.transitions ?? []),
 )
+const currentTransition = computed<TransitionInfo | null>(
+  () => docTransitions.value[timelineIndex.value] ?? null,
+)
+const timelineFps = computed(() => {
+  const fps = Number(currentTransition.value?.fps ?? 24)
+  return Number.isFinite(fps) && fps > 0 ? fps : 24
+})
+const timelineFrames = computed(() => {
+  const t = currentTransition.value
+  let max = 60
+  for (const it of t?.items ?? []) {
+    max = Math.max(max, (Number(it.time) || 0) + (Number(it.duration) || 0))
+  }
+  return Math.max(1, Math.round(max + 10))
+})
+const playheadPct = computed(() =>
+  Math.max(0, Math.min(100, (timelinePlayhead.value / timelineFrames.value) * 100)),
+)
+const timelineTicks = computed(() => {
+  const total = timelineFrames.value
+  const step = Math.max(1, Math.round(total / 4))
+  return [0, step, step * 2, step * 3, total].map((f) => ({
+    frame: f,
+    left: Math.max(0, Math.min(100, (f / total) * 100)),
+  }))
+})
+
+watch(
+  () => [docKeyOf(), docTransitions.value.length, timelineIndex.value],
+  () => {
+    if (timelineIndex.value >= docTransitions.value.length) timelineIndex.value = 0
+    timelineKeyIndex.value = -1
+    timelinePlayhead.value = 0
+  },
+)
 const docSelectedChild = computed(
   () => docSelected.value?.kind === 'component' && docSelected.value.depth === 1,
 )
@@ -192,6 +227,23 @@ const docNotice = ref('')
 const docError = ref('')
 const docDraft = ref<Record<string, string>>({})
 const docTransitions = ref<TransitionInfo[]>([])
+const timelineIndex = ref(0)
+const timelinePlayhead = ref(0)
+const timelineKeyIndex = ref(-1)
+type TimelineDrag = { mode: 'scrub' | 'move' | 'resize'; index: number; startX: number; startFrame: number; startDuration: number; width: number }
+const timelineDrag = ref<TimelineDrag | null>(null)
+type MovieclipPreview = {
+  name: string
+  package: string
+  id: string
+  frames: { delay: number; png: string }[]
+  index: number
+  playing: boolean
+  loop: boolean
+  speed: number
+}
+const movieclipPreview = ref<MovieclipPreview | null>(null)
+let movieclipTimer = 0
 const docNewNodeKind = ref('relation')
 const docNodeDraft = ref<Record<string, string>[]>([])
 const docFrame = ref<Comp | null>(null)
@@ -1104,7 +1156,8 @@ function onLibraryHit(p: { raw: any; owner: any }) {
   const prev = lastLibraryHit.value
   if (prev && prev.index === idx && now - prev.at < 450) {
     lastLibraryHit.value = null
-    void openDoc(row.resource)
+    if (row.resource.kind === 'movieclip') void previewMovieclip(row.resource)
+    else void openDoc(row.resource)
     return
   }
   lastLibraryHit.value = { index: idx, at: now }
@@ -1262,6 +1315,122 @@ async function saveDocTransitions() {
   } finally {
     docBusy.value = false
   }
+}
+
+function freezeTimelineAt(frame: number) {
+  const t = currentTransition.value
+  timelinePlayhead.value = Math.max(0, Math.round(frame))
+  if (!t) return
+  void docStage.value?.freezeTransition?.(t, timelinePlayhead.value / timelineFps.value)
+}
+
+function startTimelineScrub(e: PointerEvent) {
+  const t = currentTransition.value
+  if (!t) return
+  const el = e.currentTarget as HTMLElement
+  const rect = el.getBoundingClientRect()
+  timelineDrag.value = {
+    mode: 'scrub',
+    index: -1,
+    startX: e.clientX,
+    startFrame: 0,
+    startDuration: 0,
+    width: rect.width || 1,
+  }
+  const move = (ev: PointerEvent) => {
+    const d = timelineDrag.value
+    if (!d || d.mode !== 'scrub') return
+    const pct = Math.max(0, Math.min(1, (ev.clientX - rect.left) / d.width))
+    freezeTimelineAt(pct * timelineFrames.value)
+  }
+  move(e)
+  window.addEventListener('pointermove', move)
+  window.addEventListener(
+    'pointerup',
+    () => {
+      window.removeEventListener('pointermove', move)
+      timelineDrag.value = null
+    },
+    { once: true },
+  )
+}
+
+function playTimeline() {
+  const t = currentTransition.value
+  if (t) void docStage.value?.playTransition?.(t)
+}
+
+function stopTimeline() {
+  docStage.value?.stopTransition?.()
+}
+
+function addTimelineKeyframe() {
+  const t = currentTransition.value
+  if (!t) return
+  t.items.push({
+    time: String(Math.max(0, Math.round(timelinePlayhead.value))),
+    type: 'XY',
+    target: '',
+    value: '',
+  })
+  timelineKeyIndex.value = t.items.length - 1
+}
+
+function removeTimelineKeyframe() {
+  const t = currentTransition.value
+  if (!t || timelineKeyIndex.value < 0) return
+  t.items.splice(timelineKeyIndex.value, 1)
+  timelineKeyIndex.value = -1
+}
+
+function startKeyframeDrag(e: PointerEvent, mode: 'move' | 'resize', index: number) {
+  const t = currentTransition.value
+  const item = t?.items[index]
+  if (!t || !item) return
+  const key = e.currentTarget as HTMLElement
+  const track = key.closest('.shell-timeline-track') as HTMLElement | null
+  const width = track?.getBoundingClientRect().width || 1
+  timelineKeyIndex.value = index
+  timelineDrag.value = {
+    mode,
+    index,
+    startX: e.clientX,
+    startFrame: Number(item.time) || 0,
+    startDuration: Number(item.duration) || 0,
+    width,
+  }
+  const move = (ev: PointerEvent) => {
+    const d = timelineDrag.value
+    if (!d || d.mode === 'scrub') return
+    const delta = ((ev.clientX - d.startX) / d.width) * timelineFrames.value
+    const cur = currentTransition.value?.items[d.index]
+    if (!cur) return
+    if (d.mode === 'move') {
+      cur.time = String(Math.max(0, Math.round(d.startFrame + delta)))
+      timelinePlayhead.value = Number(cur.time) || 0
+    } else {
+      cur.duration = String(Math.max(0, Math.round(d.startDuration + delta)))
+    }
+  }
+  window.addEventListener('pointermove', move)
+  window.addEventListener(
+    'pointerup',
+    () => {
+      window.removeEventListener('pointermove', move)
+      timelineDrag.value = null
+      freezeTimelineAt(timelinePlayhead.value)
+    },
+    { once: true },
+  )
+  e.preventDefault()
+}
+
+function keyframeStyle(item: Record<string, string>) {
+  const total = timelineFrames.value
+  const left = Math.max(0, Math.min(100, ((Number(item.time) || 0) / total) * 100))
+  const dur = Math.max(0, Number(item.duration) || 0)
+  const width = Math.max(2, Math.min(100 - left, (dur / total) * 100))
+  return { left: `${left}%`, width: `${width}%` }
 }
 
 function revertDocTransitions() {
@@ -1867,6 +2036,97 @@ function onLibraryPointerDown(e: PointerEvent) {
   dropStart = { row, x: e.clientX, y: e.clientY }
   window.addEventListener('pointermove', onLibraryDragMove)
   window.addEventListener('pointerup', onLibraryDragUp)
+}
+
+function movieclipDelay(i: number): number {
+  const p = movieclipPreview.value
+  const base = p?.frames[i]?.delay || 80
+  return Math.max(20, base / (p?.speed || 1))
+}
+
+function scheduleMovieclip() {
+  const p = movieclipPreview.value
+  if (!p?.playing) return
+  if (movieclipTimer) window.clearTimeout(movieclipTimer)
+  movieclipTimer = window.setTimeout(() => {
+    const cur = movieclipPreview.value
+    if (!cur?.playing) return
+    const next = cur.index + 1
+    if (next >= cur.frames.length && !cur.loop) {
+      movieclipPreview.value = { ...cur, playing: false }
+      movieclipTimer = 0
+      return
+    }
+    movieclipPreview.value = { ...cur, index: next % cur.frames.length }
+    scheduleMovieclip()
+  }, movieclipDelay(p.index))
+}
+
+async function previewMovieclip(res: { package: string; name: string; id: string }) {
+  try {
+    const meta = await api.movieclipMeta(project, res.package, res.id)
+    if (!meta.frames.length) {
+      docNotice.value = `${res.name} 没有可预览的帧`
+      return
+    }
+    movieclipPreview.value = {
+      name: res.name,
+      package: res.package,
+      id: res.id,
+      frames: meta.frames,
+      index: 0,
+      playing: true,
+      loop: true,
+      speed: 1,
+    }
+    scheduleMovieclip()
+  } catch (e) {
+    docError.value = e instanceof Error ? e.message : String(e)
+  }
+}
+
+function closeMovieclip() {
+  if (movieclipTimer) window.clearTimeout(movieclipTimer)
+  movieclipTimer = 0
+  movieclipPreview.value = null
+}
+
+function toggleMovieclip() {
+  const p = movieclipPreview.value
+  if (!p) return
+  movieclipPreview.value = { ...p, playing: !p.playing }
+  scheduleMovieclip()
+}
+
+function stepMovieclip(delta: number) {
+  const p = movieclipPreview.value
+  if (!p) return
+  const n = p.frames.length
+  movieclipPreview.value = { ...p, playing: false, index: (p.index + delta + n) % n }
+  scheduleMovieclip()
+}
+
+function seekMovieclip(e: Event) {
+  const p = movieclipPreview.value
+  if (!p) return
+  const i = Math.max(0, Math.min(p.frames.length - 1, Number((e.target as HTMLInputElement).value) || 0))
+  movieclipPreview.value = { ...p, index: i, playing: false }
+  scheduleMovieclip()
+}
+
+function setMovieclipSpeed(e: Event) {
+  const p = movieclipPreview.value
+  if (!p) return
+  const v = Number((e.target as HTMLSelectElement).value) || 1
+  movieclipPreview.value = { ...p, speed: v }
+  scheduleMovieclip()
+}
+
+function toggleMovieclipLoop() {
+  const p = movieclipPreview.value
+  if (!p) return
+  movieclipPreview.value = { ...p, loop: !p.loop }
+  scheduleMovieclip()
 }
 
 function onSelect(p: { id: string; additive: boolean }) {
@@ -2553,6 +2813,7 @@ function onKey(e: KeyboardEvent) {
       aiOpen.value ||
       createComp.value ||
       settingsJson.value !== null ||
+      movieclipPreview.value ||
       doc.value ||
       settings.value ||
       canvasSettings.value ||
@@ -2567,6 +2828,7 @@ function onKey(e: KeyboardEvent) {
     else if (aiOpen.value) closeAiConsole()
     else if (createComp.value) closeCreate()
     else if (settingsJson.value !== null) closeSettingsJson()
+    else if (movieclipPreview.value) closeMovieclip()
     else if (doc.value) closeDoc()
     else if (settings.value) closeSettings()
     else if (canvasSettings.value) closeCanvasSettings()
@@ -2732,6 +2994,7 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  if (movieclipTimer) window.clearTimeout(movieclipTimer)
   window.removeEventListener('keydown', onKey)
   delete (window as any).__reaShell
 })
@@ -2992,6 +3255,55 @@ onBeforeUnmount(() => {
                   </div>
                 </div>
               </template>
+              <div class="shell-inspector-section">关键帧时间轴</div>
+              <div class="shell-keyframe-editor">
+                <div class="shell-timeline-toolbar">
+                  <select v-model.number="timelineIndex" :disabled="!docTransitions.length">
+                    <option v-for="(t, ti) in docTransitions" :key="ti" :value="ti">
+                      {{ t.name || 'transition' }}
+                    </option>
+                  </select>
+                  <button :disabled="!currentTransition" @click="addTimelineKeyframe">+帧</button>
+                  <button :disabled="timelineKeyIndex < 0" @click="removeTimelineKeyframe">删帧</button>
+                  <button :disabled="!currentTransition" @click="playTimeline">播放</button>
+                  <button @click="stopTimeline">停止</button>
+                  <button :disabled="!docTransitionsDirty" @click="saveDocTransitions">保存</button>
+                </div>
+                <div
+                  v-if="currentTransition"
+                  class="shell-timeline-ruler"
+                  @pointerdown="startTimelineScrub"
+                >
+                  <div
+                    v-for="tick in timelineTicks"
+                    :key="tick.frame"
+                    class="shell-timeline-tick"
+                    :style="{ left: tick.left + '%' }"
+                  >{{ tick.frame }}</div>
+                  <div class="shell-playhead" :style="{ left: playheadPct + '%' }"></div>
+                </div>
+                <div v-if="currentTransition" class="shell-timeline-track">
+                  <div
+                    v-for="(it, ti) in currentTransition.items"
+                    :key="ti"
+                    class="shell-keyframe"
+                    :class="{ active: timelineKeyIndex === ti }"
+                    :style="keyframeStyle(it)"
+                    @pointerdown.stop="startKeyframeDrag($event, 'move', ti)"
+                  >
+                    <span>{{ it.type || '?' }}</span>
+                    <div
+                      class="shell-keyframe-resize"
+                      @pointerdown.stop="startKeyframeDrag($event, 'resize', ti)"
+                    ></div>
+                  </div>
+                  <div class="shell-playhead" :style="{ left: playheadPct + '%' }"></div>
+                </div>
+                <div v-if="currentTransition" class="shell-timeline-meta">
+                  frame {{ timelinePlayhead }} / {{ timelineFrames }} · fps {{ timelineFps }}
+                </div>
+                <div v-else class="shell-inspector-empty">没有过渡；在下方添加</div>
+              </div>
               <div class="shell-inspector-section">动效编辑</div>
               <div class="shell-transition-editor">
                 <div v-for="(t, ti) in docTransitions" :key="ti" class="shell-transition-block">
@@ -3204,6 +3516,43 @@ onBeforeUnmount(() => {
           <button class="shell-json-save" @click="runAiConsole">Run</button>
         </div>
         <pre v-if="aiResult" class="shell-ai-result">{{ aiResult }}</pre>
+      </div>
+    </div>
+    <div v-if="movieclipPreview" class="shell-modal" @pointerdown.self="closeMovieclip">
+      <div class="shell-movieclip" @pointerdown.stop>
+        <div class="shell-json-head">
+          <span>MovieClip · {{ movieclipPreview.name }}</span>
+          <button class="shell-doc-close" @click="closeMovieclip">×</button>
+        </div>
+        <div class="shell-movieclip-body">
+          <img
+            :src="movieclipPreview.frames[movieclipPreview.index]?.png"
+            :alt="movieclipPreview.name"
+          />
+          <div class="shell-movieclip-meta">
+            frame {{ movieclipPreview.index + 1 }} / {{ movieclipPreview.frames.length }}
+            · delay {{ movieclipPreview.frames[movieclipPreview.index]?.delay ?? 0 }}ms
+          </div>
+          <div class="shell-movieclip-controls">
+            <button @click="stepMovieclip(-1)">◀</button>
+            <button @click="toggleMovieclip">{{ movieclipPreview.playing ? '暂停' : '播放' }}</button>
+            <button @click="stepMovieclip(1)">▶</button>
+            <input
+              type="range"
+              min="0"
+              :max="movieclipPreview.frames.length - 1"
+              :value="movieclipPreview.index"
+              @input="seekMovieclip"
+            />
+            <select :value="movieclipPreview.speed" @change="setMovieclipSpeed">
+              <option :value="0.5">0.5×</option>
+              <option :value="1">1×</option>
+              <option :value="2">2×</option>
+              <option :value="4">4×</option>
+            </select>
+            <label><input type="checkbox" :checked="movieclipPreview.loop" @change="toggleMovieclipLoop" /> loop</label>
+          </div>
+        </div>
       </div>
     </div>
     <div
@@ -3643,6 +3992,91 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   gap: 2px;
 }
+.shell-keyframe-editor {
+  padding: 4px 6px;
+  border-bottom: 1px solid #111;
+}
+.shell-timeline-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-bottom: 3px;
+}
+.shell-timeline-toolbar select,
+.shell-timeline-toolbar button {
+  background: #1e1e1e;
+  color: #bdbdbd;
+  border: 1px solid #111;
+  font: 11px Arial, sans-serif;
+  max-width: 110px;
+}
+.shell-timeline-ruler {
+  position: relative;
+  height: 20px;
+  background: #1e1e1e;
+  border: 1px solid #111;
+  cursor: ew-resize;
+  overflow: hidden;
+}
+.shell-timeline-tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  padding-left: 2px;
+  border-left: 1px solid #333;
+  color: #888;
+  font: 9px Consolas, monospace;
+  pointer-events: none;
+}
+.shell-timeline-track {
+  position: relative;
+  height: 34px;
+  background: #222;
+  border: 1px solid #111;
+  margin-top: 2px;
+  overflow: hidden;
+}
+.shell-keyframe {
+  position: absolute;
+  top: 4px;
+  height: 24px;
+  box-sizing: border-box;
+  background: #3d5070;
+  border: 1px solid #6f8fbf;
+  color: #fff;
+  font: 10px Arial, sans-serif;
+  padding: 2px 5px;
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: ew-resize;
+}
+.shell-keyframe.active {
+  background: #d19036;
+  border-color: #ffe0a0;
+}
+.shell-keyframe-resize {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 6px;
+  height: 100%;
+  cursor: ew-resize;
+  background: #6f8fbf;
+}
+.shell-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: #ff5555;
+  pointer-events: none;
+  z-index: 3;
+}
+.shell-timeline-meta {
+  color: #888;
+  font: 10px Consolas, monospace;
+  margin-top: 2px;
+}
 .shell-transition-editor {
   padding: 4px 6px;
 }
@@ -3811,6 +4245,46 @@ onBeforeUnmount(() => {
   color: #bdbdbd;
   font: 11px Consolas, monospace;
   white-space: pre-wrap;
+}
+.shell-movieclip {
+  width: 420px;
+  background: #2b2b2b;
+  border: 1px solid #111;
+  color: #d8d8d8;
+  font: 12px Arial, sans-serif;
+}
+.shell-movieclip-body {
+  padding: 8px;
+}
+.shell-movieclip-body img {
+  display: block;
+  max-width: 400px;
+  max-height: 360px;
+  margin: 0 auto;
+  background: #202020;
+  image-rendering: pixelated;
+}
+.shell-movieclip-meta {
+  text-align: center;
+  color: #9ad;
+  margin: 4px 0;
+}
+.shell-movieclip-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.shell-movieclip-controls button,
+.shell-movieclip-controls select {
+  background: #1e1e1e;
+  color: #d8d8d8;
+  border: 1px solid #111;
+  font: 11px Arial, sans-serif;
+}
+.shell-movieclip-controls input[type='range'] {
+  flex: 1;
+  min-width: 100px;
 }
 .shell-drag-ghost {
   position: absolute;

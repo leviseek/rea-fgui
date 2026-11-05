@@ -355,3 +355,21 @@ node scripts/shell_dragdrop_smoke.mjs        # P4.28
 - `scripts/shell_editor_smoke.mjs` 验收：官方 tabs、HierarchyView、BasicPropsPanel、
   TimelineView 均存在；BasicProps 改 X=20 写回；层级选 title、改 text、拖拽、增删撤销；
   MainView transition time 0→7 保存。
+
+
+## 34. 专用属性面板注册表
+
+- 选中元素按 `kind` 加载官方面板：text→`TextPropsPanel`、image→`ImagePropsPanel`、
+  graph→`GraphPropsPanel`、component→`ComPropsPanel`、list→`ListPropsPanel`、
+  group→`GroupPropsPanel`、loader→`LoaderPropsPanel`、movieclip→`MovieClipPropsPanel`；
+  面板加载失败时保留 BasicPropsPanel + 「更多属性」通用表。
+- BasicPropsPanel 始终显示位置/尺寸/透明度/旋转/可见/变灰/不可触摸；
+  类型面板在其下方。
+- TextPropsPanel 已绑定：text（TextArea）、fontSize、leading、letterSpacing、
+  bold/italic/underline/strike/ubb/vars/singleLine 的 button 页、
+  align/verticalAlign 控制器页；「应用类型属性」写回。
+- ImagePropsPanel 已绑定 brightness、fillAmount、flipHZ/flipVT/fillClockwise；
+  Graph/List/Com/Group/Loader/MovieClip 面板已加载并预填同名数值字段，
+  其余字段继续按同一注册表补。
+- `scripts/shell_editor_smoke.mjs` 新增：官方 TextPropsPanel 存在（270×255）、
+  改 text=EditorProbe 写回；BasicPropsPanel 改 X=20 写回；tabs/hierarchy/timeline 同时验收。

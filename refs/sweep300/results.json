@@ -1,19 +1,19 @@
 {
-  "generatedAt": "2026-11-04T19:01:34.510Z",
+  "generatedAt": "2026-11-05T03:44:55.708Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\300.txt",
   "fingerprint": {
     "git": {
-      "rev": "5722d8ede2b1705925668a0891a807a3032b9a26",
+      "rev": "79d40993e449b0b261ddbdfed31bbc6a72ab731c",
       "dirty": true,
-      "subject": "build: 增加 Windows 免安装包发布脚本"
+      "subject": "feat: 默认进入官方编辑器工作区"
     },
     "dist": {
-      "hash": "c30f937daa5bf51d",
+      "hash": "588cc03f793aaca3",
       "files": 48,
-      "bytes": 1383003,
+      "bytes": 1391465,
       "scope": "viewer-src+public+lock"
     },
     "backend": {

@@ -61,13 +61,22 @@ const expr = `(async()=>{
     const t0=c0.elements.find(e=>e.name==='title');
     basicApplied=!!t0&&String(t0.attrs.xy||'').startsWith('20,');
   }
-  const textInput=[...ins.querySelectorAll('.shell-attr')].find(x=>x.textContent.trim().startsWith('text'))?.querySelector('input');
-  if(textInput){textInput.value='EditorProbe';textInput.dispatchEvent(new Event('input',{bubbles:true}))}
-  await new Promise(r=>setTimeout(r,150));
-  [...ins.querySelectorAll('.shell-savebar button')].find(b=>b.textContent.includes('保存属性'))?.dispatchEvent(new MouseEvent('click',{bubbles:true}));
-  await new Promise(r=>setTimeout(r,1200));
+  const tp=document.querySelector('.shell-type-panel canvas');
+  const officialType=!!tp&&tp.width===270&&tp.height===255;
+  let typeTextSaved=false;
+  if(tp){
+    const tr=tp.getBoundingClientRect();
+    const press=(x,y)=>{tp.dispatchEvent(new PointerEvent('pointerdown',{clientX:tr.left+x,clientY:tr.top+y,bubbles:true}));tp.dispatchEvent(new PointerEvent('pointerup',{clientX:tr.left+x,clientY:tr.top+y,bubbles:true}))};
+    press(100,34);await new Promise(r=>setTimeout(r,300));
+    const ti=document.querySelector('.shell-type-panel .stage-input');if(ti){ti.value='EditorProbe';ti.dispatchEvent(new Event('input',{bubbles:true}))}
+    await new Promise(r=>setTimeout(r,200));
+    [...document.querySelectorAll('.shell-official-actions button')].find(b=>b.textContent.includes('应用类型'))?.dispatchEvent(new MouseEvent('click',{bubbles:true}));
+    await new Promise(r=>setTimeout(r,1200));
+    const c1=await getComp('Basic','Button.xml');
+    typeTextSaved=c1.elements.some(e=>e.name==='title'&&e.attrs.text==='EditorProbe');
+  }
   let comp=await getComp('Basic','Button.xml');
-  const textSaved=comp.elements.some(e=>e.name==='title'&&e.attrs.text==='EditorProbe');
+  const textSaved=typeTextSaved;
 
   const docCanvas=document.querySelector('.shell-doc-canvas canvas');
   const item=(docCanvas.__scene||[]).find(e=>e.name==='title');
@@ -109,7 +118,7 @@ const expr = `(async()=>{
   const trans=main.transitions?.find(t=>t.name==='newVersionShow');
   const transSaved=trans?.items?.some(i=>i.time==='7');
 
-  return JSON.stringify({hasInspector,hier:hierRows.length,tabsButton,officialBasic,officialHierarchy,basicApplied,textSaved,moved,beforeCount,afterAdd,afterUndo,tabsMain,officialTimeline,transBlocks:blocks.length,transSaved})
+  return JSON.stringify({hasInspector,hier:hierRows.length,tabsButton,officialBasic,officialHierarchy,officialType,basicApplied,textSaved,moved,beforeCount,afterAdd,afterUndo,tabsMain,officialTimeline,transBlocks:blocks.length,transSaved})
 })()`
 
 try {
@@ -129,6 +138,7 @@ try {
     got.hier > 3 &&
     got.officialBasic &&
     got.officialHierarchy &&
+    got.officialType &&
     got.basicApplied &&
     got.textSaved &&
     got.moved &&

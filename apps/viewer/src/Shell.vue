@@ -196,9 +196,23 @@ const hierarchyComp = ref<Comp | null>(null)
 const hierarchyStage = ref<any>(null)
 const timelineComp = ref<Comp | null>(null)
 const timelineStage = ref<any>(null)
+const typePanel = ref<Comp | null>(null)
+const typePanelStage = ref<any>(null)
+const typePanelCache = new Map<string, Comp | null>()
 const lastHierarchyHit = ref<{ index: number; at: number } | null>(null)
 const docFrameScale = 0.9
 let docResSeq = 0
+const TYPE_PANELS: Record<string, string> = {
+  text: 'TextPropsPanel.xml',
+  image: 'ImagePropsPanel.xml',
+  graph: 'GraphPropsPanel.xml',
+  component: 'ComPropsPanel.xml',
+  list: 'ListPropsPanel.xml',
+  group: 'GroupPropsPanel.xml',
+  loader: 'LoaderPropsPanel.xml',
+  movieclip: 'MovieClipPropsPanel.xml',
+}
+const typePanelKey = computed(() => TYPE_PANELS[docSelected.value?.kind ?? ''] ?? '')
 const docAddChoices = computed(() =>
   docAddResources.value
     .filter((r) => r.kind === docNewKind.value)
@@ -343,6 +357,195 @@ function prefillBasicProps() {
   setBasicPage('touchable', 'button', s.attrs.touchable === 'false' ? '1' : '0')
 }
 
+const typePanelPages = computed<Record<string, string>>(() => {
+  const s = docSelected.value
+  if (!s || s.kind !== 'text') return {} as Record<string, string>
+  const align = String(s.attrs.align ?? 'left')
+  const vAlign = String(s.attrs.vAlign ?? 'top')
+  const alignPages: Record<string, string> = { left: '0', center: '1', right: '2' }
+  const vPages: Record<string, string> = { top: '0', middle: '1', bottom: '2' }
+  return {
+    align: alignPages[align] ?? '0',
+    verticalAlign: vPages[vAlign] ?? '0',
+  }
+})
+
+function setTypeInput(name: string, value: string, tries = 12) {
+  const ok = typePanelStage.value?.setInput?.(name, value)
+  if (!ok && tries > 0) setTimeout(() => setTypeInput(name, value, tries - 1), 120)
+}
+
+function setTypePage(name: string, ctrl: string, page: string, tries = 12) {
+  const ok = typePanelStage.value?.setComponentPage?.(name, ctrl, page)
+  if (!ok && tries > 0) setTimeout(() => setTypePage(name, ctrl, page, tries - 1), 120)
+}
+
+async function loadTypePanel(name: string) {
+  if (!name) {
+    typePanel.value = null
+    return
+  }
+  if (!typePanelCache.has(name)) {
+    try {
+      typePanelCache.set(name, await api.component(project, 'Builder', name))
+    } catch {
+      typePanelCache.set(name, null)
+    }
+  }
+  typePanel.value = typePanelCache.get(name) ?? null
+}
+
+function prefillTypePanel() {
+  const s = docSelected.value
+  if (!s) return
+  const set = (name: string) => {
+    const v = s.attrs[name]
+    if (v !== undefined) setTypeInput(name, v)
+  }
+  if (s.kind === 'text') {
+    for (const n of ['text', 'fontSize', 'leading', 'letterSpacing']) set(n)
+    const truePage = (n: string) => (s.attrs[n] === 'true' ? '1' : '0')
+    setTypePage('ubbEnabled', 'button', truePage('ubb'))
+    setTypePage('varsEnabled', 'button', truePage('vars'))
+    setTypePage('singleLine', 'button', truePage('singleLine'))
+    setTypePage('bold', 'button', truePage('bold'))
+    setTypePage('italic', 'button', truePage('italic'))
+    setTypePage('underline', 'button', truePage('underline'))
+    setTypePage('strike', 'button', truePage('strike'))
+  } else if (s.kind === 'image') {
+    for (const n of ['brightness', 'fillAmount']) set(n)
+    const flip = String(s.attrs.flip ?? '')
+    setTypePage('flipHZ', 'button', flip === 'hz' || flip === 'both' ? '1' : '0')
+    setTypePage('flipVT', 'button', flip === 'vt' || flip === 'both' ? '1' : '0')
+    setTypePage('fillClockwise', 'button', s.attrs.fillClockwise === 'true' ? '1' : '0')
+  } else if (s.kind === 'graph') {
+    for (const n of ['lineSize', 'cornerRadius', 'sides', 'startAngle', 'distance']) set(n)
+  } else if (s.kind === 'list') {
+    for (const n of ['columnGap', 'lineGap', 'margin', 'defaultItem']) set(n)
+  } else if (s.kind === 'component') {
+    for (const n of ['width', 'height', 'minWidth', 'minHeight', 'maxWidth', 'maxHeight', 'margin']) {
+      set(n)
+    }
+  } else if (s.kind === 'group') {
+    for (const n of ['x', 'y', 'width', 'height', 'columnGap', 'lineGap']) set(n)
+  } else if (s.kind === 'loader') {
+    for (const n of ['frame', 'fillAmount']) set(n)
+  }
+}
+
+async function toggleTypeAttr(attr: string, next: string, label: string) {
+  const s = docSelected.value
+  if (!s) return
+  const rep = await applyDocCommands(
+    [
+      {
+        type: 'set',
+        package: doc.value?.package ?? '',
+        component: doc.value?.component ?? '',
+        element: s.id || s.name,
+        attrs: { [attr]: next },
+      },
+    ],
+    label,
+  )
+  if (rep) rememberDoc(rep)
+}
+
+function onTypePanelHit(p: { raw: any; owner: any; comp?: any }) {
+  const s = docSelected.value
+  if (!s) return
+  const name = String(p.comp?.name ?? p.owner?.name ?? p.raw?.name ?? '')
+  const toggle = (attr: string, label: string, pageName = name) => {
+    const next = s.attrs[attr] === 'true' ? 'false' : 'true'
+    setTypePage(pageName, 'button', next === 'true' ? '1' : '0')
+    void toggleTypeAttr(attr, next, label)
+  }
+  if (s.kind === 'text') {
+    const boolMap: Record<string, string> = {
+      ubbEnabled: 'ubb',
+      varsEnabled: 'vars',
+      singleLine: 'singleLine',
+      bold: 'bold',
+      italic: 'italic',
+      underline: 'underline',
+      strike: 'strike',
+    }
+    if (boolMap[name]) toggle(boolMap[name], `已切换 ${boolMap[name]}`)
+    const alignMap: Record<string, string> = {
+      align: 'left',
+      btnAlignCenter: 'center',
+      btnAlignRight: 'right',
+    }
+    if (alignMap[name]) void toggleTypeAttr('align', alignMap[name], `已对齐 ${alignMap[name]}`)
+    const vMap: Record<string, string> = {
+      verticalAlign: 'top',
+      btnAlignMiddle: 'middle',
+      btnAlignBottom: 'bottom',
+    }
+    if (vMap[name]) void toggleTypeAttr('vAlign', vMap[name], `已垂直对齐 ${vMap[name]}`)
+    return
+  }
+  if (s.kind === 'image') {
+    if (name === 'flipHZ' || name === 'flipVT') {
+      const cur = String(s.attrs.flip ?? '')
+      const hz = cur === 'hz' || cur === 'both'
+      const vt = cur === 'vt' || cur === 'both'
+      const nh = name === 'flipHZ' ? !hz : hz
+      const nv = name === 'flipVT' ? !vt : vt
+      const next = nh && nv ? 'both' : nh ? 'hz' : nv ? 'vt' : ''
+      setTypePage(name, 'button', (name === 'flipHZ' ? nh : nv) ? '1' : '0')
+      void toggleTypeAttr('flip', next, '已切换翻转')
+    } else if (name === 'fillClockwise') {
+      toggle('fillClockwise', '已切换填充方向')
+    }
+  }
+}
+
+async function saveTypePanel() {
+  const s = docSelected.value
+  const stage = typePanelStage.value
+  if (!s || !stage) return
+  const attrs: Record<string, string> = {}
+  const read = (name: string, allowEmpty = false) => {
+    const v = String(stage.getInput?.(name) ?? '')
+    if (v === '' && !allowEmpty) return
+    if (s.attrs[name] !== v) attrs[name] = v
+  }
+  if (s.kind === 'text') {
+    read('text', true)
+    for (const n of ['fontSize', 'leading', 'letterSpacing']) read(n)
+  } else if (s.kind === 'image') {
+    for (const n of ['brightness', 'fillAmount']) read(n)
+  } else if (s.kind === 'graph') {
+    for (const n of ['lineSize', 'cornerRadius', 'sides', 'startAngle', 'distance']) read(n)
+  } else if (s.kind === 'list') {
+    for (const n of ['columnGap', 'lineGap', 'margin', 'defaultItem']) read(n)
+  } else if (s.kind === 'component') {
+    for (const n of ['width', 'height', 'minWidth', 'minHeight', 'maxWidth', 'maxHeight', 'margin']) {
+      read(n)
+    }
+  } else if (s.kind === 'loader') {
+    for (const n of ['frame', 'fillAmount']) read(n)
+  }
+  if (!Object.keys(attrs).length) {
+    docNotice.value = '类型属性没有变化'
+    return
+  }
+  const rep = await applyDocCommands(
+    [
+      {
+        type: 'set',
+        package: doc.value?.package ?? '',
+        component: doc.value?.component ?? '',
+        element: s.id || s.name,
+        attrs,
+      },
+    ],
+    `已写入 ${Object.keys(attrs).length} 个类型属性`,
+  )
+  if (rep) rememberDoc(rep)
+}
+
 function onBasicPropsHit(p: { raw: any; owner: any; comp?: any }) {
   const s = docSelected.value
   if (!s) return
@@ -390,8 +593,19 @@ async function syncOfficialPanels() {
       docTransitions.value.map((t) => ({ title: t.name || 'transition' })),
     )
     prefillBasicProps()
+    prefillTypePanel()
   }, 220)
 }
+
+watch(
+  () => [typePanelKey.value, docSelected.value?.id ?? ''],
+  async () => {
+    await loadTypePanel(typePanelKey.value)
+    await nextTick()
+    setTimeout(() => prefillTypePanel(), 260)
+  },
+  { immediate: true },
+)
 
 watch(
   () => [
@@ -2244,6 +2458,8 @@ onMounted(async () => {
         timeline: !!timelineComp.value,
         docFrameReady: !!docFrameStage.value,
         timelineReady: !!timelineStage.value,
+        typeKey: typePanelKey.value,
+        typeReady: !!typePanel.value,
       }
     },
     commands: [
@@ -2444,6 +2660,22 @@ onBeforeUnmount(() => {
               <div v-if="basicProps" class="shell-official-actions">
                 <button :disabled="docBusy" @click="saveBasicProps">应用基本属性</button>
                 <button @click="prefillBasicProps">还原</button>
+              </div>
+              <div v-if="typePanel" class="shell-official-panel shell-type-panel">
+                <Stage
+                  ref="typePanelStage"
+                  :comp="typePanel"
+                  :project="project"
+                  pkg="Builder"
+                  :selected-ids="[]"
+                  :transparent="true"
+                  :pages="typePanelPages"
+                  @hit="onTypePanelHit"
+                />
+              </div>
+              <div v-if="typePanel" class="shell-official-actions">
+                <button :disabled="docBusy" @click="saveTypePanel">应用类型属性</button>
+                <button @click="prefillTypePanel">还原</button>
               </div>
               <details class="shell-more">
                 <summary>更多属性</summary>
@@ -2888,6 +3120,9 @@ onBeforeUnmount(() => {
 .shell-basic-props {
   width: 270px;
   height: 261px;
+}
+.shell-type-panel {
+  width: 270px;
 }
 .shell-hierarchy-official {
   width: 270px;

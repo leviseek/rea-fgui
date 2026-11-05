@@ -155,6 +155,8 @@ const treeMeta = new Map<string, TreeMeta>()
 const collapsedTree = new Set<string>()
 type InputFocus = { id: string; x: number; y: number; w: number; h: number; value: string }
 const textInputValues = new Map<string, string>()
+// 面板文本覆盖（搜索计数、日志等运行期显示），只用于 shell 的官方面板。
+const textOverrides = new Map<string, string>()
 // 运行时 List 的 selectionController 页覆盖（P4.22）：点击官方页签列表时切换宿主控制器。
 const runtimePages = new Map<string, string>()
 // 官方属性面板的复选框：按实例 id/name 覆盖子组件控制器页（visible/grayed/touchable）。
@@ -2985,6 +2987,8 @@ async function drawElement(
 ) {
   e = applyExtension(e, ext)
   const a = e.attrs
+  const textOv = textOverrides.get(String(e.id ?? e.name ?? ''))
+  if (textOv !== undefined && (e.kind === 'text' || e.kind === 'richtext')) a.text = textOv
   if (seq !== renderSeq) return
   if (a.visible === 'false') return
   // 设计态（flat 抓图）控制器在首页，后端的 gear_hidden 按 XML selected 算，会误藏元素；
@@ -5306,6 +5310,17 @@ function getInput(name: string): string {
   return s ? (textInputValues.get(s.id) ?? '') : ''
 }
 
+/** 覆盖文本对象的显示文本（搜索结果计数、日志等）。 */
+function setText(name: string, value: string): boolean {
+  const s = scene.find(
+    (x) => (x.kind === 'text' || x.kind === 'richtext') && (x.name === name || x.id === name),
+  )
+  if (!s) return false
+  textOverrides.set(s.id || s.name, value)
+  void render()
+  return true
+}
+
 /** 覆盖组件实例的 title（官方 BasicPropsPanel 的名称框等）。 */
 function setComponentTitle(name: string, value: string): boolean {
   const s = scene.find((x) => x.kind === 'component' && (x.name === name || x.id === name))
@@ -5358,6 +5373,7 @@ defineExpose({
   getInput,
   setComponentPage,
   setComponentTitle,
+  setText,
   toSceneAt,
   hitAt,
   getScene,

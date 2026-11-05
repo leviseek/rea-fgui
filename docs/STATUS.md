@@ -59,6 +59,7 @@
 | 资源管理 | Library 操作条：重命名/移动/复制/删除；文件 + package.xml 同步，id 不变；`/api/resource/*` | `node scripts/shell_resource_smoke.mjs`（Button.xml 重命名、复制、移动、删除；validate 0 错误）；`cargo test -p fgui-model resourceedit` |
 | 发布设置 | Toolbar 发布设置打开表单：输出路径/扩展名/binary/compress/JPEG/高清/分支/图集 maxSize/paging/rotation/trim，写回 `settings/Publish.json` | `node scripts/shell_publish_settings_smoke.mjs`（path=&lt;../Out/UI&gt;、atlas.maxSize=1024） |
 | DocumentView ControllerPanel | 官方 `ControllerPanel.xml` 覆盖 DocumentView 顶部（672×32），控制器名/页项来自当前组件；点击页项切换 `docPages`，Inspector 同步高亮 | `shell_editor_smoke`（Button down 页点击后 on=down,0） |
+| 左栏 Search/Console | 左栏 Library/Search/Console 三个官方面板切换；Search 关键字过滤全工程资源，结果列表双击打开；Console 记录命令/错误，支持清空/复制 | `node scripts/shell_search_console_smoke.mjs`（Button 搜索命中、validate 进 Console） |
 | 基线 | 762 个文件与 manifest 一致 | `C:/Temp/fgui-baseline2` |
 | MCP smoke | `node scripts/editor_ui_parity.mjs
 python scripts/editor_ui_publish_smoke.py

@@ -420,3 +420,16 @@ node scripts/shell_dragdrop_smoke.mjs        # P4.28
 - 点击页项写 `docPages`，Stage 重绘；Inspector 控制器按钮与官方条同步高亮。
 - 资源管理、发布设置见 §37；`controllers` 仍不支持新建/删除/重命名（只切页）。
 - `shell_editor_smoke` 覆盖官方条存在与 Button down 页切换。
+
+
+## 39. 左栏 Search / Console
+
+- 左栏改为 Library / Search / Console 三个官方面板切换（官方 `LibraryView.xml`、
+  `SearchView.xml`、`ConsoleView.xml`），保持 283×580 宽。
+- Search：keyword 输入 + find；按资源名子串过滤全工程，结果写入官方 list；
+  双击结果打开组件/`.jta`；result 文本用 `Stage.setText` 显示结果数。
+- Console：`dispatch` 的每条命令、`applyDocCommands`/资源操作的错误进入官方
+  `ConsoleView` list；btnClear 清空、btnCopy 复制。
+- 边界：Console 只记录编辑器命令/通知，不接游戏运行日志；Search 只按资源名匹配，
+  不做全文/引用搜索。
+- `scripts/shell_search_console_smoke.mjs` 覆盖。

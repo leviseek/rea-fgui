@@ -1,19 +1,19 @@
 {
-  "generatedAt": "2026-11-05T12:09:06.988Z",
+  "generatedAt": "2026-11-05T12:27:29.947Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\64.txt",
   "fingerprint": {
     "git": {
-      "rev": "b9ceec35e78972211735e7f30f2d490006e970c9",
+      "rev": "958b5af068ae943263efce6e3e675a41ddc98381",
       "dirty": true,
-      "subject": "feat: 补齐资源管理与发布设置"
+      "subject": "feat: 接入官方控制器面板"
     },
     "dist": {
-      "hash": "14a2b9ad39f65e31",
+      "hash": "4f51436a1d02a98e",
       "files": 48,
-      "bytes": 1430669,
+      "bytes": 1436607,
       "scope": "viewer-src+public+lock"
     },
     "backend": {

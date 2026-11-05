@@ -23,6 +23,8 @@ const project = params.get('project') ?? 'D:/ai-work/fgui-agent/FairyGUI-Editor/
 const pkg = params.get('package') ?? 'Builder'
 const component = params.get('component') ?? 'MainView.xml'
 const showLibrary = params.get('library') !== '0'
+type LeftTab = 'library' | 'search' | 'console'
+const leftTab = ref<LeftTab>('library')
 
 const shellEl = ref<HTMLDivElement | null>(null)
 const comp = ref<Comp | null>(null)
@@ -143,6 +145,13 @@ const libraryAction = ref<{ mode: 'rename' | 'move' | 'copy'; row: LibraryRow; v
 const libraryActionError = ref('')
 const libraryActionBusy = ref(false)
 const librarySelectedResource = computed(() => libraryRows.value[selectedLibraryIndex.value]?.resource ?? null)
+const searchComp = ref<Comp | null>(null)
+const searchStage = ref<any>(null)
+const consoleComp = ref<Comp | null>(null)
+const consoleStage = ref<any>(null)
+const searchResults = ref<Res[]>([])
+const lastSearchHit = ref<{ index: number; at: number } | null>(null)
+const editorLog = ref<{ text: string; level: string }[]>([])
 type DocUndoEntry = { commands: Command[]; expect?: Record<string, string> }
 type DocTab = {
   key: string
@@ -392,18 +401,22 @@ async function loadEditorPanels() {
       return null
     }
   }
-  const [df, bp, hv, tv, cp] = await Promise.all([
+  const [df, bp, hv, tv, cp, sv, cv] = await Promise.all([
     loadOne('DocumentView.xml'),
     loadOne('BasicPropsPanel.xml'),
     loadOne('HierarchyView.xml'),
     loadOne('TimelineView.xml'),
     loadOne('ControllerPanel.xml'),
+    loadOne('SearchView.xml'),
+    loadOne('ConsoleView.xml'),
   ])
   docFrame.value = df
   basicProps.value = bp
   hierarchyComp.value = hv
   timelineComp.value = tv
   controllerPanel.value = cp
+  searchComp.value = sv
+  consoleComp.value = cv
   await nextTick()
   setTimeout(() => {
     void syncOfficialPanels()
@@ -411,7 +424,7 @@ async function loadEditorPanels() {
 }
 
 watch(
-  () => [docFrame.value, basicProps.value, hierarchyComp.value, timelineComp.value, controllerPanel.value],
+  () => [docFrame.value, basicProps.value, hierarchyComp.value, timelineComp.value, controllerPanel.value, searchComp.value, consoleComp.value],
   () => {
     void syncOfficialPanels()
   },
@@ -1006,6 +1019,8 @@ async function dispatch(name: string, payload?: unknown): Promise<ShellCommand> 
   }
   const cmd: ShellCommand = { name, payload, at, result }
   lastCommand.value = cmd
+  const err = (result as any)?.error
+  logEditor(err ? `${name}: ${err}` : name, err ? 'error' : 'info')
   window.dispatchEvent(new CustomEvent('rea-shell-command', { detail: cmd }))
   return cmd
 }
@@ -1091,7 +1106,7 @@ async function buildLibraryItems(filter = appliedFilter.value): Promise<Record<s
   return items
 }
 
-async function openDoc(r: { package: string; name: string; file: string }) {
+async function openDoc(r: { package: string; name: string; file?: string | null }) {
   const key = `${r.package}/${r.name}`
   const existing = docs.value.findIndex((d) => d.key === key)
   if (existing >= 0) {
@@ -1247,6 +1262,91 @@ async function submitLibraryAction() {
   } finally {
     libraryActionBusy.value = false
   }
+}
+
+function logEditor(text: string, level = 'info') {
+  editorLog.value.push({ text, level })
+  if (editorLog.value.length > 200) editorLog.value.shift()
+  void syncConsole()
+}
+
+async function syncConsole() {
+  await nextTick()
+  setTimeout(() => {
+    consoleStage.value?.setListItems?.(
+      'list',
+      editorLog.value.map((l) => ({ title: l.text })),
+    )
+  }, 120)
+}
+
+function switchLeftTab(tab: LeftTab) {
+  leftTab.value = tab
+  if (tab === 'search') void syncSearchList()
+  if (tab === 'console') void syncConsole()
+}
+
+function onConsoleHit(p: { raw: any; owner: any; comp?: any }) {
+  const name = String(p.comp?.name ?? p.owner?.name ?? p.raw?.name ?? '')
+  if (name === 'btnClear') {
+    editorLog.value = []
+    void syncConsole()
+    return
+  }
+  if (name === 'btnCopy') {
+    const text = editorLog.value.map((l) => l.text).join(String.fromCharCode(10))
+    void navigator.clipboard?.writeText(text)
+    status.value = 'Console 已复制'
+  }
+}
+
+async function syncSearchList() {
+  await nextTick()
+  setTimeout(() => {
+    searchStage.value?.setListItems?.(
+      'list',
+      searchResults.value.map((r) => ({
+        title: `${r.package} / ${r.path === '/' ? '' : r.path.slice(1)}${r.name}`,
+      })),
+    )
+    searchStage.value?.setText?.('result', `${searchResults.value.length}个结果`)
+  }, 180)
+}
+
+async function performSearch() {
+  const keyword = String(searchStage.value?.getInput?.('keyword') ?? '').trim()
+  try {
+    const r = await api.resources(project)
+    const needle = keyword.toLowerCase()
+    searchResults.value = needle
+      ? r.resources.filter((x) => x.name.toLowerCase().includes(needle))
+      : r.resources
+    await syncSearchList()
+    status.value = `搜索：${searchResults.value.length} 个结果`
+  } catch (e) {
+    status.value = e instanceof Error ? e.message : String(e)
+  }
+}
+
+function onSearchHit(p: { raw: any; owner: any; comp?: any }) {
+  const name = String(p.comp?.name ?? p.owner?.name ?? p.raw?.name ?? '')
+  if (name === 'find') {
+    void performSearch()
+    return
+  }
+  const idx = Number(p.raw?.listIndex)
+  if (!Number.isFinite(idx)) return
+  const res = searchResults.value[idx]
+  if (!res) return
+  const now = Date.now()
+  const prev = lastSearchHit.value
+  if (prev && prev.index === idx && now - prev.at < 450) {
+    lastSearchHit.value = null
+    if (res.kind === 'movieclip') void previewMovieclip(res)
+    else void openDoc(res)
+    return
+  }
+  lastSearchHit.value = { index: idx, at: now }
 }
 
 async function packageIdOf(name: string): Promise<string> {
@@ -3170,25 +3270,63 @@ onBeforeUnmount(() => {
       />
     </div>
     <div
-      v-if="showLibrary && library"
+      v-if="showLibrary && (library || searchComp || consoleComp)"
       class="shell-library"
       :style="libraryStyle"
       @pointerdown.capture="onLibraryPointerDown"
     >
       <div class="shell-library-resize" @pointerdown.stop.prevent="beginLibraryResize" />
-      <Stage
-        ref="libraryStage"
-        :comp="library"
-        :project="project"
-        pkg="Builder"
-        :selected-ids="[]"
-        :transparent="true"
-        :list-scroll="true"
-        :tree-selected="selectedLibraryIndex"
-        @hit="onLibraryHit"
-        @hover="onHover"
-      />
-      <div class="shell-library-actions">
+      <div class="shell-left-tabs">
+        <button :class="{ active: leftTab === 'library' }" @click="switchLeftTab('library')">Library</button>
+        <button :class="{ active: leftTab === 'search' }" @click="switchLeftTab('search')">Search</button>
+        <button :class="{ active: leftTab === 'console' }" @click="switchLeftTab('console')">Console</button>
+      </div>
+      <div class="shell-left-content">
+        <div v-show="leftTab === 'library'" class="shell-left-pane">
+          <Stage
+            v-if="library"
+            ref="libraryStage"
+            :comp="library"
+            :project="project"
+            pkg="Builder"
+            :selected-ids="[]"
+            :transparent="true"
+            :list-scroll="true"
+            :tree-selected="selectedLibraryIndex"
+            @hit="onLibraryHit"
+            @hover="onHover"
+          />
+        </div>
+        <div v-show="leftTab === 'search'" class="shell-left-pane">
+          <Stage
+            v-if="searchComp"
+            ref="searchStage"
+            :comp="searchComp"
+            :project="project"
+            pkg="Builder"
+            :selected-ids="[]"
+            :transparent="true"
+            :list-scroll="true"
+            @hit="onSearchHit"
+            @hover="onHover"
+          />
+        </div>
+        <div v-show="leftTab === 'console'" class="shell-left-pane">
+          <Stage
+            v-if="consoleComp"
+            ref="consoleStage"
+            :comp="consoleComp"
+            :project="project"
+            pkg="Builder"
+            :selected-ids="[]"
+            :transparent="true"
+            :list-scroll="true"
+            @hit="onConsoleHit"
+            @hover="onHover"
+          />
+        </div>
+      </div>
+      <div v-if="leftTab === 'library'" class="shell-library-actions">
         <button :disabled="!librarySelectedResource" @click="openLibraryAction('rename')">重命名</button>
         <button :disabled="!librarySelectedResource" @click="openLibraryAction('move')">移动</button>
         <button :disabled="!librarySelectedResource" @click="openLibraryAction('copy')">复制</button>
@@ -3853,6 +3991,43 @@ onBeforeUnmount(() => {
   background: #2b2b2b;
   border: 1px solid #111;
   overflow: hidden;
+}
+.shell-left-tabs {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 22px;
+  display: flex;
+  gap: 2px;
+  padding: 1px 3px;
+  background: #2b2b2b;
+  border-bottom: 1px solid #111;
+  z-index: 4;
+}
+.shell-left-tabs button {
+  flex: 1;
+  background: #1e1e1e;
+  color: #aaa;
+  border: 1px solid #111;
+  font: 11px Arial, sans-serif;
+}
+.shell-left-tabs button.active {
+  background: #3d5070;
+  color: #fff;
+  border-color: #6f8fbf;
+}
+.shell-left-content {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 22px;
+  bottom: 0;
+  overflow: hidden;
+}
+.shell-left-pane {
+  position: absolute;
+  inset: 0;
 }
 .shell-library-actions {
   position: absolute;

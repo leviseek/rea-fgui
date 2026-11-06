@@ -220,7 +220,8 @@ node scripts/baseline.mjs --components "Basic/Button.xml,Basic/WindowFrame.xml" 
 
 ## 下一步
 
-完整清单与边界见 [docs/STATUS.md](docs/STATUS.md) §3；概要：
+完整清单与边界见 [docs/STATUS.md](docs/STATUS.md) §3；编辑器功能与官方 FairyGUI 的逐项对照见
+[docs/editor-parity.md](docs/editor-parity.md)；概要：
 
 - **已收口**：287/287 设计视图像素两档 100%；Basic/Builder 从 XML 从零发布逐字节一致；
   原子写/批次快照/撤销预期哈希；HTTP 同源+token+单工程绑定；MCP 写入口统一并补 undo/publish；

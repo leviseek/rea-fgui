@@ -1,19 +1,19 @@
 {
-  "generatedAt": "2026-11-05T16:07:17.744Z",
+  "generatedAt": "2026-11-05T16:39:46.446Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\217.txt",
   "fingerprint": {
     "git": {
-      "rev": "4418d64349bb7c0c4f185750f2c0882604613597",
+      "rev": "816536e53f2e0ab1384abe46e9ebd349ce930a2e",
       "dirty": true,
-      "subject": "feat: 收口 P4 运行时与多分支发布剩余项"
+      "subject": "feat: 收口浮动文档、龙骨网格与远端 CI 兼容"
     },
     "dist": {
-      "hash": "745fb98b97b59ccc",
+      "hash": "6ea7afe9b21ae15f",
       "files": 48,
-      "bytes": 1509793,
+      "bytes": 1517650,
       "scope": "viewer-src+public+lock"
     },
     "backend": {

@@ -210,6 +210,17 @@ const expr = `(async()=>{
 
   await open('Basic','Checkbox.xml')
   await sleep(800)
+
+  // 菜单对齐：Select All / Unselect All / Arrange Bottom 走真实命令。
+  const roots=(s.doc?.elements||[]).filter(e=>e.depth===1&&e.id)
+  await s.dispatch('menu.edit.selectAll')
+  const paritySelectAll=s.selectedDocIds.length===roots.length&&roots.length>0
+  await s.dispatch('menu.edit.unselectAll')
+  const parityUnselect=s.selectedDocIds.length===0
+  let parityArrange=false
+  if(roots[0]){s.selectDocIds([roots[0].id]);await s.dispatch('menu.edit.arrangeBottom');parityArrange=s.lastCommand?.result?.arranged==='bottom'}
+  s.selectDocIds([])
+
   const fc=document.querySelector('.shell-doc-frame canvas')
   const tabs=()=> (fc?.__scene||[]).filter(x=>String(x.component||'').includes('FileTabButton')&&x.name==='title')
   const dockedTabs=()=>{
@@ -261,6 +272,7 @@ const expr = `(async()=>{
     scrollDrag, basic, comboPopup, comboChosen,
     quickSaved, customSaved, langSaved, branchCrud, settingsClosed,
     clipboardWorked, controllerAdded, zoomed,
+    paritySelectAll, parityUnselect, parityArrange,
     tabOrderBefore, tabOrderAfter, tabReordered, floatingDock, openProjectModal,
   })
 })()`
@@ -295,6 +307,9 @@ const required = [
   'controllerAdded',
   'zoomed',
   'tabReordered',
+  'paritySelectAll',
+  'parityUnselect',
+  'parityArrange',
   'floatingDock',
   'openProjectModal',
 ]

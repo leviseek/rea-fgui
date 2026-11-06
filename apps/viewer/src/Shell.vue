@@ -35,7 +35,7 @@ const lastCommand = ref<unknown>(null)
 const hits: unknown[] = []
 // 官方 editor 的 MenuBar 是代码 AddItem；这里用 strings2 的顶层菜单名复刻。
 // 菜单项点击只进命令总线；PopupMenu 的展开留给 P4.2 的 popup/window 层。
-const MENU_LABELS = ['File', 'Edit', 'View', 'Help']
+const MENU_LABELS = ['File', 'Edit', 'View', 'Tool', 'Help']
 type MenuSpot = { x: number; y: number; w: number; h: number; label: string; command: string }
 const menuSpots = ref<MenuSpot[]>([])
 const lastMenu = ref<MenuSpot | null>(null)
@@ -47,6 +47,12 @@ const MENU_ITEMS: Record<string, MenuItem[]> = {
     { title: 'Open Project...', command: 'menu.file.openProject' },
     { title: 'Publish', command: 'menu.file.publish' },
     { title: 'Project Settings...', command: 'menu.file.projectSettings' },
+    { title: 'New Window', command: 'menu.file.newWindow' },
+    { title: 'Close Project', command: 'menu.file.closeProject' },
+    { title: 'Save', command: 'menu.file.save' },
+    { title: 'Save All', command: 'menu.file.saveAll' },
+    { title: 'Publish Settings...', command: 'menu.file.publishSettings' },
+    { title: 'Import Resource...', command: 'menu.file.import' },
   ],
   Edit: [
     { title: 'Undo', command: 'menu.edit.undo' },
@@ -55,6 +61,20 @@ const MENU_ITEMS: Record<string, MenuItem[]> = {
     { title: 'Copy', command: 'menu.edit.copy' },
     { title: 'Paste', command: 'menu.edit.paste' },
     { title: 'Preferences...', command: 'menu.edit.preferences' },
+    { title: 'Delete', command: 'menu.edit.delete' },
+    { title: 'Select All', command: 'menu.edit.selectAll' },
+    { title: 'Unselect All', command: 'menu.edit.unselectAll' },
+    { title: 'Arrange Top', command: 'menu.edit.arrangeTop' },
+    { title: 'Arrange Up', command: 'menu.edit.arrangeUp' },
+    { title: 'Arrange Down', command: 'menu.edit.arrangeDown' },
+    { title: 'Arrange Bottom', command: 'menu.edit.arrangeBottom' },
+    { title: 'Group', command: 'menu.edit.group' },
+    { title: 'Ungroup', command: 'menu.edit.ungroup' },
+    { title: 'Close Document', command: 'menu.edit.closeDocument' },
+    { title: 'Close Others', command: 'menu.edit.closeOthers' },
+    { title: 'Close to the Right', command: 'menu.edit.closeRight' },
+    { title: 'Close All', command: 'menu.edit.closeAll' },
+    { title: 'Find...', command: 'menu.edit.find' },
   ],
   View: [
     { title: 'Zoom In', command: 'menu.view.zoomIn' },
@@ -63,8 +83,32 @@ const MENU_ITEMS: Record<string, MenuItem[]> = {
     { title: 'AI Console...', command: 'menu.view.aiConsole' },
     { title: 'Preview Data...', command: 'menu.view.previewData' },
     { title: 'Settings JSON...', command: 'menu.view.settingsJson' },
+    { title: 'Quick Find', command: 'menu.view.quickFind' },
+    { title: 'Preview Components', command: 'menu.view.previewComponents' },
   ],
-  Help: [{ title: 'About FairyGUI Editor', command: 'menu.help.about' }],
+  Tool: [
+    { title: 'Create Package...', command: 'menu.tool.newPackage' },
+    { title: 'Create Component...', command: 'menu.tool.newComponent' },
+    { title: 'Create Button...', command: 'menu.tool.newButton' },
+    { title: 'Create Label...', command: 'menu.tool.newLabel' },
+    { title: 'Create ComboBox...', command: 'menu.tool.newComboBox' },
+    { title: 'Create ProgressBar...', command: 'menu.tool.newProgressBar' },
+    { title: 'Create Slider...', command: 'menu.tool.newSlider' },
+    { title: 'Create ScrollBar...', command: 'menu.tool.newScrollBar' },
+    { title: 'Create Bitmap Font...', command: 'menu.tool.newBitmapFont' },
+    { title: 'Create MovieClip...', command: 'menu.tool.newMovieClip' },
+    { title: 'Import Resource...', command: 'menu.tool.import' },
+    { title: 'Test', command: 'menu.tool.test' },
+    { title: 'Canvas Settings...', command: 'menu.tool.canvas' },
+    { title: 'Publish Settings...', command: 'menu.tool.publishSettings' },
+    { title: 'Branch...', command: 'menu.tool.branch' },
+    { title: 'Language...', command: 'menu.tool.lang' },
+  ],
+  Help: [
+    { title: 'About FairyGUI Editor', command: 'menu.help.about' },
+    { title: 'Documentation', command: 'menu.help.docs' },
+    { title: 'Report Issue', command: 'menu.help.issue' },
+  ],
 }
 const popup = ref<PopupState | null>(null)
 const popupComp = ref<Comp | null>(null)
@@ -153,6 +197,7 @@ const previewData = ref<Record<string, any>>({})
 // P4.29 DocumentView 页签拖动排序（dock 的最小切片）。
 let docTabDrag: { index: number; startX: number; startY: number; moved: boolean } | null = null
 let dragState: { key: string; startX: number; startY: number; ox: number; oy: number } | null = null
+let testWindow: Window | null = null
 let resizeState: { startX: number; startW: number } | null = null
 // P4.27 AI 命令台：与 MCP 共用 /api/commands 命令层。
 const aiOpen = ref(false)
@@ -1053,6 +1098,8 @@ type ShellCommand = {
 async function dispatch(name: string, payload?: unknown): Promise<ShellCommand> {
   const at = new Date().toISOString()
   let result: unknown = null
+  // Tool 菜单与工具栏共用一套命令名；menu.tool.* 只做前缀归一化。
+  if (name.startsWith('menu.tool.')) name = name.slice('menu.tool.'.length)
   try {
     if (name === 'validate') result = await api.validate(project)
     else if (name === 'info') result = await api.info(project)
@@ -1065,12 +1112,69 @@ async function dispatch(name: string, payload?: unknown): Promise<ShellCommand> 
     } else if (name === 'menu.view.resetZoom' || name === 'resetZoom') {
       viewZoom.value = 1
       result = { zoom: viewZoom.value }
+    } else if (name === 'menu.file.newWindow') {
+      window.open(location.href, '_blank', 'noopener')
+      result = { window: 'new' }
     } else if (name === 'menu.file.newProject') {
       await openNewProject()
       result = { dialog: 'newProject' }
     } else if (name === 'menu.file.openProject') {
       openOpenProject()
       result = { dialog: 'openProject' }
+    } else if (name === 'menu.file.closeProject') {
+      docs.value = []
+      activeDoc.value = -1
+      status.value = '项目已关闭（内核仍绑定当前工程）'
+      result = { closed: true }
+    } else if (name === 'menu.file.publishSettings') {
+      await openPublishSettings()
+      result = { dialog: 'publishSettings' }
+    } else if (name === 'menu.file.import') {
+      await openImport()
+      result = { dialog: 'import' }
+    } else if (name === 'menu.edit.delete') {
+      await docStructDelete()
+      result = { deleted: docSelectedIds.value.length }
+    } else if (name === 'menu.edit.selectAll') {
+      selectDocIds(docRootOrder.value)
+      result = { selected: docSelectedIds.value.length }
+    } else if (name === 'menu.edit.unselectAll') {
+      selectDocIds([])
+      result = { selected: 0 }
+    } else if (
+      name === 'menu.edit.arrangeTop' ||
+      name === 'menu.edit.arrangeUp' ||
+      name === 'menu.edit.arrangeDown' ||
+      name === 'menu.edit.arrangeBottom'
+    ) {
+      const where = name.slice('menu.edit.arrange'.length).toLowerCase() as 'top' | 'up' | 'down' | 'bottom'
+      if (where === 'up' || where === 'down') await docStructMove(where === 'up' ? -1 : 1)
+      else await docArrange(where)
+      result = { arranged: where }
+    } else if (name === 'menu.edit.group') {
+      await docStructGroup()
+      result = { grouped: true }
+    } else if (name === 'menu.edit.ungroup') {
+      await docStructUngroup()
+      result = { ungrouped: true }
+    } else if (name === 'menu.edit.closeDocument') {
+      closeDoc()
+      result = { closed: true }
+    } else if (name === 'menu.edit.closeOthers') {
+      closeOtherDocs()
+      result = { closedOthers: true }
+    } else if (name === 'menu.edit.closeRight') {
+      closeDocsToRight()
+      result = { closedRight: true }
+    } else if (name === 'menu.edit.closeAll') {
+      closeAllDocs()
+      result = { closedAll: true }
+    } else if (name === 'menu.edit.find') {
+      if (showLibrary) {
+        leftTab.value = 'library'
+        filterOpen.value = true
+      }
+      result = { find: true }
     } else if (name === 'menu.edit.copy') {
       result = copyDocSelection()
     } else if (name === 'menu.edit.cut') {
@@ -1123,6 +1227,7 @@ async function dispatch(name: string, payload?: unknown): Promise<ShellCommand> 
     } else if (
       name === 'save' ||
       name === 'saveAll' ||
+      name === 'menu.file.saveAll' ||
       name === 'toolbar.save' ||
       name === 'toolbar.saveAll' ||
       name === 'menu.file.save'
@@ -1172,6 +1277,12 @@ async function dispatch(name: string, payload?: unknown): Promise<ShellCommand> 
     } else if (name === 'menu.help.about') {
       await openAbout()
       result = { dialog: 'about' }
+    } else if (name === 'menu.help.docs') {
+      window.open('https://fairygui.com/docs/', '_blank', 'noopener')
+      result = { opened: 'docs' }
+    } else if (name === 'menu.help.issue') {
+      window.open('https://github.com/fairygui/FairyGUI-unity/issues', '_blank', 'noopener')
+      result = { opened: 'issue' }
     } else if (name === 'menu.edit.preferences') {
       await openPrefs()
       result = { dialog: 'preferences' }
@@ -1190,11 +1301,13 @@ async function dispatch(name: string, payload?: unknown): Promise<ShellCommand> 
       name === 'newComboBox' ||
       name === 'newProgressBar' ||
       name === 'newSlider' ||
+      name === 'newScrollBar' ||
       name === 'toolbar.newButton' ||
       name === 'toolbar.newLabel' ||
       name === 'toolbar.newComboBox' ||
       name === 'toolbar.newProgressBar' ||
-      name === 'toolbar.newSlider'
+      name === 'toolbar.newSlider' ||
+      name === 'toolbar.newScrollBar'
     ) {
       const ext = name.replace('toolbar.', '').replace('new', '')
       await openCreateComponent(ext)
@@ -1202,7 +1315,7 @@ async function dispatch(name: string, payload?: unknown): Promise<ShellCommand> 
     } else if (name === 'import' || name === 'toolbar.import') {
       await openImport()
       result = { dialog: 'import' }
-    } else if (name === 'newFont' || name === 'toolbar.newFont') {
+    } else if (name === 'newFont' || name === 'newBitmapFont' || name === 'toolbar.newFont') {
       await openImport('font')
       result = { dialog: 'import', kind: 'font' }
     } else if (name === 'newMovieClip' || name === 'toolbar.newMovieClip') {
@@ -1229,10 +1342,32 @@ async function dispatch(name: string, payload?: unknown): Promise<ShellCommand> 
     } else if (name === 'aiConsole' || name === 'menu.view.aiConsole') {
       openAiConsole()
       result = { dialog: 'aiConsole' }
-    } else if (name === 'test' || name === 'toolbar.test' || name === 'stopTest' || name === 'toolbar.stopTest') {
-      const v = await api.validate(project)
-      status.value = `Test mode: validate ${v.errors} error(s) / ${v.total} total`
-      result = { testMode: name.includes('stop') ? 'stop' : 'validate', errors: v.errors, total: v.total }
+    } else if (name === 'test' || name === 'toolbar.test') {
+      const target = doc.value
+        ? { package: doc.value.package, component: doc.value.component }
+        : comp.value
+          ? { package: comp.value.package ?? pkg, component: comp.value.component }
+          : null
+      if (!target) {
+        result = { testMode: 'open', error: '没有可测试的组件' }
+      } else {
+        const q = new URLSearchParams({
+          project,
+          package: target.package,
+          component: target.component,
+          runtime: '1',
+          scale: '1',
+        })
+        testWindow?.close()
+        testWindow = window.open(`/?${q}`, 'rea-test', 'width=1280,height=800')
+        result = { testMode: 'open', ...target }
+        status.value = `Test → ${target.package}/${target.component}`
+      }
+    } else if (name === 'stopTest' || name === 'toolbar.stopTest') {
+      testWindow?.close()
+      testWindow = null
+      status.value = 'Test stopped'
+      result = { testMode: 'stop' }
     } else {
       // 明确未实现的编辑器动作（不是静默吞掉）：调用方能在 lastCommand.result 看到。
       result = { unsupported: true, command: name }
@@ -1496,6 +1631,28 @@ function closeDoc(index = activeDoc.value) {
   if (!docs.value.length) activeDoc.value = -1
   else if (index < activeDoc.value) activeDoc.value--
   else if (index === activeDoc.value) activeDoc.value = Math.min(index, docs.value.length - 1)
+  void syncOfficialPanels()
+}
+
+function closeOtherDocs() {
+  const cur = activeDoc.value
+  if (cur < 0 || cur >= docs.value.length) return
+  docs.value = [docs.value[cur]]
+  activeDoc.value = 0
+  void syncOfficialPanels()
+}
+
+function closeDocsToRight() {
+  const cur = activeDoc.value
+  if (cur < 0) return
+  docs.value = docs.value.slice(0, cur + 1)
+  void syncOfficialPanels()
+}
+
+function closeAllDocs() {
+  docs.value = []
+  activeDoc.value = -1
+  void syncOfficialPanels()
 }
 
 async function applyLibraryFilter() {
@@ -2400,6 +2557,35 @@ async function removeDocNode(i: number) {
   } catch (e) {
     docError.value = e instanceof Error ? e.message : String(e)
   }
+}
+
+async function docArrange(where: 'top' | 'bottom') {
+  if (!doc.value || docBusy.value) return
+  const ids = docRootSelection.value.map((e) => e.id)
+  if (!ids.length) {
+    docNotice.value = '只支持根级元素（嵌套元素请双击进入子组件）'
+    return
+  }
+  const selected = new Set(ids)
+  const root = docRootOrder.value.slice()
+  const picked = root.filter((id) => selected.has(id))
+  const rest = root.filter((id) => !selected.has(id))
+  const target = where === 'top' ? [...picked, ...rest] : [...rest, ...picked]
+  const cur = root.slice()
+  const cmds: Command[] = []
+  for (let i = 0; i < target.length; i++) {
+    const id = target[i]
+    const from = cur.indexOf(id)
+    if (from < 0 || from === i) continue
+    cmds.push(docStructCmd('move', id, i))
+    const [x] = cur.splice(from, 1)
+    cur.splice(i, 0, x)
+  }
+  if (!cmds.length) {
+    docNotice.value = where === 'top' ? '已经在最上层' : '已经在最下层'
+    return
+  }
+  await docStructApply(cmds, where === 'top' ? `置顶 ${ids.length} 个元素` : `置底 ${ids.length} 个元素`)
 }
 
 async function docStructMove(dir: -1 | 1) {
@@ -4182,6 +4368,9 @@ onMounted(async () => {
     get doc() {
       return doc.value
     },
+    get selectedDocIds() {
+      return [...docSelectedIds.value]
+    },
     get selectedLibraryIndex() {
       return selectedLibraryIndex.value
     },
@@ -4319,6 +4508,8 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  testWindow?.close()
+  testWindow = null
   if (movieclipTimer) window.clearTimeout(movieclipTimer)
   window.removeEventListener('pointermove', onDocTabPointerMove)
   window.removeEventListener('pointerup', onDocTabPointerUp)

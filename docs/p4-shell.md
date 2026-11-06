@@ -554,3 +554,48 @@ node scripts/preview_data_smoke.mjs          # P4.30 PreviewData → List/ComboB
 本机冷启动时该对话框首帧约 3s，旧重试会在 scene 出现前耗光，表现为 Basic 页项目名/类型
 为空、Quick 页不预填；`shell_remaining_smoke` / `shell_settings_fields_smoke` 已按
 scene 就绪轮询，不再依赖固定 sleep。
+
+
+## 43. Library 右键菜单 / 包级操作（2026-11-06 第三批）
+
+- **右键入口**：`.shell-library` 捕获 `contextmenu`，用 `libraryStage.hitAt(clientX,
+  clientY)` 取 `listIndex`；菜单按行类型分资源/文件夹/包三套，选中行同步
+  `selectedLibraryIndex`。菜单不再只是占位：每项都落到 HTTP 写盘或剪贴板。
+- **Create Folder**：`POST /api/resource/folder`；FGUI 的文件夹就是包目录下的磁盘目录，
+  package.xml 不登记空目录。`/api/resources` 增加 `folders`（递归列目录），
+  `buildLibraryItems` 把资源路径与磁盘目录取并集，空目录显示 `name (0)`。
+  `?filter` 只会保留命中名字或有命中子资源的目录。
+- **Set Exported/Not**：`POST /api/resource/exported` 写 package.xml 的
+  `exported="true"`，取消时删属性；写后重新解析校验。
+- **Update Resource**：`POST /api/resource/replace`；Shell 弹窗同时支持
+  “服务器源路径”和浏览器 `<input type=file>`（FileReader → base64）。
+  后端保留 id/name/path，要求扩展名一致；组件替换后先解析 `<component>`，
+  解析失败恢复旧文件。成功后刷新 Library，若当前文档是被替换组件则 reload。
+- **Copy URL/Name**：URL 是官方 `ui://<packageId><resourceId>`（packageId 来自
+  `/api/info` 缓存）；`navigator.clipboard` 失败时走 textarea/execCommand，
+  并始终记录 `__reaShell.clipboardText`。
+- **Reveal in Explorer**：`POST /api/reveal`；资源/文件夹/包三种路径，canonicalize
+  后必须位于工程根内。Windows 资源用 `explorer /select,`，文件夹/包直接打开；
+  `dry_run` 仅返回路径，冒烟不弹窗。
+- **Locate Current Document**：Library 顶部官方 `btnLocate` 和右键菜单共用
+  `locateCurrentDocument()`；`Stage.expandTreeTo(index)` 清除目标行所有祖先的
+  collapsed 标记，再 `scrollListTo`。若当前分组/过滤把文档藏起来，先回到
+  All Packages / 清空过滤。
+- **Favorites**：左栏新增官方 `Builder/FavoritesView.xml` 页签；收藏以
+  `{package,id}` 存进 `settings/Library.json`，列表按包分组，双击打开、底部
+  “移除收藏”。`btnCollapseAll/btnExpandAll` 复用 Stage 树能力。
+- **Groups**：Library 顶部官方 ComboBox `group` 注入
+  `All Packages` + 分组名；选中后树只显示该组的包。右键 Edit Groups 打开模态：
+  新建/删除分组、勾选包、保存写回 `settings/Library.json`。分组只是编辑器视图状态，
+  不改 package.xml。
+- **Package Settings**：右键包 → 读 `GET /api/package`，改
+  `jpegQuality` / `compressPNG` 后 `POST /api/package/settings`。这两个属性写在
+  package.xml 根节点；**当前发布器仍用 settings/Publish.json 的全局参数**，文档明确
+  标为未消费，避免误以为会改变发布字节。
+- **Remove Package**：`POST /api/package/remove` 先 dry-run 扫描其它包组件的
+  `ui://<pkgId>` / `ui://<dir>/` / `pkg="<pkgId>"`；有引用直接拒绝并列出组件，
+  无引用才 `remove_dir_all`。删除后在 Shell 里关闭该包文档并刷新树；分支目录
+  `assets_<branch>/<pkg>` 只提示、不删。没有撤销。
+- 验收：`node scripts/shell_library_menu_smoke.mjs` 36 项，覆盖菜单文案、Copy URL、
+  导出开关、空文件夹、替换文件、定位展开、收藏移除、分组保存/过滤/ComboBox 切回、
+  包设置落盘、空包删除、Basic 删除保护、Reveal dry-run。

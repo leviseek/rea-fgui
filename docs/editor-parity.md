@@ -31,8 +31,9 @@
 | 真实资源树、折叠/展开、刷新、过滤、选中、双击打开 | ✅ | `/api/resources` + 官方 LibraryView |
 | 重命名 / 移动 / 复制 / 删除 | ✅ | `/api/resource/*`，同步 `package.xml` |
 | 拖到文档新增 image/component | ✅ | `struct add`，跨包补 `pkg` |
-| 新建/复制文件夹、Set Exported/Not、Update Resource、Copy URL/Name、Reveal in Explorer、Open with Default | ❌ | 资源右键菜单剩余项；部分需要新后端 |
-| Package Settings / Remove Package / Favorites / Paste All / Groups | ❌ | 包级操作与收藏/分组未做 |
+| Create Folder、Set Exported/Not、Update Resource、Copy URL/Name、Reveal in Explorer | ✅ | 2026-11-06 第三批；`/api/resource/folder|exported|replace` + `/api/reveal`，空目录来自磁盘扫描 |
+| Package Settings / Remove Package / Favorites / Groups | ✅/◐ | Package Settings 写 package.xml 根属性；Remove Package 先查跨包引用；Favorites/Groups 存 `settings/Library.json` |
+| Open with Default / Paste All / 复制文件夹 / 文件夹重命名/删除 | ❌ | Open/Paste All 与文件夹复制/删除未接 |
 | Branch：Tree/New Branch/切换/重命名/删除 | ✅/◐ | 新建/重命名/删除目录已接；分支切换/合并策略仍靠发布参数 |
 
 ## 3. 文档与编辑
@@ -100,12 +101,56 @@
   relation/gear/Button 扩展。
 - 转位图截取的是画布像素，包围盒内其它重叠元件会一起进图；不处理旋转/半透明合成
   之外的特殊渲染。
-- Show In Library 只滚动/选中，不自动展开折叠的父级树。
+- Show In Library / Locate Current Document 会自动展开折叠父级并滚动；资源被分组/过滤隐藏时先回到 All Packages（2026-11-06 第三批）。
+
+### 5.3 第三批（2026-11-06）：Library 右键菜单与包级操作
+
+- **真实右键菜单**：官方 LibraryView 画布 `contextmenu` → `hitAt` 行 → 菜单层；
+  资源/文件夹/包三类菜单项不同，全部走真实后端或剪贴板。
+- **Create Folder**：`POST /api/resource/folder` 在包目录下 `create_dir_all`；FGUI 不把
+  文件夹写进 package.xml，因此 `/api/resources` 新增 `folders`（递归扫描磁盘目录），
+  Library 树把资源路径与磁盘目录取并集，空文件夹以 `name (0)` 显示。
+- **Set Exported/Not**：`POST /api/resource/exported` 改 package.xml 资源的
+  `exported` 属性（取消时删除该属性），其余属性/行尾保持。
+- **Update Resource**：`POST /api/resource/replace` 覆盖资源实体文件，保留 id/name/path；
+  支持服务器源路径或浏览器 base64 上传；扩展名必须一致，组件替换后先解析
+  `<component>`，失败恢复旧文件。
+- **Copy URL/Name**：URL 用官方 `ui://<packageId><resourceId>`；剪贴板失败时仍记录
+  `__reaShell.clipboardText`（冒烟可核验）。
+- **Reveal in Explorer**：`POST /api/reveal` 解析资源/文件夹/包路径并做工程根目录
+  约束，Windows 用 `explorer /select,`；`dry_run=true` 只返回路径不启动进程。
+- **Package Settings**：`GET /api/package` / `POST /api/package/settings` 读写
+  package.xml 根节点 `jpegQuality` / `compressPNG`（留空/继承即删除属性）。
+- **Remove Package**：`POST /api/package/remove` 先扫描其它包组件里的
+  `ui://<pkgId|dir>` 与 `pkg="<pkgId>"`；有引用拒绝删除，无引用才移除
+  `assets/<pkg>`。分支目录 `assets_<branch>/<pkg>` 只提示、不随主干删除。
+- **Locate Current Document**：`Stage.expandTreeTo(index)` 展开折叠祖先 + 滚动/选中；
+  Library 顶部 `btnLocate` 与右键菜单都接同一函数；被分组/过滤隐藏时先回到
+  All Packages。
+- **Favorites / Groups**：项目内 `settings/Library.json`
+  `{favorites:[{package,id}], groups:[{name,packages}], activeGroup}`；左栏新增官方
+  `Builder/FavoritesView.xml` 页签，双击打开、可移除收藏；Library 顶部官方 ComboBox
+  读取分组并在树里按组过滤；Edit Groups 模态可增删组、勾选包。
+- 验收：`node scripts/shell_library_menu_smoke.mjs`（36 项：菜单/Copy URL/导出切换/
+  空目录/替换文件/定位/收藏/分组/包设置/删除保护/Reveal dry-run）。
+
+**边界（已知）**：
+
+- 空文件夹只存在于磁盘；不会写 `<folder>` 节点。复制/移动整个工程时需保留目录。
+- Remove Package 不可撤销；跨包引用只做静态 `ui://` / `pkg=` 扫描，不解析代码侧
+  `UIPackage.AddPackage` 之类运行时引用；分支副本需单独处理。
+- Package Settings 的 `jpegQuality`/`compressPNG` 是 FGUI 包级属性，但当前发布器仍用
+  `settings/Publish.json` 的全局图集/压缩参数，尚未按包覆盖。
+- Update Resource 只替换字节，不重新推断 SVG 的 package.xml `width/height`；
+  图片解码合法性交给后续使用方。
+- Reveal 依赖本机桌面会话；无头/远程环境只能 `dry_run`。
+- Favorites 目前只收藏资源叶（组件/图片/动画等），不含包或文件夹；分组只过滤 Library 树，
+  不改变 package.xml 或发布结果。
 
 ## 6. 下一步优先级
 
-1. **Library 右键菜单**：Folder/Exported/Update/Copy URL/Name/Reveal/Remove Package/Groups/Favorites。
-2. **专用属性面板字段补全**：Graph/List/Com/Group/Loader/MovieClip。
-3. **包级导入导出 / 最近工程 / 退出**：File 菜单剩余项。
-4. **网格/标尺/面板显隐**：View 菜单剩余项。
-5. **MovieClip 帧编辑**：当前仍是预览/播放，不是 `.jta` 帧级编辑器。
+1. **专用属性面板字段补全**：Graph/List/Com/Group/Loader/MovieClip。
+2. **包级导入导出 / 最近工程 / 退出**：File 菜单剩余项。
+3. **网格/标尺/面板显隐**：View 菜单剩余项。
+4. **MovieClip 帧编辑**：当前仍是预览/播放，不是 `.jta` 帧级编辑器。
+5. **Library 剩余项**：Open with Default、Paste All、文件夹重命名/删除、分支包副本联动。

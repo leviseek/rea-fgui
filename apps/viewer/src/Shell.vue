@@ -23,7 +23,7 @@ const project = params.get('project') ?? 'D:/ai-work/fgui-agent/FairyGUI-Editor/
 const pkg = params.get('package') ?? 'Builder'
 const component = params.get('component') ?? 'MainView.xml'
 const showLibrary = params.get('library') !== '0'
-type LeftTab = 'library' | 'search' | 'console'
+type LeftTab = 'library' | 'favorites' | 'search' | 'console'
 const leftTab = ref<LeftTab>('library')
 
 const shellEl = ref<HTMLDivElement | null>(null)
@@ -138,6 +138,12 @@ const canvasSettings = ref<Comp | null>(null)
 const redoCommands = ref<Command[] | null>(null)
 const library = ref<Comp | null>(null)
 const libraryStage = ref<any>(null)
+const favoritesComp = ref<Comp | null>(null)
+const favoritesStage = ref<any>(null)
+const favoritesRows = ref<LibraryRow[]>([])
+const favoriteSelectedIndex = ref(-1)
+const lastFavoriteHit = ref<{ index: number; at: number } | null>(null)
+const libraryPackages = ref<string[]>([])
 const mainStage = ref<any>(null)
 const popupStage = ref<any>(null)
 const docStage = ref<any>(null)
@@ -234,16 +240,61 @@ type LibraryRow = {
     file: string
     kind: string
     path: string
+    exported?: boolean
     width?: number | null
     height?: number | null
   }
+  /** 仅文件夹行：包内路径 `/Tree/`。 */
+  folder?: { package: string; path: string }
+  /** 仅包行。 */
+  packageName?: string
 }
+type LibraryFavorite = { package: string; id: string }
+type LibraryGroup = { name: string; packages: string[] }
+type LibraryPrefs = {
+  favorites: LibraryFavorite[]
+  groups: LibraryGroup[]
+  activeGroup: string
+}
+const libraryPrefs = ref<LibraryPrefs>({ favorites: [], groups: [], activeGroup: 'All Packages' })
 const libraryRows = ref<LibraryRow[]>([])
 const lastLibraryHit = ref<{ index: number; at: number } | null>(null)
-const libraryAction = ref<{ mode: 'rename' | 'move' | 'copy'; row: LibraryRow; value: string } | null>(null)
+const libraryAction = ref<{
+  mode: 'rename' | 'move' | 'copy' | 'folder'
+  row: LibraryRow
+  value: string
+} | null>(null)
 const libraryActionError = ref('')
 const libraryActionBusy = ref(false)
-const librarySelectedResource = computed(() => libraryRows.value[selectedLibraryIndex.value]?.resource ?? null)
+const librarySelectedRow = computed(() => libraryRows.value[selectedLibraryIndex.value] ?? null)
+const librarySelectedResource = computed(() => librarySelectedRow.value?.resource ?? null)
+const libraryMenu = ref<{ x: number; y: number; rowIndex: number } | null>(null)
+const clipboardText = ref('')
+const libraryUpdate = ref<{
+  row: LibraryRow
+  source: string
+  dataBase64: string
+  fileName: string
+  error: string
+  busy: boolean
+} | null>(null)
+const updateFileInput = ref<HTMLInputElement | null>(null)
+const packageSettings = ref<{
+  package: string
+  id: string
+  dir: string
+  resources: number
+  exported: number
+  jpegQuality: string
+  compressPng: string
+  error: string
+  busy: boolean
+} | null>(null)
+const groupsOpen = ref(false)
+const groupsDraft = ref<LibraryGroup[]>([])
+const groupsActive = ref(0)
+const groupsNewName = ref('')
+const groupsError = ref('')
 const searchComp = ref<Comp | null>(null)
 const searchStage = ref<any>(null)
 const consoleComp = ref<Comp | null>(null)
@@ -1646,24 +1697,32 @@ function applyPreviewLater(stageRef: { value: any }, compRef: { value: Comp | nu
   }, 260)
 }
 
-/** P4.11：真实工程 → LibraryView 的包/目录树（资源叶暂不展开）。 */
+/** P4.11：真实工程 → LibraryView 的包/目录树（含空文件夹）。 */
 async function buildLibraryItems(filter = appliedFilter.value): Promise<Record<string, string>[]> {
-  const { resources: allResources } = await api.resources(project)
+  const [{ resources: allResources, folders: allFolders = [] }, info] = await Promise.all([
+    api.resources(project),
+    api.info(project),
+  ])
+  libraryPackages.value = Object.keys(info.packages).sort()
+  packageIds.value = Object.fromEntries(
+    Object.entries(info.packages).map(([key, value]) => [key, value.id]),
+  )
   const needle = filter.trim().toLowerCase()
-  const resources = needle
-    ? allResources.filter((r) => r.name.toLowerCase().includes(needle))
-    : allResources
+  const group = libraryPrefs.value.groups.find((g) => g.name === libraryPrefs.value.activeGroup)
+  const allowed = group ? new Set(group.packages) : null
   type RowRes = {
     id: string
     name: string
     file: string
     kind: string
     path: string
+    exported?: boolean
     width?: number | null
     height?: number | null
   }
   const byPkg = new Map<string, Map<string, RowRes[]>>()
-  for (const r of resources) {
+  for (const r of allResources) {
+    if (allowed && !allowed.has(r.package)) continue
     const paths = byPkg.get(r.package) ?? new Map<string, RowRes[]>()
     const arr = paths.get(r.path) ?? []
     arr.push({
@@ -1672,11 +1731,19 @@ async function buildLibraryItems(filter = appliedFilter.value): Promise<Record<s
       file: r.file ?? '',
       kind: r.kind,
       path: r.path,
+      exported: r.exported,
       width: r.width,
       height: r.height,
     })
     paths.set(r.path, arr)
     byPkg.set(r.package, paths)
+  }
+  const folderByPkg = new Map<string, Set<string>>()
+  for (const f of allFolders) {
+    if (allowed && !allowed.has(f.package)) continue
+    const set = folderByPkg.get(f.package) ?? new Set<string>()
+    set.add(f.path)
+    folderByPkg.set(f.package, set)
   }
   const items: Record<string, string>[] = []
   const rows: LibraryRow[] = []
@@ -1684,25 +1751,37 @@ async function buildLibraryItems(filter = appliedFilter.value): Promise<Record<s
     rows.push(row)
     items.push({ title: row.title, level: row.level })
   }
-  for (const pkgName of [...byPkg.keys()].sort()) {
-    push({ title: pkgName, level: '0' })
+  for (const pkgName of libraryPackages.value) {
+    if (allowed && !allowed.has(pkgName)) continue
     const paths = byPkg.get(pkgName) ?? new Map<string, RowRes[]>()
+    const matchRows = [...paths.values()].reduce((n, list) => n + list.length, 0)
+    if (needle && !pkgName.toLowerCase().includes(needle) && matchRows === 0) continue
+    push({ title: pkgName, level: '0', packageName: pkgName })
     const rootRows = paths.get('/') ?? []
     for (const r of [...rootRows].sort((a, b) => a.name.localeCompare(b.name))) {
+      if (needle && !r.name.toLowerCase().includes(needle)) continue
       push({
         title: r.name,
         level: '1',
         resource: { package: pkgName, ...r },
       })
     }
-    const keys = [...paths.keys()]
-      .filter((p) => p && p !== '/')
-      .sort((a, b) => a.localeCompare(b))
+    const folders = new Set<string>([...paths.keys(), ...(folderByPkg.get(pkgName) ?? [])])
+    const keys = [...folders].filter((p) => p && p !== '/').sort((a, b) => a.localeCompare(b))
     for (const p of keys) {
       const segs = p.split('/').filter(Boolean)
       const rowsAt = paths.get(p) ?? []
-      push({ title: `${segs[segs.length - 1] ?? p} (${rowsAt.length})`, level: String(segs.length) })
-      for (const r of [...rowsAt].sort((a, b) => a.name.localeCompare(b.name))) {
+      const matched = needle
+        ? rowsAt.filter((r) => r.name.toLowerCase().includes(needle))
+        : rowsAt
+      const name = segs[segs.length - 1] ?? p
+      if (needle && matched.length === 0 && !name.toLowerCase().includes(needle)) continue
+      push({
+        title: `${name} (${matched.length})`,
+        level: String(segs.length),
+        folder: { package: pkgName, path: p },
+      })
+      for (const r of [...matched].sort((a, b) => a.name.localeCompare(b.name))) {
         push({
           title: r.name,
           level: String(segs.length + 1),
@@ -1781,6 +1860,7 @@ async function applyLibraryFilter() {
   const items = await buildLibraryItems()
   await nextTick()
   libraryStage.value?.setListItems?.('treeView', items)
+  syncLibraryGroupCombo()
   filterOpen.value = false
 }
 
@@ -1791,6 +1871,7 @@ async function clearLibraryFilter() {
   const items = await buildLibraryItems()
   await nextTick()
   libraryStage.value?.setListItems?.('treeView', items)
+  syncLibraryGroupCombo()
   filterOpen.value = false
 }
 
@@ -1798,10 +1879,17 @@ async function refreshLibrary() {
   const items = await buildLibraryItems()
   await nextTick()
   libraryStage.value?.setListItems?.('treeView', items)
+  syncLibraryGroupCombo()
+  if (favoritesComp.value) void refreshFavorites()
 }
 
-function onLibraryHit(p: { raw: any; owner: any }) {
+async function onLibraryHit(p: { raw: any; owner: any; comp?: any }) {
   hideTooltip()
+  const comboOwner =
+    p.comp && (p.comp.comboItems?.length || /ComboBox\.xml$/i.test(String(p.comp.source ?? '')))
+      ? p.comp
+      : p.owner
+  if (await maybeOpenCombo(comboOwner, library.value, libraryStage.value)) return
   const owner = String(p.owner?.name ?? (p as any).comp?.name ?? '')
   if (owner === 'btnCollapseAll') {
     libraryStage.value?.collapseAllTrees?.()
@@ -1809,6 +1897,10 @@ function onLibraryHit(p: { raw: any; owner: any }) {
   }
   if (owner === 'btnRefresh') {
     void refreshLibrary()
+    return
+  }
+  if (owner === 'btnLocate') {
+    void locateCurrentDocument()
     return
   }
   const raw = p.raw
@@ -1821,8 +1913,7 @@ function onLibraryHit(p: { raw: any; owner: any }) {
   const prev = lastLibraryHit.value
   if (prev && prev.index === idx && now - prev.at < 450) {
     lastLibraryHit.value = null
-    if (row.resource.kind === 'movieclip') void previewMovieclip(row.resource)
-    else void openDoc(row.resource)
+    activateLibraryRow(row)
     return
   }
   lastLibraryHit.value = { index: idx, at: now }
@@ -1876,20 +1967,32 @@ async function deleteLibraryResource() {
 async function submitLibraryAction() {
   const a = libraryAction.value
   if (!a) return
-  const res = a.row.resource
-  if (!res) return
+  const name = a.value.trim()
+  if (!name) {
+    libraryActionError.value = '名称不能为空'
+    return
+  }
   libraryActionError.value = ''
   libraryActionBusy.value = true
   try {
-    if (a.mode === 'rename') {
-      await api.renameResource({ project, package: res.package, id: res.id, name: a.value.trim() })
-      status.value = `已重命名 ${res.name} → ${a.value.trim()}`
-    } else if (a.mode === 'move') {
-      await api.moveResource({ project, package: res.package, id: res.id, path: a.value.trim() || '/' })
-      status.value = `已移动 ${res.name} → ${a.value.trim() || '/'}`
+    if (a.mode === 'folder') {
+      const packageName = a.row.packageName ?? a.row.folder?.package ?? a.row.resource?.package ?? ''
+      const path = a.row.folder?.path ?? a.row.resource?.path ?? '/'
+      await api.createFolder({ project, package: packageName, path, name })
+      status.value = `已新建文件夹 ${packageName}${path}${name}`
     } else {
-      const r = await api.copyResource({ project, package: res.package, id: res.id, name: a.value.trim() })
-      status.value = `已复制 ${res.name} → ${r.name}`
+      const res = a.row.resource
+      if (!res) return
+      if (a.mode === 'rename') {
+        await api.renameResource({ project, package: res.package, id: res.id, name })
+        status.value = `已重命名 ${res.name} → ${name}`
+      } else if (a.mode === 'move') {
+        await api.moveResource({ project, package: res.package, id: res.id, path: name || '/' })
+        status.value = `已移动 ${res.name} → ${name || '/'}`
+      } else {
+        const r = await api.copyResource({ project, package: res.package, id: res.id, name })
+        status.value = `已复制 ${res.name} → ${r.name}`
+      }
     }
     libraryAction.value = null
     await refreshLibrary()
@@ -1897,6 +2000,620 @@ async function submitLibraryAction() {
     libraryActionError.value = e instanceof Error ? e.message : String(e)
   } finally {
     libraryActionBusy.value = false
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Library 右键菜单 / 文件夹 / 收藏 / 分组 / 包级操作
+// ---------------------------------------------------------------------------
+const favoriteSelectedResource = computed(
+  () => favoritesRows.value[favoriteSelectedIndex.value]?.resource ?? null,
+)
+
+function favoriteKey(packageName: string, id: string): string {
+  return `${packageName}/${id}`
+}
+
+function isFavorite(res: { package: string; id: string } | null | undefined): boolean {
+  return !!res && libraryPrefs.value.favorites.some((f) => f.package === res.package && f.id === res.id)
+}
+
+async function persistLibraryPrefs() {
+  try {
+    await api.writeSettings(project, 'Library', libraryPrefs.value)
+  } catch (e) {
+    status.value = `保存 Library 设置失败：${e instanceof Error ? e.message : String(e)}`
+  }
+}
+
+async function loadLibraryPrefs() {
+  try {
+    const r = await api.settings(project, 'Library')
+    const v = (r.value ?? {}) as Record<string, any>
+    const favorites = Array.isArray(v.favorites)
+      ? v.favorites
+          .filter((f: any) => f && typeof f.package === 'string' && typeof f.id === 'string')
+          .map((f: any) => ({ package: f.package, id: f.id }))
+      : []
+    const groups = Array.isArray(v.groups)
+      ? v.groups
+          .filter((g: any) => g && typeof g.name === 'string' && g.name.trim())
+          .map((g: any) => ({
+            name: g.name.trim(),
+            packages: Array.isArray(g.packages) ? g.packages.filter((p: any) => typeof p === 'string') : [],
+          }))
+      : []
+    libraryPrefs.value = {
+      favorites,
+      groups,
+      activeGroup: typeof v.activeGroup === 'string' ? v.activeGroup : 'All Packages',
+    }
+    if (
+      libraryPrefs.value.activeGroup !== 'All Packages' &&
+      !groups.some((g: LibraryGroup) => g.name === libraryPrefs.value.activeGroup)
+    ) {
+      libraryPrefs.value.activeGroup = 'All Packages'
+    }
+  } catch {
+    libraryPrefs.value = { favorites: [], groups: [], activeGroup: 'All Packages' }
+  }
+}
+
+async function refreshFavorites() {
+  const { resources } = await api.resources(project)
+  const wanted = new Set(libraryPrefs.value.favorites.map((f) => favoriteKey(f.package, f.id)))
+  const byPkg = new Map<string, Res[]>()
+  for (const r of resources) {
+    if (!wanted.has(favoriteKey(r.package, r.id))) continue
+    const list = byPkg.get(r.package) ?? []
+    list.push(r)
+    byPkg.set(r.package, list)
+  }
+  const rows: LibraryRow[] = []
+  const items: Record<string, string>[] = []
+  const push = (row: LibraryRow) => {
+    rows.push(row)
+    items.push({ title: row.title, level: row.level })
+  }
+  for (const packageName of [...byPkg.keys()].sort()) {
+    push({ title: packageName, level: '0', packageName })
+    for (const r of [...(byPkg.get(packageName) ?? [])].sort((a, b) => a.name.localeCompare(b.name))) {
+      push({
+        title: r.name,
+        level: '1',
+        resource: {
+          package: packageName,
+          id: r.id,
+          name: r.name,
+          file: r.file ?? '',
+          kind: r.kind,
+          path: r.path,
+          exported: r.exported,
+          width: r.width,
+          height: r.height,
+        },
+      })
+    }
+  }
+  favoritesRows.value = rows
+  if (favoriteSelectedIndex.value >= rows.length) favoriteSelectedIndex.value = -1
+  ;(window as any).__reaFavoritesRows = rows
+  await nextTick()
+  favoritesStage.value?.setListItems?.('treeView', items)
+}
+
+async function ensureFavoritesView() {
+  if (!favoritesComp.value) {
+    try {
+      favoritesComp.value = await api.component(project, 'Builder', 'FavoritesView.xml')
+      await nextTick()
+      setTimeout(() => void refreshFavorites(), 350)
+    } catch {
+      favoritesComp.value = null
+    }
+    return
+  }
+  void refreshFavorites()
+}
+
+function activateLibraryRow(row: LibraryRow | null | undefined) {
+  const res = row?.resource
+  if (!res) return
+  if (res.kind === 'movieclip') void previewMovieclip(res)
+  else void openDoc(res)
+}
+
+function onFavoritesHit(p: { raw: any; owner: any }) {
+  const owner = String(p.owner?.name ?? '')
+  if (owner === 'btnCollapseAll') {
+    favoritesStage.value?.collapseAllTrees?.()
+    return
+  }
+  if (owner === 'btnExpandAll') {
+    favoritesStage.value?.expandAllTrees?.()
+    return
+  }
+  const idx = Number(p.raw?.listIndex)
+  if (!Number.isFinite(idx)) return
+  favoriteSelectedIndex.value = idx
+  const row = favoritesRows.value[idx]
+  if (!row?.resource) return
+  const now = Date.now()
+  const prev = lastFavoriteHit.value
+  if (prev && prev.index === idx && now - prev.at < 450) {
+    lastFavoriteHit.value = null
+    activateLibraryRow(row)
+    return
+  }
+  lastFavoriteHit.value = { index: idx, at: now }
+}
+
+function groupNames(): string[] {
+  return ['All Packages', ...libraryPrefs.value.groups.map((g) => g.name)]
+}
+
+function resetLibraryScroll(tries = 12) {
+  const stage = libraryStage.value
+  if (!stage?.scrollListTo) {
+    if (tries > 0) setTimeout(() => resetLibraryScroll(tries - 1), 200)
+    return
+  }
+  const ok = stage.scrollListTo('treeView', 0)
+  const off = (stage.listScroll?.() as [string, number][] | undefined)?.find((x) =>
+    String(x[0]).endsWith(':treeView'),
+  )?.[1]
+  if ((!ok || (off ?? 0) !== 0) && tries > 0) {
+    setTimeout(() => resetLibraryScroll(tries - 1), 200)
+  }
+}
+
+function syncLibraryGroupCombo(tries = 20) {
+  const stage = libraryStage.value
+  if (!stage?.setComboBoxItems) {
+    if (tries > 0) setTimeout(() => syncLibraryGroupCombo(tries - 1), 250)
+    return
+  }
+  const itemsOk = stage.setComboBoxItems('group', groupNames())
+  const titleOk = stage.setComboTitle('group', libraryPrefs.value.activeGroup)
+  if ((!itemsOk || !titleOk) && tries > 0) {
+    setTimeout(() => syncLibraryGroupCombo(tries - 1), 250)
+  }
+}
+
+async function applyLibraryGroup(name: string) {
+  libraryPrefs.value.activeGroup = name || 'All Packages'
+  await persistLibraryPrefs()
+  selectedLibraryIndex.value = -1
+  await refreshLibrary()
+  resetLibraryScroll()
+  syncLibraryGroupCombo()
+  status.value = `Library 分组 → ${libraryPrefs.value.activeGroup}`
+}
+
+function openGroupsEditor() {
+  groupsDraft.value = libraryPrefs.value.groups.map((g) => ({ name: g.name, packages: [...g.packages] }))
+  groupsActive.value = 0
+  groupsNewName.value = ''
+  groupsError.value = ''
+  groupsOpen.value = true
+}
+
+function closeGroupsEditor() {
+  groupsOpen.value = false
+  groupsError.value = ''
+}
+
+function addGroupDraft() {
+  const name = groupsNewName.value.trim()
+  if (!name) {
+    groupsError.value = '分组名不能为空'
+    return
+  }
+  if (name === 'All Packages' || groupsDraft.value.some((g) => g.name === name)) {
+    groupsError.value = `分组已存在：${name}`
+    return
+  }
+  groupsDraft.value.push({ name, packages: [] })
+  groupsActive.value = groupsDraft.value.length - 1
+  groupsNewName.value = ''
+  groupsError.value = ''
+}
+
+function removeGroupDraft() {
+  if (!groupsDraft.value.length) return
+  groupsDraft.value.splice(groupsActive.value, 1)
+  groupsActive.value = Math.max(0, Math.min(groupsActive.value, groupsDraft.value.length - 1))
+}
+
+function toggleGroupDraftPackage(packageName: string) {
+  const group = groupsDraft.value[groupsActive.value]
+  if (!group) return
+  const i = group.packages.indexOf(packageName)
+  if (i >= 0) group.packages.splice(i, 1)
+  else group.packages.push(packageName)
+}
+
+async function saveGroupsEditor() {
+  libraryPrefs.value.groups = groupsDraft.value.map((g) => ({
+    name: g.name,
+    packages: [...g.packages],
+  }))
+  if (
+    libraryPrefs.value.activeGroup !== 'All Packages' &&
+    !libraryPrefs.value.groups.some((g) => g.name === libraryPrefs.value.activeGroup)
+  ) {
+    libraryPrefs.value.activeGroup = 'All Packages'
+  }
+  await persistLibraryPrefs()
+  groupsOpen.value = false
+  await refreshLibrary()
+  syncLibraryGroupCombo()
+  status.value = 'Library 分组已保存'
+}
+
+async function toggleFavorite(row: LibraryRow | null | undefined) {
+  const res = row?.resource
+  if (!res) {
+    status.value = '先选一个资源'
+    return
+  }
+  const key = favoriteKey(res.package, res.id)
+  const i = libraryPrefs.value.favorites.findIndex((f) => favoriteKey(f.package, f.id) === key)
+  if (i >= 0) {
+    libraryPrefs.value.favorites.splice(i, 1)
+    status.value = `已取消收藏 ${res.name}`
+  } else {
+    libraryPrefs.value.favorites.push({ package: res.package, id: res.id })
+    status.value = `已收藏 ${res.name}`
+  }
+  await persistLibraryPrefs()
+  if (leftTab.value === 'favorites' || favoritesComp.value) void refreshFavorites()
+}
+
+async function removeFavoriteSelection() {
+  const res = favoriteSelectedResource.value
+  if (!res) return
+  libraryPrefs.value.favorites = libraryPrefs.value.favorites.filter(
+    (f) => !(f.package === res.package && f.id === res.id),
+  )
+  await persistLibraryPrefs()
+  await refreshFavorites()
+  status.value = `已取消收藏 ${res.name}`
+}
+
+function libraryMenuOpen(e: MouseEvent) {
+  if (leftTab.value !== 'library' || !showLibrary) return
+  const hit = libraryStage.value?.hitAt?.(e.clientX, e.clientY)
+  const idx = Number(hit?.listIndex)
+  if (!Number.isFinite(idx) || !libraryRows.value[idx]) return
+  selectedLibraryIndex.value = idx
+  const rect = shellEl.value?.getBoundingClientRect()
+  libraryMenu.value = {
+    x: Math.max(4, e.clientX - (rect?.left ?? 0)),
+    y: Math.max(4, e.clientY - (rect?.top ?? 0)),
+    rowIndex: idx,
+  }
+}
+
+function libraryMenuRow(): LibraryRow | null {
+  const state = libraryMenu.value
+  return state ? libraryRows.value[state.rowIndex] ?? null : null
+}
+
+function openLibraryMenuAt(index: number) {
+  if (!Number.isFinite(index) || !libraryRows.value[index]) return false
+  selectedLibraryIndex.value = index
+  libraryMenu.value = { x: 40, y: 80, rowIndex: index }
+  return true
+}
+
+async function copyText(text: string) {
+  clipboardText.value = text
+  try {
+    if (!navigator.clipboard?.writeText) throw new Error('clipboard unavailable')
+    await navigator.clipboard.writeText(text)
+  } catch {
+    try {
+      const ta = document.createElement('textarea')
+      ta.value = text
+      ta.style.position = 'fixed'
+      ta.style.opacity = '0'
+      document.body.appendChild(ta)
+      ta.select()
+      document.execCommand('copy')
+      ta.remove()
+    } catch {
+      // 剪贴板不可用时至少保留 clipboardText，状态栏可见。
+    }
+  }
+  status.value = `已复制：${text}`
+}
+
+async function revealLibraryRow(row: LibraryRow | null | undefined, dryRun = false) {
+  if (!row) return { path: '', spawned: false }
+  try {
+    const r = await api.reveal({
+      project,
+      package: row.packageName ?? row.folder?.package ?? row.resource?.package ?? '',
+      id: row.resource?.id,
+      path: row.folder?.path,
+      dry_run: dryRun,
+    })
+    status.value = dryRun ? `将打开 ${r.path}` : `资源管理器 → ${r.path}`
+    return r
+  } catch (e) {
+    status.value = e instanceof Error ? e.message : String(e)
+    return { path: '', spawned: false }
+  }
+}
+
+function openFolderCreate(row: LibraryRow | null | undefined) {
+  if (!row) return
+  libraryActionError.value = ''
+  libraryAction.value = { mode: 'folder', row, value: 'NewFolder' }
+}
+
+async function setLibraryRowExported(row: LibraryRow, exported: boolean) {
+  const res = row.resource
+  if (!res) return
+  try {
+    await api.setResourceExported({ project, package: res.package, id: res.id, exported })
+    status.value = `${exported ? '已设为导出' : '已取消导出'}：${res.name}`
+    await refreshLibrary()
+  } catch (e) {
+    status.value = e instanceof Error ? e.message : String(e)
+  }
+}
+
+function startUpdateResource(row: LibraryRow) {
+  if (!row.resource) return
+  libraryUpdate.value = {
+    row,
+    source: '',
+    dataBase64: '',
+    fileName: '',
+    error: '',
+    busy: false,
+  }
+}
+
+function closeLibraryUpdate() {
+  libraryUpdate.value = null
+}
+
+function readFileBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      const text = String(reader.result ?? '')
+      resolve(text.includes(',') ? text.slice(text.indexOf(',') + 1) : text)
+    }
+    reader.onerror = () => reject(reader.error ?? new Error('读取文件失败'))
+    reader.readAsDataURL(file)
+  })
+}
+
+async function onUpdateFilePicked(e: Event) {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file || !libraryUpdate.value) return
+  try {
+    libraryUpdate.value.dataBase64 = await readFileBase64(file)
+    libraryUpdate.value.source = ''
+    libraryUpdate.value.fileName = file.name
+    libraryUpdate.value.error = ''
+  } catch (err) {
+    libraryUpdate.value.error = err instanceof Error ? err.message : String(err)
+  } finally {
+    input.value = ''
+  }
+}
+
+async function submitLibraryUpdate() {
+  const up = libraryUpdate.value
+  const res = up?.row.resource
+  if (!up || !res) return
+  if (!up.source.trim() && !up.dataBase64) {
+    up.error = '先选择一个文件，或填写服务器上的源文件路径'
+    return
+  }
+  up.error = ''
+  up.busy = true
+  try {
+    await api.replaceResource({
+      project,
+      package: res.package,
+      id: res.id,
+      source: up.source.trim() || undefined,
+      data_base64: up.dataBase64 || undefined,
+      name: up.fileName || res.name,
+    })
+    status.value = `已更新资源 ${res.name}`
+    libraryUpdate.value = null
+    await refreshLibrary()
+    if (res.kind === 'component') await reloadActiveDoc()
+  } catch (e) {
+    up.error = e instanceof Error ? e.message : String(e)
+  } finally {
+    up.busy = false
+  }
+}
+
+async function openPackageSettings(packageName: string) {
+  try {
+    const info = await api.packageInfo(project, packageName)
+    packageSettings.value = {
+      package: info.package,
+      id: info.id,
+      dir: info.dir,
+      resources: info.resources,
+      exported: info.exported,
+      jpegQuality: info.jpeg_quality === null ? '' : String(info.jpeg_quality),
+      compressPng: info.compress_png === null ? 'inherit' : info.compress_png ? 'true' : 'false',
+      error: '',
+      busy: false,
+    }
+  } catch (e) {
+    status.value = e instanceof Error ? e.message : String(e)
+  }
+}
+
+function closePackageSettings() {
+  packageSettings.value = null
+}
+
+async function savePackageSettings() {
+  const st = packageSettings.value
+  if (!st) return
+  const raw = String(st.jpegQuality ?? '').trim()
+  let jpeg: number | null = null
+  if (raw) {
+    const n = Number(raw)
+    if (!Number.isInteger(n) || n < 0 || n > 100) {
+      st.error = 'JPEG 质量必须是 0..100 的整数'
+      return
+    }
+    jpeg = n
+  }
+  const compress = st.compressPng === 'inherit' ? null : st.compressPng === 'true'
+  st.error = ''
+  st.busy = true
+  try {
+    const info = await api.writePackageSettings({
+      project,
+      package: st.package,
+      jpeg_quality: jpeg,
+      compress_png: compress,
+    })
+    packageSettings.value = {
+      ...st,
+      resources: info.resources,
+      exported: info.exported,
+      jpegQuality: info.jpeg_quality === null ? '' : String(info.jpeg_quality),
+      compressPng: info.compress_png === null ? 'inherit' : info.compress_png ? 'true' : 'false',
+      busy: false,
+    }
+    status.value = `包设置已保存：${st.package}`
+  } catch (e) {
+    st.error = e instanceof Error ? e.message : String(e)
+  } finally {
+    st.busy = false
+  }
+}
+
+async function removePackage(packageName: string) {
+  try {
+    const dry = await api.removePackage({ project, package: packageName, dry_run: true })
+    const branchHint = dry.branch_dirs.length ? `\n分支副本仍保留：${dry.branch_dirs.join(', ')}` : ''
+    if (!window.confirm(`删除包 ${packageName}？此操作会移除 assets/${packageName}，不可撤销。${branchHint}`)) {
+      return
+    }
+    await api.removePackage({ project, package: packageName })
+    docs.value = docs.value.filter((d) => d.comp.package !== packageName)
+    if (activeDoc.value >= docs.value.length) activeDoc.value = docs.value.length - 1
+    void syncOfficialPanels()
+    status.value = `已删除包 ${packageName}`
+    await refreshLibrary()
+    if (favoritesComp.value) void refreshFavorites()
+  } catch (e) {
+    status.value = e instanceof Error ? e.message : String(e)
+  }
+}
+
+async function locateCurrentDocument() {
+  const cur = doc.value
+  if (!cur) {
+    status.value = '没有活动文档'
+    return { located: false }
+  }
+  leftTab.value = 'library'
+  if (appliedFilter.value) await clearLibraryFilter()
+  let idx = libraryRows.value.findIndex(
+    (r) => r.resource && r.resource.package === cur.package && r.resource.name === cur.component,
+  )
+  if (idx < 0 && libraryPrefs.value.activeGroup !== 'All Packages') {
+    libraryPrefs.value.activeGroup = 'All Packages'
+    await persistLibraryPrefs()
+    await refreshLibrary()
+    syncLibraryGroupCombo()
+    idx = libraryRows.value.findIndex(
+      (r) => r.resource && r.resource.package === cur.package && r.resource.name === cur.component,
+    )
+  }
+  if (idx < 0) {
+    status.value = `Library 中找不到当前文档 ${cur.package}/${cur.component}`
+    return { located: false }
+  }
+  selectedLibraryIndex.value = idx
+  libraryStage.value?.expandTreeTo?.(idx)
+  await nextTick()
+  libraryStage.value?.scrollListTo?.('treeView', Math.max(0, idx * 22 - 4 * 22))
+  status.value = `定位当前文档 → ${cur.package}/${cur.component}`
+  return { located: true, index: idx }
+}
+
+async function libraryMenuAction(action: string) {
+  const row = libraryMenuRow()
+  libraryMenu.value = null
+  if (!row) return
+  switch (action) {
+    case 'open':
+      activateLibraryRow(row)
+      return
+    case 'rename':
+    case 'move':
+    case 'copy':
+      openLibraryAction(action)
+      return
+    case 'delete':
+      await deleteLibraryResource()
+      return
+    case 'copyUrl': {
+      const res = row.resource
+      if (!res) return
+      const pid = await packageIdOf(res.package)
+      await copyText(pid ? `ui://${pid}${res.id}` : `ui://${res.package}/${res.name}`)
+      return
+    }
+    case 'copyName': {
+      const name =
+        row.resource?.name ??
+        (row.folder ? row.folder.path.split('/').filter(Boolean).pop() : row.packageName) ??
+        row.title
+      await copyText(name)
+      return
+    }
+    case 'toggleExported': {
+      const res = row.resource
+      if (res) await setLibraryRowExported(row, !res.exported)
+      return
+    }
+    case 'update':
+      startUpdateResource(row)
+      return
+    case 'reveal':
+      await revealLibraryRow(row)
+      return
+    case 'newFolder':
+      openFolderCreate(row)
+      return
+    case 'packageSettings':
+      if (row.packageName) await openPackageSettings(row.packageName)
+      return
+    case 'removePackage':
+      if (row.packageName) await removePackage(row.packageName)
+      return
+    case 'toggleFavorite':
+      await toggleFavorite(row)
+      return
+    case 'locate':
+      await locateCurrentDocument()
+      return
+    case 'editGroups':
+      openGroupsEditor()
+      return
+    default:
+      status.value = `未实现的 Library 菜单：${action}`
   }
 }
 
@@ -1918,6 +2635,7 @@ async function syncConsole() {
 
 function switchLeftTab(tab: LeftTab) {
   leftTab.value = tab
+  if (tab === 'favorites') void ensureFavoritesView()
   if (tab === 'search') void syncSearchList()
   if (tab === 'console') void syncConsole()
 }
@@ -2952,14 +3670,24 @@ async function revealLibraryResource(packageName: string, id: string) {
   leftTab.value = 'library'
   if (appliedFilter.value) await clearLibraryFilter()
   await nextTick()
-  const idx = libraryRows.value.findIndex(
+  let idx = libraryRows.value.findIndex(
     (r) => r.resource && r.resource.package === packageName && r.resource.id === id,
   )
+  if (idx < 0 && libraryPrefs.value.activeGroup !== 'All Packages') {
+    libraryPrefs.value.activeGroup = 'All Packages'
+    await persistLibraryPrefs()
+    await refreshLibrary()
+    idx = libraryRows.value.findIndex(
+      (r) => r.resource && r.resource.package === packageName && r.resource.id === id,
+    )
+  }
   if (idx < 0) {
     status.value = `Library 中找不到 ${packageName}/${id}`
     return { revealed: false }
   }
   selectedLibraryIndex.value = idx
+  libraryStage.value?.expandTreeTo?.(idx)
+  await nextTick()
   // 22px 是官方 LibraryView 树的行高；留 4 行上下文。
   libraryStage.value?.scrollListTo?.('treeView', Math.max(0, idx * 22 - 4 * 22))
   status.value = `Library → ${packageName}/${libraryRows.value[idx].title}`
@@ -3922,6 +4650,11 @@ function onComboPopupHit(p: { raw: any; owner: any }) {
     st.stage?.setComboTitle?.(st.ownerName, title)
     st.index = idx
     status.value = `ComboBox → ${title}`
+    if (st.ownerName === 'group' && leftTab.value === 'library') {
+      closeCombo()
+      void applyLibraryGroup(title)
+      return
+    }
   }
   closeCombo()
 }
@@ -5172,6 +5905,10 @@ function onKey(e: KeyboardEvent) {
   } else if (
     e.key === 'Escape' &&
     (filterOpen.value ||
+      libraryMenu.value ||
+      libraryUpdate.value ||
+      packageSettings.value ||
+      groupsOpen.value ||
       importOpen.value ||
       aiOpen.value ||
       createComp.value ||
@@ -5191,7 +5928,11 @@ function onKey(e: KeyboardEvent) {
     e.preventDefault()
     if (filterOpen.value) {
       filterOpen.value = false
-    } else if (libraryAction.value) libraryAction.value = null
+    } else if (libraryMenu.value) libraryMenu.value = null
+    else if (libraryUpdate.value) closeLibraryUpdate()
+    else if (packageSettings.value) closePackageSettings()
+    else if (groupsOpen.value) closeGroupsEditor()
+    else if (libraryAction.value) libraryAction.value = null
     else if (importOpen.value) closeImport()
     else if (aiOpen.value) closeAiConsole()
     else if (createComp.value) closeCreate()
@@ -5214,6 +5955,7 @@ onMounted(async () => {
   window.addEventListener('pointermove', onDocTabPointerMove)
   window.addEventListener('pointerup', onDocTabPointerUp)
   await loadPreviewData()
+  await loadLibraryPrefs()
   await load()
   void loadEditorPanels()
   void refreshDocAddResources()
@@ -5222,7 +5964,10 @@ onMounted(async () => {
       library.value = await api.component(project, 'Builder', 'LibraryView.xml')
       const treeItems = await buildLibraryItems()
       await nextTick()
-      setTimeout(() => libraryStage.value?.setListItems?.('treeView', treeItems), 400)
+      setTimeout(() => {
+        libraryStage.value?.setListItems?.('treeView', treeItems)
+        syncLibraryGroupCombo()
+      }, 400)
     } catch {
       library.value = null
     }
@@ -5287,6 +6032,36 @@ onMounted(async () => {
     },
     get selectedLibraryIndex() {
       return selectedLibraryIndex.value
+    },
+    get librarySelectedRow() {
+      return librarySelectedRow.value
+    },
+    get libraryPackages() {
+      return [...libraryPackages.value]
+    },
+    get libraryPrefs() {
+      return libraryPrefs.value
+    },
+    get favoritesRows() {
+      return favoritesRows.value
+    },
+    get favoriteSelectedIndex() {
+      return favoriteSelectedIndex.value
+    },
+    get clipboardText() {
+      return clipboardText.value
+    },
+    get libraryMenu() {
+      return libraryMenu.value
+    },
+    get libraryUpdate() {
+      return libraryUpdate.value
+    },
+    get packageSettings() {
+      return packageSettings.value
+    },
+    get groupsOpen() {
+      return groupsOpen.value
     },
     get settingsJson() {
       return settingsJson.value
@@ -5371,6 +6146,20 @@ onMounted(async () => {
     docExchangePosition,
     docSelectReversed,
     docShowInLibrary,
+    refreshLibrary,
+    refreshFavorites,
+    ensureFavoritesView,
+    locateCurrentDocument,
+    openLibraryMenuAt,
+    libraryMenuAction,
+    openFolderCreate,
+    startUpdateResource,
+    toggleFavorite,
+    openPackageSettings,
+    openGroupsEditor,
+    applyLibraryGroup,
+    removePackage,
+    revealLibrarySelection: (dryRun = false) => revealLibraryRow(librarySelectedRow.value, dryRun),
     docConvertToComponent,
     docConvertToBitmap,
     pasteDocClipboard,
@@ -5468,14 +6257,16 @@ onBeforeUnmount(() => {
       />
     </div>
     <div
-      v-if="showLibrary && (library || searchComp || consoleComp)"
+      v-if="showLibrary && (library || favoritesComp || searchComp || consoleComp)"
       class="shell-library"
       :style="libraryStyle"
       @pointerdown.capture="onLibraryPointerDown"
+      @contextmenu.prevent="libraryMenuOpen"
     >
       <div class="shell-library-resize" @pointerdown.stop.prevent="beginLibraryResize" />
       <div class="shell-left-tabs">
         <button :class="{ active: leftTab === 'library' }" @click="switchLeftTab('library')">Library</button>
+        <button :class="{ active: leftTab === 'favorites' }" @click="switchLeftTab('favorites')">Favorites</button>
         <button :class="{ active: leftTab === 'search' }" @click="switchLeftTab('search')">Search</button>
         <button :class="{ active: leftTab === 'console' }" @click="switchLeftTab('console')">Console</button>
       </div>
@@ -5492,6 +6283,21 @@ onBeforeUnmount(() => {
             :list-scroll="true"
             :tree-selected="selectedLibraryIndex"
             @hit="onLibraryHit"
+            @hover="onHover"
+          />
+        </div>
+        <div v-show="leftTab === 'favorites'" class="shell-left-pane">
+          <Stage
+            v-if="favoritesComp"
+            ref="favoritesStage"
+            :comp="favoritesComp"
+            :project="project"
+            pkg="Builder"
+            :selected-ids="[]"
+            :transparent="true"
+            :list-scroll="true"
+            :tree-selected="favoriteSelectedIndex"
+            @hit="onFavoritesHit"
             @hover="onHover"
           />
         </div>
@@ -5529,6 +6335,12 @@ onBeforeUnmount(() => {
         <button :disabled="!librarySelectedResource" @click="openLibraryAction('move')">移动</button>
         <button :disabled="!librarySelectedResource" @click="openLibraryAction('copy')">复制</button>
         <button :disabled="!librarySelectedResource || libraryActionBusy" @click="deleteLibraryResource">删除</button>
+        <button :disabled="!librarySelectedRow" @click="openFolderCreate(librarySelectedRow)">新建文件夹</button>
+        <button :disabled="!doc" @click="locateCurrentDocument">定位文档</button>
+      </div>
+      <div v-if="leftTab === 'favorites'" class="shell-library-actions">
+        <button :disabled="!favoriteSelectedResource" @click="removeFavoriteSelection">移除收藏</button>
+        <button :disabled="!favoriteSelectedResource" @click="activateLibraryRow(favoritesRows[favoriteSelectedIndex])">打开</button>
       </div>
     </div>
     <div v-if="doc" class="shell-doc" :style="docStyle">
@@ -5954,20 +6766,182 @@ onBeforeUnmount(() => {
       <div class="shell-resource-action" @pointerdown.stop>
         <div class="shell-json-head">
           <span>
-            {{ libraryAction.mode === 'rename' ? '重命名资源' : libraryAction.mode === 'move' ? '移动资源' : '复制资源' }}
-            · {{ libraryAction.row.resource?.name }}
+            {{ libraryAction.mode === 'rename' ? '重命名资源' : libraryAction.mode === 'move' ? '移动资源' : libraryAction.mode === 'folder' ? '新建文件夹' : '复制资源' }}
+            · {{ libraryAction.row.resource?.name ?? libraryAction.row.packageName ?? libraryAction.row.folder?.path ?? libraryAction.row.title }}
           </span>
           <button class="shell-doc-close" @click="libraryAction = null">×</button>
         </div>
         <div class="shell-resource-action-body">
           <label>
-            {{ libraryAction.mode === 'move' ? '包内路径' : '资源名' }}
-            <input v-model="libraryAction.value" @keydown.enter="submitLibraryAction" />
+            {{ libraryAction.mode === 'move' ? '包内路径' : libraryAction.mode === 'folder' ? '文件夹名' : '资源名' }}
+            <input
+              v-model="libraryAction.value"
+              :placeholder="libraryAction.mode === 'move' ? '/Folder/' : libraryAction.mode === 'folder' ? 'NewFolder' : 'name'"
+              @keydown.enter="submitLibraryAction"
+            />
           </label>
           <div class="shell-resource-action-actions">
             <span class="shell-json-error">{{ libraryActionError }}</span>
             <button :disabled="libraryActionBusy" @click="submitLibraryAction">确定</button>
           </div>
+        </div>
+      </div>
+    </div>
+    <div v-if="libraryMenu" class="shell-context-overlay" @pointerdown.self="libraryMenu = null">
+      <div
+        class="shell-context-menu"
+        :style="{ left: `${libraryMenu.x}px`, top: `${libraryMenu.y}px` }"
+        @pointerdown.stop
+      >
+        <template v-if="libraryMenuRow()?.resource">
+          <button
+            v-if="['component', 'movieclip'].includes(libraryMenuRow()?.resource?.kind ?? '')"
+            @click="libraryMenuAction('open')"
+          >
+            Open
+          </button>
+          <button @click="libraryMenuAction('rename')">Rename</button>
+          <button @click="libraryMenuAction('move')">Move To...</button>
+          <button @click="libraryMenuAction('copy')">Duplicate</button>
+          <button @click="libraryMenuAction('delete')">Delete</button>
+          <div class="shell-context-sep" />
+          <button @click="libraryMenuAction('copyUrl')">Copy URL</button>
+          <button @click="libraryMenuAction('copyName')">Copy Name</button>
+          <button @click="libraryMenuAction('toggleExported')">
+            {{ libraryMenuRow()?.resource?.exported ? 'Set Not Exported' : 'Set Exported' }}
+          </button>
+          <button @click="libraryMenuAction('update')">Update Resource...</button>
+          <button @click="libraryMenuAction('reveal')">Reveal in Explorer</button>
+          <div class="shell-context-sep" />
+          <button @click="libraryMenuAction('toggleFavorite')">
+            {{ isFavorite(libraryMenuRow()?.resource) ? 'Remove From Favorites' : 'Add To Favorites' }}
+          </button>
+        </template>
+        <template v-else-if="libraryMenuRow()?.folder">
+          <button @click="libraryMenuAction('newFolder')">Create Folder...</button>
+          <button @click="libraryMenuAction('copyName')">Copy Name</button>
+          <button @click="libraryMenuAction('reveal')">Reveal in Explorer</button>
+        </template>
+        <template v-else-if="libraryMenuRow()?.packageName">
+          <button @click="libraryMenuAction('newFolder')">Create Folder...</button>
+          <button @click="libraryMenuAction('packageSettings')">Package Settings...</button>
+          <button @click="libraryMenuAction('removePackage')">Remove Package...</button>
+          <div class="shell-context-sep" />
+          <button @click="libraryMenuAction('copyName')">Copy Name</button>
+          <button @click="libraryMenuAction('reveal')">Reveal in Explorer</button>
+        </template>
+        <div class="shell-context-sep" />
+        <button @click="libraryMenuAction('locate')">Locate Current Document</button>
+        <button @click="libraryMenuAction('editGroups')">Edit Groups...</button>
+      </div>
+    </div>
+    <div v-if="libraryUpdate" class="shell-modal" @pointerdown.self="closeLibraryUpdate">
+      <div class="shell-resource-action" @pointerdown.stop>
+        <div class="shell-json-head">
+          <span>Update Resource · {{ libraryUpdate.row.resource?.name }}</span>
+          <button class="shell-doc-close" @click="closeLibraryUpdate">×</button>
+        </div>
+        <div class="shell-resource-action-body">
+          <label>
+            服务器源路径
+            <input v-model="libraryUpdate.source" placeholder="D:/art/new.png" />
+          </label>
+          <div class="shell-update-file">
+            <button @click="updateFileInput?.click()">选择文件...</button>
+            <span>{{ libraryUpdate.fileName || '未选择' }}</span>
+            <input
+              ref="updateFileInput"
+              class="shell-hidden-file"
+              type="file"
+              @change="onUpdateFilePicked"
+            />
+          </div>
+          <div class="shell-resource-action-actions">
+            <span class="shell-json-error">{{ libraryUpdate.error }}</span>
+            <button :disabled="libraryUpdate.busy" @click="submitLibraryUpdate">Update</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div v-if="packageSettings" class="shell-modal" @pointerdown.self="closePackageSettings">
+      <div class="shell-package-settings" @pointerdown.stop>
+        <div class="shell-json-head">
+          <span>Package Settings · {{ packageSettings.package }}</span>
+          <button class="shell-doc-close" @click="closePackageSettings">×</button>
+        </div>
+        <div class="shell-package-meta">
+          <div>ID <code>{{ packageSettings.id }}</code></div>
+          <div>目录 <code>{{ packageSettings.dir }}</code></div>
+          <div>资源 {{ packageSettings.resources }} · 导出 {{ packageSettings.exported }}</div>
+        </div>
+        <div class="shell-package-body">
+          <label>
+            JPEG 质量（package.xml jpegQuality）
+            <input
+              v-model="packageSettings.jpegQuality"
+              type="number"
+              min="0"
+              max="100"
+              placeholder="留空 = 继承全局"
+            />
+          </label>
+          <label>
+            Compress PNG（package.xml compressPNG）
+            <select v-model="packageSettings.compressPng">
+              <option value="inherit">继承全局</option>
+              <option value="true">true</option>
+              <option value="false">false</option>
+            </select>
+          </label>
+          <p class="shell-package-hint">
+            这两个属性写回 package.xml 根节点；发布器目前仍使用全局 Publish.json 的图集/压缩参数。
+          </p>
+        </div>
+        <div class="shell-json-actions">
+          <span class="shell-json-error">{{ packageSettings.error }}</span>
+          <button :disabled="packageSettings.busy" @click="savePackageSettings">保存</button>
+        </div>
+      </div>
+    </div>
+    <div v-if="groupsOpen" class="shell-modal" @pointerdown.self="closeGroupsEditor">
+      <div class="shell-groups" @pointerdown.stop>
+        <div class="shell-json-head">
+          <span>Edit Groups</span>
+          <button class="shell-doc-close" @click="closeGroupsEditor">×</button>
+        </div>
+        <div class="shell-groups-body">
+          <aside class="shell-groups-list">
+            <button
+              v-for="(g, i) in groupsDraft"
+              :key="g.name"
+              :class="{ active: groupsActive === i }"
+              @click="groupsActive = i"
+            >
+              {{ g.name }} ({{ g.packages.length }})
+            </button>
+            <div class="shell-groups-new">
+              <input v-model="groupsNewName" placeholder="New Group" @keydown.enter="addGroupDraft" />
+              <button @click="addGroupDraft">+</button>
+            </div>
+            <button :disabled="!groupsDraft.length" @click="removeGroupDraft">删除当前分组</button>
+          </aside>
+          <section class="shell-groups-packages">
+            <div v-if="groupsDraft[groupsActive]">
+              <label v-for="p in libraryPackages" :key="p">
+                <input
+                  type="checkbox"
+                  :checked="groupsDraft[groupsActive].packages.includes(p)"
+                  @change="toggleGroupDraftPackage(p)"
+                />
+                {{ p }}
+              </label>
+            </div>
+            <div v-else class="shell-groups-empty">还没有分组</div>
+          </section>
+        </div>
+        <div class="shell-json-actions">
+          <span class="shell-json-error">{{ groupsError }}</span>
+          <button @click="saveGroupsEditor">保存</button>
         </div>
       </div>
     </div>
@@ -6466,6 +7440,146 @@ onBeforeUnmount(() => {
   color: #fff;
   border: 1px solid #6f8fbf;
   padding: 2px 12px;
+}
+.shell-hidden-file {
+  display: none;
+}
+.shell-update-file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+  color: #aaa;
+}
+.shell-update-file button {
+  background: #1e1e1e;
+  color: #d8d8d8;
+  border: 1px solid #111;
+  padding: 2px 8px;
+  font: 11px Arial, sans-serif;
+}
+.shell-package-settings {
+  width: 480px;
+  background: #2b2b2b;
+  border: 1px solid #111;
+  color: #d8d8d8;
+  font: 12px Arial, sans-serif;
+}
+.shell-package-meta {
+  padding: 8px 10px;
+  display: grid;
+  gap: 4px;
+  color: #aaa;
+  border-bottom: 1px solid #111;
+}
+.shell-package-meta code {
+  color: #d8d8d8;
+  font: 11px Consolas, monospace;
+}
+.shell-package-body {
+  padding: 10px;
+  display: grid;
+  gap: 10px;
+}
+.shell-package-body label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.shell-package-body input,
+.shell-package-body select {
+  width: 180px;
+  background: #1e1e1e;
+  color: #d8d8d8;
+  border: 1px solid #111;
+  padding: 3px 5px;
+  font: 12px Arial, sans-serif;
+}
+.shell-package-hint {
+  margin: 0;
+  color: #9a8a6a;
+  font: 11px Arial, sans-serif;
+  line-height: 1.5;
+}
+.shell-groups {
+  width: 700px;
+  height: 480px;
+  display: flex;
+  flex-direction: column;
+  background: #2b2b2b;
+  border: 1px solid #111;
+  color: #d8d8d8;
+  font: 12px Arial, sans-serif;
+}
+.shell-groups-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 8px;
+  padding: 8px;
+}
+.shell-groups-list {
+  width: 210px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow: auto;
+}
+.shell-groups-list > button {
+  text-align: left;
+  background: #1e1e1e;
+  color: #bdbdbd;
+  border: 1px solid #111;
+  padding: 4px 6px;
+  font: 12px Arial, sans-serif;
+}
+.shell-groups-list > button.active {
+  background: #3d5070;
+  color: #fff;
+  border-color: #6f8fbf;
+}
+.shell-groups-new {
+  display: flex;
+  gap: 4px;
+}
+.shell-groups-new input {
+  flex: 1;
+  min-width: 0;
+  background: #1e1e1e;
+  color: #d8d8d8;
+  border: 1px solid #111;
+  padding: 3px 5px;
+  font: 12px Arial, sans-serif;
+}
+.shell-groups-new button {
+  width: 26px;
+  background: #1e1e1e;
+  color: #d8d8d8;
+  border: 1px solid #111;
+}
+.shell-groups-packages {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  padding: 6px 8px;
+  border: 1px solid #111;
+  background: #232323;
+}
+.shell-groups-packages label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 2px;
+}
+.shell-groups-empty {
+  color: #777;
+  padding: 8px;
+}
+.shell-context-sep {
+  height: 1px;
+  margin: 2px 4px;
+  background: #111;
 }
 .shell-library-resize {
   position: absolute;

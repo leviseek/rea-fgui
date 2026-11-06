@@ -16,7 +16,7 @@
 | --- | --- | --- |
 | `cargo fmt --all -- --check` | 通过 | CI + 本机 |
 | `cargo clippy --workspace --all-targets -- -D warnings` | 通过 | CI + 本机 |
-| `cargo test --release` | **134 passed / 0 failed** | 本机 |
+| `cargo test --release` | **136 passed / 0 failed** | 本机 |
 | `pnpm -C apps/viewer typecheck` | 通过（vue-tsc） | CI + 本机 |
 | `node scripts/gate.mjs --full` | **PASS**：9 套 / 1146 行；287 复算逐张一致；Basic 52516 B、Builder 337744 B 发布字节一致 | 本机 |
 | 像素 | 287/287 @0.5% 与 @1.0%；247 逐像素一致；最差 GroupPathBar 13 px / 0.490% | `refs/sweep287` |
@@ -65,6 +65,7 @@
 | P4.30 浮动文档编辑 | 拖出 DocumentView 的文档独立成窗；浮窗就是当前文档，选中/拖拽/resize/结构编辑/Inspector/保存/撤销全部复用停靠态；其余页签仍可见，点「停靠」回原位 | `node scripts/shell_remaining_smoke.mjs`（floatingDock + 浮窗画布） |
 | 编辑器功能对齐 | 见 [editor-parity.md](editor-parity.md)：顶层菜单补 Tool，File/Edit/View/Help 常用命令、Test 独立运行时预览窗、Library/文档/属性面板缺口逐项标注 | `node scripts/shell_smoke.mjs` / `shell_remaining_smoke` |
 | 文档操作/对齐工具 | 官方 AlignToolbar 11 个按钮真实可点；Align ×6、Same Width/Height、Uniform Row/Column、Grid layout（官方 CustomArrangePanel）、Exchange、Paste In Center/Place、Replace Element、Show In Library、Convert To Component/Bitmap、Select Reversed 全部走 `/api/commands` 写盘；右键菜单含交换/替换/转组件/转位图/在库中显示 | `node scripts/shell_layout_smoke.mjs`（27 项）；见 [p4-shell.md](p4-shell.md) §42 / [editor-parity.md](editor-parity.md) §5.2 |
+| Library 右键菜单 | Create Folder（空目录持久化）/ Set Exported/Not / Update Resource / Copy URL/Name / Reveal in Explorer / Locate Current Document / Favorites / Groups / Package Settings / Remove Package（跨包引用保护）；`settings/Library.json` 保存收藏与分组 | `node scripts/shell_library_menu_smoke.mjs`（36 项）；见 [p4-shell.md](p4-shell.md) §43 / [editor-parity.md](editor-parity.md) §5.3 |
 | P4.31 运行时数据源协议 | `window.__reaRuntime.setListItems/setComboBoxItems/setComboTitle/clear`（同 `__reaShell`）；对主 Stage 与当前文档 Stage 同时生效；`settings/PreviewData.json` 仍作文件型预置 | `node scripts/preview_data_smoke.mjs`；`node scripts/shell_remaining_smoke.mjs` |
 | ProjectSettings 全页签 | Basic 项目名/类型；Common 字体/字号；Quick 三套 scheme；Adaptation；Branch 目录新建/重命名/删除 + 清单；i18n 语言文件增删；CustomProperties 键值增删；底部按钮在页面内容溢出时仍可命中 | `node scripts/shell_remaining_smoke.mjs`（Quick/Custom/i18n/ComboBox/项目类型/分支） |
 | PreviewData 数据源 | `settings/PreviewData.json` 按包/组件注入 List 项与 ComboBox 选项；View → Preview Data 编辑 JSON；主 Stage/文档 Stage 就绪后应用 | `node scripts/preview_data_smoke.mjs`（PopupMenu 列表 Alpha/Beta、适配页 ComboBox One/Two） |
@@ -272,7 +273,10 @@ warn 并跳过基线/发布字节；已提交的 287 ours 图仍会逐张复算�
    控制器增删改、浮动文档编辑、Branch 目录增删改都已接真实编辑/写盘命令。
    运行时 List/ComboBox 数据由 `window.__reaRuntime` 注入（游戏侧可调用），
    `PreviewData.json` 仍作文件型预置；查看器不执行游戏脚本。
-   未实现动作仍返回 `{unsupported:true}`；详见 [p4-shell.md](p4-shell.md) §32/§40/§41。
+   2026-11-06 第三批补齐 Library 右键菜单：空文件夹由磁盘目录表达、Set Exported、
+   Update Resource、Copy URL/Name、Reveal、Locate Current Document、Package Settings、
+   Remove Package（跨包引用保护）、Favorites/Groups（`settings/Library.json`）。
+   未实现动作仍返回 `{unsupported:true}`；详见 [p4-shell.md](p4-shell.md) §32/§40/§41/§43。
 
 ## 4. 复现
 

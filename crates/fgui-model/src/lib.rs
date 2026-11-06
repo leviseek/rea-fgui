@@ -206,7 +206,7 @@ impl Package {
         })
     }
 
-    pub(crate) fn dir(&self) -> &Path {
+    pub fn dir(&self) -> &Path {
         &self.dir
     }
 
@@ -236,6 +236,31 @@ impl Package {
             .join(res.path.trim_start_matches('/'))
             .join(&res.name)
     }
+
+    /// 包内实际存在的文件夹（含没有任何资源的空目录）。
+    /// FGUI 的文件夹就是磁盘目录，package.xml 不登记空目录。
+    pub fn folders(&self) -> Result<Vec<String>> {
+        let mut out = Vec::new();
+        walk_folders(&self.dir, Path::new(""), &mut out)?;
+        out.sort();
+        Ok(out)
+    }
+}
+
+fn walk_folders(base: &Path, rel: &Path, out: &mut Vec<String>) -> Result<()> {
+    for entry in std::fs::read_dir(base.join(rel))? {
+        let entry = entry?;
+        if !entry.file_type()?.is_dir() {
+            continue;
+        }
+        let next = rel.join(entry.file_name());
+        let mut folder = String::from("/");
+        folder.push_str(&next.to_string_lossy().replace('\\', "/"));
+        folder.push('/');
+        out.push(folder);
+        walk_folders(base, &next, out)?;
+    }
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------
@@ -344,11 +369,18 @@ impl Project {
 
     pub fn resources_json(&self, package: Option<&str>, kind: Option<&str>) -> serde_json::Value {
         let mut out = Vec::new();
+        let mut folders = Vec::new();
         for pkg in &self.packages {
             if let Some(filter) = package {
                 if pkg.info.dir != filter && pkg.info.id != filter {
                     continue;
                 }
+            }
+            for path in pkg.folders().unwrap_or_default() {
+                folders.push(serde_json::json!({
+                    "package": pkg.info.dir,
+                    "path": path,
+                }));
             }
             for r in &pkg.info.resources {
                 if let Some(k) = kind {
@@ -373,7 +405,7 @@ impl Project {
                 }));
             }
         }
-        serde_json::json!({ "count": out.len(), "resources": out })
+        serde_json::json!({ "count": out.len(), "resources": out, "folders": folders })
     }
 
     pub fn validate_json(&self) -> serde_json::Value {

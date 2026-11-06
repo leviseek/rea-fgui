@@ -176,7 +176,10 @@ async function get<T>(path: string, params: Record<string, string | undefined>):
 export const api = {
   info: (project: string) => get<Info>('info', { project }),
   resources: (project: string, packageName?: string, kind?: string) =>
-    get<{ count: number; resources: Res[] }>('resources', { project, package: packageName, kind }),
+    get<{ count: number; resources: Res[]; folders?: { package: string; path: string }[] }>(
+      'resources',
+      { project, package: packageName, kind },
+    ),
   movieclips: (project: string, packageName: string) =>
     get<{ count: number; resources: Res[] }>('resources', {
       project,
@@ -360,6 +363,122 @@ export const api = {
     const data = await res.json()
     if (!res.ok) throw new Error(data.error ?? res.statusText)
     return data as { id: string; name: string; path: string; file: string | null }
+  },
+  createFolder: async (body: {
+    project: string
+    package: string
+    path?: string
+    name: string
+  }) => {
+    const res = await fetch('/api/resource/folder', {
+      method: 'POST',
+      headers: authHeaders({ 'content-type': 'application/json' }),
+      body: JSON.stringify(body),
+    })
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error ?? res.statusText)
+    return data as { package: string; name: string; path: string; file: string }
+  },
+  setResourceExported: async (body: {
+    project: string
+    package: string
+    id: string
+    exported: boolean
+  }) => {
+    const res = await fetch('/api/resource/exported', {
+      method: 'POST',
+      headers: authHeaders({ 'content-type': 'application/json' }),
+      body: JSON.stringify(body),
+    })
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error ?? res.statusText)
+    return data as { id: string; name: string; path: string; file: string | null }
+  },
+  replaceResource: async (body: {
+    project: string
+    package: string
+    id: string
+    source?: string
+    data_base64?: string
+    name?: string
+  }) => {
+    const res = await fetch('/api/resource/replace', {
+      method: 'POST',
+      headers: authHeaders({ 'content-type': 'application/json' }),
+      body: JSON.stringify(body),
+    })
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error ?? res.statusText)
+    return data as { id: string; name: string; path: string; file: string | null }
+  },
+  packageInfo: (project: string, packageName: string) =>
+    get<{
+      package: string
+      id: string
+      dir: string
+      resources: number
+      exported: number
+      jpeg_quality: number | null
+      compress_png: boolean | null
+    }>('package', { project, package: packageName }),
+  writePackageSettings: async (body: {
+    project: string
+    package: string
+    jpeg_quality: number | null
+    compress_png: boolean | null
+  }) => {
+    const res = await fetch('/api/package/settings', {
+      method: 'POST',
+      headers: authHeaders({ 'content-type': 'application/json' }),
+      body: JSON.stringify(body),
+    })
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error ?? res.statusText)
+    return data as {
+      package: string
+      id: string
+      dir: string
+      resources: number
+      exported: number
+      jpeg_quality: number | null
+      compress_png: boolean | null
+    }
+  },
+  removePackage: async (body: {
+    project: string
+    package: string
+    dry_run?: boolean
+  }) => {
+    const res = await fetch('/api/package/remove', {
+      method: 'POST',
+      headers: authHeaders({ 'content-type': 'application/json' }),
+      body: JSON.stringify(body),
+    })
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error ?? res.statusText)
+    return data as {
+      package: string
+      dir: string
+      removed: boolean
+      references: string[]
+      branch_dirs: string[]
+    }
+  },
+  reveal: async (body: {
+    project: string
+    package: string
+    id?: string
+    path?: string
+    dry_run?: boolean
+  }) => {
+    const res = await fetch('/api/reveal', {
+      method: 'POST',
+      headers: authHeaders({ 'content-type': 'application/json' }),
+      body: JSON.stringify(body),
+    })
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error ?? res.statusText)
+    return data as { path: string; exists: boolean; dry_run: boolean; spawned: boolean }
   },
   editNode: async (body: {
     project: string

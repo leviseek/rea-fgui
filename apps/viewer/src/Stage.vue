@@ -1111,6 +1111,9 @@ function onPointerDown(e: PointerEvent) {
             y: rootComp.y,
             w: rootComp.w,
             h: rootComp.h,
+            source: rootComp.source,
+            comboItems: (rootComp as any).comboItems,
+            comboSelected: (rootComp as any).comboSelected,
           }
         : null,
     })
@@ -5680,6 +5683,28 @@ function collapseAllTrees() {
   void render()
 }
 
+/** 展开目标行（index）的所有祖先，供 Locate Current Document / Show In Library 使用。 */
+function expandTreeTo(index: number): boolean {
+  let changed = false
+  for (const [key, meta] of treeMeta) {
+    if (index < 0 || index >= meta.parents.length) continue
+    let p = meta.parents[index]
+    while (p >= 0) {
+      if (collapsedTree.delete(`${key}:${p}`)) changed = true
+      p = meta.parents[p]
+    }
+  }
+  if (changed) void render()
+  return true
+}
+
+function expandAllTrees(): boolean {
+  const had = collapsedTree.size > 0
+  collapsedTree.clear()
+  if (had) void render()
+  return true
+}
+
 function setListItems(name: string, items: Record<string, string>[]): boolean {
   listRuntimeItems.set(`${props.pkg}/${props.comp?.file ?? ''}:${name}`, items.map((x) => ({ ...x })))
   void render()
@@ -5838,6 +5863,8 @@ defineExpose({
   setListItems,
   clearRuntimeData,
   collapseAllTrees,
+  expandTreeTo,
+  expandAllTrees,
   setInput,
   getInput,
   focusInput,

@@ -482,6 +482,290 @@ async fn copy_resource(
 }
 
 #[derive(Debug, Deserialize)]
+struct CreateFolderBody {
+    project: Option<String>,
+    package: String,
+    #[serde(default)]
+    path: Option<String>,
+    name: String,
+}
+
+async fn create_folder(
+    State(state): State<AppState>,
+    Json(body): Json<CreateFolderBody>,
+) -> Response {
+    let p = match resolve_project(&state, body.project.as_deref()) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    match p.create_folder(
+        &body.package,
+        body.path.as_deref().unwrap_or("/"),
+        &body.name,
+    ) {
+        Ok(r) => Json(r).into_response(),
+        Err(e) => fail(e.to_string()),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct ExportedBody {
+    project: Option<String>,
+    package: String,
+    id: String,
+    exported: bool,
+}
+
+async fn set_resource_exported(
+    State(state): State<AppState>,
+    Json(body): Json<ExportedBody>,
+) -> Response {
+    let p = match resolve_project(&state, body.project.as_deref()) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    match p.set_resource_exported(&body.package, &body.id, body.exported) {
+        Ok(r) => Json(r).into_response(),
+        Err(e) => fail(e.to_string()),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct ReplaceResourceBody {
+    project: Option<String>,
+    package: String,
+    id: String,
+    /// 服务器本地源文件路径（与 data_base64 二选一）
+    #[serde(default)]
+    source: Option<String>,
+    /// 浏览器上传内容
+    #[serde(default)]
+    data_base64: Option<String>,
+    /// 上传文件名（只用于生成临时文件后缀）
+    #[serde(default)]
+    name: Option<String>,
+}
+
+fn write_temp_upload(data: &str, name: Option<&str>) -> Result<PathBuf, String> {
+    use base64::Engine;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(data)
+        .map_err(|e| format!("上传内容不是合法 base64：{e}"))?;
+    let safe = name
+        .and_then(|n| std::path::Path::new(n).file_name().and_then(|s| s.to_str()))
+        .unwrap_or("upload.bin");
+    let path = std::env::temp_dir().join(format!(
+        "rea-replace-{}-{}-{safe}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+    ));
+    std::fs::write(&path, bytes).map_err(|e| format!("写临时上传文件失败：{e}"))?;
+    Ok(path)
+}
+
+async fn replace_resource(
+    State(state): State<AppState>,
+    Json(body): Json<ReplaceResourceBody>,
+) -> Response {
+    let p = match resolve_project(&state, body.project.as_deref()) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    let mut temp: Option<PathBuf> = None;
+    let source = if let Some(path) = body
+        .source
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        PathBuf::from(path)
+    } else if let Some(data) = body
+        .data_base64
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        match write_temp_upload(data, body.name.as_deref()) {
+            Ok(path) => {
+                temp = Some(path.clone());
+                path
+            }
+            Err(e) => return fail(e),
+        }
+    } else {
+        return fail("Update Resource 需要 source 或 data_base64".into());
+    };
+    let report = p.replace_resource(&body.package, &body.id, &source);
+    if let Some(path) = temp {
+        let _ = std::fs::remove_file(path);
+    }
+    match report {
+        Ok(r) => Json(r).into_response(),
+        Err(e) => fail(e.to_string()),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct PackageQuery {
+    project: Option<String>,
+    package: String,
+}
+
+async fn package_meta(State(state): State<AppState>, Query(q): Query<PackageQuery>) -> Response {
+    let p = match resolve_project(&state, q.project.as_deref()) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    match p.package_settings(&q.package) {
+        Ok(r) => Json(r).into_response(),
+        Err(e) => fail(e.to_string()),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct PackageSettingsBody {
+    project: Option<String>,
+    package: String,
+    #[serde(default)]
+    jpeg_quality: Option<i32>,
+    #[serde(default)]
+    compress_png: Option<bool>,
+}
+
+async fn set_package_settings(
+    State(state): State<AppState>,
+    Json(body): Json<PackageSettingsBody>,
+) -> Response {
+    let p = match resolve_project(&state, body.project.as_deref()) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    match p.set_package_settings(&body.package, body.jpeg_quality, body.compress_png) {
+        Ok(r) => Json(r).into_response(),
+        Err(e) => fail(e.to_string()),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct RemovePackageBody {
+    project: Option<String>,
+    package: String,
+    #[serde(default)]
+    dry_run: bool,
+}
+
+async fn remove_package(
+    State(state): State<AppState>,
+    Json(body): Json<RemovePackageBody>,
+) -> Response {
+    let p = match resolve_project(&state, body.project.as_deref()) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    match p.remove_package(&body.package, body.dry_run) {
+        Ok(r) => Json(r).into_response(),
+        Err(e) => fail(e.to_string()),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct RevealBody {
+    project: Option<String>,
+    package: String,
+    #[serde(default)]
+    id: Option<String>,
+    #[serde(default)]
+    path: Option<String>,
+    #[serde(default)]
+    dry_run: bool,
+}
+
+#[cfg(windows)]
+fn spawn_reveal(path: &std::path::Path, is_file: bool) -> Result<(), String> {
+    let mut cmd = std::process::Command::new("explorer");
+    if is_file {
+        cmd.arg("/select,").arg(path);
+    } else {
+        cmd.arg(path);
+    }
+    cmd.spawn()
+        .map(|_| ())
+        .map_err(|e| format!("打开资源管理器失败：{e}"))
+}
+
+#[cfg(not(windows))]
+fn spawn_reveal(path: &std::path::Path, is_file: bool) -> Result<(), String> {
+    let target = if is_file {
+        path.parent().unwrap_or(path)
+    } else {
+        path
+    };
+    std::process::Command::new("xdg-open")
+        .arg(target)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("打开文件管理器失败：{e}"))
+}
+
+async fn reveal(State(state): State<AppState>, Json(body): Json<RevealBody>) -> Response {
+    let p = match resolve_project(&state, body.project.as_deref()) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    let pkg = match p.package(&body.package) {
+        Ok(pkg) => pkg,
+        Err(e) => return fail(e.to_string()),
+    };
+    let (target, is_file) = if let Some(id) = body.id.as_deref().filter(|s| !s.trim().is_empty()) {
+        match pkg.resource_by_id(id).or_else(|| pkg.resource_by_name(id)) {
+            Some(res) => {
+                let path = pkg.resource_file(res);
+                let is_file = res.file.is_some();
+                (path, is_file)
+            }
+            None => return fail(format!("资源 {id} 不存在")),
+        }
+    } else if let Some(path) = body.path.as_deref().filter(|s| !s.trim().is_empty()) {
+        if path.split('/').any(|seg| seg == "..") {
+            return fail(format!("包内路径不能包含 ..：{path}"));
+        }
+        (pkg.dir().join(path.trim_start_matches('/')), false)
+    } else {
+        (pkg.dir().to_path_buf(), false)
+    };
+    let exists = target.exists();
+    let canonical = match target.canonicalize() {
+        Ok(v) => v,
+        Err(e) => return fail(format!("路径不存在：{}（{e}）", target.display())),
+    };
+    let root = match p.root.canonicalize() {
+        Ok(v) => v,
+        Err(e) => return fail(format!("工程根目录无法解析：{e}")),
+    };
+    if !canonical.starts_with(&root) {
+        return fail("拒绝打开工程目录之外的路径".into());
+    }
+    let spawned = if body.dry_run {
+        false
+    } else {
+        match spawn_reveal(&canonical, is_file) {
+            Ok(()) => true,
+            Err(e) => return fail(e),
+        }
+    };
+    Json(serde_json::json!({
+        "path": canonical.display().to_string(),
+        "exists": exists,
+        "dry_run": body.dry_run,
+        "spawned": spawned,
+    }))
+    .into_response()
+}
+
+#[derive(Debug, Deserialize)]
 struct NodeEditBody {
     project: Option<String>,
     package: String,
@@ -859,6 +1143,7 @@ fn settings_path(project: &std::path::Path, name: &str) -> Result<PathBuf, Respo
         "Publish",
         "i18n",
         "PreviewData",
+        "Library",
     ];
     if !ALLOWED.contains(&name) {
         return Err(fail(format!("不支持的 settings 文件：{name}")));
@@ -886,7 +1171,10 @@ async fn get_settings(State(state): State<AppState>, Query(q): Query<SettingsQue
             .into_response(),
             Err(e) => fail(format!("settings JSON 解析失败：{e}")),
         },
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound && q.name == "PreviewData" => {
+        Err(e)
+            if e.kind() == std::io::ErrorKind::NotFound
+                && (q.name == "PreviewData" || q.name == "Library") =>
+        {
             Json(serde_json::json!({
                 "name": q.name,
                 "value": {},
@@ -1127,6 +1415,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/api/resource/move", post(move_resource))
         .route("/api/resource/delete", post(delete_resource))
         .route("/api/resource/copy", post(copy_resource))
+        .route("/api/resource/folder", post(create_folder))
+        .route("/api/resource/exported", post(set_resource_exported))
+        .route("/api/resource/replace", post(replace_resource))
+        .route("/api/package", get(package_meta))
+        .route("/api/package/settings", post(set_package_settings))
+        .route("/api/package/remove", post(remove_package))
+        .route("/api/reveal", post(reveal))
         .route("/api/create-package", post(create_package))
         .route("/api/create-component", post(create_component))
         .route("/api/import", post(import_asset))

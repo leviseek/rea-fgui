@@ -1,30 +1,30 @@
 {
-  "generatedAt": "2026-11-06T14:27:12.236Z",
+  "generatedAt": "2026-11-06T16:50:40.537Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\140.txt",
   "fingerprint": {
     "git": {
-      "rev": "256a96eb79605f64fa52dbc5e0c4db45fdb6bdc1",
+      "rev": "32926c3448bb69f39b6c2b714045db344484928a",
       "dirty": true,
-      "subject": "feat: 对齐编辑器菜单与测试预览"
+      "subject": "feat: 补齐文档对齐与转换命令"
     },
     "dist": {
-      "hash": "b55e908d32671f58",
+      "hash": "0ab843c31176d9b7",
       "files": 48,
-      "bytes": 1557590,
+      "bytes": 1598352,
       "scope": "viewer-src+public+lock"
     },
     "backend": {
-      "hash": "404bf3a0fd3e61bc",
+      "hash": "3a2af16b74cf4131",
       "files": 18,
-      "bytes": 287711,
+      "bytes": 311035,
       "scope": "fgui-xml+fgui-model+fgui-http+Cargo.toml+Cargo.lock"
     },
     "http": {
-      "hash": "77f164f5b1c018b1",
-      "bytes": 8625152
+      "hash": "5ab8ce60b17c1aac",
+      "bytes": 8700928
     }
   },
   "guideOk": true,

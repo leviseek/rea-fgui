@@ -64,6 +64,7 @@
 | P4.29 编辑器命令收口 | View Zoom In/Out/Reset（Ctrl+=/-/0）接文档 Stage 缩放；Edit Cut/Copy/Paste（同组件 clone、跨组件 add）；New Project 建 `.fairy`+settings+Package1/Main；Open Project 选包/组件后重载；控制器 add/remove/rename/改页（同步 controller/selectionController/controllers 引用）；DocumentView 页签拖动排序 + 浮动/停靠 | `node scripts/shell_remaining_smoke.mjs`；`cargo test -p fgui-model controlleredit`；`node scripts/shell_settings_fields_smoke.mjs` |
 | P4.30 浮动文档编辑 | 拖出 DocumentView 的文档独立成窗；浮窗就是当前文档，选中/拖拽/resize/结构编辑/Inspector/保存/撤销全部复用停靠态；其余页签仍可见，点「停靠」回原位 | `node scripts/shell_remaining_smoke.mjs`（floatingDock + 浮窗画布） |
 | 编辑器功能对齐 | 见 [editor-parity.md](editor-parity.md)：顶层菜单补 Tool，File/Edit/View/Help 常用命令、Test 独立运行时预览窗、Library/文档/属性面板缺口逐项标注 | `node scripts/shell_smoke.mjs` / `shell_remaining_smoke` |
+| 文档操作/对齐工具 | 官方 AlignToolbar 11 个按钮真实可点；Align ×6、Same Width/Height、Uniform Row/Column、Grid layout（官方 CustomArrangePanel）、Exchange、Paste In Center/Place、Replace Element、Show In Library、Convert To Component/Bitmap、Select Reversed 全部走 `/api/commands` 写盘；右键菜单含交换/替换/转组件/转位图/在库中显示 | `node scripts/shell_layout_smoke.mjs`（27 项）；见 [p4-shell.md](p4-shell.md) §42 / [editor-parity.md](editor-parity.md) §5.2 |
 | P4.31 运行时数据源协议 | `window.__reaRuntime.setListItems/setComboBoxItems/setComboTitle/clear`（同 `__reaShell`）；对主 Stage 与当前文档 Stage 同时生效；`settings/PreviewData.json` 仍作文件型预置 | `node scripts/preview_data_smoke.mjs`；`node scripts/shell_remaining_smoke.mjs` |
 | ProjectSettings 全页签 | Basic 项目名/类型；Common 字体/字号；Quick 三套 scheme；Adaptation；Branch 目录新建/重命名/删除 + 清单；i18n 语言文件增删；CustomProperties 键值增删；底部按钮在页面内容溢出时仍可命中 | `node scripts/shell_remaining_smoke.mjs`（Quick/Custom/i18n/ComboBox/项目类型/分支） |
 | PreviewData 数据源 | `settings/PreviewData.json` 按包/组件注入 List 项与 ComboBox 选项；View → Preview Data 编辑 JSON；主 Stage/文档 Stage 就绪后应用 | `node scripts/preview_data_smoke.mjs`（PopupMenu 列表 Alpha/Beta、适配页 ComboBox One/Two） |
@@ -236,6 +237,12 @@ warn 并跳过基线/发布字节；已提交的 287 ours 图仍会逐张复算�
    y=21 曾被打回 y=-34）。
    仍非逐帧等价：中间帧靠实时采样（定格已对齐），Shake 用线性衰减近似随机抖动、
    Animation 只写属性、子过渡 autoPlay 未做。
+   文档操作/对齐工具（2026-11-06 第二批）：官方 `AlignToolbar` 的 11 个按钮按 owner
+   名接到 `menu.edit.*`；多选按包围盒、单选按容器；组按单元移动。`CustomArrangePanel`
+   三页（均匀行距/列距/表格）打开即预填当前中位间距；Paste In Center/Place、Replace、
+   Show In Library、Convert To Component/Bitmap 均已有写盘与撤销路径。边界（旋转 AABB、
+   组尺寸缩放、跨类型替换子节点、转组件的 relation/gear、转位图重叠）见
+   [editor-parity.md](editor-parity.md) §5.2。
    **movieclip 画布帧/时序**：`Stage` 已能画 `<movieclip>` 并按 `.jta` delay 在运行时循环播放
    （30fps 重绘）；`?mcTime=<ms>` 定格播放时刻、`?mc=<name>:<frame>` 定格帧。官方渲染对象是
    display tree 里的 `FairyEditor.AniSprite`（改设计 `FMovieClip` 的 frame 不生效；早先 6 张
@@ -258,7 +265,9 @@ warn 并跳过基线/发布字节；已提交的 287 ours 图仍会逐张复算�
 6. **CI**：工作流已提交；远端 Windows runner 已实际运行过，暴露出 Rust 1.99 的
    `clippy::chunks_exact_to_as_chunks`（本地 1.95 不报），已改为 `as_chunks::<2>()`；
    修复后以远端 Actions 结果为准（见 §5.3）。
-7. **P4 官方壳边界**：P4.0–P4.31 的官方壳/运行时/命令层已收口；ComboBox 下拉、
+7. **P4 官方壳边界**：P4.0–P4.31 的官方壳/运行时/命令层已收口；文档操作/对齐工具
+   （Align/Same/Uniform/Grid/Exchange/Paste In/Replace/Show In Library/Convert）已于
+   2026-11-06 第二批接入真实命令（`shell_layout_smoke`）。ComboBox 下拉、
    ScrollBar 拇指拖动、Tab 焦点遍历、New/Open Project、Cut/Copy/Paste、菜单缩放、
    控制器增删改、浮动文档编辑、Branch 目录增删改都已接真实编辑/写盘命令。
    运行时 List/ComboBox 数据由 `window.__reaRuntime` 注入（游戏侧可调用），

@@ -124,6 +124,9 @@ const pixiHost = ref<HTMLDivElement | null>(null)
 const canvas = ref<HTMLCanvasElement | null>(null)
 const overlay = ref<HTMLCanvasElement | null>(null)
 const zoom = ref(1)
+// 最近一次 render 的组件逻辑尺寸；captureRect 用它把画布像素换算回组件坐标。
+let rootCanvasW = 1
+let rootCanvasH = 1
 const missing = ref(0)
 const flat = computed(() => new URLSearchParams(location.search).has('flat'))
 const inputStyle = computed(() => {
@@ -5794,6 +5797,36 @@ function listScroll(): [string, number][] {
   return [...scrollOffsets.entries()]
 }
 
+/** 把名为 name 的 List 滚到 offset（Show In Library / Locate Current Document 用）。 */
+function scrollListTo(name: string, offset: number): boolean {
+  const target = [...listRects].reverse().find((r) => r.key.endsWith(`:${name}`))
+  if (!target) return false
+  const max = Math.max(0, target.contentH - target.viewH)
+  const next = Math.max(0, Math.min(max, offset))
+  scrollOffsets.set(target.key, next)
+  void render()
+  return true
+}
+
+/**
+ * 把组件坐标系里的矩形抓成 PNG data URL。
+ * 画布像素 = 组件坐标 × zoom × devicePixelRatio；用 el.width / rootCanvasW 反推，避免依赖
+ * props.zoom（浮窗/停靠态共用）。Convert To Bitmap 用它把选中内容变成图片资源。
+ */
+function captureRect(x: number, y: number, w: number, h: number): string | null {
+  const el = canvas.value
+  if (!el || !el.dataset.rendered || !(w > 0) || !(h > 0)) return null
+  const sx = el.width / Math.max(1e-6, rootCanvasW)
+  const sy = el.height / Math.max(1e-6, rootCanvasH)
+  const out = document.createElement('canvas')
+  out.width = Math.max(1, Math.round(w * sx))
+  out.height = Math.max(1, Math.round(h * sy))
+  const ctx = out.getContext('2d')
+  if (!ctx) return null
+  ctx.drawImage(el, x * sx, y * sy, w * sx, h * sy, 0, 0, out.width, out.height)
+  return out.toDataURL('image/png')
+}
+
 function scrollBarRects(): ScrollBarRect[] {
   return scrollBars.map((b) => ({ ...b }))
 }
@@ -5818,6 +5851,8 @@ defineExpose({
   hitAt,
   getScene,
   listScroll,
+  scrollListTo,
+  captureRect,
   scrollBarRects,
 })
 
@@ -5858,6 +5893,8 @@ async function renderOnce() {
   const h = rootSize.h
   const cw = Math.max(w, 1)
   const ch = Math.max(h, 1)
+  rootCanvasW = cw
+  rootCanvasH = ch
   const qs = new URLSearchParams(location.search)
   const noZoom = qs.has('scale')
   const zoomParam = Number(qs.get('zoom') || 0)

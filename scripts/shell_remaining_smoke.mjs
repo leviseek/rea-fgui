@@ -60,7 +60,12 @@ const expr = `(async()=>{
 
   // 2) ProjectSettings：ComboBox 下拉 / Quick / Custom / i18n。
   await s.dispatch('menu.file.projectSettings')
-  await sleep(1600)
+  // 对话框由多个嵌套面板组成，冷启动首帧可能超过 1.6s；等 scene 真正就绪再点。
+  for(let i=0;i<80;i++){
+    const c=document.querySelector('.shell-settings canvas')
+    if(c&&(c.__scene||[]).length>20) break
+    await sleep(200)
+  }
   const sc=document.querySelector('.shell-settings canvas')
   if(!sc) return JSON.stringify({settings:false,scrollDrag})
   const sr=sc.getBoundingClientRect()
@@ -72,12 +77,19 @@ const expr = `(async()=>{
     const it=(sc.__scene||[]).find(x=>x.listIndex===i)
     if(it){sclick(it.x+4,it.y+4);await sleep(1000)}
   }
+  for(let i=0;i<80;i++){
+    const st=(sc.__scene||[]).find(x=>x.kind==='component'&&x.name==='projectType')
+    const nm=(sc.__scene||[]).find(x=>x.kind==='component'&&x.name==='projectName')
+    if(st&&(st.comboItems||[]).includes('CocosCreator')&&nm) break
+    await sleep(200)
+  }
   const basicType=(sc.__scene||[]).find(x=>x.kind==='component'&&x.name==='projectType')
   const basicName=(sc.__scene||[]).find(x=>x.kind==='component'&&x.name==='projectName')
   const basic = !!basicType && (basicType.comboItems||[]).includes('CocosCreator') && !!basicName
 
   // 适配页 ComboBox（scaleMode）打开并选第二项。
   await stab(3)
+  for(let i=0;i<60;i++){if((sc.__scene||[]).some(x=>x.kind==='component'&&x.name==='scaleMode')) break;await sleep(200)}
   const mode=(sc.__scene||[]).find(x=>x.kind==='component'&&x.name==='scaleMode')
   let comboPopup=false, comboChosen=false
   if(mode){
@@ -100,6 +112,7 @@ const expr = `(async()=>{
 
   // 快捷菜单：改文字大小方案 → Apply。
   await stab(2)
+  for(let i=0;i<60;i++){if((sc.__scene||[]).some(x=>x.kind==='text'&&String(x.text||'').includes('自定义字体大小'))) break;await sleep(200)}
   const ta=(sc.__scene||[]).find(x=>x.kind==='text'&&String(x.text||'').includes('自定义字体大小'))
   let quickSaved=false
   if(ta){
@@ -119,6 +132,7 @@ const expr = `(async()=>{
 
   // 自定义属性：prompt 注入 Key/Value → 列表显示。
   await stab(6)
+  for(let i=0;i<60;i++){if((sc.__scene||[]).some(x=>x.name==='addProp')) break;await sleep(200)}
   let n=0
   window.prompt=(q,d)=>{ n++; return n===1?'ProbeKey':'ProbeValue' }
   const addProp=(sc.__scene||[]).find(x=>x.name==='addProp')
@@ -134,6 +148,7 @@ const expr = `(async()=>{
 
   // 多国语言：新增一条。
   await stab(5)
+  for(let i=0;i<60;i++){if((sc.__scene||[]).some(x=>x.name==='addLang')) break;await sleep(200)}
   n=0
   window.prompt=(q,d)=>{ n++; return n===1?'Japanese':'../locales/ja/strings1.xml' }
   const addLang=(sc.__scene||[]).find(x=>x.name==='addLang')
@@ -147,6 +162,7 @@ const expr = `(async()=>{
 
   // 项目分支：新建空分支 → 列表出现 → 删除。
   await stab(4)
+  for(let i=0;i<60;i++){if((sc.__scene||[]).some(x=>x.name==='addBranch')) break;await sleep(200)}
   let branchCrud=false
   const beforeBranches=(await (await fetch('/api/branches?project='+encodeURIComponent(${JSON.stringify(project)}))).json()).branches
   window.prompt=()=> 'smokeBranch'

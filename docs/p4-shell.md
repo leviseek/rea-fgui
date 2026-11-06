@@ -518,3 +518,39 @@ node scripts/preview_data_smoke.mjs          # P4.30 PreviewData → List/ComboB
   `align="center" vAlign="middle"` 居中；查看器按官方公式先 align（偏移 floor）再
   按 `skeletonAnchor` 平移，避免非 0 anchor 的资源整体偏到左上角、被预览裁掉。素材不入库，注入脚本 `scripts/dragon_mesh_fixture.mjs`；
   IK 约束仍未求值。
+
+
+## 42. 文档操作 / 对齐工具（2026-11-06 第二批）
+
+- **官方 AlignToolbar**：`Builder/DocumentView.xml` 左侧实例 `alignToolbar` 的按钮
+  （`n33..n41/n96/n97`）按 `owner` 名映射到 `menu.edit.*`；命中 icon/text 时
+  `uiOwnerAt` 取最近 `depth=1` 组件，所以 owner 是按钮实例而不是工具条本身。
+  兜底按 `raw.y - owner.y` 的局部 y 匹配 11 个按钮。
+- **命令**：`menu.edit.alignLeft/Center/Right/Top/Middle/Bottom`、
+  `sameWidth/sameHeight`、`uniformRow/uniformColumn/gridLayout`、
+  `exchange`、`pasteInCenter/pasteInPlace`、`replace`、`showInLibrary`、
+  `convertComponent/convertBitmap`、`selectReversed`。
+- **对齐语义**（官方文档）：多选按彼此包围盒；单选按容器组件。组按一个单元处理，
+  `group` 节点与成员按同一位移写回。
+- **CustomArrangePanel**：官方 `Builder/CustomArrangePanel.xml`（165×133，三页
+  controller）作为模态；打开时按选中集预填 `lineSpacing/columnSpacing/columnCount`
+  （中位间距、`ceil(sqrt(n))` 列），`ok` 按钮提交。首次渲染要等嵌套 NumericInput
+  进 scene，`prefillArrange` 会重试。
+- **Paste In Center/Place**：Center 取剪贴包围盒中心对齐组件中心；Place 保持原坐标。
+  同组件克隆后需要第二次 `set xy`，两次写入合成一条 `DocUndoEntry`。
+- **Replace Element**：同类型 image/component 用 `set`；跨类型 `struct remove + add`
+  并用 `new_id` 固定回原 id，保留 `xy/size/alpha/...` 公共属性。
+- **Convert To Component/Bitmap**：转组件走 `/api/create-component` + `struct add`；
+  转位图走 `Stage.captureRect` + `/api/import`。两者都替换原选中内容为实例/图片，
+  Undo 恢复原元件（新资源保留）。
+- **Show In Library**：`src` 或 loader `ui://` URL → 包 id/资源 id；`Stage.scrollListTo`
+  滚动官方 LibraryView 树。
+- 验收：`node scripts/shell_layout_smoke.mjs`（27 项：align/right/bottom、same width/height、
+  uniform row/column gap、grid、exchange、paste center+undo、show in library、官方
+  CustomArrangePanel 点击、replace 同/跨类型+undo、转组件/转位图+undo、官方 AlignToolbar
+  点击）。边界见 [editor-parity.md](editor-parity.md) §5.2。
+
+**附带修复（同批）**：`ProjectSettingsDialog` 的预填重试从 12×120ms 提到 80×200ms。
+本机冷启动时该对话框首帧约 3s，旧重试会在 scene 出现前耗光，表现为 Basic 页项目名/类型
+为空、Quick 页不预填；`shell_remaining_smoke` / `shell_settings_fields_smoke` 已按
+scene 就绪轮询，不再依赖固定 sleep。

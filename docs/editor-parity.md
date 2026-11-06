@@ -17,7 +17,7 @@
 | File | Open Recent / Import Package / Export Package / Import Standard Package / Quit | ❌ | 最近工程、包级导入导出、退出未做 |
 | Edit | Undo / Redo / Cut / Copy / Paste / Preferences | ✅ | 命令层 + 剪贴板 + 文档撤销栈 |
 | Edit | Delete / Select All / Unselect All / Arrange Top/Up/Down/Bottom / Group / Ungroup / Close Document/Others/Right/All / Find | ✅ | 2026-11-06 补齐；Arrange 用 `struct move` 重排根级 |
-| Edit | Paste In Center/Place、Replace Element、Show In Library、Convert To Component/Bitmap、Align*、Same Width/Height、Grid layout、Uniform spacing、Exchange Position、Select Reversed | ❌ | 文档操作/对齐工具的主要剩余缺口 |
+| Edit | Paste In Center/Place、Replace Element、Show In Library、Convert To Component/Bitmap、Align*、Same Width/Height、Grid layout、Uniform spacing、Exchange Position、Select Reversed | ✅ | 2026-11-06 第二批接入真实写盘命令；对齐按钮同时接到官方 DocumentView 的 AlignToolbar（n33..n41/n96/n97）。边界见 §6 |
 | View | Zoom In/Out/Reset / Quick Find / Preview Components / AI Console / Preview Data / Settings JSON | ✅/◐ | Quick Find 打开 Library 过滤；Preview Components 打开 Builder/StartScene |
 | View | Toggle grid / Toggle snap to grid / 面板显隐 / 大文本编辑 | ❌ | 查看器有拖拽吸附，但没有网格显示/吸附开关；面板显隐未做 |
 | Tool | Create Package/Component/Button/Label/ComboBox/ProgressBar/Slider/ScrollBar/Bitmap Font/MovieClip、Import Resource、Test、Canvas Settings、Publish Settings、Branch、Language | ✅/◐ | `menu.tool.*` 归一化到工具栏命令；Test 现在打开 `runtime=1` 的独立预览窗；Create PopupMenu/Window Frame 需要模板，暂未列 |
@@ -43,8 +43,8 @@
 | 选中/框选/多选/拖拽/吸附/方向键微移/resize/结构增删改/撤销重做 | ✅ | P2 能力 + 命令层 |
 | 控制器页、关系/齿轮、成组/解组、时间轴关键帧、MovieClip 预览 | ✅/◐ | 控制器/关系/齿轮/时间轴已编辑；MovieClip 仍是预览，不是帧编辑器 |
 | 专用属性面板 | ◐ | Text/Image 字段已绑定；Graph/List/Com/Group/Loader/MovieClip 仅预填部分字段 |
-| 图片编辑/字体编辑/大文本编辑/替换元素/转组件/转位图 | ❌ | 官方对应 ImageEditDialog/FontEditDialog 等未接 |
-| 网格/标尺/参考线/对齐工具 | ❌ | 查看器有吸附线，无网格/标尺/对齐工具栏 |
+| 图片编辑/字体编辑/大文本编辑/替换元素/转组件/转位图 | ◐ | 替换元件/转组件/转位图已接（2026-11-06 第二批）；图片编辑/字体编辑/大文本编辑未接 |
+| 网格/标尺/参考线/对齐工具 | ◐ | 对齐/等宽高/均匀行距/列距/表格排列已接（官方 AlignToolbar + CustomArrangePanel）；网格显示/标尺/参考线未接 |
 
 ## 4. 工程/发布/预览
 
@@ -57,7 +57,9 @@
 | Test（运行时预览） | ◐ | 2026-11-06 改为打开独立 `runtime=1` 预览窗；不是官方 TestView 的完整运行时 |
 | PreviewData 数据源、ComboBox/List 注入 | ✅ | `settings/PreviewData.json` + `window.__reaRuntime` |
 
-## 5. 本轮已补（2026-11-06）
+## 5. 本轮已补
+
+### 5.1 第一批（2026-11-06）：菜单与 Test
 
 - 顶层菜单从 4 个补到 5 个（新增 Tool），File/Edit/View/Help 的可见命令扩到官方常用项。
 - Edit 新增 Delete/Select All/Unselect All/Arrange ×4/Group/Ungroup/Close ×4/Find。
@@ -66,10 +68,44 @@
 - Test 不再只 validate，改为打开当前组件的独立运行时预览窗；Stop Test 关闭。
 - 旧冒烟脚本里“按固定行号点菜单”的写法改成按标题/命令直接触发，避免菜单增项后误点。
 
+### 5.2 第二批（2026-11-06）：文档操作/对齐工具
+
+- **官方 AlignToolbar 真实可点**：DocumentView 左侧的 `AlignToolbar.xml` 按钮
+  （n33..n41/n96/n97）经 `owner` 名映射到命令；不是 HTML 假按钮。
+- **Align ×6 / Same Width/Height**：多选按彼此包围盒；只选一个时按容器组件
+  （与官方文档一致）。组按一个单元移动，成员同步位移。
+- **Uniform Row/Column spacing / Grid layout**：打开官方 `CustomArrangePanel.xml`
+  （均匀行距 / 均匀列距 / 表格三页），预填当前中位间距与列数；`ok` 按钮写回。
+  表格用全部选中单元的 `max(w),max(h)` 作单元格，按显示顺序填充。
+- **Exchange Position**：正好两个单元交换 xy。
+- **Paste In Center / Paste In Place**：Center 把整组剪贴包围盒中心对到组件中心；
+  Place 保持原坐标。同组件克隆时用第二批 `set xy`，两次写入合并成一条撤销记录。
+- **Replace Element**：同类型 image/component 用 `set` 改 `src/fileName/pkg`，几何属性原样；
+  跨类型用 `struct remove + add`，保留公共几何/外观属性并把 `new_id` 固定回原 id。
+- **Show In Library**：按 `src` 或 loader 的 `ui://` 解析包 id/资源 id，切到 Library、
+  选中并滚动到树行（`Stage.scrollListTo`）。
+- **Convert To Component**：`/api/create-component` 建新组件，`struct add` 写入选中内容，
+  原位置替换成组件实例；Undo 恢复原元件（新组件资源保留）。
+- **Convert To Bitmap**：`Stage.captureRect` 从当前文档画布截取选中包围盒 → `/api/import`
+  生成图片资源 → 原位置换成 image 元件；Undo 恢复原元件（图片资源保留）。
+- **Select Reversed**：根级选择取反。
+- 右键菜单：交换位置/替换元件/转组件/转位图/在库中显示。
+
+**边界（已知）**：
+
+- 对齐/排列按 XML 的 `xy`/`size` 计算，不做旋转后的 AABB；旋转元件请先复位再对齐。
+- 组的“相同宽/高”缩放未接（会明确提示），避免只改组节点尺寸而成员不变。
+- 跨类型替换不保留子节点（Button 的 title/icon 扩展、relation/gear 等）。
+- 转组件只复制元素属性，不复制子节点/关系；转换前请先确认元件没有需要保留的
+  relation/gear/Button 扩展。
+- 转位图截取的是画布像素，包围盒内其它重叠元件会一起进图；不处理旋转/半透明合成
+  之外的特殊渲染。
+- Show In Library 只滚动/选中，不自动展开折叠的父级树。
+
 ## 6. 下一步优先级
 
-1. **对齐工具/文档操作**：Align ×6、Same Width/Height、Grid layout、Uniform spacing、Exchange、Paste In Place/Center、Replace Element。
-2. **Library 右键菜单**：Folder/Exported/Update/Copy URL/Reveal/Remove Package/Groups/Favorites。
-3. **专用属性面板字段补全**：Graph/List/Com/Group/Loader/MovieClip。
-4. **包级导入导出 / 最近工程 / 退出**：File 菜单剩余项。
-5. **网格/标尺/面板显隐**：View 菜单剩余项。
+1. **Library 右键菜单**：Folder/Exported/Update/Copy URL/Name/Reveal/Remove Package/Groups/Favorites。
+2. **专用属性面板字段补全**：Graph/List/Com/Group/Loader/MovieClip。
+3. **包级导入导出 / 最近工程 / 退出**：File 菜单剩余项。
+4. **网格/标尺/面板显隐**：View 菜单剩余项。
+5. **MovieClip 帧编辑**：当前仍是预览/播放，不是 `.jta` 帧级编辑器。

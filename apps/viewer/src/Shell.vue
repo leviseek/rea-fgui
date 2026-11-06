@@ -60,14 +60,33 @@ const MENU_ITEMS: Record<string, MenuItem[]> = {
     { title: 'Cut', command: 'menu.edit.cut' },
     { title: 'Copy', command: 'menu.edit.copy' },
     { title: 'Paste', command: 'menu.edit.paste' },
+    { title: 'Paste In Center', command: 'menu.edit.pasteInCenter' },
+    { title: 'Paste In Place', command: 'menu.edit.pasteInPlace' },
     { title: 'Preferences...', command: 'menu.edit.preferences' },
     { title: 'Delete', command: 'menu.edit.delete' },
     { title: 'Select All', command: 'menu.edit.selectAll' },
     { title: 'Unselect All', command: 'menu.edit.unselectAll' },
+    { title: 'Select Reversed', command: 'menu.edit.selectReversed' },
     { title: 'Arrange Top', command: 'menu.edit.arrangeTop' },
     { title: 'Arrange Up', command: 'menu.edit.arrangeUp' },
     { title: 'Arrange Down', command: 'menu.edit.arrangeDown' },
     { title: 'Arrange Bottom', command: 'menu.edit.arrangeBottom' },
+    { title: 'Align Left', command: 'menu.edit.alignLeft' },
+    { title: 'Align Center', command: 'menu.edit.alignCenter' },
+    { title: 'Align Right', command: 'menu.edit.alignRight' },
+    { title: 'Align Top', command: 'menu.edit.alignTop' },
+    { title: 'Align Middle', command: 'menu.edit.alignMiddle' },
+    { title: 'Align Bottom', command: 'menu.edit.alignBottom' },
+    { title: 'Same Width', command: 'menu.edit.sameWidth' },
+    { title: 'Same Height', command: 'menu.edit.sameHeight' },
+    { title: 'Uniform Row Spacing...', command: 'menu.edit.uniformRow' },
+    { title: 'Uniform Column spacing...', command: 'menu.edit.uniformColumn' },
+    { title: 'Grid layout...', command: 'menu.edit.gridLayout' },
+    { title: 'Exchange Position', command: 'menu.edit.exchange' },
+    { title: 'Replace Element...', command: 'menu.edit.replace' },
+    { title: 'Convert To Component...', command: 'menu.edit.convertComponent' },
+    { title: 'Convert To Bitmap...', command: 'menu.edit.convertBitmap' },
+    { title: 'Show In Library', command: 'menu.edit.showInLibrary' },
     { title: 'Group', command: 'menu.edit.group' },
     { title: 'Ungroup', command: 'menu.edit.ungroup' },
     { title: 'Close Document', command: 'menu.edit.closeDocument' },
@@ -333,6 +352,18 @@ const docAdding = ref(false)
 const docNotice = ref('')
 const docError = ref('')
 const docDraft = ref<Record<string, string>>({})
+// 文档操作/对齐：官方 CustomArrangePanel（均匀行距/列距/表格）与替换元件选择器。
+type ArrangeMode = 0 | 1 | 2
+const arrangeComp = ref<Comp | null>(null)
+const arrangeStage = ref<any>(null)
+const arrangeMode = ref<ArrangeMode>(0)
+const arrangeError = ref('')
+const arrangeBusy = ref(false)
+let arrangeSeq = 0
+const replaceOpen = ref(false)
+const replaceValue = ref('')
+const replaceError = ref('')
+const docMenu = ref<{ x: number; y: number } | null>(null)
 const docTransitions = ref<TransitionInfo[]>([])
 const timelineIndex = ref(0)
 const timelinePlayhead = ref(0)
@@ -863,13 +894,64 @@ watch(
   { immediate: true },
 )
 
+// 官方 AlignToolbar.xml 的 11 个按钮（y 偏移来自 DocumentView.xml 的 alignToolbar 实例）。
+const ALIGN_TOOLBAR_OWNERS: Record<string, string> = {
+  n33: 'menu.edit.alignLeft',
+  n34: 'menu.edit.alignCenter',
+  n35: 'menu.edit.alignRight',
+  n36: 'menu.edit.alignTop',
+  n37: 'menu.edit.alignMiddle',
+  n38: 'menu.edit.alignBottom',
+  n39: 'menu.edit.sameWidth',
+  n40: 'menu.edit.sameHeight',
+  n41: 'menu.edit.uniformRow',
+  n96: 'menu.edit.uniformColumn',
+  n97: 'menu.edit.gridLayout',
+}
+
+const ALIGN_TOOLBAR_BUTTONS: { y: number; command: string }[] = [
+  { y: 4, command: 'menu.edit.alignLeft' },
+  { y: 31, command: 'menu.edit.alignCenter' },
+  { y: 58, command: 'menu.edit.alignRight' },
+  { y: 92, command: 'menu.edit.alignTop' },
+  { y: 119, command: 'menu.edit.alignMiddle' },
+  { y: 146, command: 'menu.edit.alignBottom' },
+  { y: 180, command: 'menu.edit.sameWidth' },
+  { y: 207, command: 'menu.edit.sameHeight' },
+  { y: 240, command: 'menu.edit.uniformRow' },
+  { y: 267, command: 'menu.edit.uniformColumn' },
+  { y: 294, command: 'menu.edit.gridLayout' },
+]
+
 function onDocFrameHit(p: { raw: any; owner: any; clientX?: number; clientY?: number }) {
   const raw = p.raw
+  const comp = String(raw?.component ?? '')
+  const ownerName = String(p.owner?.name ?? '')
+  // 侧边对齐工具条：按钮实例名来自 AlignToolbar.xml（n33..n41/n96/n97）。
+  const toolbarCommand = ALIGN_TOOLBAR_OWNERS[ownerName]
+  if (toolbarCommand) {
+    void dispatch(toolbarCommand)
+    return
+  }
+  // 命中的 owner 若被提升到工具条本身（0 尺寸实例），再按局部 y 兜底。
+  if (ownerName === 'alignToolbar' || comp.includes('AlignToolbar')) {
+    const localY = Number(raw?.y ?? 0) - Number(p.owner?.y ?? 0)
+    let best: { y: number; command: string } | null = null
+    let bestDist = Infinity
+    for (const b of ALIGN_TOOLBAR_BUTTONS) {
+      const d = Math.abs(localY - (b.y + 12))
+      if (d < bestDist) {
+        best = b
+        bestDist = d
+      }
+    }
+    if (best && bestDist <= 14) void dispatch(best.command)
+    return
+  }
   const idx = Number(raw?.listIndex)
   if (!Number.isFinite(idx)) return
   const docIndex = dockedDocs.value[idx]?.index ?? -1
   if (docIndex < 0) return
-  const comp = String(raw?.component ?? '')
   const name = String(p.owner?.name ?? raw?.name ?? '')
   if (name === 'closeButton' || comp.includes('TabCloseButton')) {
     closeDoc(docIndex)
@@ -1181,6 +1263,44 @@ async function dispatch(name: string, payload?: unknown): Promise<ShellCommand> 
       result = await cutDocSelection()
     } else if (name === 'menu.edit.paste') {
       result = await pasteDocClipboard()
+    } else if (name === 'menu.edit.pasteInCenter') {
+      result = await pasteDocClipboard('center')
+    } else if (name === 'menu.edit.pasteInPlace') {
+      result = await pasteDocClipboard('place')
+    } else if (name === 'menu.edit.selectReversed') {
+      result = docSelectReversed()
+    } else if (name === 'menu.edit.alignLeft') {
+      result = await docAlign('left')
+    } else if (name === 'menu.edit.alignCenter') {
+      result = await docAlign('center')
+    } else if (name === 'menu.edit.alignRight') {
+      result = await docAlign('right')
+    } else if (name === 'menu.edit.alignTop') {
+      result = await docAlign('top')
+    } else if (name === 'menu.edit.alignMiddle') {
+      result = await docAlign('middle')
+    } else if (name === 'menu.edit.alignBottom') {
+      result = await docAlign('bottom')
+    } else if (name === 'menu.edit.sameWidth') {
+      result = await docSameSize('width')
+    } else if (name === 'menu.edit.sameHeight') {
+      result = await docSameSize('height')
+    } else if (name === 'menu.edit.uniformRow') {
+      result = await openArrange(0)
+    } else if (name === 'menu.edit.uniformColumn') {
+      result = await openArrange(1)
+    } else if (name === 'menu.edit.gridLayout') {
+      result = await openArrange(2)
+    } else if (name === 'menu.edit.exchange') {
+      result = await docExchangePosition()
+    } else if (name === 'menu.edit.replace') {
+      result = await openReplaceElement()
+    } else if (name === 'menu.edit.showInLibrary') {
+      result = await docShowInLibrary()
+    } else if (name === 'menu.edit.convertComponent') {
+      result = await docConvertToComponent()
+    } else if (name === 'menu.edit.convertBitmap') {
+      result = await docConvertToBitmap()
     } else if (name === 'createProject') {
       const c = (payload ?? {}) as { dir?: string; name?: string; type?: string }
       result = await api.createProject({
@@ -2465,6 +2585,734 @@ async function docStructUngroup() {
   if (rep) rememberDoc(rep)
 }
 
+// ---------------------------------------------------------------------------
+// 文档操作/对齐：Align ×6 / Same Width/Height / Uniform spacing / Grid layout /
+// Exchange / Paste In Center/Place / Replace / Show In Library / Convert
+// ---------------------------------------------------------------------------
+// 官方语义（fairygui.com/docs/editor）：选中多个元件时彼此对齐；只选一个时对容器
+// 组件对齐（相同宽/高同理）。组按一个单元处理：组本身是结构节点，位移要同步到成员。
+type DocLayoutUnit = {
+  main: Elem
+  members: Elem[]
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+function docLayoutUnits(): DocLayoutUnit[] {
+  const all = doc.value?.elements ?? []
+  const selected = docRootSelection.value
+  const selectedIds = new Set(selected.map((e) => e.id))
+  const consumed = new Set<string>()
+  const units: DocLayoutUnit[] = []
+  for (const el of selected) {
+    if (consumed.has(el.id)) continue
+    if (el.kind === 'group') {
+      const members = all.filter((m) => m.attrs.group === el.id)
+      consumed.add(el.id)
+      for (const m of members) consumed.add(m.id)
+      const [x, y] = size(el.attrs.xy)
+      const [w, h] = size(el.attrs.size)
+      units.push({ main: el, members: [el, ...members], x, y, w, h })
+    } else {
+      const gid = String(el.attrs.group ?? '')
+      // 组已选中时，成员由组单元统一处理；组在选中数组后面也成立（此处先跳过）。
+      if (gid && selectedIds.has(gid)) continue
+      consumed.add(el.id)
+      const [x, y] = size(el.attrs.xy)
+      const [w, h] = size(el.attrs.size)
+      units.push({ main: el, members: [el], x, y, w, h })
+    }
+  }
+  return units
+}
+
+function docUnitMoves(unit: DocLayoutUnit, nx: number, ny: number) {
+  const dx = Math.round(nx - unit.x)
+  const dy = Math.round(ny - unit.y)
+  if (!dx && !dy) return [] as { element: string; attrs: Record<string, string> }[]
+  return unit.members.map((m) => {
+    const [mx, my] = size(m.attrs.xy)
+    return { element: m.id, attrs: { xy: `${mx + dx},${my + dy}` } }
+  })
+}
+
+async function docApplyMoves(
+  moves: { element: string; attrs: Record<string, string> }[],
+  label: string,
+) {
+  if (!doc.value || !moves.length) return null
+  const comp = doc.value
+  const rep = await applyDocCommands(
+    moves.map((m) => ({
+      type: 'set' as const,
+      package: comp.package,
+      component: comp.component,
+      element: m.element,
+      attrs: m.attrs,
+    })),
+    label,
+  )
+  if (rep) rememberDoc(rep)
+  return rep
+}
+
+type AlignWhere = 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom'
+
+async function docAlign(where: AlignWhere) {
+  if (!doc.value || docBusy.value) return { aligned: 0 }
+  const units = docLayoutUnits()
+  if (!units.length) {
+    docNotice.value = '先选中元件（对齐工具只处理根级元件）'
+    return { aligned: 0 }
+  }
+  const [cw, ch] = size(doc.value.size)
+  const single = units.length === 1
+  const minX = Math.min(...units.map((u) => u.x))
+  const minY = Math.min(...units.map((u) => u.y))
+  const maxX = Math.max(...units.map((u) => u.x + u.w))
+  const maxY = Math.max(...units.map((u) => u.y + u.h))
+  const moves: { element: string; attrs: Record<string, string> }[] = []
+  for (const u of units) {
+    let nx = u.x
+    let ny = u.y
+    if (where === 'left') nx = single ? 0 : minX
+    else if (where === 'right') nx = single ? cw - u.w : maxX - u.w
+    else if (where === 'center') nx = single ? (cw - u.w) / 2 : (minX + maxX - u.w) / 2
+    else if (where === 'top') ny = single ? 0 : minY
+    else if (where === 'bottom') ny = single ? ch - u.h : maxY - u.h
+    else if (where === 'middle') ny = single ? (ch - u.h) / 2 : (minY + maxY - u.h) / 2
+    moves.push(...docUnitMoves(u, nx, ny))
+  }
+  if (!moves.length) {
+    docNotice.value = '已经对齐'
+    return { aligned: 0 }
+  }
+  const label = {
+    left: '左对齐',
+    center: '水平居中',
+    right: '右对齐',
+    top: '上对齐',
+    middle: '垂直居中',
+    bottom: '下对齐',
+  }[where]
+  const rep = await docApplyMoves(moves, `${label}（${units.length} 个元件）`)
+  return { aligned: rep ? moves.length : 0 }
+}
+
+async function docSameSize(axis: 'width' | 'height') {
+  if (!doc.value || docBusy.value) return { resized: 0 }
+  const units = docLayoutUnits()
+  if (!units.length) {
+    docNotice.value = '先选中元件（相同宽/高只处理根级元件）'
+    return { resized: 0 }
+  }
+  if (units.some((u) => u.members.length > 1)) {
+    docNotice.value = '组尺寸缩放尚未接入；请先解组或用基本属性逐个调整'
+    return { resized: 0 }
+  }
+  const [cw, ch] = size(doc.value.size)
+  const primaryId = docSelectedIds.value[0]
+  const ref = singleRef(units, primaryId)
+  const targetW = units.length === 1 ? cw : ref.w
+  const targetH = units.length === 1 ? ch : ref.h
+  const comp = doc.value
+  const cmds: Command[] = []
+  for (const u of units) {
+    // 只量化目标轴，另一轴保持原值（避免把小数尺寸四舍五入掉）。
+    const w = axis === 'width' ? Math.max(1, Math.round(targetW)) : u.w
+    const h = axis === 'height' ? Math.max(1, Math.round(targetH)) : u.h
+    if (w === u.w && h === u.h) continue
+    cmds.push({
+      type: 'set',
+      package: comp.package,
+      component: comp.component,
+      element: u.main.id,
+      attrs: { size: `${w},${h}` },
+    })
+  }
+  if (!cmds.length) {
+    docNotice.value = axis === 'width' ? '宽度已经一致' : '高度已经一致'
+    return { resized: 0 }
+  }
+  const rep = await applyDocCommands(
+    cmds,
+    axis === 'width' ? `相同宽度 → ${Math.round(targetW)}` : `相同高度 → ${Math.round(targetH)}`,
+  )
+  if (rep) rememberDoc(rep)
+  return { resized: rep ? cmds.length : 0 }
+}
+
+function singleRef(units: DocLayoutUnit[], primaryId: string | undefined): DocLayoutUnit {
+  return units.find((u) => u.members.some((m) => m.id === primaryId)) ?? units[0]
+}
+
+function median(nums: number[]): number {
+  if (!nums.length) return 0
+  const sorted = [...nums].sort((a, b) => a - b)
+  const mid = Math.floor(sorted.length / 2)
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2
+}
+
+function docArrangeDefaults(mode: ArrangeMode): { line: number; column: number; count: number } {
+  const units = docLayoutUnits()
+  const rowGaps: number[] = []
+  const colGaps: number[] = []
+  const byY = [...units].sort((a, b) => a.y - b.y || a.x - b.x)
+  for (let i = 1; i < byY.length; i++) rowGaps.push(byY[i].y - (byY[i - 1].y + byY[i - 1].h))
+  const byX = [...units].sort((a, b) => a.x - b.x || a.y - b.y)
+  for (let i = 1; i < byX.length; i++) colGaps.push(byX[i].x - (byX[i - 1].x + byX[i - 1].w))
+  return {
+    line: Math.round(median(rowGaps)),
+    column: Math.round(median(colGaps)),
+    count: Math.max(1, Math.ceil(Math.sqrt(Math.max(1, units.length)))),
+  }
+}
+
+const arrangePages = computed<Record<string, string>>(() => ({ c1: String(arrangeMode.value) }))
+
+async function openArrange(mode: ArrangeMode) {
+  if (!doc.value || docBusy.value) return { dialog: false }
+  const units = docLayoutUnits()
+  if (units.length < 2) {
+    docNotice.value = '至少选中两个元件才能排列'
+    return { dialog: false, reason: 'selection' }
+  }
+  arrangeMode.value = mode
+  arrangeError.value = ''
+  arrangeBusy.value = false
+  const seq = ++arrangeSeq
+  const defaults = docArrangeDefaults(mode)
+  try {
+    arrangeComp.value = await api.component(project, 'Builder', 'CustomArrangePanel.xml')
+  } catch (e) {
+    arrangeComp.value = null
+    docError.value = e instanceof Error ? e.message : String(e)
+    return { dialog: false, error: docError.value }
+  }
+  await nextTick()
+  prefillArrange(mode, defaults, 24, seq)
+  return { dialog: 'customArrange', mode }
+}
+
+/** 官方 CustomArrangePanel 首次渲染要等嵌套 NumericInput/atlas，输入控件可能还没进 scene。 */
+function prefillArrange(
+  mode: ArrangeMode,
+  defaults: { line: number; column: number; count: number },
+  tries: number,
+  seq: number,
+) {
+  setTimeout(() => {
+    if (seq !== arrangeSeq || !arrangeComp.value) return
+    const stage = arrangeStage.value
+    if (!stage) return
+    const okLine = mode === 1 ? true : stage.setInput?.('lineSpacing', String(defaults.line)) === true
+    const okColumn =
+      mode === 0 ? true : stage.setInput?.('columnSpacing', String(defaults.column)) === true
+    const okCount = mode === 2 ? stage.setInput?.('columnCount', String(defaults.count)) === true : true
+    if ((!okLine || !okColumn || !okCount) && tries > 0) {
+      prefillArrange(mode, defaults, tries - 1, seq)
+    }
+  }, 200)
+}
+
+function closeArrange() {
+  arrangeSeq++
+  arrangeComp.value = null
+  arrangeError.value = ''
+}
+
+function onArrangeHit(p: { raw: any; owner: any }) {
+  const owner = String(p.owner?.name ?? '')
+  if (owner === 'ok' || String(p.raw?.component ?? '').includes('Button/Button.xml')) {
+    void submitArrange()
+  }
+}
+
+async function submitArrange() {
+  if (!doc.value || !arrangeComp.value || arrangeBusy.value) return
+  const stage = arrangeStage.value
+  const num = (name: string, fallback = 0) => {
+    const n = Number.parseFloat(String(stage?.getInput?.(name) ?? ''))
+    return Number.isFinite(n) ? n : fallback
+  }
+  const line = num('lineSpacing')
+  const column = num('columnSpacing')
+  const rawCount = num('columnCount')
+  const count =
+    rawCount > 0
+      ? Math.max(1, Math.round(rawCount))
+      : Math.max(1, Math.ceil(Math.sqrt(docLayoutUnits().length)))
+  arrangeBusy.value = true
+  arrangeError.value = ''
+  try {
+    const r = await docArrangeApply(arrangeMode.value, line, column, count)
+    if (r.moved) closeArrange()
+    else arrangeError.value = docNotice.value || '排列没有产生位移'
+  } finally {
+    arrangeBusy.value = false
+  }
+}
+
+async function docArrangeApply(mode: ArrangeMode, lineGap: number, colGap: number, columns: number) {
+  if (!doc.value || docBusy.value) return { moved: 0 }
+  const units = docLayoutUnits()
+  if (units.length < 2) {
+    docNotice.value = '至少选中两个元件才能排列'
+    return { moved: 0 }
+  }
+  const order = docRootOrder.value
+  const byOrder = (a: DocLayoutUnit, b: DocLayoutUnit) =>
+    order.indexOf(a.main.id) - order.indexOf(b.main.id)
+  const moves: { element: string; attrs: Record<string, string> }[] = []
+  if (mode === 0) {
+    const sorted = [...units].sort((a, b) => a.y - b.y || a.x - b.x || byOrder(a, b))
+    let cursor = sorted[0].y
+    for (const u of sorted) {
+      moves.push(...docUnitMoves(u, u.x, cursor))
+      cursor += u.h + lineGap
+    }
+  } else if (mode === 1) {
+    const sorted = [...units].sort((a, b) => a.x - b.x || a.y - b.y || byOrder(a, b))
+    let cursor = sorted[0].x
+    for (const u of sorted) {
+      moves.push(...docUnitMoves(u, cursor, u.y))
+      cursor += u.w + colGap
+    }
+  } else {
+    const sorted = [...units].sort(byOrder)
+    const originX = Math.min(...units.map((u) => u.x))
+    const originY = Math.min(...units.map((u) => u.y))
+    const cellW = Math.max(...units.map((u) => u.w))
+    const cellH = Math.max(...units.map((u) => u.h))
+    const cols = Math.max(1, columns)
+    sorted.forEach((u, i) => {
+      const col = i % cols
+      const row = Math.floor(i / cols)
+      moves.push(
+        ...docUnitMoves(u, originX + col * (cellW + colGap), originY + row * (cellH + lineGap)),
+      )
+    })
+  }
+  if (!moves.length) {
+    docNotice.value = '已经是目标排列'
+    return { moved: 0 }
+  }
+  const label =
+    mode === 0
+      ? `均匀行距（${lineGap}）`
+      : mode === 1
+        ? `均匀列距（${colGap}）`
+        : `表格排列 ${columns} 列`
+  const rep = await docApplyMoves(moves, label)
+  return { moved: rep ? moves.length : 0 }
+}
+
+async function docExchangePosition() {
+  if (!doc.value || docBusy.value) return { exchanged: false }
+  const units = docLayoutUnits()
+  if (units.length !== 2) {
+    docNotice.value = '交换位置需要正好选中两个元件'
+    return { exchanged: false }
+  }
+  const [a, b] = units
+  const moves = [...docUnitMoves(a, b.x, b.y), ...docUnitMoves(b, a.x, a.y)]
+  if (!moves.length) {
+    docNotice.value = '两个元件位置相同'
+    return { exchanged: false }
+  }
+  const rep = await docApplyMoves(moves, '已交换位置')
+  return { exchanged: !!rep }
+}
+
+function docSelectReversed() {
+  const selected = new Set(docSelectedIds.value)
+  selectDocIds(docRootOrder.value.filter((id) => !selected.has(id)))
+  return { selected: docSelectedIds.value.length }
+}
+
+async function ensurePackageIds() {
+  if (Object.keys(packageIds.value).length) return packageIds.value
+  await packageIdOf('')
+  return packageIds.value
+}
+
+function packageNameOfId(id: string): string {
+  const hit = Object.entries(packageIds.value).find(([, pid]) => pid === id)
+  return hit ? hit[0] : ''
+}
+
+/** 在 Library 中选中并滚动到指定资源（Show In Library / Locate Current Document）。 */
+async function revealLibraryResource(packageName: string, id: string) {
+  if (!showLibrary) {
+    status.value = 'Library 面板当前隐藏（?library=0）'
+    return { revealed: false }
+  }
+  leftTab.value = 'library'
+  if (appliedFilter.value) await clearLibraryFilter()
+  await nextTick()
+  const idx = libraryRows.value.findIndex(
+    (r) => r.resource && r.resource.package === packageName && r.resource.id === id,
+  )
+  if (idx < 0) {
+    status.value = `Library 中找不到 ${packageName}/${id}`
+    return { revealed: false }
+  }
+  selectedLibraryIndex.value = idx
+  // 22px 是官方 LibraryView 树的行高；留 4 行上下文。
+  libraryStage.value?.scrollListTo?.('treeView', Math.max(0, idx * 22 - 4 * 22))
+  status.value = `Library → ${packageName}/${libraryRows.value[idx].title}`
+  return { revealed: true, index: idx }
+}
+
+function parseUiUrl(url: string): { packageId: string; id: string } | null {
+  if (!url.startsWith('ui://')) return null
+  const tail = url.slice('ui://'.length)
+  const ids = Object.values(packageIds.value)
+    .filter(Boolean)
+    .sort((a, b) => b.length - a.length)
+  for (const pid of ids) {
+    if (tail.startsWith(pid)) return { packageId: pid, id: tail.slice(pid.length) }
+  }
+  return null
+}
+
+async function docShowInLibrary() {
+  const el = docSelected.value
+  if (!el) {
+    docNotice.value = '先选中一个引用资源的元件'
+    return { revealed: false }
+  }
+  await ensurePackageIds()
+  let packageName = doc.value?.package ?? ''
+  let id = String(el.attrs.src ?? '')
+  const pkgId = String(el.attrs.pkg ?? '')
+  if (!id) {
+    // loader 用 url="ui://<pkgId><resId>"，没有 src/pkg 属性。
+    const parsed = parseUiUrl(String(el.attrs.url ?? ''))
+    if (!parsed) {
+      docNotice.value = '该元件没有资源 URL（文本/图形等）'
+      return { revealed: false }
+    }
+    packageName = packageNameOfId(parsed.packageId)
+    id = parsed.id
+  } else if (pkgId) {
+    packageName = packageNameOfId(pkgId)
+  }
+  return revealLibraryResource(packageName, id)
+}
+
+async function openReplaceElement() {
+  if (!doc.value) return { dialog: false }
+  if (docRootSelection.value.length !== 1) {
+    docNotice.value = '替换元件需要正好选中一个元件'
+    return { dialog: false }
+  }
+  if (!docAddResources.value.length) await refreshDocAddResources()
+  replaceError.value = ''
+  const el = docSelected.value
+  const current = el ? docAddResources.value.find((r) => r.id === el.attrs.src) : null
+  replaceValue.value = current
+    ? docResKey(current)
+    : docAddResources.value[0]
+      ? docResKey(docAddResources.value[0])
+      : ''
+  replaceOpen.value = true
+  return { dialog: 'replaceElement' }
+}
+
+function closeReplaceElement() {
+  replaceOpen.value = false
+  replaceError.value = ''
+}
+
+const REPLACE_COMMON_ATTRS = [
+  'xy',
+  'size',
+  'alpha',
+  'rotation',
+  'pivot',
+  'anchor',
+  'visible',
+  'touchable',
+  'grayed',
+  'scale',
+  'skew',
+  'group',
+  'tooltips',
+  'blend',
+  'customData',
+]
+
+async function submitReplaceElement() {
+  const el = docSelected.value
+  const comp = doc.value
+  if (!el || !comp || !replaceOpen.value) return
+  const res = docAddResources.value.find((r) => docResKey(r) === replaceValue.value)
+  if (!res) {
+    replaceError.value = '先选择一个图片/组件资源'
+    return
+  }
+  await ensurePackageIds()
+  const samePkg = res.package === comp.package
+  const pkgId = samePkg ? '' : (packageIds.value[res.package] ?? '')
+  try {
+    if (el.kind === res.kind && (res.kind === 'image' || res.kind === 'component')) {
+      const attrs: Record<string, string> = { src: res.id, fileName: res.name }
+      if (pkgId) attrs.pkg = pkgId
+      const cmd: Command = {
+        type: 'set',
+        package: comp.package,
+        component: comp.component,
+        element: el.id,
+        attrs,
+        remove: samePkg && el.attrs.pkg ? ['pkg'] : [],
+      }
+      const rep = await applyDocCommands([cmd], `已替换为 ${res.name}`)
+      if (!rep) {
+        replaceError.value = docError.value || '替换失败'
+        return
+      }
+      rememberDoc(rep)
+      replaceOpen.value = false
+      return
+    }
+    // 跨类型替换：保留公共几何/外观属性，重建元素；子节点（Button title 等）不保留。
+    const attrs: Record<string, string> = {}
+    for (const key of REPLACE_COMMON_ATTRS) if (el.attrs[key] !== undefined) attrs[key] = el.attrs[key]
+    attrs.size = el.attrs.size ?? `${res.width ?? 100},${res.height ?? 100}`
+    attrs.src = res.id
+    attrs.fileName = res.name
+    if (pkgId) attrs.pkg = pkgId
+    const index = docRootOrder.value.indexOf(el.id)
+    const rep = await applyDocCommands(
+      [
+        docStructCmd('remove', el.id),
+        {
+          type: 'struct',
+          op: 'add',
+          package: comp.package,
+          component: comp.component,
+          kind: res.kind,
+          name: el.name || res.name.replace(/\.xml$/i, ''),
+          new_id: el.id,
+          attrs,
+          index: Math.max(0, index),
+        } as Command,
+      ],
+      `已替换为 ${res.name}`,
+    )
+    if (!rep) {
+      replaceError.value = docError.value || '替换失败（可能被关系/校验阻止）'
+      return
+    }
+    rememberDoc(rep)
+    selectDocIds([el.id])
+    replaceOpen.value = false
+  } catch (e) {
+    replaceError.value = e instanceof Error ? e.message : String(e)
+  }
+}
+
+function replaceChoices(): Res[] {
+  const kind = docSelected.value?.kind
+  return docAddResources.value
+    .filter((r) => (kind === 'image' || kind === 'component' ? r.kind === kind : true))
+    .sort((a, b) => (a.package + a.path + a.name).localeCompare(b.package + b.path + b.name))
+}
+
+function docMenuOpen(e: MouseEvent) {
+  if (!doc.value) return
+  const rect = shellEl.value?.getBoundingClientRect()
+  docMenu.value = {
+    x: Math.max(4, e.clientX - (rect?.left ?? 0)),
+    y: Math.max(4, e.clientY - (rect?.top ?? 0)),
+  }
+}
+
+function docMenuRun(command: string) {
+  docMenu.value = null
+  void dispatch(command)
+}
+
+/** 选中元件转成新组件（内容复制进新组件，原位置替换成组件实例）。 */
+async function docConvertToComponent() {
+  if (!doc.value || docBusy.value) return { converted: false }
+  const comp = doc.value
+  const units = docLayoutUnits()
+  if (!units.length) {
+    docNotice.value = '先选中要转换的元件'
+    return { converted: false }
+  }
+  const baseName =
+    (docSelected.value?.name || 'Converted').replace(/[^A-Za-z0-9_]/g, '') || 'Converted'
+  const name = window.prompt('新组件名（英文）', `${baseName}Com`)
+  if (!name?.trim()) return { converted: false }
+  const x0 = Math.min(...units.map((u) => u.x))
+  const y0 = Math.min(...units.map((u) => u.y))
+  const x1 = Math.max(...units.map((u) => u.x + u.w))
+  const y1 = Math.max(...units.map((u) => u.y + u.h))
+  const bw = Math.max(1, Math.round(x1 - x0))
+  const bh = Math.max(1, Math.round(y1 - y0))
+  let created: { id: string; name: string; package: string; path: string; size: string } | null = null
+  try {
+    created = await api.createComponent({
+      project,
+      package: comp.package,
+      name: name.trim(),
+      path: '/',
+      width: bw,
+      height: bh,
+    })
+    const compName = created.name
+    const copyIds = new Set<string>()
+    if (units.length === 1) copyIds.add(units[0].main.id)
+    else for (const u of units) for (const m of u.members) copyIds.add(m.id)
+    const copyEls = (comp.elements ?? []).filter((e) => copyIds.has(e.id))
+    const groupIds = new Set(copyEls.filter((e) => e.kind === 'group').map((e) => e.id))
+    const addCmds: Command[] = copyEls.map((e) => {
+      const attrs: Record<string, string> = { ...e.attrs }
+      delete attrs.id
+      delete attrs.name
+      const [ex, ey] = size(e.attrs.xy)
+      attrs.xy = `${Math.round(ex - x0)},${Math.round(ey - y0)}`
+      if (attrs.group && !groupIds.has(attrs.group)) delete attrs.group
+      return {
+        type: 'struct',
+        op: 'add',
+        package: comp.package,
+        component: compName,
+        kind: e.kind,
+        name: e.name || e.kind,
+        attrs,
+      } as Command
+    })
+    if (addCmds.length) {
+      const fill = await api.commands({ project, commands: addCmds })
+      if (!fill.written || fill.rolled_back) {
+        throw new Error('把内容写入新组件失败（已创建空组件）')
+      }
+    }
+    const removeEls = new Set<string>()
+    if (units.length === 1) removeEls.add(units[0].main.id)
+    else for (const u of units) for (const m of u.members) removeEls.add(m.id)
+    const order = docRootOrder.value
+    const indexes = [...removeEls].map((id) => order.indexOf(id)).filter((i) => i >= 0)
+    const minIndex = indexes.length ? Math.min(...indexes) : order.length
+    const removeCmds: Command[] = [...removeEls]
+      .sort((a, b) => order.indexOf(b) - order.indexOf(a))
+      .map((id) => docStructCmd('remove', id))
+    const addCmd: Command = {
+      type: 'struct',
+      op: 'add',
+      package: comp.package,
+      component: comp.component,
+      kind: 'component',
+      name: compName.replace(/\.xml$/i, ''),
+      attrs: {
+        xy: `${Math.round(x0)},${Math.round(y0)}`,
+        size: `${bw},${bh}`,
+        src: created.id,
+        fileName: compName,
+      },
+      index: Math.max(0, minIndex),
+    } as Command
+    const rep = await applyDocCommands([...removeCmds, addCmd], `已转换为组件 ${compName}`)
+    if (!rep) {
+      docError.value = `${docError.value || '替换原元件失败'}；新组件 ${compName} 已创建`
+      return { converted: false, component: compName }
+    }
+    rememberDoc(rep)
+    const newId = rep.changes.filter((c) => c.kind === 'add_element').map((c) => c.element).pop()
+    if (newId) selectDocIds([newId])
+    await refreshLibrary()
+    void refreshDocAddResources()
+    return { converted: true, component: compName }
+  } catch (e) {
+    docError.value = `${e instanceof Error ? e.message : String(e)}${created ? `（新组件 ${created.name} 已创建）` : ''}`
+    return { converted: false, component: created?.name }
+  }
+}
+
+/** 选中元件转成位图：抓当前文档画布 → 导入图片 → 原位置换成一个图片元件。 */
+async function docConvertToBitmap() {
+  if (!doc.value || docBusy.value) return { converted: false }
+  const comp = doc.value
+  const units = docLayoutUnits()
+  if (!units.length) {
+    docNotice.value = '先选中要转换的元件'
+    return { converted: false }
+  }
+  const x0 = Math.min(...units.map((u) => u.x))
+  const y0 = Math.min(...units.map((u) => u.y))
+  const x1 = Math.max(...units.map((u) => u.x + u.w))
+  const y1 = Math.max(...units.map((u) => u.y + u.h))
+  const bw = Math.max(1, Math.round(x1 - x0))
+  const bh = Math.max(1, Math.round(y1 - y0))
+  const uri = docStage.value?.captureRect?.(x0, y0, bw, bh) as string | null | undefined
+  if (!uri?.includes(',')) {
+    docError.value = '抓取选中区域失败（画布未就绪）'
+    return { converted: false }
+  }
+  const baseName =
+    (docSelected.value?.name || 'Bitmap').replace(/[^A-Za-z0-9_]/g, '') || 'Bitmap'
+  const rawName = window.prompt('新图片资源名（英文）', `${baseName}Bitmap`)
+  if (!rawName?.trim()) return { converted: false }
+  const name = rawName.trim().toLowerCase().endsWith('.png')
+    ? rawName.trim()
+    : `${rawName.trim()}.png`
+  try {
+    const img = await api.importAsset({
+      project,
+      package: comp.package,
+      kind: 'image',
+      data_base64: uri.slice(uri.indexOf(',') + 1),
+      name,
+      path: '/',
+      exported: false,
+    })
+    const removeEls = new Set<string>()
+    if (units.length === 1) removeEls.add(units[0].main.id)
+    else for (const u of units) for (const m of u.members) removeEls.add(m.id)
+    const order = docRootOrder.value
+    const indexes = [...removeEls].map((id) => order.indexOf(id)).filter((i) => i >= 0)
+    const minIndex = indexes.length ? Math.min(...indexes) : order.length
+    const removeCmds: Command[] = [...removeEls]
+      .sort((a, b) => order.indexOf(b) - order.indexOf(a))
+      .map((id) => docStructCmd('remove', id))
+    const addCmd: Command = {
+      type: 'struct',
+      op: 'add',
+      package: comp.package,
+      component: comp.component,
+      kind: 'image',
+      name: name.replace(/\.png$/i, ''),
+      attrs: {
+        xy: `${Math.round(x0)},${Math.round(y0)}`,
+        size: `${bw},${bh}`,
+        src: img.id,
+        fileName: img.name,
+      },
+      index: Math.max(0, minIndex),
+    } as Command
+    const rep = await applyDocCommands([...removeCmds, addCmd], `已转换为位图 ${img.name}`)
+    if (!rep) {
+      docError.value = `${docError.value || '替换原元件失败'}；图片 ${img.name} 已导入`
+      return { converted: false, image: img.name }
+    }
+    rememberDoc(rep)
+    const newId = rep.changes.filter((c) => c.kind === 'add_element').map((c) => c.element).pop()
+    if (newId) selectDocIds([newId])
+    await refreshLibrary()
+    void refreshDocAddResources()
+    return { converted: true, image: img.name }
+  } catch (e) {
+    docError.value = e instanceof Error ? e.message : String(e)
+    return { converted: false }
+  }
+}
+
 async function docApplyBatch(cmds: Command[], label: string) {
   return applyDocCommands(cmds, label)
 }
@@ -3110,41 +3958,105 @@ async function cutDocSelection(): Promise<{ cut: number }> {
   return { cut: r.copied }
 }
 
-async function pasteDocClipboard(): Promise<{ pasted: number }> {
+async function pasteDocClipboard(
+  mode: 'default' | 'place' | 'center' = 'default',
+): Promise<{ pasted: number }> {
   const clip = docClipboard.value
-  if (!doc.value || !clip || !clip.items.length) {
+  const comp = doc.value
+  if (!comp || !clip || !clip.items.length) {
     docNotice.value = '剪贴板为空'
     return { pasted: 0 }
   }
-  const same = clip.package === doc.value.package && clip.component === doc.value.component
-  const cmds: Command[] = clip.items.map((it) => {
-    if (same && (doc.value?.elements ?? []).some((e) => e.id === it.id)) {
+  // Paste In Center：把整组剪贴内容的包围盒中心对到组件中心；Paste In Place 保持原坐标。
+  let dx = 0
+  let dy = 0
+  if (mode === 'center') {
+    const [cw, ch] = size(comp.size)
+    let x0 = Infinity
+    let y0 = Infinity
+    let x1 = -Infinity
+    let y1 = -Infinity
+    for (const it of clip.items) {
+      const [x, y] = size(it.attrs.xy)
+      const [w, h] = size(it.attrs.size)
+      x0 = Math.min(x0, x)
+      y0 = Math.min(y0, y)
+      x1 = Math.max(x1, x + w)
+      y1 = Math.max(y1, y + h)
+    }
+    dx = (cw - (x1 - x0)) / 2 - x0
+    dy = (ch - (y1 - y0)) / 2 - y0
+  }
+  const same = clip.package === comp.package && clip.component === comp.component
+  const cloneFlags = clip.items.map(
+    (it) => same && (comp.elements ?? []).some((e) => e.id === it.id),
+  )
+  const cmds: Command[] = clip.items.map((it, i) => {
+    if (cloneFlags[i]) {
       return {
         type: 'struct',
         op: 'clone',
-        package: doc.value!.package,
-        component: doc.value!.component,
+        package: comp.package,
+        component: comp.component,
         element: it.id,
       } as Command
     }
-    const attrs = { ...it.attrs }
+    const attrs: Record<string, string> = { ...it.attrs }
     delete attrs.id
     delete attrs.name
+    if (mode === 'center' && (dx || dy)) {
+      const [x, y] = size(attrs.xy)
+      attrs.xy = `${Math.round(x + dx)},${Math.round(y + dy)}`
+    }
     return {
       type: 'struct',
       op: 'add',
-      package: doc.value!.package,
-      component: doc.value!.component,
+      package: comp.package,
+      component: comp.component,
       kind: it.kind,
       name: it.name || it.kind,
       attrs,
     } as Command
   })
-  const rep = await docStructApply(cmds, `已粘贴 ${cmds.length} 个元素`)
+  const label =
+    mode === 'center'
+      ? `已粘贴到中心（${cmds.length} 个元素）`
+      : mode === 'place'
+        ? `已粘贴到原位（${cmds.length} 个元素）`
+        : `已粘贴 ${cmds.length} 个元素`
+  const tab = currentDocTab()
+  const rep = await applyDocCommands(cmds, label)
   if (!rep) return { pasted: 0 }
   const created = rep.changes
     .filter((c) => c.kind === 'clone_element' || c.kind === 'add_element')
     .map((c) => c.element)
+  const needOffset = mode === 'center' && (dx || dy) && cloneFlags.some(Boolean)
+  if (needOffset && created.length === clip.items.length) {
+    // clone 命令不支持同时改 xy：第二批把克隆体挪到中心。两次写入合成一条撤销记录，
+    // 撤销时先还原第二批（xy），再还原第一批（删除克隆体）。
+    const sets: Command[] = created.map((id, i) => {
+      const [x, y] = size(clip.items[i]?.attrs.xy)
+      return {
+        type: 'set',
+        package: comp.package,
+        component: comp.component,
+        element: id,
+        attrs: { xy: `${Math.round(x + dx)},${Math.round(y + dy)}` },
+      } as Command
+    })
+    const rep2 = await applyDocCommands(sets, label)
+    if (rep2) {
+      if (tab) {
+        tab.undo.push({ commands: [...rep2.inverse, ...(rep.inverse as Command[])], expect: rep2.files })
+        tab.redo = []
+      }
+    } else {
+      // 第二批失败：克隆体仍在原位，至少把第一批记进撤销栈。
+      rememberDoc(rep)
+    }
+  } else {
+    rememberDoc(rep)
+  }
   if (created.length) selectDocIds(created)
   return { pasted: cmds.length }
 }
@@ -3769,24 +4681,26 @@ async function submitImport() {
 // ---------------------------------------------------------------------------
 // P4.25 ProjectSettingsDialog 绑定（Adaptation / Common）
 // ---------------------------------------------------------------------------
-function setSettingsInput(name: string, value: string, tries = 12) {
+// ProjectSettingsDialog 由多个嵌套面板组成，冷启动首帧可能超过 3s；原来的 12×120ms
+// 会在 scene 出现前全部耗光，导致 Basic 页的项目名/类型没有预填。
+function setSettingsInput(name: string, value: string, tries = 80) {
   const ok = settingsStage.value?.setInput?.(name, value)
-  if (!ok && tries > 0) setTimeout(() => setSettingsInput(name, value, tries - 1), 120)
+  if (!ok && tries > 0) setTimeout(() => setSettingsInput(name, value, tries - 1), 200)
 }
 
-function setSettingsList(name: string, items: Record<string, string>[], tries = 12) {
+function setSettingsList(name: string, items: Record<string, string>[], tries = 80) {
   const ok = settingsStage.value?.setListItems?.(name, items)
-  if (ok === false && tries > 0) setTimeout(() => setSettingsList(name, items, tries - 1), 120)
+  if (ok === false && tries > 0) setTimeout(() => setSettingsList(name, items, tries - 1), 200)
 }
 
-function setSettingsComboItems(name: string, items: string[], tries = 12) {
+function setSettingsComboItems(name: string, items: string[], tries = 80) {
   const ok = settingsStage.value?.setComboBoxItems?.(name, items)
-  if (ok === false && tries > 0) setTimeout(() => setSettingsComboItems(name, items, tries - 1), 120)
+  if (ok === false && tries > 0) setTimeout(() => setSettingsComboItems(name, items, tries - 1), 200)
 }
 
-function setSettingsTitle(name: string, value: string, tries = 12) {
+function setSettingsTitle(name: string, value: string, tries = 80) {
   const ok = settingsStage.value?.setComboTitle?.(name, value)
-  if (ok === false && tries > 0) setTimeout(() => setSettingsTitle(name, value, tries - 1), 120)
+  if (ok === false && tries > 0) setTimeout(() => setSettingsTitle(name, value, tries - 1), 200)
 }
 
 function linesOf(value: unknown): string {
@@ -4451,6 +5365,23 @@ onMounted(async () => {
     selectDocIds,
     docStructGroup,
     docStructUngroup,
+    docAlign,
+    docSameSize,
+    docArrangeApply,
+    docExchangePosition,
+    docSelectReversed,
+    docShowInLibrary,
+    docConvertToComponent,
+    docConvertToBitmap,
+    pasteDocClipboard,
+    get arrange() {
+      return arrangeComp.value ? { mode: arrangeMode.value } : null
+    },
+    get replace() {
+      return replaceOpen.value
+        ? { value: replaceValue.value, choices: replaceChoices().map((r) => docResKey(r)) }
+        : null
+    },
     get panels() {
       return {
         docFrame: !!docFrame.value,
@@ -4628,7 +5559,11 @@ onBeforeUnmount(() => {
                       @hit="onControllerPanelHit"
                     />
                   </div>
-                  <div v-if="!activeDocTab?.floating" class="shell-doc-canvas">
+                  <div
+                    v-if="!activeDocTab?.floating"
+                    class="shell-doc-canvas"
+                    @contextmenu.prevent="docMenuOpen"
+                  >
                     <Stage
                       ref="docStage"
                       :comp="doc"
@@ -4651,7 +5586,11 @@ onBeforeUnmount(() => {
                   </div>
                 </div>
               </div>
-              <div v-else-if="!activeDocTab?.floating" class="shell-doc-canvas shell-doc-canvas-fallback">
+              <div
+                v-else-if="!activeDocTab?.floating"
+                class="shell-doc-canvas shell-doc-canvas-fallback"
+                @contextmenu.prevent="docMenuOpen"
+              >
                 <Stage
                   ref="docStage"
                   :comp="doc"
@@ -4947,7 +5886,11 @@ onBeforeUnmount(() => {
           <button @click.stop="closeFloating">×</button>
         </span>
       </div>
-      <div class="shell-floating-body" @pointerdown.capture="focusFloating">
+      <div
+        class="shell-floating-body"
+        @pointerdown.capture="focusFloating"
+        @contextmenu.prevent="docMenuOpen"
+      >
         <Stage
           v-if="activeDoc === floatingIndex"
           ref="docStage"
@@ -5138,6 +6081,62 @@ onBeforeUnmount(() => {
           :selected-ids="[]"
           :transparent="true"
         />
+      </div>
+    </div>
+    <div v-if="arrangeComp" class="shell-modal" @pointerdown.self="closeArrange">
+      <div class="shell-dialog shell-arrange" :style="dialogStyle('arrange')">
+        <div class="shell-drag" @pointerdown.stop.prevent="beginDialogDrag('arrange', $event)" />
+        <button class="shell-arrange-close" title="关闭" @click.stop="closeArrange">×</button>
+        <Stage
+          ref="arrangeStage"
+          :comp="arrangeComp"
+          :project="project"
+          pkg="Builder"
+          :selected-ids="[]"
+          :transparent="true"
+          :pages="arrangePages"
+          @hit="onArrangeHit"
+        />
+        <div v-if="arrangeError" class="shell-modal-error">{{ arrangeError }}</div>
+      </div>
+    </div>
+    <div v-if="replaceOpen" class="shell-modal" @pointerdown.self="closeReplaceElement">
+      <div class="shell-replace" @pointerdown.stop>
+        <div class="shell-json-head">
+          <span>Replace Element</span>
+          <button class="shell-doc-close" @click="closeReplaceElement">×</button>
+        </div>
+        <label>
+          资源
+          <select v-model="replaceValue">
+            <option v-for="r in replaceChoices()" :key="docResKey(r)" :value="docResKey(r)">
+              {{ docResLabel(r) }}
+            </option>
+          </select>
+        </label>
+        <div class="shell-json-actions">
+          <span class="shell-json-error">{{ replaceError }}</span>
+          <button class="shell-json-save" :disabled="!replaceValue" @click="submitReplaceElement">
+            Replace
+          </button>
+        </div>
+      </div>
+    </div>
+    <div v-if="docMenu" class="shell-context-overlay" @pointerdown.self="docMenu = null">
+      <div
+        class="shell-context-menu"
+        :style="{ left: `${docMenu.x}px`, top: `${docMenu.y}px` }"
+        @pointerdown.stop
+      >
+        <button :disabled="docRootSelection.length !== 2" @click="docMenuRun('menu.edit.exchange')">
+          Exchange Position
+        </button>
+        <button :disabled="docRootSelection.length !== 1" @click="docMenuRun('menu.edit.replace')">
+          Replace Element...
+        </button>
+        <button @click="docMenuRun('menu.edit.convertComponent')">Convert To Component...</button>
+        <button @click="docMenuRun('menu.edit.convertBitmap')">Convert To Bitmap...</button>
+        <button @click="docMenuRun('menu.edit.showInLibrary')">Show In Library</button>
       </div>
     </div>
     <div v-if="prefs" class="shell-modal" @pointerdown.self="closePrefs">
@@ -6417,6 +7416,80 @@ onBeforeUnmount(() => {
 .shell-canvas {
   width: 342px;
   height: 203px;
+}
+.shell-arrange {
+  width: 165px;
+  height: 133px;
+}
+.shell-arrange-close {
+  position: absolute;
+  right: -10px;
+  top: -12px;
+  z-index: 8;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  background: #2b2b2b;
+  color: #d8d8d8;
+  border: 1px solid #111;
+  font: 14px Arial, sans-serif;
+  cursor: pointer;
+}
+.shell-replace {
+  width: 460px;
+  background: #2b2b2b;
+  border: 1px solid #111;
+  color: #d8d8d8;
+  font: 12px Arial, sans-serif;
+  padding: 4px;
+  box-sizing: border-box;
+}
+.shell-replace label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 6px;
+}
+.shell-replace select {
+  flex: 1;
+  background: #1e1e1e;
+  color: #d8d8d8;
+  border: 1px solid #111;
+  font: 12px Arial, sans-serif;
+  padding: 3px;
+}
+.shell-context-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 80;
+}
+.shell-context-menu {
+  position: absolute;
+  min-width: 210px;
+  display: flex;
+  flex-direction: column;
+  padding: 2px;
+  background: #2b2b2b;
+  border: 1px solid #111;
+  box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.45);
+  font: 12px Arial, sans-serif;
+}
+.shell-context-menu button {
+  padding: 5px 10px;
+  background: transparent;
+  color: #d8d8d8;
+  border: 0;
+  text-align: left;
+  font: 12px Arial, sans-serif;
+  cursor: pointer;
+}
+.shell-context-menu button:hover:not(:disabled) {
+  background: #3d5070;
+  color: #fff;
+}
+.shell-context-menu button:disabled {
+  color: #777;
+  cursor: default;
 }
 .shell-create-note {
   position: absolute;

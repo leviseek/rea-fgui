@@ -28,8 +28,13 @@ const expr = `(async()=>{
   const clickRow=(idx)=>{const x=lr.left+70,y=lr.top+28+22*idx;lib.dispatchEvent(new PointerEvent('pointerdown',{clientX:x,clientY:y,bubbles:true}));lib.dispatchEvent(new PointerEvent('pointerup',{clientX:x,clientY:y,bubbles:true}))};
   const open=(pkg,name)=>{const idx=rowIndex(pkg,name);clickRow(idx);return new Promise(r=>setTimeout(r,150)).then(()=>{clickRow(idx);return new Promise(r=>setTimeout(r,1400))})};
   const getComp=async(pkg,name)=>(await (await fetch('/api/component?project='+encodeURIComponent(${JSON.stringify(project)})+'&package='+pkg+'&component='+name)).json());
+  const until=async(fn,ms=30000)=>{const t=Date.now();while(Date.now()-t<ms){const v=fn();if(v)return v;await new Promise(r=>setTimeout(r,150))}return null};
 
   await open('Basic','Button.xml');
+  // 官方 DocumentView/层级/检查器是各自独立的 Stage；冷启动时首帧可能超过 2s。
+  await until(()=>(document.querySelector('.shell-doc-frame canvas')?.__scene||[]).length>50,30000);
+  await until(()=>((document.querySelector('.shell-hierarchy-official canvas')?.__scene||[]).filter(x=>x.listIndex!==undefined).length>3),30000);
+  await until(()=>!!document.querySelector('.shell-type-panel canvas'),30000);
   await new Promise(r=>setTimeout(r,600));
   const ins=document.querySelector('.shell-inspector');
   const hasInspector=!!ins;
@@ -111,6 +116,8 @@ const expr = `(async()=>{
   const afterUndo=comp.elements.filter(e=>e.depth===1).length;
 
   await open('Builder','MainView.xml');
+  await until(()=>tabTitles().includes('MainView.xml'),30000);
+  await until(()=>((document.querySelector('.shell-timeline-frame canvas')?.__scene||[]).some(x=>x.text==='newVersionShow')),30000);
   await new Promise(r=>setTimeout(r,700));
   const tabsMain=tabTitles();
   const timelineTexts=((document.querySelector('.shell-timeline-frame canvas')?.__scene||[]).filter(x=>x.text).map(x=>x.text));

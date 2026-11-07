@@ -650,6 +650,96 @@ async fn set_package_settings(
 }
 
 #[derive(Debug, Deserialize)]
+struct PackageExportBody {
+    project: Option<String>,
+    package: String,
+    #[serde(default)]
+    out: Option<String>,
+}
+
+/// 整包导出为 `.fairypackage`（ZIP，工程目录内）。缺省写到 `out/<包名>.fairypackage`。
+async fn export_package_bundle(
+    State(state): State<AppState>,
+    Json(body): Json<PackageExportBody>,
+) -> Response {
+    let p = match resolve_project(&state, body.project.as_deref()) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    let out = body
+        .out
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| format!("out/{}.fairypackage", body.package));
+    match p.export_package_bundle(&body.package, std::path::Path::new(&out)) {
+        Ok(r) => Json(r).into_response(),
+        Err(e) => fail(e.to_string()),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct PackageImportBody {
+    project: Option<String>,
+    #[serde(default)]
+    data_base64: Option<String>,
+    #[serde(default)]
+    source: Option<String>,
+    #[serde(default)]
+    mode: Option<String>,
+    #[serde(default)]
+    package: Option<String>,
+    #[serde(default)]
+    path: Option<String>,
+    #[serde(default)]
+    dry_run: bool,
+}
+
+/// 导入 `.fairypackage`：`new` 建新包，`existing` 合并进已有包的指定路径。
+async fn import_package_bundle(
+    State(state): State<AppState>,
+    Json(body): Json<PackageImportBody>,
+) -> Response {
+    let p = match resolve_project(&state, body.project.as_deref()) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    let bytes = if let Some(data) = body.data_base64.as_deref() {
+        use base64::Engine;
+        let data = data
+            .strip_prefix("data:")
+            .and_then(|s| s.split_once(",").map(|(_, rest)| rest))
+            .unwrap_or(data);
+        match base64::engine::general_purpose::STANDARD.decode(data) {
+            Ok(b) => b,
+            Err(e) => return fail(format!("资源包不是合法 base64：{e}")),
+        }
+    } else if let Some(source) = body.source.as_deref() {
+        match tokio::fs::read(source).await {
+            Ok(b) => b,
+            Err(e) => return fail(format!("读取资源包失败：{e}")),
+        }
+    } else {
+        return fail("导入资源包需要 source 或 data_base64".into());
+    };
+    if body.dry_run {
+        return match p.inspect_package_bundle(&bytes) {
+            Ok(info) => Json(info).into_response(),
+            Err(e) => fail(e.to_string()),
+        };
+    }
+    let mode = body.mode.as_deref().unwrap_or("new");
+    match p.import_package_bundle(
+        &bytes,
+        mode,
+        body.package.as_deref(),
+        body.path.as_deref(),
+        false,
+    ) {
+        Ok(r) => Json(r).into_response(),
+        Err(e) => fail(e.to_string()),
+    }
+}
+
+#[derive(Debug, Deserialize)]
 struct RemovePackageBody {
     project: Option<String>,
     package: String,
@@ -1144,6 +1234,7 @@ fn settings_path(project: &std::path::Path, name: &str) -> Result<PathBuf, Respo
         "i18n",
         "PreviewData",
         "Library",
+        "Recent",
     ];
     if !ALLOWED.contains(&name) {
         return Err(fail(format!("不支持的 settings 文件：{name}")));
@@ -1173,11 +1264,16 @@ async fn get_settings(State(state): State<AppState>, Query(q): Query<SettingsQue
         },
         Err(e)
             if e.kind() == std::io::ErrorKind::NotFound
-                && (q.name == "PreviewData" || q.name == "Library") =>
+                && (q.name == "PreviewData" || q.name == "Library" || q.name == "Recent") =>
         {
+            let value = if q.name == "Recent" {
+                serde_json::json!([])
+            } else {
+                serde_json::json!({})
+            };
             Json(serde_json::json!({
                 "name": q.name,
-                "value": {},
+                "value": value,
                 "path": path.display().to_string(),
             }))
             .into_response()
@@ -1420,6 +1516,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/api/resource/replace", post(replace_resource))
         .route("/api/package", get(package_meta))
         .route("/api/package/settings", post(set_package_settings))
+        .route("/api/package/export", post(export_package_bundle))
+        .route("/api/package/import", post(import_package_bundle))
         .route("/api/package/remove", post(remove_package))
         .route("/api/reveal", post(reveal))
         .route("/api/create-package", post(create_package))

@@ -75,6 +75,40 @@ export interface Comp {
   root_attrs?: Record<string, string>
 }
 
+export interface PackageBundleResource {
+  kind: string
+  name: string
+  path: string
+  size: number
+  file: string | null
+}
+
+export interface PackageBundleInfo {
+  package_id: string
+  resources: PackageBundleResource[]
+  files: number
+  bytes: number
+  missing: string[]
+}
+
+export interface PackageExportReport {
+  package: string
+  id: string
+  out: string
+  bytes: number
+  files: number
+}
+
+export interface PackageImportReport {
+  package: string
+  id: string
+  dir: string
+  mode: string
+  resources: number
+  files: number
+  dry_run: boolean
+}
+
 export interface Issue {
   level: string
   kind: string
@@ -600,6 +634,51 @@ export const api = {
     const data = await res.json()
     if (!res.ok) throw new Error(data.error ?? res.statusText)
     return data
+  },
+  exportPackage: async (body: {
+    project: string
+    package: string
+    out?: string
+  }): Promise<PackageExportReport> => {
+    const res = await fetch('/api/package/export', {
+      method: 'POST',
+      headers: authHeaders({ 'content-type': 'application/json' }),
+      body: JSON.stringify(body),
+    })
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error ?? res.statusText)
+    return data as PackageExportReport
+  },
+  inspectPackage: async (body: {
+    project: string
+    source?: string
+    data_base64?: string
+  }): Promise<PackageBundleInfo> => {
+    const res = await fetch('/api/package/import', {
+      method: 'POST',
+      headers: authHeaders({ 'content-type': 'application/json' }),
+      body: JSON.stringify({ ...body, dry_run: true }),
+    })
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error ?? res.statusText)
+    return data as PackageBundleInfo
+  },
+  importPackage: async (body: {
+    project: string
+    source?: string
+    data_base64?: string
+    mode: 'new' | 'existing'
+    package?: string
+    path?: string
+  }): Promise<PackageImportReport> => {
+    const res = await fetch('/api/package/import', {
+      method: 'POST',
+      headers: authHeaders({ 'content-type': 'application/json' }),
+      body: JSON.stringify(body),
+    })
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error ?? res.statusText)
+    return data as PackageImportReport
   },
   projectMeta: (project: string) =>
     get<{

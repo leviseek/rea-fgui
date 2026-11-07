@@ -20,6 +20,7 @@ pub mod createproject;
 pub mod journal;
 mod lock;
 pub mod nodeedit;
+pub mod packagebundle;
 pub mod projectedit;
 pub mod resourceedit;
 pub mod structedit;
@@ -28,6 +29,7 @@ pub mod transitionedit;
 pub use atomic::write_atomic;
 pub use commands::{Command, CommandReport};
 pub use lock::ProjectLock;
+pub use packagebundle::{BundleInfo, BundleResource, PackageExportReport, PackageImportReport};
 pub use projectedit::{CreateComponentReport, CreatePackageReport};
 pub use structedit::{next_element_id, StructOp, StructReport};
 

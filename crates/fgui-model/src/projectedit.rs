@@ -46,7 +46,7 @@ fn base36(mut n: u64, width: usize) -> String {
     String::from_utf8(s).unwrap_or_else(|_| "0".repeat(width))
 }
 
-fn unique_id(existing: &HashSet<String>, seed: &str, width: usize) -> String {
+pub(crate) fn unique_id(existing: &HashSet<String>, seed: &str, width: usize) -> String {
     let mut n = fnv(seed);
     loop {
         let id = base36(n, width);
@@ -57,7 +57,7 @@ fn unique_id(existing: &HashSet<String>, seed: &str, width: usize) -> String {
     }
 }
 
-fn validate_package_name(name: &str) -> Result<()> {
+pub(crate) fn validate_package_name(name: &str) -> Result<()> {
     let name = name.trim();
     if name.is_empty() {
         return Err(Error::Invalid("包名不能为空".into()));

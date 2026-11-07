@@ -1,6 +1,6 @@
 # 项目状态（单一事实源）
 
-> 2026-11-05 · 本表是当前进度的唯一事实源；README / HANDOFF 的“下一步/现状”若与本表冲突，以本表为准。
+> 2026-11-08 · 本表是当前进度的唯一事实源；README / HANDOFF 的“下一步/现状”若与本表冲突，以本表为准。
 > 数字来自本机最后一次 `node scripts/gate.mjs --full` 与 `cargo test --release`。
 
 > 2026-11-01 基线切换：canonical 编辑器 UI（`D:/ai-work/fgui-agent/FairyGUI-Editor/ui`，Unity，287 组件）取代 `fgui_lab`；291→287（去掉 Test 4），218→217（去掉 Test 1）。下文**历史**段落里的 291/218 指旧 lab 副本。
@@ -16,14 +16,14 @@
 | --- | --- | --- |
 | `cargo fmt --all -- --check` | 通过 | CI + 本机 |
 | `cargo clippy --workspace --all-targets -- -D warnings` | 通过 | CI + 本机 |
-| `cargo test --release` | **136 passed / 0 failed** | 本机 |
+| `cargo test --release` | **139 passed / 0 failed** | 本机 |
 | `pnpm -C apps/viewer typecheck` | 通过（vue-tsc） | CI + 本机 |
 | `node scripts/gate.mjs --full` | **PASS**：9 套 / 1146 行；287 复算逐张一致；Basic 52516 B、Builder 337744 B 发布字节一致 | 本机 |
 | 像素 | 287/287 @0.5% 与 @1.0%；247 逐像素一致；最差 GroupPathBar 13 px / 0.490% | `refs/sweep287` |
 | 分页 | 5/5 全部 0.000% | `refs/pages` |
 | P4.0 官方 MainView 壳 | 1200×800；与官方运行时 MainView **82px / 0.0085%**；命令总线 validate + toolbar.save 通过 | `node scripts/shell_smoke.mjs`；见 [p4-shell.md](p4-shell.md) |
 | P4.1 nested UI hit | 点击保存命中 `raw=icon`、`owner=tbSave`，命令 `toolbar.save`；不再用坐标硬编码 | 同上 |
-| P4.2 MenuBar runtime | 注入 File/Edit/View/Help；点击 File → `menu.file`；MainView + 菜单对 TestView ref **608px / 0.063%** | `node scripts/shell_smoke.mjs`；见 [p4-shell.md](p4-shell.md) |
+| P4.2 MenuBar runtime | 注入 File/Edit/View/Help；点击 File → `menu.file`；MainView + 菜单对 TestView ref **731px / 0.0761%** | `node scripts/shell_smoke.mjs`；见 [p4-shell.md](p4-shell.md) |
 | P4.3 PopupMenu | File 打开官方 `PopupMenu.xml`（transparent Stage）；首项 → `menu.file.newProject` 并关闭 | 同上 |
 | P4.4 About Dialog | Help → 官方 `AboutDialog.xml`（494×351）modal；关闭按钮/Escape；shell smoke 覆盖开关 | 同上 |
 | P4.5 真实 Publish | 官方壳 Toolbar Publish → `/api/publish`；Basic **52516 B**，from-scratch；临时输出自动清理 | `node scripts/shell_publish_smoke.mjs`；见 [p4-shell.md](p4-shell.md) |
@@ -66,6 +66,8 @@
 | 编辑器功能对齐 | 见 [editor-parity.md](editor-parity.md)：顶层菜单补 Tool，File/Edit/View/Help 常用命令、Test 独立运行时预览窗、Library/文档/属性面板缺口逐项标注 | `node scripts/shell_smoke.mjs` / `shell_remaining_smoke` |
 | 文档操作/对齐工具 | 官方 AlignToolbar 11 个按钮真实可点；Align ×6、Same Width/Height、Uniform Row/Column、Grid layout（官方 CustomArrangePanel）、Exchange、Paste In Center/Place、Replace Element、Show In Library、Convert To Component/Bitmap、Select Reversed 全部走 `/api/commands` 写盘；右键菜单含交换/替换/转组件/转位图/在库中显示 | `node scripts/shell_layout_smoke.mjs`（27 项）；见 [p4-shell.md](p4-shell.md) §42 / [editor-parity.md](editor-parity.md) §5.2 |
 | Library 右键菜单 | Create Folder（空目录持久化）/ Set Exported/Not / Update Resource / Copy URL/Name / Reveal in Explorer / Locate Current Document / Favorites / Groups / Package Settings / Remove Package（跨包引用保护）；`settings/Library.json` 保存收藏与分组 | `node scripts/shell_library_menu_smoke.mjs`（36 项）；见 [p4-shell.md](p4-shell.md) §43 / [editor-parity.md](editor-parity.md) §5.3 |
+| P4.32 File 菜单剩余项 | Open Recent（官方 PopupMenu 二级菜单；工程 `settings/Recent.json` + localStorage 合并，最多 20 条）；Revert File 从磁盘重载当前文档并清空 undo/redo；Close Window/Quit 请求 `window.close()` 并返回浏览器边界；Import/Export Package 走官方 `ImportPackageDialog.xml` / `ExportPackageDialog.xml` | `node scripts/shell_file_menu_smoke.mjs`；见 [p4-shell.md](p4-shell.md) §45 |
+| `.fairypackage` 后端 | ZIP（`package.xml` + 资源文件）；整包导出；导入新包/已有包；包 id 冲突重映射并改写 `ui://`；已有包资源 id 重映射并改写 `src`/`ui://`；zip-slip 拒绝；写盘前校验清单文件 | `cargo test -p fgui-model --test packagebundle`（3 项）；`/api/package/export` / `/api/package/import` |
 | P4.31 运行时数据源协议 | `window.__reaRuntime.setListItems/setComboBoxItems/setComboTitle/clear`（同 `__reaShell`）；对主 Stage 与当前文档 Stage 同时生效；`settings/PreviewData.json` 仍作文件型预置 | `node scripts/preview_data_smoke.mjs`；`node scripts/shell_remaining_smoke.mjs` |
 | ProjectSettings 全页签 | Basic 项目名/类型；Common 字体/字号；Quick 三套 scheme；Adaptation；Branch 目录新建/重命名/删除 + 清单；i18n 语言文件增删；CustomProperties 键值增删；底部按钮在页面内容溢出时仍可命中 | `node scripts/shell_remaining_smoke.mjs`（Quick/Custom/i18n/ComboBox/项目类型/分支） |
 | PreviewData 数据源 | `settings/PreviewData.json` 按包/组件注入 List 项与 ComboBox 选项；View → Preview Data 编辑 JSON；主 Stage/文档 Stage 就绪后应用 | `node scripts/preview_data_smoke.mjs`（PopupMenu 列表 Alpha/Beta、适配页 ComboBox One/Two） |
@@ -196,6 +198,14 @@ warn 并跳过基线/发布字节；已提交的 287 ours 图仍会逐张复算�
   底色与缩放位图后 **6/6 @1.0% 与 @0.5%**（Button/ComboBox/WindowFrame/ProgressBar 0%，
   MainView 0.009%，StartScene 0.004%）。默认仍 Canvas2D，不参与 287 门禁。
 
+- **File 菜单剩余项（2026-11-08）**：Open Recent 用官方 `Basic/PopupMenu.xml` 打开动态二级菜单，
+  路径来自工程 `settings/Recent.json`（经 `/api/settings`）与浏览器 localStorage 合并；当前工程自动
+  置顶，最多 20 条。Revert File 重新请求 `/api/component`，保留仍存在的选中项、清空当前文档
+  undo/redo 与动效草稿；无文档时返回 `no-document` 并提示。Import/Export Package 使用官方
+  `ImportPackageDialog.xml`（432×507）/ `ExportPackageDialog.xml`（432×453），后端读写
+  `.fairypackage` ZIP；导入支持新包与已有包两种模式。Close Window/Quit 只请求 `window.close()`，
+  浏览器拒绝时给出明确边界提示，不清空页签冒充关闭（见 §3.8）。
+
 ## 3. 未完成 / 明确边界
 
 1. **官方编辑器重新发布对照**：已用进程内 `PublishHandler` 跑通（不依赖 batch 付费功能）。
@@ -266,7 +276,7 @@ warn 并跳过基线/发布字节；已提交的 287 ours 图仍会逐张复算�
 6. **CI**：工作流已提交；远端 Windows runner 已实际运行过，暴露出 Rust 1.99 的
    `clippy::chunks_exact_to_as_chunks`（本地 1.95 不报），已改为 `as_chunks::<2>()`；
    修复后以远端 Actions 结果为准（见 §5.3）。
-7. **P4 官方壳边界**：P4.0–P4.31 的官方壳/运行时/命令层已收口；文档操作/对齐工具
+7. **P4 官方壳边界**：P4.0–P4.32 的官方壳/运行时/命令层已收口；文档操作/对齐工具
    （Align/Same/Uniform/Grid/Exchange/Paste In/Replace/Show In Library/Convert）已于
    2026-11-06 第二批接入真实命令（`shell_layout_smoke`）。ComboBox 下拉、
    ScrollBar 拇指拖动、Tab 焦点遍历、New/Open Project、Cut/Copy/Paste、菜单缩放、
@@ -288,6 +298,19 @@ warn 并跳过基线/发布字节；已提交的 287 ours 图仍会逐张复算�
    高面板缩放后点击/颜色框落点偏移（新增 `Stage.toClientAt` + 面板渲染事件）。
    边界：Graph 多边形点/距离/reset、List 控制器字段、Com mask/hitTestSource/extentionId、
    查看器对 Group 布局/图片 fill 的视觉重排仍未做；写盘与发布语义不受影响。
+   2026-11-08 第五批补齐 File 剩余项（`shell_file_menu_smoke`）：Open Recent 动态二级菜单
+   （`settings/Recent.json` + localStorage）、Revert File 重载并清撤销栈、官方
+   Import/Export Package 对话框与 `.fairypackage` ZIP 后端（新包/已有包导入、id 重映射、
+   zip-slip 拒绝）、Close Window/Quit 的浏览器边界；详见 [p4-shell.md](p4-shell.md) §45。
+
+8. **File 菜单 / 资源包边界**：
+   - Export Package 当前导出**整个包**（`assets/<包>/` 全部文件 + package.xml），不做资源/文件夹子集或依赖闭包选择；官方 `ExportPackageDialog` 的树可点选包，但不会只导选中资源。
+   - Import Package 的“导入到已有包”会把资源文件扁平放到目标路径（`assets/<包>/<目标路径>/<name>`），不做原文件夹层级复制；同名冲突在写盘前拒绝。导入新包遇到包 id 冲突会生成新 id 并改写包内 `ui://<旧 id>`；导入已有包会为每个资源生成新 id 并改写 `src`/`ui://`，因此不保留外部包对旧 id 的引用。
+   - `.fairypackage` 按 ZIP 读取：根目录（或唯一顶层目录）必须有 `package.xml`；预览会列出清单资源与缺失文件，缺失时拒绝导入；条目路径拒绝绝对路径/`..`/盘符。
+   - Import Standard Package 目前复用同一 `.fairypackage` 导入流程；rea 不随仓库分发官方内置 BlueSkin 等皮肤包，因此没有“内置包目录”可直接列出。
+   - Open Recent 的工程设置是**当前工程的镜像**（用于跨浏览器/跨机器保留），跨工程即时记忆靠 localStorage；打开前会用 `/api/info` 校验路径与包，失效路径会报错而不是静默删除。
+   - Close Window / Quit 是浏览器壳边界：只能请求 `window.close()`，无法结束浏览器进程；主标签页通常会被浏览器拒绝，界面明确提示手动关闭。
+   - Revert File 只作用于当前文档，且不可撤销（撤销栈已清空）。
 
 ## 4. 复现
 
@@ -300,6 +323,8 @@ pnpm -C apps/viewer install --frozen-lockfile
 pnpm -C apps/viewer typecheck
 pnpm -C apps/viewer build
 node scripts/gate.mjs --full
+node scripts/shell_file_menu_smoke.mjs
+cargo test -p fgui-model --test packagebundle
 # 运行时 oracle（需官方编辑器 + C:/Temp/rea-oracle2）
 python scripts/runtime_oracle.py
 node scripts/transition_fixture.mjs
@@ -330,3 +355,8 @@ python scripts/publish_after_edit_smoke.py
    287 样本已全部逐像素一致；下一步补 list 真实数据源接入与运行时覆盖；不要与设计视图门禁混用。
 3. 远端 CI：已修掉 Rust 1.99 的 `chunks_exact_to_as_chunks`（fgui-model + fgui-import psd），
    Rust 1.99.1 本地 fmt/clippy/test/gate --full 全过；推送后以 Actions 结论为准。
+4. **View / 编辑剩余**：Toggle grid / Toggle snap to grid、面板显隐、大文本编辑（TextArea 编辑窗）；
+   MovieClip 帧编辑（增删/重排/替换帧）；Graph 多边形点/`distance`/`shapeLocked`/`resetAll`、
+   List `ControllerInput` 下拉与对话框按钮、Com `mask`/`hitTestSource`/`extentionId`/`fitSize`；
+   Library `Open with Default`、`Paste All`、文件夹复制/重命名/删除与分支包副本联动。
+   顺序与落点见 [editor-parity.md](editor-parity.md) §6。

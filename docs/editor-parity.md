@@ -14,7 +14,8 @@
 |---|---|---|---|
 | File | New Project / Open Project / Publish / Project Settings | ✅ | `menu.file.*`；新建/打开有模态与后端 |
 | File | New Window / Close Project / Save / Save All / Publish Settings / Import Resource | ◐ | 已进菜单并接命令；Close Project 目前只清页签，New Window 开同一 URL，Save All 只保存当前脏文档 |
-| File | Open Recent / Import Package / Export Package / Import Standard Package / Quit | ❌ | 最近工程、包级导入导出、退出未做 |
+| File | Open Recent / Revert File / Import Package / Export Package / Import Standard Package | ✅/◐ | 2026-11-08 批次；Open Recent 动态二级菜单 + `settings/Recent.json`；Revert File 重载当前文档并清撤销栈；包级导入导出为整包 ZIP；Import Standard Package 复用同一 `.fairypackage` 流程（rea 不分发内置皮肤目录） |
+| File | Close Window / Quit | ◐ | 浏览器壳只能请求 `window.close()`；主标签页被拒绝时给出明确边界提示，不冒充清页签/退出进程 |
 | Edit | Undo / Redo / Cut / Copy / Paste / Preferences | ✅ | 命令层 + 剪贴板 + 文档撤销栈 |
 | Edit | Delete / Select All / Unselect All / Arrange Top/Up/Down/Bottom / Group / Ungroup / Close Document/Others/Right/All / Find | ✅ | 2026-11-06 补齐；Arrange 用 `struct move` 重排根级 |
 | Edit | Paste In Center/Place、Replace Element、Show In Library、Convert To Component/Bitmap、Align*、Same Width/Height、Grid layout、Uniform spacing、Exchange Position、Select Reversed | ✅ | 2026-11-06 第二批接入真实写盘命令；对齐按钮同时接到官方 DocumentView 的 AlignToolbar（n33..n41/n96/n97）。边界见 §6 |
@@ -196,11 +197,64 @@
 - Text 的 `font` 走 `FontInput` 内嵌 `ResourceInput`；当前 UI 工程没有字体资源，
   冒烟未覆盖真实字体选择。
 
+### 5.5 第五批（2026-11-08）：File 剩余项与 `.fairypackage`
+
+- **菜单落点**：官方把 Import/Export Package 放在 Assets/Tool 菜单，Close Window/Quit 在
+  File/Help；rea 本轮按“File 剩余项”把它们收进 File，复用官方对话框与同一套后端命令。
+- **官方语义取证**：`MainView` 的 File 菜单由代码添加（`strings2.xml` text432 `Open Recent`、
+  text475 `Revert File`、text226 `Close Window`、text83 `Quit`）；Open Recent 是二级菜单，
+  官方 `RecentItem.xml`（600×30，title/path/delete）和 `MenuBar.xml` 证实这一点。
+  官方 `ImportPackageDialog.xml`（432×507）默认“导入到新包”，可切“导入位置”；
+  `ExportPackageDialog.xml`（432×453）列出资源/依赖后导出。FairyGUI 的 `.fairypackage`
+  是 ZIP（根目录 `package.xml` + 资源文件；psd2fgui 源码用 `archiver('zip')` 生成同名文件），
+  不是目录或二进制发布包。
+- **Open Recent**：官方 File 菜单项点击后打开动态二级菜单；rea 用官方 `Basic/PopupMenu.xml`
+  打开 Recent 子菜单，条目来自工程 `settings/Recent.json`（走 `/api/settings`）与浏览器
+  localStorage 合并，当前工程置顶，最多 20 条。打开前用 `/api/info` 校验路径/包并复用
+  Open Project 的选包/选组件逻辑；失效路径返回错误而不是静默删除。`Clear Recent` 同时清
+  工程镜像与 localStorage。
+- **Revert File**：重新请求 `/api/component`，保留仍存在的选中项，清空当前文档 undo/redo
+  与动效草稿；无文档时返回 `{reverted:false, reason:'no-document'}` 并写状态栏；有未应用
+  的属性/动效草稿时先确认。验收里先成组制造一条撤销记录（`undoBefore=1`），Revert 后
+  `undoAfter=0`。
+- **Close Window / Quit**：官方关闭编辑器窗口/进程；浏览器壳只能请求 `window.close()`。
+  `requestWindowClose(kind, dryRun)` 返回 `{closed:false, reason:'浏览器...'}`，菜单调用
+  会真实尝试关闭并提示边界；不执行“清空页签/假装退出”。冒烟用 dryRun 验证语义。
+- **Import Package**：官方 `ImportPackageDialog.xml`；可拖入/选择 `.fairypackage`，也可填
+  服务器路径读取。预览列出 `package.xml` 与资源清单、缺失文件；OK 调
+  `POST /api/package/import`。支持两种模式：
+  - `new`：校验包名、生成新包；包 id 冲突时生成新 id 并改写包内 `ui://<旧 id>`；
+  - `existing`：目标包 + 包内路径；为每个资源生成新 id 并改写 `src`/`ui://`，
+    写入目标 `package.xml`，同名资源/文件在写盘前拒绝。
+- **Export Package**：官方 `ExportPackageDialog.xml` 列表选择包，OK 调
+  `POST /api/package/export`，把 `assets/<包>/` 全部文件打成 `.fairypackage` ZIP（默认
+  `out/<包>.fairypackage`，输出路径必须在工程目录内）；勾选/多资源子集暂未接。
+- **Import Standard Package**：官方是“导入内置资源包”（BlueSkin 等）；rea 不分发这些
+  内置皮肤，因此复用 `.fairypackage` 导入对话框并在提示里明确说明，不伪造内置列表。
+- **后端**：`crates/fgui-model/src/packagebundle.rs` + `zip`；ZIP 条目拒绝绝对路径/`..`/
+  盘符；清单缺失文件写盘前拒绝；新包/已有包都先落临时状态，失败清理已写文件；
+  `cargo test -p fgui-model --test packagebundle` 3 项（导出→导入新包、导入已有包并
+  改写 `src`、zip-slip）。
+- 验收：`node scripts/shell_file_menu_smoke.mjs` —— 真实 File 菜单 → Open Recent 二级菜单、
+  Clear Recent、Revert 清撤销栈、Import 新包 + 已有包、Export ZIP、Close/Quit dry-run、
+  最终 `validate.errors=0`；`shell_window_smoke` 的固定 y 坐标改为按 “Project Settings”
+  标题命中，避免 File 菜单增项后误点。
+
+**边界（已知）**：
+
+- 导出只支持整包；官方可勾选资源/文件夹并自动带依赖，rea 暂无多选树与依赖闭包。
+- 导入已有包把资源文件扁平放到目标路径，不复制原文件夹层级；同名冲突直接拒绝。
+- 新包 id 冲突只改写包内 `ui://<旧包 id>` 与 `pkg="旧 id"`；外部包对旧 id 的引用不会更新。
+- 已有包会为资源分配新 id，因此外部包/代码里硬编码的旧资源 id 不会跟随。
+- Import Standard Package 没有内置皮肤目录；必须由用户提供 `.fairypackage`。
+- Open Recent 的工程设置是当前工程镜像；跨工程即时列表靠 localStorage，清理浏览器存储会丢。
+- Close Window/Quit 无法结束浏览器进程；Revert File 不可撤销（撤销栈已清空）。
+
 ## 6. 下一步优先级
 
-1. **补专用面板剩余交互**：Graph 多边形点编辑、List 控制器下拉、Com mask/hitTest/
-   extention；再做图片/字体编辑与“大文本编辑”。
-2. **包级导入导出 / 最近工程 / 退出**：File 菜单剩余项。
-3. **网格/标尺/面板显隐**：View 菜单剩余项。
-4. **MovieClip 帧编辑**：当前仍是预览/播放，不是 `.jta` 帧级编辑器。
-5. **Library 剩余项**：Open with Default、Paste All、文件夹重命名/删除、分支包副本联动。
+1. **网格/标尺/面板显隐 / 大文本编辑**：View 菜单剩余项（Toggle grid、Toggle snap to grid、
+   面板显隐、TextArea 编辑窗）。
+2. **MovieClip 帧编辑**：当前仍是预览/播放，不是 `.jta` 帧级编辑器（增删/重排/替换帧）。
+3. **补专用面板剩余交互**：Graph 多边形点编辑、List 控制器下拉、Com mask/hitTest/
+   extention；再做图片/字体编辑。
+4. **Library 剩余项**：Open with Default、Paste All、文件夹重命名/删除、分支包副本联动。

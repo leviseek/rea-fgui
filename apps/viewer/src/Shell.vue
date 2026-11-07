@@ -12,6 +12,7 @@ import {
   type CommandReport,
   type Comp,
   type Elem,
+  type PackageBundleInfo,
   type Res,
   type TransitionInfo,
 } from './api'
@@ -56,12 +57,13 @@ const MENU_LABELS = ['File', 'Edit', 'View', 'Tool', 'Help']
 type MenuSpot = { x: number; y: number; w: number; h: number; label: string; command: string }
 const menuSpots = ref<MenuSpot[]>([])
 const lastMenu = ref<MenuSpot | null>(null)
-type MenuItem = { title: string; command: string }
+type MenuItem = { title: string; command: string; submenu?: boolean }
 type PopupState = { menu: string; x: number; y: number; items: MenuItem[] }
 const MENU_ITEMS: Record<string, MenuItem[]> = {
   File: [
     { title: 'New Project', command: 'menu.file.newProject' },
     { title: 'Open Project...', command: 'menu.file.openProject' },
+    { title: 'Open Recent', command: 'menu.file.openRecent', submenu: true },
     { title: 'Publish', command: 'menu.file.publish' },
     { title: 'Project Settings...', command: 'menu.file.projectSettings' },
     { title: 'New Window', command: 'menu.file.newWindow' },
@@ -70,6 +72,12 @@ const MENU_ITEMS: Record<string, MenuItem[]> = {
     { title: 'Save All', command: 'menu.file.saveAll' },
     { title: 'Publish Settings...', command: 'menu.file.publishSettings' },
     { title: 'Import Resource...', command: 'menu.file.import' },
+    { title: 'Revert File', command: 'menu.file.revertFile' },
+    { title: 'Import Package...', command: 'menu.file.importPackage' },
+    { title: 'Export Package...', command: 'menu.file.exportPackage' },
+    { title: 'Import Standard Package...', command: 'menu.file.importStandard' },
+    { title: 'Close Window', command: 'menu.file.closeWindow' },
+    { title: 'Quit', command: 'menu.file.quit' },
   ],
   Edit: [
     { title: 'Undo', command: 'menu.edit.undo' },
@@ -148,6 +156,32 @@ const MENU_ITEMS: Record<string, MenuItem[]> = {
 }
 const popup = ref<PopupState | null>(null)
 const popupComp = ref<Comp | null>(null)
+type RecentProject = { name: string; path: string; at?: number }
+const recentProjects = ref<RecentProject[]>([])
+const recentPopup = ref<{ x: number; y: number; items: MenuItem[] } | null>(null)
+const recentPopupComp = ref<Comp | null>(null)
+const recentPopupStage = ref<any>(null)
+const importPackageComp = ref<Comp | null>(null)
+const importPackageStage = ref<any>(null)
+const importPackageKind = ref<'package' | 'standard'>('package')
+const importPackageMode = ref<0 | 1>(0)
+const importBundleName = ref('')
+const importBundleBase64 = ref('')
+const importBundleSource = ref('')
+const importPreview = ref<PackageBundleInfo | null>(null)
+const importPackageError = ref('')
+const importPackageBusy = ref(false)
+const importTargetPackages = ref<string[]>([])
+const importTargetPackage = ref('')
+const importNewPackageName = ref('ImportedPackage')
+const importBundleInput = ref<HTMLInputElement | null>(null)
+const exportPackageComp = ref<Comp | null>(null)
+const exportPackageStage = ref<any>(null)
+const exportPackages = ref<string[]>([])
+const exportSelected = ref(0)
+const exportOut = ref('')
+const exportPackageError = ref('')
+const exportPackageBusy = ref(false)
 const about = ref<Comp | null>(null)
 const prefs = ref<Comp | null>(null)
 const settings = ref<Comp | null>(null)
@@ -1538,6 +1572,29 @@ async function dispatch(name: string, payload?: unknown): Promise<ShellCommand> 
     } else if (name === 'menu.file.import') {
       await openImport()
       result = { dialog: 'import' }
+    } else if (name === 'menu.file.openRecent') {
+      await openRecentMenu()
+      result = { menu: 'recent', items: recentProjects.value.length }
+    } else if (name.startsWith('menu.file.recent:')) {
+      result = await openRecentProjectAt(Number(name.slice('menu.file.recent:'.length)))
+    } else if (name === 'menu.file.clearRecent') {
+      clearRecentProjects()
+      result = { cleared: true }
+    } else if (name === 'menu.file.revertFile') {
+      result = await revertCurrentDoc()
+    } else if (name === 'menu.file.closeWindow') {
+      result = requestWindowClose('close')
+    } else if (name === 'menu.file.quit') {
+      result = requestWindowClose('quit')
+    } else if (name === 'menu.file.importPackage') {
+      await openImportPackage('package')
+      result = { dialog: 'importPackage' }
+    } else if (name === 'menu.file.importStandard') {
+      await openImportPackage('standard')
+      result = { dialog: 'importPackage', standard: true }
+    } else if (name === 'menu.file.exportPackage') {
+      await openExportPackage()
+      result = { dialog: 'exportPackage' }
     } else if (name === 'menu.edit.delete') {
       await docStructDelete()
       result = { deleted: docSelectedIds.value.length }
@@ -4783,6 +4840,7 @@ function onHit(p: { raw: any; owner: any }) {
   closeCombo()
   const raw = p.raw
   if (popup.value && raw?.component !== 'Basic/MenuBarItem.xml') closePopup()
+  else if (recentPopup.value && raw?.component !== 'Basic/MenuBarItem.xml') closeRecentPopup()
   if (raw?.component === 'Basic/MenuBarItem.xml' && raw.name === 'title') {
     const label = String(raw.text ?? '').trim()
     if (label) {
@@ -5077,6 +5135,556 @@ async function pasteDocClipboard(
 }
 
 // ---------------------------------------------------------------------------
+// File 剩余项：Open Recent / Revert File / Close Window / Quit / 资源包
+// ---------------------------------------------------------------------------
+const RECENT_KEY = 'rea.recentProjects'
+
+function basename(path: string): string {
+  const p = path.replace(/[\\/]+$/, '')
+  const i = Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\'))
+  return i >= 0 ? p.slice(i + 1) : p
+}
+
+function normalizeRecentPath(path: string): string {
+  return path.trim().replace(/\\/g, '/').replace(/\/+$/, '')
+}
+
+function recentKey(path: string): string {
+  return normalizeRecentPath(path).toLowerCase()
+}
+
+function readLocalRecent(): RecentProject[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]')
+    if (!Array.isArray(raw)) return []
+    return raw
+      .map((x: any) => ({
+        name: String(x?.name ?? ''),
+        path: normalizeRecentPath(String(x?.path ?? '')),
+        at: Number(x?.at ?? 0),
+      }))
+      .filter((x) => x.path)
+  } catch {
+    return []
+  }
+}
+
+function mergeRecent(...lists: RecentProject[][]): RecentProject[] {
+  const out: RecentProject[] = []
+  const seen = new Set<string>()
+  for (const list of lists) {
+    for (const entry of list) {
+      const path = normalizeRecentPath(entry.path)
+      if (!path) continue
+      const key = recentKey(path)
+      if (seen.has(key)) continue
+      seen.add(key)
+      out.push({ name: entry.name || basename(path), path, at: entry.at })
+    }
+  }
+  return out.slice(0, 20)
+}
+
+function persistRecent() {
+  try {
+    localStorage.setItem(RECENT_KEY, JSON.stringify(recentProjects.value))
+  } catch {
+    // localStorage 不可用时只保留内存中的最近工程
+  }
+  void api.writeSettings(project, 'Recent', recentProjects.value).catch(() => {
+    // 工程目录只读时仍可用 localStorage
+  })
+}
+
+async function loadRecentProjects() {
+  let fromProject: RecentProject[] = []
+  try {
+    const r = await api.settings(project, 'Recent')
+    const value = r.value as any
+    const list = Array.isArray(value) ? value : Array.isArray(value?.items) ? value.items : []
+    fromProject = list
+      .map((x: any) => ({
+        name: String(x?.name ?? ''),
+        path: normalizeRecentPath(String(x?.path ?? '')),
+        at: Number(x?.at ?? 0),
+      }))
+      .filter((x: RecentProject) => x.path)
+  } catch {
+    fromProject = []
+  }
+  const merged = mergeRecent(readLocalRecent(), fromProject)
+  const current = { name: basename(project), path: normalizeRecentPath(project), at: Date.now() }
+  const key = recentKey(current.path)
+  recentProjects.value = merged.some((x) => recentKey(x.path) === key)
+    ? merged
+    : mergeRecent([current], merged)
+  try {
+    localStorage.setItem(RECENT_KEY, JSON.stringify(recentProjects.value))
+  } catch {
+    // ignore
+  }
+}
+
+function rememberRecent(path: string, name?: string) {
+  const entry = {
+    name: name || basename(path),
+    path: normalizeRecentPath(path),
+    at: Date.now(),
+  }
+  recentProjects.value = mergeRecent([entry], recentProjects.value)
+  persistRecent()
+}
+
+function clearRecentProjects() {
+  recentProjects.value = []
+  persistRecent()
+  closeRecentPopup()
+  closePopup()
+  status.value = '最近工程列表已清空'
+}
+
+async function openRecentProjectAt(
+  index: number,
+): Promise<{ opened: boolean; project?: string; error?: string }> {
+  const entry = recentProjects.value[index]
+  if (!entry?.path) return { opened: false, error: '没有这个最近工程' }
+  status.value = `正在打开 ${entry.path}…`
+  try {
+    const info = await api.info(entry.path)
+    const pkgNames = Object.keys(info.packages).sort()
+    if (!pkgNames.length) throw new Error('工程里没有包')
+    let chosenPkg = pkgNames[0]
+    let chosenComp = ''
+    for (const p of pkgNames) {
+      const { resources } = await api.resources(entry.path, p)
+      const c = resources.find((r) => r.kind === 'component')
+      if (c) {
+        chosenPkg = p
+        chosenComp = c.name
+        break
+      }
+    }
+    rememberRecent(entry.path, entry.name)
+    const u = new URL(location.href)
+    u.searchParams.set('project', entry.path)
+    u.searchParams.set('package', chosenPkg)
+    if (chosenComp) u.searchParams.set('component', chosenComp)
+    u.searchParams.set('library', '1')
+    location.href = u.toString()
+    return { opened: true, project: entry.path }
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e)
+    status.value = `打开最近工程失败：${msg}`
+    return { opened: false, project: entry.path, error: msg }
+  }
+}
+
+async function revertCurrentDoc(): Promise<{
+  reverted: boolean
+  reason?: string
+  undoCleared?: boolean
+}> {
+  const tab = currentDocTab()
+  if (!tab) {
+    status.value = '没有打开的文档；Revert File 只作用于当前文档'
+    return { reverted: false, reason: 'no-document' }
+  }
+  const hasDraft = docDirty.value.length > 0 || docTransitionsDirty.value
+  if (hasDraft) {
+    const ok = window.confirm(`从磁盘重载 ${tab.name}？当前未应用的属性/动效草稿会丢失。`)
+    if (!ok) return { reverted: false, reason: 'cancelled' }
+  }
+  try {
+    const c = await api.component(project, tab.comp.package, tab.comp.component)
+    tab.comp = c
+    tab.selected = tab.selected.filter((id) => c.elements.some((e) => e.id === id))
+    tab.undo = []
+    tab.redo = []
+    docDraft.value = {}
+    docTransitions.value = JSON.parse(
+      JSON.stringify(c.transitions ?? []),
+    ) as TransitionInfo[]
+    timelineIndex.value = 0
+    docNotice.value = `已从磁盘重载 ${tab.name}（撤销栈已清空）`
+    status.value = `Revert File：${tab.comp.package}/${tab.comp.component}`
+    return { reverted: true, undoCleared: true }
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e)
+    status.value = `Revert File 失败：${msg}`
+    return { reverted: false, reason: msg }
+  }
+}
+
+type WindowCloseKind = 'close' | 'quit'
+type WindowCloseResult = {
+  closed: boolean
+  requested: boolean
+  kind: WindowCloseKind
+  reason: string
+}
+
+/**
+ * 官方 File → Close Window / Help → Quit 关闭的是编辑器窗口/进程；
+ * 浏览器壳只能请求 window.close()。未由脚本打开的标签页会被浏览器拒绝，
+ * 这里明确返回边界而不是清空页签冒充“关闭”。
+ */
+function requestWindowClose(kind: WindowCloseKind, dryRun = false): WindowCloseResult {
+  const hasDraft = docDirty.value.length > 0 || docTransitionsDirty.value
+  if (hasDraft && !dryRun) {
+    const ok = window.confirm(
+      kind === 'quit'
+        ? '仍有未应用的草稿，确定退出？'
+        : '仍有未应用的草稿，确定关闭窗口？',
+    )
+    if (!ok) {
+      return { closed: false, requested: false, kind, reason: 'cancelled' }
+    }
+  }
+  const reason =
+    kind === 'quit'
+      ? '浏览器不允许脚本退出进程；请直接关闭标签页或结束浏览器进程'
+      : '浏览器只允许脚本关闭由脚本打开的窗口；主标签页请手动关闭'
+  if (!dryRun) {
+    status.value = kind === 'quit' ? '已请求退出（浏览器边界）' : '已请求关闭窗口（浏览器边界）'
+    try {
+      window.close()
+    } catch {
+      // 浏览器拒绝时下面统一给提示
+    }
+    setTimeout(() => {
+      if (!window.closed) status.value = reason
+    }, 80)
+  }
+  return { closed: false, requested: !dryRun, kind, reason }
+}
+
+async function openImportPackage(kind: 'package' | 'standard' = 'package') {
+  importPackageKind.value = kind
+  importPackageError.value = ''
+  importPackageBusy.value = false
+  importPackageMode.value = 0
+  importNewPackageName.value = 'ImportedPackage'
+  importBundleName.value = ''
+  importBundleBase64.value = ''
+  importBundleSource.value = ''
+  importPreview.value = null
+  try {
+    importPackageComp.value = await api.component(project, 'Builder', 'ImportPackageDialog.xml')
+    const info = await api.info(project)
+    importTargetPackages.value = Object.keys(info.packages).sort()
+    importTargetPackage.value = importTargetPackages.value[0] ?? ''
+    await nextTick()
+    prefillImportDialog()
+    setTimeout(() => {
+      if (kind === 'standard') importBundleInput.value?.click()
+    }, 650)
+  } catch (e) {
+    importPackageComp.value = null
+    status.value = e instanceof Error ? e.message : String(e)
+  }
+}
+
+function applyImportInputs(name = importNewPackageName.value, location?: string) {
+  let tries = 0
+  const attempt = () => {
+    const st = importPackageStage.value
+    if (!st) return false
+    const ok = st.setInput?.('targetPackage', name || 'ImportedPackage') ?? false
+    if (location !== undefined) st.setInput?.('targetLocation', location)
+    return ok
+  }
+  if (attempt()) return true
+  const timer = window.setInterval(() => {
+    tries++
+    if (attempt() || tries >= 25) window.clearInterval(timer)
+  }, 100)
+  return false
+}
+
+function prefillImportDialog() {
+  setTimeout(() => {
+    applyImportInputs(
+      importNewPackageName.value || 'ImportedPackage',
+      importTargetPackages.value[0] ? `${importTargetPackages.value[0]}/` : '/',
+    )
+  }, 280)
+}
+
+function closeImportPackage() {
+  importPackageComp.value = null
+  importBundleName.value = ''
+  importBundleBase64.value = ''
+  importBundleSource.value = ''
+  importPreview.value = null
+  importPackageError.value = ''
+  importPackageBusy.value = false
+  if (importBundleInput.value) importBundleInput.value.value = ''
+}
+
+function chooseImportBundle() {
+  importBundleInput.value?.click()
+}
+
+async function onImportBundlePicked(e: Event) {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+  try {
+    importPackageBusy.value = true
+    importPackageError.value = ''
+    const bytes = new Uint8Array(await file.arrayBuffer())
+    importBundleName.value = file.name
+    importBundleBase64.value = bytesToBase64(bytes)
+    importBundleSource.value = ''
+    const suggested =
+      file.name
+        .replace(/\.fairypackage$/i, '')
+        .replace(/\.zip$/i, '')
+        .replace(/[^A-Za-z0-9_-]+/g, '_')
+        .replace(/^_+|_+$/g, '') || 'ImportedPackage'
+    importNewPackageName.value = suggested
+    importPackageStage.value?.setInput?.('targetPackage', suggested)
+    await previewImportBundle()
+  } catch (err) {
+    importPackageError.value = err instanceof Error ? err.message : String(err)
+  } finally {
+    importPackageBusy.value = false
+    input.value = ''
+  }
+}
+
+async function previewImportBundle() {
+  const source = importBundleSource.value.trim()
+  if (!source && !importBundleBase64.value) return
+  importPackageBusy.value = true
+  importPackageError.value = ''
+  try {
+    const info = await api.inspectPackage(
+      source ? { project, source } : { project, data_base64: importBundleBase64.value },
+    )
+    importPreview.value = info
+    const items: Record<string, string>[] = [
+      {
+        title: `package.xml · ${info.package_id || '(no id)'} · ${info.resources.length} resources`,
+        level: '0',
+      },
+      ...info.resources.map((r) => ({
+        title: `${r.path}${r.name}`,
+        level: '1',
+      })),
+    ]
+    importPackageStage.value?.setListItems?.('list', items)
+    await nextTick()
+    setTimeout(() => applyImportInputs(importNewPackageName.value), 120)
+    if (info.missing.length) {
+      importPackageError.value = `清单缺少 ${info.missing.length} 个文件：${info.missing
+        .slice(0, 3)
+        .join(', ')}`
+    }
+  } catch (e) {
+    importPreview.value = null
+    importPackageError.value = e instanceof Error ? e.message : String(e)
+    importPackageStage.value?.setListItems?.('list', [
+      { title: '资源包解析失败', level: '0' },
+    ])
+  } finally {
+    importPackageBusy.value = false
+  }
+}
+
+async function loadImportBundleFromSource() {
+  const source = importBundleSource.value.trim()
+  if (!source) {
+    importPackageError.value = '服务器路径不能为空'
+    return
+  }
+  importBundleName.value = basename(source)
+  importBundleBase64.value = ''
+  const suggested =
+    basename(source)
+      .replace(/\.fairypackage$/i, '')
+      .replace(/\.zip$/i, '')
+      .replace(/[^A-Za-z0-9_-]+/g, '_')
+      .replace(/^_+|_+$/g, '') || 'ImportedPackage'
+  importNewPackageName.value = suggested
+  importPackageStage.value?.setInput?.('targetPackage', suggested)
+  await previewImportBundle()
+}
+
+function pickImportTargetPackage() {
+  const name = window.prompt(
+    `目标包（${importTargetPackages.value.join(', ') || '无'}）`,
+    importTargetPackages.value[0] ?? '',
+  )
+  if (!name) return
+  if (!importTargetPackages.value.includes(name)) {
+    importPackageError.value = `目标包不存在：${name}`
+    return
+  }
+  importTargetPackage.value = name
+  importPackageStage.value?.setInput?.('targetLocation', `${name}/`)
+}
+
+function onImportPackageHit(p: { raw: any; owner: any; comp?: any }) {
+  hideTooltip()
+  const owner = String(p.comp?.name ?? p.owner?.name ?? p.raw?.name ?? '')
+  if (owner === 'cancel') {
+    closeImportPackage()
+    return
+  }
+  if (owner === 'ok') {
+    void submitImportPackage()
+    return
+  }
+  if (owner === 'n48' || owner.startsWith('n48')) {
+    importPackageMode.value = 0
+    prefillImportDialog()
+    return
+  }
+  if (owner === 'n49' || owner.startsWith('n49')) {
+    importPackageMode.value = 1
+    prefillImportDialog()
+    return
+  }
+  if (owner === 'browse') {
+    if (importPackageMode.value === 0) chooseImportBundle()
+    else pickImportTargetPackage()
+  }
+}
+
+async function submitImportPackage() {
+  if (importPackageBusy.value) return
+  if (!importBundleBase64.value && !importBundleSource.value.trim()) {
+    importPackageError.value = '请先选择 .fairypackage 文件或填写服务器路径'
+    chooseImportBundle()
+    return
+  }
+  if (importPreview.value?.missing.length) {
+    importPackageError.value = '资源包清单缺少文件，先修复资源包'
+    return
+  }
+  const stage = importPackageStage.value
+  const newName = (String(stage?.getInput?.('targetPackage') ?? '').trim() || importNewPackageName.value || '').trim()
+  const location = String(stage?.getInput?.('targetLocation') ?? '').trim()
+  const parts = location.split('/').filter(Boolean)
+  const targetPkg = parts.shift() ?? ''
+  const targetPath = parts.length ? `/${parts.join('/')}/` : '/'
+  if (importPackageMode.value === 0 && !newName) {
+    importPackageError.value = '新包名不能为空'
+    return
+  }
+  if (importPackageMode.value === 1 && !targetPkg) {
+    importPackageError.value = '导入位置必须包含目标包名，例如 Builder/imported/'
+    return
+  }
+  importPackageBusy.value = true
+  importPackageError.value = ''
+  try {
+    const source = importBundleSource.value.trim()
+    const rep = await api.importPackage({
+      project,
+      ...(source ? { source } : { data_base64: importBundleBase64.value }),
+      mode: importPackageMode.value === 0 ? 'new' : 'existing',
+      package: importPackageMode.value === 0 ? newName : targetPkg,
+      path: importPackageMode.value === 0 ? undefined : targetPath,
+    })
+    status.value = `已导入资源包 → ${rep.package}（${rep.resources} 个资源）`
+    closeImportPackage()
+    await refreshLibrary()
+  } catch (e) {
+    importPackageError.value = e instanceof Error ? e.message : String(e)
+  } finally {
+    importPackageBusy.value = false
+  }
+}
+
+async function openExportPackage() {
+  exportPackageError.value = ''
+  exportPackageBusy.value = false
+  try {
+    exportPackageComp.value = await api.component(project, 'Builder', 'ExportPackageDialog.xml')
+    const info = await api.info(project)
+    exportPackages.value = Object.keys(info.packages).sort()
+    if (!exportPackages.value.length) throw new Error('工程里没有包')
+    const current = doc.value?.package ?? ''
+    const at = exportPackages.value.indexOf(current)
+    exportSelected.value = at >= 0 ? at : 0
+    exportOut.value = `out/${exportPackages.value[exportSelected.value]}.fairypackage`
+    await nextTick()
+    setTimeout(() => {
+      exportPackageStage.value?.setListItems?.(
+        'list',
+        exportPackages.value.map((p, i) => ({
+          title: `${p}${i === exportSelected.value ? '  (selected)' : ''}`,
+          level: '0',
+        })),
+      )
+    }, 280)
+  } catch (e) {
+    exportPackageComp.value = null
+    status.value = e instanceof Error ? e.message : String(e)
+  }
+}
+
+function closeExportPackage() {
+  exportPackageComp.value = null
+  exportPackageError.value = ''
+  exportPackageBusy.value = false
+}
+
+function selectExportPackage(index: number) {
+  if (index < 0 || index >= exportPackages.value.length) return
+  exportSelected.value = index
+  exportOut.value = `out/${exportPackages.value[index]}.fairypackage`
+  exportPackageStage.value?.setListItems?.(
+    'list',
+    exportPackages.value.map((p, i) => ({
+      title: `${p}${i === index ? '  (selected)' : ''}`,
+      level: '0',
+    })),
+  )
+}
+
+function onExportPackageHit(p: { raw: any; owner: any; comp?: any }) {
+  hideTooltip()
+  const owner = String(p.comp?.name ?? p.owner?.name ?? p.raw?.name ?? '')
+  if (owner === 'cancel') {
+    closeExportPackage()
+    return
+  }
+  if (owner === 'ok') {
+    void submitExportPackage()
+    return
+  }
+  const idx = Number(p.raw?.listIndex)
+  if (Number.isFinite(idx)) selectExportPackage(idx)
+}
+
+async function submitExportPackage() {
+  if (exportPackageBusy.value) return
+  const packageName = exportPackages.value[exportSelected.value]
+  if (!packageName) {
+    exportPackageError.value = '先选择一个包'
+    return
+  }
+  exportPackageBusy.value = true
+  exportPackageError.value = ''
+  try {
+    const rep = await api.exportPackage({
+      project,
+      package: packageName,
+      out: exportOut.value.trim() || `out/${packageName}.fairypackage`,
+    })
+    status.value = `已导出 ${packageName} → ${rep.out}（${rep.files} 个文件，${rep.bytes} B）`
+    closeExportPackage()
+  } catch (e) {
+    exportPackageError.value = e instanceof Error ? e.message : String(e)
+  } finally {
+    exportPackageBusy.value = false
+  }
+}
+
+// ---------------------------------------------------------------------------
 // P4.29 New / Open Project
 // ---------------------------------------------------------------------------
 async function openNewProject() {
@@ -5116,6 +5724,7 @@ async function submitNewProject() {
     const res = cmd.result as any
     if (res?.error) throw new Error(String(res.error))
     if (!res?.root) throw new Error('创建工程没有返回路径')
+    rememberRecent(res.root, name)
     const u = new URL(location.href)
     u.searchParams.set('project', res.root)
     u.searchParams.set('package', res.package)
@@ -5177,6 +5786,7 @@ async function submitOpenProject() {
         break
       }
     }
+    rememberRecent(path, basename(path))
     const u = new URL(location.href)
     u.searchParams.set('project', path)
     u.searchParams.set('package', chosenPkg)
@@ -5312,6 +5922,7 @@ async function openMenu(spot: MenuSpot) {
 }
 
 function closePopup() {
+  closeRecentPopup()
   popup.value = null
   popupComp.value = null
 }
@@ -5334,7 +5945,70 @@ function onPopupHit(p: { raw: any; owner: any }) {
   )
   const item = popup.value.items[idx]
   if (!item) return
+  if (item.command === 'menu.file.openRecent') {
+    void openRecentMenu()
+    return
+  }
   void dispatch(item.command)
+  closePopup()
+}
+
+// 官方 Open Recent 是 File 下的二级菜单（RecentItem），这里用官方 PopupMenu
+// 打开一个动态子菜单；路径来自工程 settings/Recent.json + 浏览器 localStorage。
+async function openRecentMenu() {
+  const items: MenuItem[] =
+    recentProjects.value.length > 0
+      ? recentProjects.value.map((r, i) => ({
+          title: `${r.name || basename(r.path)}  ·  ${r.path}`,
+          command: `menu.file.recent:${i}`,
+        }))
+      : [{ title: 'No recent projects', command: '' }]
+  items.push({ title: 'Clear Recent', command: 'menu.file.clearRecent' })
+  const idx = Math.max(
+    0,
+    MENU_ITEMS.File.findIndex((it) => it.command === 'menu.file.openRecent'),
+  )
+  const x = Math.min(900, (popup.value?.x ?? 0) + 202)
+  const y = Math.min(720, (popup.value?.y ?? 22) + 1 + idx * 22)
+  recentPopup.value = { x, y, items }
+  recentPopupComp.value = null
+  try {
+    recentPopupComp.value = await api.component(project, 'Basic', 'PopupMenu.xml')
+  } catch {
+    recentPopupComp.value = null
+    return
+  }
+  await nextTick()
+  setTimeout(() => {
+    recentPopupStage.value?.setListItems?.('list', items.map((it) => ({ title: it.title })))
+  }, 200)
+}
+
+function closeRecentPopup() {
+  recentPopup.value = null
+  recentPopupComp.value = null
+}
+
+function recentPopupScrollOffset(): number {
+  const rows = recentPopupStage.value?.listScroll?.() as [string, number][] | undefined
+  return Array.isArray(rows) && rows.length ? rows[0][1] : 0
+}
+
+function onRecentPopupHit(p: { raw: any }) {
+  hideTooltip()
+  const raw = p.raw
+  if (!recentPopup.value || raw?.component !== 'Basic/PopupMenuItem.xml') return
+  const idx = Math.max(
+    0,
+    Math.min(
+      recentPopup.value.items.length - 1,
+      Math.floor((raw.y + recentPopupScrollOffset() - 1) / 22),
+    ),
+  )
+  const item = recentPopup.value.items[idx]
+  if (!item) return
+  if (item.command) void dispatch(item.command)
+  closeRecentPopup()
   closePopup()
 }
 
@@ -6192,6 +6866,8 @@ function onKey(e: KeyboardEvent) {
       packageSettings.value ||
       groupsOpen.value ||
       importOpen.value ||
+      importPackageComp.value ||
+      exportPackageComp.value ||
       aiOpen.value ||
       createComp.value ||
       settingsJson.value !== null ||
@@ -6205,6 +6881,7 @@ function onKey(e: KeyboardEvent) {
       newProjectComp.value ||
       openProjectOpen.value ||
       comboPopup.value ||
+      recentPopup.value ||
       popup.value)
   ) {
     e.preventDefault()
@@ -6228,7 +6905,10 @@ function onKey(e: KeyboardEvent) {
     else if (about.value) closeAbout()
     else if (newProjectComp.value) closeNewProject()
     else if (openProjectOpen.value) closeOpenProject()
+    else if (importPackageComp.value) closeImportPackage()
+    else if (exportPackageComp.value) closeExportPackage()
     else if (comboPopup.value) closeCombo()
+    else if (recentPopup.value) closeRecentPopup()
     else closePopup()
   }
 }
@@ -6239,6 +6919,7 @@ onMounted(async () => {
   await loadPreviewData()
   await loadLibraryPrefs()
   await load()
+  await loadRecentProjects()
   void loadEditorPanels()
   void refreshDocAddResources()
   if (showLibrary) {
@@ -6395,6 +7076,35 @@ onMounted(async () => {
     get importOpen() {
       return importOpen.value
     },
+    get recentProjects() {
+      return recentProjects.value.map((x) => ({ ...x }))
+    },
+    get recentPopup() {
+      return recentPopup.value ? recentPopup.value.items.map((x) => ({ ...x })) : null
+    },
+    get importPackage() {
+      return importPackageComp.value
+        ? {
+            kind: importPackageKind.value,
+            mode: importPackageMode.value,
+            archive: importBundleName.value,
+            preview: importPreview.value,
+            error: importPackageError.value,
+            busy: importPackageBusy.value,
+            targetPackages: [...importTargetPackages.value],
+          }
+        : null
+    },
+    get exportPackage() {
+      return exportPackageComp.value
+        ? {
+            packages: [...exportPackages.value],
+            selected: exportSelected.value,
+            out: exportOut.value,
+            error: exportPackageError.value,
+          }
+        : null
+    },
     get aiOpen() {
       return aiOpen.value
     },
@@ -6404,6 +7114,20 @@ onMounted(async () => {
     get status() {
       return status.value
     },
+    get docUndoCount() {
+      return docUndoCount.value
+    },
+    get docRedoCount() {
+      return docRedoCount.value
+    },
+    windowClose: (kind: 'close' | 'quit' = 'close', dryRun = true) =>
+      requestWindowClose(kind, dryRun),
+    setImportTarget: (name: string, location?: string) => {
+      importNewPackageName.value = name
+      applyImportInputs(name, location)
+      return true
+    },
+    importTargetValue: () => String(importPackageStage.value?.getInput?.('targetPackage') ?? ''),
     get libraryWidth() {
       return libraryWidth.value
     },
@@ -6548,6 +7272,13 @@ onMounted(async () => {
       'toolbar.saveAll',
       'toolbar.publish',
       'toolbar.test',
+      'menu.file.openRecent',
+      'menu.file.revertFile',
+      'menu.file.closeWindow',
+      'menu.file.quit',
+      'menu.file.importPackage',
+      'menu.file.exportPackage',
+      'menu.file.importStandard',
       'menu.file',
       'menu.edit',
       'menu.view',
@@ -7078,6 +7809,22 @@ onBeforeUnmount(() => {
       />
     </div>
     <div
+      v-if="recentPopup && recentPopupComp"
+      class="shell-popup shell-recent-popup"
+      :style="{ left: recentPopup.x + 'px', top: recentPopup.y + 'px' }"
+    >
+      <Stage
+        ref="recentPopupStage"
+        :comp="recentPopupComp"
+        :project="project"
+        pkg="Basic"
+        :selected-ids="[]"
+        :transparent="true"
+        :list-scroll="true"
+        @hit="onRecentPopupHit"
+      />
+    </div>
+    <div
       v-if="comboPopup && comboPopupComp"
       class="shell-popup shell-combo-popup"
       :style="{ left: comboPopupPos.x + 'px', top: comboPopupPos.y + 'px' }"
@@ -7569,6 +8316,85 @@ onBeforeUnmount(() => {
               {{ importBusy ? 'Importing…' : 'Import' }}
             </button>
           </div>
+        </div>
+      </div>
+    </div>
+    <div v-if="importPackageComp" class="shell-modal" @pointerdown.self="closeImportPackage">
+      <div class="shell-dialog shell-package-dialog" :style="dialogStyle('importPackage')">
+        <div class="shell-drag" @pointerdown.stop.prevent="beginDialogDrag('importPackage', $event)" />
+        <Stage
+          ref="importPackageStage"
+          :comp="importPackageComp"
+          :project="project"
+          pkg="Builder"
+          :selected-ids="[]"
+          :transparent="true"
+          :pages="{ c1: importPackageMode === 0 ? '0' : '1' }"
+          @hit="onImportPackageHit"
+        />
+        <div class="shell-package-foot">
+          <div class="shell-package-row">
+            <button @click="chooseImportBundle">选择 .fairypackage…</button>
+            <span class="shell-package-file">{{ importBundleName || '未选择资源包' }}</span>
+          </div>
+          <div class="shell-package-row">
+            <input
+              v-model="importBundleSource"
+              class="shell-package-source"
+              placeholder="服务器路径（可选）"
+              @keydown.enter="loadImportBundleFromSource"
+            />
+            <button class="shell-package-load" @click="loadImportBundleFromSource">读取</button>
+          </div>
+          <div v-if="importPackageMode === 1" class="shell-package-row">
+            <label>
+              目标包
+              <select
+                v-model="importTargetPackage"
+                @change="importPackageStage?.setInput?.('targetLocation', importTargetPackage + '/')"
+              >
+                <option v-for="p in importTargetPackages" :key="p" :value="p">{{ p }}</option>
+              </select>
+            </label>
+          </div>
+          <div v-if="importPreview" class="shell-package-note">
+            {{ importPreview.resources.length }} 个资源 · {{ importPreview.files }} 个文件 ·
+            {{ importPreview.bytes }} B
+          </div>
+          <div v-if="importPackageKind === 'standard'" class="shell-package-note">
+            标准资源包：选择官方 `.fairypackage`；rea 不分发内置 BlueSkin 等皮肤。
+          </div>
+          <div v-if="importPackageError" class="shell-package-error">{{ importPackageError }}</div>
+        </div>
+        <input
+          ref="importBundleInput"
+          class="shell-hidden-file"
+          type="file"
+          accept=".fairypackage,.zip,application/zip"
+          @change="onImportBundlePicked"
+        />
+      </div>
+    </div>
+    <div v-if="exportPackageComp" class="shell-modal" @pointerdown.self="closeExportPackage">
+      <div class="shell-dialog shell-package-dialog" :style="dialogStyle('exportPackage')">
+        <div class="shell-drag" @pointerdown.stop.prevent="beginDialogDrag('exportPackage', $event)" />
+        <Stage
+          ref="exportPackageStage"
+          :comp="exportPackageComp"
+          :project="project"
+          pkg="Builder"
+          :selected-ids="[]"
+          :transparent="true"
+          :tree-selected="exportSelected"
+          @hit="onExportPackageHit"
+        />
+        <div class="shell-package-foot">
+          <label class="shell-package-path">
+            保存到
+            <input v-model="exportOut" placeholder="out/Package.fairypackage" />
+          </label>
+          <div class="shell-package-note">导出整个包（package.xml + 资源文件，ZIP/.fairypackage）。</div>
+          <div v-if="exportPackageError" class="shell-package-error">{{ exportPackageError }}</div>
         </div>
       </div>
     </div>
@@ -8541,6 +9367,9 @@ onBeforeUnmount(() => {
   width: 158px;
   height: 58px;
 }
+.shell-recent-popup {
+  z-index: 21;
+}
 .shell-doc-float-placeholder {
   display: flex;
   align-items: center;
@@ -8880,6 +9709,67 @@ onBeforeUnmount(() => {
 .shell-create {
   width: 350px;
   height: 200px;
+}
+.shell-package-dialog {
+  width: 432px;
+  height: auto;
+  background: #2b2b2b;
+  border: 1px solid #111;
+}
+.shell-package-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px;
+  border-top: 1px solid #111;
+  color: #bdbdbd;
+  font: 11px Arial, sans-serif;
+}
+.shell-package-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.shell-package-row label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.shell-package-row select,
+.shell-package-path input {
+  background: #1e1e1e;
+  color: #d8d8d8;
+  border: 1px solid #111;
+  padding: 2px 4px;
+  font: 11px Arial, sans-serif;
+}
+.shell-package-file,
+.shell-package-note {
+  color: #8f8f8f;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shell-package-path {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.shell-package-path input,
+.shell-package-source {
+  flex: 1;
+  min-width: 0;
+}
+.shell-package-source {
+  background: #1e1e1e;
+  color: #d8d8d8;
+  border: 1px solid #111;
+  padding: 2px 4px;
+  font: 11px Arial, sans-serif;
+}
+.shell-package-error {
+  color: #ff8a8a;
+  white-space: normal;
 }
 .shell-new-project {
   width: 500px;

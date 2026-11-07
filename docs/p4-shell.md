@@ -657,3 +657,47 @@ scene 就绪轮询，不再依赖固定 sleep。
 - 已知边界见 [editor-parity.md](editor-parity.md) §5.4：Graph 多边形点/距离/reset、
   List 控制器下拉、Com mask/hitTest/extention、查看器对 Group 布局与图片 fill 的
   视觉重排仍未做。
+
+## 45. File 剩余项与 `.fairypackage`（2026-11-08 第五批）
+
+- **菜单落点**：官方把包级 Import/Export Package 放在 Assets/Tool 菜单；rea 本轮按
+  “File 剩余项”把它们收进 File，对话框与后端命令保持官方语义（不伪造新的包格式）。
+- **官方菜单语义**：File 菜单由 `MainMenu` 代码添加（`strings2.xml` text432 `Open Recent`、
+  text475 `Revert File`、text226 `Close Window`、text83 `Quit`）。Open Recent 是二级菜单
+  （官方 `Builder/RecentItem.xml` 600×30，title/path/delete；`MenuBar.xml` 只放顶层 list）。
+  `Close Window` 关闭当前编辑器窗口，`Quit` 关闭进程；不是“关文档”。
+- **Open Recent**：Shell 的 File 菜单项点击后用官方 `Basic/PopupMenu.xml` 打开 Recent
+  二级菜单；条目来自工程 `settings/Recent.json` + 浏览器 localStorage 合并（当前工程置顶，
+  最多 20 条），点击后复用 Open Project 的 `/api/info` + `/api/resources` 选包/组件逻辑。
+  `Clear Recent` 同时清 `settings/Recent.json` 与 localStorage。
+- **Revert File**：当前文档重新请求 `/api/component`，保留仍存在的选中项，清空该文档
+  `undo`/`redo` 与动效草稿；无文档时状态栏提示并返回 `{reverted:false,reason:'no-document'}`；
+  有未应用草稿时先确认。冒烟先成组产生一条 undo（`undoBefore=1`），Revert 后 `undoAfter=0`。
+- **Close Window / Quit**：`requestWindowClose(kind, dryRun)` 只请求 `window.close()`；
+  主标签页通常被浏览器拒绝，菜单写状态栏“浏览器只允许脚本关闭由脚本打开的窗口”/
+  “浏览器不允许脚本退出进程”。**不清空页签、不假装退出**。冒烟用 dryRun 检查边界语义。
+- **Import Package**：官方 `Builder/dialogs/ImportPackageDialog.xml`（432×507，c1 两页：
+  “导入到新包”/“导入位置”）。Shell 打开官方对话框；资源包通过文件选择或服务器路径读取，
+  `POST /api/package/import?dry_run` 预览清单，OK 再导入：
+  - `new`：校验包名，包 id 冲突时生成新 8 位 id，并改写包内 `ui://<旧包 id>`；
+  - `existing`：目标包 + 包内路径，为每个资源生成新 5 位 id，改写 `src`/`ui://`，
+    追加到目标 `package.xml`；同名资源/文件写盘前拒绝。
+- **Export Package**：官方 `ExportPackageDialog.xml`（432×453）；列表点选包，OK 调
+  `POST /api/package/export`，整包写成 `.fairypackage` ZIP（`package.xml` + 资源文件），
+  默认 `out/<包>.fairypackage`，输出路径限定工程目录内。
+- **`.fairypackage` 结构**：官方格式是 ZIP；`package.xml` 在根目录（或唯一顶层目录），
+  资源条目按 `path/name` 排列。实现按此读取，兼容 `package.xml` 为根或 `pkg/package.xml`；
+  条目路径拒绝绝对路径、`..`、盘符；清单缺失文件在写盘前拒绝。
+- **Import Standard Package**：官方入口导入内置皮肤（BlueSkin 等）；rea 不分发这些
+  内置包，因此复用 `.fairypackage` 导入对话框并在 footer 明确提示，不伪造内置列表。
+- **验收**：`node scripts/shell_file_menu_smoke.mjs`：
+  真实 File 菜单 → Open Recent 二级菜单/Clear、Revert 清 undo、Import 新包
+  (`PkgImport`) + 已有包 (`Builder/existing_smoke/`)、Export `out/UiExport.fairypackage`、
+  Close/Quit dryRun、最终 `validate.errors=0`。
+  `cargo test -p fgui-model --test packagebundle` 3 项（导出→新包、已有包 `src` 重映射、
+  zip-slip）。`shell_window_smoke` 的固定 y 坐标改为按 “Project Settings” 标题命中，
+  避免 File 菜单增项后误点。
+- **边界**：导出只能整包（无资源子集/依赖闭包）；已有包导入扁平化文件、冲突拒绝；
+  新包 id 冲突不改外部包引用；已有包资源 id 重新分配后外部硬编码 id 不跟随；
+  Open Recent 的工程设置只是镜像（跨工程靠 localStorage）；Close/Quit 不能结束浏览器进程；
+  Revert 不可撤销。

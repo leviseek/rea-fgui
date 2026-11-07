@@ -95,6 +95,7 @@ const expr = `(async()=>{ try {
     const d=await resources();
     return d.resources.some(r=>r.package==='Basic'&&r.name==='Button.xml'&&r.exported===false);
   },8000);
+  await until(()=>(window.__reaLibraryRows||[]).some(r=>r.resource&&r.resource.package==='Basic'&&r.resource.name==='Button.xml'&&r.resource.exported===false),8000);
   idx=findRow(r=>r.resource&&r.resource.package==='Basic'&&r.resource.name==='Button.xml');
   m=await rightClick(idx);
   out.exportClicked=menuClick('Set Exported');
@@ -138,7 +139,9 @@ const expr = `(async()=>{ try {
   // 5) Locate Current Document：展开折叠的祖先
   idx=findRow(r=>r.resource&&r.resource.package==='Basic'&&r.resource.name==='Button.xml');
   await dblRow(idx);
-  await sleep(800);
+  // 先等 Library 刷新稳定，再取折叠前基准；否则上一轮 refresh 会在 collapse 后重绘。
+  await s.refreshLibrary();
+  await sleep(1000);
   const titles=(lib.__scene||[]).filter(x=>x.component==='Basic/EditableTreeItem.xml').length;
   const lr=lib.getBoundingClientRect();
   lib.dispatchEvent(new PointerEvent('pointerdown',{clientX:lr.left+269,clientY:lr.top+12,bubbles:true}));
@@ -201,23 +204,20 @@ const expr = `(async()=>{ try {
   await until(()=>[...(lib.__scene||[])].some(x=>x.name==='group'&&(x.comboItems||[]).includes('All Packages')),5000);
   let popup=null, comboSelected=false;
   for(let attempt=0;attempt<3&&!comboSelected;attempt++){
-    await sleep(800);
-    if(document.querySelector('.shell-combo-popup')){
-      const cp=document.querySelector('.shell-combo-popup canvas');
-      const cr=cp.getBoundingClientRect();
-      lib.dispatchEvent(new PointerEvent('pointerdown',{clientX:cr.left+10,clientY:cr.top+10,bubbles:true}));
-      await sleep(300);
+    await sleep(700);
+    if(!document.querySelector('.shell-combo-popup')){
+      const pt=await rowPoint(0);
+      const cy=lib.getBoundingClientRect().top+13;
+      lib.dispatchEvent(new PointerEvent('pointerdown',{clientX:pt.x,clientY:cy,bubbles:true}));
+      lib.dispatchEvent(new PointerEvent('pointerup',{clientX:pt.x,clientY:cy,bubbles:true}));
     }
-    const pt=await rowPoint(0);
-    const cy=lib.getBoundingClientRect().top+13;
-    lib.dispatchEvent(new PointerEvent('pointerdown',{clientX:pt.x,clientY:cy,bubbles:true}));
-    lib.dispatchEvent(new PointerEvent('pointerup',{clientX:pt.x,clientY:cy,bubbles:true}));
     popup=await until(()=>document.querySelector('.shell-combo-popup canvas'),4000);
     if(!popup) continue;
-      await sleep(600);
+    await until(()=>[...(popup.__scene||[])].some(x=>String(x.component||'').includes('ComboBoxItem')&&x.text==='All Packages'),4000);
     const pr=popup.getBoundingClientRect();
     const item=(popup.__scene||[]).find(x=>String(x.component||'').includes('ComboBoxItem')&&x.text==='All Packages');
-    const px=pr.left+(item?item.x+item.w/2:20),py=pr.top+(item?item.y+item.h/2:8);
+    if(!item) continue;
+    const px=pr.left+item.x+item.w/2,py=pr.top+item.y+item.h/2;
     popup.dispatchEvent(new PointerEvent('pointerdown',{clientX:px,clientY:py,bubbles:true}));
     popup.dispatchEvent(new PointerEvent('pointerup',{clientX:px,clientY:py,bubbles:true}));
     comboSelected=await until(()=>s.libraryPrefs.activeGroup==='All Packages',5000);

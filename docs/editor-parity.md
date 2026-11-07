@@ -43,7 +43,7 @@
 | 多页签、拖动排序、关闭、浮动/停靠、浮窗内继续编辑 | ✅ | `docs/STATUS.md` P4.30；浮窗与停靠态共用编辑/Inspector |
 | 选中/框选/多选/拖拽/吸附/方向键微移/resize/结构增删改/撤销重做 | ✅ | P2 能力 + 命令层 |
 | 控制器页、关系/齿轮、成组/解组、时间轴关键帧、MovieClip 预览 | ✅/◐ | 控制器/关系/齿轮/时间轴已编辑；MovieClip 仍是预览，不是帧编辑器 |
-| 专用属性面板 | ◐ | Text/Image 字段已绑定；Graph/List/Com/Group/Loader/MovieClip 仅预填部分字段 |
+| 专用属性面板 | ✅/◐ | Text/Image/Graph/List/Group/Loader/MovieClip/Com 主字段已绑定并可写回；多边形点编辑、List 控制器字段、Com mask/hitTest/extention 仍缺（§5.4） |
 | 图片编辑/字体编辑/大文本编辑/替换元素/转组件/转位图 | ◐ | 替换元件/转组件/转位图已接（2026-11-06 第二批）；图片编辑/字体编辑/大文本编辑未接 |
 | 网格/标尺/参考线/对齐工具 | ◐ | 对齐/等宽高/均匀行距/列距/表格排列已接（官方 AlignToolbar + CustomArrangePanel）；网格显示/标尺/参考线未接 |
 
@@ -147,9 +147,59 @@
 - Favorites 目前只收藏资源叶（组件/图片/动画等），不含包或文件夹；分组只过滤 Library 树，
   不改变 package.xml 或发布结果。
 
+### 5.4 第四批（2026-11-07）：专用属性面板主字段
+
+- **面板控件名 → XML 属性显式映射**（`apps/viewer/src/editor/typePanels.ts`）：
+  - Graph：`type/lineSize/lineColor/fillColor/sides/startAngle`；面板 `cornerRadius`
+    实际写 `<graph corner>`（渲染/发布都读 `corner`）。
+  - List：`layout/overflow/renderOrder/selectionMode/align/vAlign/treeView/lineGap/
+    colGap/margin/apexIndex/defaultItem/lineItemCount`；面板 `columnGap` 写 `colGap`，
+    `childrenRenderOrder` 写 `renderOrder`，`repeatX/Y` 合并写 `lineItemCount`（flow_hz
+    取 repeatX、flow_vt 取 repeatY）。
+  - Group：`name/xy/size/visible/advanced/layout/lineGap/colGap/excludeInvisibles/
+    autoSizeDisabled/mainGridIndex`；`hasMainGrid` 以 `mainGridIndex >= 0` 表达。
+  - Loader：`url/fill/shrinkOnly/autoSize/align/vAlign/frame/playing/color/fillMethod/
+    fillOrigin/fillClockwise/fillAmount`。
+  - Com：`size/restrictSize/pivot/anchor/initName/overflow/margin/opaque/
+    bgColorEnabled/bgColor`；min/max 四格合并为 `restrictSize="minW,maxW,minH,maxH"`。
+  - MovieClip：`frame/playing/color/brightness`。
+  - Text/Image：补 `font/color/autoSize/clearOnPublish` 与 `fillMethod/fillOrigin/
+    fillClockwise/color`。
+- **交互**：输入框“应用类型属性”批量写回；下拉（官方 ComboBox）、复选、单选、
+  颜色即时写盘。颜色用原生 `input[type=color]` 覆盖官方 `ColorInputWithPreset`，
+  保留原 `#AARRGGBB` alpha；下拉/单选同时驱动面板根控制器页（shape/layout/advanced/
+  c1/align/vAlign），依赖字段随官方 gearDisplay 显示。
+- **默认值省略**：选中默认项（如 List `column`、Group `none`、Graph 无类型、
+  Loader `fill=none`、Text autoSize 自动）会删除属性，保持官方 XML 的省略习惯。
+- **重载预填**：面板 Stage 首次 `rendered` 后预填；高面板（List/Com 等）被 Stage
+  缩放到 300px 内时，用 `Stage.toClientAt` 换算点击/颜色框位置，不再按组件像素硬点。
+- **顺带修复**：面板切换时旧 comboTitle 覆盖遇到无扩展宿主会抛
+  `Cannot read properties of null (reading 'attrs')`；`FontSizeInput` 等复合输入
+  和 Loader/MovieClip 的零尺寸 `frame` 宿主取不到真实输入值。前者已加空扩展保护，
+  后者让 `findInput` 支持宿主子树、`inputOwnerAt` 接受零尺寸宿主。
+- 验收：`node scripts/shell_type_panels_smoke.mjs`（Graph/List/Group/Loader/
+  MovieClip/Com/Text/Image 共 44 项；含“改值→写盘→重新选中预填仍在”和 Group
+  advanced 关闭后的原文检查）。
+
+**边界（已知）**：
+
+- Graph 的 `pointIndex/pointX/pointY/distance/shapeLocked/polygonEdit/resetAll` 未接；
+  多边形点编辑仍要在“更多属性”里改 `points`。
+- List 的 `selectionController/pageController` 是 `ControllerInput`，未接下拉；
+  `layoutEdit/scrollEdit/treeOption/editItems` 对话框按钮未接。
+- Com 的 `mask/hitTestSource`（ChildObjectInput）、`reversedMask`、`extentionId`、
+  `fitSize` 未接；Com 面板当前编辑的是选中的组件实例元素，不是组件定义根。
+- 查看器不重排 Group 的 hz/vt 布局、不绘制 image/loader 的 fillMethod/Origin/Amount；
+  这些字段已写进 XML，发布/运行时由 FGUI 消费。
+- MovieClip/Loader 的 `color/brightness` 只写盘，当前查看器画布未套用颜色滤镜。
+- Group 的 `name` 只改元素 `name` 属性，不追改按名字引用的 relation/gear `target`。
+- Text 的 `font` 走 `FontInput` 内嵌 `ResourceInput`；当前 UI 工程没有字体资源，
+  冒烟未覆盖真实字体选择。
+
 ## 6. 下一步优先级
 
-1. **专用属性面板字段补全**：Graph/List/Com/Group/Loader/MovieClip。
+1. **补专用面板剩余交互**：Graph 多边形点编辑、List 控制器下拉、Com mask/hitTest/
+   extention；再做图片/字体编辑与“大文本编辑”。
 2. **包级导入导出 / 最近工程 / 退出**：File 菜单剩余项。
 3. **网格/标尺/面板显隐**：View 菜单剩余项。
 4. **MovieClip 帧编辑**：当前仍是预览/播放，不是 `.jta` 帧级编辑器。

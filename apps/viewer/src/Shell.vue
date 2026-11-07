@@ -16,6 +16,23 @@ import {
   type TransitionInfo,
 } from './api'
 import { size } from './render/geometry'
+import {
+  boolSpec,
+  colorFromInput,
+  colorSpec,
+  colorToInput,
+  enumLabel,
+  enumSpec,
+  enumValueOfLabel,
+  panelSpec,
+  pair,
+  quad,
+  radioSpec,
+  type BoolSpec,
+  type CombinedSpec,
+  type EnumSpec,
+  type RadioSpec,
+} from './editor/typePanels'
 import Stage from './Stage.vue'
 
 const params = new URLSearchParams(location.search)
@@ -642,32 +659,85 @@ function prefillBasicProps() {
   setBasicPage('touchable', 'button', s.attrs.touchable === 'false' ? '1' : '0')
 }
 
+const typePanelPageOverride = ref<Record<string, string>>({})
+const typePanelRenderedKey = ref('')
+type TypeColorBox = {
+  control: string
+  attr: string
+  value: string
+  left: number
+  top: number
+  width: number
+  height: number
+}
+const typeColorBoxes = ref<TypeColorBox[]>([])
+let typeColorSeq = 0
+
+function boolValue(attrs: Record<string, string>, spec: BoolSpec): boolean {
+  if (spec.special === 'mainGrid') {
+    const idx = Number(attrs.mainGridIndex ?? -1)
+    return Number.isFinite(idx) && idx >= 0
+  }
+  const v = attrs[spec.attr]
+  if (v === undefined) return spec.defaultValue
+  return v === 'true' || v === '1'
+}
+
+function radioPage(spec: RadioSpec, value: string): string {
+  const idx = spec.controls.findIndex((c) => c.value === value)
+  return String(Math.max(0, idx))
+}
+
+function enumPage(spec: EnumSpec, value: string | undefined): string {
+  const raw = value === undefined || value === '' ? spec.defaultValue : value
+  const opt =
+    spec.options.find((o) => o.value === raw) ??
+    spec.options.find((o) => o.aliases?.includes(raw))
+  return spec.pageByValue?.[opt?.value ?? spec.defaultValue] ?? '0'
+}
+
 const typePanelPages = computed<Record<string, string>>(() => {
   const s = docSelected.value
-  if (!s || s.kind !== 'text') return {} as Record<string, string>
-  const align = String(s.attrs.align ?? 'left')
-  const vAlign = String(s.attrs.vAlign ?? 'top')
-  const alignPages: Record<string, string> = { left: '0', center: '1', right: '2' }
-  const vPages: Record<string, string> = { top: '0', middle: '1', bottom: '2' }
-  return {
-    align: alignPages[align] ?? '0',
-    verticalAlign: vPages[vAlign] ?? '0',
+  const spec = panelSpec(s?.kind)
+  if (!s || !spec) return {} as Record<string, string>
+  const pages: Record<string, string> = {}
+  for (const r of spec.radios) {
+    pages[r.pageController] = radioPage(r, String(s.attrs[r.attr] ?? r.defaultValue))
   }
+  for (const b of spec.bools) {
+    if (!b.pageController) continue
+    pages[b.pageController] = boolValue(s.attrs, b) ? (b.pageOn ?? '1') : (b.pageOff ?? '0')
+  }
+  for (const e of spec.enums) {
+    if (!e.pageController) continue
+    pages[e.pageController] = enumPage(e, s.attrs[e.attr])
+  }
+  return { ...pages, ...typePanelPageOverride.value }
 })
 
-function setTypeInput(name: string, value: string, tries = 12) {
+function setTypeInput(name: string, value: string, tries = 40) {
   const ok = typePanelStage.value?.setInput?.(name, value)
   if (!ok && tries > 0) setTimeout(() => setTypeInput(name, value, tries - 1), 120)
 }
 
-function setTypePage(name: string, ctrl: string, page: string, tries = 12) {
+function setTypePage(name: string, ctrl: string, page: string, tries = 40) {
   const ok = typePanelStage.value?.setComponentPage?.(name, ctrl, page)
   if (!ok && tries > 0) setTimeout(() => setTypePage(name, ctrl, page, tries - 1), 120)
+}
+
+function setTypeCombo(control: string, labels: string[], title: string, tries = 40) {
+  const st = typePanelStage.value
+  const itemsOk = st?.setComboBoxItems?.(control, labels)
+  const titleOk = st?.setComboTitle?.(control, title)
+  if ((!itemsOk || !titleOk) && tries > 0) {
+    setTimeout(() => setTypeCombo(control, labels, title, tries - 1), 120)
+  }
 }
 
 async function loadTypePanel(name: string) {
   if (!name) {
     typePanel.value = null
+    typeColorBoxes.value = []
     return
   }
   if (!typePanelCache.has(name)) {
@@ -680,160 +750,188 @@ async function loadTypePanel(name: string) {
   typePanel.value = typePanelCache.get(name) ?? null
 }
 
-function prefillTypePanel() {
-  const s = docSelected.value
-  if (!s) return
-  const set = (name: string) => {
-    const v = s.attrs[name]
-    if (v !== undefined) setTypeInput(name, v)
-  }
-  if (s.kind === 'text') {
-    for (const n of ['text', 'fontSize', 'leading', 'letterSpacing']) set(n)
-    const truePage = (n: string) => (s.attrs[n] === 'true' ? '1' : '0')
-    setTypePage('ubbEnabled', 'button', truePage('ubb'))
-    setTypePage('varsEnabled', 'button', truePage('vars'))
-    setTypePage('singleLine', 'button', truePage('singleLine'))
-    setTypePage('bold', 'button', truePage('bold'))
-    setTypePage('italic', 'button', truePage('italic'))
-    setTypePage('underline', 'button', truePage('underline'))
-    setTypePage('strike', 'button', truePage('strike'))
-  } else if (s.kind === 'image') {
-    for (const n of ['brightness', 'fillAmount']) set(n)
-    const flip = String(s.attrs.flip ?? '')
-    setTypePage('flipHZ', 'button', flip === 'hz' || flip === 'both' ? '1' : '0')
-    setTypePage('flipVT', 'button', flip === 'vt' || flip === 'both' ? '1' : '0')
-    setTypePage('fillClockwise', 'button', s.attrs.fillClockwise === 'true' ? '1' : '0')
-  } else if (s.kind === 'graph') {
-    for (const n of ['lineSize', 'cornerRadius', 'sides', 'startAngle', 'distance']) set(n)
-  } else if (s.kind === 'list') {
-    for (const n of ['columnGap', 'lineGap', 'margin', 'defaultItem']) set(n)
-  } else if (s.kind === 'component') {
-    for (const n of ['width', 'height', 'minWidth', 'minHeight', 'maxWidth', 'maxHeight', 'margin']) {
-      set(n)
-    }
-  } else if (s.kind === 'group') {
-    for (const n of ['x', 'y', 'width', 'height', 'columnGap', 'lineGap']) set(n)
-  } else if (s.kind === 'loader') {
-    for (const n of ['frame', 'fillAmount']) set(n)
-  }
-  // 注册表以外：官方面板里所有 Input 控件的名字与元素属性同名时自动预填。
-  const scene = (typePanelStage.value?.getScene?.() ?? []) as any[]
-  for (const el of scene) {
-    if (el.kind !== 'component' || !String(el.source ?? '').includes('Input/')) continue
-    const n = String(el.name ?? '')
-    if (!n || s.attrs[n] === undefined) continue
-    setTypeInput(n, s.attrs[n])
-  }
+function combinedAttr(c: CombinedSpec): string {
+  if (c.kind === 'xy') return 'xy'
+  if (c.kind === 'size') return 'size'
+  if (c.kind === 'pivot') return 'pivot'
+  if (c.kind === 'restrict') return 'restrictSize'
+  return 'lineItemCount'
 }
 
-async function toggleTypeAttr(attr: string, next: string, label: string) {
-  const s = docSelected.value
-  if (!s) return
-  const rep = await applyDocCommands(
-    [
-      {
-        type: 'set',
-        package: doc.value?.package ?? '',
-        component: doc.value?.component ?? '',
-        element: s.id || s.name,
-        attrs: { [attr]: next },
-      },
-    ],
-    label,
-  )
-  if (rep) rememberDoc(rep)
+function combinedPrefill(c: CombinedSpec, attrs: Record<string, string>): string[] {
+  if (c.kind === 'xy') return pair(attrs.xy)
+  if (c.kind === 'size') return pair(attrs.size)
+  if (c.kind === 'pivot') {
+    const [x, y] = pair(attrs.pivot)
+    return [x || '0.5', y || '0.5']
+  }
+  if (c.kind === 'restrict') return quad(attrs.restrictSize)
+  // repeatY / repeatX 都显示 lineItemCount；具体哪个生效由 layout 决定。
+  const count = attrs.lineItemCount ?? ''
+  return [count, count]
 }
 
-function onTypePanelHit(p: { raw: any; owner: any; comp?: any }) {
-  const s = docSelected.value
-  if (!s) return
-  const name = String(p.comp?.name ?? p.owner?.name ?? p.raw?.name ?? '')
-  const toggle = (attr: string, label: string, pageName = name) => {
-    const next = s.attrs[attr] === 'true' ? 'false' : 'true'
-    setTypePage(pageName, 'button', next === 'true' ? '1' : '0')
-    void toggleTypeAttr(attr, next, label)
+/** 组合属性的输入框值 → 单个 XML 属性；null 表示删除属性。 */
+function combinedBuild(c: CombinedSpec, values: string[], attrs: Record<string, string>): string | null {
+  if (c.kind === 'xy' || c.kind === 'size') {
+    if (!values[0] && !values[1]) return null
+    return `${values[0] || '0'},${values[1] || '0'}`
   }
-  if (s.kind === 'text') {
-    const boolMap: Record<string, string> = {
-      ubbEnabled: 'ubb',
-      varsEnabled: 'vars',
-      singleLine: 'singleLine',
-      bold: 'bold',
-      italic: 'italic',
-      underline: 'underline',
-      strike: 'strike',
-    }
-    if (boolMap[name]) toggle(boolMap[name], `已切换 ${boolMap[name]}`)
-    const alignMap: Record<string, string> = {
-      align: 'left',
-      btnAlignCenter: 'center',
-      btnAlignRight: 'right',
-    }
-    if (alignMap[name]) void toggleTypeAttr('align', alignMap[name], `已对齐 ${alignMap[name]}`)
-    const vMap: Record<string, string> = {
-      verticalAlign: 'top',
-      btnAlignMiddle: 'middle',
-      btnAlignBottom: 'bottom',
-    }
-    if (vMap[name]) void toggleTypeAttr('vAlign', vMap[name], `已垂直对齐 ${vMap[name]}`)
+  if (c.kind === 'pivot') {
+    if (!values[0] && !values[1]) return null
+    const next = `${values[0] || '0.5'},${values[1] || '0.5'}`
+    return next === '0.5,0.5' ? null : next
+  }
+  if (c.kind === 'restrict') {
+    const next = values.map((v) => v || '0')
+    return next.every((v) => v === '0') ? null : next.join(',')
+  }
+  const layout = String(attrs.layout ?? 'column')
+  const before = attrs.lineItemCount ?? ''
+  const changed = values.filter((v) => v !== before)
+  const raw =
+    layout === 'flow_hz' ? values[1] : layout === 'flow_vt' ? values[0] : (changed[0] ?? values[0])
+  return raw === '' ? null : raw
+}
+
+function refreshTypeColorBoxes(tries = 40) {
+  const seq = ++typeColorSeq
+  const st = typePanelStage.value
+  const s = docSelected.value
+  const spec = panelSpec(s?.kind)
+  if (!st || !s || !spec || !spec.colors.length) {
+    typeColorBoxes.value = []
     return
   }
-  if (s.kind === 'image') {
-    if (name === 'flipHZ' || name === 'flipVT') {
-      const cur = String(s.attrs.flip ?? '')
-      const hz = cur === 'hz' || cur === 'both'
-      const vt = cur === 'vt' || cur === 'both'
-      const nh = name === 'flipHZ' ? !hz : hz
-      const nv = name === 'flipVT' ? !vt : vt
-      const next = nh && nv ? 'both' : nh ? 'hz' : nv ? 'vt' : ''
-      setTypePage(name, 'button', (name === 'flipHZ' ? nh : nv) ? '1' : '0')
-      void toggleTypeAttr('flip', next, '已切换翻转')
-    } else if (name === 'fillClockwise') {
-      toggle('fillClockwise', '已切换填充方向')
+  const cv = (st as any).$el?.querySelector?.('canvas') as HTMLCanvasElement | null
+  const sr = shellEl.value?.getBoundingClientRect()
+  const scene = (st.getScene?.() ?? []) as any[]
+  if (!cv || !sr) {
+    if (tries > 0) {
+      setTimeout(() => {
+        if (seq === typeColorSeq) refreshTypeColorBoxes(tries - 1)
+      }, 120)
     }
+    return
+  }
+  const boxes: TypeColorBox[] = []
+  for (const c of spec.colors) {
+    const item = scene
+      .filter((x) => x.kind === 'component' && x.name === c.control)
+      .sort((a, b) => Number(a.depth ?? 0) - Number(b.depth ?? 0))[0]
+    if (!item) continue
+    // ColorInputWithPreset 实例没有写 size，scene 里的 w/h 可能是 0；
+    // 官方控件本体是 55x16（30x16 色块 + 19x16 下拉箭头），缺省按它算。
+    const iw = Number(item.w ?? 0) > 0 ? Number(item.w) : 55
+    const ih = Number(item.h ?? 0) > 0 ? Number(item.h) : 16
+    const at = st.toClientAt?.(Number(item.x ?? 0), Number(item.y ?? 0))
+    if (!at) continue
+    // 颜色框是 .shell 的绝对定位子元素（不再被 inspector 裁剪）；滚出视口时隐藏。
+    const ins = document.querySelector('.shell-inspector')?.getBoundingClientRect()
+    const top = at.y - sr.top
+    const insTop = ins ? ins.top - sr.top : 0
+    if (ins && (top + ih * at.sy < insTop || top > ins.bottom - sr.top)) continue
+    boxes.push({
+      control: c.control,
+      attr: c.attr,
+      value: colorToInput(s.attrs[c.attr], c.defaultValue),
+      left: at.x - sr.left,
+      top,
+      width: Math.max(16, iw * at.sx),
+      height: Math.max(12, ih * at.sy),
+    })
+  }
+  typeColorBoxes.value = boxes
+  if (boxes.length < spec.colors.length && tries > 0) {
+    setTimeout(() => {
+      if (seq === typeColorSeq) refreshTypeColorBoxes(tries - 1)
+    }, 120)
   }
 }
 
-async function saveTypePanel() {
+/** 类型面板的根控件是 depth=0（主文档才是 depth=1）；按绘制顺序取最近的根组件。 */
+function typePanelControlAt(p: { raw: any; owner: any; clientX?: number; clientY?: number }): any {
+  const st = typePanelStage.value
+  const raw = st?.hitAt?.(Number(p.clientX ?? 0), Number(p.clientY ?? 0))
+  if (st && raw) {
+    const scene = (st.getScene?.() ?? []) as any[]
+    const idx = scene.indexOf(raw)
+    if (idx >= 0) {
+      if (Number(raw.depth ?? 0) === 0) return raw.kind === 'component' ? raw : null
+      for (let i = idx; i >= 0; i--) {
+        const s = scene[i]
+        if (Number(s.depth ?? 0) !== 0) continue
+        return s.kind === 'component' ? s : null
+      }
+    }
+  }
+  return p.owner ?? (p.raw ? { name: p.raw.name, source: p.raw.source, depth: p.raw.depth } : null)
+}
+
+/** 面板 Stage 首次渲染后预填：慢面板（Group/Text 冷启动约 5s）不再靠固定重试预算。 */
+function onTypePanelRendered(p: { key: string }) {
+  const s = docSelected.value
+  // 切面板时旧 Stage 可能补发一次 rendered；只认当前 typePanel 的 key，
+  // 否则会把“已预填”标记提前占掉，真正的新面板就再也等不到预填。
+  if (!typePanel.value || p.key !== `Builder/${typePanel.value.component}`) return
+  const key = `${typePanelKey.value}:${s?.id ?? ''}`
+  if (!s || typePanelRenderedKey.value === key) return
+  typePanelRenderedKey.value = key
+  setTimeout(() => prefillTypePanel(0), 60)
+}
+
+function prefillTypePanel(tries = 60) {
   const s = docSelected.value
   const stage = typePanelStage.value
   if (!s || !stage) return
-  const attrs: Record<string, string> = {}
-  const read = (name: string, allowEmpty = false) => {
-    const v = String(stage.getInput?.(name) ?? '')
-    if (v === '' && !allowEmpty) return
-    if (s.attrs[name] !== v) attrs[name] = v
-  }
-  if (s.kind === 'text') {
-    read('text', true)
-    for (const n of ['fontSize', 'leading', 'letterSpacing']) read(n)
-  } else if (s.kind === 'image') {
-    for (const n of ['brightness', 'fillAmount']) read(n)
-  } else if (s.kind === 'graph') {
-    for (const n of ['lineSize', 'cornerRadius', 'sides', 'startAngle', 'distance']) read(n)
-  } else if (s.kind === 'list') {
-    for (const n of ['columnGap', 'lineGap', 'margin', 'defaultItem']) read(n)
-  } else if (s.kind === 'component') {
-    for (const n of ['width', 'height', 'minWidth', 'minHeight', 'maxWidth', 'maxHeight', 'margin']) {
-      read(n)
-    }
-  } else if (s.kind === 'loader') {
-    for (const n of ['frame', 'fillAmount']) read(n)
-  }
-  // 注册表以外：面板里所有 Input 控件按同名属性写回（空值视为未填）。
-  const scene = (stage.getScene?.() ?? []) as any[]
-  for (const el of scene) {
-    if (el.kind !== 'component' || !String(el.source ?? '').includes('Input/')) continue
-    const n = String(el.name ?? '')
-    if (!n) continue
-    const v = String(stage.getInput?.(n) ?? '')
-    if (v === '') continue
-    if (s.attrs[n] !== v) attrs[n] = v
-  }
-  if (!Object.keys(attrs).length) {
-    docNotice.value = '类型属性没有变化'
+  const spec = panelSpec(s.kind)
+  if (!spec) return
+  if (!(stage.getScene?.() ?? []).length) {
+    if (tries > 0) setTimeout(() => prefillTypePanel(tries - 1), 120)
     return
   }
+  typePanelPageOverride.value = {}
+  const filled = new Set<string>()
+  const put = (control: string, value: string) => {
+    filled.add(control)
+    setTypeInput(control, value)
+  }
+  for (const f of spec.inputs) {
+    put(f.control, s.attrs[f.attr] ?? f.defaultValue ?? '')
+  }
+  for (const c of spec.combined) {
+    const values = combinedPrefill(c, s.attrs)
+    c.controls.forEach((control, i) => put(control, values[i] ?? ''))
+  }
+  for (const e of spec.enums) {
+    setTypeCombo(e.control, e.options.map((o) => o.label), enumLabel(e, s.attrs[e.attr]))
+  }
+  for (const b of spec.bools) {
+    if (b.pageController) continue
+    setTypePage(b.control, 'button', boolValue(s.attrs, b) ? '1' : '0')
+  }
+  if (s.kind === 'image') {
+    const flip = String(s.attrs.flip ?? '')
+    setTypePage('flipHZ', 'button', flip === 'hz' || flip === 'both' ? '1' : '0')
+    setTypePage('flipVT', 'button', flip === 'vt' || flip === 'both' ? '1' : '0')
+  }
+  // 注册表以外：官方面板里所有 Input 控件的名字与元素属性同名时自动预填。
+  for (const el of (stage.getScene?.() ?? []) as any[]) {
+    if (el.kind !== 'component' || !String(el.source ?? '').includes('Input/')) continue
+    const n = String(el.name ?? '')
+    if (!n || filled.has(n) || s.attrs[n] === undefined) continue
+    put(n, s.attrs[n])
+  }
+  refreshTypeColorBoxes()
+}
+
+async function applyTypeAttrs(
+  attrs: Record<string, string>,
+  remove: string[],
+  label: string,
+): Promise<CommandReport | null> {
+  const s = docSelected.value
+  if (!s) return null
   const rep = await applyDocCommands(
     [
       {
@@ -842,11 +940,183 @@ async function saveTypePanel() {
         component: doc.value?.component ?? '',
         element: s.id || s.name,
         attrs,
+        remove,
       },
     ],
-    `已写入 ${Object.keys(attrs).length} 个类型属性`,
+    label,
   )
   if (rep) rememberDoc(rep)
+  return rep
+}
+
+async function toggleTypeBool(b: BoolSpec) {
+  const s = docSelected.value
+  if (!s) return
+  const on = boolValue(s.attrs, b)
+  const next = !on
+  const attrs: Record<string, string> = {}
+  const remove: string[] = []
+  if (b.special === 'mainGrid') {
+    if (next) attrs.mainGridIndex = '0'
+    else remove.push('mainGridIndex')
+  } else if (next === b.defaultValue) {
+    if (s.attrs[b.attr] !== undefined) remove.push(b.attr)
+  } else {
+    attrs[b.attr] = next ? 'true' : 'false'
+  }
+  if (b.pageController) {
+    typePanelPageOverride.value = {
+      ...typePanelPageOverride.value,
+      [b.pageController]: next ? (b.pageOn ?? '1') : (b.pageOff ?? '0'),
+    }
+  } else {
+    setTypePage(b.control, 'button', next ? '1' : '0')
+  }
+  if (!Object.keys(attrs).length && !remove.length) return
+  await applyTypeAttrs(attrs, remove, `已切换 ${b.control}`)
+}
+
+async function applyTypeRadio(r: RadioSpec, value: string) {
+  const s = docSelected.value
+  if (!s) return
+  typePanelPageOverride.value = {
+    ...typePanelPageOverride.value,
+    [r.pageController]: radioPage(r, value),
+  }
+  const attrs: Record<string, string> = {}
+  const remove: string[] = []
+  if (value === r.defaultValue) {
+    if (s.attrs[r.attr] !== undefined) remove.push(r.attr)
+  } else {
+    attrs[r.attr] = value
+  }
+  if (!Object.keys(attrs).length && !remove.length) return
+  await applyTypeAttrs(attrs, remove, `已设置 ${r.attr}`)
+}
+
+async function applyTypeEnum(spec: EnumSpec, value: string, label: string) {
+  const s = docSelected.value
+  if (!s) return
+  setTypeCombo(spec.control, spec.options.map((o) => o.label), label)
+  if (spec.pageController && spec.pageByValue) {
+    typePanelPageOverride.value = {
+      ...typePanelPageOverride.value,
+      [spec.pageController]: spec.pageByValue[value] ?? '0',
+    }
+  }
+  const attrs: Record<string, string> = {}
+  const remove: string[] = []
+  if ((spec.removeValues ?? []).includes(value)) {
+    if (s.attrs[spec.attr] !== undefined) remove.push(spec.attr)
+  } else attrs[spec.attr] = value
+  if (!Object.keys(attrs).length && !remove.length) return
+  await applyTypeAttrs(attrs, remove, `已设置 ${spec.control}`)
+}
+
+async function onTypeColorInput(box: TypeColorBox, e: Event) {
+  const s = docSelected.value
+  const spec = colorSpec(s?.kind, box.control)
+  if (!s || !spec) return
+  const input = e.target as HTMLInputElement
+  const value = colorFromInput(input.value, s.attrs[spec.attr])
+  const local = typeColorBoxes.value.find((c) => c.control === box.control)
+  if (local) local.value = input.value
+  await applyTypeAttrs({ [spec.attr]: value }, [], `已设置 ${spec.attr}`)
+}
+
+function onTypePanelHit(p: { raw: any; owner: any; comp?: any; clientX?: number; clientY?: number }) {
+  const s = docSelected.value
+  if (!s) return
+  const control = typePanelControlAt(p)
+  const name = String(control?.name ?? p.comp?.name ?? p.owner?.name ?? p.raw?.name ?? '')
+  const e = enumSpec(s.kind, name)
+  if (e) {
+    void maybeOpenCombo(control, typePanel.value, typePanelStage.value)
+    return
+  }
+  const b = boolSpec(s.kind, name)
+  if (b) {
+    void toggleTypeBool(b)
+    return
+  }
+  const r = radioSpec(s.kind, name)
+  if (r) {
+    const hit = r.controls.find((c) => c.control === name)
+    if (hit) void applyTypeRadio(r, hit.value)
+    return
+  }
+  if (s.kind === 'image' && (name === 'flipHZ' || name === 'flipVT')) {
+    const cur = String(s.attrs.flip ?? '')
+    const hz = cur === 'hz' || cur === 'both'
+    const vt = cur === 'vt' || cur === 'both'
+    const nh = name === 'flipHZ' ? !hz : hz
+    const nv = name === 'flipVT' ? !vt : vt
+    const next = nh && nv ? 'both' : nh ? 'hz' : nv ? 'vt' : ''
+    setTypePage(name, 'button', (name === 'flipHZ' ? nh : nv) ? '1' : '0')
+    const attrs: Record<string, string> = {}
+    const remove: string[] = []
+    if (next) attrs.flip = next
+    else remove.push('flip')
+    void applyTypeAttrs(attrs, remove, '已切换翻转')
+  }
+}
+
+async function saveTypePanel() {
+  const s = docSelected.value
+  const stage = typePanelStage.value
+  if (!s || !stage) return
+  const spec = panelSpec(s.kind)
+  if (!spec) return
+  const attrs: Record<string, string> = {}
+  const remove: string[] = []
+  const values = new Set<string>()
+  const val = (control: string) => String(stage.getInput?.(control) ?? '')
+  for (const f of spec.inputs) {
+    values.add(f.control)
+    const v = val(f.control)
+    const before = s.attrs[f.attr] ?? f.defaultValue ?? ''
+    if (v === before) continue
+    if (v === '') {
+      if (f.allowEmpty) attrs[f.attr] = ''
+      else remove.push(f.attr)
+      continue
+    }
+    attrs[f.attr] = v
+  }
+  for (const c of spec.combined) {
+    c.controls.forEach((control) => values.add(control))
+    const next = c.controls.map(val)
+    const before = combinedPrefill(c, s.attrs)
+    if (next.join('\u0001') === before.join('\u0001')) continue
+    const built = combinedBuild(c, next, s.attrs)
+    const attr = combinedAttr(c)
+    if (built === null) {
+      if (s.attrs[attr] !== undefined) remove.push(attr)
+    } else {
+      attrs[attr] = built
+    }
+  }
+  // 注册表以外：面板里所有 Input 控件按同名属性写回（空值视为未填）。
+  for (const el of (stage.getScene?.() ?? []) as any[]) {
+    if (el.kind !== 'component' || !String(el.source ?? '').includes('Input/')) continue
+    const n = String(el.name ?? '')
+    if (!n || values.has(n)) continue
+    const v = String(stage.getInput?.(n) ?? '')
+    if (v === '') continue
+    if (s.attrs[n] !== v) attrs[n] = v
+  }
+  if (!Object.keys(attrs).length && !remove.length) {
+    docNotice.value = '类型属性没有变化'
+    return
+  }
+  const rep = await applyTypeAttrs(
+    attrs,
+    [...new Set(remove)],
+    `已写入 ${Object.keys(attrs).length + remove.length} 个类型属性`,
+  )
+  if (rep) {
+    refreshTypeColorBoxes()
+  }
 }
 
 function onBasicPropsHit(p: { raw: any; owner: any; comp?: any }) {
@@ -922,6 +1192,9 @@ watch(
 watch(
   () => [typePanelKey.value, docSelected.value?.id ?? ''],
   async () => {
+    typePanelPageOverride.value = {}
+    typeColorBoxes.value = []
+    typePanelRenderedKey.value = ''
     await loadTypePanel(typePanelKey.value)
     await nextTick()
     setTimeout(() => prefillTypePanel(), 260)
@@ -4650,6 +4923,15 @@ function onComboPopupHit(p: { raw: any; owner: any }) {
     st.stage?.setComboTitle?.(st.ownerName, title)
     st.index = idx
     status.value = `ComboBox → ${title}`
+    if (st.stage === typePanelStage.value) {
+      const spec = enumSpec(docSelected.value?.kind, st.ownerName)
+      if (spec) {
+        const value = enumValueOfLabel(spec, title)
+        closeCombo()
+        if (value !== null) void applyTypeEnum(spec, value, title)
+        return
+      }
+    }
     if (st.ownerName === 'group' && leftTab.value === 'library') {
       closeCombo()
       void applyLibraryGroup(title)
@@ -6130,6 +6412,7 @@ onMounted(async () => {
     },
     hits,
     dispatch,
+    openDocument: (pkgName: string, name: string) => openDoc({ package: pkgName, name }),
     openCreatePackage,
     openCreateComponent,
     openImport,
@@ -6182,6 +6465,53 @@ onMounted(async () => {
         typeKey: typePanelKey.value,
         typeReady: !!typePanel.value,
       }
+    },
+    get typePanelKey() {
+      return typePanelKey.value
+    },
+    get typePanelComp() {
+      return typePanel.value?.component ?? ''
+    },
+    get typePanelSize() {
+      return typePanel.value?.size ?? ''
+    },
+    get typePanelCacheKeys() {
+      return [...typePanelCache.keys()]
+    },
+    typePanelValue: (name: string) => String(typePanelStage.value?.getInput?.(name) ?? ''),
+    get typePanelColors() {
+      return typeColorBoxes.value.map((c) => ({ ...c }))
+    },
+    typePanelControlRect: (name: string) => {
+      const st = typePanelStage.value
+      const scene = (st?.getScene?.() ?? []) as any[]
+      const it = scene.find(
+        (x) => x.kind === 'component' && Number(x.depth ?? 0) === 0 && x.name === name,
+      )
+      if (!it) return null
+      // 面板里不少控件实例不写 size（bgColorEnabled / frame / 颜色框），
+      // scene 的 w/h 是 0；用它的第一个有尺寸的子元素作为可点区域。
+      let x = Number(it.x ?? 0)
+      let y = Number(it.y ?? 0)
+      let w = Number(it.w ?? 0)
+      let h = Number(it.h ?? 0)
+      if (!(w > 0 && h > 0)) {
+        const idx = scene.indexOf(it)
+        for (let i = idx + 1; i < scene.length; i++) {
+          const s = scene[i]
+          if (Number(s.depth ?? 0) <= Number(it.depth ?? 0)) break
+          if (Number(s.w ?? 0) > 0 && Number(s.h ?? 0) > 0) {
+            x = Number(s.x ?? 0)
+            y = Number(s.y ?? 0)
+            w = Number(s.w ?? 0)
+            h = Number(s.h ?? 0)
+            break
+          }
+        }
+      }
+      const at = st?.toClientAt?.(x, y)
+      if (!at) return null
+      return { x: at.x, y: at.y, w: w * at.sx, h: h * at.sy, sx: at.sx, sy: at.sy }
     },
     commands: [
       'validate',
@@ -6435,7 +6765,7 @@ onBeforeUnmount(() => {
                 </div>
               </div>
             </div>
-            <aside class="shell-inspector">
+            <aside class="shell-inspector" @scroll="refreshTypeColorBoxes()">
               <div class="shell-inspector-title">
                 属性 · {{ docSelected?.name || '未选择' }}
                 <span v-if="docSelectedIds.length > 1">· 已选 {{ docSelectedIds.length }}</span>
@@ -6495,11 +6825,12 @@ onBeforeUnmount(() => {
                   :transparent="true"
                   :pages="typePanelPages"
                   @hit="onTypePanelHit"
+                  @rendered="onTypePanelRendered"
                 />
               </div>
               <div v-if="typePanel" class="shell-official-actions">
                 <button :disabled="docBusy" @click="saveTypePanel">应用类型属性</button>
-                <button @click="prefillTypePanel">还原</button>
+                <button @click="prefillTypePanel()">还原</button>
               </div>
               <details class="shell-more">
                 <summary>更多属性</summary>
@@ -7308,6 +7639,21 @@ onBeforeUnmount(() => {
         :transparent="true"
       />
     </div>
+              <input
+                v-for="c in typeColorBoxes"
+                :key="c.control"
+                class="shell-type-color"
+                type="color"
+                :data-attr="c.attr"
+                :value="c.value"
+                :style="{
+                  left: `${c.left}px`,
+                  top: `${c.top}px`,
+                  width: `${c.width}px`,
+                  height: `${c.height}px`,
+                }"
+                @input="onTypeColorInput(c, $event)"
+              />
     <div v-if="status" class="shell-status">{{ status }}</div>
     <div v-if="error" class="shell-error">{{ error }}</div>
   </div>
@@ -7720,6 +8066,21 @@ onBeforeUnmount(() => {
 }
 .shell-type-panel {
   width: 270px;
+}
+.shell-type-color {
+  position: absolute;
+  z-index: 15;
+  padding: 0;
+  border: 1px solid #666;
+  background: transparent;
+  cursor: pointer;
+  opacity: 0.9;
+}
+.shell-type-color::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+.shell-type-color::-webkit-color-swatch {
+  border: 0;
 }
 .shell-hierarchy-official {
   width: 270px;

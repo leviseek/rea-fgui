@@ -1,19 +1,19 @@
 {
-  "generatedAt": "2026-11-06T16:49:09.307Z",
+  "generatedAt": "2026-11-07T16:00:13.798Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\64.txt",
   "fingerprint": {
     "git": {
-      "rev": "32926c3448bb69f39b6c2b714045db344484928a",
+      "rev": "cf2de08eda209526a4950a13db7865da209219cb",
       "dirty": true,
-      "subject": "feat: 补齐文档对齐与转换命令"
+      "subject": "feat: 补齐 Library 右键菜单与包级操作"
     },
     "dist": {
-      "hash": "0ab843c31176d9b7",
-      "files": 48,
-      "bytes": 1598352,
+      "hash": "8a95091d5993e4a8",
+      "files": 49,
+      "bytes": 1628504,
       "scope": "viewer-src+public+lock"
     },
     "backend": {

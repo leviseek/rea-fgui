@@ -52,7 +52,7 @@
 | P4.28 Drag/Drop | Library 拖 Checkbox 到 Button 文档 → struct.add 落盘并重载；多 Stage ref 隔离，`?library=1` 菜单按标题文本命中 | `node scripts/shell_dragdrop_smoke.mjs`；见 [p4-shell.md](p4-shell.md) |
 | 编辑器工作区（官方 UI） | 官方 DocumentView/HierarchyView/BasicPropsPanel/TimelineView 接入；Library 从 y=54 起、文档落在 DocumentView 的 docContainer；tabs 切换/关闭、层级选中、基本属性应用、动效列表/播放；自绘面板只作 fallback/「更多属性」 | `node scripts/shell_editor_smoke.mjs`；见 [p4-shell.md](p4-shell.md) §33 |
 | 动效编辑 | Inspector 表格式 time/type/target/value/duration 编辑，`/api/transitions` 整体重建 `<transition>`；官方 TimelineView 显示 transition 名称并可点击播放 | `shell_editor_smoke`（newVersionShow time 0→7）；`cargo test -p fgui-model transitionedit` |
-| 专用属性面板 | 按选中 kind 加载官方 Text/Image/Graph/Com/List/Group/Loader/MovieClip PropsPanel；TextPropsPanel 已绑定 text/fontSize/leading/letterSpacing/bold/italic/underline/strike/align/vAlign 并可写回；Image 绑定 brightness/flip/fillAmount | `node scripts/shell_editor_smoke.mjs`（TextPropsPanel 改 text=EditorProbe）；其余面板字段按同一注册表继续补 |
+| 专用属性面板 | 按选中 kind 加载官方 Text/Image/Graph/Com/List/Group/Loader/MovieClip PropsPanel；8 个面板的主字段已建立“控件名→XML 属性”显式映射：Graph（type/lineSize/corner/lineColor/fillColor/sides/startAngle）、List（layout/overflow/renderOrder/selectionMode/align/vAlign/treeView/lineGap/colGap/margin/apexIndex/defaultItem/lineItemCount）、Group（name/xy/size/visible/advanced/layout/gaps/excludeInvisibles/autoSizeDisabled/mainGridIndex）、Loader（url/fill/shrinkOnly/autoSize/align/vAlign/frame/playing/color/fillMethod/fillOrigin/fillClockwise/fillAmount）、Com（size/restrictSize/pivot/anchor/initName/overflow/margin/opaque/bgColorEnabled/bgColor）、MovieClip（frame/playing/color/brightness）、Text（text/font/fontSize/leading/letterSpacing/autoSize/color/bold 等）、Image（color/brightness/flip/fillMethod/fillOrigin/fillClockwise/fillAmount）；输入框批量应用，下拉/复选/单选/颜色即时写盘；重新选中后面板预填仍为新值 | `node scripts/shell_type_panels_smoke.mjs`（44 项 + advanced 原文检查）；见 [p4-shell.md](p4-shell.md) §44 / [editor-parity.md](editor-parity.md) §5.4 |
 | 关系/齿轮/分组 | relation/gear* 子节点增删改（`/api/node`，保留其它字节）；成组/解组走 struct+set 批次；Inspector 有官方条目编辑 | `node scripts/shell_node_smoke.mjs`（2 元件成组/解组、relation 增改删、gearDisplay 增删）；`cargo test -p fgui-model nodeedit` |
 | 关键帧时间轴 | Inspector 时间轴有播放头/标尺；点击标尺 scrub 预览；添加/删除关键帧；拖动改 time、拖右缘改 duration；保存走 `/api/transitions` | `node scripts/shell_timeline_smoke.mjs`（2→3 帧、frame 28、拖到 35、写回） |
 | MovieClip 预览 | Library 双击 `.jta` 打开帧浏览：播放/暂停、前后帧、滑杆、0.5–4×、loop；导入入口支持 movieclip kind | `node scripts/shell_movieclip_smoke.mjs`（loading.jta 6 帧，1→3） |
@@ -277,6 +277,17 @@ warn 并跳过基线/发布字节；已提交的 287 ours 图仍会逐张复算�
    Update Resource、Copy URL/Name、Reveal、Locate Current Document、Package Settings、
    Remove Package（跨包引用保护）、Favorites/Groups（`settings/Library.json`）。
    未实现动作仍返回 `{unsupported:true}`；详见 [p4-shell.md](p4-shell.md) §32/§40/§41/§43。
+   2026-11-07 第四批补齐专用属性面板主字段（`shell_type_panels_smoke`）：面板控件名与
+   XML 属性名不一致的字段（`cornerRadius→corner`、`columnGap→colGap`、
+   `overflow2→overflow`、`treeViewEnabled→treeView`、`repeatX/Y→lineItemCount`、
+   `x/y→xy`、`width/height→size`、`pivotX/Y→pivot`、min/max→`restrictSize`）已显式
+   映射；下拉/复选/单选/颜色即时写盘，颜色用原生 `input[type=color]` 覆盖官方
+   `ColorInputWithPreset`（保留 `#AARRGGBB` alpha）。同时修了三个真实渲染/交互缺口：
+   面板切换时 `comboTitle` 覆盖遇到无扩展宿主会抛异常（Group 面板）、复合输入
+   `FontSizeInput` 与零尺寸输入宿主（Loader/MovieClip 的 frame）取不到真实输入值、
+   高面板缩放后点击/颜色框落点偏移（新增 `Stage.toClientAt` + 面板渲染事件）。
+   边界：Graph 多边形点/距离/reset、List 控制器字段、Com mask/hitTestSource/extentionId、
+   查看器对 Group 布局/图片 fill 的视觉重排仍未做；写盘与发布语义不受影响。
 
 ## 4. 复现
 

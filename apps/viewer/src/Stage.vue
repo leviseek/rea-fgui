@@ -117,6 +117,7 @@ const emit = defineEmits<{
   enter: [p: { id: string; name: string }]
   hit: [p: { raw: any; owner: any; comp?: any; clientX?: number; clientY?: number }]
   hover: [p: { text: string; clientX: number; clientY: number } | null]
+  rendered: [p: { key: string }]
 }>()
 
 const wrap = ref<HTMLDivElement | null>(null)
@@ -2386,9 +2387,9 @@ async function prepareChild(
     out.push({
       el: attrsChanged ? { ...el, attrs } : el,
       ext:
-        comboTitle === undefined
+        comboTitle === undefined || !baseExt
           ? baseExt
-          : { ...baseExt!, attrs: { ...baseExt!.attrs, __comboTitle: comboTitle } },
+          : { ...baseExt, attrs: { ...baseExt.attrs, __comboTitle: comboTitle } },
     })
   }
   // 组位移传播：HierarchyView_item 的分隔线/状态按钮都挂在
@@ -5721,14 +5722,26 @@ function clearRuntimeData(): boolean {
 }
 
 function findInput(name: string): SceneItem | null {
-  return (
-    scene.find(
-      (s) =>
-        s.kind === 'component' &&
-        (s.name === name || s.id === name) &&
-        isInputSource(s.source),
-    ) ?? null
+  const direct = scene.find(
+    (s) =>
+      s.kind === 'component' &&
+      (s.name === name || s.id === name) &&
+      isInputSource(s.source),
   )
+  if (direct) return direct
+  // 复合输入控件（FontSizeInput / FontInput）本身不是 Input/ 源，
+  // 真正可编辑的是它内部的 NumericInput/ResourceInput。
+  const hostAt = scene.findIndex(
+    (s) => s.kind === 'component' && (s.name === name || s.id === name),
+  )
+  if (hostAt < 0) return null
+  const depth = Number(scene[hostAt].depth ?? 0)
+  for (let i = hostAt + 1; i < scene.length; i++) {
+    const s = scene[i]
+    if (Number(s.depth ?? 0) <= depth) break
+    if (s.kind === 'component' && isInputSource(s.source)) return s
+  }
+  return null
 }
 
 /** 设置输入控件实例（按实例名或 id）的运行时文本；供官方对话框预填/读取。 */
@@ -5806,6 +5819,16 @@ function toSceneAt(clientX: number, clientY: number) {
   return toScene({ clientX, clientY })
 }
 
+/** 设计坐标 → 客户端坐标；面板被缩放/根级 relation 撑高时也能精确落点。 */
+function toClientAt(x: number, y: number) {
+  const cv = canvas.value
+  if (!cv) return null
+  const r = cv.getBoundingClientRect()
+  const sx = r.width / Math.max(1e-6, rootCanvasW)
+  const sy = r.height / Math.max(1e-6, rootCanvasH)
+  return { x: r.left + x * sx, y: r.top + y * sy, sx, sy }
+}
+
 /** 客户端坐标下的场景项（含 listIndex/tooltip/source）。 */
 function hitAt(clientX: number, clientY: number): SceneItem | null {
   const p = toSceneAt(clientX, clientY)
@@ -5875,6 +5898,7 @@ defineExpose({
   setComponentTitle,
   setText,
   toSceneAt,
+  toClientAt,
   hitAt,
   getScene,
   listScroll,
@@ -6083,6 +6107,7 @@ async function renderOnce() {
     }
   }
   drawOverlay()
+  emit('rendered', { key: `${props.pkg}/${props.comp?.component ?? ''}` })
   if (traceOn()) (window as any).__trace = (window as any).__trace ?? []
 }
 

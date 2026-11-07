@@ -599,3 +599,61 @@ scene 就绪轮询，不再依赖固定 sleep。
 - 验收：`node scripts/shell_library_menu_smoke.mjs` 36 项，覆盖菜单文案、Copy URL、
   导出开关、空文件夹、替换文件、定位展开、收藏移除、分组保存/过滤/ComboBox 切回、
   包设置落盘、空包删除、Basic 删除保护、Reveal dry-run。
+
+
+## 44. 专用属性面板主字段（2026-11-07 第四批）
+
+- **映射表**：`apps/viewer/src/editor/typePanels.ts` 集中维护官方
+  `Builder/inspectors/*PropsPanel.xml` 控件名 → XML 属性。面板名与属性名不一致的
+  字段全部显式写死，不再靠“同名属性自动预填”的兜底：
+  - `GraphPropsPanel`：`type`（无/矩形/椭圆/多边形/正多边形）、`lineSize`、
+    `cornerRadius → corner`、`lineColor`、`fillColor`、`sides`、`startAngle`。
+  - `ListPropsPanel`：`layout`、`overflow2 → overflow`、
+    `childrenRenderOrder → renderOrder`、`selectionMode`、`align/vAlign`、
+    `treeViewEnabled → treeView`、`lineGap`、`columnGap → colGap`、`margin`、
+    `apexIndex`、`defaultItem`；`repeatY/repeatX → lineItemCount`（按 layout 取向）。
+  - `GroupPropsPanel`：`name`、`x/y → xy`、`width/height → size`、`visible`、
+    `advanced`、`layout`、`lineGap`、`columnGap → colGap`、`excludeInvisibles`、
+    `autoSizeDisabled`、`hasMainGrid + mainGridIndex`（`>=0` 即勾选）。
+  - `LoaderPropsPanel`：`url`、`fill`、`shrinkOnly`、`autoSize`、`align/vAlign`、
+    `frame`、`playing`、`color`、`fillMethod`、`fillOrigin`、`fillClockwise`、
+    `fillAmount`。
+  - `ComPropsPanel`：`width/height → size`、`minWidth/maxWidth/minHeight/maxHeight →
+    restrictSize`（顺序 minW,maxW,minH,maxH）、`pivotX/pivotY → pivot`、
+    `anchor`、`initName`、`overflow2 → overflow`、`margin`、`opaque`、
+    `bgColorEnabled`、`bgColor`。
+  - `MovieClipPropsPanel`：`frame`、`playing`、`color`、`brightness`。
+  - `TextPropsPanel`/`ImagePropsPanel`：补 `font/color/autoSize/clearOnPublish`、
+    `fillMethod/fillOrigin/fillClockwise/color` 等。
+- **写回方式**：输入框走“应用类型属性”批量 `set`；下拉/复选/单选/颜色在点击时即时
+  `set`，失败仍由命令层整批回滚。默认项（List `column`、Group `none`、Graph 无类型、
+  Loader `fill=none`、Text autoSize 自动等）写回时删除属性，保持官方 XML 习惯。
+- **控制器联动**：`typePanelPages` 把当前属性换算成面板根控制器页
+  （Graph `shape`、Group `advanced/layout`、List `c1`、Text/List/Loader
+  `align/verticalAlign`），gearDisplay/gearXY 的依赖字段随官方面板显示。
+- **颜色**：官方 `ColorInputWithPreset` 上覆盖原生 `<input type="color">`；预填
+  把 `#AARRGGBB` 转 `#RRGGBB`，写回保留原 alpha（缺省补 `ff`）。颜色框是
+  `.shell` 的绝对定位子元素，不随 inspector 的 offsetParent 漂移；滚出视口时隐藏。
+- **面板就绪**：`Stage` 新增 `rendered` 事件；类型面板首次渲染后预填，慢面板
+  （Group/Text 冷启动数秒）不再靠固定重试预算。高面板被 Stage 缩放到 300px 内时，
+  用 `Stage.toClientAt` 把组件坐标换算到客户端坐标，点击/颜色框不再按组件像素硬点。
+- **顺带修复的真实缺陷**：
+  - 面板切换时旧 `comboTitle` 覆盖遇到无扩展宿主会抛
+    `Cannot read properties of null (reading 'attrs')`（List→Group 必现）；已加
+    空扩展保护。
+  - `FontSizeInput` 等复合输入的真实输入在内部 Input；`findInput` 现在会查宿主子树。
+  - Loader/MovieClip 的 `frame` 控件实例不写 size，scene 的 w/h 为 0，点击时
+    `inputOwnerAt` 取不到宿主；零尺寸宿主改为按绘制顺序认最近的 Input。
+  - 面板控件实例常无 size（`bgColorEnabled`、`frame`、颜色框）；自动化点击用
+    “第一个有尺寸的子元素”作为可点区域。
+  - `shell_library_menu_smoke` 三处时序：导出前等 shell 行状态同步、分组 ComboBox
+    已打开时不再点一次（避免把弹层点关）、Locate 前等 `refreshLibrary` 稳定。
+  - `shell_smoke` / `shell_create_smoke` 的固定 sleep 改为等待 UI 状态（Help 菜单
+    项渲染后再点 About、create 对话框输入/OK 结果）；只改验收脚本，不改产品逻辑。
+- 验收：`node scripts/shell_type_panels_smoke.mjs` —— 临时工程新建
+  `Builder/TypePanelsProbe.xml`，覆盖 Graph/List/Group/Loader/MovieClip/Com/Text/
+  Image 共 44 项；包含改输入框→应用、下拉/复选/颜色即时写盘、重新选中后的预填
+  仍在，以及 Group advanced 关闭后的 XML 原文检查。
+- 已知边界见 [editor-parity.md](editor-parity.md) §5.4：Graph 多边形点/距离/reset、
+  List 控制器下拉、Com mask/hitTest/extention、查看器对 Group 布局与图片 fill 的
+  视觉重排仍未做。

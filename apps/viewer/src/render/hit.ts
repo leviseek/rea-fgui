@@ -109,7 +109,9 @@ export function inputOwnerAt(
   for (let i = idx; i >= 0; i--) {
     const s = scene[i]
     if (s.kind !== 'component' || !isInputSource(s.source)) continue
-    if (px !== undefined && py !== undefined) {
+    // 面板里的输入控件实例常不写 size（如 LoaderPropsPanel 的 frame），
+    // scene 的 w/h 是 0；此时按绘制顺序认最近的 Input 组件，不再做矩形包含。
+    if (px !== undefined && py !== undefined && s.w > 0 && s.h > 0) {
       if (px < s.x || px > s.x + s.w || py < s.y || py > s.y + s.h) continue
     }
     return s

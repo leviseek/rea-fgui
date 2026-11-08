@@ -334,6 +334,7 @@ node scripts/shell_view_menu_smoke.mjs       # §46 View 网格/面板显隐/大
 node scripts/shell_movieclip_edit_smoke.mjs  # §47 MovieClip .jta 帧编辑
 node scripts/shell_graph_edit_smoke.mjs      # §48 Graph 多边形点编辑
 node scripts/shell_list_controller_smoke.mjs # §49 List 控制器/滚动条设置
+node scripts/shell_list_items_smoke.mjs      # §50 List 布局/树/列表项
 ```
 
 ## 32. 明确边界（P4 目标内已收口，以下不在本轮）
@@ -664,10 +665,9 @@ scene 就绪轮询，不再依赖固定 sleep。
   `Builder/TypePanelsProbe.xml`，覆盖 Graph/List/Group/Loader/MovieClip/Com/Text/
   Image 共 44 项；包含改输入框→应用、下拉/复选/颜色即时写盘、重新选中后的预填
   仍在，以及 Group advanced 关闭后的 XML 原文检查。
-- 已知边界见 [editor-parity.md](editor-parity.md) §5.4：List 的 `layoutEdit/treeOption/
-  editItems`、Com mask/hitTest/extention、查看器对 Group 布局与图片 fill 的视觉重排
-  仍未做。Graph 多边形点编辑、List 控制器下拉与 `scrollEdit` 已在第八/九批补齐
-  （§48/§49）。
+- 已知边界见 [editor-parity.md](editor-parity.md) §5.4：Com mask/hitTest/extention、
+  查看器对 Group 布局与图片 fill 的视觉重排仍未做。Graph 多边形点编辑、List
+  控制器下拉/`scrollEdit`、List 布局/树/列表项已在第八/九/十批补齐（§48/§49/§50）。
 
 ## 45. File 剩余项与 `.fairypackage`（2026-11-08 第五批）
 
@@ -845,5 +845,58 @@ scene 就绪轮询，不再依赖固定 sleep。
   `validate.errors=0`。全量 shell 冒烟 37/37 PASS。
 - **边界**：控制器下拉是原生 select 覆盖官方 DropdownButton，不是官方 PopupMenu 的
   逐像素复刻，但属性/撤销语义一致；`scrollEdit` 本批只接 List（`scrollBarRes`），
-  Com 的滚动设置未接；`layoutEdit/treeOption/editItems` 仍未接，ListItemsEditDialog
-  需要后端 `<item>` 级编辑命令。
+  Com 的滚动设置未接。`layoutEdit/treeOption/editItems` 已在第十批补齐（§50）。
+
+## 50. List 布局 / 树 / 列表项编辑（2026-11-08 第十批）
+
+- **入口与官方组件**：`ListPropsPanel` 的 `layoutEdit`（IconButton，245,6）打开
+  `Builder/inspectors/popup/ListLayoutPropsPanel.xml`（293×103）；
+  `treeOption`（IconButton，151,267，gearDisplay `c1=1`）打开
+  `Builder/inspectors/popup/TreeSettingsPanel.xml`（293×83）；
+  `editItems`（Button，109,319）打开 `Builder/dialogs/ListItemsEditDialog.xml`
+  （688×500），行组件是 `Builder/dialogs/ListItemsEdit_item.xml`（650×21）。
+- **layoutEdit**：官方三开关直接映射 XML：
+  - `autoResizeItem` → `autoItemSize`（canonical；读入兼容 `autoResizeItem` 别名）。
+    单列/单行默认 true，flow/pagination 默认 false；等于默认值时删除属性，否则写
+    `true/false`，并清掉旧别名。
+  - `foldInvisibleItems`：true 写属性，false 删除（默认 false）。
+  - `scrollItemToViewOnClick`：false 写属性，true 删除（默认 true）。
+  面板打开时按当前 XML 预填（Stage page + 三个开关），切换即时 `/api/commands`
+  写盘，每条一次撤销。面板是居中模态承载官方组件；取消/点外只关闭面板，不撤销
+  已即时写入的开关（与官方 popover 的即时语义一致）。
+- **treeOption**：仅在 `treeView="true"` 时按钮可见。预填 `indent`（默认 15）与
+  `clickToExpand` 标题（否/单击/双击）；`indent` 回车/失焦写 `indent`（0–200），
+  ComboBox 选择写 `clickToExpand`（0/1/2）。两项即时写盘、单独撤销。
+- **editItems**：官方对话框壳 + 官方标题栏/工具条/`clearOnPublish`/底部按钮；
+  列表区用与 `ListItemsEdit_item` 列位置一致的 HTML 输入层（url/title/icon/name/
+  level，index 列只读）。工具条：
+  - `addItem` 追加空项；`insertItem` 插到当前项之前；`removeItem` 删除当前项；
+  - `moveUp/moveDown` 与相邻项交换；所有操作只改草稿。
+  `apply` 把结构与字段差异合并成一批命令写入并保持打开；`save` 写入并关闭；
+  `cancel` 丢弃草稿（已 Apply 的写入不回滚）。`clearOnPublish` 写 list 的
+  `clearOnPublish="true"`（取消勾选删除）。一次 Apply/Save 的所有 List 项变更
+  是一条撤销记录。
+- **后端 `list_item` 命令**：`crates/fgui-model/src/listedit.rs`。字段
+  `op`（insert/remove/move/set/restore）、`package/component`、`element`（list id/name）、
+  `index`/`to`、`attrs/remove`、`raw`（restore）、`collapse_if_empty`。只操作
+  `<list>`/`<tree>` 的 `<item>` 直接子级，0 起下标；不依赖 item 的 id。
+  - 结构编辑沿用组件行尾/缩进；自闭合 `<list .../>` 首次插入会展开，撤销 add 回到
+    自闭合原样；
+  - `set` 只改给定属性/删除给定属性，item 的其它属性与 `<property>` 子节点原样保留；
+  - `restore` 用 `write_raw_element` 保存的原文恢复删除项；所有逆命令进入 journal。
+  - 命令层 `Command::ListItem` 与 `set/struct` 同批执行；失败/校验新增 error 整批回滚。
+- **发布器**：`parse_list` 在 `clearOnPublish="true"` 时不再输出静态 `<item>`
+  （与 `autoClearItems="true"` 同口径）。
+- **验收**：`node scripts/shell_list_items_smoke.mjs` —— `layoutEdit/treeOption/editItems`
+  三个入口真实点击；layout 默认预填、三开关写盘与重开预填；treeView 开关后
+  `indent=22`/`clickToExpand=2` 与重开预填；列表项工具条增/插/移/删、行字段写
+  url/title/level、`clearOnPublish`；Apply 保持打开、Save 关闭、Cancel 不写盘；
+  逐条撤销回到种子 XML 字节；`validate.errors=0`。
+  `cargo test -p fgui-model --test list_items` 3 项（结构/字段/自闭合列表与撤销字节）；
+  `cargo test -p fgui-publish --lib xml_list_clear_on_publish_drops_items` 1 项。
+  全量 `shell_*_smoke` 38/38 PASS。
+- **边界**：小面板居中而非贴按钮 popover；行输入为 HTML 层，不是官方
+  `ListItemInput` 像素复刻；只暴露五个行字段（已有项的 selectedTitle/selectedIcon/
+  controllers/isFolder/property 保留，新增项不写）；`add` 末尾、`insert` 当前项前；
+  删除全部项留下 `<list></list>`（不自闭合）；Apply 后 Cancel 不回滚；发布
+  `clearOnPublish` 暂无独立官方字节 golden。Com 的 `scrollEdit` 仍未接。

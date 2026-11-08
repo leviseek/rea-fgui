@@ -61,12 +61,12 @@ pub struct StructReport {
 // 格式探测
 // ---------------------------------------------------------------------------
 
-struct Style {
-    eol: &'static str,
-    unit: usize,
+pub(crate) struct Style {
+    pub(crate) eol: &'static str,
+    pub(crate) unit: usize,
 }
 
-fn detect_style(comp: &Component) -> Style {
+pub(crate) fn detect_style(comp: &Component) -> Style {
     let text = comp.to_bytes();
     let eol = if text.contains("\r\n") { "\r\n" } else { "\n" };
     let mut unit = 2;
@@ -83,7 +83,7 @@ fn detect_style(comp: &Component) -> Style {
     Style { eol, unit }
 }
 
-fn indent(style: &Style, depth: usize) -> String {
+pub(crate) fn indent(style: &Style, depth: usize) -> String {
     " ".repeat(style.unit * depth)
 }
 
@@ -136,7 +136,7 @@ fn children_position(parent: &Element, element_index: usize) -> usize {
     parent.children.len()
 }
 
-fn remove_element_from(parent: &mut Element, element_index: usize) {
+pub(crate) fn remove_element_from(parent: &mut Element, element_index: usize) {
     let pos = children_position(parent, element_index);
     if pos >= parent.children.len() {
         return;
@@ -149,7 +149,7 @@ fn remove_element_from(parent: &mut Element, element_index: usize) {
     }
 }
 
-fn insert_element_at(
+pub(crate) fn insert_element_at(
     parent: &mut Element,
     element_index: usize,
     elem: Element,
@@ -178,7 +178,7 @@ fn insert_element_at(
     parent.children.insert(pos + 1, Node::Elem(elem));
 }
 
-fn parse_element_fragment(raw: &str) -> Result<Element> {
+pub(crate) fn parse_element_fragment(raw: &str) -> Result<Element> {
     let wrapped = format!("<rea-restore>{raw}</rea-restore>");
     let doc = fgui_xml::parse(&wrapped)
         .map_err(|e| Error::Invalid(format!("restore 片段解析失败：{e}")))?;
@@ -192,7 +192,7 @@ fn parse_element_fragment(raw: &str) -> Result<Element> {
         .ok_or_else(|| Error::Invalid("restore 片段里没有元素".into()))
 }
 
-fn build_element(kind: &str, attrs: &BTreeMap<String, String>) -> Element {
+pub(crate) fn build_element(kind: &str, attrs: &BTreeMap<String, String>) -> Element {
     Element {
         name: kind.to_string(),
         attrs: attrs

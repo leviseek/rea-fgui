@@ -186,6 +186,19 @@ export interface StructReport {
 export type Command =
   | { type: 'set'; package: string; component: string; element: string; attrs?: Record<string, string>; remove?: string[] }
   | { type: 'struct'; [key: string]: unknown }
+  | {
+      type: 'list_item'
+      op: 'insert' | 'remove' | 'move' | 'set' | 'restore'
+      package: string
+      component: string
+      element: string
+      index?: number
+      to?: number
+      attrs?: Record<string, string>
+      remove?: string[]
+      raw?: string
+      collapse_if_empty?: boolean
+    }
 
 export interface CommandReport {
   dry_run: boolean

@@ -451,8 +451,9 @@ fn parse_list(e: &Element) -> ListDef {
         list.line_count = item_count as i16;
     }
     list.column_gap = int_attr(e, "colGap", int_attr(e, "columnGap", 0)) as i16;
-    // autoClearItems=true 时官方发布 0 个 item（XML 里只是编辑器占位）
-    if !bool_attr(e, "autoClearItems", false) {
+    // autoClearItems / clearOnPublish=true 时官方发布 0 个 item
+    // （XML 里只是编辑器占位；后者是 ListItemsEditDialog 的“发布时自动清空”）。
+    if !bool_attr(e, "autoClearItems", false) && !bool_attr(e, "clearOnPublish", false) {
         for it in e.elems().filter(|x| x.name == "item") {
             list.items.push(ListItemDef {
                 url: attr(it, "url").map(str::to_string),
@@ -1100,6 +1101,27 @@ mod tests {
             ChildKind::Graph { graph_type, .. } => assert_eq!(*graph_type, 4),
             other => panic!("expected alias graph, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn xml_list_clear_on_publish_drops_items() {
+        let xml = r#"<?xml version="1.0" encoding="utf-8"?>
+<component size="100,100">
+  <displayList>
+    <list id="n1" name="l" xy="0,0" size="100,50" defaultItem="ui://abcdefghn1">
+      <item title="A"/>
+      <item title="B" level="1"/>
+    </list>
+    <list id="n2" name="l2" xy="0,60" size="100,40" defaultItem="ui://abcdefghn1" clearOnPublish="true">
+      <item title="C"/>
+    </list>
+  </displayList>
+</component>"#;
+        let def = parse_component(xml, 0).expect("parse");
+        let items = def.children[0].list.as_ref().expect("list").items.len();
+        assert_eq!(items, 2);
+        let cleared = def.children[1].list.as_ref().expect("list").items.len();
+        assert_eq!(cleared, 0, "clearOnPublish 应清空列表项");
     }
 
     #[test]

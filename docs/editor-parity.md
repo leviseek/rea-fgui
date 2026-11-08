@@ -186,9 +186,9 @@
 
 - Graph 的 `pointIndex/pointX/pointY/distance/shapeLocked/polygonEdit/resetAll`
   已在 2026-11-08 第八批接真实命令（见 §5.8）；不再需要在“更多属性”里手改 `points`。
-- List 的 `selectionController/pageController` 已在第九批接真实下拉（§5.9）；
-  `scrollEdit` 打开官方 `ScrollBarSettingDialog` 写 `scrollBarRes`。`layoutEdit/treeOption/
-  editItems` 仍未接；Com 的 `scrollEdit` 也未接（本批只接 List）。
+- List 的 `selectionController/pageController` 已在第九批接真实下拉（§5.9），
+  `scrollEdit` 写 `scrollBarRes`，`layoutEdit/treeOption/editItems` 已在第十批补齐
+  （§5.10）；Com 的 `scrollEdit` 仍未接（目前只接 List）。
 - Com 的 `mask/hitTestSource`（ChildObjectInput）、`reversedMask`、`extentionId`、
   `fitSize` 未接；Com 面板当前编辑的是选中的组件实例元素，不是组件定义根。
 - 查看器不重排 Group 的 hz/vt 布局、不绘制 image/loader 的 fillMethod/Origin/Amount；
@@ -418,14 +418,77 @@
   但写盘/撤销/预填与真实属性一致。
 - `scrollEdit` 本批只接 List（`scrollBarRes`）；Com 面板的 `scrollEdit`（组件根/实例
   滚动设置）未接。
-- `layoutEdit`、`treeOption`、`editItems` 仍未接；ListItemsEditDialog 需要后端
-  `<item>` 级增删改命令，暂不在本批。
+- `layoutEdit`/`treeOption`/`editItems` 已在第十批补齐（§5.10）。
+
+### 5.10 第十批（2026-11-08）：List 布局 / 树 / 列表项编辑
+
+- **官方证据**：`Builder/inspectors/popup/ListLayoutPropsPanel.xml`（293×103）的
+  `autoResizeItem` / `foldInvisibleItems` / `scrollItemToViewOnClick` 三个 Checkbox；
+  `Builder/inspectors/popup/TreeSettingsPanel.xml`（293×83）的 `indent`
+  （NumericInput）与 `clickToExpand`（ComboBox：否/单击/双击）；
+  `Builder/dialogs/ListItemsEditDialog.xml`（688×500）的标题栏、工具条
+  `addItem/insertItem/removeItem/moveUp/moveDown`、`clearOnPublish`、
+  save/apply/cancel 与 665×374 的 `list`；`Builder/dialogs/ListItemsEdit_item.xml`
+  （650×21）的 `url/title/icon/name/level` 五列与 `index` 列。XML 侧 canonical
+  `autoItemSize`（alias `autoResizeItem`）默认随布局：单列/单行 true，
+  flow/pagination false；`foldInvisibleItems` 默认 false，
+  `scrollItemToViewOnClick` 默认 true；`indent` 默认 15，`clickToExpand` 为 0/1/2。
+  `<item>` 可写 `url/title/icon/name/level/selectedTitle/selectedIcon/controllers/isFolder`，
+  `clearOnPublish` 是 list 属性（发布时清空静态项）。
+- **layoutEdit**：List 面板的 `layoutEdit` 打开官方 `ListLayoutPropsPanel`，三个
+  开关即时写盘：
+  - `autoResizeItem` → canonical `autoItemSize`；等于当前布局默认值时删除
+    `autoItemSize`/`autoResizeItem`，否则写 `autoItemSize="true|false"` 并清掉旧别名；
+  - `foldInvisibleItems` → true 时写 `"true"`，false 删除；
+  - `scrollItemToViewOnClick` → false 时写 `"false"`，true 删除。
+  读回时兼容 `autoItemSize` / `autoResizeItem`，并严格按 XML 默认值预填。
+- **treeOption**：只在 `treeView="true"` 时显示/可用（官方 `c1` 控制器 page 1）。
+  打开官方 `TreeSettingsPanel`；`indent` 输入框回车/失焦写 `indent`（0–200，默认 15），
+  ComboBox 选择写 `clickToExpand`（0 否 / 1 单击 / 2 双击）；两项都即时写盘。
+- **editItems**：打开官方 `ListItemsEditDialog` 壳，列表区叠一层与官方列位置一致的
+  HTML 输入层（官方列位置来自 `ListItemsEdit_item.xml`：url 29–191、title 196–322、
+  icon 327–498、name 502–603、level 608–648）。工具条操作只改草稿：
+  `addItem` 追加，`insertItem` 插到当前项之前，`removeItem` 删除当前项，
+  `moveUp/moveDown` 交换相邻项；行输入写 url/title/icon/name/level；
+  `clearOnPublish` 复选框切 list 属性。
+  - `apply`：把结构差异（insert/remove/move）、字段差异（set）与
+    `clearOnPublish` 合并成一批 `list_item` + `set` 命令，一次写入、一条撤销记录；
+  - `save`：同样写入并关闭；`cancel` 丢弃未应用的草稿，但不回滚已经 Apply 的结果；
+  - 打开期间文档或选中列表变化时拒绝写盘；非法 `ui://` 仍由工程校验整批回滚。
+- **后端命令**：新增 `crates/fgui-model/src/listedit.rs` 的 `list_item` 命令：
+  `insert | remove | move | set | restore`，目标为 `<list>`/`<tree>` 的
+  `<item>` 直接子级，下标 0 起；不依赖 `<item>` 没有的 id。结构编辑沿用组件的
+  缩进/行尾风格，支持自闭合 `<list .../>` 展开与撤销回原字节；`set` 只改给定属性
+  并保留未暴露的 item 子节点/属性。逆命令与其它命令一样进入 journal，可逐条撤销。
+- **发布器**：`crates/fgui-publish/src/xmlcomponent.rs` 的 `parse_list` 在
+  `clearOnPublish="true"` 时不再输出静态 `<item>`（与 `autoClearItems` 同口径）。
+- **验收**：`node scripts/shell_list_items_smoke.mjs` —— 官方 `ListPropsPanel` 的
+  `layoutEdit/treeOption/editItems` 入口、layout 三个开关写盘/预填、treeView 后
+  `indent=22` + `clickToExpand=2` 预填、列表项工具条增/插/移/删、行字段与
+  `clearOnPublish`、Apply 保持打开、Save 关闭、Cancel 不写盘、逐条撤销回种子字节、
+  `validate.errors=0`。`cargo test -p fgui-model --test list_items` 3 项；
+  `cargo test -p fgui-publish --lib xml_list_clear_on_publish_drops_items` 1 项。
+
+**边界（已知）**：
+
+- 两个小面板是居中模态承载官方组件，不是官方贴按钮弹出的 popover；字段变更即时写盘，
+  没有额外的 OK/Cancel；`treeOption` 只在 `treeView=true` 时开放。
+- `editItems` 的行输入是自建 HTML 层（列位置按官方 item 组件），不是官方
+  `ListItemInput` / `ListItemResourceInput` 的逐像素复刻；对话框壳、工具条、复选框与
+  底部按钮仍是官方组件。
+- 行字段只暴露 url/title/icon/name/level；已有项的 `selectedTitle`/`selectedIcon`/
+  `controllers`/`isFolder`/`<property>` 在 `set` 时原样保留，新增项不写这些字段。
+- `add` 追加到末尾、`insert` 插到当前项之前；`moveUp/moveDown` 只交换相邻项。
+  删除全部项会留下 `<list ...></list>`（不自闭合）；撤销 add 可恢复自闭合原样。
+- 一次 Apply/Save 的所有 List 项变更是一条撤销记录；Apply 后再 Cancel 不会回滚已写内容。
+- 发布器 `clearOnPublish` 没有单独的官方字节 golden，以官方字段语义与本地校验为准；
+  `autoClearItems` 既有行为不变。
 
 ## 6. 下一步优先级
 
-1. **补专用面板剩余交互**：Com mask/hitTest/extention；List 的 `layoutEdit`、
-   `treeOption`、`editItems`；再做图片/字体编辑。Graph 多边形点编辑、List 控制器下拉与
-   `scrollEdit` 已补齐（§5.8/§5.9）。
+1. **补专用面板剩余交互**：Com mask/hitTest/extention/fitSize 与 Com scrollEdit；
+   再做图片/字体编辑。Graph 多边形点编辑、List 控制器/滚动条、List 布局/树/列表项
+   已补齐（§5.8–§5.10）。
 2. **Library 剩余项**：Open with Default、Paste All、文件夹重命名/删除、分支包副本联动。
 3. **MovieClip 帧编辑后续**：Sprite 表导入、图片序列导出、`smoothing`/`atlas` 资源设置。
 4. **网格后续**：标尺/参考线；官方富文本工具按钮与右侧预览。

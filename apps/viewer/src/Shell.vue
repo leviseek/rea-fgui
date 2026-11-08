@@ -255,6 +255,62 @@ const scrollSettingsTarget = ref<{
 } | null>(null)
 const canvasSettingsStage = ref<any>(null)
 const canvasSettingsRenderedKey = ref('')
+// ListPropsPanel 的 layoutEdit / treeOption 弹层（官方 ListLayoutPropsPanel / TreeSettingsPanel）。
+const listLayout = ref<Comp | null>(null)
+const listLayoutStage = ref<any>(null)
+const listLayoutError = ref('')
+const listLayoutPrefilled = ref(false)
+const listLayoutTarget = ref<{
+  docKey: string
+  package: string
+  component: string
+  element: string
+} | null>(null)
+const listLayoutDraft = ref({
+  autoResizeItem: true,
+  foldInvisibleItems: false,
+  scrollItemToViewOnClick: true,
+})
+const listTree = ref<Comp | null>(null)
+const listTreeStage = ref<any>(null)
+const listTreeError = ref('')
+const listTreePrefilled = ref(false)
+const listTreeTarget = ref<{
+  docKey: string
+  package: string
+  component: string
+  element: string
+} | null>(null)
+const listTreeDraft = ref({ indent: 15, clickToExpand: 0 })
+// ListItemsEditDialog：官方对话框壳 + HTML 行编辑器（行字段映射 <item> 属性）。
+type ListItemRow = {
+  uid: number
+  url: string
+  title: string
+  icon: string
+  name: string
+  level: string
+}
+type ListItemBaseline = ListItemRow & { attrs: Record<string, string> }
+const listItems = ref<{
+  docKey: string
+  package: string
+  component: string
+  element: string
+  listName: string
+  rows: ListItemRow[]
+  baseline: ListItemBaseline[]
+  baselineClear: boolean
+  clearOnPublish: boolean
+  selected: number
+  dirty: boolean
+  busy: boolean
+  error: string
+  prefilled: boolean
+} | null>(null)
+const listItemsView = ref<Comp | null>(null)
+const listItemsStage = ref<any>(null)
+let listItemUid = 1
 // 官方 TextInputDialog（871×453）大文本编辑窗；入口是 TextArea 的 textEdit 图标。
 const bigTextView = ref<Comp | null>(null)
 const bigTextStage = ref<any>(null)
@@ -1631,6 +1687,18 @@ function onTypePanelHit(p: { raw: any; owner: any; comp?: any; clientX?: number;
     void openScrollSettings()
     return
   }
+  if (s.kind === 'list' && name === 'layoutEdit') {
+    void openListLayout()
+    return
+  }
+  if (s.kind === 'list' && name === 'treeOption') {
+    void openListTree()
+    return
+  }
+  if (s.kind === 'list' && name === 'editItems') {
+    void openListItems()
+    return
+  }
   if (s.kind === 'graph') {
     if (name === 'polygonEdit') {
       void graphToggleEdit()
@@ -1940,6 +2008,616 @@ function onBasicPropsHit(p: { raw: any; owner: any; comp?: any }) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// List 布局 / 树设置 / 列表项编辑（官方 ListLayoutPropsPanel、TreeSettingsPanel、
+// ListItemsEditDialog 的字段与语义）
+// ---------------------------------------------------------------------------
+
+function listSelection(): Elem | null {
+  const s = docSelected.value
+  return s && s.kind === 'list' ? s : null
+}
+
+function listTargetOf(s: Elem) {
+  return {
+    docKey: docKeyOf(),
+    package: doc.value?.package ?? '',
+    component: doc.value?.component ?? '',
+    element: s.id || s.name,
+  }
+}
+
+function listTargetAlive(target: { docKey: string; element: string } | null): boolean {
+  const s = listSelection()
+  return !!s && !!target && docKeyOf() === target.docKey && (s.id || s.name) === target.element
+}
+
+function listAutoItemDefault(attrs: Record<string, string>): boolean {
+  const layout = String(attrs.layout ?? 'column')
+  return layout !== 'flow_hz' && layout !== 'flow_vt' && layout !== 'pagination'
+}
+
+function syncListLayoutDraft() {
+  const s = listSelection()
+  if (!s) return
+  const auto = s.attrs.autoItemSize ?? s.attrs.autoResizeItem
+  listLayoutDraft.value = {
+    autoResizeItem:
+      auto === undefined ? listAutoItemDefault(s.attrs) : auto === 'true' || auto === '1',
+    foldInvisibleItems: (s.attrs.foldInvisibleItems ?? '') === 'true',
+    scrollItemToViewOnClick: (s.attrs.scrollItemToViewOnClick ?? '') !== 'false',
+  }
+}
+
+function setListLayoutPage(control: string, on: boolean) {
+  listLayoutStage.value?.setComponentPage?.(control, 'button', on ? '1' : '0')
+}
+
+function syncListLayoutPages() {
+  const d = listLayoutDraft.value
+  setListLayoutPage('autoResizeItem', d.autoResizeItem)
+  setListLayoutPage('foldInvisibleItems', d.foldInvisibleItems)
+  setListLayoutPage('scrollItemToViewOnClick', d.scrollItemToViewOnClick)
+}
+
+function onListLayoutRendered(p: { key: string }) {
+  if (!listLayout.value || p.key !== 'Builder/ListLayoutPropsPanel.xml') return
+  if (listLayoutPrefilled.value) return
+  listLayoutPrefilled.value = true
+  setTimeout(() => syncListLayoutPages(), 60)
+}
+
+async function openListLayout(): Promise<boolean> {
+  const s = listSelection()
+  if (!s || !doc.value) {
+    docNotice.value = '先选中一个列表'
+    return false
+  }
+  closeListTree()
+  listLayoutError.value = ''
+  listLayoutPrefilled.value = false
+  listLayoutTarget.value = listTargetOf(s)
+  syncListLayoutDraft()
+  try {
+    listLayout.value = await api.component(project, 'Builder', 'ListLayoutPropsPanel.xml')
+  } catch (e) {
+    listLayoutError.value = e instanceof Error ? e.message : String(e)
+    listLayout.value = null
+    listLayoutTarget.value = null
+    return false
+  }
+  await nextTick()
+  setTimeout(() => {
+    if (!listLayoutPrefilled.value) {
+      listLayoutPrefilled.value = true
+      syncListLayoutPages()
+    }
+  }, 260)
+  return true
+}
+
+function closeListLayout() {
+  listLayout.value = null
+  listLayoutStage.value = null
+  listLayoutError.value = ''
+  listLayoutPrefilled.value = false
+  listLayoutTarget.value = null
+}
+
+async function setListLayoutField(
+  key: 'autoResizeItem' | 'foldInvisibleItems' | 'scrollItemToViewOnClick',
+  on: boolean,
+): Promise<boolean> {
+  const s = listSelection()
+  const target = listLayoutTarget.value
+  if (!s || !target || !listTargetAlive(target)) {
+    listLayoutError.value = '当前选中的列表已改变'
+    return false
+  }
+  listLayoutDraft.value = { ...listLayoutDraft.value, [key]: on }
+  setListLayoutPage(key, on)
+  const attrs: Record<string, string> = {}
+  const remove: string[] = []
+  if (key === 'autoResizeItem') {
+    if (on === listAutoItemDefault(s.attrs)) {
+      if (s.attrs.autoItemSize !== undefined) remove.push('autoItemSize')
+      if (s.attrs.autoResizeItem !== undefined) remove.push('autoResizeItem')
+    } else {
+      attrs.autoItemSize = on ? 'true' : 'false'
+      if (s.attrs.autoResizeItem !== undefined) remove.push('autoResizeItem')
+    }
+  } else if (key === 'foldInvisibleItems') {
+    if (on) {
+      if (s.attrs.foldInvisibleItems !== 'true') attrs.foldInvisibleItems = 'true'
+    } else if (s.attrs.foldInvisibleItems !== undefined) remove.push('foldInvisibleItems')
+  } else if (on) {
+    if (s.attrs.scrollItemToViewOnClick !== undefined) remove.push('scrollItemToViewOnClick')
+  } else if (s.attrs.scrollItemToViewOnClick !== 'false') {
+    attrs.scrollItemToViewOnClick = 'false'
+  }
+  if (!Object.keys(attrs).length && !remove.length) return true
+  const rep = await applyTypeAttrs(attrs, remove, `已设置 ${key}`)
+  if (!rep) {
+    syncListLayoutDraft()
+    syncListLayoutPages()
+    return false
+  }
+  syncListLayoutDraft()
+  syncListLayoutPages()
+  return true
+}
+
+function onListLayoutHit(p: { raw: any; owner: any; comp?: any }) {
+  const name = String(p.comp?.name ?? p.owner?.name ?? p.raw?.name ?? '')
+  const d = listLayoutDraft.value
+  if (name === 'autoResizeItem') void setListLayoutField('autoResizeItem', !d.autoResizeItem)
+  else if (name === 'foldInvisibleItems') {
+    void setListLayoutField('foldInvisibleItems', !d.foldInvisibleItems)
+  } else if (name === 'scrollItemToViewOnClick') {
+    void setListLayoutField('scrollItemToViewOnClick', !d.scrollItemToViewOnClick)
+  }
+}
+
+function listTreeDefaults(s: Elem) {
+  const rawIndent = Number(s.attrs.indent ?? 15)
+  const indent = Number.isFinite(rawIndent)
+    ? Math.max(0, Math.min(200, Math.round(rawIndent)))
+    : 15
+  const rawClick = Number(s.attrs.clickToExpand ?? 0)
+  const clickToExpand = Number.isFinite(rawClick)
+    ? Math.max(0, Math.min(2, Math.round(rawClick)))
+    : 0
+  return { indent, clickToExpand }
+}
+
+function syncListTreeDraft() {
+  const s = listSelection()
+  if (!s) return
+  listTreeDraft.value = listTreeDefaults(s)
+}
+
+const TREE_CLICK_LABELS = ['否', '单击', '双击']
+
+function setListTreeInput(name: string, value: string, tries = 40) {
+  const ok = listTreeStage.value?.setInput?.(name, value)
+  if (!ok && tries > 0) setTimeout(() => setListTreeInput(name, value, tries - 1), 120)
+}
+
+function setListTreeCombo(tries = 40) {
+  const st = listTreeStage.value
+  const label = TREE_CLICK_LABELS[listTreeDraft.value.clickToExpand] ?? '否'
+  const itemsOk = st?.setComboBoxItems?.('clickToExpand', TREE_CLICK_LABELS)
+  const titleOk = st?.setComboTitle?.('clickToExpand', label)
+  if ((!itemsOk || !titleOk) && tries > 0) {
+    setTimeout(() => setListTreeCombo(tries - 1), 120)
+  }
+}
+
+function prefillListTree() {
+  setListTreeInput('indent', String(listTreeDraft.value.indent))
+  setListTreeCombo()
+}
+
+function onListTreeRendered(p: { key: string }) {
+  if (!listTree.value || p.key !== 'Builder/TreeSettingsPanel.xml') return
+  if (listTreePrefilled.value) return
+  listTreePrefilled.value = true
+  setTimeout(() => prefillListTree(), 60)
+}
+
+async function openListTree(): Promise<boolean> {
+  const s = listSelection()
+  if (!s || !doc.value) {
+    docNotice.value = '先选中一个列表'
+    return false
+  }
+  if ((s.attrs.treeView ?? '') !== 'true') {
+    docNotice.value = '先勾选 Tree View 再设置树选项'
+    return false
+  }
+  closeListLayout()
+  listTreeError.value = ''
+  listTreePrefilled.value = false
+  listTreeTarget.value = listTargetOf(s)
+  syncListTreeDraft()
+  try {
+    listTree.value = await api.component(project, 'Builder', 'TreeSettingsPanel.xml')
+  } catch (e) {
+    listTreeError.value = e instanceof Error ? e.message : String(e)
+    listTree.value = null
+    listTreeTarget.value = null
+    return false
+  }
+  await nextTick()
+  setTimeout(() => {
+    if (!listTreePrefilled.value) {
+      listTreePrefilled.value = true
+      prefillListTree()
+    }
+  }, 260)
+  return true
+}
+
+function closeListTree() {
+  listTree.value = null
+  listTreeStage.value = null
+  listTreeError.value = ''
+  listTreePrefilled.value = false
+  listTreeTarget.value = null
+}
+
+function onListTreeHit(p: { raw: any; owner: any; comp?: any }) {
+  const owner = p.comp ?? p.owner ?? p.raw
+  if (isComboOwner(owner)) {
+    void maybeOpenCombo(owner, listTree.value, listTreeStage.value)
+  }
+}
+
+async function applyListTreeIndent(value: string): Promise<boolean> {
+  const s = listSelection()
+  const target = listTreeTarget.value
+  if (!s || !target || !listTargetAlive(target)) {
+    listTreeError.value = '当前选中的列表已改变'
+    return false
+  }
+  const raw = Number(String(value).trim())
+  const indent = Number.isFinite(raw) ? Math.max(0, Math.min(200, Math.round(raw))) : 15
+  listTreeDraft.value = { ...listTreeDraft.value, indent }
+  setListTreeInput('indent', String(indent))
+  if (String(s.attrs.indent ?? '') === String(indent)) return true
+  const rep = await applyTypeAttrs({ indent: String(indent) }, [], '已设置树缩进')
+  if (!rep) {
+    syncListTreeDraft()
+    prefillListTree()
+    return false
+  }
+  syncListTreeDraft()
+  prefillListTree()
+  return true
+}
+
+async function applyListTreeClickToExpand(value: number): Promise<boolean> {
+  const s = listSelection()
+  const target = listTreeTarget.value
+  if (!s || !target || !listTargetAlive(target)) {
+    listTreeError.value = '当前选中的列表已改变'
+    return false
+  }
+  const idx = Math.max(0, Math.min(2, Math.round(value)))
+  listTreeDraft.value = { ...listTreeDraft.value, clickToExpand: idx }
+  setListTreeCombo()
+  if (String(s.attrs.clickToExpand ?? '0') === String(idx)) return true
+  const rep = await applyTypeAttrs({ clickToExpand: String(idx) }, [], '已设置点击展开方式')
+  if (!rep) {
+    syncListTreeDraft()
+    prefillListTree()
+    return false
+  }
+  syncListTreeDraft()
+  prefillListTree()
+  return true
+}
+
+function onListTreeInputCommit(p: { name: string; value: string }) {
+  // TreeSettingsPanel 只有一个可编辑输入（indent）；NumericInput 内部的真实输入名
+  // 不一定是宿主名，所以按“当前树设置面板的输入提交”处理。
+  if (listTree.value) void applyListTreeIndent(p.value)
+}
+
+/** 官方 ListItemsEditDialog 的行数据：<list> 直接子级里的 <item>。 */
+function listItemRowsFromDoc(list: Elem): ListItemBaseline[] {
+  const els = doc.value?.elements ?? []
+  let at = els.indexOf(list)
+  if (at < 0) {
+    at = els.findIndex((e) => (list.id && e.id === list.id) || (!list.id && e.name === list.name))
+  }
+  if (at < 0) return []
+  const out: ListItemBaseline[] = []
+  for (let i = at + 1; i < els.length; i++) {
+    const e = els[i]
+    if (e.depth <= list.depth) break
+    if (e.depth !== list.depth + 1 || e.kind !== 'item') continue
+    const attrs = { ...e.attrs }
+    out.push({
+      uid: listItemUid++,
+      url: String(attrs.url ?? ''),
+      title: String(attrs.title ?? ''),
+      icon: String(attrs.icon ?? ''),
+      name: String(attrs.name ?? ''),
+      level: String(attrs.level ?? ''),
+      attrs,
+    })
+  }
+  return out
+}
+
+function listItemRowFor(attrs: Record<string, string>): ListItemRow {
+  return {
+    uid: listItemUid++,
+    url: String(attrs.url ?? ''),
+    title: String(attrs.title ?? ''),
+    icon: String(attrs.icon ?? ''),
+    name: String(attrs.name ?? ''),
+    level: String(attrs.level ?? ''),
+  }
+}
+
+function listItemAttrs(row: ListItemRow): Record<string, string> {
+  const attrs: Record<string, string> = {}
+  for (const k of ['url', 'title', 'icon', 'name', 'level'] as const) {
+    if (row[k] !== '') attrs[k] = row[k]
+  }
+  return attrs
+}
+
+function listItemDiff(row: ListItemRow, base: ListItemRow) {
+  const attrs: Record<string, string> = {}
+  const remove: string[] = []
+  for (const k of ['url', 'title', 'icon', 'name', 'level'] as const) {
+    if (row[k] === base[k]) continue
+    if (row[k] === '') remove.push(k)
+    else attrs[k] = row[k]
+  }
+  return { attrs, remove }
+}
+
+function listItemsMarkDirty() {
+  if (listItems.value) listItems.value.dirty = true
+}
+
+function onListItemField(index: number, field: string, e: Event): void {
+  const st = listItems.value
+  const row = st?.rows[index]
+  if (!st || !row) return
+  const value = (e.target as HTMLInputElement).value
+  if (field === 'url') row.url = value
+  else if (field === 'title') row.title = value
+  else if (field === 'icon') row.icon = value
+  else if (field === 'name') row.name = value
+  else if (field === 'level') row.level = value
+  st.dirty = true
+}
+
+function syncListItemsClearPage() {
+  const st = listItems.value
+  listItemsStage.value?.setComponentPage?.(
+    'clearOnPublish',
+    'button',
+    st?.clearOnPublish ? '1' : '0',
+  )
+}
+
+function onListItemsRendered(p: { key: string }) {
+  if (!listItemsView.value || p.key !== 'Builder/ListItemsEditDialog.xml') return
+  if (!listItems.value || listItems.value.prefilled) return
+  listItems.value.prefilled = true
+  setTimeout(() => syncListItemsClearPage(), 60)
+}
+
+async function openListItems(): Promise<boolean> {
+  const s = listSelection()
+  if (!s || !doc.value) {
+    docNotice.value = '先选中一个列表'
+    return false
+  }
+  const rows = listItemRowsFromDoc(s)
+  listItems.value = {
+    docKey: docKeyOf(),
+    package: doc.value.package,
+    component: doc.value.component,
+    element: s.id || s.name,
+    listName: s.name || s.id,
+    rows: rows.map(({ attrs: _attrs, ...r }) => ({ ...r })),
+    baseline: rows,
+    baselineClear: (s.attrs.clearOnPublish ?? '') === 'true',
+    clearOnPublish: (s.attrs.clearOnPublish ?? '') === 'true',
+    selected: rows.length ? 0 : -1,
+    dirty: false,
+    busy: false,
+    error: '',
+    prefilled: false,
+  }
+  try {
+    listItemsView.value = await api.component(project, 'Builder', 'ListItemsEditDialog.xml')
+  } catch (e) {
+    if (listItems.value) listItems.value.error = e instanceof Error ? e.message : String(e)
+    listItemsView.value = null
+    listItems.value = null
+    return false
+  }
+  await nextTick()
+  setTimeout(() => syncListItemsClearPage(), 260)
+  return true
+}
+
+function closeListItems() {
+  if (listItems.value?.busy) return
+  listItems.value = null
+  listItemsView.value = null
+  listItemsStage.value = null
+}
+
+function listItemsPick(index: number) {
+  if (!listItems.value) return
+  listItems.value.selected = Math.max(0, Math.min(listItems.value.rows.length - 1, index))
+}
+
+function listItemsAdd(kind: 'add' | 'insert' = 'add') {
+  const st = listItems.value
+  if (!st) return
+  const row = listItemRowFor({})
+  if (kind === 'insert' && st.selected >= 0 && st.selected < st.rows.length) {
+    st.rows.splice(st.selected, 0, row)
+  } else {
+    st.rows.push(row)
+    st.selected = st.rows.length - 1
+  }
+  st.dirty = true
+}
+
+function listItemsInsert() {
+  listItemsAdd('insert')
+}
+
+function listItemsRemove() {
+  const st = listItems.value
+  if (!st || st.selected < 0 || st.selected >= st.rows.length) return
+  st.rows.splice(st.selected, 1)
+  st.selected = Math.max(0, Math.min(st.selected, st.rows.length - 1))
+  st.dirty = true
+}
+
+function listItemsMove(delta: number) {
+  const st = listItems.value
+  if (!st) return
+  const from = st.selected
+  const to = from + delta
+  if (from < 0 || from >= st.rows.length || to < 0 || to >= st.rows.length) return
+  const [row] = st.rows.splice(from, 1)
+  st.rows.splice(to, 0, row)
+  st.selected = to
+  st.dirty = true
+}
+
+function listItemsToggleClear() {
+  const st = listItems.value
+  if (!st) return
+  st.clearOnPublish = !st.clearOnPublish
+  st.dirty = true
+  syncListItemsClearPage()
+}
+
+function buildListItemCommands(st: NonNullable<typeof listItems.value>): Command[] {
+  const cmds: Command[] = []
+  const pkg = st.package
+  const comp = st.component
+  const element = st.element
+  const cur = st.baseline.map((r) => r.uid)
+  st.rows.forEach((row, i) => {
+    const pos = cur.indexOf(row.uid)
+    if (pos < 0) {
+      cmds.push({
+        type: 'list_item',
+        op: 'insert',
+        package: pkg,
+        component: comp,
+        element,
+        index: i,
+        attrs: listItemAttrs(row),
+      })
+      cur.splice(i, 0, row.uid)
+    } else if (pos !== i) {
+      cmds.push({
+        type: 'list_item',
+        op: 'move',
+        package: pkg,
+        component: comp,
+        element,
+        index: pos,
+        to: i,
+      })
+      cur.splice(pos, 1)
+      cur.splice(i, 0, row.uid)
+    }
+  })
+  while (cur.length > st.rows.length) {
+    const index = cur.length - 1
+    cmds.push({ type: 'list_item', op: 'remove', package: pkg, component: comp, element, index })
+    cur.pop()
+  }
+  st.rows.forEach((row, i) => {
+    const base = st.baseline.find((b) => b.uid === row.uid)
+    if (!base) return
+    const { attrs, remove } = listItemDiff(row, base)
+    if (!Object.keys(attrs).length && !remove.length) return
+    cmds.push({
+      type: 'list_item',
+      op: 'set',
+      package: pkg,
+      component: comp,
+      element,
+      index: i,
+      attrs,
+      remove,
+    })
+  })
+  if (st.clearOnPublish !== st.baselineClear) {
+    if (st.clearOnPublish) {
+      cmds.push({
+        type: 'set',
+        package: pkg,
+        component: comp,
+        element,
+        attrs: { clearOnPublish: 'true' },
+      })
+    } else {
+      cmds.push({
+        type: 'set',
+        package: pkg,
+        component: comp,
+        element,
+        remove: ['clearOnPublish'],
+      })
+    }
+  }
+  return cmds
+}
+
+async function applyListItems(closeAfter = true): Promise<boolean> {
+  const st = listItems.value
+  if (!st) return false
+  if (st.busy) return false
+  if (docKeyOf() !== st.docKey) {
+    st.error = '文档已切换，取消写入'
+    return false
+  }
+  const s = listSelection()
+  if (!s || (s.id || s.name) !== st.element) {
+    st.error = '当前选中的列表已改变'
+    return false
+  }
+  const cmds = buildListItemCommands(st)
+  if (!cmds.length) {
+    st.dirty = false
+    st.baseline = st.rows.map((r) => ({ ...r, attrs: {} }))
+    st.baselineClear = st.clearOnPublish
+    if (closeAfter) closeListItems()
+    docNotice.value = '列表项没有变化'
+    return true
+  }
+  st.busy = true
+  st.error = ''
+  try {
+    const rep = await applyDocCommands(cmds, `已写入 ${cmds.length} 条列表项修改`)
+    if (!rep) {
+      st.error = docError.value || '写入失败'
+      return false
+    }
+    rememberDoc(rep)
+    st.baseline = st.rows.map((r) => ({ ...r, attrs: {} }))
+    st.baselineClear = st.clearOnPublish
+    st.dirty = false
+    st.busy = false
+    if (closeAfter) closeListItems()
+    return true
+  } finally {
+    if (listItems.value === st) st.busy = false
+  }
+}
+
+function onListItemsHit(p: { raw: any; owner: any; comp?: any }) {
+  const name = String(p.comp?.name ?? p.owner?.name ?? p.raw?.name ?? '')
+  const title = String(p.raw?.text ?? p.comp?.text ?? '')
+  if (name === 'addItem') listItemsAdd('add')
+  else if (name === 'insertItem') listItemsInsert()
+  else if (name === 'removeItem') listItemsRemove()
+  else if (name === 'moveUp') listItemsMove(-1)
+  else if (name === 'moveDown') listItemsMove(1)
+  else if (name === 'clearOnPublish') listItemsToggleClear()
+  else if (name === 'save' || title === '保存') void applyListItems(true)
+  else if (name === 'apply' || title === '应用') void applyListItems(false)
+  else if (name === 'cancel' || title === '取消') closeListItems()
+}
 async function syncOfficialPanels() {
   await nextTick()
   setTimeout(() => {
@@ -6516,6 +7194,11 @@ function onComboPopupHit(p: { raw: any; owner: any }) {
       void applyLibraryGroup(title)
       return
     }
+    if (st.stage === listTreeStage.value && st.ownerName === 'clickToExpand') {
+      closeCombo()
+      void applyListTreeClickToExpand(idx)
+      return
+    }
   }
   closeCombo()
 }
@@ -8658,6 +9341,9 @@ function onKey(e: KeyboardEvent) {
       settings.value ||
       canvasSettings.value ||
       scrollSettings.value ||
+      listLayout.value ||
+      listTree.value ||
+      listItems.value ||
       prefs.value ||
       about.value ||
       newProjectComp.value ||
@@ -8686,6 +9372,9 @@ function onKey(e: KeyboardEvent) {
     else if (settings.value) closeSettings()
     else if (canvasSettings.value) closeCanvasSettings()
     else if (scrollSettings.value) closeScrollSettings()
+    else if (listItems.value) closeListItems()
+    else if (listTree.value) closeListTree()
+    else if (listLayout.value) closeListLayout()
     else if (prefs.value) closePrefs()
     else if (about.value) closeAbout()
     else if (newProjectComp.value) closeNewProject()
@@ -8781,6 +9470,43 @@ onMounted(async () => {
             error: scrollSettingsError.value,
           }
         : null
+    },
+    get listLayout() {
+      return listLayout.value
+        ? {
+            target: listLayoutTarget.value ? { ...listLayoutTarget.value } : null,
+            draft: { ...listLayoutDraft.value },
+            ready: !!listLayoutStage.value,
+            error: listLayoutError.value,
+          }
+        : null
+    },
+    get listTree() {
+      return listTree.value
+        ? {
+            target: listTreeTarget.value ? { ...listTreeTarget.value } : null,
+            draft: { ...listTreeDraft.value },
+            ready: !!listTreeStage.value,
+            indent: String(listTreeStage.value?.getInput?.('indent') ?? ''),
+            clickToExpand: String(listTreeStage.value?.getComboTitle?.('clickToExpand') ?? ''),
+            error: listTreeError.value,
+          }
+        : null
+    },
+    get listItems() {
+      const st = listItems.value
+      return st
+        ? {
+            ...st,
+            rows: st.rows.map((r) => ({ ...r })),
+            baseline: st.baseline.map(({ attrs: _attrs, ...r }) => ({ ...r })),
+            ready: !!listItemsView.value,
+            clearTitle: String(listItemsStage.value?.getComboTitle?.('clearOnPublish') ?? ''),
+          }
+        : null
+    },
+    get docBusy() {
+      return docBusy.value
     },
     get doc() {
       return doc.value
@@ -9006,6 +9732,34 @@ onMounted(async () => {
     scrollSettingsValue: (name: string) =>
       String(scrollSettingsStage.value?.getInput?.(name) ?? ''),
     scrollSettingsControlRect,
+    openListLayout,
+    openListTree,
+    openListItems,
+    closeListLayout,
+    closeListTree,
+    closeListItems,
+    setListLayoutField,
+    applyListTreeIndent,
+    applyListTreeClickToExpand,
+    listItemsPick,
+    listItemsAdd,
+    listItemsInsert,
+    listItemsRemove,
+    listItemsMove,
+    listItemsToggleClear,
+    listItemsSet: (index: number, field: string, value: string) => {
+      const st = listItems.value
+      const row = st?.rows[index]
+      if (!st || !row) return false
+      if (!['url', 'title', 'icon', 'name', 'level'].includes(field)) return false
+      ;(row as any)[field] = value
+      st.dirty = true
+      return true
+    },
+    applyListItems: (closeAfter = true) => applyListItems(closeAfter),
+    listLayoutControlRect: (name: string) => stageControlRect(listLayoutStage.value, name),
+    listTreeControlRect: (name: string) => stageControlRect(listTreeStage.value, name),
+    listItemsControlRect: (name: string) => stageControlRect(listItemsStage.value, name),
     applyBigText,
     cancelBigText: closeBigText,
     openBigText,
@@ -10100,6 +10854,98 @@ onBeforeUnmount(() => {
           @rendered="onScrollSettingsRendered"
         />
         <div v-if="scrollSettingsError" class="shell-modal-error">{{ scrollSettingsError }}</div>
+      </div>
+    </div>
+    <div v-if="listLayout" class="shell-modal" @pointerdown.self="closeListLayout">
+      <div class="shell-dialog shell-listlayout" :style="dialogStyle('listLayout')">
+        <div class="shell-drag" @pointerdown.stop.prevent="beginDialogDrag('listLayout', $event)" />
+        <Stage
+          ref="listLayoutStage"
+          :comp="listLayout"
+          :project="project"
+          pkg="Builder"
+          :selected-ids="[]"
+          :transparent="true"
+          @hit="onListLayoutHit"
+          @rendered="onListLayoutRendered"
+        />
+        <div v-if="listLayoutError" class="shell-modal-error">{{ listLayoutError }}</div>
+      </div>
+    </div>
+    <div v-if="listTree" class="shell-modal" @pointerdown.self="closeListTree">
+      <div class="shell-dialog shell-listtree" :style="dialogStyle('listTree')">
+        <div class="shell-drag" @pointerdown.stop.prevent="beginDialogDrag('listTree', $event)" />
+        <Stage
+          ref="listTreeStage"
+          :comp="listTree"
+          :project="project"
+          pkg="Builder"
+          :selected-ids="[]"
+          :transparent="true"
+          @hit="onListTreeHit"
+          @input-commit="onListTreeInputCommit"
+          @rendered="onListTreeRendered"
+        />
+        <div v-if="listTreeError" class="shell-modal-error">{{ listTreeError }}</div>
+      </div>
+    </div>
+    <div v-if="listItems" class="shell-modal" @pointerdown.self="closeListItems">
+      <div class="shell-dialog shell-listitems" :style="dialogStyle('listItems')">
+        <div class="shell-drag" @pointerdown.stop.prevent="beginDialogDrag('listItems', $event)" />
+        <Stage
+          v-if="listItemsView"
+          ref="listItemsStage"
+          :comp="listItemsView"
+          :project="project"
+          pkg="Builder"
+          :selected-ids="[]"
+          :transparent="true"
+          @hit="onListItemsHit"
+          @rendered="onListItemsRendered"
+        />
+        <div v-if="listItemsView" class="shell-listitems-rows">
+          <div
+            v-for="(row, i) in listItems.rows"
+            :key="row.uid"
+            class="shell-listitems-row"
+            :class="{ sel: listItems.selected === i }"
+            @pointerdown="listItemsPick(i)"
+          >
+            <span class="shell-listitems-index">{{ i + 1 }}</span>
+            <input
+              class="fi-url"
+              :value="row.url"
+              spellcheck="false"
+              @input="onListItemField(i, 'url', $event)"
+            />
+            <input
+              class="fi-title"
+              :value="row.title"
+              spellcheck="false"
+              @input="onListItemField(i, 'title', $event)"
+            />
+            <input
+              class="fi-icon"
+              :value="row.icon"
+              spellcheck="false"
+              @input="onListItemField(i, 'icon', $event)"
+            />
+            <input
+              class="fi-name"
+              :value="row.name"
+              spellcheck="false"
+              @input="onListItemField(i, 'name', $event)"
+            />
+            <input
+              class="fi-level"
+              :value="row.level"
+              spellcheck="false"
+              @input="onListItemField(i, 'level', $event)"
+            />
+          </div>
+          <div v-if="!listItems.rows.length" class="shell-listitems-empty">没有列表项，点上方 + 添加</div>
+        </div>
+        <div v-if="listItems.error" class="shell-modal-error">{{ listItems.error }}</div>
       </div>
     </div>
     <div v-if="bigTextView" class="shell-modal" @pointerdown.self="closeBigText">
@@ -12331,6 +13177,89 @@ onBeforeUnmount(() => {
   bottom: 4px;
   color: #d19036;
   font: 11px Arial, sans-serif;
+}
+.shell-listlayout {
+  width: 293px;
+  height: 103px;
+}
+.shell-listtree {
+  width: 293px;
+  height: 83px;
+}
+.shell-listitems {
+  width: 688px;
+  height: 500px;
+}
+.shell-listitems-rows {
+  position: absolute;
+  left: 12px;
+  top: 79px;
+  width: 663px;
+  height: 372px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background: #2b2b2b;
+  z-index: 4;
+}
+.shell-listitems-row {
+  position: relative;
+  width: 650px;
+  height: 21px;
+  background: #2b2b2b;
+}
+.shell-listitems-row:nth-child(even) {
+  background: #303030;
+}
+.shell-listitems-row.sel {
+  background: #3d5070;
+}
+.shell-listitems-row input {
+  position: absolute;
+  top: 1px;
+  height: 18px;
+  box-sizing: border-box;
+  background: #1e1e1e;
+  color: #d8d8d8;
+  border: 1px solid #111;
+  padding: 0 3px;
+  font: 11px Arial, sans-serif;
+}
+.shell-listitems-row input:focus {
+  outline: 1px solid #6f8fbf;
+}
+.shell-listitems-row .fi-url {
+  left: 28px;
+  width: 160px;
+}
+.shell-listitems-row .fi-title {
+  left: 195px;
+  width: 124px;
+}
+.shell-listitems-row .fi-icon {
+  left: 326px;
+  width: 169px;
+}
+.shell-listitems-row .fi-name {
+  left: 501px;
+  width: 99px;
+}
+.shell-listitems-row .fi-level {
+  left: 607px;
+  width: 38px;
+}
+.shell-listitems-index {
+  position: absolute;
+  left: 0;
+  top: 2px;
+  width: 26px;
+  text-align: center;
+  color: #bdbdbd;
+  font: 11px Arial, sans-serif;
+}
+.shell-listitems-empty {
+  padding: 12px;
+  color: #888;
+  font: 12px Arial, sans-serif;
 }
 .shell-modal-error {
   position: absolute;

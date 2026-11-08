@@ -1,30 +1,30 @@
 {
-  "generatedAt": "2026-11-08T13:19:15.108Z",
+  "generatedAt": "2026-11-08T15:18:30.655Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\100.txt",
   "fingerprint": {
     "git": {
-      "rev": "f013d7dbec900d3f3d50b92f1e424b8e9a7ce706",
+      "rev": "7f74e121e8dfb3d6793d5e7ed96261b5a781d89a",
       "dirty": true,
-      "subject": "feat: 补齐 Graph 多边形点编辑"
+      "subject": "feat: 补齐 List 控制器与滚动条设置"
     },
     "dist": {
-      "hash": "ee578c1bab733bf7",
+      "hash": "6e508cb6983b8d2e",
       "files": 50,
-      "bytes": 1769092,
+      "bytes": 1797754,
       "scope": "viewer-src+public+lock"
     },
     "backend": {
-      "hash": "f6c63c3ddd5b152f",
-      "files": 20,
-      "bytes": 370779,
+      "hash": "9a4573b39e8eb647",
+      "files": 21,
+      "bytes": 388326,
       "scope": "fgui-xml+fgui-model+fgui-http+Cargo.toml+Cargo.lock"
     },
     "http": {
-      "hash": "ff181cae332fb3ad",
-      "bytes": 9984512
+      "hash": "e8f36c40dd377e98",
+      "bytes": 10081792
     }
   },
   "guideOk": true,

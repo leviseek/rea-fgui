@@ -9,7 +9,7 @@
 use crate::atomic::FileSnapshot;
 use crate::journal::{file_hash, new_entry_id, now_secs, Journal, JournalEntry};
 use crate::lock::ProjectLock;
-use crate::{Change, Error, Issue, Project, Result, SetOp, StructOp};
+use crate::{Change, Error, Issue, ListItemOp, Project, Result, SetOp, StructOp};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -19,6 +19,7 @@ use std::path::{Path, PathBuf};
 pub enum Command {
     Set(SetOp),
     Struct(StructOp),
+    ListItem(ListItemOp),
 }
 
 #[derive(Debug, serde::Serialize)]
@@ -225,6 +226,26 @@ impl Project {
                         }
                     }
                 }
+                Command::ListItem(op) => {
+                    match self.apply_list_item_locked(std::slice::from_ref(op), dry_run) {
+                        Ok(r) => Step {
+                            changes: r.changes,
+                            issues: r.issues,
+                            written: r.written,
+                            rolled_back: r.rolled_back,
+                            inverse: r.inverse.into_iter().map(Command::ListItem).collect(),
+                            created_ids: Vec::new(),
+                        },
+                        Err(e) => {
+                            return self.rollback_after_error(
+                                &inverses,
+                                e,
+                                dry_run,
+                                rollback_on_error,
+                            )
+                        }
+                    }
+                }
             };
 
             if step.rolled_back {
@@ -284,6 +305,7 @@ impl Project {
             let (package, component) = match command {
                 Command::Set(op) => (&op.package, &op.component),
                 Command::Struct(op) => (&op.package, &op.component),
+                Command::ListItem(op) => (&op.package, &op.component),
             };
             if component.is_empty() {
                 continue;

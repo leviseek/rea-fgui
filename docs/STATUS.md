@@ -16,7 +16,7 @@
 | --- | --- | --- |
 | `cargo fmt --all -- --check` | 通过 | CI + 本机 |
 | `cargo clippy --workspace --all-targets -- -D warnings` | 通过 | CI + 本机 |
-| `cargo test --release` | **144 passed / 0 failed** | 本机 |
+| `cargo test --release` | **148 passed / 0 failed** | 本机 |
 | `pnpm -C apps/viewer typecheck` | 通过（vue-tsc） | CI + 本机 |
 | `node scripts/gate.mjs --full` | **PASS**：9 套 / 1146 行；287 复算逐张一致；Basic 52516 B、Builder 337744 B 发布字节一致 | 本机 |
 | 像素 | 287/287 @0.5% 与 @1.0%；247 逐像素一致；最差 GroupPathBar 13 px / 0.490% | `refs/sweep287` |
@@ -74,6 +74,8 @@
 | P4.36 MovieClip 帧编辑 | Library 预览窗“编辑帧”/右键 Edit MovieClip；真实 `.jta` 帧列表（增帧/删帧/拖拽或按钮重排/替换图片/改 delay/xy/size）、fps/speed/repeatDelay/swing/bounds 写盘；帧编辑内撤销/重做；保存走 `POST /api/movieclip/save`（带 `expect` 哈希），`撤销保存` 可把 `.jta` 恢复到保存前字节；保存后跑一次 Builder 从零发布 | `node scripts/shell_movieclip_edit_smoke.mjs`；`cargo test -p fgui-model --lib movieclipedit`（4 项）；见 [p4-shell.md](p4-shell.md) §47 |
 | P4.37 Graph 多边形点编辑 | 官方 `GraphPropsPanel` 的 polygonEdit/pointIndex/pointX/pointY/distance/shapeLocked/resetAll 接真实命令；画布顶点手柄拖拽、右键 Add/Delete Vertex、双击进出编辑；polygon 写 `points`，regular 写 `distances`；所有写盘走 `/api/commands` 可撤销；Stage 新增 regular 图形绘制，发布器解析 `distances` | `node scripts/shell_graph_edit_smoke.mjs`；`cargo test -p fgui-publish --lib xml_graph_regular_distances`；见 [p4-shell.md](p4-shell.md) §48 / [editor-parity.md](editor-parity.md) §5.8 |
 | P4.38 List 控制器 / 滚动条 | ListPropsPanel 的 `selectionController`/`pageController` 用真实下拉写盘；`scrollEdit` 打开官方 `ScrollBarSettingDialog`，vt/hz 资源合并写 `scrollBarRes`；预填、取消不写盘、逐条撤销 | `node scripts/shell_list_controller_smoke.mjs`；见 [p4-shell.md](p4-shell.md) §49 / [editor-parity.md](editor-parity.md) §5.9 |
+| 全量 shell 冒烟 | **38/38 PASS**（含新增 `shell_list_items_smoke`） | 2026-11-08 本机 |
+| P4.39 List 布局 / 树 / 列表项 | `layoutEdit` 打开官方 `ListLayoutPropsPanel` 写 `autoItemSize/foldInvisibleItems/scrollItemToViewOnClick`；`treeOption` 打开官方 `TreeSettingsPanel` 写 `indent/clickToExpand`；`editItems` 打开官方 `ListItemsEditDialog`，工具栏 add/insert/remove/moveUp/moveDown、行字段 url/title/icon/name/level、`clearOnPublish` 全部走新 `list_item` 命令；save/apply/cancel、逐批撤销 | `node scripts/shell_list_items_smoke.mjs`；`cargo test -p fgui-model --test list_items`；见 [p4-shell.md](p4-shell.md) §50 / [editor-parity.md](editor-parity.md) §5.10 |
 | P4.31 运行时数据源协议 | `window.__reaRuntime.setListItems/setComboBoxItems/setComboTitle/clear`（同 `__reaShell`）；对主 Stage 与当前文档 Stage 同时生效；`settings/PreviewData.json` 仍作文件型预置 | `node scripts/preview_data_smoke.mjs`；`node scripts/shell_remaining_smoke.mjs` |
 | ProjectSettings 全页签 | Basic 项目名/类型；Common 字体/字号；Quick 三套 scheme；Adaptation；Branch 目录新建/重命名/删除 + 清单；i18n 语言文件增删；CustomProperties 键值增删；底部按钮在页面内容溢出时仍可命中 | `node scripts/shell_remaining_smoke.mjs`（Quick/Custom/i18n/ComboBox/项目类型/分支） |
 | PreviewData 数据源 | `settings/PreviewData.json` 按包/组件注入 List 项与 ComboBox 选项；View → Preview Data 编辑 JSON；主 Stage/文档 Stage 就绪后应用 | `node scripts/preview_data_smoke.mjs`（PopupMenu 列表 Alpha/Beta、适配页 ComboBox One/Two） |
@@ -112,13 +114,13 @@ node scripts/movieclip_playback_smoke.mjs`（`refs/runtime-mc`） |
 `gate --full` 在无 `C:/Temp/fgui-baseline2` / `D:/git-clone/future_lab` 的机器上会明确
 warn 并跳过基线/发布字节；已提交的 287 ours 图仍会逐张复算。CI 使用 `--no-baseline`。
 
-> 2026-11-08 Graph/List 批次门禁指纹：dist **ee578c1bab733bf7**（50 files / 1,769,092 B）· 后端源码 **f6c63c3ddd5b152f** · 本机 fgui-http **ff181cae332fb3ad**。
+> 2026-11-08 List 布局/树/列表项批次门禁指纹：dist **6e508cb6983b8d2e**（50 files / 1,797,754 B）· 后端源码 **9a4573b39e8eb647**（21 files / 388,326 B）· 本机 fgui-http **e8f36c40dd377e98**（10,081,792 B）。
 > 287 复算：247 张逐像素一致，最差 GroupPathBar **0.490%**（13 px）；pages 5/5 @0.000%。
 
 ## 2. 能力状态
 
 - **P0 XML**：590/590 字节一致；590/590 规范化语义一致；全量 6.9 ms。
-- **P1 编辑**：单元素/批量/结构编辑；写锁 + 事务 + 回滚；MCP 14 工具。
+- **P1 编辑**：单元素/批量/结构/List `<item>` 编辑；写锁 + 事务 + 回滚；MCP 14 工具。
 - **数据完整性**：XML/package.xml/生成组件/manifest 走临时文件 + fsync + rename；
   批次开始前快照，失败/校验新增 error 整批恢复；命令返回 `files` 哈希，客户端撤销带
   `expect`，外部改动时拒绝覆盖；写锁每 60 秒心跳续租，10 分钟无刷新才回收。
@@ -182,6 +184,21 @@ warn 并跳过基线/发布字节；已提交的 287 ours 图仍会逐张复算�
   将 vt/hz 资源合并写 `scrollBarRes`（仅 hz 时 `,hz`、仅 vt 时 `vt`），取消/点外/
   Escape 不写盘。所有写盘走 `/api/commands` 可撤销；预填只做一次，避免输入被空值覆盖。
   验收：`node scripts/shell_list_controller_smoke.mjs`。
+- **List 布局 / 树 / 列表项（2026-11-08）**：List 面板的 `layoutEdit` 打开官方
+  `Builder/inspectors/popup/ListLayoutPropsPanel.xml`，`autoResizeItem` 写 canonical
+  `autoItemSize`（单列/单行默认 true，flow/pagination 默认 false，回默认值删除属性；
+  读入兼容 `autoResizeItem` 别名），`foldInvisibleItems` 默认 false、
+  `scrollItemToViewOnClick` 默认 true；`treeOption` 在 `treeView=true` 时打开官方
+  `TreeSettingsPanel.xml`，`indent` 默认 15、`clickToExpand` 为 0/1/2（否/单击/双击）。
+  两个小面板是官方组件原样加载，字段变更即时走 `/api/commands`，每项一条撤销记录。
+  `editItems` 打开官方 `ListItemsEditDialog.xml`（688×500）并用与官方行同列的 HTML
+  输入层编辑 url/title/icon/name/level；工具栏 add/insert/remove/moveUp/moveDown 只改
+  草稿，Apply 一次性提交、Save 提交并关闭、Cancel 丢弃。后端新增 `list_item` 命令
+  （insert/remove/move/set/restore，按下标操作 `<list>` 的 `<item>`，无需 id），
+  结构/字段/`clearOnPublish` 同一批写入、一条撤销回原字节；发布器同步支持
+  `clearOnPublish` 清空列表项。验收：`node scripts/shell_list_items_smoke.mjs`；
+  `cargo test -p fgui-model --test list_items`（3 项）；`cargo test -p fgui-publish
+  --lib xml_list_clear_on_publish_drops_items`。
 - **Spine loader3D**：`@esotericsoftware/spine-canvas@4.2.22` + 官方
   `SpineLoader.cs` 语义（`localPosition=(anchor.x,-anchor.y)`、`scale=1/asset.scale`、
   `frame` 是 0..100 百分比）；JSON/二进制都走 `loader3D`。单 region `MiniSpine`
@@ -315,7 +332,7 @@ warn 并跳过基线/发布字节；已提交的 287 ours 图仍会逐张复算�
 6. **CI**：工作流已提交；远端 Windows runner 已实际运行过，暴露出 Rust 1.99 的
    `clippy::chunks_exact_to_as_chunks`（本地 1.95 不报），已改为 `as_chunks::<2>()`；
    修复后以远端 Actions 结果为准（见 §5.3）。
-7. **P4 官方壳边界**：P4.0–P4.38 的官方壳/运行时/命令层已收口；文档操作/对齐工具
+7. **P4 官方壳边界**：P4.0–P4.39 的官方壳/运行时/命令层已收口；文档操作/对齐工具
    （Align/Same/Uniform/Grid/Exchange/Paste In/Replace/Show In Library/Convert）已于
    2026-11-06 第二批接入真实命令（`shell_layout_smoke`）。ComboBox 下拉、
    ScrollBar 拇指拖动、Tab 焦点遍历、New/Open Project、Cut/Copy/Paste、菜单缩放、
@@ -335,8 +352,9 @@ warn 并跳过基线/发布字节；已提交的 287 ours 图仍会逐张复算�
    面板切换时 `comboTitle` 覆盖遇到无扩展宿主会抛异常（Group 面板）、复合输入
    `FontSizeInput` 与零尺寸输入宿主（Loader/MovieClip 的 frame）取不到真实输入值、
    高面板缩放后点击/颜色框落点偏移（新增 `Stage.toClientAt` + 面板渲染事件）。
-   边界：List 控制器字段、Com mask/hitTestSource/extentionId、查看器对 Group 布局/
-   图片 fill 的视觉重排仍未做；写盘与发布语义不受影响。Graph 多边形点编辑见 §3.11。
+   边界：Com mask/hitTestSource/extentionId、查看器对 Group 布局/图片 fill 的视觉重排
+   仍未做；写盘与发布语义不受影响。Graph 多边形点编辑见 §3.11；List 控制器/滚动条、
+   布局/树/列表项已在第九/十批补齐（§3.12/§3.13）。
    2026-11-08 第五批补齐 File 剩余项（`shell_file_menu_smoke`）：Open Recent 动态二级菜单
    （`settings/Recent.json` + localStorage）、Revert File 重载并清撤销栈、官方
    Import/Export Package 对话框与 `.fairypackage` ZIP 后端（新包/已有包导入、id 重映射、
@@ -358,6 +376,11 @@ warn 并跳过基线/发布字节；已提交的 287 ours 图仍会逐张复算�
    2026-11-08 第九批补 List 控制器下拉与滚动条资源（`shell_list_controller_smoke`）：
    `selectionController`/`pageController` 原生下拉写盘，`scrollEdit` 打开官方
    `ScrollBarSettingDialog` 写 `scrollBarRes`；详见 §3.12 与 [p4-shell.md](p4-shell.md) §49。
+   2026-11-08 第十批补 List 布局/树/列表项（`shell_list_items_smoke`）：
+   `layoutEdit` 写 autoItemSize/foldInvisibleItems/scrollItemToViewOnClick，`treeOption`
+   写 indent/clickToExpand，`editItems` 用官方对话框壳编辑 `<item>` 的
+   url/title/icon/name/level 与 `clearOnPublish`；新增后端 `list_item` 命令与发布器
+   `clearOnPublish` 清空语义；详见 §3.13 与 [p4-shell.md](p4-shell.md) §50。
 
 8. **MovieClip 帧编辑边界**：
    - 只编辑 `.jta` 的帧表/纹理表/version 102 头部（version 100 不写；101 保留尾部 bounds）。
@@ -414,10 +437,35 @@ warn 并跳过基线/发布字节；已提交的 287 ours 图仍会逐张复算�
      逐像素复刻；只列当前组件 controllers，不提供“新建控制器”；空项删除属性。
    - `scrollEdit` 本批只接 List；写的是 list 的 `scrollBarRes="vt,hz"`（仅 hz `,hz`、
      仅 vt `vt`，都空删除）。Com 面板的滚动设置仍未接。
-   - `layoutEdit`、`treeOption`、`editItems` 仍未接；ListItemsEditDialog 需要后端
-     `<item>` 级增删改命令，不能只靠 `SetOp` 按 id/name 改列表项。
    - 滚动条对话框预填只执行一次（Stage 每次 render 都会发 rendered）；取消/点外/
      Escape 不写盘，确定后一条撤销记录。
+
+13. **List 布局 / 树 / 列表项编辑边界**：
+   - `layoutEdit` 与 `treeOption` 是居中模态承载官方 `ListLayoutPropsPanel` /
+     `TreeSettingsPanel` 组件，不是官方贴着按钮弹出的 popover；字段变更即时写盘（面板
+     本身没有 OK/Cancel），每项单独一条撤销记录。`treeOption` 只在 `treeView=true` 时
+     可用（官方 gearDisplay 同语义）。
+   - `autoResizeItem` 写 canonical `autoItemSize`；与布局默认值相同时删除属性，读入仍
+     兼容 `autoResizeItem` 别名。`foldInvisibleItems` 只在 true 时写，`scrollItemToViewOnClick`
+     只在 false 时写。`indent`/`clickToExpand` 写真实属性（indent 默认 15）。
+   - `editItems` 的行输入是自建 HTML 层，叠在官方 `ListItemsEditDialog` 的列表区
+     （列位置按官方 `ListItemsEdit_item.xml`：url/title/icon/name/level），不是官方
+     `ListItemInput` 控件的逐像素复刻；对话框壳、标题栏、工具条、`clearOnPublish`
+     复选框与底部 save/apply/cancel 仍是官方组件。
+   - 行字段只覆盖 url/title/icon/name/level；已有项的 `selectedTitle`/`selectedIcon`/
+     `controllers`/`isFolder`/`<property>` 等未暴露字段在 `set` 时原样保留。新增项只写
+     这五个字段。`add` 追加到末尾，`insert` 插到当前选中项之前；移动/删除只改草稿，
+     Apply/Save 才写盘。
+   - `save` = 写入并关闭，`apply` = 写入但保持打开，`cancel` 丢弃未应用的草稿；已经
+     Apply 过的写入不会因随后 Cancel 而回滚（与官方 Apply 语义一致）。一次 Apply/Save
+     的所有结构/字段/`clearOnPublish` 变更是**一条**撤销记录。
+   - 后端 `list_item` 的下标是 `<list>`/`<tree>` 直接子级中 `<item>` 的顺序（0 起）；
+     不编辑 `<item>` 内部的 `<property>`，也不自动把空列表折回自闭合形态（删除全部项会
+     留下 `<list ...></list>`；撤销 add 时可恢复自闭合原样）。
+   - 写盘前仍走工程校验：非法 `url`（`ui://` 包 id/资源不存在）会让整批回滚；文档或
+     选中列表在对话框打开期间被切换时，Apply 拒绝写入。
+   - 发布器新增 `clearOnPublish` 清空 `<item>` 的语义；`autoClearItems` 既有行为不变。
+     官方发布字节没有单独的 `clearOnPublish` golden，本批以官方字段语义与本地校验为准。
 
 ## 4. 复现
 
@@ -435,6 +483,8 @@ node scripts/shell_view_menu_smoke.mjs
 node scripts/shell_movieclip_edit_smoke.mjs
 node scripts/shell_graph_edit_smoke.mjs
 node scripts/shell_list_controller_smoke.mjs
+node scripts/shell_list_items_smoke.mjs
+cargo test -p fgui-model --test list_items
 cargo test -p fgui-model --test packagebundle
 cargo test -p fgui-model --lib movieclipedit
 cargo test -p fgui-publish --lib xml_graph_regular_distances
@@ -469,8 +519,9 @@ python scripts/publish_after_edit_smoke.py
 3. 远端 CI：已修掉 Rust 1.99 的 `chunks_exact_to_as_chunks`（fgui-model + fgui-import psd），
    Rust 1.99.1 本地 fmt/clippy/test/gate --full 全过；推送后以 Actions 结论为准。
 4. **编辑剩余**：MovieClip 帧编辑的 Sprite 表导入/图片序列导出/`smoothing`/`atlas` 资源设置；
-   List `layoutEdit`/`treeOption`/`editItems`、Com `mask`/`hitTestSource`/`extentionId`/`fitSize`；
+   Com `mask`/`hitTestSource`/`extentionId`/`fitSize`/`scrollEdit`；
    Library `Open with Default`、`Paste All`、
-   文件夹复制/重命名/删除与分支包副本联动。View 的网格/吸附、面板显隐、大文本编辑已于
-   2026-11-08 补齐；富文本工具按钮与官方富文本预览仍缺。顺序与落点见
+   文件夹复制/重命名/删除与分支包副本联动。List 的 `layoutEdit`/`treeOption`/`editItems`
+   已于 2026-11-08 第十批补齐；View 的网格/吸附、面板显隐、大文本编辑已于同日补齐；
+   富文本工具按钮与官方富文本预览仍缺。顺序与落点见
    [editor-parity.md](editor-parity.md) §6。

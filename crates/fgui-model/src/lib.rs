@@ -18,6 +18,7 @@ pub mod commands;
 pub mod controlleredit;
 pub mod createproject;
 pub mod journal;
+pub mod listedit;
 mod lock;
 pub mod movieclipedit;
 pub mod nodeedit;
@@ -29,6 +30,7 @@ pub mod transitionedit;
 
 pub use atomic::write_atomic;
 pub use commands::{Command, CommandReport};
+pub use listedit::{ListItemOp, ListItemReport};
 pub use lock::ProjectLock;
 pub use movieclipedit::{
     MovieclipEdit, MovieclipFile, MovieclipFrame, MovieclipSaveReport, MovieclipState,

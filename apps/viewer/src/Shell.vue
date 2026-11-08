@@ -12,6 +12,7 @@ import {
   type CommandReport,
   type Comp,
   type Elem,
+  type MovieclipEditFrame,
   type PackageBundleInfo,
   type Res,
   type TransitionInfo,
@@ -564,6 +565,39 @@ type MovieclipPreview = {
 }
 const movieclipPreview = ref<MovieclipPreview | null>(null)
 let movieclipTimer = 0
+type MovieclipEditDoc = {
+  fps: number
+  fpsRaw: number
+  speed: number
+  repeatDelay: number
+  swing: boolean
+  width: number
+  height: number
+  frames: MovieclipEditFrame[]
+  textures: { mime: string; data: string }[]
+}
+type MovieclipEditor = {
+  package: string
+  id: string
+  name: string
+  file: string
+  version: number
+  hash: string
+  doc: MovieclipEditDoc
+  saved: MovieclipEditDoc
+  index: number
+  undo: MovieclipEditDoc[]
+  redo: MovieclipEditDoc[]
+  saveUndo: { doc: MovieclipEditDoc; hash: string }[]
+  dirty: boolean
+  playing: boolean
+  error: string
+  notice: string
+}
+const movieclipEditor = ref<MovieclipEditor | null>(null)
+const movieclipEditFileInput = ref<HTMLInputElement | null>(null)
+const movieclipEditFileMode = ref<'add' | 'replace'>('add')
+let movieclipEditTimer = 0
 const docNewNodeKind = ref('relation')
 const docNodeDraft = ref<Record<string, string>[]>([])
 const docFrame = ref<Comp | null>(null)
@@ -3012,6 +3046,11 @@ async function libraryMenuAction(action: string) {
     case 'open':
       activateLibraryRow(row)
       return
+    case 'editMovieClip':
+      if (row.resource?.kind === 'movieclip') {
+        void openMovieclipEditor(row.resource.package, row.resource.name)
+      }
+      return
     case 'rename':
     case 'move':
     case 'copy':
@@ -4936,6 +4975,667 @@ function toggleMovieclipLoop() {
   if (!p) return
   movieclipPreview.value = { ...p, loop: !p.loop }
   scheduleMovieclip()
+}
+
+// ---------------------------------------------------------------------------
+// MovieClip 帧编辑（.jta 增删/重排/替换帧；与预览播放器分开）
+// ---------------------------------------------------------------------------
+
+const movieclipEditBusy = ref(false)
+
+function cloneMovieclipDoc(doc: MovieclipEditDoc): MovieclipEditDoc {
+  return {
+    ...doc,
+    frames: doc.frames.map((f) => ({ ...f })),
+    textures: doc.textures.map((t) => ({ ...t })),
+  }
+}
+
+function movieclipEditDocFromState(state: {
+  fps: number
+  fpsRaw: number
+  speed: number
+  repeatDelay: number
+  swing: boolean
+  width: number
+  height: number
+  frames: MovieclipEditFrame[]
+  textures: { mime: string; data: string }[]
+}): MovieclipEditDoc {
+  return {
+    fps: state.fps,
+    fpsRaw: state.fpsRaw,
+    speed: state.speed,
+    repeatDelay: state.repeatDelay,
+    swing: state.swing,
+    width: state.width,
+    height: state.height,
+    frames: state.frames.map((f) => ({ ...f })),
+    textures: state.textures.map((t) => ({ ...t })),
+  }
+}
+
+function movieclipTextureUrl(index: number): string {
+  const ed = movieclipEditor.value
+  const texture = index >= 0 ? ed?.doc.textures[index] : null
+  if (!texture) return ''
+  return `data:${texture.mime || 'image/png'};base64,${texture.data}`
+}
+
+function movieclipBoundWidth(): number {
+  const ed = movieclipEditor.value
+  if (!ed) return 1
+  const maxFrame = Math.max(1, ...ed.doc.frames.map((f) => f.x + f.width))
+  return Math.max(1, ed.doc.width || maxFrame)
+}
+
+function movieclipBoundHeight(): number {
+  const ed = movieclipEditor.value
+  if (!ed) return 1
+  const maxFrame = Math.max(1, ...ed.doc.frames.map((f) => f.y + f.height))
+  return Math.max(1, ed.doc.height || maxFrame)
+}
+
+function movieclipStageStyle() {
+  const w = movieclipBoundWidth()
+  const h = movieclipBoundHeight()
+  const scale = Math.min(16, 560 / w, 430 / h)
+  return {
+    width: `${Math.max(1, Math.round(w * scale))}px`,
+    height: `${Math.max(1, Math.round(h * scale))}px`,
+  }
+}
+
+function movieclipFrameStyle(frame: MovieclipEditFrame) {
+  const w = movieclipBoundWidth()
+  const h = movieclipBoundHeight()
+  return {
+    left: `${(frame.x / w) * 100}%`,
+    top: `${(frame.y / h) * 100}%`,
+    width: `${(frame.width / w) * 100}%`,
+    height: `${(frame.height / h) * 100}%`,
+  }
+}
+
+function movieclipEditorFrameDelay(index = movieclipEditor.value?.index ?? 0): number {
+  const ed = movieclipEditor.value
+  const frame = ed?.doc.frames[index]
+  if (!ed || !frame) return 80
+  const ms = 1000 / Math.max(1, ed.doc.fps)
+  return Math.max(20, ms * Math.max(1, ed.doc.speed) * Math.max(1, frame.delay || 1))
+}
+
+function scheduleMovieclipEdit() {
+  const ed = movieclipEditor.value
+  if (!ed?.playing || !ed.doc.frames.length) return
+  if (movieclipEditTimer) window.clearTimeout(movieclipEditTimer)
+  movieclipEditTimer = window.setTimeout(() => {
+    const cur = movieclipEditor.value
+    if (!cur?.playing || !cur.doc.frames.length) return
+    cur.index = (cur.index + 1) % cur.doc.frames.length
+    scheduleMovieclipEdit()
+  }, movieclipEditorFrameDelay())
+}
+
+function toggleMovieclipEditPlay() {
+  const ed = movieclipEditor.value
+  if (!ed) return
+  ed.playing = !ed.playing
+  ed.notice = ''
+  scheduleMovieclipEdit()
+}
+
+function stopMovieclipEditPlay() {
+  const ed = movieclipEditor.value
+  if (ed) ed.playing = false
+  if (movieclipEditTimer) window.clearTimeout(movieclipEditTimer)
+  movieclipEditTimer = 0
+}
+
+function selectMovieclipFrame(index: number): boolean {
+  const ed = movieclipEditor.value
+  if (!ed || !ed.doc.frames.length) return false
+  ed.playing = false
+  if (movieclipEditTimer) window.clearTimeout(movieclipEditTimer)
+  movieclipEditTimer = 0
+  ed.index = Math.max(0, Math.min(ed.doc.frames.length - 1, index))
+  return true
+}
+
+function stepMovieclipEdit(delta: number) {
+  const ed = movieclipEditor.value
+  if (!ed) return
+  const n = ed.doc.frames.length
+  if (!n) return
+  selectMovieclipFrame((ed.index + delta + n) % n)
+}
+
+function pushMovieclipEditUndo() {
+  const ed = movieclipEditor.value
+  if (!ed) return
+  ed.undo.push(cloneMovieclipDoc(ed.doc))
+  if (ed.undo.length > 100) ed.undo.shift()
+  ed.redo = []
+  ed.dirty = true
+  ed.notice = ''
+}
+
+function movieclipUndo(): boolean {
+  const ed = movieclipEditor.value
+  const prev = ed?.undo.pop()
+  if (!ed || !prev) {
+    if (ed) ed.notice = '没有可撤销的帧修改'
+    return false
+  }
+  ed.redo.push(cloneMovieclipDoc(ed.doc))
+  ed.doc = prev
+  ed.index = Math.max(0, Math.min(prev.frames.length - 1, ed.index))
+  ed.dirty = JSON.stringify(ed.doc) !== JSON.stringify(ed.saved)
+  ed.notice = '已撤销帧修改'
+  return true
+}
+
+function movieclipRedo(): boolean {
+  const ed = movieclipEditor.value
+  const next = ed?.redo.pop()
+  if (!ed || !next) {
+    if (ed) ed.notice = '没有可重做的帧修改'
+    return false
+  }
+  ed.undo.push(cloneMovieclipDoc(ed.doc))
+  ed.doc = next
+  ed.index = Math.max(0, Math.min(next.frames.length - 1, ed.index))
+  ed.dirty = JSON.stringify(ed.doc) !== JSON.stringify(ed.saved)
+  ed.notice = '已重做帧修改'
+  return true
+}
+
+function appendMovieclipTexture(data: string, mime: string): number {
+  const ed = movieclipEditor.value
+  if (!ed) return -1
+  ed.doc.textures.push({ data, mime })
+  return ed.doc.textures.length - 1
+}
+
+function expandMovieclipBounds(width: number, height: number) {
+  const ed = movieclipEditor.value
+  if (!ed) return
+  ed.doc.width = Math.max(0, Math.min(65535, Math.max(ed.doc.width, Math.ceil(width))))
+  ed.doc.height = Math.max(0, Math.min(65535, Math.max(ed.doc.height, Math.ceil(height))))
+}
+
+function movieclipAddFrame(): boolean {
+  const ed = movieclipEditor.value
+  if (!ed) return false
+  const current = ed.doc.frames[ed.index]
+  if (!current) {
+    ed.error = '没有可复制的当前帧；请先从图片添加帧'
+    return false
+  }
+  pushMovieclipEditUndo()
+  const frame = { ...current }
+  ed.doc.frames.splice(ed.index + 1, 0, frame)
+  ed.index += 1
+  ed.error = ''
+  ed.notice = `已复制为第 ${ed.index + 1} 帧`
+  return true
+}
+
+function movieclipDeleteFrame(): boolean {
+  const ed = movieclipEditor.value
+  if (!ed) return false
+  if (ed.doc.frames.length <= 1) {
+    ed.notice = '至少保留一帧'
+    return false
+  }
+  pushMovieclipEditUndo()
+  ed.doc.frames.splice(ed.index, 1)
+  ed.index = Math.max(0, Math.min(ed.doc.frames.length - 1, ed.index))
+  ed.error = ''
+  ed.notice = `已删除帧，当前第 ${ed.index + 1} / ${ed.doc.frames.length} 帧`
+  return true
+}
+
+function movieclipMoveFrame(delta: number): boolean {
+  const ed = movieclipEditor.value
+  if (!ed) return false
+  const from = ed.index
+  const to = from + delta
+  if (to < 0 || to >= ed.doc.frames.length || from === to) return false
+  pushMovieclipEditUndo()
+  const [frame] = ed.doc.frames.splice(from, 1)
+  ed.doc.frames.splice(to, 0, frame)
+  ed.index = to
+  ed.error = ''
+  ed.notice = `已移动到第 ${to + 1} 帧`
+  return true
+}
+
+function movieclipMoveFrameTo(from: number, to: number): boolean {
+  const ed = movieclipEditor.value
+  if (!ed || from === to) return false
+  if (from < 0 || from >= ed.doc.frames.length || to < 0 || to >= ed.doc.frames.length) return false
+  pushMovieclipEditUndo()
+  const [frame] = ed.doc.frames.splice(from, 1)
+  ed.doc.frames.splice(to, 0, frame)
+  ed.index = to
+  ed.error = ''
+  ed.notice = `已移动到第 ${to + 1} 帧`
+  return true
+}
+
+function applyMovieclipTextureToFrame(
+  data: string,
+  mime: string,
+  width: number,
+  height: number,
+  replace: boolean,
+): boolean {
+  const ed = movieclipEditor.value
+  if (!ed) return false
+  const w = Math.max(1, Math.round(width))
+  const h = Math.max(1, Math.round(height))
+  if (w > 32767 || h > 32767) {
+    ed.error = '图片尺寸超过 .jta 的 i16 范围'
+    return false
+  }
+  const current = ed.doc.frames[ed.index]
+  if (replace && !current) {
+    ed.error = '当前没有可替换的帧'
+    return false
+  }
+  pushMovieclipEditUndo()
+  const texture = appendMovieclipTexture(data, mime)
+  if (replace) {
+    const frame = current
+    frame.texture = texture
+    frame.width = w
+    frame.height = h
+    frame.x = 0
+    frame.y = 0
+    ed.notice = `已替换第 ${ed.index + 1} 帧图片`
+  } else {
+    const base = ed.doc.frames[ed.index]
+    const frame: MovieclipEditFrame = {
+      delay: base?.delay ?? 1,
+      x: 0,
+      y: 0,
+      width: w,
+      height: h,
+      texture,
+    }
+    ed.doc.frames.splice(ed.index + 1, 0, frame)
+    ed.index += 1
+    ed.notice = `已从图片添加第 ${ed.index + 1} 帧`
+  }
+  expandMovieclipBounds(w, h)
+  ed.error = ''
+  return true
+}
+
+function movieclipAddFrameFromBase64(
+  data: string,
+  width: number,
+  height: number,
+  mime = 'image/png',
+): boolean {
+  return applyMovieclipTextureToFrame(data, mime, width, height, false)
+}
+
+function movieclipReplaceFrameFromBase64(
+  data: string,
+  width: number,
+  height: number,
+  mime = 'image/png',
+): boolean {
+  return applyMovieclipTextureToFrame(data, mime, width, height, true)
+}
+
+async function decodeMovieclipImage(file: File): Promise<{
+  data: string
+  mime: string
+  width: number
+  height: number
+}> {
+  if (!/^image\/(png|jpeg)$/i.test(file.type)) {
+    throw new Error(`${file.name} 不是 PNG/JPEG（.jta 纹理只支持这两种）`)
+  }
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  const mime = file.type.toLowerCase()
+  const bitmap = await createImageBitmap(new Blob([bytes], { type: mime }))
+  const result = {
+    data: bytesToBase64(bytes),
+    mime,
+    width: bitmap.width,
+    height: bitmap.height,
+  }
+  bitmap.close?.()
+  return result
+}
+
+function pickMovieclipEditFiles(mode: 'add' | 'replace') {
+  if (!movieclipEditor.value) return
+  movieclipEditFileMode.value = mode
+  const input = movieclipEditFileInput.value
+  if (!input) return
+  input.multiple = mode === 'add'
+  input.value = ''
+  input.click()
+}
+
+async function onMovieclipEditFilesPicked(e: Event) {
+  const input = e.target as HTMLInputElement
+  const files = [...(input.files ?? [])]
+  input.value = ''
+  const ed = movieclipEditor.value
+  if (!ed || !files.length) return
+  try {
+    movieclipEditBusy.value = true
+    if (movieclipEditFileMode.value === 'replace') {
+      const image = await decodeMovieclipImage(files[0])
+      movieclipReplaceFrameFromBase64(image.data, image.width, image.height, image.mime)
+      return
+    }
+    const images = []
+    for (const file of files) images.push(await decodeMovieclipImage(file))
+    if (!images.length) return
+    pushMovieclipEditUndo()
+    for (const image of images) {
+      const texture = appendMovieclipTexture(image.data, image.mime)
+      const base = ed.doc.frames[ed.index]
+      ed.doc.frames.splice(ed.index + 1, 0, {
+        delay: base?.delay ?? 1,
+        x: 0,
+        y: 0,
+        width: image.width,
+        height: image.height,
+        texture,
+      })
+      ed.index += 1
+      expandMovieclipBounds(image.width, image.height)
+    }
+    ed.error = ''
+    ed.notice = `已添加 ${images.length} 帧`
+  } catch (err) {
+    ed.error = err instanceof Error ? err.message : String(err)
+  } finally {
+    movieclipEditBusy.value = false
+  }
+}
+
+function movieclipSetFrameField(
+  field: 'delay' | 'x' | 'y' | 'width' | 'height',
+  value: number | string,
+) {
+  const ed = movieclipEditor.value
+  const frame = ed?.doc.frames[ed.index]
+  if (!ed || !frame) return false
+  const n = Math.round(Number(value))
+  if (!Number.isFinite(n)) return false
+  let v = n
+  if (field === 'delay') v = Math.max(0, Math.min(32767, v))
+  else if (field === 'width' || field === 'height') v = Math.max(0, Math.min(32767, v))
+  else v = Math.max(-32768, Math.min(32767, v))
+  if (frame[field] === v) return true
+  pushMovieclipEditUndo()
+  frame[field] = v
+  if (field === 'width' || field === 'height') {
+    expandMovieclipBounds(frame.x + frame.width, frame.y + frame.height)
+  }
+  ed.error = ''
+  return true
+}
+
+function movieclipSetMeta(
+  field: 'fps' | 'speed' | 'repeatDelay' | 'width' | 'height' | 'swing',
+  value: number | boolean | string,
+) {
+  const ed = movieclipEditor.value
+  if (!ed) return false
+  let next: number | boolean
+  if (field === 'swing') {
+    next = Boolean(value)
+  } else {
+    const n = Math.round(Number(value))
+    if (!Number.isFinite(n)) return false
+    if (field === 'fps') next = Math.max(1, Math.min(127, n))
+    else if (field === 'speed') next = Math.max(1, Math.min(255, n))
+    else if (field === 'repeatDelay') next = Math.max(0, Math.min(255, n))
+    else next = Math.max(0, Math.min(65535, n))
+  }
+  if (ed.doc[field] === next) return true
+  pushMovieclipEditUndo()
+  ;(ed.doc as any)[field] = next
+  if (field === 'fps') ed.doc.fpsRaw = next as number
+  ed.error = ''
+  return true
+}
+
+async function openMovieclipEditor(pkg: string, name: string): Promise<boolean> {
+  try {
+    const state = await api.movieclipState(project, pkg, name)
+    const doc = movieclipEditDocFromState(state)
+    if (movieclipEditTimer) window.clearTimeout(movieclipEditTimer)
+    movieclipEditTimer = 0
+    movieclipEditor.value = {
+      package: state.package,
+      id: state.id,
+      name: state.name,
+      file: state.file,
+      version: state.version,
+      hash: state.hash,
+      doc,
+      saved: cloneMovieclipDoc(doc),
+      index: 0,
+      undo: [],
+      redo: [],
+      saveUndo: [],
+      dirty: false,
+      playing: false,
+      error: '',
+      notice: '',
+    }
+    status.value = `帧编辑 ${state.name} · ${doc.frames.length} 帧`
+    return true
+  } catch (e) {
+    status.value = e instanceof Error ? e.message : String(e)
+    return false
+  }
+}
+
+function editMovieclipPreview() {
+  const p = movieclipPreview.value
+  if (!p) return
+  const pkg = p.package
+  const name = p.name
+  closeMovieclip()
+  void openMovieclipEditor(pkg, name)
+}
+
+function closeMovieclipEditor(force = false): boolean {
+  const ed = movieclipEditor.value
+  if (!ed) return false
+  if (ed.dirty && !force) {
+    if (!window.confirm('帧修改尚未保存，确定关闭？')) return false
+  }
+  stopMovieclipEditPlay()
+  movieclipEditor.value = null
+  status.value = '已关闭 MovieClip 帧编辑'
+  return true
+}
+
+async function persistMovieclipDoc(doc: MovieclipEditDoc, expect: string) {
+  const ed = movieclipEditor.value
+  if (!ed) throw new Error('没有打开的 MovieClip')
+  return api.saveMovieclip({
+    project,
+    package: ed.package,
+    id: ed.id,
+    expect,
+    doc: {
+      fps: doc.fps,
+      fps_raw: doc.fpsRaw,
+      speed: doc.speed,
+      repeat_delay: doc.repeatDelay,
+      swing: doc.swing,
+      width: doc.width,
+      height: doc.height,
+      frames: doc.frames,
+      textures: doc.textures.map((t) => t.data),
+    },
+  })
+}
+
+async function movieclipSave(): Promise<boolean> {
+  const ed = movieclipEditor.value
+  if (!ed || movieclipEditBusy.value) return false
+  if (!ed.doc.frames.length) {
+    ed.error = '至少需要一帧才能保存'
+    return false
+  }
+  movieclipEditBusy.value = true
+  ed.error = ''
+  ed.notice = ''
+  try {
+    const previousSaved = cloneMovieclipDoc(ed.saved)
+    const changed = JSON.stringify(ed.doc) !== JSON.stringify(ed.saved)
+    const report = await persistMovieclipDoc(ed.doc, ed.hash)
+    if (!changed) {
+      ed.notice = '没有需要保存的修改'
+      ed.dirty = false
+      return true
+    }
+    ed.saveUndo.push({ doc: previousSaved, hash: ed.hash })
+    if (ed.saveUndo.length > 20) ed.saveUndo.shift()
+    ed.saved = cloneMovieclipDoc(ed.doc)
+    ed.hash = report.hash
+    ed.dirty = false
+    ed.notice = `已保存 ${report.bytes} B · ${report.frameCount} 帧 / ${report.textureCount} 纹理`
+    status.value = `已保存 ${ed.name}`
+    return true
+  } catch (e) {
+    ed.error = e instanceof Error ? e.message : String(e)
+    return false
+  } finally {
+    movieclipEditBusy.value = false
+  }
+}
+
+async function movieclipUndoSave(): Promise<boolean> {
+  const ed = movieclipEditor.value
+  if (!ed || movieclipEditBusy.value) return false
+  const prev = ed.saveUndo.pop()
+  if (!prev) {
+    ed.notice = '没有可撤销的保存'
+    return false
+  }
+  if (ed.dirty && !window.confirm('有未保存的帧修改；撤销保存会丢弃它们，继续？')) {
+    ed.saveUndo.push(prev)
+    return false
+  }
+  const current = cloneMovieclipDoc(ed.doc)
+  const currentHash = ed.hash
+  movieclipEditBusy.value = true
+  ed.error = ''
+  try {
+    const report = await persistMovieclipDoc(prev.doc, ed.hash)
+    ed.doc = cloneMovieclipDoc(prev.doc)
+    ed.saved = cloneMovieclipDoc(prev.doc)
+    ed.hash = report.hash
+    ed.index = Math.max(0, Math.min(ed.doc.frames.length - 1, ed.index))
+    ed.undo = []
+    ed.redo = []
+    ed.dirty = false
+    ed.notice = `已撤销上次保存（${report.bytes} B）`
+    status.value = `已撤销 ${ed.name} 的上次保存`
+    return true
+  } catch (e) {
+    ed.saveUndo.push(prev)
+    ed.doc = current
+    ed.hash = currentHash
+    ed.error = e instanceof Error ? e.message : String(e)
+    return false
+  } finally {
+    movieclipEditBusy.value = false
+  }
+}
+
+function movieclipRestoreSaved(): boolean {
+  const ed = movieclipEditor.value
+  if (!ed) return false
+  if (JSON.stringify(ed.doc) === JSON.stringify(ed.saved)) {
+    ed.notice = '当前已是上次保存的版本'
+    return false
+  }
+  pushMovieclipEditUndo()
+  ed.doc = cloneMovieclipDoc(ed.saved)
+  ed.index = Math.max(0, Math.min(ed.doc.frames.length - 1, ed.index))
+  ed.dirty = false
+  ed.error = ''
+  ed.notice = '已还原到上次保存（尚未写盘）'
+  return true
+}
+
+function onMovieclipFrameInput(field: 'delay' | 'x' | 'y' | 'width' | 'height', e: Event) {
+  movieclipSetFrameField(field, (e.target as HTMLInputElement).value)
+}
+
+function onMovieclipMetaInput(
+  field: 'fps' | 'speed' | 'repeatDelay' | 'width' | 'height' | 'swing',
+  e: Event,
+) {
+  const target = e.target as HTMLInputElement
+  movieclipSetMeta(field, field === 'swing' ? target.checked : target.value)
+}
+
+let movieclipDragFrom = -1
+
+function onMovieclipFrameDragStart(index: number, e: DragEvent) {
+  movieclipDragFrom = index
+  e.dataTransfer?.setData('text/plain', String(index))
+  if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'
+}
+
+function onMovieclipFrameDragOver(e: DragEvent) {
+  e.preventDefault()
+  if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'
+}
+
+function onMovieclipFrameDrop(index: number, e: DragEvent) {
+  e.preventDefault()
+  const from = movieclipDragFrom
+  movieclipDragFrom = -1
+  if (from >= 0) movieclipMoveFrameTo(from, index)
+}
+
+function movieclipEditorSummary() {
+  const ed = movieclipEditor.value
+  if (!ed) return null
+  return {
+    name: ed.name,
+    package: ed.package,
+    id: ed.id,
+    file: ed.file,
+    version: ed.version,
+    hash: ed.hash,
+    fps: ed.doc.fps,
+    fpsRaw: ed.doc.fpsRaw,
+    speed: ed.doc.speed,
+    repeatDelay: ed.doc.repeatDelay,
+    swing: ed.doc.swing,
+    width: ed.doc.width,
+    height: ed.doc.height,
+    frames: ed.doc.frames.map((f) => ({ ...f })),
+    textures: ed.doc.textures.map((t) => t.mime),
+    index: ed.index,
+    dirty: ed.dirty,
+    playing: ed.playing,
+    error: ed.error,
+    notice: ed.notice,
+    undoCount: ed.undo.length,
+    redoCount: ed.redo.length,
+    saveUndoCount: ed.saveUndo.length,
+  }
 }
 
 function onSelect(p: { id: string; additive: boolean }) {
@@ -7130,6 +7830,39 @@ function onKey(e: KeyboardEvent) {
   if (!ready.value) return
   const target = e.target as HTMLElement | null
   const inField = !!target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)
+  if (movieclipEditor.value) {
+    const mod = e.ctrlKey || e.metaKey
+    if (mod && e.key.toLowerCase() === 'z' && !e.shiftKey) {
+      e.preventDefault()
+      movieclipUndo()
+      return
+    }
+    if (mod && (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey))) {
+      e.preventDefault()
+      movieclipRedo()
+      return
+    }
+    if (mod && e.key.toLowerCase() === 's') {
+      e.preventDefault()
+      void movieclipSave()
+      return
+    }
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      closeMovieclipEditor()
+      return
+    }
+    if (!inField && e.key === ' ') {
+      e.preventDefault()
+      toggleMovieclipEditPlay()
+      return
+    }
+    if (!inField && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+      e.preventDefault()
+      stepMovieclipEdit(e.key === 'ArrowLeft' ? -1 : 1)
+      return
+    }
+  }
   if (e.key === 'Escape' && !inField && doc.value && docSelectedIds.value.length) {
     e.preventDefault()
     selectDocIds([])
@@ -7233,6 +7966,7 @@ function onKey(e: KeyboardEvent) {
       createComp.value ||
       settingsJson.value !== null ||
       publishSettingsOpen.value ||
+      movieclipEditor.value ||
       movieclipPreview.value ||
       bigTextView.value ||
       doc.value ||
@@ -7259,6 +7993,7 @@ function onKey(e: KeyboardEvent) {
     else if (createComp.value) closeCreate()
     else if (settingsJson.value !== null) closeSettingsJson()
     else if (publishSettingsOpen.value) closePublishSettings()
+    else if (movieclipEditor.value) closeMovieclipEditor()
     else if (movieclipPreview.value) closeMovieclip()
     else if (bigTextView.value) closeBigText()
     else if (doc.value) closeDoc()
@@ -7511,6 +8246,29 @@ onMounted(async () => {
         libraryWidth: libraryWidth.value,
       }
     },
+    get movieclipEditor() {
+      return movieclipEditorSummary()
+    },
+    openMovieclipEditor,
+    closeMovieclipEditor,
+    movieclipSelectFrame: selectMovieclipFrame,
+    movieclipStep: stepMovieclipEdit,
+    movieclipTogglePlay: toggleMovieclipEditPlay,
+    movieclipAddFrame,
+    movieclipDeleteFrame,
+    movieclipMoveFrame,
+    movieclipMoveFrameTo,
+    movieclipSetFrameField,
+    movieclipSetMeta,
+    movieclipUndo,
+    movieclipRedo,
+    movieclipSave,
+    movieclipUndoSave,
+    movieclipRestoreSaved,
+    movieclipAddFrameFromBase64,
+    movieclipReplaceFrameFromBase64,
+    movieclipTextureUrl,
+    movieclipEditorSummary,
     get bigText() {
       return bigTextView.value
         ? {
@@ -8278,6 +9036,12 @@ onBeforeUnmount(() => {
           >
             Open
           </button>
+          <button
+            v-if="libraryMenuRow()?.resource?.kind === 'movieclip'"
+            @click="libraryMenuAction('editMovieClip')"
+          >
+            Edit MovieClip...
+          </button>
           <button @click="libraryMenuAction('rename')">Rename</button>
           <button @click="libraryMenuAction('move')">Move To...</button>
           <button @click="libraryMenuAction('copy')">Duplicate</button>
@@ -8865,7 +9629,236 @@ onBeforeUnmount(() => {
               <option :value="4">4×</option>
             </select>
             <label><input type="checkbox" :checked="movieclipPreview.loop" @change="toggleMovieclipLoop" /> loop</label>
+            <button class="shell-movieclip-edit" title="编辑 .jta 帧" @click="editMovieclipPreview">
+              编辑帧...
+            </button>
           </div>
+        </div>
+      </div>
+    </div>
+    <div v-if="movieclipEditor" class="shell-modal" @pointerdown.self="closeMovieclipEditor()">
+      <div class="shell-movieclip-editor" @pointerdown.stop>
+        <div class="shell-json-head">
+          <span>
+            MovieClip 帧编辑 · {{ movieclipEditor.name }}
+            <em v-if="movieclipEditor.dirty" class="shell-mc-dirty">未保存</em>
+          </span>
+          <button class="shell-doc-close" @click="closeMovieclipEditor()">×</button>
+        </div>
+        <div class="shell-mc-editor-body">
+          <section class="shell-mc-left">
+            <div class="shell-mc-stage-box">
+              <div class="shell-mc-stage" :style="movieclipStageStyle()">
+                <img
+                  v-if="movieclipEditor.doc.frames[movieclipEditor.index]"
+                  :src="
+                    movieclipTextureUrl(
+                      movieclipEditor.doc.frames[movieclipEditor.index].texture,
+                    )
+                  "
+                  :style="
+                    movieclipFrameStyle(movieclipEditor.doc.frames[movieclipEditor.index])
+                  "
+                  alt=""
+                  draggable="false"
+                />
+                <div v-else class="shell-mc-empty">没有帧</div>
+              </div>
+            </div>
+            <div class="shell-mc-playbar">
+              <button @click="stepMovieclipEdit(-1)">◀</button>
+              <button @click="toggleMovieclipEditPlay">
+                {{ movieclipEditor.playing ? '暂停' : '播放' }}
+              </button>
+              <button @click="stepMovieclipEdit(1)">▶</button>
+              <span>
+                第 {{ movieclipEditor.index + 1 }} /
+                {{ movieclipEditor.doc.frames.length }} 帧
+              </span>
+              <span>边界 {{ movieclipBoundWidth() }} × {{ movieclipBoundHeight() }}</span>
+            </div>
+            <div class="shell-mc-frames">
+              <div
+                v-for="(frame, i) in movieclipEditor.doc.frames"
+                :key="i"
+                class="shell-mc-frame"
+                :class="{ active: i === movieclipEditor.index }"
+                draggable="true"
+                @click="selectMovieclipFrame(i)"
+                @dragstart="onMovieclipFrameDragStart(i, $event)"
+                @dragover="onMovieclipFrameDragOver"
+                @drop="onMovieclipFrameDrop(i, $event)"
+              >
+                <img :src="movieclipTextureUrl(frame.texture)" alt="" draggable="false" />
+                <span>{{ i + 1 }}</span>
+                <small>delay {{ frame.delay }}</small>
+              </div>
+              <div v-if="!movieclipEditor.doc.frames.length" class="shell-mc-empty">
+                没有帧
+              </div>
+            </div>
+            <div class="shell-mc-actions">
+              <button @click="pickMovieclipEditFiles('add')">添加图片帧...</button>
+              <button @click="movieclipAddFrame()">复制当前帧</button>
+              <button @click="pickMovieclipEditFiles('replace')">替换图片...</button>
+              <button @click="movieclipDeleteFrame()">删除帧</button>
+              <button @click="movieclipMoveFrame(-1)">← 前移</button>
+              <button @click="movieclipMoveFrame(1)">后移 →</button>
+            </div>
+            <input
+              ref="movieclipEditFileInput"
+              class="shell-hidden-file"
+              type="file"
+              accept="image/png,image/jpeg"
+              @change="onMovieclipEditFilesPicked"
+            />
+          </section>
+          <aside class="shell-mc-right">
+            <label>
+              帧频
+              <select
+                :value="movieclipEditor.doc.fps"
+                @change="onMovieclipMetaInput('fps', $event)"
+              >
+                <option :value="24">24</option>
+                <option :value="30">30</option>
+                <option :value="60">60</option>
+              </select>
+            </label>
+            <label>
+              播放间隔
+              <input
+                type="number"
+                min="1"
+                max="255"
+                :value="movieclipEditor.doc.speed"
+                @change="onMovieclipMetaInput('speed', $event)"
+              />
+            </label>
+            <label>
+              循环延迟
+              <input
+                type="number"
+                min="0"
+                max="255"
+                :value="movieclipEditor.doc.repeatDelay"
+                @change="onMovieclipMetaInput('repeatDelay', $event)"
+              />
+            </label>
+            <label class="shell-mc-check">
+              摆动播放
+              <input
+                type="checkbox"
+                :checked="movieclipEditor.doc.swing"
+                @change="onMovieclipMetaInput('swing', $event)"
+              />
+            </label>
+            <label>
+              边界宽
+              <input
+                type="number"
+                min="0"
+                max="65535"
+                :value="movieclipEditor.doc.width"
+                @change="onMovieclipMetaInput('width', $event)"
+              />
+            </label>
+            <label>
+              边界高
+              <input
+                type="number"
+                min="0"
+                max="65535"
+                :value="movieclipEditor.doc.height"
+                @change="onMovieclipMetaInput('height', $event)"
+              />
+            </label>
+            <hr />
+            <div class="shell-mc-current-title">
+              当前帧 {{ movieclipEditor.index + 1 }} · 纹理
+              {{ movieclipEditor.doc.frames[movieclipEditor.index]?.texture ?? -1 }}
+            </div>
+            <label v-if="movieclipEditor.doc.frames[movieclipEditor.index]">
+              本帧延迟
+              <input
+                type="number"
+                min="0"
+                max="32767"
+                :value="movieclipEditor.doc.frames[movieclipEditor.index].delay"
+                @change="onMovieclipFrameInput('delay', $event)"
+              />
+            </label>
+            <label v-if="movieclipEditor.doc.frames[movieclipEditor.index]">
+              左上 X
+              <input
+                type="number"
+                min="-32768"
+                max="32767"
+                :value="movieclipEditor.doc.frames[movieclipEditor.index].x"
+                @change="onMovieclipFrameInput('x', $event)"
+              />
+            </label>
+            <label v-if="movieclipEditor.doc.frames[movieclipEditor.index]">
+              左上 Y
+              <input
+                type="number"
+                min="-32768"
+                max="32767"
+                :value="movieclipEditor.doc.frames[movieclipEditor.index].y"
+                @change="onMovieclipFrameInput('y', $event)"
+              />
+            </label>
+            <label v-if="movieclipEditor.doc.frames[movieclipEditor.index]">
+              宽
+              <input
+                type="number"
+                min="0"
+                max="32767"
+                :value="movieclipEditor.doc.frames[movieclipEditor.index].width"
+                @change="onMovieclipFrameInput('width', $event)"
+              />
+            </label>
+            <label v-if="movieclipEditor.doc.frames[movieclipEditor.index]">
+              高
+              <input
+                type="number"
+                min="0"
+                max="32767"
+                :value="movieclipEditor.doc.frames[movieclipEditor.index].height"
+                @change="onMovieclipFrameInput('height', $event)"
+              />
+            </label>
+            <div class="shell-mc-meta">
+              {{ movieclipEditor.doc.frames.length }} 帧 ·
+              {{ movieclipEditor.doc.textures.length }} 纹理 · .jta v{{ movieclipEditor.version }}
+            </div>
+            <div class="shell-mc-meta">{{ movieclipEditor.file }}</div>
+            <p v-if="movieclipEditor.error" class="shell-modal-error">
+              {{ movieclipEditor.error }}
+            </p>
+            <p v-if="movieclipEditor.notice" class="shell-mc-notice">
+              {{ movieclipEditor.notice }}
+            </p>
+            <div class="shell-mc-footer">
+              <button :disabled="!movieclipEditor.undo.length" @click="movieclipUndo()">
+                撤销
+              </button>
+              <button :disabled="!movieclipEditor.redo.length" @click="movieclipRedo()">
+                重做
+              </button>
+              <button @click="movieclipRestoreSaved()">还原到上次保存</button>
+              <button
+                :disabled="!movieclipEditor.saveUndo.length || movieclipEditBusy"
+                @click="movieclipUndoSave()"
+              >
+                撤销保存
+              </button>
+              <button class="primary" :disabled="movieclipEditBusy" @click="movieclipSave()">
+                保存
+              </button>
+              <button @click="closeMovieclipEditor()">关闭</button>
+            </div>
+          </aside>
         </div>
       </div>
     </div>
@@ -9961,6 +10954,192 @@ onBeforeUnmount(() => {
 .shell-movieclip-controls input[type='range'] {
   flex: 1;
   min-width: 100px;
+}
+.shell-movieclip-edit {
+  background: #3d5070 !important;
+  color: #fff !important;
+  border-color: #6f8fbf !important;
+}
+.shell-movieclip-editor {
+  width: 980px;
+  max-width: calc(100vw - 40px);
+  max-height: calc(100vh - 40px);
+  display: flex;
+  flex-direction: column;
+  background: #2b2b2b;
+  border: 1px solid #111;
+  color: #d8d8d8;
+  font: 12px Arial, sans-serif;
+}
+.shell-mc-editor-body {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 10px;
+  padding: 10px;
+  overflow: auto;
+}
+.shell-mc-left {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.shell-mc-stage-box {
+  height: 430px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #1e1e1e;
+  border: 1px solid #111;
+  overflow: hidden;
+}
+.shell-mc-stage {
+  position: relative;
+  flex: 0 0 auto;
+  background-color: #202020;
+  background-image:
+    linear-gradient(45deg, #2a2a2a 25%, transparent 25%),
+    linear-gradient(-45deg, #2a2a2a 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #2a2a2a 75%),
+    linear-gradient(-45deg, transparent 75%, #2a2a2a 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+  box-shadow: 0 0 0 1px #444 inset;
+}
+.shell-mc-stage img {
+  position: absolute;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+.shell-mc-empty {
+  padding: 12px;
+  color: #888;
+  text-align: center;
+}
+.shell-mc-playbar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  color: #9ad;
+}
+.shell-mc-playbar button,
+.shell-mc-actions button,
+.shell-mc-footer button,
+.shell-mc-right input,
+.shell-mc-right select {
+  background: #1e1e1e;
+  color: #d8d8d8;
+  border: 1px solid #111;
+  font: 11px Arial, sans-serif;
+  padding: 2px 6px;
+}
+.shell-mc-frames {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 6px;
+  min-height: 92px;
+  background: #202020;
+  border: 1px solid #111;
+}
+.shell-mc-frame {
+  flex: 0 0 72px;
+  height: 78px;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  justify-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid #333;
+  background: #262626;
+  cursor: pointer;
+  user-select: none;
+}
+.shell-mc-frame.active {
+  border-color: #6f8fbf;
+  background: #31405a;
+}
+.shell-mc-frame img {
+  max-width: 64px;
+  max-height: 48px;
+  image-rendering: pixelated;
+}
+.shell-mc-frame span {
+  font: 10px Consolas, monospace;
+  color: #9ad;
+}
+.shell-mc-frame small {
+  font: 9px Arial, sans-serif;
+  color: #999;
+}
+.shell-mc-actions {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.shell-mc-right {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.shell-mc-right label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.shell-mc-right label input[type='number'],
+.shell-mc-right label select {
+  width: 110px;
+}
+.shell-mc-right hr {
+  border: 0;
+  border-top: 1px solid #111;
+  width: 100%;
+  margin: 4px 0;
+}
+.shell-mc-check input {
+  width: auto;
+}
+.shell-mc-current-title {
+  color: #9ad;
+}
+.shell-mc-meta {
+  color: #888;
+  font: 10px Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+.shell-mc-notice {
+  margin: 0;
+  color: #9c9;
+  font: 11px Arial, sans-serif;
+}
+.shell-mc-dirty {
+  margin-left: 6px;
+  padding: 1px 5px;
+  background: #7a4a20;
+  color: #ffd9a8;
+  font: 10px Arial, sans-serif;
+  font-style: normal;
+}
+.shell-mc-footer {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid #111;
+}
+.shell-mc-footer .primary {
+  background: #3d5070;
+  border-color: #6f8fbf;
+  color: #fff;
+}
+.shell-mc-footer button:disabled {
+  opacity: 0.45;
 }
 .shell-drag-ghost {
   position: absolute;

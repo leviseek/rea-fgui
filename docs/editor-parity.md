@@ -43,7 +43,7 @@
 |---|---|---|
 | 多页签、拖动排序、关闭、浮动/停靠、浮窗内继续编辑 | ✅ | `docs/STATUS.md` P4.30；浮窗与停靠态共用编辑/Inspector |
 | 选中/框选/多选/拖拽/吸附/方向键微移/resize/结构增删改/撤销重做 | ✅ | P2 能力 + 命令层 |
-| 控制器页、关系/齿轮、成组/解组、时间轴关键帧、MovieClip 预览 | ✅/◐ | 控制器/关系/齿轮/时间轴已编辑；MovieClip 仍是预览，不是帧编辑器 |
+| 控制器页、关系/齿轮、成组/解组、时间轴关键帧、MovieClip 帧编辑 | ✅/◐ | 控制器/关系/齿轮/时间轴已编辑；MovieClip 预览保留，另有 `.jta` 帧编辑器（增删/重排/替换图片/保存/撤销），Sprite 表导入与图片序列导出未接（§5.7） |
 | 专用属性面板 | ✅/◐ | Text/Image/Graph/List/Group/Loader/MovieClip/Com 主字段已绑定并可写回；多边形点编辑、List 控制器字段、Com mask/hitTest/extention 仍缺（§5.4） |
 | 图片编辑/字体编辑/大文本编辑/替换元素/转组件/转位图 | ✅/◐ | 大文本编辑已接（官方 TextArea `textEdit` → `TextInputDialog.xml`，2026-11-08）；替换元件/转组件/转位图已接（2026-11-06 第二批）；图片编辑/字体编辑未接 |
 | 网格/标尺/参考线/对齐工具 | ✅/◐ | 网格显示 + 网格吸附已接（View 菜单 + 官方 CanvasSettingsPanel，2026-11-08）；标尺/参考线仍未接；对齐/等宽高/均匀行距/列距/表格排列已接（官方 AlignToolbar + CustomArrangePanel） |
@@ -292,10 +292,54 @@
   字号按钮与右侧富文本预览未接。
 - `Quick Find` / `Preview Components` 仍是原来的入口边界（未在本批扩展）。
 
+### 5.7 第七批（2026-11-08）：MovieClip `.jta` 帧编辑
+
+- **官方证据**：`Builder/dialogs/MovieClipEditDialog.xml`（770×506）暴露
+  `fps`（24/30/60）、`speed`、`repeatDelay`、`frameDelay`、`swing`、`smoothing`、
+  `atlas`、`container`（ImageContainer）、`btnImport`/`btnImport2`（导入图片序列/
+  Sprite 表）、`btnExport`、`play`/`currentFrame`/`prevFrame`/`nextFrame`、
+  `btnSave`/`btnClose`。`FairyEditor.AniAsset` 有 `smoothing`/`atlas` 资源设置与
+  `animation: AniData`；`AniData` 有 `version/boundsRect/fps/speed/repeatDelay/swing/
+  frameList/spriteList` 与 `Load/Save/CalculateBoundsRect/ImportImages`。
+- **`.jta` 布局**：沿用 `parseJta`：`u16 markLen + "yytou" + i32 version + i8 fps +
+  skip3`；`version>=102` 有 `4B 保留 + u16 boundsW/H`；`u8 speed + u8 repeatDelay +
+  i8 swing + i16 frameCount`；每帧 `i16 delay,x,y,w,h,textureIndex`；`i16 textureCount`
+  + 每纹理 `i32 len + bytes`；`version==101` 尾部另有 `4B 保留 + u16 w/h`。
+  `loading.jta`（v102，6 帧/6 JPEG 纹理/21×19）无编辑往返**逐字节相同**。
+- **后端**：`crates/fgui-model/src/movieclipedit.rs` 保真解析/写回（不认识的头尾字节
+  原样保留），校验 fps/speed/repeatDelay/帧字段 i16 范围、纹理必须是可解码 PNG/JPEG、
+  帧引用不越界；`Project::save_movieclip` 走工程锁 + `write_atomic`，`expect` 是
+  `/api/movieclip/state` 返回的 FNV 哈希，外部改过则拒绝覆盖。
+  `GET /api/movieclip/state` 返回版本/fps/fpsRaw/speed/repeatDelay/swing/bounds/帧表/
+  纹理（mime + base64）/hash；`POST /api/movieclip/save` 接收完整帧文档与纹理 base64。
+- **前端**：预览窗新增“编辑帧...”按钮，Library 右键新增 `Edit MovieClip...`；独立
+  编辑器显示边界内当前帧、缩略帧条、播放/逐帧、fps/speed/repeatDelay/swing/bounds、
+  当前帧 delay/xy/宽高；支持复制帧、从 PNG/JPEG 添加图片帧（可多选）、替换当前帧图片、
+  删除帧、按钮前移/后移与拖拽重排。所有草稿修改有对话框内撤销/重做（Ctrl+Z/Ctrl+Y），
+  关闭时未保存会确认。
+- **保存与撤销保存**：保存记录保存前的完整文档快照（最多 20 条）；“撤销保存”把该
+  快照重新写入 `.jta`（同样带 `expect`），因此可恢复到保存前字节（冒烟用 SHA1 验证）。
+  关闭编辑器后保存历史不保留。
+- **验收**：`node scripts/shell_movieclip_edit_smoke.mjs` —— 预览入口、6 帧初始、
+  复制/删除、重排与撤销/重做、替换 1×1 PNG、改 fps=30/speed=2/repeatDelay=1/swing、
+  frame delay=3、保存后 `/api/movieclip/state` 与 `/api/movieclip` 一致、撤销保存后
+  `.jta` SHA1 复原、保存后 Builder 从零发布、`validate.errors=0`。
+  `cargo test -p fgui-model --lib movieclipedit` 4 项（逐字节往返、帧/纹理编辑、
+  越界引用拒绝、非 `.jta` 拒绝）。
+
+**边界（已知）**：
+
+- 只写 `.jta`；`AniAsset.smoothing`/`atlas` 住在 package.xml，未接。
+- 添加图片帧是一图一帧；官方“导入 Sprite 表”与“导出图片序列”未接。
+- 替换图片追加新纹理并只改当前帧引用；不清理旧纹理。
+- 新增图片只自动扩大 bounds，不自动收缩；负坐标帧不重算 bounds 原点。
+- 撤销保存只覆盖当前对话框会话；关闭后不能撤销已写盘保存。
+- 预览播放器保留原样（Library 双击仍是预览）；编辑器是额外入口。
+
 ## 6. 下一步优先级
 
-1. **MovieClip 帧编辑**：当前仍是预览/播放，不是 `.jta` 帧级编辑器（增删/重排/替换帧）。
-2. **补专用面板剩余交互**：Graph 多边形点编辑、List 控制器下拉、Com mask/hitTest/
+1. **补专用面板剩余交互**：Graph 多边形点编辑、List 控制器下拉、Com mask/hitTest/
    extention；再做图片/字体编辑。
-3. **Library 剩余项**：Open with Default、Paste All、文件夹重命名/删除、分支包副本联动。
+2. **Library 剩余项**：Open with Default、Paste All、文件夹重命名/删除、分支包副本联动。
+3. **MovieClip 帧编辑后续**：Sprite 表导入、图片序列导出、`smoothing`/`atlas` 资源设置。
 4. **网格后续**：标尺/参考线；官方富文本工具按钮与右侧预览。

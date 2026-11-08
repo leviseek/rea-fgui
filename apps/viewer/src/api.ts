@@ -48,6 +48,52 @@ export interface MovieclipFrame {
   png: string
 }
 
+/** `.jta` 帧编辑用的帧（texture 是 textures 数组下标，-1 为空帧）。 */
+export interface MovieclipEditFrame {
+  delay: number
+  x: number
+  y: number
+  width: number
+  height: number
+  texture: number
+}
+
+export interface MovieclipTexture {
+  mime: string
+  data: string
+}
+
+export interface MovieclipState {
+  package: string
+  id: string
+  name: string
+  file: string
+  hash: string
+  version: number
+  fps: number
+  fpsRaw: number
+  speed: number
+  repeatDelay: number
+  swing: boolean
+  width: number
+  height: number
+  frames: MovieclipEditFrame[]
+  textures: MovieclipTexture[]
+}
+
+export interface MovieclipSaveReport {
+  package: string
+  id: string
+  file: string
+  written: boolean
+  bytes: number
+  hash: string
+  frameCount: number
+  textureCount: number
+  width: number
+  height: number
+}
+
 export interface TransitionInfo {
   name: string
   options?: string
@@ -226,6 +272,35 @@ export const api = {
       package: packageName,
       id,
     }),
+  movieclipState: (project: string, packageName: string, id: string) =>
+    get<MovieclipState>('movieclip/state', { project, package: packageName, id }),
+  saveMovieclip: async (body: {
+    project: string
+    package: string
+    id: string
+    expect?: string
+    dry_run?: boolean
+    doc: {
+      fps: number
+      fps_raw?: number
+      speed: number
+      repeat_delay: number
+      swing: boolean
+      width: number
+      height: number
+      frames: MovieclipEditFrame[]
+      textures: string[]
+    }
+  }): Promise<MovieclipSaveReport> => {
+    const res = await fetch('/api/movieclip/save', {
+      method: 'POST',
+      headers: authHeaders({ 'content-type': 'application/json' }),
+      body: JSON.stringify(body),
+    })
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error ?? res.statusText)
+    return data as MovieclipSaveReport
+  },
   component: (project: string, packageName: string, component: string) =>
     get<Comp>('component', { project, package: packageName, component }),
   validate: (project: string) => get<Validation>('validate', { project }),

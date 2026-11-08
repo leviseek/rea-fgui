@@ -331,6 +331,7 @@ node scripts/shell_library_menu_smoke.mjs    # §43 Library 右键菜单
 node scripts/shell_type_panels_smoke.mjs     # §44 专用属性面板主字段
 node scripts/shell_file_menu_smoke.mjs       # §45 File 剩余项 / .fairypackage
 node scripts/shell_view_menu_smoke.mjs       # §46 View 网格/面板显隐/大文本编辑
+node scripts/shell_movieclip_edit_smoke.mjs  # §47 MovieClip .jta 帧编辑
 ```
 
 ## 32. 明确边界（P4 目标内已收口，以下不在本轮）
@@ -406,8 +407,10 @@ node scripts/shell_view_menu_smoke.mjs       # §46 View 网格/面板显隐/大
 - 时间轴状态与 Table 编辑共用 `docTransitions`；当前帧按 transition.fps 换算成秒。
 - Library 双击 `.jta` 打开 MovieClip 预览：帧图、播放/暂停、前后帧、滑杆、
   0.5×/1×/2×/4×、loop；导入模态已支持 `movieclip` kind。
-- 边界：MovieClip 目前是预览/播放/导入，不是 `.jta` 帧级编辑器（增删/重排/替换帧未做）。
-- `scripts/shell_timeline_smoke.mjs` / `scripts/shell_movieclip_smoke.mjs` 覆盖。
+- 2026-11-08 起预览窗另有“编辑帧...”入口，打开独立 `.jta` 帧编辑器（§47）；
+  双击仍是预览，不改变原有播放器行为。
+- `scripts/shell_timeline_smoke.mjs` / `scripts/shell_movieclip_smoke.mjs` /
+  `scripts/shell_movieclip_edit_smoke.mjs` 覆盖。
 
 
 ## 37. 资源管理 / 发布设置
@@ -747,3 +750,34 @@ scene 就绪轮询，不再依赖固定 sleep。
   localStorage；吸附与参考线互斥、多选 resize 不吸附；面板显隐不写工程；大文本只写
   `text` 纯文本（可含换行），官方富文本工具按钮与右侧预览未接；`Quick Find` /
   `Preview Components` 仍是原入口边界。
+
+## 47. MovieClip `.jta` 帧编辑（2026-11-08 第七批）
+
+- **入口**：MovieClip 预览窗的“编辑帧...”按钮，或 Library 右键 `Edit MovieClip...`；
+  Library 双击仍打开预览，不改变原播放器。编辑器是独立模态，和预览播放器共用同一份
+  `.jta`，但状态分开。
+- **官方对照**：`Builder/dialogs/MovieClipEditDialog.xml`（770×506）的字段
+  `fps` / `speed` / `repeatDelay` / `frameDelay` / `swing` / `smoothing` / `atlas`、
+  `container`、`btnImport/btnImport2/btnExport`、`play/currentFrame/prevFrame/nextFrame`、
+  `btnSave/btnClose`；`FairyEditor.AniAsset.smoothing/atlas` 是 package.xml 资源设置，
+  `AniData` 的 `boundsRect/fps/speed/repeatDelay/swing/frameList/spriteList` 对应 `.jta`
+  内容。rea 接的是 `.jta` 部分，`smoothing/atlas` 与 Sprite 表导入/图片序列导出未接。
+- **读取**：`GET /api/movieclip/state?project&package&id` 返回
+  `version/fps/fpsRaw/speed/repeatDelay/swing/width/height/frames/textures/hash`；
+  每个纹理是 `{mime,data(base64)}`，帧是 `{delay,x,y,width,height,texture}`。
+  资源可传 id 或文件名；`/api/movieclip` 的原预览接口不变。
+- **编辑**：帧条缩略图（拖拽/前移/后移/点击选中）、复制当前帧、从 PNG/JPEG 添加一帧或
+  多帧、替换当前帧图片、删除帧；右侧改 fps、播放间隔、循环延迟、摆动播放、边界宽高、
+  当前帧 delay/xy/宽高。边界只自动扩大不自动收缩。
+- **保存**：`POST /api/movieclip/save` 提交完整帧文档 + 纹理 base64；
+  `expect` 为读取时 hash，外部改动会拒绝覆盖。后端 `crates/fgui-model/src/movieclipedit.rs`
+  解析/写回 `.jta`，保留未识别头尾字节，工程锁 + 原子写；未编辑往返逐字节相同。
+- **撤销**：对话框内 Ctrl+Z/Ctrl+Y（或按钮）撤销/重做帧修改；保存后“撤销保存”把保存前
+  的完整文档重新写盘（最多 20 条保存历史），冒烟验证 `.jta` SHA1 复原。关闭对话框后
+  保存历史不保留。
+- **验收**：`node scripts/shell_movieclip_edit_smoke.mjs` —— 预览入口、6 帧初始、
+  复制/删除、重排/撤销/重做、替换 1×1 PNG、fps=30/speed=2/repeatDelay=1/swing、
+  frame delay=3、保存后 state 与预览帧数、保存后 Builder 从零发布、撤销保存后
+  `.jta` SHA1 复原、`validate.errors=0`。`cargo test -p fgui-model --lib movieclipedit` 4 项。
+- **边界**：只写 `.jta`；`smoothing/atlas`（package.xml）未接；Sprite 表导入/图片序列
+  导出未接；替换图片不清理旧纹理；负坐标帧不重算 bounds 原点；撤销保存只在当前会话。

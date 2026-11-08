@@ -230,6 +230,11 @@ node scripts/baseline.mjs --components "Basic/Button.xml,Basic/WindowFrame.xml" 
 - **专用属性面板（2026-11-07）**：Graph/List/Group/Loader/MovieClip/Com + Text/Image
   主字段已按官方 `inspectors/*PropsPanel.xml` 映射到 XML 并写回（含下拉/复选/单选/
   颜色与重载预填）；`node scripts/shell_type_panels_smoke.mjs` 44 项。
+- **MovieClip 帧编辑（2026-11-08）**：预览窗“编辑帧”/Library 右键进入独立 `.jta` 编辑器，
+  支持增删/拖拽重排/替换图片帧、fps/speed/repeatDelay/swing/帧 delay/xy/size，保存走
+  `POST /api/movieclip/save`（`expect` 哈希 + 原子写），对话框内可撤销/重做、保存后可
+  “撤销保存”恢复保存前字节；`node scripts/shell_movieclip_edit_smoke.mjs` +
+  `cargo test -p fgui-model --lib movieclipedit`。
 - **已收口**：287/287 设计视图像素两档 100%；Basic/Builder 从 XML 从零发布逐字节一致；
   原子写/批次快照/撤销预期哈希；HTTP 同源+token+单工程绑定；MCP 写入口统一并补 undo/publish；
   fmt/clippy/test/gate --full/vue-tsc 门禁与 CI 工作流。

@@ -19,6 +19,7 @@ pub mod controlleredit;
 pub mod createproject;
 pub mod journal;
 mod lock;
+pub mod movieclipedit;
 pub mod nodeedit;
 pub mod packagebundle;
 pub mod projectedit;
@@ -29,6 +30,9 @@ pub mod transitionedit;
 pub use atomic::write_atomic;
 pub use commands::{Command, CommandReport};
 pub use lock::ProjectLock;
+pub use movieclipedit::{
+    MovieclipEdit, MovieclipFile, MovieclipFrame, MovieclipSaveReport, MovieclipState,
+};
 pub use packagebundle::{BundleInfo, BundleResource, PackageExportReport, PackageImportReport};
 pub use projectedit::{CreateComponentReport, CreatePackageReport};
 pub use structedit::{next_element_id, StructOp, StructReport};

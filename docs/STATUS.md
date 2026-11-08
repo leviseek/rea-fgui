@@ -16,7 +16,7 @@
 | --- | --- | --- |
 | `cargo fmt --all -- --check` | 通过 | CI + 本机 |
 | `cargo clippy --workspace --all-targets -- -D warnings` | 通过 | CI + 本机 |
-| `cargo test --release` | **139 passed / 0 failed** | 本机 |
+| `cargo test --release` | **143 passed / 0 failed** | 本机 |
 | `pnpm -C apps/viewer typecheck` | 通过（vue-tsc） | CI + 本机 |
 | `node scripts/gate.mjs --full` | **PASS**：9 套 / 1146 行；287 复算逐张一致；Basic 52516 B、Builder 337744 B 发布字节一致 | 本机 |
 | 像素 | 287/287 @0.5% 与 @1.0%；247 逐像素一致；最差 GroupPathBar 13 px / 0.490% | `refs/sweep287` |
@@ -71,6 +71,7 @@
 | P4.33 View 网格 / 吸附 | View 菜单官方 `Toggle show grid` / `Toggle snap to grid`；文档 Stage 画布网格（`gridSize` / `gridColor`）；官方 `CanvasSettingsPanel` 的 showGrid/snapToGrid/gridSize 即时写回；拖拽/resize 吸附网格，Alt 临时关闭；`?flat=1` 不画网格 | `node scripts/shell_view_menu_smoke.mjs`；见 [p4-shell.md](p4-shell.md) §46 |
 | P4.34 面板显隐 / Reset Layout | View 菜单 Library/Favorites/Search/Console/Inspector/Timeline 真实显隐；`v-show` 保留面板内 Stage（Library 779 行、类型面板预填不丢）；Reset Layout 恢复默认布局；workspace 存 localStorage | 同上 |
 | P4.35 大文本编辑 | 官方 TextArea `textEdit` 图标 → `TextInputDialog.xml`（871×453）；Stage TextArea 多行输入；OK 走命令层可撤销、Cancel 不写盘 | 同上 |
+| P4.36 MovieClip 帧编辑 | Library 预览窗“编辑帧”/右键 Edit MovieClip；真实 `.jta` 帧列表（增帧/删帧/拖拽或按钮重排/替换图片/改 delay/xy/size）、fps/speed/repeatDelay/swing/bounds 写盘；帧编辑内撤销/重做；保存走 `POST /api/movieclip/save`（带 `expect` 哈希），`撤销保存` 可把 `.jta` 恢复到保存前字节；保存后跑一次 Builder 从零发布 | `node scripts/shell_movieclip_edit_smoke.mjs`；`cargo test -p fgui-model --lib movieclipedit`（4 项）；见 [p4-shell.md](p4-shell.md) §47 |
 | P4.31 运行时数据源协议 | `window.__reaRuntime.setListItems/setComboBoxItems/setComboTitle/clear`（同 `__reaShell`）；对主 Stage 与当前文档 Stage 同时生效；`settings/PreviewData.json` 仍作文件型预置 | `node scripts/preview_data_smoke.mjs`；`node scripts/shell_remaining_smoke.mjs` |
 | ProjectSettings 全页签 | Basic 项目名/类型；Common 字体/字号；Quick 三套 scheme；Adaptation；Branch 目录新建/重命名/删除 + 清单；i18n 语言文件增删；CustomProperties 键值增删；底部按钮在页面内容溢出时仍可命中 | `node scripts/shell_remaining_smoke.mjs`（Quick/Custom/i18n/ComboBox/项目类型/分支） |
 | PreviewData 数据源 | `settings/PreviewData.json` 按包/组件注入 List 项与 ComboBox 选项；View → Preview Data 编辑 JSON；主 Stage/文档 Stage 就绪后应用 | `node scripts/preview_data_smoke.mjs`（PopupMenu 列表 Alpha/Beta、适配页 ComboBox One/Two） |
@@ -147,12 +148,18 @@ warn 并跳过基线/发布字节；已提交的 287 ours 图仍会逐张复算�
   纯数学部分在 `apps/viewer/src/render/transition.ts`，由 `scripts/transition_check.mjs` 离线验收
   （已进 `gate --full` 与 CI）。`?flat=1` 抓图不触发 autoPlay，287 门禁不受影响；
   ease 参数为近似值。
-- **movieclip 预览**：`/api/movieclip` 解 `.jta` 帧与间隔；侧栏“动效资源”
+- **movieclip 预览 / 帧编辑**：`/api/movieclip` 解 `.jta` 帧与间隔；侧栏“动效资源”
   点击弹窗播放（`loading.jta` 实测 6 帧 / 41ms / 21×19）。画布：运行时按 delay 以 30fps
   循环重绘，`?mcTime=<ms>` 定格到播放时刻、`?mc=<name|id>:<frame>` 定格到帧；纯设计视图画第 0 帧。
   带播放/暂停、上一帧/下一帧、
   帧滑杆、循环开关、0.5×/1×/2× 倍速、按帧间隔计时与总时长；空格播放/暂停，←→ 切帧，
   Esc 关闭。弹窗关闭/切换资源会清计时器。
+  预览窗的“编辑帧”进入独立帧编辑器：`GET /api/movieclip/state` 返回帧表 + 纹理字节（base64）+ 文件 hash，
+  可复制/删除/拖拽重排/替换图片帧，改 fps/speed/repeatDelay/swing/帧 delay/xy/size；
+  对话框内 Ctrl+Z/Ctrl+Y 撤销/重做，保存走 `POST /api/movieclip/save`，`expect` 校验文件未被外部改动；
+  `undoSave` 记录保存前的 `.jta` 文档，可把文件恢复到保存前（字节级一致）。
+  `cargo test -p fgui-model --lib movieclipedit` 覆盖 loading.jta 无编辑往返逐字节相同、帧/纹理编辑与错误纹理引用；
+  `node scripts/shell_movieclip_edit_smoke.mjs` 覆盖预览入口、增删/重排/替换/撤销、保存、撤销保存与 `.jta` SHA1 复原。
 - **Spine loader3D**：`@esotericsoftware/spine-canvas@4.2.22` + 官方
   `SpineLoader.cs` 语义（`localPosition=(anchor.x,-anchor.y)`、`scale=1/asset.scale`、
   `frame` 是 0..100 百分比）；JSON/二进制都走 `loader3D`。单 region `MiniSpine`
@@ -286,7 +293,7 @@ warn 并跳过基线/发布字节；已提交的 287 ours 图仍会逐张复算�
 6. **CI**：工作流已提交；远端 Windows runner 已实际运行过，暴露出 Rust 1.99 的
    `clippy::chunks_exact_to_as_chunks`（本地 1.95 不报），已改为 `as_chunks::<2>()`；
    修复后以远端 Actions 结果为准（见 §5.3）。
-7. **P4 官方壳边界**：P4.0–P4.35 的官方壳/运行时/命令层已收口；文档操作/对齐工具
+7. **P4 官方壳边界**：P4.0–P4.36 的官方壳/运行时/命令层已收口；文档操作/对齐工具
    （Align/Same/Uniform/Grid/Exchange/Paste In/Replace/Show In Library/Convert）已于
    2026-11-06 第二批接入真实命令（`shell_layout_smoke`）。ComboBox 下拉、
    ScrollBar 拇指拖动、Tab 焦点遍历、New/Open Project、Cut/Copy/Paste、菜单缩放、
@@ -314,9 +321,25 @@ warn 并跳过基线/发布字节；已提交的 287 ours 图仍会逐张复算�
    zip-slip 拒绝）、Close Window/Quit 的浏览器边界；详见 [p4-shell.md](p4-shell.md) §45。
    2026-11-08 第六批补齐 View 网格/吸附、面板显隐（Library/Favorites/Search/Console/
    Inspector/Timeline + Reset Layout）、官方 TextArea `textEdit` 大文本编辑与 Canvas Settings
-   的 showGrid/snapToGrid/gridSize；详见 §3.8 与 [p4-shell.md](p4-shell.md) §46。
+   的 showGrid/snapToGrid/gridSize；详见 §3.9 与 [p4-shell.md](p4-shell.md) §46。
+   2026-11-08 第七批补 MovieClip 帧编辑（`shell_movieclip_edit_smoke`）：官方
+   `MovieClipEditDialog.xml` 的 fps/speed/repeatDelay/frameDelay/swing 语义、`AniData`
+   的 `Load/Save/boundsRect/frameList/spriteList` 与 `.jta` 二进制布局；新增
+   `crates/fgui-model/src/movieclipedit.rs`、`GET /api/movieclip/state`、
+   `POST /api/movieclip/save`（`expect` 哈希 + 原子写）；详见 §3.8 与
+   [p4-shell.md](p4-shell.md) §47。
 
-8. **View 网格 / 面板 / 大文本边界**：
+8. **MovieClip 帧编辑边界**：
+   - 只编辑 `.jta` 的帧表/纹理表/version 102 头部（version 100 不写；101 保留尾部 bounds）。
+     不写 `AniAsset.smoothing/atlas`，这两个是 package.xml 资源设置，不是 `.jta` 字段。
+   - 添加图片帧 = 一张图片一帧；未接官方“导入 Sprite 表”（单张 sprite sheet 切多帧）与“导出图片序列”。
+   - 替换图片会把新纹理追加到纹理表并只改当前帧引用；旧纹理仍保留在文件里（不做引用计数清理）。
+   - 边界宽/高由编辑器字段维护；新增图片只自动扩大，不自动收缩；负坐标帧不重算 bounds 原点。
+   - 撤销保存只保留当前会话最近 20 次保存前的文档；关闭对话框后不再可撤销。
+   - Library 双击仍是预览（不是直接进编辑器）；编辑器入口是预览窗“编辑帧”或 Library 右键
+     “Edit MovieClip...”。
+
+9. **View 网格 / 面板 / 大文本边界**：
    - 网格/吸附只作用于文档 Stage；`?flat=1` 抓图不画网格，287 设计像素门禁不受影响。网格大小/亮度是
      workspace 偏好（localStorage，按工程 key），不写进工程 `settings/`，换浏览器/清存储会丢。
    - 吸附到网格与对齐参考线互斥：开启网格吸附时只按网格取整，不再显示对齐参考线；拖拽吸附并集左上角，
@@ -327,7 +350,7 @@ warn 并跳过基线/发布字节；已提交的 287 ours 图仍会逐张复算�
      粗体/斜体/下划线/颜色/链接/图片/字号按钮和右侧富文本预览未接，编辑仍是纯文本。
    - 大文本保存会清空当前类型面板的未应用草稿并重新预填；当前文档切换后对话框拒绝写盘。
 
-9. **File 菜单 / 资源包边界**：
+10. **File 菜单 / 资源包边界**：
    - Export Package 当前导出**整个包**（`assets/<包>/` 全部文件 + package.xml），不做资源/文件夹子集或依赖闭包选择；官方 `ExportPackageDialog` 的树可点选包，但不会只导选中资源。
    - Import Package 的“导入到已有包”会把资源文件扁平放到目标路径（`assets/<包>/<目标路径>/<name>`），不做原文件夹层级复制；同名冲突在写盘前拒绝。导入新包遇到包 id 冲突会生成新 id 并改写包内 `ui://<旧 id>`；导入已有包会为每个资源生成新 id 并改写 `src`/`ui://`，因此不保留外部包对旧 id 的引用。
    - `.fairypackage` 按 ZIP 读取：根目录（或唯一顶层目录）必须有 `package.xml`；预览会列出清单资源与缺失文件，缺失时拒绝导入；条目路径拒绝绝对路径/`..`/盘符。
@@ -349,7 +372,9 @@ pnpm -C apps/viewer build
 node scripts/gate.mjs --full
 node scripts/shell_file_menu_smoke.mjs
 node scripts/shell_view_menu_smoke.mjs
+node scripts/shell_movieclip_edit_smoke.mjs
 cargo test -p fgui-model --test packagebundle
+cargo test -p fgui-model --lib movieclipedit
 # 运行时 oracle（需官方编辑器 + C:/Temp/rea-oracle2）
 python scripts/runtime_oracle.py
 node scripts/transition_fixture.mjs
@@ -380,8 +405,9 @@ python scripts/publish_after_edit_smoke.py
    287 样本已全部逐像素一致；下一步补 list 真实数据源接入与运行时覆盖；不要与设计视图门禁混用。
 3. 远端 CI：已修掉 Rust 1.99 的 `chunks_exact_to_as_chunks`（fgui-model + fgui-import psd），
    Rust 1.99.1 本地 fmt/clippy/test/gate --full 全过；推送后以 Actions 结论为准。
-4. **编辑剩余**：MovieClip 帧编辑（增删/重排/替换帧）；Graph 多边形点/`distance`/`shapeLocked`/`resetAll`、
-   List `ControllerInput` 下拉与对话框按钮、Com `mask`/`hitTestSource`/`extentionId`/`fitSize`；
-   Library `Open with Default`、`Paste All`、文件夹复制/重命名/删除与分支包副本联动。
-   View 的网格/吸附、面板显隐、大文本编辑已于 2026-11-08 补齐；富文本工具按钮与官方富文本预览仍缺。
-   顺序与落点见 [editor-parity.md](editor-parity.md) §6。
+4. **编辑剩余**：MovieClip 帧编辑的 Sprite 表导入/图片序列导出/`smoothing`/`atlas` 资源设置；
+   Graph 多边形点/`distance`/`shapeLocked`/`resetAll`、List `ControllerInput` 下拉与对话框按钮、
+   Com `mask`/`hitTestSource`/`extentionId`/`fitSize`；Library `Open with Default`、`Paste All`、
+   文件夹复制/重命名/删除与分支包副本联动。View 的网格/吸附、面板显隐、大文本编辑已于
+   2026-11-08 补齐；富文本工具按钮与官方富文本预览仍缺。顺序与落点见
+   [editor-parity.md](editor-parity.md) §6。

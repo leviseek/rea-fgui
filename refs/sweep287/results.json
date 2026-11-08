@@ -1,30 +1,30 @@
 {
-  "generatedAt": "2026-11-08T07:37:13.170Z",
+  "generatedAt": "2026-11-08T10:12:04.345Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\287.txt",
   "fingerprint": {
     "git": {
-      "rev": "816c799e1e9cbd043059f63ff34170c0e89e4954",
+      "rev": "e81e31c536738c3967827cc9c59087dbb78e9285",
       "dirty": true,
-      "subject": "feat: 补齐 File 菜单与资源包导入导出"
+      "subject": "feat: 补齐 View 网格与面板显隐及大文本编辑"
     },
     "dist": {
-      "hash": "1f2cea87963e1347",
+      "hash": "6ebbfa8f0e254e77",
       "files": 49,
-      "bytes": 1682392,
+      "bytes": 1718989,
       "scope": "viewer-src+public+lock"
     },
     "backend": {
-      "hash": "985e03bbba3ca694",
-      "files": 19,
-      "bytes": 345639,
+      "hash": "f6c63c3ddd5b152f",
+      "files": 20,
+      "bytes": 370779,
       "scope": "fgui-xml+fgui-model+fgui-http+Cargo.toml+Cargo.lock"
     },
     "http": {
-      "hash": "af44ff19842da0e9",
-      "bytes": 9872896
+      "hash": "ff181cae332fb3ad",
+      "bytes": 9984512
     }
   },
   "guideOk": true,

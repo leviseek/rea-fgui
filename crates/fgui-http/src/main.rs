@@ -72,6 +72,42 @@ struct MovieclipQuery {
 }
 
 #[derive(Debug, Deserialize)]
+struct MovieclipStateQuery {
+    project: Option<String>,
+    package: String,
+    id: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct MovieclipDocBody {
+    fps: i32,
+    /// 原始 i8 帧频；0 表示 24。省略时按 fps 写。
+    #[serde(default)]
+    fps_raw: Option<i32>,
+    speed: i32,
+    repeat_delay: i32,
+    swing: bool,
+    width: i32,
+    height: i32,
+    frames: Vec<fgui_model::MovieclipFrame>,
+    /// 每张纹理的 base64（PNG/JPEG）；直接写入 `.jta`。
+    textures: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct MovieclipSaveBody {
+    project: Option<String>,
+    package: String,
+    id: String,
+    #[serde(default)]
+    dry_run: bool,
+    /// 读取时 `/api/movieclip/state` 返回的 hash；不一致拒绝覆盖。
+    #[serde(default)]
+    expect: Option<String>,
+    doc: MovieclipDocBody,
+}
+
+#[derive(Debug, Deserialize)]
 struct ComponentQuery {
     project: Option<String>,
     package: String,
@@ -296,6 +332,92 @@ async fn movieclip(State(state): State<AppState>, Query(q): Query<MovieclipQuery
                 .collect();
             Json(serde_json::json!({ "count": frames.len(), "frames": frames })).into_response()
         }
+        Err(e) => fail(e.to_string()),
+    }
+}
+
+/// MovieClip 帧编辑状态：帧表 + 纹理字节（base64）+ 文件 hash。
+async fn movieclip_state(
+    State(state): State<AppState>,
+    Query(q): Query<MovieclipStateQuery>,
+) -> Response {
+    let p = match resolve_project(&state, q.project.as_deref()) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    let file = match p.read_movieclip(&q.package, &q.id) {
+        Ok(f) => f,
+        Err(e) => return fail(e.to_string()),
+    };
+    use base64::Engine;
+    let textures: Vec<Value> = file
+        .state
+        .textures
+        .iter()
+        .map(|bytes| {
+            serde_json::json!({
+                "mime": fgui_model::movieclipedit::texture_mime(bytes),
+                "data": base64::engine::general_purpose::STANDARD.encode(bytes),
+            })
+        })
+        .collect();
+    Json(serde_json::json!({
+        "package": file.package,
+        "id": file.id,
+        "name": file.name,
+        "file": file.file,
+        "hash": file.hash,
+        "version": file.state.version,
+        "fps": file.state.fps,
+        "fpsRaw": file.state.fps_raw,
+        "speed": file.state.speed,
+        "repeatDelay": file.state.repeat_delay,
+        "swing": file.state.swing,
+        "width": file.state.width,
+        "height": file.state.height,
+        "frames": file.state.frames,
+        "textures": textures,
+    }))
+    .into_response()
+}
+
+/// 保存 MovieClip 帧文档；`.jta` 原子写，`expect` 做乐观并发校验。
+async fn save_movieclip(
+    State(state): State<AppState>,
+    Json(body): Json<MovieclipSaveBody>,
+) -> Response {
+    let p = match resolve_project(&state, body.project.as_deref()) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    use base64::Engine;
+    let mut textures = Vec::with_capacity(body.doc.textures.len());
+    for (index, data) in body.doc.textures.iter().enumerate() {
+        let bytes = match base64::engine::general_purpose::STANDARD.decode(data) {
+            Ok(bytes) => bytes,
+            Err(e) => return fail(format!("纹理 {index} 不是合法 base64：{e}")),
+        };
+        textures.push(bytes);
+    }
+    let edit = fgui_model::MovieclipEdit {
+        fps: body.doc.fps,
+        fps_raw: body.doc.fps_raw.unwrap_or(body.doc.fps),
+        speed: body.doc.speed,
+        repeat_delay: body.doc.repeat_delay,
+        swing: body.doc.swing,
+        width: body.doc.width,
+        height: body.doc.height,
+        frames: body.doc.frames,
+        textures,
+    };
+    match p.save_movieclip(
+        &body.package,
+        &body.id,
+        &edit,
+        body.expect.as_deref(),
+        body.dry_run,
+    ) {
+        Ok(report) => Json(report).into_response(),
         Err(e) => fail(e.to_string()),
     }
 }
@@ -1496,6 +1618,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/api/validate", get(validate))
         .route("/api/asset", get(asset))
         .route("/api/movieclip", get(movieclip))
+        .route("/api/movieclip/state", get(movieclip_state))
+        .route("/api/movieclip/save", post(save_movieclip))
         .route("/api/set", post(set_props))
         .route("/api/struct", post(struct_edit))
         .route("/api/commands", post(apply_commands))

@@ -73,6 +73,7 @@
 | P4.35 大文本编辑 | 官方 TextArea `textEdit` 图标 → `TextInputDialog.xml`（871×453）；Stage TextArea 多行输入；OK 走命令层可撤销、Cancel 不写盘 | 同上 |
 | P4.36 MovieClip 帧编辑 | Library 预览窗“编辑帧”/右键 Edit MovieClip；真实 `.jta` 帧列表（增帧/删帧/拖拽或按钮重排/替换图片/改 delay/xy/size）、fps/speed/repeatDelay/swing/bounds 写盘；帧编辑内撤销/重做；保存走 `POST /api/movieclip/save`（带 `expect` 哈希），`撤销保存` 可把 `.jta` 恢复到保存前字节；保存后跑一次 Builder 从零发布 | `node scripts/shell_movieclip_edit_smoke.mjs`；`cargo test -p fgui-model --lib movieclipedit`（4 项）；见 [p4-shell.md](p4-shell.md) §47 |
 | P4.37 Graph 多边形点编辑 | 官方 `GraphPropsPanel` 的 polygonEdit/pointIndex/pointX/pointY/distance/shapeLocked/resetAll 接真实命令；画布顶点手柄拖拽、右键 Add/Delete Vertex、双击进出编辑；polygon 写 `points`，regular 写 `distances`；所有写盘走 `/api/commands` 可撤销；Stage 新增 regular 图形绘制，发布器解析 `distances` | `node scripts/shell_graph_edit_smoke.mjs`；`cargo test -p fgui-publish --lib xml_graph_regular_distances`；见 [p4-shell.md](p4-shell.md) §48 / [editor-parity.md](editor-parity.md) §5.8 |
+| P4.38 List 控制器 / 滚动条 | ListPropsPanel 的 `selectionController`/`pageController` 用真实下拉写盘；`scrollEdit` 打开官方 `ScrollBarSettingDialog`，vt/hz 资源合并写 `scrollBarRes`；预填、取消不写盘、逐条撤销 | `node scripts/shell_list_controller_smoke.mjs`；见 [p4-shell.md](p4-shell.md) §49 / [editor-parity.md](editor-parity.md) §5.9 |
 | P4.31 运行时数据源协议 | `window.__reaRuntime.setListItems/setComboBoxItems/setComboTitle/clear`（同 `__reaShell`）；对主 Stage 与当前文档 Stage 同时生效；`settings/PreviewData.json` 仍作文件型预置 | `node scripts/preview_data_smoke.mjs`；`node scripts/shell_remaining_smoke.mjs` |
 | ProjectSettings 全页签 | Basic 项目名/类型；Common 字体/字号；Quick 三套 scheme；Adaptation；Branch 目录新建/重命名/删除 + 清单；i18n 语言文件增删；CustomProperties 键值增删；底部按钮在页面内容溢出时仍可命中 | `node scripts/shell_remaining_smoke.mjs`（Quick/Custom/i18n/ComboBox/项目类型/分支） |
 | PreviewData 数据源 | `settings/PreviewData.json` 按包/组件注入 List 项与 ComboBox 选项；View → Preview Data 编辑 JSON；主 Stage/文档 Stage 就绪后应用 | `node scripts/preview_data_smoke.mjs`（PopupMenu 列表 Alpha/Beta、适配页 ComboBox One/Two） |
@@ -111,7 +112,7 @@ node scripts/movieclip_playback_smoke.mjs`（`refs/runtime-mc`） |
 `gate --full` 在无 `C:/Temp/fgui-baseline2` / `D:/git-clone/future_lab` 的机器上会明确
 warn 并跳过基线/发布字节；已提交的 287 ours 图仍会逐张复算。CI 使用 `--no-baseline`。
 
-> 2026-11-08 Graph 批次门禁指纹：dist **ab85c3f43a7d92a3**（50 files / 1,758,725 B）· 后端源码 **f6c63c3ddd5b152f** · 本机 fgui-http **ff181cae332fb3ad**。
+> 2026-11-08 Graph/List 批次门禁指纹：dist **ee578c1bab733bf7**（50 files / 1,769,092 B）· 后端源码 **f6c63c3ddd5b152f** · 本机 fgui-http **ff181cae332fb3ad**。
 > 287 复算：247 张逐像素一致，最差 GroupPathBar **0.490%**（13 px）；pages 5/5 @0.000%。
 
 ## 2. 能力状态
@@ -175,6 +176,12 @@ warn 并跳过基线/发布字节；已提交的 287 ours 图仍会逐张复算�
   `(min(w,h)/2, min(w,h)/2)`，线宽向内收）；`fgui-publish` 的 graph 解析补上
   `distances`，发布 rawData 不再丢顶点距离。所有编辑走 `/api/commands`，可撤销。
   验收：`node scripts/shell_graph_edit_smoke.mjs`；`cargo test -p fgui-publish --lib xml_graph_regular_distances`。
+- **List 控制器 / 滚动条（2026-11-08）**：List 面板的 `selectionController` /
+  `pageController` 用原生 select 覆盖官方 `ControllerInput`，选项来自当前组件的
+  controllers，空值删除属性；`scrollEdit` 复用官方 `ScrollBarSettingDialog.xml`，
+  将 vt/hz 资源合并写 `scrollBarRes`（仅 hz 时 `,hz`、仅 vt 时 `vt`），取消/点外/
+  Escape 不写盘。所有写盘走 `/api/commands` 可撤销；预填只做一次，避免输入被空值覆盖。
+  验收：`node scripts/shell_list_controller_smoke.mjs`。
 - **Spine loader3D**：`@esotericsoftware/spine-canvas@4.2.22` + 官方
   `SpineLoader.cs` 语义（`localPosition=(anchor.x,-anchor.y)`、`scale=1/asset.scale`、
   `frame` 是 0..100 百分比）；JSON/二进制都走 `loader3D`。单 region `MiniSpine`
@@ -308,7 +315,7 @@ warn 并跳过基线/发布字节；已提交的 287 ours 图仍会逐张复算�
 6. **CI**：工作流已提交；远端 Windows runner 已实际运行过，暴露出 Rust 1.99 的
    `clippy::chunks_exact_to_as_chunks`（本地 1.95 不报），已改为 `as_chunks::<2>()`；
    修复后以远端 Actions 结果为准（见 §5.3）。
-7. **P4 官方壳边界**：P4.0–P4.37 的官方壳/运行时/命令层已收口；文档操作/对齐工具
+7. **P4 官方壳边界**：P4.0–P4.38 的官方壳/运行时/命令层已收口；文档操作/对齐工具
    （Align/Same/Uniform/Grid/Exchange/Paste In/Replace/Show In Library/Convert）已于
    2026-11-06 第二批接入真实命令（`shell_layout_smoke`）。ComboBox 下拉、
    ScrollBar 拇指拖动、Tab 焦点遍历、New/Open Project、Cut/Copy/Paste、菜单缩放、
@@ -348,6 +355,9 @@ warn 并跳过基线/发布字节；已提交的 287 ours 图仍会逐张复算�
    resetAll 接真实命令，画布顶点手柄拖拽与右键 Add/Delete Vertex，polygon 写
    `points`、regular 写 `distances`；`Stage` 补正多边形绘制，发布器补读
    `distances`；详见 §3.11 与 [p4-shell.md](p4-shell.md) §48。
+   2026-11-08 第九批补 List 控制器下拉与滚动条资源（`shell_list_controller_smoke`）：
+   `selectionController`/`pageController` 原生下拉写盘，`scrollEdit` 打开官方
+   `ScrollBarSettingDialog` 写 `scrollBarRes`；详见 §3.12 与 [p4-shell.md](p4-shell.md) §49。
 
 8. **MovieClip 帧编辑边界**：
    - 只编辑 `.jta` 的帧表/纹理表/version 102 头部（version 100 不写；101 保留尾部 bounds）。
@@ -399,6 +409,16 @@ warn 并跳过基线/发布字节；已提交的 287 ours 图仍会逐张复算�
      writer 已按 FGUI rawData 格式写 `distances`。
    - 自交多边形的填充沿用 Canvas 非零环绕规则，未复刻官方耳切三角化；普通简单多边形一致。
 
+12. **List 控制器字段 / 滚动条设置边界**：
+   - 控制器下拉是原生 `<select>` 覆盖官方 `ControllerInput`，不是官方 PopupMenu 的
+     逐像素复刻；只列当前组件 controllers，不提供“新建控制器”；空项删除属性。
+   - `scrollEdit` 本批只接 List；写的是 list 的 `scrollBarRes="vt,hz"`（仅 hz `,hz`、
+     仅 vt `vt`，都空删除）。Com 面板的滚动设置仍未接。
+   - `layoutEdit`、`treeOption`、`editItems` 仍未接；ListItemsEditDialog 需要后端
+     `<item>` 级增删改命令，不能只靠 `SetOp` 按 id/name 改列表项。
+   - 滚动条对话框预填只执行一次（Stage 每次 render 都会发 rendered）；取消/点外/
+     Escape 不写盘，确定后一条撤销记录。
+
 ## 4. 复现
 
 ```bash
@@ -414,6 +434,7 @@ node scripts/shell_file_menu_smoke.mjs
 node scripts/shell_view_menu_smoke.mjs
 node scripts/shell_movieclip_edit_smoke.mjs
 node scripts/shell_graph_edit_smoke.mjs
+node scripts/shell_list_controller_smoke.mjs
 cargo test -p fgui-model --test packagebundle
 cargo test -p fgui-model --lib movieclipedit
 cargo test -p fgui-publish --lib xml_graph_regular_distances
@@ -448,8 +469,8 @@ python scripts/publish_after_edit_smoke.py
 3. 远端 CI：已修掉 Rust 1.99 的 `chunks_exact_to_as_chunks`（fgui-model + fgui-import psd），
    Rust 1.99.1 本地 fmt/clippy/test/gate --full 全过；推送后以 Actions 结论为准。
 4. **编辑剩余**：MovieClip 帧编辑的 Sprite 表导入/图片序列导出/`smoothing`/`atlas` 资源设置；
-   List `ControllerInput` 下拉与对话框按钮、
-   Com `mask`/`hitTestSource`/`extentionId`/`fitSize`；Library `Open with Default`、`Paste All`、
+   List `layoutEdit`/`treeOption`/`editItems`、Com `mask`/`hitTestSource`/`extentionId`/`fitSize`；
+   Library `Open with Default`、`Paste All`、
    文件夹复制/重命名/删除与分支包副本联动。View 的网格/吸附、面板显隐、大文本编辑已于
    2026-11-08 补齐；富文本工具按钮与官方富文本预览仍缺。顺序与落点见
    [editor-parity.md](editor-parity.md) §6。

@@ -236,6 +236,10 @@ node scripts/baseline.mjs --components "Basic/Button.xml,Basic/WindowFrame.xml" 
   `distances`（Stage 同时补齐正多边形绘制，发布器解析 distances）；所有写盘可撤销。
   `node scripts/shell_graph_edit_smoke.mjs` + `cargo test -p fgui-publish --lib
   xml_graph_regular_distances`。
+- **List 控制器 / 滚动条（2026-11-08）**：ListPropsPanel 的 selectionController /
+  pageController 用真实下拉写盘；scrollEdit 复用官方 `ScrollBarSettingDialog`，把
+  vt/hz 资源合并写 `scrollBarRes`；预填、取消不写盘、逐条撤销。
+  `node scripts/shell_list_controller_smoke.mjs`。
 - **MovieClip 帧编辑（2026-11-08）**：预览窗“编辑帧”/Library 右键进入独立 `.jta` 编辑器，
   支持增删/拖拽重排/替换图片帧、fps/speed/repeatDelay/swing/帧 delay/xy/size，保存走
   `POST /api/movieclip/save`（`expect` 哈希 + 原子写），对话框内可撤销/重做、保存后可

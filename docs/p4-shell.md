@@ -333,6 +333,7 @@ node scripts/shell_file_menu_smoke.mjs       # §45 File 剩余项 / .fairypacka
 node scripts/shell_view_menu_smoke.mjs       # §46 View 网格/面板显隐/大文本编辑
 node scripts/shell_movieclip_edit_smoke.mjs  # §47 MovieClip .jta 帧编辑
 node scripts/shell_graph_edit_smoke.mjs      # §48 Graph 多边形点编辑
+node scripts/shell_list_controller_smoke.mjs # §49 List 控制器/滚动条设置
 ```
 
 ## 32. 明确边界（P4 目标内已收口，以下不在本轮）
@@ -663,9 +664,10 @@ scene 就绪轮询，不再依赖固定 sleep。
   `Builder/TypePanelsProbe.xml`，覆盖 Graph/List/Group/Loader/MovieClip/Com/Text/
   Image 共 44 项；包含改输入框→应用、下拉/复选/颜色即时写盘、重新选中后的预填
   仍在，以及 Group advanced 关闭后的 XML 原文检查。
-- 已知边界见 [editor-parity.md](editor-parity.md) §5.4：List 控制器下拉、
-  Com mask/hitTest/extention、查看器对 Group 布局与图片 fill 的视觉重排仍未做。
-  Graph 多边形点编辑已在第八批补齐（§48）。
+- 已知边界见 [editor-parity.md](editor-parity.md) §5.4：List 的 `layoutEdit/treeOption/
+  editItems`、Com mask/hitTest/extention、查看器对 Group 布局与图片 fill 的视觉重排
+  仍未做。Graph 多边形点编辑、List 控制器下拉与 `scrollEdit` 已在第八/九批补齐
+  （§48/§49）。
 
 ## 45. File 剩余项与 `.fairypackage`（2026-11-08 第五批）
 
@@ -820,3 +822,28 @@ scene 就绪轮询，不再依赖固定 sleep。
   重采样 distances；对齐/吸附仍按 XML xy，不做旋转后 AABB；官方 EditingVerticesBar
   依赖当前工程组件，缺失时只显示手柄；Pixi 对 regular 回退 Canvas2D；regular 发布
   字节尚未与官方 golden 对照（语料无 regular）。
+
+## 49. List 控制器与滚动条设置（2026-11-08 第九批）
+
+- **官方对照**：`ListPropsPanel.xml` 的 `selectionController`/`pageController` 是
+  `basic/ControllerInput.xml`（152×20，内部 DropdownButton），`scrollEdit` 是 IconButton；
+  `ScrollBarSettingDialog.xml`（319×135）包含 `vtScrollBar`/`hzScrollBar` 两个
+  ResourceInput 与确定/取消。list 的滚动条资源是 `scrollBarRes="vt,hz"`
+  （示例 `DocumentView` 的 `scrollBarRes=",ui://..."`）。
+- **控制器下拉**：Shell 在 List 面板的这两个控件上覆盖原生 `<select>`，位置用
+  `Stage.toClientAt` 跟着面板滚动/缩放；选项来自当前文档 `controllers`，空项为
+  “（无）”。变更通过 `/api/commands` 的 `set` 写 `selectionController`/`pageController`，
+  空值删除；面板重载/切选中后重新预填。
+- **滚动条设置**：List 面板 `scrollEdit` 打开官方 `ScrollBarSettingDialog.xml`；预填
+  `scrollBarRes` 的 vt/hz；确定时合并为 `vt,hz`（仅 hz 时 `,hz`，仅 vt 时 `vt`），
+  两项都空删除属性；取消/点外/Escape 不写盘。`rendered` 只触发一次预填，避免输入中的
+  值被空属性覆盖。
+- **写盘/撤销**：控制器与滚动条都走命令层 `set`，一次操作一条撤销记录；重新打开面板
+  预填新值。
+- **验收**：`node scripts/shell_list_controller_smoke.mjs` —— 真实改两个下拉、打开滚动条
+  对话框输入 hz 资源、确定保存、重新打开预填、取消保持、逐条撤销回干净 list、
+  `validate.errors=0`。全量 shell 冒烟 37/37 PASS。
+- **边界**：控制器下拉是原生 select 覆盖官方 DropdownButton，不是官方 PopupMenu 的
+  逐像素复刻，但属性/撤销语义一致；`scrollEdit` 本批只接 List（`scrollBarRes`），
+  Com 的滚动设置未接；`layoutEdit/treeOption/editItems` 仍未接，ListItemsEditDialog
+  需要后端 `<item>` 级编辑命令。

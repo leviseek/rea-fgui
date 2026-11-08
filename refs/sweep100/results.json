@@ -1,19 +1,19 @@
 {
-  "generatedAt": "2026-11-08T12:16:13.493Z",
+  "generatedAt": "2026-11-08T13:19:15.108Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\100.txt",
   "fingerprint": {
     "git": {
-      "rev": "469c8edc2742e9e22fa8fa3c4323d71369a03f81",
+      "rev": "f013d7dbec900d3f3d50b92f1e424b8e9a7ce706",
       "dirty": true,
-      "subject": "feat: 补齐 MovieClip 帧编辑"
+      "subject": "feat: 补齐 Graph 多边形点编辑"
     },
     "dist": {
-      "hash": "ab85c3f43a7d92a3",
+      "hash": "ee578c1bab733bf7",
       "files": 50,
-      "bytes": 1758725,
+      "bytes": 1769092,
       "scope": "viewer-src+public+lock"
     },
     "backend": {

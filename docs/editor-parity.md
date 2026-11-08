@@ -44,7 +44,7 @@
 | 多页签、拖动排序、关闭、浮动/停靠、浮窗内继续编辑 | ✅ | `docs/STATUS.md` P4.30；浮窗与停靠态共用编辑/Inspector |
 | 选中/框选/多选/拖拽/吸附/方向键微移/resize/结构增删改/撤销重做 | ✅ | P2 能力 + 命令层 |
 | 控制器页、关系/齿轮、成组/解组、时间轴关键帧、MovieClip 帧编辑 | ✅/◐ | 控制器/关系/齿轮/时间轴已编辑；MovieClip 预览保留，另有 `.jta` 帧编辑器（增删/重排/替换图片/保存/撤销），Sprite 表导入与图片序列导出未接（§5.7） |
-| 专用属性面板 | ✅/◐ | Text/Image/Graph/List/Group/Loader/MovieClip/Com 主字段已绑定并可写回；Graph 多边形点编辑已接（§5.8），List 控制器字段、Com mask/hitTest/extention 仍缺（§5.4） |
+| 专用属性面板 | ✅/◐ | Text/Image/Graph/List/Group/Loader/MovieClip/Com 主字段已绑定并可写回；Graph 多边形点编辑、List 控制器下拉与滚动条资源已接（§5.8/§5.9），Com mask/hitTest/extention 仍缺（§5.4） |
 | 图片编辑/字体编辑/大文本编辑/替换元素/转组件/转位图 | ✅/◐ | 大文本编辑已接（官方 TextArea `textEdit` → `TextInputDialog.xml`，2026-11-08）；替换元件/转组件/转位图已接（2026-11-06 第二批）；图片编辑/字体编辑未接 |
 | 网格/标尺/参考线/对齐工具 | ✅/◐ | 网格显示 + 网格吸附已接（View 菜单 + 官方 CanvasSettingsPanel，2026-11-08）；标尺/参考线仍未接；对齐/等宽高/均匀行距/列距/表格排列已接（官方 AlignToolbar + CustomArrangePanel） |
 
@@ -186,8 +186,9 @@
 
 - Graph 的 `pointIndex/pointX/pointY/distance/shapeLocked/polygonEdit/resetAll`
   已在 2026-11-08 第八批接真实命令（见 §5.8）；不再需要在“更多属性”里手改 `points`。
-- List 的 `selectionController/pageController` 是 `ControllerInput`，未接下拉；
-  `layoutEdit/scrollEdit/treeOption/editItems` 对话框按钮未接。
+- List 的 `selectionController/pageController` 已在第九批接真实下拉（§5.9）；
+  `scrollEdit` 打开官方 `ScrollBarSettingDialog` 写 `scrollBarRes`。`layoutEdit/treeOption/
+  editItems` 仍未接；Com 的 `scrollEdit` 也未接（本批只接 List）。
 - Com 的 `mask/hitTestSource`（ChildObjectInput）、`reversedMask`、`extentionId`、
   `fitSize` 未接；Com 面板当前编辑的是选中的组件实例元素，不是组件定义根。
 - 查看器不重排 Group 的 hz/vt 布局、不绘制 image/loader 的 fillMethod/Origin/Amount；
@@ -390,10 +391,41 @@
   不影响设计像素门禁。regular 的发布字节尚未与官方 golden 对照（语料无 regular）。
 - 自交多边形的填充沿用 Canvas 非零环绕规则，未复刻官方耳切三角化；普通简单多边形一致。
 
+### 5.9 第九批（2026-11-08）：List 控制器与滚动条设置
+
+- **官方证据**：`ListPropsPanel.xml` 的 `selectionController` / `pageController` 是
+  `basic/ControllerInput.xml`（152×20，内部 `DropdownButton`），`scrollEdit` 是
+  IconButton（245,110）；`ScrollBarSettingDialog.xml`（319×135）有 `vtScrollBar` /
+  `hzScrollBar` 两个 ResourceInput 与确定/取消。XML 里 list 的两个控制器字段是
+  controller 名（空表示无），滚动条资源是 `scrollBarRes="vt,hz"`（示例
+  `DocumentView` 的 `scrollBarRes=",ui://..."`）。
+- **控制器下拉**：Shell 在 List 面板上为 `selectionController`/`pageController` 放一个
+  原生 `<select>` 覆盖（位置由 `Stage.toClientAt` 换算，随 inspector 滚动/显隐刷新）；
+  选项来自当前组件的 `controllers`，额外保留当前值，空项为“（无）”。变更走
+  `/api/commands` 的 `set`：有值写属性，空值删除；写盘后可撤销。
+- **滚动条设置**：List 面板 `scrollEdit` 打开官方 `ScrollBarSettingDialog.xml`，预填
+  `scrollBarRes` 的 vt/hz 两项；确定时合并为 `vt,hz`（只有 hz 时 `,hz`，只有 vt 时
+  `vt`），两项都空则删除 `scrollBarRes`；取消/点外/Escape 不写盘。Stage 每次 render
+  都会发 `rendered`，预填只做一次，避免输入中的值被空属性覆盖。
+- **验收**：`node scripts/shell_list_controller_smoke.mjs` —— 真实改两个下拉写
+  `selectionController="sel"` / `pageController="page"`；打开滚动条对话框、输入 hz 资源、
+  确定后 `scrollBarRes=",ui://..."`；重新打开预填、取消保持、逐条撤销回干净 list、
+  `validate.errors=0`。
+
+**边界（已知）**：
+
+- 控制器下拉用原生 select 覆盖官方 DropdownButton，不是官方 PopupMenu 的逐像素复刻；
+  但写盘/撤销/预填与真实属性一致。
+- `scrollEdit` 本批只接 List（`scrollBarRes`）；Com 面板的 `scrollEdit`（组件根/实例
+  滚动设置）未接。
+- `layoutEdit`、`treeOption`、`editItems` 仍未接；ListItemsEditDialog 需要后端
+  `<item>` 级增删改命令，暂不在本批。
+
 ## 6. 下一步优先级
 
-1. **补专用面板剩余交互**：List 控制器下拉、Com mask/hitTest/extention；再做图片/字体编辑。
-   Graph 多边形点编辑已于 2026-11-08 补齐（§5.8）。
+1. **补专用面板剩余交互**：Com mask/hitTest/extention；List 的 `layoutEdit`、
+   `treeOption`、`editItems`；再做图片/字体编辑。Graph 多边形点编辑、List 控制器下拉与
+   `scrollEdit` 已补齐（§5.8/§5.9）。
 2. **Library 剩余项**：Open with Default、Paste All、文件夹重命名/删除、分支包副本联动。
 3. **MovieClip 帧编辑后续**：Sprite 表导入、图片序列导出、`smoothing`/`atlas` 资源设置。
 4. **网格后续**：标尺/参考线；官方富文本工具按钮与右侧预览。

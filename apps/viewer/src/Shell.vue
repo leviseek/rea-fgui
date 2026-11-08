@@ -243,6 +243,16 @@ const about = ref<Comp | null>(null)
 const prefs = ref<Comp | null>(null)
 const settings = ref<Comp | null>(null)
 const canvasSettings = ref<Comp | null>(null)
+const scrollSettings = ref<Comp | null>(null)
+const scrollSettingsStage = ref<any>(null)
+const scrollSettingsError = ref('')
+const scrollSettingsPrefilled = ref(false)
+const scrollSettingsTarget = ref<{
+  docKey: string
+  package: string
+  component: string
+  element: string
+} | null>(null)
 const canvasSettingsStage = ref<any>(null)
 const canvasSettingsRenderedKey = ref('')
 // 官方 TextInputDialog（871×453）大文本编辑窗；入口是 TextArea 的 textEdit 图标。
@@ -861,7 +871,19 @@ type TypeColorBox = {
   height: number
 }
 const typeColorBoxes = ref<TypeColorBox[]>([])
+type TypeControllerBox = {
+  control: string
+  attr: string
+  value: string
+  left: number
+  top: number
+  width: number
+  height: number
+  options: string[]
+}
+const typeControllerBoxes = ref<TypeControllerBox[]>([])
 let typeColorSeq = 0
+let typeControllerSeq = 0
 
 function boolValue(attrs: Record<string, string>, spec: BoolSpec): boolean {
   if (spec.special === 'mainGrid') {
@@ -934,6 +956,7 @@ async function loadTypePanel(name: string) {
   if (!name) {
     typePanel.value = null
     typeColorBoxes.value = []
+    typeControllerBoxes.value = []
     return
   }
   if (!typePanelCache.has(name)) {
@@ -1045,6 +1068,68 @@ function refreshTypeColorBoxes(tries = 40) {
   }
 }
 
+/** ListPropsPanel 的 selectionController/pageController 是官方 ControllerInput：
+ *  用原生 select 覆盖在控件上，选项来自当前组件的 controllers，写 selectionController/
+ *  pageController 属性（空值删除）。 */
+function refreshTypeControllerBoxes(tries = 40) {
+  const seq = ++typeControllerSeq
+  const st = typePanelStage.value
+  const s = docSelected.value
+  if (!inspectorVisible.value || !st || !s || s.kind !== 'list') {
+    typeControllerBoxes.value = []
+    return
+  }
+  const cv = (st as any).$el?.querySelector?.('canvas') as HTMLCanvasElement | null
+  const sr = shellEl.value?.getBoundingClientRect()
+  const scene = (st.getScene?.() ?? []) as any[]
+  if (!cv || !sr) {
+    if (tries > 0) {
+      setTimeout(() => {
+        if (seq === typeControllerSeq) refreshTypeControllerBoxes(tries - 1)
+      }, 120)
+    }
+    return
+  }
+  const names = (doc.value?.controllers ?? []).map((c) => String(c.name ?? '')).filter(Boolean)
+  const boxes: TypeControllerBox[] = []
+  for (const [control, attr] of [
+    ['selectionController', 'selectionController'],
+    ['pageController', 'pageController'],
+  ] as const) {
+    const item = scene
+      .filter((x) => x.kind === 'component' && x.name === control)
+      .sort((a, b) => Number(a.depth ?? 0) - Number(b.depth ?? 0))[0]
+    if (!item) continue
+    const iw = Number(item.w ?? 0) > 0 ? Number(item.w) : 152
+    const ih = Number(item.h ?? 0) > 0 ? Number(item.h) : 20
+    const at = st.toClientAt?.(Number(item.x ?? 0), Number(item.y ?? 0))
+    if (!at) continue
+    const ins = document.querySelector('.shell-inspector')?.getBoundingClientRect()
+    const top = at.y - sr.top
+    const insTop = ins ? ins.top - sr.top : 0
+    if (ins && (top + ih * at.sy < insTop || top > ins.bottom - sr.top)) continue
+    const value = String(s.attrs[attr] ?? '')
+    const options = [...names]
+    if (value && !options.includes(value)) options.push(value)
+    boxes.push({
+      control,
+      attr,
+      value,
+      left: at.x - sr.left,
+      top,
+      width: Math.max(80, iw * at.sx),
+      height: Math.max(18, ih * at.sy),
+      options,
+    })
+  }
+  typeControllerBoxes.value = boxes
+  if (boxes.length < 2 && tries > 0) {
+    setTimeout(() => {
+      if (seq === typeControllerSeq) refreshTypeControllerBoxes(tries - 1)
+    }, 120)
+  }
+}
+
 /** 类型面板的根控件是 depth=0（主文档才是 depth=1）；按绘制顺序取最近的根组件。 */
 function typePanelControlAt(p: { raw: any; owner: any; clientX?: number; clientY?: number }): any {
   const st = typePanelStage.value
@@ -1120,6 +1205,7 @@ function prefillTypePanel(tries = 60) {
   }
   if (s.kind === 'graph') syncGraphPanel()
   refreshTypeColorBoxes()
+  refreshTypeControllerBoxes()
 }
 
 function setTypeText(name: string, value: string, tries = 40) {
@@ -1516,11 +1602,35 @@ async function onTypeColorInput(box: TypeColorBox, e: Event) {
   await applyTypeAttrs({ [spec.attr]: value }, [], `已设置 ${spec.attr}`)
 }
 
+async function onTypeControllerChange(box: TypeControllerBox, e: Event) {
+  const s = docSelected.value
+  if (!s) return
+  const input = e.target as HTMLSelectElement
+  const value = input.value.trim()
+  const local = typeControllerBoxes.value.find((c) => c.control === box.control)
+  if (local) local.value = value
+  const attrs: Record<string, string> = {}
+  const remove: string[] = []
+  if (value) attrs[box.attr] = value
+  else if (s.attrs[box.attr] !== undefined) remove.push(box.attr)
+  if (!Object.keys(attrs).length && !remove.length) return
+  await applyTypeAttrs(
+    attrs,
+    remove,
+    value ? `已设置 ${box.attr} = ${value}` : `已清除 ${box.attr}`,
+  )
+  refreshTypeControllerBoxes()
+}
+
 function onTypePanelHit(p: { raw: any; owner: any; comp?: any; clientX?: number; clientY?: number }) {
   const s = docSelected.value
   if (!s) return
   const control = typePanelControlAt(p)
   const name = String(control?.name ?? p.comp?.name ?? p.owner?.name ?? p.raw?.name ?? '')
+  if (s.kind === 'list' && name === 'scrollEdit') {
+    void openScrollSettings()
+    return
+  }
   if (s.kind === 'graph') {
     if (name === 'polygonEdit') {
       void graphToggleEdit()
@@ -1664,6 +1774,135 @@ async function saveTypePanel() {
   if (rep) {
     if (s.kind === 'graph') syncGraphPanel()
     refreshTypeColorBoxes()
+    refreshTypeControllerBoxes()
+  }
+}
+
+function setScrollSettingsInput(name: string, value: string, tries = 40) {
+  const ok = scrollSettingsStage.value?.setInput?.(name, value)
+  if (!ok && tries > 0) setTimeout(() => setScrollSettingsInput(name, value, tries - 1), 120)
+}
+
+function prefillScrollSettings(tries = 40) {
+  const st = scrollSettingsStage.value
+  const s = docSelected.value
+  const target = scrollSettingsTarget.value
+  if (!st || !s || !target || docKeyOf() !== target.docKey) return
+  if (!(st.getScene?.() ?? []).length) {
+    if (tries > 0) setTimeout(() => prefillScrollSettings(tries - 1), 120)
+    return
+  }
+  const [vt, hz] = pair(String(s.attrs.scrollBarRes ?? ''))
+  setScrollSettingsInput('vtScrollBar', vt)
+  setScrollSettingsInput('hzScrollBar', hz)
+}
+
+function onScrollSettingsRendered(p: { key: string }) {
+  if (!scrollSettings.value || p.key !== 'Builder/ScrollBarSettingDialog.xml') return
+  // Stage 每次 render（包括输入框获得焦点）都会发 rendered；只预填一次，
+  // 否则用户正在输入的值会被空 attrs 覆盖。
+  if (scrollSettingsPrefilled.value) return
+  scrollSettingsPrefilled.value = true
+  setTimeout(() => prefillScrollSettings(0), 60)
+}
+
+async function openScrollSettings() {
+  const s = docSelected.value
+  if (!s || !doc.value) {
+    docNotice.value = '先选中一个列表'
+    return false
+  }
+  if (s.kind !== 'list') {
+    docNotice.value = '滚动条资源设置当前只接 List 面板'
+    return false
+  }
+  scrollSettingsError.value = ''
+  scrollSettingsPrefilled.value = false
+  scrollSettingsTarget.value = {
+    docKey: docKeyOf(),
+    package: doc.value.package,
+    component: doc.value.component,
+    element: s.id || s.name,
+  }
+  try {
+    scrollSettings.value = await api.component(project, 'Builder', 'ScrollBarSettingDialog.xml')
+  } catch (e) {
+    scrollSettingsError.value = e instanceof Error ? e.message : String(e)
+    scrollSettings.value = null
+    scrollSettingsTarget.value = null
+    return false
+  }
+  await nextTick()
+  setTimeout(() => {
+    if (scrollSettingsPrefilled.value) return
+    scrollSettingsPrefilled.value = true
+    prefillScrollSettings()
+  }, 260)
+  return true
+}
+
+function closeScrollSettings() {
+  scrollSettings.value = null
+  scrollSettingsStage.value = null
+  scrollSettingsError.value = ''
+  scrollSettingsPrefilled.value = false
+  scrollSettingsTarget.value = null
+}
+
+async function applyScrollSettings(): Promise<boolean> {
+  const s = docSelected.value
+  const st = scrollSettingsStage.value
+  const target = scrollSettingsTarget.value
+  if (!s || !st || !target) return false
+  if (docKeyOf() !== target.docKey) {
+    scrollSettingsError.value = '文档已切换，取消写入'
+    return false
+  }
+  const vt = String(st.getInput?.('vtScrollBar') ?? '').trim()
+  const hz = String(st.getInput?.('hzScrollBar') ?? '').trim()
+  let next = ''
+  if (vt && hz) next = `${vt},${hz}`
+  else if (vt) next = vt
+  else if (hz) next = `,${hz}`
+  const before = String(s.attrs.scrollBarRes ?? '')
+  if (next === before) {
+    closeScrollSettings()
+    docNotice.value = '滚动条资源没有变化'
+    return false
+  }
+  const attrs: Record<string, string> = {}
+  const remove: string[] = []
+  if (next) attrs.scrollBarRes = next
+  else remove.push('scrollBarRes')
+  const rep = await applyDocCommands(
+    [
+      {
+        type: 'set',
+        package: target.package,
+        component: target.component,
+        element: target.element,
+        attrs,
+        remove,
+      },
+    ],
+    '已设置滚动条资源',
+  )
+  if (!rep) return false
+  rememberDoc(rep)
+  closeScrollSettings()
+  return true
+}
+
+function onScrollSettingsHit(p: { raw: any; owner: any; comp?: any }) {
+  hideTooltip()
+  const name = String(p.comp?.name ?? p.owner?.name ?? p.raw?.name ?? '')
+  const title = String(p.raw?.text ?? p.comp?.text ?? '')
+  if (name === 'n1' || name === 'ok' || name === 'confirm' || title === '确定') {
+    void applyScrollSettings()
+    return
+  }
+  if (name === 'n6' || name === 'cancel' || name === 'close' || title === '取消') {
+    closeScrollSettings()
   }
 }
 
@@ -2028,6 +2267,7 @@ const leftPanelOpen = computed(() => showLibrary && libraryPanelVisible.value)
 watch([inspectorVisible, leftPanelOpen], () => {
   void nextTick(() => {
     refreshTypeColorBoxes()
+    refreshTypeControllerBoxes()
     if (leftPanelOpen.value) syncLibraryGroupCombo()
   })
 })
@@ -7494,6 +7734,10 @@ function canvasSettingsControlRect(name: string) {
   return stageControlRect(canvasSettingsStage.value, name)
 }
 
+function scrollSettingsControlRect(name: string) {
+  return stageControlRect(scrollSettingsStage.value, name)
+}
+
 async function applyBigText(): Promise<boolean> {
   const target = bigTextTarget.value
   if (!target || !doc.value) return false
@@ -8413,6 +8657,7 @@ function onKey(e: KeyboardEvent) {
       doc.value ||
       settings.value ||
       canvasSettings.value ||
+      scrollSettings.value ||
       prefs.value ||
       about.value ||
       newProjectComp.value ||
@@ -8440,6 +8685,7 @@ function onKey(e: KeyboardEvent) {
     else if (doc.value) closeDoc()
     else if (settings.value) closeSettings()
     else if (canvasSettings.value) closeCanvasSettings()
+    else if (scrollSettings.value) closeScrollSettings()
     else if (prefs.value) closePrefs()
     else if (about.value) closeAbout()
     else if (newProjectComp.value) closeNewProject()
@@ -8525,6 +8771,16 @@ onMounted(async () => {
     },
     get canvasSettings() {
       return canvasSettings.value
+    },
+    get scrollSettings() {
+      return scrollSettings.value
+        ? {
+            target: scrollSettingsTarget.value ? { ...scrollSettingsTarget.value } : null,
+            vt: String(scrollSettingsStage.value?.getInput?.('vtScrollBar') ?? ''),
+            hz: String(scrollSettingsStage.value?.getInput?.('hzScrollBar') ?? ''),
+            error: scrollSettingsError.value,
+          }
+        : null
     },
     get doc() {
       return doc.value
@@ -8744,6 +9000,12 @@ onMounted(async () => {
     bigTextValue,
     bigTextControlRect,
     canvasSettingsControlRect,
+    openScrollSettings,
+    applyScrollSettings,
+    closeScrollSettings,
+    scrollSettingsValue: (name: string) =>
+      String(scrollSettingsStage.value?.getInput?.(name) ?? ''),
+    scrollSettingsControlRect,
     applyBigText,
     cancelBigText: closeBigText,
     openBigText,
@@ -9155,7 +9417,7 @@ onBeforeUnmount(() => {
                 </div>
               </div>
             </div>
-            <aside v-show="inspectorVisible" class="shell-inspector" @scroll="refreshTypeColorBoxes()">
+            <aside v-show="inspectorVisible" class="shell-inspector" @scroll="refreshTypeColorBoxes(); refreshTypeControllerBoxes()">
               <div class="shell-inspector-title">
                 属性 · {{ docSelected?.name || '未选择' }}
                 <span v-if="docSelectedIds.length > 1">· 已选 {{ docSelectedIds.length }}</span>
@@ -9824,6 +10086,22 @@ onBeforeUnmount(() => {
         />
       </div>
     </div>
+    <div v-if="scrollSettings" class="shell-modal" @pointerdown.self="closeScrollSettings">
+      <div class="shell-dialog shell-scrollsettings" :style="dialogStyle('scrollSettings')">
+        <div class="shell-drag" @pointerdown.stop.prevent="beginDialogDrag('scrollSettings', $event)" />
+        <Stage
+          ref="scrollSettingsStage"
+          :comp="scrollSettings"
+          :project="project"
+          pkg="Builder"
+          :selected-ids="[]"
+          :transparent="true"
+          @hit="onScrollSettingsHit"
+          @rendered="onScrollSettingsRendered"
+        />
+        <div v-if="scrollSettingsError" class="shell-modal-error">{{ scrollSettingsError }}</div>
+      </div>
+    </div>
     <div v-if="bigTextView" class="shell-modal" @pointerdown.self="closeBigText">
       <div class="shell-dialog shell-bigtext" :style="dialogStyle('bigtext')">
         <div class="shell-drag" @pointerdown.stop.prevent="beginDialogDrag('bigtext', $event)" />
@@ -10434,6 +10712,23 @@ onBeforeUnmount(() => {
                 }"
                 @input="onTypeColorInput(c, $event)"
               />
+              <select
+                v-for="c in typeControllerBoxes"
+                :key="c.control"
+                class="shell-type-controller"
+                :data-control="c.control"
+                :value="c.value"
+                :style="{
+                  left: `${c.left}px`,
+                  top: `${c.top}px`,
+                  width: `${c.width}px`,
+                  height: `${c.height}px`,
+                }"
+                @change="onTypeControllerChange(c, $event)"
+              >
+                <option value="">（无）</option>
+                <option v-for="o in c.options" :key="o" :value="o">{{ o }}</option>
+              </select>
     <div v-if="status" class="shell-status">{{ status }}</div>
     <div v-if="error" class="shell-error">{{ error }}</div>
   </div>
@@ -11937,6 +12232,20 @@ onBeforeUnmount(() => {
 .shell-canvas {
   width: 342px;
   height: 203px;
+}
+.shell-scrollsettings {
+  width: 319px;
+  height: 135px;
+}
+.shell-type-controller {
+  position: absolute;
+  z-index: 16;
+  padding: 0 4px;
+  border: 1px solid #666;
+  background: #2b2b2b;
+  color: #d8d8d8;
+  font: 12px Arial, sans-serif;
+  box-sizing: border-box;
 }
 .shell-bigtext {
   width: 871px;

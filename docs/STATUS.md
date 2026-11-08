@@ -16,7 +16,7 @@
 | --- | --- | --- |
 | `cargo fmt --all -- --check` | 通过 | CI + 本机 |
 | `cargo clippy --workspace --all-targets -- -D warnings` | 通过 | CI + 本机 |
-| `cargo test --release` | **143 passed / 0 failed** | 本机 |
+| `cargo test --release` | **144 passed / 0 failed** | 本机 |
 | `pnpm -C apps/viewer typecheck` | 通过（vue-tsc） | CI + 本机 |
 | `node scripts/gate.mjs --full` | **PASS**：9 套 / 1146 行；287 复算逐张一致；Basic 52516 B、Builder 337744 B 发布字节一致 | 本机 |
 | 像素 | 287/287 @0.5% 与 @1.0%；247 逐像素一致；最差 GroupPathBar 13 px / 0.490% | `refs/sweep287` |
@@ -72,6 +72,7 @@
 | P4.34 面板显隐 / Reset Layout | View 菜单 Library/Favorites/Search/Console/Inspector/Timeline 真实显隐；`v-show` 保留面板内 Stage（Library 779 行、类型面板预填不丢）；Reset Layout 恢复默认布局；workspace 存 localStorage | 同上 |
 | P4.35 大文本编辑 | 官方 TextArea `textEdit` 图标 → `TextInputDialog.xml`（871×453）；Stage TextArea 多行输入；OK 走命令层可撤销、Cancel 不写盘 | 同上 |
 | P4.36 MovieClip 帧编辑 | Library 预览窗“编辑帧”/右键 Edit MovieClip；真实 `.jta` 帧列表（增帧/删帧/拖拽或按钮重排/替换图片/改 delay/xy/size）、fps/speed/repeatDelay/swing/bounds 写盘；帧编辑内撤销/重做；保存走 `POST /api/movieclip/save`（带 `expect` 哈希），`撤销保存` 可把 `.jta` 恢复到保存前字节；保存后跑一次 Builder 从零发布 | `node scripts/shell_movieclip_edit_smoke.mjs`；`cargo test -p fgui-model --lib movieclipedit`（4 项）；见 [p4-shell.md](p4-shell.md) §47 |
+| P4.37 Graph 多边形点编辑 | 官方 `GraphPropsPanel` 的 polygonEdit/pointIndex/pointX/pointY/distance/shapeLocked/resetAll 接真实命令；画布顶点手柄拖拽、右键 Add/Delete Vertex、双击进出编辑；polygon 写 `points`，regular 写 `distances`；所有写盘走 `/api/commands` 可撤销；Stage 新增 regular 图形绘制，发布器解析 `distances` | `node scripts/shell_graph_edit_smoke.mjs`；`cargo test -p fgui-publish --lib xml_graph_regular_distances`；见 [p4-shell.md](p4-shell.md) §48 / [editor-parity.md](editor-parity.md) §5.8 |
 | P4.31 运行时数据源协议 | `window.__reaRuntime.setListItems/setComboBoxItems/setComboTitle/clear`（同 `__reaShell`）；对主 Stage 与当前文档 Stage 同时生效；`settings/PreviewData.json` 仍作文件型预置 | `node scripts/preview_data_smoke.mjs`；`node scripts/shell_remaining_smoke.mjs` |
 | ProjectSettings 全页签 | Basic 项目名/类型；Common 字体/字号；Quick 三套 scheme；Adaptation；Branch 目录新建/重命名/删除 + 清单；i18n 语言文件增删；CustomProperties 键值增删；底部按钮在页面内容溢出时仍可命中 | `node scripts/shell_remaining_smoke.mjs`（Quick/Custom/i18n/ComboBox/项目类型/分支） |
 | PreviewData 数据源 | `settings/PreviewData.json` 按包/组件注入 List 项与 ComboBox 选项；View → Preview Data 编辑 JSON；主 Stage/文档 Stage 就绪后应用 | `node scripts/preview_data_smoke.mjs`（PopupMenu 列表 Alpha/Beta、适配页 ComboBox One/Two） |
@@ -109,6 +110,9 @@ node scripts/movieclip_playback_smoke.mjs`（`refs/runtime-mc`） |
 
 `gate --full` 在无 `C:/Temp/fgui-baseline2` / `D:/git-clone/future_lab` 的机器上会明确
 warn 并跳过基线/发布字节；已提交的 287 ours 图仍会逐张复算。CI 使用 `--no-baseline`。
+
+> 2026-11-08 Graph 批次门禁指纹：dist **ab85c3f43a7d92a3**（50 files / 1,758,725 B）· 后端源码 **f6c63c3ddd5b152f** · 本机 fgui-http **ff181cae332fb3ad**。
+> 287 复算：247 张逐像素一致，最差 GroupPathBar **0.490%**（13 px）；pages 5/5 @0.000%。
 
 ## 2. 能力状态
 
@@ -160,6 +164,17 @@ warn 并跳过基线/发布字节；已提交的 287 ours 图仍会逐张复算�
   `undoSave` 记录保存前的 `.jta` 文档，可把文件恢复到保存前（字节级一致）。
   `cargo test -p fgui-model --lib movieclipedit` 覆盖 loading.jta 无编辑往返逐字节相同、帧/纹理编辑与错误纹理引用；
   `node scripts/shell_movieclip_edit_smoke.mjs` 覆盖预览入口、增删/重排/替换/撤销、保存、撤销保存与 `.jta` SHA1 复原。
+- **Graph 多边形 / 正多边形编辑（2026-11-08）**：`apps/viewer/src/render/polygon.ts` 统一
+  `points` / `distances` / `sides` / `startAngle` 的解析、默认值与几何；Stage 记录每个 graph
+  的局部矩阵与顶点，overlay 画顶点手柄并支持拖拽（`shapeLocked` 时整体平移），
+  双击 graph 进入 / 双击空白退出；Shell 的官方 `GraphPropsPanel` 只在
+  `verticesEditing=1` 时显示 pointIndex/pointX/pointY/distance/shapeLocked（与官方
+  group n82 的 gearDisplay2 语义一致），右键菜单提供 Add Vertex / Delete Vertex。
+  polygon 写 `points`；regular 写 `distances`（0..1 半径倍率），`resetAll` 删除
+  `distances`。Stage 按官方 `RegularPolygonMesh` 公式绘制正多边形（圆心
+  `(min(w,h)/2, min(w,h)/2)`，线宽向内收）；`fgui-publish` 的 graph 解析补上
+  `distances`，发布 rawData 不再丢顶点距离。所有编辑走 `/api/commands`，可撤销。
+  验收：`node scripts/shell_graph_edit_smoke.mjs`；`cargo test -p fgui-publish --lib xml_graph_regular_distances`。
 - **Spine loader3D**：`@esotericsoftware/spine-canvas@4.2.22` + 官方
   `SpineLoader.cs` 语义（`localPosition=(anchor.x,-anchor.y)`、`scale=1/asset.scale`、
   `frame` 是 0..100 百分比）；JSON/二进制都走 `loader3D`。单 region `MiniSpine`
@@ -293,7 +308,7 @@ warn 并跳过基线/发布字节；已提交的 287 ours 图仍会逐张复算�
 6. **CI**：工作流已提交；远端 Windows runner 已实际运行过，暴露出 Rust 1.99 的
    `clippy::chunks_exact_to_as_chunks`（本地 1.95 不报），已改为 `as_chunks::<2>()`；
    修复后以远端 Actions 结果为准（见 §5.3）。
-7. **P4 官方壳边界**：P4.0–P4.36 的官方壳/运行时/命令层已收口；文档操作/对齐工具
+7. **P4 官方壳边界**：P4.0–P4.37 的官方壳/运行时/命令层已收口；文档操作/对齐工具
    （Align/Same/Uniform/Grid/Exchange/Paste In/Replace/Show In Library/Convert）已于
    2026-11-06 第二批接入真实命令（`shell_layout_smoke`）。ComboBox 下拉、
    ScrollBar 拇指拖动、Tab 焦点遍历、New/Open Project、Cut/Copy/Paste、菜单缩放、
@@ -313,8 +328,8 @@ warn 并跳过基线/发布字节；已提交的 287 ours 图仍会逐张复算�
    面板切换时 `comboTitle` 覆盖遇到无扩展宿主会抛异常（Group 面板）、复合输入
    `FontSizeInput` 与零尺寸输入宿主（Loader/MovieClip 的 frame）取不到真实输入值、
    高面板缩放后点击/颜色框落点偏移（新增 `Stage.toClientAt` + 面板渲染事件）。
-   边界：Graph 多边形点/距离/reset、List 控制器字段、Com mask/hitTestSource/extentionId、
-   查看器对 Group 布局/图片 fill 的视觉重排仍未做；写盘与发布语义不受影响。
+   边界：List 控制器字段、Com mask/hitTestSource/extentionId、查看器对 Group 布局/
+   图片 fill 的视觉重排仍未做；写盘与发布语义不受影响。Graph 多边形点编辑见 §3.11。
    2026-11-08 第五批补齐 File 剩余项（`shell_file_menu_smoke`）：Open Recent 动态二级菜单
    （`settings/Recent.json` + localStorage）、Revert File 重载并清撤销栈、官方
    Import/Export Package 对话框与 `.fairypackage` ZIP 后端（新包/已有包导入、id 重映射、
@@ -328,6 +343,11 @@ warn 并跳过基线/发布字节；已提交的 287 ours 图仍会逐张复算�
    `crates/fgui-model/src/movieclipedit.rs`、`GET /api/movieclip/state`、
    `POST /api/movieclip/save`（`expect` 哈希 + 原子写）；详见 §3.8 与
    [p4-shell.md](p4-shell.md) §47。
+   2026-11-08 第八批补 Graph 多边形点编辑（`shell_graph_edit_smoke`）：官方
+   `GraphPropsPanel` 的 polygonEdit/pointIndex/pointX/pointY/distance/shapeLocked/
+   resetAll 接真实命令，画布顶点手柄拖拽与右键 Add/Delete Vertex，polygon 写
+   `points`、regular 写 `distances`；`Stage` 补正多边形绘制，发布器补读
+   `distances`；详见 §3.11 与 [p4-shell.md](p4-shell.md) §48。
 
 8. **MovieClip 帧编辑边界**：
    - 只编辑 `.jta` 的帧表/纹理表/version 102 头部（version 100 不写；101 保留尾部 bounds）。
@@ -359,6 +379,26 @@ warn 并跳过基线/发布字节；已提交的 287 ours 图仍会逐张复算�
    - Close Window / Quit 是浏览器壳边界：只能请求 `window.close()`，无法结束浏览器进程；主标签页通常会被浏览器拒绝，界面明确提示手动关闭。
    - Revert File 只作用于当前文档，且不可撤销（撤销栈已清空）。
 
+11. **Graph 多边形 / 正多边形编辑边界**：
+   - 编辑的是当前组件根级（depth=1）graph；顶点坐标是相对元素 `xy` 的局部坐标。
+     拖动顶点不会重算元素 `xy/size`，选中框仍是元素矩形；负坐标/超出 size 的顶点允许。
+   - `shapeLocked` 是编辑器瞬态（官方 Checkbox），不写 XML；进入/退出编辑或切换选中会复位。
+   - `resetAll` 只把 regular 的 `distances` 删回全 1（不是重置 sides/startAngle）；
+     改 `sides` 后应用会按新边数补齐/截断 `distances`。
+   - Add Vertex 插在右键命中的最近边（没有命中边时插在最后一条边的中点）；Delete Vertex
+     最少保留 3 个点；regular 的顶点数由 `sides` 决定，增删按钮不可用。
+   - regular 顶点拖拽只能沿半径方向改变 `distances`（0..1）；不支持拖动改变角度
+     （角度由 `startAngle`/边数决定）。
+   - 顶点编辑的撤销是“一次拖拽/一次增删 = 一条命令”；拖动过程中没有逐帧撤销。
+   - 画布顶点手柄支持旋转/缩放矩阵（局部坐标↔画布坐标用逆矩阵），但元素对齐/吸附仍按
+     XML `xy`，不做旋转后 AABB。
+   - 官方 `EditingVerticesBar` 从当前工程的 `Builder/EditingVerticesBar.xml` 加载；工程没有
+     该组件时只显示画布手柄，不影响编辑/写盘。
+   - Pixi 后端对 `type=regular` 尚未录制 draw op，会回退 Canvas2D；287 语料没有 regular，
+     不影响设计像素门禁。regular 的发布字节尚未与官方 golden 对照（语料无 regular），
+     writer 已按 FGUI rawData 格式写 `distances`。
+   - 自交多边形的填充沿用 Canvas 非零环绕规则，未复刻官方耳切三角化；普通简单多边形一致。
+
 ## 4. 复现
 
 ```bash
@@ -373,8 +413,10 @@ node scripts/gate.mjs --full
 node scripts/shell_file_menu_smoke.mjs
 node scripts/shell_view_menu_smoke.mjs
 node scripts/shell_movieclip_edit_smoke.mjs
+node scripts/shell_graph_edit_smoke.mjs
 cargo test -p fgui-model --test packagebundle
 cargo test -p fgui-model --lib movieclipedit
+cargo test -p fgui-publish --lib xml_graph_regular_distances
 # 运行时 oracle（需官方编辑器 + C:/Temp/rea-oracle2）
 python scripts/runtime_oracle.py
 node scripts/transition_fixture.mjs
@@ -406,7 +448,7 @@ python scripts/publish_after_edit_smoke.py
 3. 远端 CI：已修掉 Rust 1.99 的 `chunks_exact_to_as_chunks`（fgui-model + fgui-import psd），
    Rust 1.99.1 本地 fmt/clippy/test/gate --full 全过；推送后以 Actions 结论为准。
 4. **编辑剩余**：MovieClip 帧编辑的 Sprite 表导入/图片序列导出/`smoothing`/`atlas` 资源设置；
-   Graph 多边形点/`distance`/`shapeLocked`/`resetAll`、List `ControllerInput` 下拉与对话框按钮、
+   List `ControllerInput` 下拉与对话框按钮、
    Com `mask`/`hitTestSource`/`extentionId`/`fitSize`；Library `Open with Default`、`Paste All`、
    文件夹复制/重命名/删除与分支包副本联动。View 的网格/吸附、面板显隐、大文本编辑已于
    2026-11-08 补齐；富文本工具按钮与官方富文本预览仍缺。顺序与落点见

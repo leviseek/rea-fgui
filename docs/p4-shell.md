@@ -332,6 +332,7 @@ node scripts/shell_type_panels_smoke.mjs     # §44 专用属性面板主字段
 node scripts/shell_file_menu_smoke.mjs       # §45 File 剩余项 / .fairypackage
 node scripts/shell_view_menu_smoke.mjs       # §46 View 网格/面板显隐/大文本编辑
 node scripts/shell_movieclip_edit_smoke.mjs  # §47 MovieClip .jta 帧编辑
+node scripts/shell_graph_edit_smoke.mjs      # §48 Graph 多边形点编辑
 ```
 
 ## 32. 明确边界（P4 目标内已收口，以下不在本轮）
@@ -662,9 +663,9 @@ scene 就绪轮询，不再依赖固定 sleep。
   `Builder/TypePanelsProbe.xml`，覆盖 Graph/List/Group/Loader/MovieClip/Com/Text/
   Image 共 44 项；包含改输入框→应用、下拉/复选/颜色即时写盘、重新选中后的预填
   仍在，以及 Group advanced 关闭后的 XML 原文检查。
-- 已知边界见 [editor-parity.md](editor-parity.md) §5.4：Graph 多边形点/距离/reset、
-  List 控制器下拉、Com mask/hitTest/extention、查看器对 Group 布局与图片 fill 的
-  视觉重排仍未做。
+- 已知边界见 [editor-parity.md](editor-parity.md) §5.4：List 控制器下拉、
+  Com mask/hitTest/extention、查看器对 Group 布局与图片 fill 的视觉重排仍未做。
+  Graph 多边形点编辑已在第八批补齐（§48）。
 
 ## 45. File 剩余项与 `.fairypackage`（2026-11-08 第五批）
 
@@ -781,3 +782,41 @@ scene 就绪轮询，不再依赖固定 sleep。
   `.jta` SHA1 复原、`validate.errors=0`。`cargo test -p fgui-model --lib movieclipedit` 4 项。
 - **边界**：只写 `.jta`；`smoothing/atlas`（package.xml）未接；Sprite 表导入/图片序列
   导出未接；替换图片不清理旧纹理；负坐标帧不重算 bounds 原点；撤销保存只在当前会话。
+
+## 48. Graph 多边形点编辑（2026-11-08 第八批）
+
+- **官方对照**：`Builder/inspectors/GraphPropsPanel.xml` 的 `polygonEdit`
+  （IconButton，shape=4,5）、`pointIndex`、`pointX/pointY`（XYInput）、`distance`
+  （NumericInput）、`shapeLocked`（Checkbox_as）、`resetAll`（Button “全部重置”）、
+  `sides/startAngle`；点字段组 n82 用 `gearDisplay(shape=4,5)` +
+  `gearDisplay2(verticesEditing=1)` 双门控。官方 Graph 文档：拖点、点选后改坐标、
+  右键 Add Vertex/Delete Vertex、Lock Shape 整体平移、正多边形只能沿轴移动、双击空白退出；
+  `Builder/EditingVerticesBar.xml`（221×27）作为编辑提示条。
+- **几何模块**：`apps/viewer/src/render/polygon.ts` 统一 points/distances 的解析、
+  默认值、序列化与正则多边形顶点计算；regular 按官方 Unity `RegularPolygonMesh`
+  （半径 `min(w,h)/2`、圆心 `(radius,radius)`、`startAngle`、`distances` 每点倍率、
+  线宽向内收）绘制。Stage 在 scene 快照里为 graph 附带局部矩阵与画布顶点。
+- **画布编辑**：进入编辑后 overlay 画顶点手柄；拖拽用逆矩阵回算局部坐标，
+  `shapeLocked` 时单点位移作用于全部顶点；regular 拖拽投影到半径方向，只改
+  `distances[index]`。双击 polygon/regular graph 进入编辑，双击空白退出。
+  顶点手柄优先于 8 向 resize 手柄，右键菜单提供 Add Vertex / Delete Vertex
+  （polygon 最少 3 点，regular 由 sides 决定，不提供增删）。
+- **面板**：Shell 按编辑态设置 `verticesEditing=1/0`；进入编辑后 `pointIndex` 显示
+  “点N”，`pointX/pointY` 预填/写回 `points` 当前点，`distance` 预填/写回
+  `distances` 当前点，`shapeLocked` 只切编辑器瞬态，`resetAll` 删除 `distances`
+  （回到全 1）。`polygonEdit` 按钮切换编辑；`type` 切到 polygon 且无 `points` 时
+  自动写元素矩形四角；改 `sides` 后应用按新边数补齐/截断 `distances`。
+- **写盘/撤销**：拖拽结束、增删顶点、数值应用、resetAll 都走 `/api/commands` 的
+  `set`，一次操作一条撤销记录；`shapeLocked` 不写 XML。发布器
+  `crates/fgui-publish/src/xmlcomponent.rs` 补读 `distances`，rawData 对 regular
+  写 `sides/startAngle/distances`。
+- **验收**：`node scripts/shell_graph_edit_smoke.mjs` —— polygon 面板预填、进入编辑、
+  拖顶点写 points + 撤销、pointX/pointY 应用、shapeLocked 全员平移、右键 Add/Delete、
+  regular distance 写 distances、resetAll 删除、拖 regular 顶点改距离 + 撤销、
+  双击空白退出、`validate.errors=0`。`cargo test -p fgui-publish --lib
+  xml_graph_regular_distances` 1 项。全量 shell 冒烟 36/36 PASS。
+- **边界**：只编辑当前组件根级 graph；顶点局部坐标不重算 `xy/size`，选中框仍是元素
+  矩形；`shapeLocked` 不持久化；`resetAll` 不改 sides/startAngle；改 sides 不按比例
+  重采样 distances；对齐/吸附仍按 XML xy，不做旋转后 AABB；官方 EditingVerticesBar
+  依赖当前工程组件，缺失时只显示手柄；Pixi 对 regular 回退 Canvas2D；regular 发布
+  字节尚未与官方 golden 对照（语料无 regular）。

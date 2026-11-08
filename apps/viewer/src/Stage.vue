@@ -40,6 +40,7 @@ import {
   uiOwnerAt,
   type ResizeDir,
   type SceneItem,
+  type ScenePolygon,
 } from './render/hit'
 import { drawSpineSoftware } from './render/spineRaster'
 import { drawDragonBones, parseDragonTex, type DragonTex } from './render/dragonBones'
@@ -50,6 +51,14 @@ import {
   parseControllerOverrides,
 } from './render/layout'
 import { drawEditorOverlay } from './render/overlay'
+import {
+  evenPoints,
+  graphPolygon,
+  inverseTransformPoint,
+  regularVertices,
+  transformPoint,
+  type Mat2D,
+} from './render/polygon'
 import {
   destroyPixi,
   hidePixi,
@@ -115,6 +124,8 @@ const props = defineProps<{
   gridSize?: number
   /** 网格亮度 0..100（官方 gridColor）。 */
   gridColor?: number
+  /** Graph 多边形/正多边形编辑：选中的元素、当前顶点与“锁定形状”。 */
+  polygonEdit?: { id: string; index: number; locked: boolean } | null
 }>()
 const emit = defineEmits<{
   select: [p: { id: string; additive: boolean }]
@@ -130,6 +141,16 @@ const emit = defineEmits<{
   'edit-text': [p: { id: string; name: string }]
   /** 输入控件失焦/回车提交（Canvas Settings 等即时生效字段用）。 */
   'input-commit': [p: { id: string; name: string; value: string }]
+  /** 双击 polygon/regular graph，或点面板 polygonEdit 进入顶点编辑。 */
+  'polygon-enter': [p: { id: string }]
+  /** 双击空白退出顶点编辑。 */
+  'polygon-exit': []
+  /** 点选顶点（面板 pointIndex 跟随）。 */
+  'polygon-vertex': [p: { id: string; index: number }]
+  /** 拖动顶点后的完整局部点对（polygon）。 */
+  'polygon-points': [p: { id: string; points: number[] }]
+  /** 拖动正多边形顶点后的完整 distances（regular）。 */
+  'polygon-distances': [p: { id: string; distances: number[] }]
 }>()
 
 const wrap = ref<HTMLDivElement | null>(null)
@@ -490,6 +511,214 @@ let drag: {
 } | null = null
 let marquee: { x0: number; y0: number; x1: number; y1: number } | null = null
 
+type VertexDrag = {
+  id: string
+  index: number
+  type: 'polygon' | 'regular'
+  matrix: Mat2D
+  locked: boolean
+  points: number[]
+  distances: number[]
+  sides: number
+  startAngle: number
+  centerX: number
+  centerY: number
+  radius: number
+  startLocal: { x: number; y: number }
+  draftPoints: number[]
+  draftDistances: number[]
+  moved: boolean
+}
+let vertexDrag: VertexDrag | null = null
+
+/** 当前选中的可编辑 graph（场景里的 polygon 快照）。 */
+function polygonScene(): { item: SceneItem; poly: ScenePolygon } | null {
+  const id = props.polygonEdit?.id
+  if (!id) return null
+  const item = scene.find((s) => s.id === id && s.depth === 0 && s.polygon)
+  return item?.polygon ? { item, poly: item.polygon } : null
+}
+
+function polyVerticesFor(
+  poly: ScenePolygon,
+  points: number[],
+  distances: number[],
+): { x: number; y: number }[] {
+  const local =
+    poly.type === 'regular'
+      ? regularVertices(poly.width, poly.height, poly.sides, poly.startAngle, distances)
+      : points
+  const out: { x: number; y: number }[] = []
+  for (let i = 0; i + 1 < local.length; i += 2) {
+    out.push(transformPoint(poly.matrix, local[i], local[i + 1]))
+  }
+  return out
+}
+
+/** overlay 用的顶点：拖动中优先用草稿，松手后回到 scene 快照。 */
+function polygonOverlay(): {
+  vertices: { x: number; y: number }[]
+  index: number
+  locked: boolean
+  type: 'polygon' | 'regular'
+} | null {
+  const base = polygonScene()
+  if (!base) return null
+  const edit = props.polygonEdit
+  if (vertexDrag && vertexDrag.id === base.item.id) {
+    return {
+      vertices: polyVerticesFor(base.poly, vertexDrag.draftPoints, vertexDrag.draftDistances),
+      index: vertexDrag.index,
+      locked: vertexDrag.locked,
+      type: base.poly.type,
+    }
+  }
+  return {
+    vertices: base.poly.vertices,
+    index: Math.max(0, Number(edit?.index ?? 0)),
+    locked: !!edit?.locked,
+    type: base.poly.type,
+  }
+}
+
+function polygonVertexHit(px: number, py: number): number | null {
+  const info = polygonOverlay()
+  if (!info) return null
+  const rad = 8 * Math.max(1, window.devicePixelRatio || 1)
+  let best = -1
+  let bestD = Infinity
+  info.vertices.forEach((v, i) => {
+    const d = Math.hypot(px - v.x, py - v.y)
+    if (d <= rad && d < bestD) {
+      bestD = d
+      best = i
+    }
+  })
+  return best >= 0 ? best : null
+}
+
+function polygonEdgeHit(px: number, py: number): { index: number; point: { x: number; y: number }; near: boolean } | null {
+  const base = polygonScene()
+  if (!base) return null
+  const info = polygonOverlay()
+  if (!info || info.vertices.length < 2) return null
+  const pts = info.vertices
+  let best = -1
+  let bestD = Infinity
+  let bestPoint = { x: 0, y: 0 }
+  const n = pts.length
+  for (let i = 0; i < n; i++) {
+    const a = pts[i]
+    const b = pts[(i + 1) % n]
+    const dx = b.x - a.x
+    const dy = b.y - a.y
+    const len2 = dx * dx + dy * dy
+    const t = len2 > 1e-9 ? Math.max(0, Math.min(1, ((px - a.x) * dx + (py - a.y) * dy) / len2)) : 0
+    const cx = a.x + dx * t
+    const cy = a.y + dy * t
+    const d = Math.hypot(px - cx, py - cy)
+    if (d < bestD) {
+      bestD = d
+      best = i
+      bestPoint = { x: cx, y: cy }
+    }
+  }
+  if (best < 0) return null
+  // 顶点附近的右键优先选中顶点，不把它当成边。
+  if (polygonVertexHit(px, py) !== null) return null
+  const rad = 7 * Math.max(1, window.devicePixelRatio || 1)
+  return {
+    index: best,
+    point: inverseTransformPoint(base.poly.matrix, bestPoint.x, bestPoint.y),
+    near: bestD <= rad,
+  }
+}
+
+function startVertexDrag(index: number, e: PointerEvent) {
+  const base = polygonScene()
+  if (!base) return
+  const p = toScene(e)
+  if (!p) return
+  const poly = base.poly
+  vertexDrag = {
+    id: base.item.id,
+    index,
+    type: poly.type,
+    matrix: poly.matrix,
+    locked: !!props.polygonEdit?.locked,
+    points: poly.points.slice(),
+    distances: poly.distances.slice(),
+    sides: poly.sides,
+    startAngle: poly.startAngle,
+    centerX: poly.centerX,
+    centerY: poly.centerY,
+    radius: poly.radius,
+    startLocal: inverseTransformPoint(poly.matrix, p.x, p.y),
+    draftPoints: poly.points.slice(),
+    draftDistances: poly.distances.slice(),
+    moved: false,
+  }
+  emit('polygon-vertex', { id: base.item.id, index })
+  try {
+    ;(e.currentTarget as HTMLCanvasElement).setPointerCapture(e.pointerId)
+  } catch {}
+}
+
+function updateVertexDrag(e: PointerEvent) {
+  const d = vertexDrag
+  if (!d) return
+  const p = toScene(e)
+  if (!p) return
+  const local = inverseTransformPoint(d.matrix, p.x, p.y)
+  if (d.type === 'regular') {
+    const angle = ((d.startAngle + (360 / Math.max(3, d.sides)) * d.index) * Math.PI) / 180
+    const dx = local.x - d.centerX
+    const dy = local.y - d.centerY
+    const r = dx * Math.cos(angle) + dy * Math.sin(angle)
+    const ratio = d.radius > 1e-6 ? Math.max(0, Math.min(1, r / d.radius)) : 0
+    d.draftDistances = d.distances.slice()
+    d.draftDistances[d.index] = ratio
+    if (Math.abs(ratio - (d.distances[d.index] ?? 1)) > 0.002) d.moved = true
+  } else {
+    if (d.locked) {
+      const baseX = d.points[d.index * 2] ?? 0
+      const baseY = d.points[d.index * 2 + 1] ?? 0
+      const dx = local.x - d.startLocal.x
+      const dy = local.y - d.startLocal.y
+      d.draftPoints = d.points.map((v, i) => (i % 2 === 0 ? v + dx : v + dy))
+      // locked 时被拖的顶点本身也要落在指针上（不是只吃 startLocal 的差）。
+      d.draftPoints[d.index * 2] = baseX + dx
+      d.draftPoints[d.index * 2 + 1] = baseY + dy
+      if (Math.hypot(dx, dy) > 0.5) d.moved = true
+    } else {
+      d.draftPoints = d.points.slice()
+      d.draftPoints[d.index * 2] = local.x
+      d.draftPoints[d.index * 2 + 1] = local.y
+      const ox = d.points[d.index * 2] ?? 0
+      const oy = d.points[d.index * 2 + 1] ?? 0
+      if (Math.hypot(local.x - ox, local.y - oy) > 0.5) d.moved = true
+    }
+  }
+  drawOverlay()
+}
+
+function finishVertexDrag(e: PointerEvent) {
+  const d = vertexDrag
+  vertexDrag = null
+  if (!d) return
+  try {
+    ;(e.currentTarget as HTMLCanvasElement).releasePointerCapture(e.pointerId)
+  } catch {}
+  drawOverlay()
+  if (!d.moved) return
+  if (d.type === 'regular') {
+    emit('polygon-distances', { id: d.id, distances: d.draftDistances })
+  } else {
+    const points = d.draftPoints.map((v) => Math.round(v))
+    emit('polygon-points', { id: d.id, points })
+  }
+}
+
 type ResizeTarget = { id: string; x: number; y: number; w: number; h: number }
 let resize: {
   dir: ResizeDir
@@ -591,6 +820,8 @@ function multiResizeBox(): MultiResizeBox | null {
 }
 
 function hitHandle(px: number, py: number): ResizeDir | null {
+  // 顶点编辑时 8 向 resize 手柄让位给顶点手柄。
+  if (props.polygonEdit) return null
   const rad = 7 * Math.max(1, window.devicePixelRatio || 1)
   const r = selectedRootRect()
   if (r) {
@@ -777,6 +1008,10 @@ function updateCursor(e: PointerEvent) {
   if (!cv || drag || marquee || resize) return
   const p = toScene(e)
   if (!p) return
+  if (props.polygonEdit && polygonVertexHit(p.x, p.y) !== null) {
+    cv.style.cursor = 'crosshair'
+    return
+  }
   const dir = hitHandle(p.x, p.y)
   cv.style.cursor = dir ? RESIZE_CURSOR[dir] : hitTest(scene, p.x, p.y) ? 'move' : 'default'
 }
@@ -943,6 +1178,7 @@ function drawOverlay() {
         }
       : null,
     marquee,
+    polygon: polygonOverlay(),
   })
 }
 
@@ -1120,6 +1356,19 @@ function onDblClick(e: MouseEvent) {
   if (flat.value || !props.comp) return
   const p = toScene(e)
   if (!p) return
+  if (props.polygonEdit) {
+    // 官方 EditingVerticesBar：“正在编辑路径，双击空白处可退出”。
+    if (polygonVertexHit(p.x, p.y) === null) emit('polygon-exit')
+    return
+  }
+  const idx = hitIndex(scene, p.x, p.y)
+  if (idx >= 0) {
+    const owner = rootOwnerAt(scene, idx)
+    if (owner?.id && owner.polygon) {
+      emit('polygon-enter', { id: owner.id })
+      return
+    }
+  }
   const s = componentAt(scene, p.x, p.y)
   if (s) emit('enter', { id: s.id, name: s.name })
 }
@@ -1128,6 +1377,13 @@ function onPointerDown(e: PointerEvent) {
   if (flat.value || !props.comp) return
   const p = toScene(e)
   if (!p) return
+  if (props.polygonEdit && e.button === 0) {
+    const vi = polygonVertexHit(p.x, p.y)
+    if (vi !== null) {
+      startVertexDrag(vi, e)
+      return
+    }
+  }
   const bar = scrollBarAt(p.x, p.y)
   if (bar) {
     startScrollBarDrag(bar, e, p)
@@ -1284,6 +1540,10 @@ function onPointerDown(e: PointerEvent) {
 }
 
 function onPointerMove(e: PointerEvent) {
+  if (vertexDrag) {
+    updateVertexDrag(e)
+    return
+  }
   if (scrollBarDrag) {
     const p = toScene(e)
     if (!p) return
@@ -1343,6 +1603,10 @@ function onPointerMove(e: PointerEvent) {
 }
 
 function onPointerUp(e: PointerEvent) {
+  if (vertexDrag) {
+    finishVertexDrag(e)
+    return
+  }
   if (scrollBarDrag) {
     scrollBarDrag = null
     try {
@@ -3434,6 +3698,31 @@ async function drawElement(
       x1 = Math.max(x1, wx)
       y1 = Math.max(y1, wy)
     }
+    let polygon: ScenePolygon | undefined
+    if (e.kind === 'graph') {
+      const pg = graphPolygon(a, w, h)
+      if (pg) {
+        const matrix: Mat2D = [m.a, m.b, m.c, m.d, m.e, m.f]
+        const vertices: { x: number; y: number }[] = []
+        for (let i = 0; i + 1 < pg.points.length; i += 2) {
+          vertices.push(transformPoint(matrix, pg.points[i], pg.points[i + 1]))
+        }
+        polygon = {
+          type: pg.type,
+          points: pg.points,
+          distances: pg.distances,
+          sides: pg.sides,
+          startAngle: pg.startAngle,
+          width: pg.width,
+          height: pg.height,
+          centerX: pg.centerX,
+          centerY: pg.centerY,
+          radius: pg.radius,
+          vertices,
+          matrix,
+        }
+      }
+    }
     scene.push({
       id: e.id || '',
       name: e.name || '',
@@ -3455,6 +3744,7 @@ async function drawElement(
       input: e.kind === 'text' && a.input === 'true',
       comboItems: (e as any).__comboItems,
       comboSelected: (e as any).__comboSelected,
+      polygon,
     })
   }
 
@@ -3948,6 +4238,47 @@ async function drawElement(
         }
       }
       const drawShape = (c: CanvasRenderingContext2D) => {
+        if (a.type === 'regular' || a.type === 'regular_polygon') {
+          // 官方 RegularPolygonMesh：圆心 (radius,radius)、半径 min(w,h)/2，
+          // 外圈是线色，内圈（半径 - lineWidth）才是填充色。
+          const g = graphPolygon(a, w, h)
+          if (!g || g.radius <= 0 || g.sides < 3) return
+          const ls = a.lineSize === undefined ? (shapeLine ? 1 : 0) : Math.max(0, num(a.lineSize, 0))
+          const path = (pts: number[]) => {
+            c.beginPath()
+            for (let i = 0; i + 1 < pts.length; i += 2) {
+              const px = x + pts[i]
+              const py = y + pts[i + 1]
+              if (i === 0) c.moveTo(px, py)
+              else c.lineTo(px, py)
+            }
+            c.closePath()
+          }
+          if (shapeLine && ls > 0) {
+            path(g.points)
+            c.fillStyle = color(shapeLine)
+            c.fill()
+          }
+          if (!fillInvisible && shapeFill) {
+            const innerScale = Math.max(0, (g.radius - ls) / g.radius)
+            const inner =
+              shapeLine && ls > 0
+                ? regularVertices(
+                    w,
+                    h,
+                    g.sides,
+                    g.startAngle,
+                    g.distances.map((d) => d * innerScale),
+                  )
+                : g.points
+            if (inner.length >= 6) {
+              path(inner)
+              c.fillStyle = color(shapeFill, 'transparent')
+              c.fill()
+            }
+          }
+          return
+        }
         if (a.type === 'ellipse' || a.type === 'eclipse') {
           // 官方把椭圆边框画在形状**内沿**（UserInfo 参考图：r=12 的外椭圆里，环占
           // r∈(11,12]、内圈是填充色），不是 canvas 那样沿路径居中描边（那样会外扩
@@ -3980,10 +4311,11 @@ async function drawElement(
           }
           return
         }
-        if (a.type === 'polygon' && a.points) {
+        if (a.type === 'polygon') {
           // 多边形（CurveGraph 的 refShape/pathShape）：points 是相对元素 xy 的
-          // 坐标对，编辑器按封闭路径填充；不支持时会被当矩形画成整块色块。
-          const pts = String(a.points).split(',').map((v) => Number(v))
+          // 坐标对，编辑器按封闭路径填充；没有点时不画（官方 PolygonMesh 点数 <3 直接返回）。
+          const pts = evenPoints(a.points)
+          if (pts.length < 6) return
           c.beginPath()
           for (let i = 0; i + 1 < pts.length; i += 2) {
             const px = x + (pts[i] || 0)
@@ -5954,6 +6286,59 @@ function getScene(): SceneItem[] {
   return scene
 }
 
+function canvasToClient(x: number, y: number): { x: number; y: number } | null {
+  const cv = canvas.value
+  if (!cv) return null
+  const r = cv.getBoundingClientRect()
+  if (!r.width || !r.height) return null
+  return { x: r.left + (x / cv.width) * r.width, y: r.top + (y / cv.height) * r.height }
+}
+
+/** 右键菜单用：命中顶点/最近边（边返回局部坐标插入点）。 */
+function polygonHitAt(
+  clientX: number,
+  clientY: number,
+): { kind: 'vertex'; index: number } | { kind: 'edge'; index: number; point: { x: number; y: number }; near: boolean } | null {
+  const p = toSceneAt(clientX, clientY)
+  if (!p) return null
+  const vi = polygonVertexHit(p.x, p.y)
+  if (vi !== null) return { kind: 'vertex', index: vi }
+  const edge = polygonEdgeHit(p.x, p.y)
+  return edge ? { kind: 'edge', index: edge.index, point: edge.point, near: edge.near } : null
+}
+
+/** 顶点在客户端坐标里的位置（冒烟脚本拖拽用）。 */
+function polygonVerticesClient(): { x: number; y: number }[] {
+  const info = polygonOverlay()
+  if (!info) return []
+  return info.vertices.map((v) => canvasToClient(v.x, v.y) ?? v)
+}
+
+function polygonInfo(): {
+  id: string
+  type: 'polygon' | 'regular'
+  index: number
+  locked: boolean
+  points: number[]
+  distances: number[]
+  sides: number
+  vertices: { x: number; y: number }[]
+} | null {
+  const base = polygonScene()
+  const info = polygonOverlay()
+  if (!base || !info) return null
+  return {
+    id: base.item.id,
+    type: base.poly.type,
+    index: info.index,
+    locked: info.locked,
+    points: base.poly.points.slice(),
+    distances: base.poly.distances.slice(),
+    sides: base.poly.sides,
+    vertices: polygonVerticesClient(),
+  }
+}
+
 function listScroll(): [string, number][] {
   return [...scrollOffsets.entries()]
 }
@@ -6015,6 +6400,9 @@ defineExpose({
   toClientAt,
   hitAt,
   getScene,
+  polygonHitAt,
+  polygonVerticesClient,
+  polygonInfo,
   listScroll,
   scrollListTo,
   captureRect,
@@ -6257,6 +6645,10 @@ watch(
   },
 )
 watch(() => props.selectedIds, () => drawOverlay())
+watch(
+  () => [props.polygonEdit?.id ?? '', props.polygonEdit?.index ?? 0, !!props.polygonEdit?.locked],
+  () => drawOverlay(),
+)
 watch(
   () => [props.showGrid, props.gridSize, props.gridColor],
   () => drawOverlay(),

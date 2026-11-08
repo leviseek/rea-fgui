@@ -1,5 +1,27 @@
 // 交互命中与 resize 手柄：纯函数，场景快照显式传入。
 
+import type { Mat2D } from './polygon'
+
+/** 可编辑 Graph 的几何快照（场景设备像素 + 局部矩阵）。 */
+export type ScenePolygon = {
+  type: 'polygon' | 'regular'
+  /** polygon 的局部点对；regular 为按 distances 算出的外圈顶点。 */
+  points: number[]
+  /** regular 的半径倍率；polygon 为空。 */
+  distances: number[]
+  sides: number
+  startAngle: number
+  width: number
+  height: number
+  centerX: number
+  centerY: number
+  radius: number
+  /** 顶点在画布设备像素里的位置。 */
+  vertices: { x: number; y: number }[]
+  /** 局部坐标 → 画布设备像素。 */
+  matrix: Mat2D
+}
+
 export type SceneItem = {
   id: string
   name: string
@@ -32,6 +54,8 @@ export type SceneItem = {
   comboItems?: string[]
   /** ComboBox 当前显示项。 */
   comboSelected?: string
+  /** Graph polygon/regular 的可编辑几何（仅 graph 元素）。 */
+  polygon?: ScenePolygon
 }
 
 export function hitIndex(scene: SceneItem[], px: number, py: number): number {

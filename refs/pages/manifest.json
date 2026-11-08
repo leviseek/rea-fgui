@@ -90,14 +90,14 @@
   ],
   "fingerprint": {
     "git": {
-      "rev": "e81e31c536738c3967827cc9c59087dbb78e9285",
+      "rev": "469c8edc2742e9e22fa8fa3c4323d71369a03f81",
       "dirty": true,
-      "subject": "feat: 补齐 View 网格与面板显隐及大文本编辑"
+      "subject": "feat: 补齐 MovieClip 帧编辑"
     },
     "dist": {
-      "hash": "6ebbfa8f0e254e77",
-      "files": 49,
-      "bytes": 1718989,
+      "hash": "ab85c3f43a7d92a3",
+      "files": 50,
+      "bytes": 1758725,
       "scope": "viewer-src+public+lock"
     },
     "backend": {

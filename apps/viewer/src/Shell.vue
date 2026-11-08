@@ -19,6 +19,15 @@ import {
 } from './api'
 import { size } from './render/geometry'
 import {
+  defaultPolygonPoints,
+  evenPoints,
+  formatNumber,
+  normalizeDistances,
+  regularSides,
+  serializeDistances,
+  serializePoints,
+} from './render/polygon'
+import {
   boolSpec,
   colorFromInput,
   colorSpec,
@@ -613,6 +622,14 @@ const controllerPanelStage = ref<any>(null)
 const typePanel = ref<Comp | null>(null)
 const typePanelStage = ref<any>(null)
 const typePanelCache = new Map<string, Comp | null>()
+type GraphEditState = { id: string; index: number; locked: boolean }
+const graphEdit = ref<GraphEditState | null>(null)
+const vertexBar = ref<Comp | null>(null)
+const graphMenuHit = ref<
+  | { kind: 'vertex'; index: number }
+  | { kind: 'edge'; index: number; point: { x: number; y: number }; near: boolean }
+  | null
+>(null)
 const lastHierarchyHit = ref<{ index: number; at: number } | null>(null)
 const docFrameScale = 0.9
 let docResSeq = 0
@@ -627,6 +644,31 @@ const TYPE_PANELS: Record<string, string> = {
   movieclip: 'MovieClipPropsPanel.xml',
 }
 const typePanelKey = computed(() => TYPE_PANELS[docSelected.value?.kind ?? ''] ?? '')
+const graphSelected = computed<Elem | null>(() => {
+  const s = docSelected.value
+  return s && s.kind === 'graph' && s.depth === 1 ? s : null
+})
+const graphType = computed(() => String(graphSelected.value?.attrs.type ?? ''))
+const graphEditableType = computed(
+  () => graphType.value === 'polygon' || graphType.value === 'regular' || graphType.value === 'regular_polygon',
+)
+const graphRawPoints = computed(() => evenPoints(graphSelected.value?.attrs.points))
+const graphSides = computed(() => regularSides(graphSelected.value?.attrs.sides))
+const graphRawDistances = computed(() =>
+  normalizeDistances(graphSelected.value?.attrs.distances, graphSides.value),
+)
+const graphPointCount = computed(() => {
+  if (graphType.value === 'regular' || graphType.value === 'regular_polygon') {
+    return graphSides.value
+  }
+  return Math.max(1, Math.floor(graphRawPoints.value.length / 2))
+})
+const graphPointIndex = computed(() => {
+  const s = graphSelected.value
+  if (!s) return 0
+  if (graphEdit.value?.id !== s.id) return 0
+  return Math.max(0, Math.min(graphPointCount.value - 1, graphEdit.value.index))
+})
 const docAddChoices = computed(() =>
   docAddResources.value
     .filter((r) => r.kind === docNewKind.value)
@@ -860,6 +902,12 @@ const typePanelPages = computed<Record<string, string>>(() => {
     if (!e.pageController) continue
     pages[e.pageController] = enumPage(e, s.attrs[e.attr])
   }
+  if (s.kind === 'graph') {
+    // 官方面板把 pointIndex/pointX/pointY/distance/shapeLocked 放在 group n82，
+    // 该组由 gearDisplay(shape=4,5) + gearDisplay2(verticesEditing=1) 双重控制：
+    // 只有进入顶点编辑时才显示这些字段。
+    pages.verticesEditing = graphEdit.value?.id === s.id ? '1' : '0'
+  }
   return { ...pages, ...typePanelPageOverride.value }
 })
 
@@ -1070,7 +1118,288 @@ function prefillTypePanel(tries = 60) {
     if (!n || filled.has(n) || s.attrs[n] === undefined) continue
     put(n, s.attrs[n])
   }
+  if (s.kind === 'graph') syncGraphPanel()
   refreshTypeColorBoxes()
+}
+
+function setTypeText(name: string, value: string, tries = 40) {
+  const ok = typePanelStage.value?.setText?.(name, value)
+  if (!ok && tries > 0) setTimeout(() => setTypeText(name, value, tries - 1), 120)
+}
+
+async function ensureVertexBar() {
+  if (vertexBar.value) return
+  try {
+    vertexBar.value = await api.component(project, 'Builder', 'EditingVerticesBar.xml')
+  } catch {
+    vertexBar.value = null
+  }
+}
+
+/** 把当前顶点/距离/锁定状态回填到官方 GraphPropsPanel（点X/点Y、distance、pointIndex）。 */
+function syncGraphPanel() {
+  const s = graphSelected.value
+  if (!s) return
+  const idx = graphPointIndex.value
+  const type = graphType.value
+  const pointType = type === 'polygon' || type === 'regular' || type === 'regular_polygon'
+  if (!pointType) return
+  const editing = graphEdit.value?.id === s.id
+  setTypePage('polygonEdit', 'button', editing ? '1' : '0')
+  if (!editing) return
+  setTypeText('pointIndex', `点${idx}`)
+  if (type === 'polygon') {
+    const pts = graphRawPoints.value
+    setTypeInput('pointX', formatNumber(pts[idx * 2] ?? 0, 3))
+    setTypeInput('pointY', formatNumber(pts[idx * 2 + 1] ?? 0, 3))
+  } else {
+    const ds = graphRawDistances.value
+    setTypeInput('distance', formatNumber(ds[idx] ?? 1, 4))
+  }
+  if (type === 'polygon') {
+    setTypePage('shapeLocked', 'button', graphEdit.value?.locked ? '1' : '0')
+  }
+}
+
+async function ensureGraphPoints(s: Elem): Promise<boolean> {
+  if (String(s.attrs.type ?? '') !== 'polygon') return true
+  if (evenPoints(s.attrs.points).length >= 6) return true
+  const [w, h] = size(s.attrs.size)
+  const points = defaultPolygonPoints(w || 100, h || 100)
+  const rep = await applyDocCommands(
+    [
+      {
+        type: 'set',
+        package: doc.value?.package ?? '',
+        component: doc.value?.component ?? '',
+        element: s.id || s.name,
+        attrs: { points: serializePoints(points) },
+      },
+    ],
+    '已初始化多边形顶点',
+  )
+  if (rep) rememberDoc(rep)
+  return !!rep
+}
+
+async function enterGraphEdit(id?: string) {
+  const s = id
+    ? doc.value?.elements.find((e) => e.id === id && e.kind === 'graph' && e.depth === 1)
+    : graphSelected.value
+  if (!s) {
+    docNotice.value = '先选中一个图形元素'
+    return { entered: false, reason: 'no-graph' }
+  }
+  const type = String(s.attrs.type ?? '')
+  if (type !== 'polygon' && type !== 'regular' && type !== 'regular_polygon') {
+    docNotice.value = '只有多边形或正多边形可以编辑顶点'
+    return { entered: false, reason: 'not-polygon' }
+  }
+  selectDocIds([s.id])
+  await nextTick()
+  if (!(await ensureGraphPoints(s))) return { entered: false, reason: 'write-failed' }
+  graphEdit.value = { id: s.id, index: 0, locked: false }
+  void ensureVertexBar()
+  await nextTick()
+  syncGraphPanel()
+  docNotice.value = '正在编辑路径，双击空白处可退出'
+  return { entered: true, id: s.id, type }
+}
+
+function exitGraphEdit() {
+  if (!graphEdit.value) return { exited: false }
+  graphEdit.value = null
+  syncGraphPanel()
+  docNotice.value = '已退出路径编辑'
+  return { exited: true }
+}
+
+function selectGraphVertex(index: number) {
+  const s = graphSelected.value
+  if (!s) return { selected: false }
+  const count = Math.max(1, graphPointCount.value)
+  const next = Math.max(0, Math.min(count - 1, Math.round(index)))
+  if (graphEdit.value?.id === s.id) graphEdit.value = { ...graphEdit.value, index: next }
+  else graphEdit.value = { id: s.id, index: next, locked: false }
+  syncGraphPanel()
+  return { selected: true, index: next }
+}
+
+async function applyGraphPoints(points: number[], label: string) {
+  const s = graphSelected.value
+  if (!s) return null
+  if (points.length < 6 || points.length % 2) {
+    docNotice.value = '多边形至少需要 3 个顶点'
+    return null
+  }
+  if (graphEdit.value?.id === s.id) {
+    const count = Math.floor(points.length / 2)
+    graphEdit.value = { ...graphEdit.value, index: Math.min(count - 1, graphEdit.value.index) }
+  }
+  const rep = await applyDocCommands(
+    [
+      {
+        type: 'set',
+        package: doc.value?.package ?? '',
+        component: doc.value?.component ?? '',
+        element: s.id || s.name,
+        attrs: { points: serializePoints(points) },
+      },
+    ],
+    label,
+  )
+  if (rep) rememberDoc(rep)
+  syncGraphPanel()
+  return rep
+}
+
+async function applyGraphDistances(distances: number[], label: string) {
+  const s = graphSelected.value
+  if (!s) return null
+  const sides = graphSides.value
+  const normalized = normalizeDistances(distances.join(','), sides)
+  const next = serializeDistances(normalized, sides)
+  if (next === null && s.attrs.distances === undefined) {
+    syncGraphPanel()
+    return null
+  }
+  const attrs: Record<string, string> = {}
+  const remove: string[] = []
+  if (next === null) remove.push('distances')
+  else attrs.distances = next
+  const rep = await applyDocCommands(
+    [
+      {
+        type: 'set',
+        package: doc.value?.package ?? '',
+        component: doc.value?.component ?? '',
+        element: s.id || s.name,
+        attrs,
+        remove,
+      },
+    ],
+    label,
+  )
+  if (rep) rememberDoc(rep)
+  syncGraphPanel()
+  return rep
+}
+
+async function graphResetDistances() {
+  const s = graphSelected.value
+  if (!s) return { reset: false }
+  if (s.attrs.distances === undefined) {
+    docNotice.value = '顶点距离已经是默认值'
+    return { reset: false }
+  }
+  if (graphEdit.value?.id === s.id) graphEdit.value = { ...graphEdit.value, index: 0 }
+  const rep = await applyDocCommands(
+    [
+      {
+        type: 'set',
+        package: doc.value?.package ?? '',
+        component: doc.value?.component ?? '',
+        element: s.id || s.name,
+        attrs: {},
+        remove: ['distances'],
+      },
+    ],
+    '已重置全部顶点距离',
+  )
+  if (rep) rememberDoc(rep)
+  syncGraphPanel()
+  return { reset: !!rep }
+}
+
+function graphToggleLock() {
+  const s = graphSelected.value
+  if (!s) return { locked: false }
+  if (graphEdit.value?.id !== s.id) graphEdit.value = { id: s.id, index: 0, locked: true }
+  else graphEdit.value = { ...graphEdit.value, locked: !graphEdit.value.locked }
+  syncGraphPanel()
+  docNotice.value = graphEdit.value.locked ? '已锁定形状：拖动任一顶点会整体平移' : '已解除锁定形状'
+  return { locked: !!graphEdit.value.locked }
+}
+
+function graphToggleEdit() {
+  if (graphEdit.value) return exitGraphEdit()
+  return enterGraphEdit()
+}
+
+async function graphAddVertex(hit?: typeof graphMenuHit.value) {
+  const s = graphSelected.value
+  if (!s || graphType.value !== 'polygon') {
+    docNotice.value = '正多边形的顶点数由“边数”决定，不能单独增删'
+    return { added: false }
+  }
+  if (graphEdit.value?.id !== s.id) await enterGraphEdit(s.id)
+  let points = graphRawPoints.value.slice()
+  if (points.length < 6) points = defaultPolygonPoints(...size(s.attrs.size))
+  let index = Math.max(0, Math.floor(points.length / 2))
+  let x = 0
+  let y = 0
+  const h = hit ?? graphMenuHit.value
+  if (h?.kind === 'edge') {
+    index = h.index + 1
+    x = Math.round(h.point.x)
+    y = Math.round(h.point.y)
+  } else {
+    // 没有命中边（例如从菜单直接调用）：插在最后一个顶点到第一个顶点的中点。
+    const n = Math.floor(points.length / 2)
+    const ax = points[(n - 1) * 2]
+    const ay = points[(n - 1) * 2 + 1]
+    x = Math.round((ax + points[0]) / 2)
+    y = Math.round((ay + points[1]) / 2)
+  }
+  points.splice(index * 2, 0, x, y)
+  if (graphEdit.value) graphEdit.value = { ...graphEdit.value, index }
+  const rep = await applyGraphPoints(points, `已添加顶点（第 ${index} 点）`)
+  return { added: !!rep, index, x, y }
+}
+
+async function graphDeleteVertex(index?: number) {
+  const s = graphSelected.value
+  if (!s || graphType.value !== 'polygon') {
+    docNotice.value = '正多边形的顶点数由“边数”决定，不能单独增删'
+    return { deleted: false }
+  }
+  const points = graphRawPoints.value.slice()
+  const count = Math.floor(points.length / 2)
+  if (count <= 3) {
+    docNotice.value = '多边形至少保留 3 个顶点'
+    return { deleted: false }
+  }
+  const at = Math.max(0, Math.min(count - 1, Math.round(index ?? graphPointIndex.value)))
+  points.splice(at * 2, 2)
+  if (graphEdit.value) {
+    graphEdit.value = { ...graphEdit.value, index: Math.max(0, Math.min(at, count - 2)) }
+  }
+  const rep = await applyGraphPoints(points, `已删除顶点（第 ${at} 点）`)
+  return { deleted: !!rep, index: at }
+}
+
+function onDocPolygonEnter(p: { id: string }) {
+  void enterGraphEdit(p.id)
+}
+
+function onDocPolygonExit() {
+  exitGraphEdit()
+}
+
+function onDocPolygonVertex(p: { id: string; index: number }) {
+  if (graphEdit.value?.id === p.id) graphEdit.value = { ...graphEdit.value, index: p.index }
+  else graphEdit.value = { id: p.id, index: p.index, locked: false }
+  syncGraphPanel()
+}
+
+function onDocPolygonPoints(p: { id: string; points: number[] }) {
+  if (graphSelected.value?.id !== p.id) return
+  void applyGraphPoints(p.points, '已移动多边形顶点')
+}
+
+function onDocPolygonDistances(p: { id: string; distances: number[] }) {
+  if (graphSelected.value?.id !== p.id) return
+  void applyGraphDistances(p.distances, '已调整正多边形顶点距离')
 }
 
 async function applyTypeAttrs(
@@ -1157,8 +1486,23 @@ async function applyTypeEnum(spec: EnumSpec, value: string, label: string) {
   if ((spec.removeValues ?? []).includes(value)) {
     if (s.attrs[spec.attr] !== undefined) remove.push(spec.attr)
   } else attrs[spec.attr] = value
+  if (s.kind === 'graph' && spec.attr === 'type') {
+    if (value === 'polygon' && evenPoints(s.attrs.points).length < 6) {
+      attrs.points = serializePoints(defaultPolygonPoints(...size(s.attrs.size)))
+    }
+    if (value !== 'polygon' && value !== 'regular' && value !== 'regular_polygon') {
+      if (graphEdit.value?.id === s.id) graphEdit.value = null
+    }
+  }
   if (!Object.keys(attrs).length && !remove.length) return
-  await applyTypeAttrs(attrs, remove, `已设置 ${spec.control}`)
+  const rep = await applyTypeAttrs(attrs, remove, `已设置 ${spec.control}`)
+  if (rep && s.kind === 'graph') {
+    if (value === 'polygon' || value === 'regular' || value === 'regular_polygon') {
+      if (graphEdit.value?.id !== s.id) graphEdit.value = { id: s.id, index: 0, locked: false }
+      await nextTick()
+      syncGraphPanel()
+    }
+  }
 }
 
 async function onTypeColorInput(box: TypeColorBox, e: Event) {
@@ -1177,6 +1521,20 @@ function onTypePanelHit(p: { raw: any; owner: any; comp?: any; clientX?: number;
   if (!s) return
   const control = typePanelControlAt(p)
   const name = String(control?.name ?? p.comp?.name ?? p.owner?.name ?? p.raw?.name ?? '')
+  if (s.kind === 'graph') {
+    if (name === 'polygonEdit') {
+      void graphToggleEdit()
+      return
+    }
+    if (name === 'resetAll') {
+      void graphResetDistances()
+      return
+    }
+    if (name === 'shapeLocked') {
+      graphToggleLock()
+      return
+    }
+  }
   const e = enumSpec(s.kind, name)
   if (e) {
     void maybeOpenCombo(control, typePanel.value, typePanelStage.value)
@@ -1244,6 +1602,47 @@ async function saveTypePanel() {
       attrs[attr] = built
     }
   }
+  if (s.kind === 'graph') {
+    // 这三个控件不是同名 XML 属性：pointX/pointY 是 points 的一项，
+    // distance 是 distances 的一项；先占住名字，避免走下面的同名兜底。
+    values.add('pointX')
+    values.add('pointY')
+    values.add('distance')
+    const idx = graphPointIndex.value
+    if (graphType.value === 'polygon') {
+      const points = graphRawPoints.value.slice()
+      if (points.length >= 6) {
+        const px = Number(val('pointX'))
+        const py = Number(val('pointY'))
+        const ox = points[idx * 2] ?? 0
+        const oy = points[idx * 2 + 1] ?? 0
+        const nx = Number.isFinite(px) ? Math.round(px) : ox
+        const ny = Number.isFinite(py) ? Math.round(py) : oy
+        if (nx !== ox || ny !== oy) {
+          points[idx * 2] = nx
+          points[idx * 2 + 1] = ny
+          attrs.points = serializePoints(points)
+        }
+      }
+    } else if (graphType.value === 'regular' || graphType.value === 'regular_polygon') {
+      // 边数也可能同时被改：distances 必须跟新的 sides 对齐，否则发布/运行时会按
+      // 官方 RegularPolygonMesh 的“distances.Length < sides”拒绝绘制。
+      const rawSides = Math.round(Number(val('sides')))
+      const sides = Number.isFinite(rawSides)
+        ? Math.max(3, Math.min(64, rawSides))
+        : graphSides.value
+      const ds = normalizeDistances(graphRawDistances.value.join(','), sides)
+      const raw = Number(val('distance'))
+      if (Number.isFinite(raw) && idx < sides) ds[idx] = Math.max(0, Math.min(1, raw))
+      const ser = serializeDistances(ds, sides)
+      const before = s.attrs.distances && s.attrs.distances.trim() ? s.attrs.distances : null
+      if (ser !== before) {
+        if (ser === null) {
+          if (s.attrs.distances !== undefined) remove.push('distances')
+        } else attrs.distances = ser
+      }
+    }
+  }
   // 注册表以外：面板里所有 Input 控件按同名属性写回（空值视为未填）。
   for (const el of (stage.getScene?.() ?? []) as any[]) {
     if (el.kind !== 'component' || !String(el.source ?? '').includes('Input/')) continue
@@ -1263,6 +1662,7 @@ async function saveTypePanel() {
     `已写入 ${Object.keys(attrs).length + remove.length} 个类型属性`,
   )
   if (rep) {
+    if (s.kind === 'graph') syncGraphPanel()
     refreshTypeColorBoxes()
   }
 }
@@ -1348,6 +1748,22 @@ watch(
     setTimeout(() => prefillTypePanel(), 260)
   },
   { immediate: true },
+)
+
+watch(
+  () => [
+    graphSelected.value?.id ?? '',
+    graphType.value,
+    graphSelected.value?.attrs.points ?? '',
+    graphSelected.value?.attrs.distances ?? '',
+  ],
+  () => {
+    const s = graphSelected.value
+    if (graphEdit.value && (!s || s.id !== graphEdit.value.id || !graphEditableType.value)) {
+      graphEdit.value = null
+    }
+    if (s) syncGraphPanel()
+  },
 )
 
 watch(
@@ -4362,6 +4778,10 @@ function replaceChoices(): Res[] {
 function docMenuOpen(e: MouseEvent) {
   if (!doc.value) return
   const rect = shellEl.value?.getBoundingClientRect()
+  graphMenuHit.value =
+    graphEdit.value && docStage.value?.polygonHitAt
+      ? docStage.value.polygonHitAt(e.clientX, e.clientY)
+      : null
   docMenu.value = {
     x: Math.max(4, e.clientX - (rect?.left ?? 0)),
     y: Math.max(4, e.clientY - (rect?.top ?? 0)),
@@ -4370,7 +4790,28 @@ function docMenuOpen(e: MouseEvent) {
 
 function docMenuRun(command: string) {
   docMenu.value = null
+  graphMenuHit.value = null
   void dispatch(command)
+}
+
+function docMenuAddVertex() {
+  const hit = graphMenuHit.value
+  docMenu.value = null
+  graphMenuHit.value = null
+  void graphAddVertex(hit)
+}
+
+function docMenuDeleteVertex() {
+  const hit = graphMenuHit.value
+  docMenu.value = null
+  graphMenuHit.value = null
+  void graphDeleteVertex(hit?.kind === 'vertex' ? hit.index : graphPointIndex.value)
+}
+
+function docMenuExitPolygon() {
+  docMenu.value = null
+  graphMenuHit.value = null
+  exitGraphEdit()
 }
 
 /** 选中元件转成新组件（内容复制进新组件，原位置替换成组件实例）。 */
@@ -8091,6 +8532,24 @@ onMounted(async () => {
     get selectedDocIds() {
       return [...docSelectedIds.value]
     },
+    get graphEdit() {
+      const e = graphEdit.value
+      if (!e) return null
+      return {
+        ...e,
+        type: graphType.value,
+        points: graphRawPoints.value.slice(),
+        distances: graphRawDistances.value.slice(),
+        sides: graphSides.value,
+        info: docStage.value?.polygonInfo?.() ?? null,
+      }
+    },
+    get graphMenu() {
+      return graphMenuHit.value ? { ...graphMenuHit.value } : null
+    },
+    get docMenu() {
+      return docMenu.value ? { ...docMenu.value } : null
+    },
     get selectedLibraryIndex() {
       return selectedLibraryIndex.value
     },
@@ -8288,6 +8747,19 @@ onMounted(async () => {
     applyBigText,
     cancelBigText: closeBigText,
     openBigText,
+    graphEnter: (id?: string) => enterGraphEdit(id),
+    graphExit: exitGraphEdit,
+    graphSelectVertex: selectGraphVertex,
+    graphAddVertex: (hit?: typeof graphMenuHit.value) => graphAddVertex(hit),
+    graphDeleteVertex: (index?: number) => graphDeleteVertex(index),
+    graphResetDistances,
+    graphToggleLock,
+    graphToggleEdit,
+    graphVertexClient: (index: number) => {
+      const list = (docStage.value?.polygonVerticesClient?.() ?? []) as { x: number; y: number }[]
+      return list[index] ?? null
+    },
+    graphInfo: () => docStage.value?.polygonInfo?.() ?? null,
     toggleGrid: () => dispatch('menu.view.toggleGrid'),
     toggleSnapToGrid: () => dispatch('menu.view.toggleSnapToGrid'),
     resetLayout: () => dispatch('menu.view.resetLayout'),
@@ -8362,6 +8834,9 @@ onMounted(async () => {
       return [...typePanelCache.keys()]
     },
     typePanelValue: (name: string) => String(typePanelStage.value?.getInput?.(name) ?? ''),
+    get typePanelSceneCount() {
+      return (typePanelStage.value?.getScene?.() ?? []).length
+    },
     typePanelScene: () =>
       ((typePanelStage.value?.getScene?.() ?? []) as any[]).map((e) => ({
         name: e.name,
@@ -8372,6 +8847,7 @@ onMounted(async () => {
         w: e.w,
         h: e.h,
         source: e.source,
+        text: e.text,
       })),
     get typePanelColors() {
       return typeColorBoxes.value.map((c) => ({ ...c }))
@@ -8591,13 +9067,28 @@ onBeforeUnmount(() => {
                       :snap-to-grid="snapToGrid"
                       :grid-size="gridSize"
                       :grid-color="gridColor"
+                      :polygon-edit="graphEdit"
                       @select="onDocSelect"
                       @marquee="onDocMarquee"
                       @move="onDocMove"
                       @resize="onDocResize"
                       @resize-many="onDocResizeMany"
+                      @polygon-enter="onDocPolygonEnter"
+                      @polygon-exit="onDocPolygonExit"
+                      @polygon-vertex="onDocPolygonVertex"
+                      @polygon-points="onDocPolygonPoints"
+                      @polygon-distances="onDocPolygonDistances"
                       @enter="onDocEnter"
                     />
+                    <div v-if="graphEdit && vertexBar" class="shell-vertex-bar">
+                      <Stage
+                        :comp="vertexBar"
+                        :project="project"
+                        pkg="Builder"
+                        :selected-ids="[]"
+                        :transparent="true"
+                      />
+                    </div>
                   </div>
                   <div v-else class="shell-doc-canvas shell-doc-float-placeholder">
                     当前文档在浮动窗中编辑；拖动页签外或点「停靠」可回到这里。
@@ -8622,13 +9113,28 @@ onBeforeUnmount(() => {
                   :snap-to-grid="snapToGrid"
                   :grid-size="gridSize"
                   :grid-color="gridColor"
+                      :polygon-edit="graphEdit"
                   @select="onDocSelect"
                   @marquee="onDocMarquee"
                   @move="onDocMove"
                   @resize="onDocResize"
                   @resize-many="onDocResizeMany"
+                      @polygon-enter="onDocPolygonEnter"
+                      @polygon-exit="onDocPolygonExit"
+                      @polygon-vertex="onDocPolygonVertex"
+                      @polygon-points="onDocPolygonPoints"
+                      @polygon-distances="onDocPolygonDistances"
                   @enter="onDocEnter"
                 />
+                <div v-if="graphEdit && vertexBar" class="shell-vertex-bar">
+                  <Stage
+                    :comp="vertexBar"
+                    :project="project"
+                    pkg="Builder"
+                    :selected-ids="[]"
+                    :transparent="true"
+                  />
+                </div>
               </div>
               <div
                 v-if="timelineComp && !activeDocTab?.floating"
@@ -8933,13 +9439,28 @@ onBeforeUnmount(() => {
           :snap-to-grid="snapToGrid"
           :grid-size="gridSize"
           :grid-color="gridColor"
+                      :polygon-edit="graphEdit"
           @select="onDocSelect"
           @marquee="onDocMarquee"
           @move="onDocMove"
           @resize="onDocResize"
           @resize-many="onDocResizeMany"
+                      @polygon-enter="onDocPolygonEnter"
+                      @polygon-exit="onDocPolygonExit"
+                      @polygon-vertex="onDocPolygonVertex"
+                      @polygon-points="onDocPolygonPoints"
+                      @polygon-distances="onDocPolygonDistances"
           @enter="onDocEnter"
         />
+        <div v-if="graphEdit && vertexBar" class="shell-vertex-bar">
+          <Stage
+            :comp="vertexBar"
+            :project="project"
+            pkg="Builder"
+            :selected-ids="[]"
+            :transparent="true"
+          />
+        </div>
         <Stage
           v-else
           :comp="floatingTab.comp"
@@ -9364,6 +9885,26 @@ onBeforeUnmount(() => {
         :style="{ left: `${docMenu.x}px`, top: `${docMenu.y}px` }"
         @pointerdown.stop
       >
+        <template v-if="graphEdit">
+          <button
+            :disabled="graphType !== 'polygon' || graphMenuHit?.kind !== 'edge'"
+            @click="docMenuAddVertex"
+          >
+            Add Vertex
+          </button>
+          <button
+            :disabled="
+              graphType !== 'polygon' ||
+              graphMenuHit?.kind !== 'vertex' ||
+              graphRawPoints.length <= 6
+            "
+            @click="docMenuDeleteVertex"
+          >
+            Delete Vertex
+          </button>
+          <button @click="docMenuExitPolygon">Exit Polygon Editing</button>
+          <div class="shell-context-sep" />
+        </template>
         <button :disabled="docRootSelection.length !== 2" @click="docMenuRun('menu.edit.exchange')">
           Exchange Position
         </button>
@@ -10237,6 +10778,20 @@ onBeforeUnmount(() => {
   overflow: auto;
   background: #666;
 }
+.shell-vertex-bar {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  z-index: 4;
+  width: 240px;
+  height: 32px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.shell-vertex-bar :deep(.preview-meta),
+.shell-vertex-bar :deep(.pixi-note) {
+  display: none;
+}
 .shell-controller-panel {
   position: absolute;
   left: 37px;
@@ -10260,6 +10815,7 @@ onBeforeUnmount(() => {
   display: none;
 }
 .shell-doc-canvas-fallback {
+  position: relative;
   width: 100%;
   height: 100%;
   overflow: auto;
@@ -10827,6 +11383,7 @@ onBeforeUnmount(() => {
   padding: 0 5px;
 }
 .shell-floating-body {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow: auto;

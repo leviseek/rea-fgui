@@ -37,6 +37,14 @@ export type OverlayResize = {
 
 export type OverlayMarquee = { x0: number; y0: number; x1: number; y1: number }
 
+/** Graph 顶点编辑：顶点是画布设备像素，index 为当前顶点点，locked 为“锁定形状”。 */
+export type OverlayPolygon = {
+  vertices: { x: number; y: number }[]
+  index: number
+  locked: boolean
+  type: 'polygon' | 'regular'
+}
+
 /** 文档网格：step 是画布设备像素；亮度由官方 CanvasSettings.gridColor 换算。 */
 export type OverlayGrid = { step: number; color: string }
 
@@ -54,6 +62,7 @@ export type OverlayOptions = {
   drag: OverlayDrag | null
   resize: OverlayResize | null
   marquee: OverlayMarquee | null
+  polygon: OverlayPolygon | null
 }
 
 function drawHandles(
@@ -112,9 +121,37 @@ export function drawEditorOverlay(
     ctx.strokeRect(sel.x + 0.5, sel.y + 0.5, Math.max(0, sel.w - 1), Math.max(0, sel.h - 1))
   })
 
-  if (!o.drag && !o.resize) {
+  if (!o.drag && !o.resize && !o.polygon) {
     const rect = o.singleRect ?? o.multiRect
     if (rect) drawHandles(ctx, rect.x, rect.y, rect.w, rect.h, handlePoints)
+  }
+
+  if (o.polygon) {
+    const p = o.polygon
+    ctx.save()
+    // 顶点连线只做定位辅助；选中框仍是元素矩形。
+    if (p.vertices.length > 1) {
+      ctx.beginPath()
+      p.vertices.forEach((v, i) => (i ? ctx.lineTo(v.x, v.y) : ctx.moveTo(v.x, v.y)))
+      ctx.closePath()
+      ctx.strokeStyle = p.locked ? 'rgba(255,176,32,0.75)' : 'rgba(91,157,255,0.55)'
+      ctx.lineWidth = Math.max(1, lw - 1)
+      ctx.setLineDash([4, 3])
+      ctx.stroke()
+      ctx.setLineDash([])
+    }
+    const s = Math.max(7, lw + 5)
+    p.vertices.forEach((v, i) => {
+      const on = i === p.index
+      ctx.beginPath()
+      ctx.rect(v.x - s / 2, v.y - s / 2, s, s)
+      ctx.fillStyle = on ? '#ffb020' : '#ffffff'
+      ctx.fill()
+      ctx.strokeStyle = on ? '#7a4a00' : '#5b9dff'
+      ctx.lineWidth = 2
+      ctx.stroke()
+    })
+    ctx.restore()
   }
 
   if (o.drag) {

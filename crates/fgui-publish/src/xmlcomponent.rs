@@ -359,7 +359,7 @@ fn parse_graph(e: &Element) -> ChildKind {
             Some("rect") => 1,
             Some("ellipse") | Some("eclipse") => 2,
             Some("polygon") => 3,
-            Some("regular") => 4,
+            Some("regular") | Some("regular_polygon") => 4,
             Some(_) => 1,
         },
         line_size: int_attr(e, "lineSize", 1),
@@ -375,7 +375,14 @@ fn parse_graph(e: &Element) -> ChildKind {
             .unwrap_or_default(),
         sides: int_attr(e, "sides", 3) as i16,
         start_angle: float_attr(e, "startAngle", 0.0),
-        distances: Vec::new(),
+        // 正多边形每个顶点的半径倍率（0..1）；XML 缺省表示全 1。
+        distances: attr(e, "distances")
+            .map(|v| {
+                v.split(',')
+                    .filter_map(|x| x.trim().parse::<f32>().ok())
+                    .collect()
+            })
+            .unwrap_or_default(),
     }
 }
 
@@ -1059,6 +1066,41 @@ mod tests {
     const BASIC: &str = "C:/Temp/fgui-baseline2/ui_dist/Basic_fui.bytes";
     const BUILDER: &str = "C:/Temp/fgui-baseline2/ui_dist/Builder_fui.bytes";
     const A: &str = "C:/Temp/fgui-baseline2/assets";
+
+    #[test]
+    fn xml_graph_regular_distances() {
+        let xml = r#"<?xml version="1.0" encoding="utf-8"?>
+<component size="100,100">
+  <displayList>
+    <graph id="n1" name="g" xy="0,0" size="100,100" type="regular" sides="5" startAngle="18" distances="0.5,1,0.75,1,1"/>
+  </displayList>
+</component>"#;
+        let def = parse_component(xml, 0).expect("parse");
+        match &def.children[0].kind {
+            ChildKind::Graph {
+                graph_type,
+                sides,
+                start_angle,
+                distances,
+                ..
+            } => {
+                assert_eq!(*graph_type, 4);
+                assert_eq!(*sides, 5);
+                assert!((*start_angle - 18.0).abs() < 1e-6);
+                assert_eq!(distances.as_slice(), &[0.5f32, 1.0, 0.75, 1.0, 1.0]);
+            }
+            other => panic!("expected graph, got {other:?}"),
+        }
+        let alias = parse_component(
+            &xml.replace("type=\"regular\"", "type=\"regular_polygon\""),
+            0,
+        )
+        .expect("parse regular_polygon alias");
+        match &alias.children[0].kind {
+            ChildKind::Graph { graph_type, .. } => assert_eq!(*graph_type, 4),
+            other => panic!("expected alias graph, got {other:?}"),
+        }
+    }
 
     #[test]
     fn xml_menu_seperator() {

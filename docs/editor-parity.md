@@ -44,7 +44,7 @@
 | 多页签、拖动排序、关闭、浮动/停靠、浮窗内继续编辑 | ✅ | `docs/STATUS.md` P4.30；浮窗与停靠态共用编辑/Inspector |
 | 选中/框选/多选/拖拽/吸附/方向键微移/resize/结构增删改/撤销重做 | ✅ | P2 能力 + 命令层 |
 | 控制器页、关系/齿轮、成组/解组、时间轴关键帧、MovieClip 帧编辑 | ✅/◐ | 控制器/关系/齿轮/时间轴已编辑；MovieClip 预览保留，另有 `.jta` 帧编辑器（增删/重排/替换图片/保存/撤销），Sprite 表导入与图片序列导出未接（§5.7） |
-| 专用属性面板 | ✅/◐ | Text/Image/Graph/List/Group/Loader/MovieClip/Com 主字段已绑定并可写回；多边形点编辑、List 控制器字段、Com mask/hitTest/extention 仍缺（§5.4） |
+| 专用属性面板 | ✅/◐ | Text/Image/Graph/List/Group/Loader/MovieClip/Com 主字段已绑定并可写回；Graph 多边形点编辑已接（§5.8），List 控制器字段、Com mask/hitTest/extention 仍缺（§5.4） |
 | 图片编辑/字体编辑/大文本编辑/替换元素/转组件/转位图 | ✅/◐ | 大文本编辑已接（官方 TextArea `textEdit` → `TextInputDialog.xml`，2026-11-08）；替换元件/转组件/转位图已接（2026-11-06 第二批）；图片编辑/字体编辑未接 |
 | 网格/标尺/参考线/对齐工具 | ✅/◐ | 网格显示 + 网格吸附已接（View 菜单 + 官方 CanvasSettingsPanel，2026-11-08）；标尺/参考线仍未接；对齐/等宽高/均匀行距/列距/表格排列已接（官方 AlignToolbar + CustomArrangePanel） |
 
@@ -184,8 +184,8 @@
 
 **边界（已知）**：
 
-- Graph 的 `pointIndex/pointX/pointY/distance/shapeLocked/polygonEdit/resetAll` 未接；
-  多边形点编辑仍要在“更多属性”里改 `points`。
+- Graph 的 `pointIndex/pointX/pointY/distance/shapeLocked/polygonEdit/resetAll`
+  已在 2026-11-08 第八批接真实命令（见 §5.8）；不再需要在“更多属性”里手改 `points`。
 - List 的 `selectionController/pageController` 是 `ControllerInput`，未接下拉；
   `layoutEdit/scrollEdit/treeOption/editItems` 对话框按钮未接。
 - Com 的 `mask/hitTestSource`（ChildObjectInput）、`reversedMask`、`extentionId`、
@@ -336,10 +336,64 @@
 - 撤销保存只覆盖当前对话框会话；关闭后不能撤销已写盘保存。
 - 预览播放器保留原样（Library 双击仍是预览）；编辑器是额外入口。
 
+### 5.8 第八批（2026-11-08）：Graph 多边形点编辑
+
+- **官方证据**：`Builder/inspectors/GraphPropsPanel.xml`（270×114）暴露
+  `type`、`polygonEdit`（IconButton，gearDisplay shape=4,5）、`lineSize/lineColor/
+  fillColor/cornerRadius`、`pointIndex`（Text，`vars`）、`distance`（NumericInput）、
+  `resetAll`（Button “全部重置”）、`pointX/pointY`（XYInput）、`shapeLocked`
+  （Checkbox_as “锁定形状”）、`sides/startAngle`；控制器 `shape`（0 blank / 1 rect /
+  2 ellipse / 4 polygon / 5 regular_polygon）与 `verticesEditing`。点字段所在 group n82
+  同时挂 `gearDisplay(shape=4,5)` 和 `gearDisplay2(verticesEditing=1)`，因此只在顶点
+  编辑模式显示。官方文档（Graph / Edit polygon）说明：拖顶点、点选后改坐标、右键
+  Add Vertex/Delete Vertex、Lock Shape 时其他顶点整体平移、正多边形顶点只能沿轴移动、
+  双击空白退出；`EditingVerticesBar.xml` 文案为“正在编辑路径，双击空白处可退出”。
+- **几何**：新增 `apps/viewer/src/render/polygon.ts`，统一解析/序列化：
+  - polygon：`points="x0,y0,x1,y1,..."`（相对元素 `xy` 的局部坐标，最多 4 位小数）；
+  - regular：`sides` / `startAngle` / `distances`（每个顶点 0..1 半径倍率）；
+    按官方 Unity `RegularPolygonMesh`：半径 `min(w,h)/2`、圆心 `(radius,radius)`、
+    角度 `startAngle + i*2π/sides`，线宽向内收（外圈 lineColor、内圈 fillColor）；
+  - `distances` 缺省/不足补 1；全 1 时写回删除属性，保持官方省略习惯。
+- **画布**：`Stage` 在 scene 快照里附带每个 graph 的局部矩阵和顶点；`drawEditorOverlay`
+  画顶点连线与手柄（当前点橙色）。进入编辑后，顶点手柄优先于 8 向 resize 手柄；
+  拖动用逆矩阵换算回局部坐标；`shapeLocked` 时把单点位移加到所有顶点。
+  regular 顶点拖动投影到半径方向，只改 `distances[index]`，不改角度。
+  双击 polygon/regular graph 进入编辑，双击空白发出退出事件。
+- **面板**：Shell 在 `typePanelPages` 里按当前编辑态设置 `verticesEditing=1/0`；
+  进入编辑后 `pointIndex` 显示“点N”，`pointX/pointY` 预填/写回 `points` 的当前点，
+  `distance` 预填/写回 `distances` 的当前点，`shapeLocked` 只切编辑器瞬态。
+  `polygonEdit` 按钮切换编辑；`resetAll` 删除 `distances`（全 1）；`type` 切到
+  polygon 时若没有 `points` 自动写元素矩形四角，切到 regular 时自动进入点字段页。
+- **增删顶点**：`polygonEdit` 模式下右键画布，顶点上出现 Delete Vertex（≥3 点），
+  边上出现 Add Vertex（插入该边投影点）；菜单项走 `graphAddVertex/graphDeleteVertex`，
+  写盘后可撤销。regular 不提供增删（顶点数由 `sides` 决定）。
+- **发布**：`crates/fgui-publish/src/xmlcomponent.rs` 的 `parse_graph` 补读
+  `distances`，`rawdata` 对 `graph_type=4` 写 `sides/startAngle/distances`；
+  新增单测 `xml_graph_regular_distances`。
+- **验收**：`node scripts/shell_graph_edit_smoke.mjs` —— polygon 面板预填、进入编辑、
+  拖顶点写 `points` + 撤销、pointX/pointY 数值应用、shapeLocked 全员平移、
+  右键 Add/Delete Vertex、regular distance 写 `distances`、resetAll 删除、
+  拖 regular 顶点改距离 + 撤销、双击空白退出、`validate.errors=0`；
+  `cargo test -p fgui-publish --lib xml_graph_regular_distances`。
+
+**边界（已知）**：
+
+- 编辑的是当前组件根级（depth=1）graph；顶点局部坐标变化不重算元素 `xy/size`，
+  选中框仍是元素矩形；负坐标/超出 size 的顶点允许。
+- `shapeLocked` 不写 XML；进入/退出编辑或切换选中会复位。
+- `resetAll` 只删 `distances`（回到全 1），不改 `sides/startAngle`；改 `sides`
+  后应用会按新边数补齐/截断 `distances`，不按比例重采样。
+- 顶点拖拽支持元素旋转/缩放矩阵，但对齐/吸附仍按 XML `xy`，不做旋转后 AABB。
+- 官方 `EditingVerticesBar` 依赖当前工程有 `Builder/EditingVerticesBar.xml`；
+  没有该组件时只显示画布手柄，编辑/写盘不受影响。
+- Pixi 后端尚未录制 `type=regular` 的 draw op，会回退 Canvas2D；287 语料无 regular，
+  不影响设计像素门禁。regular 的发布字节尚未与官方 golden 对照（语料无 regular）。
+- 自交多边形的填充沿用 Canvas 非零环绕规则，未复刻官方耳切三角化；普通简单多边形一致。
+
 ## 6. 下一步优先级
 
-1. **补专用面板剩余交互**：Graph 多边形点编辑、List 控制器下拉、Com mask/hitTest/
-   extention；再做图片/字体编辑。
+1. **补专用面板剩余交互**：List 控制器下拉、Com mask/hitTest/extention；再做图片/字体编辑。
+   Graph 多边形点编辑已于 2026-11-08 补齐（§5.8）。
 2. **Library 剩余项**：Open with Default、Paste All、文件夹重命名/删除、分支包副本联动。
 3. **MovieClip 帧编辑后续**：Sprite 表导入、图片序列导出、`smoothing`/`atlas` 资源设置。
 4. **网格后续**：标尺/参考线；官方富文本工具按钮与右侧预览。

@@ -107,6 +107,14 @@ const props = defineProps<{
   treeSelected?: number
   /** 编辑器缩放倍数（菜单 View → Zoom In/Out/Reset）。 */
   zoom?: number
+  /** 显示网格（View → Toggle show grid / Canvas Settings）。 */
+  showGrid?: boolean
+  /** 拖拽/resize 吸附到网格（View → Toggle snap to grid）。 */
+  snapToGrid?: boolean
+  /** 网格大小（设计单位，官方 CanvasSettingsPanel 默认 30）。 */
+  gridSize?: number
+  /** 网格亮度 0..100（官方 gridColor）。 */
+  gridColor?: number
 }>()
 const emit = defineEmits<{
   select: [p: { id: string; additive: boolean }]
@@ -118,6 +126,10 @@ const emit = defineEmits<{
   hit: [p: { raw: any; owner: any; comp?: any; clientX?: number; clientY?: number }]
   hover: [p: { text: string; clientX: number; clientY: number } | null]
   rendered: [p: { key: string }]
+  /** TextArea 的大文本编辑按钮（官方 textEdit 图标）。 */
+  'edit-text': [p: { id: string; name: string }]
+  /** 输入控件失焦/回车提交（Canvas Settings 等即时生效字段用）。 */
+  'input-commit': [p: { id: string; name: string; value: string }]
 }>()
 
 const wrap = ref<HTMLDivElement | null>(null)
@@ -180,7 +192,17 @@ let scrollBarDrag: {
 type TreeMeta = { levels: number[]; parents: number[] }
 const treeMeta = new Map<string, TreeMeta>()
 const collapsedTree = new Set<string>()
-type InputFocus = { id: string; x: number; y: number; w: number; h: number; value: string }
+type InputFocus = {
+  id: string
+  name: string
+  x: number
+  y: number
+  w: number
+  h: number
+  value: string
+  /** TextArea 用多行 textarea；其余输入仍用单行 input。 */
+  multiline: boolean
+}
 const textInputValues = new Map<string, string>()
 // 面板文本覆盖（搜索计数、日志等运行期显示），只用于 shell 的官方面板。
 const textOverrides = new Map<string, string>()
@@ -193,7 +215,11 @@ const componentTitleOverrides = new Map<string, string>()
 const comboTitleOverrides = new Map<string, string>()
 const comboItemsOverrides = new Map<string, string[]>()
 const inputFocus = ref<InputFocus | null>(null)
-const inputEl = ref<HTMLInputElement | null>(null)
+const inputEl = ref<HTMLInputElement | HTMLTextAreaElement | null>(null)
+const gridUnit = computed(() => Math.max(2, Math.round(Number(props.gridSize ?? 30) || 30)))
+const gridBrightness = computed(() =>
+  Math.max(0, Math.min(100, Number(props.gridColor ?? 30) || 0)),
+)
 // 实验渲染后端：?renderer=pixi 时尝试用 PixiJS 重画同一份 scene；不支持则整体回退 Canvas2D。
 const pixiMode = new URLSearchParams(location.search).get('renderer') === 'pixi'
 const pixiState = ref<{ ok: boolean; reason?: string } | null>(null)
@@ -671,6 +697,26 @@ function updateResize(e: PointerEvent) {
     if (resize.dir.includes('w')) x = resize.x + resize.w - w
     if (resize.dir.includes('n')) y = resize.y + resize.h - h
   }
+  // 吸附到网格：只贴被拖的那条边，另一条边保持不动；多选缩放不吸附。
+  if (props.snapToGrid && !e.shiftKey && !resize.multi) {
+    const g = gridUnit.value
+    const right = x + w
+    const bottom = y + h
+    if (resize.dir.includes('w')) x = Math.round(x / g) * g
+    if (resize.dir.includes('n')) y = Math.round(y / g) * g
+    if (resize.dir.includes('e')) w = Math.round(right / g) * g - x
+    else if (resize.dir.includes('w')) w = right - x
+    if (resize.dir.includes('s')) h = Math.round(bottom / g) * g - y
+    else if (resize.dir.includes('n')) h = bottom - y
+    if (w < min) {
+      if (resize.dir.includes('w')) x = right - min
+      w = min
+    }
+    if (h < min) {
+      if (resize.dir.includes('n')) y = bottom - min
+      h = min
+    }
+  }
   resize.px = x
   resize.py = y
   resize.pw = Math.max(min, w)
@@ -784,6 +830,16 @@ function computeSnap(d: NonNullable<typeof drag>): { dx: number; dy: number; gx:
   const bh = by1 - by
   const rawX = bx + d.dx * k
   const rawY = by + d.dy * k
+  // 吸附到网格：按并集左上角取最近网格点（与对齐参考线互斥，Alt 仍可临时关闭）。
+  if (props.snapToGrid) {
+    const g = gridUnit.value
+    return {
+      dx: Math.round(rawX / g) * g - rawX,
+      dy: Math.round(rawY / g) * g - rawY,
+      gx: null,
+      gy: null,
+    }
+  }
   const threshold = 6 * k
   const xs: number[] = [0, d.cw / 2, d.cw]
   const ys: number[] = [0, d.ch / 2, d.ch]
@@ -855,6 +911,13 @@ function drawOverlay() {
     multiRect: multi
       ? { x: multi.sceneX, y: multi.sceneY, w: multi.sceneW, h: multi.sceneH }
       : null,
+    grid:
+      props.showGrid && !flat.value
+        ? {
+            step: gridUnit.value * (cv.width / Math.max(1, rootCanvasW)),
+            color: `rgba(255,255,255,${(0.04 + (gridBrightness.value / 100) * 0.12).toFixed(3)})`,
+          }
+        : null,
     drag: drag?.moved
       ? {
           targets: drag.targets,
@@ -974,20 +1037,60 @@ function openTextInput(owner: any) {
   const id = String(owner.id ?? '')
   inputFocus.value = {
     id,
+    name: String(owner.name ?? ''),
     x: Number(owner.x ?? 0),
     y: Number(owner.y ?? 0),
     w: Number(owner.w ?? 0),
     h: Number(owner.h ?? 0),
     value: textInputValues.get(id) ?? '',
+    // 官方 Input/TextArea.xml 是多行控件；其余 TextInput/NumericInput 等仍是单行。
+    multiline: /Input\/TextArea\.xml$/i.test(String(owner.source ?? owner.component ?? '')),
   }
   void nextTick(() => {
     inputEl.value?.focus()
-    inputEl.value?.select()
+    if (inputFocus.value?.multiline) {
+      const el = inputEl.value as HTMLTextAreaElement
+      el.setSelectionRange(el.value.length, el.value.length)
+    } else {
+      inputEl.value?.select()
+    }
   })
 }
 
-function closeTextInput() {
+/** 失焦/回车提交当前输入；Escape 关闭时不提交。 */
+function commitTextInput() {
+  const f = inputFocus.value
+  if (f) emit('input-commit', { id: f.id, name: f.name, value: f.value })
   inputFocus.value = null
+}
+
+function closeTextInput() {
+  commitTextInput()
+}
+
+function cancelTextInput() {
+  inputFocus.value = null
+}
+
+/** 按实例名/id 打开输入层（官方大文本对话框打开后直接聚焦 TextArea）。 */
+function focusInputByName(name: string): boolean {
+  const s = findInput(name)
+  if (!s) return false
+  openTextInput(s)
+  return true
+}
+
+/** 判断点击是否落在 TextArea 的 textEdit 图标上（官方 OnClickEditText 入口）。 */
+function textAreaEditHit(idx: number): boolean {
+  for (let i = idx; i >= 0; i--) {
+    const s = scene[i]
+    if (s.kind === 'component' && /Input\/TextArea\.xml$/i.test(String(s.source ?? ''))) {
+      return false
+    }
+    if (s.name === 'textEdit') return true
+    if (Number(s.depth ?? 0) === 0) break
+  }
+  return false
 }
 
 /** 运行时焦点遍历：按场景顺序在可输入控件间移动（Tab / Shift+Tab）。 */
@@ -1046,9 +1149,13 @@ function onPointerDown(e: PointerEvent) {
     const rawIsInput =
       raw?.input === true || /\/Input\/[^/]+\.xml$/.test(String(raw?.component ?? ''))
     const uiIsInput = isInputSource(ui?.source)
-    if (inputHost || rawIsInput || uiIsInput) openTextInput(inputHost ?? ui ?? raw)
-    else if (inputFocus.value) closeTextInput()
-    if (raw) toggleTreeItem(raw)
+    // 官方 TextArea 的 textEdit 图标走大文本对话框，不再打开行内输入。
+    const editText = textAreaEditHit(idx)
+    if (!editText) {
+      if (inputHost || rawIsInput || uiIsInput) openTextInput(inputHost ?? ui ?? raw)
+      else if (inputFocus.value) closeTextInput()
+    }
+    if (!editText && raw) toggleTreeItem(raw)
     // List 的 selectionController：点击页签第 N 项 → 宿主控制器切到 pages[2N]。
     if (raw?.listSelectionController && Number.isFinite(Number(raw.listIndex))) {
       const pageId = String(raw.listSelectionPages ?? '').split(',')[Number(raw.listIndex) * 2]
@@ -1118,6 +1225,11 @@ function onPointerDown(e: PointerEvent) {
           }
         : null,
     })
+    if (editText) {
+      const owner = inputHost ?? ui ?? raw
+      emit('edit-text', { id: String(owner?.id ?? ''), name: String(owner?.name ?? '') })
+      return
+    }
   }
   // 嵌套元素归到宿主实例：点按钮里的文字 = 选中按钮本身，再拖/双击都作用在实例上。
   const host = idx >= 0 ? rootOwnerAt(scene, idx) : null
@@ -5749,6 +5861,7 @@ function setInput(name: string, value: string): boolean {
   const s = findInput(name)
   if (!s) return false
   textInputValues.set(s.id, value)
+  if (inputFocus.value?.id === s.id) inputFocus.value.value = value
   void render()
   return true
 }
@@ -5891,6 +6004,7 @@ defineExpose({
   setInput,
   getInput,
   focusInput,
+  focusInputByName,
   setComboTitle,
   setComboBoxItems,
   getComboTitle,
@@ -6143,6 +6257,10 @@ watch(
   },
 )
 watch(() => props.selectedIds, () => drawOverlay())
+watch(
+  () => [props.showGrid, props.gridSize, props.gridColor],
+  () => drawOverlay(),
+)
 watch(() => props.zoom, () => { void render() })
 </script>
 
@@ -6162,15 +6280,28 @@ watch(() => props.zoom, () => { void render() })
         @wheel.prevent="onWheel"
       />
       <canvas ref="overlay" class="overlay" />
+      <textarea
+        v-if="inputFocus && inputFocus.multiline"
+        ref="inputEl"
+        v-model="inputFocus.value"
+        class="stage-input multiline"
+        :style="inputStyle"
+        spellcheck="false"
+        @input="onTextInput"
+        @blur="closeTextInput"
+        @keydown.escape.stop.prevent="cancelTextInput"
+        @keydown.tab.prevent.stop="focusInput($event.shiftKey ? -1 : 1)"
+      />
       <input
-        v-if="inputFocus"
+        v-else-if="inputFocus"
         ref="inputEl"
         v-model="inputFocus.value"
         class="stage-input"
         :style="inputStyle"
         @input="onTextInput"
         @blur="closeTextInput"
-        @keydown.escape.stop.prevent="closeTextInput"
+        @keydown.enter.stop.prevent="commitTextInput"
+        @keydown.escape.stop.prevent="cancelTextInput"
         @keydown.tab.prevent.stop="focusInput($event.shiftKey ? -1 : 1)"
       />
     </div>
@@ -6225,6 +6356,13 @@ watch(() => props.zoom, () => { void render() })
   color: #e8e8e8;
   background: rgba(20, 20, 22, 0.92);
   font-family: Arial, sans-serif;
+}
+.canvas-box .stage-input.multiline {
+  padding: 4px 6px;
+  line-height: 1.35;
+  resize: none;
+  white-space: pre-wrap;
+  overflow: auto;
 }
 .canvas-box .overlay {
   position: absolute;

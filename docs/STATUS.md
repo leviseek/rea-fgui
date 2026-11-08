@@ -68,6 +68,9 @@
 | Library 右键菜单 | Create Folder（空目录持久化）/ Set Exported/Not / Update Resource / Copy URL/Name / Reveal in Explorer / Locate Current Document / Favorites / Groups / Package Settings / Remove Package（跨包引用保护）；`settings/Library.json` 保存收藏与分组 | `node scripts/shell_library_menu_smoke.mjs`（36 项）；见 [p4-shell.md](p4-shell.md) §43 / [editor-parity.md](editor-parity.md) §5.3 |
 | P4.32 File 菜单剩余项 | Open Recent（官方 PopupMenu 二级菜单；工程 `settings/Recent.json` + localStorage 合并，最多 20 条）；Revert File 从磁盘重载当前文档并清空 undo/redo；Close Window/Quit 请求 `window.close()` 并返回浏览器边界；Import/Export Package 走官方 `ImportPackageDialog.xml` / `ExportPackageDialog.xml` | `node scripts/shell_file_menu_smoke.mjs`；见 [p4-shell.md](p4-shell.md) §45 |
 | `.fairypackage` 后端 | ZIP（`package.xml` + 资源文件）；整包导出；导入新包/已有包；包 id 冲突重映射并改写 `ui://`；已有包资源 id 重映射并改写 `src`/`ui://`；zip-slip 拒绝；写盘前校验清单文件 | `cargo test -p fgui-model --test packagebundle`（3 项）；`/api/package/export` / `/api/package/import` |
+| P4.33 View 网格 / 吸附 | View 菜单官方 `Toggle show grid` / `Toggle snap to grid`；文档 Stage 画布网格（`gridSize` / `gridColor`）；官方 `CanvasSettingsPanel` 的 showGrid/snapToGrid/gridSize 即时写回；拖拽/resize 吸附网格，Alt 临时关闭；`?flat=1` 不画网格 | `node scripts/shell_view_menu_smoke.mjs`；见 [p4-shell.md](p4-shell.md) §46 |
+| P4.34 面板显隐 / Reset Layout | View 菜单 Library/Favorites/Search/Console/Inspector/Timeline 真实显隐；`v-show` 保留面板内 Stage（Library 779 行、类型面板预填不丢）；Reset Layout 恢复默认布局；workspace 存 localStorage | 同上 |
+| P4.35 大文本编辑 | 官方 TextArea `textEdit` 图标 → `TextInputDialog.xml`（871×453）；Stage TextArea 多行输入；OK 走命令层可撤销、Cancel 不写盘 | 同上 |
 | P4.31 运行时数据源协议 | `window.__reaRuntime.setListItems/setComboBoxItems/setComboTitle/clear`（同 `__reaShell`）；对主 Stage 与当前文档 Stage 同时生效；`settings/PreviewData.json` 仍作文件型预置 | `node scripts/preview_data_smoke.mjs`；`node scripts/shell_remaining_smoke.mjs` |
 | ProjectSettings 全页签 | Basic 项目名/类型；Common 字体/字号；Quick 三套 scheme；Adaptation；Branch 目录新建/重命名/删除 + 清单；i18n 语言文件增删；CustomProperties 键值增删；底部按钮在页面内容溢出时仍可命中 | `node scripts/shell_remaining_smoke.mjs`（Quick/Custom/i18n/ComboBox/项目类型/分支） |
 | PreviewData 数据源 | `settings/PreviewData.json` 按包/组件注入 List 项与 ComboBox 选项；View → Preview Data 编辑 JSON；主 Stage/文档 Stage 就绪后应用 | `node scripts/preview_data_smoke.mjs`（PopupMenu 列表 Alpha/Beta、适配页 ComboBox One/Two） |
@@ -198,13 +201,20 @@ warn 并跳过基线/发布字节；已提交的 287 ours 图仍会逐张复算�
   底色与缩放位图后 **6/6 @1.0% 与 @0.5%**（Button/ComboBox/WindowFrame/ProgressBar 0%，
   MainView 0.009%，StartScene 0.004%）。默认仍 Canvas2D，不参与 287 门禁。
 
+- **View 网格 / 面板 / 大文本（2026-11-08）**：View 菜单补 `Toggle show grid`、`Toggle snap to grid`、
+  Library/Favorites/Search/Console/Inspector/Timeline、Reset Layout、Big Text Edit。网格画在
+  document overlay（`?flat=1` 不画），大小/亮度来自官方 `CanvasSettingsPanel`，与吸附设置一起存
+  workspace localStorage；吸附在拖拽/resize 时按 `gridSize` 取整（Alt 临时关闭，多选 resize 不吸附）。
+  面板用 `v-show` 保留内部 Stage，Library 树/类型面板预填在隐藏再显示后仍有效。大文本编辑
+  从官方 TextArea 的 `textEdit` 图标打开 `TextInputDialog.xml`，Stage 的 TextArea 改为多行
+  textarea；保存走 `/api/commands` 写盘并可撤销，取消不写盘。详见 [p4-shell.md](p4-shell.md) §46。
 - **File 菜单剩余项（2026-11-08）**：Open Recent 用官方 `Basic/PopupMenu.xml` 打开动态二级菜单，
   路径来自工程 `settings/Recent.json`（经 `/api/settings`）与浏览器 localStorage 合并；当前工程自动
   置顶，最多 20 条。Revert File 重新请求 `/api/component`，保留仍存在的选中项、清空当前文档
   undo/redo 与动效草稿；无文档时返回 `no-document` 并提示。Import/Export Package 使用官方
   `ImportPackageDialog.xml`（432×507）/ `ExportPackageDialog.xml`（432×453），后端读写
   `.fairypackage` ZIP；导入支持新包与已有包两种模式。Close Window/Quit 只请求 `window.close()`，
-  浏览器拒绝时给出明确边界提示，不清空页签冒充关闭（见 §3.8）。
+  浏览器拒绝时给出明确边界提示，不清空页签冒充关闭（见 §3.9）。
 
 ## 3. 未完成 / 明确边界
 
@@ -276,7 +286,7 @@ warn 并跳过基线/发布字节；已提交的 287 ours 图仍会逐张复算�
 6. **CI**：工作流已提交；远端 Windows runner 已实际运行过，暴露出 Rust 1.99 的
    `clippy::chunks_exact_to_as_chunks`（本地 1.95 不报），已改为 `as_chunks::<2>()`；
    修复后以远端 Actions 结果为准（见 §5.3）。
-7. **P4 官方壳边界**：P4.0–P4.32 的官方壳/运行时/命令层已收口；文档操作/对齐工具
+7. **P4 官方壳边界**：P4.0–P4.35 的官方壳/运行时/命令层已收口；文档操作/对齐工具
    （Align/Same/Uniform/Grid/Exchange/Paste In/Replace/Show In Library/Convert）已于
    2026-11-06 第二批接入真实命令（`shell_layout_smoke`）。ComboBox 下拉、
    ScrollBar 拇指拖动、Tab 焦点遍历、New/Open Project、Cut/Copy/Paste、菜单缩放、
@@ -302,8 +312,22 @@ warn 并跳过基线/发布字节；已提交的 287 ours 图仍会逐张复算�
    （`settings/Recent.json` + localStorage）、Revert File 重载并清撤销栈、官方
    Import/Export Package 对话框与 `.fairypackage` ZIP 后端（新包/已有包导入、id 重映射、
    zip-slip 拒绝）、Close Window/Quit 的浏览器边界；详见 [p4-shell.md](p4-shell.md) §45。
+   2026-11-08 第六批补齐 View 网格/吸附、面板显隐（Library/Favorites/Search/Console/
+   Inspector/Timeline + Reset Layout）、官方 TextArea `textEdit` 大文本编辑与 Canvas Settings
+   的 showGrid/snapToGrid/gridSize；详见 §3.8 与 [p4-shell.md](p4-shell.md) §46。
 
-8. **File 菜单 / 资源包边界**：
+8. **View 网格 / 面板 / 大文本边界**：
+   - 网格/吸附只作用于文档 Stage；`?flat=1` 抓图不画网格，287 设计像素门禁不受影响。网格大小/亮度是
+     workspace 偏好（localStorage，按工程 key），不写进工程 `settings/`，换浏览器/清存储会丢。
+   - 吸附到网格与对齐参考线互斥：开启网格吸附时只按网格取整，不再显示对齐参考线；拖拽吸附并集左上角，
+     resize 只吸附被拖的边；多选 resize 不吸附；Alt 仍可临时关闭。
+   - 面板显隐只改 shell 布局（`v-show`），不改变工程文件；`Reset Layout` 恢复左栏/右栏/时间轴与
+     Library 宽度，不重置网格设置。View 的 Quick Find / Preview Components 仍是原边界。
+   - 大文本编辑只编辑当前选中文本/富文本元素的 `text` 纯文本，支持换行；官方对话框里的
+     粗体/斜体/下划线/颜色/链接/图片/字号按钮和右侧富文本预览未接，编辑仍是纯文本。
+   - 大文本保存会清空当前类型面板的未应用草稿并重新预填；当前文档切换后对话框拒绝写盘。
+
+9. **File 菜单 / 资源包边界**：
    - Export Package 当前导出**整个包**（`assets/<包>/` 全部文件 + package.xml），不做资源/文件夹子集或依赖闭包选择；官方 `ExportPackageDialog` 的树可点选包，但不会只导选中资源。
    - Import Package 的“导入到已有包”会把资源文件扁平放到目标路径（`assets/<包>/<目标路径>/<name>`），不做原文件夹层级复制；同名冲突在写盘前拒绝。导入新包遇到包 id 冲突会生成新 id 并改写包内 `ui://<旧 id>`；导入已有包会为每个资源生成新 id 并改写 `src`/`ui://`，因此不保留外部包对旧 id 的引用。
    - `.fairypackage` 按 ZIP 读取：根目录（或唯一顶层目录）必须有 `package.xml`；预览会列出清单资源与缺失文件，缺失时拒绝导入；条目路径拒绝绝对路径/`..`/盘符。
@@ -324,6 +348,7 @@ pnpm -C apps/viewer typecheck
 pnpm -C apps/viewer build
 node scripts/gate.mjs --full
 node scripts/shell_file_menu_smoke.mjs
+node scripts/shell_view_menu_smoke.mjs
 cargo test -p fgui-model --test packagebundle
 # 运行时 oracle（需官方编辑器 + C:/Temp/rea-oracle2）
 python scripts/runtime_oracle.py
@@ -355,8 +380,8 @@ python scripts/publish_after_edit_smoke.py
    287 样本已全部逐像素一致；下一步补 list 真实数据源接入与运行时覆盖；不要与设计视图门禁混用。
 3. 远端 CI：已修掉 Rust 1.99 的 `chunks_exact_to_as_chunks`（fgui-model + fgui-import psd），
    Rust 1.99.1 本地 fmt/clippy/test/gate --full 全过；推送后以 Actions 结论为准。
-4. **View / 编辑剩余**：Toggle grid / Toggle snap to grid、面板显隐、大文本编辑（TextArea 编辑窗）；
-   MovieClip 帧编辑（增删/重排/替换帧）；Graph 多边形点/`distance`/`shapeLocked`/`resetAll`、
+4. **编辑剩余**：MovieClip 帧编辑（增删/重排/替换帧）；Graph 多边形点/`distance`/`shapeLocked`/`resetAll`、
    List `ControllerInput` 下拉与对话框按钮、Com `mask`/`hitTestSource`/`extentionId`/`fitSize`；
    Library `Open with Default`、`Paste All`、文件夹复制/重命名/删除与分支包副本联动。
+   View 的网格/吸附、面板显隐、大文本编辑已于 2026-11-08 补齐；富文本工具按钮与官方富文本预览仍缺。
    顺序与落点见 [editor-parity.md](editor-parity.md) §6。

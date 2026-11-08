@@ -1,19 +1,19 @@
 {
-  "generatedAt": "2026-11-07T17:44:45.700Z",
+  "generatedAt": "2026-11-08T07:35:25.629Z",
   "project": "C:\\Temp\\fgui-baseline2",
   "alphaModel": "premult",
   "selectMode": "fixed",
   "keysFile": "D:\\ai-work\\rea\\scripts\\sets\\217.txt",
   "fingerprint": {
     "git": {
-      "rev": "96b993f42942ae1c0579de0effa8de128599191f",
+      "rev": "816c799e1e9cbd043059f63ff34170c0e89e4954",
       "dirty": true,
-      "subject": "feat: 补齐专用属性面板字段与预填"
+      "subject": "feat: 补齐 File 菜单与资源包导入导出"
     },
     "dist": {
-      "hash": "cf242a44a9be9e42",
+      "hash": "1f2cea87963e1347",
       "files": 49,
-      "bytes": 1660649,
+      "bytes": 1682392,
       "scope": "viewer-src+public+lock"
     },
     "backend": {

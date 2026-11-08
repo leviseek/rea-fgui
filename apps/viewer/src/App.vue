@@ -19,6 +19,12 @@ const STORAGE_KEY = 'fgui.project'
 const params = new URLSearchParams(location.search)
 const pageState = ref<Record<string, string>>(parsePageQuery(params.get('page') ?? ''))
 const project = ref(params.get('project') ?? localStorage.getItem(STORAGE_KEY) ?? 'C:/Temp/fgui-p1')
+// 独立查看器（?viewer=1）的网格开关：默认关闭，URL 可复现；官方 Shell 走 View 菜单。
+const showGrid = ref(params.get('grid') === '1' || params.get('grid') === 'true')
+const snapToGrid = ref(params.get('snapGrid') === '1' || params.get('snapGrid') === 'true')
+const gridSize = ref(
+  Math.max(2, Math.min(200, Math.round(Number(params.get('gridSize') ?? 30) || 30))),
+)
 const info = ref<Info | null>(null)
 const currentPkg = ref('')
 const resources = ref<Res[]>([])
@@ -1094,6 +1100,9 @@ onBeforeUnmount(() => {
           :pkg="comp?.package ?? currentPkg"
           :pages="pageState"
           :selected-ids="selectedIds"
+          :show-grid="showGrid"
+          :snap-to-grid="snapToGrid"
+          :grid-size="gridSize"
           @select="onCanvasSelect"
           @marquee="onCanvasMarquee"
           @move="onCanvasMove"

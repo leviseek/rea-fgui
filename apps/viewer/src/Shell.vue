@@ -42,7 +42,44 @@ const pkg = params.get('package') ?? 'Builder'
 const component = params.get('component') ?? 'MainView.xml'
 const showLibrary = params.get('library') !== '0'
 type LeftTab = 'library' | 'favorites' | 'search' | 'console'
-const leftTab = ref<LeftTab>('library')
+type WorkspacePrefs = {
+  showGrid: boolean
+  snapToGrid: boolean
+  gridSize: number
+  gridColor: number
+  leftPanel: boolean
+  inspector: boolean
+  timeline: boolean
+  leftTab: LeftTab
+  libraryWidth: number
+}
+const WORKSPACE_KEY = `rea.workspace.v1:${project}`
+function loadWorkspacePrefs(): Partial<WorkspacePrefs> {
+  try {
+    const raw = localStorage.getItem(WORKSPACE_KEY)
+    if (!raw) return {}
+    const v = JSON.parse(raw) as Partial<WorkspacePrefs>
+    return v && typeof v === 'object' ? v : {}
+  } catch {
+    return {}
+  }
+}
+const workspacePrefs = loadWorkspacePrefs()
+const clampedGrid = (n: unknown) => Math.max(2, Math.min(200, Math.round(Number(n) || 30)))
+const showGrid = ref(workspacePrefs.showGrid === true)
+const snapToGrid = ref(workspacePrefs.snapToGrid === true)
+const gridSize = ref(clampedGrid(workspacePrefs.gridSize))
+const gridColor = ref(Math.max(0, Math.min(100, Math.round(Number(workspacePrefs.gridColor ?? 30) || 30))))
+const libraryPanelVisible = ref(showLibrary && workspacePrefs.leftPanel !== false)
+const inspectorVisible = ref(workspacePrefs.inspector !== false)
+const timelineVisible = ref(workspacePrefs.timeline !== false)
+const leftTab = ref<LeftTab>(
+  workspacePrefs.leftTab === 'favorites' ||
+    workspacePrefs.leftTab === 'search' ||
+    workspacePrefs.leftTab === 'console'
+    ? workspacePrefs.leftTab
+    : 'library',
+)
 
 const shellEl = ref<HTMLDivElement | null>(null)
 const comp = ref<Comp | null>(null)
@@ -124,6 +161,16 @@ const MENU_ITEMS: Record<string, MenuItem[]> = {
     { title: 'Zoom In', command: 'menu.view.zoomIn' },
     { title: 'Zoom Out', command: 'menu.view.zoomOut' },
     { title: 'Reset Zoom', command: 'menu.view.resetZoom' },
+    { title: 'Toggle show grid', command: 'menu.view.toggleGrid' },
+    { title: 'Toggle snap to grid', command: 'menu.view.toggleSnapToGrid' },
+    { title: 'Library', command: 'menu.view.library' },
+    { title: 'Favorites', command: 'menu.view.favorites' },
+    { title: 'Search', command: 'menu.view.search' },
+    { title: 'Inspector', command: 'menu.view.inspector' },
+    { title: 'Timeline', command: 'menu.view.timeline' },
+    { title: 'Console', command: 'menu.view.console' },
+    { title: 'Reset Layout', command: 'menu.view.resetLayout' },
+    { title: 'Big Text Edit...', command: 'menu.view.bigText' },
     { title: 'AI Console...', command: 'menu.view.aiConsole' },
     { title: 'Preview Data...', command: 'menu.view.previewData' },
     { title: 'Settings JSON...', command: 'menu.view.settingsJson' },
@@ -186,6 +233,16 @@ const about = ref<Comp | null>(null)
 const prefs = ref<Comp | null>(null)
 const settings = ref<Comp | null>(null)
 const canvasSettings = ref<Comp | null>(null)
+const canvasSettingsStage = ref<any>(null)
+const canvasSettingsRenderedKey = ref('')
+// 官方 TextInputDialog（871×453）大文本编辑窗；入口是 TextArea 的 textEdit 图标。
+const bigTextView = ref<Comp | null>(null)
+const bigTextStage = ref<any>(null)
+const bigTextTarget = ref<Elem | null>(null)
+const bigTextTargetDoc = ref('')
+const bigTextInitial = ref('')
+const bigTextRendered = ref(false)
+const bigTextError = ref('')
 const redoCommands = ref<Command[] | null>(null)
 const library = ref<Comp | null>(null)
 const libraryStage = ref<any>(null)
@@ -239,7 +296,30 @@ const settingsError = ref('')
 const adaptation = ref<Record<string, unknown> | null>(null)
 // P4.26 窗口管理：对话框拖动 / Library 面板宽度。
 const dialogOffsets = ref<Record<string, { x: number; y: number }>>({})
-const libraryWidth = ref(280)
+const libraryWidth = ref(
+  Math.max(220, Math.min(620, Math.round(Number(workspacePrefs.libraryWidth ?? 280) || 280))),
+)
+function saveWorkspacePrefs() {
+  try {
+    localStorage.setItem(
+      WORKSPACE_KEY,
+      JSON.stringify({
+        showGrid: showGrid.value,
+        snapToGrid: snapToGrid.value,
+        gridSize: gridSize.value,
+        gridColor: gridColor.value,
+        leftPanel: libraryPanelVisible.value,
+        inspector: inspectorVisible.value,
+        timeline: timelineVisible.value,
+        leftTab: leftTab.value,
+        libraryWidth: libraryWidth.value,
+      }),
+    )
+  } catch {
+    // localStorage 不可用/已满：仅本次会话生效
+  }
+}
+watch([showGrid, snapToGrid, gridSize, gridColor, libraryPanelVisible, inspectorVisible, timelineVisible, leftTab, libraryWidth], saveWorkspacePrefs)
 // P4.29：编辑器缩放 / 剪贴板 / ComboBox 运行时弹层 / 工程对话框。
 const viewZoom = ref(1)
 type DocClipboardItem = { id: string; name: string; kind: string; attrs: Record<string, string> }
@@ -1494,8 +1574,15 @@ function onTimelineHit(p: { raw: any; owner: any }) {
 }
 
 const settingsPages = computed<Record<string, string>>(() => ({ c1: settingsTab.value }))
+const leftPanelOpen = computed(() => showLibrary && libraryPanelVisible.value)
+watch([inspectorVisible, leftPanelOpen], () => {
+  void nextTick(() => {
+    refreshTypeColorBoxes()
+    if (leftPanelOpen.value) syncLibraryGroupCombo()
+  })
+})
 const libraryStyle = computed(() => ({ width: `${libraryWidth.value}px` }))
-const docStyle = computed(() => ({ left: `${showLibrary ? libraryWidth.value + 6 : 4}px` }))
+const docStyle = computed(() => ({ left: `${leftPanelOpen.value ? libraryWidth.value + 6 : 4}px` }))
 const tooltipView = computed<Comp | null>(() => {
   const c = tooltipComp.value
   if (!c) return null
@@ -1552,6 +1639,40 @@ async function dispatch(name: string, payload?: unknown): Promise<ShellCommand> 
     } else if (name === 'menu.view.resetZoom' || name === 'resetZoom') {
       viewZoom.value = 1
       result = { zoom: viewZoom.value }
+    } else if (name === 'menu.view.toggleGrid') {
+      showGrid.value = !showGrid.value
+      status.value = showGrid.value ? '网格显示已开启' : '网格显示已关闭'
+      result = { showGrid: showGrid.value }
+    } else if (name === 'menu.view.toggleSnapToGrid') {
+      snapToGrid.value = !snapToGrid.value
+      status.value = snapToGrid.value ? '吸附到网格已开启' : '吸附到网格已关闭'
+      result = { snapToGrid: snapToGrid.value }
+    } else if (name === 'menu.view.library') {
+      result = toggleLeftPanel('library')
+    } else if (name === 'menu.view.favorites') {
+      result = toggleLeftPanel('favorites')
+    } else if (name === 'menu.view.search') {
+      result = toggleLeftPanel('search')
+    } else if (name === 'menu.view.console') {
+      result = toggleLeftPanel('console')
+    } else if (name === 'menu.view.inspector') {
+      inspectorVisible.value = !inspectorVisible.value
+      status.value = inspectorVisible.value ? 'Inspector 面板已显示' : 'Inspector 面板已隐藏'
+      result = { inspector: inspectorVisible.value }
+    } else if (name === 'menu.view.timeline') {
+      timelineVisible.value = !timelineVisible.value
+      status.value = timelineVisible.value ? 'Timeline 面板已显示' : 'Timeline 面板已隐藏'
+      result = { timeline: timelineVisible.value }
+    } else if (name === 'menu.view.resetLayout') {
+      libraryPanelVisible.value = true
+      inspectorVisible.value = true
+      timelineVisible.value = true
+      leftTab.value = 'library'
+      libraryWidth.value = 280
+      status.value = '视图布局已恢复默认'
+      result = { reset: true }
+    } else if (name === 'menu.view.bigText') {
+      result = { opened: await openBigText() }
     } else if (name === 'menu.file.newWindow') {
       window.open(location.href, '_blank', 'noopener')
       result = { window: 'new' }
@@ -1634,6 +1755,7 @@ async function dispatch(name: string, payload?: unknown): Promise<ShellCommand> 
       result = { closedAll: true }
     } else if (name === 'menu.edit.find') {
       if (showLibrary) {
+        libraryPanelVisible.value = true
         leftTab.value = 'library'
         filterOpen.value = true
       }
@@ -2970,6 +3092,23 @@ function switchLeftTab(tab: LeftTab) {
   if (tab === 'console') void syncConsole()
 }
 
+/** View → Library/Favorites/Search/Console：左栏只有一个容器，按 tab 显隐。 */
+function toggleLeftPanel(tab: LeftTab): { shown: boolean; tab: LeftTab; reason?: string } {
+  if (!showLibrary) {
+    status.value = 'Library 面板被当前 URL 的 library=0 禁用'
+    return { shown: false, tab, reason: 'disabled' }
+  }
+  if (libraryPanelVisible.value && leftTab.value === tab) {
+    libraryPanelVisible.value = false
+    status.value = `${tab} 面板已隐藏`
+    return { shown: false, tab }
+  }
+  libraryPanelVisible.value = true
+  switchLeftTab(tab)
+  status.value = `${tab} 面板已显示`
+  return { shown: true, tab }
+}
+
 function onConsoleHit(p: { raw: any; owner: any; comp?: any }) {
   const name = String(p.comp?.name ?? p.owner?.name ?? p.raw?.name ?? '')
   if (name === 'btnClear') {
@@ -3997,6 +4136,7 @@ async function revealLibraryResource(packageName: string, id: string) {
     status.value = 'Library 面板当前隐藏（?library=0）'
     return { revealed: false }
   }
+  libraryPanelVisible.value = true
   leftTab.value = 'library'
   if (appliedFilter.value) await clearLibraryFilter()
   await nextTick()
@@ -5901,12 +6041,28 @@ function buildMenuSpots() {
   })
 }
 
+function menuItemTitle(item: MenuItem): string {
+  const checked =
+    (item.command === 'menu.view.toggleGrid' && showGrid.value) ||
+    (item.command === 'menu.view.toggleSnapToGrid' && snapToGrid.value) ||
+    (item.command === 'menu.view.library' && leftPanelOpen.value && leftTab.value === 'library') ||
+    (item.command === 'menu.view.favorites' && leftPanelOpen.value && leftTab.value === 'favorites') ||
+    (item.command === 'menu.view.search' && leftPanelOpen.value && leftTab.value === 'search') ||
+    (item.command === 'menu.view.console' && leftPanelOpen.value && leftTab.value === 'console') ||
+    (item.command === 'menu.view.inspector' && inspectorVisible.value) ||
+    (item.command === 'menu.view.timeline' && timelineVisible.value)
+  return checked ? `✓ ${item.title}` : item.title
+}
+
 async function openMenu(spot: MenuSpot) {
   if (popup.value?.menu === spot.label) {
     closePopup()
     return
   }
-  const items = MENU_ITEMS[spot.label] ?? []
+  const items = (MENU_ITEMS[spot.label] ?? []).map((it) => ({
+    ...it,
+    title: menuItemTitle(it),
+  }))
   popup.value = { menu: spot.label, x: Math.max(0, spot.x - 2), y: 22, items }
   popupComp.value = null
   try {
@@ -6037,6 +6193,7 @@ function closePrefs() {
 }
 
 async function openCanvasSettings() {
+  canvasSettingsRenderedKey.value = ''
   try {
     canvasSettings.value = await api.component(project, 'Builder', 'CanvasSettingsPanel.xml')
   } catch {
@@ -6044,8 +6201,210 @@ async function openCanvasSettings() {
   }
 }
 
+function prefillCanvasSettings(tries = 40) {
+  const st = canvasSettingsStage.value
+  if (!st || !(st.getScene?.() ?? []).length) {
+    if (tries > 0) setTimeout(() => prefillCanvasSettings(tries - 1), 120)
+    return
+  }
+  st.setComponentPage?.('showGrid', 'button', showGrid.value ? '1' : '0')
+  st.setComponentPage?.('snapToGrid', 'button', snapToGrid.value ? '1' : '0')
+  st.setInput?.('gridSize', String(gridSize.value))
+  st.setInput?.('gridColor', String(gridColor.value))
+}
+
+function onCanvasSettingsRendered(p: { key: string }) {
+  if (!canvasSettings.value || p.key !== `Builder/${canvasSettings.value.component}`) return
+  if (canvasSettingsRenderedKey.value === p.key) return
+  canvasSettingsRenderedKey.value = p.key
+  setTimeout(() => prefillCanvasSettings(0), 60)
+}
+
+function onCanvasSettingsHit(p: { raw: any; owner: any; comp?: any }) {
+  const name = String(p.comp?.name ?? p.owner?.name ?? p.raw?.name ?? '')
+  if (name === 'showGrid') {
+    showGrid.value = !showGrid.value
+    canvasSettingsStage.value?.setComponentPage?.('showGrid', 'button', showGrid.value ? '1' : '0')
+    status.value = showGrid.value ? '网格显示已开启' : '网格显示已关闭'
+  } else if (name === 'snapToGrid') {
+    snapToGrid.value = !snapToGrid.value
+    canvasSettingsStage.value?.setComponentPage?.(
+      'snapToGrid',
+      'button',
+      snapToGrid.value ? '1' : '0',
+    )
+    status.value = snapToGrid.value ? '吸附到网格已开启' : '吸附到网格已关闭'
+  }
+}
+
+function onCanvasInputCommit(p: { name: string; value: string }) {
+  if (p.name === 'gridSize') {
+    gridSize.value = clampedGrid(p.value)
+    canvasSettingsStage.value?.setInput?.('gridSize', String(gridSize.value))
+    status.value = `网格大小 = ${gridSize.value}`
+  } else if (p.name === 'gridColor') {
+    const n = Math.round(Number(p.value) || 30)
+    gridColor.value = Math.max(0, Math.min(100, n))
+    canvasSettingsStage.value?.setInput?.('gridColor', String(gridColor.value))
+  }
+}
+
 function closeCanvasSettings() {
+  const st = canvasSettingsStage.value
+  if (st) {
+    const sizeValue = String(st.getInput?.('gridSize') ?? '')
+    const colorValue = String(st.getInput?.('gridColor') ?? '')
+    if (sizeValue) gridSize.value = clampedGrid(sizeValue)
+    if (colorValue) gridColor.value = Math.max(0, Math.min(100, Math.round(Number(colorValue) || 30)))
+  }
   canvasSettings.value = null
+  canvasSettingsStage.value = null
+  canvasSettingsRenderedKey.value = ''
+}
+
+// ---------------------------------------------------------------------------
+// 大文本编辑（官方 TextArea.OnClickEditText → TextInputDialog 871×453）
+// ---------------------------------------------------------------------------
+function bigTextTargetOf(el: Elem | null | undefined): Elem | null {
+  if (!el) return null
+  return el.kind === 'text' || el.kind === 'richtext' ? el : null
+}
+
+async function openBigText(target?: Elem | null): Promise<boolean> {
+  const el = bigTextTargetOf(target ?? docSelected.value)
+  if (!el) {
+    status.value = '请先选择一个文本元素，再打开大文本编辑'
+    return false
+  }
+  if (!doc.value) {
+    status.value = '没有打开的文档'
+    return false
+  }
+  bigTextTarget.value = el
+  bigTextTargetDoc.value = docKeyOf()
+  bigTextInitial.value = String(el.attrs.text ?? '')
+  bigTextRendered.value = false
+  bigTextError.value = ''
+  try {
+    bigTextView.value = await api.component(project, 'Builder', 'TextInputDialog.xml')
+  } catch (e) {
+    bigTextView.value = null
+    status.value = e instanceof Error ? e.message : String(e)
+    return false
+  }
+  return true
+}
+
+function onBigTextRendered(p: { key: string }) {
+  if (!bigTextView.value || p.key !== `Builder/${bigTextView.value.component}`) return
+  if (bigTextRendered.value) return
+  bigTextRendered.value = true
+  void nextTick(() => {
+    const st = bigTextStage.value
+    if (!st) return
+    st.setInput?.('input', bigTextInitial.value)
+    setTimeout(() => st.focusInputByName?.('input'), 80)
+  })
+}
+
+function setBigText(value: string): boolean {
+  return !!bigTextStage.value?.setInput?.('input', value)
+}
+
+function bigTextValue(): string {
+  return String(bigTextStage.value?.getInput?.('input') ?? '')
+}
+
+/** 官方面板/对话框里的 depth=0 控件矩形（零尺寸宿主取第一个有尺寸的子元素）。 */
+function stageControlRect(st: any, name: string) {
+  const scene = (st?.getScene?.() ?? []) as any[]
+  const it = scene.find(
+    (x) => x.kind === 'component' && Number(x.depth ?? 0) === 0 && x.name === name,
+  )
+  if (!it) return null
+  let x = Number(it.x ?? 0)
+  let y = Number(it.y ?? 0)
+  let w = Number(it.w ?? 0)
+  let h = Number(it.h ?? 0)
+  if (!(w > 0 && h > 0)) {
+    const idx = scene.indexOf(it)
+    for (let i = idx + 1; i < scene.length; i++) {
+      const child = scene[i]
+      if (Number(child.depth ?? 0) <= Number(it.depth ?? 0)) break
+      if (Number(child.w ?? 0) > 0 && Number(child.h ?? 0) > 0) {
+        x = Number(child.x ?? 0)
+        y = Number(child.y ?? 0)
+        w = Number(child.w ?? 0)
+        h = Number(child.h ?? 0)
+        break
+      }
+    }
+  }
+  const at = st?.toClientAt?.(x, y)
+  if (!at) return null
+  return { x: at.x, y: at.y, w: w * at.sx, h: h * at.sy, sx: at.sx, sy: at.sy }
+}
+
+function bigTextControlRect(name: string) {
+  return stageControlRect(bigTextStage.value, name)
+}
+
+function canvasSettingsControlRect(name: string) {
+  return stageControlRect(canvasSettingsStage.value, name)
+}
+
+async function applyBigText(): Promise<boolean> {
+  const target = bigTextTarget.value
+  if (!target || !doc.value) return false
+  if (bigTextTargetDoc.value !== docKeyOf()) {
+    bigTextError.value = '当前文档已切换，请重新打开大文本编辑'
+    return false
+  }
+  const value = bigTextValue()
+  if (value === bigTextInitial.value) {
+    closeBigText()
+    return true
+  }
+  const rep = await applyDocCommands(
+    [
+      {
+        type: 'set',
+        package: doc.value.package ?? '',
+        component: doc.value.component ?? '',
+        element: target.id || target.name,
+        attrs: { text: value },
+      },
+    ],
+    '已更新文本',
+  )
+  if (!rep) {
+    bigTextError.value = docError.value || '写入失败'
+    return false
+  }
+  rememberDoc(rep)
+  closeBigText()
+  prefillTypePanel(0)
+  return true
+}
+
+function closeBigText() {
+  bigTextView.value = null
+  bigTextStage.value = null
+  bigTextTarget.value = null
+  bigTextTargetDoc.value = ''
+  bigTextInitial.value = ''
+  bigTextRendered.value = false
+  bigTextError.value = ''
+}
+
+function onBigTextHit(p: { raw: any; owner: any; comp?: any }) {
+  const name = String(p.comp?.name ?? p.owner?.name ?? p.raw?.name ?? '')
+  if (name === 'ok') void applyBigText()
+  else if (name === 'cancel') closeBigText()
+}
+
+function onTypePanelEditText() {
+  void openBigText(docSelected.value)
 }
 
 async function openSettings() {
@@ -6778,6 +7137,8 @@ function onKey(e: KeyboardEvent) {
   }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f' && showLibrary) {
     e.preventDefault()
+    libraryPanelVisible.value = true
+    leftTab.value = 'library'
     filterOpen.value = true
     return
   }
@@ -6873,6 +7234,7 @@ function onKey(e: KeyboardEvent) {
       settingsJson.value !== null ||
       publishSettingsOpen.value ||
       movieclipPreview.value ||
+      bigTextView.value ||
       doc.value ||
       settings.value ||
       canvasSettings.value ||
@@ -6898,6 +7260,7 @@ function onKey(e: KeyboardEvent) {
     else if (settingsJson.value !== null) closeSettingsJson()
     else if (publishSettingsOpen.value) closePublishSettings()
     else if (movieclipPreview.value) closeMovieclip()
+    else if (bigTextView.value) closeBigText()
     else if (doc.value) closeDoc()
     else if (settings.value) closeSettings()
     else if (canvasSettings.value) closeCanvasSettings()
@@ -7134,6 +7497,42 @@ onMounted(async () => {
     get dialogOffsets() {
       return dialogOffsets.value
     },
+    get workspace() {
+      return {
+        showGrid: showGrid.value,
+        snapToGrid: snapToGrid.value,
+        gridSize: gridSize.value,
+        gridColor: gridColor.value,
+        leftPanel: libraryPanelVisible.value,
+        leftPanelOpen: leftPanelOpen.value,
+        inspector: inspectorVisible.value,
+        timeline: timelineVisible.value,
+        leftTab: leftTab.value,
+        libraryWidth: libraryWidth.value,
+      }
+    },
+    get bigText() {
+      return bigTextView.value
+        ? {
+            targetId: bigTextTarget.value?.id ?? '',
+            targetName: bigTextTarget.value?.name ?? '',
+            initial: bigTextInitial.value,
+            value: bigTextValue(),
+            error: bigTextError.value,
+            rendered: bigTextRendered.value,
+          }
+        : null
+    },
+    setBigText,
+    bigTextValue,
+    bigTextControlRect,
+    canvasSettingsControlRect,
+    applyBigText,
+    cancelBigText: closeBigText,
+    openBigText,
+    toggleGrid: () => dispatch('menu.view.toggleGrid'),
+    toggleSnapToGrid: () => dispatch('menu.view.toggleSnapToGrid'),
+    resetLayout: () => dispatch('menu.view.resetLayout'),
     hits,
     dispatch,
     openDocument: (pkgName: string, name: string) => openDoc({ package: pkgName, name }),
@@ -7188,6 +7587,8 @@ onMounted(async () => {
         timelineReady: !!timelineStage.value,
         typeKey: typePanelKey.value,
         typeReady: !!typePanel.value,
+        bigTextReady: !!bigTextView.value,
+        canvasReady: !!canvasSettings.value,
       }
     },
     get typePanelKey() {
@@ -7203,40 +7604,21 @@ onMounted(async () => {
       return [...typePanelCache.keys()]
     },
     typePanelValue: (name: string) => String(typePanelStage.value?.getInput?.(name) ?? ''),
+    typePanelScene: () =>
+      ((typePanelStage.value?.getScene?.() ?? []) as any[]).map((e) => ({
+        name: e.name,
+        kind: e.kind,
+        depth: e.depth,
+        x: e.x,
+        y: e.y,
+        w: e.w,
+        h: e.h,
+        source: e.source,
+      })),
     get typePanelColors() {
       return typeColorBoxes.value.map((c) => ({ ...c }))
     },
-    typePanelControlRect: (name: string) => {
-      const st = typePanelStage.value
-      const scene = (st?.getScene?.() ?? []) as any[]
-      const it = scene.find(
-        (x) => x.kind === 'component' && Number(x.depth ?? 0) === 0 && x.name === name,
-      )
-      if (!it) return null
-      // 面板里不少控件实例不写 size（bgColorEnabled / frame / 颜色框），
-      // scene 的 w/h 是 0；用它的第一个有尺寸的子元素作为可点区域。
-      let x = Number(it.x ?? 0)
-      let y = Number(it.y ?? 0)
-      let w = Number(it.w ?? 0)
-      let h = Number(it.h ?? 0)
-      if (!(w > 0 && h > 0)) {
-        const idx = scene.indexOf(it)
-        for (let i = idx + 1; i < scene.length; i++) {
-          const s = scene[i]
-          if (Number(s.depth ?? 0) <= Number(it.depth ?? 0)) break
-          if (Number(s.w ?? 0) > 0 && Number(s.h ?? 0) > 0) {
-            x = Number(s.x ?? 0)
-            y = Number(s.y ?? 0)
-            w = Number(s.w ?? 0)
-            h = Number(s.h ?? 0)
-            break
-          }
-        }
-      }
-      const at = st?.toClientAt?.(x, y)
-      if (!at) return null
-      return { x: at.x, y: at.y, w: w * at.sx, h: h * at.sy, sx: at.sx, sy: at.sy }
-    },
+    typePanelControlRect: (name: string) => stageControlRect(typePanelStage.value, name),
     commands: [
       'validate',
       'info',
@@ -7319,6 +7701,7 @@ onBeforeUnmount(() => {
     </div>
     <div
       v-if="showLibrary && (library || favoritesComp || searchComp || consoleComp)"
+      v-show="leftPanelOpen"
       class="shell-library"
       :style="libraryStyle"
       @pointerdown.capture="onLibraryPointerDown"
@@ -7446,6 +7829,10 @@ onBeforeUnmount(() => {
                       :pages="docPages"
                       :selected-ids="docSelectedIds"
                       :transparent="true"
+                      :show-grid="showGrid"
+                      :snap-to-grid="snapToGrid"
+                      :grid-size="gridSize"
+                      :grid-color="gridColor"
                       @select="onDocSelect"
                       @marquee="onDocMarquee"
                       @move="onDocMove"
@@ -7473,6 +7860,10 @@ onBeforeUnmount(() => {
                   :pages="docPages"
                   :selected-ids="docSelectedIds"
                   :transparent="true"
+                  :show-grid="showGrid"
+                  :snap-to-grid="snapToGrid"
+                  :grid-size="gridSize"
+                  :grid-color="gridColor"
                   @select="onDocSelect"
                   @marquee="onDocMarquee"
                   @move="onDocMove"
@@ -7481,7 +7872,11 @@ onBeforeUnmount(() => {
                   @enter="onDocEnter"
                 />
               </div>
-              <div v-if="timelineComp && !activeDocTab?.floating" class="shell-timeline-wrap">
+              <div
+                v-if="timelineComp && !activeDocTab?.floating"
+                v-show="timelineVisible"
+                class="shell-timeline-wrap"
+              >
                 <div class="shell-timeline-frame" :style="{ transform: `scale(${docFrameScale})` }">
                   <Stage
                     ref="timelineStage"
@@ -7496,7 +7891,7 @@ onBeforeUnmount(() => {
                 </div>
               </div>
             </div>
-            <aside class="shell-inspector" @scroll="refreshTypeColorBoxes()">
+            <aside v-show="inspectorVisible" class="shell-inspector" @scroll="refreshTypeColorBoxes()">
               <div class="shell-inspector-title">
                 属性 · {{ docSelected?.name || '未选择' }}
                 <span v-if="docSelectedIds.length > 1">· 已选 {{ docSelectedIds.length }}</span>
@@ -7557,6 +7952,7 @@ onBeforeUnmount(() => {
                   :pages="typePanelPages"
                   @hit="onTypePanelHit"
                   @rendered="onTypePanelRendered"
+                  @edit-text="onTypePanelEditText"
                 />
               </div>
               <div v-if="typePanel" class="shell-official-actions">
@@ -7775,6 +8171,10 @@ onBeforeUnmount(() => {
           :pages="docPages"
           :selected-ids="docSelectedIds"
           :transparent="true"
+          :show-grid="showGrid"
+          :snap-to-grid="snapToGrid"
+          :grid-size="gridSize"
+          :grid-color="gridColor"
           @select="onDocSelect"
           @marquee="onDocMarquee"
           @move="onDocMove"
@@ -8127,12 +8527,32 @@ onBeforeUnmount(() => {
       <div class="shell-dialog shell-canvas" :style="dialogStyle('canvas')">
         <div class="shell-drag" @pointerdown.stop.prevent="beginDialogDrag('canvas', $event)" />
         <Stage
+          ref="canvasSettingsStage"
           :comp="canvasSettings"
           :project="project"
           pkg="Builder"
           :selected-ids="[]"
           :transparent="true"
+          @hit="onCanvasSettingsHit"
+          @rendered="onCanvasSettingsRendered"
+          @input-commit="onCanvasInputCommit"
         />
+      </div>
+    </div>
+    <div v-if="bigTextView" class="shell-modal" @pointerdown.self="closeBigText">
+      <div class="shell-dialog shell-bigtext" :style="dialogStyle('bigtext')">
+        <div class="shell-drag" @pointerdown.stop.prevent="beginDialogDrag('bigtext', $event)" />
+        <Stage
+          ref="bigTextStage"
+          :comp="bigTextView"
+          :project="project"
+          pkg="Builder"
+          :selected-ids="[]"
+          :transparent="true"
+          @hit="onBigTextHit"
+          @rendered="onBigTextRendered"
+        />
+        <div v-if="bigTextError" class="shell-modal-error">{{ bigTextError }}</div>
       </div>
     </div>
     <div v-if="arrangeComp" class="shell-modal" @pointerdown.self="closeArrange">
@@ -9781,6 +10201,10 @@ onBeforeUnmount(() => {
 .shell-canvas {
   width: 342px;
   height: 203px;
+}
+.shell-bigtext {
+  width: 871px;
+  height: 453px;
 }
 .shell-arrange {
   width: 165px;

@@ -326,6 +326,11 @@ node scripts/shell_ai_smoke.mjs              # P4.27
 node scripts/shell_dragdrop_smoke.mjs        # P4.28
 node scripts/shell_remaining_smoke.mjs       # P4.29 剩余项（ComboBox/滚动条/剪贴板/控制器/页签）
 node scripts/preview_data_smoke.mjs          # P4.30 PreviewData → List/ComboBox 注入
+node scripts/shell_layout_smoke.mjs          # §42 文档操作/对齐工具
+node scripts/shell_library_menu_smoke.mjs    # §43 Library 右键菜单
+node scripts/shell_type_panels_smoke.mjs     # §44 专用属性面板主字段
+node scripts/shell_file_menu_smoke.mjs       # §45 File 剩余项 / .fairypackage
+node scripts/shell_view_menu_smoke.mjs       # §46 View 网格/面板显隐/大文本编辑
 ```
 
 ## 32. 明确边界（P4 目标内已收口，以下不在本轮）
@@ -701,3 +706,44 @@ scene 就绪轮询，不再依赖固定 sleep。
   新包 id 冲突不改外部包引用；已有包资源 id 重新分配后外部硬编码 id 不跟随；
   Open Recent 的工程设置只是镜像（跨工程靠 localStorage）；Close/Quit 不能结束浏览器进程；
   Revert 不可撤销。
+
+## 46. View 网格 / 面板显隐 / 大文本编辑（2026-11-08 第六批）
+
+- **官方证据**：`strings2.xml` 的 `text471 Toggle show grid` / `text472 Toggle snap to grid`；
+  `MainMenu.__beforeViewMenuPopup` 在每次打开 View 菜单时按 `ViewManager.viewIds` 动态生成
+  面板显隐项（`IsViewShowing` 决定勾选），末尾 `Reset Layout`（`text89`，官方英文文案
+  “Revert Factory Settings”）。`Builder/CanvasSettingsPanel.xml` 的控件名是
+  `showGrid` / `gridSize`（默认 30）/ `snapToGrid` / `gridColor`；
+  `Builder/Input/TextArea.xml` 的 `textEdit` 图标（controller `showEditButton=1`）触发官方
+  `TextArea.OnClickEditText`，打开 `Builder/dialogs/TextInputDialog.xml`（871×453）。
+- **网格**：`Stage` 新增 `showGrid` / `snapToGrid` / `gridSize` / `gridColor` props。
+  `render/overlay.ts` 的 `drawEditorOverlay` 先画网格再画选中框/参考线；step 用
+  `gridSize × (canvas.width / rootCanvasW)` 换算成设备像素，`?flat=1` 时不画。Shell 只把
+  这四个 prop 传给文档 Stage 和浮动文档 Stage，官方 MainView 壳/对话框不接；独立查看器
+  可用 `?viewer=1&grid=1&snapGrid=1&gridSize=30` 复现（默认关闭，供抓图/调试）。
+- **吸附**：`computeSnap` 在 `snapToGrid` 时按并集左上角取最近网格倍数，返回 `gx/gy=null`
+  （不再画对齐参考线）；`updateResize` 只吸附被拖的边（`w/e/n/s`），多选 resize 跳过；
+  按住 Alt 仍临时关闭。网格大小/亮度与 showGrid/snapToGrid 一起存 workspace localStorage
+  （key `rea.workspace.v1:<project>`），不写工程 `settings/`。
+- **面板显隐**：View 菜单新增 `Library` / `Favorites` / `Search` / `Console` / `Inspector` /
+  `Timeline`，标题按状态加 `✓ `；左栏四页共用一个容器，切页时显示左栏并 `switchLeftTab`。
+  面板用 `v-show` 保留内部 Stage：隐藏再显示后 Library 树仍 779 行、类型面板的预填仍在
+  （`watch([inspectorVisible,leftPanelOpen])` 再补一次颜色框/分组 ComboBox 同步）。
+  `Reset Layout` 恢复左栏/右栏/时间轴、左栏 tab 与 Library 宽度 280，不重置网格。
+- **Canvas Settings 面板**：原先只读打开；现在 `showGrid` / `snapToGrid` 复选点击即时切换，
+  `gridSize` / `gridColor` 数字输入的 `input-commit`（失焦/回车）写回 workspace；面板
+  `rendered` 后按当前值预填（`setComponentPage` + `setInput`）。
+- **大文本编辑**：`Stage` 的 TextArea 实例改用多行 `<textarea>`；`onPointerDown` 命中
+  `textEdit` 时不再打开行内输入，改发 `edit-text`。Shell 用官方 `TextInputDialog.xml`
+  打开模态，`rendered` 后 `setInput('input', 当前 text)` 并 `focusInputByName('input')`。
+  OK 走 `/api/commands` 写 `text` 属性并 `rememberDoc` 进撤销栈；Cancel 不写盘；打开时
+  记下文档 key，切换文档后拒绝写盘；`View → Big Text Edit...` 是额外入口（官方入口是
+  TextArea 图标）。
+- **验收**：`node scripts/shell_view_menu_smoke.mjs` —— 真实 View 菜单项与点击、网格
+  overlay alpha 0→11691→0、吸附后 `210,30` 两轴都对 30 取整、Inspector/Timeline/左栏
+  显隐与 Reset Layout（Library 恢复 779 行）、TextArea 图标打开大文本（预填/OK/撤销/
+  Cancel）、CanvasSettings showGrid/gridSize、最终 `validate.errors=0`；`xmlRestored=true`。
+- **边界**：网格/吸附只影响文档 Stage（`?flat=1` 不画）；网格偏好只在 workspace
+  localStorage；吸附与参考线互斥、多选 resize 不吸附；面板显隐不写工程；大文本只写
+  `text` 纯文本（可含换行），官方富文本工具按钮与右侧预览未接；`Quick Find` /
+  `Preview Components` 仍是原入口边界。

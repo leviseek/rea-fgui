@@ -1,6 +1,6 @@
 # 编辑器功能对齐表（vs FairyGUI Editor）
 
-> 2026-11-06 · 目的：把「rea 官方壳」与 FairyGUI Editor 的**可见功能**逐项对齐，
+> 2026-11-08 · 目的：把「rea 官方壳」与 FairyGUI Editor 的**可见功能**逐项对齐，
 > 不再只按 P4 编号补洞。菜单/文案取自本机官方编辑器：
 > `C:/dev/FairyGUI-Editor/FairyGUI-Editor_Data/StreamingAssets/Locales/en/strings2.xml`；
 > 结构取自 `D:/ai-work/fgui-agent/FairyGUI-Editor/ui/assets/Builder/{MainView,Toolbar,MenuBar}.xml`。
@@ -20,7 +20,7 @@
 | Edit | Delete / Select All / Unselect All / Arrange Top/Up/Down/Bottom / Group / Ungroup / Close Document/Others/Right/All / Find | ✅ | 2026-11-06 补齐；Arrange 用 `struct move` 重排根级 |
 | Edit | Paste In Center/Place、Replace Element、Show In Library、Convert To Component/Bitmap、Align*、Same Width/Height、Grid layout、Uniform spacing、Exchange Position、Select Reversed | ✅ | 2026-11-06 第二批接入真实写盘命令；对齐按钮同时接到官方 DocumentView 的 AlignToolbar（n33..n41/n96/n97）。边界见 §6 |
 | View | Zoom In/Out/Reset / Quick Find / Preview Components / AI Console / Preview Data / Settings JSON | ✅/◐ | Quick Find 打开 Library 过滤；Preview Components 打开 Builder/StartScene |
-| View | Toggle grid / Toggle snap to grid / 面板显隐 / 大文本编辑 | ❌ | 查看器有拖拽吸附，但没有网格显示/吸附开关；面板显隐未做 |
+| View | Toggle grid / Toggle snap to grid / 面板显隐 / 大文本编辑 | ✅/◐ | 2026-11-08 补齐：文档画布网格与网格吸附（官方 `CanvasSettingsPanel` 的 showGrid/snapToGrid/gridSize）、Library/Favorites/Search/Console/Inspector/Timeline 显隐与 Reset Layout、官方 TextArea `textEdit` → `TextInputDialog.xml` 大文本编辑。富文本工具按钮/预览未接（§5.6） |
 | Tool | Create Package/Component/Button/Label/ComboBox/ProgressBar/Slider/ScrollBar/Bitmap Font/MovieClip、Import Resource、Test、Canvas Settings、Publish Settings、Branch、Language | ✅/◐ | `menu.tool.*` 归一化到工具栏命令；Test 现在打开 `runtime=1` 的独立预览窗；Create PopupMenu/Window Frame 需要模板，暂未列 |
 | Tool | Dependent Query、Strings Export/Import、Publish Desc Only、Import/Export Resource Package | ❌ | 依赖查询/字符串导出/包级导入导出未做；Publish Desc Only 目前只进 Publish 设置 |
 | Help | About / Documentation / Report Issue | ✅ | Docs/Issue 用默认浏览器打开 |
@@ -45,8 +45,8 @@
 | 选中/框选/多选/拖拽/吸附/方向键微移/resize/结构增删改/撤销重做 | ✅ | P2 能力 + 命令层 |
 | 控制器页、关系/齿轮、成组/解组、时间轴关键帧、MovieClip 预览 | ✅/◐ | 控制器/关系/齿轮/时间轴已编辑；MovieClip 仍是预览，不是帧编辑器 |
 | 专用属性面板 | ✅/◐ | Text/Image/Graph/List/Group/Loader/MovieClip/Com 主字段已绑定并可写回；多边形点编辑、List 控制器字段、Com mask/hitTest/extention 仍缺（§5.4） |
-| 图片编辑/字体编辑/大文本编辑/替换元素/转组件/转位图 | ◐ | 替换元件/转组件/转位图已接（2026-11-06 第二批）；图片编辑/字体编辑/大文本编辑未接 |
-| 网格/标尺/参考线/对齐工具 | ◐ | 对齐/等宽高/均匀行距/列距/表格排列已接（官方 AlignToolbar + CustomArrangePanel）；网格显示/标尺/参考线未接 |
+| 图片编辑/字体编辑/大文本编辑/替换元素/转组件/转位图 | ✅/◐ | 大文本编辑已接（官方 TextArea `textEdit` → `TextInputDialog.xml`，2026-11-08）；替换元件/转组件/转位图已接（2026-11-06 第二批）；图片编辑/字体编辑未接 |
+| 网格/标尺/参考线/对齐工具 | ✅/◐ | 网格显示 + 网格吸附已接（View 菜单 + 官方 CanvasSettingsPanel，2026-11-08）；标尺/参考线仍未接；对齐/等宽高/均匀行距/列距/表格排列已接（官方 AlignToolbar + CustomArrangePanel） |
 
 ## 4. 工程/发布/预览
 
@@ -250,11 +250,52 @@
 - Open Recent 的工程设置是当前工程镜像；跨工程即时列表靠 localStorage，清理浏览器存储会丢。
 - Close Window/Quit 无法结束浏览器进程；Revert File 不可撤销（撤销栈已清空）。
 
+### 5.6 第六批（2026-11-08）：View 网格 / 面板显隐 / 大文本编辑
+
+- **官方证据**：`strings2.xml` 的 `text471 Toggle show grid`、`text472 Toggle snap to grid`；
+  官方 `MainMenu.__beforeViewMenuPopup` 每次打开 View 菜单时按 `ViewManager.viewIds` 动态
+  生成面板显隐项，最后加 `Reset Layout`（`text89`，官方文案为 “Revert Factory Settings”）。
+  `CanvasSettingsPanel.xml` 暴露 `showGrid` / `gridSize`（默认 30）/ `snapToGrid` /
+  `gridColor`；官方 `TextArea.OnClickEditText` 打开 `TextInputDialog.xml`（871×453，含
+  `Input/TextArea.xml` 大文本框与 OK/Cancel）。
+- **网格**：`Stage` 新增 `showGrid` / `snapToGrid` / `gridSize` / `gridColor` 四个 prop；
+  网格画在 overlay canvas（先画网格，再画选中框/参考线），`?flat=1` 抓图不画，287 门禁
+  不受影响。Shell 的文档 Stage/浮动 Stage 接 `show-grid` 等 prop；官方 MainView 壳不接；
+  独立查看器支持 `?viewer=1&grid=1&snapGrid=1&gridSize=30`（默认关闭）。
+- **吸附**：开启 `snapToGrid` 后拖拽按并集左上角取最近 `gridSize` 倍数；resize 只吸附被拖
+  的边（e/w/n/s）；Alt 临时关闭；网格吸附与对齐参考线互斥（开启后不再画参考线），多选
+  resize 不吸附。网格大小/亮度存 workspace `localStorage`（按工程 key），不写工程文件。
+- **面板显隐**：View 菜单补 `Library` / `Favorites` / `Search` / `Console` / `Inspector` /
+  `Timeline`，菜单标题带 `✓` 状态；Library 四页共用一个左栏，切页时显示左栏并切换 tab。
+  面板用 `v-show` 而不是 `v-if`，隐藏再显示不会丢 Library 树（779 行）和类型面板预填；
+  `Reset Layout` 恢复左栏/右栏/时间轴、左栏 tab 与 Library 宽度（280）。
+- **Canvas Settings 面板**：`CanvasSettingsPanel.xml` 原先是只读；现在 `showGrid` /
+  `snapToGrid` 复选点击即时切换，`gridSize` / `gridColor` 数字输入在失焦/回车时写回
+  workspace；重新打开面板会按当前状态预填。
+- **大文本编辑**：TextPropsPanel 的 `text` 是官方 `Input/TextArea.xml`，其 `textEdit`
+  图标（`showEditButton=1`）命中后由 `Stage` 发 `edit-text`（不再打开行内单行输入）。
+  Shell 打开官方 `TextInputDialog.xml`，自动预填并聚焦 `input`；Stage 的 TextArea 实例
+  改用多行 `<textarea>` 输入层（保留换行）。OK 通过 `/api/commands` 写 `text` 属性并
+  记入撤销栈，Cancel 不写盘；文档已切换时拒绝写盘；View → `Big Text Edit...` 是额外的
+  菜单入口（官方入口是 TextArea 图标）。
+- 验收：`node scripts/shell_view_menu_smoke.mjs`（View 菜单项、真实菜单点击开关网格、
+  overlay alpha 0→11691→0、吸附落点 210,30 对 gridSize 取整、面板显隐/Reset、
+  大文本 OK/Cancel/Undo、CanvasSettings showGrid/gridSize、最终 validate.errors=0）。
+
+**边界（已知）**：
+
+- 网格/吸附只作用于文档 Stage；`?flat=1` 不画网格。网格偏好存 localStorage，不写工程
+  `settings/`；换浏览器/清存储会丢。
+- 网格吸附与对齐参考线互斥；多选 resize 不吸附；旋转元素的吸附仍按 XML 左上角，不按旋转后 AABB。
+- 面板显隐只改 shell 布局，不写工程文件；`Reset Layout` 不重置网格设置。
+- 大文本编辑只写纯文本 `text`（可含换行）；官方对话框的粗体/斜体/下划线/颜色/链接/图片/
+  字号按钮与右侧富文本预览未接。
+- `Quick Find` / `Preview Components` 仍是原来的入口边界（未在本批扩展）。
+
 ## 6. 下一步优先级
 
-1. **网格/标尺/面板显隐 / 大文本编辑**：View 菜单剩余项（Toggle grid、Toggle snap to grid、
-   面板显隐、TextArea 编辑窗）。
-2. **MovieClip 帧编辑**：当前仍是预览/播放，不是 `.jta` 帧级编辑器（增删/重排/替换帧）。
-3. **补专用面板剩余交互**：Graph 多边形点编辑、List 控制器下拉、Com mask/hitTest/
+1. **MovieClip 帧编辑**：当前仍是预览/播放，不是 `.jta` 帧级编辑器（增删/重排/替换帧）。
+2. **补专用面板剩余交互**：Graph 多边形点编辑、List 控制器下拉、Com mask/hitTest/
    extention；再做图片/字体编辑。
-4. **Library 剩余项**：Open with Default、Paste All、文件夹重命名/删除、分支包副本联动。
+3. **Library 剩余项**：Open with Default、Paste All、文件夹重命名/删除、分支包副本联动。
+4. **网格后续**：标尺/参考线；官方富文本工具按钮与右侧预览。

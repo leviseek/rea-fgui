@@ -37,6 +37,9 @@ export type OverlayResize = {
 
 export type OverlayMarquee = { x0: number; y0: number; x1: number; y1: number }
 
+/** 文档网格：step 是画布设备像素；亮度由官方 CanvasSettings.gridColor 换算。 */
+export type OverlayGrid = { step: number; color: string }
+
 export type OverlayOptions = {
   width: number
   height: number
@@ -44,6 +47,7 @@ export type OverlayOptions = {
   /** 设备像素的线宽 */
   lw: number
   scene: OverlaySceneItem[]
+  grid: OverlayGrid | null
   selectedIds: string[]
   singleRect: OverlayRect | null
   multiRect: OverlayRect | null
@@ -78,6 +82,27 @@ export function drawEditorOverlay(
   o: OverlayOptions,
 ): void {
   const { width, height, lw, scene, selectedIds } = o
+  // 网格先画，选中框/参考线盖在上面；step 太小时不画，避免糊成一片。
+  if (o.grid && o.grid.step >= 4) {
+    const step = o.grid.step
+    ctx.save()
+    ctx.strokeStyle = o.grid.color
+    ctx.lineWidth = 1
+    ctx.beginPath()
+    for (let x = 0; x <= width; x += step) {
+      const px = Math.round(x) + 0.5
+      ctx.moveTo(px, 0)
+      ctx.lineTo(px, height)
+    }
+    for (let y = 0; y <= height; y += step) {
+      const py = Math.round(y) + 0.5
+      ctx.moveTo(0, py)
+      ctx.lineTo(width, py)
+    }
+    ctx.stroke()
+    ctx.restore()
+  }
+
   selectedIds.forEach((id, i) => {
     const sel =
       scene.find((s) => s.id === id && s.depth === 0) ?? scene.find((s) => s.id === id)

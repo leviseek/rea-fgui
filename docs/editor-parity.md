@@ -34,7 +34,8 @@
 | 拖到文档新增 image/component | ✅ | `struct add`，跨包补 `pkg` |
 | Create Folder、Set Exported/Not、Update Resource、Copy URL/Name、Reveal in Explorer | ✅ | 2026-11-06 第三批；`/api/resource/folder|exported|replace` + `/api/reveal`，空目录来自磁盘扫描 |
 | Package Settings / Remove Package / Favorites / Groups | ✅/◐ | Package Settings 写 package.xml 根属性；Remove Package 先查跨包引用；Favorites/Groups 存 `settings/Library.json` |
-| Open with Default / Paste All / 复制文件夹 / 文件夹重命名/删除 | ❌ | Open/Paste All 与文件夹复制/删除未接 |
+| Open with Default / Paste All / 文件夹重命名/删除 | ✅ | 2026-11-08 第十一批：`/api/open`（系统默认程序；`dry_run` 只解析路径）、`/api/resource/paste`（Copy → Paste All，可跨包、重名自动 `_copy`、失败按快照回滚）、`/api/resource/folder/rename`（改 `path` 前缀，资源 id 不变）、`/api/resource/folder/delete`（静态引用保护 + `dry_run` 预览；有引用需确认 `force`）；见 §5.11 |
+| 复制文件夹（duplicate folder） | ✅ | 2026-11-08 第十二批：`/api/resource/folder/duplicate`（整目录递归复制到 `<名>_copy`，空目录也复制；每个资源分配新 id、`path` 前缀改写；失败按快照恢复 `package.xml` 并删掉新目录）；§5.12 |
 | Branch：Tree/New Branch/切换/重命名/删除 | ✅/◐ | 新建/重命名/删除目录已接；分支切换/合并策略仍靠发布参数 |
 
 ## 3. 文档与编辑
@@ -43,8 +44,9 @@
 |---|---|---|
 | 多页签、拖动排序、关闭、浮动/停靠、浮窗内继续编辑 | ✅ | `docs/STATUS.md` P4.30；浮窗与停靠态共用编辑/Inspector |
 | 选中/框选/多选/拖拽/吸附/方向键微移/resize/结构增删改/撤销重做 | ✅ | P2 能力 + 命令层 |
+| 属性面板可直接输入 | ✅ | 2026-11-08 第十五批：检查器顶部新增 `.shell-quick`（真实 `<input>`）：组件根尺寸、元件名称/XY/宽高/旋转/透明度/缩放/可见·可触摸·变灰，全部走命令层写入（可撤销）；另有元件下拉，画布点不中也能选中。画布版官方 `basicProps`/类型面板仍只渲染不接输入（§5.13） |
 | 控制器页、关系/齿轮、成组/解组、时间轴关键帧、MovieClip 帧编辑 | ✅/◐ | 控制器/关系/齿轮/时间轴已编辑；MovieClip 预览保留，另有 `.jta` 帧编辑器（增删/重排/替换图片/保存/撤销），Sprite 表导入与图片序列导出未接（§5.7） |
-| 专用属性面板 | ✅/◐ | Text/Image/Graph/List/Group/Loader/MovieClip/Com 主字段已绑定并可写回；Graph 多边形点编辑、List 控制器下拉与滚动条资源已接（§5.8/§5.9），Com mask/hitTest/extention 仍缺（§5.4） |
+| 专用属性面板 | ✅/◐ | Text/Image/Graph/List/Group/Loader/MovieClip/Com 主字段已绑定并可写回；Graph 多边形点编辑、List 控制器下拉与滚动条资源已接（§5.8/§5.9）；Com 的 mask/hitTestSource/reversedMask/fitSize/extentionId 改到「组件属性」对话框写组件定义根（§5.12），Com `scrollEdit` 仍缺（§5.4） |
 | 图片编辑/字体编辑/大文本编辑/替换元素/转组件/转位图 | ✅/◐ | 大文本编辑已接（官方 TextArea `textEdit` → `TextInputDialog.xml`，2026-11-08）；替换元件/转组件/转位图已接（2026-11-06 第二批）；图片编辑/字体编辑未接 |
 | 网格/标尺/参考线/对齐工具 | ✅/◐ | 网格显示 + 网格吸附已接（View 菜单 + 官方 CanvasSettingsPanel，2026-11-08）；标尺/参考线仍未接；对齐/等宽高/均匀行距/列距/表格排列已接（官方 AlignToolbar + CustomArrangePanel） |
 
@@ -190,7 +192,8 @@
   `scrollEdit` 写 `scrollBarRes`，`layoutEdit/treeOption/editItems` 已在第十批补齐
   （§5.10）；Com 的 `scrollEdit` 仍未接（目前只接 List）。
 - Com 的 `mask/hitTestSource`（ChildObjectInput）、`reversedMask`、`extentionId`、
-  `fitSize` 未接；Com 面板当前编辑的是选中的组件实例元素，不是组件定义根。
+  `fitSize` 见 2026-11-08 第十二批（§5.12）：它们是组件定义根属性，改在「组件属性」
+  对话框里，不占用实例类型面板；Com `scrollEdit` 仍未接。
 - 查看器不重排 Group 的 hz/vt 布局、不绘制 image/loader 的 fillMethod/Origin/Amount；
   这些字段已写进 XML，发布/运行时由 FGUI 消费。
 - MovieClip/Loader 的 `color/brightness` 只写盘，当前查看器画布未套用颜色滤镜。
@@ -484,11 +487,106 @@
 - 发布器 `clearOnPublish` 没有单独的官方字节 golden，以官方字段语义与本地校验为准；
   `autoClearItems` 既有行为不变。
 
+### 5.11 第十一批（2026-11-08）：Library 文件夹操作 / Paste All / Open with Default
+
+- **官方入口**：§2 表里此前的 ❌ 组——`Open with Default`（资源右键）、`Paste All`
+  （文件夹/包/资源右键）、`Rename Folder...` / `Delete Folder...`（文件夹右键）。
+  菜单文案沿用 §1 记录的官方英文条目；文件夹改名/删除的具体语义是按 FGUI 工程的
+  文件结构**推断**的（`path` 前缀 + 目录），没有单独的官方字节 golden。
+- **后端**：
+  - `POST /api/resource/folder/rename` → `Project::rename_folder`：目录改名 + 同事务
+    重写 `package.xml` 里 `path` 前缀；id 不变所以 `src` 引用不受影响；失败回滚目录名。
+  - `POST /api/resource/folder/delete` → `Project::delete_folder(dry_run, force)`：
+    先静态扫描全工程组件的 `src="<id>"` / `ui://<包 id><id>` 找引用；`dry_run` 只出清单，
+    有引用时拒绝，`force` 才继续；真删先写 `package.xml` 再删文件/目录。
+  - `POST /api/resource/paste` → `Project::paste_resources`：剪贴板项复制到目标目录，
+    按模板分配新 id、重名 `a.png` → `a_copy.png` → `a_copy2.png`，粘到 `/` 不写 `path`；
+    任一项失败按快照恢复 `package.xml` 原字节并删掉已复制的文件。
+  - `POST /api/open` → `open_external`：复用 `/api/reveal` 的工程根/`..` 约束，文件交给
+    系统默认程序、目录交给资源管理器；`dry_run` 只返回解析后的绝对路径。
+- **前端**：资源右键 `Copy` / `Paste All` / `Open with Default`；文件夹右键 `Paste All` /
+  `Rename Folder...` / `Delete Folder...`；包右键 `Paste All`。剪贴板是
+  `libraryClipboard`（`{package,id,name}`，可跨包），删除先用 `dry_run` 取清单再
+  `confirm`，有引用时提示引用会失效。
+- **验收**：`cargo test -p fgui-model --lib resourceedit` 新增 3 项（改名改前缀并保留
+  其它字节；删除的引用保护/`dry_run`/`force` 与 XML 解析；Paste All 重名改名、子目录、
+  失败回滚）。`node scripts/shell_library_folder_smoke.mjs` 25 项检查覆盖真实右键点击，
+  但**本轮未在本机执行**（需要先起 `fgui-http` 与无头 Chrome），只做了语法检查。
+
+**边界（已知）**：
+
+- 整文件夹复制未接；`Paste All` 只能把剪贴板里的资源落到目标目录。
+- 文件夹改名只动主干 `assets/<包>/`；分支副本目录不跟随。
+- 引用扫描是静态文本匹配：运行时 `UIPackage.AddPackage` 之类、以及不同包里同名资源 id
+  的误命中都区分不了，因此宁可多报（拒绝删除）。
+- `Paste All` 跨包复制组件时不会重写组件内部对源包资源 id 的引用，发布前需人工确认。
+- `Open with Default` 需要本机桌面会话；无头/远程环境只能用 `dry_run` 验证路径解析。
+
+### 5.12 第十二批（2026-11-08）：复制文件夹 + 组件定义属性（Com 剩余字段）
+
+面向「第一版与官方完全一致」补两块：§2 最后一个 ❌ 与 §6 第 1 项的 Com 字段。
+
+- **复制文件夹**：`POST /api/resource/folder/duplicate`
+  （`Project::duplicate_folder(package, path)`）。
+  - 递归复制整个目录（含空目录与子目录）到同级的 `<名>_copy`；已存在则 `<名>_copy2`…
+  - 目录下每个资源在 `package.xml` 里保留原属性顺序，只改 `id`（新分配，不撞现有 id）
+    与 `path` 前缀；磁盘文件按原相对结构复制，所以子目录里的资源也跟着搬。
+  - 事务：任一步失败按快照恢复 `package.xml` 原字节并删掉新目录，不留半成品。
+  - 前端：文件夹右键新增 `Duplicate Folder`；成功后刷新 Library 并在状态栏给出新路径。
+- **组件属性（Com 剩余字段）**：`mask`、`hitTest`（点击测试子元件）、`reversedMask`、
+  `fitSize`、`extentionId` 这五个都是**组件定义根 `<component>` 上的属性**，对所有实例
+  生效，不是元件实例属性。因此新增「Component Properties」对话框（实例类型面板的
+  「组件属性…」按钮 + Library 组件右键 `Component Properties...`），字段用：
+  - `mask` / `hitTest`：下拉选组件定义里的直接子元件 id（可置空）；
+  - `reversedMask` / `fitSize`：复选（写 `true`，取消时删除属性）；
+  - `extentionId`：文本（空值删除属性）。
+  - 写盘复用命令层的 `set`，`element` 传空字符串表示组件根（该语义原本就支持），
+    所以进入同一套撤销栈，能逐字节撤销；失败整批回滚。
+- **验收**：
+  - `cargo test -p fgui-model --lib resourceedit` 新增 `duplicate_folder_copies_tree_with_new_ids`
+    （空目录/子目录复制、新 id 不冲突、`_copy2` 递进、包根拒绝）。
+  - `cargo test -p fgui-model --test commands` 新增
+    `component_root_attrs_roundtrip_and_undo`（五个根属性写盘 → 逆命令撤销回原字节 →
+    删除属性路径，XML 仍可解析）。
+  - `node scripts/shell_library_folder_smoke.mjs` 扩到 43 项（`Duplicate Folder` 右键、
+    新目录/新 id/清理、组件属性打开→写入→清回、`validate.errors=0`），同样**本轮未在
+    本机执行**（需先起 `fgui-http` 与无头 Chrome），只做了 `node --check`。
+
+**边界（已知）**：
+
+- 复制文件夹不解析资源内容：组件副本内部引用**同包资源 id** 时仍指向原资源（复制整个
+  包才是官方“新 id 全套”的做法），跨包引用同理。
+- 官方面板里 mask/hitTestSource 用的是 `ChildObjectInput`（子元件 picker），这里用下拉
+  覆盖，选的是显示列表直接子元件的 id，不是逐像素复刻控件。
+- `mask`/`reversedMask`/`fitSize` 目前只写进 XML：`rawdata` 发布仍写固定 `mask=-1`，
+  查看器也不裁剪，运行时遮罩/自适应由 FGUI 侧消费前需要核对。
+- `extentionId` 不会自动挂上扩展子元素（Button/Label 等 `extention` 结构），只写属性。
+
+### 5.13 第十五批（2026-11-08）：属性可直接输入（修“打开组件后改不动”）
+
+用户反馈：编辑器能启动，但打开组件后属性改不了。原因（已确认）：属性区的两个官方面板是
+画在 canvas 上的虚拟控件，`basicProps` 没有接指针/键盘事件，点 X/Y/宽高不会出现输入框；
+“更多属性”又藏在折叠区且要求先选中元件，“组件属性…”按钮被 `v-if="typePanel"` 挡住。
+
+做法：检查器顶部新增 `.shell-quick`（真实 DOM 输入框，不依赖画布命中）——
+组件根尺寸 + 元件名称/XY/宽高/旋转/透明度/缩放/可见·可触摸·变灰，写入仍走命令层
+（`set`，可撤销）；另加元件下拉，画布点不中也能选中；Library 右键“组件属性…”会在
+需要时自动先打开那个组件。
+
+验收（真实浏览器 + 真实写盘）：新增 `scripts/shell_quick_props_smoke.mjs` **19/19**；
+`scripts/shell_library_folder_smoke.mjs` 修好自身三个问题后 **38/38**；
+Rust 侧新增 `element_quick_props_write_pair_attrs_and_undo` 覆盖 `xy/size/rotation/
+alpha/scale/visible/grayed` 的写入与删除路径。详见 p4-shell §55。
+
+**边界**：画布版官方面板仍不接收输入（要接 Stage 事件映射，未做）；新面板只覆盖常用
+几何/可见性字段，类型专有字段仍走类型面板与 JSON 属性编辑。
+
 ## 6. 下一步优先级
 
-1. **补专用面板剩余交互**：Com mask/hitTest/extention/fitSize 与 Com scrollEdit；
-   再做图片/字体编辑。Graph 多边形点编辑、List 控制器/滚动条、List 布局/树/列表项
-   已补齐（§5.8–§5.10）。
-2. **Library 剩余项**：Open with Default、Paste All、文件夹重命名/删除、分支包副本联动。
+1. **补专用面板剩余交互**：Com `scrollEdit`；再做图片/字体编辑对话框。Graph 多边形点
+   编辑、List 控制器/滚动条、List 布局/树/列表项、Com 的 mask/hitTestSource/
+   reversedMask/fitSize/extentionId 已补齐（§5.8–§5.10、§5.12）。
+2. **Library 剩余项**：分支包副本联动、Open with Default 之后的“编辑器内联预览”。
+   复制文件夹 / Paste All / 文件夹重命名 / 文件夹删除已补齐（§5.11/§5.12）。
 3. **MovieClip 帧编辑后续**：Sprite 表导入、图片序列导出、`smoothing`/`atlas` 资源设置。
 4. **网格后续**：标尺/参考线；官方富文本工具按钮与右侧预览。

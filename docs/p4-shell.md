@@ -900,3 +900,242 @@ scene 就绪轮询，不再依赖固定 sleep。
   controllers/isFolder/property 保留，新增项不写）；`add` 末尾、`insert` 当前项前；
   删除全部项留下 `<list></list>`（不自闭合）；Apply 后 Cancel 不回滚；发布
   `clearOnPublish` 暂无独立官方字节 golden。Com 的 `scrollEdit` 仍未接。
+
+## 51. Library 文件夹操作 / Paste All / Open with Default（2026-11-08 第十一批）
+
+对齐 `editor-parity.md` §2 里最后一组 ❌（Open with Default / Paste All / 文件夹重命名 /
+文件夹删除）。只补“能看到、能点到、真的改盘”的部分；整文件夹复制与分支副本联动仍缺。
+
+- **文件夹重命名**：`POST /api/resource/folder/rename`
+  （`Project::rename_folder(package, path, new_name)`）。
+  - 走工程锁；磁盘目录 `rename`，同一事务里把 `package.xml` 中 `path` 前缀为该目录的
+    资源全部改写到新前缀（`/img/` + `sub/` → `/pics/sub/`）。资源 id 不变，所以组件里的
+    `src` 引用完全不受影响；其余字节原样保留（`write_raw`）。
+  - 包根目录 `/` 不可改名；目标目录已存在时拒绝；改成同名是 no-op（不动盘）。
+  - 写 `package.xml` 失败时把目录改回原名。
+- **文件夹删除**：`POST /api/resource/folder/delete`
+  （`Project::delete_folder(package, path, dry_run, force)`）。
+  - 先扫全工程组件：`src="<资源 id>"` 与 `ui://<包 id><资源 id>` 命中即算引用
+    （与 `remove_package` 同一套静态扫描口径）。`dry_run` 返回将删除的资源清单与引用
+    组件清单，不落盘；有引用且没有 `force` 时拒绝。
+  - 真删时先写 `package.xml`（移除这些资源的登记，连同前面的缩进文本节点，保持官方
+    省略风格），再删文件与目录；因此不会留下“登记还在、文件没了”的中间态。
+- **Paste All**：`POST /api/resource/paste`
+  （`Project::paste_resources(package, path, items)`）。
+  - 剪贴板是 Shell 的 `libraryClipboard`（资源右键 `Copy` 记录 `{package,id,name}`），
+    右键文件夹/包/资源 → `Paste All` 贴到目标目录（文件夹行=自身、资源行=所在目录、
+    包行=包根 `/`）。可跨包粘贴：源包读文件字节，目标包按模板分配新 id。
+  - 目标目录重名自动改名 `a.png` → `a_copy.png` → `a_copy2.png`；粘到 `/` 时不写
+    `path` 属性（官方根目录省略习惯），否则写目标路径。
+  - 事务：任一项失败（资源不存在/写盘/解析）都按快照恢复 `package.xml` 原字节并删掉
+    已复制出的文件，不留半成品。
+- **Open with Default**：`POST /api/open`（`open_external`）。
+  - 复用 `/api/reveal` 的路径解析与工程根约束（拒绝 `..` 与工程外路径）；文件用系统
+    默认程序（Windows `cmd /c start ""`，其它平台 `xdg-open`），目录退回资源管理器。
+  - `dry_run=true` 只返回解析后的绝对路径，冒烟据此验收，不会在测试机弹程序。
+- **前端入口**：资源右键新增 `Copy`、`Paste All`、`Open with Default`；文件夹右键新增
+  `Paste All`、`Rename Folder...`、`Delete Folder...`；包右键新增 `Paste All`。
+  文件夹改名复用资源改名那套模态（输入框 + 确定）；删除先用 `dry_run` 拿清单再
+  `window.confirm`，有引用时提示会失效并传 `force=true`。
+- **测试**：
+  - `cargo test -p fgui-model --lib resourceedit` 新增 3 项：文件夹改名改写 path 前缀
+    并保留其它字节；文件夹删除的引用保护 / dry_run / force 与 `package.xml` 解析；
+    Paste All 的重名改名、子目录粘贴与失败回滚到原字节。
+  - `node scripts/shell_library_folder_smoke.mjs`（25 项检查）：文件夹行右键菜单、
+    `Rename Folder...` 改名并改回、`Copy` + `Paste All`（含 `_copy` 改名与清理）、
+    `Delete Folder...`、`Open with Default`（dry_run）、`validate.errors=0`。
+    该脚本**本轮未在本机执行**（要先起 `fgui-http` 与无头 Chrome），只做了
+    `node --check` 语法检查；行为由上面的 Rust 单测覆盖到命令层。
+- **边界（已知）**：
+  - 整文件夹复制（duplicate folder）未接；只有 Paste All 能批量落到目标目录。
+  - 文件夹改名只改 `package.xml` 的 `path` 前缀；分支副本 `assets_<branch>/<包>/`
+    不跟随（与 Remove Package 口径一致，需单独处理）。
+  - 文件夹删除的引用扫描是静态文本匹配：`UIPackage.AddPackage` 之类的运行时引用、
+    以及同名资源 id 的跨包误命中都无法区分，所以宁可多报。
+  - Paste All 复制组件时不重写组件内部对同包资源 id 的引用——跨包粘贴组件后它的
+    `src` 仍指向源包 id（发布前需人工确认）。
+  - Open with Default 依赖本机桌面会话；无头/远程只能 `dry_run`。
+
+## 52. 复制文件夹 / 组件定义属性（2026-11-08 第十二批）
+
+面向「第一版与官方完全一致」补两块：§2 最后一个 ❌（整文件夹复制）与 §6 第 1 项
+（Com 的 mask/hitTestSource/reversedMask/fitSize/extentionId）。
+
+- **复制文件夹**：`POST /api/resource/folder/duplicate`
+  （`Project::duplicate_folder(package, path)`）。递归复制目录到同级 `<名>_copy`
+  （已存在则 `_copy2`）；`package.xml` 里每个资源保留原属性顺序，只换新 `id` 与 `path`
+  前缀，子目录资源一并跟随；失败按快照恢复 `package.xml` 字节并删掉新目录。
+  前端：文件夹右键 `Duplicate Folder`，成功后刷新 Library。
+- **组件属性**：新增 `Component Properties` 对话框——入口是官方实例面板行动区的
+  「组件属性…」按钮与 Library 组件右键 `Component Properties...`。字段：
+  `mask` / `hitTest`（下拉选组件定义直接子元件 id，可置空）、`reversedMask` / `fitSize`
+  （复选，`true` 写属性、取消删除）、`extentionId`（文本，空值删除）。
+  写盘走命令层 `set` 且 `element=""`（组件根，命令层原本就支持空元素），所以复用
+  撤销栈与整批回滚；实例类型面板不碰这些字段。
+- **验收**：`cargo test -p fgui-model --lib resourceedit` 新增
+  `duplicate_folder_copies_tree_with_new_ids`；`cargo test -p fgui-model --test commands`
+  新增 `component_root_attrs_roundtrip_and_undo`（写盘 → 逆命令撤销回原字节 → 删除属性）。
+  `scripts/shell_library_folder_smoke.mjs` 扩到 43 项（含复制文件夹与组件属性），**本轮
+  未在本机执行**（需先起 `fgui-http` 与无头 Chrome），只做了 `node --check`。
+- **边界**：组件副本内部对资源 id 的引用仍指向原资源（复制整包才有全套新 id）；
+  `mask`/`reversedMask`/`fitSize` 只写 XML，发布仍固定 `mask=-1`、查看器不裁切；
+  `extentionId` 只写属性，不自动挂扩展子元素；子元件 picker 是下拉，不是官方
+  `ChildObjectInput` 的像素复刻。
+
+## 53. 启动失败修复（2026-11-08 第十三批）
+
+现象：「无法启动」。复现到的两个真实原因都在启动链路上，与编辑器功能无关：
+
+1. **旧实例占着可执行文件**：先前跑过的 `fgui-http.exe` 没退出，`target\release\fgui-http.exe`
+   被系统锁定，于是 `cargo run/build --release --bin fgui-http` 报
+   `failed to remove file ... (os error 5 / 拒绝访问)`，看起来就是“程序起不来”。
+   （本机实测：`taskkill /IM fgui-http.exe /F` 之后同一条 `cargo build --release
+   --bin fgui-http` 立刻成功。）
+2. **端口被占时表现为“假成功 + 原始报错”**：旧代码先 `println!("listening on ...")`
+   再 `bind`，端口被占用时用户先看到一行成功提示，然后是一条原始 IO 错误。
+
+改动：
+
+- `crates/fgui-http/src/main.rs`
+  - **先绑定再打印**，绑不上就不再谎报地址。
+  - `bind_with_fallback`：端口被占用时按 `port+1…port+20` 顺延，打印实际地址与
+    `（端口 7878 已被其它程序占用，改用 7879）`。
+  - `probe_existing_instance`：顺延前先探 `/api/health`，如果占着端口的就是一个
+    fgui-http，则**不再起第二个**，而是打印 `already running on ...` 并以 0 退出
+    （并提示“要跑新版本先关掉那个窗口”）。
+  - `--open`：绑定成功后用系统默认浏览器打开**实际**地址（双击 .cmd 时端口回退也能打开对的地址）。
+  - `POST /api/shutdown`：本地优雅退出（走 `with_graceful_shutdown`），给启动脚本
+    “先关旧实例、再起新版本”用；同样受 token / 同源守卫。
+  - 单测：`bind_falls_back_when_port_is_busy`、`bind_uses_requested_port_when_free`、
+    `component_prop_dialog_fields_exist`（顺带守住组件属性字段没被删）。
+- `scripts/start-editor.mjs`（新）：一条命令启动，按顺序做
+  探测已有实例 → 请求它优雅退出（旧版本没有该接口时提示 `--force`）→
+  缺产物或源码更新时 `cargo build --release --bin fgui-http` → 启动 →
+  轮询 `/api/health` 确认真的应答。所有失败分支都会打印“下一步该做什么”。
+- `scripts/release.mjs` 生成的 `start-viewer.cmd`：改用 `--open`（不再用 PowerShell 轮询
+  写死的端口），末尾加 `pause`，双击时窗口不会一闪而过，能看见失败原因。
+- `README.md`「运行编辑器」改为先给 `node scripts/start-editor.mjs`（含 `--project` /
+  `--force`），再给手动 `cargo run ... --open`。
+
+**验证**：`cargo build --release --bin fgui-http` 通过；`node scripts/start-editor.mjs --keep`
+实测输出 `fgui-http listening on http://127.0.0.1:7878` + `opened ...` + `就绪`；
+`cargo test --release`（5+39+26+11+… 全绿）、`cargo clippy ... -D warnings`、
+`npx vue-tsc`、`npm run build` 全过。
+
+**边界（已知）**：
+
+- 新实例发现旧实例时只会“让位/退出”，不会自动杀进程；`--force` 才会
+  `taskkill /IM fgui-http.exe /F`（会结束所有同名进程）。
+- `--open` 依赖本机桌面会话；无头环境没有浏览器可开，只会打印地址。
+- 本轮没有在浏览器里跑完整冒烟（启动服务会被本环境拒绝），页面级启动由人工/CI 复核。
+
+## 54. “启动器跑错程序”修复（2026-11-08 第十四批）
+
+现象：用户报「无法启动。the finished project closed straight away (exit code 2)」，
+`pinned/play.log` 全文只有一行
+`usage: roundtrip --root <dir> [--root <dir>...] [--dump out.json]`。
+
+原因（**已确认**）：这句话来自 `crates/fgui-xml/src/bin/roundtrip.rs` 的
+`roots.is_empty()` 分支——即“以语料回归工具 roundtrip 的名字，无参数运行”。也就是说，
+启动器/人挑中的是 workspace 里的某个**维护工具**，不是编辑器：本工程 `target\release`
+下有 10 个 exe（`fgui-http` / `fgui-import` / `fgui-mcp` / `imgdiff` / `plugin-host` /
+`publish-*` / `roundtrip`），此前**没有任何一个与产品同名的入口**，外边无从判断该跑哪个。
+
+改动：
+
+- **新增 `crates/fgui-http/src/bin/rea.rs` → `rea.exe`（编辑器唯一入口）**：
+  - 无参数 = 启动编辑器；`--project` / `--port` / `--no-open` / `--dry-run` 可选；
+  - 定位本体 `fgui-http.exe`（同目录，或向上 `release/`、`target/release/`）与前端产物
+    （打包目录 `viewer/`、源码树 `apps/viewer/dist`），然后带着正确参数 exec；
+  - 找不到任何一样时，打印“先做什么”，而不是一句 usage；
+  - `--dry-run` 只打印解析结果（本轮据此验证：`http: target\release\fgui-http.exe`、
+    `dist: apps/viewer/dist`）；
+  - 3 个单测（产物定位、本体定位、缺失时不误报）。
+- **根 `package.json`**：`npm start` / `npm run play` → `node scripts/start-editor.mjs`，
+  `npm run build` → 编译 `rea`+`fgui-http` 并构建前端，`npm test` → `cargo test`。
+  给按 npm 约定找入口的启动器一个明确目标。
+- **根 `start-editor.cmd`**：双击即启动（带可选端口/工程参数，末尾 `pause`）。
+- **`roundtrip.exe` 无参数时多打两行**：说明它是回归工具、不是编辑器，并指向
+  `rea.exe` / `scripts/start-editor.mjs`（下次再被“选错”也有话可说，退出码仍为 2）。
+- **`fgui-http --open`**：端口上已有旧实例时也会打开那个实例的地址（以前只打印一行就退出，
+  双击的人会以为没反应）。
+- **打包**：`scripts/release.mjs` 把 `rea.exe` 放到包根，`start-viewer.cmd` 改调
+  `rea.exe`（不再自己拼 `--static` 路径），包 README 增加“`tools/` 不是编辑器”的提示与
+  根目录入口表；`scripts/start-editor.mjs` 改为同时编译 `rea` + `fgui-http`，
+  并对 `--port` 做健壮解析（空值/非法值回落 7878）。
+
+**验证**：`cargo test -p fgui-http --bins` 8 项全绿（5 + rea 的 3）；
+`target\release\rea.exe --dry-run` 输出正确路径；`node scripts/start-editor.mjs --keep`
+实测 `listening on http://127.0.0.1:7878` + `opened …` + `就绪`；
+`cargo clippy -p fgui-http -p fgui-xml -D warnings`、`cargo fmt --check`、
+`node --check` 两个脚本通过。
+
+**边界（已知）**：
+
+- `rea.exe` 只是启动器，不内置服务；它必须能和 `fgui-http.exe`（以及 `viewer/` 或
+  `apps/viewer/dist`）同时存在。
+- 打包目录要重新跑 `node scripts/release.mjs` 才会有 `rea.exe`；旧包仍只有
+  `fgui-http.exe` + `start-viewer.cmd`。
+- 外部启动器到底按什么规则挑 exe（名字/顺序/环境变量）仍未知；本轮只能保证
+  “与产品同名的 rea.exe 存在且可用”，并让被误选时输出可读提示。
+
+## 55. “打开组件后完全无法编辑属性”修复（2026-11-08 第十五批）
+
+现象（用户）：编辑器起来了，但**打开组件后属性一个也改不了**。
+
+原因（**已确认**，读本地代码 + 浏览器实测）：属性区里的“基本属性/类型属性”是把官方
+面板画在 `<canvas>` 上的虚拟控件（`basicProps` / `typePanel` 两个 `Stage`）。要输入，
+必须由 `Stage` 把指针与键盘映射进面板内部；`basicProps` 这一侧连 `@hit` 都没接，
+所以点 X/Y/宽高没有任何输入框出现——观感就是“完全无法编辑”。另外“更多属性”藏在
+折叠的 `<details>` 里且要求先选中元件，而“组件属性…”按钮被 `v-if="typePanel"` 挡住
+（没选中元件时根本不显示）。
+
+改动（`apps/viewer/src/Shell.vue`）：
+
+- **新增“可直接输入”的属性面板 `.shell-quick`**（真正的 HTML `<input>`，不依赖画布命中），
+  放在检查器最上面：
+  - 组件一段：根尺寸（宽/高）+「应用尺寸」（写 `element: ''` 的 set 命令）；
+  - 元件一段：名称 / X / Y / 宽 / 高 / 旋转 / 透明度% / 缩放X / 缩放Y + 可见 / 可触摸 / 变灰
+    +「应用（可撤销）」「还原」；
+  - 值格式按 FairyGUI 约定：`xy="x,y"`、`size="w,h"`、`alpha` 存小数（面板显示百分比）、
+    `scale="sx,sy"`、`visible/touchable="false"`、`grayed="true"`；回到默认值时**删属性**而不是写默认值。
+  - 所有写入都走已有命令层（`set`），所以与拖拽/菜单共用同一套撤销栈。
+- **不用点画布也能选中**：面板里有元件下拉（`.shell-quick-pick`），列出全部元件
+  （按深度缩进），画布命中有问题时这是保底入口。
+- **“组件属性…”不再被选中状态挡住**：从 Library 右键组件时，如果当前打开的不是它，
+  `openComponentProps` 会**先自动打开那个组件**再弹窗（以前只提示“请先打开”，等于点不动）。
+- 暴露给冒烟脚本的 API 补齐：`docInfo`、`quickProps`、`setQuickRootField`、
+  `setQuickElementField`、`toggleQuickFlag`、`applyQuickRoot`、`applyQuickEl`、
+  `resetQuickDraft`、`quickPickElement`、`docUndo`/`docRedo`、`libraryClipboardItems`、
+  `setComponentPropDraft`/`componentPropsDraftValues`。
+  （**注意**：`defineExpose` 里的 `ref` 不会自动拆包，脚本必须用这些包装方法，
+  不能直接 `s.componentPropsDraft.mask = x`——那样改的是 ref 对象本身。）
+
+**浏览器实测（新增 `scripts/shell_quick_props_smoke.mjs`，会自己起临时服务 + 工程副本）**：
+
+```
+19/19 通过
+打开组件文档 / 属性面板出现 / 下拉框可选中元件 / 面板读到选中元件
+写入元件属性 / xy·rotation·alpha·scale·visible 写对 / 面板已刷新为磁盘值
+可撤销 / 撤销后回到原值
+写入组件尺寸 / 组件 size 写对
+组件属性对话框可打开 / 字段可填 / 可保存 / mask 写对
+```
+
+同时把上一批写的 `scripts/shell_library_folder_smoke.mjs` 真正跑起来了（以前只做过
+`node --check`），并修掉脚本自身的三个问题：默认端口应为 7878、`.shell-library` 里
+第一个 canvas 是隐藏的预览画布（改取已渲染且面积最大的那块）、`REA_BASE` 用
+`set "X=..." &` 传会有尾随空格（URL 变非法）。修完 **38/38 通过**，其中
+`componentPropsOpen/Saved/Written/Reverted` 全绿——组件属性确实写盘并能还原。
+
+**验证**：`cargo test --release` 全绿（新增 `element_quick_props_write_pair_attrs_and_undo`，
+覆盖面板写出的 `xy/size/rotation/alpha/scale/visible/grayed` 与 remove 路径）；
+`cargo fmt --check`、`cargo clippy ... -D warnings`、`npx vue-tsc`、`npm run build` 全过。
+
+**边界（已知）**：
+
+- 画布版“基本属性/类型属性”仍是只渲染不接收输入；本轮是用 DOM 面板绕开，不是让它可点。
+  要把画布面板本身做成可输入，需要 `Stage` 的事件映射（未做）。
+- 新面板只覆盖常用属性（位置/尺寸/旋转/透明度/缩放/名称/可见性）；`size` 之外的类型专有
+  字段仍走原来的类型面板与 JSON 属性编辑。
+- 元件下拉列的是当前文档的全部元件（含子级），深模板时列表较长。

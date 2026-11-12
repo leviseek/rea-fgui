@@ -39,6 +39,8 @@ struct AppState {
     /// 显式 dev：允许任意 Origin（Vite 5178 等），仅此模式开 permissive CORS。
     dev: bool,
     port: u16,
+    /// 收到 `/api/shutdown` 时通知主循环退出（给启动脚本“先关旧实例再起新的”用）。
+    shutdown: std::sync::Arc<tokio::sync::Notify>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -631,6 +633,99 @@ async fn create_folder(
 }
 
 #[derive(Debug, Deserialize)]
+struct RenameFolderBody {
+    project: Option<String>,
+    package: String,
+    path: String,
+    name: String,
+}
+
+async fn rename_folder(
+    State(state): State<AppState>,
+    Json(body): Json<RenameFolderBody>,
+) -> Response {
+    let p = match resolve_project(&state, body.project.as_deref()) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    match p.rename_folder(&body.package, &body.path, &body.name) {
+        Ok(r) => Json(r).into_response(),
+        Err(e) => fail(e.to_string()),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct DeleteFolderBody {
+    project: Option<String>,
+    package: String,
+    path: String,
+    #[serde(default)]
+    dry_run: bool,
+    #[serde(default)]
+    force: bool,
+}
+
+async fn delete_folder(
+    State(state): State<AppState>,
+    Json(body): Json<DeleteFolderBody>,
+) -> Response {
+    let p = match resolve_project(&state, body.project.as_deref()) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    match p.delete_folder(&body.package, &body.path, body.dry_run, body.force) {
+        Ok(r) => Json(r).into_response(),
+        Err(e) => fail(e.to_string()),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct DuplicateFolderBody {
+    project: Option<String>,
+    package: String,
+    path: String,
+}
+
+async fn duplicate_folder(
+    State(state): State<AppState>,
+    Json(body): Json<DuplicateFolderBody>,
+) -> Response {
+    let p = match resolve_project(&state, body.project.as_deref()) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    match p.duplicate_folder(&body.package, &body.path) {
+        Ok(r) => Json(r).into_response(),
+        Err(e) => fail(e.to_string()),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct PasteBody {
+    project: Option<String>,
+    package: String,
+    #[serde(default)]
+    path: Option<String>,
+    #[serde(default)]
+    items: Vec<fgui_model::resourceedit::PasteItem>,
+}
+
+async fn paste_resources(State(state): State<AppState>, Json(body): Json<PasteBody>) -> Response {
+    let p = match resolve_project(&state, body.project.as_deref()) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    match p.paste_resources(
+        &body.package,
+        body.path.as_deref().unwrap_or("/"),
+        &body.items,
+    ) {
+        Ok(r) => Json(r).into_response(),
+        Err(e) => fail(e.to_string()),
+    }
+}
+
+#[derive(Debug, Deserialize)]
 struct ExportedBody {
     project: Option<String>,
     package: String,
@@ -971,6 +1066,97 @@ async fn reveal(State(state): State<AppState>, Json(body): Json<RevealBody>) -> 
     Json(serde_json::json!({
         "path": canonical.display().to_string(),
         "exists": exists,
+        "dry_run": body.dry_run,
+        "spawned": spawned,
+    }))
+    .into_response()
+}
+
+#[derive(Debug, Deserialize)]
+struct OpenBody {
+    project: Option<String>,
+    package: String,
+    #[serde(default)]
+    id: Option<String>,
+    #[serde(default)]
+    path: Option<String>,
+    #[serde(default)]
+    dry_run: bool,
+}
+
+/// 用系统默认程序打开资源文件（`Open with Default`）。目录则退回资源管理器。
+#[cfg(windows)]
+fn spawn_open_file(path: &std::path::Path) -> Result<(), String> {
+    std::process::Command::new("cmd")
+        .arg("/c")
+        .arg("start")
+        .arg("")
+        .arg(path)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("调用默认程序失败：{e}"))
+}
+
+#[cfg(not(windows))]
+fn spawn_open_file(path: &std::path::Path) -> Result<(), String> {
+    std::process::Command::new("xdg-open")
+        .arg(path)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("调用默认程序失败：{e}"))
+}
+
+async fn open_external(State(state): State<AppState>, Json(body): Json<OpenBody>) -> Response {
+    let p = match resolve_project(&state, body.project.as_deref()) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    let pkg = match p.package(&body.package) {
+        Ok(pkg) => pkg,
+        Err(e) => return fail(e.to_string()),
+    };
+    let target = if let Some(id) = body.id.as_deref().filter(|s| !s.trim().is_empty()) {
+        match pkg.resource_by_id(id).or_else(|| pkg.resource_by_name(id)) {
+            Some(res) => pkg.resource_file(res),
+            None => return fail(format!("资源 {id} 不存在")),
+        }
+    } else if let Some(path) = body.path.as_deref().filter(|s| !s.trim().is_empty()) {
+        if path.split('/').any(|seg| seg == "..") {
+            return fail(format!("包内路径不能包含 ..：{path}"));
+        }
+        pkg.dir().join(path.trim_start_matches('/'))
+    } else {
+        pkg.dir().to_path_buf()
+    };
+    let canonical = match target.canonicalize() {
+        Ok(v) => v,
+        Err(e) => return fail(format!("路径不存在：{}（{e}）", target.display())),
+    };
+    let root = match p.root.canonicalize() {
+        Ok(v) => v,
+        Err(e) => return fail(format!("工程根目录无法解析：{e}")),
+    };
+    if !canonical.starts_with(&root) {
+        return fail("拒绝打开工程目录之外的路径".into());
+    }
+    let is_dir = canonical.is_dir();
+    let spawned = if body.dry_run {
+        false
+    } else {
+        let opened = if is_dir {
+            spawn_reveal(&canonical, false)
+        } else {
+            spawn_open_file(&canonical)
+        };
+        match opened {
+            Ok(()) => true,
+            Err(e) => return fail(e),
+        }
+    };
+    Json(serde_json::json!({
+        "path": canonical.display().to_string(),
+        "is_dir": is_dir,
+        "kind": if is_dir { "folder" } else { "file" },
         "dry_run": body.dry_run,
         "spawned": spawned,
     }))
@@ -1566,6 +1752,12 @@ async fn health() -> Json<Value> {
     Json(serde_json::json!({ "ok": true, "service": "fgui-http" }))
 }
 
+/// 关掉本实例（本地启动脚本用它给新版本腾位置；只监听 127.0.0.1）。
+async fn shutdown(State(state): State<AppState>) -> Json<Value> {
+    state.shutdown.notify_one();
+    Json(serde_json::json!({ "ok": true, "stopping": true }))
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut port: u16 = 7878;
@@ -1575,6 +1767,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .ok()
         .filter(|t| !t.trim().is_empty());
     let mut dev = false;
+    let mut open_browser = false;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -1583,6 +1776,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             "--project" => bound = args.next().map(PathBuf::from),
             "--token" => token = args.next().filter(|t| !t.trim().is_empty()),
             "--dev" => dev = true,
+            "--open" => open_browser = true,
             other => eprintln!("unknown arg: {other}"),
         }
     }
@@ -1609,9 +1803,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         token,
         dev,
         port,
+        shutdown: std::sync::Arc::new(tokio::sync::Notify::new()),
     };
     let api = Router::new()
         .route("/api/health", get(health))
+        .route("/api/shutdown", post(shutdown))
         .route("/api/info", get(info))
         .route("/api/resources", get(resources))
         .route("/api/component", get(component))
@@ -1636,6 +1832,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/api/resource/delete", post(delete_resource))
         .route("/api/resource/copy", post(copy_resource))
         .route("/api/resource/folder", post(create_folder))
+        .route("/api/resource/folder/rename", post(rename_folder))
+        .route("/api/resource/folder/duplicate", post(duplicate_folder))
+        .route("/api/resource/folder/delete", post(delete_folder))
+        .route("/api/resource/paste", post(paste_resources))
+        .route("/api/open", post(open_external))
         .route("/api/resource/exported", post(set_resource_exported))
         .route("/api/resource/replace", post(replace_resource))
         .route("/api/package", get(package_meta))
@@ -1649,7 +1850,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/api/import", post(import_asset))
         .route("/api/publish", post(publish))
         .layer(middleware::from_fn_with_state(state.clone(), guard))
-        .with_state(state);
+        .with_state(state.clone());
 
     let mut app = if dev {
         api.layer(CorsLayer::permissive())
@@ -1661,16 +1862,155 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         eprintln!("static: serving viewer from given dir");
     }
 
-    let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+    // 先真正绑定再打印地址：以前是先打印后 bind，端口被占用时会先报 “listening”，
+    // 用户看到的是一个假的成功行 + 一条原始报错，等于“启动不了”。
+    let (listener, addr) = match bind_with_fallback(port).await {
+        Ok(v) => v,
+        Err(e) => {
+            // 端口被占：如果占着它的已经是一个 fgui-http，就别再起第二个，
+            // 直接把可用地址告诉用户（这是“无法启动”最常见的原因）。
+            if let Some(existing) = probe_existing_instance(port) {
+                println!("already running on http://{existing}");
+                println!("即已有一个 rea 编辑器实例在 {existing}，直接打开它；");
+                println!(
+                    "如果要跑当前这份新程序，先关掉那个窗口（或结束旧的 fgui-http 进程）再启动。"
+                );
+                if open_browser {
+                    let url = format!("http://{existing}/");
+                    match open_in_browser(&url) {
+                        Ok(()) => println!("opened {url}"),
+                        Err(e) => println!("打不开浏览器（{e}），请手动访问 {url}"),
+                    }
+                }
+                return Ok(());
+            }
+            return Err(e);
+        }
+    };
     println!("fgui-http listening on http://{addr}");
-    let listener = tokio::net::TcpListener::bind(addr).await?;
-    axum::serve(listener, app).await?;
+    if addr.port() != port {
+        println!("（端口 {port} 已被其它程序占用，改用 {0}）", addr.port());
+    }
+    if open_browser {
+        let url = format!("http://{addr}/");
+        match open_in_browser(&url) {
+            Ok(()) => println!("opened {url}"),
+            Err(e) => println!("打不开浏览器（{e}），请手动访问 {url}"),
+        }
+    }
+    let note = state.shutdown.clone();
+    axum::serve(listener, app)
+        .with_graceful_shutdown(async move { note.notified().await })
+        .await?;
+    println!("fgui-http stopped");
     Ok(())
+}
+
+/// 用系统默认浏览器打开地址（`--open`，给双击启动的 .cmd 用：端口回退后地址才是对的）。
+#[cfg(windows)]
+fn open_in_browser(url: &str) -> Result<(), String> {
+    std::process::Command::new("cmd")
+        .arg("/c")
+        .arg("start")
+        .arg("")
+        .arg(url)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+#[cfg(not(windows))]
+fn open_in_browser(url: &str) -> Result<(), String> {
+    std::process::Command::new("xdg-open")
+        .arg(url)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+/// 绑定 `port`；被占用时依次尝试 `port+1…port+20`，全都不行才把错误抛出去。
+async fn bind_with_fallback(
+    port: u16,
+) -> Result<(tokio::net::TcpListener, std::net::SocketAddr), Box<dyn std::error::Error>> {
+    let mut last: Option<Box<dyn std::error::Error>> = None;
+    for offset in 0u16..=20 {
+        let Some(candidate) = port.checked_add(offset) else {
+            break;
+        };
+        let addr = std::net::SocketAddr::from(([127, 0, 0, 1], candidate));
+        match tokio::net::TcpListener::bind(addr).await {
+            Ok(listener) => {
+                let addr = listener.local_addr().unwrap_or(addr);
+                return Ok((listener, addr));
+            }
+            Err(e) => last = Some(Box::new(e)),
+        }
+    }
+    Err(last.unwrap_or_else(|| "没有可用端口".into()))
+}
+
+/// 端口上是否已经是一个 fgui-http：探 `/api/health` 里的 `service` 字段。
+fn probe_existing_instance(port: u16) -> Option<String> {
+    use std::io::{Read, Write};
+    let mut stream = std::net::TcpStream::connect_timeout(
+        &std::net::SocketAddr::from(([127, 0, 0, 1], port)),
+        std::time::Duration::from_millis(400),
+    )
+    .ok()?;
+    stream
+        .set_read_timeout(Some(std::time::Duration::from_millis(1200)))
+        .ok()?;
+    let req =
+        format!("GET /api/health HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n");
+    stream.write_all(req.as_bytes()).ok()?;
+    let mut buf = String::new();
+    stream.read_to_string(&mut buf).ok()?;
+    if buf.contains("\"service\"") && buf.contains("fgui-http") {
+        Some(format!("127.0.0.1:{port}"))
+    } else {
+        None
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn bind_falls_back_when_port_is_busy() {
+        // 先占住一个端口，再请求它：应当自动落到后面的端口，而不是直接失败。
+        let busy = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+            .await
+            .unwrap();
+        let port = busy.local_addr().unwrap().port();
+        let (_listener, addr) = bind_with_fallback(port).await.unwrap();
+        assert_ne!(addr.port(), port, "端口被占用时应当换一个");
+        assert!(addr.port() > port);
+        // 端口上不是 fgui-http 时不能误判成“已在运行”
+        assert!(probe_existing_instance(port).is_none());
+    }
+
+    #[tokio::test]
+    async fn bind_uses_requested_port_when_free() {
+        let probe = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+            .await
+            .unwrap();
+        let port = probe.local_addr().unwrap().port();
+        drop(probe);
+        // 并行跑测试时刚释放的端口也可能被别的用例抢走，所以只要求“不倒退”。
+        let (_listener, addr) = bind_with_fallback(port).await.unwrap();
+        assert!(addr.port() >= port, "应当从请求端口往后找");
+        assert!(addr.port() <= port + 20, "最多往后 20 个端口");
+    }
+
+    #[test]
+    fn component_prop_dialog_fields_exist() {
+        // 组件根属性（Com 剩余字段）必须同时出现在前端常量与命令层可写集合里。
+        let src = include_str!("../../../apps/viewer/src/Shell.vue");
+        for key in ["mask", "hitTest", "reversedMask", "fitSize", "extentionId"] {
+            assert!(src.contains(key), "Shell.vue 缺少组件属性字段 {key}");
+        }
+    }
 
     #[test]
     fn token_header_bearer_and_query() {

@@ -281,6 +281,178 @@ fn checked_commands_accept_current_expect() {
 }
 
 #[test]
+fn component_root_attrs_roundtrip_and_undo() {
+    // Com 面板剩余的 mask/hitTest/reversedMask/fitSize/extentionId 都是组件定义根属性，
+    // 用 `element: ""` 的 set 命令写入；这里验证写盘、逆命令与逐字节撤销。
+    let root = fixture("comroot");
+    let p = open(&root);
+    let before = main_xml(&root);
+    let mut attrs = BTreeMap::new();
+    attrs.insert("mask".to_string(), "n0_abcd".to_string());
+    attrs.insert("hitTest".to_string(), "n0_abcd".to_string());
+    attrs.insert("extentionId".to_string(), "ext1".to_string());
+    attrs.insert("fitSize".to_string(), "true".to_string());
+    attrs.insert("reversedMask".to_string(), "true".to_string());
+    let rep = p
+        .apply_commands(
+            &[Command::Set(SetOp {
+                package: "P".into(),
+                component: "Main.xml".into(),
+                element: String::new(),
+                attrs,
+                remove: Vec::new(),
+            })],
+            false,
+        )
+        .unwrap();
+    assert!(rep.written, "{rep:?}");
+    assert!(rep
+        .changes
+        .iter()
+        .all(|c| c.element.is_empty() || c.element == "comp1"));
+    let after = main_xml(&root);
+    for needle in [
+        r#"mask="n0_abcd""#,
+        r#"hitTest="n0_abcd""#,
+        r#"extentionId="ext1""#,
+        r#"fitSize="true""#,
+        r#"reversedMask="true""#,
+    ] {
+        assert!(after.contains(needle), "缺少 {needle}：{after}");
+    }
+    // 根元素仍在第一行，displayList 内容不变
+    assert!(after.contains(r#"<image id="n0_abcd" name="bg" xy="0,0""#));
+    assert_eq!(rep.inverse.len(), 1);
+
+    // 撤销回到写入前的字节
+    let undo = p
+        .apply_commands_checked(&rep.inverse, false, Some(&rep.files))
+        .unwrap();
+    assert!(undo.written, "{undo:?}");
+    assert_eq!(main_xml(&root), before);
+
+    // 删除属性（取消勾选）也是同一路径
+    let rep = p
+        .apply_commands(
+            &[Command::Set(SetOp {
+                package: "P".into(),
+                component: "Main.xml".into(),
+                element: String::new(),
+                attrs: BTreeMap::new(),
+                remove: vec!["size".to_string()],
+            })],
+            false,
+        )
+        .unwrap();
+    assert!(rep.written, "{rep:?}");
+    let text = main_xml(&root);
+    assert!(!text.contains("<component size="), "{text}");
+    Project::open(&root).unwrap();
+}
+
+#[test]
+fn element_quick_props_write_pair_attrs_and_undo() {
+    // 新的“可直接输入”属性面板写的就是这些属性形式：
+    // xy="x,y"、size="w,h"、alpha=小数、rotation=度、scale="sx,sy"、visible/touchable/grayed。
+    // 这里按面板产生的命令原样验证写盘 + 撤销。
+    let root = fixture("quickprops");
+    let p = open(&root);
+    let before = main_xml(&root);
+    let mut attrs = BTreeMap::new();
+    attrs.insert("xy".to_string(), "12,34".to_string());
+    attrs.insert("size".to_string(), "120,48".to_string());
+    attrs.insert("rotation".to_string(), "45".to_string());
+    attrs.insert("alpha".to_string(), "0.5".to_string());
+    attrs.insert("scale".to_string(), "2,2".to_string());
+    attrs.insert("visible".to_string(), "false".to_string());
+    attrs.insert("grayed".to_string(), "true".to_string());
+    let rep = p
+        .apply_commands(
+            &[Command::Set(SetOp {
+                package: "P".into(),
+                component: "Main.xml".into(),
+                element: "n0_abcd".into(),
+                attrs,
+                remove: Vec::new(),
+            })],
+            false,
+        )
+        .unwrap();
+    assert!(rep.written, "{rep:?}");
+    let after = main_xml(&root);
+    for needle in [
+        r#"xy="12,34""#,
+        r#"size="120,48""#,
+        r#"rotation="45""#,
+        r#"alpha="0.5""#,
+        r#"scale="2,2""#,
+        r#"visible="false""#,
+        r#"grayed="true""#,
+    ] {
+        assert!(after.contains(needle), "缺少 {needle}：{after}");
+    }
+    Project::open(&root).unwrap();
+
+    let undo = p
+        .apply_commands_checked(&rep.inverse, false, Some(&rep.files))
+        .unwrap();
+    assert!(undo.written, "{undo:?}");
+    assert_eq!(main_xml(&root), before);
+
+    // 面板“还原为默认值”时走 remove：rotation/alpha/scale/visible 都消失。
+    // 先重新写入一次（撤销之后文档已回到原状），再验证删除路径。
+    let mut again = BTreeMap::new();
+    again.insert("rotation".to_string(), "45".to_string());
+    again.insert("alpha".to_string(), "0.5".to_string());
+    again.insert("scale".to_string(), "2,2".to_string());
+    again.insert("visible".to_string(), "false".to_string());
+    again.insert("grayed".to_string(), "true".to_string());
+    p.apply_commands(
+        &[Command::Set(SetOp {
+            package: "P".into(),
+            component: "Main.xml".into(),
+            element: "n0_abcd".into(),
+            attrs: again,
+            remove: Vec::new(),
+        })],
+        false,
+    )
+    .unwrap();
+    let rep = p
+        .apply_commands(
+            &[Command::Set(SetOp {
+                package: "P".into(),
+                component: "Main.xml".into(),
+                element: "n0_abcd".into(),
+                attrs: BTreeMap::new(),
+                remove: vec![
+                    "rotation".to_string(),
+                    "alpha".to_string(),
+                    "scale".to_string(),
+                    "visible".to_string(),
+                    "grayed".to_string(),
+                ],
+            })],
+            false,
+        )
+        .unwrap();
+    assert!(rep.written, "{rep:?}");
+    let text = main_xml(&root);
+    for gone in [
+        r#"rotation="#,
+        r#"alpha="#,
+        r#"scale="#,
+        r#"visible="#,
+        r#"grayed="#,
+    ] {
+        assert!(!text.contains(gone), "仍存在 {gone}：{text}");
+    }
+    // xy / size 不受影响
+    assert!(text.contains(r#"xy="0,0""#), "{text}");
+    Project::open(&root).unwrap();
+}
+
+#[test]
 fn command_json_roundtrip() {
     let json = r#"{"type":"set","package":"P","component":"Main.xml","element":"n0","attrs":{"xy":"1,2"},"remove":[]}"#;
     let cmd: Command = serde_json::from_str(json).unwrap();

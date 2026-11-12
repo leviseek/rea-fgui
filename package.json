@@ -1,0 +1,14 @@
+{
+  "name": "rea",
+  "version": "0.1.0",
+  "private": true,
+  "description": "FairyGUI 兼容编辑器：Rust 内核 + Vue 3 外壳，本地 HTTP 服务 + 浏览器界面",
+  "scripts": {
+    "start": "node scripts/start-editor.mjs",
+    "play": "node scripts/start-editor.mjs",
+    "dev": "node scripts/start-editor.mjs --keep",
+    "build": "cargo build --release --bin rea --bin fgui-http && npm --prefix apps/viewer run build",
+    "test": "cargo test",
+    "release": "node scripts/release.mjs"
+  }
+}

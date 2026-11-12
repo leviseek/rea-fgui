@@ -66,6 +66,8 @@ fn main() {
     }
     if roots.is_empty() {
         eprintln!("usage: roundtrip --root <dir> [--root <dir>...] [--dump out.json]");
+        eprintln!("（roundtrip 是语料级字节/语义回归工具，不是编辑器。）");
+        eprintln!("  想启动编辑器：跑同目录的 rea.exe，或项目里的 node scripts/start-editor.mjs");
         std::process::exit(2);
     }
 

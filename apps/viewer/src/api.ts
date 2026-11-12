@@ -533,6 +533,110 @@ export const api = {
     if (!res.ok) throw new Error(data.error ?? res.statusText)
     return data as { id: string; name: string; path: string; file: string | null }
   },
+  renameFolder: async (body: { project: string; package: string; path: string; name: string }) => {
+    const res = await fetch('/api/resource/folder/rename', {
+      method: 'POST',
+      headers: authHeaders({ 'content-type': 'application/json' }),
+      body: JSON.stringify(body),
+    })
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error ?? res.statusText)
+    return data as { package: string; name: string; path: string; file: string }
+  },
+  duplicateFolder: async (body: { project: string; package: string; path: string }) => {
+    const res = await fetch('/api/resource/folder/duplicate', {
+      method: 'POST',
+      headers: authHeaders({ 'content-type': 'application/json' }),
+      body: JSON.stringify(body),
+    })
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error ?? res.statusText)
+    return data as {
+      package: string
+      path: string
+      name: string
+      new_path: string
+      file: string
+      resources: { id: string; name: string; path: string; file: string | null }[]
+    }
+  },
+  deleteFolder: async (body: {
+    project: string
+    package: string
+    path: string
+    dryRun?: boolean
+    force?: boolean
+  }) => {
+    const res = await fetch('/api/resource/folder/delete', {
+      method: 'POST',
+      headers: authHeaders({ 'content-type': 'application/json' }),
+      body: JSON.stringify({
+        project: body.project,
+        package: body.package,
+        path: body.path,
+        dry_run: body.dryRun ?? false,
+        force: body.force ?? false,
+      }),
+    })
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error ?? res.statusText)
+    return data as {
+      package: string
+      path: string
+      name: string
+      resources: { id: string; name: string; path: string; file: string | null }[]
+      references: string[]
+      dry_run: boolean
+      removed: boolean
+    }
+  },
+  pasteResources: async (body: {
+    project: string
+    package: string
+    path?: string
+    items: { package: string; id: string }[]
+  }) => {
+    const res = await fetch('/api/resource/paste', {
+      method: 'POST',
+      headers: authHeaders({ 'content-type': 'application/json' }),
+      body: JSON.stringify(body),
+    })
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error ?? res.statusText)
+    return data as {
+      package: string
+      path: string
+      items: { id: string; name: string; path: string; file: string | null }[]
+    }
+  },
+  openExternal: async (body: {
+    project: string
+    package: string
+    id?: string
+    path?: string
+    dryRun?: boolean
+  }) => {
+    const res = await fetch('/api/open', {
+      method: 'POST',
+      headers: authHeaders({ 'content-type': 'application/json' }),
+      body: JSON.stringify({
+        project: body.project,
+        package: body.package,
+        id: body.id,
+        path: body.path,
+        dry_run: body.dryRun ?? false,
+      }),
+    })
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error ?? res.statusText)
+    return data as {
+      path: string
+      is_dir: boolean
+      kind: string
+      dry_run: boolean
+      spawned: boolean
+    }
+  },
   packageInfo: (project: string, packageName: string) =>
     get<{
       package: string

@@ -3,9 +3,9 @@
 //! 资源 id 不变时，组件里的 `src` 引用仍然有效；`fileName` 只是显示缓存。
 //! 所有写入走工程锁、原子写；文件失败时尽量回滚已改的文件名。
 
-use crate::{Error, Project, ProjectLock, Result};
+use crate::{Error, Package, Project, ProjectLock, ResourceInfo, Result};
 use fgui_xml::{escape, parse, write_raw, write_raw_element, Attr, Document, Element, Node};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::path::Path;
 
@@ -45,6 +45,33 @@ pub struct RemovePackageReport {
     pub references: Vec<String>,
     /// 仍存在的分支副本目录（只提示，不随主干删除）。
     pub branch_dirs: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct FolderDeleteReport {
+    pub package: String,
+    pub path: String,
+    pub name: String,
+    /// 该文件夹下将被删除的资源（dry_run 时也会列出）。
+    pub resources: Vec<ResourceEditReport>,
+    /// 仍引用这些资源的组件（`包/组件.xml`）。
+    pub references: Vec<String>,
+    pub dry_run: bool,
+    pub removed: bool,
+}
+
+/// Paste All 的一项：来源包 + 资源 id。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PasteItem {
+    pub package: String,
+    pub id: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct PasteReport {
+    pub package: String,
+    pub path: String,
+    pub items: Vec<ResourceEditReport>,
 }
 
 fn normalize_path(path: &str) -> Result<String> {
@@ -652,6 +679,470 @@ impl Project {
             file: rel_file(&self.root, &dst),
         })
     }
+
+    /// 文件夹重命名：移动磁盘目录，并把 package.xml 里该目录下所有资源的 `path`
+    /// 前缀一起改写。资源 id 不变，所以组件里的 `src` 引用不受影响。
+    pub fn rename_folder(&self, package: &str, path: &str, new_name: &str) -> Result<FolderReport> {
+        validate_name(new_name)?;
+        let path = normalize_path(path)?;
+        let new_prefix = folder_rename_prefix(&path, new_name)?;
+        let pkg = self.package(package)?;
+        let pkg_dir = pkg.dir().to_path_buf();
+        let old_dir = pkg_dir.join(path.trim_start_matches('/'));
+        if !old_dir.is_dir() {
+            return Err(Error::NotFound(format!("文件夹 {path}")));
+        }
+        let new_dir = pkg_dir.join(new_prefix.trim_start_matches('/'));
+        if new_dir == old_dir {
+            return Ok(FolderReport {
+                package: pkg.info.dir.clone(),
+                name: new_name.to_string(),
+                path: new_prefix,
+                file: rel_file(&self.root, &old_dir).unwrap_or_default(),
+            });
+        }
+        if new_dir.exists() {
+            return Err(Error::Invalid(format!("文件夹已存在：{new_prefix}")));
+        }
+        let _lock = ProjectLock::acquire(&self.root)?;
+        let pkg_file = pkg_dir.join("package.xml");
+        let text = std::fs::read_to_string(&pkg_file)?;
+        let mut doc = parse(&text)?;
+        if let Some(resources) = resources_mut(&mut doc) {
+            for node in resources.children.iter_mut() {
+                let Node::Elem(el) = node else { continue };
+                let Some(cur) = el.attr("path").map(str::to_string) else {
+                    continue;
+                };
+                if cur.starts_with(&path) {
+                    let rest = cur[path.len()..].to_string();
+                    set_attr(el, "path", &format!("{new_prefix}{rest}"));
+                }
+            }
+        }
+        let out = write_raw(&doc);
+        parse(&out).map_err(|e| Error::Invalid(format!("写入后 package.xml 非法：{e}")))?;
+        if let Some(parent) = new_dir.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::rename(&old_dir, &new_dir)?;
+        if let Err(e) = crate::write_atomic(&pkg_file, out.as_bytes()) {
+            let _ = std::fs::rename(&new_dir, &old_dir);
+            return Err(e);
+        }
+        Ok(FolderReport {
+            package: pkg.info.dir.clone(),
+            name: new_name.to_string(),
+            path: new_prefix.clone(),
+            file: rel_file(&self.root, &new_dir).unwrap_or_default(),
+        })
+    }
+
+    /// 删除文件夹（连同其下所有资源）。有组件引用这些资源时拒绝删除，除非 `force`。
+    /// `dry_run` 只列出将被删除的资源与引用它的组件，不落盘。
+    pub fn delete_folder(
+        &self,
+        package: &str,
+        path: &str,
+        dry_run: bool,
+        force: bool,
+    ) -> Result<FolderDeleteReport> {
+        let path = normalize_path(path)?;
+        if path == "/" {
+            return Err(Error::Invalid("不能删除包根目录".into()));
+        }
+        let folder_name = path
+            .split('/')
+            .rfind(|s| !s.is_empty())
+            .unwrap_or("")
+            .to_string();
+        let pkg = self.package(package)?;
+        let pkg_dir = pkg.dir().to_path_buf();
+        let target = pkg_dir.join(path.trim_start_matches('/'));
+        let under: Vec<ResourceInfo> = pkg
+            .info
+            .resources
+            .iter()
+            .filter(|r| r.path.starts_with(&path))
+            .cloned()
+            .collect();
+        if !target.is_dir() && under.is_empty() {
+            return Err(Error::NotFound(format!("文件夹 {path}")));
+        }
+        let references = self.resource_references(pkg, &under);
+        let listed: Vec<ResourceEditReport> = under
+            .iter()
+            .map(|r| ResourceEditReport {
+                id: r.id.clone(),
+                name: r.name.clone(),
+                path: r.path.clone(),
+                file: r.file.clone(),
+            })
+            .collect();
+        if !references.is_empty() && !dry_run && !force {
+            return Err(Error::Invalid(format!(
+                "文件夹 {} 下 {} 个资源仍被 {} 个组件引用，先解除引用再删除：{}",
+                path,
+                under.len(),
+                references.len(),
+                references
+                    .iter()
+                    .take(5)
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )));
+        }
+        if dry_run {
+            return Ok(FolderDeleteReport {
+                package: pkg.info.dir.clone(),
+                path,
+                name: folder_name,
+                resources: listed,
+                references,
+                dry_run: true,
+                removed: false,
+            });
+        }
+        let _lock = ProjectLock::acquire(&self.root)?;
+        let pkg_file = pkg_dir.join("package.xml");
+        let text = std::fs::read_to_string(&pkg_file)?;
+        let mut doc = parse(&text)?;
+        let ids: HashSet<String> = under.iter().map(|r| r.id.clone()).collect();
+        if let Some(resources) = resources_mut(&mut doc) {
+            let mut kept: Vec<Node> = Vec::with_capacity(resources.children.len());
+            for node in resources.children.drain(..) {
+                let drop = matches!(&node, Node::Elem(e) if e.attr("id").map(|v| ids.contains(v)).unwrap_or(false));
+                if drop {
+                    if matches!(kept.last(), Some(Node::Text(t)) if t.trim().is_empty()) {
+                        kept.pop();
+                    }
+                } else {
+                    kept.push(node);
+                }
+            }
+            resources.children = kept;
+        }
+        let out = write_raw(&doc);
+        parse(&out).map_err(|e| Error::Invalid(format!("写入后 package.xml 非法：{e}")))?;
+        crate::write_atomic(&pkg_file, out.as_bytes())?;
+        for r in &under {
+            let file = pkg.resource_file(r);
+            if file.is_file() {
+                std::fs::remove_file(&file)?;
+            }
+        }
+        if target.is_dir() {
+            std::fs::remove_dir_all(&target)?;
+        }
+        Ok(FolderDeleteReport {
+            package: pkg.info.dir.clone(),
+            path,
+            name: folder_name,
+            resources: listed,
+            references,
+            dry_run: false,
+            removed: true,
+        })
+    }
+
+    /// “Paste All”：把剪贴板里的资源复制到 `path` 目录。同名自动加 `_copy` 后缀，
+    /// 新资源分配新 id；任何一步失败都会把 package.xml 恢复原字节并删掉已复制的文件。
+    pub fn paste_resources(
+        &self,
+        package: &str,
+        path: &str,
+        items: &[PasteItem],
+    ) -> Result<PasteReport> {
+        if items.is_empty() {
+            return Err(Error::Invalid("剪贴板里没有资源".into()));
+        }
+        let path = normalize_path(path)?;
+        let pkg = self.package(package)?;
+        let pkg_dir = pkg.dir().to_path_buf();
+        let pkg_file = pkg_dir.join("package.xml");
+        let snapshot = std::fs::read_to_string(&pkg_file)?;
+        let mut existing: HashSet<String> =
+            pkg.info.resources.iter().map(|r| r.id.clone()).collect();
+        let mut taken: HashSet<String> = pkg
+            .info
+            .resources
+            .iter()
+            .filter(|r| r.path == path)
+            .map(|r| r.name.clone())
+            .collect();
+        let _lock = ProjectLock::acquire(&self.root)?;
+        let mut created: Vec<std::path::PathBuf> = Vec::new();
+        let mut reports: Vec<ResourceEditReport> = Vec::new();
+        let result = (|| -> Result<()> {
+            for item in items {
+                let src_pkg = self.package(&item.package)?;
+                let res = src_pkg
+                    .resource_by_id(&item.id)
+                    .or_else(|| src_pkg.resource_by_name(&item.id))
+                    .ok_or_else(|| Error::NotFound(format!("资源 {}", item.id)))?;
+                let name = unique_resource_name(&res.name, &taken);
+                taken.insert(name.clone());
+                let src_file = src_pkg.resource_file(res);
+                let dst = pkg_dir.join(path.trim_start_matches('/')).join(&name);
+                if src_file.is_file() {
+                    if let Some(parent) = dst.parent() {
+                        std::fs::create_dir_all(parent)?;
+                    }
+                    std::fs::copy(&src_file, &dst)?;
+                    created.push(dst.clone());
+                }
+                let id = next_id(&existing, &format!("{package}:paste:{}:{name}", res.id));
+                existing.insert(id.clone());
+                let src_text = std::fs::read_to_string(src_pkg.dir().join("package.xml"))?;
+                let mut src_doc = parse(&src_text)?;
+                let line = resource_elem(&mut src_doc, &res.id)
+                    .map(|el| {
+                        let mut clone = el.clone();
+                        set_attr(&mut clone, "id", &id);
+                        set_attr(&mut clone, "name", &name);
+                        if path == "/" {
+                            remove_attr(&mut clone, "path");
+                        } else {
+                            set_attr(&mut clone, "path", &path);
+                        }
+                        write_raw_element(&clone)
+                    })
+                    .ok_or_else(|| Error::NotFound(format!("资源 {} 的 XML 节点", res.id)))?;
+                insert_resource_line(&pkg_file, &line)?;
+                reports.push(ResourceEditReport {
+                    id,
+                    name,
+                    path: path.clone(),
+                    file: rel_file(&self.root, &dst),
+                });
+            }
+            Ok(())
+        })();
+        if let Err(e) = result {
+            let _ = crate::write_atomic(&pkg_file, snapshot.as_bytes());
+            for file in created {
+                let _ = std::fs::remove_file(file);
+            }
+            return Err(e);
+        }
+        Ok(PasteReport {
+            package: pkg.info.dir.clone(),
+            path,
+            items: reports,
+        })
+    }
+
+    /// 复制整个文件夹（官方 Library 的 Duplicate）：递归复制磁盘目录到 `<名>_copy`，
+    /// 并为每个资源分配新 id、把 `path` 前缀改到新目录。失败按快照回滚。
+    pub fn duplicate_folder(&self, package: &str, path: &str) -> Result<FolderDuplicateReport> {
+        let path = normalize_path(path)?;
+        let segs: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
+        let Some(name) = segs.last() else {
+            return Err(Error::Invalid(
+                "不能复制包根目录，请复制其中的文件夹".into(),
+            ));
+        };
+        let pkg = self.package(package)?;
+        let pkg_dir = pkg.dir().to_path_buf();
+        let src_dir = pkg_dir.join(path.trim_start_matches('/'));
+        if !src_dir.is_dir() {
+            return Err(Error::NotFound(format!("文件夹 {path}")));
+        }
+        let existing: HashSet<String> = pkg.info.resources.iter().map(|r| r.id.clone()).collect();
+        let taken: HashSet<String> = pkg.info.resources.iter().map(|r| r.name.clone()).collect();
+        let mut used_folders: HashSet<String> =
+            pkg.info.resources.iter().map(|r| r.path.clone()).collect();
+        if let Ok(folders) = pkg.folders() {
+            used_folders.extend(folders);
+        }
+        let mut n = 1;
+        let new_name = loop {
+            let candidate = if n == 1 {
+                format!("{name}_copy")
+            } else {
+                format!("{name}_copy{n}")
+            };
+            let candidate_path = folder_prefix(&path, &candidate)?;
+            if !used_folders.contains(&candidate_path)
+                && !pkg_dir
+                    .join(candidate_path.trim_start_matches('/'))
+                    .exists()
+            {
+                break candidate;
+            }
+            n += 1;
+        };
+        let new_path = folder_prefix(&path, &new_name)?;
+        let dst_dir = pkg_dir.join(new_path.trim_start_matches('/'));
+
+        let under: Vec<ResourceInfo> = pkg
+            .info
+            .resources
+            .iter()
+            .filter(|r| r.path.starts_with(&path))
+            .cloned()
+            .collect();
+
+        let _lock = ProjectLock::acquire(&self.root)?;
+        let pkg_file = pkg_dir.join("package.xml");
+        let snapshot = std::fs::read_to_string(&pkg_file)?;
+        let src_text = snapshot.clone();
+        let mut src_doc = parse(&src_text)?;
+        let mut next_ids = existing.clone();
+        let mut lines: Vec<String> = Vec::new();
+        let mut reports: Vec<ResourceEditReport> = Vec::new();
+        let result = (|| -> Result<()> {
+            copy_dir_all(&src_dir, &dst_dir)?;
+            for res in &under {
+                let id = next_id(&next_ids, &format!("{package}:dup:{}:{new_path}", res.id));
+                next_ids.insert(id.clone());
+                let rest = res.path[path.len()..].to_string();
+                let target_path = format!("{new_path}{rest}");
+                let mut node = resource_elem(&mut src_doc, &res.id)
+                    .cloned()
+                    .ok_or_else(|| Error::NotFound(format!("资源 {} 的 XML 节点", res.id)))?;
+                set_attr(&mut node, "id", &id);
+                if target_path != "/" {
+                    set_attr(&mut node, "path", &target_path);
+                } else {
+                    remove_attr(&mut node, "path");
+                }
+                lines.push(fgui_xml::write_raw_element(&node));
+                reports.push(ResourceEditReport {
+                    id,
+                    name: res.name.clone(),
+                    path: target_path,
+                    file: rel_file(&self.root, &dst_dir.join(&res.name)),
+                });
+            }
+            for line in &lines {
+                insert_resource_line(&pkg_file, line)?;
+            }
+            Ok(())
+        })();
+        if let Err(e) = result {
+            let _ = crate::write_atomic(&pkg_file, snapshot.as_bytes());
+            let _ = std::fs::remove_dir_all(&dst_dir);
+            return Err(e);
+        }
+        let _ = taken;
+        Ok(FolderDuplicateReport {
+            package: pkg.info.dir.clone(),
+            path,
+            name: new_name,
+            new_path: new_path.clone(),
+            file: rel_file(&self.root, &dst_dir).unwrap_or_default(),
+            resources: reports,
+        })
+    }
+
+    /// 扫全工程组件，统计引用了这些资源的组件（`src="<id>"` 或 `ui://<包 id><id>`）。
+    fn resource_references(&self, pkg: &Package, resources: &[ResourceInfo]) -> Vec<String> {
+        let mut hits = Vec::new();
+        if resources.is_empty() {
+            return hits;
+        }
+        let needles: Vec<String> = resources
+            .iter()
+            .flat_map(|r| {
+                [
+                    format!("src=\"{}\"", r.id),
+                    format!("ui://{}{}", pkg.info.id, r.id),
+                ]
+            })
+            .collect();
+        for (owner, component, path) in self.component_files() {
+            let Ok(text) = std::fs::read_to_string(&path) else {
+                continue;
+            };
+            if needles.iter().any(|needle| text.contains(needle.as_str())) {
+                hits.push(format!("{}/{}", owner.info.dir, component));
+            }
+        }
+        hits.sort();
+        hits.dedup();
+        hits
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct FolderDuplicateReport {
+    pub package: String,
+    /// 被复制的源目录（带尾斜杠）。
+    pub path: String,
+    /// 新目录名（不含路径）。
+    pub name: String,
+    pub new_path: String,
+    pub file: String,
+    pub resources: Vec<ResourceEditReport>,
+}
+
+/// `path` 所在父目录 + `name` → 新前缀（带尾斜杠）。
+fn folder_prefix(path: &str, name: &str) -> Result<String> {
+    let segs: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
+    if segs.is_empty() {
+        return Err(Error::Invalid("包根目录没有父目录".into()));
+    }
+    let parent = if segs.len() <= 1 {
+        "/".to_string()
+    } else {
+        format!("/{}/", segs[..segs.len() - 1].join("/"))
+    };
+    Ok(format!("{parent}{name}/"))
+}
+
+/// 递归复制目录（含空目录与子目录）。
+fn copy_dir_all(src: &Path, dst: &Path) -> Result<()> {
+    std::fs::create_dir_all(dst)?;
+    for entry in std::fs::read_dir(src)? {
+        let entry = entry?;
+        let from = entry.path();
+        let to = dst.join(entry.file_name());
+        if from.is_dir() {
+            copy_dir_all(&from, &to)?;
+        } else if from.is_file() {
+            std::fs::copy(&from, &to)?;
+        }
+    }
+    Ok(())
+}
+
+/// 文件夹改名后的新前缀：`/a/b/` + `c` → `/a/c/`；包根目录不可改名。
+fn folder_rename_prefix(path: &str, new_name: &str) -> Result<String> {
+    let segs: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
+    if segs.is_empty() {
+        return Err(Error::Invalid("不能重命名包根目录".into()));
+    }
+    let parent = if segs.len() <= 1 {
+        "/".to_string()
+    } else {
+        format!("/{}/", segs[..segs.len() - 1].join("/"))
+    };
+    Ok(format!("{parent}{new_name}/"))
+}
+
+/// 目标目录里的重名资源：`a.png` → `a_copy.png` → `a_copy2.png`。
+fn unique_resource_name(name: &str, taken: &HashSet<String>) -> String {
+    if !taken.contains(name) {
+        return name.to_string();
+    }
+    let (stem, ext) = match name.rsplit_once('.') {
+        Some((s, e)) => (s.to_string(), format!(".{e}")),
+        None => (name.to_string(), String::new()),
+    };
+    let mut n = 1;
+    loop {
+        let candidate = if n == 1 {
+            format!("{stem}_copy{ext}")
+        } else {
+            format!("{stem}_copy{n}{ext}")
+        };
+        if !taken.contains(&candidate) {
+            return candidate;
+        }
+        n += 1;
+    }
 }
 
 #[cfg(test)]
@@ -779,5 +1270,186 @@ mod tests {
         let p = Project::open(&root).unwrap();
         p.remove_package("Test", false).unwrap();
         assert!(!root.join("assets/Test").exists());
+    }
+
+    #[test]
+    fn duplicate_folder_copies_tree_with_new_ids() {
+        let root = temp_project("dupfolder");
+        let sub = root.join("assets/Test/img/sub");
+        std::fs::create_dir_all(root.join("assets/Test/img/empty")).unwrap();
+        std::fs::create_dir_all(&sub).unwrap();
+        std::fs::write(root.join("assets/Test/img/a.png"), b"png-a").unwrap();
+        std::fs::write(sub.join("b.png"), b"png-b").unwrap();
+        std::fs::write(
+            root.join("assets/Test/package.xml"),
+            "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<packageDescription id=\"testpkg\">\n  <resources>\n    <image id=\"img01\" name=\"a.png\" path=\"/img/\"/>\n    <image id=\"img02\" name=\"b.png\" path=\"/img/sub/\"/>\n  </resources>\n</packageDescription>\n",
+        )
+        .unwrap();
+        let p = Project::open(&root).unwrap();
+        let rep = p.duplicate_folder("Test", "/img/").unwrap();
+        assert_eq!(rep.name, "img_copy");
+        assert_eq!(rep.new_path, "/img_copy/");
+        assert_eq!(rep.resources.len(), 2);
+        assert!(root.join("assets/Test/img_copy/a.png").is_file());
+        assert!(root.join("assets/Test/img_copy/sub/b.png").is_file());
+        assert!(
+            root.join("assets/Test/img_copy/empty").is_dir(),
+            "空目录也要复制"
+        );
+        // 原件保留
+        assert!(root.join("assets/Test/img/a.png").is_file());
+        let text = std::fs::read_to_string(root.join("assets/Test/package.xml")).unwrap();
+        parse(&text).unwrap();
+        assert_eq!(text.matches("name=\"a.png\"").count(), 2);
+        assert!(text.contains("path=\"/img_copy/\""));
+        assert!(text.contains("path=\"/img_copy/sub/\""));
+        // 新 id 不与旧 id 冲突
+        let p = Project::open(&root).unwrap();
+        let pkg = p.package("Test").unwrap();
+        let ids: std::collections::HashSet<&str> =
+            pkg.info.resources.iter().map(|r| r.id.as_str()).collect();
+        assert_eq!(ids.len(), 4);
+        assert_eq!(pkg.info.resources.len(), 4);
+        // 再复制一次 → img_copy2，且新目录名不撞已有的
+        let p = Project::open(&root).unwrap();
+        let rep2 = p.duplicate_folder("Test", "/img/").unwrap();
+        assert_eq!(rep2.name, "img_copy2");
+        assert!(root.join("assets/Test/img_copy2/a.png").is_file());
+        // 包根目录不能复制
+        assert!(p.duplicate_folder("Test", "/").is_err());
+    }
+
+    #[test]
+    fn rename_folder_rewrites_resource_paths() {
+        let root = temp_project("renamefolder");
+        let sub = root.join("assets/Test/img/sub");
+        std::fs::create_dir_all(&sub).unwrap();
+        std::fs::write(sub.join("b.png"), b"png-b").unwrap();
+        std::fs::write(
+            root.join("assets/Test/package.xml"),
+            "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<packageDescription id=\"testpkg\">\n  <resources>\n    <image id=\"img01\" name=\"a.png\" path=\"/img/\"/>\n    <image id=\"img02\" name=\"b.png\" path=\"/img/sub/\"/>\n  </resources>\n</packageDescription>\n",
+        )
+        .unwrap();
+        let p = Project::open(&root).unwrap();
+        let rep = p.rename_folder("Test", "/img/", "pics").unwrap();
+        assert_eq!(rep.path, "/pics/");
+        assert!(root.join("assets/Test/pics/a.png").is_file());
+        assert!(root.join("assets/Test/pics/sub/b.png").is_file());
+        assert!(!root.join("assets/Test/img").exists());
+        let text = std::fs::read_to_string(root.join("assets/Test/package.xml")).unwrap();
+        assert!(text.contains("id=\"img01\" name=\"a.png\" path=\"/pics/\""));
+        assert!(text.contains("id=\"img02\" name=\"b.png\" path=\"/pics/sub/\""));
+        parse(&text).unwrap();
+        let p = Project::open(&root).unwrap();
+        assert_eq!(
+            p.package("Test").unwrap().folders().unwrap(),
+            vec!["/pics/".to_string(), "/pics/sub/".to_string()]
+        );
+        // 根目录不能改名；重名文件夹拒绝
+        assert!(p.rename_folder("Test", "/", "x").is_err());
+        assert!(p.rename_folder("Test", "/pics/", "pics").is_ok());
+        std::fs::create_dir_all(root.join("assets/Test/img")).unwrap();
+        let p = Project::open(&root).unwrap();
+        assert!(p.rename_folder("Test", "/pics/", "img").is_err());
+    }
+
+    #[test]
+    fn delete_folder_checks_references_then_removes_entries() {
+        let root = temp_project("deletefolder");
+        let sub = root.join("assets/Test/img/sub");
+        std::fs::create_dir_all(&sub).unwrap();
+        std::fs::write(sub.join("b.png"), b"png-b").unwrap();
+        std::fs::write(
+            root.join("assets/Test/package.xml"),
+            "<packageDescription id=\"testpkg\">\n  <resources>\n    <image id=\"img01\" name=\"a.png\" path=\"/img/\"/>\n    <image id=\"img02\" name=\"b.png\" path=\"/img/sub/\"/>\n  </resources>\n</packageDescription>\n",
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("assets/Test/Use.png.xml"),
+            "<component size=\"10,10\"><displayList><image src=\"img02\" fileName=\"sub/b.png\"/></displayList></component>\n",
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("assets/Test/package.xml"),
+            "<packageDescription id=\"testpkg\">\n  <resources>\n    <image id=\"img01\" name=\"a.png\" path=\"/img/\"/>\n    <image id=\"img02\" name=\"b.png\" path=\"/img/sub/\"/>\n    <component id=\"com01\" name=\"Use.png.xml\" path=\"/\"/>\n  </resources>\n</packageDescription>\n",
+        )
+        .unwrap();
+
+        let p = Project::open(&root).unwrap();
+        let dry = p.delete_folder("Test", "/img/", true, false).unwrap();
+        assert!(dry.dry_run);
+        assert!(!dry.removed);
+        assert_eq!(dry.resources.len(), 2);
+        assert!(dry.references.iter().any(|r| r.ends_with("Use.png.xml")));
+        assert!(root.join("assets/Test/img/sub/b.png").is_file());
+        // 有引用时拒绝真删
+        let err = p.delete_folder("Test", "/img/", false, false).unwrap_err();
+        assert!(err.to_string().contains("Use.png.xml"), "{err}");
+        assert!(root.join("assets/Test/img").is_dir());
+
+        // force 越过引用检查
+        let p = Project::open(&root).unwrap();
+        let done = p.delete_folder("Test", "/img/", false, true).unwrap();
+        assert!(done.removed);
+        assert_eq!(done.name, "img");
+        assert!(!root.join("assets/Test/img").exists());
+        let text = std::fs::read_to_string(root.join("assets/Test/package.xml")).unwrap();
+        assert!(!text.contains("img01"));
+        assert!(!text.contains("img02"));
+        assert!(text.contains("com01"));
+        parse(&text).unwrap();
+    }
+
+    #[test]
+    fn paste_resources_dedupes_and_rolls_back() {
+        let root = temp_project("paste");
+        let p = Project::open(&root).unwrap();
+        p.create_folder("Test", "/", "new").unwrap();
+        let item = PasteItem {
+            package: "Test".to_string(),
+            id: "img01".to_string(),
+        };
+        let rep = p
+            .paste_resources("Test", "/", std::slice::from_ref(&item))
+            .unwrap();
+        assert_eq!(rep.items.len(), 1);
+        assert_eq!(rep.items[0].name, "a.png");
+        assert_ne!(rep.items[0].id, "img01");
+        assert!(root.join("assets/Test/a.png").is_file());
+        let text = std::fs::read_to_string(root.join("assets/Test/package.xml")).unwrap();
+        assert!(text.contains("name=\"a.png\""));
+        assert!(!text.contains("path=\"/\""));
+        // 再来一次 → 自动 _copy
+        let p = Project::open(&root).unwrap();
+        let rep = p
+            .paste_resources("Test", "/", std::slice::from_ref(&item))
+            .unwrap();
+        assert_eq!(rep.items[0].name, "a_copy.png");
+        assert!(root.join("assets/Test/a_copy.png").is_file());
+        // 粘贴到子文件夹
+        let p = Project::open(&root).unwrap();
+        let rep = p
+            .paste_resources("Test", "/new/", std::slice::from_ref(&item))
+            .unwrap();
+        assert_eq!(rep.path, "/new/");
+        assert!(root.join("assets/Test/new/a.png").is_file());
+        let text = std::fs::read_to_string(root.join("assets/Test/package.xml")).unwrap();
+        assert!(text.contains("path=\"/new/\""));
+        parse(&text).unwrap();
+
+        // 中途失败 → package.xml 原样恢复、复制出的文件不留
+        let before = std::fs::read_to_string(root.join("assets/Test/package.xml")).unwrap();
+        let bad = PasteItem {
+            package: "Test".to_string(),
+            id: "nosuch".to_string(),
+        };
+        let p = Project::open(&root).unwrap();
+        let err = p
+            .paste_resources("Test", "/new/", &[item.clone(), bad])
+            .unwrap_err();
+        assert!(err.to_string().contains("nosuch"), "{err}");
+        let after = std::fs::read_to_string(root.join("assets/Test/package.xml")).unwrap();
+        assert_eq!(before, after);
+        assert!(!root.join("assets/Test/new/a_copy.png").exists());
     }
 }

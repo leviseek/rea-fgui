@@ -206,16 +206,20 @@ cd /d "%~dp0"
 set "PORT=%~1"
 if "%PORT%"=="" set "PORT=7878"
 echo.
-echo   REA Viewer ${version}  -  http://127.0.0.1:%PORT%/
+echo   REA Viewer ${version}
 if not "%~2"=="" echo   Bound project: %~2
-echo   Press Ctrl+C or close this window to stop the server.
+echo   启动中：端口 %PORT% 被别的程序占用时会自动换一个，浏览器会打开真实地址。
+echo   关掉这个窗口即停止服务。
 echo.
-start "" /b powershell -NoProfile -WindowStyle Hidden -Command "for($i=0;$i -lt 40;$i++){try{Invoke-WebRequest -UseBasicParsing 'http://127.0.0.1:%PORT%/api/health' -TimeoutSec 1 | Out-Null; Start-Process 'http://127.0.0.1:%PORT%/'; break}catch{Start-Sleep -Milliseconds 250}}"
 if "%~2"=="" (
-  fgui-http.exe --port %PORT% --static "%~dp0viewer"
+  rea.exe --port %PORT%
 ) else (
-  fgui-http.exe --port %PORT% --static "%~dp0viewer" --project "%~2"
-)`
+  rea.exe --port %PORT% --project "%~2"
+)
+echo.
+echo   服务已退出。上面若显示“already running”，说明已经有一个实例在跑：
+echo   先关掉那个窗口（或在任务管理器里结束 fgui-http.exe）再启动本窗口。
+pause`
 }
 
 function readme() {
@@ -229,6 +233,10 @@ function readme() {
 1. 双击 \`start-viewer.cmd\`（默认端口 7878，自动打开浏览器）。
 2. 在页面里打开 FairyGUI 工程目录（含 \`assets/\` 与 \`.fairy\` 文件）。
 3. 关闭命令行窗口即停止服务。
+
+\`tools/\` 里都是维护工具（回归、发布对照、像素比对），**不是编辑器**：直接双击
+它们只会打印一行 usage 并以退出码 2 结束。启动编辑器请用 \`start-viewer.cmd\`，
+或根目录的 \`rea.exe\`。
 
 带工程绑定启动（推荐，API 只允许该工程）：
 
@@ -251,6 +259,7 @@ fgui-http.exe --port 7878 --static viewer --project D:\\path\\to\\project --toke
 | 路径 | 说明 |
 | --- | --- |
 | \`start-viewer.cmd\` | 启动脚本（端口、可选工程目录） |
+| \`rea.exe\` | **编辑器入口**（找同目录的 fgui-http.exe 与 viewer/，起服务并开浏览器） |
 | \`fgui-http.exe\` | 查看器 + HTTP API + \`/api/publish\`（含静态站点托管） |
 | \`viewer/\` | Vue 查看器静态资源 |
 | \`tools/fgui-mcp.exe\` | MCP stdio server（AI 协作入口） |
@@ -355,6 +364,13 @@ async function main() {
     throw new Error(`缺少 ${httpExe}；先构建（去掉 --skip-build）`)
   }
   copyFileSync(httpExe, join(pkgDir, 'fgui-http.exe'))
+  // rea.exe 是给人双击/给启动器用的唯一入口（同目录的 fgui-http.exe 是本体）。
+  const reaExe = join(TARGET_DIR, 'rea.exe')
+  if (existsSync(reaExe)) {
+    copyFileSync(reaExe, join(pkgDir, 'rea.exe'))
+  } else {
+    log('警告：缺少 rea.exe（先 cargo build --release --bin rea）；start-viewer.cmd 会不可用')
+  }
   for (const tool of TOOLS) {
     const src = join(TARGET_DIR, tool)
     if (!existsSync(src)) throw new Error(`缺少工具 ${src}`)

@@ -158,10 +158,32 @@ cargo test -p fgui-import
 
 ## 运行编辑器
 
+一条命令（推荐；会处理“端口被占用 / 旧实例占着程序文件”这类启动失败）：
+
 ```bash
-# 1) 起后端（内置静态托管；推荐绑定单工程 + 令牌）
+node scripts/start-editor.mjs                                  # 默认 7878，自动开浏览器
+npm start                                                      # 同上（根 package.json）
+node scripts/start-editor.mjs --project D:/path/to/project      # 绑定工程
+node scripts/start-editor.mjs --force                           # 关掉旧实例再起新的
+```
+
+或者用单文件入口 `rea.exe`（`cargo build --release --bin rea`）：
+
+```bash
+target\release\rea.exe                  # 自动找 fgui-http.exe 与 apps/viewer/dist
+target\release\rea.exe --dry-run        # 只打印它会执行什么
+```
+
+Windows 下双击项目根目录的 `start-editor.cmd` 即可。
+
+> `target\release` 里另有 `imgdiff` / `publish-*` / `roundtrip` / `plugin-host` 等**维护工具**，
+> 它们无参数运行只会打印一行 usage 并以退出码 2 结束——那不是编辑器。
+
+也可以手动起后端（内置静态托管；推荐绑定单工程 + 令牌）：
+
+```bash
 cargo run --release --bin fgui-http -- --port 7878 --static apps/viewer/dist \
-  --project D:/path/to/project --token <random-token>
+  --project D:/path/to/project --token <random-token> --open
 
 # 2) 浏览器打开（默认就是编辑器工作区：官方壳 + Library + 文档/层级/检查器/时间轴）
 #    http://127.0.0.1:7878/?token=<random-token>

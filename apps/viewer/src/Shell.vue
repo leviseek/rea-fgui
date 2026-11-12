@@ -467,7 +467,7 @@ const libraryPrefs = ref<LibraryPrefs>({ favorites: [], groups: [], activeGroup:
 const libraryRows = ref<LibraryRow[]>([])
 const lastLibraryHit = ref<{ index: number; at: number } | null>(null)
 const libraryAction = ref<{
-  mode: 'rename' | 'move' | 'copy' | 'folder'
+  mode: 'rename' | 'renameFolder' | 'move' | 'copy' | 'folder'
   row: LibraryRow
   value: string
 } | null>(null)
@@ -477,6 +477,8 @@ const librarySelectedRow = computed(() => libraryRows.value[selectedLibraryIndex
 const librarySelectedResource = computed(() => librarySelectedRow.value?.resource ?? null)
 const libraryMenu = ref<{ x: number; y: number; rowIndex: number } | null>(null)
 const clipboardText = ref('')
+/** Library 剪贴板：Copy 记录资源，Paste All 贴到目标文件夹（可跨包）。 */
+const libraryClipboard = ref<{ package: string; id: string; name: string }[]>([])
 const libraryUpdate = ref<{
   row: LibraryRow
   source: string
@@ -1542,6 +1544,134 @@ function onDocPolygonPoints(p: { id: string; points: number[] }) {
 function onDocPolygonDistances(p: { id: string; distances: number[] }) {
   if (graphSelected.value?.id !== p.id) return
   void applyGraphDistances(p.distances, '已调整正多边形顶点距离')
+}
+
+/**
+ * 组件定义（`<component>` 根元素）属性编辑。
+ * 官方面板里 mask / hitTestSource（ChildObjectInput）、reversedMask、fitSize、
+ * extentionId 都是**组件定义根**上的属性，不是元件实例上的，所以走 `element: ''`
+ * 的命令（命令层已支持空元素 = 组件根），实例面板不碰它们。
+ */
+type ComponentPropField = {
+  key: string
+  label: string
+  kind: 'child' | 'bool' | 'text'
+  hint?: string
+}
+const COMPONENT_PROP_FIELDS: ComponentPropField[] = [
+  { key: 'mask', label: 'mask（遮罩子元件）', kind: 'child' },
+  { key: 'hitTest', label: 'hitTestSource（点击测试子元件）', kind: 'child' },
+  { key: 'reversedMask', label: 'reversedMask（反向遮罩）', kind: 'bool' },
+  { key: 'fitSize', label: 'fitSize（尺寸跟随内容）', kind: 'bool' },
+  { key: 'extentionId', label: 'extentionId（扩展 id）', kind: 'text' },
+]
+const componentPropsOpen = ref(false)
+const componentPropsDraft = ref<Record<string, string>>({})
+const componentPropsError = ref('')
+const componentPropsBusy = ref(false)
+
+/** 组件定义里可被 mask/hitTest 引用的子元件（显示列表里的直接子级）。 */
+const componentChildChoices = computed(() => {
+  const comp = doc.value
+  if (!comp) return [] as { id: string; label: string }[]
+  const out: { id: string; label: string }[] = []
+  for (const e of comp.elements ?? []) {
+    if (e.depth !== 1 || !e.id) continue
+    out.push({ id: e.id, label: `${e.id}${e.name ? ` (${e.name})` : ''} · ${e.kind}` })
+  }
+  return out
+})
+
+function setComponentPropBool(key: string, ev: Event) {
+  const el = ev.target as HTMLInputElement | null
+  componentPropsDraft.value[key] = el?.checked ? 'true' : ''
+}
+
+/** `pkg/Name`（不带 .xml），用来比较“当前打开的是不是这个组件”。 */
+function componentKeyOf(pkg: string, name: string): string {
+  return `${pkg}/${String(name ?? '').replace(/\.xml$/i, '')}`
+}
+
+async function openComponentProps(row?: LibraryRow | null) {
+  const res = row?.resource
+  if (res && res.kind === 'component') {
+    const want = componentKeyOf(res.package, res.name)
+    const cur = doc.value ? componentKeyOf(doc.value.package, doc.value.component) : ''
+    if (want !== cur) {
+      // 直接在 Library 上点“组件属性…”时，先把那个组件打开，不要提示“请先打开”。
+      await openDoc({ package: res.package, name: res.name })
+    }
+  }
+  const comp = doc.value
+  if (!comp) {
+    status.value = '先打开一个组件文档'
+    return { opened: false }
+  }
+  const root = comp.root_attrs ?? {}
+  const draft: Record<string, string> = {}
+  for (const f of COMPONENT_PROP_FIELDS) draft[f.key] = String(root[f.key] ?? '')
+  componentPropsDraft.value = draft
+  componentPropsError.value = ''
+  componentPropsOpen.value = true
+  return { opened: true }
+}
+
+function closeComponentProps() {
+  componentPropsOpen.value = false
+  componentPropsError.value = ''
+}
+
+async function saveComponentProps() {
+  const comp = doc.value
+  if (!comp) return { saved: false }
+  const root = comp.root_attrs ?? {}
+  const attrs: Record<string, string> = {}
+  const remove: string[] = []
+  for (const f of COMPONENT_PROP_FIELDS) {
+    const next = String(componentPropsDraft.value[f.key] ?? '').trim()
+    const cur = root[f.key]
+    if (f.kind === 'bool') {
+      const on = next === 'true'
+      const wasOn = cur === 'true'
+      if (on === wasOn) continue
+      if (on) attrs[f.key] = 'true'
+      else remove.push(f.key)
+      continue
+    }
+    if (next === (cur ?? '')) continue
+    if (next) attrs[f.key] = next
+    else if (cur !== undefined) remove.push(f.key)
+  }
+  if (!Object.keys(attrs).length && !remove.length) {
+    componentPropsOpen.value = false
+    return { saved: false }
+  }
+  componentPropsBusy.value = true
+  componentPropsError.value = ''
+  try {
+    const rep = await applyDocCommands(
+      [
+        {
+          type: 'set',
+          package: comp.package,
+          component: comp.component,
+          element: '',
+          attrs,
+          remove,
+        },
+      ],
+      '已更新组件属性',
+    )
+    if (!rep) {
+      componentPropsError.value = docError.value || '写入失败'
+      return { saved: false }
+    }
+    rememberDoc(rep)
+    componentPropsOpen.value = false
+    return { saved: true }
+  } finally {
+    componentPropsBusy.value = false
+  }
 }
 
 async function applyTypeAttrs(
@@ -3800,6 +3930,11 @@ async function submitLibraryAction() {
       const path = a.row.folder?.path ?? a.row.resource?.path ?? '/'
       await api.createFolder({ project, package: packageName, path, name })
       status.value = `已新建文件夹 ${packageName}${path}${name}`
+    } else if (a.mode === 'renameFolder') {
+      const folder = a.row.folder
+      if (!folder) return
+      await api.renameFolder({ project, package: folder.package, path: folder.path, name })
+      status.value = `已重命名文件夹 ${folder.path} → ${name}`
     } else {
       const res = a.row.resource
       if (!res) return
@@ -4173,6 +4308,131 @@ function openFolderCreate(row: LibraryRow | null | undefined) {
   libraryAction.value = { mode: 'folder', row, value: 'NewFolder' }
 }
 
+/** 行对应的“当前文件夹”：文件夹行=自身，资源行=所在目录，包行=包根目录。 */
+function libraryRowFolderPath(row: LibraryRow): { package: string; path: string } {
+  if (row.folder) return { package: row.folder.package, path: row.folder.path }
+  if (row.resource) return { package: row.resource.package, path: row.resource.path }
+  return { package: row.packageName ?? '', path: '/' }
+}
+
+function openFolderRename(row: LibraryRow | null | undefined) {
+  if (!row?.folder) {
+    status.value = '先在 Library 选一个文件夹'
+    return
+  }
+  const name = row.folder.path.split('/').filter(Boolean).pop() ?? ''
+  libraryActionError.value = ''
+  libraryAction.value = { mode: 'renameFolder', row, value: name }
+}
+
+async function pasteAllInto(row: LibraryRow | null | undefined) {
+  if (!row) return { pasted: 0 }
+  if (!libraryClipboard.value.length) {
+    status.value = '剪贴板里没有资源：先在资源上 Copy'
+    return { pasted: 0 }
+  }
+  const target = libraryRowFolderPath(row)
+  if (!target.package) {
+    status.value = '目标行不属于任何包'
+    return { pasted: 0 }
+  }
+  libraryActionBusy.value = true
+  try {
+    const rep = await api.pasteResources({
+      project,
+      package: target.package,
+      path: target.path,
+      items: libraryClipboard.value.map((x) => ({ package: x.package, id: x.id })),
+    })
+    status.value = `已粘贴 ${rep.items.length} 个资源 → ${target.package}${target.path}`
+    await refreshLibrary()
+    return { pasted: rep.items.length }
+  } catch (e) {
+    status.value = e instanceof Error ? e.message : String(e)
+    return { pasted: 0 }
+  } finally {
+    libraryActionBusy.value = false
+  }
+}
+
+/** Duplicate Folder：整目录复制到 `<名>_copy`，资源 id 全部重新分配。 */
+async function duplicateLibraryFolder(row: LibraryRow | null | undefined) {
+  if (!row?.folder) {
+    status.value = '先在 Library 选一个文件夹'
+    return { created: '', resources: 0 }
+  }
+  libraryActionBusy.value = true
+  try {
+    const rep = await api.duplicateFolder({
+      project,
+      package: row.folder.package,
+      path: row.folder.path,
+    })
+    status.value = `已复制文件夹 ${rep.path} → ${rep.new_path}（${rep.resources.length} 个资源）`
+    await refreshLibrary()
+    return { created: rep.new_path, resources: rep.resources.length }
+  } catch (e) {
+    status.value = e instanceof Error ? e.message : String(e)
+    return { created: '', resources: 0 }
+  } finally {
+    libraryActionBusy.value = false
+  }
+}
+
+async function deleteLibraryFolder(row: LibraryRow | null | undefined, force = false) {
+  if (!row?.folder) {
+    status.value = '先在 Library 选一个文件夹'
+    return { removed: false, resources: 0, references: [] as string[] }
+  }
+  const packageName = row.folder.package
+  const path = row.folder.path
+  libraryActionBusy.value = true
+  try {
+    const dry = await api.deleteFolder({ project, package: packageName, path, dryRun: true })
+    const listed = dry.resources.length
+    if (!force) {
+      const msg = dry.references.length
+        ? `文件夹 ${path} 下有 ${listed} 个资源，仍被 ${dry.references.length} 个组件引用（如 ${dry.references.slice(0, 3).join('、')}）。强行删除会让这些引用失效，继续？`
+        : `删除文件夹 ${path} 及其下 ${listed} 个资源？会删除文件与 package.xml 登记。`
+      if (!window.confirm(msg)) return { removed: false, resources: listed, references: dry.references }
+    }
+    const done = await api.deleteFolder({
+      project,
+      package: packageName,
+      path,
+      force: force || dry.references.length > 0,
+    })
+    if (done.dry_run) return { removed: false, resources: listed, references: dry.references }
+    status.value = `已删除文件夹 ${path}（${done.resources.length} 个资源）`
+    await refreshLibrary()
+    return { removed: done.removed, resources: done.resources.length, references: done.references }
+  } catch (e) {
+    status.value = e instanceof Error ? e.message : String(e)
+    return { removed: false, resources: 0, references: [] as string[] }
+  } finally {
+    libraryActionBusy.value = false
+  }
+}
+
+/** Open with Default：用系统默认程序打开资源文件（目录退回资源管理器）。 */
+async function openLibraryRowDefault(row: LibraryRow | null | undefined, dryRun = false) {
+  if (!row) return { path: '', spawned: false }
+  try {
+    const r = await api.openExternal({
+      project,
+      package: row.resource?.package ?? row.folder?.package ?? row.packageName ?? '',
+      id: row.resource?.id,
+      path: row.folder?.path,
+      dryRun,
+    })
+    status.value = dryRun ? `将用默认程序打开 ${r.path}` : `默认程序 → ${r.path}`
+    return r
+  } catch (e) {
+    status.value = e instanceof Error ? e.message : String(e)
+    return { path: '', spawned: false }
+  }
+}
+
 async function setLibraryRowExported(row: LibraryRow, exported: boolean) {
   const res = row.resource
   if (!res) return
@@ -4389,6 +4649,34 @@ async function libraryMenuAction(action: string) {
     case 'move':
     case 'copy':
       openLibraryAction(action)
+      return
+    case 'copyForPaste': {
+      const res = row.resource
+      if (!res) return
+      libraryClipboard.value = [
+        ...libraryClipboard.value.filter((x) => !(x.package === res.package && x.id === res.id)),
+        { package: res.package, id: res.id, name: res.name },
+      ]
+      status.value = `已复制 ${res.name}（剪贴板 ${libraryClipboard.value.length} 项）`
+      return
+    }
+    case 'pasteAll':
+      await pasteAllInto(row)
+      return
+    case 'renameFolder':
+      openFolderRename(row)
+      return
+    case 'deleteFolder':
+      await deleteLibraryFolder(row)
+      return
+    case 'duplicateFolder':
+      await duplicateLibraryFolder(row)
+      return
+    case 'openDefault':
+      await openLibraryRowDefault(row)
+      return
+    case 'componentProps':
+      await openComponentProps(row)
       return
     case 'delete':
       await deleteLibraryResource()
@@ -4853,6 +5141,235 @@ async function saveDocProps(): Promise<CommandReport | null> {
 
 function revertDocDraft() {
   docDraft.value = docSelected.value ? { ...docSelected.value.attrs } : {}
+}
+
+/**
+ * 可直接输入的属性面板（真正的 HTML 输入框，不依赖画布命中）。
+ *
+ * 官方面板是画在画布上的虚拟控件：只有 Stage 把指针/键盘映射进面板内部时才能输入。
+ * 在浏览器里这一步很容易完全失效，表现就是「打开组件后属性一个也改不了」。
+ * 所以这里另给一套 DOM 输入框：元件的位置/尺寸/旋转/透明度/缩放/名称/可见，
+ * 以及组件根的尺寸。写盘全部走命令层（`set`），因此照样能撤销/重做。
+ */
+const quickEl = ref<Record<string, string>>({})
+const quickRoot = ref<{ w: string; h: string }>({ w: '', h: '' })
+const quickNotice = ref('')
+
+function splitPairRaw(raw: string | undefined): [string, string] {
+  if (raw === undefined) return ['', '']
+  const parts = String(raw).split(',')
+  return [(parts[0] ?? '').trim(), (parts[1] ?? '').trim()]
+}
+
+function pairOr(raw: string | undefined, d0: string, d1: string): [string, string] {
+  const [a, b] = splitPairRaw(raw)
+  return [a || d0, b || d1]
+}
+
+function resetQuickDraft() {
+  const root = doc.value?.root_attrs ?? {}
+  const [rw, rh] = splitPairRaw(root.size)
+  quickRoot.value = { w: rw, h: rh }
+  const s = docSelected.value
+  if (!s) {
+    quickEl.value = {}
+    return
+  }
+  const a = s.attrs
+  const [x, y] = pairOr(a.xy, '0', '0')
+  const [w, h] = splitPairRaw(a.size)
+  const [sx, sy] = pairOr(a.scale, '1', '1')
+  const alpha = a.alpha === undefined ? '100' : String(Math.round(Number(a.alpha) * 1000) / 10)
+  quickEl.value = {
+    name: a.name ?? s.name ?? '',
+    x,
+    y,
+    w,
+    h,
+    rotation: a.rotation === undefined ? '0' : String(a.rotation),
+    alpha: Number.isFinite(Number(alpha)) ? alpha : '100',
+    scaleX: sx,
+    scaleY: sy,
+    visible: a.visible === 'false' ? 'false' : 'true',
+    touchable: a.touchable === 'false' ? 'false' : 'true',
+    grayded: a.grayed === 'true' ? 'true' : 'false',
+  }
+}
+
+function quickNum(v: string | undefined): number {
+  return Number.parseFloat(String(v ?? '').trim().replace(',', '.'))
+}
+
+function quickFlag(key: string, on: boolean) {
+  quickEl.value[key] = on ? 'true' : 'false'
+}
+
+/** 不点画布也能选中元件（画布命中有问题时这是保底入口）。 */
+function quickPickElement(id: string) {
+  const v = String(id ?? '')
+  if (!v) {
+    selectDocIds([])
+    return { selected: [] as string[] }
+  }
+  selectDocIds([v])
+  return { selected: [...docSelectedIds.value] }
+}
+
+const quickElementChoices = computed(() =>
+  (doc.value?.elements ?? [])
+    .filter((e) => e.id)
+    .map((e) => ({
+      id: e.id,
+      label: `${'  '.repeat(Math.max(0, e.depth - 1))}${e.name || e.id} · ${e.kind}`,
+    })),
+)
+
+// 选中/文档切换时刷新“可直接输入”的草稿。注册在这里（而不是文件顶部），
+// 因为 quickEl / quickRoot 这些 ref 在其上方还没初始化。
+watch(
+  () => [docKeyOf(), docSelected.value?.id ?? ''],
+  () => {
+    resetQuickDraft()
+    quickNotice.value = ''
+  },
+  { immediate: true },
+)
+
+/** 组件根（`<component>`）的尺寸。写的是根元素，所以 element 传空串。 */
+async function applyQuickRoot() {
+  const comp = doc.value
+  if (!comp || docBusy.value) return { saved: false }
+  const [cw, ch] = splitPairRaw((comp.root_attrs ?? {}).size)
+  const w = quickNum(quickRoot.value.w)
+  const h = quickNum(quickRoot.value.h)
+  if (!Number.isFinite(w) || !Number.isFinite(h)) {
+    quickNotice.value = '组件宽度/高度要填数字'
+    return { saved: false }
+  }
+  const next = `${w},${h}`
+  if (next === `${cw},${ch}`) {
+    quickNotice.value = '组件尺寸没有变化'
+    return { saved: false }
+  }
+  const rep = await applyDocCommands(
+    [
+      {
+        type: 'set',
+        package: comp.package,
+        component: comp.component,
+        element: '',
+        attrs: { size: next },
+      },
+    ],
+    `已设置组件尺寸 ${next}`,
+  )
+  if (!rep) {
+    quickNotice.value = docError.value || '写入失败'
+    return { saved: false }
+  }
+  rememberDoc(rep)
+  resetQuickDraft()
+  return { saved: true }
+}
+
+/** 选中元件的常用属性。空着的数字输入框表示“不改”。 */
+async function applyQuickEl() {
+  const s = docSelected.value
+  const comp = doc.value
+  if (!s || !comp || docBusy.value) return { saved: false }
+  const a = s.attrs
+  const d = quickEl.value
+  const attrs: Record<string, string> = {}
+  const remove: string[] = []
+
+  const name = String(d.name ?? '').trim()
+  if (name && name !== (a.name ?? '')) attrs.name = name
+
+  const [cx, cy] = pairOr(a.xy, '0', '0')
+  const x = quickNum(d.x)
+  const y = quickNum(d.y)
+  if (Number.isFinite(x) && Number.isFinite(y) && (`${x},${y}` !== `${cx},${cy}`)) {
+    attrs.xy = `${x},${y}`
+  }
+
+  const [cw, ch] = splitPairRaw(a.size)
+  const w = quickNum(d.w)
+  const h = quickNum(d.h)
+  if (Number.isFinite(w) && Number.isFinite(h) && `${w},${h}` !== `${cw},${ch}`) {
+    attrs.size = `${w},${h}`
+  }
+
+  const rot = quickNum(d.rotation)
+  if (Number.isFinite(rot)) {
+    if (Math.abs(rot) < 0.0001) {
+      if (a.rotation !== undefined) remove.push('rotation')
+    } else if (String(rot) !== (a.rotation ?? '')) {
+      attrs.rotation = String(rot)
+    }
+  }
+
+  const alphaPct = quickNum(d.alpha)
+  if (Number.isFinite(alphaPct)) {
+    const frac = Math.round((alphaPct / 100) * 10000) / 10000
+    if (Math.abs(frac - 1) < 0.0001) {
+      if (a.alpha !== undefined) remove.push('alpha')
+    } else if (String(frac) !== (a.alpha ?? '')) {
+      attrs.alpha = String(frac)
+    }
+  }
+
+  const [csx, csy] = pairOr(a.scale, '1', '1')
+  const sx = quickNum(d.scaleX)
+  const sy = quickNum(d.scaleY)
+  if (Number.isFinite(sx) && Number.isFinite(sy)) {
+    const next = `${sx},${sy}`
+    if (sx === 1 && sy === 1) {
+      if (a.scale !== undefined) remove.push('scale')
+    } else if (next !== `${csx},${csy}`) {
+      attrs.scale = next
+    }
+  }
+
+  // visible / touchable 缺省为“开”，属性值 `false` 表示关；grayed 相反（缺省关，`true` 表示开）。
+  const bool = (key: string, attr: string, offValue: string, defaultOn: boolean) => {
+    const want = (d[key] ?? (defaultOn ? 'true' : 'false')) === 'true'
+    const has = a[attr] !== undefined
+    const on = has ? (a[attr] === offValue ? !defaultOn : defaultOn) : defaultOn
+    if (want === on) return
+    if (want === defaultOn) {
+      if (has) remove.push(attr)
+    } else {
+      attrs[attr] = offValue
+    }
+  }
+  bool('visible', 'visible', 'false', true)
+  bool('touchable', 'touchable', 'false', true)
+  bool('grayded', 'grayed', 'true', false)
+
+  if (!Object.keys(attrs).length && !remove.length) {
+    quickNotice.value = '没有改动'
+    return { saved: false }
+  }
+  const rep = await applyDocCommands(
+    [
+      {
+        type: 'set',
+        package: comp.package,
+        component: comp.component,
+        element: s.id || s.name,
+        attrs,
+        remove,
+      },
+    ],
+    `已写入 ${Object.keys(attrs).length} 个属性`,
+  )
+  if (!rep) {
+    quickNotice.value = docError.value || '写入失败'
+    return { saved: false }
+  }
+  rememberDoc(rep)
+  resetQuickDraft()
+  return { saved: true }
 }
 
 function onDocSelect(p: { id: string; additive: boolean }) {
@@ -9656,6 +10173,8 @@ onMounted(async () => {
     get docUndoCount() {
       return docUndoCount.value
     },
+    docUndo,
+    docRedo,
     get docRedoCount() {
       return docRedoCount.value
     },
@@ -9782,6 +10301,26 @@ onMounted(async () => {
     hits,
     dispatch,
     openDocument: (pkgName: string, name: string) => openDoc({ package: pkgName, name }),
+    get docInfo() {
+      return {
+        open: !!doc.value,
+        package: doc.value?.package ?? '',
+        component: doc.value?.component ?? '',
+        file: doc.value?.file ?? '',
+        size: doc.value?.size ?? '',
+        rootAttrs: { ...(doc.value?.root_attrs ?? {}) },
+        selected: [...docSelectedIds.value],
+        elements: (doc.value?.elements ?? []).map((e) => ({
+          id: e.id,
+          name: e.name,
+          kind: e.kind,
+          depth: e.depth,
+        })),
+        busy: docBusy.value,
+        notice: docNotice.value,
+        error: docError.value,
+      }
+    },
     openCreatePackage,
     openCreateComponent,
     openImport,
@@ -9804,6 +10343,54 @@ onMounted(async () => {
     locateCurrentDocument,
     openLibraryMenuAt,
     libraryMenuAction,
+    libraryClipboard,
+    get libraryClipboardItems() {
+      return libraryClipboard.value.map((x) => ({ ...x }))
+    },
+    pasteAllInto,
+    deleteLibraryFolder,
+    duplicateLibraryFolder,
+    openComponentProps,
+    saveComponentProps,
+    componentPropsDraft,
+    get componentPropsDraftValues() {
+      return { ...componentPropsDraft.value }
+    },
+    setComponentPropDraft(key: string, value: string) {
+      componentPropsDraft.value = { ...componentPropsDraft.value, [key]: String(value ?? '') }
+      return { ...componentPropsDraft.value }
+    },
+    COMPONENT_PROP_FIELDS,
+    get quickProps() {
+      return {
+        root: { ...quickRoot.value },
+        element: { ...quickEl.value },
+        notice: quickNotice.value,
+        canApplyRoot: !!doc.value && !docBusy.value,
+        canApplyElement: !!docSelected.value && !docBusy.value,
+      }
+    },
+    setQuickRootField(field: 'w' | 'h', value: string) {
+      quickRoot.value = { ...quickRoot.value, [field]: String(value) }
+      return { ...quickRoot.value }
+    },
+    setQuickElementField(field: string, value: string) {
+      quickEl.value = { ...quickEl.value, [field]: String(value) }
+      return { ...quickEl.value }
+    },
+    toggleQuickFlag(field: 'visible' | 'touchable' | 'grayded', on: boolean) {
+      quickFlag(field, on)
+      return quickEl.value[field]
+    },
+    applyQuickRoot,
+    applyQuickEl,
+    resetQuickDraft,
+    quickPickElement,
+    get quickElementChoices() {
+      return quickElementChoices.value.map((c) => ({ ...c }))
+    },
+    openLibraryRowDefault,
+    openFolderRename,
     openFolderCreate,
     startUpdateResource,
     toggleFavorite,
@@ -10207,6 +10794,92 @@ onBeforeUnmount(() => {
                 <button :disabled="!docCanGroup" @click="docStructGroup">成组</button>
                 <button :disabled="!docCanUngroup" @click="docStructUngroup">解组</button>
               </div>
+              <div v-if="doc" class="shell-quick">
+                <div class="shell-quick-title">
+                  组件
+                  <span class="muted">{{ doc.package }} / {{ doc.component }}</span>
+                </div>
+                <div class="shell-quick-grid">
+                  <label>宽 <input v-model="quickRoot.w" :disabled="docBusy" @keydown.enter="applyQuickRoot" /></label>
+                  <label>高 <input v-model="quickRoot.h" :disabled="docBusy" @keydown.enter="applyQuickRoot" /></label>
+                </div>
+                <div class="shell-quick-actions">
+                  <button :disabled="docBusy" @click="applyQuickRoot">应用尺寸</button>
+                  <button :disabled="docBusy" @click="openComponentProps()">组件属性…</button>
+                </div>
+                <template v-if="docSelected">
+                  <div class="shell-quick-title">
+                    元件
+                    <span class="muted">{{ docSelected.kind }} · {{ docSelected.id }}</span>
+                  </div>
+                  <select
+                    class="shell-quick-pick"
+                    :value="docSelected.id"
+                    :disabled="docBusy"
+                    @change="quickPickElement(($event.target as HTMLSelectElement).value)"
+                  >
+                    <option v-for="c in quickElementChoices" :key="c.id" :value="c.id">{{ c.label }}</option>
+                  </select>
+                  <div class="shell-quick-grid">
+                    <label>名称 <input v-model="quickEl.name" :disabled="docBusy" /></label>
+                    <label>X <input v-model="quickEl.x" :disabled="docBusy" @keydown.enter="applyQuickEl" /></label>
+                    <label>Y <input v-model="quickEl.y" :disabled="docBusy" @keydown.enter="applyQuickEl" /></label>
+                    <label>宽 <input v-model="quickEl.w" :disabled="docBusy" @keydown.enter="applyQuickEl" /></label>
+                    <label>高 <input v-model="quickEl.h" :disabled="docBusy" @keydown.enter="applyQuickEl" /></label>
+                    <label>旋转 <input v-model="quickEl.rotation" :disabled="docBusy" @keydown.enter="applyQuickEl" /></label>
+                    <label>透明度% <input v-model="quickEl.alpha" :disabled="docBusy" @keydown.enter="applyQuickEl" /></label>
+                    <label>缩放X <input v-model="quickEl.scaleX" :disabled="docBusy" @keydown.enter="applyQuickEl" /></label>
+                    <label>缩放Y <input v-model="quickEl.scaleY" :disabled="docBusy" @keydown.enter="applyQuickEl" /></label>
+                  </div>
+                  <div class="shell-quick-flags">
+                    <label>
+                      <input
+                        type="checkbox"
+                        :checked="quickEl.visible !== 'false'"
+                        :disabled="docBusy"
+                        @change="quickFlag('visible', ($event.target as HTMLInputElement).checked)"
+                      />
+                      可见
+                    </label>
+                    <label>
+                      <input
+                        type="checkbox"
+                        :checked="quickEl.touchable !== 'false'"
+                        :disabled="docBusy"
+                        @change="quickFlag('touchable', ($event.target as HTMLInputElement).checked)"
+                      />
+                      可触摸
+                    </label>
+                    <label>
+                      <input
+                        type="checkbox"
+                        :checked="quickEl.grayded === 'true'"
+                        :disabled="docBusy"
+                        @change="quickFlag('grayded', ($event.target as HTMLInputElement).checked)"
+                      />
+                      变灰
+                    </label>
+                  </div>
+                  <div class="shell-quick-actions">
+                    <button :disabled="docBusy" @click="applyQuickEl">应用（可撤销）</button>
+                    <button :disabled="docBusy" @click="resetQuickDraft()">还原</button>
+                  </div>
+                </template>
+                <div v-else class="shell-inspector-empty">
+                  在舞台上点一个元件（或点层级面板里的一项）就能编辑它的属性
+                </div>
+                <div v-if="!docSelected && quickElementChoices.length" class="shell-quick-pickrow">
+                  <select
+                    class="shell-quick-pick"
+                    :disabled="docBusy"
+                    @change="quickPickElement(($event.target as HTMLSelectElement).value)"
+                  >
+                    <option value="">选择一个元件…</option>
+                    <option v-for="c in quickElementChoices" :key="c.id" :value="c.id">{{ c.label }}</option>
+                  </select>
+                </div>
+                <div v-if="quickNotice" class="shell-quick-notice">{{ quickNotice }}</div>
+              </div>
               <div v-if="basicProps" class="shell-official-panel shell-basic-props">
                 <Stage
                   ref="basicPropsStage"
@@ -10238,6 +10911,9 @@ onBeforeUnmount(() => {
               <div v-if="typePanel" class="shell-official-actions">
                 <button :disabled="docBusy" @click="saveTypePanel">应用类型属性</button>
                 <button @click="prefillTypePanel()">还原</button>
+                <button :disabled="docBusy || !doc" @click="openComponentProps()">
+                  组件属性…
+                </button>
               </div>
               <details class="shell-more">
                 <summary>更多属性</summary>
@@ -10539,14 +11215,14 @@ onBeforeUnmount(() => {
       <div class="shell-resource-action" @pointerdown.stop>
         <div class="shell-json-head">
           <span>
-            {{ libraryAction.mode === 'rename' ? '重命名资源' : libraryAction.mode === 'move' ? '移动资源' : libraryAction.mode === 'folder' ? '新建文件夹' : '复制资源' }}
+            {{ libraryAction.mode === 'rename' ? '重命名资源' : libraryAction.mode === 'renameFolder' ? '重命名文件夹' : libraryAction.mode === 'move' ? '移动资源' : libraryAction.mode === 'folder' ? '新建文件夹' : '复制资源' }}
             · {{ libraryAction.row.resource?.name ?? libraryAction.row.packageName ?? libraryAction.row.folder?.path ?? libraryAction.row.title }}
           </span>
           <button class="shell-doc-close" @click="libraryAction = null">×</button>
         </div>
         <div class="shell-resource-action-body">
           <label>
-            {{ libraryAction.mode === 'move' ? '包内路径' : libraryAction.mode === 'folder' ? '文件夹名' : '资源名' }}
+            {{ libraryAction.mode === 'move' ? '包内路径' : libraryAction.mode === 'folder' || libraryAction.mode === 'renameFolder' ? '文件夹名' : '资源名' }}
             <input
               v-model="libraryAction.value"
               :placeholder="libraryAction.mode === 'move' ? '/Folder/' : libraryAction.mode === 'folder' ? 'NewFolder' : 'name'"
@@ -10582,8 +11258,22 @@ onBeforeUnmount(() => {
           <button @click="libraryMenuAction('rename')">Rename</button>
           <button @click="libraryMenuAction('move')">Move To...</button>
           <button @click="libraryMenuAction('copy')">Duplicate</button>
+          <button @click="libraryMenuAction('copyForPaste')">Copy</button>
+          <button
+            :disabled="!libraryClipboard.length"
+            @click="libraryMenuAction('pasteAll')"
+          >
+            Paste All
+          </button>
           <button @click="libraryMenuAction('delete')">Delete</button>
           <div class="shell-context-sep" />
+          <button @click="libraryMenuAction('openDefault')">Open with Default</button>
+          <button
+            v-if="libraryMenuRow()?.resource?.kind === 'component'"
+            @click="libraryMenuAction('componentProps')"
+          >
+            Component Properties...
+          </button>
           <button @click="libraryMenuAction('copyUrl')">Copy URL</button>
           <button @click="libraryMenuAction('copyName')">Copy Name</button>
           <button @click="libraryMenuAction('toggleExported')">
@@ -10598,11 +11288,27 @@ onBeforeUnmount(() => {
         </template>
         <template v-else-if="libraryMenuRow()?.folder">
           <button @click="libraryMenuAction('newFolder')">Create Folder...</button>
+          <button
+            :disabled="!libraryClipboard.length"
+            @click="libraryMenuAction('pasteAll')"
+          >
+            Paste All
+          </button>
+          <button @click="libraryMenuAction('renameFolder')">Rename Folder...</button>
+          <button @click="libraryMenuAction('duplicateFolder')">Duplicate Folder</button>
+          <button @click="libraryMenuAction('deleteFolder')">Delete Folder...</button>
+          <div class="shell-context-sep" />
           <button @click="libraryMenuAction('copyName')">Copy Name</button>
           <button @click="libraryMenuAction('reveal')">Reveal in Explorer</button>
         </template>
         <template v-else-if="libraryMenuRow()?.packageName">
           <button @click="libraryMenuAction('newFolder')">Create Folder...</button>
+          <button
+            :disabled="!libraryClipboard.length"
+            @click="libraryMenuAction('pasteAll')"
+          >
+            Paste All
+          </button>
           <button @click="libraryMenuAction('packageSettings')">Package Settings...</button>
           <button @click="libraryMenuAction('removePackage')">Remove Package...</button>
           <div class="shell-context-sep" />
@@ -10721,6 +11427,56 @@ onBeforeUnmount(() => {
         <div class="shell-json-actions">
           <span class="shell-json-error">{{ groupsError }}</span>
           <button @click="saveGroupsEditor">保存</button>
+        </div>
+      </div>
+    </div>
+    <div v-if="componentPropsOpen" class="shell-modal" @pointerdown.self="closeComponentProps">
+      <div class="shell-component-props" @pointerdown.stop>
+        <div class="shell-json-head">
+          <span>Component Properties</span>
+          <button class="shell-doc-close" @click="closeComponentProps">×</button>
+        </div>
+        <div class="shell-component-props-body">
+          <p class="shell-component-props-hint">
+            这些是组件定义根上的属性（对所有实例生效）。
+          </p>
+          <label v-for="f in COMPONENT_PROP_FIELDS" :key="f.key" class="shell-component-prop">
+            <span>{{ f.label }}</span>
+            <select
+              v-if="f.kind === 'child'"
+              v-model="componentPropsDraft[f.key]"
+              :disabled="componentPropsBusy"
+            >
+              <option value="">（无）</option>
+              <option v-for="c in componentChildChoices" :key="c.id" :value="c.id">
+                {{ c.label }}
+              </option>
+            </select>
+            <input
+              v-else-if="f.kind === 'bool'"
+              type="checkbox"
+              :checked="componentPropsDraft[f.key] === 'true'"
+              :disabled="componentPropsBusy"
+              @change="setComponentPropBool(f.key, $event)"
+            />
+            <input
+              v-else
+              v-model="componentPropsDraft[f.key]"
+              :disabled="componentPropsBusy"
+              placeholder="（空）"
+            />
+          </label>
+        </div>
+        <div class="shell-json-actions">
+          <span class="shell-json-error">{{ componentPropsError }}</span>
+          <button :disabled="componentPropsBusy" @click="closeComponentProps">取消</button>
+          <button
+            class="shell-json-save"
+            :disabled="componentPropsBusy"
+            @click="saveComponentProps"
+          >
+            确定
+          </button>
         </div>
       </div>
     </div>
@@ -12140,6 +12896,103 @@ onBeforeUnmount(() => {
   padding: 4px 6px;
   border-bottom: 1px solid #111;
 }
+.shell-quick {
+  padding: 5px 6px;
+  border-bottom: 1px solid #111;
+  background: #232323;
+}
+.shell-quick-title {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 3px 0 4px;
+  font: bold 11px Arial, sans-serif;
+  color: #cfe0f5;
+}
+.shell-quick-title .muted {
+  font-weight: normal;
+  color: #8a8a8a;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shell-quick-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px 6px;
+}
+.shell-quick-grid label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font: 11px Arial, sans-serif;
+  color: #9ad;
+}
+.shell-quick-grid input {
+  flex: 1;
+  min-width: 0;
+  height: 20px;
+  background: #1b1b1b;
+  color: #e6e6e6;
+  border: 1px solid #111;
+  font: 11px Arial, sans-serif;
+  padding: 0 4px;
+}
+.shell-quick-grid input:focus {
+  border-color: #4583cc;
+  outline: none;
+}
+.shell-quick-flags {
+  display: flex;
+  gap: 10px;
+  margin: 5px 0 0;
+  font: 11px Arial, sans-serif;
+  color: #c8c8c8;
+}
+.shell-quick-flags label {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.shell-quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 5px;
+}
+.shell-quick-actions button {
+  height: 22px;
+  padding: 0 8px;
+  background: #1e1e1e;
+  color: #d8d8d8;
+  border: 1px solid #111;
+  font: 11px Arial, sans-serif;
+  cursor: pointer;
+}
+.shell-quick-actions button:hover:not(:disabled) {
+  background: #2c2c2c;
+}
+.shell-quick-actions button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.shell-quick-notice {
+  margin-top: 4px;
+  font: 11px Arial, sans-serif;
+  color: #e0b46a;
+}
+.shell-quick-pickrow {
+  margin-top: 5px;
+}
+.shell-quick-pick {
+  width: 100%;
+  height: 22px;
+  margin-bottom: 4px;
+  background: #1b1b1b;
+  color: #dce6f2;
+  border: 1px solid #111;
+  font: 11px Arial, sans-serif;
+}
 .shell-attr {
   display: flex;
   align-items: center;
@@ -13006,6 +13859,38 @@ onBeforeUnmount(() => {
 .shell-create {
   width: 350px;
   height: 200px;
+}
+.shell-component-props {
+  width: 430px;
+  background: #2b2b2b;
+  border: 1px solid #111;
+  color: #ddd;
+  font-size: 12px;
+}
+.shell-component-props-body {
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.shell-component-props-hint {
+  margin: 0 0 2px;
+  color: #999;
+}
+.shell-component-prop {
+  display: grid;
+  grid-template-columns: 210px 1fr;
+  align-items: center;
+  gap: 8px;
+}
+.shell-component-prop select,
+.shell-component-prop input[type='text'],
+.shell-component-prop input:not([type]) {
+  background: #1e1e1e;
+  color: #ddd;
+  border: 1px solid #111;
+  height: 22px;
+  box-sizing: border-box;
 }
 .shell-package-dialog {
   width: 432px;

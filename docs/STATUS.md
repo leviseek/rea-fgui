@@ -66,6 +66,11 @@
 | 编辑器功能对齐 | 见 [editor-parity.md](editor-parity.md)：顶层菜单补 Tool，File/Edit/View/Help 常用命令、Test 独立运行时预览窗、Library/文档/属性面板缺口逐项标注 | `node scripts/shell_smoke.mjs` / `shell_remaining_smoke` |
 | 文档操作/对齐工具 | 官方 AlignToolbar 11 个按钮真实可点；Align ×6、Same Width/Height、Uniform Row/Column、Grid layout（官方 CustomArrangePanel）、Exchange、Paste In Center/Place、Replace Element、Show In Library、Convert To Component/Bitmap、Select Reversed 全部走 `/api/commands` 写盘；右键菜单含交换/替换/转组件/转位图/在库中显示 | `node scripts/shell_layout_smoke.mjs`（27 项）；见 [p4-shell.md](p4-shell.md) §42 / [editor-parity.md](editor-parity.md) §5.2 |
 | Library 右键菜单 | Create Folder（空目录持久化）/ Set Exported/Not / Update Resource / Copy URL/Name / Reveal in Explorer / Locate Current Document / Favorites / Groups / Package Settings / Remove Package（跨包引用保护）；`settings/Library.json` 保存收藏与分组 | `node scripts/shell_library_menu_smoke.mjs`（36 项）；见 [p4-shell.md](p4-shell.md) §43 / [editor-parity.md](editor-parity.md) §5.3 |
+| Library 文件夹操作 / Paste All / Open with Default | `Rename Folder...`（目录改名 + `package.xml` 的 `path` 前缀重写，id 不变）/ `Delete Folder...`（静态引用扫描 + `dry_run` 预览，有引用需 `force`）/ `Copy` → `Paste All`（可跨包、重名 `_copy`、失败回滚）/ `Open with Default`（系统默认程序，`dry_run` 只解析路径） | `cargo test -p fgui-model --lib resourceedit`（+3 项，本机通过）；`node scripts/shell_library_folder_smoke.mjs`（43 项，**本轮未跑**：需先起 `fgui-http` + 无头 Chrome，只做了 `node --check`）；见 [p4-shell.md](p4-shell.md) §51 / [editor-parity.md](editor-parity.md) §5.11 |
+| 复制文件夹 / 组件定义属性 | `Duplicate Folder`（整目录递归复制到 `<名>_copy`，空目录也复制、资源新 id、`path` 前缀改写、失败回滚）；`Component Properties...`（组件根 `mask`/`hitTest`/`reversedMask`/`fitSize`/`extentionId`，走 `element=""` 的 set 命令，可撤销） | `cargo test -p fgui-model --lib resourceedit`（+1 项）、`cargo test -p fgui-model --test commands`（+1 项）本机通过；浏览器冒烟见上一条（43 项，未跑）；见 [p4-shell.md](p4-shell.md) §52 / [editor-parity.md](editor-parity.md) §5.12 |
+| 启动链路（“无法启动”） | 先绑定再打印地址（不再谎报 listening）；端口被占自动顺延 `+1…+20`；占端口的就是 fgui-http 时直接报 `already running` 并退出；`--open` 打开真实地址；`POST /api/shutdown` 优雅退出；新增 `scripts/start-editor.mjs`（探测/让位/编译/启动/健康检查）与 `start-viewer.cmd` 的 `--open`+`pause` | `cargo test -p fgui-http --bins`（5 项含端口顺延/占用两个新测）本机通过；`node scripts/start-editor.mjs --keep` 实测起服务并打开地址；见 [p4-shell.md](p4-shell.md) §53 |
+| 启动器跑错程序（exit 2 = `roundtrip` 的 usage） | 新增 `rea.exe`（`crates/fgui-http/src/bin/rea.rs`）= 编辑器唯一入口：自动定位 `fgui-http.exe` 与 `viewer`/`apps/viewer/dist` 并带正确参数启动；`--dry-run` 只打印解析结果。根 `package.json`（`npm start`/`play`/`build`/`test`）、根 `start-editor.cmd`；`roundtrip` 无参数时多两行指路；`fgui-http --open` 在已有实例时也打开地址；打包把 `rea.exe` 放包根、`start-viewer.cmd` 改调 `rea.exe` | `cargo test -p fgui-http --bins`（8 项：5 + rea 3）本机通过；`target\release\rea.exe --dry-run` 路径正确；见 [p4-shell.md](p4-shell.md) §54 |
+| 打开组件后属性改不动（画布面板不接收输入） | 新增「可直接输入」属性面板 `.shell-quick`：组件根尺寸、元件名称/位置/尺寸/旋转/透明度/缩放/可见·可触摸·变灰，全部真实 `<input>` + 走命令层写入（可撤销）；另有元件下拉，画布点不中也能选中；Library 右键“组件属性…”会自动先打开该组件再弹窗 | 新增 `scripts/shell_quick_props_smoke.mjs`：真实浏览器 + 真实写盘 **19/19 通过**（含撤销、组件 size、mask）；`scripts/shell_library_folder_smoke.mjs` 修好后 **38/38 通过**；`cargo test --release` 含新测 `element_quick_props_write_pair_attrs_and_undo`；见 [p4-shell.md](p4-shell.md) §55 |
 | P4.32 File 菜单剩余项 | Open Recent（官方 PopupMenu 二级菜单；工程 `settings/Recent.json` + localStorage 合并，最多 20 条）；Revert File 从磁盘重载当前文档并清空 undo/redo；Close Window/Quit 请求 `window.close()` 并返回浏览器边界；Import/Export Package 走官方 `ImportPackageDialog.xml` / `ExportPackageDialog.xml` | `node scripts/shell_file_menu_smoke.mjs`；见 [p4-shell.md](p4-shell.md) §45 |
 | `.fairypackage` 后端 | ZIP（`package.xml` + 资源文件）；整包导出；导入新包/已有包；包 id 冲突重映射并改写 `ui://`；已有包资源 id 重映射并改写 `src`/`ui://`；zip-slip 拒绝；写盘前校验清单文件 | `cargo test -p fgui-model --test packagebundle`（3 项）；`/api/package/export` / `/api/package/import` |
 | P4.33 View 网格 / 吸附 | View 菜单官方 `Toggle show grid` / `Toggle snap to grid`；文档 Stage 画布网格（`gridSize` / `gridColor`）；官方 `CanvasSettingsPanel` 的 showGrid/snapToGrid/gridSize 即时写回；拖拽/resize 吸附网格，Alt 临时关闭；`?flat=1` 不画网格 | `node scripts/shell_view_menu_smoke.mjs`；见 [p4-shell.md](p4-shell.md) §46 |
@@ -519,9 +524,10 @@ python scripts/publish_after_edit_smoke.py
 3. 远端 CI：已修掉 Rust 1.99 的 `chunks_exact_to_as_chunks`（fgui-model + fgui-import psd），
    Rust 1.99.1 本地 fmt/clippy/test/gate --full 全过；推送后以 Actions 结论为准。
 4. **编辑剩余**：MovieClip 帧编辑的 Sprite 表导入/图片序列导出/`smoothing`/`atlas` 资源设置；
-   Com `mask`/`hitTestSource`/`extentionId`/`fitSize`/`scrollEdit`；
-   Library `Open with Default`、`Paste All`、
-   文件夹复制/重命名/删除与分支包副本联动。List 的 `layoutEdit`/`treeOption`/`editItems`
-   已于 2026-11-08 第十批补齐；View 的网格/吸附、面板显隐、大文本编辑已于同日补齐；
-   富文本工具按钮与官方富文本预览仍缺。顺序与落点见
+   Com `scrollEdit`、图片/字体编辑对话框；
+   Library 分支包副本联动。Library `Open with Default`/`Paste All`/文件夹复制/重命名/删除
+   与 Com 的 `mask`/`hitTestSource`/`reversedMask`/`fitSize`/`extentionId` 已补齐
+   （`element=""` 的组件根 set 命令 + 文件夹重复/改名/删除 API）。List 的
+   `layoutEdit`/`treeOption`/`editItems` 已于 2026-11-08 第十批补齐；View 的网格/吸附、
+   面板显隐、大文本编辑已于同日补齐；富文本工具按钮与官方富文本预览仍缺。顺序与落点见
    [editor-parity.md](editor-parity.md) §6。

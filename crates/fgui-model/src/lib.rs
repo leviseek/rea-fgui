@@ -17,6 +17,7 @@ pub mod branchedit;
 pub mod commands;
 pub mod controlleredit;
 pub mod createproject;
+pub mod fontedit;
 pub mod journal;
 pub mod listedit;
 mod lock;
@@ -30,6 +31,7 @@ pub mod transitionedit;
 
 pub use atomic::write_atomic;
 pub use commands::{Command, CommandReport};
+pub use fontedit::{FontEdit, FontFile, FontGlyph, FontSaveReport, FontState};
 pub use listedit::{ListItemOp, ListItemReport};
 pub use lock::ProjectLock;
 pub use movieclipedit::{

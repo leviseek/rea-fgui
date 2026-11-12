@@ -1249,3 +1249,80 @@ vtScrollBarRes 写对 / hzScrollBarRes 写对 / 没有写 list 的 scrollBarRes
   `scroll` 时运行时不使用。
 - 对话框仍是官方 `ScrollBarSettingDialog.xml` 的居中模态 + 自建文本输入层（沿用 §49），
   不是官方贴按钮弹出的 popover。
+
+## 58. 位图字体字形表编辑（2026-11-08 第十八批）
+
+官方入口是 Library 双击字体（位图 `.fnt`）或右键 `Edit Font...`；对话框
+`Builder/FontEditDialog.xml`（650×522）+ 行模板 `Builder/FontEdit_item.xml`（430×21）：
+图片 1–181、字符 184–244、偏移X 245–305、偏移Y 307–367、占位 370–430；右侧
+`imageInfo` + `ImageContainer`（166×343）预览；底部 `size`/`xadvance`/`resizable`/
+`colored`/`fontTexture` + `deleteChar` + 保存/应用/取消。
+
+### 两种 `.fnt`
+
+官方 demo 工程里两种都有（`ai-game-kit/third-party/fairygui/demo/UIProject/assets`）：
+
+- **UIBuilder**（编辑器自建；每字符一张图片资源）：
+  ```
+  info creator=UIBuilder
+  common lineHeight=0
+  char id=48 img=duef6n xoffset=0 yoffset=0 xadvance=33
+  ```
+- **BMFont**（外部工具导入；字符在纹理集）：
+  ```
+  info face="..." size=32 bold=0 ...
+  common lineHeight=32 base=26 scaleW=256 scaleH=256 pages=1 packed=0
+  page id=0 file="11_0.png"
+  chars count=15
+  char id=0 x=0 y=0 width=22 height=36 xoffset=0 yoffset=0 xadvance=22 page=0 chnl=15
+  ```
+
+新版编辑器还出现过 `info size=50 colored=true` 的写法（替换掉 `info creator=` +
+`common`），说明 `size`/`colored` 可以落在 `info` 行；`resizable` 与默认占位
+（`xadvance`）按同一族字段处理，落在 `info resizable=` 与 `common xadvance=`。
+**这一点没有官方写盘 golden，属于按样例推断**（见边界）。
+
+### 后端（`crates/fgui-model/src/fontedit.rs`）
+
+- **按行保真**：解析保留每行原文与 EOL；只重写被编辑的 `info`/`common`/`chars`/`char`
+  行，其它行（注释、`kernings`、未知属性）原样保留。没有修改时输出与输入逐字节相同。
+- 字形按 `char id=` 对照：同 id 更新（UIBuilder 的 `img`/`xoffset`/`yoffset`/`xadvance`，
+  BMFont 的 `xoffset`/`yoffset`/`xadvance`），缺 id 删行，新 id 追加到最后一个 `char` 后；
+  `chars count` 跟随数量。CRLF/列空格在未改行上保持。
+- 写盘前校验：`size`/`lineHeight` 0..=1000、`defaultAdvance` 0..=10000、码位
+  0..=0x10FFFF、偏移/占位/页码 i16 范围、码位不重复；UIBuilder 的 `img` 必须是包内
+  真实图片资源。工程锁 + `write_atomic`；`expect` 哈希不一致拒绝覆盖。
+- 端点：`GET /api/font/state`、`POST /api/font/save`；返回 `format`/`face`/`size`/
+  `lineHeight`/`defaultAdvance`/`resizable`/`colored`/`atlas`/`atlasImage`/`glyphs`/`hash`。
+- 单元测试 6 项：UIBuilder 与 BMFont 逐字节往返、改字号/行高/默认占位/开关/字形、
+  删字符并改 `chars count`、保留未知行、CRLF。
+
+### 前端（`Shell.vue`）
+
+- Library 字体右键 `Edit Font...`；双击 `.fnt` 也打开；`.ttf` 只提示（TTF 对话框未接）。
+- 官方对话框壳 + HTML 行输入层（列位置照 `FontEdit_item.xml`）；行点击选中，右侧显示
+  当前字形图片（UIBuilder 用 `img=`；BMFont 用 `page file=` 匹配到的图片资源），
+  `imageInfo` 显示图片名/纹理集。
+- `size`/`xadvance` 走 Stage 输入，`resizable`/`colored` 切官方 Checkbox 的 `button` 页；
+  `deleteChar` 删当前行；`Apply` 不关窗、`Save` 写盘后关窗、`Cancel` 丢弃草稿。
+- 因为模态层挡住 Library，额外加一个“选择图片资源… + 添加字符”的下拉（官方是拖图）；
+  从 Library 拖图到行区的代码也接了，非模态时可生效。
+
+### 验收
+
+`node scripts/shell_font_editor_smoke.mjs`（自己复制官方 UI 工程、现造 `Fonts` 包：
+两张 8×8 PNG + UIBuilder/BMFont 两个 `.fnt`；自己起 `fgui-http`；真实浏览器 + 真写盘）：
+**24/24 通过** —— 右键入口、对话框、行数/预览、下拉加行、加/删字符、Apply 不关窗、
+字号 50/行高 48/默认占位 30/resizable/colored、A/B/D 行写对、C 删除、关闭重开仍是 50
+（未应用的 64 没写盘）、`.fnt` 文本格式、BMFont 打开/行高写盘/其它行保留、`validate=0`。
+
+**边界（已知）**：
+
+- `info size=/resizable=/colored=` 与 `common xadvance=` 的落位是**推断**（新版样例只证明了
+  `info size=50 colored=true`），没有官方写盘 golden；读写自洽，跨版本逐字节一致性未证。
+- 只接位图 `.fnt`；TTF 字体信息对话框（系列/采样字号/渲染方式/SDFAA/斜体/粗体）未接。
+- BMFont 可以改字符度量，但新增字形只写 `x=0 y=0 width=0 height=0`，不会往纹理集画图；
+  UIBuilder 新增行必须有图片资源。
+- 资源级写入不进文档撤销栈；回退要重新打开字体编辑器改回去。
+- 对话框是居中模态，Library 拖拽被遮住，用下拉入口代替；预览只显示单张字形/纹理集，
+  不合成整段文本。

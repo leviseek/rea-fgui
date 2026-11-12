@@ -1983,6 +1983,430 @@ async function clearImageEditorScale9() {
   return applyImageEditor()
 }
 
+// ---------------------------------------------------------------------------
+// 位图字体编辑（官方 Builder/FontEditDialog.xml + 自建行输入层）
+//
+// 官方 FontEditDialog 的 list 由代码注入行；这里按 ListItemsEditDialog 的做法，
+// 在画布上叠一层与官方列位置一致的 HTML 输入层（列位置来自 FontEdit_item.xml：
+// 图片 1–181、字符 184–244、偏移X 245–305、偏移Y 307–367、占位 370–430）。
+// 资源级写入不进文档撤销栈（与图片编辑一致）。
+// ---------------------------------------------------------------------------
+type FontGlyphRow = {
+  uid: number
+  id: number
+  ch: string
+  img: string
+  x: number
+  y: number
+  width: number
+  height: number
+  xoffset: string
+  yoffset: string
+  xadvance: string
+  page: number
+  chnl: number
+}
+
+const fontEditor = ref<{
+  package: string
+  id: string
+  name: string
+  file: string
+  hash: string
+  format: string
+  face: string
+  size: string
+  lineHeight: string
+  defaultAdvance: string
+  resizable: boolean
+  colored: boolean
+  atlas: string
+  atlasImage: string
+  imageNames: Record<string, string>
+  glyphs: FontGlyphRow[]
+  selected: number
+  busy: boolean
+  error: string
+  dirty: boolean
+  prefilled: boolean
+} | null>(null)
+const fontEditorView = ref<Comp | null>(null)
+const fontEditorAddImage = ref('')
+const fontEditorStage = ref<any>(null)
+let fontGlyphUid = 1
+
+function fontGlyphRow(g: {
+  id: number
+  ch: string
+  img: string | null
+  x: number
+  y: number
+  width: number
+  height: number
+  xoffset: number
+  yoffset: number
+  xadvance: number
+  page: number
+  chnl: number
+}): FontGlyphRow {
+  return {
+    uid: fontGlyphUid++,
+    id: g.id,
+    ch: g.ch,
+    img: g.img ?? '',
+    x: g.x,
+    y: g.y,
+    width: g.width,
+    height: g.height,
+    xoffset: String(g.xoffset),
+    yoffset: String(g.yoffset),
+    xadvance: String(g.xadvance),
+    page: g.page,
+    chnl: g.chnl,
+  }
+}
+
+function fontGlyphImageName(g: FontGlyphRow | null | undefined): string {
+  if (!g) return ''
+  const e = fontEditor.value
+  if (!g.img) return e?.atlas ? `${e.atlas}（纹理集）` : ''
+  return e?.imageNames[g.img] ?? g.img
+}
+
+const fontEditorPreviewUrl = computed(() => {
+  const e = fontEditor.value
+  if (!e || e.selected < 0) return ''
+  const g = e.glyphs[e.selected]
+  const id = g?.img || e.atlasImage
+  if (!id) return ''
+  return assetUrl({ project, package: e.package, id })
+})
+
+function fontEditorPrefill(tries = 40) {
+  const e = fontEditor.value
+  const stage = fontEditorStage.value
+  if (!e || !stage) return
+  if (!(stage.getScene?.() ?? []).length) {
+    if (tries > 0) setTimeout(() => fontEditorPrefill(tries - 1), 120)
+    return
+  }
+  stage.setInput?.('size', e.size)
+  stage.setInput?.('xadvance', e.defaultAdvance)
+  stage.setComponentPage?.('ttf', 'page', '0')
+  stage.setComponentPage?.('resizable', 'button', e.resizable ? '1' : '0')
+  stage.setComponentPage?.('colored', 'button', e.colored ? '1' : '0')
+  const g = e.selected >= 0 ? e.glyphs[e.selected] : null
+  stage.setText?.('imageInfo', fontGlyphImageName(g))
+}
+
+function onFontEditorRendered(p: { key: string }) {
+  if (!fontEditorView.value || p.key !== 'Builder/FontEditDialog.xml') return
+  const e = fontEditor.value
+  if (!e || e.prefilled) return
+  e.prefilled = true
+  setTimeout(() => fontEditorPrefill(0), 60)
+}
+
+async function openFontEditorFor(packageName: string, id: string): Promise<boolean> {
+  fontEditor.value = {
+    package: packageName,
+    id,
+    name: '',
+    file: '',
+    hash: '',
+    format: 'uibuilder',
+    face: '',
+    size: '0',
+    lineHeight: '0',
+    defaultAdvance: '0',
+    resizable: false,
+    colored: false,
+    atlas: '',
+    atlasImage: '',
+    imageNames: {},
+    glyphs: [],
+    selected: -1,
+    busy: false,
+    error: '',
+    dirty: false,
+    prefilled: false,
+  }
+  fontEditorAddImage.value = ''
+  try {
+    const st = await api.fontState(project, packageName, id)
+    const images = await api.resources(project, packageName, 'image')
+    const imageNames: Record<string, string> = {}
+    for (const r of images.resources) imageNames[r.id] = r.name
+    if (!fontEditor.value) return false
+    fontEditor.value = {
+      ...fontEditor.value,
+      name: st.name,
+      file: st.file,
+      hash: st.hash,
+      format: st.format,
+      face: st.face,
+      size: String(st.size),
+      lineHeight: String(st.lineHeight),
+      defaultAdvance: String(st.defaultAdvance),
+      resizable: st.resizable,
+      colored: st.colored,
+      atlas: st.atlas ?? '',
+      atlasImage: st.atlasImage ?? '',
+      imageNames,
+      glyphs: st.glyphs.map(fontGlyphRow),
+      selected: st.glyphs.length ? 0 : -1,
+    }
+    fontEditorView.value = await api.component(project, 'Builder', 'FontEditDialog.xml')
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err)
+    status.value = msg
+    fontEditor.value = null
+    fontEditorView.value = null
+    return false
+  }
+  await nextTick()
+  setTimeout(() => fontEditorPrefill(), 260)
+  return true
+}
+
+async function openFontEditor(row?: LibraryRow | null): Promise<boolean> {
+  const res = row?.resource
+  if (!res) {
+    status.value = '先选一个字体资源'
+    return false
+  }
+  if (res.kind !== 'font') {
+    status.value = `${res.name} 不是字体资源`
+    return false
+  }
+  if (!/\.fnt$/i.test(res.name)) {
+    status.value = 'TTF 字体请用「字体信息」对话框（当前只接了位图 .fnt）'
+    return false
+  }
+  return openFontEditorFor(res.package, res.id)
+}
+
+function closeFontEditor() {
+  if (fontEditor.value?.busy) return
+  fontEditor.value = null
+  fontEditorView.value = null
+  fontEditorStage.value = null
+}
+
+function fontEditorPick(index: number) {
+  const e = fontEditor.value
+  if (!e) return
+  e.selected = Math.max(0, Math.min(e.glyphs.length - 1, index))
+  fontEditorStage.value?.setText?.('imageInfo', fontGlyphImageName(e.glyphs[e.selected]))
+}
+
+function fontEditorMarkDirty() {
+  if (fontEditor.value) fontEditor.value.dirty = true
+}
+
+function onFontGlyphField(index: number, key: 'ch' | 'xoffset' | 'yoffset' | 'xadvance', ev: Event) {
+  const e = fontEditor.value
+  if (!e) return
+  const g = e.glyphs[index]
+  if (!g) return
+  const input = ev.target as HTMLInputElement
+  g[key] = input.value
+  fontEditorMarkDirty()
+  if (key === 'ch') {
+    fontEditorStage.value?.setText?.('imageInfo', fontGlyphImageName(g))
+  }
+}
+
+function fontEditorAddGlyph(img = '', ch = ''): boolean {
+  const e = fontEditor.value
+  if (!e) return false
+  // 拖入图片时如果末尾是一条空图片行，直接给它填图，避免重复空行。
+  const empty = e.glyphs.findIndex((g) => !g.img && !g.ch && g.id === 0)
+  if (img && empty >= 0) {
+    e.glyphs[empty].img = img
+    e.selected = empty
+  } else {
+    e.glyphs.push({
+      uid: fontGlyphUid++,
+      id: 0,
+      ch,
+      img,
+      x: 0,
+      y: 0,
+      width: 0,
+      height: 0,
+      xoffset: '0',
+      yoffset: '0',
+      xadvance: '0',
+      page: 0,
+      chnl: 15,
+    })
+    e.selected = e.glyphs.length - 1
+  }
+  fontEditorMarkDirty()
+  fontEditorStage.value?.setText?.('imageInfo', fontGlyphImageName(e.glyphs[e.selected]))
+  return true
+}
+
+/** 对话框里的图片下拉（浏览器壳没有把 Library 做成可拖进模态窗，这里给一个等价入口）。 */
+function fontEditorAddFromPicker(): boolean {
+  const id = fontEditorAddImage.value
+  if (!id) return false
+  const ok = fontEditorAddGlyph(id)
+  if (ok) fontEditorAddImage.value = ''
+  return ok
+}
+
+function fontEditorDeleteGlyph(): boolean {
+  const e = fontEditor.value
+  if (!e || e.selected < 0) return false
+  e.glyphs.splice(e.selected, 1)
+  e.selected = Math.min(e.selected, e.glyphs.length - 1)
+  fontEditorMarkDirty()
+  return true
+}
+
+function fontEditorToggleFlag(key: 'resizable' | 'colored') {
+  const e = fontEditor.value
+  if (!e) return
+  e[key] = !e[key]
+  e.dirty = true
+  fontEditorStage.value?.setComponentPage?.(key, 'button', e[key] ? '1' : '0')
+}
+
+/** 冒烟/脚本入口：改一行字形字段（不经过 DOM 事件）。 */
+function setFontGlyphField(
+  index: number,
+  key: 'ch' | 'xoffset' | 'yoffset' | 'xadvance',
+  value: string,
+) {
+  const e = fontEditor.value
+  const g = e?.glyphs[index]
+  if (!e || !g) return false
+  g[key] = String(value)
+  fontEditorMarkDirty()
+  fontEditorStage.value?.setText?.('imageInfo', fontGlyphImageName(g))
+  return { ...g }
+}
+
+/** 冒烟/脚本入口：改字体级字段。 */
+function setFontEditorField(
+  key: 'size' | 'lineHeight' | 'defaultAdvance',
+  value: string,
+) {
+  const e = fontEditor.value
+  if (!e) return false
+  e[key] = String(value)
+  e.dirty = true
+  fontEditorStage.value?.setInput?.(key === 'defaultAdvance' ? 'xadvance' : key, String(value))
+  return { ...e, glyphs: e.glyphs.map((g) => ({ ...g })) }
+}
+
+function fontEditorInt(value: string): number {
+  const n = Number(String(value ?? '').trim())
+  return Number.isFinite(n) ? Math.round(n) : 0
+}
+
+async function applyFontEditor(closeAfter = false): Promise<{ saved: boolean; error?: string }> {
+  const e = fontEditor.value
+  if (!e || e.busy) return { saved: false }
+  const glyphs: {
+    id: number
+    ch?: string
+    img?: string
+    x: number
+    y: number
+    width: number
+    height: number
+    xoffset: number
+    yoffset: number
+    xadvance: number
+    page: number
+    chnl: number
+  }[] = []
+  const ids = new Set<number>()
+  for (let i = 0; i < e.glyphs.length; i += 1) {
+    const g = e.glyphs[i]
+    // 不去 trim：空格（U+0020）也是合法字符。
+    const ch = String(g.ch ?? '')
+    let id = g.id
+    if (ch) {
+      const chars = Array.from(ch)
+      if (chars.length !== 1) {
+        e.error = `第 ${i + 1} 行的字符必须是单个字符`
+        return { saved: false, error: e.error }
+      }
+      id = ch.codePointAt(0) ?? 0
+    }
+    if (!id && !ch) {
+      e.error = `第 ${i + 1} 行还没有字符`
+      return { saved: false, error: e.error }
+    }
+    if (e.format === 'uibuilder' && !g.img) {
+      e.error = `第 ${i + 1} 行没有图片资源`
+      return { saved: false, error: e.error }
+    }
+    if (ids.has(id)) {
+      e.error = `字符 ${String.fromCodePoint(id)}（id=${id}）重复`
+      return { saved: false, error: e.error }
+    }
+    ids.add(id)
+    glyphs.push({
+      id,
+      ch: ch || undefined,
+      img: g.img || undefined,
+      x: g.x,
+      y: g.y,
+      width: g.width,
+      height: g.height,
+      xoffset: fontEditorInt(g.xoffset),
+      yoffset: fontEditorInt(g.yoffset),
+      xadvance: fontEditorInt(g.xadvance),
+      page: g.page,
+      chnl: g.chnl,
+    })
+  }
+  e.busy = true
+  e.error = ''
+  try {
+    const rep = await api.saveFont({
+      project,
+      package: e.package,
+      id: e.id,
+      expect: e.hash,
+      size: fontEditorInt(e.size),
+      lineHeight: fontEditorInt(e.lineHeight),
+      defaultAdvance: fontEditorInt(e.defaultAdvance),
+      resizable: e.resizable,
+      colored: e.colored,
+      glyphs,
+    })
+    e.hash = rep.hash
+    e.dirty = false
+    // closeFontEditor 会拒绝在 busy 时关闭，先落回空闲再关。
+    e.busy = false
+    status.value = `已保存字体 ${e.name}（${rep.glyphCount} 个字符）`
+    if (closeAfter) closeFontEditor()
+    return { saved: true }
+  } catch (err) {
+    e.error = err instanceof Error ? err.message : String(err)
+    return { saved: false, error: e.error }
+  } finally {
+    if (fontEditor.value) fontEditor.value.busy = false
+  }
+}
+
+function onFontEditorHit(p: { raw: any; owner: any; comp?: any }) {
+  const name = String(p.comp?.name ?? p.owner?.name ?? p.raw?.name ?? '')
+  const title = String(p.raw?.text ?? p.comp?.text ?? '')
+  if (name === 'save' || title === '保存') void applyFontEditor(true)
+  else if (name === 'apply' || title === '应用') void applyFontEditor(false)
+  else if (name === 'cancel' || title === '取消') closeFontEditor()
+  else if (name === 'deleteChar') fontEditorDeleteGlyph()
+  else if (name === 'resizable') fontEditorToggleFlag('resizable')
+  else if (name === 'colored') fontEditorToggleFlag('colored')
+}
+
 async function applyTypeAttrs(
   attrs: Record<string, string>,
   remove: string[],
@@ -4428,6 +4852,8 @@ function activateLibraryRow(row: LibraryRow | null | undefined) {
   const res = row?.resource
   if (!res) return
   if (res.kind === 'movieclip') void previewMovieclip(res)
+  else if (res.kind === 'font' && /\.fnt$/i.test(res.name)) void openFontEditor(row)
+  else if (res.kind === 'font') status.value = 'TTF 字体信息对话框未接（当前只支持位图 .fnt）'
   else void openDoc(res)
 }
 
@@ -4996,6 +5422,11 @@ async function libraryMenuAction(action: string) {
     case 'editMovieClip':
       if (row.resource?.kind === 'movieclip') {
         void openMovieclipEditor(row.resource.package, row.resource.name)
+      }
+      return
+    case 'editFont':
+      if (row.resource?.kind === 'font') {
+        void openFontEditor(row)
       }
       return
     case 'rename':
@@ -7104,8 +7535,28 @@ function onLibraryDragUp(e: PointerEvent) {
   const row = drop?.row
   const docEl = shellEl.value?.querySelector('.shell-doc') as HTMLElement | null
   const rect = docEl?.getBoundingClientRect()
+  const fontEl = shellEl.value?.querySelector('.shell-fonteditor-rows') as HTMLElement | null
+  const fontRect = fontEl?.getBoundingClientRect()
   endLibraryDrag()
-  if (!wasActive || !row || !rect) return
+  if (!wasActive || !row) return
+  // 字体编辑：官方是从资源库把图片拖进字体编辑窗口；拖到行区就加一个字符。
+  if (fontRect) {
+    const inside =
+      e.clientX >= fontRect.left &&
+      e.clientX <= fontRect.right &&
+      e.clientY >= fontRect.top &&
+      e.clientY <= fontRect.bottom
+    if (inside) {
+      if (row.resource?.kind === 'image') {
+        fontEditorAddGlyph(row.resource.id)
+        status.value = `已添加字符图片 ${row.resource.name}，请填字符`
+      } else {
+        status.value = '字体只接受图片资源'
+      }
+      return
+    }
+  }
+  if (!rect) return
   if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) return
   void dropResource(row, e)
 }
@@ -10741,6 +11192,31 @@ onMounted(async () => {
       const g = imageEditorGrid.value
       return g ? [...g] : null
     },
+    get fontEditor() {
+      const e = fontEditor.value
+      return e
+        ? {
+            ...e,
+            glyphs: e.glyphs.map((g) => ({ ...g })),
+            preview: fontEditorPreviewUrl.value,
+          }
+        : null
+    },
+    openFontEditor,
+    openFontEditorFor,
+    applyFontEditor,
+    closeFontEditor,
+    fontEditorPick,
+    setFontGlyphField,
+    setFontEditorField,
+    fontEditorAddGlyph,
+    fontEditorAddFromPicker,
+    fontEditorDeleteGlyph,
+    fontEditorToggleFlag,
+    get fontEditorImageName() {
+      const e = fontEditor.value
+      return e && e.selected >= 0 ? fontGlyphImageName(e.glyphs[e.selected]) : ''
+    },
     openImageEditor,
     openImageEditorFor,
     openImageEditorForSelected,
@@ -11654,6 +12130,12 @@ onBeforeUnmount(() => {
             Edit MovieClip...
           </button>
           <button
+            v-if="libraryMenuRow()?.resource?.kind === 'font'"
+            @click="libraryMenuAction('editFont')"
+          >
+            Edit Font...
+          </button>
+          <button
             v-if="libraryMenuRow()?.resource?.kind === 'image'"
             @click="libraryMenuAction('imageEditor')"
           >
@@ -11832,6 +12314,79 @@ onBeforeUnmount(() => {
           <span class="shell-json-error">{{ groupsError }}</span>
           <button @click="saveGroupsEditor">保存</button>
         </div>
+      </div>
+    </div>
+    <div v-if="fontEditor" class="shell-modal" @pointerdown.self="closeFontEditor">
+      <div class="shell-dialog shell-fonteditor" :style="dialogStyle('fontEditor')">
+        <div class="shell-drag" @pointerdown.stop.prevent="beginDialogDrag('fontEditor', $event)" />
+        <Stage
+          v-if="fontEditorView"
+          ref="fontEditorStage"
+          :comp="fontEditorView"
+          :project="project"
+          pkg="Builder"
+          :selected-ids="[]"
+          :transparent="true"
+          @hit="onFontEditorHit"
+          @rendered="onFontEditorRendered"
+        />
+        <div class="shell-fonteditor-rows">
+          <div
+            v-for="(g, i) in fontEditor.glyphs"
+            :key="g.uid"
+            class="shell-fonteditor-row"
+            :class="{ sel: fontEditor.selected === i }"
+            @pointerdown="fontEditorPick(i)"
+          >
+            <span class="fe-res" :title="g.img">{{ fontGlyphImageName(g) }}</span>
+            <input
+              class="fe-char"
+              :value="g.ch"
+              maxlength="2"
+              spellcheck="false"
+              @input="onFontGlyphField(i, 'ch', $event)"
+            />
+            <input
+              class="fe-xoffset"
+              :value="g.xoffset"
+              spellcheck="false"
+              @input="onFontGlyphField(i, 'xoffset', $event)"
+            />
+            <input
+              class="fe-yoffset"
+              :value="g.yoffset"
+              spellcheck="false"
+              @input="onFontGlyphField(i, 'yoffset', $event)"
+            />
+            <input
+              class="fe-xadvance"
+              :value="g.xadvance"
+              spellcheck="false"
+              @input="onFontGlyphField(i, 'xadvance', $event)"
+            />
+          </div>
+          <div v-if="!fontEditor.glyphs.length" class="shell-fonteditor-empty">
+            从资源库把图片拖进来添加字符
+          </div>
+        </div>
+        <div class="shell-fonteditor-add">
+          <select v-model="fontEditorAddImage">
+            <option value="">选择图片资源…</option>
+            <option v-for="(name, id) in fontEditor.imageNames" :key="id" :value="id">
+              {{ name }}
+            </option>
+          </select>
+          <button :disabled="!fontEditorAddImage" @click="fontEditorAddFromPicker">
+            添加字符
+          </button>
+        </div>
+        <img
+          v-if="fontEditorPreviewUrl"
+          class="shell-fonteditor-preview"
+          :src="fontEditorPreviewUrl"
+          alt=""
+        />
+        <div v-if="fontEditor.error" class="shell-modal-error">{{ fontEditor.error }}</div>
       </div>
     </div>
     <div v-if="imageEditor" class="shell-modal" @pointerdown.self="closeImageEditor">
@@ -14755,6 +15310,120 @@ onBeforeUnmount(() => {
   font: 11px Arial, sans-serif;
 }
 .shell-listitems-empty {
+  padding: 12px;
+  color: #888;
+  font: 12px Arial, sans-serif;
+}
+
+.shell-fonteditor {
+  width: 650px;
+  height: 522px;
+}
+.shell-fonteditor-rows {
+  position: absolute;
+  left: 10px;
+  top: 50px;
+  width: 450px;
+  height: 350px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background: #2b2b2b;
+  z-index: 4;
+}
+.shell-fonteditor-row {
+  position: relative;
+  width: 430px;
+  height: 21px;
+  background: #2b2b2b;
+}
+.shell-fonteditor-row:nth-child(even) {
+  background: #303030;
+}
+.shell-fonteditor-row.sel {
+  background: #3d5070;
+}
+.shell-fonteditor-row input {
+  position: absolute;
+  top: 1px;
+  height: 18px;
+  box-sizing: border-box;
+  background: #1e1e1e;
+  color: #d8d8d8;
+  border: 1px solid #111;
+  padding: 0 3px;
+  font: 11px Arial, sans-serif;
+}
+.shell-fonteditor-row input:focus {
+  outline: 1px solid #6f8fbf;
+}
+.shell-fonteditor-row .fe-res {
+  position: absolute;
+  left: 1px;
+  top: 3px;
+  width: 180px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: #bdbdbd;
+  font: 11px Arial, sans-serif;
+}
+.shell-fonteditor-row .fe-char {
+  left: 184px;
+  width: 60px;
+  text-align: center;
+}
+.shell-fonteditor-row .fe-xoffset {
+  left: 245px;
+  width: 60px;
+}
+.shell-fonteditor-row .fe-yoffset {
+  left: 307px;
+  width: 60px;
+}
+.shell-fonteditor-row .fe-xadvance {
+  left: 370px;
+  width: 60px;
+}
+.shell-fonteditor-preview {
+  position: absolute;
+  left: 470px;
+  top: 53px;
+  width: 166px;
+  height: 343px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  pointer-events: none;
+  z-index: 3;
+}
+.shell-fonteditor-add {
+  position: absolute;
+  left: 10px;
+  top: 482px;
+  width: 158px;
+  height: 25px;
+  display: flex;
+  gap: 4px;
+  z-index: 5;
+}
+.shell-fonteditor-add select {
+  flex: 1;
+  min-width: 0;
+  background: #1e1e1e;
+  color: #d8d8d8;
+  border: 1px solid #111;
+  font: 11px Arial, sans-serif;
+}
+.shell-fonteditor-add button {
+  padding: 0 6px;
+  background: #3a3a3a;
+  color: #ddd;
+  border: 1px solid #111;
+  font: 11px Arial, sans-serif;
+}
+.shell-fonteditor-add button:disabled {
+  opacity: 0.5;
+}
+.shell-fonteditor-empty {
   padding: 12px;
   color: #888;
   font: 12px Arial, sans-serif;

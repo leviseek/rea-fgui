@@ -110,6 +110,35 @@ struct MovieclipSaveBody {
 }
 
 #[derive(Debug, Deserialize)]
+struct FontStateQuery {
+    project: Option<String>,
+    package: String,
+    id: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct FontSaveBody {
+    project: Option<String>,
+    package: String,
+    id: String,
+    #[serde(default)]
+    dry_run: bool,
+    /// 读取时 `/api/font/state` 返回的 hash；不一致拒绝覆盖。
+    #[serde(default)]
+    expect: Option<String>,
+    size: i32,
+    line_height: i32,
+    #[serde(default)]
+    default_advance: i32,
+    #[serde(default)]
+    resizable: bool,
+    #[serde(default)]
+    colored: bool,
+    glyphs: Vec<fgui_model::FontGlyph>,
+}
+
+#[derive(Debug, Deserialize)]
 struct ComponentQuery {
     project: Option<String>,
     package: String,
@@ -413,6 +442,62 @@ async fn save_movieclip(
         textures,
     };
     match p.save_movieclip(
+        &body.package,
+        &body.id,
+        &edit,
+        body.expect.as_deref(),
+        body.dry_run,
+    ) {
+        Ok(report) => Json(report).into_response(),
+        Err(e) => fail(e.to_string()),
+    }
+}
+
+/// 位图字体 `.fnt` 的字形表 + 当前文件哈希。
+async fn font_state(State(state): State<AppState>, Query(q): Query<FontStateQuery>) -> Response {
+    let p = match resolve_project(&state, q.project.as_deref()) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    let file = match p.read_font(&q.package, &q.id) {
+        Ok(f) => f,
+        Err(e) => return fail(e.to_string()),
+    };
+    Json(serde_json::json!({
+        "package": file.package,
+        "id": file.id,
+        "name": file.name,
+        "file": file.file,
+        "hash": file.hash,
+        "format": file.state.format,
+        "face": file.state.face,
+        "size": file.state.size,
+        "lineHeight": file.state.line_height,
+        "defaultAdvance": file.state.default_advance,
+        "resizable": file.state.resizable,
+        "colored": file.state.colored,
+        "atlas": file.state.atlas,
+        "atlasImage": file.state.atlas_image,
+        "glyphs": file.state.glyphs,
+    }))
+    .into_response()
+}
+
+/// 保存位图字体；`.fnt` 原子写，`expect` 做乐观并发校验。
+async fn save_font(State(state): State<AppState>, Json(body): Json<FontSaveBody>) -> Response {
+    let p = match resolve_project(&state, body.project.as_deref()) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    let edit = fgui_model::FontEdit {
+        size: body.size,
+        line_height: body.line_height,
+        default_advance: body.default_advance,
+        resizable: body.resizable,
+        colored: body.colored,
+        glyphs: body.glyphs,
+    };
+    match p.save_font(
         &body.package,
         &body.id,
         &edit,
@@ -1866,6 +1951,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/api/movieclip", get(movieclip))
         .route("/api/movieclip/state", get(movieclip_state))
         .route("/api/movieclip/save", post(save_movieclip))
+        .route("/api/font/state", get(font_state))
+        .route("/api/font/save", post(save_font))
         .route("/api/set", post(set_props))
         .route("/api/struct", post(struct_edit))
         .route("/api/commands", post(apply_commands))
@@ -2122,6 +2209,28 @@ mod tests {
         }
         assert!(shell.contains("setImageEditorField"), "缺字段写入方法");
         assert!(shell.contains("imageEditorLineDown"), "缺拖线处理");
+    }
+
+    #[test]
+    fn font_editor_is_wired_to_the_font_endpoints() {
+        // 字体编辑对话框必须真的打这两个端点，并暴露字形表编辑所需的方法。
+        let api = include_str!("../../../apps/viewer/src/api.ts");
+        assert!(api.contains("font/state"), "api.ts 缺少字体状态端点");
+        assert!(api.contains("/api/font/save"), "api.ts 缺少字体保存端点");
+        let shell = include_str!("../../../apps/viewer/src/Shell.vue");
+        assert!(shell.contains("openFontEditor"), "Shell 缺少字体编辑入口");
+        assert!(shell.contains("applyFontEditor"), "Shell 缺少字体保存");
+        assert!(shell.contains("FontEditDialog.xml"), "没有用官方字体对话框");
+        for key in [
+            "fontEditor.glyphs",
+            "setFontGlyphField",
+            "onFontGlyphField",
+            "fontEditorPick",
+            "fontEditorAddGlyph",
+            "fontEditorDeleteGlyph",
+        ] {
+            assert!(shell.contains(key), "缺字段 {key}");
+        }
     }
 
     #[test]

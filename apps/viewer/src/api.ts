@@ -318,6 +318,84 @@ export const api = {
     if (!res.ok) throw new Error(data.error ?? res.statusText)
     return data as MovieclipSaveReport
   },
+  fontState: (
+    project: string,
+    packageName: string,
+    id: string,
+  ): Promise<{
+    package: string
+    id: string
+    name: string
+    file: string
+    hash: string
+    format: 'uibuilder' | 'bmfont'
+    face: string
+    size: number
+    lineHeight: number
+    defaultAdvance: number
+    resizable: boolean
+    colored: boolean
+    atlas: string | null
+    atlasImage: string | null
+    glyphs: {
+      id: number
+      ch: string
+      img: string | null
+      x: number
+      y: number
+      width: number
+      height: number
+      xoffset: number
+      yoffset: number
+      xadvance: number
+      page: number
+      chnl: number
+    }[]
+  }> => get('font/state', { project, package: packageName, id }),
+  saveFont: async (body: {
+    project: string
+    package: string
+    id: string
+    expect?: string
+    dry_run?: boolean
+    size: number
+    lineHeight: number
+    defaultAdvance: number
+    resizable: boolean
+    colored: boolean
+    glyphs: {
+      id: number
+      ch?: string
+      img?: string
+      x: number
+      y: number
+      width: number
+      height: number
+      xoffset: number
+      yoffset: number
+      xadvance: number
+      page: number
+      chnl: number
+    }[]
+  }) => {
+    const res = await fetch('/api/font/save', {
+      method: 'POST',
+      headers: authHeaders({ 'content-type': 'application/json' }),
+      body: JSON.stringify(body),
+    })
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error ?? res.statusText)
+    return data as {
+      package: string
+      id: string
+      file: string
+      written: boolean
+      bytes: number
+      hash: string
+      format: string
+      glyphCount: number
+    }
+  },
   component: (project: string, packageName: string, component: string) =>
     get<Comp>('component', { project, package: packageName, component }),
   validate: (project: string) => get<Validation>('validate', { project }),

@@ -47,7 +47,7 @@
 | 属性面板可直接输入 | ✅ | 2026-11-08 第十五批：检查器顶部新增 `.shell-quick`（真实 `<input>`）：组件根尺寸、元件名称/XY/宽高/旋转/透明度/缩放/可见·可触摸·变灰，全部走命令层写入（可撤销）；另有元件下拉，画布点不中也能选中。画布版官方 `basicProps`/类型面板仍只渲染不接输入（§5.13） |
 | 控制器页、关系/齿轮、成组/解组、时间轴关键帧、MovieClip 帧编辑 | ✅/◐ | 控制器/关系/齿轮/时间轴已编辑；MovieClip 预览保留，另有 `.jta` 帧编辑器（增删/重排/替换图片/保存/撤销），Sprite 表导入与图片序列导出未接（§5.7） |
 | 专用属性面板 | ✅/◐ | Text/Image/Graph/List/Group/Loader/MovieClip/Com 主字段已绑定并可写回；Graph 多边形点编辑、List 控制器下拉与滚动条资源已接（§5.8/§5.9）；Com 的 mask/hitTestSource/reversedMask/fitSize/extentionId 改到「组件属性」对话框写组件定义根（§5.12），Com `scrollEdit` 写组件根的 `vtScrollBarRes`/`hzScrollBarRes`（§5.15） |
-| 图片编辑/字体编辑/大文本编辑/替换元素/转组件/转位图 | ✅/◐ | 大文本编辑已接（官方 TextArea `textEdit` → `TextInputDialog.xml`，2026-11-08）；替换元件/转组件/转位图已接（2026-11-06 第二批）；**图片编辑（九宫格/平铺）已接**：Library 右键 Image Editor…、类型面板“图片编辑…”，四条虚线可拖、右侧实时看九宫格拉伸，写 `scale`/`scale9grid` 并做越界校验（§5.14）；字体编辑未接 |
+| 图片编辑/字体编辑/大文本编辑/替换元素/转组件/转位图 | ✅/◐ | 大文本编辑已接（官方 TextArea `textEdit` → `TextInputDialog.xml`，2026-11-08）；替换元件/转组件/转位图已接（2026-11-06 第二批）；**图片编辑（九宫格/平铺）已接**：Library 右键 Image Editor…、类型面板“图片编辑…”，四条虚线可拖、右侧实时看九宫格拉伸，写 `scale`/`scale9grid` 并做越界校验（§5.14）；**位图字体编辑已接**：Library 字体右键 Edit Font…/双击，官方 `FontEditDialog.xml` 字形表（字符/偏移/占位）、字号/行高/默认占位/resizable/colored、UIBuilder 与 BMFont 两种 `.fnt`（§5.16）；TTF 字体信息对话框未接 |
 | 网格/标尺/参考线/对齐工具 | ✅/◐ | 网格显示 + 网格吸附已接（View 菜单 + 官方 CanvasSettingsPanel，2026-11-08）；标尺/参考线仍未接；对齐/等宽高/均匀行距/列距/表格排列已接（官方 AlignToolbar + CustomArrangePanel） |
 
 ## 4. 工程/发布/预览
@@ -648,11 +648,73 @@ alpha/scale/visible/grayed` 的写入与删除路径。详见 p4-shell §55。
 - 没有检查 `overflow` 是否为 `scroll`：官方按钮也不置灰，写了资源但 `overflow` 不是
   `scroll` 时运行时不使用。
 
+### 5.16 第十八批（2026-11-08）：位图字体字形表编辑
+
+官方入口：Library 双击字体资源（位图 `.fnt`）或右键 `Edit Font...`；对话框是
+`Builder/FontEditDialog.xml`（650×522），行模板 `FontEdit_item.xml` 的列位置：
+图片 1–181、字符 184–244、偏移X 245–305、偏移Y 307–367、占位 370–430；
+右侧 `imageInfo` + `ImageContainer` 预览；底部 `size`（字体大小）、`xadvance`
+（默认占位）、`resizable`（允许动态改变字号）、`colored`（允许动态改变颜色）、
+`fontTexture`（纹理集，只读）与删除/保存/应用/取消。
+
+**`.fnt` 两种来源**（都在官方 demo 工程里有实证）：
+
+- **UIBuilder 格式**（编辑器自己创建的字体，每字符一张图片资源）：
+  `info creator=UIBuilder` / `common lineHeight=0` /
+  `char id=48 img=duef6n xoffset=0 yoffset=0 xadvance=33`；
+- **BMFont 格式**（BMFont/ShoeBox 导入，字符在纹理集上）：
+  `info face="…" size=32 …` / `common lineHeight=32 base=… scaleW=… …` /
+  `page id=0 file="11_0.png"` / `chars count=15` /
+  `char id=0 x=… y=… width=… height=… xoffset=… yoffset=… xadvance=… page=0 chnl=15`。
+
+实现（`crates/fgui-model/src/fontedit.rs` + `Shell.vue`）：
+
+- **按行保真解析/写回**：只改 `info`/`common`/`chars`/`char` 里被编辑的属性，
+  其它行（注释、`kernings`、未知属性）原样保留；没有修改时输出与输入**逐字节相同**
+  （含 CRLF、行尾对齐、BMFont 的列空格）。新增字形插在最后一个 `char` 行之后；
+  删除字形删对应行；`chars count` 跟随数量。
+- **可编辑字段**：字符（单字符，写回 `char id=` 码位）、偏移 X/Y、占位；
+  字体大小 `info size=`；行高 `common lineHeight=`；默认占位 `common xadvance=`；
+  `info resizable=` / `info colored=`。数值范围与重复码位在写盘前拒绝；
+  UIBuilder 格式还要求 `img=` 是包内真实图片资源。
+- **端点**：`GET /api/font/state`（`format`/`face`/`size`/`lineHeight`/`defaultAdvance`/
+  `resizable`/`colored`/`atlas`/`atlasImage`/`glyphs` + 文件 `hash`）；
+  `POST /api/font/save`（完整字形表 + `expect` 哈希；工程锁 + 原子写）。
+  `.fnt` 在读取后又被改过时拒绝覆盖。
+- **前端**：官方对话框壳 + 与官方列位置一致的 HTML 行输入层（照 ListItemsEditDialog 的
+  做法）；点行选中、右侧预览图（UIBuilder 用 `img=`，BMFont 用 `page file=` 对应的
+  图片资源）、`imageInfo` 显示图片名/纹理集；`Apply` 不关窗、`Save` 写盘后关窗、
+  `Cancel` 丢弃草稿；`deleteChar` 删当前行。
+  因为浏览器壳的模态层会挡住 Library，额外加了一个“选择图片资源… + 添加字符”的下拉
+  （官方是直接从 Library 拖图；拖拽入口也接了，模态外可用时同样能加行）。
+
+**验收**：`cargo test -p fgui-model --lib fontedit` 6 项（UIBuilder/BMFont 逐字节往返、
+改字号/行高/默认占位/开关/字形、删字符并改 `chars count`、保留未知行、CRLF）；
+新增 `node scripts/shell_font_editor_smoke.mjs`（真实浏览器 + 真写盘）**24/24 通过**：
+Library 右键/对话框/行数/预览、图片下拉加行、加/删字符、Apply 不关窗、
+字号 50/行高 48/默认占位 30/resizable/colored、A 与 B 行写对、C 删除、关闭后重开
+仍是 50（未应用的 64 没写盘）、`.fnt` 文本格式、BMFont 打开/行高写盘/其它行保留、
+`validate.errors=0`。
+
+**边界（已知）**：
+
+- `info size=` / `resizable=` / `colored=` 与 `common xadvance=` 的**落位是从新版本
+  `.fnt` 样例（`info size=50 colored=true`）与 FGUI 字段推断的**，没有官方写盘 golden；
+  读写自洽、官方解析器可接受，但跨版本编辑器是否逐字节一致未证。
+- 只接位图 `.fnt`；TTF 字体信息对话框（`TTFFontInfoDialog.xml`：系列/采样字号/渲染方式/
+  SDFAA/斜体/粗体）未接，双击 `.ttf` 只给提示。
+- BMFont 格式可以有字符度量编辑，但新增字形只写 `x=0 y=0 width=0 height=0`，不会往
+  纹理集里画图；UIBuilder 新增行必须有 `img=`。
+- 资源级写入不进文档撤销栈；回退要重新打开字体编辑器改回去。
+- 对话框是居中模态，Library 拖拽被遮住；用下拉入口代替（拖拽代码保留，非模态时可
+  用）。
+- 预览只显示单张字形图片或 BMFont 纹理集，不合成整段文本。
+
 ## 6. 下一步优先级
 
-1. **字体编辑对话框**（位图字体字形表）：官方 `FontEditDialog.xml` 的字符列表、偏移/占位、
-   字号/默认占位、resizable/colored、纹理集与保存/应用/取消。
-2. **Library 剩余项**：分支包副本联动、Open with Default 之后的“编辑器内联预览”。
+1. **Library 剩余项**：分支包副本联动、Open with Default 之后的“编辑器内联预览”。
    复制文件夹 / Paste All / 文件夹重命名 / 文件夹删除已补齐（§5.11/§5.12）。
-3. **MovieClip 帧编辑后续**：Sprite 表导入、图片序列导出、`smoothing`/`atlas` 资源设置。
+2. **MovieClip 帧编辑后续**：Sprite 表导入、图片序列导出、`smoothing`/`atlas` 资源设置。
+3. **字体后续**：TTF 字体信息对话框（`TTFFontInfoDialog.xml`）、BMFont 导入/导出
+   与纹理集重排；位图字形表编辑已补齐（§5.16）。
 4. **网格后续**：标尺/参考线；官方富文本工具按钮与右侧预览。

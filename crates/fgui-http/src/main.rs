@@ -1419,6 +1419,21 @@ async fn branches(State(state): State<AppState>, Query(q): Query<BaseQuery>) -> 
 }
 
 #[derive(Debug, Deserialize)]
+struct PackageBranchQuery {
+    project: Option<String>,
+    package: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct PackageBranchBody {
+    project: Option<String>,
+    branch: String,
+    package: String,
+    #[serde(default)]
+    dry_run: bool,
+}
+
+#[derive(Debug, Deserialize)]
 struct BranchBody {
     project: Option<String>,
     action: String,
@@ -1433,6 +1448,41 @@ async fn edit_branch(State(state): State<AppState>, Json(body): Json<BranchBody>
         Err(r) => return r,
     };
     match p.edit_branch(&body.action, &body.name, body.new_name.as_deref()) {
+        Ok(r) => Json(r).into_response(),
+        Err(e) => fail(e.to_string()),
+    }
+}
+
+/// 某个包在各分支下的副本清单。
+async fn package_branches(
+    State(state): State<AppState>,
+    Query(q): Query<PackageBranchQuery>,
+) -> Response {
+    let p = match resolve_project(&state, q.project.as_deref()) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    match p.list_package_branches(&q.package) {
+        Ok(items) => Json(serde_json::json!({
+            "package": q.package,
+            "count": items.len(),
+            "branches": items,
+        }))
+        .into_response(),
+        Err(e) => fail(e.to_string()),
+    }
+}
+
+/// 给包创建分支副本（`assets_<branch>/<pkg>/package_branch.xml`）。
+async fn create_package_branch(
+    State(state): State<AppState>,
+    Json(body): Json<PackageBranchBody>,
+) -> Response {
+    let p = match resolve_project(&state, body.project.as_deref()) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    match p.create_package_branch(&body.branch, &body.package, body.dry_run) {
         Ok(r) => Json(r).into_response(),
         Err(e) => fail(e.to_string()),
     }
@@ -1963,6 +2013,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/api/controller", post(edit_controller))
         .route("/api/project", get(project_meta).post(set_project_meta))
         .route("/api/branches", get(branches).post(edit_branch))
+        .route(
+            "/api/branch/package",
+            get(package_branches).post(create_package_branch),
+        )
         .route("/api/create-project", post(create_project))
         .route("/api/resource/rename", post(rename_resource))
         .route("/api/resource/move", post(move_resource))
@@ -2231,6 +2285,27 @@ mod tests {
         ] {
             assert!(shell.contains(key), "缺字段 {key}");
         }
+    }
+
+    #[test]
+    fn branch_package_is_wired_to_the_branch_endpoints() {
+        let api = include_str!("../../../apps/viewer/src/api.ts");
+        assert!(api.contains("branch/package"), "api.ts 缺少分支包端点");
+        assert!(api.contains("createPackageBranch"), "api.ts 缺少分支包创建");
+        let shell = include_str!("../../../apps/viewer/src/Shell.vue");
+        assert!(shell.contains("openBranchPackage"), "Shell 缺少分支包入口");
+        assert!(
+            shell.contains("createBranchPackage"),
+            "Shell 缺少分支包创建"
+        );
+        assert!(
+            shell.contains("Create Branch..."),
+            "包右键菜单缺少 Create Branch"
+        );
+        assert!(
+            shell.contains("package_branch.xml"),
+            "没有写 package_branch.xml"
+        );
     }
 
     #[test]

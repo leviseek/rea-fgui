@@ -1,9 +1,9 @@
 //! 项目分支目录：`assets_<name>` 的清单 / 新建 / 重命名 / 删除。
 //!
-//! 只做工程级目录操作（官方编辑器的分支内容仍由 `package_branch.xml` 描述）；
-//! 新建得到的是空分支目录，之后可用官方编辑器或后续导入流程补包。
+//! 工程级目录（`assets_<branch>`）与包分支副本（`assets_<branch>/<pkg>/package_branch.xml`）；
+//! 分支包只放与主干有差别的内容，创建时写空的 `branchDescription > resources` 骨架。
 
-use crate::{Error, Project, ProjectLock, Result};
+use crate::{write_atomic, Error, Project, ProjectLock, Result};
 use serde::Serialize;
 use std::path::Path;
 
@@ -12,6 +12,36 @@ pub struct BranchReport {
     pub branch: String,
     pub dir: String,
 }
+
+/// 一个包在某个分支下的副本（`assets_<branch>/<pkg>/package_branch.xml`）。
+#[derive(Debug, Clone, Serialize)]
+pub struct PackageBranchInfo {
+    pub branch: String,
+    pub package: String,
+    pub dir: String,
+    pub file: String,
+    /// package_branch.xml 里 `<resources>` 的直接子资源数。
+    pub resources: usize,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct PackageBranchReport {
+    pub branch: String,
+    pub package: String,
+    pub dir: String,
+    pub file: String,
+    pub created: bool,
+    pub resources: usize,
+}
+
+/// 官方空的 `package_branch.xml` 骨架（OpenFairyGUI `ProjectWriter._renderBranchDescriptionXml`
+/// 的格式：`branchDescription > resources`）。
+const EMPTY_BRANCH_XML: &str = "<?xml version=\"1.0\" encoding=\"utf-8\"?>
+<branchDescription>
+  <resources>
+  </resources>
+</branchDescription>
+";
 
 fn validate_branch(name: &str) -> Result<String> {
     let name = name.trim();
@@ -112,6 +142,90 @@ impl Project {
             other => Err(Error::Invalid(format!("未知 action：{other}"))),
         }
     }
+
+    /// 列出某个包在所有分支下的副本（只算 package_branch.xml 存在的目录）。
+    pub fn list_package_branches(&self, package: &str) -> Result<Vec<PackageBranchInfo>> {
+        let pkg = self.package(package)?;
+        let mut out = Vec::new();
+        for branch in list_branches(&self.root)? {
+            let dir = branch_dir(&self.root, &branch).join(&pkg.info.dir);
+            let file = dir.join("package_branch.xml");
+            if !file.is_file() {
+                continue;
+            }
+            let text = std::fs::read_to_string(&file)?;
+            let resources = fgui_xml::parse(&text)
+                .ok()
+                .and_then(|doc| {
+                    doc.root
+                        .elems()
+                        .find(|e| e.name == "resources")
+                        .map(|e| e.elems().filter(|r| r.attr("id").is_some()).count())
+                })
+                .unwrap_or(0);
+            out.push(PackageBranchInfo {
+                branch,
+                package: pkg.info.dir.clone(),
+                dir: dir.display().to_string(),
+                file: file.display().to_string(),
+                resources,
+            });
+        }
+        Ok(out)
+    }
+
+    /// 给包创建分支副本：`assets_<branch>/<pkg>/package_branch.xml`。
+    ///
+    /// 官方分支机制只放与主干有差别的内容，所以这里只写空的 `branchDescription`
+    /// 骨架（和 OpenFairyGUI 的 ProjectWriter 一致），不复制主干资源。
+    pub fn create_package_branch(
+        &self,
+        branch: &str,
+        package: &str,
+        dry_run: bool,
+    ) -> Result<PackageBranchReport> {
+        let branch = validate_branch(branch)?;
+        let pkg = self.package(package)?;
+        let branch_root = branch_dir(&self.root, &branch);
+        if !branch_root.is_dir() {
+            return Err(Error::NotFound(format!(
+                "分支 {branch}（先创建 assets_{branch}）"
+            )));
+        }
+        let dir = branch_root.join(&pkg.info.dir);
+        let file = dir.join("package_branch.xml");
+        if file.is_file() {
+            return Err(Error::Invalid(format!(
+                "分支包已存在：{branch}/{}",
+                pkg.info.dir
+            )));
+        }
+        let _lock = if dry_run {
+            None
+        } else {
+            Some(ProjectLock::acquire(&self.root)?)
+        };
+        let dir_existed = dir.is_dir();
+        if !dry_run {
+            if !dir_existed {
+                std::fs::create_dir_all(&dir)?;
+            }
+            if let Err(e) = write_atomic(&file, EMPTY_BRANCH_XML.as_bytes()) {
+                if !dir_existed {
+                    let _ = std::fs::remove_dir_all(&dir);
+                }
+                return Err(e);
+            }
+        }
+        Ok(PackageBranchReport {
+            branch,
+            package: pkg.info.dir.clone(),
+            dir: dir.display().to_string(),
+            file: file.display().to_string(),
+            created: !dry_run,
+            resources: 0,
+        })
+    }
 }
 
 #[cfg(test)]
@@ -151,6 +265,38 @@ mod tests {
         p.edit_branch("remove", "release", None).unwrap();
         assert!(!root.join("assets_release").exists());
         assert!(list_branches(&root).unwrap().is_empty());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn creates_package_branch_with_empty_description() {
+        let root = temp_project();
+        let p = Project::open(&root).unwrap();
+        p.edit_branch("create", "dev", None).unwrap();
+        let rep = p.create_package_branch("dev", "P", false).unwrap();
+        assert!(rep.created);
+        assert_eq!(rep.resources, 0);
+        let file = root.join("assets_dev/P/package_branch.xml");
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), EMPTY_BRANCH_XML);
+        // 再建一次应拒绝，不覆盖已有内容。
+        assert!(p.create_package_branch("dev", "P", false).is_err());
+        let listed = p.list_package_branches("P").unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].branch, "dev");
+        assert_eq!(listed[0].resources, 0);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn package_branch_requires_existing_branch_and_package() {
+        let root = temp_project();
+        let p = Project::open(&root).unwrap();
+        assert!(p.create_package_branch("dev", "P", false).is_err());
+        p.edit_branch("create", "dev", None).unwrap();
+        assert!(p.create_package_branch("dev", "Missing", false).is_err());
+        let dry = p.create_package_branch("dev", "P", true).unwrap();
+        assert!(!dry.created);
+        assert!(!root.join("assets_dev/P/package_branch.xml").exists());
         let _ = std::fs::remove_dir_all(&root);
     }
 

@@ -2407,6 +2407,120 @@ function onFontEditorHit(p: { raw: any; owner: any; comp?: any }) {
   else if (name === 'colored') fontEditorToggleFlag('colored')
 }
 
+// ---------------------------------------------------------------------------
+// 分支包副本（官方：项目设置建分支 → 切到分支 → 资源库右键包「创建分支」）
+//
+// `.package_branch.xml` 是空的 `branchDescription > resources` 骨架；官方分支只放
+// 与主干有差别的内容，所以这里不复制主干资源。分支编辑/切换仍是后续工作。
+// ---------------------------------------------------------------------------
+const branchPackage = ref<{
+  packageName: string
+  branches: string[]
+  existing: { branch: string; file: string; resources: number }[]
+  branch: string
+  newBranch: string
+  busy: boolean
+  error: string
+  notice: string
+} | null>(null)
+const branchPackageNewName = ref('')
+
+async function openBranchPackage(row?: LibraryRow | null): Promise<boolean> {
+  const packageName =
+    row?.packageName ?? row?.folder?.package ?? row?.resource?.package ?? ''
+  if (!packageName) {
+    status.value = '先选一个包'
+    return false
+  }
+  branchPackageNewName.value = ''
+  try {
+    const [b, existing] = await Promise.all([
+      api.branches(project),
+      api.branchPackages(project, packageName),
+    ])
+    const done = new Set(existing.branches.map((x) => x.branch))
+    const first = b.branches.find((name) => !done.has(name)) ?? b.branches[0] ?? ''
+    branchPackage.value = {
+      packageName,
+      branches: b.branches,
+      existing: existing.branches,
+      branch: first,
+      newBranch: '',
+      busy: false,
+      error: '',
+      notice: existing.branches.length
+        ? `已有 ${existing.branches.length} 个分支副本`
+        : '',
+    }
+    return true
+  } catch (e) {
+    status.value = e instanceof Error ? e.message : String(e)
+    branchPackage.value = null
+    return false
+  }
+}
+
+function closeBranchPackage() {
+  if (branchPackage.value?.busy) return
+  branchPackage.value = null
+  branchPackageNewName.value = ''
+}
+
+function branchPackageExisting(name: string) {
+  return branchPackage.value?.existing.some((x) => x.branch === name) ?? false
+}
+
+async function createBranchPackage(): Promise<{ created: boolean; error?: string }> {
+  const st = branchPackage.value
+  if (!st || st.busy) return { created: false }
+  st.busy = true
+  st.error = ''
+  st.notice = ''
+  try {
+    let branch = st.branch
+    const fresh = branchPackageNewName.value.trim()
+    if (fresh) {
+      if (!/^[A-Za-z0-9_-]+$/.test(fresh)) {
+        st.error = '分支名只能是 ASCII 字母/数字/下划线/短横线'
+        return { created: false, error: st.error }
+      }
+      if (!st.branches.includes(fresh)) {
+        await api.editBranch({ project, action: 'create', name: fresh })
+        st.branches = [...st.branches, fresh].sort()
+      }
+      branch = fresh
+      branchPackageNewName.value = ''
+    }
+    if (!branch) {
+      st.error = '没有可用的分支；先新建一个分支'
+      return { created: false, error: st.error }
+    }
+    if (branchPackageExisting(branch)) {
+      st.error = `分支包已存在：${branch}/${st.packageName}`
+      return { created: false, error: st.error }
+    }
+    const rep = await api.createPackageBranch({
+      project,
+      branch,
+      package: st.packageName,
+      dry_run: false,
+    })
+    st.existing = [
+      ...st.existing,
+      { branch: rep.branch, file: rep.file, resources: rep.resources },
+    ].sort((a, b) => a.branch.localeCompare(b.branch))
+    st.branch = branch
+    st.notice = `已创建 ${rep.branch}/${rep.package}（空分支包）`
+    status.value = `已创建分支包 ${rep.branch}/${rep.package}`
+    return { created: true }
+  } catch (e) {
+    st.error = e instanceof Error ? e.message : String(e)
+    return { created: false, error: st.error }
+  } finally {
+    if (branchPackage.value) branchPackage.value.busy = false
+  }
+}
+
 async function applyTypeAttrs(
   attrs: Record<string, string>,
   remove: string[],
@@ -5467,6 +5581,9 @@ async function libraryMenuAction(action: string) {
       if (res) await openImageEditorFor(res.package, res.id)
       return
     }
+    case 'branchPackage':
+      await openBranchPackage(row)
+      return
     case 'delete':
       await deleteLibraryResource()
       return
@@ -11192,6 +11309,29 @@ onMounted(async () => {
       const g = imageEditorGrid.value
       return g ? [...g] : null
     },
+    get branchPackage() {
+      const st = branchPackage.value
+      return st
+        ? {
+            ...st,
+            branches: [...st.branches],
+            existing: st.existing.map((x) => ({ ...x })),
+            newName: branchPackageNewName.value,
+          }
+        : null
+    },
+    openBranchPackage,
+    closeBranchPackage,
+    createBranchPackage,
+    setBranchPackageBranch(name: string) {
+      if (!branchPackage.value) return false
+      branchPackage.value.branch = name
+      return true
+    },
+    setBranchPackageNewName(name: string) {
+      branchPackageNewName.value = name
+      return true
+    },
     get fontEditor() {
       const e = fontEditor.value
       return e
@@ -12195,6 +12335,7 @@ onBeforeUnmount(() => {
           >
             Paste All
           </button>
+          <button @click="libraryMenuAction('branchPackage')">Create Branch...</button>
           <button @click="libraryMenuAction('packageSettings')">Package Settings...</button>
           <button @click="libraryMenuAction('removePackage')">Remove Package...</button>
           <div class="shell-context-sep" />
@@ -12313,6 +12454,56 @@ onBeforeUnmount(() => {
         <div class="shell-json-actions">
           <span class="shell-json-error">{{ groupsError }}</span>
           <button @click="saveGroupsEditor">保存</button>
+        </div>
+      </div>
+    </div>
+    <div v-if="branchPackage" class="shell-modal" @pointerdown.self="closeBranchPackage">
+      <div class="shell-branchpackage" @pointerdown.stop>
+        <div class="shell-json-head">
+          <span>Create Branch · {{ branchPackage.packageName }}</span>
+          <button class="shell-doc-close" @click="closeBranchPackage">×</button>
+        </div>
+        <div class="shell-branchpackage-body">
+          <p class="shell-branchpackage-hint">
+            官方分支只放与主干有差别的内容；这里创建的是空的
+            <code>package_branch.xml</code>，不复制主干资源。
+          </p>
+          <label>
+            分支
+            <select v-model="branchPackage.branch">
+              <option value="">（选择分支）</option>
+              <option
+                v-for="name in branchPackage.branches"
+                :key="name"
+                :value="name"
+                :disabled="branchPackageExisting(name)"
+              >
+                {{ name }}{{ branchPackageExisting(name) ? '（已存在）' : '' }}
+              </option>
+            </select>
+          </label>
+          <label>
+            或新建分支名
+            <input
+              v-model="branchPackageNewName"
+              placeholder="dev（留空则用上面的分支）"
+              spellcheck="false"
+            />
+          </label>
+          <div v-if="branchPackage.existing.length" class="shell-branchpackage-list">
+            <div class="shell-branchpackage-title">已有分支副本</div>
+            <div v-for="b in branchPackage.existing" :key="b.branch" class="shell-branchpackage-row">
+              <span>{{ b.branch }}</span>
+              <span>{{ b.resources }} 个资源</span>
+              <span class="shell-branchpackage-file">{{ b.file }}</span>
+            </div>
+          </div>
+          <p v-if="branchPackage.error" class="shell-branchpackage-error">{{ branchPackage.error }}</p>
+          <p v-if="branchPackage.notice" class="shell-branchpackage-notice">{{ branchPackage.notice }}</p>
+        </div>
+        <div class="shell-json-actions">
+          <button @click="closeBranchPackage">取消</button>
+          <button :disabled="branchPackage.busy" @click="createBranchPackage">创建</button>
         </div>
       </div>
     </div>
@@ -15315,6 +15506,66 @@ onBeforeUnmount(() => {
   font: 12px Arial, sans-serif;
 }
 
+.shell-branchpackage {
+  width: 430px;
+  background: #2b2b2b;
+  border: 1px solid #111;
+  color: #ddd;
+  font: 12px Arial, sans-serif;
+}
+.shell-branchpackage-body {
+  padding: 10px 12px;
+}
+.shell-branchpackage-body label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+}
+.shell-branchpackage-body select,
+.shell-branchpackage-body input {
+  flex: 1;
+  min-width: 0;
+  background: #1e1e1e;
+  color: #d8d8d8;
+  border: 1px solid #111;
+  padding: 2px 4px;
+  font: 12px Arial, sans-serif;
+}
+.shell-branchpackage-hint {
+  margin: 0 0 6px;
+  color: #999;
+  line-height: 1.5;
+}
+.shell-branchpackage-list {
+  margin-top: 8px;
+  border-top: 1px solid #3a3a3a;
+  padding-top: 6px;
+}
+.shell-branchpackage-title {
+  color: #bdbdbd;
+  margin-bottom: 4px;
+}
+.shell-branchpackage-row {
+  display: flex;
+  gap: 10px;
+  padding: 2px 0;
+  color: #ccc;
+}
+.shell-branchpackage-file {
+  color: #888;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shell-branchpackage-error {
+  margin: 6px 0 0;
+  color: #e08a8a;
+}
+.shell-branchpackage-notice {
+  margin: 6px 0 0;
+  color: #8fc08f;
+}
 .shell-fonteditor {
   width: 650px;
   height: 522px;

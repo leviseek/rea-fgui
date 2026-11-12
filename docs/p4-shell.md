@@ -1326,3 +1326,49 @@ vtScrollBarRes 写对 / hzScrollBarRes 写对 / 没有写 list 的 scrollBarRes
 - 资源级写入不进文档撤销栈；回退要重新打开字体编辑器改回去。
 - 对话框是居中模态，Library 拖拽被遮住，用下拉入口代替；预览只显示单张字形/纹理集，
   不合成整段文本。
+
+## 59. 包的分支副本（Create Branch）（2026-11-08 第十九批）
+
+官方分支流程（<https://fairygui.com/docs/editor/branch/>）：项目设置建分支
+（`assets_<branch>` 空目录）→ 主工具栏切到分支 → 资源库右键包「创建分支」→
+得到 `assets_<branch>/<包>/package_branch.xml`。分支只放与主干有差别的内容，
+不复制主干资源。空分支文件骨架（取自 OpenFairyGUI 的 `ProjectWriter`）：
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<branchDescription>
+  <resources>
+  </resources>
+</branchDescription>
+```
+
+### 后端
+
+- `Project::create_package_branch(branch, package, dry_run)`（`branchedit.rs`）：
+  校验 `assets_<branch>` 已存在、包存在、`package_branch.xml` 不存在；创建
+  `<branch>/<pkg>/` 并原子写空骨架；失败时清掉本次新建的目录。`dry_run` 不写盘。
+- `Project::list_package_branches(package)`：扫所有 `assets_*`，返回
+  `branch/package/dir/file/resources`（资源数 = `branchDescription > resources` 的直接子项）。
+- 端点 `GET /api/branch/package?project&package` / `POST /api/branch/package`。
+
+### 前端
+
+- Library 包右键新增 `Create Branch...`；对话框列出已有分支（已建副本的禁用）与
+  “新建分支名”输入（会先调 `/api/branches` 建 `assets_<branch>`，再建分支包）。
+- 对话框下半部列出该包已有分支副本（分支/资源数/文件路径）；重复创建先本地拒绝、
+  后端也拒绝；成功后可继续建其它分支；关闭不影响已写文件。
+
+### 验收
+
+`node scripts/shell_branch_package_smoke.mjs`（复制官方 UI 工程、自己起服务、
+真实浏览器 + 真写盘）**12/12 通过**：包右键、对话框、已有分支 dev、空骨架字节、
+重复拒绝、新分支名同时建目录+包、清单 dev/qa、关闭、`validate.errors=0`；
+`cargo test -p fgui-model --lib branchedit` 4 项（新增空骨架/清单与缺失/`dry_run`），
+`cargo test -p fgui-http --bins` 9 项（含 `branch_package_is_wired...`）。
+
+**边界（已知）**：
+
+- 只做建分支包 + 清单；**分支切换与分支内编辑未接**，Library/文档仍只编辑主干。
+- 不复制主干资源；不提供删除分支包/分支资源（删分支仍走项目设置，会删整个分支目录）。
+- 空 `package_branch.xml` 字节来自 OpenFairyGUI 写回格式，未与官方编辑器逐字节对照。
+- 分支包创建是文件级操作，不进文档撤销栈。

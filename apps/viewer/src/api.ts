@@ -936,6 +936,34 @@ export const api = {
     if (!res.ok) throw new Error(data.error ?? res.statusText)
     return data
   },
+  branchPackages: (project: string, packageName: string) =>
+    get<{
+      package: string
+      count: number
+      branches: { branch: string; package: string; dir: string; file: string; resources: number }[]
+    }>('branch/package', { project, package: packageName }),
+  createPackageBranch: async (body: {
+    project: string
+    branch: string
+    package: string
+    dry_run?: boolean
+  }): Promise<{
+    branch: string
+    package: string
+    dir: string
+    file: string
+    created: boolean
+    resources: number
+  }> => {
+    const res = await fetch('/api/branch/package', {
+      method: 'POST',
+      headers: authHeaders({ 'content-type': 'application/json' }),
+      body: JSON.stringify(body),
+    })
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error ?? res.statusText)
+    return data
+  },
   exportPackage: async (body: {
     project: string
     package: string

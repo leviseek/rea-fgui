@@ -74,6 +74,7 @@
 | 图片编辑（九宫格 / 平铺） | Library 图片右键 `Image Editor...` + 类型面板“图片编辑…”：四条可拖虚线、X/Y/宽/高 输入、CSS `border-image` 实时拉伸预览、正常/九宫格/平铺三态、清除九宫格；写 `package.xml` 的 `scale`/`scale9grid`（`POST /api/resource/scale9`），越界拒绝；`/api/resources` 补 `scale`/`scale9`，舞台按 `nine` 重画 | `cargo test --release` 含新测 `image_scale9_writes_attrs_and_validates` / `image_editor_is_wired_to_the_scale9_endpoint` / `grid4_parser_rejects_junk`；新增 `scripts/shell_image_editor_smoke.mjs`（自造 24×16 PNG 工程）真实浏览器 + 真实写盘 **26/26 通过**；见 [p4-shell.md](p4-shell.md) §56 / [editor-parity.md](editor-parity.md) §5.14 |
 | 位图字体编辑（字形表） | Library 字体右键 `Edit Font...` / 双击 `.fnt`：官方 `FontEditDialog.xml` 行层（字符/偏移X/Y/占位）、字号/行高/默认占位/resizable/colored、图片或纹理集预览、加/删字符、Apply/Save/Cancel；支持 UIBuilder 与 BMFont 两种 `.fnt`，按行保真、未改时逐字节不变；`GET /api/font/state` + `POST /api/font/save`（expect 哈希 + 原子写） | `cargo test -p fgui-model --lib fontedit`（6 项）；新增 `scripts/shell_font_editor_smoke.mjs`：真实浏览器 + 真写盘 **24/24 通过**；见 [p4-shell.md](p4-shell.md) §58 / [editor-parity.md](editor-parity.md) §5.16 |
 | Com 面板 scrollEdit | 官方 `ComPropsPanel.xml` 的 `scrollEdit` 复用 `ScrollBarSettingDialog.xml`，写**组件定义根**的 `vtScrollBarRes` / `hzScrollBarRes`（两个独立属性；list 的 `scrollBarRes="vt,hz"` 合写形式不适用）；预填/取消/撤销，走 `element=""` 的 set 命令 | 新增 `node scripts/shell_com_scroll_smoke.mjs`：真实浏览器 + 真实写盘 **16/16 通过**（含取消不写盘、撤销后文件回到原字节、`validate.errors=0`）；见 [p4-shell.md](p4-shell.md) §57 / [editor-parity.md](editor-parity.md) §5.15 |
+| 分支包副本（Create Branch） | Library 包右键 `Create Branch...`：对话框列出已有分支/已有副本，可建 `assets_<branch>/<pkg>/package_branch.xml`（空 `branchDescription > resources` 骨架，不复制主干）；也可输入新分支名，先建 `assets_<branch>` 再建包；`GET/POST /api/branch/package` | `cargo test -p fgui-model --lib branchedit`（4 项）；新增 `scripts/shell_branch_package_smoke.mjs`：真实浏览器 + 真写盘 **12/12 通过**；见 [p4-shell.md](p4-shell.md) §59 / [editor-parity.md](editor-parity.md) §5.17 |
 | P4.32 File 菜单剩余项 | Open Recent（官方 PopupMenu 二级菜单；工程 `settings/Recent.json` + localStorage 合并，最多 20 条）；Revert File 从磁盘重载当前文档并清空 undo/redo；Close Window/Quit 请求 `window.close()` 并返回浏览器边界；Import/Export Package 走官方 `ImportPackageDialog.xml` / `ExportPackageDialog.xml` | `node scripts/shell_file_menu_smoke.mjs`；见 [p4-shell.md](p4-shell.md) §45 |
 | `.fairypackage` 后端 | ZIP（`package.xml` + 资源文件）；整包导出；导入新包/已有包；包 id 冲突重映射并改写 `ui://`；已有包资源 id 重映射并改写 `src`/`ui://`；zip-slip 拒绝；写盘前校验清单文件 | `cargo test -p fgui-model --test packagebundle`（3 项）；`/api/package/export` / `/api/package/import` |
 | P4.33 View 网格 / 吸附 | View 菜单官方 `Toggle show grid` / `Toggle snap to grid`；文档 Stage 画布网格（`gridSize` / `gridColor`）；官方 `CanvasSettingsPanel` 的 showGrid/snapToGrid/gridSize 即时写回；拖拽/resize 吸附网格，Alt 临时关闭；`?flat=1` 不画网格 | `node scripts/shell_view_menu_smoke.mjs`；见 [p4-shell.md](p4-shell.md) §46 |
@@ -527,7 +528,8 @@ python scripts/publish_after_edit_smoke.py
 3. 远端 CI：已修掉 Rust 1.99 的 `chunks_exact_to_as_chunks`（fgui-model + fgui-import psd），
    Rust 1.99.1 本地 fmt/clippy/test/gate --full 全过；推送后以 Actions 结论为准。
 4. **编辑剩余**：MovieClip 帧编辑的 Sprite 表导入/图片序列导出/`smoothing`/`atlas` 资源设置；
-   TTF 字体信息对话框（`TTFFontInfoDialog.xml`）与 BMFont 导入/导出；Library 分支包副本联动。Library `Open with Default`/`Paste All`/文件夹复制/重命名/删除
+   TTF 字体信息对话框（`TTFFontInfoDialog.xml`）与 BMFont 导入/导出；分支切换/分支内编辑
+   （分支包创建已补齐）。Library `Open with Default`/`Paste All`/文件夹复制/重命名/删除
    与 Com 的 `mask`/`hitTestSource`/`reversedMask`/`fitSize`/`extentionId` 已补齐
    （`element=""` 的组件根 set 命令 + 文件夹重复/改名/删除 API）；Com `scrollEdit`
    也已补齐（组件根 `vtScrollBarRes`/`hzScrollBarRes`，见 [editor-parity.md](editor-parity.md) §5.15）。List 的

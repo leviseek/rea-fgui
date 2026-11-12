@@ -36,7 +36,7 @@
 | Package Settings / Remove Package / Favorites / Groups | ✅/◐ | Package Settings 写 package.xml 根属性；Remove Package 先查跨包引用；Favorites/Groups 存 `settings/Library.json` |
 | Open with Default / Paste All / 文件夹重命名/删除 | ✅ | 2026-11-08 第十一批：`/api/open`（系统默认程序；`dry_run` 只解析路径）、`/api/resource/paste`（Copy → Paste All，可跨包、重名自动 `_copy`、失败按快照回滚）、`/api/resource/folder/rename`（改 `path` 前缀，资源 id 不变）、`/api/resource/folder/delete`（静态引用保护 + `dry_run` 预览；有引用需确认 `force`）；见 §5.11 |
 | 复制文件夹（duplicate folder） | ✅ | 2026-11-08 第十二批：`/api/resource/folder/duplicate`（整目录递归复制到 `<名>_copy`，空目录也复制；每个资源分配新 id、`path` 前缀改写；失败按快照恢复 `package.xml` 并删掉新目录）；§5.12 |
-| Branch：Tree/New Branch/切换/重命名/删除 | ✅/◐ | 新建/重命名/删除目录已接；分支切换/合并策略仍靠发布参数 |
+| Branch：Tree/New Branch/切换/重命名/删除 | ✅/◐ | 新建/重命名/删除目录已接；2026-11-08 第十九批新增包的 `Create Branch...`（写空的 `package_branch.xml`）与分支副本清单（§5.17）；分支切换/分支内编辑/合并策略仍靠发布参数 |
 
 ## 3. 文档与编辑
 
@@ -710,11 +710,59 @@ Library 右键/对话框/行数/预览、图片下拉加行、加/删字符、Ap
   用）。
 - 预览只显示单张字形图片或 BMFont 纹理集，不合成整段文本。
 
+### 5.17 第十九批（2026-11-08）：包的分支副本（Create Branch）
+
+官方流程（`https://fairygui.com/docs/editor/branch/`）：项目设置里建分支 →
+主工具栏切到分支 → 资源库右键包「创建分支」。分支目录 `assets_<branch>` 初始为空；
+给包建分支后得到 `assets_<branch>/<包>/package_branch.xml`，**只放与主干有差别的内容**，
+不复制主干资源。空文件的骨架取自 OpenFairyGUI `ProjectWriter._renderBranchDescriptionXml`：
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<branchDescription>
+  <resources>
+  </resources>
+</branchDescription>
+```
+
+- **后端**（`crates/fgui-model/src/branchedit.rs`）：
+  - `Project::create_package_branch(branch, package, dry_run)`：校验分支目录已存在、
+    包存在、目标 `package_branch.xml` 不存在；创建 `<branch>/<pkg>/`，原子写空骨架；
+    失败时如果目录是这次新建的则清掉。`dry_run` 只报告。
+  - `Project::list_package_branches(package)`：扫描所有 `assets_*`，返回
+    `branch/package/dir/file/resources`（`resources` 是 `branchDescription > resources`
+    的直接子资源数）。
+  - 端点：`GET /api/branch/package?project&package`、`POST /api/branch/package`
+    （`project/branch/package/dry_run`）。
+- **前端**：Library 包右键 `Create Branch...` 打开对话框：
+  - 下拉列出已有分支（已建副本的标“（已存在）”并禁用）；
+  - “或新建分支名”输入：创建时先 `POST /api/branches` 建目录，再建分支包；
+  - 对话框下半部列出该包已有的分支副本（分支/资源数/文件路径）；
+  - 重复创建在本地先拒绝，后端也拒绝；成功后留在对话框可继续建其它分支。
+- **验收**：
+  - `cargo test -p fgui-model --lib branchedit` 4 项（原有 2 + 空骨架/清单 + 分支或
+    包缺失/`dry_run` 不写盘）。
+  - 新增 `node scripts/shell_branch_package_smoke.mjs`（真实浏览器 + 真写盘）
+    **12/12 通过**：包右键入口、对话框、已有分支 dev、空骨架字节、重复拒绝、
+    新分支名同时建目录+包、清单 dev/qa、关闭、`validate.errors=0`。
+
+**边界（已知）**：
+
+- 只做“建分支包 + 列清单”；**分支切换与分支内编辑未接**，Library/文档仍只编辑主干。
+- 不复制主干资源（官方分支只放差异；复制会变成全量覆盖）。
+- 不提供删除分支包/分支资源；分支目录的删除仍走项目设置（会把整个分支目录删掉）。
+- 空 `package_branch.xml` 的字节来自 OpenFairyGUI 的写回格式，未与官方编辑器写盘
+  逐字节对照；后续加资源时需要沿用 `branchDescription > resources`。
+- 分支包创建是目录/文件级操作，不进文档撤销栈。
+
 ## 6. 下一步优先级
 
-1. **Library 剩余项**：分支包副本联动、Open with Default 之后的“编辑器内联预览”。
-   复制文件夹 / Paste All / 文件夹重命名 / 文件夹删除已补齐（§5.11/§5.12）。
-2. **MovieClip 帧编辑后续**：Sprite 表导入、图片序列导出、`smoothing`/`atlas` 资源设置。
-3. **字体后续**：TTF 字体信息对话框（`TTFFontInfoDialog.xml`）、BMFont 导入/导出
+1. **分支后续**：分支切换（Library 按 `assets_<branch>` 显示/编辑分支资源）、分支内
+   `package_branch.xml` 增删改。分支包创建已完成（§5.17）。
+2. **Library 剩余项**：Open with Default 之后的“编辑器内联预览”。
+   复制文件夹 / Paste All / 文件夹重命名 / 文件夹删除已补齐（§5.11/§5.12）；
+   分支包创建已补齐（§5.17）。
+3. **MovieClip 帧编辑后续**：Sprite 表导入、图片序列导出、`smoothing`/`atlas` 资源设置。
+4. **字体后续**：TTF 字体信息对话框（`TTFFontInfoDialog.xml`）、BMFont 导入/导出
    与纹理集重排；位图字形表编辑已补齐（§5.16）。
-4. **网格后续**：标尺/参考线；官方富文本工具按钮与右侧预览。
+5. **网格后续**：标尺/参考线；官方富文本工具按钮与右侧预览。

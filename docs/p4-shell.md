@@ -899,7 +899,7 @@ scene 就绪轮询，不再依赖固定 sleep。
   `ListItemInput` 像素复刻；只暴露五个行字段（已有项的 selectedTitle/selectedIcon/
   controllers/isFolder/property 保留，新增项不写）；`add` 末尾、`insert` 当前项前；
   删除全部项留下 `<list></list>`（不自闭合）；Apply 后 Cancel 不回滚；发布
-  `clearOnPublish` 暂无独立官方字节 golden。Com 的 `scrollEdit` 仍未接。
+  `clearOnPublish` 暂无独立官方字节 golden。Com 的 `scrollEdit` 已在 §57 接上。
 
 ## 51. Library 文件夹操作 / Paste All / Open with Default（2026-11-08 第十一批）
 
@@ -1203,3 +1203,49 @@ Library 里有图片资源 / 右键菜单有 Image Editor... / 图片编辑对�
 - 只覆盖 scale/scale9grid；`pivot`、`duplicatePadding`、`gridTile` 等其它图片属性未提供输入。
 - 资源级写入不进文档撤销栈（撤销只管元件），回退要重新打开对话框改回去。
 
+
+## 57. Com `scrollEdit`（组件根滚动条资源）（2026-11-08 第十七批）
+
+官方 `ComPropsPanel.xml` 的 `n80`（`scrollEdit`，紧挨 `overflow2`）与 List 面板的同名按钮
+共用 `ScrollBarSettingDialog.xml`，但落点不同：
+
+- **List**：`<list scrollBarRes="vt,hz">`（合写，仅 hz 时 `,hz`），发布器 `parse_list` 读这个；
+- **Com（组件定义根）**：`vtScrollBarRes` / `hzScrollBarRes` **两个独立属性**。
+  证据：官方 `FComponent` 的属性就是 `vtScrollBarRes`/`hzScrollBarRes`（没有合写的
+  `scrollBarRes`）；`crates/fgui-publish/src/xmlcomponent.rs` 的 `parse_component` 也从
+  `<component>` 根上分别读这两个。合写只属于 list 元件。
+
+改动（`apps/viewer/src/Shell.vue`）：
+
+- `scrollSettingsTarget` 增加 `kind: 'list' | 'component'`：
+  - `prefillScrollSettings`：list 从选中元件的 `scrollBarRes` 拆 vt/hz；component 从
+    `doc.root_attrs` 读两个独立属性。
+  - `applyScrollSettings`：list 合并写 `scrollBarRes`（保持原行为）；component 逐项写
+    `vtScrollBarRes`/`hzScrollBarRes`，空值删除，两项都没变则不写盘。`element: ''`，
+    因此走与 `mask`/`fitSize` 同一套命令层，能逐字节撤销。
+- `onTypePanelHit`：`kind === 'component'` 的 `scrollEdit` 调 `openScrollSettings('component')`；
+  list 保持 `'list'`。`openScrollSettings` 的暴露方法保留默认参数（不传 = list）。
+
+验收（`node scripts/shell_com_scroll_smoke.mjs`，自己复制官方 UI 工程到 `C:/Temp`、
+自己起 `fgui-http`，真实浏览器 + 真写盘）：
+
+```
+16/16 通过
+Com 面板出现 scrollEdit / 滚动条对话框打开 / 对话框目标是组件根 / 初始没有滚动条资源
+vt 输入生效 / hz 输入生效 / 确定写盘
+vtScrollBarRes 写对 / hzScrollBarRes 写对 / 没有写 list 的 scrollBarRes
+重开预填 / 取消不写盘 / 取消关闭对话框
+撤销恢复原样 / 撤销后文件回到原字节 / validate 无错误
+```
+
+**边界（已知）**：
+
+- 只补 `scrollEdit` 的两个资源位；官方 `ScrollPropsPanel.xml` 里的
+  `scrollBarDisplay`/`scrollBounceBackEffect`/`scrollTouchEffect`/`scrollBarMargin`/
+  `headerRes`/`footerRes`/`floating`/`maskDisabled` 等仍未提供输入。
+- 对话框按“选中的 Com 实例”打开，但写的是整份组件定义的滚动条资源（官方 `FComponent`
+  口径）；不提供“只改当前实例”的覆盖。
+- 不检查 `overflow` 是否为 `scroll`：官方按钮也不置灰，写了资源但 `overflow` 不是
+  `scroll` 时运行时不使用。
+- 对话框仍是官方 `ScrollBarSettingDialog.xml` 的居中模态 + 自建文本输入层（沿用 §49），
+  不是官方贴按钮弹出的 popover。

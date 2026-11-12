@@ -46,7 +46,7 @@
 | 选中/框选/多选/拖拽/吸附/方向键微移/resize/结构增删改/撤销重做 | ✅ | P2 能力 + 命令层 |
 | 属性面板可直接输入 | ✅ | 2026-11-08 第十五批：检查器顶部新增 `.shell-quick`（真实 `<input>`）：组件根尺寸、元件名称/XY/宽高/旋转/透明度/缩放/可见·可触摸·变灰，全部走命令层写入（可撤销）；另有元件下拉，画布点不中也能选中。画布版官方 `basicProps`/类型面板仍只渲染不接输入（§5.13） |
 | 控制器页、关系/齿轮、成组/解组、时间轴关键帧、MovieClip 帧编辑 | ✅/◐ | 控制器/关系/齿轮/时间轴已编辑；MovieClip 预览保留，另有 `.jta` 帧编辑器（增删/重排/替换图片/保存/撤销），Sprite 表导入与图片序列导出未接（§5.7） |
-| 专用属性面板 | ✅/◐ | Text/Image/Graph/List/Group/Loader/MovieClip/Com 主字段已绑定并可写回；Graph 多边形点编辑、List 控制器下拉与滚动条资源已接（§5.8/§5.9）；Com 的 mask/hitTestSource/reversedMask/fitSize/extentionId 改到「组件属性」对话框写组件定义根（§5.12），Com `scrollEdit` 仍缺（§5.4） |
+| 专用属性面板 | ✅/◐ | Text/Image/Graph/List/Group/Loader/MovieClip/Com 主字段已绑定并可写回；Graph 多边形点编辑、List 控制器下拉与滚动条资源已接（§5.8/§5.9）；Com 的 mask/hitTestSource/reversedMask/fitSize/extentionId 改到「组件属性」对话框写组件定义根（§5.12），Com `scrollEdit` 写组件根的 `vtScrollBarRes`/`hzScrollBarRes`（§5.15） |
 | 图片编辑/字体编辑/大文本编辑/替换元素/转组件/转位图 | ✅/◐ | 大文本编辑已接（官方 TextArea `textEdit` → `TextInputDialog.xml`，2026-11-08）；替换元件/转组件/转位图已接（2026-11-06 第二批）；**图片编辑（九宫格/平铺）已接**：Library 右键 Image Editor…、类型面板“图片编辑…”，四条虚线可拖、右侧实时看九宫格拉伸，写 `scale`/`scale9grid` 并做越界校验（§5.14）；字体编辑未接 |
 | 网格/标尺/参考线/对齐工具 | ✅/◐ | 网格显示 + 网格吸附已接（View 菜单 + 官方 CanvasSettingsPanel，2026-11-08）；标尺/参考线仍未接；对齐/等宽高/均匀行距/列距/表格排列已接（官方 AlignToolbar + CustomArrangePanel） |
 
@@ -190,10 +190,10 @@
   已在 2026-11-08 第八批接真实命令（见 §5.8）；不再需要在“更多属性”里手改 `points`。
 - List 的 `selectionController/pageController` 已在第九批接真实下拉（§5.9），
   `scrollEdit` 写 `scrollBarRes`，`layoutEdit/treeOption/editItems` 已在第十批补齐
-  （§5.10）；Com 的 `scrollEdit` 仍未接（目前只接 List）。
+  （§5.10）；Com 的 `scrollEdit` 已在 §5.15 接上（写组件根，不是 list 的合写形式）。
 - Com 的 `mask/hitTestSource`（ChildObjectInput）、`reversedMask`、`extentionId`、
   `fitSize` 见 2026-11-08 第十二批（§5.12）：它们是组件定义根属性，改在「组件属性」
-  对话框里，不占用实例类型面板；Com `scrollEdit` 仍未接。
+  对话框里，不占用实例类型面板；`scrollEdit` 见 §5.15。
 - 查看器不重排 Group 的 hz/vt 布局、不绘制 image/loader 的 fillMethod/Origin/Amount；
   这些字段已写进 XML，发布/运行时由 FGUI 消费。
 - MovieClip/Loader 的 `color/brightness` 只写盘，当前查看器画布未套用颜色滤镜。
@@ -618,9 +618,40 @@ alpha/scale/visible/grayed` 的写入与删除路径。详见 p4-shell §55。
   交互等价但像素级外观不同。没有 9 宫格外的其它图片设置（pivot、duplicatePadding 等）。
 - 资源级设置不进文档撤销栈：撤销栈只管元件，改图片后要回退得再打开对话框改回去。
 
+### 5.15 第十七批（2026-11-08）：Com `scrollEdit`（组件根滚动条资源）
+
+官方 Com 面板的 `scrollEdit`（`ComPropsPanel.xml` 的 `n80`，紧邻 `overflow2`）打开
+`ScrollBarSettingDialog.xml`。与 List 不同的是：**组件定义根用两个独立属性**
+`vtScrollBarRes` / `hzScrollBarRes`（官方 `FComponent.vtScrollBarRes`/`hzScrollBarRes`；
+`fgui-publish` 的 `parse_component` 也从根上读这两个），没有 `scrollBarRes="vt,hz"`
+的合写形式；合写只属于 `<list>` 元件。
+
+- **前端**（`apps/viewer/src/Shell.vue`）：把 `scrollEdit` 的对话框目标扩成两类：
+  - `kind='list'`：原行为，写元件的 `scrollBarRes`（`vt,hz`，仅 hz 时前导逗号）；
+  - `kind='component'`：写组件根（`element: ''`）的 `vtScrollBarRes` / `hzScrollBarRes`，
+    预填读 `doc.root_attrs`，空值删除属性；两项都没变时不写盘并提示“没有变化”。
+  Com 面板命中 `scrollEdit` 时传 `kind='component'`；组件根设置与 `mask`/`fitSize` 等
+  同属组件定义，走同一套命令层与撤销栈（可逐字节撤销）。
+- **验收**：新增 `node scripts/shell_com_scroll_smoke.mjs` —— 复制官方 UI 工程到临时目录，
+  打开 `Builder/ConsoleView.xml`、选中一个组件实例，真实点 Com 面板的 `scrollEdit`；
+  输入 `ui://nk9ejx23xual0`（ScrollBar_VT）/ `ui://nk9ejx23xualf`（ScrollBar_HZ）并确定；
+  核对 `/api/component` 的 `root_attrs` 与 XML 根标签只有 `vtScrollBarRes`/`hzScrollBarRes`、
+  没有 `scrollBarRes`；重新打开预填、取消不写盘、撤销后文件回到原字节、`validate.errors=0`。
+  **16/16 通过**。
+
+**边界（已知）**：
+
+- 组件根滚动条资源只写 XML；`overflow`/`scroll`/`scrollBar`/`scrollBarMargin` 等
+  ScrollPropsPanel 字段（合并在官方「滚动条设置」外）仍未提供输入，本次只补 `scrollEdit` 的两个资源位。
+- 面板仍按“选中 Com 实例”出现，写的是**整份组件定义**的滚动条资源（与官方
+  FComponent 口径一致，但与“只改这个实例”的直觉不同）。
+- 没有检查 `overflow` 是否为 `scroll`：官方按钮也不置灰，写了资源但 `overflow` 不是
+  `scroll` 时运行时不使用。
+
 ## 6. 下一步优先级
 
-1. **补专用面板剩余交互**：Com `scrollEdit`；字体编辑对话框（位图字体字形表）。
+1. **字体编辑对话框**（位图字体字形表）：官方 `FontEditDialog.xml` 的字符列表、偏移/占位、
+   字号/默认占位、resizable/colored、纹理集与保存/应用/取消。
 2. **Library 剩余项**：分支包副本联动、Open with Default 之后的“编辑器内联预览”。
    复制文件夹 / Paste All / 文件夹重命名 / 文件夹删除已补齐（§5.11/§5.12）。
 3. **MovieClip 帧编辑后续**：Sprite 表导入、图片序列导出、`smoothing`/`atlas` 资源设置。

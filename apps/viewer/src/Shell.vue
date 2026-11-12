@@ -250,6 +250,8 @@ const scrollSettingsError = ref('')
 const scrollSettingsPrefilled = ref(false)
 const scrollSettingsTarget = ref<{
   docKey: string
+  /** `list` 写元件的 `scrollBarRes="vt,hz"`；`component` 写组件根的 vt/hz 两个属性 */
+  kind: 'list' | 'component'
   package: string
   component: string
   element: string
@@ -2121,7 +2123,11 @@ function onTypePanelHit(p: { raw: any; owner: any; comp?: any; clientX?: number;
   const control = typePanelControlAt(p)
   const name = String(control?.name ?? p.comp?.name ?? p.owner?.name ?? p.raw?.name ?? '')
   if (s.kind === 'list' && name === 'scrollEdit') {
-    void openScrollSettings()
+    void openScrollSettings('list')
+    return
+  }
+  if (s.kind === 'component' && name === 'scrollEdit') {
+    void openScrollSettings('component')
     return
   }
   if (s.kind === 'list' && name === 'layoutEdit') {
@@ -2290,14 +2296,24 @@ function setScrollSettingsInput(name: string, value: string, tries = 40) {
 
 function prefillScrollSettings(tries = 40) {
   const st = scrollSettingsStage.value
-  const s = docSelected.value
   const target = scrollSettingsTarget.value
-  if (!st || !s || !target || docKeyOf() !== target.docKey) return
+  if (!st || !target || docKeyOf() !== target.docKey) return
   if (!(st.getScene?.() ?? []).length) {
     if (tries > 0) setTimeout(() => prefillScrollSettings(tries - 1), 120)
     return
   }
-  const [vt, hz] = pair(String(s.attrs.scrollBarRes ?? ''))
+  let vt = ''
+  let hz = ''
+  if (target.kind === 'component') {
+    // 组件根用的是两个独立属性（官方 ScrollPropsPanel / publish 都读这两个）。
+    const root = doc.value?.root_attrs ?? {}
+    vt = String(root.vtScrollBarRes ?? '')
+    hz = String(root.hzScrollBarRes ?? '')
+  } else {
+    const s = docSelected.value
+    if (!s) return
+    ;[vt, hz] = pair(String(s.attrs.scrollBarRes ?? ''))
+  }
   setScrollSettingsInput('vtScrollBar', vt)
   setScrollSettingsInput('hzScrollBar', hz)
 }
@@ -2311,23 +2327,34 @@ function onScrollSettingsRendered(p: { key: string }) {
   setTimeout(() => prefillScrollSettings(0), 60)
 }
 
-async function openScrollSettings() {
+/**
+ * 官方 `ScrollBarSettingDialog.xml`（vt/hz 两个 ResourceInput）。两处入口：
+ * - List 面板的 `scrollEdit` → 写 list 元件的 `scrollBarRes="vt,hz"`；
+ * - Com 面板的 `scrollEdit` → 写组件定义根的 `vtScrollBarRes` / `hzScrollBarRes`
+ *   （官方 FComponent 只有这两个独立属性，`scrollBarRes` 是 list 专用的合写形式）。
+ */
+async function openScrollSettings(kind: 'list' | 'component' = 'list') {
   const s = docSelected.value
-  if (!s || !doc.value) {
+  if (!doc.value) {
+    docNotice.value = '先打开一个组件文档'
+    return false
+  }
+  if (kind === 'list' && (!s || s.kind !== 'list')) {
     docNotice.value = '先选中一个列表'
     return false
   }
-  if (s.kind !== 'list') {
-    docNotice.value = '滚动条资源设置当前只接 List 面板'
+  if (kind === 'component' && (!s || s.kind !== 'component')) {
+    docNotice.value = '先选中一个组件实例'
     return false
   }
   scrollSettingsError.value = ''
   scrollSettingsPrefilled.value = false
   scrollSettingsTarget.value = {
     docKey: docKeyOf(),
+    kind,
     package: doc.value.package,
     component: doc.value.component,
-    element: s.id || s.name,
+    element: kind === 'component' ? '' : s?.id || s?.name || '',
   }
   try {
     scrollSettings.value = await api.component(project, 'Builder', 'ScrollBarSettingDialog.xml')
@@ -2365,20 +2392,35 @@ async function applyScrollSettings(): Promise<boolean> {
   }
   const vt = String(st.getInput?.('vtScrollBar') ?? '').trim()
   const hz = String(st.getInput?.('hzScrollBar') ?? '').trim()
-  let next = ''
-  if (vt && hz) next = `${vt},${hz}`
-  else if (vt) next = vt
-  else if (hz) next = `,${hz}`
-  const before = String(s.attrs.scrollBarRes ?? '')
-  if (next === before) {
-    closeScrollSettings()
-    docNotice.value = '滚动条资源没有变化'
-    return false
-  }
   const attrs: Record<string, string> = {}
   const remove: string[] = []
-  if (next) attrs.scrollBarRes = next
-  else remove.push('scrollBarRes')
+  if (target.kind === 'component') {
+    const root = doc.value?.root_attrs ?? {}
+    const beforeVt = String(root.vtScrollBarRes ?? '')
+    const beforeHz = String(root.hzScrollBarRes ?? '')
+    if (vt === beforeVt && hz === beforeHz) {
+      closeScrollSettings()
+      docNotice.value = '滚动条资源没有变化'
+      return false
+    }
+    if (vt) attrs.vtScrollBarRes = vt
+    else if (root.vtScrollBarRes !== undefined) remove.push('vtScrollBarRes')
+    if (hz) attrs.hzScrollBarRes = hz
+    else if (root.hzScrollBarRes !== undefined) remove.push('hzScrollBarRes')
+  } else {
+    let next = ''
+    if (vt && hz) next = `${vt},${hz}`
+    else if (vt) next = vt
+    else if (hz) next = `,${hz}`
+    const before = String(s.attrs.scrollBarRes ?? '')
+    if (next === before) {
+      closeScrollSettings()
+      docNotice.value = '滚动条资源没有变化'
+      return false
+    }
+    if (next) attrs.scrollBarRes = next
+    else remove.push('scrollBarRes')
+  }
   const rep = await applyDocCommands(
     [
       {

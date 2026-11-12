@@ -93,6 +93,18 @@ const expr = `(async()=>{ try {
 
   const res={};
   await select('probeList');
+  // 检查器顶部有“可直接输入”的 .shell-quick 面板（第十五批），类型面板会被推到
+  // 检查器可视区之外；滚到类型面板再等下拉覆盖层，否则 .shell-type-controller 永远不出现。
+  {
+    const insp=document.querySelector('.shell-inspector');
+    const panel=document.querySelector('.shell-type-panel');
+    if(insp&&panel){
+      const top=panel.getBoundingClientRect().top-insp.getBoundingClientRect().top+insp.scrollTop-10;
+      insp.scrollTop=Math.max(0,top);
+      insp.dispatchEvent(new Event('scroll'));
+      await sleep(400);
+    }
+  }
   await waitPanel('ListPropsPanel.xml',['selectionController','pageController','scrollEdit'],()=>s.typePanelValue('lineGap')==='2');
   res.initial={attrs:attrs(),selectors:await until(()=>document.querySelectorAll('.shell-type-controller').length===2?[...document.querySelectorAll('.shell-type-controller')].map(x=>({control:x.dataset.control,value:x.value})):null,10000)};
 

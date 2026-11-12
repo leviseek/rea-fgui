@@ -47,7 +47,7 @@
 | 属性面板可直接输入 | ✅ | 2026-11-08 第十五批：检查器顶部新增 `.shell-quick`（真实 `<input>`）：组件根尺寸、元件名称/XY/宽高/旋转/透明度/缩放/可见·可触摸·变灰，全部走命令层写入（可撤销）；另有元件下拉，画布点不中也能选中。画布版官方 `basicProps`/类型面板仍只渲染不接输入（§5.13） |
 | 控制器页、关系/齿轮、成组/解组、时间轴关键帧、MovieClip 帧编辑 | ✅/◐ | 控制器/关系/齿轮/时间轴已编辑；MovieClip 预览保留，另有 `.jta` 帧编辑器（增删/重排/替换图片/保存/撤销），Sprite 表导入与图片序列导出未接（§5.7） |
 | 专用属性面板 | ✅/◐ | Text/Image/Graph/List/Group/Loader/MovieClip/Com 主字段已绑定并可写回；Graph 多边形点编辑、List 控制器下拉与滚动条资源已接（§5.8/§5.9）；Com 的 mask/hitTestSource/reversedMask/fitSize/extentionId 改到「组件属性」对话框写组件定义根（§5.12），Com `scrollEdit` 仍缺（§5.4） |
-| 图片编辑/字体编辑/大文本编辑/替换元素/转组件/转位图 | ✅/◐ | 大文本编辑已接（官方 TextArea `textEdit` → `TextInputDialog.xml`，2026-11-08）；替换元件/转组件/转位图已接（2026-11-06 第二批）；图片编辑/字体编辑未接 |
+| 图片编辑/字体编辑/大文本编辑/替换元素/转组件/转位图 | ✅/◐ | 大文本编辑已接（官方 TextArea `textEdit` → `TextInputDialog.xml`，2026-11-08）；替换元件/转组件/转位图已接（2026-11-06 第二批）；**图片编辑（九宫格/平铺）已接**：Library 右键 Image Editor…、类型面板“图片编辑…”，四条虚线可拖、右侧实时看九宫格拉伸，写 `scale`/`scale9grid` 并做越界校验（§5.14）；字体编辑未接 |
 | 网格/标尺/参考线/对齐工具 | ✅/◐ | 网格显示 + 网格吸附已接（View 菜单 + 官方 CanvasSettingsPanel，2026-11-08）；标尺/参考线仍未接；对齐/等宽高/均匀行距/列距/表格排列已接（官方 AlignToolbar + CustomArrangePanel） |
 
 ## 4. 工程/发布/预览
@@ -581,11 +581,46 @@ alpha/scale/visible/grayed` 的写入与删除路径。详见 p4-shell §55。
 **边界**：画布版官方面板仍不接收输入（要接 Stage 事件映射，未做）；新面板只覆盖常用
 几何/可见性字段，类型专有字段仍走类型面板与 JSON 属性编辑。
 
+### 5.14 第十六批（2026-11-08）：图片编辑对话框（九宫格 / 平铺）
+
+官方「图片编辑」改的是**资源**而不是元件：`package.xml` 里 `<image>` 的
+`scale="9grid"` + `scale9grid="x,y,w,h"`（平铺是 `scale="tile"`），发布与查看器都从这两个
+属性算九宫格。
+
+- **后端**：`Project::set_image_scale(package, key, mode, grid)`（`crates/fgui-model/src/
+  resourceedit.rs`）——`normal` 删掉两个属性、`tile` 写 `scale="tile"` 并清 `scale9grid`、
+  `9grid` 写两个属性；九宫格必须为正且落在图片像素内（PNG 读 IHDR 的真实宽高，其它格式
+  退回 `package.xml` 的 `width`/`height`，都没有就不做范围校验）；非图片资源直接拒绝；
+  写入前取工程锁、原子写，`package.xml` 其余字节不变。端点 `POST /api/resource/scale9`
+  （body：`project/package/id/mode/scale9grid:"x,y,w,h"`）。
+- **资源列表**：`/api/resources` 现在带上 `scale`/`scale9`，前端不再需要额外请求。
+- **前端**：`Shell.vue` 新增 Image Editor 对话框（`.shell-image-editor`）——左边图片按 300px
+  等比缩放，四条黄色虚线可拖（改动即时换算回像素，左右线改 `x`/`宽`，上下线改 `y`/`高`），
+  中间蓝框是中心区、外围半透明是被拉伸的边角；右边是缩放方式下拉（正常/九宫格/平铺）、
+  X/Y/宽/高 四个输入框、以及用 CSS `border-image` 画的**拉伸预览**（220×140，改一条线就能
+  看到效果）；底部「清除九宫格 / 取消 / 确定」。打开时如果图片还没在 `package.xml` 里记
+  尺寸，图片 load 后按真实像素重算一次四等分默认值。
+- **入口**：Library 图片右键 `Image Editor...`；选中图片元件时类型面板上的“图片编辑…”
+  （从 `src`/`pkg`/`ui://` 反查资源）。保存后刷新资源树 + 重载当前文档，舞台按新的
+  `nine` 重画九宫格。
+- **验收**：`cargo test -p fgui-model --lib resourceedit::tests::image_scale9_writes_attrs_and_validates`
+  （写入/越界拒绝/平铺/清除/非图片拒绝 + `resources_json` 带 `scale`/`scale9`）；
+  `cargo test -p fgui-http --bins`（`image_editor_is_wired_to_the_scale9_endpoint`、
+  `grid4_parser_rejects_junk`）；`node scripts/shell_image_editor_smoke.mjs` **26/26**
+  （脚本自己现造 24×16 PNG 工程，真浏览器 + 真写盘：右键入口、对话框、拖线、写盘、
+  `/api/component` 的 `nine` 跟着变、越界拒绝不写盘、平铺、清除、从选中元件打开）。
+
+**边界（已知）**：
+
+- 九宫格越界校验只能拦住有像素尺寸的图片；`.svg` 且 `package.xml` 没写 `width`/`height`
+  时不做范围校验（后端会放过）。
+- 官方图片编辑对话框是画布控件并带“平铺”预览图；这里用 DOM + CSS `border-image`，
+  交互等价但像素级外观不同。没有 9 宫格外的其它图片设置（pivot、duplicatePadding 等）。
+- 资源级设置不进文档撤销栈：撤销栈只管元件，改图片后要回退得再打开对话框改回去。
+
 ## 6. 下一步优先级
 
-1. **补专用面板剩余交互**：Com `scrollEdit`；再做图片/字体编辑对话框。Graph 多边形点
-   编辑、List 控制器/滚动条、List 布局/树/列表项、Com 的 mask/hitTestSource/
-   reversedMask/fitSize/extentionId 已补齐（§5.8–§5.10、§5.12）。
+1. **补专用面板剩余交互**：Com `scrollEdit`；字体编辑对话框（位图字体字形表）。
 2. **Library 剩余项**：分支包副本联动、Open with Default 之后的“编辑器内联预览”。
    复制文件夹 / Paste All / 文件夹重命名 / 文件夹删除已补齐（§5.11/§5.12）。
 3. **MovieClip 帧编辑后续**：Sprite 表导入、图片序列导出、`smoothing`/`atlas` 资源设置。

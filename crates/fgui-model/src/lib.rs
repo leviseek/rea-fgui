@@ -407,6 +407,8 @@ impl Project {
                     "exists": r.file_exists,
                     "width": r.width,
                     "height": r.height,
+                    "scale": r.scale,
+                    "scale9": r.scale9,
                     "require": r.require,
                     "atlasNames": r.atlas_names,
                     "anchor": r.anchor,

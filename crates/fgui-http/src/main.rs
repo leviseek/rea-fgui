@@ -748,6 +748,56 @@ async fn set_resource_exported(
 }
 
 #[derive(Debug, Deserialize)]
+struct ImageScaleBody {
+    project: Option<String>,
+    package: String,
+    id: String,
+    /// `normal`（无缩放）/ `9grid` / `tile`
+    #[serde(default)]
+    mode: Option<String>,
+    /// `x,y,w,h`；`mode=9grid` 时必填
+    #[serde(default)]
+    scale9grid: Option<String>,
+}
+
+/// 解析 `x,y,w,h`；空串当作“没给”。
+fn parse_grid4(spec: Option<&str>) -> Result<Option<[i32; 4]>, String> {
+    let Some(raw) = spec.map(str::trim).filter(|s| !s.is_empty()) else {
+        return Ok(None);
+    };
+    let parts: Vec<&str> = raw.split(',').map(str::trim).collect();
+    if parts.len() != 4 {
+        return Err(format!("九宫格需要 4 个值 x,y,w,h：{raw}"));
+    }
+    let mut out = [0i32; 4];
+    for (i, p) in parts.iter().enumerate() {
+        out[i] = p
+            .parse::<i32>()
+            .map_err(|_| format!("九宫格第 {} 个值不是整数：{p}", i + 1))?;
+    }
+    Ok(Some(out))
+}
+
+async fn set_resource_scale9(
+    State(state): State<AppState>,
+    Json(body): Json<ImageScaleBody>,
+) -> Response {
+    let grid = match parse_grid4(body.scale9grid.as_deref()) {
+        Ok(v) => v,
+        Err(e) => return fail(e),
+    };
+    let p = match resolve_project(&state, body.project.as_deref()) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    let mode = body.mode.as_deref().unwrap_or("normal");
+    match p.set_image_scale(&body.package, &body.id, mode, grid) {
+        Ok(r) => Json(r).into_response(),
+        Err(e) => fail(e.to_string()),
+    }
+}
+
+#[derive(Debug, Deserialize)]
 struct ReplaceResourceBody {
     project: Option<String>,
     package: String,
@@ -1838,6 +1888,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/api/resource/paste", post(paste_resources))
         .route("/api/open", post(open_external))
         .route("/api/resource/exported", post(set_resource_exported))
+        .route("/api/resource/scale9", post(set_resource_scale9))
         .route("/api/resource/replace", post(replace_resource))
         .route("/api/package", get(package_meta))
         .route("/api/package/settings", post(set_package_settings))
@@ -2047,5 +2098,38 @@ mod tests {
         assert!(!origin_allowed("http://127.0.0.1:5178", 7878));
         assert!(!origin_allowed("https://evil.example", 7878));
         assert!(!origin_allowed("null", 7878));
+    }
+
+    #[test]
+    fn image_editor_is_wired_to_the_scale9_endpoint() {
+        // 前端“图片编辑”对话框必须真的打这个端点，不能只画个对话框。
+        let api = include_str!("../../../apps/viewer/src/api.ts");
+        assert!(api.contains("/api/resource/scale9"), "api.ts 缺少端点");
+        let shell = include_str!("../../../apps/viewer/src/Shell.vue");
+        assert!(shell.contains("openImageEditor"), "Shell 缺少入口");
+        assert!(shell.contains("applyImageEditor"), "Shell 缺少保存");
+        // 四个输入框 + 三种模式都要有
+        for key in [
+            "imageEditorDraft.x",
+            "imageEditorDraft.y",
+            "imageEditorDraft.w",
+            "imageEditorDraft.h",
+        ] {
+            assert!(shell.contains(key), "缺字段 {key}");
+        }
+        for mode in ["'normal'", "'9grid'", "'tile'"] {
+            assert!(shell.contains(mode), "缺模式 {mode}");
+        }
+        assert!(shell.contains("setImageEditorField"), "缺字段写入方法");
+        assert!(shell.contains("imageEditorLineDown"), "缺拖线处理");
+    }
+
+    #[test]
+    fn grid4_parser_rejects_junk() {
+        assert_eq!(parse_grid4(None).unwrap(), None);
+        assert_eq!(parse_grid4(Some("  ")).unwrap(), None);
+        assert_eq!(parse_grid4(Some("1,2,3,4")).unwrap(), Some([1, 2, 3, 4]));
+        assert!(parse_grid4(Some("1,2,3")).is_err());
+        assert!(parse_grid4(Some("1,2,3,x")).is_err());
     }
 }

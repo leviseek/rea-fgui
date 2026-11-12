@@ -74,6 +74,21 @@ pub struct PasteReport {
     pub items: Vec<ResourceEditReport>,
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct ImageScaleReport {
+    pub id: String,
+    pub name: String,
+    pub path: String,
+    pub file: Option<String>,
+    /// 写入后的缩放方式：`normal` / `9grid` / `tile`
+    pub mode: String,
+    /// 九宫格切片（`mode == "9grid"` 时才有）
+    pub scale9: Option<[i32; 4]>,
+    /// 图片像素尺寸（PNG 读 IHDR，其它格式取 package.xml 记录值）
+    pub width: Option<i32>,
+    pub height: Option<i32>,
+}
+
 fn normalize_path(path: &str) -> Result<String> {
     let p = path.trim();
     if p.is_empty() || p == "/" {
@@ -139,6 +154,20 @@ fn set_attr(e: &mut Element, key: &str, value: &str) {
 
 fn remove_attr(e: &mut Element, key: &str) {
     e.attrs.retain(|a| a.name != key);
+}
+
+/// PNG 宽高（只读文件头的 IHDR，不解码像素）。不是 PNG 时返回 None。
+fn png_pixel_size(path: &Path) -> Option<(i32, i32)> {
+    let data = std::fs::read(path).ok()?;
+    if data.len() < 24 || data[..8] != *b"\x89PNG\r\n\x1a\n" || &data[12..16] != b"IHDR" {
+        return None;
+    }
+    let w = u32::from_be_bytes([data[16], data[17], data[18], data[19]]);
+    let h = u32::from_be_bytes([data[20], data[21], data[22], data[23]]);
+    if w == 0 || h == 0 || w > i32::MAX as u32 || h > i32::MAX as u32 {
+        return None;
+    }
+    Some((w as i32, h as i32))
 }
 
 fn root_elem(doc: &mut Document) -> &mut Element {
@@ -414,6 +443,100 @@ impl Project {
             name: res.name.clone(),
             path: res.path.clone(),
             file: res.file.clone(),
+        })
+    }
+
+    /// 图片资源的缩放设置（官方「图片编辑」对话框写的就是这两个属性）：
+    /// `normal` 删掉 `scale`/`scale9grid`；`tile` 写 `scale="tile"`；
+    /// `9grid` 写 `scale="9grid"` + `scale9grid="x,y,w,h"`。
+    ///
+    /// 九宫格必须落在图片像素范围内；PNG 读 IHDR 得到真实尺寸，其它格式退回
+    /// `package.xml` 记录的 `width`/`height`，两者都没有时不做范围校验。
+    pub fn set_image_scale(
+        &self,
+        package: &str,
+        key: &str,
+        mode: &str,
+        grid: Option<[i32; 4]>,
+    ) -> Result<ImageScaleReport> {
+        let pkg = self.package(package)?;
+        let res = pkg
+            .resource_by_id(key)
+            .or_else(|| pkg.resource_by_name(key))
+            .ok_or_else(|| Error::NotFound(format!("资源 {key}")))?;
+        if res.kind != "image" {
+            return Err(Error::Invalid(format!(
+                "{} 不是图片资源（{}），没有九宫格设置",
+                res.name, res.kind
+            )));
+        }
+        let mode = mode.trim().to_ascii_lowercase();
+        let mode = match mode.as_str() {
+            "" | "normal" => "normal",
+            "9grid" | "grid" => "9grid",
+            "tile" => "tile",
+            other => {
+                return Err(Error::Invalid(format!(
+                    "未知的缩放方式：{other}（可用 normal / 9grid / tile）"
+                )))
+            }
+        };
+        let file = pkg.resource_file(res);
+        let size = png_pixel_size(&file).or(match (res.width, res.height) {
+            (Some(w), Some(h)) if w > 0 && h > 0 => Some((w, h)),
+            _ => None,
+        });
+        if mode == "9grid" {
+            let Some([x, y, w, h]) = grid else {
+                return Err(Error::Invalid(
+                    "九宫格需要 4 个值 x,y,w,h（中心区左上角 + 宽高）".into(),
+                ));
+            };
+            if w <= 0 || h <= 0 {
+                return Err(Error::Invalid(format!("九宫格宽高必须为正：{w},{h}")));
+            }
+            if x < 0 || y < 0 {
+                return Err(Error::Invalid(format!("九宫格坐标不能为负：{x},{y}")));
+            }
+            if let Some((iw, ih)) = size {
+                if x + w > iw || y + h > ih {
+                    return Err(Error::Invalid(format!(
+                        "九宫格 {x},{y},{w},{h} 超出图片 {iw}x{ih}"
+                    )));
+                }
+            }
+        }
+        let _lock = ProjectLock::acquire(&self.root)?;
+        let pkg_file = pkg.dir().join("package.xml");
+        let text = std::fs::read_to_string(&pkg_file)?;
+        let mut doc = parse(&text)?;
+        if let Some(el) = resource_elem(&mut doc, &res.id) {
+            match mode {
+                "9grid" => {
+                    let [x, y, w, h] = grid.unwrap_or([0; 4]);
+                    set_attr(el, "scale", "9grid");
+                    set_attr(el, "scale9grid", &format!("{x},{y},{w},{h}"));
+                }
+                "tile" => {
+                    set_attr(el, "scale", "tile");
+                    remove_attr(el, "scale9grid");
+                }
+                _ => {
+                    remove_attr(el, "scale");
+                    remove_attr(el, "scale9grid");
+                }
+            }
+        }
+        write_pkg(&doc, &pkg_file)?;
+        Ok(ImageScaleReport {
+            id: res.id.clone(),
+            name: res.name.clone(),
+            path: res.path.clone(),
+            file: res.file.clone(),
+            mode: mode.to_string(),
+            scale9: if mode == "9grid" { grid } else { None },
+            width: size.map(|s| s.0),
+            height: size.map(|s| s.1),
         })
     }
 
@@ -1451,5 +1574,89 @@ mod tests {
         let after = std::fs::read_to_string(root.join("assets/Test/package.xml")).unwrap();
         assert_eq!(before, after);
         assert!(!root.join("assets/Test/new/a_copy.png").exists());
+    }
+
+    /// 造一个只有合法 PNG 头的 8x8 假图：只给 IHDR 里的宽高，发布/渲染不会用到它。
+    fn fake_png_8x8() -> Vec<u8> {
+        let mut data = Vec::new();
+        data.extend_from_slice(b"\x89PNG\r\n\x1a\n");
+        data.extend_from_slice(&13u32.to_be_bytes());
+        data.extend_from_slice(b"IHDR");
+        data.extend_from_slice(&8u32.to_be_bytes());
+        data.extend_from_slice(&8u32.to_be_bytes());
+        data.extend_from_slice(&[8, 6, 0, 0, 0]);
+        data
+    }
+
+    #[test]
+    fn image_scale9_writes_attrs_and_validates() {
+        let root = temp_project("scale9");
+        std::fs::write(root.join("assets/Test/img/a.png"), fake_png_8x8()).unwrap();
+        let p = Project::open(&root).unwrap();
+
+        // 9grid：写 scale + scale9grid，报告里带回图片尺寸
+        let rep = p
+            .set_image_scale("Test", "img01", "9grid", Some([2, 2, 4, 4]))
+            .unwrap();
+        assert_eq!(rep.mode, "9grid");
+        assert_eq!(rep.scale9, Some([2, 2, 4, 4]));
+        assert_eq!((rep.width, rep.height), (Some(8), Some(8)));
+        let pkg_file = root.join("assets/Test/package.xml");
+        let text = std::fs::read_to_string(&pkg_file).unwrap();
+        assert!(text.contains("scale=\"9grid\""), "{text}");
+        assert!(text.contains("scale9grid=\"2,2,4,4\""), "{text}");
+        // 其它字节（id/name/path/缩进）不动
+        assert!(text.contains("<image id=\"img01\" name=\"a.png\" path=\"/img/\""));
+        parse(&text).unwrap();
+
+        // 资源列表 JSON 也带上了这两个值（前端对话框要用）
+        let p = Project::open(&root).unwrap();
+        let json = p.resources_json(Some("Test"), None);
+        let row = &json["resources"][0];
+        assert_eq!(row["scale"], "9grid");
+        assert_eq!(row["scale9"], serde_json::json!([2, 2, 4, 4]));
+
+        // 越界 / 非法值都拒绝，且不落盘
+        let before = std::fs::read_to_string(&pkg_file).unwrap();
+        let p = Project::open(&root).unwrap();
+        let err = p
+            .set_image_scale("Test", "img01", "9grid", Some([2, 2, 7, 4]))
+            .unwrap_err();
+        assert!(err.to_string().contains("超出图片"), "{err}");
+        assert!(p
+            .set_image_scale("Test", "img01", "9grid", Some([0, 0, 0, 4]))
+            .is_err());
+        assert!(p.set_image_scale("Test", "img01", "9grid", None).is_err());
+        assert_eq!(std::fs::read_to_string(&pkg_file).unwrap(), before);
+
+        // tile：写 scale="tile"，清掉 scale9grid
+        p.set_image_scale("Test", "img01", "tile", None).unwrap();
+        let text = std::fs::read_to_string(&pkg_file).unwrap();
+        assert!(text.contains("scale=\"tile\""), "{text}");
+        assert!(!text.contains("scale9grid"), "{text}");
+
+        // normal：两个属性都删掉
+        let p = Project::open(&root).unwrap();
+        let rep = p.set_image_scale("Test", "img01", "normal", None).unwrap();
+        assert_eq!(rep.mode, "normal");
+        assert_eq!(rep.scale9, None);
+        let text = std::fs::read_to_string(&pkg_file).unwrap();
+        assert!(!text.contains("scale="), "{text}");
+        assert!(
+            text.contains("<image id=\"img01\" name=\"a.png\" path=\"/img/\"/>"),
+            "{text}"
+        );
+
+        // 非图片资源直接拒绝
+        std::fs::write(
+            root.join("assets/Test/package.xml"),
+            "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<packageDescription id=\"testpkg\">\n  <resources>\n    <image id=\"img01\" name=\"a.png\" path=\"/img/\"/>\n    <font id=\"fnt01\" name=\"f.ttf\" path=\"/\"/>\n  </resources>\n</packageDescription>\n",
+        )
+        .unwrap();
+        let p = Project::open(&root).unwrap();
+        let err = p
+            .set_image_scale("Test", "fnt01", "9grid", Some([0, 0, 1, 1]))
+            .unwrap_err();
+        assert!(err.to_string().contains("不是图片资源"), "{err}");
     }
 }

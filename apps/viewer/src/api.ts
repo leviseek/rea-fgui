@@ -21,6 +21,10 @@ export interface Res {
   exists: boolean
   width?: number | null
   height?: number | null
+  /** 缩放方式：`9grid` / `tile` / null */
+  scale?: string | null
+  /** 九宫格切片 x,y,w,h（源图像素） */
+  scale9?: number[] | null
   require?: string[]
   atlasNames?: string | null
   anchor?: string | null
@@ -515,6 +519,33 @@ export const api = {
     const data = await res.json()
     if (!res.ok) throw new Error(data.error ?? res.statusText)
     return data as { id: string; name: string; path: string; file: string | null }
+  },
+  setResourceScale9: async (body: {
+    project: string
+    package: string
+    id: string
+    /** `normal` / `9grid` / `tile` */
+    mode: 'normal' | '9grid' | 'tile'
+    /** `x,y,w,h`（mode=9grid 时必填） */
+    scale9grid?: string
+  }) => {
+    const res = await fetch('/api/resource/scale9', {
+      method: 'POST',
+      headers: authHeaders({ 'content-type': 'application/json' }),
+      body: JSON.stringify(body),
+    })
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error ?? res.statusText)
+    return data as {
+      id: string
+      name: string
+      path: string
+      file: string | null
+      mode: string
+      scale9: number[] | null
+      width: number | null
+      height: number | null
+    }
   },
   replaceResource: async (body: {
     project: string

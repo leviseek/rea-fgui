@@ -1139,3 +1139,67 @@ scene 就绪轮询，不再依赖固定 sleep。
 - 新面板只覆盖常用属性（位置/尺寸/旋转/透明度/缩放/名称/可见性）；`size` 之外的类型专有
   字段仍走原来的类型面板与 JSON 属性编辑。
 - 元件下拉列的是当前文档的全部元件（含子级），深模板时列表较长。
+
+## 56. 图片编辑（九宫格 / 平铺）（2026-11-08 第十六批）
+
+官方「图片编辑」是**资源级**设置：`package.xml` 的 `<image>` 上写 `scale="9grid"` +
+`scale9grid="x,y,w,h"`（平铺是 `scale="tile"`），发布与查看器都按这两个属性切图。
+之前 rea 只有导入（PSD 图层名 `@9grid`）会写这两个属性，编辑器里改不了。
+
+改动：
+
+- **后端**（`crates/fgui-model/src/resourceedit.rs`）新增
+  `set_image_scale(package, key, mode, grid: Option<[i32;4]>)`：
+  `normal` 删 `scale`/`scale9grid`；`tile` 写 `scale="tile"` 并清 `scale9grid`；
+  `9grid` 写两个属性。校验：必须是图片资源；宽高为正、坐标为非负；
+  有像素尺寸时九宫格必须落在图片内（PNG 读 IHDR，其它格式退回 `package.xml` 的
+  `width`/`height`，都没有就不做范围校验）。写入取工程锁、原子写，`package.xml`
+  其余字节不变。`ImageScaleReport` 带回 `mode`/`scale9`/`width`/`height`。
+- **HTTP**：`POST /api/resource/scale9`，body `{project, package, id, mode, scale9grid}`；
+  `scale9grid` 是 `"x,y,w,h"` 字符串，解析失败给出明确中文错误。
+- **资源列表**：`/api/resources` 每项补 `scale` / `scale9`（`resources_json`），
+  前端一次请求就能预填对话框。
+- **`Shell.vue` 新增 Image Editor 对话框**（`imageEditor` 状态 + `.shell-image-editor`）：
+  - 左侧预览：图片按 300px 等比缩放（`image-rendering: pixelated`），棋盘格底；
+    九宫格模式下四条黄色可拖线（`pointerdown` 后挂 `window` 的 `pointermove/up`，
+    换算成图片像素并夹在边界内），中心区蓝框、外侧半透明遮罩；
+  - 右侧：缩放方式下拉（正常/九宫格/平铺）、X/Y/宽/高 输入框（非九宫格时禁用）、
+    用 CSS `border-image` 画的**拉伸预览**（220×140，实时反映四条线）；
+  - 底部：清除九宫格 / 取消 / 确定；出错保留对话框并显示原因（例如越界）；
+  - 打开前不知道像素尺寸时（`package.xml` 没写 `width`/`height`），图片 `load` 后按真实
+    尺寸重算一次四等分默认值；
+  - 保存成功后刷新资源树 + `reloadActiveDoc()`，舞台按 `/api/component` 里的 `nine`
+    重画九宫格。
+- **入口**：Library 图片右键 `Image Editor...`；选中图片元件时类型面板“图片编辑…”
+  （`openImageEditorForSelected` 从 `src` / `pkg` / `ui://` 反查资源）。
+
+**浏览器实测（新增 `scripts/shell_image_editor_smoke.mjs`）**：
+
+```
+26/26 通过
+Library 里有图片资源 / 右键菜单有 Image Editor... / 图片编辑对话框打开
+读到图片尺寸 / 默认模式 / 预览图加载 / 拖线改变了 x（同时收窄宽）
+写入九宫格 / scale=9grid 写对 / scale9grid 写对 / 元件 nine 跟着更新（舞台按九宫格画）
+重开后读到已保存的九宫格 / 草稿带回 x/y/宽/高
+越界九宫格被拒绝 / 拒绝时对话框仍在 / 拒绝时不写盘
+设为平铺 / scale=tile 写对 / 平铺时没有九宫格
+对话框有“清除九宫格” / 清除后 scale 为空 / 清除后 scale9 为空
+打开引用图片的组件 / 从选中元件能打开图片编辑 / 打开的是这张图片资源 / 对话框在组件画布上也能弹出来
+```
+
+脚本**自己现造测试工程**（`C:/Temp/rea-image-editor-smoke/project`：Node 里拼一张 24×16
+的真 PNG + 引用它的组件），不再依赖任何外部 UI 工程；服务默认端口 7934（避开 7878 上
+可能还在跑的实例），退出时回收自己起的进程。
+
+**验证**：`cargo test --release` 全绿（新增 `image_scale9_writes_attrs_and_validates`、
+`image_editor_is_wired_to_the_scale9_endpoint`、`grid4_parser_rejects_junk`）；
+`cargo fmt --check`、`cargo clippy --workspace --all-targets -D warnings`、
+`npm run typecheck`、`npm run build` 全过。
+
+**边界（已知）**：
+
+- `.svg` 且 `package.xml` 没写 `width`/`height` 的图片不做越界校验（没有像素尺寸可比）。
+- 官方图片编辑是画布控件 + 平铺预览图；这里 DOM + CSS `border-image`，交互等价、外观不同。
+- 只覆盖 scale/scale9grid；`pivot`、`duplicatePadding`、`gridTile` 等其它图片属性未提供输入。
+- 资源级写入不进文档撤销栈（撤销只管元件），回退要重新打开对话框改回去。
+

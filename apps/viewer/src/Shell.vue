@@ -8,6 +8,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import {
   api,
+  assetUrl,
   type Command,
   type CommandReport,
   type Comp,
@@ -450,6 +451,10 @@ type LibraryRow = {
     exported?: boolean
     width?: number | null
     height?: number | null
+    /** 图片缩放方式：`9grid` / `tile` / null */
+    scale?: string | null
+    /** 九宫格切片 x,y,w,h */
+    scale9?: number[] | null
   }
   /** 仅文件夹行：包内路径 `/Tree/`。 */
   folder?: { package: string; path: string }
@@ -1672,6 +1677,308 @@ async function saveComponentProps() {
   } finally {
     componentPropsBusy.value = false
   }
+}
+
+// ---------------------------------------------------------------------------
+// 图片编辑（官方「图片编辑」对话框）：九宫格 / 平铺。
+// 写的是 package.xml 里 <image> 的 `scale` / `scale9grid`，对所有引用它的元件生效，
+// 所以走资源端点 /api/resource/scale9，不进文档撤销栈。
+// ---------------------------------------------------------------------------
+type ImageEditorMode = 'normal' | '9grid' | 'tile'
+const IMAGE_EDITOR_BOX = 300
+const imageEditor = ref<{
+  open: boolean
+  package: string
+  id: string
+  name: string
+  url: string
+  width: number
+  height: number
+  busy: boolean
+  error: string
+} | null>(null)
+const imageEditorDraft = ref<{
+  mode: ImageEditorMode
+  x: string
+  y: string
+  w: string
+  h: string
+}>({ mode: 'normal', x: '', y: '', w: '', h: '' })
+const imageEditorNotice = ref('')
+
+function imageEditorInt(key: 'x' | 'y' | 'w' | 'h'): number {
+  const n = Number(String(imageEditorDraft.value[key] ?? '').trim())
+  return Number.isFinite(n) ? Math.round(n) : 0
+}
+
+/** 已填好的九宫格（四项都是整数且宽高为正）；不合法时 null。 */
+const imageEditorGrid = computed<[number, number, number, number] | null>(() => {
+  const x = imageEditorInt('x')
+  const y = imageEditorInt('y')
+  const w = imageEditorInt('w')
+  const h = imageEditorInt('h')
+  if (w <= 0 || h <= 0) return null
+  return [x, y, w, h]
+})
+
+/** 预览区：图片按最大 300px 等比缩放，四条线用同一个比例换算。 */
+const imageEditorView = computed(() => {
+  const e = imageEditor.value
+  if (!e || !e.width || !e.height) return null
+  const fit = Math.min(1, IMAGE_EDITOR_BOX / Math.max(e.width, e.height))
+  const g = imageEditorGrid.value
+  return {
+    fit,
+    w: Math.round(e.width * fit),
+    h: Math.round(e.height * fit),
+    left: g ? Math.round(g[0] * fit) : 0,
+    top: g ? Math.round(g[1] * fit) : 0,
+    right: g ? Math.round((g[0] + g[2]) * fit) : 0,
+    bottom: g ? Math.round((g[1] + g[3]) * fit) : 0,
+  }
+})
+
+/** 右侧“拉伸后”预览：用 CSS border-image 画九宫格，改一条线就能立刻看到效果。 */
+const imageEditorPreviewStyle = computed(() => {
+  const e = imageEditor.value
+  const g = imageEditorGrid.value
+  if (!e || !g || !e.width || !e.height) return null
+  const [x, y, w, h] = g
+  const right = Math.max(0, e.width - x - w)
+  const bottom = Math.max(0, e.height - y - h)
+  return {
+    borderImageSource: `url("${e.url}")`,
+    borderImageSlice: `${y} ${right} ${bottom} ${x} fill`,
+    borderImageWidth: `${y}px ${right}px ${bottom}px ${x}px`,
+    borderImageRepeat: 'stretch',
+    width: '220px',
+    height: '140px',
+  }
+})
+
+async function openImageEditor(row?: LibraryRow | null) {
+  return openImageEditorFor(row?.resource?.package ?? '', row?.resource?.id ?? '')
+}
+
+/** 按 包 + 资源 id 打开图片编辑对话框（Library 右键、元件面板、测试脚本都走这里）。 */
+async function openImageEditorFor(packageName: string, id: string) {
+  if (!packageName || !id) {
+    status.value = '先选一张图片资源'
+    return { opened: false }
+  }
+  let res: Res | undefined
+  try {
+    const list = await api.resources(project, packageName)
+    res = list.resources.find((r) => r.id === id || r.name === id)
+  } catch (err) {
+    status.value = err instanceof Error ? err.message : String(err)
+    return { opened: false }
+  }
+  if (!res) {
+    status.value = `找不到资源 ${packageName}/${id}`
+    return { opened: false }
+  }
+  if (res.kind !== 'image') {
+    status.value = `${res.name} 不是图片资源，没有九宫格设置`
+    return { opened: false }
+  }
+  const width = res.width ?? 0
+  const height = res.height ?? 0
+  const mode: ImageEditorMode =
+    res.scale === '9grid' ? '9grid' : res.scale === 'tile' ? 'tile' : 'normal'
+  const saved = Array.isArray(res.scale9) && res.scale9.length === 4 ? res.scale9 : null
+  const fallback = {
+    x: width ? Math.round(width / 4) : 0,
+    y: height ? Math.round(height / 4) : 0,
+    w: width ? Math.max(1, Math.round(width / 2)) : 1,
+    h: height ? Math.max(1, Math.round(height / 2)) : 1,
+  }
+  const grid = saved
+    ? { x: saved[0], y: saved[1], w: saved[2], h: saved[3] }
+    : fallback
+  imageEditorDraft.value = {
+    mode,
+    x: String(grid.x),
+    y: String(grid.y),
+    w: String(grid.w),
+    h: String(grid.h),
+  }
+  imageEditor.value = {
+    open: true,
+    package: packageName,
+    id: res.id,
+    name: res.name,
+    url: assetUrl({ project, package: packageName, id: res.id }),
+    width,
+    height,
+    busy: false,
+    error: '',
+  }
+  imageEditorNotice.value = ''
+  return { opened: true, mode, width, height, scale9: saved }
+}
+
+/** 从当前选中的图片元件的 src/url 找到资源，打开图片编辑（官方双击图片的入口）。 */
+async function openImageEditorForSelected() {
+  const el = docSelected.value
+  if (!el) return openImageEditor()
+  await ensurePackageIds()
+  let packageName = doc.value?.package ?? ''
+  let id = String(el.attrs.src ?? '')
+  const pkgId = String(el.attrs.pkg ?? '')
+  if (!id) {
+    const parsed = parseUiUrl(String(el.attrs.url ?? ''))
+    if (!parsed) {
+      status.value = '这个元件没有图片资源（文本/图形等）'
+      return { opened: false }
+    }
+    packageName = packageNameOfId(parsed.packageId)
+    id = parsed.id
+  } else if (pkgId) {
+    packageName = packageNameOfId(pkgId)
+  }
+  return openImageEditorFor(packageName, id)
+}
+
+/** 图片加载完才知道像素尺寸（package.xml 没写 width/height 的 PNG 靠这一步）。 */
+function onImageEditorLoaded(ev: Event) {
+  const e = imageEditor.value
+  const img = ev.target as HTMLImageElement | null
+  if (!e || !img) return
+  if (!e.width || !e.height) {
+    e.width = img.naturalWidth
+    e.height = img.naturalHeight
+    // 打开时不知道像素尺寸（package.xml 没写 width/height），默认九宫格只是占位；
+    // 图片加载完按真实尺寸重算一次四等分。
+    const w = Math.max(1, Math.round(e.width / 2))
+    const h = Math.max(1, Math.round(e.height / 2))
+    imageEditorDraft.value = {
+      ...imageEditorDraft.value,
+      x: String(Math.max(0, Math.round((e.width - w) / 2))),
+      y: String(Math.max(0, Math.round((e.height - h) / 2))),
+      w: String(w),
+      h: String(h),
+    }
+  }
+}
+
+function setImageEditorField(key: 'x' | 'y' | 'w' | 'h', value: string | number) {
+  imageEditorDraft.value = { ...imageEditorDraft.value, [key]: String(value ?? '') }
+  return { ...imageEditorDraft.value }
+}
+
+function setImageEditorMode(mode: string) {
+  const next: ImageEditorMode = mode === '9grid' || mode === 'tile' ? mode : 'normal'
+  imageEditorDraft.value = { ...imageEditorDraft.value, mode: next }
+  return { mode: next }
+}
+
+function closeImageEditor() {
+  imageEditor.value = null
+  imageEditorNotice.value = ''
+}
+
+/** 拖线：把指针位置换算成图片像素（四舍五入到整像素）。 */
+let imageEditorDrag: { edge: 'x' | 'y' | 'w' | 'h'; rect: DOMRect } | null = null
+
+function imageEditorLineDown(edge: 'x' | 'y' | 'w' | 'h', ev: PointerEvent) {
+  const target = ev.currentTarget as HTMLElement | null
+  const box = target?.parentElement?.getBoundingClientRect()
+  if (!box) return
+  imageEditorDrag = { edge, rect: box }
+  ev.preventDefault()
+  ev.stopPropagation()
+  window.addEventListener('pointermove', onImageEditorPointerMove)
+  window.addEventListener('pointerup', stopImageEditorDrag)
+}
+
+function onImageEditorPointerMove(ev: PointerEvent) {
+  const drag = imageEditorDrag
+  const e = imageEditor.value
+  if (!drag || !e) return
+  const px = Math.round(((ev.clientX - drag.rect.left) / drag.rect.width) * e.width)
+  const py = Math.round(((ev.clientY - drag.rect.top) / drag.rect.height) * e.height)
+  const d = imageEditorDraft.value
+  const x = imageEditorInt('x')
+  const y = imageEditorInt('y')
+  const w = imageEditorInt('w')
+  const h = imageEditorInt('h')
+  if (drag.edge === 'x') {
+    d.x = String(Math.max(0, Math.min(px, x + w - 1)))
+    d.w = String(Math.max(1, x + w - Math.max(0, Math.min(px, x + w - 1))))
+  } else if (drag.edge === 'y') {
+    d.y = String(Math.max(0, Math.min(py, y + h - 1)))
+    d.h = String(Math.max(1, y + h - Math.max(0, Math.min(py, y + h - 1))))
+  } else if (drag.edge === 'w') {
+    d.w = String(Math.max(1, Math.min(px, e.width) - x))
+  } else {
+    d.h = String(Math.max(1, Math.min(py, e.height) - y))
+  }
+  imageEditorDraft.value = { ...d }
+}
+
+function stopImageEditorDrag() {
+  imageEditorDrag = null
+  window.removeEventListener('pointermove', onImageEditorPointerMove)
+  window.removeEventListener('pointerup', stopImageEditorDrag)
+}
+
+/** 应用：normal 清掉九宫格、tile 平铺、9grid 写切片；失败保留对话框并显示原因。 */
+async function applyImageEditor() {
+  const e = imageEditor.value
+  if (!e) return { saved: false }
+  const mode = imageEditorDraft.value.mode
+  const grid = imageEditorGrid.value
+  if (mode === '9grid' && !grid) {
+    e.error = '九宫格宽高必须是正整数'
+    return { saved: false, error: e.error }
+  }
+  e.busy = true
+  e.error = ''
+  imageEditorNotice.value = ''
+  try {
+    const rep = await api.setResourceScale9({
+      project,
+      package: e.package,
+      id: e.id,
+      mode,
+      scale9grid: mode === '9grid' && grid ? grid.join(',') : undefined,
+    })
+    if (rep.width && rep.height) {
+      e.width = rep.width
+      e.height = rep.height
+    }
+    if (rep.mode === '9grid' && rep.scale9?.length === 4) {
+      imageEditorDraft.value = {
+        mode: '9grid',
+        x: String(rep.scale9[0]),
+        y: String(rep.scale9[1]),
+        w: String(rep.scale9[2]),
+        h: String(rep.scale9[3]),
+      }
+    }
+    status.value =
+      rep.mode === '9grid'
+        ? `已设置九宫格 ${rep.scale9?.join(',')}：${rep.name}`
+        : rep.mode === 'tile'
+          ? `已设为平铺：${rep.name}`
+          : `已取消缩放设置：${rep.name}`
+    await refreshLibrary()
+    await reloadActiveDoc()
+    imageEditor.value = null
+    return { saved: true, mode: rep.mode, scale9: rep.scale9 }
+  } catch (err) {
+    e.error = err instanceof Error ? err.message : String(err)
+    return { saved: false, error: e.error }
+  } finally {
+    if (imageEditor.value) imageEditor.value.busy = false
+  }
+}
+
+/** 清除九宫格（对话框里的“清除”按钮）：直接按 normal 写盘。 */
+async function clearImageEditorScale9() {
+  imageEditorDraft.value = { ...imageEditorDraft.value, mode: 'normal' }
+  return applyImageEditor()
 }
 
 async function applyTypeAttrs(
@@ -3669,6 +3976,8 @@ async function buildLibraryItems(filter = appliedFilter.value): Promise<Record<s
     exported?: boolean
     width?: number | null
     height?: number | null
+    scale?: string | null
+    scale9?: number[] | null
   }
   const byPkg = new Map<string, Map<string, RowRes[]>>()
   for (const r of allResources) {
@@ -3684,6 +3993,8 @@ async function buildLibraryItems(filter = appliedFilter.value): Promise<Record<s
       exported: r.exported,
       width: r.width,
       height: r.height,
+      scale: r.scale ?? null,
+      scale9: r.scale9 ?? null,
     })
     paths.set(r.path, arr)
     byPkg.set(r.package, paths)
@@ -4678,6 +4989,11 @@ async function libraryMenuAction(action: string) {
     case 'componentProps':
       await openComponentProps(row)
       return
+    case 'imageEditor': {
+      const res = row.resource
+      if (res) await openImageEditorFor(res.package, res.id)
+      return
+    }
     case 'delete':
       await deleteLibraryResource()
       return
@@ -10360,6 +10676,39 @@ onMounted(async () => {
       componentPropsDraft.value = { ...componentPropsDraft.value, [key]: String(value ?? '') }
       return { ...componentPropsDraft.value }
     },
+    // 图片编辑（九宫格 / 平铺）
+    get imageEditor() {
+      const e = imageEditor.value
+      return e
+        ? {
+            open: e.open,
+            package: e.package,
+            id: e.id,
+            name: e.name,
+            width: e.width,
+            height: e.height,
+            busy: e.busy,
+            error: e.error,
+          }
+        : null
+    },
+    get imageEditorDraftValues() {
+      return { ...imageEditorDraft.value }
+    },
+    get imageEditorGridView() {
+      const g = imageEditorGrid.value
+      return g ? [...g] : null
+    },
+    openImageEditor,
+    openImageEditorFor,
+    openImageEditorForSelected,
+    setImageEditorField,
+    setImageEditorMode,
+    applyImageEditor,
+    clearImageEditorScale9,
+    closeImageEditor,
+    imageEditorLineDown,
+    IMAGE_EDITOR_BOX,
     COMPONENT_PROP_FIELDS,
     get quickProps() {
       return {
@@ -10914,6 +11263,13 @@ onBeforeUnmount(() => {
                 <button :disabled="docBusy || !doc" @click="openComponentProps()">
                   组件属性…
                 </button>
+                <button
+                  v-if="docSelected && docSelected.kind === 'image'"
+                  :disabled="docBusy"
+                  @click="openImageEditorForSelected()"
+                >
+                  图片编辑…
+                </button>
               </div>
               <details class="shell-more">
                 <summary>更多属性</summary>
@@ -11255,6 +11611,12 @@ onBeforeUnmount(() => {
           >
             Edit MovieClip...
           </button>
+          <button
+            v-if="libraryMenuRow()?.resource?.kind === 'image'"
+            @click="libraryMenuAction('imageEditor')"
+          >
+            Image Editor...
+          </button>
           <button @click="libraryMenuAction('rename')">Rename</button>
           <button @click="libraryMenuAction('move')">Move To...</button>
           <button @click="libraryMenuAction('copy')">Duplicate</button>
@@ -11427,6 +11789,113 @@ onBeforeUnmount(() => {
         <div class="shell-json-actions">
           <span class="shell-json-error">{{ groupsError }}</span>
           <button @click="saveGroupsEditor">保存</button>
+        </div>
+      </div>
+    </div>
+    <div v-if="imageEditor" class="shell-modal" @pointerdown.self="closeImageEditor">
+      <div class="shell-image-editor" @pointerdown.stop>
+        <div class="shell-json-head">
+          <span>Image Editor · {{ imageEditor.name }}</span>
+          <button class="shell-doc-close" @click="closeImageEditor">×</button>
+        </div>
+        <div class="shell-image-editor-body">
+          <div class="shell-image-editor-stage">
+            <div
+              class="shell-image-editor-box"
+              :style="{ width: `${imageEditorView?.w ?? 0}px`, height: `${imageEditorView?.h ?? 0}px` }"
+            >
+              <img :src="imageEditor.url" alt="" @load="onImageEditorLoaded" />
+              <template v-if="imageEditorDraft.mode === '9grid' && imageEditorView">
+                <div
+                  class="shell-img-margin"
+                  :style="{ left: '0px', top: '0px', width: `${imageEditorView.w}px`, height: `${imageEditorView.top}px` }"
+                />
+                <div
+                  class="shell-img-margin"
+                  :style="{ left: '0px', top: `${imageEditorView.bottom}px`, width: `${imageEditorView.w}px`, height: `${Math.max(0, imageEditorView.h - imageEditorView.bottom)}px` }"
+                />
+                <div
+                  class="shell-img-margin"
+                  :style="{ left: '0px', top: `${imageEditorView.top}px`, width: `${imageEditorView.left}px`, height: `${Math.max(0, imageEditorView.bottom - imageEditorView.top)}px` }"
+                />
+                <div
+                  class="shell-img-margin"
+                  :style="{ left: `${imageEditorView.right}px`, top: `${imageEditorView.top}px`, width: `${Math.max(0, imageEditorView.w - imageEditorView.right)}px`, height: `${Math.max(0, imageEditorView.bottom - imageEditorView.top)}px` }"
+                />
+                <div
+                  class="shell-img-rect"
+                  :style="{ left: `${imageEditorView.left}px`, top: `${imageEditorView.top}px`, width: `${Math.max(0, imageEditorView.right - imageEditorView.left)}px`, height: `${Math.max(0, imageEditorView.bottom - imageEditorView.top)}px` }"
+                />
+                <div
+                  class="shell-img-line v"
+                  :style="{ left: `${imageEditorView.left}px` }"
+                  @pointerdown="imageEditorLineDown('x', $event)"
+                />
+                <div
+                  class="shell-img-line v"
+                  :style="{ left: `${imageEditorView.right}px` }"
+                  @pointerdown="imageEditorLineDown('w', $event)"
+                />
+                <div
+                  class="shell-img-line h"
+                  :style="{ top: `${imageEditorView.top}px` }"
+                  @pointerdown="imageEditorLineDown('y', $event)"
+                />
+                <div
+                  class="shell-img-line h"
+                  :style="{ top: `${imageEditorView.bottom}px` }"
+                  @pointerdown="imageEditorLineDown('h', $event)"
+                />
+              </template>
+            </div>
+            <p class="shell-image-editor-hint">
+              {{ imageEditor.width || '?' }} × {{ imageEditor.height || '?' }} 像素 ·
+              {{ imageEditorDraft.mode === '9grid' ? '拖虚线调整九宫格' : '切到“九宫格”后可拖线' }}
+            </p>
+          </div>
+          <div class="shell-image-editor-side">
+            <label class="shell-image-editor-row">
+              <span>缩放方式</span>
+              <select
+                :value="imageEditorDraft.mode"
+                :disabled="imageEditor.busy"
+                @change="setImageEditorMode(($event.target as HTMLSelectElement).value)"
+              >
+                <option value="normal">正常</option>
+                <option value="9grid">九宫格</option>
+                <option value="tile">平铺</option>
+              </select>
+            </label>
+            <div class="shell-quick-grid">
+              <label>X <input v-model="imageEditorDraft.x" :disabled="imageEditorDraft.mode !== '9grid'" /></label>
+              <label>Y <input v-model="imageEditorDraft.y" :disabled="imageEditorDraft.mode !== '9grid'" /></label>
+              <label>宽 <input v-model="imageEditorDraft.w" :disabled="imageEditorDraft.mode !== '9grid'" /></label>
+              <label>高 <input v-model="imageEditorDraft.h" :disabled="imageEditorDraft.mode !== '9grid'" /></label>
+            </div>
+            <div v-if="imageEditorDraft.mode === '9grid'" class="shell-image-editor-stretch">
+              <div class="shell-image-editor-stretch-label">拉伸预览</div>
+              <div
+                v-if="imageEditorPreviewStyle"
+                class="shell-image-editor-preview"
+                :style="imageEditorPreviewStyle"
+              />
+              <div v-else class="shell-image-editor-hint">填好 X/Y/宽/高 就能看到拉伸效果</div>
+            </div>
+            <div v-else-if="imageEditorDraft.mode === 'tile'" class="shell-image-editor-hint">
+              平铺：发布时把这张图当瓦片重复铺满元件。
+            </div>
+            <div class="shell-image-editor-hint">
+              写的是 package.xml 里图片资源的 scale / scale9grid，对所有引用它的元件生效。
+            </div>
+          </div>
+        </div>
+        <div class="shell-json-actions">
+          <span class="shell-json-error">{{ imageEditor.error }}</span>
+          <button :disabled="imageEditor.busy" @click="clearImageEditorScale9">清除九宫格</button>
+          <button :disabled="imageEditor.busy" @click="closeImageEditor">取消</button>
+          <button class="shell-json-save" :disabled="imageEditor.busy" @click="applyImageEditor">
+            {{ imageEditor.busy ? '保存中…' : '确定' }}
+          </button>
         </div>
       </div>
     </div>
@@ -13891,6 +14360,108 @@ onBeforeUnmount(() => {
   border: 1px solid #111;
   height: 22px;
   box-sizing: border-box;
+}
+.shell-image-editor {
+  width: 640px;
+  background: #2b2b2b;
+  border: 1px solid #111;
+  color: #ddd;
+  font-size: 12px;
+}
+.shell-image-editor-body {
+  display: grid;
+  grid-template-columns: 320px 1fr;
+  gap: 12px;
+  padding: 10px;
+}
+.shell-image-editor-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.shell-image-editor-box {
+  position: relative;
+  background:
+    repeating-conic-gradient(#242424 0% 25%, #2e2e2e 0% 50%) 50% / 12px 12px;
+  border: 1px solid #111;
+  overflow: hidden;
+}
+.shell-image-editor-box img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  image-rendering: pixelated;
+}
+.shell-img-margin {
+  position: absolute;
+  background: rgba(80, 120, 190, 0.28);
+  pointer-events: none;
+}
+.shell-img-rect {
+  position: absolute;
+  border: 1px dashed #7fb2ff;
+  pointer-events: none;
+  box-sizing: border-box;
+}
+.shell-img-line {
+  position: absolute;
+  background: #ffd166;
+}
+.shell-img-line.v {
+  top: 0;
+  bottom: 0;
+  width: 7px;
+  margin-left: -3px;
+  cursor: ew-resize;
+}
+.shell-img-line.h {
+  left: 0;
+  right: 0;
+  height: 7px;
+  margin-top: -3px;
+  cursor: ns-resize;
+}
+.shell-image-editor-side {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.shell-image-editor-row {
+  display: grid;
+  grid-template-columns: 70px 1fr;
+  align-items: center;
+  gap: 6px;
+}
+.shell-image-editor-row select {
+  background: #1e1e1e;
+  color: #ddd;
+  border: 1px solid #111;
+  height: 22px;
+  box-sizing: border-box;
+}
+.shell-image-editor-side .shell-quick-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.shell-image-editor-stretch {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.shell-image-editor-stretch-label {
+  color: #999;
+}
+.shell-image-editor-preview {
+  box-sizing: border-box;
+  background:
+    repeating-conic-gradient(#242424 0% 25%, #2e2e2e 0% 50%) 50% / 10px 10px;
+  image-rendering: pixelated;
+}
+.shell-image-editor-hint {
+  margin: 0;
+  color: #999;
+  line-height: 1.4;
 }
 .shell-package-dialog {
   width: 432px;

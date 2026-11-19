@@ -106,6 +106,8 @@ import {
 const props = defineProps<{
   comp: Comp | null
   project: string
+  /** 活跃分支（空 = 主干）；用于资源 URL/组件缓存隔离，避免切分支后吃旧图。 */
+  branch?: string
   pkg: string
   pages?: Record<string, string>
   selectedIds?: string[]
@@ -1722,7 +1724,12 @@ async function ensureAtlas() {
 const ROOT_BG_FILL = false
 
 function assetUrl(pkg: string, id: string): string {
-  return apiAssetUrl({ project: props.project, package: pkg, id })
+  return apiAssetUrl({
+    project: props.project,
+    package: pkg,
+    id,
+    branch: props.branch || undefined,
+  })
 }
 
 // XML 里 image/component 的 pkg 是 package id（如 nk9ejx23），API 要 package name（Basic）。
@@ -1805,7 +1812,7 @@ function compXmlFrom(comp: Comp): CompXml {
 }
 
 function loadComponentXml(pkg: string, src: string): Promise<CompXml | null> {
-  const key = `${props.project}|${pkg}|${src}`
+  const key = `${props.project}|${props.branch ?? ''}|${pkg}|${src}`
   if (!compXmlCache.has(key)) {
     compXmlCache.set(
       key,
@@ -1985,7 +1992,7 @@ async function rootCanvasSize(
 // 需要通过 /api/resources 反查真实文件名，不能拿元素 name 拼 .xml。
 const resMapCache = new Map<string, Promise<Map<string, string>>>()
 function ensureResMap(pkgName: string): Promise<Map<string, string>> {
-  const key = `${props.project}|${pkgName}`
+  const key = `${props.project}|${props.branch ?? ''}|${pkgName}`
   if (!resMapCache.has(key)) {
     resMapCache.set(
       key,
@@ -1996,7 +2003,11 @@ function ensureResMap(pkgName: string): Promise<Map<string, string>> {
           for (const res of r.resources) {
             if (!res.id) continue
             const n = res.name || (res.file ? (res.file.split('/').pop() ?? '') : '')
-            if (n) m.set(res.id, n)
+            if (n) {
+              m.set(res.id, n)
+              // 分支组件可能引用分支包自己的资源 id；/api/resources 把它放在 branchId。
+              if (res.branchId) m.set(res.branchId, n)
+            }
           }
           return m
         })
@@ -2253,7 +2264,7 @@ function rasterSvg(
 }
 
 function loadComponent(pkg: string, name: string): Promise<Comp | null> {
-  const key = `${props.project}|${pkg}|${name}`
+  const key = `${props.project}|${props.branch ?? ''}|${pkg}|${name}`
   if (!compCache.has(key)) {
     compCache.set(
       key,
@@ -6638,7 +6649,7 @@ onBeforeUnmount(() => {
   void destroyPixi()
 })
 watch(
-  () => [props.comp, props.project, props.pkg, JSON.stringify(props.pages ?? {})],
+  () => [props.comp, props.project, props.branch ?? '', props.pkg, JSON.stringify(props.pages ?? {})],
   () => {
     runtimePages.clear()
     render()

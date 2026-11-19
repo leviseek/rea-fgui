@@ -36,7 +36,7 @@
 | Package Settings / Remove Package / Favorites / Groups | ✅/◐ | Package Settings 写 package.xml 根属性；Remove Package 先查跨包引用；Favorites/Groups 存 `settings/Library.json` |
 | Open with Default / Paste All / 文件夹重命名/删除 | ✅ | 2026-11-08 第十一批：`/api/open`（系统默认程序；`dry_run` 只解析路径）、`/api/resource/paste`（Copy → Paste All，可跨包、重名自动 `_copy`、失败按快照回滚）、`/api/resource/folder/rename`（改 `path` 前缀，资源 id 不变）、`/api/resource/folder/delete`（静态引用保护 + `dry_run` 预览；有引用需确认 `force`）；见 §5.11 |
 | 复制文件夹（duplicate folder） | ✅ | 2026-11-08 第十二批：`/api/resource/folder/duplicate`（整目录递归复制到 `<名>_copy`，空目录也复制；每个资源分配新 id、`path` 前缀改写；失败按快照恢复 `package.xml` 并删掉新目录）；§5.12 |
-| Branch：Tree/New Branch/切换/重命名/删除 | ✅/◐ | 新建/重命名/删除目录已接；2026-11-08 第十九批新增包的 `Create Branch...`（写空的 `package_branch.xml`）与分支副本清单（§5.17）；分支切换/分支内编辑/合并策略仍靠发布参数 |
+| Branch：Tree/New Branch/切换/重命名/删除 | ✅/◐ | 新建/重命名/删除目录、包的 `Create Branch...`、分支副本清单（§5.17）、分支切换与分支内编辑（§5.18）已接；合并回主干 / 官方“直接打开主干组件仍显示主干”的语义未做，分支发布仍走发布参数 |
 
 ## 3. 文档与编辑
 
@@ -740,25 +740,75 @@ Library 右键/对话框/行数/预览、图片下拉加行、加/删字符、Ap
   - 对话框下半部列出该包已有的分支副本（分支/资源数/文件路径）；
   - 重复创建在本地先拒绝，后端也拒绝；成功后留在对话框可继续建其它分支。
 - **验收**：
-  - `cargo test -p fgui-model --lib branchedit` 4 项（原有 2 + 空骨架/清单 + 分支或
-    包缺失/`dry_run` 不写盘）。
+  - `cargo test -p fgui-model --lib branchedit` 中分支包相关 4 项（当前共 7 项；
+    含空骨架/清单 + 分支或包缺失/`dry_run` 不写盘）。
   - 新增 `node scripts/shell_branch_package_smoke.mjs`（真实浏览器 + 真写盘）
     **12/12 通过**：包右键入口、对话框、已有分支 dev、空骨架字节、重复拒绝、
     新分支名同时建目录+包、清单 dev/qa、关闭、`validate.errors=0`。
 
 **边界（已知）**：
 
-- 只做“建分支包 + 列清单”；**分支切换与分支内编辑未接**，Library/文档仍只编辑主干。
+- 本批只做“建分支包 + 列清单”；**分支切换与分支内编辑**见 §5.18。
 - 不复制主干资源（官方分支只放差异；复制会变成全量覆盖）。
 - 不提供删除分支包/分支资源；分支目录的删除仍走项目设置（会把整个分支目录删掉）。
 - 空 `package_branch.xml` 的字节来自 OpenFairyGUI 的写回格式，未与官方编辑器写盘
   逐字节对照；后续加资源时需要沿用 `branchDescription > resources`。
 - 分支包创建是目录/文件级操作，不进文档撤销栈。
 
+### 5.18 第二十批（2026-11-19）：分支切换与分支内编辑
+
+官方分支是主干的**部分替换**：分支包只放与主干有差异的资源，按 **类型 + path + name**
+与主干建立弱映射。rea 打开工程时把活跃分支叠成统一视图，而不是另开一套工程：
+
+- **后端**（`crates/fgui-model/src/lib.rs`）：
+  - `Project::open_branch(root, Some(branch))` / `open()`；`Package::apply_branch`
+    读 `assets_<branch>/<pkg>/package_branch.xml`，按类型+path+name 覆盖主干资源。
+  - 被覆盖的资源**继续使用主干 id**（组件里的 `src` 不用改写），分支包里的新 id
+    作为别名保留；`ResourceInfo.branch_owned/branch_id/file_override` 记录分支态。
+  - 分支视图下 `resource_file`/`load_component`/`asset` 读分支文件；`folders()` 合并
+    主干与分支目录；未出现在分支包的资源继续回退主干。
+  - `copy_resource_to_branch` 把主干资源实体文件复制到分支，并往
+    `package_branch.xml` 写一条带新 5 位 id、保留主干原始属性（含 exported/width/
+    scale9grid 等）的资源；`dry_run` 只报告。包还没有分支数据库时自动补空骨架。
+  - 分支内 `create_component` 直接写 `assets_<branch>/<pkg>/...` 并登记到
+    `package_branch.xml`，主干 `package.xml` 不变。
+  - `set_resource_exported` / `set_image_scale` 对分支资源改写分支登记文件；分支资源的
+    重命名/移动/删除/复制暂拒（返回明确错误，避免误改主干）。
+  - 端点：`GET/POST /api/branch/active`（活跃分支）、`POST /api/branch/resource`
+    （Copy to Branch）。活跃分支按工程根路径存在进程内，`GET /api/info` 同时返回
+    `branch`/`branches`，`/api/resources` 的资源带 `branchOwned`/`branchId`。
+- **前端**：
+  - 底栏 `Branch` 选择器（主干 / 各分支）+ `Manage...` 弹窗（切换、新建）；工具栏
+    Tool → Branch 也打开同一弹窗。切换会重载主画布、Library 与已打开文档，并清空
+    文档撤销栈（避免逆命令写回错误分支）。
+  - Library 行带 `branchOwned`；分支内资源右键 `Copy to Branch`（已分支化的不重复）。
+  - 分支内打开组件读分支文件；保存/结构编辑/撤销全部走分支路径。新建组件在分支里
+    自动建分支包并只写分支。Stage 的图片/嵌套组件/资源映射缓存键带 branch，资源 URL
+    带 `branch` 查询参数，切分支不会吃旧图。
+- **验收**：
+  - `cargo test -p fgui-model --lib branchedit` **7 项**（叠加/别名/分支目录、复制字节、
+    dry-run 等）、`projectedit` **3 项**（分支内新建组件不碰主干）。
+  - `cargo test -p fgui-http --bins` **10 项**（含 `branch_switch_is_wired...`）。
+  - 新增 `node scripts/shell_branch_switch_smoke.mjs`（复制官方 UI、真实浏览器 + 真写盘）
+    **16/16 通过**：选择器、切 dev、Library `branchOwned`、打开分支文件、分支内写入、
+    切回主干重载、主干字节不变、Copy to Branch、管理弹窗、`validate.errors=0`。
+
+**边界（已知）**：
+
+- rea 的统一视图在分支下**直接打开主干组件会显示分支覆盖版**；官方文档里的
+  “直接打开主干组件仍显示主干内容”语义没有复刻（我们优先让分支所见即所得）。
+- 分支资源暂不支持重命名/移动/删除/复制到其它路径；删除分支仍走项目设置（整目录删）。
+- 分支里新建的图片/字体/Spine 等资源不会自动复制依赖文件（如 atlas/纹理）；组件与
+  普通图片已覆盖，复杂资源后续补。
+- 分支切换是进程内状态，多标签页同时切不同分支会互相覆盖；分支发布仍需显式传
+  `branch`/`branch_mode`，不会自动取当前活跃分支。
+- 分支包外部编辑产生的未知属性在编辑器视图里只解析常用字段（导出/尺寸/九宫格等），
+  发布器仍按自己的 `branch.rs` 解析。
+
 ## 6. 下一步优先级
 
-1. **分支后续**：分支切换（Library 按 `assets_<branch>` 显示/编辑分支资源）、分支内
-   `package_branch.xml` 增删改。分支包创建已完成（§5.17）。
+1. **分支后续**：合并回主干；发布时自动带入活跃分支；分支资源的重命名/删除与复杂
+   资源依赖复制。分支切换与分支内编辑已完成（§5.18）。
 2. **Library 剩余项**：Open with Default 之后的“编辑器内联预览”。
    复制文件夹 / Paste All / 文件夹重命名 / 文件夹删除已补齐（§5.11/§5.12）；
    分支包创建已补齐（§5.17）。

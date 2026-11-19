@@ -52,6 +52,14 @@ const project = params.get('project') ?? 'D:/ai-work/fgui-agent/FairyGUI-Editor/
 const pkg = params.get('package') ?? 'Builder'
 const component = params.get('component') ?? 'MainView.xml'
 const showLibrary = params.get('library') !== '0'
+const branchParam = params.get('branch') ?? ''
+const BRANCH_KEY = `rea.branch.v1:${project}`
+/** 当前活跃分支；空 = 主干。分支状态由后端按工程保存，这里负责 UI 与持久化。 */
+const activeBranch = ref('')
+const branchList = ref<string[]>([])
+const branchBusy = ref(false)
+const branchManagerOpen = ref(false)
+const branchManagerError = ref('')
 type LeftTab = 'library' | 'favorites' | 'search' | 'console'
 type WorkspacePrefs = {
   showGrid: boolean
@@ -457,6 +465,10 @@ type LibraryRow = {
     scale?: string | null
     /** 九宫格切片 x,y,w,h */
     scale9?: number[] | null
+    /** 该资源在活跃分支下有副本（Library 视图已用分支文件覆盖） */
+    branchOwned?: boolean
+    /** 分支包里的资源 id */
+    branchId?: string | null
   }
   /** 仅文件夹行：包内路径 `/Tree/`。 */
   folder?: { package: string; path: string }
@@ -2439,7 +2451,10 @@ async function openBranchPackage(row?: LibraryRow | null): Promise<boolean> {
       api.branchPackages(project, packageName),
     ])
     const done = new Set(existing.branches.map((x) => x.branch))
-    const first = b.branches.find((name) => !done.has(name)) ?? b.branches[0] ?? ''
+    const first =
+      activeBranch.value && !done.has(activeBranch.value)
+        ? activeBranch.value
+        : b.branches.find((name) => !done.has(name)) ?? b.branches[0] ?? ''
     branchPackage.value = {
       packageName,
       branches: b.branches,
@@ -2487,6 +2502,9 @@ async function createBranchPackage(): Promise<{ created: boolean; error?: string
       if (!st.branches.includes(fresh)) {
         await api.editBranch({ project, action: 'create', name: fresh })
         st.branches = [...st.branches, fresh].sort()
+        if (!branchList.value.includes(fresh)) {
+          branchList.value = [...branchList.value, fresh].sort()
+        }
       }
       branch = fresh
       branchPackageNewName.value = ''
@@ -2519,6 +2537,194 @@ async function createBranchPackage(): Promise<{ created: boolean; error?: string
   } finally {
     if (branchPackage.value) branchPackage.value.busy = false
   }
+}
+
+// ---------------------------------------------------------------------------
+// 分支切换 / 分支内编辑
+//
+// 官方分支是主干的“部分替换”：assets_<branch>/<pkg>/package_branch.xml 里出现的
+// 资源按 类型+path+name 覆盖主干。后端按活跃分支返回叠加后的工程视图；这里只负责
+// 选择分支、刷新 Library/文档，以及把主干资源复制进分支（copy-on-write 入口）。
+// ---------------------------------------------------------------------------
+async function refreshBranchList(): Promise<void> {
+  try {
+    const st = await api.branchActive(project)
+    branchList.value = st.branches
+  } catch (e) {
+    branchManagerError.value = e instanceof Error ? e.message : String(e)
+  }
+}
+
+async function initBranch(): Promise<void> {
+  let target: string | null = null
+  if (params.has('branch')) {
+    target = branchParam === 'main' ? '' : branchParam
+  } else {
+    let stored: string | null = null
+    try {
+      stored = localStorage.getItem(BRANCH_KEY)
+    } catch {
+      stored = null
+    }
+    if (stored !== null) target = stored
+  }
+  try {
+    const cur = await api.branchActive(project)
+    branchList.value = cur.branches
+    const want = target ?? (cur.branch || '')
+    if (want !== cur.branch) {
+      const st = await api.setActiveBranch(project, want)
+      activeBranch.value = st.branch
+      branchList.value = st.branches
+    } else {
+      activeBranch.value = cur.branch
+    }
+  } catch (e) {
+    // 本地记录的分支已被删除 / 服务端状态失效：退回主干，不让整个编辑器打不开。
+    activeBranch.value = ''
+    try {
+      const st = await api.setActiveBranch(project, '')
+      branchList.value = st.branches
+    } catch {
+      branchList.value = []
+    }
+    status.value = `分支初始化失败，已回主干：${e instanceof Error ? e.message : String(e)}`
+  }
+  try {
+    localStorage.setItem(BRANCH_KEY, activeBranch.value)
+  } catch {
+    // localStorage 不可用时仅本次会话生效
+  }
+}
+
+async function setActiveBranch(name: string): Promise<boolean> {
+  if (branchBusy.value) return false
+  const target = name.trim() === 'main' ? '' : name.trim()
+  if (target === activeBranch.value) return true
+  if (docDirty.value.length) {
+    const ok = window.confirm('切换分支会重新加载已打开的文档，未保存的修改会丢失。继续？')
+    if (!ok) return false
+  }
+  branchBusy.value = true
+  branchManagerError.value = ''
+  try {
+    const st = await api.setActiveBranch(project, target)
+    activeBranch.value = st.branch
+    branchList.value = st.branches
+    try {
+      localStorage.setItem(BRANCH_KEY, st.branch)
+    } catch {
+      // ignore
+    }
+    const url = new URL(location.href)
+    if (st.branch) url.searchParams.set('branch', st.branch)
+    else url.searchParams.delete('branch')
+    history.replaceState(null, '', url)
+    // 文档可能来自另一个分支；重新载入并清掉撤销栈，避免把逆命令写回错的分支。
+    for (const tab of docs.value) {
+      tab.undo = []
+      tab.redo = []
+      try {
+        const c = await api.component(project, tab.comp.package, tab.comp.component)
+        tab.comp = c
+        tab.selected = tab.selected.filter((id) => c.elements.some((e) => e.id === id))
+        if (!tab.selected.length) tab.selected = [c.elements[0]?.id ?? '']
+      } catch {
+        // 分支里没有这个组件时保留旧画面，不阻断切换。
+      }
+    }
+    await load()
+    if (showLibrary) {
+      try {
+        library.value = await api.component(project, 'Builder', 'LibraryView.xml')
+        await nextTick()
+      } catch {
+        // 忽略：Library 组合加载失败不影响分支状态
+      }
+    }
+    await refreshLibrary()
+    void loadEditorPanels()
+    void refreshDocAddResources()
+    status.value = st.branch ? `分支：${st.branch}` : '分支：主干'
+    return true
+  } catch (e) {
+    branchManagerError.value = e instanceof Error ? e.message : String(e)
+    status.value = branchManagerError.value
+    return false
+  } finally {
+    branchBusy.value = false
+  }
+}
+
+function openBranchManager(): void {
+  branchManagerOpen.value = true
+  branchManagerError.value = ''
+  void refreshBranchList()
+}
+
+function closeBranchManager(): void {
+  branchManagerOpen.value = false
+}
+
+async function createBranchFromManager(): Promise<void> {
+  const name = window.prompt('新分支名（assets_<name>）', 'dev')
+  if (!name?.trim()) return
+  try {
+    await api.editBranch({ project, action: 'create', name: name.trim() })
+    await refreshBranchList()
+    status.value = `分支 +${name.trim()}`
+  } catch (e) {
+    branchManagerError.value = e instanceof Error ? e.message : String(e)
+  }
+}
+
+/** 把一行 Library 资源复制到当前分支；之后打开/编辑该资源只写分支文件。 */
+async function copyRowToBranch(row?: LibraryRow | null): Promise<boolean> {
+  const res = row?.resource
+  if (!res) {
+    status.value = '先在 Library 选一个资源'
+    return false
+  }
+  if (!activeBranch.value) {
+    status.value = '先切换到分支再复制资源'
+    return false
+  }
+  if (res.branchOwned) {
+    status.value = `${res.name} 已在分支 ${activeBranch.value}`
+    return true
+  }
+  if (branchBusy.value) return false
+  branchBusy.value = true
+  try {
+    const rep = await api.copyResourceToBranch({
+      project,
+      branch: activeBranch.value,
+      package: res.package,
+      id: res.id,
+    })
+    const tab = docs.value.find((d) => d.key === `${res.package}/${res.name}`)
+    if (tab) {
+      try {
+        tab.comp = await api.component(project, res.package, res.name)
+        tab.undo = []
+        tab.redo = []
+      } catch {
+        // 保持旧画面
+      }
+    }
+    await refreshLibrary()
+    status.value = `已复制到分支 ${rep.branch}：${rep.path}${rep.name}`
+    return true
+  } catch (e) {
+    status.value = e instanceof Error ? e.message : String(e)
+    return false
+  } finally {
+    branchBusy.value = false
+  }
+}
+
+async function copySelectedToBranch(): Promise<boolean> {
+  return copyRowToBranch(librarySelectedRow.value)
 }
 
 async function applyTypeAttrs(
@@ -4335,7 +4541,10 @@ async function dispatch(name: string, payload?: unknown): Promise<ShellCommand> 
     } else if (name === 'publishSettings' || name === 'toolbar.publishSettings') {
       await openPublishSettings()
       result = { dialog: 'publishSettings' }
-    } else if (name === 'branch' || name === 'toolbar.branch' || name === 'publishDesc' || name === 'toolbar.publishDesc') {
+    } else if (name === 'branch' || name === 'toolbar.branch') {
+      openBranchManager()
+      result = { dialog: 'branchManager', branch: activeBranch.value }
+    } else if (name === 'publishDesc' || name === 'toolbar.publishDesc') {
       await openSettingsJson('Publish')
       result = { dialog: 'settingsJson', name: 'Publish' }
     } else if (name === 'lang' || name === 'toolbar.lang') {
@@ -4558,6 +4767,8 @@ async function buildLibraryItems(filter = appliedFilter.value): Promise<Record<s
     height?: number | null
     scale?: string | null
     scale9?: number[] | null
+    branchOwned?: boolean
+    branchId?: string | null
   }
   const byPkg = new Map<string, Map<string, RowRes[]>>()
   for (const r of allResources) {
@@ -4575,6 +4786,8 @@ async function buildLibraryItems(filter = appliedFilter.value): Promise<Record<s
       height: r.height,
       scale: r.scale ?? null,
       scale9: r.scale9 ?? null,
+      branchOwned: r.branchOwned === true,
+      branchId: r.branchId ?? null,
     })
     paths.set(r.path, arr)
     byPkg.set(r.package, paths)
@@ -4937,6 +5150,10 @@ async function refreshFavorites() {
           exported: r.exported,
           width: r.width,
           height: r.height,
+          scale: r.scale ?? null,
+          scale9: r.scale9 ?? null,
+          branchOwned: r.branchOwned === true,
+          branchId: r.branchId ?? null,
         },
       })
     }
@@ -5583,6 +5800,9 @@ async function libraryMenuAction(action: string) {
     }
     case 'branchPackage':
       await openBranchPackage(row)
+      return
+    case 'copyToBranch':
+      await copyRowToBranch(row)
       return
     case 'delete':
       await deleteLibraryResource()
@@ -10437,6 +10657,7 @@ async function addBranch() {
   if (!name) return
   try {
     await api.editBranch({ project, action: 'create', name: name.trim() })
+    await refreshBranchList()
     await prefillSettingsTab()
     status.value = `Branch +${name.trim()}`
   } catch (e) {
@@ -10449,7 +10670,9 @@ async function removeBranch() {
   if (!name) return
   if (!window.confirm(`删除分支 ${name} 的整个 assets_${name} 目录？`)) return
   try {
+    if (activeBranch.value === name.trim()) await setActiveBranch('')
     await api.editBranch({ project, action: 'remove', name: name.trim() })
+    await refreshBranchList()
     await prefillSettingsTab()
     status.value = `Branch -${name.trim()}`
   } catch (e) {
@@ -10463,7 +10686,10 @@ async function renameBranch() {
   const next = window.prompt('新分支名', `${name}_new`)
   if (!next) return
   try {
+    const wasActive = activeBranch.value === name.trim()
     await api.editBranch({ project, action: 'rename', name: name.trim(), new_name: next.trim() })
+    if (wasActive) await setActiveBranch(next.trim())
+    await refreshBranchList()
     await prefillSettingsTab()
     status.value = `Branch ${name.trim()} → ${next.trim()}`
   } catch (e) {
@@ -10835,6 +11061,7 @@ onMounted(async () => {
   window.addEventListener('pointerup', onDocTabPointerUp)
   await loadPreviewData()
   await loadLibraryPrefs()
+  await initBranch()
   await load()
   await loadRecentProjects()
   void loadEditorPanels()
@@ -11320,6 +11547,20 @@ onMounted(async () => {
           }
         : null
     },
+    get branchState() {
+      return {
+        branch: activeBranch.value,
+        branches: [...branchList.value],
+        busy: branchBusy.value,
+        managerOpen: branchManagerOpen.value,
+      }
+    },
+    setActiveBranch,
+    openBranchManager,
+    closeBranchManager,
+    createBranchFromManager,
+    copyRowToBranch,
+    copySelectedToBranch,
     openBranchPackage,
     closeBranchPackage,
     createBranchPackage,
@@ -11536,6 +11777,7 @@ onBeforeUnmount(() => {
         v-if="comp"
         :comp="comp"
         :project="project"
+        :branch="activeBranch"
         :pkg="comp.package ?? pkg"
         :selected-ids="[]"
         @select="onSelect"
@@ -11565,6 +11807,7 @@ onBeforeUnmount(() => {
             ref="libraryStage"
             :comp="library"
             :project="project"
+            :branch="activeBranch"
             pkg="Builder"
             :selected-ids="[]"
             :transparent="true"
@@ -11580,6 +11823,7 @@ onBeforeUnmount(() => {
             ref="favoritesStage"
             :comp="favoritesComp"
             :project="project"
+            :branch="activeBranch"
             pkg="Builder"
             :selected-ids="[]"
             :transparent="true"
@@ -11595,6 +11839,7 @@ onBeforeUnmount(() => {
             ref="searchStage"
             :comp="searchComp"
             :project="project"
+            :branch="activeBranch"
             pkg="Builder"
             :selected-ids="[]"
             :transparent="true"
@@ -11609,6 +11854,7 @@ onBeforeUnmount(() => {
             ref="consoleStage"
             :comp="consoleComp"
             :project="project"
+            :branch="activeBranch"
             pkg="Builder"
             :selected-ids="[]"
             :transparent="true"
@@ -11619,11 +11865,16 @@ onBeforeUnmount(() => {
         </div>
       </div>
       <div v-if="leftTab === 'library'" class="shell-library-actions">
-        <button :disabled="!librarySelectedResource" @click="openLibraryAction('rename')">重命名</button>
-        <button :disabled="!librarySelectedResource" @click="openLibraryAction('move')">移动</button>
-        <button :disabled="!librarySelectedResource" @click="openLibraryAction('copy')">复制</button>
-        <button :disabled="!librarySelectedResource || libraryActionBusy" @click="deleteLibraryResource">删除</button>
+        <button :disabled="!librarySelectedResource || librarySelectedResource.branchOwned" @click="openLibraryAction('rename')">重命名</button>
+        <button :disabled="!librarySelectedResource || librarySelectedResource.branchOwned" @click="openLibraryAction('move')">移动</button>
+        <button :disabled="!librarySelectedResource || librarySelectedResource.branchOwned" @click="openLibraryAction('copy')">复制</button>
+        <button :disabled="!librarySelectedResource || librarySelectedResource.branchOwned || libraryActionBusy" @click="deleteLibraryResource">删除</button>
         <button :disabled="!librarySelectedRow" @click="openFolderCreate(librarySelectedRow)">新建文件夹</button>
+        <button
+          v-if="activeBranch"
+          :disabled="!librarySelectedResource || librarySelectedResource.branchOwned || branchBusy"
+          @click="copySelectedToBranch"
+        >Copy to Branch</button>
         <button :disabled="!doc" @click="locateCurrentDocument">定位文档</button>
       </div>
       <div v-if="leftTab === 'favorites'" class="shell-library-actions">
@@ -11640,6 +11891,7 @@ onBeforeUnmount(() => {
                     ref="docFrameStage"
                     :comp="docFrame"
                     :project="project"
+                    :branch="activeBranch"
                     pkg="Builder"
                     :selected-ids="[]"
                     :transparent="true"
@@ -11651,6 +11903,7 @@ onBeforeUnmount(() => {
                       ref="controllerPanelStage"
                       :comp="controllerPanelView"
                       :project="project"
+                      :branch="activeBranch"
                       pkg="Builder"
                       :selected-ids="[]"
                       :transparent="true"
@@ -11668,6 +11921,7 @@ onBeforeUnmount(() => {
                       ref="docStage"
                       :comp="doc"
                       :project="project"
+                      :branch="activeBranch"
                       :pkg="doc.package"
                       :zoom="viewZoom"
                       :pages="docPages"
@@ -11694,6 +11948,7 @@ onBeforeUnmount(() => {
                       <Stage
                         :comp="vertexBar"
                         :project="project"
+                        :branch="activeBranch"
                         pkg="Builder"
                         :selected-ids="[]"
                         :transparent="true"
@@ -11714,6 +11969,7 @@ onBeforeUnmount(() => {
                   ref="docStage"
                   :comp="doc"
                   :project="project"
+                  :branch="activeBranch"
                   :pkg="doc.package"
                   :zoom="viewZoom"
                   :pages="docPages"
@@ -11740,6 +11996,7 @@ onBeforeUnmount(() => {
                   <Stage
                     :comp="vertexBar"
                     :project="project"
+                    :branch="activeBranch"
                     pkg="Builder"
                     :selected-ids="[]"
                     :transparent="true"
@@ -11756,6 +12013,7 @@ onBeforeUnmount(() => {
                     ref="timelineStage"
                     :comp="timelineComp"
                     :project="project"
+                    :branch="activeBranch"
                     pkg="Builder"
                     :selected-ids="[]"
                     :transparent="true"
@@ -11892,6 +12150,7 @@ onBeforeUnmount(() => {
                   ref="basicPropsStage"
                   :comp="basicProps"
                   :project="project"
+                  :branch="activeBranch"
                   pkg="Builder"
                   :selected-ids="[]"
                   :transparent="true"
@@ -11906,6 +12165,7 @@ onBeforeUnmount(() => {
                   ref="typePanelStage"
                   :comp="typePanel"
                   :project="project"
+                  :branch="activeBranch"
                   pkg="Builder"
                   :selected-ids="[]"
                   :transparent="true"
@@ -11951,6 +12211,7 @@ onBeforeUnmount(() => {
                   ref="hierarchyStage"
                   :comp="hierarchyComp"
                   :project="project"
+                  :branch="activeBranch"
                   pkg="Builder"
                   :selected-ids="[]"
                   :transparent="true"
@@ -12136,6 +12397,7 @@ onBeforeUnmount(() => {
           ref="docStage"
           :comp="floatingTab.comp"
           :project="project"
+          :branch="activeBranch"
           :pkg="floatingTab.comp.package"
           :zoom="viewZoom"
           :pages="docPages"
@@ -12162,6 +12424,7 @@ onBeforeUnmount(() => {
           <Stage
             :comp="vertexBar"
             :project="project"
+            :branch="activeBranch"
             pkg="Builder"
             :selected-ids="[]"
             :transparent="true"
@@ -12171,6 +12434,7 @@ onBeforeUnmount(() => {
           v-else
           :comp="floatingTab.comp"
           :project="project"
+          :branch="activeBranch"
           :pkg="floatingTab.comp.package"
           :selected-ids="[]"
           :transparent="true"
@@ -12186,6 +12450,7 @@ onBeforeUnmount(() => {
         ref="popupStage"
         :comp="popupComp"
         :project="project"
+        :branch="activeBranch"
         pkg="Basic"
         :selected-ids="[]"
         :transparent="true"
@@ -12202,6 +12467,7 @@ onBeforeUnmount(() => {
         ref="recentPopupStage"
         :comp="recentPopupComp"
         :project="project"
+        :branch="activeBranch"
         pkg="Basic"
         :selected-ids="[]"
         :transparent="true"
@@ -12218,6 +12484,7 @@ onBeforeUnmount(() => {
         ref="comboPopupStage"
         :comp="comboPopupComp"
         :project="project"
+        :branch="activeBranch"
         pkg="Basic"
         :selected-ids="[]"
         :transparent="true"
@@ -12281,9 +12548,24 @@ onBeforeUnmount(() => {
           >
             Image Editor...
           </button>
-          <button @click="libraryMenuAction('rename')">Rename</button>
-          <button @click="libraryMenuAction('move')">Move To...</button>
-          <button @click="libraryMenuAction('copy')">Duplicate</button>
+          <button
+            v-if="activeBranch && !libraryMenuRow()?.resource?.branchOwned"
+            @click="libraryMenuAction('copyToBranch')"
+          >
+            Copy to Branch
+          </button>
+          <button
+            :disabled="libraryMenuRow()?.resource?.branchOwned"
+            @click="libraryMenuAction('rename')"
+          >Rename</button>
+          <button
+            :disabled="libraryMenuRow()?.resource?.branchOwned"
+            @click="libraryMenuAction('move')"
+          >Move To...</button>
+          <button
+            :disabled="libraryMenuRow()?.resource?.branchOwned"
+            @click="libraryMenuAction('copy')"
+          >Duplicate</button>
           <button @click="libraryMenuAction('copyForPaste')">Copy</button>
           <button
             :disabled="!libraryClipboard.length"
@@ -12291,7 +12573,10 @@ onBeforeUnmount(() => {
           >
             Paste All
           </button>
-          <button @click="libraryMenuAction('delete')">Delete</button>
+          <button
+            :disabled="libraryMenuRow()?.resource?.branchOwned"
+            @click="libraryMenuAction('delete')"
+          >Delete</button>
           <div class="shell-context-sep" />
           <button @click="libraryMenuAction('openDefault')">Open with Default</button>
           <button
@@ -12457,6 +12742,45 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </div>
+    <div v-if="branchManagerOpen" class="shell-modal" @pointerdown.self="closeBranchManager">
+      <div class="shell-branchmanager" @pointerdown.stop>
+        <div class="shell-json-head">
+          <span>分支（Branch）</span>
+          <button class="shell-doc-close" @click="closeBranchManager">×</button>
+        </div>
+        <div class="shell-branchmanager-body">
+          <button
+            class="shell-branch-choice"
+            :class="{ active: !activeBranch }"
+            :disabled="branchBusy"
+            @click="setActiveBranch('')"
+          >
+            主干（main）
+          </button>
+          <button
+            v-for="name in branchList"
+            :key="name"
+            class="shell-branch-choice"
+            :class="{ active: activeBranch === name }"
+            :disabled="branchBusy"
+            @click="setActiveBranch(name)"
+          >
+            {{ name }}
+            <span v-if="activeBranch === name" class="shell-branch-current">当前</span>
+          </button>
+          <p v-if="branchManagerError" class="shell-branchpackage-error">{{ branchManagerError }}</p>
+          <p class="shell-branchpackage-hint">
+            分支只放与主干有差别的内容。资源库右键包 → <code>Create Branch...</code>
+            建分支包；资源右键 <code>Copy to Branch</code> 后，在分支里打开/保存只写
+            <code>assets_&lt;branch&gt;</code>，主干字节不动。
+          </p>
+        </div>
+        <div class="shell-json-actions">
+          <button :disabled="branchBusy" @click="createBranchFromManager">新建分支</button>
+          <button @click="closeBranchManager">关闭</button>
+        </div>
+      </div>
+    </div>
     <div v-if="branchPackage" class="shell-modal" @pointerdown.self="closeBranchPackage">
       <div class="shell-branchpackage" @pointerdown.stop>
         <div class="shell-json-head">
@@ -12515,6 +12839,7 @@ onBeforeUnmount(() => {
           ref="fontEditorStage"
           :comp="fontEditorView"
           :project="project"
+          :branch="activeBranch"
           pkg="Builder"
           :selected-ids="[]"
           :transparent="true"
@@ -12828,6 +13153,7 @@ onBeforeUnmount(() => {
           ref="settingsStage"
           :comp="settings"
           :project="project"
+          :branch="activeBranch"
           pkg="Builder"
           :selected-ids="[]"
           :transparent="true"
@@ -12844,6 +13170,7 @@ onBeforeUnmount(() => {
           ref="canvasSettingsStage"
           :comp="canvasSettings"
           :project="project"
+          :branch="activeBranch"
           pkg="Builder"
           :selected-ids="[]"
           :transparent="true"
@@ -12860,6 +13187,7 @@ onBeforeUnmount(() => {
           ref="scrollSettingsStage"
           :comp="scrollSettings"
           :project="project"
+          :branch="activeBranch"
           pkg="Builder"
           :selected-ids="[]"
           :transparent="true"
@@ -12876,6 +13204,7 @@ onBeforeUnmount(() => {
           ref="listLayoutStage"
           :comp="listLayout"
           :project="project"
+          :branch="activeBranch"
           pkg="Builder"
           :selected-ids="[]"
           :transparent="true"
@@ -12892,6 +13221,7 @@ onBeforeUnmount(() => {
           ref="listTreeStage"
           :comp="listTree"
           :project="project"
+          :branch="activeBranch"
           pkg="Builder"
           :selected-ids="[]"
           :transparent="true"
@@ -12910,6 +13240,7 @@ onBeforeUnmount(() => {
           ref="listItemsStage"
           :comp="listItemsView"
           :project="project"
+          :branch="activeBranch"
           pkg="Builder"
           :selected-ids="[]"
           :transparent="true"
@@ -12968,6 +13299,7 @@ onBeforeUnmount(() => {
           ref="bigTextStage"
           :comp="bigTextView"
           :project="project"
+          :branch="activeBranch"
           pkg="Builder"
           :selected-ids="[]"
           :transparent="true"
@@ -12985,6 +13317,7 @@ onBeforeUnmount(() => {
           ref="arrangeStage"
           :comp="arrangeComp"
           :project="project"
+          :branch="activeBranch"
           pkg="Builder"
           :selected-ids="[]"
           :transparent="true"
@@ -13059,6 +13392,7 @@ onBeforeUnmount(() => {
         <Stage
           :comp="prefs"
           :project="project"
+          :branch="activeBranch"
           pkg="Builder"
           :selected-ids="[]"
           :transparent="true"
@@ -13071,6 +13405,7 @@ onBeforeUnmount(() => {
         <Stage
           :comp="about"
           :project="project"
+          :branch="activeBranch"
           pkg="Builder"
           :selected-ids="[]"
           :transparent="true"
@@ -13085,6 +13420,7 @@ onBeforeUnmount(() => {
           ref="createStage"
           :comp="createComp"
           :project="project"
+          :branch="activeBranch"
           pkg="Builder"
           :selected-ids="[]"
           :transparent="true"
@@ -13101,6 +13437,7 @@ onBeforeUnmount(() => {
           ref="newProjectStage"
           :comp="newProjectComp"
           :project="project"
+          :branch="activeBranch"
           pkg="Builder"
           :selected-ids="[]"
           :transparent="true"
@@ -13188,6 +13525,7 @@ onBeforeUnmount(() => {
           ref="importPackageStage"
           :comp="importPackageComp"
           :project="project"
+          :branch="activeBranch"
           pkg="Builder"
           :selected-ids="[]"
           :transparent="true"
@@ -13244,6 +13582,7 @@ onBeforeUnmount(() => {
           ref="exportPackageStage"
           :comp="exportPackageComp"
           :project="project"
+          :branch="activeBranch"
           pkg="Builder"
           :selected-ids="[]"
           :transparent="true"
@@ -13551,6 +13890,7 @@ onBeforeUnmount(() => {
       <Stage
         :comp="tooltipView"
         :project="project"
+        :branch="activeBranch"
         pkg="Basic"
         :selected-ids="[]"
         :transparent="true"
@@ -13588,6 +13928,25 @@ onBeforeUnmount(() => {
                 <option value="">（无）</option>
                 <option v-for="o in c.options" :key="o" :value="o">{{ o }}</option>
               </select>
+    <div v-if="ready" class="shell-branchbar">
+      <span class="shell-branch-title">Branch</span>
+      <select
+        :value="activeBranch"
+        :disabled="branchBusy"
+        title="切换主干 / 分支"
+        @change="setActiveBranch(($event.target as HTMLSelectElement).value)"
+      >
+        <option value="">main（主干）</option>
+        <option v-for="name in branchList" :key="name" :value="name">{{ name }}</option>
+      </select>
+      <span v-if="activeBranch" class="shell-branch-active">分支编辑中</span>
+      <button :disabled="branchBusy" @click="openBranchManager">Manage...</button>
+      <button
+        v-if="activeBranch && librarySelectedResource && !librarySelectedResource.branchOwned"
+        :disabled="branchBusy"
+        @click="copySelectedToBranch"
+      >Copy to Branch</button>
+    </div>
     <div v-if="status" class="shell-status">{{ status }}</div>
     <div v-if="error" class="shell-error">{{ error }}</div>
   </div>
@@ -14985,6 +15344,86 @@ onBeforeUnmount(() => {
   color: #9ad;
   font: 11px Arial, sans-serif;
   pointer-events: none;
+}
+.shell-branchbar {
+  position: absolute;
+  right: 6px;
+  bottom: 2px;
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  background: rgba(34, 34, 34, 0.92);
+  border: 1px solid #111;
+  border-radius: 3px;
+  color: #d8d8d8;
+  font: 11px Arial, sans-serif;
+}
+.shell-branchbar select {
+  height: 20px;
+  background: #3a3a3a;
+  color: #e8e8e8;
+  border: 1px solid #555;
+  font: 11px Arial, sans-serif;
+}
+.shell-branchbar button {
+  height: 20px;
+  padding: 0 6px;
+  background: #3a3a3a;
+  color: #e8e8e8;
+  border: 1px solid #555;
+  border-radius: 2px;
+  font: 11px Arial, sans-serif;
+  cursor: pointer;
+}
+.shell-branchbar button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.shell-branch-title {
+  color: #9ad;
+  letter-spacing: 0.4px;
+}
+.shell-branch-active {
+  color: #f0b24a;
+  font-weight: bold;
+}
+.shell-branchmanager {
+  width: 420px;
+  max-height: 620px;
+  display: flex;
+  flex-direction: column;
+  background: #2b2b2b;
+  border: 1px solid #111;
+  color: #d8d8d8;
+  font: 12px Arial, sans-serif;
+}
+.shell-branchmanager-body {
+  padding: 8px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.shell-branch-choice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 8px;
+  background: #3a3a3a;
+  color: #e8e8e8;
+  border: 1px solid #555;
+  text-align: left;
+  cursor: pointer;
+}
+.shell-branch-choice.active {
+  border-color: #f0b24a;
+  color: #f0d29a;
+}
+.shell-branch-current {
+  color: #f0b24a;
+  font-size: 11px;
 }
 .shell-publish-settings {
   width: 500px;

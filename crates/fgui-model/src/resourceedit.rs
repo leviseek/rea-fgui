@@ -139,6 +139,39 @@ fn resource_elem<'a>(doc: &'a mut Document, key: &str) -> Option<&'a mut Element
     })
 }
 
+/// 分支资源的元数据写在 `package_branch.xml`（用分支自己的 id），主干资源仍写
+/// `package.xml`。返回（登记文件, 资源在该文件里的 id）。
+fn resource_registry(pkg: &Package, res: &ResourceInfo) -> (std::path::PathBuf, String) {
+    if res.branch_owned {
+        let file = pkg
+            .branch_package_file()
+            .unwrap_or_else(|| pkg.dir().join("package.xml"));
+        let key = res.branch_id.clone().unwrap_or_else(|| res.id.clone());
+        (file, key)
+    } else {
+        (pkg.dir().join("package.xml"), res.id.clone())
+    }
+}
+
+fn reject_branch_view(project: &Project, action: &str) -> Result<()> {
+    if project.branch.is_some() {
+        return Err(Error::Invalid(format!(
+            "分支视图下暂不支持{action}；请先切回主干（分支资源编辑走 Copy to Branch / 组件编辑）"
+        )));
+    }
+    Ok(())
+}
+
+fn reject_branch_resource(res: &ResourceInfo, action: &str) -> Result<()> {
+    if res.branch_owned {
+        return Err(Error::Invalid(format!(
+            "{} 是分支资源，暂不支持{}；请先回主干操作（分支删除/改名后续补）",
+            res.name, action
+        )));
+    }
+    Ok(())
+}
+
 fn set_attr(e: &mut Element, key: &str, value: &str) {
     if let Some(a) = e.attrs.iter_mut().find(|a| a.name == key) {
         a.value = value.to_string();
@@ -253,6 +286,7 @@ impl Project {
             .resource_by_id(key)
             .or_else(|| pkg.resource_by_name(key))
             .ok_or_else(|| Error::NotFound(format!("资源 {key}")))?;
+        reject_branch_resource(res, "重命名")?;
         if pkg
             .info
             .resources
@@ -311,6 +345,7 @@ impl Project {
             .resource_by_id(key)
             .or_else(|| pkg.resource_by_name(key))
             .ok_or_else(|| Error::NotFound(format!("资源 {key}")))?;
+        reject_branch_resource(res, "移动")?;
         if pkg
             .info
             .resources
@@ -355,6 +390,7 @@ impl Project {
             .resource_by_id(key)
             .or_else(|| pkg.resource_by_name(key))
             .ok_or_else(|| Error::NotFound(format!("资源 {key}")))?;
+        reject_branch_resource(res, "删除")?;
         let _lock = ProjectLock::acquire(&self.root)?;
         let pkg_dir = pkg.dir().to_path_buf();
         let pkg_file = pkg_dir.join("package.xml");
@@ -396,6 +432,7 @@ impl Project {
     /// 新建一个包内文件夹。FGUI 的文件夹由磁盘目录表达（package.xml 不登记空目录），
     /// 因此这里只建目录；资源树刷新后即可看到空文件夹。
     pub fn create_folder(&self, package: &str, path: &str, name: &str) -> Result<FolderReport> {
+        reject_branch_view(self, "新建文件夹")?;
         validate_name(name)?;
         let path = normalize_path(path)?;
         let pkg = self.package(package)?;
@@ -427,10 +464,10 @@ impl Project {
             .or_else(|| pkg.resource_by_name(key))
             .ok_or_else(|| Error::NotFound(format!("资源 {key}")))?;
         let _lock = ProjectLock::acquire(&self.root)?;
-        let pkg_file = pkg.dir().join("package.xml");
+        let (pkg_file, registry_id) = resource_registry(pkg, res);
         let text = std::fs::read_to_string(&pkg_file)?;
         let mut doc = parse(&text)?;
-        if let Some(el) = resource_elem(&mut doc, &res.id) {
+        if let Some(el) = resource_elem(&mut doc, &registry_id) {
             if exported {
                 set_attr(el, "exported", "true");
             } else {
@@ -507,10 +544,10 @@ impl Project {
             }
         }
         let _lock = ProjectLock::acquire(&self.root)?;
-        let pkg_file = pkg.dir().join("package.xml");
+        let (pkg_file, registry_id) = resource_registry(pkg, res);
         let text = std::fs::read_to_string(&pkg_file)?;
         let mut doc = parse(&text)?;
-        if let Some(el) = resource_elem(&mut doc, &res.id) {
+        if let Some(el) = resource_elem(&mut doc, &registry_id) {
             match mode {
                 "9grid" => {
                     let [x, y, w, h] = grid.unwrap_or([0; 4]);
@@ -672,6 +709,7 @@ impl Project {
     /// 删除一个包（目录整体移除）。默认先检查跨包引用；有引用时拒绝删除。
     /// `dry_run` 只返回引用/分支副本信息，不落盘。
     pub fn remove_package(&self, package: &str, dry_run: bool) -> Result<RemovePackageReport> {
+        reject_branch_view(self, "删除包")?;
         let pkg = self.package(package)?;
         let id = pkg.info.id.clone();
         let dir = pkg.info.dir.clone();
@@ -745,6 +783,7 @@ impl Project {
             .resource_by_id(key)
             .or_else(|| pkg.resource_by_name(key))
             .ok_or_else(|| Error::NotFound(format!("资源 {key}")))?;
+        reject_branch_resource(res, "复制")?;
         let name = if let Some(n) = new_name.filter(|s| !s.trim().is_empty()) {
             n.trim().to_string()
         } else {
@@ -806,6 +845,7 @@ impl Project {
     /// 文件夹重命名：移动磁盘目录，并把 package.xml 里该目录下所有资源的 `path`
     /// 前缀一起改写。资源 id 不变，所以组件里的 `src` 引用不受影响。
     pub fn rename_folder(&self, package: &str, path: &str, new_name: &str) -> Result<FolderReport> {
+        reject_branch_view(self, "重命名文件夹")?;
         validate_name(new_name)?;
         let path = normalize_path(path)?;
         let new_prefix = folder_rename_prefix(&path, new_name)?;
@@ -977,6 +1017,7 @@ impl Project {
         path: &str,
         items: &[PasteItem],
     ) -> Result<PasteReport> {
+        reject_branch_view(self, "Paste All")?;
         if items.is_empty() {
             return Err(Error::Invalid("剪贴板里没有资源".into()));
         }
@@ -1059,6 +1100,7 @@ impl Project {
     /// 复制整个文件夹（官方 Library 的 Duplicate）：递归复制磁盘目录到 `<名>_copy`，
     /// 并为每个资源分配新 id、把 `path` 前缀改到新目录。失败按快照回滚。
     pub fn duplicate_folder(&self, package: &str, path: &str) -> Result<FolderDuplicateReport> {
+        reject_branch_view(self, "复制文件夹")?;
         let path = normalize_path(path)?;
         let segs: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
         let Some(name) = segs.last() else {

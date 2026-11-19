@@ -6,6 +6,9 @@ export interface PackageInfo {
 
 export interface Info {
   root: string
+  /** 当前活跃分支；空/缺省 = 主干 */
+  branch?: string | null
+  branches?: string[]
   packages: Record<string, PackageInfo>
   validation: { errors: number; total: number }
 }
@@ -28,6 +31,10 @@ export interface Res {
   require?: string[]
   atlasNames?: string | null
   anchor?: string | null
+  /** 该资源在活跃分支下有副本（视图已用分支文件覆盖） */
+  branchOwned?: boolean
+  /** 分支包里的资源 id（branchOwned 时） */
+  branchId?: string | null
 }
 
 export interface Elem {
@@ -247,6 +254,8 @@ export function assetUrl(params: {
   project: string
   package: string
   id: string
+  /** 活跃分支；只用于 URL 级缓存隔离，后端按进程内活跃分支返回资源。 */
+  branch?: string
 }): string {
   const base = `/api/asset?${qs(params)}`
   const token = authToken()
@@ -912,6 +921,45 @@ export const api = {
     component: string
   }> => {
     const res = await fetch('/api/create-project', {
+      method: 'POST',
+      headers: authHeaders({ 'content-type': 'application/json' }),
+      body: JSON.stringify(body),
+    })
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error ?? res.statusText)
+    return data
+  },
+  branchActive: (project: string) =>
+    get<{ branch: string; branches: string[] }>('branch/active', { project }),
+  setActiveBranch: async (project: string, branch: string) => {
+    const res = await fetch('/api/branch/active', {
+      method: 'POST',
+      headers: authHeaders({ 'content-type': 'application/json' }),
+      body: JSON.stringify({ project, branch }),
+    })
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error ?? res.statusText)
+    return data as { branch: string; branches: string[] }
+  },
+  copyResourceToBranch: async (body: {
+    project: string
+    branch: string
+    package: string
+    id: string
+    dry_run?: boolean
+  }): Promise<{
+    branch: string
+    package: string
+    source_id: string
+    id: string
+    name: string
+    path: string
+    file: string
+    package_file: string
+    created_package: boolean
+    copied_file: boolean
+  }> => {
+    const res = await fetch('/api/branch/resource', {
       method: 'POST',
       headers: authHeaders({ 'content-type': 'application/json' }),
       body: JSON.stringify(body),

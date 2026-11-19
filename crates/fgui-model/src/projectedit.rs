@@ -206,9 +206,29 @@ impl Project {
                 )));
             }
         }
+        let main_pkg_dir = self.root.join("assets").join(&pkg.info.dir);
+        let branch = self.branch.clone();
+        if let Some(branch) = &branch {
+            if pkg.branch_package_file().is_none() {
+                // 在分支里新建资源时自动补上该包的分支数据库（官方右键创建分支的等价动作）。
+                self.create_package_branch(branch, package, false)?;
+            }
+        }
         let _lock = ProjectLock::acquire(&self.root)?;
-        let target_dir = pkg.info.dir.clone();
-        let pkg_dir = self.root.join("assets").join(&target_dir);
+        let (pkg_dir, registry_file) = match &branch {
+            Some(branch) => {
+                let dir = self
+                    .root
+                    .join(format!("assets_{branch}"))
+                    .join(&pkg.info.dir);
+                if !dir.is_dir() {
+                    return Err(Error::NotFound(format!("分支包目录 {}", dir.display())));
+                }
+                let registry = dir.join("package_branch.xml");
+                (dir, registry)
+            }
+            None => (main_pkg_dir.clone(), main_pkg_dir.join("package.xml")),
+        };
         let target_dir = pkg_dir.join(path.trim_start_matches('/'));
         let target = target_dir.join(&name);
         if target.exists() {
@@ -217,13 +237,15 @@ impl Project {
                 target.display()
             )));
         }
-        if pkg
+        if let Some(existing) = pkg
             .info
             .resources
             .iter()
-            .any(|r| r.path == path && r.name == name)
+            .find(|r| r.path == path && r.name == name)
         {
-            return Err(Error::Invalid(format!("资源已登记：{path}{name}")));
+            if branch.is_none() || existing.branch_owned {
+                return Err(Error::Invalid(format!("资源已登记：{path}{name}")));
+            }
         }
         let mut ids: HashSet<String> = pkg.info.resources.iter().map(|r| r.id.clone()).collect();
         let id = unique_id(&ids, &format!("component:{package}:{path}:{name}"), 5);
@@ -241,30 +263,21 @@ impl Project {
         );
         std::fs::create_dir_all(&target_dir)?;
         crate::write_atomic(&target, body.as_bytes())?;
-        // 组件文件写入后若 package.xml 登记失败，删除本次新增的文件，避免孤儿。
-        if let Err(e) =
-            add_resource_line(&pkg_dir.join("package.xml"), "component", &id, &name, &path)
-        {
+        // 组件文件写入后若登记文件失败，删除本次新增的文件，避免孤儿。
+        if let Err(e) = add_resource_line(&registry_file, "component", &id, &name, &path) {
             let _ = std::fs::remove_file(&target);
             return Err(e);
         }
         parse(&body).map_err(|e| Error::Invalid(format!("生成的组件 XML 非法：{e}")))?;
         Ok(CreateComponentReport {
             id,
-            package: target_dir_label(&pkg_dir),
+            package: pkg.info.dir.clone(),
             name,
             path,
             file: target.display().to_string(),
             size: format!("{width},{height}"),
         })
     }
-}
-
-fn target_dir_label(pkg_dir: &Path) -> String {
-    pkg_dir
-        .file_name()
-        .map(|s| s.to_string_lossy().to_string())
-        .unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -313,6 +326,46 @@ mod tests {
         assert!(pkg_text.contains("name=\"MyCom.xml\""));
         assert!(pkg_text.contains("\r\n"));
         parse(&pkg_text).unwrap();
+    }
+
+    #[test]
+    fn creates_component_in_active_branch_without_touching_main() {
+        let root = temp_project("branch");
+        std::fs::create_dir_all(root.join("assets_dev")).unwrap();
+        let project = Project::open_branch(&root, Some("dev")).unwrap();
+        let comp = project
+            .create_component("Test", "BranchCom", "/sub/", 32, 24, None)
+            .unwrap();
+        assert_eq!(comp.name, "BranchCom.xml");
+        assert!(comp.file.contains("assets_dev") && comp.file.ends_with("BranchCom.xml"));
+        assert!(root.join("assets_dev/Test/sub/BranchCom.xml").is_file());
+        let main_pkg = std::fs::read_to_string(root.join("assets/Test/package.xml")).unwrap();
+        assert!(
+            !main_pkg.contains("BranchCom.xml"),
+            "主干 package.xml 不应登记分支组件"
+        );
+        let branch_pkg =
+            std::fs::read_to_string(root.join("assets_dev/Test/package_branch.xml")).unwrap();
+        assert!(branch_pkg.contains("BranchCom.xml"));
+        let view = Project::open_branch(&root, Some("dev")).unwrap();
+        let pkg = view.package("Test").unwrap();
+        let res = pkg.resource_by_name("BranchCom.xml").unwrap();
+        assert!(res.branch_owned);
+        assert_eq!(
+            view.load_component(pkg, "BranchCom.xml")
+                .unwrap()
+                .doc
+                .root
+                .attr("size"),
+            Some("32,24")
+        );
+        assert!(Project::open(&root)
+            .unwrap()
+            .package("Test")
+            .unwrap()
+            .resource_by_name("BranchCom.xml")
+            .is_none());
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

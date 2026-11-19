@@ -27,7 +27,7 @@ use fgui_model::{createproject, Project, SetOp, StructOp};
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use tower_http::{cors::CorsLayer, services::ServeDir};
 
 #[derive(Clone)]
@@ -41,6 +41,8 @@ struct AppState {
     port: u16,
     /// 收到 `/api/shutdown` 时通知主循环退出（给启动脚本“先关旧实例再起新的”用）。
     shutdown: std::sync::Arc<tokio::sync::Notify>,
+    /// 每个工程当前活跃的分支（None/缺省 = 主干）。本地单用户编辑器，按工程根路径隔离。
+    active_branches: std::sync::Arc<std::sync::Mutex<HashMap<PathBuf, String>>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -172,7 +174,7 @@ fn unauthorized() -> Response {
 }
 
 #[allow(clippy::result_large_err)]
-fn resolve_project(state: &AppState, requested: Option<&str>) -> Result<Project, Response> {
+fn project_root(state: &AppState, requested: Option<&str>) -> Result<PathBuf, Response> {
     let path = match (&state.bound, requested) {
         (Some(bound), Some(requested)) => {
             let requested = PathBuf::from(requested)
@@ -187,7 +189,22 @@ fn resolve_project(state: &AppState, requested: Option<&str>) -> Result<Project,
         (None, Some(requested)) => PathBuf::from(requested),
         (None, None) => return Err(fail("缺少 project 参数".into())),
     };
-    Project::open(&path).map_err(|e| fail(e.to_string()))
+    Ok(path)
+}
+
+fn branch_key(path: &Path) -> PathBuf {
+    path.canonicalize().unwrap_or_else(|_| path.to_path_buf())
+}
+
+fn resolve_project(state: &AppState, requested: Option<&str>) -> Result<Project, Response> {
+    let path = project_root(state, requested)?;
+    let key = branch_key(&path);
+    let branch = state
+        .active_branches
+        .lock()
+        .ok()
+        .and_then(|map| map.get(&key).cloned());
+    Project::open_branch(&path, branch.as_deref()).map_err(|e| fail(e.to_string()))
 }
 
 fn origin_allowed(origin: &str, port: u16) -> bool {
@@ -1488,6 +1505,85 @@ async fn create_package_branch(
     }
 }
 
+#[derive(Debug, Deserialize)]
+struct ActiveBranchBody {
+    project: Option<String>,
+    #[serde(default)]
+    branch: Option<String>,
+}
+
+/// 当前活跃分支 + 可选分支名。分支切换是进程内状态（本地编辑器单用户）。
+async fn branch_active(State(state): State<AppState>, Query(q): Query<BaseQuery>) -> Response {
+    let root = match project_root(&state, q.project.as_deref()) {
+        Ok(root) => root,
+        Err(r) => return r,
+    };
+    let key = branch_key(&root);
+    let branches = fgui_model::branchedit::list_branches(&root).unwrap_or_default();
+    let active = state
+        .active_branches
+        .lock()
+        .ok()
+        .and_then(|map| map.get(&key).cloned())
+        .filter(|b| branches.contains(b))
+        .unwrap_or_default();
+    Json(serde_json::json!({ "branch": active, "branches": branches })).into_response()
+}
+
+async fn set_active_branch(
+    State(state): State<AppState>,
+    Json(body): Json<ActiveBranchBody>,
+) -> Response {
+    let root = match project_root(&state, body.project.as_deref()) {
+        Ok(root) => root,
+        Err(r) => return r,
+    };
+    let branch = body
+        .branch
+        .as_deref()
+        .map(str::trim)
+        .unwrap_or("")
+        .to_string();
+    let branches = fgui_model::branchedit::list_branches(&root).unwrap_or_default();
+    if !branch.is_empty() && !branches.contains(&branch) {
+        return fail(format!("分支不存在：{branch}"));
+    }
+    let key = branch_key(&root);
+    if let Ok(mut map) = state.active_branches.lock() {
+        if branch.is_empty() {
+            map.remove(&key);
+        } else {
+            map.insert(key, branch.clone());
+        }
+    }
+    Json(serde_json::json!({ "branch": branch, "branches": branches })).into_response()
+}
+
+#[derive(Debug, Deserialize)]
+struct BranchResourceBody {
+    project: Option<String>,
+    branch: String,
+    package: String,
+    id: String,
+    #[serde(default)]
+    dry_run: bool,
+}
+
+/// 把主干资源复制到分支（copy-on-write 入口）。
+async fn copy_branch_resource(
+    State(state): State<AppState>,
+    Json(body): Json<BranchResourceBody>,
+) -> Response {
+    let p = match resolve_project(&state, body.project.as_deref()) {
+        Ok(p) => p,
+        Err(r) => return r,
+    };
+    match p.copy_resource_to_branch(&body.branch, &body.package, &body.id, body.dry_run) {
+        Ok(r) => Json(r).into_response(),
+        Err(e) => fail(e.to_string()),
+    }
+}
+
 async fn project_meta(State(state): State<AppState>, Query(q): Query<BaseQuery>) -> Response {
     let p = match resolve_project(&state, q.project.as_deref()) {
         Ok(p) => p,
@@ -1989,6 +2085,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         dev,
         port,
         shutdown: std::sync::Arc::new(tokio::sync::Notify::new()),
+        active_branches: std::sync::Arc::new(std::sync::Mutex::new(HashMap::new())),
     };
     let api = Router::new()
         .route("/api/health", get(health))
@@ -2013,6 +2110,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .route("/api/controller", post(edit_controller))
         .route("/api/project", get(project_meta).post(set_project_meta))
         .route("/api/branches", get(branches).post(edit_branch))
+        .route(
+            "/api/branch/active",
+            get(branch_active).post(set_active_branch),
+        )
+        .route("/api/branch/resource", post(copy_branch_resource))
         .route(
             "/api/branch/package",
             get(package_branches).post(create_package_branch),
@@ -2306,6 +2408,31 @@ mod tests {
             shell.contains("package_branch.xml"),
             "没有写 package_branch.xml"
         );
+    }
+
+    #[test]
+    fn branch_switch_is_wired_to_active_and_copy_endpoints() {
+        let api = include_str!("../../../apps/viewer/src/api.ts");
+        assert!(api.contains("branch/active"), "api.ts 缺少活跃分支端点");
+        assert!(api.contains("setActiveBranch"), "api.ts 缺少分支切换");
+        assert!(
+            api.contains("branch/resource"),
+            "api.ts 缺少分支资源复制端点"
+        );
+        assert!(
+            api.contains("copyResourceToBranch"),
+            "api.ts 缺少 Copy to Branch"
+        );
+        let shell = include_str!("../../../apps/viewer/src/Shell.vue");
+        assert!(shell.contains("shell-branchbar"), "Shell 缺少分支选择器");
+        assert!(shell.contains("initBranch"), "Shell 没有初始化活跃分支");
+        assert!(shell.contains("setActiveBranch"), "Shell 缺少分支切换");
+        assert!(
+            shell.contains("Copy to Branch"),
+            "Library 缺少 Copy to Branch"
+        );
+        assert!(shell.contains("branchOwned"), "Library 行没有分支标记");
+        assert!(shell.contains("shell-branchmanager"), "缺少分支管理弹窗");
     }
 
     #[test]

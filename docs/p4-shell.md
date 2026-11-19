@@ -1363,12 +1363,65 @@ vtScrollBarRes 写对 / hzScrollBarRes 写对 / 没有写 list 的 scrollBarRes
 `node scripts/shell_branch_package_smoke.mjs`（复制官方 UI 工程、自己起服务、
 真实浏览器 + 真写盘）**12/12 通过**：包右键、对话框、已有分支 dev、空骨架字节、
 重复拒绝、新分支名同时建目录+包、清单 dev/qa、关闭、`validate.errors=0`；
-`cargo test -p fgui-model --lib branchedit` 4 项（新增空骨架/清单与缺失/`dry_run`），
-`cargo test -p fgui-http --bins` 9 项（含 `branch_package_is_wired...`）。
+`cargo test -p fgui-model --lib branchedit` 中分支包相关 4 项（当前共 7 项）；
+`cargo test -p fgui-http --bins` 当前 10 项（含 `branch_package_is_wired...`）。
 
 **边界（已知）**：
 
-- 只做建分支包 + 清单；**分支切换与分支内编辑未接**，Library/文档仍只编辑主干。
+- 本批只做建分支包 + 清单；**分支切换与分支内编辑**已在 §60 接上。
 - 不复制主干资源；不提供删除分支包/分支资源（删分支仍走项目设置，会删整个分支目录）。
 - 空 `package_branch.xml` 字节来自 OpenFairyGUI 写回格式，未与官方编辑器逐字节对照。
 - 分支包创建是文件级操作，不进文档撤销栈。
+
+
+## 60. 分支切换与分支内编辑（2026-11-19 第二十批）
+
+官方分支只放与主干有差异的资源，按 **类型 + path + name** 弱映射。rea 在打开工程时把
+活跃分支叠加成统一视图：被覆盖的资源继续用主干 id（组件 `src` 不用改写），分支 id 留作
+别名；未出现在分支包的资源回退主干。
+
+### 后端
+
+- `Project::open_branch(root, Some(branch))`（`lib.rs`）/ `Project::open`：加载主干后调用
+  `Package::apply_branch` 叠加 `assets_<branch>/<pkg>/package_branch.xml`；
+  `ResourceInfo` 增 `branch_owned` / `branch_id` / `file_override`，`resource_file()`
+  优先返回分支文件，`folders()` 合并主干与分支目录。
+- `Project::copy_resource_to_branch`（`branchedit.rs`）：复制实体文件到
+  `assets_<branch>`，按主干原始 XML 属性生成新 5 位 id 的资源行写入
+  `package_branch.xml`；包没有分支数据库时自动补空骨架；重复复制拒绝，`dry_run` 不写盘。
+- 分支内 `Project::create_component` 写分支目录并登记到 `package_branch.xml`，主干
+  `package.xml` 不变（分支里新建组件会自动补包分支骨架）。
+- `set_resource_exported` / `set_image_scale` 对分支资源改写 `package_branch.xml`（用分支
+  id）；分支资源重命名/移动/删除/复制暂拒。
+- 端点：`GET/POST /api/branch/active`、`POST /api/branch/resource`；
+  `GET /api/info` 带 `branch`/`branches`，`/api/resources` 资源带
+  `branchOwned`/`branchId`。活跃分支按工程根路径存在进程内。
+
+### 前端
+
+- 底栏 `Branch` 选择器（main / 各分支）+ `Manage...` 弹窗（切换/新建）；Tool → Branch
+  打开同一弹窗。切换时重载主画布、Library、已打开文档，并清空文档撤销栈。
+- Library 行带 `branchOwned`；分支内资源右键 `Copy to Branch`（已分支化的隐藏）。
+- 分支内打开/保存组件只写 `assets_<branch>`；分支里新建组件也落分支。切回主干后
+  文档自动重载主干内容。Stage 的图片/嵌套组件/资源映射缓存键都带 branch，资源 URL
+  也带 `branch` 查询参数，切分支不会继续吃旧图。
+
+### 验收
+
+- `cargo test -p fgui-model --lib branchedit` **7 项**（叠加/主干 id/别名/文件覆盖、
+  分支复制字节、dry-run）；`projectedit` **3 项**（分支内新建组件不碰主干）。
+- `cargo test -p fgui-http --bins` **10 项**（含 `branch_switch_is_wired...`）。
+- 新增 `node scripts/shell_branch_switch_smoke.mjs`（复制官方 UI 工程、自己起服务、
+  真实浏览器 + 真写盘）**16/16 通过**：分支选择器、切 dev、Library `branchOwned`、
+  打开分支文件且 `dataMarker=dev`、分支内写入、切回主干文档重载、主干字节不变、
+  Copy to Branch 字节等于主干、管理弹窗、`validate.errors=0`。
+
+**边界（已知）**：
+
+- 统一视图下直接打开主干组件会显示分支覆盖版；未复刻官方“直接打开主干组件仍显示
+  主干内容”的语义。
+- 分支资源暂不支持重命名/移动/删除/复制；删分支仍走项目设置整目录删除。
+- 分支内新建复杂资源（字体/Spine/atlas）不自动复制依赖文件。
+- 活跃分支是进程内单用户状态，多标签页会互相覆盖；发布仍需显式传 `branch`/`branch_mode`。
+- 分支包外部编辑产生的未知属性在编辑器视图里只解析常用字段，发布器按 `branch.rs`
+  自己的解析逻辑走。

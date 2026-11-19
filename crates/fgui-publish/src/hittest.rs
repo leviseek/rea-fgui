@@ -204,6 +204,9 @@ mod tests {
             anchor: None,
             file: Some(name.into()),
             file_exists: true,
+            branch_owned: false,
+            branch_id: None,
+            file_override: None,
         }
     }
 

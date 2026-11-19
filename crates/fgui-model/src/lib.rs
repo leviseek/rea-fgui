@@ -103,6 +103,15 @@ pub struct ResourceInfo {
     /// 相对工程根的磁盘路径（仅 component/image 等有实体文件的类型）
     pub file: Option<String>,
     pub file_exists: bool,
+    /// 当前视图是否来自分支副本（`assets_<branch>/<pkg>`）。
+    #[serde(skip)]
+    pub branch_owned: bool,
+    /// 分支包里的资源 id（主干被覆盖时与 `id` 不同）。
+    #[serde(skip)]
+    pub branch_id: Option<String>,
+    /// 分支视图下的实体文件（指向 `assets_<branch>`）；主干资源为 None。
+    #[serde(skip)]
+    pub file_override: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -115,91 +124,152 @@ pub struct PackageInfo {
 pub struct Package {
     pub info: PackageInfo,
     dir: PathBuf,
+    /// 该包在活跃分支下的目录（`assets_<branch>/<pkg>`）；没有分支副本时为 None。
+    branch_dir: Option<PathBuf>,
     by_id: HashMap<String, usize>,
     by_name: HashMap<String, usize>,
 }
 
+fn has_resource_file(kind: &str) -> bool {
+    matches!(
+        kind,
+        "component" | "image" | "font" | "sound" | "movieclip" | "atlas" | "spine" | "dragonbones"
+    )
+}
+
+fn parse_resource(
+    project_root: &Path,
+    base_dir: &Path,
+    res: &Element,
+    branch: bool,
+) -> ResourceInfo {
+    let rid = res.attr("id").unwrap_or_default().to_string();
+    let name = res.attr("name").unwrap_or_default().to_string();
+    let path = res.attr("path").unwrap_or("/").to_string();
+    let kind = res.name.clone();
+    let rel = format!("{}{}", path.trim_start_matches('/'), name);
+    let file_abs = base_dir.join(path.trim_start_matches('/')).join(&name);
+    let has_file = has_resource_file(&kind);
+    let file = if has_file {
+        Some(
+            file_abs
+                .strip_prefix(project_root)
+                .map(|p| p.to_string_lossy().replace('\\', "/"))
+                .unwrap_or_else(|_| rel.clone()),
+        )
+    } else {
+        None
+    };
+    let scale = res.attr("scale").map(|s| s.to_string());
+    let scale9 = res.attr("scale9grid").and_then(|v| {
+        let nums: Vec<i32> = v.split(',').filter_map(|x| x.trim().parse().ok()).collect();
+        if nums.len() == 4 {
+            Some([nums[0], nums[1], nums[2], nums[3]])
+        } else {
+            None
+        }
+    });
+    let width = res.attr("width").and_then(|v| v.trim().parse().ok());
+    let height = res.attr("height").and_then(|v| v.trim().parse().ok());
+    ResourceInfo {
+        id: rid,
+        name,
+        kind,
+        path,
+        scale,
+        scale9,
+        width,
+        height,
+        exported: res.attr("exported") == Some("true"),
+        require: res
+            .attr("require")
+            .map(|v| {
+                v.split(',')
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string)
+                    .collect()
+            })
+            .unwrap_or_default(),
+        atlas_names: res.attr("atlasNames").map(str::to_string),
+        anchor: res.attr("anchor").map(str::to_string),
+        file,
+        file_exists: if has_file { file_abs.exists() } else { true },
+        branch_owned: false,
+        branch_id: None,
+        file_override: if branch && has_file {
+            Some(file_abs)
+        } else {
+            None
+        },
+    }
+}
+
+fn load_package_resources(project_root: &Path, dir: &Path) -> Result<(String, Vec<ResourceInfo>)> {
+    let pkg_file = dir.join("package.xml");
+    let text = std::fs::read_to_string(&pkg_file)?;
+    let doc = parse(&text)?;
+    let id = doc.root.attr("id").unwrap_or_default().to_string();
+    let resources = doc
+        .root
+        .elems()
+        .flat_map(|e| e.elems())
+        .map(|res| parse_resource(project_root, dir, res, false))
+        .collect();
+    Ok((id, resources))
+}
+
+fn build_resource_maps(
+    resources: &[ResourceInfo],
+) -> (HashMap<String, usize>, HashMap<String, usize>) {
+    let mut by_id = HashMap::new();
+    let mut by_name = HashMap::new();
+    for (i, r) in resources.iter().enumerate() {
+        by_id.insert(r.id.clone(), i);
+        by_name.insert(r.name.clone(), i);
+        if let Some(stem) = r.name.rsplit_once('.').map(|(s, _)| s) {
+            by_name.entry(stem.to_string()).or_insert(i);
+        }
+    }
+    (by_id, by_name)
+}
+
+fn merge_branch_resource(main: &mut ResourceInfo, branch: ResourceInfo, has_exported: bool) {
+    if has_exported {
+        main.exported = branch.exported;
+    }
+    if branch.scale.is_some() {
+        main.scale = branch.scale;
+    }
+    if branch.scale9.is_some() {
+        main.scale9 = branch.scale9;
+    }
+    if branch.width.is_some() {
+        main.width = branch.width;
+    }
+    if branch.height.is_some() {
+        main.height = branch.height;
+    }
+    if !branch.require.is_empty() {
+        main.require = branch.require;
+    }
+    if branch.atlas_names.is_some() {
+        main.atlas_names = branch.atlas_names;
+    }
+    if branch.anchor.is_some() {
+        main.anchor = branch.anchor;
+    }
+    main.file = branch.file;
+    main.file_exists = branch.file_exists;
+    main.file_override = branch.file_override;
+    main.branch_owned = true;
+    main.branch_id = branch.branch_id.or(Some(branch.id));
+}
+
 impl Package {
     fn load(project_root: &Path, dir: &Path) -> Result<Package> {
-        let pkg_file = dir.join("package.xml");
-        let text = std::fs::read_to_string(&pkg_file)?;
-        let doc = parse(&text)?;
-        let id = doc.root.attr("id").unwrap_or_default().to_string();
-        let mut resources = Vec::new();
-        for res in doc.root.elems().flat_map(|e| e.elems()) {
-            let rid = res.attr("id").unwrap_or_default().to_string();
-            let name = res.attr("name").unwrap_or_default().to_string();
-            let path = res.attr("path").unwrap_or("/").to_string();
-            let kind = res.name.clone();
-            let rel = format!("{}{}", path.trim_start_matches('/'), name);
-            let file_abs = dir.join(path.trim_start_matches('/')).join(&name);
-            let has_file = matches!(
-                kind.as_str(),
-                "component"
-                    | "image"
-                    | "font"
-                    | "sound"
-                    | "movieclip"
-                    | "atlas"
-                    | "spine"
-                    | "dragonbones"
-            );
-            let file = if has_file {
-                Some(
-                    file_abs
-                        .strip_prefix(project_root)
-                        .map(|p| p.to_string_lossy().replace('\\', "/"))
-                        .unwrap_or_else(|_| rel.clone()),
-                )
-            } else {
-                None
-            };
-            let scale = res.attr("scale").map(|s| s.to_string());
-            let scale9 = res.attr("scale9grid").and_then(|v| {
-                let nums: Vec<i32> = v.split(',').filter_map(|x| x.trim().parse().ok()).collect();
-                if nums.len() == 4 {
-                    Some([nums[0], nums[1], nums[2], nums[3]])
-                } else {
-                    None
-                }
-            });
-            let width = res.attr("width").and_then(|v| v.trim().parse().ok());
-            let height = res.attr("height").and_then(|v| v.trim().parse().ok());
-            resources.push(ResourceInfo {
-                id: rid,
-                name,
-                kind,
-                path,
-                scale,
-                scale9,
-                width,
-                height,
-                exported: res.attr("exported") == Some("true"),
-                require: res
-                    .attr("require")
-                    .map(|v| {
-                        v.split(',')
-                            .map(str::trim)
-                            .filter(|s| !s.is_empty())
-                            .map(str::to_string)
-                            .collect()
-                    })
-                    .unwrap_or_default(),
-                atlas_names: res.attr("atlasNames").map(str::to_string),
-                anchor: res.attr("anchor").map(str::to_string),
-                file,
-                file_exists: if has_file { file_abs.exists() } else { true },
-            });
-        }
-        let mut by_id = HashMap::new();
-        let mut by_name = HashMap::new();
-        for (i, r) in resources.iter().enumerate() {
-            by_id.insert(r.id.clone(), i);
-            by_name.insert(r.name.clone(), i);
-            if let Some(stem) = r.name.rsplit_once('.').map(|(s, _)| s) {
-                by_name.entry(stem.to_string()).or_insert(i);
-            }
-        }
+        let (id, resources) = load_package_resources(project_root, dir)?;
+        let (by_id, by_name) = build_resource_maps(&resources);
         let dir_name = dir
             .file_name()
             .map(|s| s.to_string_lossy().to_string())
@@ -211,9 +281,77 @@ impl Package {
                 resources,
             },
             dir: dir.to_path_buf(),
+            branch_dir: None,
             by_id,
             by_name,
         })
+    }
+
+    /// 把 `assets_<branch>/<pkg>/package_branch.xml` 叠到主干视图上。
+    ///
+    /// 官方分支按 **类型 + path + name** 与主干建立弱映射：分支资源覆盖同名主干
+    /// 资源的元数据与实体文件，但视图里继续使用主干 id，这样主干组件里的 `src`
+    /// 不需要改写；分支自己的 id 作为别名保留（分支组件 XML 可能引用它）。
+    fn apply_branch(&mut self, project_root: &Path, branch_dir: &Path) -> Result<()> {
+        let file = branch_dir.join("package_branch.xml");
+        if !file.is_file() {
+            self.branch_dir = None;
+            return Ok(());
+        }
+        let text = std::fs::read_to_string(&file)?;
+        let doc = parse(&text)?;
+        if doc.root.name != "branchDescription" {
+            return Err(Error::Invalid(format!(
+                "{} 根节点不是 branchDescription",
+                file.display()
+            )));
+        }
+        let mut main_by_key: HashMap<(String, String, String), usize> = HashMap::new();
+        for (i, r) in self.info.resources.iter().enumerate() {
+            main_by_key.insert((r.kind.clone(), r.path.clone(), r.name.clone()), i);
+        }
+        let mut aliases: Vec<(String, usize)> = Vec::new();
+        for res in doc.root.elems().flat_map(|e| e.elems()) {
+            let branch = parse_resource(project_root, branch_dir, res, true);
+            let key = (
+                branch.kind.clone(),
+                branch.path.clone(),
+                branch.name.clone(),
+            );
+            if let Some(&idx) = main_by_key.get(&key) {
+                let branch_id = branch.id.clone();
+                let has_exported = res.attr("exported").is_some();
+                merge_branch_resource(&mut self.info.resources[idx], branch, has_exported);
+                aliases.push((branch_id, idx));
+            } else {
+                let mut branch = branch;
+                branch.branch_owned = true;
+                branch.branch_id = Some(branch.id.clone());
+                let idx = self.info.resources.len();
+                aliases.push((branch.id.clone(), idx));
+                self.info.resources.push(branch);
+            }
+        }
+        let (mut by_id, by_name) = build_resource_maps(&self.info.resources);
+        for (id, idx) in aliases {
+            by_id.insert(id, idx);
+        }
+        self.by_id = by_id;
+        self.by_name = by_name;
+        self.branch_dir = Some(branch_dir.to_path_buf());
+        Ok(())
+    }
+
+    /// 活跃分支目录（存在 `package_branch.xml` 时）。
+    pub fn branch_dir(&self) -> Option<&Path> {
+        self.branch_dir.as_deref()
+    }
+
+    /// `package_branch.xml` 的磁盘路径。
+    pub fn branch_package_file(&self) -> Option<PathBuf> {
+        self.branch_dir
+            .as_ref()
+            .map(|d| d.join("package_branch.xml"))
     }
 
     pub fn dir(&self) -> &Path {
@@ -242,6 +380,9 @@ impl Package {
     }
 
     pub fn resource_file(&self, res: &ResourceInfo) -> PathBuf {
+        if let Some(path) = &res.file_override {
+            return path.clone();
+        }
         self.dir
             .join(res.path.trim_start_matches('/'))
             .join(&res.name)
@@ -249,10 +390,15 @@ impl Package {
 
     /// 包内实际存在的文件夹（含没有任何资源的空目录）。
     /// FGUI 的文件夹就是磁盘目录，package.xml 不登记空目录。
+    /// 分支视图把 `assets_<branch>/<pkg>` 的目录也并进来（分支文件夹同样可浏览）。
     pub fn folders(&self) -> Result<Vec<String>> {
         let mut out = Vec::new();
         walk_folders(&self.dir, Path::new(""), &mut out)?;
+        if let Some(branch) = &self.branch_dir {
+            walk_folders(branch, Path::new(""), &mut out)?;
+        }
         out.sort();
+        out.dedup();
         Ok(out)
     }
 }
@@ -280,6 +426,8 @@ fn walk_folders(base: &Path, rel: &Path, out: &mut Vec<String>) -> Result<()> {
 pub struct Project {
     pub root: PathBuf,
     pub packages: Vec<Package>,
+    /// 当前活跃分支（None = 主干）。分支视图会叠加 `package_branch.xml`。
+    pub branch: Option<String>,
     /// 编辑日志目录；None = 默认（`REA_JOURNAL_DIR` / `%USERPROFILE%/.rea/journal`）
     pub journal_dir: Option<PathBuf>,
     by_dir: HashMap<String, usize>,
@@ -372,6 +520,8 @@ impl Project {
         }
         serde_json::json!({
             "root": self.root.display().to_string(),
+            "branch": self.branch,
+            "branches": crate::branchedit::list_branches(&self.root).unwrap_or_default(),
             "packages": packages,
             "validation": { "errors": errors, "total": issues.len() },
         })
@@ -414,6 +564,8 @@ impl Project {
                     "require": r.require,
                     "atlasNames": r.atlas_names,
                     "anchor": r.anchor,
+                    "branchOwned": r.branch_owned,
+                    "branchId": r.branch_id,
                 }));
             }
         }
@@ -427,6 +579,14 @@ impl Project {
     }
 
     pub fn open(path: &Path) -> Result<Project> {
+        Self::open_branch(path, None)
+    }
+
+    /// 打开工程；`branch` 非空时叠加 `assets_<branch>` 下的分支副本。
+    ///
+    /// 分支 = 对主干的**部分替换**：分支包 `package_branch.xml` 里出现的资源按
+    /// 类型 + path + name 覆盖主干同名资源的元数据与实体文件，未出现的继续用主干。
+    pub fn open_branch(path: &Path, branch: Option<&str>) -> Result<Project> {
         let root = if path.is_dir() {
             path.to_path_buf()
         } else {
@@ -449,6 +609,20 @@ impl Project {
         for dir in entries {
             packages.push(Package::load(&root, &dir)?);
         }
+        let branch = branch
+            .map(str::trim)
+            .filter(|b| !b.is_empty())
+            .filter(|b| root.join(format!("assets_{b}")).is_dir())
+            .map(str::to_string);
+        if let Some(name) = &branch {
+            let branch_root = root.join(format!("assets_{name}"));
+            for pkg in &mut packages {
+                let dir = branch_root.join(&pkg.info.dir);
+                if dir.join("package_branch.xml").is_file() {
+                    pkg.apply_branch(&root, &dir)?;
+                }
+            }
+        }
         let by_dir = packages
             .iter()
             .enumerate()
@@ -462,6 +636,7 @@ impl Project {
         Ok(Project {
             root,
             packages,
+            branch,
             journal_dir: None,
             by_dir,
             by_id,

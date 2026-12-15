@@ -141,6 +141,7 @@ fn parse_size(raw: &str) -> Result<[i32; 2], String> {
 struct Editor {
     runtime: Option<runtime::Runtime>,
     movie: Option<movieclip::Player>,
+    movie_rail: movieclip::Rail,
     motion_form: Option<timeline::form::Form>,
     audition: timeline::audio::Audio,
     listening: Option<usize>,
@@ -239,6 +240,7 @@ impl Editor {
             listening: None,
             runtime: None,
             movie: None,
+            movie_rail: Default::default(),
             motion: None,
             motion_image: None,
             layout_frame: None,
@@ -1309,6 +1311,7 @@ impl Render for Editor {
         if self.movie.is_some() {
             return self.movie_view(window, cx);
         }
+        self.movie_rail.clear(window, cx);
         if self.runtime.is_some() {
             return self.runtime_view(window, cx);
         }

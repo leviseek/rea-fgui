@@ -1,5 +1,7 @@
+use super::import::Batch;
 use fgui_model::{MovieclipEdit, MovieclipFile, MovieclipFrame, Project};
 use fgui_render::MovieClip;
+use std::sync::Arc;
 
 pub(super) const LABELS: [&str; 11] = [
     "附加延迟",
@@ -17,6 +19,7 @@ pub(super) const LABELS: [&str; 11] = [
 #[derive(Clone)]
 pub(super) enum Change {
     Apply([String; 11]),
+    Images(Batch),
     Duplicate,
     Remove,
     Move(isize),
@@ -25,9 +28,10 @@ pub(super) enum Change {
     Redo,
 }
 
-// The history contains frame tables, never copies of PNG/JPEG payloads.
+// Snapshot the table, sharing unchanged PNG/JPEG bytes across undo steps.
 #[derive(Clone, PartialEq)]
 struct Sequence {
+    textures: Vec<Arc<Vec<u8>>>,
     frames: Vec<MovieclipFrame>,
     fps: i32,
     raw: i32,
@@ -54,6 +58,7 @@ impl Draft {
         let readonly =
             readonly.or_else(|| (!matches!(s.version, 101 | 102)).then_some("旧版 JTA 仅支持预览"));
         let current = Sequence {
+            textures: s.textures.iter().cloned().map(Arc::new).collect(),
             frames: s.frames.clone(),
             fps: s.fps,
             raw: s.fps_raw,
@@ -141,6 +146,50 @@ impl Draft {
                 next.w = w;
                 next.h = h;
             }
+            Change::Images(batch) => {
+                if !batch.replace && n + batch.images.len() > 32767 {
+                    return Err("导入后超过 32767 帧".into());
+                }
+                let mut added = Vec::with_capacity(batch.images.len());
+                let mut lookup: std::collections::HashMap<_, _> = next
+                    .textures
+                    .iter()
+                    .enumerate()
+                    .map(|(i, t)| (t.clone(), i))
+                    .collect();
+                for (bytes, width, height) in &batch.images {
+                    let texture = *lookup.entry(bytes.clone()).or_insert_with(|| {
+                        next.textures.push(bytes.clone());
+                        next.textures.len() - 1
+                    });
+                    if texture >= 32767 {
+                        return Err("纹理数超过 32767".into());
+                    }
+                    let mut f = MovieclipFrame {
+                        delay: 0,
+                        x: 0,
+                        y: 0,
+                        width: *width,
+                        height: *height,
+                        texture: texture as i32,
+                    };
+                    if batch.replace {
+                        let old = &next.frames[index];
+                        f.delay = old.delay;
+                        f.x = old.x;
+                        f.y = old.y;
+                    }
+                    next.w = next.w.max(f.x + f.width);
+                    next.h = next.h.max(f.y + f.height);
+                    added.push(f);
+                }
+                if batch.replace {
+                    next.frames[index] = added.remove(0);
+                } else {
+                    selected = index + 1;
+                    next.frames.splice(selected..selected, added);
+                }
+            }
             Change::Duplicate => {
                 if n >= 32767 {
                     return Err("已达帧数上限".into());
@@ -169,15 +218,18 @@ impl Draft {
         if next == self.current {
             return Ok(selected);
         }
-        let mut state = self.clip.state().clone();
-        state.frames = next.frames.clone();
-        state.fps = next.fps;
-        state.fps_raw = next.raw;
-        state.speed = next.speed;
-        state.repeat_delay = next.repeat;
-        state.swing = next.swing;
-        state.width = next.w;
-        state.height = next.h;
+        let state = fgui_model::MovieclipState {
+            version: self.clip.state().version,
+            frames: next.frames.clone(),
+            fps: next.fps,
+            fps_raw: next.raw,
+            speed: next.speed,
+            repeat_delay: next.repeat,
+            swing: next.swing,
+            width: next.w,
+            height: next.h,
+            textures: next.textures.iter().map(|t| (**t).clone()).collect(),
+        };
         let clip = MovieClip::from_state(state)?;
         let prev = (std::mem::replace(&mut self.current, next), index);
         match change {
@@ -252,6 +304,53 @@ mod tests {
         fs::write(dir.join("clip.jta"), bytes).unwrap();
         let project = Project::open(tmp.path()).unwrap();
         (tmp, project)
+    }
+
+    #[test]
+    fn movie_draft_import_replace_and_undo_restore_file() {
+        use super::super::import::Batch;
+        let (tmp, project) = fixture();
+        let file = project.read_movieclip("P", "m").unwrap();
+        let path = project.root.join(&file.file);
+        let original = fs::read(&path).unwrap();
+        let mut d = Draft::new(file, None).unwrap();
+        let a = tmp.path().join("run2.png");
+        let b = tmp.path().join("run10.jpg");
+        image::RgbaImage::from_pixel(5, 1, image::Rgba([0, 255, 0, 255]))
+            .save(&a)
+            .unwrap();
+        image::RgbImage::from_pixel(3, 4, image::Rgb([0, 0, 255]))
+            .save(&b)
+            .unwrap();
+        let bad = tmp.path().join("run3.png");
+        fs::write(&bad, b"not an image").unwrap();
+        assert!(Batch::read(vec![a.clone(), bad], false).is_err());
+        assert!(Batch::read(vec![a.clone(), b.clone()], true).is_err());
+        let batch = Batch::read(vec![b.clone(), a.clone()], false).unwrap();
+        assert_eq!(d.change(0, Change::Images(batch)).unwrap(), 1);
+        assert_eq!(d.clip.frame_count(), 3);
+        assert_eq!(d.clip.pixels(1).unwrap().dimensions(), (5, 4));
+        assert_eq!(d.clip.pixels(1).unwrap()[(0, 0)][1], 255);
+        assert!(d.clip.pixels(2).unwrap()[(0, 0)][2] > 245);
+        assert_eq!(fs::read(&path).unwrap(), original);
+        d.save(&project).unwrap();
+        let disk = project.read_movieclip("P", "m").unwrap().state;
+        assert_eq!(disk.textures[1], fs::read(&a).unwrap());
+        assert_eq!(disk.textures[2], fs::read(&b).unwrap());
+        d.change(1, Change::Undo).unwrap();
+        d.save(&project).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), original);
+        d.change(0, Change::Redo).unwrap();
+        d.change(1, Change::Duplicate).unwrap();
+        d.change(2, Change::Images(Batch::read(vec![b], true).unwrap()))
+            .unwrap();
+        assert_eq!(d.clip.pixels(1).unwrap()[(0, 0)][1], 255);
+        assert!(d.clip.pixels(2).unwrap()[(0, 0)][2] > 245);
+        d.save(&project).unwrap();
+        let disk = project.read_movieclip("P", "m").unwrap().state;
+        assert_eq!(disk.frames.len(), 4);
+        assert_ne!(disk.frames[1].texture, disk.frames[2].texture);
+        assert_eq!(disk.textures.len(), 3);
     }
 
     #[test]

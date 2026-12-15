@@ -831,6 +831,10 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         p.step(1, now);
         assert_eq!(p.index(now), 1);
         p.toggle(now);
+        p.seek(0);
+        assert_eq!(p.index(now + std::time::Duration::from_millis(150)), 0);
+        p.seek(1);
+        p.toggle(now);
         p.pause(now + std::time::Duration::from_millis(110));
         assert_eq!(p.index(now + std::time::Duration::from_millis(250)), 0);
         p.step(-1, now);
@@ -848,6 +852,7 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
                 .frames[1]
                 .delay
         };
+        this.movie.as_mut().unwrap().seek(0);
         this.movie.as_mut().unwrap().edit_delay("3", cx);
         assert_eq!(read_delay(this), 0);
         this.save_movie(cx);

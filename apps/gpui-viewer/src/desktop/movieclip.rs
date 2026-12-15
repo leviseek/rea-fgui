@@ -1,6 +1,9 @@
 mod draft;
+mod import;
+mod rail;
 use super::*;
 use draft::{Change, Draft, LABELS};
+pub(super) use rail::Rail;
 use std::time::Instant;
 
 #[derive(Copy, Clone)]
@@ -11,6 +14,8 @@ enum Confirm {
 
 pub(super) struct Player {
     draft: Draft,
+    busy: bool,
+    refresh_rail: bool,
     path: std::path::PathBuf,
     fields: Option<[Entity<TextInput>; 11]>,
     confirm: Option<Confirm>,
@@ -30,6 +35,7 @@ impl Player {
             Ok(i) => {
                 self.offset = self.draft.clip.frame_start_ms(i);
                 self.painted = None;
+                self.refresh_rail = true;
                 self.notice.clear();
                 self.fields = None;
             }
@@ -100,6 +106,8 @@ impl Editor {
                     painted: None,
                     error: None,
                     draft,
+                    busy: false,
+                    refresh_rail: true,
                     path,
                     notice: String::new(),
                     fields: None,
@@ -195,7 +203,9 @@ impl Editor {
             .px_4()
             .py_2()
             .bg(rgb(0x141c27));
-        if let Some(confirm) = p.confirm {
+        if p.busy {
+            tools = tools.child("正在选择并校验图片…");
+        } else if let Some(confirm) = p.confirm {
             let (prompt, ok) = match confirm {
                 Confirm::Discard => ("放弃全部未保存的修改？", "放弃并返回"),
                 Confirm::Remove => ("从草稿中移除当前帧？", "确认移除"),
@@ -278,6 +288,11 @@ impl Editor {
                     button("编辑帧")
                         .on_click(cx.listener(|this, _, w, cx| this.movie_fields(w, cx))),
                 );
+                for (label, replace) in [("导入序列", false), ("替换图片", true)] {
+                    tools = tools.child(button(label).on_click(
+                        cx.listener(move |this, _, _, cx| this.pick_images(replace, cx)),
+                    ));
+                }
                 for (label, change) in [
                     ("复制帧", Change::Duplicate),
                     ("前移", Change::Move(-1)),
@@ -350,5 +365,6 @@ impl Editor {
             .child(bar)
             .child(tools)
             .child(pane)
+            .child(self.movie_rail.view(p, index, window, cx))
     }
 }

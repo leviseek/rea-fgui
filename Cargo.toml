@@ -15,3 +15,9 @@ members = [
 [workspace.package]
 edition = "2021"
 license = "MIT"
+
+[profile.dev]
+debug = 0
+
+[profile.test]
+debug = 0

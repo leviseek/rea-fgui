@@ -1,4 +1,5 @@
 //! Runtime interaction is isolated from document selection, Gear state and undo history.
+mod actions;
 mod fields;
 mod widgets;
 use super::*;
@@ -14,6 +15,7 @@ struct Control {
 }
 #[derive(Default)]
 struct Instances {
+    actions: actions::Actions,
     buttons: BTreeMap<usize, Control>,
     panels: BTreeMap<Vec<usize>, Panel>,
     stack: Vec<std::path::PathBuf>,
@@ -74,6 +76,7 @@ impl Instances {
             return;
         }
         self.stack.push(base.path.clone());
+        self.actions.register(path, &base.doc.root);
         if let Some(list) = base.doc.root.elems().find(|e| e.name == "displayList") {
             for (i, el) in list
                 .elems()
@@ -154,6 +157,7 @@ struct Playback {
     done: bool,
 }
 pub(super) struct Runtime {
+    actions: actions::Actions,
     pub(super) fields: Vec<Entity<TextInput>>,
     field_rects: Vec<[i32; 4]>,
     field_cache: BTreeMap<Vec<usize>, Entity<TextInput>>,
@@ -188,6 +192,7 @@ impl Runtime {
             widgets: widgets::Widgets::read(ws, pkg, &base),
             base,
             clips,
+            actions: instances.actions,
             buttons: instances.buttons,
             panels: instances.panels,
             pages: doc.pages.clone(),
@@ -241,73 +246,6 @@ impl Runtime {
             .as_ref()
             .map(|p| self.clips[p.index].name.as_str())
     }
-    fn change(&mut self, controller: String, page: String) {
-        let Some(old) = self.pages.get(&controller).cloned() else {
-            return;
-        };
-        if old == page {
-            return;
-        }
-        let Some(ctl) = self
-            .base
-            .doc
-            .root
-            .elems()
-            .find(|e| e.name == "controller" && e.attr("name") == Some(&controller))
-        else {
-            return;
-        };
-        if !ctl
-            .attr("pages")
-            .unwrap_or_default()
-            .split(',')
-            .step_by(2)
-            .any(|id| id == page)
-        {
-            return;
-        }
-        self.pages.insert(controller, page.clone());
-        self.dirty = true;
-        for action in ctl
-            .elems()
-            .filter(|e| e.name == "action" && e.attr("type") != Some("change_page"))
-        {
-            let accepts = |key: &str, id: &str| {
-                action
-                    .attr(key)
-                    .is_none_or(|s| s.is_empty() || s.split(',').any(|v| v == id))
-            };
-            let Some(index) = self
-                .clips
-                .iter()
-                .position(|clip| Some(clip.name.as_str()) == action.attr("transitionName"))
-            else {
-                continue;
-            };
-            if accepts("fromPage", &old) && accepts("toPage", &page) {
-                let delay = action
-                    .attr("delay")
-                    .and_then(|s| s.parse::<f64>().ok())
-                    .filter(|v| v.is_finite() && *v >= 0.)
-                    .unwrap_or(0.);
-                let times = action
-                    .attr("playTimes")
-                    .and_then(|s| s.parse().ok())
-                    .unwrap_or(1);
-                self.play = Some(Playback {
-                    index,
-                    start: Instant::now(),
-                    delay,
-                    times,
-                    done: false,
-                });
-            } else if action.attr("stopOnExit") == Some("true")
-                && self.play.as_ref().is_some_and(|v| v.index == index)
-            {
-                self.play = None;
-            }
-        }
-    }
     fn click(&mut self, i: usize) {
         let c = &self.buttons[&i];
         let checked = self.selected(c);
@@ -327,7 +265,8 @@ impl Runtime {
                     page = other.clone();
                 }
                 if ids.contains(&page) {
-                    panel.pages.insert(key, page);
+                    let path = c.path[..c.path.len() - 1].to_vec();
+                    self.change_at(&path, key, page);
                 }
                 return;
             }

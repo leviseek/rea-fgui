@@ -1156,5 +1156,61 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         assert_eq!(fs::read_to_string(file).unwrap(), multiline_xml);
     });
     redraw(window, cx);
+    // A root click switches a sibling controller, which targets only one copy of a panel.
+    let linked = r#"<component size="185,90">
+        <controller name="tab" pages="off,Off,on,On">
+            <action type="change_page" fromPage="other,off" toPage="on" controller="bridge" targetPage="yes"/>
+        </controller>
+        <controller name="bridge" pages="no,No,yes,Yes">
+            <action type="change_page" toPage="yes" objectId="lhs" controller="local" targetPage="1"/>
+            <action type="change_page" toPage="yes" controller="tab" targetPage="off"/>
+            <action type="change_page" toPage="no" objectId="rhs" controller="local" targetPage="1"/>
+            <action type="change_page" fromPage="yes" controller="guard" targetPage="bad"/>
+            <action type="change_page" controller="guard" targetPage="unknown"/>
+            <action type="change_page" objectId="missing" controller="guard" targetPage="bad"/>
+            <action type="change_page" controller="ordinal" targetPage="~1"/>
+            <action type="change_page" controller="named" targetPage="~2"/>
+        </controller>
+        <controller name="ordinal" pages="p,First,q,Second"/>
+        <controller name="named" pages="x,Other,y,No,z,Yes"/>
+        <controller name="guard" pages="ok,Safe,bad,Unexpected"/>
+        <displayList>
+            <component id="switch" src="rt" xy="5,5"><Button controller="tab" page="on"/></component>
+            <component id="lhs" src="panel" xy="5,40"/>
+            <component id="rhs" src="panel" xy="90,40"/>
+        </displayList>
+    </component>"#;
+    fs::write(file, linked).unwrap();
+    editor.update(cx, |this, cx| {
+        let entry = this.ws.doc().unwrap().entry;
+        this.ws.close();
+        this.ws.open(entry).unwrap();
+        this.open_runtime(cx);
+    });
+    redraw(window, cx);
+    editor.update(cx, |this, cx| {
+        let run = this.runtime.as_mut().unwrap();
+        run.pointer(Some([15., 15.]), "down");
+        run.pointer(Some([15., 15.]), "up");
+        assert_eq!(run.pages["bridge"], "yes", "change_page chain");
+        assert_eq!(
+            run.pages["guard"], "ok",
+            "invalid or filtered actions must be skipped"
+        );
+        assert_eq!(run.pages["ordinal"], "q", "synchronize by page index");
+        assert_eq!(run.pages["named"], "z", "synchronize by page name");
+        assert_eq!(
+            run.pages["tab"], "on",
+            "cycle cannot undo the initiating click"
+        );
+        let frame = run.paint(&this.ws).unwrap();
+        assert_eq!(frame.pixels[(62, 48)].0, [255, 255, 0, 255]);
+        assert_eq!(frame.pixels[(147, 48)].0, [32, 32, 32, 255]);
+        assert_eq!(this.ws.doc().unwrap().pages["tab"], "off");
+        this.exit_runtime(cx);
+        assert!(this.ws.doc().unwrap().undo.is_empty());
+        assert_eq!(fs::read_to_string(file).unwrap(), linked);
+    });
+    redraw(window, cx);
     println!("PASS: focus, arrows, text isolation, preview, Escape, drag, paste, delete, image drop and undo");
 }

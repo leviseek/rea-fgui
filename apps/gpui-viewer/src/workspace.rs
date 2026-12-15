@@ -1,6 +1,7 @@
 mod canvas;
 mod controllers;
 mod groups;
+mod lists;
 mod relations;
 pub use controllers::ControlEdit;
 mod structure;
@@ -173,6 +174,7 @@ impl Document {
     }
 }
 pub struct Document {
+    pub item_preview: Option<(String, usize)>,
     pub root_size: String,
     pub controllers: Vec<controllers::Controller>,
     pub pages: BTreeMap<String, String>,
@@ -294,6 +296,7 @@ impl Workspace {
             .map(|c| (c.name.clone(), c.default.clone()))
             .collect();
         self.tabs.push(Document {
+            item_preview: None,
             root_size: comp.doc.root.attr("size").unwrap_or_default().to_string(),
             controllers,
             pages,
@@ -500,7 +503,7 @@ impl Workspace {
                                 })
                                 .map(|e| e.id.clone()),
                         ),
-                        "group_layout" => ids.push(op.element.clone()),
+                        "group_layout" | "list_edit" => ids.push(op.element.clone()),
                         _ => {}
                     }
                 }
@@ -536,6 +539,9 @@ impl Workspace {
                 ids.extend(doc.elements.iter().enumerate().filter(|(i,e)|e.depth==1&&doc.selected(*i)&&!e.id.is_empty()).map(|(_,e)|e.id.clone()));
             }
             doc.update_structure(&component, &ids);
+            if history.is_some() {
+                doc.item_preview = None;
+            }
         } else {
             // 仅处理已有属性的 Set；从命令同步内存，避免二次读盘把外部修改纳入撤销基线。
             for command in commands {

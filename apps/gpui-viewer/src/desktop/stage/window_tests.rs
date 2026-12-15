@@ -360,5 +360,32 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
     editor.update(cx, |this, cx| this.history(false, cx));
     redraw(window, cx);
     assert_eq!(fs::read(file).unwrap(), before_size);
+    // Switch the isolated fixture to a list only after the earlier editor round trips.
+    let list_xml = r#"<component size="200,100"><displayList><list id="items" xy="0,0" size="180,90"><item title="One"/><item title="Two"/></list></displayList></component>"#;
+    fs::write(file, list_xml).unwrap();
+    editor.update(cx, |this, cx| {
+        let entry = this.ws.doc().unwrap().entry;
+        this.ws.close();
+        this.ws.open(entry).unwrap();
+        this.ws.pick_item(1).unwrap();
+        cx.notify();
+    });
+    redraw(window, cx);
+    assert_eq!(fs::read_to_string(file).unwrap(), list_xml);
+    editor.update(cx, |this, cx| this.list_action("标题", window, cx));
+    redraw(window, cx);
+    editor.update(cx, |this, cx| {
+        this.value
+            .update(cx, |field, cx| field.set("第二项".into(), cx));
+        this.apply(cx);
+    });
+    redraw(window, cx);
+    assert_eq!(
+        editor.read(cx).ws.doc().unwrap().list_items()[1].attrs["title"],
+        "第二项"
+    );
+    editor.update(cx, |this, cx| this.history(false, cx));
+    redraw(window, cx);
+    assert_eq!(fs::read_to_string(file).unwrap(), list_xml);
     println!("PASS: focus, arrows, text isolation, preview, Escape, drag, paste, delete, image drop and undo");
 }

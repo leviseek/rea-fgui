@@ -658,6 +658,117 @@ fn group_copy_paste_keeps_members_together() {
     assert_eq!(fs::read(&path).unwrap(), grouped);
 }
 #[test]
+fn list_edit_history_and_selection_preview() {
+    let (dir, mut ws) = fixture();
+    let path = dir.path().join("assets/Basic/Panel/A.xml");
+    let xml = r#"<component size="120,100"><displayList><list id="items" xy="0,0" size="120,90" defaultItem="ui://abcdefghb1"><item title="one"/><item title="two"/></list></displayList></component>"#;
+    fs::write(&path, xml).unwrap();
+    open(&mut ws, "a1");
+    ws.pick_item(1).unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), xml);
+    assert!(ws.doc().unwrap().undo.is_empty());
+    ws.list_edit("title", "中文 & title").unwrap();
+    ws.list_edit("icon", "ui://abcdefghi1").unwrap();
+    ws.list_edit("up", "").unwrap();
+    ws.list_edit("add", "").unwrap();
+    ws.list_edit("layout", "flow_hz").unwrap();
+    ws.list_edit("gaps", "5,3").unwrap();
+    let saved = fs::read_to_string(&path).unwrap();
+    assert!(saved.contains("中文 &amp; title"));
+    assert!(saved.contains("colGap=\"5\""));
+    assert!(saved.contains("lineGap=\"3\""));
+    assert!(saved.contains("icon=\"ui://abcdefghi1\""));
+    ws.list_edit("remove", "").unwrap();
+    ws.history(false).unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), saved);
+    ws.history(true).unwrap();
+    for _ in 0..7 {
+        ws.history(false).unwrap();
+    }
+    assert_eq!(fs::read_to_string(&path).unwrap(), xml);
+}
+#[test]
+fn tree_reorders_siblings_with_descendants() {
+    let (dir, mut ws) = fixture();
+    let path = dir.path().join("assets/Basic/Panel/A.xml");
+    let xml = r#"<component size="120,100"><displayList><list id="tree" treeView="true" xy="0,0" size="120,90" defaultItem="ui://abcdefghb1"><item level="0" title="A"/><item level="1" title="A1"/><relation target="" sidePair="width-width"/><item level="2" title="A2"/><item level="0" title="B"/><item level="1" title="B1"/></list></displayList></component>"#;
+    fs::write(&path, xml).unwrap();
+    open(&mut ws, "a1");
+    assert!(ws.list_edit("defaultItem", "ui://abcdefgha1").is_err());
+    assert!(ws.list_edit("icon", "ui://abcdefghmissing").is_err());
+    assert!(ws.list_edit("up", "").is_err());
+    ws.list_edit("down", "").unwrap();
+    let doc = ws.doc().unwrap();
+    assert_eq!(
+        doc.list_items()
+            .iter()
+            .map(|e| e.attrs["title"].as_str())
+            .collect::<Vec<_>>(),
+        ["B", "B1", "A", "A1", "A2"]
+    );
+    assert_eq!(doc.item_index(), 2);
+    assert!(ws.list_edit("remove", "").is_err());
+    ws.list_edit("remove", "删除").unwrap();
+    assert_eq!(ws.doc().unwrap().list_items().len(), 2);
+    ws.history(false).unwrap();
+    ws.history(false).unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), xml);
+    ws.pick_item(0).unwrap();
+    ws.list_edit("child", "").unwrap();
+    assert_eq!(ws.doc().unwrap().list_items()[3].attrs["level"], "1");
+    let external = xml.replace("A2", "external");
+    fs::write(&path, &external).unwrap();
+    assert!(ws.list_edit("title", "other").is_err());
+    assert_eq!(fs::read_to_string(&path).unwrap(), external);
+}
+#[test]
+fn list_preview_switches_down_page_and_wraps_vertical_flow() {
+    let (dir, mut ws) = fixture();
+    let base = dir.path().join("assets/Basic/Panel");
+    let file = base.join("A.xml");
+    let xml = r#"<component size="120,60"><displayList><list id="l" xy="0,0" size="120,42" layout="flow_vt" colGap="5" lineGap="3" defaultItem="ui://abcdefghb1" selectionController="tab"><item/><item/><item/></list></displayList></component>"#;
+    fs::write(&file, xml).unwrap();
+    fs::write(base.join("B.xml"),r##"<component size="20,18"><controller name="choice" pages="0,up,7,down"/><displayList><graph type="rect" size="10,10" lineSize="0" fillColor="#00ff00" id="mark"><gearDisplay controller="choice" pages="7"/></graph></displayList></component>"##).unwrap();
+    open(&mut ws, "a1");
+    let mut renderer = fgui_render::Renderer::default();
+    let first = renderer.render(&ws.project, "Basic", "a1").unwrap();
+    assert_eq!(first.pixels[(3, 2)].0, [0, 255, 0, 255]);
+    for (i, pos) in [(1, (3, 23)), (2, (28, 2))] {
+        ws.pick_item(i).unwrap();
+        renderer.list_selection = ws.doc().unwrap().item_preview.clone();
+        let frame = renderer.render(&ws.project, "Basic", "a1").unwrap();
+        assert_eq!(frame.pixels[(3, 2)].0, [32, 32, 32, 255]);
+        assert_eq!(frame.pixels[pos].0, [0, 255, 0, 255]);
+    }
+    assert_eq!(fs::read_to_string(&file).unwrap(), xml);
+    assert!(ws.doc().unwrap().undo.is_empty());
+}
+#[test]
+fn list_empty_template_override_and_clear() {
+    let (dir, mut ws) = fixture();
+    let file = dir.path().join("assets/Basic/Panel/A.xml");
+    let xml = r#"<component size="120,100"><displayList><list id="l" xy="0,0" size="120,90"/></displayList></component>"#;
+    fs::write(&file, xml).unwrap();
+    open(&mut ws, "a1");
+    assert!(ws.list_edit("add", "").is_err());
+    ws.list_edit("defaultItem", "ui://abcdefghb1").unwrap();
+    ws.list_edit("add", "").unwrap();
+    assert_eq!(ws.doc().unwrap().list_items().len(), 1);
+    ws.list_edit("url", "ui://abcdefghb1").unwrap();
+    assert_eq!(
+        ws.doc().unwrap().list_items()[0].attrs["url"],
+        "ui://abcdefghb1"
+    );
+    ws.list_edit("url", "").unwrap();
+    assert!(!ws.doc().unwrap().list_items()[0].attrs.contains_key("url"));
+    ws.list_edit("remove", "").unwrap();
+    assert!(ws.doc().unwrap().list_items().is_empty());
+    for _ in 0..5 {
+        ws.history(false).unwrap();
+    }
+    assert_eq!(fs::read_to_string(&file).unwrap(), xml);
+}
+#[test]
 fn independent_history_and_redo_invalidation() {
     let (dir, mut ws) = fixture();
     open(&mut ws, "a1");

@@ -23,7 +23,7 @@ impl Workspace {
         })
     }
     // 跟随实际包和组件路径，分支别名也不能绕过自引用检查。
-    fn check_nested(&self, source: &Entry) -> Result<(), String> {
+    pub(super) fn check_nested(&self, source: &Entry) -> Result<(), String> {
         let current = &self.entries[self.doc().ok_or("未打开组件")?.entry];
         let dest = self
             .project

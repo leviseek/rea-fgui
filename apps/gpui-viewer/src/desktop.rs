@@ -40,6 +40,7 @@ impl Preview {
         window: &mut Window,
         cx: &mut Context<Editor>,
     ) -> Div {
+        self.renderer.list_selection = ws.doc().and_then(|d| d.item_preview.clone());
         let key = ws.doc().map(|d| (d.entry, d.revision));
         if key != self.key {
             if key.map(|k| k.0) != self.key.map(|k| k.0) {
@@ -179,7 +180,11 @@ impl Editor {
         let search = cx.new(|cx| TextInput::new("搜索路径、名称或 ID", cx));
         let value = cx.new(|cx| TextInput::new("输入属性值", cx));
         cx.observe(&value, |this, _, cx| {
-            if this.editing.as_ref().is_some_and(|(k, _)| k == "组件尺寸") {
+            if this
+                .editing
+                .as_ref()
+                .is_some_and(|(k, _)| k == "组件尺寸" || k.starts_with("列表 · "))
+            {
                 cx.notify();
             }
         })
@@ -227,7 +232,18 @@ impl Editor {
     fn apply(&mut self, cx: &mut Context<Self>) {
         if let Some((key, _)) = &self.editing {
             let value = self.value.read(cx).content.as_ref();
-            let result = if matches!(key.as_str(), "横排间距" | "竖排间距") {
+            let result = if let Some(action) = key.strip_prefix("列表 · ") {
+                match action {
+                    "删除项" if value != "删除" => Err("请输入“删除”确认".into()),
+                    "删除项" => self.ws.list_edit("remove", value),
+                    "标题" => self.ws.list_edit("title", value),
+                    "图标" => self.ws.list_edit("icon", value),
+                    "单项模板" => self.ws.list_edit("url", value),
+                    "默认模板" => self.ws.list_edit("defaultItem", value),
+                    "列距,行距" => self.ws.list_edit("gaps", value),
+                    _ => Err("无效的列表操作".into()),
+                }
+            } else if matches!(key.as_str(), "横排间距" | "竖排间距") {
                 value
                     .trim()
                     .parse::<usize>()
@@ -794,6 +810,210 @@ impl Editor {
         }
         bar
     }
+    fn list_action(&mut self, action: &'static str, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.leave(cx) {
+            return;
+        }
+        let Some(doc) = self.ws.doc() else {
+            return;
+        };
+        let Some(node) = doc.list_node() else {
+            return;
+        };
+        let items = doc.list_items();
+        let current = items.get(doc.item_index());
+        let initial = match action {
+            "标题" | "图标" | "单项模板" => {
+                let key = match action {
+                    "标题" => "title",
+                    "图标" => "icon",
+                    _ => "url",
+                };
+                current
+                    .and_then(|e| e.attrs.get(key))
+                    .cloned()
+                    .unwrap_or_default()
+            }
+            "默认模板" => node.attrs.get("defaultItem").cloned().unwrap_or_default(),
+            "列距,行距" => format!(
+                "{},{}",
+                node.attrs.get("colGap").map_or("0", String::as_str),
+                node.attrs.get("lineGap").map_or("0", String::as_str)
+            ),
+            "删除项" => String::new(),
+            _ => {
+                let (op, value) = match action {
+                    "新增" => ("add", ""),
+                    "子项" => ("child", ""),
+                    "上移项" => ("up", ""),
+                    "下移项" => ("down", ""),
+                    "单行" => ("layout", "row"),
+                    "单列" => ("layout", "col"),
+                    "横流" => ("layout", "flow_hz"),
+                    "竖流" => ("layout", "flow_vt"),
+                    _ => return,
+                };
+                self.status = self
+                    .ws
+                    .list_edit(op, value)
+                    .map(|_| "列表已保存".to_owned())
+                    .unwrap_or_else(|e| e);
+                return;
+            }
+        };
+        self.editing = Some((format!("列表 · {action}"), initial.clone()));
+        self.value.update(cx, |field, cx| field.set(initial, cx));
+        window.focus(&self.value.focus_handle(cx));
+    }
+    fn list_picker(&self, key: &str, cx: &mut Context<Self>) -> Div {
+        let icon = key == "列表 · 图标";
+        if !icon && !matches!(key, "列表 · 默认模板" | "列表 · 单项模板") {
+            return div();
+        }
+        let raw = self.value.read(cx).content.to_string();
+        let query = if raw.starts_with("ui://") {
+            String::new()
+        } else {
+            raw.to_lowercase()
+        };
+        let mut choices = div()
+            .id("list-resources")
+            .h(px(128.))
+            .overflow_y_scroll()
+            .bg(rgb(0x101926));
+        for (i, e) in self.ws.entries.iter().enumerate().filter(|(_, e)| {
+            let ok = if icon {
+                self.ws.project.packages[e.package].info.resources[e.resource].kind == "image"
+            } else {
+                e.component
+            };
+            ok && e.path.to_lowercase().contains(&query)
+        }) {
+            let url = self.ws.resource_url(e);
+            choices = choices.child(
+                div()
+                    .id(("list-res", i))
+                    .cursor_pointer()
+                    .p_1()
+                    .text_xs()
+                    .truncate()
+                    .when(url == raw, |b| b.bg(rgb(0x226452)))
+                    .hover(|b| b.bg(rgb(0x264562)))
+                    .child(e.path.clone())
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.value
+                            .update(cx, |field, cx| field.set(url.clone(), cx));
+                        cx.notify();
+                    })),
+            );
+        }
+        div()
+            .text_xs()
+            .child("输入名称筛选，点击资源后保存")
+            .child(choices)
+    }
+    fn list_panel(&self, cx: &mut Context<Self>) -> Div {
+        let Some(doc) = self.ws.doc() else {
+            return div();
+        };
+        let Some(node) = doc.list_node() else {
+            return div();
+        };
+        let tree = node.kind == "tree"
+            || node
+                .attrs
+                .get("treeView")
+                .is_some_and(|s| s == "true" || s == "1");
+        let items = doc.list_items();
+        let index = doc.item_index();
+        let mut panel = div()
+            .flex()
+            .flex_col()
+            .p_1()
+            .gap_1()
+            .text_xs()
+            .bg(rgb(0x182435))
+            .child(format!(
+                "{} · {} 项",
+                if tree { "树" } else { "列表" },
+                items.len()
+            ));
+        if !items.is_empty() {
+            let mut rows = div()
+                .id("list-items")
+                .h(px((items.len().min(4) * 24) as f32))
+                .overflow_y_scroll();
+            for (i, e) in items.iter().enumerate() {
+                let depth = e
+                    .attrs
+                    .get("level")
+                    .and_then(|s| s.parse::<usize>().ok())
+                    .unwrap_or(0)
+                    .min(8);
+                let title = e
+                    .attrs
+                    .get("title")
+                    .filter(|s| !s.is_empty())
+                    .map_or("未命名", String::as_str);
+                rows = rows.child(
+                    div()
+                        .id(("list-item", i))
+                        .h(px(24.))
+                        .pl(px(5. + depth as f32 * 12.))
+                        .flex()
+                        .items_center()
+                        .cursor_pointer()
+                        .when(i == index, |b| b.bg(rgb(0x226452)))
+                        .hover(|b| b.bg(rgb(0x264562)))
+                        .child(div().truncate().child(format!("{}  {title}", i + 1)))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if this.leave(cx) {
+                                if let Err(e) = this.ws.pick_item(i) {
+                                    this.status = e;
+                                }
+                            }
+                        })),
+                );
+            }
+            panel = panel.child(rows);
+        }
+        let mut bar = div().flex().flex_wrap().gap_1();
+        let layout = node.attrs.get("layout").map_or("col", String::as_str);
+        for (action, mode) in [
+            ("默认模板", ""),
+            ("新增", ""),
+            ("子项", ""),
+            ("上移项", ""),
+            ("下移项", ""),
+            ("删除项", ""),
+            ("标题", ""),
+            ("图标", ""),
+            ("单项模板", ""),
+            ("单列", "col"),
+            ("单行", "row"),
+            ("横流", "flow_hz"),
+            ("竖流", "flow_vt"),
+            ("列距,行距", ""),
+        ] {
+            if action == "子项" && !tree
+                || items.is_empty()
+                    && mode.is_empty()
+                    && !matches!(action, "新增" | "默认模板" | "列距,行距")
+            {
+                continue;
+            }
+            bar =
+                bar.child(
+                    button(action)
+                        .px_2()
+                        .when(mode == layout, |b| b.bg(rgb(0x226452)))
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.list_action(action, window, cx)
+                        })),
+                );
+        }
+        panel.child(bar)
+    }
     fn inspector(&self, cx: &mut Context<Self>) -> Div {
         let mut pane = div()
             .flex_1()
@@ -809,6 +1029,7 @@ impl Editor {
         pane = pane.child(self.controller_panel(cx));
         if self.editing.is_none() {
             pane = pane
+                .child(self.list_panel(cx))
                 .child(self.group_panel(cx))
                 .child(self.relation_panel(cx));
         }
@@ -816,12 +1037,15 @@ impl Editor {
             pane = pane.child(
                 div()
                     .p_3()
-                    .child(if key.starts_with("删除") {
+                    .child(if key == "列表 · 删除项" {
+                        "删除当前项及全部子节点，输入“删除”确认".to_string()
+                    } else if key.starts_with("删除") {
                         format!("{key} · 将清理关联 Gear，输入“删除”确认")
                     } else {
                         format!("编辑   {key}")
                     })
                     .child(self.value.clone())
+                    .child(self.list_picker(key, cx))
                     .child(
                         div()
                             .mt_2()

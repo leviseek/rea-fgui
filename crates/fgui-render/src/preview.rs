@@ -43,6 +43,8 @@ pub struct Frame {
 }
 #[derive(Default)]
 pub struct Renderer {
+    /// Transient editor selection in a root list; nested components keep their design state.
+    pub list_selection: Option<(String, usize)>,
     images: HashMap<PathBuf, Arc<RgbaImage>>,
     fonts: Fonts,
 }
@@ -971,7 +973,7 @@ impl<'a> Scene<'a> {
                         .draw(&mut self.frame, el, text, b, clip, c);
                 }
                 "graph" => self.frame.graph(el, b, clip, alpha),
-                "list" => self.list(el, b, clip, alpha),
+                "list" | "tree" => self.list(el, b, clip, alpha),
                 kind => {
                     self.frame.warnings.insert(kind.into());
                 }

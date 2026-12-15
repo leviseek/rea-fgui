@@ -228,16 +228,27 @@ impl Scene<'_> {
         });
         let row = el.attr("layout") == Some("row");
         let flow = el.attr("layout") == Some("flow_hz");
+        let vertical = el.attr("layout") == Some("flow_vt");
+        let mut column_w = 0;
+        let preview = self
+            .renderer
+            .list_selection
+            .as_ref()
+            .filter(|(id, _)| self.stack.len() == 1 && el.attr("id") == Some(id.as_str()))
+            .map(|(_, index)| *index);
         let automatic = el.attr("autoItemSize") != Some("false");
         let lines = num(el.attr("lineGap"), 0);
-        let cols = num(el.attr("colGap"), if flow { 0 } else { lines });
+        let cols = num(el.attr("colGap"), if flow || vertical { 0 } else { lines });
         let mut x = 0i32;
         let mut y = 0i32;
         let mut line_h = 0;
         let mut bottom = 0;
-        let tree = el.attr("treeView") == Some("true");
+        let tree = el.name == "tree" || matches!(el.attr("treeView"), Some("true" | "1"));
+        let mut index = 0;
         let mut items = el.elems().filter(|e| e.name == "item").peekable();
         while let Some(item) = items.next() {
+            let item_index = index;
+            index += 1;
             if self.remaining == 0 {
                 self.frame.warnings.insert("node limit".into());
                 break;
@@ -294,11 +305,19 @@ impl Scene<'_> {
                     }
                 }
             }
-            if automatic && !row && !flow {
+            if automatic && !row && !flow && !vertical {
                 w = width;
             }
             if automatic && row {
                 h = height;
+            }
+            if vertical && y > 0 && y + h > height {
+                y = 0;
+                x = (x + column_w + cols).clamp(-1_000_000, 1_000_000);
+                column_w = 0;
+            }
+            if vertical {
+                column_w = column_w.max(w);
             }
             if flow && x > 0 && x + w > width {
                 x = 0;
@@ -349,11 +368,16 @@ impl Scene<'_> {
                     item
                 };
                 let mut selected;
-                let host = if first
-                    && el
-                        .attr("selectionController")
-                        .is_some_and(|s| !s.is_empty())
-                {
+                let active = preview.map_or_else(
+                    || {
+                        first
+                            && el
+                                .attr("selectionController")
+                                .is_some_and(|s| !s.is_empty())
+                    },
+                    |i| i == item_index,
+                );
+                let host = if active {
                     selected = host.clone();
                     for ctrl in c.doc.root.elems().filter(|e| e.name == "controller") {
                         let pages = ctrl

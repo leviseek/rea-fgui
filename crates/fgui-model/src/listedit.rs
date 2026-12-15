@@ -428,3 +428,162 @@ impl Project {
         })
     }
 }
+// Tree rows are stored in preorder. An edit changes one contiguous subtree, never its neighbours' levels.
+fn invalid_list(msg: &str) -> Error {
+    Error::Invalid(msg.into())
+}
+impl Component {
+    pub(crate) fn edit_list(&mut self, op: &crate::StructOp) -> Result<()> {
+        let style = detect_style(self);
+        let action = op.kind.as_deref().unwrap_or_default();
+        let value = op.name.as_deref().unwrap_or_default();
+        if op.element.is_empty() || value.chars().any(char::is_control) {
+            return Err(invalid_list("请单选列表并使用单行文本"));
+        }
+        let dl = self
+            .doc
+            .root
+            .children_mut()
+            .find(|e| e.name == "displayList")
+            .ok_or_else(|| invalid_list("缺少显示列表"))?;
+        if dl
+            .elems()
+            .filter(|e| e.attr("id") == Some(&op.element))
+            .count()
+            != 1
+        {
+            return Err(invalid_list("列表 ID 无效或重复"));
+        }
+        let list = dl
+            .children_mut()
+            .find(|e| e.attr("id") == Some(&op.element))
+            .unwrap();
+        if !is_list_element(list) || matches!(list.attr("locked"), Some("true" | "1")) {
+            return Err(invalid_list("请先选择未锁定的列表或树"));
+        }
+        let tree = list.name == "tree" || matches!(list.attr("treeView"), Some("true" | "1"));
+        match action {
+            "layout" => {
+                if !matches!(value, "col" | "row" | "flow_hz" | "flow_vt") {
+                    return Err(invalid_list("不支持的列表布局"));
+                }
+                if value == "col" {
+                    list.remove_attr("layout");
+                } else {
+                    list.set_attr("layout", value);
+                }
+                return Ok(());
+            }
+            "gaps" => {
+                let (x, y) = value
+                    .split_once(',')
+                    .ok_or_else(|| invalid_list("请输入列间距,行间距"))?;
+                let gap = |s: &str| {
+                    s.trim()
+                        .parse::<i32>()
+                        .ok()
+                        .filter(|v| (-4096..=4096).contains(v))
+                        .ok_or_else(|| invalid_list("间距须为 -4096 至 4096 的整数"))
+                };
+                let (x, y) = (gap(x)?, gap(y)?);
+                list.set_attr("colGap", &x.to_string());
+                list.set_attr("lineGap", &y.to_string());
+                return Ok(());
+            }
+            "defaultItem" => {
+                if !value.starts_with("ui://") {
+                    return Err(invalid_list("请选择组件模板"));
+                }
+                list.set_attr("defaultItem", value);
+                return Ok(());
+            }
+            _ => {}
+        }
+        let index = op.index.unwrap_or(0);
+        let positions = item_child_positions(list);
+        let count = positions.len();
+        if index >= count && !(count == 0 && index == 0 && action == "add") {
+            return Err(invalid_list("请先选择列表项"));
+        }
+        if matches!(action, "title" | "icon" | "url") {
+            let item = item_mut(list, index).unwrap();
+            if value.is_empty() && action != "title" {
+                item.remove_attr(action);
+            } else {
+                item.set_attr(action, value);
+            }
+            return Ok(());
+        }
+        let mut levels = Vec::<usize>::new();
+        for item in list.elems().filter(|e| e.name == "item") {
+            let level = if tree {
+                match item.attr("level") {
+                    None | Some("undefined") => 0,
+                    Some(s) => s.parse::<usize>().map_err(|_| invalid_list("树层级无效"))?,
+                }
+            } else {
+                0
+            };
+            if level > levels.last().map_or(0, |n| n + 1) {
+                return Err(invalid_list("树层级不连续"));
+            }
+            levels.push(level);
+        }
+        let level = levels.get(index).copied().unwrap_or(0);
+        let end_of = |i: usize| {
+            (i + 1..count)
+                .find(|j| levels[*j] <= levels[i])
+                .unwrap_or(count)
+        };
+        let end = end_of(index);
+        match action {
+            "add" | "child" => {
+                if action == "child" && !tree {
+                    return Err(invalid_list("请先选择树节点"));
+                }
+                if list.attr("defaultItem").is_none_or(str::is_empty) {
+                    return Err(invalid_list("请先选择默认模板"));
+                }
+                let mut item = crate::structedit::build_element("item", &BTreeMap::new());
+                if tree {
+                    item.set_attr(
+                        "level",
+                        &(level + usize::from(action == "child")).to_string(),
+                    );
+                }
+                insert_item(list, end, item, 2, &style);
+            }
+            "remove" => {
+                if end > index + 1 && value != "删除" {
+                    return Err(invalid_list("删除将包括子节点，请输入删除确认"));
+                }
+                for i in (index..end).rev() {
+                    remove_item(list, i, false)?;
+                }
+            }
+            "up" | "down" => {
+                let (first, mid, last) = if action == "up" {
+                    let prev = (0..index)
+                        .rev()
+                        .find(|i| levels[*i] <= level)
+                        .filter(|i| levels[*i] == level)
+                        .ok_or_else(|| invalid_list("已是同级首项"))?;
+                    (prev, index, end)
+                } else {
+                    if levels.get(end) != Some(&level) {
+                        return Err(invalid_list("已是同级末项"));
+                    }
+                    (index, end, end_of(end))
+                };
+                // Rotate only item slots so comments, relations and Gear nodes stay in place.
+                for (lo, hi) in [(first, mid), (mid, last), (first, last)] {
+                    for n in 0..(hi - lo) / 2 {
+                        list.children.swap(positions[lo + n], positions[hi - 1 - n]);
+                    }
+                }
+            }
+            _ => return Err(invalid_list("不支持的列表操作")),
+        }
+        Ok(())
+    }
+}

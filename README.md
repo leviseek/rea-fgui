@@ -147,6 +147,8 @@ cargo run -p fgui-render --example sweep -- "工程目录" out/gpui-g2
 cargo run --locked --offline -p fgui-render --example motion_oracle -- "工程目录" out/gpui-motion
 ```
 
+离线复验透明度、缩放和颜色：`cargo test --locked --offline -p fgui-render --test motion_testview`。`tests/fixtures/motion/Probe.xml` 的三个区域分别测试 Linear 透明叠色、以 `(0.25, 0.75)` 为轴心的 Quad.Out 非等比缩放、Sine.InOut 颜色插值。`testview.json` 按采集顺序保存两轮官方 TestView 的第 0～13 帧，行格式为 `[实测秒数, 叠色 RGB, 缩放矩形左上及右下坐标（右下不含）, 颜色 RGB]`。两轮均在隔离工程中用该 XML 替换 `Builder/basic/RefreshButton.xml`，由插件以 0.05 倍速连续采集 `probe`，按实测底色 `#383838` 合成；已逐像素确认这些数据可还原全部 28 张官方图。测试对叠色和颜色逐通道限制差值 ≤1，缩放只允许边缘一像素内的差异，每轮至少 12 张缩放形状完全相同，每帧仍须通过整图 0.5% 门槛。
+
 非循环动效也可用仓库已有的两张 `newVersionShow` 定格图复算：
 
 ```bash

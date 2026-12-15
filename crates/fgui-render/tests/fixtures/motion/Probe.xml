@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component size="192,64" bgColorEnabled="true" bgColor="#383838">
+  <displayList>
+    <graph id="n1" name="underlay" xy="8,8" size="48,48" type="rect" lineSize="0" fillColor="#184880"/>
+    <graph id="n2" name="fade" xy="8,8" size="48,48" type="rect" lineSize="0" fillColor="#f09030"/>
+    <graph id="n3" name="scale" xy="80,16" size="32,32" pivot="0.25,0.75" type="rect" lineSize="0" fillColor="#38d6b0"/>
+    <graph id="n4" name="tint" xy="136,8" size="48,48" type="rect" lineSize="0" fillColor="#e02848"/>
+  </displayList>
+  <transition name="probe" fps="24">
+    <item time="0" type="Alpha" target="n2" tween="true" startValue="0.1" endValue="0.9" duration="12" ease="Linear"/>
+    <item time="0" type="Scale" target="n3" tween="true" startValue="0.5,1.25" endValue="1.5,0.5" duration="12" ease="Quad.Out"/>
+    <item time="0" type="Color" target="n4" tween="true" startValue="#e02848" endValue="#3060e0" duration="12" ease="Sine.InOut"/>
+  </transition>
+</component>

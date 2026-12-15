@@ -52,15 +52,13 @@ impl Renderer {
             let Some(hit) = lists.hits.get(&key) else {
                 return false;
             };
-            let Some(state) = lists.states.get(&hit.path) else {
+            let Some(path) = lists.chain(&hit.path).into_iter().next() else {
                 return false;
             };
-            if state.limit == [0, 0] {
-                return false;
-            }
+            let state = &lists.states[&path];
             let thumb = lists.thumbs.get(&key).copied();
             lists.gestures.drag = Some(Drag {
-                path: hit.path.clone(),
+                path,
                 start,
                 origin: state.offset,
                 thumb,
@@ -74,6 +72,25 @@ impl Renderer {
         let Some(mut drag) = lists.gestures.drag.take() else {
             return false;
         };
+        if !drag.moved && event == "move" {
+            if let Some(pt) = point {
+                let delta = [drag.start[0] - pt[0], drag.start[1] - pt[1]];
+                if let Some(path) = lists.chain(&drag.path).into_iter().find(|p| {
+                    let s = &lists.states[p];
+                    (0..2).any(|i| {
+                        delta[i].abs() >= SLOP
+                            && if delta[i] > 0. {
+                                s.offset[i] < s.limit[i]
+                            } else {
+                                s.offset[i] > 0
+                            }
+                    })
+                }) {
+                    drag.origin = lists.states[&path].offset;
+                    drag.path = path;
+                }
+            }
+        }
         let Some(state) = lists.states.get_mut(&drag.path) else {
             lists.pressed = None;
             return true;

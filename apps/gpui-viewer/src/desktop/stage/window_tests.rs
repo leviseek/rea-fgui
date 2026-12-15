@@ -984,6 +984,71 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         assert_eq!(fs::read_to_string(file).unwrap(), panels);
     });
     redraw(window, cx);
+    // A nested list consumes the wheel first, then its parent takes over at the edge.
+    let nested_scroll = r##"<component size="140,100" overflow="scroll">
+        <displayList>
+            <list id="inventory" xy="5,5" size="60,40" overflow="scroll" defaultItem="ui://abcdefghrt"><item/><item/><item/></list>
+            <graph id="marker" xy="80,60" size="12,10" type="rect" fillColor="#ffff00"/>
+            <component id="buy" src="rt" xy="5,115"><Button sound="ui://abcdefghs1"/></component>
+            <graph id="end" xy="80,150" size="10,10" type="rect" fillColor="#00ffff"/>
+        </displayList>
+    </component>"##;
+    fs::write(file, nested_scroll).unwrap();
+    editor.update(cx, |this, cx| {
+        let entry = this.ws.doc().unwrap().entry;
+        this.ws.close();
+        this.ws.open(entry).unwrap();
+        this.open_runtime(cx);
+    });
+    redraw(window, cx);
+    editor.update(cx, |this, cx| {
+        let run = this.runtime.as_mut().unwrap();
+        run.pointer(Some([15., 35.]), "down");
+        run.pointer(Some([15., 35.]), "up");
+        run.scroll([15., 35.], 20.);
+        let inner = run.paint(&this.ws).unwrap();
+        assert_eq!(inner.pixels[(15, 15)].0, [0, 255, 0, 255]);
+        assert_eq!(inner.pixels[(85, 65)].0, [255, 255, 0, 255]);
+        run.scroll([15., 15.], 20.);
+        let outer = run.paint(&this.ws).unwrap();
+        assert_eq!(
+            outer.pixels[(85, 45)].0,
+            [255, 255, 0, 255],
+            "outer takes over at child boundary"
+        );
+        run.pointer(Some([15., 20.]), "down");
+        run.pointer(Some([15., 10.]), "move");
+        run.pointer(Some([15., 10.]), "up");
+        let drag = run.paint(&this.ws).unwrap();
+        assert_eq!(
+            drag.pixels[(85, 35)].0,
+            [255, 255, 0, 255],
+            "parent owns fresh drag at child edge"
+        );
+        run.pointer(Some([134., 30.]), "down");
+        run.pointer(Some([134., 5.]), "move");
+        run.pointer(Some([134., 5.]), "up");
+        let top = run.paint(&this.ws).unwrap();
+        assert_eq!(
+            top.pixels[(85, 65)].0,
+            [255, 255, 0, 255],
+            "scroll thumb resets panel"
+        );
+        run.scroll([85., 45.], 500.);
+        let end = run.paint(&this.ws).unwrap();
+        assert_eq!(end.pixels[(85, 95)].0, [0, 255, 255, 255]);
+        run.pointer(Some([15., 65.]), "down");
+        let pressed = run.paint(&this.ws).unwrap();
+        assert_eq!(pressed.pixels[(15, 65)].0, [0, 255, 0, 255]);
+        run.pointer(Some([15., 65.]), "up");
+        run.paint(&this.ws).unwrap();
+        #[cfg(windows)]
+        assert_eq!(run.voice_count(), 1);
+        this.exit_runtime(cx);
+        assert!(this.ws.doc().unwrap().undo.is_empty());
+        assert_eq!(fs::read_to_string(file).unwrap(), nested_scroll);
+    });
+    redraw(window, cx);
     // Dragging from a row button must cancel its click, even when released on a button.
     let drag_list = r#"<component size="150,140"><displayList>
         <list id="drag" xy="5,5" size="90,80" overflow="scroll" defaultItem="ui://abcdefghpanel"><item/><item/><item/><item/><item/><item/></list>

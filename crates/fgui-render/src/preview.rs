@@ -1,6 +1,7 @@
 mod affine;
 mod design;
 mod drag;
+mod scroll;
 use crate::{nine_slice, text::Fonts};
 use fgui_model::{Component, Package, Project, ResourceInfo};
 use fgui_xml::Element;
@@ -102,6 +103,7 @@ struct RowHit {
 /// Only enabled by the runtime preview. Paths are instance indices, not resource IDs.
 #[derive(Default)]
 struct LiveLists {
+    visible: BTreeSet<Vec<usize>>,
     gestures: drag::Gestures,
     thumbs: HashMap<usize, drag::Thumb>,
     states: HashMap<Vec<usize>, ListState>,
@@ -175,7 +177,7 @@ impl Renderer {
     pub fn scroll_list(&mut self, point: [f32; 2], pixels: f32) -> bool {
         self.scroll_list_delta(point, [0., pixels])
     }
-    pub fn scroll_list_delta(&mut self, point: [f32; 2], mut delta: [f32; 2]) -> bool {
+    pub fn scroll_list_delta(&mut self, point: [f32; 2], delta: [f32; 2]) -> bool {
         let Some(lists) = &mut self.live_lists else {
             return false;
         };
@@ -186,24 +188,26 @@ impl Renderer {
         else {
             return false;
         };
-        let Some(state) = lists.states.get_mut(&hit.path) else {
-            return false;
-        };
-        if state.horizontal && delta[0] == 0. {
-            delta = [delta[1], 0.];
-        }
+        let chain = lists.chain(&hit.path);
         lists.gestures = drag::Gestures::default();
-        let previous = state.offset;
-        for (axis, d) in delta.into_iter().enumerate() {
-            state.offset[axis] = previous[axis]
-                .saturating_add(d.round() as i32)
-                .clamp(0, state.limit[axis]);
+        for path in chain {
+            let state = lists.states.get_mut(&path).unwrap();
+            let mut delta = delta;
+            if state.horizontal && delta[0] == 0. {
+                delta = [delta[1], 0.];
+            }
+            let previous = state.offset;
+            for (axis, d) in delta.into_iter().enumerate() {
+                state.offset[axis] = previous[axis]
+                    .saturating_add(d.round() as i32)
+                    .clamp(0, state.limit[axis]);
+            }
+            if previous != state.offset {
+                lists.pressed = None;
+                return true;
+            }
         }
-        if previous == state.offset {
-            return false;
-        }
-        lists.pressed = None;
-        true
+        false
     }
     pub fn list_pointer(&mut self, point: Option<[f32; 2]>, event: &str) -> bool {
         self.list_pointer_modified(point, event, false, false)
@@ -507,6 +511,7 @@ struct RowContext {
     pages: std::collections::BTreeMap<String, String>,
 }
 struct Scene<'a> {
+    owners: Vec<(usize, usize)>,
     // One extra path segment per list template. Descendant graphics fall back
     // to this row; only a registered button may claim a separate click.
     rows: Vec<RowContext>,
@@ -665,8 +670,10 @@ impl Renderer {
         if let Some(lists) = &mut self.live_lists {
             lists.hits.clear();
             lists.thumbs.clear();
+            lists.visible.clear();
         }
         let mut scene = Scene {
+            owners: Vec::new(),
             rows: Vec::new(),
             path: vec![],
             local_layer: false,
@@ -690,6 +697,7 @@ impl Renderer {
             if let Some(lists) = &mut scene.renderer.live_lists {
                 lists.hits.clear();
                 lists.thumbs.clear();
+                lists.visible.clear();
             }
             scene.frame.hits = HitMap::default();
             for pixel in scene.frame.pixels.pixels_mut() {
@@ -791,22 +799,22 @@ impl<'a> Scene<'a> {
                 })
         };
         let mut area = area;
-        let fallback = if let Some(context) = self.rows.last() {
-            let row = context.key;
-            let clip = context.clip;
-            area = area.clip(clip);
-            if let (Some(button), Some(lists)) = (key, self.renderer.live_lists.as_mut()) {
-                // A wheel over a child still scrolls its owner. No item index
-                // means this hit can never select a row or collapse a tree.
-                if let Some(mut owner) = lists.hits.get(&row).cloned() {
-                    owner.item = None;
-                    lists.hits.insert(button, owner);
-                }
+        let mut fallback = usize::MAX;
+        if let Some(row) = self.rows.last() {
+            area = area.clip(row.clip);
+            fallback = row.key;
+        }
+        if let Some(&(owner, depth)) = self.owners.last() {
+            if self.rows.last().is_none_or(|r| r.depth <= depth) {
+                fallback = owner;
             }
-            row
-        } else {
-            usize::MAX
-        };
+        }
+        if let (Some(button), Some(lists)) = (key, self.renderer.live_lists.as_mut()) {
+            if let Some(mut owner) = lists.hits.get(&fallback).cloned() {
+                owner.item = None;
+                lists.hits.insert(button, owner);
+            }
+        }
         if area.w > 0 && area.h > 0 {
             self.renderer
                 .runtime_hits
@@ -1049,6 +1057,35 @@ impl<'a> Scene<'a> {
                 || matches!(h.attr("grayed"), Some("true" | "1"))
         });
         self.disabled_depth += usize::from(disabled);
+        let scroll_panel = self.renderer.live_lists.is_some()
+            && root.attr("overflow") == Some("scroll")
+            && self.disabled_depth == 0
+            && !self.local_layer
+            && opacity > 0
+            && self.path.len() == self.stack.len() + self.rows.len()
+            && !self.renderer.button_states.contains_key(&self.path);
+        let mut content_w = 0;
+        let mut offset = [0, 0];
+        if scroll_panel {
+            if let Some(state) = self
+                .renderer
+                .live_lists
+                .as_ref()
+                .and_then(|l| l.states.get(&self.path))
+            {
+                offset = state.offset;
+            }
+            if let Some(key) = self.renderer.add_row_hit(
+                clip,
+                RowHit {
+                    path: self.path.clone(),
+                    item: None,
+                    expanded: None,
+                },
+            ) {
+                self.owners.push((key, self.path.len()));
+            }
+        }
         self.stack.push(comp.path.clone());
         for (index, el) in dl.elems().enumerate() {
             if self.remaining == 0 {
@@ -1242,6 +1279,10 @@ impl<'a> Scene<'a> {
                     b.y -= offset(py, b.h);
                 }
             }
+            content_w = content_w.max(b.x.saturating_sub(bounds.x).saturating_add(b.w));
+            content_h = content_h.max(b.y.saturating_sub(bounds.y).saturating_add(b.h));
+            b.x = b.x.saturating_sub(offset[0]);
+            b.y = b.y.saturating_sub(offset[1]);
             if affine.is_none() && alpha > 0 && !matches!(el.attr("touchable"), Some("false" | "0"))
             {
                 self.runtime_hit(index, b.clip(clip));
@@ -1252,7 +1293,7 @@ impl<'a> Scene<'a> {
                     self.frame.hits.0.push((index, area));
                 }
             }
-            content_h = content_h.max(b.y - bounds.y + b.h);
+
             if self.renderer.live_lists.is_some()
                 && (el.name == "inputtext"
                     || el.name == "text" && matches!(el.attr("input"), Some("true" | "1")))
@@ -1545,7 +1586,10 @@ impl<'a> Scene<'a> {
                 draw(self, b, clip);
             }
         }
-        if host.is_some() {
+        if scroll_panel {
+            self.owners.pop();
+            self.finish_panel(root, bounds, clip, [content_w, content_h], opacity);
+        } else if host.is_some() {
             self.frame.scroll(root, bounds, clip, content_h);
         }
         self.stack.pop();

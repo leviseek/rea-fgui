@@ -546,64 +546,18 @@ impl Scene<'_> {
                     0
                 },
             ];
-            let previous = state.offset;
-            for axis in 0..2 {
-                let limit = state.limit[axis];
-                let span = viewport[axis];
-                state.offset[axis] = state.offset[axis].min(limit);
-                if !bars || span <= 0 || limit == 0 {
-                    continue;
-                }
-                let thumb = ((i64::from(span) * i64::from(span) / i64::from(extent[axis])) as i32)
-                    .clamp(8.min(span), span);
-                let pos = (i64::from(span - thumb) * i64::from(state.offset[axis])
-                    / i64::from(limit)) as i32;
-                let rect = |start, length| {
-                    if axis == 0 {
-                        Box2 {
-                            x: b.x + ml + start,
-                            y: b.y + b.h - mb - 10,
-                            w: length,
-                            h: 8,
-                        }
-                    } else {
-                        Box2 {
-                            x: b.x + b.w - mr - 10,
-                            y: b.y + mt + start,
-                            w: 8,
-                            h: length,
-                        }
-                    }
-                };
-                self.frame
-                    .rect(rect(0, span).clip(clip), [42, 51, 64, alpha]);
-                self.frame
-                    .rect(rect(pos, thumb).clip(clip), [131, 153, 176, alpha]);
-                if let Some(key) = self.renderer.add_row_hit(
-                    rect(pos, thumb).clip(clip),
-                    super::RowHit {
-                        path: self.path.clone(),
-                        item: None,
-                        expanded: None,
-                    },
-                ) {
-                    if let Some(lists) = &mut self.renderer.live_lists {
-                        lists.thumbs.insert(
-                            key,
-                            super::drag::Thumb {
-                                axis,
-                                travel: span - thumb,
-                            },
-                        );
-                    }
-                }
-            }
-            if previous != state.offset {
-                self.renderer.lists_changed = true;
-            }
-            if let Some(lists) = &mut self.renderer.live_lists {
-                lists.states.insert(self.path.clone(), state);
-            }
+            self.finish_scroll(
+                state,
+                super::scroll::Viewport {
+                    bounds: b,
+                    clip,
+                    margin: [mt, mb, ml, mr],
+                    size: viewport,
+                    extent,
+                    bars,
+                    alpha,
+                },
+            );
             return;
         }
         for (i, a) in LIST_ALPHA.iter().enumerate() {

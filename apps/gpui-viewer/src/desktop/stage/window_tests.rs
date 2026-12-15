@@ -33,7 +33,7 @@ fn native_canvas_window() {
     wav.resize(1644, 0);
     fs::write(assets.join("tone.wav"), wav).unwrap();
     fs::write(assets.join("Runtime.xml"),r##"<component size="40,20" extention="Button"><controller name="button" pages="0,up,1,down,2,over,3,selectedOver"/><displayList><graph id="fill" type="rect" size="40,20" fillColor="#ff0000"><gearColor controller="button" pages="1,2,3" values="#00ff00|#0000ff|#ffffff"/></graph></displayList><Button mode="Radio"/></component>"##).unwrap();
-    fs::write(assets.join("Panel.xml"),r##"<component size="75,40"><controller name="local" pages="0,off,1,on"/><displayList><component id="same" src="rt" xy="10,5"><Button controller="local" page="1"/></component><graph id="marker" xy="55,5" size="10,10" type="rect" fillColor="#ffff00"><gearDisplay controller="local" pages="1"/></graph></displayList></component>"##).unwrap();
+    fs::write(assets.join("Panel.xml"),r##"<component size="75,40"><controller name="local" pages="0,off,1,on"><action type="play_transition" transitionName="slide" toPage="1" stopOnExit="true"/></controller><displayList><component id="same" src="rt" xy="10,5"><Button controller="local" page="1"/></component><graph id="marker" xy="55,5" size="10,10" type="rect" fillColor="#ffff00"><gearDisplay controller="local" pages="1"/></graph><graph id="swatch" type="rect" xy="5,27" size="10,9" fillColor="#0000ff"/></displayList><transition name="slide" fps="24"><item type="XY" time="0" target="swatch" value="55,27"/><item type="XY" time="240" target="swatch" value="45,27"/></transition></component>"##).unwrap();
     for (file, kind) in [("Slider.xml", "Slider"), ("Progress.xml", "ProgressBar")] {
         fs::write(assets.join(file),format!(r##"<component size="100,16" extention="{kind}"><displayList><graph id="bar" name="bar" xy="0,0" size="100,10" type="rect" fillColor="#00ff00"/></displayList><{kind}/></component>"##)).unwrap();
     }
@@ -833,7 +833,7 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
             [255, 255, 255, 255],
             "selectedOver"
         );
-        assert_eq!(run.active_name(), Some("flash"));
+        assert_eq!(run.motion_names(), ["flash"]);
         assert_eq!(this.ws.doc().unwrap().pages["tab"], "0");
         cx.notify();
     });
@@ -1154,6 +1154,111 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         this.exit_runtime(cx);
         assert!(this.ws.doc().unwrap().undo.is_empty());
         assert_eq!(fs::read_to_string(file).unwrap(), multiline_xml);
+    });
+    redraw(window, cx);
+    // Each root action must contribute to the same frame, including the first one.
+    let parallel = r##"<component size="180,90">
+        <controller name="mode" pages="a,Off,b,On">
+            <action type="play_transition" toPage="b" transitionName="west" stopOnExit="true"/>
+            <action type="play_transition" toPage="b" transitionName="east"/>
+        </controller>
+        <displayList>
+            <component id="toggle" src="rt" xy="5,5"><Button controller="mode" page="b"/></component>
+            <graph id="w" xy="5,55" size="10,10" type="rect" fillColor="#ff0000"/>
+            <graph id="e" xy="95,55" size="10,10" type="rect" fillColor="#00ff00"/>
+        </displayList>
+        <transition name="west" fps="24"><item type="XY" target="w" time="0" value="35,55"/></transition>
+        <transition name="east" fps="24"><item type="XY" target="e" time="0" value="125,55"/></transition>
+    </component>"##;
+    fs::write(file, parallel).unwrap();
+    editor.update(cx, |this, cx| {
+        let entry = this.ws.doc().unwrap().entry;
+        this.ws.close();
+        this.ws.open(entry).unwrap();
+        this.open_runtime(cx);
+    });
+    redraw(window, cx);
+    editor.update(cx, |this, cx| {
+        let run = this.runtime.as_mut().unwrap();
+        run.pointer(Some([15., 15.]), "down");
+        run.pointer(Some([15., 15.]), "up");
+        let frame = run.paint(&this.ws).unwrap();
+        assert_eq!(
+            frame.pixels[(40, 60)].0,
+            [255, 0, 0, 255],
+            "first concurrent transition"
+        );
+        assert_eq!(frame.pixels[(130, 60)].0, [0, 255, 0, 255]);
+        this.exit_runtime(cx);
+        assert!(this.ws.doc().unwrap().undo.is_empty());
+        assert_eq!(fs::read_to_string(file).unwrap(), parallel);
+    });
+    redraw(window, cx);
+    // Both instances use the same timeline resource. The first one can leave while the other runs.
+    let twins = r##"<component size="190,95">
+        <controller name="tab" pages="a,Off,b,On,c,Right">
+            <action type="change_page" toPage="b" objectId="lhs" controller="local" targetPage="1"/>
+            <action type="change_page" toPage="b" objectId="rhs" controller="local" targetPage="1"/>
+            <action type="change_page" toPage="c" objectId="lhs" controller="local" targetPage="0"/>
+            <action type="play_transition" toPage="b" transitionName="header"/>
+        </controller>
+        <displayList>
+            <component id="start" src="rt" xy="5,5"><Button controller="tab" page="b"/></component>
+            <component id="stop" src="rt" xy="55,5"><Button controller="tab" page="c"/></component>
+            <component id="lhs" src="panel" xy="5,40"/>
+            <component id="rhs" src="panel" xy="90,40"/>
+            <graph id="flag" xy="110,5" size="8,8" type="rect" fillColor="#00ffff"/>
+        </displayList>
+        <transition name="header"><item type="XY" time="0" target="flag" value="145,5"/></transition>
+    </component>"##;
+    fs::write(file, twins).unwrap();
+    editor.update(cx, |this, cx| {
+        let entry = this.ws.doc().unwrap().entry;
+        this.ws.close();
+        this.ws.open(entry).unwrap();
+        this.open_runtime(cx);
+    });
+    redraw(window, cx);
+    editor.update(cx, |this, cx| {
+        let run = this.runtime.as_mut().unwrap();
+        run.pointer(Some([15., 15.]), "down");
+        run.pointer(Some([15., 15.]), "up");
+        let frame = run.paint(&this.ws).unwrap();
+        assert_eq!(run.motion_names(), ["slide", "slide", "header"]);
+        for x in [65, 150] {
+            assert_eq!(frame.pixels[(x, 71)].0, [0, 0, 255, 255]);
+        }
+        assert_eq!(frame.pixels[(149, 9)].0, [0, 255, 255, 255]);
+        run.pointer(Some([65., 15.]), "down");
+        run.pointer(Some([65., 15.]), "up");
+        let frame = run.paint(&this.ws).unwrap();
+        assert_eq!(run.motion_names(), ["slide", "header"]);
+        assert_eq!(frame.pixels[(65, 71)].0, [32, 32, 32, 255]);
+        assert_eq!(frame.pixels[(15, 71)].0, [0, 0, 255, 255]);
+        assert_eq!(frame.pixels[(150, 71)].0, [0, 0, 255, 255]);
+        let after = std::time::Instant::now() + std::time::Duration::from_secs(11);
+        let later = run.paint_content(&this.ws, after).unwrap();
+        assert_eq!(
+            later.pixels[(140, 71)].0,
+            [0, 0, 255, 255],
+            "remaining instance reaches its final pose"
+        );
+        assert_eq!(later.pixels[(150, 71)].0, [32, 32, 32, 255]);
+        assert_eq!(
+            later.pixels[(15, 71)].0,
+            [0, 0, 255, 255],
+            "stopped instance stays at its initial position"
+        );
+        assert_eq!(later.pixels[(149, 9)].0, [0, 255, 255, 255]);
+        assert_eq!(frame.pixels[(149, 9)].0, [0, 255, 255, 255]);
+        this.open_runtime(cx);
+    });
+    redraw(window, cx);
+    editor.update(cx, |this, cx| {
+        assert!(this.runtime.as_ref().unwrap().motion_names().is_empty());
+        this.exit_runtime(cx);
+        assert!(this.ws.doc().unwrap().undo.is_empty());
+        assert_eq!(fs::read_to_string(file).unwrap(), twins);
     });
     redraw(window, cx);
     // A root click switches a sibling controller, which targets only one copy of a panel.

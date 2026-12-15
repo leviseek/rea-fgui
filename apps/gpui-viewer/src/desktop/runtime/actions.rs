@@ -96,7 +96,13 @@ impl Runtime {
     pub(super) fn change_at(&mut self, path: &[usize], controller: String, page: String) {
         let mut active = BTreeSet::new();
         let mut budget = 1024;
-        self.dispatch_page((path.to_vec(), controller), page, &mut active, &mut budget);
+        self.dispatch_page(
+            (path.to_vec(), controller),
+            page,
+            &mut active,
+            &mut budget,
+            Instant::now(),
+        );
     }
     fn dispatch_page(
         &mut self,
@@ -104,6 +110,7 @@ impl Runtime {
         page: String,
         active: &mut BTreeSet<Address>,
         budget: &mut usize,
+        now: Instant,
     ) {
         if *budget == 0 || active.len() >= 64 || active.contains(&source) {
             return;
@@ -138,44 +145,13 @@ impl Runtime {
             if action.attr("type") == Some("change_page") {
                 if matched {
                     if let Some((next, value)) = self.actions.target(&source, action, selected) {
-                        self.dispatch_page(next, value, active, budget);
+                        self.dispatch_page(next, value, active, budget, now);
                     }
                 }
-            } else if source.0.is_empty() {
-                self.play_action(action, matched);
+            } else {
+                self.player.action(&source.0, action, matched, now);
             }
         }
         active.remove(&source);
-    }
-    fn play_action(&mut self, action: &Element, matched: bool) {
-        let Some(index) = self
-            .clips
-            .iter()
-            .position(|clip| Some(clip.name.as_str()) == action.attr("transitionName"))
-        else {
-            return;
-        };
-        if matched {
-            let delay = action
-                .attr("delay")
-                .and_then(|s| s.parse::<f64>().ok())
-                .filter(|v| v.is_finite() && *v >= 0.)
-                .unwrap_or(0.);
-            let times = action
-                .attr("playTimes")
-                .and_then(|s| s.parse().ok())
-                .unwrap_or(1);
-            self.play = Some(Playback {
-                index,
-                start: Instant::now(),
-                delay,
-                times,
-                done: false,
-            });
-        } else if action.attr("stopOnExit") == Some("true")
-            && self.play.as_ref().is_some_and(|p| p.index == index)
-        {
-            self.play = None;
-        }
     }
 }

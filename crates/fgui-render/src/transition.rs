@@ -265,6 +265,9 @@ impl Transition {
             .collect()
     }
     pub fn sample(&self, base: &Component, frame: f64) -> Component {
+        Self::sample_many(base, &[(self, frame)])
+    }
+    pub(crate) fn sample_many(base: &Component, motions: &[(&Self, f64)]) -> Component {
         let mut out = Component {
             package: base.package.clone(),
             name: base.name.clone(),
@@ -277,47 +280,49 @@ impl Transition {
             .children_mut()
             .find(|e| e.name == "displayList")
         {
-            for t in self.tracks.iter().take_while(|t| t.start <= frame) {
-                let Some(el) = list
-                    .children_mut()
-                    .find(|e| e.attr("id") == Some(t.target.as_str()))
-                else {
-                    continue;
-                };
-                let p = t.progress(frame);
-                let mix = |a: f64, b: f64| a + (b - a) * p;
-                match t.action {
-                    Action::Pair(key, a, b) => {
-                        if matches!(key, "xy" | "size") {
-                            let gear = if key == "xy" { "gearXY" } else { "gearSize" };
-                            el.children
-                                .retain(|n| !matches!(n,Node::Elem(e) if e.name==gear));
-                        }
-                        let coord = |i: usize| {
-                            let v = mix(a[i], b[i]);
-                            match key {
-                                "xy" => v.round(),
-                                "size" => v.round().clamp(0., 65536.),
-                                _ => v,
+            for &(clip, frame) in motions {
+                for t in clip.tracks.iter().take_while(|t| t.start <= frame) {
+                    let Some(el) = list
+                        .children_mut()
+                        .find(|e| e.attr("id") == Some(t.target.as_str()))
+                    else {
+                        continue;
+                    };
+                    let p = t.progress(frame);
+                    let mix = |a: f64, b: f64| a + (b - a) * p;
+                    match t.action {
+                        Action::Pair(key, a, b) => {
+                            if matches!(key, "xy" | "size") {
+                                let gear = if key == "xy" { "gearXY" } else { "gearSize" };
+                                el.children
+                                    .retain(|n| !matches!(n,Node::Elem(e) if e.name==gear));
                             }
-                        };
-                        el.set_attr(key, &format!("{},{}", coord(0), coord(1)));
-                    }
-                    Action::Rotation(a, b) => el.set_attr("rotation", &mix(a, b).to_string()),
-                    Action::Color(key, a, b) => {
-                        el.children
-                            .retain(|n| !matches!(n,Node::Elem(e) if e.name=="gearColor"));
-                        let c = |i: usize| mix(f64::from(a[i]), f64::from(b[i])).round() as u8;
-                        el.set_attr(
-                            key,
-                            &format!("#{:02x}{:02x}{:02x}{:02x}", c(3), c(0), c(1), c(2)),
-                        );
-                    }
-                    Action::Opacity(a, b) => {
-                        el.set_attr("alpha", &mix(a, b).clamp(0., 1.).to_string())
-                    }
-                    Action::Visible(on) => {
-                        el.set_attr("visible", if on { "true" } else { "false" })
+                            let coord = |i: usize| {
+                                let v = mix(a[i], b[i]);
+                                match key {
+                                    "xy" => v.round(),
+                                    "size" => v.round().clamp(0., 65536.),
+                                    _ => v,
+                                }
+                            };
+                            el.set_attr(key, &format!("{},{}", coord(0), coord(1)));
+                        }
+                        Action::Rotation(a, b) => el.set_attr("rotation", &mix(a, b).to_string()),
+                        Action::Color(key, a, b) => {
+                            el.children
+                                .retain(|n| !matches!(n,Node::Elem(e) if e.name=="gearColor"));
+                            let c = |i: usize| mix(f64::from(a[i]), f64::from(b[i])).round() as u8;
+                            el.set_attr(
+                                key,
+                                &format!("#{:02x}{:02x}{:02x}{:02x}", c(3), c(0), c(1), c(2)),
+                            );
+                        }
+                        Action::Opacity(a, b) => {
+                            el.set_attr("alpha", &mix(a, b).clamp(0., 1.).to_string())
+                        }
+                        Action::Visible(on) => {
+                            el.set_attr("visible", if on { "true" } else { "false" })
+                        }
                     }
                 }
             }

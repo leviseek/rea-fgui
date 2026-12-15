@@ -1,6 +1,7 @@
 //! Runtime interaction is isolated from document selection, Gear state and undo history.
 mod actions;
 mod fields;
+mod playback;
 mod widgets;
 use super::*;
 use fgui_render::{HitMap, Renderer, Transition};
@@ -15,6 +16,7 @@ struct Control {
 }
 #[derive(Default)]
 struct Instances {
+    player: playback::Player,
     actions: actions::Actions,
     buttons: BTreeMap<usize, Control>,
     panels: BTreeMap<Vec<usize>, Panel>,
@@ -77,6 +79,7 @@ impl Instances {
         }
         self.stack.push(base.path.clone());
         self.actions.register(path, &base.doc.root);
+        self.player.register(ws, pkg, base, path);
         if let Some(list) = base.doc.root.elems().find(|e| e.name == "displayList") {
             for (i, el) in list
                 .elems()
@@ -149,13 +152,6 @@ impl Instances {
         self.stack.pop();
     }
 }
-struct Playback {
-    index: usize,
-    start: Instant,
-    delay: f64,
-    times: i32,
-    done: bool,
-}
 pub(super) struct Runtime {
     actions: actions::Actions,
     pub(super) fields: Vec<Entity<TextInput>>,
@@ -163,8 +159,7 @@ pub(super) struct Runtime {
     field_cache: BTreeMap<Vec<usize>, Entity<TextInput>>,
     pub(super) widgets: widgets::Widgets,
     base: fgui_model::Component,
-    clips: Vec<Transition>,
-    play: Option<Playback>,
+    player: playback::Player,
     pub(super) pages: BTreeMap<String, String>,
     buttons: BTreeMap<usize, Control>,
     panels: BTreeMap<Vec<usize>, Panel>,
@@ -182,7 +177,7 @@ impl Runtime {
         let doc = ws.doc().ok_or("未打开组件")?;
         let base = doc.motion_snapshot(ws)?;
         let pkg = &ws.project.packages[ws.entries[doc.entry].package];
-        let clips = Transition::read_linked(&ws.project, pkg, &base);
+
         let mut instances = Instances::default();
         instances.scan(ws, pkg, &base, &mut Vec::new());
         Ok(Self {
@@ -191,12 +186,12 @@ impl Runtime {
             field_cache: BTreeMap::new(),
             widgets: widgets::Widgets::read(ws, pkg, &base),
             base,
-            clips,
+            player: instances.player,
             actions: instances.actions,
             buttons: instances.buttons,
             panels: instances.panels,
             pages: doc.pages.clone(),
-            play: None,
+
             hits: Default::default(),
             hover: None,
             pressed: None,
@@ -241,10 +236,9 @@ impl Runtime {
             "up"
         }
     }
-    pub(super) fn active_name(&self) -> Option<&str> {
-        self.play
-            .as_ref()
-            .map(|p| self.clips[p.index].name.as_str())
+    #[cfg(test)]
+    pub(super) fn motion_names(&self) -> Vec<&str> {
+        self.player.names().collect()
     }
     fn click(&mut self, i: usize) {
         let c = &self.buttons[&i];
@@ -339,11 +333,15 @@ impl Runtime {
     }
     pub(super) fn paint(&mut self, ws: &Workspace) -> Result<fgui_render::Frame, String> {
         self.renderer.widget_indices = self.widgets.keys().collect();
-        let mut frame = self.paint_content(ws)?;
+        let mut frame = self.paint_content(ws, Instant::now())?;
         self.paint_menu(&mut frame);
         Ok(frame)
     }
-    fn paint_content(&mut self, ws: &Workspace) -> Result<fgui_render::Frame, String> {
+    pub(super) fn paint_content(
+        &mut self,
+        ws: &Workspace,
+        now: Instant,
+    ) -> Result<fgui_render::Frame, String> {
         let doc = ws.doc().ok_or("未打开组件")?;
         let pkg = &ws.project.packages[ws.entries[doc.entry].package];
         self.renderer.button_states = self
@@ -357,33 +355,9 @@ impl Runtime {
             .map(|(path, panel)| (path.clone(), panel.pages.clone()))
             .collect();
         self.dirty = false;
-        if let Some(play) = &mut self.play {
-            let clip = &self.clips[play.index];
-            let elapsed = play.start.elapsed().as_secs_f64() - play.delay;
-            if elapsed >= 0. {
-                let mut frame = elapsed * clip.fps;
-                if !clip.looping {
-                    if clip.duration == 0.
-                        || play.times > 0 && frame >= clip.duration * f64::from(play.times)
-                    {
-                        frame = clip.duration;
-                        play.done = true;
-                    } else {
-                        frame = frame.rem_euclid(clip.duration);
-                    }
-                }
-                return self.renderer.render_transition(
-                    &ws.project,
-                    pkg,
-                    &self.base,
-                    &self.pages,
-                    clip,
-                    frame.floor(),
-                );
-            }
-        }
+        let frames = self.player.frames(now);
         self.renderer
-            .render_component(&ws.project, pkg, &self.base, &self.pages)
+            .render_motions(&ws.project, pkg, &self.base, &self.pages, &frames)
     }
 }
 impl Editor {
@@ -415,7 +389,7 @@ impl Editor {
     }
     pub(super) fn runtime_view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let run = self.runtime.as_mut().unwrap();
-        if run.dirty || run.play.as_ref().is_some_and(|p| !p.done) {
+        if run.dirty || run.player.ticking() {
             if let Some(old) = self.motion_image.take() {
                 cx.drop_image(old, Some(window));
             }
@@ -432,11 +406,11 @@ impl Editor {
                     run.hits = Default::default();
                     run.fields.clear();
                     run.field_rects.clear();
-                    run.play = None;
+                    run.player.clear();
                 }
             }
         }
-        if run.play.as_ref().is_some_and(|p| !p.done) {
+        if run.player.ticking() {
             window.request_animation_frame();
         }
         let bounds = run.bounds.clone();
@@ -509,7 +483,7 @@ impl Editor {
                     .map(|(k, v)| format!("{k}: {v}"))
                     .collect::<Vec<_>>()
                     .join("  "),
-                run.active_name().unwrap_or_default()
+                run.player.names().collect::<Vec<_>>().join("、")
             )
         });
         div()

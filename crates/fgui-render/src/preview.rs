@@ -437,12 +437,14 @@ fn decode(path: &Path, dimensions: [Option<i32>; 2]) -> Option<RgbaImage> {
         Some(image::open(path).ok()?.into_rgba8())
     }
 }
+type Motions<'a> = HashMap<Vec<usize>, Vec<(&'a crate::Transition, f64)>>;
 struct Scene<'a> {
     selected: &'a std::collections::BTreeMap<String, String>,
     project: &'a Project,
     renderer: &'a mut Renderer,
     frame: Frame,
-    motion: Option<(&'a crate::Transition, f64)>,
+    motion: Vec<(&'a crate::Transition, f64)>,
+    local_motions: &'a Motions<'a>,
     stack: Vec<PathBuf>,
     path: Vec<usize>,
     local_layer: bool,
@@ -510,7 +512,7 @@ impl Renderer {
         comp: &Component,
         selected: &std::collections::BTreeMap<String, String>,
     ) -> Result<Frame, String> {
-        self.render_scene(project, pkg, comp, selected, None)
+        self.render_motions(project, pkg, comp, selected, &HashMap::new())
     }
     pub fn render_transition(
         &mut self,
@@ -521,22 +523,27 @@ impl Renderer {
         clip: &crate::Transition,
         frame: f64,
     ) -> Result<Frame, String> {
-        self.render_scene(
-            project,
-            pkg,
-            &clip.sample(base, frame),
-            selected,
-            Some((clip, frame)),
-        )
+        let motions = HashMap::from([(Vec::new(), vec![(clip, frame)])]);
+        self.render_motions(project, pkg, base, selected, &motions)
     }
-    fn render_scene(
+    /// Sample controller-triggered transitions by display-list instance path.
+    /// Parent timeline triggers are composed first, then local actions in trigger order.
+    pub fn render_motions(
         &mut self,
         project: &Project,
         pkg: &Package,
-        comp: &Component,
+        base: &Component,
         selected: &std::collections::BTreeMap<String, String>,
-        motion: Option<(&crate::Transition, f64)>,
+        local_motions: &Motions<'_>,
     ) -> Result<Frame, String> {
+        let motion = local_motions.get(&Vec::new()).cloned().unwrap_or_default();
+        let sampled;
+        let comp = if motion.is_empty() {
+            base
+        } else {
+            sampled = crate::Transition::sample_many(base, &motion);
+            &sampled
+        };
         let [w, mut h] = pair(comp.doc.root.attr("size"));
         // 底部扩展关系会随控制器首页的目标组位移改变根画布高度。
         let root = &comp.doc.root;
@@ -595,7 +602,8 @@ impl Renderer {
             project,
             renderer: self,
             frame,
-            motion,
+            motion: motion.clone(),
+            local_motions,
             stack: vec![],
             remaining: 20000,
         };
@@ -724,7 +732,7 @@ impl<'a> Scene<'a> {
         opacity: u8,
     ) {
         // Consume the incoming clock so list templates and unrelated siblings stay static.
-        let motion = self.motion.take();
+        let motion = std::mem::take(&mut self.motion);
         if self.stack.len() >= 32 || self.stack.contains(&comp.path) {
             self.frame.warnings.insert("cycle".into());
             return;
@@ -1284,14 +1292,24 @@ impl<'a> Scene<'a> {
                             }
                         }
                     }
-                    let nested = motion.and_then(|(parent, f)| parent.child_at(el.attr("id")?, f));
                     scene.path.push(index);
-                    if let Some((child, time)) = nested {
-                        let sampled = child.sample(&c, time);
+                    let mut nested = Vec::new();
+                    if let Some(id) = el.attr("id") {
+                        nested.extend(
+                            motion
+                                .iter()
+                                .filter_map(|(parent, f)| parent.child_at(id, *f)),
+                        );
+                    }
+                    if let Some(local) = scene.local_motions.get(&scene.path) {
+                        nested.extend_from_slice(local);
+                    }
+                    if nested.is_empty() {
+                        scene.component(target, &c, b, clip, Some(&instance), alpha);
+                    } else {
+                        let sampled = crate::Transition::sample_many(&c, &nested);
                         scene.motion = nested;
                         scene.component(target, &sampled, b, clip, Some(&instance), alpha);
-                    } else {
-                        scene.component(target, &c, b, clip, Some(&instance), alpha);
                     }
                     scene.path.pop();
                     return;

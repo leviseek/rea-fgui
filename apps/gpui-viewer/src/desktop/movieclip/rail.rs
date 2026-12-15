@@ -22,7 +22,7 @@ impl Render for FrameDrag {
     }
 }
 impl Player {
-    fn rail_enabled(&self) -> bool {
+    pub(super) fn rail_enabled(&self) -> bool {
         !self.busy
             && self.confirm.is_none()
             && self.fields.is_none()
@@ -63,7 +63,7 @@ impl Player {
         } else {
             self.reset_selection(i);
         }
-        self.offset = self.draft.clip.frame_start_ms(focus);
+        self.position(focus);
     }
     pub(in crate::desktop) fn drop_frames(&mut self, source: usize, target: usize) {
         if !self.rail_enabled()
@@ -80,7 +80,7 @@ impl Player {
         if self.selected.contains(&target) {
             return;
         }
-        self.offset = self.draft.clip.frame_start_ms(source);
+        self.position(source);
         self.change(Change::Reorder(self.selected.clone(), target));
     }
 }

@@ -3,6 +3,7 @@ mod export;
 mod import;
 mod rail;
 mod sheet;
+mod transport;
 use super::*;
 use draft::{Change, Draft, LABELS};
 pub(super) use rail::Rail;
@@ -29,6 +30,10 @@ pub(super) struct Player {
     anchor: usize,
     delay_input: Option<Entity<TextInput>>,
     rate: usize,
+    timing: transport::Timing,
+    focus: gpui::FocusHandle,
+    dragging: bool,
+    bounds: std::rc::Rc<std::cell::Cell<Bounds<gpui::Pixels>>>,
     offset: u64,
     started: Option<Instant>,
     painted: Option<usize>,
@@ -70,7 +75,14 @@ impl Player {
                     self.reset_selection(i);
                 }
                 self.delay_input = None;
-                self.offset = self.draft.clip.frame_start_ms(i);
+                let mut timing = transport::Timing::read(&self.draft.clip);
+                timing.reverse = self.timing.reverse;
+                timing.once = self.timing.once;
+                if keep {
+                    timing.range = self.timing.range;
+                }
+                self.timing = timing;
+                self.position(i);
                 self.painted = None;
                 self.refresh_rail = true;
                 self.notice.clear();
@@ -96,9 +108,10 @@ impl Player {
             })
     }
     pub(super) fn index(&self, now: Instant) -> usize {
-        self.draft.clip.sample(self.elapsed(now)).0
+        self.timing.sample(self.elapsed(now)).0
     }
     pub(super) fn pause(&mut self, now: Instant) {
+        self.dragging = false;
         if self.started.is_some() {
             self.reset_selection(self.index(now));
         }
@@ -109,14 +122,17 @@ impl Player {
         if self.started.is_some() {
             self.pause(now);
         } else {
+            if self.timing.sample(self.offset).1 {
+                self.offset = 0;
+            }
             self.reset_selection(self.index(now));
             self.started = Some(now);
         }
     }
     pub(super) fn step(&mut self, delta: isize, now: Instant) {
-        let i =
-            (self.index(now) as isize + delta).rem_euclid(self.draft.clip.frame_count() as isize);
-        self.seek(i as usize);
+        let (a, b) = self.timing.limits();
+        let i = (self.index(now) as isize - a as isize + delta).rem_euclid((b - a + 1) as isize);
+        self.seek(a + i as usize);
     }
 }
 impl Editor {
@@ -143,6 +159,10 @@ impl Editor {
             Ok(draft) => {
                 self.movie = Some(Player {
                     label: entry.path.clone(),
+                    timing: transport::Timing::read(&draft.clip),
+                    focus: cx.focus_handle(),
+                    bounds: Default::default(),
+                    dragging: false,
                     offset: 0,
                     selected: BTreeSet::from([0]),
                     anchor: 0,
@@ -210,7 +230,10 @@ impl Editor {
             return self.sheet_view(window, cx);
         }
         let p = self.movie.as_mut().unwrap();
-        let index = p.index(Instant::now());
+        if p.rail_enabled() && !p.focus.is_focused(window) {
+            window.focus(&p.focus);
+        }
+        let index = p.advance(Instant::now());
         if p.painted != Some(index) {
             if let Some(old) = self.motion_image.take() {
                 cx.drop_image(old, Some(window));
@@ -474,6 +497,20 @@ impl Editor {
             pane = pane.child(error.clone());
         }
         div()
+            .track_focus(&p.focus)
+            .on_key_down(cx.listener(|this, e: &gpui::KeyDownEvent, window, cx| {
+                if let Some(p) = &mut this.movie {
+                    let k = &e.keystroke;
+                    if p.focus.is_focused(window)
+                        && k.modifiers == gpui::Modifiers::default()
+                        && !(e.is_held && k.key == "space")
+                        && p.shortcut(&k.key)
+                    {
+                        cx.stop_propagation();
+                        cx.notify();
+                    }
+                }
+            }))
             .size_full()
             .flex()
             .flex_col()
@@ -483,6 +520,7 @@ impl Editor {
             .child(bar)
             .child(tools)
             .child(pane)
+            .child(p.controls(index, cx))
             .child(self.movie_rail.view(p, index, window, cx))
     }
 }

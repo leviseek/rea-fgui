@@ -824,8 +824,17 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         this.open_movie(idx, cx);
     });
     redraw(window, cx);
+    key(window, cx, "right");
     editor.update(cx, |this, cx| {
         assert!(this.motion_image.is_some());
+        assert_eq!(
+            this.movie
+                .as_ref()
+                .unwrap()
+                .index(std::time::Instant::now()),
+            1
+        );
+        this.movie.as_mut().unwrap().seek(0);
         this.begin_sheet(image::RgbaImage::new(4, 2), cx);
     });
     redraw(window, cx);
@@ -850,6 +859,20 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         p.seek(0);
         p.select_frame(1, false, true);
         assert_eq!(p.selected_count(), 2);
+        p.playback_mode("range");
+        p.playback_mode("reverse");
+        p.playback_mode("once");
+        p.toggle(now);
+        assert_eq!(p.advance(ms(99)), 1);
+        assert_eq!(p.advance(ms(200)), 0);
+        p.toggle(ms(250));
+        assert_eq!(p.index(ms(251)), 1);
+        p.pause(ms(251));
+        p.playback_mode("once");
+        p.playback_mode("reverse");
+        p.playback_mode("range");
+        p.seek(0);
+        p.select_frame(1, false, true);
         p.select_frame(0, true, false);
         assert_eq!(p.selected_count(), 1);
         p.drop_frames(1, 0);
@@ -877,7 +900,15 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         this.movie_fields(window, cx);
     });
     redraw(window, cx);
+    key(window, cx, "left");
     editor.update(cx, |this, cx| {
+        assert_eq!(
+            this.movie
+                .as_ref()
+                .unwrap()
+                .index(std::time::Instant::now()),
+            1
+        );
         let read_delay = |this: &Editor| {
             this.ws
                 .project

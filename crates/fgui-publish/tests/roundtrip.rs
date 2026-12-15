@@ -7,36 +7,39 @@ use fgui_publish::decode::decode;
 use fgui_publish::encode::{encode, encode_preserving};
 use fgui_publish::{diff, xmlpkg};
 
-const BASELINE_DIRS: &[&str] = &[
-    "C:/Temp/fgui-baseline2/ui_dist",
-    "D:/git-clone/future_lab/fgui_lab/ui_dist",
-];
+// Keep each lab checkout with its own published bytes. The editor's Unity
+// project has LF in attributes; its Cocos fork has CRLF, preserved on export.
+const LABS: &[&str] = &["C:/Temp/fgui-baseline2", "D:/git-clone/future_lab/fgui_lab"];
 
-const PROJECT_DIRS: &[&str] = &[
-    "D:/ai-work/fgui-agent/FairyGUI-Editor/ui",
-    "D:/git-clone/future_lab/fgui_lab",
-];
-
-fn find(dir_candidates: &[&str], file: &str) -> Option<Vec<u8>> {
-    for d in dir_candidates {
-        let p = std::path::Path::new(d).join(file);
-        if p.is_file() {
-            return std::fs::read(&p).ok();
-        }
-    }
-    None
+fn find(file: &str) -> Option<Vec<u8>> {
+    LABS.iter().find_map(|root| {
+        let path = std::path::Path::new(root).join("ui_dist").join(file);
+        path.is_file().then(|| std::fs::read(path).unwrap())
+    })
 }
 
-fn find_dir(candidates: &[&str]) -> Option<String> {
-    candidates
-        .iter()
-        .find(|d| std::path::Path::new(d).join("assets").is_dir())
-        .map(|d| d.to_string())
+fn paired_fixture(package: &str) -> Option<(String, Vec<u8>)> {
+    for &root in LABS {
+        let dir = std::path::Path::new(root);
+        let bytes = dir.join("ui_dist").join(format!("{package}_fui.bytes"));
+        if dir
+            .join("assets")
+            .join(package)
+            .join("package.xml")
+            .is_file()
+            && bytes.is_file()
+        {
+            eprintln!("{package}: {root} -> {}", bytes.display());
+            return Some((root.to_owned(), std::fs::read(bytes).unwrap()));
+        }
+    }
+    eprintln!("SKIP: 找不到同一工程的 {package} 源文件和发布基线");
+    None
 }
 
 #[test]
 fn roundtrip_basic_is_byte_identical() {
-    let Some(bytes) = find(BASELINE_DIRS, "Basic_fui.bytes") else {
+    let Some(bytes) = find("Basic_fui.bytes") else {
         eprintln!("SKIP: 找不到 Basic_fui.bytes 基线");
         return;
     };
@@ -52,7 +55,7 @@ fn roundtrip_basic_is_byte_identical() {
 
 #[test]
 fn roundtrip_builder_is_byte_identical() {
-    let Some(bytes) = find(BASELINE_DIRS, "Builder_fui.bytes") else {
+    let Some(bytes) = find("Builder_fui.bytes") else {
         eprintln!("SKIP: 找不到 Builder_fui.bytes 基线");
         return;
     };
@@ -69,7 +72,7 @@ fn roundtrip_builder_is_byte_identical() {
 /// 压缩分支：官方 compressed=1 的 body 是 raw DEFLATE；编码后能被本解码器读回。
 #[test]
 fn compressed_package_roundtrips_with_raw_deflate() {
-    let Some(bytes) = find(BASELINE_DIRS, "Basic_fui.bytes") else {
+    let Some(bytes) = find("Basic_fui.bytes") else {
         eprintln!("SKIP: 找不到 Basic_fui.bytes 基线");
         return;
     };
@@ -99,12 +102,7 @@ fn movieclip_first_frame_png_smoke() {
 /// 包级 branch 目前没有 XML 来源；显式传入时应写入并往返。
 #[test]
 fn explicit_branches_roundtrip() {
-    let Some(project) = find_dir(PROJECT_DIRS) else {
-        eprintln!("SKIP: 找不到 fgui_lab 工程");
-        return;
-    };
-    let Some(bytes) = find(BASELINE_DIRS, "Basic_fui.bytes") else {
-        eprintln!("SKIP: 找不到 Basic_fui.bytes 基线");
+    let Some((project, bytes)) = paired_fixture("Basic") else {
         return;
     };
     let official = decode(&bytes).expect("decode Basic");
@@ -136,7 +134,7 @@ fn explicit_branches_roundtrip() {
 /// block3（像素命中）没有官方样本；至少保证自定义块能原样往返。
 #[test]
 fn hit_test_block_roundtrips() {
-    let Some(bytes) = find(BASELINE_DIRS, "Basic_fui.bytes") else {
+    let Some(bytes) = find("Basic_fui.bytes") else {
         eprintln!("SKIP: 找不到 Basic_fui.bytes 基线");
         return;
     };
@@ -150,7 +148,7 @@ fn hit_test_block_roundtrips() {
 /// sound/misc/font/spine/dragonbones 当前只做到格式布局；用类型改写验证编解码闭环。
 #[test]
 fn exotic_item_types_roundtrip() {
-    let Some(bytes) = find(BASELINE_DIRS, "Basic_fui.bytes") else {
+    let Some(bytes) = find("Basic_fui.bytes") else {
         eprintln!("SKIP: 找不到 Basic_fui.bytes 基线");
         return;
     };
@@ -312,7 +310,7 @@ fn spine_dragonbones_and_font_descriptor_fields() {
 /// 编码器必须真的在算偏移，而不是依赖解码出来的 `block_offsets`。
 #[test]
 fn fresh_encode_ignores_decoded_block_offsets() {
-    let Some(bytes) = find(BASELINE_DIRS, "Basic_fui.bytes") else {
+    let Some(bytes) = find("Basic_fui.bytes") else {
         eprintln!("SKIP: 找不到 Basic_fui.bytes 基线");
         return;
     };
@@ -324,12 +322,7 @@ fn fresh_encode_ignores_decoded_block_offsets() {
 
 #[test]
 fn from_xml_basic_reproduces_official_bytes() {
-    let Some(project) = find_dir(PROJECT_DIRS) else {
-        eprintln!("SKIP: 找不到 fgui_lab 工程");
-        return;
-    };
-    let Some(bytes) = find(BASELINE_DIRS, "Basic_fui.bytes") else {
-        eprintln!("SKIP: 找不到 Basic_fui.bytes 基线");
+    let Some((project, bytes)) = paired_fixture("Basic") else {
         return;
     };
     let official = decode(&bytes).expect("decode Basic");
@@ -368,7 +361,7 @@ fn from_xml_basic_reproduces_official_bytes() {
 /// 未实现的构造序列化必须显式报错，而不是产出半成品。
 #[test]
 fn encode_without_constructs_is_explicit_about_missing_rawdata() {
-    let Some(bytes) = find(BASELINE_DIRS, "Basic_fui.bytes") else {
+    let Some(bytes) = find("Basic_fui.bytes") else {
         eprintln!("SKIP: 找不到 Basic_fui.bytes 基线");
         return;
     };
@@ -381,12 +374,7 @@ fn encode_without_constructs_is_explicit_about_missing_rawdata() {
 /// 注意：`atlas_order` 目前需要外部提供；这是从 XML 自动构造的第一步。
 #[test]
 fn from_xml_basic_generated_atlas_matches_official() {
-    let Some(project) = find_dir(PROJECT_DIRS) else {
-        eprintln!("SKIP: 找不到 fgui_lab 工程");
-        return;
-    };
-    let Some(bytes) = find(BASELINE_DIRS, "Basic_fui.bytes") else {
-        eprintln!("SKIP: 找不到 Basic_fui.bytes 基线");
+    let Some((project, bytes)) = paired_fixture("Basic") else {
         return;
     };
     let official = decode(&bytes).expect("decode Basic");
@@ -435,12 +423,7 @@ fn from_xml_basic_generated_atlas_matches_official() {
 /// 图集自动生成；Basic 仍应 52,516 字节逐字节一致。
 #[test]
 fn from_xml_basic_from_scratch_matches_official() {
-    let Some(project) = find_dir(PROJECT_DIRS) else {
-        eprintln!("SKIP: 找不到 fgui_lab 工程");
-        return;
-    };
-    let Some(bytes) = find(BASELINE_DIRS, "Basic_fui.bytes") else {
-        eprintln!("SKIP: 找不到 Basic_fui.bytes 基线");
+    let Some((project, bytes)) = paired_fixture("Basic") else {
         return;
     };
     let official = decode(&bytes).expect("decode Basic");
@@ -476,16 +459,76 @@ fn from_xml_basic_from_scratch_matches_official() {
     );
 }
 
+/// Generated in memory so Git checkout settings cannot change the attribute bytes.
+/// The reference package is the unmodified official PublishHandler output.
+#[test]
+fn multiline_text_and_tooltips_match_official_bytes() {
+    let root = std::env::temp_dir().join(format!(
+        "rea-newlines-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    let dir = root.join("assets/Breaks");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut package = String::from(r#"<packageDescription id="line000x"><resources>"#);
+    for (i, (name, sep)) in [
+        ("LF", "\n"),
+        ("CRLF", "\r\n"),
+        ("CR", "\r"),
+        ("Decimal", "&#10;"),
+        ("Pair", "&#13;&#10;"),
+        ("Hex", "&#xA;"),
+        ("Literal", r"\n"),
+        ("Entity", "&amp;#10;"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        package.push_str(&format!(
+            r#"<component id="line000{i}" name="{name}.xml" path="/" exported="true"/>"#
+        ));
+        let xml = format!(
+            r#"<component size="128,64"><displayList><text id="n0" name="title" xy="0,0" size="128,60" tooltips="{name}提示{sep}第二行" text="{name}中文{sep}换行"/></displayList></component>"#
+        );
+        std::fs::write(dir.join(format!("{name}.xml")), xml).unwrap();
+    }
+    package.push_str(r#"</resources><publish name="Breaks"/></packageDescription>"#);
+    std::fs::write(dir.join("package.xml"), package).unwrap();
+    let built = xmlpkg::build(&xmlpkg::Options {
+        project: &root,
+        package: "Breaks",
+        layout: None,
+        atlas_page: None,
+        atlas_order: None,
+        atlas_png: None,
+        atlas_auto: false,
+        generate_raw: true,
+        constructs: None,
+        exclude: &Default::default(),
+        branches: None,
+    })
+    .unwrap();
+    std::fs::remove_dir_all(&root).unwrap();
+    let bytes = include_bytes!("fixtures/newlines/Breaks_fui.bytes");
+    let official = decode(bytes).unwrap();
+    assert_eq!(built.strings, official.strings);
+    let actual = encode_preserving(&built).unwrap();
+    let delta = diff::diff(bytes, &actual);
+    assert!(
+        delta.identical,
+        "{}",
+        diff::report(&delta, Some(&official), 10)
+    );
+}
+
 /// Builder：rawData + 图集布局 + sprite 顺序全部从 XML 生成
 /// （含 movieclip .jta / 独立图集 / 官方 .NET fast 排序）。
 #[test]
 fn from_xml_builder_from_scratch_matches_official() {
-    let Some(project) = find_dir(PROJECT_DIRS) else {
-        eprintln!("SKIP: 找不到 fgui_lab 工程");
-        return;
-    };
-    let Some(bytes) = find(BASELINE_DIRS, "Builder_fui.bytes") else {
-        eprintln!("SKIP: 找不到 Builder_fui.bytes 基线");
+    let Some((project, bytes)) = paired_fixture("Builder") else {
         return;
     };
     let official = decode(&bytes).expect("decode Builder");
@@ -530,7 +573,7 @@ fn from_xml_builder_from_scratch_matches_official() {
         diff::report(&d, Some(&official), 10)
     );
     if fgui_publish::vips::available() {
-        let official_dir = std::path::Path::new("C:/Temp/fgui-baseline2/ui_dist");
+        let official_dir = std::path::Path::new(&project).join("ui_dist");
         let generated_dir = std::path::Path::new("C:/Temp");
         for entry in std::fs::read_dir(official_dir).expect("official atlas dir") {
             let entry = entry.expect("dir entry");

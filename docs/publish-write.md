@@ -12,6 +12,11 @@
 > Unity，LF）发布为 **52,516 / 337,744 B**；本文与 gate 里的 **52,516 / 337,755 B** 是
 > `fgui_lab`（同一套 UI 的 CocosCreator fork，CRLF）——Builder 多出的 11 B 是属性值裸换行的 11 个 CR，不是格式/语义差异。闭环冒烟 `scripts/editor_ui_publish_smoke.py`
 > 对 canonical UI 为 **100.0000%**。
+>
+> 回归测试从同一个 lab 根目录配对 `assets` 和 `ui_dist`，不跨工程借用基线。
+> `cargo test -p fgui-publish --test roundtrip multiline_text_and_tooltips_match_official_bytes`
+> 在临时工程中生成中文正文与提示，覆盖裸 LF、CRLF、CR、十进制与十六进制字符引用、
+> 字面 `\n` 和转义的实体文本，并与仓库内的官方发布包逐字节对照。
 
 ## 复现命令
 

@@ -311,7 +311,8 @@ fn parse_text(e: &Element) -> ChildKind {
     };
     ChildKind::Text {
         font: attr(e, "font").map(str::to_string),
-        font_size: int_attr(e, "fontSize", 12) as i16,
+        // PublishHandler encodes an omitted text size as 0 (inherit), not 12.
+        font_size: int_attr(e, "fontSize", 0) as i16,
         color: parse_color_argb(attr(e, "color").unwrap_or("#000000")),
         align: align_code(attr(e, "align")),
         valign: valign_code(attr(e, "vAlign")),

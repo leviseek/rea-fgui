@@ -155,7 +155,8 @@ struct Playback {
 }
 pub(super) struct Runtime {
     pub(super) fields: Vec<Entity<TextInput>>,
-    field_indices: Vec<usize>,
+    field_rects: Vec<[i32; 4]>,
+    field_cache: BTreeMap<Vec<usize>, Entity<TextInput>>,
     pub(super) widgets: widgets::Widgets,
     base: fgui_model::Component,
     clips: Vec<Transition>,
@@ -182,7 +183,8 @@ impl Runtime {
         instances.scan(ws, pkg, &base, &mut Vec::new());
         Ok(Self {
             fields: Vec::new(),
-            field_indices: Vec::new(),
+            field_rects: Vec::new(),
+            field_cache: BTreeMap::new(),
             widgets: widgets::Widgets::read(ws, pkg, &base),
             base,
             clips,
@@ -453,8 +455,7 @@ impl Editor {
         self.stop_audition();
         self.cancel_drag(cx);
         match Runtime::new(&self.ws) {
-            Ok(mut run) => {
-                run.init_fields(cx);
+            Ok(run) => {
                 self.runtime = Some(run);
             }
             Err(e) => self.status = e,
@@ -483,12 +484,15 @@ impl Editor {
                 Ok(frame) => {
                     run.size = [frame.pixels.width() as f32, frame.pixels.height() as f32];
                     run.hits = frame.hits;
+                    run.sync_fields(cx);
                     self.motion_image = Some(render_image(frame.pixels));
                     run.error = None;
                 }
                 Err(e) => {
                     run.error = Some(e);
                     run.hits = Default::default();
+                    run.fields.clear();
+                    run.field_rects.clear();
                     run.play = None;
                 }
             }

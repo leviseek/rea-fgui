@@ -24,7 +24,7 @@ fn native_canvas_window() {
     let temp = tempfile::tempdir().unwrap();
     let assets = temp.path().join("assets/Basic");
     fs::create_dir_all(&assets).unwrap();
-    fs::write(assets.join("package.xml"),r#"<packageDescription id="abcdefgh"><resources><component id="a1" name="A.xml" path="/"/><image id="i1" name="sample.png" path="/"/><component id="z1" name="Z.xml" path="/"/><sound id="s1" name="tone.wav" path="/"/><component id="rt" name="Runtime.xml" path="/"/><component id="panel" name="Panel.xml" path="/"/><component id="sl" name="Slider.xml" path="/"/><component id="pg" name="Progress.xml" path="/"/><component id="cb" name="Choice.xml" path="/"/></resources></packageDescription>"#).unwrap();
+    fs::write(assets.join("package.xml"),r#"<packageDescription id="abcdefgh"><resources><component id="a1" name="A.xml" path="/"/><image id="i1" name="sample.png" path="/"/><component id="z1" name="Z.xml" path="/"/><sound id="s1" name="tone.wav" path="/"/><component id="rt" name="Runtime.xml" path="/"/><component id="panel" name="Panel.xml" path="/"/><component id="sl" name="Slider.xml" path="/"/><component id="pg" name="Progress.xml" path="/"/><component id="cb" name="Choice.xml" path="/"/><component id="form" name="Form.xml" path="/"/></resources></packageDescription>"#).unwrap();
     image::RgbaImage::new(9, 7)
         .save(assets.join("sample.png"))
         .unwrap();
@@ -38,6 +38,7 @@ fn native_canvas_window() {
         fs::write(assets.join(file),format!(r##"<component size="100,16" extention="{kind}"><displayList><graph id="bar" name="bar" xy="0,0" size="100,10" type="rect" fillColor="#00ff00"/></displayList><{kind}/></component>"##)).unwrap();
     }
     fs::write(assets.join("Choice.xml"),r##"<component size="100,20" extention="ComboBox"><displayList><graph id="bg" type="rect" size="100,20" fillColor="#556677"/><text id="title" name="title" size="80,20" text="Low"/></displayList><ComboBox/></component>"##).unwrap();
+    fs::write(assets.join("Form.xml"),r#"<component size="120,90"><displayList><text id="n" xy="2,2" size="110,26" input="true" restrict="0-9" maxLength="4"/><text id="code" xy="2,36" size="110,26" input="true" restrict="A-Z0-9_"/></displayList></component>"#).unwrap();
     let file = assets.join("A.xml");
     fs::write(&file,r##"<component size="200,100"><controller name="mode" pages="a,First,z,Hidden"/><displayList><graph id="n1" name="box" xy="30,20" size="40,30" type="rect" lineSize="0" fillColor="#0099ff"><gearDisplay controller="mode" pages="a"/></graph></displayList></component>"##).unwrap();
     let project = fgui_model::Project::open(temp.path())
@@ -1040,6 +1041,9 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
     assert!(user.focus_handle(cx).is_focused(window));
     editor.update(cx, |this, cx| {
         this.open_runtime(cx);
+    });
+    redraw(window, cx);
+    editor.update(cx, |this, cx| {
         assert!(this.runtime.as_ref().unwrap().fields[0]
             .read(cx)
             .content
@@ -1047,6 +1051,56 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         this.exit_runtime(cx);
         assert!(this.ws.doc().unwrap().undo.is_empty());
         assert_eq!(fs::read_to_string(file).unwrap(), form_xml);
+    });
+    redraw(window, cx);
+    let paired = r#"<component size="260,110"><displayList><component id="one" src="form" xy="5,5"/><component id="two" src="form" xy="135,5"/></displayList></component>"#;
+    fs::write(file, paired).unwrap();
+    editor.update(cx, |this, cx| {
+        let entry = this.ws.doc().unwrap().entry;
+        this.ws.close();
+        this.ws.open(entry).unwrap();
+        this.open_runtime(cx);
+    });
+    redraw(window, cx);
+    redraw(window, cx);
+    let inputs = editor.read(cx).runtime.as_ref().unwrap().fields.clone();
+    assert_eq!(inputs.len(), 4, "two independent fields in each instance");
+    window.focus(&inputs[0].focus_handle(cx));
+    redraw(window, cx);
+    inputs[0].update(cx, |field, cx| {
+        field.replace_text_in_range(None, "a1-2.3x45", window, cx)
+    });
+    assert_eq!(inputs[0].read(cx).content.as_ref(), "1234");
+    assert!(inputs[2].read(cx).content.is_empty());
+    key(window, cx, "tab");
+    redraw(window, cx);
+    assert!(inputs[1].focus_handle(cx).is_focused(window));
+    inputs[1].update(cx, |field, cx| {
+        field.replace_text_in_range(None, "aB_7猫Z", window, cx)
+    });
+    assert_eq!(inputs[1].read(cx).content.as_ref(), "B_7Z");
+    key(window, cx, "tab");
+    redraw(window, cx);
+    assert!(inputs[2].focus_handle(cx).is_focused(window));
+    key(window, cx, "shift-tab");
+    redraw(window, cx);
+    assert!(inputs[1].focus_handle(cx).is_focused(window));
+    editor.update(cx, |this, cx| {
+        this.open_runtime(cx);
+    });
+    redraw(window, cx);
+    editor.update(cx, |this, cx| {
+        assert_eq!(this.runtime.as_ref().unwrap().fields.len(), 4);
+        assert!(this
+            .runtime
+            .as_ref()
+            .unwrap()
+            .fields
+            .iter()
+            .all(|f| f.read(cx).content.is_empty()));
+        this.exit_runtime(cx);
+        assert!(this.ws.doc().unwrap().undo.is_empty());
+        assert_eq!(fs::read_to_string(file).unwrap(), paired);
     });
     redraw(window, cx);
     println!("PASS: focus, arrows, text isolation, preview, Escape, drag, paste, delete, image drop and undo");

@@ -31,7 +31,71 @@ actions!(
     ]
 );
 
+/// Flash-style character sets: ranges, a leading exclusion, and escaped literals.
+#[derive(Default)]
+struct Restrict {
+    default: bool,
+    ranges: Vec<(char, char, bool)>,
+}
+impl Restrict {
+    fn parse(pattern: &str) -> Self {
+        let mut rules = Self {
+            default: pattern.starts_with('^'),
+            ranges: Vec::new(),
+        };
+        let mut input = pattern.chars().peekable();
+        let mut allow = true;
+        while let Some(ch) = input.next() {
+            if ch == '^' {
+                allow = !allow;
+                continue;
+            }
+            let first = if ch == '\\' {
+                input.next().unwrap_or(ch)
+            } else {
+                ch
+            };
+            let mut last = first;
+            if input.peek() == Some(&'-') {
+                let mut rest = input.clone();
+                rest.next();
+                if let Some(end) = rest.next().filter(|c| *c != '^') {
+                    last = if end == '\\' {
+                        rest.next().unwrap_or(end)
+                    } else {
+                        end
+                    };
+                    input = rest;
+                }
+            }
+            rules.ranges.push((first, last, allow));
+        }
+        rules
+    }
+    fn accepts(&self, ch: char) -> bool {
+        self.ranges
+            .iter()
+            .rev()
+            .find(|(lo, hi, _)| *lo <= ch && ch <= *hi)
+            .map_or(self.default, |r| r.2)
+    }
+}
+#[cfg(test)]
+#[test]
+fn preview_restrict_ranges_and_escapes() {
+    let filter = |rules: &str| {
+        let set = Restrict::parse(rules);
+        "A0Z-^猫_"
+            .chars()
+            .filter(|c| set.accepts(*c))
+            .collect::<String>()
+    };
+    assert_eq!(filter(r"A-Z\-\^"), "AZ-^");
+    assert_eq!(filter("^0-9"), "AZ-^猫_");
+    assert_eq!(filter("A-Z^Z"), "A");
+}
 pub struct TextInput {
+    restriction: Option<Restrict>,
     focus_handle: FocusHandle,
     pub content: SharedString,
     placeholder: SharedString,
@@ -270,6 +334,7 @@ impl TextInput {
             preview: false,
             password: false,
             limit: 0,
+            restriction: None,
             selected_range: 0..0,
             selection_reversed: false,
             marked_range: None,
@@ -283,6 +348,7 @@ impl TextInput {
         text: String,
         password: bool,
         limit: usize,
+        restrict: &str,
         cx: &mut Context<Self>,
     ) -> Self {
         let mut field = Self::new("", cx);
@@ -290,6 +356,7 @@ impl TextInput {
         field.password = password;
         field.limit = limit;
         field.preview = true;
+        field.restriction = (!restrict.is_empty()).then(|| Restrict::parse(restrict));
         let initial = field.fit(0..0, &text);
         field.set(initial, cx);
         field.selected_range = 0..0;
@@ -299,6 +366,9 @@ impl TextInput {
         let mut value = value.to_owned();
         if self.preview {
             value.retain(|ch| !matches!(ch, '\n' | '\r' | '\t'));
+        }
+        if let Some(set) = &self.restriction {
+            value.retain(|ch| set.accepts(ch));
         }
         if self.limit > 0 {
             let used = self.content[..range.start].graphemes(true).count()
@@ -391,8 +461,11 @@ impl EntityInputHandler for TextInput {
             .map(|range| self.range_to_utf16(range))
     }
 
-    fn unmark_text(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {
-        self.marked_range = None;
+    fn unmark_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(range) = self.marked_range.clone() {
+            let text = self.content[range].to_string();
+            self.replace_text_in_range(None, &text, window, cx);
+        }
     }
 
     fn replace_text_in_range(
@@ -409,6 +482,10 @@ impl EntityInputHandler for TextInput {
             .unwrap_or(self.selected_range.clone());
 
         let fitted = self.fit(range.clone(), new_text);
+        if self.preview && self.marked_range.is_none() && !new_text.is_empty() && fitted.is_empty()
+        {
+            return;
+        }
         let new_text = fitted.as_str();
         self.content =
             (self.content[0..range.start].to_owned() + new_text + &self.content[range.end..])
@@ -432,8 +509,7 @@ impl EntityInputHandler for TextInput {
             .or(self.marked_range.clone())
             .unwrap_or(self.selected_range.clone());
 
-        let fitted = self.fit(range.clone(), new_text);
-        let new_text = fitted.as_str();
+        // Keep IME preedit unrestricted until the composition is committed.
         self.content =
             (self.content[0..range.start].to_owned() + new_text + &self.content[range.end..])
                 .into();

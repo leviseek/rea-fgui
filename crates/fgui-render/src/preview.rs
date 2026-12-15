@@ -194,8 +194,19 @@ impl Renderer {
         }
     }
 }
+/// Overlay geometry is in root component coordinates. The full instance path disambiguates reused templates.
+pub struct PreviewField {
+    pub path: Vec<usize>,
+    pub rect: [i32; 4],
+    pub prompt: String,
+    pub text: String,
+    pub password: bool,
+    pub limit: usize,
+    pub restrict: String,
+}
 #[derive(Default)]
 pub struct Renderer {
+    pub preview_fields: Vec<PreviewField>,
     live_lists: Option<LiveLists>,
     lists_changed: bool,
     /// Runtime-only instance paths use display-list indices at each nesting level.
@@ -434,6 +445,7 @@ struct Scene<'a> {
     stack: Vec<PathBuf>,
     path: Vec<usize>,
     local_layer: bool,
+    disabled_depth: usize,
     remaining: usize,
 }
 impl Renderer {
@@ -570,12 +582,14 @@ impl Renderer {
         };
         self.lists_changed = false;
         self.runtime_hits.0.clear();
+        self.preview_fields.clear();
         if let Some(lists) = &mut self.live_lists {
             lists.hits.clear();
         }
         let mut scene = Scene {
             path: vec![],
             local_layer: false,
+            disabled_depth: 0,
             selected,
             project,
             renderer: self,
@@ -590,6 +604,7 @@ impl Renderer {
             // Repaint once with clamped offsets before publishing pixels or hit regions.
             scene.renderer.lists_changed = false;
             scene.renderer.runtime_hits.0.clear();
+            scene.renderer.preview_fields.clear();
             if let Some(lists) = &mut scene.renderer.live_lists {
                 lists.hits.clear();
             }
@@ -923,6 +938,11 @@ impl<'a> Scene<'a> {
             deltas.insert(id, [measured[0] - declared[0], measured[1] - declared[1]]);
         }
         let mut content_h = 0;
+        let disabled = host.is_some_and(|h| {
+            matches!(h.attr("touchable"), Some("false" | "0"))
+                || matches!(h.attr("grayed"), Some("true" | "1"))
+        });
+        self.disabled_depth += usize::from(disabled);
         self.stack.push(comp.path.clone());
         for (index, el) in dl.elems().enumerate() {
             if self.remaining == 0 {
@@ -1127,6 +1147,60 @@ impl<'a> Scene<'a> {
                 }
             }
             content_h = content_h.max(b.y - bounds.y + b.h);
+            if self.renderer.live_lists.is_some()
+                && (el.name == "inputtext"
+                    || el.name == "text" && matches!(el.attr("input"), Some("true" | "1")))
+            {
+                let area = b.clip(clip);
+                let label = host
+                    .filter(|_| el.attr("name") == Some("title"))
+                    .and_then(|h| h.elems().find(|e| e.name == "Label"));
+                let attr = |name: &str| label.and_then(|l| l.attr(name)).or_else(|| el.attr(name));
+                let password = matches!(attr("password"), Some("true" | "1"));
+                let readonly = ["editable", "touchable"]
+                    .iter()
+                    .any(|k| matches!(attr(k), Some("false" | "0")))
+                    || matches!(attr("grayed"), Some("true" | "1"));
+                let supported = !self.local_layer
+                    && affine.is_none()
+                    && self.path.len() + 1 == self.stack.len()
+                    && self.disabled_depth == 0;
+                if supported && !readonly && area.w > 0 && area.h > 0 && alpha > 0 {
+                    let mut path = self.path.clone();
+                    path.push(index);
+                    self.renderer.preview_fields.push(PreviewField {
+                        path,
+                        rect: [area.x, area.y, area.w, area.h],
+                        prompt: attr("prompt").unwrap_or_default().to_owned(),
+                        text: label
+                            .and_then(|e| e.attr("title"))
+                            .or_else(|| gear("gearText"))
+                            .or_else(|| el.attr("text"))
+                            .unwrap_or_default()
+                            .to_owned(),
+                        password,
+                        limit: attr("maxLength").and_then(|v| v.parse().ok()).unwrap_or(0),
+                        restrict: attr("restrict").unwrap_or_default().into(),
+                    });
+                    continue;
+                }
+                if password {
+                    let value = label
+                        .and_then(|e| e.attr("title"))
+                        .or_else(|| el.attr("text"))
+                        .unwrap_or_default();
+                    let mask = "•".repeat(value.chars().count());
+                    self.renderer.fonts.draw(
+                        &mut self.frame,
+                        el,
+                        &mask,
+                        b,
+                        clip,
+                        [238, 244, 255, alpha],
+                    );
+                    continue;
+                }
+            }
             // During interactive preview a graph's GearColor controls its fill and optional stroke.
             let mut colored;
             let el = if el.name == "graph"
@@ -1358,5 +1432,6 @@ impl<'a> Scene<'a> {
             self.frame.scroll(root, bounds, clip, content_h);
         }
         self.stack.pop();
+        self.disabled_depth -= usize::from(disabled);
     }
 }

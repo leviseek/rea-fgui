@@ -1,44 +1,24 @@
 //! GPUI input overlays follow the same clipped canvas rectangles as runtime controls.
 use super::*;
 impl Runtime {
-    pub(super) fn init_fields(&mut self, cx: &mut Context<Editor>) {
-        let Some(list) = self
-            .base
-            .doc
-            .root
-            .children_mut()
-            .find(|e| e.name == "displayList")
-        else {
-            return;
-        };
-        for (i, el) in list.children_mut().enumerate() {
-            let yes = |key: &str| matches!(el.attr(key), Some("1" | "true"));
-            if !(el.name == "inputtext" || el.name == "text" && yes("input")) {
-                continue;
-            }
-            let password = yes("password");
-            let prompt = el.attr("prompt").unwrap_or_default().to_owned();
-            let text = el.attr("text").unwrap_or_default().to_owned();
-            let limit = el
-                .attr("maxLength")
-                .and_then(|s| s.parse::<usize>().ok())
-                .unwrap_or(0);
-            let readonly = ["editable", "touchable"]
-                .iter()
-                .any(|key| matches!(el.attr(key), Some("false" | "0")))
-                || yes("grayed");
-            el.name = "text".into();
-            if readonly {
-                if password {
-                    el.set_attr("text", &"•".repeat(text.chars().count()));
-                }
-                continue;
-            }
-            el.set_attr("text", "");
-            el.set_attr("autoSize", "none");
-            self.field_indices.push(i);
-            self.fields
-                .push(cx.new(|cx| TextInput::preview_field(prompt, text, password, limit, cx)));
+    pub(super) fn sync_fields(&mut self, cx: &mut Context<Editor>) {
+        self.fields.clear();
+        self.field_rects.clear();
+        for spec in self.renderer.preview_fields.drain(..) {
+            let field = self.field_cache.entry(spec.path).or_insert_with(|| {
+                cx.new(|cx| {
+                    TextInput::preview_field(
+                        spec.prompt,
+                        spec.text,
+                        spec.password,
+                        spec.limit,
+                        &spec.restrict,
+                        cx,
+                    )
+                })
+            });
+            self.fields.push(field.clone());
+            self.field_rects.push(spec.rect);
         }
     }
     pub(super) fn field_layer(
@@ -58,10 +38,7 @@ impl Runtime {
             return pane;
         }
         let mut visible = Vec::new();
-        for (index, field) in self.field_indices.iter().zip(&self.fields) {
-            let Some([x, y, width, height]) = self.hits.rect(*index) else {
-                continue;
-            };
+        for (&[x, y, width, height], field) in self.field_rects.iter().zip(&self.fields) {
             let focus = field.focus_handle(cx);
             let active = focus.is_focused(window);
             visible.push(focus);

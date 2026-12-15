@@ -118,6 +118,7 @@ impl Editor {
             return;
         }
         p.started = None;
+        p.audio.stop();
         p.tracks.selected = Some(index);
         p.frame = f64::from(if resize { time + duration } else { time });
         let Some(doc) = self.ws.doc() else {
@@ -294,6 +295,24 @@ impl Editor {
                 _ => format!("播放 {count} 次"),
             };
             bar = bar.child(format!("{name} · {action}"));
+        }
+        if let Some(item) = selected
+            .and_then(|i| p.items().nth(i))
+            .filter(|e| e.attr("type") == Some("Sound"))
+        {
+            let value = item
+                .attr("value")
+                .or_else(|| item.attr("startValue"))
+                .unwrap_or_default();
+            let (url, vol) = value.split_once(',').unwrap_or((value, "100"));
+            let name = self
+                .ws
+                .sounds()
+                .into_iter()
+                .find(|s| s.0 == url)
+                .map(|s| s.1)
+                .unwrap_or_else(|| "资源缺失".into());
+            bar = bar.child(format!("{name} · {vol}%"));
         }
         if let Some(i) = selected.filter(|_| self.ws.writable()) {
             for (label, action) in [("编辑选中帧", "update"), ("删除选中帧", "remove")] {

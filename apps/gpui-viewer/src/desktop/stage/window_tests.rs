@@ -24,11 +24,14 @@ fn native_canvas_window() {
     let temp = tempfile::tempdir().unwrap();
     let assets = temp.path().join("assets/Basic");
     fs::create_dir_all(&assets).unwrap();
-    fs::write(assets.join("package.xml"),r#"<packageDescription id="abcdefgh"><resources><component id="a1" name="A.xml" path="/"/><image id="i1" name="sample.png" path="/"/><component id="z1" name="Z.xml" path="/"/></resources></packageDescription>"#).unwrap();
+    fs::write(assets.join("package.xml"),r#"<packageDescription id="abcdefgh"><resources><component id="a1" name="A.xml" path="/"/><image id="i1" name="sample.png" path="/"/><component id="z1" name="Z.xml" path="/"/><sound id="s1" name="tone.wav" path="/"/></resources></packageDescription>"#).unwrap();
     image::RgbaImage::new(9, 7)
         .save(assets.join("sample.png"))
         .unwrap();
     fs::write(assets.join("Z.xml"),r#"<component size="30,20"><displayList><graph id="box" type="rect" size="5,5"/></displayList><transition name="pulse" fps="12"><item type="Alpha" time="0" target="box" tween="true" duration="12" startValue="1" endValue="0"/></transition></component>"#).unwrap();
+    let mut wav=b"RIFF\x64\x06\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x40\x1f\0\0\x80\x3e\0\0\x02\0\x10\0data\x40\x06\0\0".to_vec();
+    wav.resize(1644, 0);
+    fs::write(assets.join("tone.wav"), wav).unwrap();
     let file = assets.join("A.xml");
     fs::write(&file,r##"<component size="200,100"><controller name="mode" pages="a,First,z,Hidden"/><displayList><graph id="n1" name="box" xy="30,20" size="40,30" type="rect" lineSize="0" fillColor="#0099ff"><gearDisplay controller="mode" pages="a"/></graph></displayList></component>"##).unwrap();
     let project = fgui_model::Project::open(temp.path())
@@ -719,6 +722,58 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         assert_eq!(fs::read_to_string(file).unwrap(), nested);
         this.history(true, cx);
         assert!(fs::read_to_string(file).unwrap().contains("pulse,1"));
+    });
+    let sound_xml = r#"<component size="200,100"><displayList/><transition name="soundtrack" fps="24"/></component>"#;
+    fs::write(file, sound_xml).unwrap();
+    editor.update(cx, |this, cx| {
+        this.motion = None;
+        let entry = this.ws.doc().unwrap().entry;
+        this.ws.close();
+        this.ws.open(entry).unwrap();
+        this.open_motion(0, cx);
+        this.motion.as_mut().unwrap().frame = 6.;
+        this.motion_form("add", 0, "Sound", window, cx);
+    });
+    redraw(window, cx);
+    editor.update(cx, |this, cx| {
+        let clip = &this.motion.as_ref().unwrap().clip;
+        assert_eq!(clip.duration, 6., "{}", this.status);
+        assert_eq!(clip.skipped, 0);
+        assert_eq!(fs::read_to_string(file).unwrap(), sound_xml);
+        this.finish_motion_form(true, cx);
+        let first = fs::read_to_string(file).unwrap();
+        assert!(first.contains("ui://abcdefghs1,100"), "{first}");
+        this.track_begin(0, false, 100., cx);
+        this.track_drag(124., cx);
+        assert_eq!(fs::read_to_string(file).unwrap(), first);
+        this.track_finish(true, cx);
+        assert!(fs::read_to_string(file).unwrap().contains("time=\"9\""));
+        let mut op = this.ws.motion_op("update", "soundtrack", 0, "").unwrap();
+        for bad in [
+            "ui://abcdefghs1,101",
+            "ui://abcdefghs1,NaN",
+            "ui://abcdefghi1,60",
+            "file:///bad,80",
+        ] {
+            op.attrs = Some(std::collections::BTreeMap::from([(
+                "value".into(),
+                bad.into(),
+            )]));
+            assert!(this.ws.save_motion(op.clone()).is_err(), "{bad}");
+        }
+        op.attrs = Some(std::collections::BTreeMap::from([(
+            "value".into(),
+            "ui://abcdefghs1,35".into(),
+        )]));
+        this.ws.save_motion(op).unwrap();
+        assert!(fs::read_to_string(file).unwrap().contains("s1,35"));
+        this.motion = None;
+        for _ in 0..3 {
+            this.history(false, cx);
+        }
+        assert_eq!(fs::read_to_string(file).unwrap(), sound_xml);
+        this.history(true, cx);
+        assert_eq!(fs::read_to_string(file).unwrap(), first);
     });
     println!("PASS: focus, arrows, text isolation, preview, Escape, drag, paste, delete, image drop and undo");
 }

@@ -51,6 +51,33 @@ fn checked_item(
         item.set_attr(key, value);
     }
     let kind = item.attr("type").ok_or_else(|| bad("请选择动效类型"))?;
+    if kind == "Sound" {
+        let raw = item
+            .attr("value")
+            .or_else(|| item.attr("startValue"))
+            .ok_or_else(|| bad("请选择音效资源"))?;
+        let (url, volume) = raw.split_once(',').unwrap_or((raw, "100"));
+        if !url.starts_with("ui://")
+            || url.len() <= 5
+            || !volume
+                .parse::<f32>()
+                .is_ok_and(|n| (0.0..=100.).contains(&n))
+            || !item
+                .attr("time")
+                .unwrap_or("0")
+                .parse::<u32>()
+                .is_ok_and(|n| n <= 1_000_000)
+            || item.attr("tween") == Some("true")
+            || item.attr("endValue").is_some()
+            || item.attr("duration").is_some_and(|s| s != "0")
+        {
+            return Err(bad("音效需要有效资源、0 至 100 的音量和整数触发帧"));
+        }
+        let encoded = raw.to_owned();
+        item.remove_attr("startValue");
+        item.set_attr("value", &encoded);
+        return Ok(item);
+    }
     let id = item
         .attr("target")
         .filter(|id| !id.is_empty())

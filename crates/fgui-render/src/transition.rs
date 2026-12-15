@@ -11,6 +11,7 @@ pub struct Transition {
     pub skipped: usize,
     /// The rail covers one representative span; sampling still uses absolute time.
     pub looping: bool,
+    pub sounds: Vec<(f64, String, f32)>,
     tracks: Vec<Track>,
     children: Vec<nested::Trigger>,
 }
@@ -196,6 +197,7 @@ impl Transition {
                     markers: vec![],
                     looping: false,
                     skipped: 0,
+                    sounds: vec![],
                     tracks: vec![],
                     children: vec![],
                 };
@@ -223,6 +225,21 @@ impl Transition {
                     let end = start + length * f64::from(span);
                     clip.duration = clip.duration.max(end);
                     clip.markers.extend([start, end]);
+                    if e.attr("type") == Some("Sound") && length == 0. {
+                        let raw = e
+                            .attr("value")
+                            .or_else(|| e.attr("startValue"))
+                            .unwrap_or_default();
+                        let (url, vol) = raw.split_once(',').unwrap_or((raw, "100"));
+                        if let Some(vol) = vol
+                            .parse::<f32>()
+                            .ok()
+                            .filter(|n| (0.0..=100.).contains(n) && url.starts_with("ui://"))
+                        {
+                            clip.sounds.push((start, url.into(), vol));
+                            continue;
+                        }
+                    }
                     let track = e
                         .attr("target")
                         .and_then(|id| {
@@ -238,6 +255,7 @@ impl Transition {
                         clip.skipped += 1;
                     }
                 }
+                clip.sounds.sort_by(|a, b| a.0.total_cmp(&b.0));
                 clip.tracks.sort_by(|a, b| a.start.total_cmp(&b.start));
                 clip.markers.sort_by(f64::total_cmp);
                 clip.markers.dedup();

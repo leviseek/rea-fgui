@@ -327,6 +327,7 @@ impl Editor {
         self.record_end(false, cx);
         if let Some(p) = &mut self.motion {
             p.started = None;
+            p.audio.stop();
             p.frame = p.frame.floor();
             p.record.mode = (!kind.is_empty()).then_some(kind);
             if kind.is_empty() {
@@ -358,6 +359,7 @@ impl Editor {
             return;
         }
         p.started = None;
+        p.audio.stop();
         p.frame = p.frame.floor();
         // Another pointer-down may arrive before GPUI paints the preceding edit.
         if p.last_frame != Some(p.frame) {

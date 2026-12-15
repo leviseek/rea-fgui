@@ -1,4 +1,5 @@
 //! Timeline playback and transactional track editing.
+mod audio;
 pub(super) mod form;
 mod record;
 mod tracks;
@@ -7,6 +8,7 @@ use gpui::{canvas, point, MouseButton};
 use std::{cell::Cell, rc::Rc, time::Instant};
 
 pub(super) struct Player {
+    audio: audio::Audio,
     tracks: tracks::Tracks,
     record: record::Recorder,
     base: fgui_model::Component,
@@ -39,14 +41,17 @@ impl Player {
         if self.started.is_some() {
             self.advance(now);
             self.started = None;
-        } else if self.clip.duration > 0. {
+            self.audio.stop();
+        } else if self.clip.duration > 0. || !self.clip.sounds.is_empty() {
             if !self.clip.looping && self.frame >= self.clip.duration {
                 self.frame = 0.;
             }
+            self.audio.begin(self.frame);
             self.started = Some((now, self.frame));
         }
     }
     pub(super) fn seek_fraction(&mut self, f: f64) {
+        self.audio.stop();
         self.started = None;
         self.frame = (f.clamp(0., 1.) * self.extent()).round().min(self.extent());
     }
@@ -58,6 +63,7 @@ impl Player {
         }
     }
     fn step(&mut self, delta: f64) {
+        self.audio.stop();
         self.started = None;
         self.frame = (self.frame.round() + delta).max(0.);
         if !self.clip.looping {
@@ -159,6 +165,7 @@ impl Editor {
                 .nth(index)
                 .ok_or("动效不存在")?;
             Ok(Player {
+                audio: Default::default(),
                 tracks: Default::default(),
                 record: Default::default(),
                 base,
@@ -186,7 +193,20 @@ impl Editor {
         let doc = self.ws.doc().unwrap();
         let entry = &self.ws.entries[doc.entry];
         let p = self.motion.as_mut().unwrap();
+        let playing = p.started.is_some();
         p.advance(Instant::now());
+        if playing {
+            if let Some((lo, hi)) = p.audio.interval(p.frame) {
+                for (at, url, volume) in &p.clip.sounds {
+                    if *at > lo && *at <= hi {
+                        match self.ws.sound_path(url) {
+                            Ok(path) => p.audio.play(&path, *volume),
+                            Err(e) => p.audio.error = Some(e),
+                        }
+                    }
+                }
+            }
+        }
         let frame = p.frame.floor();
         if p.last_frame != Some(frame) {
             if let Some(old) = self.motion_image.take() {
@@ -302,6 +322,29 @@ impl Editor {
                         cx.notify();
                     }
                 })));
+        }
+        if !p.clip.sounds.is_empty() {
+            controls = controls.child(
+                button(if p.audio.muted {
+                    "开启声音"
+                } else {
+                    "静音"
+                })
+                .on_click(cx.listener(|this, _, _, cx| {
+                    if let Some(p) = &mut this.motion {
+                        p.audio.muted = !p.audio.muted;
+                        if p.audio.muted {
+                            p.audio.stop();
+                        } else if p.started.is_some() {
+                            p.audio.begin(p.frame);
+                        }
+                        cx.notify();
+                    }
+                })),
+            );
+            if let Some(e) = &p.audio.error {
+                controls = controls.child(e.clone());
+            }
         }
         controls = controls.child(format!(
             "第 {frame} / {} 帧    {:.2} s    {} fps",

@@ -21,7 +21,16 @@ impl Form {
         let mut op = self.op.clone();
         for (key, _, input) in &self.fields {
             let value = input.read(cx).content.to_string();
-            if *key == "times" {
+            if *key == "volume" {
+                let attrs = op.attrs.get_or_insert_with(BTreeMap::new);
+                if op.kind.as_deref() == Some("add") {
+                    attrs.insert("type".into(), "Sound".into());
+                }
+                attrs.insert(
+                    "value".into(),
+                    format!("{},{}", self.choices[self.choice].0, value.trim()),
+                );
+            } else if *key == "times" {
                 let (id, name) = &self.choices[self.choice];
                 let attrs = op.attrs.get_or_insert_with(BTreeMap::new);
                 if op.kind.as_deref() == Some("add") {
@@ -79,6 +88,46 @@ impl Editor {
                 },
                 String::new(),
             )),
+            "add" | "update"
+                if kind == "Sound"
+                    || (action == "update"
+                        && self.motion.as_ref().is_some_and(|p| {
+                            p.items()
+                                .nth(index)
+                                .is_some_and(|e| e.attr("type") == Some("Sound"))
+                        })) =>
+            {
+                let Some(player) = &self.motion else {
+                    return;
+                };
+                choices = self.ws.sounds();
+                if choices.is_empty() {
+                    self.status = "请先在工程资源包中登记音效".into();
+                    cx.notify();
+                    return;
+                }
+                let old = if action == "update" {
+                    player.items().nth(index)
+                } else {
+                    None
+                };
+                let raw = old
+                    .and_then(|e| e.attr("value").or_else(|| e.attr("startValue")))
+                    .unwrap_or_default();
+                let (url, vol) = raw.split_once(',').unwrap_or((raw, "100"));
+                if let Some(i) = choices.iter().position(|c| c.0 == url) {
+                    choice = i;
+                } else if old.is_some() {
+                    choices.insert(0, (url.into(), "原音效缺失，请重新选择".into()));
+                }
+                values.push((
+                    "time",
+                    "触发帧",
+                    old.map(|e| e.attr("time").unwrap_or("0").to_owned())
+                        .unwrap_or_else(|| player.frame.floor().to_string()),
+                ));
+                values.push(("volume", "音量 0–100%", vol.to_owned()));
+            }
             "add" | "update"
                 if kind == "Transition"
                     || (action == "update"
@@ -240,6 +289,7 @@ impl Editor {
         }
         if let Some(p) = &mut self.motion {
             p.started = None;
+            p.audio.stop();
         }
         let mut fields = vec![];
         for (key, label, initial) in values {
@@ -302,6 +352,7 @@ impl Editor {
                 p.clip = clip;
                 p.last_frame = None;
                 p.started = None;
+                p.audio.stop();
                 let field = |k: &str| {
                     op.attrs
                         .as_ref()
@@ -421,14 +472,16 @@ impl Editor {
                         })),
                 );
             }
-            let mut presets = div().flex().items_center().gap_1().text_xs();
-            for (label, times) in [("播放一次", "1"), ("循环", "-1"), ("停止", "0")] {
-                presets = presets
-                    .child(button(label).on_click(
+            box_ = box_.child(bar);
+            if form.fields.iter().any(|(k, _, _)| *k == "times") {
+                let mut presets = div().flex().items_center().gap_1().text_xs();
+                for (label, times) in [("播放一次", "1"), ("循环", "-1"), ("停止", "0")] {
+                    presets = presets.child(button(label).on_click(
                         cx.listener(move |this, _, _, cx| this.motion_repeat(times, cx)),
                     ));
+                }
+                box_ = box_.child(presets);
             }
-            box_ = box_.child(bar).child(presets);
         }
         if let Some(e) = &form.error {
             box_ = box_.child(div().text_color(rgb(0xffbb91)).child(e.clone()));
@@ -464,6 +517,9 @@ impl Editor {
                     |this, _, window, cx| this.motion_form("add", 0, "Transition", window, cx),
                 )));
             }
+            row = row.child(button("添加音效").on_click(
+                cx.listener(|this, _, window, cx| this.motion_form("add", 0, "Sound", window, cx)),
+            ));
             for (label, redo) in [("撤销", false), ("重做", true)] {
                 row = row.child(button(label).on_click(cx.listener(move |this, _, _, cx| {
                     let name = this.motion.as_ref().unwrap().clip.name.clone();

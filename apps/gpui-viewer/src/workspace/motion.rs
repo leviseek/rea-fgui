@@ -1,6 +1,40 @@
 use super::*;
 use fgui_model::{Component, StructOp};
 impl Workspace {
+    pub fn sounds(&self) -> Vec<(String, String)> {
+        let mut out = vec![];
+        for pkg in &self.project.packages {
+            for res in &pkg.info.resources {
+                if res.kind == "sound" {
+                    out.push((format!("ui://{}{}", pkg.info.id, res.id), res.name.clone()));
+                }
+            }
+        }
+        out
+    }
+    pub fn sound_path(&self, url: &str) -> Result<std::path::PathBuf, String> {
+        for pkg in &self.project.packages {
+            let Some(id) = url
+                .strip_prefix("ui://")
+                .and_then(|s| s.strip_prefix(&pkg.info.id))
+            else {
+                continue;
+            };
+            if let Some(res) = pkg.resource_by_id(id).filter(|r| r.kind == "sound") {
+                let path = pkg.resource_file(res);
+                let canonical = path.canonicalize().map_err(|_| "找不到音频文件")?;
+                if !canonical.is_file()
+                    || !canonical
+                        .starts_with(pkg.dir().canonicalize().map_err(|_| "资源包路径无效")?)
+                {
+                    return Err("音效文件必须位于资源包内".into());
+                }
+                return Ok(canonical);
+            }
+        }
+        Err("音效资源不存在".into())
+    }
+
     pub fn child_clips(&self, id: &str) -> Result<Vec<String>, String> {
         let doc = self.doc().ok_or("未打开组件")?;
         let el = doc
@@ -128,6 +162,25 @@ impl Workspace {
             _ => None,
         };
         base.edit_motion(op).map_err(|e| e.to_string())?;
+        if matches!(action, "add" | "update") {
+            if let Some(clip) = base
+                .doc
+                .root
+                .elems()
+                .find(|e| e.name == "transition" && e.attr("name") == Some(op.element.as_str()))
+            {
+                let mut items = clip.elems().filter(|e| e.name == "item");
+                let edited = if action == "add" {
+                    items.last()
+                } else {
+                    items.nth(op.index.unwrap_or_default())
+                };
+                if let Some(item) = edited.filter(|e| e.attr("type") == Some("Sound")) {
+                    let raw = item.attr("value").unwrap_or_default();
+                    self.sound_path(raw.split(',').next().unwrap_or_default())?;
+                }
+            }
+        }
         if let Some(id) = trigger {
             self.check_triggers(&base, &op.element, &id, action == "remove")?;
         }

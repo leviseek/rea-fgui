@@ -1,4 +1,5 @@
 //! Runtime interaction is isolated from document selection, Gear state and undo history.
+mod widgets;
 use super::*;
 use fgui_render::{HitMap, Renderer, Transition};
 use gpui::{canvas, MouseButton, Pixels, Point};
@@ -152,6 +153,7 @@ struct Playback {
     done: bool,
 }
 pub(super) struct Runtime {
+    pub(super) widgets: widgets::Widgets,
     base: fgui_model::Component,
     clips: Vec<Transition>,
     play: Option<Playback>,
@@ -176,6 +178,7 @@ impl Runtime {
         let mut instances = Instances::default();
         instances.scan(ws, pkg, &base, &mut Vec::new());
         Ok(Self {
+            widgets: widgets::Widgets::read(ws, pkg, &base),
             base,
             clips,
             buttons: instances.buttons,
@@ -341,12 +344,18 @@ impl Runtime {
         }
     }
     pub(super) fn scroll(&mut self, point: [f32; 2], pixels: f32) {
-        if self.renderer.scroll_list(point, pixels) {
+        if self.widgets.scroll(pixels) || self.renderer.scroll_list(point, pixels) {
             self.dirty = true;
             self.pressed = None;
         }
     }
     pub(super) fn pointer(&mut self, point: Option<[f32; 2]>, event: &str) {
+        if self.widget_pointer(point, event) {
+            self.hover = None;
+            self.pressed = None;
+            self.dirty = true;
+            return;
+        }
         if self.renderer.list_pointer(point, event) {
             self.dirty = true;
         }
@@ -383,6 +392,12 @@ impl Runtime {
         ])
     }
     pub(super) fn paint(&mut self, ws: &Workspace) -> Result<fgui_render::Frame, String> {
+        self.renderer.widget_indices = self.widgets.keys().collect();
+        let mut frame = self.paint_content(ws)?;
+        self.paint_menu(&mut frame);
+        Ok(frame)
+    }
+    fn paint_content(&mut self, ws: &Workspace) -> Result<fgui_render::Frame, String> {
         let doc = ws.doc().ok_or("未打开组件")?;
         let pkg = &ws.project.packages[ws.entries[doc.entry].package];
         self.renderer.button_states = self
@@ -555,6 +570,24 @@ impl Editor {
                     .bg(rgb(0x182435))
                     .child("运行预览")
                     .child(div().flex_1().truncate().child(label))
+                    .child(run.widgets.label.clone())
+                    .when(run.widgets.can_link, |bar| {
+                        bar.child(
+                            button(if run.widgets.mirror {
+                                "取消进度联动"
+                            } else {
+                                "联动进度条"
+                            })
+                            .on_click(cx.listener(
+                                |this, _, _, cx| {
+                                    if let Some(run) = &mut this.runtime {
+                                        run.widgets.mirror = !run.widgets.mirror;
+                                        cx.notify();
+                                    }
+                                },
+                            )),
+                        )
+                    })
                     .child(
                         button("重新运行")
                             .on_click(cx.listener(|this, _, _, cx| this.open_runtime(cx))),

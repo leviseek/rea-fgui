@@ -24,7 +24,7 @@ fn native_canvas_window() {
     let temp = tempfile::tempdir().unwrap();
     let assets = temp.path().join("assets/Basic");
     fs::create_dir_all(&assets).unwrap();
-    fs::write(assets.join("package.xml"),r#"<packageDescription id="abcdefgh"><resources><component id="a1" name="A.xml" path="/"/><image id="i1" name="sample.png" path="/"/><component id="z1" name="Z.xml" path="/"/><sound id="s1" name="tone.wav" path="/"/><component id="rt" name="Runtime.xml" path="/"/><component id="panel" name="Panel.xml" path="/"/></resources></packageDescription>"#).unwrap();
+    fs::write(assets.join("package.xml"),r#"<packageDescription id="abcdefgh"><resources><component id="a1" name="A.xml" path="/"/><image id="i1" name="sample.png" path="/"/><component id="z1" name="Z.xml" path="/"/><sound id="s1" name="tone.wav" path="/"/><component id="rt" name="Runtime.xml" path="/"/><component id="panel" name="Panel.xml" path="/"/><component id="sl" name="Slider.xml" path="/"/><component id="pg" name="Progress.xml" path="/"/><component id="cb" name="Choice.xml" path="/"/></resources></packageDescription>"#).unwrap();
     image::RgbaImage::new(9, 7)
         .save(assets.join("sample.png"))
         .unwrap();
@@ -34,6 +34,10 @@ fn native_canvas_window() {
     fs::write(assets.join("tone.wav"), wav).unwrap();
     fs::write(assets.join("Runtime.xml"),r##"<component size="40,20" extention="Button"><controller name="button" pages="0,up,1,down,2,over,3,selectedOver"/><displayList><graph id="fill" type="rect" size="40,20" fillColor="#ff0000"><gearColor controller="button" pages="1,2,3" values="#00ff00|#0000ff|#ffffff"/></graph></displayList><Button mode="Radio"/></component>"##).unwrap();
     fs::write(assets.join("Panel.xml"),r##"<component size="75,40"><controller name="local" pages="0,off,1,on"/><displayList><component id="same" src="rt" xy="10,5"><Button controller="local" page="1"/></component><graph id="marker" xy="55,5" size="10,10" type="rect" fillColor="#ffff00"><gearDisplay controller="local" pages="1"/></graph></displayList></component>"##).unwrap();
+    for (file, kind) in [("Slider.xml", "Slider"), ("Progress.xml", "ProgressBar")] {
+        fs::write(assets.join(file),format!(r##"<component size="100,16" extention="{kind}"><displayList><graph id="bar" name="bar" xy="0,0" size="100,10" type="rect" fillColor="#00ff00"/></displayList><{kind}/></component>"##)).unwrap();
+    }
+    fs::write(assets.join("Choice.xml"),r##"<component size="100,20" extention="ComboBox"><displayList><graph id="bg" type="rect" size="100,20" fillColor="#556677"/><text id="title" name="title" size="80,20" text="Low"/></displayList><ComboBox/></component>"##).unwrap();
     let file = assets.join("A.xml");
     fs::write(&file,r##"<component size="200,100"><controller name="mode" pages="a,First,z,Hidden"/><displayList><graph id="n1" name="box" xy="30,20" size="40,30" type="rect" lineSize="0" fillColor="#0099ff"><gearDisplay controller="mode" pages="a"/></graph></displayList></component>"##).unwrap();
     let project = fgui_model::Project::open(temp.path())
@@ -935,6 +939,59 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         this.exit_runtime(cx);
         assert!(this.ws.doc().unwrap().undo.is_empty());
         assert_eq!(fs::read_to_string(file).unwrap(), lists);
+    });
+    redraw(window, cx);
+    let widgets = r##"<component size="220,160"><controller name="quality" pages="a,low,b,high"/><displayList><component id="level" src="sl" xy="10,10"><Slider min="10" max="110" value="35"/></component><component id="meter" src="pg" xy="10,40"><ProgressBar min="0" max="100" value="20"/></component><component id="choice" src="cb" xy="10,70"><ComboBox selectionController="quality" title="Low"><item title="Low"/><item title="High"/></ComboBox></component><graph id="lamp" xy="140,70" size="10,10" type="rect" fillColor="#ffff00"><gearDisplay controller="quality" pages="b"/></graph></displayList></component>"##;
+    fs::write(file, widgets).unwrap();
+    editor.update(cx, |this, cx| {
+        let entry = this.ws.doc().unwrap().entry;
+        this.ws.close();
+        this.ws.open(entry).unwrap();
+        this.open_runtime(cx);
+    });
+    redraw(window, cx);
+    editor.update(cx, |this, cx| {
+        let run = this.runtime.as_mut().unwrap();
+        run.widgets.mirror = true;
+        let initial = run.paint(&this.ws).unwrap();
+        assert_eq!(initial.pixels[(65, 45)].0, [32, 32, 32, 255]);
+        assert_eq!(initial.pixels[(25, 15)].0, [0, 255, 0, 255]);
+        assert_eq!(initial.pixels[(65, 15)].0, [32, 32, 32, 255]);
+        run.pointer(Some([35., 15.]), "down");
+        run.pointer(Some([85., 15.]), "move");
+        let drag = run.paint(&this.ws).unwrap();
+        assert_eq!(drag.pixels[(65, 45)].0, [0, 255, 0, 255]);
+        assert_eq!(
+            drag.pixels[(65, 15)].0,
+            [0, 255, 0, 255],
+            "slider follows pointer"
+        );
+        assert_eq!(drag.pixels[(95, 15)].0, [32, 32, 32, 255]);
+        run.pointer(Some([85., 15.]), "up");
+        let click = |r: &mut crate::desktop::runtime::Runtime, x, y| {
+            r.pointer(Some([x, y]), "down");
+            r.pointer(Some([x, y]), "up");
+        };
+        click(run, 25., 78.);
+        let _ = run.paint(&this.ws).unwrap();
+        click(run, 25., 122.);
+        let changed = run.paint(&this.ws).unwrap();
+        assert_eq!(run.pages["quality"], "b");
+        assert_eq!(changed.pixels[(145, 75)].0, [255, 255, 0, 255]);
+        assert_eq!(this.ws.doc().unwrap().pages["quality"], "a");
+        this.open_runtime(cx);
+        assert_eq!(
+            this.runtime
+                .as_mut()
+                .unwrap()
+                .paint(&this.ws)
+                .unwrap()
+                .pixels,
+            initial.pixels
+        );
+        this.exit_runtime(cx);
+        assert!(this.ws.doc().unwrap().undo.is_empty());
+        assert_eq!(fs::read_to_string(file).unwrap(), widgets);
     });
     redraw(window, cx);
     println!("PASS: focus, arrows, text isolation, preview, Escape, drag, paste, delete, image drop and undo");

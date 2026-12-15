@@ -64,6 +64,66 @@ struct LiveLists {
     pressed: Option<(Vec<usize>, usize)>,
 }
 impl Renderer {
+    pub fn draw_dropdown(
+        &mut self,
+        frame: &mut Frame,
+        combo: &Element,
+        rect: [i32; 4],
+        first: usize,
+        selected: usize,
+        row: i32,
+    ) {
+        if row <= 0 {
+            return;
+        }
+        let [x, y, w, h] = rect;
+        let bounds = Box2 {
+            x: 0,
+            y: 0,
+            w: frame.pixels.width() as i32,
+            h: frame.pixels.height() as i32,
+        };
+        for (n, item) in combo
+            .elems()
+            .filter(|e| e.name == "item")
+            .skip(first)
+            .take((h / row).max(0) as usize)
+            .enumerate()
+        {
+            let area = Box2 {
+                x,
+                y: y + n as i32 * row,
+                w,
+                h: row,
+            };
+            let clip = bounds.clip(area);
+            let active = n + first == selected;
+            frame.rect(
+                clip,
+                if active {
+                    [34, 100, 82, 255]
+                } else {
+                    [38, 56, 77, 255]
+                },
+            );
+            let mut style = item.clone();
+            style.set_attr("fontSize", "12");
+            style.set_attr("vAlign", "middle");
+            style.set_attr("singleLine", "true");
+            self.fonts.draw(
+                frame,
+                &style,
+                item.attr("title").unwrap_or_default(),
+                Box2 {
+                    x: x + 6,
+                    w: (w - 10).max(0),
+                    ..area
+                },
+                clip,
+                [238, 244, 255, 255],
+            );
+        }
+    }
     pub fn enable_runtime_lists(&mut self) {
         self.live_lists = Some(LiveLists::default());
     }
@@ -142,6 +202,7 @@ pub struct Renderer {
     pub button_states: HashMap<Vec<usize>, (usize, &'static str)>,
     pub panel_pages: HashMap<Vec<usize>, std::collections::BTreeMap<String, String>>,
     pub runtime_hits: HitMap,
+    pub widget_indices: BTreeSet<usize>,
     /// Transient editor selection in a root list; nested components keep their design state.
     pub list_selection: Option<(String, usize)>,
     images: HashMap<PathBuf, Arc<RgbaImage>>,
@@ -613,17 +674,24 @@ impl<'a> Scene<'a> {
             return;
         }
         self.path.push(index);
-        let key = self
-            .renderer
-            .button_states
-            .get(&self.path)
-            .map(|s| s.0)
-            .or_else(|| {
-                self.renderer
-                    .button_states
-                    .get(&self.path[..self.path.len() - 1])
-                    .map(|s| s.0)
-            });
+        let key = if self
+            .path
+            .first()
+            .is_some_and(|i| self.renderer.widget_indices.contains(i))
+        {
+            self.path.first().copied()
+        } else {
+            self.renderer
+                .button_states
+                .get(&self.path)
+                .map(|s| s.0)
+                .or_else(|| {
+                    self.renderer
+                        .button_states
+                        .get(&self.path[..self.path.len() - 1])
+                        .map(|s| s.0)
+                })
+        };
         self.renderer
             .runtime_hits
             .0
@@ -780,7 +848,9 @@ impl<'a> Scene<'a> {
         // Slider 在实例有值域时才改变 bar。滑柄通过 right-right 或 bottom-bottom 跟随。
         if let Some(slider) = host.and_then(|e| {
             e.elems().find(|n| {
-                n.name == "Slider" && (n.attr("value").is_some() || n.attr("max").is_some())
+                (n.name == "Slider"
+                    || (self.renderer.live_lists.is_some() && n.name == "ProgressBar"))
+                    && (n.attr("value").is_some() || n.attr("max").is_some())
             })
         }) {
             let value = |name: &str, default: f64| {
@@ -1089,10 +1159,24 @@ impl<'a> Scene<'a> {
                             .collect::<Vec<_>>();
                         if !titles.is_empty() {
                             let index = if let Some(ctrl) = combo.attr("selectionController") {
-                                pages
-                                    .get(ctrl)
-                                    .and_then(|s| s.parse::<usize>().ok())
-                                    .unwrap_or_default()
+                                if scene.renderer.live_lists.is_some() {
+                                    root.elems()
+                                        .find(|e| {
+                                            e.name == "controller" && e.attr("name") == Some(ctrl)
+                                        })
+                                        .and_then(|e| e.attr("pages"))
+                                        .and_then(|s| {
+                                            s.split(',').step_by(2).position(|id| {
+                                                Some(id) == pages.get(ctrl).map(String::as_str)
+                                            })
+                                        })
+                                        .unwrap_or_default()
+                                } else {
+                                    pages
+                                        .get(ctrl)
+                                        .and_then(|s| s.parse::<usize>().ok())
+                                        .unwrap_or_default()
+                                }
                             } else {
                                 titles
                                     .iter()

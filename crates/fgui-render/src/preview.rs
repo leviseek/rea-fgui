@@ -1,5 +1,6 @@
 mod affine;
 mod design;
+mod drag;
 use crate::{nine_slice, text::Fonts};
 use fgui_model::{Component, Package, Project, ResourceInfo};
 use fgui_xml::Element;
@@ -101,6 +102,8 @@ struct RowHit {
 /// Only enabled by the runtime preview. Paths are instance indices, not resource IDs.
 #[derive(Default)]
 struct LiveLists {
+    gestures: drag::Gestures,
+    thumbs: HashMap<usize, drag::Thumb>,
     states: HashMap<Vec<usize>, ListState>,
     hits: HashMap<usize, RowHit>,
     pressed: Option<(Vec<usize>, usize)>,
@@ -189,6 +192,7 @@ impl Renderer {
         if state.horizontal && delta[0] == 0. {
             delta = [delta[1], 0.];
         }
+        lists.gestures = drag::Gestures::default();
         let previous = state.offset;
         for (axis, d) in delta.into_iter().enumerate() {
             state.offset[axis] = previous[axis]
@@ -660,6 +664,7 @@ impl Renderer {
         self.preview_fields.clear();
         if let Some(lists) = &mut self.live_lists {
             lists.hits.clear();
+            lists.thumbs.clear();
         }
         let mut scene = Scene {
             rows: Vec::new(),
@@ -684,6 +689,7 @@ impl Renderer {
             scene.renderer.preview_fields.clear();
             if let Some(lists) = &mut scene.renderer.live_lists {
                 lists.hits.clear();
+                lists.thumbs.clear();
             }
             scene.frame.hits = HitMap::default();
             for pixel in scene.frame.pixels.pixels_mut() {

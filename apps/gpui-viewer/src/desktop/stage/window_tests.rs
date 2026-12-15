@@ -984,6 +984,81 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         assert_eq!(fs::read_to_string(file).unwrap(), panels);
     });
     redraw(window, cx);
+    // Dragging from a row button must cancel its click, even when released on a button.
+    let drag_list = r#"<component size="150,140"><displayList>
+        <list id="drag" xy="5,5" size="90,80" overflow="scroll" defaultItem="ui://abcdefghpanel"><item/><item/><item/><item/><item/><item/></list>
+        <list id="strip" xy="5,95" size="80,36" layout="row" scroll="horizontal" overflow="scroll" defaultItem="ui://abcdefghrt"><item/><item/><item/><item/></list>
+    </displayList></component>"#;
+    fs::write(file, drag_list).unwrap();
+    editor.update(cx, |this, cx| {
+        let entry = this.ws.doc().unwrap().entry;
+        this.ws.close();
+        this.ws.open(entry).unwrap();
+        this.open_runtime(cx);
+    });
+    redraw(window, cx);
+    editor.update(cx, |this, cx| {
+        let run = this.runtime.as_mut().unwrap();
+        run.pointer(Some([25., 60.]), "down");
+        run.pointer(Some([25., 40.]), "move");
+        let frame = run.paint(&this.ws).unwrap();
+        assert_eq!(
+            frame.pixels[(25, 40)].0,
+            [255, 0, 0, 255],
+            "drag moves content and cancels button press"
+        );
+        run.pointer(Some([25., 20.]), "up");
+        run.paint(&this.ws).unwrap();
+        assert_eq!(run.voice_count(), 0);
+        assert!(run.motion_names().is_empty());
+        // The vertical thumb starts at y=18 after dragging 40 units.
+        run.pointer(Some([88., 24.]), "down");
+        run.pointer(Some([88., 80.]), "move");
+        run.pointer(Some([88., 80.]), "up");
+        let bottom = run.paint(&this.ws).unwrap();
+        assert_eq!(
+            bottom.pixels[(88, 80)].0,
+            [131, 153, 176, 255],
+            "vertical thumb follows drag"
+        );
+        run.pointer(Some([88., 80.]), "down");
+        run.pointer(Some([88., 5.]), "move");
+        run.pointer(Some([88., 5.]), "up");
+        run.paint(&this.ws).unwrap();
+        run.pointer(Some([15., 125.]), "down");
+        run.pointer(Some([70., 125.]), "move");
+        run.pointer(Some([70., 125.]), "up");
+        let right = run.paint(&this.ws).unwrap();
+        assert_eq!(
+            right.pixels[(78, 125)].0,
+            [131, 153, 176, 255],
+            "horizontal thumb reaches end"
+        );
+        run.pointer(Some([15., 105.]), "down");
+        run.pointer(Some([65., 105.]), "move");
+        run.pointer(Some([65., 105.]), "up");
+        let back = run.paint(&this.ws).unwrap();
+        assert_eq!(
+            back.pixels[(25, 125)].0,
+            [131, 153, 176, 255],
+            "horizontal content drag"
+        );
+        run.pointer(None, "cancel");
+        assert_eq!(run.voice_count(), 0);
+        run.pointer(Some([25., 15.]), "down");
+        run.pointer(Some([25., 17.]), "move");
+        run.pointer(Some([25., 17.]), "up");
+        let tap = run.paint(&this.ws).unwrap();
+        assert_eq!(
+            tap.pixels[(65, 15)].0,
+            [255, 255, 0, 255],
+            "small movement remains a click"
+        );
+        this.exit_runtime(cx);
+        assert!(this.ws.doc().unwrap().undo.is_empty());
+        assert_eq!(fs::read_to_string(file).unwrap(), drag_list);
+    });
+    redraw(window, cx);
     // Only two items fit. Verify selection using the template's actual down-page color.
     let many = r#"<component size="130,95"><displayList>
         <list id="items" xy="5,5" size="80,36" layout="row" overflow="scroll" scroll="horizontal" selectionMode="multiple" defaultItem="ui://abcdefghrt"><item/><item/><item/><item/><item/></list>

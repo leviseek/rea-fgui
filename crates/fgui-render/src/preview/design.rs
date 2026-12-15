@@ -579,6 +579,24 @@ impl Scene<'_> {
                     .rect(rect(0, span).clip(clip), [42, 51, 64, alpha]);
                 self.frame
                     .rect(rect(pos, thumb).clip(clip), [131, 153, 176, alpha]);
+                if let Some(key) = self.renderer.add_row_hit(
+                    rect(pos, thumb).clip(clip),
+                    super::RowHit {
+                        path: self.path.clone(),
+                        item: None,
+                        expanded: None,
+                    },
+                ) {
+                    if let Some(lists) = &mut self.renderer.live_lists {
+                        lists.thumbs.insert(
+                            key,
+                            super::drag::Thumb {
+                                axis,
+                                travel: span - thumb,
+                            },
+                        );
+                    }
+                }
             }
             if previous != state.offset {
                 self.renderer.lists_changed = true;

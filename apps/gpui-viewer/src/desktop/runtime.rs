@@ -383,7 +383,12 @@ impl Runtime {
         ctrl: bool,
         shift: bool,
     ) {
-        if self.widget_pointer(point, event) {
+        let now = Instant::now();
+        let widget = self.widget_pointer(point, event);
+        if widget {
+            self.renderer.list_drag(None, "cancel", now);
+        }
+        if widget || self.renderer.list_drag(point, event, now) {
             self.hover = None;
             self.pressed = None;
             self.dirty = true;
@@ -492,6 +497,7 @@ impl Editor {
     }
     pub(super) fn runtime_view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let run = self.runtime.as_mut().unwrap();
+        run.dirty |= run.renderer.advance_lists(Instant::now());
         if run.dirty || run.player.ticking() {
             if let Some(old) = self.motion_image.take() {
                 cx.drop_image(old, Some(window));
@@ -513,7 +519,7 @@ impl Editor {
                 }
             }
         }
-        if run.player.ticking() {
+        if run.player.ticking() || run.renderer.list_coasting() {
             window.request_animation_frame();
         }
         let bounds = run.bounds.clone();

@@ -13,6 +13,39 @@ fn four(raw: Option<&str>) -> [i32; 4] {
     let mut v = raw.unwrap_or_default().split(',');
     std::array::from_fn(|_| num(v.next(), 0))
 }
+// 与 Stage.dentedPoly 一致：每角三段，第二个采样点内收 6%。
+fn contour(b: Box2, radius: i32) -> Vec<(f64, f64)> {
+    let [x, y, w, h] = [b.x, b.y, b.w, b.h].map(f64::from);
+    let r = f64::from(radius.max(0)).min(w / 2.).min(h / 2.);
+    let mut points = Vec::with_capacity(16);
+    for (cx, cy, start) in [
+        (x + w - r, y + r, -1.),
+        (x + w - r, y + h - r, 0.),
+        (x + r, y + h - r, 1.),
+        (x + r, y + r, 2.),
+    ] {
+        for i in 0..=3 {
+            let angle = std::f64::consts::FRAC_PI_2 * (start + i as f64 / 3.);
+            let length = if i == 2 { r * 0.94 } else { r };
+            points.push((cx + length * angle.cos(), cy + length * angle.sin()));
+        }
+    }
+    points
+}
+fn contains(points: &[(f64, f64)], x: i32, y: i32) -> bool {
+    let x = f64::from(x) + 0.5;
+    let y = f64::from(y) + 0.5;
+    let mut inside = false;
+    let mut prev = points[points.len() - 1];
+    for &(ax, ay) in points {
+        let (bx, by) = prev;
+        if (ay > y) != (by > y) && x < (bx - ax) * (y - ay) / (by - ay) + ax {
+            inside = !inside;
+        }
+        prev = (ax, ay);
+    }
+    inside
+}
 impl Frame {
     fn round_box(&mut self, b: Box2, clip: Box2, radius: i32, c: [u8; 4]) {
         let area = b.clip(clip);
@@ -55,7 +88,9 @@ impl Frame {
             for py in a.y..a.y + a.h {
                 for px in a.x..a.x + a.w {
                     let inside = |pad: i32| {
-                        let (rx, ry) = ((w - 2 * pad) as f64, (h - 2 * pad) as f64);
+                        // 外沿与空心环保留 0.1px 的笔触偏移。实心图形的填充覆盖内沿，避免留下描边色的细缝。
+                        let inset = if pad > 0 && fill[3] == 255 { 0.0 } else { 0.2 };
+                        let (rx, ry) = ((w - 2 * pad) as f64 - inset, (h - 2 * pad) as f64 - inset);
                         rx > 0.
                             && ry > 0.
                             && (((px - x) * 2 + 1 - w) as f64 / rx).powi(2)
@@ -81,22 +116,14 @@ impl Frame {
         };
         if radius > 0 {
             let area = b.clip(clip);
-            let radius = radius.min(w / 2).min(h / 2);
+            let outer = contour(b, radius);
+            let inner = (ls > 0 && inner.w > 0 && inner.h > 0).then(|| contour(inner, radius - ls));
             for py in area.y..area.y + area.h {
                 for px in area.x..area.x + area.w {
-                    let dx = (px - x).min(x + w - 1 - px);
-                    let dy = (py - y).min(y + h - 1 - py);
-                    let inside = |inset: i32| {
-                        if dx < inset || dy < inset {
-                            return false;
-                        }
-                        let r = (radius - inset).max(0) as f64;
-                        let u = (radius - dx).max(0) as f64;
-                        let v = (radius - dy).max(0) as f64;
-                        u * u + v * v <= r * r
-                    };
-                    if inside(0) {
-                        self.blend(px, py, if inside(ls) { fill } else { edge });
+                    if contains(&outer, px, py) {
+                        let in_fill =
+                            ls == 0 || inner.as_ref().is_some_and(|p| contains(p, px, py));
+                        self.blend(px, py, if in_fill { fill } else { edge });
                     }
                 }
             }
@@ -204,7 +231,9 @@ impl Scene<'_> {
         let mut y = 0i32;
         let mut line_h = 0;
         let mut bottom = 0;
-        for item in el.elems().filter(|e| e.name == "item") {
+        let tree = el.attr("treeView") == Some("true");
+        let mut items = el.elems().filter(|e| e.name == "item").peekable();
+        while let Some(item) = items.next() {
             if self.remaining == 0 {
                 self.frame.warnings.insert("node limit".into());
                 break;
@@ -276,7 +305,42 @@ impl Scene<'_> {
                 h,
             };
             if area.clip(content_clip).h > 0 && area.clip(content_clip).w > 0 {
-                self.component(pkg, &c, area, content_clip, Some(item), alpha);
+                let mut instance;
+                let host = if tree {
+                    instance = item.clone();
+                    let level = item.attr("level").unwrap_or("0").parse::<i32>().ok();
+                    if let Some(lv) = level {
+                        let shift = lv.saturating_mul(num(el.attr("indent"), 0)).clamp(0, 65536);
+                        instance.set_attr("indent", &shift.to_string());
+                    }
+                    let parent = level
+                        .zip(items.peek().map(|e| num(e.attr("level"), 0)))
+                        .is_some_and(|(a, b)| b > a);
+                    let mut controllers = item.attr("controllers").unwrap_or_default().to_owned();
+                    for name in c
+                        .doc
+                        .root
+                        .elems()
+                        .filter(|e| e.name == "controller")
+                        .filter_map(|e| e.attr("name"))
+                    {
+                        let on = match name {
+                            "leaf" => !parent,
+                            "expanded" | "expaned" => parent,
+                            _ => continue,
+                        };
+                        if !controllers.is_empty() {
+                            controllers.push(',');
+                        }
+                        controllers.push_str(name);
+                        controllers.push_str(if on { ",1" } else { ",0" });
+                    }
+                    instance.set_attr("controllers", &controllers);
+                    &instance
+                } else {
+                    item
+                };
+                self.component(pkg, &c, area, content_clip, Some(host), alpha);
             }
             bottom = bottom.max(y + h);
             if row || flow {

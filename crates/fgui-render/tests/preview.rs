@@ -95,3 +95,54 @@ fn ubb_link_is_underlined_visible_text() {
         expected
     );
 }
+fn fixture_frame(xml: &str, item: &str) -> fgui_render::Frame {
+    let tmp = tempfile::tempdir().unwrap();
+    let pkg = tmp.path().join("assets/P");
+    fs::create_dir_all(&pkg).unwrap();
+    fs::write(pkg.join("package.xml"),r#"<packageDescription id="abcdefgh"><resources><component id="a" name="A.xml" path="/"/><component id="b" name="B.xml" path="/"/></resources></packageDescription>"#).unwrap();
+    fs::write(pkg.join("A.xml"), xml).unwrap();
+    fs::write(pkg.join("B.xml"), item).unwrap();
+    Renderer::default()
+        .render(&Project::open(tmp.path()).unwrap(), "P", "a")
+        .unwrap()
+}
+#[test]
+fn colored_text_wraps_by_glyph_and_preserves_empty_lines() {
+    let frame = fixture_frame(
+        r##"<component size="40,100"><displayList><text id="n" size="16,100" fontSize="12" autoSize="none" ubb="true" text="[color=#ff0000]中文[/color]
+
+[color=#00ff00]中[/color]"/></displayList></component>"##,
+        "",
+    );
+    let ink = |start: u32, c: usize| {
+        (start..start + 17).any(|y| (0..16).any(|x| frame.pixels[(x, y)].0[c] > 80))
+    };
+    assert!(ink(0, 0) && ink(17, 0));
+    assert!(!ink(34, 0) && !ink(34, 1));
+    assert!(ink(51, 1));
+}
+#[test]
+fn tree_level_selects_leaf_and_offsets_item_children() {
+    let f = fixture_frame(
+        r#"<component size="130,70"><displayList><list size="130,70" treeView="true" indent="10" defaultItem="ui://abcdefghb"><item level="0"/><item level="1"/></list></displayList></component>"#,
+        r##"<component size="130,26"><controller name="leaf" pages="0,no,1,yes"/><displayList><graph name="indent" size="16,1"/><graph id="icon" xy="22,3" size="5,5" type="rect" lineSize="0" fillColor="#ff0000"/><graph id="leaf" xy="30,16" size="5,5" type="rect" lineSize="0" fillColor="#00ff00"><gearDisplay controller="leaf" pages="1"/></graph></displayList></component>"##,
+    );
+    assert_eq!(f.pixels[(6, 3)].0, [255, 0, 0, 255]);
+    assert_eq!(f.pixels[(16, 29)].0, [255, 0, 0, 255]);
+    assert_eq!(f.pixels[(14, 16)].0, [32, 32, 32, 255]);
+    assert_eq!(f.pixels[(24, 42)].0, [0, 255, 0, 255]);
+}
+#[test]
+fn capsule_corner_has_flat_top_and_transparent_tips() {
+    let frame = fixture_frame(
+        r##"<component size="20,10"><displayList><graph type="rect" lineSize="0" corner="5" xy="1,0" size="18,10" fillColor="#505050"/></displayList></component>"##,
+        "",
+    );
+    assert_eq!(frame.pixels[(1, 0)].0, [32, 32, 32, 255]);
+    // 对照设计态参考图的顶边覆盖区间，同时检查两侧空白。
+    let top: Vec<_> = (0..20)
+        .filter(|&x| frame.pixels[(x, 0)].0 == [80, 80, 80, 255])
+        .collect();
+    assert_eq!(top, (5..=15).collect::<Vec<_>>());
+    assert_eq!(frame.pixels[(1, 5)].0, [80, 80, 80, 255]);
+}

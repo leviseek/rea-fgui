@@ -67,6 +67,22 @@ fn strip_links(mut text: &str) -> String {
     result.push_str(text);
     result
 }
+// 单个段落的 UBB 颜色延续到该段折出的所有行。
+fn line_color(text: &str, base: [u8; 4]) -> (&str, [u8; 4]) {
+    let Some((hex, body)) = text
+        .strip_prefix("[color=#")
+        .and_then(|s| s.strip_suffix("[/color]"))
+        .and_then(|s| s.split_once(']'))
+    else {
+        return (text, base);
+    };
+    if !matches!(hex.len(), 6 | 8) || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return (text, base);
+    }
+    let mut ink = super::preview::color(hex);
+    ink[3] = mul(ink[3], base[3]);
+    (body, ink)
+}
 impl Fonts {
     pub(super) fn draw(
         &mut self,
@@ -118,10 +134,48 @@ impl Fonts {
                 .clamp(0, 1_000_000)
         };
         let declared_height = b.h;
-        let height = line + 4 + step * (text.lines().count().min(4096) as i32 - 1);
+        let wrap = el.attr("autoSize") == Some("none") && el.attr("singleLine") != Some("true");
+        let mut lines = Vec::new();
+        let mut wrapped = false;
+        'paragraphs: for raw in text.split('\n') {
+            let raw = raw.strip_suffix('\r').unwrap_or(raw);
+            let (s, ink) = if el.attr("ubb") == Some("true") {
+                line_color(raw, tint)
+            } else {
+                (raw, tint)
+            };
+            let mut start = 0;
+            let mut used = 0i32;
+            if wrap {
+                for (i, ch) in s.char_indices() {
+                    let w = advance(&ch);
+                    let next =
+                        used.saturating_add(w)
+                            .saturating_add(if i > start { spacing } else { 0 });
+                    if i > start && next > (b.w - 4).max(1) {
+                        lines.push((&s[start..i], ink));
+                        if lines.len() >= 4096 {
+                            break 'paragraphs;
+                        }
+                        wrapped = true;
+                        start = i;
+                        used = w;
+                    } else {
+                        used = next;
+                    }
+                }
+            }
+            lines.push((&s[start..], ink));
+            if lines.len() >= 4096 {
+                break;
+            }
+        }
+        let height = line + 4 + step * (lines.len() as i32 - 1);
         if el.attr("autoSize").is_none() {
-            b.w = text.lines().map(width).max().unwrap_or(0) + 4;
+            b.w = lines.iter().map(|(s, _)| width(s)).max().unwrap_or(0) + 4;
             b.h = height;
+        } else if wrapped {
+            b.h = b.h.max(height);
         }
         let bounds = clip.clip(b);
         let mut y = b.y
@@ -131,7 +185,7 @@ impl Fonts {
                 Some("bottom") => (b.h - height).max(0),
                 _ => 0,
             };
-        for s in text.lines().take(4096) {
+        for (s, tint) in lines {
             let mut x = b.x
                 + match el.attr("align") {
                     Some("center") => (b.w - width(s)) / 2,

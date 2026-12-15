@@ -375,6 +375,17 @@ impl<'a> Scene<'a> {
                 )
             })
         });
+        let tree_shift = host
+            .filter(|h| h.name == "item")
+            .and_then(|h| h.attr("indent"))
+            .map(|raw| {
+                let base = dl
+                    .elems()
+                    .find(|e| e.attr("name") == Some("indent"))
+                    .map(|e| pair(e.attr("size"))[0])
+                    .unwrap_or(16);
+                (base, num(Some(raw), base) - base)
+            });
         let mut content_h = 0;
         self.stack.push(comp.path.clone());
         for el in dl.elems() {
@@ -525,6 +536,11 @@ impl<'a> Scene<'a> {
                         }
                         _ => {}
                     }
+                }
+            }
+            if let Some((base, delta)) = tree_shift {
+                if x >= base - 1 && el.attr("name") != Some("indent") {
+                    b.x += delta;
                 }
             }
             if el.attr("anchor") == Some("true") {

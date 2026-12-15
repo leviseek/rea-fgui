@@ -1,7 +1,7 @@
 use super::import::Batch;
 use fgui_model::{MovieclipEdit, MovieclipFile, MovieclipFrame, Project};
 use fgui_render::MovieClip;
-use std::sync::Arc;
+use std::{collections::BTreeSet, sync::Arc};
 
 pub(super) const LABELS: [&str; 11] = [
     "附加延迟",
@@ -23,6 +23,8 @@ pub(super) enum Change {
     Duplicate,
     Remove,
     Move(isize),
+    Reorder(BTreeSet<usize>, usize),
+    Delay(BTreeSet<usize>, i32),
     Swing,
     Undo,
     Redo,
@@ -204,6 +206,41 @@ impl Draft {
                 next.frames.remove(index);
                 selected = index.min(n - 2);
             }
+            Change::Delay(group, delay) => {
+                if !(0..=32767).contains(delay) {
+                    return Err("附加延迟须为 0 到 32767 的整数".into());
+                }
+                if group.is_empty() {
+                    return Err("请先选帧".into());
+                }
+                for &i in group {
+                    next.frames.get_mut(i).ok_or("帧号越界")?.delay = *delay;
+                }
+            }
+            Change::Reorder(group, target) => {
+                if !group.contains(&index) || group.last().is_some_and(|&i| i >= n) || *target >= n
+                {
+                    return Err("无效的拖拽选区".into());
+                }
+                if group.contains(target) {
+                    return Ok(index);
+                }
+                // Resolve the drop against the remaining frames, preserving both subsequences.
+                let before =
+                    *target - group.range(..*target).count() + usize::from(*target > index);
+                selected = before + group.range(..index).count();
+                let mut moved = Vec::with_capacity(group.len());
+                let mut rest = Vec::with_capacity(n);
+                for (i, frame) in next.frames.into_iter().enumerate() {
+                    if group.contains(&i) {
+                        moved.push(frame);
+                    } else {
+                        rest.push(frame);
+                    }
+                }
+                rest.splice(before..before, moved);
+                next.frames = rest;
+            }
             Change::Move(delta) => {
                 selected = index
                     .checked_add_signed(*delta)
@@ -304,6 +341,52 @@ mod tests {
         fs::write(dir.join("clip.jta"), bytes).unwrap();
         let project = Project::open(tmp.path()).unwrap();
         (tmp, project)
+    }
+
+    #[test]
+    fn movie_timeline_batch_edit_reorder_history() {
+        let (_tmp, project) = fixture();
+        let mut d = Draft::new(project.read_movieclip("P", "m").unwrap(), None).unwrap();
+        for i in 1..5 {
+            d.change(i - 1, Change::Duplicate).unwrap();
+            let mut v = d.values(i);
+            v[0] = i.to_string();
+            d.change(i, Change::Apply(v)).unwrap();
+        }
+        let delays = |d: &Draft| {
+            d.clip
+                .state()
+                .frames
+                .iter()
+                .map(|f| f.delay)
+                .collect::<Vec<_>>()
+        };
+        let selected = std::collections::BTreeSet::from([1, 3]);
+        assert_eq!(
+            d.change(1, Change::Reorder(selected.clone(), 4)).unwrap(),
+            3
+        );
+        assert_eq!(delays(&d), [0, 2, 4, 1, 3]);
+        d.change(3, Change::Undo).unwrap();
+        assert_eq!(delays(&d), [0, 1, 2, 3, 4]);
+        assert_eq!(
+            d.change(3, Change::Reorder(selected.clone(), 0)).unwrap(),
+            1
+        );
+        assert_eq!(delays(&d), [1, 3, 0, 2, 4]);
+        d.change(1, Change::Undo).unwrap();
+        assert!(d.change(1, Change::Delay(selected.clone(), 32768)).is_err());
+        d.change(1, Change::Delay(selected, 7)).unwrap();
+        assert_eq!(delays(&d), [0, 7, 2, 7, 4]);
+        d.save(&project).unwrap();
+        assert_eq!(
+            project.read_movieclip("P", "m").unwrap().state.frames[3].delay,
+            7
+        );
+        d.change(1, Change::Undo).unwrap();
+        assert_eq!(delays(&d), [0, 1, 2, 3, 4]);
+        d.change(1, Change::Redo).unwrap();
+        assert_eq!(delays(&d), [0, 7, 2, 7, 4]);
     }
 
     #[test]

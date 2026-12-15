@@ -5,17 +5,83 @@ pub(in crate::desktop) struct Rail {
     start: usize,
     cells: Vec<Option<Arc<RenderImage>>>,
 }
+#[derive(Clone)]
+struct FrameDrag {
+    source: usize,
+    count: usize,
+}
+impl Render for FrameDrag {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .rounded_md()
+            .bg(rgb(0x234c70))
+            .text_color(rgb(0xeff4ff))
+            .px_3()
+            .py_1()
+            .child(format!("移动 {} 帧", self.count))
+    }
+}
 impl Player {
+    fn rail_enabled(&self) -> bool {
+        !self.busy
+            && self.confirm.is_none()
+            && self.fields.is_none()
+            && self.delay_input.is_none()
+            && self.sheet.is_none()
+    }
     pub(in crate::desktop) fn seek(&mut self, i: usize) {
-        if self.busy
-            || self.confirm.is_some()
-            || self.fields.is_some()
-            || i >= self.draft.clip.frame_count()
+        self.select_frame(i, false, false);
+    }
+    pub(in crate::desktop) fn select_frame(&mut self, i: usize, ctrl: bool, shift: bool) {
+        if !self.rail_enabled() || i >= self.draft.clip.frame_count() {
+            return;
+        }
+        let current = self.index(Instant::now());
+        if self.started.is_some() {
+            self.reset_selection(current);
+        }
+        self.started = None;
+        let mut focus = i;
+        if shift {
+            if !ctrl {
+                self.selected.clear();
+            }
+            self.selected
+                .extend(self.anchor.min(i)..=self.anchor.max(i));
+        } else if ctrl {
+            if self.selected.contains(&i) && self.selected.len() > 1 {
+                self.selected.remove(&i);
+                focus = if self.selected.contains(&current) {
+                    current
+                } else {
+                    *self.selected.first().unwrap()
+                };
+            } else {
+                self.selected.insert(i);
+            }
+            self.anchor = focus;
+        } else {
+            self.reset_selection(i);
+        }
+        self.offset = self.draft.clip.frame_start_ms(focus);
+    }
+    pub(in crate::desktop) fn drop_frames(&mut self, source: usize, target: usize) {
+        if !self.rail_enabled()
+            || self.started.is_some()
+            || self.draft.readonly.is_some()
+            || source >= self.draft.clip.frame_count()
+            || target >= self.draft.clip.frame_count()
         {
             return;
         }
-        self.started = None;
-        self.offset = self.draft.clip.frame_start_ms(i);
+        if !self.selected.contains(&source) {
+            self.seek(source);
+        }
+        if self.selected.contains(&target) {
+            return;
+        }
+        self.offset = self.draft.clip.frame_start_ms(source);
+        self.change(Change::Reorder(self.selected.clone(), target));
     }
 }
 impl Rail {
@@ -56,7 +122,8 @@ impl Rail {
                 self.cells.push(cell);
             }
         }
-        let enabled = !p.busy && p.fields.is_none() && p.confirm.is_none();
+        let enabled = p.rail_enabled();
+        let movable = enabled && p.started.is_none() && p.draft.readonly.is_none();
         let mut row = div()
             .flex()
             .items_center()
@@ -66,9 +133,10 @@ impl Rail {
             .p_2()
             .bg(rgb(0x141c27));
         let jump = |label: &'static str, i: usize| {
-            button(label).on_click(cx.listener(move |this, _, _, cx| {
+            button(label).on_click(cx.listener(move |this, _, window, cx| {
                 if let Some(p) = &mut this.movie {
-                    p.seek(i);
+                    let m = window.modifiers();
+                    p.select_frame(i, m.control, m.shift);
                     cx.notify();
                 }
             }))
@@ -79,6 +147,7 @@ impl Rail {
         for (offset, img) in self.cells.iter().enumerate() {
             let i = start + offset;
             let frame = &p.draft.clip.state().frames[i];
+            let selected = p.started.is_none() && p.selected.contains(&i);
             let mut cell = div()
                 .id(("movie-frame", i))
                 .w(px(76.))
@@ -89,8 +158,18 @@ impl Rail {
                 .p_1()
                 .rounded_md()
                 .border_1()
-                .border_color(rgb(if i == index { 0x72dbc2 } else { 0x344358 }))
-                .bg(rgb(if i == index { 0x224766 } else { 0x202b3a }));
+                .border_color(rgb(if i == index {
+                    0x72dbc2
+                } else if selected {
+                    0x93cfff
+                } else {
+                    0x344358
+                }))
+                .bg(rgb(if i == index || selected {
+                    0x224766
+                } else {
+                    0x202b3a
+                }));
             let mut tile = div()
                 .w(px(64.))
                 .h(px(48.))
@@ -120,9 +199,27 @@ impl Rail {
                 cell = cell
                     .cursor_pointer()
                     .hover(|s| s.bg(rgb(0x304660)))
-                    .on_click(cx.listener(move |this, _, _, cx| {
+                    .on_click(cx.listener(move |this, _, window, cx| {
                         if let Some(p) = &mut this.movie {
-                            p.seek(i);
+                            let m = window.modifiers();
+                            p.select_frame(i, m.control, m.shift);
+                            cx.notify();
+                        }
+                    }));
+            }
+            if movable {
+                let drag = FrameDrag {
+                    source: i,
+                    count: if selected { p.selected.len() } else { 1 },
+                };
+                cell = cell
+                    .on_drag(drag, |d, _, _, cx| cx.new(|_| d.clone()))
+                    .drag_over::<FrameDrag>(|style, _, _, _| {
+                        style.bg(rgb(0x365573)).border_color(rgb(0xffbf82))
+                    })
+                    .on_drop(cx.listener(move |this, drag: &FrameDrag, _, cx| {
+                        if let Some(p) = &mut this.movie {
+                            p.drop_frames(drag.source, i);
                             cx.notify();
                         }
                     }));

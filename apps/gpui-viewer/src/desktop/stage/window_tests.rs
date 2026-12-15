@@ -838,6 +838,24 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         let p = this.movie.as_mut().unwrap();
         assert_eq!(p.index(std::time::Instant::now()), 0);
         let now = std::time::Instant::now();
+        let ms = |v| now + std::time::Duration::from_millis(v);
+        p.toggle(now);
+        p.cycle_rate(ms(40));
+        assert_eq!(p.index(ms(69)), 0);
+        assert_eq!(p.index(ms(70)), 1);
+        p.pause(ms(70));
+        for _ in 0..3 {
+            p.cycle_rate(ms(70));
+        }
+        p.seek(0);
+        p.select_frame(1, false, true);
+        assert_eq!(p.selected_count(), 2);
+        p.select_frame(0, true, false);
+        assert_eq!(p.selected_count(), 1);
+        p.drop_frames(1, 0);
+        assert_eq!(p.index(now), 0);
+        p.drop_frames(0, 1);
+        p.seek(0);
         p.step(1, now);
         assert_eq!(p.index(now), 1);
         p.toggle(now);

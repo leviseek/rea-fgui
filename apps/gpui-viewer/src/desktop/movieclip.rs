@@ -6,7 +6,8 @@ mod sheet;
 use super::*;
 use draft::{Change, Draft, LABELS};
 pub(super) use rail::Rail;
-use std::time::Instant;
+use std::{collections::BTreeSet, time::Instant};
+const RATES: [(&str, f64); 4] = [("0.5×", 0.5), ("1×", 1.), ("2×", 2.), ("4×", 4.)];
 
 #[derive(Copy, Clone)]
 enum Confirm {
@@ -24,18 +25,51 @@ pub(super) struct Player {
     confirm: Option<Confirm>,
     notice: String,
     label: String,
+    selected: BTreeSet<usize>,
+    anchor: usize,
+    delay_input: Option<Entity<TextInput>>,
+    rate: usize,
     offset: u64,
     started: Option<Instant>,
     painted: Option<usize>,
     error: Option<String>,
 }
 impl Player {
+    pub(super) fn selected_count(&self) -> usize {
+        self.selected.len()
+    }
+    fn reset_selection(&mut self, i: usize) {
+        self.selected.clear();
+        self.selected.insert(i);
+        self.anchor = i;
+    }
+    pub(super) fn cycle_rate(&mut self, now: Instant) {
+        if self.started.is_some() {
+            self.offset = self.elapsed(now);
+            self.started = Some(now);
+        }
+        self.rate = (self.rate + 1) % RATES.len();
+    }
     fn change(&mut self, change: Change) {
         let now = Instant::now();
         self.pause(now);
         self.confirm = None;
-        match self.draft.change(self.index(now), change) {
+        let current = self.index(now);
+        let moved = match &change {
+            Change::Reorder(group, _) => Some((group.range(..current).count(), group.len())),
+            _ => None,
+        };
+        let keep = matches!(change, Change::Delay(..));
+        match self.draft.change(current, change) {
             Ok(i) => {
+                if let Some((rank, len)) = moved {
+                    let first = i - rank;
+                    self.selected = (first..first + len).collect();
+                    self.anchor = i;
+                } else if !keep {
+                    self.reset_selection(i);
+                }
+                self.delay_input = None;
                 self.offset = self.draft.clip.frame_start_ms(i);
                 self.painted = None;
                 self.refresh_rail = true;
@@ -56,13 +90,18 @@ impl Player {
     fn elapsed(&self, now: Instant) -> u64 {
         self.offset
             + self.started.map_or(0, |since| {
-                now.saturating_duration_since(since).as_millis() as u64
+                now.saturating_duration_since(since)
+                    .mul_f64(RATES[self.rate].1)
+                    .as_millis() as u64
             })
     }
     pub(super) fn index(&self, now: Instant) -> usize {
         self.draft.clip.sample(self.elapsed(now)).0
     }
     pub(super) fn pause(&mut self, now: Instant) {
+        if self.started.is_some() {
+            self.reset_selection(self.index(now));
+        }
         self.offset = self.elapsed(now);
         self.started = None;
     }
@@ -70,14 +109,14 @@ impl Player {
         if self.started.is_some() {
             self.pause(now);
         } else {
+            self.reset_selection(self.index(now));
             self.started = Some(now);
         }
     }
     pub(super) fn step(&mut self, delta: isize, now: Instant) {
         let i =
             (self.index(now) as isize + delta).rem_euclid(self.draft.clip.frame_count() as isize);
-        self.started = None;
-        self.offset = self.draft.clip.frame_start_ms(i as usize);
+        self.seek(i as usize);
     }
 }
 impl Editor {
@@ -105,6 +144,10 @@ impl Editor {
                 self.movie = Some(Player {
                     label: entry.path.clone(),
                     offset: 0,
+                    selected: BTreeSet::from([0]),
+                    anchor: 0,
+                    rate: 1,
+                    delay_input: None,
                     started: None,
                     painted: None,
                     error: None,
@@ -214,6 +257,37 @@ impl Editor {
             if p.notice.is_empty() {
                 tools = tools.child("正在选择并校验图片…");
             }
+        } else if let Some(input) = &p.delay_input {
+            tools = tools
+                .child(format!(
+                    "已选 {} 帧 · 附加延迟（帧，0–32767）",
+                    p.selected_count()
+                ))
+                .child(div().w(px(100.)).child(input.clone()))
+                .child(button("应用延迟").bg(rgb(0x226452)).on_click(cx.listener(
+                    |this, _, _, cx| {
+                        let p = this.movie.as_mut().unwrap();
+                        let value = p
+                            .delay_input
+                            .as_ref()
+                            .unwrap()
+                            .read(cx)
+                            .content
+                            .trim()
+                            .parse::<i32>();
+                        match value {
+                            Ok(v) => p.change(Change::Delay(p.selected.clone(), v)),
+                            Err(_) => p.notice = "附加延迟须为 0 到 32767 的整数".into(),
+                        }
+                        cx.notify();
+                    },
+                )))
+                .child(button("取消").on_click(cx.listener(|this, _, _, cx| {
+                    let p = this.movie.as_mut().unwrap();
+                    p.delay_input = None;
+                    p.notice.clear();
+                    cx.notify();
+                })));
         } else if let Some(confirm) = p.confirm {
             let (prompt, ok) = match confirm {
                 Confirm::Discard => ("放弃全部未保存的修改？", "放弃并返回"),
@@ -267,6 +341,12 @@ impl Editor {
             bar = bar.child("时间单位：帧 · 纹理从 0 开始，-1 为空帧");
         } else {
             if p.draft.clip.frame_count() > 1 {
+                bar = bar.child(
+                    button(RATES[p.rate].0).on_click(cx.listener(|this, _, _, cx| {
+                        this.movie.as_mut().unwrap().cycle_rate(Instant::now());
+                        cx.notify();
+                    })),
+                );
                 for (label, step) in [
                     ("上一帧", -1),
                     (if playing { "暂停" } else { "播放" }, 0),
@@ -301,6 +381,27 @@ impl Editor {
                     button("编辑帧")
                         .on_click(cx.listener(|this, _, w, cx| this.movie_fields(w, cx))),
                 );
+                if !playing && p.selected_count() > 1 {
+                    tools = tools
+                        .child(format!("已选 {} 帧", p.selected_count()))
+                        .child(
+                            button("批量延迟").on_click(cx.listener(|this, _, window, cx| {
+                                let p = this.movie.as_mut().unwrap();
+                                let value = p.draft.clip.state().frames[p.index(Instant::now())]
+                                    .delay
+                                    .to_string();
+                                let input = cx.new(|cx| {
+                                    let mut field = TextInput::new("附加延迟", cx);
+                                    field.set(value, cx);
+                                    field
+                                });
+                                window.focus(&input.focus_handle(cx));
+                                p.delay_input = Some(input);
+                                p.notice.clear();
+                                cx.notify();
+                            })),
+                        );
+                }
                 for (label, replace) in [("导入序列", false), ("替换图片", true)] {
                     tools = tools.child(button(label).on_click(
                         cx.listener(move |this, _, _, cx| this.pick_images(replace, cx)),

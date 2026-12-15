@@ -460,12 +460,114 @@ impl Project {
                             to: Some(format!("index {at}")),
                         });
                     }
+                    "bind_gear" | "unbind_gear" => {
+                        let kind = op
+                            .kind
+                            .as_deref()
+                            .filter(|k| {
+                                matches!(
+                                    *k,
+                                    "gearDisplay"
+                                        | "gearXY"
+                                        | "gearSize"
+                                        | "gearColor"
+                                        | "gearText"
+                                )
+                            })
+                            .ok_or_else(|| Error::Invalid("不支持该 Gear".into()))?;
+                        let binding = op.op == "bind_gear";
+                        let next = if binding {
+                            let elem = parse_element_fragment(
+                                op.raw
+                                    .as_deref()
+                                    .ok_or_else(|| Error::Invalid("缺少 Gear 内容".into()))?,
+                            )?;
+                            if elem.name != kind
+                                || elem.elems().next().is_some()
+                                || !comp.doc.root.elems().any(|c| {
+                                    c.name == "controller"
+                                        && c.attr("name").is_some()
+                                        && c.attr("name") == elem.attr("controller")
+                                })
+                            {
+                                return Err(Error::Invalid("Gear 或控制器不匹配".into()));
+                            }
+                            Some(elem)
+                        } else {
+                            None
+                        };
+                        let parent = comp.element_mut(&op.element)?;
+                        let positions = parent
+                            .children
+                            .iter()
+                            .enumerate()
+                            .filter_map(|(i, n)| {
+                                matches!(n,Node::Elem(e) if e.name==kind).then_some(i)
+                            })
+                            .collect::<Vec<_>>();
+                        let mut inverse = StructOp {
+                            package: op.package.clone(),
+                            component: op.component.clone(),
+                            element: op.element.clone(),
+                            kind: op.kind.clone(),
+                            ..Default::default()
+                        };
+                        if let Some(elem) = next {
+                            if !positions.is_empty() {
+                                return Err(Error::Invalid("已存在同类 Gear".into()));
+                            }
+                            let at = op.index.unwrap_or(parent.children.len());
+                            if at > parent.children.len() {
+                                return Err(Error::Invalid("Gear 位置失效".into()));
+                            }
+                            inverse.op = "unbind_gear".into();
+                            inverse.collapse_if_empty = Some(parent.self_closing);
+                            parent.self_closing = false;
+                            parent.children.insert(at, Node::Elem(elem));
+                        } else {
+                            let [at] = positions.as_slice() else {
+                                return Err(Error::Invalid("Gear 缺失或不唯一".into()));
+                            };
+                            let Node::Elem(old) = &parent.children[*at] else {
+                                unreachable!()
+                            };
+                            if old.elems().next().is_some() {
+                                return Err(Error::Invalid("不支持带子节点的 Gear".into()));
+                            }
+                            inverse.op = "bind_gear".into();
+                            inverse.raw = Some(fgui_xml::write_raw_element(old));
+                            inverse.index = Some(*at);
+                            parent.children.remove(*at);
+                            if parent.children.is_empty() && op.collapse_if_empty == Some(true) {
+                                parent.self_closing = true;
+                            }
+                        }
+                        changes.push(Change {
+                            kind: op.op.clone(),
+                            file: file.clone(),
+                            component: comp.name.clone(),
+                            element: op.element.clone(),
+                            attr: kind.into(),
+                            from: inverse.raw.clone(),
+                            to: op.raw.clone(),
+                        });
+                        inverse_ops.push(inverse);
+                    }
                     "gear" => {
                         // Replace an existing, unambiguous gear in place, keeping the parent and sibling order intact.
                         let kind = op
                             .kind
                             .as_deref()
-                            .filter(|k| matches!(*k, "gearXY" | "gearDisplay"))
+                            .filter(|k| {
+                                matches!(
+                                    *k,
+                                    "gearXY"
+                                        | "gearDisplay"
+                                        | "gearSize"
+                                        | "gearText"
+                                        | "gearColor"
+                                )
+                            })
                             .ok_or_else(|| Error::Invalid("不支持该 Gear".into()))?;
                         let raw = op
                             .raw

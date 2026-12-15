@@ -206,7 +206,7 @@ impl Editor {
     fn apply(&mut self, cx: &mut Context<Self>) {
         if let Some((key, _)) = &self.editing {
             let value = self.value.read(cx).content.as_ref();
-            let result = if key == "gearXY" {
+            let result = if key.starts_with("gear") {
                 self.ws.save_gear(key, value)
             } else {
                 self.ws.save(key, value)
@@ -403,62 +403,118 @@ impl Editor {
         if !self.ws.writable() {
             pane = pane.child(div().p_2().child("此组件没有分支副本，主干只读"));
         }
-        if doc.selection().len() == 1 {
-            for kind in ["gearDisplay", "gearXY"] {
+        if doc.selection().len() == 1 && !doc.controllers.is_empty() {
+            let mut gears = div().id("gears").max_h(px(190.)).overflow_y_scroll();
+            for (idx, (kind, label)) in [
+                ("gearDisplay", "可见性"),
+                ("gearXY", "位置"),
+                ("gearSize", "尺寸"),
+                ("gearColor", "颜色"),
+                ("gearText", "文本"),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let mut row = div()
+                    .id(("gear", idx))
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap_1()
+                    .px_2()
+                    .py_1()
+                    .child(label);
                 if let Some((controller, value)) = doc.gear_value(kind) {
                     let visible = value == "true";
-                    let label = if kind == "gearDisplay" {
-                        if visible {
-                            "本页可见"
-                        } else {
-                            "本页隐藏"
-                        }
-                    } else {
-                        "本页位置"
-                    };
-                    let mut row = div()
-                        .flex()
-                        .items_center()
-                        .gap_2()
-                        .px_3()
-                        .py_1()
-                        .child(format!("{controller} · {label}"));
-                    if kind == "gearXY" {
-                        row = row.child(value.clone());
-                    }
-                    if self.ws.writable() {
-                        row = row.child(
-                            button(if kind == "gearXY" {
-                                "编辑坐标"
-                            } else if visible {
-                                "隐藏"
+                    let display = kind == "gearDisplay";
+                    row = row.child(div().flex_1().truncate().child(format!(
+                        "{controller} · {}",
+                        if display {
+                            if visible {
+                                "可见"
                             } else {
-                                "显示"
-                            })
-                            .on_click(cx.listener(
-                                move |this, _, window, cx| {
-                                    if !this.leave(cx) {
-                                        return;
+                                "隐藏"
+                            }
+                        } else {
+                            value.as_str()
+                        }
+                    )));
+                    if self.ws.writable() {
+                        row = row
+                            .child(
+                                button(if display {
+                                    if visible {
+                                        "隐藏"
+                                    } else {
+                                        "显示"
                                     }
-                                    if kind == "gearDisplay" {
+                                } else {
+                                    "编辑"
+                                })
+                                .on_click(cx.listener(
+                                    move |this, _, window, cx| {
+                                        if !this.leave(cx) {
+                                            return;
+                                        }
+                                        if display {
+                                            this.status = this
+                                                .ws
+                                                .save_gear(
+                                                    kind,
+                                                    if visible { "false" } else { "true" },
+                                                )
+                                                .map(|_| "已保存本页可见性".to_string())
+                                                .unwrap_or_else(|e| e);
+                                        } else {
+                                            this.editing = Some((kind.into(), value.clone()));
+                                            this.value.update(cx, |field, cx| {
+                                                field.set(value.clone(), cx)
+                                            });
+                                            window.focus(&this.value.focus_handle(cx));
+                                        }
+                                    },
+                                )),
+                            )
+                            .child(button("解绑").on_click(cx.listener(move |this, _, _, cx| {
+                                if this.leave(cx) {
+                                    this.status = this
+                                        .ws
+                                        .bind_gear(kind, None)
+                                        .map(|_| "已解除绑定，可撤销".to_string())
+                                        .unwrap_or_else(|e| e);
+                                }
+                            })));
+                    }
+                } else if self.ws.writable() && doc.can_bind(kind) {
+                    for (i, ctl) in doc.controllers.iter().enumerate() {
+                        let name = ctl.name.clone();
+                        row = row.child(
+                            div()
+                                .id(("bind", i))
+                                .px_2()
+                                .py_1()
+                                .rounded_md()
+                                .bg(rgb(0x26384d))
+                                .cursor_pointer()
+                                .hover(|s| s.bg(rgb(0x365573)))
+                                .child(format!("绑定 {name}"))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    if this.leave(cx) {
                                         this.status = this
                                             .ws
-                                            .save_gear(kind, if visible { "false" } else { "true" })
-                                            .map(|_| "已保存本页可见性".to_owned())
+                                            .bind_gear(kind, Some(&name))
+                                            .map(|_| "已绑定，可按页编辑".to_string())
                                             .unwrap_or_else(|e| e);
-                                    } else {
-                                        this.editing = Some((kind.into(), value.clone()));
-                                        this.value
-                                            .update(cx, |field, cx| field.set(value.clone(), cx));
-                                        window.focus(&this.value.focus_handle(cx));
                                     }
-                                },
-                            )),
+                                })),
                         );
                     }
-                    pane = pane.child(row);
+                } else {
+                    continue;
                 }
+                gears = gears.child(row);
             }
+            pane = pane.child(gears);
         }
         if let Some((key, _)) = &self.editing {
             pane = pane.child(

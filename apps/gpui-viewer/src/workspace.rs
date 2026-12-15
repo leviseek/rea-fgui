@@ -351,11 +351,20 @@ impl Workspace {
         let doc = self.doc().ok_or("未打开组件")?;
         let entry = &self.entries[doc.entry];
         let selection = doc.selection();
-        let targets = selection
-            .iter()
-            .map(|i| doc.target(*i))
-            .collect::<Option<Vec<_>>>()
-            .ok_or("选区包含不可移动元素")?;
+        let targets = if selection.len() == 1 && doc.fixed.contains(&index) {
+            let origin = doc.gear_origin().ok_or("选区包含不可移动元素")?;
+            vec![Target {
+                id: doc.elements[row].id.clone(),
+                origin,
+                size: None,
+            }]
+        } else {
+            selection
+                .iter()
+                .map(|i| doc.target(*i))
+                .collect::<Option<Vec<_>>>()
+                .ok_or("选区包含不可移动元素")?
+        };
         Ok(MoveStart {
             entry: doc.entry,
             node: doc.node,
@@ -386,7 +395,14 @@ impl Workspace {
         if commands.is_empty() {
             return Ok(false);
         }
-        self.apply(commands, None)?;
+        if start.selection.len() == 1 && doc.fixed.contains(&start.selection[0]) {
+            let Command::Set(op) = &commands[0] else {
+                unreachable!()
+            };
+            self.save_gear("gearXY", op.attrs.get("xy").ok_or("仅支持按页移动")?)?;
+        } else {
+            self.apply(commands, None)?;
+        }
         Ok(true)
     }
     pub fn save(&mut self, key: &str, value: &str) -> Result<(), String> {
@@ -454,7 +470,12 @@ impl Workspace {
         if structural {
             let mut ids = report.created_ids.clone();
             ids.extend(commands.iter().filter_map(|c| match c {
-                Command::Struct(op) if matches!(op.op.as_str(), "move" | "gear") => {
+                Command::Struct(op)
+                    if matches!(
+                        op.op.as_str(),
+                        "move" | "gear" | "bind_gear" | "unbind_gear"
+                    ) =>
+                {
                     Some(op.element.clone())
                 }
                 _ => None,

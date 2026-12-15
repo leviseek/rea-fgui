@@ -1,6 +1,75 @@
 use super::*;
 use fgui_model::StructOp;
 
+fn supported(kind: &str) -> bool {
+    matches!(
+        kind,
+        "gearDisplay" | "gearXY" | "gearSize" | "gearColor" | "gearText"
+    )
+}
+fn base_value(el: &ElementInfo, kind: &str) -> Option<String> {
+    let key = match kind {
+        "gearXY" => "xy",
+        "gearSize" => "size",
+        "gearColor" if matches!(el.kind.as_str(), "text" | "richtext" | "image" | "loader") => {
+            "color"
+        }
+        "gearText" if matches!(el.kind.as_str(), "text" | "richtext") => "text",
+        _ => return None,
+    };
+    el.attrs.get(key).cloned().or_else(|| match key {
+        "color" => Some(
+            if matches!(el.kind.as_str(), "text" | "richtext") {
+                "#000000"
+            } else {
+                "#ffffff"
+            }
+            .into(),
+        ),
+        "text" => Some(String::new()),
+        _ => None,
+    })
+}
+fn page_value(kind: &str, input: &str, previous: &str) -> Result<String, String> {
+    if input.contains('|') || input.chars().any(char::is_control) {
+        return Err("页值不能包含 | 或换行".into());
+    }
+    let parts: Vec<_> = previous.split(',').collect();
+    match kind {
+        "gearText" if !input.is_empty() => Ok(input.into()),
+        "gearColor" => {
+            let hex = input.strip_prefix('#').ok_or("颜色需要 # 前缀")?;
+            if !matches!(hex.len(), 6 | 8) || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+                return Err("请输入 #RRGGBB 或 #AARRGGBB".into());
+            }
+            Ok(format!(
+                "{input}{}",
+                previous
+                    .find(',')
+                    .map(|i| &previous[i..])
+                    .unwrap_or_default()
+            ))
+        }
+        "gearXY" | "gearSize" => {
+            let [x, y] = pair(input).ok_or("请输入两个有效数字，用逗号分隔")?;
+            if kind == "gearXY" {
+                if parts.len() > 2 {
+                    return Err("暂不支持百分比坐标".into());
+                }
+                return Ok(format!("{x},{y}"));
+            }
+            if x <= 0. || y <= 0. {
+                return Err("宽高必须大于零".into());
+            }
+            match parts.as_slice() {
+                [_, _, sx, sy] => Ok(format!("{x},{y},{sx},{sy}")),
+                [_, _] | [""] => Ok(format!("{x},{y},1,1")),
+                _ => Err("不支持此尺寸格式".into()),
+            }
+        }
+        _ => Err("不支持该页值".into()),
+    }
+}
 pub struct Controller {
     pub name: String,
     pub choices: Vec<(String, String)>,
@@ -26,6 +95,36 @@ impl Document {
             })
             .collect()
     }
+    pub fn can_bind(&self, kind: &str) -> bool {
+        let Some(el) = self.elements.get(self.node) else {
+            return false;
+        };
+        el.depth == 1
+            && !el.id.is_empty()
+            && (kind == "gearDisplay" || base_value(el, kind).is_some())
+            && !self.elements[self.node + 1..]
+                .iter()
+                .take_while(|e| e.depth > 1)
+                .any(|e| e.depth == 2 && e.kind == kind)
+    }
+    pub(super) fn gear_origin(&self) -> Option<[f64; 2]> {
+        let el = self.elements.get(self.node)?;
+        let gear = self.gear("gearXY")?;
+        if el
+            .attrs
+            .get("locked")
+            .is_some_and(|v| matches!(v.as_str(), "true" | "1"))
+            || matches!(
+                gear.attrs.get("positionsInPercent").map(String::as_str),
+                Some("true" | "1")
+            )
+            || el.attrs.get("rotation").is_some_and(|v| v != "0")
+            || el.attrs.get("scale").is_some_and(|v| v != "1,1")
+        {
+            return None;
+        }
+        pair(&self.gear_value("gearXY")?.1)
+    }
     fn gear(&self, kind: &str) -> Option<&ElementInfo> {
         let parent = self.elements.get(self.node)?;
         if parent.depth != 1 || parent.id.is_empty() {
@@ -48,12 +147,19 @@ impl Document {
             .and_then(|s| s.split(',').position(|p| p == page));
         let value = match kind {
             "gearDisplay" => index.is_some().to_string(),
-            "gearXY" => index
-                .and_then(|i| gear.attrs.get("values")?.split('|').nth(i))
-                .filter(|s| !s.is_empty())
-                .or_else(|| gear.attrs.get("default").map(String::as_str))
-                .or_else(|| self.elements[self.node].attrs.get("xy").map(String::as_str))?
-                .to_owned(),
+            "gearXY" | "gearSize" | "gearText" | "gearColor" => {
+                let raw = index
+                    .and_then(|i| gear.attrs.get("values")?.split('|').nth(i))
+                    .filter(|v| !v.is_empty())
+                    .or_else(|| gear.attrs.get("default").map(String::as_str))
+                    .map(String::from)
+                    .or_else(|| base_value(&self.elements[self.node], kind))?;
+                match kind {
+                    "gearColor" => raw.split(',').next()?.to_owned(),
+                    "gearSize" => raw.split(',').take(2).collect::<Vec<_>>().join(","),
+                    _ => raw,
+                }
+            }
             _ => return None,
         };
         Some((controller, value))
@@ -74,6 +180,67 @@ impl Workspace {
             doc.revision += 1;
         }
         Ok(())
+    }
+    pub fn bind_gear(&mut self, kind: &str, controller: Option<&str>) -> Result<(), String> {
+        let doc = self.doc().ok_or("未打开组件")?;
+        let el = doc.elements.get(doc.node).ok_or("请先选择元素")?;
+        if !self.writable()
+            || !supported(kind)
+            || doc.selection().len() != 1
+            || el.depth != 1
+            || el.id.is_empty()
+            || el
+                .attrs
+                .get("locked")
+                .is_some_and(|v| matches!(v.as_str(), "true" | "1"))
+        {
+            return Err("请单选可写且未锁定的元素".into());
+        }
+        let entry = &self.entries[doc.entry];
+        let pkg = &self.project.packages[entry.package];
+        let mut op = StructOp {
+            element: el.id.clone(),
+            package: pkg.info.dir.clone(),
+            component: entry.id.clone(),
+            kind: Some(kind.into()),
+            ..Default::default()
+        };
+        if let Some(name) = controller {
+            if !doc.can_bind(kind) {
+                return Err("该类型不支持或已有绑定".into());
+            }
+            let ctl = doc
+                .controllers
+                .iter()
+                .find(|c| c.name == name)
+                .ok_or("未知控制器")?;
+            let mut gear = fgui_xml::Element {
+                name: kind.into(),
+                attrs: vec![],
+                children: vec![],
+                self_closing: true,
+            };
+            gear.set_attr("controller", name);
+            if kind == "gearDisplay" {
+                let ids = ctl
+                    .choices
+                    .iter()
+                    .map(|(id, _)| id.as_str())
+                    .collect::<Vec<_>>();
+                gear.set_attr("pages", &ids.join(","));
+            } else {
+                let mut value = base_value(el, kind).ok_or("缺少基础属性")?;
+                if kind == "gearSize" {
+                    value = page_value(kind, &value, &value)?;
+                }
+                gear.set_attr("default", &value);
+            }
+            op.op = "bind_gear".into();
+            op.raw = Some(fgui_xml::write_raw_element(&gear));
+        } else {
+            op.op = "unbind_gear".into();
+        }
+        self.apply(vec![Command::Struct(op)], None)
     }
     pub fn save_gear(&mut self, kind: &str, value: &str) -> Result<(), String> {
         if !self.writable() {
@@ -127,25 +294,28 @@ impl Workspace {
                 }
                 _ => return Err("可见性应为 true 或 false".into()),
             },
-            "gearXY" => {
-                let [x, y] = pair(value).ok_or("请输入 x,y 两个有效坐标")?;
-                let xy = format!("{x},{y}");
+            "gearXY" | "gearSize" | "gearText" | "gearColor" => {
                 let mut values: Vec<String> = gear
                     .attr("values")
                     .filter(|s| !s.is_empty())
                     .map(|s| s.split('|').map(String::from).collect())
                     .unwrap_or_default();
-                if values.len() != pages.len() || gear.attr("positionsInPercent") == Some("true") {
-                    return Err("暂不支持此位置数据格式".into());
+                if values.len() != pages.len()
+                    || matches!(gear.attr("positionsInPercent"), Some("true" | "1"))
+                {
+                    return Err("暂不支持此页值格式".into());
                 }
+                let prior = index
+                    .map(|i| values[i].as_str())
+                    .filter(|s| !s.is_empty())
+                    .or_else(|| gear.attr("default"))
+                    .unwrap_or(&old);
+                let next = page_value(kind, value, prior)?;
                 if let Some(i) = index {
-                    if values[i].split(',').count() > 2 {
-                        return Err("暂不支持百分比坐标".into());
-                    }
-                    values[i] = xy;
+                    values[i] = next;
                 } else {
                     pages.push(page.clone());
-                    values.push(xy);
+                    values.push(next);
                 }
                 gear.set_attr("values", &values.join("|"));
             }

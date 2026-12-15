@@ -237,5 +237,37 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
     editor.update(cx, |this, cx| this.history(false, cx));
     redraw(window, cx);
     assert_eq!(fs::read(file).unwrap(), before);
+    editor.update(cx, |this, cx| {
+        this.ws.select_only(0);
+        this.ws.bind_gear("gearXY", Some("mode")).unwrap();
+        cx.notify();
+    });
+    redraw(window, cx);
+    let before = fs::read(file).unwrap();
+    let from = pt(91., 45., dpi);
+    let to = pt(101., 50., dpi);
+    pointer(window, cx, from, "down");
+    pointer(window, cx, to, "drag");
+    assert_eq!(fs::read(file).unwrap(), before);
+    assert_eq!(
+        editor.read(cx).preview.live.as_ref().unwrap().hits.rect(0),
+        Some([81, 35, 40, 30])
+    );
+    pointer(window, cx, to, "up");
+    let doc = editor.read(cx).ws.doc().unwrap();
+    assert_eq!(doc.elements[0].attrs["xy"], "71,30");
+    assert_eq!(doc.gear_value("gearXY").unwrap().1, "81,35");
+    key(window, cx, "right");
+    assert_eq!(
+        editor
+            .read(cx)
+            .ws
+            .doc()
+            .unwrap()
+            .gear_value("gearXY")
+            .unwrap()
+            .1,
+        "82,35"
+    );
     println!("PASS: focus, arrows, text isolation, preview, Escape, drag, paste, delete, image drop and undo");
 }

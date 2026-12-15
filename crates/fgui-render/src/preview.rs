@@ -300,6 +300,12 @@ impl Renderer {
                     .ok_or("预览元素不存在")?;
                 for (name, value) in &change.attrs {
                     if matches!(name.as_str(), "xy" | "size") {
+                        // 拖动预览在组件副本上用临时坐标覆盖当前页，原始 XML 保持不变。
+                        if name == "xy" {
+                            el.children.retain(
+                                |n| !matches!(n,fgui_xml::Node::Elem(e) if e.name=="gearXY"),
+                            );
+                        }
                         el.set_attr(name, value);
                     }
                 }
@@ -732,7 +738,7 @@ impl<'a> Scene<'a> {
                     image = Some((img, r));
                     size
                 };
-                if el.attr("size").is_none() {
+                if el.attr("size").is_none() && gear("gearSize").is_none() {
                     [b.w, b.h] = natural;
                 }
             }

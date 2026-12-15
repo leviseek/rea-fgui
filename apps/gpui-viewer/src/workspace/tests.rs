@@ -317,6 +317,84 @@ fn page_fallback_stays_local_and_refuses_external_edits() {
     assert_eq!(fs::read_to_string(&file).unwrap(), external);
 }
 #[test]
+fn gear_bind_edit_drag_unbind_round_trip() {
+    let (dir, mut ws) = fixture();
+    let file = dir.path().join("assets/Basic/Panel/A.xml");
+    let xml = r##"<component size="160,80"><controller name="mode" pages="a,First,z,Second"/><displayList><text id="label" xy="5,6" size="60,20" color="#ffffff" text="base" fontSize="12"/></displayList></component>"##;
+    fs::write(&file, xml).unwrap();
+    open(&mut ws, "a1");
+    ws.switch_page("mode", "z").unwrap();
+    for (k, v) in [
+        ("gearSize", "90,28"),
+        ("gearColor", "#00ff00"),
+        ("gearText", "test & 1"),
+        ("gearXY", "18,12"),
+    ] {
+        ws.bind_gear(k, Some("mode")).unwrap();
+        ws.save_gear(k, v).unwrap();
+    }
+    let mut renderer = fgui_render::Renderer::default();
+    let render = |ws: &Workspace, r: &mut fgui_render::Renderer, edits: &[SetOp]| {
+        r.render_pages(&ws.project, "Basic", "a1", edits, &ws.doc().unwrap().pages)
+            .unwrap()
+    };
+    let drag = ws.begin_move(0).unwrap();
+    let preview = drag.changes([6, 2], [0, 0]).unwrap();
+    assert_eq!(
+        render(&ws, &mut renderer, &preview).hits.rect(0),
+        Some([24, 14, 90, 28])
+    );
+    ws.finish_transform(&drag, [6, 2], [0, 0]).unwrap();
+    assert_eq!(ws.doc().unwrap().elements[0].attrs["xy"], "5,6");
+    assert_eq!(ws.doc().unwrap().gear_value("gearXY").unwrap().1, "24,14");
+    ws.switch_page("mode", "a").unwrap();
+    assert_eq!(
+        render(&ws, &mut renderer, &[]).hits.rect(0),
+        Some([5, 6, 60, 20])
+    );
+    assert_eq!(ws.doc().unwrap().gear_value("gearText").unwrap().1, "base");
+    ws.switch_page("mode", "z").unwrap();
+    assert!(ws.save_gear("gearText", "bad|page").is_err());
+    assert!(ws.save_gear("gearSize", "-1,10").is_err());
+    assert!(ws.save_gear("gearColor", "bad").is_err());
+    ws.bind_gear("gearXY", None).unwrap();
+    assert_eq!(
+        render(&ws, &mut renderer, &[]).hits.rect(0),
+        Some([5, 6, 90, 28])
+    );
+    for _ in 0..10 {
+        ws.history(false).unwrap();
+    }
+    assert_eq!(fs::read_to_string(&file).unwrap(), xml);
+    for _ in 0..10 {
+        ws.history(true).unwrap();
+    }
+    assert_eq!(
+        ws.doc().unwrap().gear_value("gearText").unwrap().1,
+        "test & 1"
+    );
+}
+#[test]
+fn gear_edits_preserve_sibling_fields_and_xml_order() {
+    let (dir, mut ws) = fixture();
+    let file = dir.path().join("assets/Basic/Panel/A.xml");
+    let xml = r##"<component size="160,80"><controller name="mode" pages="a,First,z,Second"/><displayList><text id="label" xy="5,6" size="60,20" text="base"><gearSize controller="mode" pages="a,z" values="50,20,1,1|80,24,2,0.5"/><gearColor controller="mode" pages="a,z" values="#ff0000|#ffffff,#112233"/><relation target="" sidePair="width-width"/></text></displayList></component>"##;
+    fs::write(&file, xml).unwrap();
+    open(&mut ws, "a1");
+    ws.switch_page("mode", "z").unwrap();
+    ws.save_gear("gearSize", "45,28").unwrap();
+    ws.save_gear("gearColor", "#00ff00").unwrap();
+    let current = fs::read_to_string(&file).unwrap();
+    assert!(current.contains("50,20,1,1|45,28,2,0.5"));
+    assert!(current.contains("#ff0000|#00ff00,#112233"));
+    ws.bind_gear("gearColor", None).unwrap();
+    ws.history(false).unwrap();
+    assert_eq!(fs::read_to_string(&file).unwrap(), current);
+    ws.history(false).unwrap();
+    ws.history(false).unwrap();
+    assert_eq!(fs::read_to_string(&file).unwrap(), xml);
+}
+#[test]
 fn independent_history_and_redo_invalidation() {
     let (dir, mut ws) = fixture();
     open(&mut ws, "a1");

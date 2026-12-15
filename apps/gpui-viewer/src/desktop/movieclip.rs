@@ -1,3 +1,4 @@
+mod align;
 mod draft;
 mod export;
 mod import;
@@ -31,6 +32,7 @@ pub(super) struct Player {
     selected: BTreeSet<usize>,
     anchor: usize,
     delay_input: Option<Entity<TextInput>>,
+    layout: Option<[Entity<TextInput>; 2]>,
     rate: usize,
     timing: transport::Timing,
     focus: gpui::FocusHandle,
@@ -66,7 +68,10 @@ impl Player {
             Change::Reorder(group, _) => Some((group.range(..current).count(), group.len())),
             _ => None,
         };
-        let keep = matches!(change, Change::Delay(..) | Change::Offset(..));
+        let keep = matches!(
+            change,
+            Change::Delay(..) | Change::Offset(..) | Change::Layout(..)
+        );
         match self.draft.change(current, change) {
             Ok(i) => {
                 if let Some((rank, len)) = moved {
@@ -77,6 +82,7 @@ impl Player {
                     self.reset_selection(i);
                 }
                 self.delay_input = None;
+                self.layout = None;
                 let mut timing = transport::Timing::read(&self.draft.clip);
                 timing.reverse = self.timing.reverse;
                 timing.once = self.timing.once;
@@ -173,6 +179,7 @@ impl Editor {
                     anchor: 0,
                     rate: 1,
                     delay_input: None,
+                    layout: None,
                     started: None,
                     painted: None,
                     error: None,
@@ -286,6 +293,9 @@ impl Editor {
             if p.notice.is_empty() {
                 tools = tools.child("正在选择并校验图片…");
             }
+        } else if p.layout.is_some() {
+            tools = p.layout_tools(tools, cx);
+            bar = bar.child("对齐跳过空帧 · 适配画布作用于整段动画");
         } else if let Some(input) = &p.delay_input {
             tools = tools
                 .child(format!(
@@ -411,6 +421,12 @@ impl Editor {
                     button("编辑帧")
                         .on_click(cx.listener(|this, _, w, cx| this.movie_fields(w, cx))),
                 );
+                tools =
+                    tools.child(button("对齐与画布").on_click(cx.listener(|this, _, _, cx| {
+                        if let Some(p) = &mut this.movie {
+                            p.layout_fields(cx);
+                        }
+                    })));
                 if !playing && p.selected_count() > 1 {
                     tools = tools
                         .child(format!("已选 {} 帧", p.selected_count()))

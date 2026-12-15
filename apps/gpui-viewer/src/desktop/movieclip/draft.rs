@@ -24,6 +24,7 @@ pub(super) enum Change {
     Remove,
     Move(isize),
     Offset(i32, i32),
+    Layout(BTreeSet<usize>, super::align::Layout),
     Reorder(BTreeSet<usize>, usize),
     Delay(BTreeSet<usize>, i32),
     Swing,
@@ -242,6 +243,9 @@ impl Draft {
                 rest.splice(before..before, moved);
                 next.frames = rest;
             }
+            Change::Layout(group, action) => {
+                action.apply(&mut next.frames, group, &mut next.w, &mut next.h)?
+            }
             Change::Offset(x, y) => {
                 if i16::try_from(*x).is_err() || i16::try_from(*y).is_err() {
                     return Err("偏移超出 -32768 到 32767 的范围".into());
@@ -349,6 +353,68 @@ mod tests {
         fs::write(dir.join("clip.jta"), bytes).unwrap();
         let project = Project::open(tmp.path()).unwrap();
         (tmp, project)
+    }
+
+    #[test]
+    fn frame_layout_selection_bounds_and_roundtrip() {
+        use super::super::align::Layout;
+        let (_tmp, project) = fixture();
+        let file = project.read_movieclip("P", "m").unwrap();
+        let mut d = Draft::new(file, None).unwrap();
+        for i in 0..3 {
+            d.change(i, Change::Duplicate).unwrap();
+        }
+        let mut v = d.values(1);
+        v[1] = "-3".into();
+        v[2] = "-2".into();
+        v[3] = "2".into();
+        v[4] = "2".into();
+        d.change(1, Change::Apply(v)).unwrap();
+        let mut blank = d.values(2);
+        blank[1] = "-200".into();
+        blank[10] = "-1".into();
+        d.change(2, Change::Apply(blank)).unwrap();
+        d.change(3, Change::Offset(5, 4)).unwrap();
+        let group = BTreeSet::from([0, 1, 2]);
+        let positions = |d: &Draft| {
+            d.clip
+                .state()
+                .frames
+                .iter()
+                .map(|f| (f.x, f.y))
+                .collect::<Vec<_>>()
+        };
+        let original = positions(&d);
+        let apply = |d: &mut Draft, action| d.change(0, Change::Layout(group.clone(), action));
+        apply(&mut d, Layout::Horizontal).unwrap();
+        apply(&mut d, Layout::Vertical).unwrap();
+        assert_eq!(positions(&d), [(1, 1), (1, 0), (-200, 0), (5, 4)]);
+        apply(&mut d, Layout::Bottom).unwrap();
+        assert_eq!(positions(&d), [(1, 2), (1, 1), (-200, 0), (5, 4)]);
+        apply(&mut d, Layout::Shift(-2, 3)).unwrap();
+        assert_eq!(positions(&d), [(-1, 5), (-1, 4), (-200, 0), (5, 4)]);
+        for _ in 0..4 {
+            d.change(0, Change::Undo).unwrap();
+        }
+        assert_eq!(positions(&d), original);
+        assert!(apply(&mut d, Layout::Shift(-32767, 0)).is_err());
+        assert_eq!(positions(&d), original);
+        apply(&mut d, Layout::Fit).unwrap();
+        assert_eq!(d.clip.pixels(1).unwrap().dimensions(), (9, 7));
+        assert_eq!(positions(&d), [(4, 2), (0, 0), (-200, 0), (8, 6)]);
+        d.change(0, Change::Undo).unwrap();
+        assert_eq!(positions(&d), original);
+        assert_eq!(d.clip.pixels(0).unwrap().dimensions(), (4, 3));
+        d.change(0, Change::Redo).unwrap();
+        d.save(&project).unwrap();
+        let saved = project.read_movieclip("P", "m").unwrap().state;
+        assert_eq!((saved.width, saved.height), (9, 7));
+        assert_eq!(saved.frames, d.clip.state().frames);
+        assert_eq!(saved.textures.len(), 1);
+        d.change(0, Change::Offset(-32768, 0)).unwrap();
+        let before = positions(&d);
+        assert!(apply(&mut d, Layout::Fit).is_err());
+        assert_eq!(positions(&d), before);
     }
 
     #[test]

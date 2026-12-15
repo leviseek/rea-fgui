@@ -903,6 +903,7 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         p.move_offset(point(px(101.), px(50.)));
         p.end_offset(point(px(111.), px(40.)));
         assert_eq!(p.frame_xy(), (2, 1));
+        cx.notify();
     });
     redraw(window, cx);
     key(window, cx, "left");
@@ -910,6 +911,16 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         let p = this.movie.as_mut().unwrap();
         assert_eq!(p.frame_xy(), (1, 1));
         p.toggle_offset();
+        p.select_frame(1, false, true);
+        p.layout_fields(cx);
+    });
+    redraw(window, cx);
+    key(window, cx, "left");
+    editor.update(cx, |this, cx| {
+        let p = this.movie.as_mut().unwrap();
+        assert_eq!(p.index(std::time::Instant::now()), 1);
+        p.shift_frames(cx);
+        assert_eq!(p.selected_count(), 2);
         p.seek(1);
         this.movie_fields(window, cx);
     });

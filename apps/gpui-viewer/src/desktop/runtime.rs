@@ -2,12 +2,14 @@
 mod actions;
 mod fields;
 mod playback;
+mod sound;
 mod widgets;
 use super::*;
 use fgui_render::{HitMap, Renderer, Transition};
 use gpui::{canvas, MouseButton, Pixels, Point};
 use std::{cell::Cell, collections::BTreeMap, rc::Rc, time::Instant};
 struct Control {
+    sound: Option<sound::Click>,
     path: Vec<usize>,
     mode: String,
     checked: bool,
@@ -141,6 +143,7 @@ impl Instances {
                     key,
                     Control {
                         path: location,
+                        sound: sound::Click::read(instance, def),
                         mode,
                         checked,
                         enabled,
@@ -237,11 +240,29 @@ impl Runtime {
         }
     }
     #[cfg(test)]
+    pub(super) fn sound_muted(&self) -> bool {
+        self.player.mixer.muted()
+    }
+    #[cfg(test)]
+    pub(super) fn voice_count(&self) -> usize {
+        self.player.mixer.count()
+    }
+    pub(super) fn toggle_sound(&mut self) {
+        self.player.mixer.toggle();
+    }
+    pub(super) fn audio_focus(&mut self, active: bool) {
+        self.player.mixer.focus(active);
+    }
+    #[cfg(test)]
     pub(super) fn motion_names(&self) -> Vec<&str> {
         self.player.names().collect()
     }
     fn click(&mut self, i: usize) {
         let c = &self.buttons[&i];
+        if let Some(sound) = &c.sound {
+            self.player.mixer.click(sound);
+            self.dirty = true;
+        }
         let checked = self.selected(c);
         let check = c.mode.eq_ignore_ascii_case("Check");
         if let Some((key, mut page)) = c.link.clone() {
@@ -355,7 +376,7 @@ impl Runtime {
             .map(|(path, panel)| (path.clone(), panel.pages.clone()))
             .collect();
         self.dirty = false;
-        let frames = self.player.frames(now);
+        let frames = self.player.frames(now, ws);
         self.renderer
             .render_motions(&ws.project, pkg, &self.base, &self.pages, &frames)
     }
@@ -367,8 +388,15 @@ impl Editor {
         }
         self.stop_audition();
         self.cancel_drag(cx);
+        let muted = self
+            .runtime
+            .as_ref()
+            .is_some_and(|r| r.player.mixer.muted());
         match Runtime::new(&self.ws) {
-            Ok(run) => {
+            Ok(mut run) => {
+                if muted {
+                    run.toggle_sound();
+                }
                 self.runtime = Some(run);
             }
             Err(e) => self.status = e,
@@ -474,18 +502,22 @@ impl Editor {
             );
         }
         pane = run.field_layer(pane, window, cx);
-        let label = run.error.clone().unwrap_or_else(|| {
-            format!(
-                "{} 个按钮   {}   {}",
-                run.buttons.len(),
-                run.pages
-                    .iter()
-                    .map(|(k, v)| format!("{k}: {v}"))
-                    .collect::<Vec<_>>()
-                    .join("  "),
-                run.player.names().collect::<Vec<_>>().join("、")
-            )
-        });
+        let label = run
+            .error
+            .clone()
+            .or_else(|| run.player.mixer.error())
+            .unwrap_or_else(|| {
+                format!(
+                    "{} 个按钮   {}   {}",
+                    run.buttons.len(),
+                    run.pages
+                        .iter()
+                        .map(|(k, v)| format!("{k}: {v}"))
+                        .collect::<Vec<_>>()
+                        .join("  "),
+                    run.player.names().collect::<Vec<_>>().join("、")
+                )
+            });
         div()
             .size_full()
             .flex()
@@ -521,6 +553,19 @@ impl Editor {
                             )),
                         )
                     })
+                    .child(
+                        button(if run.player.mixer.muted() {
+                            "开启声音"
+                        } else {
+                            "静音"
+                        })
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            if let Some(run) = &mut this.runtime {
+                                run.toggle_sound();
+                                cx.notify();
+                            }
+                        })),
+                    )
                     .child(
                         button("重新运行")
                             .on_click(cx.listener(|this, _, _, cx| this.open_runtime(cx))),

@@ -180,6 +180,9 @@ fn heading(label: String) -> Div {
 impl Editor {
     fn new(mut ws: Workspace, window: &mut Window, cx: &mut Context<Self>) -> Self {
         cx.observe_window_activation(window, |this, window, cx| {
+            if let Some(r) = &mut this.runtime {
+                r.audio_focus(window.is_window_active());
+            }
             if !window.is_window_active() {
                 this.stop_audition();
                 if let Some(run) = &mut this.runtime {

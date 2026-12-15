@@ -26,6 +26,10 @@ impl Audio {
         self.voices.retain(|(_, voice)| voice.playing());
         !self.voices.is_empty()
     }
+    #[cfg(test)]
+    pub fn voice_count(&self) -> usize {
+        self.voices.len()
+    }
     pub fn stop_scope(&mut self, scope: &[usize]) {
         self.voices.retain(|(owner, _)| !owner.starts_with(scope));
     }

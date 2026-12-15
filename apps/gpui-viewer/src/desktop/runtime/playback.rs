@@ -10,6 +10,7 @@ pub(super) struct Player {
     library: BTreeMap<PathBuf, Vec<Transition>>,
     sources: BTreeMap<Vec<usize>, PathBuf>,
     playing: Vec<Playback>,
+    pub(super) mixer: sound::Mixer,
 }
 struct Playback {
     path: Vec<usize>,
@@ -18,14 +19,40 @@ struct Playback {
     delay: f64,
     times: i32,
     done: bool,
+    heard: f64,
 }
 impl Playback {
-    fn frame(&mut self, clip: &Transition, now: Instant) -> Option<f64> {
+    fn frame(
+        &mut self,
+        clip: &Transition,
+        now: Instant,
+        ws: &Workspace,
+        mixer: &mut sound::Mixer,
+    ) -> Option<f64> {
         let elapsed = now.saturating_duration_since(self.start).as_secs_f64() - self.delay;
         if elapsed < 0. {
             return None;
         }
         let frame = elapsed * clip.fps;
+        if clip.has_audio() && frame > self.heard {
+            let mut lo = self.heard;
+            if let Some(since) = mixer.since().filter(|t| *t > self.start) {
+                lo = lo
+                    .max((since.duration_since(self.start).as_secs_f64() - self.delay) * clip.fps);
+            }
+            self.heard = frame;
+            if mixer.active() {
+                for event in sound::events(clip, lo, frame, self.times) {
+                    let mut scope = sound::scope(&self.path, self.index);
+                    scope.extend(event.scope);
+                    if let Some((url, volume)) = event.sound {
+                        mixer.emit(ws, url, volume, scope);
+                    } else {
+                        mixer.cancel(&scope);
+                    }
+                }
+            }
+        }
         if clip.looping {
             return Some(frame.floor());
         }
@@ -66,6 +93,7 @@ impl Player {
         if !matched && !matches!(action.attr("stopOnExit"), Some("true" | "1")) {
             return;
         }
+        self.mixer.cancel(&sound::scope(path, index));
         self.playing.retain(|p| p.path != path || p.index != index);
         if matched {
             let delay = action
@@ -84,14 +112,20 @@ impl Player {
                 delay,
                 times,
                 done: false,
+                heard: -1.,
             });
         }
     }
-    pub(super) fn frames(&mut self, now: Instant) -> HashMap<Vec<usize>, Vec<(&Transition, f64)>> {
+    pub(super) fn frames(
+        &mut self,
+        now: Instant,
+        ws: &Workspace,
+    ) -> HashMap<Vec<usize>, Vec<(&Transition, f64)>> {
+        self.mixer.flush(ws);
         let mut out = HashMap::new();
         for play in &mut self.playing {
             let clip = &self.library[&self.sources[&play.path]][play.index];
-            if let Some(t) = play.frame(clip, now) {
+            if let Some(t) = play.frame(clip, now, ws, &mut self.mixer) {
                 out.entry(play.path.clone())
                     .or_insert_with(Vec::new)
                     .push((clip, t));
@@ -104,6 +138,7 @@ impl Player {
     }
     pub(super) fn clear(&mut self) {
         self.playing.clear();
+        self.mixer.stop();
     }
     pub(super) fn names(&self) -> impl Iterator<Item = &str> {
         self.playing

@@ -30,10 +30,14 @@ fn native_canvas_window() {
         .unwrap();
     fs::write(assets.join("Z.xml"),r#"<component size="30,20"><displayList><graph id="box" type="rect" size="5,5"/></displayList><transition name="pulse" fps="12"><item type="Alpha" time="0" target="box" tween="true" duration="12" startValue="1" endValue="0"/></transition></component>"#).unwrap();
     let mut wav=b"RIFF\x64\x06\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x40\x1f\0\0\x80\x3e\0\0\x02\0\x10\0data\x40\x06\0\0".to_vec();
-    wav.resize(1644, 0);
+    // Long silent PCM keeps all voices observable during the concurrency assertions.
+    let bytes = 80000u32;
+    wav[4..8].copy_from_slice(&(bytes + 36).to_le_bytes());
+    wav[40..44].copy_from_slice(&bytes.to_le_bytes());
+    wav.resize(44 + bytes as usize, 0);
     fs::write(assets.join("tone.wav"), wav).unwrap();
     fs::write(assets.join("Runtime.xml"),r##"<component size="40,20" extention="Button"><controller name="button" pages="0,up,1,down,2,over,3,selectedOver"/><displayList><graph id="fill" type="rect" size="40,20" fillColor="#ff0000"><gearColor controller="button" pages="1,2,3" values="#00ff00|#0000ff|#ffffff"/></graph></displayList><Button mode="Radio"/></component>"##).unwrap();
-    fs::write(assets.join("Panel.xml"),r##"<component size="75,40"><controller name="local" pages="0,off,1,on"><action type="play_transition" transitionName="slide" toPage="1" stopOnExit="true"/></controller><displayList><component id="same" src="rt" xy="10,5"><Button controller="local" page="1"/></component><graph id="marker" xy="55,5" size="10,10" type="rect" fillColor="#ffff00"><gearDisplay controller="local" pages="1"/></graph><graph id="swatch" type="rect" xy="5,27" size="10,9" fillColor="#0000ff"/></displayList><transition name="slide" fps="24"><item type="XY" time="0" target="swatch" value="55,27"/><item type="XY" time="240" target="swatch" value="45,27"/></transition></component>"##).unwrap();
+    fs::write(assets.join("Panel.xml"),r##"<component size="75,40"><controller name="local" pages="0,off,1,on"><action type="play_transition" transitionName="slide" toPage="1" stopOnExit="true"/></controller><displayList><component id="same" src="rt" xy="10,5"><Button controller="local" page="1"/></component><graph id="marker" xy="55,5" size="10,10" type="rect" fillColor="#ffff00"><gearDisplay controller="local" pages="1"/></graph><graph id="swatch" type="rect" xy="5,27" size="10,9" fillColor="#0000ff"/></displayList><transition name="slide" fps="24"><item type="Sound" time="0" value="ui://abcdefghs1,40"/><item type="XY" time="0" target="swatch" value="55,27"/><item type="XY" time="240" target="swatch" value="45,27"/></transition></component>"##).unwrap();
     for (file, kind) in [("Slider.xml", "Slider"), ("Progress.xml", "ProgressBar")] {
         fs::write(assets.join(file),format!(r##"<component size="100,16" extention="{kind}"><displayList><graph id="bar" name="bar" xy="0,0" size="100,10" type="rect" fillColor="#00ff00"/></displayList><{kind}/></component>"##)).unwrap();
     }
@@ -1200,16 +1204,16 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
             <action type="change_page" toPage="b" objectId="lhs" controller="local" targetPage="1"/>
             <action type="change_page" toPage="b" objectId="rhs" controller="local" targetPage="1"/>
             <action type="change_page" toPage="c" objectId="lhs" controller="local" targetPage="0"/>
-            <action type="play_transition" toPage="b" transitionName="header"/>
+            <action type="play_transition" toPage="b" transitionName="header" playTimes="3"/>
         </controller>
         <displayList>
-            <component id="start" src="rt" xy="5,5"><Button controller="tab" page="b"/></component>
+            <component id="start" src="rt" xy="5,5"><Button controller="tab" page="b" sound="ui://abcdefghs1" soundVolume="0.35"/></component>
             <component id="stop" src="rt" xy="55,5"><Button controller="tab" page="c"/></component>
             <component id="lhs" src="panel" xy="5,40"/>
             <component id="rhs" src="panel" xy="90,40"/>
             <graph id="flag" xy="110,5" size="8,8" type="rect" fillColor="#00ffff"/>
         </displayList>
-        <transition name="header"><item type="XY" time="0" target="flag" value="145,5"/></transition>
+        <transition name="header" fps="24"><item type="Sound" time="0" value="ui://abcdefghs1,50"/><item type="XY" time="0" target="flag" value="145,5"/><item type="XY" time="96" target="flag" value="145,5"/></transition>
     </component>"##;
     fs::write(file, twins).unwrap();
     editor.update(cx, |this, cx| {
@@ -1225,6 +1229,11 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         run.pointer(Some([15., 15.]), "up");
         let frame = run.paint(&this.ws).unwrap();
         assert_eq!(run.motion_names(), ["slide", "slide", "header"]);
+        #[cfg(windows)]
+        assert_eq!(run.voice_count(), 4, "click, root and both panels");
+        let _ = run.paint(&this.ws).unwrap();
+        #[cfg(windows)]
+        assert_eq!(run.voice_count(), 4, "duplicate frame");
         for x in [65, 150] {
             assert_eq!(frame.pixels[(x, 71)].0, [0, 0, 255, 255]);
         }
@@ -1233,6 +1242,10 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         run.pointer(Some([65., 15.]), "up");
         let frame = run.paint(&this.ws).unwrap();
         assert_eq!(run.motion_names(), ["slide", "header"]);
+        #[cfg(windows)]
+        assert_eq!(run.voice_count(), 3, "only left should stop");
+        run.toggle_sound();
+        assert_eq!(run.voice_count(), 0);
         assert_eq!(frame.pixels[(65, 71)].0, [32, 32, 32, 255]);
         assert_eq!(frame.pixels[(15, 71)].0, [0, 0, 255, 255]);
         assert_eq!(frame.pixels[(150, 71)].0, [0, 0, 255, 255]);
@@ -1255,7 +1268,35 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
     });
     redraw(window, cx);
     editor.update(cx, |this, cx| {
-        assert!(this.runtime.as_ref().unwrap().motion_names().is_empty());
+        let run = this.runtime.as_mut().unwrap();
+        assert!(run.motion_names().is_empty());
+        assert!(run.sound_muted(), "restart retains mute");
+        run.pointer(Some([15., 15.]), "down");
+        run.pointer(Some([15., 15.]), "up");
+        run.paint(&this.ws).unwrap();
+        assert_eq!(run.voice_count(), 0);
+        run.toggle_sound();
+        run.paint(&this.ws).unwrap();
+        assert_eq!(run.voice_count(), 0, "unmute never replays previous cues");
+        let next = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        run.paint_content(&this.ws, next).unwrap();
+        #[cfg(windows)]
+        assert_eq!(run.voice_count(), 1, "crossed cue on next cycle");
+        run.paint_content(&this.ws, next).unwrap();
+        #[cfg(windows)]
+        assert_eq!(
+            run.voice_count(),
+            1,
+            "identical timestamp cannot duplicate audio"
+        );
+        run.audio_focus(false);
+        assert_eq!(run.voice_count(), 0);
+        run.paint_content(&this.ws, next + std::time::Duration::from_secs(5))
+            .unwrap();
+        run.audio_focus(true);
+        run.paint_content(&this.ws, next + std::time::Duration::from_secs(5))
+            .unwrap();
+        assert_eq!(run.voice_count(), 0, "muted repeats must not be backfilled");
         this.exit_runtime(cx);
         assert!(this.ws.doc().unwrap().undo.is_empty());
         assert_eq!(fs::read_to_string(file).unwrap(), twins);

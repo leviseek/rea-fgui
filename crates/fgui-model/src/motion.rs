@@ -122,6 +122,102 @@ fn checked_item(
     }
     Ok(item)
 }
+
+// A shared endpoint is one logical key. Validate both halves before modifying the tree.
+fn splice(
+    root: &mut Element,
+    pos: usize,
+    op: &StructOp,
+    style: &crate::structedit::Style,
+) -> Result<()> {
+    let clip = root.elems().nth(pos).ok_or_else(|| bad("动效不存在"))?;
+    let fields = op.attrs.as_ref().ok_or_else(|| bad("缺少录制值"))?;
+    let value = fields.get("value").ok_or_else(|| bad("缺少录制值"))?;
+    let at = fields
+        .get("frame")
+        .and_then(|s| s.parse::<u32>().ok())
+        .filter(|f| *f <= 1_000_000)
+        .ok_or_else(|| bad("无效录制帧"))?;
+    let (left_slot, left) = clip
+        .elems()
+        .enumerate()
+        .filter(|(_, e)| e.name == "item")
+        .nth(op.index.ok_or_else(|| bad("缺少轨道索引"))?)
+        .ok_or_else(|| bad("关键帧不存在"))?;
+    let timing = |e: &Element| -> Result<(u32, u32)> {
+        if e.attr("tween") != Some("true")
+            || e.attr("repeat").is_some_and(|n| n != "0")
+            || e.attr("yoyo") == Some("true")
+            || e.attr("path").is_some()
+            || e.elems().next().is_some()
+        {
+            return Err(bad("不能拆分循环、路径或复合补间"));
+        }
+        let parse = |key: &str| {
+            e.attr(key)
+                .unwrap_or("0")
+                .parse::<u32>()
+                .ok()
+                .filter(|n| *n <= 1_000_000)
+                .ok_or_else(|| bad("补间时间无效"))
+        };
+        let start = parse("time")?;
+        let len = parse("duration")?;
+        if len == 0 {
+            return Err(bad("补间时长无效"));
+        }
+        Ok((start, start + len))
+    };
+    let (start, end) = timing(left)?;
+    if at <= start || at > end {
+        return Err(bad("录制帧不在补间内"));
+    }
+    let mut a = left.clone();
+    let mut b;
+    let right_slot;
+    if at == end {
+        let mut next = clip.elems().enumerate().filter(|(_, e)| {
+            e.name == "item"
+                && e.attr("target") == left.attr("target")
+                && e.attr("type") == left.attr("type")
+                && e.attr("time").and_then(|s| s.parse().ok()) == Some(at)
+        });
+        let (slot, right) = next.next().ok_or_else(|| bad("缺少相邻补间"))?;
+        timing(right)?;
+        if next.next().is_some() || left.attr("endValue") != right.attr("startValue") {
+            return Err(bad("端点存在跳变或歧义，请使用表单编辑"));
+        }
+        b = right.clone();
+        right_slot = Some(slot);
+    } else {
+        b = left.clone();
+        right_slot = None;
+        a.set_attr("duration", &(at - start).to_string());
+        b.set_attr("time", &at.to_string());
+        b.set_attr("duration", &(end - at).to_string());
+        a.remove_attr("label2");
+        a.remove_attr("endLabel");
+        b.remove_attr("label");
+    }
+    let a = checked_item(
+        root,
+        a,
+        &BTreeMap::from([("endValue".into(), value.clone())]),
+    )?;
+    let b = checked_item(
+        root,
+        b,
+        &BTreeMap::from([("startValue".into(), value.clone())]),
+    )?;
+    let clip = root.children_mut().nth(pos).unwrap();
+    *clip.children_mut().nth(left_slot).unwrap() = a;
+    if let Some(slot) = right_slot {
+        *clip.children_mut().nth(slot).unwrap() = b;
+    } else {
+        insert_element_at(clip, left_slot + 1, b, 1, style);
+    }
+    Ok(())
+}
 impl Component {
     pub fn edit_motion(&mut self, op: &StructOp) -> Result<()> {
         let action = op.kind.as_deref().unwrap_or_default();
@@ -161,6 +257,9 @@ impl Component {
         }
         if matches!(action, "delete" | "remove") && name != "删除" {
             return Err(bad("请输入“删除”确认"));
+        }
+        if action == "splice" {
+            return splice(root, pos, op, &style);
         }
         let index = op.index.unwrap_or(0);
         let item = clip

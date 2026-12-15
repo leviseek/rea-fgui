@@ -578,5 +578,76 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         assert_eq!(this.motion.as_ref().unwrap().clip.duration, 0.);
         assert!(this.ws.doc().unwrap().undo.is_empty());
     });
+    let split_xml = r#"<component size="200,100"><displayList><graph id="g" xy="20,10" size="30,20" type="rect"/></displayList><transition name="walk"><item type="XY" target="g" time="2" duration="12" ease="Linear" tween="true" startValue="20,10" endValue="80,10" label="begin" label2="finish"/><item type="Visible" target="g" time="14" value="true"/></transition></component>"#;
+    fs::write(file, split_xml).unwrap();
+    editor.update(cx, |this, cx| {
+        this.motion = None;
+        let entry = this.ws.doc().unwrap().entry;
+        this.ws.close();
+        this.ws.open(entry).unwrap();
+        this.open_motion(0, cx);
+        this.arm_record("XY", cx);
+        this.motion.as_mut().unwrap().frame = 8.;
+    });
+    redraw(window, cx);
+    editor.update(cx, |this, cx| {
+        this.record_start([55., 15.], cx);
+        this.record_move([55., 35.], cx);
+        assert_eq!(fs::read_to_string(file).unwrap(), split_xml);
+        this.record_end(true, cx);
+        assert_eq!(this.ws.doc().unwrap().undo.len(), 1, "{}", this.status);
+        let split = fs::read_to_string(file).unwrap();
+        assert_eq!(split.matches("duration=\"6\"").count(), 2);
+        assert_eq!(split.matches("begin").count(), 1);
+        assert_eq!(split.matches("finish").count(), 1);
+        let base = this.ws.doc().unwrap().motion_snapshot(&this.ws).unwrap();
+        let clip = fgui_render::Transition::read(&base).remove(0);
+        for (f, xy) in [
+            (2., "20,10"),
+            (5., "35,20"),
+            (8., "50,30"),
+            (11., "65,20"),
+            (14., "80,10"),
+        ] {
+            assert_eq!(clip.sample(&base, f).display_elements()[0].attrs["xy"], xy);
+        }
+        this.record_start([55., 35.], cx);
+        this.record_move([65., 35.], cx);
+        this.record_end(true, cx);
+        assert_eq!(
+            fs::read_to_string(file).unwrap().matches("60,30").count(),
+            2
+        );
+        this.arm_record("Scale", cx);
+        this.record_start([65., 35.], cx);
+        this.record_move([115., 60.], cx);
+        this.record_end(true, cx);
+        assert!(
+            fs::read_to_string(file)
+                .unwrap()
+                .contains("endValue=\"1.5,1.25\""),
+            "{}",
+            this.status
+        );
+        this.arm_record("Rotation", cx);
+        this.record_start([65., 35.], cx);
+        this.record_move([155., 35.], cx);
+        this.record_end(true, cx);
+        assert!(
+            fs::read_to_string(file)
+                .unwrap()
+                .contains("endValue=\"90\""),
+            "{}",
+            this.status
+        );
+        this.motion = None;
+        for _ in 0..4 {
+            this.history(false, cx);
+        }
+        assert_eq!(fs::read_to_string(file).unwrap(), split_xml);
+        this.history(true, cx);
+        assert_eq!(fs::read_to_string(file).unwrap(), split);
+    });
+    redraw(window, cx);
     println!("PASS: focus, arrows, text isolation, preview, Escape, drag, paste, delete, image drop and undo");
 }

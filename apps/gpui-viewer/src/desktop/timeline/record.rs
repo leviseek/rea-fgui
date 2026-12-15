@@ -105,6 +105,8 @@ impl Player {
         let (attr, gear, default) = match mode {
             "XY" => ("xy", "gearXY", "0,0"),
             "Size" => ("size", "gearSize", ""),
+            "Rotation" => ("rotation", "gearLook", "0"),
+            "Scale" => ("scale", "gearSize", "1,1"),
             "Alpha" => ("alpha", "gearLook", "1"),
             _ => return Err("无效录制模式".into()),
         };
@@ -116,7 +118,15 @@ impl Player {
             return Err("该属性由 Gear 控制，无法自动录制".into());
         }
         let raw = el.attr(attr).unwrap_or(default);
-        let origin = if mode == "Alpha" {
+        let origin = if mode == "Rotation" {
+            [
+                raw.parse::<f64>()
+                    .ok()
+                    .filter(|n| n.is_finite())
+                    .ok_or("旋转角度无效")?,
+                0.,
+            ]
+        } else if mode == "Alpha" {
             [
                 raw.parse::<f64>()
                     .ok()
@@ -128,14 +138,14 @@ impl Player {
             pair(raw).ok_or("录制尺寸需要明确的宽高")?
         };
         let mut previous = 0;
-        let mut existing = None;
-        for (i, item) in self
+        let mut segments = Vec::new();
+        for (index, item) in self
             .items()
             .enumerate()
             .filter(|(_, e)| e.attr("target") == Some(id) && e.attr("type") == Some(mode))
         {
-            let parse = |k: &str| {
-                item.attr(k)
+            let parse = |key: &str| {
+                item.attr(key)
                     .unwrap_or("0")
                     .parse::<u32>()
                     .ok()
@@ -146,33 +156,48 @@ impl Player {
             if start > at {
                 continue;
             }
-            let tween = item.attr("tween") == Some("true");
-            let end = start + if tween { parse("duration")? } else { 0 };
-            if item.attr("repeat").is_some_and(|v| v != "0") || item.attr("yoyo") == Some("true") {
-                return Err("循环轨道请用关键帧表单编辑".into());
+            if item.attr("repeat").is_some_and(|v| v != "0")
+                || item.attr("yoyo") == Some("true")
+                || item.attr("path").is_some()
+            {
+                return Err("循环或路径轨道请用关键帧表单编辑".into());
             }
-            if start < at && at < end {
-                return Err("播放头位于补间内部，请定位到端点或末尾之后".into());
+            let end = start
+                + if item.attr("tween") == Some("true") {
+                    parse("duration")?
+                } else {
+                    0
+                };
+            if end >= at {
+                segments.push((index, start, end));
+            } else {
+                previous = previous.max(end);
             }
-            if start == at || end == at {
-                if existing.is_some() {
-                    return Err("此帧有多个端点，请选中对应条目编辑".into());
-                }
-                existing = Some((
-                    i,
-                    if !tween {
-                        "value"
-                    } else if start == at {
-                        "startValue"
-                    } else {
-                        "endValue"
-                    },
-                ));
-            }
-            previous = previous.max(end);
         }
-        let (mut op, field) = if let Some((i, key)) = existing {
-            (ws.motion_op("update", &self.clip.name, i, "")?, key)
+        segments.sort_by_key(|s| s.1);
+        let (mut op, field) = if let Some(&(index, start, end)) = segments.first() {
+            if segments.len() == 1 && (start == at || end == at) {
+                let key = if start == end {
+                    "value"
+                } else if start == at {
+                    "startValue"
+                } else {
+                    "endValue"
+                };
+                (ws.motion_op("update", &self.clip.name, index, "")?, key)
+            } else {
+                let shared = segments.len() == 2
+                    && start < at
+                    && end == at
+                    && segments[1].1 == at
+                    && segments[1].2 > at;
+                if segments.len() != 1 && !shared {
+                    return Err("同一帧存在重叠轨道，请用表单编辑".into());
+                }
+                let mut op = ws.motion_op("splice", &self.clip.name, index, "")?;
+                op.attrs = Some(BTreeMap::from([("frame".into(), at.to_string())]));
+                (op, "value")
+            }
         } else {
             let mut op = ws.motion_op("add", &self.clip.name, 0, "")?;
             let mut attrs = BTreeMap::from([
@@ -272,8 +297,13 @@ impl Player {
             )
     }
     pub(super) fn record_buttons(&self, mut bar: Div, cx: &mut Context<Editor>) -> Div {
-        for (kind, label) in [("XY", "录位置"), ("Size", "录尺寸"), ("Alpha", "录透明度")]
-        {
+        for (kind, label) in [
+            ("XY", "录位置"),
+            ("Size", "录尺寸"),
+            ("Alpha", "录透明度"),
+            ("Rotation", "录旋转"),
+            ("Scale", "录缩放"),
+        ] {
             bar = bar.child(
                 button(label)
                     .px_2()
@@ -303,6 +333,8 @@ impl Editor {
                 p.frame = p.frame.min(p.clip.duration);
             }
             self.status = match kind {
+                "Rotation" => "录旋转 · 横向拖动，每单位 1°",
+                "Scale" => "录缩放 · 横纵拖动分别调整宽高比例，每单位 1%",
                 "XY" => "录位置 · 拖动元素，松开保存",
                 "Size" => "录尺寸 · 向右增宽，向下增高",
                 "Alpha" => "录透明度 · 向上增加，向下减少，每单位 1%",
@@ -369,12 +401,16 @@ impl Editor {
         let mode = p.record.mode.unwrap();
         let [dx, dy] = [0, 1].map(|i| f64::from((pt[i] - d.start[i]).round()));
         let mut value = [d.origin[0] + dx, d.origin[1] + dy];
-        if mode == "Size" {
+        if mode == "Rotation" {
+            value = [d.origin[0] + dx, 0.];
+        } else if mode == "Scale" {
+            value = [d.origin[0] + dx / 100., d.origin[1] + dy / 100.];
+        } else if mode == "Size" {
             value = value.map(|n| n.clamp(1., 65536.));
         } else if mode == "Alpha" {
             value = [(d.origin[0] - dy / 100.).clamp(0., 1.), 0.];
         }
-        let encoded = if mode == "Alpha" {
+        let encoded = if matches!(mode, "Alpha" | "Rotation") {
             value[0].to_string()
         } else {
             format!("{},{}", value[0], value[1])

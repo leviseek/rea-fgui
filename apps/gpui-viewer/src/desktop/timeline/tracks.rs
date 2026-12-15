@@ -279,6 +279,22 @@ impl Editor {
             );
         }
         bar = bar.child(format!("{scale} px / 帧 · 拖动条身移帧，右端调时长"));
+        if let Some(item) = selected
+            .and_then(|i| p.items().nth(i))
+            .filter(|e| e.attr("type") == Some("Transition"))
+        {
+            let raw = item
+                .attr("value")
+                .or_else(|| item.attr("startValue"))
+                .unwrap_or_default();
+            let (name, count) = raw.split_once(',').unwrap_or((raw, "1"));
+            let action = match count {
+                "-1" => "循环".to_owned(),
+                "0" => "停止".to_owned(),
+                _ => format!("播放 {count} 次"),
+            };
+            bar = bar.child(format!("{name} · {action}"));
+        }
         if let Some(i) = selected.filter(|_| self.ws.writable()) {
             for (label, action) in [("编辑选中帧", "update"), ("删除选中帧", "remove")] {
                 bar = bar.child(

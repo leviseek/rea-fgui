@@ -4,6 +4,8 @@ use std::collections::BTreeMap;
 
 pub(in crate::desktop) struct Form {
     op: StructOp,
+    choices: Vec<(String, String)>,
+    choice: usize,
     fields: Vec<(&'static str, &'static str, Entity<TextInput>)>,
     last: Option<Vec<String>>,
     pub(super) error: Option<String>,
@@ -19,7 +21,15 @@ impl Form {
         let mut op = self.op.clone();
         for (key, _, input) in &self.fields {
             let value = input.read(cx).content.to_string();
-            if *key == "name" {
+            if *key == "times" {
+                let (id, name) = &self.choices[self.choice];
+                let attrs = op.attrs.get_or_insert_with(BTreeMap::new);
+                if op.kind.as_deref() == Some("add") {
+                    attrs.insert("type".into(), "Transition".into());
+                    attrs.insert("target".into(), id.clone());
+                }
+                attrs.insert("value".into(), format!("{name},{}", value.trim()));
+            } else if *key == "name" {
                 op.name = Some(value);
             } else {
                 op.attrs
@@ -55,6 +65,8 @@ impl Editor {
             }
         };
         let mut values = vec![];
+        let mut choices = vec![];
+        let mut choice = 0;
         match action {
             "create" => values.push(("name", "新动效名称", String::new())),
             "rename" => values.push(("name", "重命名", name.to_owned())),
@@ -67,6 +79,71 @@ impl Editor {
                 },
                 String::new(),
             )),
+            "add" | "update"
+                if kind == "Transition"
+                    || (action == "update"
+                        && self.motion.as_ref().is_some_and(|p| {
+                            p.items()
+                                .nth(index)
+                                .is_some_and(|e| e.attr("type") == Some("Transition"))
+                        })) =>
+            {
+                let Some(player) = &self.motion else {
+                    return;
+                };
+                let doc = self.ws.doc().unwrap();
+                let old = if action == "update" {
+                    player.items().nth(index)
+                } else {
+                    None
+                };
+                let current = old
+                    .and_then(|e| e.attr("target"))
+                    .or_else(|| doc.elements.get(doc.node).map(|e| e.id.as_str()))
+                    .unwrap_or_default();
+                let raw = old
+                    .and_then(|e| e.attr("value").or_else(|| e.attr("startValue")))
+                    .unwrap_or_default();
+                let (name, times) = raw.split_once(',').unwrap_or((raw, "1"));
+                for el in doc.elements.iter().filter(|e| {
+                    e.depth == 1
+                        && e.kind == "component"
+                        && !e.id.is_empty()
+                        && (old.is_none() || e.id == current)
+                        && !matches!(
+                            e.attrs.get("locked").map(String::as_str),
+                            Some("true" | "1")
+                        )
+                }) {
+                    if let Ok(names) = self.ws.child_clips(&el.id) {
+                        for child in names {
+                            choices.push((el.id.clone(), child));
+                        }
+                    }
+                }
+                if choices.is_empty() {
+                    self.status = "没有可用的子组件动效".into();
+                    cx.notify();
+                    return;
+                }
+                let Some(selected) = choices
+                    .iter()
+                    .position(|(id, n)| id == current && (old.is_none() || n == name))
+                    .or_else(|| old.is_none().then_some(0))
+                else {
+                    self.status = "原子动效不存在，请删除失效触发点后重新添加".into();
+                    cx.notify();
+                    return;
+                };
+                choice = selected;
+                values.push((
+                    "time",
+                    "触发帧",
+                    old.map(|e| e.attr("time").unwrap_or("0").to_owned())
+                        .unwrap_or_else(|| player.frame.floor().to_string()),
+                ));
+                values.push(("times", "次数 (-1 循环，0 停止)", times.into()));
+            }
             _ => {
                 let Some(player) = &mut self.motion else {
                     return;
@@ -176,12 +253,24 @@ impl Editor {
         }
         window.focus(&fields[0].2.focus_handle(cx));
         self.motion_form = Some(Form {
+            choices,
+            choice,
             op,
             fields,
             last: None,
             error: None,
         });
         cx.notify();
+    }
+    pub(in crate::desktop) fn motion_repeat(&mut self, times: &str, cx: &mut Context<Self>) {
+        if let Some((_, _, field)) = self
+            .motion_form
+            .as_ref()
+            .and_then(|f| f.fields.iter().find(|(k, _, _)| *k == "times"))
+        {
+            field.update(cx, |input, cx| input.set(times.into(), cx));
+            cx.notify();
+        }
     }
     pub(super) fn update_draft(&mut self, cx: &mut Context<Self>) {
         let Some(form) = self.motion_form.as_mut() else {
@@ -302,6 +391,45 @@ impl Editor {
             }
             box_ = box_.child(bar);
         }
+        if !form.choices.is_empty() {
+            let mut bar = div()
+                .id("child-clip-options")
+                .flex()
+                .items_center()
+                .gap_1()
+                .overflow_x_scroll()
+                .text_xs();
+            for (i, (id, name)) in form.choices.iter().enumerate() {
+                bar = bar.child(
+                    div()
+                        .id(("child-motion", i))
+                        .cursor_pointer()
+                        .px_2()
+                        .py_1()
+                        .rounded_md()
+                        .bg(rgb(0x26384d))
+                        .hover(|s| s.bg(rgb(0x31516b)))
+                        .child(format!("{id} · {name}"))
+                        .flex_none()
+                        .when(i == form.choice, |b| b.bg(rgb(0x226452)))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if let Some(f) = &mut this.motion_form {
+                                f.choice = i;
+                                f.last = None;
+                                cx.notify();
+                            }
+                        })),
+                );
+            }
+            let mut presets = div().flex().items_center().gap_1().text_xs();
+            for (label, times) in [("播放一次", "1"), ("循环", "-1"), ("停止", "0")] {
+                presets = presets
+                    .child(button(label).on_click(
+                        cx.listener(move |this, _, _, cx| this.motion_repeat(times, cx)),
+                    ));
+            }
+            box_ = box_.child(bar).child(presets);
+        }
         if let Some(e) = &form.error {
             box_ = box_.child(div().text_color(rgb(0xffbb91)).child(e.clone()));
         }
@@ -326,6 +454,15 @@ impl Editor {
                         this.motion_form(action, 0, "", window, cx)
                     })),
                 );
+            }
+            if doc
+                .elements
+                .iter()
+                .any(|e| e.depth == 1 && e.kind == "component")
+            {
+                row = row.child(button("子动效触发").on_click(cx.listener(
+                    |this, _, window, cx| this.motion_form("add", 0, "Transition", window, cx),
+                )));
             }
             for (label, redo) in [("撤销", false), ("重做", true)] {
                 row = row.child(button(label).on_click(cx.listener(move |this, _, _, cx| {

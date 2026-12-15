@@ -24,10 +24,11 @@ fn native_canvas_window() {
     let temp = tempfile::tempdir().unwrap();
     let assets = temp.path().join("assets/Basic");
     fs::create_dir_all(&assets).unwrap();
-    fs::write(assets.join("package.xml"),r#"<packageDescription id="abcdefgh"><resources><component id="a1" name="A.xml" path="/"/><image id="i1" name="sample.png" path="/"/></resources></packageDescription>"#).unwrap();
+    fs::write(assets.join("package.xml"),r#"<packageDescription id="abcdefgh"><resources><component id="a1" name="A.xml" path="/"/><image id="i1" name="sample.png" path="/"/><component id="z1" name="Z.xml" path="/"/></resources></packageDescription>"#).unwrap();
     image::RgbaImage::new(9, 7)
         .save(assets.join("sample.png"))
         .unwrap();
+    fs::write(assets.join("Z.xml"),r#"<component size="30,20"><displayList><graph id="box" type="rect" size="5,5"/></displayList><transition name="pulse" fps="12"><item type="Alpha" time="0" target="box" tween="true" duration="12" startValue="1" endValue="0"/></transition></component>"#).unwrap();
     let file = assets.join("A.xml");
     fs::write(&file,r##"<component size="200,100"><controller name="mode" pages="a,First,z,Hidden"/><displayList><graph id="n1" name="box" xy="30,20" size="40,30" type="rect" lineSize="0" fillColor="#0099ff"><gearDisplay controller="mode" pages="a"/></graph></displayList></component>"##).unwrap();
     let project = fgui_model::Project::open(temp.path())
@@ -649,5 +650,75 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         assert_eq!(fs::read_to_string(file).unwrap(), split);
     });
     redraw(window, cx);
+    let nested = r#"<component size="200,100"><displayList><component id="inst" src="z1" xy="0,0"/></displayList><transition name="parent" fps="24"/></component>"#;
+    fs::write(file, nested).unwrap();
+    editor.update(cx, |this, cx| {
+        this.motion = None;
+        let entry = this.ws.doc().unwrap().entry;
+        this.ws.close();
+        this.ws.open(entry).unwrap();
+        this.open_motion(0, cx);
+        this.motion.as_mut().unwrap().frame = 6.;
+        this.motion_form("add", 0, "Transition", window, cx);
+    });
+    redraw(window, cx);
+    editor.update(cx, |this, cx| {
+        assert_eq!(
+            this.motion.as_ref().unwrap().clip.duration,
+            30.,
+            "{}",
+            this.status
+        );
+        assert_eq!(fs::read_to_string(file).unwrap(), nested);
+        this.finish_motion_form(true, cx);
+        assert!(fs::read_to_string(file)
+            .unwrap()
+            .contains("value=\"pulse,1\""));
+        this.motion.as_mut().unwrap().frame = 18.;
+        this.motion_form("add", 0, "Transition", window, cx);
+        this.motion_repeat("0", cx);
+    });
+    redraw(window, cx);
+    editor.update(cx, |this, cx| {
+        assert_eq!(this.motion.as_ref().unwrap().clip.duration, 18.);
+        this.finish_motion_form(true, cx);
+        let saved = fs::read_to_string(file).unwrap();
+        assert!(saved.contains("value=\"pulse,0\""));
+        this.track_begin(1, false, 100., cx);
+        this.track_drag(116., cx);
+        assert_eq!(fs::read_to_string(file).unwrap(), saved);
+        assert_eq!(this.motion.as_ref().unwrap().clip.duration, 20.);
+        this.track_finish(true, cx);
+        let moved = fs::read_to_string(file).unwrap();
+        assert!(moved.contains("time=\"20\""));
+        this.track_begin(1, false, 200., cx);
+        this.track_drag(48., cx);
+        this.track_finish(true, cx);
+        assert_eq!(fs::read_to_string(file).unwrap(), moved);
+        assert_eq!(this.ws.doc().unwrap().undo.len(), 3);
+        let mut op = this.ws.motion_op("update", "parent", 0, "").unwrap();
+        for raw in ["pulse,-2", "missing,1", "pulse,0"] {
+            op.attrs = Some(std::collections::BTreeMap::from([(
+                "value".into(),
+                raw.into(),
+            )]));
+            assert!(this.ws.save_motion(op.clone()).is_err());
+        }
+        let remove = this.ws.motion_op("remove", "parent", 0, "删除").unwrap();
+        assert!(this.ws.save_motion(remove).is_err());
+        assert_eq!(fs::read_to_string(file).unwrap(), moved);
+        assert_eq!(this.ws.doc().unwrap().undo.len(), 3);
+        this.motion_form("update", 0, "", window, cx);
+        this.motion_repeat("-1", cx);
+        this.finish_motion_form(true, cx);
+        assert!(fs::read_to_string(file).unwrap().contains("pulse,-1"));
+        this.motion = None;
+        for _ in 0..4 {
+            this.history(false, cx);
+        }
+        assert_eq!(fs::read_to_string(file).unwrap(), nested);
+        this.history(true, cx);
+        assert!(fs::read_to_string(file).unwrap().contains("pulse,1"));
+    });
     println!("PASS: focus, arrows, text isolation, preview, Escape, drag, paste, delete, image drop and undo");
 }

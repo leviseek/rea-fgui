@@ -85,6 +85,34 @@ fn checked_item(
     };
     frame("time")?;
     let duration = frame("duration")?;
+    if kind == "Transition" {
+        let value = item
+            .attr("value")
+            .or_else(|| item.attr("startValue"))
+            .ok_or_else(|| bad("请选择子动效"))?;
+        let (name, count) = value.split_once(',').unwrap_or((value, "1"));
+        if target.name != "component"
+            || target.attr("src").is_none()
+            || duration != 0
+            || item.attr("tween") == Some("true")
+            || item.attr("endValue").is_some()
+            || name.trim().is_empty()
+            || !count
+                .parse::<i32>()
+                .is_ok_and(|n| (-1..=1_000_000).contains(&n))
+        {
+            return Err(bad(
+                "请选择子组件动效；次数为 1 至 1000000，-1 循环，0 停止",
+            ));
+        }
+        if item.attr("value").is_none() || attrs.contains_key("value") {
+            let encoded = value.to_owned();
+            item.remove_attr("startValue");
+            item.set_attr("value", &encoded);
+        }
+        return Ok(item);
+    }
+
     if duration > 0 {
         if kind == "Visible"
             || item.attr("value").is_some()

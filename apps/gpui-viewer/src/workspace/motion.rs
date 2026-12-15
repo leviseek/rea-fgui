@@ -1,6 +1,93 @@
 use super::*;
 use fgui_model::{Component, StructOp};
 impl Workspace {
+    pub fn child_clips(&self, id: &str) -> Result<Vec<String>, String> {
+        let doc = self.doc().ok_or("未打开组件")?;
+        let el = doc
+            .elements
+            .iter()
+            .find(|e| e.depth == 1 && e.kind == "component" && e.id == id)
+            .ok_or("目标不是子组件")?;
+        let pkg = match el.attrs.get("pkg").filter(|s| !s.is_empty()) {
+            Some(pid) => self.project.package_by_id(pid).ok_or("找不到子组件包")?,
+            None => &self.project.packages[self.entries[doc.entry].package],
+        };
+        let child = self
+            .project
+            .load_component(pkg, el.attrs.get("src").ok_or("缺少子组件资源")?)
+            .map_err(|e| e.to_string())?;
+        let names = child
+            .doc
+            .root
+            .elems()
+            .filter(|e| e.name == "transition")
+            .filter_map(|e| e.attr("name"))
+            .filter(|s| !s.trim().is_empty() && !s.contains(','))
+            .map(str::to_owned)
+            .collect();
+        Ok(names)
+    }
+    // Check only the edited instance; unrelated legacy tracks must remain editable.
+    fn check_triggers(
+        &self,
+        base: &Component,
+        clip: &str,
+        id: &str,
+        removed: bool,
+    ) -> Result<(), String> {
+        let mut events = vec![];
+        for item in base
+            .doc
+            .root
+            .elems()
+            .filter(|e| e.name == "transition" && e.attr("name") == Some(clip))
+            .flat_map(|e| e.elems())
+            .filter(|e| {
+                e.name == "item"
+                    && e.attr("type") == Some("Transition")
+                    && e.attr("target") == Some(id)
+            })
+        {
+            let time = item
+                .attr("time")
+                .unwrap_or("0")
+                .parse::<u32>()
+                .map_err(|_| "无效触发帧")?;
+            let raw = item
+                .attr("value")
+                .or_else(|| item.attr("startValue"))
+                .unwrap_or_default();
+            let (name, count) = raw.split_once(',').unwrap_or((raw, "1"));
+            events.push((time, name, count == "0"));
+        }
+        events.sort_by_key(|e| e.0);
+        let names = if removed {
+            vec![]
+        } else {
+            self.child_clips(id)?
+        };
+        let mut playing = None;
+        let mut last = None;
+        for (time, name, stop) in events {
+            if last == Some(time) {
+                return Err("同一实例同帧只能有一个触发点".into());
+            }
+            last = Some(time);
+            if !removed && names.iter().filter(|s| s.as_str() == name).count() != 1 {
+                return Err("子动效不存在或重名，请重新选择".into());
+            }
+            if stop {
+                if playing != Some(name) {
+                    return Err("停止点前需要有同一子动效的开始点".into());
+                }
+                playing = None;
+            } else {
+                playing = Some(name);
+            }
+        }
+        Ok(())
+    }
+
     pub fn motion_op(
         &self,
         action: &str,
@@ -17,7 +104,33 @@ impl Workspace {
     }
     pub fn motion_draft(&self, op: &StructOp) -> Result<Component, String> {
         let mut base = self.doc().ok_or("未打开组件")?.motion_snapshot(self)?;
+        let action = op.kind.as_deref().unwrap_or_default();
+        let trigger = match action {
+            "add" => op
+                .attrs
+                .as_ref()
+                .filter(|a| a.get("type").is_some_and(|s| s == "Transition"))
+                .and_then(|a| a.get("target"))
+                .cloned(),
+            "update" | "remove" => base
+                .doc
+                .root
+                .elems()
+                .find(|e| e.name == "transition" && e.attr("name") == Some(op.element.as_str()))
+                .and_then(|e| {
+                    e.elems()
+                        .filter(|i| i.name == "item")
+                        .nth(op.index.unwrap_or(0))
+                })
+                .filter(|i| i.attr("type") == Some("Transition"))
+                .and_then(|i| i.attr("target"))
+                .map(str::to_owned),
+            _ => None,
+        };
         base.edit_motion(op).map_err(|e| e.to_string())?;
+        if let Some(id) = trigger {
+            self.check_triggers(&base, &op.element, &id, action == "remove")?;
+        }
         Ok(base)
     }
     pub fn save_motion(&mut self, op: StructOp) -> Result<(), String> {
@@ -25,6 +138,9 @@ impl Workspace {
         if op.op != "motion" || op.component != expected.component || op.package != expected.package
         {
             return Err("动效所属文档已改变".into());
+        }
+        if matches!(op.kind.as_deref(), Some("add" | "update" | "remove")) {
+            self.motion_draft(&op)?;
         }
         self.apply(vec![Command::Struct(op)], None)
     }

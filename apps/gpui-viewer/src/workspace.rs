@@ -96,6 +96,19 @@ impl MoveStart {
     }
 }
 impl Document {
+    pub fn motion_snapshot(&self, ws: &Workspace) -> Result<fgui_model::Component, String> {
+        let entry = &ws.entries[self.entry];
+        let pkg = &ws.project.packages[entry.package];
+        let (base, files) = ws
+            .project
+            .load_component_snapshot(pkg, &entry.id)
+            .map_err(|e| e.to_string())?;
+        if files != self.files {
+            return Err("组件已被外部修改，请重新打开".into());
+        }
+        Ok(base)
+    }
+
     fn fixed_indices(comp: &fgui_model::Component) -> HashSet<usize> {
         comp.doc
             .root
@@ -174,6 +187,7 @@ impl Document {
     }
 }
 pub struct Document {
+    pub motion_names: Vec<String>,
     pub item_preview: Option<(String, usize)>,
     pub root_size: String,
     pub controllers: Vec<controllers::Controller>,
@@ -296,6 +310,13 @@ impl Workspace {
             .map(|c| (c.name.clone(), c.default.clone()))
             .collect();
         self.tabs.push(Document {
+            motion_names: comp
+                .doc
+                .root
+                .elems()
+                .filter(|e| e.name == "transition")
+                .map(|e| e.attr("name").unwrap_or("未命名").to_owned())
+                .collect(),
             item_preview: None,
             root_size: comp.doc.root.attr("size").unwrap_or_default().to_string(),
             controllers,

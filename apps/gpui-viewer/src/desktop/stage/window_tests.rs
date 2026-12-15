@@ -387,5 +387,45 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
     editor.update(cx, |this, cx| this.history(false, cx));
     redraw(window, cx);
     assert_eq!(fs::read_to_string(file).unwrap(), list_xml);
+    let motion_xml = r#"<component size="200,100"><displayList><graph id="g" xy="20,0" size="10,10" type="rect"/></displayList><transition name="reveal" fps="30"><item type="XY" time="0" target="g" tween="true" ease="Linear" duration="30" startValue="-,0" endValue="-,60"/><item type="Visible" time="30" target="g" value="false"/></transition><transition name="fade"><item type="Alpha" time="0" target="g" value="0.25"/></transition></component>"#;
+    fs::write(file, motion_xml).unwrap();
+    editor.update(cx, |this, cx| {
+        let entry = this.ws.doc().unwrap().entry;
+        this.ws.close();
+        this.ws.open(entry).unwrap();
+        this.open_motion(0, cx);
+    });
+    redraw(window, cx);
+    editor.update(cx, |this, cx| {
+        let player = this.motion.as_mut().unwrap();
+        let now = std::time::Instant::now();
+        player.toggle(now);
+        player.advance(now + std::time::Duration::from_millis(500));
+        assert_eq!(player.frame, 15.);
+        player.toggle(now + std::time::Duration::from_millis(500));
+        assert!(player.started.is_none());
+        let b = player.bounds.get();
+        assert!(b.size.width > px(0.));
+        player.scrub(b.origin.x + b.size.width * 0.25);
+        assert_eq!(player.frame, 8.);
+        player.seek_fraction(1.);
+        assert_eq!(player.frame, 30.);
+        cx.notify();
+    });
+    redraw(window, cx);
+    editor.update(cx, |this, cx| {
+        assert!(this.motion_image.is_some());
+        this.open_motion(1, cx);
+        assert_eq!(this.motion.as_ref().unwrap().clip.name, "fade");
+    });
+    redraw(window, cx);
+    editor.update(cx, |this, cx| {
+        this.motion = None;
+        cx.notify();
+    });
+    redraw(window, cx);
+    assert!(editor.read(cx).motion_image.is_none());
+    assert!(editor.read(cx).ws.doc().unwrap().undo.is_empty());
+    assert_eq!(fs::read_to_string(file).unwrap(), motion_xml);
     println!("PASS: focus, arrows, text isolation, preview, Escape, drag, paste, delete, image drop and undo");
 }

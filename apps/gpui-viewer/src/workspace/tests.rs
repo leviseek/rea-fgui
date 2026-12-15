@@ -769,6 +769,66 @@ fn list_empty_template_override_and_clear() {
     assert_eq!(fs::read_to_string(&file).unwrap(), xml);
 }
 #[test]
+fn transition_seek_is_reversible_and_read_only() {
+    let (dir, mut ws) = fixture();
+    let path = dir.path().join("assets/Basic/Panel/A.xml");
+    let xml = r##"<component size="120,60"><displayList><graph id="g" type="rect" xy="1,2" size="10,10" lineSize="0" fillColor="#ffffff"/></displayList><transition name="slide"><item time="3" target="g" type="XY" tween="true" duration="12" ease="Linear" startValue="10,4" endValue="70,16"/><item time="3" target="g" type="Alpha" tween="true" duration="12" ease="Linear" startValue="1" endValue="0"/></transition></component>"##;
+    fs::write(&path, xml).unwrap();
+    open(&mut ws, "a1");
+    let pkg = &ws.project.packages[0];
+    let (comp, _) = ws.project.load_component_snapshot(pkg, "a1").unwrap();
+    let clips = fgui_render::Transition::read(&comp);
+    assert_eq!(clips[0].duration, 15.);
+    let mut renderer = fgui_render::Renderer::default();
+    let mut seek = |frame| {
+        let snap = clips[0].sample(&comp, frame);
+        renderer
+            .render_component(&ws.project, pkg, &snap, &Default::default())
+            .unwrap()
+    };
+    assert_eq!(seek(15.).pixels[(71, 17)].0, [32, 32, 32, 255]);
+    let mid = seek(9.);
+    assert_eq!(mid.hits.rect(0), Some([40, 10, 10, 10]));
+    assert!((142..=145).contains(&mid.pixels[(42, 11)].0[0]));
+    assert_eq!(seek(0.).hits.rect(0), Some([1, 2, 10, 10]));
+    assert_eq!(seek(3.).hits.rect(0), Some([10, 4, 10, 10]));
+    assert_eq!(fs::read_to_string(&path).unwrap(), xml);
+    assert!(ws.doc().unwrap().undo.is_empty());
+}
+#[test]
+fn transition_preserves_axis_visibility_and_reverse_cycle() {
+    let (dir, mut ws) = fixture();
+    let path = dir.path().join("assets/Basic/Panel/A.xml");
+    let xml = r#"<component size="120,100"><displayList><graph id="g" xy="17,5" size="10,10" visible="false" type="rect"/></displayList><transition name="show"><item type="Visible" target="g" time="0" value="true"/><item type="XY" target="g" time="0" duration="12" tween="true" ease="QuadOut" startValue="-,0" endValue="-,40" repeat="1" yoyo="true"/><item type="Visible" target="g" time="24" value="false"/><item type="Rotation" target="g" time="4" value="60"/></transition></component>"#;
+    fs::write(&path, xml).unwrap();
+    open(&mut ws, "a1");
+    let doc = ws.doc().unwrap();
+    let base = doc.motion_snapshot(&ws).unwrap();
+    let clips = fgui_render::Transition::read(&base);
+    let clip = &clips[0];
+    assert_eq!((clip.fps, clip.duration, clip.skipped), (24., 24., 1));
+    let mut renderer = fgui_render::Renderer::default();
+    let mut hit = |frame| {
+        renderer
+            .render_component(
+                &ws.project,
+                &ws.project.packages[0],
+                &clip.sample(&base, frame),
+                &doc.pages,
+            )
+            .unwrap()
+            .hits
+            .rect(0)
+    };
+    assert_eq!(hit(6.), Some([17, 30, 10, 10]));
+    assert_eq!(hit(12.), Some([17, 40, 10, 10]));
+    assert_eq!(hit(18.), Some([17, 30, 10, 10]));
+    assert_eq!(hit(24.), None);
+    assert_eq!(hit(0.), Some([17, 0, 10, 10]));
+    fs::write(&path, xml.replace("17,5", "18,5")).unwrap();
+    assert!(doc.motion_snapshot(&ws).is_err());
+}
+#[test]
 fn independent_history_and_redo_invalidation() {
     let (dir, mut ws) = fixture();
     open(&mut ws, "a1");

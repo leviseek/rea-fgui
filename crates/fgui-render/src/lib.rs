@@ -1,7 +1,9 @@
 //! 与窗口系统无关的 FGUI 静态绘制。
 mod preview;
 mod text;
+mod transition;
 pub use preview::{Frame, HitMap, Renderer};
+pub use transition::Transition;
 /// 一次贴图的源矩形和目标矩形，均为 [x, y, width, height]。
 #[derive(Debug, PartialEq)]
 pub struct Slice {

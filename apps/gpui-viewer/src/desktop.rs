@@ -1,4 +1,5 @@
 mod stage;
+mod timeline;
 use crate::{
     input::{self, TextInput},
     workspace::{editable, Workspace},
@@ -136,6 +137,8 @@ fn parse_size(raw: &str) -> Result<[i32; 2], String> {
     Ok([parse(w)?, parse(h)?])
 }
 struct Editor {
+    motion: Option<timeline::Player>,
+    motion_image: Option<Arc<RenderImage>>,
     layout_frame: Option<LayoutFrame>,
     relations_open: bool,
     relation_target: Option<(usize, String)>,
@@ -174,6 +177,11 @@ impl Editor {
         cx.observe_window_activation(window, |this, window, cx| {
             if !window.is_window_active() {
                 this.cancel_drag(cx);
+                if let Some(p) = &mut this.motion {
+                    p.started = None;
+                    p.dragging = false;
+                    cx.notify();
+                }
             }
         })
         .detach();
@@ -206,6 +214,8 @@ impl Editor {
             ws,
             search,
             value,
+            motion: None,
+            motion_image: None,
             layout_frame: None,
             relations_open: false,
             relation_target: None,
@@ -1221,6 +1231,12 @@ impl Editor {
 }
 impl Render for Editor {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.motion.is_some() {
+            return self.motion_view(window, cx);
+        }
+        if let Some(old) = self.motion_image.take() {
+            cx.drop_image(old, Some(window));
+        }
         let bar = div()
             .flex()
             .items_center()
@@ -1241,6 +1257,16 @@ impl Render for Editor {
                     .flex_1()
                     .truncate()
                     .child(self.ws.project.root.display().to_string()),
+            )
+            .when(
+                self.ws.doc().is_some_and(|d| !d.motion_names.is_empty()),
+                |bar| {
+                    bar.child(
+                        button("动效预览")
+                            .bg(rgb(0x226452))
+                            .on_click(cx.listener(|this, _, _, cx| this.open_motion(0, cx))),
+                    )
+                },
             )
             .child(button("撤销").on_click(cx.listener(|this, _, _, cx| this.history(false, cx))))
             .child(button("重做").on_click(cx.listener(|this, _, _, cx| this.history(true, cx))))

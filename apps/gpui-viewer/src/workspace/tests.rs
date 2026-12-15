@@ -395,6 +395,94 @@ fn gear_edits_preserve_sibling_fields_and_xml_order() {
     assert_eq!(fs::read_to_string(&file).unwrap(), xml);
 }
 #[test]
+fn controller_lifecycle_roundtrip() {
+    let (dir, mut ws) = fixture();
+    open(&mut ws, "a1");
+    let file = dir.path().join("assets/Basic/Panel/A.xml");
+    let original = fs::read(&file).unwrap();
+    ws.change_controller("", ControlEdit::Create("mode".into()))
+        .unwrap();
+    let first = ws.doc().unwrap().pages["mode"].clone();
+    ws.change_controller("mode", ControlEdit::Add("Active".into()))
+        .unwrap();
+    let second = ws.doc().unwrap().pages["mode"].clone();
+    assert_ne!(first, second);
+    ws.bind_gear("gearXY", Some("mode")).unwrap();
+    ws.save_gear("gearXY", "18,20").unwrap();
+    ws.change_controller("mode", ControlEdit::Rename("state".into()))
+        .unwrap();
+    assert_eq!(
+        ws.doc().unwrap().gear_value("gearXY").unwrap(),
+        ("state", "18,20".into())
+    );
+    ws.change_controller("state", ControlEdit::PageName("Pressed".into()))
+        .unwrap();
+    ws.change_controller("state", ControlEdit::Shift(-1))
+        .unwrap();
+    ws.change_controller("state", ControlEdit::Default).unwrap();
+    assert_eq!(
+        ws.doc().unwrap().controllers[0].choices[0],
+        (second.clone(), "Pressed".to_owned())
+    );
+    let mut reopened = Workspace::new(Project::open(dir.path()).unwrap());
+    open(&mut reopened, "a1");
+    assert_eq!(reopened.doc().unwrap().pages["state"], second);
+    ws.change_controller("state", ControlEdit::RemovePage)
+        .unwrap();
+    assert_eq!(ws.doc().unwrap().pages["state"], first);
+    assert_eq!(ws.doc().unwrap().gear_value("gearXY").unwrap().1, "1,2");
+    assert!(ws
+        .change_controller("state", ControlEdit::RemovePage)
+        .is_err());
+    ws.change_controller("state", ControlEdit::Remove).unwrap();
+    assert!(ws.doc().unwrap().controllers.is_empty());
+    assert!(!fs::read_to_string(&file).unwrap().contains("gearXY"));
+    let count = ws.doc().unwrap().undo.len();
+    for _ in 0..count {
+        ws.history(false).unwrap();
+    }
+    assert_eq!(fs::read(file).unwrap(), original);
+}
+#[test]
+fn controller_middle_page_keeps_links_and_rejects_dangling_references() {
+    let (dir, mut ws) = fixture();
+    let file = dir.path().join("assets/Basic/Panel/A.xml");
+    let xml = r#"<component size="120,60"><controller name="mode" pages="a,Idle,b,Active,c,End" selected="b"/><displayList><graph id="n1" xy="1,2" size="20,15" type="rect"><gearXY controller="mode" pages="c,b,a" values="30,31|20,21|10,11"/><gearDisplay controller="mode" pages="a,b,c"/></graph><list id="n2" xy="40,5" size="30,30" selectionController="mode"/></displayList></component>"#;
+    fs::write(&file, xml).unwrap();
+    open(&mut ws, "a1");
+    assert_eq!(ws.doc().unwrap().pages["mode"], "b");
+    assert!(ws
+        .change_controller("mode", ControlEdit::Add("Idle".into()))
+        .is_err());
+    assert!(ws.change_controller("mode", ControlEdit::Remove).is_err());
+    assert_eq!(fs::read_to_string(&file).unwrap(), xml);
+    ws.change_controller("mode", ControlEdit::Rename("state".into()))
+        .unwrap();
+    assert!(fs::read_to_string(&file)
+        .unwrap()
+        .contains(r#"selectionController="state""#));
+    ws.change_controller("state", ControlEdit::RemovePage)
+        .unwrap();
+    let updated = fs::read_to_string(&file).unwrap();
+    assert!(updated.contains(r#"pages="c,a" values="30,31|10,11""#));
+    assert!(updated.contains(r#"pages="a,c""#));
+    assert_eq!(ws.doc().unwrap().pages["state"], "a");
+    ws.switch_page("state", "c").unwrap();
+    assert_eq!(ws.doc().unwrap().gear_value("gearXY").unwrap().1, "30,31");
+    ws.history(false).unwrap();
+    ws.history(false).unwrap();
+    assert_eq!(fs::read_to_string(&file).unwrap(), xml);
+    ws.history(true).unwrap();
+    ws.history(true).unwrap();
+    assert_eq!(fs::read_to_string(&file).unwrap(), updated);
+    let changed = updated.replace("30,31", "32,33");
+    fs::write(&file, &changed).unwrap();
+    assert!(ws
+        .change_controller("state", ControlEdit::Add("Extra".into()))
+        .is_err());
+    assert_eq!(fs::read_to_string(&file).unwrap(), changed);
+}
+#[test]
 fn independent_history_and_redo_invalidation() {
     let (dir, mut ws) = fixture();
     open(&mut ws, "a1");

@@ -1,5 +1,6 @@
 mod canvas;
 mod controllers;
+pub use controllers::ControlEdit;
 mod structure;
 pub use canvas::Layout;
 use fgui_model::{Command, ElementInfo, Project, SetOp};
@@ -283,7 +284,7 @@ impl Workspace {
         let controllers = Document::controllers_for(&comp);
         let pages = controllers
             .iter()
-            .map(|c| (c.name.clone(), c.choices[0].0.clone()))
+            .map(|c| (c.name.clone(), c.default.clone()))
             .collect();
         self.tabs.push(Document {
             controllers,
@@ -488,6 +489,12 @@ impl Workspace {
                 .map_err(|e| format!("已写入，请重新打开组件：{e}"))?;
             if hashes != report.files {
                 return Err("写入后文件又被修改，请重新打开组件".into());
+            }
+            if commands.iter().any(|op|matches!(op,Command::Struct(s) if matches!(s.op.as_str(),"controller"|"restore_controller"))){
+                ids.extend(doc.elements.iter().enumerate().filter(|(row,e)|e.depth==1&&doc.selected(*row)&&!e.id.is_empty()).map(|(_,e)|e.id.clone()));
+                doc.controllers=Document::controllers_for(&component);
+                doc.pages=doc.controllers.iter().map(|c|{let page=doc.pages.get(&c.name).filter(|id|c.choices.iter().any(|(v,_)|v==*id)).unwrap_or(&c.default);(c.name.clone(),page.clone())}).collect();
+                doc.clipboard=None;
             }
             doc.update_structure(&component, &ids);
         } else {

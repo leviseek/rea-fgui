@@ -269,5 +269,57 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
             .1,
         "82,35"
     );
+    let original = fs::read(file).unwrap();
+    editor.update(cx, |this, cx| {
+        this.control_action("", "新建控制器", window, cx)
+    });
+    redraw(window, cx);
+    editor.update(cx, |this, cx| {
+        this.value
+            .update(cx, |field, cx| field.set("window_mode".into(), cx));
+        this.apply(cx);
+    });
+    redraw(window, cx);
+    assert!(editor
+        .read(cx)
+        .ws
+        .doc()
+        .unwrap()
+        .pages
+        .contains_key("window_mode"));
+    editor.update(cx, |this, cx| {
+        this.control_action("window_mode", "新增页", window, cx)
+    });
+    redraw(window, cx);
+    editor.update(cx, |this, cx| {
+        this.value
+            .update(cx, |field, cx| field.set("Second".into(), cx));
+        this.apply(cx);
+    });
+    redraw(window, cx);
+    let page = editor.read(cx).ws.doc().unwrap().pages["window_mode"].clone();
+    assert_ne!(page, "0");
+    editor.update(cx, |this, cx| {
+        this.control_action("window_mode", "设为默认", window, cx)
+    });
+    redraw(window, cx);
+    assert_eq!(
+        editor
+            .read(cx)
+            .ws
+            .doc()
+            .unwrap()
+            .controllers
+            .iter()
+            .find(|c| c.name == "window_mode")
+            .unwrap()
+            .default,
+        page
+    );
+    for _ in 0..3 {
+        editor.update(cx, |this, cx| this.history(false, cx));
+        redraw(window, cx);
+    }
+    assert_eq!(fs::read(file).unwrap(), original);
     println!("PASS: focus, arrows, text isolation, preview, Escape, drag, paste, delete, image drop and undo");
 }

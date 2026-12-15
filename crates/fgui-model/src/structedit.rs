@@ -302,6 +302,39 @@ impl Project {
 
             for op in group {
                 match op.op.as_str() {
+                    "controller" | "restore_controller" => {
+                        let old = fgui_xml::write_raw_element(&comp.doc.root);
+                        if op.op == "controller" {
+                            crate::controlleredit::apply_controller(&mut comp.doc.root, op)?;
+                        } else {
+                            let raw = op
+                                .raw
+                                .as_deref()
+                                .ok_or_else(|| Error::Invalid("缺少控制器撤销快照".into()))?;
+                            let restored = parse_element_fragment(raw)?;
+                            if restored.name != "component" {
+                                return Err(Error::Invalid("控制器快照无效".into()));
+                            }
+                            comp.doc.root = restored;
+                        }
+                        inverse_ops.push(StructOp {
+                            op: "restore_controller".into(),
+                            package: op.package.clone(),
+                            component: op.component.clone(),
+                            element: op.element.clone(),
+                            raw: Some(old),
+                            ..Default::default()
+                        });
+                        changes.push(Change {
+                            kind: op.op.clone(),
+                            file: file.clone(),
+                            component: comp.name.clone(),
+                            element: op.element.clone(),
+                            attr: op.kind.clone().unwrap_or_default(),
+                            from: None,
+                            to: op.name.clone(),
+                        });
+                    }
                     "add" => {
                         let kind = op
                             .kind

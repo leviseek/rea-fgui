@@ -206,7 +206,23 @@ impl Editor {
     fn apply(&mut self, cx: &mut Context<Self>) {
         if let Some((key, _)) = &self.editing {
             let value = self.value.read(cx).content.as_ref();
-            let result = if key.starts_with("gear") {
+            let result = if let Some((action, name)) = key.split_once(':') {
+                use crate::workspace::ControlEdit::*;
+                let op = match action {
+                    "新建控制器" => Create(value.into()),
+                    "改控制器名" => Rename(value.into()),
+                    "新增页" => Add(value.into()),
+                    "改页名" => PageName(value.into()),
+                    "删除页" if value == "删除" => RemovePage,
+                    "删除控制器" if value == "删除" => Remove,
+                    _ => {
+                        self.status = "请输入“删除”确认操作".into();
+                        cx.notify();
+                        return;
+                    }
+                };
+                self.ws.change_controller(name, op)
+            } else if key.starts_with("gear") {
                 self.ws.save_gear(key, value)
             } else {
                 self.ws.save(key, value)
@@ -335,6 +351,51 @@ impl Editor {
         );
         pane
     }
+    fn control_action(
+        &mut self,
+        name: &str,
+        action: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use crate::workspace::ControlEdit::*;
+        if !self.leave(cx) {
+            return;
+        }
+        let operation = match action {
+            "前移" => Shift(-1),
+            "后移" => Shift(1),
+            "设为默认" => Default,
+            _ => {
+                let initial = match action {
+                    "改控制器名" => name.to_owned(),
+                    "改页名" => self
+                        .ws
+                        .doc()
+                        .and_then(|doc| {
+                            doc.controllers
+                                .iter()
+                                .find(|c| c.name == name)?
+                                .choices
+                                .iter()
+                                .find(|(id, _)| Some(id) == doc.pages.get(name))
+                        })
+                        .map(|(_, label)| label.clone())
+                        .unwrap_or_default(),
+                    _ => String::new(),
+                };
+                self.editing = Some((format!("{action}:{name}"), initial.clone()));
+                self.value.update(cx, |field, cx| field.set(initial, cx));
+                window.focus(&self.value.focus_handle(cx));
+                return;
+            }
+        };
+        self.status = self
+            .ws
+            .change_controller(name, operation)
+            .map(|_| "已保存控制器".to_string())
+            .unwrap_or_else(|e| e);
+    }
     fn controller_panel(&self, cx: &mut Context<Self>) -> Stateful<Div> {
         let mut panel = div()
             .id("controller-panel")
@@ -344,6 +405,11 @@ impl Editor {
         let Some(doc) = self.ws.doc() else {
             return panel;
         };
+        if self.ws.writable() {
+            panel = panel.child(button("新建控制器").on_click(cx.listener(
+                |this, _, window, cx| this.control_action("", "新建控制器", window, cx),
+            )));
+        }
         for (ci, c) in doc.controllers.iter().enumerate() {
             let mut row = div()
                 .flex()
@@ -365,7 +431,11 @@ impl Editor {
                         .cursor_pointer()
                         .bg(rgb(if selected { 0x226452 } else { 0x26384d }))
                         .hover(|s| s.bg(rgb(0x365573)))
-                        .child(label.clone())
+                        .child(if id == &c.default {
+                            format!("{label} · 默认")
+                        } else {
+                            label.clone()
+                        })
                         .on_click(cx.listener(move |this, _, window, cx| {
                             if this.leave(cx) {
                                 this.status = this
@@ -377,6 +447,31 @@ impl Editor {
                             }
                         })),
                 );
+            }
+            if self.ws.writable() {
+                let mut actions = div()
+                    .id(("manage", ci))
+                    .flex()
+                    .flex_wrap()
+                    .gap_1()
+                    .p_1()
+                    .text_xs();
+                for action in [
+                    "新增页",
+                    "改页名",
+                    "前移",
+                    "后移",
+                    "设为默认",
+                    "删除页",
+                    "改控制器名",
+                    "删除控制器",
+                ] {
+                    let name = c.name.clone();
+                    actions = actions.child(button(action).px_1().on_click(cx.listener(
+                        move |this, _, window, cx| this.control_action(&name, action, window, cx),
+                    )));
+                }
+                row = row.child(actions);
             }
             panel = panel.child(row);
         }
@@ -394,8 +489,34 @@ impl Editor {
         let Some(doc) = self.ws.doc() else {
             return pane;
         };
-        if !doc.controllers.is_empty() {
-            pane = pane.child(self.controller_panel(cx));
+        pane = pane.child(self.controller_panel(cx));
+        if let Some((key, _)) = &self.editing {
+            pane = pane.child(
+                div()
+                    .p_3()
+                    .child(if key.starts_with("删除") {
+                        format!("{key} · 将清理关联 Gear，输入“删除”确认")
+                    } else {
+                        format!("编辑   {key}")
+                    })
+                    .child(self.value.clone())
+                    .child(
+                        div()
+                            .mt_2()
+                            .flex()
+                            .gap_2()
+                            .child(
+                                button("保存")
+                                    .bg(rgb(0x176650))
+                                    .on_click(cx.listener(|this, _, _, cx| this.apply(cx))),
+                            )
+                            .child(button("取消").on_click(cx.listener(|this, _, _, cx| {
+                                this.editing = None;
+                                this.status.clear();
+                                cx.notify();
+                            }))),
+                    ),
+            );
         }
         let Some(node) = doc.elements.get(doc.node) else {
             return pane;
@@ -515,30 +636,6 @@ impl Editor {
                 gears = gears.child(row);
             }
             pane = pane.child(gears);
-        }
-        if let Some((key, _)) = &self.editing {
-            pane = pane.child(
-                div()
-                    .p_3()
-                    .child(format!("编辑   {key}"))
-                    .child(self.value.clone())
-                    .child(
-                        div()
-                            .mt_2()
-                            .flex()
-                            .gap_2()
-                            .child(
-                                button("保存")
-                                    .bg(rgb(0x176650))
-                                    .on_click(cx.listener(|this, _, _, cx| this.apply(cx))),
-                            )
-                            .child(button("取消").on_click(cx.listener(|this, _, _, cx| {
-                                this.editing = None;
-                                this.status.clear();
-                                cx.notify();
-                            }))),
-                    ),
-            );
         }
         pane.child(
             div()

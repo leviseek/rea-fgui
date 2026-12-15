@@ -70,7 +70,19 @@ fn page_value(kind: &str, input: &str, previous: &str) -> Result<String, String>
         _ => Err("不支持该页值".into()),
     }
 }
+#[derive(Clone)]
+pub enum ControlEdit {
+    Create(String),
+    Rename(String),
+    Add(String),
+    PageName(String),
+    Shift(i32),
+    Default,
+    RemovePage,
+    Remove,
+}
 pub struct Controller {
+    pub default: String,
     pub name: String,
     pub choices: Vec<(String, String)>,
 }
@@ -91,7 +103,17 @@ impl Document {
                         )
                     })
                     .collect();
-                (!choices.is_empty()).then_some(Controller { name, choices })
+                let first = choices.first()?;
+                let default = c
+                    .get("selected")
+                    .filter(|id| choices.iter().any(|p| &p.0 == *id))
+                    .unwrap_or(&first.0)
+                    .clone();
+                Some(Controller {
+                    name,
+                    choices,
+                    default,
+                })
             })
             .collect()
     }
@@ -166,6 +188,48 @@ impl Document {
     }
 }
 impl Workspace {
+    pub fn change_controller(&mut self, name: &str, change: ControlEdit) -> Result<(), String> {
+        let doc = self.doc().ok_or("未打开组件")?;
+        let entry = &self.entries[doc.entry];
+        let pkg = &self.project.packages[entry.package];
+        let current = doc.pages.get(name).cloned();
+        let (action, value) = match change {
+            ControlEdit::Create(s) => ("create", Some(s)),
+            ControlEdit::Rename(s) => ("rename", Some(s)),
+            ControlEdit::Add(s) => ("add_page", Some(s)),
+            ControlEdit::PageName(s) => ("page_name", Some(s)),
+            ControlEdit::Shift(-1) => ("earlier", None),
+            ControlEdit::Shift(1) => ("later", None),
+            ControlEdit::Shift(_) => return Err("无效方向".into()),
+            ControlEdit::Default => ("default", None),
+            ControlEdit::RemovePage => ("remove_page", None),
+            ControlEdit::Remove => ("remove", None),
+        };
+        let op = StructOp {
+            op: "controller".into(),
+            kind: Some(action.into()),
+            name: value.clone(),
+            new_id: current.clone(),
+            package: pkg.info.dir.clone(),
+            component: entry.id.clone(),
+            element: name.into(),
+            ..Default::default()
+        };
+        self.apply(vec![Command::Struct(op)], None)?;
+        let doc = &mut self.tabs[self.active];
+        if action == "add_page" {
+            if let Some(c) = doc.controllers.iter().find(|c| c.name == name) {
+                doc.pages
+                    .insert(name.into(), c.choices.last().unwrap().0.clone());
+            }
+        }
+        if action == "rename" {
+            if let (Some(n), Some(page)) = (value, current) {
+                doc.pages.insert(n.trim().into(), page);
+            }
+        }
+        Ok(())
+    }
     pub fn switch_page(&mut self, name: &str, page: &str) -> Result<(), String> {
         let doc = self.tabs.get_mut(self.active).ok_or("未打开组件")?;
         if !doc

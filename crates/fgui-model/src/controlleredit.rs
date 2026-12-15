@@ -140,6 +140,176 @@ fn rename_references(el: &mut Element, old: &str, new: &str) {
     }
 }
 
+// Keep the ids of surviving pages stable; gear values are parallel to gear page ids.
+fn update_links(
+    el: &mut Element,
+    name: &str,
+    rename: Option<&str>,
+    removed: Option<&str>,
+) -> Result<()> {
+    let deleting = rename.is_none() && removed.is_none();
+    if deleting {
+        el.children.retain(|n|!matches!(n,Node::Elem(g) if g.name.starts_with("gear")&&g.attr("controller")==Some(name)));
+    }
+    if el.attr("controller") == Some(name) {
+        if let Some(new) = rename {
+            el.set_attr("controller", new);
+        } else if let Some(page) = removed {
+            if el.name.starts_with("gear") {
+                let mut pages = el
+                    .attr("pages")
+                    .unwrap_or_default()
+                    .split(',')
+                    .map(String::from)
+                    .collect::<Vec<_>>();
+                if let Some(i) = pages.iter().position(|p| p == page) {
+                    if let Some(values) = el.attr("values") {
+                        let mut values = values.split('|').map(String::from).collect::<Vec<_>>();
+                        if values.len() != pages.len() {
+                            return Err(Error::Invalid("Gear 页和值数量不一致，已取消".into()));
+                        }
+                        values.remove(i);
+                        el.set_attr("values", &values.join("|"));
+                    }
+                    pages.remove(i);
+                    el.set_attr("pages", &pages.join(","));
+                }
+            } else if el.attr("page") == Some(page) {
+                return Err(Error::Invalid("页面仍被引用，请先解除关联".into()));
+            }
+        } else {
+            return Err(Error::Invalid(
+                "控制器仍被其他元素引用，请先解除关联".into(),
+            ));
+        }
+    }
+    if el.attr("selectionController") == Some(name) {
+        if let Some(new) = rename {
+            el.set_attr("selectionController", new);
+        } else if deleting {
+            return Err(Error::Invalid("控制器仍被列表引用".into()));
+        }
+    }
+    for child in el.children_mut() {
+        update_links(child, name, rename, removed)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn apply_controller(root: &mut Element, op: &crate::StructOp) -> Result<()> {
+    let name = op.element.as_str();
+    let action = op.kind.as_deref().unwrap_or_default();
+    let value = op.name.as_deref().unwrap_or_default().trim();
+    if action == "create" || action == "rename" {
+        validate_controller_name(value)?;
+        if controller_index(root, value).is_some() {
+            return Err(Error::Invalid("控制器名称重复".into()));
+        }
+        if action == "create" {
+            insert_controller(
+                root,
+                Element {
+                    name: "controller".into(),
+                    attrs: vec![
+                        attr("name", value),
+                        attr("pages", "0,Page1"),
+                        attr("selected", "0"),
+                    ],
+                    children: vec![],
+                    self_closing: true,
+                },
+            );
+            return Ok(());
+        }
+    }
+    let idx = controller_index(root, name).ok_or_else(|| Error::NotFound(name.into()))?;
+    let Node::Elem(ctl) = &mut root.children[idx] else {
+        unreachable!()
+    };
+    if action == "rename" {
+        ctl.set_attr("name", value);
+        return update_links(root, name, Some(value), None);
+    }
+    if action == "remove" {
+        remove_child(root, idx);
+        return update_links(root, name, None, None);
+    }
+    let parts = pages_of(ctl);
+    let parts = parts.split(',').collect::<Vec<_>>();
+    let mut pages = parts
+        .chunks_exact(2)
+        .map(|a| (a[0].to_owned(), a[1].to_owned()))
+        .collect::<Vec<_>>();
+    if pages.len() * 2 != parts.len()
+        || pages.iter().any(|p| p.0.is_empty())
+        || pages
+            .iter()
+            .map(|p| &p.0)
+            .collect::<std::collections::HashSet<_>>()
+            .len()
+            != pages.len()
+    {
+        return Err(Error::Invalid("控制器页面格式不明确".into()));
+    }
+    let page = op.new_id.as_deref().unwrap_or_default();
+    let i = pages
+        .iter()
+        .position(|p| p.0 == page)
+        .ok_or_else(|| Error::Invalid("页面不存在".into()))?;
+    if matches!(action, "add_page" | "page_name")
+        && (value.is_empty()
+            || value.contains(',')
+            || value.chars().any(char::is_control)
+            || pages.iter().any(|p| p.1 == value))
+    {
+        return Err(Error::Invalid("页名不得为空、重复或含逗号".into()));
+    }
+    let default = ctl.attr("selected").unwrap_or(&pages[0].0).to_owned();
+    match action {
+        "default" => {
+            if ctl.attr("selected") == Some(page) {
+                return Err(Error::Invalid("已是默认页".into()));
+            }
+            ctl.set_attr("selected", page);
+            return Ok(());
+        }
+        "add_page" => {
+            let id = (0..=pages.len())
+                .map(|n| n.to_string())
+                .find(|id| pages.iter().all(|p| &p.0 != id))
+                .unwrap();
+            pages.push((id, value.into()));
+        }
+        "page_name" => pages[i].1 = value.into(),
+        "earlier" if i > 0 => pages.swap(i, i - 1),
+        "later" if i + 1 < pages.len() => pages.swap(i, i + 1),
+        "remove_page" if pages.len() > 1 => {
+            if ctl.elems().next().is_some() {
+                return Err(Error::Invalid("请先检查控制器动作对页面的引用".into()));
+            }
+            pages.remove(i);
+        }
+        _ => return Err(Error::Invalid("无法继续移动或删除最后一页".into())),
+    }
+    if action == "remove_page" && default == page {
+        ctl.set_attr("selected", &pages[0].0);
+    } else if ctl.attr("selected").is_none() && default != pages[0].0 {
+        ctl.set_attr("selected", &default);
+    }
+    ctl.set_attr(
+        "pages",
+        &pages
+            .into_iter()
+            .flat_map(|(id, label)| [id, label])
+            .collect::<Vec<_>>()
+            .join(","),
+    );
+    if action == "remove_page" {
+        update_links(root, name, None, Some(page))?;
+    }
+    Ok(())
+}
+
 fn pages_of(el: &Element) -> String {
     el.attr("pages").unwrap_or("0,").to_string()
 }

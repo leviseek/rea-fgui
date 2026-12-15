@@ -169,6 +169,8 @@ impl Rail {
                 } else {
                     workbench::LINE
                 }))
+                .relative()
+                .child(official::surface("tab", i == index || selected))
                 .bg(rgb(if i == index || selected {
                     workbench::SELECTED
                 } else {

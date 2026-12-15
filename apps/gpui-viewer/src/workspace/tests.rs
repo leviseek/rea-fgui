@@ -1037,6 +1037,18 @@ fn outside_changes_fail_closed_and_keep_undo() {
     assert_eq!(value(&ws), "原文");
 }
 #[test]
+fn locate_reveals_nested_document_after_search_and_collapse() {
+    let (_dir, mut ws) = fixture();
+    open(&mut ws, "a1");
+    let i = ws.doc().unwrap().entry;
+    ws.toggle("Basic/panel");
+    ws.filter("ARROW");
+    ws.fold_library(None);
+    assert_eq!(ws.rows.len(), 1);
+    let row = ws.fold_library(Some(i)).unwrap();
+    assert_eq!(ws.rows[row].entry, Some(i));
+}
+#[test]
 fn search_includes_folders_and_non_components() {
     let (_dir, mut ws) = fixture();
     ws.filter("ARROW");

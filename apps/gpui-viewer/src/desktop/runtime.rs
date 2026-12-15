@@ -650,6 +650,8 @@ impl Editor {
                     .py_2()
                     .gap_3()
                     .bg(rgb(0x182435))
+                    .relative()
+                    .child(official::surface("runtime", false))
                     .child("运行预览")
                     .child(div().flex_1().truncate().child(label))
                     .child(run.widgets.label.clone())

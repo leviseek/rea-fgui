@@ -327,7 +327,7 @@ impl Editor {
             return div().child("暂无关键帧，选择下方属性添加");
         }
         let span = (end as f32 * scale + 220.).max(1100.);
-        let label_w = 162.;
+        let label_w = self.skin.as_ref().map_or(162., |s| s.track_origin());
         let total = label_w + span;
         let mut grid = div()
             .relative()
@@ -335,7 +335,9 @@ impl Editor {
             .flex_col()
             .flex_none()
             .w(px(total))
-            .bg(rgb(0x101923));
+            .bg(rgb(0x101923))
+            .relative()
+            .child(official::surface("timeline", false));
         let step = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 5000, 10000]
             .into_iter()
             .find(|n| *n as f32 * scale >= 48. && span / (scale * *n as f32) < 300.)
@@ -377,6 +379,17 @@ impl Editor {
                     .h(px(28.))
                     .w_full()
                     .bg(rgb(if count % 2 == 1 { 0x182739 } else { 0x142132 }))
+                    .when_some(self.skin.as_ref(), |d, s| {
+                        d.bg(rgb(s.background)).child(
+                            div()
+                                .absolute()
+                                .top_0()
+                                .left(px(label_w))
+                                .w(px(span))
+                                .h_full()
+                                .child(s.part("track", false).fill()),
+                        )
+                    })
                     .child(
                         div()
                             .w(px(label_w - 5.))
@@ -453,7 +466,16 @@ impl Editor {
                     .top_0()
                     .bottom_0()
                     .w(px(1.))
-                    .bg(rgb(0xffbb75)),
+                    .bg(rgb(0xffbb75))
+                    .when_some(self.skin.as_ref(), |d, s| {
+                        let head = s.part("head", false);
+                        d.child(
+                            head.layer()
+                                .absolute()
+                                .left(px(-0.5 * head.size[0] as f32))
+                                .top_0(),
+                        )
+                    }),
             );
         }
         let viewport = div()

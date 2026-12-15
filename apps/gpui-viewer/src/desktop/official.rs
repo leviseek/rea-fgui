@@ -1,5 +1,8 @@
 //! Runtime host for FairyGUI's editor project. Never modify the skin project on disk.
+mod chrome;
+mod parts;
 use super::*;
+pub(crate) use chrome::surface;
 use std::path::{Path, PathBuf};
 
 use super::stage::Tool;
@@ -16,9 +19,9 @@ const ALIGN: [(&str, Layout); 8] = [
     ("n41", Layout::Distribute(1)),
     ("n96", Layout::Distribute(0)),
 ];
-struct View {
+pub(super) struct View {
     image: Arc<RenderImage>,
-    size: [i32; 2],
+    pub size: [i32; 2],
     rects: BTreeMap<String, [i32; 4]>,
     #[cfg(test)]
     pixels: image::RgbaImage,
@@ -29,20 +32,22 @@ impl View {
         renderer: &mut fgui_render::Renderer,
         name: &str,
     ) -> Result<Self, String> {
-        let pkg = project.package("Builder").map_err(|e| e.to_string())?;
+        Self::render(project, renderer, "Builder", name, false)
+    }
+    fn render(
+        project: &Project,
+        renderer: &mut fgui_render::Renderer,
+        package: &str,
+        name: &str,
+        active: bool,
+    ) -> Result<Self, String> {
+        let pkg = project.package(package).map_err(|e| e.to_string())?;
         let mut comp = project
             .load_component(pkg, name)
             .map_err(|e| e.to_string())?;
-        if name == "BasicPropsPanel.xml" {
-            for key in ["x", "y", "width", "height"] {
-                let el = comp.element_mut(key).map_err(|e| e.to_string())?;
-                for label in el.children_mut().filter(|c| c.name == "Label") {
-                    label.set_attr("title", "");
-                }
-            }
-        }
+        let selected = parts::prepare(&mut comp, name, active)?;
         let frame = renderer
-            .render_component(project, pkg, &comp, &Default::default())
+            .render_component(project, pkg, &comp, &selected)
             .map_err(|e| format!("{name}: {e}"))?;
         let size = [frame.pixels.width() as i32, frame.pixels.height() as i32];
         let mut rects = BTreeMap::new();
@@ -80,7 +85,7 @@ impl View {
             .copied()
             .ok_or_else(|| format!("缺少可见控件 {name}：{:?}", self.rects.keys()))
     }
-    fn layer(&self) -> Div {
+    pub(super) fn layer(&self) -> Div {
         div()
             .relative()
             .flex_none()
@@ -137,6 +142,8 @@ pub(super) struct Skin {
     objects: View,
     align: View,
     props: View,
+    parts: BTreeMap<(&'static str, bool), View>,
+    icons: BTreeMap<String, View>,
     pub left: f32,
     pub right: f32,
     pub rail: f32,
@@ -161,7 +168,70 @@ fn pos(c: &fgui_model::Component, name: &str) -> Result<[i32; 2], String> {
         y.parse().map_err(|_| "无效 Y")?,
     ])
 }
+pub(super) fn transport(skin: Option<&Skin>, label: &'static str) -> Stateful<Div> {
+    let key = match label {
+        "暂停" | "播放" => "play",
+        "下一帧" => "nextFrame",
+        "上一帧" => "prevFrame",
+        _ => return button(label),
+    };
+    let Some(skin) = skin else {
+        return if key == "play" {
+            primary(label)
+        } else {
+            button(label)
+        };
+    };
+    let v = skin.part("movie", label == "暂停");
+    div()
+        .id(label)
+        .flex_none()
+        .flex()
+        .items_center()
+        .gap_1()
+        .px_1()
+        .h(px(28.))
+        .cursor_pointer()
+        .hover(|s| s.bg(rgb(0x535353)))
+        .active(|s| s.bg(rgb(0x282828)))
+        .child(v.region(v.rects[key]))
+        .child(label)
+}
 impl Skin {
+    pub(super) fn track_origin(&self) -> f32 {
+        self.part("timeline", false)
+            .rects
+            .get("n17777")
+            .map_or(162., |r| (r[0] + r[2]) as f32)
+    }
+    pub(super) fn movie_values(&self, fps: String, repeat: String, delay: String) -> Div {
+        let v = self.part("movie", false);
+        let mut panel = div().flex().flex_col().gap_1().w_full();
+        for (field, title, value) in [
+            ("fps", "n81", fps),
+            ("repeatDelay", "n62", repeat),
+            ("frameDelay", "n64", delay),
+        ] {
+            let r = v.rects[field];
+            if let Some(&label) = v.rects.get(title) {
+                panel = panel.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_1()
+                        .child(v.region(label))
+                        .child(
+                            v.region(r)
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .child(value),
+                        ),
+                );
+            }
+        }
+        panel
+    }
     pub(super) fn load(root: &Path) -> Result<Self, String> {
         let project = Project::open(root).map_err(|e| e.to_string())?;
         let pkg = project.package("Builder").map_err(|e| e.to_string())?;
@@ -187,6 +257,11 @@ impl Skin {
             .saturating_sub(origin)
             .clamp(0, 8192);
         let mut renderer = fgui_render::Renderer::default();
+        renderer.backdrop = Some([
+            (background >> 16) as u8,
+            (background >> 8) as u8,
+            background as u8,
+        ]);
         let mut view = |key| View::build(&project, &mut renderer, key);
         let toolbar = view("Toolbar.xml")?;
         let objects = view("ObjectToolbar.xml")?;
@@ -201,8 +276,12 @@ impl Skin {
         for name in ["tbTest", "tbCanvas", "tbReload", "branches", "viewScale"] {
             toolbar.rect(name)?;
         }
+        let (parts, icons) = parts::load(&project, &mut renderer)?;
         let mut prop_height = 0;
-        for name in ["name", "x", "y", "width", "height"] {
+        for name in [
+            "name", "x", "y", "width", "height", "scaleX", "scaleY", "skewX", "skewY", "pivotX",
+            "pivotY", "rotation", "alpha",
+        ] {
             let [_, y, _, h] = props.rect(name)?;
             prop_height = prop_height.max(y + h);
         }
@@ -212,6 +291,8 @@ impl Skin {
             objects,
             align,
             props,
+            parts,
+            icons,
             left,
             right,
             top,
@@ -222,13 +303,20 @@ impl Skin {
             align_y,
         })
     }
-    fn images(&self) -> [Arc<RenderImage>; 4] {
+    fn images(&self) -> impl Iterator<Item = Arc<RenderImage>> + '_ {
         [
             self.toolbar.image.clone(),
             self.objects.image.clone(),
             self.align.image.clone(),
             self.props.image.clone(),
         ]
+        .into_iter()
+        .chain(
+            self.parts
+                .values()
+                .chain(self.icons.values())
+                .map(|v| v.image.clone()),
+        )
     }
 }
 /// An explicit empty value opts out, even in a checkout next to fgui-agent.
@@ -258,7 +346,7 @@ impl Editor {
             .and_then(|path| Skin::load(&path));
         match result {
             Ok(next) => {
-                if let Some(old) = self.skin.replace(next) {
+                if let Some(old) = self.skin.replace(next.attach(window, cx)) {
                     for img in old.images() {
                         cx.drop_image(img, Some(window));
                     }
@@ -317,13 +405,21 @@ impl Editor {
                     .child("适应画布")
                     .on_click(cx.listener(|this, _, _, cx| this.fit_stage(cx))),
             );
-        let title = div().flex().items_center().px_2().gap_2().text_xs().child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .truncate()
-                .child(format!("REA    /    {}", self.ws.project.root.display())),
-        );
+        let title = div()
+            .relative()
+            .child(skin.part("menu", false).fill())
+            .flex()
+            .items_center()
+            .px_2()
+            .gap_2()
+            .text_xs()
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .child(format!("REA    /    {}", self.ws.project.root.display())),
+            );
         let mut title = title;
         for label in [
             "撤销",
@@ -455,6 +551,58 @@ impl Editor {
                     ),
             )
     }
+    pub(super) fn library_header(&self, skin: &Skin, cx: &mut Context<Self>) -> Div {
+        let v = skin.part("library", false);
+        let h = v.rects["treeView"][1];
+        let mut line = v.layer().child(
+            v.target("group")
+                .bg(rgb(skin.background))
+                .text_xs()
+                .cursor_default()
+                .child(format!("资源库    {}", self.ws.entries.len())),
+        );
+        let mut enabled = vec!["group"];
+        for (name, locate) in [("btnCollapseAll", false), ("btnLocate", true)] {
+            if locate && self.ws.doc().is_none() {
+                continue;
+            }
+            enabled.push(name);
+            line = line.child(v.target(name).on_click(cx.listener(move |this, _, _, cx| {
+                let target = if locate {
+                    this.ws.doc().map(|d| d.entry)
+                } else {
+                    None
+                };
+                this.search
+                    .update(cx, |input, cx| input.set(String::new(), cx));
+                if let Some(i) = this.ws.fold_library(target) {
+                    this.library_scroll
+                        .scroll_to_item(i, gpui::ScrollStrategy::Center);
+                }
+                cx.notify();
+            })));
+        }
+        for key in ["btnRefresh", "btnSync", "btnTwoColumn", "btnLocate"] {
+            if !enabled.contains(&key) {
+                if let Some(&[x, y, w, h]) = v.rects.get(key) {
+                    line = line.child(
+                        div()
+                            .absolute()
+                            .left(px(x as f32))
+                            .top(px(y as f32))
+                            .w(px(w as f32))
+                            .h(px(h as f32))
+                            .bg(gpui::rgba(0x383838bb)),
+                    );
+                }
+            }
+        }
+        div()
+            .flex_none()
+            .h(px(h as f32))
+            .overflow_hidden()
+            .child(line)
+    }
     pub(super) fn basic_values(&self, skin: &Skin, cx: &mut Context<Self>) -> Div {
         let doc = self.ws.doc().unwrap();
         let node = &doc.elements[doc.node];
@@ -466,9 +614,19 @@ impl Editor {
             ("y", "xy", 1),
             ("width", "size", 0),
             ("height", "size", 1),
+            ("scaleX", "scale", 0),
+            ("scaleY", "scale", 1),
+            ("skewX", "skew", 0),
+            ("skewY", "skew", 1),
+            ("pivotX", "pivot", 0),
+            ("pivotY", "pivot", 1),
+            ("alpha", "alpha", 0),
+            ("rotation", "rotation", 0),
         ] {
             let raw = node.attrs.get(key).cloned().unwrap_or_default();
-            let value = if key == "name" {
+            let value = if raw.is_empty() {
+                "—".into()
+            } else if key == "name" {
                 raw.clone()
             } else {
                 raw.split(',').nth(index).unwrap_or("—").to_string()
@@ -544,11 +702,38 @@ mod tests {
         let root = PathBuf::from(std::env::var_os("FGUI_UI").expect("FGUI_UI"));
         assert_eq!(discover().as_deref(), Some(root.as_path()));
         let skin = Skin::load(&root).unwrap();
+        for name in ["file", "tab", "tree", "layer", "controller", "motion"] {
+            assert!(
+                skin.part(name, false).pixels != skin.part(name, true).pixels,
+                "unchanged selection: {name}"
+            );
+        }
+        for (kind, key) in [
+            ("graph", "type"),
+            ("text", "fontSize"),
+            ("image", "color"),
+            ("movieclip", "frame"),
+            ("loader", "url"),
+            ("list", "layout"),
+            ("component", "pageController"),
+        ] {
+            assert!(skin.property_label(kind, key).is_some(), "{kind}.{key}");
+        }
+        for name in ["component", "image", "text", "folder", "movieclip"] {
+            assert!(
+                skin.icons[name].pixels.pixels().any(|p| p[3] != 0),
+                "empty icon {name}"
+            );
+        }
+        assert!(skin.part("movie", false).pixels != skin.part("movie", true).pixels);
         for (view, names) in [
             (&skin.objects, &["text", "graph", "group", "ungroup"][..]),
             (&skin.toolbar, &["tbTest", "tbReload", "tbCanvas"][..]),
             (&skin.align, &["n33", "n37", "n96"][..]),
-            (&skin.props, &["x", "height"][..]),
+            (
+                &skin.props,
+                &["x", "height", "scaleX", "pivotY", "alpha", "rotation"][..],
+            ),
         ] {
             for name in names {
                 let [x, y, w, h] = view.rect(name).unwrap();

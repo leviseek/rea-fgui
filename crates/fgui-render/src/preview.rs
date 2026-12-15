@@ -447,7 +447,8 @@ impl Frame {
         }
     }
 }
-fn decode(path: &Path, dimensions: [Option<i32>; 2]) -> Option<RgbaImage> {
+/// Decode a raster image or rasterize SVG at the requested logical dimensions.
+pub fn decode(path: &Path, dimensions: [Option<i32>; 2]) -> Option<RgbaImage> {
     if path
         .extension()
         .is_some_and(|s| s.eq_ignore_ascii_case("svg"))

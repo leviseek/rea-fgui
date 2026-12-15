@@ -874,6 +874,10 @@ impl Render for TextInput {
                     .w_full()
                     .p(px(4.))
                     .bg(rgb(0x16171c))
+                    .relative()
+                    .when(self.multi.is_none(), |d| {
+                        d.child(crate::desktop::official::surface("input", false))
+                    })
                     .child(TextElement { input: cx.entity() }),
             )
     }

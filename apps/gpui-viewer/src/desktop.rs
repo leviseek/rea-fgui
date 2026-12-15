@@ -1,6 +1,6 @@
 mod docks;
 mod movieclip;
-mod official;
+pub(crate) mod official;
 mod runtime;
 mod stage;
 mod timeline;
@@ -144,7 +144,8 @@ fn parse_size(raw: &str) -> Result<[i32; 2], String> {
     Ok([parse(w)?, parse(h)?])
 }
 struct Editor {
-    skin: Option<official::Skin>,
+    skin: Option<std::rc::Rc<official::Skin>>,
+    library_scroll: gpui::UniformListScrollHandle,
     zen: bool,
     runtime: Option<runtime::Runtime>,
     movie: Option<movieclip::Player>,
@@ -216,7 +217,7 @@ impl Editor {
             }
         }
         let skin = official::discover().and_then(|path| match official::Skin::load(&path) {
-            Ok(s) => Some(s),
+            Ok(s) => Some(s.attach(window, cx)),
             Err(e) => {
                 status = format!("Builder UI 加载失败：{e}");
                 None
@@ -224,6 +225,7 @@ impl Editor {
         });
         Self {
             skin,
+            library_scroll: Default::default(),
             zen: false,
             preview: Preview::default(),
             canvas_focus: cx.focus_handle(),
@@ -372,7 +374,10 @@ impl Editor {
             .flex()
             .flex_col()
             .bg(rgb(workbench::PANEL))
-            .child(heading(format!("资源库    {}", self.ws.entries.len())))
+            .child(match &self.skin {
+                Some(s) => self.library_header(s, cx),
+                None => heading(format!("资源库    {}", self.ws.entries.len())),
+            })
             .child(div().p_2().child(self.search.clone()));
         if self.ws.rows.is_empty() {
             return pane.child(div().p_3().child("没有匹配资源"));
@@ -401,6 +406,11 @@ impl Editor {
                             };
                             div()
                                 .id(("row", i))
+                                .relative()
+                                .when_some(this.skin.as_ref(), |d, s| {
+                                    d.h(px(s.part("tree", selected).size[1] as f32))
+                                        .child(s.part("tree", selected).fill())
+                                })
                                 .pl(px(12. + row.depth as f32 * 14.))
                                 .py_1()
                                 .truncate()
@@ -408,7 +418,8 @@ impl Editor {
                                 .flex()
                                 .items_center()
                                 .gap_2()
-                                .h(px(28.))
+                                .when(this.skin.is_none(), |d| d.h(px(28.)))
+                                .when(this.skin.is_some(), |d| d.py_0().gap_1())
                                 .pr_2()
                                 .text_size(px(13.))
                                 .when(selected, |s| s.bg(rgb(workbench::SELECTED)))
@@ -418,8 +429,27 @@ impl Editor {
                                         .flex_none()
                                         .text_size(px(12.))
                                         .text_color(rgb(color))
-                                        .child(prefix),
+                                        .when(
+                                            this.skin.is_none()
+                                                || entry.is_none()
+                                                || entry.is_some_and(|j| {
+                                                    this.resource_kind(j) == "sound"
+                                                }),
+                                            |d| d.child(prefix),
+                                        ),
                                 )
+                                .when_some(this.skin.as_ref(), |d, s| {
+                                    let kind =
+                                        entry.map(|i| this.resource_kind(i)).unwrap_or_else(|| {
+                                            match (row.depth == 0, this.ws.folded(&row.key)) {
+                                                (true, true) => "package",
+                                                (true, false) => "package_open",
+                                                (false, true) => "folder",
+                                                _ => "folder_open",
+                                            }
+                                        });
+                                    d.child(s.icon(kind))
+                                })
                                 .child(div().flex_1().min_w_0().truncate().child(row.label.clone()))
                                 .when_some(
                                     entry.filter(|&j| {
@@ -489,6 +519,7 @@ impl Editor {
                         .collect()
                 }),
             )
+            .track_scroll(self.library_scroll.clone())
             .flex_1(),
         );
         pane
@@ -603,6 +634,11 @@ impl Editor {
                         .cursor_pointer()
                         .bg(rgb(if selected { 0x226452 } else { 0x26384d }))
                         .hover(|s| s.bg(rgb(0x365573)))
+                        .relative()
+                        .when_some(self.skin.as_ref(), |d, s| {
+                            d.child(s.part("controller", selected).fill())
+                                .when(selected, |d| d.text_color(rgb(0xffc47e)))
+                        })
                         .child(if id == &c.default {
                             format!("{label} · 默认")
                         } else {
@@ -753,6 +789,8 @@ impl Editor {
             picker = picker.child(
                 div()
                     .id(("target", i))
+                    .relative()
+                    .child(official::surface("controller", target == id))
                     .flex_none()
                     .px_2()
                     .py_1()
@@ -1067,6 +1105,8 @@ impl Editor {
                 rows = rows.child(
                     div()
                         .id(("list-item", i))
+                        .relative()
+                        .child(official::surface("tree", i == index))
                         .h(px(24.))
                         .pl(px(5. + depth as f32 * 12.))
                         .flex()
@@ -1185,6 +1225,8 @@ impl Editor {
             {
                 let mut row = div()
                     .id(("gear", idx))
+                    .relative()
+                    .child(official::surface("inspector", false))
                     .flex()
                     .flex_wrap()
                     .items_center()
@@ -1301,6 +1343,10 @@ impl Editor {
     ) -> Stateful<Div> {
         let k = key.to_owned();
         let v = value.to_owned();
+        let skin_label = self.skin.as_ref().and_then(|skin| {
+            let doc = self.ws.doc()?;
+            skin.property_label(&doc.elements.get(doc.node)?.kind, key)
+        });
         div()
             .id(gpui::SharedString::from(format!("attr-{k}")))
             .flex()
@@ -1320,7 +1366,7 @@ impl Editor {
                     } else {
                         workbench::MUTED
                     }))
-                    .child(label.to_string()),
+                    .child(skin_label.unwrap_or_else(|| div().child(label.to_string()))),
             )
             .child(
                 div()
@@ -1329,7 +1375,11 @@ impl Editor {
                     .rounded_sm()
                     .px_2()
                     .py_1()
-                    .when(allowed, |d| d.bg(rgb(workbench::BASE)))
+                    .when(allowed, |d| {
+                        d.bg(rgb(workbench::BASE))
+                            .relative()
+                            .child(official::surface("input", false))
+                    })
                     .child(v.clone()),
             )
             .when(allowed, |s| {
@@ -1391,13 +1441,26 @@ impl Editor {
                     ("url", "资源地址"),
                     ("fontSize", "字号"),
                     ("frame", "帧序号"),
+                    ("font", "字体"),
+                    ("type", "类型"),
+                    ("lineSize", "线条粗细"),
+                    ("layout", "布局"),
+                    ("lineGap", "行距"),
+                    ("columnGap", "列距"),
+                    ("pageController", "分页控制"),
+                    ("fillMethod", "填充方法"),
                     ("playing", "自动播放"),
                 ][..],
             ),
         ] {
             let mut first = true;
             for &(key, label) in fields {
-                if self.skin.is_some() && matches!(key, "xy" | "size") {
+                if self.skin.is_some()
+                    && matches!(
+                        key,
+                        "xy" | "size" | "scale" | "pivot" | "alpha" | "rotation"
+                    )
+                {
                     continue;
                 }
                 if let Some(value) = node.attrs.get(key) {
@@ -1572,7 +1635,38 @@ impl Render for Editor {
                             .border_color(rgb(workbench::ACCENT))
                     })
                     .hover(|s| s.bg(rgb(workbench::LINE)))
-                    .child(self.ws.entries[doc.entry].name.clone())
+                    .relative()
+                    .when_some(self.skin.as_ref(), |d, s| {
+                        d.h(px(s.part("file", false).size[1] as f32))
+                            .gap_1()
+                            .child(s.part("file", i == self.ws.active).fill())
+                            .child(s.icon("component"))
+                    })
+                    .child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .child(self.ws.entries[doc.entry].name.clone()),
+                    )
+                    .when_some(
+                        self.skin.as_ref().filter(|_| i == self.ws.active),
+                        |d, s| {
+                            d.child(
+                                div()
+                                    .id(("close-file", i))
+                                    .relative()
+                                    .flex_none()
+                                    .size(px(20.))
+                                    .child(s.part("close", false).fill())
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        cx.stop_propagation();
+                                        if this.ws.active == i && this.leave(cx) {
+                                            this.ws.close();
+                                        }
+                                    })),
+                            )
+                        },
+                    )
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if this.leave(cx) {
                             this.ws.active = i;
@@ -1618,6 +1712,13 @@ impl Render for Editor {
                                         .cursor_pointer()
                                         .text_size(px(13.))
                                         .when(doc.selected(i), |d| d.bg(rgb(workbench::SELECTED)))
+                                        .relative()
+                                        .when_some(this.skin.as_ref(), |d, s| {
+                                            let v = s.part("layer", doc.selected(i));
+                                            d.h(px(v.size[1] as f32))
+                                                .child(v.fill())
+                                                .child(s.icon(&e.kind))
+                                        })
                                         .hover(|s| s.bg(rgb(workbench::LINE)))
                                         .child(div().flex_1().min_w_0().truncate().child(
                                             if e.name.is_empty() {
@@ -1676,7 +1777,7 @@ impl Render for Editor {
                         d.child(
                             div()
                                 .flex_none()
-                                .w(px(if compact {
+                                .w(px(if compact && self.skin.is_none() {
                                     202.
                                 } else {
                                     self.skin.as_ref().map_or(248., |s| s.left)
@@ -1720,6 +1821,11 @@ impl Render for Editor {
                     .bg(rgb(workbench::PANEL))
                     .text_xs()
                     .text_color(rgb(workbench::MUTED))
+                    .relative()
+                    .when_some(self.skin.as_ref(), |d, s| {
+                        d.h(px(s.part("status", false).size[1] as f32))
+                            .child(s.part("status", false).fill())
+                    })
                     .child(div().min_w_0().flex_1().truncate().child(path))
                     .child(
                         div()

@@ -258,6 +258,8 @@ impl Editor {
             tabs = tabs.child(
                 div()
                     .id(("clip", index))
+                    .relative()
+                    .child(official::surface("tab", *name == p.clip.name))
                     .px_3()
                     .py_1()
                     .flex_none()
@@ -318,8 +320,8 @@ impl Editor {
             },
             "下一帧",
         ] {
-            controls =
-                controls.child(button(action).on_click(cx.listener(move |this, _, _, cx| {
+            controls = controls.child(official::transport(self.skin.as_deref(), action).on_click(
+                cx.listener(move |this, _, _, cx| {
                     if let Some(p) = &mut this.motion {
                         match action {
                             "回到开头" => p.seek_fraction(0.),
@@ -329,7 +331,8 @@ impl Editor {
                         }
                         cx.notify();
                     }
-                })));
+                }),
+            ));
         }
         if p.clip.has_audio() {
             controls = controls.child(
@@ -383,7 +386,7 @@ impl Editor {
             .flex_col()
             .gap_2()
             .p_3()
-            .bg(rgb(0x141c27))
+            .bg(rgb(self.skin.as_ref().map_or(0x141c27, |s| s.background)))
             .text_color(rgb(0xd7e1ed))
             .text_sm()
             .child(header)

@@ -44,6 +44,8 @@ pub(super) fn tab(label: &'static str, active: bool) -> Stateful<Div> {
             s.bg(rgb(RAISED)).font_weight(gpui::FontWeight::SEMIBOLD)
         })
         .hover(|s| s.bg(rgb(LINE)))
+        .relative()
+        .child(official::surface("tab", active))
         .child(label)
 }
 pub(super) fn strip() -> Div {
@@ -155,6 +157,11 @@ impl Editor {
                     list = list.child(
                         div()
                             .id(("motion-entry", index))
+                            .relative()
+                            .when_some(self.skin.as_ref(), |d, s| {
+                                d.child(s.part("motion", false).fill())
+                                    .child(s.icon("movieclip"))
+                            })
                             .mt_1()
                             .flex()
                             .items_center()
@@ -184,6 +191,10 @@ impl Editor {
                 self.skin.as_ref().map_or(320., |s| s.right)
             }))
             .bg(rgb(PANEL))
+            .relative()
+            .when_some(self.skin.as_ref(), |d, s| {
+                d.child(s.part("inspector", false).fill())
+            })
             .flex()
             .flex_col();
         let Some(doc) = self.ws.doc() else {

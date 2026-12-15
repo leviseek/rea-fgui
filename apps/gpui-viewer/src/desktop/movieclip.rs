@@ -281,6 +281,8 @@ impl Editor {
             window.request_animation_frame();
         }
         let mut bar = workbench::toolbar()
+            .relative()
+            .child(official::surface("menu", false))
             .child(workbench::brand("序列帧"))
             .child(workbench::rule())
             .child(div().flex_1().min_w_0().truncate().child(p.label.clone()));
@@ -295,6 +297,8 @@ impl Editor {
             .h(px(42.))
             .px_3()
             .bg(rgb(workbench::PANEL))
+            .relative()
+            .child(official::surface("menu", false))
             .border_t_1()
             .border_color(rgb(workbench::LINE))
             .child(
@@ -437,24 +441,20 @@ impl Editor {
                     (if playing { "暂停" } else { "播放" }, 0),
                     ("下一帧", 1),
                 ] {
-                    transport = transport.child(
-                        (if step == 0 {
-                            primary(label)
-                        } else {
-                            button(label)
-                        })
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            if let Some(p) = &mut this.movie {
-                                let now = Instant::now();
-                                if step == 0 {
-                                    p.toggle(now);
-                                } else {
-                                    p.step(step, now);
+                    transport =
+                        transport.child(official::transport(self.skin.as_deref(), label).on_click(
+                            cx.listener(move |this, _, _, cx| {
+                                if let Some(p) = &mut this.movie {
+                                    let now = Instant::now();
+                                    if step == 0 {
+                                        p.toggle(now);
+                                    } else {
+                                        p.step(step, now);
+                                    }
+                                    cx.notify();
                                 }
-                                cx.notify();
-                            }
-                        })),
-                    );
+                            }),
+                        ));
                 }
             }
             transport = transport.child(p.controls(index, cx));
@@ -482,6 +482,13 @@ impl Editor {
             if p.page != MoviePage::Assets {
                 let meta = p.draft.clip.state();
                 let current = &meta.frames[index];
+                if let Some(s) = &self.skin {
+                    tools = tools.child(s.movie_values(
+                        meta.fps.to_string(),
+                        meta.repeat_delay.to_string(),
+                        current.delay.to_string(),
+                    ));
+                }
                 for (key, value) in [
                     ("画布", format!("{} × {}", meta.width, meta.height)),
                     ("帧率", format!("{} fps", meta.fps)),
@@ -497,6 +504,9 @@ impl Editor {
                     ),
                     ("帧尺寸", format!("{} × {}", current.width, current.height)),
                 ] {
+                    if self.skin.is_some() && matches!(key, "帧率" | "附加延迟") {
+                        continue;
+                    }
                     tools = tools.child(
                         div()
                             .w(px(136.))
@@ -675,6 +685,8 @@ impl Editor {
                             .flex_none()
                             .w(px(320.))
                             .bg(rgb(workbench::PANEL))
+                            .relative()
+                            .child(official::surface("inspector", false))
                             .border_l_1()
                             .border_color(rgb(workbench::BASE))
                             .child(if p.rail_enabled() {

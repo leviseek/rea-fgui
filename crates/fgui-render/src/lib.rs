@@ -2,7 +2,7 @@
 mod preview;
 mod text;
 mod transition;
-pub use preview::{movieclip::MovieClip, Frame, HitMap, Renderer};
+pub use preview::{decode as decode_image, movieclip::MovieClip, Frame, HitMap, Renderer};
 pub use transition::{AudioEvent, Transition};
 /// 一次贴图的源矩形和目标矩形，均为 [x, y, width, height]。
 #[derive(Debug, PartialEq)]

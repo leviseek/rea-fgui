@@ -39,6 +39,16 @@ fn action(label: &'static str, emphasized: bool) -> Stateful<Div> {
         .bg(rgb(base))
         .hover(move |s| s.bg(rgb(hover)))
         .active(move |s| s.bg(rgb(down)))
+        .relative()
+        .child(
+            div()
+                .absolute()
+                .size_full()
+                .top_0()
+                .left_0()
+                .opacity(if emphasized { 0.24 } else { 0.72 })
+                .child(super::official::surface("button", emphasized)),
+        )
         .child(label)
 }
 pub(super) fn heading(label: String) -> Div {
@@ -49,6 +59,8 @@ pub(super) fn heading(label: String) -> Div {
         .h(px(36.))
         .px_3()
         .bg(rgb(RAISED))
+        .relative()
+        .child(super::official::surface("menu", false))
         .border_b_1()
         .border_color(rgb(LINE))
         .text_size(px(13.))

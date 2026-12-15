@@ -247,6 +247,23 @@ impl Workspace {
         self.query = query.trim().to_lowercase();
         self.rebuild();
     }
+    pub fn fold_library(&mut self, locate: Option<usize>) -> Option<usize> {
+        self.query.clear();
+        if let Some(i) = locate {
+            let path = &self.entries.get(i)?.path;
+            for (at, _) in path.match_indices('/') {
+                self.closed.remove(&path[..at]);
+            }
+        } else {
+            self.closed.extend(
+                self.entries
+                    .iter()
+                    .filter_map(|e| e.path.split_once('/').map(|(pkg, _)| pkg.to_owned())),
+            );
+        }
+        self.rebuild();
+        locate.and_then(|i| self.rows.iter().position(|r| r.entry == Some(i)))
+    }
     pub fn toggle(&mut self, key: &str) {
         if !self.closed.remove(key) {
             self.closed.insert(key.to_string());

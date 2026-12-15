@@ -523,7 +523,7 @@ fn parse_transition(e: &Element) -> TransitionDef {
         auto_play: bool_attr(e, "autoPlay", false),
         auto_play_times: int_attr(e, "autoPlayTimes", int_attr(e, "autoPlayRepeat", 1)),
         auto_play_delay: float_attr(e, "autoPlayDelay", 0.0),
-        fps: int_attr(e, "fps", 24),
+        fps: fgui_model::transition_frame_rate(attr(e, "frameRate")),
         items,
     }
 }

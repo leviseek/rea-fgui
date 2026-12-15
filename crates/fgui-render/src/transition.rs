@@ -186,11 +186,7 @@ impl Transition {
         root.elems()
             .filter(|e| e.name == "transition")
             .map(|tr| {
-                let fps = tr
-                    .attr("fps")
-                    .and_then(number)
-                    .filter(|f| *f > 0.)
-                    .unwrap_or(24.);
+                let fps = f64::from(fgui_model::transition_frame_rate(tr.attr("frameRate")));
                 let mut clip = Self {
                     name: tr.attr("name").unwrap_or("未命名").to_string(),
                     fps,

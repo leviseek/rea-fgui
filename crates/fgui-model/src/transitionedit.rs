@@ -43,7 +43,8 @@ fn transition_element(v: &Value) -> Result<Element> {
         if let Some(v) = obj.get(key) {
             let s = scalar(v);
             if !s.is_empty() {
-                attrs.push(attr(key, &s));
+                let xml_key = if key == "fps" { "frameRate" } else { key };
+                attrs.push(attr(xml_key, &s));
             }
         }
     }
@@ -192,7 +193,7 @@ mod tests {
                 {"time":"0","type":"XY","target":"n0","tween":"true","startValue":"0,0","endValue":"10,20","duration":"12","ease":"Linear"},
                 {"time":"12","type":"Visible","target":"n0","value":"false"}
             ]},
-            {"name":"hide","items":[]}
+            {"name":"hide","fps":30,"items":[]}
         ]);
         p.save_transitions("Test", "Probe.xml", transitions.as_array().unwrap())
             .unwrap();
@@ -200,7 +201,11 @@ mod tests {
         assert!(text.contains("<text id=\"n0\""));
         assert!(text.contains("<transition name=\"show\" autoPlay=\"true\">"));
         assert!(text.contains("<item time=\"0\" type=\"XY\""));
-        assert!(text.contains("<transition name=\"hide\"/>"));
+        assert!(text.contains("<transition name=\"hide\" frameRate=\"30\"/>"));
+        let package = p.package("Test").unwrap();
+        let saved = p.load_component(package, "Probe.xml").unwrap();
+        let json = p.component_json_with_pages(package, &saved, &saved.controller_pages());
+        assert_eq!(json["transitions"][1]["fps"], 30);
         assert!(!text.contains("name=\"old\""));
         fgui_xml::parse(&text).unwrap();
     }

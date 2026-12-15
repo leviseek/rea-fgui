@@ -52,8 +52,9 @@ impl<'a> Scan<'a> {
             if start > self.hi {
                 break;
             }
+            // Replacement ends the entire instance. A stop item only limits each play.
             let cutoff = trigger
-                .stop
+                .replaced
                 .map(|f| clock.at(f))
                 .unwrap_or(f64::INFINITY)
                 .min(clock.cutoff);
@@ -69,8 +70,45 @@ impl<'a> Scan<'a> {
                 });
             }
             let scale = clock.scale * clip.fps / trigger.clip.fps;
-            let span = trigger.clip.duration * scale;
-            if trigger.clip.looping || span <= 0. {
+            let cycle = trigger.cycle(clip.fps);
+            let span = cycle.frames * scale;
+            if span > 0. && !cycle.continuous {
+                // Include the preceding cycle so a boundary stop precedes frame-zero cues.
+                let first = (((self.lo - start) / span).floor() as u64).saturating_sub(1);
+                let mut last = ((self.hi.min(cutoff) - start) / span).floor() as u64;
+                if trigger.times > 0 {
+                    last = last.min((trigger.times - 1) as u64);
+                }
+                for n in first..=last {
+                    if self.remaining == 0 {
+                        break;
+                    }
+                    let origin = start + n as f64 * span;
+                    if origin >= cutoff {
+                        break;
+                    }
+                    let end = start + (n + 1) as f64 * span;
+                    if cycle.limited && end > self.lo && end <= self.hi && end < cutoff {
+                        self.events.push(AudioEvent {
+                            frame: end,
+                            scope: self.scope.clone(),
+                            sound: None,
+                        });
+                    }
+                    self.visit(
+                        &trigger.clip,
+                        Clock {
+                            origin,
+                            scale,
+                            cutoff: if cycle.limited {
+                                cutoff.min(end)
+                            } else {
+                                cutoff
+                            },
+                        },
+                    );
+                }
+            } else if !cycle.limited {
                 self.visit(
                     &trigger.clip,
                     Clock {
@@ -79,30 +117,6 @@ impl<'a> Scan<'a> {
                         cutoff,
                     },
                 );
-            } else {
-                // Jump directly to the first overlapping cycle, including a possible end cue.
-                let first = ((self.lo - start) / span).floor() as u64;
-                let mut last = ((self.hi.min(cutoff) - start) / span).floor() as u64;
-                if trigger.times > 0 {
-                    last = last.min((trigger.times - 1) as u64);
-                }
-                for cycle in first..=last {
-                    if self.remaining == 0 {
-                        break;
-                    }
-                    let origin = start + cycle as f64 * span;
-                    if origin >= cutoff {
-                        break;
-                    }
-                    self.visit(
-                        &trigger.clip,
-                        Clock {
-                            origin,
-                            scale,
-                            cutoff,
-                        },
-                    );
-                }
             }
             self.scope.pop();
         }
@@ -145,17 +159,37 @@ pub(super) struct Trigger {
     target: String,
     start: f64,
     stop: Option<f64>,
+    replaced: Option<f64>,
     times: i32,
     clip: Transition,
 }
+struct Cycle {
+    frames: f64,
+    limited: bool,
+    continuous: bool,
+}
 impl Trigger {
+    // SDK Transition._play pairs playTimes=0 with the preceding start. The
+    // resulting endTime applies to every iteration, not to the entire run.
+    fn cycle(&self, fps: f64) -> Cycle {
+        let limit = self
+            .stop
+            .map(|stop| (stop - self.start) * self.clip.fps / fps)
+            .filter(|&limit| self.clip.looping || limit <= self.clip.duration);
+        Cycle {
+            frames: limit.unwrap_or(self.clip.duration),
+            limited: limit.is_some(),
+            continuous: self.clip.looping && limit.is_none(),
+        }
+    }
     fn local(&self, frame: f64, fps: f64) -> f64 {
-        let elapsed = (frame.min(self.stop.unwrap_or(frame)) - self.start) * self.clip.fps / fps;
-        let span = self.clip.duration;
-        if self.clip.looping || span <= 0. {
+        let elapsed = (frame - self.start) * self.clip.fps / fps;
+        let cycle = self.cycle(fps);
+        let span = cycle.frames;
+        if cycle.continuous {
             return elapsed;
         }
-        if self.times > 0 && elapsed >= span * f64::from(self.times) {
+        if span <= 0. || (self.times > 0 && elapsed >= span * f64::from(self.times)) {
             span
         } else {
             elapsed.rem_euclid(span)
@@ -181,16 +215,18 @@ impl Resolver<'_> {
             }
         }
         for child in &clip.children {
-            let loops = child.clip.looping || child.times < 0;
+            let cycle = child.cycle(clip.fps);
+            let loops = cycle.continuous || child.times < 0;
             let count = if loops { 1. } else { f64::from(child.times) };
-            let end = child.start + child.clip.duration * count * clip.fps / child.clip.fps;
+            let span = cycle.frames * clip.fps / child.clip.fps;
+            let end = child.start + span * count;
             let finish = if loops {
-                child.stop.unwrap_or(end)
+                child.replaced.unwrap_or(end)
             } else {
-                end.min(child.stop.unwrap_or(end))
+                child.replaced.unwrap_or(end).min(end)
             };
             clip.duration = clip.duration.max(finish.ceil());
-            clip.looping |= loops && child.stop.is_none() && child.clip.duration > 0.;
+            clip.looping |= loops && child.replaced.is_none() && span > 0.;
             clip.markers.push(finish.ceil());
             clip.skipped += child.clip.skipped;
         }
@@ -213,11 +249,12 @@ impl Resolver<'_> {
         }
         let start = at(item, "time");
         if times == 0 {
-            let child = clip
-                .children
-                .iter_mut()
-                .rev()
-                .find(|c| c.target == target && c.clip.name == name && c.stop.is_none())?;
+            let child = clip.children.iter_mut().rev().find(|c| {
+                c.target == target
+                    && c.clip.name == name
+                    && c.stop.is_none()
+                    && c.replaced.is_none()
+            })?;
             child.stop = Some(start);
             return Some(());
         }
@@ -256,14 +293,15 @@ impl Resolver<'_> {
             .children
             .iter_mut()
             .rev()
-            .find(|c| c.target == target && c.stop.is_none())
+            .find(|c| c.target == target && c.replaced.is_none())
         {
-            prev.stop = Some(start);
+            prev.replaced = Some(start);
         }
         clip.children.push(Trigger {
             target: target.into(),
             start,
             stop: None,
+            replaced: None,
             times,
             clip: linked,
         });

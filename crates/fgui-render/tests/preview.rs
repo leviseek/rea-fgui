@@ -91,11 +91,11 @@ fn nested_motion_links_instance_clocks_and_stops() {
     fs::create_dir_all(&dir).unwrap();
     fs::write(dir.join("package.xml"),r#"<packageDescription id="abcdefgh"><resources><component id="a" name="A.xml" path="/"/><component id="b" name="B.xml" path="/"/></resources></packageDescription>"#).unwrap();
     let parent = r#"<component size="24,10"><displayList><component id="active" src="b" xy="0,0"/><component id="idle" src="b" xy="0,5"/></displayList>
- <transition name="twice" fps="24"><item type="Transition" time="6" target="active" value="move,2"/></transition>
- <transition name="stop" fps="24"><item type="Transition" time="6" target="active" value="move,-1"/><item type="Transition" time="18" target="active" value="move,0"/></transition>
- <transition name="loop" fps="24"><item type="Transition" time="6" target="active" value="move,-1"/></transition>
+ <transition name="twice" frameRate="24"><item type="Transition" time="6" target="active" value="move,2"/></transition>
+ <transition name="stop" frameRate="24"><item type="Transition" time="6" target="active" value="move,1"/><item type="Transition" time="18" target="active" value="move,0"/></transition>
+ <transition name="loop" frameRate="24"><item type="Transition" time="6" target="active" value="move,-1"/></transition>
  <transition name="broken"><item type="Transition" time="3" target="active" value="absent,1"/></transition></component>"#;
-    let child = r##"<component size="24,5"><displayList><graph id="dot" type="rect" xy="0,0" size="3,3" fillColor="#ff0000"/></displayList><transition name="move" fps="12"><item type="XY" target="dot" time="0" tween="true" duration="12" startValue="0,0" endValue="12,0" ease="Linear"/></transition></component>"##;
+    let child = r##"<component size="24,5"><displayList><graph id="dot" type="rect" xy="0,0" size="3,3" fillColor="#ff0000"/></displayList><transition name="move" frameRate="12"><item type="XY" target="dot" time="0" tween="true" duration="12" startValue="0,0" endValue="12,0" ease="Linear"/></transition></component>"##;
     fs::write(dir.join("A.xml"), parent).unwrap();
     fs::write(dir.join("B.xml"), child).unwrap();
     let project = Project::open(tmp.path()).unwrap();
@@ -155,9 +155,9 @@ fn nested_motion_cross_package_chain_and_cycle() {
         fs::create_dir_all(assets.join(dir)).unwrap();
         fs::write(assets.join(dir).join("package.xml"),format!(r#"<packageDescription id="{id}"><resources>{resources}</resources></packageDescription>"#)).unwrap();
     }
-    fs::write(assets.join("P/A.xml"),r#"<component size="20,6"><displayList><component id="inst" pkg="ijklmnop" src="b"/></displayList><transition name="parent" fps="24"><item type="Transition" time="4" target="inst" value="middle,1"/></transition></component>"#).unwrap();
-    fs::write(assets.join("Q/B.xml"),r#"<component size="20,6"><displayList><component id="inst" src="c"/></displayList><transition name="middle" fps="12"><item type="Transition" time="3" target="inst" value="leaf,1"/></transition></component>"#).unwrap();
-    fs::write(assets.join("Q/C.xml"),r##"<component size="20,6"><displayList><graph id="dot" type="rect" size="3,3" fillColor="#ff0000"/><component id="cycle" src="a" pkg="abcdefgh" visible="false"/></displayList><transition name="leaf" fps="6"><item type="Transition" time="0" target="cycle" value="parent,1"/><item type="XY" target="dot" time="0" tween="true" duration="6" startValue="0,0" endValue="12,0" ease="Linear"/></transition></component>"##).unwrap();
+    fs::write(assets.join("P/A.xml"),r#"<component size="20,6"><displayList><component id="inst" pkg="ijklmnop" src="b"/></displayList><transition name="parent" frameRate="24"><item type="Transition" time="4" target="inst" value="middle,1"/></transition></component>"#).unwrap();
+    fs::write(assets.join("Q/B.xml"),r#"<component size="20,6"><displayList><component id="inst" src="c"/></displayList><transition name="middle" frameRate="12"><item type="Transition" time="3" target="inst" value="leaf,1"/></transition></component>"#).unwrap();
+    fs::write(assets.join("Q/C.xml"),r##"<component size="20,6"><displayList><graph id="dot" type="rect" size="3,3" fillColor="#ff0000"/><component id="cycle" src="a" pkg="abcdefgh" visible="false"/></displayList><transition name="leaf" frameRate="6"><item type="Transition" time="0" target="cycle" value="parent,1"/><item type="XY" target="dot" time="0" tween="true" duration="6" startValue="0,0" endValue="12,0" ease="Linear"/></transition></component>"##).unwrap();
     let project = Project::open(tmp.path()).unwrap();
     let pkg = project.package_by_id("abcdefgh").unwrap();
     let base = project.load_component(pkg, "a").unwrap();
@@ -184,9 +184,9 @@ fn nested_sound_clock() {
     fs::create_dir_all(&dir).unwrap();
     fs::write(dir.join("package.xml"),r#"<packageDescription id="abcdefgh"><resources><component id="a" name="A.xml" path="/"/><component id="b" name="B.xml" path="/"/></resources></packageDescription>"#).unwrap();
     fs::write(dir.join("A.xml"),r#"<component size="20,10"><displayList><component id="left" src="b"/><component id="right" src="b"/></displayList>
- <transition name="mix" fps="24"><item type="Transition" time="6" target="left" value="pulse,-1"/><item type="Transition" time="8" target="right" value="pulse,2"/><item type="Transition" time="18" target="left" value="pulse,0"/><item type="Sound" time="4" value="ui://abcdefghroot,70"/></transition>
- <transition name="loop" fps="24"><item type="Transition" time="6" target="left" value="pulse,-1"/></transition></component>"#).unwrap();
-    fs::write(dir.join("B.xml"),r#"<component size="10,10"><displayList><graph id="dot" size="2,2"/></displayList><transition name="pulse" fps="12"><item type="Sound" time="0" value="ui://abcdefghhit,45"/><item type="Sound" time="2" value="ui://abcdefghhit,30"/><item type="Visible" target="dot" time="4" value="true"/></transition></component>"#).unwrap();
+ <transition name="mix" frameRate="24"><item type="Transition" time="6" target="left" value="pulse,2"/><item type="Transition" time="8" target="right" value="pulse,2"/><item type="Transition" time="12" target="left" value="pulse,0"/><item type="Sound" time="4" value="ui://abcdefghroot,70"/></transition>
+ <transition name="loop" frameRate="24"><item type="Transition" time="6" target="left" value="pulse,-1"/></transition></component>"#).unwrap();
+    fs::write(dir.join("B.xml"),r#"<component size="10,10"><displayList><graph id="dot" size="2,2"/></displayList><transition name="pulse" frameRate="12"><item type="Sound" time="0" value="ui://abcdefghhit,45"/><item type="Sound" time="2" value="ui://abcdefghhit,30"/><item type="Visible" target="dot" time="4" value="true"/></transition></component>"#).unwrap();
     let project = Project::open(tmp.path()).unwrap();
     let pkg = &project.packages[0];
     let base = project.load_component(pkg, "a").unwrap();
@@ -200,19 +200,27 @@ fn nested_sound_clock() {
             .collect::<Vec<_>>()
     };
     assert_eq!(
+        mix.audio_events(11., 12.)
+            .iter()
+            .map(|e| e.sound.is_some())
+            .collect::<Vec<_>>(),
+        [false, true, true]
+    );
+    assert_eq!(
         hits(-1., 30.),
         [
             (4, 70),
             (6, 45),
             (8, 45),
             (10, 30),
+            (12, 45),
             (12, 30),
-            (14, 45),
+            (16, 30),
             (16, 45),
             (20, 30)
         ]
     );
-    assert_eq!(hits(10., 14.), [(12, 30), (14, 45)]);
+    assert_eq!(hits(10., 14.), [(12, 45), (12, 30)]);
     assert!(hits(15., 3.).is_empty());
     let stop = mix.audio_events(17., 18.);
     assert_eq!(stop.len(), 1);

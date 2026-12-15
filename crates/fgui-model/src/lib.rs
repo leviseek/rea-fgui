@@ -33,6 +33,7 @@ pub mod structedit;
 pub mod transitionedit;
 
 pub use atomic::write_atomic;
+
 pub use commands::{Command, CommandReport};
 pub use fontedit::{FontEdit, FontFile, FontGlyph, FontSaveReport, FontState};
 pub use listedit::{ListItemOp, ListItemReport};
@@ -43,6 +44,14 @@ pub use movieclipedit::{
 pub use packagebundle::{BundleInfo, BundleResource, PackageExportReport, PackageImportReport};
 pub use projectedit::{CreateComponentReport, CreatePackageReport};
 pub use structedit::{next_element_id, StructOp, StructReport};
+
+/// Official Transition XML stores a positive frameRate. The similarly named
+/// fps attribute is not a timing override (verified against PublishHandler).
+pub fn transition_frame_rate(raw: Option<&str>) -> i32 {
+    raw.and_then(|v| v.trim().parse().ok())
+        .filter(|&v| v > 0)
+        .unwrap_or(24)
+}
 
 pub type Result<T> = std::result::Result<T, Error>;
 
@@ -1216,7 +1225,7 @@ impl Component {
                         "options": t.attr("options").unwrap_or(""),
                         // XML 的 time/duration 是帧，官方发布按 fps 折算成秒（publish 缺省 24）。
                         // 查看器预览必须用同一口径，否则会比官方快/慢 fps/60 倍。
-                        "fps": t.attr("fps").and_then(|v| v.parse::<f64>().ok()).filter(|v| *v > 0.0).unwrap_or(24.0),
+                        "fps": transition_frame_rate(t.attr("frameRate")),
                         "autoPlay": t.attr("autoPlay") == Some("true"),
                         "autoPlayRepeat": t.attr("autoPlayRepeat").and_then(|v| v.parse::<i32>().ok()).unwrap_or(0),
                         // 官方 GTransition.play(times=1) 是「播 1 次」；autoPlayTimes 才是次数，

@@ -17,7 +17,7 @@ fn fixture() -> PathBuf {
   <displayList>
     <image id="n4" name="icon" xy="0,0" size="22,22" src="x"/>
   </displayList>
-  <transition name="t0" options="2" autoPlayRepeat="-1" fps="30">
+  <transition name="t0" options="2" autoPlayRepeat="-1" fps="12" frameRate="30">
     <item time="0" type="Rotation" target="n4" tween="true" startValue="0" endValue="360" duration="24" ease="Linear" repeat="-1"/>
   </transition>
   <transition name="t1" autoPlay="true"/>

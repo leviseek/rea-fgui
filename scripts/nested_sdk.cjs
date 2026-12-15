@@ -105,6 +105,7 @@ function play(name, trace) {
   return { name, items, child, rows };
 }
 const report = {};
+const expectedEdges = read(path.join(fixtures, 'sdk-edges.json'));
 for (const [name, trace] of Object.entries({ Mixed: 'nested', Control: 'control', Finite: 'finite',
   Early: 'nested', Late: 'nested', Once: 'nested' })) {
   const result = play(name, trace);
@@ -123,6 +124,7 @@ for (const [name, trace] of Object.entries({ Mixed: 'nested', Control: 'control'
     if (name === 'Once') assert(edges.slice(4).every(x => x === 24));
     if (name === 'Late') assert.deepEqual(edges.slice(7, 12), [17, 25, 33, 9, 17]);
     if (['Mixed','Control','Finite'].includes(name)) {
+      assert.deepEqual(result.rows.map(([at, xy]) => [at, xy.map(Math.trunc)]), expectedEdges[name]);
       const reference = read(path.join(fixtures, trace + '.json'));
       for (const [i, [, xy]] of result.rows.entries()) {
         xy.forEach((x, j) => assert(Math.abs(Math.trunc(x) - reference[i][1][j]) <= 1,

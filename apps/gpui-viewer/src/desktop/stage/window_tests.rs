@@ -37,7 +37,7 @@ fn native_canvas_window() {
     image::RgbaImage::new(9, 7)
         .save(assets.join("sample.png"))
         .unwrap();
-    fs::write(assets.join("Z.xml"),r#"<component size="30,20"><displayList><graph id="box" type="rect" size="5,5"/></displayList><transition name="pulse" fps="12"><item type="Alpha" time="0" target="box" tween="true" duration="12" startValue="1" endValue="0"/></transition></component>"#).unwrap();
+    fs::write(assets.join("Z.xml"),r#"<component size="30,20"><displayList><graph id="box" type="rect" size="5,5"/></displayList><transition name="pulse" frameRate="12"><item type="Alpha" time="0" target="box" tween="true" duration="12" startValue="1" endValue="0"/></transition></component>"#).unwrap();
     let mut wav=b"RIFF\x64\x06\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x40\x1f\0\0\x80\x3e\0\0\x02\0\x10\0data\x40\x06\0\0".to_vec();
     // Long silent PCM keeps all voices observable during the concurrency assertions.
     let bytes = 80000u32;
@@ -411,7 +411,7 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
     editor.update(cx, |this, cx| this.history(false, cx));
     redraw(window, cx);
     assert_eq!(fs::read_to_string(file).unwrap(), list_xml);
-    let motion_xml = r#"<component size="200,100"><displayList><graph id="g" xy="20,0" size="10,10" type="rect"/></displayList><transition name="reveal" fps="30"><item type="XY" time="0" target="g" tween="true" ease="Linear" duration="30" startValue="-,0" endValue="-,60"/><item type="Visible" time="30" target="g" value="false"/></transition><transition name="fade"><item type="Alpha" time="0" target="g" value="0.25"/><item type="Rotation" time="0" target="g" tween="true" duration="24" ease="Linear" startValue="0" endValue="360" repeat="-1"/></transition></component>"#;
+    let motion_xml = r#"<component size="200,100"><displayList><graph id="g" xy="20,0" size="10,10" type="rect"/></displayList><transition name="reveal" frameRate="30"><item type="XY" time="0" target="g" tween="true" ease="Linear" duration="30" startValue="-,0" endValue="-,60"/><item type="Visible" time="30" target="g" value="false"/></transition><transition name="fade"><item type="Alpha" time="0" target="g" value="0.25"/><item type="Rotation" time="0" target="g" tween="true" duration="24" ease="Linear" startValue="0" endValue="360" repeat="-1"/></transition></component>"#;
     fs::write(file, motion_xml).unwrap();
     editor.update(cx, |this, cx| {
         let entry = this.ws.doc().unwrap().entry;

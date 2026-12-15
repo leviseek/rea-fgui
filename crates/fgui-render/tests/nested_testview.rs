@@ -10,8 +10,15 @@ const ORIGINAL: &str = include_str!("fixtures/motion/nested.json");
 const CONTROL: &str = include_str!("fixtures/motion/control.json");
 const FINITE: &str = include_str!("fixtures/motion/finite.json");
 
-// Return exact frame counts for the two children, parent yoyo and parent clock.
-fn compare(parent: &str, child: &str, trace: &str) -> [usize; 4] {
+fn fixture(
+    parent: &str,
+    child: &str,
+) -> (
+    tempfile::TempDir,
+    Project,
+    fgui_model::Component,
+    Transition,
+) {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path().join("assets/P");
     fs::create_dir_all(&dir).unwrap();
@@ -30,9 +37,15 @@ fn compare(parent: &str, child: &str, trace: &str) -> [usize; 4] {
     let project = Project::open(tmp.path()).unwrap();
     let pkg = &project.packages[0];
     let base = project.load_component(pkg, "a").unwrap();
-    let clips = Transition::read_linked(&project, pkg, &base);
-    let clip = &clips[0];
+    let clip = Transition::read_linked(&project, pkg, &base).remove(0);
     assert_eq!(clip.skipped, 0);
+    (tmp, project, base, clip)
+}
+
+// Return exact frame counts for the two children, parent yoyo and parent clock.
+fn compare(parent: &str, child: &str, trace: &str) -> [usize; 4] {
+    let (_tmp, project, base, clip) = fixture(parent, child);
+    let pkg = &project.packages[0];
     let samples: [(f64, [u32; 4]); 22] = serde_json::from_str(trace).unwrap();
     let mut renderer = Renderer::default();
     renderer.backdrop = Some([56; 3]);
@@ -49,7 +62,7 @@ fn compare(parent: &str, child: &str, trace: &str) -> [usize; 4] {
         assert_eq!((seconds * 24.).round() as usize, n);
         let frame = seconds * clip.fps;
         let rendered = renderer
-            .render_transition(&project, pkg, &base, &Default::default(), clip, frame)
+            .render_transition(&project, pkg, &base, &Default::default(), &clip, frame)
             .unwrap();
         assert!(rendered.warnings.is_empty());
         assert_eq!(rendered.pixels.dimensions(), (64, 48));
@@ -80,14 +93,18 @@ fn child_at_24() -> String {
     CHILD.replace(r#"fps="12""#, r#"fps="24""#)
 }
 
-#[test]
-fn finite_repeats_and_yoyo_at_24_fps() {
-    let parent = PARENT
+fn finite_parent() -> String {
+    PARENT
         .lines()
         .filter(|l| !l.contains(r#"value="move,0""#))
         .collect::<Vec<_>>()
         .join("\n")
-        .replace("move,-1", "move,3");
+        .replace("move,-1", "move,3")
+}
+
+#[test]
+fn finite_repeats_and_yoyo_at_24_fps() {
+    let parent = finite_parent();
     assert_eq!(compare(&parent, &child_at_24(), FINITE), [22; 4]);
 }
 
@@ -102,14 +119,64 @@ fn mixed_counts() -> [[usize; 4]; 2] {
 }
 
 #[test]
-fn mixed_fps_reverse_seek_and_parent_yoyo() {
-    let counts = mixed_counts();
-    println!("TestView exact counts [twice, stop, yoyo, clock] for 24/12 and 12/24: {counts:?}");
-    assert_eq!(&counts[0][2..], &[22, 22]);
+fn sdk_nested_coordinates() {
+    // Captured from the SDK at the same timestamps as the independent TestView images.
+    let edges: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/motion/sdk-edges.json")).unwrap();
+    let swapped = PARENT
+        .replace(r#"fps="24""#, r#"fps="12""#)
+        .replace("move,-1", "move,4");
+    let child = child_at_24();
+    let finite = finite_parent();
+    for (name, xml, sub) in [
+        ("Mixed", PARENT, CHILD),
+        ("Control", swapped.as_str(), child.as_str()),
+        ("Finite", finite.as_str(), child.as_str()),
+    ] {
+        assert_eq!(
+            compare(xml, sub, &edges[name].to_string()),
+            [22; 4],
+            "{name}"
+        );
+    }
 }
 
 #[test]
-#[ignore = "TestView and native playback disagree on per-transition fps and move,0; see README"]
+#[ignore = "Four TestView edges differ by one pixel from both SDK and native playback"]
 fn mixed_fps_strict_parity() {
     assert_eq!(mixed_counts(), [[22; 4]; 2]);
+}
+
+#[test]
+fn sdk_early_limit_repeats_but_single_play_holds() {
+    let child = child_at_24();
+    let early = PARENT.replace(r#"time="7""#, r#"time="4""#);
+    let once = early.replace("move,-1", "move,1");
+    for (xml, repeat) in [(&early, true), (&once, false)] {
+        let (_tmp, project, base, clip) = fixture(xml, &child);
+        let pkg = &project.packages[0];
+        assert_eq!(clip.looping, repeat);
+        let samples: [(f64, [u32; 4]); 22] = serde_json::from_str(ORIGINAL).unwrap();
+        let mut renderer = Renderer::default();
+        for (i, (at, _)) in samples.iter().enumerate().take(10).skip(4) {
+            let frame = renderer
+                .render_transition(
+                    &project,
+                    pkg,
+                    &base,
+                    &Default::default(),
+                    &clip,
+                    at * clip.fps,
+                )
+                .unwrap();
+            let x = frame
+                .pixels
+                .rows()
+                .nth(16)
+                .unwrap()
+                .position(|px| px.0[2] == 250)
+                .unwrap();
+            assert_eq!(x, if repeat { [9, 17][i % 2] } else { 24 });
+        }
+    }
 }

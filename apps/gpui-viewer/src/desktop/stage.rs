@@ -382,9 +382,14 @@ impl Editor {
         let Some(doc) = self.ws.doc() else {
             return;
         };
-        stage
-            .scroll
-            .scroll_to_item(doc.node, ScrollStrategy::Center);
+        stage.scroll.scroll_to_item(
+            doc.elements
+                .iter()
+                .take(doc.node)
+                .filter(|e| e.depth == 1)
+                .count(),
+            ScrollStrategy::Center,
+        );
         let selection = doc.visual_selection();
         let Some(mut rect) = stage.hits.rect(index) else {
             return;
@@ -449,6 +454,51 @@ impl Editor {
         }
     }
 }
+impl Editor {
+    pub(super) fn arrangement(&self, cx: &mut Context<Self>) -> Div {
+        if !self.ws.writable() {
+            return div();
+        }
+        let count = self.ws.doc().unwrap().selection().len();
+        use crate::workspace::Layout::{Align, Distribute};
+        let actions = [
+            ("左齐", Align(0, 0)),
+            ("水平居中", Align(0, 1)),
+            ("右齐", Align(0, 2)),
+            ("顶齐", Align(1, 0)),
+            ("垂直居中", Align(1, 1)),
+            ("底齐", Align(1, 2)),
+            ("横向等距", Distribute(0)),
+            ("纵向等距", Distribute(1)),
+        ];
+        div()
+            .flex()
+            .flex_wrap()
+            .gap_2()
+            .p_3()
+            .child(workbench::section("对齐与分布"))
+            .children(
+                actions
+                    .into_iter()
+                    .take(if count >= 3 { 8 } else { 6 })
+                    .map(|(label, action)| {
+                        button(label)
+                            .px_1()
+                            .text_size(px(12.))
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                if this.leave(cx) {
+                                    window.focus(&this.canvas_focus);
+                                    this.status = this
+                                        .ws
+                                        .arrange(&this.preview.stage.hits, action)
+                                        .map(|_| "已应用排版".to_string())
+                                        .unwrap_or_else(|e| e);
+                                }
+                            }))
+                    }),
+            )
+    }
+}
 impl Preview {
     pub(super) fn surface(
         &self,
@@ -467,7 +517,21 @@ impl Preview {
             .bg(rgb(workbench::RAISED))
             .text_color(rgb(workbench::MUTED))
             .text_size(px(13.))
-            .child(div().flex_1().truncate().child(self.label.clone()))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .child(self.label.clone()),
+            )
+            .when(ws.writable(), |d| {
+                d.child(button("组件尺寸").on_click(cx.listener(|this, _, w, cx| {
+                    if this.leave(cx) {
+                        this.zen = false;
+                        this.start_size(w, cx);
+                    }
+                })))
+            })
             .child(format!("{:.0}%", stage.view.zoom * 100.))
             .child(button("适应").on_click(cx.listener(|this, _, _, cx| {
                 this.preview.stage.view = View::default();
@@ -593,17 +657,6 @@ impl Preview {
             },
         )
         .size_full();
-        use crate::workspace::Layout::{Align, Distribute};
-        let actions = [
-            ("左齐", Align(0, 0)),
-            ("水平居中", Align(0, 1)),
-            ("右齐", Align(0, 2)),
-            ("顶齐", Align(1, 0)),
-            ("垂直居中", Align(1, 1)),
-            ("底齐", Align(1, 2)),
-            ("横向等距", Distribute(0)),
-            ("纵向等距", Distribute(1)),
-        ];
         let tools = div()
             .flex()
             .flex_none()
@@ -626,30 +679,6 @@ impl Preview {
                     )
                 }),
             );
-        let toolbar = div()
-            .id("alignment")
-            .flex()
-            .flex_1()
-            .min_w_0()
-            .overflow_x_scroll()
-            .gap_1()
-            .p_1()
-            .text_xs()
-            .children(actions.into_iter().map(|(label, action)| {
-                button(label)
-                    .px_1()
-                    .text_size(px(12.))
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        if this.leave(cx) {
-                            window.focus(&this.canvas_focus);
-                            this.status = this
-                                .ws
-                                .arrange(&this.preview.stage.hits, action)
-                                .map(|_| "已应用排版".to_string())
-                                .unwrap_or_else(|e| e);
-                        }
-                    }))
-            }));
         let area = div()
             .track_focus(focus)
             .on_drop(cx.listener(|this, drag: &super::ResourceDrag, window, cx| {
@@ -717,9 +746,7 @@ impl Preview {
                 .items_center()
                 .px_1()
                 .bg(rgb(workbench::PANEL))
-                .child(tools)
-                .child(workbench::rule())
-                .child(toolbar),
+                .when(ws.writable(), |d| d.child(tools)),
         )
         .child(area)
         .child(

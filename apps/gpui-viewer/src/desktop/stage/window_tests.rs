@@ -178,6 +178,21 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         let logical = |k: usize, v: f32| px(((t.origin[k] + v * t.scale) * dpi).round() / dpi);
         point(logical(0, x), logical(1, y))
     };
+    use crate::desktop::docks::{Browser, Inspect};
+    for (browser, page) in [
+        (Browser::Controllers, Inspect::Gear),
+        (Browser::Motions, Inspect::Relations),
+        (Browser::Layers, Inspect::Source),
+        (Browser::Layers, Inspect::Design),
+    ] {
+        editor.update(cx, |this, cx| {
+            this.switch_browser(browser, cx);
+            this.switch_inspector(page, cx);
+        });
+        redraw(window, cx);
+        assert_eq!(editor.read(cx).inspect_page(), page);
+        assert_eq!(editor.read(cx).preview.stage.bounds.get().size, area);
+    }
     let before_switch = fs::read(file).unwrap();
     editor.update(cx, |this, cx| {
         this.ws.switch_page("mode", "z").unwrap();
@@ -414,15 +429,21 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         this.ws.close();
         this.ws.open(entry).unwrap();
         this.ws.pick_item(1).unwrap();
-        cx.notify();
+        this.switch_inspector(Inspect::Items, cx);
     });
     redraw(window, cx);
+    assert_eq!(editor.read(cx).inspect_page(), Inspect::Items);
     assert_eq!(fs::read_to_string(file).unwrap(), list_xml);
     editor.update(cx, |this, cx| this.list_action("标题", window, cx));
     redraw(window, cx);
     editor.update(cx, |this, cx| {
         this.value
             .update(cx, |field, cx| field.set("第二项".into(), cx));
+        this.switch_browser(Browser::Motions, cx);
+        this.switch_inspector(Inspect::Design, cx);
+        assert!(this.editing.is_some());
+        assert_eq!(this.docks.browser, Browser::Layers);
+        assert_eq!(this.inspect_page(), Inspect::Items);
         this.apply(cx);
     });
     redraw(window, cx);

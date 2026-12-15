@@ -20,7 +20,14 @@ enum Confirm {
     Discard,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum MoviePage {
+    Frame,
+    Canvas,
+    Assets,
+}
 pub(super) struct Player {
+    page: MoviePage,
     draft: Draft,
     overlay: onion::Overlay,
     busy: bool,
@@ -190,6 +197,7 @@ impl Editor {
                     painted: None,
                     error: None,
                     draft,
+                    page: MoviePage::Frame,
                     busy: false,
                     overlay: Default::default(),
                     sheet: None,
@@ -467,51 +475,58 @@ impl Editor {
             bar = bar.child(
                 button("返回编辑").on_click(cx.listener(|this, _, _, cx| this.close_movie(cx))),
             );
-            let meta = p.draft.clip.state();
-            let current = &meta.frames[index];
-            for (key, value) in [
-                ("画布", format!("{} × {}", meta.width, meta.height)),
-                ("帧率", format!("{} fps", meta.fps)),
-                ("偏移", format!("{}, {}", current.x, current.y)),
-                ("附加延迟", format!("{} 帧", current.delay)),
-                (
-                    "纹理编号",
-                    if current.texture < 0 {
-                        "空帧".into()
-                    } else {
-                        current.texture.to_string()
-                    },
-                ),
-                ("帧尺寸", format!("{} × {}", current.width, current.height)),
-            ] {
-                tools = tools.child(
-                    div()
-                        .w(px(136.))
-                        .flex()
-                        .flex_col()
-                        .gap_1()
-                        .child(div().text_xs().text_color(rgb(workbench::MUTED)).child(key))
-                        .child(value),
-                );
-            }
-            tools = tools.child(workbench::section("画布与预览"));
-            tools = p.overlay_tools(tools, cx);
             let state = p.draft.clip.state();
-
             if let Some(reason) = p.draft.readonly {
-                tools = tools.child(reason);
-            } else {
-                tools =
-                    tools.child(button("对齐与画布").on_click(cx.listener(|this, _, _, cx| {
-                        if let Some(p) = &mut this.movie {
-                            p.layout_fields(cx);
-                        }
-                    })));
-                tools = tools.child(button("裁透明边").on_click(cx.listener(|this, _, _, cx| {
-                    if let Some(p) = &mut this.movie {
-                        p.trim_fields(cx);
-                    }
-                })));
+                tools = tools.child(div().w_full().child(reason));
+            }
+            if p.page != MoviePage::Assets {
+                let meta = p.draft.clip.state();
+                let current = &meta.frames[index];
+                for (key, value) in [
+                    ("画布", format!("{} × {}", meta.width, meta.height)),
+                    ("帧率", format!("{} fps", meta.fps)),
+                    ("偏移", format!("{}, {}", current.x, current.y)),
+                    ("附加延迟", format!("{} 帧", current.delay)),
+                    (
+                        "纹理编号",
+                        if current.texture < 0 {
+                            "空帧".into()
+                        } else {
+                            current.texture.to_string()
+                        },
+                    ),
+                    ("帧尺寸", format!("{} × {}", current.width, current.height)),
+                ] {
+                    tools = tools.child(
+                        div()
+                            .w(px(136.))
+                            .flex()
+                            .flex_col()
+                            .gap_1()
+                            .child(div().text_xs().text_color(rgb(workbench::MUTED)).child(key))
+                            .child(value),
+                    );
+                }
+            }
+            if p.page == MoviePage::Canvas {
+                tools = tools.child(workbench::section("画布与预览"));
+                tools = p.overlay_tools(tools, cx);
+                if p.draft.readonly.is_none() {
+                    tools = tools.child(button("对齐与画布").on_click(cx.listener(
+                        |this, _, _, cx| {
+                            if let Some(p) = &mut this.movie {
+                                p.layout_fields(cx);
+                            }
+                        },
+                    )));
+                    tools =
+                        tools.child(button("裁透明边").on_click(cx.listener(|this, _, _, cx| {
+                            if let Some(p) = &mut this.movie {
+                                p.trim_fields(cx);
+                            }
+                        })));
+                }
+            } else if p.page == MoviePage::Frame && p.draft.readonly.is_none() {
                 tools = tools.child(workbench::section("当前帧")).child(
                     button("编辑帧")
                         .on_click(cx.listener(|this, _, w, cx| this.movie_fields(w, cx))),
@@ -566,24 +581,49 @@ impl Editor {
                         }),
                     ));
                 }
-                tools = tools.child(workbench::section("素材与发布")).child(
-                    button("资源设置")
-                        .on_click(cx.listener(|this, _, w, cx| this.movie_settings(w, cx))),
+                tools = tools.child(
+                    button("替换图片")
+                        .on_click(cx.listener(|this, _, _, cx| this.pick_images(true, cx))),
                 );
-                for (label, replace) in [("导入序列", false), ("替换图片", true)] {
-                    tools = tools.child(button(label).on_click(
-                        cx.listener(move |this, _, _, cx| this.pick_images(replace, cx)),
-                    ));
+            } else if p.page == MoviePage::Assets {
+                if p.draft.readonly.is_none() {
+                    tools =
+                        tools
+                            .child(workbench::section("资源设置与导入"))
+                            .child(button("资源设置").on_click(
+                                cx.listener(|this, _, w, cx| this.movie_settings(w, cx)),
+                            ));
+                    tools = tools.child(
+                        button("导入序列")
+                            .on_click(cx.listener(|this, _, _, cx| this.pick_images(false, cx))),
+                    );
+                    tools = tools.child(
+                        button("导入精灵图")
+                            .on_click(cx.listener(|this, _, _, cx| this.pick_sheet(cx))),
+                    );
                 }
                 tools = tools.child(
-                    button("导入精灵图")
-                        .on_click(cx.listener(|this, _, _, cx| this.pick_sheet(cx))),
+                    button("导出 PNG 序列")
+                        .on_click(cx.listener(|this, _, _, cx| this.export_movie(cx))),
                 );
             }
-            tools = tools.child(
-                button("导出 PNG 序列")
-                    .on_click(cx.listener(|this, _, _, cx| this.export_movie(cx))),
-            );
+        }
+        let mut tabs = docks::strip();
+        if p.rail_enabled() {
+            for (page, label) in [
+                (MoviePage::Frame, "帧"),
+                (MoviePage::Canvas, "画布"),
+                (MoviePage::Assets, "素材"),
+            ] {
+                tabs = tabs.child(docks::tab(label, p.page == page).on_click(cx.listener(
+                    move |this, _, _, cx| {
+                        if let Some(p) = this.movie.as_mut().filter(|p| p.rail_enabled()) {
+                            p.page = page;
+                            cx.notify();
+                        }
+                    },
+                )));
+            }
         }
         if !p.notice.is_empty() {
             tools = tools.child(div().text_color(rgb(0xffbf82)).child(p.notice.clone()));
@@ -637,7 +677,11 @@ impl Editor {
                             .bg(rgb(workbench::PANEL))
                             .border_l_1()
                             .border_color(rgb(workbench::BASE))
-                            .child(heading(title.into()))
+                            .child(if p.rail_enabled() {
+                                tabs
+                            } else {
+                                heading(title.into())
+                            })
                             .child(
                                 div()
                                     .id(title)

@@ -1,0 +1,205 @@
+use super::*;
+use fgui_model::StructOp;
+use fgui_xml::{write_raw_element, Element};
+
+#[derive(Clone, Copy)]
+pub enum Layout {
+    Align(usize, i32),
+    Distribute(usize),
+}
+pub(super) struct Clipboard {
+    items: Vec<Element>,
+    copies: i32,
+}
+impl Document {
+    fn select_rows(&mut self, rows: Vec<usize>) {
+        self.extra.clear();
+        let mut iter = rows.into_iter();
+        self.node = iter.next().unwrap_or(usize::MAX);
+        self.extra.extend(iter);
+    }
+    pub(super) fn update_structure(&mut self, component: &fgui_model::Component, ids: &[String]) {
+        self.elements = component.display_elements();
+        let rows = self
+            .elements
+            .iter()
+            .enumerate()
+            .filter_map(|(row, e)| (e.depth == 1 && ids.contains(&e.id)).then_some(row))
+            .collect();
+        self.select_rows(rows);
+    }
+}
+impl Workspace {
+    pub fn marquee(&mut self, hits: &fgui_render::HitMap, a: [f32; 2], b: [f32; 2], add: bool) {
+        let Some(doc) = self.tabs.get_mut(self.active) else {
+            return;
+        };
+        let mut rows = Vec::new();
+        for (i, r) in hits.rects() {
+            let Some(row) = doc.row(i) else {
+                continue;
+            };
+            if (add && doc.selected(row))
+                || (0..2).all(|k| {
+                    r[k] as f32 >= a[k].min(b[k]) && (r[k] + r[k + 2]) as f32 <= a[k].max(b[k])
+                })
+            {
+                rows.push(row);
+            }
+        }
+        doc.select_rows(rows);
+    }
+    fn active_move(&mut self) -> Result<MoveStart, String> {
+        let index = self
+            .doc()
+            .and_then(|d| d.selection().first().copied())
+            .ok_or("请先选择元素")?;
+        self.begin_move(index)
+    }
+    pub fn nudge(&mut self, delta: [i32; 2]) -> Result<(), String> {
+        let start = self.active_move()?;
+        self.finish_transform(&start, delta, [0, 0])?;
+        Ok(())
+    }
+    pub fn arrange(&mut self, hits: &fgui_render::HitMap, layout: Layout) -> Result<(), String> {
+        let start = self.active_move()?;
+        let axis = match layout {
+            Layout::Align(i, _) | Layout::Distribute(i) => i,
+        };
+        let mut rects = vec![];
+        for (n, index) in start.selection.iter().enumerate() {
+            let r = hits.rect(*index).ok_or("选区包含不可见元素")?;
+            rects.push((n, r[axis], r[axis + 2]));
+        }
+        let count = rects.len();
+        if count < 2 {
+            return Err("请至少选中两个元素".into());
+        }
+        rects.sort_by_key(|r| r.1);
+        let left = rects[0].1;
+        let right = rects.iter().map(|r| r.1 + r.2).max().unwrap();
+        let mut commands = vec![];
+        let space = rects[count - 1].1 - left - rects[..count - 1].iter().map(|r| r.2).sum::<i32>();
+        let mut cursor = left;
+        for (k, (n, pos, len)) in rects.into_iter().enumerate() {
+            let dest = match layout {
+                Layout::Align(_, side) => left + (right - left - len) * side / 2,
+                Layout::Distribute(_) => {
+                    if count < 3 {
+                        return Err("等距分布至少需要三个元素".into());
+                    }
+                    let x = cursor + (space as f64 * k as f64 / (count - 1) as f64).round() as i32;
+                    cursor += len;
+                    x
+                }
+            };
+            if dest == pos {
+                continue;
+            }
+            let t = &start.targets[n];
+            let mut xy = t.origin;
+            xy[axis] += f64::from(dest - pos);
+            if xy[axis].abs() > 65536. {
+                return Err("坐标超出范围".into());
+            }
+            commands.push(Command::Set(SetOp {
+                package: start.package.clone(),
+                component: start.component.clone(),
+                element: t.id.clone(),
+                attrs: BTreeMap::from([("xy".into(), format!("{},{}", xy[0], xy[1]))]),
+                remove: vec![],
+            }));
+        }
+        if !commands.is_empty() {
+            self.apply(commands, None)?;
+        }
+        Ok(())
+    }
+    pub fn copy_selection(&mut self) -> Result<(), String> {
+        let doc = self.doc().ok_or("未打开组件")?;
+        let entry = &self.entries[doc.entry];
+        let pkg = &self.project.packages[entry.package];
+        let (comp, files) = self
+            .project
+            .load_component_snapshot(pkg, &entry.id)
+            .map_err(|e| e.to_string())?;
+        if files != doc.files {
+            return Err("文件已变更，请重新打开组件".into());
+        }
+        let list = comp
+            .doc
+            .root
+            .elems()
+            .find(|e| e.name == "displayList")
+            .ok_or("缺少显示列表")?;
+        let mut items = vec![];
+        for i in doc.selection() {
+            doc.target(i).ok_or("选区含不可复制的元素")?;
+            items.push(list.elems().nth(i).ok_or("元素已变更")?.clone());
+        }
+        if items.is_empty() {
+            return Err("请先选择元素".into());
+        }
+        self.tabs[self.active].clipboard = Some(Clipboard { items, copies: 0 });
+        Ok(())
+    }
+    pub fn paste(&mut self) -> Result<(), String> {
+        let doc = self.doc().ok_or("未打开组件")?;
+        let entry = &self.entries[doc.entry];
+        let pkg = &self.project.packages[entry.package];
+        let clip = doc.clipboard.as_ref().ok_or("请先在当前组件内复制")?;
+        let mut used: HashSet<String> = doc
+            .elements
+            .iter()
+            .flat_map(|e| [e.id.clone(), e.name.clone()])
+            .collect();
+        let mut ids = BTreeMap::new();
+        let mut serial = 0;
+        for item in &clip.items {
+            let old = item.attr("id").ok_or("缺少 ID")?;
+            loop {
+                serial += 1;
+                let id = format!("n{serial}_copy");
+                if used.insert(id.clone()) {
+                    ids.insert(old.to_owned(), id);
+                    break;
+                }
+            }
+        }
+        let mut ops = vec![];
+        let base = doc.elements.iter().filter(|e| e.depth == 1).count();
+        for (i, mut item) in clip.items.iter().cloned().enumerate() {
+            let id = ids[item.attr("id").ok_or("缺少 ID")?].clone();
+            item.set_attr("id", &id);
+            item.set_attr("name", &id);
+            let [x, y] = item.attr("xy").and_then(pair).ok_or("坐标无效")?;
+            let d = f64::from(clip.copies + 1) * 10.;
+            if x + d > 65536. || y + d > 65536. {
+                return Err("粘贴超出坐标范围".into());
+            }
+            item.set_attr("xy", &format!("{},{}", x + d, y + d));
+            if let Some(group) = item.attr("group").and_then(|g| ids.get(g)) {
+                item.set_attr("group", group);
+            }
+            for child in item.children_mut().filter(|e| e.name == "relation") {
+                if let Some(target) = child.attr("target").and_then(|v| ids.get(v)) {
+                    child.set_attr("target", target);
+                }
+            }
+            ops.push(Command::Struct(StructOp {
+                op: "restore".into(),
+                package: pkg.info.dir.clone(),
+                component: entry.id.clone(),
+                element: id,
+                index: Some(base + i),
+                raw: Some(write_raw_element(&item)),
+                ..Default::default()
+            }));
+        }
+        self.apply(ops, None)?;
+        if let Some(c) = &mut self.tabs[self.active].clipboard {
+            c.copies += 1;
+        }
+        Ok(())
+    }
+}

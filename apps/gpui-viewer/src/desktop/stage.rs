@@ -174,7 +174,15 @@ impl Drag {
     }
 }
 enum Gesture {
-    Pan { start: [f32; 2], origin: [f32; 2] },
+    BoxSelect {
+        start: [f32; 2],
+        end: [f32; 2],
+        add: bool,
+    },
+    Pan {
+        start: [f32; 2],
+        origin: [f32; 2],
+    },
     Move(Box<Drag>),
 }
 #[derive(Default)]
@@ -211,19 +219,57 @@ impl Stage {
             (Some(Gesture::Pan { start, origin }), Some(MouseButton::Middle)) => {
                 self.view.pan = [origin[0] + pos[0] - start[0], origin[1] + pos[1] - start[1]]
             }
+            (Some(Gesture::BoxSelect { end, .. }), Some(MouseButton::Left)) => *end = pos,
             (Some(Gesture::Move(d)), Some(MouseButton::Left)) => d.update(transform, pos, free),
             _ => self.gesture = None,
         }
     }
 }
 impl Editor {
-    fn start_move(&mut self, pos: [f32; 2], shift: bool, cx: &mut Context<Self>) {
+    fn canvas_key(&mut self, e: &gpui::KeyDownEvent, cx: &mut Context<Self>) {
+        let key = &e.keystroke;
+        let m = key.modifiers;
+        if key.key == "escape" {
+            self.cancel_drag(cx);
+            return;
+        }
+        if self.preview.stage.gesture.is_some() || self.editing.is_some() || m.alt || m.platform {
+            return;
+        }
+        let amount = if m.shift { 10 } else { 1 };
+        let result = match (m.control, key.key.as_str()) {
+            (true, "c") => self.ws.copy_selection().map(|_| "已复制选区"),
+            (true, "v") => self.ws.paste().map(|_| "已粘贴"),
+            (false, "left" | "right" | "up" | "down") => {
+                let delta = match key.key.as_str() {
+                    "left" => [-amount, 0],
+                    "right" => [amount, 0],
+                    "up" => [0, -amount],
+                    _ => [0, amount],
+                };
+                self.ws.nudge(delta).map(|_| "已保存微调")
+            }
+            _ => return,
+        };
+        self.status = result.map(String::from).unwrap_or_else(|e| e);
+        cx.stop_propagation();
+        cx.notify();
+    }
+    fn start_move(&mut self, pos: [f32; 2], shift: bool, force: bool, cx: &mut Context<Self>) {
         if !self.leave(cx) {
             return;
         }
         let stage = &mut self.preview.stage;
         let t = stage.transform();
         let [x, y] = t.local(pos);
+        if force || stage.hits.hit_test(x, y).is_none() && shift {
+            stage.gesture = Some(Gesture::BoxSelect {
+                start: pos,
+                end: pos,
+                add: shift,
+            });
+            return;
+        }
         if shift {
             if let Some(i) = stage.hits.hit_test(x, y) {
                 self.ws.toggle_selection(i);
@@ -239,6 +285,11 @@ impl Editor {
         });
         let Some((index, edge)) = grip.or_else(|| stage.hits.hit_test(x, y).map(|i| (i, [0, 0])))
         else {
+            stage.gesture = Some(Gesture::BoxSelect {
+                start: pos,
+                end: pos,
+                add: false,
+            });
             return;
         };
         let result = self.ws.begin_move(index);
@@ -284,6 +335,14 @@ impl Editor {
     }
     fn release(&mut self, pos: [f32; 2], free: bool, cx: &mut Context<Self>) {
         let stage = &mut self.preview.stage;
+        if let Some(Gesture::BoxSelect { start, add, .. }) = stage.gesture {
+            let t = stage.transform();
+            self.ws
+                .marquee(&stage.hits, t.local(start), t.local(pos), add);
+            stage.cancel();
+            cx.notify();
+            return;
+        }
         if let Some(Gesture::Move(mut drag)) = stage.gesture.take() {
             drag.update(stage.transform(), pos, free);
             self.status = match self
@@ -305,7 +364,12 @@ impl Editor {
     }
 }
 impl Preview {
-    pub(super) fn surface(&self, ws: &Workspace, cx: &mut Context<Editor>) -> Div {
+    pub(super) fn surface(
+        &self,
+        ws: &Workspace,
+        focus: &gpui::FocusHandle,
+        cx: &mut Context<Editor>,
+    ) -> Div {
         let stage = &self.stage;
         let title = div()
             .flex()
@@ -353,6 +417,17 @@ impl Preview {
             Some(Gesture::Move(d)) => d.lines,
             _ => [None, None],
         };
+        let marquee = match stage.gesture {
+            Some(Gesture::BoxSelect {
+                start: [x, y],
+                end: [u, v],
+                ..
+            }) => Some(Bounds::new(
+                point(px(x.min(u)), px(y.min(v))),
+                size(px((u - x).abs()), px((v - y).abs())),
+            )),
+            _ => None,
+        };
         let view = stage.view;
         let image = stage.image;
         let bounds = stage.bounds.clone();
@@ -369,6 +444,10 @@ impl Preview {
                 ) {
                     eprintln!("画布绘制失败: {e}");
                     return;
+                }
+                if let Some(r) = marquee {
+                    window.paint_quad(gpui::fill(r, gpui::rgba(0x58c9ff33)));
+                    window.paint_quad(outline(r, rgb(0x58c9ff), Default::default()));
                 }
                 for rect in selected {
                     window.paint_quad(outline(
@@ -400,15 +479,58 @@ impl Preview {
             },
         )
         .size_full();
+        use crate::workspace::Layout::{Align, Distribute};
+        let actions = [
+            ("左齐", Align(0, 0)),
+            ("水平居中", Align(0, 1)),
+            ("右齐", Align(0, 2)),
+            ("顶齐", Align(1, 0)),
+            ("垂直居中", Align(1, 1)),
+            ("底齐", Align(1, 2)),
+            ("横向等距", Distribute(0)),
+            ("纵向等距", Distribute(1)),
+        ];
+        let toolbar = div()
+            .id("alignment")
+            .flex()
+            .flex_none()
+            .overflow_x_scroll()
+            .gap_1()
+            .p_1()
+            .text_xs()
+            .children(actions.into_iter().map(|(label, action)| {
+                button(label)
+                    .px_1()
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        if this.leave(cx) {
+                            window.focus(&this.canvas_focus);
+                            this.status = this
+                                .ws
+                                .arrange(&this.preview.stage.hits, action)
+                                .map(|_| "已应用排版".to_string())
+                                .unwrap_or_else(|e| e);
+                        }
+                    }))
+            }));
         let area = div()
+            .track_focus(focus)
+            .on_key_down(cx.listener(|this, e: &gpui::KeyDownEvent, _, cx| this.canvas_key(e, cx)))
             .flex_1()
             .min_h_0()
             .overflow_hidden()
             .child(layer)
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(|this, e: &gpui::MouseDownEvent, _, cx| {
-                    this.start_move(coords(e.position), e.modifiers.shift, cx)
+                cx.listener(|this, e: &gpui::MouseDownEvent, window, cx| {
+                    if this.editing.is_none() {
+                        window.focus(&this.canvas_focus);
+                    }
+                    this.start_move(
+                        coords(e.position),
+                        e.modifiers.shift,
+                        e.modifiers.control,
+                        cx,
+                    )
                 }),
             )
             .on_mouse_down(
@@ -459,14 +581,14 @@ impl Preview {
                 }
                 cx.stop_propagation();
             }));
-        pane.child(area).child(
+        pane.child(toolbar).child(area).child(
             div()
                 .px_2()
                 .py_1()
                 .text_xs()
                 .text_color(rgb(0xacbfd4))
                 .truncate()
-                .child("Shift 多选 · Alt 暂停吸附 · 滚轮缩放 · 中键平移"),
+                .child("Ctrl 框选 · Shift 多选 · Alt 暂停吸附 · 方向键微调"),
         )
     }
 }
@@ -474,6 +596,39 @@ impl Preview {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn in_process_marquee_update_cancel_and_reverse_drag() {
+        let mut stage = Stage {
+            image: [200., 100.],
+            ..Default::default()
+        };
+        stage.bounds.set(Bounds::new(
+            point(px(10.), px(15.)),
+            size(px(400.), px(200.)),
+        ));
+        let start = [210., 135.];
+        stage.gesture = Some(Gesture::BoxSelect {
+            start,
+            end: start,
+            add: true,
+        });
+        stage.update(Some(MouseButton::Left), [30., 35.], false);
+        let Some(Gesture::BoxSelect { start, end, add }) = stage.gesture else {
+            panic!("lost marquee")
+        };
+        assert!(add);
+        assert_eq!(stage.transform().local(start), [100., 60.]);
+        assert_eq!(stage.transform().local(end), [10., 10.]);
+        assert!(stage.cancel());
+        assert!(stage.gesture.is_none());
+        stage.gesture = Some(Gesture::BoxSelect {
+            start,
+            end,
+            add: false,
+        });
+        stage.update(None, end, false);
+        assert!(stage.gesture.is_none());
+    }
     #[test]
     fn snap_uses_screen_distance_and_preserves_stationary_axis() {
         let guides = Guides {

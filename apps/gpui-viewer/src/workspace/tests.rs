@@ -139,6 +139,57 @@ fn resize_handles_keep_the_opposite_edge_and_limit_crossing() {
     assert_eq!(fs::read_to_string(&path).unwrap(), xml);
 }
 #[test]
+fn marquee_layout_keyboard_and_clipboard_round_trip() {
+    let (dir, mut ws) = fixture();
+    let path = dir.path().join("assets/Basic/Panel/A.xml");
+    let xml = r#"<component size="140,80"><displayList><graph id="a" name="box" xy="5,5" size="10,10" type="rect"/><graph id="b" xy="35,20" size="20,10" type="rect"><relation target="a" sidePair="left-right"/></graph><graph id="c" xy="95,30" size="10,10" type="rect"/></displayList></component>"#;
+    fs::write(&path, xml).unwrap();
+    open(&mut ws, "a1");
+    let mut renderer = fgui_render::Renderer::default();
+    let frame = renderer.render(&ws.project, "Basic", "a1").unwrap();
+    ws.marquee(&frame.hits, [108., 45.], [2., 2.], false);
+    assert_eq!(ws.doc().unwrap().selection(), vec![0, 1, 2]);
+    ws.arrange(&frame.hits, Layout::Distribute(0)).unwrap();
+    assert_eq!(ws.doc().unwrap().elements[1].attrs["xy"], "45,20");
+    ws.arrange(&frame.hits, Layout::Align(1, 0)).unwrap();
+    assert_eq!(ws.doc().unwrap().elements[1].attrs["xy"], "45,5");
+    ws.nudge([1, -10]).unwrap();
+    assert_eq!(ws.doc().unwrap().elements[0].attrs["xy"], "6,-5");
+    ws.copy_selection().unwrap();
+    ws.paste().unwrap();
+    assert_eq!(ws.doc().unwrap().selection().len(), 3);
+    assert_eq!(ws.doc().unwrap().undo.len(), 4);
+    let after = fs::read_to_string(&path).unwrap();
+    let rows = &ws.doc().unwrap().elements;
+    assert_eq!(rows.len(), 8);
+    assert_ne!(rows[4].id, "a");
+    assert_eq!(rows[6].attrs["target"], rows[4].id);
+    assert_eq!(rows[4].attrs["xy"], "16,5");
+    ws.history(false).unwrap();
+    assert_eq!(ws.doc().unwrap().elements.len(), 4);
+    ws.history(true).unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), after);
+    for _ in 0..4 {
+        ws.history(false).unwrap();
+    }
+    assert_eq!(fs::read_to_string(&path).unwrap(), xml);
+}
+#[test]
+fn paste_conflict_preserves_external_bytes_and_history() {
+    let (dir, mut ws) = fixture();
+    open(&mut ws, "a1");
+    ws.copy_selection().unwrap();
+    open(&mut ws, "b1");
+    assert!(ws.paste().is_err());
+    open(&mut ws, "a1");
+    let path = dir.path().join("assets/Basic/Panel/A.xml");
+    let changed = fs::read_to_string(&path).unwrap().replace("原文", "外部");
+    fs::write(&path, &changed).unwrap();
+    assert!(ws.paste().is_err());
+    assert!(ws.doc().unwrap().undo.is_empty());
+    assert_eq!(fs::read_to_string(&path).unwrap(), changed);
+}
+#[test]
 fn independent_history_and_redo_invalidation() {
     let (dir, mut ws) = fixture();
     open(&mut ws, "a1");
@@ -201,4 +252,53 @@ fn prevent_ambiguous_and_invalid_edits() {
     ws.tabs[0].node = 1;
     assert!(ws.save("name", "bad").is_err());
     assert!(ws.tabs[0].undo.is_empty());
+}
+#[test]
+#[ignore = "只读真实工程，手动测量拖动时的预览渲染耗时"]
+fn drag_preview_timing() {
+    let root = std::env::var("FGUI_BENCH_PROJECT").unwrap();
+    let project = Project::open(std::path::Path::new(&root)).unwrap();
+    let mut renderer = fgui_render::Renderer::default();
+    for name in ["RelationLabel.xml", "TimelineView.xml", "LibraryView.xml"] {
+        let pkg = project.package("Builder").unwrap();
+        let key = &pkg
+            .info
+            .resources
+            .iter()
+            .find(|r| r.name == name)
+            .unwrap()
+            .id;
+        let frame = renderer.render(&project, "Builder", key).unwrap();
+        let comp = project.load_component(pkg, key).unwrap();
+        let rows = comp.display_elements();
+        let node = frame
+            .hits
+            .rects()
+            .find_map(|(i, _)| {
+                rows.iter()
+                    .filter(|e| e.depth == 1)
+                    .nth(i)
+                    .filter(|e| !e.id.is_empty() && e.attrs.contains_key("xy"))
+            })
+            .unwrap();
+        let [x, y] = pair(&node.attrs["xy"]).unwrap();
+        let mut times = vec![];
+        for step in 1..=20 {
+            let op = SetOp {
+                package: "Builder".into(),
+                component: key.into(),
+                element: node.id.clone(),
+                attrs: BTreeMap::from([("xy".into(), format!("{},{y}", x + step as f64))]),
+                remove: vec![],
+            };
+            let now = std::time::Instant::now();
+            let output = renderer
+                .render_preview(&project, "Builder", key, &[op])
+                .unwrap();
+            times.push(now.elapsed().as_micros());
+            assert_eq!(output.pixels.dimensions(), frame.pixels.dimensions());
+        }
+        times.sort();
+        println!("{name}: median {} us p95 {} us", times[9], times[18]);
+    }
 }

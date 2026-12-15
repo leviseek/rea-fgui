@@ -1,3 +1,5 @@
+mod canvas;
+pub use canvas::Layout;
 use fgui_model::{Command, ElementInfo, Project, SetOp};
 use std::collections::{BTreeMap, HashSet};
 #[cfg(test)]
@@ -146,6 +148,7 @@ impl Document {
     }
 }
 pub struct Document {
+    clipboard: Option<canvas::Clipboard>,
     extra: std::collections::BTreeSet<usize>,
     fixed: HashSet<usize>,
     pub revision: u64,
@@ -271,6 +274,7 @@ impl Workspace {
             })
             .collect();
         self.tabs.push(Document {
+            clipboard: None,
             extra: Default::default(),
             fixed,
             revision: 0,
@@ -432,14 +436,35 @@ impl Workspace {
         if report.rolled_back || !report.written {
             return Err("未写入：校验失败或操作已回滚".into());
         }
-        // 仅处理已有属性的 Set；从命令同步内存，避免二次读盘把外部修改纳入撤销基线。
-        for command in commands {
-            let Command::Set(op) = command else {
-                unreachable!()
-            };
-            for element in &mut doc.elements {
-                if element.id == op.element {
-                    element.attrs.extend(op.attrs.clone());
+        let structural = commands.iter().any(|c| matches!(c, Command::Struct(_)));
+        if structural {
+            let ids = commands
+                .iter()
+                .filter_map(|c| match c {
+                    Command::Struct(op) if op.op == "restore" => Some(op.element.clone()),
+                    _ => None,
+                })
+                .collect::<Vec<_>>();
+            let e = &self.entries[doc.entry];
+            let pkg = &self.project.packages[e.package];
+            let (component, hashes) = self
+                .project
+                .load_component_snapshot(pkg, &e.id)
+                .map_err(|e| format!("已写入，请重新打开组件：{e}"))?;
+            if hashes != report.files {
+                return Err("写入后文件又被修改，请重新打开组件".into());
+            }
+            doc.update_structure(&component, &ids);
+        } else {
+            // 仅处理已有属性的 Set；从命令同步内存，避免二次读盘把外部修改纳入撤销基线。
+            for command in commands {
+                let Command::Set(op) = command else {
+                    unreachable!()
+                };
+                for element in &mut doc.elements {
+                    if element.id == op.element {
+                        element.attrs.extend(op.attrs.clone());
+                    }
                 }
             }
         }

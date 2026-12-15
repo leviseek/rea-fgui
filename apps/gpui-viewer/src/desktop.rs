@@ -33,7 +33,13 @@ fn render_image(mut pixels: image::RgbaImage) -> Arc<RenderImage> {
     Arc::new(RenderImage::new([image::Frame::new(pixels)]))
 }
 impl Preview {
-    fn pane(&mut self, ws: &Workspace, window: &mut Window, cx: &mut Context<Editor>) -> Div {
+    fn pane(
+        &mut self,
+        ws: &Workspace,
+        focus: &gpui::FocusHandle,
+        window: &mut Window,
+        cx: &mut Context<Editor>,
+    ) -> Div {
         let key = ws.doc().map(|d| (d.entry, d.revision));
         if key != self.key {
             if key.map(|k| k.0) != self.key.map(|k| k.0) {
@@ -91,10 +97,11 @@ impl Preview {
                 }
             }
         }
-        self.surface(ws, cx)
+        self.surface(ws, focus, cx)
     }
 }
 struct Editor {
+    canvas_focus: gpui::FocusHandle,
     preview: Preview,
     ws: Workspace,
     search: Entity<TextInput>,
@@ -146,6 +153,7 @@ impl Editor {
         }
         Self {
             preview: Preview::default(),
+            canvas_focus: cx.focus_handle(),
             ws,
             search,
             value,
@@ -414,7 +422,7 @@ impl Render for Editor {
             .flex()
             .flex_col()
             .bg(rgb(0x17202d))
-            .child(self.preview.pane(&self.ws, window, cx));
+            .child(self.preview.pane(&self.ws, &self.canvas_focus, window, cx));
         if let Some(doc) = self.ws.doc() {
             nodes = nodes.child(heading(format!("显示列表    {}", doc.elements.len())));
             if doc.elements.is_empty() {

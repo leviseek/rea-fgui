@@ -12,6 +12,7 @@ name = "rea-gpui-editor"
 path = "src/main.rs"
 
 [dependencies]
+fgui-xml = { path = "../../crates/fgui-xml" }
 fgui-model = { path = "../../crates/fgui-model" }
 gpui = { version = "=0.2.2", optional = true }
 fgui-render = { path = "../../crates/fgui-render" }

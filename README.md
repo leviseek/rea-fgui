@@ -78,6 +78,15 @@ cargo test --locked --manifest-path apps/gpui-viewer/Cargo.toml
 可改已有的单行 text/title/tooltips/prompt、xy/size/scale/pivot、alpha/rotation。
 画布左键点选最上层的可见矩形，嵌套内容选中所属实例。滚轮围绕光标缩放，中键拖动平移，“适应”恢复居中。
 左键拖动会实时预览内容。Shift 点击增减选区，拖动已选元素可整组移动。单选时拖动边角的八个手柄调整尺寸，最小为 1。靠近画布或其他元素的边缘、中心时自动吸附并显示参考线，按住 Alt 暂停吸附。
+
+在空白处拖动框选完全包围的元素；按住 Ctrl 可从元素上开始框选，Shift 追加。画布获得焦点后，方向键移动 1 个设计像素，Shift 配合方向键移动 10 个。Esc 取消当前手势。工具栏按选区外边界对齐，横向或纵向等距分布需要至少三个元素并保留首尾位置。
+Ctrl+C / Ctrl+V 在同一组件内复制粘贴可移动元素，每次偏移 10 像素。副本使用新 ID 和名称，同批元素的 relation 目标指向副本。粘贴、微调和排版均直接写入 XML，每次操作可整批撤销。
+
+测量拖动时的 CPU 预览耗时（Git Bash，真实工程只读，需包含 Builder 下的 RelationLabel、TimelineView、LibraryView）：
+
+```bash
+FGUI_BENCH_PROJECT="工程目录" cargo test --locked --manifest-path apps/gpui-viewer/Cargo.toml drag_preview_timing -- --ignored --nocapture
+```
 在画布内松开保存一次，移出画布松开或切换窗口取消。整组移动和单选调尺寸均可一次撤销。移动要求选区内所有元素可写、已有 xy 且未锁定，不支持 gearXY 控制或非默认旋转、缩放；调整尺寸还要求已有正数 size、未启用 anchor 或 gearSize。
 **拖动保存、属性保存、撤销、重做直接写入 XML**，历史按打开的标签隔离；关闭标签会清空该标签的历史。
 外部修改导致冲突时请取消输入并关闭、重新打开组件。分支中未创建副本的组件只读。

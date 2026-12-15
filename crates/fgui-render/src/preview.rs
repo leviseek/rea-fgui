@@ -44,6 +44,7 @@ pub struct Frame {
 }
 #[derive(Default)]
 pub struct Renderer {
+    pub button_states: HashMap<String, &'static str>,
     /// Transient editor selection in a root list; nested components keep their design state.
     pub list_selection: Option<(String, usize)>,
     images: HashMap<PathBuf, Arc<RgbaImage>>,
@@ -553,6 +554,35 @@ impl<'a> Scene<'a> {
                 }
             }
         }
+        // Only the immediate instance receives runtime button state. Design rendering stays unchanged.
+        if self.stack.len() == 1 {
+            if let Some(state) = host
+                .and_then(|e| e.attr("id"))
+                .and_then(|id| self.renderer.button_states.get(id))
+                .copied()
+            {
+                for ctl in root.elems().filter(|e| e.name == "controller") {
+                    let parts = ctl
+                        .attr("pages")
+                        .unwrap_or_default()
+                        .split(',')
+                        .collect::<Vec<_>>();
+                    let find =
+                        |name: &str| parts.chunks_exact(2).find(|p| p[1] == name).map(|p| p[0]);
+                    if find("up").is_some() && find("down").is_some() {
+                        let fallback = if matches!(state, "selectedOver" | "selectedDisabled") {
+                            "down"
+                        } else {
+                            "up"
+                        };
+                        if let Some(id) = find(state).or_else(|| find(fallback)) {
+                            pages.insert(ctl.attr("name").unwrap_or_default().into(), id.into());
+                        }
+                        break;
+                    }
+                }
+            }
+        }
         if self.stack.is_empty() {
             pages.extend(self.selected.clone());
         }
@@ -875,6 +905,25 @@ impl<'a> Scene<'a> {
                 }
             }
             content_h = content_h.max(b.y - bounds.y + b.h);
+            // During interactive preview a graph's GearColor controls its fill and optional stroke.
+            let mut colored;
+            let el = if el.name == "graph" && !self.renderer.button_states.is_empty() {
+                if let Some(value) = gear("gearColor") {
+                    let mut colors = value.split(',');
+                    colored = el.clone();
+                    if let Some(fill) = colors.next().filter(|s| s.starts_with('#')) {
+                        colored.set_attr("fillColor", fill);
+                    }
+                    if let Some(line) = colors.next().filter(|s| s.starts_with('#')) {
+                        colored.set_attr("lineColor", line);
+                    }
+                    &colored
+                } else {
+                    el
+                }
+            } else {
+                el
+            };
             let draw = |scene: &mut Self, mut b: Box2, clip: Box2| {
                 if let Some(c) = child {
                     let mut instance = el.clone();

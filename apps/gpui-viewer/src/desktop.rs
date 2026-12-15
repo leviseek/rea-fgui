@@ -1,3 +1,4 @@
+mod runtime;
 mod stage;
 mod timeline;
 use crate::{
@@ -137,6 +138,7 @@ fn parse_size(raw: &str) -> Result<[i32; 2], String> {
     Ok([parse(w)?, parse(h)?])
 }
 struct Editor {
+    runtime: Option<runtime::Runtime>,
     motion_form: Option<timeline::form::Form>,
     audition: timeline::audio::Audio,
     listening: Option<usize>,
@@ -180,6 +182,10 @@ impl Editor {
         cx.observe_window_activation(window, |this, window, cx| {
             if !window.is_window_active() {
                 this.stop_audition();
+                if let Some(run) = &mut this.runtime {
+                    run.pointer(None, "cancel");
+                    cx.notify();
+                }
                 this.cancel_drag(cx);
                 this.track_finish(false, cx);
                 this.record_end(false, cx);
@@ -222,6 +228,7 @@ impl Editor {
             motion_form: None,
             audition: Default::default(),
             listening: None,
+            runtime: None,
             motion: None,
             motion_image: None,
             layout_frame: None,
@@ -1281,6 +1288,9 @@ impl Render for Editor {
                 self.stop_audition();
             }
         }
+        if self.runtime.is_some() {
+            return self.runtime_view(window, cx);
+        }
         if self.motion.is_some() {
             return self.motion_view(window, cx);
         }
@@ -1315,6 +1325,13 @@ impl Render for Editor {
                     .truncate()
                     .child(self.ws.project.root.display().to_string()),
             )
+            .when(self.ws.doc().is_some(), |bar| {
+                bar.child(
+                    button("运行预览")
+                        .bg(rgb(0x226452))
+                        .on_click(cx.listener(|this, _, _, cx| this.open_runtime(cx))),
+                )
+            })
             .when(
                 self.ws.doc().is_some_and(|d| !d.motion_names.is_empty()),
                 |bar| {

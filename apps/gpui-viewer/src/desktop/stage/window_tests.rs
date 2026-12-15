@@ -24,7 +24,7 @@ fn native_canvas_window() {
     let temp = tempfile::tempdir().unwrap();
     let assets = temp.path().join("assets/Basic");
     fs::create_dir_all(&assets).unwrap();
-    fs::write(assets.join("package.xml"),r#"<packageDescription id="abcdefgh"><resources><component id="a1" name="A.xml" path="/"/><image id="i1" name="sample.png" path="/"/><component id="z1" name="Z.xml" path="/"/><sound id="s1" name="tone.wav" path="/"/></resources></packageDescription>"#).unwrap();
+    fs::write(assets.join("package.xml"),r#"<packageDescription id="abcdefgh"><resources><component id="a1" name="A.xml" path="/"/><image id="i1" name="sample.png" path="/"/><component id="z1" name="Z.xml" path="/"/><sound id="s1" name="tone.wav" path="/"/><component id="rt" name="Runtime.xml" path="/"/></resources></packageDescription>"#).unwrap();
     image::RgbaImage::new(9, 7)
         .save(assets.join("sample.png"))
         .unwrap();
@@ -32,6 +32,7 @@ fn native_canvas_window() {
     let mut wav=b"RIFF\x64\x06\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x40\x1f\0\0\x80\x3e\0\0\x02\0\x10\0data\x40\x06\0\0".to_vec();
     wav.resize(1644, 0);
     fs::write(assets.join("tone.wav"), wav).unwrap();
+    fs::write(assets.join("Runtime.xml"),r##"<component size="40,20" extention="Button"><controller name="button" pages="0,up,1,down,2,over,3,selectedOver"/><displayList><graph id="fill" type="rect" size="40,20" fillColor="#ff0000"><gearColor controller="button" pages="1,2,3" values="#00ff00|#0000ff|#ffffff"/></graph></displayList><Button mode="Radio"/></component>"##).unwrap();
     let file = assets.join("A.xml");
     fs::write(&file,r##"<component size="200,100"><controller name="mode" pages="a,First,z,Hidden"/><displayList><graph id="n1" name="box" xy="30,20" size="40,30" type="rect" lineSize="0" fillColor="#0099ff"><gearDisplay controller="mode" pages="a"/></graph></displayList></component>"##).unwrap();
     let project = fgui_model::Project::open(temp.path())
@@ -788,5 +789,60 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         assert_eq!(fs::read(file).unwrap(), before);
         assert_eq!(this.ws.doc().unwrap().undo.len(), count);
     });
+    let interactive = r#"<component size="120,60"><controller name="tab" pages="0,off,1,on"><action type="play_transition" toPage="1" transitionName="flash"/></controller><displayList><component id="opt" src="rt" xy="10,10"><Button controller="tab" page="1"/></component><graph id="dot" type="rect" xy="70,10" size="5,5"><gearDisplay controller="tab" pages="1"/></graph></displayList><transition name="flash" fps="24"><item type="XY" time="0" target="dot" tween="true" duration="12" startValue="70,10" endValue="90,10" ease="Linear"/></transition></component>"#;
+    fs::write(file, interactive).unwrap();
+    editor.update(cx, |this, cx| {
+        this.motion = None;
+        let entry = this.ws.doc().unwrap().entry;
+        this.ws.close();
+        this.ws.open(entry).unwrap();
+        this.open_runtime(cx);
+    });
+    redraw(window, cx);
+    editor.update(cx, |this, cx| {
+        let run = this.runtime.as_mut().unwrap();
+        assert_eq!(run.pages["tab"], "0");
+        run.pointer(Some([15., 15.]), "move");
+        assert_eq!(run.state(0), "over");
+        assert_eq!(
+            run.paint(&this.ws).unwrap().pixels[(15, 15)].0,
+            [0, 0, 255, 255],
+            "over"
+        );
+        run.pointer(Some([15., 15.]), "down");
+        assert_eq!(run.state(0), "down");
+        assert_eq!(
+            run.paint(&this.ws).unwrap().pixels[(15, 15)].0,
+            [0, 255, 0, 255],
+            "down"
+        );
+        run.pointer(None, "up");
+        assert_eq!(run.pages["tab"], "0");
+        run.pointer(Some([15., 15.]), "down");
+        run.pointer(Some([15., 15.]), "up");
+        assert_eq!(run.pages["tab"], "1");
+        assert_eq!(run.state(0), "selectedOver");
+        assert_eq!(
+            run.paint(&this.ws).unwrap().pixels[(15, 15)].0,
+            [255, 255, 255, 255],
+            "selectedOver"
+        );
+        assert_eq!(run.active_name(), Some("flash"));
+        assert_eq!(this.ws.doc().unwrap().pages["tab"], "0");
+        cx.notify();
+    });
+    redraw(window, cx);
+    editor.update(cx, |this, cx| {
+        let run = this.runtime.as_mut().unwrap();
+        assert!(run.hits.rect(1).is_some());
+        run.pointer(None, "move");
+        assert_eq!(run.state(0), "down");
+        this.exit_runtime(cx);
+        assert!(this.runtime.is_none());
+        assert!(this.ws.doc().unwrap().undo.is_empty());
+        assert_eq!(this.ws.doc().unwrap().pages["tab"], "0");
+        assert_eq!(fs::read_to_string(file).unwrap(), interactive);
+    });
+    redraw(window, cx);
     println!("PASS: focus, arrows, text isolation, preview, Escape, drag, paste, delete, image drop and undo");
 }

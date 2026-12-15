@@ -44,6 +44,21 @@ pub(crate) fn num(s: Option<&str>, default: i32) -> i32 {
         .map(|n| n.round_ties_even().clamp(-65536., 65536.) as i32)
         .unwrap_or(default)
 }
+fn template_defaults(mut text: &str) -> String {
+    let mut out = String::new();
+    while let Some((prefix, rest)) = text.split_once('{') {
+        let Some((var, tail)) = rest.split_once('}') else {
+            break;
+        };
+        out.push_str(prefix);
+        if let Some((_, value)) = var.split_once('=') {
+            out.push_str(value);
+        }
+        text = tail;
+    }
+    out.push_str(text);
+    out
+}
 fn pair(s: Option<&str>) -> [i32; 2] {
     let mut v = s.unwrap_or("").split(',');
     [num(v.next(), 0), num(v.next(), 0)]
@@ -64,7 +79,8 @@ impl Frame {
             return;
         }
         for (ch, src) in p.iter_mut().zip([r, g, b]) {
-            *ch = mul(src, a).saturating_add(mul(*ch, 255 - a));
+            // 目标画布不透明；先合成再舍入，避免两项各自量化造成边缘偏差。
+            *ch = ((src as u32 * a as u32 + *ch as u32 * (255 - a) as u32) / 255) as u8;
         }
     }
     fn rect(&mut self, b: Box2, rgba: [u8; 4]) {
@@ -162,12 +178,11 @@ fn decode(path: &Path, dimensions: [Option<i32>; 2]) -> Option<RgbaImage> {
         if w.max(h) > 4096 {
             return None;
         }
-        let factor = if w.max(h) <= 128 {
-            8
-        } else if w.max(h) <= 512 {
-            2
-        } else {
-            1
+        let factor = match w.max(h) {
+            0..=32 => 24,
+            33..=96 => 8,
+            97..=512 => 2,
+            _ => 1,
         };
         let mut pix = tiny_skia::Pixmap::new(w * factor, h * factor)?;
         let transform = tiny_skia::Transform::from_scale(
@@ -271,6 +286,63 @@ impl Renderer {
         scene.component(pkg, &comp, bounds, bounds, None, 255);
         Ok(scene.frame)
     }
+}
+
+// 只重算根关系触及的轴，保留实例在另一轴上的尺寸。
+fn natural_size(
+    fonts: &mut Fonts,
+    comp: &Component,
+    instance: [i32; 2],
+    title: Option<&str>,
+) -> [i32; 2] {
+    let root = &comp.doc.root;
+    let Some(dl) = root.elems().find(|e| e.name == "displayList") else {
+        return instance;
+    };
+    let base = pair(root.attr("size"));
+    let mut result = instance;
+    for rel in root.elems().filter(|e| e.name == "relation") {
+        let Some(id) = rel.attr("target") else {
+            continue;
+        };
+        let Some(el) = dl
+            .elems()
+            .find(|e| e.attr("id") == Some(id) && matches!(e.name.as_str(), "text" | "richtext"))
+        else {
+            continue;
+        };
+        let label = if el.attr("name") == Some("title")
+            || dl
+                .elems()
+                .filter(|e| matches!(e.name.as_str(), "text" | "richtext"))
+                .count()
+                == 1
+        {
+            title
+        } else {
+            None
+        };
+        let Some(text) = label.or_else(|| el.attr("text")).filter(|s| !s.is_empty()) else {
+            continue;
+        };
+        let Some(size) = fonts.measure(el, text) else {
+            continue;
+        };
+        let declared = pair(el.attr("size"));
+        let auto = el.attr("autoSize").unwrap_or_default();
+        for side in rel.attr("sidePair").unwrap_or_default().split(',') {
+            match side.trim_end_matches('%') {
+                "width-width" | "rightext-right" if auto.is_empty() || auto.contains("width") => {
+                    result[0] = (base[0] + size[0] - declared[0]).max(0)
+                }
+                "height-height" | "bottomext-bottom" if auto.contains("height") => {
+                    result[1] = (base[1] + size[1] - declared[1]).max(0)
+                }
+                _ => {}
+            }
+        }
+    }
+    result
 }
 impl<'a> Scene<'a> {
     fn component(
@@ -386,6 +458,83 @@ impl<'a> Scene<'a> {
                     .unwrap_or(16);
                 (base, num(Some(raw), base) - base)
             });
+        // 预先测量被引用的实例，避免依赖 XML 中的声明顺序。
+        let mut deltas = HashMap::new();
+        // Slider 在实例有值域时才改变 bar。滑柄通过 right-right 或 bottom-bottom 跟随。
+        if let Some(slider) = host.and_then(|e| {
+            e.elems().find(|n| {
+                n.name == "Slider" && (n.attr("value").is_some() || n.attr("max").is_some())
+            })
+        }) {
+            let value = |name: &str, default: f64| {
+                slider
+                    .attr(name)
+                    .and_then(|s| s.parse::<f64>().ok())
+                    .filter(|v| v.is_finite())
+                    .unwrap_or(default)
+            };
+            let min = value("min", 0.);
+            let max = value("max", 100.);
+            let ratio = if max > min {
+                ((value("value", 0.) - min) / (max - min)).clamp(0., 1.)
+            } else {
+                0.
+            };
+            for bar in dl
+                .elems()
+                .filter(|e| matches!(e.attr("name"), Some("bar" | "bar_v")))
+            {
+                let Some(id) = bar.attr("id") else {
+                    continue;
+                };
+                let [w, h] = pair(bar.attr("size"));
+                let vertical = bar.attr("name") == Some("bar_v");
+                let mut change = [0, 0];
+                let len = if vertical {
+                    h + bounds.h - ch
+                } else {
+                    w + bounds.w - cw
+                };
+                change[usize::from(vertical)] =
+                    (len as f64 * ratio).round() as i32 - if vertical { h } else { w };
+                deltas.insert(id, change);
+            }
+        }
+        for rel in dl
+            .elems()
+            .flat_map(Element::elems)
+            .filter(|n| n.name == "relation")
+        {
+            let Some(id) = rel.attr("target").filter(|s| !s.is_empty()) else {
+                continue;
+            };
+            if deltas.contains_key(id) {
+                continue;
+            }
+            let Some(target) = dl
+                .elems()
+                .find(|e| e.name == "component" && e.attr("id") == Some(id))
+            else {
+                continue;
+            };
+            let package = target
+                .attr("pkg")
+                .and_then(|id| self.project.package_by_id(id))
+                .unwrap_or(pkg);
+            let Some(key) = target.attr("src") else {
+                continue;
+            };
+            let Ok(child) = self.project.load_component(package, key) else {
+                continue;
+            };
+            let title = ext
+                .filter(|_| target.attr("name") == Some("title"))
+                .and_then(|e| e.attr("title"))
+                .or_else(|| target.elems().find_map(|e| e.attr("title")));
+            let declared = pair(target.attr("size").or_else(|| child.doc.root.attr("size")));
+            let measured = natural_size(&mut self.renderer.fonts, &child, declared, title);
+            deltas.insert(id, [measured[0] - declared[0], measured[1] - declared[1]]);
+        }
         let mut content_h = 0;
         self.stack.push(comp.path.clone());
         for el in dl.elems() {
@@ -538,6 +687,37 @@ impl<'a> Scene<'a> {
                     }
                 }
             }
+            if let Some([dw, dh]) = el
+                .attr("id")
+                .filter(|_| el.name == "component")
+                .and_then(|id| deltas.get(id))
+            {
+                b.w += dw;
+                b.h += dh;
+            }
+            for rel in el.elems().filter(|e| e.name == "relation") {
+                let Some([dw, dh]) = rel.attr("target").and_then(|id| deltas.get(id)) else {
+                    continue;
+                };
+                for side in rel.attr("sidePair").unwrap_or_default().split(',') {
+                    match side.trim_end_matches('%') {
+                        "width-width" => b.w += dw,
+                        "height-height" => b.h += dh,
+                        "left-right" | "right-right" => b.x += dw,
+                        "top-bottom" | "bottom-bottom" => b.y += dh,
+                        _ => {}
+                    }
+                }
+            }
+            if matches!(el.attr("name"), Some("bar" | "bar_v")) {
+                if let Some([dw, dh]) = el.attr("id").and_then(|id| deltas.get(id)) {
+                    if el.attr("name") == Some("bar") {
+                        b.w = w + dw;
+                    } else {
+                        b.h = h + dh;
+                    }
+                }
+            }
             if let Some((base, delta)) = tree_shift {
                 if x >= base - 1 && el.attr("name") != Some("indent") {
                     b.x += delta;
@@ -658,6 +838,7 @@ impl<'a> Scene<'a> {
             }
             match el.name.as_str() {
                 "text" | "richtext" => {
+                    let expanded;
                     let text = host
                         .filter(|_| el.attr("name") == Some("title"))
                         .and_then(|e| e.attr("title"))
@@ -674,6 +855,12 @@ impl<'a> Scene<'a> {
                         .or_else(|| gear("gearText"))
                         .or_else(|| el.attr("text"))
                         .unwrap_or("");
+                    let text = if el.attr("vars") == Some("true") {
+                        expanded = template_defaults(text);
+                        expanded.as_str()
+                    } else {
+                        text
+                    };
                     let mut c = color(
                         ext.and_then(|e| e.attr("titleColor"))
                             .or(tint)

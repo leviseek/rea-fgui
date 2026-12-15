@@ -89,7 +89,7 @@ impl Frame {
                 for px in a.x..a.x + a.w {
                     let inside = |pad: i32| {
                         // 外沿与空心环保留 0.1px 的笔触偏移。实心图形的填充覆盖内沿，避免留下描边色的细缝。
-                        let inset = if pad > 0 && fill[3] == 255 { 0.0 } else { 0.2 };
+                        let inset = if pad > 0 && w.max(h) <= 16 { 0.0 } else { 0.2 };
                         let (rx, ry) = ((w - 2 * pad) as f64 - inset, (h - 2 * pad) as f64 - inset);
                         rx > 0.
                             && ry > 0.
@@ -215,11 +215,15 @@ impl Scene<'_> {
         let [mt, mb, ml, mr] = four(el.attr("margin"));
         let scroll = el.attr("overflow") == Some("scroll");
         let width = b.w - ml - mr - if scroll { 12 } else { 0 };
-        let height = b.h - mt - mb;
+        let both = scroll
+            && el.attr("scroll") == Some("both")
+            && el.attr("scrollBar") != Some("hidden")
+            && num(el.attr("scrollBarFlags"), 0) & 4 == 0;
+        let height = b.h - mt - mb - if both { 12 } else { 0 };
         let content_clip = clip.clip(Box2 {
             x: b.x + ml,
             y: b.y + mt,
-            w: b.w - ml - mr,
+            w: b.w - ml - mr - if both { 12 } else { 0 },
             h: height,
         });
         let row = el.attr("layout") == Some("row");
@@ -256,6 +260,9 @@ impl Scene<'_> {
                 continue;
             };
             let [mut w, mut h] = pair(c.doc.root.attr("size"));
+            let natural = natural_size(&mut self.renderer.fonts, &c, [w, h], item.attr("title"));
+            w = w.max(natural[0]);
+            h = h.max(natural[1]);
             // 列表按实例控制器页计算满宽占位层的高度，再推进下一项。
             if let Some(raw) = item.attr("controllers") {
                 let parts = raw.split(',').collect::<Vec<_>>();
@@ -305,6 +312,7 @@ impl Scene<'_> {
                 h,
             };
             if area.clip(content_clip).h > 0 && area.clip(content_clip).w > 0 {
+                let first = x == 0 && y == 0;
                 let mut instance;
                 let host = if tree {
                     instance = item.clone();
@@ -339,6 +347,36 @@ impl Scene<'_> {
                     &instance
                 } else {
                     item
+                };
+                let mut selected;
+                let host = if first
+                    && el
+                        .attr("selectionController")
+                        .is_some_and(|s| !s.is_empty())
+                {
+                    selected = host.clone();
+                    for ctrl in c.doc.root.elems().filter(|e| e.name == "controller") {
+                        let pages = ctrl
+                            .attr("pages")
+                            .unwrap_or_default()
+                            .split(',')
+                            .collect::<Vec<_>>();
+                        if let Some(page) = pages.chunks_exact(2).find(|p| p[1] == "down") {
+                            let mut values =
+                                host.attr("controllers").unwrap_or_default().to_owned();
+                            if !values.is_empty() {
+                                values.push(',');
+                            }
+                            values.push_str(ctrl.attr("name").unwrap_or_default());
+                            values.push(',');
+                            values.push_str(page[0]);
+                            selected.set_attr("controllers", &values);
+                            break;
+                        }
+                    }
+                    &selected
+                } else {
+                    host
                 };
                 self.component(pkg, &c, area, content_clip, Some(host), alpha);
             }

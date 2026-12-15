@@ -146,3 +146,31 @@ fn capsule_corner_has_flat_top_and_transparent_tips() {
     assert_eq!(top, (5..=15).collect::<Vec<_>>());
     assert_eq!(frame.pixels[(1, 5)].0, [80, 80, 80, 255]);
 }
+#[test]
+fn earlier_sibling_tracks_auto_width_of_later_component() {
+    let f = fixture_frame(
+        r##"<component size="120,30"><displayList><graph id="line" type="rect" size="10,2" lineSize="0" fillColor="#ff0000"><relation target="button" sidePair="width-width"/></graph><component id="button" src="b" size="10,20"><Button title="中文"/></component></displayList></component>"##,
+        r#"<component size="10,20"><displayList><text id="label" name="title" xy="0,3" size="10,18" fontSize="12"/></displayList><relation target="label" sidePair="width-width"/></component>"#,
+    );
+    assert_eq!(f.pixels[(27, 0)].0, [255, 0, 0, 255]);
+    assert_eq!(f.pixels[(28, 0)].0, [32, 32, 32, 255]);
+}
+#[test]
+fn selection_controller_marks_only_first_item() {
+    let f = fixture_frame(
+        r#"<component size="100,60"><displayList><list size="100,60" defaultItem="ui://abcdefghb" selectionController="tab"><item/><item/></list></displayList></component>"#,
+        r##"<component size="100,24"><controller name="choice" pages="0,up,7,down"/><displayList><graph type="rect" size="10,10" lineSize="0" fillColor="#00ff00" id="mark"><gearDisplay controller="choice" pages="7"/></graph></displayList></component>"##,
+    );
+    assert_eq!(f.pixels[(3, 2)].0, [0, 255, 0, 255]);
+    assert_eq!(f.pixels[(3, 26)].0, [32, 32, 32, 255]);
+}
+#[test]
+fn slider_instance_positions_grip_from_value_and_max() {
+    let slider = r##"<component size="100,10" extention="Slider"><displayList><graph id="track" name="bar" size="100,2"><relation target="" sidePair="width-width"/></graph><graph id="handle" name="grip" type="rect" lineSize="0" xy="98,0" size="2,8" fillColor="#ff0000"><relation target="track" sidePair="right-right"/></graph></displayList></component>"##;
+    let frame = fixture_frame(
+        r#"<component size="100,24"><displayList><component id="base" src="b" xy="2,0" size="80,10"><Slider max="5"/></component><component id="half" src="b" xy="2,12" size="80,10"><Slider max="10" value="5"/></component></displayList></component>"#,
+        slider,
+    );
+    assert_eq!(frame.pixels[(0, 1)].0, [255, 0, 0, 255]);
+    assert_eq!(frame.pixels[(40, 13)].0, [255, 0, 0, 255]);
+}

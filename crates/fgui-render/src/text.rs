@@ -84,6 +84,43 @@ fn line_color(text: &str, base: [u8; 4]) -> (&str, [u8; 4]) {
     (body, ink)
 }
 impl Fonts {
+    fn get(&mut self, key: &str) -> Option<&Font> {
+        if !self.0.contains_key(key) {
+            self.0.insert(key.to_owned(), font(key)?);
+        }
+        self.0.get(key)
+    }
+    pub(super) fn measure(&mut self, el: &fgui_xml::Element, text: &str) -> Option<[i32; 2]> {
+        let size = num(el.attr("fontSize"), 12);
+        let key = format!(
+            "{size}{}",
+            if el.attr("bold") == Some("true") {
+                "-bold"
+            } else {
+                ""
+            }
+        );
+        let font = self.get(&key)?;
+        let spacing = num(el.attr("letterSpacing"), 0);
+        let mut width = 0;
+        let mut lines = 0;
+        for line in text.split('\n').take(4096) {
+            let mut w = 0i32;
+            for (i, ch) in line.chars().enumerate() {
+                w = w.saturating_add(
+                    font.data.glyphs.get(&ch)?.advance + if i == 0 { 0 } else { spacing },
+                );
+            }
+            width = width.max(w);
+            lines += 1;
+        }
+        let step = font.data.line_height + (num(el.attr("leading"), 3) - 1).max(0);
+        Some([
+            width.min(1_000_000) + 4,
+            font.data.line_height + 4 + step * (lines - 1),
+        ])
+    }
+
     pub(super) fn draw(
         &mut self,
         frame: &mut Frame,
@@ -113,14 +150,10 @@ impl Fonts {
                 ""
             }
         );
-        if !self.0.contains_key(&key) {
-            let Some(f) = font(&key) else {
-                frame.warnings.insert(format!("font {key}"));
-                return;
-            };
-            self.0.insert(key.clone(), f);
-        }
-        let font = &self.0[&key];
+        let Some(font) = self.get(&key) else {
+            frame.warnings.insert(format!("font {key}"));
+            return;
+        };
         let glyphs = &font.data.glyphs;
         let line = font.data.line_height;
         let spacing = num(el.attr("letterSpacing"), 0);

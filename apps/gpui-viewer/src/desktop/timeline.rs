@@ -1,5 +1,6 @@
 //! Timeline playback and transactional track editing.
 pub(super) mod form;
+mod record;
 mod tracks;
 use super::*;
 use gpui::{canvas, point, MouseButton};
@@ -7,6 +8,7 @@ use std::{cell::Cell, rc::Rc, time::Instant};
 
 pub(super) struct Player {
     tracks: tracks::Tracks,
+    record: record::Recorder,
     base: fgui_model::Component,
     pub(super) clip: fgui_render::Transition,
     pub(super) frame: f64,
@@ -39,9 +41,7 @@ impl Player {
     }
     pub(super) fn seek_fraction(&mut self, f: f64) {
         self.started = None;
-        self.frame = (f.clamp(0., 1.) * self.clip.duration)
-            .round()
-            .min(self.clip.duration);
+        self.frame = (f.clamp(0., 1.) * self.extent()).round().min(self.extent());
     }
     pub(super) fn scrub(&mut self, x: gpui::Pixels) {
         let bounds = self.bounds.get();
@@ -54,12 +54,12 @@ impl Player {
         self.started = None;
         self.frame = (self.frame.round() + delta).max(0.);
         if !self.clip.looping {
-            self.frame = self.frame.min(self.clip.duration);
+            self.frame = self.frame.min(self.extent());
         }
     }
     fn rail(&self, cx: &mut Context<Editor>) -> impl IntoElement {
         let bounds = self.bounds.clone();
-        let duration = self.clip.duration.max(1.);
+        let duration = self.extent().max(1.);
         let ratio = if self.clip.looping {
             self.frame.rem_euclid(duration) / duration
         } else {
@@ -153,6 +153,7 @@ impl Editor {
                 .ok_or("动效不存在")?;
             Ok(Player {
                 tracks: Default::default(),
+                record: Default::default(),
                 base,
                 clip,
                 frame: 0.,
@@ -193,6 +194,10 @@ impl Editor {
                 &doc.pages,
             ) {
                 Ok(rendered) => {
+                    p.record.update(
+                        rendered.hits,
+                        [rendered.pixels.width(), rendered.pixels.height()],
+                    );
                     self.motion_image = Some(render_image(rendered.pixels));
                     p.error = None;
                 }
@@ -253,11 +258,15 @@ impl Editor {
             })));
         let mut view = div().flex_1().min_h_0().overflow_hidden().bg(rgb(0x10151d));
         if let Some(image) = &self.motion_image {
-            view = view.child(
-                gpui::img(image.clone())
-                    .size_full()
-                    .object_fit(gpui::ObjectFit::Contain),
-            );
+            if p.record.enabled() && self.motion_form.is_none() {
+                view = view.child(p.record_view(image.clone(), cx));
+            } else {
+                view = view.child(
+                    gpui::img(image.clone())
+                        .size_full()
+                        .object_fit(gpui::ObjectFit::Contain),
+                );
+            }
         }
         if let Some(message) = &p.error {
             view = view.child(message.clone());
@@ -291,11 +300,14 @@ impl Editor {
             if p.clip.looping {
                 "∞".to_owned()
             } else {
-                p.clip.duration.to_string()
+                p.extent().to_string()
             },
             frame / p.clip.fps,
             p.clip.fps
         ));
+        if self.ws.writable() && self.motion_form.is_none() {
+            controls = p.record_buttons(controls, cx);
+        }
         if p.clip.looping {
             controls = controls.child(div().text_color(rgb(0x65e3bc)).child("持续循环"));
         }

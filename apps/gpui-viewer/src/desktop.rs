@@ -179,6 +179,7 @@ impl Editor {
             if !window.is_window_active() {
                 this.cancel_drag(cx);
                 this.track_finish(false, cx);
+                this.record_end(false, cx);
                 if let Some(p) = &mut this.motion {
                     p.started = None;
                     p.dragging = false;

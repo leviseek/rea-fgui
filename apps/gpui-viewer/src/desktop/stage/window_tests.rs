@@ -509,5 +509,74 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         assert_eq!(this.ws.doc().unwrap().undo.len(), before);
         assert_eq!(fs::read_to_string(file).unwrap(), changed);
     });
+    let record_xml = r#"<component size="200,100"><displayList><graph id="g" xy="20,10" size="30,20" type="rect"/></displayList><transition name="walk" fps="24"/></component>"#;
+    fs::write(file, record_xml).unwrap();
+    editor.update(cx, |this, cx| {
+        this.motion = None;
+        let entry = this.ws.doc().unwrap().entry;
+        this.ws.close();
+        this.ws.open(entry).unwrap();
+        this.open_motion(0, cx);
+        this.arm_record("XY", cx);
+        this.motion.as_mut().unwrap().frame = 12.;
+    });
+    redraw(window, cx);
+    editor.update(cx, |this, cx| {
+        this.record_start([25., 15.], cx);
+        this.record_move([65., 25.], cx);
+        assert_eq!(fs::read_to_string(file).unwrap(), record_xml);
+        this.record_end(true, cx);
+        assert_eq!(this.ws.doc().unwrap().undo.len(), 1, "{}", this.status);
+        let first = fs::read_to_string(file).unwrap();
+        assert!(first.contains("startValue=\"20,10\""));
+        assert!(first.contains("endValue=\"60,20\""));
+        this.record_start([65., 25.], cx);
+        this.record_move([75., 25.], cx);
+        this.record_end(true, cx);
+        let adjusted = fs::read_to_string(file).unwrap();
+        assert_eq!(adjusted.matches("<item ").count(), 1);
+        assert!(adjusted.contains("endValue=\"70,20\""));
+        this.arm_record("Size", cx);
+        this.record_start([75., 25.], cx);
+        this.record_move([85., 30.], cx);
+        this.record_end(false, cx);
+        assert_eq!(fs::read_to_string(file).unwrap(), adjusted);
+        this.record_start([75., 25.], cx);
+        this.record_move([85., 30.], cx);
+        this.record_end(true, cx);
+        assert!(fs::read_to_string(file)
+            .unwrap()
+            .contains("endValue=\"40,25\""));
+        this.arm_record("Alpha", cx);
+        this.record_start([75., 25.], cx);
+        this.record_move([75., 75.], cx);
+        this.record_end(true, cx);
+        let saved = fs::read_to_string(file).unwrap();
+        assert!(saved.contains("endValue=\"0.5\""));
+        assert!(saved.contains("xy=\"20,10\" size=\"30,20\""));
+        this.motion = None;
+        for _ in 0..4 {
+            this.history(false, cx);
+        }
+        assert_eq!(fs::read_to_string(file).unwrap(), record_xml);
+    });
+    redraw(window, cx);
+    editor.update(cx, |this, cx| {
+        this.open_motion(0, cx);
+        this.arm_record("XY", cx);
+        this.motion.as_mut().unwrap().seek_fraction(0.25);
+        assert_eq!(this.motion.as_ref().unwrap().frame, 12.);
+    });
+    redraw(window, cx);
+    editor.update(cx, |this, cx| {
+        this.record_start([25., 15.], cx);
+        this.record_move([35., 25.], cx);
+        let changed = record_xml.replace("20,10", "21,10");
+        fs::write(file, &changed).unwrap();
+        this.record_end(true, cx);
+        assert_eq!(fs::read_to_string(file).unwrap(), changed);
+        assert_eq!(this.motion.as_ref().unwrap().clip.duration, 0.);
+        assert!(this.ws.doc().unwrap().undo.is_empty());
+    });
     println!("PASS: focus, arrows, text isolation, preview, Escape, drag, paste, delete, image drop and undo");
 }

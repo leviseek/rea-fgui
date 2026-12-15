@@ -1,4 +1,7 @@
-//! 与窗口系统无关的 FGUI 绘制几何。
+//! 与窗口系统无关的 FGUI 静态绘制。
+mod preview;
+mod text;
+pub use preview::{Frame, Renderer};
 /// 一次贴图的源矩形和目标矩形，均为 [x, y, width, height]。
 #[derive(Debug, PartialEq)]
 pub struct Slice {

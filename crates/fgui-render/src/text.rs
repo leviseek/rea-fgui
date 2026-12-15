@@ -1,0 +1,137 @@
+use super::preview::{mul, num, Box2, Frame};
+use image::RgbaImage;
+use serde::Deserialize;
+use std::collections::HashMap;
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Glyph {
+    x: u32,
+    y: u32,
+    w: u32,
+    h: u32,
+    bearing_x: i32,
+    bearing_y: i32,
+    advance: i32,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Data {
+    glyphs: HashMap<char, Glyph>,
+    line_height: i32,
+}
+struct Font {
+    data: Data,
+    image: RgbaImage,
+}
+#[derive(Default)]
+pub(super) struct Fonts(HashMap<String, Font>);
+fn font(key: &str) -> Option<Font> {
+    macro_rules! atlas {
+        ($($name:literal),*) => {
+            match key {
+                $($name => (
+                    include_bytes!(concat!("../../../apps/viewer/public/glyph-atlas/atlas-", $name, ".json")).as_slice(),
+                    include_bytes!(concat!("../../../apps/viewer/public/glyph-atlas/atlas-", $name, ".png")).as_slice(),
+                )),*,
+                _ => return None,
+            }
+        }
+    }
+    let (data, png) =
+        atlas!("10", "11", "12", "12-bold", "13", "14", "16", "16-bold", "18", "24", "30", "36");
+    Some(Font {
+        data: serde_json::from_slice(data).ok()?,
+        image: image::load_from_memory(png).ok()?.into_rgba8(),
+    })
+}
+impl Fonts {
+    pub(super) fn draw(
+        &mut self,
+        frame: &mut Frame,
+        el: &fgui_xml::Element,
+        text: &str,
+        mut b: Box2,
+        clip: Box2,
+        tint: [u8; 4],
+    ) {
+        if text.is_empty() {
+            return;
+        }
+        let size = num(el.attr("fontSize"), 12);
+        let key = format!(
+            "{size}{}",
+            if el.attr("bold") == Some("true") {
+                "-bold"
+            } else {
+                ""
+            }
+        );
+        if !self.0.contains_key(&key) {
+            let Some(f) = font(&key) else {
+                frame.warnings.insert(format!("font {key}"));
+                return;
+            };
+            self.0.insert(key.clone(), f);
+        }
+        let font = &self.0[&key];
+        let glyphs = &font.data.glyphs;
+        let line = font.data.line_height;
+        let spacing = num(el.attr("letterSpacing"), 0);
+        let step = line + (num(el.attr("leading"), 3) - 1).max(0);
+        let advance = |ch: &char| glyphs.get(ch).map_or(size, |g| g.advance);
+        let width = |s: &str| {
+            s.chars()
+                .map(|ch| advance(&ch) + spacing)
+                .fold(0i32, i32::saturating_add)
+                .saturating_sub(spacing)
+                .clamp(0, 1_000_000)
+        };
+        let height = line + 4 + step * (text.lines().count().min(4096) as i32 - 1);
+        if el.attr("autoSize").is_none() {
+            b.w = text.lines().map(width).max().unwrap_or(0) + 4;
+            b.h = height;
+        }
+        let bounds = clip.clip(b);
+        let mut y = b.y
+            + 2
+            + match el.attr("vAlign") {
+                Some("middle") => (b.h - height).max(0) / 2,
+                Some("bottom") => (b.h - height).max(0),
+                _ => 0,
+            };
+        for s in text.lines().take(4096) {
+            let mut x = b.x
+                + match el.attr("align") {
+                    Some("center") => (b.w - width(s)) / 2,
+                    Some("right") => b.w - width(s) - 2,
+                    _ => 2,
+                };
+            for ch in s.chars() {
+                if let Some(g) = glyphs.get(&ch) {
+                    for dy in 0..g.h {
+                        let py = y + g.bearing_y + dy as i32;
+                        if py < bounds.y || py >= bounds.y + bounds.h {
+                            continue;
+                        }
+                        for dx in 0..g.w {
+                            let px = x + g.bearing_x + dx as i32;
+                            if px < bounds.x || px >= bounds.x + bounds.w {
+                                continue;
+                            }
+                            let mut c = tint;
+                            c[3] = mul(c[3], font.image[(g.x + dx, g.y + dy)].0[3]);
+                            frame.blend(px, py, c);
+                        }
+                    }
+                } else {
+                    frame.warnings.insert(format!("glyph {key}"));
+                }
+                x = x.saturating_add(advance(&ch) + spacing);
+                if x > bounds.x + bounds.w && spacing >= 0 {
+                    break;
+                }
+            }
+            y += step;
+        }
+    }
+}

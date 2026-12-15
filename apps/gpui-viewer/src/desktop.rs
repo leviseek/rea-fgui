@@ -8,7 +8,68 @@ use gpui::{
     Focusable, Stateful, Window, WindowBounds, WindowOptions,
 };
 
+use gpui::{img, ObjectFit, RenderImage};
+use std::sync::Arc;
+#[derive(Default)]
+struct Preview {
+    renderer: fgui_render::Renderer,
+    key: Option<(usize, usize)>,
+    frame: Option<Arc<RenderImage>>,
+    label: String,
+}
+impl Preview {
+    fn pane(&mut self, ws: &Workspace, window: &mut Window, cx: &mut Context<Editor>) -> Div {
+        let key = ws.doc().map(|d| (d.entry, d.undo.len()));
+        if key != self.key {
+            self.key = key;
+            if let Some(old) = self.frame.take() {
+                cx.drop_image(old, Some(window));
+            }
+            self.label = "画布".into();
+            if let Some((entry, _)) = key {
+                let e = &ws.entries[entry];
+                let pkg = &ws.project.packages[e.package];
+                match self.renderer.render(&ws.project, &pkg.info.dir, &e.id) {
+                    Ok(mut frame) => {
+                        let (w, h) = frame.pixels.dimensions();
+                        self.label = format!("画布    {w} × {h}");
+                        if !frame.warnings.is_empty() {
+                            self.label
+                                .push_str(&format!("   ·   部分预览 ({})", frame.warnings.len()));
+                        }
+                        // RenderImage 接收 BGRA 像素。
+                        for p in frame.pixels.pixels_mut() {
+                            p.0.swap(0, 2);
+                        }
+                        self.frame = Some(Arc::new(RenderImage::new([image::Frame::new(
+                            frame.pixels,
+                        )])));
+                    }
+                    Err(err) => self.label = err,
+                }
+            }
+        }
+        let mut pane = div()
+            .flex()
+            .flex_col()
+            .h_1_2()
+            .min_h_0()
+            .bg(rgb(0x10151d))
+            .child(heading(self.label.clone()));
+        if let Some(frame) = &self.frame {
+            pane = pane.child(
+                div().flex_1().min_h_0().p_3().child(
+                    img(frame.clone())
+                        .size_full()
+                        .object_fit(ObjectFit::Contain),
+                ),
+            );
+        }
+        pane
+    }
+}
 struct Editor {
+    preview: Preview,
     ws: Workspace,
     search: Entity<TextInput>,
     value: Entity<TextInput>,
@@ -52,6 +113,7 @@ impl Editor {
             }
         }
         Self {
+            preview: Preview::default(),
             ws,
             search,
             value,
@@ -257,7 +319,7 @@ impl Editor {
     }
 }
 impl Render for Editor {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let bar = div()
             .flex()
             .items_center()
@@ -313,7 +375,13 @@ impl Render for Editor {
                         }
                     }))
             }));
-        let mut nodes = div().w_1_3().h_full().flex().flex_col().bg(rgb(0x17202d));
+        let mut nodes = div()
+            .w_1_3()
+            .h_full()
+            .flex()
+            .flex_col()
+            .bg(rgb(0x17202d))
+            .child(self.preview.pane(&self.ws, window, cx));
         if let Some(doc) = self.ws.doc() {
             nodes = nodes.child(heading(format!("显示列表    {}", doc.elements.len())));
             if doc.elements.is_empty() {
@@ -390,7 +458,7 @@ pub fn show(project: Project) -> Result<(), String> {
     let workspace = Workspace::new(project);
     Application::new().run(move |cx: &mut App| {
         input::bind(cx);
-        let bounds = Bounds::centered(None, size(px(1120.), px(720.)), cx);
+        let bounds = Bounds::centered(None, size(px(1320.), px(800.)), cx);
         cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),

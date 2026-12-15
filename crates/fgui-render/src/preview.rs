@@ -44,7 +44,10 @@ pub struct Frame {
 }
 #[derive(Default)]
 pub struct Renderer {
-    pub button_states: HashMap<String, &'static str>,
+    /// Runtime-only instance paths use display-list indices at each nesting level.
+    pub button_states: HashMap<Vec<usize>, (usize, &'static str)>,
+    pub panel_pages: HashMap<Vec<usize>, std::collections::BTreeMap<String, String>>,
+    pub runtime_hits: HitMap,
     /// Transient editor selection in a root list; nested components keep their design state.
     pub list_selection: Option<(String, usize)>,
     images: HashMap<PathBuf, Arc<RgbaImage>>,
@@ -274,6 +277,8 @@ struct Scene<'a> {
     frame: Frame,
     motion: Option<(&'a crate::Transition, f64)>,
     stack: Vec<PathBuf>,
+    path: Vec<usize>,
+    local_layer: bool,
     remaining: usize,
 }
 impl Renderer {
@@ -408,7 +413,10 @@ impl Renderer {
             warnings: BTreeSet::new(),
             hits: HitMap::default(),
         };
+        self.runtime_hits.0.clear();
         let mut scene = Scene {
+            path: vec![],
+            local_layer: false,
             selected,
             project,
             renderer: self,
@@ -480,6 +488,35 @@ fn natural_size(
     result
 }
 impl<'a> Scene<'a> {
+    // A hit below a button belongs to the button. Other visible siblings block
+    // controls behind them, following the same paint order as the design canvas.
+    fn runtime_hit(&mut self, index: usize, area: Box2) {
+        if self.renderer.button_states.is_empty()
+            || self.path.len() + 1 != self.stack.len()
+            || self.local_layer
+            || area.w <= 0
+            || area.h <= 0
+        {
+            return;
+        }
+        self.path.push(index);
+        let key = self
+            .renderer
+            .button_states
+            .get(&self.path)
+            .map(|s| s.0)
+            .or_else(|| {
+                self.renderer
+                    .button_states
+                    .get(&self.path[..self.path.len() - 1])
+                    .map(|s| s.0)
+            });
+        self.renderer
+            .runtime_hits
+            .0
+            .push((key.unwrap_or(usize::MAX), area));
+        self.path.pop();
+    }
     fn component(
         &mut self,
         pkg: &'a Package,
@@ -554,13 +591,11 @@ impl<'a> Scene<'a> {
                 }
             }
         }
-        // Only the immediate instance receives runtime button state. Design rendering stays unchanged.
-        if self.stack.len() == 1 {
-            if let Some(state) = host
-                .and_then(|e| e.attr("id"))
-                .and_then(|id| self.renderer.button_states.get(id))
-                .copied()
-            {
+        if !self.path.is_empty() && self.path.len() == self.stack.len() {
+            if let Some(overrides) = self.renderer.panel_pages.get(&self.path) {
+                pages.extend(overrides.clone());
+            }
+            if let Some(&(_, state)) = self.renderer.button_states.get(&self.path) {
                 for ctl in root.elems().filter(|e| e.name == "controller") {
                     let parts = ctl
                         .attr("pages")
@@ -898,6 +933,10 @@ impl<'a> Scene<'a> {
                     b.y -= offset(py, b.h);
                 }
             }
+            if affine.is_none() && alpha > 0 && !matches!(el.attr("touchable"), Some("false" | "0"))
+            {
+                self.runtime_hit(index, b.clip(clip));
+            }
             if affine.is_none() && self.stack.len() == 1 && alpha > 0 {
                 let area = b.clip(clip);
                 if area.w > 0 && area.h > 0 {
@@ -971,6 +1010,7 @@ impl<'a> Scene<'a> {
                         }
                     }
                     let nested = motion.and_then(|(parent, f)| parent.child_at(el.attr("id")?, f));
+                    scene.path.push(index);
                     if let Some((child, time)) = nested {
                         let sampled = child.sample(&c, time);
                         scene.motion = nested;
@@ -978,6 +1018,7 @@ impl<'a> Scene<'a> {
                     } else {
                         scene.component(target, &c, b, clip, Some(&instance), alpha);
                     }
+                    scene.path.pop();
                     return;
                 }
                 let tint = gear("gearColor")
@@ -1095,9 +1136,14 @@ impl<'a> Scene<'a> {
                 };
                 let target = RgbaImage::new(b.w as u32, b.h as u32);
                 let parent = std::mem::replace(&mut self.frame.pixels, target);
+                let previous = std::mem::replace(&mut self.local_layer, true);
                 draw(self, local, local);
+                self.local_layer = previous;
                 let layer = std::mem::replace(&mut self.frame.pixels, parent);
                 let area = transform.paint(&mut self.frame, &layer, b, clip);
+                if alpha > 0 {
+                    self.runtime_hit(index, area);
+                }
                 if self.stack.len() == 1 && alpha > 0 && area.w > 0 && area.h > 0 {
                     self.frame.hits.0.push((index, area));
                 }

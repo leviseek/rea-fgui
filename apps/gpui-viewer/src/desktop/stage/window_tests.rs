@@ -24,7 +24,7 @@ fn native_canvas_window() {
     let temp = tempfile::tempdir().unwrap();
     let assets = temp.path().join("assets/Basic");
     fs::create_dir_all(&assets).unwrap();
-    fs::write(assets.join("package.xml"),r#"<packageDescription id="abcdefgh"><resources><component id="a1" name="A.xml" path="/"/><image id="i1" name="sample.png" path="/"/><component id="z1" name="Z.xml" path="/"/><sound id="s1" name="tone.wav" path="/"/><component id="rt" name="Runtime.xml" path="/"/></resources></packageDescription>"#).unwrap();
+    fs::write(assets.join("package.xml"),r#"<packageDescription id="abcdefgh"><resources><component id="a1" name="A.xml" path="/"/><image id="i1" name="sample.png" path="/"/><component id="z1" name="Z.xml" path="/"/><sound id="s1" name="tone.wav" path="/"/><component id="rt" name="Runtime.xml" path="/"/><component id="panel" name="Panel.xml" path="/"/></resources></packageDescription>"#).unwrap();
     image::RgbaImage::new(9, 7)
         .save(assets.join("sample.png"))
         .unwrap();
@@ -33,6 +33,7 @@ fn native_canvas_window() {
     wav.resize(1644, 0);
     fs::write(assets.join("tone.wav"), wav).unwrap();
     fs::write(assets.join("Runtime.xml"),r##"<component size="40,20" extention="Button"><controller name="button" pages="0,up,1,down,2,over,3,selectedOver"/><displayList><graph id="fill" type="rect" size="40,20" fillColor="#ff0000"><gearColor controller="button" pages="1,2,3" values="#00ff00|#0000ff|#ffffff"/></graph></displayList><Button mode="Radio"/></component>"##).unwrap();
+    fs::write(assets.join("Panel.xml"),r##"<component size="75,40"><controller name="local" pages="0,off,1,on"/><displayList><component id="same" src="rt" xy="10,5"><Button controller="local" page="1"/></component><graph id="marker" xy="55,5" size="10,10" type="rect" fillColor="#ffff00"><gearDisplay controller="local" pages="1"/></graph></displayList></component>"##).unwrap();
     let file = assets.join("A.xml");
     fs::write(&file,r##"<component size="200,100"><controller name="mode" pages="a,First,z,Hidden"/><displayList><graph id="n1" name="box" xy="30,20" size="40,30" type="rect" lineSize="0" fillColor="#0099ff"><gearDisplay controller="mode" pages="a"/></graph></displayList></component>"##).unwrap();
     let project = fgui_model::Project::open(temp.path())
@@ -842,6 +843,59 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         assert!(this.ws.doc().unwrap().undo.is_empty());
         assert_eq!(this.ws.doc().unwrap().pages["tab"], "0");
         assert_eq!(fs::read_to_string(file).unwrap(), interactive);
+    });
+    redraw(window, cx);
+    let panels = r#"<component size="165,60"><displayList><component id="left" src="panel" xy="5,10"/><component id="right" src="panel" xy="85,10"/></displayList></component>"#;
+    fs::write(file, panels).unwrap();
+    editor.update(cx, |this, cx| {
+        let entry = this.ws.doc().unwrap().entry;
+        this.ws.close();
+        this.ws.open(entry).unwrap();
+        this.open_runtime(cx);
+    });
+    redraw(window, cx);
+    editor.update(cx, |this, cx| {
+        let run = this.runtime.as_mut().unwrap();
+        let left = Some([20., 20.]);
+        let right = Some([100., 20.]);
+        run.pointer(left, "down");
+        run.pointer(right, "up");
+        run.pointer(None, "move");
+        let initial = run.paint(&this.ws).unwrap();
+        assert_eq!(initial.pixels[(20, 20)].0, [255, 0, 0, 255]);
+        run.pointer(left, "down");
+        run.pointer(left, "up");
+        run.pointer(None, "move");
+        let frame = run.paint(&this.ws).unwrap();
+        assert_eq!(
+            frame.pixels[(20, 20)].0,
+            [0, 255, 0, 255],
+            "left button selected"
+        );
+        assert_eq!(
+            frame.pixels[(100, 20)].0,
+            [255, 0, 0, 255],
+            "right remains up"
+        );
+        assert_eq!(
+            frame.pixels[(62, 18)].0,
+            [255, 255, 0, 255],
+            "local Gear visible"
+        );
+        assert_eq!(frame.pixels[(142, 18)].0, [32, 32, 32, 255]);
+        run.pointer(right, "down");
+        run.pointer(right, "up");
+        run.pointer(None, "move");
+        let both = run.paint(&this.ws).unwrap();
+        for x in [20, 100] {
+            assert_eq!(both.pixels[(x, 20)].0, [0, 255, 0, 255]);
+        }
+        this.open_runtime(cx);
+        let reset = this.runtime.as_mut().unwrap().paint(&this.ws).unwrap();
+        assert_eq!(reset.pixels, initial.pixels);
+        this.exit_runtime(cx);
+        assert!(this.ws.doc().unwrap().undo.is_empty());
+        assert_eq!(fs::read_to_string(file).unwrap(), panels);
     });
     redraw(window, cx);
     println!("PASS: focus, arrows, text isolation, preview, Escape, drag, paste, delete, image drop and undo");

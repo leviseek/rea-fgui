@@ -4,47 +4,84 @@ use fgui_render::{HitMap, Renderer, Transition};
 use gpui::{canvas, MouseButton, Pixels, Point};
 use std::{cell::Cell, collections::BTreeMap, rc::Rc, time::Instant};
 struct Control {
-    id: String,
+    path: Vec<usize>,
     mode: String,
     checked: bool,
     enabled: bool,
     link: Option<(String, String)>,
 }
-struct Playback {
-    index: usize,
-    start: Instant,
-    delay: f64,
-    times: i32,
-    done: bool,
-}
-pub(super) struct Runtime {
-    base: fgui_model::Component,
-    clips: Vec<Transition>,
-    play: Option<Playback>,
-    pub(super) pages: BTreeMap<String, String>,
+#[derive(Default)]
+struct Instances {
     buttons: BTreeMap<usize, Control>,
-    pub(super) hits: HitMap,
-    hover: Option<usize>,
-    pressed: Option<usize>,
-    bounds: Rc<Cell<Bounds<Pixels>>>,
-    size: [f32; 2],
-    renderer: Renderer,
-    dirty: bool,
-    error: Option<String>,
+    panels: BTreeMap<Vec<usize>, Panel>,
+    stack: Vec<std::path::PathBuf>,
+    visited: usize,
 }
-impl Runtime {
-    fn new(ws: &Workspace) -> Result<Self, String> {
-        let doc = ws.doc().ok_or("未打开组件")?;
-        let base = doc.motion_snapshot(ws)?;
-        let pkg = &ws.project.packages[ws.entries[doc.entry].package];
-        let clips = Transition::read_linked(&ws.project, pkg, &base);
-        let mut buttons = BTreeMap::new();
+#[derive(Default)]
+struct Panel {
+    pages: BTreeMap<String, String>,
+    options: BTreeMap<String, Vec<String>>,
+}
+impl Panel {
+    fn read(root: &fgui_xml::Element, host: &fgui_xml::Element) -> Self {
+        let mut panel = Self::default();
+        for ctl in root.elems().filter(|e| e.name == "controller") {
+            let Some(name) = ctl.attr("name") else {
+                continue;
+            };
+            let ids: Vec<String> = ctl
+                .attr("pages")
+                .unwrap_or_default()
+                .split(',')
+                .step_by(2)
+                .map(str::to_owned)
+                .collect();
+            if let Some(first) = ids.first() {
+                let value = ctl
+                    .attr("selected")
+                    .filter(|s| ids.iter().any(|id| id == s))
+                    .unwrap_or(first);
+                panel.pages.insert(name.into(), value.into());
+            }
+            panel.options.insert(name.into(), ids);
+        }
+        if let Some(raw) = host.attr("controllers").or_else(|| host.attr("controller")) {
+            let mut parts = raw.split(',');
+            while let (Some(k), Some(v)) = (parts.next(), parts.next()) {
+                if panel
+                    .options
+                    .get(k)
+                    .is_some_and(|ids| ids.iter().any(|s| s == v))
+                {
+                    panel.pages.insert(k.into(), v.into());
+                }
+            }
+        }
+        panel
+    }
+}
+impl Instances {
+    fn scan(
+        &mut self,
+        ws: &Workspace,
+        pkg: &fgui_model::Package,
+        base: &fgui_model::Component,
+        path: &mut Vec<usize>,
+    ) {
+        if self.stack.len() >= 32 || self.stack.contains(&base.path) {
+            return;
+        }
+        self.stack.push(base.path.clone());
         if let Some(list) = base.doc.root.elems().find(|e| e.name == "displayList") {
             for (i, el) in list
                 .elems()
                 .enumerate()
                 .filter(|(_, e)| e.name == "component")
             {
+                if self.visited >= 4096 {
+                    break;
+                }
+                self.visited += 1;
                 let Some(src) = el.attr("src") else {
                     continue;
                 };
@@ -64,6 +101,14 @@ impl Runtime {
                     && root.attr("extention") != Some("Button")
                     && root.attr("extension") != Some("Button")
                 {
+                    if !matches!(el.attr("touchable"), Some("false" | "0"))
+                        && !matches!(el.attr("grayed"), Some("true" | "1"))
+                    {
+                        path.push(i);
+                        self.panels.insert(path.clone(), Panel::read(root, el));
+                        self.scan(ws, target, &child, path);
+                        path.pop();
+                    }
                     continue;
                 }
                 let link = instance.and_then(|e| {
@@ -76,10 +121,18 @@ impl Runtime {
                 let checked = instance.and_then(|e| e.attr("checked")) == Some("true");
                 let enabled = !matches!(el.attr("touchable"), Some("false" | "0"))
                     && !matches!(el.attr("grayed"), Some("true" | "1"));
-                buttons.insert(
-                    i,
+
+                let key = if path.is_empty() {
+                    i
+                } else {
+                    usize::MAX - self.visited
+                };
+                let mut location = path.clone();
+                location.push(i);
+                self.buttons.insert(
+                    key,
                     Control {
-                        id: el.attr("id").unwrap_or_default().into(),
+                        path: location,
                         mode,
                         checked,
                         enabled,
@@ -88,10 +141,45 @@ impl Runtime {
                 );
             }
         }
+        self.stack.pop();
+    }
+}
+struct Playback {
+    index: usize,
+    start: Instant,
+    delay: f64,
+    times: i32,
+    done: bool,
+}
+pub(super) struct Runtime {
+    base: fgui_model::Component,
+    clips: Vec<Transition>,
+    play: Option<Playback>,
+    pub(super) pages: BTreeMap<String, String>,
+    buttons: BTreeMap<usize, Control>,
+    panels: BTreeMap<Vec<usize>, Panel>,
+    pub(super) hits: HitMap,
+    hover: Option<usize>,
+    pressed: Option<usize>,
+    bounds: Rc<Cell<Bounds<Pixels>>>,
+    size: [f32; 2],
+    renderer: Renderer,
+    dirty: bool,
+    error: Option<String>,
+}
+impl Runtime {
+    fn new(ws: &Workspace) -> Result<Self, String> {
+        let doc = ws.doc().ok_or("未打开组件")?;
+        let base = doc.motion_snapshot(ws)?;
+        let pkg = &ws.project.packages[ws.entries[doc.entry].package];
+        let clips = Transition::read_linked(&ws.project, pkg, &base);
+        let mut instances = Instances::default();
+        instances.scan(ws, pkg, &base, &mut Vec::new());
         Ok(Self {
             base,
             clips,
-            buttons,
+            buttons: instances.buttons,
+            panels: instances.panels,
             pages: doc.pages.clone(),
             play: None,
             hits: Default::default(),
@@ -105,9 +193,11 @@ impl Runtime {
         })
     }
     fn selected(&self, c: &Control) -> bool {
+        let parent = &c.path[..c.path.len() - 1];
+        let pages = self.panels.get(parent).map_or(&self.pages, |p| &p.pages);
         c.link
             .as_ref()
-            .map_or(c.checked, |(key, value)| self.pages.get(key) == Some(value))
+            .map_or(c.checked, |(key, value)| pages.get(key) == Some(value))
     }
     pub(super) fn state(&self, i: usize) -> &'static str {
         let c = &self.buttons[&i];
@@ -209,6 +299,24 @@ impl Runtime {
         let checked = self.selected(c);
         let check = c.mode.eq_ignore_ascii_case("Check");
         if let Some((key, mut page)) = c.link.clone() {
+            if c.path.len() > 1 {
+                let Some(panel) = self.panels.get_mut(&c.path[..c.path.len() - 1]) else {
+                    return;
+                };
+                let Some(ids) = panel.options.get(&key) else {
+                    return;
+                };
+                if check && checked {
+                    let Some(other) = ids.iter().find(|id| **id != page) else {
+                        return;
+                    };
+                    page = other.clone();
+                }
+                if ids.contains(&page) {
+                    panel.pages.insert(key, page);
+                }
+                return;
+            }
             if check && checked {
                 let Some(other) = self
                     .base
@@ -230,7 +338,7 @@ impl Runtime {
     }
     pub(super) fn pointer(&mut self, point: Option<[f32; 2]>, event: &str) {
         let hit = point
-            .and_then(|[x, y]| self.hits.hit_test(x, y))
+            .and_then(|[x, y]| self.renderer.runtime_hits.hit_test(x, y))
             .filter(|i| self.buttons.get(i).is_some_and(|c| c.enabled));
         if self.hover == hit && event == "move" {
             return;
@@ -267,7 +375,12 @@ impl Runtime {
         self.renderer.button_states = self
             .buttons
             .iter()
-            .map(|(&i, c)| (c.id.clone(), self.state(i)))
+            .map(|(&i, c)| (c.path.clone(), (i, self.state(i))))
+            .collect();
+        self.renderer.panel_pages = self
+            .panels
+            .iter()
+            .map(|(path, panel)| (path.clone(), panel.pages.clone()))
             .collect();
         self.dirty = false;
         if let Some(play) = &mut self.play {

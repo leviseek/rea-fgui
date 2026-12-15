@@ -230,7 +230,6 @@ impl Scene<'_> {
             h: height,
         });
         let interactive = self.renderer.live_lists.is_some()
-            && !self.local_layer
             && self.stack.len() == self.path.len()
             && alpha > 0
             && !matches!(el.attr("touchable"), Some("false" | "0"));
@@ -495,6 +494,7 @@ impl Scene<'_> {
                 };
                 if let Some(key) = row_key {
                     self.rows.push(super::RowContext {
+                        space: self.renderer.runtime_hits.space.clone(),
                         key,
                         clip: area.clip(content_clip),
                         depth: self.path.len() + 1,

@@ -38,6 +38,7 @@ impl Scene<'_> {
             bars,
             alpha,
         } = view;
+        state.space = self.renderer.runtime_hits.space.clone();
         let previous = state.offset;
         for axis in 0..2 {
             let limit = state.limit[axis];

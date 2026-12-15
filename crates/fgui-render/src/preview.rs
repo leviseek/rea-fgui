@@ -55,6 +55,7 @@ struct ListState {
     offset: [i32; 2],
     limit: [i32; 2],
     horizontal: bool,
+    space: affine::Space,
 }
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
 enum SelectionMode {
@@ -254,7 +255,7 @@ impl Renderer {
             // Button keys are display indices or descending from usize::MAX.
             let key = usize::MAX / 2 + lists.hits.len();
             lists.hits.insert(key, hit);
-            self.runtime_hits.0.push((key, area));
+            self.runtime_hits.push(key, area);
             return Some(key);
         }
         None
@@ -279,7 +280,7 @@ pub struct Renderer {
     /// Runtime-only instance paths use display-list indices at each nesting level.
     pub button_states: HashMap<Vec<usize>, (usize, &'static str)>,
     pub panel_pages: HashMap<Vec<usize>, std::collections::BTreeMap<String, String>>,
-    pub runtime_hits: HitMap,
+    pub runtime_hits: affine::RuntimeHits,
     pub widget_indices: BTreeSet<usize>,
     /// Transient editor selection in a root list; nested components keep their design state.
     pub list_selection: Option<(String, usize)>,
@@ -505,6 +506,7 @@ fn decode(path: &Path, dimensions: [Option<i32>; 2]) -> Option<RgbaImage> {
 }
 type Motions<'a> = HashMap<Vec<usize>, Vec<(&'a crate::Transition, f64)>>;
 struct RowContext {
+    space: affine::Space,
     key: usize,
     clip: Box2,
     depth: usize,
@@ -523,7 +525,7 @@ struct Scene<'a> {
     local_motions: &'a Motions<'a>,
     stack: Vec<PathBuf>,
     path: Vec<usize>,
-    local_layer: bool,
+
     disabled_depth: usize,
     remaining: usize,
 }
@@ -665,7 +667,7 @@ impl Renderer {
             hits: HitMap::default(),
         };
         self.lists_changed = false;
-        self.runtime_hits.0.clear();
+        self.runtime_hits.clear();
         self.preview_fields.clear();
         if let Some(lists) = &mut self.live_lists {
             lists.hits.clear();
@@ -676,7 +678,7 @@ impl Renderer {
             owners: Vec::new(),
             rows: Vec::new(),
             path: vec![],
-            local_layer: false,
+
             disabled_depth: 0,
             selected,
             project,
@@ -692,7 +694,7 @@ impl Renderer {
         if scene.renderer.lists_changed {
             // Repaint once with clamped offsets before publishing pixels or hit regions.
             scene.renderer.lists_changed = false;
-            scene.renderer.runtime_hits.0.clear();
+            scene.renderer.runtime_hits.clear();
             scene.renderer.preview_fields.clear();
             if let Some(lists) = &mut scene.renderer.live_lists {
                 lists.hits.clear();
@@ -773,7 +775,6 @@ impl<'a> Scene<'a> {
     fn runtime_hit(&mut self, index: usize, area: Box2) {
         if (self.renderer.button_states.is_empty() && self.renderer.live_lists.is_none())
             || self.path.len() + 1 != self.stack.len() + self.rows.len()
-            || self.local_layer
             || area.w <= 0
             || area.h <= 0
         {
@@ -801,7 +802,9 @@ impl<'a> Scene<'a> {
         let mut area = area;
         let mut fallback = usize::MAX;
         if let Some(row) = self.rows.last() {
-            area = area.clip(row.clip);
+            if row.space.same(&self.renderer.runtime_hits.space) {
+                area = area.clip(row.clip);
+            }
             fallback = row.key;
         }
         if let Some(&(owner, depth)) = self.owners.last() {
@@ -818,8 +821,7 @@ impl<'a> Scene<'a> {
         if area.w > 0 && area.h > 0 {
             self.renderer
                 .runtime_hits
-                .0
-                .push((key.unwrap_or(fallback), area));
+                .push(key.unwrap_or(fallback), area);
         }
         self.path.pop();
     }
@@ -1060,7 +1062,6 @@ impl<'a> Scene<'a> {
         let scroll_panel = self.renderer.live_lists.is_some()
             && root.attr("overflow") == Some("scroll")
             && self.disabled_depth == 0
-            && !self.local_layer
             && opacity > 0
             && self.path.len() == self.stack.len() + self.rows.len()
             && !self.renderer.button_states.contains_key(&self.path);
@@ -1308,7 +1309,7 @@ impl<'a> Scene<'a> {
                     .iter()
                     .any(|k| matches!(attr(k), Some("false" | "0")))
                     || matches!(attr("grayed"), Some("true" | "1"));
-                let supported = !self.local_layer
+                let supported = self.renderer.runtime_hits.space.is_root()
                     && affine.is_none()
                     && self.path.len() + 1 == self.stack.len()
                     && self.disabled_depth == 0;
@@ -1571,14 +1572,21 @@ impl<'a> Scene<'a> {
                 };
                 let target = RgbaImage::new(b.w as u32, b.h as u32);
                 let parent = std::mem::replace(&mut self.frame.pixels, target);
-                let previous = std::mem::replace(&mut self.local_layer, true);
+                let parent_space = self.renderer.runtime_hits.space.clone();
+                let mut input_clip = clip;
+                if let Some(row) = self.rows.last().filter(|r| r.space.same(&parent_space)) {
+                    input_clip = input_clip.clip(row.clip);
+                }
+                if alpha == 0 || matches!(el.attr("touchable"), Some("false" | "0")) {
+                    input_clip.w = 0;
+                }
+                self.renderer.runtime_hits.space = parent_space.child(transform, b, input_clip);
+                // Register the transformed parent before its children, in local coordinates.
+                self.runtime_hit(index, local);
                 draw(self, local, local);
-                self.local_layer = previous;
+                self.renderer.runtime_hits.space = parent_space;
                 let layer = std::mem::replace(&mut self.frame.pixels, parent);
                 let area = transform.paint(&mut self.frame, &layer, b, clip);
-                if alpha > 0 {
-                    self.runtime_hit(index, area);
-                }
                 if self.stack.len() == 1 && alpha > 0 && area.w > 0 && area.h > 0 {
                     self.frame.hits.0.push((index, area));
                 }

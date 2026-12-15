@@ -12,6 +12,97 @@ fn two(raw: Option<&str>, default: [f64; 2]) -> [f64; 2] {
         .and_then(|(a, b)| Some([parse(a)?, parse(b)?]))
         .unwrap_or(default)
 }
+// Runtime geometry follows the same nested coordinate spaces as the painted layers.
+// A captured drag keeps projecting outside a clip after its initial hit.
+#[derive(Clone, Default)]
+pub(super) struct Space(Option<Arc<Layer>>);
+struct Layer {
+    parent: Space,
+    transform: Affine,
+    bounds: Box2,
+    clip: Box2,
+}
+impl Space {
+    pub(super) fn child(&self, transform: Affine, bounds: Box2, clip: Box2) -> Self {
+        Self(Some(Arc::new(Layer {
+            parent: self.clone(),
+            transform,
+            bounds,
+            clip,
+        })))
+    }
+    pub(super) fn is_root(&self) -> bool {
+        self.0.is_none()
+    }
+    pub(super) fn same(&self, other: &Self) -> bool {
+        match (&self.0, &other.0) {
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            (None, None) => true,
+            _ => false,
+        }
+    }
+    fn unproject(&self, pt: [f64; 2], clip: bool) -> Option<[f64; 2]> {
+        let Some(layer) = self.0.as_ref() else {
+            return Some(pt);
+        };
+        let parent = layer.parent.unproject(pt, clip)?;
+        if clip && !contains(layer.clip, parent) {
+            return None;
+        }
+        let local = layer.transform.inverse(layer.bounds, parent);
+        if clip
+            && !contains(
+                Box2 {
+                    x: 0,
+                    y: 0,
+                    ..layer.bounds
+                },
+                local,
+            )
+        {
+            return None;
+        }
+        Some(local)
+    }
+    pub(super) fn point(&self, pt: [f32; 2]) -> [f32; 2] {
+        self.unproject(pt.map(f64::from), false)
+            .unwrap()
+            .map(|n| n as f32)
+    }
+}
+fn contains(area: Box2, [x, y]: [f64; 2]) -> bool {
+    x >= f64::from(area.x)
+        && y >= f64::from(area.y)
+        && x < f64::from(area.x) + f64::from(area.w)
+        && y < f64::from(area.y) + f64::from(area.h)
+}
+#[derive(Default)]
+pub struct RuntimeHits {
+    entries: Vec<(usize, Box2, Space)>,
+    pub(super) space: Space,
+}
+impl RuntimeHits {
+    pub(super) fn clear(&mut self) {
+        self.entries.clear();
+        self.space = Space::default();
+    }
+    pub(super) fn push(&mut self, key: usize, area: Box2) {
+        self.entries.push((key, area, self.space.clone()));
+    }
+    pub fn hit_test(&self, x: f32, y: f32) -> Option<usize> {
+        self.entries.iter().rev().find_map(|(key, area, space)| {
+            let pt = space.unproject([x.into(), y.into()], true)?;
+            contains(*area, pt).then_some(*key)
+        })
+    }
+    /// The first entry belongs to the widget itself, before its decoration.
+    pub fn widget_point(&self, index: usize, point: [f32; 2]) -> Option<([f32; 2], [i32; 4])> {
+        let (_, b, space) = self.entries.iter().find(|(key, _, _)| *key == index)?;
+        Some((space.point(point), [b.x, b.y, b.w, b.h]))
+    }
+}
+
+#[derive(Clone, Copy)]
 pub(super) struct Affine {
     scale: [f64; 2],
     pivot: [f64; 2],
@@ -19,6 +110,17 @@ pub(super) struct Affine {
     cos: f64,
 }
 impl Affine {
+    fn inverse(&self, b: Box2, [x, y]: [f64; 2]) -> [f64; 2] {
+        let (px, py) = (
+            f64::from(b.w) * self.pivot[0],
+            f64::from(b.h) * self.pivot[1],
+        );
+        let (dx, dy) = (x - (f64::from(b.x) + px), y - (f64::from(b.y) + py));
+        [
+            px + (self.cos * dx + self.sin * dy) / self.scale[0],
+            py + (-self.sin * dx + self.cos * dy) / self.scale[1],
+        ]
+    }
     pub(super) fn singular(&self) -> bool {
         self.scale.contains(&0.)
     }
@@ -67,9 +169,7 @@ impl Affine {
         let bottom = (y1 - 1e-8).ceil().min(f64::from(clip.y + clip.h)) as i32;
         for y in top..bottom {
             for x in left..right {
-                let (dx, dy) = (f64::from(x) + 0.5 - cx, f64::from(y) + 0.5 - cy);
-                let u = px + (c * dx + s * dy) / sx;
-                let v = py + (-s * dx + c * dy) / sy;
+                let [u, v] = self.inverse(b, [f64::from(x) + 0.5, f64::from(y) + 0.5]);
                 if u >= 0. && v >= 0. && u < w && v < h {
                     frame.blend(x, y, sample(src, u - 0.5, v - 0.5));
                 }
@@ -106,4 +206,67 @@ fn sample(img: &RgbaImage, x: f64, y: f64) -> [u8; 4] {
     }
     let [r, g, b] = channels.map(|v| (v / alpha).round() as u8);
     [r, g, b, alpha.round() as u8]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn mirrored_child_respects_rotated_parent_clip_and_draw_order() {
+        let root = Box2 {
+            x: 0,
+            y: 0,
+            w: 180,
+            h: 160,
+        };
+        let mut hits = RuntimeHits::default();
+        hits.push(7, root);
+        let rotation = Affine {
+            scale: [2., 1.],
+            pivot: [0., 0.],
+            sin: 1.,
+            cos: 0.,
+        };
+        let parent = Box2 {
+            x: 120,
+            y: 10,
+            w: 60,
+            h: 60,
+        };
+        hits.space = hits.space.child(rotation, parent, Box2 { h: 65, ..root });
+        let mirror = Affine {
+            scale: [-1., 1.],
+            pivot: [0.5, 0.5],
+            sin: 0.,
+            cos: 1.,
+        };
+        hits.space = hits.space.child(
+            mirror,
+            Box2 {
+                x: 10,
+                y: 5,
+                w: 20,
+                h: 20,
+            },
+            Box2 {
+                x: 0,
+                y: 0,
+                w: 60,
+                h: 60,
+            },
+        );
+        hits.push(
+            9,
+            Box2 {
+                x: 0,
+                y: 0,
+                w: 10,
+                h: 20,
+            },
+        );
+        assert_eq!(hits.hit_test(105., 60.), Some(9));
+        assert_eq!(hits.hit_test(105., 40.), Some(7), "mirrored-away half");
+        assert_eq!(hits.hit_test(105., 68.), Some(7), "outside parent clip");
+        assert_eq!(hits.space.point([105., 60.]), [5., 10.]);
+    }
 }

@@ -141,7 +141,7 @@ impl Widgets {
 }
 impl Runtime {
     fn slider_move(&mut self, index: usize, pt: [f32; 2]) {
-        let Some(rect) = self.hits.rect(index) else {
+        let Some((pt, rect)) = self.renderer.runtime_hits.widget_point(index, pt) else {
             return;
         };
         let (vertical, reverse, whole) = self.widgets.sliders[&index];

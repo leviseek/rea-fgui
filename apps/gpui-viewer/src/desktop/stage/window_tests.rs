@@ -984,6 +984,115 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         assert_eq!(fs::read_to_string(file).unwrap(), panels);
     });
     redraw(window, cx);
+    // Panel local (20,15) maps to (105,50) after scale (2,1) and 90 degrees clockwise.
+    let transformed = r##"<component size="260,220"><displayList>
+      <component id="rotated" src="panel" xy="120,10" size="75,40" scale="2,1" rotation="90"/>
+      <component id="diamond" src="rt" xy="185,35" size="40,20" rotation="45"/>
+      <list id="strip" xy="220,120" size="80,36" rotation="90" layout="row" scroll="horizontal" overflow="scroll" defaultItem="ui://abcdefghrt"><item/><item/><item/><item/></list>
+    </displayList></component>"##;
+    fs::write(file, transformed).unwrap();
+    editor.update(cx, |this, cx| {
+        let entry = this.ws.doc().unwrap().entry;
+        this.ws.close();
+        this.ws.open(entry).unwrap();
+        this.open_runtime(cx);
+    });
+    redraw(window, cx);
+    editor.update(cx, |this, cx| {
+        let run = this.runtime.as_mut().unwrap();
+        let frame = run.paint(&this.ws).unwrap();
+        assert_eq!(
+            frame.pixels[(105, 50)].0,
+            [255, 0, 0, 255],
+            "transformed button is drawn"
+        );
+        run.pointer(Some([105., 50.]), "down");
+        let frame = run.paint(&this.ws).unwrap();
+        assert_eq!(
+            frame.pixels[(105, 50)].0,
+            [0, 255, 0, 255],
+            "nested rotated button press"
+        );
+        run.pointer(Some([105., 50.]), "up");
+        let frame = run.paint(&this.ws).unwrap();
+        assert_eq!(frame.pixels[(110, 130)].0, [255, 255, 0, 255]);
+        run.pointer(Some([173., 37.]), "down");
+        run.pointer(Some([173., 37.]), "up");
+        let frame = run.paint(&this.ws).unwrap();
+        assert_eq!(
+            frame.pixels[(192, 56)].0,
+            [255, 0, 0, 255],
+            "empty corner does not click the rotated button"
+        );
+        run.pointer(Some([192., 56.]), "down");
+        let frame = run.paint(&this.ws).unwrap();
+        assert_eq!(frame.pixels[(192, 56)].0, [0, 255, 0, 255]);
+        run.pointer(Some([192., 56.]), "up");
+        run.pointer(Some([210., 175.]), "down");
+        run.pointer(Some([210., 175.]), "up");
+        run.paint(&this.ws).unwrap();
+        run.pointer(Some([210., 180.]), "down");
+        run.pointer(Some([210., 140.]), "move");
+        run.pointer(Some([210., 140.]), "up");
+        run.pointer(None, "cancel");
+        let scrolled = run.paint(&this.ws).unwrap();
+        assert_eq!(
+            scrolled.pixels[(210, 135)].0,
+            [0, 255, 0, 255],
+            "drag along rotated list axis"
+        );
+        this.exit_runtime(cx);
+        assert!(this.ws.doc().unwrap().undo.is_empty());
+        assert_eq!(fs::read_to_string(file).unwrap(), transformed);
+    });
+    redraw(window, cx);
+    // Sample the end of the rotation without sleeping or sending system input.
+    let spinning = r#"<component size="180,120">
+        <controller name="state" pages="a,Idle,b,Turn"><action type="play_transition" toPage="b" transitionName="turn"/></controller>
+        <displayList>
+            <component id="go" src="rt" xy="5,5"><Button controller="state" page="b"/></component>
+            <component id="spin" src="rt" xy="80,50" size="40,20" pivot="0.5,0.5"/>
+        </displayList>
+        <transition name="turn" fps="24"><item type="Rotation" target="spin" time="0" tween="true" duration="24" startValue="0" endValue="90" ease="Linear"/></transition>
+    </component>"#;
+    fs::write(file, spinning).unwrap();
+    editor.update(cx, |this, cx| {
+        let entry = this.ws.doc().unwrap().entry;
+        this.ws.close();
+        this.ws.open(entry).unwrap();
+        this.open_runtime(cx);
+    });
+    redraw(window, cx);
+    editor.update(cx, |this, cx| {
+        let run = this.runtime.as_mut().unwrap();
+        let before = run.paint(&this.ws).unwrap();
+        assert_eq!(before.pixels[(84, 60)].0, [255, 0, 0, 255]);
+        run.pointer(Some([15., 15.]), "down");
+        run.pointer(Some([15., 15.]), "up");
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        let turned = run.paint_content(&this.ws, end).unwrap();
+        assert_eq!(turned.pixels[(84, 60)].0, [32, 32, 32, 255]);
+        assert_eq!(turned.pixels[(100, 44)].0, [255, 0, 0, 255]);
+        run.pointer(Some([84., 60.]), "down");
+        run.pointer(Some([84., 60.]), "up");
+        let miss = run.paint_content(&this.ws, end).unwrap();
+        assert_eq!(
+            miss.pixels[(100, 44)].0,
+            [255, 0, 0, 255],
+            "old location no longer clickable"
+        );
+        run.pointer(Some([100., 44.]), "down");
+        let hit = run.paint_content(&this.ws, end).unwrap();
+        assert_eq!(
+            hit.pixels[(100, 44)].0,
+            [0, 255, 0, 255],
+            "new position accepts press"
+        );
+        this.exit_runtime(cx);
+        assert!(this.ws.doc().unwrap().undo.is_empty());
+        assert_eq!(fs::read_to_string(file).unwrap(), spinning);
+    });
+    redraw(window, cx);
     // A nested list consumes the wheel first, then its parent takes over at the edge.
     let nested_scroll = r##"<component size="140,100" overflow="scroll">
         <displayList>

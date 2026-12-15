@@ -74,12 +74,14 @@ impl Renderer {
         };
         if !drag.moved && event == "move" {
             if let Some(pt) = point {
-                let delta = [drag.start[0] - pt[0], drag.start[1] - pt[1]];
                 if let Some(path) = lists.chain(&drag.path).into_iter().find(|p| {
                     let s = &lists.states[p];
+                    let a = s.space.point(drag.start);
+                    let b = s.space.point(pt);
                     (0..2).any(|i| {
-                        delta[i].abs() >= SLOP
-                            && if delta[i] > 0. {
+                        let d = a[i] - b[i];
+                        d.abs() >= SLOP
+                            && if d > 0. {
                                 s.offset[i] < s.limit[i]
                             } else {
                                 s.offset[i] > 0
@@ -96,7 +98,9 @@ impl Renderer {
             return true;
         };
         if let Some(pt) = point {
-            let delta = [pt[0] - drag.start[0], pt[1] - drag.start[1]];
+            let start = state.space.point(drag.start);
+            let pt = state.space.point(pt);
+            let delta = [pt[0] - start[0], pt[1] - start[1]];
             drag.moved |= event == "move"
                 && delta
                     .iter()

@@ -1103,5 +1103,58 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         assert_eq!(fs::read_to_string(file).unwrap(), paired);
     });
     redraw(window, cx);
+    let multiline_xml = r#"<component size="340,240"><displayList><text input="true" id="body" xy="10,10" size="130,52" singleLine="false"/><text input="true" id="subject" xy="10,80" size="130,24" singleLine="true"/></displayList></component>"#;
+    fs::write(file, multiline_xml).unwrap();
+    editor.update(cx, |this, cx| {
+        let entry = this.ws.doc().unwrap().entry;
+        this.ws.close();
+        this.ws.open(entry).unwrap();
+        this.open_runtime(cx);
+    });
+    redraw(window, cx);
+    redraw(window, cx);
+    let entries = editor.read(cx).runtime.as_ref().unwrap().fields.clone();
+    let body = &entries[0];
+    window.focus(&body.focus_handle(cx));
+    redraw(window, cx);
+    body.update(cx, |field, cx| {
+        field.replace_text_in_range(None, "白泽", window, cx)
+    });
+    key(window, cx, "enter");
+    redraw(window, cx);
+    assert_eq!(body.read(cx).content.as_ref(), "白泽\n");
+    body.update(cx, |field, cx| {
+        field.replace_text_in_range(None, "白泽\r\n白泽", window, cx)
+    });
+    redraw(window, cx);
+    assert_eq!(body.read(cx).content.as_ref(), "白泽\n白泽\n白泽");
+    key(window, cx, "up");
+    key(window, cx, "shift-up");
+    body.update(cx, |field, cx| {
+        field.replace_text_in_range(None, "!", window, cx)
+    });
+    assert_eq!(body.read(cx).content.as_ref(), "白泽!\n白泽");
+    key(window, cx, "ctrl-a");
+    body.update(cx, |field, cx| {
+        field.replace_text_in_range(None, &"长文本🐱".repeat(150), window, cx)
+    });
+    redraw(window, cx);
+    assert!(body.read(cx).first_visible_row() > 0);
+    let count = body.read(cx).content.chars().count();
+    key(window, cx, "shift-up");
+    key(window, cx, "backspace");
+    assert!(body.read(cx).content.chars().count() + 1 < count);
+    assert!(!body.read(cx).content.is_empty());
+    key(window, cx, "tab");
+    redraw(window, cx);
+    assert!(entries[1].focus_handle(cx).is_focused(window));
+    key(window, cx, "enter");
+    assert!(entries[1].read(cx).content.is_empty());
+    editor.update(cx, |this, cx| {
+        this.exit_runtime(cx);
+        assert!(this.ws.doc().unwrap().undo.is_empty());
+        assert_eq!(fs::read_to_string(file).unwrap(), multiline_xml);
+    });
+    redraw(window, cx);
     println!("PASS: focus, arrows, text isolation, preview, Escape, drag, paste, delete, image drop and undo");
 }

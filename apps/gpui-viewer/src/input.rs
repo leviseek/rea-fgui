@@ -1,6 +1,7 @@
 // Copyright 2022 - 2025 Zed Industries, Inc. Apache-2.0; see LICENSE-GPUI.
 // Adapted from gpui 0.2.2 examples/input.rs: single-line editor, Windows shortcuts,
 // IME range correction, scrolling and dark theme for the REA inspector.
+mod multiline;
 use std::ops::Range;
 
 use gpui::{
@@ -95,6 +96,7 @@ fn preview_restrict_ranges_and_escapes() {
     assert_eq!(filter("A-Z^Z"), "A");
 }
 pub struct TextInput {
+    multi: Option<multiline::Layout>,
     restriction: Option<Restrict>,
     focus_handle: FocusHandle,
     pub content: SharedString,
@@ -141,11 +143,11 @@ impl TextInput {
     }
 
     fn home(&mut self, _: &Home, _: &mut Window, cx: &mut Context<Self>) {
-        self.move_to(0, cx);
+        self.move_to(self.row_edge(false).unwrap_or(0), cx);
     }
 
     fn end(&mut self, _: &End, _: &mut Window, cx: &mut Context<Self>) {
-        self.move_to(self.content.len(), cx);
+        self.move_to(self.row_edge(true).unwrap_or(self.content.len()), cx);
     }
 
     fn backspace(&mut self, _: &Backspace, window: &mut Window, cx: &mut Context<Self>) {
@@ -202,7 +204,11 @@ impl TextInput {
 
     fn paste(&mut self, _: &Paste, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
-            self.replace_text_in_range(None, &text.replace("\n", " "), window, cx);
+            if self.multi.is_some() {
+                self.replace_text_in_range(None, &text, window, cx);
+            } else {
+                self.replace_text_in_range(None, &text.replace("\n", " "), window, cx);
+            }
         }
     }
 
@@ -229,6 +235,9 @@ impl TextInput {
     }
 
     fn move_to(&mut self, offset: usize, cx: &mut Context<Self>) {
+        if let Some(l) = &mut self.multi {
+            l.preferred = None;
+        }
         self.selection_reversed = false;
         self.selected_range = offset..offset;
         cx.notify()
@@ -247,6 +256,13 @@ impl TextInput {
             return 0;
         }
 
+        if let (Some(layout), Some(bounds)) = (&self.multi, self.last_bounds) {
+            return if layout.matches(&self.content) {
+                layout.at(position, bounds)
+            } else {
+                self.cursor_offset()
+            };
+        }
         let (Some(bounds), Some(line)) = (self.last_bounds.as_ref(), self.last_layout.as_ref())
         else {
             return 0;
@@ -261,6 +277,9 @@ impl TextInput {
     }
 
     fn select_to(&mut self, offset: usize, cx: &mut Context<Self>) {
+        if let Some(l) = &mut self.multi {
+            l.preferred = None;
+        }
         if self.selection_reversed {
             self.selected_range.start = offset
         } else {
@@ -341,6 +360,7 @@ impl TextInput {
             last_layout: None,
             last_bounds: None,
             is_selecting: false,
+            multi: None,
         }
     }
     pub fn preview_field(
@@ -349,11 +369,15 @@ impl TextInput {
         password: bool,
         limit: usize,
         restrict: &str,
+        multiline: bool,
         cx: &mut Context<Self>,
     ) -> Self {
         let mut field = Self::new("", cx);
         field.placeholder = prompt.into();
         field.password = password;
+        if multiline && !password {
+            field.multi = Some(Default::default());
+        }
         field.limit = limit;
         field.preview = true;
         field.restriction = (!restrict.is_empty()).then(|| Restrict::parse(restrict));
@@ -364,7 +388,10 @@ impl TextInput {
     }
     fn fit(&self, range: Range<usize>, value: &str) -> String {
         let mut value = value.to_owned();
-        if self.preview {
+        if self.multi.is_some() {
+            value = value.replace("\r\n", "\n").replace('\r', "\n");
+            value.retain(|ch| ch != '\t');
+        } else if self.preview {
             value.retain(|ch| !matches!(ch, '\n' | '\r' | '\t'));
         }
         if let Some(set) = &self.restriction {
@@ -481,6 +508,9 @@ impl EntityInputHandler for TextInput {
             .or(self.marked_range.clone())
             .unwrap_or(self.selected_range.clone());
 
+        if let Some(l) = &mut self.multi {
+            l.preferred = None;
+        }
         let fitted = self.fit(range.clone(), new_text);
         if self.preview && self.marked_range.is_none() && !new_text.is_empty() && fitted.is_empty()
         {
@@ -539,8 +569,11 @@ impl EntityInputHandler for TextInput {
         _window: &mut Window,
         _cx: &mut Context<Self>,
     ) -> Option<Bounds<Pixels>> {
-        let last_layout = self.last_layout.as_ref()?;
         let range = self.range_from_utf16(&range_utf16);
+        if let Some(layout) = &self.multi {
+            return layout.caret_bounds(bounds, range);
+        }
+        let last_layout = self.last_layout.as_ref()?;
         Some(Bounds::from_corners(
             point(
                 bounds.left() + last_layout.x_for_index(self.display_index(range.start)),
@@ -559,6 +592,9 @@ impl EntityInputHandler for TextInput {
         _window: &mut Window,
         _cx: &mut Context<Self>,
     ) -> Option<usize> {
+        if let Some(layout) = &self.multi {
+            return Some(self.offset_to_utf16(layout.at(point, self.last_bounds?)));
+        }
         let line_point = self.last_bounds?.localize(&point)?;
         let last_layout = self.last_layout.as_ref()?;
 
@@ -575,6 +611,7 @@ struct TextElement {
 }
 
 struct PrepaintState {
+    multi: Option<multiline::Layout>,
     line: Option<ShapedLine>,
     cursor: Option<PaintQuad>,
     selection: Option<PaintQuad>,
@@ -609,7 +646,11 @@ impl Element for TextElement {
     ) -> (LayoutId, Self::RequestLayoutState) {
         let mut style = Style::default();
         style.size.width = relative(1.).into();
-        style.size.height = window.line_height().into();
+        style.size.height = if self.input.read(cx).multi.is_some() {
+            relative(1.).into()
+        } else {
+            window.line_height().into()
+        };
         (window.request_layout(style, [], cx), ())
     }
 
@@ -623,6 +664,14 @@ impl Element for TextElement {
         cx: &mut App,
     ) -> Self::PrepaintState {
         let input = self.input.read(cx);
+        if input.multi.is_some() {
+            return PrepaintState {
+                multi: Some(multiline::Layout::build(input, bounds, window)),
+                line: None,
+                cursor: None,
+                selection: None,
+            };
+        }
         let content: SharedString = if input.password {
             input.display_text().into()
         } else {
@@ -715,6 +764,7 @@ impl Element for TextElement {
             )
         };
         PrepaintState {
+            multi: None,
             line: Some(line),
             cursor,
             selection,
@@ -733,6 +783,19 @@ impl Element for TextElement {
     ) {
         let input = self.input.read(cx);
         let focus_handle = input.focus_handle.clone();
+        if let Some(layout) = prepaint.multi.take() {
+            window.handle_input(
+                &focus_handle,
+                ElementInputHandler::new(bounds, self.input.clone()),
+                cx,
+            );
+            self.input.update(cx, |field, cx| {
+                layout.draw(field, bounds, window, cx);
+                field.last_bounds = Some(bounds);
+                field.multi = Some(layout);
+            });
+            return;
+        }
         let mut bounds = bounds;
         if let Some(line) = &prepaint.line {
             bounds.origin.x -= (line.x_for_index(input.display_index(input.cursor_offset()))
@@ -770,6 +833,11 @@ impl Render for TextInput {
         div()
             .flex()
             .key_context("TextInput")
+            .when(self.multi.is_some(), |d| {
+                d.h_full()
+                    .on_key_down(cx.listener(Self::vertical_key))
+                    .on_scroll_wheel(cx.listener(Self::scroll_text))
+            })
             .track_focus(&self.focus_handle(cx))
             .cursor(CursorStyle::IBeam)
             .on_action(cx.listener(Self::backspace))
@@ -798,6 +866,7 @@ impl Render for TextInput {
             .child(
                 div()
                     .h(px(22. + 4. * 2.))
+                    .when(self.multi.is_some(), |d| d.h_full())
                     .w_full()
                     .p(px(4.))
                     .bg(rgb(0x0d141f))

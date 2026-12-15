@@ -203,6 +203,7 @@ pub struct PreviewField {
     pub password: bool,
     pub limit: usize,
     pub restrict: String,
+    pub multiline: bool,
 }
 #[derive(Default)]
 pub struct Renderer {
@@ -1181,6 +1182,7 @@ impl<'a> Scene<'a> {
                         password,
                         limit: attr("maxLength").and_then(|v| v.parse().ok()).unwrap_or(0),
                         restrict: attr("restrict").unwrap_or_default().into(),
+                        multiline: matches!(attr("singleLine"), Some("false" | "0")),
                     });
                     continue;
                 }

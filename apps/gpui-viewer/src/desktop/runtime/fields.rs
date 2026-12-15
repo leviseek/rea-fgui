@@ -13,6 +13,7 @@ impl Runtime {
                         spec.password,
                         spec.limit,
                         &spec.restrict,
+                        spec.multiline,
                         cx,
                     )
                 })

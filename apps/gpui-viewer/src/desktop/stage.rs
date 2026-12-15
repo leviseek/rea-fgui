@@ -322,6 +322,8 @@ impl Editor {
         let amount = if m.shift { 10 } else { 1 };
         let result = match (m.control, key.key.as_str()) {
             (false, "delete") if !e.is_held => self.ws.remove_selected().map(|_| "已删除选区"),
+            (true, "g") if !e.is_held && m.shift => self.ws.ungroup().map(|_| "已解组"),
+            (true, "g") if !e.is_held => self.ws.group_selection().map(|_| "已成组"),
             (true, "c") => self.ws.copy_selection().map(|_| "已复制选区"),
             (true, "v") => self.ws.paste().map(|_| "已粘贴"),
             (false, "left" | "right" | "up" | "down") => {
@@ -383,7 +385,7 @@ impl Editor {
         stage
             .scroll
             .scroll_to_item(doc.node, ScrollStrategy::Center);
-        let selection = doc.selection();
+        let selection = doc.visual_selection();
         let Some(mut rect) = stage.hits.rect(index) else {
             return;
         };
@@ -488,7 +490,7 @@ impl Preview {
         let selected: Vec<_> = ws
             .doc()
             .into_iter()
-            .flat_map(|doc| doc.selection())
+            .flat_map(|doc| doc.visual_selection())
             .filter_map(|i| hits.rect(i))
             .collect();
         let resize = ws

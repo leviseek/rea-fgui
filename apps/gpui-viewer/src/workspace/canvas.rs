@@ -21,13 +21,21 @@ impl Document {
     pub(super) fn update_structure(&mut self, component: &fgui_model::Component, ids: &[String]) {
         self.fixed = Self::fixed_indices(component);
         self.elements = component.display_elements();
-        let rows = self
+        // Map restored members and pasted group copies back to one logical selection.
+        let mut rows = std::collections::BTreeSet::new();
+        for (i, (row, e)) in self
             .elements
             .iter()
             .enumerate()
-            .filter_map(|(row, e)| (e.depth == 1 && ids.contains(&e.id)).then_some(row))
-            .collect();
-        self.select_rows(rows);
+            .filter(|(_, e)| e.depth == 1)
+            .enumerate()
+        {
+            if ids.contains(&e.id) {
+                let selected = self.group_index(i).and_then(|g| self.row(g)).unwrap_or(row);
+                rows.insert(selected);
+            }
+        }
+        self.select_rows(rows.into_iter().collect());
     }
 }
 impl Workspace {
@@ -35,20 +43,20 @@ impl Workspace {
         let Some(doc) = self.tabs.get_mut(self.active) else {
             return;
         };
-        let mut rows = Vec::new();
+        let mut rows = std::collections::BTreeSet::new();
+        if add {
+            rows.extend(doc.selection().into_iter().filter_map(|i| doc.row(i)));
+        }
         for (i, r) in hits.rects() {
-            let Some(row) = doc.row(i) else {
-                continue;
-            };
-            if (add && doc.selected(row))
-                || (0..2).all(|k| {
-                    r[k] as f32 >= a[k].min(b[k]) && (r[k] + r[k + 2]) as f32 <= a[k].max(b[k])
-                })
-            {
-                rows.push(row);
+            if (0..2).all(|k| {
+                r[k] as f32 >= a[k].min(b[k]) && (r[k] + r[k + 2]) as f32 <= a[k].max(b[k])
+            }) {
+                if let Some(row) = doc.row(doc.group_index(i).unwrap_or(i)) {
+                    rows.insert(row);
+                }
             }
         }
-        doc.select_rows(rows);
+        doc.select_rows(rows.into_iter().collect());
     }
     fn active_move(&mut self) -> Result<MoveStart, String> {
         let index = self
@@ -64,6 +72,9 @@ impl Workspace {
     }
     pub fn arrange(&mut self, hits: &fgui_render::HitMap, layout: Layout) -> Result<(), String> {
         let start = self.active_move()?;
+        if start.targets.len() != start.selection.len() {
+            return Err("请使用组布局调整成员".into());
+        }
         let axis = match layout {
             Layout::Align(i, _) | Layout::Distribute(i) => i,
         };
@@ -134,7 +145,9 @@ impl Workspace {
             .find(|e| e.name == "displayList")
             .ok_or("缺少显示列表")?;
         let mut items = vec![];
-        for i in doc.selection() {
+        let mut indices = doc.move_indices()?;
+        indices.sort_unstable();
+        for i in indices {
             doc.target(i).ok_or("选区含不可复制的元素")?;
             items.push(list.elems().nth(i).ok_or("元素已变更")?.clone());
         }

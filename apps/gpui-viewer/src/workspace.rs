@@ -1,5 +1,6 @@
 mod canvas;
 mod controllers;
+mod groups;
 mod relations;
 pub use controllers::ControlEdit;
 mod structure;
@@ -161,6 +162,10 @@ impl Document {
     pub fn resizable(&self) -> Option<usize> {
         let selection = self.selection();
         if selection.len() != 1 {
+            return None;
+        }
+        let el = &self.elements[self.row(selection[0])?];
+        if el.kind == "group" || el.attrs.contains_key("group") {
             return None;
         }
         self.target(selection[0])?.size?;
@@ -329,6 +334,7 @@ impl Workspace {
         let Some(doc) = self.tabs.get_mut(self.active) else {
             return;
         };
+        let index = doc.group_index(index).unwrap_or(index);
         let Some(row) = doc.row(index) else {
             return;
         };
@@ -345,6 +351,7 @@ impl Workspace {
     }
     pub fn begin_move(&mut self, index: usize) -> Result<MoveStart, String> {
         let doc = self.doc().ok_or("未打开组件")?;
+        let index = doc.group_index(index).unwrap_or(index);
         let row = doc.row(index).ok_or("找不到元素")?;
         if !doc.selected(row) {
             self.select_only(row);
@@ -355,20 +362,23 @@ impl Workspace {
         let doc = self.doc().ok_or("未打开组件")?;
         let entry = &self.entries[doc.entry];
         let selection = doc.selection();
-        let targets = if selection.len() == 1 && doc.fixed.contains(&index) {
-            let origin = doc.gear_origin().ok_or("选区包含不可移动元素")?;
-            vec![Target {
-                id: doc.elements[row].id.clone(),
-                origin,
-                size: None,
-            }]
-        } else {
-            selection
-                .iter()
-                .map(|i| doc.target(*i))
-                .collect::<Option<Vec<_>>>()
-                .ok_or("选区包含不可移动元素")?
-        };
+        let moving = doc.move_indices()?;
+        let targets =
+            if moving.len() == 1 && doc.fixed.contains(&index) && doc.elements[row].kind != "group"
+            {
+                let origin = doc.gear_origin().ok_or("选区包含不可移动元素")?;
+                vec![Target {
+                    id: doc.elements[row].id.clone(),
+                    origin,
+                    size: None,
+                }]
+            } else {
+                moving
+                    .iter()
+                    .map(|i| doc.target(*i))
+                    .collect::<Option<Vec<_>>>()
+                    .ok_or("选区包含不可移动元素")?
+            };
         Ok(MoveStart {
             entry: doc.entry,
             node: doc.node,
@@ -413,6 +423,11 @@ impl Workspace {
         let doc = self.doc().ok_or("未打开组件")?;
         let entry = &self.entries[doc.entry];
         let node = doc.elements.get(doc.node).ok_or("请选择元素")?;
+        if (node.kind == "group" || node.attrs.contains_key("group"))
+            && matches!(key, "xy" | "size" | "rotation" | "scale" | "pivot")
+        {
+            return Err("请通过组布局或整组拖动调整；单独编辑请先解组".into());
+        }
         let old = node.attrs.get(key).ok_or("属性不存在")?;
         if node.id.is_empty() || !editable(key, old) {
             return Err("该属性只读".into());
@@ -473,6 +488,23 @@ impl Workspace {
         let structural = commands.iter().any(|c| matches!(c, Command::Struct(_)));
         if structural {
             let mut ids = report.created_ids.clone();
+            // Preserve the group for layout edits, and select its former members on ungroup.
+            for command in &commands {
+                if let Command::Struct(op) = command {
+                    match op.op.as_str() {
+                        "ungroup" => ids.extend(
+                            doc.elements
+                                .iter()
+                                .filter(|e| {
+                                    e.depth == 1 && e.attrs.get("group") == Some(&op.element)
+                                })
+                                .map(|e| e.id.clone()),
+                        ),
+                        "group_layout" => ids.push(op.element.clone()),
+                        _ => {}
+                    }
+                }
+            }
             ids.extend(commands.iter().filter_map(|c| match c {
                 Command::Struct(op)
                     if matches!(

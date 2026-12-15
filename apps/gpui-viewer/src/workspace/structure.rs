@@ -9,7 +9,7 @@ pub enum Insert {
 }
 
 impl Workspace {
-    fn structural_op(&self, op: &str) -> Result<StructOp, String> {
+    pub(super) fn structural_op(&self, op: &str) -> Result<StructOp, String> {
         let doc = self.doc().ok_or("未打开组件")?;
         if !self.writable() {
             return Err("该分支只读".into());
@@ -137,12 +137,15 @@ impl Workspace {
         op.attrs = Some(attrs);
         self.apply(vec![Command::Struct(op)], None)
     }
-    fn structure_selection(&self) -> Result<Vec<(usize, String)>, String> {
+    pub(super) fn structure_selection(&self) -> Result<Vec<(usize, String)>, String> {
         let doc = self.doc().ok_or("未打开组件")?;
         let mut selected = vec![];
         for i in doc.selection() {
             let row = doc.row(i).ok_or("找不到元素")?;
             let el = &doc.elements[row];
+            if el.attrs.contains_key("group") {
+                return Err("请先解组再操作成员".into());
+            }
             if el.id.is_empty()
                 || doc.fixed.contains(&i)
                 || doc

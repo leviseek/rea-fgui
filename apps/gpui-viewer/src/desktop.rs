@@ -227,7 +227,16 @@ impl Editor {
     fn apply(&mut self, cx: &mut Context<Self>) {
         if let Some((key, _)) = &self.editing {
             let value = self.value.read(cx).content.as_ref();
-            let result = if key == "组件尺寸" {
+            let result = if matches!(key.as_str(), "横排间距" | "竖排间距") {
+                value
+                    .trim()
+                    .parse::<usize>()
+                    .map_err(|_| "请输入非负整数间距".to_owned())
+                    .and_then(|gap| {
+                        self.ws
+                            .group_layout(if key == "横排间距" { "hz" } else { "vt" }, gap)
+                    })
+            } else if key == "组件尺寸" {
                 parse_size(value).and_then(|size| self.ws.resize_root(size))
             } else if let Some((action, name)) = key.split_once(':') {
                 use crate::workspace::ControlEdit::*;
@@ -709,6 +718,82 @@ impl Editor {
         }
         panel.child(picker).child(actions)
     }
+    fn group_panel(&self, cx: &mut Context<Self>) -> Div {
+        let Some(doc) = self.ws.doc() else {
+            return div();
+        };
+        let mut bar = div()
+            .flex()
+            .flex_wrap()
+            .gap_1()
+            .items_center()
+            .text_xs()
+            .bg(rgb(0x182435));
+        if !doc.group_selected() {
+            if doc.selection().len() > 1 {
+                bar = bar.p_1().child(button("成组  Ctrl+G").on_click(cx.listener(
+                    |this, _, window, cx| {
+                        if this.leave(cx) {
+                            this.status = this
+                                .ws
+                                .group_selection()
+                                .map(|_| "已成组".to_string())
+                                .unwrap_or_else(|e| e);
+                            window.focus(&this.canvas_focus);
+                        }
+                    },
+                )));
+            }
+            return bar;
+        }
+        let attrs = &doc.elements[doc.node].attrs;
+        let current = attrs.get("layout").map_or("none", String::as_str);
+        bar = bar
+            .p_1()
+            .child(button("解组").on_click(cx.listener(|this, _, window, cx| {
+                if this.leave(cx) {
+                    this.status = this
+                        .ws
+                        .ungroup()
+                        .map(|_| "已解组".to_string())
+                        .unwrap_or_else(|e| e);
+                    window.focus(&this.canvas_focus);
+                }
+            })));
+        for (label, layout, attr) in [
+            ("自由", "none", ""),
+            ("横排", "hz", "colGap"),
+            ("竖排", "vt", "lineGap"),
+        ] {
+            let gap = attrs.get(attr).cloned().unwrap_or_else(|| "0".into());
+            bar = bar.child(
+                button(label)
+                    .px_2()
+                    .when(layout == current, |b| b.bg(rgb(0x226452)))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        if !this.leave(cx) {
+                            return;
+                        }
+                        if layout == "none" {
+                            this.status = this
+                                .ws
+                                .group_layout(layout, 0)
+                                .map(|_| "已切换到自由布局".to_string())
+                                .unwrap_or_else(|e| e);
+                            return;
+                        }
+                        this.editing = Some((format!("{label}间距"), gap.clone()));
+                        this.value
+                            .update(cx, |input, cx| input.set(gap.clone(), cx));
+                        window.focus(&this.value.focus_handle(cx));
+                    })),
+            );
+        }
+        if let Some(gap) = attrs.get(if current == "hz" { "colGap" } else { "lineGap" }) {
+            bar = bar.child(format!("{gap} px"));
+        }
+        bar
+    }
     fn inspector(&self, cx: &mut Context<Self>) -> Div {
         let mut pane = div()
             .flex_1()
@@ -723,7 +808,9 @@ impl Editor {
         };
         pane = pane.child(self.controller_panel(cx));
         if self.editing.is_none() {
-            pane = pane.child(self.relation_panel(cx));
+            pane = pane
+                .child(self.group_panel(cx))
+                .child(self.relation_panel(cx));
         }
         if let Some((key, _)) = &self.editing {
             pane = pane.child(

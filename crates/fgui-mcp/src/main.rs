@@ -121,6 +121,7 @@ pub struct StructOpArg {
 impl From<StructOpArg> for StructOp {
     fn from(a: StructOpArg) -> Self {
         StructOp {
+            members: Vec::new(),
             op: a.op,
             package: a.package,
             component: a.component,

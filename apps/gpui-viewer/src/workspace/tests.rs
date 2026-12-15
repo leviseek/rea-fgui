@@ -548,6 +548,116 @@ fn relation_change_percent_remove_and_protect() {
     );
 }
 #[test]
+fn group_operations_layout_and_history() {
+    let (dir, mut ws) = fixture();
+    let path = dir.path().join("assets/Basic/Panel/A.xml");
+    let original = r#"<component size="200,90"><displayList><graph id="a" xy="10,8" size="20,10" type="rect"><gearColor controller="mode"/></graph><graph id="unrelated" xy="0,0" size="5,5"/><graph id="b" xy="50,12" size="30,15" type="rect"/></displayList></component>"#;
+    fs::write(&path, original).unwrap();
+    open(&mut ws, "a1");
+    ws.toggle_selection(2);
+    ws.group_selection().unwrap();
+    let doc = ws.doc().unwrap();
+    let g = &doc.elements[doc.node];
+    assert_eq!(g.kind, "group");
+    assert_eq!(g.attrs["size"], "70,19");
+    assert_eq!(doc.elements[0].attrs["group"], g.id);
+    assert!(!doc.elements[2].attrs.contains_key("group"));
+    let grouped = fs::read(&path).unwrap();
+    let start = ws.begin_move(2).unwrap();
+    let preview = start.changes([5, 2], [0, 0]).unwrap();
+    assert_eq!(preview.len(), 3);
+    assert_eq!(fs::read(&path).unwrap(), grouped);
+    ws.finish_transform(&start, [5, 2], [0, 0]).unwrap();
+    assert_eq!(ws.doc().unwrap().elements[0].attrs["xy"], "15,10");
+    ws.group_layout("hz", 4).unwrap();
+    let doc = ws.doc().unwrap();
+    assert_eq!(doc.elements[3].attrs["xy"], "39,14");
+    assert_eq!(doc.elements[doc.node].attrs["size"], "54,19");
+    assert_eq!(doc.elements[doc.node].attrs["colGap"], "4");
+    ws.group_layout("vt", 3).unwrap();
+    let doc = ws.doc().unwrap();
+    assert_eq!(doc.elements[3].attrs["xy"], "39,23");
+    assert_eq!(doc.elements[doc.node].attrs["lineGap"], "3");
+    assert_eq!(doc.elements[doc.node].attrs["size"], "54,28");
+    let vertical = fs::read(&path).unwrap();
+    ws.ungroup().unwrap();
+    assert_eq!(ws.doc().unwrap().selection(), vec![0, 2]);
+    assert!(!fs::read_to_string(&path).unwrap().contains("group"));
+    ws.history(false).unwrap();
+    assert_eq!(fs::read(&path).unwrap(), vertical);
+    assert!(ws.doc().unwrap().group_selected());
+    ws.history(true).unwrap();
+    for _ in 0..5 {
+        ws.history(false).unwrap();
+    }
+    assert_eq!(fs::read_to_string(&path).unwrap(), original);
+}
+#[test]
+fn group_protects_members_references_and_external_edits() {
+    for (flag, rel) in [
+        ("locked=\"true\"", ""),
+        ("", "<relation target=\"g\" sidePair=\"left-left\"/>"),
+    ] {
+        let (dir, mut ws) = fixture();
+        let path = dir.path().join("assets/Basic/Panel/A.xml");
+        let xml = format!(
+            r#"<component size="100,60"><displayList><group id="g" xy="5,5" size="35,20" advanced="true"/><graph id="a" group="g" xy="5,5" size="20,20" {flag}/><graph id="b" group="g" xy="30,5" size="10,10"/><graph id="c" xy="40,0" size="12,12">{rel}</graph></displayList></component>"#
+        );
+        fs::write(&path, &xml).unwrap();
+        open(&mut ws, "a1");
+        assert!(ws.ungroup().is_err());
+        assert!(ws.group_layout("hz", 10).is_err());
+        if !flag.is_empty() {
+            assert!(ws.begin_move(2).is_err());
+        }
+        assert_eq!(fs::read_to_string(&path).unwrap(), xml);
+        assert!(ws.doc().unwrap().undo.is_empty());
+    }
+    let (dir, mut ws) = fixture();
+    let path = dir.path().join("assets/Basic/Panel/A.xml");
+    let xml = r#"<component size="100,60"><displayList><graph id="a" xy="2,5" size="10,10"/><graph id="b" xy="40,5" size="20,10"/></displayList></component>"#;
+    fs::write(&path, xml).unwrap();
+    open(&mut ws, "a1");
+    ws.toggle_selection(1);
+    ws.group_selection().unwrap();
+    let grouped = fs::read_to_string(&path).unwrap();
+    assert!(ws.group_layout("vt", 65537).is_err());
+    assert_eq!(fs::read_to_string(&path).unwrap(), grouped);
+    let external = grouped.replace("100,60", "100,61");
+    fs::write(&path, &external).unwrap();
+    assert!(ws.group_layout("hz", 2).is_err());
+    assert!(ws.history(false).is_err());
+    assert_eq!(fs::read_to_string(&path).unwrap(), external);
+}
+#[test]
+fn group_copy_paste_keeps_members_together() {
+    let (dir, mut ws) = fixture();
+    let path = dir.path().join("assets/Basic/Panel/A.xml");
+    let xml = r#"<component size="100,60"><displayList><graph id="a" xy="2,5" size="10,10" type="rect"/><graph id="b" xy="40,5" size="20,10" type="rect"/></displayList></component>"#;
+    fs::write(&path, xml).unwrap();
+    open(&mut ws, "a1");
+    ws.toggle_selection(1);
+    ws.group_selection().unwrap();
+    let grouped = fs::read(&path).unwrap();
+    let frame = fgui_render::Renderer::default()
+        .render(&ws.project, "Basic", "a1")
+        .unwrap();
+    ws.marquee(&frame.hits, [0., 0.], [15., 20.], false);
+    assert!(ws.doc().unwrap().group_selected());
+    ws.copy_selection().unwrap();
+    ws.paste().unwrap();
+    let doc = ws.doc().unwrap();
+    assert_ne!(doc.elements[2].id, doc.elements[5].id);
+    assert_eq!(doc.elements[3].attrs["group"], doc.elements[5].id);
+    assert_eq!(doc.elements[4].attrs["group"], doc.elements[5].id);
+    assert!(doc.group_selected());
+    ws.nudge([1, 0]).unwrap();
+    assert_eq!(ws.doc().unwrap().elements[3].attrs["xy"], "13,15");
+    ws.history(false).unwrap();
+    ws.history(false).unwrap();
+    assert_eq!(fs::read(&path).unwrap(), grouped);
+}
+#[test]
 fn independent_history_and_redo_invalidation() {
     let (dir, mut ws) = fixture();
     open(&mut ws, "a1");

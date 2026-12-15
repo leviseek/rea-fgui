@@ -211,6 +211,30 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
     key(window, cx, "ctrl-c");
     key(window, cx, "ctrl-v");
     assert_eq!(editor.read(cx).ws.doc().unwrap().elements.len(), 4);
+    let before_group = fs::read(file).unwrap();
+    editor.update(cx, |this, cx| {
+        this.ws.toggle_selection(0);
+        cx.notify();
+    });
+    redraw(window, cx);
+    key(window, cx, "ctrl-g");
+    assert!(editor.read(cx).ws.doc().unwrap().group_selected());
+    key(window, cx, "right");
+    let doc = editor.read(cx).ws.doc().unwrap();
+    assert_eq!(doc.elements[0].attrs["xy"], "72,30");
+    assert_eq!(doc.elements[2].attrs["xy"], "82,40");
+    key(window, cx, "ctrl-shift-g");
+    assert_eq!(editor.read(cx).ws.doc().unwrap().selection(), vec![0, 1]);
+    for _ in 0..3 {
+        editor.update(cx, |this, cx| this.history(false, cx));
+        redraw(window, cx);
+    }
+    assert_eq!(fs::read(file).unwrap(), before_group);
+    editor.update(cx, |this, cx| {
+        this.ws.select_only(2);
+        cx.notify();
+    });
+    redraw(window, cx);
     key(window, cx, "delete");
     assert_eq!(editor.read(cx).ws.doc().unwrap().elements.len(), 2);
     let resource = editor

@@ -14,6 +14,10 @@ use std::path::PathBuf;
 /// 一条结构操作。
 #[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
 pub struct StructOp {
+    /// IDs of the display-list siblings selected for grouping.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub members: Vec<String>,
+
     /// add | remove | move | clone | restore | gear
     pub op: String,
     pub package: String,
@@ -302,7 +306,8 @@ impl Project {
 
             for op in group {
                 match op.op.as_str() {
-                    "relation" | "unrelate" | "resize_layout" | "restore_layout" => {
+                    "group" | "ungroup" | "group_layout" | "relation" | "unrelate"
+                    | "resize_layout" | "restore_layout" => {
                         let old = fgui_xml::write_raw_element(&comp.doc.root);
                         match op.op.as_str() {
                             "restore_layout" => {
@@ -327,6 +332,11 @@ impl Project {
                                         .map_err(|_| Error::Invalid("无效尺寸".into()))
                                 };
                                 comp.resize_layout([parse(x)?, parse(y)?])?;
+                            }
+                            "group" | "ungroup" | "group_layout" => {
+                                if let Some(id) = comp.edit_group(op)? {
+                                    created_ids.push(id);
+                                }
                             }
                             _ => comp.edit_relation(op)?,
                         }

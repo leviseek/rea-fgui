@@ -18,6 +18,7 @@ pub mod commands;
 pub mod controlleredit;
 pub mod createproject;
 pub mod fontedit;
+mod groups;
 pub mod journal;
 pub mod listedit;
 mod lock;

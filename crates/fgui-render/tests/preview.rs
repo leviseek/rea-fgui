@@ -1,6 +1,100 @@
 use fgui_model::Project;
 use fgui_render::Renderer;
 use std::fs;
+
+#[test]
+fn nested_motion_links_instance_clocks_and_stops() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("assets/P");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("package.xml"),r#"<packageDescription id="abcdefgh"><resources><component id="a" name="A.xml" path="/"/><component id="b" name="B.xml" path="/"/></resources></packageDescription>"#).unwrap();
+    let parent = r#"<component size="24,10"><displayList><component id="active" src="b" xy="0,0"/><component id="idle" src="b" xy="0,5"/></displayList>
+ <transition name="twice" fps="24"><item type="Transition" time="6" target="active" value="move,2"/></transition>
+ <transition name="stop" fps="24"><item type="Transition" time="6" target="active" value="move,-1"/><item type="Transition" time="18" target="active" value="move,0"/></transition>
+ <transition name="loop" fps="24"><item type="Transition" time="6" target="active" value="move,-1"/></transition>
+ <transition name="broken"><item type="Transition" time="3" target="active" value="absent,1"/></transition></component>"#;
+    let child = r##"<component size="24,5"><displayList><graph id="dot" type="rect" xy="0,0" size="3,3" fillColor="#ff0000"/></displayList><transition name="move" fps="12"><item type="XY" target="dot" time="0" tween="true" duration="12" startValue="0,0" endValue="12,0" ease="Linear"/></transition></component>"##;
+    fs::write(dir.join("A.xml"), parent).unwrap();
+    fs::write(dir.join("B.xml"), child).unwrap();
+    let project = Project::open(tmp.path()).unwrap();
+    let pkg = &project.packages[0];
+    let base = project.load_component(pkg, "a").unwrap();
+    let clips = fgui_render::Transition::read_linked(&project, pkg, &base);
+    assert_eq!(clips[0].skipped, 0);
+    assert_eq!(clips[0].duration, 54.);
+    assert!(!clips[0].looping);
+    assert_eq!(clips[1].duration, 18.);
+    assert!(!clips[1].looping);
+    assert!(clips[2].looping);
+    assert_eq!(clips[3].skipped, 1);
+    let mut renderer = Renderer::default();
+    for (idx, f, x) in [
+        (0, 18., 6),
+        (0, 30., 0),
+        (0, 42., 6),
+        (0, 54., 12),
+        (0, 5., 0),
+        (1, 90., 6),
+        (2, 90., 6),
+        (0, 18., 6),
+    ] {
+        let frame = renderer
+            .render_transition(&project, pkg, &base, &Default::default(), &clips[idx], f)
+            .unwrap();
+        assert_eq!(
+            frame.pixels[(x + 1, 1)].0,
+            [255, 0, 0, 255],
+            "clip {idx}, frame {f}"
+        );
+        assert_eq!(frame.pixels[(1, 6)].0, [255, 0, 0, 255]);
+        if x > 0 {
+            assert_eq!(frame.pixels[(1, 1)].0, [32, 32, 32, 255]);
+        }
+    }
+    assert_eq!(fs::read_to_string(dir.join("A.xml")).unwrap(), parent);
+    assert_eq!(fs::read_to_string(dir.join("B.xml")).unwrap(), child);
+}
+#[test]
+fn nested_motion_cross_package_chain_and_cycle() {
+    let tmp = tempfile::tempdir().unwrap();
+    let assets = tmp.path().join("assets");
+    for (dir, id, resources) in [
+        (
+            "P",
+            "abcdefgh",
+            r#"<component id="a" name="A.xml" path="/"/>"#,
+        ),
+        (
+            "Q",
+            "ijklmnop",
+            r#"<component id="b" name="B.xml" path="/"/><component id="c" name="C.xml" path="/"/>"#,
+        ),
+    ] {
+        fs::create_dir_all(assets.join(dir)).unwrap();
+        fs::write(assets.join(dir).join("package.xml"),format!(r#"<packageDescription id="{id}"><resources>{resources}</resources></packageDescription>"#)).unwrap();
+    }
+    fs::write(assets.join("P/A.xml"),r#"<component size="20,6"><displayList><component id="inst" pkg="ijklmnop" src="b"/></displayList><transition name="parent" fps="24"><item type="Transition" time="4" target="inst" value="middle,1"/></transition></component>"#).unwrap();
+    fs::write(assets.join("Q/B.xml"),r#"<component size="20,6"><displayList><component id="inst" src="c"/></displayList><transition name="middle" fps="12"><item type="Transition" time="3" target="inst" value="leaf,1"/></transition></component>"#).unwrap();
+    fs::write(assets.join("Q/C.xml"),r##"<component size="20,6"><displayList><graph id="dot" type="rect" size="3,3" fillColor="#ff0000"/><component id="cycle" src="a" pkg="abcdefgh" visible="false"/></displayList><transition name="leaf" fps="6"><item type="Transition" time="0" target="cycle" value="parent,1"/><item type="XY" target="dot" time="0" tween="true" duration="6" startValue="0,0" endValue="12,0" ease="Linear"/></transition></component>"##).unwrap();
+    let project = Project::open(tmp.path()).unwrap();
+    let pkg = project.package_by_id("abcdefgh").unwrap();
+    let base = project.load_component(pkg, "a").unwrap();
+    let clip = fgui_render::Transition::read_linked(&project, pkg, &base).remove(0);
+    assert_eq!(clip.skipped, 1);
+    assert_eq!(clip.duration, 34.);
+    assert!(!clip.looping);
+    let mut renderer = Renderer::default();
+    for (frame, x) in [(22., 6), (34., 12), (8., 0)] {
+        let output = renderer
+            .render_transition(&project, pkg, &base, &Default::default(), &clip, frame)
+            .unwrap();
+        assert_eq!(
+            output.pixels[(x + 1, 1)].0,
+            [255, 0, 0, 255],
+            "frame {frame}"
+        );
+    }
+}
 #[test]
 fn nested_clip_gear_and_recursion() {
     let tmp = tempfile::tempdir().unwrap();

@@ -1,4 +1,5 @@
 //! Frame-addressed FairyGUI preview. Every seek starts from the same design snapshot.
+mod nested;
 use fgui_model::Component;
 use fgui_xml::{Element, Node};
 
@@ -11,6 +12,7 @@ pub struct Transition {
     /// The rail covers one representative span; sampling still uses absolute time.
     pub looping: bool,
     tracks: Vec<Track>,
+    children: Vec<nested::Trigger>,
 }
 struct Track {
     target: String,
@@ -195,6 +197,7 @@ impl Transition {
                     looping: false,
                     skipped: 0,
                     tracks: vec![],
+                    children: vec![],
                 };
                 for e in tr.elems().filter(|e| e.name == "item") {
                     let start = at(e, "time");

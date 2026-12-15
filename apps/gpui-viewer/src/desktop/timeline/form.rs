@@ -201,7 +201,7 @@ impl Editor {
             return;
         };
         let result = self.ws.motion_draft(&op).and_then(|base| {
-            let clip = fgui_render::Transition::read(&base)
+            let clip = linked_clips(&self.ws, &base)
                 .into_iter()
                 .find(|c| c.name == op.element)
                 .ok_or("找不到动效")?;

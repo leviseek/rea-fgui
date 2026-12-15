@@ -365,12 +365,14 @@ impl Editor {
                 return;
             };
             let pkg = &self.ws.project.packages[self.ws.entries[doc.entry].package];
-            let sample = p.clip.sample(&p.base, p.frame);
-            match self
-                .preview
-                .renderer
-                .render_component(&self.ws.project, pkg, &sample, &doc.pages)
-            {
+            match self.preview.renderer.render_transition(
+                &self.ws.project,
+                pkg,
+                &p.base,
+                &doc.pages,
+                &p.clip,
+                p.frame,
+            ) {
                 Ok(frame) => p
                     .record
                     .update(frame.hits, [frame.pixels.width(), frame.pixels.height()]),
@@ -434,7 +436,7 @@ impl Editor {
             .unwrap()
             .insert(d.field.into(), encoded.clone());
         let result = self.ws.motion_draft(&d.op).and_then(|base| {
-            let clip = Transition::read(&base)
+            let clip = linked_clips(&self.ws, &base)
                 .into_iter()
                 .find(|c| c.name == p.clip.name)
                 .ok_or("动效不存在")?;

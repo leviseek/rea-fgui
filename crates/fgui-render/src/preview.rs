@@ -271,6 +271,7 @@ struct Scene<'a> {
     project: &'a Project,
     renderer: &'a mut Renderer,
     frame: Frame,
+    motion: Option<(&'a crate::Transition, f64)>,
     stack: Vec<PathBuf>,
     remaining: usize,
 }
@@ -335,6 +336,33 @@ impl Renderer {
         comp: &Component,
         selected: &std::collections::BTreeMap<String, String>,
     ) -> Result<Frame, String> {
+        self.render_scene(project, pkg, comp, selected, None)
+    }
+    pub fn render_transition(
+        &mut self,
+        project: &Project,
+        pkg: &Package,
+        base: &Component,
+        selected: &std::collections::BTreeMap<String, String>,
+        clip: &crate::Transition,
+        frame: f64,
+    ) -> Result<Frame, String> {
+        self.render_scene(
+            project,
+            pkg,
+            &clip.sample(base, frame),
+            selected,
+            Some((clip, frame)),
+        )
+    }
+    fn render_scene(
+        &mut self,
+        project: &Project,
+        pkg: &Package,
+        comp: &Component,
+        selected: &std::collections::BTreeMap<String, String>,
+        motion: Option<(&crate::Transition, f64)>,
+    ) -> Result<Frame, String> {
         let [w, mut h] = pair(comp.doc.root.attr("size"));
         // 底部扩展关系会随控制器首页的目标组位移改变根画布高度。
         let root = &comp.doc.root;
@@ -384,6 +412,7 @@ impl Renderer {
             project,
             renderer: self,
             frame,
+            motion,
             stack: vec![],
             remaining: 20000,
         };
@@ -459,6 +488,8 @@ impl<'a> Scene<'a> {
         host: Option<&Element>,
         opacity: u8,
     ) {
+        // Consume the incoming clock so list templates and unrelated siblings stay static.
+        let motion = self.motion.take();
         if self.stack.len() >= 32 || self.stack.contains(&comp.path) {
             self.frame.warnings.insert("cycle".into());
             return;
@@ -890,7 +921,14 @@ impl<'a> Scene<'a> {
                             }
                         }
                     }
-                    scene.component(target, &c, b, clip, Some(&instance), alpha);
+                    let nested = motion.and_then(|(parent, f)| parent.child_at(el.attr("id")?, f));
+                    if let Some((child, time)) = nested {
+                        let sampled = child.sample(&c, time);
+                        scene.motion = nested;
+                        scene.component(target, &sampled, b, clip, Some(&instance), alpha);
+                    } else {
+                        scene.component(target, &c, b, clip, Some(&instance), alpha);
+                    }
                     return;
                 }
                 let tint = gear("gearColor")

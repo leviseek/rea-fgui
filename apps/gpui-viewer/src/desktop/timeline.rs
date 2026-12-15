@@ -18,6 +18,13 @@ pub(super) struct Player {
     pub(super) dragging: bool,
     error: Option<String>,
 }
+fn linked_clips(ws: &Workspace, base: &fgui_model::Component) -> Vec<fgui_render::Transition> {
+    let Some(doc) = ws.doc() else {
+        return vec![];
+    };
+    let pkg = &ws.project.packages[ws.entries[doc.entry].package];
+    fgui_render::Transition::read_linked(&ws.project, pkg, base)
+}
 impl Player {
     pub(super) fn advance(&mut self, now: Instant) {
         if let Some((start, first)) = self.started {
@@ -147,7 +154,7 @@ impl Editor {
             return;
         };
         let result = doc.motion_snapshot(&self.ws).and_then(|base| {
-            let clip = fgui_render::Transition::read(&base)
+            let clip = linked_clips(&self.ws, &base)
                 .into_iter()
                 .nth(index)
                 .ok_or("动效不存在")?;
@@ -186,12 +193,13 @@ impl Editor {
                 cx.drop_image(old, Some(window));
             }
             self.preview.renderer.list_selection = doc.item_preview.clone();
-            let sample = p.clip.sample(&p.base, frame);
-            match self.preview.renderer.render_component(
+            match self.preview.renderer.render_transition(
                 &self.ws.project,
                 &self.ws.project.packages[entry.package],
-                &sample,
+                &p.base,
                 &doc.pages,
+                &p.clip,
+                frame,
             ) {
                 Ok(rendered) => {
                     p.record.update(

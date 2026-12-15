@@ -188,7 +188,7 @@ impl Editor {
             .and_then(|mut op| {
                 op.attrs = Some(BTreeMap::from([(field.to_owned(), n.to_string())]));
                 let base = self.ws.motion_draft(&op)?;
-                let clip = fgui_render::Transition::read(&base)
+                let clip = linked_clips(&self.ws, &base)
                     .into_iter()
                     .find(|c| c.name == p.clip.name)
                     .ok_or("找不到动效")?;

@@ -35,6 +35,9 @@ pub struct TextInput {
     focus_handle: FocusHandle,
     pub content: SharedString,
     placeholder: SharedString,
+    preview: bool,
+    password: bool,
+    limit: usize,
     selected_range: Range<usize>,
     selection_reversed: bool,
     marked_range: Option<Range<usize>>,
@@ -102,6 +105,9 @@ impl TextInput {
         cx: &mut Context<Self>,
     ) {
         _window.focus(&self.focus_handle);
+        if self.preview {
+            cx.stop_propagation();
+        }
         self.is_selecting = true;
 
         if event.modifiers.shift {
@@ -137,6 +143,9 @@ impl TextInput {
     }
 
     fn copy(&mut self, _: &Copy, _: &mut Window, cx: &mut Context<Self>) {
+        if self.password {
+            return;
+        }
         if !self.selected_range.is_empty() {
             cx.write_to_clipboard(ClipboardItem::new_string(
                 self.content[self.selected_range.clone()].to_string(),
@@ -144,6 +153,9 @@ impl TextInput {
         }
     }
     fn cut(&mut self, _: &Cut, window: &mut Window, cx: &mut Context<Self>) {
+        if self.password {
+            return;
+        }
         if !self.selected_range.is_empty() {
             cx.write_to_clipboard(ClipboardItem::new_string(
                 self.content[self.selected_range.clone()].to_string(),
@@ -181,7 +193,7 @@ impl TextInput {
         if position.y > bounds.bottom() {
             return self.content.len();
         }
-        line.closest_index_for_x(position.x - bounds.left())
+        self.source_index(line.closest_index_for_x(position.x - bounds.left()))
     }
 
     fn select_to(&mut self, offset: usize, cx: &mut Context<Self>) {
@@ -255,6 +267,9 @@ impl TextInput {
             focus_handle: cx.focus_handle(),
             content: "".into(),
             placeholder: placeholder.into(),
+            preview: false,
+            password: false,
+            limit: 0,
             selected_range: 0..0,
             selection_reversed: false,
             marked_range: None,
@@ -262,6 +277,68 @@ impl TextInput {
             last_bounds: None,
             is_selecting: false,
         }
+    }
+    pub fn preview_field(
+        prompt: String,
+        text: String,
+        password: bool,
+        limit: usize,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let mut field = Self::new("", cx);
+        field.placeholder = prompt.into();
+        field.password = password;
+        field.limit = limit;
+        field.preview = true;
+        let initial = field.fit(0..0, &text);
+        field.set(initial, cx);
+        field.selected_range = 0..0;
+        field
+    }
+    fn fit(&self, range: Range<usize>, value: &str) -> String {
+        let mut value = value.to_owned();
+        if self.preview {
+            value.retain(|ch| !matches!(ch, '\n' | '\r' | '\t'));
+        }
+        if self.limit > 0 {
+            let used = self.content[..range.start].graphemes(true).count()
+                + self.content[range.end..].graphemes(true).count();
+            if let Some((end, _)) = value
+                .grapheme_indices(true)
+                .nth(self.limit.saturating_sub(used))
+            {
+                value.truncate(end);
+            }
+        }
+        value
+    }
+    pub fn display_text(&self) -> String {
+        if self.password {
+            "•".repeat(self.content.graphemes(true).count())
+        } else {
+            self.content.to_string()
+        }
+    }
+    // Layout offsets address the masked string; editor selections address the original UTF-8 bytes.
+    fn display_index(&self, offset: usize) -> usize {
+        if self.password {
+            self.content[..offset].graphemes(true).count() * '•'.len_utf8()
+        } else {
+            offset
+        }
+    }
+    fn source_index(&self, offset: usize) -> usize {
+        if self.password {
+            self.content
+                .grapheme_indices(true)
+                .nth(offset / '•'.len_utf8())
+                .map_or(self.content.len(), |(i, _)| i)
+        } else {
+            offset.min(self.content.len())
+        }
+    }
+    fn display_range(&self, range: &Range<usize>) -> Range<usize> {
+        self.display_index(range.start)..self.display_index(range.end)
     }
     pub fn set(&mut self, text: String, cx: &mut Context<Self>) {
         self.content = text.into();
@@ -285,7 +362,11 @@ impl EntityInputHandler for TextInput {
     ) -> Option<String> {
         let range = self.range_from_utf16(&range_utf16);
         actual_range.replace(self.range_to_utf16(&range));
-        Some(self.content[range].to_string())
+        if self.password {
+            Some("•".repeat(self.content[range].encode_utf16().count()))
+        } else {
+            Some(self.content[range].to_string())
+        }
     }
 
     fn selected_text_range(
@@ -327,6 +408,8 @@ impl EntityInputHandler for TextInput {
             .or(self.marked_range.clone())
             .unwrap_or(self.selected_range.clone());
 
+        let fitted = self.fit(range.clone(), new_text);
+        let new_text = fitted.as_str();
         self.content =
             (self.content[0..range.start].to_owned() + new_text + &self.content[range.end..])
                 .into();
@@ -349,6 +432,8 @@ impl EntityInputHandler for TextInput {
             .or(self.marked_range.clone())
             .unwrap_or(self.selected_range.clone());
 
+        let fitted = self.fit(range.clone(), new_text);
+        let new_text = fitted.as_str();
         self.content =
             (self.content[0..range.start].to_owned() + new_text + &self.content[range.end..])
                 .into();
@@ -382,11 +467,11 @@ impl EntityInputHandler for TextInput {
         let range = self.range_from_utf16(&range_utf16);
         Some(Bounds::from_corners(
             point(
-                bounds.left() + last_layout.x_for_index(range.start),
+                bounds.left() + last_layout.x_for_index(self.display_index(range.start)),
                 bounds.top(),
             ),
             point(
-                bounds.left() + last_layout.x_for_index(range.end),
+                bounds.left() + last_layout.x_for_index(self.display_index(range.end)),
                 bounds.bottom(),
             ),
         ))
@@ -401,7 +486,7 @@ impl EntityInputHandler for TextInput {
         let line_point = self.last_bounds?.localize(&point)?;
         let last_layout = self.last_layout.as_ref()?;
 
-        if last_layout.text != self.content {
+        if self.password || last_layout.text != self.content {
             return None;
         }
         let utf8_index = last_layout.index_for_x(line_point.x)?;
@@ -462,9 +547,13 @@ impl Element for TextElement {
         cx: &mut App,
     ) -> Self::PrepaintState {
         let input = self.input.read(cx);
-        let content = input.content.clone();
-        let selected_range = input.selected_range.clone();
-        let cursor = input.cursor_offset();
+        let content: SharedString = if input.password {
+            input.display_text().into()
+        } else {
+            input.content.clone()
+        };
+        let selected_range = input.display_range(&input.selected_range);
+        let cursor = input.display_index(input.cursor_offset());
         let style = window.text_style();
 
         let (display_text, text_color) = if content.is_empty() {
@@ -481,7 +570,11 @@ impl Element for TextElement {
             underline: None,
             strikethrough: None,
         };
-        let runs = if let Some(marked_range) = input.marked_range.as_ref() {
+        let runs = if let Some(marked_range) = input
+            .marked_range
+            .as_ref()
+            .map(|range| input.display_range(range))
+        {
             vec![
                 TextRun {
                     len: marked_range.start,
@@ -566,8 +659,10 @@ impl Element for TextElement {
         let focus_handle = input.focus_handle.clone();
         let mut bounds = bounds;
         if let Some(line) = &prepaint.line {
-            bounds.origin.x -=
-                (line.x_for_index(input.cursor_offset()) - bounds.size.width + px(3.)).max(px(0.));
+            bounds.origin.x -= (line.x_for_index(input.display_index(input.cursor_offset()))
+                - bounds.size.width
+                + px(3.))
+            .max(px(0.));
         }
         window.handle_input(
             &focus_handle,

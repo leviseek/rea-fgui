@@ -994,5 +994,60 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         assert_eq!(fs::read_to_string(file).unwrap(), widgets);
     });
     redraw(window, cx);
+    use gpui::EntityInputHandler as _;
+    let form_xml = r#"<component size="220,130"><displayList><text input="true" id="user" xy="10,10" size="160,26" prompt="昵称" maxLength="3" singleLine="true"/><inputtext id="skip" xy="10,42" size="160,26" editable="false" text="只读"/><inputtext id="pw" xy="10,74" size="160,26" password="true" maxLength="6" singleLine="true"/></displayList></component>"#;
+    fs::write(file, form_xml).unwrap();
+    editor.update(cx, |this, cx| {
+        let entry = this.ws.doc().unwrap().entry;
+        this.ws.close();
+        this.ws.open(entry).unwrap();
+        this.open_runtime(cx);
+    });
+    redraw(window, cx);
+    let (user, pw) = editor.update(cx, |this, cx| {
+        let fields = &this.runtime.as_ref().unwrap().fields;
+        assert_eq!(fields.len(), 2);
+        let user = fields[0].clone();
+        let pw = fields[1].clone();
+        window.focus(&user.focus_handle(cx));
+        (user, pw)
+    });
+    redraw(window, cx);
+    user.update(cx, |field, cx| {
+        field.replace_text_in_range(None, "白泽猫狗", window, cx)
+    });
+    assert_eq!(user.read(cx).content.as_ref(), "白泽猫");
+    user.update(cx, |field, cx| {
+        field.replace_text_in_range(Some(1..2), "🐱狗", window, cx)
+    });
+    assert_eq!(user.read(cx).content.as_ref(), "白🐱猫");
+    redraw(window, cx);
+    window.dispatch_keystroke(Keystroke::parse("tab").unwrap(), cx);
+    redraw(window, cx);
+    assert!(pw.focus_handle(cx).is_focused(window));
+    pw.update(cx, |field, cx| {
+        field.replace_text_in_range(None, "abc中文7x", window, cx)
+    });
+    assert_eq!(pw.read(cx).content.as_ref(), "abc中文7");
+    assert_eq!(pw.read(cx).display_text(), "••••••");
+    key(window, cx, "backspace");
+    assert_eq!(pw.read(cx).display_text(), "•••••");
+    key(window, cx, "ctrl-a");
+    key(window, cx, "ctrl-x");
+    assert_eq!(pw.read(cx).display_text(), "•••••");
+    window.dispatch_keystroke(Keystroke::parse("shift-tab").unwrap(), cx);
+    redraw(window, cx);
+    assert!(user.focus_handle(cx).is_focused(window));
+    editor.update(cx, |this, cx| {
+        this.open_runtime(cx);
+        assert!(this.runtime.as_ref().unwrap().fields[0]
+            .read(cx)
+            .content
+            .is_empty());
+        this.exit_runtime(cx);
+        assert!(this.ws.doc().unwrap().undo.is_empty());
+        assert_eq!(fs::read_to_string(file).unwrap(), form_xml);
+    });
+    redraw(window, cx);
     println!("PASS: focus, arrows, text isolation, preview, Escape, drag, paste, delete, image drop and undo");
 }

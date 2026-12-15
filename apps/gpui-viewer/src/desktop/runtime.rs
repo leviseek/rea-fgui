@@ -1,4 +1,5 @@
 //! Runtime interaction is isolated from document selection, Gear state and undo history.
+mod fields;
 mod widgets;
 use super::*;
 use fgui_render::{HitMap, Renderer, Transition};
@@ -153,6 +154,8 @@ struct Playback {
     done: bool,
 }
 pub(super) struct Runtime {
+    pub(super) fields: Vec<Entity<TextInput>>,
+    field_indices: Vec<usize>,
     pub(super) widgets: widgets::Widgets,
     base: fgui_model::Component,
     clips: Vec<Transition>,
@@ -178,6 +181,8 @@ impl Runtime {
         let mut instances = Instances::default();
         instances.scan(ws, pkg, &base, &mut Vec::new());
         Ok(Self {
+            fields: Vec::new(),
+            field_indices: Vec::new(),
             widgets: widgets::Widgets::read(ws, pkg, &base),
             base,
             clips,
@@ -448,7 +453,10 @@ impl Editor {
         self.stop_audition();
         self.cancel_drag(cx);
         match Runtime::new(&self.ws) {
-            Ok(run) => self.runtime = Some(run),
+            Ok(mut run) => {
+                run.init_fields(cx);
+                self.runtime = Some(run);
+            }
             Err(e) => self.status = e,
         }
         cx.notify();
@@ -496,9 +504,16 @@ impl Editor {
             .min_h_0()
             .overflow_hidden()
             .child(
-                canvas(move |b, _, _| bounds.set(b), |_, _, _, _| {})
-                    .absolute()
-                    .size_full(),
+                canvas(
+                    move |b, window, _| {
+                        if bounds.replace(b) != b {
+                            window.request_animation_frame();
+                        }
+                    },
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .size_full(),
             )
             .on_scroll_wheel(cx.listener(|this, e: &gpui::ScrollWheelEvent, _, cx| {
                 if let Some(run) = &mut this.runtime {
@@ -541,6 +556,7 @@ impl Editor {
                     .object_fit(gpui::ObjectFit::Contain),
             );
         }
+        pane = run.field_layer(pane, window, cx);
         let label = run.error.clone().unwrap_or_else(|| {
             format!(
                 "{} 个按钮   {}   {}",

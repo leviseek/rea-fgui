@@ -1,0 +1,198 @@
+//! Real GPUI window, isolated project, application-local input only.
+use super::*;
+use crate::input;
+use gpui::{
+    App, Application, Entity, Focusable, Keystroke, Modifiers, MouseDownEvent, MouseMoveEvent,
+    MouseUpEvent, PlatformInput, Window, WindowBounds, WindowOptions,
+};
+use std::{fs, path::Path};
+
+// Windows can report CW_USEDEFAULT as the size of a never-shown window.
+struct FixtureWindow(Entity<Editor>);
+impl Render for FixtureWindow {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .flex_none()
+            .w(px(1320.))
+            .h(px(800.))
+            .child(self.0.clone())
+    }
+}
+#[test]
+#[ignore = "需要原生图形会话，单独运行"]
+fn native_canvas_window() {
+    let temp = tempfile::tempdir().unwrap();
+    let assets = temp.path().join("assets/Basic");
+    fs::create_dir_all(&assets).unwrap();
+    fs::write(assets.join("package.xml"),r#"<packageDescription id="abcdefgh"><resources><component id="a1" name="A.xml" path="/"/></resources></packageDescription>"#).unwrap();
+    let file = assets.join("A.xml");
+    fs::write(&file,r##"<component size="200,100"><displayList><graph id="n1" name="box" xy="30,20" size="40,30" type="rect" lineSize="0" fillColor="#0099ff"/></displayList></component>"##).unwrap();
+    let project = fgui_model::Project::open(temp.path())
+        .unwrap()
+        .with_journal_dir(temp.path().join("logs"));
+    let passed = Rc::new(Cell::new(false));
+    let done = passed.clone();
+    Application::new().run(move |cx| {
+        input::bind(cx);
+        let window = cx
+            .open_window(
+                WindowOptions {
+                    show: false,
+                    focus: false,
+                    window_bounds: Some(WindowBounds::Windowed(Bounds::new(
+                        point(px(32.), px(32.)),
+                        size(px(1320.), px(800.)),
+                    ))),
+                    ..Default::default()
+                },
+                |window, cx| {
+                    let editor = cx.new(|cx| Editor::new(Workspace::new(project), window, cx));
+                    cx.new(|_| FixtureWindow(editor))
+                },
+            )
+            .unwrap();
+        cx.update_window(window.into(), |root, window, cx| {
+            let editor = root.downcast::<FixtureWindow>().unwrap().read(cx).0.clone();
+            exercise(&editor, window, cx, &file);
+            done.set(true);
+        })
+        .unwrap();
+        cx.quit();
+    });
+    assert!(passed.get(), "窗口回归未完成");
+}
+
+fn redraw(window: &mut Window, cx: &mut App) {
+    window.refresh();
+    window.draw(cx).clear();
+}
+fn key(window: &mut Window, cx: &mut App, k: &str) {
+    window.dispatch_keystroke(Keystroke::parse(k).unwrap(), cx);
+    redraw(window, cx);
+}
+fn pointer(window: &mut Window, cx: &mut App, position: Point<Pixels>, phase: &str) {
+    let button = MouseButton::Left;
+    let modifiers = Modifiers {
+        alt: true,
+        ..Default::default()
+    };
+    let event = match phase {
+        "down" => PlatformInput::MouseDown(MouseDownEvent {
+            button,
+            position,
+            modifiers,
+            click_count: 1,
+            first_mouse: false,
+        }),
+        "up" => PlatformInput::MouseUp(MouseUpEvent {
+            button,
+            position,
+            modifiers,
+            click_count: 1,
+        }),
+        "drag" => PlatformInput::MouseMove(MouseMoveEvent {
+            position,
+            modifiers,
+            pressed_button: Some(button),
+        }),
+        _ => unreachable!(),
+    };
+    // GPUI 0.2.2 的原生鼠标分发返回私有类型。使用与窗口绑定相同的处理函数。
+    let root = window
+        .root::<FixtureWindow>()
+        .flatten()
+        .unwrap()
+        .read(cx)
+        .0
+        .clone();
+    root.update(cx, |editor, cx| match event {
+        PlatformInput::MouseDown(e) => editor.canvas_down(&e, window, cx),
+        PlatformInput::MouseMove(e) => editor.canvas_move(&e, cx),
+        PlatformInput::MouseUp(e) => editor.release(coords(e.position), e.modifiers.alt, cx),
+        _ => unreachable!(),
+    });
+    redraw(window, cx);
+}
+fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &Path) {
+    redraw(window, cx);
+    redraw(window, cx);
+    let dpi = window.scale_factor();
+    println!("viewport {:?}", window.viewport_size());
+    let t = editor.read(cx).preview.stage.transform();
+    println!(
+        "native scale={dpi}, canvas={:?}, fit={}",
+        editor.read(cx).preview.stage.bounds.get(),
+        t.scale
+    );
+    assert!(t.scale > 0.5);
+    let pt = |x: f32, y: f32, dpi: f32| {
+        let logical = |k: usize, v: f32| px(((t.origin[k] + v * t.scale) * dpi).round() / dpi);
+        point(logical(0, x), logical(1, y))
+    };
+    let click = pt(50., 35., dpi);
+    pointer(window, cx, click, "down");
+    pointer(window, cx, click, "up");
+    assert!(
+        editor.read(cx).canvas_focus.is_focused(window),
+        "canvas focus"
+    );
+    key(window, cx, "right");
+    key(window, cx, "shift-down");
+    assert!(fs::read_to_string(file).unwrap().contains(r#"xy="31,30""#));
+    let search = editor.read(cx).search.clone();
+    window.focus(&search.focus_handle(cx));
+    redraw(window, cx);
+    let snapshot = fs::read(file).unwrap();
+    key(window, cx, "left");
+    assert!(search.focus_handle(cx).is_focused(window));
+    assert_eq!(fs::read(file).unwrap(), snapshot);
+    let value = editor.read(cx).value.clone();
+    editor.update(cx, |this, cx| {
+        this.editing = Some(("xy".into(), "31,30".into()));
+        this.value
+            .update(cx, |field, cx| field.set("31,30".into(), cx));
+        cx.notify();
+    });
+    redraw(window, cx);
+    window.focus(&value.focus_handle(cx));
+    redraw(window, cx);
+    key(window, cx, "left");
+    assert!(value.focus_handle(cx).is_focused(window));
+    assert_eq!(fs::read(file).unwrap(), snapshot);
+    let start = pt(51., 45., dpi);
+    pointer(window, cx, start, "down");
+    pointer(window, cx, start, "up");
+    assert!(
+        editor.read(cx).canvas_focus.is_focused(window),
+        "unchanged property must return focus"
+    );
+    let end = pt(61., 50., dpi);
+    pointer(window, cx, start, "down");
+    pointer(window, cx, end, "drag");
+    assert!(editor.read(cx).preview.live.is_some(), "live drag");
+    assert_eq!(fs::read(file).unwrap(), snapshot);
+    key(window, cx, "escape");
+    pointer(window, cx, end, "up");
+    assert_eq!(fs::read(file).unwrap(), snapshot);
+    for (i, scale) in [dpi, 1.25, 1.5, 2.0].into_iter().enumerate() {
+        let x = 51. + i as f32 * 10.;
+        let from = pt(x, 45., scale);
+        let to = pt(x + 10., 45., scale);
+        pointer(window, cx, from, "down");
+        pointer(window, cx, to, "drag");
+        pointer(window, cx, to, "up");
+        let xy = format!("{},30", 41 + i * 10);
+        assert_eq!(
+            editor.read(cx).ws.doc().unwrap().elements[0].attrs["xy"],
+            xy,
+            "scale={scale}"
+        );
+        assert!(fs::read_to_string(file)
+            .unwrap()
+            .contains(&format!("xy=\"{xy}\"")));
+    }
+    key(window, cx, "ctrl-c");
+    key(window, cx, "ctrl-v");
+    assert_eq!(editor.read(cx).ws.doc().unwrap().elements.len(), 2);
+    println!("PASS: focus, arrows, text isolation, preview, Escape, drag, paste");
+}

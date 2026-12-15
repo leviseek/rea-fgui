@@ -82,6 +82,12 @@ cargo test --locked --manifest-path apps/gpui-viewer/Cargo.toml
 在空白处拖动框选完全包围的元素；按住 Ctrl 可从元素上开始框选，Shift 追加。画布获得焦点后，方向键移动 1 个设计像素，Shift 配合方向键移动 10 个。Esc 取消当前手势。工具栏按选区外边界对齐，横向或纵向等距分布需要至少三个元素并保留首尾位置。
 Ctrl+C / Ctrl+V 在同一组件内复制粘贴可移动元素，每次偏移 10 像素。副本使用新 ID 和名称，同批元素的 relation 目标指向副本。粘贴、微调和排版均直接写入 XML，每次操作可整批撤销。
 
+原生窗口回归（需要 Windows 图形会话，单独运行）：隐藏窗口使用临时工程，键盘走 GPUI 分发，鼠标调用画布共用处理函数。日志报告实际窗口缩放；125%、150%、200% 另测设备像素取整后的逻辑坐标，不切换系统 DPI。
+
+```bash
+cargo test --locked --offline --manifest-path apps/gpui-viewer/Cargo.toml native_canvas_window -- --ignored --nocapture --test-threads=1
+```
+
 测量拖动时的 CPU 预览耗时（Git Bash，真实工程只读，需包含 Builder 下的 RelationLabel、TimelineView、LibraryView）：
 
 ```bash

@@ -226,6 +226,30 @@ impl Stage {
     }
 }
 impl Editor {
+    fn canvas_down(
+        &mut self,
+        e: &gpui::MouseDownEvent,
+        window: &mut gpui::Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.start_move(
+            coords(e.position),
+            e.modifiers.shift,
+            e.modifiers.control,
+            cx,
+        );
+        // leave 在属性值未变化时结束编辑；有未保存输入时保留输入框焦点。
+        if self.editing.is_none() {
+            window.focus(&self.canvas_focus);
+        }
+    }
+    fn canvas_move(&mut self, e: &gpui::MouseMoveEvent, cx: &mut Context<Self>) {
+        let s = &mut self.preview.stage;
+        if s.gesture.is_some() {
+            s.update(e.pressed_button, coords(e.position), e.modifiers.alt);
+            cx.notify();
+        }
+    }
     fn canvas_key(&mut self, e: &gpui::KeyDownEvent, cx: &mut Context<Self>) {
         let key = &e.keystroke;
         let m = key.modifiers;
@@ -522,15 +546,7 @@ impl Preview {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, e: &gpui::MouseDownEvent, window, cx| {
-                    if this.editing.is_none() {
-                        window.focus(&this.canvas_focus);
-                    }
-                    this.start_move(
-                        coords(e.position),
-                        e.modifiers.shift,
-                        e.modifiers.control,
-                        cx,
-                    )
+                    this.canvas_down(e, window, cx)
                 }),
             )
             .on_mouse_down(
@@ -543,13 +559,9 @@ impl Preview {
                     });
                 }),
             )
-            .on_mouse_move(cx.listener(|this, e: &gpui::MouseMoveEvent, _, cx| {
-                let s = &mut this.preview.stage;
-                if s.gesture.is_some() {
-                    s.update(e.pressed_button, coords(e.position), e.modifiers.alt);
-                    cx.notify();
-                }
-            }))
+            .on_mouse_move(
+                cx.listener(|this, e: &gpui::MouseMoveEvent, _, cx| this.canvas_move(e, cx)),
+            )
             .on_mouse_up(
                 MouseButton::Left,
                 cx.listener(|this, e: &gpui::MouseUpEvent, _, cx| {
@@ -593,6 +605,8 @@ impl Preview {
     }
 }
 
+#[cfg(test)]
+mod window_tests;
 #[cfg(test)]
 mod tests {
     use super::*;

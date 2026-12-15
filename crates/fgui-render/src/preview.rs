@@ -274,6 +274,8 @@ pub struct PreviewField {
 }
 #[derive(Default)]
 pub struct Renderer {
+    /// Opaque TestView backdrop. Design previews use the default dark canvas.
+    pub backdrop: Option<[u8; 3]>,
     pub preview_fields: Vec<PreviewField>,
     live_lists: Option<LiveLists>,
     lists_changed: bool,
@@ -662,8 +664,10 @@ impl Renderer {
         if w <= 0 || h <= 0 || w.max(h) > 8192 || w as u64 * h as u64 > 16_777_216 {
             return Err(format!("无效画布尺寸 {w} × {h}"));
         }
+        let [r, g, b] = self.backdrop.unwrap_or([32; 3]);
+        let backdrop = Rgba([r, g, b, 255]);
         let frame = Frame {
-            pixels: RgbaImage::from_pixel(w as u32, h as u32, Rgba([32, 32, 32, 255])),
+            pixels: RgbaImage::from_pixel(w as u32, h as u32, backdrop),
             warnings: BTreeSet::new(),
             hits: HitMap::default(),
         };
@@ -704,7 +708,7 @@ impl Renderer {
             }
             scene.frame.hits = HitMap::default();
             for pixel in scene.frame.pixels.pixels_mut() {
-                *pixel = Rgba([32, 32, 32, 255]);
+                *pixel = backdrop;
             }
             scene.motion = motion;
             scene.remaining = 20000;
@@ -1370,6 +1374,11 @@ impl<'a> Scene<'a> {
             } else {
                 el
             };
+            // A texture is sampled before blending; a flattened component is already composited.
+            let svg_texture = image
+                .as_ref()
+                .is_some_and(|(_, r)| r.name.to_ascii_lowercase().ends_with(".svg"))
+                && matches!(el.name.as_str(), "image" | "loader");
             let draw = |scene: &mut Self, mut b: Box2, clip: Box2| {
                 if let Some(c) = child {
                     let mut instance = el.clone();
@@ -1596,7 +1605,7 @@ impl<'a> Scene<'a> {
                 draw(self, local, local);
                 self.renderer.runtime_hits.space = parent_space;
                 let layer = std::mem::replace(&mut self.frame.pixels, parent);
-                let area = transform.paint(&mut self.frame, &layer, b, clip);
+                let area = transform.paint(&mut self.frame, &layer, b, clip, svg_texture);
                 if self.stack.len() == 1 && alpha > 0 && area.w > 0 && area.h > 0 {
                     self.frame.hits.0.push((index, area));
                 }

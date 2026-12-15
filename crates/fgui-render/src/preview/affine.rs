@@ -180,7 +180,14 @@ impl Affine {
             cos,
         })
     }
-    pub(super) fn paint(&self, frame: &mut Frame, src: &RgbaImage, b: Box2, clip: Box2) -> Box2 {
+    pub(super) fn paint(
+        &self,
+        frame: &mut Frame,
+        src: &RgbaImage,
+        b: Box2,
+        clip: Box2,
+        straight: bool,
+    ) -> Box2 {
         let [sx, sy] = self.scale;
         let (s, c) = (self.sin, self.cos);
         let (w, h) = (f64::from(b.w), f64::from(b.h));
@@ -208,7 +215,7 @@ impl Affine {
             for x in left..right {
                 let [u, v] = self.inverse(b, [f64::from(x) + 0.5, f64::from(y) + 0.5]);
                 if u >= 0. && v >= 0. && u < w && v < h {
-                    frame.blend(x, y, sample(src, u - 0.5, v - 0.5));
+                    frame.blend(x, y, sample(src, u - 0.5, v - 0.5, straight));
                 }
             }
         }
@@ -220,8 +227,9 @@ impl Affine {
         }
     }
 }
-// Interpolate premultiplied channels to avoid dark fringes around translucent icons.
-fn sample(img: &RgbaImage, x: f64, y: f64) -> [u8; 4] {
+// TestView samples straight RGBA on SVG textures. A flattened layer instead needs
+// alpha-weighted interpolation so invisible pixels do not darken its edges.
+fn sample(img: &RgbaImage, x: f64, y: f64, straight: bool) -> [u8; 4] {
     let x = x.max(0.);
     let y = y.max(0.);
     let (a, b) = (x as u32, y as u32);
@@ -231,8 +239,10 @@ fn sample(img: &RgbaImage, x: f64, y: f64) -> [u8; 4] {
     for (i, wx) in [(a, 1. - u), ((a + 1).min(img.width() - 1), u)] {
         for (j, wy) in [(b, 1. - v), ((b + 1).min(img.height() - 1), v)] {
             let p = img[(i, j)].0;
-            let weight = wx * wy * f64::from(p[3]);
-            alpha += weight;
+            let weight = wx * wy;
+            let coverage = weight * f64::from(p[3]);
+            alpha += coverage;
+            let weight = if straight { weight } else { coverage };
             for k in 0..3 {
                 channels[k] += weight * f64::from(p[k]);
             }
@@ -241,13 +251,21 @@ fn sample(img: &RgbaImage, x: f64, y: f64) -> [u8; 4] {
     if alpha == 0. {
         return [0; 4];
     }
-    let [r, g, b] = channels.map(|v| (v / alpha).round() as u8);
+    let divisor = if straight { 1. } else { alpha };
+    let [r, g, b] = channels.map(|v| (v / divisor).round() as u8);
     [r, g, b, alpha.round() as u8]
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn texture_and_flattened_layer_sample_transparent_edges_differently() {
+        let mut src = RgbaImage::new(2, 1);
+        src[(0, 0)] = image::Rgba([200, 100, 50, 255]);
+        assert_eq!(sample(&src, 0.5, 0., true), [100, 50, 25, 128]);
+        assert_eq!(sample(&src, 0.5, 0., false), [200, 100, 50, 128]);
+    }
     #[test]
     fn mirrored_child_respects_rotated_parent_clip_and_draw_order() {
         let root = Box2 {

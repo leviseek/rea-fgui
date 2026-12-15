@@ -141,6 +141,14 @@ cargo run -p fgui-render --example sweep -- "工程目录" out/gpui-g2
 输出目录包含每个组件的 PNG 和 `results.json`。按 `scripts/sets/287.txt` 逐张比较，
 使用 premult、背景 202020、像素容差 12；未全部达到 0.5% 时命令返回非零退出码。
 
+原生循环动效对照（默认使用仓库已有的四张 TestView 定格图）：
+
+```bash
+cargo run --locked --offline -p fgui-render --example motion_oracle -- "工程目录" out/gpui-motion
+```
+
+可在输出目录后追加参考目录、组件键和动效名（默认 `refs/runtime-trans Builder/RefreshButton.xml t0`）。命令按官方元数据中的 `transitionElapsed × fps` 采样，采用采集底色，逐像素比较 RGB；每张图尺寸须相同，任一通道差超过 12 的像素占比须 ≤0.5%。`native/`、`diff/` 与 `results.json` 的行顺序对应。`cycle/` 另存原生整帧序列，逐帧与下一圈比较（含接点）；此自检只适用于动效时长正好等于重复周期的循环，不能代替缺失的官方参考帧。
+
 ## 快速开始
 
 ```bash

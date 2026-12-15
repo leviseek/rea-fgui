@@ -279,6 +279,9 @@ impl Player {
             .child(format!("{}–{} 帧 · {} ms", a + 1, b + 1, span))
     }
     pub(super) fn shortcut(&mut self, key: &str) -> bool {
+        if self.offset_key(key) {
+            return true;
+        }
         if !self.rail_enabled() || self.draft.clip.frame_count() < 2 {
             return false;
         }

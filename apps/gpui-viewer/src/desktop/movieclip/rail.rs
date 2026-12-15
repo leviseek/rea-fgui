@@ -36,6 +36,7 @@ impl Player {
         if !self.rail_enabled() || i >= self.draft.clip.frame_count() {
             return;
         }
+        self.cancel_offset();
         let current = self.index(Instant::now());
         if self.started.is_some() {
             self.reset_selection(current);

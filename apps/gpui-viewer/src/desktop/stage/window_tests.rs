@@ -896,6 +896,20 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         p.finish_export(Ok(None));
         p.seek(0);
         assert_eq!(p.index(now), 0);
+        p.seek(0);
+        p.toggle_offset();
+        let bounds = Bounds::new(point(px(0.), px(0.)), size(px(180.), px(70.)));
+        p.start_offset(point(px(90.), px(30.)), bounds);
+        p.move_offset(point(px(101.), px(50.)));
+        p.end_offset(point(px(111.), px(40.)));
+        assert_eq!(p.frame_xy(), (2, 1));
+    });
+    redraw(window, cx);
+    key(window, cx, "left");
+    editor.update(cx, |this, cx| {
+        let p = this.movie.as_mut().unwrap();
+        assert_eq!(p.frame_xy(), (1, 1));
+        p.toggle_offset();
         p.seek(1);
         this.movie_fields(window, cx);
     });

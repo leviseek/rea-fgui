@@ -23,6 +23,7 @@ pub(super) enum Change {
     Duplicate,
     Remove,
     Move(isize),
+    Offset(i32, i32),
     Reorder(BTreeSet<usize>, usize),
     Delay(BTreeSet<usize>, i32),
     Swing,
@@ -241,6 +242,13 @@ impl Draft {
                 rest.splice(before..before, moved);
                 next.frames = rest;
             }
+            Change::Offset(x, y) => {
+                if i16::try_from(*x).is_err() || i16::try_from(*y).is_err() {
+                    return Err("偏移超出 -32768 到 32767 的范围".into());
+                }
+                next.frames[index].x = *x;
+                next.frames[index].y = *y;
+            }
             Change::Move(delta) => {
                 selected = index
                     .checked_add_signed(*delta)
@@ -341,6 +349,43 @@ mod tests {
         fs::write(dir.join("clip.jta"), bytes).unwrap();
         let project = Project::open(tmp.path()).unwrap();
         (tmp, project)
+    }
+
+    #[test]
+    fn onion_preview_and_offset_history_are_isolated() {
+        use super::super::onion::composite;
+        let (_tmp, project) = fixture();
+        let mut d = Draft::new(project.read_movieclip("P", "m").unwrap(), None).unwrap();
+        d.change(0, Change::Duplicate).unwrap();
+        d.change(1, Change::Offset(2, 0)).unwrap();
+        d.change(1, Change::Duplicate).unwrap();
+        d.change(2, Change::Offset(3, 0)).unwrap();
+        let original = d.clip.pixels(1).unwrap();
+        let preview = composite(&mut d.clip, 1, Some((0, 0)), true).unwrap();
+        assert_eq!(preview[(0, 0)][3], 255);
+        assert_eq!(preview[(2, 0)][3], 0);
+        for x in [1, 3] {
+            assert!((1..255).contains(&preview[(x, 0)][3]));
+        }
+        assert_eq!(d.clip.pixels(1).unwrap(), original);
+        assert_eq!(original[(1, 0)][3], 0);
+        assert_eq!(original[(2, 0)][3], 255);
+        assert_eq!(composite(&mut d.clip, 0, None, true).unwrap()[(3, 0)][3], 0);
+        assert!(d.change(1, Change::Offset(32768, 0)).is_err());
+        d.change(1, Change::Offset(-1, 0)).unwrap();
+        assert_eq!(d.clip.pixels(1).unwrap()[(0, 0)][3], 0);
+        let recovered = composite(&mut d.clip, 1, Some((2, 0)), false).unwrap();
+        assert_eq!(recovered, *original);
+        d.change(1, Change::Undo).unwrap();
+        assert_eq!(d.clip.pixels(1).unwrap(), original);
+        d.change(1, Change::Redo).unwrap();
+        d.save(&project).unwrap();
+        let saved = project.read_movieclip("P", "m").unwrap().state;
+        assert_eq!(
+            saved.frames.iter().map(|f| f.x).collect::<Vec<_>>(),
+            [1, -1, 3]
+        );
+        assert_eq!(saved.textures.len(), 1);
     }
 
     #[test]

@@ -1,6 +1,7 @@
 mod draft;
 mod export;
 mod import;
+mod onion;
 mod rail;
 mod sheet;
 mod transport;
@@ -18,6 +19,7 @@ enum Confirm {
 
 pub(super) struct Player {
     draft: Draft,
+    overlay: onion::Overlay,
     busy: bool,
     sheet: Option<sheet::Sheet>,
     refresh_rail: bool,
@@ -64,7 +66,7 @@ impl Player {
             Change::Reorder(group, _) => Some((group.range(..current).count(), group.len())),
             _ => None,
         };
-        let keep = matches!(change, Change::Delay(..));
+        let keep = matches!(change, Change::Delay(..) | Change::Offset(..));
         match self.draft.change(current, change) {
             Ok(i) => {
                 if let Some((rank, len)) = moved {
@@ -111,6 +113,7 @@ impl Player {
         self.timing.sample(self.elapsed(now)).0
     }
     pub(super) fn pause(&mut self, now: Instant) {
+        self.cancel_offset();
         self.dragging = false;
         if self.started.is_some() {
             self.reset_selection(self.index(now));
@@ -126,6 +129,8 @@ impl Player {
                 self.offset = 0;
             }
             self.reset_selection(self.index(now));
+            self.cancel_offset();
+            self.overlay.moving = false;
             self.started = Some(now);
         }
     }
@@ -173,6 +178,7 @@ impl Editor {
                     error: None,
                     draft,
                     busy: false,
+                    overlay: Default::default(),
                     sheet: None,
                     refresh_rail: true,
                     path,
@@ -239,8 +245,8 @@ impl Editor {
                 cx.drop_image(old, Some(window));
             }
             p.error = None;
-            match p.draft.clip.pixels(index) {
-                Ok(img) => self.motion_image = Some(render_image((*img).clone())),
+            match p.preview_pixels(index) {
+                Ok(img) => self.motion_image = Some(render_image(img)),
                 Err(e) => {
                     p.error = Some(e);
                     p.started = None;
@@ -395,6 +401,7 @@ impl Editor {
                 button("导出 PNG 序列")
                     .on_click(cx.listener(|this, _, _, cx| this.export_movie(cx))),
             );
+            tools = p.overlay_tools(tools, cx);
             let state = p.draft.clip.state();
             let f = &state.frames[index];
             if let Some(reason) = p.draft.readonly {
@@ -488,11 +495,7 @@ impl Editor {
             .justify_center()
             .p_4();
         if let Some(image) = &self.motion_image {
-            pane = pane.child(
-                gpui::img(image.clone())
-                    .size_full()
-                    .object_fit(gpui::ObjectFit::Contain),
-            );
+            pane = pane.child(p.offset_layer(image.clone(), cx));
         } else if let Some(error) = &p.error {
             pane = pane.child(error.clone());
         }

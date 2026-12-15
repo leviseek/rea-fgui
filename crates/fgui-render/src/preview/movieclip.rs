@@ -91,6 +91,17 @@ impl MovieClip {
             return Ok(img.clone());
         }
         let f = self.state.frames.get(index).ok_or("帧号越界")?;
+        let canvas = self.pixels_at(index, f.x, f.y)?;
+        if self.cached.len() >= 128 || (self.cached.len() + 1) * canvas.len() > 32 << 20 {
+            self.cached.clear();
+        }
+        let img = Arc::new(canvas);
+        self.cached.insert(index, img.clone());
+        Ok(img)
+    }
+    /// Render from the original texture so dragging a clipped frame can reveal hidden pixels.
+    pub fn pixels_at(&self, index: usize, x: i32, y: i32) -> Result<RgbaImage, String> {
+        let f = self.state.frames.get(index).ok_or("帧号越界")?;
         let (w, h) = (self.state.width as u32, self.state.height as u32);
         let mut canvas = RgbaImage::new(w, h);
         if f.texture >= 0 && f.width > 0 && f.height > 0 {
@@ -116,14 +127,9 @@ impl MovieClip {
             } else {
                 image::imageops::resize(&img, fw, fh, image::imageops::FilterType::Nearest)
             };
-            image::imageops::replace(&mut canvas, &img, f.x.into(), f.y.into());
+            image::imageops::replace(&mut canvas, &img, x.into(), y.into());
         }
-        if self.cached.len() >= 128 || (self.cached.len() + 1) * canvas.len() > 32 << 20 {
-            self.cached.clear();
-        }
-        let img = Arc::new(canvas);
-        self.cached.insert(index, img.clone());
-        Ok(img)
+        Ok(canvas)
     }
 }
 

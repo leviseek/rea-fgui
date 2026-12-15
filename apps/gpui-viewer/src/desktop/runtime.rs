@@ -234,6 +234,7 @@ pub(super) struct Runtime {
     bounds: Rc<Cell<Bounds<Pixels>>>,
     size: [f32; 2],
     renderer: Renderer,
+    movie_start: Instant,
     dirty: bool,
     error: Option<String>,
 }
@@ -266,6 +267,7 @@ impl Runtime {
             bounds: Default::default(),
             size: [0.; 2],
             renderer,
+            movie_start: Instant::now(),
             dirty: true,
             error: None,
         })
@@ -459,8 +461,14 @@ impl Runtime {
             .collect();
         self.dirty = false;
         let frames = self.player.frames(now, ws);
-        self.renderer
-            .render_motions(&ws.project, pkg, &self.base, &self.pages, &frames)
+        self.renderer.render_at(
+            &ws.project,
+            pkg,
+            &self.base,
+            &self.pages,
+            &frames,
+            now.saturating_duration_since(self.movie_start).as_millis() as u64,
+        )
     }
 }
 impl Editor {
@@ -500,7 +508,11 @@ impl Editor {
     pub(super) fn runtime_view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let run = self.runtime.as_mut().unwrap();
         run.dirty |= run.renderer.advance_lists(Instant::now());
-        if run.dirty || run.player.ticking() {
+        let movie_due = run
+            .renderer
+            .next_movieclip_ms()
+            .is_some_and(|time| run.movie_start.elapsed().as_millis() >= u128::from(time));
+        if run.dirty || run.player.ticking() || movie_due {
             if let Some(old) = self.motion_image.take() {
                 cx.drop_image(old, Some(window));
             }
@@ -521,7 +533,10 @@ impl Editor {
                 }
             }
         }
-        if run.player.ticking() || run.renderer.list_coasting() {
+        if run.player.ticking()
+            || run.renderer.list_coasting()
+            || run.renderer.next_movieclip_ms().is_some()
+        {
             window.request_animation_frame();
         }
         let bounds = run.bounds.clone();

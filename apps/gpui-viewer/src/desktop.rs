@@ -1,3 +1,4 @@
+mod movieclip;
 mod runtime;
 mod stage;
 mod timeline;
@@ -139,6 +140,7 @@ fn parse_size(raw: &str) -> Result<[i32; 2], String> {
 }
 struct Editor {
     runtime: Option<runtime::Runtime>,
+    movie: Option<movieclip::Player>,
     motion_form: Option<timeline::form::Form>,
     audition: timeline::audio::Audio,
     listening: Option<usize>,
@@ -192,6 +194,10 @@ impl Editor {
                 this.cancel_drag(cx);
                 this.track_finish(false, cx);
                 this.record_end(false, cx);
+                if let Some(p) = &mut this.movie {
+                    p.pause(std::time::Instant::now());
+                    cx.notify();
+                }
                 if let Some(p) = &mut this.motion {
                     p.deactivate();
                     cx.notify();
@@ -232,6 +238,7 @@ impl Editor {
             audition: Default::default(),
             listening: None,
             runtime: None,
+            movie: None,
             motion: None,
             motion_image: None,
             layout_frame: None,
@@ -321,9 +328,11 @@ impl Editor {
             };
         }
     }
-    fn is_sound(&self, index: usize) -> bool {
+    fn resource_kind(&self, index: usize) -> &str {
         let e = &self.ws.entries[index];
-        self.ws.project.packages[e.package].info.resources[e.resource].kind == "sound"
+        self.ws.project.packages[e.package].info.resources[e.resource]
+            .kind
+            .as_str()
     }
     fn stop_audition(&mut self) {
         self.audition.stop();
@@ -379,7 +388,10 @@ impl Editor {
                             let (prefix, color) = match entry {
                                 None => (if this.ws.folded(&key) { "▸" } else { "▾" }, 0x93cfff),
                                 Some(j) if this.listening == Some(j) => ("停止", 0xffbd82),
-                                Some(j) if this.is_sound(j) => ("试听", 0x72dbc2),
+                                Some(j) if this.resource_kind(j) == "sound" => ("试听", 0x72dbc2),
+                                Some(j) if this.resource_kind(j) == "movieclip" => {
+                                    ("动画", 0x72dbc2)
+                                }
                                 Some(j) if this.ws.entries[j].component => ("◇", 0xeff4ff),
                                 _ => ("·", 0x96a7ba),
                             };
@@ -417,7 +429,10 @@ impl Editor {
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     match entry {
                                         None => this.ws.toggle(&key),
-                                        Some(j) if this.is_sound(j) => {
+                                        Some(j) if this.resource_kind(j) == "movieclip" => {
+                                            this.open_movie(j, cx)
+                                        }
+                                        Some(j) if this.resource_kind(j) == "sound" => {
                                             this.audition_sound(j, cx);
                                         }
                                         Some(j) if !this.ws.entries[j].component => {
@@ -1290,6 +1305,9 @@ impl Render for Editor {
             } else {
                 self.stop_audition();
             }
+        }
+        if self.movie.is_some() {
+            return self.movie_view(window, cx);
         }
         if self.runtime.is_some() {
             return self.runtime_view(window, cx);

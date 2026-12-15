@@ -1,6 +1,7 @@
 mod affine;
 mod design;
 mod drag;
+pub(crate) mod movieclip;
 mod scroll;
 use crate::{nine_slice, text::Fonts};
 use fgui_model::{Component, Package, Project, ResourceInfo};
@@ -288,6 +289,9 @@ pub struct Renderer {
     /// Transient editor selection in a root list; nested components keep their design state.
     pub list_selection: Option<(String, usize)>,
     images: HashMap<PathBuf, Arc<RgbaImage>>,
+    movies: HashMap<PathBuf, Result<movieclip::MovieClip, String>>,
+    movie_time: Option<u64>,
+    next_movieclip: Option<u64>,
     fonts: Fonts,
 }
 #[derive(Clone, Copy)]
@@ -605,7 +609,29 @@ impl Renderer {
         frame: f64,
     ) -> Result<Frame, String> {
         let motions = HashMap::from([(Vec::new(), vec![(clip, frame)])]);
-        self.render_motions(project, pkg, base, selected, &motions)
+        self.render_at(
+            project,
+            pkg,
+            base,
+            selected,
+            &motions,
+            (frame * 1000. / clip.fps) as u64,
+        )
+    }
+    /// Time is supplied by the caller, never read from the system clock during drawing.
+    pub fn render_at(
+        &mut self,
+        project: &Project,
+        pkg: &Package,
+        base: &Component,
+        selected: &std::collections::BTreeMap<String, String>,
+        local_motions: &Motions<'_>,
+        elapsed_ms: u64,
+    ) -> Result<Frame, String> {
+        self.movie_time = Some(elapsed_ms);
+        let result = self.render_motions(project, pkg, base, selected, local_motions);
+        self.movie_time = None;
+        result
     }
     /// Sample controller-triggered transitions by display-list instance path.
     /// Parent timeline triggers are composed first, then local actions in trigger order.
@@ -617,6 +643,7 @@ impl Renderer {
         selected: &std::collections::BTreeMap<String, String>,
         local_motions: &Motions<'_>,
     ) -> Result<Frame, String> {
+        self.next_movieclip = None;
         let motion = local_motions.get(&Vec::new()).cloned().unwrap_or_default();
         let sampled;
         let comp = if motion.is_empty() {
@@ -1164,7 +1191,10 @@ impl<'a> Scene<'a> {
             let res = id.and_then(|i| target.resource_by_id(i));
             let mut image = None;
             let mut child = None;
-            if matches!(el.name.as_str(), "image" | "loader" | "component") {
+            if matches!(
+                el.name.as_str(),
+                "image" | "loader" | "component" | "movieclip"
+            ) {
                 let Some(r) = res else {
                     self.frame
                         .warnings
@@ -1180,6 +1210,24 @@ impl<'a> Scene<'a> {
                         }
                         Err(_) => {
                             self.frame.warnings.insert(format!("component {}", r.name));
+                            continue;
+                        }
+                    }
+                } else if r.kind == "movieclip" {
+                    match self.renderer.movie_image(
+                        target.resource_file(r),
+                        el,
+                        gear("gearAnimation"),
+                    ) {
+                        Ok(img) => {
+                            let size = [img.width() as i32, img.height() as i32];
+                            image = Some((img, r));
+                            size
+                        }
+                        Err(e) => {
+                            self.frame
+                                .warnings
+                                .insert(format!("movieclip {}: {e}", r.name));
                             continue;
                         }
                     }

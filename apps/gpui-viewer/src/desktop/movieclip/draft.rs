@@ -1,0 +1,312 @@
+use fgui_model::{MovieclipEdit, MovieclipFile, MovieclipFrame, Project};
+use fgui_render::MovieClip;
+
+pub(super) const LABELS: [&str; 11] = [
+    "附加延迟",
+    "X",
+    "Y",
+    "帧宽",
+    "帧高",
+    "帧率",
+    "基础间隔",
+    "循环等待",
+    "画布宽",
+    "画布高",
+    "纹理编号",
+];
+#[derive(Clone)]
+pub(super) enum Change {
+    Apply([String; 11]),
+    Duplicate,
+    Remove,
+    Move(isize),
+    Swing,
+    Undo,
+    Redo,
+}
+
+// The history contains frame tables, never copies of PNG/JPEG payloads.
+#[derive(Clone, PartialEq)]
+struct Sequence {
+    frames: Vec<MovieclipFrame>,
+    fps: i32,
+    raw: i32,
+    speed: i32,
+    repeat: i32,
+    swing: bool,
+    w: i32,
+    h: i32,
+}
+pub(super) struct Draft {
+    pub clip: MovieClip,
+    pub readonly: Option<&'static str>,
+    package: String,
+    id: String,
+    hash: String,
+    current: Sequence,
+    saved: Sequence,
+    undo: Vec<(Sequence, usize)>,
+    redo: Vec<(Sequence, usize)>,
+}
+impl Draft {
+    pub fn new(file: MovieclipFile, readonly: Option<&'static str>) -> Result<Self, String> {
+        let s = file.state;
+        let readonly =
+            readonly.or_else(|| (!matches!(s.version, 101 | 102)).then_some("旧版 JTA 仅支持预览"));
+        let current = Sequence {
+            frames: s.frames.clone(),
+            fps: s.fps,
+            raw: s.fps_raw,
+            speed: s.speed,
+            repeat: s.repeat_delay,
+            swing: s.swing,
+            w: s.width,
+            h: s.height,
+        };
+        Ok(Self {
+            clip: MovieClip::from_state(s)?,
+            readonly,
+            package: file.package,
+            id: file.id,
+            hash: file.hash,
+            saved: current.clone(),
+            current,
+            undo: vec![],
+            redo: vec![],
+        })
+    }
+    pub fn dirty(&self) -> bool {
+        self.current != self.saved
+    }
+    pub fn values(&self, i: usize) -> [String; 11] {
+        let s = &self.current;
+        let f = &s.frames[i];
+        [
+            f.delay, f.x, f.y, f.width, f.height, s.fps, s.speed, s.repeat, s.w, s.h, f.texture,
+        ]
+        .map(|v| v.to_string())
+    }
+    pub fn change(&mut self, index: usize, change: Change) -> Result<usize, String> {
+        if let Some(reason) = self.readonly {
+            return Err(reason.into());
+        }
+        let mut next = self.current.clone();
+        let mut selected = index;
+        let n = next.frames.len();
+        if index >= n {
+            return Err("帧号越界".into());
+        }
+        match &change {
+            Change::Apply(values) => {
+                let mut data = [0; 11];
+                for (j, raw) in values.iter().enumerate() {
+                    let (min, max) = match j {
+                        1 | 2 => (-32768, 32767),
+                        5 => (1, 127),
+                        6 => (1, 255),
+                        7 => (0, 255),
+                        8 | 9 => (1, 8192),
+                        10 => (-1, self.clip.state().textures.len() as i32 - 1),
+                        _ => (0, 32767),
+                    };
+                    data[j] = raw
+                        .trim()
+                        .parse::<i32>()
+                        .ok()
+                        .filter(|v| (min..=max).contains(v))
+                        .ok_or_else(|| format!("{}须为 {min} 到 {max} 的整数", LABELS[j]))?;
+                }
+                let [delay, x, y, width, height, fps, speed, repeat, w, h, texture] = data;
+                if width * height > 16_777_216 {
+                    return Err("帧尺寸过大".into());
+                }
+                next.frames[index] = MovieclipFrame {
+                    delay,
+                    x,
+                    y,
+                    width,
+                    height,
+                    texture,
+                };
+                if next.fps != fps {
+                    next.raw = if fps == self.saved.fps {
+                        self.saved.raw
+                    } else {
+                        fps
+                    };
+                }
+                next.fps = fps;
+                next.speed = speed;
+                next.repeat = repeat;
+                next.w = w;
+                next.h = h;
+            }
+            Change::Duplicate => {
+                if n >= 32767 {
+                    return Err("已达帧数上限".into());
+                }
+                selected += 1;
+                next.frames.insert(selected, next.frames[index].clone());
+            }
+            Change::Remove => {
+                if n == 1 {
+                    return Err("至少保留一帧".into());
+                }
+                next.frames.remove(index);
+                selected = index.min(n - 2);
+            }
+            Change::Move(delta) => {
+                selected = index
+                    .checked_add_signed(*delta)
+                    .filter(|i| *i < n)
+                    .ok_or("已到序列边界")?;
+                next.frames.swap(index, selected);
+            }
+            Change::Swing => next.swing = !next.swing,
+            Change::Undo => (next, selected) = self.undo.last().ok_or("没有可撤销的修改")?.clone(),
+            Change::Redo => (next, selected) = self.redo.last().ok_or("没有可重做的修改")?.clone(),
+        }
+        if next == self.current {
+            return Ok(selected);
+        }
+        let mut state = self.clip.state().clone();
+        state.frames = next.frames.clone();
+        state.fps = next.fps;
+        state.fps_raw = next.raw;
+        state.speed = next.speed;
+        state.repeat_delay = next.repeat;
+        state.swing = next.swing;
+        state.width = next.w;
+        state.height = next.h;
+        let clip = MovieClip::from_state(state)?;
+        let prev = (std::mem::replace(&mut self.current, next), index);
+        match change {
+            Change::Undo => {
+                self.undo.pop();
+                self.redo.push(prev);
+            }
+            Change::Redo => {
+                self.redo.pop();
+                self.undo.push(prev);
+            }
+            _ => {
+                self.redo.clear();
+                if self.undo.len() >= 64 {
+                    self.undo.remove(0);
+                }
+                self.undo.push(prev);
+            }
+        }
+        self.clip = clip;
+        Ok(selected)
+    }
+    pub fn save(&mut self, project: &Project) -> Result<(), String> {
+        if let Some(reason) = self.readonly {
+            return Err(reason.into());
+        }
+        if !self.dirty() {
+            return Err("没有待保存的修改".into());
+        }
+        let s = &self.current;
+        let edit = MovieclipEdit {
+            fps: s.fps,
+            fps_raw: s.raw,
+            speed: s.speed,
+            repeat_delay: s.repeat,
+            swing: s.swing,
+            width: s.w,
+            height: s.h,
+            frames: s.frames.clone(),
+            textures: self.clip.state().textures.clone(),
+        };
+        let report = project
+            .save_movieclip(&self.package, &self.id, &edit, Some(&self.hash), false)
+            .map_err(|e| e.to_string())?;
+        self.hash = report.hash;
+        self.saved = s.clone();
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    fn fixture() -> (tempfile::TempDir, Project) {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("assets/P");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("package.xml"),r#"<packageDescription id="abcdefgh"><resources><movieclip id="m" name="clip.jta" path="/"/></resources></packageDescription>"#).unwrap();
+        let mut bytes = b"\0\x05yytou\0\0\0f".to_vec();
+        bytes.extend([0, 9, 8, 7, 6, 5, 4, 3, 0, 4, 0, 3, 1, 0, 0, 0, 1]);
+        bytes.extend([0i16, 1, 0, 1, 1, 0].into_iter().flat_map(i16::to_be_bytes));
+        let mut png = std::io::Cursor::new(Vec::new());
+        image::RgbaImage::from_pixel(1, 1, image::Rgba([255, 0, 0, 255]))
+            .write_to(&mut png, image::ImageFormat::Png)
+            .unwrap();
+        bytes.extend([0, 1]);
+        bytes.extend((png.get_ref().len() as i32).to_be_bytes());
+        bytes.extend(png.into_inner());
+        bytes.extend([8, 9]);
+        fs::write(dir.join("clip.jta"), bytes).unwrap();
+        let project = Project::open(tmp.path()).unwrap();
+        (tmp, project)
+    }
+
+    #[test]
+    fn movie_draft_preview_save_undo_and_conflict() {
+        let (_tmp, project) = fixture();
+        let file = project.read_movieclip("P", "m").unwrap();
+        let path = project.root.join(&file.file);
+        let before = fs::read(&path).unwrap();
+        let mut draft = Draft::new(file, None).unwrap();
+        assert!(draft.change(0, Change::Remove).is_err());
+        assert_eq!(draft.change(0, Change::Duplicate).unwrap(), 1);
+        let mut fields = draft.values(1);
+        fields[0] = "2".into();
+        fields[1] = "2".into();
+        draft.change(1, Change::Apply(fields)).unwrap();
+        assert_eq!(draft.clip.pixels(1).unwrap()[(2, 0)][0], 255);
+        assert_eq!(draft.clip.sample(41), (1, 124));
+        assert_eq!(draft.change(1, Change::Move(-1)).unwrap(), 0);
+        assert_eq!(draft.clip.sample(0), (0, 124));
+        assert_eq!(draft.change(0, Change::Undo).unwrap(), 1);
+        assert_eq!(draft.change(1, Change::Redo).unwrap(), 0);
+        assert_eq!(fs::read(&path).unwrap(), before);
+        draft.save(&project).unwrap();
+        assert!(!draft.dirty());
+        let saved = project.read_movieclip("P", "m").unwrap();
+        assert_eq!(saved.state.frames[0].delay, 2);
+        assert_eq!(saved.state.fps_raw, 0);
+        assert_eq!(saved.state.textures.len(), 1);
+        for i in [0, 1, 1] {
+            draft.change(i, Change::Undo).unwrap();
+        }
+        draft.save(&project).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), before);
+        draft.change(0, Change::Redo).unwrap();
+        fs::write(&path, b"external edit").unwrap();
+        assert!(draft.save(&project).is_err());
+        assert!(draft.dirty());
+        assert_eq!(fs::read(path).unwrap(), b"external edit");
+    }
+
+    #[test]
+    fn movie_draft_invalid_change_preserves_redo_and_readonly_blocks_edits() {
+        let (_tmp, project) = fixture();
+        let mut draft = Draft::new(project.read_movieclip("P", "m").unwrap(), None).unwrap();
+        draft.change(0, Change::Duplicate).unwrap();
+        draft.change(1, Change::Undo).unwrap();
+        let mut fields = draft.values(0);
+        fields[0] = "-1".into();
+        assert!(draft.change(0, Change::Apply(fields)).is_err());
+        assert!(!draft.dirty());
+        draft.change(0, Change::Redo).unwrap();
+        assert_eq!(draft.clip.frame_count(), 2);
+        let mut readonly =
+            Draft::new(project.read_movieclip("P", "m").unwrap(), Some("只读")).unwrap();
+        assert!(readonly.change(0, Change::Duplicate).is_err());
+        assert!(readonly.save(&project).is_err());
+    }
+}

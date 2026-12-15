@@ -24,7 +24,12 @@ fn native_canvas_window() {
     let temp = tempfile::tempdir().unwrap();
     let assets = temp.path().join("assets/Basic");
     fs::create_dir_all(&assets).unwrap();
-    fs::write(assets.join("package.xml"),r#"<packageDescription id="abcdefgh"><resources><component id="a1" name="A.xml" path="/"/><image id="i1" name="sample.png" path="/"/><component id="z1" name="Z.xml" path="/"/><sound id="s1" name="tone.wav" path="/"/><component id="rt" name="Runtime.xml" path="/"/><component id="panel" name="Panel.xml" path="/"/><component id="sl" name="Slider.xml" path="/"/><component id="pg" name="Progress.xml" path="/"/><component id="cb" name="Choice.xml" path="/"/><component id="form" name="Form.xml" path="/"/><component id="opts" name="Settings.xml" path="/"/></resources></packageDescription>"#).unwrap();
+    fs::write(assets.join("package.xml"),r#"<packageDescription id="abcdefgh"><resources><component id="a1" name="A.xml" path="/"/><image id="i1" name="sample.png" path="/"/><component id="z1" name="Z.xml" path="/"/><sound id="s1" name="tone.wav" path="/"/><movieclip id="m1" name="sample.jta" path="/"/><component id="rt" name="Runtime.xml" path="/"/><component id="panel" name="Panel.xml" path="/"/><component id="sl" name="Slider.xml" path="/"/><component id="pg" name="Progress.xml" path="/"/><component id="cb" name="Choice.xml" path="/"/><component id="form" name="Form.xml" path="/"/><component id="opts" name="Settings.xml" path="/"/></resources></packageDescription>"#).unwrap();
+    let mut jta = b"\0\x05yytou\0\0\0f".to_vec();
+    jta.extend([10, 0, 0, 0, 0, 0, 0, 0, 0, 9, 0, 7, 1, 0, 0, 0, 2]);
+    for row in [[0i16, 0, 0, 9, 7, 0], [0, 0, 0, 0, 0, -1]] {
+        jta.extend(row.into_iter().flat_map(i16::to_be_bytes));
+    }
     let settings = r##"<component size="120,160" overflow="scroll"><controller name="mode" pages="a,First,b,Second"/><displayList>
         <component id="slider" src="sl" size="100,16" xy="5,10"><Slider value="25" max="100"/></component>
         <component id="meter" src="pg" size="100,16" xy="5,35"><ProgressBar value="25" max="100"/></component>
@@ -37,6 +42,11 @@ fn native_canvas_window() {
     image::RgbaImage::new(9, 7)
         .save(assets.join("sample.png"))
         .unwrap();
+    let png = fs::read(assets.join("sample.png")).unwrap();
+    jta.extend([0, 1]);
+    jta.extend((png.len() as i32).to_be_bytes());
+    jta.extend(png);
+    fs::write(assets.join("sample.jta"), jta).unwrap();
     fs::write(assets.join("Z.xml"),r#"<component size="30,20"><displayList><graph id="box" type="rect" size="5,5"/></displayList><transition name="pulse" frameRate="12"><item type="Alpha" time="0" target="box" tween="true" duration="12" startValue="1" endValue="0"/></transition></component>"#).unwrap();
     let mut wav=b"RIFF\x64\x06\0\0WAVEfmt \x10\0\0\0\x01\0\x01\0\x40\x1f\0\0\x80\x3e\0\0\x02\0\x10\0data\x40\x06\0\0".to_vec();
     // Long silent PCM keeps all voices observable during the concurrency assertions.
@@ -798,7 +808,7 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
     #[cfg(windows)]
     editor.update(cx, |this, cx| {
         let idx = this.ws.entries.iter().position(|e| e.id == "s1").unwrap();
-        assert!(this.is_sound(idx));
+        assert_eq!(this.resource_kind(idx), "sound");
         let before = fs::read(file).unwrap();
         let count = this.ws.doc().unwrap().undo.len();
         this.audition_sound(idx, cx);
@@ -808,6 +818,56 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         assert_eq!(fs::read(file).unwrap(), before);
         assert_eq!(this.ws.doc().unwrap().undo.len(), count);
     });
+    editor.update(cx, |this, cx| {
+        let idx = this.ws.entries.iter().position(|e| e.id == "m1").unwrap();
+        assert_eq!(this.resource_kind(idx), "movieclip");
+        this.open_movie(idx, cx);
+    });
+    redraw(window, cx);
+    editor.update(cx, |this, cx| {
+        assert!(this.motion_image.is_some());
+        let p = this.movie.as_mut().unwrap();
+        let now = std::time::Instant::now();
+        p.step(1, now);
+        assert_eq!(p.index(now), 1);
+        p.toggle(now);
+        p.pause(now + std::time::Duration::from_millis(110));
+        assert_eq!(p.index(now + std::time::Duration::from_millis(250)), 0);
+        p.step(-1, now);
+        assert_eq!(p.index(now), 1);
+        this.movie_fields(window, cx);
+    });
+    redraw(window, cx);
+    editor.update(cx, |this, cx| {
+        let read_delay = |this: &Editor| {
+            this.ws
+                .project
+                .read_movieclip("Basic", "m1")
+                .unwrap()
+                .state
+                .frames[1]
+                .delay
+        };
+        this.movie.as_mut().unwrap().edit_delay("3", cx);
+        assert_eq!(read_delay(this), 0);
+        this.save_movie(cx);
+        assert_eq!(read_delay(this), 3);
+        this.close_movie(cx);
+        assert!(this.movie.is_none());
+        let idx = this.ws.entries.iter().position(|e| e.id == "m1").unwrap();
+        this.open_movie(idx, cx);
+        this.movie_fields(window, cx);
+        this.movie.as_mut().unwrap().edit_delay("7", cx);
+        this.close_movie(cx);
+        assert!(this.movie.is_some());
+    });
+    redraw(window, cx);
+    editor.update(cx, |this, cx| {
+        this.movie = None;
+        cx.notify();
+    });
+    redraw(window, cx);
+    assert!(editor.read(cx).motion_image.is_none());
     let interactive = r#"<component size="120,60"><controller name="tab" pages="0,off,1,on"><action type="play_transition" toPage="1" transitionName="flash"/></controller><displayList><component id="opt" src="rt" xy="10,10"><Button controller="tab" page="1"/></component><graph id="dot" type="rect" xy="70,10" size="5,5"><gearDisplay controller="tab" pages="1"/></graph></displayList><transition name="flash" fps="24"><item type="XY" time="0" target="dot" tween="true" duration="12" startValue="70,10" endValue="90,10" ease="Linear"/></transition></component>"#;
     fs::write(file, interactive).unwrap();
     editor.update(cx, |this, cx| {

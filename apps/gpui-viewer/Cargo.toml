@@ -1,0 +1,19 @@
+[package]
+name = "rea-gpui-viewer"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# Keep the desktop experiment and its dependency graph outside the main build.
+[workspace]
+
+[dependencies]
+fgui-model = { path = "../../crates/fgui-model" }
+gpui = { version = "=0.2.2", optional = true }
+
+[features]
+default = ["desktop"]
+desktop = ["dep:gpui"]
+
+[profile.dev]
+debug = 0

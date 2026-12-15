@@ -2,6 +2,7 @@ mod draft;
 mod export;
 mod import;
 mod rail;
+mod sheet;
 use super::*;
 use draft::{Change, Draft, LABELS};
 pub(super) use rail::Rail;
@@ -16,6 +17,7 @@ enum Confirm {
 pub(super) struct Player {
     draft: Draft,
     busy: bool,
+    sheet: Option<sheet::Sheet>,
     refresh_rail: bool,
     path: std::path::PathBuf,
     fields: Option<[Entity<TextInput>; 11]>,
@@ -108,6 +110,7 @@ impl Editor {
                     error: None,
                     draft,
                     busy: false,
+                    sheet: None,
                     refresh_rail: true,
                     path,
                     notice: String::new(),
@@ -160,6 +163,9 @@ impl Editor {
         cx.notify();
     }
     pub(super) fn movie_view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        if self.movie.as_ref().is_some_and(|p| p.sheet.is_some()) {
+            return self.sheet_view(window, cx);
+        }
         let p = self.movie.as_mut().unwrap();
         let index = p.index(Instant::now());
         if p.painted != Some(index) {
@@ -300,6 +306,10 @@ impl Editor {
                         cx.listener(move |this, _, _, cx| this.pick_images(replace, cx)),
                     ));
                 }
+                tools = tools.child(
+                    button("导入精灵图")
+                        .on_click(cx.listener(|this, _, _, cx| this.pick_sheet(cx))),
+                );
                 for (label, change) in [
                     ("复制帧", Change::Duplicate),
                     ("前移", Change::Move(-1)),

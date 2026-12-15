@@ -33,6 +33,37 @@ fn natural(mut a: &[u8], mut b: &[u8]) -> std::cmp::Ordering {
     }
     a.len().cmp(&b.len())
 }
+pub(super) fn read_image(
+    path: &std::path::Path,
+    remaining: &mut u64,
+) -> Result<(Vec<u8>, image::DynamicImage), String> {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let meta = std::fs::metadata(&path).map_err(|e| format!("{name}: {e}"))?;
+    if !meta.is_file() || meta.len() > *remaining {
+        return Err(format!("{name}：请选择普通图片文件，单批不超过 128 MiB"));
+    }
+    let bytes = std::fs::read(&path).map_err(|e| format!("{name}: {e}"))?;
+    *remaining = remaining
+        .checked_sub(bytes.len() as u64)
+        .ok_or("单批图片超过 128 MiB")?;
+    let format = match image::guess_format(&bytes) {
+        Ok(f @ (image::ImageFormat::Png | image::ImageFormat::Jpeg)) => f,
+        _ => return Err(format!("{name}：只支持 PNG 或 JPEG")),
+    };
+    let reader = || image::ImageReader::with_format(Cursor::new(&bytes), format);
+    let (w, h) = reader()
+        .into_dimensions()
+        .map_err(|e| format!("{name}: {e}"))?;
+    if w == 0 || h == 0 || w.max(h) > 8192 || w * h > 16_777_216 {
+        return Err(format!("{name}：图片尺寸无效或过大 ({w} × {h})"));
+    }
+    let mut decoder = reader();
+    let mut limits = image::Limits::default();
+    limits.max_alloc = Some(128 << 20);
+    decoder.limits(limits);
+    let decoded = decoder.decode().map_err(|e| format!("{name}: {e}"))?;
+    Ok((bytes, decoded))
+}
 impl Batch {
     pub fn read(mut paths: Vec<PathBuf>, replace: bool) -> Result<Self, String> {
         if paths.is_empty() || paths.len() > 32767 || (replace && paths.len() != 1) {
@@ -48,31 +79,8 @@ impl Batch {
         let mut images = Vec::with_capacity(paths.len());
         let mut remaining = 128u64 << 20;
         for path in paths {
-            let name = path.file_name().unwrap_or_default().to_string_lossy();
-            let meta = std::fs::metadata(&path).map_err(|e| format!("{name}: {e}"))?;
-            if !meta.is_file() || meta.len() > remaining {
-                return Err(format!("{name}：请选择普通图片文件，单批不超过 128 MiB"));
-            }
-            let bytes = std::fs::read(&path).map_err(|e| format!("{name}: {e}"))?;
-            remaining = remaining
-                .checked_sub(bytes.len() as u64)
-                .ok_or("单批图片超过 128 MiB")?;
-            let format = match image::guess_format(&bytes) {
-                Ok(f @ (image::ImageFormat::Png | image::ImageFormat::Jpeg)) => f,
-                _ => return Err(format!("{name}：只支持 PNG 或 JPEG")),
-            };
-            let reader = || image::ImageReader::with_format(Cursor::new(&bytes), format);
-            let (w, h) = reader()
-                .into_dimensions()
-                .map_err(|e| format!("{name}: {e}"))?;
-            if w == 0 || h == 0 || w.max(h) > 8192 || w * h > 16_777_216 {
-                return Err(format!("{name}：图片尺寸无效或过大 ({w} × {h})"));
-            }
-            let mut decoder = reader();
-            let mut limits = image::Limits::default();
-            limits.max_alloc = Some(128 << 20);
-            decoder.limits(limits);
-            decoder.decode().map_err(|e| format!("{name}: {e}"))?;
+            let (bytes, decoded) = read_image(&path, &mut remaining)?;
+            let (w, h) = (decoded.width(), decoded.height());
             images.push((Arc::new(bytes), w as i32, h as i32));
         }
         Ok(Self { replace, images })

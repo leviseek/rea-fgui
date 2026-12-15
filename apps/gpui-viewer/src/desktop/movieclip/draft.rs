@@ -307,6 +307,69 @@ mod tests {
     }
 
     #[test]
+    fn sprite_sheet_preview_import_and_single_undo() {
+        use super::super::sheet::Grid;
+        let (tmp, project) = fixture();
+        let mut d = Draft::new(project.read_movieclip("P", "m").unwrap(), None).unwrap();
+        let file = tmp.path().join("assets/P/clip.jta");
+        let original = fs::read(&file).unwrap();
+        let mut img = image::RgbaImage::from_pixel(9, 9, image::Rgba([255, 0, 255, 255]));
+        for i in 0..4 {
+            for y in 0..2 {
+                for x in 0..3 {
+                    img.put_pixel(
+                        1 + (i % 2) * 4 + x,
+                        2 + (i / 2) * 3 + y,
+                        image::Rgba([i as u8, x as u8, y as u8, if i == 2 { 0 } else { 128 }]),
+                    );
+                }
+            }
+        }
+        let grid = Grid::new(img.dimensions(), [2, 2, 1, 2, 1, 1]).unwrap();
+        assert_eq!(grid.cell(&img, 3).dimensions(), (3, 2));
+        let batch = grid.batch(&img).unwrap();
+        assert_eq!(d.change(0, Change::Images(batch)).unwrap(), 1);
+        assert_eq!(d.clip.frame_count(), 5);
+        for i in 0..4 {
+            let expected = grid.cell(&img, i);
+            assert_eq!(
+                expected[(2, 1)].0,
+                [i as u8, 2, 1, if i == 2 { 0 } else { 128 }]
+            );
+            let f = &d.clip.state().frames[i + 1];
+            let tex = &d.clip.state().textures[f.texture as usize];
+            assert_eq!(image::load_from_memory(tex).unwrap().to_rgba8(), expected);
+        }
+        assert_eq!(fs::read(&file).unwrap(), original);
+        assert_eq!(d.change(1, Change::Undo).unwrap(), 0);
+        assert!(!d.dirty());
+        assert_eq!(d.clip.state().textures.len(), 1);
+        d.change(0, Change::Redo).unwrap();
+        d.save(&project).unwrap();
+        assert_eq!(
+            project.read_movieclip("P", "m").unwrap().state.frames.len(),
+            5
+        );
+    }
+
+    #[test]
+    fn sprite_sheet_rejects_partial_empty_and_overflowing_grids() {
+        use super::super::sheet::Grid;
+        for args in [
+            [0, 2, 0, 0, 0, 0],
+            [2, 0, 0, 0, 0, 0],
+            [2, 2, 0, 0, 0, 0],
+            [2, 2, 4, 0, 1, 0],
+            [3, 3, 0, 0, u32::MAX, 0],
+            [1, 1, 0, u32::MAX, 0, 0],
+            [u32::MAX, u32::MAX, 0, 0, 0, 0],
+        ] {
+            assert!(Grid::new((9, 9), args).is_err(), "{args:?}");
+        }
+        assert!(Grid::new((512, 512), [512, 512, 0, 0, 0, 0]).is_err());
+    }
+
+    #[test]
     fn movie_export_roundtrip_preserves_canvas_and_unsaved_edits() {
         use super::super::{export::write_sequence, import::Batch};
         let (tmp, project) = fixture();

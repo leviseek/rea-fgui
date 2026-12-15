@@ -826,7 +826,17 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
     redraw(window, cx);
     editor.update(cx, |this, cx| {
         assert!(this.motion_image.is_some());
+        this.begin_sheet(image::RgbaImage::new(4, 2), cx);
+    });
+    redraw(window, cx);
+    editor.update(cx, |this, cx| {
+        assert!(this.motion_image.is_some());
+        this.cancel_sheet(cx);
+    });
+    redraw(window, cx);
+    editor.update(cx, |this, cx| {
         let p = this.movie.as_mut().unwrap();
+        assert_eq!(p.index(std::time::Instant::now()), 0);
         let now = std::time::Instant::now();
         p.step(1, now);
         assert_eq!(p.index(now), 1);

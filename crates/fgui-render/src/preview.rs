@@ -1,3 +1,4 @@
+mod design;
 use crate::{nine_slice, text::Fonts};
 use fgui_model::{Component, Package, Project, ResourceInfo};
 use fgui_xml::Element;
@@ -116,7 +117,7 @@ impl Frame {
         }
     }
 }
-fn decode(path: &Path) -> Option<RgbaImage> {
+fn decode(path: &Path, dimensions: [Option<i32>; 2]) -> Option<RgbaImage> {
     if path
         .extension()
         .is_some_and(|s| s.eq_ignore_ascii_case("svg"))
@@ -127,9 +128,39 @@ fn decode(path: &Path) -> Option<RgbaImage> {
         if size.width().max(size.height()) > 4096 {
             return None;
         }
-        let mut pix = tiny_skia::Pixmap::new(size.width(), size.height())?;
-        resvg::render(&tree, tiny_skia::Transform::identity(), &mut pix.as_mut());
-        let mut img = RgbaImage::from_raw(size.width(), size.height(), pix.take())?;
+        // 在目标分辨率上放大采样，再对预乘颜色做面积平均，避免窄边失真。
+        let [w, h] = dimensions.map(|d| d.filter(|v| *v > 0).map(|v| v as u32));
+        let w = w.unwrap_or(size.width());
+        let h = h.unwrap_or(size.height());
+        if w.max(h) > 4096 {
+            return None;
+        }
+        let factor = if w.max(h) <= 128 {
+            8
+        } else if w.max(h) <= 512 {
+            2
+        } else {
+            1
+        };
+        let mut pix = tiny_skia::Pixmap::new(w * factor, h * factor)?;
+        let transform = tiny_skia::Transform::from_scale(
+            (w * factor) as f32 / tree.size().width(),
+            (h * factor) as f32 / tree.size().height(),
+        );
+        resvg::render(&tree, transform, &mut pix.as_mut());
+        let mut img = RgbaImage::from_fn(w, h, |x, y| {
+            let mut sum = [0u32; 4];
+            for dy in 0..factor {
+                let row = ((y * factor + dy) * w + x) * factor * 4;
+                for px in pix.data()[row as usize..(row + factor * 4) as usize].chunks_exact(4) {
+                    for (s, c) in sum.iter_mut().zip(px) {
+                        *s += *c as u32;
+                    }
+                }
+            }
+            let n = factor * factor;
+            Rgba(sum.map(|c| ((c + n / 2) / n) as u8))
+        });
         for p in img.pixels_mut() {
             let a = p.0[3] as u32;
             if a > 0 && a < 255 {
@@ -164,7 +195,37 @@ impl Renderer {
         let comp = project
             .load_component(pkg, key)
             .map_err(|e| e.to_string())?;
-        let [w, h] = pair(comp.doc.root.attr("size"));
+        let [w, mut h] = pair(comp.doc.root.attr("size"));
+        // 底部扩展关系会随控制器首页的目标组位移改变根画布高度。
+        let root = &comp.doc.root;
+        for rel in root
+            .elems()
+            .filter(|e| e.name == "relation" && e.attr("sidePair") == Some("bottomext-bottom"))
+        {
+            if let Some(target) = root
+                .elems()
+                .find(|e| e.name == "displayList")
+                .and_then(|dl| dl.elems().find(|e| e.attr("id") == rel.attr("target")))
+            {
+                if let Some(gear) = target.elems().find(|g| g.name == "gearXY") {
+                    let page = root
+                        .elems()
+                        .find(|c| {
+                            c.name == "controller" && c.attr("name") == gear.attr("controller")
+                        })
+                        .and_then(|c| c.attr("pages"))
+                        .and_then(|p| p.split(',').next());
+                    let xy = gear
+                        .attr("pages")
+                        .and_then(|v| v.split(',').position(|x| Some(x) == page))
+                        .and_then(|i| gear.attr("values")?.split('|').nth(i))
+                        .or_else(|| gear.attr("default"));
+                    if xy.is_some() {
+                        h += pair(xy)[1] - pair(target.attr("xy"))[1];
+                    }
+                }
+            }
+        }
         if w <= 0 || h <= 0 || w.max(h) > 8192 || w as u64 * h as u64 > 16_777_216 {
             return Err(format!("无效画布尺寸 {w} × {h}"));
         }
@@ -212,14 +273,74 @@ impl<'a> Scene<'a> {
             return;
         }
         let mut pages = comp.controller_pages();
-        if let Some(raw) = host.and_then(|h| h.attr("controller")) {
+        // 设计视图以首页为准；组件实例及列表项可以独立覆盖。
+        for ctl in root.elems().filter(|e| e.name == "controller") {
+            let key = ctl.attr("name").unwrap_or_default();
+            let first = ctl
+                .attr("pages")
+                .unwrap_or("0")
+                .split(',')
+                .next()
+                .unwrap_or("0");
+            let page = match host.and_then(|h| h.attr(key)) {
+                Some("true") => "1",
+                Some("false") => "0",
+                _ => first,
+            };
+            pages.insert(key.into(), page.into());
+        }
+        if let Some(raw) = host.and_then(|h| h.attr("controllers").or_else(|| h.attr("controller")))
+        {
             let mut parts = raw.split(',');
             while let (Some(k), Some(v)) = (parts.next(), parts.next()) {
                 pages.insert(k.into(), v.into());
             }
         }
-        let hidden = comp.gear_hidden_with(&pages);
+        if let Some(checked) = host.and_then(|e| e.attr("checked")) {
+            for ctl in root.elems().filter(|e| e.name == "controller") {
+                let parts = ctl
+                    .attr("pages")
+                    .unwrap_or("")
+                    .split(',')
+                    .collect::<Vec<_>>();
+                let find = |name: &str| parts.chunks_exact(2).find(|p| p[1] == name).map(|p| p[0]);
+                if let Some(down) = find("down") {
+                    let page = if checked == "true" {
+                        find("selectedOver")
+                    } else {
+                        find("up")
+                    };
+                    pages.insert(
+                        ctl.attr("name").unwrap_or_default().into(),
+                        page.unwrap_or(down).into(),
+                    );
+                    break;
+                }
+            }
+        }
+        let mut hidden = comp.gear_hidden_with(&pages);
+        loop {
+            let n = hidden.len();
+            for g in dl.elems().filter(|e| e.name == "group") {
+                if ["id", "group"]
+                    .iter()
+                    .any(|k| g.attr(k).is_some_and(|id| hidden.contains(id)))
+                {
+                    for k in ["id", "name"] {
+                        if let Some(id) = g.attr(k) {
+                            hidden.insert(id.to_owned());
+                        }
+                    }
+                }
+            }
+            if n == hidden.len() {
+                break;
+            }
+        }
         let ext = host.and_then(|e| {
+            if e.name == "item" {
+                return Some(e);
+            }
             e.elems().find(|n| {
                 matches!(
                     n.name.as_str(),
@@ -227,6 +348,7 @@ impl<'a> Scene<'a> {
                 )
             })
         });
+        let mut content_h = 0;
         self.stack.push(comp.path.clone());
         for el in dl.elems() {
             if self.remaining == 0 {
@@ -264,7 +386,7 @@ impl<'a> Scene<'a> {
                 .and_then(|a| a.parse::<f32>().ok())
                 .unwrap_or(1.);
             let mut alpha = mul(opacity, (alpha.clamp(0., 1.) * 255.).round() as u8);
-            if el.attr("grayed") == Some("true") {
+            if el.name != "component" && el.attr("grayed") == Some("true") {
                 alpha /= 2;
             }
             if el.attr("rotation").is_some_and(|v| v != "0")
@@ -272,12 +394,16 @@ impl<'a> Scene<'a> {
             {
                 self.frame.warnings.insert("transform".into());
             }
+            let ext = ext.filter(|_| matches!(el.attr("name"), Some("title" | "icon")));
             let mut target = pkg;
             let mut id = el.attr("src");
             let mut pid = el.attr("pkg");
             if el.name == "loader" {
-                let url = ext
+                let url = host
+                    .filter(|_| el.attr("name") == Some("icon"))
                     .and_then(|e| e.attr("icon"))
+                    .or_else(|| ext.and_then(|e| e.attr("icon")))
+                    .or_else(|| gear("gearIcon"))
                     .or_else(|| el.attr("url"))
                     .unwrap_or("");
                 if url.is_empty() {
@@ -324,7 +450,7 @@ impl<'a> Scene<'a> {
                     let path = target.resource_file(r);
                     let cache = &mut self.renderer.images;
                     if !cache.contains_key(&path) {
-                        let Some(img) = decode(&path) else {
+                        let Some(img) = decode(&path, [r.width, r.height]) else {
                             self.frame.warnings.insert(format!("image {}", r.name));
                             continue;
                         };
@@ -334,7 +460,10 @@ impl<'a> Scene<'a> {
                         cache.insert(path.clone(), Arc::new(img));
                     }
                     let img = cache[&path].clone();
-                    let size = [img.width() as i32, img.height() as i32];
+                    let size = [
+                        r.width.unwrap_or(img.width() as i32),
+                        r.height.unwrap_or(img.height() as i32),
+                    ];
                     image = Some((img, r));
                     size
                 };
@@ -356,20 +485,125 @@ impl<'a> Scene<'a> {
                             b.x = bounds.x + (bounds.w - b.w + 1) / 2
                         }
                         "middle-middle" | "middle" if bounds.h != ch || el.name == "text" => {
-                            b.y = bounds.y + (bounds.h - b.h + 1) / 2
+                            let text_auto = matches!(el.name.as_str(), "text" | "richtext")
+                                && el.attr("autoSize").is_none();
+                            let oh = if text_auto {
+                                (num(el.attr("fontSize"), 12) as f64 * 1.25).round_ties_even()
+                                    as i32
+                                    + 4
+                            } else {
+                                b.h
+                            };
+                            b.y = bounds.y + (bounds.h - oh + 1).div_euclid(2)
                         }
                         _ => {}
                     }
                 }
             }
+            if el.attr("anchor") == Some("true") {
+                if let Some((px, py)) = el.attr("pivot").and_then(|s| s.split_once(',')) {
+                    let offset = |s: &str, n: i32| {
+                        (s.parse::<f64>().unwrap_or_default().clamp(-10., 10.) * n as f64).round()
+                            as i32
+                    };
+                    b.x -= offset(px, b.w);
+                    b.y -= offset(py, b.h);
+                }
+            }
+            content_h = content_h.max(b.y - bounds.y + b.h);
             if let Some(c) = child {
-                self.component(target, &c, b, clip, Some(el), alpha);
+                let mut instance = el.clone();
+                if let Some(combo) = el.elems().find(|n| n.name == "ComboBox") {
+                    let titles = combo
+                        .elems()
+                        .filter(|n| n.name == "item")
+                        .map(|n| n.attr("title").unwrap_or_default())
+                        .collect::<Vec<_>>();
+                    if !titles.is_empty() {
+                        let index = if let Some(ctrl) = combo.attr("selectionController") {
+                            pages
+                                .get(ctrl)
+                                .and_then(|s| s.parse::<usize>().ok())
+                                .unwrap_or_default()
+                        } else {
+                            titles
+                                .iter()
+                                .position(|t| Some(*t) == combo.attr("title"))
+                                .unwrap_or(0)
+                        };
+                        instance.set_attr("title", titles[index.min(titles.len() - 1)]);
+                    }
+                }
+                if let Some(button) = el.elems().find(|e| e.name == "Button") {
+                    let checked = match (button.attr("controller"), button.attr("page")) {
+                        (Some(name), Some(page)) => {
+                            Some(if pages.get(name).is_some_and(|v| v == page) {
+                                "true"
+                            } else {
+                                "false"
+                            })
+                        }
+                        _ => button.attr("checked"),
+                    };
+                    if let Some(v) = checked {
+                        instance.set_attr("checked", v);
+                    }
+                }
+                if let Some(ext) = ext {
+                    for name in ["title", "icon", "titleColor", "titleFontSize"] {
+                        if let Some(v) = ext.attr(name) {
+                            instance.set_attr(name, v);
+                        }
+                    }
+                }
+                self.component(target, &c, b, clip, Some(&instance), alpha);
                 continue;
             }
             let tint = gear("gearColor")
                 .and_then(|s| s.split(',').next())
                 .or_else(|| el.attr("color"));
             if let Some((img, r)) = image {
+                if el.name == "loader" {
+                    let mut dw = r.width.unwrap_or(img.width() as i32);
+                    let mut dh = r.height.unwrap_or(img.height() as i32);
+                    if dw <= 0 || dh <= 0 {
+                        continue;
+                    }
+                    match el.attr("fill") {
+                        Some("scale" | "scaleFree")
+                            if matches!(el.attr("shrinkOnly"), Some("true" | "1")) =>
+                        {
+                            let k = (b.w as f64 / dw as f64).min(b.h as f64 / dh as f64).min(1.);
+                            dw = (dw as f64 * k).round() as i32;
+                            dh = (dh as f64 * k).round() as i32;
+                        }
+                        Some("scale" | "scaleFree") => {
+                            dw = b.w;
+                            dh = b.h;
+                        }
+                        Some("scaleMatchWidth") => {
+                            dh = (dh as f64 * b.w as f64 / dw as f64).round() as i32;
+                            dw = b.w;
+                        }
+                        Some("scaleMatchHeight") => {
+                            dw = (dw as f64 * b.h as f64 / dh as f64).round() as i32;
+                            dh = b.h;
+                        }
+                        _ => {}
+                    }
+                    b.x += match el.attr("align") {
+                        Some("center") => (b.w - dw) / 2,
+                        Some("right") => b.w - dw,
+                        _ => 0,
+                    };
+                    b.y += match el.attr("vAlign") {
+                        Some("middle") => (b.h - dh) / 2,
+                        Some("bottom") => b.h - dh,
+                        _ => 0,
+                    };
+                    b.w = dw;
+                    b.h = dh;
+                }
                 let mut t = color(tint.unwrap_or("#ffffff"));
                 t[3] = mul(t[3], alpha);
                 self.frame.sprite(&img, b, clip, r, t);
@@ -377,8 +611,18 @@ impl<'a> Scene<'a> {
             }
             match el.name.as_str() {
                 "text" | "richtext" => {
-                    let text = ext
+                    let text = host
+                        .filter(|_| el.attr("name") == Some("title"))
                         .and_then(|e| e.attr("title"))
+                        .or_else(|| {
+                            ext.and_then(|e| {
+                                if host.and_then(|h| h.attr("checked")) == Some("true") {
+                                    e.attr("selectedTitle").or_else(|| e.attr("title"))
+                                } else {
+                                    e.attr("title")
+                                }
+                            })
+                        })
                         .filter(|s| !s.is_empty())
                         .or_else(|| gear("gearText"))
                         .or_else(|| el.attr("text"))
@@ -393,19 +637,15 @@ impl<'a> Scene<'a> {
                         .fonts
                         .draw(&mut self.frame, el, text, b, clip, c);
                 }
-                "graph" => {
-                    if el.attr("type") == Some("rect") {
-                        let mut c = color(el.attr("fillColor").unwrap_or("#ffffff"));
-                        c[3] = mul(c[3], alpha);
-                        self.frame.rect(clip.clip(b), c);
-                    } else if el.attr("type").is_some() {
-                        self.frame.warnings.insert("graph".into());
-                    }
-                }
+                "graph" => self.frame.graph(el, b, clip, alpha),
+                "list" => self.list(el, b, clip, alpha),
                 kind => {
                     self.frame.warnings.insert(kind.into());
                 }
             }
+        }
+        if host.is_some() {
+            self.frame.scroll(root, bounds, clip, content_h);
         }
         self.stack.pop();
     }

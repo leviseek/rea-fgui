@@ -86,6 +86,7 @@ impl Fonts {
                 .saturating_sub(spacing)
                 .clamp(0, 1_000_000)
         };
+        let declared_height = b.h;
         let height = line + 4 + step * (text.lines().count().min(4096) as i32 - 1);
         if el.attr("autoSize").is_none() {
             b.w = text.lines().map(width).max().unwrap_or(0) + 4;
@@ -106,6 +107,19 @@ impl Fonts {
                     Some("right") => b.w - width(s) - 2,
                     _ => 2,
                 };
+            if el.attr("underline") == Some("true") {
+                let py = y - 2
+                    + if el.name == "richtext" {
+                        line
+                    } else {
+                        declared_height
+                    };
+                if py >= bounds.y && py < bounds.y + bounds.h {
+                    for px in x.max(bounds.x)..(x + width(s)).min(bounds.x + bounds.w) {
+                        frame.blend(px, py, tint);
+                    }
+                }
+            }
             for ch in s.chars() {
                 if let Some(g) = glyphs.get(&ch) {
                     for dy in 0..g.h {

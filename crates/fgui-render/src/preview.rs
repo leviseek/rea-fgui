@@ -26,6 +26,9 @@ impl HitMap {
             })
             .map(|(i, _)| *i)
     }
+    pub fn rects(&self) -> impl Iterator<Item = (usize, [i32; 4])> + '_ {
+        self.0.iter().map(|(i, b)| (*i, [b.x, b.y, b.w, b.h]))
+    }
     pub fn rect(&self, index: usize) -> Option<[i32; 4]> {
         self.0
             .iter()
@@ -257,10 +260,39 @@ struct Scene<'a> {
 }
 impl Renderer {
     pub fn render(&mut self, project: &Project, package: &str, key: &str) -> Result<Frame, String> {
+        self.render_preview(project, package, key, &[])
+    }
+    /// 在本次读取的组件副本上应用几何属性，预览不经过写入事务。
+    pub fn render_preview(
+        &mut self,
+        project: &Project,
+        package: &str,
+        key: &str,
+        changes: &[fgui_model::SetOp],
+    ) -> Result<Frame, String> {
         let pkg = project.package(package).map_err(|e| e.to_string())?;
-        let comp = project
+        let mut comp = project
             .load_component(pkg, key)
             .map_err(|e| e.to_string())?;
+        if !changes.is_empty() {
+            let list = comp
+                .doc
+                .root
+                .children_mut()
+                .find(|e| e.name == "displayList")
+                .ok_or("缺少显示列表")?;
+            for change in changes {
+                let el = list
+                    .children_mut()
+                    .find(|e| e.attr("id") == Some(change.element.as_str()))
+                    .ok_or("预览元素不存在")?;
+                for (name, value) in &change.attrs {
+                    if matches!(name.as_str(), "xy" | "size") {
+                        el.set_attr(name, value);
+                    }
+                }
+            }
+        }
         let [w, mut h] = pair(comp.doc.root.attr("size"));
         // 底部扩展关系会随控制器首页的目标组位移改变根画布高度。
         let root = &comp.doc.root;

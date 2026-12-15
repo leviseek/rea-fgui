@@ -17,7 +17,20 @@ struct Preview {
     stage: stage::Stage,
     key: Option<(usize, u64)>,
     frame: Option<Arc<RenderImage>>,
+    live: Option<Live>,
     label: String,
+}
+struct Live {
+    delta: [i32; 2],
+    hits: fgui_render::HitMap,
+    frame: Arc<RenderImage>,
+}
+fn render_image(mut pixels: image::RgbaImage) -> Arc<RenderImage> {
+    // RenderImage 接收 BGRA 像素。
+    for p in pixels.pixels_mut() {
+        p.0.swap(0, 2);
+    }
+    Arc::new(RenderImage::new([image::Frame::new(pixels)]))
 }
 impl Preview {
     fn pane(&mut self, ws: &Workspace, window: &mut Window, cx: &mut Context<Editor>) -> Div {
@@ -36,7 +49,7 @@ impl Preview {
                 let e = &ws.entries[entry];
                 let pkg = &ws.project.packages[e.package];
                 match self.renderer.render(&ws.project, &pkg.info.dir, &e.id) {
-                    Ok(mut frame) => {
+                    Ok(frame) => {
                         let (w, h) = frame.pixels.dimensions();
                         self.stage.image = [w as f32, h as f32];
                         self.stage.hits = frame.hits;
@@ -45,15 +58,36 @@ impl Preview {
                             self.label
                                 .push_str(&format!("   ·   部分预览 ({})", frame.warnings.len()));
                         }
-                        // RenderImage 接收 BGRA 像素。
-                        for p in frame.pixels.pixels_mut() {
-                            p.0.swap(0, 2);
-                        }
-                        self.frame = Some(Arc::new(RenderImage::new([image::Frame::new(
-                            frame.pixels,
-                        )])));
+                        self.frame = Some(render_image(frame.pixels));
                     }
                     Err(err) => self.label = err,
+                }
+            }
+        }
+        let offset = self.stage.offset();
+        if self.live.as_ref().map(|l| l.delta) != offset {
+            if let Some(old) = self.live.take() {
+                cx.drop_image(old.frame, Some(window));
+            }
+            if let (Some(delta), Some(doc)) = (offset, ws.doc()) {
+                let e = &ws.entries[doc.entry];
+                let pkg = &ws.project.packages[e.package];
+                let result = self.stage.changes().and_then(|edits| {
+                    self.renderer
+                        .render_preview(&ws.project, &pkg.info.dir, &e.id, &edits)
+                });
+                match result {
+                    Ok(frame) => {
+                        self.live = Some(Live {
+                            delta,
+                            hits: frame.hits,
+                            frame: render_image(frame.pixels),
+                        })
+                    }
+                    Err(err) => {
+                        self.stage.cancel();
+                        self.label = err;
+                    }
                 }
             }
         }
@@ -401,12 +435,12 @@ impl Render for Editor {
                                         .py_1()
                                         .truncate()
                                         .cursor_pointer()
-                                        .when(doc.node == i, |d| d.bg(rgb(0x224766)))
+                                        .when(doc.selected(i), |d| d.bg(rgb(0x224766)))
                                         .hover(|s| s.bg(rgb(0x304660)))
                                         .child(format!("{}    {}    {}", e.kind, e.name, e.id))
                                         .on_click(cx.listener(move |this, _, _, cx| {
                                             if this.leave(cx) {
-                                                this.ws.tabs[this.ws.active].node = i;
+                                                this.ws.select_only(i);
                                             }
                                         }))
                                 })

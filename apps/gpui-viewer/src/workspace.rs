@@ -18,13 +18,135 @@ pub struct Row {
     pub depth: usize,
     pub entry: Option<usize>,
 }
+struct Target {
+    id: String,
+    origin: [f64; 2],
+    size: Option<[f64; 2]>,
+}
 pub struct MoveStart {
     entry: usize,
     node: usize,
     revision: u64,
-    origin: [f64; 2],
+    selection: Vec<usize>,
+    targets: Vec<Target>,
+    package: String,
+    component: String,
+}
+fn pair(value: &str) -> Option<[f64; 2]> {
+    let (x, y) = value.split_once(',')?;
+    let parse = |s: &str| s.trim().parse::<f64>().ok().filter(|n| n.abs() <= 65536.);
+    Some([parse(x)?, parse(y)?])
+}
+impl MoveStart {
+    // edge 为各轴的起边(-1)、不变(0)、终边(1)；两个零表示平移。
+    pub fn changes(&self, delta: [i32; 2], edge: [i32; 2]) -> Result<Vec<SetOp>, String> {
+        let mut ops = vec![];
+        for target in &self.targets {
+            let mut attrs = BTreeMap::new();
+            let mut xy = target.origin;
+            if edge == [0, 0] {
+                for i in 0..2 {
+                    xy[i] += f64::from(delta[i]);
+                }
+            } else {
+                if self.targets.len() != 1 {
+                    return Err("仅支持单选调整尺寸".into());
+                }
+                let old = target.size.ok_or("该元素无法调整尺寸")?;
+                let mut size = old;
+                for i in 0..2 {
+                    if edge[i] != 0 && delta[i] != 0 {
+                        size[i] =
+                            (old[i] + f64::from(edge[i]) * f64::from(delta[i])).clamp(1., 65536.);
+                        if edge[i] < 0 {
+                            xy[i] += old[i] - size[i];
+                        }
+                    }
+                }
+                if size != old {
+                    attrs.insert("size".into(), format!("{},{}", size[0], size[1]));
+                }
+            }
+            if xy.iter().any(|x| x.abs() > 65536.) {
+                return Err("移动超出画布坐标范围".into());
+            }
+            if xy != target.origin {
+                attrs.insert("xy".into(), format!("{},{}", xy[0], xy[1]));
+            }
+            if !attrs.is_empty() {
+                ops.push(SetOp {
+                    package: self.package.clone(),
+                    component: self.component.clone(),
+                    element: target.id.clone(),
+                    attrs,
+                    remove: vec![],
+                });
+            }
+        }
+        Ok(ops)
+    }
+}
+impl Document {
+    pub fn selected(&self, row: usize) -> bool {
+        row == self.node || self.extra.contains(&row)
+    }
+    pub fn selection(&self) -> Vec<usize> {
+        self.elements
+            .iter()
+            .enumerate()
+            .filter(|(_, e)| e.depth == 1)
+            .enumerate()
+            .filter_map(|(index, (row, _))| self.selected(row).then_some(index))
+            .collect()
+    }
+    fn row(&self, index: usize) -> Option<usize> {
+        self.elements
+            .iter()
+            .enumerate()
+            .filter(|(_, e)| e.depth == 1)
+            .nth(index)
+            .map(|(row, _)| row)
+    }
+    fn target(&self, index: usize) -> Option<Target> {
+        let row = self.row(index)?;
+        let e = &self.elements[row];
+        if e.id.is_empty()
+            || self.fixed.contains(&index)
+            || self.elements.iter().filter(|n| n.id == e.id).count() != 1
+            || e.attrs.get("rotation").is_some_and(|v| v != "0")
+            || e.attrs.get("scale").is_some_and(|v| v != "1,1")
+        {
+            return None;
+        }
+        let origin = pair(e.attrs.get("xy")?)?;
+        let size = e.attrs.get("size").and_then(|v| pair(v)).filter(|s| {
+            s.iter().all(|n| *n >= 1.)
+                && !matches!(
+                    e.attrs.get("anchor").map(String::as_str),
+                    Some("true" | "1")
+                )
+                && !self.elements[row + 1..]
+                    .iter()
+                    .take_while(|n| n.depth > 1)
+                    .any(|n| n.kind == "gearSize")
+        });
+        Some(Target {
+            id: e.id.clone(),
+            origin,
+            size,
+        })
+    }
+    pub fn resizable(&self) -> Option<usize> {
+        let selection = self.selection();
+        if selection.len() != 1 {
+            return None;
+        }
+        self.target(selection[0])?.size?;
+        Some(selection[0])
+    }
 }
 pub struct Document {
+    extra: std::collections::BTreeSet<usize>,
     fixed: HashSet<usize>,
     pub revision: u64,
     pub entry: usize,
@@ -144,13 +266,12 @@ impl Workspace {
             .enumerate()
             .filter_map(|(i, e)| {
                 (matches!(e.attr("locked"), Some("true" | "1"))
-                    || e.elems().any(|child| child.name == "gearXY")
-                    || e.attr("rotation").is_some_and(|v| v != "0")
-                    || e.attr("scale").is_some_and(|v| v != "1,1"))
+                    || e.elems().any(|child| child.name == "gearXY"))
                 .then_some(i)
             })
             .collect();
         self.tabs.push(Document {
+            extra: Default::default(),
             fixed,
             revision: 0,
             entry: index,
@@ -176,59 +297,78 @@ impl Workspace {
                 || self.project.packages[e.package].info.resources[e.resource].branch_owned
         })
     }
+    pub fn select_only(&mut self, row: usize) {
+        if let Some(doc) = self.tabs.get_mut(self.active) {
+            doc.extra.clear();
+            doc.node = row;
+        }
+    }
+    pub fn toggle_selection(&mut self, index: usize) {
+        let Some(doc) = self.tabs.get_mut(self.active) else {
+            return;
+        };
+        let Some(row) = doc.row(index) else {
+            return;
+        };
+        if row == doc.node {
+            if let Some(next) = doc.extra.pop_first() {
+                doc.node = next;
+            }
+        } else if !doc.extra.remove(&row) {
+            if doc.elements.get(doc.node).is_some_and(|e| e.depth == 1) {
+                doc.extra.insert(doc.node);
+            }
+            doc.node = row;
+        }
+    }
     pub fn begin_move(&mut self, index: usize) -> Result<MoveStart, String> {
-        let writable = self.writable();
-        let doc = self.tabs.get_mut(self.active).ok_or("未打开组件")?;
-        let (node, element) = doc
-            .elements
-            .iter()
-            .enumerate()
-            .filter(|(_, e)| e.depth == 1)
-            .nth(index)
-            .ok_or("找不到元素")?;
-        doc.node = node;
-        if !writable {
+        let doc = self.doc().ok_or("未打开组件")?;
+        let row = doc.row(index).ok_or("找不到元素")?;
+        if !doc.selected(row) {
+            self.select_only(row);
+        }
+        if !self.writable() {
             return Err("当前分支只读".into());
         }
-        if element.id.is_empty()
-            || doc.fixed.contains(&index)
-            || doc.elements.iter().filter(|e| e.id == element.id).count() != 1
-        {
-            return Err("该元素仅支持点选".into());
-        }
-        let coord = |v: &str| {
-            v.trim()
-                .parse::<f64>()
-                .ok()
-                .filter(|n| n.abs() <= 65536.)
-                .ok_or("无效坐标")
-        };
-        let (x, y) = element
-            .attrs
-            .get("xy")
-            .and_then(|s| s.split_once(','))
-            .ok_or("元素未声明 xy，仅支持点选")?;
+        let doc = self.doc().ok_or("未打开组件")?;
+        let entry = &self.entries[doc.entry];
+        let selection = doc.selection();
+        let targets = selection
+            .iter()
+            .map(|i| doc.target(*i))
+            .collect::<Option<Vec<_>>>()
+            .ok_or("选区包含不可移动元素")?;
         Ok(MoveStart {
             entry: doc.entry,
-            node,
+            node: doc.node,
             revision: doc.revision,
-            origin: [coord(x)?, coord(y)?],
+            selection,
+            targets,
+            package: self.project.packages[entry.package].info.dir.clone(),
+            component: entry.id.clone(),
         })
     }
-    pub fn finish_move(&mut self, start: &MoveStart, delta: [i32; 2]) -> Result<bool, String> {
+    pub fn finish_transform(
+        &mut self,
+        start: &MoveStart,
+        delta: [i32; 2],
+        edge: [i32; 2],
+    ) -> Result<bool, String> {
         let doc = self.doc().ok_or("未打开组件")?;
-        if (doc.entry, doc.node, doc.revision) != (start.entry, start.node, start.revision) {
-            return Err("文档或选区已改变，移动已取消".into());
+        if (doc.entry, doc.node, doc.revision) != (start.entry, start.node, start.revision)
+            || doc.selection() != start.selection
+        {
+            return Err("文档或选区已改变，已取消操作".into());
         }
-        if delta == [0, 0] {
+        let commands: Vec<_> = start
+            .changes(delta, edge)?
+            .into_iter()
+            .map(Command::Set)
+            .collect();
+        if commands.is_empty() {
             return Ok(false);
         }
-        let [x, y] = start.origin;
-        let [x, y] = [x + f64::from(delta[0]), y + f64::from(delta[1])];
-        if x.abs() > 65536. || y.abs() > 65536. {
-            return Err("移动超出画布坐标范围".into());
-        }
-        self.save("xy", &format!("{x},{y}"))?;
+        self.apply(commands, None)?;
         Ok(true)
     }
     pub fn save(&mut self, key: &str, value: &str) -> Result<(), String> {
@@ -292,7 +432,7 @@ impl Workspace {
         if report.rolled_back || !report.written {
             return Err("未写入：校验失败或操作已回滚".into());
         }
-        // 仅处理单元素的 Set；从命令同步内存，避免二次读盘把外部修改纳入撤销基线。
+        // 仅处理已有属性的 Set；从命令同步内存，避免二次读盘把外部修改纳入撤销基线。
         for command in commands {
             let Command::Set(op) = command else {
                 unreachable!()

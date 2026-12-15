@@ -35,22 +35,22 @@ fn canvas_tracks_topmost_visible_instance_and_saves_one_drag() {
     assert_eq!(frame.hits.hit_test(100., 5.), None);
     let drag = ws.begin_move(1).unwrap();
     assert_eq!(ws.doc().unwrap().node, 1);
-    assert!(!ws.finish_move(&drag, [0, 0]).unwrap());
+    assert!(!ws.finish_transform(&drag, [0, 0], [0, 0]).unwrap());
     assert!(ws.doc().unwrap().undo.is_empty());
-    assert!(ws.finish_move(&drag, [-12, 7]).unwrap());
+    assert!(ws.finish_transform(&drag, [-12, 7], [0, 0]).unwrap());
     assert_eq!(ws.doc().unwrap().undo.len(), 1);
     assert!(fs::read_to_string(&path).unwrap().contains("xy=\"-2,12\""));
-    assert!(ws.finish_move(&drag, [5, 2]).is_err());
+    assert!(ws.finish_transform(&drag, [5, 2], [0, 0]).is_err());
     ws.history(false).unwrap();
     assert_eq!(fs::read_to_string(&path).unwrap(), xml);
     ws.history(true).unwrap();
     assert_eq!(ws.doc().unwrap().elements[1].attrs["xy"], "-2,12");
     let drag = ws.begin_move(1).unwrap();
     open(&mut ws, "b1");
-    assert!(ws.finish_move(&drag, [5, 2]).is_err());
+    assert!(ws.finish_transform(&drag, [5, 2], [0, 0]).is_err());
     open(&mut ws, "a1");
     fs::write(&path, xml).unwrap();
-    assert!(ws.finish_move(&drag, [5, 2]).is_err());
+    assert!(ws.finish_transform(&drag, [5, 2], [0, 0]).is_err());
     assert_eq!(fs::read_to_string(&path).unwrap(), xml);
 }
 #[test]
@@ -68,10 +68,75 @@ fn canvas_selects_after_nested_metadata_and_blocks_unsafe_moves() {
     let doc = ws.doc().unwrap();
     let selected = doc.node;
     assert_eq!(doc.elements[selected].id, "last");
-    assert!(ws.finish_move(&drag, [100000, 0]).is_err());
+    assert!(ws.finish_transform(&drag, [100000, 0], [0, 0]).is_err());
     assert_eq!(fs::read_to_string(&path).unwrap(), xml);
-    assert!(ws.finish_move(&drag, [-1, 2]).unwrap());
+    assert!(ws.finish_transform(&drag, [-1, 2], [0, 0]).unwrap());
     assert_eq!(ws.doc().unwrap().elements[selected].attrs["xy"], "1.5,5.5");
+}
+#[test]
+fn live_group_preview_is_transient_and_commits_one_undo() {
+    let (dir, mut ws) = fixture();
+    let path = dir.path().join("assets/Basic/Panel/A.xml");
+    let xml = r##"<component size="120,80"><displayList><graph id="a" xy="10,10" size="20,20" type="rect" lineSize="0" fillColor="#ff0000"/><graph id="b" xy="50,10" size="20,20" type="rect" lineSize="0" fillColor="#00ff00"/><graph id="c" xy="80,10" size="20,20" type="rect" locked="true"/></displayList></component>"##;
+    fs::write(&path, xml).unwrap();
+    open(&mut ws, "a1");
+    ws.begin_move(0).unwrap();
+    ws.toggle_selection(1);
+    let drag = ws.begin_move(0).unwrap();
+    let edits = drag.changes([7, 4], [0, 0]).unwrap();
+    let f = fgui_render::Renderer::default()
+        .render_preview(&ws.project, "Basic", "a1", &edits)
+        .unwrap();
+    assert_eq!(f.hits.rect(0), Some([17, 14, 20, 20]));
+    assert_eq!(f.pixels[(12, 15)].0, [32, 32, 32, 255]);
+    assert_eq!(f.pixels[(74, 15)].0, [0, 255, 0, 255]);
+    assert_eq!(fs::read_to_string(&path).unwrap(), xml);
+    assert!(ws.finish_transform(&drag, [7, 4], [0, 0]).unwrap());
+    assert_eq!(ws.doc().unwrap().undo.len(), 1);
+    ws.history(false).unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), xml);
+    ws.history(true).unwrap();
+    assert_eq!(ws.doc().unwrap().elements[1].attrs["xy"], "57,14");
+    ws.toggle_selection(2);
+    assert!(ws.begin_move(0).is_err());
+    ws.select_only(0);
+    let drag = ws.begin_move(0).unwrap();
+    ws.finish_transform(&drag, [5, -6], [-1, -1]).unwrap();
+    let a = &ws.doc().unwrap().elements[0].attrs;
+    assert_eq!(a["size"], "15,26");
+    assert_eq!(a["xy"], "22,8");
+    ws.history(false).unwrap();
+    assert_eq!(ws.doc().unwrap().elements[0].attrs["size"], "20,20");
+}
+#[test]
+fn resize_handles_keep_the_opposite_edge_and_limit_crossing() {
+    let (dir, mut ws) = fixture();
+    let path = dir.path().join("assets/Basic/Panel/A.xml");
+    let xml = r#"<component size="100,80"><displayList><graph id="a" xy="20,20" size="40,30" type="rect"/><graph id="b" xy="10,10" size="20,20"><gearSize controller="p"/></graph></displayList></component>"#;
+    fs::write(&path, xml).unwrap();
+    open(&mut ws, "a1");
+    let drag = ws.begin_move(0).unwrap();
+    let mut r = fgui_render::Renderer::default();
+    for (edge, want) in [
+        ([-1, -1], [25, 24, 35, 26]),
+        ([0, -1], [20, 24, 40, 26]),
+        ([1, -1], [20, 24, 45, 26]),
+        ([-1, 0], [25, 20, 35, 30]),
+        ([1, 0], [20, 20, 45, 30]),
+        ([-1, 1], [25, 20, 35, 34]),
+        ([0, 1], [20, 20, 40, 34]),
+        ([1, 1], [20, 20, 45, 34]),
+    ] {
+        let ops = drag.changes([5, 4], edge).unwrap();
+        let frame = r.render_preview(&ws.project, "Basic", "a1", &ops).unwrap();
+        assert_eq!(frame.hits.rect(0), Some(want), "{edge:?}");
+    }
+    let ops = drag.changes([60, 80], [-1, -1]).unwrap();
+    assert_eq!(ops[0].attrs["xy"], "59,49");
+    assert_eq!(ops[0].attrs["size"], "1,1");
+    let drag = ws.begin_move(1).unwrap();
+    assert!(ws.finish_transform(&drag, [2, 2], [1, 1]).is_err());
+    assert_eq!(fs::read_to_string(&path).unwrap(), xml);
 }
 #[test]
 fn independent_history_and_redo_invalidation() {

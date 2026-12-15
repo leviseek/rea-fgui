@@ -81,16 +81,101 @@ fn coords(p: Point<Pixels>) -> [f32; 2] {
     [p.x.into(), p.y.into()]
 }
 
+#[derive(Default)]
+struct Guides {
+    axes: [Vec<i32>; 2],
+}
+fn anchors(r: [i32; 4], i: usize) -> [i32; 3] {
+    [r[i], r[i] + r[i + 2] / 2, r[i] + r[i + 2]]
+}
+impl Guides {
+    fn new(hits: &fgui_render::HitMap, selection: &[usize], image: [f32; 2]) -> Self {
+        let mut guides = Self::default();
+        let canvas = [0, 0, image[0] as i32, image[1] as i32];
+        for rect in std::iter::once(canvas).chain(
+            hits.rects()
+                .filter(|(i, _)| !selection.contains(i))
+                .map(|(_, r)| r),
+        ) {
+            for i in 0..2 {
+                guides.axes[i].extend(anchors(rect, i));
+            }
+        }
+        guides
+    }
+    fn snap(
+        &self,
+        rect: [i32; 4],
+        mut delta: [i32; 2],
+        edge: [i32; 2],
+        scale: f32,
+    ) -> ([i32; 2], [Option<i32>; 2]) {
+        let mut lines = [None, None];
+        for i in 0..2 {
+            if edge != [0, 0] && edge[i] == 0 {
+                delta[i] = 0;
+            }
+            if delta[i] == 0 {
+                continue;
+            }
+            let mut nearest = 5.;
+            let mut offset = 0;
+            for (k, a) in anchors(rect, i).into_iter().enumerate() {
+                if edge != [0, 0] && k as i32 != edge[i] + 1 {
+                    continue;
+                }
+                for &guide in &self.axes[i] {
+                    let d = guide - a - delta[i];
+                    let dist = d.abs() as f32 * scale;
+                    if dist < nearest {
+                        nearest = dist;
+                        offset = d;
+                        lines[i] = Some(guide);
+                    }
+                }
+            }
+            delta[i] += offset;
+        }
+        (delta, lines)
+    }
+}
+const HANDLES: [[i32; 2]; 8] = [
+    [-1, -1],
+    [1, -1],
+    [-1, 1],
+    [1, 1],
+    [0, -1],
+    [0, 1],
+    [-1, 0],
+    [1, 0],
+];
+fn handle(rect: [i32; 4], edge: [i32; 2], t: Transform) -> [f32; 2] {
+    std::array::from_fn(|i| {
+        t.origin[i] + (rect[i] as f32 + rect[i + 2] as f32 * (edge[i] + 1) as f32 / 2.) * t.scale
+    })
+}
+struct Drag {
+    start: [f32; 2],
+    target: MoveStart,
+    delta: [i32; 2],
+    edge: [i32; 2],
+    rect: [i32; 4],
+    guides: Guides,
+    lines: [Option<i32>; 2],
+}
+impl Drag {
+    fn update(&mut self, t: Transform, pos: [f32; 2], free: bool) {
+        let delta = t.delta(self.start, pos);
+        (self.delta, self.lines) = if free {
+            (delta, [None, None])
+        } else {
+            self.guides.snap(self.rect, delta, self.edge, t.scale)
+        };
+    }
+}
 enum Gesture {
-    Pan {
-        start: [f32; 2],
-        origin: [f32; 2],
-    },
-    Move {
-        start: [f32; 2],
-        target: MoveStart,
-        delta: [i32; 2],
-    },
+    Pan { start: [f32; 2], origin: [f32; 2] },
+    Move(Box<Drag>),
 }
 #[derive(Default)]
 pub(super) struct Stage {
@@ -108,53 +193,104 @@ impl Stage {
     pub(super) fn cancel(&mut self) -> bool {
         self.gesture.take().is_some()
     }
-    fn update(&mut self, button: Option<MouseButton>, pos: [f32; 2]) {
+    pub(super) fn changes(&self) -> Result<Vec<fgui_model::SetOp>, String> {
+        match &self.gesture {
+            Some(Gesture::Move(d)) => d.target.changes(d.delta, d.edge),
+            _ => Ok(vec![]),
+        }
+    }
+    pub(super) fn offset(&self) -> Option<[i32; 2]> {
+        match &self.gesture {
+            Some(Gesture::Move(d)) if d.delta != [0, 0] => Some(d.delta),
+            _ => None,
+        }
+    }
+    fn update(&mut self, button: Option<MouseButton>, pos: [f32; 2], free: bool) {
         let transform = self.transform();
         match (&mut self.gesture, button) {
             (Some(Gesture::Pan { start, origin }), Some(MouseButton::Middle)) => {
                 self.view.pan = [origin[0] + pos[0] - start[0], origin[1] + pos[1] - start[1]]
             }
-            (Some(Gesture::Move { start, delta, .. }), Some(MouseButton::Left)) => {
-                *delta = transform.delta(*start, pos)
-            }
+            (Some(Gesture::Move(d)), Some(MouseButton::Left)) => d.update(transform, pos, free),
             _ => self.gesture = None,
         }
     }
 }
 impl Editor {
-    fn start_move(&mut self, pos: [f32; 2], cx: &mut Context<Self>) {
+    fn start_move(&mut self, pos: [f32; 2], shift: bool, cx: &mut Context<Self>) {
         if !self.leave(cx) {
             return;
         }
         let stage = &mut self.preview.stage;
-        let [x, y] = stage.transform().local(pos);
-        let Some(index) = stage.hits.hit_test(x, y) else {
+        let t = stage.transform();
+        let [x, y] = t.local(pos);
+        if shift {
+            if let Some(i) = stage.hits.hit_test(x, y) {
+                self.ws.toggle_selection(i);
+            }
+            return;
+        }
+        let grip = self.ws.doc().and_then(|doc| doc.resizable()).and_then(|i| {
+            let r = stage.hits.rect(i)?;
+            HANDLES.into_iter().find_map(|e| {
+                let [hx, hy] = handle(r, e, t);
+                ((hx - pos[0]).abs() <= 5. && (hy - pos[1]).abs() <= 5.).then_some((i, e))
+            })
+        });
+        let Some((index, edge)) = grip.or_else(|| stage.hits.hit_test(x, y).map(|i| (i, [0, 0])))
+        else {
             return;
         };
         let result = self.ws.begin_move(index);
-        if let Some(doc) = self.ws.doc() {
-            stage
-                .scroll
-                .scroll_to_item(doc.node, ScrollStrategy::Center);
+        let Some(doc) = self.ws.doc() else {
+            return;
+        };
+        stage
+            .scroll
+            .scroll_to_item(doc.node, ScrollStrategy::Center);
+        let selection = doc.selection();
+        let Some(mut rect) = stage.hits.rect(index) else {
+            return;
+        };
+        for i in &selection {
+            let Some(r) = stage.hits.rect(*i) else {
+                self.status = "选区含不可见元素".into();
+                return;
+            };
+            for a in 0..2 {
+                let end = (rect[a] + rect[a + 2]).max(r[a] + r[a + 2]);
+                rect[a] = rect[a].min(r[a]);
+                rect[a + 2] = end - rect[a];
+            }
         }
         match result {
             Ok(target) => {
-                stage.gesture = Some(Gesture::Move {
+                stage.gesture = Some(Gesture::Move(Box::new(Drag {
                     start: pos,
                     target,
+                    edge,
                     delta: [0, 0],
-                });
-                self.status = "拖动选框，画布内松开保存，移出后松开取消".into();
+                    rect,
+                    guides: Guides::new(&stage.hits, &selection, stage.image),
+                    lines: [None, None],
+                })));
+                self.status = format!(
+                    "已选 {} 项 · Alt 暂停吸附 · 移出画布松开取消",
+                    selection.len()
+                );
             }
             Err(err) => self.status = err,
         }
     }
-    fn release(&mut self, pos: [f32; 2], cx: &mut Context<Self>) {
+    fn release(&mut self, pos: [f32; 2], free: bool, cx: &mut Context<Self>) {
         let stage = &mut self.preview.stage;
-        if let Some(Gesture::Move { start, target, .. }) = stage.gesture.take() {
-            let delta = stage.transform().delta(start, pos);
-            self.status = match self.ws.finish_move(&target, delta) {
-                Ok(true) => format!("已保存移动   Δx {}   Δy {}", delta[0], delta[1]),
+        if let Some(Gesture::Move(mut drag)) = stage.gesture.take() {
+            drag.update(stage.transform(), pos, free);
+            self.status = match self
+                .ws
+                .finish_transform(&drag.target, drag.delta, drag.edge)
+            {
+                Ok(true) => "已保存画布更改".into(),
                 Ok(false) => String::new(),
                 Err(e) => e,
             };
@@ -192,22 +328,30 @@ impl Preview {
             .min_h_0()
             .bg(rgb(0x10151d))
             .child(title);
-        let Some(frame) = self.frame.clone() else {
+        let Some(frame) = self
+            .live
+            .as_ref()
+            .map(|l| l.frame.clone())
+            .or_else(|| self.frame.clone())
+        else {
             return pane;
         };
-        let selected = ws
+        let hits = self.live.as_ref().map(|l| &l.hits).unwrap_or(&stage.hits);
+        let selected: Vec<_> = ws
             .doc()
-            .and_then(|doc| {
-                doc.elements
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, e)| e.depth == 1)
-                    .position(|(i, _)| i == doc.node)
-            })
-            .and_then(|i| stage.hits.rect(i));
-        let delta = match &stage.gesture {
-            Some(Gesture::Move { delta, .. }) => *delta,
-            _ => [0, 0],
+            .into_iter()
+            .flat_map(|doc| doc.selection())
+            .filter_map(|i| hits.rect(i))
+            .collect();
+        let resize = ws
+            .doc()
+            .filter(|_| ws.writable())
+            .and_then(|d| d.resizable())
+            .and_then(|i| hits.rect(i));
+        let moving = self.live.is_some();
+        let lines = match &stage.gesture {
+            Some(Gesture::Move(d)) => d.lines,
+            _ => [None, None],
         };
         let view = stage.view;
         let image = stage.image;
@@ -226,18 +370,32 @@ impl Preview {
                     eprintln!("画布绘制失败: {e}");
                     return;
                 }
-                if let Some([x, y, w, h]) = selected {
-                    let rect = t.rect([
-                        (x + delta[0]) as f32,
-                        (y + delta[1]) as f32,
-                        w as f32,
-                        h as f32,
-                    ]);
+                for rect in selected {
                     window.paint_quad(outline(
-                        rect,
-                        rgb(if delta == [0, 0] { 0x58c9ff } else { 0x65e3bc }),
+                        t.rect(rect.map(|v| v as f32)),
+                        rgb(if moving { 0x65e3bc } else { 0x58c9ff }),
                         Default::default(),
                     ));
+                }
+                if let Some(rect) = resize {
+                    for e in HANDLES {
+                        let [x, y] = handle(rect, e, t);
+                        window.paint_quad(gpui::fill(
+                            Bounds::new(point(px(x - 3.5), px(y - 3.5)), size(px(7.), px(7.))),
+                            rgb(0xbceaff),
+                        ));
+                    }
+                }
+                for (i, line) in lines.into_iter().enumerate() {
+                    if let Some(v) = line {
+                        let pos = px(t.origin[i] + v as f32 * t.scale);
+                        let r = if i == 0 {
+                            Bounds::new(point(pos, b.origin.y), size(px(1.), b.size.height))
+                        } else {
+                            Bounds::new(point(b.origin.x, pos), size(b.size.width, px(1.)))
+                        };
+                        window.paint_quad(gpui::fill(r, rgb(0xffb55f)));
+                    }
                 }
             },
         )
@@ -250,7 +408,7 @@ impl Preview {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, e: &gpui::MouseDownEvent, _, cx| {
-                    this.start_move(coords(e.position), cx)
+                    this.start_move(coords(e.position), e.modifiers.shift, cx)
                 }),
             )
             .on_mouse_down(
@@ -266,14 +424,14 @@ impl Preview {
             .on_mouse_move(cx.listener(|this, e: &gpui::MouseMoveEvent, _, cx| {
                 let s = &mut this.preview.stage;
                 if s.gesture.is_some() {
-                    s.update(e.pressed_button, coords(e.position));
+                    s.update(e.pressed_button, coords(e.position), e.modifiers.alt);
                     cx.notify();
                 }
             }))
             .on_mouse_up(
                 MouseButton::Left,
                 cx.listener(|this, e: &gpui::MouseUpEvent, _, cx| {
-                    this.release(coords(e.position), cx)
+                    this.release(coords(e.position), e.modifiers.alt, cx)
                 }),
             )
             .on_mouse_up_out(
@@ -308,7 +466,7 @@ impl Preview {
                 .text_xs()
                 .text_color(rgb(0xacbfd4))
                 .truncate()
-                .child("左键选取或移动   ·   滚轮缩放   ·   中键平移"),
+                .child("Shift 多选 · Alt 暂停吸附 · 滚轮缩放 · 中键平移"),
         )
     }
 }
@@ -316,6 +474,17 @@ impl Preview {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn snap_uses_screen_distance_and_preserves_stationary_axis() {
+        let guides = Guides {
+            axes: [vec![40, 80], vec![30]],
+        };
+        let rect = [10, 10, 20, 20];
+        assert_eq!(guides.snap(rect, [8, 0], [0, 0], 2.).0, [10, 0]);
+        assert_eq!(guides.snap(rect, [8, 0], [0, 0], 4.).0, [8, 0]);
+        assert_eq!(guides.snap(rect, [0, 0], [0, 0], 1.).0, [0, 0]);
+        assert_eq!(guides.snap(rect, [8, 2], [1, 0], 1.).0, [10, 0]);
+    }
     #[test]
     fn fit_zoom_and_pointer_drag_use_same_logical_coordinates() {
         let mut view = View::default();

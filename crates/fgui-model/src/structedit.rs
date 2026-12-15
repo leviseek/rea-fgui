@@ -14,7 +14,7 @@ use std::path::PathBuf;
 /// 一条结构操作。
 #[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
 pub struct StructOp {
-    /// add | remove | move | clone
+    /// add | remove | move | clone | restore | gear
     pub op: String,
     pub package: String,
     pub component: String,
@@ -458,6 +458,52 @@ impl Project {
                             attr: String::new(),
                             from: Some(key),
                             to: Some(format!("index {at}")),
+                        });
+                    }
+                    "gear" => {
+                        // Replace an existing, unambiguous gear in place, keeping the parent and sibling order intact.
+                        let kind = op
+                            .kind
+                            .as_deref()
+                            .filter(|k| matches!(*k, "gearXY" | "gearDisplay"))
+                            .ok_or_else(|| Error::Invalid("不支持该 Gear".into()))?;
+                        let raw = op
+                            .raw
+                            .as_deref()
+                            .ok_or_else(|| Error::Invalid("缺少 Gear 内容".into()))?;
+                        let next = parse_element_fragment(raw)?;
+                        let parent = comp.element_mut(&op.element)?;
+                        let mut children = parent.children_mut().filter(|e| e.name == kind);
+                        let gear = children
+                            .next()
+                            .ok_or_else(|| Error::Invalid("找不到 Gear".into()))?;
+                        if children.next().is_some()
+                            || next.name != kind
+                            || next.attr("controller") != gear.attr("controller")
+                            || next.elems().next().is_some()
+                        {
+                            return Err(Error::Invalid("Gear 不唯一或控制器不匹配".into()));
+                        }
+                        let old = fgui_xml::write_raw_element(gear);
+                        *gear = next;
+                        drop(children);
+                        inverse_ops.push(StructOp {
+                            op: "gear".into(),
+                            package: op.package.clone(),
+                            component: op.component.clone(),
+                            element: op.element.clone(),
+                            kind: op.kind.clone(),
+                            raw: Some(old.clone()),
+                            ..Default::default()
+                        });
+                        changes.push(Change {
+                            kind: "edit_gear".into(),
+                            file: file.clone(),
+                            component: comp.name.clone(),
+                            element: op.element.clone(),
+                            attr: kind.into(),
+                            from: Some(old),
+                            to: Some(raw.to_owned()),
                         });
                     }
                     "restore" => {

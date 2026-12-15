@@ -54,7 +54,13 @@ impl Preview {
             if let Some((entry, _)) = key {
                 let e = &ws.entries[entry];
                 let pkg = &ws.project.packages[e.package];
-                match self.renderer.render(&ws.project, &pkg.info.dir, &e.id) {
+                match self.renderer.render_pages(
+                    &ws.project,
+                    &pkg.info.dir,
+                    &e.id,
+                    &[],
+                    &ws.doc().unwrap().pages,
+                ) {
                     Ok(frame) => {
                         let (w, h) = frame.pixels.dimensions();
                         self.stage.image = [w as f32, h as f32];
@@ -79,8 +85,13 @@ impl Preview {
                 let e = &ws.entries[doc.entry];
                 let pkg = &ws.project.packages[e.package];
                 let result = self.stage.changes().and_then(|edits| {
-                    self.renderer
-                        .render_preview(&ws.project, &pkg.info.dir, &e.id, &edits)
+                    self.renderer.render_pages(
+                        &ws.project,
+                        &pkg.info.dir,
+                        &e.id,
+                        &edits,
+                        &doc.pages,
+                    )
                 });
                 match result {
                     Ok(frame) => {
@@ -194,7 +205,13 @@ impl Editor {
     }
     fn apply(&mut self, cx: &mut Context<Self>) {
         if let Some((key, _)) = &self.editing {
-            match self.ws.save(key, self.value.read(cx).content.as_ref()) {
+            let value = self.value.read(cx).content.as_ref();
+            let result = if key == "gearXY" {
+                self.ws.save_gear(key, value)
+            } else {
+                self.ws.save(key, value)
+            };
+            match result {
                 Ok(()) => {
                     self.editing = None;
                     self.status = "已保存到工程".into();
@@ -318,6 +335,53 @@ impl Editor {
         );
         pane
     }
+    fn controller_panel(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let mut panel = div()
+            .id("controller-panel")
+            .max_h(px(180.))
+            .overflow_y_scroll()
+            .bg(rgb(0x192534));
+        let Some(doc) = self.ws.doc() else {
+            return panel;
+        };
+        for (ci, c) in doc.controllers.iter().enumerate() {
+            let mut row = div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .p_1()
+                .gap_1()
+                .child(div().px_2().text_color(rgb(0xacbfd4)).child(c.name.clone()));
+            for (pi, (id, label)) in c.choices.iter().enumerate() {
+                let selected = doc.pages.get(&c.name) == Some(id);
+                let name = c.name.clone();
+                let page = id.clone();
+                row = row.child(
+                    div()
+                        .id(gpui::SharedString::from(format!("page-{ci}-{pi}")))
+                        .px_2()
+                        .py_1()
+                        .rounded_md()
+                        .cursor_pointer()
+                        .bg(rgb(if selected { 0x226452 } else { 0x26384d }))
+                        .hover(|s| s.bg(rgb(0x365573)))
+                        .child(label.clone())
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            if this.leave(cx) {
+                                this.status = this
+                                    .ws
+                                    .switch_page(&name, &page)
+                                    .map(|_| "页面预览 · 未写入工程".to_string())
+                                    .unwrap_or_else(|e| e);
+                                window.focus(&this.canvas_focus);
+                            }
+                        })),
+                );
+            }
+            panel = panel.child(row);
+        }
+        panel
+    }
     fn inspector(&self, cx: &mut Context<Self>) -> Div {
         let mut pane = div()
             .flex_1()
@@ -330,11 +394,71 @@ impl Editor {
         let Some(doc) = self.ws.doc() else {
             return pane;
         };
+        if !doc.controllers.is_empty() {
+            pane = pane.child(self.controller_panel(cx));
+        }
         let Some(node) = doc.elements.get(doc.node) else {
             return pane;
         };
         if !self.ws.writable() {
             pane = pane.child(div().p_2().child("此组件没有分支副本，主干只读"));
+        }
+        if doc.selection().len() == 1 {
+            for kind in ["gearDisplay", "gearXY"] {
+                if let Some((controller, value)) = doc.gear_value(kind) {
+                    let visible = value == "true";
+                    let label = if kind == "gearDisplay" {
+                        if visible {
+                            "本页可见"
+                        } else {
+                            "本页隐藏"
+                        }
+                    } else {
+                        "本页位置"
+                    };
+                    let mut row = div()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .px_3()
+                        .py_1()
+                        .child(format!("{controller} · {label}"));
+                    if kind == "gearXY" {
+                        row = row.child(value.clone());
+                    }
+                    if self.ws.writable() {
+                        row = row.child(
+                            button(if kind == "gearXY" {
+                                "编辑坐标"
+                            } else if visible {
+                                "隐藏"
+                            } else {
+                                "显示"
+                            })
+                            .on_click(cx.listener(
+                                move |this, _, window, cx| {
+                                    if !this.leave(cx) {
+                                        return;
+                                    }
+                                    if kind == "gearDisplay" {
+                                        this.status = this
+                                            .ws
+                                            .save_gear(kind, if visible { "false" } else { "true" })
+                                            .map(|_| "已保存本页可见性".to_owned())
+                                            .unwrap_or_else(|e| e);
+                                    } else {
+                                        this.editing = Some((kind.into(), value.clone()));
+                                        this.value
+                                            .update(cx, |field, cx| field.set(value.clone(), cx));
+                                        window.focus(&this.value.focus_handle(cx));
+                                    }
+                                },
+                            )),
+                        );
+                    }
+                    pane = pane.child(row);
+                }
+            }
         }
         if let Some((key, _)) = &self.editing {
             pane = pane.child(

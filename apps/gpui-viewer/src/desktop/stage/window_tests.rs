@@ -29,7 +29,7 @@ fn native_canvas_window() {
         .save(assets.join("sample.png"))
         .unwrap();
     let file = assets.join("A.xml");
-    fs::write(&file,r##"<component size="200,100"><displayList><graph id="n1" name="box" xy="30,20" size="40,30" type="rect" lineSize="0" fillColor="#0099ff"/></displayList></component>"##).unwrap();
+    fs::write(&file,r##"<component size="200,100"><controller name="mode" pages="a,First,z,Hidden"/><displayList><graph id="n1" name="box" xy="30,20" size="40,30" type="rect" lineSize="0" fillColor="#0099ff"><gearDisplay controller="mode" pages="a"/></graph></displayList></component>"##).unwrap();
     let project = fgui_model::Project::open(temp.path())
         .unwrap()
         .with_journal_dir(temp.path().join("logs"));
@@ -132,6 +132,20 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         let logical = |k: usize, v: f32| px(((t.origin[k] + v * t.scale) * dpi).round() / dpi);
         point(logical(0, x), logical(1, y))
     };
+    let before_switch = fs::read(file).unwrap();
+    editor.update(cx, |this, cx| {
+        this.ws.switch_page("mode", "z").unwrap();
+        cx.notify();
+    });
+    redraw(window, cx);
+    assert_eq!(editor.read(cx).preview.stage.hits.rect(0), None);
+    assert_eq!(fs::read(file).unwrap(), before_switch);
+    editor.update(cx, |this, cx| {
+        this.ws.switch_page("mode", "a").unwrap();
+        cx.notify();
+    });
+    redraw(window, cx);
+    assert!(editor.read(cx).preview.stage.hits.rect(0).is_some());
     let click = pt(50., 35., dpi);
     pointer(window, cx, click, "down");
     pointer(window, cx, click, "up");
@@ -196,9 +210,9 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
     }
     key(window, cx, "ctrl-c");
     key(window, cx, "ctrl-v");
-    assert_eq!(editor.read(cx).ws.doc().unwrap().elements.len(), 2);
+    assert_eq!(editor.read(cx).ws.doc().unwrap().elements.len(), 4);
     key(window, cx, "delete");
-    assert_eq!(editor.read(cx).ws.doc().unwrap().elements.len(), 1);
+    assert_eq!(editor.read(cx).ws.doc().unwrap().elements.len(), 2);
     let resource = editor
         .read(cx)
         .ws
@@ -217,7 +231,7 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
     });
     redraw(window, cx);
     let doc = editor.read(cx).ws.doc().unwrap();
-    assert_eq!(doc.elements.len(), 2);
+    assert_eq!(doc.elements.len(), 3);
     assert_eq!(doc.elements[doc.node].attrs["xy"], "23,16");
     assert_eq!(doc.elements[doc.node].attrs["size"], "9,7");
     editor.update(cx, |this, cx| this.history(false, cx));

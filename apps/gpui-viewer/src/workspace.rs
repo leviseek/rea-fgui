@@ -1,4 +1,5 @@
 mod canvas;
+mod controllers;
 mod structure;
 pub use canvas::Layout;
 use fgui_model::{Command, ElementInfo, Project, SetOp};
@@ -165,6 +166,8 @@ impl Document {
     }
 }
 pub struct Document {
+    pub controllers: Vec<controllers::Controller>,
+    pub pages: BTreeMap<String, String>,
     clipboard: Option<canvas::Clipboard>,
     extra: std::collections::BTreeSet<usize>,
     fixed: HashSet<usize>,
@@ -277,7 +280,14 @@ impl Workspace {
             .map_err(|e| e.to_string())?;
         // 这些元素的位置不能只由 xy 表示，避免拖拽写入无效或错误的坐标。
         let fixed = Document::fixed_indices(&comp);
+        let controllers = Document::controllers_for(&comp);
+        let pages = controllers
+            .iter()
+            .map(|c| (c.name.clone(), c.choices[0].0.clone()))
+            .collect();
         self.tabs.push(Document {
+            controllers,
+            pages,
             clipboard: None,
             extra: Default::default(),
             fixed,
@@ -444,7 +454,9 @@ impl Workspace {
         if structural {
             let mut ids = report.created_ids.clone();
             ids.extend(commands.iter().filter_map(|c| match c {
-                Command::Struct(op) if op.op == "move" => Some(op.element.clone()),
+                Command::Struct(op) if matches!(op.op.as_str(), "move" | "gear") => {
+                    Some(op.element.clone())
+                }
                 _ => None,
             }));
             let e = &self.entries[doc.entry];

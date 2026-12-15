@@ -252,6 +252,7 @@ fn decode(path: &Path, dimensions: [Option<i32>; 2]) -> Option<RgbaImage> {
     }
 }
 struct Scene<'a> {
+    selected: &'a std::collections::BTreeMap<String, String>,
     project: &'a Project,
     renderer: &'a mut Renderer,
     frame: Frame,
@@ -269,6 +270,17 @@ impl Renderer {
         package: &str,
         key: &str,
         changes: &[fgui_model::SetOp],
+    ) -> Result<Frame, String> {
+        self.render_pages(project, package, key, changes, &Default::default())
+    }
+    /// 页面覆盖只应用于本次预览的根，嵌套实例保留自己的控制器。
+    pub fn render_pages(
+        &mut self,
+        project: &Project,
+        package: &str,
+        key: &str,
+        changes: &[fgui_model::SetOp],
+        selected: &std::collections::BTreeMap<String, String>,
     ) -> Result<Frame, String> {
         let pkg = project.package(package).map_err(|e| e.to_string())?;
         let mut comp = project
@@ -313,6 +325,11 @@ impl Renderer {
                         })
                         .and_then(|c| c.attr("pages"))
                         .and_then(|p| p.split(',').next());
+                    let page = gear
+                        .attr("controller")
+                        .and_then(|c| selected.get(c))
+                        .map(String::as_str)
+                        .or(page);
                     let xy = gear
                         .attr("pages")
                         .and_then(|v| v.split(',').position(|x| Some(x) == page))
@@ -333,6 +350,7 @@ impl Renderer {
             hits: HitMap::default(),
         };
         let mut scene = Scene {
+            selected,
             project,
             renderer: self,
             frame,
@@ -473,6 +491,9 @@ impl<'a> Scene<'a> {
                     break;
                 }
             }
+        }
+        if self.stack.is_empty() {
+            pages.extend(self.selected.clone());
         }
         let mut hidden = comp.gear_hidden_with(&pages);
         loop {

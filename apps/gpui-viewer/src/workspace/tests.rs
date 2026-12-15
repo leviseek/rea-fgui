@@ -262,6 +262,61 @@ fn structure_image_cross_package_and_indirect_cycle() {
     assert_eq!(attrs["fileName"], "star.png");
 }
 #[test]
+fn controller_previews_and_gear_history_are_page_local() {
+    let (dir, mut ws) = fixture();
+    let file = dir.path().join("assets/Basic/Panel/A.xml");
+    let xml = r#"<component size="100,80"><controller name="mode" pages="a,First,z,Second"/><displayList><graph id="box" type="rect" xy="2,3" size="10,10"><gearDisplay controller="mode" pages="z"/><gearXY controller="mode" pages="a,z" values="2,3|31,22"/></graph></displayList></component>"#;
+    fs::write(&file, xml).unwrap();
+    open(&mut ws, "a1");
+    let mut renderer = fgui_render::Renderer::default();
+    let frame = |ws: &Workspace, r: &mut fgui_render::Renderer| {
+        r.render_pages(&ws.project, "Basic", "a1", &[], &ws.doc().unwrap().pages)
+            .unwrap()
+            .hits
+            .rect(0)
+    };
+    assert_eq!(frame(&ws, &mut renderer), None);
+    assert!(ws.switch_page("mode", "bad").is_err());
+    ws.switch_page("mode", "z").unwrap();
+    assert_eq!(frame(&ws, &mut renderer), Some([31, 22, 10, 10]));
+    assert_eq!(fs::read_to_string(&file).unwrap(), xml);
+    assert!(ws.doc().unwrap().undo.is_empty());
+    ws.save_gear("gearXY", "45,26").unwrap();
+    assert_eq!(frame(&ws, &mut renderer), Some([45, 26, 10, 10]));
+    ws.switch_page("mode", "a").unwrap();
+    ws.save_gear("gearDisplay", "true").unwrap();
+    assert_eq!(frame(&ws, &mut renderer), Some([2, 3, 10, 10]));
+    ws.history(false).unwrap();
+    ws.history(false).unwrap();
+    assert_eq!(fs::read_to_string(&file).unwrap(), xml);
+    ws.history(true).unwrap();
+    ws.switch_page("mode", "z").unwrap();
+    assert_eq!(frame(&ws, &mut renderer), Some([45, 26, 10, 10]));
+}
+#[test]
+fn page_fallback_stays_local_and_refuses_external_edits() {
+    let (dir, mut ws) = fixture();
+    let file = dir.path().join("assets/Basic/Panel/A.xml");
+    let xml = r#"<component size="100,80"><controller name="mode" pages="0,Idle,4,Active"/><displayList><graph id="a" xy="1,2" size="12,9" type="rect"><gearXY controller="mode" pages="0" values="5,6" default="10,20"/></graph></displayList></component>"#;
+    fs::write(&file, xml).unwrap();
+    open(&mut ws, "a1");
+    ws.switch_page("mode", "4").unwrap();
+    open(&mut ws, "b1");
+    assert!(ws.doc().unwrap().pages.is_empty());
+    open(&mut ws, "a1");
+    assert_eq!(ws.doc().unwrap().gear_value("gearXY").unwrap().1, "10,20");
+    assert!(ws.save_gear("gearXY", "NaN,3").is_err());
+    ws.save_gear("gearXY", "19,28").unwrap();
+    ws.switch_page("mode", "0").unwrap();
+    assert_eq!(ws.doc().unwrap().gear_value("gearXY").unwrap().1, "5,6");
+    ws.history(false).unwrap();
+    assert_eq!(fs::read_to_string(&file).unwrap(), xml);
+    let external = xml.replace("5,6", "7,8");
+    fs::write(&file, &external).unwrap();
+    assert!(ws.save_gear("gearXY", "1,2").is_err());
+    assert_eq!(fs::read_to_string(&file).unwrap(), external);
+}
+#[test]
 fn independent_history_and_redo_invalidation() {
     let (dir, mut ws) = fixture();
     open(&mut ws, "a1");

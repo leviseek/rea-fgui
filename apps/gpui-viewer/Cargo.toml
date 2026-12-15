@@ -19,12 +19,14 @@ fgui-render = { path = "../../crates/fgui-render" }
 image = { version = "0.25", default-features = false }
 unicode-segmentation = { version = "1", optional = true }
 
+tempfile = { version = "3", optional = true }
+
 [dev-dependencies]
 tempfile = "3"
 
 [features]
 default = ["desktop"]
-desktop = ["dep:gpui", "dep:unicode-segmentation"]
+desktop = ["dep:gpui", "dep:unicode-segmentation", "dep:tempfile"]
 
 [profile.dev]
 debug = 0

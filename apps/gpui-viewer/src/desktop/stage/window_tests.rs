@@ -839,6 +839,13 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         assert_eq!(p.index(now + std::time::Duration::from_millis(250)), 0);
         p.step(-1, now);
         assert_eq!(p.index(now), 1);
+        assert!(p.begin_export());
+        p.seek(0);
+        assert_eq!(p.index(now), 1);
+        p.finish_export(Ok(None));
+        p.seek(0);
+        assert_eq!(p.index(now), 0);
+        p.seek(1);
         this.movie_fields(window, cx);
     });
     redraw(window, cx);

@@ -1,4 +1,5 @@
 mod draft;
+mod export;
 mod import;
 mod rail;
 use super::*;
@@ -204,7 +205,9 @@ impl Editor {
             .py_2()
             .bg(rgb(0x141c27));
         if p.busy {
-            tools = tools.child("正在选择并校验图片…");
+            if p.notice.is_empty() {
+                tools = tools.child("正在选择并校验图片…");
+            }
         } else if let Some(confirm) = p.confirm {
             let (prompt, ok) = match confirm {
                 Confirm::Discard => ("放弃全部未保存的修改？", "放弃并返回"),
@@ -278,6 +281,10 @@ impl Editor {
             }
             bar = bar.child(
                 button("返回编辑").on_click(cx.listener(|this, _, _, cx| this.close_movie(cx))),
+            );
+            tools = tools.child(
+                button("导出 PNG 序列")
+                    .on_click(cx.listener(|this, _, _, cx| this.export_movie(cx))),
             );
             let state = p.draft.clip.state();
             let f = &state.frames[index];

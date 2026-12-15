@@ -307,6 +307,66 @@ mod tests {
     }
 
     #[test]
+    fn movie_export_roundtrip_preserves_canvas_and_unsaved_edits() {
+        use super::super::{export::write_sequence, import::Batch};
+        let (tmp, project) = fixture();
+        let file = project.read_movieclip("P", "m").unwrap();
+        let original = fs::read(project.root.join(&file.file)).unwrap();
+        let mut d = Draft::new(file, None).unwrap();
+        d.change(0, Change::Duplicate).unwrap();
+        let mut values = d.values(1);
+        values[1] = "2".into();
+        d.change(1, Change::Apply(values)).unwrap();
+        d.change(1, Change::Duplicate).unwrap();
+        let mut blank = d.values(2);
+        blank[10] = "-1".into();
+        d.change(2, Change::Apply(blank)).unwrap();
+        d.change(2, Change::Swing).unwrap();
+        let dest = tmp.path().join("动画_frames");
+        let state = d.clip.state().clone();
+        write_sequence(&dest, state.clone()).unwrap();
+        assert_eq!(fs::read_dir(&dest).unwrap().count(), 3);
+        let files: Vec<_> = (1..=3)
+            .rev()
+            .map(|i| dest.join(format!("frame_{i:05}.png")))
+            .collect();
+        let mut imported = Draft::new(project.read_movieclip("P", "m").unwrap(), None).unwrap();
+        imported
+            .change(
+                0,
+                Change::Images(Batch::read(files.clone(), false).unwrap()),
+            )
+            .unwrap();
+        for i in 0..3 {
+            assert_eq!(
+                d.clip.pixels(i).unwrap(),
+                imported.clip.pixels(i + 1).unwrap()
+            );
+        }
+        assert!(imported
+            .clip
+            .pixels(3)
+            .unwrap()
+            .pixels()
+            .all(|px| px[3] == 0));
+        assert_eq!(imported.clip.pixels(2).unwrap()[(2, 0)][0], 255);
+        assert!(d.dirty());
+        assert_eq!(
+            fs::read(tmp.path().join("assets/P/clip.jta")).unwrap(),
+            original
+        );
+        fs::write(&files[0], b"keep").unwrap();
+        assert!(write_sequence(&dest, state.clone()).is_err());
+        assert_eq!(fs::read(&files[0]).unwrap(), b"keep");
+        let mut bad = state;
+        bad.textures.push(vec![0]);
+        bad.frames[1].texture = 1;
+        let failed = tmp.path().join("bad_frames");
+        assert!(write_sequence(&failed, bad).is_err());
+        assert!(!failed.exists());
+    }
+
+    #[test]
     fn movie_draft_import_replace_and_undo_restore_file() {
         use super::super::import::Batch;
         let (tmp, project) = fixture();

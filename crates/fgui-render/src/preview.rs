@@ -182,16 +182,18 @@ impl Renderer {
         }
         false
     }
-    fn add_row_hit(&mut self, area: Box2, hit: RowHit) {
+    fn add_row_hit(&mut self, area: Box2, hit: RowHit) -> Option<usize> {
         if area.w <= 0 || area.h <= 0 {
-            return;
+            return None;
         }
         if let Some(lists) = &mut self.live_lists {
             // Button keys are display indices or descending from usize::MAX.
             let key = usize::MAX / 2 + lists.hits.len();
             lists.hits.insert(key, hit);
             self.runtime_hits.0.push((key, area));
+            return Some(key);
         }
+        None
     }
 }
 /// Overlay geometry is in root component coordinates. The full instance path disambiguates reused templates.
@@ -438,7 +440,16 @@ fn decode(path: &Path, dimensions: [Option<i32>; 2]) -> Option<RgbaImage> {
     }
 }
 type Motions<'a> = HashMap<Vec<usize>, Vec<(&'a crate::Transition, f64)>>;
+struct RowContext {
+    key: usize,
+    clip: Box2,
+    depth: usize,
+    pages: std::collections::BTreeMap<String, String>,
+}
 struct Scene<'a> {
+    // One extra path segment per list template. Descendant graphics fall back
+    // to this row; only a registered button may claim a separate click.
+    rows: Vec<RowContext>,
     selected: &'a std::collections::BTreeMap<String, String>,
     project: &'a Project,
     renderer: &'a mut Renderer,
@@ -595,6 +606,7 @@ impl Renderer {
             lists.hits.clear();
         }
         let mut scene = Scene {
+            rows: Vec::new(),
             path: vec![],
             local_layer: false,
             disabled_depth: 0,
@@ -690,7 +702,7 @@ impl<'a> Scene<'a> {
     // controls behind them, following the same paint order as the design canvas.
     fn runtime_hit(&mut self, index: usize, area: Box2) {
         if (self.renderer.button_states.is_empty() && self.renderer.live_lists.is_none())
-            || self.path.len() + 1 != self.stack.len()
+            || self.path.len() + 1 != self.stack.len() + self.rows.len()
             || self.local_layer
             || area.w <= 0
             || area.h <= 0
@@ -716,10 +728,29 @@ impl<'a> Scene<'a> {
                         .map(|s| s.0)
                 })
         };
-        self.renderer
-            .runtime_hits
-            .0
-            .push((key.unwrap_or(usize::MAX), area));
+        let mut area = area;
+        let fallback = if let Some(context) = self.rows.last() {
+            let row = context.key;
+            let clip = context.clip;
+            area = area.clip(clip);
+            if let (Some(button), Some(lists)) = (key, self.renderer.live_lists.as_mut()) {
+                // A wheel over a child still scrolls its owner. No item index
+                // means this hit can never select a row or collapse a tree.
+                if let Some(mut owner) = lists.hits.get(&row).cloned() {
+                    owner.item = None;
+                    lists.hits.insert(button, owner);
+                }
+            }
+            row
+        } else {
+            usize::MAX
+        };
+        if area.w > 0 && area.h > 0 {
+            self.renderer
+                .runtime_hits
+                .0
+                .push((key.unwrap_or(fallback), area));
+        }
         self.path.pop();
     }
     fn component(
@@ -796,9 +827,13 @@ impl<'a> Scene<'a> {
                 }
             }
         }
-        if !self.path.is_empty() && self.path.len() == self.stack.len() {
+        if !self.path.is_empty() && self.path.len() == self.stack.len() + self.rows.len() {
             if let Some(overrides) = self.renderer.panel_pages.get(&self.path) {
                 pages.extend(overrides.clone());
+            }
+            // Row selection and tree expansion belong to the list, not the child controller snapshot.
+            if let Some(row) = self.rows.last().filter(|row| row.depth == self.path.len()) {
+                pages.extend(row.pages.clone());
             }
             if let Some(&(_, state)) = self.renderer.button_states.get(&self.path) {
                 for ctl in root.elems().filter(|e| e.name == "controller") {

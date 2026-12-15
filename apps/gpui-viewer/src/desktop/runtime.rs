@@ -69,6 +69,58 @@ impl Panel {
     }
 }
 impl Instances {
+    // List indices and item ordinals form two path segments. Never use a visible
+    // row number: scrolling and tree expansion change it without moving the item.
+    fn scan_rows(&mut self, ws: &Workspace, list: &fgui_xml::Element, path: &mut Vec<usize>) {
+        if matches!(list.attr("touchable"), Some("false" | "0"))
+            || matches!(list.attr("grayed"), Some("true" | "1"))
+        {
+            return;
+        }
+        let mut templates = BTreeMap::new();
+        for (index, item) in list.elems().filter(|e| e.name == "item").enumerate() {
+            if self.visited >= 4096 {
+                break;
+            }
+            let Some(url) = item
+                .attr("url")
+                .filter(|s| !s.is_empty())
+                .or_else(|| list.attr("defaultItem"))
+            else {
+                continue;
+            };
+            let Some((pkg, id)) = url
+                .strip_prefix("ui://")
+                .and_then(|s| s.split_at_checked(8))
+            else {
+                continue;
+            };
+            let Some(pkg) = ws.project.package_by_id(pkg) else {
+                continue;
+            };
+            let Some(base) = templates
+                .entry(url)
+                .or_insert_with(|| ws.project.load_component(pkg, id).ok())
+                .as_ref()
+            else {
+                continue;
+            };
+            if !base.doc.root.elems().any(|e| {
+                e.name == "displayList"
+                    && e.elems()
+                        .any(|child| matches!(child.name.as_str(), "component" | "list" | "tree"))
+            }) {
+                continue;
+            }
+            self.visited += 1;
+            path.push(index);
+            self.panels
+                .insert(path.clone(), Panel::read(&base.doc.root, item));
+            self.scan(ws, pkg, base, path);
+            path.pop();
+        }
+    }
+
     fn scan(
         &mut self,
         ws: &Workspace,
@@ -86,10 +138,16 @@ impl Instances {
             for (i, el) in list
                 .elems()
                 .enumerate()
-                .filter(|(_, e)| e.name == "component")
+                .filter(|(_, e)| matches!(e.name.as_str(), "component" | "list" | "tree"))
             {
                 if self.visited >= 4096 {
                     break;
+                }
+                if el.name != "component" {
+                    path.push(i);
+                    self.scan_rows(ws, el, path);
+                    path.pop();
+                    continue;
                 }
                 self.visited += 1;
                 let Some(src) = el.attr("src") else {
@@ -308,6 +366,7 @@ impl Runtime {
         if self.widgets.scroll(pixels) || self.renderer.scroll_list(point, pixels) {
             self.dirty = true;
             self.pressed = None;
+            self.hover = None;
         }
     }
     pub(super) fn pointer(&mut self, point: Option<[f32; 2]>, event: &str) {

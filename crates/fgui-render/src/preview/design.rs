@@ -377,7 +377,7 @@ impl Scene<'_> {
                 h,
             };
             if area.clip(content_clip).h > 0 && area.clip(content_clip).w > 0 {
-                if interactive {
+                let row_key = if interactive {
                     self.renderer.add_row_hit(
                         area.clip(content_clip),
                         super::RowHit {
@@ -386,9 +386,12 @@ impl Scene<'_> {
                             expanded: branch.then_some(expanded),
                             selectable,
                         },
-                    );
-                }
+                    )
+                } else {
+                    None
+                };
                 let first = x == 0 && y == 0;
+                let mut row_pages = std::collections::BTreeMap::new();
                 let mut instance;
                 let host = if tree {
                     instance = item.clone();
@@ -423,6 +426,10 @@ impl Scene<'_> {
                             controllers.push(',');
                         }
                         controllers.push_str(name);
+                        if interactive {
+                            row_pages
+                                .insert(name.to_owned(), if on { "1" } else { "0" }.to_owned());
+                        }
                         controllers.push_str(if on { ",1" } else { ",0" });
                     }
                     instance.set_attr("controllers", &controllers);
@@ -458,6 +465,12 @@ impl Scene<'_> {
                             values.push(',');
                             values.push_str(page[0]);
                             selected.set_attr("controllers", &values);
+                            if interactive {
+                                row_pages.insert(
+                                    ctrl.attr("name").unwrap_or_default().to_owned(),
+                                    page[0].to_owned(),
+                                );
+                            }
                             break;
                         }
                     }
@@ -465,12 +478,29 @@ impl Scene<'_> {
                 } else {
                     host
                 };
-                // A template paints inside its row; it isn't a separate interactive panel.
-                // Keep the path one level short so its descendants don't cover the row's hit.
-                let list_index = self.path.pop();
-                self.component(pkg, &c, area, content_clip, Some(host), alpha);
-                if let Some(index) = list_index {
-                    self.path.push(index);
+                if let Some(key) = row_key {
+                    self.rows.push(super::RowContext {
+                        key,
+                        clip: area.clip(content_clip),
+                        depth: self.path.len() + 1,
+                        pages: row_pages,
+                    });
+                    self.path.push(item_index);
+                    if let Some(motions) = self.local_motions.get(&self.path) {
+                        let sample = crate::Transition::sample_many(&c, motions);
+                        self.motion = motions.clone();
+                        self.component(pkg, &sample, area, content_clip, Some(host), alpha);
+                    } else {
+                        self.component(pkg, &c, area, content_clip, Some(host), alpha);
+                    }
+                    self.path.pop();
+                    self.rows.pop();
+                } else {
+                    let list_index = self.path.pop();
+                    self.component(pkg, &c, area, content_clip, Some(host), alpha);
+                    if let Some(index) = list_index {
+                        self.path.push(index);
+                    }
                 }
             }
             bottom = bottom.max(y + h);

@@ -37,7 +37,7 @@ fn native_canvas_window() {
     wav.resize(44 + bytes as usize, 0);
     fs::write(assets.join("tone.wav"), wav).unwrap();
     fs::write(assets.join("Runtime.xml"),r##"<component size="40,20" extention="Button"><controller name="button" pages="0,up,1,down,2,over,3,selectedOver"/><displayList><graph id="fill" type="rect" size="40,20" fillColor="#ff0000"><gearColor controller="button" pages="1,2,3" values="#00ff00|#0000ff|#ffffff"/></graph></displayList><Button mode="Radio"/></component>"##).unwrap();
-    fs::write(assets.join("Panel.xml"),r##"<component size="75,40"><controller name="local" pages="0,off,1,on"><action type="play_transition" transitionName="slide" toPage="1" stopOnExit="true"/></controller><displayList><component id="same" src="rt" xy="10,5"><Button controller="local" page="1"/></component><graph id="marker" xy="55,5" size="10,10" type="rect" fillColor="#ffff00"><gearDisplay controller="local" pages="1"/></graph><graph id="swatch" type="rect" xy="5,27" size="10,9" fillColor="#0000ff"/></displayList><transition name="slide" fps="24"><item type="Sound" time="0" value="ui://abcdefghs1,40"/><item type="XY" time="0" target="swatch" value="55,27"/><item type="XY" time="240" target="swatch" value="45,27"/></transition></component>"##).unwrap();
+    fs::write(assets.join("Panel.xml"),r##"<component size="75,40"><controller name="local" pages="0,off,1,on"><action type="play_transition" transitionName="slide" toPage="1" stopOnExit="true"/></controller><controller name="highlight" pages="0,up,1,down"/><displayList><graph id="lit" xy="1,1" size="6,6" type="rect" fillColor="#ff00ff"><gearDisplay controller="highlight" pages="1"/></graph><component id="same" src="rt" xy="10,5"><Button controller="local" page="1" sound="ui://abcdefghs1" soundVolume="0.2"/></component><graph id="marker" xy="55,5" size="10,10" type="rect" fillColor="#ffff00"><gearDisplay controller="local" pages="1"/></graph><graph id="swatch" type="rect" xy="5,27" size="10,9" fillColor="#0000ff"/></displayList><transition name="slide" fps="24"><item type="Sound" time="0" value="ui://abcdefghs1,40"/><item type="XY" time="0" target="swatch" value="55,27"/><item type="XY" time="240" target="swatch" value="45,27"/></transition></component>"##).unwrap();
     for (file, kind) in [("Slider.xml", "Slider"), ("Progress.xml", "ProgressBar")] {
         fs::write(assets.join(file),format!(r##"<component size="100,16" extention="{kind}"><displayList><graph id="bar" name="bar" xy="0,0" size="100,10" type="rect" fillColor="#00ff00"/></displayList><{kind}/></component>"##)).unwrap();
     }
@@ -852,6 +852,83 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         assert!(this.ws.doc().unwrap().undo.is_empty());
         assert_eq!(this.ws.doc().unwrap().pages["tab"], "0");
         assert_eq!(fs::read_to_string(file).unwrap(), interactive);
+    });
+    redraw(window, cx);
+    // Clicking a child must never select its row or another copy of the same template.
+    let inline = r#"<component size="120,90"><displayList><list id="items" xy="5,5" size="90,80" layout="singleColumn" overflow="scroll" defaultItem="ui://abcdefghpanel"><item/><item/><item/><item/></list></displayList></component>"#;
+    fs::write(file, inline).unwrap();
+    editor.update(cx, |this, cx| {
+        let entry = this.ws.doc().unwrap().entry;
+        this.ws.close();
+        this.ws.open(entry).unwrap();
+        this.open_runtime(cx);
+    });
+    redraw(window, cx);
+    editor.update(cx, |this, cx| {
+        let run = this.runtime.as_mut().unwrap();
+        run.pointer(Some([25., 15.]), "down");
+        run.pointer(Some([25., 55.]), "up");
+        run.paint(&this.ws).unwrap();
+        assert_eq!(run.voice_count(), 0);
+        run.pointer(Some([25., 55.]), "down");
+        let frame = run.paint(&this.ws).unwrap();
+        assert_eq!(
+            frame.pixels[(25, 55)].0,
+            [0, 255, 0, 255],
+            "row button press"
+        );
+        run.pointer(Some([25., 55.]), "up");
+        let frame = run.paint(&this.ws).unwrap();
+        assert_eq!(
+            frame.pixels[(65, 55)].0,
+            [255, 255, 0, 255],
+            "only clicked row changes its local page"
+        );
+        assert_eq!(frame.pixels[(65, 15)].0, [32, 32, 32, 255]);
+        #[cfg(windows)]
+        assert_eq!(
+            run.voice_count(),
+            2,
+            "one click plus one local transition sound"
+        );
+        run.pointer(Some([25., 15.]), "down");
+        run.scroll([25., 15.], 40.);
+        let moved = run.paint(&this.ws).unwrap();
+        assert_eq!(
+            moved.pixels[(65, 15)].0,
+            [255, 255, 0, 255],
+            "selection follows original item"
+        );
+        assert_eq!(moved.pixels[(65, 55)].0, [32, 32, 32, 255]);
+        run.pointer(Some([25., 15.]), "up");
+        run.paint(&this.ws).unwrap();
+        #[cfg(windows)]
+        assert_eq!(run.voice_count(), 2, "scroll cancels press");
+        run.scroll([25., 15.], -40.);
+        let original = run.paint(&this.ws).unwrap();
+        assert_eq!(original.pixels[(65, 15)].0, [32, 32, 32, 255]);
+        assert_eq!(original.pixels[(65, 55)].0, [255, 255, 0, 255]);
+        assert_eq!(
+            original.pixels[(9, 50)].0,
+            [32, 32, 32, 255],
+            "button leaves row selection alone"
+        );
+        run.pointer(Some([9., 50.]), "down");
+        run.pointer(Some([9., 50.]), "up");
+        let selected = run.paint(&this.ws).unwrap();
+        assert_eq!(
+            selected.pixels[(9, 50)].0,
+            [255, 0, 255, 255],
+            "row background still selects"
+        );
+        assert_eq!(
+            selected.pixels[(65, 55)].0,
+            [255, 255, 0, 255],
+            "row selection preserves child controller"
+        );
+        this.exit_runtime(cx);
+        assert!(this.ws.doc().unwrap().undo.is_empty());
+        assert_eq!(fs::read_to_string(file).unwrap(), inline);
     });
     redraw(window, cx);
     let panels = r#"<component size="165,60"><displayList><component id="left" src="panel" xy="5,10"/><component id="right" src="panel" xy="85,10"/></displayList></component>"#;

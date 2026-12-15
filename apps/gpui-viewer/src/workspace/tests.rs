@@ -22,6 +22,58 @@ fn value(ws: &Workspace) -> &str {
     &ws.doc().unwrap().elements[0].attrs["text"]
 }
 #[test]
+fn canvas_tracks_topmost_visible_instance_and_saves_one_drag() {
+    let (dir, mut ws) = fixture();
+    let path = dir.path().join("assets/Basic/Panel/A.xml");
+    let xml = r##"<component size="100,60"><displayList><graph id="bg" xy="0,0" size="100,60" type="rect"/><component id="front" xy="10,5" src="b1"/><graph id="hidden" visible="false" xy="10,5" size="30,20" type="rect"/></displayList></component>"##;
+    fs::write(&path, xml).unwrap();
+    open(&mut ws, "a1");
+    let mut renderer = fgui_render::Renderer::default();
+    let frame = renderer.render(&ws.project, "Basic", "a1").unwrap();
+    assert_eq!(frame.hits.hit_test(10., 5.), Some(1));
+    assert_eq!(frame.hits.hit_test(9., 5.), Some(0));
+    assert_eq!(frame.hits.hit_test(100., 5.), None);
+    let drag = ws.begin_move(1).unwrap();
+    assert_eq!(ws.doc().unwrap().node, 1);
+    assert!(!ws.finish_move(&drag, [0, 0]).unwrap());
+    assert!(ws.doc().unwrap().undo.is_empty());
+    assert!(ws.finish_move(&drag, [-12, 7]).unwrap());
+    assert_eq!(ws.doc().unwrap().undo.len(), 1);
+    assert!(fs::read_to_string(&path).unwrap().contains("xy=\"-2,12\""));
+    assert!(ws.finish_move(&drag, [5, 2]).is_err());
+    ws.history(false).unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), xml);
+    ws.history(true).unwrap();
+    assert_eq!(ws.doc().unwrap().elements[1].attrs["xy"], "-2,12");
+    let drag = ws.begin_move(1).unwrap();
+    open(&mut ws, "b1");
+    assert!(ws.finish_move(&drag, [5, 2]).is_err());
+    open(&mut ws, "a1");
+    fs::write(&path, xml).unwrap();
+    assert!(ws.finish_move(&drag, [5, 2]).is_err());
+    assert_eq!(fs::read_to_string(&path).unwrap(), xml);
+}
+#[test]
+fn canvas_selects_after_nested_metadata_and_blocks_unsafe_moves() {
+    let (dir, mut ws) = fixture();
+    let path = dir.path().join("assets/Basic/Panel/A.xml");
+    let xml = r#"<component size="100,60"><displayList><graph id="first" xy="1,1" size="8,8"><relation target="" sidePair="width-width"/></graph><graph id="locked" xy="3,4" locked="true"/><graph id="controlled" xy="4,5"><gearXY controller="p"/></graph><graph id="last" xy="2.5,3.5" size="12,10"/></displayList></component>"#;
+    fs::write(&path, xml).unwrap();
+    open(&mut ws, "a1");
+    assert!(ws.begin_move(1).is_err());
+    assert_eq!(ws.doc().unwrap().node, 2);
+    assert!(ws.begin_move(2).is_err());
+    assert_eq!(ws.doc().unwrap().node, 3);
+    let drag = ws.begin_move(3).unwrap();
+    let doc = ws.doc().unwrap();
+    let selected = doc.node;
+    assert_eq!(doc.elements[selected].id, "last");
+    assert!(ws.finish_move(&drag, [100000, 0]).is_err());
+    assert_eq!(fs::read_to_string(&path).unwrap(), xml);
+    assert!(ws.finish_move(&drag, [-1, 2]).unwrap());
+    assert_eq!(ws.doc().unwrap().elements[selected].attrs["xy"], "1.5,5.5");
+}
+#[test]
 fn independent_history_and_redo_invalidation() {
     let (dir, mut ws) = fixture();
     open(&mut ws, "a1");

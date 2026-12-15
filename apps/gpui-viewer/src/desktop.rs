@@ -1,3 +1,4 @@
+mod stage;
 use crate::{
     input::{self, TextInput},
     workspace::{editable, Workspace},
@@ -8,20 +9,25 @@ use gpui::{
     Focusable, Stateful, Window, WindowBounds, WindowOptions,
 };
 
-use gpui::{img, ObjectFit, RenderImage};
+use gpui::RenderImage;
 use std::sync::Arc;
 #[derive(Default)]
 struct Preview {
     renderer: fgui_render::Renderer,
-    key: Option<(usize, usize)>,
+    stage: stage::Stage,
+    key: Option<(usize, u64)>,
     frame: Option<Arc<RenderImage>>,
     label: String,
 }
 impl Preview {
     fn pane(&mut self, ws: &Workspace, window: &mut Window, cx: &mut Context<Editor>) -> Div {
-        let key = ws.doc().map(|d| (d.entry, d.undo.len()));
+        let key = ws.doc().map(|d| (d.entry, d.revision));
         if key != self.key {
+            if key.map(|k| k.0) != self.key.map(|k| k.0) {
+                self.stage = stage::Stage::default();
+            }
             self.key = key;
+            self.stage.cancel();
             if let Some(old) = self.frame.take() {
                 cx.drop_image(old, Some(window));
             }
@@ -32,6 +38,8 @@ impl Preview {
                 match self.renderer.render(&ws.project, &pkg.info.dir, &e.id) {
                     Ok(mut frame) => {
                         let (w, h) = frame.pixels.dimensions();
+                        self.stage.image = [w as f32, h as f32];
+                        self.stage.hits = frame.hits;
                         self.label = format!("画布    {w} × {h}");
                         if !frame.warnings.is_empty() {
                             self.label
@@ -49,23 +57,7 @@ impl Preview {
                 }
             }
         }
-        let mut pane = div()
-            .flex()
-            .flex_col()
-            .h_1_2()
-            .min_h_0()
-            .bg(rgb(0x10151d))
-            .child(heading(self.label.clone()));
-        if let Some(frame) = &self.frame {
-            pane = pane.child(
-                div().flex_1().min_h_0().p_3().child(
-                    img(frame.clone())
-                        .size_full()
-                        .object_fit(ObjectFit::Contain),
-                ),
-            );
-        }
-        pane
+        self.surface(ws, cx)
     }
 }
 struct Editor {
@@ -98,7 +90,13 @@ fn heading(label: String) -> Div {
         .child(label)
 }
 impl Editor {
-    fn new(mut ws: Workspace, cx: &mut Context<Self>) -> Self {
+    fn new(mut ws: Workspace, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        cx.observe_window_activation(window, |this, window, cx| {
+            if !window.is_window_active() {
+                this.cancel_drag(cx);
+            }
+        })
+        .detach();
         let search = cx.new(|cx| TextInput::new("搜索路径、名称或 ID", cx));
         let value = cx.new(|cx| TextInput::new("输入属性值", cx));
         cx.observe(&search, |this, field, cx| {
@@ -122,6 +120,7 @@ impl Editor {
         }
     }
     fn leave(&mut self, cx: &mut Context<Self>) -> bool {
+        self.preview.stage.cancel();
         cx.notify();
         if self
             .editing
@@ -414,6 +413,7 @@ impl Render for Editor {
                                 .collect()
                         }),
                     )
+                    .track_scroll(self.preview.stage.scroll.clone())
                     .flex_1(),
                 );
             }
@@ -466,7 +466,7 @@ pub fn show(project: Project) -> Result<(), String> {
             },
             |window, cx| {
                 window.set_window_title("REA · 组件工作区");
-                cx.new(|cx| Editor::new(workspace, cx))
+                cx.new(|cx| Editor::new(workspace, window, cx))
             },
         )
         .expect("无法打开 GPUI 窗口");

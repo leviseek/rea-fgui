@@ -10,7 +10,31 @@ use std::{
     sync::Arc,
 };
 
+/// 顶层 displayList 的命中区域，按绘制顺序排列。嵌套内容属于它的实例。
+#[derive(Default)]
+pub struct HitMap(Vec<(usize, Box2)>);
+impl HitMap {
+    pub fn hit_test(&self, x: f32, y: f32) -> Option<usize> {
+        self.0
+            .iter()
+            .rev()
+            .find(|(_, b)| {
+                x >= b.x as f32
+                    && y >= b.y as f32
+                    && x < (b.x + b.w) as f32
+                    && y < (b.y + b.h) as f32
+            })
+            .map(|(i, _)| *i)
+    }
+    pub fn rect(&self, index: usize) -> Option<[i32; 4]> {
+        self.0
+            .iter()
+            .find(|(i, _)| *i == index)
+            .map(|(_, b)| [b.x, b.y, b.w, b.h])
+    }
+}
 pub struct Frame {
+    pub hits: HitMap,
     pub pixels: RgbaImage,
     pub warnings: BTreeSet<String>,
 }
@@ -274,6 +298,7 @@ impl Renderer {
         let frame = Frame {
             pixels: RgbaImage::from_pixel(w as u32, h as u32, Rgba([32, 32, 32, 255])),
             warnings: BTreeSet::new(),
+            hits: HitMap::default(),
         };
         let mut scene = Scene {
             project,
@@ -537,7 +562,7 @@ impl<'a> Scene<'a> {
         }
         let mut content_h = 0;
         self.stack.push(comp.path.clone());
-        for el in dl.elems() {
+        for (index, el) in dl.elems().enumerate() {
             if self.remaining == 0 {
                 self.frame.warnings.insert("node limit".into());
                 break;
@@ -731,6 +756,12 @@ impl<'a> Scene<'a> {
                     };
                     b.x -= offset(px, b.w);
                     b.y -= offset(py, b.h);
+                }
+            }
+            if self.stack.len() == 1 && alpha > 0 {
+                let area = b.clip(clip);
+                if area.w > 0 && area.h > 0 {
+                    self.frame.hits.0.push((index, area));
                 }
             }
             content_h = content_h.max(b.y - bounds.y + b.h);

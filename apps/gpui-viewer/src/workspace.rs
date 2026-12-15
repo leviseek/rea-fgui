@@ -18,7 +18,15 @@ pub struct Row {
     pub depth: usize,
     pub entry: Option<usize>,
 }
+pub struct MoveStart {
+    entry: usize,
+    node: usize,
+    revision: u64,
+    origin: [f64; 2],
+}
 pub struct Document {
+    fixed: HashSet<usize>,
+    pub revision: u64,
     pub entry: usize,
     pub elements: Vec<ElementInfo>,
     pub node: usize,
@@ -125,7 +133,26 @@ impl Workspace {
             .project
             .load_component_snapshot(pkg, &entry.id)
             .map_err(|e| e.to_string())?;
+        // 这些元素的位置不能只由 xy 表示，避免拖拽写入无效或错误的坐标。
+        let fixed = comp
+            .doc
+            .root
+            .elems()
+            .find(|e| e.name == "displayList")
+            .into_iter()
+            .flat_map(|d| d.elems())
+            .enumerate()
+            .filter_map(|(i, e)| {
+                (matches!(e.attr("locked"), Some("true" | "1"))
+                    || e.elems().any(|child| child.name == "gearXY")
+                    || e.attr("rotation").is_some_and(|v| v != "0")
+                    || e.attr("scale").is_some_and(|v| v != "1,1"))
+                .then_some(i)
+            })
+            .collect();
         self.tabs.push(Document {
+            fixed,
+            revision: 0,
             entry: index,
             elements: comp.display_elements(),
             files,
@@ -148,6 +175,61 @@ impl Workspace {
             self.project.branch.is_none()
                 || self.project.packages[e.package].info.resources[e.resource].branch_owned
         })
+    }
+    pub fn begin_move(&mut self, index: usize) -> Result<MoveStart, String> {
+        let writable = self.writable();
+        let doc = self.tabs.get_mut(self.active).ok_or("未打开组件")?;
+        let (node, element) = doc
+            .elements
+            .iter()
+            .enumerate()
+            .filter(|(_, e)| e.depth == 1)
+            .nth(index)
+            .ok_or("找不到元素")?;
+        doc.node = node;
+        if !writable {
+            return Err("当前分支只读".into());
+        }
+        if element.id.is_empty()
+            || doc.fixed.contains(&index)
+            || doc.elements.iter().filter(|e| e.id == element.id).count() != 1
+        {
+            return Err("该元素仅支持点选".into());
+        }
+        let coord = |v: &str| {
+            v.trim()
+                .parse::<f64>()
+                .ok()
+                .filter(|n| n.abs() <= 65536.)
+                .ok_or("无效坐标")
+        };
+        let (x, y) = element
+            .attrs
+            .get("xy")
+            .and_then(|s| s.split_once(','))
+            .ok_or("元素未声明 xy，仅支持点选")?;
+        Ok(MoveStart {
+            entry: doc.entry,
+            node,
+            revision: doc.revision,
+            origin: [coord(x)?, coord(y)?],
+        })
+    }
+    pub fn finish_move(&mut self, start: &MoveStart, delta: [i32; 2]) -> Result<bool, String> {
+        let doc = self.doc().ok_or("未打开组件")?;
+        if (doc.entry, doc.node, doc.revision) != (start.entry, start.node, start.revision) {
+            return Err("文档或选区已改变，移动已取消".into());
+        }
+        if delta == [0, 0] {
+            return Ok(false);
+        }
+        let [x, y] = start.origin;
+        let [x, y] = [x + f64::from(delta[0]), y + f64::from(delta[1])];
+        if x.abs() > 65536. || y.abs() > 65536. {
+            return Err("移动超出画布坐标范围".into());
+        }
+        self.save("xy", &format!("{x},{y}"))?;
+        Ok(true)
     }
     pub fn save(&mut self, key: &str, value: &str) -> Result<(), String> {
         let doc = self.doc().ok_or("未打开组件")?;
@@ -222,6 +304,7 @@ impl Workspace {
             }
         }
         doc.files = report.files;
+        doc.revision += 1;
         match history {
             Some(false) => {
                 doc.undo.pop();

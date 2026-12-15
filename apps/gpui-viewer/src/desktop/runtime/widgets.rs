@@ -14,6 +14,9 @@ fn range(el: &Element, ratio: f64) -> f64 {
 }
 #[derive(Default)]
 pub(in crate::desktop) struct Widgets {
+    paths: BTreeMap<usize, Vec<usize>>,
+    values: BTreeMap<usize, Element>,
+    meters: BTreeMap<Vec<usize>, Vec<usize>>,
     sliders: BTreeMap<usize, (bool, bool, bool)>,
     combos: Vec<usize>,
     drag: Option<usize>,
@@ -42,19 +45,6 @@ impl Menu {
         Some(self.first + ((y - t as f32) / ROW as f32) as usize)
     }
 }
-fn instance(base: &fgui_model::Component, index: usize) -> Option<&Element> {
-    base.doc
-        .root
-        .elems()
-        .find(|e| e.name == "displayList")?
-        .elems()
-        .nth(index)
-}
-fn combo(base: &fgui_model::Component, index: usize) -> Option<&Element> {
-    instance(base, index)?
-        .elems()
-        .find(|e| e.name == "ComboBox")
-}
 fn page_ids<'a>(base: &'a fgui_model::Component, key: &str) -> Vec<&'a str> {
     base.doc
         .root
@@ -67,64 +57,63 @@ fn page_ids<'a>(base: &'a fgui_model::Component, key: &str) -> Vec<&'a str> {
         .collect()
 }
 impl Widgets {
-    pub(super) fn read(
-        ws: &Workspace,
-        pkg: &fgui_model::Package,
-        base: &fgui_model::Component,
-    ) -> Self {
-        let mut result = Self::default();
-        let mut meter = false;
-        let Some(list) = base.doc.root.elems().find(|e| e.name == "displayList") else {
-            return result;
-        };
-        for (index, el) in list
+    // Reuse the instance walk and its recursion budget. Each copy has independent values.
+    pub(super) fn register(
+        &mut self,
+        key: usize,
+        scope: &[usize],
+        index: usize,
+        el: &Element,
+        root: &Element,
+    ) -> bool {
+        let Some(ext) = el
             .elems()
-            .enumerate()
-            .filter(|(_, el)| el.name == "component")
-        {
-            if el.elems().any(|e| e.name == "ProgressBar") {
-                meter = true;
+            .find(|e| matches!(e.name.as_str(), "Slider" | "ProgressBar" | "ComboBox"))
+        else {
+            return false;
+        };
+        let mut path = scope.to_vec();
+        path.push(index);
+        let enabled = !matches!(el.attr("touchable"), Some("false" | "0"))
+            && !matches!(el.attr("grayed"), Some("true" | "1"));
+        match ext.name.as_str() {
+            "Slider" if enabled => {
+                let def = root.elems().find(|e| e.name == "Slider");
+                let flag = |k: &str| def.is_some_and(|e| matches!(e.attr(k), Some("true" | "1")));
+                let vertical = root
+                    .elems()
+                    .find(|e| e.name == "displayList")
+                    .is_some_and(|dl| dl.elems().any(|e| e.attr("name") == Some("bar_v")));
+                self.sliders
+                    .insert(key, (vertical, flag("reverse"), flag("wholeNumbers")));
+                self.can_link |= self.meters.contains_key(scope);
             }
-            if matches!(el.attr("touchable"), Some("false" | "0"))
-                || matches!(el.attr("grayed"), Some("true" | "1"))
-            {
-                continue;
+            "ProgressBar" => {
+                self.can_link |= self.sliders.keys().any(|k| {
+                    self.paths[k]
+                        .split_last()
+                        .is_some_and(|(_, parent)| parent == scope)
+                });
+                self.meters.entry(scope.to_vec()).or_default().push(key);
             }
-            if el.elems().any(|e| e.name == "ComboBox") {
-                result.combos.push(index);
-                continue;
+            "ComboBox" if enabled => {
+                self.combos.push(key);
             }
-            if !el.elems().any(|e| e.name == "Slider") {
-                continue;
-            }
-            let Some(package) = (match el.attr("pkg") {
-                Some(id) => ws.project.package_by_id(id),
-                None => Some(pkg),
-            }) else {
-                continue;
-            };
-            let Ok(child) = ws
-                .project
-                .load_component(package, el.attr("src").unwrap_or_default())
-            else {
-                continue;
-            };
-            let root = &child.doc.root;
-            let def = root.elems().find(|e| e.name == "Slider");
-            let flag = |key: &str| def.is_some_and(|e| matches!(e.attr(key), Some("true" | "1")));
-            let vertical = root
-                .elems()
-                .find(|e| e.name == "displayList")
-                .is_some_and(|dl| dl.elems().any(|e| e.attr("name") == Some("bar_v")));
-            result
-                .sliders
-                .insert(index, (vertical, flag("reverse"), flag("wholeNumbers")));
+            _ => return true,
         }
-        result.can_link = meter && !result.sliders.is_empty();
-        result
+        self.paths.insert(key, path);
+        self.values.insert(key, ext.clone());
+        true
     }
-    pub(super) fn keys(&self) -> impl Iterator<Item = usize> + '_ {
-        self.sliders.keys().chain(self.combos.iter()).copied()
+    pub(super) fn install(&self, renderer: &mut Renderer) {
+        for key in self.sliders.keys().chain(self.combos.iter()) {
+            renderer.widget_paths.insert(self.paths[key].clone(), *key);
+        }
+    }
+    fn publish(&self, key: usize, renderer: &mut Renderer) {
+        renderer
+            .widget_values
+            .insert(self.paths[&key].clone(), self.values[&key].clone());
     }
     pub(super) fn scroll(&mut self, delta: f32) -> bool {
         let Some(menu) = self.menu.as_mut() else {
@@ -151,22 +140,7 @@ impl Runtime {
         if reverse {
             ratio = 1. - ratio;
         }
-        let Some(list) = self
-            .base
-            .doc
-            .root
-            .children_mut()
-            .find(|e| e.name == "displayList")
-        else {
-            return;
-        };
-        let Some(slider) = list
-            .children_mut()
-            .nth(index)
-            .and_then(|e| e.children_mut().find(|c| c.name == "Slider"))
-        else {
-            return;
-        };
+        let slider = self.widgets.values.get_mut(&index).unwrap();
         let mut value = range(slider, ratio);
         if whole {
             value = value.round().clamp(range(slider, 0.), range(slider, 1.));
@@ -176,21 +150,38 @@ impl Runtime {
         let fraction = if span > 0. { (value - min) / span } else { 0. };
         slider.set_attr("value", &value.to_string());
         self.widgets.label = format!("滑块 {value:.2}");
+        self.widgets.publish(index, &mut self.renderer);
         if self.widgets.mirror {
-            for meter in list
-                .children_mut()
-                .flat_map(|el| el.children_mut())
-                .filter(|c| c.name == "ProgressBar")
-            {
-                meter.set_attr("value", &range(meter, fraction).to_string());
+            let (_, parent) = self.widgets.paths[&index].split_last().unwrap();
+            if let Some(meters) = self.widgets.meters.get(parent) {
+                for &key in meters {
+                    let meter = self.widgets.values.get_mut(&key).unwrap();
+                    meter.set_attr("value", &range(meter, fraction).to_string());
+                    self.widgets.publish(key, &mut self.renderer);
+                }
             }
         }
     }
+    fn widget_pages(&self, index: usize, key: &str) -> Option<(Vec<String>, &str)> {
+        let (_, parent) = self.widgets.paths.get(&index)?.split_last()?;
+        if parent.is_empty() {
+            Some((
+                page_ids(&self.base, key)
+                    .into_iter()
+                    .map(str::to_owned)
+                    .collect(),
+                self.pages.get(key)?,
+            ))
+        } else {
+            let panel = self.panels.get(parent)?;
+            Some((panel.options.get(key)?.clone(), panel.pages.get(key)?))
+        }
+    }
     fn open_combo(&mut self, index: usize) {
-        let Some(el) = combo(&self.base, index) else {
+        let Some(el) = self.widgets.values.get(&index) else {
             return;
         };
-        let Some([x, y, w, h]) = self.hits.rect(index) else {
+        let Some([x, y, w, h]) = self.renderer.runtime_hits.widget_bounds(index) else {
             return;
         };
         let options = el.elems().filter(|e| e.name == "item").collect::<Vec<_>>();
@@ -200,9 +191,8 @@ impl Runtime {
         let selected = el
             .attr("selectionController")
             .and_then(|key| {
-                page_ids(&self.base, key)
-                    .iter()
-                    .position(|id| Some(*id) == self.pages.get(key).map(String::as_str))
+                let (ids, current) = self.widget_pages(index, key)?;
+                ids.iter().position(|id| id == current)
             })
             .or_else(|| {
                 options
@@ -234,7 +224,7 @@ impl Runtime {
         });
     }
     fn choose(&mut self, index: usize, option: usize) {
-        let Some(el) = combo(&self.base, index) else {
+        let Some(el) = self.widgets.values.get(&index) else {
             return;
         };
         let key = el.attr("selectionController").map(str::to_owned);
@@ -243,23 +233,14 @@ impl Runtime {
         };
         let title = item.attr("title").unwrap_or_default().to_owned();
         let icon = item.attr("icon").map(str::to_owned);
-        if let Some(key) = key {
-            if let Some(page) = page_ids(&self.base, &key)
-                .get(option)
-                .map(|s| s.to_string())
-            {
-                self.change(key, page);
-            }
+        let page = key
+            .as_ref()
+            .and_then(|key| self.widget_pages(index, key)?.0.get(option).cloned());
+        if let (Some(key), Some(page)) = (key, page) {
+            let parent = self.widgets.paths[&index].split_last().unwrap().1.to_vec();
+            self.change_at(&parent, key, page);
         }
-        if let Some(el) = self
-            .base
-            .doc
-            .root
-            .children_mut()
-            .find(|e| e.name == "displayList")
-            .and_then(|l| l.children_mut().nth(index))
-            .and_then(|e| e.children_mut().find(|e| e.name == "ComboBox"))
-        {
+        if let Some(el) = self.widgets.values.get_mut(&index) {
             el.set_attr("title", &title);
             if let Some(icon) = icon {
                 el.set_attr("icon", &icon);
@@ -267,6 +248,7 @@ impl Runtime {
                 el.remove_attr("icon");
             }
         }
+        self.widgets.publish(index, &mut self.renderer);
         self.widgets.label = title;
     }
     pub(super) fn widget_pointer(&mut self, pt: Option<[f32; 2]>, event: &str) -> bool {
@@ -330,7 +312,7 @@ impl Runtime {
     }
     pub(super) fn paint_menu(&mut self, frame: &mut fgui_render::Frame) {
         if let Some(menu) = &self.widgets.menu {
-            if let Some(combo) = combo(&self.base, menu.index) {
+            if let Some(combo) = self.widgets.values.get(&menu.index) {
                 self.renderer.draw_dropdown(
                     frame,
                     combo,

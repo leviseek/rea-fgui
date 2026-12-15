@@ -281,7 +281,8 @@ pub struct Renderer {
     pub button_states: HashMap<Vec<usize>, (usize, &'static str)>,
     pub panel_pages: HashMap<Vec<usize>, std::collections::BTreeMap<String, String>>,
     pub runtime_hits: affine::RuntimeHits,
-    pub widget_indices: BTreeSet<usize>,
+    pub widget_paths: HashMap<Vec<usize>, usize>,
+    pub widget_values: HashMap<Vec<usize>, Element>,
     /// Transient editor selection in a root list; nested components keep their design state.
     pub list_selection: Option<(String, usize)>,
     images: HashMap<PathBuf, Arc<RgbaImage>>,
@@ -781,12 +782,10 @@ impl<'a> Scene<'a> {
             return;
         }
         self.path.push(index);
-        let key = if self
-            .path
-            .first()
-            .is_some_and(|i| self.renderer.widget_indices.contains(i))
+        let key = if let Some(&key) =
+            (1..=self.path.len()).find_map(|n| self.renderer.widget_paths.get(&self.path[..n]))
         {
-            self.path.first().copied()
+            Some(key)
         } else {
             self.renderer
                 .button_states
@@ -1374,7 +1373,18 @@ impl<'a> Scene<'a> {
             let draw = |scene: &mut Self, mut b: Box2, clip: Box2| {
                 if let Some(c) = child {
                     let mut instance = el.clone();
-                    if let Some(combo) = el.elems().find(|n| n.name == "ComboBox") {
+                    scene.path.push(index);
+                    let live = scene.renderer.widget_values.get(&scene.path);
+                    scene.path.pop();
+                    if let Some(value) = live {
+                        if let Some(ext) = instance.children_mut().find(|e| e.name == value.name) {
+                            *ext = value.clone();
+                        }
+                    }
+                    if let Some(combo) = live
+                        .filter(|n| n.name == "ComboBox")
+                        .or_else(|| el.elems().find(|n| n.name == "ComboBox"))
+                    {
                         let titles = combo
                             .elems()
                             .filter(|n| n.name == "item")

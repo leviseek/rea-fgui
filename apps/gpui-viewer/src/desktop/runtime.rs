@@ -18,6 +18,7 @@ struct Control {
 }
 #[derive(Default)]
 struct Instances {
+    widgets: widgets::Widgets,
     player: playback::Player,
     actions: actions::Actions,
     buttons: BTreeMap<usize, Control>,
@@ -163,6 +164,14 @@ impl Instances {
                     continue;
                 };
                 let root = &child.doc.root;
+                let key = if path.is_empty() {
+                    i
+                } else {
+                    usize::MAX - self.visited
+                };
+                if self.widgets.register(key, path, i, el, root) {
+                    continue;
+                }
                 let def = root.elems().find(|e| e.name == "Button");
                 let instance = el.elems().find(|e| e.name == "Button");
                 if def.is_none()
@@ -190,11 +199,6 @@ impl Instances {
                 let enabled = !matches!(el.attr("touchable"), Some("false" | "0"))
                     && !matches!(el.attr("grayed"), Some("true" | "1"));
 
-                let key = if path.is_empty() {
-                    i
-                } else {
-                    usize::MAX - self.visited
-                };
                 let mut location = path.clone();
                 location.push(i);
                 self.buttons.insert(
@@ -241,11 +245,14 @@ impl Runtime {
 
         let mut instances = Instances::default();
         instances.scan(ws, pkg, &base, &mut Vec::new());
+        let mut renderer = Renderer::default();
+        renderer.enable_runtime_lists();
+        instances.widgets.install(&mut renderer);
         Ok(Self {
             fields: Vec::new(),
             field_rects: Vec::new(),
             field_cache: BTreeMap::new(),
-            widgets: widgets::Widgets::read(ws, pkg, &base),
+            widgets: instances.widgets,
             base,
             player: instances.player,
             actions: instances.actions,
@@ -258,11 +265,7 @@ impl Runtime {
             pressed: None,
             bounds: Default::default(),
             size: [0.; 2],
-            renderer: {
-                let mut renderer = Renderer::default();
-                renderer.enable_runtime_lists();
-                renderer
-            },
+            renderer,
             dirty: true,
             error: None,
         })
@@ -433,7 +436,6 @@ impl Runtime {
         ])
     }
     pub(super) fn paint(&mut self, ws: &Workspace) -> Result<fgui_render::Frame, String> {
-        self.renderer.widget_indices = self.widgets.keys().collect();
         let mut frame = self.paint_content(ws, Instant::now())?;
         self.paint_menu(&mut frame);
         Ok(frame)

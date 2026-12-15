@@ -23,6 +23,22 @@ struct Layer {
     clip: Box2,
 }
 impl Space {
+    fn project(&self, pt: [f64; 2]) -> [f64; 2] {
+        let Some(layer) = &self.0 else {
+            return pt;
+        };
+        let b = layer.bounds;
+        let a = &layer.transform;
+        let px = f64::from(b.w) * a.pivot[0];
+        let py = f64::from(b.h) * a.pivot[1];
+        let x = (pt[0] - px) * a.scale[0];
+        let y = (pt[1] - py) * a.scale[1];
+        layer.parent.project([
+            f64::from(b.x) + px + a.cos * x - a.sin * y,
+            f64::from(b.y) + py + a.sin * x + a.cos * y,
+        ])
+    }
+
     pub(super) fn child(&self, transform: Affine, bounds: Box2, clip: Box2) -> Self {
         Self(Some(Arc::new(Layer {
             parent: self.clone(),
@@ -82,6 +98,27 @@ pub struct RuntimeHits {
     pub(super) space: Space,
 }
 impl RuntimeHits {
+    /// Menus are painted in root coordinates above the panel's viewport.
+    pub fn widget_bounds(&self, index: usize) -> Option<[i32; 4]> {
+        let (_, b, space) = self.entries.iter().find(|(key, _, _)| *key == index)?;
+        let mut lo = [f64::INFINITY; 2];
+        let mut hi = [f64::NEG_INFINITY; 2];
+        for x in [b.x, b.x + b.w] {
+            for y in [b.y, b.y + b.h] {
+                let pt = space.project([x.into(), y.into()]);
+                for i in 0..2 {
+                    lo[i] = lo[i].min(pt[i]);
+                    hi[i] = hi[i].max(pt[i]);
+                }
+            }
+        }
+        Some([
+            lo[0].round() as i32,
+            lo[1].round() as i32,
+            (hi[0] - lo[0]).round() as i32,
+            (hi[1] - lo[1]).round() as i32,
+        ])
+    }
     pub(super) fn clear(&mut self) {
         self.entries.clear();
         self.space = Space::default();

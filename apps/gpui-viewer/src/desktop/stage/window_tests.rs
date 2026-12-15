@@ -24,7 +24,16 @@ fn native_canvas_window() {
     let temp = tempfile::tempdir().unwrap();
     let assets = temp.path().join("assets/Basic");
     fs::create_dir_all(&assets).unwrap();
-    fs::write(assets.join("package.xml"),r#"<packageDescription id="abcdefgh"><resources><component id="a1" name="A.xml" path="/"/><image id="i1" name="sample.png" path="/"/><component id="z1" name="Z.xml" path="/"/><sound id="s1" name="tone.wav" path="/"/><component id="rt" name="Runtime.xml" path="/"/><component id="panel" name="Panel.xml" path="/"/><component id="sl" name="Slider.xml" path="/"/><component id="pg" name="Progress.xml" path="/"/><component id="cb" name="Choice.xml" path="/"/><component id="form" name="Form.xml" path="/"/></resources></packageDescription>"#).unwrap();
+    fs::write(assets.join("package.xml"),r#"<packageDescription id="abcdefgh"><resources><component id="a1" name="A.xml" path="/"/><image id="i1" name="sample.png" path="/"/><component id="z1" name="Z.xml" path="/"/><sound id="s1" name="tone.wav" path="/"/><component id="rt" name="Runtime.xml" path="/"/><component id="panel" name="Panel.xml" path="/"/><component id="sl" name="Slider.xml" path="/"/><component id="pg" name="Progress.xml" path="/"/><component id="cb" name="Choice.xml" path="/"/><component id="form" name="Form.xml" path="/"/><component id="opts" name="Settings.xml" path="/"/></resources></packageDescription>"#).unwrap();
+    let settings = r##"<component size="120,160" overflow="scroll"><controller name="mode" pages="a,First,b,Second"/><displayList>
+        <component id="slider" src="sl" size="100,16" xy="5,10"><Slider value="25" max="100"/></component>
+        <component id="meter" src="pg" size="100,16" xy="5,35"><ProgressBar value="25" max="100"/></component>
+        <component id="pick" src="cb" size="100,20" xy="5,80"><ComboBox title="A" selectionController="mode"><item title="A"/><item title="B"/></ComboBox></component>
+        <graph id="light" type="rect" xy="5,55" size="12,10" fillColor="#ffff00"><gearDisplay controller="mode" pages="b"/></graph>
+        <graph id="end" type="rect" xy="5,210" size="10,10" fillColor="#ffffff"/>
+    </displayList></component>"##;
+    fs::write(assets.join("Settings.xml"), settings).unwrap();
+
     image::RgbaImage::new(9, 7)
         .save(assets.join("sample.png"))
         .unwrap();
@@ -1347,6 +1356,73 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         this.exit_runtime(cx);
         assert!(this.ws.doc().unwrap().undo.is_empty());
         assert_eq!(fs::read_to_string(file).unwrap(), lists);
+    });
+    redraw(window, cx);
+    let settings_path = file.with_file_name("Settings.xml");
+    let settings = fs::read(&settings_path).unwrap();
+    let twins_settings = r#"<component size="280,200"><displayList><component id="lhs" src="opts" xy="5,5" size="120,160"/><component id="rhs" src="opts" xy="145,5" size="120,160"/></displayList></component>"#;
+    fs::write(file, twins_settings).unwrap();
+    editor.update(cx, |this, cx| {
+        let entry = this.ws.doc().unwrap().entry;
+        this.ws.close();
+        this.ws.open(entry).unwrap();
+        this.open_runtime(cx);
+    });
+    redraw(window, cx);
+    editor.update(cx, |this, cx| {
+        let run = this.runtime.as_mut().unwrap();
+        run.widgets.mirror = true;
+        let before = run.paint(&this.ws).unwrap();
+        run.pointer(Some([35., 20.]), "down");
+        run.pointer(Some([85., 20.]), "move");
+        run.pointer(Some([85., 20.]), "up");
+        let frame = run.paint(&this.ws).unwrap();
+        assert_ne!(
+            frame.pixels[(70, 20)],
+            before.pixels[(70, 20)],
+            "nested slider moves"
+        );
+        assert_ne!(
+            frame.pixels[(70, 45)],
+            before.pixels[(70, 45)],
+            "local progress follows"
+        );
+        assert_eq!(
+            frame.pixels[(210, 45)],
+            before.pixels[(210, 45)],
+            "other instance unchanged"
+        );
+        run.scroll([110., 75.], 20.);
+        run.paint(&this.ws).unwrap();
+        // Left combo now spans y=65..85, the right one remains at 85..105.
+        for pt in [[35., 73.], [35., 116.]] {
+            run.pointer(Some(pt), "down");
+            run.pointer(Some(pt), "up");
+            run.paint(&this.ws).unwrap();
+        }
+        let changed = run.paint(&this.ws).unwrap();
+        assert_eq!(
+            changed.pixels[(15, 45)].0,
+            [255, 255, 0, 255],
+            "scrolled dropdown changes local page"
+        );
+        assert_eq!(
+            changed.pixels[(155, 65)].0,
+            [32, 32, 32, 255],
+            "other dropdown stays on page a"
+        );
+        run.pointer(Some([175., 20.]), "down");
+        run.pointer(Some([195., 20.]), "up");
+        let second = run.paint(&this.ws).unwrap();
+        assert_ne!(second.pixels[(185, 45)], before.pixels[(185, 45)]);
+        assert_eq!(second.pixels[(70, 25)], frame.pixels[(70, 45)]);
+        this.open_runtime(cx);
+        let reset = this.runtime.as_mut().unwrap().paint(&this.ws).unwrap();
+        assert_eq!(reset.pixels, before.pixels);
+        this.exit_runtime(cx);
+        assert!(this.ws.doc().unwrap().undo.is_empty());
+        assert_eq!(fs::read_to_string(file).unwrap(), twins_settings);
+        assert_eq!(fs::read(&settings_path).unwrap(), settings);
     });
     redraw(window, cx);
     let widgets = r##"<component size="220,160"><controller name="quality" pages="a,low,b,high"/><displayList><component id="level" src="sl" xy="10,10"><Slider min="10" max="110" value="35"/></component><component id="meter" src="pg" xy="10,40"><ProgressBar min="0" max="100" value="20"/></component><component id="choice" src="cb" xy="10,70"><ComboBox selectionController="quality" title="Low"><item title="Low"/><item title="High"/></ComboBox></component><graph id="lamp" xy="140,70" size="10,10" type="rect" fillColor="#ffff00"><gearDisplay controller="quality" pages="b"/></graph></displayList></component>"##;

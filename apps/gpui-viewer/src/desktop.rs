@@ -1,5 +1,6 @@
 mod docks;
 mod movieclip;
+mod official;
 mod runtime;
 mod stage;
 mod timeline;
@@ -43,6 +44,7 @@ impl Preview {
         &mut self,
         ws: &Workspace,
         focus: &gpui::FocusHandle,
+        official: bool,
         window: &mut Window,
         cx: &mut Context<Editor>,
     ) -> Div {
@@ -115,7 +117,7 @@ impl Preview {
                 }
             }
         }
-        self.surface(ws, focus, cx)
+        self.surface(ws, focus, official, cx)
     }
 }
 #[derive(Clone)]
@@ -142,6 +144,7 @@ fn parse_size(raw: &str) -> Result<[i32; 2], String> {
     Ok([parse(w)?, parse(h)?])
 }
 struct Editor {
+    skin: Option<official::Skin>,
     zen: bool,
     runtime: Option<runtime::Runtime>,
     movie: Option<movieclip::Player>,
@@ -212,7 +215,15 @@ impl Editor {
                 status = e;
             }
         }
+        let skin = official::discover().and_then(|path| match official::Skin::load(&path) {
+            Ok(s) => Some(s),
+            Err(e) => {
+                status = format!("Builder UI 加载失败：{e}");
+                None
+            }
+        });
         Self {
+            skin,
             zen: false,
             preview: Preview::default(),
             canvas_focus: cx.focus_handle(),
@@ -689,7 +700,13 @@ impl Editor {
                 }
             };
         }
-        self.preview.pane(&self.ws, &self.canvas_focus, window, cx)
+        self.preview.pane(
+            &self.ws,
+            &self.canvas_focus,
+            self.skin.is_some(),
+            window,
+            cx,
+        )
     }
     fn relation_panel(&self, cx: &mut Context<Self>) -> Div {
         let Some(doc) = self.ws.doc() else {
@@ -1338,7 +1355,10 @@ impl Editor {
                 .child(workbench::section("组布局"))
                 .child(self.group_panel(cx));
         }
-        let mut any = false;
+        if let Some(skin) = &self.skin {
+            pane = pane.px_1().child(self.basic_values(skin, cx));
+        }
+        let mut any = self.skin.is_some();
         for (title, fields) in [
             (
                 "位置与尺寸",
@@ -1377,6 +1397,9 @@ impl Editor {
         ] {
             let mut first = true;
             for &(key, label) in fields {
+                if self.skin.is_some() && matches!(key, "xy" | "size") {
+                    continue;
+                }
                 if let Some(value) = node.attrs.get(key) {
                     if first {
                         pane = pane.child(workbench::section(title));
@@ -1462,57 +1485,65 @@ impl Render for Editor {
         }
         let width = f32::from(window.viewport_size().width);
         let compact = width > 0. && width < 1150.;
-        let bar = workbench::toolbar()
-            .child(workbench::brand("设计"))
-            .child(workbench::rule())
-            .child(
-                div().min_w_0().flex_1().truncate().child(
-                    self.ws
-                        .project
-                        .root
-                        .file_name()
-                        .unwrap_or_default()
-                        .to_string_lossy()
-                        .into_owned(),
-                ),
-            )
-            .child(
-                div()
-                    .max_w(px(108.))
-                    .truncate()
-                    .text_color(rgb(workbench::MUTED))
-                    .child(
+        let bar = if let Some(skin) = &self.skin {
+            self.editor_header(skin, cx)
+        } else {
+            workbench::toolbar()
+                .child(workbench::brand("设计"))
+                .child(workbench::rule())
+                .child(
+                    div().min_w_0().flex_1().truncate().child(
                         self.ws
                             .project
-                            .branch
-                            .clone()
-                            .unwrap_or_else(|| "主干".into()),
+                            .root
+                            .file_name()
+                            .unwrap_or_default()
+                            .to_string_lossy()
+                            .into_owned(),
                     ),
-            )
-            .child(workbench::rule())
-            .child(
-                button(if self.zen {
-                    "显示面板"
-                } else {
-                    "专注画布"
-                })
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.toggle_panels(cx);
-                })),
-            )
-            .when(self.ws.doc().is_some(), |bar| {
-                bar.child(
-                    primary("运行预览")
-                        .on_click(cx.listener(|this, _, _, cx| this.open_runtime(cx))),
                 )
-            })
-            .child(button("撤销").on_click(cx.listener(|this, _, _, cx| this.history(false, cx))))
-            .child(button("重做").on_click(cx.listener(|this, _, _, cx| this.history(true, cx))))
-            .child(button("关闭当前").on_click(cx.listener(|this, _, _, cx| {
-                if this.leave(cx) {
-                    this.ws.close();
-                }
-            })));
+                .child(
+                    div()
+                        .max_w(px(108.))
+                        .truncate()
+                        .text_color(rgb(workbench::MUTED))
+                        .child(
+                            self.ws
+                                .project
+                                .branch
+                                .clone()
+                                .unwrap_or_else(|| "主干".into()),
+                        ),
+                )
+                .child(workbench::rule())
+                .child(
+                    button(if self.zen {
+                        "显示面板"
+                    } else {
+                        "专注画布"
+                    })
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.toggle_panels(cx);
+                    })),
+                )
+                .when(self.ws.doc().is_some(), |bar| {
+                    bar.child(
+                        primary("运行预览")
+                            .on_click(cx.listener(|this, _, _, cx| this.open_runtime(cx))),
+                    )
+                })
+                .child(
+                    button("撤销").on_click(cx.listener(|this, _, _, cx| this.history(false, cx))),
+                )
+                .child(
+                    button("重做").on_click(cx.listener(|this, _, _, cx| this.history(true, cx))),
+                )
+                .child(button("关闭当前").on_click(cx.listener(|this, _, _, cx| {
+                    if this.leave(cx) {
+                        this.ws.close();
+                    }
+                })))
+        };
         let tabs = div()
             .id("tabs")
             .flex()
@@ -1645,7 +1676,11 @@ impl Render for Editor {
                         d.child(
                             div()
                                 .flex_none()
-                                .w(px(if compact { 202. } else { 248. }))
+                                .w(px(if compact {
+                                    202.
+                                } else {
+                                    self.skin.as_ref().map_or(248., |s| s.left)
+                                }))
                                 .flex()
                                 .flex_col()
                                 .gap_px()
@@ -1661,7 +1696,16 @@ impl Render for Editor {
                             .min_w_0()
                             .overflow_hidden()
                             .child(tabs)
-                            .child(canvas),
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_1()
+                                    .min_h_0()
+                                    .when_some(self.skin.as_ref(), |d, s| {
+                                        d.child(self.editor_rail(s, cx))
+                                    })
+                                    .child(canvas.min_w_0()),
+                            ),
                     )
                     .when(!self.zen, |d| d.child(self.object_dock(compact, cx))),
             )

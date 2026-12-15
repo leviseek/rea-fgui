@@ -178,7 +178,11 @@ impl Editor {
     pub(super) fn object_dock(&self, compact: bool, cx: &mut Context<Self>) -> Div {
         let mut dock = div()
             .flex_none()
-            .w(px(if compact { 284. } else { 320. }))
+            .w(px(if compact {
+                284.
+            } else {
+                self.skin.as_ref().map_or(320., |s| s.right)
+            }))
             .bg(rgb(PANEL))
             .flex()
             .flex_col();

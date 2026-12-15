@@ -163,6 +163,15 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
     );
     assert!(t.scale > 0.5);
     let area = editor.read(cx).preview.stage.bounds.get().size;
+    if std::env::var_os("FGUI_UI").is_some_and(|s| !s.is_empty()) {
+        assert!(editor.read(cx).skin.is_some(), "{}", editor.read(cx).status);
+        let snapshot = fs::read(file).unwrap();
+        editor.update(cx, |this, cx| this.reload_ui(window, cx));
+        redraw(window, cx);
+        assert_eq!(editor.read(cx).status, "已重新加载 Builder 工作台");
+        assert_eq!(fs::read(file).unwrap(), snapshot);
+        assert_eq!(editor.read(cx).preview.stage.bounds.get().size, area);
+    }
     assert!(
         area.width > px(600.) && area.height > px(450.),
         "canvas too small: {area:?}"

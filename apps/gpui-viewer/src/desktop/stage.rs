@@ -227,13 +227,23 @@ impl Stage {
     }
 }
 #[derive(Clone, Copy)]
-enum Tool {
+pub(super) enum Tool {
     Insert(Insert),
     Layer(bool),
     Delete,
 }
 impl Editor {
-    fn structure(&mut self, tool: Tool, window: &mut gpui::Window, cx: &mut Context<Self>) {
+    pub(super) fn fit_stage(&mut self, cx: &mut Context<Self>) {
+        self.preview.stage.view = View::default();
+        self.preview.stage.cancel();
+        cx.notify();
+    }
+    pub(super) fn structure(
+        &mut self,
+        tool: Tool,
+        window: &mut gpui::Window,
+        cx: &mut Context<Self>,
+    ) {
         if !self.leave(cx) {
             return;
         }
@@ -504,6 +514,7 @@ impl Preview {
         &self,
         ws: &Workspace,
         focus: &gpui::FocusHandle,
+        official: bool,
         cx: &mut Context<Editor>,
     ) -> Div {
         let stage = &self.stage;
@@ -524,7 +535,7 @@ impl Preview {
                     .truncate()
                     .child(self.label.clone()),
             )
-            .when(ws.writable(), |d| {
+            .when(ws.writable() && !official, |d| {
                 d.child(button("组件尺寸").on_click(cx.listener(|this, _, w, cx| {
                     if this.leave(cx) {
                         this.zen = false;
@@ -673,6 +684,7 @@ impl Preview {
                     ("删除", Tool::Delete),
                 ]
                 .into_iter()
+                .filter(|(_, tool)| !official || !matches!(tool, Tool::Insert(_)))
                 .map(|(label, tool)| {
                     button(label).px_2().on_click(
                         cx.listener(move |this, _, window, cx| this.structure(tool, window, cx)),

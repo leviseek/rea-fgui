@@ -74,9 +74,19 @@ cargo run --locked --manifest-path apps/gpui-viewer/Cargo.toml --no-default-feat
 cargo test --locked --manifest-path apps/gpui-viewer/Cargo.toml
 ```
 
+**直接使用 FairyGUI 编辑器工程作为工作台 UI**：可执行文件旁的 `ui/`、当前目录下的 `FairyGUI-Editor/ui/` 或相邻的 `../fgui-agent/FairyGUI-Editor/ui/` 会自动识别。也可以从 Git Bash 显式指定本机工程（`FGUI_UI` 优先，设为空字符串使用纯 GPUI 界面）：
+
+```bash
+FGUI_UI=D:/ai-work/fgui-agent/FairyGUI-Editor/ui cargo run --locked --manifest-path apps/gpui-viewer/Cargo.toml -- "待编辑工程目录"
+```
+
+要用 REA 编辑自身界面，可将两个路径指向同一份可编辑的 UI 工程副本。例如在 Builder 中移动 ObjectToolbar 的 text 控件，保存后点顶部“重载界面”。渲染器重新读取 XML、图片和跨包组件；按钮按名称绑定，点击区域随布局更新。加载界面本身只读，重载失败保留上一版，启动时缺少资源则使用原生布局。
+
+主工作台读取 MainView、DocumentView、LibraryView、InspectorView 的布局参数，渲染 Toolbar、ObjectToolbar、AlignToolbar 和 BasicPropsPanel 的名称、位置、尺寸区。顶部工具栏可运行预览、重新加载、修改组件尺寸和适应画布；左侧工具栏可插入文本与矩形、组合、对齐和分布。灰显命令未绑定或当前不可用。位置和尺寸点击后编辑成对数值。资源树、文档标签、属性输入、时间轴及序列帧仍由 GPUI 实现。官方资源由本机提供，不随仓库分发。
+
 左上是资源库，可按路径、名称或 ID 搜索。左下按组件切换“图层 / 控制器 / 动效”：图层只列显示对象，Shift 点击可多选；控制器直接切页，点“管理”展开页面操作；动效列表可打开指定时间轴或新建动效。点“专注画布”收起两侧，“显示面板”恢复。
 
-右侧跟随选区。单选按位置与尺寸、外观、内容分组，淡紫色字段可编辑；关联、Gear、列表项在相应对象上分开显示。“原始”保留对象及子节点字段。多选显示成组和对齐，至少三个对象可等距分布。组件尺寸在画布标题栏。编辑中请先保存或取消再切换面板。
+右侧跟随选区。单选按位置与尺寸、外观、内容分组，淡紫色字段可编辑；关联、Gear、列表项在相应对象上分开显示。“原始”保留对象及子节点字段。多选显示成组和对齐，至少三个对象可等距分布。组件尺寸在 Builder 工具栏的显示设置按钮中，纯 GPUI 模式下在画布标题栏。编辑中请先保存或取消再切换面板。
 
 序列帧工作台右侧切换“帧 / 画布 / 素材”：编辑和替换当前帧、调整预览与裁剪、导入导出和资源设置各有入口。播放控制和缩略图时间轴固定在底部。
 可改已有的单行 text/title/tooltips/prompt、xy/size/scale/pivot、alpha/rotation。

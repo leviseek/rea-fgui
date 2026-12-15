@@ -135,7 +135,7 @@ impl Rail {
             .flex_none()
             .gap_2()
             .p_2()
-            .bg(rgb(0x141c27));
+            .bg(rgb(workbench::PANEL));
         let jump = |label: &'static str, i: usize| {
             button(label).on_click(cx.listener(move |this, _, window, cx| {
                 if let Some(p) = &mut this.movie {
@@ -163,19 +163,21 @@ impl Rail {
                 .rounded_md()
                 .border_1()
                 .border_color(rgb(if i == index {
-                    0x72dbc2
+                    workbench::ACCENT
                 } else if selected {
-                    0x93cfff
+                    0x9894cf
                 } else {
-                    0x344358
+                    workbench::LINE
                 }))
                 .bg(rgb(if i == index || selected {
-                    0x224766
+                    workbench::SELECTED
                 } else {
-                    0x202b3a
+                    workbench::RAISED
                 }));
             let mut tile = div()
                 .w(px(64.))
+                .bg(rgb(workbench::STAGE))
+                .rounded_sm()
                 .h(px(48.))
                 .flex()
                 .items_center()
@@ -202,7 +204,7 @@ impl Rail {
             if enabled {
                 cell = cell
                     .cursor_pointer()
-                    .hover(|s| s.bg(rgb(0x304660)))
+                    .hover(|s| s.bg(rgb(0x424450)))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         if let Some(p) = &mut this.movie {
                             let m = window.modifiers();

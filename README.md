@@ -74,7 +74,9 @@ cargo run --locked --manifest-path apps/gpui-viewer/Cargo.toml --no-default-feat
 cargo test --locked --manifest-path apps/gpui-viewer/Cargo.toml
 ```
 
-在资源树按路径、名称或 ID 搜索，点击组件打开标签，选择显示列表中的元素，再点击蓝色属性。
+左栏上方是资源库，可按路径、名称或 ID 搜索；点击组件打开画布标签。在左下方的图层列表选择元素，再点击右侧属性检查器中淡紫色的可编辑属性。点击顶部“专注画布”收起两侧面板，“显示面板”恢复原布局。
+
+序列帧工作台把画布与预览、当前帧、素材与发布工具集中在右栏；底部是播放控制和缩略图时间轴。
 可改已有的单行 text/title/tooltips/prompt、xy/size/scale/pivot、alpha/rotation。
 画布左键点选最上层的可见矩形，嵌套内容选中所属实例。滚轮围绕光标缩放，中键拖动平移，“适应”恢复居中。
 左键拖动会实时预览内容。Shift 点击增减选区，拖动已选元素可整组移动。单选时拖动边角的八个手柄调整尺寸，最小为 1。靠近画布或其他元素的边缘、中心时自动吸附并显示参考线，按住 Alt 暂停吸附。

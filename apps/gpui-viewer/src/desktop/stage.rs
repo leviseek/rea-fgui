@@ -1,4 +1,4 @@
-use super::{button, Editor, Preview};
+use super::{button, workbench, Editor, Preview};
 use crate::workspace::Insert;
 use crate::workspace::{MoveStart, Workspace};
 use gpui::{
@@ -463,7 +463,10 @@ impl Preview {
             .gap_2()
             .px_2()
             .py_1()
-            .bg(rgb(0x202b3a))
+            .flex_none()
+            .bg(rgb(workbench::RAISED))
+            .text_color(rgb(workbench::MUTED))
+            .text_size(px(13.))
             .child(div().flex_1().truncate().child(self.label.clone()))
             .child(format!("{:.0}%", stage.view.zoom * 100.))
             .child(button("适应").on_click(cx.listener(|this, _, _, cx| {
@@ -474,9 +477,10 @@ impl Preview {
         let pane = div()
             .flex()
             .flex_col()
-            .h_1_2()
+            .flex_1()
             .min_h_0()
-            .bg(rgb(0x10151d))
+            .overflow_hidden()
+            .bg(rgb(workbench::STAGE))
             .child(title);
         let Some(frame) = self
             .live
@@ -484,7 +488,29 @@ impl Preview {
             .map(|l| l.frame.clone())
             .or_else(|| self.frame.clone())
         else {
-            return pane;
+            return pane.child(
+                div()
+                    .flex_1()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .justify_center()
+                    .gap_2()
+                    .child(if ws.doc().is_some() {
+                        "无法预览组件"
+                    } else {
+                        "打开组件开始编辑"
+                    })
+                    .child(
+                        div()
+                            .text_color(rgb(workbench::MUTED))
+                            .child(if ws.doc().is_some() {
+                                self.label.clone()
+                            } else {
+                                "在资源库中搜索或选择组件".into()
+                            }),
+                    ),
+            );
         };
         let hits = self.live.as_ref().map(|l| &l.hits).unwrap_or(&stage.hits);
         let selected: Vec<_> = ws
@@ -521,6 +547,8 @@ impl Preview {
             move |b, _, _| bounds.set(b),
             move |b, _, window, _| {
                 let t = view.transform(b, image);
+                let board = t.rect([0., 0., image[0], image[1]]);
+                window.paint_quad(outline(board, rgb(workbench::LINE), Default::default()));
                 if let Err(e) = window.paint_image(
                     t.rect([0., 0., image[0], image[1]]),
                     Default::default(),
@@ -601,7 +629,8 @@ impl Preview {
         let toolbar = div()
             .id("alignment")
             .flex()
-            .flex_none()
+            .flex_1()
+            .min_w_0()
             .overflow_x_scroll()
             .gap_1()
             .p_1()
@@ -609,6 +638,7 @@ impl Preview {
             .children(actions.into_iter().map(|(label, action)| {
                 button(label)
                     .px_1()
+                    .text_size(px(12.))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         if this.leave(cx) {
                             window.focus(&this.canvas_focus);
@@ -680,7 +710,19 @@ impl Preview {
                 }
                 cx.stop_propagation();
             }));
-        pane.child(tools).child(toolbar).child(area).child(
+        pane.child(
+            div()
+                .flex()
+                .flex_none()
+                .items_center()
+                .px_1()
+                .bg(rgb(workbench::PANEL))
+                .child(tools)
+                .child(workbench::rule())
+                .child(toolbar),
+        )
+        .child(area)
+        .child(
             div()
                 .px_2()
                 .py_1()

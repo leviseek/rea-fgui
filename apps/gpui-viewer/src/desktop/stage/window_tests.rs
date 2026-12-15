@@ -162,6 +162,18 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         t.scale
     );
     assert!(t.scale > 0.5);
+    let area = editor.read(cx).preview.stage.bounds.get().size;
+    assert!(
+        area.width > px(600.) && area.height > px(450.),
+        "canvas too small: {area:?}"
+    );
+    editor.update(cx, |this, cx| this.toggle_panels(cx));
+    redraw(window, cx);
+    let wide = editor.read(cx).preview.stage.bounds.get().size;
+    assert!(wide.width > area.width + px(400.));
+    editor.update(cx, |this, cx| this.toggle_panels(cx));
+    redraw(window, cx);
+    assert_eq!(editor.read(cx).preview.stage.bounds.get().size, area);
     let pt = |x: f32, y: f32, dpi: f32| {
         let logical = |k: usize, v: f32| px(((t.origin[k] + v * t.scale) * dpi).round() / dpi);
         point(logical(0, x), logical(1, y))

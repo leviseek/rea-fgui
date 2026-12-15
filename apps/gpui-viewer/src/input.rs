@@ -859,8 +859,12 @@ impl Render for TextInput {
             .on_mouse_move(cx.listener(Self::on_mouse_move))
             .overflow_hidden()
             .w_full()
-            .text_color(rgb(0xf0f6ff))
-            .bg(rgb(0x0d141f))
+            .text_color(rgb(0xeaeaf1))
+            .rounded(px(5.))
+            .border_1()
+            .border_color(rgb(0x505462))
+            .focus(|s| s.border_color(rgb(0xb4acff)))
+            .bg(rgb(0x16171c))
             .line_height(px(22.))
             .text_size(px(14.))
             .child(
@@ -869,7 +873,7 @@ impl Render for TextInput {
                     .when(self.multi.is_some(), |d| d.h_full())
                     .w_full()
                     .p(px(4.))
-                    .bg(rgb(0x0d141f))
+                    .bg(rgb(0x16171c))
                     .child(TextElement { input: cx.entity() }),
             )
     }

@@ -272,30 +272,55 @@ impl Editor {
         if playing {
             window.request_animation_frame();
         }
-        let mut bar = div()
+        let mut bar = workbench::toolbar()
+            .child(workbench::brand("序列帧"))
+            .child(workbench::rule())
+            .child(div().flex_1().min_w_0().truncate().child(p.label.clone()));
+        if p.draft.dirty() {
+            bar = bar.child(div().text_color(rgb(0xffc58c)).child("未保存"));
+        }
+        let mut transport = div()
+            .flex_none()
             .flex()
             .items_center()
-            .gap_2()
-            .px_4()
-            .py_2()
-            .bg(rgb(0x182435))
-            .child(div().flex_1().min_w_0().truncate().child(p.label.clone()))
-            .child(format!(
-                "第 {} / {} 帧",
-                index + 1,
-                p.draft.clip.frame_count()
-            ));
-        if p.draft.dirty() {
-            bar = bar.child(div().text_color(rgb(0xffbf82)).child("未保存"));
-        }
+            .gap_1()
+            .h(px(42.))
+            .px_3()
+            .bg(rgb(workbench::PANEL))
+            .border_t_1()
+            .border_color(rgb(workbench::LINE))
+            .child(
+                div()
+                    .w(px(112.))
+                    .text_color(rgb(workbench::ACCENT))
+                    .child(format!(
+                        "第 {} / {} 帧",
+                        index + 1,
+                        p.draft.clip.frame_count()
+                    )),
+            );
+        let title = if p.settings.is_some() {
+            "资源设置"
+        } else if p.trim.is_some() {
+            "裁透明边"
+        } else if p.layout.is_some() {
+            "对齐与画布"
+        } else if p.fields.is_some() {
+            "编辑帧"
+        } else if p.delay_input.is_some() {
+            "批量延迟"
+        } else if p.confirm.is_some() {
+            "确认操作"
+        } else {
+            "动画检查器"
+        };
         let mut tools = div()
             .flex()
             .flex_wrap()
             .items_center()
             .gap_2()
-            .px_4()
-            .py_2()
-            .bg(rgb(0x141c27));
+            .p_3()
+            .text_size(px(13.));
         if p.busy {
             if p.notice.is_empty() {
                 tools = tools.child("正在选择并校验图片…");
@@ -364,15 +389,15 @@ impl Editor {
             for (label, input) in LABELS.iter().zip(fields) {
                 tools = tools.child(
                     div()
-                        .w(px(86.))
+                        .w(px(136.))
                         .text_xs()
                         .child(*label)
                         .child(input.clone()),
                 );
             }
             tools = tools
-                .child(button("应用到预览").bg(rgb(0x226452)).on_click(cx.listener(
-                    |this, _, _, cx| {
+                .child(
+                    primary("应用到预览").on_click(cx.listener(|this, _, _, cx| {
                         let p = this.movie.as_mut().unwrap();
                         let values = p
                             .fields
@@ -382,8 +407,8 @@ impl Editor {
                             .map(|f| f.read(cx).content.to_string());
                         p.change(Change::Apply(values));
                         cx.notify();
-                    },
-                )))
+                    })),
+                )
                 .child(button("取消输入").on_click(cx.listener(|this, _, _, cx| {
                     let p = this.movie.as_mut().unwrap();
                     p.fields = None;
@@ -393,52 +418,89 @@ impl Editor {
             bar = bar.child("时间单位：帧 · 纹理从 0 开始，-1 为空帧");
         } else {
             if p.draft.clip.frame_count() > 1 {
-                bar = bar.child(
-                    button(RATES[p.rate].0).on_click(cx.listener(|this, _, _, cx| {
+                transport = transport.child(button(RATES[p.rate].0).on_click(cx.listener(
+                    |this, _, _, cx| {
                         this.movie.as_mut().unwrap().cycle_rate(Instant::now());
                         cx.notify();
-                    })),
-                );
+                    },
+                )));
                 for (label, step) in [
                     ("上一帧", -1),
                     (if playing { "暂停" } else { "播放" }, 0),
                     ("下一帧", 1),
                 ] {
-                    bar = bar.child(button(label).on_click(cx.listener(move |this, _, _, cx| {
-                        if let Some(p) = &mut this.movie {
-                            let now = Instant::now();
-                            if step == 0 {
-                                p.toggle(now);
-                            } else {
-                                p.step(step, now);
+                    transport = transport.child(
+                        (if step == 0 {
+                            primary(label)
+                        } else {
+                            button(label)
+                        })
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if let Some(p) = &mut this.movie {
+                                let now = Instant::now();
+                                if step == 0 {
+                                    p.toggle(now);
+                                } else {
+                                    p.step(step, now);
+                                }
+                                cx.notify();
                             }
-                            cx.notify();
-                        }
+                        })),
+                    );
+                }
+            }
+            transport = transport.child(p.controls(index, cx));
+            if p.draft.readonly.is_none() {
+                for (label, change) in [("撤销", Change::Undo), ("重做", Change::Redo)] {
+                    bar = bar.child(button(label).on_click(cx.listener(move |this, _, _, cx| {
+                        this.movie.as_mut().unwrap().change(change.clone());
+                        cx.notify();
                     })));
+                }
+                if p.draft.dirty() {
+                    bar = bar.child(
+                        primary("保存动画")
+                            .on_click(cx.listener(|this, _, _, cx| this.save_movie(cx))),
+                    );
                 }
             }
             bar = bar.child(
                 button("返回编辑").on_click(cx.listener(|this, _, _, cx| this.close_movie(cx))),
             );
-            tools = tools.child(
-                button("导出 PNG 序列")
-                    .on_click(cx.listener(|this, _, _, cx| this.export_movie(cx))),
-            );
+            let meta = p.draft.clip.state();
+            let current = &meta.frames[index];
+            for (key, value) in [
+                ("画布", format!("{} × {}", meta.width, meta.height)),
+                ("帧率", format!("{} fps", meta.fps)),
+                ("偏移", format!("{}, {}", current.x, current.y)),
+                ("附加延迟", format!("{} 帧", current.delay)),
+                (
+                    "纹理编号",
+                    if current.texture < 0 {
+                        "空帧".into()
+                    } else {
+                        current.texture.to_string()
+                    },
+                ),
+                ("帧尺寸", format!("{} × {}", current.width, current.height)),
+            ] {
+                tools = tools.child(
+                    div()
+                        .w(px(136.))
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .child(div().text_xs().text_color(rgb(workbench::MUTED)).child(key))
+                        .child(value),
+                );
+            }
+            tools = tools.child(workbench::section("画布与预览"));
             tools = p.overlay_tools(tools, cx);
             let state = p.draft.clip.state();
-            let f = &state.frames[index];
+
             if let Some(reason) = p.draft.readonly {
                 tools = tools.child(reason);
             } else {
-                tools = tools
-                    .child(
-                        button("资源设置")
-                            .on_click(cx.listener(|this, _, w, cx| this.movie_settings(w, cx))),
-                    )
-                    .child(
-                        button("编辑帧")
-                            .on_click(cx.listener(|this, _, w, cx| this.movie_fields(w, cx))),
-                    );
                 tools =
                     tools.child(button("对齐与画布").on_click(cx.listener(|this, _, _, cx| {
                         if let Some(p) = &mut this.movie {
@@ -450,6 +512,10 @@ impl Editor {
                         p.trim_fields(cx);
                     }
                 })));
+                tools = tools.child(workbench::section("当前帧")).child(
+                    button("编辑帧")
+                        .on_click(cx.listener(|this, _, w, cx| this.movie_fields(w, cx))),
+                );
                 if !playing && p.selected_count() > 1 {
                     tools = tools
                         .child(format!("已选 {} 帧", p.selected_count()))
@@ -471,15 +537,6 @@ impl Editor {
                             })),
                         );
                 }
-                for (label, replace) in [("导入序列", false), ("替换图片", true)] {
-                    tools = tools.child(button(label).on_click(
-                        cx.listener(move |this, _, _, cx| this.pick_images(replace, cx)),
-                    ));
-                }
-                tools = tools.child(
-                    button("导入精灵图")
-                        .on_click(cx.listener(|this, _, _, cx| this.pick_sheet(cx))),
-                );
                 for (label, change) in [
                     ("复制帧", Change::Duplicate),
                     ("前移", Change::Move(-1)),
@@ -492,8 +549,6 @@ impl Editor {
                         },
                         Change::Swing,
                     ),
-                    ("撤销", Change::Undo),
-                    ("重做", Change::Redo),
                 ] {
                     tools =
                         tools.child(button(label).on_click(cx.listener(move |this, _, _, cx| {
@@ -502,26 +557,33 @@ impl Editor {
                         })));
                 }
                 if state.frames.len() > 1 {
-                    tools =
-                        tools.child(button("移除帧").on_click(cx.listener(|this, _, _, cx| {
+                    tools = tools.child(button("移除帧").text_color(rgb(0xffafac)).on_click(
+                        cx.listener(|this, _, _, cx| {
                             let p = this.movie.as_mut().unwrap();
                             p.pause(Instant::now());
                             p.confirm = Some(Confirm::Remove);
                             cx.notify();
-                        })));
+                        }),
+                    ));
                 }
-                if p.draft.dirty() {
-                    tools = tools.child(
-                        button("保存动画")
-                            .bg(rgb(0x226452))
-                            .on_click(cx.listener(|this, _, _, cx| this.save_movie(cx))),
-                    );
+                tools = tools.child(workbench::section("素材与发布")).child(
+                    button("资源设置")
+                        .on_click(cx.listener(|this, _, w, cx| this.movie_settings(w, cx))),
+                );
+                for (label, replace) in [("导入序列", false), ("替换图片", true)] {
+                    tools = tools.child(button(label).on_click(
+                        cx.listener(move |this, _, _, cx| this.pick_images(replace, cx)),
+                    ));
                 }
+                tools = tools.child(
+                    button("导入精灵图")
+                        .on_click(cx.listener(|this, _, _, cx| this.pick_sheet(cx))),
+                );
             }
-            tools = tools.child(div().text_color(rgb(0xacbfd4)).child(format!(
-                "{} fps · {} × {} · 延迟 {} · 纹理 {}",
-                state.fps, state.width, state.height, f.delay, f.texture
-            )));
+            tools = tools.child(
+                button("导出 PNG 序列")
+                    .on_click(cx.listener(|this, _, _, cx| this.export_movie(cx))),
+            );
         }
         if !p.notice.is_empty() {
             tools = tools.child(div().text_color(rgb(0xffbf82)).child(p.notice.clone()));
@@ -556,13 +618,37 @@ impl Editor {
             .size_full()
             .flex()
             .flex_col()
-            .bg(rgb(0x10151d))
-            .text_color(rgb(0xd7e1ed))
-            .text_sm()
+            .bg(rgb(workbench::STAGE))
+            .text_color(rgb(workbench::INK))
+            .text_size(px(13.))
             .child(bar)
-            .child(tools)
-            .child(pane)
-            .child(p.controls(index, cx))
+            .child(
+                div()
+                    .flex()
+                    .flex_1()
+                    .min_h_0()
+                    .child(pane.min_w_0().overflow_hidden())
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .flex_none()
+                            .w(px(320.))
+                            .bg(rgb(workbench::PANEL))
+                            .border_l_1()
+                            .border_color(rgb(workbench::BASE))
+                            .child(heading(title.into()))
+                            .child(
+                                div()
+                                    .id(title)
+                                    .flex_1()
+                                    .min_h_0()
+                                    .overflow_y_scroll()
+                                    .child(tools),
+                            ),
+                    ),
+            )
+            .child(transport)
             .child(self.movie_rail.view(p, index, window, cx))
     }
 }

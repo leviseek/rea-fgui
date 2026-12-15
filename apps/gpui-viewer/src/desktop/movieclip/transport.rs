@@ -159,13 +159,16 @@ impl Player {
     }
     pub(super) fn controls(&self, i: usize, cx: &mut Context<Editor>) -> Div {
         let mut row = div()
-            .flex_none()
+            .flex_1()
+            .min_w_0()
             .flex()
             .items_center()
             .gap_2()
             .px_3()
             .py_1()
-            .bg(rgb(0x182435));
+            .text_xs()
+            .text_color(rgb(workbench::MUTED))
+            .bg(rgb(workbench::PANEL));
         if !self.rail_enabled() || self.draft.clip.frame_count() < 2 {
             return div();
         }
@@ -218,14 +221,14 @@ impl Player {
                         rgb(color),
                     ))
                 };
-                rect(0., 10., width, 8., 0x354459);
-                rect(left * width, 10., (right - left) * width, 8., 0x45c3a5);
+                rect(0., 11., width, 6., 0x444752);
+                rect(left * width, 11., (right - left) * width, 6., 0x8277de);
                 rect(
                     ((left + right) * 0.5 * width - 2.).clamp(0., (width - 4.).max(0.)),
                     2.,
                     4.,
                     24.,
-                    0x65e3bc,
+                    workbench::ACCENT,
                 );
             },
         )

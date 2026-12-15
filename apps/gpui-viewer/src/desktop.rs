@@ -2,6 +2,7 @@ mod movieclip;
 mod runtime;
 mod stage;
 mod timeline;
+mod workbench;
 use crate::{
     input::{self, TextInput},
     workspace::{editable, Workspace},
@@ -11,6 +12,7 @@ use gpui::{
     div, prelude::*, px, rgb, size, uniform_list, App, Application, Bounds, Context, Div, Entity,
     Focusable, Stateful, Window, WindowBounds, WindowOptions,
 };
+use workbench::{button, heading, primary};
 
 use gpui::RenderImage;
 use std::sync::Arc;
@@ -139,6 +141,7 @@ fn parse_size(raw: &str) -> Result<[i32; 2], String> {
     Ok([parse(w)?, parse(h)?])
 }
 struct Editor {
+    zen: bool,
     runtime: Option<runtime::Runtime>,
     movie: Option<movieclip::Player>,
     movie_rail: movieclip::Rail,
@@ -158,27 +161,6 @@ struct Editor {
     value: Entity<TextInput>,
     editing: Option<(String, String)>,
     status: String,
-}
-fn button(label: &'static str) -> Stateful<Div> {
-    div()
-        .id(label)
-        .flex_none()
-        .px_3()
-        .py_1()
-        .rounded_md()
-        .cursor_pointer()
-        .bg(rgb(0x26384d))
-        .hover(|s| s.bg(rgb(0x365573)))
-        .child(label)
-}
-fn heading(label: String) -> Div {
-    div()
-        .flex_none()
-        .px_3()
-        .py_2()
-        .text_color(rgb(0xacbfd4))
-        .bg(rgb(0x202b3a))
-        .child(label)
 }
 impl Editor {
     fn new(mut ws: Workspace, window: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -223,13 +205,14 @@ impl Editor {
             cx.notify();
         })
         .detach();
-        let mut status = "点击蓝色属性编辑，保存会写入工程".to_string();
+        let mut status = "点击淡紫色属性编辑，保存会写入工程".to_string();
         if let Some(i) = ws.entries.iter().position(|e| e.component) {
             if let Err(e) = ws.open(i) {
                 status = e;
             }
         }
         Self {
+            zen: false,
             preview: Preview::default(),
             canvas_focus: cx.focus_handle(),
             ws,
@@ -249,6 +232,13 @@ impl Editor {
             percent: false,
             editing: None,
             status,
+        }
+    }
+    fn toggle_panels(&mut self, cx: &mut Context<Self>) {
+        if self.zen || self.leave(cx) {
+            self.cancel_drag(cx);
+            self.zen = !self.zen;
+            cx.notify();
         }
     }
     fn leave(&mut self, cx: &mut Context<Self>) -> bool {
@@ -364,12 +354,12 @@ impl Editor {
     }
     fn library(&self, cx: &mut Context<Self>) -> Div {
         let mut pane = div()
-            .w(px(288.))
-            .flex_none()
-            .h_full()
+            .flex_1()
+            .min_h_0()
+            .overflow_hidden()
             .flex()
             .flex_col()
-            .bg(rgb(0x141c27))
+            .bg(rgb(workbench::PANEL))
             .child(heading(format!("资源库    {}", self.ws.entries.len())))
             .child(div().p_2().child(self.search.clone()));
         if self.ws.rows.is_empty() {
@@ -403,10 +393,22 @@ impl Editor {
                                 .py_1()
                                 .truncate()
                                 .cursor_pointer()
-                                .text_color(rgb(color))
-                                .when(selected, |s| s.bg(rgb(0x224766)))
-                                .hover(|s| s.bg(rgb(0x304660)))
-                                .child(format!("{prefix}  {}", row.label))
+                                .flex()
+                                .items_center()
+                                .gap_2()
+                                .h(px(28.))
+                                .pr_2()
+                                .text_size(px(13.))
+                                .when(selected, |s| s.bg(rgb(workbench::SELECTED)))
+                                .hover(|s| s.bg(rgb(workbench::LINE)))
+                                .child(
+                                    div()
+                                        .flex_none()
+                                        .text_size(px(12.))
+                                        .text_color(rgb(color))
+                                        .child(prefix),
+                                )
+                                .child(div().flex_1().min_w_0().truncate().child(row.label.clone()))
                                 .when_some(
                                     entry.filter(|&j| {
                                         let e = &this.ws.entries[j];
@@ -529,7 +531,8 @@ impl Editor {
             .id("controller-panel")
             .max_h(px(180.))
             .overflow_y_scroll()
-            .bg(rgb(0x192534));
+            .p_2()
+            .bg(rgb(workbench::PANEL));
         let Some(doc) = self.ws.doc() else {
             return panel;
         };
@@ -638,7 +641,7 @@ impl Editor {
             let pane = div()
                 .flex()
                 .flex_col()
-                .h_1_2()
+                .flex_1()
                 .min_h_0()
                 .overflow_hidden()
                 .bg(rgb(0x10151d))
@@ -1096,16 +1099,36 @@ impl Editor {
     }
     fn inspector(&self, cx: &mut Context<Self>) -> Div {
         let mut pane = div()
-            .flex_1()
-            .min_w_0()
-            .h_full()
+            .w_full()
             .flex()
             .flex_col()
-            .bg(rgb(0x141c27))
-            .child(heading("元素属性".into()));
+            .bg(rgb(workbench::PANEL))
+            .text_size(px(13.));
         let Some(doc) = self.ws.doc() else {
             return pane;
         };
+        if let Some(node) = doc.elements.get(doc.node) {
+            pane = pane.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .px_3()
+                    .py_2()
+                    .child(
+                        div()
+                            .text_color(rgb(workbench::ACCENT))
+                            .child(node.kind.clone()),
+                    )
+                    .child(div().flex_1().min_w_0().truncate().child(node.name.clone()))
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(rgb(workbench::MUTED))
+                            .child(node.id.clone()),
+                    ),
+            );
+        }
         pane = pane.child(self.controller_panel(cx));
         if self.editing.is_none() {
             pane = pane
@@ -1266,24 +1289,42 @@ impl Editor {
         pane.child(
             div()
                 .id(("props", doc.entry))
-                .flex_1()
-                .overflow_y_scroll()
+                .px_2()
                 .children(node.attrs.iter().map(|(key, value)| {
                     let allowed = self.ws.writable() && !node.id.is_empty() && editable(key, value);
                     let k = key.clone();
                     let v = value.clone();
                     div()
                         .id(gpui::SharedString::from(k.clone()))
-                        .px_4()
-                        .py_2()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .px_1()
+                        .py_1()
                         .border_b_1()
-                        .border_color(rgb(0x2b3747))
+                        .border_color(rgb(workbench::LINE))
                         .child(
                             div()
-                                .text_color(rgb(if allowed { 0x8fc9fa } else { 0x92a1b4 }))
+                                .w(px(104.))
+                                .flex_none()
+                                .text_size(px(12.))
+                                .text_color(rgb(if allowed {
+                                    workbench::ACCENT
+                                } else {
+                                    workbench::MUTED
+                                }))
                                 .child(k.clone()),
                         )
-                        .child(v.clone())
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .rounded_sm()
+                                .px_2()
+                                .py_1()
+                                .when(allowed, |d| d.bg(rgb(workbench::BASE)))
+                                .child(v.clone()),
+                        )
                         .when(allowed, |s| {
                             s.cursor_pointer()
                                 .hover(|s| s.bg(rgb(0x26384d)))
@@ -1328,31 +1369,49 @@ impl Render for Editor {
         if let Some(old) = self.motion_image.take() {
             cx.drop_image(old, Some(window));
         }
-        let bar = div()
-            .flex()
-            .items_center()
-            .gap_3()
-            .px_4()
-            .py_2()
-            .flex_none()
-            .child(div().text_color(rgb(0x65e3bc)).child("REA    /    工作区"))
+        let width = f32::from(window.viewport_size().width);
+        let compact = width > 0. && width < 1150.;
+        let bar = workbench::toolbar()
+            .child(workbench::brand("设计"))
+            .child(workbench::rule())
             .child(
-                self.ws
-                    .project
-                    .branch
-                    .clone()
-                    .unwrap_or_else(|| "主干".into()),
+                div().min_w_0().flex_1().truncate().child(
+                    self.ws
+                        .project
+                        .root
+                        .file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                        .into_owned(),
+                ),
             )
             .child(
                 div()
-                    .flex_1()
+                    .max_w(px(108.))
                     .truncate()
-                    .child(self.ws.project.root.display().to_string()),
+                    .text_color(rgb(workbench::MUTED))
+                    .child(
+                        self.ws
+                            .project
+                            .branch
+                            .clone()
+                            .unwrap_or_else(|| "主干".into()),
+                    ),
+            )
+            .child(workbench::rule())
+            .child(
+                button(if self.zen {
+                    "显示面板"
+                } else {
+                    "专注画布"
+                })
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.toggle_panels(cx);
+                })),
             )
             .when(self.ws.doc().is_some(), |bar| {
                 bar.child(
-                    button("运行预览")
-                        .bg(rgb(0x226452))
+                    primary("运行预览")
                         .on_click(cx.listener(|this, _, _, cx| this.open_runtime(cx))),
                 )
             })
@@ -1361,7 +1420,6 @@ impl Render for Editor {
                 |bar| {
                     bar.child(
                         button("动效时间轴")
-                            .bg(rgb(0x226452))
                             .on_click(cx.listener(|this, _, _, cx| this.open_motion(0, cx))),
                     )
                 },
@@ -1386,23 +1444,31 @@ impl Render for Editor {
         let tabs = div()
             .id("tabs")
             .flex()
-            .flex_wrap()
-            .max_h(px(110.))
-            .overflow_y_scroll()
+            .flex_none()
+            .overflow_x_scroll()
+            .bg(rgb(workbench::PANEL))
             .gap_px()
             .children(self.ws.tabs.iter().enumerate().map(|(i, doc)| {
                 div()
                     .id(("tab", i))
                     .flex_none()
-                    .py_2()
+                    .flex()
+                    .items_center()
+                    .h(px(36.))
+                    .max_w(px(220.))
+                    .truncate()
                     .px_3()
                     .cursor_pointer()
-                    .bg(rgb(if i == self.ws.active {
-                        0x28537a
-                    } else {
-                        0x1d2838
-                    }))
-                    .hover(|s| s.bg(rgb(0x304660)))
+                    .text_size(px(13.))
+                    .border_b_2()
+                    .border_color(rgb(workbench::PANEL))
+                    .text_color(rgb(workbench::MUTED))
+                    .when(i == self.ws.active, |s| {
+                        s.bg(rgb(workbench::RAISED))
+                            .text_color(rgb(workbench::INK))
+                            .border_color(rgb(workbench::ACCENT))
+                    })
+                    .hover(|s| s.bg(rgb(workbench::LINE)))
                     .child(self.ws.entries[doc.entry].name.clone())
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if this.leave(cx) {
@@ -1410,15 +1476,16 @@ impl Render for Editor {
                         }
                     }))
             }));
+        let canvas = self.canvas_pane(window, cx);
         let mut nodes = div()
-            .w_1_3()
-            .h_full()
+            .flex_1()
+            .min_h_0()
+            .overflow_hidden()
             .flex()
             .flex_col()
-            .bg(rgb(0x17202d))
-            .child(self.canvas_pane(window, cx));
+            .bg(rgb(workbench::PANEL));
         if let Some(doc) = self.ws.doc() {
-            nodes = nodes.child(heading(format!("显示列表    {}", doc.elements.len())));
+            nodes = nodes.child(heading(format!("图层    {}", doc.elements.len())));
             if doc.elements.is_empty() {
                 nodes = nodes.child(div().p_3().child("无显示元素"));
             } else {
@@ -1433,13 +1500,29 @@ impl Render for Editor {
                                     let e = &doc.elements[i];
                                     div()
                                         .id(("node", i))
-                                        .px_3()
-                                        .py_1()
-                                        .truncate()
+                                        .flex()
+                                        .items_center()
+                                        .h(px(28.))
+                                        .gap_2()
+                                        .pr_2()
+                                        .pl(px(12. + e.depth.saturating_sub(1) as f32 * 12.))
                                         .cursor_pointer()
-                                        .when(doc.selected(i), |d| d.bg(rgb(0x224766)))
-                                        .hover(|s| s.bg(rgb(0x304660)))
-                                        .child(format!("{}    {}    {}", e.kind, e.name, e.id))
+                                        .text_size(px(13.))
+                                        .when(doc.selected(i), |d| d.bg(rgb(workbench::SELECTED)))
+                                        .hover(|s| s.bg(rgb(workbench::LINE)))
+                                        .child(div().flex_1().min_w_0().truncate().child(
+                                            if e.name.is_empty() {
+                                                e.id.clone()
+                                            } else {
+                                                e.name.clone()
+                                            },
+                                        ))
+                                        .child(
+                                            div()
+                                                .text_xs()
+                                                .text_color(rgb(workbench::MUTED))
+                                                .child(e.kind.clone()),
+                                        )
                                         .on_click(cx.listener(move |this, _, _, cx| {
                                             if this.leave(cx) {
                                                 this.ws.select_only(i);
@@ -1465,28 +1548,84 @@ impl Render for Editor {
             .size_full()
             .flex()
             .flex_col()
-            .bg(rgb(0x0d141f))
-            .text_color(rgb(0xd7e1ed))
-            .text_sm()
+            .bg(rgb(workbench::BASE))
+            .text_color(rgb(workbench::INK))
+            .text_size(px(13.))
             .child(bar)
-            .child(tabs)
             .child(
                 div()
                     .flex()
                     .flex_1()
                     .min_h_0()
                     .gap_px()
-                    .child(self.library(cx))
-                    .child(nodes)
-                    .child(self.inspector(cx)),
+                    .when(!self.zen, |d| {
+                        d.child(
+                            div()
+                                .flex_none()
+                                .w(px(if compact { 202. } else { 248. }))
+                                .flex()
+                                .flex_col()
+                                .gap_px()
+                                .child(self.library(cx))
+                                .child(nodes),
+                        )
+                    })
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .flex_1()
+                            .min_w_0()
+                            .overflow_hidden()
+                            .child(tabs)
+                            .child(canvas),
+                    )
+                    .when(!self.zen, |d| {
+                        d.child(
+                            div()
+                                .flex_none()
+                                .w(px(if compact { 284. } else { 320. }))
+                                .bg(rgb(workbench::PANEL))
+                                .flex()
+                                .flex_col()
+                                .child(heading("属性检查器".into()))
+                                .child(
+                                    div()
+                                        .id((
+                                            if self.editing.is_some() {
+                                                "inspector-edit"
+                                            } else {
+                                                "inspector-scroll"
+                                            },
+                                            self.ws.doc().map_or(0, |doc| doc.entry),
+                                        ))
+                                        .flex_1()
+                                        .min_h_0()
+                                        .overflow_y_scroll()
+                                        .child(self.inspector(cx)),
+                                ),
+                        )
+                    }),
             )
             .child(
                 div()
+                    .flex()
+                    .items_center()
                     .flex_none()
-                    .px_4()
-                    .py_2()
-                    .text_color(rgb(0xbcd8ed))
-                    .child(format!("{path}      {}", self.status)),
+                    .h(px(28.))
+                    .px_3()
+                    .gap_3()
+                    .bg(rgb(workbench::PANEL))
+                    .text_xs()
+                    .text_color(rgb(workbench::MUTED))
+                    .child(div().min_w_0().flex_1().truncate().child(path))
+                    .child(
+                        div()
+                            .max_w(gpui::relative(0.72))
+                            .truncate()
+                            .text_color(rgb(workbench::INK))
+                            .child(self.status.clone()),
+                    ),
             )
     }
 }
@@ -1498,6 +1637,7 @@ pub fn show(project: Project) -> Result<(), String> {
         cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
+                window_min_size: Some(size(px(920.), px(560.))),
                 ..Default::default()
             },
             |window, cx| {

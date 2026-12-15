@@ -900,6 +900,102 @@ fn motion_loop_project() {
     println!("quarter-turn changed {count} pixels; 0=24, 6=30");
 }
 #[test]
+fn motion_edit_draft_and_history() {
+    let (dir, mut ws) = fixture();
+    let path = dir.path().join("assets/Basic/Panel/A.xml");
+    let xml = r#"<component size="120,60"><displayList><graph id="g" xy="2,2" size="10,10" type="rect"/></displayList></component>"#;
+    fs::write(&path, xml).unwrap();
+    open(&mut ws, "a1");
+    let create = ws.motion_op("create", "", 0, "slide").unwrap();
+    ws.save_motion(create).unwrap();
+    assert_eq!(ws.doc().unwrap().motion_names, ["slide"]);
+    let created = fs::read(&path).unwrap();
+    let mut add = ws.motion_op("add", "slide", 0, "").unwrap();
+    add.attrs = Some(BTreeMap::from([
+        ("target".into(), "g".into()),
+        ("type".into(), "XY".into()),
+        ("time".into(), "3".into()),
+        ("duration".into(), "12".into()),
+        ("startValue".into(), "2,2".into()),
+        ("endValue".into(), "62,14".into()),
+        ("ease".into(), "Linear".into()),
+    ]));
+    let draft = ws.motion_draft(&add).unwrap();
+    let clip = fgui_render::Transition::read(&draft).remove(0);
+    assert_eq!(
+        clip.sample(&draft, 9.).display_elements()[0].attrs["xy"],
+        "32,8"
+    );
+    assert_eq!(fs::read(&path).unwrap(), created);
+    assert_eq!(ws.doc().unwrap().undo.len(), 1);
+    ws.save_motion(add).unwrap();
+    let rename = ws.motion_op("rename", "slide", 0, "slide2").unwrap();
+    ws.save_motion(rename).unwrap();
+    let saved = fs::read(&path).unwrap();
+    let remove = ws.motion_op("delete", "slide2", 0, "删除").unwrap();
+    ws.save_motion(remove).unwrap();
+    assert!(ws.doc().unwrap().motion_names.is_empty());
+    ws.history(false).unwrap();
+    assert_eq!(fs::read(&path).unwrap(), saved);
+    ws.history(true).unwrap();
+    for _ in 0..4 {
+        ws.history(false).unwrap();
+    }
+    assert_eq!(fs::read_to_string(&path).unwrap(), xml);
+}
+#[test]
+fn motion_edit_protects_references_and_other_tracks() {
+    let (dir, mut ws) = fixture();
+    let path = dir.path().join("assets/Basic/Panel/A.xml");
+    let xml = r#"<component size="120,60"><controller name="mode" pages="0,up,1,down"><action type="play_transition" transitionName="show"/></controller><displayList><graph id="g" xy="2,2" size="10,10" type="rect"/></displayList><transition name="show"><item type="Sound" time="0" value="tick"/><item type="Rotation" target="g" label="keep" time="2" tween="true" duration="24" repeat="-1" startValue="0" endValue="360" ease="Linear"/></transition></component>"#;
+    fs::write(&path, xml).unwrap();
+    open(&mut ws, "a1");
+    for (action, value) in [
+        ("delete", "删除"),
+        ("rename", "other"),
+        ("create", "show"),
+        ("remove", ""),
+    ] {
+        let op = ws.motion_op(action, "show", 1, value).unwrap();
+        assert!(ws.save_motion(op).is_err());
+    }
+    let mut op = ws.motion_op("update", "show", 1, "").unwrap();
+    for (k, v) in [
+        ("duration", "0"),
+        ("time", "-1"),
+        ("startValue", "NaN"),
+        ("ease", "bad"),
+    ] {
+        op.attrs = Some(BTreeMap::from([(k.into(), v.into())]));
+        assert!(ws.motion_draft(&op).is_err());
+    }
+    assert_eq!(fs::read_to_string(&path).unwrap(), xml);
+    op.attrs = Some(BTreeMap::from([
+        ("time".into(), "4".into()),
+        ("duration".into(), "18".into()),
+        ("ease".into(), "QuadIn".into()),
+        ("endValue".into(), "180".into()),
+    ]));
+    ws.save_motion(op.clone()).unwrap();
+    let saved = fs::read_to_string(&path).unwrap();
+    assert_eq!(
+        saved,
+        xml.replace("time=\"2\"", "time=\"4\"")
+            .replace("24", "18")
+            .replace("Linear", "QuadIn")
+            .replace("360", "180")
+    );
+    let remove = ws.motion_op("remove", "show", 1, "删除").unwrap();
+    ws.save_motion(remove).unwrap();
+    ws.history(false).unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), saved);
+    let outside = saved.replace("tick", "changed");
+    fs::write(&path, &outside).unwrap();
+    assert!(ws.save_motion(op).is_err());
+    assert!(ws.history(false).is_err());
+    assert_eq!(fs::read_to_string(&path).unwrap(), outside);
+}
+#[test]
 fn independent_history_and_redo_invalidation() {
     let (dir, mut ws) = fixture();
     open(&mut ws, "a1");

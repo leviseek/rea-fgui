@@ -1,0 +1,201 @@
+//! Local transition edits for the native timeline; untouched items retain their original XML.
+use crate::structedit::{build_element, detect_style, insert_element_at, remove_element_from};
+use crate::{Component, Error, Result, StructOp};
+use fgui_xml::Element;
+use std::collections::BTreeMap;
+fn bad(s: &str) -> Error {
+    Error::Invalid(s.into())
+}
+fn referenced(el: &Element, name: &str) -> bool {
+    el.attr("transitionName") == Some(name)
+        || el.attr("transition") == Some(name)
+        || (el.attr("type") == Some("Transition")
+            && el.attr("value").and_then(|s| s.split(',').next()) == Some(name))
+        || el.elems().any(|child| referenced(child, name))
+}
+fn valid(kind: &str, s: &str) -> bool {
+    let num = |v: &str| {
+        v.trim()
+            .parse::<f64>()
+            .ok()
+            .filter(|n| n.is_finite() && n.abs() <= 65536.)
+    };
+    match kind {
+        "Visible" => matches!(s, "true" | "false" | "0" | "1"),
+        "Alpha" => num(s).is_some_and(|v| (0.0..=1.0).contains(&v)),
+        "Rotation" => num(s).is_some(),
+        "Color" => s
+            .strip_prefix('#')
+            .is_some_and(|v| matches!(v.len(), 6 | 8) && v.bytes().all(|c| c.is_ascii_hexdigit())),
+        "XY" | "Size" | "Scale" | "Pivot" => s.split_once(',').is_some_and(|(a, b)| {
+            [a, b]
+                .iter()
+                .all(|v| *v == "-" || num(v).is_some_and(|n| kind != "Size" || n > 0.))
+        }),
+        _ => false,
+    }
+}
+fn checked_item(
+    root: &Element,
+    mut item: Element,
+    attrs: &BTreeMap<String, String>,
+) -> Result<Element> {
+    for (key, value) in attrs {
+        if !matches!(
+            key.as_str(),
+            "time" | "duration" | "type" | "target" | "startValue" | "endValue" | "value" | "ease"
+        ) || value.chars().any(char::is_control)
+        {
+            return Err(bad("无效关键帧属性"));
+        }
+        item.set_attr(key, value);
+    }
+    let kind = item.attr("type").ok_or_else(|| bad("请选择动效类型"))?;
+    let id = item
+        .attr("target")
+        .filter(|id| !id.is_empty())
+        .ok_or_else(|| bad("请选择目标元素"))?;
+    let mut targets = root
+        .elems()
+        .filter(|e| e.name == "displayList")
+        .flat_map(Element::elems)
+        .filter(|e| e.attr("id") == Some(id));
+    let target = targets.next().ok_or_else(|| bad("目标元素不存在"))?;
+    if targets.next().is_some()
+        || target.name == "group"
+        || matches!(target.attr("locked"), Some("true" | "1"))
+    {
+        return Err(bad("目标重复、已锁定或是组"));
+    }
+    if kind == "Color"
+        && !matches!(
+            target.name.as_str(),
+            "text" | "richtext" | "loader" | "image" | "graph"
+        )
+    {
+        return Err(bad("该元素不支持颜色动效"));
+    }
+    let frame = |key: &str| {
+        item.attr(key)
+            .unwrap_or("0")
+            .parse::<u32>()
+            .ok()
+            .filter(|v| *v <= 1_000_000)
+            .ok_or_else(|| bad("帧数必须是 0 至 1000000 的整数"))
+    };
+    frame("time")?;
+    let duration = frame("duration")?;
+    if duration > 0 {
+        if kind == "Visible"
+            || item.attr("value").is_some()
+            || !["startValue", "endValue"]
+                .iter()
+                .all(|key| item.attr(key).is_some_and(|s| valid(kind, s)))
+        {
+            return Err(bad("请检查起止值，显隐仅支持瞬时帧"));
+        }
+        if !matches!(
+            item.attr("ease")
+                .unwrap_or("QuadOut")
+                .to_ascii_lowercase()
+                .replace(['.', '_'], "")
+                .as_str(),
+            "linear"
+                | "quadin"
+                | "quadout"
+                | "quadinout"
+                | "sinein"
+                | "sineout"
+                | "sineinout"
+                | "cubicin"
+                | "cubicout"
+                | "cubicinout"
+        ) {
+            return Err(bad("请选择支持的缓动曲线"));
+        }
+        item.set_attr("tween", "true");
+    } else if item.attr("tween") == Some("true")
+        || item.attr("endValue").is_some()
+        || !item.attr("value").is_some_and(|s| valid(kind, s))
+    {
+        return Err(bad("请检查数值，补间的持续帧数至少为 1"));
+    }
+    Ok(item)
+}
+impl Component {
+    pub fn edit_motion(&mut self, op: &StructOp) -> Result<()> {
+        let action = op.kind.as_deref().unwrap_or_default();
+        let name = op.name.as_deref().unwrap_or_default().trim();
+        let current = op.element.as_str();
+        let style = detect_style(self);
+        let root = &mut self.doc.root;
+        if matches!(action, "create" | "rename")
+            && (name.is_empty()
+                || name.chars().any(|c| c.is_control() || c == ',')
+                || root
+                    .elems()
+                    .any(|e| e.name == "transition" && e.attr("name") == Some(name)))
+        {
+            return Err(bad("请输入非空且不重复的动效名，不能含逗号"));
+        }
+        if action == "create" {
+            let n = root.elems().count();
+            let clip = build_element(
+                "transition",
+                &BTreeMap::from([("name".into(), name.into())]),
+            );
+            insert_element_at(root, n, clip, 0, &style);
+            return Ok(());
+        }
+        let mut matches = root
+            .elems()
+            .enumerate()
+            .filter(|(_, e)| e.name == "transition" && e.attr("name") == Some(current));
+        let (pos, clip) = matches.next().ok_or_else(|| bad("动效不存在"))?;
+        if matches.next().is_some() {
+            return Err(bad("动效名称重复"));
+        }
+        drop(matches);
+        if matches!(action, "rename" | "delete") && referenced(root, current) {
+            return Err(bad("动效仍被引用，无法重命名或删除"));
+        }
+        if matches!(action, "delete" | "remove") && name != "删除" {
+            return Err(bad("请输入“删除”确认"));
+        }
+        let index = op.index.unwrap_or(0);
+        let item = clip
+            .elems()
+            .enumerate()
+            .filter(|(_, e)| e.name == "item")
+            .nth(index);
+        let replacement = if matches!(action, "add" | "update") {
+            let attrs = op.attrs.as_ref().ok_or_else(|| bad("缺少关键帧属性"))?;
+            let node = if action == "add" {
+                build_element("item", &BTreeMap::new())
+            } else {
+                let old = item.ok_or_else(|| bad("关键帧不存在"))?.1;
+                if attrs.contains_key("type") || attrs.contains_key("target") {
+                    return Err(bad("不能更改原轨道类型和目标"));
+                }
+                old.clone()
+            };
+            Some(checked_item(root, node, attrs)?)
+        } else {
+            None
+        };
+        let slot = item.map(|(i, _)| i);
+        let clip = root.children_mut().nth(pos).unwrap();
+        match action {
+            "rename" => clip.set_attr("name", name),
+            "delete" => remove_element_from(root, pos),
+            "add" => {
+                let n = clip.elems().count();
+                insert_element_at(clip, n, replacement.unwrap(), 1, &style);
+            }
+            "remove" => remove_element_from(clip, slot.ok_or_else(|| bad("关键帧不存在"))?),
+            "update" => *clip.children_mut().nth(slot.unwrap()).unwrap() = replacement.unwrap(),
+            _ => return Err(bad("无效动效命令")),
+        }
+        Ok(())
+    }
+}

@@ -2,6 +2,7 @@ mod canvas;
 mod controllers;
 mod groups;
 mod lists;
+mod motion;
 mod relations;
 pub use controllers::ControlEdit;
 mod structure;
@@ -555,10 +556,17 @@ impl Workspace {
                 doc.pages=doc.controllers.iter().map(|c|{let page=doc.pages.get(&c.name).filter(|id|c.choices.iter().any(|(v,_)|v==*id)).unwrap_or(&c.default);(c.name.clone(),page.clone())}).collect();
                 doc.clipboard=None;
             }
-            if commands.iter().any(|c| matches!(c,Command::Struct(op) if matches!(op.op.as_str(),"relation"|"unrelate"|"resize_layout"|"restore_layout"))){
+            if commands.iter().any(|c| matches!(c,Command::Struct(op) if matches!(op.op.as_str(),"motion"|"relation"|"unrelate"|"resize_layout"|"restore_layout"))){
                 doc.root_size=component.doc.root.attr("size").unwrap_or_default().to_string();
                 ids.extend(doc.elements.iter().enumerate().filter(|(i,e)|e.depth==1&&doc.selected(*i)&&!e.id.is_empty()).map(|(_,e)|e.id.clone()));
             }
+            doc.motion_names = component
+                .doc
+                .root
+                .elems()
+                .filter(|e| e.name == "transition")
+                .map(|e| e.attr("name").unwrap_or("未命名").to_owned())
+                .collect();
             doc.update_structure(&component, &ids);
             if history.is_some() {
                 doc.item_preview = None;

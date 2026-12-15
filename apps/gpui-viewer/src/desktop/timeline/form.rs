@@ -1,0 +1,442 @@
+use super::*;
+use fgui_model::StructOp;
+use std::collections::BTreeMap;
+
+pub(in crate::desktop) struct Form {
+    op: StructOp,
+    fields: Vec<(&'static str, &'static str, Entity<TextInput>)>,
+    last: Option<Vec<String>>,
+    pub(super) error: Option<String>,
+}
+impl Form {
+    fn values(&self, cx: &App) -> Vec<String> {
+        self.fields
+            .iter()
+            .map(|(_, _, f)| f.read(cx).content.to_string())
+            .collect()
+    }
+    fn command(&self, cx: &App) -> StructOp {
+        let mut op = self.op.clone();
+        for (key, _, input) in &self.fields {
+            let value = input.read(cx).content.to_string();
+            if *key == "name" {
+                op.name = Some(value);
+            } else {
+                op.attrs
+                    .get_or_insert_with(BTreeMap::new)
+                    .insert(key.to_string(), value);
+            }
+        }
+        op
+    }
+}
+impl Editor {
+    pub(in crate::desktop) fn motion_form(
+        &mut self,
+        action: &str,
+        index: usize,
+        kind: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.motion_form.is_some() || !self.leave(cx) {
+            return;
+        }
+        let name = self
+            .motion
+            .as_ref()
+            .map(|p| p.clip.name.as_str())
+            .unwrap_or_default();
+        let mut op = match self.ws.motion_op(action, name, index, "") {
+            Ok(op) => op,
+            Err(e) => {
+                self.status = e;
+                return;
+            }
+        };
+        let mut values = vec![];
+        match action {
+            "create" => values.push(("name", "新动效名称", String::new())),
+            "rename" => values.push(("name", "重命名", name.to_owned())),
+            "delete" | "remove" => values.push((
+                "name",
+                if action == "delete" {
+                    "删除动效，输入“删除”确认"
+                } else {
+                    "删除关键帧，输入“删除”确认"
+                },
+                String::new(),
+            )),
+            _ => {
+                let Some(player) = &mut self.motion else {
+                    return;
+                };
+                player.started = None;
+                let doc = self.ws.doc().unwrap();
+                let selected = doc
+                    .elements
+                    .get(doc.node)
+                    .filter(|e| e.depth == 1 && !e.id.is_empty() && e.kind != "group");
+                if action == "add" {
+                    let Some(el) = selected else {
+                        self.status = "请返回画布选择一个目标元素".into();
+                        cx.notify();
+                        return;
+                    };
+                    op.attrs = Some(BTreeMap::from([
+                        ("target".into(), el.id.clone()),
+                        ("type".into(), kind.to_string()),
+                    ]));
+                    values.push(("time", "起始帧", player.frame.floor().to_string()));
+                    let (key, default, end) = match kind {
+                        "XY" => ("xy", "0,0", "10,10"),
+                        "Scale" => ("scale", "1,1", "1.2,1.2"),
+                        "Pivot" => ("pivot", "0,0", "0.5,0.5"),
+                        "Size" => ("size", "10,10", "50,50"),
+                        "Rotation" => ("rotation", "0", "360"),
+                        "Alpha" => ("alpha", "1", "0"),
+                        "Color" => (
+                            if el.kind == "graph" {
+                                "fillColor"
+                            } else {
+                                "color"
+                            },
+                            "#ffffff",
+                            "#0099ff",
+                        ),
+                        _ => ("visible", "true", "false"),
+                    };
+                    let start = el
+                        .attrs
+                        .get(key)
+                        .cloned()
+                        .unwrap_or_else(|| default.to_string());
+                    if kind == "Visible" {
+                        values.push((
+                            "value",
+                            "显隐 true / false",
+                            if start == "true" {
+                                "false".into()
+                            } else {
+                                "true".into()
+                            },
+                        ));
+                    } else {
+                        values.extend([
+                            ("duration", "持续帧数", "12".into()),
+                            ("startValue", "起始值", start),
+                            ("endValue", "结束值", end.into()),
+                            ("ease", "缓动", "Linear".into()),
+                        ]);
+                    }
+                } else {
+                    let Some(item) = player.items().nth(index) else {
+                        return;
+                    };
+                    values.push((
+                        "time",
+                        "起始帧",
+                        item.attr("time").unwrap_or("0").to_string(),
+                    ));
+                    if item.attr("tween") == Some("true") {
+                        for (key, label, default) in [
+                            ("duration", "持续帧数", "1"),
+                            ("startValue", "起始值", ""),
+                            ("endValue", "结束值", ""),
+                            ("ease", "缓动", "QuadOut"),
+                        ] {
+                            values.push((
+                                key,
+                                label,
+                                item.attr(key).unwrap_or(default).to_string(),
+                            ));
+                        }
+                    } else {
+                        values.push((
+                            "value",
+                            "数值",
+                            item.attr("value").unwrap_or_default().to_string(),
+                        ));
+                    }
+                }
+            }
+        }
+        if let Some(p) = &mut self.motion {
+            p.started = None;
+        }
+        let mut fields = vec![];
+        for (key, label, initial) in values {
+            let input = cx.new(|cx| {
+                let mut input = TextInput::new(label, cx);
+                input.set(initial, cx);
+                input
+            });
+            cx.observe(&input, |_, _, cx| cx.notify()).detach();
+            fields.push((key, label, input));
+        }
+        window.focus(&fields[0].2.focus_handle(cx));
+        self.motion_form = Some(Form {
+            op,
+            fields,
+            last: None,
+            error: None,
+        });
+        cx.notify();
+    }
+    pub(super) fn update_draft(&mut self, cx: &mut Context<Self>) {
+        let Some(form) = self.motion_form.as_mut() else {
+            return;
+        };
+        let values = form.values(cx);
+        if form.last.as_ref() == Some(&values) {
+            return;
+        }
+        form.last = Some(values);
+        form.error = None;
+        let op = form.command(cx);
+        if !matches!(op.kind.as_deref(), Some("add" | "update")) {
+            return;
+        }
+        let Some(p) = &mut self.motion else {
+            return;
+        };
+        let result = self.ws.motion_draft(&op).and_then(|base| {
+            let clip = fgui_render::Transition::read(&base)
+                .into_iter()
+                .find(|c| c.name == op.element)
+                .ok_or("找不到动效")?;
+            Ok((base, clip))
+        });
+        match result {
+            Ok((base, clip)) => {
+                p.base = base;
+                p.clip = clip;
+                p.last_frame = None;
+                p.started = None;
+                let field = |k: &str| {
+                    op.attrs
+                        .as_ref()
+                        .and_then(|a| a.get(k))
+                        .and_then(|v| v.parse::<f64>().ok())
+                        .unwrap_or(0.)
+                };
+                p.frame = field("time") + (field("duration") / 2.).floor();
+            }
+            Err(e) => form.error = Some(e),
+        }
+    }
+    pub(in crate::desktop) fn finish_motion_form(&mut self, save: bool, cx: &mut Context<Self>) {
+        let Some(form) = self.motion_form.as_ref() else {
+            return;
+        };
+        let op = form.command(cx);
+        let action = op.kind.clone().unwrap_or_default();
+        let mut name = op.element.clone();
+        let position = self.motion.as_ref().map_or(0., |p| p.frame);
+        if save {
+            if let Err(e) = self.ws.save_motion(op.clone()) {
+                self.motion_form.as_mut().unwrap().error = Some(e);
+                cx.notify();
+                return;
+            }
+            if matches!(action.as_str(), "create" | "rename") {
+                name = op.name.unwrap_or_default().trim().to_string();
+            }
+        }
+        self.motion_form = None;
+        self.motion = None;
+        if let Some(doc) = self.ws.doc().filter(|d| !d.motion_names.is_empty()) {
+            let i = doc
+                .motion_names
+                .iter()
+                .position(|n| n == &name)
+                .unwrap_or(0);
+            self.open_motion(i, cx);
+            if let Some(p) = &mut self.motion {
+                if p.clip.name == name && action != "create" {
+                    p.frame = position.min(p.clip.duration);
+                }
+            }
+        }
+        cx.notify();
+    }
+    pub(in crate::desktop) fn motion_fields(&self, cx: &mut Context<Self>) -> Div {
+        let form = self.motion_form.as_ref().unwrap();
+        let mut row = div().flex().flex_wrap().gap_2().items_center().text_xs();
+        for (key, label, input) in &form.fields {
+            let width = if *key == "name" { 275. } else { 145. };
+            row = row.child(div().w(px(width)).child(*label).child(input.clone()));
+        }
+        row = row
+            .child(
+                button("保存动效")
+                    .bg(rgb(0x226452))
+                    .on_click(cx.listener(|this, _, _, cx| this.finish_motion_form(true, cx))),
+            )
+            .child(
+                button("取消草稿")
+                    .on_click(cx.listener(|this, _, _, cx| this.finish_motion_form(false, cx))),
+            );
+        let mut box_ = div()
+            .p_2()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .bg(rgb(0x182435))
+            .text_color(rgb(0xd7e1ed))
+            .child(row);
+        if let Some((_, _, input)) = form.fields.iter().find(|(k, _, _)| *k == "ease") {
+            let mut bar = div().flex().gap_1().flex_wrap().text_xs();
+            for ease in [
+                "Linear",
+                "QuadIn",
+                "QuadOut",
+                "QuadInOut",
+                "SineInOut",
+                "CubicInOut",
+            ] {
+                let input = input.clone();
+                bar = bar.child(button(ease).on_click(cx.listener(move |_, _, _, cx| {
+                    input.update(cx, |field, cx| field.set(ease.into(), cx))
+                })));
+            }
+            box_ = box_.child(bar);
+        }
+        if let Some(e) = &form.error {
+            box_ = box_.child(div().text_color(rgb(0xffbb91)).child(e.clone()));
+        }
+        box_
+    }
+    pub(super) fn motion_tools(&self, cx: &mut Context<Self>) -> Div {
+        if self.motion_form.is_some() {
+            return self.motion_fields(cx);
+        }
+        let mut tools = div().flex().flex_col().gap_1().text_xs();
+        let player = self.motion.as_ref().unwrap();
+        let doc = self.ws.doc().unwrap();
+        let writable = self.ws.writable();
+        let mut row = div().flex().items_center().flex_wrap().gap_1();
+        if writable {
+            for (label, action) in [
+                ("新建动效", "create"),
+                ("重命名", "rename"),
+                ("删除动效", "delete"),
+            ] {
+                row = row.child(
+                    button(label).on_click(cx.listener(move |this, _, window, cx| {
+                        this.motion_form(action, 0, "", window, cx)
+                    })),
+                );
+            }
+            for (label, redo) in [("撤销", false), ("重做", true)] {
+                row = row.child(button(label).on_click(cx.listener(move |this, _, _, cx| {
+                    let name = this.motion.as_ref().unwrap().clip.name.clone();
+                    match this.ws.history(redo) {
+                        Ok(()) => {
+                            this.motion = None;
+                            let doc = this.ws.doc().unwrap();
+                            if !doc.motion_names.is_empty() {
+                                let i = doc
+                                    .motion_names
+                                    .iter()
+                                    .position(|n| n == &name)
+                                    .unwrap_or(0);
+                                this.open_motion(i, cx);
+                            }
+                        }
+                        Err(e) => this.status = e,
+                    }
+                    cx.notify();
+                })));
+            }
+            if let Some(e) = doc
+                .elements
+                .get(doc.node)
+                .filter(|e| e.depth == 1 && !e.id.is_empty() && e.kind != "group")
+            {
+                row = row.child(format!("  为 {} {} 添加", e.name, e.id));
+                for kind in [
+                    "XY", "Alpha", "Rotation", "Scale", "Size", "Pivot", "Color", "Visible",
+                ] {
+                    row = row.child(button(kind).px_2().on_click(cx.listener(
+                        move |this, _, window, cx| this.motion_form("add", 0, kind, window, cx),
+                    )));
+                }
+            } else {
+                row = row.child("返回画布选中目标后可添加关键帧");
+            }
+        }
+        let mut items = div()
+            .id("motion-items")
+            .flex()
+            .flex_none()
+            .overflow_x_scroll()
+            .gap_2();
+        for (i, e) in player.items().enumerate() {
+            let start = e.attr("time").unwrap_or("0");
+            let label = format!(
+                "{} 帧 · {} · {}",
+                start,
+                e.attr("target").unwrap_or("自身"),
+                e.attr("type").unwrap_or("未知")
+            );
+            let frame = start.parse::<f64>().unwrap_or_default();
+            let mut cell = div()
+                .flex()
+                .items_center()
+                .flex_none()
+                .gap_1()
+                .bg(rgb(0x1b2b40))
+                .child(
+                    div()
+                        .id(("seek-item", i))
+                        .px_2()
+                        .cursor_pointer()
+                        .child(label)
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            let p = this.motion.as_mut().unwrap();
+                            p.started = None;
+                            p.frame = frame.clamp(0., p.clip.duration);
+                            cx.notify();
+                        })),
+                );
+            if writable {
+                for (label, action) in [("编辑", "update"), ("删除", "remove")] {
+                    cell = cell.child(
+                        div()
+                            .id((label, i))
+                            .px_2()
+                            .py_1()
+                            .cursor_pointer()
+                            .text_color(rgb(if action == "remove" {
+                                0xffbb91
+                            } else {
+                                0x65e3bc
+                            }))
+                            .child(label)
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.motion_form(action, i, "", window, cx)
+                            })),
+                    );
+                }
+            }
+            items = items.child(cell);
+        }
+        tools = tools.child(row).child(items);
+        if !self.status.is_empty() {
+            tools = tools.child(self.status.clone());
+        }
+        tools
+    }
+}
+impl Player {
+    fn items(&self) -> impl Iterator<Item = &fgui_xml::Element> {
+        self.base
+            .doc
+            .root
+            .elems()
+            .filter(|e| e.name == "transition" && e.attr("name") == Some(self.clip.name.as_str()))
+            .flat_map(|e| e.elems())
+            .filter(|e| e.name == "item")
+    }
+}

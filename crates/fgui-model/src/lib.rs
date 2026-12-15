@@ -22,6 +22,7 @@ mod groups;
 pub mod journal;
 pub mod listedit;
 mod lock;
+mod motion;
 pub mod movieclipedit;
 pub mod nodeedit;
 pub mod packagebundle;

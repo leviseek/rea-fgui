@@ -137,6 +137,7 @@ fn parse_size(raw: &str) -> Result<[i32; 2], String> {
     Ok([parse(w)?, parse(h)?])
 }
 struct Editor {
+    motion_form: Option<timeline::form::Form>,
     motion: Option<timeline::Player>,
     motion_image: Option<Arc<RenderImage>>,
     layout_frame: Option<LayoutFrame>,
@@ -214,6 +215,7 @@ impl Editor {
             ws,
             search,
             value,
+            motion_form: None,
             motion: None,
             motion_image: None,
             layout_frame: None,
@@ -1234,6 +1236,13 @@ impl Render for Editor {
         if self.motion.is_some() {
             return self.motion_view(window, cx);
         }
+        if self.motion_form.is_some() {
+            return div()
+                .size_full()
+                .bg(rgb(0x141c27))
+                .p_4()
+                .child(self.motion_fields(cx));
+        }
         if let Some(old) = self.motion_image.take() {
             cx.drop_image(old, Some(window));
         }
@@ -1262,9 +1271,19 @@ impl Render for Editor {
                 self.ws.doc().is_some_and(|d| !d.motion_names.is_empty()),
                 |bar| {
                     bar.child(
-                        button("动效预览")
+                        button("动效时间轴")
                             .bg(rgb(0x226452))
                             .on_click(cx.listener(|this, _, _, cx| this.open_motion(0, cx))),
+                    )
+                },
+            )
+            .when(
+                self.ws.writable() && self.ws.doc().is_some_and(|d| d.motion_names.is_empty()),
+                |bar| {
+                    bar.child(
+                        button("新建动效").on_click(cx.listener(|this, _, window, cx| {
+                            this.motion_form("create", 0, "", window, cx)
+                        })),
                     )
                 },
             )

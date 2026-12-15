@@ -1,4 +1,5 @@
 //! Read-only player. The only live state is a clock and a snapshot captured at entry.
+pub(super) mod form;
 use super::*;
 use gpui::{canvas, point, MouseButton};
 use std::{cell::Cell, rc::Rc, time::Instant};
@@ -169,6 +170,8 @@ impl Editor {
         cx.notify();
     }
     pub(super) fn motion_view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        self.update_draft(cx);
+        let tools = self.motion_tools(cx);
         let doc = self.ws.doc().unwrap();
         let entry = &self.ws.entries[doc.entry];
         let p = self.motion.as_mut().unwrap();
@@ -222,18 +225,28 @@ impl Editor {
                     }))
                     .cursor_pointer()
                     .child(name.clone())
-                    .on_click(cx.listener(move |this, _, _, cx| this.open_motion(index, cx))),
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if this.motion_form.is_none() {
+                            this.open_motion(index, cx);
+                        }
+                    })),
             );
         }
         let header = div()
             .flex()
             .items_center()
             .gap_3()
-            .child("动效预览 · 只读")
+            .child(if self.motion_form.is_some() {
+                "草稿 · 未保存"
+            } else {
+                "动效时间轴"
+            })
             .child(tabs)
             .child(button("返回编辑").on_click(cx.listener(|this, _, _, cx| {
-                this.motion = None;
-                cx.notify();
+                if this.motion_form.is_none() {
+                    this.motion = None;
+                    cx.notify();
+                }
             })));
         let mut view = div().flex_1().min_h_0().overflow_hidden().bg(rgb(0x10151d));
         if let Some(image) = &self.motion_image {
@@ -303,5 +316,6 @@ impl Editor {
             .child(view)
             .child(p.rail(cx))
             .child(controls)
+            .child(tools)
     }
 }

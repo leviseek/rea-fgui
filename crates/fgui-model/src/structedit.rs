@@ -306,7 +306,7 @@ impl Project {
 
             for op in group {
                 match op.op.as_str() {
-                    "list_edit" | "group" | "ungroup" | "group_layout" | "relation"
+                    "motion" | "list_edit" | "group" | "ungroup" | "group_layout" | "relation"
                     | "unrelate" | "resize_layout" | "restore_layout" => {
                         let old = fgui_xml::write_raw_element(&comp.doc.root);
                         match op.op.as_str() {
@@ -338,6 +338,7 @@ impl Project {
                                     created_ids.push(id);
                                 }
                             }
+                            "motion" => comp.edit_motion(op)?,
                             "list_edit" => comp.edit_list(op)?,
                             _ => comp.edit_relation(op)?,
                         }

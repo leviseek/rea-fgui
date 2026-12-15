@@ -442,5 +442,30 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
     assert!(editor.read(cx).motion_image.is_none());
     assert!(editor.read(cx).ws.doc().unwrap().undo.is_empty());
     assert_eq!(fs::read_to_string(file).unwrap(), motion_xml);
+    editor.update(cx, |this, cx| {
+        this.open_motion(0, cx);
+        this.ws.select_only(0);
+        this.motion_form("add", 0, "Rotation", window, cx);
+    });
+    redraw(window, cx);
+    assert_eq!(fs::read_to_string(file).unwrap(), motion_xml);
+    editor.update(cx, |this, cx| this.finish_motion_form(true, cx));
+    redraw(window, cx);
+    assert!(fs::read_to_string(file)
+        .unwrap()
+        .contains("endValue=\"360\""));
+    assert_eq!(editor.read(cx).ws.doc().unwrap().undo.len(), 1);
+    editor.update(cx, |this, cx| {
+        this.motion_form("update", 2, "", window, cx);
+    });
+    redraw(window, cx);
+    editor.update(cx, |this, cx| this.finish_motion_form(false, cx));
+    redraw(window, cx);
+    editor.update(cx, |this, cx| {
+        this.motion = None;
+        this.history(false, cx);
+    });
+    redraw(window, cx);
+    assert_eq!(fs::read_to_string(file).unwrap(), motion_xml);
     println!("PASS: focus, arrows, text isolation, preview, Escape, drag, paste, delete, image drop and undo");
 }

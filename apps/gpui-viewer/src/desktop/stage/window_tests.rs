@@ -387,7 +387,7 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
     editor.update(cx, |this, cx| this.history(false, cx));
     redraw(window, cx);
     assert_eq!(fs::read_to_string(file).unwrap(), list_xml);
-    let motion_xml = r#"<component size="200,100"><displayList><graph id="g" xy="20,0" size="10,10" type="rect"/></displayList><transition name="reveal" fps="30"><item type="XY" time="0" target="g" tween="true" ease="Linear" duration="30" startValue="-,0" endValue="-,60"/><item type="Visible" time="30" target="g" value="false"/></transition><transition name="fade"><item type="Alpha" time="0" target="g" value="0.25"/></transition></component>"#;
+    let motion_xml = r#"<component size="200,100"><displayList><graph id="g" xy="20,0" size="10,10" type="rect"/></displayList><transition name="reveal" fps="30"><item type="XY" time="0" target="g" tween="true" ease="Linear" duration="30" startValue="-,0" endValue="-,60"/><item type="Visible" time="30" target="g" value="false"/></transition><transition name="fade"><item type="Alpha" time="0" target="g" value="0.25"/><item type="Rotation" time="0" target="g" tween="true" duration="24" ease="Linear" startValue="0" endValue="360" repeat="-1"/></transition></component>"#;
     fs::write(file, motion_xml).unwrap();
     editor.update(cx, |this, cx| {
         let entry = this.ws.doc().unwrap().entry;
@@ -416,7 +416,22 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
     editor.update(cx, |this, cx| {
         assert!(this.motion_image.is_some());
         this.open_motion(1, cx);
-        assert_eq!(this.motion.as_ref().unwrap().clip.name, "fade");
+        let player = this.motion.as_mut().unwrap();
+        assert_eq!(player.clip.name, "fade");
+        assert!(player.clip.looping);
+        let now = std::time::Instant::now();
+        player.toggle(now);
+        player.advance(now + std::time::Duration::from_millis(2250));
+        assert_eq!(player.frame, 54.);
+        assert!(player.started.is_some());
+        player.toggle(now + std::time::Duration::from_millis(2250));
+        assert!(player.started.is_none());
+        player.toggle(now);
+        player.advance(now + std::time::Duration::from_millis(250));
+        assert_eq!(player.frame, 60.);
+        player.seek_fraction(0.5);
+        assert_eq!(player.frame, 12.);
+        assert!(player.started.is_none());
     });
     redraw(window, cx);
     editor.update(cx, |this, cx| {

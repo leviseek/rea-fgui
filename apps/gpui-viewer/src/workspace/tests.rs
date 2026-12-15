@@ -799,7 +799,7 @@ fn transition_seek_is_reversible_and_read_only() {
 fn transition_preserves_axis_visibility_and_reverse_cycle() {
     let (dir, mut ws) = fixture();
     let path = dir.path().join("assets/Basic/Panel/A.xml");
-    let xml = r#"<component size="120,100"><displayList><graph id="g" xy="17,5" size="10,10" visible="false" type="rect"/></displayList><transition name="show"><item type="Visible" target="g" time="0" value="true"/><item type="XY" target="g" time="0" duration="12" tween="true" ease="QuadOut" startValue="-,0" endValue="-,40" repeat="1" yoyo="true"/><item type="Visible" target="g" time="24" value="false"/><item type="Rotation" target="g" time="4" value="60"/></transition></component>"#;
+    let xml = r#"<component size="120,100"><displayList><graph id="g" xy="17,5" size="10,10" visible="false" type="rect"/></displayList><transition name="show"><item type="Visible" target="g" time="0" value="true"/><item type="XY" target="g" time="0" duration="12" tween="true" ease="QuadOut" startValue="-,0" endValue="-,40" repeat="1" yoyo="true"/><item type="Visible" target="g" time="24" value="false"/><item type="Sound" target="g" time="4" value="test"/></transition></component>"#;
     fs::write(&path, xml).unwrap();
     open(&mut ws, "a1");
     let doc = ws.doc().unwrap();
@@ -827,6 +827,77 @@ fn transition_preserves_axis_visibility_and_reverse_cycle() {
     assert_eq!(hit(0.), Some([17, 0, 10, 10]));
     fs::write(&path, xml.replace("17,5", "18,5")).unwrap();
     assert!(doc.motion_snapshot(&ws).is_err());
+}
+#[test]
+fn motion_samples_pivot_rotation_scale_size_and_color() {
+    let (dir, mut ws) = fixture();
+    let path = dir.path().join("assets/Basic/Panel/A.xml");
+    let xml = r##"<component size="100,80"><displayList><graph id="g" type="rect" xy="20,20" size="20,10" lineSize="0" fillColor="#ff0000"/></displayList><transition name="turn"><item type="Rotation" target="g" time="0" duration="12" tween="true" ease="Linear" startValue="0" endValue="180" repeat="-1"/><item type="Color" target="g" time="0" duration="12" tween="true" ease="Linear" startValue="#ff0000" endValue="#0000ff"/><item type="Pivot" target="g" time="0" value="0.5,0.5"/></transition><transition name="grow"><item type="Size" target="g" time="0" value="24,8"/><item type="Scale" target="g" time="0" value="2,1"/><item type="Pivot" target="g" time="0" value="0.5,0.5"/></transition></component>"##;
+    fs::write(&path, xml).unwrap();
+    open(&mut ws, "a1");
+    let base = ws.doc().unwrap().motion_snapshot(&ws).unwrap();
+    let clips = fgui_render::Transition::read(&base);
+    let mut renderer = fgui_render::Renderer::default();
+    let mut draw = |i: usize, f| {
+        renderer
+            .render_component(
+                &ws.project,
+                &ws.project.packages[0],
+                &clips[i].sample(&base, f),
+                &Default::default(),
+            )
+            .unwrap()
+    };
+    let mid = draw(0, 6.);
+    assert_eq!(mid.pixels[(30, 16)].0, [128, 0, 128, 255]);
+    assert_eq!(mid.pixels[(21, 24)].0, [32, 32, 32, 255]);
+    assert_eq!(draw(0, 18.).pixels[(30, 16)].0, [0, 0, 255, 255]);
+    let end = draw(1, 0.);
+    assert_eq!(end.pixels[(9, 24)].0, [255, 0, 0, 255]);
+    assert_eq!(end.pixels[(56, 24)].0, [32, 32, 32, 255]);
+    assert_eq!(end.pixels[(25, 29)].0, [32, 32, 32, 255]);
+    assert_eq!(fs::read_to_string(path).unwrap(), xml);
+}
+#[test]
+#[ignore = "只读验收需指定 FairyGUI 工程"]
+fn motion_loop_project() {
+    let project = Project::open(std::path::Path::new(
+        &std::env::var("FGUI_BENCH_PROJECT").unwrap(),
+    ))
+    .unwrap();
+    let mut ws = Workspace::new(project);
+    let entry = ws
+        .entries
+        .iter()
+        .position(|e| e.name == "RefreshButton.xml")
+        .unwrap();
+    ws.open(entry).unwrap();
+    let doc = ws.doc().unwrap();
+    let base = doc.motion_snapshot(&ws).unwrap();
+    let clips = fgui_render::Transition::read(&base);
+    let clip = &clips[0];
+    assert!(clip.looping);
+    assert_eq!(clip.skipped, 0);
+    let mut renderer = fgui_render::Renderer::default();
+    let mut draw = |f| {
+        renderer
+            .render_component(
+                &ws.project,
+                &ws.project.packages[ws.entries[entry].package],
+                &clip.sample(&base, f),
+                &doc.pages,
+            )
+            .unwrap()
+            .pixels
+    };
+    let a = draw(0.);
+    let b = draw(6.);
+    let count = a.pixels().zip(b.pixels()).filter(|(a, b)| a != b).count();
+    assert!(count > 0);
+    assert_eq!(a, draw(24.));
+    assert_eq!(b, draw(30.));
+    assert!(doc.motion_snapshot(&ws).is_ok());
+    println!("quarter-turn changed {count} pixels; 0=24, 6=30");
 }
 #[test]
 fn independent_history_and_redo_invalidation() {

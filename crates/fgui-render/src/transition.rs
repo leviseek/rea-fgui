@@ -8,6 +8,8 @@ pub struct Transition {
     pub duration: f64,
     pub markers: Vec<f64>,
     pub skipped: usize,
+    /// The rail covers one representative span; sampling still uses absolute time.
+    pub looping: bool,
     tracks: Vec<Track>,
 }
 struct Track {
@@ -20,7 +22,9 @@ struct Track {
     action: Action,
 }
 enum Action {
-    Position([f64; 2], [f64; 2]),
+    Pair(&'static str, [f64; 2], [f64; 2]),
+    Rotation(f64, f64),
+    Color(&'static str, [u8; 4], [u8; 4]),
     Opacity(f64, f64),
     Visible(bool),
 }
@@ -41,6 +45,13 @@ fn xy(raw: &str, base: [f64; 2]) -> Option<[f64; 2]> {
     };
     Some([part(x, base[0])?, part(y, base[1])?])
 }
+fn rgba(value: &str) -> Option<[u8; 4]> {
+    let hex = value.strip_prefix('#')?;
+    if !matches!(hex.len(), 6 | 8) || !hex.bytes().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    Some(crate::preview::color(value))
+}
 fn at(e: &Element, key: &str) -> f64 {
     e.attr(key).and_then(number).unwrap_or(0.).max(0.)
 }
@@ -49,9 +60,37 @@ impl Track {
         let a = e.attr("startValue").or_else(|| e.attr("value"));
         let b = e.attr("endValue").or(a);
         let action = match e.attr("type")?.to_ascii_lowercase().as_str() {
-            "xy" => {
-                let old = xy(base.attr("xy").unwrap_or("0,0"), [0.; 2])?;
-                Action::Position(xy(a.unwrap_or("-,-"), old)?, xy(b?, old)?)
+            kind @ ("xy" | "size" | "scale" | "pivot") => {
+                let (key, default) = match kind {
+                    "scale" => ("scale", "1,1"),
+                    "pivot" => ("pivot", "0,0"),
+                    "size" => ("size", "0,0"),
+                    _ => ("xy", "0,0"),
+                };
+                let old = xy(base.attr(key).unwrap_or(default), [0.; 2])?;
+                Action::Pair(key, xy(a.unwrap_or("-,-"), old)?, xy(b?, old)?)
+            }
+            "rotation" => {
+                let old = base.attr("rotation").and_then(number).unwrap_or(0.);
+                let angle = |s: &str| if s == "-" { Some(old) } else { number(s) };
+                Action::Rotation(angle(a.unwrap_or("-"))?, angle(b?)?)
+            }
+            "color" => {
+                let key = match base.name.as_str() {
+                    "graph" => "fillColor",
+                    "text" | "richtext" | "loader" | "image" => "color",
+                    _ => return None,
+                };
+                let default = if matches!(base.name.as_str(), "text" | "richtext") {
+                    "#000000"
+                } else {
+                    "#ffffff"
+                };
+                Action::Color(
+                    key,
+                    rgba(a.or_else(|| base.attr(key)).unwrap_or(default))?,
+                    rgba(b?)?,
+                )
             }
             "alpha" => {
                 let old = base.attr("alpha").and_then(number).unwrap_or(1.);
@@ -101,9 +140,12 @@ impl Track {
         if self.length == 0. {
             return 1.;
         }
-        let local = ((frame - self.start) / self.length).min(f64::from(self.cycles));
-        let cycle = (local.floor() as u32).min(self.cycles - 1);
-        let mut x = local - f64::from(cycle);
+        let local = (frame - self.start) / self.length;
+        let (cycle, mut x) = if self.cycles > 0 && local >= f64::from(self.cycles) {
+            (u64::from(self.cycles - 1), 1.)
+        } else {
+            (local.floor() as u64, local.fract())
+        };
         if self.yoyo && cycle % 2 == 1 {
             x = 1. - x;
         }
@@ -150,6 +192,7 @@ impl Transition {
                     fps,
                     duration: 0.,
                     markers: vec![],
+                    looping: false,
                     skipped: 0,
                     tracks: vec![],
                 };
@@ -164,8 +207,17 @@ impl Transition {
                         .attr("repeat")
                         .and_then(|s| s.parse::<i32>().ok())
                         .unwrap_or(0);
-                    let cycles = repeat.max(0) as u32 + 1;
-                    let end = start + length * f64::from(cycles);
+                    let cycles = if repeat < 0 && length > 0. {
+                        0
+                    } else {
+                        repeat.max(0) as u32 + 1
+                    };
+                    let span = if cycles == 0 && e.attr("yoyo") == Some("true") {
+                        2
+                    } else {
+                        cycles.max(1)
+                    };
+                    let end = start + length * f64::from(span);
                     clip.duration = clip.duration.max(end);
                     clip.markers.extend([start, end]);
                     let track = e
@@ -177,6 +229,7 @@ impl Transition {
                         })
                         .and_then(|base| Track::read(e, base, start, length, cycles));
                     if let Some(track) = track {
+                        clip.looping |= cycles == 0;
                         clip.tracks.push(track);
                     } else {
                         clip.skipped += 1;
@@ -212,12 +265,30 @@ impl Transition {
                 let p = t.progress(frame);
                 let mix = |a: f64, b: f64| a + (b - a) * p;
                 match t.action {
-                    Action::Position(a, b) => {
+                    Action::Pair(key, a, b) => {
+                        if matches!(key, "xy" | "size") {
+                            let gear = if key == "xy" { "gearXY" } else { "gearSize" };
+                            el.children
+                                .retain(|n| !matches!(n,Node::Elem(e) if e.name==gear));
+                        }
+                        let coord = |i: usize| {
+                            let v = mix(a[i], b[i]);
+                            match key {
+                                "xy" => v.round(),
+                                "size" => v.round().clamp(0., 65536.),
+                                _ => v,
+                            }
+                        };
+                        el.set_attr(key, &format!("{},{}", coord(0), coord(1)));
+                    }
+                    Action::Rotation(a, b) => el.set_attr("rotation", &mix(a, b).to_string()),
+                    Action::Color(key, a, b) => {
                         el.children
-                            .retain(|n| !matches!(n,Node::Elem(e) if e.name=="gearXY"));
+                            .retain(|n| !matches!(n,Node::Elem(e) if e.name=="gearColor"));
+                        let c = |i: usize| mix(f64::from(a[i]), f64::from(b[i])).round() as u8;
                         el.set_attr(
-                            "xy",
-                            &format!("{},{}", mix(a[0], b[0]).round(), mix(a[1], b[1]).round()),
+                            key,
+                            &format!("#{:02x}{:02x}{:02x}{:02x}", c(3), c(0), c(1), c(2)),
                         );
                     }
                     Action::Opacity(a, b) => {

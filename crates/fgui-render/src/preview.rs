@@ -1,3 +1,4 @@
+mod affine;
 mod design;
 use crate::{nine_slice, text::Fonts};
 use fgui_model::{Component, Package, Project, ResourceInfo};
@@ -105,6 +106,18 @@ impl Frame {
         let p = &mut self.pixels[(x as u32, y as u32)].0;
         if a == 255 {
             *p = [r, g, b, 255];
+            return;
+        }
+        if p[3] != 255 {
+            let dst = u32::from(p[3]) * (255 - u32::from(a));
+            let src = u32::from(a) * 255;
+            let total = src + dst;
+            // With a transparent destination, both contributions can be zero.
+            for (ch, value) in p.iter_mut().zip([r, g, b]) {
+                let channel = u32::from(value) * src + u32::from(*ch) * dst + total / 2;
+                *ch = channel.checked_div(total).unwrap_or(0) as u8;
+            }
+            p[3] = ((total + 127) / 255) as u8;
             return;
         }
         for (ch, src) in p.iter_mut().zip([r, g, b]) {
@@ -671,11 +684,7 @@ impl<'a> Scene<'a> {
             if el.name != "component" && el.attr("grayed") == Some("true") {
                 alpha /= 2;
             }
-            if el.attr("rotation").is_some_and(|v| v != "0")
-                || el.attr("scale").is_some_and(|v| v != "1,1")
-            {
-                self.frame.warnings.insert("transform".into());
-            }
+            let affine = affine::Affine::read(el);
             let ext = ext.filter(|_| matches!(el.attr("name"), Some("title" | "icon")));
             let mut target = pkg;
             let mut id = el.attr("src");
@@ -828,155 +837,185 @@ impl<'a> Scene<'a> {
                     b.y -= offset(py, b.h);
                 }
             }
-            if self.stack.len() == 1 && alpha > 0 {
+            if affine.is_none() && self.stack.len() == 1 && alpha > 0 {
                 let area = b.clip(clip);
                 if area.w > 0 && area.h > 0 {
                     self.frame.hits.0.push((index, area));
                 }
             }
             content_h = content_h.max(b.y - bounds.y + b.h);
-            if let Some(c) = child {
-                let mut instance = el.clone();
-                if let Some(combo) = el.elems().find(|n| n.name == "ComboBox") {
-                    let titles = combo
-                        .elems()
-                        .filter(|n| n.name == "item")
-                        .map(|n| n.attr("title").unwrap_or_default())
-                        .collect::<Vec<_>>();
-                    if !titles.is_empty() {
-                        let index = if let Some(ctrl) = combo.attr("selectionController") {
-                            pages
-                                .get(ctrl)
-                                .and_then(|s| s.parse::<usize>().ok())
-                                .unwrap_or_default()
-                        } else {
-                            titles
-                                .iter()
-                                .position(|t| Some(*t) == combo.attr("title"))
-                                .unwrap_or(0)
-                        };
-                        instance.set_attr("title", titles[index.min(titles.len() - 1)]);
-                    }
-                }
-                if let Some(button) = el.elems().find(|e| e.name == "Button") {
-                    let checked = match (button.attr("controller"), button.attr("page")) {
-                        (Some(name), Some(page)) => {
-                            Some(if pages.get(name).is_some_and(|v| v == page) {
-                                "true"
+            let draw = |scene: &mut Self, mut b: Box2, clip: Box2| {
+                if let Some(c) = child {
+                    let mut instance = el.clone();
+                    if let Some(combo) = el.elems().find(|n| n.name == "ComboBox") {
+                        let titles = combo
+                            .elems()
+                            .filter(|n| n.name == "item")
+                            .map(|n| n.attr("title").unwrap_or_default())
+                            .collect::<Vec<_>>();
+                        if !titles.is_empty() {
+                            let index = if let Some(ctrl) = combo.attr("selectionController") {
+                                pages
+                                    .get(ctrl)
+                                    .and_then(|s| s.parse::<usize>().ok())
+                                    .unwrap_or_default()
                             } else {
-                                "false"
-                            })
-                        }
-                        _ => button.attr("checked"),
-                    };
-                    if let Some(v) = checked {
-                        instance.set_attr("checked", v);
-                    }
-                }
-                if let Some(ext) = ext {
-                    for name in ["title", "icon", "titleColor", "titleFontSize"] {
-                        if let Some(v) = ext.attr(name) {
-                            instance.set_attr(name, v);
+                                titles
+                                    .iter()
+                                    .position(|t| Some(*t) == combo.attr("title"))
+                                    .unwrap_or(0)
+                            };
+                            instance.set_attr("title", titles[index.min(titles.len() - 1)]);
                         }
                     }
-                }
-                self.component(target, &c, b, clip, Some(&instance), alpha);
-                continue;
-            }
-            let tint = gear("gearColor")
-                .and_then(|s| s.split(',').next())
-                .or_else(|| el.attr("color"));
-            if let Some((img, r)) = image {
-                if el.name == "loader" {
-                    let mut dw = r.width.unwrap_or(img.width() as i32);
-                    let mut dh = r.height.unwrap_or(img.height() as i32);
-                    if dw <= 0 || dh <= 0 {
-                        continue;
-                    }
-                    match el.attr("fill") {
-                        Some("scale" | "scaleFree")
-                            if matches!(el.attr("shrinkOnly"), Some("true" | "1")) =>
-                        {
-                            let k = (b.w as f64 / dw as f64).min(b.h as f64 / dh as f64).min(1.);
-                            dw = (dw as f64 * k).round() as i32;
-                            dh = (dh as f64 * k).round() as i32;
-                        }
-                        Some("scale" | "scaleFree") => {
-                            dw = b.w;
-                            dh = b.h;
-                        }
-                        Some("scaleMatchWidth") => {
-                            dh = (dh as f64 * b.w as f64 / dw as f64).round() as i32;
-                            dw = b.w;
-                        }
-                        Some("scaleMatchHeight") => {
-                            dw = (dw as f64 * b.h as f64 / dh as f64).round() as i32;
-                            dh = b.h;
-                        }
-                        _ => {}
-                    }
-                    b.x += match el.attr("align") {
-                        Some("center") => (b.w - dw) / 2,
-                        Some("right") => b.w - dw,
-                        _ => 0,
-                    };
-                    b.y += match el.attr("vAlign") {
-                        Some("middle") => (b.h - dh) / 2,
-                        Some("bottom") => b.h - dh,
-                        _ => 0,
-                    };
-                    b.w = dw;
-                    b.h = dh;
-                }
-                let mut t = color(tint.unwrap_or("#ffffff"));
-                t[3] = mul(t[3], alpha);
-                let flip = el.attr("flip").unwrap_or_default();
-                let horizontal = flip.contains("hz") || flip == "h";
-                let vertical = flip.contains("vt") || flip == "v";
-                self.frame
-                    .sprite(&img, b, clip, r, t, [horizontal, vertical]);
-                continue;
-            }
-            match el.name.as_str() {
-                "text" | "richtext" => {
-                    let expanded;
-                    let text = host
-                        .filter(|_| el.attr("name") == Some("title"))
-                        .and_then(|e| e.attr("title"))
-                        .or_else(|| {
-                            ext.and_then(|e| {
-                                if host.and_then(|h| h.attr("checked")) == Some("true") {
-                                    e.attr("selectedTitle").or_else(|| e.attr("title"))
+                    if let Some(button) = el.elems().find(|e| e.name == "Button") {
+                        let checked = match (button.attr("controller"), button.attr("page")) {
+                            (Some(name), Some(page)) => {
+                                Some(if pages.get(name).is_some_and(|v| v == page) {
+                                    "true"
                                 } else {
-                                    e.attr("title")
-                                }
+                                    "false"
+                                })
+                            }
+                            _ => button.attr("checked"),
+                        };
+                        if let Some(v) = checked {
+                            instance.set_attr("checked", v);
+                        }
+                    }
+                    if let Some(ext) = ext {
+                        for name in ["title", "icon", "titleColor", "titleFontSize"] {
+                            if let Some(v) = ext.attr(name) {
+                                instance.set_attr(name, v);
+                            }
+                        }
+                    }
+                    scene.component(target, &c, b, clip, Some(&instance), alpha);
+                    return;
+                }
+                let tint = gear("gearColor")
+                    .and_then(|s| s.split(',').next())
+                    .or_else(|| el.attr("color"));
+                if let Some((img, r)) = image {
+                    if el.name == "loader" {
+                        let mut dw = r.width.unwrap_or(img.width() as i32);
+                        let mut dh = r.height.unwrap_or(img.height() as i32);
+                        if dw <= 0 || dh <= 0 {
+                            return;
+                        }
+                        match el.attr("fill") {
+                            Some("scale" | "scaleFree")
+                                if matches!(el.attr("shrinkOnly"), Some("true" | "1")) =>
+                            {
+                                let k =
+                                    (b.w as f64 / dw as f64).min(b.h as f64 / dh as f64).min(1.);
+                                dw = (dw as f64 * k).round() as i32;
+                                dh = (dh as f64 * k).round() as i32;
+                            }
+                            Some("scale" | "scaleFree") => {
+                                dw = b.w;
+                                dh = b.h;
+                            }
+                            Some("scaleMatchWidth") => {
+                                dh = (dh as f64 * b.w as f64 / dw as f64).round() as i32;
+                                dw = b.w;
+                            }
+                            Some("scaleMatchHeight") => {
+                                dw = (dw as f64 * b.h as f64 / dh as f64).round() as i32;
+                                dh = b.h;
+                            }
+                            _ => {}
+                        }
+                        b.x += match el.attr("align") {
+                            Some("center") => (b.w - dw) / 2,
+                            Some("right") => b.w - dw,
+                            _ => 0,
+                        };
+                        b.y += match el.attr("vAlign") {
+                            Some("middle") => (b.h - dh) / 2,
+                            Some("bottom") => b.h - dh,
+                            _ => 0,
+                        };
+                        b.w = dw;
+                        b.h = dh;
+                    }
+                    let mut t = color(tint.unwrap_or("#ffffff"));
+                    t[3] = mul(t[3], alpha);
+                    let flip = el.attr("flip").unwrap_or_default();
+                    let horizontal = flip.contains("hz") || flip == "h";
+                    let vertical = flip.contains("vt") || flip == "v";
+                    scene
+                        .frame
+                        .sprite(&img, b, clip, r, t, [horizontal, vertical]);
+                    return;
+                }
+                match el.name.as_str() {
+                    "text" | "richtext" => {
+                        let expanded;
+                        let text = host
+                            .filter(|_| el.attr("name") == Some("title"))
+                            .and_then(|e| e.attr("title"))
+                            .or_else(|| {
+                                ext.and_then(|e| {
+                                    if host.and_then(|h| h.attr("checked")) == Some("true") {
+                                        e.attr("selectedTitle").or_else(|| e.attr("title"))
+                                    } else {
+                                        e.attr("title")
+                                    }
+                                })
                             })
-                        })
-                        .filter(|s| !s.is_empty())
-                        .or_else(|| gear("gearText"))
-                        .or_else(|| el.attr("text"))
-                        .unwrap_or("");
-                    let text = if el.attr("vars") == Some("true") {
-                        expanded = template_defaults(text);
-                        expanded.as_str()
-                    } else {
-                        text
-                    };
-                    let mut c = color(
-                        ext.and_then(|e| e.attr("titleColor"))
-                            .or(tint)
-                            .unwrap_or("#000000"),
-                    );
-                    c[3] = mul(c[3], alpha);
-                    self.renderer
-                        .fonts
-                        .draw(&mut self.frame, el, text, b, clip, c);
+                            .filter(|s| !s.is_empty())
+                            .or_else(|| gear("gearText"))
+                            .or_else(|| el.attr("text"))
+                            .unwrap_or("");
+                        let text = if el.attr("vars") == Some("true") {
+                            expanded = template_defaults(text);
+                            expanded.as_str()
+                        } else {
+                            text
+                        };
+                        let mut c = color(
+                            ext.and_then(|e| e.attr("titleColor"))
+                                .or(tint)
+                                .unwrap_or("#000000"),
+                        );
+                        c[3] = mul(c[3], alpha);
+                        scene
+                            .renderer
+                            .fonts
+                            .draw(&mut scene.frame, el, text, b, clip, c);
+                    }
+                    "graph" => scene.frame.graph(el, b, clip, alpha),
+                    "list" | "tree" => scene.list(el, b, clip, alpha),
+                    kind => {
+                        scene.frame.warnings.insert(kind.into());
+                    }
                 }
-                "graph" => self.frame.graph(el, b, clip, alpha),
-                "list" | "tree" => self.list(el, b, clip, alpha),
-                kind => {
-                    self.frame.warnings.insert(kind.into());
+            };
+            if let Some(transform) = affine {
+                if b.w <= 0 || b.h <= 0 || transform.singular() {
+                    continue;
                 }
+                if i64::from(b.w) * i64::from(b.h) > 16_777_216 {
+                    self.frame.warnings.insert("transform size limit".into());
+                    continue;
+                }
+                let local = Box2 {
+                    x: 0,
+                    y: 0,
+                    w: b.w,
+                    h: b.h,
+                };
+                let target = RgbaImage::new(b.w as u32, b.h as u32);
+                let parent = std::mem::replace(&mut self.frame.pixels, target);
+                draw(self, local, local);
+                let layer = std::mem::replace(&mut self.frame.pixels, parent);
+                let area = transform.paint(&mut self.frame, &layer, b, clip);
+                if self.stack.len() == 1 && alpha > 0 && area.w > 0 && area.h > 0 {
+                    self.frame.hits.0.push((index, area));
+                }
+            } else {
+                draw(self, b, clip);
             }
         }
         if host.is_some() {

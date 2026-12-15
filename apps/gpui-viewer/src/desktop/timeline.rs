@@ -16,10 +16,9 @@ pub(super) struct Player {
 impl Player {
     pub(super) fn advance(&mut self, now: Instant) {
         if let Some((start, first)) = self.started {
-            self.frame = (first
-                + now.saturating_duration_since(start).as_secs_f64() * self.clip.fps)
-                .min(self.clip.duration);
-            if self.frame >= self.clip.duration {
+            self.frame = first + now.saturating_duration_since(start).as_secs_f64() * self.clip.fps;
+            if !self.clip.looping && self.frame >= self.clip.duration {
+                self.frame = self.clip.duration;
                 self.started = None;
             }
         }
@@ -29,7 +28,7 @@ impl Player {
             self.advance(now);
             self.started = None;
         } else if self.clip.duration > 0. {
-            if self.frame >= self.clip.duration {
+            if !self.clip.looping && self.frame >= self.clip.duration {
                 self.frame = 0.;
             }
             self.started = Some((now, self.frame));
@@ -50,12 +49,19 @@ impl Player {
     }
     fn step(&mut self, delta: f64) {
         self.started = None;
-        self.frame = (self.frame.round() + delta).clamp(0., self.clip.duration);
+        self.frame = (self.frame.round() + delta).max(0.);
+        if !self.clip.looping {
+            self.frame = self.frame.min(self.clip.duration);
+        }
     }
     fn rail(&self, cx: &mut Context<Editor>) -> impl IntoElement {
         let bounds = self.bounds.clone();
         let duration = self.clip.duration.max(1.);
-        let ratio = (self.frame / duration) as f32;
+        let ratio = if self.clip.looping {
+            self.frame.rem_euclid(duration) / duration
+        } else {
+            self.frame / duration
+        } as f32;
         let ticks = self
             .clip
             .markers
@@ -266,10 +272,17 @@ impl Editor {
         }
         controls = controls.child(format!(
             "第 {frame} / {} 帧    {:.2} s    {} fps",
-            p.clip.duration,
+            if p.clip.looping {
+                "∞".to_owned()
+            } else {
+                p.clip.duration.to_string()
+            },
             frame / p.clip.fps,
             p.clip.fps
         ));
+        if p.clip.looping {
+            controls = controls.child(div().text_color(rgb(0x65e3bc)).child("持续循环"));
+        }
         if p.clip.skipped > 0 {
             controls = controls.child(
                 div()

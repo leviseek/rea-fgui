@@ -984,6 +984,83 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         assert_eq!(fs::read_to_string(file).unwrap(), panels);
     });
     redraw(window, cx);
+    // Only two items fit. Verify selection using the template's actual down-page color.
+    let many = r#"<component size="130,95"><displayList>
+        <list id="items" xy="5,5" size="80,36" layout="row" overflow="scroll" scroll="horizontal" selectionMode="multiple" defaultItem="ui://abcdefghrt"><item/><item/><item/><item/><item/></list>
+        <list id="toggle" xy="5,50" size="80,40" selectionMode="multipleSingleClick" defaultItem="ui://abcdefghrt"><item/><item/></list>
+    </displayList></component>"#;
+    fs::write(file, many).unwrap();
+    editor.update(cx, |this, cx| {
+        let entry = this.ws.doc().unwrap().entry;
+        this.ws.close();
+        this.ws.open(entry).unwrap();
+        this.open_runtime(cx);
+    });
+    redraw(window, cx);
+    editor.update(cx, |this, cx| {
+        let run = this.runtime.as_mut().unwrap();
+        let green = [0, 255, 0, 255];
+        let red = [255, 0, 0, 255];
+        for y in [55., 75.] {
+            run.pointer(Some([15., y]), "down");
+            run.pointer(Some([15., y]), "up");
+        }
+        let frame = run.paint(&this.ws).unwrap();
+        assert_eq!(
+            frame.pixels[(15, 55)].0,
+            green,
+            "multipleSingleClick must keep the first selection"
+        );
+        assert_eq!(frame.pixels[(15, 75)].0, green);
+        run.pointer(Some([15., 55.]), "down");
+        run.pointer(Some([15., 55.]), "up");
+        let frame = run.paint(&this.ws).unwrap();
+        assert_eq!(frame.pixels[(15, 55)].0, red);
+        assert_eq!(frame.pixels[(15, 75)].0, green);
+        run.pointer(Some([55., 15.]), "down");
+        run.pointer(Some([55., 15.]), "up");
+        run.scroll([55., 15.], 40.);
+        let frame = run.paint(&this.ws).unwrap();
+        assert_eq!(
+            frame.pixels[(15, 15)].0,
+            green,
+            "horizontal scroll preserves original item"
+        );
+        assert_eq!(frame.pixels[(55, 15)].0, red);
+        // The anchor is now off-screen when selecting the fifth item.
+        run.scroll_delta([15., 15.], [999., 0.]);
+        let end = run.paint(&this.ws).unwrap();
+        assert_eq!(end.pixels[(55, 15)].0, red);
+        run.pointer(Some([55., 15.]), "down");
+        run.pointer_modified(Some([55., 15.]), "up", false, true);
+        let selected = run.paint(&this.ws).unwrap();
+        assert_eq!(selected.pixels[(15, 15)].0, green);
+        assert_eq!(selected.pixels[(55, 15)].0, green);
+        run.scroll([15., 15.], -1000.);
+        let start = run.paint(&this.ws).unwrap();
+        assert_eq!(start.pixels[(15, 15)].0, red);
+        assert_eq!(start.pixels[(55, 15)].0, green);
+        for x in [15., 55.] {
+            run.pointer(Some([x, 15.]), "down");
+            run.pointer_modified(Some([x, 15.]), "up", true, false);
+        }
+        let toggled = run.paint(&this.ws).unwrap();
+        assert_eq!(toggled.pixels[(15, 15)].0, green);
+        assert_eq!(toggled.pixels[(55, 15)].0, red);
+        run.scroll([15., 15.], 80.);
+        let middle = run.paint(&this.ws).unwrap();
+        assert_eq!(middle.pixels[(15, 15)].0, green);
+        assert_eq!(middle.pixels[(55, 15)].0, green);
+        assert_eq!(
+            middle.pixels[(90, 15)].0,
+            [32, 32, 32, 255],
+            "outside viewport"
+        );
+        this.exit_runtime(cx);
+        assert!(this.ws.doc().unwrap().undo.is_empty());
+        assert_eq!(fs::read_to_string(file).unwrap(), many);
+    });
+    redraw(window, cx);
     let lists = r#"<component size="150,70"><displayList><list id="list" xy="5,5" size="40,40" overflow="scroll" defaultItem="ui://abcdefghrt"><item/><item/><item/><item/></list><list id="tree" xy="65,5" size="80,60" treeView="true" defaultItem="ui://abcdefghrt"><item level="0" expanded="false"/><item level="1"/><item level="0"/></list></displayList></component>"#;
     fs::write(file, lists).unwrap();
     editor.update(cx, |this, cx| {

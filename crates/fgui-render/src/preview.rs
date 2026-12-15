@@ -44,17 +44,59 @@ pub struct Frame {
 }
 #[derive(Default)]
 struct ListState {
-    selected: Option<usize>,
+    selected: BTreeSet<usize>,
+    anchor: Option<usize>,
+    // Includes off-screen rows but excludes collapsed descendants and missing templates.
+    order: Vec<usize>,
+    mode: SelectionMode,
     expanded: HashMap<usize, bool>,
-    offset: i32,
-    limit: i32,
+    offset: [i32; 2],
+    limit: [i32; 2],
+    horizontal: bool,
+}
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+enum SelectionMode {
+    #[default]
+    Single,
+    Multiple,
+    Toggle,
+    None,
+}
+impl ListState {
+    fn select(&mut self, index: usize, ctrl: bool, shift: bool) {
+        if self.mode == SelectionMode::None {
+            return;
+        }
+        if self.mode != SelectionMode::Single {
+            if shift {
+                if let Some(anchor) = self.anchor.filter(|i| self.order.binary_search(i).is_ok()) {
+                    if !ctrl {
+                        self.selected.clear();
+                    }
+                    let range = anchor.min(index)..=anchor.max(index);
+                    self.selected
+                        .extend(self.order.iter().copied().filter(|i| range.contains(i)));
+                    return;
+                }
+            }
+            if ctrl || self.mode == SelectionMode::Toggle {
+                if !self.selected.remove(&index) {
+                    self.selected.insert(index);
+                }
+                self.anchor = Some(index);
+                return;
+            }
+        }
+        self.selected.clear();
+        self.selected.insert(index);
+        self.anchor = Some(index);
+    }
 }
 #[derive(Clone)]
 struct RowHit {
     path: Vec<usize>,
     item: Option<usize>,
     expanded: Option<bool>,
-    selectable: bool,
 }
 /// Only enabled by the runtime preview. Paths are instance indices, not resource IDs.
 #[derive(Default)]
@@ -128,6 +170,9 @@ impl Renderer {
         self.live_lists = Some(LiveLists::default());
     }
     pub fn scroll_list(&mut self, point: [f32; 2], pixels: f32) -> bool {
+        self.scroll_list_delta(point, [0., pixels])
+    }
+    pub fn scroll_list_delta(&mut self, point: [f32; 2], mut delta: [f32; 2]) -> bool {
         let Some(lists) = &mut self.live_lists else {
             return false;
         };
@@ -141,18 +186,31 @@ impl Renderer {
         let Some(state) = lists.states.get_mut(&hit.path) else {
             return false;
         };
-        let next = state
-            .offset
-            .saturating_add(pixels.round() as i32)
-            .clamp(0, state.limit);
-        if next == state.offset {
+        if state.horizontal && delta[0] == 0. {
+            delta = [delta[1], 0.];
+        }
+        let previous = state.offset;
+        for (axis, d) in delta.into_iter().enumerate() {
+            state.offset[axis] = previous[axis]
+                .saturating_add(d.round() as i32)
+                .clamp(0, state.limit[axis]);
+        }
+        if previous == state.offset {
             return false;
         }
-        state.offset = next;
         lists.pressed = None;
         true
     }
     pub fn list_pointer(&mut self, point: Option<[f32; 2]>, event: &str) -> bool {
+        self.list_pointer_modified(point, event, false, false)
+    }
+    pub fn list_pointer_modified(
+        &mut self,
+        point: Option<[f32; 2]>,
+        event: &str,
+        ctrl: bool,
+        shift: bool,
+    ) -> bool {
         let Some(lists) = &mut self.live_lists else {
             return false;
         };
@@ -170,13 +228,11 @@ impl Renderer {
                     return false;
                 };
                 let state = lists.states.entry(path).or_default();
-                if hit.selectable {
-                    state.selected = Some(index);
-                }
+                state.select(index, ctrl, shift);
                 if let Some(expanded) = hit.expanded {
                     state.expanded.insert(index, !expanded);
                 }
-                return hit.selectable || hit.expanded.is_some();
+                return state.mode != SelectionMode::None || hit.expanded.is_some();
             }
             _ => {}
         }

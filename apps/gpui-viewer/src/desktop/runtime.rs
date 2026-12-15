@@ -362,21 +362,37 @@ impl Runtime {
             self.buttons.get_mut(&i).unwrap().checked = !check || !checked;
         }
     }
+    #[cfg(test)]
     pub(super) fn scroll(&mut self, point: [f32; 2], pixels: f32) {
-        if self.widgets.scroll(pixels) || self.renderer.scroll_list(point, pixels) {
+        self.scroll_delta(point, [0., pixels]);
+    }
+    pub(super) fn scroll_delta(&mut self, point: [f32; 2], delta: [f32; 2]) {
+        if self.widgets.scroll(delta[1]) || self.renderer.scroll_list_delta(point, delta) {
             self.dirty = true;
             self.pressed = None;
             self.hover = None;
         }
     }
     pub(super) fn pointer(&mut self, point: Option<[f32; 2]>, event: &str) {
+        self.pointer_modified(point, event, false, false);
+    }
+    pub(super) fn pointer_modified(
+        &mut self,
+        point: Option<[f32; 2]>,
+        event: &str,
+        ctrl: bool,
+        shift: bool,
+    ) {
         if self.widget_pointer(point, event) {
             self.hover = None;
             self.pressed = None;
             self.dirty = true;
             return;
         }
-        if self.renderer.list_pointer(point, event) {
+        if self
+            .renderer
+            .list_pointer_modified(point, event, ctrl, shift)
+        {
             self.dirty = true;
         }
         let hit = point
@@ -522,7 +538,16 @@ impl Editor {
             .on_scroll_wheel(cx.listener(|this, e: &gpui::ScrollWheelEvent, _, cx| {
                 if let Some(run) = &mut this.runtime {
                     if let Some(pt) = run.local(e.position) {
-                        run.scroll(pt, -f32::from(e.delta.pixel_delta(px(24.)).y));
+                        let d = e.delta.pixel_delta(px(24.));
+                        let (x, y) = (-f32::from(d.x), -f32::from(d.y));
+                        run.scroll_delta(
+                            pt,
+                            if e.modifiers.shift && x == 0. {
+                                [y, 0.]
+                            } else {
+                                [x, y]
+                            },
+                        );
                         if run.dirty {
                             cx.notify();
                         }
@@ -541,7 +566,17 @@ impl Editor {
             .on_mouse_up(
                 MouseButton::Left,
                 cx.listener(|this, e: &gpui::MouseUpEvent, _, cx| {
-                    this.runtime_event(Some(e.position), "up", cx)
+                    if let Some(run) = &mut this.runtime {
+                        run.pointer_modified(
+                            run.local(e.position),
+                            "up",
+                            e.modifiers.control,
+                            e.modifiers.shift,
+                        );
+                        if run.dirty {
+                            cx.notify();
+                        }
+                    }
                 }),
             )
             .on_mouse_up_out(

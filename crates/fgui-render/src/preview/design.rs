@@ -214,12 +214,15 @@ impl Scene<'_> {
     pub(super) fn list(&mut self, el: &Element, b: Box2, clip: Box2, alpha: u8) {
         let [mt, mb, ml, mr] = four(el.attr("margin"));
         let scroll = el.attr("overflow") == Some("scroll");
-        let width = b.w - ml - mr - if scroll { 12 } else { 0 };
-        let both = scroll
-            && el.attr("scroll") == Some("both")
+        let horizontal = self.renderer.live_lists.is_some()
+            && scroll
+            && matches!(el.attr("scroll"), Some("horizontal" | "hz"));
+        let bars = scroll
             && el.attr("scrollBar") != Some("hidden")
             && num(el.attr("scrollBarFlags"), 0) & 4 == 0;
-        let height = b.h - mt - mb - if both { 12 } else { 0 };
+        let width = b.w - ml - mr - if scroll && !horizontal { 12 } else { 0 };
+        let both = bars && el.attr("scroll") == Some("both");
+        let height = b.h - mt - mb - if both || (horizontal && bars) { 12 } else { 0 };
         let content_clip = clip.clip(Box2 {
             x: b.x + ml,
             y: b.y + mt,
@@ -240,7 +243,14 @@ impl Scene<'_> {
         } else {
             Default::default()
         };
-        let selectable = el.attr("selectionMode") != Some("none");
+        state.horizontal = horizontal;
+        state.mode = match el.attr("selectionMode") {
+            Some("multiple") => super::SelectionMode::Multiple,
+            Some("multipleSingleClick" | "multiple_singleclick") => super::SelectionMode::Toggle,
+            Some("none") => super::SelectionMode::None,
+            _ => super::SelectionMode::Single,
+        };
+        state.order.clear();
         if interactive {
             self.renderer.add_row_hit(
                 content_clip,
@@ -248,7 +258,6 @@ impl Scene<'_> {
                     path: self.path.clone(),
                     item: None,
                     expanded: None,
-                    selectable: false,
                 },
             );
         }
@@ -257,13 +266,12 @@ impl Scene<'_> {
         let flow = el.attr("layout") == Some("flow_hz");
         let vertical = el.attr("layout") == Some("flow_vt");
         let mut column_w = 0;
-        let preview = state.selected.or_else(|| {
-            self.renderer
-                .list_selection
-                .as_ref()
-                .filter(|(id, _)| self.stack.len() == 1 && el.attr("id") == Some(id.as_str()))
-                .map(|(_, index)| *index)
-        });
+        let preview = self
+            .renderer
+            .list_selection
+            .as_ref()
+            .filter(|(id, _)| self.stack.len() == 1 && el.attr("id") == Some(id.as_str()))
+            .map(|(_, index)| *index);
         let automatic = el.attr("autoItemSize") != Some("false");
         let lines = num(el.attr("lineGap"), 0);
         let cols = num(el.attr("colGap"), if flow || vertical { 0 } else { lines });
@@ -271,6 +279,7 @@ impl Scene<'_> {
         let mut y = 0i32;
         let mut line_h = 0;
         let mut bottom = 0;
+        let mut right = 0;
         let tree = el.name == "tree" || matches!(el.attr("treeView"), Some("true" | "1"));
         let mut index = 0;
         let mut items = el.elems().filter(|e| e.name == "item").peekable();
@@ -316,6 +325,9 @@ impl Scene<'_> {
                 self.frame.warnings.insert(format!("list item {url}"));
                 continue;
             };
+            if interactive {
+                state.order.push(item_index);
+            }
             let [mut w, mut h] = pair(c.doc.root.attr("size"));
             let natural = natural_size(&mut self.renderer.fonts, &c, [w, h], item.attr("title"));
             w = w.max(natural[0]);
@@ -371,8 +383,8 @@ impl Scene<'_> {
                 line_h = 0;
             }
             let area = Box2 {
-                x: b.x + ml + x,
-                y: b.y + mt + y - state.offset,
+                x: b.x + ml + x - state.offset[0],
+                y: b.y + mt + y - state.offset[1],
                 w,
                 h,
             };
@@ -384,7 +396,6 @@ impl Scene<'_> {
                             path: self.path.clone(),
                             item: Some(item_index),
                             expanded: branch.then_some(expanded),
-                            selectable,
                         },
                     )
                 } else {
@@ -438,15 +449,19 @@ impl Scene<'_> {
                     item
                 };
                 let mut selected;
-                let active = preview.map_or_else(
-                    || {
-                        first
-                            && el
-                                .attr("selectionController")
-                                .is_some_and(|s| !s.is_empty())
-                    },
-                    |i| i == item_index,
-                );
+                let active = if state.anchor.is_some() {
+                    state.selected.contains(&item_index)
+                } else {
+                    preview.map_or_else(
+                        || {
+                            first
+                                && el
+                                    .attr("selectionController")
+                                    .is_some_and(|s| !s.is_empty())
+                        },
+                        |i| i == item_index,
+                    )
+                };
                 let host = if active {
                     selected = host.clone();
                     for ctrl in c.doc.root.elems().filter(|e| e.name == "controller") {
@@ -503,6 +518,7 @@ impl Scene<'_> {
                     }
                 }
             }
+            right = right.max(x + w);
             bottom = bottom.max(y + h);
             if row || flow {
                 x = (x + w + cols).clamp(-1_000_000, 1_000_000);
@@ -512,43 +528,63 @@ impl Scene<'_> {
             }
         }
         if interactive {
-            state.limit = if scroll { (bottom - height).max(0) } else { 0 };
-            // A collapsed subtree may shorten the content below the old viewport.
+            let x_scroll = horizontal || el.attr("scroll") == Some("both");
+            let viewport = [
+                (b.w - ml - mr - if both { 12 } else { 0 }).max(0),
+                height.max(0),
+            ];
+            let extent = [right, bottom];
+            state.limit = [
+                if scroll && x_scroll {
+                    (right - viewport[0]).max(0)
+                } else {
+                    0
+                },
+                if scroll && !horizontal {
+                    (bottom - viewport[1]).max(0)
+                } else {
+                    0
+                },
+            ];
             let previous = state.offset;
-            state.offset = state.offset.min(state.limit);
-            let offset = state.offset;
-            let limit = state.limit;
-            if let Some(lists) = &mut self.renderer.live_lists {
-                lists.states.insert(self.path.clone(), state);
+            for axis in 0..2 {
+                let limit = state.limit[axis];
+                let span = viewport[axis];
+                state.offset[axis] = state.offset[axis].min(limit);
+                if !bars || span <= 0 || limit == 0 {
+                    continue;
+                }
+                let thumb = ((i64::from(span) * i64::from(span) / i64::from(extent[axis])) as i32)
+                    .clamp(8.min(span), span);
+                let pos = (i64::from(span - thumb) * i64::from(state.offset[axis])
+                    / i64::from(limit)) as i32;
+                let rect = |start, length| {
+                    if axis == 0 {
+                        Box2 {
+                            x: b.x + ml + start,
+                            y: b.y + b.h - mb - 10,
+                            w: length,
+                            h: 8,
+                        }
+                    } else {
+                        Box2 {
+                            x: b.x + b.w - mr - 10,
+                            y: b.y + mt + start,
+                            w: 8,
+                            h: length,
+                        }
+                    }
+                };
+                self.frame
+                    .rect(rect(0, span).clip(clip), [42, 51, 64, alpha]);
+                self.frame
+                    .rect(rect(pos, thumb).clip(clip), [131, 153, 176, alpha]);
             }
-            if previous != offset {
+            if previous != state.offset {
                 self.renderer.lists_changed = true;
             }
-            if scroll
-                && num(el.attr("scrollBarFlags"), 0) & 4 == 0
-                && limit > 0
-                && height > 0
-                && el.attr("scrollBar") != Some("hidden")
-            {
-                let track = Box2 {
-                    x: b.x + b.w - mr - 10,
-                    y: b.y + mt,
-                    w: 8,
-                    h: height,
-                };
-                let thumb = ((i64::from(height) * i64::from(height) / i64::from(bottom)) as i32)
-                    .clamp(8.min(height), height);
-                let top = (i64::from(height - thumb) * i64::from(offset) / i64::from(limit)) as i32;
-                self.frame.rect(track.clip(clip), [42, 51, 64, alpha]);
-                self.frame.rect(
-                    Box2 {
-                        y: track.y + top,
-                        h: thumb,
-                        ..track
-                    }
-                    .clip(clip),
-                    [131, 153, 176, alpha],
-                );
+            if let Some(lists) = &mut self.renderer.live_lists {
+                lists.states.insert(self.path.clone(), state);
             }
             return;
         }

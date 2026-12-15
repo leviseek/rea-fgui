@@ -898,5 +898,44 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         assert_eq!(fs::read_to_string(file).unwrap(), panels);
     });
     redraw(window, cx);
+    let lists = r#"<component size="150,70"><displayList><list id="list" xy="5,5" size="40,40" overflow="scroll" defaultItem="ui://abcdefghrt"><item/><item/><item/><item/></list><list id="tree" xy="65,5" size="80,60" treeView="true" defaultItem="ui://abcdefghrt"><item level="0" expanded="false"/><item level="1"/><item level="0"/></list></displayList></component>"#;
+    fs::write(file, lists).unwrap();
+    editor.update(cx, |this, cx| {
+        let entry = this.ws.doc().unwrap().entry;
+        this.ws.close();
+        this.ws.open(entry).unwrap();
+        this.open_runtime(cx);
+    });
+    redraw(window, cx);
+    editor.update(cx, |this, cx| {
+        let run = this.runtime.as_mut().unwrap();
+        let click = |r: &mut crate::desktop::runtime::Runtime, pt| {
+            r.pointer(Some(pt), "down");
+            r.pointer(Some(pt), "up");
+        };
+        click(run, [15., 34.]);
+        let frame = run.paint(&this.ws).unwrap();
+        assert_eq!(frame.pixels[(15, 34)].0, [0, 255, 0, 255]);
+        run.scroll([15., 34.], 20.);
+        let scrolled = run.paint(&this.ws).unwrap();
+        assert_eq!(scrolled.pixels[(15, 14)].0, [0, 255, 0, 255]);
+        assert_eq!(scrolled.pixels[(15, 34)].0, [255, 0, 0, 255]);
+        click(run, [15., 34.]);
+        run.scroll([15., 34.], 1000.);
+        let bottom = run.paint(&this.ws).unwrap();
+        assert_eq!(bottom.pixels[(15, 14)].0, [0, 255, 0, 255]);
+        assert_eq!(bottom.pixels[(15, 50)].0, [32, 32, 32, 255]);
+        assert_eq!(bottom.pixels[(75, 54)].0, [32, 32, 32, 255]);
+        click(run, [75., 14.]);
+        let expanded = run.paint(&this.ws).unwrap();
+        assert_eq!(expanded.pixels[(75, 54)].0, [255, 0, 0, 255]);
+        click(run, [75., 14.]);
+        let folded = run.paint(&this.ws).unwrap();
+        assert_eq!(folded.pixels[(75, 54)].0, [32, 32, 32, 255]);
+        this.exit_runtime(cx);
+        assert!(this.ws.doc().unwrap().undo.is_empty());
+        assert_eq!(fs::read_to_string(file).unwrap(), lists);
+    });
+    redraw(window, cx);
     println!("PASS: focus, arrows, text isolation, preview, Escape, drag, paste, delete, image drop and undo");
 }

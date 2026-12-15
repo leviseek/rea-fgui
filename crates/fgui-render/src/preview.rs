@@ -43,7 +43,101 @@ pub struct Frame {
     pub warnings: BTreeSet<String>,
 }
 #[derive(Default)]
+struct ListState {
+    selected: Option<usize>,
+    expanded: HashMap<usize, bool>,
+    offset: i32,
+    limit: i32,
+}
+#[derive(Clone)]
+struct RowHit {
+    path: Vec<usize>,
+    item: Option<usize>,
+    expanded: Option<bool>,
+    selectable: bool,
+}
+/// Only enabled by the runtime preview. Paths are instance indices, not resource IDs.
+#[derive(Default)]
+struct LiveLists {
+    states: HashMap<Vec<usize>, ListState>,
+    hits: HashMap<usize, RowHit>,
+    pressed: Option<(Vec<usize>, usize)>,
+}
+impl Renderer {
+    pub fn enable_runtime_lists(&mut self) {
+        self.live_lists = Some(LiveLists::default());
+    }
+    pub fn scroll_list(&mut self, point: [f32; 2], pixels: f32) -> bool {
+        let Some(lists) = &mut self.live_lists else {
+            return false;
+        };
+        let Some(hit) = self
+            .runtime_hits
+            .hit_test(point[0], point[1])
+            .and_then(|k| lists.hits.get(&k))
+        else {
+            return false;
+        };
+        let Some(state) = lists.states.get_mut(&hit.path) else {
+            return false;
+        };
+        let next = state
+            .offset
+            .saturating_add(pixels.round() as i32)
+            .clamp(0, state.limit);
+        if next == state.offset {
+            return false;
+        }
+        state.offset = next;
+        lists.pressed = None;
+        true
+    }
+    pub fn list_pointer(&mut self, point: Option<[f32; 2]>, event: &str) -> bool {
+        let Some(lists) = &mut self.live_lists else {
+            return false;
+        };
+        let row = point
+            .and_then(|[x, y]| self.runtime_hits.hit_test(x, y))
+            .and_then(|k| lists.hits.get(&k));
+        match event {
+            "down" => lists.pressed = row.and_then(|r| Some((r.path.clone(), r.item?))),
+            "cancel" => lists.pressed = None,
+            "up" => {
+                let Some((path, index)) = lists.pressed.take() else {
+                    return false;
+                };
+                let Some(hit) = row.filter(|r| r.path == path && r.item == Some(index)) else {
+                    return false;
+                };
+                let state = lists.states.entry(path).or_default();
+                if hit.selectable {
+                    state.selected = Some(index);
+                }
+                if let Some(expanded) = hit.expanded {
+                    state.expanded.insert(index, !expanded);
+                }
+                return hit.selectable || hit.expanded.is_some();
+            }
+            _ => {}
+        }
+        false
+    }
+    fn add_row_hit(&mut self, area: Box2, hit: RowHit) {
+        if area.w <= 0 || area.h <= 0 {
+            return;
+        }
+        if let Some(lists) = &mut self.live_lists {
+            // Button keys are display indices or descending from usize::MAX.
+            let key = usize::MAX / 2 + lists.hits.len();
+            lists.hits.insert(key, hit);
+            self.runtime_hits.0.push((key, area));
+        }
+    }
+}
+#[derive(Default)]
 pub struct Renderer {
+    live_lists: Option<LiveLists>,
+    lists_changed: bool,
     /// Runtime-only instance paths use display-list indices at each nesting level.
     pub button_states: HashMap<Vec<usize>, (usize, &'static str)>,
     pub panel_pages: HashMap<Vec<usize>, std::collections::BTreeMap<String, String>>,
@@ -413,7 +507,11 @@ impl Renderer {
             warnings: BTreeSet::new(),
             hits: HitMap::default(),
         };
+        self.lists_changed = false;
         self.runtime_hits.0.clear();
+        if let Some(lists) = &mut self.live_lists {
+            lists.hits.clear();
+        }
         let mut scene = Scene {
             path: vec![],
             local_layer: false,
@@ -427,6 +525,21 @@ impl Renderer {
         };
         let bounds = Box2 { x: 0, y: 0, w, h };
         scene.component(pkg, comp, bounds, bounds, None, 255);
+        if scene.renderer.lists_changed {
+            // Repaint once with clamped offsets before publishing pixels or hit regions.
+            scene.renderer.lists_changed = false;
+            scene.renderer.runtime_hits.0.clear();
+            if let Some(lists) = &mut scene.renderer.live_lists {
+                lists.hits.clear();
+            }
+            scene.frame.hits = HitMap::default();
+            for pixel in scene.frame.pixels.pixels_mut() {
+                *pixel = Rgba([32, 32, 32, 255]);
+            }
+            scene.motion = motion;
+            scene.remaining = 20000;
+            scene.component(pkg, comp, bounds, bounds, None, 255);
+        }
         Ok(scene.frame)
     }
 }
@@ -491,7 +604,7 @@ impl<'a> Scene<'a> {
     // A hit below a button belongs to the button. Other visible siblings block
     // controls behind them, following the same paint order as the design canvas.
     fn runtime_hit(&mut self, index: usize, area: Box2) {
-        if self.renderer.button_states.is_empty()
+        if (self.renderer.button_states.is_empty() && self.renderer.live_lists.is_none())
             || self.path.len() + 1 != self.stack.len()
             || self.local_layer
             || area.w <= 0
@@ -946,7 +1059,9 @@ impl<'a> Scene<'a> {
             content_h = content_h.max(b.y - bounds.y + b.h);
             // During interactive preview a graph's GearColor controls its fill and optional stroke.
             let mut colored;
-            let el = if el.name == "graph" && !self.renderer.button_states.is_empty() {
+            let el = if el.name == "graph"
+                && (self.renderer.live_lists.is_some() || !self.renderer.button_states.is_empty())
+            {
                 if let Some(value) = gear("gearColor") {
                     let mut colors = value.split(',');
                     colored = el.clone();
@@ -1114,7 +1229,11 @@ impl<'a> Scene<'a> {
                             .draw(&mut scene.frame, el, text, b, clip, c);
                     }
                     "graph" => scene.frame.graph(el, b, clip, alpha),
-                    "list" | "tree" => scene.list(el, b, clip, alpha),
+                    "list" | "tree" => {
+                        scene.path.push(index);
+                        scene.list(el, b, clip, alpha);
+                        scene.path.pop();
+                    }
                     kind => {
                         scene.frame.warnings.insert(kind.into());
                     }

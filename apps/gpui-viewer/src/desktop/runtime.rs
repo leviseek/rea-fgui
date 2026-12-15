@@ -187,7 +187,11 @@ impl Runtime {
             pressed: None,
             bounds: Default::default(),
             size: [0.; 2],
-            renderer: Default::default(),
+            renderer: {
+                let mut renderer = Renderer::default();
+                renderer.enable_runtime_lists();
+                renderer
+            },
             dirty: true,
             error: None,
         })
@@ -336,7 +340,16 @@ impl Runtime {
             self.buttons.get_mut(&i).unwrap().checked = !check || !checked;
         }
     }
+    pub(super) fn scroll(&mut self, point: [f32; 2], pixels: f32) {
+        if self.renderer.scroll_list(point, pixels) {
+            self.dirty = true;
+            self.pressed = None;
+        }
+    }
     pub(super) fn pointer(&mut self, point: Option<[f32; 2]>, event: &str) {
+        if self.renderer.list_pointer(point, event) {
+            self.dirty = true;
+        }
         let hit = point
             .and_then(|[x, y]| self.renderer.runtime_hits.hit_test(x, y))
             .filter(|i| self.buttons.get(i).is_some_and(|c| c.enabled));
@@ -472,6 +485,16 @@ impl Editor {
                     .absolute()
                     .size_full(),
             )
+            .on_scroll_wheel(cx.listener(|this, e: &gpui::ScrollWheelEvent, _, cx| {
+                if let Some(run) = &mut this.runtime {
+                    if let Some(pt) = run.local(e.position) {
+                        run.scroll(pt, -f32::from(e.delta.pixel_delta(px(24.)).y));
+                        if run.dirty {
+                            cx.notify();
+                        }
+                    }
+                }
+            }))
             .on_mouse_move(cx.listener(|this, e: &gpui::MouseMoveEvent, _, cx| {
                 this.runtime_event(Some(e.position), "move", cx)
             }))

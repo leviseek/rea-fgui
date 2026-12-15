@@ -226,16 +226,44 @@ impl Scene<'_> {
             w: b.w - ml - mr - if both { 12 } else { 0 },
             h: height,
         });
+        let interactive = self.renderer.live_lists.is_some()
+            && !self.local_layer
+            && self.stack.len() == self.path.len()
+            && alpha > 0
+            && !matches!(el.attr("touchable"), Some("false" | "0"));
+        let mut state = if interactive {
+            self.renderer
+                .live_lists
+                .as_mut()
+                .and_then(|l| l.states.remove(&self.path))
+                .unwrap_or_default()
+        } else {
+            Default::default()
+        };
+        let selectable = el.attr("selectionMode") != Some("none");
+        if interactive {
+            self.renderer.add_row_hit(
+                content_clip,
+                super::RowHit {
+                    path: self.path.clone(),
+                    item: None,
+                    expanded: None,
+                    selectable: false,
+                },
+            );
+        }
+        let mut hidden_below = None;
         let row = el.attr("layout") == Some("row");
         let flow = el.attr("layout") == Some("flow_hz");
         let vertical = el.attr("layout") == Some("flow_vt");
         let mut column_w = 0;
-        let preview = self
-            .renderer
-            .list_selection
-            .as_ref()
-            .filter(|(id, _)| self.stack.len() == 1 && el.attr("id") == Some(id.as_str()))
-            .map(|(_, index)| *index);
+        let preview = state.selected.or_else(|| {
+            self.renderer
+                .list_selection
+                .as_ref()
+                .filter(|(id, _)| self.stack.len() == 1 && el.attr("id") == Some(id.as_str()))
+                .map(|(_, index)| *index)
+        });
         let automatic = el.attr("autoItemSize") != Some("false");
         let lines = num(el.attr("lineGap"), 0);
         let cols = num(el.attr("colGap"), if flow || vertical { 0 } else { lines });
@@ -249,6 +277,24 @@ impl Scene<'_> {
         while let Some(item) = items.next() {
             let item_index = index;
             index += 1;
+            let depth = num(item.attr("level"), 0);
+            let branch = tree
+                && items
+                    .peek()
+                    .is_some_and(|next| num(next.attr("level"), 0) > depth);
+            let expanded = branch
+                && (!interactive
+                    || state
+                        .expanded
+                        .get(&item_index)
+                        .copied()
+                        .unwrap_or(!matches!(item.attr("expanded"), Some("false" | "0"))));
+            if interactive && tree {
+                if hidden_below.is_some_and(|level| depth > level) {
+                    continue;
+                }
+                hidden_below = (branch && !expanded).then_some(depth);
+            }
             if self.remaining == 0 {
                 self.frame.warnings.insert("node limit".into());
                 break;
@@ -326,11 +372,22 @@ impl Scene<'_> {
             }
             let area = Box2 {
                 x: b.x + ml + x,
-                y: b.y + mt + y,
+                y: b.y + mt + y - state.offset,
                 w,
                 h,
             };
             if area.clip(content_clip).h > 0 && area.clip(content_clip).w > 0 {
+                if interactive {
+                    self.renderer.add_row_hit(
+                        area.clip(content_clip),
+                        super::RowHit {
+                            path: self.path.clone(),
+                            item: Some(item_index),
+                            expanded: branch.then_some(expanded),
+                            selectable,
+                        },
+                    );
+                }
                 let first = x == 0 && y == 0;
                 let mut instance;
                 let host = if tree {
@@ -353,7 +410,13 @@ impl Scene<'_> {
                     {
                         let on = match name {
                             "leaf" => !parent,
-                            "expanded" | "expaned" => parent,
+                            "expanded" | "expaned" => {
+                                if interactive {
+                                    expanded
+                                } else {
+                                    parent
+                                }
+                            }
                             _ => continue,
                         };
                         if !controllers.is_empty() {
@@ -402,7 +465,13 @@ impl Scene<'_> {
                 } else {
                     host
                 };
+                // A template paints inside its row; it isn't a separate interactive panel.
+                // Keep the path one level short so its descendants don't cover the row's hit.
+                let list_index = self.path.pop();
                 self.component(pkg, &c, area, content_clip, Some(host), alpha);
+                if let Some(index) = list_index {
+                    self.path.push(index);
+                }
             }
             bottom = bottom.max(y + h);
             if row || flow {
@@ -411,6 +480,47 @@ impl Scene<'_> {
             } else {
                 y = (y + h + lines).clamp(-1_000_000, 1_000_000);
             }
+        }
+        if interactive {
+            state.limit = if scroll { (bottom - height).max(0) } else { 0 };
+            // A collapsed subtree may shorten the content below the old viewport.
+            let previous = state.offset;
+            state.offset = state.offset.min(state.limit);
+            let offset = state.offset;
+            let limit = state.limit;
+            if let Some(lists) = &mut self.renderer.live_lists {
+                lists.states.insert(self.path.clone(), state);
+            }
+            if previous != offset {
+                self.renderer.lists_changed = true;
+            }
+            if scroll
+                && num(el.attr("scrollBarFlags"), 0) & 4 == 0
+                && limit > 0
+                && height > 0
+                && el.attr("scrollBar") != Some("hidden")
+            {
+                let track = Box2 {
+                    x: b.x + b.w - mr - 10,
+                    y: b.y + mt,
+                    w: 8,
+                    h: height,
+                };
+                let thumb = ((i64::from(height) * i64::from(height) / i64::from(bottom)) as i32)
+                    .clamp(8.min(height), height);
+                let top = (i64::from(height - thumb) * i64::from(offset) / i64::from(limit)) as i32;
+                self.frame.rect(track.clip(clip), [42, 51, 64, alpha]);
+                self.frame.rect(
+                    Box2 {
+                        y: track.y + top,
+                        h: thumb,
+                        ..track
+                    }
+                    .clip(clip),
+                    [131, 153, 176, alpha],
+                );
+            }
+            return;
         }
         for (i, a) in LIST_ALPHA.iter().enumerate() {
             let x = b.x + (b.w - 18).div_euclid(2) + (i % 19) as i32;

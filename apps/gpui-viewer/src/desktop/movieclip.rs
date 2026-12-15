@@ -6,6 +6,7 @@ mod onion;
 mod rail;
 mod sheet;
 mod transport;
+mod trim;
 use super::*;
 use draft::{Change, Draft, LABELS};
 pub(super) use rail::Rail;
@@ -33,6 +34,7 @@ pub(super) struct Player {
     anchor: usize,
     delay_input: Option<Entity<TextInput>>,
     layout: Option<[Entity<TextInput>; 2]>,
+    trim: Option<[Entity<TextInput>; 2]>,
     rate: usize,
     timing: transport::Timing,
     focus: gpui::FocusHandle,
@@ -70,7 +72,7 @@ impl Player {
         };
         let keep = matches!(
             change,
-            Change::Delay(..) | Change::Offset(..) | Change::Layout(..)
+            Change::Delay(..) | Change::Offset(..) | Change::Layout(..) | Change::Trim { .. }
         );
         match self.draft.change(current, change) {
             Ok(i) => {
@@ -83,6 +85,7 @@ impl Player {
                 }
                 self.delay_input = None;
                 self.layout = None;
+                self.trim = None;
                 let mut timing = transport::Timing::read(&self.draft.clip);
                 timing.reverse = self.timing.reverse;
                 timing.once = self.timing.once;
@@ -180,6 +183,7 @@ impl Editor {
                     rate: 1,
                     delay_input: None,
                     layout: None,
+                    trim: None,
                     started: None,
                     painted: None,
                     error: None,
@@ -293,6 +297,9 @@ impl Editor {
             if p.notice.is_empty() {
                 tools = tools.child("正在选择并校验图片…");
             }
+        } else if p.trim.is_some() {
+            tools = p.trim_tools(tools, cx);
+            bar = bar.child("按 Alpha ≥ 阈值计算边界 · 整段使用统一画布");
         } else if p.layout.is_some() {
             tools = p.layout_tools(tools, cx);
             bar = bar.child("对齐跳过空帧 · 适配画布作用于整段动画");
@@ -427,6 +434,11 @@ impl Editor {
                             p.layout_fields(cx);
                         }
                     })));
+                tools = tools.child(button("裁透明边").on_click(cx.listener(|this, _, _, cx| {
+                    if let Some(p) = &mut this.movie {
+                        p.trim_fields(cx);
+                    }
+                })));
                 if !playing && p.selected_count() > 1 {
                     tools = tools
                         .child(format!("已选 {} 帧", p.selected_count()))

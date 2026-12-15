@@ -101,9 +101,16 @@ impl MovieClip {
     }
     /// Render from the original texture so dragging a clipped frame can reveal hidden pixels.
     pub fn pixels_at(&self, index: usize, x: i32, y: i32) -> Result<RgbaImage, String> {
-        let f = self.state.frames.get(index).ok_or("帧号越界")?;
         let (w, h) = (self.state.width as u32, self.state.height as u32);
         let mut canvas = RgbaImage::new(w, h);
+        if let Some(img) = self.frame_image(index)? {
+            image::imageops::replace(&mut canvas, &img, x.into(), y.into());
+        }
+        Ok(canvas)
+    }
+    /// Frame pixels at the declared size, before canvas translation and clipping.
+    pub fn frame_image(&self, index: usize) -> Result<Option<RgbaImage>, String> {
+        let f = self.state.frames.get(index).ok_or("帧号越界")?;
         if f.texture >= 0 && f.width > 0 && f.height > 0 {
             let bytes = &self.state.textures[f.texture as usize];
             let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes))
@@ -127,9 +134,10 @@ impl MovieClip {
             } else {
                 image::imageops::resize(&img, fw, fh, image::imageops::FilterType::Nearest)
             };
-            image::imageops::replace(&mut canvas, &img, x.into(), y.into());
+            Ok(Some(img))
+        } else {
+            Ok(None)
         }
-        Ok(canvas)
     }
 }
 

@@ -921,6 +921,16 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         assert_eq!(p.index(std::time::Instant::now()), 1);
         p.shift_frames(cx);
         assert_eq!(p.selected_count(), 2);
+        p.trim_fields(cx);
+    });
+    redraw(window, cx);
+    key(window, cx, "left");
+    editor.update(cx, |this, cx| {
+        let p = this.movie.as_mut().unwrap();
+        assert_eq!(p.index(std::time::Instant::now()), 1);
+        p.trim_apply(false, cx);
+        assert_eq!(p.selected_count(), 2);
+        p.cancel_trim();
         p.seek(1);
         this.movie_fields(window, cx);
     });

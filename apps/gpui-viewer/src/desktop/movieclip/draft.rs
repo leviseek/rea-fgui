@@ -24,6 +24,7 @@ pub(super) enum Change {
     Remove,
     Move(isize),
     Offset(i32, i32),
+    Trim { all: bool, threshold: u8, pad: i32 },
     Layout(BTreeSet<usize>, super::align::Layout),
     Reorder(BTreeSet<usize>, usize),
     Delay(BTreeSet<usize>, i32),
@@ -243,6 +244,22 @@ impl Draft {
                 rest.splice(before..before, moved);
                 next.frames = rest;
             }
+            Change::Trim {
+                all,
+                threshold,
+                pad,
+            } => {
+                if let Some(size) = super::trim::crop(
+                    &self.clip,
+                    &mut next.frames,
+                    &mut next.textures,
+                    (!*all).then_some(index),
+                    *threshold,
+                    *pad,
+                )? {
+                    (next.w, next.h) = size;
+                }
+            }
             Change::Layout(group, action) => {
                 action.apply(&mut next.frames, group, &mut next.w, &mut next.h)?
             }
@@ -353,6 +370,95 @@ mod tests {
         fs::write(dir.join("clip.jta"), bytes).unwrap();
         let project = Project::open(tmp.path()).unwrap();
         (tmp, project)
+    }
+
+    #[test]
+    fn alpha_trim_shared_scaled_frame_and_history() {
+        let (_tmp, project) = fixture();
+        let mut file = project.read_movieclip("P", "m").unwrap();
+        let s = &mut file.state;
+        s.width = 16;
+        s.height = 12;
+        let mut png = std::io::Cursor::new(Vec::new());
+        let mut img = image::RgbaImage::new(5, 4);
+        img.put_pixel(1, 1, image::Rgba([18, 31, 4, 12]));
+        img.put_pixel(3, 2, image::Rgba([7, 8, 9, 255]));
+        img.write_to(&mut png, image::ImageFormat::Png).unwrap();
+        s.textures[0] = png.into_inner();
+        let f = &mut s.frames[0];
+        f.width = 10;
+        f.height = 8;
+        f.x = 2;
+        f.y = 1;
+        s.frames.push(s.frames[0].clone());
+        let mut d = Draft::new(file, None).unwrap();
+        let before = d.clip.pixels(0).unwrap();
+        let trim = |d: &mut Draft, all, threshold, pad| {
+            d.change(
+                0,
+                Change::Trim {
+                    all,
+                    threshold,
+                    pad,
+                },
+            )
+        };
+        trim(&mut d, false, 1, 0).unwrap();
+        assert_eq!(d.clip.pixels(0).unwrap(), before);
+        assert_eq!(d.clip.pixels(1).unwrap(), before);
+        let f = &d.clip.state().frames[0];
+        assert_eq!((f.x, f.y, f.width, f.height), (4, 3, 6, 4));
+        assert_ne!(f.texture, d.clip.state().frames[1].texture);
+        d.change(0, Change::Undo).unwrap();
+        assert!(!d.dirty());
+        trim(&mut d, false, 13, 1).unwrap();
+        let f = &d.clip.state().frames[0];
+        assert_eq!((f.x, f.y, f.width, f.height), (7, 4, 4, 4));
+        d.change(0, Change::Undo).unwrap();
+        d.change(0, Change::Offset(-4, -3)).unwrap();
+        trim(&mut d, true, 12, 1).unwrap();
+        assert_eq!(d.clip.pixels(0).unwrap().dimensions(), (14, 10));
+        assert_eq!(d.clip.pixels(0).unwrap()[(1, 1)][3], 12);
+        assert_eq!(d.clip.pixels(1).unwrap()[(12, 8)][3], 255);
+        d.change(0, Change::Undo).unwrap();
+        assert_eq!(d.clip.pixels(0).unwrap().dimensions(), (16, 12));
+        d.change(0, Change::Redo).unwrap();
+        d.save(&project).unwrap();
+        let saved = project.read_movieclip("P", "m").unwrap().state;
+        assert_eq!(saved.frames, d.clip.state().frames);
+        assert_eq!((saved.width, saved.height), (14, 10));
+    }
+
+    #[test]
+    fn alpha_trim_empty_frame_and_bad_bounds_are_atomic() {
+        let (_tmp, project) = fixture();
+        let mut d = Draft::new(project.read_movieclip("P", "m").unwrap(), None).unwrap();
+        assert!(d
+            .change(
+                0,
+                Change::Trim {
+                    all: true,
+                    threshold: 1,
+                    pad: 8192
+                }
+            )
+            .is_err());
+        assert!(!d.dirty());
+        let mut v = d.values(0);
+        v[10] = "-1".into();
+        d.change(0, Change::Apply(v)).unwrap();
+        assert!(d
+            .change(
+                0,
+                Change::Trim {
+                    all: true,
+                    threshold: 1,
+                    pad: 0
+                }
+            )
+            .is_err());
+        d.change(0, Change::Undo).unwrap();
+        assert!(!d.dirty());
     }
 
     #[test]

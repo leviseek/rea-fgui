@@ -28,6 +28,7 @@ impl Player {
             && self.fields.is_none()
             && self.delay_input.is_none()
             && self.layout.is_none()
+            && self.trim.is_none()
             && self.sheet.is_none()
     }
     pub(in crate::desktop) fn seek(&mut self, i: usize) {

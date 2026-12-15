@@ -3,7 +3,7 @@ mod preview;
 mod text;
 mod transition;
 pub use preview::{Frame, HitMap, Renderer};
-pub use transition::Transition;
+pub use transition::{AudioEvent, Transition};
 /// 一次贴图的源矩形和目标矩形，均为 [x, y, width, height]。
 #[derive(Debug, PartialEq)]
 pub struct Slice {

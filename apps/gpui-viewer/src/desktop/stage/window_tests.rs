@@ -775,5 +775,18 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         this.history(true, cx);
         assert_eq!(fs::read_to_string(file).unwrap(), first);
     });
+    #[cfg(windows)]
+    editor.update(cx, |this, cx| {
+        let idx = this.ws.entries.iter().position(|e| e.id == "s1").unwrap();
+        assert!(this.is_sound(idx));
+        let before = fs::read(file).unwrap();
+        let count = this.ws.doc().unwrap().undo.len();
+        this.audition_sound(idx, cx);
+        assert_eq!(this.listening, Some(idx), "{}", this.status);
+        this.audition_sound(idx, cx);
+        assert_eq!(this.listening, None);
+        assert_eq!(fs::read(file).unwrap(), before);
+        assert_eq!(this.ws.doc().unwrap().undo.len(), count);
+    });
     println!("PASS: focus, arrows, text isolation, preview, Escape, drag, paste, delete, image drop and undo");
 }

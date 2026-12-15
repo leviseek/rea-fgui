@@ -96,6 +96,59 @@ fn nested_motion_cross_package_chain_and_cycle() {
     }
 }
 #[test]
+fn nested_sound_clock() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("assets/P");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("package.xml"),r#"<packageDescription id="abcdefgh"><resources><component id="a" name="A.xml" path="/"/><component id="b" name="B.xml" path="/"/></resources></packageDescription>"#).unwrap();
+    fs::write(dir.join("A.xml"),r#"<component size="20,10"><displayList><component id="left" src="b"/><component id="right" src="b"/></displayList>
+ <transition name="mix" fps="24"><item type="Transition" time="6" target="left" value="pulse,-1"/><item type="Transition" time="8" target="right" value="pulse,2"/><item type="Transition" time="18" target="left" value="pulse,0"/><item type="Sound" time="4" value="ui://abcdefghroot,70"/></transition>
+ <transition name="loop" fps="24"><item type="Transition" time="6" target="left" value="pulse,-1"/></transition></component>"#).unwrap();
+    fs::write(dir.join("B.xml"),r#"<component size="10,10"><displayList><graph id="dot" size="2,2"/></displayList><transition name="pulse" fps="12"><item type="Sound" time="0" value="ui://abcdefghhit,45"/><item type="Sound" time="2" value="ui://abcdefghhit,30"/><item type="Visible" target="dot" time="4" value="true"/></transition></component>"#).unwrap();
+    let project = Project::open(tmp.path()).unwrap();
+    let pkg = &project.packages[0];
+    let base = project.load_component(pkg, "a").unwrap();
+    let clips = fgui_render::Transition::read_linked(&project, pkg, &base);
+    let mix = &clips[0];
+    assert!(mix.has_audio());
+    let hits = |lo, hi| {
+        mix.audio_events(lo, hi)
+            .into_iter()
+            .filter_map(|e| e.sound.map(|(_, vol)| (e.frame as i32, vol as i32)))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        hits(-1., 30.),
+        [
+            (4, 70),
+            (6, 45),
+            (8, 45),
+            (10, 30),
+            (12, 30),
+            (14, 45),
+            (16, 45),
+            (20, 30)
+        ]
+    );
+    assert_eq!(hits(10., 14.), [(12, 30), (14, 45)]);
+    assert!(hits(15., 3.).is_empty());
+    let stop = mix.audio_events(17., 18.);
+    assert_eq!(stop.len(), 1);
+    assert!(stop[0].sound.is_none());
+    let starts = mix.audio_events(5., 8.);
+    assert_eq!(stop[0].scope, starts[0].scope);
+    assert_ne!(stop[0].scope, starts[1].scope);
+    assert!(clips[1].has_audio());
+    assert_eq!(
+        clips[1]
+            .audio_events(800005., 800010.)
+            .iter()
+            .filter(|e| e.sound.is_some())
+            .count(),
+        2
+    );
+}
+#[test]
 fn nested_clip_gear_and_recursion() {
     let tmp = tempfile::tempdir().unwrap();
     let base = tmp.path().join("assets/P");

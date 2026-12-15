@@ -2,6 +2,7 @@
 mod nested;
 use fgui_model::Component;
 use fgui_xml::{Element, Node};
+pub use nested::AudioEvent;
 
 pub struct Transition {
     pub name: String,

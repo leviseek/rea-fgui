@@ -138,6 +138,8 @@ fn parse_size(raw: &str) -> Result<[i32; 2], String> {
 }
 struct Editor {
     motion_form: Option<timeline::form::Form>,
+    audition: timeline::audio::Audio,
+    listening: Option<usize>,
     motion: Option<timeline::Player>,
     motion_image: Option<Arc<RenderImage>>,
     layout_frame: Option<LayoutFrame>,
@@ -177,12 +179,12 @@ impl Editor {
     fn new(mut ws: Workspace, window: &mut Window, cx: &mut Context<Self>) -> Self {
         cx.observe_window_activation(window, |this, window, cx| {
             if !window.is_window_active() {
+                this.stop_audition();
                 this.cancel_drag(cx);
                 this.track_finish(false, cx);
                 this.record_end(false, cx);
                 if let Some(p) = &mut this.motion {
-                    p.started = None;
-                    p.dragging = false;
+                    p.deactivate();
                     cx.notify();
                 }
             }
@@ -218,6 +220,8 @@ impl Editor {
             search,
             value,
             motion_form: None,
+            audition: Default::default(),
+            listening: None,
             motion: None,
             motion_image: None,
             layout_frame: None,
@@ -307,6 +311,36 @@ impl Editor {
             };
         }
     }
+    fn is_sound(&self, index: usize) -> bool {
+        let e = &self.ws.entries[index];
+        self.ws.project.packages[e.package].info.resources[e.resource].kind == "sound"
+    }
+    fn stop_audition(&mut self) {
+        self.audition.stop();
+        self.listening = None;
+    }
+    fn audition_sound(&mut self, index: usize, cx: &mut Context<Self>) {
+        let same = self.listening == Some(index);
+        self.stop_audition();
+        self.status.clear();
+        if !same {
+            let entry = &self.ws.entries[index];
+            let url = self.ws.resource_url(entry);
+            match self.ws.sound_path(&url) {
+                Ok(path) => {
+                    self.audition.begin(0.);
+                    self.audition.play(&path, 50.);
+                    if let Some(message) = &self.audition.error {
+                        self.status = message.clone();
+                    } else {
+                        self.listening = Some(index);
+                    }
+                }
+                Err(message) => self.status = message,
+            }
+        }
+        cx.notify();
+    }
     fn library(&self, cx: &mut Context<Self>) -> Div {
         let mut pane = div()
             .w(px(288.))
@@ -334,6 +368,8 @@ impl Editor {
                                 entry.is_some() && this.ws.doc().map(|d| d.entry) == entry;
                             let (prefix, color) = match entry {
                                 None => (if this.ws.folded(&key) { "▸" } else { "▾" }, 0x93cfff),
+                                Some(j) if this.listening == Some(j) => ("停止", 0xffbd82),
+                                Some(j) if this.is_sound(j) => ("试听", 0x72dbc2),
                                 Some(j) if this.ws.entries[j].component => ("◇", 0xeff4ff),
                                 _ => ("·", 0x96a7ba),
                             };
@@ -371,6 +407,9 @@ impl Editor {
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     match entry {
                                         None => this.ws.toggle(&key),
+                                        Some(j) if this.is_sound(j) => {
+                                            this.audition_sound(j, cx);
+                                        }
                                         Some(j) if !this.ws.entries[j].component => {
                                             let e = &this.ws.entries[j];
                                             let res = &this.ws.project.packages[e.package]
@@ -1235,6 +1274,13 @@ impl Editor {
 }
 impl Render for Editor {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.listening.is_some() {
+            if self.audition.playing() {
+                window.request_animation_frame();
+            } else {
+                self.stop_audition();
+            }
+        }
         if self.motion.is_some() {
             return self.motion_view(window, cx);
         }

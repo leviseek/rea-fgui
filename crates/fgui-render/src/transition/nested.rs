@@ -4,6 +4,143 @@ use fgui_model::{Component, Package, Project};
 use fgui_xml::Element;
 use std::path::PathBuf;
 
+/// A child stop only silences voices belonging to that instance and its descendants.
+pub struct AudioEvent<'a> {
+    pub frame: f64,
+    pub scope: Vec<usize>,
+    pub sound: Option<(&'a str, f32)>,
+}
+#[derive(Clone, Copy)]
+struct Clock {
+    origin: f64,
+    scale: f64,
+    cutoff: f64,
+}
+impl Clock {
+    fn at(self, frame: f64) -> f64 {
+        self.origin + self.scale * frame
+    }
+}
+struct Scan<'a> {
+    lo: f64,
+    hi: f64,
+    scope: Vec<usize>,
+    events: Vec<AudioEvent<'a>>,
+    remaining: usize,
+}
+impl<'a> Scan<'a> {
+    fn visit(&mut self, clip: &'a Transition, clock: Clock) {
+        if self.remaining == 0 || clock.origin > self.hi || clock.cutoff <= self.lo {
+            return;
+        }
+        self.remaining -= 1;
+        for (at, url, volume) in &clip.sounds {
+            let frame = clock.at(*at);
+            if frame > self.hi || frame >= clock.cutoff {
+                break;
+            }
+            if frame > self.lo {
+                self.events.push(AudioEvent {
+                    frame,
+                    scope: self.scope.clone(),
+                    sound: Some((url, *volume)),
+                });
+            }
+        }
+        for (index, trigger) in clip.children.iter().enumerate() {
+            let start = clock.at(trigger.start);
+            if start > self.hi {
+                break;
+            }
+            let cutoff = trigger
+                .stop
+                .map(|f| clock.at(f))
+                .unwrap_or(f64::INFINITY)
+                .min(clock.cutoff);
+            if cutoff <= self.lo || !trigger.clip.has_audio() {
+                continue;
+            }
+            self.scope.push(index);
+            if cutoff < clock.cutoff && cutoff <= self.hi {
+                self.events.push(AudioEvent {
+                    frame: cutoff,
+                    scope: self.scope.clone(),
+                    sound: None,
+                });
+            }
+            let scale = clock.scale * clip.fps / trigger.clip.fps;
+            let span = trigger.clip.duration * scale;
+            if trigger.clip.looping || span <= 0. {
+                self.visit(
+                    &trigger.clip,
+                    Clock {
+                        origin: start,
+                        scale,
+                        cutoff,
+                    },
+                );
+            } else {
+                // Jump directly to the first overlapping cycle, including a possible end cue.
+                let first = ((self.lo - start) / span).floor() as u64;
+                let mut last = ((self.hi.min(cutoff) - start) / span).floor() as u64;
+                if trigger.times > 0 {
+                    last = last.min((trigger.times - 1) as u64);
+                }
+                for cycle in first..=last {
+                    if self.remaining == 0 {
+                        break;
+                    }
+                    let origin = start + cycle as f64 * span;
+                    if origin >= cutoff {
+                        break;
+                    }
+                    self.visit(
+                        &trigger.clip,
+                        Clock {
+                            origin,
+                            scale,
+                            cutoff,
+                        },
+                    );
+                }
+            }
+            self.scope.pop();
+        }
+    }
+}
+impl Transition {
+    pub fn has_audio(&self) -> bool {
+        !self.sounds.is_empty() || self.children.iter().any(|c| c.clip.has_audio())
+    }
+    /// Root-frame interval (lo, hi]. A seek has no events, even when crossing a cue.
+    pub fn audio_events(&self, lo: f64, hi: f64) -> Vec<AudioEvent<'_>> {
+        if !lo.is_finite() || !hi.is_finite() || hi <= lo || !self.has_audio() {
+            return Vec::new();
+        }
+        let mut scan = Scan {
+            lo,
+            hi,
+            scope: Vec::new(),
+            events: Vec::new(),
+            remaining: 4096,
+        };
+        scan.visit(
+            self,
+            Clock {
+                origin: 0.,
+                scale: 1.,
+                cutoff: f64::INFINITY,
+            },
+        );
+        scan.events.sort_by(|a, b| {
+            a.frame
+                .total_cmp(&b.frame)
+                .then_with(|| a.sound.is_some().cmp(&b.sound.is_some()))
+        });
+        scan.events
+    }
+}
+
 pub(super) struct Trigger {
     target: String,
     start: f64,

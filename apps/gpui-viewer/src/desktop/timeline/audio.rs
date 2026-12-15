@@ -1,9 +1,9 @@
 //! Timeline edge detection is separate from device I/O. Seeking never auditions a cue.
 use std::path::Path;
 #[derive(Default)]
-pub(super) struct Audio {
+pub(in crate::desktop) struct Audio {
     from: Option<f64>,
-    voices: Vec<Voice>,
+    voices: Vec<(Vec<usize>, Voice)>,
     pub muted: bool,
     pub error: Option<String>,
 }
@@ -22,16 +22,26 @@ impl Audio {
         self.from = Some(frame);
         (frame > last && !self.muted).then_some((last, frame))
     }
+    pub fn playing(&mut self) -> bool {
+        self.voices.retain(|(_, voice)| voice.playing());
+        !self.voices.is_empty()
+    }
+    pub fn stop_scope(&mut self, scope: &[usize]) {
+        self.voices.retain(|(owner, _)| !owner.starts_with(scope));
+    }
     pub fn play(&mut self, path: &Path, volume: f32) {
+        self.play_scoped(path, volume, Vec::new());
+    }
+    pub fn play_scoped(&mut self, path: &Path, volume: f32, scope: Vec<usize>) {
         if volume == 0. || self.muted {
             return;
         }
-        self.voices.retain(Voice::playing);
+        self.playing();
         if self.voices.len() >= 16 {
             self.voices.remove(0);
         }
         match Voice::start(path, volume) {
-            Ok(v) => self.voices.push(v),
+            Ok(v) => self.voices.push((scope, v)),
             Err(e) => self.error = Some(e),
         }
     }
@@ -125,7 +135,14 @@ mod tests {
         std::fs::write(&path, wav).unwrap();
         let mut audio = Audio::default();
         audio.begin(0.);
-        audio.play(&path.canonicalize().unwrap(), 35.);
+        let path = path.canonicalize().unwrap();
+        audio.play_scoped(&path, 35., vec![0, 1]);
+        assert_eq!(audio.error, None);
+        audio.stop_scope(&[1]);
+        assert_eq!(audio.voices.len(), 1);
+        audio.stop_scope(&[0]);
+        assert!(audio.voices.is_empty());
+        audio.play(&path, 35.);
         assert_eq!(audio.error, None);
         assert_eq!(audio.voices.len(), 1);
         audio.stop();

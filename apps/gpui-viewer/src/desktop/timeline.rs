@@ -1,5 +1,5 @@
 //! Timeline playback and transactional track editing.
-mod audio;
+pub(super) mod audio;
 pub(super) mod form;
 mod record;
 mod tracks;
@@ -28,6 +28,11 @@ fn linked_clips(ws: &Workspace, base: &fgui_model::Component) -> Vec<fgui_render
     fgui_render::Transition::read_linked(&ws.project, pkg, base)
 }
 impl Player {
+    pub(super) fn deactivate(&mut self) {
+        self.started = None;
+        self.dragging = false;
+        self.audio.stop();
+    }
     pub(super) fn advance(&mut self, now: Instant) {
         if let Some((start, first)) = self.started {
             self.frame = first + now.saturating_duration_since(start).as_secs_f64() * self.clip.fps;
@@ -42,7 +47,7 @@ impl Player {
             self.advance(now);
             self.started = None;
             self.audio.stop();
-        } else if self.clip.duration > 0. || !self.clip.sounds.is_empty() {
+        } else if self.clip.duration > 0. || self.clip.has_audio() {
             if !self.clip.looping && self.frame >= self.clip.duration {
                 self.frame = 0.;
             }
@@ -153,6 +158,7 @@ impl Player {
 }
 impl Editor {
     pub(super) fn open_motion(&mut self, index: usize, cx: &mut Context<Self>) {
+        self.stop_audition();
         if !self.leave(cx) {
             return;
         }
@@ -197,12 +203,14 @@ impl Editor {
         p.advance(Instant::now());
         if playing {
             if let Some((lo, hi)) = p.audio.interval(p.frame) {
-                for (at, url, volume) in &p.clip.sounds {
-                    if *at > lo && *at <= hi {
+                for event in p.clip.audio_events(lo, hi) {
+                    if let Some((url, volume)) = event.sound {
                         match self.ws.sound_path(url) {
-                            Ok(path) => p.audio.play(&path, *volume),
+                            Ok(path) => p.audio.play_scoped(&path, volume, event.scope),
                             Err(e) => p.audio.error = Some(e),
                         }
+                    } else {
+                        p.audio.stop_scope(&event.scope);
                     }
                 }
             }
@@ -323,7 +331,7 @@ impl Editor {
                     }
                 })));
         }
-        if !p.clip.sounds.is_empty() {
+        if p.clip.has_audio() {
             controls = controls.child(
                 button(if p.audio.muted {
                     "开启声音"

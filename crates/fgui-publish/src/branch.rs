@@ -35,6 +35,8 @@ pub struct BranchItem {
     pub grid_tile: Option<i32>,
     /// package_branch.xml 的 `duplicatePadding`（图集打包用）
     pub duplicate_padding: bool,
+    pub smoothing: bool,
+    pub atlas: String,
     /// 分支目录下的实体文件
     pub file: PathBuf,
     /// 主干同类型/path/name 的资源 id；匹配不到为 None
@@ -176,6 +178,8 @@ pub fn discover(project: &Path, package: &str) -> Result<BranchPlan, Error> {
                 scale9: parse_scale9(res.attr("scale9grid")),
                 grid_tile: parse_i32(res.attr("gridTile")),
                 duplicate_padding: res.attr("duplicatePadding") == Some("true"),
+                smoothing: res.attr("smoothing") != Some("false"),
+                atlas: res.attr("atlas").unwrap_or_default().into(),
                 file,
                 main_id,
             });

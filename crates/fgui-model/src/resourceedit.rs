@@ -120,6 +120,9 @@ fn validate_name(name: &str) -> Result<()> {
     Ok(())
 }
 
+mod movie;
+pub use movie::MovieSettings;
+
 fn resources_mut(doc: &mut Document) -> Option<&mut Element> {
     doc.root
         .children

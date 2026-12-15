@@ -4,6 +4,7 @@ mod export;
 mod import;
 mod onion;
 mod rail;
+mod settings;
 mod sheet;
 mod transport;
 mod trim;
@@ -24,6 +25,7 @@ pub(super) struct Player {
     overlay: onion::Overlay,
     busy: bool,
     sheet: Option<sheet::Sheet>,
+    settings: Option<settings::Settings>,
     refresh_rail: bool,
     path: std::path::PathBuf,
     fields: Option<[Entity<TextInput>; 11]>,
@@ -191,6 +193,7 @@ impl Editor {
                     busy: false,
                     overlay: Default::default(),
                     sheet: None,
+                    settings: None,
                     refresh_rail: true,
                     path,
                     notice: String::new(),
@@ -297,6 +300,9 @@ impl Editor {
             if p.notice.is_empty() {
                 tools = tools.child("正在选择并校验图片…");
             }
+        } else if p.settings.is_some() {
+            tools = p.settings_tools(tools, cx);
+            bar = bar.child("资源设置单独保存 · 不写入帧草稿");
         } else if p.trim.is_some() {
             tools = p.trim_tools(tools, cx);
             bar = bar.child("按 Alpha ≥ 阈值计算边界 · 整段使用统一画布");
@@ -424,10 +430,15 @@ impl Editor {
             if let Some(reason) = p.draft.readonly {
                 tools = tools.child(reason);
             } else {
-                tools = tools.child(
-                    button("编辑帧")
-                        .on_click(cx.listener(|this, _, w, cx| this.movie_fields(w, cx))),
-                );
+                tools = tools
+                    .child(
+                        button("资源设置")
+                            .on_click(cx.listener(|this, _, w, cx| this.movie_settings(w, cx))),
+                    )
+                    .child(
+                        button("编辑帧")
+                            .on_click(cx.listener(|this, _, w, cx| this.movie_fields(w, cx))),
+                    );
                 tools =
                     tools.child(button("对齐与画布").on_click(cx.listener(|this, _, _, cx| {
                         if let Some(p) = &mut this.movie {

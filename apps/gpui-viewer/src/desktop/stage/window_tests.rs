@@ -932,6 +932,24 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         assert_eq!(p.selected_count(), 2);
         p.cancel_trim();
         p.seek(1);
+        this.movie_settings(window, cx);
+    });
+    redraw(window, cx);
+    key(window, cx, "left");
+    editor.update(cx, |this, cx| {
+        let p = this.movie.as_mut().unwrap();
+        assert_eq!(p.index(std::time::Instant::now()), 1);
+        p.toggle_smoothing();
+        p.set_atlas("effects", cx);
+        let before = this.ws.project.read_movieclip("Basic", "m1").unwrap().hash;
+        this.save_movie_settings(cx);
+        let s = this.ws.project.movie_settings("Basic", "m1").unwrap();
+        assert!(!s.smoothing);
+        assert_eq!(s.atlas, "effects");
+        assert_eq!(
+            this.ws.project.read_movieclip("Basic", "m1").unwrap().hash,
+            before
+        );
         this.movie_fields(window, cx);
     });
     redraw(window, cx);

@@ -194,7 +194,7 @@ fn apply_branch_content(it: &mut Item, b: &BranchItem) -> Result<(), Error> {
             let (w, h) = movieclip_size(file)?;
             it.width = w;
             it.height = h;
-            it.smoothing = true;
+            it.smoothing = b.smoothing;
         }
         3 => {
             let (w, h, ext) = component_meta(file)?;
@@ -302,15 +302,28 @@ fn image_size(
     }
 }
 
-/// package.xml 里 9 宫格图片的 `gridTile` 属性（= 发布格式的 `tileGridIndice`）。
-fn package_grid_tiles(pkg_dir: &Path) -> Result<std::collections::HashMap<String, i32>, Error> {
+#[derive(Default)]
+struct PackageAttrs {
+    grid_tiles: HashMap<String, i32>,
+    unsmoothed: HashSet<String>,
+    movie_atlas: HashMap<String, String>,
+}
+
+fn package_attrs(pkg_dir: &Path) -> Result<PackageAttrs, Error> {
     let text = read_text(&pkg_dir.join("package.xml"))?;
     let doc = fgui_xml::parse(&text).map_err(|e| Error::Format(format!("package.xml：{e}")))?;
-    let mut out = HashMap::new();
+    let mut out = PackageAttrs::default();
     for res in doc.root.elems().flat_map(|e| e.elems()) {
-        if let (Some(id), Some(t)) = (res.attr("id"), res.attr("gridTile")) {
-            if let Ok(v) = t.trim().parse::<i32>() {
-                out.insert(id.to_string(), v);
+        let Some(id) = res.attr("id") else { continue };
+        if let Some(v) = res.attr("gridTile").and_then(|v| v.trim().parse().ok()) {
+            out.grid_tiles.insert(id.into(), v);
+        }
+        if res.name == "movieclip" {
+            if res.attr("smoothing") == Some("false") {
+                out.unsmoothed.insert(id.into());
+            }
+            if let Some(name) = res.attr("atlas") {
+                out.movie_atlas.insert(id.into(), name.into());
             }
         }
     }
@@ -627,6 +640,7 @@ fn atlas_layout(layout: &Layout) -> crate::atlas::AtlasLayout {
 
 /// 从 `items`（已按官方资源顺序排序）生成一页图集的布局。
 /// 返回布局与图集源（供调用方写出 PNG；`file_overrides` 让分支资源用分支实体文件）。
+#[allow(clippy::too_many_arguments)]
 fn generated_layout(
     pkg_dir: &Path,
     pkg: &fgui_model::Package,
@@ -635,6 +649,7 @@ fn generated_layout(
     order: Option<&[String]>,
     file_overrides: &HashMap<String, PathBuf>,
     duplicate_overrides: Option<&HashMap<String, bool>>,
+    movie_atlas: &HashMap<String, String>,
 ) -> Result<(Layout, Vec<crate::atlas::AtlasSource>), Error> {
     let by_id: HashMap<&str, &fgui_model::ResourceInfo> = pkg
         .info
@@ -647,6 +662,7 @@ fn generated_layout(
     // 先把 movieclip 帧纹理抽出来；顺序由 `order` 决定，未给 order 时按帧下标。
     let mut movie_frames: HashMap<String, JtaTexture> = HashMap::new();
     let mut movie_order: HashMap<String, Vec<String>> = HashMap::new();
+    let mut frame_groups = HashMap::new();
     for it in items.iter().filter(|it| it.type_id == 1) {
         let Some(id) = it.id.as_deref() else { continue };
         let jta = match file_overrides.get(id) {
@@ -667,6 +683,9 @@ fn generated_layout(
         });
         let mut names = Vec::with_capacity(frames.len());
         for (sid, tex) in frames {
+            if let Some(group) = movie_atlas.get(id).filter(|g| !g.is_empty()) {
+                frame_groups.insert(sid.clone(), group.as_str());
+            }
             movie_frames.insert(sid.clone(), tex);
             names.push(sid);
         }
@@ -689,6 +708,8 @@ fn generated_layout(
     };
     let mut sources = Vec::with_capacity(ids.len());
     let mut standalone_specs = Vec::new();
+    let mut independent = Vec::new();
+    let mut named = BTreeMap::<&str, Vec<crate::atlas::AtlasSource>>::new();
     for id in &ids {
         if standalone.contains(id) {
             let it = items
@@ -698,19 +719,24 @@ fn generated_layout(
             standalone_specs.push((id.clone(), it.width, it.height));
             continue;
         }
-        if let Some((bytes, w, h)) = movie_frames.get(id) {
-            sources.push(crate::atlas::AtlasSource {
+        if let Some((bytes, w, h)) = movie_frames.remove(id) {
+            let source = crate::atlas::AtlasSource {
                 id: id.clone(),
                 path: PathBuf::new(),
-                width: *w,
-                height: *h,
+                width: w,
+                height: h,
                 kind: crate::atlas::SourceKind::Other,
                 trim: false,
                 trim_override: None,
                 duplicate_padding: false,
-                data: Some(bytes.clone()),
+                data: Some(bytes),
                 publish_offset: false,
-            });
+            };
+            match frame_groups.get(id).copied() {
+                Some("alone_npot") => independent.push(source),
+                Some(group) => named.entry(group).or_default().push(source),
+                None => sources.push(source),
+            }
             continue;
         }
         let it = items
@@ -823,7 +849,7 @@ fn generated_layout(
         }
     }
     // `order` 缺省时用官方 fast 排序；显式 order 视为已排好。
-    let layout = match page {
+    let mut layout = match page {
         Some((w, h)) => crate::atlas::build_layout_with_standalones(
             &sources,
             w,
@@ -847,7 +873,42 @@ fn generated_layout(
         }
     };
     // `layout` 里 standalone 图集不参与主 pack；补上它们的源用于逐图集写 PNG。
-    let mut png_sources = sources.clone();
+    let mut png_sources = sources;
+    for source in independent {
+        if !source
+            .id
+            .chars()
+            .all(|c| c.is_alphanumeric() || matches!(c, '_' | '-'))
+        {
+            return Err(Error::Format("动画纹理 id 不可用作文件名".into()));
+        }
+        let one = crate::atlas::standalone_layout(&source.id, source.width, source.height);
+        layout.atlases.extend(one.atlases);
+        layout.sprites.extend(one.sprites);
+        png_sources.push(source);
+    }
+    // 组名仅用于分组；文件名用稳定序号，避免将工程输入直接拼进输出路径。
+    for (index, mut group) in named.into_values().enumerate() {
+        if order.is_none() {
+            crate::atlas::sort_sources_fast(&mut group)?;
+        }
+        let settings = crate::atlas::PackSettings::default();
+        let mut packed = match page {
+            Some((w, h)) => crate::atlas::build_layout(&group, w, h, &settings)?,
+            None => crate::atlas::build_layout_best(&group, 2048, 2048, &settings)?,
+        };
+        let id = format!("atlasGroup{index}");
+        for atlas in &mut packed.atlases {
+            atlas.id = Some(id.clone());
+            atlas.file = Some(format!("{id}.png"));
+        }
+        for sprite in &mut packed.sprites {
+            sprite.atlas_id = Some(id.clone());
+        }
+        layout.atlases.extend(packed.atlases);
+        layout.sprites.extend(packed.sprites);
+        png_sources.extend(group);
+    }
     for (id, _, _) in &standalone_specs {
         let it = items
             .iter()
@@ -1385,7 +1446,20 @@ fn build_impl(
     }
 
     // 4. 资源项
-    let grid_tiles = package_grid_tiles(&pkg_dir)?;
+    let PackageAttrs {
+        grid_tiles,
+        unsmoothed,
+        mut movie_atlas,
+    } = package_attrs(&pkg_dir)?;
+    for (id, b) in merged_overrides
+        .iter()
+        .map(|(id, b)| (id, *b))
+        .chain(branch_publish.iter().map(|b| (&b.id, *b)))
+    {
+        if b.kind == "movieclip" {
+            movie_atlas.insert(id.clone(), b.atlas.clone());
+        }
+    }
     let mut items: Vec<Item> = Vec::new();
     // 分支实体文件覆盖：merged 用主干 id 指向分支文件；separate 用分支 id。
     let mut file_overrides: HashMap<String, PathBuf> = HashMap::new();
@@ -1437,7 +1511,7 @@ fn build_impl(
                     let (w, h) = movieclip_size(&res_path(&pkg_dir, r))?;
                     it.width = w;
                     it.height = h;
-                    it.smoothing = true;
+                    it.smoothing = !unsmoothed.contains(&r.id);
                 }
                 3 => {
                     let (w, h, ext) = component_meta(&res_path(&pkg_dir, r))?;
@@ -1582,6 +1656,7 @@ fn build_impl(
                 opts.atlas_order,
                 &file_overrides,
                 None,
+                &movie_atlas,
             )?;
             if let Some(png) = opts.atlas_png {
                 crate::atlas::write_atlas_pngs(&main_sources, &atlas_layout(&main_layout), png)?;
@@ -1595,7 +1670,7 @@ fn build_impl(
                     let group: Vec<Item> = items
                         .iter()
                         .filter(|it| {
-                            it.type_id == 0
+                            matches!(it.type_id, 0 | 1)
                                 && branch_of.get(it.id.as_deref().unwrap_or("")) == Some(branch)
                         })
                         .cloned()
@@ -1618,6 +1693,7 @@ fn build_impl(
                         None,
                         &file_overrides,
                         Some(&dup),
+                        &movie_atlas,
                     )?;
                     rename_branch_atlas(&mut bl, branch, ordinal);
                     if let Some(png) = opts.atlas_png {
@@ -1657,6 +1733,7 @@ fn build_impl(
                 opts.atlas_order,
                 &file_overrides,
                 if dup.is_empty() { None } else { Some(&dup) },
+                &movie_atlas,
             )?;
             if let Some(png) = opts.atlas_png {
                 crate::atlas::write_atlas_pngs(&sources, &atlas_layout(&layout), png)?;

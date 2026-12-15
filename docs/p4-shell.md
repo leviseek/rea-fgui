@@ -764,7 +764,7 @@ scene 就绪轮询，不再依赖固定 sleep。
   `container`、`btnImport/btnImport2/btnExport`、`play/currentFrame/prevFrame/nextFrame`、
   `btnSave/btnClose`；`FairyEditor.AniAsset.smoothing/atlas` 是 package.xml 资源设置，
   `AniData` 的 `boundsRect/fps/speed/repeatDelay/swing/frameList/spriteList` 对应 `.jta`
-  内容。rea 接的是 `.jta` 部分，`smoothing/atlas` 与 Sprite 表导入/图片序列导出未接。
+  内容。此节记录网页端的 `.jta` 编辑器；原生端另支持资源设置、精灵图导入与 PNG 序列导出。
 - **读取**：`GET /api/movieclip/state?project&package&id` 返回
   `version/fps/fpsRaw/speed/repeatDelay/swing/width/height/frames/textures/hash`；
   每个纹理是 `{mime,data(base64)}`，帧是 `{delay,x,y,width,height,texture}`。
@@ -782,8 +782,8 @@ scene 就绪轮询，不再依赖固定 sleep。
   复制/删除、重排/撤销/重做、替换 1×1 PNG、fps=30/speed=2/repeatDelay=1/swing、
   frame delay=3、保存后 state 与预览帧数、保存后 Builder 从零发布、撤销保存后
   `.jta` SHA1 复原、`validate.errors=0`。`cargo test -p fgui-model --lib movieclipedit` 4 项。
-- **边界**：只写 `.jta`；`smoothing/atlas`（package.xml）未接；Sprite 表导入/图片序列
-  导出未接；替换图片不清理旧纹理；负坐标帧不重算 bounds 原点；撤销保存只在当前会话。
+- **原生端**：资源设置独立写回 `package.xml` 或 `package_branch.xml`，从零发布按设置写入平滑标记并分组打包动画帧。精灵图导入与 PNG 序列导出见 [README](../README.md)。
+- **网页端边界**：只写 `.jta`；替换图片不清理旧纹理；负坐标帧不重算 bounds 原点；撤销保存只在当前会话。
 
 ## 48. Graph 多边形点编辑（2026-11-08 第八批）
 

@@ -394,11 +394,11 @@ warn 并跳过基线/发布字节；已提交的 287 ours 图仍会逐张复算�
 
 8. **MovieClip 帧编辑边界**：
    - 只编辑 `.jta` 的帧表/纹理表/version 102 头部（version 100 不写；101 保留尾部 bounds）。
-     不写 `AniAsset.smoothing/atlas`，这两个是 package.xml 资源设置，不是 `.jta` 字段。
-   - 添加图片帧 = 一张图片一帧；未接官方“导入 Sprite 表”（单张 sprite sheet 切多帧）与“导出图片序列”。
+     原生端的“资源设置”单独保存 `smoothing/atlas` 到主干或分支登记文件，校验文件哈希；从零发布支持默认图集、动画命名分组和 `alone_npot` 独立纹理。
+   - 原生端支持序列导入、精灵图按网格切帧和按完整画布导出 PNG 序列，操作见 [README](../README.md)。
    - 替换图片会把新纹理追加到纹理表并只改当前帧引用；旧纹理仍保留在文件里（不做引用计数清理）。
    - 边界宽/高由编辑器字段维护；新增图片只自动扩大，不自动收缩；负坐标帧不重算 bounds 原点。
-   - 撤销保存只保留当前会话最近 20 次保存前的文档；关闭对话框后不再可撤销。
+   - 原生端在当前编辑窗口保留 64 步帧草稿历史，保存后可撤销并再次保存；资源设置独立保存，不计入帧历史。网页端保留当前会话最近 20 次保存前的文档。
    - Library 双击仍是预览（不是直接进编辑器）；编辑器入口是预览窗“编辑帧”或 Library 右键
      “Edit MovieClip...”。
 
@@ -528,7 +528,7 @@ python scripts/publish_after_edit_smoke.py
    287 样本已全部逐像素一致；下一步补 list 真实数据源接入与运行时覆盖；不要与设计视图门禁混用。
 3. 远端 CI：已修掉 Rust 1.99 的 `chunks_exact_to_as_chunks`（fgui-model + fgui-import psd），
    Rust 1.99.1 本地 fmt/clippy/test/gate --full 全过；推送后以 Actions 结论为准。
-4. **编辑剩余**：MovieClip 帧编辑的 Sprite 表导入/图片序列导出/`smoothing`/`atlas` 资源设置；
+4. **编辑剩余**：
    TTF 字体信息对话框（`TTFFontInfoDialog.xml`）与 BMFont 导入/导出；分支合并回主干/发布时
    自动带入活跃分支（分支切换与分支内编辑已补齐，见 §60）。Library `Open with Default`/`Paste All`/文件夹复制/重命名/删除
    与 Com 的 `mask`/`hitTestSource`/`reversedMask`/`fitSize`/`extentionId` 已补齐

@@ -49,8 +49,8 @@ struct Sequence {
 pub(super) struct Draft {
     pub clip: MovieClip,
     pub readonly: Option<&'static str>,
-    package: String,
-    id: String,
+    pub(super) package: String,
+    pub(super) id: String,
     hash: String,
     current: Sequence,
     saved: Sequence,

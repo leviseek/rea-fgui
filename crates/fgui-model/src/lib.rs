@@ -25,6 +25,7 @@ pub mod movieclipedit;
 pub mod nodeedit;
 pub mod packagebundle;
 pub mod projectedit;
+mod relations;
 pub mod resourceedit;
 pub mod structedit;
 pub mod transitionedit;

@@ -302,6 +302,52 @@ impl Project {
 
             for op in group {
                 match op.op.as_str() {
+                    "relation" | "unrelate" | "resize_layout" | "restore_layout" => {
+                        let old = fgui_xml::write_raw_element(&comp.doc.root);
+                        match op.op.as_str() {
+                            "restore_layout" => {
+                                let restored = parse_element_fragment(
+                                    op.raw
+                                        .as_deref()
+                                        .ok_or_else(|| Error::Invalid("缺少布局快照".into()))?,
+                                )?;
+                                if restored.name != "component" {
+                                    return Err(Error::Invalid("布局快照无效".into()));
+                                }
+                                comp.doc.root = restored;
+                            }
+                            "resize_layout" => {
+                                let (x, y) = op
+                                    .name
+                                    .as_deref()
+                                    .and_then(|s| s.split_once(','))
+                                    .ok_or_else(|| Error::Invalid("无效尺寸".into()))?;
+                                let parse = |s: &str| {
+                                    s.parse::<i32>()
+                                        .map_err(|_| Error::Invalid("无效尺寸".into()))
+                                };
+                                comp.resize_layout([parse(x)?, parse(y)?])?;
+                            }
+                            _ => comp.edit_relation(op)?,
+                        }
+                        inverse_ops.push(StructOp {
+                            op: "restore_layout".into(),
+                            package: op.package.clone(),
+                            component: op.component.clone(),
+                            element: op.element.clone(),
+                            raw: Some(old),
+                            ..Default::default()
+                        });
+                        changes.push(Change {
+                            kind: op.op.clone(),
+                            file: file.clone(),
+                            component: comp.name.clone(),
+                            element: op.element.clone(),
+                            attr: op.kind.clone().unwrap_or_default(),
+                            from: None,
+                            to: op.name.clone(),
+                        });
+                    }
                     "controller" | "restore_controller" => {
                         let old = fgui_xml::write_raw_element(&comp.doc.root);
                         if op.op == "controller" {

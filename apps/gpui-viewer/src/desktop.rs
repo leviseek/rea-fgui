@@ -127,7 +127,18 @@ impl Render for ResourceDrag {
             .child(self.label.clone())
     }
 }
+type LayoutFrame = (String, Result<Arc<RenderImage>, String>);
+fn parse_size(raw: &str) -> Result<[i32; 2], String> {
+    let error = "请输入正整数宽,高";
+    let (w, h) = raw.split_once(',').ok_or(error)?;
+    let parse = |v: &str| v.trim().parse::<i32>().ok().filter(|n| *n > 0).ok_or(error);
+    Ok([parse(w)?, parse(h)?])
+}
 struct Editor {
+    layout_frame: Option<LayoutFrame>,
+    relations_open: bool,
+    relation_target: Option<(usize, String)>,
+    percent: bool,
     canvas_focus: gpui::FocusHandle,
     preview: Preview,
     ws: Workspace,
@@ -167,6 +178,12 @@ impl Editor {
         .detach();
         let search = cx.new(|cx| TextInput::new("搜索路径、名称或 ID", cx));
         let value = cx.new(|cx| TextInput::new("输入属性值", cx));
+        cx.observe(&value, |this, _, cx| {
+            if this.editing.as_ref().is_some_and(|(k, _)| k == "组件尺寸") {
+                cx.notify();
+            }
+        })
+        .detach();
         cx.observe(&search, |this, field, cx| {
             this.ws.filter(field.read(cx).content.as_ref());
             cx.notify();
@@ -184,6 +201,10 @@ impl Editor {
             ws,
             search,
             value,
+            layout_frame: None,
+            relations_open: false,
+            relation_target: None,
+            percent: false,
             editing: None,
             status,
         }
@@ -206,7 +227,9 @@ impl Editor {
     fn apply(&mut self, cx: &mut Context<Self>) {
         if let Some((key, _)) = &self.editing {
             let value = self.value.read(cx).content.as_ref();
-            let result = if let Some((action, name)) = key.split_once(':') {
+            let result = if key == "组件尺寸" {
+                parse_size(value).and_then(|size| self.ws.resize_root(size))
+            } else if let Some((action, name)) = key.split_once(':') {
                 use crate::workspace::ControlEdit::*;
                 let op = match action {
                     "新建控制器" => Create(value.into()),
@@ -477,6 +500,215 @@ impl Editor {
         }
         panel
     }
+
+    fn start_size(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.leave(cx) {
+            return;
+        }
+        if let Some(doc) = self.ws.doc() {
+            let size = doc.root_size.clone();
+            self.editing = Some(("组件尺寸".into(), size.clone()));
+            self.value.update(cx, |input, cx| input.set(size, cx));
+            window.focus(&self.value.focus_handle(cx));
+        }
+    }
+    fn canvas_pane(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let value = self
+            .editing
+            .as_ref()
+            .filter(|(k, _)| k == "组件尺寸")
+            .map(|_| self.value.read(cx).content.to_string());
+        if self.layout_frame.as_ref().map(|(key, _)| key) != value.as_ref() {
+            if let Some((_, Ok(old))) = self.layout_frame.take() {
+                cx.drop_image(old, Some(window));
+            }
+            if let Some(key) = value {
+                let image = parse_size(&key)
+                    .and_then(|size| self.ws.layout_preview(size))
+                    .map(|f| render_image(f.pixels));
+                self.layout_frame = Some((key, image));
+            }
+        }
+        if let Some((key, result)) = &self.layout_frame {
+            let pane = div()
+                .flex()
+                .flex_col()
+                .h_1_2()
+                .min_h_0()
+                .overflow_hidden()
+                .bg(rgb(0x10151d))
+                .child(heading(format!("尺寸预览   {key} · 未保存")));
+            return match result {
+                Ok(frame) => pane.child(
+                    div().flex_1().min_h_0().child(
+                        gpui::img(frame.clone())
+                            .size_full()
+                            .object_fit(gpui::ObjectFit::Contain),
+                    ),
+                ),
+                Err(message) => {
+                    pane.child(div().p_3().text_color(rgb(0xffbb91)).child(message.clone()))
+                }
+            };
+        }
+        self.preview.pane(&self.ws, &self.canvas_focus, window, cx)
+    }
+    fn relation_panel(&self, cx: &mut Context<Self>) -> Div {
+        let Some(doc) = self.ws.doc() else {
+            return div();
+        };
+        let mut panel = div().flex().flex_col().bg(rgb(0x182435)).text_xs();
+        let mut bar = div()
+            .p_1()
+            .flex()
+            .items_center()
+            .gap_2()
+            .child(
+                button("组件尺寸")
+                    .on_click(cx.listener(|this, _, window, cx| this.start_size(window, cx))),
+            )
+            .child(doc.root_size.clone());
+        let Some(el) = doc
+            .elements
+            .get(doc.node)
+            .filter(|el| el.depth == 1 && !el.id.is_empty() && doc.selection().len() == 1)
+        else {
+            return panel.child(bar);
+        };
+        bar = bar.child(
+            button(if self.relations_open {
+                "收起关系"
+            } else {
+                "编辑关系"
+            })
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.relations_open = !this.relations_open;
+                cx.notify();
+            })),
+        );
+        panel = panel.child(bar);
+        if !self.relations_open {
+            return panel;
+        }
+        let target = self
+            .relation_target
+            .as_ref()
+            .filter(|(entry, id)| {
+                *entry == doc.entry
+                    && id != &el.id
+                    && doc.elements.iter().any(|e| e.depth == 1 && e.id == *id)
+            })
+            .map(|(_, id)| id.clone())
+            .unwrap_or_default();
+        let mut picker = div()
+            .id("relation-targets")
+            .flex()
+            .flex_none()
+            .overflow_x_scroll()
+            .items_center()
+            .p_1()
+            .gap_1()
+            .child("目标");
+        for (i, (id, name)) in std::iter::once((String::new(), "父组件".to_string()))
+            .chain(
+                doc.elements
+                    .iter()
+                    .filter(|e| e.depth == 1 && !e.id.is_empty() && e.id != el.id)
+                    .map(|e| (e.id.clone(), format!("{} {}", e.name, e.id))),
+            )
+            .enumerate()
+        {
+            let entry = doc.entry;
+            picker = picker.child(
+                div()
+                    .id(("target", i))
+                    .flex_none()
+                    .px_2()
+                    .py_1()
+                    .rounded_md()
+                    .cursor_pointer()
+                    .bg(rgb(if target == id { 0x226452 } else { 0x26384d }))
+                    .child(name)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.relation_target = Some((entry, id.clone()));
+                        cx.notify();
+                    })),
+            );
+        }
+        let mut actions = div().flex().flex_wrap().gap_1().p_1();
+        let percent = self.percent;
+        actions = actions.child(
+            button(if percent { "百分比" } else { "固定间距" }).on_click(cx.listener(
+                |this, _, _, cx| {
+                    this.percent = !this.percent;
+                    cx.notify();
+                },
+            )),
+        );
+        let pairs = doc.elements[doc.node + 1..]
+            .iter()
+            .take_while(|e| e.depth > 1)
+            .filter(|e| {
+                e.depth == 2
+                    && e.kind == "relation"
+                    && e.attrs.get("target").map_or("", String::as_str) == target
+            })
+            .filter_map(|e| e.attrs.get("sidePair"))
+            .flat_map(|s| s.split(','))
+            .collect::<Vec<_>>();
+        for (label, side) in [
+            ("左", "left-left"),
+            ("水平居中", "center-center"),
+            ("右", "right-right"),
+            ("上", "top-top"),
+            ("垂直居中", "middle-middle"),
+            ("下", "bottom-bottom"),
+            ("左跟右", "left-right"),
+            ("上跟下", "top-bottom"),
+            ("跟宽", "width-width"),
+            ("跟高", "height-height"),
+        ] {
+            let selected = pairs.iter().any(|p| p.trim_end_matches('%') == side);
+            let target = target.clone();
+            actions = actions.child(
+                button(label)
+                    .px_2()
+                    .when(selected, |b| b.bg(rgb(0x226452)))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if this.leave(cx) {
+                            this.status = this
+                                .ws
+                                .set_relation(&target, side, percent)
+                                .map(|_| "关系已保存".to_owned())
+                                .unwrap_or_else(|e| e);
+                        }
+                    })),
+            );
+        }
+        for (i, side) in pairs.into_iter().enumerate() {
+            let target = target.clone();
+            let side = side.to_owned();
+            actions = actions.child(
+                div()
+                    .id(("unlink", i))
+                    .cursor_pointer()
+                    .px_2()
+                    .py_1()
+                    .text_color(rgb(0xffbb91))
+                    .child(format!("移除 {side}"))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if this.leave(cx) {
+                            this.status = this
+                                .ws
+                                .relation(&target, &side, true)
+                                .map(|_| "关系已移除".to_owned())
+                                .unwrap_or_else(|e| e);
+                        }
+                    })),
+            );
+        }
+        panel.child(picker).child(actions)
+    }
     fn inspector(&self, cx: &mut Context<Self>) -> Div {
         let mut pane = div()
             .flex_1()
@@ -490,6 +722,9 @@ impl Editor {
             return pane;
         };
         pane = pane.child(self.controller_panel(cx));
+        if self.editing.is_none() {
+            pane = pane.child(self.relation_panel(cx));
+        }
         if let Some((key, _)) = &self.editing {
             pane = pane.child(
                 div()
@@ -736,7 +971,7 @@ impl Render for Editor {
             .flex()
             .flex_col()
             .bg(rgb(0x17202d))
-            .child(self.preview.pane(&self.ws, &self.canvas_focus, window, cx));
+            .child(self.canvas_pane(window, cx));
         if let Some(doc) = self.ws.doc() {
             nodes = nodes.child(heading(format!("显示列表    {}", doc.elements.len())));
             if doc.elements.is_empty() {

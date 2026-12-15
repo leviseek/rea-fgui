@@ -311,6 +311,15 @@ impl Renderer {
                 }
             }
         }
+        self.render_component(project, pkg, &comp, selected)
+    }
+    pub fn render_component(
+        &mut self,
+        project: &Project,
+        pkg: &Package,
+        comp: &Component,
+        selected: &std::collections::BTreeMap<String, String>,
+    ) -> Result<Frame, String> {
         let [w, mut h] = pair(comp.doc.root.attr("size"));
         // 底部扩展关系会随控制器首页的目标组位移改变根画布高度。
         let root = &comp.doc.root;
@@ -364,7 +373,7 @@ impl Renderer {
             remaining: 20000,
         };
         let bounds = Box2 { x: 0, y: 0, w, h };
-        scene.component(pkg, &comp, bounds, bounds, None, 255);
+        scene.component(pkg, comp, bounds, bounds, None, 255);
         Ok(scene.frame)
     }
 }

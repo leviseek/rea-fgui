@@ -321,5 +321,20 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         redraw(window, cx);
     }
     assert_eq!(fs::read(file).unwrap(), original);
+    let before_size = fs::read(file).unwrap();
+    editor.update(cx, |this, cx| {
+        this.start_size(window, cx);
+        this.value
+            .update(cx, |input, cx| input.set("250,120".into(), cx));
+    });
+    redraw(window, cx);
+    assert!(matches!(&editor.read(cx).layout_frame,Some((key,Ok(_))) if key=="250,120"));
+    assert_eq!(fs::read(file).unwrap(), before_size);
+    editor.update(cx, |this, cx| this.apply(cx));
+    redraw(window, cx);
+    assert_eq!(editor.read(cx).preview.stage.image, [250., 120.]);
+    editor.update(cx, |this, cx| this.history(false, cx));
+    redraw(window, cx);
+    assert_eq!(fs::read(file).unwrap(), before_size);
     println!("PASS: focus, arrows, text isolation, preview, Escape, drag, paste, delete, image drop and undo");
 }

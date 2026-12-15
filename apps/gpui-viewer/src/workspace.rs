@@ -1,5 +1,6 @@
 mod canvas;
 mod controllers;
+mod relations;
 pub use controllers::ControlEdit;
 mod structure;
 pub use canvas::Layout;
@@ -167,6 +168,7 @@ impl Document {
     }
 }
 pub struct Document {
+    pub root_size: String,
     pub controllers: Vec<controllers::Controller>,
     pub pages: BTreeMap<String, String>,
     clipboard: Option<canvas::Clipboard>,
@@ -287,6 +289,7 @@ impl Workspace {
             .map(|c| (c.name.clone(), c.default.clone()))
             .collect();
         self.tabs.push(Document {
+            root_size: comp.doc.root.attr("size").unwrap_or_default().to_string(),
             controllers,
             pages,
             clipboard: None,
@@ -495,6 +498,10 @@ impl Workspace {
                 doc.controllers=Document::controllers_for(&component);
                 doc.pages=doc.controllers.iter().map(|c|{let page=doc.pages.get(&c.name).filter(|id|c.choices.iter().any(|(v,_)|v==*id)).unwrap_or(&c.default);(c.name.clone(),page.clone())}).collect();
                 doc.clipboard=None;
+            }
+            if commands.iter().any(|c| matches!(c,Command::Struct(op) if matches!(op.op.as_str(),"relation"|"unrelate"|"resize_layout"|"restore_layout"))){
+                doc.root_size=component.doc.root.attr("size").unwrap_or_default().to_string();
+                ids.extend(doc.elements.iter().enumerate().filter(|(i,e)|e.depth==1&&doc.selected(*i)&&!e.id.is_empty()).map(|(_,e)|e.id.clone()));
             }
             doc.update_structure(&component, &ids);
         } else {

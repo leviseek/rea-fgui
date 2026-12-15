@@ -483,6 +483,71 @@ fn controller_middle_page_keeps_links_and_rejects_dangling_references() {
     assert_eq!(fs::read_to_string(&file).unwrap(), changed);
 }
 #[test]
+fn relation_layout_preview_commit_and_history() {
+    let (dir, mut ws) = fixture();
+    let file = dir.path().join("assets/Basic/Panel/A.xml");
+    let xml = r#"<component size="100,80"><displayList><graph id="badge" xy="75,55" size="10,10" type="rect"/><graph id="card" xy="10,10" size="60,40" type="rect"/><graph id="scaled" xy="20,20" size="25,20" type="rect"/></displayList></component>"#;
+    fs::write(&file, xml).unwrap();
+    open(&mut ws, "a1");
+    ws.set_relation("card", "left-right", false).unwrap();
+    ws.set_relation("card", "top-bottom", false).unwrap();
+    ws.select_only(ws.doc().unwrap().row(1).unwrap());
+    assert!(ws.set_relation("badge", "left-right", false).is_err());
+    ws.set_relation("", "width-width", false).unwrap();
+    ws.set_relation("", "height-height", false).unwrap();
+    ws.select_only(ws.doc().unwrap().row(2).unwrap());
+    ws.set_relation("", "left-left", true).unwrap();
+    ws.set_relation("", "width-width", true).unwrap();
+    let before = fs::read(&file).unwrap();
+    let preview = ws.layout_preview([160, 120]).unwrap();
+    assert_eq!(preview.hits.rect(0), Some([135, 95, 10, 10]));
+    assert_eq!(preview.hits.rect(1), Some([10, 10, 120, 80]));
+    assert_eq!(preview.hits.rect(2), Some([32, 20, 40, 20]));
+    assert_eq!(fs::read(&file).unwrap(), before);
+    ws.resize_root([160, 120]).unwrap();
+    assert_eq!(ws.doc().unwrap().undo.len(), 7);
+    ws.history(false).unwrap();
+    assert_eq!(fs::read(&file).unwrap(), before);
+    ws.history(true).unwrap();
+    assert_eq!(ws.doc().unwrap().elements[0].attrs["xy"], "135,95");
+    for _ in 0..7 {
+        ws.history(false).unwrap();
+    }
+    assert_eq!(fs::read_to_string(file).unwrap(), xml);
+}
+#[test]
+fn relation_change_percent_remove_and_protect() {
+    let (dir, mut ws) = fixture();
+    let file = dir.path().join("assets/Basic/Panel/A.xml");
+    let xml = r#"<component size="100,80"><displayList><graph id="a" xy="10,12" size="15,12" type="rect"/></displayList></component>"#;
+    fs::write(&file, xml).unwrap();
+    open(&mut ws, "a1");
+    assert!(ws.set_relation("a", "left-left", false).is_err());
+    assert!(ws.set_relation("missing", "left-left", false).is_err());
+    assert!(ws.resize_root([0, 60]).is_err());
+    assert_eq!(fs::read_to_string(&file).unwrap(), xml);
+    ws.set_relation("", "right-right", false).unwrap();
+    assert_eq!(
+        ws.layout_preview([200, 80]).unwrap().hits.rect(0),
+        Some([110, 12, 15, 12])
+    );
+    ws.set_relation("", "right-right", true).unwrap();
+    assert_eq!(
+        ws.layout_preview([200, 80]).unwrap().hits.rect(0),
+        Some([35, 12, 15, 12])
+    );
+    ws.relation("", "right-right%", true).unwrap();
+    assert_eq!(
+        ws.layout_preview([200, 80]).unwrap().hits.rect(0),
+        Some([10, 12, 15, 12])
+    );
+    ws.history(false).unwrap();
+    assert_eq!(
+        ws.layout_preview([200, 80]).unwrap().hits.rect(0),
+        Some([35, 12, 15, 12])
+    );
+}
+#[test]
 fn independent_history_and_redo_invalidation() {
     let (dir, mut ws) = fixture();
     open(&mut ws, "a1");

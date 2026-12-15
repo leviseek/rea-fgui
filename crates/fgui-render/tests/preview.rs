@@ -57,3 +57,41 @@ fn root_scroll_is_not_instance_chrome_and_svg_uses_resource_size() {
     assert_eq!(frame.pixels[(42, 7)].0, [32, 32, 32, 255]);
     assert_eq!(frame.pixels[(63, 20)].0, [32, 32, 32, 255]);
 }
+#[test]
+fn item_height_and_mirrored_image() {
+    let tmp = tempfile::tempdir().unwrap();
+    let base = tmp.path().join("assets/P");
+    fs::create_dir_all(&base).unwrap();
+    fs::write(base.join("package.xml"),r#"<packageDescription id="abcdefgh"><resources><component id="a" name="A.xml" path="/"/><component id="b" name="B.xml" path="/"/><image id="im" name="im.png" path="/"/></resources></packageDescription>"#).unwrap();
+    image::RgbaImage::from_fn(2, 1, |x, _| image::Rgba([255 * (x as u8), 0, 0, 255]))
+        .save(base.join("im.png"))
+        .unwrap();
+    fs::write(base.join("A.xml"),r#"<component size="90,60"><displayList><image src="im" flip="hz"/><list xy="0,2" size="80,58" lineGap="2" defaultItem="ui://abcdefghb"><item controllers="state,1"/><item controllers="state,0"/></list></displayList></component>"#).unwrap();
+    fs::write(base.join("B.xml"),r##"<component size="80,10"><controller name="state" pages="0,off,1,on" selected="0"/><displayList><graph id="holder" size="80,10"><gearSize controller="state" pages="1" values="80,20,1,1"/></graph><graph id="g" type="rect" lineSize="0" fillColor="#00ff00" size="10,3"/></displayList></component>"##).unwrap();
+    let frame = Renderer::default()
+        .render(&Project::open(tmp.path()).unwrap(), "P", "a")
+        .unwrap();
+    assert_eq!(frame.pixels[(0, 0)].0, [255, 0, 0, 255]);
+    assert_eq!(frame.pixels[(1, 0)].0, [0, 0, 0, 255]);
+    assert_eq!(frame.pixels[(1, 24)].0, [0, 255, 0, 255]);
+    assert_eq!(frame.pixels[(1, 14)].0, [32, 32, 32, 255]);
+}
+#[test]
+fn ubb_link_is_underlined_visible_text() {
+    let tmp = tempfile::tempdir().unwrap();
+    let base = tmp.path().join("assets/P");
+    fs::create_dir_all(&base).unwrap();
+    fs::write(base.join("package.xml"),r#"<packageDescription id="abcdefgh"><resources><component id="a" name="A.xml" path="/"/></resources></packageDescription>"#).unwrap();
+    let project = Project::open(tmp.path()).unwrap();
+    let mut renderer = Renderer::default();
+    let mut draw = |attrs: &str| {
+        fs::write(base.join("A.xml"),format!(r##"<component size="180,28"><displayList><richtext id="x" size="166,24" fontSize="16" color="#68baba" {attrs}/></displayList></component>"##)).unwrap();
+        renderer.render(&project, "P", "a").unwrap().pixels
+    };
+    let expected = draw(r#"text="FairyGUI" underline="true""#);
+    assert_ne!(expected, draw(r#"text="FairyGUI""#));
+    assert_eq!(
+        draw(r#"ubb="true" text="[url=xx]FairyGUI[/url]""#),
+        expected
+    );
+}

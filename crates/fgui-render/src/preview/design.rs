@@ -227,6 +227,37 @@ impl Scene<'_> {
                 continue;
             };
             let [mut w, mut h] = pair(c.doc.root.attr("size"));
+            // 列表按实例控制器页计算满宽占位层的高度，再推进下一项。
+            if let Some(raw) = item.attr("controllers") {
+                let parts = raw.split(',').collect::<Vec<_>>();
+                for gear in c
+                    .doc
+                    .root
+                    .elems()
+                    .filter(|e| e.name == "displayList")
+                    .flat_map(Element::elems)
+                    .flat_map(Element::elems)
+                    .filter(|e| e.name == "gearSize")
+                {
+                    let Some(page) = parts
+                        .chunks_exact(2)
+                        .find(|p| Some(p[0]) == gear.attr("controller"))
+                        .map(|p| p[1])
+                    else {
+                        continue;
+                    };
+                    let value = gear
+                        .attr("pages")
+                        .and_then(|s| s.split(',').position(|v| v == page))
+                        .and_then(|i| gear.attr("values")?.split('|').nth(i))
+                        .filter(|s| !s.is_empty())
+                        .or_else(|| gear.attr("default"));
+                    let [gw, gh] = pair(value);
+                    if gw == w && gh > h {
+                        h = gh;
+                    }
+                }
+            }
             if automatic && !row && !flow {
                 w = width;
             }

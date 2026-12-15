@@ -74,7 +74,15 @@ impl Frame {
             }
         }
     }
-    fn sprite(&mut self, img: &RgbaImage, b: Box2, clip: Box2, res: &ResourceInfo, tint: [u8; 4]) {
+    fn sprite(
+        &mut self,
+        img: &RgbaImage,
+        b: Box2,
+        clip: Box2,
+        res: &ResourceInfo,
+        tint: [u8; 4],
+        flip: [bool; 2],
+    ) {
         let (iw, ih) = (img.width() as i32, img.height() as i32);
         if iw == 0 || ih == 0 {
             return;
@@ -87,9 +95,10 @@ impl Frame {
             if w <= 0 || h <= 0 {
                 continue;
             }
+            let [flip_x, flip_y] = flip;
             let dst = Box2 {
-                x: b.x + dx,
-                y: b.y + dy,
+                x: b.x + if flip_x { b.w - dx - w } else { dx },
+                y: b.y + if flip_y { b.h - dy - h } else { dy },
                 w,
                 h,
             };
@@ -102,9 +111,27 @@ impl Frame {
                 }
             };
             for y in area.y..area.y + area.h {
-                let iy = coord(y - dst.y, sy, sh, h);
+                let iy = coord(
+                    if flip_y {
+                        h - 1 - (y - dst.y)
+                    } else {
+                        y - dst.y
+                    },
+                    sy,
+                    sh,
+                    h,
+                );
                 for x in area.x..area.x + area.w {
-                    let ix = coord(x - dst.x, sx, sw, w);
+                    let ix = coord(
+                        if flip_x {
+                            w - 1 - (x - dst.x)
+                        } else {
+                            x - dst.x
+                        },
+                        sx,
+                        sw,
+                        w,
+                    );
                     if let Some(p) = img.get_pixel_checked(ix as u32, iy as u32) {
                         let mut rgba = p.0;
                         for (c, k) in rgba.iter_mut().zip(tint) {
@@ -606,7 +633,11 @@ impl<'a> Scene<'a> {
                 }
                 let mut t = color(tint.unwrap_or("#ffffff"));
                 t[3] = mul(t[3], alpha);
-                self.frame.sprite(&img, b, clip, r, t);
+                let flip = el.attr("flip").unwrap_or_default();
+                let horizontal = flip.contains("hz") || flip == "h";
+                let vertical = flip.contains("vt") || flip == "v";
+                self.frame
+                    .sprite(&img, b, clip, r, t, [horizontal, vertical]);
                 continue;
             }
             match el.name.as_str() {

@@ -44,6 +44,29 @@ fn font(key: &str) -> Option<Font> {
         image: image::load_from_memory(png).ok()?.into_rgba8(),
     })
 }
+// 只剥离成对的链接标记；普通文本和未闭合标记保留原样。
+fn strip_links(mut text: &str) -> String {
+    let mut result = String::new();
+    while let Some((prefix, after)) = text.split_once("[url") {
+        if !after.starts_with(['=', ']']) {
+            result.push_str(prefix);
+            result.push_str("[url");
+            text = after;
+            continue;
+        }
+        let Some((_, body)) = after.split_once(']') else {
+            break;
+        };
+        let Some((label, tail)) = body.split_once("[/url]") else {
+            break;
+        };
+        result.push_str(prefix);
+        result.push_str(label);
+        text = tail;
+    }
+    result.push_str(text);
+    result
+}
 impl Fonts {
     pub(super) fn draw(
         &mut self,
@@ -57,6 +80,14 @@ impl Fonts {
         if text.is_empty() {
             return;
         }
+        let link = el.attr("ubb") == Some("true") && text.contains("[url");
+        let plain;
+        let text = if link {
+            plain = strip_links(text);
+            plain.as_str()
+        } else {
+            text
+        };
         let size = num(el.attr("fontSize"), 12);
         let key = format!(
             "{size}{}",
@@ -107,7 +138,7 @@ impl Fonts {
                     Some("right") => b.w - width(s) - 2,
                     _ => 2,
                 };
-            if el.attr("underline") == Some("true") {
+            if link || el.attr("underline") == Some("true") {
                 let py = y - 2
                     + if el.name == "richtext" {
                         line

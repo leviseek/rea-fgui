@@ -154,7 +154,14 @@ cargo run --locked --offline -p fgui-render --example motion_oracle -- "工程�
 - `finite.json`：父子均为 24 fps，第二实例播放三次且不带停止指令，按 `(n+0.19)/24` 秒采集，严格比较整图。
 - `nested.json`：原始 XML（24/12 fps），第二实例循环，第 7 帧发送 `move,0`。`control.json` 调换为 12/24 fps 并把循环改为四次。两组按 `(n+0.18)/24` 秒采集。TestView 中两组均表现为每秒 24 帧，第二实例越过停止点继续播放。原生按声明帧率换算并冻结在停止点。常规测试打印两组各行匹配数，只对原始组父级两行断言官方一致性，三组均检查倒序定位。
 
-严格复现两组已知差异：`cargo test --locked --offline -p fgui-render --test nested_testview mixed_fps_strict_parity -- --ignored --nocapture`，当前预期失败。TestView 的表现仍需与发布后的 SDK 核实。
+严格复现两组已知差异：`cargo test --locked --offline -p fgui-render --test nested_testview mixed_fps_strict_parity -- --ignored --nocapture`，当前预期失败。
+
+官方发布交叉验证：在仓库根目录运行 `node scripts/nested_sdk.cjs <FairyGUI-cocoscreator 的 source 目录>`，使用可信的 fairygui-cc 1.2.2 源码和 apps/viewer 已安装的 TypeScript。脚本在 Node 中运行 SDK 的 UIPackage、Transition 和补间管理器，用最小位置对象代替 Cocos 场景，以不超过 1/6000 秒的步长推进到采样时间。输出是坐标，不是渲染截图。可在最后追加同名发布包目录做诊断；仅默认目录执行官方基准断言。
+
+`crates/fgui-render/tests/fixtures/motion/published/` 中六个包由官方编辑器 PublishHandler 从隔离 Unity 工程生成（无图集）。Mixed、Control、Finite 对应上述三组 XML；另三组沿用 Mixed，子级改为 24 fps，Late 保持第 7 帧停止，Early 改为第 4 帧停止，Once 在 Early 基础上改为只播一次。第二个实例从父第 2 帧开始，每轮 4 帧。
+
+- 官方三组均写入 2/24 秒的开始时间、4/24 秒的子动效时长和 20/24 秒的父时钟时长。Rust 从 XML 发布时按各自 fps 换算，两个混合组存在字节差异。该结论限于此工程及其 XML 写法。
+- SDK 把 `move,0` 与同实例的前一个开始事件配对，按两者时间差限制每轮长度。Early 无限重复前半段；Once 停在 x=24；Late 的限制长于一轮，继续重复。原生预览目前按绝对停止时间冻结。这组 Cocos SDK 结果不能直接代表所有引擎版本。
 
 非循环动效也可用仓库已有的两张 `newVersionShow` 定格图复算：
 

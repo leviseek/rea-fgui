@@ -467,5 +467,47 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
     });
     redraw(window, cx);
     assert_eq!(fs::read_to_string(file).unwrap(), motion_xml);
+    // One drag is a single undo step. The display order of lanes is not the XML index.
+    editor.update(cx, |this, cx| this.open_motion(0, cx));
+    redraw(window, cx);
+    editor.update(cx, |this, cx| {
+        let before = this.ws.doc().unwrap().undo.len();
+        this.track_begin(0, false, 100., cx);
+        this.track_drag(121., cx);
+        assert_eq!(fs::read_to_string(file).unwrap(), motion_xml);
+        assert_eq!(this.ws.doc().unwrap().undo.len(), before);
+        this.track_finish(true, cx);
+        assert_eq!(this.ws.doc().unwrap().undo.len(), before + 1);
+        assert!(fs::read_to_string(file).unwrap().contains("time=\"3\""));
+        this.track_begin(0, true, 100., cx);
+        this.track_drag(116., cx);
+        this.track_finish(false, cx);
+        assert_eq!(this.ws.doc().unwrap().undo.len(), before + 1);
+        this.track_begin(0, true, 100., cx);
+        this.track_drag(116., cx);
+        this.track_finish(true, cx);
+        assert!(fs::read_to_string(file)
+            .unwrap()
+            .contains("duration=\"32\""));
+        this.motion = None;
+        this.history(false, cx);
+        this.history(false, cx);
+    });
+    redraw(window, cx);
+    assert_eq!(fs::read_to_string(file).unwrap(), motion_xml);
+    // A file changed between preview and mouse-up must win over the pending drag.
+    editor.update(cx, |this, cx| {
+        this.open_motion(0, cx);
+        let before = this.ws.doc().unwrap().undo.len();
+        this.track_begin(0, true, 100., cx);
+        this.track_drag(116., cx);
+        assert_eq!(this.motion.as_ref().unwrap().clip.duration, 32.);
+        let changed = motion_xml.replace("20,0", "21,0");
+        fs::write(file, &changed).unwrap();
+        this.track_finish(true, cx);
+        assert_eq!(this.motion.as_ref().unwrap().clip.duration, 30.);
+        assert_eq!(this.ws.doc().unwrap().undo.len(), before);
+        assert_eq!(fs::read_to_string(file).unwrap(), changed);
+    });
     println!("PASS: focus, arrows, text isolation, preview, Escape, drag, paste, delete, image drop and undo");
 }

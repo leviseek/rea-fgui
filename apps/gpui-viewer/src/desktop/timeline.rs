@@ -1,10 +1,12 @@
-//! Read-only player. The only live state is a clock and a snapshot captured at entry.
+//! Timeline playback and transactional track editing.
 pub(super) mod form;
+mod tracks;
 use super::*;
 use gpui::{canvas, point, MouseButton};
 use std::{cell::Cell, rc::Rc, time::Instant};
 
 pub(super) struct Player {
+    tracks: tracks::Tracks,
     base: fgui_model::Component,
     pub(super) clip: fgui_render::Transition,
     pub(super) frame: f64,
@@ -150,6 +152,7 @@ impl Editor {
                 .nth(index)
                 .ok_or("动效不存在")?;
             Ok(Player {
+                tracks: Default::default(),
                 base,
                 clip,
                 frame: 0.,

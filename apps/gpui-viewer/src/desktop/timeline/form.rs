@@ -312,7 +312,6 @@ impl Editor {
             return self.motion_fields(cx);
         }
         let mut tools = div().flex().flex_col().gap_1().text_xs();
-        let player = self.motion.as_ref().unwrap();
         let doc = self.ws.doc().unwrap();
         let writable = self.ws.writable();
         let mut row = div().flex().items_center().flex_wrap().gap_1();
@@ -366,63 +365,7 @@ impl Editor {
                 row = row.child("返回画布选中目标后可添加关键帧");
             }
         }
-        let mut items = div()
-            .id("motion-items")
-            .flex()
-            .flex_none()
-            .overflow_x_scroll()
-            .gap_2();
-        for (i, e) in player.items().enumerate() {
-            let start = e.attr("time").unwrap_or("0");
-            let label = format!(
-                "{} 帧 · {} · {}",
-                start,
-                e.attr("target").unwrap_or("自身"),
-                e.attr("type").unwrap_or("未知")
-            );
-            let frame = start.parse::<f64>().unwrap_or_default();
-            let mut cell = div()
-                .flex()
-                .items_center()
-                .flex_none()
-                .gap_1()
-                .bg(rgb(0x1b2b40))
-                .child(
-                    div()
-                        .id(("seek-item", i))
-                        .px_2()
-                        .cursor_pointer()
-                        .child(label)
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            let p = this.motion.as_mut().unwrap();
-                            p.started = None;
-                            p.frame = frame.clamp(0., p.clip.duration);
-                            cx.notify();
-                        })),
-                );
-            if writable {
-                for (label, action) in [("编辑", "update"), ("删除", "remove")] {
-                    cell = cell.child(
-                        div()
-                            .id((label, i))
-                            .px_2()
-                            .py_1()
-                            .cursor_pointer()
-                            .text_color(rgb(if action == "remove" {
-                                0xffbb91
-                            } else {
-                                0x65e3bc
-                            }))
-                            .child(label)
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                this.motion_form(action, i, "", window, cx)
-                            })),
-                    );
-                }
-            }
-            items = items.child(cell);
-        }
-        tools = tools.child(row).child(items);
+        tools = tools.child(self.track_panel(cx)).child(row);
         if !self.status.is_empty() {
             tools = tools.child(self.status.clone());
         }
@@ -430,7 +373,7 @@ impl Editor {
     }
 }
 impl Player {
-    fn items(&self) -> impl Iterator<Item = &fgui_xml::Element> {
+    pub(super) fn items(&self) -> impl Iterator<Item = &fgui_xml::Element> {
         self.base
             .doc
             .root

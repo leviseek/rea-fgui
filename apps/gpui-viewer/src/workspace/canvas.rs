@@ -19,6 +19,7 @@ impl Document {
         self.extra.extend(iter);
     }
     pub(super) fn update_structure(&mut self, component: &fgui_model::Component, ids: &[String]) {
+        self.fixed = Self::fixed_indices(component);
         self.elements = component.display_elements();
         let rows = self
             .elements

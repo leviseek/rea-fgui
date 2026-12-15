@@ -190,6 +190,78 @@ fn paste_conflict_preserves_external_bytes_and_history() {
     assert_eq!(fs::read_to_string(&path).unwrap(), changed);
 }
 #[test]
+fn structure_round_trip_and_dependencies() {
+    let (dir, mut ws) = fixture();
+    open(&mut ws, "a1");
+    let file = dir.path().join("assets/Basic/Panel/A.xml");
+    let xml = fs::read(&file).unwrap();
+    let entry = |ws: &Workspace, id: &str| ws.entries.iter().position(|e| e.id == id).unwrap();
+    assert!(ws
+        .insert(Insert::Resource(entry(&ws, "a1")), [1, 1])
+        .is_err());
+    ws.insert(Insert::Text, [12, 8]).unwrap();
+    assert_eq!(ws.doc().unwrap().selection(), vec![2]);
+    ws.insert(Insert::Graph, [21, 16]).unwrap();
+    ws.insert(Insert::Resource(entry(&ws, "b1")), [17, 11])
+        .unwrap();
+    let doc = ws.doc().unwrap();
+    assert_eq!(doc.elements[doc.node].attrs["src"], "b1");
+    assert_eq!(doc.elements[doc.node].attrs["xy"], "17,11");
+    ws.layer(false).unwrap();
+    assert_eq!(ws.doc().unwrap().selection(), vec![3]);
+    ws.layer(true).unwrap();
+    assert_eq!(ws.doc().unwrap().selection(), vec![4]);
+    ws.remove_selected().unwrap();
+    assert_eq!(ws.doc().unwrap().elements.len(), 4);
+    ws.history(false).unwrap();
+    assert_eq!(ws.doc().unwrap().elements.len(), 5);
+    ws.history(true).unwrap();
+    for _ in 0..6 {
+        ws.history(false).unwrap();
+    }
+    assert_eq!(fs::read(&file).unwrap(), xml);
+}
+#[test]
+fn structure_rejects_referenced_and_locked_targets() {
+    let (dir, mut ws) = fixture();
+    let file = dir.path().join("assets/Basic/Panel/A.xml");
+    let xml = r#"<component size="100,60"><displayList><graph id="a" xy="0,0"/><graph id="b" locked="true" xy="3,4"><relation target="a" sidePair="left-right"/></graph></displayList></component>"#;
+    fs::write(&file, xml).unwrap();
+    open(&mut ws, "a1");
+    assert!(ws.remove_selected().is_err());
+    ws.select_only(1);
+    assert!(ws.layer(false).is_err());
+    assert!(ws.remove_selected().is_err());
+    assert_eq!(fs::read_to_string(file).unwrap(), xml);
+}
+#[test]
+fn structure_image_cross_package_and_indirect_cycle() {
+    let (dir, _ws) = fixture();
+    let pkg = dir.path().join("assets/Basic");
+    let foreign = dir.path().join("assets/Icons");
+    fs::create_dir_all(&foreign).unwrap();
+    fs::write(foreign.join("package.xml"),r#"<packageDescription id="ijklmnop"><resources><image id="icon" name="star.png" path="/"/></resources></packageDescription>"#).unwrap();
+    image::RgbaImage::new(12, 16)
+        .save(foreign.join("star.png"))
+        .unwrap();
+    fs::write(pkg.join("Panel/B.xml"),r#"<component size="50,50"><displayList><component id="kid" src="a1" xy="0,0"/></displayList></component>"#).unwrap();
+    let mut ws = Workspace::new(
+        Project::open(dir.path())
+            .unwrap()
+            .with_journal_dir(dir.path().join("logs")),
+    );
+    open(&mut ws, "a1");
+    let idx = |id: &str| ws.entries.iter().position(|e| e.id == id).unwrap();
+    let (child, img) = (idx("b1"), idx("icon"));
+    assert!(ws.insert(Insert::Resource(child), [0, 0]).is_err());
+    ws.insert(Insert::Resource(img), [3, 7]).unwrap();
+    let d = ws.doc().unwrap();
+    let attrs = &d.elements[d.node].attrs;
+    assert_eq!(attrs["pkg"], "ijklmnop");
+    assert_eq!(attrs["size"], "12,16");
+    assert_eq!(attrs["fileName"], "star.png");
+}
+#[test]
 fn independent_history_and_redo_invalidation() {
     let (dir, mut ws) = fixture();
     open(&mut ws, "a1");

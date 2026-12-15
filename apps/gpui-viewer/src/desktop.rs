@@ -100,6 +100,22 @@ impl Preview {
         self.surface(ws, focus, cx)
     }
 }
+#[derive(Clone)]
+struct ResourceDrag {
+    entry: usize,
+    label: String,
+}
+impl Render for ResourceDrag {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .rounded_md()
+            .bg(rgb(0x234c70))
+            .text_color(rgb(0xeff4ff))
+            .px_3()
+            .py_1()
+            .child(self.label.clone())
+    }
+}
 struct Editor {
     canvas_focus: gpui::FocusHandle,
     preview: Preview,
@@ -236,6 +252,27 @@ impl Editor {
                                 .when(selected, |s| s.bg(rgb(0x224766)))
                                 .hover(|s| s.bg(rgb(0x304660)))
                                 .child(format!("{prefix}  {}", row.label))
+                                .when_some(
+                                    entry.filter(|&j| {
+                                        let e = &this.ws.entries[j];
+                                        matches!(
+                                            this.ws.project.packages[e.package].info.resources
+                                                [e.resource]
+                                                .kind
+                                                .as_str(),
+                                            "component" | "image"
+                                        )
+                                    }),
+                                    |view, j| {
+                                        view.on_drag(
+                                            ResourceDrag {
+                                                entry: j,
+                                                label: row.label.clone(),
+                                            },
+                                            |drag, _, _, cx| cx.new(|_| drag.clone()),
+                                        )
+                                    },
+                                )
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     match entry {
                                         None => this.ws.toggle(&key),

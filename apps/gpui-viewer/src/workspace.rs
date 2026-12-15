@@ -1,7 +1,9 @@
 mod canvas;
+mod structure;
 pub use canvas::Layout;
 use fgui_model::{Command, ElementInfo, Project, SetOp};
 use std::collections::{BTreeMap, HashSet};
+pub use structure::Insert;
 #[cfg(test)]
 mod tests;
 
@@ -89,6 +91,21 @@ impl MoveStart {
     }
 }
 impl Document {
+    fn fixed_indices(comp: &fgui_model::Component) -> HashSet<usize> {
+        comp.doc
+            .root
+            .elems()
+            .find(|e| e.name == "displayList")
+            .into_iter()
+            .flat_map(|d| d.elems())
+            .enumerate()
+            .filter_map(|(i, e)| {
+                (matches!(e.attr("locked"), Some("true" | "1"))
+                    || e.elems().any(|child| child.name == "gearXY"))
+                .then_some(i)
+            })
+            .collect()
+    }
     pub fn selected(&self, row: usize) -> bool {
         row == self.node || self.extra.contains(&row)
     }
@@ -259,20 +276,7 @@ impl Workspace {
             .load_component_snapshot(pkg, &entry.id)
             .map_err(|e| e.to_string())?;
         // 这些元素的位置不能只由 xy 表示，避免拖拽写入无效或错误的坐标。
-        let fixed = comp
-            .doc
-            .root
-            .elems()
-            .find(|e| e.name == "displayList")
-            .into_iter()
-            .flat_map(|d| d.elems())
-            .enumerate()
-            .filter_map(|(i, e)| {
-                (matches!(e.attr("locked"), Some("true" | "1"))
-                    || e.elems().any(|child| child.name == "gearXY"))
-                .then_some(i)
-            })
-            .collect();
+        let fixed = Document::fixed_indices(&comp);
         self.tabs.push(Document {
             clipboard: None,
             extra: Default::default(),
@@ -438,13 +442,11 @@ impl Workspace {
         }
         let structural = commands.iter().any(|c| matches!(c, Command::Struct(_)));
         if structural {
-            let ids = commands
-                .iter()
-                .filter_map(|c| match c {
-                    Command::Struct(op) if op.op == "restore" => Some(op.element.clone()),
-                    _ => None,
-                })
-                .collect::<Vec<_>>();
+            let mut ids = report.created_ids.clone();
+            ids.extend(commands.iter().filter_map(|c| match c {
+                Command::Struct(op) if op.op == "move" => Some(op.element.clone()),
+                _ => None,
+            }));
             let e = &self.entries[doc.entry];
             let pkg = &self.project.packages[e.package];
             let (component, hashes) = self

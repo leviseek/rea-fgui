@@ -1,0 +1,223 @@
+use super::*;
+use fgui_model::StructOp;
+
+#[derive(Clone, Copy)]
+pub enum Insert {
+    Text,
+    Graph,
+    Resource(usize),
+}
+
+impl Workspace {
+    fn structural_op(&self, op: &str) -> Result<StructOp, String> {
+        let doc = self.doc().ok_or("未打开组件")?;
+        if !self.writable() {
+            return Err("该分支只读".into());
+        }
+        let entry = &self.entries[doc.entry];
+        Ok(StructOp {
+            op: op.into(),
+            package: self.project.packages[entry.package].info.dir.clone(),
+            component: entry.id.clone(),
+            ..Default::default()
+        })
+    }
+    // 跟随实际包和组件路径，分支别名也不能绕过自引用检查。
+    fn check_nested(&self, source: &Entry) -> Result<(), String> {
+        let current = &self.entries[self.doc().ok_or("未打开组件")?.entry];
+        let dest = self
+            .project
+            .component_path(&self.project.packages[current.package], &current.id)
+            .map_err(|e| e.to_string())?
+            .1;
+        let mut pending = vec![(&self.project.packages[source.package], source.id.clone())];
+        let mut seen = HashSet::new();
+        while let Some((pkg, id)) = pending.pop() {
+            let comp = self
+                .project
+                .load_component(pkg, &id)
+                .map_err(|e| e.to_string())?;
+            if comp.path == dest {
+                return Err("不能形成组件循环引用".into());
+            }
+            if !seen.insert(comp.path.clone()) {
+                continue;
+            }
+            for el in comp.display_elements() {
+                if el.kind == "component" {
+                    let Some(src) = el.attrs.get("src") else {
+                        continue;
+                    };
+                    let child = match el.attrs.get("pkg") {
+                        Some(pid) => self.project.package_by_id(pid).ok_or("找不到引用包")?,
+                        None => pkg,
+                    };
+                    pending.push((child, src.clone()));
+                }
+                for name in ["url", "defaultItem", "icon"] {
+                    if let Some((pid, key)) = el
+                        .attrs
+                        .get(name)
+                        .and_then(|u| u.strip_prefix("ui://"))
+                        .and_then(|u| u.split_at_checked(8))
+                    {
+                        if let Some(child) = self.project.package_by_id(pid) {
+                            if child
+                                .resource_by_id(key)
+                                .is_some_and(|r| r.kind == "component")
+                            {
+                                pending.push((child, key.to_owned()));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+    pub fn insert(&mut self, item: Insert, [x, y]: [i32; 2]) -> Result<(), String> {
+        let mut op = self.structural_op("add")?;
+        let mut attrs = BTreeMap::from([("xy".to_owned(), format!("{x},{y}"))]);
+        let (kind, size) = match item {
+            Insert::Text => {
+                attrs.insert("text".into(), "文本".into());
+                attrs.insert("fontSize".into(), "14".into());
+                attrs.insert("color".into(), "#ffffff".into());
+                attrs.insert("autoSize".into(), "none".into());
+                ("text", "80,22".to_owned())
+            }
+            Insert::Graph => {
+                attrs.insert("type".into(), "rect".into());
+                attrs.insert("lineSize".into(), "0".into());
+                attrs.insert("fillColor".into(), "#ff368ace".into());
+                ("graph", "64,40".to_owned())
+            }
+            Insert::Resource(index) => {
+                let entry = self.entries.get(index).ok_or("资源不存在")?;
+                let pkg = &self.project.packages[entry.package];
+                let res = &pkg.info.resources[entry.resource];
+                attrs.insert("src".into(), res.id.clone());
+                attrs.insert(
+                    "fileName".into(),
+                    format!("{}{}", res.path.trim_start_matches('/'), res.name),
+                );
+                if pkg.info.dir != op.package {
+                    attrs.insert("pkg".into(), pkg.info.id.clone());
+                }
+                match res.kind.as_str() {
+                    "image" => {
+                        let path = pkg.resource_file(res);
+                        if !path.is_file() {
+                            return Err("找不到图片文件".into());
+                        }
+                        let (w, h) = match (res.width, res.height) {
+                            (Some(w), Some(h)) if w > 0 && h > 0 => (w as u32, h as u32),
+                            _ => image::image_dimensions(path).map_err(|e| e.to_string())?,
+                        };
+                        ("image", format!("{w},{h}"))
+                    }
+                    "component" => {
+                        self.check_nested(entry)?;
+                        let child = self
+                            .project
+                            .load_component(pkg, &entry.id)
+                            .map_err(|e| e.to_string())?;
+                        let size = child.doc.root.attr("size").ok_or("组件缺少尺寸")?;
+                        ("component", size.to_owned())
+                    }
+                    _ => return Err("只能拖入图片和组件".into()),
+                }
+            }
+        };
+        if !pair(&size).is_some_and(|a| a.iter().all(|v| *v > 0.)) {
+            return Err("资源尺寸无效".into());
+        }
+        attrs.insert("size".into(), size);
+        op.kind = Some(kind.into());
+        op.attrs = Some(attrs);
+        self.apply(vec![Command::Struct(op)], None)
+    }
+    fn structure_selection(&self) -> Result<Vec<(usize, String)>, String> {
+        let doc = self.doc().ok_or("未打开组件")?;
+        let mut selected = vec![];
+        for i in doc.selection() {
+            let row = doc.row(i).ok_or("找不到元素")?;
+            let el = &doc.elements[row];
+            if el.id.is_empty()
+                || doc.fixed.contains(&i)
+                || doc
+                    .elements
+                    .iter()
+                    .filter(|e| e.depth == 1 && (e.id == el.id || e.name == el.id))
+                    .count()
+                    != 1
+            {
+                return Err("选区含锁定、受控或标识不明确的元素".into());
+            }
+            selected.push((i, el.id.clone()));
+        }
+        if selected.is_empty() {
+            return Err("请先选择元素".into());
+        }
+        Ok(selected)
+    }
+    pub fn layer(&mut self, forward: bool) -> Result<(), String> {
+        let mut op = self.structural_op("move")?;
+        let selected = self.structure_selection()?;
+        let [(i, id)] = selected.as_slice() else {
+            return Err("调层需要单选".into());
+        };
+        let count = self
+            .doc()
+            .unwrap()
+            .elements
+            .iter()
+            .filter(|e| e.depth == 1)
+            .count();
+        op.index = Some(if forward && i + 1 < count {
+            i + 1
+        } else if !forward && *i > 0 {
+            i - 1
+        } else {
+            return Err("已到图层边界".into());
+        });
+        op.element = id.clone();
+        self.apply(vec![Command::Struct(op)], None)
+    }
+    pub fn remove_selected(&mut self) -> Result<(), String> {
+        let base = self.structural_op("remove")?;
+        let selection = self.structure_selection()?;
+        let pkg = self
+            .project
+            .package(&base.package)
+            .map_err(|e| e.to_string())?;
+        let comp = self
+            .project
+            .load_component(pkg, &base.component)
+            .map_err(|e| e.to_string())?;
+        let ids: HashSet<_> = selection.iter().map(|(_, id)| id.as_str()).collect();
+        fn referenced(el: &fgui_xml::Element, ids: &HashSet<&str>) -> bool {
+            ["target", "group", "mask", "hitTest", "targetId"]
+                .iter()
+                .any(|k| {
+                    el.attr(k)
+                        .is_some_and(|s| s.split(',').any(|v| ids.contains(v)))
+                })
+                || el.elems().any(|child| referenced(child, ids))
+        }
+        if referenced(&comp.doc.root, &ids) {
+            return Err("选中元素仍被引用，请先解除关联".into());
+        }
+        let commands = selection
+            .into_iter()
+            .rev()
+            .map(|(_, element)| {
+                Command::Struct(StructOp {
+                    element,
+                    ..base.clone()
+                })
+            })
+            .collect();
+        self.apply(commands, None)
+    }
+}

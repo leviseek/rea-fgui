@@ -24,7 +24,10 @@ fn native_canvas_window() {
     let temp = tempfile::tempdir().unwrap();
     let assets = temp.path().join("assets/Basic");
     fs::create_dir_all(&assets).unwrap();
-    fs::write(assets.join("package.xml"),r#"<packageDescription id="abcdefgh"><resources><component id="a1" name="A.xml" path="/"/></resources></packageDescription>"#).unwrap();
+    fs::write(assets.join("package.xml"),r#"<packageDescription id="abcdefgh"><resources><component id="a1" name="A.xml" path="/"/><image id="i1" name="sample.png" path="/"/></resources></packageDescription>"#).unwrap();
+    image::RgbaImage::new(9, 7)
+        .save(assets.join("sample.png"))
+        .unwrap();
     let file = assets.join("A.xml");
     fs::write(&file,r##"<component size="200,100"><displayList><graph id="n1" name="box" xy="30,20" size="40,30" type="rect" lineSize="0" fillColor="#0099ff"/></displayList></component>"##).unwrap();
     let project = fgui_model::Project::open(temp.path())
@@ -194,5 +197,31 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
     key(window, cx, "ctrl-c");
     key(window, cx, "ctrl-v");
     assert_eq!(editor.read(cx).ws.doc().unwrap().elements.len(), 2);
-    println!("PASS: focus, arrows, text isolation, preview, Escape, drag, paste");
+    key(window, cx, "delete");
+    assert_eq!(editor.read(cx).ws.doc().unwrap().elements.len(), 1);
+    let resource = editor
+        .read(cx)
+        .ws
+        .entries
+        .iter()
+        .position(|e| e.id == "i1")
+        .unwrap();
+    let before = fs::read(file).unwrap();
+    editor.update(cx, |this, cx| {
+        this.drop_resource(resource, [-5., -5.], window, cx)
+    });
+    assert_eq!(fs::read(file).unwrap(), before);
+    let drop_at = coords(pt(23.5, 16.5, dpi));
+    editor.update(cx, |this, cx| {
+        this.drop_resource(resource, drop_at, window, cx)
+    });
+    redraw(window, cx);
+    let doc = editor.read(cx).ws.doc().unwrap();
+    assert_eq!(doc.elements.len(), 2);
+    assert_eq!(doc.elements[doc.node].attrs["xy"], "23,16");
+    assert_eq!(doc.elements[doc.node].attrs["size"], "9,7");
+    editor.update(cx, |this, cx| this.history(false, cx));
+    redraw(window, cx);
+    assert_eq!(fs::read(file).unwrap(), before);
+    println!("PASS: focus, arrows, text isolation, preview, Escape, drag, paste, delete, image drop and undo");
 }

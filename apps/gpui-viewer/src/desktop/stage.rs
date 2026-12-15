@@ -1,4 +1,5 @@
 use super::{button, Editor, Preview};
+use crate::workspace::Insert;
 use crate::workspace::{MoveStart, Workspace};
 use gpui::{
     canvas, div, outline, point, prelude::*, px, rgb, size, Bounds, Context, Div, MouseButton,
@@ -225,7 +226,65 @@ impl Stage {
         }
     }
 }
+#[derive(Clone, Copy)]
+enum Tool {
+    Insert(Insert),
+    Layer(bool),
+    Delete,
+}
 impl Editor {
+    fn structure(&mut self, tool: Tool, window: &mut gpui::Window, cx: &mut Context<Self>) {
+        if !self.leave(cx) {
+            return;
+        }
+        window.focus(&self.canvas_focus);
+        let result = match tool {
+            Tool::Insert(item) => {
+                let image = self.preview.stage.image;
+                let [w, h] = if matches!(item, Insert::Text) {
+                    [80., 22.]
+                } else {
+                    [64., 40.]
+                };
+                self.ws.insert(
+                    item,
+                    [
+                        ((image[0] - w) / 2.).max(0.) as i32,
+                        ((image[1] - h) / 2.).max(0.) as i32,
+                    ],
+                )
+            }
+            Tool::Layer(forward) => self.ws.layer(forward),
+            Tool::Delete => self.ws.remove_selected(),
+        };
+        self.status = result
+            .map(|_| "已保存结构更改".to_string())
+            .unwrap_or_else(|e| e);
+    }
+    fn drop_resource(
+        &mut self,
+        index: usize,
+        position: [f32; 2],
+        window: &mut gpui::Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.leave(cx) {
+            return;
+        }
+        let stage = &self.preview.stage;
+        let at = stage.transform().local(position);
+        if !(0..2).all(|i| (0.0..stage.image[i]).contains(&at[i])) {
+            self.status = "请拖到组件范围内".into();
+            return;
+        }
+        window.focus(&self.canvas_focus);
+        self.status = self
+            .ws
+            .insert(Insert::Resource(index), at.map(|n| n.floor() as i32))
+            .map(|_| "已插入资源".to_string())
+            .unwrap_or_else(|e| e);
+    }
+
     fn canvas_down(
         &mut self,
         e: &gpui::MouseDownEvent,
@@ -262,6 +321,7 @@ impl Editor {
         }
         let amount = if m.shift { 10 } else { 1 };
         let result = match (m.control, key.key.as_str()) {
+            (false, "delete") if !e.is_held => self.ws.remove_selected().map(|_| "已删除选区"),
             (true, "c") => self.ws.copy_selection().map(|_| "已复制选区"),
             (true, "v") => self.ws.paste().map(|_| "已粘贴"),
             (false, "left" | "right" | "up" | "down") => {
@@ -514,6 +574,28 @@ impl Preview {
             ("横向等距", Distribute(0)),
             ("纵向等距", Distribute(1)),
         ];
+        let tools = div()
+            .flex()
+            .flex_none()
+            .gap_1()
+            .px_1()
+            .py_1()
+            .text_xs()
+            .children(
+                [
+                    ("文本", Tool::Insert(Insert::Text)),
+                    ("矩形", Tool::Insert(Insert::Graph)),
+                    ("上移", Tool::Layer(true)),
+                    ("下移", Tool::Layer(false)),
+                    ("删除", Tool::Delete),
+                ]
+                .into_iter()
+                .map(|(label, tool)| {
+                    button(label).px_2().on_click(
+                        cx.listener(move |this, _, window, cx| this.structure(tool, window, cx)),
+                    )
+                }),
+            );
         let toolbar = div()
             .id("alignment")
             .flex()
@@ -538,6 +620,9 @@ impl Preview {
             }));
         let area = div()
             .track_focus(focus)
+            .on_drop(cx.listener(|this, drag: &super::ResourceDrag, window, cx| {
+                this.drop_resource(drag.entry, coords(window.mouse_position()), window, cx);
+            }))
             .on_key_down(cx.listener(|this, e: &gpui::KeyDownEvent, _, cx| this.canvas_key(e, cx)))
             .flex_1()
             .min_h_0()
@@ -593,7 +678,7 @@ impl Preview {
                 }
                 cx.stop_propagation();
             }));
-        pane.child(toolbar).child(area).child(
+        pane.child(tools).child(toolbar).child(area).child(
             div()
                 .px_2()
                 .py_1()

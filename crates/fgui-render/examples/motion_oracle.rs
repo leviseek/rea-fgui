@@ -1,4 +1,4 @@
-//! Compare a looping transition with independent TestView captures at measured timestamps.
+//! Compare finite or looping transitions with TestView captures at measured timestamps.
 use fgui_model::Project;
 use fgui_render::{Renderer, Transition};
 use image::{Rgba, RgbaImage};
@@ -41,12 +41,8 @@ fn main() -> Result<()> {
         .into_iter()
         .find(|c| c.name == name)
         .ok_or("missing transition")?;
-    if !clip.looping
-        || clip.skipped != 0
-        || !(1.0..=600.).contains(&clip.duration)
-        || clip.duration.fract() != 0.
-    {
-        return Err("expected a supported looping clip with integer period 1..600".into());
+    if clip.skipped != 0 || !(1.0..=600.).contains(&clip.duration) || clip.duration.fract() != 0. {
+        return Err("expected a supported clip with integer duration 1..600".into());
     }
     let report = read(&refs.join("results.json"))?;
     if report["oracle"] != "testview-runtime" {
@@ -126,30 +122,69 @@ fn main() -> Result<()> {
         }
         ours.save(out.join(format!("native/{i:03}.png")))?;
         diff.save(out.join(format!("diff/{i:03}.png")))?;
-        rows.push(json!({"slug":slug,"elapsed":t,"nearestFrame":frame.round() as u32,"sampleFrame":frame,"pixels":pixels,"maxDelta":peak,"ratio":ratio,"pass05":ratio<=0.005}));
+        rows.push(json!({
+            "slug":slug,"elapsed":t,"nearestFrame":frame.round() as u32,"sampleFrame":frame,
+            "pixels":pixels,"maxDelta":peak,"ratio":ratio,"pass05":ratio<=0.005
+        }));
     }
     let mut mismatches = Vec::new();
+    let sequence = if clip.looping { "cycle" } else { "frames" };
+    let mut states = Vec::new();
+    let targets = base
+        .doc
+        .root
+        .elems()
+        .find(|e| e.name == "transition" && e.attr("name") == Some(name.as_str()))
+        .into_iter()
+        .flat_map(|t| t.elems())
+        .filter_map(|i| i.attr("target"))
+        .collect::<std::collections::BTreeSet<_>>();
     let mut changed = 0;
-    fs::create_dir_all(out.join("cycle"))?;
+    fs::create_dir_all(out.join(sequence))?;
     let start = draw(0.)?;
     for n in 0..=period {
         let frame = draw(n.into())?;
-        frame.save(out.join(format!("cycle/{n:03}.png")))?;
+        frame.save(out.join(sequence).join(format!("{n:03}.png")))?;
+        if !clip.looping {
+            let sampled = clip.sample(&base, n.into());
+            for el in sampled
+                .doc
+                .root
+                .elems()
+                .filter(|e| e.name == "displayList")
+                .flat_map(|e| e.elems())
+            {
+                if let Some(id) = el.attr("id").filter(|id| targets.contains(id)) {
+                    states.push(json!({"frame":n,"target":id,"xy":el.attr("xy"),"visible":!matches!(el.attr("visible"),Some("false"|"0"))}));
+                }
+            }
+        }
         if frame != start {
             changed += 1;
         }
-        if frame != draw(f64::from(n + period))? {
+        if clip.looping && frame != draw(f64::from(n + period))? {
             mismatches.push(n);
         }
     }
     let total = rows.len();
-    let result = json!({"key":key,"transition":name,"fps":clip.fps,"period":period,"references":refs,"total":total,"pass05":pass,"exact":exact,"tolerance":12,"officialFrames":covered,"background":entries[0]["bg"],"cycleComparisons":period+1,"cycleMismatches":mismatches,"nonInitialFrames":changed,"rows":rows});
+    let held = if clip.looping {
+        None
+    } else {
+        Some(draw(clip.duration)? == draw(clip.duration + 1.)?)
+    };
+    let result = json!({
+        "key":key, "transition":name,"fps":clip.fps,"duration":period,"looping":clip.looping,
+        "period":clip.looping.then_some(period),"references":refs,"total":total,"pass05":pass,"exact":exact,
+        "tolerance":12,"officialFrames":covered,"background":entries[0]["bg"],
+        "cycleComparisons":if clip.looping{period+1}else{0},"cycleMismatches":mismatches,
+        "nonInitialFrames":changed,"holdsEnd":held,"targetStates":states,"rows":rows
+    });
     fs::write(
         out.join("results.json"),
         serde_json::to_vec_pretty(&result)?,
     )?;
     println!("TestView {pass}/{total}, exact {exact}, cycle mismatches {mismatches:?}, changed {changed}");
-    if pass != total || !mismatches.is_empty() || changed == 0 {
+    if pass != total || !mismatches.is_empty() || held == Some(false) || changed == 0 {
         return Err("motion oracle failed".into());
     }
     Ok(())

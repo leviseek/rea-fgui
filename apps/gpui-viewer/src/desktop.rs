@@ -1,0 +1,414 @@
+use crate::{
+    input::{self, TextInput},
+    workspace::{editable, Workspace},
+};
+use fgui_model::Project;
+use gpui::{
+    div, prelude::*, px, rgb, size, uniform_list, App, Application, Bounds, Context, Div, Entity,
+    Focusable, Stateful, Window, WindowBounds, WindowOptions,
+};
+
+struct Editor {
+    ws: Workspace,
+    search: Entity<TextInput>,
+    value: Entity<TextInput>,
+    editing: Option<(String, String)>,
+    status: String,
+}
+fn button(label: &'static str) -> Stateful<Div> {
+    div()
+        .id(label)
+        .flex_none()
+        .px_3()
+        .py_1()
+        .rounded_md()
+        .cursor_pointer()
+        .bg(rgb(0x26384d))
+        .hover(|s| s.bg(rgb(0x365573)))
+        .child(label)
+}
+fn heading(label: String) -> Div {
+    div()
+        .flex_none()
+        .px_3()
+        .py_2()
+        .text_color(rgb(0xacbfd4))
+        .bg(rgb(0x202b3a))
+        .child(label)
+}
+impl Editor {
+    fn new(mut ws: Workspace, cx: &mut Context<Self>) -> Self {
+        let search = cx.new(|cx| TextInput::new("搜索路径、名称或 ID", cx));
+        let value = cx.new(|cx| TextInput::new("输入属性值", cx));
+        cx.observe(&search, |this, field, cx| {
+            this.ws.filter(field.read(cx).content.as_ref());
+            cx.notify();
+        })
+        .detach();
+        let mut status = "点击蓝色属性编辑，保存会写入工程".to_string();
+        if let Some(i) = ws.entries.iter().position(|e| e.component) {
+            if let Err(e) = ws.open(i) {
+                status = e;
+            }
+        }
+        Self {
+            ws,
+            search,
+            value,
+            editing: None,
+            status,
+        }
+    }
+    fn leave(&mut self, cx: &mut Context<Self>) -> bool {
+        cx.notify();
+        if self
+            .editing
+            .as_ref()
+            .is_some_and(|(_, old)| old != self.value.read(cx).content.as_ref())
+        {
+            self.status = "有未保存的属性，请先保存或取消".into();
+            return false;
+        }
+        self.editing = None;
+        self.status.clear();
+        true
+    }
+    fn apply(&mut self, cx: &mut Context<Self>) {
+        if let Some((key, _)) = &self.editing {
+            match self.ws.save(key, self.value.read(cx).content.as_ref()) {
+                Ok(()) => {
+                    self.editing = None;
+                    self.status = "已保存到工程".into();
+                }
+                Err(e) => self.status = e,
+            }
+            cx.notify();
+        }
+    }
+    fn history(&mut self, redo: bool, cx: &mut Context<Self>) {
+        if self.leave(cx) {
+            self.status = match self.ws.history(redo) {
+                Ok(()) => if redo { "已重做" } else { "已撤销" }.into(),
+                Err(e) => e,
+            };
+        }
+    }
+    fn library(&self, cx: &mut Context<Self>) -> Div {
+        let mut pane = div()
+            .w(px(288.))
+            .flex_none()
+            .h_full()
+            .flex()
+            .flex_col()
+            .bg(rgb(0x141c27))
+            .child(heading(format!("资源库    {}", self.ws.entries.len())))
+            .child(div().p_2().child(self.search.clone()));
+        if self.ws.rows.is_empty() {
+            return pane.child(div().p_3().child("没有匹配资源"));
+        }
+        pane = pane.child(
+            uniform_list(
+                "resources",
+                self.ws.rows.len(),
+                cx.processor(|this, range: std::ops::Range<usize>, _, cx| {
+                    range
+                        .map(|i| {
+                            let row = &this.ws.rows[i];
+                            let key = row.key.clone();
+                            let entry = row.entry;
+                            let selected =
+                                entry.is_some() && this.ws.doc().map(|d| d.entry) == entry;
+                            let (prefix, color) = match entry {
+                                None => (if this.ws.folded(&key) { "▸" } else { "▾" }, 0x93cfff),
+                                Some(j) if this.ws.entries[j].component => ("◇", 0xeff4ff),
+                                _ => ("·", 0x96a7ba),
+                            };
+                            div()
+                                .id(("row", i))
+                                .pl(px(12. + row.depth as f32 * 14.))
+                                .py_1()
+                                .truncate()
+                                .cursor_pointer()
+                                .text_color(rgb(color))
+                                .when(selected, |s| s.bg(rgb(0x224766)))
+                                .hover(|s| s.bg(rgb(0x304660)))
+                                .child(format!("{prefix}  {}", row.label))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    match entry {
+                                        None => this.ws.toggle(&key),
+                                        Some(j) if !this.ws.entries[j].component => {
+                                            let e = &this.ws.entries[j];
+                                            let res = &this.ws.project.packages[e.package]
+                                                .info
+                                                .resources[e.resource];
+                                            this.status = format!(
+                                                "{}   ·   {}   ·   {}",
+                                                e.path, res.kind, res.id
+                                            );
+                                            if let (Some([x, y, w, h]), Some(iw), Some(ih)) =
+                                                (res.scale9, res.width, res.height)
+                                            {
+                                                let size = [iw as f64, ih as f64];
+                                                let parts = fgui_render::nine_slice(
+                                                    size,
+                                                    size,
+                                                    [x, y, w, h].map(f64::from),
+                                                );
+                                                this.status.push_str(&format!(
+                                                    "   ·   九宫格 {} 片",
+                                                    parts.len()
+                                                ));
+                                            }
+                                        }
+                                        Some(j) => {
+                                            if this.leave(cx) {
+                                                if let Err(e) = this.ws.open(j) {
+                                                    this.status = e;
+                                                }
+                                            }
+                                        }
+                                    }
+                                    cx.notify();
+                                }))
+                        })
+                        .collect()
+                }),
+            )
+            .flex_1(),
+        );
+        pane
+    }
+    fn inspector(&self, cx: &mut Context<Self>) -> Div {
+        let mut pane = div()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .flex()
+            .flex_col()
+            .bg(rgb(0x141c27))
+            .child(heading("元素属性".into()));
+        let Some(doc) = self.ws.doc() else {
+            return pane;
+        };
+        let Some(node) = doc.elements.get(doc.node) else {
+            return pane;
+        };
+        if !self.ws.writable() {
+            pane = pane.child(div().p_2().child("此组件没有分支副本，主干只读"));
+        }
+        if let Some((key, _)) = &self.editing {
+            pane = pane.child(
+                div()
+                    .p_3()
+                    .child(format!("编辑   {key}"))
+                    .child(self.value.clone())
+                    .child(
+                        div()
+                            .mt_2()
+                            .flex()
+                            .gap_2()
+                            .child(
+                                button("保存")
+                                    .bg(rgb(0x176650))
+                                    .on_click(cx.listener(|this, _, _, cx| this.apply(cx))),
+                            )
+                            .child(button("取消").on_click(cx.listener(|this, _, _, cx| {
+                                this.editing = None;
+                                this.status.clear();
+                                cx.notify();
+                            }))),
+                    ),
+            );
+        }
+        pane.child(
+            div()
+                .id(("props", doc.entry))
+                .flex_1()
+                .overflow_y_scroll()
+                .children(node.attrs.iter().map(|(key, value)| {
+                    let allowed = self.ws.writable() && !node.id.is_empty() && editable(key, value);
+                    let k = key.clone();
+                    let v = value.clone();
+                    div()
+                        .id(gpui::SharedString::from(k.clone()))
+                        .px_4()
+                        .py_2()
+                        .border_b_1()
+                        .border_color(rgb(0x2b3747))
+                        .child(
+                            div()
+                                .text_color(rgb(if allowed { 0x8fc9fa } else { 0x92a1b4 }))
+                                .child(k.clone()),
+                        )
+                        .child(v.clone())
+                        .when(allowed, |s| {
+                            s.cursor_pointer()
+                                .hover(|s| s.bg(rgb(0x26384d)))
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    if this.leave(cx) {
+                                        this.editing = Some((k.clone(), v.clone()));
+                                        this.value.update(cx, |field, cx| field.set(v.clone(), cx));
+                                        window.focus(&this.value.focus_handle(cx));
+                                    }
+                                }))
+                        })
+                })),
+        )
+    }
+}
+impl Render for Editor {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let bar = div()
+            .flex()
+            .items_center()
+            .gap_3()
+            .px_4()
+            .py_2()
+            .flex_none()
+            .child(div().text_color(rgb(0x65e3bc)).child("REA    /    工作区"))
+            .child(
+                self.ws
+                    .project
+                    .branch
+                    .clone()
+                    .unwrap_or_else(|| "主干".into()),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .truncate()
+                    .child(self.ws.project.root.display().to_string()),
+            )
+            .child(button("撤销").on_click(cx.listener(|this, _, _, cx| this.history(false, cx))))
+            .child(button("重做").on_click(cx.listener(|this, _, _, cx| this.history(true, cx))))
+            .child(button("关闭当前").on_click(cx.listener(|this, _, _, cx| {
+                if this.leave(cx) {
+                    this.ws.close();
+                }
+            })));
+        let tabs = div()
+            .id("tabs")
+            .flex()
+            .flex_wrap()
+            .max_h(px(110.))
+            .overflow_y_scroll()
+            .gap_px()
+            .children(self.ws.tabs.iter().enumerate().map(|(i, doc)| {
+                div()
+                    .id(("tab", i))
+                    .flex_none()
+                    .py_2()
+                    .px_3()
+                    .cursor_pointer()
+                    .bg(rgb(if i == self.ws.active {
+                        0x28537a
+                    } else {
+                        0x1d2838
+                    }))
+                    .hover(|s| s.bg(rgb(0x304660)))
+                    .child(self.ws.entries[doc.entry].name.clone())
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if this.leave(cx) {
+                            this.ws.active = i;
+                        }
+                    }))
+            }));
+        let mut nodes = div().w_1_3().h_full().flex().flex_col().bg(rgb(0x17202d));
+        if let Some(doc) = self.ws.doc() {
+            nodes = nodes.child(heading(format!("显示列表    {}", doc.elements.len())));
+            if doc.elements.is_empty() {
+                nodes = nodes.child(div().p_3().child("无显示元素"));
+            } else {
+                nodes = nodes.child(
+                    uniform_list(
+                        ("nodes", doc.entry),
+                        doc.elements.len(),
+                        cx.processor(|this, range: std::ops::Range<usize>, _, cx| {
+                            range
+                                .map(|i| {
+                                    let doc = &this.ws.tabs[this.ws.active];
+                                    let e = &doc.elements[i];
+                                    div()
+                                        .id(("node", i))
+                                        .px_3()
+                                        .py_1()
+                                        .truncate()
+                                        .cursor_pointer()
+                                        .when(doc.node == i, |d| d.bg(rgb(0x224766)))
+                                        .hover(|s| s.bg(rgb(0x304660)))
+                                        .child(format!("{}    {}    {}", e.kind, e.name, e.id))
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            if this.leave(cx) {
+                                                this.ws.tabs[this.ws.active].node = i;
+                                            }
+                                        }))
+                                })
+                                .collect()
+                        }),
+                    )
+                    .flex_1(),
+                );
+            }
+        } else {
+            nodes = nodes.child(heading("从资源库打开组件".into()));
+        }
+        let path = self
+            .ws
+            .doc()
+            .map(|doc| self.ws.entries[doc.entry].path.clone())
+            .unwrap_or_default();
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(rgb(0x0d141f))
+            .text_color(rgb(0xd7e1ed))
+            .text_sm()
+            .child(bar)
+            .child(tabs)
+            .child(
+                div()
+                    .flex()
+                    .flex_1()
+                    .min_h_0()
+                    .gap_px()
+                    .child(self.library(cx))
+                    .child(nodes)
+                    .child(self.inspector(cx)),
+            )
+            .child(
+                div()
+                    .flex_none()
+                    .px_4()
+                    .py_2()
+                    .text_color(rgb(0xbcd8ed))
+                    .child(format!("{path}      {}", self.status)),
+            )
+    }
+}
+pub fn show(project: Project) -> Result<(), String> {
+    let workspace = Workspace::new(project);
+    Application::new().run(move |cx: &mut App| {
+        input::bind(cx);
+        let bounds = Bounds::centered(None, size(px(1120.), px(720.)), cx);
+        cx.open_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                ..Default::default()
+            },
+            |window, cx| {
+                window.set_window_title("REA · 组件工作区");
+                cx.new(|cx| Editor::new(workspace, cx))
+            },
+        )
+        .expect("无法打开 GPUI 窗口");
+        cx.on_window_closed(|cx| {
+            if cx.windows().is_empty() {
+                cx.quit();
+            }
+        })
+        .detach();
+        cx.activate(true);
+    });
+    Ok(())
+}

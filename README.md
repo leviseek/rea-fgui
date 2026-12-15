@@ -64,6 +64,22 @@ scripts/
 docs/              评估报告与 P0 结论
 ```
 
+## GPUI 原生工作区（实验）
+
+在仓库根目录运行，参数是包含 assets/ 的工程目录，末尾可选分支名：
+
+```bash
+cargo run --locked --manifest-path apps/gpui-viewer/Cargo.toml -- "工程目录"
+cargo run --locked --manifest-path apps/gpui-viewer/Cargo.toml --no-default-features -- --check "工程目录"
+cargo test --locked --manifest-path apps/gpui-viewer/Cargo.toml
+```
+
+在资源树按路径、名称或 ID 搜索，点击组件打开标签，选择显示列表中的元素，再点击蓝色属性。
+可改已有的单行 text/title/tooltips/prompt、xy/size/scale/pivot、alpha/rotation。
+**保存、撤销、重做直接写入 XML**，历史按打开的标签隔离；关闭标签会清空该标签的历史。
+外部修改导致冲突时请取消输入并关闭、重新打开组件。分支中未创建副本的组件只读。
+`--check` 只检查组件读取；画布和像素对照继续使用 apps/viewer。
+
 ## 快速开始
 
 ```bash

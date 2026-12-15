@@ -1,0 +1,63 @@
+//! 与窗口系统无关的 FGUI 绘制几何。
+/// 一次贴图的源矩形和目标矩形，均为 [x, y, width, height]。
+#[derive(Debug, PartialEq)]
+pub struct Slice {
+    pub source: [f64; 4],
+    pub target: [f64; 4],
+}
+
+/// 与 viewer/render/geometry.ts 的 drawNineSlice 保持相同的列优先绘制顺序。
+pub fn nine_slice([iw, ih]: [f64; 2], [w, h]: [f64; 2], [x, y, gw, gh]: [f64; 4]) -> Vec<Slice> {
+    if iw <= 0. || ih <= 0. {
+        return vec![];
+    }
+    if gw <= 0. || gh <= 0. || gw >= iw || gh >= ih {
+        return vec![Slice {
+            source: [0., 0., iw, ih],
+            target: [0., 0., w, h],
+        }];
+    }
+    fn axis(src: f64, dst: f64, start: f64, span: f64) -> [[f64; 4]; 3] {
+        let end = src - start - span;
+        let center = (dst - start - end).max(0.);
+        [
+            [0., start, 0., start],
+            [start, span, start, center],
+            [start + span, end, start + center, end],
+        ]
+    }
+    let mut out = Vec::with_capacity(9);
+    for [sx, sw, dx, dw] in axis(iw, w, x, gw) {
+        for [sy, sh, dy, dh] in axis(ih, h, y, gh) {
+            if sw > 0. && sh > 0. && dw > 0. && dh > 0. {
+                out.push(Slice {
+                    source: [sx, sy, sw, sh],
+                    target: [dx, dy, dw, dh],
+                });
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn corners_stay_fixed_and_center_stretches() {
+        let ops = nine_slice([16., 12.], [30., 20.], [2., 3., 10., 5.]);
+        assert_eq!(ops.len(), 9);
+        assert_eq!(ops[4].source, [2., 3., 10., 5.]);
+        assert_eq!(ops[4].target, [2., 3., 24., 13.]);
+        assert_eq!(ops[8].target, [26., 16., 4., 4.]);
+    }
+    #[test]
+    fn degenerate_slices_follow_canvas() {
+        assert_eq!(nine_slice([16., 12.], [3., 3.], [2., 3., 10., 5.]).len(), 4);
+        assert_eq!(
+            nine_slice([16., 12.], [30., 20.], [0., 0., 16., 12.]).len(),
+            1
+        );
+        assert!(nine_slice([0., 12.], [30., 20.], [2., 3., 10., 5.]).is_empty());
+    }
+}

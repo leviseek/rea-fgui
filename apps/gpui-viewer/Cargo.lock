@@ -1693,6 +1693,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "fgui-render"
+version = "0.1.0"
+
+[[package]]
 name = "fgui-xml"
 version = "0.1.0"
 dependencies = [
@@ -4342,7 +4346,10 @@ name = "rea-gpui-viewer"
 version = "0.1.0"
 dependencies = [
  "fgui-model",
+ "fgui-render",
  "gpui",
+ "tempfile",
+ "unicode-segmentation",
 ]
 
 [[package]]

@@ -691,10 +691,38 @@ impl Project {
         Ok((res.name.clone(), path))
     }
 
+    /// 从同一份字节生成组件和 apply_commands_checked 的并发校验值。
+    pub fn load_component_snapshot(
+        &self,
+        pkg: &Package,
+        key: &str,
+    ) -> Result<(Component, BTreeMap<String, String>)> {
+        let (name, path) = self.component_path(pkg, key)?;
+        let text = std::fs::read_to_string(&path)?;
+        let relative = path
+            .strip_prefix(&self.root)
+            .map_err(|_| Error::Invalid("组件不在工程内".into()))?;
+        let files = BTreeMap::from([(
+            relative.to_string_lossy().replace('\\', "/"),
+            journal::fnv_hex(text.as_bytes()),
+        )]);
+        Ok((self.parse_component(pkg, name, path, &text)?, files))
+    }
+
     pub fn load_component(&self, pkg: &Package, key: &str) -> Result<Component> {
         let (name, path) = self.component_path(pkg, key)?;
         let text = std::fs::read_to_string(&path)?;
-        let doc = parse(&text).map_err(|e| Error::Parse(format!("{}: {e}", path.display())))?;
+        self.parse_component(pkg, name, path, &text)
+    }
+
+    fn parse_component(
+        &self,
+        pkg: &Package,
+        name: String,
+        path: PathBuf,
+        text: &str,
+    ) -> Result<Component> {
+        let doc = parse(text).map_err(|e| Error::Parse(format!("{}: {e}", path.display())))?;
         Ok(Component {
             package: pkg.info.dir.clone(),
             name,

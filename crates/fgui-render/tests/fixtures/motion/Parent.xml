@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component size="64,48" bgColorEnabled="true" bgColor="#383838">
+  <displayList>
+    <component id="n1" name="twice" src="au3ng" fileName="MenuBar.xml" xy="0,0"/>
+    <component id="n2" name="stop" src="au3ng" fileName="MenuBar.xml" xy="0,12"/>
+    <graph id="n3" name="yoyo" xy="4,26" size="8,8" type="rect" lineSize="0" fillColor="#38d6b0"/>
+    <graph id="n4" name="clock" xy="4,38" size="8,8" type="rect" lineSize="0" fillColor="#e88642"/>
+  </displayList>
+  <transition name="probe" fps="24">
+    <item time="2" type="Transition" target="n1" value="move,2"/>
+    <item time="2" type="Transition" target="n2" value="move,-1"/>
+    <item time="7" type="Transition" target="n2" value="move,0"/>
+    <item time="2" type="XY" target="n3" tween="true" startValue="8,26" endValue="40,26" duration="8" repeat="1" yoyo="true" ease="Linear"/>
+    <item time="0" type="XY" target="n4" tween="true" startValue="4,38" endValue="44,38" duration="20" ease="Linear"/>
+  </transition>
+</component>

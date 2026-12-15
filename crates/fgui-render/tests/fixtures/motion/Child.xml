@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<component size="64,12">
+  <displayList>
+    <graph id="n5" name="dot" xy="4,2" size="8,8" type="rect" lineSize="0" fillColor="#65adfa"/>
+  </displayList>
+  <transition name="move" fps="12">
+    <item time="0" type="XY" target="n5" tween="true" startValue="8,2" endValue="40,2" duration="4" ease="Linear"/>
+  </transition>
+</component>

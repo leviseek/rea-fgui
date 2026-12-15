@@ -149,6 +149,13 @@ cargo run --locked --offline -p fgui-render --example motion_oracle -- "工程�
 
 离线复验透明度、缩放和颜色：`cargo test --locked --offline -p fgui-render --test motion_testview`。`tests/fixtures/motion/Probe.xml` 的三个区域分别测试 Linear 透明叠色、以 `(0.25, 0.75)` 为轴心的 Quad.Out 非等比缩放、Sine.InOut 颜色插值。`testview.json` 按采集顺序保存两轮官方 TestView 的第 0～13 帧，行格式为 `[实测秒数, 叠色 RGB, 缩放矩形左上及右下坐标（右下不含）, 颜色 RGB]`。两轮均在隔离工程中用该 XML 替换 `Builder/basic/RefreshButton.xml`，由插件以 0.05 倍速连续采集 `probe`，按实测底色 `#383838` 合成；已逐像素确认这些数据可还原全部 28 张官方图。测试对叠色和颜色逐通道限制差值 ≤1，缩放只允许边缘一像素内的差异，每轮至少 12 张缩放形状完全相同，每帧仍须通过整图 0.5% 门槛。
 
+嵌套动效：`cargo test --locked --offline -p fgui-render --test nested_testview -- --nocapture`。`crates/fgui-render/tests/fixtures/motion/Parent.xml` 和 `Child.xml` 在隔离工程中分别借用 Builder/basic/RefreshButton.xml 和 Builder/MenuBar.xml 的资源槽。TestView 以 0.05 倍速连续采集，每组 22 张，JSON 保存实测秒数与四个 8×8 方块的左边界，已逐像素核对能还原原图。四行依次为重复两次、第二实例、父级往返、父级时钟。
+
+- `finite.json`：父子均为 24 fps，第二实例播放三次且不带停止指令，按 `(n+0.19)/24` 秒采集，严格比较整图。
+- `nested.json`：原始 XML（24/12 fps），第二实例循环，第 7 帧发送 `move,0`。`control.json` 调换为 12/24 fps 并把循环改为四次。两组按 `(n+0.18)/24` 秒采集。TestView 中两组均表现为每秒 24 帧，第二实例越过停止点继续播放。原生按声明帧率换算并冻结在停止点。常规测试打印两组各行匹配数，只对原始组父级两行断言官方一致性，三组均检查倒序定位。
+
+严格复现两组已知差异：`cargo test --locked --offline -p fgui-render --test nested_testview mixed_fps_strict_parity -- --ignored --nocapture`，当前预期失败。TestView 的表现仍需与发布后的 SDK 核实。
+
 非循环动效也可用仓库已有的两张 `newVersionShow` 定格图复算：
 
 ```bash

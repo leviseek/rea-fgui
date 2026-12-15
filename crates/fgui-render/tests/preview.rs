@@ -2,6 +2,88 @@ use fgui_model::Project;
 use fgui_render::Renderer;
 use std::fs;
 
+fn motion_preview_fixture() -> (tempfile::TempDir, Project) {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().join("assets/P");
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("package.xml"),r#"<packageDescription id="abcdefgh"><resources><component id="a" name="Panel.xml" path="/"/></resources></packageDescription>"#).unwrap();
+    fs::write(dir.join("Panel.xml"),r##"<component size="64,40"><displayList>
+        <list id="empty" xy="0,0" size="64,20" touchable="false"/>
+        <graph id="box" type="rect" xy="0,24" size="4,4" lineSize="0" fillColor="#ff0000"/>
+    </displayList><transition name="slide"><item type="XY" target="box" time="0" tween="true" duration="4" startValue="-3,24" endValue="4,27" ease="Linear"/></transition></component>"##).unwrap();
+    let project = Project::open(tmp.path()).unwrap();
+    (tmp, project)
+}
+
+#[test]
+fn motion_preview_snaps_fractional_xy_toward_zero() {
+    let (_tmp, project) = motion_preview_fixture();
+    let pkg = &project.packages[0];
+    let base = project.load_component(pkg, "a").unwrap();
+    let clips = fgui_render::Transition::read_linked(&project, pkg, &base);
+    let mut renderer = Renderer::default();
+    for (frame, x, y) in [
+        (0.25, -2, 24),
+        (2., 0, 25),
+        (3.5, 3, 26),
+        (4., 4, 27),
+        (0.25, -2, 24),
+    ] {
+        let image = renderer
+            .render_transition(&project, pkg, &base, &Default::default(), &clips[0], frame)
+            .unwrap()
+            .pixels;
+        for py in 20..40 {
+            for px in 0..10 {
+                assert_eq!(
+                    image[(px as u32, py as u32)].0[0] == 255,
+                    (x..x + 4).contains(&px) && (y..y + 4).contains(&py),
+                    "frame={frame} pixel={px},{py}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn motion_preview_hides_design_list_marker_without_leaking_into_design() {
+    let (_tmp, project) = motion_preview_fixture();
+    let pkg = &project.packages[0];
+    let base = project.load_component(pkg, "a").unwrap();
+    let clips = fgui_render::Transition::read_linked(&project, pkg, &base);
+    let mut renderer = Renderer::default();
+    let marked = |frame: fgui_render::Frame| {
+        frame
+            .pixels
+            .rows()
+            .take(20)
+            .flatten()
+            .any(|p| p.0 != [32, 32, 32, 255])
+    };
+    let pages = Default::default();
+    assert!(marked(
+        renderer
+            .render_component(&project, pkg, &base, &pages)
+            .unwrap()
+    ));
+    assert!(!marked(
+        renderer
+            .render_transition(&project, pkg, &base, &pages, &clips[0], 0.)
+            .unwrap()
+    ));
+    assert!(marked(
+        renderer
+            .render_component(&project, pkg, &base, &pages)
+            .unwrap()
+    ));
+    renderer.enable_runtime_lists();
+    assert!(!marked(
+        renderer
+            .render_motions(&project, pkg, &base, &pages, &Default::default())
+            .unwrap()
+    ));
+}
+
 #[test]
 fn nested_motion_links_instance_clocks_and_stops() {
     let tmp = tempfile::tempdir().unwrap();

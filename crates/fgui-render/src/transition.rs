@@ -300,7 +300,14 @@ impl Transition {
                             let coord = |i: usize| {
                                 let v = mix(a[i], b[i]);
                                 match key {
-                                    "xy" => v.round(),
+                                    // TestView truncates the interpolated local position toward zero.
+                                    "xy" => {
+                                        if v.abs() < 1. {
+                                            0.
+                                        } else {
+                                            v.trunc()
+                                        }
+                                    }
                                     "size" => v.round().clamp(0., 65536.),
                                     _ => v,
                                 }

@@ -560,11 +560,15 @@ impl Scene<'_> {
             );
             return;
         }
-        for (i, a) in LIST_ALPHA.iter().enumerate() {
-            let x = b.x + (b.w - 18).div_euclid(2) + (i % 19) as i32;
-            let y = b.y + 5 + (i / 19) as i32;
-            if x >= clip.x && x < clip.x + clip.w && y >= clip.y && y < clip.y + clip.h {
-                self.frame.blend(x, y, [0, 0, 0, mul(*a, alpha)]);
+        // The interactive path returns above. Timelines and non-touchable runtime lists
+        // also omit the design marker, including lists inside nested components.
+        if self.renderer.live_lists.is_none() && self.local_motions.is_empty() {
+            for (i, a) in LIST_ALPHA.iter().enumerate() {
+                let x = b.x + (b.w - 18).div_euclid(2) + (i % 19) as i32;
+                let y = b.y + 5 + (i / 19) as i32;
+                if x >= clip.x && x < clip.x + clip.w && y >= clip.y && y < clip.y + clip.h {
+                    self.frame.blend(x, y, [0, 0, 0, mul(*a, alpha)]);
+                }
             }
         }
         self.frame.scroll(el, b, clip, mt + bottom + mb);

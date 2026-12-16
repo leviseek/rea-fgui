@@ -102,7 +102,7 @@ SAVE-API-SPLIT | F08 | Save 不同字段 | 拒绝直接写；显式合并后保�
 SAVE-API-ALL | F08 | SaveAll 第二标签冲突 | 拒绝整批，两份仍脏 | 仅进程内直接保存；菜单、文件监听及取消按钮未验 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/buffers.rs:61
 SAVE-API-LOCK | F08 | SaveAll 第二文件锁定 | 回滚第一份，两份仍脏 | 仅进程内直接保存；菜单、文件监听及取消按钮未验 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/buffers.rs:61
 SAVE-API-DELAY | F08 | 外改 3 秒后直接保存 | 拒写；取消保留草稿和磁盘，选择本地重试后撤销回 remote | 有意保护；未证明监听器触发或菜单弹窗 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/buffers.rs:61
-POINTER-TAB | F07 | 标签页右键关闭 | 四项有入口；窗口回放关闭右侧，含脏标签时批量关闭整批拒绝 | 单标签关闭右侧原生置灰；官方批量含草稿行为未验 | PARTIAL | E3/E3 | apps/gpui-viewer/src/desktop/pointer.rs:457
+POINTER-TAB | F07 | 标签页右键关闭 | 四项有入口；窗口回放关闭右侧，含脏标签时批量关闭整批拒绝 | 单标签关闭右侧原生置灰；官方批量含草稿行为未验 | PARTIAL | E3/E3 | apps/gpui-viewer/src/desktop/pointer.rs:461
 MENU-assets-ADD | F13 | 注册资源命令 | AddItem 成功，注册命令可派发 | 官方 Invoke 与原生 click；未核对鼠标入口或卸载后菜单外观 | MATCH | E4/E4 | crates/plugin-host/src/lib.rs:29
 MENU-assets-ARG | F13 | 菜单回调参数 | string:rea_parity_asset | 官方 Invoke 与原生 click；未核对鼠标入口或卸载后菜单外观 | MATCH | E4/E4 | crates/plugin-host/src/lib.rs:29
 MENU-assets-REMOVE | F13 | 撤销菜单注册 | RemoveItem 调用正常返回 | 官方 Invoke 与原生 click；未核对鼠标入口或卸载后菜单外观 | MATCH | E4/E4 | crates/plugin-host/src/lib.rs:29

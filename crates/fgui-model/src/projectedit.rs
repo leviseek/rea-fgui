@@ -3,6 +3,7 @@
 //! 与属性/结构编辑共用同一把工程写锁；`package.xml` 与组件文件都走原子写。
 //! 只负责「登记 + 落盘」，不做导入（PSD/Spine 等由 `fgui-import` 负责）。
 
+mod extract;
 use crate::{Error, Project, ProjectLock, Result};
 use fgui_xml::{escape, parse};
 use serde::Serialize;
@@ -91,7 +92,7 @@ pub(crate) fn normalize_path(path: &str) -> Result<String> {
     Ok(p)
 }
 
-fn validate_component_name(name: &str) -> Result<String> {
+pub(super) fn validate_component_name(name: &str) -> Result<String> {
     let name = name.trim();
     if name.is_empty() {
         return Err(Error::Invalid("组件名不能为空".into()));
@@ -113,6 +114,11 @@ fn validate_component_name(name: &str) -> Result<String> {
 
 fn add_resource_line(pkg_file: &Path, kind: &str, id: &str, name: &str, path: &str) -> Result<()> {
     let text = std::fs::read_to_string(pkg_file)?;
+    let out = resource_line(&text, kind, id, name, path)?;
+    crate::atomic::BatchWrite::new(vec![(pkg_file.to_owned(),text.into_bytes(),out.into_bytes())]).commit()
+}
+
+fn resource_line(text:&str,kind:&str,id:&str,name:&str,path:&str)->Result<String>{
     let close = "</resources>";
     let pos = text
         .rfind(close)
@@ -140,10 +146,8 @@ fn add_resource_line(pkg_file: &Path, kind: &str, id: &str, name: &str, path: &s
     out.push_str(&line);
     out.push_str(nl);
     out.push_str(&text[line_start..]);
-    crate::write_atomic(pkg_file, out.as_bytes())?;
-    let check = std::fs::read_to_string(pkg_file)?;
-    parse(&check).map_err(|e| Error::Invalid(format!("写入后 package.xml 非法：{e}")))?;
-    Ok(())
+    parse(&out).map_err(|e| Error::Invalid(format!("package.xml 非法：{e}")))?;
+    Ok(out)
 }
 
 impl Project {

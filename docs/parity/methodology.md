@@ -2,6 +2,8 @@
 
 ## 鼠标交互
 
+原生转换：用未修改的 --handles 副本配置 REA_PARITY_POINTER 与 FGUI_UI，GPUI 测试过滤 `extract_ -- --ignored --nocapture --test-threads=1`。窗口测试临时复制 Basic/Builder，实点菜单，确认取消、冲突与成功后重开。另一个测试在已登记资源后注入父编辑失败，核对清单原始字节与文件回滚，再验证被关联的 n73 不能提取。
+
 转换为组件：运行 `PYTHONUTF8=1 python scripts/gpui_parity_probe.py --create-component`，对 ImagePropsPanel 的 n71、n76 双选后冒泡右键，调用 createCom，在进程内读取弹窗并点取消，检查弹层数量、双选、文档修改状态及面板文件。见 [官方记录](evidence/create-component-official.tsv)。另用 `--confirm-component` 在新副本里点创建，记录保存父文档之前和之后的修改状态、选区数、父文件是否未改、子文件是否存在及 XML，见 [确认创建](evidence/confirm-component-official.tsv)。
 
 按钮替换：官方隔离副本执行 `PYTHONUTF8=1 python scripts/gpui_parity_probe.py --replace-button`，记录 ReplaceSelection 处理 n74、n73、n74、n74 的四次调用及保存结果。原生在未修改的 --handles 副本上运行 `replace_button_window`，检查右键搜索、替换关联两端、撤销重做、冷重开后的标题及关联。ColorInput 为按钮扩展，继续换成普通组件 TextPropsPanel 观察是否移除按钮覆盖。另运行 `--replace-bindings`、`replace_bindings_window`，在同一初始副本的 n74 加入图标和 button,1；官方先后完成四次替换，原生另验从保留绑定的 Checkbox_as 直接换为缺少对应控制器的 TextPropsPanel 被拒。

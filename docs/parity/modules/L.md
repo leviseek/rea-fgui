@@ -38,7 +38,7 @@ FLOW-L03-02 | L03 | 缩放缩略图后比较首个可见项 | 两栏显示 → �
 CMD-192 | L10 | 使用外部程序打开 | 待查原生独立触发路径 | 快捷键管理器确认功能登记；需实际操作 | UNKNOWN | E1/E0 | apps/gpui-viewer/src/desktop/official.rs:764
 CMD-24 | L10 | 在文件管理器中打开 | 待查原生独立触发路径 | 快捷键管理器确认功能登记；需实际操作 | UNKNOWN | E1/E0 | apps/gpui-viewer/src/desktop/official.rs:764
 REF-CROSS-SRC | L10 | 反查跨包 src | find_refs 包含 ImagePropsPanel.xml n72；XML 逐项核对 15 个命中 | 仅 n72 的目标关系有双端取证；未验证官方依赖面板 | MATCH | E4/E4 | crates/fgui-model/src/lib.rs:761
-POINTER-REVEAL | L02 | 跨包实例右键在库中显示 | 单栏和双栏定位并打开源组件，定位不修改文档 | 只验 n72 或文本按钮的稳定状态；非所有控件和像素时序 | PARTIAL | E3/E3 | apps/gpui-viewer/src/desktop.rs:911
+POINTER-REVEAL | L02 | 跨包实例右键在库中显示 | 单栏和双栏定位并打开源组件，定位不修改文档 | 只验 n72 或文本按钮的稳定状态；非所有控件和像素时序 | PARTIAL | E3/E3 | apps/gpui-viewer/src/desktop.rs:916
 POINTER-LIB-FILE | L02 | 组件右键重命名 | 从 ColorInputWithPreset 右击相邻文件，选中并带出 ColorInput.xml | 官方手动选行并调用 Show；未证实右击选区、动态置灰及命令执行结果 | PARTIAL | E3/E3 | apps/gpui-viewer/src/desktop/pointer.rs:309
 POINTER-LIB-IMAGE | L02 | 图片右键重命名 | 带出 hue_arrow.png；取消从图片新建后普通创建回到当前文档目录 | 官方手动选行并调用 Show；未证实右击选区、动态置灰及命令执行结果 | PARTIAL | E3/E3 | apps/gpui-viewer/src/desktop/pointer.rs:309
 POINTER-LIB-FOLDER | L02 | 目录右键新建组件 | 保存后打开 ContextChild.xml，重开核对组件和子目录 | 官方手动选行并调用 Show；未证实右击选区、动态置灰及命令执行结果 | PARTIAL | E3/E3 | apps/gpui-viewer/src/desktop/pointer.rs:309

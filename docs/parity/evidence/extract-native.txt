@@ -1,0 +1,5 @@
+test desktop::stage::window_tests::extract_component_window ... EXTRACT escape=clean conflict=preserved external-parent=blocked registry=unchanged
+EXTRACT cancel=clean created=Component1.xml parent=draft n71=4,6 selection=1
+EXTRACT undo=ok redo=ok reopen=125x44 n71=0,0 n76=83,24 pkg=nk9ejx23
+test desktop::stage::window_tests::extract_rollback_window ... EXTRACT rejected-parent=rolled-back reference=blocked
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 162 filtered out; finished in 3.37s

@@ -349,9 +349,11 @@ impl Workspace {
         op.element = id.clone();
         self.apply(vec![Command::Struct(op)], None)
     }
-    pub fn remove_selected(&mut self) -> Result<(), String> {
+    pub(super) fn check_selection_references(
+        &self,
+        selection: &[(usize, String)],
+    ) -> Result<(), String> {
         let base = self.structural_op("remove")?;
-        let selection = self.structure_selection()?;
         let pkg = self
             .project
             .package(&base.package)
@@ -370,6 +372,12 @@ impl Workspace {
         if referenced(&comp.doc.root, &ids) {
             return Err("选中元素仍被引用，请先解除关联".into());
         }
+        Ok(())
+    }
+    pub fn remove_selected(&mut self) -> Result<(), String> {
+        let base = self.structural_op("remove")?;
+        let selection = self.structure_selection()?;
+        self.check_selection_references(&selection)?;
         let commands = selection
             .into_iter()
             .rev()

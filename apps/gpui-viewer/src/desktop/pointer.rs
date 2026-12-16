@@ -428,6 +428,10 @@ impl Editor {
                 }
                 return;
             }
+            "extract" => {
+                self.start_extract(window, cx);
+                return;
+            }
             "exchange" => self.ws.exchange_positions().map(|_| "已交换位置"),
             "cut" => self.ws.cut_selection().map(|_| "已剪切选区"),
             "clear" => {
@@ -538,6 +542,12 @@ impl Editor {
                         "替换元件",
                         "",
                         selected && self.ws.can_replace_instance(),
+                    ),
+                    (
+                        "extract",
+                        "转换为组件",
+                        "",
+                        selected && edit && self.ws.can_extract_component(),
                     ),
                     (
                         "reveal",

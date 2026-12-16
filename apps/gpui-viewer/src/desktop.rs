@@ -1,6 +1,7 @@
 mod bitmap_font;
 mod docks;
 mod drafts;
+mod extract;
 mod movieclip;
 pub(crate) mod official;
 mod pickers;
@@ -201,6 +202,8 @@ struct Editor {
     popup_focus: gpui::FocusHandle,
     popup: Option<pointer::Popup>,
     replacing: bool,
+    extracting: Option<(String, String)>,
+    extract_name: Entity<TextInput>,
     replace_query: Entity<TextInput>,
     preview: Preview,
     ws: Workspace,
@@ -291,6 +294,8 @@ impl Editor {
             popup_focus: cx.focus_handle(),
             popup: None,
             replacing: false,
+            extracting: None,
+            extract_name: cx.new(|cx| TextInput::new("组件名称", cx)),
             replace_query,
             ws,
             search,
@@ -4026,6 +4031,9 @@ impl Render for Editor {
                             .child(self.status.clone()),
                     ),
             )
+            .when(self.extracting.is_some(), |d| {
+                d.child(gpui::deferred(self.extract_dialog(cx)).with_priority(6))
+            })
             .when_some(self.popup.clone(), |d, p| {
                 d.child(self.context_popup(p, window, cx))
             })

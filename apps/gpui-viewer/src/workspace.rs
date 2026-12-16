@@ -7,6 +7,7 @@ mod canvas;
 mod catalog;
 pub use catalog::{publish_all, publish_branch, publish_definition, publish_package};
 mod controllers;
+mod extract;
 mod groups;
 mod lists;
 mod motion;

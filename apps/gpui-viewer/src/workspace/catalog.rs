@@ -363,7 +363,7 @@ impl Workspace {
         self.filter(&query);
         Ok(())
     }
-    fn refresh_added(&mut self) -> Result<(), String> {
+    pub(super) fn refresh_added(&mut self) -> Result<(), String> {
         self.refresh_catalog(None)
     }
     fn refresh_catalog(&mut self, moved: Option<(usize, &str)>) -> Result<(), String> {

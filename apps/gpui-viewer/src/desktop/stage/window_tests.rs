@@ -2031,6 +2031,229 @@ fn choose_replacement(
     replace(cx, id, query, row);
 }
 
+#[gpui::test]
+#[ignore = "requires unmodified Builder UI probe"]
+async fn extract_component_window(cx: &mut gpui::TestAppContext) {
+    let tmp = isolated_builder_panel();
+    let path = tmp
+        .path()
+        .join("assets/Builder/inspectors/ImagePropsPanel.xml");
+    let original = fs::read(&path).unwrap();
+    let project = fgui_model::Project::open(tmp.path()).unwrap();
+    let (editor, cx) = cx.add_window_view(|window, cx| {
+        let mut v = Editor::new(Workspace::editor(project), window, cx);
+        let i = v.ws.entries.iter().position(|e| e.id == "pstgu6v").unwrap();
+        v.ws.open(i).unwrap();
+        v.ws.clear_selection();
+        v
+    });
+    cx.simulate_resize(size(px(1320.), px(800.)));
+    cx.run_until_parked();
+    let center = |id: &str| {
+        editor.read_with(cx, |v, _| {
+            let d = v.ws.doc().unwrap();
+            let stage = &v.preview.stage;
+            let i = d
+                .elements
+                .iter()
+                .filter(|e| e.depth == 1)
+                .position(|e| e.id == id)
+                .unwrap();
+            stage
+                .transform()
+                .rect(stage.hits.rect(i).unwrap().map(|v| v as f32))
+                .center()
+        })
+    };
+    let (a, b) = (center("n71"), center("n76"));
+
+    let click = |cx: &mut gpui::VisualTestContext, label: &'static str| {
+        let pos = cx
+            .debug_bounds(label)
+            .unwrap_or_else(|| panic!("missing {label}"))
+            .center();
+        cx.simulate_mouse_move(pos, None, Modifiers::default());
+        cx.simulate_click(pos, Modifiers::default());
+        cx.run_until_parked();
+    };
+    let open = |cx: &mut gpui::VisualTestContext| {
+        cx.simulate_mouse_move(b, None, Modifiers::default());
+        cx.simulate_mouse_down(b, MouseButton::Right, Modifiers::default());
+        cx.simulate_mouse_up(b, MouseButton::Right, Modifiers::default());
+        cx.run_until_parked();
+        click(cx, "context-extract");
+    };
+    let child = path.with_file_name("Component1.xml");
+    let registry = tmp.path().join("assets/Builder/package.xml");
+    let before = fs::read(&registry).unwrap();
+    cx.simulate_click(a, Modifiers::default());
+    cx.run_until_parked();
+    cx.simulate_mouse_move(b, None, Modifiers::default());
+    cx.simulate_click(
+        b,
+        Modifiers {
+            shift: true,
+            ..Default::default()
+        },
+    );
+    cx.run_until_parked();
+    assert_eq!(
+        editor.read_with(cx, |v, _| v.ws.doc().unwrap().selection().len()),
+        2
+    );
+    open(cx);
+    click(cx, "extract-cancel");
+    assert!(!child.exists());
+    assert_eq!(fs::read(&registry).unwrap(), before);
+    assert!(editor.read_with(cx, |v, _| !v.ws.any_dirty()
+        && v.ws.doc().unwrap().selection().len() == 2));
+    open(cx);
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert!(editor.read_with(cx, |v, _| v.extracting.is_none() && !v.ws.any_dirty()));
+    open(cx);
+    // A conflicting file appears while the dialog is open. Do not overwrite it.
+    fs::write(&child, b"external child").unwrap();
+    click(cx, "extract-confirm");
+    assert!(editor.read_with(cx, |v, _| v
+        .extracting
+        .as_ref()
+        .is_some_and(|(_, msg)| !msg.is_empty())
+        && !v.ws.any_dirty()));
+    assert_eq!(fs::read(&child).unwrap(), b"external child");
+    assert_eq!(fs::read(&registry).unwrap(), before);
+    fs::remove_file(&child).unwrap();
+    fs::write(
+        &path,
+        [original.as_slice(), b"\n<!-- external -->"].concat(),
+    )
+    .unwrap();
+    click(cx, "extract-confirm");
+    assert!(!child.exists());
+    assert_eq!(fs::read(&registry).unwrap(), before);
+    assert!(editor.read_with(cx, |v, _| v.extracting.is_some() && !v.ws.any_dirty()));
+    fs::write(&path, &original).unwrap();
+    println!("EXTRACT escape=clean conflict=preserved external-parent=blocked registry=unchanged");
+    click(cx, "extract-confirm");
+    editor.read_with(cx, |v, cx| {
+        assert!(
+            child.exists(),
+            "status={} dialog={:?} name={}",
+            v.status,
+            v.extracting,
+            v.extract_name.read(cx).content
+        )
+    });
+    let child_bytes = fs::read(&child).unwrap();
+    let check = |cx: &mut gpui::VisualTestContext| {
+        editor.read_with(cx, |v, _| {
+            let doc = v.ws.doc().unwrap();
+            assert!(v.ws.any_dirty());
+            assert_eq!(doc.selection().len(), 1);
+            let node = &doc.elements[doc.node];
+            assert_eq!(node.id, "n71");
+            assert_eq!(node.kind, "component");
+            assert_eq!(node.attrs["xy"], "4,6");
+            assert_eq!(node.attrs["fileName"], "inspectors/Component1.xml");
+            assert!(!node.attrs.contains_key("size"));
+            assert!(!doc.elements.iter().any(|e| e.id == "n76"));
+            assert_eq!(
+                v.ws.entries[v.instance_source().unwrap()].id,
+                node.attrs["src"]
+            );
+        })
+    };
+    check(cx);
+    assert_eq!(fs::read(&path).unwrap(), original);
+    println!("EXTRACT cancel=clean created=Component1.xml parent=draft n71=4,6 selection=1");
+    editor.update_in(cx, |v, _, cx| v.history(false, cx));
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| {
+        let doc = v.ws.doc().unwrap();
+        assert!(doc
+            .elements
+            .iter()
+            .any(|e| e.id == "n71" && e.kind == "text"));
+        assert!(doc
+            .elements
+            .iter()
+            .any(|e| e.id == "n76" && e.attrs["xy"] == "87,30"));
+    });
+    editor.update_in(cx, |v, _, cx| v.history(true, cx));
+    cx.run_until_parked();
+    check(cx);
+    editor.update_in(cx, |v, _, cx| {
+        v.ws.flush_tabs(&[v.ws.active]).unwrap();
+        cx.notify();
+    });
+    assert_eq!(fs::read(&child).unwrap(), child_bytes);
+    let project = fgui_model::Project::open(tmp.path()).unwrap();
+    let pkg = project.package("Builder").unwrap();
+    let parent = project
+        .load_component(pkg, "pstgu6v")
+        .unwrap()
+        .display_elements();
+    let instance = parent.iter().find(|e| e.id == "n71").unwrap();
+    let extracted = project.load_component(pkg, &instance.attrs["src"]).unwrap();
+    assert_eq!(extracted.doc.root.attr("size"), Some("125,44"));
+    let nodes = extracted.display_elements();
+    assert_eq!(nodes.len(), 2);
+    assert_eq!(nodes[0].id, "n71");
+    assert_eq!(nodes[0].attrs["text"], "颜色");
+    assert_eq!(nodes[0].attrs["xy"], "0,0");
+    assert_eq!(nodes[1].id, "n76");
+    assert_eq!(nodes[1].attrs["xy"], "83,24");
+    assert_eq!(nodes[1].attrs["pkg"], "nk9ejx23");
+    assert_eq!(nodes[1].attrs["src"], "au3n69");
+    println!("EXTRACT undo=ok redo=ok reopen=125x44 n71=0,0 n76=83,24 pkg=nk9ejx23");
+}
+
+#[gpui::test]
+#[ignore = "requires unmodified Builder UI probe"]
+async fn extract_rollback_window(_cx: &mut gpui::TestAppContext) {
+    let tmp = isolated_builder_panel();
+    let project = fgui_model::Project::open(tmp.path()).unwrap();
+    let package = tmp.path().join("assets/Builder");
+    let registry = package.join("package.xml");
+    let before = fs::read(&registry).unwrap();
+    let child = package.join("inspectors/Rejected.xml");
+    let err = project
+        .create_extracted_component(
+            "Builder",
+            "pstgu6v",
+            "Rejected",
+            [4, 6],
+            [125, 44],
+            &["n71".into(), "n76".into()],
+            |_, _| {
+                assert!(child.exists());
+                assert_ne!(fs::read(&registry).unwrap(), before);
+                Err("parent failed".to_owned())
+            },
+        )
+        .unwrap_err();
+    assert!(err.to_string().contains("parent failed"));
+    assert_eq!(fs::read(&registry).unwrap(), before);
+    assert!(!child.exists());
+    let mut ws = Workspace::editor(project);
+    let idx = ws.entries.iter().position(|e| e.id == "pstgu6v").unwrap();
+    ws.open(idx).unwrap();
+    let row = ws
+        .doc()
+        .unwrap()
+        .elements
+        .iter()
+        .position(|e| e.id == "n73")
+        .unwrap();
+    ws.select_only(row);
+    assert!(!ws.can_extract_component());
+    assert!(ws.extract_component("Rejected").is_err());
+    assert!(!ws.any_dirty());
+    assert!(!child.exists());
+    assert_eq!(fs::read(&registry).unwrap(), before);
+    println!("EXTRACT rejected-parent=rolled-back reference=blocked");
+}
+
 fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &Path) {
     redraw(window, cx);
     redraw(window, cx);

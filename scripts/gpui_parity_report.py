@@ -50,7 +50,7 @@ def report(tables,check,assets):
     def atom(key,old,title,entry,ref,steps,expected,actual,gap,code,status='UNKNOWN',priority='P1',oe='E1',ne='E2',test='',pre='已打开隔离工程副本'):
         if test.endswith('.py'):
             if not (BASE/'scripts'/test).is_file():raise ValueError(test)
-        elif test in ('pointer_menu_window','reveal_source_window','library_context_window','image_hover_window','stage_hover_window','resize_handles_window','resize_inherited_window','context_targets_window','exchange_position_window','replace_instance_window','replace_button_window','replace_bindings_window'):
+        elif test in ('pointer_menu_window','reveal_source_window','library_context_window','image_hover_window','stage_hover_window','resize_handles_window','resize_inherited_window','context_targets_window','exchange_position_window','replace_instance_window','replace_button_window','replace_bindings_window','extract_component_window','extract_rollback_window'):
             if 'fn '+test+'(' not in read(BASE/(desk+'/stage/window_tests.rs')):raise ValueError(test)
         elif test and test not in read(BASE/(ws+'/tests.rs')):raise ValueError(test)
         add(dict(id=key,legacy_id=old,module=legacy[old]['title'],feature=title,official_entry=entry,official_evidence=ref,prerequisites=pre,steps=steps,expected=expected,native_entry=legacy[old]['entry'],native_source=code,actual=actual,gap=gap,status=status,priority=priority,official_level=oe,native_level=ne,test_refs=test,acceptance=expected if oe in ('E3','E4') else steps+'；对照双方结果，补录官方实测后判定',dependencies=[]))
@@ -750,6 +750,21 @@ P05:28=发布当前包 208=仅发布定义'''
             raise ValueError('review incompatible replacement')
     atom('POINTER-REPLACE-BINDINGS','C05','按钮图标与控制器替换保护','ImagePropsPanel / n74',binding_ref,'运行 --replace-bindings 和 replace_bindings_window','官方保留按钮图标，首次保存省略样本控制器属性，换普通组件移除按钮覆盖','原生保留兼容单绑定、标题、图标与关联；目标缺少控制器或非按钮时拒绝有损替换','有意保留原始绑定；未测多控制器、运行时页效果和官方为何省略该属性',source(ws+'/structure.rs','pub fn replace_instance('),'PARTIAL','P1','E3','E3','replace_bindings_window')
     tables['features'][-1].update(native_evidence=binding_capture,native_entry='GPUI VisualTestContext')
+    extract_ref='evidence/confirm-component-official.tsv'
+    extract_native='evidence/extract-native.txt'
+    cancelled=read(OUT/'evidence/create-component-official.tsv')
+    confirmed=read(OUT/extract_ref)
+    extracted=read(OUT/extract_native)
+    if ('closed\t2\t3\tfalse\t2' not in cancelled or not cancelled.rstrip().endswith('PASS') or
+            not confirmed.rstrip().endswith('PASS') or any(part not in confirmed for part in (
+                'command\tcreateCom\t转换为组件\tfalse\t2','created\ttrue\t1\ttrue\ttrue',
+                'saved\tfalse\t1\tfalse\ttrue','inspectors/Component1.xml','size="125,44"','xy="0,0"','xy="83,24"')) or
+            any(part not in extracted for part in ('escape=clean conflict=preserved external-parent=blocked registry=unchanged',
+                'cancel=clean created=Component1.xml parent=draft n71=4,6 selection=1','undo=ok redo=ok reopen=125x44 n71=0,0 n76=83,24 pkg=nk9ejx23',
+                'rejected-parent=rolled-back reference=blocked','2 passed; 0 failed'))):
+        raise ValueError('review component extraction captures')
+    atom('POINTER-EXTRACT','C05','右键转换为组件','ImagePropsPanel / n71 n76',extract_ref,'详见 methodology.md，回放 extract_component_window 和 extract_rollback_window','双选提取成 125×44 的同包组件，子文件先写、父文档待保存','确认、取消、资源冲突、回滚、撤销重做及重开验证通过','仅主干同目录显式尺寸；不支持变换、组及关联迁移。撤销保留新资源，未对比官方撤销',source(ws+'/extract.rs','pub fn extract_component('),'PARTIAL','P1','E3','E3','extract_component_window')
+    tables['features'][-1].update(native_evidence=extract_native,native_entry='GPUI VisualTestContext')
     menuref='evidence/assets-menu.tsv'
     events=['asset-added','asset-click:string:rea_parity_asset','asset-removed']
     if read(OUT/menuref).splitlines() != (['official\tversion\t6.1.4']+['official\t'+s for s in events+['PASS']]+['native\t'+s for s in events]):

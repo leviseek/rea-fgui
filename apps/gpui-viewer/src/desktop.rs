@@ -1,4 +1,5 @@
 mod docks;
+mod drafts;
 mod movieclip;
 pub(crate) mod official;
 mod project;
@@ -169,6 +170,7 @@ struct Editor {
     layer_search: Entity<TextInput>,
     value: Entity<TextInput>,
     editing: Option<(String, String)>,
+    drafts: std::collections::BTreeMap<usize, drafts::Draft>,
     status: String,
 }
 impl Editor {
@@ -209,16 +211,7 @@ impl Editor {
         })
         .detach();
         let value = cx.new(|cx| TextInput::new("输入属性值", cx));
-        cx.observe(&value, |this, _, cx| {
-            if this
-                .editing
-                .as_ref()
-                .is_some_and(|(k, _)| k == "组件尺寸" || k.starts_with("列表 · "))
-            {
-                cx.notify();
-            }
-        })
-        .detach();
+        cx.observe(&value, |_, _, cx| cx.notify()).detach();
         cx.observe(&search, |this, field, cx| {
             if this.skin.is_none() || this.docks.library == docks::LibraryPage::Search {
                 this.ws.filter(field.read(cx).content.as_ref());
@@ -266,6 +259,7 @@ impl Editor {
             relation_target: None,
             percent: false,
             editing: None,
+            drafts: Default::default(),
             status,
         }
     }
@@ -319,7 +313,21 @@ impl Editor {
                 cx.notify();
                 return;
             }
-            let result = if key == "新建包" {
+            let result = if matches!(key.as_str(), "重命名资源" | "移动资源" | "图片缩放")
+            {
+                let result = self
+                    .project_tools
+                    .selected
+                    .ok_or_else(|| String::from("请先选中资源"))
+                    .and_then(|i| self.ws.edit_resource(i, key, value));
+                if result.is_ok() {
+                    self.preview.key = None;
+                    self.preview.renderer = Default::default();
+                    self.docks.library = docks::LibraryPage::Resources;
+                    self.search.update(cx, |f, cx| f.set(String::new(), cx));
+                }
+                result
+            } else if key == "新建包" {
                 let name = value.trim().to_owned();
                 let result = self.ws.add_package(&name);
                 if result.is_ok() {
@@ -688,6 +696,14 @@ impl Editor {
                                         },
                                     )
                                     .on_click(cx.listener(move |this, _, _, cx| {
+                                        if !this.editing.as_ref().is_some_and(|(key, _)| {
+                                            matches!(
+                                                key.as_str(),
+                                                "重命名资源" | "移动资源" | "图片缩放"
+                                            )
+                                        }) {
+                                            this.project_tools.selected = entry;
+                                        }
                                         match entry {
                                             None => this.ws.toggle(&key),
                                             Some(j) if this.resource_kind(j) == "movieclip" => {
@@ -721,11 +737,7 @@ impl Editor {
                                                 }
                                             }
                                             Some(j) => {
-                                                if this.leave(cx) {
-                                                    if let Err(e) = this.ws.open(j) {
-                                                        this.status = e;
-                                                    }
-                                                }
+                                                this.open_tab(j, cx);
                                             }
                                         }
                                         cx.notify();
@@ -1390,6 +1402,55 @@ impl Editor {
         }
         panel.child(bar)
     }
+    fn color_choices(&self, key: &str, cx: &mut Context<Self>) -> Div {
+        let mut row = div();
+        if !matches!(key, "color" | "fillColor" | "lineColor") {
+            return row;
+        }
+        let raw = self.value.read(cx).content.as_ref();
+        let alpha = raw
+            .strip_prefix('#')
+            .filter(|s| s.len() == 8 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+            .map_or("", |s| &s[..2]);
+        row = row.flex().flex_wrap().gap_1().mt_2();
+        for color in [
+            0xffffffu32,
+            0x999999,
+            0x383838,
+            0x000000,
+            0xf26459,
+            0xffbe55,
+            0xffee84,
+            0x55c98c,
+            0x38b7ce,
+            0x4b91ff,
+            0x8568dd,
+            0xd87ab2,
+        ] {
+            let value = format!("#{alpha}{color:06X}");
+            let selected = raw.eq_ignore_ascii_case(&value);
+            row = row.child(
+                div()
+                    .id(("swatch", color as usize))
+                    .size(px(24.))
+                    .bg(rgb(color))
+                    .border_2()
+                    .border_color(rgb(if selected { 0xaecbf0 } else { 0x292828 }))
+                    .cursor_pointer()
+                    .hover(|s| s.border_color(rgb(0xffffff)))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.value.update(cx, |f, cx| f.set(value.clone(), cx));
+                        window.focus(&this.value.focus_handle(cx));
+                    })),
+            );
+        }
+        div().child(row).child(
+            div()
+                .text_xs()
+                .mt_1()
+                .child("输入 #RRGGBB 或 #AARRGGBB，选色保留透明度"),
+        )
+    }
     fn edit_form(&self, cx: &mut Context<Self>) -> Div {
         if self.editing.as_ref().is_some_and(|(k, _)| k == "目标包") {
             return self.choose_package(cx);
@@ -1419,6 +1480,19 @@ impl Editor {
                                 .or_else(|| self.target_package())
                                 .unwrap_or("");
                             format!("{key} · {folder}/ · {width}×{height}，请输入名称")
+                        } else if matches!(key.as_str(), "重命名资源" | "移动资源" | "图片缩放")
+                        {
+                            let path = self
+                                .project_tools
+                                .selected
+                                .and_then(|i| self.ws.entries.get(i))
+                                .map_or("", |e| e.path.as_str());
+                            let help = match key.as_str() {
+                                "图片缩放" => "普通 / 平铺 / 九宫格中心区 x,y,宽,高",
+                                "移动资源" => "输入包内目录，如 /images/",
+                                _ => "请输入含扩展名的文件名",
+                            };
+                            format!("{path} · {help}")
                         } else if key == "列表 · 删除项" {
                             "删除当前项及全部子节点，输入“删除”确认".to_string()
                         } else if key.starts_with("删除") {
@@ -1428,6 +1502,24 @@ impl Editor {
                         },
                     )
                     .child(self.value.clone())
+                    .child(self.color_choices(key, cx))
+                    .child({
+                        let choices: &[&'static str] = match key.as_str() {
+                            "align" => &["left", "center", "right"],
+                            "vAlign" => &["top", "middle", "bottom"],
+                            "bold" | "italic" | "underline" => &["true", "false"],
+                            "图片缩放" => &["普通", "平铺"],
+                            _ => &[],
+                        };
+                        div()
+                            .flex()
+                            .gap_1()
+                            .children(choices.iter().copied().map(|v| {
+                                button(v).on_click(cx.listener(move |this, _, _, cx| {
+                                    this.value.update(cx, |f, cx| f.set(v.into(), cx))
+                                }))
+                            }))
+                    })
                     .child(self.list_picker(key, cx))
                     .child(
                         div()
@@ -1688,6 +1780,13 @@ impl Editor {
                     ("icon", "图标"),
                     ("url", "资源地址"),
                     ("fontSize", "字号"),
+                    ("align", "水平对齐"),
+                    ("vAlign", "垂直对齐"),
+                    ("leading", "行距"),
+                    ("letterSpacing", "字距"),
+                    ("bold", "粗体"),
+                    ("italic", "斜体"),
+                    ("underline", "下划线"),
                     ("frame", "帧序号"),
                     ("font", "字体"),
                     ("type", "类型"),
@@ -1712,7 +1811,23 @@ impl Editor {
                 {
                     continue;
                 }
-                if let Some(value) = node.attrs.get(key) {
+                let text_kind = matches!(node.kind.as_str(), "text" | "richtext" | "inputtext");
+                let default = if text_kind {
+                    match key {
+                        "fontSize" => Some("12"),
+                        "font" => Some(""),
+                        "color" => Some("#000000"),
+                        "align" => Some("left"),
+                        "vAlign" => Some("top"),
+                        "leading" => Some("3"),
+                        "letterSpacing" => Some("0"),
+                        "bold" | "italic" | "underline" => Some("false"),
+                        _ => None,
+                    }
+                } else {
+                    None
+                };
+                if let Some(value) = node.attrs.get(key).map(String::as_str).or(default) {
                     if first {
                         pane = pane.child(workbench::section(title));
                         first = false;
@@ -1722,7 +1837,10 @@ impl Editor {
                         key,
                         label,
                         value,
-                        self.ws.writable() && !node.id.is_empty() && editable(key, value),
+                        self.ws.writable()
+                            && !node.id.is_empty()
+                            && !crate::workspace::locked(node)
+                            && editable(key, value),
                         cx,
                     ));
                 }
@@ -1815,6 +1933,12 @@ impl Render for Editor {
             } else {
                 workbench::toolbar()
                     .child(workbench::brand("设计"))
+                    .when(!self.drafts.is_empty(), |d| {
+                        d.child(
+                            button("全部保存")
+                                .on_click(cx.listener(|this, _, _, cx| this.save_all(cx))),
+                        )
+                    })
                     .child(button("打开工程").on_click(
                         cx.listener(|this, _, w, cx| this.project_action("打开工程", w, cx)),
                     ))
@@ -1875,9 +1999,7 @@ impl Render for Editor {
                             .on_click(cx.listener(|this, _, _, cx| this.history(true, cx))),
                     )
                     .child(button("关闭当前").on_click(cx.listener(|this, _, _, cx| {
-                        if this.leave(cx) {
-                            this.ws.close();
-                        }
+                        this.close_tab(cx);
                     })))
             };
         let tabs = div()
@@ -1890,6 +2012,17 @@ impl Render for Editor {
             .children(self.ws.tabs.iter().enumerate().map(|(i, doc)| {
                 div()
                     .id(("tab", i))
+                    .when(self.dirty_tab(i, cx), |d| {
+                        d.child(
+                            div()
+                                .absolute()
+                                .top(px(3.))
+                                .left(px(3.))
+                                .size(px(6.))
+                                .rounded_full()
+                                .bg(rgb(0xffb85c)),
+                        )
+                    })
                     .flex_none()
                     .flex()
                     .items_center()
@@ -1952,8 +2085,8 @@ impl Render for Editor {
                                     .child(skin.part("close", false).region([0, 0, 20, 20]))
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         cx.stop_propagation();
-                                        if this.ws.active == i && this.leave(cx) {
-                                            this.ws.close();
+                                        if this.ws.active == i {
+                                            this.close_tab(cx);
                                         }
                                     })),
                             )
@@ -1970,9 +2103,8 @@ impl Render for Editor {
                         )
                     })
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        if this.leave(cx) {
-                            this.ws.active = i;
-                        }
+                        let entry = this.ws.tabs[i].entry;
+                        this.open_tab(entry, cx);
                     }))
             }));
         let canvas = self.canvas_pane(window, cx);
@@ -2288,7 +2420,13 @@ fn open_project_window(project: Project, cx: &mut App) -> Result<(), String> {
         },
         |window, cx| {
             window.set_window_title("REA · 组件工作区");
-            cx.new(|cx| Editor::new(workspace, window, cx))
+            let editor = cx.new(|cx| Editor::new(workspace, window, cx));
+            let weak = editor.downgrade();
+            window.on_window_should_close(cx, move |_, cx| {
+                weak.update(cx, |editor, cx| editor.can_close_editor(cx))
+                    .unwrap_or(true)
+            });
+            editor
         },
     )
     .map_err(|e| e.to_string())?;

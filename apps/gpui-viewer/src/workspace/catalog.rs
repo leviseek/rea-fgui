@@ -31,6 +31,8 @@ impl Workspace {
                                         && a.name == b.name
                                         && a.path == b.path
                                         && a.kind == b.kind
+                                        && a.scale == b.scale
+                                        && a.scale9 == b.scale9
                                         && a.branch_owned == b.branch_owned
                                 })
                     })
@@ -45,7 +47,104 @@ impl Workspace {
 
         Ok(current)
     }
+    /// Only the addressed entry may change its path; identity and open tab
+    /// indices are preserved across registry reloads.
+    pub fn edit_resource(&mut self, index: usize, op: &str, value: &str) -> Result<(), String> {
+        use std::path::Path;
+        self.require_main()?;
+        let current = self.checked_project()?;
+        let e = self.entries.get(index).ok_or("请先在资源库选择资源")?;
+        let pkg = &current.packages[e.package];
+        let r = &pkg.info.resources[e.resource];
+        let dir = &pkg.info.dir;
+        let source = pkg.resource_file(r);
+        if !source.is_file() {
+            return Err("资源文件不存在".into());
+        }
+        let value = value.trim();
+        let mut moved = None;
+        match op {
+            "重命名资源" | "移动资源" => {
+                if self.tabs.iter().any(|t| t.entry == index) {
+                    return Err("请先关闭该组件的文档标签".into());
+                }
+                if !current
+                    .find_refs(dir, &r.id)
+                    .map_err(|e| e.to_string())?
+                    .is_empty()
+                {
+                    return Err("此资源仍有引用，请先解除引用".into());
+                }
+                if value.is_empty()
+                    || value.contains(['\\', ':', '*', '?', '"', '<', '>', '|'])
+                    || value.chars().any(char::is_control)
+                    || value
+                        .split('/')
+                        .any(|s| s.ends_with('.') || s.ends_with(' '))
+                {
+                    return Err("请输入合法的文件名或包内路径".into());
+                }
+                let report = if op == "重命名资源" {
+                    if value.contains('/')
+                        || Path::new(value).extension() != Path::new(&r.name).extension()
+                    {
+                        return Err("请保留扩展名，名称中不能包含目录".into());
+                    }
+                    current.rename_resource(dir, &r.id, value)
+                } else {
+                    if !value.starts_with('/') || value.contains("//") {
+                        return Err("包内目录须以 / 开头，例如 /images/".into());
+                    }
+                    current.move_resource(dir, &r.id, value)
+                }
+                .map_err(|e| e.to_string())?;
+                moved = Some(format!("{dir}{}{}", report.path, report.name));
+            }
+            "图片缩放" => {
+                let (mode, grid) = match value {
+                    "tile" | "平铺" => ("tile", None),
+                    "normal" | "普通" => ("normal", None),
+                    _ => {
+                        let parts = value
+                            .split(',')
+                            .map(|n| n.trim().parse::<i32>())
+                            .collect::<Result<Vec<_>, _>>()
+                            .map_err(|_| "九宫格需要 x,y,宽,高 四个整数")?;
+                        let [x, y, w, h]: [i32; 4] =
+                            parts.try_into().map_err(|_| "九宫格需要四个值")?;
+                        let (iw, ih) = image::image_dimensions(&source)
+                            .ok()
+                            .or_else(|| {
+                                Some((r.width?.try_into().ok()?, r.height?.try_into().ok()?))
+                            })
+                            .ok_or("无法确认图片尺寸")?;
+                        if x < 0
+                            || y < 0
+                            || w <= 0
+                            || h <= 0
+                            || x.checked_add(w).is_none_or(|v| v as u32 > iw)
+                            || y.checked_add(h).is_none_or(|v| v as u32 > ih)
+                        {
+                            return Err(format!("九宫格中心区超出图片 {iw}×{ih}"));
+                        }
+                        ("9grid", Some([x, y, w, h]))
+                    }
+                };
+                current
+                    .set_image_scale(dir, &r.id, mode, grid)
+                    .map_err(|e| e.to_string())?;
+            }
+            _ => return Err("未知资源操作".into()),
+        }
+        self.refresh_catalog(moved.as_deref().map(|path| (index, path)))
+            .map_err(|e| format!("资源已写入，刷新失败：{e}"))?;
+        self.fold_library(Some(index));
+        Ok(())
+    }
     fn refresh_added(&mut self) -> Result<(), String> {
+        self.refresh_catalog(None)
+    }
+    fn refresh_catalog(&mut self, moved: Option<(usize, &str)>) -> Result<(), String> {
         let mut updated = Project::open_branch(&self.project.root, self.project.branch.as_deref())
             .map_err(|e| e.to_string())?;
         if updated.branch != self.project.branch {
@@ -72,13 +171,16 @@ impl Workspace {
         if by_id.len() != count {
             return Err(missing());
         }
-        for e in &self.entries {
+        for (index, e) in self.entries.iter().enumerate() {
             let key = (
                 self.project.packages[e.package].info.id.clone(),
                 e.id.clone(),
             );
             let remapped = by_id.remove(&key).ok_or_else(missing)?;
-            if remapped.path != e.path || remapped.component != e.component {
+            let path = moved
+                .filter(|(i, _)| *i == index)
+                .map_or(e.path.as_str(), |(_, s)| s);
+            if remapped.path != path || remapped.component != e.component {
                 return Err(missing());
             }
             next.entries.push(remapped);

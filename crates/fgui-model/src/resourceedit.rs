@@ -362,21 +362,18 @@ impl Project {
         let pkg_file = pkg_dir.join("package.xml");
         let old_path = pkg.resource_file(res);
         let new_path = pkg_dir.join(path.trim_start_matches('/')).join(&res.name);
-        if old_path.is_file() && old_path != new_path {
-            if let Some(parent) = new_path.parent() {
-                std::fs::create_dir_all(parent)?;
-            }
-            std::fs::rename(&old_path, &new_path)?;
+        let text=std::fs::read_to_string(&pkg_file)?;
+        let mut doc=parse(&text)?;
+        let el=resource_elem(&mut doc,&res.id).ok_or_else(||Error::Invalid("资源登记已改变，请刷新工程".into()))?;
+        set_attr(el,"path",&path);
+        let moved=old_path.is_file() && old_path!=new_path;
+        if moved {
+            if new_path.try_exists()? {return Err(Error::Invalid(format!("目标文件已存在：{}",new_path.display())));}
+            if let Some(parent)=new_path.parent(){std::fs::create_dir_all(parent)?;}
+            std::fs::rename(&old_path,&new_path)?;
         }
-        let text = std::fs::read_to_string(&pkg_file)?;
-        let mut doc = parse(&text)?;
-        if let Some(el) = resource_elem(&mut doc, &res.id) {
-            set_attr(el, "path", &path);
-        }
-        if let Err(e) = write_pkg(&doc, &pkg_file) {
-            if old_path.is_file() {
-                let _ = std::fs::rename(&new_path, &old_path);
-            }
+        if let Err(e)=write_pkg(&doc,&pkg_file){
+            if moved {std::fs::rename(&new_path,&old_path)?;}
             return Err(e);
         }
         Ok(ResourceEditReport {

@@ -154,6 +154,7 @@ fn project_at(path: PathBuf, name: Option<&str>) -> Result<Project, String> {
 
 #[derive(Default)]
 pub(super) struct ProjectTools {
+    pub(super) selected: Option<usize>,
     pub(super) package: Option<String>,
     pub(super) publishing: bool,
 }
@@ -177,6 +178,11 @@ impl Editor {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if action == "发布当前包" && !self.drafts.is_empty() {
+            self.status = "请先全部保存或取消其他文档的草稿".into();
+            cx.notify();
+            return;
+        }
         if action == "保存" {
             if self
                 .editing
@@ -194,6 +200,32 @@ impl Editor {
             return;
         }
         match action {
+            "移动资源" | "重命名资源" | "图片缩放" => {
+                let Some(index) = self.project_tools.selected else {
+                    self.status = "请先点击资源库中的资源".into();
+                    return;
+                };
+                let entry = &self.ws.entries[index];
+                let res = &self.ws.project.packages[entry.package].info.resources[entry.resource];
+                if self.ws.project.branch.is_some() {
+                    self.status = "该操作仅支持主干".into();
+                    return;
+                }
+                if action == "图片缩放" && res.kind != "image" {
+                    self.status = "请选择图片资源".into();
+                    return;
+                }
+                let old = match action {
+                    "移动资源" => res.path.clone(),
+                    "重命名资源" => res.name.clone(),
+                    _ => res
+                        .scale9
+                        .map(|[x, y, w, h]| format!("{x},{y},{w},{h}"))
+                        .unwrap_or_else(|| res.scale.clone().unwrap_or_else(|| "normal".into())),
+                };
+                self.zen = false;
+                self.edit_attribute(action, &old, w, cx);
+            }
             "新建包" | "新建工程" | "新建组件" => {
                 self.zen = false;
                 self.editing = Some((action.into(), String::new()));

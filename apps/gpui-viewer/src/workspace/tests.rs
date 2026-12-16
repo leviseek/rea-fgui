@@ -22,6 +22,77 @@ fn value(ws: &Workspace) -> &str {
     &ws.doc().unwrap().elements[0].attrs["text"]
 }
 #[test]
+fn text_fields_are_validated_and_reversible() {
+    let (dir, mut ws) = fixture();
+    open(&mut ws, "a1");
+    ws.select_only(0);
+    let path = dir.path().join("assets/Basic/Panel/A.xml");
+    let old = fs::read(&path).unwrap();
+    for (key, value) in [
+        ("align", "center"),
+        ("vAlign", "middle"),
+        ("letterSpacing", "2"),
+        ("bold", "true"),
+        ("color", "#AA334455"),
+    ] {
+        ws.save(key, value).unwrap();
+        ws.history(false).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), old);
+    }
+    assert!(ws.save("align", "diagonal").is_err());
+    assert!(ws.save("bold", "yes").is_err());
+}
+#[test]
+fn resource_edits_preserve_ids_protect_refs_and_check_image_bounds() {
+    let (dir, mut ws) = fixture();
+    open(&mut ws, "a1");
+    let dest = dir.path().join("assets/Basic/Arrow.png");
+    image::RgbaImage::new(12, 8).save(&dest).unwrap();
+    let i = ws.entries.iter().position(|e| e.id == "i1").unwrap();
+    let original = ws.doc().unwrap().entry;
+    assert!(ws.edit_resource(original, "移动资源", "/ui/").is_err());
+    assert!(ws.edit_resource(i, "重命名资源", "../oops.png").is_err());
+    assert!(ws.edit_resource(i, "移动资源", "/../bad/").is_err());
+    ws.edit_resource(i, "重命名资源", "Badge.png").unwrap();
+    let conflict = dir.path().join("assets/Basic/other/Badge.png");
+    fs::create_dir_all(conflict.parent().unwrap()).unwrap();
+    fs::write(&conflict, b"keep").unwrap();
+    assert!(ws.edit_resource(i, "移动资源", "/other/").is_err());
+    assert_eq!(fs::read(conflict).unwrap(), b"keep");
+    assert!(dir.path().join("assets/Basic/Badge.png").is_file());
+    ws.edit_resource(i, "移动资源", "/textures/").unwrap();
+    assert_eq!(ws.entries[i].id, "i1");
+    assert_eq!(ws.entries[i].path, "Basic/textures/Badge.png");
+    let path = dir.path().join("assets/Basic/textures/Badge.png");
+    assert!(path.is_file());
+    for value in ["0,0,0,2", "9,0,4,3", "2147483647,0,1,1"] {
+        assert!(ws.edit_resource(i, "图片缩放", value).is_err());
+    }
+    ws.edit_resource(i, "图片缩放", "2,1,6,4").unwrap();
+    assert_eq!(
+        ws.project
+            .package("Basic")
+            .unwrap()
+            .resource_by_id("i1")
+            .unwrap()
+            .scale9,
+        Some([2, 1, 6, 4])
+    );
+    ws.edit_resource(i, "图片缩放", "平铺").unwrap();
+    let res = ws
+        .project
+        .package("Basic")
+        .unwrap()
+        .resource_by_id("i1")
+        .unwrap();
+    assert!(res.scale9.is_none());
+    assert_eq!(res.scale.as_deref(), Some("tile"));
+    fs::write(dir.path().join("assets/Basic/Panel/B.xml"),r#"<component size="80,80"><displayList><image id="t" src="i1" fileName="textures/Badge.png"/></displayList></component>"#).unwrap();
+    assert!(ws.edit_resource(i, "重命名资源", "Other.png").is_err());
+    assert!(path.is_file());
+    assert_eq!(ws.doc().unwrap().entry, original);
+}
+#[test]
 fn native_project_flow() {
     let t = tempfile::tempdir().unwrap();
     fgui_model::createproject::create_project(t.path(), "Studio", "Unity").unwrap();

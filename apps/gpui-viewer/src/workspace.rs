@@ -558,7 +558,7 @@ impl Workspace {
         };
         self.apply(vec![Command::Set(op)], None)
     }
-    pub fn save(&mut self, key: &str, value: &str) -> Result<(), String> {
+    fn property_command(&self, key: &str, value: &str) -> Result<Command, String> {
         if key == "name" && self.renameable_layer().is_none() {
             return Err("请单选可重命名的未锁定图层".into());
         }
@@ -591,9 +591,33 @@ impl Workspace {
                         | "color"
                         | "font"
                         | "tooltips"
+                        | "align"
+                        | "vAlign"
+                        | "leading"
+                        | "letterSpacing"
+                        | "bold"
+                        | "italic"
+                        | "underline"
                 ))
         {
             return Err("该属性只读".into());
+        }
+        if matches!(
+            key,
+            "align" | "vAlign" | "leading" | "letterSpacing" | "bold" | "italic" | "underline"
+        ) {
+            if !matches!(node.kind.as_str(), "text" | "richtext" | "inputtext") {
+                return Err("请选择文本对象".into());
+            }
+            let ok = match key {
+                "align" => matches!(value, "left" | "center" | "right"),
+                "vAlign" => matches!(value, "top" | "middle" | "bottom"),
+                "leading" | "letterSpacing" => value.parse::<i16>().is_ok(),
+                _ => matches!(value, "true" | "false"),
+            };
+            if !ok {
+                return Err("无效文本属性值".into());
+            }
         }
         if old == Some(value) {
             return Err("属性值未变化".into());
@@ -645,7 +669,29 @@ impl Workspace {
             attrs: BTreeMap::from([(key.into(), value.into())]),
             remove: vec![],
         });
+        Ok(cmd)
+    }
+    pub fn save(&mut self, key: &str, value: &str) -> Result<(), String> {
+        let cmd = self.property_command(key, value)?;
         self.apply(vec![cmd], None)
+    }
+    /// Validate every tab before the first write. apply() still checks the
+    /// snapshot under the project lock when committing each document.
+    pub fn check_property(&self, key: &str, value: &str) -> Result<(), String> {
+        if !self.writable() {
+            return Err("当前组件只读".into());
+        }
+        self.property_command(key, value)?;
+        let doc = self.doc().ok_or("未打开组件")?;
+        let entry = &self.entries[doc.entry];
+        let (_, files) = self
+            .project
+            .load_component_snapshot(&self.project.packages[entry.package], &entry.id)
+            .map_err(|e| e.to_string())?;
+        if files != doc.files {
+            return Err("文件已在外部修改，请先核对磁盘版本".into());
+        }
+        Ok(())
     }
     pub fn history(&mut self, redo: bool) -> Result<(), String> {
         let doc = self.doc().ok_or("未打开组件")?;
@@ -776,6 +822,13 @@ pub fn editable(key: &str, value: &str) -> bool {
     matches!(
         key,
         "name"
+            | "align"
+            | "vAlign"
+            | "leading"
+            | "letterSpacing"
+            | "bold"
+            | "italic"
+            | "underline"
             | "skew"
             | "lineColor"
             | "fillColor"

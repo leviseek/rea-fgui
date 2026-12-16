@@ -515,6 +515,11 @@ impl Editor {
             );
         }
         for (id, action, enabled) in [
+            (
+                "tbSaveAll",
+                "全部保存",
+                !self.drafts.is_empty() || self.changed_input(cx),
+            ),
             ("tbCreatePkg", "新建包", self.ws.project.branch.is_none()),
             (
                 "tbImport",
@@ -644,12 +649,23 @@ impl Editor {
                     "新建包",
                     "新建组件",
                     "保存",
+                    "全部保存",
                     "发布当前包",
                     "关闭当前",
                 ][..],
             ),
             ("编辑", &["撤销", "重做", "上移", "下移", "删除"][..]),
-            ("资源", &["目标包", "导入素材", "搜索资源"][..]),
+            (
+                "资源",
+                &[
+                    "目标包",
+                    "导入素材",
+                    "搜索资源",
+                    "重命名资源",
+                    "移动资源",
+                    "图片缩放",
+                ][..],
+            ),
             ("工具", &["运行预览", "重载界面"][..]),
             (
                 "视图",
@@ -717,9 +733,11 @@ impl Editor {
                                 this.docks.menu = None;
                                 match command {
                                     "新建工程" | "打开工程" | "新建包" | "新建组件" | "保存"
-                                    | "发布当前包" | "目标包" | "导入素材" => {
+                                    | "发布当前包" | "目标包" | "导入素材" | "重命名资源"
+                                    | "移动资源" | "图片缩放" => {
                                         this.project_action(command, w, cx)
                                     }
+                                    "全部保存" => this.save_all(cx),
                                     "撤销" => this.history(false, cx),
                                     "重做" => this.history(true, cx),
                                     "上移" | "下移" | "删除" => {
@@ -733,9 +751,7 @@ impl Editor {
                                         }
                                     }
                                     "关闭当前" => {
-                                        if this.leave(cx) {
-                                            this.ws.close();
-                                        }
+                                        this.close_tab(cx);
                                     }
                                     "重载界面" => this.reload_ui(w, cx),
                                     "专注画布" | "显示面板" => this.toggle_panels(cx),

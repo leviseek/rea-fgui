@@ -304,6 +304,30 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
     });
     redraw(window, cx);
     assert_eq!(fs::read(file).unwrap(), before_create);
+    // Give the second document an independent, editable object. A bad input in
+    // either tab must block the first write without dropping the other draft.
+    editor.update(cx,|this,cx|{
+        let other=this.ws.entries.iter().position(|e|e.path=="WindowPack/WindowCard.xml").unwrap();
+        let second=this.ws.project.root.join("assets/WindowPack/WindowCard.xml");
+        let original2=r#"<component size="80,60"><displayList><graph id="sample" xy="1,2" size="20,10" type="rect"/></displayList></component>"#;
+        fs::write(&second,original2).unwrap();
+        this.edit_attribute("xy","31,30",window,cx);
+        this.value.update(cx,|v,cx|v.set("35,32".into(),cx));
+        this.open_tab(other,cx);assert_eq!(fs::read(file).unwrap(),before_create);
+        this.edit_attribute("xy","1,2",window,cx);this.value.update(cx,|v,cx|v.set("invalid".into(),cx));
+        this.save_all(cx);assert_eq!(fs::read(file).unwrap(),before_create);assert!(!this.can_close_editor(cx));
+        this.value.update(cx,|v,cx|v.set("4,6".into(),cx));
+        this.open_tab(original_tab,cx);assert_eq!(this.value.read(cx).content.as_ref(),"35,32");
+        fs::write(&second,format!("{original2} ")).unwrap();this.save_all(cx);
+        assert_eq!(fs::read(file).unwrap(),before_create);assert!(this.changed_input(cx));
+        fs::write(&second,original2).unwrap();this.save_all(cx);assert!(this.can_close_editor(cx),"{}",this.status);
+        assert!(fs::read_to_string(&second).unwrap().contains(r#"xy="4,6""#));
+        assert!(fs::read_to_string(file).unwrap().contains(r#"xy="35,32""#));
+        this.ws.history(false).unwrap();assert_eq!(fs::read(file).unwrap(),before_create);
+        this.open_tab(other,cx);this.ws.history(false).unwrap();assert_eq!(fs::read_to_string(second).unwrap(),original2);
+        this.close_tab(cx);assert_eq!(this.ws.doc().unwrap().entry,original_tab);
+    });
+    redraw(window, cx);
     let search = editor.read(cx).search.clone();
     if editor.read(cx).skin.is_some() {
         editor.update(cx, |this, cx| this.open_resource_search(window, cx));

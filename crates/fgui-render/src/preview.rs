@@ -20,10 +20,14 @@ use std::{
 pub struct HitMap(Vec<(usize, Box2)>);
 impl HitMap {
     pub fn hit_test(&self, x: f32, y: f32) -> Option<usize> {
+        self.hits_at(x, y).next()
+    }
+    /// Front to back, so editing policy can pass through locked layers.
+    pub fn hits_at(&self, x: f32, y: f32) -> impl Iterator<Item = usize> + '_ {
         self.0
             .iter()
             .rev()
-            .find(|(_, b)| {
+            .filter(move |(_, b)| {
                 x >= b.x as f32
                     && y >= b.y as f32
                     && x < (b.x + b.w) as f32

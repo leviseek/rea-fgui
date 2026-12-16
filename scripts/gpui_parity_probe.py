@@ -66,6 +66,8 @@ def main():
     mode.add_argument('--hover',action='store_true')
     mode.add_argument('--stage-hover',action='store_true')
     mode.add_argument('--handles',action='store_true')
+    mode.add_argument('--context',action='store_true')
+    mode.add_argument('--resize-inherited',action='store_true')
     mode.add_argument('--move',action='store_true')
     mode.add_argument('--verify-move',action='store_true')
     mode.add_argument('--assets-menu',action='store_true')
@@ -85,6 +87,22 @@ def main():
     report=copy/'probe.tsv'
     path=report.as_posix().replace("'","\\'")
     script=PLUGIN
+    if args.resize_inherited:
+        script=PLUGIN.split('local function probe()')[0]+(ROOT/'scripts/parity_resize_inherited.lua').read_text(encoding='utf-8')
+    if args.context:
+        # Add overlapping and grouped controls only to this disposable copy.
+        panel=copy/'assets/Builder/inspectors/ImagePropsPanel.xml'
+        original=panel.read_text(encoding='utf-8')
+        assert original.count('</displayList>')==1 and 'ctxlock' not in original
+        fixture='''    <graph id="ctxback" name="ctxback" xy="6,188" size="60,24" type="rect" fillColor="#008899"/>
+    <graph id="ctxlock" name="ctxlock" xy="6,188" size="30,24" type="rect" fillColor="#bb8800" locked="true"/>
+    <graph id="ctxsolo" name="ctxsolo" xy="75,188" size="30,24" type="rect" fillColor="#bb8800" locked="true"/>
+    <graph id="ctxone" name="ctxone" xy="122,188" size="28,24" type="rect" fillColor="#009988" group="ctxgroup"/>
+    <graph id="ctxtwo" name="ctxtwo" xy="164,188" size="28,24" type="rect" fillColor="#009988" group="ctxgroup"/>
+    <group id="ctxgroup" name="ctxgroup" xy="122,188" size="70,24"/>
+'''
+        panel.write_text(original.replace('size="270,187"','size="270,224"',1).replace('</displayList>',fixture+'</displayList>'),encoding='utf-8')
+        script=PLUGIN.split('local function probe()')[0]+(ROOT/'scripts/parity_context.lua').read_text(encoding='utf-8')
     if args.handles:
         script=PLUGIN.split('local function probe()')[0]+(ROOT/'scripts/parity_handles.lua').read_text(encoding='utf-8')
     if args.stage_hover:

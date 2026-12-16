@@ -186,10 +186,12 @@ impl Editor {
                 }
             }
         }
-        if let Target::Object(i) = target {
-            if !self.ws.doc().is_some_and(|d| d.selected(i)) {
-                self.ws.select_only(i);
+        match target {
+            Target::Empty => self.ws.clear_selection(),
+            Target::Object(i) if !self.ws.doc().is_some_and(|d| d.selected(i)) => {
+                self.ws.select_only(i)
             }
+            _ => {}
         }
         self.docks.menu = None;
         self.popup = Some(Popup {
@@ -391,15 +393,19 @@ impl Editor {
                     .ws
                     .doc()
                     .map_or(0, |d| d.elements.iter().filter(|e| e.depth == 1).count());
-                let write = self.ws.writable();
-                let edit = selected && write;
+                let write =
+                    self.ws.writable() && self.ws.doc().is_some_and(|doc| doc.pending.is_empty());
+                let edit = selected && self.ws.can_edit_structure();
+                let copy = selected && self.ws.can_copy_selection();
+                let group = self.ws.doc().is_some_and(|doc| doc.group_selected());
+                let remove = edit && self.ws.doc().is_some_and(|d| d.can_remove_selection());
                 let up = edit && count == 1 && selection[0] + 1 < total;
                 let down = edit && count == 1 && selection[0] > 0;
                 rows.extend([
-                    ("cut", "剪切", "", edit),
-                    ("copy", "复制", "Ctrl+C", selected),
+                    ("cut", "剪切", "", remove && copy),
+                    ("copy", "复制", "Ctrl+C", copy),
                     ("paste", "粘贴", "Ctrl+V", write && self.ws.has_clipboard()),
-                    ("delete", "删除", "Del", edit),
+                    ("delete", "删除", "Del", remove),
                     ("all", "全选", "Ctrl+A", true),
                     ("clear", "取消全选", "", selected && count > 0),
                     ("top", "移至顶层", "", up),
@@ -413,12 +419,7 @@ impl Editor {
                         selected && count == 1 && self.instance_source().is_some(),
                     ),
                     ("group", "组合", "Ctrl+G", edit && count > 1),
-                    (
-                        "ungroup",
-                        "取消组合",
-                        "Ctrl+Shift+G",
-                        edit && self.ws.doc().is_some_and(|d| d.group_selected()),
-                    ),
+                    ("ungroup", "取消组合", "Ctrl+Shift+G", edit && group),
                 ]);
             }
         }

@@ -1,9 +1,16 @@
 use super::*;
 impl Document {
-    pub fn group_index(&self, i: usize) -> Option<usize> {
+    fn group_root(&self, i: usize, skip_locked: bool) -> Option<usize> {
         let mut current = i;
         let mut seen = HashSet::new();
-        while let Some(id) = self.elements[self.row(current)?].attrs.get("group") {
+        loop {
+            let node = &self.elements[self.row(current)?];
+            if skip_locked && locked(node) {
+                return None;
+            }
+            let Some(id) = node.attrs.get("group") else {
+                return Some(current);
+            };
             if !seen.insert(current) {
                 return None;
             }
@@ -11,9 +18,34 @@ impl Document {
                 .elements
                 .iter()
                 .filter(|e| e.depth == 1)
-                .position(|g| g.kind == "group" && g.id == *id)?;
+                .position(|e| e.kind == "group" && e.id == *id)?;
         }
-        (current != i).then_some(current)
+    }
+    pub fn group_index(&self, i: usize) -> Option<usize> {
+        self.group_root(i, false).filter(|&root| root != i)
+    }
+    pub(super) fn canvas_target(&self, i: usize) -> Option<usize> {
+        self.group_root(i, true)
+    }
+    pub fn canvas_hit(&self, hits: &fgui_render::HitMap, x: f32, y: f32) -> Option<usize> {
+        hits.hits_at(x, y).find_map(|i| self.canvas_target(i))
+    }
+    pub fn hover_members(&self, row: usize) -> Vec<usize> {
+        let Some(i) = self
+            .elements
+            .iter()
+            .enumerate()
+            .filter(|(_, e)| e.depth == 1)
+            .position(|(r, _)| r == row)
+        else {
+            return vec![];
+        };
+        if self.elements[row].kind != "group" {
+            return vec![i];
+        }
+        self.expand_groups(&[i])
+            .filter_map(|(i, e)| (e.kind != "group" && !locked(e)).then_some(i))
+            .collect()
     }
     pub fn group_selected(&self) -> bool {
         self.elements

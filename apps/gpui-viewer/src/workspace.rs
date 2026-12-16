@@ -248,6 +248,14 @@ impl Document {
         self.transform_target(index, false)
     }
     fn transform_target(&self, index: usize, translate: bool) -> Option<Target> {
+        self.transform_with_size(index, translate, None)
+    }
+    fn transform_with_size(
+        &self,
+        index: usize,
+        translate: bool,
+        inherited: Option<[f64; 2]>,
+    ) -> Option<Target> {
         let row = self.row(index)?;
         let e = &self.elements[row];
         if e.id.is_empty()
@@ -261,7 +269,11 @@ impl Document {
             return None;
         }
         let origin = pair(e.attrs.get("xy")?)?;
-        let size = e.attrs.get("size").and_then(|v| pair(v)).filter(|s| {
+        let size = match e.attrs.get("size") {
+            Some(raw) => pair(raw),
+            None => inherited,
+        }
+        .filter(|s| {
             !e.attrs.get("rotation").is_some_and(|v| v != "0")
                 && s.iter().all(|n| *n >= 1.)
                 && !matches!(
@@ -279,10 +291,30 @@ impl Document {
             size,
         })
     }
+    // A single untransformed instance can take its initial size from the live
+    // frame. Keep the serialized attribute absent until the drag really resizes it.
+    fn instance_target(&self, index: usize, hits: &fgui_render::HitMap) -> Option<Target> {
+        let row = self.row(index)?;
+        let e = &self.elements[row];
+        if e.kind != "component"
+            || e.attrs.contains_key("size")
+            || e.attrs.contains_key("group")
+            || e.attrs.get("src").is_none_or(String::is_empty)
+            || e.attrs.get("skew").is_some_and(|s| s != "0,0")
+        {
+            return None;
+        }
+        let [_, _, w, h] = hits.rect(index)?;
+        let target = self.transform_with_size(index, false, Some([w.into(), h.into()]))?;
+        target.size?;
+        Some(target)
+    }
     pub fn resize_box(&self, hits: &fgui_render::HitMap) -> Option<(usize, [i32; 4])> {
         let indices = self.selection();
         if indices.len() == 1 {
-            let i = self.resizable()?;
+            let i = self
+                .resizable()
+                .or_else(|| self.instance_target(indices[0], hits).map(|_| indices[0]))?;
             return Some((i, hits.rect(i)?));
         }
         let first = *indices.first()?;
@@ -756,6 +788,29 @@ impl Workspace {
             }
             doc.node = row;
         }
+    }
+    pub fn begin_canvas_transform(
+        &mut self,
+        index: usize,
+        edge: [i32; 2],
+        hits: &fgui_render::HitMap,
+    ) -> Result<MoveStart, String> {
+        let mut start = self.begin_move(index)?;
+        if edge != [0, 0]
+            && start.selection == [index]
+            && start.targets.len() == 1
+            && start.targets[0].size.is_none()
+        {
+            let target = self
+                .doc()
+                .and_then(|doc| doc.instance_target(index, hits))
+                .ok_or("该实例无法调整尺寸")?;
+            if target.id != start.targets[0].id {
+                return Err("缩放目标已经改变".into());
+            }
+            start.targets[0] = target;
+        }
+        Ok(start)
     }
     pub fn begin_move(&mut self, index: usize) -> Result<MoveStart, String> {
         let doc = self.doc().ok_or("未打开组件")?;

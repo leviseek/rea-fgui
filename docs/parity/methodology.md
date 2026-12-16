@@ -2,6 +2,10 @@
 
 ## 鼠标交互
 
+右键状态：运行 `PYTHONUTF8=1 python scripts/gpui_parity_probe.py --context`，仅在隔离副本追加重叠、锁定、组合对象。逐例 UnselectAll，显式设置锁定后冒泡右键，menu 列为事件后选区数、启用命令、禁用命令。将 REA_PARITY_POINTER 设为本次副本运行 `context_targets_window`；其他回放仍用未增加样本的副本。
+
+缺省尺寸缩放：用 `PYTHONUTF8=1 python scripts/gpui_parity_probe.py --resize-inherited` 在独立副本记录 n72 宽度修改前、草稿及保存后的 XML。原生 `resize_inherited_window` 需将 REA_PARITY_POINTER 指向未改写的 --handles 工程副本；测试另复制 Basic、Builder 到临时目录，核对手柄单击、拖动、历史、保存重开及源文件。
+
 缩放手柄：运行 `PYTHONUTF8=1 python scripts/gpui_parity_probe.py --handles`，官方选中 n71 记录边界及文档状态。用下述环境变量运行 `resize_handles_window`，原生选中后从各手柄中心向外拖动，Alt 暂停吸附，读取每次渲染边界并撤销。检查绘制帧中的高亮方向和传入 GPUI 的指针类型，不推断操作系统实际光标。
 
 画布图层：运行 `PYTHONUTF8=1 python scripts/gpui_parity_probe.py --stage-hover`，官方对 n72 的显示对象冒泡移入移出。原生以 `stage_hover_window` 回放，核对选区、文档修改状态、图层高亮和每次新帧的轮廓绘制位置。

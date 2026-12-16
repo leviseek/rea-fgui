@@ -1148,6 +1148,285 @@ async fn resize_handles_window(cx: &mut gpui::TestAppContext) {
     println!("ZOOM 25% east={resized:?} exit=clear undo=ok");
 }
 
+#[gpui::test]
+#[ignore = "requires Builder UI and isolated REA_PARITY_POINTER project"]
+async fn resize_inherited_window(cx: &mut gpui::TestAppContext) {
+    let root = std::path::PathBuf::from(std::env::var_os("REA_PARITY_POINTER").unwrap());
+    assert!(root.join("probe.tsv").is_file());
+    let tmp = tempfile::tempdir().unwrap();
+    fn copy_dir(src: &Path, dst: &Path) {
+        fs::create_dir_all(dst).unwrap();
+        for child in fs::read_dir(src).unwrap() {
+            let child = child.unwrap();
+            let kind = child.file_type().unwrap();
+            let to = dst.join(child.file_name());
+            if kind.is_dir() {
+                copy_dir(&child.path(), &to)
+            } else if kind.is_file() {
+                fs::copy(child.path(), to).unwrap();
+            }
+        }
+    }
+    copy_dir(&root.join("assets/Basic"), &tmp.path().join("assets/Basic"));
+
+    copy_dir(
+        &root.join("assets/Builder"),
+        &tmp.path().join("assets/Builder"),
+    );
+    let path = tmp
+        .path()
+        .join("assets/Builder/inspectors/ImagePropsPanel.xml");
+    let child = tmp
+        .path()
+        .join("assets/Basic/ColorPicker/ColorInputWithPreset.xml");
+    let child_before = fs::read(&child).unwrap();
+    let original = fs::read(&path).unwrap();
+    let project = fgui_model::Project::open(tmp.path()).unwrap();
+    let (editor, cx) = cx.add_window_view(|window, cx| {
+        let mut v = Editor::new(Workspace::editor(project), window, cx);
+        let i = v.ws.entries.iter().position(|e| e.id == "pstgu6v").unwrap();
+        v.ws.open(i).unwrap();
+        v.ws.clear_selection();
+        v
+    });
+    cx.simulate_resize(size(px(1320.), px(800.)));
+    cx.run_until_parked();
+    let (index, row, r) = editor.read_with(cx, |v, _| {
+        let doc = v.ws.doc().unwrap();
+        let s = &v.preview.stage;
+        let i = doc
+            .elements
+            .iter()
+            .filter(|e| e.depth == 1)
+            .position(|e| e.id == "n72")
+            .unwrap();
+        let bounds = s.hits.rect(i).unwrap();
+        assert_eq!(bounds, [87, 6, 55, 16]);
+        (
+            i,
+            doc.row(i).unwrap(),
+            s.transform().rect(bounds.map(|n| n as f32)),
+        )
+    });
+    let check = |cx: &mut gpui::VisualTestContext, raw: Option<&str>, w: i32| {
+        editor.read_with(cx, |v, _| {
+            let doc = v.ws.doc().unwrap();
+            assert_eq!(doc.node, row);
+            assert_eq!(doc.elements[row].attrs.get("size").map(String::as_str), raw);
+            assert_eq!(v.preview.stage.hits.rect(index), Some([87, 6, w, 16]));
+        });
+    };
+    cx.simulate_mouse_move(r.center(), None, Modifiers::default());
+    cx.simulate_click(r.center(), Modifiers::default());
+    cx.run_until_parked();
+    check(cx, None, 55);
+    let east = point(r.right(), r.center().y);
+    cx.simulate_mouse_move(east, None, Modifiers::default());
+    cx.run_until_parked();
+    HANDLE_PAINT.with(|p| p.set(None));
+    cx.update(|w, cx| redraw(w, cx));
+    assert_eq!(
+        HANDLE_PAINT.with(|p| p.take()),
+        Some(([1, 0], gpui::CursorStyle::ResizeLeftRight)),
+        "missing inherited grip"
+    );
+    cx.simulate_click(east, Modifiers::default());
+    cx.run_until_parked();
+    check(cx, None, 55);
+    assert!(!editor.read_with(cx, |v, _| v.ws.any_dirty()));
+    let end = point(east.x + px(8.), east.y);
+    let free = Modifiers {
+        alt: true,
+        ..Default::default()
+    };
+    cx.simulate_mouse_down(east, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_move(end, Some(MouseButton::Left), free);
+    cx.simulate_mouse_up(end, MouseButton::Left, free);
+    cx.run_until_parked();
+    check(cx, Some("63,16"), 63);
+    assert_eq!(fs::read(&path).unwrap(), original);
+    println!("INHERIT n72 55x16 -> 63x16 disk=unchanged");
+    editor.update_in(cx, |v, _, cx| v.history(false, cx));
+    cx.run_until_parked();
+    check(cx, None, 55);
+    editor.update_in(cx, |v, _, cx| v.history(true, cx));
+    cx.run_until_parked();
+    check(cx, Some("63,16"), 63);
+    editor.update_in(cx, |v, _, cx| {
+        v.ws.flush_tabs(&[v.ws.active]).unwrap();
+        cx.notify();
+    });
+    let mut reopened = Workspace::editor(fgui_model::Project::open(tmp.path()).unwrap());
+    let file = reopened
+        .entries
+        .iter()
+        .position(|e| e.id == "pstgu6v")
+        .unwrap();
+    reopened.open(file).unwrap();
+    let node = reopened
+        .doc()
+        .unwrap()
+        .elements
+        .iter()
+        .find(|e| e.id == "n72")
+        .unwrap();
+    assert_eq!(node.attrs["size"], "63,16");
+    assert_eq!(node.attrs["pkg"], "nk9ejx23");
+    assert_eq!(node.attrs["src"], "p06b7x");
+    assert_eq!(fs::read(&child).unwrap(), child_before);
+    println!("INHERIT undo=omitted redo=63,16 reopen=63,16 source=unchanged");
+}
+
+#[gpui::test]
+#[ignore = "requires isolated --context fixture and Builder UI"]
+async fn context_targets_window(cx: &mut gpui::TestAppContext) {
+    let root = std::path::PathBuf::from(std::env::var_os("REA_PARITY_POINTER").unwrap());
+    assert!(root.join("probe.tsv").is_file());
+    let project = fgui_model::Project::open(&root).unwrap();
+    let (editor, cx) = cx.add_window_view(|w, cx| {
+        let mut v = Editor::new(Workspace::editor(project), w, cx);
+        let i = v.ws.entries.iter().position(|e| e.id == "pstgu6v").unwrap();
+        v.ws.open(i).unwrap();
+        v.ws.clear_selection();
+        v
+    });
+    cx.simulate_resize(size(px(1320.), px(800.)));
+    cx.run_until_parked();
+    let at = |x: f32| {
+        editor.read_with(cx, |v, _| {
+            v.preview.stage.transform().rect([x, 200., 0., 0.]).origin
+        })
+    };
+    let (overlap, solo, one, two) = (at(20.), at(88.), at(136.), at(177.));
+    let ids = |cx: &mut gpui::VisualTestContext| {
+        editor.read_with(cx, |v, _| {
+            let d = v.ws.doc().unwrap();
+            d.selection()
+                .into_iter()
+                .map(|i| d.elements[d.row(i).unwrap()].id.clone())
+                .collect::<Vec<_>>()
+        })
+    };
+    let right = |cx: &mut gpui::VisualTestContext, pt| {
+        cx.simulate_mouse_move(pt, None, Modifiers::default());
+        cx.simulate_mouse_down(pt, MouseButton::Right, Modifiers::default());
+        cx.simulate_mouse_up(pt, MouseButton::Right, Modifiers::default());
+        cx.run_until_parked();
+        assert!(editor.read_with(cx, |v, _| v.popup.is_some()));
+    };
+    let disabled = |cx: &mut gpui::VisualTestContext, name: &'static str| {
+        let pt = cx.debug_bounds(name).unwrap().center();
+        cx.simulate_mouse_move(pt, None, Modifiers::default());
+        cx.simulate_click(pt, Modifiers::default());
+        cx.run_until_parked();
+        assert!(
+            editor.read_with(cx, |v, _| v.popup.is_some() && !v.ws.any_dirty()),
+            "enabled {name}"
+        );
+    };
+    let escape = |cx: &mut gpui::VisualTestContext| {
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+    };
+    cx.simulate_mouse_move(overlap, None, Modifiers::default());
+    cx.run_until_parked();
+    let hovered = editor.read_with(cx, |v, _| {
+        v.preview
+            .stage
+            .hover_row()
+            .map(|i| v.ws.doc().unwrap().elements[i].id.clone())
+    });
+    assert_eq!(
+        hovered.as_deref(),
+        Some("ctxback"),
+        "locked overlay intercepted hover"
+    );
+    cx.simulate_click(overlap, Modifiers::default());
+    cx.run_until_parked();
+    assert_eq!(ids(cx), ["ctxback"]);
+    right(cx, overlap);
+    assert_eq!(ids(cx), ["ctxback"]);
+    disabled(cx, "context-paste");
+    escape(cx);
+    println!("CTX overlap hover=click=right=ctxback paste=disabled");
+    right(cx, solo);
+    assert!(
+        ids(cx).is_empty(),
+        "locked background retained a stale selection"
+    );
+    disabled(cx, "context-delete");
+    disabled(cx, "context-copy");
+    escape(cx);
+    cx.simulate_mouse_move(solo, None, Modifiers::default());
+    cx.simulate_click(solo, Modifiers::default());
+    cx.run_until_parked();
+    assert!(ids(cx).is_empty());
+    println!("CTX locked-only background=empty");
+    cx.simulate_mouse_move(one, None, Modifiers::default());
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| {
+        let i = v.preview.stage.hover_row().expect("no group hover");
+        assert_eq!(v.ws.doc().unwrap().elements[i].id, "ctxgroup");
+    });
+    cx.simulate_click(one, Modifiers::default());
+    cx.run_until_parked();
+    assert_eq!(ids(cx), ["ctxgroup"]);
+    right(cx, two);
+    assert_eq!(ids(cx), ["ctxgroup"]);
+    disabled(cx, "context-delete");
+    disabled(cx, "context-cut");
+    escape(cx);
+    println!("CTX member=ctxone sibling=ctxtwo target=ctxgroup");
+    cx.simulate_keystrokes("ctrl-a");
+    cx.run_until_parked();
+    let all = ids(cx);
+    assert!(!all
+        .iter()
+        .any(|id| matches!(id.as_str(), "ctxlock" | "ctxsolo" | "ctxone" | "ctxtwo")));
+    assert!(all.iter().any(|id| id == "ctxgroup"));
+    right(cx, one);
+    assert_eq!(ids(cx), all);
+    disabled(cx, "context-delete");
+    disabled(cx, "context-cut");
+    escape(cx);
+    println!("CTX multi group-protected count={}", all.len());
+    editor.update_in(cx, |v, _, cx| {
+        let d = v.ws.doc().unwrap();
+        let row = d.elements.iter().position(|e| e.id == "ctxlock").unwrap();
+        let offset = d
+            .layer_rows("")
+            .iter()
+            .position(|&(_, i)| i == row)
+            .unwrap();
+        v.preview
+            .stage
+            .scroll
+            .scroll_to_item(offset, gpui::ScrollStrategy::Center);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let pt = cx
+        .debug_bounds("context-layer-ctxlock")
+        .expect("locked layer")
+        .center();
+    right(cx, pt);
+    assert_eq!(ids(cx), ["ctxlock"]);
+    for name in [
+        "context-delete",
+        "context-cut",
+        "context-copy",
+        "context-down",
+        "context-up",
+    ] {
+        disabled(cx, name);
+    }
+    escape(cx);
+    println!(
+        "CTX layer=ctxlock blocked=delete,cut,copy,down,up all={} clean",
+        all.len()
+    );
+}
+
 fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &Path) {
     redraw(window, cx);
     redraw(window, cx);

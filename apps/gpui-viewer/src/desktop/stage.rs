@@ -548,9 +548,8 @@ impl Stage {
     }
     fn hit_row(&self, ws: &Workspace, position: Point<Pixels>) -> Option<usize> {
         let [x, y] = self.transform().local(coords(position));
-        let index = self.hits.hit_test(x, y)?;
         let doc = ws.doc()?;
-        doc.row(doc.group_index(index).unwrap_or(index))
+        doc.row(doc.canvas_hit(&self.hits, x, y)?)
     }
     pub(super) fn hover_row(&self) -> Option<usize> {
         if self.hand_tool || self.gesture.is_some() {
@@ -1031,7 +1030,11 @@ impl Editor {
         let stage = &mut self.preview.stage;
         let t = stage.transform();
         let [x, y] = t.local(pos);
-        if force || stage.hits.hit_test(x, y).is_none() && shift {
+        let hit = self
+            .ws
+            .doc()
+            .and_then(|doc| doc.canvas_hit(&stage.hits, x, y));
+        if force || hit.is_none() && shift {
             stage.gesture = Some(Gesture::BoxSelect {
                 start: pos,
                 end: pos,
@@ -1040,14 +1043,13 @@ impl Editor {
             return;
         }
         if shift {
-            if let Some(i) = stage.hits.hit_test(x, y) {
+            if let Some(i) = hit {
                 self.ws.toggle_selection(i);
             }
             return;
         }
         let grip = stage.resize_hit(&self.ws, pos);
-        let Some((index, edge)) = grip.or_else(|| stage.hits.hit_test(x, y).map(|i| (i, [0, 0])))
-        else {
+        let Some((index, edge)) = grip.or_else(|| hit.map(|i| (i, [0, 0]))) else {
             stage.gesture = Some(Gesture::BoxSelect {
                 start: pos,
                 end: pos,
@@ -1069,7 +1071,7 @@ impl Editor {
             self.status = "已切换选区，移动前请先保存或放弃草稿".into();
             return;
         }
-        let result = self.ws.begin_move(index);
+        let result = self.ws.begin_canvas_transform(index, edge, &stage.hits);
         let Some(doc) = self.ws.doc() else {
             return;
         };
@@ -1460,17 +1462,16 @@ impl Preview {
         let view = stage.view;
         let image = stage.image;
         let bounds = stage.bounds.clone();
-        let hovered = stage.hover_row().and_then(|row| {
-            let doc = ws.doc()?;
-            if doc.selected(row) {
-                return None;
-            }
-            let display = doc
-                .layer_rows("")
-                .into_iter()
-                .find_map(|(display, i)| (i == row).then_some(display))?;
-            hits.rect(display)
-        });
+        let hovered: Vec<_> = stage
+            .hover_row()
+            .and_then(|row| {
+                let doc = ws.doc()?;
+                (!doc.selected(row)).then(|| doc.hover_members(row))
+            })
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|i| hits.rect(i))
+            .collect();
         let layer = canvas(
             move |b, _, _| bounds.set(b),
             move |b, _, window, _| {
@@ -1517,7 +1518,7 @@ impl Preview {
                     eprintln!("画布绘制失败: {e}");
                     return;
                 }
-                if let Some(rect) = hovered {
+                for rect in hovered {
                     let bounds = t.rect(rect.map(|n| n as f32));
                     window.paint_quad(outline(bounds, rgb(0x76caff), Default::default()));
                     #[cfg(test)]

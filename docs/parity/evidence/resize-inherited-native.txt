@@ -1,0 +1,3 @@
+INHERIT n72 55x16 -> 63x16 disk=unchanged
+INHERIT undo=omitted redo=63,16 reopen=63,16 source=unchanged
+test desktop::stage::window_tests::resize_inherited_window ... ok

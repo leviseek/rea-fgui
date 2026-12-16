@@ -1,0 +1,15 @@
+version	6.1.4	ui://2pshu6oipstgu6v
+selection	text	n71	false	-
+menu	text	1	cut,copy,paste,delete,selectAll,unselectAll,moveTop,moveUp,moveDown,moveBottom,exchangePos,replace,createCom,convertToBitmap,showInLib	-
+selection	component	n72	false	-
+menu	component	1	cut,copy,paste,delete,selectAll,unselectAll,moveTop,moveUp,moveDown,moveBottom,exchangePos,replace,createCom,convertToBitmap,showInLib	-
+selection	multi	n71,n72	false	-
+menu	multi	2	cut,copy,paste,delete,selectAll,unselectAll,moveTop,moveUp,moveDown,moveBottom,exchangePos,replace,createCom,convertToBitmap,showInLib	-
+xml-lock	ctxlock	false
+selection	locked	ctxlock	true	-
+menu	locked	0	paste,selectAll	cut,copy,delete,unselectAll,moveTop,moveUp,moveDown,moveBottom,exchangePos,replace,createCom,convertToBitmap,showInLib
+selection	member		false	-
+menu	member	1	cut,copy,paste,delete,selectAll,unselectAll,moveTop,moveUp,moveDown,moveBottom,exchangePos,replace,createCom,convertToBitmap,showInLib	-
+selection	group	ctxgroup	false	-
+menu	group	1	cut,copy,paste,delete,selectAll,unselectAll,moveTop,moveUp,moveDown,moveBottom,exchangePos,replace,createCom,convertToBitmap,showInLib	-
+PASS

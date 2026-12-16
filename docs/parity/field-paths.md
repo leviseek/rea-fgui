@@ -245,204 +245,204 @@ ScrollPropsPanel | inertiaDisabled | inertiaDisabled | 未命中 | 未命中
 ScrollPropsPanel | maskDisabled | maskDisabled | 未命中 | 未命中
 TreeSettingsPanel | clickToExpand | clickToExpand | 未命中 | 未命中
 ControllerEdit_ActionPropsPanel | delay | delay | 未命中 | workspace/controllers.rs → controllers_for:222
-BasicPropsInTransPanel | title | title | desktop.rs → apply:533 | workspace.rs → editable:1683
+BasicPropsInTransPanel | title | title | desktop.rs → apply:533 | workspace.rs → editable:1738
 BasicPropsInTransPanel | x | xy | desktop.rs → property_groups:3248、desktop/official.rs → pos:310 | workspace.rs → scale_selection:98、workspace/controllers.rs → base_value:51、workspace/plugin.rs → dispatch:507
 BasicPropsInTransPanel | y | xy | desktop.rs → property_groups:3248、desktop/official.rs → pos:310 | workspace.rs → scale_selection:98、workspace/controllers.rs → base_value:51、workspace/plugin.rs → dispatch:507
 BasicPropsInTransPanel | width | size | desktop.rs → property_groups:3249、desktop/official.rs → dimensions:305 | workspace.rs → scale_selection:101、workspace/controllers.rs → base_value:52、workspace/plugin.rs → inherited_size:237
 BasicPropsInTransPanel | height | size | desktop.rs → property_groups:3249、desktop/official.rs → dimensions:305 | workspace.rs → scale_selection:101、workspace/controllers.rs → base_value:52、workspace/plugin.rs → inherited_size:237
-BasicPropsInTransPanel | alpha | alpha | desktop.rs → property_groups:3258、desktop/official.rs → load:450、desktop/docks.rs → object_dock:625 | workspace.rs → property_for:1207、workspace/attributes.rs → attribute_changes:24、workspace/controllers.rs → base_value:28、workspace/plugin.rs → dispatch:480
-BasicPropsInTransPanel | rotation | rotation | desktop.rs → property_groups:3252、desktop/official.rs → load:450、desktop/docks.rs → object_dock:626 | workspace.rs → transform_target:256、workspace/attributes.rs → attribute_changes:25、workspace/controllers.rs → base_value:29、workspace/plugin.rs → dispatch:481
-BasicPropsInTransPanel | pivotY | pivot | desktop.rs → property_groups:3250、desktop/official.rs → basic_values:2374、desktop/docks.rs → object_dock:629 | workspace.rs → property_for:1192、workspace/attributes.rs → attribute_changes:28
-BasicPropsInTransPanel | pivotX | pivot | desktop.rs → property_groups:3250、desktop/official.rs → basic_values:2374、desktop/docks.rs → object_dock:629 | workspace.rs → property_for:1192、workspace/attributes.rs → attribute_changes:28
-BasicPropsInTransPanel | scaleY | scale | desktop.rs → type_controls:2843、desktop/official.rs → basic_values:2370、desktop/docks.rs → object_dock:627 | workspace.rs → transform_target:259、workspace/attributes.rs → attribute_changes:26、workspace/controllers.rs → gear_origin:266
-BasicPropsInTransPanel | scaleX | scale | desktop.rs → type_controls:2843、desktop/official.rs → basic_values:2370、desktop/docks.rs → object_dock:627 | workspace.rs → transform_target:259、workspace/attributes.rs → attribute_changes:26、workspace/controllers.rs → gear_origin:266
-BasicPropsInTransPanel | icon | icon | desktop.rs → apply:541 | workspace.rs → loader_option:1010、workspace/controllers.rs → base_value:35、workspace/lists.rs → list_edit:42
-BasicPropsInTransPanel | skewY | skew | desktop/official.rs → basic_values:2372、desktop/docks.rs → object_dock:628 | workspace.rs → resize_box:300、workspace/attributes.rs → attribute_changes:27
-BasicPropsInTransPanel | skewX | skew | desktop/official.rs → basic_values:2372、desktop/docks.rs → object_dock:628 | workspace.rs → resize_box:300、workspace/attributes.rs → attribute_changes:27
+BasicPropsInTransPanel | alpha | alpha | desktop.rs → property_groups:3258、desktop/official.rs → load:450、desktop/docks.rs → object_dock:625 | workspace.rs → property_for:1262、workspace/attributes.rs → attribute_changes:24、workspace/controllers.rs → base_value:28、workspace/plugin.rs → dispatch:480
+BasicPropsInTransPanel | rotation | rotation | desktop.rs → property_groups:3252、desktop/official.rs → load:450、desktop/docks.rs → object_dock:626 | workspace.rs → transform_with_size:264、workspace/attributes.rs → attribute_changes:25、workspace/controllers.rs → base_value:29、workspace/plugin.rs → dispatch:481
+BasicPropsInTransPanel | pivotY | pivot | desktop.rs → property_groups:3250、desktop/official.rs → basic_values:2374、desktop/docks.rs → object_dock:629 | workspace.rs → property_for:1247、workspace/attributes.rs → attribute_changes:28
+BasicPropsInTransPanel | pivotX | pivot | desktop.rs → property_groups:3250、desktop/official.rs → basic_values:2374、desktop/docks.rs → object_dock:629 | workspace.rs → property_for:1247、workspace/attributes.rs → attribute_changes:28
+BasicPropsInTransPanel | scaleY | scale | desktop.rs → type_controls:2843、desktop/official.rs → basic_values:2370、desktop/docks.rs → object_dock:627 | workspace.rs → transform_with_size:267、workspace/attributes.rs → attribute_changes:26、workspace/controllers.rs → gear_origin:266
+BasicPropsInTransPanel | scaleX | scale | desktop.rs → type_controls:2843、desktop/official.rs → basic_values:2370、desktop/docks.rs → object_dock:627 | workspace.rs → transform_with_size:267、workspace/attributes.rs → attribute_changes:26、workspace/controllers.rs → gear_origin:266
+BasicPropsInTransPanel | icon | icon | desktop.rs → apply:541 | workspace.rs → loader_option:1065、workspace/controllers.rs → base_value:35、workspace/lists.rs → list_edit:42
+BasicPropsInTransPanel | skewY | skew | desktop/official.rs → basic_values:2372、desktop/docks.rs → object_dock:628 | workspace.rs → instance_target:303、workspace/attributes.rs → attribute_changes:27
+BasicPropsInTransPanel | skewX | skew | desktop/official.rs → basic_values:2372、desktop/docks.rs → object_dock:628 | workspace.rs → instance_target:303、workspace/attributes.rs → attribute_changes:27
 BasicPropsInTransPanel | name | name | desktop.rs → apply:536、desktop/official.rs → load:449、desktop/docks.rs → component_browser:336 | workspace.rs → layer_rows:210、workspace/controllers.rs → controllers_for:169、workspace/plugin.rs → dispatch:288
 BasicPropsPanel | useSourceSize | useSourceSize | desktop/official.rs → render:178 | 未命中
 BasicPropsPanel | x | xy | desktop.rs → property_groups:3248、desktop/official.rs → pos:310 | workspace.rs → scale_selection:98、workspace/controllers.rs → base_value:51、workspace/plugin.rs → dispatch:507
 BasicPropsPanel | y | xy | desktop.rs → property_groups:3248、desktop/official.rs → pos:310 | workspace.rs → scale_selection:98、workspace/controllers.rs → base_value:51、workspace/plugin.rs → dispatch:507
 BasicPropsPanel | width | size | desktop.rs → property_groups:3249、desktop/official.rs → dimensions:305 | workspace.rs → scale_selection:101、workspace/controllers.rs → base_value:52、workspace/plugin.rs → inherited_size:237
 BasicPropsPanel | height | size | desktop.rs → property_groups:3249、desktop/official.rs → dimensions:305 | workspace.rs → scale_selection:101、workspace/controllers.rs → base_value:52、workspace/plugin.rs → inherited_size:237
-BasicPropsPanel | touchable | touchable | desktop/official.rs → basic_values:2448 | workspace.rs → toggle_layer:1022、workspace/controllers.rs → base_value:31
-BasicPropsPanel | visible | visible | desktop.rs → property_groups:3259、desktop/official.rs → basic_values:2448、desktop/docks.rs → component_browser:355 | workspace.rs → toggle_layer:1022
-BasicPropsPanel | grayed | grayed | desktop/official.rs → basic_values:2448 | workspace.rs → toggle_layer:1023、workspace/controllers.rs → base_value:30
-BasicPropsPanel | alpha | alpha | desktop.rs → property_groups:3258、desktop/official.rs → load:450、desktop/docks.rs → object_dock:625 | workspace.rs → property_for:1207、workspace/attributes.rs → attribute_changes:24、workspace/controllers.rs → base_value:28、workspace/plugin.rs → dispatch:480
-BasicPropsPanel | rotation | rotation | desktop.rs → property_groups:3252、desktop/official.rs → load:450、desktop/docks.rs → object_dock:626 | workspace.rs → transform_target:256、workspace/attributes.rs → attribute_changes:25、workspace/controllers.rs → base_value:29、workspace/plugin.rs → dispatch:481
-BasicPropsPanel | pivotY | pivot | desktop.rs → property_groups:3250、desktop/official.rs → basic_values:2374、desktop/docks.rs → object_dock:629 | workspace.rs → property_for:1192、workspace/attributes.rs → attribute_changes:28
-BasicPropsPanel | pivotX | pivot | desktop.rs → property_groups:3250、desktop/official.rs → basic_values:2374、desktop/docks.rs → object_dock:629 | workspace.rs → property_for:1192、workspace/attributes.rs → attribute_changes:28
-BasicPropsPanel | scaleY | scale | desktop.rs → type_controls:2843、desktop/official.rs → basic_values:2370、desktop/docks.rs → object_dock:627 | workspace.rs → transform_target:259、workspace/attributes.rs → attribute_changes:26、workspace/controllers.rs → gear_origin:266
-BasicPropsPanel | scaleX | scale | desktop.rs → type_controls:2843、desktop/official.rs → basic_values:2370、desktop/docks.rs → object_dock:627 | workspace.rs → transform_target:259、workspace/attributes.rs → attribute_changes:26、workspace/controllers.rs → gear_origin:266
-BasicPropsPanel | skewY | skew | desktop/official.rs → basic_values:2372、desktop/docks.rs → object_dock:628 | workspace.rs → resize_box:300、workspace/attributes.rs → attribute_changes:27
-BasicPropsPanel | skewX | skew | desktop/official.rs → basic_values:2372、desktop/docks.rs → object_dock:628 | workspace.rs → resize_box:300、workspace/attributes.rs → attribute_changes:27
-BasicPropsPanel | anchor | anchor | 未命中 | workspace.rs → transform_target:268
+BasicPropsPanel | touchable | touchable | desktop/official.rs → basic_values:2448 | workspace.rs → toggle_layer:1077、workspace/controllers.rs → base_value:31
+BasicPropsPanel | visible | visible | desktop.rs → property_groups:3259、desktop/official.rs → basic_values:2448、desktop/docks.rs → component_browser:355 | workspace.rs → toggle_layer:1077
+BasicPropsPanel | grayed | grayed | desktop/official.rs → basic_values:2448 | workspace.rs → toggle_layer:1078、workspace/controllers.rs → base_value:30
+BasicPropsPanel | alpha | alpha | desktop.rs → property_groups:3258、desktop/official.rs → load:450、desktop/docks.rs → object_dock:625 | workspace.rs → property_for:1262、workspace/attributes.rs → attribute_changes:24、workspace/controllers.rs → base_value:28、workspace/plugin.rs → dispatch:480
+BasicPropsPanel | rotation | rotation | desktop.rs → property_groups:3252、desktop/official.rs → load:450、desktop/docks.rs → object_dock:626 | workspace.rs → transform_with_size:264、workspace/attributes.rs → attribute_changes:25、workspace/controllers.rs → base_value:29、workspace/plugin.rs → dispatch:481
+BasicPropsPanel | pivotY | pivot | desktop.rs → property_groups:3250、desktop/official.rs → basic_values:2374、desktop/docks.rs → object_dock:629 | workspace.rs → property_for:1247、workspace/attributes.rs → attribute_changes:28
+BasicPropsPanel | pivotX | pivot | desktop.rs → property_groups:3250、desktop/official.rs → basic_values:2374、desktop/docks.rs → object_dock:629 | workspace.rs → property_for:1247、workspace/attributes.rs → attribute_changes:28
+BasicPropsPanel | scaleY | scale | desktop.rs → type_controls:2843、desktop/official.rs → basic_values:2370、desktop/docks.rs → object_dock:627 | workspace.rs → transform_with_size:267、workspace/attributes.rs → attribute_changes:26、workspace/controllers.rs → gear_origin:266
+BasicPropsPanel | scaleX | scale | desktop.rs → type_controls:2843、desktop/official.rs → basic_values:2370、desktop/docks.rs → object_dock:627 | workspace.rs → transform_with_size:267、workspace/attributes.rs → attribute_changes:26、workspace/controllers.rs → gear_origin:266
+BasicPropsPanel | skewY | skew | desktop/official.rs → basic_values:2372、desktop/docks.rs → object_dock:628 | workspace.rs → instance_target:303、workspace/attributes.rs → attribute_changes:27
+BasicPropsPanel | skewX | skew | desktop/official.rs → basic_values:2372、desktop/docks.rs → object_dock:628 | workspace.rs → instance_target:303、workspace/attributes.rs → attribute_changes:27
+BasicPropsPanel | anchor | anchor | 未命中 | workspace.rs → transform_with_size:280
 BasicPropsPanel | name | name | desktop.rs → apply:536、desktop/official.rs → load:449、desktop/docks.rs → component_browser:336 | workspace.rs → layer_rows:210、workspace/controllers.rs → controllers_for:169、workspace/plugin.rs → dispatch:288
-ComDesignPropsPanel | alpha | alpha | desktop.rs → property_groups:3258、desktop/official.rs → load:450、desktop/docks.rs → object_dock:625 | workspace.rs → property_for:1207、workspace/attributes.rs → attribute_changes:24、workspace/controllers.rs → base_value:28、workspace/plugin.rs → dispatch:480
-ComDesignPropsPanel | layer | layer | desktop.rs → render:3719、desktop/official.rs → official_builder_bindings:2614 | workspace/plugin.rs → edit:156
-ComDesignPropsPanel | src | src | desktop.rs → instance_source:893、desktop/docks.rs → object_dock:573 | workspace.rs → instance_pages:1073、workspace/controllers.rs → change_controller:353、workspace/plugin.rs → inherited_size:230
+ComDesignPropsPanel | alpha | alpha | desktop.rs → property_groups:3258、desktop/official.rs → load:450、desktop/docks.rs → object_dock:625 | workspace.rs → property_for:1262、workspace/attributes.rs → attribute_changes:24、workspace/controllers.rs → base_value:28、workspace/plugin.rs → dispatch:480
+ComDesignPropsPanel | layer | layer | desktop.rs → render:3720、desktop/official.rs → official_builder_bindings:2614 | workspace/plugin.rs → edit:156
+ComDesignPropsPanel | src | src | desktop.rs → instance_source:893、desktop/docks.rs → object_dock:573 | workspace.rs → instance_target:302、workspace/controllers.rs → change_controller:353、workspace/plugin.rs → inherited_size:230
 ComPropsPanel | width | size | desktop.rs → property_groups:3249、desktop/official.rs → dimensions:305 | workspace.rs → scale_selection:101、workspace/controllers.rs → base_value:52、workspace/plugin.rs → inherited_size:237
 ComPropsPanel | height | size | desktop.rs → property_groups:3249、desktop/official.rs → dimensions:305 | workspace.rs → scale_selection:101、workspace/controllers.rs → base_value:52、workspace/plugin.rs → inherited_size:237
 ComPropsPanel | bgColor | bgColor | desktop/official.rs → load:402 | 未命中
-ComPropsPanel | pivotY | pivot | desktop.rs → property_groups:3250、desktop/official.rs → basic_values:2374、desktop/docks.rs → object_dock:629 | workspace.rs → property_for:1192、workspace/attributes.rs → attribute_changes:28
-ComPropsPanel | pivotX | pivot | desktop.rs → property_groups:3250、desktop/official.rs → basic_values:2374、desktop/docks.rs → object_dock:629 | workspace.rs → property_for:1192、workspace/attributes.rs → attribute_changes:28
-ComPropsPanel | anchor | anchor | 未命中 | workspace.rs → transform_target:268
-ComPropsPanel2 | pageController | pageController | desktop.rs → type_controls:2953、desktop/official.rs → object_slots:1550 | workspace.rs → property_for:1215
-CustomPropsPanel | list | list | desktop.rs → type_controls:2669、desktop/official.rs → load:433 | workspace.rs → supports_paging:1149、workspace/lists.rs → list_node:7、workspace/plugin.rs → edit:148
+ComPropsPanel | pivotY | pivot | desktop.rs → property_groups:3250、desktop/official.rs → basic_values:2374、desktop/docks.rs → object_dock:629 | workspace.rs → property_for:1247、workspace/attributes.rs → attribute_changes:28
+ComPropsPanel | pivotX | pivot | desktop.rs → property_groups:3250、desktop/official.rs → basic_values:2374、desktop/docks.rs → object_dock:629 | workspace.rs → property_for:1247、workspace/attributes.rs → attribute_changes:28
+ComPropsPanel | anchor | anchor | 未命中 | workspace.rs → transform_with_size:280
+ComPropsPanel2 | pageController | pageController | desktop.rs → type_controls:2953、desktop/official.rs → object_slots:1550 | workspace.rs → property_for:1270
+CustomPropsPanel | list | list | desktop.rs → type_controls:2669、desktop/official.rs → load:433 | workspace.rs → supports_paging:1204、workspace/lists.rs → list_node:7、workspace/plugin.rs → edit:148
 EffectPropsPanel | blendMode | blendMode | desktop/official.rs → inspector_links:2315 | 未命中
 EffectPropsPanel | filter | filter | desktop/official.rs → inspector_links:2316 | 未命中
-EtcPropsPanel | tooltips | tooltips | desktop.rs → property_groups:3271、desktop/official.rs → inspector_links:2323 | workspace.rs → property_for:1227
+EtcPropsPanel | tooltips | tooltips | desktop.rs → property_groups:3271、desktop/official.rs → inspector_links:2323 | workspace.rs → property_for:1282
 EtcPropsPanel | customData | customData | desktop/official.rs → inspector_links:2324 | 未命中
-FrameValuePropsPanel | visible | visible | desktop.rs → property_groups:3259、desktop/official.rs → basic_values:2448、desktop/docks.rs → component_browser:355 | workspace.rs → toggle_layer:1022
+FrameValuePropsPanel | visible | visible | desktop.rs → property_groups:3259、desktop/official.rs → basic_values:2448、desktop/docks.rs → component_browser:355 | workspace.rs → toggle_layer:1077
 FrameValuePropsPanel | x | xy | desktop.rs → property_groups:3248、desktop/official.rs → pos:310 | workspace.rs → scale_selection:98、workspace/controllers.rs → base_value:51、workspace/plugin.rs → dispatch:507
-FrameValuePropsPanel | skewY | skew | desktop/official.rs → basic_values:2372、desktop/docks.rs → object_dock:628 | workspace.rs → resize_box:300、workspace/attributes.rs → attribute_changes:27
-FrameValuePropsPanel | skewX | skew | desktop/official.rs → basic_values:2372、desktop/docks.rs → object_dock:628 | workspace.rs → resize_box:300、workspace/attributes.rs → attribute_changes:27
+FrameValuePropsPanel | skewY | skew | desktop/official.rs → basic_values:2372、desktop/docks.rs → object_dock:628 | workspace.rs → instance_target:303、workspace/attributes.rs → attribute_changes:27
+FrameValuePropsPanel | skewX | skew | desktop/official.rs → basic_values:2372、desktop/docks.rs → object_dock:628 | workspace.rs → instance_target:303、workspace/attributes.rs → attribute_changes:27
 FrameValuePropsPanel | y | xy | desktop.rs → property_groups:3248、desktop/official.rs → pos:310 | workspace.rs → scale_selection:98、workspace/controllers.rs → base_value:51、workspace/plugin.rs → dispatch:507
 FrameValuePropsPanel | height | size | desktop.rs → property_groups:3249、desktop/official.rs → dimensions:305 | workspace.rs → scale_selection:101、workspace/controllers.rs → base_value:52、workspace/plugin.rs → inherited_size:237
 FrameValuePropsPanel | width | size | desktop.rs → property_groups:3249、desktop/official.rs → dimensions:305 | workspace.rs → scale_selection:101、workspace/controllers.rs → base_value:52、workspace/plugin.rs → inherited_size:237
-FrameValuePropsPanel | alpha | alpha | desktop.rs → property_groups:3258、desktop/official.rs → load:450、desktop/docks.rs → object_dock:625 | workspace.rs → property_for:1207、workspace/attributes.rs → attribute_changes:24、workspace/controllers.rs → base_value:28、workspace/plugin.rs → dispatch:480
-FrameValuePropsPanel | rotation | rotation | desktop.rs → property_groups:3252、desktop/official.rs → load:450、desktop/docks.rs → object_dock:626 | workspace.rs → transform_target:256、workspace/attributes.rs → attribute_changes:25、workspace/controllers.rs → base_value:29、workspace/plugin.rs → dispatch:481
-FrameValuePropsPanel | color | color | desktop.rs → color_choices:2232、desktop/official.rs → object_slots:1532 | workspace.rs → loader_option:956、workspace/attributes.rs → attribute_changes:29、workspace/controllers.rs → base_value:54、workspace/plugin.rs → dispatch:470
-FrameValuePropsPanel | playing | playing | desktop.rs → type_controls:2813 | workspace.rs → loader_option:953、workspace/controllers.rs → base_value:41
-FrameValuePropsPanel | frame | frame | desktop.rs → type_controls:2768、desktop/official.rs → official_builder_bindings:2627 | workspace.rs → loader_option:954、workspace/controllers.rs → base_value:40
-FrameValuePropsPanel | scaleY | scale | desktop.rs → type_controls:2843、desktop/official.rs → basic_values:2370、desktop/docks.rs → object_dock:627 | workspace.rs → transform_target:259、workspace/attributes.rs → attribute_changes:26、workspace/controllers.rs → gear_origin:266
-FrameValuePropsPanel | scaleX | scale | desktop.rs → type_controls:2843、desktop/official.rs → basic_values:2370、desktop/docks.rs → object_dock:627 | workspace.rs → transform_target:259、workspace/attributes.rs → attribute_changes:26、workspace/controllers.rs → gear_origin:266
-FrameValuePropsPanel | pivotY | pivot | desktop.rs → property_groups:3250、desktop/official.rs → basic_values:2374、desktop/docks.rs → object_dock:629 | workspace.rs → property_for:1192、workspace/attributes.rs → attribute_changes:28
-FrameValuePropsPanel | pivotX | pivot | desktop.rs → property_groups:3250、desktop/official.rs → basic_values:2374、desktop/docks.rs → object_dock:629 | workspace.rs → property_for:1192、workspace/attributes.rs → attribute_changes:28
+FrameValuePropsPanel | alpha | alpha | desktop.rs → property_groups:3258、desktop/official.rs → load:450、desktop/docks.rs → object_dock:625 | workspace.rs → property_for:1262、workspace/attributes.rs → attribute_changes:24、workspace/controllers.rs → base_value:28、workspace/plugin.rs → dispatch:480
+FrameValuePropsPanel | rotation | rotation | desktop.rs → property_groups:3252、desktop/official.rs → load:450、desktop/docks.rs → object_dock:626 | workspace.rs → transform_with_size:264、workspace/attributes.rs → attribute_changes:25、workspace/controllers.rs → base_value:29、workspace/plugin.rs → dispatch:481
+FrameValuePropsPanel | color | color | desktop.rs → color_choices:2232、desktop/official.rs → object_slots:1532 | workspace.rs → loader_option:1011、workspace/attributes.rs → attribute_changes:29、workspace/controllers.rs → base_value:54、workspace/plugin.rs → dispatch:470
+FrameValuePropsPanel | playing | playing | desktop.rs → type_controls:2813 | workspace.rs → loader_option:1008、workspace/controllers.rs → base_value:41
+FrameValuePropsPanel | frame | frame | desktop.rs → type_controls:2768、desktop/official.rs → official_builder_bindings:2627 | workspace.rs → loader_option:1009、workspace/controllers.rs → base_value:40
+FrameValuePropsPanel | scaleY | scale | desktop.rs → type_controls:2843、desktop/official.rs → basic_values:2370、desktop/docks.rs → object_dock:627 | workspace.rs → transform_with_size:267、workspace/attributes.rs → attribute_changes:26、workspace/controllers.rs → gear_origin:266
+FrameValuePropsPanel | scaleX | scale | desktop.rs → type_controls:2843、desktop/official.rs → basic_values:2370、desktop/docks.rs → object_dock:627 | workspace.rs → transform_with_size:267、workspace/attributes.rs → attribute_changes:26、workspace/controllers.rs → gear_origin:266
+FrameValuePropsPanel | pivotY | pivot | desktop.rs → property_groups:3250、desktop/official.rs → basic_values:2374、desktop/docks.rs → object_dock:629 | workspace.rs → property_for:1247、workspace/attributes.rs → attribute_changes:28
+FrameValuePropsPanel | pivotX | pivot | desktop.rs → property_groups:3250、desktop/official.rs → basic_values:2374、desktop/docks.rs → object_dock:629 | workspace.rs → property_for:1247、workspace/attributes.rs → attribute_changes:28
 FrameValuePropsPanel | sound | sound | desktop.rs → library_list:1043 | 未命中
-GearPropsItem | controller | controller | desktop.rs → controller_panel:1479、desktop/official.rs → inspector_links:2171 | workspace.rs → instance_pages:1077、workspace/controllers.rs → controllers_for:191
+GearPropsItem | controller | controller | desktop.rs → controller_panel:1479、desktop/official.rs → inspector_links:2171 | workspace.rs → instance_pages:1132、workspace/controllers.rs → controllers_for:191
 GearPropsItem | delete | delete | 未命中 | workspace/plugin.rs → edit:176
-GearPropsItem | image | image | desktop.rs → library_list:1089、desktop/official.rs → object_slots:1537 | workspace.rs → loader_option:969、workspace/controllers.rs → base_value:53、workspace/lists.rs → list_edit:50、workspace/plugin.rs → inherited_size:239
+GearPropsItem | image | image | desktop.rs → library_list:1089、desktop/official.rs → object_slots:1537 | workspace.rs → loader_option:1024、workspace/controllers.rs → base_value:53、workspace/lists.rs → list_edit:50、workspace/plugin.rs → inherited_size:239
 GearPropsItem | positionsInPercent | positionsInPercent | 未命中 | workspace/controllers.rs → gear_value:305
 GearPropsItem2 | delete | delete | 未命中 | workspace/plugin.rs → edit:176
-GearPropsItem2 | controller | controller | desktop.rs → controller_panel:1479、desktop/official.rs → inspector_links:2171 | workspace.rs → instance_pages:1077、workspace/controllers.rs → controllers_for:191
-GearPropsItem2 | pages | pages | 未命中 | workspace.rs → instance_pages:1082、workspace/controllers.rs → controllers_for:170、workspace/plugin.rs → dispatch:442
-GearPropsItem2 | image | image | desktop.rs → library_list:1089、desktop/official.rs → object_slots:1537 | workspace.rs → loader_option:969、workspace/controllers.rs → base_value:53、workspace/lists.rs → list_edit:50、workspace/plugin.rs → inherited_size:239
-GearPropsPanel | list | list | desktop.rs → type_controls:2669、desktop/official.rs → load:433 | workspace.rs → supports_paging:1149、workspace/lists.rs → list_node:7、workspace/plugin.rs → edit:148
+GearPropsItem2 | controller | controller | desktop.rs → controller_panel:1479、desktop/official.rs → inspector_links:2171 | workspace.rs → instance_pages:1132、workspace/controllers.rs → controllers_for:191
+GearPropsItem2 | pages | pages | 未命中 | workspace.rs → instance_pages:1137、workspace/controllers.rs → controllers_for:170、workspace/plugin.rs → dispatch:442
+GearPropsItem2 | image | image | desktop.rs → library_list:1089、desktop/official.rs → object_slots:1537 | workspace.rs → loader_option:1024、workspace/controllers.rs → base_value:53、workspace/lists.rs → list_edit:50、workspace/plugin.rs → inherited_size:239
+GearPropsPanel | list | list | desktop.rs → type_controls:2669、desktop/official.rs → load:433 | workspace.rs → supports_paging:1204、workspace/lists.rs → list_node:7、workspace/plugin.rs → edit:148
 GearPropsPanel | add | add | desktop.rs → list_action:1935、desktop/official.rs → add_controller_label:1512 | workspace/lists.rs → list_edit:87
-GraphPropsPanel | type | type | desktop.rs → property_groups:3217、desktop/official.rs → graph_values:1791 | workspace.rs → toggle_vertex_lock:851、workspace/controllers.rs → controllers_for:195、workspace/plugin.rs → dispatch:355
-GraphPropsPanel | cornerRadius | cornerRadius | desktop/official.rs → graph_values:1825 | workspace.rs → property_for:1217、workspace/plugin.rs → dispatch:484
-GraphPropsPanel | lineSize | lineSize | desktop.rs → property_groups:3285、desktop/official.rs → graph_values:1824、desktop/docks.rs → object_dock:630 | workspace.rs → property_for:1209、workspace/attributes.rs → attribute_changes:33、workspace/plugin.rs → dispatch:482
-GraphPropsPanel | lineColor | lineColor | desktop.rs → color_choices:2232、desktop/official.rs → render:151、desktop/docks.rs → object_dock:631 | workspace.rs → property_for:1223、workspace/attributes.rs → attribute_changes:32、workspace/plugin.rs → dispatch:472
-GraphPropsPanel | fillColor | fillColor | desktop.rs → color_choices:2232、desktop/official.rs → render:151、desktop/docks.rs → object_dock:632 | workspace.rs → property_for:1222、workspace/attributes.rs → attribute_changes:31、workspace/plugin.rs → dispatch:471
-GraphPropsPanel | sides | sides | desktop.rs → edit_form:2353、desktop/official.rs → graph_values:1933 | workspace.rs → property_for:1219
-GraphPropsPanel | startAngle | startAngle | desktop.rs → edit_form:2359、desktop/official.rs → graph_values:1934 | workspace.rs → property_for:1220
+GraphPropsPanel | type | type | desktop.rs → property_groups:3217、desktop/official.rs → graph_values:1791 | workspace.rs → toggle_vertex_lock:906、workspace/controllers.rs → controllers_for:195、workspace/plugin.rs → dispatch:355
+GraphPropsPanel | cornerRadius | cornerRadius | desktop/official.rs → graph_values:1825 | workspace.rs → property_for:1272、workspace/plugin.rs → dispatch:484
+GraphPropsPanel | lineSize | lineSize | desktop.rs → property_groups:3285、desktop/official.rs → graph_values:1824、desktop/docks.rs → object_dock:630 | workspace.rs → property_for:1264、workspace/attributes.rs → attribute_changes:33、workspace/plugin.rs → dispatch:482
+GraphPropsPanel | lineColor | lineColor | desktop.rs → color_choices:2232、desktop/official.rs → render:151、desktop/docks.rs → object_dock:631 | workspace.rs → property_for:1278、workspace/attributes.rs → attribute_changes:32、workspace/plugin.rs → dispatch:472
+GraphPropsPanel | fillColor | fillColor | desktop.rs → color_choices:2232、desktop/official.rs → render:151、desktop/docks.rs → object_dock:632 | workspace.rs → property_for:1277、workspace/attributes.rs → attribute_changes:31、workspace/plugin.rs → dispatch:471
+GraphPropsPanel | sides | sides | desktop.rs → edit_form:2353、desktop/official.rs → graph_values:1933 | workspace.rs → property_for:1274
+GraphPropsPanel | startAngle | startAngle | desktop.rs → edit_form:2359、desktop/official.rs → graph_values:1934 | workspace.rs → property_for:1275
 GroupPropsPanel | height | size | desktop.rs → property_groups:3249、desktop/official.rs → dimensions:305 | workspace.rs → scale_selection:101、workspace/controllers.rs → base_value:52、workspace/plugin.rs → inherited_size:237
 GroupPropsPanel | width | size | desktop.rs → property_groups:3249、desktop/official.rs → dimensions:305 | workspace.rs → scale_selection:101、workspace/controllers.rs → base_value:52、workspace/plugin.rs → inherited_size:237
 GroupPropsPanel | name | name | desktop.rs → apply:536、desktop/official.rs → load:449、desktop/docks.rs → component_browser:336 | workspace.rs → layer_rows:210、workspace/controllers.rs → controllers_for:169、workspace/plugin.rs → dispatch:288
-GroupPropsPanel | visible | visible | desktop.rs → property_groups:3259、desktop/official.rs → basic_values:2448、desktop/docks.rs → component_browser:355 | workspace.rs → toggle_layer:1022
+GroupPropsPanel | visible | visible | desktop.rs → property_groups:3259、desktop/official.rs → basic_values:2448、desktop/docks.rs → component_browser:355 | workspace.rs → toggle_layer:1077
 GroupPropsPanel | layout | layout | desktop.rs → apply:544、desktop/official.rs → object_slots:1555 | 未命中
 GroupPropsPanel | lineGap | lineGap | desktop.rs → group_panel:1824、desktop/official.rs → object_slots:1557 | 未命中
 GroupPropsPanel | columnGap | columnGap | desktop.rs → property_groups:3289、desktop/official.rs → object_slots:1558 | 未命中
 GroupPropsPanel | x | xy | desktop.rs → property_groups:3248、desktop/official.rs → pos:310 | workspace.rs → scale_selection:98、workspace/controllers.rs → base_value:51、workspace/plugin.rs → dispatch:507
 GroupPropsPanel | y | xy | desktop.rs → property_groups:3248、desktop/official.rs → pos:310 | workspace.rs → scale_selection:98、workspace/controllers.rs → base_value:51、workspace/plugin.rs → dispatch:507
-ImagePropsPanel | fillAmount | fillAmount | desktop.rs → edit_form:2415、desktop/official.rs → object_slots:1545 | workspace.rs → property_for:1212
-ImagePropsPanel | fillOrigin | fillOrigin | desktop.rs → edit_form:2404、desktop/official.rs → object_slots:1543 | workspace.rs → property_for:1213
-ImagePropsPanel | fillClockwise | fillClockwise | desktop.rs → edit_form:2403、desktop/official.rs → object_slots:1544 | workspace.rs → property_for:1214
-ImagePropsPanel | color | color | desktop.rs → color_choices:2232、desktop/official.rs → object_slots:1532 | workspace.rs → loader_option:956、workspace/attributes.rs → attribute_changes:29、workspace/controllers.rs → base_value:54、workspace/plugin.rs → dispatch:470
+ImagePropsPanel | fillAmount | fillAmount | desktop.rs → edit_form:2415、desktop/official.rs → object_slots:1545 | workspace.rs → property_for:1267
+ImagePropsPanel | fillOrigin | fillOrigin | desktop.rs → edit_form:2404、desktop/official.rs → object_slots:1543 | workspace.rs → property_for:1268
+ImagePropsPanel | fillClockwise | fillClockwise | desktop.rs → edit_form:2403、desktop/official.rs → object_slots:1544 | workspace.rs → property_for:1269
+ImagePropsPanel | color | color | desktop.rs → color_choices:2232、desktop/official.rs → object_slots:1532 | workspace.rs → loader_option:1011、workspace/attributes.rs → attribute_changes:29、workspace/controllers.rs → base_value:54、workspace/plugin.rs → dispatch:470
 ImagePropsPanel | flipHZ | flipHZ | desktop/official.rs → object_slots:1541 | 未命中
 ImagePropsPanel | flipVT | flipVT | desktop/official.rs → object_fields:1612 | 未命中
-ImagePropsPanel | fillMethod | fillMethod | desktop.rs → edit_form:2395、desktop/official.rs → object_slots:1542 | workspace.rs → property_for:1211
-InfoPropsPanel | title | title | desktop.rs → apply:533 | workspace.rs → editable:1683
-InfoPropsPanel | icon | icon | desktop.rs → apply:541 | workspace.rs → loader_option:1010、workspace/controllers.rs → base_value:35、workspace/lists.rs → list_edit:42
+ImagePropsPanel | fillMethod | fillMethod | desktop.rs → edit_form:2395、desktop/official.rs → object_slots:1542 | workspace.rs → property_for:1266
+InfoPropsPanel | title | title | desktop.rs → apply:533 | workspace.rs → editable:1738
+InfoPropsPanel | icon | icon | desktop.rs → apply:541 | workspace.rs → loader_option:1065、workspace/controllers.rs → base_value:35、workspace/lists.rs → list_edit:42
 ListItemPropsPanel | name | name | desktop.rs → apply:536、desktop/official.rs → load:449、desktop/docks.rs → component_browser:336 | workspace.rs → layer_rows:210、workspace/controllers.rs → controllers_for:169、workspace/plugin.rs → dispatch:288
 ListItemPropsPanel | selectedIcon | selectedIcon | desktop.rs → apply:535 | workspace/lists.rs → list_edit:42
 ListItemPropsPanel | selectedTitle | selectedTitle | desktop.rs → apply:534 | 未命中
-ListItemPropsPanel | title | title | desktop.rs → apply:533 | workspace.rs → editable:1683
-ListItemPropsPanel | icon | icon | desktop.rs → apply:541 | workspace.rs → loader_option:1010、workspace/controllers.rs → base_value:35、workspace/lists.rs → list_edit:42
-ListItemPropsPanel | list | list | desktop.rs → type_controls:2669、desktop/official.rs → load:433 | workspace.rs → supports_paging:1149、workspace/lists.rs → list_node:7、workspace/plugin.rs → edit:148
+ListItemPropsPanel | title | title | desktop.rs → apply:533 | workspace.rs → editable:1738
+ListItemPropsPanel | icon | icon | desktop.rs → apply:541 | workspace.rs → loader_option:1065、workspace/controllers.rs → base_value:35、workspace/lists.rs → list_edit:42
+ListItemPropsPanel | list | list | desktop.rs → type_controls:2669、desktop/official.rs → load:433 | workspace.rs → supports_paging:1204、workspace/lists.rs → list_node:7、workspace/plugin.rs → edit:148
 ListPropsPanel | repeatX | repeatX | desktop/official.rs → object_slots:1556 | 未命中
-ListPropsPanel | pageController | pageController | desktop.rs → type_controls:2953、desktop/official.rs → object_slots:1550 | workspace.rs → property_for:1215
-ListPropsPanel | align | align | desktop.rs → edit_form:2417 | workspace.rs → loader_option:984、workspace/plugin.rs → dispatch:473
-ListPropsPanel | btnAlignCenter | align | desktop.rs → edit_form:2417 | workspace.rs → loader_option:984、workspace/plugin.rs → dispatch:473
-ListPropsPanel | btnAlignRight | align | desktop.rs → edit_form:2417 | workspace.rs → loader_option:984、workspace/plugin.rs → dispatch:473
-ListPropsPanel | verticalAlign | vAlign | desktop.rs → edit_form:2418 | workspace.rs → loader_option:985、workspace/plugin.rs → dispatch:474
-ListPropsPanel | btnAlignMiddle | vAlign | desktop.rs → edit_form:2418 | workspace.rs → loader_option:985、workspace/plugin.rs → dispatch:474
-ListPropsPanel | btnAlignBottom | vAlign | desktop.rs → edit_form:2418 | workspace.rs → loader_option:985、workspace/plugin.rs → dispatch:474
+ListPropsPanel | pageController | pageController | desktop.rs → type_controls:2953、desktop/official.rs → object_slots:1550 | workspace.rs → property_for:1270
+ListPropsPanel | align | align | desktop.rs → edit_form:2417 | workspace.rs → loader_option:1039、workspace/plugin.rs → dispatch:473
+ListPropsPanel | btnAlignCenter | align | desktop.rs → edit_form:2417 | workspace.rs → loader_option:1039、workspace/plugin.rs → dispatch:473
+ListPropsPanel | btnAlignRight | align | desktop.rs → edit_form:2417 | workspace.rs → loader_option:1039、workspace/plugin.rs → dispatch:473
+ListPropsPanel | verticalAlign | vAlign | desktop.rs → edit_form:2418 | workspace.rs → loader_option:1040、workspace/plugin.rs → dispatch:474
+ListPropsPanel | btnAlignMiddle | vAlign | desktop.rs → edit_form:2418 | workspace.rs → loader_option:1040、workspace/plugin.rs → dispatch:474
+ListPropsPanel | btnAlignBottom | vAlign | desktop.rs → edit_form:2418 | workspace.rs → loader_option:1040、workspace/plugin.rs → dispatch:474
 ListPropsPanel | layout | layout | desktop.rs → apply:544、desktop/official.rs → object_slots:1555 | 未命中
 ListPropsPanel | lineGap | lineGap | desktop.rs → group_panel:1824、desktop/official.rs → object_slots:1557 | 未命中
 ListPropsPanel | columnGap | columnGap | desktop.rs → property_groups:3289、desktop/official.rs → object_slots:1558 | 未命中
 ListPropsPanel | defaultItem | defaultItem | desktop.rs → apply:543 | workspace/lists.rs → list_edit:42
 ListPropsPanel | selectionMode | selectionMode | desktop.rs → apply:540、desktop/official.rs → object_fields:1687 | 未命中
 ListPropsPanel | repeatY | repeatY | desktop/official.rs → object_fields:1596 | 未命中
-Loader3DPropsPanel | animationName | animationName | desktop.rs → type_controls:2750 | workspace.rs → loader_option:955
-Loader3DPropsPanel | loop | loop | desktop.rs → type_controls:2814 | workspace.rs → loader_option:953
-Loader3DPropsPanel | skinName | skinName | desktop.rs → type_controls:2767 | workspace.rs → loader_option:955
-Loader3DPropsPanel | url | url | desktop.rs → apply:542、desktop/official.rs → official_builder_bindings:2628、desktop/docks.rs → object_dock:573 | workspace.rs → loader_option:959、workspace/controllers.rs → base_value:35、workspace/lists.rs → list_edit:42
-Loader3DPropsPanel | autoSize | autoSize | desktop.rs → type_controls:2815 | workspace.rs → loader_option:953
-Loader3DPropsPanel | fill | fill | desktop.rs → type_controls:2840 | workspace.rs → loader_option:975
-Loader3DPropsPanel | shrinkOnly | shrinkOnly | desktop.rs → type_controls:2859 | workspace.rs → loader_option:986
-Loader3DPropsPanel | align | align | desktop.rs → edit_form:2417 | workspace.rs → loader_option:984、workspace/plugin.rs → dispatch:473
-Loader3DPropsPanel | btnAlignCenter | align | desktop.rs → edit_form:2417 | workspace.rs → loader_option:984、workspace/plugin.rs → dispatch:473
-Loader3DPropsPanel | btnAlignRight | align | desktop.rs → edit_form:2417 | workspace.rs → loader_option:984、workspace/plugin.rs → dispatch:473
-Loader3DPropsPanel | verticalAlign | vAlign | desktop.rs → edit_form:2418 | workspace.rs → loader_option:985、workspace/plugin.rs → dispatch:474
-Loader3DPropsPanel | btnAlignMiddle | vAlign | desktop.rs → edit_form:2418 | workspace.rs → loader_option:985、workspace/plugin.rs → dispatch:474
-Loader3DPropsPanel | btnAlignBottom | vAlign | desktop.rs → edit_form:2418 | workspace.rs → loader_option:985、workspace/plugin.rs → dispatch:474
-Loader3DPropsPanel | color | color | desktop.rs → color_choices:2232、desktop/official.rs → object_slots:1532 | workspace.rs → loader_option:956、workspace/attributes.rs → attribute_changes:29、workspace/controllers.rs → base_value:54、workspace/plugin.rs → dispatch:470
-Loader3DPropsPanel | frame | frame | desktop.rs → type_controls:2768、desktop/official.rs → official_builder_bindings:2627 | workspace.rs → loader_option:954、workspace/controllers.rs → base_value:40
-Loader3DPropsPanel | playing | playing | desktop.rs → type_controls:2813 | workspace.rs → loader_option:953、workspace/controllers.rs → base_value:41
-LoaderPropsPanel | autoSize | autoSize | desktop.rs → type_controls:2815 | workspace.rs → loader_option:953
-LoaderPropsPanel | align | align | desktop.rs → edit_form:2417 | workspace.rs → loader_option:984、workspace/plugin.rs → dispatch:473
-LoaderPropsPanel | btnAlignCenter | align | desktop.rs → edit_form:2417 | workspace.rs → loader_option:984、workspace/plugin.rs → dispatch:473
-LoaderPropsPanel | btnAlignRight | align | desktop.rs → edit_form:2417 | workspace.rs → loader_option:984、workspace/plugin.rs → dispatch:473
-LoaderPropsPanel | verticalAlign | vAlign | desktop.rs → edit_form:2418 | workspace.rs → loader_option:985、workspace/plugin.rs → dispatch:474
-LoaderPropsPanel | btnAlignMiddle | vAlign | desktop.rs → edit_form:2418 | workspace.rs → loader_option:985、workspace/plugin.rs → dispatch:474
-LoaderPropsPanel | btnAlignBottom | vAlign | desktop.rs → edit_form:2418 | workspace.rs → loader_option:985、workspace/plugin.rs → dispatch:474
-LoaderPropsPanel | playing | playing | desktop.rs → type_controls:2813 | workspace.rs → loader_option:953、workspace/controllers.rs → base_value:41
-LoaderPropsPanel | fill | fill | desktop.rs → type_controls:2840 | workspace.rs → loader_option:975
-LoaderPropsPanel | url | url | desktop.rs → apply:542、desktop/official.rs → official_builder_bindings:2628、desktop/docks.rs → object_dock:573 | workspace.rs → loader_option:959、workspace/controllers.rs → base_value:35、workspace/lists.rs → list_edit:42
-LoaderPropsPanel | frame | frame | desktop.rs → type_controls:2768、desktop/official.rs → official_builder_bindings:2627 | workspace.rs → loader_option:954、workspace/controllers.rs → base_value:40
-LoaderPropsPanel | color | color | desktop.rs → color_choices:2232、desktop/official.rs → object_slots:1532 | workspace.rs → loader_option:956、workspace/attributes.rs → attribute_changes:29、workspace/controllers.rs → base_value:54、workspace/plugin.rs → dispatch:470
-LoaderPropsPanel | fillMethod | fillMethod | desktop.rs → edit_form:2395、desktop/official.rs → object_slots:1542 | workspace.rs → property_for:1211
-LoaderPropsPanel | shrinkOnly | shrinkOnly | desktop.rs → type_controls:2859 | workspace.rs → loader_option:986
-LoaderPropsPanel | fillAmount | fillAmount | desktop.rs → edit_form:2415、desktop/official.rs → object_slots:1545 | workspace.rs → property_for:1212
-LoaderPropsPanel | fillOrigin | fillOrigin | desktop.rs → edit_form:2404、desktop/official.rs → object_slots:1543 | workspace.rs → property_for:1213
-LoaderPropsPanel | fillClockwise | fillClockwise | desktop.rs → edit_form:2403、desktop/official.rs → object_slots:1544 | workspace.rs → property_for:1214
-MovieClipPropsPanel | playing | playing | desktop.rs → type_controls:2813 | workspace.rs → loader_option:953、workspace/controllers.rs → base_value:41
-MovieClipPropsPanel | frame | frame | desktop.rs → type_controls:2768、desktop/official.rs → official_builder_bindings:2627 | workspace.rs → loader_option:954、workspace/controllers.rs → base_value:40
-MovieClipPropsPanel | color | color | desktop.rs → color_choices:2232、desktop/official.rs → object_slots:1532 | workspace.rs → loader_option:956、workspace/attributes.rs → attribute_changes:29、workspace/controllers.rs → base_value:54、workspace/plugin.rs → dispatch:470
+Loader3DPropsPanel | animationName | animationName | desktop.rs → type_controls:2750 | workspace.rs → loader_option:1010
+Loader3DPropsPanel | loop | loop | desktop.rs → type_controls:2814 | workspace.rs → loader_option:1008
+Loader3DPropsPanel | skinName | skinName | desktop.rs → type_controls:2767 | workspace.rs → loader_option:1010
+Loader3DPropsPanel | url | url | desktop.rs → apply:542、desktop/official.rs → official_builder_bindings:2628、desktop/docks.rs → object_dock:573 | workspace.rs → loader_option:1014、workspace/controllers.rs → base_value:35、workspace/lists.rs → list_edit:42
+Loader3DPropsPanel | autoSize | autoSize | desktop.rs → type_controls:2815 | workspace.rs → loader_option:1008
+Loader3DPropsPanel | fill | fill | desktop.rs → type_controls:2840 | workspace.rs → loader_option:1030
+Loader3DPropsPanel | shrinkOnly | shrinkOnly | desktop.rs → type_controls:2859 | workspace.rs → loader_option:1041
+Loader3DPropsPanel | align | align | desktop.rs → edit_form:2417 | workspace.rs → loader_option:1039、workspace/plugin.rs → dispatch:473
+Loader3DPropsPanel | btnAlignCenter | align | desktop.rs → edit_form:2417 | workspace.rs → loader_option:1039、workspace/plugin.rs → dispatch:473
+Loader3DPropsPanel | btnAlignRight | align | desktop.rs → edit_form:2417 | workspace.rs → loader_option:1039、workspace/plugin.rs → dispatch:473
+Loader3DPropsPanel | verticalAlign | vAlign | desktop.rs → edit_form:2418 | workspace.rs → loader_option:1040、workspace/plugin.rs → dispatch:474
+Loader3DPropsPanel | btnAlignMiddle | vAlign | desktop.rs → edit_form:2418 | workspace.rs → loader_option:1040、workspace/plugin.rs → dispatch:474
+Loader3DPropsPanel | btnAlignBottom | vAlign | desktop.rs → edit_form:2418 | workspace.rs → loader_option:1040、workspace/plugin.rs → dispatch:474
+Loader3DPropsPanel | color | color | desktop.rs → color_choices:2232、desktop/official.rs → object_slots:1532 | workspace.rs → loader_option:1011、workspace/attributes.rs → attribute_changes:29、workspace/controllers.rs → base_value:54、workspace/plugin.rs → dispatch:470
+Loader3DPropsPanel | frame | frame | desktop.rs → type_controls:2768、desktop/official.rs → official_builder_bindings:2627 | workspace.rs → loader_option:1009、workspace/controllers.rs → base_value:40
+Loader3DPropsPanel | playing | playing | desktop.rs → type_controls:2813 | workspace.rs → loader_option:1008、workspace/controllers.rs → base_value:41
+LoaderPropsPanel | autoSize | autoSize | desktop.rs → type_controls:2815 | workspace.rs → loader_option:1008
+LoaderPropsPanel | align | align | desktop.rs → edit_form:2417 | workspace.rs → loader_option:1039、workspace/plugin.rs → dispatch:473
+LoaderPropsPanel | btnAlignCenter | align | desktop.rs → edit_form:2417 | workspace.rs → loader_option:1039、workspace/plugin.rs → dispatch:473
+LoaderPropsPanel | btnAlignRight | align | desktop.rs → edit_form:2417 | workspace.rs → loader_option:1039、workspace/plugin.rs → dispatch:473
+LoaderPropsPanel | verticalAlign | vAlign | desktop.rs → edit_form:2418 | workspace.rs → loader_option:1040、workspace/plugin.rs → dispatch:474
+LoaderPropsPanel | btnAlignMiddle | vAlign | desktop.rs → edit_form:2418 | workspace.rs → loader_option:1040、workspace/plugin.rs → dispatch:474
+LoaderPropsPanel | btnAlignBottom | vAlign | desktop.rs → edit_form:2418 | workspace.rs → loader_option:1040、workspace/plugin.rs → dispatch:474
+LoaderPropsPanel | playing | playing | desktop.rs → type_controls:2813 | workspace.rs → loader_option:1008、workspace/controllers.rs → base_value:41
+LoaderPropsPanel | fill | fill | desktop.rs → type_controls:2840 | workspace.rs → loader_option:1030
+LoaderPropsPanel | url | url | desktop.rs → apply:542、desktop/official.rs → official_builder_bindings:2628、desktop/docks.rs → object_dock:573 | workspace.rs → loader_option:1014、workspace/controllers.rs → base_value:35、workspace/lists.rs → list_edit:42
+LoaderPropsPanel | frame | frame | desktop.rs → type_controls:2768、desktop/official.rs → official_builder_bindings:2627 | workspace.rs → loader_option:1009、workspace/controllers.rs → base_value:40
+LoaderPropsPanel | color | color | desktop.rs → color_choices:2232、desktop/official.rs → object_slots:1532 | workspace.rs → loader_option:1011、workspace/attributes.rs → attribute_changes:29、workspace/controllers.rs → base_value:54、workspace/plugin.rs → dispatch:470
+LoaderPropsPanel | fillMethod | fillMethod | desktop.rs → edit_form:2395、desktop/official.rs → object_slots:1542 | workspace.rs → property_for:1266
+LoaderPropsPanel | shrinkOnly | shrinkOnly | desktop.rs → type_controls:2859 | workspace.rs → loader_option:1041
+LoaderPropsPanel | fillAmount | fillAmount | desktop.rs → edit_form:2415、desktop/official.rs → object_slots:1545 | workspace.rs → property_for:1267
+LoaderPropsPanel | fillOrigin | fillOrigin | desktop.rs → edit_form:2404、desktop/official.rs → object_slots:1543 | workspace.rs → property_for:1268
+LoaderPropsPanel | fillClockwise | fillClockwise | desktop.rs → edit_form:2403、desktop/official.rs → object_slots:1544 | workspace.rs → property_for:1269
+MovieClipPropsPanel | playing | playing | desktop.rs → type_controls:2813 | workspace.rs → loader_option:1008、workspace/controllers.rs → base_value:41
+MovieClipPropsPanel | frame | frame | desktop.rs → type_controls:2768、desktop/official.rs → official_builder_bindings:2627 | workspace.rs → loader_option:1009、workspace/controllers.rs → base_value:40
+MovieClipPropsPanel | color | color | desktop.rs → color_choices:2232、desktop/official.rs → object_slots:1532 | workspace.rs → loader_option:1011、workspace/attributes.rs → attribute_changes:29、workspace/controllers.rs → base_value:54、workspace/plugin.rs → dispatch:470
 MultiSelectionPanel | y | xy | desktop.rs → property_groups:3248、desktop/official.rs → pos:310 | workspace.rs → scale_selection:98、workspace/controllers.rs → base_value:51、workspace/plugin.rs → dispatch:507
 MultiSelectionPanel | height | size | desktop.rs → property_groups:3249、desktop/official.rs → dimensions:305 | workspace.rs → scale_selection:101、workspace/controllers.rs → base_value:52、workspace/plugin.rs → inherited_size:237
 MultiSelectionPanel | width | size | desktop.rs → property_groups:3249、desktop/official.rs → dimensions:305 | workspace.rs → scale_selection:101、workspace/controllers.rs → base_value:52、workspace/plugin.rs → inherited_size:237
 MultiSelectionPanel | x | xy | desktop.rs → property_groups:3248、desktop/official.rs → pos:310 | workspace.rs → scale_selection:98、workspace/controllers.rs → base_value:51、workspace/plugin.rs → dispatch:507
-RelationLabel | title | title | desktop.rs → apply:533 | workspace.rs → editable:1683
+RelationLabel | title | title | desktop.rs → apply:533 | workspace.rs → editable:1738
 RelationPropsItem | target | target | desktop.rs → relation_panel:1680、desktop/official.rs → inspector_links:2188 | 未命中
 RelationPropsItem | relations | relations | desktop/official.rs → inspector_links:2148 | 未命中
-RelationPropsPanel | list | list | desktop.rs → type_controls:2669、desktop/official.rs → load:433 | workspace.rs → supports_paging:1149、workspace/lists.rs → list_node:7、workspace/plugin.rs → edit:148
+RelationPropsPanel | list | list | desktop.rs → type_controls:2669、desktop/official.rs → load:433 | workspace.rs → supports_paging:1204、workspace/lists.rs → list_node:7、workspace/plugin.rs → edit:148
 RelationPropsPanel | add | add | desktop.rs → list_action:1935、desktop/official.rs → add_controller_label:1512 | workspace/lists.rs → list_edit:87
-SelectObjectPanel | icon | icon | desktop.rs → apply:541 | workspace.rs → loader_option:1010、workspace/controllers.rs → base_value:35、workspace/lists.rs → list_edit:42
-SelectObjectPanel | title | title | desktop.rs → apply:533 | workspace.rs → editable:1683
-SwfPropsPanel | playing | playing | desktop.rs → type_controls:2813 | workspace.rs → loader_option:953、workspace/controllers.rs → base_value:41
-SwfPropsPanel | frame | frame | desktop.rs → type_controls:2768、desktop/official.rs → official_builder_bindings:2627 | workspace.rs → loader_option:954、workspace/controllers.rs → base_value:40
-TextInputPanel | title | title | desktop.rs → apply:533 | workspace.rs → editable:1683
-TextPropsPanel | align | align | desktop.rs → edit_form:2417 | workspace.rs → loader_option:984、workspace/plugin.rs → dispatch:473
-TextPropsPanel | btnAlignCenter | align | desktop.rs → edit_form:2417 | workspace.rs → loader_option:984、workspace/plugin.rs → dispatch:473
-TextPropsPanel | btnAlignRight | align | desktop.rs → edit_form:2417 | workspace.rs → loader_option:984、workspace/plugin.rs → dispatch:473
-TextPropsPanel | verticalAlign | vAlign | desktop.rs → edit_form:2418 | workspace.rs → loader_option:985、workspace/plugin.rs → dispatch:474
-TextPropsPanel | btnAlignMiddle | vAlign | desktop.rs → edit_form:2418 | workspace.rs → loader_option:985、workspace/plugin.rs → dispatch:474
-TextPropsPanel | btnAlignBottom | vAlign | desktop.rs → edit_form:2418 | workspace.rs → loader_option:985、workspace/plugin.rs → dispatch:474
-TextPropsPanel | autoSize | autoSize | desktop.rs → type_controls:2815 | workspace.rs → loader_option:953
-TextPropsPanel | fontSize | fontSize | desktop.rs → edit_form:2392、desktop/official.rs → object_slots:1531 | workspace.rs → property_for:1224、workspace/attributes.rs → attribute_changes:30、workspace/controllers.rs → base_value:49、workspace/plugin.rs → dispatch:479
-TextPropsPanel | color | color | desktop.rs → color_choices:2232、desktop/official.rs → object_slots:1532 | workspace.rs → loader_option:956、workspace/attributes.rs → attribute_changes:29、workspace/controllers.rs → base_value:54、workspace/plugin.rs → dispatch:470
-TextPropsPanel | leading | leading | desktop.rs → edit_form:2393、desktop/official.rs → object_slots:1533 | workspace.rs → property_for:1230、workspace/plugin.rs → dispatch:485
-TextPropsPanel | letterSpacing | letterSpacing | desktop.rs → edit_form:2393、desktop/official.rs → object_slots:1534 | workspace.rs → property_for:1231、workspace/plugin.rs → dispatch:486
-TextPropsPanel | text | text | desktop.rs → type_controls:2664、desktop/official.rs → load:429 | workspace.rs → property_for:1243、workspace/attributes.rs → change_commands:70、workspace/controllers.rs → base_value:48、workspace/plugin.rs → edit:142
-TextPropsPanel | font | font | desktop.rs → library_list:1319、desktop/official.rs → object_slots:1530 | workspace.rs → property_for:1226、workspace/plugin.rs → dispatch:469
-TextPropsPanel | bold | bold | desktop.rs → edit_form:2419 | workspace.rs → property_for:1232、workspace/plugin.rs → dispatch:499
-TextPropsPanel | italic | italic | desktop.rs → edit_form:2419 | workspace.rs → property_for:1233、workspace/plugin.rs → dispatch:499
-TextPropsPanel | underline | underline | desktop.rs → edit_form:2419 | workspace.rs → property_for:1234、workspace/plugin.rs → dispatch:499
+SelectObjectPanel | icon | icon | desktop.rs → apply:541 | workspace.rs → loader_option:1065、workspace/controllers.rs → base_value:35、workspace/lists.rs → list_edit:42
+SelectObjectPanel | title | title | desktop.rs → apply:533 | workspace.rs → editable:1738
+SwfPropsPanel | playing | playing | desktop.rs → type_controls:2813 | workspace.rs → loader_option:1008、workspace/controllers.rs → base_value:41
+SwfPropsPanel | frame | frame | desktop.rs → type_controls:2768、desktop/official.rs → official_builder_bindings:2627 | workspace.rs → loader_option:1009、workspace/controllers.rs → base_value:40
+TextInputPanel | title | title | desktop.rs → apply:533 | workspace.rs → editable:1738
+TextPropsPanel | align | align | desktop.rs → edit_form:2417 | workspace.rs → loader_option:1039、workspace/plugin.rs → dispatch:473
+TextPropsPanel | btnAlignCenter | align | desktop.rs → edit_form:2417 | workspace.rs → loader_option:1039、workspace/plugin.rs → dispatch:473
+TextPropsPanel | btnAlignRight | align | desktop.rs → edit_form:2417 | workspace.rs → loader_option:1039、workspace/plugin.rs → dispatch:473
+TextPropsPanel | verticalAlign | vAlign | desktop.rs → edit_form:2418 | workspace.rs → loader_option:1040、workspace/plugin.rs → dispatch:474
+TextPropsPanel | btnAlignMiddle | vAlign | desktop.rs → edit_form:2418 | workspace.rs → loader_option:1040、workspace/plugin.rs → dispatch:474
+TextPropsPanel | btnAlignBottom | vAlign | desktop.rs → edit_form:2418 | workspace.rs → loader_option:1040、workspace/plugin.rs → dispatch:474
+TextPropsPanel | autoSize | autoSize | desktop.rs → type_controls:2815 | workspace.rs → loader_option:1008
+TextPropsPanel | fontSize | fontSize | desktop.rs → edit_form:2392、desktop/official.rs → object_slots:1531 | workspace.rs → property_for:1279、workspace/attributes.rs → attribute_changes:30、workspace/controllers.rs → base_value:49、workspace/plugin.rs → dispatch:479
+TextPropsPanel | color | color | desktop.rs → color_choices:2232、desktop/official.rs → object_slots:1532 | workspace.rs → loader_option:1011、workspace/attributes.rs → attribute_changes:29、workspace/controllers.rs → base_value:54、workspace/plugin.rs → dispatch:470
+TextPropsPanel | leading | leading | desktop.rs → edit_form:2393、desktop/official.rs → object_slots:1533 | workspace.rs → property_for:1285、workspace/plugin.rs → dispatch:485
+TextPropsPanel | letterSpacing | letterSpacing | desktop.rs → edit_form:2393、desktop/official.rs → object_slots:1534 | workspace.rs → property_for:1286、workspace/plugin.rs → dispatch:486
+TextPropsPanel | text | text | desktop.rs → type_controls:2664、desktop/official.rs → load:429 | workspace.rs → property_for:1298、workspace/attributes.rs → change_commands:70、workspace/controllers.rs → base_value:48、workspace/plugin.rs → edit:142
+TextPropsPanel | font | font | desktop.rs → library_list:1319、desktop/official.rs → object_slots:1530 | workspace.rs → property_for:1281、workspace/plugin.rs → dispatch:469
+TextPropsPanel | bold | bold | desktop.rs → edit_form:2419 | workspace.rs → property_for:1287、workspace/plugin.rs → dispatch:499
+TextPropsPanel | italic | italic | desktop.rs → edit_form:2419 | workspace.rs → property_for:1288、workspace/plugin.rs → dispatch:499
+TextPropsPanel | underline | underline | desktop.rs → edit_form:2419 | workspace.rs → property_for:1289、workspace/plugin.rs → dispatch:499
 ButtonPropsPanel | selected | selected | 未命中 | workspace/controllers.rs → controllers_for:183
-ButtonPropsPanel | title | title | desktop.rs → apply:533 | workspace.rs → editable:1683
+ButtonPropsPanel | title | title | desktop.rs → apply:533 | workspace.rs → editable:1738
 ButtonPropsPanel | selectedTitle | selectedTitle | desktop.rs → apply:534 | 未命中
-ButtonPropsPanel | icon | icon | desktop.rs → apply:541 | workspace.rs → loader_option:1010、workspace/controllers.rs → base_value:35、workspace/lists.rs → list_edit:42
+ButtonPropsPanel | icon | icon | desktop.rs → apply:541 | workspace.rs → loader_option:1065、workspace/controllers.rs → base_value:35、workspace/lists.rs → list_edit:42
 ButtonPropsPanel | selectedIcon | selectedIcon | desktop.rs → apply:535 | workspace/lists.rs → list_edit:42
-ButtonPropsPanel | controller | controller | desktop.rs → controller_panel:1479、desktop/official.rs → inspector_links:2171 | workspace.rs → instance_pages:1077、workspace/controllers.rs → controllers_for:191
+ButtonPropsPanel | controller | controller | desktop.rs → controller_panel:1479、desktop/official.rs → inspector_links:2171 | workspace.rs → instance_pages:1132、workspace/controllers.rs → controllers_for:191
 ButtonPropsPanel | sound | sound | desktop.rs → library_list:1043 | 未命中
-ComboBoxPropsPanel | title | title | desktop.rs → apply:533 | workspace.rs → editable:1683
-ComboBoxPropsPanel | icon | icon | desktop.rs → apply:541 | workspace.rs → loader_option:1010、workspace/controllers.rs → base_value:35、workspace/lists.rs → list_edit:42
+ComboBoxPropsPanel | title | title | desktop.rs → apply:533 | workspace.rs → editable:1738
+ComboBoxPropsPanel | icon | icon | desktop.rs → apply:541 | workspace.rs → loader_option:1065、workspace/controllers.rs → base_value:35、workspace/lists.rs → list_edit:42
 ComboBoxPropsPanel | sound | sound | desktop.rs → library_list:1043 | 未命中
-LabelPropsPanel | title | title | desktop.rs → apply:533 | workspace.rs → editable:1683
-LabelPropsPanel | icon | icon | desktop.rs → apply:541 | workspace.rs → loader_option:1010、workspace/controllers.rs → base_value:35、workspace/lists.rs → list_edit:42
+LabelPropsPanel | title | title | desktop.rs → apply:533 | workspace.rs → editable:1738
+LabelPropsPanel | icon | icon | desktop.rs → apply:541 | workspace.rs → loader_option:1065、workspace/controllers.rs → base_value:35、workspace/lists.rs → list_edit:42
 LabelPropsPanel | sound | sound | desktop.rs → library_list:1043 | 未命中
 ProgressBarPropsPanel | sound | sound | desktop.rs → library_list:1043 | 未命中
 FilterPropsPanel | copy | copy | desktop/official.rs → inspector_links:2256 | workspace/plugin.rs → edit:174

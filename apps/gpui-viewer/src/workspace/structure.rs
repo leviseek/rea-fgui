@@ -13,6 +13,26 @@ pub enum Insert {
     Resource(usize),
 }
 
+impl Document {
+    // Fast menu preflight; remove_selected checks the full XML again at execution.
+    pub fn can_remove_selection(&self) -> bool {
+        let selected: HashSet<_> = self
+            .elements
+            .iter()
+            .enumerate()
+            .filter_map(|(row, e)| (e.depth == 1 && self.selected(row)).then_some(e.id.as_str()))
+            .collect();
+        !selected.is_empty()
+            && !self.elements.iter().any(|e| {
+                REFERENCE_ATTRIBUTES.iter().any(|key| {
+                    e.attrs
+                        .get(*key)
+                        .is_some_and(|s| s.split(',').any(|id| selected.contains(id)))
+                })
+            })
+    }
+}
+const REFERENCE_ATTRIBUTES: [&str; 5] = ["target", "group", "mask", "hitTest", "targetId"];
 impl Workspace {
     pub(super) fn structural_op(&self, op: &str) -> Result<StructOp, String> {
         let doc = self.doc().ok_or("未打开组件")?;
@@ -236,13 +256,10 @@ impl Workspace {
             .map_err(|e| e.to_string())?;
         let ids: HashSet<_> = selection.iter().map(|(_, id)| id.as_str()).collect();
         fn referenced(el: &fgui_xml::Element, ids: &HashSet<&str>) -> bool {
-            ["target", "group", "mask", "hitTest", "targetId"]
-                .iter()
-                .any(|k| {
-                    el.attr(k)
-                        .is_some_and(|s| s.split(',').any(|v| ids.contains(v)))
-                })
-                || el.elems().any(|child| referenced(child, ids))
+            REFERENCE_ATTRIBUTES.iter().any(|k| {
+                el.attr(k)
+                    .is_some_and(|s| s.split(',').any(|v| ids.contains(v)))
+            }) || el.elems().any(|child| referenced(child, ids))
         }
         if referenced(&comp.doc.root, &ids) {
             return Err("选中元素仍被引用，请先解除关联".into());

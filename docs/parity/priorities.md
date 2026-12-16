@@ -66,6 +66,9 @@ P1 | MATCH | PAIR-SIZE | 设计尺寸 | 仅对比该样本的查询值；不推�
 P1 | DIFFERENT | PAIR-WH | 子项宽高 | 仅对比该样本的查询值；不推断其他状态
 P1 | MATCH | PAIR-XY | 设计坐标 | 仅对比该样本的查询值；不推断其他状态
 P1 | PARTIAL | POINTER-CANVAS | 画布右键命令 | 空白处粘贴条件不同；交换、替换、转换待补；在库中显示见 POINTER-REVEAL
+P1 | PARTIAL | POINTER-CONTEXT-GROUP | 组合成员鼠标命中 | 官方通过显示对象冒泡，未验证自然重叠命中；原生按文档剪贴板和引用保护置灰
+P1 | PARTIAL | POINTER-CONTEXT-LOCK | 锁定层下的画布命中 | 官方通过显示对象冒泡，未验证自然重叠命中；原生按文档剪贴板和引用保护置灰
+P1 | PARTIAL | POINTER-CONTEXT-STATE | 锁定对象菜单动态置灰 | 官方通过显示对象冒泡，未验证自然重叠命中；原生按文档剪贴板和引用保护置灰
 P1 | PARTIAL | POINTER-HINT | 工具栏悬浮提示 | 未逐个复验其余图标、消失时序和真实窗口像素
 P1 | PARTIAL | POINTER-LIB-FILE | 组件右键重命名 | 官方手动选行并调用 Show；未证实右击选区、动态置灰及命令执行结果
 P1 | PARTIAL | POINTER-LIB-FOLDER | 目录右键新建组件 | 官方手动选行并调用 Show；未证实右击选区、动态置灰及命令执行结果
@@ -73,6 +76,7 @@ P1 | PARTIAL | POINTER-LIB-HOVER | 图片悬停切换及移出 | 原生增强；
 P1 | PARTIAL | POINTER-LIB-IMAGE | 图片右键重命名 | 官方手动选行并调用 Show；未证实右击选区、动态置灰及命令执行结果
 P1 | PARTIAL | POINTER-LIB-PACKAGE | 包右键新建文件夹 | 官方手动选行并调用 Show；未证实右击选区、动态置灰及命令执行结果
 P1 | PARTIAL | POINTER-RESIZE | 八向缩放手柄悬停与拖动 | 官方仅取选区与原始尺寸；未采到手柄绘制、实际光标或拖动结果
+P1 | PARTIAL | POINTER-RESIZE-INHERITED | 跨包组件缺省尺寸缩放 | 官方使用属性 API；未核对官方指针和撤销，原生仅验证无变换的单选实例
 P1 | PARTIAL | POINTER-REVEAL | 跨包实例右键在库中显示 | 只验 n72 或文本按钮的稳定状态；非所有控件和像素时序
 P1 | PARTIAL | POINTER-STAGE-HOVER | 画布与图层双向悬停 | 官方未取轮廓和图层视觉证据，仅校验单个直接子项
 P1 | PARTIAL | POINTER-TAB | 标签页右键关闭 | 单标签关闭右侧原生置灰；官方批量含草稿行为未验

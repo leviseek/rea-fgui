@@ -33,7 +33,7 @@ FLOW-P05-01 | Unity 发布时比较定义字节 | MATCH | E4/E4 | evidence/publi
 FLOW-P05-03 | 仅发布定义时核对旧图集时间戳 | MATCH | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；仅检查上一次完整输出，目录策略另计
 FLOW-P07-01 | 启用代码生成并核对输出文件与类名 | MATCH | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；逐类正文及注册集合；不含注册顺序、SDK 编译和运行时
 FLOW-P07-02 | 修改组件名后检查旧代码处理策略 | DIFFERENT | E4/E4 | evidence/rename.json | evidence/rename.json | 仅 Unity Basic 发布产物；XYInput → XYRenamed；不可叠加复制
-BIND-0306 | CTRL+SHIFT+V （组件编辑） 粘贴到当前位置 | DIFFERENT | E3/E2 | evidence/official.tsv | apps/gpui-viewer/src/desktop/stage.rs:937 | E3 只证明快捷键注册，GPUI 侧仅限定 canvas_key 分发路径
+BIND-0306 | CTRL+SHIFT+V （组件编辑） 粘贴到当前位置 | DIFFERENT | E3/E2 | evidence/official.tsv | apps/gpui-viewer/src/desktop/stage.rs:936 | E3 只证明快捷键注册，GPUI 侧仅限定 canvas_key 分发路径
 PAIR-COUNT | 子项数 | MATCH | E4/E4 | evidence/official.tsv | evidence/native.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
 PAIR-SIZE | 设计尺寸 | MATCH | E4/E4 | evidence/official.tsv | evidence/native.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
 PAIR-DIRTY | 初始脏标记 | MATCH | E4/E4 | evidence/official.tsv | evidence/native.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
@@ -98,6 +98,10 @@ POINTER-LIB-PACKAGE | 包右键新建文件夹 | PARTIAL | E3/E3 | evidence/libr
 POINTER-LIB-HOVER | 图片悬停切换及移出 | PARTIAL | E3/E3 | evidence/hover-official.tsv | evidence/hover-native.txt |
 POINTER-STAGE-HOVER | 画布与图层双向悬停 | PARTIAL | E3/E3 | evidence/stage-hover-official.tsv | evidence/stage-hover-native.txt |
 POINTER-RESIZE | 八向缩放手柄悬停与拖动 | PARTIAL | E3/E3 | evidence/handles-official.tsv | evidence/handles-native.txt |
+POINTER-RESIZE-INHERITED | 跨包组件缺省尺寸缩放 | PARTIAL | E3/E3 | evidence/resize-inherited-official.tsv | evidence/resize-inherited-native.txt |
+POINTER-CONTEXT-LOCK | 锁定层下的画布命中 | PARTIAL | E3/E3 | evidence/context-official.tsv | evidence/context-native.txt |
+POINTER-CONTEXT-GROUP | 组合成员鼠标命中 | PARTIAL | E3/E3 | evidence/context-official.tsv | evidence/context-native.txt |
+POINTER-CONTEXT-STATE | 锁定对象菜单动态置灰 | PARTIAL | E3/E3 | evidence/context-official.tsv | evidence/context-native.txt |
 MENU-assets-ADD | 注册资源命令 | MATCH | E4/E4 | evidence/assets-menu.tsv | evidence/assets-menu.tsv | 官方 Invoke 与原生 click；未核对鼠标入口或卸载后菜单外观
 MENU-assets-ARG | 菜单回调参数 | MATCH | E4/E4 | evidence/assets-menu.tsv | evidence/assets-menu.tsv | 官方 Invoke 与原生 click；未核对鼠标入口或卸载后菜单外观
 MENU-assets-REMOVE | 撤销菜单注册 | MATCH | E4/E4 | evidence/assets-menu.tsv | evidence/assets-menu.tsv | 官方 Invoke 与原生 click；未核对鼠标入口或卸载后菜单外观

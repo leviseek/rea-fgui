@@ -50,7 +50,7 @@ def report(tables,check,assets):
     def atom(key,old,title,entry,ref,steps,expected,actual,gap,code,status='UNKNOWN',priority='P1',oe='E1',ne='E2',test='',pre='已打开隔离工程副本'):
         if test.endswith('.py'):
             if not (BASE/'scripts'/test).is_file():raise ValueError(test)
-        elif test in ('pointer_menu_window','reveal_source_window','library_context_window','image_hover_window','stage_hover_window','resize_handles_window'):
+        elif test in ('pointer_menu_window','reveal_source_window','library_context_window','image_hover_window','stage_hover_window','resize_handles_window','resize_inherited_window','context_targets_window'):
             if 'fn '+test+'(' not in read(BASE/(desk+'/stage/window_tests.rs')):raise ValueError(test)
         elif test and test not in read(BASE/(ws+'/tests.rs')):raise ValueError(test)
         add(dict(id=key,legacy_id=old,module=legacy[old]['title'],feature=title,official_entry=entry,official_evidence=ref,prerequisites=pre,steps=steps,expected=expected,native_entry=legacy[old]['entry'],native_source=code,actual=actual,gap=gap,status=status,priority=priority,official_level=oe,native_level=ne,test_refs=test,acceptance=expected if oe in ('E3','E4') else steps+'；对照双方结果，补录官方实测后判定',dependencies=[]))
@@ -636,6 +636,31 @@ P05:28=发布当前包 208=仅发布定义'''
         raise ValueError('review resize handle captures')
     atom('POINTER-RESIZE','C05','八向缩放手柄悬停与拖动','ImagePropsPanel.n71',handle_ref,'按 methodology.md 运行 --handles 与 resize_handles_window','选中 n71 后仍为 4,6,80,19，未修改文档','八向悬停绘制高亮，拖动后边界正确，逐次撤销恢复','官方仅取选区与原始尺寸；未采到手柄绘制、实际光标或拖动结果',source(desk+'/stage.rs','fn resize_hit('),'PARTIAL','P1','E3','E3','resize_handles_window')
     tables['features'][-1].update(native_evidence=handle_native,native_entry='GPUI VisualTestContext')
+    inherit_ref='evidence/resize-inherited-official.tsv'
+    inherit_capture='evidence/resize-inherited-native.txt'
+    resize_rows=read(OUT/inherit_ref).splitlines()
+    resized=read(OUT/inherit_capture)
+    if (resize_rows[-1]!='PASS' or any(row+'\tui://nk9ejx23p06b7x' not in resize_rows for row in (
+            'before\tn72\t55.0\t16.0\tfalse\tomitted','draft\tn72\t63.0\t16.0\ttrue\tomitted','saved\tn72\t63.0\t16.0\tfalse\t63,16')) or
+            any(token not in resized for token in ('INHERIT n72 55x16 -> 63x16 disk=unchanged','undo=omitted redo=63,16 reopen=63,16 source=unchanged','resize_inherited_window ... ok'))):
+        raise ValueError('review inherited resize captures')
+    atom('POINTER-RESIZE-INHERITED','C05','跨包组件缺省尺寸缩放','ImagePropsPanel.n72',inherit_ref,'按 methodology.md 运行 --resize-inherited 和 resize_inherited_window','初始 55×16，宽改为 63 后保存才落盘 size=63,16','右侧手柄拖动，撤销恢复缺省；重做保存重开后为 63×16，源组件字节未变','官方使用属性 API；未核对官方指针和撤销，原生仅验证无变换的单选实例',source(ws+'.rs','fn instance_target('),'PARTIAL','P1','E3','E3','resize_inherited_window')
+    tables['features'][-1].update(native_evidence=inherit_capture,native_entry='GPUI VisualTestContext')
+    context_ref='evidence/context-official.tsv'
+    context_capture='evidence/context-native.txt'
+    states=read(OUT/context_ref).splitlines()
+    replay=read(OUT/context_capture)
+    if (states[-1]!='PASS' or 'selection\tlocked\tctxlock\ttrue\t-' not in states or
+            not any(line.startswith('menu\tlocked\t0\tpaste,selectAll\t') for line in states) or
+            'context_targets_window ... ok' not in replay):
+        raise ValueError('review locked and grouped context menus')
+    for tag,title,proof,actual in [
+        ('LOCK','锁定层下的画布命中','hover=click=right=ctxback','重叠命中下层，单独锁定时清空旧选区，全选跳过锁定层'),
+        ('GROUP','组合成员鼠标命中','target=ctxgroup','点选和右击两个成员落到同一组合，含组多选保护剪切删除'),
+        ('STATE','锁定对象菜单动态置灰','blocked=delete,cut,copy,down,up','锁定图层可定位；点击禁用项菜单仍打开，文档未修改')]:
+        if proof not in replay:raise ValueError('review menu state '+tag)
+        atom('POINTER-CONTEXT-'+tag,'C05',title,'ImagePropsPanel / ctx fixture',context_ref,'运行 --context 和 context_targets_window，详见 methodology.md','官方显式上锁后右键清空选区，仅粘贴和全选可用；组成员事件后选区为一项',actual,'官方通过显示对象冒泡，未验证自然重叠命中；原生按文档剪贴板和引用保护置灰',source(desk+'/pointer.rs','pub(super) fn context_popup(') if tag=='STATE' else source(ws+'/groups.rs','pub fn canvas_hit('),'PARTIAL','P1','E3','E3','context_targets_window')
+        tables['features'][-1].update(native_evidence=context_capture,native_entry='GPUI VisualTestContext')
     menuref='evidence/assets-menu.tsv'
     events=['asset-added','asset-click:string:rea_parity_asset','asset-removed']
     if read(OUT/menuref).splitlines() != (['official\tversion\t6.1.4']+['official\t'+s for s in events+['PASS']]+['native\t'+s for s in events]):

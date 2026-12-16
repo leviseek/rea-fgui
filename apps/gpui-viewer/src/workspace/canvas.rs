@@ -63,7 +63,7 @@ impl Workspace {
             if (0..2).all(|k| {
                 r[k] as f32 >= a[k].min(b[k]) && (r[k] + r[k + 2]) as f32 <= a[k].max(b[k])
             }) {
-                if let Some(row) = doc.row(doc.group_index(i).unwrap_or(i)) {
+                if let Some(row) = doc.canvas_target(i).and_then(|target| doc.row(target)) {
                     rows.insert(row);
                 }
             }
@@ -250,6 +250,18 @@ impl Workspace {
             self.apply(commands, None)?;
         }
         Ok(())
+    }
+    pub fn can_copy_selection(&self) -> bool {
+        self.doc().is_some_and(|doc| {
+            doc.move_indices().is_ok_and(|ids| {
+                !ids.is_empty() && ids.into_iter().all(|i| doc.target(i).is_some())
+            })
+        })
+    }
+    pub fn can_edit_structure(&self) -> bool {
+        self.writable()
+            && self.doc().is_some_and(|doc| doc.pending.is_empty())
+            && self.structure_selection().is_ok()
     }
     pub fn copy_selection(&mut self) -> Result<(), String> {
         let doc = self.doc().ok_or("未打开组件")?;

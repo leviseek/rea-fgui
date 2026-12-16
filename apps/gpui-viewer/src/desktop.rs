@@ -3700,6 +3700,7 @@ impl Render for Editor {
                                         div()
                                             .id(("node", i))
                                             .debug_selector(||format!("layer-{i}"))
+                                            .when(cfg!(test),|view|view.child(div().absolute().inset_0().debug_selector(||format!("context-layer-{}",e.id))))
                                             .on_hover(cx.listener(move |this,over:&bool,_,cx|this.layer_hover(i,*over,cx)))
                                             .on_mouse_down(gpui::MouseButton::Right,cx.listener(move |this,e,w,cx| this.show_context(pointer::Target::Object(i),e,w,cx)))
                                             .w_full()

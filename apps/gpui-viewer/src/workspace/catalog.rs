@@ -68,13 +68,17 @@ impl Workspace {
                 if self.tabs.iter().any(|t| t.entry == index) {
                     return Err("请先关闭该组件的文档标签".into());
                 }
-                if !current
-                    .find_refs(dir, &r.id)
-                    .map_err(|e| e.to_string())?
-                    .is_empty()
-                {
-                    return Err("此资源仍有引用，请先解除引用".into());
-                }
+                let open = self
+                    .tabs
+                    .iter()
+                    .map(|doc| {
+                        let entry = &self.entries[doc.entry];
+                        (
+                            self.project.packages[entry.package].info.id.clone(),
+                            entry.id.clone(),
+                        )
+                    })
+                    .collect::<Vec<_>>();
                 if value.is_empty()
                     || value.contains(['\\', ':', '*', '?', '"', '<', '>', '|'])
                     || value.chars().any(char::is_control)
@@ -90,12 +94,12 @@ impl Workspace {
                     {
                         return Err("请保留扩展名，名称中不能包含目录".into());
                     }
-                    current.rename_resource(dir, &r.id, value)
+                    current.relocate_with_refs(dir, &r.id, value, &r.path, &open)
                 } else {
                     if !value.starts_with('/') || value.contains("//") {
                         return Err("包内目录须以 / 开头，例如 /images/".into());
                     }
-                    current.move_resource(dir, &r.id, value)
+                    current.relocate_with_refs(dir, &r.id, &r.name, value, &open)
                 }
                 .map_err(|e| e.to_string())?;
                 moved = Some(format!("{dir}{}{}", report.path, report.name));

@@ -134,6 +134,27 @@ fn resources_mut(doc: &mut Document) -> Option<&mut Element> {
         .find(|e| e.name == "resources")
 }
 
+fn refresh_filenames(
+    node: &mut fgui_xml::Element,
+    owner: &str,
+    target: &str,
+    id: &str,
+    filename: &str,
+) -> bool {
+    let mut changed = false;
+    if node.attr("src") == Some(id)
+        && node.attr("pkg").filter(|s| !s.is_empty()).unwrap_or(owner) == target
+        && node.attr("fileName").is_some_and(|s| s != filename)
+    {
+        node.set_attr("fileName", filename);
+        changed = true;
+    }
+    for child in node.children_mut() {
+        changed |= refresh_filenames(child, owner, target, id, filename);
+    }
+    changed
+}
+
 fn resource_elem<'a>(doc: &'a mut Document, key: &str) -> Option<&'a mut Element> {
     let res = resources_mut(doc)?;
     res.children.iter_mut().find_map(|n| match n {
@@ -277,6 +298,146 @@ fn insert_resource_line(pkg_file: &Path, line: &str) -> Result<()> {
 }
 
 impl Project {
+    /// Update path hints without changing persistent IDs or URL references.
+    /// Open components are excluded so their undo snapshots stay valid.
+    pub fn relocate_with_refs(
+        &self,
+        package: &str,
+        key: &str,
+        new_name: &str,
+        new_dir: &str,
+        open: &[(String, String)],
+    ) -> Result<ResourceEditReport> {
+        use crate::atomic::BatchWrite;
+        validate_name(new_name)?;
+        let path = normalize_path(new_dir)?;
+        if self.branch.is_some() || new_dir.contains(['\\', ':']) || new_dir.starts_with("//") {
+            return Err(Error::Invalid("仅支持主干包内路径".into()));
+        }
+        let pkg = self.package(package)?;
+        let res = pkg
+            .resource_by_id(key)
+            .ok_or_else(|| Error::NotFound(key.into()))?;
+        let _lock = ProjectLock::acquire(&self.root)?;
+        let old = pkg.resource_file(res);
+        let folder = pkg.dir().join(path.trim_start_matches('/'));
+        let dest = folder.join(new_name);
+        if old == dest {
+            return Err(Error::Invalid("路径未变化".into()));
+        }
+        if !old.is_file()
+            || dest.try_exists()?
+            || pkg
+                .info
+                .resources
+                .iter()
+                .any(|r| r.path == path && r.name == new_name)
+        {
+            return Err(Error::Invalid("源文件不存在或目标已存在".into()));
+        }
+        let base = pkg.dir().canonicalize()?;
+        if !base.starts_with(self.root.join("assets").canonicalize()?)
+            || Path::new(new_name).extension() != Path::new(&res.name).extension()
+            || open.iter().any(|(p, c)| p == &pkg.info.id && c == key)
+        {
+            return Err(Error::Invalid(
+                "请核对包路径、资源扩展名并关闭目标文档".into(),
+            ));
+        }
+        if !old.canonicalize()?.starts_with(&base)
+            || !folder
+                .ancestors()
+                .find(|p| p.exists())
+                .ok_or_else(|| Error::Invalid("目录不存在".into()))?
+                .canonicalize()?
+                .starts_with(&base)
+        {
+            return Err(Error::Invalid("目录越出资源包".into()));
+        }
+        let registry = pkg.dir().join("package.xml");
+        let text = std::fs::read_to_string(&registry)?;
+        let mut xml = parse(&text)?;
+        let el = resource_elem(&mut xml, key).ok_or_else(|| Error::NotFound(key.into()))?;
+        if el.attr("id") != Some(key)
+            || el.attr("name") != Some(&res.name)
+            || el.attr("path").unwrap_or("/") != res.path
+        {
+            return Err(Error::Invalid("登记信息已变化，请刷新".into()));
+        }
+        if new_name != res.name {
+            el.set_attr("name", new_name);
+        }
+        if path != res.path {
+            el.set_attr("path", &path);
+        }
+        let mut files = vec![(
+            registry,
+            text.into_bytes(),
+            fgui_xml::write_raw(&xml).into_bytes(),
+        )];
+        let filename = format!("{}{new_name}", path.trim_start_matches('/'));
+        for owner in &self.packages {
+            for comp in owner
+                .info
+                .resources
+                .iter()
+                .filter(|r| r.kind == "component")
+            {
+                let file = owner.resource_file(comp);
+                if !file
+                    .canonicalize()?
+                    .starts_with(owner.dir().canonicalize()?)
+                    || std::fs::symlink_metadata(&file)?.file_type().is_symlink()
+                {
+                    return Err(Error::Invalid("引用文档路径不在包内或是符号链接".into()));
+                }
+                let original = std::fs::read_to_string(&file)?;
+                let mut xml = parse(&original)?;
+                if !refresh_filenames(&mut xml.root, &owner.info.id, &pkg.info.id, key, &filename) {
+                    continue;
+                }
+                if file == old
+                    || open
+                        .iter()
+                        .any(|(p, c)| p == &owner.info.id && c == &comp.id)
+                {
+                    return Err(Error::Invalid(format!("请先关闭引用文档 {}", comp.name)));
+                }
+                files.push((
+                    file,
+                    original.into_bytes(),
+                    fgui_xml::write_raw(&xml).into_bytes(),
+                ));
+            }
+        }
+        for (file, before, _) in &files {
+            if std::fs::read(file)? != *before {
+                return Err(Error::Invalid(format!("{} 已被外部修改", file.display())));
+            }
+        }
+        let batch = BatchWrite::new(files);
+        std::fs::create_dir_all(&folder)?;
+        // Reserve the destination without ever replacing a file created during the scan.
+        if std::fs::symlink_metadata(&old)?.file_type().is_symlink() {
+            return Err(Error::Invalid("不支持移动符号链接".into()));
+        }
+        std::fs::hard_link(&old, &dest)?;
+        if let Err(e) = batch.commit() {
+            std::fs::remove_file(&dest)?;
+            return Err(e);
+        }
+        if let Err(e) = std::fs::remove_file(&old) {
+            batch.rollback()?;
+            std::fs::remove_file(&dest)?;
+            return Err(e.into());
+        }
+        Ok(ResourceEditReport {
+            id: key.into(),
+            name: new_name.into(),
+            path,
+            file: rel_file(&self.root, &dest),
+        })
+    }
     pub fn rename_resource(
         &self,
         package: &str,
@@ -362,18 +523,28 @@ impl Project {
         let pkg_file = pkg_dir.join("package.xml");
         let old_path = pkg.resource_file(res);
         let new_path = pkg_dir.join(path.trim_start_matches('/')).join(&res.name);
-        let text=std::fs::read_to_string(&pkg_file)?;
-        let mut doc=parse(&text)?;
-        let el=resource_elem(&mut doc,&res.id).ok_or_else(||Error::Invalid("资源登记已改变，请刷新工程".into()))?;
-        set_attr(el,"path",&path);
-        let moved=old_path.is_file() && old_path!=new_path;
+        let text = std::fs::read_to_string(&pkg_file)?;
+        let mut doc = parse(&text)?;
+        let el = resource_elem(&mut doc, &res.id)
+            .ok_or_else(|| Error::Invalid("资源登记已改变，请刷新工程".into()))?;
+        set_attr(el, "path", &path);
+        let moved = old_path.is_file() && old_path != new_path;
         if moved {
-            if new_path.try_exists()? {return Err(Error::Invalid(format!("目标文件已存在：{}",new_path.display())));}
-            if let Some(parent)=new_path.parent(){std::fs::create_dir_all(parent)?;}
-            std::fs::rename(&old_path,&new_path)?;
+            if new_path.try_exists()? {
+                return Err(Error::Invalid(format!(
+                    "目标文件已存在：{}",
+                    new_path.display()
+                )));
+            }
+            if let Some(parent) = new_path.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            std::fs::rename(&old_path, &new_path)?;
         }
-        if let Err(e)=write_pkg(&doc,&pkg_file){
-            if moved {std::fs::rename(&new_path,&old_path)?;}
+        if let Err(e) = write_pkg(&doc, &pkg_file) {
+            if moved {
+                std::fs::rename(&new_path, &old_path)?;
+            }
             return Err(e);
         }
         Ok(ResourceEditReport {

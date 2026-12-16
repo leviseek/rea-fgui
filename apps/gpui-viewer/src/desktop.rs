@@ -2,6 +2,7 @@ mod docks;
 mod drafts;
 mod movieclip;
 pub(crate) mod official;
+mod pickers;
 mod project;
 mod runtime;
 mod stage;
@@ -70,7 +71,7 @@ impl Preview {
                     &ws.project,
                     &pkg.info.dir,
                     &e.id,
-                    &[],
+                    &ws.doc().unwrap().pending,
                     &ws.doc().unwrap().pages,
                 ) {
                     Ok(frame) => {
@@ -147,6 +148,7 @@ fn parse_size(raw: &str) -> Result<[i32; 2], String> {
     Ok([parse(w)?, parse(h)?])
 }
 struct Editor {
+    pickers: pickers::Pickers,
     project_tools: project::ProjectTools,
     skin: Option<std::rc::Rc<official::Skin>>,
     library_scroll: gpui::UniformListScrollHandle,
@@ -260,6 +262,7 @@ impl Editor {
             percent: false,
             editing: None,
             drafts: Default::default(),
+            pickers: Default::default(),
             status,
         }
     }
@@ -279,6 +282,13 @@ impl Editor {
         cx: &mut Context<Self>,
     ) {
         if self.leave(cx) {
+            let staged = self
+                .ws
+                .doc()
+                .filter(|doc| doc.selection().len() == 1)
+                .and_then(|_| self.staged_value(key))
+                .map(str::to_owned);
+            let raw = staged.as_deref().unwrap_or(raw);
             self.editing = Some((key.to_owned(), raw.to_owned()));
             self.value
                 .update(cx, |field, cx| field.set(raw.to_owned(), cx));
@@ -301,6 +311,15 @@ impl Editor {
         true
     }
     fn apply(&mut self, cx: &mut Context<Self>) {
+        if self
+            .editing
+            .as_ref()
+            .is_some_and(|(key, old)| editable(key, old))
+            && (self.staged_count() > 0 || self.ws.doc().is_some_and(|d| d.selection().len() > 1))
+        {
+            self.save_tabs(false, cx);
+            return;
+        }
         if let Some((key, _)) = &self.editing {
             let value = self.value.read(cx).content.as_ref();
             if key == "新建工程" {
@@ -1444,7 +1463,7 @@ impl Editor {
                     })),
             );
         }
-        div().child(row).child(
+        div().child(row).child(self.channels(cx)).child(
             div()
                 .text_xs()
                 .mt_1()
@@ -1456,6 +1475,14 @@ impl Editor {
             return self.choose_package(cx);
         }
         let mut pane = div();
+        if self.ws.doc().is_some_and(|doc| doc.selection().len() > 1)
+            && self
+                .editing
+                .as_ref()
+                .is_some_and(|(key, _)| editable(key, ""))
+        {
+            pane = pane.child(div().px_3().child("所选对象将统一使用输入值"));
+        }
         if let Some((key, _)) = &self.editing {
             pane = pane.child(
                 div()
@@ -1503,6 +1530,7 @@ impl Editor {
                     )
                     .child(self.value.clone())
                     .child(self.color_choices(key, cx))
+                    .when(key == "图片缩放", |d| d.child(self.grid_view(cx)))
                     .child({
                         let choices: &[&'static str] = match key.as_str() {
                             "align" => &["left", "center", "right"],
@@ -1526,6 +1554,12 @@ impl Editor {
                             .mt_2()
                             .flex()
                             .gap_2()
+                            .flex_wrap()
+                            .when(editable(key, ""), |d| {
+                                d.child(button("暂存").on_click(
+                                    cx.listener(|this, _, _, cx| this.stage_attribute(cx)),
+                                ))
+                            })
                             .child(
                                 primary("保存")
                                     .on_click(cx.listener(|this, _, _, cx| this.apply(cx))),
@@ -1674,7 +1708,7 @@ impl Editor {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let k = key.to_owned();
-        let v = value.to_owned();
+        let v = self.staged_value(key).unwrap_or(value).to_owned();
         let skin_label = self.skin.as_ref().and_then(|skin| {
             let doc = self.ws.doc()?;
             skin.property_label(&doc.elements.get(doc.node)?.kind, key)
@@ -1728,7 +1762,15 @@ impl Editor {
     }
     fn property_groups(&self, cx: &mut Context<Self>) -> Div {
         let doc = self.ws.doc().unwrap();
-        let mut pane = div().px_3().pb_3();
+        let mut pane = div().px_3().pb_3().when(self.staged_count() > 0, |d| {
+            d.child(
+                div()
+                    .py_1()
+                    .text_xs()
+                    .text_color(rgb(workbench::ACCENT))
+                    .child(self.staged_summary()),
+            )
+        });
         let Some(node) = doc.elements.get(doc.node) else {
             return docks::hint("从画布工具栏添加文本或矩形，或从资源库拖入对象");
         };

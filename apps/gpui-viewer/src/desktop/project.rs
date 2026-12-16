@@ -183,6 +183,10 @@ impl Editor {
             cx.notify();
             return;
         }
+        if action == "保存" && self.editing.is_none() && self.staged_count() > 0 {
+            self.save_tabs(false, cx);
+            return;
+        }
         if action == "保存" {
             if self
                 .editing
@@ -224,6 +228,9 @@ impl Editor {
                         .unwrap_or_else(|| res.scale.clone().unwrap_or_else(|| "normal".into())),
                 };
                 self.zen = false;
+                if action == "图片缩放" {
+                    self.load_grid(index, w, cx);
+                }
                 self.edit_attribute(action, &old, w, cx);
             }
             "新建包" | "新建工程" | "新建组件" => {

@@ -180,7 +180,31 @@ impl Drag {
         };
     }
 }
+struct Rotation {
+    center: [f32; 2],
+    start: f32,
+    initial: f32,
+    degrees: i32,
+    op: fgui_model::SetOp,
+    entry: usize,
+    row: usize,
+    revision: u64,
+}
+impl Rotation {
+    fn angle([x, y]: [f32; 2], [cx, cy]: [f32; 2]) -> f32 {
+        (y - cy).atan2(x - cx).to_degrees()
+    }
+    fn update(&mut self, pos: [f32; 2]) {
+        let delta = (Self::angle(pos, self.center) - self.start + 180.).rem_euclid(360.) - 180.;
+        self.degrees = delta.round() as i32;
+        self.op.attrs.insert(
+            "rotation".into(),
+            (self.initial + self.degrees as f32).to_string(),
+        );
+    }
+}
 enum Gesture {
+    Rotate(Box<Rotation>),
     BoxSelect {
         start: [f32; 2],
         end: [f32; 2],
@@ -222,12 +246,14 @@ impl Stage {
     }
     pub(super) fn changes(&self) -> Result<Vec<fgui_model::SetOp>, String> {
         match &self.gesture {
+            Some(Gesture::Rotate(r)) => Ok(vec![r.op.clone()]),
             Some(Gesture::Move(d)) => d.target.changes(d.delta, d.edge),
             _ => Ok(vec![]),
         }
     }
     pub(super) fn offset(&self) -> Option<[i32; 2]> {
         match &self.gesture {
+            Some(Gesture::Rotate(r)) if r.degrees != 0 => Some([r.degrees, i32::MIN]),
             Some(Gesture::Move(d)) if d.delta != [0, 0] => Some(d.delta),
             _ => None,
         }
@@ -242,6 +268,7 @@ impl Stage {
                 self.view.pan = [origin[0] + pos[0] - start[0], origin[1] + pos[1] - start[1]]
             }
             (Some(Gesture::BoxSelect { end, .. }), Some(MouseButton::Left)) => *end = pos,
+            (Some(Gesture::Rotate(r)), Some(MouseButton::Left)) => r.update(transform.local(pos)),
             (Some(Gesture::Move(d)), Some(MouseButton::Left)) => d.update(transform, pos, free),
             _ => self.gesture = None,
         }
@@ -336,6 +363,15 @@ impl Editor {
             cx.notify();
             return;
         }
+        if e.modifiers.alt && e.modifiers.shift && !e.modifiers.control {
+            if self.leave(cx) {
+                window.focus(&self.canvas_focus);
+                if let Err(e) = self.start_rotation(coords(e.position)) {
+                    self.status = e;
+                }
+            }
+            return;
+        }
         self.start_move(
             coords(e.position),
             e.modifiers.shift,
@@ -386,6 +422,51 @@ impl Editor {
         cx.stop_propagation();
         cx.notify();
     }
+    fn start_rotation(&mut self, pos: [f32; 2]) -> Result<(), String> {
+        let doc = self.ws.doc().ok_or("请先打开文档")?;
+        if !doc.pending.is_empty() {
+            return Err("请先保存或放弃暂存属性".into());
+        }
+        let [index] = doc.selection()[..] else {
+            return Err("请单选要旋转的对象".into());
+        };
+        let stage = &mut self.preview.stage;
+        let pos = stage.transform().local(pos);
+        if stage.hits.hit_test(pos[0], pos[1]) != Some(index) {
+            return Err("请在选中对象内按住 Alt+Shift 拖动".into());
+        }
+        let [x, y, w, h] = stage.hits.rect(index).ok_or("对象不可见")?;
+        let center = [x as f32 + w as f32 / 2., y as f32 + h as f32 / 2.];
+        if (pos[0] - center[0]).hypot(pos[1] - center[1]) < 1. {
+            return Err("请从远离中心的位置开始拖动".into());
+        }
+        let initial = doc.elements[doc.node]
+            .attrs
+            .get("rotation")
+            .map_or(Ok(0.), |v| v.parse::<f32>())
+            .map_err(|_| "无效旋转值")?;
+        if !initial.is_finite() || !self.ws.writable() {
+            return Err("该对象无法旋转".into());
+        }
+        let next = if initial == 0. { "1" } else { "0" };
+        let changes = self.ws.attribute_changes("rotation", next)?;
+        let op = self
+            .ws
+            .preview_changes(&changes)?
+            .pop()
+            .ok_or("未找到旋转属性")?;
+        stage.gesture = Some(Gesture::Rotate(Box::new(Rotation {
+            entry: doc.entry,
+            row: doc.node,
+            revision: doc.revision,
+            center,
+            start: Rotation::angle(pos, center),
+            initial,
+            degrees: 0,
+            op,
+        })));
+        Ok(())
+    }
     fn start_move(&mut self, pos: [f32; 2], shift: bool, force: bool, cx: &mut Context<Self>) {
         if !self.leave(cx) {
             return;
@@ -423,6 +504,20 @@ impl Editor {
             });
             return;
         };
+        if self.ws.doc().is_some_and(|d| !d.pending.is_empty()) {
+            if let Some(row) = self.ws.doc().and_then(|d| {
+                d.elements
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, e)| e.depth == 1)
+                    .nth(index)
+                    .map(|(row, _)| row)
+            }) {
+                self.ws.select_only(row);
+            }
+            self.status = "已切换选区，移动前请先保存或放弃草稿".into();
+            return;
+        }
         let result = self.ws.begin_move(index);
         let Some(doc) = self.ws.doc() else {
             return;
@@ -484,6 +579,32 @@ impl Editor {
     }
     fn release(&mut self, pos: [f32; 2], free: bool, cx: &mut Context<Self>) {
         let stage = &mut self.preview.stage;
+        if let Some(Gesture::Rotate(r)) = &mut stage.gesture {
+            let local = stage
+                .view
+                .transform(stage.bounds.get(), stage.image)
+                .local(pos);
+            r.update(local);
+            let unchanged = self.ws.doc().is_some_and(|d| {
+                d.entry == r.entry
+                    && d.node == r.row
+                    && d.revision == r.revision
+                    && d.selection().len() == 1
+            });
+            self.status = if !unchanged {
+                "选区已变化，已取消旋转".into()
+            } else if r.degrees == 0 {
+                String::new()
+            } else {
+                self.ws
+                    .save("rotation", &r.op.attrs["rotation"])
+                    .map(|_| format!("已旋转至 {}°", r.op.attrs["rotation"]))
+                    .unwrap_or_else(|e| e)
+            };
+            stage.cancel();
+            cx.notify();
+            return;
+        }
         if let Some(Gesture::BoxSelect { start, add, .. }) = stage.gesture {
             let t = stage.transform();
             self.ws

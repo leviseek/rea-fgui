@@ -536,7 +536,9 @@ impl Editor {
             (
                 "tbSave",
                 "保存",
-                self.editing.is_some() && self.editing.as_ref().is_some_and(|(k, _)| k != "目标包"),
+                self.staged_count() > 0
+                    || (self.editing.is_some()
+                        && self.editing.as_ref().is_some_and(|(k, _)| k != "目标包")),
             ),
         ] {
             if enabled && view.rects.contains_key(id) {
@@ -1523,7 +1525,11 @@ impl Editor {
             ("alpha", "alpha", 0),
             ("rotation", "rotation", 0),
         ] {
-            let raw = node.attrs.get(key).cloned().unwrap_or_default();
+            let raw = self
+                .staged_value(key)
+                .map(str::to_owned)
+                .or_else(|| node.attrs.get(key).cloned())
+                .unwrap_or_default();
             let value = if raw.is_empty() {
                 match key {
                     "scale" | "alpha" => "1",

@@ -277,6 +277,38 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
     // Return to the original tab without disturbing its selection or history.
     let original_tab = editor.read(cx).ws.doc().unwrap().entry;
     let before_create = fs::read(file).unwrap();
+    redraw(window, cx);
+    editor.update(cx, |this, cx| {
+        let doc = this.ws.doc().unwrap();
+        let index = doc.selection()[0];
+        let stage = &this.preview.stage;
+        let [x, y, w, h] = stage.hits.rect(index).unwrap();
+        let t = stage.transform();
+        let center = [x as f32 + w as f32 / 2., y as f32 + h as f32 / 2.];
+        let at = |x, y| {
+            let p = t.rect([x, y, 1., 1.]).origin;
+            [f32::from(p.x), f32::from(p.y)]
+        };
+        let from = at(center[0] + w as f32 * 0.25, center[1]);
+        let to = at(center[0], center[1] + h as f32 * 0.25);
+        this.start_rotation(from).unwrap();
+        this.preview
+            .stage
+            .update(Some(MouseButton::Left), to, false);
+        assert!(this.preview.stage.offset().is_some());
+        assert_eq!(fs::read(file).unwrap(), before_create);
+        this.cancel_drag(cx);
+        this.start_rotation(from).unwrap();
+        this.release(to, false, cx);
+        assert!(
+            fs::read_to_string(file).unwrap().contains("rotation="),
+            "{}",
+            this.status
+        );
+        this.ws.history(false).unwrap();
+        assert_eq!(fs::read(file).unwrap(), before_create);
+    });
+    redraw(window, cx);
     for (action, name) in [("新建包", "WindowPack"), ("新建组件", "WindowCard")] {
         editor.update(cx, |this, cx| this.project_action(action, window, cx));
         redraw(window, cx);
@@ -311,6 +343,8 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         let second=this.ws.project.root.join("assets/WindowPack/WindowCard.xml");
         let original2=r#"<component size="80,60"><displayList><graph id="sample" xy="1,2" size="20,10" type="rect"/></displayList></component>"#;
         fs::write(&second,original2).unwrap();
+        this.edit_attribute("alpha","1",window,cx);this.value.update(cx,|v,cx|v.set("0.65".into(),cx));this.stage_attribute(cx);assert_eq!(this.staged_count(),1,"{}",this.status);assert!(this.ws.nudge([2,0]).is_err());assert_eq!(this.ws.doc().unwrap().pending.len(),1);
+        assert_eq!(fs::read(file).unwrap(),before_create);assert!(!this.can_close_editor(cx));
         this.edit_attribute("xy","31,30",window,cx);
         this.value.update(cx,|v,cx|v.set("35,32".into(),cx));
         this.open_tab(other,cx);assert_eq!(fs::read(file).unwrap(),before_create);
@@ -323,6 +357,7 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         fs::write(&second,original2).unwrap();this.save_all(cx);assert!(this.can_close_editor(cx),"{}",this.status);
         assert!(fs::read_to_string(&second).unwrap().contains(r#"xy="4,6""#));
         assert!(fs::read_to_string(file).unwrap().contains(r#"xy="35,32""#));
+        assert!(fs::read_to_string(file).unwrap().contains(r#"alpha="0.65""#));
         this.ws.history(false).unwrap();assert_eq!(fs::read(file).unwrap(),before_create);
         this.open_tab(other,cx);this.ws.history(false).unwrap();assert_eq!(fs::read_to_string(second).unwrap(),original2);
         this.close_tab(cx);assert_eq!(this.ws.doc().unwrap().entry,original_tab);

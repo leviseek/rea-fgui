@@ -1,3 +1,5 @@
+mod attributes;
+pub use attributes::AttributeChange;
 mod canvas;
 mod catalog;
 pub use catalog::publish_package;
@@ -220,6 +222,9 @@ pub struct Document {
     property_clip: relations::PropertyClipboard,
     extra: std::collections::BTreeSet<usize>,
     fixed: HashSet<usize>,
+    pub pending: Vec<fgui_model::SetOp>,
+    // Controller pages and list previews change the render revision only.
+    pub edit_revision: u64,
     pub revision: u64,
     pub entry: usize,
     pub elements: Vec<ElementInfo>,
@@ -396,7 +401,9 @@ impl Workspace {
             property_clip: Default::default(),
             extra: Default::default(),
             fixed,
+            edit_revision: 0,
             revision: 0,
+            pending: Vec::new(),
             entry: index,
             elements: comp.display_elements(),
             files,
@@ -562,9 +569,13 @@ impl Workspace {
         if key == "name" && self.renameable_layer().is_none() {
             return Err("请单选可重命名的未锁定图层".into());
         }
+        let row = self.doc().ok_or("未打开组件")?.node;
+        self.property_for(row, key, value)
+    }
+    fn property_for(&self, row: usize, key: &str, value: &str) -> Result<Command, String> {
         let doc = self.doc().ok_or("未打开组件")?;
         let entry = &self.entries[doc.entry];
-        let node = doc.elements.get(doc.node).ok_or("请选择元素")?;
+        let node = doc.elements.get(row).ok_or("请选择元素")?;
         if (node.kind == "group" || node.attrs.contains_key("group"))
             && matches!(key, "xy" | "size" | "rotation" | "scale" | "pivot")
         {
@@ -675,24 +686,6 @@ impl Workspace {
         let cmd = self.property_command(key, value)?;
         self.apply(vec![cmd], None)
     }
-    /// Validate every tab before the first write. apply() still checks the
-    /// snapshot under the project lock when committing each document.
-    pub fn check_property(&self, key: &str, value: &str) -> Result<(), String> {
-        if !self.writable() {
-            return Err("当前组件只读".into());
-        }
-        self.property_command(key, value)?;
-        let doc = self.doc().ok_or("未打开组件")?;
-        let entry = &self.entries[doc.entry];
-        let (_, files) = self
-            .project
-            .load_component_snapshot(&self.project.packages[entry.package], &entry.id)
-            .map_err(|e| e.to_string())?;
-        if files != doc.files {
-            return Err("文件已在外部修改，请先核对磁盘版本".into());
-        }
-        Ok(())
-    }
     pub fn history(&mut self, redo: bool) -> Result<(), String> {
         let doc = self.doc().ok_or("未打开组件")?;
         let stack = if redo { &doc.redo } else { &doc.undo };
@@ -702,6 +695,16 @@ impl Workspace {
         )
     }
     fn apply(&mut self, commands: Vec<Command>, history: Option<bool>) -> Result<(), String> {
+        if self.doc().is_some_and(|doc| !doc.pending.is_empty()) {
+            return Err("请先保存或放弃当前文档的暂存属性".into());
+        }
+        self.apply_validated(commands, history)
+    }
+    fn apply_validated(
+        &mut self,
+        commands: Vec<Command>,
+        history: Option<bool>,
+    ) -> Result<(), String> {
         if !self.writable() {
             return Err("当前分支没有该组件副本，主干只读".into());
         }
@@ -795,6 +798,7 @@ impl Workspace {
             }
         }
         doc.files = report.files;
+        doc.edit_revision += 1;
         doc.revision += 1;
         match history {
             Some(false) => {

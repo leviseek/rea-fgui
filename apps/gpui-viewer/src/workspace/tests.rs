@@ -22,6 +22,32 @@ fn value(ws: &Workspace) -> &str {
     &ws.doc().unwrap().elements[0].attrs["text"]
 }
 #[test]
+fn multi_selection_attributes_are_one_history_step() {
+    let (dir, mut ws) = fixture();
+    let file = dir.path().join("assets/Basic/Panel/A.xml");
+    let original = r#"<component size="120,60"><displayList><graph id="a" xy="0,0" size="20,20" type="rect"><relation target="" sidePair="width-width"/></graph><graph id="b" xy="25,0" size="20,20" alpha="0.2" type="rect"/><graph id="c" locked="true" xy="50,0" size="20,20"/></displayList></component>"#;
+    fs::write(&file, original).unwrap();
+    open(&mut ws, "a1");
+    ws.select_only(0);
+    ws.toggle_selection(1);
+    let mut changes = ws.attribute_changes("alpha", "0.5").unwrap();
+    changes.extend(ws.attribute_changes("rotation", "15").unwrap());
+    ws.validate_changes(&changes).unwrap();
+    assert_eq!(fs::read_to_string(&file).unwrap(), original);
+    ws.save_changes(&changes).unwrap();
+    let edited = fs::read_to_string(&file).unwrap();
+    assert_eq!(edited.matches("rotation=\"15\"").count(), 2);
+    assert_eq!(edited.matches("alpha=\"0.5\"").count(), 2);
+    assert_eq!(ws.doc().unwrap().undo.len(), 1);
+    ws.history(false).unwrap();
+    assert_eq!(fs::read_to_string(&file).unwrap(), original);
+    ws.history(true).unwrap();
+    assert_eq!(fs::read_to_string(&file).unwrap(), edited);
+    ws.toggle_selection(2);
+    assert!(ws.attribute_changes("alpha", "0.1").is_err());
+    assert_eq!(fs::read_to_string(&file).unwrap(), edited);
+}
+#[test]
 fn text_fields_are_validated_and_reversible() {
     let (dir, mut ws) = fixture();
     open(&mut ws, "a1");
@@ -88,8 +114,16 @@ fn resource_edits_preserve_ids_protect_refs_and_check_image_bounds() {
     assert!(res.scale9.is_none());
     assert_eq!(res.scale.as_deref(), Some("tile"));
     fs::write(dir.path().join("assets/Basic/Panel/B.xml"),r#"<component size="80,80"><displayList><image id="t" src="i1" fileName="textures/Badge.png"/></displayList></component>"#).unwrap();
+    open(&mut ws, "b1");
     assert!(ws.edit_resource(i, "重命名资源", "Other.png").is_err());
     assert!(path.is_file());
+    ws.close();
+    ws.edit_resource(i, "重命名资源", "Other.png").unwrap();
+    let owner = dir.path().join("assets/Basic/Panel/B.xml");
+    let xml = fs::read_to_string(&owner).unwrap();
+    assert!(xml.contains(r#"src="i1" fileName="textures/Other.png""#));
+    ws.edit_resource(i, "移动资源", "/ui/").unwrap();
+    assert!(fs::read_to_string(owner).unwrap().contains("ui/Other.png"));
     assert_eq!(ws.doc().unwrap().entry, original);
 }
 #[test]

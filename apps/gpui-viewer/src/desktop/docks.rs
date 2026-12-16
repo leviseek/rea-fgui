@@ -528,6 +528,69 @@ impl Editor {
             return dock.child(rows);
         }
         let count = doc.selection().len();
+        if self.editing.is_none() && self.staged_count() > 0 {
+            dock = dock.child(
+                div()
+                    .flex()
+                    .flex_none()
+                    .flex_wrap()
+                    .items_center()
+                    .gap_1()
+                    .p_1()
+                    .child(format!("暂存 {} 项", self.staged_count()))
+                    .child(
+                        primary("保存")
+                            .on_click(cx.listener(|this, _, _, cx| this.save_tabs(false, cx))),
+                    )
+                    .child(
+                        button("放弃草稿")
+                            .on_click(cx.listener(|this, _, _, cx| this.discard_pending(cx))),
+                    ),
+            );
+        }
+        if self.editing.is_none() && count > 1 && self.ws.writable() {
+            let mut batch = div().flex().flex_none().flex_wrap().gap_1().p_1();
+            for (key, label) in [
+                ("alpha", "不透明度"),
+                ("rotation", "旋转"),
+                ("scale", "缩放"),
+                ("skew", "倾斜"),
+                ("pivot", "轴心"),
+            ] {
+                let default = match key {
+                    "alpha" => "1",
+                    "scale" => "1,1",
+                    "rotation" => "0",
+                    _ => "0,0",
+                };
+                let mut values = doc
+                    .elements
+                    .iter()
+                    .enumerate()
+                    .filter(|(row, el)| el.depth == 1 && doc.selected(*row))
+                    .map(|(row, el)| {
+                        self.staged_row_value(row, key)
+                            .or_else(|| el.attrs.get(key).map(String::as_str))
+                            .unwrap_or(default)
+                    });
+                let first = values.next().unwrap_or(default);
+                let mixed = values.any(|v| v != first);
+                let raw = if mixed {
+                    String::new()
+                } else {
+                    first.to_owned()
+                };
+                let suffix = if mixed {
+                    " · 混合".to_owned()
+                } else {
+                    format!(" {first}")
+                };
+                batch = batch.child(button(label).child(suffix).on_click(
+                    cx.listener(move |this, _, w, cx| this.edit_attribute(key, &raw, w, cx)),
+                ));
+            }
+            dock = dock.child(batch);
+        }
         let basic = self.skin.is_some() && page == Inspect::Design && count == 1;
         let mut scroll_heading = None;
         if self.editing.is_none() {

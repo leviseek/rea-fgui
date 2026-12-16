@@ -12,7 +12,7 @@ enum Slide {
     Channel(usize),
     Grid(usize),
 }
-fn rgba_bytes(value: &str) -> Option<[u8; 4]> {
+pub(super) fn rgba_bytes(value: &str) -> Option<[u8; 4]> {
     let hex = value.strip_prefix('#')?;
     if !matches!(hex.len(), 6 | 8) || !hex.bytes().all(|v| v.is_ascii_hexdigit()) {
         return None;

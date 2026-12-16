@@ -209,8 +209,7 @@ impl Editor {
         self.docks.library = super::docks::LibraryPage::Resources;
         self.search.update(cx, |f, cx| f.set(String::new(), cx));
         if let Some(i) = self.ws.fold_library(Some(entry)) {
-            self.library_scroll
-                .scroll_to_item(i, gpui::ScrollStrategy::Center);
+            self.scroll_resource(i);
         }
         cx.notify();
     }

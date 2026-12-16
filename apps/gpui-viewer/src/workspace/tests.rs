@@ -119,6 +119,30 @@ fn buffered_structure_move_history_and_conflict() {
     assert!(!ws.any_dirty());
 }
 #[test]
+fn batch_shape_strokes_preserve_alpha_and_undo_together() {
+    let (dir, mut ws) = fixture();
+    let file = dir.path().join("assets/Basic/Panel/A.xml");
+    let original = r#"<component size="80,40"><displayList><graph id="a" xy="0,0" size="20,20" type="rect"/><graph id="b" xy="25,0" size="20,20" type="eclipse"/><text id="t" xy="5,25" text="label"/></displayList></component>"#;
+    fs::write(&file, original).unwrap();
+    open(&mut ws, "a1");
+    ws.select_only(0);
+    ws.toggle_selection(1);
+    let mut changes = ws.attribute_changes("lineColor", "#80345678").unwrap();
+    changes.extend(ws.attribute_changes("lineSize", "2").unwrap());
+    ws.save_changes(&changes).unwrap();
+    let saved = fs::read_to_string(&file).unwrap();
+    assert_eq!(saved.matches("#80345678").count(), 2);
+    assert_eq!(saved.matches(r#"lineSize="2""#).count(), 2);
+    ws.history(false).unwrap();
+    ws.select_only(0);
+    ws.toggle_selection(2);
+    assert!(ws
+        .attribute_changes("lineSize", "4")
+        .and_then(|c| ws.save_changes(&c))
+        .is_err());
+    assert_eq!(fs::read_to_string(&file).unwrap(), original);
+}
+#[test]
 fn multi_selection_attributes_are_one_history_step() {
     let (dir, mut ws) = fixture();
     let file = dir.path().join("assets/Basic/Panel/A.xml");
@@ -1271,6 +1295,44 @@ fn resize_handles_keep_the_opposite_edge_and_limit_crossing() {
     let drag = ws.begin_move(1).unwrap();
     assert!(ws.finish_transform(&drag, [2, 2], [1, 1]).is_err());
     assert_eq!(fs::read_to_string(&path).unwrap(), xml);
+}
+#[test]
+fn split_library_keeps_direct_files_and_reveals_folded_targets() {
+    let (_dir, mut ws) = fixture();
+    open(&mut ws, "a1");
+    let a = ws.doc().unwrap().entry;
+    ws.set_split_library(true);
+    let split = ws.split_library.as_ref().unwrap();
+    assert_eq!(split.folder, "Basic/Panel");
+    assert_eq!(
+        split
+            .files
+            .iter()
+            .map(|&i| ws.entries[i].id.as_str())
+            .collect::<Vec<_>>(),
+        ["a1", "b1"]
+    );
+    ws.filter("Arrow.png");
+    ws.filter("");
+    assert_eq!(ws.split_library.as_ref().unwrap().folder, "Basic/Panel");
+    ws.choose_folder("Basic");
+    let split = ws.split_library.as_ref().unwrap();
+    assert_eq!(split.files.len(), 1);
+    assert_eq!(ws.entries[split.files[0]].id, "i1");
+    ws.fold_library(None);
+    assert_eq!(ws.split_library.as_ref().unwrap().folders.len(), 1);
+    ws.fold_library(Some(a)).unwrap();
+    let split = ws.split_library.as_ref().unwrap();
+    assert_eq!(split.files[0], a);
+    assert_eq!(ws.rows[split.folders[1]].key, split.folder);
+    ws.add_package("Basic2").unwrap();
+    ws.scope_library(Some("Basic2".into()));
+    let split = ws.split_library.as_ref().unwrap();
+    assert_eq!(split.folder, "Basic2");
+    assert!(split.files.is_empty());
+    ws.set_split_library(false);
+    assert!(ws.split_library.is_none());
+    assert_eq!(ws.doc().unwrap().entry, a);
 }
 #[test]
 fn package_scope_keeps_empty_packages_and_locate_reveals_other_packages() {

@@ -29,6 +29,8 @@ impl Workspace {
                     | "color"
                     | "fontSize"
                     | "fillColor"
+                    | "lineColor"
+                    | "lineSize"
             )
         {
             return Err("该属性不支持多选".into());
@@ -62,7 +64,8 @@ impl Workspace {
                     .get(c.row)
                     .filter(|el| el.id == c.id)
                     .ok_or("草稿目标已变化")?;
-                if c.key == "fillColor" && el.kind != "graph"
+                if matches!(c.key.as_str(), "fillColor" | "lineColor" | "lineSize")
+                    && el.kind != "graph"
                     || c.key == "fontSize"
                         && !matches!(el.kind.as_str(), "text" | "richtext" | "inputtext")
                 {

@@ -1356,8 +1356,11 @@ impl Editor {
                         .on_click(cx.listener(move |this, _, _, cx| {
                             cx.stop_propagation();
                             this.ws.scope_library(package.clone());
-                            this.library_scroll
-                                .scroll_to_item(0, gpui::ScrollStrategy::Top);
+                            for scroll in
+                                [&this.library_scroll, &this.folder_scroll, &this.file_scroll]
+                            {
+                                scroll.scroll_to_item(0, gpui::ScrollStrategy::Top);
+                            }
                             this.docks.menu = None;
                             cx.notify();
                         })),
@@ -1374,6 +1377,25 @@ impl Editor {
             .layer()
             .child(v.target("group").bg(rgb(skin.background)).cursor_default());
         let mut enabled = vec!["group"];
+        if v.rects.contains_key("btnTwoColumn") {
+            enabled.push("btnTwoColumn");
+            line = line.child(
+                v.target("btnTwoColumn")
+                    .when(self.ws.split_library.is_some(), |d| {
+                        d.bg(gpui::rgba(0x4c9adb55))
+                    })
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        let enabled = this.ws.split_library.is_none();
+                        this.ws.set_split_library(enabled);
+                        if let Some(row) = this.ws.doc().and_then(|doc| {
+                            this.ws.rows.iter().position(|r| r.entry == Some(doc.entry))
+                        }) {
+                            this.scroll_resource(row);
+                        }
+                        cx.notify();
+                    })),
+            );
+        }
         if v.rects.contains_key("btnSync") && self.ws.doc().is_some() {
             enabled.push("btnSync");
             line = line.child(
@@ -1422,8 +1444,7 @@ impl Editor {
                 this.search
                     .update(cx, |input, cx| input.set(String::new(), cx));
                 if let Some(i) = this.ws.fold_library(target) {
-                    this.library_scroll
-                        .scroll_to_item(i, gpui::ScrollStrategy::Center);
+                    this.scroll_resource(i);
                 }
                 cx.notify();
             })));
@@ -1789,13 +1810,34 @@ impl Skin {
             }
         }
         for (field, default) in [("lineColor", "#000000"), ("fillColor", "#ffffff")] {
-            let raw = attrs
-                .get(field)
-                .map_or(default, String::as_str)
-                .trim_start_matches('#');
-            if let (Some(&[x, y, w, h]), Ok(color)) =
-                (v.rects.get(field), u32::from_str_radix(raw, 16))
-            {
+            let raw = attrs.get(field).map_or(default, String::as_str);
+            if let Some(&[x, y, w, h]) = v.rects.get(field) {
+                let bytes = pickers::rgba_bytes(raw).unwrap_or([0; 4]);
+                let swatch = div()
+                    .relative()
+                    .w(px(30.))
+                    .h_full()
+                    .border_1()
+                    .border_color(rgb(0))
+                    .when(bytes[3] < 255, |d| {
+                        d.bg(rgb(0xeeeeee)).children(
+                            (0..28).filter(|n| (n % 7 + n / 7) % 2 == 0).map(|n| {
+                                div()
+                                    .absolute()
+                                    .left(px((n % 7 * 4) as f32))
+                                    .top(px((n / 7 * 4) as f32))
+                                    .w(px(4.))
+                                    .h(px(if n >= 21 { 2. } else { 4. }))
+                                    .bg(rgb(0x999999))
+                            }),
+                        )
+                    })
+                    .child(
+                        div()
+                            .absolute()
+                            .inset_0()
+                            .bg(gpui::rgba(u32::from_be_bytes(bytes))),
+                    );
                 panel = panel.child(
                     div()
                         .absolute()
@@ -1803,17 +1845,10 @@ impl Skin {
                         .top(px(y as f32))
                         .w(px(w as f32))
                         .h(px(h as f32))
-                        .child(
-                            div()
-                                .w(px(30.))
-                                .h_full()
-                                .border_1()
-                                .border_color(rgb(0))
-                                .bg(rgb(color & 0xffffff)),
-                        )
+                        .child(swatch)
                         .id(field)
                         .when(writable, |d| {
-                            let raw = format!("#{raw}");
+                            let raw = raw.to_owned();
                             d.cursor_pointer()
                                 .on_click(cx.listener(move |this, _, w, cx| {
                                     this.edit_attribute(field, &raw, w, cx)
@@ -1852,13 +1887,23 @@ pub(super) fn inspector_title(skin: &Skin, title: &'static str, height: f32) -> 
                 .flex_none()
                 .w(px(12.))
                 .h(px(6.))
-                .flex()
-                .flex_col()
-                .items_center()
+                .relative()
+                // Keep the disclosure triangle on the half-pixel edge of the title row.
+                .child(
+                    div()
+                        .absolute()
+                        .top(px(-1.))
+                        .w_full()
+                        .h(px(1.))
+                        .bg(gpui::rgba(0xbdbdbd11)),
+                )
                 .children((0..6).map(|n| {
                     div()
-                        .h(px(1.))
+                        .absolute()
+                        .left(px(n as f32))
+                        .top(px(n as f32))
                         .w(px((12 - 2 * n) as f32))
+                        .h(px(1.))
                         .bg(rgb(0xbdbdbd))
                         .border_x_1()
                         .border_color(rgb(0x808080))
@@ -2402,6 +2447,10 @@ mod tests {
                 &["type", "lineSize", "lineColor", "fillColor"][..],
             ),
             (skin.part("graph", true), &["cornerRadius"][..]),
+            (
+                skin.part("library", false),
+                &["btnTwoColumn", "treeView"][..],
+            ),
             (&skin.toolbar, &["tbTest", "tbReload", "tbCanvas"][..]),
             (&skin.align, &["n33", "n37", "n96"][..]),
             (

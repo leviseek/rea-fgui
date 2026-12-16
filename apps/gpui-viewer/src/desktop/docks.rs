@@ -604,15 +604,31 @@ impl Editor {
         }
         if self.editing.is_none() && count > 1 && self.ws.writable() {
             let mut batch = div().flex().flex_none().flex_wrap().gap_1().p_1();
+            let shapes = doc
+                .elements
+                .iter()
+                .enumerate()
+                .filter(|(row, el)| el.depth == 1 && doc.selected(*row))
+                .all(|(_, el)| {
+                    el.kind == "graph" && !el.id.is_empty() && !crate::workspace::locked(el)
+                });
             for (key, label) in [
                 ("alpha", "不透明度"),
                 ("rotation", "旋转"),
                 ("scale", "缩放"),
                 ("skew", "倾斜"),
                 ("pivot", "轴心"),
+                ("lineSize", "线宽"),
+                ("lineColor", "描边色"),
+                ("fillColor", "填充色"),
             ] {
+                if !shapes && matches!(key, "lineSize" | "lineColor" | "fillColor") {
+                    continue;
+                }
                 let default = match key {
-                    "alpha" => "1",
+                    "lineColor" => "#000000",
+                    "fillColor" => "#ffffff",
+                    "alpha" | "lineSize" => "1",
                     "scale" => "1,1",
                     "rotation" => "0",
                     _ => "0,0",

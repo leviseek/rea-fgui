@@ -329,6 +329,13 @@ pub struct Document {
     pub redo: Vec<Vec<Command>>,
     files: BTreeMap<String, String>,
 }
+#[derive(Default)]
+pub struct LibrarySplit {
+    pub folder: String,
+    // Folder indices address visible rows; files address stable resource entries.
+    pub folders: Vec<usize>,
+    pub files: Vec<usize>,
+}
 pub struct Workspace {
     pub buffered: bool,
     pub project: Project,
@@ -340,6 +347,7 @@ pub struct Workspace {
     closed: HashSet<String>,
     query: String,
     pub library_package: Option<String>,
+    pub split_library: Option<LibrarySplit>,
 }
 impl Workspace {
     pub fn new(project: Project) -> Self {
@@ -381,6 +389,7 @@ impl Workspace {
             closed: HashSet::new(),
             query: String::new(),
             library_package: None,
+            split_library: None,
         };
         ws.filter("");
         ws
@@ -401,6 +410,33 @@ impl Workspace {
         let folder = package.info.resources[entry.resource].path.clone();
         self.create_in(&dir, &folder, name, extension, size)
     }
+    pub fn set_split_library(&mut self, enabled: bool) {
+        self.split_library = enabled.then(LibrarySplit::default);
+        if enabled {
+            let target = self.doc().map(|d| d.entry).filter(|&i| {
+                self.library_package
+                    .as_deref()
+                    .is_none_or(|pkg| self.entries[i].path.split('/').next() == Some(pkg))
+            });
+            if target.is_some() {
+                self.fold_library(target);
+            } else {
+                self.rebuild();
+            }
+        }
+    }
+    pub fn choose_folder(&mut self, key: &str) {
+        let Some(split) = self.split_library.as_mut() else {
+            return;
+        };
+        let toggle = split.folder == key || self.closed.contains(key);
+        split.folder = key.to_owned();
+        if toggle {
+            self.toggle(key);
+        } else {
+            self.rebuild();
+        }
+    }
     pub fn scope_library(&mut self, package: Option<String>) {
         self.library_package = package;
         self.filter("");
@@ -419,6 +455,9 @@ impl Workspace {
                 .is_some_and(|p| path.split('/').next() != Some(p))
             {
                 self.library_package = None;
+            }
+            if let Some(split) = &mut self.split_library {
+                split.folder = path.rsplit_once('/').map_or("", |(dir, _)| dir).to_owned();
             }
             for (at, _) in path.match_indices('/') {
                 self.closed.remove(&path[..at]);
@@ -518,6 +557,41 @@ impl Workspace {
         if let Some(package) = self.library_package.as_deref() {
             self.rows
                 .retain(|r| r.key.split('/').next() == Some(package));
+        }
+        // Search uses the flat list. Do not replace the directory selection with a search hit.
+        if !self.query.is_empty() {
+            return;
+        }
+        if let Some(split) = &mut self.split_library {
+            split.folders = self
+                .rows
+                .iter()
+                .enumerate()
+                .filter_map(|(i, row)| row.entry.is_none().then_some(i))
+                .collect();
+            if !split
+                .folders
+                .iter()
+                .any(|&i| self.rows[i].key == split.folder)
+            {
+                split.folder = split
+                    .folders
+                    .first()
+                    .map(|&i| self.rows[i].key.clone())
+                    .unwrap_or_default();
+            }
+            split.files = self
+                .entries
+                .iter()
+                .enumerate()
+                .filter_map(|(i, e)| {
+                    let (parent, _) = e.path.rsplit_once('/')?;
+                    (parent == split.folder).then_some(i)
+                })
+                .collect();
+            split
+                .files
+                .sort_by_cached_key(|&i| self.entries[i].name.to_lowercase());
         }
     }
     pub fn folded(&self, path: &str) -> bool {

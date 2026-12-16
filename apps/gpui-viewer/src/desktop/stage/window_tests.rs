@@ -467,6 +467,34 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         redraw(window, cx);
         editor.update(cx, |this, cx| {
             this.docks.library = crate::desktop::docks::LibraryPage::Resources;
+            this.ws.set_split_library(true);
+            let entry = this.ws.doc().unwrap().entry;
+            let row = this.ws.fold_library(Some(entry)).unwrap();
+            this.scroll_resource(row);
+            assert!(this
+                .ws
+                .split_library
+                .as_ref()
+                .unwrap()
+                .files
+                .contains(&entry));
+            cx.notify();
+        });
+        redraw(window, cx);
+        editor.update(cx, |this, cx| {
+            assert!(f32::from(this.file_scroll.0.borrow().base_handle.bounds().size.width) > 0.);
+            assert!(
+                f32::from(
+                    this.folder_scroll
+                        .0
+                        .borrow()
+                        .base_handle
+                        .bounds()
+                        .size
+                        .width
+                ) > 0.
+            );
+            this.ws.set_split_library(false);
             this.docks.favorites.clear();
             let selected = this.ws.doc().unwrap().node;
             this.layer_search.update(cx, |field, cx| {

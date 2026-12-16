@@ -201,6 +201,96 @@ fn pointer(window: &mut Window, cx: &mut App, position: Point<Pixels>, phase: &s
     });
     redraw(window, cx);
 }
+#[gpui::test]
+#[ignore = "requires Builder UI"]
+async fn library_mouse(cx: &mut gpui::TestAppContext) {
+    let temp = tempfile::tempdir().unwrap();
+    let assets = temp.path().join("assets/Basic");
+    fs::create_dir_all(&assets).unwrap();
+    let manifest = assets.join("package.xml");
+    let mut xml = String::from(r#"<packageDescription id="abcdefgh"><resources>"#);
+    for i in 0..6 {
+        let name = format!("Item{i}.xml");
+        fs::write(
+            assets.join(&name),
+            r#"<component size="80,80"><displayList/></component>"#,
+        )
+        .unwrap();
+        xml.push_str(&format!(r#"<component id="c{i}" name="{name}" path="/"/>"#));
+    }
+    xml.push_str("</resources></packageDescription>");
+    fs::write(&manifest, &xml).unwrap();
+    let project = fgui_model::Project::open(temp.path())
+        .unwrap()
+        .with_journal_dir(temp.path().join("logs"));
+    let (editor, cx) = cx.add_window_view(|window, cx| {
+        let mut v = Editor::new(Workspace::new(project), window, cx);
+        assert!(v.skin.is_some(), "{}", v.status);
+        v.ws.set_split_library(true);
+        v
+    });
+    cx.simulate_resize(size(px(1320.), px(800.)));
+    cx.run_until_parked();
+    let click =
+        |cx: &mut gpui::VisualTestContext, name: &'static str, control: bool, shift: bool| {
+            let bounds = cx
+                .debug_bounds(name)
+                .unwrap_or_else(|| panic!("not visible: {name}"));
+            cx.simulate_click(
+                bounds.center(),
+                Modifiers {
+                    control,
+                    shift,
+                    ..Default::default()
+                },
+            );
+            cx.run_until_parked();
+        };
+    let check = |cx: &mut gpui::VisualTestContext, expected: &[usize]| {
+        editor.read_with(cx, |v, _| {
+            let split = v.ws.split_library.as_ref().unwrap();
+            assert_eq!(
+                split.marked,
+                expected.iter().map(|&i| split.files[i]).collect(),
+                "{}",
+                v.status
+            );
+        });
+    };
+    click(cx, "小", false, false);
+    editor.read_with(cx, |v, _| assert_eq!(v.thumbnail_size, Some(30)));
+    click(cx, "file-0", true, false);
+    check(cx, &[0]);
+    click(cx, "file-2", false, true);
+    check(cx, &[0, 1, 2]);
+    click(cx, "file-1", true, false);
+    check(cx, &[0, 2]);
+    click(cx, "file-3", true, true);
+    check(cx, &[0, 1, 2, 3]);
+    click(cx, "全选", false, false);
+    check(cx, &[0, 1, 2, 3, 4, 5]);
+    click(cx, "清空", false, false);
+    check(cx, &[]);
+    click(cx, "file-0", true, false);
+    click(cx, "file-2", false, true);
+    click(cx, "导出", false, false);
+    check(cx, &[]);
+    let p = fgui_model::Project::open(temp.path()).unwrap();
+    for i in 0..6 {
+        assert_eq!(
+            p.package("Basic")
+                .unwrap()
+                .resource_by_id(&format!("c{i}"))
+                .unwrap()
+                .exported,
+            i < 3
+        );
+    }
+    click(cx, "全选", false, false);
+    click(cx, "取消导出", false, false);
+    check(cx, &[]);
+    assert_eq!(fs::read_to_string(manifest).unwrap(), xml);
+}
 fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &Path) {
     redraw(window, cx);
     redraw(window, cx);

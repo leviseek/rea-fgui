@@ -1776,6 +1776,8 @@ impl Skin {
     pub(super) fn graph_values(
         &self,
         attrs: &BTreeMap<String, String>,
+        vertex: usize,
+        locked: bool,
         open: bool,
         writable: bool,
         cx: &mut Context<Editor>,
@@ -1788,7 +1790,7 @@ impl Skin {
         };
         let v = self.part("graph", kind == "rect");
         let mut panel = v.layer().text_xs().text_color(rgb(0xbdbdbd));
-        if matches!(kind, "polygon" | "regular") && writable {
+        if matches!(kind, "polygon" | "regular") && writable && !locked {
             panel = panel.child(
                 div()
                     .id("polygon-edit")
@@ -1965,22 +1967,118 @@ impl Skin {
                         });
                     panel = panel.child(row);
                 }
-                panel
+                panel.when(
+                    writable && attrs.get("distances").is_some_and(|s| !s.is_empty()),
+                    |p| {
+                        p.child(
+                            div()
+                                .pl(px(87.))
+                                .child(button("全部重置").on_click(cx.listener(
+                                    |this, _, _, cx| {
+                                        if this.leave(cx) {
+                                            this.status = this
+                                                .ws
+                                                .save("distances", "")
+                                                .map(|_| "已重置全部半径".to_owned())
+                                                .unwrap_or_else(|e| e);
+                                            cx.notify();
+                                        }
+                                    },
+                                ))),
+                        )
+                    },
+                )
             })
             .when(kind == "polygon", |panel| {
                 let raw = attrs.get("points").cloned().unwrap_or_default();
-                let count = raw.split(',').count() / 2;
-                let label = format!("顶点坐标 · {count} 个点");
-                panel.child(div().flex().pl(px(87.)).py_1().child(if writable {
-                    button("顶点坐标")
-                        .child(format!(" · {count} 个点 · R 编辑"))
-                        .on_click(cx.listener(move |this, _, w, cx| {
-                            this.edit_attribute("points", &raw, w, cx)
-                        }))
-                        .into_any_element()
-                } else {
-                    div().text_xs().child(label).into_any_element()
-                }))
+                let fields = raw.split(',').collect::<Vec<_>>();
+                let count = fields.len() / 2;
+                let index = vertex.min(count.saturating_sub(1));
+                let mut controls = div().flex().items_center().h(px(26.)).gap_1().pl(px(4.));
+                for (label, next) in [
+                    ("上一点", index.saturating_sub(1)),
+                    ("下一点", (index + 1).min(count.saturating_sub(1))),
+                ] {
+                    controls = controls.child(button(label).on_click(cx.listener(
+                        move |this, _, _, cx| {
+                            if this.leave(cx) {
+                                let doc = &mut this.ws.tabs[this.ws.active];
+                                doc.vertex_focus = Some((doc.elements[doc.node].id.clone(), next));
+                                cx.notify();
+                            }
+                        },
+                    )));
+                }
+                controls =
+                    controls.child(div().text_xs().child(format!("点 {} / {count}", index + 1)));
+                let mut axes = div().flex().items_center().h(px(26.)).pl(px(87.)).gap_2();
+                for (axis, label) in [(0, "X"), (1, "Y")] {
+                    let value = fields
+                        .get(index * 2 + axis)
+                        .copied()
+                        .unwrap_or("")
+                        .to_owned();
+                    axes = axes.child(
+                        div()
+                            .id(("vertex-axis", axis))
+                            .flex()
+                            .items_center()
+                            .gap_1()
+                            .w(px(69.))
+                            .h(px(20.))
+                            .px_1()
+                            .bg(rgb(0x454545))
+                            .text_xs()
+                            .child(label)
+                            .child(div().truncate().child(value.clone()))
+                            .when(writable && !locked, |v| {
+                                v.cursor_pointer().hover(|d| d.bg(rgb(0x555555))).on_click(
+                                    cx.listener(move |this, _, window, cx| {
+                                        this.edit_attribute(
+                                            &format!("顶点轴:{index}:{axis}"),
+                                            &value,
+                                            window,
+                                            cx,
+                                        )
+                                    }),
+                                )
+                            }),
+                    );
+                }
+                panel.child(controls).child(axes).child(
+                    div().flex().gap_1().pl(px(87.)).py_1().when(writable, |v| {
+                        v.child(
+                            button(if locked {
+                                "解锁顶点"
+                            } else {
+                                "锁定顶点"
+                            })
+                            .on_click(cx.listener(
+                                |this, _, _, cx| {
+                                    if this.leave(cx) {
+                                        this.status = this
+                                            .ws
+                                            .toggle_vertex_lock()
+                                            .map(|v| {
+                                                if v {
+                                                    "顶点已锁定".to_owned()
+                                                } else {
+                                                    "顶点已解锁".to_owned()
+                                                }
+                                            })
+                                            .unwrap_or_else(|e| e);
+                                        cx.notify();
+                                    }
+                                },
+                            )),
+                        )
+                        .when(!locked, |v| {
+                            v.child(button("顶点坐标").on_click(cx.listener(
+                                move |this, _, w, cx| this.edit_attribute("points", &raw, w, cx),
+                            )))
+                        })
+                    }),
+                )
             })
     }
 }

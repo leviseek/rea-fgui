@@ -211,6 +211,17 @@ impl Document {
             })
             .collect()
     }
+    pub fn vertices_locked(&self) -> bool {
+        self.elements
+            .get(self.node)
+            .is_some_and(|n| self.vertex_locks.contains(&n.id))
+    }
+    pub fn vertex_index(&self) -> usize {
+        self.vertex_focus
+            .as_ref()
+            .filter(|(id, _)| self.elements.get(self.node).is_some_and(|n| n.id == *id))
+            .map_or(0, |(_, i)| *i)
+    }
     pub fn selected(&self, row: usize) -> bool {
         row == self.node || self.extra.contains(&row)
     }
@@ -325,6 +336,9 @@ pub struct Document {
     pub entry: usize,
     pub elements: Vec<ElementInfo>,
     pub node: usize,
+    // Editor-only state, keyed by element identity rather than display order.
+    vertex_locks: HashSet<String>,
+    pub vertex_focus: Option<(String, usize)>,
     pub undo: Vec<Vec<Command>>,
     pub redo: Vec<Vec<Command>>,
     files: BTreeMap<String, String>,
@@ -688,6 +702,8 @@ impl Workspace {
             elements: comp.display_elements(),
             files,
             node: 0,
+            vertex_locks: Default::default(),
+            vertex_focus: None,
             undo: vec![],
             redo: vec![],
         });
@@ -818,6 +834,43 @@ impl Workspace {
             && editable("name", name))
         .then_some(name.as_str())
     }
+    pub fn toggle_vertex_lock(&mut self) -> Result<bool, String> {
+        let doc = self.tabs.get_mut(self.active).ok_or("请打开组件")?;
+        let n = doc.elements.get(doc.node).ok_or("请选择多边形")?;
+        if n.kind != "graph"
+            || n.id.is_empty()
+            || n.attrs.get("type").map(String::as_str) != Some("polygon")
+            || doc.selection().len() != 1
+            || !doc.pending.is_empty()
+        {
+            return Err("请单选多边形并先处理暂存修改".into());
+        }
+        if doc.vertex_locks.remove(&n.id) {
+            Ok(false)
+        } else {
+            doc.vertex_locks.insert(n.id.clone());
+            Ok(true)
+        }
+    }
+    pub fn set_vertex_axis(
+        &mut self,
+        index: usize,
+        axis: usize,
+        value: &str,
+    ) -> Result<(), String> {
+        let doc = self.doc().ok_or("请打开组件")?;
+        let raw = doc
+            .elements
+            .get(doc.node)
+            .and_then(|n| n.attrs.get("points"))
+            .ok_or("请选择多边形")?;
+        let mut fields = raw.split(',').collect::<Vec<_>>();
+        if axis > 1 || index >= fields.len() / 2 || value.contains(',') {
+            return Err("请输入单个顶点坐标".into());
+        }
+        fields[2 * index + axis] = value.trim();
+        self.set_vertex_xy(index + 1, &fields[index * 2..index * 2 + 2].join(","))
+    }
     pub fn set_vertex_xy(&mut self, number: usize, xy: &str) -> Result<(), String> {
         let doc = self.doc().ok_or("请打开组件")?;
         let node = doc.elements.get(doc.node).ok_or("请选择多边形")?;
@@ -839,6 +892,9 @@ impl Workspace {
         self.save("points", &fields.join(","))
     }
     pub fn loader3d_resource(&self, url: &str) -> Result<String, String> {
+        self.skeleton_source(url).map(|(label, _, _)| label)
+    }
+    pub fn skeleton_source(&self, url: &str) -> Result<(String, std::path::PathBuf, &str), String> {
         for pkg in &self.project.packages {
             let Some(id) = url
                 .strip_prefix("ui://")
@@ -863,7 +919,11 @@ impl Workspace {
                     return Err(format!("{} 缺少依赖文件：{}", res.name, dep.name));
                 }
             }
-            return Ok(format!("{}{}{}", pkg.info.dir, res.path, res.name));
+            return Ok((
+                format!("{}{}{}", pkg.info.dir, res.path, res.name),
+                pkg.resource_file(res),
+                res.kind.as_str(),
+            ));
         }
         Err(format!("找不到骨骼资源：{url}"))
     }
@@ -1329,6 +1389,9 @@ impl Workspace {
                 || !matches!(value, "rect" | "eclipse" | "ellipse" | "regular"))
         {
             return Err("请选择支持的图形类型".into());
+        }
+        if key == "points" && doc.vertex_locks.contains(&node.id) {
+            return Err("顶点已锁定，请先解锁".into());
         }
         if key == "points"
             && (node.kind != "graph"

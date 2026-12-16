@@ -148,7 +148,14 @@ fn parse_size(raw: &str) -> Result<[i32; 2], String> {
     let parse = |v: &str| v.trim().parse::<i32>().ok().filter(|n| *n > 0).ok_or(error);
     Ok([parse(w)?, parse(h)?])
 }
+struct SkeletonCache {
+    path: std::path::PathBuf,
+    stamp: Option<(u64, Option<std::time::SystemTime>)>,
+    kind: String,
+    result: Result<fgui_import::skeleton::SkeletonInfo, String>,
+}
 struct Editor {
+    skeleton_info: std::cell::RefCell<Option<SkeletonCache>>,
     external: Option<(usize, String)>,
     merge_choices: std::collections::BTreeMap<(String, String, String, String), bool>,
     merge_key: Option<(String, String, String, String)>,
@@ -259,6 +266,7 @@ impl Editor {
         }
         Self {
             skin,
+            skeleton_info: Default::default(),
             project_tools: project::ProjectTools::load(&ws.project.root),
             library_scroll: Default::default(),
             folder_scroll: Default::default(),
@@ -406,7 +414,12 @@ impl Editor {
                 cx.notify();
                 return;
             }
-            let result = if let Some(n) = key.strip_prefix("顶点坐标:") {
+            let result = if let Some(axis) = key.strip_prefix("顶点轴:") {
+                axis.split_once(':')
+                    .and_then(|(i, a)| Some((i.parse().ok()?, a.parse().ok()?)))
+                    .ok_or_else(|| "无效顶点".to_owned())
+                    .and_then(|(i, a)| self.ws.set_vertex_axis(i, a, value))
+            } else if let Some(n) = key.strip_prefix("顶点坐标:") {
                 self.ws.set_vertex_xy(n.parse().unwrap_or(0), value)
             } else if let Some(option) = key.strip_prefix("3D装载器:") {
                 self.ws.loader_option(option, value)
@@ -753,6 +766,7 @@ impl Editor {
             selection = selection.child(
                 div()
                     .id(("library-mark", select as usize))
+                    .debug_selector(|| label.into())
                     .cursor_pointer()
                     .text_color(rgb(0xbcdcff))
                     .hover(|v| v.bg(rgb(0x454545)))
@@ -781,6 +795,7 @@ impl Editor {
                 bar = bar.child(
                     div()
                         .id(label)
+                        .debug_selector(|| label.into())
                         .text_xs()
                         .px(px(3.))
                         .cursor_pointer()
@@ -809,6 +824,7 @@ impl Editor {
             bar = bar.child(
                 div()
                     .id(("library-size", mode.unwrap_or(0) as usize))
+                    .debug_selector(|| label.into())
                     .text_xs()
                     .px(px(4.))
                     .h(px(21.))
@@ -973,6 +989,7 @@ impl Editor {
                         };
                         div()
                             .id((id, i))
+                            .when(files, |v| v.debug_selector(|| format!("file-{i}")))
                             .w_full()
                             .relative()
                             .when_some(this.skin.as_ref(), |d, s| {
@@ -2552,16 +2569,77 @@ impl Editor {
                 .get("url")
                 .or_else(|| node.attrs.get("icon"))
                 .map_or("", String::as_str);
-            let (label, ink) = if raw.is_empty() {
-                ("未绑定 Spine / DragonBones".to_owned(), 0xbdbdbd)
-            } else {
-                match self.ws.loader3d_resource(raw) {
-                    Ok(path) => (path, 0xbcdcff),
-                    Err(err) => (err, 0xffbb75),
-                }
-            };
-            pane = pane.child(div().text_color(rgb(ink)).child(label));
             let writable = editable && doc.selection().len() == 1;
+            if raw.is_empty() {
+                pane = pane.child("未绑定 Spine / DragonBones");
+            } else {
+                match self.ws.skeleton_source(raw) {
+                    Err(err) => pane = pane.child(div().text_color(rgb(0xffbb75)).child(err)),
+                    Ok((label, path, format)) => {
+                        pane = pane.child(div().text_color(rgb(0xbcdcff)).child(label));
+                        let stamp = path.metadata().ok().map(|m| (m.len(), m.modified().ok()));
+                        let mut cache = self.skeleton_info.borrow_mut();
+                        if cache
+                            .as_ref()
+                            .is_none_or(|c| c.path != path || c.stamp != stamp || c.kind != format)
+                        {
+                            let result = fgui_import::skeleton::inspect(&path, format)
+                                .map_err(|e| e.to_string());
+                            *cache = Some(SkeletonCache {
+                                path,
+                                stamp,
+                                kind: format.to_owned(),
+                                result,
+                            });
+                        }
+                        match &cache.as_ref().unwrap().result {
+                            Err(err) => {
+                                pane =
+                                    pane.child(div().text_color(rgb(0xffbb75)).child(err.clone()))
+                            }
+                            Ok(meta) => {
+                                let name = if format == "spine" {
+                                    "Spine"
+                                } else {
+                                    "DragonBones"
+                                };
+                                let [width, height] = meta.size;
+                                pane = pane.child(format!(
+                                    "{name} {} · {width:.0} × {height:.0}",
+                                    meta.version
+                                ));
+                                if meta.binary {
+                                    pane = pane.child("二进制骨架仅读取文件头，动画名可手动输入");
+                                } else {
+                                    pane = pane.child(format!(
+                                        "{} 根骨骼 · {} 个动画",
+                                        meta.bones,
+                                        meta.animations.len()
+                                    ));
+                                    let mut list = div()
+                                        .id("skeleton-animations")
+                                        .max_h(px(108.))
+                                        .overflow_y_scroll()
+                                        .flex()
+                                        .flex_col();
+                                    for (i, name) in meta.animations.iter().enumerate() {
+                                        let selected = node
+                                            .attrs
+                                            .get("animationName")
+                                            .or_else(|| node.attrs.get("animation"))
+                                            == Some(name);
+                                        let value = name.clone();
+                                        list=list.child(div().id(("animation-name",i)).flex_none().h(px(22.)).px_1().truncate().child(name.clone()).when(selected,|v|v.bg(rgb(0x37556d))).when(writable,|v|v.cursor_pointer().hover(|d|d.bg(rgb(0x454545))).on_click(cx.listener(move|this,_,_,cx|{
+                                            if this.leave(cx){this.status=this.ws.loader_option("animationName",&value).map(|_|format!("已选择动画 {value}")).unwrap_or_else(|e|e);cx.notify();}
+                                        }))));
+                                    }
+                                    pane = pane.child(list);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             for (key, label, default) in [
                 ("animationName", "动画", ""),
                 ("skinName", "皮肤", ""),
@@ -3033,8 +3111,13 @@ impl Editor {
             if basic_shape {
                 pane = pane.child(skin.graph_values(
                     &node.attrs,
+                    doc.vertex_index(),
+                    doc.vertices_locked() && node.attrs.get("type").is_some_and(|t| t == "polygon"),
                     self.docks.menu == Some("graph-type"),
-                    self.ws.writable() && !node.id.is_empty() && !crate::workspace::locked(node),
+                    self.ws.writable()
+                        && doc.selection().len() == 1
+                        && !node.id.is_empty()
+                        && !crate::workspace::locked(node),
                     cx,
                 ));
             }

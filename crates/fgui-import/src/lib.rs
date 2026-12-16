@@ -11,6 +11,7 @@ pub mod psd;
 pub mod psd_meta;
 pub mod psd_text;
 pub mod psd_tree;
+pub mod skeleton;
 pub mod spine;
 pub mod txn;
 pub use dragonbones::{import_dragonbones, DragonBonesReport, DragonBonesRequest};

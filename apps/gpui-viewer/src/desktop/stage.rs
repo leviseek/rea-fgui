@@ -434,6 +434,7 @@ fn vertices(
     let doc = ws.doc()?;
     let row = doc.elements.get(doc.node)?;
     if !ws.writable()
+        || (doc.vertices_locked() && row.attrs.get("type")?.as_str() == "polygon")
         || !doc.pending.is_empty()
         || row.kind != "graph"
         || row.attrs.get("skew").is_some_and(|s| s != "0,0")
@@ -653,6 +654,19 @@ impl Editor {
             return;
         }
         if self.preview.stage.transform_tool
+            && self.ws.doc().is_some_and(|doc| {
+                doc.vertices_locked()
+                    && doc.elements[doc.node]
+                        .attrs
+                        .get("type")
+                        .is_some_and(|t| t == "polygon")
+            })
+        {
+            self.status = "顶点已锁定，可在图形检查器解锁".into();
+            cx.notify();
+            return;
+        }
+        if self.preview.stage.transform_tool
             && !e.modifiers.control
             && (e.modifiers.alt ^ e.modifiers.shift)
             && self.preview.stage.gesture.is_none()
@@ -715,6 +729,8 @@ impl Editor {
                                     .take(2)
                                     .collect::<Vec<_>>()
                                     .join(",");
+                                let id = doc.elements[doc.node].id.clone();
+                                self.ws.tabs[self.ws.active].vertex_focus = Some((id, vertex));
                                 self.edit_attribute(
                                     &format!("顶点坐标:{}", vertex + 1),
                                     &xy,
@@ -750,6 +766,8 @@ impl Editor {
                             };
                             if self.leave(cx) {
                                 window.focus(&self.canvas_focus);
+                                self.ws.tabs[self.ws.active].vertex_focus =
+                                    Some((drag.op.element.clone(), vertex));
                                 self.preview.stage.gesture = Some(Gesture::Vertex(Box::new(drag)));
                                 cx.notify();
                             }

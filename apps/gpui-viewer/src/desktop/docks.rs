@@ -338,7 +338,7 @@ impl Editor {
                                         rename.child(button.opacity(0.65))
                                     }
                                 })
-                                .child(v.region([164, 0, 56, 24]).opacity(0.65))
+                                .child(v.region([164, 0, 56, 24]))
                                 .child(v.region([220, 0, 1, 24]))
                                 .child({
                                     let ctrl = v.region([221, 0, 23, 24]);

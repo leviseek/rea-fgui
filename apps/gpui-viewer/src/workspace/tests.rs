@@ -1658,6 +1658,30 @@ fn single_object_aligns_to_component_and_undo_restores_source() {
     }
 }
 #[test]
+fn polygon_lock_and_axis_history() {
+    let (dir, mut ws) = fixture();
+    open(&mut ws, "a1");
+    ws.insert(Insert::Graph, [0, 0]).unwrap();
+    ws.set_graph_shape("polygon").unwrap();
+    let path = dir.path().join("assets/Basic/Panel/A.xml");
+    let original = fs::read(&path).unwrap();
+    assert!(ws.toggle_vertex_lock().unwrap());
+    assert!(ws.set_vertex_axis(0, 0, "15").is_err());
+    assert!(ws.save("points", "0,0,3,1,4,2").is_err());
+    assert_eq!(fs::read(&path).unwrap(), original);
+    assert!(!ws.toggle_vertex_lock().unwrap());
+    ws.set_vertex_axis(0, 0, "12.25").unwrap();
+    let x = fs::read(&path).unwrap();
+    ws.set_vertex_axis(0, 1, "-3.5").unwrap();
+    assert!(fs::read_to_string(&path)
+        .unwrap()
+        .contains(r#"points="12.25,-3.5,"#));
+    ws.history(false).unwrap();
+    assert_eq!(fs::read(&path).unwrap(), x);
+    ws.history(false).unwrap();
+    assert_eq!(fs::read(path).unwrap(), original);
+}
+#[test]
 fn loader3d_fields_and_precise_vertex_history() {
     let (_dir, mut ws) = fixture();
     open(&mut ws, "a1");

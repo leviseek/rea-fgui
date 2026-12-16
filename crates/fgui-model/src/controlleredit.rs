@@ -112,6 +112,11 @@ fn remove_child(root: &mut Element, idx: usize) {
 }
 
 fn rename_references(el: &mut Element, old: &str, new: &str) {
+    if matches!(el.name.as_str(), "component" | "list" | "tree")
+        && el.attr("pageController") == Some(old)
+    {
+        el.set_attr("pageController", new);
+    }
     for a in &mut el.attrs {
         match a.name.as_str() {
             "controller" | "selectionController" if a.value == old => {
@@ -185,6 +190,16 @@ fn update_links(
             return Err(Error::Invalid(
                 "控制器仍被其他元素引用，请先解除关联".into(),
             ));
+        }
+    }
+    if matches!(el.name.as_str(), "component" | "list" | "tree")
+        && el.attr("pageController") == Some(name)
+    {
+        if deleting {
+            return Err(Error::Invalid("请先解除分页控制器绑定".into()));
+        }
+        if let Some(new) = rename {
+            el.set_attr("pageController", new);
         }
     }
     if el.attr("selectionController") == Some(name) {
@@ -520,6 +535,14 @@ impl Project {
                     insert_controller(root, el);
                 }
                 "remove" => {
+                    if root
+                        .elems()
+                        .filter(|e| e.name == "displayList")
+                        .flat_map(|e| e.elems())
+                        .any(|e| e.attr("pageController") == Some(name))
+                    {
+                        return Err(Error::Invalid("请先解除分页控制器绑定".into()));
+                    }
                     let idx = controller_index(root, name)
                         .ok_or_else(|| Error::NotFound(format!("控制器 {name}")))?;
                     remove_child(root, idx);

@@ -318,6 +318,7 @@ pub struct ChildDef {
     /// GList/GTree 专有设置（block5 设置 + block7 滚动 + block8 items）
     pub list: Option<ListDef>,
     /// 子组件实例的控制器覆盖（controller="name,page,..."）
+    pub page_controller: Option<String>,
     pub controller_overrides: Vec<(String, String)>,
     /// 子组件资源文件名（用于解析实例 controller 在子组件里的索引）
     pub file_name: Option<String>,
@@ -575,6 +576,7 @@ impl Default for ChildDef {
             kind: ChildKind::None,
             ext_instance: None,
             list: None,
+            page_controller: None,
             controller_overrides: Vec::new(),
             file_name: None,
             text_input: None,
@@ -776,7 +778,7 @@ fn write_child(buf: &mut WriteBuffer, child: &ChildDef, def: &ComponentDef) {
         if let Some(ti) = &child.text_input {
             write_child_block4_text_input(buf, ti);
         } else {
-            write_child_block4(buf, child);
+            write_child_block4(buf, child, def);
         }
     }
     cb.push(cb4); // cb4
@@ -842,9 +844,14 @@ fn write_child_block4_text_input(buf: &mut WriteBuffer, ti: &TextInputDef) {
     buf.write_bool(ti.password);
 }
 
-fn write_child_block4(buf: &mut WriteBuffer, child: &ChildDef) {
-    // 官方 `_writeChildBlock4Component`：页控制器 -1、控制器覆盖、扩展实例数据 0 条
-    buf.write_i16(-1);
+fn write_child_block4(buf: &mut WriteBuffer, child: &ChildDef, def: &ComponentDef) {
+    let index = child
+        .page_controller
+        .as_deref()
+        .and_then(|name| def.controllers.iter().position(|c| c.name == name))
+        .and_then(|i| i16::try_from(i).ok())
+        .unwrap_or(-1);
+    buf.write_i16(index);
     buf.write_i16(child.controller_overrides.len() as i16);
     for (name, page) in &child.controller_overrides {
         buf.write_s(Some(name.as_str()));
@@ -1963,6 +1970,33 @@ fn write_advanced(buf: &mut WriteBuffer, def: &ComponentDef) {
 mod tests {
     use super::*;
 
+    #[test]
+    fn component_and_list_page_controller_in_block_four() {
+        let xml = r#"<component size="100,60"><controller name="first" pages="0,one"/><controller name="page" pages="0,A,1,B"/><displayList><component id="c" src="xx" xy="0,0" pageController="page"/><list id="l" size="90,40" xy="0,0" overflow="scroll" pageController="first"/><component id="plain" src="xx" xy="0,0"/></displayList></component>"#;
+        let def = crate::xmlcomponent::parse_component(xml, 7).unwrap();
+        assert_eq!(def.children.len(), 3);
+        for (c, index) in def.children.iter().zip([1i16, 0, -1]) {
+            let mut buf = WriteBuffer::new();
+            write_child_block4(&mut buf, c, &def);
+            assert_eq!(
+                buf.into_vec(),
+                [index.to_be_bytes(), [0, 0], [0, 0]].concat()
+            );
+        }
+        assert!(crate::xmlcomponent::parse_component(
+            &xml.replace("pageController=\"page\"", "pageController=\"gone\""),
+            7
+        )
+        .is_err());
+    }
+    #[test]
+    fn radial_image_published_with_direction_and_fraction() {
+        let xml = r#"<component size="30,10"><displayList><image id="pic" src="abc" xy="0,0" size="30,10" fillMethod="radial360" fillOrigin="3" fillClockwise="false" fillAmount="0.25"/></displayList></component>"#;
+        let def = crate::xmlcomponent::parse_component(xml, 7).unwrap();
+        let bytes = encode_component(&def, &mut WriteBuffer::new());
+        let payload = [0, 0, 5, 3, 0, 0x3e, 0x80, 0, 0];
+        assert!(bytes.windows(payload.len()).any(|b| b == payload));
+    }
     #[test]
     fn image_fill_payload_survives_component_encoding() {
         let xml = r#"<component size="30,10"><displayList><image id="pic" src="abc" xy="0,0" size="30,10" flip="both" fillMethod="horizontal" fillOrigin="1" fillClockwise="false" fillAmount="0.25"/></displayList></component>"#;

@@ -117,6 +117,93 @@ fn multi_selection_attributes_are_one_history_step() {
     assert_eq!(fs::read_to_string(&file).unwrap(), edited);
 }
 #[test]
+fn library_refresh_preserves_open_drafts_and_refuses_external_moves() {
+    let (dir, ws) = fixture();
+    let mut ws = Workspace::editor(ws.project);
+    open(&mut ws, "a1");
+    ws.select_only(0);
+    ws.save("text", "草稿").unwrap();
+    ws.filter("Arrow");
+    let query_before = ws.query.clone();
+    let registry = dir.path().join("assets/Basic/package.xml");
+    let old = fs::read_to_string(&registry).unwrap();
+    let added = old.replace(
+        "</resources>",
+        r#"<image id="new" name="Other.png" path="/"/></resources>"#,
+    );
+    fs::write(&registry, &added).unwrap();
+    ws.refresh_library().unwrap();
+    assert_eq!(ws.query, query_before);
+    assert!(ws.entries.iter().any(|e| e.id == "new"));
+    assert_eq!(value(&ws), "草稿");
+    let entry = ws.doc().unwrap().entry;
+    fs::write(&registry, added.replace("A.xml", "Renamed.xml")).unwrap();
+    assert!(ws.refresh_library().is_err());
+    assert_eq!(ws.entries[entry].name, "A.xml");
+    assert_eq!(value(&ws), "草稿");
+    ws.history(false).unwrap();
+    assert!(!ws.any_dirty());
+}
+#[test]
+fn paging_binding_persists_renames_and_protects_references() {
+    let (dir, ws) = fixture();
+    let file = dir.path().join("assets/Basic/Panel/A.xml");
+    let child = dir.path().join("assets/Basic/Panel/B.xml");
+    fs::write(&child,r#"<component size="40,20" overflow="scroll" scroll="horizontal" scrollBarFlags="8"><displayList/></component>"#).unwrap();
+    let original = r#"<component size="120,100"><controller name="page" pages="0,A,1,B"/><displayList><component id="c" name="panel" src="b1" xy="0,0"/><list id="l" name="items" xy="0,25" size="80,40" overflow="scroll" scrollBarFlags="8"/><list id="n" name="plain" xy="0,70" size="40,20"/></displayList></component>"#;
+    fs::write(&file, original).unwrap();
+    let mut ws = Workspace::editor(ws.project);
+    open(&mut ws, "a1");
+    ws.select_only(2);
+    assert!(ws.save("pageController", "page").is_err());
+    ws.select_only(0);
+    assert!(ws.save("pageController", "gone").is_err());
+    ws.save("pageController", "page").unwrap();
+    ws.select_only(1);
+    ws.save("pageController", "page").unwrap();
+    ws.save("pageController", "").unwrap();
+    ws.history(false).unwrap();
+    assert_eq!(fs::read_to_string(&file).unwrap(), original);
+    ws.change_controller("page", ControlEdit::Rename("tabs".into()))
+        .unwrap();
+    assert!(ws.change_controller("tabs", ControlEdit::Remove).is_err());
+    ws.flush_tabs(&[0]).unwrap();
+    ws.reload_active().unwrap();
+    let saved = fs::read_to_string(&file).unwrap();
+    assert_eq!(
+        saved.matches("pageController=\"tabs\"").count(),
+        2,
+        "{saved}"
+    );
+}
+#[test]
+fn radial_image_history_and_reload() {
+    let (dir, ws) = fixture();
+    let file = dir.path().join("assets/Basic/Panel/A.xml");
+    let source = r#"<component size="120,100"><displayList><image id="pic" name="pic" xy="0,0" size="20,20"/></displayList></component>"#;
+    fs::write(&file, source).unwrap();
+    let mut ws = Workspace::editor(ws.project);
+    open(&mut ws, "a1");
+    ws.select_only(0);
+    assert!(ws.save("fillClockwise", "false").is_err());
+    for (k, v) in [
+        ("fillMethod", "radial360"),
+        ("fillOrigin", "3"),
+        ("fillClockwise", "false"),
+        ("fillAmount", "0.25"),
+    ] {
+        ws.save(k, v).unwrap();
+    }
+    assert!(ws.save("fillOrigin", "4").is_err());
+    assert!(ws.save("fillMethod", "vertical").is_err());
+    assert_eq!(fs::read_to_string(&file).unwrap(), source);
+    ws.flush_tabs(&[0]).unwrap();
+    ws.reload_active().unwrap();
+    let node = &ws.doc().unwrap().elements[0];
+    assert_eq!(node.attrs["fillClockwise"], "false");
+    assert_eq!(node.attrs["fillOrigin"], "3");
+}
+#[test]
 fn image_style_history_and_validation() {
     let (dir, ws) = fixture();
     let file = dir.path().join("assets/Basic/Panel/A.xml");

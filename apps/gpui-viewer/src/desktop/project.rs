@@ -208,7 +208,11 @@ impl Editor {
             {
                 self.apply(cx)
             } else {
-                self.status = "没有待保存的表单".into();
+                self.status = self
+                    .ws
+                    .saved_status()
+                    .map(|_| "文档已保存".to_string())
+                    .unwrap_or_else(|e| e);
                 cx.notify();
             }
             return;

@@ -313,6 +313,87 @@ impl Box2 {
         }
     }
 }
+/// Unscaled pixel-space rays: a quarter turn stays 90 degrees on non-square images.
+#[derive(Clone, Copy)]
+struct RadialFill {
+    origin: [f64; 2],
+    start: f64,
+    sweep: f64,
+    clockwise: bool,
+}
+impl RadialFill {
+    fn new(b: Box2, method: &str, origin: u8, clockwise: bool, amount: f64) -> Option<Self> {
+        use std::f64::consts::FRAC_PI_2 as q;
+        let id = usize::from(origin.min(3));
+        // Clockwise positive in screen coordinates. For 90/180 degrees the
+        // opposite direction starts at the other boundary of the same sector.
+        let (pivot, start, turns) = match method {
+            "radial90" => (
+                [[0., 0.], [1., 0.], [0., 1.], [1., 1.]][id],
+                [0., 1., 3., 2.][id],
+                1.,
+            ),
+            "radial180" => (
+                [[0.5, 0.], [0.5, 1.], [0., 0.5], [1., 0.5]][id],
+                [0., 2., 3., 1.][id],
+                2.,
+            ),
+            "radial360" => ([0.5, 0.5], [3., 1., 2., 0.][id], 4.),
+            _ => return None,
+        };
+        if !amount.is_finite() || amount >= 1. {
+            return None;
+        }
+        let start = (start + if clockwise || turns == 4. { 0. } else { turns }) * q;
+        Some(Self {
+            origin: [
+                b.x as f64 + pivot[0] * b.w as f64,
+                b.y as f64 + pivot[1] * b.h as f64,
+            ],
+            start,
+            sweep: turns * q * amount.max(0.),
+            clockwise,
+        })
+    }
+    fn contains(self, x: f64, y: f64) -> bool {
+        if self.sweep <= 0. {
+            return false;
+        }
+        let dx = x - self.origin[0];
+        let dy = y - self.origin[1];
+        if dx == 0. && dy == 0. {
+            return true;
+        }
+        let a = dy.atan2(dx) - self.start;
+        let directed = if self.clockwise { a } else { -a };
+        directed.rem_euclid(std::f64::consts::TAU) <= self.sweep + 1e-12
+    }
+}
+#[cfg(test)]
+#[test]
+fn radial_corners_edges_and_direction() {
+    let b = Box2 {
+        x: 10,
+        y: 20,
+        w: 80,
+        h: 40,
+    };
+    let mask = |method, origin, cw, f| RadialFill::new(b, method, origin, cw, f).unwrap();
+    let full = mask("radial360", 0, true, 0.25);
+    assert!(full.contains(60., 30.) && !full.contains(40., 30.) && !full.contains(60., 50.));
+    let back = mask("radial360", 0, false, 0.25);
+    assert!(back.contains(40., 30.) && !back.contains(60., 30.));
+    let corner = mask("radial90", 0, true, 0.5);
+    assert!(corner.contains(40., 30.) && !corner.contains(20., 50.));
+    let edge = mask("radial180", 0, false, 0.5);
+    assert!(edge.contains(20., 33.) && !edge.contains(70., 33.));
+    for kind in ["radial90", "radial180", "radial360"] {
+        for origin in 0..4 {
+            assert!(!mask(kind, origin, false, 0.).contains(50., 40.));
+            assert!(RadialFill::new(b, kind, origin, true, 1.).is_none());
+        }
+    }
+}
 /// Crop destination pixels, retaining the complete source UV range for the sprite.
 fn linear_fill(bounds: Box2, clip: Box2, method: &str, amount: f64, reverse: bool) -> Box2 {
     let mut area = bounds;
@@ -431,6 +512,7 @@ impl Frame {
         res: &ResourceInfo,
         tint: [u8; 4],
         flip: [bool; 2],
+        radial: Option<RadialFill>,
     ) {
         let (iw, ih) = (img.width() as i32, img.height() as i32);
         if iw == 0 || ih == 0 {
@@ -471,6 +553,9 @@ impl Frame {
                     h,
                 );
                 for x in area.x..area.x + area.w {
+                    if radial.is_some_and(|mask| !mask.contains(x as f64 + 0.5, y as f64 + 0.5)) {
+                        continue;
+                    }
                     let ix = coord(
                         if flip_x {
                             w - 1 - (x - dst.x)
@@ -1661,9 +1746,24 @@ impl<'a> Scene<'a> {
                         flip.contains("hz") || matches!(flip, "h" | "horizontal" | "both");
                     let vertical = flip.contains("vt") || matches!(flip, "v" | "vertical" | "both");
 
+                    let radial = if el.name == "image" {
+                        RadialFill::new(
+                            b,
+                            el.attr("fillMethod").unwrap_or_default(),
+                            el.attr("fillOrigin")
+                                .and_then(|v| v.parse().ok())
+                                .unwrap_or(0),
+                            !matches!(el.attr("fillClockwise"), Some("false" | "0")),
+                            el.attr("fillAmount")
+                                .and_then(|v| v.parse().ok())
+                                .unwrap_or(1.),
+                        )
+                    } else {
+                        None
+                    };
                     scene
                         .frame
-                        .sprite(&img, b, clip, r, t, [horizontal, vertical]);
+                        .sprite(&img, b, clip, r, t, [horizontal, vertical], radial);
                     return;
                 }
                 match el.name.as_str() {

@@ -329,13 +329,10 @@ impl Transition {
                                 el.children
                                     .retain(|n| !matches!(n,Node::Elem(e) if e.name==gear));
                             }
+                            // Sample once for both axes, including eased and reversed multi-segment tracks.
+                            let point = fgui_model::motion_path::sample_path(&t.path, p);
                             let coord = |i: usize| {
-                                let v = if t.path.is_empty() {
-                                    mix(a[i], b[i])
-                                } else {
-                                    a[i] + fgui_model::motion_path::sample_path(&t.path, p)
-                                        .unwrap_or_default()[i]
-                                };
+                                let v = point.map_or_else(|| mix(a[i], b[i]), |xy| a[i] + xy[i]);
                                 match key {
                                     // TestView truncates the interpolated local position toward zero.
                                     "xy" => {

@@ -715,6 +715,48 @@ impl Workspace {
         };
         self.apply(vec![Command::Set(op)], None)
     }
+    pub fn saved_status(&self) -> Result<(), String> {
+        self.doc().ok_or("没有打开的文档")?;
+        self.check_disk(self.active)
+    }
+    pub fn supports_paging(&self, node: &ElementInfo) -> bool {
+        let paging = |overflow: Option<&str>, flags: Option<&str>| {
+            overflow == Some("scroll")
+                && flags
+                    .and_then(|v| v.parse::<u32>().ok())
+                    .is_some_and(|v| v & 8 != 0)
+        };
+        if matches!(node.kind.as_str(), "list" | "tree") {
+            return paging(
+                node.attrs.get("overflow").map(String::as_str),
+                node.attrs.get("scrollBarFlags").map(String::as_str),
+            );
+        }
+        if node.kind != "component" {
+            return false;
+        }
+        let Some(doc) = self.doc() else { return false };
+        let Some(id) = node.attrs.get("src") else {
+            return false;
+        };
+        let owner = &self.project.packages[self.entries[doc.entry].package];
+        let Some(pkg) = self.project.packages.iter().find(|pkg| {
+            pkg.info.id
+                == *node
+                    .attrs
+                    .get("pkg")
+                    .filter(|p| !p.is_empty())
+                    .unwrap_or(&owner.info.id)
+        }) else {
+            return false;
+        };
+        self.project.load_component(pkg, id).is_ok_and(|c| {
+            paging(
+                c.doc.root.attr("overflow"),
+                c.doc.root.attr("scrollBarFlags"),
+            )
+        })
+    }
     fn property_command(&self, key: &str, value: &str) -> Result<Command, String> {
         if key == "name" && self.renameable_layer().is_none() {
             return Err("请单选可重命名的未锁定图层".into());
@@ -749,6 +791,8 @@ impl Workspace {
                         | "fillMethod"
                         | "fillAmount"
                         | "fillOrigin"
+                        | "fillClockwise"
+                        | "pageController"
                         | "cornerRadius"
                         | "fillColor"
                         | "lineColor"
@@ -784,33 +828,69 @@ impl Workspace {
                 return Err("无效文本属性值".into());
             }
         }
-        if matches!(key, "flip" | "fillMethod" | "fillAmount" | "fillOrigin") {
+        if matches!(
+            key,
+            "flip" | "fillMethod" | "fillAmount" | "fillOrigin" | "fillClockwise"
+        ) {
             if node.kind != "image" {
                 return Err("请选择图片对象".into());
             }
-            let linear = matches!(
-                node.attrs.get("fillMethod").map(String::as_str),
-                Some("horizontal" | "vertical")
-            );
+            let method = node
+                .attrs
+                .get("fillMethod")
+                .map(String::as_str)
+                .unwrap_or("none");
+            let radial = |v: &str| matches!(v, "radial90" | "radial180" | "radial360");
+            let linear = |v: &str| matches!(v, "horizontal" | "vertical");
+            let origin_ok = |mode: &str, v: &str| {
+                matches!(v, "0" | "1") || radial(mode) && matches!(v, "2" | "3")
+            };
             let valid = match key {
                 "flip" => matches!(
                     value,
                     "none" | "hz" | "vt" | "both" | "horizontal" | "vertical"
                 ),
                 "fillMethod" => {
-                    matches!(value, "none" | "horizontal" | "vertical")
-                        && node
-                            .attrs
-                            .get("fillOrigin")
-                            .is_none_or(|v| matches!(v.as_str(), "0" | "1"))
+                    value == "none"
+                        || radial(value)
+                        || linear(value)
+                            && node
+                                .attrs
+                                .get("fillOrigin")
+                                .is_none_or(|v| origin_ok(value, v))
                 }
                 "fillAmount" => {
-                    linear && value.parse::<f64>().is_ok_and(|n| (0.0..=1.0).contains(&n))
+                    (linear(method) || radial(method))
+                        && value.parse::<f64>().is_ok_and(|n| (0.0..=1.0).contains(&n))
                 }
-                _ => linear && matches!(value, "0" | "1"),
+                "fillClockwise" => radial(method) && matches!(value, "true" | "false"),
+                _ => (linear(method) || radial(method)) && origin_ok(method, value),
             };
             if !valid {
-                return Err("请检查翻转方向或线性填充设置（原点 0/1，比例 0–1）".into());
+                return Err("请检查填充方式、方向、原点（线性 0–1、径向 0–3）及比例（0–1）".into());
+            }
+        }
+        if key == "pageController" {
+            if !matches!(node.kind.as_str(), "component" | "list" | "tree") {
+                return Err("请选择滚动组件或列表".into());
+            }
+            if value.is_empty() {
+                if old.is_none() {
+                    return Err("未绑定分页控制器".into());
+                }
+                return Ok(Command::Set(SetOp {
+                    package: self.project.packages[entry.package].info.dir.clone(),
+                    component: entry.id.clone(),
+                    element: node.id.clone(),
+                    attrs: BTreeMap::new(),
+                    remove: vec![key.into()],
+                }));
+            }
+            if doc.controllers.iter().filter(|c| c.name == value).count() != 1 {
+                return Err("请从当前组件选择分页控制器".into());
+            }
+            if !self.supports_paging(node) {
+                return Err("目标需要启用滚动和分页模式".into());
             }
         }
         if old == Some(value) {
@@ -868,6 +948,9 @@ impl Workspace {
     pub fn save(&mut self, key: &str, value: &str) -> Result<(), String> {
         let cmd = self.property_command(key, value)?;
         self.apply(vec![cmd], None)
+    }
+    pub fn check_clean_tabs(&self) -> Result<(), String> {
+        (0..self.tabs.len()).try_for_each(|i| self.check_disk(i))
     }
     pub fn history(&mut self, redo: bool) -> Result<(), String> {
         let doc = self.doc().ok_or("未打开组件")?;
@@ -1034,6 +1117,8 @@ pub fn editable(key: &str, value: &str) -> bool {
             | "fillMethod"
             | "fillAmount"
             | "fillOrigin"
+            | "fillClockwise"
+            | "pageController"
             | "cornerRadius"
             | "fontSize"
             | "font"

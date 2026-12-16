@@ -223,6 +223,29 @@ impl Segments {
         self.rows.insert(i + 1, n);
         Ok(())
     }
+    fn join_index(&self, i: usize) -> Result<usize, String> {
+        if i >= self.count() - 1 || self.rows[i].kind != 2 || self.rows[i + 1].kind != 2 {
+            return Err("请选择相邻的两段三次贝塞尔曲线".into());
+        }
+        Ok(i + 1)
+    }
+    pub fn smooth_join(&mut self, i: usize) -> Result<(), String> {
+        let j = self.join_index(i)?;
+        let mid = self.rows[j].point;
+        let incoming = self.rows[i].second;
+        let out = [0, 1].map(|k| 2. * mid[k] - incoming[k]);
+        if out.iter().any(|v| v.abs() > 131072.) {
+            return Err("镜像控制点超出范围".into());
+        }
+        self.rows[j].first = out;
+        self.rows[j].smooth = true;
+        Ok(())
+    }
+    pub fn break_join(&mut self, i: usize) -> Result<(), String> {
+        let j = self.join_index(i)?;
+        self.rows[j].smooth = false;
+        Ok(())
+    }
     pub fn remove_join(&mut self, i: usize) -> Result<(), String> {
         if i + 1 >= self.count() {
             return Err("只能移除中间节点".into());
@@ -303,13 +326,18 @@ impl Segments {
         if k.kind == 2 {
             k.second = right;
         }
-        if linked && self.rows[i].kind == 2 {
+        if self.rows[i].kind == 2 {
             let reflect = |p: [f64; 2], v: [f64; 2]| [0, 1].map(|j| 2. * p[j] - v[j]);
-            if changed[0] && i > 0 && self.rows[i - 1].kind == 2 {
+            if changed[0] && i > 0 && self.rows[i - 1].kind == 2 && (linked || self.rows[i].smooth)
+            {
                 next.rows[i - 1].second = reflect(self.rows[i].point, left);
                 next.rows[i].smooth = true;
             }
-            if changed[1] && i + 1 < self.count() && self.rows[i + 1].kind == 2 {
+            if changed[1]
+                && i + 1 < self.count()
+                && self.rows[i + 1].kind == 2
+                && (linked || self.rows[i + 1].smooth)
+            {
                 next.rows[i + 1].first = reflect(self.rows[i + 1].point, right);
                 next.rows[i + 1].smooth = true;
             }
@@ -335,7 +363,13 @@ mod segment_tests {
                 assert!((a[i] - b[i]).abs() < 1e-9);
             }
         }
-        path.handles(0, [0., 40.], [10., 50.], true).unwrap();
+        path.break_join(0).unwrap();
+        path.handles(0, [0., 40.], [5., 40.], false).unwrap();
+        assert_ne!(path.knots()[1].first, [75., 80.]);
+        path.smooth_join(0).unwrap();
+        assert_eq!(path.knots()[1].first, [75., 80.]);
+        assert!(path.smooth_join(1).is_err());
+        path.handles(0, [0., 40.], [10., 50.], false).unwrap();
         assert_eq!(path.knots()[1].first, [70., 70.]);
         path.move_join(0, [40., 62.]).unwrap();
         assert_eq!(path.knots()[0].second, [10., 52.]);

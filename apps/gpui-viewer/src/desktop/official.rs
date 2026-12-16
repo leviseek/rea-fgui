@@ -523,7 +523,7 @@ impl Editor {
             (
                 "tbSaveAll",
                 "全部保存",
-                self.unsaved() || self.changed_input(cx),
+                self.ws.writable() || self.unsaved() || self.changed_input(cx),
             ),
             ("tbCreatePkg", "新建包", self.ws.project.branch.is_none()),
             (
@@ -541,7 +541,8 @@ impl Editor {
             (
                 "tbSave",
                 "保存",
-                self.ws.doc().is_some_and(|d| d.dirty)
+                self.ws.writable()
+                    || self.ws.doc().is_some_and(|d| d.dirty)
                     || self.staged_count() > 0
                     || (self.editing.is_some()
                         && self.editing.as_ref().is_some_and(|(k, _)| k != "目标包")),
@@ -1104,6 +1105,22 @@ impl Editor {
             .layer()
             .child(v.target("group").bg(rgb(skin.background)).cursor_default());
         let mut enabled = vec!["group"];
+        if v.rects.contains_key("btnRefresh") && !self.project_tools.publishing {
+            enabled.push("btnRefresh");
+            line = line.child(
+                v.target("btnRefresh")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        if this.leave(cx) {
+                            this.status = this
+                                .ws
+                                .refresh_library()
+                                .map(|_| "已刷新资源目录".to_owned())
+                                .unwrap_or_else(|e| e);
+                            cx.notify();
+                        }
+                    })),
+            );
+        }
         for (name, locate) in [("btnCollapseAll", false), ("btnLocate", true)] {
             if locate && self.ws.doc().is_none() {
                 continue;
@@ -1212,6 +1229,7 @@ impl Skin {
                     ("n98", "flipHZ", "flip", "none"),
                     ("n87", "fillMethod", "fillMethod", "none"),
                     ("n103", "fillOrigin", "fillOrigin", "0"),
+                    ("fillClockwise", "fillClockwise", "fillClockwise", "true"),
                     ("n100", "fillAmount", "fillAmount", "1"),
                 ],
             ),
@@ -1269,6 +1287,13 @@ impl Skin {
             } else {
                 (label, slot)
             };
+            if key == "fillClockwise"
+                && !attrs
+                    .get("fillMethod")
+                    .is_some_and(|v| v.starts_with("radial"))
+            {
+                continue;
+            }
             let rect = *view.rects.get(label)?;
             let [x, y, w, h] = *view.rects.get(slot)?;
             let w = if slot == "flipHZ" {
@@ -1293,20 +1318,35 @@ impl Skin {
                     "list" | "tree" => true,
                     "component" => false,
                     "image" => {
-                        !matches!(key, "fillOrigin" | "fillAmount")
-                            || attrs
-                                .get("fillMethod")
-                                .is_some_and(|v| matches!(v.as_str(), "horizontal" | "vertical"))
+                        let method = attrs.get("fillMethod").map_or("none", String::as_str);
+                        match key {
+                            "fillClockwise" => method.starts_with("radial"),
+                            "fillOrigin" | "fillAmount" => {
+                                method.starts_with("radial")
+                                    || matches!(method, "horizontal" | "vertical")
+                            }
+                            _ => true,
+                        }
                     }
                     _ => super::editable(key, &value),
                 };
-            panel = panel.child(
-                div()
-                    .absolute()
-                    .left(px(rect[0] as f32))
-                    .top(px((rect[1] as f32 - first as f32).max(0.)))
-                    .child(view.region(rect)),
-            );
+            if key == "fillClockwise" {
+                panel = panel.child(
+                    div()
+                        .absolute()
+                        .left(px(4.))
+                        .top(px((y as f32 - first as f32).max(0.)))
+                        .child("顺时针"),
+                );
+            } else {
+                panel = panel.child(
+                    div()
+                        .absolute()
+                        .left(px(rect[0] as f32))
+                        .top(px((rect[1] as f32 - first as f32).max(0.)))
+                        .child(view.region(rect)),
+                );
+            }
             let mut line = div()
                 .id(gpui::SharedString::from(format!("type-field-{slot}")))
                 .absolute()

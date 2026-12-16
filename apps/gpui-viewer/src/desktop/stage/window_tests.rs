@@ -846,7 +846,8 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         let saved = fs::read_to_string(file).unwrap();
         assert!(saved.contains("path=\"2,0,0,10,70,100,60,0"), "{saved}");
         this.motion_form("path", 0, "", window, cx);
-        for action in ["插入节点", "二次", "下一段", "直线"] {
+        for action in ["插入节点", "尖角节点", "平滑节点", "二次", "下一段", "直线"]
+        {
             this.path_action(action, cx);
         }
         this.finish_motion_form(true, cx);

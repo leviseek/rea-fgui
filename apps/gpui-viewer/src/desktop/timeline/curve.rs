@@ -267,6 +267,11 @@ impl Editor {
                 "上一段" if index > 0 => index -= 1,
                 "下一段" if index + 1 < path.count() => index += 1,
                 "插入节点" => path.split(index)?,
+                "平滑节点" => path.smooth_join(index)?,
+                "尖角节点" => {
+                    path.break_join(index)?;
+                    form.curve.linked = false;
+                }
                 "移除中间点" => path.remove_join(index)?,
                 "镜像手柄" => form.curve.linked = !form.curve.linked,
                 "直线" => path.set_kind(index, 3)?,

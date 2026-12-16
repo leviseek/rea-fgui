@@ -227,6 +227,13 @@ impl Workspace {
         self.fold_library(Some(index));
         Ok(())
     }
+    pub fn refresh_library(&mut self) -> Result<(), String> {
+        // Keep open documents and their undo records tied to the original paths.
+        let query = self.query.clone();
+        self.refresh_catalog(None)?;
+        self.filter(&query);
+        Ok(())
+    }
     fn refresh_added(&mut self) -> Result<(), String> {
         self.refresh_catalog(None)
     }
@@ -291,7 +298,10 @@ impl Workspace {
                 )
             };
             let remapped = by_id.remove(&(pid, e.id.clone())).ok_or_else(missing)?;
-            if remapped.path != path || remapped.component != e.component {
+            if remapped.path != path
+                || remapped.component != e.component
+                || (!map.contains_key(&index) && remapped.name != e.name)
+            {
                 return Err(missing());
             }
             next.entries.push(remapped);

@@ -1774,7 +1774,25 @@ impl Editor {
                             "gearFontSize" | "fontSize" => &["12", "14", "16", "18", "24", "32"],
                             "leading" | "letterSpacing" => &["0", "1", "2", "3", "4", "8"],
                             "flip" => &["none", "hz", "vt", "both"],
-                            "fillMethod" => &["none", "horizontal", "vertical"],
+                            "fillMethod" => &[
+                                "none",
+                                "horizontal",
+                                "vertical",
+                                "radial90",
+                                "radial180",
+                                "radial360",
+                            ],
+                            "fillClockwise" => &["true", "false"],
+                            "fillOrigin"
+                                if self
+                                    .ws
+                                    .doc()
+                                    .and_then(|doc| doc.elements.get(doc.node))
+                                    .and_then(|el| el.attrs.get("fillMethod"))
+                                    .is_some_and(|v| v.starts_with("radial")) =>
+                            {
+                                &["0", "1", "2", "3"]
+                            }
                             "fillOrigin" => &["0", "1"],
                             "fillAmount" => &["0", "0.25", "0.5", "0.75", "1"],
                             "列表 · 布局" => &["col", "row", "flow_hz", "flow_vt"],
@@ -1786,6 +1804,7 @@ impl Editor {
                         };
                         div()
                             .flex()
+                            .flex_wrap()
                             .gap_1()
                             .children(choices.iter().copied().map(|v| {
                                 button(v).on_click(cx.listener(move |this, _, _, cx| {
@@ -2040,6 +2059,57 @@ impl Editor {
         {
             pane = pane.child(fields);
         }
+        if matches!(kind, "list" | "tree" | "component") && editable {
+            let current = node.attrs.get("pageController");
+            let can_bind = self.ws.supports_paging(node);
+            if current.is_some() || can_bind && !doc.controllers.is_empty() {
+                let mut choices = div()
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap_1()
+                    .child("分页控制");
+                if can_bind {
+                    for ctrl in &doc.controllers {
+                        let name = ctrl.name.clone();
+                        let selected = current == Some(&name);
+                        let label = gpui::SharedString::from(name.clone());
+                        choices = choices.child(
+                            div()
+                                .id(gpui::SharedString::from(format!("page-controller-{name}")))
+                                .px_2()
+                                .py_1()
+                                .bg(rgb(if selected { 0x226452 } else { 0x414141 }))
+                                .cursor_pointer()
+                                .hover(|s| s.bg(rgb(0x37556d)))
+                                .child(label)
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    if this.leave(cx) {
+                                        this.status = this
+                                            .ws
+                                            .save("pageController", &name)
+                                            .err()
+                                            .unwrap_or_default();
+                                        cx.notify();
+                                    }
+                                })),
+                        );
+                    }
+                }
+                if current.is_some() {
+                    choices = choices.child(button("解除分页").on_click(cx.listener(
+                        |this, _, _, cx| {
+                            if this.leave(cx) {
+                                this.status =
+                                    this.ws.save("pageController", "").err().unwrap_or_default();
+                                cx.notify();
+                            }
+                        },
+                    )));
+                }
+                pane = pane.child(choices);
+            }
+        }
         if matches!(kind, "list" | "tree") {
             if editable {
                 pane = pane.child(self.list_panel(cx));
@@ -2061,13 +2131,12 @@ impl Editor {
                     ("flip", "翻转", "none"),
                     ("fillMethod", "填充", "none"),
                     ("fillOrigin", "原点", "0"),
+                    ("fillClockwise", "顺时针", "true"),
                     ("fillAmount", "比例", "1"),
                 ] {
-                    if matches!(key, "fillOrigin" | "fillAmount")
-                        && !node
-                            .attrs
-                            .get("fillMethod")
-                            .is_some_and(|v| matches!(v.as_str(), "horizontal" | "vertical"))
+                    let method = node.attrs.get("fillMethod").map_or("none", String::as_str);
+                    if (key == "fillClockwise" && !method.starts_with("radial"))
+                        || (matches!(key, "fillOrigin" | "fillAmount") && method == "none")
                     {
                         continue;
                     }

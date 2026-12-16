@@ -402,6 +402,15 @@ impl Editor {
             )
     }
     pub(super) fn save_all(&mut self, cx: &mut Context<Self>) {
+        if !self.unsaved() && !self.changed_input(cx) && self.editing.is_none() {
+            self.status = self
+                .ws
+                .check_clean_tabs()
+                .map(|_| "所有文档均已保存".to_string())
+                .unwrap_or_else(|e| e);
+            cx.notify();
+            return;
+        }
         self.save_tabs(true, cx)
     }
     pub(super) fn save_tabs(&mut self, all: bool, cx: &mut Context<Self>) {

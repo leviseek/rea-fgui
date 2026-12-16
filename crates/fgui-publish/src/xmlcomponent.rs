@@ -119,6 +119,13 @@ pub fn parse_component(src: &str, version: i32) -> Result<ComponentDef, String> 
 
     for e in ordered {
         if let Some(child) = parse_child(e, &ids, &group_parent) {
+            if let Some(name) = child.page_controller.as_deref() {
+                if !matches!(child.obj_type, 9 | 10 | 17)
+                    || def.controllers.iter().filter(|c| c.name == name).count() != 1
+                {
+                    return Err(format!("分页控制器不存在或不唯一：{name}"));
+                }
+            }
             def.children.push(child);
         }
     }
@@ -184,6 +191,9 @@ fn parse_child(
     c.custom_data = attr(e, "customData").map(str::to_string);
     c.gears = parse_gears(e);
     c.relations = parse_relations(e);
+    c.page_controller = attr(e, "pageController")
+        .filter(|v| !v.is_empty())
+        .map(str::to_owned);
     match e.name.as_str() {
         "image" => {
             c.obj_type = 0;

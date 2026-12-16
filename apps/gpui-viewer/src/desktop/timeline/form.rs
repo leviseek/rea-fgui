@@ -558,6 +558,16 @@ impl Editor {
                 ("上一段", i > 0, false),
                 ("下一段", i + 1 < count, false),
                 ("插入节点", count < 511, false),
+                (
+                    "平滑节点",
+                    i + 1 < count && kind == 2 && path.knots()[i + 1].kind == 2,
+                    path.knots()[i + 1].smooth,
+                ),
+                (
+                    "尖角节点",
+                    i + 1 < count && kind == 2 && path.knots()[i + 1].kind == 2,
+                    !path.knots()[i + 1].smooth,
+                ),
                 ("移除中间点", i + 1 < count, false),
                 ("直线", true, kind == 3),
                 ("二次", true, kind == 1),

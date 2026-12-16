@@ -404,6 +404,7 @@ impl Editor {
             } else if matches!(
                 key.as_str(),
                 "重命名资源"
+                    | "导出标记"
                     | "移动资源"
                     | "图片缩放"
                     | "复制资源"
@@ -599,6 +600,7 @@ impl Editor {
     fn open_resource_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.zen = false;
         self.docks.library = docks::LibraryPage::Search;
+        self.ws.library_package = None;
         self.ws.filter(self.search.read(cx).content.as_ref());
         window.focus(&self.search.focus_handle(cx));
         cx.notify();
@@ -739,8 +741,18 @@ impl Editor {
                                     .w_full()
                                     .relative()
                                     .when_some(this.skin.as_ref(), |d, s| {
-                                        d.h(px(s.part("tree", selected).size[1] as f32))
-                                            .child(s.part("tree", selected).fill())
+                                        d.h(px(s.part("tree", selected).size[1] as f32)).when(
+                                            selected,
+                                            |d| {
+                                                d.child(
+                                                    div()
+                                                        .absolute()
+                                                        .inset_0()
+                                                        .right(px(1.))
+                                                        .bg(rgb(0x3b4b67)),
+                                                )
+                                            },
+                                        )
                                     })
                                     .pl(px(12. + row.depth as f32 * 14.))
                                     .py_1()
@@ -753,7 +765,7 @@ impl Editor {
                                     .when(this.skin.is_some(), |d| {
                                         // The tree reserves space for the expander on leaves too.
                                         let prefix_width = match entry {
-                                            None => 1.,
+                                            None => 12.,
                                             Some(i) if this.resource_kind(i) == "sound" => 2.,
                                             Some(_) => 13.,
                                         };
@@ -763,7 +775,9 @@ impl Editor {
                                     })
                                     .pr_2()
                                     .text_size(px(13.))
-                                    .when(selected, |s| s.bg(rgb(workbench::SELECTED)))
+                                    .when(selected && this.skin.is_none(), |s| {
+                                        s.bg(rgb(workbench::SELECTED))
+                                    })
                                     .when(this.skin.is_some(), |d| {
                                         d.text_xs().text_color(rgb(if selected {
                                             0xffffff
@@ -779,7 +793,6 @@ impl Editor {
                                             .text_color(rgb(color))
                                             .when(
                                                 this.skin.is_none()
-                                                    || entry.is_none()
                                                     || entry.is_some_and(|j| {
                                                         this.resource_kind(j) == "sound"
                                                     }),
@@ -797,7 +810,35 @@ impl Editor {
                                                     _ => "folder_open",
                                                 }
                                             });
-                                        d.child(s.icon(kind).size(px(16.)))
+                                        let exported = entry.is_some_and(|i| {
+                                            let e = &this.ws.entries[i];
+                                            this.ws.project.packages[e.package].info.resources
+                                                [e.resource]
+                                                .exported
+                                        });
+                                        d.when(entry.is_none(), |d| {
+                                            d.child(
+                                                s.part("expander", !this.ws.folded(&row.key))
+                                                    .layer()
+                                                    .absolute()
+                                                    .left(px(row.depth as f32 * 14. - 1.))
+                                                    .top(px(3.)),
+                                            )
+                                        })
+                                        .child(
+                                            s.icon(kind).size(px(16.)).relative().when(
+                                                exported,
+                                                |icon| {
+                                                    icon.child(
+                                                        s.panel_icon("export_mark")
+                                                            .size(px(6.))
+                                                            .absolute()
+                                                            .right(px(-2.))
+                                                            .bottom(px(-2.)),
+                                                    )
+                                                },
+                                            ),
+                                        )
                                     })
                                     .child(
                                         div()
@@ -848,7 +889,7 @@ impl Editor {
                                         if !this.editing.as_ref().is_some_and(|(key, _)| {
                                             matches!(
                                                 key.as_str(),
-                                                "重命名资源" | "移动资源" | "图片缩放"
+                                                "重命名资源" | "移动资源" | "图片缩放" | "导出标记"
                                             )
                                         }) {
                                             this.project_tools.selected = entry;
@@ -1838,6 +1879,7 @@ impl Editor {
                         } else if matches!(
                             key.as_str(),
                             "重命名资源"
+                                | "导出标记"
                                 | "移动资源"
                                 | "图片缩放"
                                 | "复制资源"
@@ -1851,6 +1893,7 @@ impl Editor {
                                 .and_then(|i| self.ws.entries.get(i))
                                 .map_or("", |e| e.path.as_str());
                             let help = match key.as_str() {
+                                "导出标记" => "输入“导出”或“取消”，保存时直接写入包清单",
                                 "图片缩放" => "普通 / 平铺 / 九宫格中心区 x,y,宽,高",
                                 "移动资源" => "输入包内目录，如 /images/",
                                 "复制资源" => "输入副本文件名（保留扩展名）",

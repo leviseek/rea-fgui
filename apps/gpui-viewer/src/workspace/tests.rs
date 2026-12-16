@@ -22,6 +22,34 @@ fn value(ws: &Workspace) -> &str {
     &ws.doc().unwrap().elements[0].attrs["text"]
 }
 #[test]
+fn resource_export_roundtrip_preserves_drafts_and_rejects_stale_metadata() {
+    let (dir, ws) = fixture();
+    let mut ws = Workspace::editor(ws.project);
+    open(&mut ws, "a1");
+    ws.save("text", "草稿").unwrap();
+    let index = ws.doc().unwrap().entry;
+    let path = dir.path().join("assets/Basic/package.xml");
+    let original = fs::read(&path).unwrap();
+    assert!(ws.edit_resource(index, "导出标记", "").is_err());
+    assert_eq!(fs::read(&path).unwrap(), original);
+    ws.edit_resource(index, "导出标记", "导出").unwrap();
+    let reopened = Project::open(dir.path()).unwrap();
+    assert!(
+        reopened
+            .package("Basic")
+            .unwrap()
+            .resource_by_id("a1")
+            .unwrap()
+            .exported
+    );
+    assert_eq!(value(&ws), "草稿");
+    ws.edit_resource(index, "导出标记", "取消").unwrap();
+    assert_eq!(fs::read(&path).unwrap(), original);
+    reopened.set_resource_exported("Basic", "a1", true).unwrap();
+    assert!(ws.edit_resource(index, "导出标记", "取消").is_err());
+    assert!(fs::read_to_string(&path).unwrap().contains("exported"));
+}
+#[test]
 fn buffered_failed_batch_keeps_prior_edits_and_journal() {
     let (dir, ws) = fixture();
     let mut ws = Workspace::editor(ws.project);
@@ -1214,6 +1242,20 @@ fn resize_handles_keep_the_opposite_edge_and_limit_crossing() {
     let drag = ws.begin_move(1).unwrap();
     assert!(ws.finish_transform(&drag, [2, 2], [1, 1]).is_err());
     assert_eq!(fs::read_to_string(&path).unwrap(), xml);
+}
+#[test]
+fn package_scope_keeps_empty_packages_and_locate_reveals_other_packages() {
+    let (_dir, mut ws) = fixture();
+    ws.add_package("Basic2").unwrap();
+    ws.scope_library(Some("Basic2".into()));
+    assert_eq!(ws.rows.len(), 1);
+    assert_eq!(ws.rows[0].key, "Basic2");
+    let i = ws.entries.iter().position(|e| e.id == "a1").unwrap();
+    let row = ws.fold_library(Some(i)).unwrap();
+    assert_eq!(ws.rows[row].entry, Some(i));
+    assert!(ws.library_package.is_none());
+    ws.scope_library(Some("Basic".into()));
+    assert!(!ws.rows.iter().any(|r| r.key == "Basic2"));
 }
 #[test]
 fn same_size_and_grid_one_step() {

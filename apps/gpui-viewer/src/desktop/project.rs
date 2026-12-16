@@ -1361,7 +1361,7 @@ impl Editor {
         }
         match action {
             "重命名资源" | "移动资源" | "图片缩放" | "复制资源" | "跨包移动" | "移动所在目录"
-            | "移入回收站" => {
+            | "移入回收站" | "导出标记" => {
                 let Some(index) = self.project_tools.selected else {
                     self.status = "请先点击资源库中的资源".into();
                     return;
@@ -1381,6 +1381,7 @@ impl Editor {
                     "复制资源" => format!("副本_{}", res.name),
                     "跨包移动" | "移入回收站" => String::new(),
                     "重命名资源" => res.name.clone(),
+                    "导出标记" => if res.exported { "导出" } else { "取消" }.into(),
                     _ => res
                         .scale9
                         .map(|[x, y, w, h]| format!("{x},{y},{w},{h}"))

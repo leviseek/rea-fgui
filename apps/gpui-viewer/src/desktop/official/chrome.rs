@@ -16,6 +16,45 @@ impl Skin {
         windows.insert(window.window_handle().window_id(), Rc::downgrade(&skin));
         skin
     }
+    pub(super) fn local_profile(&self) -> Div {
+        // Local sessions use a circular silhouette in the UserInfo loader slot.
+        let view = self.part("user_info", false);
+        let [x, y, w, h] = view.rects["n138"];
+        let ink = rgb(0xbfbfbf);
+        div()
+            .relative()
+            .w(px(view.size[0] as f32))
+            .h(px(view.size[1] as f32))
+            .child(
+                div()
+                    .absolute()
+                    .left(px(x as f32))
+                    .top(px((y + (h - w) / 2) as f32))
+                    .size(px(w as f32))
+                    .rounded_full()
+                    .border_1()
+                    .border_color(ink)
+                    .child(
+                        div()
+                            .absolute()
+                            .top(px(3.))
+                            .left(px(5.5))
+                            .size(px(7.))
+                            .rounded_full()
+                            .bg(ink),
+                    )
+                    .child(
+                        div()
+                            .absolute()
+                            .bottom_0()
+                            .left(px(3.))
+                            .w(px(12.))
+                            .h(px(7.))
+                            .rounded_full()
+                            .bg(ink),
+                    ),
+            )
+    }
     pub(in crate::desktop) fn layer_status(&self, key: &str, marked: bool) -> Div {
         let (icon, fallback) = match (key, marked) {
             (_, false) => ("layer_dot", "·"),

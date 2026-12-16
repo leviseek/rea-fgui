@@ -541,10 +541,9 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
     key(window, cx, "ctrl-v");
     assert_eq!(editor.read(cx).ws.doc().unwrap().elements.len(), 4);
     let before_group = fs::read(file).unwrap();
-    editor.update(cx, |this, cx| {
-        this.ws.toggle_selection(0);
-        cx.notify();
-    });
+    key(window, cx, "ctrl-a");
+    assert_eq!(editor.read(cx).ws.doc().unwrap().selection(), vec![0, 1]);
+    assert_eq!(fs::read(file).unwrap(), before_group);
     redraw(window, cx);
     key(window, cx, "ctrl-g");
     assert!(editor.read(cx).ws.doc().unwrap().group_selected());

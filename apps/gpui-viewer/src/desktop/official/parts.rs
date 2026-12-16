@@ -10,7 +10,9 @@ pub(super) fn prepare(
     active: bool,
 ) -> Result<BTreeMap<String, String>, String> {
     let mut pages = BTreeMap::new();
-    if active {
+    if name == "TreeExpandButton.xml" {
+        pages.insert("button".into(), if active { "1" } else { "0" }.into());
+    } else if active {
         pages.insert("button".into(), "1".into());
     }
     if matches!(name, "EditableTreeItem.xml" | "HierarchyView_item.xml") {
@@ -123,6 +125,8 @@ pub(super) fn load(
                 ("file", "FileTabButton.xml", true),
                 ("tab", "TabButton.xml", true),
                 ("tree", "EditableTreeItem.xml", true),
+                ("expander", "TreeExpandButton.xml", true),
+                ("package_combo", "ComboBox.xml", false),
                 ("button", "Button.xml", true),
                 ("input", "TextInput.xml", false),
                 ("close", "TabCloseButton.xml", false),
@@ -181,6 +185,7 @@ pub(super) fn load(
                         "n62",
                         "n64",
                     ],
+                    "user_info" => &["n138"],
                     "library" => &["group", "btnCollapseAll", "btnLocate", "treeView"],
                     "inspector" => &["list"],
                     "pointer_tools" => &["arrow", "hand"],
@@ -208,6 +213,7 @@ pub(super) fn load(
             continue;
         };
         let kind = match res.path.as_str() {
+            "/icons_obj/" if stem == "bullet_red" => "export_mark",
             "/icons_obj/" => {
                 let Some(k) = stem.strip_prefix("icon_") else {
                     continue;
@@ -215,7 +221,7 @@ pub(super) fn load(
                 k
             }
             "/icons_panel/" if stem.starts_with("panel_") => stem,
-            "/icons/" if matches!(stem, "copy" | "paste") => stem,
+            "/icons/" if matches!(stem, "copy" | "paste" | "search") => stem,
             "/icons/" if stem == "lock" => "layer_locked",
             "/icons/" if stem == "hide_in_editor" => "layer_hidden",
             "/icons/" if stem == "dot2" => "layer_dot",

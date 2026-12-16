@@ -746,6 +746,7 @@ impl Editor {
                     "目标包",
                     "导入素材",
                     "搜索资源",
+                    "导出标记",
                     "重命名资源",
                     "移动资源",
                     "跨包移动",
@@ -826,9 +827,11 @@ impl Editor {
                                 match command {
                                     "新建工程" | "打开工程" | "新建包" | "新建组件" | "保存"
                                     | "发布当前包" | "目标包" | "导入素材" | "重命名资源"
-                                    | "移动资源" | "图片缩放" | "跨包移动" | "复制资源"
-                                    | "新建目录" | "移动所在目录" | "移入回收站" | "发布全部包"
-                                    | "仅发布定义" => this.project_action(command, w, cx),
+                                    | "导出标记" | "移动资源" | "图片缩放" | "跨包移动"
+                                    | "复制资源" | "新建目录" | "移动所在目录" | "移入回收站"
+                                    | "发布全部包" | "仅发布定义" => {
+                                        this.project_action(command, w, cx)
+                                    }
                                     "回收站" | "发布设置" | "工程分支" | "多语言" => {
                                         this.project_action(command, w, cx)
                                     }
@@ -925,10 +928,7 @@ impl Editor {
                                             .cursor_pointer()
                                             .hover(|d| d.bg(rgb(0x454545)))
                                             .child(
-                                                skin.panel_icon("panel_search")
-                                                    .size(px(14.))
-                                                    .relative()
-                                                    .top(px(-1.)),
+                                                skin.panel_icon("search").relative().top(px(-1.)),
                                             )
                                             .on_click(cx.listener(|this, _, w, cx| {
                                                 this.open_resource_search(w, cx)
@@ -942,8 +942,7 @@ impl Editor {
                             }),
                     )
                     .child(
-                        skin.part("user_info", false)
-                            .layer()
+                        skin.local_profile()
                             .flex_none()
                             .mt(px(3.))
                             .mr(px(6.))
@@ -955,6 +954,48 @@ impl Editor {
                             })),
                     ),
             )
+    }
+    // Builder keeps the tool glyphs at full contrast. When selection is incomplete,
+    // offer a non-mutating next step instead of triggering a document operation.
+    fn selection_hint(
+        &self,
+        view: &View,
+        key: &'static str,
+        message: &'static str,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let open = self.docks.menu == Some(key);
+        let mut target = view
+            .target(key)
+            .on_click(cx.listener(move |this, _, w, cx| {
+                if this.leave(cx) {
+                    w.focus(&this.canvas_focus);
+                    this.docks.menu = (!open).then_some(key);
+                    cx.notify();
+                }
+            }));
+        if open {
+            let popup = div()
+                .id("selection-tip")
+                .absolute()
+                .left(px(32.))
+                .bottom_0()
+                .bg(rgb(0x383838))
+                .text_color(rgb(0xeeeeee))
+                .text_xs()
+                .p_2()
+                .whitespace_nowrap()
+                .border_1()
+                .border_color(rgb(0x292828))
+                .shadow_md()
+                .child(message)
+                .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                    this.docks.menu = None;
+                    cx.notify();
+                }));
+            target = target.child(gpui::deferred(popup).with_priority(2));
+        }
+        target
     }
     pub(super) fn editor_rail(&self, skin: &Skin, cx: &mut Context<Self>) -> Stateful<Div> {
         let obj = &skin.objects;
@@ -979,8 +1020,8 @@ impl Editor {
                 ("group", count > 1),
                 ("ungroup", self.ws.doc().is_some_and(|d| d.group_selected())),
             ] {
+                names.push(name);
                 if enabled {
-                    names.push(name);
                     objects = objects.child(obj.target(name).on_click(cx.listener(
                         move |this, _, w, cx| {
                             if this.leave(cx) {
@@ -995,6 +1036,13 @@ impl Editor {
                             }
                         },
                     )));
+                } else {
+                    let hint = if name == "group" {
+                        "成组需要至少两个对象，按 Ctrl+A 全选可见对象"
+                    } else {
+                        "请先选中一个组再解组"
+                    };
+                    objects = objects.child(self.selection_hint(obj, name, hint, cx));
                 }
             }
         }
@@ -1002,10 +1050,16 @@ impl Editor {
         let mut enabled = Vec::new();
         if self.ws.writable() && count >= 1 {
             for (name, action) in ALIGN {
+                enabled.push(name);
                 if !self.ws.layout_available(&self.preview.stage.hits, action) {
+                    let hint = match action.minimum() {
+                        3 if count < 3 => "等距分布需要至少三个对象，按 Ctrl+A 全选可见对象",
+                        2 if count < 2 => "需要至少两个对象，按 Ctrl+A 全选可见对象",
+                        _ => "请选择可移动且有明确尺寸的普通对象",
+                    };
+                    align = align.child(self.selection_hint(&skin.align, name, hint, cx));
                     continue;
                 }
-                enabled.push(name);
                 align = align.child(skin.align.target(name).on_click(cx.listener(
                     move |this, _, w, cx| {
                         if this.leave(cx) {
@@ -1194,6 +1248,98 @@ impl Editor {
         }
         panel
     }
+    fn package_selector(&self, skin: &Skin, cx: &mut Context<Self>) -> Stateful<Div> {
+        let open = self.docks.menu == Some("library-package");
+        let combo = skin.part("package_combo", false);
+        let mut selector = div()
+            .id("library-package")
+            .absolute()
+            .left(px(5.))
+            .top(px(3.))
+            .w(px(200.))
+            .max_w(gpui::relative(0.50))
+            .h(px(20.))
+            .border_1()
+            .border_color(rgb(if open { 0x82bcff } else { 0x515151 }))
+            .bg(rgb(0x454545))
+            .px_1()
+            .flex()
+            .items_center()
+            .text_color(rgb(0xbdbdbd))
+            .text_xs()
+            .cursor_pointer()
+            .hover(|d| d.border_color(rgb(0x818181)))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .child(match &self.ws.library_package {
+                        Some(name) => div().child(name.clone()),
+                        None => skin.caption("所有包", 0xbdbdbd).relative().left(px(-1.)),
+                    }),
+            )
+            .child(
+                combo
+                    .region([combo.size[0] - 18, 1, 17, 18])
+                    .absolute()
+                    .right_0()
+                    .top_0(),
+            )
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.docks.menu = (!open).then_some("library-package");
+                cx.notify();
+            }));
+        if open {
+            let mut popup = div()
+                .id("package-options")
+                .absolute()
+                .top(px(20.))
+                .left_0()
+                .w_full()
+                .max_h(px(240.))
+                .overflow_y_scroll()
+                .bg(rgb(0x383838))
+                .border_1()
+                .border_color(rgb(0x292828))
+                .shadow_md()
+                .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                    this.docks.menu = None;
+                    cx.notify();
+                }));
+            for (i, package) in std::iter::once(None)
+                .chain(
+                    self.ws
+                        .project
+                        .packages
+                        .iter()
+                        .map(|p| Some(p.info.dir.clone())),
+                )
+                .enumerate()
+            {
+                popup = popup.child(
+                    div()
+                        .id(("scope", i))
+                        .h(px(23.))
+                        .px_1()
+                        .truncate()
+                        .when(package == self.ws.library_package, |d| d.bg(rgb(0x3b4b67)))
+                        .hover(|d| d.bg(rgb(0x454545)))
+                        .child(package.clone().unwrap_or_else(|| "所有包".into()))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            cx.stop_propagation();
+                            this.ws.scope_library(package.clone());
+                            this.library_scroll
+                                .scroll_to_item(0, gpui::ScrollStrategy::Top);
+                            this.docks.menu = None;
+                            cx.notify();
+                        })),
+                );
+            }
+            selector = selector.child(gpui::deferred(popup).with_priority(2));
+        }
+        selector
+    }
     pub(super) fn library_header(&self, skin: &Skin, cx: &mut Context<Self>) -> Div {
         let v = skin.part("library", false);
         let h = v.rects["treeView"][1];
@@ -1288,24 +1434,7 @@ impl Editor {
                     .h(px(1.))
                     .bg(rgb(0x292828)),
             )
-            .child(
-                div()
-                    .absolute()
-                    .left(px(5.))
-                    .top(px(3.))
-                    .w(px(200.))
-                    .max_w(gpui::relative(0.50))
-                    .h(px(20.))
-                    .border_1()
-                    .border_color(rgb(0x515151))
-                    .bg(rgb(0x454545))
-                    .px_1()
-                    .flex()
-                    .items_center()
-                    .text_color(rgb(0xbdbdbd))
-                    .text_xs()
-                    .child(skin.caption("所有包", 0xbdbdbd).relative().left(px(-1.))),
-            )
+            .child(self.package_selector(skin, cx))
     }
 }
 impl Skin {
@@ -2101,7 +2230,15 @@ mod tests {
         let root = PathBuf::from(std::env::var_os("FGUI_UI").expect("FGUI_UI"));
         assert_eq!(discover().as_deref(), Some(root.as_path()));
         let skin = Skin::load(&root).unwrap();
-        for name in ["file", "tab", "tree", "layer", "controller", "motion"] {
+        for name in [
+            "file",
+            "tab",
+            "tree",
+            "expander",
+            "layer",
+            "controller",
+            "motion",
+        ] {
             assert!(
                 skin.part(name, false).pixels != skin.part(name, true).pixels,
                 "unchanged selection: {name}"
@@ -2118,7 +2255,15 @@ mod tests {
         ] {
             assert!(skin.property_label(kind, key).is_some(), "{kind}.{key}");
         }
-        for name in ["component", "image", "text", "folder", "movieclip"] {
+        for name in [
+            "component",
+            "image",
+            "text",
+            "folder",
+            "movieclip",
+            "search",
+            "export_mark",
+        ] {
             assert!(
                 skin.icons[name].pixels.pixels().any(|p| p[3] != 0),
                 "empty icon {name}"

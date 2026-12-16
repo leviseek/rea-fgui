@@ -339,6 +339,7 @@ pub struct Workspace {
     folders: Vec<String>,
     closed: HashSet<String>,
     query: String,
+    pub library_package: Option<String>,
 }
 impl Workspace {
     pub fn new(project: Project) -> Self {
@@ -379,6 +380,7 @@ impl Workspace {
             active: 0,
             closed: HashSet::new(),
             query: String::new(),
+            library_package: None,
         };
         ws.filter("");
         ws
@@ -399,6 +401,10 @@ impl Workspace {
         let folder = package.info.resources[entry.resource].path.clone();
         self.create_in(&dir, &folder, name, extension, size)
     }
+    pub fn scope_library(&mut self, package: Option<String>) {
+        self.library_package = package;
+        self.filter("");
+    }
     pub fn filter(&mut self, query: &str) {
         self.query = query.trim().to_lowercase();
         self.rebuild();
@@ -407,6 +413,13 @@ impl Workspace {
         self.query.clear();
         if let Some(i) = locate {
             let path = &self.entries.get(i)?.path;
+            if self
+                .library_package
+                .as_deref()
+                .is_some_and(|p| path.split('/').next() != Some(p))
+            {
+                self.library_package = None;
+            }
             for (at, _) in path.match_indices('/') {
                 self.closed.remove(&path[..at]);
             }
@@ -501,6 +514,10 @@ impl Workspace {
                     },
                 );
             }
+        }
+        if let Some(package) = self.library_package.as_deref() {
+            self.rows
+                .retain(|r| r.key.split('/').next() == Some(package));
         }
     }
     pub fn folded(&self, path: &str) -> bool {

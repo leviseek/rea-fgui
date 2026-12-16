@@ -502,6 +502,15 @@ impl Editor {
             (false, "delete") if !e.is_held => self.ws.remove_selected().map(|_| "已删除选区"),
             (true, "g") if !e.is_held && m.shift => self.ws.ungroup().map(|_| "已解组"),
             (true, "g") if !e.is_held => self.ws.group_selection().map(|_| "已成组"),
+            (true, "a") if !m.shift && !e.is_held => {
+                self.ws.marquee(
+                    &self.preview.stage.hits,
+                    [f32::MIN; 2],
+                    [f32::MAX; 2],
+                    false,
+                );
+                Ok("已全选画布可见对象")
+            }
             (true, "c") => self.ws.copy_selection().map(|_| "已复制选区"),
             (true, "v") => self.ws.paste().map(|_| "已粘贴"),
             (false, "left" | "right" | "up" | "down") => {

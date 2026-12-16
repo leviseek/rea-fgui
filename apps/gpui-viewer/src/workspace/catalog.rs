@@ -113,6 +113,7 @@ impl Workspace {
                                         && a.name == b.name
                                         && a.path == b.path
                                         && a.kind == b.kind
+                                        && a.exported == b.exported
                                         && a.scale == b.scale
                                         && a.scale9 == b.scale9
                                         && a.branch_owned == b.branch_owned
@@ -146,6 +147,18 @@ impl Workspace {
         let value = value.trim();
         let mut moved = None;
         match op {
+            "导出标记" => {
+                let exported = match value {
+                    "导出" => true,
+                    "取消" => false,
+                    _ => return Err("请输入“导出”或“取消”".into()),
+                };
+                if exported != r.exported {
+                    current
+                        .set_resource_exported(dir, &r.id, exported)
+                        .map_err(|e| e.to_string())?;
+                }
+            }
             "重命名资源" | "移动资源" => {
                 if self.any_dirty() {
                     return Err("移动资源前请先保存所有文档".into());

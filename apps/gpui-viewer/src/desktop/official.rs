@@ -1184,6 +1184,149 @@ impl Skin {
             .child(v.region([x, y, 16, height]).relative().left(px(-1.)))
             .child(self.caption("增加控制器", 0xbdbdbd).relative().top(px(1.)))
     }
+    fn object_slots(
+        kind: &str,
+    ) -> Option<(
+        &'static str,
+        &'static [(&'static str, &'static str, &'static str, &'static str)],
+    )> {
+        Some(match kind {
+            "text" | "inputtext" | "richtext" => (
+                "text",
+                &[
+                    ("n17", "font", "font", ""),
+                    ("n33", "fontSize", "fontSize", "12"),
+                    ("n35", "color", "color", "#000000"),
+                    ("n42", "leading", "leading", "3"),
+                    ("n44", "letterSpacing", "letterSpacing", "0"),
+                ],
+            ),
+            "image" => (
+                "image",
+                &[
+                    ("n71", "color", "color", "#ffffff"),
+                    ("n87", "fillMethod", "fillMethod", "none"),
+                ],
+            ),
+            "component" => (
+                "component",
+                &[("n68", "pageController", "pageController", "无")],
+            ),
+            "list" | "tree" => (
+                "list",
+                &[
+                    ("n17", "layout", "layout", "col"),
+                    ("n33", "lineGap", "lineGap", "0"),
+                    ("n61", "columnGap", "colGap", "0"),
+                ],
+            ),
+            _ => return None,
+        })
+    }
+    pub(super) fn has_object_fields(&self, kind: &str) -> bool {
+        let Some((name, rows)) = Self::object_slots(kind) else {
+            return false;
+        };
+        let view = self.part(name, false);
+        rows.iter().all(|(label, slot, _, _)| {
+            view.rects.contains_key(*label) && view.rects.contains_key(*slot)
+        })
+    }
+    /// Place interactive fields at their Builder template coordinates. Only draw
+    /// populated slots, so unrelated template controls never suggest fake actions.
+    pub(super) fn object_fields(
+        &self,
+        kind: &str,
+        attrs: &BTreeMap<String, String>,
+        writable: bool,
+        cx: &mut Context<Editor>,
+    ) -> Option<Div> {
+        let (panel, rows) = Self::object_slots(kind)?;
+        let view = self.part(panel, false);
+        let mut panel = div()
+            .relative()
+            .w(px(270.))
+            .flex_none()
+            .text_xs()
+            .text_color(rgb(0xbdbdbd));
+        let mut bottom = 0.;
+        let mut top = None;
+        for &(label, slot, key, default) in rows {
+            let rect = *view.rects.get(label)?;
+            let [x, y, w, h] = *view.rects.get(slot)?;
+            let first = *top.get_or_insert(y.min(rect[1]));
+            let value = attrs
+                .get(key)
+                .or_else(|| {
+                    if key == "colGap" {
+                        attrs.get("columnGap")
+                    } else {
+                        None
+                    }
+                })
+                .map_or(default, String::as_str)
+                .to_owned();
+            let enabled = writable
+                && match kind {
+                    "list" | "tree" => key != "layout",
+                    "component" => false,
+                    "image" => key == "color" && attrs.contains_key(key),
+                    _ => super::editable(key, &value),
+                };
+            panel = panel.child(
+                div()
+                    .absolute()
+                    .left(px(rect[0] as f32))
+                    .top(px((rect[1] as f32 - first as f32).max(0.)))
+                    .child(view.region(rect)),
+            );
+            let mut line = div()
+                .id(gpui::SharedString::from(format!("type-field-{slot}")))
+                .absolute()
+                .left(px(x as f32))
+                .top(px(y as f32 - first as f32))
+                .w(px(w as f32))
+                .h(px(h as f32))
+                .overflow_hidden()
+                .flex()
+                .items_center()
+                .px_1()
+                .bg(rgb(0x414141));
+            if enabled {
+                let current = value.clone();
+                line = line
+                    .cursor_pointer()
+                    .hover(|v| v.bg(rgb(0x37556d)))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        if !this.leave(cx) {
+                            return;
+                        }
+                        if matches!(key, "lineGap" | "colGap") {
+                            this.list_action("列距,行距", window, cx);
+                        } else {
+                            this.edit_attribute(key, &current, window, cx);
+                        }
+                    }));
+            } else {
+                line = line.text_color(rgb(0x989898));
+            }
+            if key == "color" {
+                if let Ok(color) = u32::from_str_radix(value.trim_start_matches('#'), 16) {
+                    line = line.child(
+                        div()
+                            .flex_none()
+                            .w(px(16.))
+                            .h(px(12.))
+                            .mr_1()
+                            .bg(rgb(color & 0xffffff)),
+                    );
+                }
+            }
+            panel = panel.child(line.child(div().truncate().child(value)));
+            bottom = f32::max(bottom, y as f32 + h as f32 - first as f32);
+        }
+        Some(panel.h(px(bottom + 4.)))
+    }
     pub(super) fn graph_values(
         &self,
         attrs: &BTreeMap<String, String>,

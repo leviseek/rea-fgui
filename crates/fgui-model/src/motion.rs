@@ -137,16 +137,81 @@ fn checked_item(
     attrs: &BTreeMap<String, String>,
 ) -> Result<Element> {
     for (key, value) in attrs {
+        if item.attr("path").is_some() && key == "duration" && value == "0" {
+            return Err(bad("路径补间至少需要一帧"));
+        }
+        if item.attr("path").is_some()
+            && matches!(key.as_str(), "startValue" | "endValue")
+            && item.attr(key) != Some(value.as_str())
+        {
+            return Err(bad("请先解除路径再调整起止位置"));
+        }
         if !matches!(
             key.as_str(),
-            "time" | "duration" | "type" | "target" | "startValue" | "endValue" | "value" | "ease"
+            "time"
+                | "duration"
+                | "type"
+                | "target"
+                | "startValue"
+                | "endValue"
+                | "value"
+                | "ease"
+                | "repeat"
+                | "yoyo"
+                | "label"
+                | "endLabel"
         ) || value.chars().any(char::is_control)
         {
             return Err(bad("无效关键帧属性"));
         }
+        match key.as_str() {
+            "repeat" => {
+                if !value
+                    .parse::<i32>()
+                    .is_ok_and(|v| (-1..=1_000_000).contains(&v))
+                {
+                    return Err(bad("重复次数须为 -1（循环）或 0 至 1000000"));
+                }
+                if value == "0" {
+                    item.remove_attr(key);
+                    continue;
+                }
+            }
+            "yoyo" => {
+                if !matches!(value.as_str(), "true" | "false") {
+                    return Err(bad("往返请输入 true 或 false"));
+                }
+                if value == "false" {
+                    item.remove_attr(key);
+                    continue;
+                }
+            }
+            "label" | "endLabel" => {
+                if value.trim().is_empty() {
+                    item.remove_attr(key);
+                    continue;
+                }
+                if value.trim() != value || value.len() > 255 {
+                    return Err(bad("标签不能带首尾空格或超过 255 字节"));
+                }
+            }
+            _ => {}
+        }
         item.set_attr(key, value);
     }
     let kind = item.attr("type").ok_or_else(|| bad("请选择动效类型"))?;
+    if attrs
+        .keys()
+        .any(|k| matches!(k.as_str(), "repeat" | "yoyo" | "endLabel"))
+        && (matches!(kind, "Sound" | "Transition" | "Visible")
+            || item
+                .attr("duration")
+                .and_then(|s| s.parse::<u32>().ok())
+                .unwrap_or(0)
+                == 0)
+    {
+        return Err(bad("仅补间支持重复、往返及结束标签"));
+    }
     if kind == "Sound" {
         let raw = item
             .attr("value")
@@ -415,6 +480,41 @@ impl Component {
         if matches!(action, "delete" | "remove") && name != "删除" {
             return Err(bad("请输入“删除”确认"));
         }
+        if action == "path" || action == "clear_path" {
+            let (slot, item) = clip
+                .elems()
+                .enumerate()
+                .filter(|(_, e)| e.name == "item")
+                .nth(op.index.ok_or_else(|| bad("缺少帧索引"))?)
+                .ok_or_else(|| bad("找不到关键帧"))?;
+            if item.attr("type") != Some("XY")
+                || item.attr("tween") != Some("true")
+                || item.elems().next().is_some()
+            {
+                return Err(bad("请使用 XY 补间"));
+            }
+            let mut next = checked_item(root, item.clone(), &BTreeMap::new())?;
+            if action == "clear_path" {
+                if name != "解除" || item.attr("path").is_none() {
+                    return Err(bad("请输入解除确认移除路径"));
+                }
+                next.remove_attr("path");
+            } else {
+                let start = item.attr("startValue").unwrap_or("");
+                let end = item.attr("endValue").unwrap_or("");
+                let value = crate::motion_path::edit_controls(start, end, item.attr("path"), name)
+                    .map_err(Error::Invalid)?;
+                next.set_attr("path", &value);
+            }
+            *root
+                .children_mut()
+                .nth(pos)
+                .unwrap()
+                .children_mut()
+                .nth(slot)
+                .unwrap() = next;
+            return Ok(());
+        }
         if action == "bezier" {
             let (slot, item) = clip
                 .elems()
@@ -441,21 +541,41 @@ impl Component {
             .enumerate()
             .filter(|(_, e)| e.name == "item")
             .nth(index);
-        let replacement = if matches!(action, "add" | "update") {
-            let attrs = op.attrs.as_ref().ok_or_else(|| bad("缺少关键帧属性"))?;
-            let node = if action == "add" {
-                build_element("item", &BTreeMap::new())
-            } else {
-                let old = item.ok_or_else(|| bad("关键帧不存在"))?.1;
-                if attrs.contains_key("type") || attrs.contains_key("target") {
-                    return Err(bad("不能更改原轨道类型和目标"));
+        let replacement =
+            if matches!(action, "add" | "update") {
+                let attrs = op.attrs.as_ref().ok_or_else(|| bad("缺少关键帧属性"))?;
+                let node = if action == "add" {
+                    build_element("item", &BTreeMap::new())
+                } else {
+                    let old = item.ok_or_else(|| bad("关键帧不存在"))?.1;
+                    if attrs.contains_key("type") || attrs.contains_key("target") {
+                        return Err(bad("不能更改原轨道类型和目标"));
+                    }
+                    old.clone()
+                };
+                let next = checked_item(root, node, attrs)?;
+                if attrs.contains_key("label") || attrs.contains_key("endLabel") {
+                    for k in ["label", "endLabel"] {
+                        let Some(label) = next.attr(k).filter(|v| !v.is_empty()) else {
+                            continue;
+                        };
+                        if next.attr("label") == next.attr("endLabel")
+                            || clip.elems().filter(|e| e.name == "item").enumerate().any(
+                                |(i, e)| {
+                                    (action == "add" || i != index)
+                                        && (e.attr("label") == Some(label)
+                                            || e.attr("endLabel") == Some(label))
+                                },
+                            )
+                        {
+                            return Err(bad("同一动效中的标签不能重复"));
+                        }
+                    }
                 }
-                old.clone()
+                Some(next)
+            } else {
+                None
             };
-            Some(checked_item(root, node, attrs)?)
-        } else {
-            None
-        };
         let slot = item.map(|(i, _)| i);
         let clip = root.children_mut().nth(pos).unwrap();
         match action {

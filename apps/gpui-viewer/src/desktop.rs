@@ -2021,6 +2021,13 @@ impl Editor {
             .text_xs()
             .child(workbench::section(title));
         let editable = self.ws.writable() && !node.id.is_empty() && !crate::workspace::locked(node);
+        if let Some(fields) = self
+            .skin
+            .as_ref()
+            .and_then(|s| s.object_fields(kind, &node.attrs, editable, cx))
+        {
+            pane = pane.child(fields);
+        }
         if matches!(kind, "list" | "tree") {
             if editable {
                 pane = pane.child(self.list_panel(cx));
@@ -2084,6 +2091,14 @@ impl Editor {
                     .map(String::as_str)
                     .unwrap_or(default)
                     .to_owned();
+                if matches!(key, "fontSize" | "color")
+                    && self
+                        .skin
+                        .as_ref()
+                        .is_some_and(|skin| skin.has_object_fields(kind))
+                {
+                    continue;
+                }
                 let toggled = matches!(value.as_str(), "true" | "1");
                 let caption = if matches!(key, "bold" | "italic" | "underline") {
                     label.to_owned()
@@ -2223,6 +2238,23 @@ impl Editor {
                     continue;
                 }
                 let text_kind = matches!(node.kind.as_str(), "text" | "richtext" | "inputtext");
+                if self
+                    .skin
+                    .as_ref()
+                    .is_some_and(|skin| skin.has_object_fields(&node.kind))
+                    && match node.kind.as_str() {
+                        "text" | "richtext" | "inputtext" => matches!(
+                            key,
+                            "font" | "leading" | "letterSpacing" | "fontSize" | "color"
+                        ),
+                        "list" | "tree" => matches!(key, "layout" | "columnGap" | "lineGap"),
+                        "image" => matches!(key, "color" | "fillMethod"),
+                        "component" => key == "pageController",
+                        _ => false,
+                    }
+                {
+                    continue;
+                }
                 if text_kind
                     && self.ws.writable()
                     && !node.id.is_empty()

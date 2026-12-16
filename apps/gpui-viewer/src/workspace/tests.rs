@@ -356,13 +356,43 @@ fn native_project_flow() {
     wav.extend([0, 0]);
     fs::write(&sound, &wav).unwrap();
     ws.import_asset("UI", sound).unwrap();
+    let registry = root.join("assets/UI/package.xml");
+    let source = fs::read_to_string(&registry).unwrap();
+    assert_eq!(source.matches("name=\"Card.xml\"").count(), 1);
+    fs::write(
+        &registry,
+        source.replace("name=\"Card.xml\"", "name=\"Card.xml\" exported=\"true\""),
+    )
+    .unwrap();
+    let card = root.join("assets/UI/Card.xml");
+    let path_xml = r#"<component size="160,90"><displayList><graph id="g" type="rect" size="5,5" xy="10,5"/></displayList><transition name="arc"><item type="XY" target="g" tween="true" time="0" duration="8" startValue="10,5" endValue="90,5" path="2,0,0,0,80,80,80,0,2,80,0,0,0,0,0,0"/></transition></component>"#;
+    fs::write(&card, path_xml).unwrap();
     let folder = publish_package(&root, &dir, t.path()).unwrap();
+    let mut path_bytes = 2i32.to_be_bytes().to_vec();
+    for point in [[0f32, 0., 0., 80., 80., 80.], [80., 0., 0., 0., 0., 0.]] {
+        path_bytes.push(2);
+        for value in point {
+            path_bytes.extend(value.to_be_bytes());
+        }
+    }
     assert!(folder.join("UI_fui.bytes").is_file());
     assert!(folder.join("UI_atlas0.png").is_file());
     let bytes = fs::read(folder.join("UI_fui.bytes")).unwrap();
     let pkg = fgui_publish::parse(&bytes).unwrap();
     assert!(pkg.items.iter().any(|item| item.type_name == "image"));
     let decoded = fgui_publish::decode::decode(&bytes).unwrap();
+    let card_item = decoded
+        .items
+        .iter()
+        .find(|item| item.name.as_deref() == Some("Card"))
+        .expect("导出组件 Card");
+    assert!(
+        card_item
+            .raw_data
+            .windows(path_bytes.len())
+            .any(|w| w == path_bytes),
+        "Card 动效缺少完整的路径控制点"
+    );
     let file = format!(
         "UI_{}",
         decoded
@@ -1796,6 +1826,99 @@ fn bezier_bakes_into_portable_spans_and_single_undo() {
         fs::read_to_string(dir.path().join("assets/Basic/Panel/A.xml")).unwrap(),
         locked
     );
+}
+#[test]
+fn native_path_save_reopen_reedit_and_clear() {
+    let (dir, ws) = fixture();
+    let path = dir.path().join("assets/Basic/Panel/A.xml");
+    let xml = r#"<component size="120,100"><displayList><graph id="g" type="rect" size="5,5" xy="10,5"/></displayList><transition name="arc"><item type="XY" target="g" time="0" duration="8" tween="true" ease="Linear" startValue="10,5" endValue="90,5"/></transition></component>"#;
+    fs::write(&path, xml).unwrap();
+    let mut ws = Workspace::editor(ws.project);
+    open(&mut ws, "a1");
+    let op = ws.motion_op("path", "arc", 0, "10,85;90,85").unwrap();
+    ws.save_motion(op).unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), xml);
+    ws.flush_tabs(&[0]).unwrap();
+    ws.close();
+    open(&mut ws, "a1");
+    let saved = fs::read_to_string(&path).unwrap();
+    assert_eq!(saved.matches("<item ").count(), 1);
+    let snapshot = ws.doc().unwrap().motion_snapshot(&ws).unwrap();
+    let item = snapshot
+        .doc
+        .root
+        .elems()
+        .find(|e| e.name == "transition")
+        .unwrap()
+        .elems()
+        .next()
+        .unwrap();
+    let raw = item.attr("path").unwrap();
+    assert_eq!(
+        fgui_model::motion_path::controls("10,5", raw).unwrap(),
+        "10,85;90,85"
+    );
+    let mid = |ws: &Workspace| {
+        let snap = ws.doc().unwrap().motion_snapshot(ws).unwrap();
+        fgui_render::Transition::read(&snap)
+            .remove(0)
+            .sample(&snap, 4.)
+            .display_elements()[0]
+            .attrs["xy"]
+            .clone()
+    };
+    assert_eq!(mid(&ws), "50,65");
+    let next = ws.motion_op("path", "arc", 0, "10,45;90,45").unwrap();
+    ws.save_motion(next).unwrap();
+    assert_eq!(mid(&ws), "50,35");
+    let clear = ws.motion_op("clear_path", "arc", 0, "解除").unwrap();
+    ws.save_motion(clear).unwrap();
+    assert_eq!(mid(&ws), "50,5");
+    ws.history(false).unwrap();
+    ws.history(false).unwrap();
+    assert_eq!(mid(&ws), "50,65");
+    assert!(!ws.any_dirty());
+}
+#[test]
+fn timing_labels_repeat_yoyo_survive_reload() {
+    let (dir, ws) = fixture();
+    let path = dir.path().join("assets/Basic/Panel/A.xml");
+    let xml = r#"<component size="100,40"><displayList><graph id="g" type="rect" size="5,5" xy="0,0"/></displayList><transition name="run"><item type="XY" target="g" time="0" duration="10" tween="true" ease="Linear" startValue="0,0" endValue="60,0"/><item type="Visible" target="g" time="1" value="true" label="taken"/></transition></component>"#;
+    fs::write(&path, xml).unwrap();
+    let mut ws = Workspace::editor(ws.project);
+    open(&mut ws, "a1");
+    let mut op = ws.motion_op("update", "run", 0, "").unwrap();
+    for (k, v) in [("repeat", "-2"), ("yoyo", "yes"), ("label", "taken")] {
+        op.attrs = Some(BTreeMap::from([(k.into(), v.into())]));
+        assert!(ws.save_motion(op.clone()).is_err());
+    }
+    assert!(!ws.any_dirty());
+    op.attrs = Some(
+        [
+            ("repeat", "1"),
+            ("yoyo", "true"),
+            ("label", "start"),
+            ("endLabel", "end"),
+        ]
+        .into_iter()
+        .map(|(k, v)| (k.into(), v.into()))
+        .collect(),
+    );
+    ws.save_motion(op).unwrap();
+    ws.history(false).unwrap();
+    assert!(!ws.any_dirty());
+    ws.history(true).unwrap();
+    ws.flush_tabs(&[0]).unwrap();
+    ws.reload_active().unwrap();
+    let snap = ws.doc().unwrap().motion_snapshot(&ws).unwrap();
+    let clip = fgui_render::Transition::read(&snap).remove(0);
+    assert_eq!(
+        clip.sample(&snap, 15.).display_elements()[0].attrs["xy"],
+        "30,0"
+    );
+    assert!(fs::read_to_string(path)
+        .unwrap()
+        .contains("endLabel=\"end\""));
 }
 #[test]
 fn key_batch_multi_lane_scale_collision_and_history() {

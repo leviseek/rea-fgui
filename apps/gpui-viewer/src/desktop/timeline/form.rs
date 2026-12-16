@@ -79,7 +79,8 @@ impl Editor {
         let mut choice = 0;
         let mut curve = curve::Curve::default();
         match action {
-            "bezier" => {
+            "clear_path" => values.push(("name", "输入解除，恢复直线补间", String::new())),
+            "bezier" | "path" => {
                 let Some(item) = self.motion.as_ref().and_then(|p| p.items().nth(index)) else {
                     return;
                 };
@@ -95,11 +96,46 @@ impl Editor {
                 curve.ends = curve::pair(a).zip(curve::pair(b)).map(|(a, b)| [a, b]);
                 values.push((
                     "name",
-                    "控制点 x1,y1;x2,y2 · 应用后转为逐帧线性段",
-                    format!("{a};{b}"),
+                    if action == "path" {
+                        "控制点 x1,y1;x2,y2 · 可重新编辑"
+                    } else {
+                        "控制点 x1,y1;x2,y2 · 应用后转为逐帧线性段"
+                    },
+                    if let Some(raw) = item.attr("path") {
+                        match fgui_model::motion_path::controls(a, raw) {
+                            Ok(v) => v,
+                            Err(e) => {
+                                self.status = e;
+                                cx.notify();
+                                return;
+                            }
+                        }
+                    } else {
+                        format!("{a};{b}")
+                    },
                 ));
                 if let Some(player) = &mut self.motion {
                     player.frame = midpoint;
+                }
+            }
+            "timing" => {
+                let Some(item) = self.motion.as_ref().and_then(|p| p.items().nth(index)) else {
+                    return;
+                };
+                op.kind = Some("update".into());
+                values.push((
+                    "label",
+                    "开始标签",
+                    item.attr("label").unwrap_or("").to_string(),
+                ));
+                if item.attr("tween") == Some("true") {
+                    for (k, label, default) in [
+                        ("repeat", "重复次数 · -1 循环", "0"),
+                        ("yoyo", "往返 true / false", "false"),
+                        ("endLabel", "结束标签", ""),
+                    ] {
+                        values.push((k, label, item.attr(k).unwrap_or(default).to_owned()));
+                    }
                 }
             }
             "create" => values.push(("name", "新动效名称", String::new())),
@@ -359,7 +395,10 @@ impl Editor {
         form.last = Some(values);
         form.error = None;
         let op = form.command(cx);
-        if !matches!(op.kind.as_deref(), Some("add" | "update" | "bezier")) {
+        if !matches!(
+            op.kind.as_deref(),
+            Some("add" | "update" | "bezier" | "path")
+        ) {
             return;
         }
         let Some(p) = &mut self.motion else {
@@ -386,7 +425,7 @@ impl Editor {
                         .and_then(|v| v.parse::<f64>().ok())
                         .unwrap_or(0.)
                 };
-                if op.kind.as_deref() != Some("bezier") {
+                if !matches!(op.kind.as_deref(), Some("bezier" | "path")) {
                     p.frame = field("time") + (field("duration") / 2.).floor();
                 }
             }
@@ -453,6 +492,17 @@ impl Editor {
             .bg(rgb(0x182435))
             .text_color(rgb(0xd7e1ed))
             .child(row);
+        if let Some((_, _, f)) = form.fields.iter().find(|(k, _, _)| *k == "yoyo") {
+            let mut row = div().flex().gap_1();
+            for (label, val) in [("往返", "true"), ("单向", "false")] {
+                let field = f.clone();
+                row =
+                    row.child(button(label).on_click(cx.listener(move |_, _, _, cx| {
+                        field.update(cx, |f, cx| f.set(val.into(), cx))
+                    })));
+            }
+            box_ = box_.child(row);
+        }
         if form.curve.ends.is_some() {
             box_ =
                 box_.child(div().text_xs().child(

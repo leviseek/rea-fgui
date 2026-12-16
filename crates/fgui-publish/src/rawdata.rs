@@ -204,6 +204,7 @@ pub struct TransitionItemDef {
     pub repeat: i32,
     pub yoyo: bool,
     pub end_label: Option<String>,
+    pub path: Vec<fgui_model::motion_path::PathKnot>,
     pub start_value: Option<String>,
     pub end_value: Option<String>,
 }
@@ -1682,78 +1683,105 @@ fn write_list_items(buf: &mut WriteBuffer, list: &ListDef, is_tree: bool, versio
     }
 }
 
+/// Length prefixes are signed 16-bit byte counts. Measure the complete record,
+/// including values, offsets and labels; string references are always two bytes.
+pub(crate) fn validate_transition_size(trans: &TransitionDef) -> Result<(), String> {
+    let mut buf = WriteBuffer::new();
+    write_transition(&mut buf, trans, &[]);
+    if buf.pos() - 2 > i16::MAX as usize {
+        return Err(format!("动效 {} 超过 32767 字节，请拆分动效", trans.name));
+    }
+    Ok(())
+}
 fn write_transitions(buf: &mut WriteBuffer, def: &ComponentDef) {
     buf.write_i16(def.transitions.len() as i16);
     for trans in &def.transitions {
-        let fps = if trans.fps > 0 { trans.fps } else { 24 };
-        let spf = 1.0 / fps as f32;
-        let start = buf.pos();
+        write_transition(buf, trans, &def.children);
+    }
+}
+fn write_transition(buf: &mut WriteBuffer, trans: &TransitionDef, children: &[ChildDef]) {
+    let fps = if trans.fps > 0 { trans.fps } else { 24 };
+    let spf = 1.0 / fps as f32;
+    let start = buf.pos();
+    buf.write_i16(0);
+    buf.write_s(Some(trans.name.as_str()));
+    buf.write_i32(trans.options);
+    buf.write_bool(trans.auto_play);
+    buf.write_i32(trans.auto_play_times);
+    buf.write_f32(trans.auto_play_delay);
+    buf.write_i16(trans.items.len() as i16);
+    for item in &trans.items {
+        let item_start = buf.pos();
         buf.write_i16(0);
-        buf.write_s(Some(trans.name.as_str()));
-        buf.write_i32(trans.options);
-        buf.write_bool(trans.auto_play);
-        buf.write_i32(trans.auto_play_times);
-        buf.write_f32(trans.auto_play_delay);
-        buf.write_i16(trans.items.len() as i16);
-        for item in &trans.items {
-            let item_start = buf.pos();
-            buf.write_i16(0);
-            let index_pos = buf.pos();
-            let has_tween = item.tween;
-            buf.write_u8(4);
-            buf.write_u8(1);
-            let offsets_pos = buf.pos();
-            for _ in 0..4 {
-                buf.write_u16(0);
-            }
-            let ib0 = (buf.pos() - index_pos) as u16;
-            buf.write_u8(item.action_type);
-            buf.write_f32(item.time as f32 * spf);
-            let target_idx = item
-                .target
-                .as_deref()
-                .and_then(|t| def.children.iter().position(|c| c.id == t))
-                .map(|i| i as i16)
-                .unwrap_or(-1);
-            buf.write_i16(target_idx);
-            buf.write_s(item.label.as_deref());
-            buf.write_bool(has_tween);
-            let (ib1, ib2, ib3);
-            if has_tween {
-                ib1 = (buf.pos() - index_pos) as u16;
-                buf.write_f32(item.duration as f32 * spf);
-                buf.write_u8(item.ease);
-                buf.write_i32(item.repeat);
-                buf.write_bool(item.yoyo);
-                buf.write_s(item.end_label.as_deref());
-                ib2 = (buf.pos() - index_pos) as u16;
-                write_transition_value(buf, item.action_type, item.start_value.as_deref());
-                ib3 = (buf.pos() - index_pos) as u16;
-                write_transition_value(buf, item.action_type, item.end_value.as_deref());
-                // 官方 version>=2 对 tween item 总是写路径数据（无路径时 i32 0）
-                buf.write_i32(0);
-            } else {
-                ib1 = 0;
-                ib2 = (buf.pos() - index_pos) as u16;
-                write_transition_value(buf, item.action_type, item.start_value.as_deref());
-                ib3 = 0;
-            }
-            let saved = buf.pos();
-            buf.set_pos(offsets_pos);
-            for off in [ib0, ib1, ib2, ib3] {
-                buf.write_u16(off);
-            }
-            buf.set_pos(saved);
-            let end = buf.pos();
-            buf.set_pos(item_start);
-            buf.write_i16((end - item_start - 2) as i16);
-            buf.set_pos(end);
+        let index_pos = buf.pos();
+        let has_tween = item.tween;
+        buf.write_u8(4);
+        buf.write_u8(1);
+        let offsets_pos = buf.pos();
+        for _ in 0..4 {
+            buf.write_u16(0);
         }
+        let ib0 = (buf.pos() - index_pos) as u16;
+        buf.write_u8(item.action_type);
+        buf.write_f32(item.time as f32 * spf);
+        let target_idx = item
+            .target
+            .as_deref()
+            .and_then(|t| children.iter().position(|c| c.id == t))
+            .map(|i| i as i16)
+            .unwrap_or(-1);
+        buf.write_i16(target_idx);
+        buf.write_s(item.label.as_deref());
+        buf.write_bool(has_tween);
+        let (ib1, ib2, ib3);
+        if has_tween {
+            ib1 = (buf.pos() - index_pos) as u16;
+            buf.write_f32(item.duration as f32 * spf);
+            buf.write_u8(item.ease);
+            buf.write_i32(item.repeat);
+            buf.write_bool(item.yoyo);
+            buf.write_s(item.end_label.as_deref());
+            ib2 = (buf.pos() - index_pos) as u16;
+            write_transition_value(buf, item.action_type, item.start_value.as_deref());
+            ib3 = (buf.pos() - index_pos) as u16;
+            write_transition_value(buf, item.action_type, item.end_value.as_deref());
+            buf.write_i32(item.path.len() as i32);
+            for knot in &item.path {
+                buf.write_u8(knot.kind);
+                for pair in [
+                    Some(knot.point),
+                    matches!(knot.kind, 1 | 2).then_some(knot.first),
+                    (knot.kind == 2).then_some(knot.second),
+                ]
+                .into_iter()
+                .flatten()
+                {
+                    for value in pair {
+                        buf.write_f32(value as f32);
+                    }
+                }
+            }
+        } else {
+            ib1 = 0;
+            ib2 = (buf.pos() - index_pos) as u16;
+            write_transition_value(buf, item.action_type, item.start_value.as_deref());
+            ib3 = 0;
+        }
+        let saved = buf.pos();
+        buf.set_pos(offsets_pos);
+        for off in [ib0, ib1, ib2, ib3] {
+            buf.write_u16(off);
+        }
+        buf.set_pos(saved);
         let end = buf.pos();
-        buf.set_pos(start);
-        buf.write_i16((end - start - 2) as i16);
+        buf.set_pos(item_start);
+        buf.write_i16((end - item_start - 2) as i16);
         buf.set_pos(end);
     }
+    let end = buf.pos();
+    buf.set_pos(start);
+    buf.write_i16((end - start - 2) as i16);
+    buf.set_pos(end);
 }
 
 fn write_transition_value(buf: &mut WriteBuffer, action_type: u8, value: Option<&str>) {
@@ -1924,6 +1952,50 @@ fn write_advanced(buf: &mut WriteBuffer, def: &ComponentDef) {
 mod tests {
     use super::*;
 
+    #[test]
+    fn tween_path_readback() {
+        let xml = r#"<component size="100,80"><displayList/><transition name="arc"><item type="XY" time="0" tween="true" startValue="10,5" endValue="90,5" duration="8" path="2,0,0,0,80,80,80,0,2,80,0,0,0,0,0,0"/></transition></component>"#;
+        let def = crate::xmlcomponent::parse_component(xml, 7).unwrap();
+        let mut buf = WriteBuffer::new();
+        write_transitions(&mut buf, &def);
+        let bytes = buf.into_vec();
+        let data = &bytes[bytes.len() - 54..];
+        assert_eq!(&data[..4], &2i32.to_be_bytes());
+        assert_eq!(data[4], 2);
+        assert_eq!(data[29], 2);
+        let coord = |pos: usize| f32::from_be_bytes(data[pos..pos + 4].try_into().unwrap());
+        assert_eq!(
+            [
+                coord(5),
+                coord(9),
+                coord(13),
+                coord(17),
+                coord(21),
+                coord(25),
+                coord(30),
+                coord(34)
+            ],
+            [0., 0., 0., 80., 80., 80., 80., 0.]
+        );
+        assert!(
+            crate::xmlcomponent::parse_component(&xml.replace("80,80,80", "NaN,80,80"), 7).is_err()
+        );
+    }
+    #[test]
+    fn path_size_includes_record_overhead() {
+        let knot = "2,0,0,0,80,80,80,0";
+        let path = vec![knot; 436].join(",");
+        let item = format!(
+            r#"<item type="XY" time="0" tween="true" duration="5" startValue="0,0" endValue="10,10" path="{path}"/>"#
+        );
+        let xml = format!(
+            r#"<component size="80,80"><displayList/><transition name="big">{}</transition></component>"#,
+            item.repeat(3)
+        );
+        assert!(crate::xmlcomponent::parse_component(&xml, 7)
+            .unwrap_err()
+            .contains("32767"));
+    }
     #[test]
     fn empty_component_matches_official_bytes() {
         // Builder/ViewGrid_content：400×400、overflow=hidden、无显示列表/控制器/关系/过渡。

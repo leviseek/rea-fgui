@@ -24,6 +24,7 @@ pub mod journal;
 pub mod listedit;
 mod lock;
 mod motion;
+pub mod motion_path;
 pub mod movieclipedit;
 pub mod nodeedit;
 pub mod packagebundle;

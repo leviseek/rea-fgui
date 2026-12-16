@@ -527,9 +527,44 @@ impl Editor {
             }
         }
         if let Some(i) = selected.filter(|_| self.ws.writable() && p.tracks.extra.is_empty()) {
+            if let Some(item) = p
+                .items()
+                .nth(i)
+                .filter(|e| e.attr("type") == Some("XY") && e.attr("tween") == Some("true"))
+            {
+                let raw = item.attr("path");
+                let a = item.attr("startValue").unwrap_or("");
+                let z = item.attr("endValue").unwrap_or("");
+                if fgui_model::motion_path::point(a).is_ok()
+                    && fgui_model::motion_path::point(z).is_ok()
+                    && raw.is_none_or(|v| fgui_model::motion_path::controls(a, v).is_ok())
+                {
+                    bar =
+                        bar.child(
+                            button(if raw.is_some() {
+                                "编辑路径"
+                            } else {
+                                "添加路径"
+                            })
+                            .on_click(cx.listener(
+                                move |this, _, w, cx| this.motion_form("path", i, "", w, cx),
+                            )),
+                        );
+                }
+                if raw.is_some() {
+                    bar = bar.child(button("解除路径").on_click(cx.listener(
+                        move |this, _, w, cx| this.motion_form("clear_path", i, "", w, cx),
+                    )));
+                }
+            }
             if p.items().nth(i).is_some_and(|e| {
                 e.attr("type") == Some("XY")
                     && e.attr("tween") == Some("true")
+                    && e.attr("path").is_none()
+                    && e.attr("repeat").is_none()
+                    && e.attr("yoyo").is_none()
+                    && e.attr("label").is_none()
+                    && e.attr("endLabel").is_none()
                     && e.attr("duration")
                         .and_then(|s| s.parse::<u32>().ok())
                         .is_some_and(|n| (2..=240).contains(&n))
@@ -538,7 +573,11 @@ impl Editor {
                     cx.listener(move |this, _, w, cx| this.motion_form("bezier", i, "", w, cx)),
                 ));
             }
-            for (label, action) in [("编辑选中帧", "update"), ("删除选中帧", "remove")] {
+            for (label, action) in [
+                ("循环与标签", "timing"),
+                ("编辑选中帧", "update"),
+                ("删除选中帧", "remove"),
+            ] {
                 bar = bar.child(
                     button(label).on_click(cx.listener(move |this, _, window, cx| {
                         this.motion_form(action, i, "", window, cx)

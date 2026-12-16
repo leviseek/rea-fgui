@@ -24,6 +24,7 @@ struct Track {
     yoyo: bool,
     ease: String,
     action: Action,
+    path: Vec<fgui_model::motion_path::PathKnot>,
 }
 enum Action {
     Pair(&'static str, [f64; 2], [f64; 2]),
@@ -144,6 +145,17 @@ impl Track {
             yoyo: e.attr("yoyo") == Some("true"),
             ease,
             action,
+            path: if let Some(raw) = e.attr("path") {
+                let knots = fgui_model::motion_path::parse_path(raw).ok()?;
+                if !matches!(e.attr("type"), Some("XY"))
+                    || knots.iter().take(knots.len() - 1).any(|k| k.kind == 0)
+                {
+                    return None;
+                }
+                knots
+            } else {
+                vec![]
+            },
         })
     }
     fn progress(&self, frame: f64) -> f64 {
@@ -318,7 +330,12 @@ impl Transition {
                                     .retain(|n| !matches!(n,Node::Elem(e) if e.name==gear));
                             }
                             let coord = |i: usize| {
-                                let v = mix(a[i], b[i]);
+                                let v = if t.path.is_empty() {
+                                    mix(a[i], b[i])
+                                } else {
+                                    a[i] + fgui_model::motion_path::sample_path(&t.path, p)
+                                        .unwrap_or_default()[i]
+                                };
                                 match key {
                                     // TestView truncates the interpolated local position toward zero.
                                     "xy" => {

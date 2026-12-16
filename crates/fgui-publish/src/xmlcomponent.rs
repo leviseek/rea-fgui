@@ -101,7 +101,7 @@ pub fn parse_component(src: &str, version: i32) -> Result<ComponentDef, String> 
         match e.name.as_str() {
             "controller" => def.controllers.push(parse_controller(e)),
             "relation" => def.relations.extend(parse_relation_elem(e)),
-            "transition" => def.transitions.push(parse_transition(e)),
+            "transition" => def.transitions.push(parse_transition(e)?),
             "displayList" => {}
             other => {
                 if let Some(ext) = extension_from_name(other, e) {
@@ -471,7 +471,7 @@ fn parse_list(e: &Element) -> ListDef {
     list
 }
 
-fn parse_transition(e: &Element) -> TransitionDef {
+fn parse_transition(e: &Element) -> Result<TransitionDef, String> {
     let mut items = Vec::new();
     for it in e.elems().filter(|x| x.name == "item") {
         let action_type = match attr(it, "type").unwrap_or("XY") {
@@ -514,11 +514,16 @@ fn parse_transition(e: &Element) -> TransitionDef {
             repeat: int_attr(it, "repeat", 0),
             yoyo: bool_attr(it, "yoyo", false),
             end_label: attr(it, "endLabel").map(str::to_string),
+            path: match attr(it, "path") {
+                None | Some("") => vec![],
+                Some(raw) if action_type == 0 && tween => fgui_model::motion_path::parse_path(raw)?,
+                Some(_) => return Err("路径只支持 XY 补间".into()),
+            },
             start_value: start,
             end_value: attr(it, "endValue").map(str::to_string),
         });
     }
-    TransitionDef {
+    let transition = TransitionDef {
         name: attr(e, "name").unwrap_or("").to_string(),
         options: int_attr(e, "options", 0),
         auto_play: bool_attr(e, "autoPlay", false),
@@ -526,7 +531,11 @@ fn parse_transition(e: &Element) -> TransitionDef {
         auto_play_delay: float_attr(e, "autoPlayDelay", 0.0),
         fps: fgui_model::transition_frame_rate(attr(e, "frameRate")),
         items,
+    };
+    if transition.items.iter().any(|i| !i.path.is_empty()) {
+        crate::rawdata::validate_transition_size(&transition)?;
     }
+    Ok(transition)
 }
 
 fn ease_code(v: Option<&str>) -> u8 {

@@ -415,7 +415,10 @@ fn parse_font(content: &str) -> Result<ParsedFont> {
 
     // 空字体没有 char 行：`info creator=UIBuilder` 仍按 UIBuilder 看待。
     let creator = attr(&info_attrs, "creator").unwrap_or("");
-    let bmfont = any_page_char || (!any_img && creator != "UIBuilder");
+    let bmfont = !content.lines().any(|line| {
+        line.trim_start().starts_with("char ")
+            && line.split_whitespace().any(|attr| attr.starts_with("img="))
+    }) && (any_page_char || (!any_img && creator != "UIBuilder"));
     let mut state = FontState {
         format: if bmfont { "bmfont" } else { "uibuilder" }.to_string(),
         face: attr(&info_attrs, "face").map(unquote).unwrap_or_default(),
@@ -608,14 +611,19 @@ fn build_font(parsed: &ParsedFont, edit: &FontEdit) -> Result<String> {
                     next.chnl
                 )
             } else {
-                format!(
-                    "char id={} img={} xoffset={} yoffset={} xadvance={}",
-                    next.id,
-                    next.img.as_deref().unwrap_or(""),
-                    next.xoffset,
-                    next.yoffset,
-                    next.xadvance
-                )
+                let mut updates = vec![
+                    ("img", next.img.clone()),
+                    ("xoffset", Some(next.xoffset.to_string())),
+                    ("yoffset", Some(next.yoffset.to_string())),
+                    ("xadvance", Some(next.xadvance.to_string())),
+                ];
+                if next.img != cl.glyph.img {
+                    updates.extend([
+                        ("width", Some(next.width.to_string())),
+                        ("height", Some(next.height.to_string())),
+                    ]);
+                }
+                set_attrs(&lines[cl.line].text, &updates)
             };
         }
     }

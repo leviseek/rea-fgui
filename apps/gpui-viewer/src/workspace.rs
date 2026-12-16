@@ -690,6 +690,61 @@ impl Workspace {
             && editable("name", name))
         .then_some(name.as_str())
     }
+    pub fn loader_option(&mut self, key: &str, value: &str) -> Result<(), String> {
+        let doc = self.doc().ok_or("请先打开组件")?;
+        let node = doc.elements.get(doc.node).ok_or("请选择装载器")?;
+        if !self.writable()
+            || doc.selection().len() != 1
+            || node.kind != "loader"
+            || node.depth != 1
+            || node.id.is_empty()
+            || locked(node)
+        {
+            return Err("请选择未锁定的装载器".into());
+        }
+        let ok = match key {
+            "url" => {
+                value.is_empty()
+                    || self.project.packages.iter().any(|pkg| {
+                        pkg.info.resources.iter().any(|res| {
+                            res.kind == "image"
+                                && format!("ui://{}{}", pkg.info.id, res.id) == value
+                                && pkg.resource_file(res).is_file()
+                        })
+                    })
+            }
+            "fill" => matches!(
+                value,
+                "none"
+                    | "scale"
+                    | "scaleFree"
+                    | "scaleMatchWidth"
+                    | "scaleMatchHeight"
+                    | "scaleNoBorder"
+            ),
+            "align" => matches!(value, "left" | "center" | "right"),
+            "vAlign" => matches!(value, "top" | "middle" | "bottom"),
+            "shrinkOnly" => matches!(value, "true" | "false"),
+            _ => false,
+        };
+        if !ok {
+            return Err("图片不存在或装载器选项无效".into());
+        }
+        let entry = &self.entries[doc.entry];
+        let clear = key == "url" && value.is_empty();
+        let op = SetOp {
+            package: self.project.packages[entry.package].info.dir.clone(),
+            component: entry.id.clone(),
+            element: node.id.clone(),
+            attrs: if clear {
+                BTreeMap::new()
+            } else {
+                BTreeMap::from([(key.into(), value.into())])
+            },
+            remove: if clear { vec![key.into()] } else { vec![] },
+        };
+        self.apply_validated(vec![Command::Set(op)], None)
+    }
     pub fn toggle_layer(&mut self, row: usize, key: &str) -> Result<(), String> {
         let doc = self.doc().ok_or("未打开组件")?;
         let node = doc.elements.get(row).ok_or("未找到对象")?;

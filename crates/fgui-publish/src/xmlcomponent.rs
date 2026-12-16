@@ -873,6 +873,7 @@ fn loader_fill_code(v: Option<&str>) -> u8 {
         Some("scaleMatchHeight") => 2,
         Some("scaleMatchWidth") => 3,
         Some("scaleFree") => 4,
+        Some("scaleNoBorder") => 5,
         _ => 0,
     }
 }

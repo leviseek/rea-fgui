@@ -1,3 +1,4 @@
+mod bitmap_font;
 mod docks;
 mod drafts;
 mod movieclip;
@@ -160,6 +161,7 @@ struct Editor {
     zen: bool,
     runtime: Option<runtime::Runtime>,
     movie: Option<movieclip::Player>,
+    font_panel: Option<bitmap_font::Panel>,
     movie_rail: movieclip::Rail,
     motion_form: Option<timeline::form::Form>,
     audition: timeline::audio::Audio,
@@ -268,6 +270,7 @@ impl Editor {
             listening: None,
             runtime: None,
             movie: None,
+            font_panel: None,
             movie_rail: Default::default(),
             motion: None,
             motion_image: None,
@@ -852,6 +855,15 @@ impl Editor {
                                         }
                                         match entry {
                                             None => this.ws.toggle(&key),
+                                            Some(j)
+                                                if this.resource_kind(j) == "font"
+                                                    && this.ws.entries[j]
+                                                        .name
+                                                        .to_ascii_lowercase()
+                                                        .ends_with(".fnt") =>
+                                            {
+                                                this.open_font(j, cx)
+                                            }
                                             Some(j) if this.resource_kind(j) == "movieclip" => {
                                                 this.open_movie(j, cx)
                                             }
@@ -2096,6 +2108,7 @@ impl Editor {
             "text" | "richtext" | "inputtext" => "文字样式",
             "image" => "图片资源",
             "component" => "组件实例",
+            "loader" => "装载器",
             "list" | "tree" => "列表与条目",
             _ => return None,
         };
@@ -2114,6 +2127,88 @@ impl Editor {
             .and_then(|s| s.object_fields(kind, &node.attrs, editable, cx))
         {
             pane = pane.child(fields);
+        }
+        if kind == "loader" && editable && doc.selection().len() == 1 {
+            let mut row = div().flex().flex_wrap().gap_1();
+            for (key, options) in [
+                (
+                    "fill",
+                    &[
+                        ("原尺寸", "none"),
+                        ("等比适应", "scale"),
+                        ("拉伸", "scaleFree"),
+                        ("匹配宽", "scaleMatchWidth"),
+                        ("匹配高", "scaleMatchHeight"),
+                        ("铺满", "scaleNoBorder"),
+                    ][..],
+                ),
+                (
+                    "align",
+                    &[("左", "left"), ("中", "center"), ("右", "right")][..],
+                ),
+                (
+                    "vAlign",
+                    &[("顶", "top"), ("居中", "middle"), ("底", "bottom")][..],
+                ),
+                (
+                    "shrinkOnly",
+                    &[("仅缩小", "true"), ("允许放大", "false")][..],
+                ),
+                ("url", &[("解除图片", " ")][..]),
+            ] {
+                for &(label, value) in options {
+                    let value = value.trim();
+                    row = row.child(button(label).on_click(cx.listener(move |this, _, _, cx| {
+                        if this.leave(cx) {
+                            this.status = this
+                                .ws
+                                .loader_option(key, value)
+                                .map(|_| "已更新装载器".to_owned())
+                                .unwrap_or_else(|e| e);
+                            cx.notify();
+                        }
+                    })));
+                }
+            }
+            let mut choices = div()
+                .id("loader-pictures")
+                .max_h(px(140.))
+                .overflow_y_scroll()
+                .flex()
+                .flex_col()
+                .gap_1();
+            for (idx, e) in self
+                .ws
+                .entries
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| self.resource_kind(*i) == "image")
+            {
+                let pkg = &self.ws.project.packages[e.package];
+                let url = format!("ui://{}{}", pkg.info.id, e.id);
+                let selected = node.attrs.get("url") == Some(&url);
+                choices = choices.child(
+                    div()
+                        .id(("loader-source", idx))
+                        .flex_none()
+                        .p_1()
+                        .cursor_pointer()
+                        .bg(rgb(if selected { 0x37556d } else { 0x414141 }))
+                        .hover(|s| s.bg(rgb(0x466a88)))
+                        .child(e.path.clone())
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if this.leave(cx) {
+                                this.status = this
+                                    .ws
+                                    .loader_option("url", &url)
+                                    .map(|_| "已绑定图片".to_owned())
+                                    .unwrap_or_else(|e| e);
+                                cx.notify();
+                            }
+                        })),
+                );
+            }
+            pane = pane.child(row).child("图片资源").child(choices);
         }
         if matches!(kind, "list" | "tree" | "component") && editable {
             let current = node.attrs.get("pageController");
@@ -2527,6 +2622,9 @@ impl Render for Editor {
             } else {
                 self.stop_audition();
             }
+        }
+        if self.font_panel.is_some() {
+            return self.font_view(cx);
         }
         if self.movie.is_some() {
             return self.movie_view(window, cx);

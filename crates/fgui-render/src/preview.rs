@@ -1826,29 +1826,22 @@ impl<'a> Scene<'a> {
                         if dw <= 0 || dh <= 0 {
                             return;
                         }
-                        match el.attr("fill") {
-                            Some("scale" | "scaleFree")
-                                if matches!(el.attr("shrinkOnly"), Some("true" | "1")) =>
-                            {
-                                let k =
-                                    (b.w as f64 / dw as f64).min(b.h as f64 / dh as f64).min(1.);
-                                dw = (dw as f64 * k).round() as i32;
-                                dh = (dh as f64 * k).round() as i32;
-                            }
-                            Some("scale" | "scaleFree") => {
-                                dw = b.w;
-                                dh = b.h;
-                            }
-                            Some("scaleMatchWidth") => {
-                                dh = (dh as f64 * b.w as f64 / dw as f64).round() as i32;
-                                dw = b.w;
-                            }
-                            Some("scaleMatchHeight") => {
-                                dw = (dw as f64 * b.h as f64 / dh as f64).round() as i32;
-                                dh = b.h;
-                            }
-                            _ => {}
+                        let sx = b.w as f64 / dw as f64;
+                        let sy = b.h as f64 / dh as f64;
+                        let (mut kx, mut ky) = match el.attr("fill") {
+                            Some("scale") => (sx.min(sy), sx.min(sy)),
+                            Some("scaleFree") => (sx, sy),
+                            Some("scaleMatchWidth") => (sx, sx),
+                            Some("scaleMatchHeight") => (sy, sy),
+                            Some("scaleNoBorder") => (sx.max(sy), sx.max(sy)),
+                            _ => (1., 1.),
+                        };
+                        if matches!(el.attr("shrinkOnly"), Some("true" | "1")) {
+                            kx = kx.min(1.);
+                            ky = ky.min(1.);
                         }
+                        dw = (dw as f64 * kx).round().clamp(1., 65536.) as i32;
+                        dh = (dh as f64 * ky).round().clamp(1., 65536.) as i32;
                         b.x += match el.attr("align") {
                             Some("center") => (b.w - dw) / 2,
                             Some("right") => b.w - dw,

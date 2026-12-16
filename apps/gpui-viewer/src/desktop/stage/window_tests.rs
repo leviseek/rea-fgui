@@ -24,7 +24,7 @@ fn native_canvas_window() {
     let temp = tempfile::tempdir().unwrap();
     let assets = temp.path().join("assets/Basic");
     fs::create_dir_all(&assets).unwrap();
-    fs::write(assets.join("package.xml"),r#"<packageDescription id="abcdefgh"><resources><component id="a1" name="A.xml" path="/"/><image id="i1" name="sample.png" path="/"/><component id="z1" name="Z.xml" path="/"/><sound id="s1" name="tone.wav" path="/"/><movieclip id="m1" name="sample.jta" path="/"/><component id="rt" name="Runtime.xml" path="/"/><component id="panel" name="Panel.xml" path="/"/><component id="sl" name="Slider.xml" path="/"/><component id="pg" name="Progress.xml" path="/"/><component id="cb" name="Choice.xml" path="/"/><component id="form" name="Form.xml" path="/"/><component id="opts" name="Settings.xml" path="/"/></resources></packageDescription>"#).unwrap();
+    fs::write(assets.join("package.xml"),r#"<packageDescription id="abcdefgh"><resources><component id="a1" name="A.xml" path="/"/><image id="i1" name="sample.png" path="/"/><font id="glyph19" name="sample.fnt" path="/"/><component id="z1" name="Z.xml" path="/"/><sound id="s1" name="tone.wav" path="/"/><movieclip id="m1" name="sample.jta" path="/"/><component id="rt" name="Runtime.xml" path="/"/><component id="panel" name="Panel.xml" path="/"/><component id="sl" name="Slider.xml" path="/"/><component id="pg" name="Progress.xml" path="/"/><component id="cb" name="Choice.xml" path="/"/><component id="form" name="Form.xml" path="/"/><component id="opts" name="Settings.xml" path="/"/></resources></packageDescription>"#).unwrap();
     let mut jta = b"\0\x05yytou\0\0\0f".to_vec();
     jta.extend([10, 0, 0, 0, 0, 0, 0, 0, 0, 9, 0, 7, 1, 0, 0, 0, 2]);
     for row in [[0i16, 0, 0, 9, 7, 0], [0, 0, 0, 0, 0, -1]] {
@@ -42,6 +42,7 @@ fn native_canvas_window() {
     image::RgbaImage::new(9, 7)
         .save(assets.join("sample.png"))
         .unwrap();
+    fs::write(assets.join("sample.fnt"),"info creator=UIBuilder size=10 colored=true\ncommon lineHeight=10\nchar id=48 img=i1 x=0 y=0 width=8 height=10 xoffset=0 yoffset=0 xadvance=9\n").unwrap();
     let png = fs::read(assets.join("sample.png")).unwrap();
     jta.extend([0, 1]);
     jta.extend((png.len() as i32).to_be_bytes());
@@ -91,6 +92,19 @@ fn native_canvas_window() {
         cx.update_window(window.into(), |root, window, cx| {
             let editor = root.downcast::<FixtureWindow>().unwrap().read(cx).0.clone();
             exercise(&editor, window, cx, &file);
+            editor.update(cx, |this, cx| {
+                let index = this
+                    .ws
+                    .entries
+                    .iter()
+                    .position(|v| v.id == "glyph19")
+                    .unwrap();
+                this.open_font(index, cx);
+                this.probe_glyph_edit(cx);
+            });
+            redraw(window, cx);
+            editor.update(cx, |this, cx| this.probe_glyph_return(window, cx));
+            redraw(window, cx);
             // Exercise the desktop policy against an isolated component with predictable contents.
             let root = file.parent().unwrap().parent().unwrap().parent().unwrap();
             let project = fgui_model::Project::open(root)

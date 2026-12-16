@@ -437,6 +437,41 @@ fn catalog_transfer_preserves_references_and_identity() {
     assert!(ws.trash_entries().is_empty());
 }
 #[test]
+fn loader_source_options_history_save_and_reload() {
+    let (dir, _) = fixture();
+    image::RgbaImage::from_pixel(6, 9, image::Rgba([220, 90, 10, 255]))
+        .save(dir.path().join("assets/Basic/Arrow.png"))
+        .unwrap();
+    let mut ws = Workspace::editor(
+        Project::open(dir.path())
+            .unwrap()
+            .with_journal_dir(dir.path().join("logs")),
+    );
+    open(&mut ws, "a1");
+    ws.insert(Insert::Loader, [4, 5]).unwrap();
+    assert!(ws.loader_option("url", "ui://abcdefghabsent").is_err());
+    ws.loader_option("url", "ui://abcdefghi1").unwrap();
+    ws.loader_option("align", "center").unwrap();
+    ws.loader_option("vAlign", "bottom").unwrap();
+    ws.loader_option("fill", "scaleMatchWidth").unwrap();
+    ws.loader_option("shrinkOnly", "true").unwrap();
+    ws.history(false).unwrap();
+    ws.history(true).unwrap();
+    ws.flush_tabs(&[0]).unwrap();
+    ws.reload_active().unwrap();
+    let entry = ws
+        .doc()
+        .unwrap()
+        .elements
+        .iter()
+        .find(|e| e.kind == "loader")
+        .unwrap();
+    assert_eq!(entry.attrs["url"], "ui://abcdefghi1");
+    assert_eq!(entry.attrs["shrinkOnly"], "true");
+    assert_eq!(entry.attrs["fill"], "scaleMatchWidth");
+    assert_eq!(entry.attrs["align"], "center");
+}
+#[test]
 fn branch_review_uses_ids_rechecks_both_files_and_undoes_as_one() {
     let (tmp, ws) = fixture();
     let main = tmp.path().join("assets/Basic/Panel/A.xml");

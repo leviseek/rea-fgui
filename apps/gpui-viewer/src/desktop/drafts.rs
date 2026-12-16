@@ -248,6 +248,9 @@ impl Editor {
         }
     }
     pub(super) fn can_close_editor(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.font_blocks_close(cx) {
+            return false;
+        }
         if self.changed_input(cx) || self.unsaved() {
             self.status = "仍有未保存输入，请保存或取消后再关闭窗口".into();
             if self.ws.buffered {

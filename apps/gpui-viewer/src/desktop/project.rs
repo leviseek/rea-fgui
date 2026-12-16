@@ -1109,6 +1109,25 @@ fn toolbar_assets_validate_order_roundtrip_and_no_overwrite() {
     let font = ws.project.read_font("UI", &ws.entries[idx].id).unwrap();
     assert_eq!(font.state.glyphs.len(), 2);
     assert_eq!(font.state.glyphs[1].xadvance, 7);
+    let s = &font.state;
+    let mut glyphs = s.glyphs.clone();
+    glyphs[0].xoffset = -1;
+    ws.project
+        .save_font(
+            "UI",
+            &font.id,
+            &fgui_model::FontEdit {
+                size: s.size,
+                line_height: s.line_height,
+                default_advance: s.default_advance,
+                resizable: s.resizable,
+                colored: s.colored,
+                glyphs,
+            },
+            Some(&font.hash),
+            false,
+        )
+        .unwrap();
     let registry = root.join("assets/UI/package.xml");
     let source = std::fs::read_to_string(&registry).unwrap();
     let mut doc = fgui_xml::parse(&source).unwrap();

@@ -83,7 +83,7 @@ impl Workspace {
     }
 }
 impl Workspace {
-    pub(super) fn checked_project(&self) -> Result<Project, String> {
+    pub(crate) fn checked_project(&self) -> Result<Project, String> {
         let reload = || -> Result<Project, String> {
             let mut project =
                 Project::open_branch(&self.project.root, self.project.branch.as_deref())

@@ -1039,6 +1039,7 @@ impl Workspace {
                         | "points"
                         | "sides"
                         | "startAngle"
+                        | "distances"
                         | "fillColor"
                         | "lineColor"
                         | "fontSize"
@@ -1154,7 +1155,7 @@ impl Workspace {
         if key == "fontSize" && !value.parse::<u16>().is_ok_and(|n| n > 0) {
             return Err("字号必须为正整数".into());
         }
-        if matches!(key, "sides" | "startAngle") {
+        if matches!(key, "sides" | "startAngle" | "distances") {
             if node.kind != "graph"
                 || !matches!(
                     node.attrs.get("type").map(String::as_str),
@@ -1163,7 +1164,37 @@ impl Workspace {
             {
                 return Err("请选择正多边形".into());
             }
-            if key == "sides" {
+            if key == "distances" {
+                if value.trim().is_empty() {
+                    if old.is_none() {
+                        return Err("当前已使用默认半径".into());
+                    }
+                    return Ok(Command::Set(SetOp {
+                        package: self.project.packages[entry.package].info.dir.clone(),
+                        component: entry.id.clone(),
+                        element: node.id.clone(),
+                        attrs: BTreeMap::new(),
+                        remove: vec![key.into()],
+                    }));
+                }
+                let sides = node
+                    .attrs
+                    .get("sides")
+                    .map_or(Some(3), |s| s.parse::<usize>().ok())
+                    .filter(|n| (3..=1024).contains(n))
+                    .ok_or("请先修正边数")?;
+                if value.split(',').count() != sides
+                    || !value.split(',').all(|v| {
+                        v.trim()
+                            .parse::<f64>()
+                            .is_ok_and(|v| (0.0..=1.0).contains(&v))
+                    })
+                {
+                    return Err(format!(
+                        "请输入 {sides} 个 0 到 1 的半径倍率，用英文逗号分隔"
+                    ));
+                }
+            } else if key == "sides" {
                 if node.attrs.get("distances").is_some_and(|s| !s.is_empty()) {
                     return Err("存在逐顶点半径，不能改变边数".into());
                 }
@@ -1463,6 +1494,7 @@ pub fn editable(key: &str, value: &str) -> bool {
             | "points"
             | "sides"
             | "startAngle"
+            | "distances"
             | "fontSize"
             | "font"
             | "text"

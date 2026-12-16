@@ -160,6 +160,7 @@ struct Editor {
     folder_scroll: gpui::UniformListScrollHandle,
     file_scroll: gpui::UniformListScrollHandle,
     thumbnail_size: Option<u16>,
+    library_width: f32,
     follow_document: bool,
     zen: bool,
     runtime: Option<runtime::Runtime>,
@@ -263,6 +264,7 @@ impl Editor {
             folder_scroll: Default::default(),
             file_scroll: Default::default(),
             thumbnail_size: None,
+            library_width: 0.,
             follow_document: false,
             zen: false,
             preview: Preview::default(),
@@ -760,13 +762,23 @@ impl Editor {
                             .as_ref()
                             .and_then(|s| s.files.iter().position(|&i| Some(i) == index))
                             .unwrap_or(0);
-                        this.file_scroll
-                            .scroll_to_item(row, gpui::ScrollStrategy::Center);
+                        this.file_scroll.scroll_to_item(
+                            row / this.file_columns(),
+                            gpui::ScrollStrategy::Center,
+                        );
                         cx.notify();
                     })),
             );
         }
         bar
+    }
+    fn file_columns(&self) -> usize {
+        // Split panes share the dock; leave room for the separator and scroll rail.
+        self.thumbnail_size.map_or(1, |side| {
+            ((self.library_width * 0.5 - 20.) / (f32::from(side) + 16.).max(54.))
+                .floor()
+                .max(1.) as usize
+        })
     }
     fn scroll_resource(&self, row: usize) {
         if let Some(split) = &self.ws.split_library {
@@ -784,7 +796,7 @@ impl Editor {
                 .position(|&e| self.ws.rows[row].entry == Some(e))
             {
                 self.file_scroll
-                    .scroll_to_item(i, gpui::ScrollStrategy::Center);
+                    .scroll_to_item(i / self.file_columns(), gpui::ScrollStrategy::Center);
             }
         } else {
             self.library_scroll
@@ -800,6 +812,8 @@ impl Editor {
         cx: &mut Context<Self>,
     ) -> Div {
         let thumbnails = files && self.thumbnail_size.is_some();
+        let columns = if thumbnails { self.file_columns() } else { 1 };
+        let grid = columns > 1;
         let thumb = f32::from(self.thumbnail_size.unwrap_or(46));
         let (id, scroll) = if folders {
             ("resource-folders", &self.folder_scroll)
@@ -827,134 +841,142 @@ impl Editor {
         .child(
             uniform_list(
                 id,
-                count,
+                count.div_ceil(columns),
                 cx.processor(move |this, range: std::ops::Range<usize>, _, cx| {
                     let mut pinned = this.docks.favorites.iter().skip(range.start);
-                    range
-                        .map(|i| {
-                            let favorite;
-                            let row = if favorites {
-                                let entry = *pinned.next().expect("visible favorite");
-                                let e = &this.ws.entries[entry];
+                    let mut cell = |i: usize| {
+                        let favorite;
+                        let row = if favorites {
+                            let entry = *pinned.next().expect("visible favorite");
+                            let e = &this.ws.entries[entry];
+                            favorite = crate::workspace::Row {
+                                label: e.path.clone(),
+                                key: String::new(),
+                                depth: 0,
+                                entry: Some(entry),
+                            };
+                            &favorite
+                        } else if folders || files {
+                            let split = this.ws.split_library.as_ref().expect("split library");
+                            if folders {
+                                &this.ws.rows[split.folders[i]]
+                            } else {
+                                let index = split.files[i];
+                                let e = &this.ws.entries[index];
                                 favorite = crate::workspace::Row {
-                                    label: e.path.clone(),
-                                    key: String::new(),
+                                    label: e.name.clone(),
+                                    key: e.path.clone(),
                                     depth: 0,
-                                    entry: Some(entry),
+                                    entry: Some(index),
                                 };
                                 &favorite
-                            } else if folders || files {
-                                let split = this.ws.split_library.as_ref().expect("split library");
-                                if folders {
-                                    &this.ws.rows[split.folders[i]]
-                                } else {
-                                    let index = split.files[i];
-                                    let e = &this.ws.entries[index];
-                                    favorite = crate::workspace::Row {
-                                        label: e.name.clone(),
-                                        key: e.path.clone(),
-                                        depth: 0,
-                                        entry: Some(index),
-                                    };
-                                    &favorite
-                                }
-                            } else {
-                                &this.ws.rows[i]
-                            };
-                            let key = row.key.clone();
-                            let entry = row.entry;
-                            let selected = if folders {
-                                this.ws
-                                    .split_library
-                                    .as_ref()
-                                    .is_some_and(|s| s.folder == key)
-                            } else if files {
-                                this.project_tools
-                                    .selected
-                                    .or_else(|| this.ws.doc().map(|d| d.entry))
-                                    == entry
-                            } else {
-                                entry.is_some() && this.ws.doc().map(|d| d.entry) == entry
-                            };
-                            let (prefix, color) = match entry {
-                                None => (if this.ws.folded(&key) { "▸" } else { "▾" }, 0x93cfff),
-                                Some(j) if this.listening == Some(j) => ("停止", 0xffbd82),
-                                Some(j) if this.resource_kind(j) == "sound" => ("试听", 0x72dbc2),
-                                Some(j) if this.resource_kind(j) == "movieclip" => {
-                                    ("动画", 0x72dbc2)
-                                }
-                                Some(j) if this.ws.entries[j].component => ("◇", 0xeff4ff),
-                                _ => ("·", 0x96a7ba),
-                            };
-                            div()
-                                .id((id, i))
-                                .w_full()
-                                .relative()
-                                .when_some(this.skin.as_ref(), |d, s| {
-                                    d.h(px(if thumbnails {
+                            }
+                        } else {
+                            &this.ws.rows[i]
+                        };
+                        let key = row.key.clone();
+                        let entry = row.entry;
+                        let selected = if folders {
+                            this.ws
+                                .split_library
+                                .as_ref()
+                                .is_some_and(|s| s.folder == key)
+                        } else if files {
+                            this.project_tools
+                                .selected
+                                .or_else(|| this.ws.doc().map(|d| d.entry))
+                                == entry
+                        } else {
+                            entry.is_some() && this.ws.doc().map(|d| d.entry) == entry
+                        };
+                        let (prefix, color) = match entry {
+                            None => (if this.ws.folded(&key) { "▸" } else { "▾" }, 0x93cfff),
+                            Some(j) if this.listening == Some(j) => ("停止", 0xffbd82),
+                            Some(j) if this.resource_kind(j) == "sound" => ("试听", 0x72dbc2),
+                            Some(j) if this.resource_kind(j) == "movieclip" => ("动画", 0x72dbc2),
+                            Some(j) if this.ws.entries[j].component => ("◇", 0xeff4ff),
+                            _ => ("·", 0x96a7ba),
+                        };
+                        div()
+                            .id((id, i))
+                            .w_full()
+                            .relative()
+                            .when_some(this.skin.as_ref(), |d, s| {
+                                d.h(px(if thumbnails {
+                                    if grid {
+                                        thumb + 28.
+                                    } else {
                                         thumb + 10.
-                                    } else {
-                                        s.part("tree", selected).size[1] as f32
-                                    }))
-                                    .when(selected, |d| {
-                                        d.child(
-                                            div()
-                                                .absolute()
-                                                .inset_0()
-                                                .right(px(1.))
-                                                .bg(rgb(0x3b4b67)),
-                                        )
-                                    })
+                                    }
+                                } else {
+                                    s.part("tree", selected).size[1] as f32
+                                }))
+                                .when(selected, |d| {
+                                    d.child(
+                                        div().absolute().inset_0().right(px(1.)).bg(rgb(0x3b4b67)),
+                                    )
                                 })
-                                .pl(px(12. + row.depth as f32 * 14.))
-                                .py_1()
-                                .truncate()
-                                .cursor_pointer()
-                                .flex()
-                                .items_center()
-                                .gap_2()
-                                .when(this.skin.is_none(), |d| d.h(px(28.)))
-                                .when(this.skin.is_some(), |d| {
-                                    // The tree reserves space for the expander on leaves too.
-                                    let prefix_width = match entry {
-                                        None => 12.,
-                                        Some(i) if this.resource_kind(i) == "sound" => 2.,
-                                        Some(_) if files => 0.,
-                                        Some(_) => 13.,
-                                    };
-                                    d.py_0()
-                                        .gap_1()
-                                        .pl(px(prefix_width + row.depth as f32 * 14.))
-                                })
-                                .pr_2()
-                                .text_size(px(13.))
-                                .when(selected && this.skin.is_none(), |s| {
-                                    s.bg(rgb(workbench::SELECTED))
-                                })
-                                .when(this.skin.is_some(), |d| {
-                                    d.text_xs().text_color(rgb(if selected {
-                                        0xffffff
-                                    } else {
-                                        0xbdbdbd
-                                    }))
-                                })
-                                .hover(|s| s.bg(rgb(workbench::LINE)))
-                                .child(
-                                    div()
-                                        .flex_none()
-                                        .text_size(px(12.))
-                                        .text_color(rgb(color))
-                                        .when(
-                                            this.skin.is_none()
-                                                || entry.is_some_and(|j| {
+                            })
+                            .pl(px(12. + row.depth as f32 * 14.))
+                            .py_1()
+                            .truncate()
+                            .cursor_pointer()
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .when(this.skin.is_none(), |d| d.h(px(28.)))
+                            .when(this.skin.is_some(), |d| {
+                                // The tree reserves space for the expander on leaves too.
+                                let prefix_width = match entry {
+                                    None => 12.,
+                                    Some(i) if this.resource_kind(i) == "sound" => 2.,
+                                    Some(_) if files => 0.,
+                                    Some(_) => 13.,
+                                };
+                                d.py_0()
+                                    .gap_1()
+                                    .pl(px(prefix_width + row.depth as f32 * 14.))
+                            })
+                            .pr_2()
+                            .when(grid, |d| {
+                                d.flex_col()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .px(px(2.))
+                                    .py(px(3.))
+                                    .gap(px(2.))
+                            })
+                            .text_size(px(13.))
+                            .when(selected && this.skin.is_none(), |s| {
+                                s.bg(rgb(workbench::SELECTED))
+                            })
+                            .when(this.skin.is_some(), |d| {
+                                d.text_xs().text_color(rgb(if selected {
+                                    0xffffff
+                                } else {
+                                    0xbdbdbd
+                                }))
+                            })
+                            .hover(|s| s.bg(rgb(workbench::LINE)))
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .text_size(px(12.))
+                                    .text_color(rgb(color))
+                                    .when(
+                                        this.skin.is_none()
+                                            || !grid
+                                                && entry.is_some_and(|j| {
                                                     this.resource_kind(j) == "sound"
                                                 }),
-                                            |d| d.child(prefix),
-                                        ),
-                                )
-                                .when_some(this.skin.as_ref(), |d, s| {
-                                    let kind =
-                                        entry.map(|i| this.resource_kind(i)).unwrap_or_else(|| {
+                                        |d| d.child(prefix),
+                                    ),
+                            )
+                            .when_some(this.skin.as_ref(), |d, s| {
+                                let kind =
+                                    entry
+                                        .map(|i| this.resource_kind(i))
+                                        .unwrap_or_else(|| {
                                             match (row.depth == 0, this.ws.folded(&row.key)) {
                                                 (true, true) => "package",
                                                 (true, false) => "package_open",
@@ -962,167 +984,185 @@ impl Editor {
                                                 _ => "folder_open",
                                             }
                                         });
-                                    let exported = entry.is_some_and(|i| {
-                                        let e = &this.ws.entries[i];
-                                        this.ws.project.packages[e.package].info.resources
-                                            [e.resource]
-                                            .exported
-                                    });
-                                    let icon = if thumbnails && kind == "image" {
-                                        use gpui::StyledImage as _;
-                                        let e = &this.ws.entries[entry.expect("image entry")];
-                                        let pkg = &this.ws.project.packages[e.package];
-                                        let path =
-                                            pkg.resource_file(&pkg.info.resources[e.resource]);
-                                        div().size(px(thumb)).flex_none().bg(rgb(0x292929)).child(
-                                            gpui::img(path)
-                                                .size_full()
-                                                .object_fit(gpui::ObjectFit::Contain)
-                                                .with_fallback(|| {
-                                                    div()
-                                                        .text_xs()
-                                                        .child("无预览")
-                                                        .into_any_element()
-                                                }),
-                                        )
-                                    } else if thumbnails {
-                                        div()
-                                            .size(px(thumb))
-                                            .flex_none()
-                                            .flex()
-                                            .items_center()
-                                            .justify_center()
-                                            .child(s.icon(kind))
-                                    } else {
-                                        s.icon(kind).size(px(16.))
-                                    };
-                                    d.when(entry.is_none(), |d| {
-                                        d.child(
-                                            s.part("expander", !this.ws.folded(&row.key))
-                                                .layer()
-                                                .absolute()
-                                                .left(px(row.depth as f32 * 14. - 1.))
-                                                .top(px(3.)),
-                                        )
-                                    })
-                                    .child(
-                                        icon.relative().when(exported, |icon| {
-                                            icon.child(
-                                                s.panel_icon("export_mark")
-                                                    .size(px(6.))
-                                                    .absolute()
-                                                    .right(px(-2.))
-                                                    .bottom(px(-2.)),
-                                            )
-                                        }),
+                                let exported = entry.is_some_and(|i| {
+                                    let e = &this.ws.entries[i];
+                                    this.ws.project.packages[e.package].info.resources[e.resource]
+                                        .exported
+                                });
+                                let icon = if thumbnails && kind == "image" {
+                                    use gpui::StyledImage as _;
+                                    let e = &this.ws.entries[entry.expect("image entry")];
+                                    let pkg = &this.ws.project.packages[e.package];
+                                    let path = pkg.resource_file(&pkg.info.resources[e.resource]);
+                                    div().size(px(thumb)).flex_none().bg(rgb(0x292929)).child(
+                                        gpui::img(path)
+                                            .size_full()
+                                            .object_fit(gpui::ObjectFit::Contain)
+                                            .with_fallback(|| {
+                                                div().text_xs().child("无预览").into_any_element()
+                                            }),
                                     )
-                                })
-                                .child(
+                                } else if thumbnails {
                                     div()
-                                        .flex_1()
-                                        .min_w_0()
-                                        .truncate()
+                                        .size(px(thumb))
+                                        .flex_none()
                                         .flex()
                                         .items_center()
-                                        .child(if let Some(skin) = &this.skin {
-                                            let text = if entry
-                                                .is_some_and(|i| this.ws.entries[i].component)
-                                            {
-                                                row.label.trim_end_matches(".xml")
-                                            } else {
-                                                row.label.as_str()
-                                            };
-                                            skin.latin_label(
-                                                text,
-                                                if selected { 0xffffff } else { 0xbdbdbd },
-                                                4.,
-                                            )
-                                        } else {
-                                            div().truncate().child(row.label.clone())
-                                        }),
-                                )
-                                .when_some(
-                                    entry.filter(|&j| {
-                                        let e = &this.ws.entries[j];
-                                        matches!(
-                                            this.ws.project.packages[e.package].info.resources
-                                                [e.resource]
-                                                .kind
-                                                .as_str(),
-                                            "component" | "image"
-                                        )
-                                    }),
-                                    |view, j| {
-                                        view.on_drag(
-                                            ResourceDrag {
-                                                entry: j,
-                                                label: row.label.clone(),
-                                            },
-                                            |drag, _, _, cx| cx.new(|_| drag.clone()),
-                                        )
-                                    },
-                                )
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    if !this.editing.as_ref().is_some_and(|(key, _)| {
-                                        matches!(
-                                            key.as_str(),
-                                            "重命名资源" | "移动资源" | "图片缩放" | "导出标记"
-                                        )
-                                    }) {
-                                        this.project_tools.selected = entry;
-                                    }
-                                    match entry {
-                                        None if folders => {
-                                            this.ws.choose_folder(&key);
-                                            this.file_scroll
-                                                .scroll_to_item(0, gpui::ScrollStrategy::Top);
-                                        }
-                                        None => this.ws.toggle(&key),
-                                        Some(j)
-                                            if this.resource_kind(j) == "font"
-                                                && this.ws.entries[j]
-                                                    .name
-                                                    .to_ascii_lowercase()
-                                                    .ends_with(".fnt") =>
-                                        {
-                                            this.open_font(j, cx)
-                                        }
-                                        Some(j) if this.resource_kind(j) == "movieclip" => {
-                                            this.open_movie(j, cx)
-                                        }
-                                        Some(j) if this.resource_kind(j) == "sound" => {
-                                            this.audition_sound(j, cx);
-                                        }
-                                        Some(j) if !this.ws.entries[j].component => {
-                                            let e = &this.ws.entries[j];
-                                            let res = &this.ws.project.packages[e.package]
-                                                .info
-                                                .resources[e.resource];
-                                            this.status = format!(
-                                                "{}   ·   {}   ·   {}",
-                                                e.path, res.kind, res.id
-                                            );
-                                            if let (Some([x, y, w, h]), Some(iw), Some(ih)) =
-                                                (res.scale9, res.width, res.height)
-                                            {
-                                                let size = [iw as f64, ih as f64];
-                                                let parts = fgui_render::nine_slice(
-                                                    size,
-                                                    size,
-                                                    [x, y, w, h].map(f64::from),
-                                                );
-                                                this.status.push_str(&format!(
-                                                    "   ·   九宫格 {} 片",
-                                                    parts.len()
-                                                ));
-                                            }
-                                        }
-                                        Some(j) => {
-                                            this.open_tab(j, cx);
-                                        }
-                                    }
-                                    cx.notify();
+                                        .justify_center()
+                                        .child(s.icon(kind))
+                                } else {
+                                    s.icon(kind).size(px(16.))
+                                };
+                                d.when(entry.is_none(), |d| {
+                                    d.child(
+                                        s.part("expander", !this.ws.folded(&row.key))
+                                            .layer()
+                                            .absolute()
+                                            .left(px(row.depth as f32 * 14. - 1.))
+                                            .top(px(3.)),
+                                    )
+                                })
+                                .child(icon.relative().when(exported, |icon| {
+                                    icon.child(
+                                        s.panel_icon("export_mark")
+                                            .size(px(6.))
+                                            .absolute()
+                                            .right(px(-2.))
+                                            .bottom(px(-2.)),
+                                    )
                                 }))
+                            })
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .truncate()
+                                    .flex()
+                                    .items_center()
+                                    .when(grid, |d| d.w_full().justify_center())
+                                    .child(if grid {
+                                        div().truncate().text_xs().child(
+                                            if this.listening == entry {
+                                                "停止试听".to_owned()
+                                            } else {
+                                                row.label.clone()
+                                            },
+                                        )
+                                    } else if let Some(skin) = &this.skin {
+                                        let text = if entry
+                                            .is_some_and(|i| this.ws.entries[i].component)
+                                        {
+                                            row.label.trim_end_matches(".xml")
+                                        } else {
+                                            row.label.as_str()
+                                        };
+                                        skin.latin_label(
+                                            text,
+                                            if selected { 0xffffff } else { 0xbdbdbd },
+                                            4.,
+                                        )
+                                    } else {
+                                        div().truncate().child(row.label.clone())
+                                    }),
+                            )
+                            .when_some(
+                                entry.filter(|&j| {
+                                    let e = &this.ws.entries[j];
+                                    matches!(
+                                        this.ws.project.packages[e.package].info.resources
+                                            [e.resource]
+                                            .kind
+                                            .as_str(),
+                                        "component" | "image"
+                                    )
+                                }),
+                                |view, j| {
+                                    view.on_drag(
+                                        ResourceDrag {
+                                            entry: j,
+                                            label: row.label.clone(),
+                                        },
+                                        |drag, _, _, cx| cx.new(|_| drag.clone()),
+                                    )
+                                },
+                            )
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                if !this.editing.as_ref().is_some_and(|(key, _)| {
+                                    matches!(
+                                        key.as_str(),
+                                        "重命名资源" | "移动资源" | "图片缩放" | "导出标记"
+                                    )
+                                }) {
+                                    this.project_tools.selected = entry;
+                                }
+                                match entry {
+                                    None if folders => {
+                                        this.ws.choose_folder(&key);
+                                        this.file_scroll
+                                            .scroll_to_item(0, gpui::ScrollStrategy::Top);
+                                    }
+                                    None => this.ws.toggle(&key),
+                                    Some(j)
+                                        if this.resource_kind(j) == "font"
+                                            && this.ws.entries[j]
+                                                .name
+                                                .to_ascii_lowercase()
+                                                .ends_with(".fnt") =>
+                                    {
+                                        this.open_font(j, cx)
+                                    }
+                                    Some(j) if this.resource_kind(j) == "movieclip" => {
+                                        this.open_movie(j, cx)
+                                    }
+                                    Some(j) if this.resource_kind(j) == "sound" => {
+                                        this.audition_sound(j, cx);
+                                    }
+                                    Some(j) if !this.ws.entries[j].component => {
+                                        let e = &this.ws.entries[j];
+                                        let res = &this.ws.project.packages[e.package]
+                                            .info
+                                            .resources[e.resource];
+                                        this.status = format!(
+                                            "{}   ·   {}   ·   {}",
+                                            e.path, res.kind, res.id
+                                        );
+                                        if let (Some([x, y, w, h]), Some(iw), Some(ih)) =
+                                            (res.scale9, res.width, res.height)
+                                        {
+                                            let size = [iw as f64, ih as f64];
+                                            let parts = fgui_render::nine_slice(
+                                                size,
+                                                size,
+                                                [x, y, w, h].map(f64::from),
+                                            );
+                                            this.status.push_str(&format!(
+                                                "   ·   九宫格 {} 片",
+                                                parts.len()
+                                            ));
+                                        }
+                                    }
+                                    Some(j) => {
+                                        this.open_tab(j, cx);
+                                    }
+                                }
+                                cx.notify();
+                            }))
+                    };
+                    range
+                        .map(|row| {
+                            if !grid {
+                                return cell(row).into_any_element();
+                            }
+                            let start = row * columns;
+                            let mut line = div().w_full().flex().pr(px(10.)).h(px(thumb + 28.));
+                            for i in start..start + columns {
+                                line = if i < count {
+                                    line.child(cell(i))
+                                } else {
+                                    line.child(div().flex_1().min_w_0().px(px(2.)))
+                                };
+                            }
+                            line.into_any_element()
                         })
                         .collect()
                 }),
@@ -2088,6 +2128,8 @@ impl Editor {
                             format!("{path} · {help}")
                         } else if key == "sides" {
                             "正多边形边数 · 3 到 1024".into()
+                        } else if key == "distances" {
+                            "每个顶点一个倍率（0–1），用英文逗号分隔 · 留空恢复默认".into()
                         } else if key == "startAngle" {
                             "起始角（度）· 从右侧沿顺时针旋转".into()
                         } else if key == "points" {
@@ -3001,6 +3043,7 @@ impl Render for Editor {
             cx.drop_image(old, Some(window));
         }
         let width = f32::from(window.viewport_size().width);
+        self.library_width = self.skin.as_ref().map_or(248., |s| s.dock_widths(width).0);
         // Library absorbs vertical growth. Keep the two lower docks usable on small windows.
         let height = f32::from(window.viewport_size().height);
         let lower_dock = if height > 0. {
@@ -3445,7 +3488,7 @@ impl Render for Editor {
                                 .w(px(if compact && self.skin.is_none() {
                                     202.
                                 } else {
-                                    self.skin.as_ref().map_or(248., |s| s.dock_widths(width).0)
+                                    self.library_width
                                 }))
                                 .flex()
                                 .flex_col()

@@ -88,6 +88,62 @@ fn coords(p: Point<Pixels>) -> [f32; 2] {
     [p.x.into(), p.y.into()]
 }
 
+// Use screen-space hit tolerance so editing feels the same at any zoom.
+fn edit_polygon(
+    raw: &str,
+    points: &[[f32; 2]],
+    t: Transform,
+    pos: [f32; 2],
+    remove: bool,
+) -> Result<String, String> {
+    let mut fields: Vec<_> = raw.split(',').map(str::to_owned).collect();
+    let [x, y] = t.local(pos);
+    let dist = |[u, v]: [f32; 2]| (x - u).hypot(y - v) * t.scale;
+    if remove {
+        if points.len() <= 3 {
+            return Err("多边形至少保留三个顶点".into());
+        }
+        let (i, _) = points
+            .iter()
+            .enumerate()
+            .map(|(i, &p)| (i, dist(p)))
+            .filter(|(_, d)| *d <= 7.)
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .ok_or("请按住 Alt 点击顶点")?;
+        fields.drain(2 * i..2 * i + 2);
+    } else {
+        if points.len() >= 1024 {
+            return Err("多边形最多 1024 个顶点".into());
+        }
+        let (i, f, _) = points
+            .iter()
+            .enumerate()
+            .filter_map(|(i, &[u, v])| {
+                let [a, b] = points[(i + 1) % points.len()];
+                let (dx, dy) = (a - u, b - v);
+                let f = ((x - u) * dx + (y - v) * dy) / (dx * dx + dy * dy);
+                let d = dist([u + f * dx, v + f * dy]);
+                (f > 0. && f < 1. && d <= 7. && dist([u, v]) > 7. && dist([a, b]) > 7.)
+                    .then_some((i, f, d))
+            })
+            .min_by(|a, b| a.2.total_cmp(&b.2))
+            .ok_or("请按住 Shift 点击边的中段，必要时放大画布")?;
+        let pair = [0, 1].map(|axis| {
+            let at = |k: usize| {
+                fields[k * 2 + axis]
+                    .trim()
+                    .parse::<f32>()
+                    .expect("validated polygon")
+            };
+            let start = at(i);
+            (start + (at((i + 1) % points.len()) - start) * f).to_string()
+        });
+        let slot = 2 * (i + 1);
+        fields.splice(slot..slot, pair);
+    }
+    Ok(fields.join(","))
+}
+
 #[derive(Default)]
 struct Guides {
     axes: [Vec<i32>; 2],
@@ -387,7 +443,7 @@ impl Editor {
         stage.hand_tool = false;
         stage.transform_tool = !stage.transform_tool;
         self.status = if stage.transform_tool && vertices(&self.ws, &stage.hits, None).is_some() {
-            "拖动橙色顶点 · Esc 取消 · R 退出"
+            "拖动顶点 · Shift 点边加点 · Alt 点顶点删除 · Esc 取消 · R 退出"
         } else if stage.transform_tool {
             "变换 · 绿色旋转，橙色轴心，R 退出"
         } else {
@@ -477,6 +533,35 @@ impl Editor {
             });
             cx.notify();
             return;
+        }
+        if self.preview.stage.transform_tool
+            && !e.modifiers.control
+            && (e.modifiers.alt ^ e.modifiers.shift)
+            && self.preview.stage.gesture.is_none()
+        {
+            let stage = &self.preview.stage;
+            if let Some(points) = vertices(&self.ws, &stage.hits, None) {
+                let doc = self.ws.doc().expect("editable polygon");
+                let raw = &doc.elements[doc.node].attrs["points"];
+                let remove = e.modifiers.alt;
+                let edited =
+                    edit_polygon(raw, &points, stage.transform(), coords(e.position), remove);
+                if self.leave(cx) {
+                    window.focus(&self.canvas_focus);
+                    self.status = edited
+                        .and_then(|value| self.ws.save("points", &value))
+                        .map(|_| {
+                            if remove {
+                                "已删除顶点".into()
+                            } else {
+                                "已沿边插入顶点".into()
+                            }
+                        })
+                        .unwrap_or_else(|e| e);
+                    cx.notify();
+                }
+                return;
+            }
         }
         if self.preview.stage.transform_tool
             && !e.modifiers.alt

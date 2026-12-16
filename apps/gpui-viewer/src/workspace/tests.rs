@@ -1044,6 +1044,28 @@ fn regular_graph_edit_render_and_undo() {
             .pixels
     };
     assert_eq!(render(&ws)[(20, 2)][0], 255);
+    let square = fs::read(&file).unwrap();
+    for invalid in [
+        "1,1,1",
+        "0.5,1,1,1,1",
+        "1,NaN,0,1",
+        "1,-0.1,1,1",
+        "1,1,1,1.01",
+    ] {
+        assert!(ws.save("distances", invalid).is_err());
+    }
+    assert_eq!(fs::read(&file).unwrap(), square);
+    ws.save("distances", "1,1,1,0.5").unwrap();
+    assert_eq!(render(&ws)[(20, 2)][0], 32);
+    assert!(ws.save("sides", "5").is_err());
+    ws.save("distances", "").unwrap();
+    assert!(!fs::read_to_string(&file).unwrap().contains("distances="));
+    assert_eq!(render(&ws)[(20, 2)][0], 255);
+    ws.save("sides", "5").unwrap();
+    for _ in 0..3 {
+        ws.history(false).unwrap();
+    }
+    assert_eq!(fs::read(&file).unwrap(), square);
     ws.save("startAngle", "45").unwrap();
     assert_eq!(render(&ws)[(20, 2)][0], 32);
     assert_eq!(render(&ws)[(20, 20)][0], 255);
@@ -1539,6 +1561,7 @@ fn object_toolbar_insertions_round_trip() {
         (Insert::InputText, "text"),
         (Insert::List, "list"),
         (Insert::Loader, "loader"),
+        (Insert::Loader3D, "loader3D"),
     ] {
         let before = fs::read(&file).unwrap();
         let count = ws.doc().unwrap().elements.len();

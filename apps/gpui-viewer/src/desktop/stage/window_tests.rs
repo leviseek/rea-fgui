@@ -356,6 +356,28 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         let triangle = fs::read(file).unwrap();
         let top = at(center[0], y as f32);
         let moved = at(center[0] + 6., y as f32 + 5.);
+        let mut delete = down(top);
+        delete.modifiers.alt = true;
+        this.canvas_down(&delete, window, cx);
+        assert_eq!(fs::read(file).unwrap(), triangle);
+        let midpoint = at(center[0] - 10., y as f32 + 15.);
+        let mut add = down(midpoint);
+        add.modifiers.shift = true;
+        this.canvas_down(&add, window, cx);
+        let quad = fs::read_to_string(file).unwrap();
+        assert!(
+            quad.contains(r#"points="20,0,40,30,0,30,10,15""#),
+            "{}: {quad}",
+            this.status
+        );
+        let mut delete = down(midpoint);
+        delete.modifiers.alt = true;
+        this.canvas_down(&delete, window, cx);
+        assert_eq!(fs::read(file).unwrap(), triangle);
+        this.ws.history(false).unwrap();
+        assert_eq!(fs::read_to_string(file).unwrap(), quad);
+        this.ws.history(false).unwrap();
+        assert_eq!(fs::read(file).unwrap(), triangle);
         this.canvas_down(&down(top), window, cx);
         this.preview
             .stage
@@ -518,6 +540,21 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
                         .width
                 ) > 0.
             );
+            this.thumbnail_size = Some(30);
+            let entry = this.ws.doc().unwrap().entry;
+            let row = this.ws.fold_library(Some(entry)).unwrap();
+            this.scroll_resource(row);
+            cx.notify();
+        });
+        redraw(window, cx);
+        editor.update(cx, |this, cx| {
+            assert!(
+                this.file_columns() > 1,
+                "small thumbnails should form a grid at dock width {}",
+                this.library_width
+            );
+            let list = this.file_scroll.0.borrow().base_handle.bounds();
+            assert!(f32::from(list.size.height) > 0.);
             this.thumbnail_size = None;
             this.ws.set_split_library(false);
             this.docks.favorites.clear();

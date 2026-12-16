@@ -8,6 +8,7 @@ pub enum Insert {
     InputText,
     List,
     Loader,
+    Loader3D,
     Graph,
     Resource(usize),
 }
@@ -100,6 +101,7 @@ impl Workspace {
             }
             Insert::List => ("list", "64,40".to_owned()),
             Insert::Loader => ("loader", "64,40".to_owned()),
+            Insert::Loader3D => ("loader3D", "64,40".to_owned()),
             Insert::Graph => {
                 attrs.insert("type".into(), "rect".into());
                 attrs.insert("lineSize".into(), "0".into());

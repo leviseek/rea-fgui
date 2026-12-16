@@ -1037,6 +1037,7 @@ impl Editor {
                 ("inputtext", Insert::InputText),
                 ("list", Insert::List),
                 ("loader", Insert::Loader),
+                ("loader3D", Insert::Loader3D),
             ] {
                 names.push(name);
                 objects = objects.child(obj.target(name).on_click(
@@ -1881,8 +1882,11 @@ impl Skin {
                     .child(panel),
             )
             .when(kind == "regular", |mut panel| {
-                for (key, label, default) in [("sides", "边数", "3"), ("startAngle", "起始角", "0")]
-                {
+                for (key, label, default) in [
+                    ("sides", "边数", "3"),
+                    ("startAngle", "起始角", "0"),
+                    ("distances", "顶点半径", ""),
+                ] {
                     let raw = attrs.get(key).cloned().unwrap_or_else(|| default.into());
                     let locked =
                         key == "sides" && attrs.get("distances").is_some_and(|s| !s.is_empty());
@@ -1899,7 +1903,18 @@ impl Skin {
                                 .justify_center()
                                 .child(self.caption(label, 0xbdbdbd)),
                         )
-                        .child(div().w(px(66.)).bg(rgb(0x454545)).px_1().child(raw.clone()))
+                        .child(
+                            div()
+                                .w(px(if key == "distances" { 160. } else { 66. }))
+                                .truncate()
+                                .bg(rgb(0x454545))
+                                .px_1()
+                                .child(if key == "distances" && raw.is_empty() {
+                                    "默认 · 全部为 1".to_owned()
+                                } else {
+                                    raw.clone()
+                                }),
+                        )
                         .when(locked, |v| v.child("已设置顶点半径"))
                         .when(writable && !locked, |v| {
                             v.cursor_pointer()
@@ -1918,7 +1933,7 @@ impl Skin {
                 let label = format!("顶点坐标 · {count} 个点");
                 panel.child(div().flex().pl(px(87.)).py_1().child(if writable {
                     button("顶点坐标")
-                        .child(format!(" · {count} 个点 · R 拖动"))
+                        .child(format!(" · {count} 个点 · R 编辑"))
                         .on_click(cx.listener(move |this, _, w, cx| {
                             this.edit_attribute("points", &raw, w, cx)
                         }))

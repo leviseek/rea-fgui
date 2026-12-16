@@ -415,10 +415,10 @@ fn parse_font(content: &str) -> Result<ParsedFont> {
 
     // 空字体没有 char 行：`info creator=UIBuilder` 仍按 UIBuilder 看待。
     let creator = attr(&info_attrs, "creator").unwrap_or("");
-    let bmfont = !content.lines().any(|line| {
-        line.trim_start().starts_with("char ")
-            && line.split_whitespace().any(|attr| attr.starts_with("img="))
-    }) && (any_page_char || (!any_img && creator != "UIBuilder"));
+    if any_img && chars.iter().any(|c| c.glyph.img.is_none()) {
+        return Err(Error::Parse("不支持混合图集和独立图片的字体".into()));
+    }
+    let bmfont = !any_img && (any_page_char || creator != "UIBuilder");
     let mut state = FontState {
         format: if bmfont { "bmfont" } else { "uibuilder" }.to_string(),
         face: attr(&info_attrs, "face").map(unquote).unwrap_or_default(),
@@ -661,10 +661,13 @@ fn build_font(parsed: &ParsedFont, edit: &FontEdit) -> Result<String> {
                 .filter(|s| !s.is_empty())
                 .ok_or_else(|| Error::Invalid(format!("字符 id={} 没有图片资源", g.id)))?;
             format!(
-                "char id={} img={} xoffset={} yoffset={} xadvance={}",
-                g.id, img, g.xoffset, g.yoffset, g.xadvance
+                "char id={} img={} xoffset={} yoffset={} xadvance={} x={} y={} width={} height={} page={} chnl={}",
+                g.id, img, g.xoffset, g.yoffset, g.xadvance,g.x,g.y,g.width,g.height,g.page,g.chnl
             )
         };
+        if add_at + added > 0 && lines[add_at + added - 1].eol.is_empty() {
+            lines[add_at + added - 1].eol = eol.clone();
+        }
         lines.insert(
             add_at + added,
             Line {

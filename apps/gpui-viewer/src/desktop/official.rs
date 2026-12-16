@@ -30,13 +30,16 @@ pub(super) const CREATE_COMPONENTS: &[(&str, &str, Option<&str>, [i32; 2])] = &[
     ),
     ("tbCreateSlider", "新建滑动条", Some("Slider"), [200, 20]),
 ];
-const ALIGN: [(&str, Layout); 8] = [
+const ALIGN: [(&str, Layout); 11] = [
     ("n33", Layout::Align(0, 0)),
     ("n34", Layout::Align(0, 1)),
     ("n35", Layout::Align(0, 2)),
     ("n36", Layout::Align(1, 0)),
     ("n37", Layout::Align(1, 1)),
     ("n38", Layout::Align(1, 2)),
+    ("n39", Layout::SameSize(0)),
+    ("n40", Layout::SameSize(1)),
+    ("n97", Layout::Grid),
     ("n41", Layout::Distribute(1)),
     ("n96", Layout::Distribute(0)),
 ];
@@ -998,8 +1001,8 @@ impl Editor {
         let mut align = skin.align.layer();
         let mut enabled = Vec::new();
         if self.ws.writable() && count >= 1 {
-            for (i, (name, action)) in ALIGN.into_iter().enumerate() {
-                if i >= 6 && count < 3 {
+            for (name, action) in ALIGN {
+                if !self.ws.layout_available(&self.preview.stage.hits, action) {
                     continue;
                 }
                 enabled.push(name);

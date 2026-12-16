@@ -761,7 +761,7 @@ impl Editor {
             return div();
         }
         let count = self.ws.doc().unwrap().selection().len();
-        use crate::workspace::Layout::{Align, Distribute};
+        use crate::workspace::Layout::{Align, Distribute, Grid, SameSize};
         let actions = [
             ("左齐", Align(0, 0)),
             ("水平居中", Align(0, 1)),
@@ -771,6 +771,9 @@ impl Editor {
             ("底齐", Align(1, 2)),
             ("横向等距", Distribute(0)),
             ("纵向等距", Distribute(1)),
+            ("同宽", SameSize(0)),
+            ("同高", SameSize(1)),
+            ("表格排列", Grid),
         ];
         div()
             .flex()
@@ -781,7 +784,10 @@ impl Editor {
             .children(
                 actions
                     .into_iter()
-                    .take(if count >= 3 { 8 } else { 6 })
+                    .filter(|(_, action)| {
+                        count >= action.minimum()
+                            && self.ws.layout_available(&self.preview.stage.hits, *action)
+                    })
                     .map(|(label, action)| {
                         button(label)
                             .px_1()

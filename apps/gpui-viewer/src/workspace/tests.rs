@@ -145,6 +145,43 @@ fn library_refresh_preserves_open_drafts_and_refuses_external_moves() {
     assert!(!ws.any_dirty());
 }
 #[test]
+fn instance_initial_page_is_local_and_preserves_other_overrides() {
+    let (dir, ws) = fixture();
+    let base = dir.path().join("assets/Basic/Panel");
+    let child = r##"<component size="20,20"><controller name="state" pages="p,Red,q,Blue"/><controller name="theme" pages="n,Normal,d,Dark"/><displayList><graph id="bg" xy="0,0" size="20,20" type="rect" fillColor="#ff0000" lineSize="0"/><graph id="fg" xy="0,0" size="20,20" type="rect" fillColor="#0000ff" lineSize="0"><gearDisplay controller="state" pages="q"/></graph></displayList></component>"##;
+    fs::write(base.join("B.xml"), child).unwrap();
+    let original = r#"<component size="40,20"><displayList><component id="first" src="b1" xy="0,0" controller="theme,d"/><component id="other" src="b1" xy="20,0"/></displayList></component>"#;
+    fs::write(base.join("A.xml"), original).unwrap();
+    let mut ws = Workspace::editor(ws.project);
+    open(&mut ws, "a1");
+    ws.select_only(0);
+    assert!(ws.set_instance_page("state", Some("missing")).is_err());
+    ws.set_instance_page("state", Some("q")).unwrap();
+    assert_eq!(
+        ws.doc().unwrap().elements[0].attrs["controller"],
+        "theme,d,state,q"
+    );
+    assert!(!ws.doc().unwrap().elements[1]
+        .attrs
+        .contains_key("controller"));
+    let frame = fgui_render::Renderer::default()
+        .render(&ws.project, "Basic", "a1")
+        .unwrap();
+    assert_eq!(frame.pixels.get_pixel(10, 10).0, [0, 0, 255, 255]);
+    assert_eq!(frame.pixels.get_pixel(30, 10).0, [255, 0, 0, 255]);
+    ws.set_instance_page("state", None).unwrap();
+    assert_eq!(ws.doc().unwrap().elements[0].attrs["controller"], "theme,d");
+    ws.history(false).unwrap();
+    assert_eq!(fs::read_to_string(base.join("A.xml")).unwrap(), original);
+    ws.flush_tabs(&[0]).unwrap();
+    ws.reload_active().unwrap();
+    assert_eq!(
+        ws.doc().unwrap().elements[0].attrs["controller"],
+        "theme,d,state,q"
+    );
+    assert_eq!(fs::read_to_string(base.join("B.xml")).unwrap(), child);
+}
+#[test]
 fn paging_binding_persists_renames_and_protects_references() {
     let (dir, ws) = fixture();
     let file = dir.path().join("assets/Basic/Panel/A.xml");
@@ -516,6 +553,53 @@ fn branch_review_uses_ids_rechecks_both_files_and_undoes_as_one() {
     assert_eq!(value(&view), "冬季");
     assert!(!view.any_dirty());
     assert_eq!(fs::read_to_string(main).unwrap(), updated);
+}
+#[test]
+fn branch_append_independent_leaves_and_undo_mixed_batch() {
+    let (tmp, ws) = fixture();
+    let main = tmp.path().join("assets/Basic/Panel/A.xml");
+    let orig = fs::read_to_string(&main).unwrap();
+    ws.project.edit_branch("create", "spring", None).unwrap();
+    let mut view = Workspace::editor(
+        Project::open_branch(tmp.path(), Some("spring"))
+            .unwrap()
+            .with_journal_dir(tmp.path().join("logs")),
+    );
+    view.copy_to_branch("Basic", "a1").unwrap();
+    let file = tmp.path().join("assets_spring/Basic/Panel/A.xml");
+    let source=orig.replace("原文","改文").replace("</displayList>",r#"<graph id="z" name="bg" xy="0,0" size="12,8" type="rect"/><text id="a" name="caption" xy="2,2" size="6,4" text="新"/><graph id="x" name="link" xy="2,2" size="6,4"><relation target="z" sidePair="left-left"/></graph><text id="y" name="fontRef" xy="2,2" size="6,4" font="ui://missing"/></displayList>"#);
+    fs::write(&main, &source).unwrap();
+    open(&mut view, "a1");
+    let plan = view.branch_review().unwrap();
+    let chosen = plan
+        .rows
+        .iter()
+        .enumerate()
+        .filter_map(|(i, r)| r.eligible.then_some(i))
+        .collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(chosen.len(), 3, "{:?}", plan.rows);
+    assert!(view
+        .sync_branch_fields(&plan, &(0..plan.rows.len()).collect())
+        .is_err());
+    assert!(!view.any_dirty());
+    view.sync_branch_fields(&plan, &chosen).unwrap();
+    let doc = view.doc().unwrap();
+    let ids: Vec<_> = doc.elements.iter().map(|e| e.id.as_str()).collect();
+    assert!(ids.ends_with(&["z", "a"]));
+    assert_eq!(doc.undo.len(), 1);
+    assert_eq!(fs::read_to_string(&file).unwrap(), orig);
+    view.history(false).unwrap();
+    assert!(!view.any_dirty());
+    view.history(true).unwrap();
+    view.flush_tabs(&[0]).unwrap();
+    view.reload_active().unwrap();
+    assert!(view
+        .doc()
+        .unwrap()
+        .elements
+        .iter()
+        .any(|e| e.id == "a" && e.attrs["text"] == "新"));
+    assert_eq!(fs::read_to_string(main).unwrap(), source);
 }
 #[test]
 fn branch_buffer_history_registration_and_external_conflicts() {
@@ -1130,6 +1214,37 @@ fn resize_handles_keep_the_opposite_edge_and_limit_crossing() {
     let drag = ws.begin_move(1).unwrap();
     assert!(ws.finish_transform(&drag, [2, 2], [1, 1]).is_err());
     assert_eq!(fs::read_to_string(&path).unwrap(), xml);
+}
+#[test]
+fn same_size_and_grid_one_step() {
+    let (dir, mut ws) = fixture();
+    let path = dir.path().join("assets/Basic/Panel/A.xml");
+    let xml = r#"<component size="140,80"><displayList><graph id="a" xy="5,5" size="10,10" type="rect"/><graph id="b" xy="35,20" size="20,12" type="rect"/><graph id="c" xy="95,30" size="10,16" type="rect"/></displayList></component>"#;
+    fs::write(&path, xml).unwrap();
+    open(&mut ws, "a1");
+    let mut renderer = fgui_render::Renderer::default();
+    let frame = renderer.render(&ws.project, "Basic", "a1").unwrap();
+    for action in [Layout::SameSize(0), Layout::SameSize(1), Layout::Grid] {
+        ws.marquee(&frame.hits, [120., 60.], [0., 0.], false);
+        let doc = ws.doc().unwrap();
+        let target = doc.elements[doc.node].attrs["size"].clone();
+        ws.arrange(&frame.hits, action).unwrap();
+        let doc = ws.doc().unwrap();
+        assert_eq!(doc.undo.len(), 1);
+        if let Layout::SameSize(axis) = action {
+            for e in &doc.elements {
+                assert_eq!(
+                    pair(&e.attrs["size"]).unwrap()[axis],
+                    pair(&target).unwrap()[axis]
+                );
+            }
+        } else {
+            assert_eq!(doc.elements[1].attrs["xy"], "25,5");
+            assert_eq!(doc.elements[2].attrs["xy"], "5,21");
+        }
+        ws.history(false).unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), xml);
+    }
 }
 #[test]
 fn marquee_layout_keyboard_and_clipboard_round_trip() {

@@ -40,6 +40,96 @@ fn objects(src: &[u8]) -> Result<BTreeMap<String, (String, BTreeMap<String, Stri
     }
     Ok(result)
 }
+// Only self-contained leaves can be appended safely. A nested XML element may
+// carry a Gear or a relation; an unknown attribute may be a resource reference.
+fn independent(el: &fgui_xml::Element) -> bool {
+    matches!(el.name.as_str(), "graph" | "text")
+        && el.self_closing
+        && el.attr("name").is_some_and(|s| !s.is_empty())
+        && el.attr("id").is_some_and(|s| {
+            !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+        })
+        && el
+            .attr("xy")
+            .and_then(pair)
+            .is_some_and(|a| a.iter().all(|v| v.is_finite() && v.abs() <= 65536.))
+        && el
+            .attr("size")
+            .and_then(pair)
+            .is_some_and(|a| a.iter().all(|v| (1.0..=65536.).contains(v)))
+        && el.attrs.iter().all(|a| {
+            matches!(
+                a.name.as_str(),
+                "id" | "name"
+                    | "xy"
+                    | "size"
+                    | "type"
+                    | "fillColor"
+                    | "lineSize"
+                    | "lineColor"
+                    | "cornerRadius"
+                    | "text"
+                    | "fontSize"
+                    | "color"
+                    | "align"
+                    | "vAlign"
+                    | "autoSize"
+                    | "bold"
+                    | "italic"
+                    | "underline"
+                    | "visible"
+                    | "touchable"
+                    | "grayed"
+                    | "alpha"
+                    | "rotation"
+            ) && !a.value.contains("ui://")
+        })
+}
+fn additions(main: &[u8], branch: &[u8]) -> Result<Vec<fgui_xml::Element>, String> {
+    let parse = |src: &[u8]| {
+        fgui_xml::parse(std::str::from_utf8(src).map_err(|e| e.to_string())?)
+            .map_err(|e| e.to_string())
+    };
+    let src = parse(main)?;
+    let dst = parse(branch)?;
+    let Some(list) = src.root.elems().find(|e| e.name == "displayList") else {
+        return Ok(vec![]);
+    };
+    let mut result = vec![];
+    for el in list.elems().filter(|el| independent(el)) {
+        let id = el.attr("id").unwrap();
+        let name = el.attr("name").unwrap();
+        if list
+            .elems()
+            .filter(|n| n.attr("name") == Some(name))
+            .count()
+            != 1
+        {
+            continue;
+        }
+        let mut stack = vec![&dst.root];
+        let mut conflict = false;
+        while let Some(node) = stack.pop() {
+            if node.attr("id") == Some(id)
+                || node.attr("name") == Some(name)
+                || node.attrs.iter().any(|a| {
+                    matches!(
+                        a.name.as_str(),
+                        "target" | "objectId" | "group" | "mask" | "hitTest"
+                    ) && a.value.split(',').any(|v| v == id)
+                })
+            {
+                conflict = true;
+                break;
+            }
+            stack.extend(node.elems());
+        }
+        if !conflict {
+            result.push(el.clone());
+        }
+    }
+    Ok(result)
+}
 impl Workspace {
     pub fn branch_review(&self) -> Result<BranchReview, String> {
         let doc = self.doc().ok_or("请打开分支组件副本")?;
@@ -59,6 +149,7 @@ impl Workspace {
         }
         let a = objects(&main)?;
         let b = objects(&branch)?;
+        let insertable = additions(&main, &branch)?;
         let mut rows = Vec::new();
         for id in a
             .keys()
@@ -113,7 +204,9 @@ impl Workspace {
                     .into(),
                     main: left.map(|v| v.0.clone()),
                     branch: right.map(|v| v.0.clone()),
-                    eligible: false,
+                    eligible: left.is_some()
+                        && right.is_none()
+                        && insertable.iter().any(|e| e.attr("id") == Some(id.as_str())),
                 }),
             }
         }
@@ -138,12 +231,17 @@ impl Workspace {
         }
         let doc = self.doc().ok_or("文档已关闭")?;
         let mut changes = Vec::new();
+        let mut insert = std::collections::BTreeSet::new();
         for i in chosen {
             let field = review
                 .rows
                 .get(*i)
                 .filter(|f| f.eligible)
                 .ok_or("该项不能同步")?;
+            if field.field == "仅主干" {
+                insert.insert(field.object.clone());
+                continue;
+            }
             let row = doc
                 .elements
                 .iter()
@@ -156,6 +254,37 @@ impl Workspace {
                 value: field.main.clone().ok_or("缺少主干属性")?,
             });
         }
-        self.save_changes(&changes)
+        if insert.is_empty() {
+            return self.save_changes(&changes);
+        }
+        let mut commands: Vec<_> = self
+            .preview_changes(&changes)?
+            .into_iter()
+            .map(Command::Set)
+            .collect();
+        for el in additions(&review.main, &review.branch)? {
+            let Some(id) = el.attr("id") else {
+                continue;
+            };
+            if !insert.remove(id) {
+                continue;
+            }
+            let mut op = self.structural_op("add")?;
+            op.kind = Some(el.name.clone());
+            op.new_id = Some(id.into());
+            op.name = el.attr("name").map(str::to_owned);
+            op.attrs = Some(
+                el.attrs
+                    .iter()
+                    .filter(|a| !matches!(a.name.as_str(), "id" | "name"))
+                    .map(|a| (a.name.clone(), a.value.clone()))
+                    .collect(),
+            );
+            commands.push(Command::Struct(op));
+        }
+        if !insert.is_empty() {
+            return Err("新增对象存在依赖或冲突，请重新对照".into());
+        }
+        self.apply(commands, None)
     }
 }

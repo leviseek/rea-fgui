@@ -776,6 +776,99 @@ impl Workspace {
         self.doc().ok_or("没有打开的文档")?;
         self.check_disk(self.active)
     }
+    pub fn instance_pages(&self) -> Result<Vec<(String, Vec<(String, String)>)>, String> {
+        let doc = self.doc().ok_or("请打开组件")?;
+        let node = doc
+            .elements
+            .get(doc.node)
+            .filter(|e| e.depth == 1 && e.kind == "component" && doc.extra.is_empty())
+            .ok_or("请单选组件实例")?;
+        if node.attrs.contains_key("controllers") {
+            return Err("请先核对旧版 controllers 覆盖".into());
+        }
+        let owner = &self.project.packages[self.entries[doc.entry].package];
+        let pkg_id = node
+            .attrs
+            .get("pkg")
+            .filter(|s| !s.is_empty())
+            .unwrap_or(&owner.info.id);
+        let pkg = self
+            .project
+            .packages
+            .iter()
+            .find(|p| p.info.id == *pkg_id)
+            .ok_or("找不到组件包")?;
+        let child = self
+            .project
+            .load_component(pkg, node.attrs.get("src").ok_or("未绑定组件")?)
+            .map_err(|e| e.to_string())?;
+        let mut result = vec![];
+        let mut names = HashSet::new();
+        for controller in child.doc.root.elems().filter(|e| e.name == "controller") {
+            let name = controller.attr("name").unwrap_or_default();
+            if name.is_empty() || name.contains(',') || !names.insert(name) {
+                return Err("控制器名称重复或无效".into());
+            }
+            let Some(raw) = controller.attr("pages").filter(|s| !s.is_empty()) else {
+                continue;
+            };
+            let fields: Vec<_> = raw.split(',').collect();
+            let mut pages = vec![];
+            let mut ids = HashSet::new();
+            for pair in fields.chunks(2) {
+                if pair.len() != 2 || pair[0].is_empty() || !ids.insert(pair[0]) {
+                    return Err("子组件页面定义无效".into());
+                }
+                pages.push((pair[0].to_string(), pair[1].to_string()));
+            }
+            result.push((name.to_owned(), pages));
+        }
+        Ok(result)
+    }
+    pub fn set_instance_page(&mut self, name: &str, page: Option<&str>) -> Result<(), String> {
+        let defs = self.instance_pages()?;
+        if !defs
+            .iter()
+            .any(|(n, pages)| n == name && page.is_none_or(|v| pages.iter().any(|(id, _)| id == v)))
+        {
+            return Err("子组件页面已变化，请刷新".into());
+        }
+        let doc = self.doc().ok_or("请打开组件")?;
+        let node = &doc.elements[doc.node];
+        if node.id.is_empty() || locked(node) || !self.writable() {
+            return Err("实例只读或已锁定".into());
+        }
+        let mut values = vec![];
+        let mut seen = HashSet::new();
+        if let Some(raw) = node.attrs.get("controller").filter(|s| !s.is_empty()) {
+            let tokens: Vec<_> = raw.split(',').collect();
+            for pair in tokens.chunks(2) {
+                if pair.len() != 2 || pair[0].is_empty() || !seen.insert(pair[0]) {
+                    return Err("实例页面覆盖格式异常，请先核对".into());
+                }
+                if pair[0] != name {
+                    values.extend_from_slice(pair);
+                }
+            }
+        }
+        if let Some(id) = page {
+            values.extend([name, id]);
+        }
+        let entry = &self.entries[doc.entry];
+        let mut op = SetOp {
+            package: self.project.packages[entry.package].info.dir.clone(),
+            component: entry.id.clone(),
+            element: node.id.clone(),
+            attrs: BTreeMap::new(),
+            remove: vec![],
+        };
+        if values.is_empty() {
+            op.remove.push("controller".into());
+        } else {
+            op.attrs.insert("controller".into(), values.join(","));
+        }
+        self.apply(vec![Command::Set(op)], None)
+    }
     pub fn supports_paging(&self, node: &ElementInfo) -> bool {
         let paging = |overflow: Option<&str>, flags: Option<&str>| {
             overflow == Some("scroll")

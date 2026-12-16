@@ -1589,6 +1589,60 @@ impl Editor {
         }
         let mut bar = div().flex().flex_wrap().gap_1();
         let layout = node.attrs.get("layout").map_or("col", String::as_str);
+        let selected = node
+            .attrs
+            .get("selectionMode")
+            .map_or("single", String::as_str);
+        let mut modes = div()
+            .flex()
+            .flex_wrap()
+            .gap_1()
+            .items_center()
+            .child("选择模式");
+        for (label, mode) in [
+            ("单选", "single"),
+            ("多选", "multiple"),
+            ("点击多选", "multipleSingleClick"),
+            ("禁选", "none"),
+        ] {
+            modes = modes.child(
+                button(label)
+                    .when(mode == selected, |b| b.bg(rgb(0x226452)))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if this.leave(cx) {
+                            this.status = this
+                                .ws
+                                .list_edit("selectionMode", mode)
+                                .err()
+                                .unwrap_or_default();
+                            cx.notify();
+                        }
+                    })),
+            );
+        }
+        panel = panel.child(modes);
+        let auto = node
+            .attrs
+            .get("autoItemSize")
+            .or_else(|| node.attrs.get("autoResizeItem"))
+            .is_none_or(|v| !matches!(v.as_str(), "false" | "0"));
+        panel = panel.child(
+            button(if auto {
+                "自动尺寸：开"
+            } else {
+                "自动尺寸：关"
+            })
+            .on_click(cx.listener(move |this, _, _, cx| {
+                if this.leave(cx) {
+                    this.status = this
+                        .ws
+                        .list_edit("autoItemSize", if auto { "false" } else { "true" })
+                        .err()
+                        .unwrap_or_default();
+                    cx.notify();
+                }
+            })),
+        );
         for (action, mode) in [
             ("默认模板", ""),
             ("新增", ""),
@@ -1607,8 +1661,6 @@ impl Editor {
             ("竖流", "flow_vt"),
             ("列距,行距", ""),
             ("行列数量", ""),
-            ("自动尺寸", ""),
-            ("选择模式", ""),
             ("树缩进", ""),
             ("选中标题", ""),
             ("选中图标", ""),
@@ -1642,7 +1694,7 @@ impl Editor {
                 bar.child(
                     button(action)
                         .px_2()
-                        .when(mode == layout, |b| b.bg(rgb(0x226452)))
+                        .when(!mode.is_empty() && mode == layout, |b| b.bg(rgb(0x226452)))
                         .on_click(cx.listener(move |this, _, window, cx| {
                             this.list_action(action, window, cx)
                         })),
@@ -2317,6 +2369,69 @@ impl Editor {
                 let url = self.ws.resource_url(entry);
                 pane = pane.child(div().text_xs().child(url));
                 if entry.component && idx != doc.entry {
+                    if editable && doc.selection().len() == 1 {
+                        match self.ws.instance_pages() {
+                            Ok(controllers) => {
+                                let raw = node.attrs.get("controller").map_or("", String::as_str);
+                                let fields: Vec<_> = raw.split(',').collect();
+                                for (ci, (name, pages)) in controllers.into_iter().enumerate() {
+                                    let current =
+                                        fields.chunks_exact(2).find(|p| p[0] == name).map(|p| p[1]);
+                                    let mut row = div()
+                                        .flex()
+                                        .flex_wrap()
+                                        .items_center()
+                                        .gap_1()
+                                        .child(format!("{name} · 初始页"));
+                                    for (pi, (value, label)) in
+                                        std::iter::once((None, "跟随源组件".to_string()))
+                                            .chain(pages.into_iter().map(|(id, label)| {
+                                                let label = if label.is_empty() {
+                                                    id.clone()
+                                                } else {
+                                                    label
+                                                };
+                                                (Some(id), label)
+                                            }))
+                                            .enumerate()
+                                    {
+                                        let key = name.clone();
+                                        let selected = current == value.as_deref();
+                                        row = row.child(
+                                            div()
+                                                .id((
+                                                    gpui::SharedString::from(format!(
+                                                        "instance-page-{ci}"
+                                                    )),
+                                                    pi,
+                                                ))
+                                                .px_2()
+                                                .py_1()
+                                                .cursor_pointer()
+                                                .bg(rgb(if selected { 0x226452 } else { 0x414141 }))
+                                                .hover(|s| s.bg(rgb(0x37556d)))
+                                                .child(label)
+                                                .on_click(cx.listener(move |this, _, _, cx| {
+                                                    if this.leave(cx) {
+                                                        this.status = this
+                                                            .ws
+                                                            .set_instance_page(
+                                                                &key,
+                                                                value.as_deref(),
+                                                            )
+                                                            .err()
+                                                            .unwrap_or_default();
+                                                        cx.notify();
+                                                    }
+                                                })),
+                                        );
+                                    }
+                                    pane = pane.child(row);
+                                }
+                            }
+                            Err(reason) => pane = pane.child(reason),
+                        }
+                    }
                     pane = pane.child(button("打开源组件").on_click(cx.listener(
                         move |this, _, _, cx| {
                             this.open_tab(idx, cx);

@@ -1485,6 +1485,8 @@ impl Editor {
                                 "仅对照"
                             } else if checked {
                                 "已选"
+                            } else if row.field == "仅主干" {
+                                "可追加至末尾"
                             } else {
                                 "可选"
                             }
@@ -1513,8 +1515,8 @@ impl Editor {
                     ))
                     .child(list);
                 if !self.project_tools.picked.is_empty() {
-                    pane = pane.child(button("将所选主干属性写入分支草稿").on_click(cx.listener(
-                        |this, _, _, cx| {
+                    pane = pane.child(button("同步所选属性并追加新对象至分支草稿").on_click(
+                        cx.listener(|this, _, _, cx| {
                             if let Some(compare) = &this.project_tools.review {
                                 match this
                                     .ws
@@ -1531,8 +1533,8 @@ impl Editor {
                                 }
                             }
                             cx.notify();
-                        },
-                    )));
+                        }),
+                    ));
                 }
                 return pane.child(button("返回分支列表").on_click(cx.listener(
                     |this, _, _, cx| {

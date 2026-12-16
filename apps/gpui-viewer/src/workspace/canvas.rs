@@ -6,6 +6,17 @@ use fgui_xml::{write_raw_element, Element};
 pub enum Layout {
     Align(usize, i32),
     Distribute(usize),
+    SameSize(usize),
+    Grid,
+}
+impl Layout {
+    pub fn minimum(self) -> usize {
+        match self {
+            Self::Align(..) => 1,
+            Self::Distribute(_) => 3,
+            Self::SameSize(_) | Self::Grid => 2,
+        }
+    }
 }
 pub(super) struct Clipboard {
     items: Vec<Element>,
@@ -70,6 +81,106 @@ impl Workspace {
         self.finish_transform(&start, delta, [0, 0])?;
         Ok(())
     }
+    pub fn layout_available(&self, hits: &fgui_render::HitMap, layout: Layout) -> bool {
+        let Some(doc) = self.doc() else {
+            return false;
+        };
+        let selected = doc.selection();
+        self.writable()
+            && selected.len() >= layout.minimum()
+            && selected.iter().all(|&i| {
+                doc.target(i)
+                    .is_some_and(|t| !matches!(layout, Layout::SameSize(_)) || t.size.is_some())
+                    && hits.rect(i).is_some()
+                    && (!matches!(layout, Layout::SameSize(_) | Layout::Grid)
+                        || doc.row(i).is_some_and(|row| {
+                            let e = &doc.elements[row];
+                            e.kind != "group" && !e.attrs.contains_key("group") && !locked(e)
+                        }))
+            })
+    }
+    fn size_or_grid(
+        &mut self,
+        start: &MoveStart,
+        hits: &fgui_render::HitMap,
+        layout: Layout,
+    ) -> Result<(), String> {
+        if !self.layout_available(hits, layout) {
+            return Err("请选择至少两个可编辑、可见的普通对象；同宽高需要明确尺寸".into());
+        }
+        let doc = self.doc().ok_or("请打开组件")?;
+        let mut cells = Vec::new();
+        let mut anchor = [i32::MAX; 2];
+        let mut stride = [0; 2];
+        for (n, &index) in start.selection.iter().enumerate() {
+            let rect = hits.rect(index).ok_or("对象不可见")?;
+            let row = doc.row(index).ok_or("选择已改变")?;
+            let node = &doc.elements[row];
+            if start.targets[n].id != node.id {
+                return Err("选择已改变".into());
+            }
+            for axis in 0..2 {
+                anchor[axis] = anchor[axis].min(rect[axis]);
+                stride[axis] = stride[axis].max(rect[axis + 2]);
+            }
+            cells.push((row, n, rect));
+        }
+        let mut commands = vec![];
+        match layout {
+            Layout::SameSize(axis) if axis < 2 => {
+                let reference = cells.iter().find(|c| c.0 == doc.node).unwrap_or(&cells[0]);
+                let size = |row: usize| {
+                    doc.elements[row]
+                        .attrs
+                        .get("size")
+                        .and_then(|s| pair(s))
+                        .ok_or("无法读取尺寸")
+                };
+                let target = size(reference.0)?[axis];
+                for (row, _, _) in cells {
+                    let mut wh = size(row)?;
+                    if wh[axis] == target {
+                        continue;
+                    }
+                    wh[axis] = target;
+                    commands.push(self.property_for(
+                        row,
+                        "size",
+                        &format!("{},{}", wh[0], wh[1]),
+                    )?);
+                }
+            }
+            Layout::Grid => {
+                let columns = (cells.len() as f64).sqrt().ceil() as usize;
+                cells.sort_by_key(|(_, n, r)| (r[1], r[0], *n));
+                for (k, (_, n, r)) in cells.into_iter().enumerate() {
+                    let t = &start.targets[n];
+                    let mut xy = t.origin;
+                    for (axis, cell) in [k % columns, k / columns].into_iter().enumerate() {
+                        let dest = f64::from(anchor[axis]) + cell as f64 * f64::from(stride[axis]);
+                        xy[axis] += dest - f64::from(r[axis]);
+                        if !xy[axis].is_finite() || xy[axis].abs() > 65536. {
+                            return Err("表格排列超出范围".into());
+                        }
+                    }
+                    if xy != t.origin {
+                        commands.push(Command::Set(SetOp {
+                            package: start.package.clone(),
+                            component: start.component.clone(),
+                            element: t.id.clone(),
+                            attrs: BTreeMap::from([("xy".into(), format!("{},{}", xy[0], xy[1]))]),
+                            remove: vec![],
+                        }));
+                    }
+                }
+            }
+            _ => return Err("无效的排版方式".into()),
+        }
+        if !commands.is_empty() {
+            self.apply(commands, None)?;
+        }
+        Ok(())
+    }
     pub fn arrange(&mut self, hits: &fgui_render::HitMap, layout: Layout) -> Result<(), String> {
         let start = self.active_move()?;
         if start.targets.len() != start.selection.len() {
@@ -77,6 +188,7 @@ impl Workspace {
         }
         let axis = match layout {
             Layout::Align(i, _) | Layout::Distribute(i) => i,
+            _ => return self.size_or_grid(&start, hits, layout),
         };
         let mut rects = vec![];
         for (n, index) in start.selection.iter().enumerate() {
@@ -105,6 +217,7 @@ impl Workspace {
         let mut cursor = left;
         for (k, (n, pos, len)) in rects.into_iter().enumerate() {
             let dest = match layout {
+                Layout::SameSize(_) | Layout::Grid => unreachable!(),
                 Layout::Align(_, side) => left + (right - left - len) * side / 2,
                 Layout::Distribute(_) => {
                     if count < 3 {

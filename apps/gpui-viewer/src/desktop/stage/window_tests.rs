@@ -1151,28 +1151,7 @@ async fn resize_handles_window(cx: &mut gpui::TestAppContext) {
 #[gpui::test]
 #[ignore = "requires Builder UI and isolated REA_PARITY_POINTER project"]
 async fn resize_inherited_window(cx: &mut gpui::TestAppContext) {
-    let root = std::path::PathBuf::from(std::env::var_os("REA_PARITY_POINTER").unwrap());
-    assert!(root.join("probe.tsv").is_file());
-    let tmp = tempfile::tempdir().unwrap();
-    fn copy_dir(src: &Path, dst: &Path) {
-        fs::create_dir_all(dst).unwrap();
-        for child in fs::read_dir(src).unwrap() {
-            let child = child.unwrap();
-            let kind = child.file_type().unwrap();
-            let to = dst.join(child.file_name());
-            if kind.is_dir() {
-                copy_dir(&child.path(), &to)
-            } else if kind.is_file() {
-                fs::copy(child.path(), to).unwrap();
-            }
-        }
-    }
-    copy_dir(&root.join("assets/Basic"), &tmp.path().join("assets/Basic"));
-
-    copy_dir(
-        &root.join("assets/Builder"),
-        &tmp.path().join("assets/Builder"),
-    );
+    let tmp = isolated_builder_panel();
     let path = tmp
         .path()
         .join("assets/Builder/inspectors/ImagePropsPanel.xml");
@@ -1425,6 +1404,150 @@ async fn context_targets_window(cx: &mut gpui::TestAppContext) {
         "CTX layer=ctxlock blocked=delete,cut,copy,down,up all={} clean",
         all.len()
     );
+}
+
+fn isolated_builder_panel() -> tempfile::TempDir {
+    let root = std::path::PathBuf::from(std::env::var_os("REA_PARITY_POINTER").unwrap());
+    assert!(root.join("probe.tsv").is_file());
+    let tmp = tempfile::tempdir().unwrap();
+    fn copy_dir(src: &Path, dst: &Path) {
+        fs::create_dir_all(dst).unwrap();
+        for child in fs::read_dir(src).unwrap() {
+            let child = child.unwrap();
+            let kind = child.file_type().unwrap();
+            let to = dst.join(child.file_name());
+            if kind.is_dir() {
+                copy_dir(&child.path(), &to)
+            } else if kind.is_file() {
+                fs::copy(child.path(), to).unwrap();
+            }
+        }
+    }
+    copy_dir(&root.join("assets/Basic"), &tmp.path().join("assets/Basic"));
+
+    copy_dir(
+        &root.join("assets/Builder"),
+        &tmp.path().join("assets/Builder"),
+    );
+    tmp
+}
+
+#[gpui::test]
+#[ignore = "requires unmodified ImagePropsPanel and Builder UI"]
+async fn exchange_position_window(cx: &mut gpui::TestAppContext) {
+    let tmp = isolated_builder_panel();
+    let path = tmp
+        .path()
+        .join("assets/Builder/inspectors/ImagePropsPanel.xml");
+    let original = fs::read(&path).unwrap();
+    let project = fgui_model::Project::open(tmp.path()).unwrap();
+    let (editor, cx) = cx.add_window_view(|window, cx| {
+        let mut v = Editor::new(Workspace::editor(project), window, cx);
+        let i = v.ws.entries.iter().position(|e| e.id == "pstgu6v").unwrap();
+        v.ws.open(i).unwrap();
+        v.ws.clear_selection();
+        v
+    });
+    cx.simulate_resize(size(px(1320.), px(800.)));
+    cx.run_until_parked();
+    let center = |id: &str| {
+        editor.read_with(cx, |v, _| {
+            let d = v.ws.doc().unwrap();
+            let stage = &v.preview.stage;
+            let i = d
+                .elements
+                .iter()
+                .filter(|e| e.depth == 1)
+                .position(|e| e.id == id)
+                .unwrap();
+            stage
+                .transform()
+                .rect(stage.hits.rect(i).unwrap().map(|v| v as f32))
+                .center()
+        })
+    };
+    let (a, b) = (center("n71"), center("n76"));
+    let menu = |cx: &mut gpui::VisualTestContext, pt| {
+        cx.simulate_mouse_move(pt, None, Modifiers::default());
+        cx.simulate_mouse_down(pt, MouseButton::Right, Modifiers::default());
+        cx.simulate_mouse_up(pt, MouseButton::Right, Modifiers::default());
+        cx.run_until_parked();
+        let command = cx
+            .debug_bounds("context-exchange")
+            .expect("missing exchange command")
+            .center();
+        cx.simulate_mouse_move(command, None, Modifiers::default());
+        cx.simulate_click(command, Modifiers::default());
+        cx.run_until_parked();
+    };
+    menu(cx, a);
+    assert!(
+        editor.read_with(cx, |v, _| v.popup.is_some() && !v.ws.any_dirty()),
+        "single selection must disable exchange"
+    );
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    cx.simulate_mouse_move(b, None, Modifiers::default());
+    cx.simulate_click(
+        b,
+        Modifiers {
+            shift: true,
+            ..Default::default()
+        },
+    );
+    cx.run_until_parked();
+    let check = |cx: &mut gpui::VisualTestContext, xy: [&str; 2]| {
+        editor.read_with(cx, |v, _| {
+            let doc = v.ws.doc().unwrap();
+            assert_eq!(doc.selection().len(), 2);
+            for (k, (id, size)) in [("n71", "80,19"), ("n76", "42,20")].iter().enumerate() {
+                let row = doc.elements.iter().position(|e| e.id == *id).unwrap();
+                assert!(doc.selected(row));
+                let attrs = &doc.elements[row].attrs;
+                assert_eq!(attrs["xy"], xy[k]);
+                assert_eq!(attrs["size"], *size);
+            }
+        })
+    };
+    check(cx, ["4,6", "87,30"]);
+    menu(cx, b);
+    check(cx, ["87,30", "4,6"]);
+    assert!(editor.read_with(cx, |v, _| v.popup.is_none() && v.ws.any_dirty()));
+    assert_eq!(fs::read(&path).unwrap(), original);
+    println!(
+        "EXCHANGE single=disabled n71=87,30 n76=4,6 sizes=unchanged selection=2 disk=unchanged"
+    );
+    editor.update_in(cx, |v, _, cx| v.history(false, cx));
+    cx.run_until_parked();
+    check(cx, ["4,6", "87,30"]);
+    editor.update_in(cx, |v, _, cx| v.history(true, cx));
+    cx.run_until_parked();
+    check(cx, ["87,30", "4,6"]);
+    editor.update_in(cx, |v, _, cx| {
+        v.ws.flush_tabs(&[v.ws.active]).unwrap();
+        cx.notify();
+    });
+    let mut reopened = Workspace::editor(fgui_model::Project::open(tmp.path()).unwrap());
+    let i = reopened
+        .entries
+        .iter()
+        .position(|e| e.id == "pstgu6v")
+        .unwrap();
+    reopened.open(i).unwrap();
+    for (id, xy) in [("n71", "87,30"), ("n76", "4,6")] {
+        assert_eq!(
+            reopened
+                .doc()
+                .unwrap()
+                .elements
+                .iter()
+                .find(|e| e.id == id)
+                .unwrap()
+                .attrs["xy"],
+            xy
+        );
+    }
+    println!("EXCHANGE undo=one-step redo=ok reopen=ok");
 }
 
 fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &Path) {

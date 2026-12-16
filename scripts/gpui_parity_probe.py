@@ -67,6 +67,7 @@ def main():
     mode.add_argument('--stage-hover',action='store_true')
     mode.add_argument('--handles',action='store_true')
     mode.add_argument('--context',action='store_true')
+    mode.add_argument('--exchange',action='store_true')
     mode.add_argument('--resize-inherited',action='store_true')
     mode.add_argument('--move',action='store_true')
     mode.add_argument('--verify-move',action='store_true')
@@ -89,6 +90,8 @@ def main():
     script=PLUGIN
     if args.resize_inherited:
         script=PLUGIN.split('local function probe()')[0]+(ROOT/'scripts/parity_resize_inherited.lua').read_text(encoding='utf-8')
+    if args.exchange:
+        script=PLUGIN.split('local function probe()')[0]+(ROOT/'scripts/parity_exchange.lua').read_text(encoding='utf-8')
     if args.context:
         # Add overlapping and grouped controls only to this disposable copy.
         panel=copy/'assets/Builder/inspectors/ImagePropsPanel.xml'

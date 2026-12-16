@@ -1,0 +1,3 @@
+EXCHANGE single=disabled n71=87,30 n76=4,6 sizes=unchanged selection=2 disk=unchanged
+EXCHANGE undo=one-step redo=ok reopen=ok
+test desktop::stage::window_tests::exchange_position_window ... ok

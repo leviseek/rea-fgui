@@ -16,9 +16,9 @@ CMD-362 | C07 | 组合 | Ctrl+G 成组 | 仅定位触发路径，需比对对象
 CMD-363 | C07 | 取消组合 | Ctrl+Shift+G 解组 | 仅定位触发路径，需比对对象状态与副作用 | UNKNOWN | E1/E2 | apps/gpui-viewer/src/desktop/stage.rs:936
 CMD-1 | C08 | 剪切 | 43 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:764
 CMD-2 | C08 | 复制 | Ctrl+C 复制当前组件选区 | 仅定位触发路径，需比对对象状态与副作用 | UNKNOWN | E1/E2 | apps/gpui-viewer/src/desktop/stage.rs:936
-CMD-3 | C08 | 粘贴 | Ctrl+V 使用当前文档剪贴板 | 仅定位触发路径，需比对对象状态与副作用 | UNKNOWN | E1/E2 | apps/gpui-viewer/src/workspace/canvas.rs:313
-CMD-104 | C08 | 粘贴到中心位置 | 普通粘贴按次数累加 10 像素偏移 | 缺少指定位置参数，仍需核实官方锚点和选区规则 | UNKNOWN | E1/E2 | apps/gpui-viewer/src/workspace/canvas.rs:313
-CMD-105 | C08 | 粘贴到当前位置 | 普通粘贴按次数累加 10 像素偏移 | 缺少指定位置参数，仍需核实官方锚点和选区规则 | UNKNOWN | E1/E2 | apps/gpui-viewer/src/workspace/canvas.rs:313
+CMD-3 | C08 | 粘贴 | Ctrl+V 使用当前文档剪贴板 | 仅定位触发路径，需比对对象状态与副作用 | UNKNOWN | E1/E2 | apps/gpui-viewer/src/workspace/canvas.rs:349
+CMD-104 | C08 | 粘贴到中心位置 | 普通粘贴按次数累加 10 像素偏移 | 缺少指定位置参数，仍需核实官方锚点和选区规则 | UNKNOWN | E1/E2 | apps/gpui-viewer/src/workspace/canvas.rs:349
+CMD-105 | C08 | 粘贴到当前位置 | 普通粘贴按次数累加 10 像素偏移 | 缺少指定位置参数，仍需核实官方锚点和选区规则 | UNKNOWN | E1/E2 | apps/gpui-viewer/src/workspace/canvas.rs:349
 CMD-336 | C08 | 粘贴全部 | 43 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:764
 CMD-139 | C09 | 均匀列距 | 43 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:764
 CMD-310 | C09 | 表格排列 | 43 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:764
@@ -71,7 +71,7 @@ BIND-0304 | C07 | CTRL+G （组件编辑） 组合 | Ctrl+G 调用 group_selecti
 BIND-0305 | C07 | CTRL+SHIFT+G （组件编辑） 取消组合 | Ctrl+Shift+G 调用 ungroup | 仅评价画布分发分支，不外推全局或实际落点 | UNKNOWN | E3/E2 | apps/gpui-viewer/src/desktop/stage.rs:936
 BIND-0306 | C08 | CTRL+SHIFT+V （组件编辑） 粘贴到当前位置 | Ctrl+V 分支不检查 Shift，固定偏移粘贴 | 仅评价画布分发分支，不外推全局或实际落点 | DIFFERENT | E3/E2 | apps/gpui-viewer/src/desktop/stage.rs:936
 CMD-361 | C06 | 调整设计图层次 | 待查原生独立触发路径 | 快捷键管理器确认功能登记；需实际操作 | UNKNOWN | E1/E0 | apps/gpui-viewer/src/desktop/official.rs:764
-POINTER-CANVAS | C08 | 画布右键命令 | 支持剪切、复制、粘贴、删除、全选、取消全选及四种调层；另有组合和取消组合 | 空白处粘贴条件不同；交换、替换、转换待补；在库中显示见 POINTER-REVEAL | PARTIAL | E3/E3 | apps/gpui-viewer/src/desktop/pointer.rs:342
+POINTER-CANVAS | C08 | 画布右键命令 | 支持剪切、复制、粘贴、删除、全选、取消全选及四种调层；另有组合和取消组合 | 空白处粘贴条件不同；交换、替换、转换待补；在库中显示见 POINTER-REVEAL | PARTIAL | E3/E3 | apps/gpui-viewer/src/desktop/pointer.rs:343
 POINTER-HINT | C05 | 工具栏悬浮提示 | GPUI 悬浮后读到文本提示布局；拖动模式未宣称空格支持 | 未逐个复验其余图标、消失时序和真实窗口像素 | PARTIAL | E3/E3 | apps/gpui-viewer/src/desktop/pointer.rs:125
 POINTER-TEXT-EXIT | C05 | 文本工具悬停及移出 | 两种布局在移入后绘制，移出后新帧无该提示绘制 | 只验 n72 或文本按钮的稳定状态；非所有控件和像素时序 | PARTIAL | E3/E3 | apps/gpui-viewer/src/desktop/pointer.rs:122
 POINTER-STAGE-HOVER | C05 | 画布与图层双向悬停 | 画布命中高亮图层，图层悬停绘制同一矩形，移出清除，不改变选区 | 官方未取轮廓和图层视觉证据，仅校验单个直接子项 | PARTIAL | E3/E3 | apps/gpui-viewer/src/desktop/stage.rs:898
@@ -79,4 +79,5 @@ POINTER-RESIZE | C05 | 八向缩放手柄悬停与拖动 | 八向悬停绘制高
 POINTER-RESIZE-INHERITED | C05 | 跨包组件缺省尺寸缩放 | 右侧手柄拖动，撤销恢复缺省；重做保存重开后为 63×16，源组件字节未变 | 官方使用属性 API；未核对官方指针和撤销，原生仅验证无变换的单选实例 | PARTIAL | E3/E3 | apps/gpui-viewer/src/workspace.rs:296
 POINTER-CONTEXT-LOCK | C05 | 锁定层下的画布命中 | 重叠命中下层，单独锁定时清空旧选区，全选跳过锁定层 | 官方通过显示对象冒泡，未验证自然重叠命中；原生按文档剪贴板和引用保护置灰 | PARTIAL | E3/E3 | apps/gpui-viewer/src/workspace/groups.rs:30
 POINTER-CONTEXT-GROUP | C05 | 组合成员鼠标命中 | 点选和右击两个成员落到同一组合，含组多选保护剪切删除 | 官方通过显示对象冒泡，未验证自然重叠命中；原生按文档剪贴板和引用保护置灰 | PARTIAL | E3/E3 | apps/gpui-viewer/src/workspace/groups.rs:30
-POINTER-CONTEXT-STATE | C05 | 锁定对象菜单动态置灰 | 锁定图层可定位；点击禁用项菜单仍打开，文档未修改 | 官方通过显示对象冒泡，未验证自然重叠命中；原生按文档剪贴板和引用保护置灰 | PARTIAL | E3/E3 | apps/gpui-viewer/src/desktop/pointer.rs:342
+POINTER-CONTEXT-STATE | C05 | 锁定对象菜单动态置灰 | 锁定图层可定位；点击禁用项菜单仍打开，文档未修改 | 官方通过显示对象冒泡，未验证自然重叠命中；原生按文档剪贴板和引用保护置灰 | PARTIAL | E3/E3 | apps/gpui-viewer/src/desktop/pointer.rs:343
+POINTER-EXCHANGE | C05 | 双选右键交换位置 | 菜单实点交换两项，一次撤销，重做保存重开坐标正确 | 仅验两个普通未变换对象；单选原生禁用，官方菜单可见可用但未验证单选执行结果 | PARTIAL | E3/E3 | apps/gpui-viewer/src/workspace/canvas.rs:271

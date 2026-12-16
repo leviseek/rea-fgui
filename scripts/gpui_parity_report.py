@@ -50,7 +50,7 @@ def report(tables,check,assets):
     def atom(key,old,title,entry,ref,steps,expected,actual,gap,code,status='UNKNOWN',priority='P1',oe='E1',ne='E2',test='',pre='已打开隔离工程副本'):
         if test.endswith('.py'):
             if not (BASE/'scripts'/test).is_file():raise ValueError(test)
-        elif test in ('pointer_menu_window','reveal_source_window','library_context_window','image_hover_window','stage_hover_window','resize_handles_window','resize_inherited_window','context_targets_window'):
+        elif test in ('pointer_menu_window','reveal_source_window','library_context_window','image_hover_window','stage_hover_window','resize_handles_window','resize_inherited_window','context_targets_window','exchange_position_window'):
             if 'fn '+test+'(' not in read(BASE/(desk+'/stage/window_tests.rs')):raise ValueError(test)
         elif test and test not in read(BASE/(ws+'/tests.rs')):raise ValueError(test)
         add(dict(id=key,legacy_id=old,module=legacy[old]['title'],feature=title,official_entry=entry,official_evidence=ref,prerequisites=pre,steps=steps,expected=expected,native_entry=legacy[old]['entry'],native_source=code,actual=actual,gap=gap,status=status,priority=priority,official_level=oe,native_level=ne,test_refs=test,acceptance=expected if oe in ('E3','E4') else steps+'；对照双方结果，补录官方实测后判定',dependencies=[]))
@@ -661,6 +661,17 @@ P05:28=发布当前包 208=仅发布定义'''
         if proof not in replay:raise ValueError('review menu state '+tag)
         atom('POINTER-CONTEXT-'+tag,'C05',title,'ImagePropsPanel / ctx fixture',context_ref,'运行 --context 和 context_targets_window，详见 methodology.md','官方显式上锁后右键清空选区，仅粘贴和全选可用；组成员事件后选区为一项',actual,'官方通过显示对象冒泡，未验证自然重叠命中；原生按文档剪贴板和引用保护置灰',source(desk+'/pointer.rs','pub(super) fn context_popup(') if tag=='STATE' else source(ws+'/groups.rs','pub fn canvas_hit('),'PARTIAL','P1','E3','E3','context_targets_window')
         tables['features'][-1].update(native_evidence=context_capture,native_entry='GPUI VisualTestContext')
+    exchange_ref='evidence/exchange-official.tsv'
+    exchange_capture='evidence/exchange-native.txt'
+    exchanged=read(OUT/exchange_ref).splitlines()
+    replay=read(OUT/exchange_capture)
+    if (exchanged[-1]!='PASS' or 'command\texchangePos\t交换位置\tfalse\t2' not in exchanged or
+            'saved\tn71\t87.0\t30.0\t80.0\t19.0\tfalse\t2\t87,30' not in exchanged or
+            'saved\tn76\t4.0\t6.0\t42.0\t20.0\tfalse\t2\t4,6' not in exchanged or
+            any(part not in replay for part in ('single=disabled n71=87,30 n76=4,6 sizes=unchanged selection=2 disk=unchanged','undo=one-step redo=ok reopen=ok','exchange_position_window ... ok'))):
+        raise ValueError('review exchange position captures')
+    atom('POINTER-EXCHANGE','C05','双选右键交换位置','ImagePropsPanel / n71 n76',exchange_ref,'运行 --exchange 和 exchange_position_window，详见 methodology.md','交换 xy，保留尺寸、双选，保存前磁盘不变','菜单实点交换两项，一次撤销，重做保存重开坐标正确','仅验两个普通未变换对象；单选原生禁用，官方菜单可见可用但未验证单选执行结果',source(ws+'/canvas.rs','pub fn exchange_positions('),'PARTIAL','P1','E3','E3','exchange_position_window')
+    tables['features'][-1].update(native_evidence=exchange_capture,native_entry='GPUI VisualTestContext')
     menuref='evidence/assets-menu.tsv'
     events=['asset-added','asset-click:string:rea_parity_asset','asset-removed']
     if read(OUT/menuref).splitlines() != (['official\tversion\t6.1.4']+['official\t'+s for s in events+['PASS']]+['native\t'+s for s in events]):

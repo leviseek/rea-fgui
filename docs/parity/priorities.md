@@ -69,6 +69,7 @@ P1 | PARTIAL | POINTER-CANVAS | 画布右键命令 | 空白处粘贴条件不同
 P1 | PARTIAL | POINTER-CONTEXT-GROUP | 组合成员鼠标命中 | 官方通过显示对象冒泡，未验证自然重叠命中；原生按文档剪贴板和引用保护置灰
 P1 | PARTIAL | POINTER-CONTEXT-LOCK | 锁定层下的画布命中 | 官方通过显示对象冒泡，未验证自然重叠命中；原生按文档剪贴板和引用保护置灰
 P1 | PARTIAL | POINTER-CONTEXT-STATE | 锁定对象菜单动态置灰 | 官方通过显示对象冒泡，未验证自然重叠命中；原生按文档剪贴板和引用保护置灰
+P1 | PARTIAL | POINTER-EXCHANGE | 双选右键交换位置 | 仅验两个普通未变换对象；单选原生禁用，官方菜单可见可用但未验证单选执行结果
 P1 | PARTIAL | POINTER-HINT | 工具栏悬浮提示 | 未逐个复验其余图标、消失时序和真实窗口像素
 P1 | PARTIAL | POINTER-LIB-FILE | 组件右键重命名 | 官方手动选行并调用 Show；未证实右击选区、动态置灰及命令执行结果
 P1 | PARTIAL | POINTER-LIB-FOLDER | 目录右键新建组件 | 官方手动选行并调用 Show；未证实右击选区、动态置灰及命令执行结果

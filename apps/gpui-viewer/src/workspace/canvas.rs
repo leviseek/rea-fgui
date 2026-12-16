@@ -251,6 +251,42 @@ impl Workspace {
         }
         Ok(())
     }
+    fn exchange_targets(&self) -> Option<[Target; 2]> {
+        let doc = self.doc()?;
+        if !self.writable() || !doc.pending.is_empty() {
+            return None;
+        }
+        let [i, j]: [usize; 2] = doc.selection().try_into().ok()?;
+        for index in [i, j] {
+            let node = &doc.elements[doc.row(index)?];
+            if node.kind == "group" || node.attrs.contains_key("group") {
+                return None;
+            }
+        }
+        Some([doc.target(i)?, doc.target(j)?])
+    }
+    pub fn can_exchange_positions(&self) -> bool {
+        self.exchange_targets().is_some()
+    }
+    pub fn exchange_positions(&mut self) -> Result<(), String> {
+        let [a, b] = self
+            .exchange_targets()
+            .ok_or("请选中两个可独立移动的对象")?;
+        if a.origin == b.origin {
+            return Ok(());
+        }
+        let entry = &self.entries[self.doc().ok_or("未打开组件")?.entry];
+        let set = |target: &Target, [x, y]: [f64; 2]| {
+            Command::Set(SetOp {
+                package: self.project.packages[entry.package].info.dir.clone(),
+                component: entry.id.clone(),
+                element: target.id.clone(),
+                attrs: BTreeMap::from([("xy".into(), format!("{x},{y}"))]),
+                remove: vec![],
+            })
+        };
+        self.apply(vec![set(&a, b.origin), set(&b, a.origin)], None)
+    }
     pub fn can_copy_selection(&self) -> bool {
         self.doc().is_some_and(|doc| {
             doc.move_indices().is_ok_and(|ids| {

@@ -314,6 +314,7 @@ impl Editor {
                 }
                 return;
             }
+            "exchange" => self.ws.exchange_positions().map(|_| "已交换位置"),
             "cut" => self.ws.cut_selection().map(|_| "已剪切选区"),
             "clear" => {
                 self.ws.clear_selection();
@@ -412,6 +413,12 @@ impl Editor {
                     ("up", "上移一层", "", up),
                     ("down", "下移一层", "", down),
                     ("bottom", "移至底层", "", down),
+                    (
+                        "exchange",
+                        "交换位置",
+                        "",
+                        selected && count == 2 && self.ws.can_exchange_positions(),
+                    ),
                     (
                         "reveal",
                         "在库中显示",

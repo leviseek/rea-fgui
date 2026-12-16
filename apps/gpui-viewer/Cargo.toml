@@ -16,6 +16,8 @@ fgui-xml = { path = "../../crates/fgui-xml" }
 fgui-model = { path = "../../crates/fgui-model" }
 gpui = { version = "=0.2.2", optional = true }
 fgui-render = { path = "../../crates/fgui-render" }
+fgui-import = { path = "../../crates/fgui-import" }
+fgui-publish = { path = "../../crates/fgui-publish" }
 image = { version = "0.25", default-features = false }
 unicode-segmentation = { version = "1", optional = true }
 ttf-parser = { version = "=0.25.1", optional = true }

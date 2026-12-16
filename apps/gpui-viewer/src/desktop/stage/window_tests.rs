@@ -273,6 +273,37 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
     key(window, cx, "right");
     key(window, cx, "shift-down");
     assert!(fs::read_to_string(file).unwrap().contains(r#"xy="31,30""#));
+    // Exercise the very same menu dispatch and form used for an empty package.
+    // Return to the original tab without disturbing its selection or history.
+    let original_tab = editor.read(cx).ws.doc().unwrap().entry;
+    let before_create = fs::read(file).unwrap();
+    for (action, name) in [("新建包", "WindowPack"), ("新建组件", "WindowCard")] {
+        editor.update(cx, |this, cx| this.project_action(action, window, cx));
+        redraw(window, cx);
+        assert!(editor.read(cx).value.focus_handle(cx).is_focused(window));
+        editor.update(cx, |this, cx| {
+            this.value.update(cx, |f, cx| f.set(name.to_owned(), cx));
+            this.project_action("保存", window, cx);
+            assert!(this.editing.is_none(), "{}", this.status);
+        });
+        redraw(window, cx);
+    }
+    editor.update(cx, |this, cx| {
+        let entry = this.ws.doc().unwrap().entry;
+        assert_eq!(this.ws.entries[entry].path, "WindowPack/WindowCard.xml");
+        assert!(this
+            .ws
+            .project
+            .root
+            .join("assets/WindowPack/WindowCard.xml")
+            .is_file());
+        this.ws.close();
+        this.project_tools.package = None;
+        assert_eq!(this.ws.doc().unwrap().entry, original_tab);
+        cx.notify();
+    });
+    redraw(window, cx);
+    assert_eq!(fs::read(file).unwrap(), before_create);
     let search = editor.read(cx).search.clone();
     if editor.read(cx).skin.is_some() {
         editor.update(cx, |this, cx| this.open_resource_search(window, cx));

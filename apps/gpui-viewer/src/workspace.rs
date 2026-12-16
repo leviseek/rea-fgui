@@ -1,4 +1,6 @@
 mod canvas;
+mod catalog;
+pub use catalog::publish_package;
 mod controllers;
 mod groups;
 mod lists;
@@ -265,8 +267,6 @@ impl Workspace {
         ws.filter("");
         ws
     }
-    /// Add one resource without invalidating entry handles held by open tabs,
-    /// favorites, drags and preview caches. Only the tree's display order changes.
     pub fn create_sibling(
         &mut self,
         name: &str,
@@ -281,91 +281,7 @@ impl Workspace {
         let package = &self.project.packages[entry.package];
         let dir = package.info.dir.clone();
         let folder = package.info.resources[entry.resource].path.clone();
-        let reload = || -> Result<Project, String> {
-            let mut project =
-                Project::open_branch(&self.project.root, self.project.branch.as_deref())
-                    .map_err(|e| e.to_string())?;
-            project.journal_dir = self.project.journal_dir.clone();
-            Ok(project)
-        };
-        // Do not write against a stale package database. The editor uses both
-        // package and resource indices, so check the identities, not just counts.
-        let same_catalog = |other: &Project| {
-            self.project.packages.len() == other.packages.len()
-                && self
-                    .project
-                    .packages
-                    .iter()
-                    .zip(&other.packages)
-                    .all(|(a, b)| {
-                        a.info.id == b.info.id
-                            && a.info.dir == b.info.dir
-                            && a.info.resources.len() == b.info.resources.len()
-                            && a.info
-                                .resources
-                                .iter()
-                                .zip(&b.info.resources)
-                                .all(|(a, b)| {
-                                    a.id == b.id
-                                        && a.name == b.name
-                                        && a.path == b.path
-                                        && a.kind == b.kind
-                                        && a.branch_owned == b.branch_owned
-                                })
-                    })
-        };
-        let current = reload()?;
-        if !same_catalog(&current) {
-            return Err("资源目录已被外部修改，请重新打开工程".into());
-        }
-        let report = current
-            .create_component(&dir, name, &folder, size[0], size[1], extension)
-            .map_err(|e| e.to_string())?;
-        let updated =
-            reload().map_err(|e| format!("已创建 {}，重新读取资源目录失败：{e}", report.file))?;
-        let mut next = Self::new(updated);
-        // Rebuild package/resource offsets from persistent package ID + item ID.
-        let mut by_id = next
-            .entries
-            .drain(..)
-            .map(|e| {
-                (
-                    (
-                        next.project.packages[e.package].info.id.clone(),
-                        e.id.clone(),
-                    ),
-                    e,
-                )
-            })
-            .collect::<BTreeMap<_, _>>();
-        let missing = || format!("已创建 {}，资源目录有变动，请重新打开工程", report.file);
-        for e in &self.entries {
-            let key = (
-                self.project.packages[e.package].info.id.clone(),
-                e.id.clone(),
-            );
-            let remapped = by_id.remove(&key).ok_or_else(missing)?;
-            if remapped.path != e.path || remapped.component != e.component {
-                return Err(missing());
-            }
-            next.entries.push(remapped);
-        }
-        let added = by_id
-            .remove(&(package.info.id.clone(), report.id.clone()))
-            .ok_or_else(missing)?;
-        if !by_id.is_empty() {
-            return Err(missing());
-        }
-        let index = next.entries.len();
-        next.entries.push(added);
-        next.open(index)
-            .map_err(|e| format!("已创建 {}，打开失败：{e}", report.file))?;
-        self.project = next.project;
-        self.entries = next.entries;
-        self.tabs.append(&mut next.tabs);
-        self.active = self.tabs.len() - 1;
-        self.fold_library(Some(index));
-        Ok(())
+        self.create_in(&dir, &folder, name, extension, size)
     }
     pub fn filter(&mut self, query: &str) {
         self.query = query.trim().to_lowercase();
@@ -427,6 +343,17 @@ impl Workspace {
                 depth,
                 entry: Some(i),
             });
+        }
+        for pkg in &self.project.packages {
+            let dir = &pkg.info.dir;
+            if pkg.info.resources.is_empty() && dir.to_lowercase().contains(&self.query) {
+                self.rows.push(Row {
+                    label: dir.clone(),
+                    key: dir.clone(),
+                    depth: 0,
+                    entry: None,
+                });
+            }
         }
     }
     pub fn folded(&self, path: &str) -> bool {
@@ -604,6 +531,33 @@ impl Workspace {
             && editable("name", name))
         .then_some(name.as_str())
     }
+    pub fn toggle_layer(&mut self, row: usize, key: &str) -> Result<(), String> {
+        let doc = self.doc().ok_or("未打开组件")?;
+        let node = doc.elements.get(row).ok_or("未找到对象")?;
+        let default = match key {
+            "visible" | "touchable" => true,
+            "grayed" | "locked" => false,
+            _ => return Err("无效状态".into()),
+        };
+        if node.depth != 1 || node.id.is_empty() || (key != "locked" && locked(node)) {
+            return Err("对象不可编辑或已锁定".into());
+        }
+        let value = match node.attrs.get(key).map(String::as_str) {
+            None => default,
+            Some("true" | "1") => true,
+            Some("false" | "0") => false,
+            _ => return Err("无效布尔值".into()),
+        };
+        let entry = &self.entries[doc.entry];
+        let op = SetOp {
+            package: self.project.packages[entry.package].info.dir.clone(),
+            component: entry.id.clone(),
+            element: node.id.clone(),
+            attrs: BTreeMap::from([(key.into(), (!value).to_string())]),
+            remove: vec![],
+        };
+        self.apply(vec![Command::Set(op)], None)
+    }
     pub fn save(&mut self, key: &str, value: &str) -> Result<(), String> {
         if key == "name" && self.renameable_layer().is_none() {
             return Err("请单选可重命名的未锁定图层".into());
@@ -616,17 +570,57 @@ impl Workspace {
         {
             return Err("请通过组布局或整组拖动调整；单独编辑请先解组".into());
         }
-        let old = node.attrs.get(key).ok_or("属性不存在")?;
-        if node.id.is_empty() || !editable(key, old) {
+        let old = node.attrs.get(key).map(String::as_str);
+        if node.id.is_empty()
+            || node.depth != 1
+            || locked(node)
+            || !editable(key, old.unwrap_or_default())
+            || (old.is_none()
+                && !matches!(
+                    key,
+                    "skew"
+                        | "scale"
+                        | "pivot"
+                        | "alpha"
+                        | "rotation"
+                        | "lineSize"
+                        | "cornerRadius"
+                        | "fillColor"
+                        | "lineColor"
+                        | "fontSize"
+                        | "color"
+                        | "font"
+                        | "tooltips"
+                ))
+        {
             return Err("该属性只读".into());
         }
-        if old == value {
+        if old == Some(value) {
             return Err("属性值未变化".into());
+        }
+        if matches!(key, "lineColor" | "fillColor" | "color")
+            && !value.strip_prefix('#').is_some_and(|hex| {
+                matches!(hex.len(), 6 | 8) && hex.bytes().all(|b| b.is_ascii_hexdigit())
+            })
+        {
+            return Err("颜色格式为 #RRGGBB 或 #AARRGGBB".into());
+        }
+        if key == "lineSize" && value.parse::<u16>().is_err() {
+            return Err("线宽必须为非负整数".into());
+        }
+        if key == "fontSize" && !value.parse::<u16>().is_ok_and(|n| n > 0) {
+            return Err("字号必须为正整数".into());
+        }
+        if key == "cornerRadius"
+            && (!matches!(value.split(',').count(), 1 | 4)
+                || !value.split(',').all(|s| s.trim().parse::<u16>().is_ok()))
+        {
+            return Err("圆角请输入一个或四个非负整数".into());
         }
         if value.chars().any(char::is_control) {
             return Err("仅支持单行文本".into());
         }
-        if matches!(key, "xy" | "size" | "scale" | "pivot") {
+        if matches!(key, "xy" | "size" | "scale" | "pivot" | "skew") {
             let pair: Vec<_> = value.split(',').collect();
             if pair.len() != 2
                 || !pair.iter().all(|v| {
@@ -736,14 +730,20 @@ impl Workspace {
                 doc.item_preview = None;
             }
         } else {
-            // 仅处理已有属性的 Set；从命令同步内存，避免二次读盘把外部修改纳入撤销基线。
+            // 同步新增和撤销移除的属性，不重新读取外部文件。
             for command in commands {
                 let Command::Set(op) = command else {
                     unreachable!()
                 };
                 for element in &mut doc.elements {
                     if element.id == op.element {
+                        for key in &op.remove {
+                            element.attrs.remove(key);
+                        }
                         element.attrs.extend(op.attrs.clone());
+                        if op.attrs.contains_key("name") || op.remove.iter().any(|s| s == "name") {
+                            element.name = element.attrs.get("name").cloned().unwrap_or_default();
+                        }
                     }
                 }
             }
@@ -767,10 +767,23 @@ impl Workspace {
         Ok(())
     }
 }
+pub fn locked(node: &ElementInfo) -> bool {
+    node.attrs
+        .get("locked")
+        .is_some_and(|s| matches!(s.as_str(), "true" | "1"))
+}
 pub fn editable(key: &str, value: &str) -> bool {
     matches!(
         key,
         "name"
+            | "skew"
+            | "lineColor"
+            | "fillColor"
+            | "color"
+            | "lineSize"
+            | "cornerRadius"
+            | "fontSize"
+            | "font"
             | "text"
             | "title"
             | "tooltips"

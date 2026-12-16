@@ -1,6 +1,7 @@
 mod docks;
 mod movieclip;
 pub(crate) mod official;
+mod project;
 mod runtime;
 mod stage;
 mod timeline;
@@ -145,6 +146,7 @@ fn parse_size(raw: &str) -> Result<[i32; 2], String> {
     Ok([parse(w)?, parse(h)?])
 }
 struct Editor {
+    project_tools: project::ProjectTools,
     skin: Option<std::rc::Rc<official::Skin>>,
     library_scroll: gpui::UniformListScrollHandle,
     zen: bool,
@@ -242,6 +244,7 @@ impl Editor {
         }
         Self {
             skin,
+            project_tools: Default::default(),
             library_scroll: Default::default(),
             zen: false,
             preview: Preview::default(),
@@ -306,11 +309,35 @@ impl Editor {
     fn apply(&mut self, cx: &mut Context<Self>) {
         if let Some((key, _)) = &self.editing {
             let value = self.value.read(cx).content.as_ref();
-            let result = if let Some(&(_, _, extension, size)) = official::CREATE_COMPONENTS
+            if key == "新建工程" {
+                let name = value.trim().to_owned();
+                if name.is_empty() {
+                    self.status = "请输入工程名".into();
+                } else {
+                    self.pick_project_path("新建工程", Some(name), cx);
+                }
+                cx.notify();
+                return;
+            }
+            let result = if key == "新建包" {
+                let name = value.trim().to_owned();
+                let result = self.ws.add_package(&name);
+                if result.is_ok() {
+                    self.project_tools.package = Some(name);
+                    self.docks.library = docks::LibraryPage::Resources;
+                    self.search.update(cx, |f, cx| f.set(String::new(), cx));
+                }
+                result
+            } else if let Some(&(_, _, extension, size)) = official::CREATE_COMPONENTS
                 .iter()
                 .find(|(_, label, _, _)| *label == key.as_str())
             {
-                let result = self.ws.create_sibling(value, extension, size);
+                let result = if self.project_tools.package.is_some() || self.ws.doc().is_none() {
+                    let dir = self.target_package().unwrap_or_default().to_owned();
+                    self.ws.create_in(&dir, "/", value, extension, size)
+                } else {
+                    self.ws.create_sibling(value, extension, size)
+                };
                 if result.is_ok() {
                     self.docks.library = docks::LibraryPage::Resources;
                     self.search
@@ -1364,6 +1391,9 @@ impl Editor {
         panel.child(bar)
     }
     fn edit_form(&self, cx: &mut Context<Self>) -> Div {
+        if self.editing.as_ref().is_some_and(|(k, _)| k == "目标包") {
+            return self.choose_package(cx);
+        }
         let mut pane = div();
         if let Some((key, _)) = &self.editing {
             pane = pane.child(
@@ -1375,10 +1405,19 @@ impl Editor {
                             .find(|(_, label, _, _)| *label == key.as_str())
                         {
                             let folder = self
-                                .ws
-                                .doc()
-                                .and_then(|doc| self.ws.entries[doc.entry].path.rsplit_once('/'))
-                                .map_or("", |(dir, _)| dir);
+                                .project_tools
+                                .package
+                                .as_deref()
+                                .or_else(|| {
+                                    self.ws
+                                        .doc()
+                                        .and_then(|doc| {
+                                            self.ws.entries[doc.entry].path.rsplit_once('/')
+                                        })
+                                        .map(|(dir, _)| dir)
+                                })
+                                .or_else(|| self.target_package())
+                                .unwrap_or("");
                             format!("{key} · {folder}/ · {width}×{height}，请输入名称")
                         } else if key == "列表 · 删除项" {
                             "删除当前项及全部子节点，输入“删除”确认".to_string()
@@ -1610,7 +1649,11 @@ impl Editor {
         if let Some(skin) = &self.skin {
             pane = pane.px(px(1.)).child(self.basic_values(skin, cx));
             if rectangle {
-                pane = pane.child(skin.graph_values(&node.attrs));
+                pane = pane.child(skin.graph_values(
+                    &node.attrs,
+                    self.ws.writable() && !node.id.is_empty() && !crate::workspace::locked(node),
+                    cx,
+                ));
             }
         }
         let mut any = self.skin.is_some();
@@ -1766,65 +1809,77 @@ impl Render for Editor {
             229.
         };
         let compact = width > 0. && width < 1150.;
-        let bar = if let Some(skin) = &self.skin {
-            self.editor_header(skin, cx)
-        } else {
-            workbench::toolbar()
-                .child(workbench::brand("设计"))
-                .child(workbench::rule())
-                .child(
-                    div().min_w_0().flex_1().truncate().child(
-                        self.ws
-                            .project
-                            .root
-                            .file_name()
-                            .unwrap_or_default()
-                            .to_string_lossy()
-                            .into_owned(),
-                    ),
-                )
-                .child(
-                    div()
-                        .max_w(px(108.))
-                        .truncate()
-                        .text_color(rgb(workbench::MUTED))
-                        .child(
+        let bar =
+            if let Some(skin) = &self.skin {
+                self.editor_header(skin, cx)
+            } else {
+                workbench::toolbar()
+                    .child(workbench::brand("设计"))
+                    .child(button("打开工程").on_click(
+                        cx.listener(|this, _, w, cx| this.project_action("打开工程", w, cx)),
+                    ))
+                    .child(button("新建包").on_click(
+                        cx.listener(|this, _, w, cx| this.project_action("新建包", w, cx)),
+                    ))
+                    .child(button("新建组件").on_click(
+                        cx.listener(|this, _, w, cx| this.project_action("新建组件", w, cx)),
+                    ))
+                    .child(workbench::rule())
+                    .child(
+                        div().min_w_0().flex_1().truncate().child(
                             self.ws
                                 .project
-                                .branch
-                                .clone()
-                                .unwrap_or_else(|| "主干".into()),
+                                .root
+                                .file_name()
+                                .unwrap_or_default()
+                                .to_string_lossy()
+                                .into_owned(),
                         ),
-                )
-                .child(workbench::rule())
-                .child(
-                    button(if self.zen {
-                        "显示面板"
-                    } else {
-                        "专注画布"
-                    })
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.toggle_panels(cx);
-                    })),
-                )
-                .when(self.ws.doc().is_some(), |bar| {
-                    bar.child(
-                        primary("运行预览")
-                            .on_click(cx.listener(|this, _, _, cx| this.open_runtime(cx))),
                     )
-                })
-                .child(
-                    button("撤销").on_click(cx.listener(|this, _, _, cx| this.history(false, cx))),
-                )
-                .child(
-                    button("重做").on_click(cx.listener(|this, _, _, cx| this.history(true, cx))),
-                )
-                .child(button("关闭当前").on_click(cx.listener(|this, _, _, cx| {
-                    if this.leave(cx) {
-                        this.ws.close();
-                    }
-                })))
-        };
+                    .child(
+                        div()
+                            .max_w(px(108.))
+                            .truncate()
+                            .text_color(rgb(workbench::MUTED))
+                            .child(
+                                self.ws
+                                    .project
+                                    .branch
+                                    .clone()
+                                    .unwrap_or_else(|| "主干".into()),
+                            ),
+                    )
+                    .child(workbench::rule())
+                    .child(
+                        button(if self.zen {
+                            "显示面板"
+                        } else {
+                            "专注画布"
+                        })
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.toggle_panels(cx);
+                        })),
+                    )
+                    .when(self.ws.doc().is_some(), |bar| {
+                        bar.child(
+                            primary("运行预览")
+                                .on_click(cx.listener(|this, _, _, cx| this.open_runtime(cx))),
+                        )
+                    })
+                    .child(
+                        button("撤销")
+                            .on_click(cx.listener(|this, _, _, cx| this.history(false, cx))),
+                    )
+                    .child(
+                        button("重做")
+                            .on_click(cx.listener(|this, _, _, cx| this.history(true, cx))),
+                    )
+                    .child(button("关闭当前").on_click(cx.listener(|this, _, _, cx| {
+                        if this.leave(cx) {
+                            this.ws.close();
+                        }
+                    })))
+            };
         let tabs = div()
             .id("tabs")
             .flex()
@@ -2060,7 +2115,8 @@ impl Render for Editor {
                                                             .items_center()
                                                             .justify_center()
                                                             .text_color(rgb(0xbdbdbd))
-                                                            .child(skin.layer_status(key, marked)),
+                                                            .child(skin.layer_status(key, marked))
+                                                            .id((key,i)).when(this.ws.writable()&&!e.id.is_empty()&&(key=="locked"||!crate::workspace::locked(e)),|d|d.cursor_pointer().on_click(cx.listener(move |this,_,_,cx|{cx.stop_propagation();this.layer_flag(i,key,cx);}))),
                                                     );
                                                 }
                                                 d
@@ -2221,22 +2277,30 @@ impl Render for Editor {
             )
     }
 }
-pub fn show(project: Project) -> Result<(), String> {
+fn open_project_window(project: Project, cx: &mut App) -> Result<(), String> {
     let workspace = Workspace::new(project);
+    let bounds = Bounds::centered(None, size(px(1320.), px(800.)), cx);
+    cx.open_window(
+        WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            window_min_size: Some(size(px(920.), px(560.))),
+            ..Default::default()
+        },
+        |window, cx| {
+            window.set_window_title("REA · 组件工作区");
+            cx.new(|cx| Editor::new(workspace, window, cx))
+        },
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+pub fn show(project: Option<Project>) -> Result<(), String> {
     Application::new().run(move |cx: &mut App| {
         input::bind(cx);
-        let bounds = Bounds::centered(None, size(px(1320.), px(800.)), cx);
-        cx.open_window(
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                window_min_size: Some(size(px(920.), px(560.))),
-                ..Default::default()
-            },
-            |window, cx| {
-                window.set_window_title("REA · 组件工作区");
-                cx.new(|cx| Editor::new(workspace, window, cx))
-            },
-        )
+        match project {
+            Some(project) => open_project_window(project, cx),
+            None => project::open_launcher(cx),
+        }
         .expect("无法打开 GPUI 窗口");
         cx.on_window_closed(|cx| {
             if cx.windows().is_empty() {

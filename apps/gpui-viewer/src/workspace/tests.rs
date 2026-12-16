@@ -22,6 +22,77 @@ fn value(ws: &Workspace) -> &str {
     &ws.doc().unwrap().elements[0].attrs["text"]
 }
 #[test]
+fn native_project_flow() {
+    let t = tempfile::tempdir().unwrap();
+    fgui_model::createproject::create_project(t.path(), "Studio", "Unity").unwrap();
+    let root = t.path().join("Studio");
+    let mut ws = Workspace::new(
+        Project::open(&root)
+            .unwrap()
+            .with_journal_dir(t.path().join("logs")),
+    );
+    ws.add_package("UI").unwrap();
+    assert!(ws
+        .rows
+        .iter()
+        .any(|r| r.depth == 0 && r.label == "UI" && r.entry.is_none()));
+    ws.create_in("UI", "/", "Card", None, [160, 90]).unwrap();
+    let src = t.path().join("panel.png");
+    image::RgbaImage::from_pixel(12, 8, image::Rgba([40, 120, 200, 255]))
+        .save(&src)
+        .unwrap();
+    ws.import_asset("UI", src.clone()).unwrap();
+    assert!(ws.import_asset("UI", src).is_err());
+    assert_eq!(ws.current_package(), Some("UI"));
+    assert_eq!(ws.entries[ws.doc().unwrap().entry].name, "Card.xml");
+    let (root, dir) = ws.publish_plan("UI").unwrap();
+    let folder = publish_package(&root, &dir, t.path()).unwrap();
+    assert!(folder.join("UI_fui.bytes").is_file());
+    assert!(folder.join("UI_atlas0.png").is_file());
+    let bytes = fs::read(folder.join("UI_fui.bytes")).unwrap();
+    let pkg = fgui_publish::parse(&bytes).unwrap();
+    assert!(pkg.items.iter().any(|item| item.type_name == "image"));
+}
+#[test]
+fn native_property_defaults_and_locks() {
+    let (dir, mut ws) = fixture();
+    let path = dir.path().join("assets/Basic/Panel/A.xml");
+    let source = r#"<component size="100,50"><displayList><graph id="a" name="box" xy="2,3" size="40,10" type="rect"/></displayList></component>"#;
+    fs::write(&path, source).unwrap();
+    open(&mut ws, "a1");
+    ws.select_only(0);
+    for (key, value) in [
+        ("skew", "2,4"),
+        ("alpha", "0.4"),
+        ("lineSize", "2"),
+        ("cornerRadius", "1,2,3,4"),
+        ("fillColor", "#abcd00"),
+    ] {
+        ws.save(key, value).unwrap();
+        assert_eq!(ws.doc().unwrap().elements[0].attrs[key], value);
+        ws.history(false).unwrap();
+        assert!(!ws.doc().unwrap().elements[0].attrs.contains_key(key));
+        assert_eq!(fs::read_to_string(&path).unwrap(), source);
+    }
+    for (key, value) in [
+        ("skew", "NaN,3"),
+        ("alpha", "8"),
+        ("cornerRadius", "-1"),
+        ("fillColor", "#xyz"),
+    ] {
+        assert!(ws.save(key, value).is_err());
+    }
+    ws.toggle_layer(0, "visible").unwrap();
+    ws.toggle_layer(0, "locked").unwrap();
+    assert!(ws.save("alpha", "0.4").is_err());
+    assert!(ws.toggle_layer(0, "visible").is_err());
+    ws.history(false).unwrap();
+    ws.history(false).unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), source);
+    ws.history(true).unwrap();
+    assert_eq!(ws.doc().unwrap().elements[0].attrs["visible"], "false");
+}
+#[test]
 fn create_component_preserves_resource_indices_and_history() {
     let (dir, mut ws) = fixture();
     open(&mut ws, "b1");

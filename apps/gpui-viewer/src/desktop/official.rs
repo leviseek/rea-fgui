@@ -514,7 +514,35 @@ impl Editor {
                     .on_click(cx.listener(|this, _, _, cx| this.open_runtime(cx))),
             );
         }
-        if self.ws.writable() {
+        for (id, action, enabled) in [
+            ("tbCreatePkg", "新建包", self.ws.project.branch.is_none()),
+            (
+                "tbImport",
+                "导入素材",
+                self.ws.project.branch.is_none() && self.target_package().is_some(),
+            ),
+            (
+                "tbPublish",
+                "发布当前包",
+                !self.project_tools.publishing
+                    && self.ws.project.branch.is_none()
+                    && self.target_package().is_some(),
+            ),
+            (
+                "tbSave",
+                "保存",
+                self.editing.is_some() && self.editing.as_ref().is_some_and(|(k, _)| k != "目标包"),
+            ),
+        ] {
+            if enabled && view.rects.contains_key(id) {
+                names.push(id);
+                line = line.child(view.target(id).on_click(
+                    cx.listener(move |this, _, w, cx| this.project_action(action, w, cx)),
+                ));
+            }
+        }
+        if self.ws.writable() || self.ws.project.branch.is_none() && self.target_package().is_some()
+        {
             for &(id, label, _, _) in CREATE_COMPONENTS {
                 if !view.rects.contains_key(id) {
                     continue;
@@ -522,7 +550,7 @@ impl Editor {
                 names.push(id);
                 line = line.child(view.target(id).on_click(cx.listener(
                     move |this, _, window, cx| {
-                        if this.ws.writable() && this.leave(cx) {
+                        if this.leave(cx) {
                             this.zen = false;
                             this.editing = Some((label.into(), String::new()));
                             this.value
@@ -532,6 +560,8 @@ impl Editor {
                     },
                 )));
             }
+        }
+        if self.ws.writable() {
             names.push("tbCanvas");
             line = line.child(
                 view.target("tbCanvas")
@@ -606,9 +636,20 @@ impl Editor {
             .items_center()
             .pl(px(2.));
         for (label, commands) in [
-            ("文件", &["关闭当前"][..]),
+            (
+                "文件",
+                &[
+                    "新建工程",
+                    "打开工程",
+                    "新建包",
+                    "新建组件",
+                    "保存",
+                    "发布当前包",
+                    "关闭当前",
+                ][..],
+            ),
             ("编辑", &["撤销", "重做", "上移", "下移", "删除"][..]),
-            ("资源", &["搜索资源"][..]),
+            ("资源", &["目标包", "导入素材", "搜索资源"][..]),
             ("工具", &["运行预览", "重载界面"][..]),
             (
                 "视图",
@@ -675,6 +716,10 @@ impl Editor {
                                 cx.stop_propagation();
                                 this.docks.menu = None;
                                 match command {
+                                    "新建工程" | "打开工程" | "新建包" | "新建组件" | "保存"
+                                    | "发布当前包" | "目标包" | "导入素材" => {
+                                        this.project_action(command, w, cx)
+                                    }
                                     "撤销" => this.history(false, cx),
                                     "重做" => this.history(true, cx),
                                     "上移" | "下移" | "删除" => {
@@ -1105,7 +1150,12 @@ impl Skin {
             .child(v.region([x, y, 16, height]).relative().left(px(-1.)))
             .child(self.caption("增加控制器", 0xbdbdbd).relative().top(px(1.)))
     }
-    pub(super) fn graph_values(&self, attrs: &BTreeMap<String, String>) -> Div {
+    pub(super) fn graph_values(
+        &self,
+        attrs: &BTreeMap<String, String>,
+        writable: bool,
+        cx: &mut Context<Editor>,
+    ) -> Div {
         let v = self.part("graph", true);
         let mut panel = v.layer().text_xs().text_color(rgb(0xbdbdbd));
         for (field, default) in [("type", "矩形"), ("lineSize", "1"), ("cornerRadius", "")] {
@@ -1126,6 +1176,14 @@ impl Skin {
                         .items_center()
                         .px_1()
                         .overflow_hidden()
+                        .id(field)
+                        .when(writable && field != "type", |d| {
+                            let raw = value.to_owned();
+                            d.cursor_pointer()
+                                .on_click(cx.listener(move |this, _, w, cx| {
+                                    this.edit_attribute(field, &raw, w, cx)
+                                }))
+                        })
                         .when(field == "type", |d| d.child(self.caption("矩形", 0xbdbdbd)))
                         .when(field != "type", |d| {
                             d.child(
@@ -1154,7 +1212,15 @@ impl Skin {
                         .h(px(16.))
                         .border_1()
                         .border_color(rgb(0))
-                        .bg(rgb(color & 0xffffff)),
+                        .bg(rgb(color & 0xffffff))
+                        .id(field)
+                        .when(writable, |d| {
+                            let raw = format!("#{raw}");
+                            d.cursor_pointer()
+                                .on_click(cx.listener(move |this, _, w, cx| {
+                                    this.edit_attribute(field, &raw, w, cx)
+                                }))
+                        }),
                 );
             }
         }
@@ -1477,17 +1543,62 @@ impl Editor {
                 ));
             if self.ws.writable()
                 && !node.id.is_empty()
-                && node.attrs.contains_key(key)
+                && !crate::workspace::locked(node)
+                && (node.attrs.contains_key(key)
+                    || matches!(key, "skew" | "alpha" | "rotation" | "pivot" | "scale"))
                 && (key != "name" || self.ws.renameable_layer().is_some())
                 && editable(key, &raw)
             {
                 field = field.on_click(cx.listener(move |this, _, w, cx| {
-                    this.edit_attribute(key, &raw, w, cx);
+                    let default = match key {
+                        "scale" => "1,1",
+                        "skew" | "pivot" => "0,0",
+                        "alpha" => "1",
+                        _ => "0",
+                    };
+                    this.edit_attribute(
+                        key,
+                        if raw.is_empty() && key != "name" {
+                            default
+                        } else {
+                            &raw
+                        },
+                        w,
+                        cx,
+                    );
                 }));
             } else {
                 field = field.cursor_default();
             }
             panel = panel.child(field);
+        }
+        for key in ["visible", "grayed", "touchable"] {
+            if !v.rects.contains_key(key) {
+                continue;
+            }
+            let default = key != "grayed";
+            let set = node
+                .attrs
+                .get(key)
+                .map_or(default, |value| matches!(value.as_str(), "true" | "1"));
+            let row = doc.node;
+            if set != default {
+                let [x, y, _, h] = v.rects[key];
+                panel = panel.child(
+                    div()
+                        .absolute()
+                        .left(px(x as f32 + 2.))
+                        .top(px((y + h / 2 - 4) as f32))
+                        .size(px(8.))
+                        .bg(rgb(0xaecbf0)),
+                );
+            }
+            if self.ws.writable() && !node.id.is_empty() && !crate::workspace::locked(node) {
+                panel = panel
+                    .child(v.target(key).on_click(
+                        cx.listener(move |this, _, _, cx| this.layer_flag(row, key, cx)),
+                    ));
+            }
         }
         div()
             .h(px(skin.prop_height as f32))

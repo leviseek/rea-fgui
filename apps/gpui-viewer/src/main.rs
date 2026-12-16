@@ -38,6 +38,10 @@ fn main() -> Result<(), String> {
     let mut args = std::env::args_os().skip(1).peekable();
     let check_only = args.next_if(|arg| arg == "--check").is_some();
     let usage = "用法: rea-gpui-viewer [--check] <工程目录> [分支名]";
+    #[cfg(feature = "desktop")]
+    if !check_only && args.peek().is_none() {
+        return desktop::show(None);
+    }
     let root = PathBuf::from(args.next().ok_or(usage)?);
     if !root.is_dir() {
         return Err(format!("工程目录不存在: {}", root.display()));
@@ -57,7 +61,7 @@ fn main() -> Result<(), String> {
         return check(&project);
     }
     #[cfg(feature = "desktop")]
-    return desktop::show(project);
+    return desktop::show(Some(project));
     #[cfg(not(feature = "desktop"))]
     Err("无窗口构建仅支持 --check".into())
 }

@@ -417,6 +417,9 @@ impl Editor {
             .flex()
             .flex_col();
         let Some(doc) = self.ws.doc() else {
+            if self.editing.is_some() {
+                return dock.child(self.edit_form(cx));
+            }
             return dock
                 .child(heading("属性".into()))
                 .child(hint("打开组件后在画布或图层选择对象"));

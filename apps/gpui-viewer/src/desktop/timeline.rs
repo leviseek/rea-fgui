@@ -1,5 +1,6 @@
 //! Timeline playback and transactional track editing.
 pub(super) mod audio;
+mod curve;
 pub(super) mod form;
 mod record;
 mod tracks;
@@ -305,6 +306,13 @@ impl Editor {
                         .object_fit(gpui::ObjectFit::Contain),
                 );
             }
+        }
+        if let Some(overlay) = self
+            .motion_form
+            .as_ref()
+            .and_then(|form| form.overlay(p.record.size, cx))
+        {
+            view = view.relative().child(overlay);
         }
         if let Some(message) = &p.error {
             view = view.child(message.clone());

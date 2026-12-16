@@ -6,7 +6,8 @@ pub(in crate::desktop) struct Form {
     op: StructOp,
     choices: Vec<(String, String)>,
     choice: usize,
-    fields: Vec<(&'static str, &'static str, Entity<TextInput>)>,
+    pub(super) fields: Vec<(&'static str, &'static str, Entity<TextInput>)>,
+    pub(super) curve: curve::Curve,
     last: Option<Vec<String>>,
     pub(super) error: Option<String>,
 }
@@ -76,6 +77,7 @@ impl Editor {
         let mut values = vec![];
         let mut choices = vec![];
         let mut choice = 0;
+        let mut curve = curve::Curve::default();
         match action {
             "bezier" => {
                 let Some(item) = self.motion.as_ref().and_then(|p| p.items().nth(index)) else {
@@ -90,6 +92,7 @@ impl Editor {
                         .unwrap_or(0.)
                 };
                 let midpoint = read("time") + (read("duration") / 2.).floor();
+                curve.ends = curve::pair(a).zip(curve::pair(b)).map(|(a, b)| [a, b]);
                 values.push((
                     "name",
                     "控制点 x1,y1;x2,y2 · 应用后转为逐帧线性段",
@@ -325,6 +328,7 @@ impl Editor {
         }
         window.focus(&fields[0].2.focus_handle(cx));
         self.motion_form = Some(Form {
+            curve,
             choices,
             choice,
             op,
@@ -449,6 +453,12 @@ impl Editor {
             .bg(rgb(0x182435))
             .text_color(rgb(0xd7e1ed))
             .child(row);
+        if form.curve.ends.is_some() {
+            box_ =
+                box_.child(div().text_xs().child(
+                    "拖动橙色起点手柄和蓝色终点手柄调整曲线，或输入坐标。取消可恢复原补间。",
+                ));
+        }
         if let Some((_, _, input)) = form.fields.iter().find(|(k, _, _)| *k == "ease") {
             let mut bar = div()
                 .id("motion-easing")

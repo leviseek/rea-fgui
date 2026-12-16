@@ -1798,6 +1798,37 @@ fn bezier_bakes_into_portable_spans_and_single_undo() {
     );
 }
 #[test]
+fn key_batch_multi_lane_scale_collision_and_history() {
+    let (dir, ws) = fixture();
+    let path = dir.path().join("assets/Basic/Panel/A.xml");
+    let xml = r#"<component size="100,100"><displayList><graph id="g" type="rect" xy="0,0" size="5,5"/></displayList><transition name="move"><item time="2" target="g" type="XY" tween="true" duration="4" startValue="0,0" endValue="40,0"/><item type="Alpha" time="4" target="g" tween="true" duration="6" startValue="0" endValue="1"/><item type="Alpha" time="10" target="g" value="0.8"/></transition></component>"#;
+    fs::write(&path, xml).unwrap();
+    let mut ws = Workspace::editor(ws.project);
+    open(&mut ws, "a1");
+    let keys = std::collections::BTreeSet::from([0, 1]);
+    assert!(ws.key_batch("move", &keys, -3, 1., None).is_err());
+    assert!(ws.key_batch("move", &keys, 6, 1., None).is_err());
+    assert!(ws.key_batch("move", &keys, 0, 0.01, None).is_err());
+    let (base, ops) = ws.key_batch("move", &keys, 1, 2., Some("QuadIn")).unwrap();
+    let clip = fgui_render::Transition::read(&base).remove(0);
+    assert_eq!(
+        clip.sample(&base, 7.).display_elements()[0].attrs["xy"],
+        "10,0"
+    );
+    assert!(!ws.any_dirty());
+    ws.apply_key_batch(ops).unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), xml);
+    ws.history(false).unwrap();
+    assert!(!ws.any_dirty());
+    ws.history(true).unwrap();
+    ws.flush_tabs(&[0]).unwrap();
+    let raw = fs::read_to_string(path).unwrap();
+    assert_eq!(raw.matches("ease=\"QuadIn\"").count(), 2);
+    for k in ["time=\"3\"", "time=\"7\"", "duration=\"12\""] {
+        assert!(raw.contains(k), "{raw}");
+    }
+}
+#[test]
 fn key_clip_offsets_and_conflict_are_atomic() {
     let (dir, ws) = fixture();
     let path = dir.path().join("assets/Basic/Panel/A.xml");

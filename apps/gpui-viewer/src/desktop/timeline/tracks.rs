@@ -29,7 +29,8 @@ struct Drag {
     revision: u64,
     entry: usize,
     before: Option<(fgui_model::Component, fgui_render::Transition)>,
-    pending: Option<fgui_model::StructOp>,
+    pending: Option<Vec<fgui_model::StructOp>>,
+    indices: std::collections::BTreeSet<usize>,
     last: i32,
     original_frame: f64,
 }
@@ -95,6 +96,25 @@ fn width(s: Span, scale: f32) -> f32 {
     }
 }
 impl Editor {
+    #[cfg(test)]
+    pub(in crate::desktop) fn probe_group_drag(&mut self, cx: &mut Context<Self>) {
+        let p = self.motion.as_mut().unwrap();
+        p.tracks.selected = Some(0);
+        p.tracks.extra.insert(1);
+        let before = self.ws.doc().unwrap().undo.len();
+        for commit in [false, true] {
+            self.track_begin(0, false, 40., cx);
+            self.track_drag(56., cx);
+            let p = self.motion.as_ref().unwrap();
+            assert_eq!(p.items().map(|e| frames(e).0).collect::<Vec<_>>(), [2, 32]);
+            assert_eq!(self.ws.doc().unwrap().undo.len(), before);
+            self.track_finish(commit, cx);
+            assert_eq!(
+                self.ws.doc().unwrap().undo.len(),
+                before + usize::from(commit)
+            );
+        }
+    }
     pub(in crate::desktop) fn track_begin(
         &mut self,
         index: usize,
@@ -123,7 +143,13 @@ impl Editor {
         }
         p.started = None;
         p.audio.stop();
-        p.tracks.extra.clear();
+        let mut indices = p.tracks.extra.clone();
+        indices.extend(p.tracks.selected);
+        if !indices.contains(&index) {
+            indices.clear();
+            indices.insert(index);
+        }
+        p.tracks.extra = indices.iter().copied().filter(|i| *i != index).collect();
         p.tracks.selected = Some(index);
         p.frame = f64::from(if resize { time + duration } else { time });
         let Some(doc) = self.ws.doc() else {
@@ -149,6 +175,7 @@ impl Editor {
                 entry,
                 before: None,
                 pending: None,
+                indices,
                 last: if resize { duration } else { time },
                 original_frame: p.frame,
             });
@@ -188,18 +215,29 @@ impl Editor {
             return;
         }
         let field = if d.resize { "duration" } else { "time" };
-        let draft = self
-            .ws
-            .motion_op("update", &p.clip.name, d.index, "")
-            .and_then(|mut op| {
-                op.attrs = Some(BTreeMap::from([(field.to_owned(), n.to_string())]));
-                let base = self.ws.motion_draft(&op)?;
-                let clip = linked_clips(&self.ws, &base)
-                    .into_iter()
-                    .find(|c| c.name == p.clip.name)
-                    .ok_or("找不到动效")?;
-                Ok((base, clip, op))
-            });
+        let draft = if d.indices.len() > 1 {
+            let (delta, scale) = if d.resize {
+                (0, f64::from(n) / f64::from(d.duration))
+            } else {
+                (n - d.time, 1.)
+            };
+            self.ws
+                .key_batch(&p.clip.name, &d.indices, delta, scale, None)
+        } else {
+            self.ws
+                .motion_op("update", &p.clip.name, d.index, "")
+                .and_then(|mut op| {
+                    op.attrs = Some(BTreeMap::from([(field.into(), n.to_string())]));
+                    Ok((self.ws.motion_draft(&op)?, vec![op]))
+                })
+        }
+        .and_then(|(base, ops)| {
+            let clip = linked_clips(&self.ws, &base)
+                .into_iter()
+                .find(|c| c.name == p.clip.name)
+                .ok_or("找不到动效")?;
+            Ok::<_, String>((base, clip, ops))
+        });
         match draft {
             Ok((base, clip, op)) => {
                 d.before = Some((
@@ -207,9 +245,18 @@ impl Editor {
                     std::mem::replace(&mut p.clip, clip),
                 ));
                 d.pending = Some(op);
-                p.frame = f64::from(if d.resize { d.time + n } else { n });
+                let focus = p
+                    .base
+                    .doc
+                    .root
+                    .elems()
+                    .find(|e| e.name == "transition" && e.attr("name") == Some(&p.clip.name))
+                    .and_then(|e| e.elems().filter(|e| e.name == "item").nth(d.index))
+                    .map(frames)
+                    .unwrap_or_default();
+                p.frame = f64::from(if d.resize { focus.0 + focus.1 } else { focus.0 });
                 self.status = format!(
-                    "{} {n} 帧 · 松开保存，移出轨道区取消",
+                    "{} {n} 帧 · 松开应用，移出轨道区取消",
                     if d.resize { "持续" } else { "起始" }
                 );
             }
@@ -234,7 +281,7 @@ impl Editor {
                 .is_some_and(|doc| doc.entry == d.entry && doc.revision == d.revision)
         {
             if let Some(op) = d.pending {
-                match self.ws.save_motion(op) {
+                match self.ws.apply_key_batch(op) {
                     Ok(()) => {
                         self.status = "已调整关键帧，请保存文档".into();
                         return;
@@ -249,6 +296,37 @@ impl Editor {
         p.clip = clip;
         p.frame = d.original_frame;
         p.last_frame = None;
+    }
+    fn adjust_keys(&mut self, scale: f64, ease: Option<&str>, cx: &mut Context<Self>) {
+        let Some(p) = &mut self.motion else { return };
+        if p.started.is_some() || p.tracks.drag.is_some() || self.motion_form.is_some() {
+            return;
+        }
+        let mut keys = p.tracks.extra.clone();
+        keys.extend(p.tracks.selected);
+        let name = p.clip.name.clone();
+        let result = self
+            .ws
+            .key_batch(&name, &keys, 0, scale, ease)
+            .and_then(|(base, ops)| {
+                let clip = linked_clips(&self.ws, &base)
+                    .into_iter()
+                    .find(|c| c.name == name)
+                    .ok_or("动效已改变")?;
+                self.ws.apply_key_batch(ops)?;
+                Ok((base, clip))
+            });
+        match result {
+            Ok((base, clip)) => {
+                p.base = base;
+                p.clip = clip;
+                p.last_frame = None;
+                p.frame = p.frame.min(p.clip.duration);
+                self.status = format!("已调整 {} 个关键帧，可一次撤销", keys.len());
+            }
+            Err(e) => self.status = e,
+        }
+        cx.notify();
     }
     pub(super) fn track_panel(&self, cx: &mut Context<Self>) -> Div {
         let p = self.motion.as_ref().unwrap();
@@ -270,6 +348,38 @@ impl Editor {
             });
         }
         let mut bar = div().flex().items_center().gap_2().flex_wrap().text_xs();
+        if !p.tracks.extra.is_empty()
+            && p.started.is_none()
+            && self.ws.writable()
+            && p.tracks.drag.is_none()
+        {
+            let tweens = p
+                .items()
+                .enumerate()
+                .filter(|(i, _)| selected == Some(*i) || p.tracks.extra.contains(i))
+                .all(|(_, e)| e.attr("tween") == Some("true"));
+            for (label, factor, ease) in [
+                ("时长减半", 0.5, None),
+                ("时长加倍", 2., None),
+                ("线性", 1., Some("Linear")),
+                ("缓入", 1., Some("QuadIn")),
+                ("缓出", 1., Some("QuadOut")),
+                ("缓入缓出", 1., Some("SineInOut")),
+            ] {
+                if ease.is_some() && !tweens {
+                    continue;
+                }
+                bar = bar.child(button(label).on_click(
+                    cx.listener(move |this, _, _, cx| this.adjust_keys(factor, ease, cx)),
+                ));
+            }
+            bar = bar.child(button("取消多选").on_click(cx.listener(|this, _, _, cx| {
+                if let Some(p) = &mut this.motion {
+                    p.tracks.extra.clear();
+                    cx.notify();
+                }
+            })));
+        }
         for (label, factor) in [("缩小", 0.5), ("放大", 2.)] {
             bar = bar.child(
                 button(label)
@@ -534,6 +644,14 @@ impl Editor {
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(move |this, e: &gpui::MouseDownEvent, _, cx| {
+                                if this.motion_form.is_some()
+                                    || this
+                                        .motion
+                                        .as_ref()
+                                        .is_some_and(|p| p.tracks.drag.is_some())
+                                {
+                                    return;
+                                }
                                 if e.modifiers.shift {
                                     if let Some(p) = &mut this.motion {
                                         p.started = None;

@@ -316,6 +316,159 @@ impl Workspace {
         }
         self.apply(ops, None)
     }
+    /// Construct against one immutable snapshot; selected keys can trade occupied
+    /// times because collisions are checked against the final lane layout.
+    pub fn key_batch(
+        &self,
+        name: &str,
+        indices: &std::collections::BTreeSet<usize>,
+        delta: i32,
+        scale: f64,
+        ease: Option<&str>,
+    ) -> Result<(Component, Vec<StructOp>), String> {
+        if indices.is_empty() || !scale.is_finite() || scale <= 0. {
+            return Err("请选择关键帧和有效时间跨度".into());
+        }
+        let mut base = self.doc().ok_or("请打开组件")?.motion_snapshot(self)?;
+        let items = base
+            .doc
+            .root
+            .elems()
+            .find(|e| e.name == "transition" && e.attr("name") == Some(name))
+            .ok_or("动效不存在")?
+            .elems()
+            .filter(|e| e.name == "item")
+            .collect::<Vec<_>>();
+        if indices.last().is_some_and(|i| *i >= items.len()) {
+            return Err("关键帧选区已变化".into());
+        }
+        let number = |e: &fgui_xml::Element, k: &str| {
+            e.attr(k)
+                .unwrap_or("0")
+                .parse::<i32>()
+                .ok()
+                .filter(|v| (0..=1_000_000).contains(v))
+                .ok_or("时间超出范围")
+        };
+        let start = indices
+            .iter()
+            .map(|i| number(items[*i], "time"))
+            .collect::<Result<Vec<_>, _>>()?
+            .into_iter()
+            .min()
+            .unwrap();
+        let map = |frame: i32| -> Result<i32, String> {
+            let next =
+                (f64::from(frame - start) * scale).round() + f64::from(start) + f64::from(delta);
+            if !(0.0..=1_000_000.0).contains(&next) {
+                return Err("选中关键帧超出时间范围".into());
+            }
+            Ok(next as i32)
+        };
+        let mut lanes = BTreeMap::new();
+        let mut ops = Vec::new();
+        for (i, e) in items.iter().enumerate() {
+            let t = number(e, "time")?;
+            let selected = indices.contains(&i);
+            let next = if selected { map(t)? } else { t };
+            if selected && e.attr("type") == Some("Transition") {
+                return Err("嵌套动效触发请单独移帧".into());
+            }
+            let lane = (e.attr("target"), e.attr("type"), next);
+            if let Some(old) = lanes.insert(lane, t) {
+                if old != t {
+                    return Err("同轨关键帧冲突，已取消整批修改".into());
+                }
+            }
+            if !selected {
+                continue;
+            }
+            if e.attr("path").is_some()
+                || e.attr("repeat").is_some_and(|v| v != "0")
+                || e.elems().next().is_some()
+            {
+                return Err("请单独编辑路径、循环或复合补间".into());
+            }
+            let tween = e.attr("tween") == Some("true");
+            let mut attrs = BTreeMap::new();
+            if next != t {
+                attrs.insert("time".into(), next.to_string());
+            }
+            if tween {
+                let len = number(e, "duration")?;
+                let duration = map(t + len)? - next;
+                if duration < 1 {
+                    return Err("缩放后补间不足一帧".into());
+                }
+                if len != duration {
+                    attrs.insert("duration".into(), duration.to_string());
+                }
+            }
+            if let Some(value) = ease {
+                if !tween {
+                    return Err("批量缓动仅适用于补间，请移除瞬时帧".into());
+                }
+                if e.attr("ease") != Some(value) {
+                    attrs.insert("ease".into(), value.into());
+                }
+            }
+            if attrs.is_empty() {
+                continue;
+            }
+            let mut op = self.motion_op("update", name, i, "")?;
+            op.attrs = Some(attrs);
+            ops.push(op);
+        }
+        if ops.is_empty() {
+            return Err("所选关键帧没有变化".into());
+        }
+        for op in &ops {
+            base.edit_motion(op).map_err(|e| e.to_string())?;
+        }
+        for op in &ops {
+            let i = op.index.unwrap();
+            let item = base
+                .doc
+                .root
+                .elems()
+                .find(|e| e.name == "transition" && e.attr("name") == Some(name))
+                .and_then(|c| c.elems().filter(|e| e.name == "item").nth(i))
+                .ok_or("帧已变化")?;
+            match item.attr("type") {
+                Some("Transition") => self.check_triggers(
+                    &base,
+                    name,
+                    item.attr("target").ok_or("缺少触发目标")?,
+                    false,
+                )?,
+                Some("Sound") => {
+                    self.sound_path(
+                        item.attr("value")
+                            .unwrap_or("")
+                            .split(',')
+                            .next()
+                            .unwrap_or_default(),
+                    )?;
+                }
+                _ => {}
+            }
+        }
+        Ok((base, ops))
+    }
+    pub fn apply_key_batch(&mut self, ops: Vec<StructOp>) -> Result<(), String> {
+        let expected = self.structural_op("motion")?;
+        if ops.is_empty()
+            || ops.iter().any(|op| {
+                op.op != "motion"
+                    || op.kind.as_deref() != Some("update")
+                    || op.package != expected.package
+                    || op.component != expected.component
+            })
+        {
+            return Err("关键帧所属文档已变化".into());
+        }
+        self.apply(ops.into_iter().map(Command::Struct).collect(), None)
+    }
     pub fn save_motion(&mut self, op: StructOp) -> Result<(), String> {
         let expected = self.structural_op("motion")?;
         if op.op != "motion" || op.component != expected.component || op.package != expected.package

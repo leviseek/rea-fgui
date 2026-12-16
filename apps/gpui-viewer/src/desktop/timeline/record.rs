@@ -9,7 +9,7 @@ pub(super) struct Recorder {
     mode: Option<&'static str>,
     drag: Option<Gesture>,
     hits: HitMap,
-    size: [f32; 2],
+    pub(super) size: [f32; 2],
     bounds: Rc<Cell<Bounds<gpui::Pixels>>>,
 }
 struct Gesture {

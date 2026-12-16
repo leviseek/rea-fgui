@@ -791,6 +791,47 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
     });
     redraw(window, cx);
     assert_eq!(fs::read_to_string(file).unwrap(), motion_xml);
+    // Validate dragging in a letterboxed preview, then restore the placeholder fixture.
+    let arc = motion_xml.replace("-,0", "20,0").replace("-,60", "120,60");
+    fs::write(file, &arc).unwrap();
+    editor.update(cx, |this, cx| {
+        let entry = this.ws.doc().unwrap().entry;
+        this.ws.close();
+        this.ws.open(entry).unwrap();
+        this.open_motion(0, cx);
+        this.motion_form("bezier", 0, "", window, cx);
+    });
+    redraw(window, cx);
+    editor.update(cx, |this, cx| {
+        this.probe_curve_drag(cx);
+    });
+    redraw(window, cx);
+    editor.update(cx, |this, cx| {
+        assert_eq!(fs::read_to_string(file).unwrap(), arc);
+        this.finish_motion_form(true, cx);
+        assert!(this.motion_form.is_none());
+        assert_eq!(
+            fs::read_to_string(file)
+                .unwrap()
+                .matches("type=\"XY\"")
+                .count(),
+            30
+        );
+        this.motion = None;
+        this.history(false, cx);
+        assert_eq!(fs::read_to_string(file).unwrap(), arc);
+        this.open_motion(0, cx);
+        this.probe_group_drag(cx);
+        this.motion = None;
+        this.history(false, cx);
+        assert_eq!(fs::read_to_string(file).unwrap(), arc);
+    });
+    fs::write(file, motion_xml).unwrap();
+    editor.update(cx, |this, _| {
+        let entry = this.ws.doc().unwrap().entry;
+        this.ws.close();
+        this.ws.open(entry).unwrap();
+    });
     // The XY track keeps its original X coordinate. Open the path editor
     // and verify that an unsupported axis placeholder never damages the source.
     editor.update(cx, |this, cx| {
@@ -1327,6 +1368,7 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
     redraw(window, cx);
     editor.update(cx, |this, cx| {
         let run = this.runtime.as_mut().unwrap();
+        run.verify_movie_pause();
         assert_eq!(run.pages["tab"], "0");
         run.pointer(Some([15., 15.]), "move");
         assert_eq!(run.state(0), "over");

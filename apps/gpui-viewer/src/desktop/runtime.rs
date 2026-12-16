@@ -235,6 +235,7 @@ pub(super) struct Runtime {
     size: [f32; 2],
     renderer: Renderer,
     movie_start: Instant,
+    movie_paused: Option<std::time::Duration>,
     dirty: bool,
     error: Option<String>,
 }
@@ -268,6 +269,7 @@ impl Runtime {
             size: [0.; 2],
             renderer,
             movie_start: Instant::now(),
+            movie_paused: None,
             dirty: true,
             error: None,
         })
@@ -442,6 +444,28 @@ impl Runtime {
         self.paint_menu(&mut frame);
         Ok(frame)
     }
+    fn movie_elapsed(&self, now: Instant) -> std::time::Duration {
+        self.movie_paused
+            .unwrap_or_else(|| now.saturating_duration_since(self.movie_start))
+    }
+    fn toggle_movies(&mut self, now: Instant) {
+        if let Some(elapsed) = self.movie_paused.take() {
+            self.movie_start = now.checked_sub(elapsed).unwrap_or(now);
+        } else {
+            self.movie_paused = Some(self.movie_elapsed(now));
+        }
+        self.dirty = true;
+    }
+    #[cfg(test)]
+    pub(super) fn verify_movie_pause(&mut self) {
+        let start = self.movie_start;
+        let ms = std::time::Duration::from_millis;
+        self.toggle_movies(start + ms(40));
+        assert_eq!(self.movie_elapsed(start + ms(275)), ms(40));
+        self.toggle_movies(start + ms(300));
+        assert_eq!(self.movie_elapsed(start + ms(320)), ms(60));
+        self.movie_start = start;
+    }
     pub(super) fn paint_content(
         &mut self,
         ws: &Workspace,
@@ -460,15 +484,10 @@ impl Runtime {
             .map(|(path, panel)| (path.clone(), panel.pages.clone()))
             .collect();
         self.dirty = false;
+        let elapsed = self.movie_elapsed(now).as_millis() as u64;
         let frames = self.player.frames(now, ws);
-        self.renderer.render_at(
-            &ws.project,
-            pkg,
-            &self.base,
-            &self.pages,
-            &frames,
-            now.saturating_duration_since(self.movie_start).as_millis() as u64,
-        )
+        self.renderer
+            .render_at(&ws.project, pkg, &self.base, &self.pages, &frames, elapsed)
     }
 }
 impl Editor {
@@ -508,10 +527,11 @@ impl Editor {
     pub(super) fn runtime_view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let run = self.runtime.as_mut().unwrap();
         run.dirty |= run.renderer.advance_lists(Instant::now());
-        let movie_due = run
-            .renderer
-            .next_movieclip_ms()
-            .is_some_and(|time| run.movie_start.elapsed().as_millis() >= u128::from(time));
+        let movie_due = run.movie_paused.is_none()
+            && run
+                .renderer
+                .next_movieclip_ms()
+                .is_some_and(|time| run.movie_start.elapsed().as_millis() >= u128::from(time));
         if run.dirty || run.player.ticking() || movie_due {
             if let Some(old) = self.motion_image.take() {
                 cx.drop_image(old, Some(window));
@@ -535,7 +555,7 @@ impl Editor {
         }
         if run.player.ticking()
             || run.renderer.list_coasting()
-            || run.renderer.next_movieclip_ms().is_some()
+            || (run.movie_paused.is_none() && run.renderer.next_movieclip_ms().is_some())
         {
             window.request_animation_frame();
         }
@@ -684,6 +704,26 @@ impl Editor {
                                 cx.notify();
                             }
                         })),
+                    )
+                    .when(
+                        run.movie_paused.is_some() || run.renderer.next_movieclip_ms().is_some(),
+                        |bar| {
+                            bar.child(
+                                button(if run.movie_paused.is_some() {
+                                    "继续序列帧"
+                                } else {
+                                    "暂停序列帧"
+                                })
+                                .on_click(cx.listener(
+                                    |this, _, _, cx| {
+                                        if let Some(run) = &mut this.runtime {
+                                            run.toggle_movies(Instant::now());
+                                            cx.notify();
+                                        }
+                                    },
+                                )),
+                            )
+                        },
                     )
                     .child(
                         button("重新运行")

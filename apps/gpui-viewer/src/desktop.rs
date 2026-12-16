@@ -2001,6 +2001,127 @@ impl Editor {
                     }))
             })
     }
+    fn type_controls(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let doc = self.ws.doc()?;
+        let node = doc.elements.get(doc.node)?;
+        let kind = node.kind.as_str();
+        let title = match kind {
+            "text" | "richtext" | "inputtext" => "文字样式",
+            "image" => "图片资源",
+            "component" => "组件实例",
+            "list" | "tree" => "列表与条目",
+            _ => return None,
+        };
+        let mut pane = div()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .px_2()
+            .py_1()
+            .text_xs()
+            .child(workbench::section(title));
+        let editable = self.ws.writable() && !node.id.is_empty() && !crate::workspace::locked(node);
+        if matches!(kind, "list" | "tree") {
+            if editable {
+                pane = pane.child(self.list_panel(cx));
+            } else {
+                pane = pane.child(format!("{} 项 · 只读", doc.list_items().len()));
+            }
+            return Some(pane);
+        }
+        if matches!(kind, "image" | "component") {
+            let owner = &self.ws.entries[doc.entry];
+            let package = node
+                .attrs
+                .get("pkg")
+                .filter(|v| !v.is_empty())
+                .unwrap_or(&self.ws.project.packages[owner.package].info.id);
+            let target = self.ws.entries.iter().enumerate().find(|(_, e)| {
+                Some(&e.id) == node.attrs.get("src")
+                    && self.ws.project.packages[e.package].info.id == *package
+            });
+            if let Some((idx, entry)) = target {
+                pane = pane.child(div().text_xs().child(entry.path.clone()));
+                let url = self.ws.resource_url(entry);
+                pane = pane.child(div().text_xs().child(url));
+                if entry.component && idx != doc.entry {
+                    pane = pane.child(button("打开源组件").on_click(cx.listener(
+                        move |this, _, _, cx| {
+                            this.open_tab(idx, cx);
+                            cx.notify();
+                        },
+                    )));
+                } else if kind == "image" {
+                    pane = pane.child(button("在资源库中定位").on_click(cx.listener(
+                        move |this, _, _, cx| {
+                            this.project_tools.selected = Some(idx);
+                            this.docks.library = docks::LibraryPage::Resources;
+                            this.ws.fold_library(Some(idx));
+                            this.search.update(cx, |f, cx| f.set(String::new(), cx));
+                            cx.notify();
+                        },
+                    )));
+                }
+            } else {
+                pane = pane.child("未找到源资源");
+            }
+            return Some(pane);
+        }
+        if editable {
+            let mut row = div().flex().flex_wrap().gap_1();
+            for (key, label, default) in [
+                ("fontSize", "字号", "12"),
+                ("color", "颜色", "#000000"),
+                ("align", "对齐", "left"),
+                ("vAlign", "垂直", "top"),
+                ("bold", "粗体", "false"),
+                ("italic", "斜体", "false"),
+                ("underline", "下划线", "false"),
+            ] {
+                let value = node
+                    .attrs
+                    .get(key)
+                    .map(String::as_str)
+                    .unwrap_or(default)
+                    .to_owned();
+                let toggled = matches!(value.as_str(), "true" | "1");
+                let caption = if matches!(key, "bold" | "italic" | "underline") {
+                    label.to_owned()
+                } else {
+                    format!("{label} {value}")
+                };
+                let mut ctrl = div()
+                    .id(gpui::SharedString::from(format!("style-{key}")))
+                    .flex()
+                    .items_center()
+                    .cursor_pointer()
+                    .gap_1()
+                    .px_2()
+                    .py_1()
+                    .bg(rgb(if toggled { 0x226452 } else { 0x414141 }))
+                    .hover(|d| d.bg(rgb(0x37556d)));
+                if let Some(v) = self
+                    .skin
+                    .as_ref()
+                    .and_then(|skin| skin.property_label(kind, key))
+                {
+                    ctrl = ctrl.child(v).child(value.clone());
+                } else {
+                    ctrl = ctrl.child(caption);
+                }
+                row = row.child(ctrl.on_click(cx.listener(move |this, _, w, cx| {
+                    if this.leave(cx) {
+                        this.edit_attribute(key, &value, w, cx);
+                        cx.notify();
+                    }
+                })));
+            }
+            pane = pane.child(row);
+        } else {
+            pane = pane.child("只读");
+        }
+        Some(pane)
+    }
     fn property_groups(&self, cx: &mut Context<Self>) -> Div {
         let doc = self.ws.doc().unwrap();
         let mut pane = div().px_3().pb_3().when(self.staged_count() > 0, |d| {
@@ -2031,7 +2152,14 @@ impl Editor {
                 ));
             }
         }
-        let mut any = self.skin.is_some();
+        if let Some(panel) = self.type_controls(cx) {
+            pane = pane.child(panel);
+        }
+        let mut any = self.skin.is_some()
+            || matches!(
+                node.kind.as_str(),
+                "text" | "inputtext" | "richtext" | "component" | "image" | "list" | "tree"
+            );
         for (title, fields) in [
             (
                 "位置与尺寸",
@@ -2095,6 +2223,17 @@ impl Editor {
                     continue;
                 }
                 let text_kind = matches!(node.kind.as_str(), "text" | "richtext" | "inputtext");
+                if text_kind
+                    && self.ws.writable()
+                    && !node.id.is_empty()
+                    && !crate::workspace::locked(node)
+                    && matches!(
+                        key,
+                        "fontSize" | "color" | "align" | "vAlign" | "bold" | "italic" | "underline"
+                    )
+                {
+                    continue;
+                }
                 let default = if text_kind {
                     match key {
                         "fontSize" => Some("12"),

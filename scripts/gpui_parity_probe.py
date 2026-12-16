@@ -68,7 +68,11 @@ def main():
     mode.add_argument('--handles',action='store_true')
     mode.add_argument('--context',action='store_true')
     mode.add_argument('--exchange',action='store_true')
+    mode.add_argument('--create-component',action='store_true')
+    mode.add_argument('--confirm-component',action='store_true')
     mode.add_argument('--replace',action='store_true')
+    mode.add_argument('--replace-button',action='store_true')
+    mode.add_argument('--replace-bindings',action='store_true')
     mode.add_argument('--resize-inherited',action='store_true')
     mode.add_argument('--move',action='store_true')
     mode.add_argument('--verify-move',action='store_true')
@@ -91,8 +95,21 @@ def main():
     script=PLUGIN
     if args.resize_inherited:
         script=PLUGIN.split('local function probe()')[0]+(ROOT/'scripts/parity_resize_inherited.lua').read_text(encoding='utf-8')
+    if args.replace_bindings:
+        panel=copy/'assets/Builder/inspectors/ImagePropsPanel.xml'
+        raw=panel.read_text(encoding='utf-8')
+        for before,after in [('<component id="n74"','<component id="n74" controller="button,1"'),('<Button title="上下"/>','<Button title="上下" icon="ui://nk9ejx23au3n3t"/>')]:
+            if raw.count(before)!=1:raise ValueError('unexpected button fixture')
+            raw=raw.replace(before,after)
+        panel.write_text(raw,encoding='utf-8')
+        script=PLUGIN.split('local function probe()')[0]+(ROOT/'scripts/parity_button.lua').read_text(encoding='utf-8')
+    if args.replace_button:
+        script=PLUGIN.split('local function probe()')[0]+(ROOT/'scripts/parity_button.lua').read_text(encoding='utf-8')
     if args.replace:
         script=PLUGIN.split('local function probe()')[0]+(ROOT/'scripts/parity_replace.lua').read_text(encoding='utf-8')
+    if args.create_component or args.confirm_component:
+        flag='true' if args.confirm_component else 'false'
+        script=PLUGIN.split('local function probe()')[0]+f'local CREATE_CONFIRMED={flag}\n'+(ROOT/'scripts/parity_create_component.lua').read_text(encoding='utf-8')
     if args.exchange:
         script=PLUGIN.split('local function probe()')[0]+(ROOT/'scripts/parity_exchange.lua').read_text(encoding='utf-8')
     if args.context:

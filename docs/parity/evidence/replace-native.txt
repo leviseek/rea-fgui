@@ -2,4 +2,6 @@ REPLACE self=blocked escape=clean
 REPLACE cancel=clean n76 brightness 87,30 42,20 ui://nk9ejx23au3n5y disk=unchanged
 REPLACE undo=ok redo=ok reopen=ColorPicker/ColorInput.xml
 REPLACE n72 inherited=55x16->30x16 undo=55x16 redo=30x16 reopen=size-omitted
+REPLACE n76 src=au3n2s pkg=omitted undo=ok redo=ok disk=deferred reopen=ok
+REPLACE n76 src=au3n5y pkg=nk9ejx23 undo=ok redo=ok disk=deferred reopen=ok
 test desktop::stage::window_tests::replace_instance_window ... ok

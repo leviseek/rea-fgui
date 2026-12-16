@@ -2,7 +2,11 @@
 
 ## 鼠标交互
 
-替换元件：运行 `PYTHONUTF8=1 python scripts/gpui_parity_probe.py --replace`，在隔离工程用官方 Document.ReplaceSelection 将 n76、n72 依次换成 ui://nk9ejx23au3n5y，记录替换前、替换后、保存后的对象与磁盘 XML。原生用未改写的 --handles 副本运行 `replace_instance_window`，另复制 Basic 与 Builder，右键、搜索 ID、点选后核对实例属性及继承命中框，测试取消、Esc、直接自引用拒绝、撤销重做和重开。两个目标原先已引用 Basic，本次未实测 pkg 增删。
+转换为组件：运行 `PYTHONUTF8=1 python scripts/gpui_parity_probe.py --create-component`，对 ImagePropsPanel 的 n71、n76 双选后冒泡右键，调用 createCom，在进程内读取弹窗并点取消，检查弹层数量、双选、文档修改状态及面板文件。见 [官方记录](evidence/create-component-official.tsv)。另用 `--confirm-component` 在新副本里点创建，记录保存父文档之前和之后的修改状态、选区数、父文件是否未改、子文件是否存在及 XML，见 [确认创建](evidence/confirm-component-official.tsv)。
+
+按钮替换：官方隔离副本执行 `PYTHONUTF8=1 python scripts/gpui_parity_probe.py --replace-button`，记录 ReplaceSelection 处理 n74、n73、n74、n74 的四次调用及保存结果。原生在未修改的 --handles 副本上运行 `replace_button_window`，检查右键搜索、替换关联两端、撤销重做、冷重开后的标题及关联。ColorInput 为按钮扩展，继续换成普通组件 TextPropsPanel 观察是否移除按钮覆盖。另运行 `--replace-bindings`、`replace_bindings_window`，在同一初始副本的 n74 加入图标和 button,1；官方先后完成四次替换，原生另验从保留绑定的 Checkbox_as 直接换为缺少对应控制器的 TextPropsPanel 被拒。
+
+替换元件：运行 `PYTHONUTF8=1 python scripts/gpui_parity_probe.py --replace`，在隔离工程用官方 Document.ReplaceSelection 将 n76、n72 依次换成 ui://nk9ejx23au3n5y，记录替换前、替换后、保存后的对象与磁盘 XML。原生用未改写的 --handles 副本运行 `replace_instance_window`，另复制 Basic 与 Builder，右键、搜索 ID、点选后核对实例属性及继承命中框，测试取消、Esc、直接自引用拒绝、撤销重做和重开。随后对 n76 继续执行 Basic → Builder/inspectors/TextPropsPanel.xml → Basic/ColorPicker/ColorInput.xml，核对每步的运行时 URL 及磁盘 src、fileName、pkg。原生每次换包均做撤销、重做和保存后独立重开。
 
 交换位置：运行 `PYTHONUTF8=1 python scripts/gpui_parity_probe.py --exchange`，官方在隔离副本对 n71 和 n76 双选后冒泡右键，Invoke exchangePos，记录保存前后坐标。原生以未改写的 --handles 工程副本运行 `exchange_position_window`，测试另复制 Basic 和 Builder 到临时目录，验证单选置灰、双选实点、撤销重做和重开。
 

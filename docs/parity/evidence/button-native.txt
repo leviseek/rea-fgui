@@ -1,0 +1,5 @@
+BUTTON n74=rm0l7v title=上下 relation=n73:left-right undo=ok redo=ok disk=deferred
+BUTTON n73=rm0l7v title=左右 dependent=n74 reopen=ok
+BUTTON n74=au3n5y title=上下 relation=n73:left-right reopen=ok
+BUTTON plain=TextPropsPanel blocked=button-override clean
+test desktop::stage::window_tests::replace_button_window ... ok

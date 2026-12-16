@@ -191,9 +191,21 @@ impl Workspace {
         if node.depth != 1
             || node.kind != "component"
             || !node.attrs.contains_key("src")
-            || node.attrs.contains_key("controller")
+            || node.attrs.get("controller").is_some_and(|v| !matches!(v.split_once(','),Some((name,page)) if !name.is_empty() && page.parse::<usize>().is_ok()))
             || node.attrs.contains_key("group")
-            || doc.elements.get(doc.node + 1).is_some_and(|e| e.depth > 1)
+            || doc.elements[doc.node + 1..]
+                .iter()
+                .take_while(|child| child.depth > 1)
+                .any(|child| {
+                    // The reference is the only part we rewrite. Keep instance-local
+                    // relations and button labels intact; leave unverified bindings alone.
+                    child.depth != 2
+                        || match child.kind.as_str() {
+                            "relation" => false,
+                            "Button" => child.attrs.keys().any(|k| !matches!(k.as_str(), "title" | "icon")),
+                            _ => true,
+                        }
+                })
         {
             return None;
         }
@@ -205,7 +217,7 @@ impl Workspace {
     pub fn replace_instance(&mut self, index: usize) -> Result<(), String> {
         let node = self
             .replace_target()
-            .ok_or("请选择一个可独立编辑、没有子项覆盖的组件实例")?;
+            .ok_or("请选择可独立编辑的组件实例，暂不支持多重控制器绑定或复杂覆盖")?;
         let doc = self.doc().unwrap();
         let owner = &self.entries[doc.entry];
         let entry = self
@@ -225,6 +237,34 @@ impl Workspace {
         }
 
         self.check_nested(entry)?;
+        let button = doc.elements[doc.node + 1..]
+            .iter()
+            .take_while(|e| e.depth > 1)
+            .any(|e| e.kind == "Button");
+        let binding = node.attrs.get("controller");
+        if button || binding.is_some() {
+            let target = self
+                .project
+                .load_component(pkg, &entry.id)
+                .map_err(|e| e.to_string())?;
+            if let Some(spec) = binding {
+                let (name, page) = spec.split_once(',').ok_or("无法识别控制器绑定")?;
+                let index = page.parse::<usize>().map_err(|_| "无效控制器页索引")?;
+                let compatible = target.controllers().iter().any(|c| {
+                    c.get("name").is_some_and(|v| v == name)
+                        && c.get("pages")
+                            .is_some_and(|pages| index < pages.split(',').count() / 2)
+                });
+                if !compatible {
+                    return Err(format!(
+                        "目标组件缺少控制器 {name} 或页面 {page}，已取消替换"
+                    ));
+                }
+            }
+            if button && target.doc.root.attr("extention") != Some("Button") {
+                return Err("目标不是按钮，替换会丢失按钮属性，已取消替换".into());
+            }
+        }
         let r = &pkg.info.resources[entry.resource];
         let mut attrs = BTreeMap::from([
             ("src".into(), entry.id.clone()),

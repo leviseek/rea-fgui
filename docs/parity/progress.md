@@ -1,4 +1,16 @@
-# 右键替换组件实例：791 → 792 条
+# 按钮标题、图标、关联与控制器：793 → 795 条
+
+- workspace 236 通过、2 忽略；GPUI 135 通过、27 忽略；另 13 项鼠标窗口测试通过。
+
+- [按钮官方](evidence/button-official.tsv) / [原生](evidence/button-native.txt)：n74、n73 换为 Checkbox_as，保留上下、左右及关联；ColorInput 也是按钮。换为普通组件 TextPropsPanel 时官方删除 Button 子项，原生拒绝有损替换。
+- [控制器官方](evidence/bindings-official.tsv) / [原生](evidence/bindings-native.txt)：注入图标及 button,1。官方首次保存保留图标、未写出该控制器属性，原因未确认；原生对兼容目标保留单绑定，缺控制器时拒绝并保持干净。多重绑定与运行时效果未验，均为 PARTIAL。
+
+## 历史：跨包替换往返：792 → 793 条
+
+- [官方记录](evidence/replace-official.tsv) / [原生回放](evidence/replace-native.txt)：n76 从 Basic/ColorInput 换到 Builder/TextPropsPanel，再换回 Basic/ColorInput。回到本包时删除 pkg，跨包时恢复 nk9ejx23；两次均保持 42×20、位置及名称。原生每步验证撤销、重做、保存前磁盘字节和独立重开。官方经接口调用，登记 PARTIAL。
+- 现有替换逻辑通过该样本。本批扩展探针、验收和审计。workspace 236 通过、0 失败、2 忽略；GPUI 135 通过、0 失败、25 忽略；另单独回放 replace_instance_window 通过。
+
+## 历史：右键替换组件实例：791 → 792 条
 
 - [官方实测](evidence/replace-official.tsv) / [原生窗口回放](evidence/replace-native.txt)：Builder 的 n76 与 n72 分别换为 Basic/ColorPicker/ColorInput.xml。显式 42×20 保持，继承 55×16 变为 30×16，重开仍省略 size。原生验证取消、Esc、自引用拒绝、撤销重做和保存重开。官方走 ReplaceSelection API，未验选择器自然操作。限普通单选组件实例，组、控制器绑定及子项覆盖等暂不开放，登记 PARTIAL。
 - GPUI 135 通过、25 忽略；另 11 项窗口回放通过。workspace 首轮 fgui-http 端口绑定报 Windows 10013，单测复跑通过，全量复跑 236 通过、0 失败、2 忽略。

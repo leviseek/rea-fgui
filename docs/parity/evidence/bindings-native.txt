@@ -1,0 +1,3 @@
+BIND n74=rm0l7v controller=button,1 icon=ui://nk9ejx23au3n3t title=上下 relation=n73 undo=ok redo=ok reopen=ok
+BIND missing-controller=blocked clean
+test desktop::stage::window_tests::replace_bindings_window ... ok

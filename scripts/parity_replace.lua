@@ -37,10 +37,19 @@ later(function()
             end)
         end
         log('version',CS.UnityEngine.Application.version,doc.docURL,target:GetURL())
+        local localItem=assert(pkg:FindItemByName('TextPropsPanel'))
+        local basicItem=target
         replace('n76',function()
             replace('n72',function()
-                log('PASS')
-                CS.UnityEngine.Application.Quit()
+                log('roundtrip',localItem:GetURL(),basicItem:GetURL())
+                target=localItem
+                replace('n76',function()
+                    target=basicItem
+                    replace('n76',function()
+                        log('PASS')
+                        CS.UnityEngine.Application.Quit()
+                    end)
+                end)
             end)
         end)
     end)

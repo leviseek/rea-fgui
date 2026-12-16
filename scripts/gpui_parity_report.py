@@ -50,7 +50,7 @@ def report(tables,check,assets):
     def atom(key,old,title,entry,ref,steps,expected,actual,gap,code,status='UNKNOWN',priority='P1',oe='E1',ne='E2',test='',pre='已打开隔离工程副本'):
         if test.endswith('.py'):
             if not (BASE/'scripts'/test).is_file():raise ValueError(test)
-        elif test in ('pointer_menu_window','reveal_source_window','library_context_window','image_hover_window','stage_hover_window','resize_handles_window','resize_inherited_window','context_targets_window','exchange_position_window','replace_instance_window'):
+        elif test in ('pointer_menu_window','reveal_source_window','library_context_window','image_hover_window','stage_hover_window','resize_handles_window','resize_inherited_window','context_targets_window','exchange_position_window','replace_instance_window','replace_button_window','replace_bindings_window'):
             if 'fn '+test+'(' not in read(BASE/(desk+'/stage/window_tests.rs')):raise ValueError(test)
         elif test and test not in read(BASE/(ws+'/tests.rs')):raise ValueError(test)
         add(dict(id=key,legacy_id=old,module=legacy[old]['title'],feature=title,official_entry=entry,official_evidence=ref,prerequisites=pre,steps=steps,expected=expected,native_entry=legacy[old]['entry'],native_source=code,actual=actual,gap=gap,status=status,priority=priority,official_level=oe,native_level=ne,test_refs=test,acceptance=expected if oe in ('E3','E4') else steps+'；对照双方结果，补录官方实测后判定',dependencies=[]))
@@ -692,6 +692,64 @@ P05:28=发布当前包 208=仅发布定义'''
                 raise ValueError(f'review replacement {ident} {phase}')
     atom('POINTER-REPLACE','C05','右键替换组件实例','ImagePropsPanel / n76 n72',replace_ref,'运行 --replace 和 replace_instance_window，详见 methodology.md','显式尺寸保持，缺省尺寸跟随新组件，保存前不写盘','搜索组件 ID 并点击替换，取消、Esc、自引用保护、撤销重做、保存重开通过','官方通过 ReplaceSelection 调用；未验官方选择器、组、控制器、带子项覆盖的实例或不同资源类型',source(ws+'/structure.rs','pub fn replace_instance('),'PARTIAL','P1','E3','E3','replace_instance_window')
     tables['features'][-1].update(native_evidence=replace_capture,native_entry='GPUI VisualTestContext')
+    boundary=replaced.index('roundtrip\tui://2pshu6oiau3n2s\tui://nk9ejx23au3n5y')
+    steps=replaced[boundary+1:-1]
+    if len(steps)!=6:raise ValueError('review package transition count')
+    basic_ref=('nk9ejx23','au3n5y','ColorPicker/ColorInput.xml')
+    local_ref=('2pshu6oi','au3n2s','inspectors/TextPropsPanel.xml')
+    for leg,(old_ref,new_ref) in enumerate([(basic_ref,local_ref),(local_ref,basic_ref)]):
+        for i,phase in enumerate(('before','after','saved')):
+            pkg,key,_=old_ref if phase=='before' else new_ref
+            disk_pkg,disk_key,path=new_ref if phase=='saved' else old_ref
+            fields=steps[leg*3+i].split('\t')
+            node=fields[-1]
+            if (fields[:-1]!=[phase,'n76','brightness','87.0','30.0','42.0','20.0',
+                             'ui://'+pkg+key,str(phase=='after').lower(),'1'] or f'src="{disk_key}"' not in node or
+                    f'fileName="{path}"' not in node or 'size="42,20"' not in node or
+                    ('pkg=' in node if disk_pkg=='2pshu6oi' else 'pkg="nk9ejx23"' not in node)):
+                raise ValueError(f'review package transition {leg} {phase}')
+    for key,pkg in [('au3n2s','omitted'),('au3n5y','nk9ejx23')]:
+        if f'REPLACE n76 src={key} pkg={pkg} undo=ok redo=ok disk=deferred reopen=ok' not in replay:
+            raise ValueError('review native package transition '+key)
+    atom('POINTER-REPLACE-PACKAGE','C05','替换元件时切换包引用','ImagePropsPanel / n76',replace_ref,'复验 --replace 及 replace_instance_window 的第二段','换回 Builder 时删除 pkg，换到 Basic 时补回 pkg','两次菜单替换均核对源资源、尺寸、撤销重做、保存及独立重开','官方为 ReplaceSelection 调用，未验官方自然入口和其他类型',source(ws+'/structure.rs','pub fn replace_instance('),'PARTIAL','P1','E3','E3','replace_instance_window')
+    tables['features'][-1].update(native_evidence=replace_capture,native_entry='GPUI VisualTestContext')
+    button_ref='evidence/button-official.tsv'
+    button_capture='evidence/button-native.txt'
+    button_rows=read(OUT/button_ref).splitlines()
+    button_replay=read(OUT/button_capture)
+    if (not button_rows or button_rows[-1]!='PASS' or len(button_rows)!=15 or
+            not button_rows[7].startswith('dependent\t') or 'target="n73"' not in button_rows[7] or
+            any(part not in button_replay for part in ('n74=rm0l7v title=上下 relation=n73:left-right undo=ok redo=ok disk=deferred',
+                'n73=rm0l7v title=左右 dependent=n74 reopen=ok','n74=au3n5y title=上下 relation=n73:left-right reopen=ok',
+                'replace_button_window ... ok'))):
+        raise ValueError('review replacement button captures')
+    for start,ident,old,new,title in [(1,'n74','dp4f7u','rm0l7v','上下'),(4,'n73','dp4f7u','rm0l7v','左右'),(8,'n74','rm0l7v','au3n5y','上下')]:
+        for i,phase in enumerate(('before','after','saved')):
+            fields=button_rows[start+i].split('\t')
+            node=fields[-1]
+            if (fields[:2]!=[phase,ident] or fields[5:10]!=['47.0','19.0','ui://nk9ejx23'+(new if i else old),str(i==1).lower(),'1'] or
+                    f'src="{new if i==2 else old}"' not in node or f'<Button title="{title}"' not in node or
+                    (ident=='n74' and 'target="n73" sidePair="left-right"' not in node)):
+                raise ValueError(f'review replacement {ident} {phase}')
+    atom('POINTER-REPLACE-BUTTON','C05','替换带标题和关联的按钮','ImagePropsPanel / n74 n73',button_ref,'运行 --replace-button 和 replace_button_window','保留标题覆盖、关联及实例身份','两按钮换皮，再把 n74 换为 ColorInput，保存后独立重开保留标题 XML 与关联','官方通过 API；换普通组件时官方删除按钮覆盖，原生拒绝有损操作',source(ws+'/structure.rs','fn replace_target('),'PARTIAL','P1','E3','E3','replace_button_window')
+    tables['features'][-1].update(native_evidence=button_capture,native_entry='GPUI VisualTestContext')
+    binding_ref='evidence/bindings-official.tsv'
+    binding_capture='evidence/bindings-native.txt'
+    bindings=read(OUT/binding_ref).splitlines()
+    bind_replay=read(OUT/binding_capture)
+    if (len(bindings)!=15 or bindings[-1]!='PASS' or 'controller="button,1"' not in bindings[1] or
+            'controller=' in bindings[3] or 'icon="ui://nk9ejx23au3n3t"' not in bindings[3] or
+            'icon="ui://nk9ejx23au3n3t"' not in bindings[10] or
+            'BUTTON plain=TextPropsPanel blocked=button-override clean' not in button_replay or
+            any(part not in bind_replay for part in ('controller=button,1 icon=ui://nk9ejx23au3n3t title=上下 relation=n73',
+                'undo=ok redo=ok reopen=ok','missing-controller=blocked clean','replace_bindings_window ... ok'))):
+        raise ValueError('review button binding captures')
+    for rows in (bindings,button_rows):
+        if (not rows[13].startswith('saved\tn74\t') or 'src="au3n2s"' not in rows[13] or
+                '<Button ' in rows[13] or 'target="n73"' not in rows[13]):
+            raise ValueError('review incompatible replacement')
+    atom('POINTER-REPLACE-BINDINGS','C05','按钮图标与控制器替换保护','ImagePropsPanel / n74',binding_ref,'运行 --replace-bindings 和 replace_bindings_window','官方保留按钮图标，首次保存省略样本控制器属性，换普通组件移除按钮覆盖','原生保留兼容单绑定、标题、图标与关联；目标缺少控制器或非按钮时拒绝有损替换','有意保留原始绑定；未测多控制器、运行时页效果和官方为何省略该属性',source(ws+'/structure.rs','pub fn replace_instance('),'PARTIAL','P1','E3','E3','replace_bindings_window')
+    tables['features'][-1].update(native_evidence=binding_capture,native_entry='GPUI VisualTestContext')
     menuref='evidence/assets-menu.tsv'
     events=['asset-added','asset-click:string:rea_parity_asset','asset-removed']
     if read(OUT/menuref).splitlines() != (['official\tversion\t6.1.4']+['official\t'+s for s in events+['PASS']]+['native\t'+s for s in events]):

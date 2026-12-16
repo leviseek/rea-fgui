@@ -104,6 +104,9 @@ POINTER-CONTEXT-GROUP | 组合成员鼠标命中 | PARTIAL | E3/E3 | evidence/co
 POINTER-CONTEXT-STATE | 锁定对象菜单动态置灰 | PARTIAL | E3/E3 | evidence/context-official.tsv | evidence/context-native.txt |
 POINTER-EXCHANGE | 双选右键交换位置 | PARTIAL | E3/E3 | evidence/exchange-official.tsv | evidence/exchange-native.txt |
 POINTER-REPLACE | 右键替换组件实例 | PARTIAL | E3/E3 | evidence/replace-official.tsv | evidence/replace-native.txt |
+POINTER-REPLACE-PACKAGE | 替换元件时切换包引用 | PARTIAL | E3/E3 | evidence/replace-official.tsv | evidence/replace-native.txt |
+POINTER-REPLACE-BUTTON | 替换带标题和关联的按钮 | PARTIAL | E3/E3 | evidence/button-official.tsv | evidence/button-native.txt |
+POINTER-REPLACE-BINDINGS | 按钮图标与控制器替换保护 | PARTIAL | E3/E3 | evidence/bindings-official.tsv | evidence/bindings-native.txt |
 MENU-assets-ADD | 注册资源命令 | MATCH | E4/E4 | evidence/assets-menu.tsv | evidence/assets-menu.tsv | 官方 Invoke 与原生 click；未核对鼠标入口或卸载后菜单外观
 MENU-assets-ARG | 菜单回调参数 | MATCH | E4/E4 | evidence/assets-menu.tsv | evidence/assets-menu.tsv | 官方 Invoke 与原生 click；未核对鼠标入口或卸载后菜单外观
 MENU-assets-REMOVE | 撤销菜单注册 | MATCH | E4/E4 | evidence/assets-menu.tsv | evidence/assets-menu.tsv | 官方 Invoke 与原生 click；未核对鼠标入口或卸载后菜单外观

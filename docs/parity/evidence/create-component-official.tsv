@@ -1,0 +1,32 @@
+version	6.1.4	ui://2pshu6oipstgu6v
+before	n71	4.0	6.0	80.0	19.0	false	2	4,6
+before	n76	87.0	30.0	42.0	20.0	false	2	87,30
+command	createCom	转换为组件	false	2
+dialog	3	false	2
+node	0			true
+node	1			true
+node	2	frame	创建组件	true
+node	3	title	创建组件	true
+node	2	n1	组件名称	true
+node	2	n2	大小	true
+node	2	n9	X	true
+node	2	n12	创建位置	true
+node	2	n3	Component1	true
+node	3	title	Component1	true
+node	2	n8	125	true
+node	3	title	125	true
+node	2	n10	44	true
+node	3	title	44	true
+node	2	n13	/Builder/inspectors/	true
+node	3	title	/Builder/inspectors/	true
+node	2	n14	...	true
+node	3	title	...	true
+node	2	n6	创建	true
+node	3	title	创建	true
+node	2	n7	取消	true
+node	3	title	取消	true
+cancel-target	n7	取消
+cancelled	n71	4.0	6.0	80.0	19.0	false	2	4,6
+cancelled	n76	87.0	30.0	42.0	20.0	false	2	87,30
+closed	2	3	false	2
+PASS

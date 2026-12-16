@@ -81,4 +81,7 @@ POINTER-CONTEXT-LOCK | C05 | 锁定层下的画布命中 | 重叠命中下层，
 POINTER-CONTEXT-GROUP | C05 | 组合成员鼠标命中 | 点选和右击两个成员落到同一组合，含组多选保护剪切删除 | 官方通过显示对象冒泡，未验证自然重叠命中；原生按文档剪贴板和引用保护置灰 | PARTIAL | E3/E3 | apps/gpui-viewer/src/workspace/groups.rs:30
 POINTER-CONTEXT-STATE | C05 | 锁定对象菜单动态置灰 | 锁定图层可定位；点击禁用项菜单仍打开，文档未修改 | 官方通过显示对象冒泡，未验证自然重叠命中；原生按文档剪贴板和引用保护置灰 | PARTIAL | E3/E3 | apps/gpui-viewer/src/desktop/pointer.rs:457
 POINTER-EXCHANGE | C05 | 双选右键交换位置 | 菜单实点交换两项，一次撤销，重做保存重开坐标正确 | 仅验两个普通未变换对象；单选原生禁用，官方菜单可见可用但未验证单选执行结果 | PARTIAL | E3/E3 | apps/gpui-viewer/src/workspace/canvas.rs:271
-POINTER-REPLACE | C05 | 右键替换组件实例 | 搜索组件 ID 并点击替换，取消、Esc、自引用保护、撤销重做、保存重开通过 | 官方通过 ReplaceSelection 调用；未验官方选择器、组、控制器、带子项覆盖的实例或不同资源类型 | PARTIAL | E3/E3 | apps/gpui-viewer/src/workspace/structure.rs:205
+POINTER-REPLACE | C05 | 右键替换组件实例 | 搜索组件 ID 并点击替换，取消、Esc、自引用保护、撤销重做、保存重开通过 | 官方通过 ReplaceSelection 调用；未验官方选择器、组、控制器、带子项覆盖的实例或不同资源类型 | PARTIAL | E3/E3 | apps/gpui-viewer/src/workspace/structure.rs:217
+POINTER-REPLACE-PACKAGE | C05 | 替换元件时切换包引用 | 两次菜单替换均核对源资源、尺寸、撤销重做、保存及独立重开 | 官方为 ReplaceSelection 调用，未验官方自然入口和其他类型 | PARTIAL | E3/E3 | apps/gpui-viewer/src/workspace/structure.rs:217
+POINTER-REPLACE-BUTTON | C05 | 替换带标题和关联的按钮 | 两按钮换皮，再把 n74 换为 ColorInput，保存后独立重开保留标题 XML 与关联 | 官方通过 API；换普通组件时官方删除按钮覆盖，原生拒绝有损操作 | PARTIAL | E3/E3 | apps/gpui-viewer/src/workspace/structure.rs:185
+POINTER-REPLACE-BINDINGS | C05 | 按钮图标与控制器替换保护 | 原生保留兼容单绑定、标题、图标与关联；目标缺少控制器或非按钮时拒绝有损替换 | 有意保留原始绑定；未测多控制器、运行时页效果和官方为何省略该属性 | PARTIAL | E3/E3 | apps/gpui-viewer/src/workspace/structure.rs:217

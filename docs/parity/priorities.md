@@ -77,6 +77,9 @@ P1 | PARTIAL | POINTER-LIB-HOVER | 图片悬停切换及移出 | 原生增强；
 P1 | PARTIAL | POINTER-LIB-IMAGE | 图片右键重命名 | 官方手动选行并调用 Show；未证实右击选区、动态置灰及命令执行结果
 P1 | PARTIAL | POINTER-LIB-PACKAGE | 包右键新建文件夹 | 官方手动选行并调用 Show；未证实右击选区、动态置灰及命令执行结果
 P1 | PARTIAL | POINTER-REPLACE | 右键替换组件实例 | 官方通过 ReplaceSelection 调用；未验官方选择器、组、控制器、带子项覆盖的实例或不同资源类型
+P1 | PARTIAL | POINTER-REPLACE-BINDINGS | 按钮图标与控制器替换保护 | 有意保留原始绑定；未测多控制器、运行时页效果和官方为何省略该属性
+P1 | PARTIAL | POINTER-REPLACE-BUTTON | 替换带标题和关联的按钮 | 官方通过 API；换普通组件时官方删除按钮覆盖，原生拒绝有损操作
+P1 | PARTIAL | POINTER-REPLACE-PACKAGE | 替换元件时切换包引用 | 官方为 ReplaceSelection 调用，未验官方自然入口和其他类型
 P1 | PARTIAL | POINTER-RESIZE | 八向缩放手柄悬停与拖动 | 官方仅取选区与原始尺寸；未采到手柄绘制、实际光标或拖动结果
 P1 | PARTIAL | POINTER-RESIZE-INHERITED | 跨包组件缺省尺寸缩放 | 官方使用属性 API；未核对官方指针和撤销，原生仅验证无变换的单选实例
 P1 | PARTIAL | POINTER-REVEAL | 跨包实例右键在库中显示 | 只验 n72 或文本按钮的稳定状态；非所有控件和像素时序

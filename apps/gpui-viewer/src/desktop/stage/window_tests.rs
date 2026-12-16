@@ -1717,6 +1717,318 @@ async fn replace_instance_window(cx: &mut gpui::TestAppContext) {
     assert_eq!(e.attrs["src"], "au3n5y");
     assert!(!e.attrs.contains_key("size"));
     println!("REPLACE n72 inherited=55x16->30x16 undo=55x16 redo=30x16 reopen=size-omitted");
+    // Cross the package boundary twice; verify each saved version from a cold project.
+    let choose = |cx: &mut gpui::VisualTestContext, query: &str, row: &'static str| {
+        open(cx);
+        cx.simulate_input(query);
+        cx.run_until_parked();
+        click(cx, row);
+        assert!(!editor.read_with(cx, |v, _| v.replacing));
+    };
+    let verify_ref = |ws: &Workspace, local: bool| {
+        let doc = ws.doc().unwrap();
+        let node = doc.elements.iter().find(|e| e.id == "n76").unwrap();
+        assert_eq!(node.name, "brightness");
+        assert_eq!(node.attrs["xy"], "87,30");
+        assert_eq!(node.attrs["size"], "42,20");
+        let (src, file, pkg) = if local {
+            ("au3n2s", "inspectors/TextPropsPanel.xml", None)
+        } else {
+            ("au3n5y", "ColorPicker/ColorInput.xml", Some("nk9ejx23"))
+        };
+        assert_eq!(node.attrs["src"], src);
+        assert_eq!(node.attrs["fileName"], file);
+        assert_eq!(node.attrs.get("pkg").map(String::as_str), pkg);
+    };
+    for (local, query, row) in [
+        (true, "au3n2s", "replace-2pshu6oiau3n2s"),
+        (false, "au3n5y", "replace-nk9ejx23au3n5y"),
+    ] {
+        let before = fs::read(&path).unwrap();
+        choose(cx, query, row);
+        let verify = |cx: &mut gpui::VisualTestContext, expected: bool| {
+            editor.read_with(cx, |v, _| {
+                verify_ref(&v.ws, expected);
+                let current = v.ws.doc().unwrap();
+                assert_eq!(current.elements[current.node].id, "n76");
+                let index = v.instance_source().unwrap();
+                assert_eq!(
+                    v.ws.entries[index].id,
+                    if expected { "au3n2s" } else { "au3n5y" }
+                );
+            })
+        };
+        verify(cx, local);
+        editor.update_in(cx, |v, _, cx| v.history(false, cx));
+        cx.run_until_parked();
+        verify(cx, !local);
+        editor.update_in(cx, |v, _, cx| v.history(true, cx));
+        cx.run_until_parked();
+        verify(cx, local);
+        assert_eq!(fs::read(&path).unwrap(), before);
+        editor.update_in(cx, |v, _, cx| {
+            v.ws.flush_tabs(&[v.ws.active]).unwrap();
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let mut fresh = Workspace::editor(fgui_model::Project::open(tmp.path()).unwrap());
+        let entry = fresh
+            .entries
+            .iter()
+            .position(|e| e.id == "pstgu6v")
+            .unwrap();
+        fresh.open(entry).unwrap();
+        verify_ref(&fresh, local);
+        println!(
+            "REPLACE n76 src={query} pkg={} undo=ok redo=ok disk=deferred reopen=ok",
+            if local { "omitted" } else { "nk9ejx23" }
+        );
+    }
+}
+
+#[gpui::test]
+#[ignore = "requires unmodified Builder UI probe"]
+async fn replace_button_window(cx: &mut gpui::TestAppContext) {
+    let tmp = isolated_builder_panel();
+    let path = tmp
+        .path()
+        .join("assets/Builder/inspectors/ImagePropsPanel.xml");
+    let original = fs::read(&path).unwrap();
+    let (editor, cx) = button_test_window(&tmp, cx);
+    let replace = |cx: &mut gpui::VisualTestContext, id: &str, query: &str, row: &'static str| {
+        choose_replacement(&editor, cx, id, query, row)
+    };
+    replace(cx, "n74", "rm0l7v", "replace-nk9ejx23rm0l7v");
+    let verify = |cx: &mut gpui::VisualTestContext, src: &str| {
+        editor.read_with(cx, |v, _| {
+            let doc = v.ws.doc().unwrap();
+            let e = &doc.elements[doc.node];
+            assert_eq!(e.id, "n74");
+            assert_eq!(e.name, "flipVT");
+            assert_eq!(e.attrs["src"], src);
+            assert_eq!(e.attrs["xy"], "145,57");
+            assert_eq!(e.attrs["size"], "47,19");
+        })
+    };
+    verify(cx, "rm0l7v");
+    editor.update_in(cx, |v, _, cx| v.history(false, cx));
+    cx.run_until_parked();
+    verify(cx, "dp4f7u");
+    editor.update_in(cx, |v, _, cx| v.history(true, cx));
+    cx.run_until_parked();
+    verify(cx, "rm0l7v");
+    assert_eq!(fs::read(&path).unwrap(), original);
+    editor.update_in(cx, |v, _, cx| {
+        v.ws.flush_tabs(&[v.ws.active]).unwrap();
+        cx.notify();
+    });
+    let saved = fs::read_to_string(&path).unwrap();
+    let block = saved
+        .split_once("id=\"n74\"")
+        .unwrap()
+        .1
+        .split_once("</component>")
+        .unwrap()
+        .0;
+    for attr in [
+        "src=\"rm0l7v\"",
+        "fileName=\"Button/Checkbox_as.xml\"",
+        "title=\"上下\"",
+        "target=\"n73\"",
+        "sidePair=\"left-right\"",
+    ] {
+        assert!(block.contains(attr), "missing {attr}: {block}");
+    }
+    println!("BUTTON n74=rm0l7v title=上下 relation=n73:left-right undo=ok redo=ok disk=deferred");
+    let reopen = |expected: &str| {
+        let mut fresh = Workspace::editor(fgui_model::Project::open(tmp.path()).unwrap());
+        let i = fresh
+            .entries
+            .iter()
+            .position(|e| e.id == "pstgu6v")
+            .unwrap();
+        fresh.open(i).unwrap();
+        let nodes = &fresh.doc().unwrap().elements;
+        for (id, src, title) in [("n73", "rm0l7v", "左右"), ("n74", expected, "上下")] {
+            let row = nodes.iter().position(|e| e.id == id).unwrap();
+            assert_eq!(nodes[row].attrs["src"], src);
+            let mut children = nodes[row + 1..].iter().take_while(|e| e.depth > 1);
+            assert!(children
+                .clone()
+                .any(|e| e.kind == "Button" && e.attrs["title"] == title));
+            if id == "n74" {
+                assert!(children.any(|e| e.kind == "relation"
+                    && e.attrs["target"] == "n73"
+                    && e.attrs["sidePair"] == "left-right"));
+            }
+        }
+    };
+    let save = |cx: &mut gpui::VisualTestContext| {
+        editor.update_in(cx, |v, _, cx| {
+            v.ws.flush_tabs(&[v.ws.active]).unwrap();
+            cx.notify();
+        });
+        cx.run_until_parked();
+    };
+    cx.run_until_parked();
+    replace(cx, "n73", "rm0l7v", "replace-nk9ejx23rm0l7v");
+    save(cx);
+    reopen("rm0l7v");
+    println!("BUTTON n73=rm0l7v title=左右 dependent=n74 reopen=ok");
+    replace(cx, "n74", "au3n5y", "replace-nk9ejx23au3n5y");
+    verify(cx, "au3n5y");
+    save(cx);
+    reopen("au3n5y");
+    println!("BUTTON n74=au3n5y title=上下 relation=n73:left-right reopen=ok");
+    let before = fs::read(&path).unwrap();
+    replace(cx, "n74", "au3n2s", "replace-2pshu6oiau3n2s");
+    editor.read_with(cx, |v, _| {
+        assert!(!v.ws.any_dirty());
+        assert!(v.status.contains("按钮"), "{}", v.status);
+    });
+    verify(cx, "au3n5y");
+    assert_eq!(before, fs::read(&path).unwrap());
+    println!("BUTTON plain=TextPropsPanel blocked=button-override clean");
+}
+
+#[gpui::test]
+#[ignore = "requires unmodified Builder UI probe"]
+async fn replace_bindings_window(cx: &mut gpui::TestAppContext) {
+    let tmp = isolated_builder_panel();
+    let path = tmp
+        .path()
+        .join("assets/Builder/inspectors/ImagePropsPanel.xml");
+    let fixture = fs::read_to_string(&path)
+        .unwrap()
+        .replace(
+            r#"<component id="n74""#,
+            r#"<component id="n74" controller="button,1""#,
+        )
+        .replace(
+            r#"<Button title="上下"/>"#,
+            r#"<Button title="上下" icon="ui://nk9ejx23au3n3t"/>"#,
+        );
+    fs::write(&path, fixture.as_bytes()).unwrap();
+    let original = fs::read(&path).unwrap();
+    let (editor, cx) = button_test_window(&tmp, cx);
+    let replace = |cx: &mut gpui::VisualTestContext, id: &str, query: &str, row: &'static str| {
+        choose_replacement(&editor, cx, id, query, row)
+    };
+    let save = |cx: &mut gpui::VisualTestContext| {
+        editor.update_in(cx, |v, _, cx| {
+            v.ws.flush_tabs(&[v.ws.active]).unwrap();
+            cx.notify();
+        });
+        cx.run_until_parked();
+    };
+    let verify = |ws: &Workspace, src: &str| {
+        let doc = ws.doc().unwrap();
+        let row = doc.elements.iter().position(|e| e.id == "n74").unwrap();
+        let node = &doc.elements[row];
+        assert_eq!(node.attrs["src"], src);
+        assert_eq!(node.attrs["controller"], "button,1");
+        let mut children = doc.elements[row + 1..].iter().take_while(|e| e.depth > 1);
+        assert!(children.clone().any(|e| e.kind == "Button"
+            && e.attrs["title"] == "上下"
+            && e.attrs["icon"] == "ui://nk9ejx23au3n3t"));
+        assert!(children.any(|e| e.kind == "relation"
+            && e.attrs["target"] == "n73"
+            && e.attrs["sidePair"] == "left-right"));
+    };
+    editor.read_with(cx, |v, _| verify(&v.ws, "dp4f7u"));
+    replace(cx, "n74", "rm0l7v", "replace-nk9ejx23rm0l7v");
+    editor.read_with(cx, |v, _| verify(&v.ws, "rm0l7v"));
+    editor.update_in(cx, |v, _, cx| v.history(false, cx));
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| verify(&v.ws, "dp4f7u"));
+    editor.update_in(cx, |v, _, cx| v.history(true, cx));
+    cx.run_until_parked();
+    assert_eq!(fs::read(&path).unwrap(), original);
+    save(cx);
+    let mut fresh = Workspace::editor(fgui_model::Project::open(tmp.path()).unwrap());
+    let i = fresh
+        .entries
+        .iter()
+        .position(|e| e.id == "pstgu6v")
+        .unwrap();
+    fresh.open(i).unwrap();
+    verify(&fresh, "rm0l7v");
+    println!("BIND n74=rm0l7v controller=button,1 icon=ui://nk9ejx23au3n3t title=上下 relation=n73 undo=ok redo=ok reopen=ok");
+    let before = fs::read(&path).unwrap();
+    replace(cx, "n74", "au3n2s", "replace-2pshu6oiau3n2s");
+    editor.read_with(cx, |v, _| {
+        verify(&v.ws, "rm0l7v");
+        assert!(!v.ws.any_dirty());
+        assert!(v.status.contains("控制器"), "{}", v.status);
+    });
+    assert_eq!(fs::read(&path).unwrap(), before);
+    println!("BIND missing-controller=blocked clean");
+}
+
+fn button_test_window<'a>(
+    tmp: &tempfile::TempDir,
+    cx: &'a mut gpui::TestAppContext,
+) -> (Entity<Editor>, &'a mut gpui::VisualTestContext) {
+    let project = fgui_model::Project::open(tmp.path()).unwrap();
+    let (editor, cx) = cx.add_window_view(|window, cx| {
+        let mut v = Editor::new(Workspace::editor(project), window, cx);
+        let i = v.ws.entries.iter().position(|e| e.id == "pstgu6v").unwrap();
+        v.ws.open(i).unwrap();
+        v.ws.clear_selection();
+        v
+    });
+    cx.simulate_resize(size(px(1320.), px(800.)));
+    cx.run_until_parked();
+    (editor, cx)
+}
+fn choose_replacement(
+    editor: &Entity<Editor>,
+    cx: &mut gpui::VisualTestContext,
+    id: &str,
+    query: &str,
+    row: &'static str,
+) {
+    let click = |cx: &mut gpui::VisualTestContext, label: &'static str| {
+        let center = cx
+            .debug_bounds(label)
+            .unwrap_or_else(|| panic!("missing {label}"))
+            .center();
+        cx.simulate_mouse_move(center, None, Modifiers::default());
+        cx.simulate_click(center, Modifiers::default());
+        cx.run_until_parked();
+    };
+    let replace = |cx: &mut gpui::VisualTestContext, id: &str, query: &str, row: &'static str| {
+        let pt = editor.read_with(cx, |v, _| {
+            let d = v.ws.doc().unwrap();
+            let stage = &v.preview.stage;
+            let i = d
+                .elements
+                .iter()
+                .filter(|e| e.depth == 1)
+                .position(|e| e.id == id)
+                .unwrap();
+            stage
+                .transform()
+                .rect(stage.hits.rect(i).unwrap().map(|v| v as f32))
+                .center()
+        });
+
+        cx.simulate_mouse_move(pt, None, Modifiers::default());
+        cx.simulate_mouse_down(pt, MouseButton::Right, Modifiers::default());
+        cx.simulate_mouse_up(pt, MouseButton::Right, Modifiers::default());
+        cx.run_until_parked();
+        click(cx, "context-replace");
+
+        assert!(
+            editor.read_with(cx, |v, _| v.replacing),
+            "{id} replacement unavailable"
+        );
+        cx.simulate_input(query);
+        cx.run_until_parked();
+        click(cx, row);
+        assert!(!editor.read_with(cx, |v, _| v.replacing));
+    };
+    replace(cx, id, query, row);
 }
 
 fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &Path) {

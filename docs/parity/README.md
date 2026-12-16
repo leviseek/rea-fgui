@@ -2,12 +2,12 @@
 
 首轮基线 cbe4883 + 工作区每周活动面板；续查基线 a742238，含保存与 Unity 发布取证。只审计编辑器，不计 Vue。原始项见 [历史映射](legacy.md)，每个旧 ID 至少拆出一条，不能据此推断范围穷尽。
 
-**792 条调查项**：{'UNKNOWN': 689, 'MATCH': 39, 'DIFFERENT': 28, 'MISSING': 13, 'PARTIAL': 23}。包含 99 条待采样工作流步骤。官方已实测证据关联 99 条。未给出官方功能总量或替代率。68 个快捷键函数中 29 个已绑定。
+**795 条调查项**：{'UNKNOWN': 689, 'MATCH': 39, 'DIFFERENT': 28, 'MISSING': 13, 'PARTIAL': 26}。包含 99 条待采样工作流步骤。官方已实测证据关联 102 条。未给出官方功能总量或替代率。68 个快捷键函数中 29 个已绑定。
 
 模块 | 调查项 | 已给差异判断 | 仍需核对
 --- | --- | --- | ---
 [专用资源](modules/A.md) | 40 | 0 | 40
-[画布与层级](modules/C.md) | 80 | 12 | 68
+[画布与层级](modules/C.md) | 83 | 15 | 68
 [工程与工作台、插件](modules/F.md) | 104 | 58 | 46
 [属性、控制器和关系](modules/I.md) | 347 | 1 | 346
 [资源管理](modules/L.md) | 42 | 7 | 35
@@ -35,7 +35,7 @@
 [hotkeys](data/hotkeys.jsonl) | 68 | 官方快捷键管理器函数
 [native-menu](data/native-menu.jsonl) | 43 | 原生菜单标题，含互斥标题
 [shortcut-sites](data/shortcut-sites.jsonl) | 27 | 原生快捷键相关词法线索，不作分母
-[features](data/features.jsonl) | 792 | 调查项，包括未确认假设
+[features](data/features.jsonl) | 795 | 调查项，包括未确认假设
 
 
 444 个命名控件候选中 445 个关联调查项。API 已明确标注状态 280 条，剩余 2529 条。两个数字都不是功能通过率。插件 API 表和调查项部分重叠，不可相加。

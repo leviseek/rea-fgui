@@ -4,6 +4,7 @@ mod drafts;
 mod movieclip;
 pub(crate) mod official;
 mod pickers;
+mod plugins;
 mod project;
 mod resource_info;
 mod runtime;
@@ -175,7 +176,7 @@ struct Editor {
     movie: Option<movieclip::Player>,
     font_panel: Option<bitmap_font::Panel>,
     font_info: Option<Vec<String>>,
-    plugin_info: Option<Result<Vec<String>, String>>,
+    plugins: plugins::Plugins,
     movie_rail: movieclip::Rail,
     motion_form: Option<timeline::form::Form>,
     audition: timeline::audio::Audio,
@@ -291,7 +292,7 @@ impl Editor {
             movie: None,
             font_panel: None,
             font_info: None,
-            plugin_info: None,
+            plugins: Default::default(),
             movie_rail: Default::default(),
             motion: None,
             motion_image: None,

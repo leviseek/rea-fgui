@@ -18,6 +18,7 @@ gpui = { version = "=0.2.2", optional = true }
 fgui-render = { path = "../../crates/fgui-render" }
 fgui-import = { path = "../../crates/fgui-import" }
 fgui-publish = { path = "../../crates/fgui-publish" }
+plugin-host = { path = "../../crates/plugin-host", optional = true }
 image = { version = "0.25", default-features = false }
 unicode-segmentation = { version = "1", optional = true }
 ttf-parser = { version = "=0.25.1", optional = true }
@@ -32,7 +33,7 @@ gpui = { version = "=0.2.2", features = ["test-support"] }
 
 [features]
 default = ["desktop"]
-desktop = ["dep:gpui", "dep:unicode-segmentation", "dep:ttf-parser", "dep:serde_json", "dep:freetype-rs", "dep:tempfile"]
+desktop = ["dep:plugin-host", "dep:gpui", "dep:unicode-segmentation", "dep:ttf-parser", "dep:serde_json", "dep:freetype-rs", "dep:tempfile"]
 
 [profile.dev]
 debug = 0

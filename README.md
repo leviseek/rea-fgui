@@ -66,7 +66,11 @@ docs/              评估报告与 P0 结论
 
 ## GPUI 原生工作区（实验）
 
-在资源库打开已登记的 TTF、OTF 或 TTC 字体可查看家族、样式、字形数、字面度量和示例字符覆盖；字体集合只显示首个字面。加载 Builder 皮肤并打开组件后，右侧「插件」页会读取工程 `plugins` 下的清单，可刷新检查插件名称、版本及入口状态。此页只做检查，不运行插件脚本。
+在资源库打开已登记的 TTF、OTF 或 TTC 字体可查看家族、样式、字形数、字面度量和示例字符覆盖；字体集合只显示首个字面。加载 Builder 皮肤并打开组件后，右侧「插件」页会读取工程 `plugins` 下的清单，可刷新检查插件名称、版本及入口状态。刷新只读取清单；点击「加载插件」才会运行当前工程中选定的 Lua 入口。
+
+**运行菜单插件**：将可信的 `HelloWorld` 目录放到 `<工程>/plugins/HelloWorld/`（含 `package.json` 和 `main.lua`）。打开组件，点「插件 → 刷新插件列表 → 加载插件」，在「工具 → Say hello world」执行，控制台会显示 `[HelloWorld] Hello world`。点「卸载插件」或关闭窗口会调用 `onDestroy` 并移除该插件的菜单。修改脚本后卸载再加载。
+
+仅支持 Lua 5.4 文本和菜单 API 子集：`App.menu:GetSubMenu`、`AddItem`、`RemoveItem`、`fprint` / `print`。不提供 `CS`、文件读写、模块加载和文档修改。每窗口最多 8 个插件，各自独立运行；每个入口限 1 MiB，Lua 内存 8 MiB，单次回调 50 万条 Lua 指令。只加载可信插件。
 
 原生运行预览支持单张 PNG 图集的 Spine JSON 区域附件和 DragonBones JSON 图片附件，可选择动画、皮肤及帧，随帧动画时钟暂停或继续。骨骼支持平移、旋转和缩放。Spine 的 `attachment` 轨道可换图或隐藏，所选皮肤缺少附件时回退到默认皮肤；DragonBones 的 `displayFrame` 按帧切图，索引 `-1` 隐藏。暂不支持 `.skel` 播放、网格、IK、遮罩和多页图集。原生发布 Unity 使用 `<包>_fui.bytes`，CocosCreator 使用 `<包>.bytes`，两者的旋转切片方向不同。
 

@@ -557,7 +557,13 @@ impl Editor {
                     } else {
                         self.status.clone()
                     };
-                    rows = rows.child(msg);
+                    rows = rows.child(msg).children(
+                        self.plugins
+                            .log
+                            .iter()
+                            .rev()
+                            .map(|line| div().py_1().child(line.clone())),
+                    );
                 }
                 Inspect::References => {
                     let refs = doc
@@ -578,26 +584,7 @@ impl Editor {
                         .children(refs.into_iter().map(|v| div().py_1().child(v)));
                 }
                 Inspect::Plugins => {
-                    rows = rows
-                        .child(
-                            button("刷新插件列表").on_click(cx.listener(|this, _, _, cx| {
-                                this.refresh_plugins();
-                                cx.notify();
-                            })),
-                        )
-                        .child(
-                            div()
-                                .py_1()
-                                .child("工程插件 · 仅检查清单和入口，未执行脚本"),
-                        );
-                    rows = match &self.plugin_info {
-                        Some(Ok(items)) if items.is_empty() => rows.child("工程中没有插件"),
-                        Some(Ok(items)) => {
-                            rows.children(items.iter().map(|item| div().py_2().child(item.clone())))
-                        }
-                        Some(Err(e)) => rows.child(e.clone()),
-                        None => rows.child("点击刷新查看当前工程的插件"),
-                    };
+                    rows = rows.child(self.plugin_panel(cx));
                 }
                 _ => unreachable!(),
             }

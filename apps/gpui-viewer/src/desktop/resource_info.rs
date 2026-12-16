@@ -30,10 +30,12 @@ mod tests {
             .iter()
             .zip(["入口存在", "缺少入口", "路径无效", "清单无效"])
         {
-            assert!(row.contains(expected), "{row}");
+            assert!(row.label.contains(expected), "{row:?}");
         }
         std::fs::write(plugins.join("b/missing.lua"), "").unwrap();
-        assert!(plugins_at(dir.path()).unwrap()[1].contains("入口存在"));
+        assert!(plugins_at(dir.path()).unwrap()[1]
+            .label
+            .contains("入口存在"));
     }
     #[test]
     fn invalid_font_is_not_presented_as_a_valid_face() {
@@ -102,7 +104,13 @@ fn font_details(data: &[u8]) -> Result<Vec<String>, String> {
     ])
 }
 
-fn plugin_description(dir: &Path) -> Result<String, String> {
+#[derive(Clone, Debug)]
+pub(super) struct Entry {
+    pub dir: std::path::PathBuf,
+    pub label: String,
+    pub main: Option<std::path::PathBuf>,
+}
+fn plugin_description(dir: &Path) -> Result<(String, Option<std::path::PathBuf>), String> {
     let manifest = dir.join("package.json");
     let metadata = manifest
         .symlink_metadata()
@@ -121,7 +129,7 @@ fn plugin_description(dir: &Path) -> Result<String, String> {
     let version = info["version"].as_str().unwrap_or("未标版本");
     let main = info["main"]
         .as_str()
-        .filter(|s| !s.is_empty())
+        .filter(|v| !v.is_empty())
         .ok_or("未声明 main 入口")?;
     let path = Path::new(main);
     if path.components().any(|c| {
@@ -132,15 +140,18 @@ fn plugin_description(dir: &Path) -> Result<String, String> {
     }) {
         return Err("入口路径无效".into());
     }
-    let entry = dir.join(path);
-    let status = match (entry.canonicalize(), dir.canonicalize()) {
-        (Ok(p), Ok(base)) if !p.starts_with(&base) => "入口路径无效",
-        (Ok(p), _) if p.is_file() => "入口存在",
-        _ => "缺少入口",
+    let base = dir.canonicalize().map_err(|_| "插件目录无效")?;
+    let (status, entry) = match dir.join(path).canonicalize() {
+        Ok(p) if !p.starts_with(base) => ("入口路径无效", None),
+        Ok(p) if p.is_file() && p.extension().is_some_and(|s| s.eq_ignore_ascii_case("lua")) => {
+            ("入口存在", Some(p))
+        }
+        Ok(p) if p.is_file() => ("仅支持 Lua 入口", None),
+        _ => ("缺少入口", None),
     };
-    Ok(format!("{name}  {version}\n{main} · {status}"))
+    Ok((format!("{name}  {version}\n{main} · {status}"), entry))
 }
-fn plugins_at(root: &Path) -> Result<Vec<String>, String> {
+pub(super) fn plugins_at(root: &Path) -> Result<Vec<Entry>, String> {
     let base = root.join("plugins");
     match base.symlink_metadata() {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(vec![]),
@@ -157,19 +168,20 @@ fn plugins_at(root: &Path) -> Result<Vec<String>, String> {
     dirs.sort();
     Ok(dirs
         .into_iter()
-        .map(|d| {
-            let info = plugin_description(&d).unwrap_or_else(|e| e);
-            format!(
+        .map(|dir| {
+            let (info, main) = plugin_description(&dir).unwrap_or_else(|e| (e, None));
+            let label = format!(
                 "{} · {}",
-                d.file_name().unwrap_or_default().to_string_lossy(),
+                dir.file_name().unwrap_or_default().to_string_lossy(),
                 info
-            )
+            );
+            Entry { dir, label, main }
         })
         .collect())
 }
 impl Editor {
     pub(super) fn refresh_plugins(&mut self) {
-        self.plugin_info = Some(plugins_at(&self.ws.project.root));
+        self.plugins.entries = Some(plugins_at(&self.ws.project.root));
     }
     pub(super) fn open_font_info(&mut self, index: usize, cx: &mut Context<Self>) {
         if !self.leave(cx) {

@@ -347,6 +347,11 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         assert_eq!(editor.read(cx).preview.stage.bounds.get().size, area);
     }
     let before_switch = fs::read(file).unwrap();
+    for phase in 0..=4 {
+        editor.update(cx, |this, cx| this.probe_plugin_window(phase, cx));
+        redraw(window, cx);
+    }
+    assert_eq!(fs::read(file).unwrap(), before_switch);
     editor.update(cx, |this, cx| {
         this.ws.switch_page("mode", "z").unwrap();
         cx.notify();

@@ -931,6 +931,7 @@ impl Editor {
                             })),
                     );
                 }
+                popup = self.plugin_menu(popup, label, cx);
                 item = item.child(gpui::deferred(popup).with_priority(2));
             }
             title = title.child(item);

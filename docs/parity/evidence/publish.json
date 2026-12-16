@@ -1,0 +1,117 @@
+{
+  "trace": [
+    "6.1.4",
+    "genCode=true desc=false",
+    "success=true",
+    "6.1.4",
+    "genCode=true desc=true",
+    "success=true"
+  ],
+  "config": {
+    "allowGenCode": true,
+    "classNamePrefix": "UI_",
+    "codePath": "official/code",
+    "codeType": "",
+    "getMemberByName": false,
+    "ignoreNoname": true,
+    "memberNamePrefix": "m_",
+    "packageName": "Parity"
+  },
+  "official": {
+    "full_sha": "cb37f764f3eef09578bbca793664c3c859f0c9ed6156c4adcbd1cde3d4f39b65",
+    "size": 52516,
+    "desc_sha": "cb37f764f3eef09578bbca793664c3c859f0c9ed6156c4adcbd1cde3d4f39b65",
+    "png_bytes": 184521,
+    "png_sha": "95cdc89520abe1227d83e4c39c6dffeaa764525f7907bec35dcc927acd0ad342",
+    "dimensions": [
+      1024,
+      512
+    ],
+    "rgba": "e5a57fca4eaf6ef800e631ee0c82c69457ed88c41786ceb872a45c72841e02be",
+    "desc_png": true,
+    "desc_dir": [
+      "Basic_atlas0.png",
+      "Basic_fui.bytes",
+      "code"
+    ],
+    "png_unchanged": true,
+    "desc_rewritten": true,
+    "cs_files": [
+      "code/Basic/BasicBinder.cs",
+      "code/Basic/UI_Button.cs",
+      "code/Basic/UI_Button_as.cs",
+      "code/Basic/UI_ButtonWithIcon.cs",
+      "code/Basic/UI_ColorInput.cs",
+      "code/Basic/UI_ColorInputWithPreset.cs",
+      "code/Basic/UI_ColorMenuItem.cs",
+      "code/Basic/UI_ColorPickerDialog.cs",
+      "code/Basic/UI_ColorPickerPopup.cs",
+      "code/Basic/UI_ColorSBBox.cs",
+      "code/Basic/UI_ComboBox.cs",
+      "code/Basic/UI_ComboBox2.cs",
+      "code/Basic/UI_ComboBoxPopup.cs",
+      "code/Basic/UI_EditableAndCheckIconListItem.cs",
+      "code/Basic/UI_EditableIconListItem.cs",
+      "code/Basic/UI_EditableIconListItemBig.cs",
+      "code/Basic/UI_EditableTreeItem.cs",
+      "code/Basic/UI_FileTabButton.cs",
+      "code/Basic/UI_FlatIconButton.cs",
+      "code/Basic/UI_FlatIconButton_Check.cs",
+      "code/Basic/UI_FlatIconButton_nobg.cs",
+      "code/Basic/UI_FlatIconButton_Radio.cs",
+      "code/Basic/UI_FlatTextButton_Check.cs",
+      "code/Basic/UI_ListItemInput.cs",
+      "code/Basic/UI_ListItemInputCenter.cs",
+      "code/Basic/UI_ListItemResourceInput.cs",
+      "code/Basic/UI_NumericInput.cs",
+      "code/Basic/UI_PopupMenu.cs",
+      "code/Basic/UI_PopupMenu2.cs",
+      "code/Basic/UI_PopupMenu_check.cs",
+      "code/Basic/UI_PopupMenuItem.cs",
+      "code/Basic/UI_PopupMenuItem3.cs",
+      "code/Basic/UI_ResourceInput.cs",
+      "code/Basic/UI_Slider_HZ.cs",
+      "code/Basic/UI_TabCloseButton.cs",
+      "code/Basic/UI_TextArea.cs",
+      "code/Basic/UI_TextInput.cs",
+      "code/Basic/UI_TreeItem.cs",
+      "code/Basic/UI_WindowFrame.cs",
+      "code/Basic/UI_XYInput.cs"
+    ],
+    "cs_rewritten": 40,
+    "cs_same_content": 40,
+    "sample": [
+      "namespace Parity.Basic",
+      "public partial class UI_XYInput : GLabel",
+      "public Controller m_grayed;",
+      "public Controller m_xy;",
+      "public GGraph m_holder;",
+      "public const string URL = \"ui://nk9ejx23wqe79a\";",
+      "public static UI_XYInput CreateInstance()",
+      "return (UI_XYInput)UIPackage.CreateObject(\"Basic\", \"XYInput\");",
+      "public override void ConstructFromXML(XML xml)",
+      "m_grayed = GetControllerAt(0);",
+      "m_xy = GetControllerAt(1);",
+      "m_holder = (GGraph)GetChildAt(2);"
+    ],
+    "bindings": 39
+  },
+  "native": {
+    "full_sha": "cb37f764f3eef09578bbca793664c3c859f0c9ed6156c4adcbd1cde3d4f39b65",
+    "size": 52516,
+    "desc_sha": "cb37f764f3eef09578bbca793664c3c859f0c9ed6156c4adcbd1cde3d4f39b65",
+    "png_bytes": 138174,
+    "png_sha": "5835063e796fa4046ff4a83e66dc27783f7f0066b7c030f1a4fa0369fc23401c",
+    "dimensions": [
+      1024,
+      512
+    ],
+    "rgba": "e5a57fca4eaf6ef800e631ee0c82c69457ed88c41786ceb872a45c72841e02be",
+    "desc_png": false,
+    "desc_dir": [
+      "Basic_fui.bytes"
+    ],
+    "cs_files": [],
+    "png_unchanged": true
+  }
+}

@@ -1,0 +1,8 @@
+official	version	6.1.4
+official	asset-added
+official	asset-click:string:rea_parity_asset
+official	asset-removed
+official	PASS
+native	asset-added
+native	asset-click:string:rea_parity_asset
+native	asset-removed

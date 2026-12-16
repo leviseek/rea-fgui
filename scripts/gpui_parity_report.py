@@ -179,8 +179,7 @@ P05:28=发布当前包 208=仅发布定义'''
     for row in tables['features']:
         if row['id']=='FLOW-T06-01':
             row.update(status='DIFFERENT',runtime_status='DIFFERENT',official_level='E3',native_level='E3',official_evidence='evidence/strict.md',native_source=source('crates/fgui-render/tests/nested_testview.rs','fn mixed_fps_strict_parity'),feature='混合帧率第二子实例逐帧坐标',steps='执行 evidence/strict.md 中的严格测试，检查两组第二列',actual='两组均为 20/22，其他列 22/22',expected='两组四列均 22/22',gap='四个采样点相差 1px；SDK 与 TestView 分开判定',acceptance='两组四列都满足 22/22，保留 SDK 独立回归',test_refs='mixed_fps_strict_parity')
-        if row['id']=='FLOW-P07-01':
-            row.update(status='MISSING',publish_status='MISSING',official_level='E1',native_level='E2',official_evidence=strings['text273']['id'],actual='现有原生发布流程不生成代码；见旧 P07 与发布说明',gap='生成代码目录、类名、清理规则均需目标工程对照',acceptance='在同一输出配置下比对生成类、字段及运行时引用')
+
         if row['id'].startswith('CMD-'):
             row['native_entry']=row['actual'] if '→' in row['actual'] or row['actual'].startswith('Ctrl') else '待逐入口定位'
         if row['id'].startswith(('DOC-','OBJ-','CTL-','MENU-')):row['native_entry']='Lua 插件回调；见 native_source'
@@ -460,6 +459,64 @@ P05:28=发布当前包 208=仅发布定义'''
         if f['id']=='CMD-352':
             f.update(native_level='E3',native_source=refs_save[2],native_evidence='focus-save.md',test_refs='buffered_structure_move_history_and_conflict; native_canvas_window',actual='第二标签出现外部改动时，原生批量保存拒绝写入；首个文件保持原字节，两份草稿仍脏。窗口另测冲突处理后重新保存。',gap='原生冲突样本已过；官方冲突策略、取消路径和真正写入阶段失败需独立复验',status='UNKNOWN')
     files['focus-save.md']='# 保存冲突与快捷键焦点\n\n## 两个脏文档，第二个被外部改写\n\n原生结果：第二个文件与基线不符时，批量保存报错，第一个文件保持原字节，两份草稿仍脏。窗口用例另验证冲突后恢复磁盘基线再执行全部保存。两项均在临时工程中执行通过。该结果仅涉及提交之前发现的冲突，不证明实际写盘中途失败时的恢复行为。官方同条件取消、覆盖、合并策略尚待对照，CMD-352 总状态仍为 UNKNOWN。\n\n'+table(['层次','定位'],list(zip(['工作区冲突回归','窗口全部保存冲突场景','先检查再提交的入口'],refs_save)))+'\n在仓库根分别执行：\n\n    cargo test --offline --locked --manifest-path apps/gpui-viewer/Cargo.toml buffered_structure_move_history_and_conflict\n    cargo test --offline --locked --manifest-path apps/gpui-viewer/Cargo.toml native_canvas_window -- --ignored --test-threads=1\n\n## 当前绑定按键的逐焦点复验\n\n官方依据为 [快捷键管理器实录](evidence/official.tsv)，原生画布分发见 '+stage+'。编辑中、手势中及部分修饰键会提前返回。这里只标注画布分支，不能把未定位的按键判为全局缺失；输入区、资源库和时间轴需要单独派发验证。\n\n'+table(['函数','官方绑定','描述','原生画布','复验条件'],focus)
+    # Compare artifact axes independently. A missing generator blocks each consumer contract.
+    from gpui_parity_publish_check import validate
+    pubref='evidence/publish.json'
+    capture=json.loads(read(OUT/pubref))
+    validate(capture)
+    a,b=capture['official'],capture['native']
+    pubsrc=source(ws+'/catalog.rs','fn publish_into(')
+    pubtest='parity_basic_publish_probe'
+    def artifact(key,title,expected,actual,status,scope,old='P05'):
+        entry='PublishHandler.Run / Unity Basic'
+        steps='同一工程副本完整发布后仅发定义；核查'+title
+        row=next((x for x in tables['features'] if x['id']==key),None)
+        if row is None:
+            atom(key,old,title,entry,pubref,steps,expected,actual,scope,pubsrc,status,'P0','E4','E4',pubtest)
+            row=tables['features'][-1]
+        row.update(official_entry=entry,official_evidence=pubref,native_evidence=pubref,
+                   native_entry='publish_package → publish_definition',native_source=pubsrc,
+                   prerequisites='Unity Basic；官方 genCode=true；两份相同 Publish.json；原生无生成开关',
+                   steps=steps,expected=expected,actual=actual,gap=scope,acceptance=expected,
+                   status=status,publish_status=status,official_level='E4',native_level='E4',
+                   test_refs=pubtest,notes='仅 Unity Basic 发布产物；'+scope,
+                   submodule='发布产物',object_type='Basic',impact='商业工程发布与绑定')
+        if old=='P07' and key!='FLOW-P07-01':row['dependencies']=['FLOW-P07-01']
+    artifact('FLOW-P05-01','完整发布定义字节',a['full_sha'],b['full_sha'],'MATCH','Basic_fui.bytes，52516 B，SHA-256')
+    artifact('PUB-DESC-BYTES','仅定义发布字节',a['desc_sha'],b['desc_sha'],'MATCH','仅定义模式也与完整定义相同')
+    artifact('PUB-ATLAS-RGBA','完整图集 RGBA 摘要',a['rgba'],b['rgba'],'MATCH','1024×512，PNG 解码后逐通道 SHA-256')
+    artifact('PUB-ATLAS-PNG','PNG 文件字节',str(a['png_bytes'])+' B',str(b['png_bytes'])+' B','DIFFERENT','仅文件编码不同，不推断像素损失')
+    artifact('FLOW-P05-03','旧图集时间戳与内容','旧 PNG 时间戳和字节不变','旧 PNG 时间戳和字节不变','MATCH','仅检查上一次完整输出，目录策略另计')
+    artifact('PUB-DESC-DIR','仅定义发布目录策略','原目录更新定义并保留图集','新建独立目录，仅含 Basic_fui.bytes','DIFFERENT','增量同步到已有目录需要另行处理')
+    for key,title,expected in [
+        ('FLOW-P07-01','生成 C# 文件','code/Basic 下 39 个组件类和 BasicBinder.cs'),
+        ('PUB-CS-NS','命名空间','namespace Parity.Basic'),
+        ('PUB-CS-BASE','扩展组件继承','public partial class UI_XYInput : GLabel'),
+        ('PUB-CS-URL','组件 URL','public const string URL = "ui://nk9ejx23wqe79a";'),
+        ('PUB-CS-FACTORY','组件创建工厂','return (UI_XYInput)UIPackage.CreateObject("Basic", "XYInput");'),
+        ('PUB-CS-CONTROLLER','控制器索引','m_xy = GetControllerAt(1);'),
+        ('PUB-CS-CHILD','跳过匿名成员后保留子项索引','m_holder = (GGraph)GetChildAt(2);'),
+        ('PUB-CS-BINDER','Binder 注册完整性','39 个注册与 39 个类逐名对应'),
+        ('PUB-CS-DESC','仅定义模式重生成代码','40 个文件时间戳更新，内容均未变')]:
+        if key not in ('FLOW-P07-01','PUB-CS-BINDER','PUB-CS-DESC') and expected not in a['sample']:
+            raise ValueError('review generated sample '+key)
+        artifact(key,title,expected,'无 C# 产物','MISSING','同一生成缺口的验收条件；未验证 SDK 构建','P07')
+    menuref='evidence/assets-menu.tsv'
+    events=['asset-added','asset-click:string:rea_parity_asset','asset-removed']
+    if read(OUT/menuref).splitlines() != (['official\tversion\t6.1.4']+['official\t'+s for s in events+['PASS']]+['native\t'+s for s in events]):
+        raise ValueError('review assets menu trace')
+    for key,title,result in [('MENU-assets','查询资源菜单','返回 assets 子菜单'),
+                             ('MENU-assets-ADD','注册资源命令','AddItem 成功，注册命令可派发'),
+                             ('MENU-assets-ARG','菜单回调参数','string:rea_parity_asset'),
+                             ('MENU-assets-REMOVE','撤销菜单注册','RemoveItem 调用正常返回')]:
+        if key!='MENU-assets':
+            atom(key,'F13',title,'App.menu',menuref,'运行 parity_assets.lua',result,result,'同一 Lua 插件',env)
+        row=next(r for r in tables['features'] if r['id']==key)
+        row.update(official_evidence=menuref,native_evidence=menuref,expected=result,actual=result,
+                   status='MATCH',model_status='MATCH',test_refs='official_assets_menu_lifecycle',
+                   native_source=env,native_entry='Plugin::load / click / unload',official_level='E4',native_level='E4',
+                   acceptance=result,submodule='资源插件菜单',object_type='assets',impact='插件命令兼容',
+                   gap='官方 Invoke 与原生 click；未核对鼠标入口或卸载后菜单外观')
     # Distinguish the observable scope of an assertion from a confirmed parity result.
     for row in tables['features']:
         key=row['id']
@@ -473,20 +530,21 @@ P05:28=发布当前包 208=仅发布定义'''
         if key.startswith('BIND-'):
             row['notes']='E3 只证明快捷键注册，GPUI 侧仅限定 canvas_key 分发路径'
         if key.startswith('MENU-'):
-            row['notes']='本条对比子菜单内部名称查询，不涉及菜单点击'
+            row['notes']=row['gap'] if key.startswith('MENU-assets') else '本条对比子菜单内部名称查询，不涉及菜单点击'
         if key.startswith(('PAIR-','SWEEP-')) or key in ('DOC-INIT','DOC-SELECT'):
             row['notes']='仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数'
         if row['status']=='MATCH':
             if (row['official_level'],row['native_level'])!=('E4','E4'):raise ValueError('unpaired MATCH '+key)
             for ref in ('native_evidence','official_evidence'):
                 if not row.get(ref) or not (OUT/row[ref]).is_file():raise ValueError('missing pair evidence '+key)
-            if row.get('model_status')!='MATCH' or not row.get('test_refs'):raise ValueError('needs paired regression '+key)
+            axis='publish_status' if row['legacy_id']=='P05' else 'model_status'
+            if row.get(axis)!='MATCH' or not row.get('test_refs'):raise ValueError('needs paired regression '+key)
         if row['status'] in ('MISSING','DIFFERENT','PARTIAL') and row['native_level'] not in ('E2','E3','E4'):
             raise ValueError('unsupported native claim '+key)
         if row['status']!='UNKNOWN' and row['official_level']=='E0':raise ValueError('no official evidence '+key)
         if row['status']=='UNKNOWN' and '没有已审核的映射' in row['actual']:
             row['gap']='需核对工具栏、右键、快捷键、动态菜单及其触发条件'
-    files['decisions.md']='# 已给判断的逐项证据\n\n仅展示有状态判断的条目。匹配仅指列出的同样本查询；缺失包括明确限制的插件接口。来源 ID 需在 data 目录相应索引查找，路径相对于本目录或仓库根。\n\n'+table(['编号','操作','判断','依据 官/原生','官方证据','原生证据','适用范围'],[(x['id'],x['feature'],x['status'],x['official_level']+'/'+x['native_level'],x['official_evidence'],x.get('native_evidence') or x['native_source'],x.get('notes','')) for x in tables['features'] if x['status']!='UNKNOWN'])
+    files['decisions.md']='# 已给判断的逐项证据\n\n仅展示有状态判断的条目。匹配仅指列出的同样本查询、插件调用或发布轴；缺失包括明确限制的插件接口。来源 ID 需在 data 目录相应索引查找，路径相对于本目录或仓库根。\n\n'+table(['编号','操作','判断','依据 官/原生','官方证据','原生证据','适用范围'],[(x['id'],x['feature'],x['status'],x['official_level']+'/'+x['native_level'],x['official_evidence'],x.get('native_evidence') or x['native_source'],x.get('notes','')) for x in tables['features'] if x['status']!='UNKNOWN'])
     for k in legacy:
         if not groups[k]:raise ValueError('missing legacy mapping '+k)
     for k,v in groups.items():legacy[k]['items']=v
@@ -621,7 +679,7 @@ def summarize(tables,files,probe,obs,check):
     counts=table(['索引','条数','统计边界'],[(f'[{k}](data/{k}.jsonl)',count(k),v) for k,v in {'windows':'登记的组件，不是窗口总数','nodes':'全部直接子项，含 Basic 和 Test','geometry':'坐标或宽高不同的已配对子项','controls':'Builder 非检查器的直接子节点','properties':'检查器区域直接子节点，含装饰','xml':'观察到的标签与属性组合','strings':'中英文字符串键并集','api-types':'FairyEditor 命名空间声明文件','plugin-api':'字段、方法及重载，按声明计','legacy':'原清单行','hotkeys':'官方快捷键管理器函数','native-menu':'原生菜单标题，含互斥标题','shortcut-sites':'原生快捷键相关词法线索，不作分母','features':'调查项，包括未确认假设'}.items()])
     save('README.md',f'''# FairyGUI 6.1.4 与原生 GPUI：逐项调查
 
-基线 cbe4883 + 工作区每周活动面板。只审计编辑器，不计 Vue。原始项见 [历史映射](legacy.md)，每个旧 ID 至少拆出一条，不能据此推断范围穷尽。
+首轮基线 cbe4883 + 工作区每周活动面板；续查基线 75f2106，含本轮资源菜单修复。只审计编辑器，不计 Vue。原始项见 [历史映射](legacy.md)，每个旧 ID 至少拆出一条，不能据此推断范围穷尽。
 
 **{len(features)} 条调查项**：{dict(reviewed)}。包含 {sum(x['official_level']=='E0' for x in features)} 条待采样工作流步骤。官方已实测证据关联 {sum(x['official_level'] in ('E3','E4') for x in features)} 条。未给出官方功能总量或替代率。{len(keys)} 个快捷键函数中 {sum(bool(x['key']) for x in keys)} 个已绑定。
 

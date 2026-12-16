@@ -1,10 +1,10 @@
 # 已给判断的逐项证据
 
-仅展示有状态判断的条目。匹配仅指列出的同样本查询；缺失包括明确限制的插件接口。来源 ID 需在 data 目录相应索引查找，路径相对于本目录或仓库根。
+仅展示有状态判断的条目。匹配仅指列出的同样本查询、插件调用或发布轴；缺失包括明确限制的插件接口。来源 ID 需在 data 目录相应索引查找，路径相对于本目录或仓库根。
 
 编号 | 操作 | 判断 | 依据 官/原生 | 官方证据 | 原生证据 | 适用范围
 --- | --- | --- | --- | --- | --- | ---
-MENU-assets | GetSubMenu(assets) | DIFFERENT | E3/E2 | evidence/official.tsv | crates/plugin-host/src/lib.rs | 本条对比子菜单内部名称查询，不涉及菜单点击
+MENU-assets | GetSubMenu(assets) | MATCH | E4/E4 | evidence/assets-menu.tsv | evidence/assets-menu.tsv | 官方 Invoke 与原生 click；未核对鼠标入口或卸载后菜单外观
 MENU-resource | GetSubMenu(resource) | DIFFERENT | E3/E2 | evidence/official.tsv | crates/plugin-host/src/lib.rs | 本条对比子菜单内部名称查询，不涉及菜单点击
 DOC-INIT | 首次打开的默认选区 | DIFFERENT | E4/E4 | evidence/official.tsv | evidence/native.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
 DOC-SELECT | SelectObject 单选字号对象 | MATCH | E4/E4 | evidence/official.tsv | evidence/native.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
@@ -29,7 +29,9 @@ OBJ-DELETE | FComponent:RemoveChildren | MISSING | E1/E2 | PLUGIN-API-bcd1e12db8
 CTL-SWAP | FController:SwapPage | MISSING | E1/E2 | PLUGIN-API-76567f14c0cf47 | crates/plugin-host/src/editor.lua:46 | 状态仅针对所列操作和证据范围
 CTL-ADD | FController:AddPageAt | MISSING | E1/E2 | PLUGIN-API-33af3113212992 | crates/plugin-host/src/editor.lua:46 | 状态仅针对所列操作和证据范围
 FLOW-T06-01 | 混合帧率第二子实例逐帧坐标 | DIFFERENT | E3/E3 | evidence/strict.md | crates/fgui-render/tests/nested_testview.rs:174 | 状态仅针对所列操作和证据范围
-FLOW-P07-01 | 启用代码生成并核对输出文件与类名 | MISSING | E1/E2 | STRINGS-8d232c6ae54d6c | docs/gpui-editor-parity.md:125 | 状态仅针对所列操作和证据范围
+FLOW-P05-01 | Unity 发布时比较定义字节 | MATCH | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；Basic_fui.bytes，52516 B，SHA-256
+FLOW-P05-03 | 仅发布定义时核对旧图集时间戳 | MATCH | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；仅检查上一次完整输出，目录策略另计
+FLOW-P07-01 | 启用代码生成并核对输出文件与类名 | MISSING | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；同一生成缺口的验收条件；未验证 SDK 构建
 BIND-0306 | CTRL+SHIFT+V （组件编辑） 粘贴到当前位置 | DIFFERENT | E3/E2 | evidence/official.tsv | apps/gpui-viewer/src/desktop/stage.rs:832 | E3 只证明快捷键注册，GPUI 侧仅限定 canvas_key 分发路径
 PAIR-COUNT | 子项数 | MATCH | E4/E4 | evidence/official.tsv | evidence/native.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
 PAIR-SIZE | 设计尺寸 | MATCH | E4/E4 | evidence/official.tsv | evidence/native.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
@@ -57,3 +59,18 @@ SIZE-EXPLICIT-RICH-WIDTH | 显式尺寸富文本：宽度 | DIFFERENT | E4/E4 | 
 SIZE-EXPLICIT-RICH-HEIGHT | 显式尺寸富文本：高度 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | SWEEP-WH 子项，样本可交叠；不计作新增差异对象
 SIZE-EXPLICIT-GRAPH-WIDTH | 显式尺寸图形：宽度 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | SWEEP-WH 子项，样本可交叠；不计作新增差异对象
 BASIC-RENAME-SERIAL | 多选名称 # 自动编号 | MISSING | E1/E2 | PROPERTIES-49e6610ef39683 | apps/gpui-viewer/src/workspace/attributes.rs:11 | 官方依据为控件提示，尚未实机点击
+PUB-DESC-BYTES | 仅定义发布字节 | MATCH | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；仅定义模式也与完整定义相同
+PUB-ATLAS-RGBA | 完整图集 RGBA 摘要 | MATCH | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；1024×512，PNG 解码后逐通道 SHA-256
+PUB-ATLAS-PNG | PNG 文件字节 | DIFFERENT | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；仅文件编码不同，不推断像素损失
+PUB-DESC-DIR | 仅定义发布目录策略 | DIFFERENT | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；增量同步到已有目录需要另行处理
+PUB-CS-NS | 命名空间 | MISSING | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；同一生成缺口的验收条件；未验证 SDK 构建
+PUB-CS-BASE | 扩展组件继承 | MISSING | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；同一生成缺口的验收条件；未验证 SDK 构建
+PUB-CS-URL | 组件 URL | MISSING | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；同一生成缺口的验收条件；未验证 SDK 构建
+PUB-CS-FACTORY | 组件创建工厂 | MISSING | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；同一生成缺口的验收条件；未验证 SDK 构建
+PUB-CS-CONTROLLER | 控制器索引 | MISSING | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；同一生成缺口的验收条件；未验证 SDK 构建
+PUB-CS-CHILD | 跳过匿名成员后保留子项索引 | MISSING | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；同一生成缺口的验收条件；未验证 SDK 构建
+PUB-CS-BINDER | Binder 注册完整性 | MISSING | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；同一生成缺口的验收条件；未验证 SDK 构建
+PUB-CS-DESC | 仅定义模式重生成代码 | MISSING | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；同一生成缺口的验收条件；未验证 SDK 构建
+MENU-assets-ADD | 注册资源命令 | MATCH | E4/E4 | evidence/assets-menu.tsv | evidence/assets-menu.tsv | 官方 Invoke 与原生 click；未核对鼠标入口或卸载后菜单外观
+MENU-assets-ARG | 菜单回调参数 | MATCH | E4/E4 | evidence/assets-menu.tsv | evidence/assets-menu.tsv | 官方 Invoke 与原生 click；未核对鼠标入口或卸载后菜单外观
+MENU-assets-REMOVE | 撤销菜单注册 | MATCH | E4/E4 | evidence/assets-menu.tsv | evidence/assets-menu.tsv | 官方 Invoke 与原生 click；未核对鼠标入口或卸载后菜单外观

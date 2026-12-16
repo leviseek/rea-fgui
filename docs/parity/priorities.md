@@ -2,7 +2,21 @@
 
 优先级 | 状态 | ID | 验收动作 | 差异或阻塞
 --- | --- | --- | --- | ---
-P0 | MISSING | FLOW-P07-01 | 启用代码生成并核对输出文件与类名 | 生成代码目录、类名、清理规则均需目标工程对照
+P0 | MATCH | FLOW-P05-01 | Unity 发布时比较定义字节 | Basic_fui.bytes，52516 B，SHA-256
+P0 | MATCH | FLOW-P05-03 | 仅发布定义时核对旧图集时间戳 | 仅检查上一次完整输出，目录策略另计
+P0 | MISSING | FLOW-P07-01 | 启用代码生成并核对输出文件与类名 | 同一生成缺口的验收条件；未验证 SDK 构建
+P0 | DIFFERENT | PUB-ATLAS-PNG | PNG 文件字节 | 仅文件编码不同，不推断像素损失
+P0 | MATCH | PUB-ATLAS-RGBA | 完整图集 RGBA 摘要 | 1024×512，PNG 解码后逐通道 SHA-256
+P0 | MISSING | PUB-CS-BASE | 扩展组件继承 | 同一生成缺口的验收条件；未验证 SDK 构建
+P0 | MISSING | PUB-CS-BINDER | Binder 注册完整性 | 同一生成缺口的验收条件；未验证 SDK 构建
+P0 | MISSING | PUB-CS-CHILD | 跳过匿名成员后保留子项索引 | 同一生成缺口的验收条件；未验证 SDK 构建
+P0 | MISSING | PUB-CS-CONTROLLER | 控制器索引 | 同一生成缺口的验收条件；未验证 SDK 构建
+P0 | MISSING | PUB-CS-DESC | 仅定义模式重生成代码 | 同一生成缺口的验收条件；未验证 SDK 构建
+P0 | MISSING | PUB-CS-FACTORY | 组件创建工厂 | 同一生成缺口的验收条件；未验证 SDK 构建
+P0 | MISSING | PUB-CS-NS | 命名空间 | 同一生成缺口的验收条件；未验证 SDK 构建
+P0 | MISSING | PUB-CS-URL | 组件 URL | 同一生成缺口的验收条件；未验证 SDK 构建
+P0 | MATCH | PUB-DESC-BYTES | 仅定义发布字节 | 仅定义模式也与完整定义相同
+P0 | DIFFERENT | PUB-DESC-DIR | 仅定义发布目录策略 | 增量同步到已有目录需要另行处理
 P0 | UNKNOWN | CMD-13 | 关闭 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件
 P0 | UNKNOWN | CMD-14 | 关闭其他文档 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件
 P0 | UNKNOWN | CMD-15 | 关闭所有文档 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件
@@ -15,9 +29,7 @@ P0 | UNKNOWN | CMD-475 | 还原文件 | 需核对工具栏、右键、快捷键�
 P0 | UNKNOWN | FLOW-F08-01 | 两个进程依次改同一属性后保存，检查是否提示冲突 | 旧表仅作检索线索，待双端复验
 P0 | UNKNOWN | FLOW-F08-02 | 修改互不重叠字段后合并，检查是否保留双方改动 | 旧表仅作检索线索，待双端复验
 P0 | UNKNOWN | FLOW-F08-03 | 解决冲突后撤销一次，核对磁盘基线 | 旧表仅作检索线索，待双端复验
-P0 | UNKNOWN | FLOW-P05-01 | Unity 发布时比较定义字节 | 旧表仅作检索线索，待双端复验
 P0 | UNKNOWN | FLOW-P05-02 | CocosCreator 发布旋转图集比较 RGBA | 旧表仅作检索线索，待双端复验
-P0 | UNKNOWN | FLOW-P05-03 | 仅发布定义时核对旧图集时间戳 | 旧表仅作检索线索，待双端复验
 P0 | UNKNOWN | FLOW-P06-01 | 合并分支发布核对覆盖优先级 | 旧表仅作检索线索，待双端复验
 P0 | UNKNOWN | FLOW-P06-02 | 独立分支发布检查主干引用 | 旧表仅作检索线索，待双端复验
 P0 | UNKNOWN | FLOW-P07-02 | 修改组件名后检查旧代码处理策略 | 旧表仅作检索线索，待双端复验
@@ -26,7 +38,10 @@ P1 | DIFFERENT | BIND-0306 | CTRL+SHIFT+V （组件编辑） 粘贴到当前位�
 P1 | DIFFERENT | DOC-INIT | 首次打开的默认选区 | 仅对比该样本的查询值；不推断其他状态
 P1 | MATCH | DOC-SELECT | SelectObject 单选字号对象 | 仅对比该样本的查询值；不推断其他状态
 P1 | DIFFERENT | FLOW-T06-01 | 混合帧率第二子实例逐帧坐标 | 四个采样点相差 1px；SDK 与 TestView 分开判定
-P1 | DIFFERENT | MENU-assets | GetSubMenu(assets) | 检查同一 Lua 脚本的注册与回调
+P1 | MATCH | MENU-assets | GetSubMenu(assets) | 官方 Invoke 与原生 click；未核对鼠标入口或卸载后菜单外观
+P1 | MATCH | MENU-assets-ADD | 注册资源命令 | 官方 Invoke 与原生 click；未核对鼠标入口或卸载后菜单外观
+P1 | MATCH | MENU-assets-ARG | 菜单回调参数 | 官方 Invoke 与原生 click；未核对鼠标入口或卸载后菜单外观
+P1 | MATCH | MENU-assets-REMOVE | 撤销菜单注册 | 官方 Invoke 与原生 click；未核对鼠标入口或卸载后菜单外观
 P1 | DIFFERENT | MENU-resource | GetSubMenu(resource) | 检查同一 Lua 脚本的注册与回调
 P1 | MATCH | PAIR-COUNT | 子项数 | 仅对比该样本的查询值；不推断其他状态
 P1 | MATCH | PAIR-DIRTY | 初始脏标记 | 仅对比该样本的查询值；不推断其他状态

@@ -347,12 +347,16 @@ impl Editor {
             "文件" => "file",
             "帮助" => "help",
             "视图" => "view",
-            "资源" => "resource",
+            "资源" => "assets",
             _ => return popup,
         };
         let mut i = 0usize;
         for (dir, p) in &self.plugins.active {
-            for item in p.items().into_iter().filter(|item| item.menu == menu) {
+            for item in p
+                .items()
+                .into_iter()
+                .filter(|item| item.menu == menu || (menu == "assets" && item.menu == "resource"))
+            {
                 let path = dir.clone();
                 popup = popup.child(
                     div()

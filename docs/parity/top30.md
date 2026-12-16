@@ -12,12 +12,12 @@
 8 | CMD-245 | UNKNOWN | 资源迁移可能破坏 URL | 记录源 ID，跨包移动后检查全部使用方
 9 | FLOW-P06-01 | UNKNOWN | 合并分支可能打入错误资源 | 同名不同图，对照 SDK 实际取图
 10 | FLOW-P05-02 | UNKNOWN | 图集方向不一致会影响资源显示 | 强制旋转长条图，分别比对定义和 RGBA
-11 | FLOW-P05-03 | UNKNOWN | 仅定义发布可能意外重建图集 | 校验发布前后 PNG 哈希和时间戳
+11 | FLOW-P05-03 | MATCH | 仅定义发布可能意外重建图集 | 校验发布前后 PNG 哈希和时间戳
 12 | FLOW-I08-02 | UNKNOWN | 删中间页可能改变联动目标 | 引用中间页、末页并删中间页，复核两个目标
 13 | FLOW-I10-03 | UNKNOWN | 删除关联对象可能留下失效关系 | 记录被引用对象 ID，删除并重开
 14 | FLOW-T06-01 | DIFFERENT | 子动画边界抖动 | 按严格记录核对两组第二子实例，禁止容差替代
 15 | DOC-INIT | DIFFERENT | 无选择时插件误改首层 | 同一 TextPropsPanel 双端记录首次打开和下一帧选区
-16 | MENU-assets | DIFFERENT | 官方资源菜单插件加载失败 | 原版脚本 GetSubMenu('assets') 后注册临时项
+16 | MENU-assets | MATCH | 官方资源菜单插件加载失败 | 原版脚本 GetSubMenu('assets') 后注册临时项
 17 | BIND-0306 | DIFFERENT | 原位置复制可能产生偏移 | 同一选区复制两次，改变缩放并记录两个落点
 18 | BIND-0006 | UNKNOWN | 取消选择后操作误作用于旧对象 | 多选后聚焦画布按 Ctrl+Shift+A，读取选区 ID
 19 | CMD-104 | UNKNOWN | 居中粘贴锚点不清楚 | 画布平移后比较组件中心与视口中心

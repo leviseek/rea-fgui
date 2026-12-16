@@ -36,7 +36,7 @@ CMD-67 | F12 | 检查更新 | 43 个静态菜单标题中没有已审核的映�
 CMD-373 | F12 | 教程 | 43 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:764
 CMD-374 | F12 | 技术支持 | 43 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:764
 CMD-479 | F12 | 发行说明 | 43 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:764
-MENU-assets | F13 | GetSubMenu(assets) | 未支持，抛错 | 检查同一 Lua 脚本的注册与回调 | DIFFERENT | E3/E2 | crates/plugin-host/src/lib.rs
+MENU-assets | F13 | GetSubMenu(assets) | 返回 assets 子菜单 | 官方 Invoke 与原生 click；未核对鼠标入口或卸载后菜单外观 | MATCH | E4/E4 | crates/plugin-host/src/lib.rs:29
 MENU-edit | F13 | GetSubMenu(edit) | 返回子菜单 | 检查同一 Lua 脚本的注册与回调 | UNKNOWN | E3/E2 | crates/plugin-host/src/lib.rs
 MENU-file | F13 | GetSubMenu(file) | 返回子菜单 | 检查同一 Lua 脚本的注册与回调 | UNKNOWN | E3/E2 | crates/plugin-host/src/lib.rs
 MENU-help | F13 | GetSubMenu(help) | 返回子菜单 | 检查同一 Lua 脚本的注册与回调 | UNKNOWN | E3/E2 | crates/plugin-host/src/lib.rs
@@ -97,3 +97,6 @@ SIZE-EXPLICIT-RICH-WIDTH | F13 | 显式尺寸富文本：宽度 | 1 个宽度差
 SIZE-EXPLICIT-RICH-HEIGHT | F13 | 显式尺寸富文本：高度 | 1 个高度差异，原生 nil 0 个；原生与富文本 XML相等 1 个 | 见 inherited-size.md；仅同步查询，稳定帧、保存和渲染分开复验 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:280
 SIZE-EXPLICIT-GRAPH-WIDTH | F13 | 显式尺寸图形：宽度 | 1 个宽度差异，原生 nil 0 个；原生与图形 XML相等 1 个 | 见 inherited-size.md；仅同步查询，稳定帧、保存和渲染分开复验 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:280
 CMD-354 | F07 | 打开前一个文档 | 待查原生独立触发路径 | 快捷键管理器确认功能登记；需实际操作 | UNKNOWN | E1/E0 | apps/gpui-viewer/src/desktop/official.rs:764
+MENU-assets-ADD | F13 | 注册资源命令 | AddItem 成功，注册命令可派发 | 官方 Invoke 与原生 click；未核对鼠标入口或卸载后菜单外观 | MATCH | E4/E4 | crates/plugin-host/src/lib.rs:29
+MENU-assets-ARG | F13 | 菜单回调参数 | string:rea_parity_asset | 官方 Invoke 与原生 click；未核对鼠标入口或卸载后菜单外观 | MATCH | E4/E4 | crates/plugin-host/src/lib.rs:29
+MENU-assets-REMOVE | F13 | 撤销菜单注册 | RemoveItem 调用正常返回 | 官方 Invoke 与原生 click；未核对鼠标入口或卸载后菜单外观 | MATCH | E4/E4 | crates/plugin-host/src/lib.rs:29

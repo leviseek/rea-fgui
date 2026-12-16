@@ -29,7 +29,7 @@ pub struct Plugin {
 fn submenu(lua: &Lua, state: Rc<RefCell<State>>, menu: String) -> mlua::Result<Table> {
     if !matches!(
         menu.as_str(),
-        "file" | "edit" | "resource" | "tool" | "view" | "help"
+        "file" | "edit" | "assets" | "resource" | "tool" | "view" | "help"
     ) {
         return Err(Error::runtime("不支持的子菜单"));
     }
@@ -233,10 +233,16 @@ impl Plugin {
                     .iter()
                     .find(|(it, _)| it.menu == menu && it.id == id)
                     .ok_or_else(|| Error::runtime("菜单项已失效"))?;
-                let item = lua.create_table()?;
-                item.set("id", id)?;
-                item.set("text", it.text.clone())?;
-                (lua.registry_value::<Function>(key)?, item)
+                // Official assets callbacks receive the command ID. Preserve legacy table callbacks.
+                let arg = if menu == "assets" {
+                    mlua::Value::String(lua.create_string(id)?)
+                } else {
+                    let item = lua.create_table()?;
+                    item.set("id", id)?;
+                    item.set("text", it.text.clone())?;
+                    mlua::Value::Table(item)
+                };
+                (lua.registry_value::<Function>(key)?, arg)
             };
             f.call::<()>(item)
         })
@@ -264,6 +270,25 @@ impl Drop for Plugin {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn official_assets_menu_lifecycle() {
+        let mut plugin = Plugin::load(include_str!("parity_assets.lua")).unwrap();
+        assert_eq!(plugin.items()[0].menu, "assets");
+        plugin.click("assets", "rea_parity_asset").unwrap();
+        plugin.unload().unwrap();
+        assert!(plugin.items().is_empty());
+        let log = plugin.take_log();
+        println!("{}", log.join("\n"));
+        assert_eq!(
+            log,
+            [
+                "asset-added",
+                "asset-click:string:rea_parity_asset",
+                "asset-removed"
+            ]
+        );
+    }
 
     #[test]
     fn lifecycle_is_stateful_and_menu_is_scoped() {

@@ -1440,6 +1440,24 @@ fn sdk_tweener_xy_alpha_color_yoyo_frame_reference() {
     }
 }
 #[test]
+#[ignore = "requires isolated project from gpui_parity_publish.py"]
+fn parity_basic_publish_probe() {
+    let root = std::path::PathBuf::from(std::env::var_os("REA_PARITY_PUBLISH").unwrap());
+    let parent = root.join("samples");
+    fs::create_dir(&parent).unwrap();
+    let full = publish_package(&root, "Basic", &parent).unwrap();
+    fs::rename(full, parent.join("full")).unwrap();
+    let atlas = parent.join("full/Basic_atlas0.png");
+    let before = fs::metadata(&atlas).unwrap().modified().unwrap();
+    let bytes = fs::read(&atlas).unwrap();
+    let desc = publish_definition(&root, "Basic", &parent).unwrap();
+    fs::rename(desc, parent.join("desc")).unwrap();
+    assert_eq!(before, fs::metadata(&atlas).unwrap().modified().unwrap());
+    assert_eq!(bytes, fs::read(atlas).unwrap());
+    fs::write(parent.join("complete"), "atlas unchanged").unwrap();
+}
+
+#[test]
 #[ignore = "requires canonical UI and matching official PublishHandler output"]
 fn p1_official_ui_packages() {
     let project = std::path::PathBuf::from(std::env::var_os("FGUI_UI").unwrap());

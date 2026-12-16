@@ -59,6 +59,7 @@ def main():
     p=argparse.ArgumentParser()
     p.add_argument('--ui',type=Path,default=Path('D:/ai-work/fgui-agent/FairyGUI-Editor/ui'))
     p.add_argument('--exe',type=Path,default=Path('C:/dev/FairyGUI-Editor/FairyGUI-Editor.exe'))
+    p.add_argument('--assets-menu',action='store_true')
     args=p.parse_args()
     project,=args.ui.glob('*.fairy')
     out=ROOT/'out'
@@ -73,7 +74,24 @@ def main():
     shutil.copyfile(ROOT/'tools/editor-gear-oracle/package.json',plugin/'package.json')
     report=copy/'probe.tsv'
     path=report.as_posix().replace("'","\\'")
-    (plugin/'main.lua').write_text(f"local OUTPUT='{path}'\n"+PLUGIN,encoding='utf-8')
+    script=PLUGIN
+    if args.assets_menu:
+        sample=(ROOT/'crates/plugin-host/src/parity_assets.lua').read_text(encoding='utf-8')
+        script=PLUGIN.split('local function probe()')[0]+"""
+CS.FairyGUI.GTween.DelayedCall(1.5):OnComplete(function()
+    log('version',CS.UnityEngine.Application.version)
+    local ok,err=pcall(function()
+        local fprint=log
+        local onDestroy
+"""+sample+"""
+        m:Invoke('rea_parity_asset')
+        onDestroy()
+    end)
+    if ok then log('PASS') else log('error',err) end
+    CS.UnityEngine.Application.Quit()
+end)
+"""
+    (plugin/'main.lua').write_text(f"local OUTPUT='{path}'\n"+script,encoding='utf-8')
     proc=subprocess.Popen([str(args.exe),str(copy/project.name),'-logFile',str(copy/'editor.log')])
     if proc.wait(timeout=40)!=0 or not report.exists():raise SystemExit('see isolated editor.log')
     body=report.read_text(encoding='utf-8-sig')

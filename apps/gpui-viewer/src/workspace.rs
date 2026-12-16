@@ -1036,6 +1036,7 @@ impl Workspace {
                         | "pageController"
                         | "corner"
                         | "cornerRadius"
+                        | "points"
                         | "fillColor"
                         | "lineColor"
                         | "fontSize"
@@ -1153,10 +1154,17 @@ impl Workspace {
         }
         if key == "type"
             && (node.kind != "graph"
-                || !matches!(old, Some("rect" | "eclipse" | "ellipse"))
+                || !matches!(old, Some("rect" | "eclipse" | "ellipse" | "polygon"))
                 || !matches!(value, "rect" | "eclipse" | "ellipse"))
         {
-            return Err("仅可在矩形和椭圆之间切换".into());
+            return Err("请选择支持的图形类型".into());
+        }
+        if key == "points"
+            && (node.kind != "graph"
+                || node.attrs.get("type").map(String::as_str) != Some("polygon")
+                || fgui_render::polygon_points(value).is_none())
+        {
+            return Err("请输入 3 到 1024 个不全共线的顶点，格式 x1,y1,x2,y2,…".into());
         }
         if matches!(key, "corner" | "cornerRadius")
             && (node.kind != "graph" || node.attrs.get("type").map(String::as_str) != Some("rect"))
@@ -1198,6 +1206,52 @@ impl Workspace {
             remove: vec![],
         });
         Ok(cmd)
+    }
+    pub fn set_graph_shape(&mut self, kind: &str) -> Result<(), String> {
+        let doc = self.doc().ok_or("请打开组件")?;
+        if doc.selection().len() != 1 {
+            return Err("请单选图形".into());
+        }
+        if kind != "polygon" {
+            return self.save("type", kind);
+        }
+        let node = doc.elements.get(doc.node).ok_or("请选择图形")?;
+        if node.kind != "graph"
+            || !matches!(
+                node.attrs.get("type").map(String::as_str),
+                Some("rect" | "ellipse" | "eclipse")
+            )
+            || locked(node)
+            || node.id.is_empty()
+            || !self.writable()
+        {
+            return Err("请选择可编辑的矩形或椭圆".into());
+        }
+        let mut attrs = BTreeMap::from([("type".into(), kind.into())]);
+        if let Some(old) = node.attrs.get("points") {
+            fgui_render::polygon_points(old).ok_or("已有顶点坐标无效")?;
+        } else {
+            let [w, h] = node
+                .attrs
+                .get("size")
+                .and_then(|s| pair(s))
+                .filter(|[w, h]| *w > 0. && *h > 0.)
+                .ok_or("创建多边形需要正数宽高")?;
+            let points = format!("{},0,{w},{h},0,{h}", w / 2.);
+            fgui_render::polygon_points(&points).ok_or("图形尺寸无效")?;
+            attrs.insert("points".into(), points);
+        }
+        let entry = &self.entries[doc.entry];
+        self.apply(
+            vec![Command::Set(SetOp {
+                package: self.project.packages[entry.package].info.dir.clone(),
+                component: entry.id.clone(),
+                element: node.id.clone(),
+                attrs,
+                remove: vec![],
+            })],
+            None,
+        )
     }
     pub fn save(&mut self, key: &str, value: &str) -> Result<(), String> {
         let cmd = self.property_command(key, value)?;
@@ -1376,6 +1430,7 @@ pub fn editable(key: &str, value: &str) -> bool {
             | "type"
             | "corner"
             | "cornerRadius"
+            | "points"
             | "fontSize"
             | "font"
             | "text"

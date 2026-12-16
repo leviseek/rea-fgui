@@ -1024,6 +1024,46 @@ fn native_project_flow() {
     assert!(!defs.join(&file).exists());
 }
 #[test]
+fn polygon_edit_preview_history_and_invalid_points() {
+    let (dir, mut ws) = fixture();
+    let path = dir.path().join("assets/Basic/Panel/A.xml");
+    let source = r#"<component size="60,40"><displayList><graph id="a" name="shape" xy="5,5" size="40,20" lineSize="0" type="rect"/></displayList></component>"#;
+    fs::write(&path, source).unwrap();
+    open(&mut ws, "a1");
+    ws.select_only(0);
+    ws.set_graph_shape("polygon").unwrap();
+    let points = ws.doc().unwrap().elements[0].attrs["points"].clone();
+    assert_eq!(points, "20,0,40,20,0,20");
+    let render = |ws: &Workspace| {
+        fgui_render::Renderer::default()
+            .render(&ws.project, "Basic", "a1")
+            .unwrap()
+            .pixels
+    };
+    let img = render(&ws);
+    assert_eq!(img[(6, 6)][0], 32);
+    assert_eq!(img[(25, 18)][0], 255);
+    for invalid in [
+        "1,2,3,4",
+        "0,0,1,2,3,4,5",
+        "0,0,NaN,2,1,4",
+        "0,0,2,2,3,3",
+        "0,0,2,0,2,99999999",
+    ] {
+        assert!(ws.save("points", invalid).is_err(), "{invalid}");
+    }
+    ws.save("points", "0,0,40,0,40,20,20,10,0,20").unwrap();
+    let img = render(&ws);
+    assert_eq!(img[(6, 6)][0], 255);
+    assert_eq!(img[(25, 23)][0], 32);
+    ws.history(false).unwrap();
+    assert_eq!(ws.doc().unwrap().elements[0].attrs["points"], points);
+    ws.history(false).unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), source);
+    ws.history(true).unwrap();
+    assert_eq!(ws.doc().unwrap().elements[0].attrs["type"], "polygon");
+}
+#[test]
 fn graph_corner_and_shape_roundtrip_affect_rendered_pixels() {
     let (dir, mut ws) = fixture();
     let path = dir.path().join("assets/Basic/Panel/A.xml");

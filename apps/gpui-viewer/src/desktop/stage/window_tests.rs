@@ -468,6 +468,7 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         editor.update(cx, |this, cx| {
             this.docks.library = crate::desktop::docks::LibraryPage::Resources;
             this.ws.set_split_library(true);
+            this.show_thumbnails = true;
             let entry = this.ws.doc().unwrap().entry;
             let row = this.ws.fold_library(Some(entry)).unwrap();
             this.scroll_resource(row);
@@ -494,6 +495,7 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
                         .width
                 ) > 0.
             );
+            this.show_thumbnails = false;
             this.ws.set_split_library(false);
             this.docks.favorites.clear();
             let selected = this.ws.doc().unwrap().node;

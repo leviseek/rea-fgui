@@ -4,6 +4,24 @@ mod text;
 mod transition;
 pub use preview::{decode as decode_image, movieclip::MovieClip, Frame, HitMap, Renderer};
 pub use transition::{AudioEvent, Transition};
+/// Parse local XY pairs once for both editor validation and design preview.
+pub fn polygon_points(raw: &str) -> Option<Vec<(f32, f32)>> {
+    let mut coords = raw.split(',');
+    let mut vertices = Vec::new();
+    let number = |s: &str| s.trim().parse::<f32>().ok().filter(|n| n.abs() <= 65536.);
+    while let Some(x) = coords.next() {
+        if vertices.len() == 1024 {
+            return None;
+        }
+        vertices.push((number(x)?, number(coords.next()?)?));
+    }
+    let &(x, y) = vertices.first()?;
+    let &(u, v) = vertices.iter().find(|&&pt| pt != (x, y))?;
+    vertices
+        .iter()
+        .any(|&(a, b)| (u - x) * (b - y) != (v - y) * (a - x))
+        .then_some(vertices)
+}
 /// 一次贴图的源矩形和目标矩形，均为 [x, y, width, height]。
 #[derive(Debug, PartialEq)]
 pub struct Slice {

@@ -94,6 +94,75 @@ impl Frame {
         if w <= 0 || h <= 0 {
             return;
         }
+        if kind == "polygon" {
+            let Some(points) = el.attr("points").and_then(crate::polygon_points) else {
+                self.warnings.insert("graph polygon: invalid points".into());
+                return;
+            };
+            let area = b.clip(clip);
+            if area.w <= 0 || area.h <= 0 {
+                return;
+            }
+            let mut path = tiny_skia::PathBuilder::new();
+            for (i, (u, v)) in points.into_iter().enumerate() {
+                let px = u + (x - area.x) as f32;
+                let py = v + (y - area.y) as f32;
+                if i == 0 {
+                    path.move_to(px, py);
+                } else {
+                    path.line_to(px, py);
+                }
+            }
+            path.close();
+            let Some(path) = path.finish() else { return };
+            let Some(mut mask) = tiny_skia::Mask::new(area.w as u32, area.h as u32) else {
+                return;
+            };
+            mask.fill_path(
+                &path,
+                tiny_skia::FillRule::EvenOdd,
+                false,
+                tiny_skia::Transform::identity(),
+            );
+            // Clip a double-width stroke to the interior, as for rectangular graphs.
+            let stroke = if ls > 0 {
+                path.stroke(
+                    &tiny_skia::Stroke {
+                        width: 2. * ls as f32,
+                        ..Default::default()
+                    },
+                    1.,
+                )
+                .and_then(|outline| {
+                    let mut rim = tiny_skia::Mask::new(area.w as u32, area.h as u32)?;
+                    rim.fill_path(
+                        &outline,
+                        tiny_skia::FillRule::Winding,
+                        false,
+                        tiny_skia::Transform::identity(),
+                    );
+                    Some(rim)
+                })
+            } else {
+                None
+            };
+            for (i, &coverage) in mask.data().iter().enumerate() {
+                if coverage == 0 {
+                    continue;
+                }
+                let color = if stroke.as_ref().is_some_and(|m| m.data()[i] != 0) {
+                    edge
+                } else {
+                    fill
+                };
+                self.blend(
+                    area.x + i as i32 % area.w,
+                    area.y + i as i32 / area.w,
+                    color,
+                );
+            }
+            return;
+        }
         if matches!(kind, "ellipse" | "eclipse") {
             let a = b.clip(clip);
             for py in a.y..a.y + a.h {

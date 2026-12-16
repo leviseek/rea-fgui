@@ -1694,7 +1694,7 @@ impl Skin {
     fn graph_selector(
         &self,
         field: Stateful<Div>,
-        rectangle: bool,
+        current: &'static str,
         open: bool,
         h: i32,
         cx: &mut Context<Editor>,
@@ -1722,8 +1722,9 @@ impl Skin {
                     this.docks.menu = None;
                     cx.notify();
                 }));
-            for (kind, label) in [("rect", "矩形"), ("eclipse", "椭圆")] {
-                let selected = rectangle == (kind == "rect");
+            for (kind, label) in [("rect", "矩形"), ("eclipse", "椭圆"), ("polygon", "多边形")]
+            {
+                let selected = current == kind;
                 options = options.child(
                     div()
                         .id(kind)
@@ -1740,7 +1741,7 @@ impl Skin {
                             if !selected && this.leave(cx) {
                                 this.status = this
                                     .ws
-                                    .save("type", kind)
+                                    .set_graph_shape(kind)
                                     .map(|_| format!("已切换为{label}"))
                                     .unwrap_or_else(|e| e);
                                 window.focus(&this.canvas_focus);
@@ -1760,11 +1761,15 @@ impl Skin {
         writable: bool,
         cx: &mut Context<Editor>,
     ) -> Div {
-        let rectangle = attrs.get("type").is_some_and(|v| v == "rect");
-        let v = self.part("graph", rectangle);
+        let (kind, caption) = match attrs.get("type").map(String::as_str) {
+            Some("rect") => ("rect", "矩形"),
+            Some("polygon") => ("polygon", "多边形"),
+            _ => ("eclipse", "椭圆"),
+        };
+        let v = self.part("graph", kind == "rect");
         let mut panel = v.layer().text_xs().text_color(rgb(0xbdbdbd));
         for (control, field, default) in [
-            ("type", "type", if rectangle { "矩形" } else { "椭圆" }),
+            ("type", "type", caption),
             ("lineSize", "lineSize", "1"),
             ("cornerRadius", "corner", ""),
         ] {
@@ -1797,7 +1802,7 @@ impl Skin {
                             d.child(self.caption(default, 0xbdbdbd))
                         })
                         .when(writable && field == "type", |d| {
-                            self.graph_selector(d, rectangle, open, h, cx)
+                            self.graph_selector(d, kind, open, h, cx)
                         })
                         .when(field != "type", |d| {
                             d.child(
@@ -1870,6 +1875,21 @@ impl Skin {
                     .overflow_hidden()
                     .child(panel),
             )
+            .when(kind == "polygon", |panel| {
+                let raw = attrs.get("points").cloned().unwrap_or_default();
+                let count = raw.split(',').count() / 2;
+                let label = format!("顶点坐标 · {count} 个点");
+                panel.child(div().flex().pl(px(87.)).py_1().child(if writable {
+                    button("顶点坐标")
+                        .child(format!(" · {count} 个点"))
+                        .on_click(cx.listener(move |this, _, w, cx| {
+                            this.edit_attribute("points", &raw, w, cx)
+                        }))
+                        .into_any_element()
+                } else {
+                    div().text_xs().child(label).into_any_element()
+                }))
+            })
     }
 }
 pub(super) fn inspector_title(skin: &Skin, title: &'static str, height: f32) -> Div {
@@ -1888,6 +1908,9 @@ pub(super) fn inspector_title(skin: &Skin, title: &'static str, height: f32) -> 
                 .w(px(12.))
                 .h(px(6.))
                 .relative()
+                .when(matches!(title, "属性控制" | "关联"), |d| {
+                    d.top(px(1.))
+                })
                 // Keep the disclosure triangle on the half-pixel edge of the title row.
                 .child(
                     div()

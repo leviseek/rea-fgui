@@ -16,6 +16,21 @@ pub(super) fn prepare(
     if matches!(name, "EditableTreeItem.xml" | "HierarchyView_item.xml") {
         pages.insert("leaf".into(), "1".into());
     }
+    if name == "DocumentView.xml" {
+        pages.insert("editType".into(), if active { "1" } else { "0" }.into());
+        // Only the two pointer tools are needed; omit the document placeholders.
+        comp.doc.root.set_attr("size", "37,105");
+    }
+    if name == "UserInfo.xml" {
+        pages.insert("c1".into(), "0".into());
+    }
+    if name == "RelationPropsItem.xml" {
+        pages.insert("c1".into(), "1".into());
+    }
+    if name == "GraphPropsPanel.xml" && active {
+        pages.insert("shape".into(), "1".into());
+        comp.doc.root.set_attr("size", "270,140");
+    }
     let list = comp
         .doc
         .root
@@ -47,9 +62,29 @@ pub(super) fn prepare(
                 .to_owned();
             button.set_attr("icon", &icon);
         }
+        if name == "DocumentView.xml" && matches!(key.as_str(), "hand" | "arrow") {
+            for button in el.children_mut().filter(|b| b.name == "Button") {
+                button.set_attr(
+                    "checked",
+                    if (key == "hand") == active {
+                        "true"
+                    } else {
+                        "false"
+                    },
+                );
+            }
+        }
         let hide = match name {
+            "UserInfo.xml" => el.name == "graph",
+            "DocumentView.xml" => !matches!(key.as_str(), "hand" | "arrow"),
+            "MenuBar.xml" | "GearPropsPanel.xml" | "RelationPropsPanel.xml" => key == "list",
+            "EditableTreeItem.xml" => matches!(
+                key.as_str(),
+                "expandButton" | "icon" | "sign" | "input" | "n8"
+            ),
             "FileTabButton.xml" => key == "closeButton",
             "ConsoleView_item.xml" => key == "icon",
+            "HierarchyView.xml" => matches!(key.as_str(), "list" | "warnings" | "searchBar"),
             "HierarchyView_item.xml" => {
                 matches!(key.as_str(), "n16" | "n12" | "n10" | "status" | "lock")
             }
@@ -60,11 +95,12 @@ pub(super) fn prepare(
                     "prompt" | "inner" | "selContainer" | "maxFrame" | "fps" | "time" | "frame"
                 ) || el.name == "list"
             }
+            "PreviewView.xml" => key != "option",
             "TestView.xml" => el.name != "graph",
-            "BasicPropsPanel.xml" => matches!(
-                key.as_str(),
-                "n53" | "showRestrictSize" | "aspectLocked" | "useSourceSize" | "anchor" | "n55"
-            ),
+            "GearPropsItem2.xml" => matches!(key.as_str(), "pages" | "cond" | "delete"),
+            "RelationPropsItem.xml" => key == "target",
+            "EffectPropsPanel.xml" => key == "filterEdit",
+            "GraphPropsPanel.xml" => key == "polygonEdit",
             _ => false,
         };
         if hide {
@@ -95,19 +131,29 @@ pub(super) fn load(
             "Builder",
             &[
                 ("menu", "MenuBar.xml", false),
+                ("preview_bar", "PreviewView.xml", false),
+                ("user_info", "UserInfo.xml", false),
+                ("pointer_tools", "DocumentView.xml", true),
                 ("status", "ConsoleView_item.xml", false),
                 ("library", "LibraryView.xml", false),
+                ("hierarchy", "HierarchyView.xml", false),
                 ("layer", "HierarchyView_item.xml", true),
                 ("controller", "ControllerItem.xml", true),
                 ("motion", "TransitionListView_item.xml", true),
                 ("inspector", "InspectorView.xml", false),
+                ("gear", "GearPropsPanel.xml", false),
+                ("gear_row", "GearPropsItem2.xml", false),
+                ("relation_row", "RelationPropsItem.xml", false),
+                ("relations", "RelationPropsPanel.xml", false),
+                ("effect", "EffectPropsPanel.xml", false),
+                ("other", "EtcPropsPanel.xml", false),
                 ("track", "Timeline.xml", false),
                 ("head", "TimelineHead.xml", false),
                 ("timeline", "TimelineView.xml", false),
                 ("movie", "MovieClipEditDialog.xml", true),
                 ("runtime", "TestView.xml", false),
                 ("text", "TextPropsPanel.xml", false),
-                ("graph", "GraphPropsPanel.xml", false),
+                ("graph", "GraphPropsPanel.xml", true),
                 ("image", "ImagePropsPanel.xml", false),
                 ("loader", "LoaderPropsPanel.xml", false),
                 ("list", "ListPropsPanel.xml", false),
@@ -136,6 +182,12 @@ pub(super) fn load(
                     ],
                     "library" => &["group", "btnCollapseAll", "btnLocate", "treeView"],
                     "inspector" => &["list"],
+                    "pointer_tools" => &["arrow", "hand"],
+                    "gear" | "relations" => &["add"],
+                    "gear_row" => &["controller"],
+                    "relation_row" => &["relations"],
+                    "effect" => &["blendMode", "filter"],
+                    "other" => &["tooltips", "customData"],
                     _ => &[],
                 };
                 for slot in required {
@@ -148,16 +200,25 @@ pub(super) fn load(
     let pkg = project.package("Builder").map_err(|e| e.to_string())?;
     let mut icons = Icons::new();
     for res in &pkg.info.resources {
-        if res.kind != "image" || res.name.contains('@') || res.path != "/icons_obj/" {
+        if res.kind != "image" || res.name.contains('@') {
             continue;
         }
-        let Some(kind) = res
-            .name
-            .strip_prefix("icon_")
-            .and_then(|n| n.split_once('.'))
-            .map(|p| p.0)
-        else {
+        let Some(stem) = res.name.split_once('.').map(|(s, _)| s) else {
             continue;
+        };
+        let kind = match res.path.as_str() {
+            "/icons_obj/" => {
+                let Some(k) = stem.strip_prefix("icon_") else {
+                    continue;
+                };
+                k
+            }
+            "/icons_panel/" if stem.starts_with("panel_") => stem,
+            "/icons/" if matches!(stem, "copy" | "paste") => stem,
+            "/icons/" if stem == "lock" => "layer_locked",
+            "/icons/" if stem == "hide_in_editor" => "layer_hidden",
+            "/icons/" if stem == "dot2" => "layer_dot",
+            _ => continue,
         };
         let Some(pixels) =
             fgui_render::decode_image(&pkg.resource_file(res), [res.width, res.height])

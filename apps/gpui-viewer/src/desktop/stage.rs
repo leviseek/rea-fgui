@@ -10,12 +10,14 @@ use std::{cell::Cell, rc::Rc};
 #[derive(Clone, Copy)]
 struct View {
     zoom: f32,
+    actual_size: bool,
     pan: [f32; 2],
 }
 impl Default for View {
     fn default() -> Self {
         Self {
             zoom: 1.,
+            actual_size: false,
             pan: [0.; 2],
         }
     }
@@ -30,7 +32,11 @@ impl View {
     fn transform(self, b: Bounds<Pixels>, [w, h]: [f32; 2]) -> Transform {
         let width = f32::from(b.size.width);
         let height = f32::from(b.size.height);
-        let scale = (width / w).min(height / h).max(0.0001) * self.zoom;
+        let scale = if self.actual_size {
+            self.zoom
+        } else {
+            (width / w).min(height / h).max(0.0001) * self.zoom
+        };
         Transform {
             size: [w * scale, h * scale],
             origin: [
@@ -188,6 +194,7 @@ enum Gesture {
 }
 #[derive(Default)]
 pub(super) struct Stage {
+    pub(super) hand_tool: bool,
     view: View,
     bounds: Rc<Cell<Bounds<Pixels>>>,
     gesture: Option<Gesture>,
@@ -196,6 +203,17 @@ pub(super) struct Stage {
     pub(super) scroll: UniformListScrollHandle,
 }
 impl Stage {
+    pub(super) fn open(&mut self, official: bool) {
+        *self = Self::default();
+        self.view.actual_size = official;
+    }
+    pub(super) fn percent(&self) -> String {
+        if self.view.actual_size || self.bounds.get().size.width <= px(0.) {
+            format!("{:.0}%", self.view.zoom * 100.)
+        } else {
+            format!("{:.0}%", self.transform().scale * 100.)
+        }
+    }
     fn transform(&self) -> Transform {
         self.view.transform(self.bounds.get(), self.image)
     }
@@ -217,7 +235,10 @@ impl Stage {
     fn update(&mut self, button: Option<MouseButton>, pos: [f32; 2], free: bool) {
         let transform = self.transform();
         match (&mut self.gesture, button) {
-            (Some(Gesture::Pan { start, origin }), Some(MouseButton::Middle)) => {
+            (Some(Gesture::Pan { start, origin }), Some(button))
+                if button == MouseButton::Middle
+                    || (self.hand_tool && button == MouseButton::Left) =>
+            {
                 self.view.pan = [origin[0] + pos[0] - start[0], origin[1] + pos[1] - start[1]]
             }
             (Some(Gesture::BoxSelect { end, .. }), Some(MouseButton::Left)) => *end = pos,
@@ -251,7 +272,8 @@ impl Editor {
         let result = match tool {
             Tool::Insert(item) => {
                 let image = self.preview.stage.image;
-                let [w, h] = if matches!(item, Insert::Text) {
+                let [w, h] = if matches!(item, Insert::Text | Insert::RichText | Insert::InputText)
+                {
                     [80., 22.]
                 } else {
                     [64., 40.]
@@ -301,6 +323,19 @@ impl Editor {
         window: &mut gpui::Window,
         cx: &mut Context<Self>,
     ) {
+        if self.preview.stage.hand_tool && self.skin.is_some() {
+            self.cancel_drag(cx);
+            if self.editing.is_none() {
+                window.focus(&self.canvas_focus);
+            }
+            let stage = &mut self.preview.stage;
+            stage.gesture = Some(Gesture::Pan {
+                start: coords(e.position),
+                origin: stage.view.pan,
+            });
+            cx.notify();
+            return;
+        }
         self.start_move(
             coords(e.position),
             e.modifiers.shift,
@@ -392,14 +427,27 @@ impl Editor {
         let Some(doc) = self.ws.doc() else {
             return;
         };
-        stage.scroll.scroll_to_item(
-            doc.elements
+        let query = if self.skin.is_some() {
+            self.layer_search.read(cx).content.trim()
+        } else {
+            ""
+        };
+        let visible_row = if query.is_empty() {
+            Some(
+                doc.elements
+                    .iter()
+                    .take(doc.node)
+                    .filter(|e| e.depth == 1)
+                    .count(),
+            )
+        } else {
+            doc.layer_rows(query)
                 .iter()
-                .take(doc.node)
-                .filter(|e| e.depth == 1)
-                .count(),
-            ScrollStrategy::Center,
-        );
+                .position(|&(_, row)| row == doc.node)
+        };
+        if let Some(row) = visible_row {
+            stage.scroll.scroll_to_item(row, ScrollStrategy::Center);
+        }
         let selection = doc.visual_selection();
         let Some(mut rect) = stage.hits.rect(index) else {
             return;
@@ -514,9 +562,10 @@ impl Preview {
         &self,
         ws: &Workspace,
         focus: &gpui::FocusHandle,
-        official: bool,
+        skin: Option<&super::official::Skin>,
         cx: &mut Context<Editor>,
     ) -> Div {
+        let official = skin.is_some();
         let stage = &self.stage;
         let title = div()
             .flex()
@@ -555,8 +604,8 @@ impl Preview {
             .flex_1()
             .min_h_0()
             .overflow_hidden()
-            .bg(rgb(workbench::STAGE))
-            .child(title);
+            .bg(rgb(if official { 0x666666 } else { workbench::STAGE }))
+            .when(!official, |d| d.child(title));
         let Some(frame) = self
             .live
             .as_ref()
@@ -623,7 +672,37 @@ impl Preview {
             move |b, _, window, _| {
                 let t = view.transform(b, image);
                 let board = t.rect([0., 0., image[0], image[1]]);
-                window.paint_quad(outline(board, rgb(workbench::LINE), Default::default()));
+                if official {
+                    // Anchor the 8-on/4-off pattern to the document, even when panned.
+                    let phase =
+                        |delta: Pixels| (f32::from(delta).round() as i32).rem_euclid(12) - 8;
+                    let first_y = phase(board.origin.y - b.origin.y);
+                    let first_x = phase(board.origin.x - b.origin.x);
+                    for x in [board.origin.x, board.right() - px(1.)] {
+                        for y in (first_y..f32::from(b.size.height) as i32).step_by(12) {
+                            window.paint_quad(gpui::fill(
+                                Bounds::new(
+                                    point(x, b.origin.y + px(y as f32)),
+                                    size(px(1.), px(8.)),
+                                ),
+                                rgb(0),
+                            ));
+                        }
+                    }
+                    for y in [board.origin.y, board.bottom() - px(1.)] {
+                        for x in (first_x..f32::from(b.size.width) as i32).step_by(12) {
+                            window.paint_quad(gpui::fill(
+                                Bounds::new(
+                                    point(b.origin.x + px(x as f32), y),
+                                    size(px(8.), px(1.)),
+                                ),
+                                rgb(0),
+                            ));
+                        }
+                    }
+                } else {
+                    window.paint_quad(outline(board, rgb(workbench::LINE), Default::default()));
+                }
                 if let Err(e) = window.paint_image(
                     t.rect([0., 0., image[0], image[1]]),
                     Default::default(),
@@ -639,15 +718,40 @@ impl Preview {
                     window.paint_quad(outline(r, rgb(0x58c9ff), Default::default()));
                 }
                 for rect in selected {
+                    let mut r = t.rect(rect.map(|v| v as f32));
+                    if official {
+                        r.origin.x -= px(1.);
+                        r.origin.y -= px(1.);
+                        r.size.width += px(2.);
+                        r.size.height += px(2.);
+                    }
                     window.paint_quad(outline(
-                        t.rect(rect.map(|v| v as f32)),
-                        rgb(if moving { 0x65e3bc } else { 0x58c9ff }),
+                        r,
+                        rgb(if moving {
+                            0x65e3bc
+                        } else if official {
+                            0x1f66d1
+                        } else {
+                            0x58c9ff
+                        }),
                         Default::default(),
                     ));
                 }
                 if let Some(rect) = resize {
                     for e in HANDLES {
                         let [x, y] = handle(rect, e, t);
+                        if official {
+                            for (radius, color) in [(3., 0x0052cc), (2., 0x0066ff)] {
+                                window.paint_quad(gpui::fill(
+                                    Bounds::new(
+                                        point(px(x - radius), px(y - radius)),
+                                        size(px(radius * 2.), px(radius * 2.)),
+                                    ),
+                                    rgb(color),
+                                ));
+                            }
+                            continue;
+                        }
                         window.paint_quad(gpui::fill(
                             Bounds::new(point(px(x - 3.5), px(y - 3.5)), size(px(7.), px(7.))),
                             rgb(0xbceaff),
@@ -751,6 +855,100 @@ impl Preview {
                 }
                 cx.stop_propagation();
             }));
+        if official {
+            // The editor scrolls over a virtual work surface with room around the document.
+            let indicators = canvas(
+                |_, _, _| (),
+                move |b, _, window, _| {
+                    let w = (f32::from(b.size.width) - 12.).max(0.);
+                    let h = (f32::from(b.size.height) - 12.).max(0.);
+                    if w < 16. || h < 16. {
+                        return;
+                    }
+                    let viewport = Bounds::new(b.origin, size(px(w), px(h)));
+                    let t = view.transform(viewport, image);
+                    for (i, extent) in [w, h].into_iter().enumerate() {
+                        let length = (extent * (extent - 4.) / (t.size[i] + 800.).max(extent))
+                            .floor()
+                            .clamp(12., extent);
+                        let start = ((extent - length) / 2. - view.pan[i] * length / extent)
+                            .round()
+                            .clamp(0., extent - length);
+                        let (x, y, sw, sh) = if i == 0 {
+                            (start, h + 1., length, 10.)
+                        } else {
+                            (w + 1., start, 10., length)
+                        };
+                        window.paint_quad(
+                            gpui::fill(
+                                Bounds::new(
+                                    point(b.origin.x + px(x), b.origin.y + px(y)),
+                                    size(px(sw), px(sh)),
+                                ),
+                                rgb(0x505050),
+                            )
+                            .corner_radii(px(5.)),
+                        );
+                    }
+                },
+            )
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full();
+            return pane
+                .child(
+                    div()
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .h(px(33.))
+                        .relative()
+                        .child(
+                            div()
+                                .absolute()
+                                .left_0()
+                                .right_0()
+                                .bottom(px(1.))
+                                .h(px(1.))
+                                .bg(rgb(0x292828)),
+                        )
+                        .bg(rgb(0x383838))
+                        .child(
+                            div()
+                                .id("create-controller")
+                                .h(px(23.))
+                                .px_1()
+                                .text_xs()
+                                .text_color(rgb(0xbdbdbd))
+                                .flex()
+                                .items_center()
+                                .cursor_pointer()
+                                .hover(|d| d.bg(rgb(0x454545)))
+                                .when_some(skin, |d, skin| d.child(skin.add_controller_label()))
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    if this.ws.writable() {
+                                        this.control_action("", "新建控制器", window, cx)
+                                    }
+                                })),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .min_h_0()
+                        .pr(px(12.))
+                        .pb(px(12.))
+                        .border_b_1()
+                        .border_color(rgb(0x292828))
+                        .bg(rgb(0x3f3f3f))
+                        .relative()
+                        .child(area.bg(rgb(0x666666)))
+                        .child(indicators),
+                );
+        }
         pane.child(
             div()
                 .flex()
@@ -821,6 +1019,22 @@ mod tests {
         assert_eq!(guides.snap(rect, [8, 0], [0, 0], 4.).0, [8, 0]);
         assert_eq!(guides.snap(rect, [0, 0], [0, 0], 1.).0, [0, 0]);
         assert_eq!(guides.snap(rect, [8, 2], [1, 0], 1.).0, [10, 0]);
+    }
+    #[test]
+    fn official_view_preserves_pixels_and_pointer_anchor() {
+        let mut stage = Stage::default();
+        stage.open(true);
+        stage.image = [320., 180.];
+        stage.bounds.set(Bounds::new(
+            point(px(496.), px(115.)),
+            size(px(368.), px(650.)),
+        ));
+        let t = stage.transform();
+        assert_eq!(t.origin, [520., 350.]);
+        assert_eq!(t.scale, 1.);
+        let pointer = [548., 374.];
+        stage.view.zoom_at(pointer, 2., t);
+        assert_eq!(stage.transform().local(pointer), [28., 24.]);
     }
     #[test]
     fn fit_zoom_and_pointer_drag_use_same_logical_coordinates() {

@@ -16,6 +16,31 @@ impl Skin {
         windows.insert(window.window_handle().window_id(), Rc::downgrade(&skin));
         skin
     }
+    pub(in crate::desktop) fn layer_status(&self, key: &str, marked: bool) -> Div {
+        let (icon, fallback) = match (key, marked) {
+            (_, false) => ("layer_dot", "·"),
+            ("locked", true) => ("layer_locked", "锁"),
+            _ => ("layer_hidden", "隐"),
+        };
+        self.icons
+            .get(icon)
+            .map_or_else(|| div().child(fallback), |v| v.layer())
+            .relative()
+            .left(px(if key == "visible" { 1. } else { -1. }))
+            .top(px(-1.))
+    }
+    pub(in crate::desktop) fn panel_icon(&self, kind: &str) -> Div {
+        div()
+            .flex_none()
+            .size(px(16.))
+            .when_some(self.icons.get(kind), |d, v| {
+                d.child(
+                    gpui::img(v.image.clone())
+                        .size_full()
+                        .object_fit(gpui::ObjectFit::Contain),
+                )
+            })
+    }
     pub(in crate::desktop) fn icon(&self, kind: &str) -> Div {
         div().flex_none().size(px(18.)).when_some(
             self.icons
@@ -32,6 +57,41 @@ impl Skin {
     }
 }
 impl View {
+    // Keep the two side rules at their native width. Stretching the full
+    // file tab blends each one into the fill when the document name grows.
+    pub(in crate::desktop) fn file_background(&self) -> Div {
+        let [width, height] = self.size;
+        let surface = div()
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full()
+            .flex()
+            .overflow_hidden();
+        if width < 3 {
+            return surface.child(self.fill());
+        }
+        surface
+            .child(self.region([0, 0, 1, height]))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .relative()
+                    .overflow_hidden()
+                    .child(
+                        div()
+                            .absolute()
+                            .left(px(-3.))
+                            .right(px(-3.))
+                            .top_0()
+                            .bottom_0()
+                            .child(self.fill()),
+                    ),
+            )
+            .child(self.region([width - 1, 0, 1, height]))
+    }
     pub(in crate::desktop) fn fill(&self) -> impl IntoElement {
         gpui::img(self.image.clone())
             .absolute()

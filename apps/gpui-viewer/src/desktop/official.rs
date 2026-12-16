@@ -1,4 +1,5 @@
 //! Runtime host for FairyGUI's editor project. Never modify the skin project on disk.
+mod captions;
 mod chrome;
 mod parts;
 use super::*;
@@ -9,6 +10,26 @@ use super::stage::Tool;
 use crate::workspace::{Insert, Layout};
 use std::collections::BTreeMap;
 
+// Each toolbar command creates an empty FairyGUI component in the active
+// document's folder. Extension spelling follows the FairyGUI XML contract.
+pub(super) const CREATE_COMPONENTS: &[(&str, &str, Option<&str>, [i32; 2])] = &[
+    ("tbCreateCom", "新建组件", None, [300, 200]),
+    ("tbCreateButton", "新建按钮", Some("Button"), [100, 36]),
+    ("tbCreateLabel", "新建标签", Some("Label"), [120, 30]),
+    (
+        "tbCreateComboBox",
+        "新建下拉框",
+        Some("ComboBox"),
+        [160, 30],
+    ),
+    (
+        "tbCreateProgressBar",
+        "新建进度条",
+        Some("ProgressBar"),
+        [200, 20],
+    ),
+    ("tbCreateSlider", "新建滑动条", Some("Slider"), [200, 20]),
+];
 const ALIGN: [(&str, Layout); 8] = [
     ("n33", Layout::Align(0, 0)),
     ("n34", Layout::Align(0, 1)),
@@ -25,6 +46,47 @@ pub(super) struct View {
     rects: BTreeMap<String, [i32; 4]>,
     #[cfg(test)]
     pixels: image::RgbaImage,
+}
+// Builder stretches a narrow gradient vertically, then paints the separator.
+// Sample texel centres and resolve half-channel ties toward the lower value.
+fn menu_gradient(project: &Project, target: &mut image::RgbaImage, separator: i32) {
+    let Ok(pkg) = project.package("Builder") else {
+        return;
+    };
+    let Some(res) = pkg.resource_by_name("menubar_bg.png") else {
+        return;
+    };
+    let Some(source) = fgui_render::decode_image(&pkg.resource_file(res), [res.width, res.height])
+    else {
+        return;
+    };
+    let h = target.height();
+    if h == 0
+        || source.width() == 0
+        || source.height() == 0
+        || !source.rows().all(|mut row| {
+            let first = row.next().unwrap();
+            first[3] == 255 && row.all(|p| p == first)
+        })
+    {
+        return;
+    }
+    for (y, row) in target
+        .rows_mut()
+        .take(separator.max(0) as usize)
+        .enumerate()
+    {
+        let sy = ((y as f64 + 0.5) * source.height() as f64 / h as f64 - 0.5).max(0.);
+        let mut pixel = *source.get_pixel(0, sy as u32);
+        let next = source.get_pixel(0, (sy as u32 + 1).min(source.height() - 1));
+        for k in 0..3 {
+            let v = f64::from(pixel[k]);
+            pixel[k] = (v + (f64::from(next[k]) - v) * sy.fract() - 0.5).ceil() as u8;
+        }
+        for out in row {
+            *out = pixel;
+        }
+    }
 }
 impl View {
     fn build(
@@ -46,9 +108,18 @@ impl View {
             .load_component(pkg, name)
             .map_err(|e| e.to_string())?;
         let selected = parts::prepare(&mut comp, name, active)?;
-        let frame = renderer
+        let labels = captions::take_labels(&mut comp, name);
+        let mut frame = renderer
             .render_component(project, pkg, &comp, &selected)
             .map_err(|e| format!("{name}: {e}"))?;
+        // Builder uses the subdued desktop selection rather than Basic's saturated blue.
+        if active && matches!(name, "EditableTreeItem.xml" | "HierarchyView_item.xml") {
+            for p in frame.pixels.pixels_mut() {
+                if p.0 == [62, 95, 150, 255] {
+                    p.0 = [59, 75, 103, 255];
+                }
+            }
+        }
         let size = [frame.pixels.width() as i32, frame.pixels.height() as i32];
         let mut rects = BTreeMap::new();
         for (index, el) in comp
@@ -69,6 +140,40 @@ impl View {
                 {
                     return Err(format!("{name}: 控件重名 {}", el.name));
                 }
+            }
+        }
+        if name == "BasicPropsPanel.xml" {
+            captions::axis_labels(&mut frame.pixels, &rects);
+        }
+        for (key, bitmap) in labels {
+            if let Some(&[x, y, w, h]) = rects.get(&key) {
+                let left = if captions::is_check(&key) {
+                    // The checkbox glyph occupies the first 15 pixels. Repaint
+                    // only the caption surface, preserving its measured slot.
+                    let Ok(x0) = u32::try_from(x) else { continue };
+                    let Ok(y0) = u32::try_from(y) else { continue };
+                    let Some(&bg) = frame.pixels.get_pixel_checked(x0, y0) else {
+                        continue;
+                    };
+                    let xmax = x0.saturating_add(w.max(0) as u32).min(frame.pixels.width());
+                    let ymax = y0
+                        .saturating_add(h.max(0) as u32)
+                        .min(frame.pixels.height());
+                    for yy in y0..ymax {
+                        for xx in x0 + 15..xmax {
+                            frame.pixels.put_pixel(xx, yy, bg);
+                        }
+                    }
+                    x + 17
+                } else {
+                    x + (w - bitmap.width() as i32) / 2
+                };
+                captions::paint_label(&mut frame.pixels, &bitmap, left, y + 4);
+            }
+        }
+        if name == "MenuBar.xml" {
+            if let Some([_, y, _, _]) = rects.get("n4") {
+                menu_gradient(project, &mut frame.pixels, *y);
             }
         }
         Ok(Self {
@@ -137,6 +242,7 @@ impl View {
     }
 }
 pub(super) struct Skin {
+    labels: captions::Labels,
     root: PathBuf,
     toolbar: View,
     objects: View,
@@ -198,6 +304,16 @@ pub(super) fn transport(skin: Option<&Skin>, label: &'static str) -> Stateful<Di
         .child(label)
 }
 impl Skin {
+    // Dock widths follow the desktop layout, not the intrinsic size of individual widgets.
+    pub(super) fn dock_widths(&self, width: f32) -> (f32, f32) {
+        const CENTER_WITH_GUTTERS: f32 = 438.;
+        let target_left = self.left.max(449.);
+        let target_right = self.right.max(433.);
+        let growth = target_left + target_right - self.left - self.right;
+        let extra = (width - self.left - self.right - CENTER_WITH_GUTTERS).clamp(0., growth);
+        let left = (extra * (target_left - self.left) / growth.max(1.)).round();
+        (self.left + left, self.right + extra - left)
+    }
     pub(super) fn track_origin(&self) -> f32 {
         self.part("timeline", false)
             .rects
@@ -267,7 +383,16 @@ impl Skin {
         let objects = view("ObjectToolbar.xml")?;
         let align = view("AlignToolbar.xml")?;
         let props = view("BasicPropsPanel.xml")?;
-        for name in ["text", "graph", "group", "ungroup"] {
+        for name in [
+            "text",
+            "richtext",
+            "inputtext",
+            "graph",
+            "list",
+            "loader",
+            "group",
+            "ungroup",
+        ] {
             objects.rect(name)?;
         }
         for (name, _) in ALIGN {
@@ -287,6 +412,7 @@ impl Skin {
         }
         Ok(Self {
             root: root.into(),
+            labels: Default::default(),
             toolbar,
             objects,
             align,
@@ -298,7 +424,7 @@ impl Skin {
             top,
             background,
             rail,
-            prop_height,
+            prop_height: prop_height.max(255),
             object_y,
             align_y,
         })
@@ -311,6 +437,7 @@ impl Skin {
             self.props.image.clone(),
         ]
         .into_iter()
+        .chain(self.labels.images())
         .chain(
             self.parts
                 .values()
@@ -358,12 +485,28 @@ impl Editor {
         cx.notify();
     }
     pub(super) fn editor_header(&self, skin: &Skin, cx: &mut Context<Self>) -> Div {
-        let mut names = vec!["tbReload", "branches", "viewScale"];
+        let mut names = vec!["tbReload", "branches", "viewScale", "tbLang", "tbBranch"];
         let view = &skin.toolbar;
         let mut line = view.layer().child(
             view.target("tbReload")
                 .on_click(cx.listener(|this, _, w, cx| this.reload_ui(w, cx))),
         );
+        for (id, message) in [("tbLang", "当前未选择语言包"), ("tbBranch", "当前工程分支")]
+        {
+            if view.rects.contains_key(id) {
+                line = line.child(view.target(id).on_click(cx.listener(move |this, _, _, cx| {
+                    this.status = if id == "tbBranch" {
+                        format!(
+                            "{message}：{}",
+                            this.ws.project.branch.as_deref().unwrap_or("主干")
+                        )
+                    } else {
+                        message.to_owned()
+                    };
+                    cx.notify();
+                })));
+            }
+        }
         if self.ws.doc().is_some() {
             names.push("tbTest");
             line = line.child(
@@ -372,6 +515,23 @@ impl Editor {
             );
         }
         if self.ws.writable() {
+            for &(id, label, _, _) in CREATE_COMPONENTS {
+                if !view.rects.contains_key(id) {
+                    continue;
+                }
+                names.push(id);
+                line = line.child(view.target(id).on_click(cx.listener(
+                    move |this, _, window, cx| {
+                        if this.ws.writable() && this.leave(cx) {
+                            this.zen = false;
+                            this.editing = Some((label.into(), String::new()));
+                            this.value
+                                .update(cx, |field, cx| field.set(String::new(), cx));
+                            window.focus(&this.value.focus_handle(cx));
+                        }
+                    },
+                )));
+            }
             names.push("tbCanvas");
             line = line.child(
                 view.target("tbCanvas")
@@ -393,64 +553,186 @@ impl Editor {
             .child(
                 view.target("branches")
                     .cursor_default()
-                    .bg(rgb(skin.background))
                     .px_1()
                     .truncate()
-                    .child(branch),
+                    .text_color(rgb(0xbdbdbd))
+                    .flex()
+                    .items_center()
+                    .when(branch == "主干", |d| {
+                        d.child(skin.caption("主干", 0xbdbdbd))
+                    })
+                    .when(branch != "主干", |d| d.child(branch)),
             )
             .child(
                 view.target("viewScale")
-                    .bg(rgb(skin.background))
+                    .flex()
+                    .items_center()
                     .px_1()
-                    .child("适应画布")
+                    .child(skin.latin_label(
+                        &if self.ws.doc().is_some() {
+                            self.preview.stage.percent()
+                        } else {
+                            "100%".into()
+                        },
+                        0xbdbdbd,
+                        4.,
+                    ))
                     .on_click(cx.listener(|this, _, _, cx| this.fit_stage(cx))),
             );
-        let title = div()
+        if view.rects.contains_key("lang") {
+            names.push("lang");
+            line = line.child(
+                view.target("lang")
+                    .cursor_default()
+                    .flex()
+                    .items_center()
+                    .px_1()
+                    .text_color(rgb(0xbdbdbd))
+                    .child(skin.optional_value("(无)")),
+            );
+        }
+        let mut title = div()
             .relative()
-            .child(skin.part("menu", false).fill())
-            .flex()
-            .items_center()
-            .px_2()
-            .gap_2()
-            .text_xs()
             .child(
                 div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .child(format!("REA    /    {}", self.ws.project.root.display())),
-            );
-        let mut title = title;
-        for label in [
-            "撤销",
-            "重做",
-            if self.zen {
-                "显示面板"
-            } else {
-                "专注画布"
-            },
-            "关闭当前",
-            "重载界面",
+                    .absolute()
+                    .top_0()
+                    .bottom_0()
+                    .left(px(-2.))
+                    .right(px(-2.))
+                    .child(skin.part("menu", false).fill()),
+            )
+            .flex()
+            .items_center()
+            .pl(px(2.));
+        for (label, commands) in [
+            ("文件", &["关闭当前"][..]),
+            ("编辑", &["撤销", "重做", "上移", "下移", "删除"][..]),
+            ("资源", &["搜索资源"][..]),
+            ("工具", &["运行预览", "重载界面"][..]),
+            (
+                "视图",
+                &[
+                    if self.zen {
+                        "显示面板"
+                    } else {
+                        "专注画布"
+                    },
+                    "适合画布",
+                    "控制器",
+                    "关联",
+                    "属性控制",
+                    "列表项",
+                    "原始属性",
+                ][..],
+            ),
+            ("帮助", &["关于工作台"][..]),
         ] {
-            title = title.child(
-                div()
-                    .id(label)
-                    .cursor_pointer()
-                    .px_2()
-                    .hover(|s| s.bg(rgb(0x565656)))
-                    .child(label)
-                    .on_click(cx.listener(move |this, _, w, cx| match label {
-                        "撤销" => this.history(false, cx),
-                        "重做" => this.history(true, cx),
-                        "关闭当前" => {
-                            if this.leave(cx) {
-                                this.ws.close();
-                            }
-                        }
-                        "重载界面" => this.reload_ui(w, cx),
-                        _ => this.toggle_panels(cx),
-                    })),
-            );
+            let opened = self.docks.menu == Some(label);
+            let mut item = div()
+                .id(label)
+                .relative()
+                .w(px(49.))
+                .h(px(20.))
+                .flex()
+                .items_center()
+                .pl(px(10.))
+                .cursor_pointer()
+                .hover(|s| s.bg(rgb(0xaecbf0)))
+                .child(skin.caption(label, 0))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.docks.menu = (!opened).then_some(label);
+                    cx.notify();
+                }));
+            if opened {
+                let mut popup = div()
+                    .id("workbench-menu")
+                    .absolute()
+                    .top(px(20.))
+                    .left_0()
+                    .w(px(145.))
+                    .bg(rgb(0x383838))
+                    .text_color(rgb(0xbdbdbd))
+                    .border_1()
+                    .border_color(rgb(0x292828))
+                    .shadow_md()
+                    .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                        this.docks.menu = None;
+                        cx.notify();
+                    }));
+                for &command in commands {
+                    popup = popup.child(
+                        div()
+                            .id(command)
+                            .h(px(25.))
+                            .flex()
+                            .items_center()
+                            .px_2()
+                            .cursor_pointer()
+                            .hover(|s| s.bg(rgb(0x3b4b67)))
+                            .child(command)
+                            .on_click(cx.listener(move |this, _, w, cx| {
+                                cx.stop_propagation();
+                                this.docks.menu = None;
+                                match command {
+                                    "撤销" => this.history(false, cx),
+                                    "重做" => this.history(true, cx),
+                                    "上移" | "下移" | "删除" => {
+                                        if this.ws.writable() && this.ws.doc().is_some() {
+                                            let action = match command {
+                                                "上移" => Tool::Layer(true),
+                                                "下移" => Tool::Layer(false),
+                                                _ => Tool::Delete,
+                                            };
+                                            this.structure(action, w, cx);
+                                        }
+                                    }
+                                    "关闭当前" => {
+                                        if this.leave(cx) {
+                                            this.ws.close();
+                                        }
+                                    }
+                                    "重载界面" => this.reload_ui(w, cx),
+                                    "专注画布" | "显示面板" => this.toggle_panels(cx),
+                                    "适合画布" => this.fit_stage(cx),
+                                    "控制器" => {
+                                        this.zen = false;
+                                        this.switch_browser(docks::Browser::Controllers, cx);
+                                    }
+                                    "关联" | "属性控制" | "列表项" | "原始属性" => {
+                                        let page = match command {
+                                            "关联" => docks::Inspect::Relations,
+                                            "属性控制" => docks::Inspect::Gear,
+                                            "列表项" => docks::Inspect::Items,
+                                            _ => docks::Inspect::Source,
+                                        };
+                                        if this.ws.doc().is_some_and(|doc| page.available(doc)) {
+                                            this.zen = false;
+                                            this.switch_inspector(page, cx);
+                                        } else {
+                                            this.status = "当前选择不支持此属性页".into();
+                                        }
+                                    }
+                                    "运行预览" if this.ws.doc().is_some() => {
+                                        this.open_runtime(cx)
+                                    }
+                                    "运行预览" => this.status = "请先打开组件".into(),
+                                    "搜索资源" => this.open_resource_search(w, cx),
+                                    "关于工作台" => {
+                                        this.status = format!(
+                                            "REA · 原生组件工作区 {}",
+                                            env!("CARGO_PKG_VERSION")
+                                        )
+                                    }
+                                    _ => unreachable!(),
+                                }
+                                cx.notify();
+                            })),
+                    );
+                }
+                item = item.child(gpui::deferred(popup).with_priority(2));
+            }
+            title = title.child(item);
         }
         div()
             .flex()
@@ -458,12 +740,58 @@ impl Editor {
             .flex_none()
             .bg(rgb(skin.background))
             .text_xs()
-            .child(title.h(px((skin.top - view.size[1] as f32).max(22.))))
+            .h(px(skin.top))
+            .child(title.h(px(22.)).text_color(rgb(0)))
+            .pt_0()
             .child(
                 div()
-                    .id("builder-toolbar")
-                    .overflow_x_scroll()
-                    .child(view.dim(line, &names)),
+                    .flex()
+                    .min_w_0()
+                    .mt(px(1.))
+                    .child(
+                        div()
+                            .id("builder-toolbar")
+                            .min_w_0()
+                            .flex_1()
+                            .overflow_x_scroll()
+                            .child({
+                                let mut toolbar = view.dim(line, &names);
+                                if let Some(&[x, y, w, h]) = view.rects.get("lang") {
+                                    toolbar = toolbar.child(
+                                        div()
+                                            .id("toolbar-search")
+                                            .flex_none()
+                                            .size(px(24.))
+                                            .flex()
+                                            .justify_center()
+                                            .items_center()
+                                            .cursor_pointer()
+                                            .hover(|d| d.bg(rgb(0x454545)))
+                                            .child(skin.panel_icon("panel_search"))
+                                            .on_click(cx.listener(|this, _, w, cx| {
+                                                this.open_resource_search(w, cx)
+                                            }))
+                                            .absolute()
+                                            .left(px((x + w + 18) as f32))
+                                            .top(px((y + (h - 24) / 2) as f32)),
+                                    );
+                                }
+                                toolbar
+                            }),
+                    )
+                    .child(
+                        skin.part("user_info", false)
+                            .layer()
+                            .flex_none()
+                            .mt(px(3.))
+                            .mr(px(6.))
+                            .id("local-profile")
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.status = "本地工作台 · 未登录".into();
+                                cx.notify();
+                            })),
+                    ),
             )
     }
     pub(super) fn editor_rail(&self, skin: &Skin, cx: &mut Context<Self>) -> Stateful<Div> {
@@ -472,7 +800,14 @@ impl Editor {
         let mut names = Vec::new();
         let count = self.ws.doc().map_or(0, |d| d.selection().len());
         if self.ws.writable() {
-            for (name, kind) in [("text", Insert::Text), ("graph", Insert::Graph)] {
+            for (name, kind) in [
+                ("text", Insert::Text),
+                ("graph", Insert::Graph),
+                ("richtext", Insert::RichText),
+                ("inputtext", Insert::InputText),
+                ("list", Insert::List),
+                ("loader", Insert::Loader),
+            ] {
                 names.push(name);
                 objects = objects.child(obj.target(name).on_click(
                     cx.listener(move |this, _, w, cx| this.structure(Tool::Insert(kind), w, cx)),
@@ -503,7 +838,7 @@ impl Editor {
         }
         let mut align = skin.align.layer();
         let mut enabled = Vec::new();
-        if self.ws.writable() && count >= 2 {
+        if self.ws.writable() && count >= 1 {
             for (i, (name, action)) in ALIGN.into_iter().enumerate() {
                 if i >= 6 && count < 3 {
                     continue;
@@ -523,10 +858,52 @@ impl Editor {
                 )));
             }
         }
+        let hand = self.preview.stage.hand_tool;
+        let pointer = skin.part("pointer_tools", hand);
+        let mut buttons = div()
+            .absolute()
+            .top_0()
+            .left_0()
+            .w(px(skin.rail - 2.))
+            .h(px(78.));
+        for (key, drag) in [("arrow", false), ("hand", true)] {
+            let [x, y, w, h] = pointer.rects[key];
+            buttons = buttons.child(
+                div()
+                    .id(key)
+                    .absolute()
+                    .left(px((x - 1) as f32))
+                    .top(px((y - 28) as f32))
+                    .w(px(w as f32))
+                    .h(px(h as f32))
+                    .cursor_pointer()
+                    .hover(|d| d.bg(rgb(0x454545)))
+                    .child(pointer.region([x, y, w, h]))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.cancel_drag(cx);
+                        this.preview.stage.hand_tool = drag;
+                        window.focus(&this.canvas_focus);
+                        cx.notify();
+                    })),
+            );
+        }
+        buttons = buttons.child(
+            div()
+                .absolute()
+                .left(px(7.))
+                .top(px(72.))
+                .w(px(21.))
+                .h(px(1.))
+                .bg(rgb(0x292828)),
+        );
         div()
             .id("builder-tools")
             .flex_none()
             .w(px(skin.rail))
+            .border_l_1()
+            .border_r_1()
+            .border_b_1()
+            .border_color(rgb(0x292828))
             .min_h_0()
             .overflow_y_scroll()
             .bg(rgb(skin.background))
@@ -535,32 +912,114 @@ impl Editor {
                     .relative()
                     .h(px((skin.align_y + skin.align.size[1])
                         .max(skin.object_y + skin.objects.size[1])
-                        as f32))
+                        .saturating_add(33) as f32))
+                    .child(buttons)
                     .child(
                         obj.dim(objects, &names)
                             .absolute()
-                            .top(px(skin.object_y as f32))
-                            .left(px(3.)),
+                            .top(px((skin.object_y + 33) as f32))
+                            .left(px(2.)),
                     )
                     .child(
                         skin.align
                             .dim(align, &enabled)
                             .absolute()
-                            .top(px(skin.align_y as f32))
-                            .left(px(3.)),
+                            .top(px((skin.align_y + 33) as f32))
+                            .left(px(2.)),
                     ),
             )
+    }
+    pub(super) fn thumbnail(&self, cx: &mut Context<Self>) -> Div {
+        let mut panel = docks::panel_frame(div(), 0.)
+            .flex_1()
+            .min_h_0()
+            .overflow_hidden()
+            .flex()
+            .flex_col()
+            .text_xs()
+            .when_some(self.skin.as_ref(), |d, s| {
+                d.child(
+                    div()
+                        .flex_none()
+                        .flex()
+                        .h(px(28.))
+                        .child(docks::panel_tab(s, "预览", true, 59.).cursor_default())
+                        .child(docks::tab_tail(0.)),
+                )
+            });
+        if let (Some(doc), Some(frame)) = (self.ws.doc(), self.preview.frame.as_ref()) {
+            let [w, h] = self.preview.stage.image;
+            panel = panel
+                .child(
+                    div()
+                        .flex_none()
+                        .h(px(29.))
+                        .px_1()
+                        .flex()
+                        .items_center()
+                        .text_color(rgb(0xbdbdbd))
+                        .pl(px(5.))
+                        .when_some(self.skin.as_ref(), |d, skin| {
+                            d.child(skin.latin_label(
+                                &format!("{}    {w}x{h}", self.ws.entries[doc.entry].name),
+                                0xbdbdbd,
+                                5.,
+                            ))
+                        })
+                        .child(div().flex_1())
+                        .when_some(self.skin.as_ref(), |d, skin| {
+                            let v = skin.part("preview_bar", false);
+                            d.when_some(v.rects.get("option"), |d, &r| {
+                                d.child(
+                                    v.region(r)
+                                        .relative()
+                                        .left(px(-3.))
+                                        .id("preview-settings")
+                                        .cursor_pointer()
+                                        .hover(|s| s.bg(rgb(0x454545)))
+                                        .on_click(cx.listener(|this, _, window, cx| {
+                                            if this.leave(cx) && this.ws.writable() {
+                                                this.start_size(window, cx);
+                                            }
+                                        })),
+                                )
+                            })
+                        }),
+                )
+                .child(div().flex_1().min_h_0().px_2().pb(px(7.)).child({
+                    let frame = frame.clone();
+                    gpui::canvas(
+                        |_, _, _| (),
+                        move |b, _, window, _| {
+                            let scale = (f32::from(b.size.width) / w)
+                                .min(f32::from(b.size.height) / h)
+                                .min(1.);
+                            let width = px((w * scale).round());
+                            let height = px((h * scale).round());
+                            let pos = gpui::point(
+                                b.origin.x + ((b.size.width - width) * 0.5).floor(),
+                                b.origin.y + ((b.size.height - height) * 0.5).floor(),
+                            );
+                            let _ = window.paint_image(
+                                Bounds::new(pos, size(width, height)),
+                                Default::default(),
+                                frame.clone(),
+                                0,
+                                false,
+                            );
+                        },
+                    )
+                    .size_full()
+                }));
+        }
+        panel
     }
     pub(super) fn library_header(&self, skin: &Skin, cx: &mut Context<Self>) -> Div {
         let v = skin.part("library", false);
         let h = v.rects["treeView"][1];
-        let mut line = v.layer().child(
-            v.target("group")
-                .bg(rgb(skin.background))
-                .text_xs()
-                .cursor_default()
-                .child(format!("资源库    {}", self.ws.entries.len())),
-        );
+        let mut line = v
+            .layer()
+            .child(v.target("group").bg(rgb(skin.background)).cursor_default());
         let mut enabled = vec!["group"];
         for (name, locate) in [("btnCollapseAll", false), ("btnLocate", true)] {
             if locate && self.ws.doc().is_none() {
@@ -600,8 +1059,367 @@ impl Editor {
         div()
             .flex_none()
             .h(px(h as f32))
+            .mr(px(-12.))
             .overflow_hidden()
+            .flex()
+            .justify_end()
+            .relative()
             .child(line)
+            .child(
+                div()
+                    .absolute()
+                    .left_0()
+                    .bottom_0()
+                    .right_0()
+                    .h(px(1.))
+                    .bg(rgb(0x292828)),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .left(px(5.))
+                    .top(px(3.))
+                    .w(px(200.))
+                    .max_w(gpui::relative(0.50))
+                    .h(px(20.))
+                    .border_1()
+                    .border_color(rgb(0x515151))
+                    .bg(rgb(0x454545))
+                    .px_1()
+                    .flex()
+                    .items_center()
+                    .text_color(rgb(0xbdbdbd))
+                    .text_xs()
+                    .child(skin.caption("所有包", 0xbdbdbd).relative().left(px(-1.))),
+            )
+    }
+}
+impl Skin {
+    pub(super) fn add_controller_label(&self) -> Div {
+        let v = self.part("gear", false);
+        let [x, y, _, height] = v.rects["add"];
+        div()
+            .flex()
+            .items_center()
+            .gap(px(1.))
+            .child(v.region([x, y, 16, height]).relative().left(px(-1.)))
+            .child(self.caption("增加控制器", 0xbdbdbd).relative().top(px(1.)))
+    }
+    pub(super) fn graph_values(&self, attrs: &BTreeMap<String, String>) -> Div {
+        let v = self.part("graph", true);
+        let mut panel = v.layer().text_xs().text_color(rgb(0xbdbdbd));
+        for (field, default) in [("type", "矩形"), ("lineSize", "1"), ("cornerRadius", "")] {
+            if let Some(&[x, y, w, h]) = v.rects.get(field) {
+                let value = if field == "type" {
+                    default
+                } else {
+                    attrs.get(field).map_or(default, String::as_str)
+                };
+                panel = panel.child(
+                    div()
+                        .absolute()
+                        .left(px(x as f32))
+                        .top(px(y as f32))
+                        .w(px(w as f32))
+                        .h(px(h as f32))
+                        .flex()
+                        .items_center()
+                        .px_1()
+                        .overflow_hidden()
+                        .when(field == "type", |d| d.child(self.caption("矩形", 0xbdbdbd)))
+                        .when(field != "type", |d| {
+                            d.child(
+                                self.latin_label(value, 0xbdbdbd, 4.)
+                                    .relative()
+                                    .left(px(-1.)),
+                            )
+                        }),
+                );
+            }
+        }
+        for (field, default) in [("lineColor", "#000000"), ("fillColor", "#ffffff")] {
+            let raw = attrs
+                .get(field)
+                .map_or(default, String::as_str)
+                .trim_start_matches('#');
+            if let (Some(&[x, y, _, _]), Ok(color)) =
+                (v.rects.get(field), u32::from_str_radix(raw, 16))
+            {
+                panel = panel.child(
+                    div()
+                        .absolute()
+                        .left(px(x as f32))
+                        .top(px(y as f32))
+                        .w(px(30.))
+                        .h(px(16.))
+                        .border_1()
+                        .border_color(rgb(0))
+                        .bg(rgb(color & 0xffffff)),
+                );
+            }
+        }
+        // Bottom-extension relations can expand the template past the last visible row.
+        let content_height = v
+            .rects
+            .get("cornerRadius")
+            .map_or(v.size[1], |r| r[1] + r[3] + 7);
+        div()
+            .child(inspector_title(self, "图形", 31.).relative().top(px(1.)))
+            .child(
+                div()
+                    .h(px(content_height as f32))
+                    .overflow_hidden()
+                    .child(panel),
+            )
+    }
+}
+pub(super) fn inspector_title(skin: &Skin, title: &'static str, height: f32) -> Div {
+    div()
+        .h(px(height))
+        .pl(px(6.))
+        .pr(px(3.))
+        .flex()
+        .items_center()
+        .gap(px(6.))
+        .text_xs()
+        .text_color(rgb(0xbdbdbd))
+        .child(
+            div()
+                .flex_none()
+                .w(px(12.))
+                .h(px(6.))
+                .flex()
+                .flex_col()
+                .items_center()
+                .children(
+                    (0..6).map(|n| div().h(px(1.)).w(px((12 - 2 * n) as f32)).bg(rgb(0xbdbdbd))),
+                ),
+        )
+        .child(skin.caption(title, 0xbdbdbd).relative().top(px(
+            if matches!(title, "基本" | "图形" | "效果" | "其它") {
+                0.
+            } else {
+                1.
+            },
+        )))
+        .child(div().flex_1().h(px(1.)).bg(rgb(0x515151)))
+}
+impl Editor {
+    pub(super) fn inspector_links(&self, skin: &Skin, cx: &mut Context<Self>) -> Div {
+        let doc = self.ws.doc().unwrap();
+        let mut links = div().text_xs().text_color(rgb(0xbdbdbd));
+        for (part, title, page) in [
+            ("gear", "属性控制", docks::Inspect::Gear),
+            ("relations", "关联", docks::Inspect::Relations),
+        ] {
+            let is_gear = page == docks::Inspect::Gear;
+            let v = skin.part(part, false);
+            let enabled = page.available(doc);
+            let mut section = div().flex().flex_col().child(inspector_title(
+                skin,
+                title,
+                if is_gear { 28. } else { 29. },
+            ));
+            if is_gear {
+                let names = ["gearDisplay", "gearXY", "gearSize", "gearColor", "gearText"]
+                    .iter()
+                    .filter_map(|k| doc.gear_value(k).map(|(c, _)| c.to_string()))
+                    .collect::<std::collections::BTreeSet<_>>();
+                let value = if names.is_empty() {
+                    "(无)".to_owned()
+                } else {
+                    names.into_iter().collect::<Vec<_>>().join("、")
+                };
+                let row = skin.part("gear_row", false);
+                section = section.child(
+                    row.layer().child(
+                        row.target("controller")
+                            .cursor_default()
+                            .flex()
+                            .items_center()
+                            .pl(px(4.))
+                            .pr(px(16.))
+                            .truncate()
+                            .child(skin.optional_value(&value)),
+                    ),
+                );
+            } else {
+                let container = doc.elements[doc.node + 1..]
+                    .iter()
+                    .take_while(|e| e.depth > 1)
+                    .filter(|e| {
+                        e.depth == 2
+                            && e.kind == "relation"
+                            && e.attrs.get("target").is_none_or(String::is_empty)
+                    })
+                    .filter_map(|e| e.attrs.get("sidePair").cloned())
+                    .collect::<Vec<_>>()
+                    .join(",");
+                let v = skin.part("relation_row", false);
+                let row = v.layer().id("parent-relations").top(px(1.)).child(
+                    v.target("relations")
+                        .flex()
+                        .items_center()
+                        .pl(px(4.))
+                        .pr(px(16.))
+                        .truncate()
+                        .when(container.is_empty(), |d| {
+                            d.child(skin.caption("未定义", 0xbdbdbd))
+                        })
+                        .when(!container.is_empty(), |d| d.child(container)),
+                );
+                section = section.child(row.when(enabled, |r| {
+                    r.cursor_pointer().on_click(cx.listener(|this, _, _, cx| {
+                        let Some(doc) = this.ws.doc() else { return };
+                        let entry = doc.entry;
+                        if this.leave(cx) {
+                            this.relation_target = Some((entry, String::new()));
+                            this.docks.inspect = docks::Inspect::Relations;
+                        }
+                    }))
+                }));
+            }
+            let add = div()
+                .id(part)
+                .ml(px(10.))
+                .flex()
+                .items_center()
+                .gap_2()
+                .child({
+                    let [x, y, _, h] = v.rects["add"];
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(2.))
+                        .h(px(h as f32))
+                        .child(v.region([x, y, 16, h]).relative().top(px(1.)))
+                        .child(
+                            skin.caption(
+                                if is_gear {
+                                    "更多控制"
+                                } else {
+                                    "对其他元件"
+                                },
+                                0xbdbdbd,
+                            )
+                            .relative()
+                            .top(px(if is_gear { 1. } else { 2. })),
+                        )
+                });
+            let add = if enabled {
+                add.cursor_pointer()
+                    .hover(|s| s.bg(rgb(0x454545)))
+                    .on_click(cx.listener(move |this, _, _, cx| this.switch_inspector(page, cx)))
+            } else if is_gear && doc.controllers.is_empty() {
+                add.cursor_pointer().on_click(cx.listener(|this, _, _, cx| {
+                    this.switch_browser(docks::Browser::Controllers, cx)
+                }))
+            } else {
+                add.opacity(0.5)
+            };
+            let mut actions = div().flex().items_center().child(add.w(px(95.)));
+            for (paste, icon, label) in [(false, "copy", "复制"), (true, "paste", "粘贴")] {
+                let available = if paste {
+                    enabled && self.ws.can_paste_properties(is_gear)
+                } else {
+                    doc.has_properties(is_gear)
+                };
+                let action = div()
+                    .id((part, usize::from(paste)))
+                    .flex()
+                    .items_center()
+                    .w(px(59.))
+                    .h(px(22.))
+                    .gap(px(2.))
+                    .child(
+                        skin.panel_icon(icon)
+                            .relative()
+                            .top(px(if is_gear { 1. } else { 2. })),
+                    )
+                    .child(
+                        skin.caption(label, if available { 0xbdbdbd } else { 0x777777 })
+                            .relative()
+                            .top(px(if is_gear { 1. } else { 2. })),
+                    );
+                actions = actions.child(action.when(available, |d| {
+                    d.cursor_pointer()
+                        .hover(|s| s.bg(rgb(0x454545)))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if this.leave(cx) {
+                                let result = if paste {
+                                    this.ws.paste_properties(is_gear)
+                                } else {
+                                    this.ws.copy_properties(is_gear)
+                                };
+                                this.status = result
+                                    .map(|_| {
+                                        if paste {
+                                            "已粘贴".to_owned()
+                                        } else {
+                                            "已复制".to_owned()
+                                        }
+                                    })
+                                    .unwrap_or_else(|e| e);
+                                cx.notify();
+                            }
+                        }))
+                }));
+            }
+            links = links.child(
+                section
+                    .h(px(if is_gear { 82. } else { 105. }))
+                    .child(actions),
+            );
+        }
+        let attrs = &doc.elements[doc.node].attrs;
+        for (part, title, slots) in [
+            (
+                "effect",
+                "效果",
+                [
+                    ("blendMode", "blend", "Normal"),
+                    ("filter", "filter", "(无)"),
+                ],
+            ),
+            (
+                "other",
+                "其它",
+                [
+                    ("tooltips", "tooltips", ""),
+                    ("customData", "customData", ""),
+                ],
+            ),
+        ] {
+            let v = skin.part(part, false);
+            let mut panel = v.layer();
+            for (slot, key, default) in slots {
+                let value = attrs.get(key).map_or(default, String::as_str);
+                let [x, y, w, h] = v.rects[slot];
+                panel = panel.child(
+                    div()
+                        .absolute()
+                        .left(px(x as f32))
+                        .top(px(y as f32))
+                        .w(px(w as f32))
+                        .h(px(h as f32))
+                        .px_1()
+                        .flex()
+                        .items_center()
+                        .overflow_hidden()
+                        .when(part == "effect", |d| d.child(skin.optional_value(value)))
+                        .when(part != "effect", |d| {
+                            d.items_start().pt(px(2.)).child(value.to_owned())
+                        }),
+                );
+            }
+            links = links
+                .child(
+                    inspector_title(skin, title, if part == "effect" { 29. } else { 25. })
+                        .when(part == "other", |d| d.relative().top(px(-2.))),
+                )
+                .child(panel);
+        }
+        links
     }
     pub(super) fn basic_values(&self, skin: &Skin, cx: &mut Context<Self>) -> Div {
         let doc = self.ws.doc().unwrap();
@@ -625,7 +1443,12 @@ impl Editor {
         ] {
             let raw = node.attrs.get(key).cloned().unwrap_or_default();
             let value = if raw.is_empty() {
-                "—".into()
+                match key {
+                    "scale" | "alpha" => "1",
+                    "skew" | "pivot" | "rotation" => "0",
+                    _ => "—",
+                }
+                .into()
             } else if key == "name" {
                 raw.clone()
             } else {
@@ -635,21 +1458,31 @@ impl Editor {
                 .target(name)
                 .flex()
                 .items_center()
-                .justify_center()
+                .pl(px(match key {
+                    "name" => 5.,
+                    "alpha" | "rotation" => 3.,
+                    _ => 20.,
+                }))
+                .text_color(rgb(0xbdbdbd))
                 .text_xs()
                 .overflow_hidden()
-                .child(value);
+                .child(skin.latin_label(
+                    &value,
+                    0xbdbdbd,
+                    match key {
+                        "name" => 4.,
+                        "alpha" | "rotation" => 4.,
+                        _ => 5.,
+                    },
+                ));
             if self.ws.writable()
                 && !node.id.is_empty()
                 && node.attrs.contains_key(key)
+                && (key != "name" || self.ws.renameable_layer().is_some())
                 && editable(key, &raw)
             {
                 field = field.on_click(cx.listener(move |this, _, w, cx| {
-                    if this.leave(cx) {
-                        this.editing = Some((key.into(), raw.clone()));
-                        this.value.update(cx, |f, cx| f.set(raw.clone(), cx));
-                        w.focus(&this.value.focus_handle(cx));
-                    }
+                    this.edit_attribute(key, &raw, w, cx);
                 }));
             } else {
                 field = field.cursor_default();
@@ -662,6 +1495,57 @@ impl Editor {
             .overflow_hidden()
             .child(panel)
     }
+}
+
+/// Paint the gutter after layout so the thumb follows wheel and keyboard scrolling.
+pub(super) fn vertical_rail(handle: gpui::ScrollHandle) -> impl gpui::IntoElement {
+    rail_with_inset(handle, 0.)
+}
+// The inspector has a content margin below the last row; its scrollbar
+// spans the panel rather than stopping at the margin.
+pub(super) fn rail_with_inset(handle: gpui::ScrollHandle, bottom: f32) -> impl gpui::IntoElement {
+    gpui::canvas(
+        |_, _, _| (),
+        move |_, _, window, _| {
+            let viewport = handle.bounds();
+            let height = f32::from(viewport.size.height) + bottom;
+            if height < 1. {
+                return;
+            }
+            let origin = gpui::point(viewport.right(), viewport.origin.y);
+            window.paint_quad(gpui::fill(
+                gpui::Bounds::new(origin, gpui::size(px(12.), px(height))),
+                rgb(0x3f3f3f),
+            ));
+            let extra = f32::from(handle.max_offset().height);
+            if extra <= 0. {
+                return;
+            }
+            // Basic's scroll track leaves space for the rounded end caps.
+            let inset = 2_f32.min(height / 2.);
+            let track = height - 2. * inset;
+            let length = (track * height / (height + extra))
+                .round()
+                .clamp(12_f32.min(track), track);
+            let top = inset
+                + ((track - length) * (-f32::from(handle.offset().y) / extra).clamp(0., 1.))
+                    .round();
+            window.paint_quad(
+                gpui::fill(
+                    gpui::Bounds::new(
+                        gpui::point(origin.x + px(1.), origin.y + px(top)),
+                        gpui::size(px(10.), px(length)),
+                    ),
+                    rgb(0x505050),
+                )
+                .corner_radii(px(5.)),
+            );
+        },
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
 }
 
 #[cfg(test)]
@@ -725,9 +1609,24 @@ mod tests {
                 "empty icon {name}"
             );
         }
+        for &(id, _, _, _) in CREATE_COMPONENTS {
+            skin.toolbar.rect(id).unwrap();
+        }
         assert!(skin.part("movie", false).pixels != skin.part("movie", true).pixels);
         for (view, names) in [
-            (&skin.objects, &["text", "graph", "group", "ungroup"][..]),
+            (
+                &skin.objects,
+                &[
+                    "text",
+                    "richtext",
+                    "inputtext",
+                    "graph",
+                    "list",
+                    "loader",
+                    "group",
+                    "ungroup",
+                ][..],
+            ),
             (&skin.toolbar, &["tbTest", "tbReload", "tbCanvas"][..]),
             (&skin.align, &["n33", "n37", "n96"][..]),
             (

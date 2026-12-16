@@ -117,7 +117,10 @@ fn add_resource_line(pkg_file: &Path, kind: &str, id: &str, name: &str, path: &s
     let pos = text
         .rfind(close)
         .ok_or_else(|| Error::Invalid("package.xml 缺少 </resources>".into()))?;
-    let line_start = text[..pos].rfind('\n').map(|i| i + 1).unwrap_or(pos);
+    // A compact package may put other XML on the closing tag's line.
+    // Insert before the tag in that case, never before its parent element.
+    let line_start=text[..pos].rfind('\n').map_or(0,|i|i+1);
+    let line_start=if text[line_start..pos].trim().is_empty(){line_start}else{pos};
     let close_indent = &text[line_start..pos];
     let indent = if close_indent.trim().is_empty() {
         format!("{close_indent}  ")

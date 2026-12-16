@@ -4,6 +4,10 @@ use fgui_model::StructOp;
 #[derive(Clone, Copy)]
 pub enum Insert {
     Text,
+    RichText,
+    InputText,
+    List,
+    Loader,
     Graph,
     Resource(usize),
 }
@@ -79,13 +83,23 @@ impl Workspace {
         let mut op = self.structural_op("add")?;
         let mut attrs = BTreeMap::from([("xy".to_owned(), format!("{x},{y}"))]);
         let (kind, size) = match item {
-            Insert::Text => {
+            Insert::Text | Insert::RichText | Insert::InputText => {
                 attrs.insert("text".into(), "文本".into());
                 attrs.insert("fontSize".into(), "14".into());
                 attrs.insert("color".into(), "#ffffff".into());
                 attrs.insert("autoSize".into(), "none".into());
-                ("text", "80,22".to_owned())
+                let tag = match item {
+                    Insert::RichText => "richtext",
+                    Insert::InputText => {
+                        attrs.insert("input".into(), "true".into());
+                        "text"
+                    }
+                    _ => "text",
+                };
+                (tag, "80,22".to_owned())
             }
+            Insert::List => ("list", "64,40".to_owned()),
+            Insert::Loader => ("loader", "64,40".to_owned()),
             Insert::Graph => {
                 attrs.insert("type".into(), "rect".into());
                 attrs.insert("lineSize".into(), "0".into());

@@ -192,6 +192,9 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         (Browser::Controllers, Inspect::Gear),
         (Browser::Motions, Inspect::Relations),
         (Browser::Layers, Inspect::Source),
+        (Browser::Layers, Inspect::Console),
+        (Browser::Layers, Inspect::References),
+        (Browser::Layers, Inspect::Plugins),
         (Browser::Layers, Inspect::Design),
     ] {
         editor.update(cx, |this, cx| {
@@ -216,6 +219,50 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
     });
     redraw(window, cx);
     assert!(editor.read(cx).preview.stage.hits.rect(0).is_some());
+    if editor.read(cx).skin.is_some() {
+        let original = fs::read(file).unwrap();
+        let pan = editor.read(cx).preview.stage.view.pan;
+        let bounds = editor.read(cx).preview.stage.bounds.get();
+        let start = bounds.center();
+        let end = gpui::point(start.x + gpui::px(17.), start.y + gpui::px(13.));
+        editor.update(cx, |this, cx| {
+            this.preview.stage.hand_tool = true;
+            cx.notify();
+        });
+        redraw(window, cx);
+        assert!(
+            editor.read(cx).preview.stage.hand_tool,
+            "hand tool lost on redraw"
+        );
+        pointer(window, cx, start, "down");
+        assert!(
+            matches!(
+                editor.read(cx).preview.stage.gesture,
+                Some(super::Gesture::Pan { .. })
+            ),
+            "hand tool did not start a pan"
+        );
+        pointer(window, cx, end, "drag");
+        assert_ne!(
+            editor.read(cx).preview.stage.view.pan,
+            pan,
+            "drag was not applied"
+        );
+        pointer(window, cx, end, "up");
+        redraw(window, cx);
+        assert_ne!(
+            editor.read(cx).preview.stage.view.pan,
+            pan,
+            "pan lost after release"
+        );
+        assert_eq!(fs::read(file).unwrap(), original);
+        editor.update(cx, |this, cx| {
+            this.preview.stage.hand_tool = false;
+            this.preview.stage.view.pan = pan;
+            cx.notify();
+        });
+        redraw(window, cx);
+    }
     let click = pt(50., 35., dpi);
     pointer(window, cx, click, "down");
     pointer(window, cx, click, "up");
@@ -227,12 +274,55 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
     key(window, cx, "shift-down");
     assert!(fs::read_to_string(file).unwrap().contains(r#"xy="31,30""#));
     let search = editor.read(cx).search.clone();
-    window.focus(&search.focus_handle(cx));
+    if editor.read(cx).skin.is_some() {
+        editor.update(cx, |this, cx| this.open_resource_search(window, cx));
+        assert_eq!(
+            editor.read(cx).docks.library,
+            crate::desktop::docks::LibraryPage::Search
+        );
+    } else {
+        window.focus(&search.focus_handle(cx));
+    }
     redraw(window, cx);
     let snapshot = fs::read(file).unwrap();
     key(window, cx, "left");
     assert!(search.focus_handle(cx).is_focused(window));
     assert_eq!(fs::read(file).unwrap(), snapshot);
+    if editor.read(cx).skin.is_some() {
+        editor.update(cx, |this, cx| {
+            let entry = this.ws.doc().unwrap().entry;
+            this.docks.favorites.insert(entry);
+            this.docks.library = crate::desktop::docks::LibraryPage::Favorites;
+            cx.notify();
+        });
+        redraw(window, cx);
+        editor.update(cx, |this, cx| {
+            this.docks.library = crate::desktop::docks::LibraryPage::Resources;
+            this.docks.favorites.clear();
+            let selected = this.ws.doc().unwrap().node;
+            this.layer_search.update(cx, |field, cx| {
+                field.set("no-matching-layer-987".into(), cx)
+            });
+            assert_eq!(this.ws.doc().unwrap().node, selected);
+            window.focus(&this.layer_search.focus_handle(cx));
+            cx.notify();
+        });
+        redraw(window, cx);
+        key(window, cx, "left");
+        assert!(editor
+            .read(cx)
+            .layer_search
+            .focus_handle(cx)
+            .is_focused(window));
+        editor.update(cx, |this, cx| {
+            this.layer_search
+                .update(cx, |field, cx| field.set(String::new(), cx));
+            window.focus(&this.canvas_focus);
+        });
+        redraw(window, cx);
+        assert_eq!(editor.read(cx).preview.stage.bounds.get().size, area);
+        assert_eq!(fs::read(file).unwrap(), snapshot);
+    }
     let value = editor.read(cx).value.clone();
     editor.update(cx, |this, cx| {
         this.editing = Some(("xy".into(), "31,30".into()));
@@ -319,7 +409,10 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         this.drop_resource(resource, [-5., -5.], window, cx)
     });
     assert_eq!(fs::read(file).unwrap(), before);
-    let drop_at = coords(pt(23.5, 16.5, dpi));
+    // At 1:1 a rounded half-pixel can land in the next cell. Use the first
+    // representable device pixel inside the intended cell, including fractional DPI.
+    let drop_at = [0, 1].map(|i| ((t.origin[i] + [23., 16.][i] * t.scale) * dpi).ceil() / dpi);
+    assert_eq!(t.local(drop_at).map(f32::floor), [23., 16.]);
     editor.update(cx, |this, cx| {
         this.drop_resource(resource, drop_at, window, cx)
     });

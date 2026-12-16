@@ -44,15 +44,16 @@ impl Preview {
         &mut self,
         ws: &Workspace,
         focus: &gpui::FocusHandle,
-        official: bool,
+        skin: Option<&official::Skin>,
         window: &mut Window,
         cx: &mut Context<Editor>,
     ) -> Div {
+        let official = skin.is_some();
         self.renderer.list_selection = ws.doc().and_then(|d| d.item_preview.clone());
         let key = ws.doc().map(|d| (d.entry, d.revision));
         if key != self.key {
             if key.map(|k| k.0) != self.key.map(|k| k.0) {
-                self.stage = stage::Stage::default();
+                self.stage.open(official);
             }
             self.key = key;
             self.stage.cancel();
@@ -117,7 +118,7 @@ impl Preview {
                 }
             }
         }
-        self.surface(ws, focus, official, cx)
+        self.surface(ws, focus, skin, cx)
     }
 }
 #[derive(Clone)]
@@ -163,6 +164,7 @@ struct Editor {
     preview: Preview,
     ws: Workspace,
     search: Entity<TextInput>,
+    layer_search: Entity<TextInput>,
     value: Entity<TextInput>,
     editing: Option<(String, String)>,
     status: String,
@@ -194,6 +196,16 @@ impl Editor {
         })
         .detach();
         let search = cx.new(|cx| TextInput::new("搜索路径、名称或 ID", cx));
+        let layer_search = cx.new(|cx| TextInput::new("搜索...", cx));
+        cx.observe(&layer_search, |_, _, cx| cx.notify()).detach();
+        cx.on_focus(&layer_search.focus_handle(cx), window, |_, _, cx| {
+            cx.notify()
+        })
+        .detach();
+        cx.on_blur(&layer_search.focus_handle(cx), window, |_, _, cx| {
+            cx.notify()
+        })
+        .detach();
         let value = cx.new(|cx| TextInput::new("输入属性值", cx));
         cx.observe(&value, |this, _, cx| {
             if this
@@ -206,11 +218,13 @@ impl Editor {
         })
         .detach();
         cx.observe(&search, |this, field, cx| {
-            this.ws.filter(field.read(cx).content.as_ref());
+            if this.skin.is_none() || this.docks.library == docks::LibraryPage::Search {
+                this.ws.filter(field.read(cx).content.as_ref());
+            }
             cx.notify();
         })
         .detach();
-        let mut status = "点击淡紫色属性编辑，保存会写入工程".to_string();
+        let mut status = String::new();
         if let Some(i) = ws.entries.iter().position(|e| e.component) {
             if let Err(e) = ws.open(i) {
                 status = e;
@@ -223,6 +237,9 @@ impl Editor {
                 None
             }
         });
+        if status.is_empty() && skin.is_none() {
+            status = "点击淡紫色属性编辑，保存会写入工程".into();
+        }
         Self {
             skin,
             library_scroll: Default::default(),
@@ -231,6 +248,7 @@ impl Editor {
             canvas_focus: cx.focus_handle(),
             ws,
             search,
+            layer_search,
             value,
             motion_form: None,
             audition: Default::default(),
@@ -255,6 +273,21 @@ impl Editor {
             cx.notify();
         }
     }
+
+    fn edit_attribute(
+        &mut self,
+        key: &str,
+        raw: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.leave(cx) {
+            self.editing = Some((key.to_owned(), raw.to_owned()));
+            self.value
+                .update(cx, |field, cx| field.set(raw.to_owned(), cx));
+            window.focus(&self.value.focus_handle(cx));
+        }
+    }
     fn leave(&mut self, cx: &mut Context<Self>) -> bool {
         self.preview.stage.cancel();
         cx.notify();
@@ -273,7 +306,20 @@ impl Editor {
     fn apply(&mut self, cx: &mut Context<Self>) {
         if let Some((key, _)) = &self.editing {
             let value = self.value.read(cx).content.as_ref();
-            let result = if let Some(action) = key.strip_prefix("列表 · ") {
+            let result = if let Some(&(_, _, extension, size)) = official::CREATE_COMPONENTS
+                .iter()
+                .find(|(_, label, _, _)| *label == key.as_str())
+            {
+                let result = self.ws.create_sibling(value, extension, size);
+                if result.is_ok() {
+                    self.docks.library = docks::LibraryPage::Resources;
+                    self.search
+                        .update(cx, |field, cx| field.set(String::new(), cx));
+                    self.layer_search
+                        .update(cx, |field, cx| field.set(String::new(), cx));
+                }
+                result
+            } else if let Some(action) = key.strip_prefix("列表 · ") {
                 match action {
                     "删除项" if value != "删除" => Err("请输入“删除”确认".into()),
                     "删除项" => self.ws.list_edit("remove", value),
@@ -366,6 +412,66 @@ impl Editor {
         }
         cx.notify();
     }
+    fn open_resource_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.zen = false;
+        self.docks.library = docks::LibraryPage::Search;
+        self.ws.filter(self.search.read(cx).content.as_ref());
+        window.focus(&self.search.focus_handle(cx));
+        cx.notify();
+    }
+    fn library_tabs(&self, skin: &official::Skin, cx: &mut Context<Self>) -> Div {
+        use docks::LibraryPage::*;
+        let mut tabs = div().h(px(28.)).flex().items_center().text_xs();
+        for (page, label, width) in [
+            (Resources, "资源库", 71.),
+            (Favorites, "收藏夹", 71.),
+            (Search, "搜索", 59.),
+        ] {
+            let active = self.docks.library == page;
+            tabs = tabs.child(
+                docks::panel_tab(skin, label, active, width).on_click(cx.listener(
+                    move |this, _, window, cx| {
+                        if page == Search {
+                            this.open_resource_search(window, cx);
+                            return;
+                        }
+                        this.docks.library = page;
+                        this.ws.filter("");
+                        window.focus(&this.canvas_focus);
+                        cx.notify();
+                    },
+                )),
+            );
+        }
+        let mut header = div().flex_none().child(tabs.child(docks::tab_tail(12.)));
+        match self.docks.library {
+            Resources => header.child(self.library_header(skin, cx)),
+            Search => header.child(
+                div()
+                    .h(px(27.))
+                    .overflow_hidden()
+                    .child(self.search.clone()),
+            ),
+            Favorites => {
+                if let Some(entry) = self.ws.doc().map(|doc| doc.entry) {
+                    let label = if self.docks.favorites.contains(&entry) {
+                        "取消收藏当前文档"
+                    } else {
+                        "收藏当前文档"
+                    };
+                    header = header.child(div().flex().items_center().h(px(27.)).px_1().child(
+                        button(label).on_click(cx.listener(move |this, _, _, cx| {
+                            if !this.docks.favorites.remove(&entry) {
+                                this.docks.favorites.insert(entry);
+                            }
+                            cx.notify();
+                        })),
+                    ));
+                }
+                header
+            }
+        }
+    }
     fn library(&self, cx: &mut Context<Self>) -> Div {
         let mut pane = div()
             .flex_1()
@@ -373,155 +479,238 @@ impl Editor {
             .overflow_hidden()
             .flex()
             .flex_col()
-            .bg(rgb(workbench::PANEL))
+            .bg(rgb(self
+                .skin
+                .as_ref()
+                .map_or(workbench::PANEL, |s| s.background)))
             .child(match &self.skin {
-                Some(s) => self.library_header(s, cx),
+                Some(s) => self.library_tabs(s, cx),
                 None => heading(format!("资源库    {}", self.ws.entries.len())),
             })
-            .child(div().p_2().child(self.search.clone()));
-        if self.ws.rows.is_empty() {
-            return pane.child(div().p_3().child("没有匹配资源"));
+            .when(self.skin.is_none(), |d| {
+                d.child(div().p_2().child(self.search.clone()))
+            })
+            .when(self.skin.is_some(), |d| docks::panel_frame(d, 12.));
+        let favorites = self.skin.is_some() && self.docks.library == docks::LibraryPage::Favorites;
+        let count = if favorites {
+            self.docks.favorites.len()
+        } else {
+            self.ws.rows.len()
+        };
+        if count == 0 {
+            return pane.child(div().p_3().child(if favorites {
+                "本次会话尚未收藏文档"
+            } else {
+                "没有匹配资源"
+            }));
         }
-        pane = pane.child(
-            uniform_list(
-                "resources",
-                self.ws.rows.len(),
-                cx.processor(|this, range: std::ops::Range<usize>, _, cx| {
-                    range
-                        .map(|i| {
-                            let row = &this.ws.rows[i];
-                            let key = row.key.clone();
-                            let entry = row.entry;
-                            let selected =
-                                entry.is_some() && this.ws.doc().map(|d| d.entry) == entry;
-                            let (prefix, color) = match entry {
-                                None => (if this.ws.folded(&key) { "▸" } else { "▾" }, 0x93cfff),
-                                Some(j) if this.listening == Some(j) => ("停止", 0xffbd82),
-                                Some(j) if this.resource_kind(j) == "sound" => ("试听", 0x72dbc2),
-                                Some(j) if this.resource_kind(j) == "movieclip" => {
-                                    ("动画", 0x72dbc2)
-                                }
-                                Some(j) if this.ws.entries[j].component => ("◇", 0xeff4ff),
-                                _ => ("·", 0x96a7ba),
-                            };
-                            div()
-                                .id(("row", i))
-                                .relative()
-                                .when_some(this.skin.as_ref(), |d, s| {
-                                    d.h(px(s.part("tree", selected).size[1] as f32))
-                                        .child(s.part("tree", selected).fill())
-                                })
-                                .pl(px(12. + row.depth as f32 * 14.))
-                                .py_1()
-                                .truncate()
-                                .cursor_pointer()
-                                .flex()
-                                .items_center()
-                                .gap_2()
-                                .when(this.skin.is_none(), |d| d.h(px(28.)))
-                                .when(this.skin.is_some(), |d| d.py_0().gap_1())
-                                .pr_2()
-                                .text_size(px(13.))
-                                .when(selected, |s| s.bg(rgb(workbench::SELECTED)))
-                                .hover(|s| s.bg(rgb(workbench::LINE)))
-                                .child(
-                                    div()
-                                        .flex_none()
-                                        .text_size(px(12.))
-                                        .text_color(rgb(color))
-                                        .when(
-                                            this.skin.is_none()
-                                                || entry.is_none()
-                                                || entry.is_some_and(|j| {
-                                                    this.resource_kind(j) == "sound"
-                                                }),
-                                            |d| d.child(prefix),
-                                        ),
-                                )
-                                .when_some(this.skin.as_ref(), |d, s| {
-                                    let kind =
-                                        entry.map(|i| this.resource_kind(i)).unwrap_or_else(|| {
-                                            match (row.depth == 0, this.ws.folded(&row.key)) {
-                                                (true, true) => "package",
-                                                (true, false) => "package_open",
-                                                (false, true) => "folder",
-                                                _ => "folder_open",
-                                            }
-                                        });
-                                    d.child(s.icon(kind))
-                                })
-                                .child(div().flex_1().min_w_0().truncate().child(row.label.clone()))
-                                .when_some(
-                                    entry.filter(|&j| {
-                                        let e = &this.ws.entries[j];
-                                        matches!(
-                                            this.ws.project.packages[e.package].info.resources
-                                                [e.resource]
-                                                .kind
-                                                .as_str(),
-                                            "component" | "image"
-                                        )
-                                    }),
-                                    |view, j| {
-                                        view.on_drag(
-                                            ResourceDrag {
-                                                entry: j,
-                                                label: row.label.clone(),
-                                            },
-                                            |drag, _, _, cx| cx.new(|_| drag.clone()),
-                                        )
-                                    },
-                                )
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    match entry {
-                                        None => this.ws.toggle(&key),
-                                        Some(j) if this.resource_kind(j) == "movieclip" => {
-                                            this.open_movie(j, cx)
-                                        }
-                                        Some(j) if this.resource_kind(j) == "sound" => {
-                                            this.audition_sound(j, cx);
-                                        }
-                                        Some(j) if !this.ws.entries[j].component => {
+        pane = pane
+            .when(self.skin.is_some(), |d| {
+                d.child(official::vertical_rail(
+                    self.library_scroll.0.borrow().base_handle.clone(),
+                ))
+            })
+            .child(
+                uniform_list(
+                    "resources",
+                    count,
+                    cx.processor(move |this, range: std::ops::Range<usize>, _, cx| {
+                        let mut pinned = this.docks.favorites.iter().skip(range.start);
+                        range
+                            .map(|i| {
+                                let favorite;
+                                let row = if favorites {
+                                    let entry = *pinned.next().expect("visible favorite");
+                                    let e = &this.ws.entries[entry];
+                                    favorite = crate::workspace::Row {
+                                        label: e.path.clone(),
+                                        key: String::new(),
+                                        depth: 0,
+                                        entry: Some(entry),
+                                    };
+                                    &favorite
+                                } else {
+                                    &this.ws.rows[i]
+                                };
+                                let key = row.key.clone();
+                                let entry = row.entry;
+                                let selected =
+                                    entry.is_some() && this.ws.doc().map(|d| d.entry) == entry;
+                                let (prefix, color) = match entry {
+                                    None => {
+                                        (if this.ws.folded(&key) { "▸" } else { "▾" }, 0x93cfff)
+                                    }
+                                    Some(j) if this.listening == Some(j) => ("停止", 0xffbd82),
+                                    Some(j) if this.resource_kind(j) == "sound" => {
+                                        ("试听", 0x72dbc2)
+                                    }
+                                    Some(j) if this.resource_kind(j) == "movieclip" => {
+                                        ("动画", 0x72dbc2)
+                                    }
+                                    Some(j) if this.ws.entries[j].component => ("◇", 0xeff4ff),
+                                    _ => ("·", 0x96a7ba),
+                                };
+                                div()
+                                    .id(("row", i))
+                                    .w_full()
+                                    .relative()
+                                    .when_some(this.skin.as_ref(), |d, s| {
+                                        d.h(px(s.part("tree", selected).size[1] as f32))
+                                            .child(s.part("tree", selected).fill())
+                                    })
+                                    .pl(px(12. + row.depth as f32 * 14.))
+                                    .py_1()
+                                    .truncate()
+                                    .cursor_pointer()
+                                    .flex()
+                                    .items_center()
+                                    .gap_2()
+                                    .when(this.skin.is_none(), |d| d.h(px(28.)))
+                                    .when(this.skin.is_some(), |d| {
+                                        // The tree reserves space for the expander on leaves too.
+                                        let prefix_width = match entry {
+                                            None => 1.,
+                                            Some(i) if this.resource_kind(i) == "sound" => 2.,
+                                            Some(_) => 13.,
+                                        };
+                                        d.py_0()
+                                            .gap_1()
+                                            .pl(px(prefix_width + row.depth as f32 * 14.))
+                                    })
+                                    .pr_2()
+                                    .text_size(px(13.))
+                                    .when(selected, |s| s.bg(rgb(workbench::SELECTED)))
+                                    .when(this.skin.is_some(), |d| {
+                                        d.text_xs().text_color(rgb(if selected {
+                                            0xffffff
+                                        } else {
+                                            0xbdbdbd
+                                        }))
+                                    })
+                                    .hover(|s| s.bg(rgb(workbench::LINE)))
+                                    .child(
+                                        div()
+                                            .flex_none()
+                                            .text_size(px(12.))
+                                            .text_color(rgb(color))
+                                            .when(
+                                                this.skin.is_none()
+                                                    || entry.is_none()
+                                                    || entry.is_some_and(|j| {
+                                                        this.resource_kind(j) == "sound"
+                                                    }),
+                                                |d| d.child(prefix),
+                                            ),
+                                    )
+                                    .when_some(this.skin.as_ref(), |d, s| {
+                                        let kind = entry
+                                            .map(|i| this.resource_kind(i))
+                                            .unwrap_or_else(|| {
+                                                match (row.depth == 0, this.ws.folded(&row.key)) {
+                                                    (true, true) => "package",
+                                                    (true, false) => "package_open",
+                                                    (false, true) => "folder",
+                                                    _ => "folder_open",
+                                                }
+                                            });
+                                        d.child(s.icon(kind).size(px(16.)))
+                                    })
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .min_w_0()
+                                            .truncate()
+                                            .flex()
+                                            .items_center()
+                                            .child(if let Some(skin) = &this.skin {
+                                                let text = if entry
+                                                    .is_some_and(|i| this.ws.entries[i].component)
+                                                {
+                                                    row.label.trim_end_matches(".xml")
+                                                } else {
+                                                    row.label.as_str()
+                                                };
+                                                skin.latin_label(
+                                                    text,
+                                                    if selected { 0xffffff } else { 0xbdbdbd },
+                                                    4.,
+                                                )
+                                            } else {
+                                                div().truncate().child(row.label.clone())
+                                            }),
+                                    )
+                                    .when_some(
+                                        entry.filter(|&j| {
                                             let e = &this.ws.entries[j];
-                                            let res = &this.ws.project.packages[e.package]
-                                                .info
-                                                .resources[e.resource];
-                                            this.status = format!(
-                                                "{}   ·   {}   ·   {}",
-                                                e.path, res.kind, res.id
-                                            );
-                                            if let (Some([x, y, w, h]), Some(iw), Some(ih)) =
-                                                (res.scale9, res.width, res.height)
-                                            {
-                                                let size = [iw as f64, ih as f64];
-                                                let parts = fgui_render::nine_slice(
-                                                    size,
-                                                    size,
-                                                    [x, y, w, h].map(f64::from),
-                                                );
-                                                this.status.push_str(&format!(
-                                                    "   ·   九宫格 {} 片",
-                                                    parts.len()
-                                                ));
+                                            matches!(
+                                                this.ws.project.packages[e.package].info.resources
+                                                    [e.resource]
+                                                    .kind
+                                                    .as_str(),
+                                                "component" | "image"
+                                            )
+                                        }),
+                                        |view, j| {
+                                            view.on_drag(
+                                                ResourceDrag {
+                                                    entry: j,
+                                                    label: row.label.clone(),
+                                                },
+                                                |drag, _, _, cx| cx.new(|_| drag.clone()),
+                                            )
+                                        },
+                                    )
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        match entry {
+                                            None => this.ws.toggle(&key),
+                                            Some(j) if this.resource_kind(j) == "movieclip" => {
+                                                this.open_movie(j, cx)
                                             }
-                                        }
-                                        Some(j) => {
-                                            if this.leave(cx) {
-                                                if let Err(e) = this.ws.open(j) {
-                                                    this.status = e;
+                                            Some(j) if this.resource_kind(j) == "sound" => {
+                                                this.audition_sound(j, cx);
+                                            }
+                                            Some(j) if !this.ws.entries[j].component => {
+                                                let e = &this.ws.entries[j];
+                                                let res = &this.ws.project.packages[e.package]
+                                                    .info
+                                                    .resources[e.resource];
+                                                this.status = format!(
+                                                    "{}   ·   {}   ·   {}",
+                                                    e.path, res.kind, res.id
+                                                );
+                                                if let (Some([x, y, w, h]), Some(iw), Some(ih)) =
+                                                    (res.scale9, res.width, res.height)
+                                                {
+                                                    let size = [iw as f64, ih as f64];
+                                                    let parts = fgui_render::nine_slice(
+                                                        size,
+                                                        size,
+                                                        [x, y, w, h].map(f64::from),
+                                                    );
+                                                    this.status.push_str(&format!(
+                                                        "   ·   九宫格 {} 片",
+                                                        parts.len()
+                                                    ));
+                                                }
+                                            }
+                                            Some(j) => {
+                                                if this.leave(cx) {
+                                                    if let Err(e) = this.ws.open(j) {
+                                                        this.status = e;
+                                                    }
                                                 }
                                             }
                                         }
-                                    }
-                                    cx.notify();
-                                }))
-                        })
-                        .collect()
-                }),
-            )
-            .track_scroll(self.library_scroll.clone())
-            .flex_1(),
-        );
+                                        cx.notify();
+                                    }))
+                            })
+                            .collect()
+                    }),
+                )
+                .track_scroll(self.library_scroll.clone())
+                .flex_1()
+                .when(self.skin.is_some(), |d| d.mt(px(1.)).ml(px(1.))),
+            );
         pane
     }
     fn control_action(
@@ -739,7 +928,7 @@ impl Editor {
         self.preview.pane(
             &self.ws,
             &self.canvas_focus,
-            self.skin.is_some(),
+            self.skin.as_deref(),
             window,
             cx,
         )
@@ -1180,13 +1369,25 @@ impl Editor {
             pane = pane.child(
                 div()
                     .p_3()
-                    .child(if key == "列表 · 删除项" {
-                        "删除当前项及全部子节点，输入“删除”确认".to_string()
-                    } else if key.starts_with("删除") {
-                        format!("{key} · 将清理关联 Gear，输入“删除”确认")
-                    } else {
-                        format!("编辑   {key}")
-                    })
+                    .child(
+                        if let Some(&(_, _, _, [width, height])) = official::CREATE_COMPONENTS
+                            .iter()
+                            .find(|(_, label, _, _)| *label == key.as_str())
+                        {
+                            let folder = self
+                                .ws
+                                .doc()
+                                .and_then(|doc| self.ws.entries[doc.entry].path.rsplit_once('/'))
+                                .map_or("", |(dir, _)| dir);
+                            format!("{key} · {folder}/ · {width}×{height}，请输入名称")
+                        } else if key == "列表 · 删除项" {
+                            "删除当前项及全部子节点，输入“删除”确认".to_string()
+                        } else if key.starts_with("删除") {
+                            format!("{key} · 将清理关联 Gear，输入“删除”确认")
+                        } else {
+                            format!("编辑   {key}")
+                        },
+                    )
                     .child(self.value.clone())
                     .child(self.list_picker(key, cx))
                     .child(
@@ -1405,8 +1606,12 @@ impl Editor {
                 .child(workbench::section("组布局"))
                 .child(self.group_panel(cx));
         }
+        let rectangle = node.kind == "graph" && node.attrs.get("type").is_some_and(|v| v == "rect");
         if let Some(skin) = &self.skin {
-            pane = pane.px_1().child(self.basic_values(skin, cx));
+            pane = pane.px(px(1.)).child(self.basic_values(skin, cx));
+            if rectangle {
+                pane = pane.child(skin.graph_values(&node.attrs));
+            }
         }
         let mut any = self.skin.is_some();
         for (title, fields) in [
@@ -1456,10 +1661,11 @@ impl Editor {
             let mut first = true;
             for &(key, label) in fields {
                 if self.skin.is_some()
-                    && matches!(
+                    && (matches!(
                         key,
                         "xy" | "size" | "scale" | "pivot" | "alpha" | "rotation"
-                    )
+                    ) || rectangle
+                        && matches!(key, "type" | "lineSize" | "fillColor" | "lineColor"))
                 {
                     continue;
                 }
@@ -1477,6 +1683,11 @@ impl Editor {
                         cx,
                     ));
                 }
+            }
+        }
+        if let Some(skin) = &self.skin {
+            if doc.selection().len() == 1 && node.depth == 1 && !node.id.is_empty() {
+                pane = pane.child(self.inspector_links(skin, cx));
             }
         }
         if !any {
@@ -1547,6 +1758,13 @@ impl Render for Editor {
             cx.drop_image(old, Some(window));
         }
         let width = f32::from(window.viewport_size().width);
+        // Library absorbs vertical growth. Keep the two lower docks usable on small windows.
+        let height = f32::from(window.viewport_size().height);
+        let lower_dock = if height > 0. {
+            ((height - 115.) / 3.).ceil().clamp(110., 229.)
+        } else {
+            229.
+        };
         let compact = width > 0. && width < 1150.;
         let bar = if let Some(skin) = &self.skin {
             self.editor_header(skin, cx)
@@ -1612,7 +1830,7 @@ impl Render for Editor {
             .flex()
             .flex_none()
             .overflow_x_scroll()
-            .bg(rgb(workbench::PANEL))
+            .when(self.skin.is_none(), |d| d.bg(rgb(workbench::PANEL)))
             .gap_px()
             .children(self.ws.tabs.iter().enumerate().map(|(i, doc)| {
                 div()
@@ -1636,28 +1854,47 @@ impl Render for Editor {
                     })
                     .hover(|s| s.bg(rgb(workbench::LINE)))
                     .relative()
-                    .when_some(self.skin.as_ref(), |d, s| {
-                        d.h(px(s.part("file", false).size[1] as f32))
-                            .gap_1()
-                            .child(s.part("file", i == self.ws.active).fill())
-                            .child(s.icon("component"))
-                    })
-                    .child(
-                        div()
-                            .min_w_0()
-                            .truncate()
-                            .child(self.ws.entries[doc.entry].name.clone()),
-                    )
-                    .when_some(
-                        self.skin.as_ref().filter(|_| i == self.ws.active),
-                        |d, s| {
+                    .when_some(self.skin.as_ref(), |d, skin| {
+                        let active = i == self.ws.active;
+                        let name = self.ws.entries[doc.entry].name.trim_end_matches(".xml");
+                        let view = skin.part("file", active);
+                        let right = if active { 21. } else { 6. };
+                        let d = d
+                            .px_0()
+                            .border_b_0()
+                            .text_xs()
+                            .h(px(view.size[1] as f32))
+                            .child(view.file_background())
+                            .child(
+                                div().flex_none().w(px(28.)).flex().items_center().child(
+                                    skin.icon("component")
+                                        .size(px(16.))
+                                        .relative()
+                                        .left(px(7.))
+                                        .top(px(1.)),
+                                ),
+                            )
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .max_w(px(220. - 28. - right))
+                                    .overflow_hidden()
+                                    .child(skin.latin_label(
+                                        name,
+                                        if active { 0xffffff } else { 0x959595 },
+                                        6.,
+                                    )),
+                            );
+                        if active {
                             d.child(
                                 div()
                                     .id(("close-file", i))
-                                    .relative()
                                     .flex_none()
-                                    .size(px(20.))
-                                    .child(s.part("close", false).fill())
+                                    .w(px(right))
+                                    .h(px(20.))
+                                    .relative()
+                                    .top(px(1.))
+                                    .child(skin.part("close", false).region([0, 0, 20, 20]))
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         cx.stop_propagation();
                                         if this.ws.active == i && this.leave(cx) {
@@ -1665,8 +1902,18 @@ impl Render for Editor {
                                         }
                                     })),
                             )
-                        },
-                    )
+                        } else {
+                            d.pr(px(right))
+                        }
+                    })
+                    .when(self.skin.is_none(), |d| {
+                        d.child(
+                            div()
+                                .min_w_0()
+                                .truncate()
+                                .child(self.ws.entries[doc.entry].name.clone()),
+                        )
+                    })
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if this.leave(cx) {
                             this.ws.active = i;
@@ -1680,76 +1927,161 @@ impl Render for Editor {
             .overflow_hidden()
             .flex()
             .flex_col()
-            .bg(rgb(workbench::PANEL));
+            .bg(rgb(self
+                .skin
+                .as_ref()
+                .map_or(workbench::PANEL, |s| s.background)));
         if let Some(doc) = self.ws.doc() {
-            let layers = doc
-                .elements
-                .iter()
-                .enumerate()
-                .filter_map(|(row, node)| (node.depth == 1).then_some(row))
-                .collect::<Vec<_>>();
-            if layers.is_empty() {
-                nodes = nodes.child(div().p_3().child("无显示元素"));
+            let query = if self.skin.is_some() {
+                self.layer_search.read(cx).content.trim()
             } else {
-                nodes = nodes.child(
-                    uniform_list(
-                        ("nodes", doc.entry),
-                        layers.len(),
-                        cx.processor(move |this, range: std::ops::Range<usize>, _, cx| {
-                            range
-                                .map(|index| {
-                                    let i = layers[index];
-                                    let doc = &this.ws.tabs[this.ws.active];
-                                    let e = &doc.elements[i];
-                                    div()
-                                        .id(("node", i))
-                                        .flex()
-                                        .items_center()
-                                        .h(px(28.))
-                                        .gap_2()
-                                        .pr_2()
-                                        .pl(px(12. + e.depth.saturating_sub(1) as f32 * 12.))
-                                        .cursor_pointer()
-                                        .text_size(px(13.))
-                                        .when(doc.selected(i), |d| d.bg(rgb(workbench::SELECTED)))
-                                        .relative()
-                                        .when_some(this.skin.as_ref(), |d, s| {
-                                            let v = s.part("layer", doc.selected(i));
-                                            d.h(px(v.size[1] as f32))
-                                                .child(v.fill())
-                                                .child(s.icon(&e.kind))
-                                        })
-                                        .hover(|s| s.bg(rgb(workbench::LINE)))
-                                        .child(div().flex_1().min_w_0().truncate().child(
-                                            if e.name.is_empty() {
-                                                e.id.clone()
-                                            } else {
-                                                e.name.clone()
-                                            },
-                                        ))
-                                        .child(
-                                            div()
-                                                .text_xs()
-                                                .text_color(rgb(workbench::MUTED))
-                                                .child(e.kind.clone()),
-                                        )
-                                        .on_click(cx.listener(move |this, _, window, cx| {
-                                            if this.leave(cx) {
-                                                if window.modifiers().shift {
-                                                    this.ws.toggle_selection(index);
-                                                } else {
-                                                    this.ws.select_only(i);
+                ""
+            };
+            let layers = doc.layer_rows(query);
+            if layers.is_empty() {
+                nodes = nodes.child(div().p_3().child(if query.is_empty() {
+                    "无显示元素"
+                } else {
+                    "没有匹配的图层"
+                }));
+            } else {
+                nodes = nodes
+                    .when(self.skin.is_some(), |d| {
+                        d.relative()
+                            .pl(px(1.))
+                            .pr(px(12.))
+                            .child(official::vertical_rail(
+                                self.preview.stage.scroll.0.borrow().base_handle.clone(),
+                            ))
+                    })
+                    .child(
+                        uniform_list(
+                            ("nodes", doc.entry),
+                            layers.len(),
+                            cx.processor(move |this, range: std::ops::Range<usize>, _, cx| {
+                                range
+                                    .map(|index| {
+                                        let (display, i) = layers[index];
+                                        let doc = &this.ws.tabs[this.ws.active];
+                                        let e = &doc.elements[i];
+                                        div()
+                                            .id(("node", i))
+                                            .w_full()
+                                            .flex()
+                                            .items_center()
+                                            .h(px(28.))
+                                            .gap_2()
+                                            .pr_2()
+                                            .pl(px(12. + e.depth.saturating_sub(1) as f32 * 12.))
+                                            .cursor_pointer()
+                                            .text_size(px(13.))
+                                            .when(doc.selected(i), |d| {
+                                                d.bg(rgb(workbench::SELECTED))
+                                            })
+                                            .relative()
+                                            .when_some(this.skin.as_ref(), |d, s| {
+                                                let v = s.part("layer", doc.selected(i));
+                                                d.h(px(v.size[1] as f32))
+                                                    .text_xs()
+                                                    .pl(px(17.))
+                                                    .gap_1()
+                                                    .pr_0()
+                                                    .text_color(rgb(if doc.selected(i) {
+                                                        0xffffff
+                                                    } else {
+                                                        0xbdbdbd
+                                                    }))
+                                                    .child(v.fill())
+                                                    .child(
+                                                        s.icon(&e.kind)
+                                                            .size(px(16.))
+                                                            .relative()
+                                                            .left(px(-1.))
+                                                            .top(px(-1.)),
+                                                    )
+                                            })
+                                            .hover(|s| s.bg(rgb(workbench::LINE)))
+                                            .child(
+                                                div()
+                                                    .flex_1()
+                                                    .min_w_0()
+                                                    .truncate()
+                                                    .flex()
+                                                    .items_center()
+                                                    .child({
+                                                        let text = if e.name.is_empty() {
+                                                            &e.id
+                                                        } else {
+                                                            &e.name
+                                                        };
+                                                        if let Some(skin) = &this.skin {
+                                                            skin.latin_label(
+                                                                text,
+                                                                if doc.selected(i) {
+                                                                    0xffffff
+                                                                } else {
+                                                                    0xbdbdbd
+                                                                },
+                                                                4.,
+                                                            )
+                                                        } else {
+                                                            div().truncate().child(text.clone())
+                                                        }
+                                                    }),
+                                            )
+                                            .when(this.skin.is_none(), |d| {
+                                                d.child(
+                                                    div()
+                                                        .text_xs()
+                                                        .text_color(rgb(workbench::MUTED))
+                                                        .child(e.kind.clone()),
+                                                )
+                                            })
+                                            .when_some(this.skin.as_ref(), |mut d, skin| {
+                                                for (key, value) in
+                                                    [("visible", "false"), ("locked", "true")]
+                                                {
+                                                    let marked = e
+                                                        .attrs
+                                                        .get(key)
+                                                        .is_some_and(|v| v == value);
+                                                    d = d.child(
+                                                        div()
+                                                            .flex_none()
+                                                            .w(px(if key == "visible" {
+                                                                20.
+                                                            } else {
+                                                                24.
+                                                            }))
+                                                            .h_full()
+                                                            .border_l_1()
+                                                            .border_color(rgb(0x555555))
+                                                            .flex()
+                                                            .items_center()
+                                                            .justify_center()
+                                                            .text_color(rgb(0xbdbdbd))
+                                                            .child(skin.layer_status(key, marked)),
+                                                    );
                                                 }
-                                                window.focus(&this.canvas_focus);
-                                            }
-                                        }))
-                                })
-                                .collect()
-                        }),
-                    )
-                    .track_scroll(self.preview.stage.scroll.clone())
-                    .flex_1(),
-                );
+                                                d
+                                            })
+                                            .on_click(cx.listener(move |this, _, window, cx| {
+                                                if this.leave(cx) {
+                                                    if window.modifiers().shift {
+                                                        this.ws.toggle_selection(display);
+                                                    } else {
+                                                        this.ws.select_only(i);
+                                                    }
+                                                    window.focus(&this.canvas_focus);
+                                                }
+                                            }))
+                                    })
+                                    .collect()
+                            }),
+                        )
+                        .track_scroll(self.preview.stage.scroll.clone())
+                        .flex_1(),
+                    );
             }
         } else {
             nodes = nodes.child(heading("从资源库打开组件".into()));
@@ -1763,7 +2095,10 @@ impl Render for Editor {
             .size_full()
             .flex()
             .flex_col()
-            .bg(rgb(workbench::BASE))
+            .bg(rgb(self
+                .skin
+                .as_ref()
+                .map_or(workbench::BASE, |s| s.background)))
             .text_color(rgb(workbench::INK))
             .text_size(px(13.))
             .child(bar)
@@ -1773,6 +2108,7 @@ impl Render for Editor {
                     .flex_1()
                     .min_h_0()
                     .gap_px()
+                    .when(self.skin.is_some(), |d| d.px(px(4.)).gap(px(6.)))
                     .when(!self.zen, |d| {
                         d.child(
                             div()
@@ -1780,13 +2116,24 @@ impl Render for Editor {
                                 .w(px(if compact && self.skin.is_none() {
                                     202.
                                 } else {
-                                    self.skin.as_ref().map_or(248., |s| s.left)
+                                    self.skin.as_ref().map_or(248., |s| s.dock_widths(width).0)
                                 }))
                                 .flex()
                                 .flex_col()
                                 .gap_px()
+                                .when(self.skin.is_some(), |d| d.gap(px(6.)))
                                 .child(self.library(cx))
-                                .child(self.component_browser(nodes, cx)),
+                                .child(
+                                    self.component_browser(nodes, window, cx)
+                                        .when(self.skin.is_some(), |d| {
+                                            d.flex_none().flex_basis(px(lower_dock))
+                                        }),
+                                )
+                                .when(self.skin.is_some(), |d| {
+                                    d.child(
+                                        self.thumbnail(cx).flex_none().flex_basis(px(lower_dock)),
+                                    )
+                                }),
                         )
                     })
                     .child(
@@ -1796,7 +2143,36 @@ impl Render for Editor {
                             .flex_1()
                             .min_w_0()
                             .overflow_hidden()
-                            .child(tabs)
+                            .when(self.skin.is_some(), |d| {
+                                d.border_r_1().border_color(rgb(0x292828))
+                            })
+                            .child(if self.skin.is_some() {
+                                div()
+                                    .relative()
+                                    .flex_none()
+                                    .child(
+                                        div()
+                                            .absolute()
+                                            .top_0()
+                                            .left_0()
+                                            .right_0()
+                                            .h(px(1.))
+                                            .bg(rgb(0x292828)),
+                                    )
+                                    .child(tabs)
+                                    .child(
+                                        div()
+                                            .absolute()
+                                            .bottom_0()
+                                            .left_0()
+                                            .right_0()
+                                            .h(px(1.))
+                                            .bg(rgb(0x292828)),
+                                    )
+                                    .into_any_element()
+                            } else {
+                                tabs.into_any_element()
+                            })
                             .child(
                                 div()
                                     .flex()
@@ -1808,7 +2184,7 @@ impl Render for Editor {
                                     .child(canvas.min_w_0()),
                             ),
                     )
-                    .when(!self.zen, |d| d.child(self.object_dock(compact, cx))),
+                    .when(!self.zen, |d| d.child(self.object_dock(width, compact, cx))),
             )
             .child(
                 div()
@@ -1823,10 +2199,18 @@ impl Render for Editor {
                     .text_color(rgb(workbench::MUTED))
                     .relative()
                     .when_some(self.skin.as_ref(), |d, s| {
-                        d.h(px(s.part("status", false).size[1] as f32))
-                            .child(s.part("status", false).fill())
+                        let bar = d
+                            .h(px(s.part("status", false).size[1] as f32))
+                            .bg(rgb(s.background));
+                        if self.status.is_empty() {
+                            bar
+                        } else {
+                            bar.child(s.part("status", false).fill())
+                        }
                     })
-                    .child(div().min_w_0().flex_1().truncate().child(path))
+                    .when(self.skin.is_none(), |d| {
+                        d.child(div().min_w_0().flex_1().truncate().child(path))
+                    })
                     .child(
                         div()
                             .max_w(gpui::relative(0.72))

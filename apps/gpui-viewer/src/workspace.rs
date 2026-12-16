@@ -125,6 +125,27 @@ impl Document {
             })
             .collect()
     }
+    // Preserve source indices when nested metadata or non-matches skip rows.
+    pub fn layer_rows(&self, query: &str) -> Vec<(usize, usize)> {
+        let query = query.trim().to_lowercase();
+        // Assign display indices before search hides rows. Canvas operations
+        // use those indices; property editing uses the full XML row instead.
+        self.elements
+            .iter()
+            .enumerate()
+            .filter(|(_, node)| node.depth == 1)
+            .enumerate()
+            .filter_map(|(index, (row, node))| {
+                (query.is_empty()
+                    || node.id.to_lowercase().contains(&query)
+                    || node
+                        .attrs
+                        .get("name")
+                        .is_some_and(|name| name.to_lowercase().contains(&query)))
+                .then_some((index, row))
+            })
+            .collect()
+    }
     pub fn selected(&self, row: usize) -> bool {
         row == self.node || self.extra.contains(&row)
     }
@@ -194,6 +215,7 @@ pub struct Document {
     pub controllers: Vec<controllers::Controller>,
     pub pages: BTreeMap<String, String>,
     clipboard: Option<canvas::Clipboard>,
+    property_clip: relations::PropertyClipboard,
     extra: std::collections::BTreeSet<usize>,
     fixed: HashSet<usize>,
     pub revision: u64,
@@ -243,6 +265,108 @@ impl Workspace {
         ws.filter("");
         ws
     }
+    /// Add one resource without invalidating entry handles held by open tabs,
+    /// favorites, drags and preview caches. Only the tree's display order changes.
+    pub fn create_sibling(
+        &mut self,
+        name: &str,
+        extension: Option<&str>,
+        size: [i32; 2],
+    ) -> Result<(), String> {
+        if !self.writable() {
+            return Err("请先打开目标目录中的可写组件".into());
+        }
+        let doc = self.doc().ok_or("未打开组件")?;
+        let entry = &self.entries[doc.entry];
+        let package = &self.project.packages[entry.package];
+        let dir = package.info.dir.clone();
+        let folder = package.info.resources[entry.resource].path.clone();
+        let reload = || -> Result<Project, String> {
+            let mut project =
+                Project::open_branch(&self.project.root, self.project.branch.as_deref())
+                    .map_err(|e| e.to_string())?;
+            project.journal_dir = self.project.journal_dir.clone();
+            Ok(project)
+        };
+        // Do not write against a stale package database. The editor uses both
+        // package and resource indices, so check the identities, not just counts.
+        let same_catalog = |other: &Project| {
+            self.project.packages.len() == other.packages.len()
+                && self
+                    .project
+                    .packages
+                    .iter()
+                    .zip(&other.packages)
+                    .all(|(a, b)| {
+                        a.info.id == b.info.id
+                            && a.info.dir == b.info.dir
+                            && a.info.resources.len() == b.info.resources.len()
+                            && a.info
+                                .resources
+                                .iter()
+                                .zip(&b.info.resources)
+                                .all(|(a, b)| {
+                                    a.id == b.id
+                                        && a.name == b.name
+                                        && a.path == b.path
+                                        && a.kind == b.kind
+                                        && a.branch_owned == b.branch_owned
+                                })
+                    })
+        };
+        let current = reload()?;
+        if !same_catalog(&current) {
+            return Err("资源目录已被外部修改，请重新打开工程".into());
+        }
+        let report = current
+            .create_component(&dir, name, &folder, size[0], size[1], extension)
+            .map_err(|e| e.to_string())?;
+        let updated =
+            reload().map_err(|e| format!("已创建 {}，重新读取资源目录失败：{e}", report.file))?;
+        let mut next = Self::new(updated);
+        // Rebuild package/resource offsets from persistent package ID + item ID.
+        let mut by_id = next
+            .entries
+            .drain(..)
+            .map(|e| {
+                (
+                    (
+                        next.project.packages[e.package].info.id.clone(),
+                        e.id.clone(),
+                    ),
+                    e,
+                )
+            })
+            .collect::<BTreeMap<_, _>>();
+        let missing = || format!("已创建 {}，资源目录有变动，请重新打开工程", report.file);
+        for e in &self.entries {
+            let key = (
+                self.project.packages[e.package].info.id.clone(),
+                e.id.clone(),
+            );
+            let remapped = by_id.remove(&key).ok_or_else(missing)?;
+            if remapped.path != e.path || remapped.component != e.component {
+                return Err(missing());
+            }
+            next.entries.push(remapped);
+        }
+        let added = by_id
+            .remove(&(package.info.id.clone(), report.id.clone()))
+            .ok_or_else(missing)?;
+        if !by_id.is_empty() {
+            return Err(missing());
+        }
+        let index = next.entries.len();
+        next.entries.push(added);
+        next.open(index)
+            .map_err(|e| format!("已创建 {}，打开失败：{e}", report.file))?;
+        self.project = next.project;
+        self.entries = next.entries;
+        self.tabs.append(&mut next.tabs);
+        self.active = self.tabs.len() - 1;
+        self.fold_library(Some(index));
+        Ok(())
+    }
     pub fn filter(&mut self, query: &str) {
         self.query = query.trim().to_lowercase();
         self.rebuild();
@@ -273,7 +397,9 @@ impl Workspace {
     fn rebuild(&mut self) {
         self.rows.clear();
         let mut seen = HashSet::new();
-        'item: for (i, e) in self.entries.iter().enumerate() {
+        let mut order: Vec<_> = self.entries.iter().enumerate().collect();
+        order.sort_by_cached_key(|(_, e)| e.path.to_lowercase());
+        'item: for (i, e) in order {
             if !e.path.to_lowercase().contains(&self.query)
                 && !e.id.to_lowercase().contains(&self.query)
             {
@@ -340,6 +466,7 @@ impl Workspace {
             controllers,
             pages,
             clipboard: None,
+            property_clip: Default::default(),
             extra: Default::default(),
             fixed,
             revision: 0,
@@ -461,7 +588,26 @@ impl Workspace {
         }
         Ok(true)
     }
+    pub fn renameable_layer(&self) -> Option<&str> {
+        let doc = self.doc()?;
+        let node = doc.elements.get(doc.node)?;
+        let name = node.attrs.get("name")?;
+        (self.writable()
+            && doc.selection().len() == 1
+            && doc.selected(doc.node)
+            && node.depth == 1
+            && !node.id.is_empty()
+            && !node
+                .attrs
+                .get("locked")
+                .is_some_and(|v| matches!(v.as_str(), "true" | "1"))
+            && editable("name", name))
+        .then_some(name.as_str())
+    }
     pub fn save(&mut self, key: &str, value: &str) -> Result<(), String> {
+        if key == "name" && self.renameable_layer().is_none() {
+            return Err("请单选可重命名的未锁定图层".into());
+        }
         let doc = self.doc().ok_or("未打开组件")?;
         let entry = &self.entries[doc.entry];
         let node = doc.elements.get(doc.node).ok_or("请选择元素")?;
@@ -572,6 +718,7 @@ impl Workspace {
                 doc.controllers=Document::controllers_for(&component);
                 doc.pages=doc.controllers.iter().map(|c|{let page=doc.pages.get(&c.name).filter(|id|c.choices.iter().any(|(v,_)|v==*id)).unwrap_or(&c.default);(c.name.clone(),page.clone())}).collect();
                 doc.clipboard=None;
+                doc.property_clip=Default::default();
             }
             if commands.iter().any(|c| matches!(c,Command::Struct(op) if matches!(op.op.as_str(),"motion"|"relation"|"unrelate"|"resize_layout"|"restore_layout"))){
                 doc.root_size=component.doc.root.attr("size").unwrap_or_default().to_string();
@@ -623,7 +770,8 @@ impl Workspace {
 pub fn editable(key: &str, value: &str) -> bool {
     matches!(
         key,
-        "text"
+        "name"
+            | "text"
             | "title"
             | "tooltips"
             | "prompt"

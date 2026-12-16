@@ -22,6 +22,94 @@ fn value(ws: &Workspace) -> &str {
     &ws.doc().unwrap().elements[0].attrs["text"]
 }
 #[test]
+fn create_component_preserves_resource_indices_and_history() {
+    let (dir, mut ws) = fixture();
+    open(&mut ws, "b1");
+    open(&mut ws, "a1");
+    ws.select_only(0);
+    let old = ws
+        .entries
+        .iter()
+        .map(|e| e.path.clone())
+        .collect::<Vec<_>>();
+    let path = dir.path().join("assets/Basic/Panel/A.xml");
+    let source = fs::read(&path).unwrap();
+    ws.save("text", "保留历史").unwrap();
+    let first = ws.doc().unwrap().entry;
+    for (idx, ext) in [
+        None,
+        Some("Button"),
+        Some("ComboBox"),
+        Some("Label"),
+        Some("ProgressBar"),
+        Some("Slider"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let name = format!("A{idx}New");
+        ws.create_sibling(&name, ext, [160, 30]).unwrap();
+        let doc = ws.doc().unwrap();
+        let added = doc.entry;
+        assert_eq!(doc.root_size, "160,30");
+        assert_eq!(ws.entries[added].path, format!("Basic/Panel/{name}.xml"));
+        let body =
+            fs::read_to_string(dir.path().join("assets").join(&ws.entries[added].path)).unwrap();
+        if let Some(extension) = ext {
+            assert!(body.contains(&format!("<{extension}/>")));
+        }
+        assert!(ws.create_sibling(&name, ext, [160, 30]).is_err());
+        assert_eq!(ws.doc().unwrap().entry, added);
+        ws.close();
+        assert_eq!(ws.doc().unwrap().entry, first);
+        for (i, path) in old.iter().enumerate() {
+            assert_eq!(&ws.entries[i].path, path);
+        }
+    }
+    ws.history(false).unwrap();
+    assert_eq!(fs::read(&path).unwrap(), source);
+    assert_eq!(ws.tabs.len(), 2);
+    assert_eq!(ws.entries[ws.tabs[0].entry].id, "b1");
+    assert!(ws.project.journal_dir.is_some());
+    assert!(ws.create_sibling("../outside", None, [20, 20]).is_err());
+}
+#[test]
+fn filtered_layer_selection_and_rename_use_source_indices() {
+    let (dir, mut ws) = fixture();
+    let path = dir.path().join("assets/Basic/Panel/A.xml");
+    let source = r#"<component size="130,60"><displayList><graph id="a" name="Other" xy="0,0"><relation target="" sidePair="width-width"/></graph><text id="b" name="Header" xy="2,1"/><graph id="c" name="Locked" xy="1,0" locked="true"/></displayList></component>"#;
+    fs::write(&path, source).unwrap();
+    open(&mut ws, "a1");
+    ws.select_only(0);
+    let rows = ws.doc().unwrap().layer_rows(" HEad ");
+    assert_eq!(rows.len(), 1);
+    let (display, i) = rows[0];
+    assert_eq!(display, 1);
+    assert_ne!(display, i);
+    assert_eq!(ws.doc().unwrap().elements[i].id, "b");
+    assert_eq!(ws.doc().unwrap().node, 0);
+    ws.toggle_selection(display);
+    assert!(ws.doc().unwrap().selected(i));
+    assert!(ws.doc().unwrap().selected(0));
+    assert!(ws.save("name", "Wrong").is_err());
+    let (_, locked) = ws.doc().unwrap().layer_rows("locked")[0];
+    ws.select_only(locked);
+    assert!(ws.save("name", "Wrong").is_err());
+    ws.select_only(i);
+    assert_eq!(ws.renameable_layer(), Some("Header"));
+    assert!(ws.save("name", "a\nb").is_err());
+    assert_eq!(fs::read_to_string(&path).unwrap(), source);
+    ws.save("name", "标题 & Header").unwrap();
+    let after = fs::read_to_string(&path).unwrap();
+    assert!(after.contains("标题 &amp; Header"));
+    assert_eq!(ws.doc().unwrap().layer_rows("标题"), vec![(display, i)]);
+    assert_eq!(ws.doc().unwrap().elements[i].id, "b");
+    ws.history(false).unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), source);
+    ws.history(true).unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), after);
+}
+#[test]
 fn canvas_tracks_topmost_visible_instance_and_saves_one_drag() {
     let (dir, mut ws) = fixture();
     let path = dir.path().join("assets/Basic/Panel/A.xml");
@@ -188,6 +276,63 @@ fn paste_conflict_preserves_external_bytes_and_history() {
     assert!(ws.paste().is_err());
     assert!(ws.doc().unwrap().undo.is_empty());
     assert_eq!(fs::read_to_string(&path).unwrap(), changed);
+}
+#[test]
+fn single_object_aligns_to_component_and_undo_restores_source() {
+    let (dir, mut ws) = fixture();
+    let file = dir.path().join("assets/Basic/Panel/A.xml");
+    let xml = r#"<component size="120,80"><displayList><graph id="a" xy="7,13" size="20,10" type="rect"/></displayList></component>"#;
+    fs::write(&file, xml).unwrap();
+    open(&mut ws, "a1");
+    ws.select_only(0);
+    let frame = fgui_render::Renderer::default()
+        .render(&ws.project, "Basic", "a1")
+        .unwrap();
+    assert!(ws.arrange(&frame.hits, Layout::Distribute(0)).is_err());
+    assert_eq!(fs::read_to_string(&file).unwrap(), xml);
+    for (axis, side, expected) in [
+        (0, 0, "0,13"),
+        (0, 1, "50,13"),
+        (0, 2, "100,13"),
+        (1, 0, "7,0"),
+        (1, 1, "7,35"),
+        (1, 2, "7,70"),
+    ] {
+        ws.arrange(&frame.hits, Layout::Align(axis, side)).unwrap();
+        assert_eq!(ws.doc().unwrap().elements[0].attrs["xy"], expected);
+        ws.history(false).unwrap();
+        assert_eq!(fs::read_to_string(&file).unwrap(), xml);
+    }
+}
+#[test]
+fn object_toolbar_insertions_round_trip() {
+    let (dir, mut ws) = fixture();
+    open(&mut ws, "a1");
+    let file = dir.path().join("assets/Basic/Panel/A.xml");
+    for (item, tag) in [
+        (Insert::RichText, "richtext"),
+        (Insert::InputText, "text"),
+        (Insert::List, "list"),
+        (Insert::Loader, "loader"),
+    ] {
+        let before = fs::read(&file).unwrap();
+        let count = ws.doc().unwrap().elements.len();
+        ws.insert(item, [7, 11]).unwrap();
+        let doc = ws.doc().unwrap();
+        let el = &doc.elements[doc.node];
+        assert_eq!(el.kind, tag);
+        if matches!(item, Insert::InputText) {
+            assert_eq!(el.attrs["input"], "true");
+        }
+        assert_eq!(el.attrs["xy"], "7,11");
+        assert_eq!(doc.elements.len(), count + 1);
+        let after = fs::read(&file).unwrap();
+        assert_ne!(before, after);
+        ws.history(false).unwrap();
+        assert_eq!(fs::read(&file).unwrap(), before);
+        ws.history(true).unwrap();
+        assert_eq!(fs::read(&file).unwrap(), after);
+    }
 }
 #[test]
 fn structure_round_trip_and_dependencies() {
@@ -514,6 +659,61 @@ fn relation_layout_preview_commit_and_history() {
         ws.history(false).unwrap();
     }
     assert_eq!(fs::read_to_string(file).unwrap(), xml);
+}
+#[test]
+fn inspector_clipboard_round_trip_and_conflict() {
+    let (dir, mut ws) = fixture();
+    let path = dir.path().join("assets/Basic/Panel/A.xml");
+    let xml = r#"<component size="180,90"><controller name="mode" pages="a,First,z,Second"/><displayList><graph id="a" xy="5,6" size="20,20" type="rect"><gearDisplay controller="mode" pages="a"/><relation target="" sidePair="right-right%,bottom-bottom"/></graph><graph id="b" xy="50,7" size="20,20" type="rect"/></displayList></component>"#;
+    fs::write(&path, xml).unwrap();
+    open(&mut ws, "a1");
+    ws.select_only(0);
+    for gear in [false, true] {
+        ws.copy_properties(gear).unwrap();
+        assert!(ws.paste_properties(gear).is_err());
+    }
+    let target = ws
+        .doc()
+        .unwrap()
+        .elements
+        .iter()
+        .position(|e| e.id == "b")
+        .unwrap();
+    for gear in [false, true] {
+        ws.select_only(target);
+        assert!(ws.can_paste_properties(gear));
+        ws.paste_properties(gear).unwrap();
+        let after = fs::read_to_string(&path).unwrap();
+        let suffix = after.split("id=\"b\"").nth(1).unwrap();
+        if gear {
+            assert!(suffix.contains("gearDisplay") && suffix.contains("pages=\"a\""));
+        } else {
+            assert!(suffix.contains("right-right%") && suffix.contains("bottom-bottom"));
+        }
+        assert!(!ws.can_paste_properties(gear));
+        assert!(ws.paste_properties(gear).is_err());
+        assert_eq!(fs::read_to_string(&path).unwrap(), after);
+        ws.history(false).unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), xml);
+        ws.history(true).unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), after);
+        ws.history(false).unwrap();
+    }
+    open(&mut ws, "b1");
+    for gear in [false, true] {
+        assert!(!ws.doc().unwrap().has_property_clip(gear));
+    }
+    ws.close();
+    for gear in [false, true] {
+        assert!(ws.doc().unwrap().has_property_clip(gear));
+    }
+    ws.change_controller("mode", ControlEdit::Rename("renamed".into()))
+        .unwrap();
+    assert!(!ws.doc().unwrap().has_property_clip(true));
+    ws.history(false).unwrap();
+    assert!(!ws.doc().unwrap().has_property_clip(true));
+    ws.history(true).unwrap();
+    assert!(!ws.doc().unwrap().has_property_clip(true));
 }
 #[test]
 fn relation_change_percent_remove_and_protect() {

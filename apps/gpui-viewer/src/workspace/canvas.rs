@@ -84,12 +84,22 @@ impl Workspace {
             rects.push((n, r[axis], r[axis + 2]));
         }
         let count = rects.len();
-        if count < 2 {
-            return Err("请至少选中两个元素".into());
+        if count == 0 {
+            return Err("请选择要排版的元素".into());
         }
         rects.sort_by_key(|r| r.1);
-        let left = rects[0].1;
-        let right = rects.iter().map(|r| r.1 + r.2).max().unwrap();
+        // A single object aligns against its component. Multiple objects
+        // share the bounds of their selection, including their pivots.
+        let (left, right) = if count == 1 && matches!(layout, Layout::Align(..)) {
+            let dimensions =
+                pair(&self.doc().ok_or("未打开组件")?.root_size).ok_or("组件尺寸无效")?;
+            if !(1.0..=65536.0).contains(&dimensions[axis]) {
+                return Err("组件尺寸超出范围".into());
+            }
+            (0, dimensions[axis].round() as i32)
+        } else {
+            (rects[0].1, rects.iter().map(|r| r.1 + r.2).max().unwrap())
+        };
         let mut commands = vec![];
         let space = rects[count - 1].1 - left - rects[..count - 1].iter().map(|r| r.2).sum::<i32>();
         let mut cursor = left;

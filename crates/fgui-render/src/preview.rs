@@ -313,6 +313,52 @@ impl Box2 {
         }
     }
 }
+/// Crop destination pixels, retaining the complete source UV range for the sprite.
+fn linear_fill(bounds: Box2, clip: Box2, method: &str, amount: f64, reverse: bool) -> Box2 {
+    let mut area = bounds;
+    let fraction = if amount.is_finite() {
+        amount.clamp(0., 1.)
+    } else {
+        1.
+    };
+    match method {
+        "horizontal" => {
+            area.w = (bounds.w as f64 * fraction).round() as i32;
+            if reverse {
+                area.x += bounds.w - area.w;
+            }
+        }
+        "vertical" => {
+            area.h = (bounds.h as f64 * fraction).round() as i32;
+            if reverse {
+                area.y += bounds.h - area.h;
+            }
+        }
+        _ => return clip,
+    }
+    clip.clip(area)
+}
+#[cfg(test)]
+#[test]
+fn linear_fill_keeps_origin_and_parent_clip() {
+    let bounds = Box2 {
+        x: 8,
+        y: 4,
+        w: 40,
+        h: 20,
+    };
+    let clip = Box2 {
+        x: 10,
+        y: 6,
+        w: 35,
+        h: 18,
+    };
+    let right = linear_fill(bounds, clip, "horizontal", 0.25, true);
+    assert_eq!((right.x, right.y, right.w, right.h), (38, 6, 7, 18));
+    let top = linear_fill(bounds, clip, "vertical", 0.5, false);
+    assert_eq!((top.x, top.y, top.w, top.h), (10, 6, 35, 8));
+    assert_eq!(linear_fill(bounds, clip, "horizontal", 0., false).w, 0);
+}
 pub(crate) fn num(s: Option<&str>, default: i32) -> i32 {
     s.and_then(|s| s.trim().parse::<f64>().ok())
         .filter(|n| n.is_finite())
@@ -1597,9 +1643,24 @@ impl<'a> Scene<'a> {
                     }
                     let mut t = color(tint.unwrap_or("#ffffff"));
                     t[3] = mul(t[3], alpha);
+                    let clip = if el.name == "image" {
+                        linear_fill(
+                            b,
+                            clip,
+                            el.attr("fillMethod").unwrap_or_default(),
+                            el.attr("fillAmount")
+                                .and_then(|v| v.parse().ok())
+                                .unwrap_or(1.),
+                            el.attr("fillOrigin") == Some("1"),
+                        )
+                    } else {
+                        clip
+                    };
                     let flip = el.attr("flip").unwrap_or_default();
-                    let horizontal = flip.contains("hz") || flip == "h";
-                    let vertical = flip.contains("vt") || flip == "v";
+                    let horizontal =
+                        flip.contains("hz") || matches!(flip, "h" | "horizontal" | "both");
+                    let vertical = flip.contains("vt") || matches!(flip, "v" | "vertical" | "both");
+
                     scene
                         .frame
                         .sprite(&img, b, clip, r, t, [horizontal, vertical]);

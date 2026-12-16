@@ -117,6 +117,38 @@ fn multi_selection_attributes_are_one_history_step() {
     assert_eq!(fs::read_to_string(&file).unwrap(), edited);
 }
 #[test]
+fn image_style_history_and_validation() {
+    let (dir, ws) = fixture();
+    let file = dir.path().join("assets/Basic/Panel/A.xml");
+    let source = r#"<component size="120,100"><displayList><image id="pic" name="pic" xy="0,0" size="20,20"/></displayList></component>"#;
+    fs::write(&file, source).unwrap();
+    let mut ws = Workspace::editor(ws.project);
+    open(&mut ws, "a1");
+    ws.select_only(0);
+    for (k, v) in [
+        ("flip", "bad"),
+        ("fillMethod", "custom"),
+        ("fillAmount", "0.5"),
+    ] {
+        assert!(ws.save(k, v).is_err());
+    }
+    for (k, v) in [
+        ("flip", "both"),
+        ("fillMethod", "horizontal"),
+        ("fillOrigin", "1"),
+        ("fillAmount", "0.25"),
+    ] {
+        ws.save(k, v).unwrap();
+    }
+    assert!(ws.save("fillAmount", "NaN").is_err());
+    assert!(ws.save("fillOrigin", "2").is_err());
+    for _ in 0..4 {
+        ws.history(false).unwrap();
+    }
+    assert!(!ws.any_dirty());
+    assert_eq!(fs::read_to_string(file).unwrap(), source);
+}
+#[test]
 fn text_fields_are_validated_and_reversible() {
     let (dir, mut ws) = fixture();
     open(&mut ws, "a1");
@@ -1826,6 +1858,39 @@ fn bezier_bakes_into_portable_spans_and_single_undo() {
         fs::read_to_string(dir.path().join("assets/Basic/Panel/A.xml")).unwrap(),
         locked
     );
+}
+#[test]
+fn mixed_path_roundtrip_protects_endpoints() {
+    let (dir, ws) = fixture();
+    let file = dir.path().join("assets/Basic/Panel/A.xml");
+    let original = r#"<component size="120,100"><displayList><graph id="g" type="rect" size="5,5" xy="10,5"/></displayList><transition name="arc"><item type="XY" target="g" time="0" duration="8" tween="true" ease="Linear" repeat="1" yoyo="true" startValue="10,5" endValue="90,5"/></transition></component>"#;
+    fs::write(&file, original).unwrap();
+    let mut ws = Workspace::editor(ws.project);
+    open(&mut ws, "a1");
+    let raw = "1,0,0,20,40,0,0,0,3,40,0,0,0,0,0,0,2,80,0,0,0,0,0,1";
+    let bad = ws
+        .motion_op("segments", "arc", 0, &raw.replace("2,80,0", "2,90,0"))
+        .unwrap();
+    assert!(ws.save_motion(bad).is_err());
+    assert!(!ws.any_dirty());
+    let op = ws.motion_op("segments", "arc", 0, raw).unwrap();
+    ws.save_motion(op).unwrap();
+    assert_eq!(fs::read_to_string(&file).unwrap(), original);
+    ws.history(false).unwrap();
+    assert!(!ws.any_dirty());
+    ws.history(true).unwrap();
+    ws.flush_tabs(&[0]).unwrap();
+    ws.close();
+    open(&mut ws, "a1");
+    let snap = ws.doc().unwrap().motion_snapshot(&ws).unwrap();
+    let clip = fgui_render::Transition::read(&snap).remove(0);
+    for (frame, expected) in [(2., "30,25"), (6., "70,5"), (14., "30,25")] {
+        assert_eq!(
+            clip.sample(&snap, frame).display_elements()[0].attrs["xy"],
+            expected
+        );
+    }
+    assert!(fs::read_to_string(file).unwrap().contains(raw));
 }
 #[test]
 fn native_path_save_reopen_reedit_and_clear() {

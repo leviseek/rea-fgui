@@ -438,6 +438,7 @@ impl Editor {
                     "图标" => self.ws.list_edit("icon", value),
                     "单项模板" => self.ws.list_edit("url", value),
                     "默认模板" => self.ws.list_edit("defaultItem", value),
+                    "布局" => self.ws.list_edit("layout", value),
                     "列距,行距" => self.ws.list_edit("gaps", value),
                     _ => Err("无效的列表操作".into()),
                 }
@@ -1367,6 +1368,11 @@ impl Editor {
                     .cloned()
                     .unwrap_or_default()
             }
+            "布局" => node
+                .attrs
+                .get("layout")
+                .cloned()
+                .unwrap_or_else(|| "col".into()),
             "列距,行距" => format!(
                 "{},{}",
                 node.attrs.get("colGap").map_or("0", String::as_str),
@@ -1765,7 +1771,13 @@ impl Editor {
                             "列表 · 选择模式" => {
                                 &["single", "multiple", "multipleSingleClick", "none"]
                             }
-                            "gearFontSize" => &["12", "14", "16", "18", "24", "32"],
+                            "gearFontSize" | "fontSize" => &["12", "14", "16", "18", "24", "32"],
+                            "leading" | "letterSpacing" => &["0", "1", "2", "3", "4", "8"],
+                            "flip" => &["none", "hz", "vt", "both"],
+                            "fillMethod" => &["none", "horizontal", "vertical"],
+                            "fillOrigin" => &["0", "1"],
+                            "fillAmount" => &["0", "0.25", "0.5", "0.75", "1"],
+                            "列表 · 布局" => &["col", "row", "flow_hz", "flow_vt"],
                             "align" => &["left", "center", "right"],
                             "vAlign" => &["top", "middle", "bottom"],
                             "bold" | "italic" | "underline" => &["true", "false"],
@@ -2037,6 +2049,39 @@ impl Editor {
             return Some(pane);
         }
         if matches!(kind, "image" | "component") {
+            if kind == "image"
+                && editable
+                && self
+                    .skin
+                    .as_ref()
+                    .is_none_or(|skin| !skin.has_object_fields(kind))
+            {
+                let mut controls = div().flex().flex_wrap().gap_1();
+                for (key, label, default) in [
+                    ("flip", "翻转", "none"),
+                    ("fillMethod", "填充", "none"),
+                    ("fillOrigin", "原点", "0"),
+                    ("fillAmount", "比例", "1"),
+                ] {
+                    if matches!(key, "fillOrigin" | "fillAmount")
+                        && !node
+                            .attrs
+                            .get("fillMethod")
+                            .is_some_and(|v| matches!(v.as_str(), "horizontal" | "vertical"))
+                    {
+                        continue;
+                    }
+                    let raw = node
+                        .attrs
+                        .get(key)
+                        .cloned()
+                        .unwrap_or_else(|| default.into());
+                    controls = controls.child(button(label).on_click(
+                        cx.listener(move |this, _, w, cx| this.edit_attribute(key, &raw, w, cx)),
+                    ));
+                }
+                pane = pane.child(controls);
+            }
             let owner = &self.ws.entries[doc.entry];
             let package = node
                 .attrs
@@ -2248,7 +2293,10 @@ impl Editor {
                             "font" | "leading" | "letterSpacing" | "fontSize" | "color"
                         ),
                         "list" | "tree" => matches!(key, "layout" | "columnGap" | "lineGap"),
-                        "image" => matches!(key, "color" | "fillMethod"),
+                        "image" => matches!(
+                            key,
+                            "color" | "flip" | "fillMethod" | "fillAmount" | "fillOrigin"
+                        ),
                         "component" => key == "pageController",
                         _ => false,
                     }

@@ -477,7 +477,7 @@ impl Workspace {
         }
         if matches!(
             op.kind.as_deref(),
-            Some("add" | "update" | "remove" | "bezier" | "path" | "clear_path")
+            Some("add" | "update" | "remove" | "bezier" | "path" | "clear_path" | "segments")
         ) {
             self.motion_draft(&op)?;
         }

@@ -336,9 +336,59 @@ impl Editor {
                                 })
                                 .child(v.region([164, 0, 56, 24]).opacity(0.65))
                                 .child(v.region([220, 0, 1, 24]))
-                                .child(v.region([221, 0, 23, 24]).opacity(0.65))
+                                .child({
+                                    let ctrl = v.region([221, 0, 23, 24]);
+                                    let selected =
+                                        self.ws.doc().filter(|_| self.ws.writable()).and_then(
+                                            |doc| {
+                                                let node = doc.elements.get(doc.node)?;
+                                                (doc.selection().len() == 1
+                                                    && node.depth == 1
+                                                    && !node.id.is_empty()
+                                                    && ("visible" == "locked"
+                                                        || !crate::workspace::locked(node)))
+                                                .then_some(doc.node)
+                                            },
+                                        );
+                                    if let Some(row) = selected {
+                                        ctrl.id("layer-header-visible")
+                                            .cursor_pointer()
+                                            .hover(|v| v.bg(rgb(0x454545)))
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                this.layer_flag(row, "visible", cx)
+                                            }))
+                                            .into_any_element()
+                                    } else {
+                                        ctrl.opacity(0.65).into_any_element()
+                                    }
+                                })
                                 .child(v.region([244, 0, 1, 24]))
-                                .child(v.region([245, 0, 35, 24]).opacity(0.65)),
+                                .child({
+                                    let ctrl = v.region([245, 0, 35, 24]);
+                                    let selected =
+                                        self.ws.doc().filter(|_| self.ws.writable()).and_then(
+                                            |doc| {
+                                                let node = doc.elements.get(doc.node)?;
+                                                (doc.selection().len() == 1
+                                                    && node.depth == 1
+                                                    && !node.id.is_empty()
+                                                    && ("locked" == "locked"
+                                                        || !crate::workspace::locked(node)))
+                                                .then_some(doc.node)
+                                            },
+                                        );
+                                    if let Some(row) = selected {
+                                        ctrl.id("layer-header-locked")
+                                            .cursor_pointer()
+                                            .hover(|v| v.bg(rgb(0x454545)))
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                this.layer_flag(row, "locked", cx)
+                                            }))
+                                            .into_any_element()
+                                    } else {
+                                        ctrl.opacity(0.65).into_any_element()
+                                    }
+                                }),
                         )
                     },
                 );

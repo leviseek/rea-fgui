@@ -138,6 +138,218 @@ mod tests {
         );
     }
 }
+
+/// A segment is encoded on its starting knot; the endpoint belongs to the next segment.
+/// Editing one segment must not reconstruct unrelated control points or smooth flags.
+#[derive(Clone)]
+pub struct Segments {
+    rows: Vec<PathKnot>,
+}
+fn lerp(a: [f64; 2], b: [f64; 2], t: f64) -> [f64; 2] {
+    [0, 1].map(|i| a[i] + (b[i] - a[i]) * t)
+}
+impl Segments {
+    pub fn open(raw: &str) -> Result<Self, String> {
+        let rows = parse_path(raw)?;
+        if rows[0].point != [0., 0.] || rows[..rows.len() - 1].iter().any(|k| k.kind == 0) {
+            return Err("仅支持从原点开始的直线和贝塞尔路径".into());
+        }
+        Ok(Self { rows })
+    }
+    pub fn count(&self) -> usize {
+        self.rows.len() - 1
+    }
+    pub fn knots(&self) -> &[PathKnot] {
+        &self.rows
+    }
+    pub fn encode(&self) -> String {
+        self.rows
+            .iter()
+            .map(|k| {
+                format!(
+                    "{},{},{},{},{},{},{},{}",
+                    k.kind,
+                    k.point[0],
+                    k.point[1],
+                    k.first[0],
+                    k.first[1],
+                    k.second[0],
+                    k.second[1],
+                    u8::from(k.smooth)
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(",")
+    }
+    pub fn check_ends(&self, origin: &str, end: &str) -> Result<(), String> {
+        let a = point(origin)?;
+        let b = point(end)?;
+        let z = self.rows[self.count()].point;
+        if (0..2).any(|i| (a[i] + z[i] - b[i]).abs() > 0.0001) {
+            return Err("路径终点与补间不一致".into());
+        }
+        Ok(())
+    }
+    pub fn split(&mut self, i: usize) -> Result<(), String> {
+        if i >= self.count() || self.rows.len() >= 512 {
+            return Err("无法继续添加节点".into());
+        }
+        let mut a = self.rows[i].clone();
+        let b = self.rows[i + 1].point;
+        let mut n = PathKnot {
+            point: lerp(a.point, b, 0.5),
+            kind: a.kind,
+            first: [0.; 2],
+            second: [0.; 2],
+            smooth: false,
+        };
+        // de Casteljau subdivision preserves the exact locus, including asymmetric curves.
+        if a.kind == 2 {
+            let q = lerp(a.point, a.first, 0.5);
+            let r = lerp(a.first, a.second, 0.5);
+            let s = lerp(a.second, b, 0.5);
+            a.first = q;
+            a.second = lerp(q, r, 0.5);
+            n.first = lerp(r, s, 0.5);
+            n.second = s;
+            n.point = lerp(a.second, n.first, 0.5);
+            n.smooth = true;
+        } else if a.kind == 1 {
+            n.first = lerp(a.first, b, 0.5);
+            a.first = lerp(a.point, a.first, 0.5);
+            n.point = lerp(a.first, n.first, 0.5);
+        }
+        self.rows[i] = a;
+        self.rows.insert(i + 1, n);
+        Ok(())
+    }
+    pub fn remove_join(&mut self, i: usize) -> Result<(), String> {
+        if i + 1 >= self.count() {
+            return Err("只能移除中间节点".into());
+        }
+        let n = self.rows.remove(i + 1);
+        let a = &mut self.rows[i];
+        if a.kind == 2 && n.kind == 2 {
+            a.second = n.second;
+        }
+        Ok(())
+    }
+    pub fn set_kind(&mut self, i: usize, kind: u8) -> Result<(), String> {
+        if i >= self.count() || !(1..=3).contains(&kind) {
+            return Err("路径段类型无效".into());
+        }
+        let b = self.rows[i + 1].point;
+        let a = &mut self.rows[i];
+        if a.kind == kind {
+            return Ok(());
+        }
+        let old = a.first;
+        if kind == 2 {
+            if a.kind == 1 {
+                a.first = lerp(a.point, old, 2. / 3.);
+                a.second = lerp(b, old, 2. / 3.);
+            } else {
+                a.first = lerp(a.point, b, 1. / 3.);
+                a.second = lerp(a.point, b, 2. / 3.);
+            }
+        }
+        if kind == 1 {
+            a.first = if a.kind == 2 {
+                lerp(a.first, a.second, 0.5)
+            } else {
+                lerp(a.point, b, 0.5)
+            };
+        }
+        a.kind = kind;
+        Ok(())
+    }
+    pub fn move_join(&mut self, i: usize, pos: [f64; 2]) -> Result<(), String> {
+        if i + 1 >= self.count() || pos.iter().any(|v| !v.is_finite() || v.abs() > 131072.) {
+            return Err("请选择有效的中间节点".into());
+        }
+        let mut next = self.clone();
+        let old = next.rows[i + 1].point;
+        let shift = |v: [f64; 2]| [0, 1].map(|j| v[j] + (pos[j] - old[j]));
+        let left = &mut next.rows[i];
+        if left.kind == 2 {
+            left.second = shift(left.second)
+        } else if left.kind == 1 {
+            left.first = shift(left.first)
+        }
+        let right = &mut next.rows[i + 1];
+        if right.kind != 3 {
+            right.first = shift(right.first)
+        }
+        right.point = pos;
+        *self = Self::open(&next.encode())?;
+        Ok(())
+    }
+    pub fn handles(
+        &mut self,
+        i: usize,
+        left: [f64; 2],
+        right: [f64; 2],
+        linked: bool,
+    ) -> Result<(), String> {
+        if i >= self.count() {
+            return Err("无效路径段".into());
+        }
+        let mut next = self.clone();
+        let k = &mut next.rows[i];
+        let changed = [k.first != left, k.second != right];
+        if k.kind != 3 {
+            k.first = left;
+        }
+        if k.kind == 2 {
+            k.second = right;
+        }
+        if linked && self.rows[i].kind == 2 {
+            let reflect = |p: [f64; 2], v: [f64; 2]| [0, 1].map(|j| 2. * p[j] - v[j]);
+            if changed[0] && i > 0 && self.rows[i - 1].kind == 2 {
+                next.rows[i - 1].second = reflect(self.rows[i].point, left);
+                next.rows[i].smooth = true;
+            }
+            if changed[1] && i + 1 < self.count() && self.rows[i + 1].kind == 2 {
+                next.rows[i + 1].first = reflect(self.rows[i + 1].point, right);
+                next.rows[i + 1].smooth = true;
+            }
+        }
+        *self = Self::open(&next.encode())?;
+        Ok(())
+    }
+}
+#[cfg(test)]
+mod segment_tests {
+    use super::*;
+    #[test]
+    fn subdivide_link_and_convert() {
+        let mut path = Segments::open("2,0,0,0,80,80,80,0,2,80,0,1,2,3,4,1").unwrap();
+        let before = path.clone();
+        path.split(0).unwrap();
+        assert_eq!(path.knots()[1].point, [40., 60.]);
+        for n in 0..=20 {
+            let t = n as f64 / 20.;
+            let a = sample_path(before.knots(), t).unwrap();
+            let b = sample_path(path.knots(), t).unwrap();
+            for i in 0..2 {
+                assert!((a[i] - b[i]).abs() < 1e-9);
+            }
+        }
+        path.handles(0, [0., 40.], [10., 50.], true).unwrap();
+        assert_eq!(path.knots()[1].first, [70., 70.]);
+        path.move_join(0, [40., 62.]).unwrap();
+        assert_eq!(path.knots()[0].second, [10., 52.]);
+        assert_eq!(path.knots()[1].first, [70., 72.]);
+        assert!(path.remove_join(1).is_err());
+        path.set_kind(1, 3).unwrap();
+        path.set_kind(0, 1).unwrap();
+        let restored = Segments::open(&path.encode()).unwrap();
+        assert_eq!(restored.knots(), path.knots());
+        path.remove_join(0).unwrap();
+        assert_eq!(path.count(), 1);
+        assert_eq!(path.knots()[1], before.knots()[1]);
+    }
+}
 /// Segment weights are endpoint distances, matching GPath's Bezier parameterization.
 pub fn sample_path(knots: &[PathKnot], t: f64) -> Option<[f64; 2]> {
     let last = knots.last()?;

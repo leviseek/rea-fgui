@@ -745,6 +745,10 @@ impl Workspace {
                         | "alpha"
                         | "rotation"
                         | "lineSize"
+                        | "flip"
+                        | "fillMethod"
+                        | "fillAmount"
+                        | "fillOrigin"
                         | "cornerRadius"
                         | "fillColor"
                         | "lineColor"
@@ -778,6 +782,35 @@ impl Workspace {
             };
             if !ok {
                 return Err("无效文本属性值".into());
+            }
+        }
+        if matches!(key, "flip" | "fillMethod" | "fillAmount" | "fillOrigin") {
+            if node.kind != "image" {
+                return Err("请选择图片对象".into());
+            }
+            let linear = matches!(
+                node.attrs.get("fillMethod").map(String::as_str),
+                Some("horizontal" | "vertical")
+            );
+            let valid = match key {
+                "flip" => matches!(
+                    value,
+                    "none" | "hz" | "vt" | "both" | "horizontal" | "vertical"
+                ),
+                "fillMethod" => {
+                    matches!(value, "none" | "horizontal" | "vertical")
+                        && node
+                            .attrs
+                            .get("fillOrigin")
+                            .is_none_or(|v| matches!(v.as_str(), "0" | "1"))
+                }
+                "fillAmount" => {
+                    linear && value.parse::<f64>().is_ok_and(|n| (0.0..=1.0).contains(&n))
+                }
+                _ => linear && matches!(value, "0" | "1"),
+            };
+            if !valid {
+                return Err("请检查翻转方向或线性填充设置（原点 0/1，比例 0–1）".into());
             }
         }
         if old == Some(value) {
@@ -997,6 +1030,10 @@ pub fn editable(key: &str, value: &str) -> bool {
             | "fillColor"
             | "color"
             | "lineSize"
+            | "flip"
+            | "fillMethod"
+            | "fillAmount"
+            | "fillOrigin"
             | "cornerRadius"
             | "fontSize"
             | "font"

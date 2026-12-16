@@ -514,6 +514,11 @@ impl Editor {
                     .on_click(cx.listener(|this, _, _, cx| this.open_runtime(cx))),
             );
         }
+        let can_publish = !self.project_tools.publishing
+            && !self.unsaved()
+            && !self.changed_input(cx)
+            && self.ws.project.branch.is_none()
+            && self.target_package().is_some();
         for (id, action, enabled) in [
             (
                 "tbSaveAll",
@@ -526,13 +531,12 @@ impl Editor {
                 "导入素材",
                 self.ws.project.branch.is_none() && self.target_package().is_some(),
             ),
+            ("tbPublish", "发布当前包", can_publish),
+            ("tbPublishDesc", "当前包定义", can_publish),
             (
-                "tbPublish",
-                "发布当前包",
-                !self.project_tools.publishing
-                    && !self.unsaved()
-                    && self.ws.project.branch.is_none()
-                    && self.target_package().is_some(),
+                "tbPublishSettings",
+                "发布设置",
+                !self.project_tools.publishing && self.ws.project.branch.is_none(),
             ),
             (
                 "tbSave",
@@ -1205,7 +1209,10 @@ impl Skin {
                 "image",
                 &[
                     ("n71", "color", "color", "#ffffff"),
+                    ("n98", "flipHZ", "flip", "none"),
                     ("n87", "fillMethod", "fillMethod", "none"),
+                    ("n103", "fillOrigin", "fillOrigin", "0"),
+                    ("n100", "fillAmount", "fillAmount", "1"),
                 ],
             ),
             "component" => (
@@ -1216,6 +1223,7 @@ impl Skin {
                 "list",
                 &[
                     ("n17", "layout", "layout", "col"),
+                    ("n103", "repeatX", "lineItemCount", "0"),
                     ("n33", "lineGap", "lineGap", "0"),
                     ("n61", "columnGap", "colGap", "0"),
                 ],
@@ -1252,8 +1260,22 @@ impl Skin {
         let mut bottom = 0.;
         let mut top = None;
         for &(label, slot, key, default) in rows {
+            let (label, slot) = if key == "lineItemCount" {
+                match attrs.get("layout").map(String::as_str) {
+                    Some("flow_hz" | "flow_horizontal") => (label, slot),
+                    Some("flow_vt" | "flow_vertical") => ("n97", "repeatY"),
+                    _ => continue,
+                }
+            } else {
+                (label, slot)
+            };
             let rect = *view.rects.get(label)?;
             let [x, y, w, h] = *view.rects.get(slot)?;
+            let w = if slot == "flipHZ" {
+                view.rects.get("flipVT").map_or(w, |v| v[0] + v[2] - x)
+            } else {
+                w
+            };
             let first = *top.get_or_insert(y.min(rect[1]));
             let value = attrs
                 .get(key)
@@ -1268,9 +1290,14 @@ impl Skin {
                 .to_owned();
             let enabled = writable
                 && match kind {
-                    "list" | "tree" => key != "layout",
+                    "list" | "tree" => true,
                     "component" => false,
-                    "image" => key == "color" && attrs.contains_key(key),
+                    "image" => {
+                        !matches!(key, "fillOrigin" | "fillAmount")
+                            || attrs
+                                .get("fillMethod")
+                                .is_some_and(|v| matches!(v.as_str(), "horizontal" | "vertical"))
+                    }
                     _ => super::editable(key, &value),
                 };
             panel = panel.child(
@@ -1301,7 +1328,13 @@ impl Skin {
                         if !this.leave(cx) {
                             return;
                         }
-                        if matches!(key, "lineGap" | "colGap") {
+                        if key == "layout" {
+                            this.list_action("布局", window, cx);
+                        } else if key == "lineItemCount" {
+                            this.list_action("行列数量", window, cx);
+                        } else if key == "selectionMode" {
+                            this.list_action("选择模式", window, cx);
+                        } else if matches!(key, "lineGap" | "colGap") {
                             this.list_action("列距,行距", window, cx);
                         } else {
                             this.edit_attribute(key, &current, window, cx);

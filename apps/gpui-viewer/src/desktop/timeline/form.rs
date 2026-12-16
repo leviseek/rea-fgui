@@ -8,7 +8,7 @@ pub(in crate::desktop) struct Form {
     choice: usize,
     pub(super) fields: Vec<(&'static str, &'static str, Entity<TextInput>)>,
     pub(super) curve: curve::Curve,
-    last: Option<Vec<String>>,
+    pub(super) last: Option<Vec<String>>,
     pub(super) error: Option<String>,
 }
 impl Form {
@@ -20,6 +20,11 @@ impl Form {
     }
     fn command(&self, cx: &App) -> StructOp {
         let mut op = self.op.clone();
+        if self.curve.path.is_some() {
+            op.kind = Some("segments".into());
+            op.name = Some(self.edited_path(cx).map(|v| v.encode()).unwrap_or_default());
+            return op;
+        }
         for (key, _, input) in &self.fields {
             let value = input.read(cx).content.to_string();
             if *key == "volume" {
@@ -94,25 +99,37 @@ impl Editor {
                 };
                 let midpoint = read("time") + (read("duration") / 2.).floor();
                 curve.ends = curve::pair(a).zip(curve::pair(b)).map(|(a, b)| [a, b]);
+                let handles = if action == "path" {
+                    let result = (|| -> Result<_, String> {
+                        let raw = match item.attr("path") {
+                            Some(raw) => raw.to_owned(),
+                            None => fgui_model::motion_path::cubic(a, b, &format!("{a};{b}"))?,
+                        };
+                        let path = fgui_model::motion_path::Segments::open(&raw)?;
+                        path.check_ends(a, b)?;
+                        curve.origin = fgui_model::motion_path::point(a)?;
+                        curve.path = Some(path);
+                        Ok(curve.select_segment(0))
+                    })();
+                    match result {
+                        Ok(v) => v,
+                        Err(e) => {
+                            self.status = e;
+                            cx.notify();
+                            return;
+                        }
+                    }
+                } else {
+                    format!("{a};{b}")
+                };
                 values.push((
                     "name",
                     if action == "path" {
-                        "控制点 x1,y1;x2,y2 · 可重新编辑"
+                        "当前段 · 控制点（画布坐标）"
                     } else {
                         "控制点 x1,y1;x2,y2 · 应用后转为逐帧线性段"
                     },
-                    if let Some(raw) = item.attr("path") {
-                        match fgui_model::motion_path::controls(a, raw) {
-                            Ok(v) => v,
-                            Err(e) => {
-                                self.status = e;
-                                cx.notify();
-                                return;
-                            }
-                        }
-                    } else {
-                        format!("{a};{b}")
-                    },
+                    handles,
                 ));
                 if let Some(player) = &mut self.motion {
                     player.frame = midpoint;
@@ -394,10 +411,16 @@ impl Editor {
         }
         form.last = Some(values);
         form.error = None;
+        if form.curve.path.is_some() {
+            if let Err(e) = form.edited_path(cx) {
+                form.error = Some(e);
+                return;
+            }
+        }
         let op = form.command(cx);
         if !matches!(
             op.kind.as_deref(),
-            Some("add" | "update" | "bezier" | "path")
+            Some("add" | "update" | "bezier" | "path" | "segments")
         ) {
             return;
         }
@@ -425,7 +448,7 @@ impl Editor {
                         .and_then(|v| v.parse::<f64>().ok())
                         .unwrap_or(0.)
                 };
-                if !matches!(op.kind.as_deref(), Some("bezier" | "path")) {
+                if !matches!(op.kind.as_deref(), Some("bezier" | "path" | "segments")) {
                     p.frame = field("time") + (field("duration") / 2.).floor();
                 }
             }
@@ -436,6 +459,13 @@ impl Editor {
         let Some(form) = self.motion_form.as_ref() else {
             return;
         };
+        if save && form.curve.path.is_some() {
+            if let Err(e) = form.edited_path(cx) {
+                self.motion_form.as_mut().unwrap().error = Some(e);
+                cx.notify();
+                return;
+            }
+        }
         let op = form.command(cx);
         let action = op.kind.clone().unwrap_or_default();
         let mut name = op.element.clone();
@@ -471,6 +501,15 @@ impl Editor {
         let form = self.motion_form.as_ref().unwrap();
         let mut row = div().flex().flex_wrap().gap_2().items_center().text_xs();
         for (key, label, input) in &form.fields {
+            if *key == "name"
+                && form
+                    .curve
+                    .path
+                    .as_ref()
+                    .is_some_and(|p| p.knots()[form.curve.active].kind == 3)
+            {
+                continue;
+            }
             let width = if *key == "name" { 275. } else { 145. };
             row = row.child(div().w(px(width)).child(*label).child(input.clone()));
         }
@@ -503,7 +542,44 @@ impl Editor {
             }
             box_ = box_.child(row);
         }
-        if form.curve.ends.is_some() {
+        if let Some(path) = form.curve.path.as_ref() {
+            let i = form.curve.active;
+            let count = path.count();
+            let kind = path.knots()[i].kind;
+            let mut bar = div()
+                .id("curve-tools")
+                .flex()
+                .items_center()
+                .gap_1()
+                .overflow_x_scroll()
+                .text_xs()
+                .child(format!("第 {} / {} 段", i + 1, count));
+            for (label, available, active) in [
+                ("上一段", i > 0, false),
+                ("下一段", i + 1 < count, false),
+                ("插入节点", count < 511, false),
+                ("移除中间点", i + 1 < count, false),
+                ("直线", true, kind == 3),
+                ("二次", true, kind == 1),
+                ("三次", true, kind == 2),
+                ("镜像手柄", kind == 2 && count > 1, form.curve.linked),
+            ] {
+                if available {
+                    bar = bar.child(
+                        button(label)
+                            .when(active, |x| x.bg(rgb(0x226452)))
+                            .on_click(
+                                cx.listener(move |this, _, _, cx| this.path_action(label, cx)),
+                            ),
+                    );
+                }
+            }
+            box_ = box_.child(bar).child(
+                div()
+                    .text_xs()
+                    .child("绿色圆点可移动中间节点。橙、蓝手柄调整当前段；直线无手柄。"),
+            );
+        } else if form.curve.ends.is_some() {
             box_ =
                 box_.child(div().text_xs().child(
                     "拖动橙色起点手柄和蓝色终点手柄调整曲线，或输入坐标。取消可恢复原补间。",

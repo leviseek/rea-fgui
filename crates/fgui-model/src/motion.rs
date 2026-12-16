@@ -480,7 +480,7 @@ impl Component {
         if matches!(action, "delete" | "remove") && name != "删除" {
             return Err(bad("请输入“删除”确认"));
         }
-        if action == "path" || action == "clear_path" {
+        if matches!(action, "path" | "clear_path" | "segments") {
             let (slot, item) = clip
                 .elems()
                 .enumerate()
@@ -502,8 +502,20 @@ impl Component {
             } else {
                 let start = item.attr("startValue").unwrap_or("");
                 let end = item.attr("endValue").unwrap_or("");
-                let value = crate::motion_path::edit_controls(start, end, item.attr("path"), name)
-                    .map_err(Error::Invalid)?;
+                let value = if action == "segments" {
+                    if let Some(raw) = item.attr("path") {
+                        crate::motion_path::Segments::open(raw)
+                            .map_err(Error::Invalid)?
+                            .check_ends(start, end)
+                            .map_err(Error::Invalid)?;
+                    }
+                    let curve = crate::motion_path::Segments::open(name).map_err(Error::Invalid)?;
+                    curve.check_ends(start, end).map_err(Error::Invalid)?;
+                    name.to_string()
+                } else {
+                    crate::motion_path::edit_controls(start, end, item.attr("path"), name)
+                        .map_err(Error::Invalid)?
+                };
                 next.set_attr("path", &value);
             }
             *root

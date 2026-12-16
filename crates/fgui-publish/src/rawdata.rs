@@ -454,6 +454,9 @@ pub enum ChildKind {
         color: [u8; 4],
         flip: u8,
         fill_method: u8,
+        fill_origin: u8,
+        fill_clockwise: bool,
+        fill_amount: f32,
     },
     Text {
         font: Option<String>,
@@ -858,6 +861,9 @@ fn write_child_specific(buf: &mut WriteBuffer, child: &ChildDef, version: i32) {
             color,
             flip,
             fill_method,
+            fill_origin,
+            fill_clockwise,
+            fill_amount,
         } => {
             buf.write_bool(*has_color);
             if *has_color {
@@ -865,6 +871,11 @@ fn write_child_specific(buf: &mut WriteBuffer, child: &ChildDef, version: i32) {
             }
             buf.write_u8(*flip);
             buf.write_u8(*fill_method);
+            if *fill_method != 0 {
+                buf.write_u8(*fill_origin);
+                buf.write_bool(*fill_clockwise);
+                buf.write_f32(*fill_amount);
+            }
         }
         ChildKind::Text {
             font,
@@ -1953,6 +1964,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn image_fill_payload_survives_component_encoding() {
+        let xml = r#"<component size="30,10"><displayList><image id="pic" src="abc" xy="0,0" size="30,10" flip="both" fillMethod="horizontal" fillOrigin="1" fillClockwise="false" fillAmount="0.25"/></displayList></component>"#;
+        let def = crate::xmlcomponent::parse_component(xml, 7).unwrap();
+        let bytes = encode_component(&def, &mut WriteBuffer::new());
+        // Runtime image section: no tint, both flips, horizontal, reverse, counterclockwise, 1/4.
+        let payload = [0, 3, 1, 1, 0, 0x3e, 0x80, 0, 0];
+        assert!(bytes.windows(payload.len()).any(|b| b == payload));
+    }
+    #[test]
     fn tween_path_readback() {
         let xml = r#"<component size="100,80"><displayList/><transition name="arc"><item type="XY" time="0" tween="true" startValue="10,5" endValue="90,5" duration="8" path="2,0,0,0,80,80,80,0,2,80,0,0,0,0,0,0"/></transition></component>"#;
         let def = crate::xmlcomponent::parse_component(xml, 7).unwrap();
@@ -2075,6 +2095,9 @@ mod display_tests {
                     color: [0; 4],
                     flip: 0,
                     fill_method: 0,
+                    fill_origin: 0,
+                    fill_clockwise: true,
+                    fill_amount: 1.,
                 },
                 ..Default::default()
             }],
@@ -2241,6 +2264,9 @@ mod button_tests {
                 color: [0; 4],
                 flip: 0,
                 fill_method: 0,
+                fill_origin: 0,
+                fill_clockwise: true,
+                fill_amount: 1.,
             },
             ..Default::default()
         }

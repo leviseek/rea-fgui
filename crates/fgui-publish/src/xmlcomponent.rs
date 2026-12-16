@@ -197,6 +197,9 @@ fn parse_child(
                 color: parse_color_argb(color),
                 flip: flip_code(attr(e, "flip")),
                 fill_method: fill_code(attr(e, "fillMethod")),
+                fill_origin: int_attr(e, "fillOrigin", 0) as u8,
+                fill_clockwise: bool_attr(e, "fillClockwise", true),
+                fill_amount: float_attr(e, "fillAmount", 1.0),
             };
         }
         "richtext" => {

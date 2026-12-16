@@ -537,7 +537,11 @@ impl Editor {
                 let z = item.attr("endValue").unwrap_or("");
                 if fgui_model::motion_path::point(a).is_ok()
                     && fgui_model::motion_path::point(z).is_ok()
-                    && raw.is_none_or(|v| fgui_model::motion_path::controls(a, v).is_ok())
+                    && raw.is_none_or(|v| {
+                        fgui_model::motion_path::Segments::open(v)
+                            .and_then(|p| p.check_ends(a, z))
+                            .is_ok()
+                    })
                 {
                     bar =
                         bar.child(

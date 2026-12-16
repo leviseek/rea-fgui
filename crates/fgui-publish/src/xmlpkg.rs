@@ -1239,17 +1239,18 @@ fn generate_raw_data(
 }
 
 pub fn build(opts: &Options<'_>) -> Result<Package, Error> {
-    build_impl(opts, None)
+    build_impl(opts, None, false)
 }
 
 /// 带分支上下文的构建入口（见 [`crate::branch::BranchMode`]）。
 pub fn build_branch(opts: &Options<'_>, ctx: &BranchContext<'_>) -> Result<Package, Error> {
-    build_impl(opts, Some(ctx))
+    build_impl(opts, Some(ctx), false)
 }
 
-fn build_impl(
+pub(crate) fn build_impl(
     opts: &Options<'_>,
     branch_ctx: Option<&BranchContext<'_>>,
+    clockwise: bool,
 ) -> Result<Package, Error> {
     let proj = fgui_model::Project::open(opts.project)
         .map_err(|e| Error::Format(format!("打开工程 {} 失败：{e}", opts.project.display())))?;
@@ -1695,7 +1696,12 @@ fn build_impl(
                 &movie_atlas,
             )?;
             if let Some(png) = opts.atlas_png {
-                crate::atlas::write_atlas_pngs(&main_sources, &atlas_layout(&main_layout), png)?;
+                crate::atlas::write_oriented_pngs(
+                    &main_sources,
+                    &atlas_layout(&main_layout),
+                    png,
+                    clockwise,
+                )?;
             }
             let mut combined = Layout {
                 atlases: Vec::new(),
@@ -1772,7 +1778,12 @@ fn build_impl(
                 &movie_atlas,
             )?;
             if let Some(png) = opts.atlas_png {
-                crate::atlas::write_atlas_pngs(&sources, &atlas_layout(&layout), png)?;
+                crate::atlas::write_oriented_pngs(
+                    &sources,
+                    &atlas_layout(&layout),
+                    png,
+                    clockwise,
+                )?;
             }
             Some(layout)
         }

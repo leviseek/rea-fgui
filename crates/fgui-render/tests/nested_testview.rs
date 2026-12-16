@@ -141,6 +141,34 @@ fn sdk_nested_coordinates() {
     }
 }
 
+// Track the independent reference disagreement even when the strict check is skipped.
+// The SDK test above still requires the renderer to match every SDK sample exactly.
+#[test]
+fn official_traces_differ_only_at_known_child_edges() {
+    let sdk: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/motion/sdk-edges.json")).unwrap();
+    for (name, trace, known) in [
+        ("Mixed", ORIGINAL, [14, 18]),
+        ("Control", CONTROL, [14, 16]),
+    ] {
+        let official: [(f64, [i32; 4]); 22] = serde_json::from_str(trace).unwrap();
+        let reference: [(f64, [i32; 4]); 22] = serde_json::from_value(sdk[name].clone()).unwrap();
+        for (i, ((time, actual), (sdk_time, expected))) in
+            official.into_iter().zip(reference).enumerate()
+        {
+            assert_eq!(time, sdk_time);
+            for row in 0..4 {
+                let diff = expected[row] - actual[row];
+                if row == 1 && known.contains(&i) {
+                    assert!((0..=1).contains(&diff), "{name} sample {i}: {diff}");
+                } else {
+                    assert_eq!(diff, 0, "{name} sample {i} row {row}");
+                }
+            }
+        }
+    }
+}
+
 #[test]
 #[ignore = "Four TestView edges differ by one pixel from both SDK and native playback"]
 fn mixed_fps_strict_parity() {

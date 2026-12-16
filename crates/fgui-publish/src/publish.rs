@@ -57,8 +57,12 @@ pub fn from_xml(req: &Request) -> Result<Outcome, Error> {
         exclude: &exclude,
         branches: req.branches,
     };
+    // Old Cocos baselines also exist with Unity-style rects and atlas orientation.
+    let clockwise = req.rotated_wh
+        && fgui_model::createproject::read_project_meta(req.project)
+            .is_ok_and(|m| m.project_type.eq_ignore_ascii_case("CocosCreator"));
     let mut built = match req.branch_mode {
-        None => xmlpkg::build(&opts)?,
+        None => xmlpkg::build_impl(&opts, None, clockwise)?,
         Some(mode) => {
             let plan = crate::branch::discover(req.project, req.package)?;
             let ctx = crate::branch::BranchContext {
@@ -66,7 +70,7 @@ pub fn from_xml(req: &Request) -> Result<Outcome, Error> {
                 plan: &plan,
                 active: req.branch,
             };
-            xmlpkg::build_branch(&opts, &ctx)?
+            xmlpkg::build_impl(&opts, Some(&ctx), clockwise)?
         }
     };
     if let Some(map) = req.id_map {

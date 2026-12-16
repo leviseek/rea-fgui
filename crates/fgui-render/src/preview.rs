@@ -3,6 +3,7 @@ mod design;
 mod drag;
 pub(crate) mod movieclip;
 mod scroll;
+mod skeleton;
 use crate::{nine_slice, text::Fonts};
 use fgui_model::{Component, Package, Project, ResourceInfo};
 use fgui_xml::Element;
@@ -414,6 +415,7 @@ pub struct Renderer {
     pub list_selection: Option<(String, usize)>,
     images: HashMap<PathBuf, Arc<RgbaImage>>,
     movies: HashMap<PathBuf, Result<movieclip::MovieClip, String>>,
+    rigs: HashMap<PathBuf, Result<skeleton::Rig, String>>,
     movie_time: Option<u64>,
     next_movieclip: Option<u64>,
     fonts: Fonts,
@@ -1478,7 +1480,7 @@ impl<'a> Scene<'a> {
             let mut target = pkg;
             let mut id = el.attr("src");
             let mut pid = el.attr("pkg");
-            if el.name == "loader" {
+            if matches!(el.name.as_str(), "loader" | "loader3D") {
                 let url = host
                     .filter(|_| el.attr("name") == Some("icon"))
                     .and_then(|e| e.attr("icon"))
@@ -1509,7 +1511,7 @@ impl<'a> Scene<'a> {
             let mut child = None;
             if matches!(
                 el.name.as_str(),
-                "image" | "loader" | "component" | "movieclip"
+                "image" | "loader" | "loader3D" | "component" | "movieclip"
             ) {
                 let Some(r) = res else {
                     self.frame
@@ -1529,6 +1531,22 @@ impl<'a> Scene<'a> {
                         }
                         Err(_) => {
                             self.frame.warnings.insert(format!("component {}", r.name));
+                            continue;
+                        }
+                    }
+                } else if el.name == "loader3D"
+                    && matches!(r.kind.as_str(), "spine" | "dragonbones")
+                {
+                    match self.renderer.skeleton_image(target, r, el) {
+                        Ok(img) => {
+                            let size = [img.width() as i32, img.height() as i32];
+                            image = Some((img, r));
+                            size
+                        }
+                        Err(e) => {
+                            self.frame
+                                .warnings
+                                .insert(format!("loader3D {}: {e}", r.name));
                             continue;
                         }
                     }
@@ -1849,7 +1867,7 @@ impl<'a> Scene<'a> {
                     .and_then(|s| s.split(',').next())
                     .or_else(|| el.attr("color"));
                 if let Some((img, r)) = image {
-                    if el.name == "loader" {
+                    if matches!(el.name.as_str(), "loader" | "loader3D") {
                         let mut dw = r.width.unwrap_or(img.width() as i32);
                         let mut dh = r.height.unwrap_or(img.height() as i32);
                         if dw <= 0 || dh <= 0 {

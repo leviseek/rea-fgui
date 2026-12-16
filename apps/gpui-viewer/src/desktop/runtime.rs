@@ -746,9 +746,9 @@ impl Editor {
                         |bar| {
                             bar.child(
                                 button(if run.movie_paused.is_some() {
-                                    "继续序列帧"
+                                    "继续帧动画"
                                 } else {
-                                    "暂停序列帧"
+                                    "暂停帧动画"
                                 })
                                 .on_click(cx.listener(
                                     |this, _, _, cx| {

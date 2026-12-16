@@ -1100,6 +1100,104 @@ fn sdk_tweener_xy_alpha_color_yoyo_frame_reference() {
     }
 }
 #[test]
+#[ignore = "requires canonical UI and matching official PublishHandler output"]
+fn p1_official_ui_packages() {
+    let project = std::path::PathBuf::from(std::env::var_os("FGUI_UI").unwrap());
+    let reference = std::path::PathBuf::from(std::env::var_os("REA_P1_REFERENCE").unwrap());
+    let tmp = tempfile::tempdir().unwrap();
+    for full in [true, false] {
+        let all = publish_all(&project, tmp.path(), full).unwrap();
+        for pkg in ["Basic", "Builder"] {
+            let single = if full {
+                publish_package(&project, pkg, tmp.path())
+            } else {
+                publish_definition(&project, pkg, tmp.path())
+            }
+            .unwrap();
+            let definition = if reference.join(format!("{pkg}.bytes")).is_file() {
+                format!("{pkg}.bytes")
+            } else {
+                format!("{pkg}_fui.bytes")
+            };
+            for out in [&all, &single] {
+                let files = |dir: &std::path::Path| {
+                    fs::read_dir(dir)
+                        .unwrap()
+                        .map(|s| s.unwrap().file_name().into_string().unwrap())
+                        .filter(|s| {
+                            s.starts_with(&format!("{pkg}_")) || s == &format!("{pkg}.bytes")
+                        })
+                        .collect::<std::collections::BTreeSet<_>>()
+                };
+                let actual = files(out);
+                let expected = if full {
+                    files(&reference)
+                } else {
+                    std::collections::BTreeSet::from([definition.clone()])
+                };
+                assert_eq!(actual, expected);
+                for name in actual {
+                    let a = out.join(&name);
+                    let b = reference.join(&name);
+                    if name.ends_with(".png") {
+                        let a = image::open(a).unwrap().to_rgba8();
+                        let b = image::open(b).unwrap().to_rgba8();
+                        assert_eq!(a.dimensions(), b.dimensions(), "{name}");
+                        assert_eq!(
+                            a.pixels().zip(b.pixels()).filter(|(x, y)| x != y).count(),
+                            0,
+                            "{name}"
+                        );
+                    } else {
+                        let a = fs::read(a).unwrap();
+                        let b = fs::read(b).unwrap();
+                        assert!(
+                            a == b,
+                            "{name}: {} vs {} bytes first diff {:?}",
+                            a.len(),
+                            b.len(),
+                            a.iter().zip(&b).position(|(x, y)| x != y)
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn p1_branch_matches_official_definition_and_atlas() {
+    let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../crates/fgui-publish/tests/fixtures/branch");
+    let root = fixture.join("project");
+    let work = tempfile::tempdir().unwrap();
+    for only in [Some("Branch"), None] {
+        for atlas in [true, false] {
+            let out = publish_branch(&root, "dev", only, work.path(), atlas).unwrap();
+            let bytes = fs::read(out.join("Branch_fui.bytes")).unwrap();
+            let expected = fs::read(fixture.join("golden/merged.bytes")).unwrap();
+            assert!(
+                bytes == expected,
+                "{} vs {} bytes, first difference {:?}",
+                bytes.len(),
+                expected.len(),
+                bytes.iter().zip(&expected).position(|(a, b)| a != b)
+            );
+            let png = out.join("Branch_atlas0.png");
+            assert_eq!(png.exists(), atlas);
+            if atlas {
+                assert_eq!(
+                    image::open(png).unwrap().to_rgba8(),
+                    image::open(fixture.join("golden/merged_atlas0.png"))
+                        .unwrap()
+                        .to_rgba8()
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn active_branch_publishes_override_without_mutating_main() {
     let tmp = tempfile::tempdir().unwrap();
     fgui_model::createproject::create_project(tmp.path(), "Studio", "Unity").unwrap();

@@ -856,6 +856,7 @@ fn paint_atlas(
     sources: &std::collections::HashMap<&str, &AtlasSource>,
     atlas: &Item,
     sprites: &[&Sprite],
+    clockwise: bool,
 ) -> Result<RgbaImage> {
     let page_w = atlas.width as u32;
     let page_h = atlas.height as u32;
@@ -867,7 +868,11 @@ fn paint_atlas(
             .ok_or_else(|| Error::Format(format!("图集缺少 sprite 源 {id}")))?;
         let (img, _) = load_cropped(source)?;
         let img = if sprite.rotated {
-            image::imageops::rotate270(&img)
+            if clockwise {
+                image::imageops::rotate90(&img)
+            } else {
+                image::imageops::rotate270(&img)
+            }
         } else {
             img
         };
@@ -944,7 +949,7 @@ pub fn write_atlas_png(sources: &[AtlasSource], layout: &AtlasLayout, path: &Pat
         .iter()
         .filter(|s| s.atlas_id.as_deref() == atlas.id.as_deref())
         .collect();
-    let canvas = paint_atlas(&map, atlas, &sprites)?;
+    let canvas = paint_atlas(&map, atlas, &sprites, false)?;
     write_png_canonical(&canvas, path)
 }
 
@@ -953,6 +958,14 @@ pub fn write_atlas_pngs(
     sources: &[AtlasSource],
     layout: &AtlasLayout,
     main_path: &Path,
+) -> Result<()> {
+    write_oriented_pngs(sources, layout, main_path, false)
+}
+pub(crate) fn write_oriented_pngs(
+    sources: &[AtlasSource],
+    layout: &AtlasLayout,
+    main_path: &Path,
+    clockwise: bool,
 ) -> Result<()> {
     let map: std::collections::HashMap<&str, &AtlasSource> =
         sources.iter().map(|s| (s.id.as_str(), s)).collect();
@@ -977,7 +990,7 @@ pub fn write_atlas_pngs(
             .iter()
             .filter(|s| s.atlas_id.as_deref() == atlas.id.as_deref())
             .collect();
-        let canvas = paint_atlas(&map, atlas, &sprites)?;
+        let canvas = paint_atlas(&map, atlas, &sprites, clockwise)?;
         write_png_canonical(&canvas, &path)?;
     }
     Ok(())
@@ -1003,7 +1016,7 @@ pub fn write_atlas_pngs_named(
             .iter()
             .filter(|s| s.atlas_id.as_deref() == atlas.id.as_deref())
             .collect();
-        let canvas = paint_atlas(&map, atlas, &sprites)?;
+        let canvas = paint_atlas(&map, atlas, &sprites, false)?;
         write_png_canonical(&canvas, &path)?;
     }
     Ok(())

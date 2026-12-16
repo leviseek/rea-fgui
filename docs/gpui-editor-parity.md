@@ -2,7 +2,7 @@
 
 基线：2026-12-16，REA `eddf45c`，Windows，加载本机 Builder / Basic 皮肤。适用于 [rea-gpui-editor](../apps/gpui-viewer/Cargo.toml)。[浏览器版对齐表](editor-parity.md) 与 [共享内核记录](STATUS.md) 分开维护。
 
-**P0 官方重开**：6.1.4 已读回两层组移动、旋转对象平移、百分比位置切页和跨包图片，见末尾复验。表中“过（P0 样本）”仅指该样本中的子操作。原生骨骼预览（A06）和嵌套动效严格对照（T06）仍待处理。
+**P0 官方重开**：6.1.4 已读回两层组移动、旋转对象平移、百分比位置切页和跨包图片，见末尾复验。表中“过（P0 样本）”仅指该样本中的子操作。原生骨骼预览（A06）已覆盖基础 JSON 骨架；嵌套动效严格对照（T06）仍有差异。
 
 ## 怎么读
 
@@ -106,7 +106,7 @@
 | A03 | 序列帧资源设置 | 素材 → 资源设置 | 部分 | 资源 | 待 | 平滑和图集独立保存，不随帧历史撤销。见[设置](../apps/gpui-viewer/src/desktop/movieclip/settings.rs)。 |
 | A04 | 位图字体与 TTF | 新建位图字体、打开字体 | 部分 | 资源 | 待 | 独立图片字形可编辑；单页 BMFont 只读，TTF 信息窗口待查。`glyph_history_preview_source_and_external_conflict` |
 | A05 | Loader3D 绑定、动画选取 | 对象工具栏 → 3D 装载器 | 部分 | 文档 | 待 | Spine / DragonBones JSON 可列动画；.skel 只读版本和尺寸，手填动画名。`loader3d_bind_and_reject_missing_dependencies` |
-| A06 | 原生骨骼动画播放 | 运行预览 | 缺 | — | — | [原生版第 28、29 轮](../README.md) 只接绑定与属性；需分别验皮肤、循环、帧定位和遮罩。 |
+| A06 | 原生骨骼动画播放 | 运行预览 | 部分 | — | — | [骨骼测试](../crates/fgui-render/tests/skeleton.rs)：单页 PNG、Spine JSON region 与 DragonBones JSON image，平移、旋转、按帧定位和循环。未覆盖二进制、网格、遮罩、IK、多页与完整曲线。 |
 
 ## 6. 分支、多语言与发布
 
@@ -118,8 +118,8 @@
 | P02 | 主干差异与合并 | 工程分支 → 对照主干文件 | 部分 | 文档 | 待 | 主干普通属性和受限独立对象可同步至分支；反向整包合并待验。`branch_append_independent_leaves_and_undo_mixed_batch` |
 | P03 | 语言表、XML 导入导出与预览 | 文件 → 多语言 | 部分 | 资源、产物 | 待 | 主干导入，译文存 `.rea-locales`，单独导出，不随发布输出。`repeated_child_locale_is_scoped_to_runtime_and_roundtrips` |
 | P04 | 发布设置 | 文件 → 发布设置 | 部分 | 设置 | — | 范围和内容可记入 `.rea-publish-options`；官方设置全页签待核。`publish_options_reload_and_protect_changes` |
-| P05 | 发布当前包 / 全部包 / 仅定义 | 文件菜单；顶栏当前包定义 | 有 | 产物 | — | 先保存文档；从磁盘生成并读回定义。`native_project_flow` 覆盖单包；各入口产物需分别比对。 |
-| P06 | 活跃分支发布 | 分支窗口 → 发布 | 部分 | 产物 | — | 覆盖主干但不修改主干文件；多分支无主干资源需官方样本。`active_branch_publishes_override_without_mutating_main` |
+| P05 | 发布当前包 / 全部包 / 仅定义 | 文件菜单；顶栏当前包定义 | 有 | 产物 | — | 先保存文档；从磁盘生成并读回定义。`p1_official_ui_packages` 覆盖 Unity / CocosCreator 两种工程的单包、全部包、完整和仅定义。 |
+| P06 | 活跃分支发布 | 分支窗口 → 发布 | 部分 | 产物 | — | 覆盖主干但不修改主干文件；多分支无主干资源需官方样本。`p1_branch_matches_official_definition_and_atlas` 对照 dev 合并发布基准。 |
 | P07 | 发布时生成代码 | 原生发布流程 | 缺 | — | — | [原生发布说明](../README.md) 明确暂不生成代码。 |
 
 ## 7. 复验与更新
@@ -135,7 +135,7 @@ cargo test --locked --offline -p fgui-render --test motion_testview --test neste
 cargo test --locked --offline -p fgui-render --test nested_testview mixed_fps_strict_parity -- --ignored --nocapture
 ```
 
-- GPUI 常规测试 124 过、7 跳过（含独立官方重开准备程序）；另单跑上述两个窗口测试均通过，覆盖资源多选与导出、焦点、微调、预览、拖放、粘贴、删除和撤销。动效常规 4 过、1 跳过，严格项见 T06。
+- GPUI 常规测试 125 过、8 跳过（含独立官方重开准备程序和外部发布对照）；另单跑上述两个窗口测试均通过，覆盖资源多选与导出、焦点、微调、预览、拖放、粘贴、删除和撤销。动效常规 5 过、1 跳过，严格项见 T06。
 - 原生静态渲染：[复算工具](../crates/fgui-render/examples/sweep.rs)，本机 `out/audit-eddf45c-s_il2y63/results.json`。按预乘合成后通道容差 12、超差像素占比 ≤0.5%，287/287 通过；251 张无超差像素，61 张最大差值为零。
 - 窗口：`out/window-parity/round29-report.json` 仅同一 Card 场景，1320×800 / 1600×900 的 RGB 完全一致率 99.5467% / 99.6653%。发布：`out/gpui-g4ah/results.json` 对应的 6 对已有文件字节相同，只证明这些样本，不计作原生界面发布或官方重开的验收。
 
@@ -152,6 +152,12 @@ python scripts/gpui_p0_reopen.py D:/ai-work/fgui-agent/FairyGUI-Editor/ui
 - F05/F06/L04：组移动撤销、重做后草稿恢复；单项导出标记即时保存，组件 XML 在显式保存前未变。官方读到 exported=true，图片 URL 为 `ui://nk9ejx23gcza19`。未覆盖全部保存或批量标记的官方重开。
 - C03/C04/C07：旋转 30° 的对象移动到 (14,14)，角度不变；内外组及成员整体偏移 (5,3)，官方 groupId 链为 n3 → n4 → n6、n5 → n6。
 - I09：200×100 组件的第一页保留 (50,30)，第二页从 (100,75) 移至 (110,70)，保存为 `110,70,0.55,0.7`。锁定成员、循环组和坏比例拒绝写入见 `p0_invalid_drag_never_partially_writes`。
+
+### P1 复验（ca27181 后工作树）
+
+- P05：官方 PublishHandler 在隔离工程发布 Basic 与 Builder。以同一目录下的 project、published 分别设置 FGUI_UI、REA_P1_REFERENCE，运行上面的 GPUI 测试命令，追加 `p1_official_ui_packages -- --ignored`。Unity 记录在 `out/gpui-p1-6lyemibu`，CocosCreator 在 `out/gpui-p1-7up1be_r`。检查这两包的文件清单、定义字节和所有图集 RGBA。P06 用仓库内 dev 合并发布官方基准，未重采分支。
+- A06：运行 `cargo test --locked --offline -p fgui-render --test skeleton`；Spine / DragonBones 合成动画测试通过，MiniSpine 单区域静态图与官方 TestView 16×16 参考图逐像素一致。运行预览的帧动画按钮共用序列帧和骨骼时钟。
+- T06：同一时刻两套参考坐标不同。第二实例 Mixed 第 14、18 帧，Control 第 14、16 帧，TestView 的左边界依次为 8、8、8、24，SDK 为 9、9、9、25。保留 SDK 采样和独立严格断言，待补采子实例实际时钟。
 
 ### 下一批验收（真实业务样本与官方同手势）
 

@@ -887,7 +887,15 @@ fn publish_into(
     atlas_output: bool,
     overlay: Option<&Project>,
 ) -> Result<(), String> {
-    let out = destination.join(format!("{dir}_fui.bytes"));
+    let meta = fgui_model::createproject::read_project_meta(root).ok();
+    let cocos = meta
+        .as_ref()
+        .is_some_and(|m| m.project_type.eq_ignore_ascii_case("CocosCreator"));
+    let out = destination.join(if cocos {
+        format!("{dir}.bytes")
+    } else {
+        format!("{dir}_fui.bytes")
+    });
     let scratch = if atlas_output {
         None
     } else {
@@ -908,7 +916,8 @@ fn publish_into(
         branch_mode: overlay.map(|_| fgui_publish::branch::BranchMode::Merged),
         branch: overlay.and_then(|p| p.branch.as_deref()),
         id_map: None,
-        rotated_wh: true,
+        // Unity stores the unrotated dimensions, CocosCreator uses packed dimensions.
+        rotated_wh: !meta.is_some_and(|m| m.project_type.eq_ignore_ascii_case("Unity")),
     })
     .map_err(|e| e.to_string())?;
     let bytes = std::fs::read(&out).map_err(|e| e.to_string())?;

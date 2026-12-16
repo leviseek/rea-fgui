@@ -19,6 +19,17 @@ impl Project {
             self.discard_component_draft(path);
         }
     }
+    /// Preserve a single overlay (including absence) for fallible multi-step editor actions.
+    pub fn draft_checkpoint(&self, path: &Path) -> impl FnOnce(&mut Self) + use<> {
+        let path = path.to_owned();
+        let original = self.overlays.get(&path).cloned();
+        move |project| match original {
+            Some(xml) => {
+                project.overlays.insert(path, xml);
+            }
+            None => project.discard_component_draft(&path),
+        }
+    }
     pub fn discard_component_draft(&mut self, path: &Path) {
         self.overlays.remove(path);
     }

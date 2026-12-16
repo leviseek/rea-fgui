@@ -6,10 +6,16 @@ use plugin_host::{
 };
 use std::path::Path;
 
+struct Checkpoint {
+    index: usize,
+    original: Document,
+    restore: Box<dyn FnOnce(&mut Project)>,
+}
 pub(crate) struct Session<'a> {
     ws: &'a mut Workspace,
     original: (usize, usize),
-    selected: Option<(usize, usize)>,
+    before: Option<Checkpoint>,
+    edits: usize,
     changes: BTreeMap<(usize, String), Command>,
     urls: std::collections::HashMap<String, usize>,
     calls: usize,
@@ -27,7 +33,8 @@ impl Workspace {
         Session {
             original: (self.active, self.tabs.len()),
             ws: self,
-            selected: None,
+            before: None,
+            edits: 0,
             changes: BTreeMap::new(),
             urls,
             calls: 0,
@@ -39,6 +46,10 @@ impl Workspace {
 impl Drop for Session<'_> {
     fn drop(&mut self) {
         if !self.committed {
+            if let Some(before) = self.before.take() {
+                (before.restore)(&mut self.ws.project);
+                self.ws.tabs[before.index] = before.original;
+            }
             self.ws.tabs.truncate(self.original.1);
             self.ws.active = self.original.0;
         }
@@ -51,18 +62,132 @@ fn stem(name: &str) -> &str {
         .unwrap_or(name)
 }
 impl Session<'_> {
-    pub(crate) fn commit(mut self) -> Result<(), String> {
+    fn checkpoint(&mut self, url: &str) -> LuaResult<()> {
+        let index = self.ws.active;
+        let doc = self
+            .ws
+            .tabs
+            .get_mut(index)
+            .ok_or_else(|| Error::runtime("未打开文档"))?;
+        if !self.ws.buffered || self.urls.get(url) != Some(&doc.entry) || !doc.pending.is_empty() {
+            return Err(Error::runtime("仅可操作无暂存属性的活动草稿"));
+        }
+        if self.before.is_none() {
+            // Move history out of the working tab before cloning: the original stacks can be large.
+            let undo = std::mem::take(&mut doc.undo);
+            let redo = std::mem::take(&mut doc.redo);
+            let mut original = doc.clone();
+            original.undo = undo;
+            original.redo = redo;
+            self.before = Some(Checkpoint {
+                index,
+                original,
+                restore: Box::new(self.ws.project.draft_checkpoint(&doc.path)),
+            });
+        }
+        self.edits += 1;
+        if self.edits > 512 {
+            return Err(Error::runtime("单次插件操作超过 512 次"));
+        }
+        Ok(())
+    }
+    fn flush(&mut self) -> Result<(), String> {
         if !self.changes.is_empty() {
             self.ws.apply(
                 std::mem::take(&mut self.changes).into_values().collect(),
                 None,
             )?;
         }
-        if let Some((_, row)) = self.selected {
-            self.ws.select_only(row);
+        Ok(())
+    }
+    pub(crate) fn commit(mut self) -> Result<(), String> {
+        self.flush()?;
+        if let Some(mut before) = self.before.take() {
+            let doc = &mut self.ws.tabs[before.index];
+            if doc.undo.is_empty() {
+                doc.redo = before.original.redo;
+            } else {
+                // Each individual inverse is already in undo order. Reverse only the steps.
+                let inverse = doc.undo.drain(..).rev().flatten().collect();
+                before.original.undo.push(inverse);
+            }
+            doc.undo = before.original.undo;
         }
         self.committed = true;
         Ok(())
+    }
+    fn edit(&mut self, lua: &Lua, op: &str, args: MultiValue) -> LuaResult<Value> {
+        let (url, args) = <(String, MultiValue)>::from_lua_multi(args, lua)?;
+        self.checkpoint(&url)?;
+        self.flush().map_err(Error::runtime)?;
+        match op {
+            "insert" => {
+                let (kind, x, y, index) =
+                    <(String, i32, i32, Option<usize>)>::from_lua_multi(args, lua)?;
+                let count = self
+                    .ws
+                    .doc()
+                    .unwrap()
+                    .elements
+                    .iter()
+                    .filter(|e| e.depth == 1)
+                    .count();
+                if index.is_some_and(|i| i > count)
+                    || x.unsigned_abs() > 65536
+                    || y.unsigned_abs() > 65536
+                {
+                    return Err(Error::runtime("插入位置或索引越界"));
+                }
+                let item = match kind.as_str() {
+                    "text" => Insert::Text,
+                    "richtext" => Insert::RichText,
+                    "inputtext" => Insert::InputText,
+                    "graph" => Insert::Graph,
+                    "loader" => Insert::Loader,
+                    "loader3D" => Insert::Loader3D,
+                    "list" => Insert::List,
+                    _ => Insert::Resource(
+                        self.resolve(&kind)
+                            .ok_or_else(|| Error::runtime("对象类型或资源 URL 无效"))?,
+                    ),
+                };
+                self.ws.insert_at(item, [x, y], index)
+            }
+            "copy" => self.ws.copy_selection(),
+            "paste" => self.ws.paste(),
+            "delete" => self.ws.remove_selected(),
+            "gear" | "gearValue" => {
+                let (kind, value) = <(String, Option<String>)>::from_lua_multi(args, lua)?;
+                if op == "gear" {
+                    self.ws.bind_gear(&kind, value.as_deref())
+                } else {
+                    self.ws.save_gear(
+                        &kind,
+                        value.as_deref().ok_or_else(|| Error::runtime("缺少页值"))?,
+                    )
+                }
+            }
+            "control" => {
+                let (action, name, arg) =
+                    <(String, String, Option<String>)>::from_lua_multi(args, lua)?;
+                let value = || arg.clone().ok_or_else(|| Error::runtime("缺少控制器参数"));
+                match action.as_str() {
+                    "create" => self.ws.change_controller("", ControlEdit::Create(name)),
+                    "remove" => self.ws.change_controller(&name, ControlEdit::Remove),
+                    "addPage" => self.ws.change_controller(&name, ControlEdit::Add(value()?)),
+                    "renamePage" => self
+                        .ws
+                        .change_controller(&name, ControlEdit::PageName(value()?)),
+                    "default" => self.ws.change_controller(&name, ControlEdit::Default),
+                    "removePage" => self.ws.change_controller(&name, ControlEdit::RemovePage),
+                    "switch" => self.ws.switch_page(&name, &value()?),
+                    _ => return Err(Error::runtime("不支持的控制器操作")),
+                }
+            }
+            _ => return Err(Error::runtime("未知结构操作")),
+        }
+        .map_err(Error::runtime)?;
+        Ok(Value::Nil)
     }
     fn resolve(&self, url: &str) -> Option<usize> {
         if let Some(i) = self.urls.get(url) {
@@ -94,6 +219,9 @@ impl EditorApi for Session<'_> {
         let ws = &*self.ws;
         let pkgs = &ws.project.packages;
         match op.as_str() {
+            "insert" | "copy" | "paste" | "delete" | "control" | "gear" | "gearValue" => {
+                self.edit(lua, &op, args)
+            }
             "count" => pkgs.len().into_lua(lua),
             "project" => match String::from_lua_multi(args, lua)?.as_str() {
                 "opened" => true.into_lua(lua),
@@ -192,7 +320,7 @@ impl EditorApi for Session<'_> {
                     }
                     let previous = ws.doc().map(|_| ws.active);
                     if activate != Some(false)
-                        && (!self.changes.is_empty() || self.selected.is_some())
+                        && self.before.is_some()
                         && ws.doc().is_some_and(|d| d.entry != index)
                     {
                         return Err(Error::runtime("选择或编辑后不能切换文档"));
@@ -247,6 +375,28 @@ impl EditorApi for Session<'_> {
                     root.set("width", w)?;
                     root.set("height", h)?;
                 }
+                let controllers = lua.create_table()?;
+                controllers.set("Count", doc.controllers.len())?;
+                for (i, controller) in doc.controllers.iter().enumerate() {
+                    let c = lua.create_table()?;
+                    c.set("name", controller.name.as_str())?;
+                    let pages = lua.create_table()?;
+                    pages.set("Count", controller.choices.len())?;
+                    for (j, (id, name)) in controller.choices.iter().enumerate() {
+                        let page = lua.create_table()?;
+                        page.set("id", id.as_str())?;
+                        page.set("name", name.as_str())?;
+                        pages.set(j, page)?;
+                        if doc.pages.get(&controller.name) == Some(id) {
+                            c.set("selectedIndex", j)?;
+                            c.set("selectedPageId", id.as_str())?;
+                            c.set("selectedPage", name.as_str())?;
+                        }
+                    }
+                    c.set("pages", pages)?;
+                    controllers.set(i, c)?;
+                }
+                root.set("controllers", controllers)?;
                 t.set("content", root)?;
                 t.into_lua(lua)
             }
@@ -279,15 +429,10 @@ impl EditorApi for Session<'_> {
             }
             "select" | "set" | "xy" => {
                 let (url, index, rest) = <(String, usize, MultiValue)>::from_lua_multi(args, lua)?;
+                self.checkpoint(&url)?;
                 let (doc, row) = self.object(&url, index)?;
-                if !ws.buffered
-                    || ws.doc().map(|d| d.entry) != Some(doc.entry)
-                    || !doc.pending.is_empty()
-                {
-                    return Err(Error::runtime("仅可操作无暂存属性的活动草稿"));
-                }
                 if op == "select" {
-                    self.selected = Some((doc.entry, row));
+                    self.ws.select_only(row);
                     return Ok(Value::Nil);
                 }
                 let (key, value) = if op == "xy" {
@@ -304,7 +449,10 @@ impl EditorApi for Session<'_> {
                     }
                     (key, value)
                 };
-                let cmd = ws.property_for(row, &key, &value).map_err(Error::runtime)?;
+                let cmd = self
+                    .ws
+                    .property_for(row, &key, &value)
+                    .map_err(Error::runtime)?;
                 self.bytes += value.len();
                 if self.bytes > 1024 * 1024 || self.changes.len() >= 512 {
                     return Err(Error::runtime("插件批量修改过大"));

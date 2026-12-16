@@ -324,6 +324,7 @@ impl Document {
         Some(selection[0])
     }
 }
+#[derive(Clone)]
 pub struct Document {
     path: std::path::PathBuf,
     base: String,

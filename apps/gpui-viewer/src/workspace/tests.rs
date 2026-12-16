@@ -240,6 +240,99 @@ fn lua_project_and_document_transaction() {
     assert!(fs::read_to_string(file).unwrap().contains("完成"));
 }
 
+#[cfg(feature = "desktop")]
+fn lua_batch(ws: &mut Workspace, source: &str, command: &str) -> Result<(), String> {
+    let mut init = ws.plugin_session();
+    let mut plugin =
+        plugin_host::Plugin::load_with(source, Some(&mut init)).map_err(|e| e.to_string())?;
+    init.commit()?;
+    let mut session = ws.plugin_session();
+    plugin
+        .click_with("tool", command, Some(&mut session))
+        .map_err(|e| e.to_string())?;
+    session.commit()
+}
+
+#[cfg(feature = "desktop")]
+#[test]
+fn lua_batch_labels_undo_save_and_reopen() {
+    let (dir, ws) = fixture();
+    let mut ws = Workspace::editor(ws.project);
+    open(&mut ws, "a1");
+    let path = ws.doc().unwrap().path.clone();
+    let before = fs::read(&path).unwrap();
+    let source = include_str!("../../../../tools/gpui-batch-labels/main.lua");
+    lua_batch(&mut ws, source, "batchLabels").unwrap();
+    let check = |ws: &Workspace| {
+        let d = ws.doc().unwrap();
+        assert_eq!(d.selection().len(), 1);
+        assert_eq!(d.controllers[0].choices.len(), 2);
+        assert_eq!(d.layer_rows("").len(), 5);
+        for i in 1..=3 {
+            let row = d.row(i + 1).unwrap();
+            let e = &d.elements[row];
+            assert_eq!(e.name, format!("rowLabel{i}"));
+            assert_eq!(e.attrs["xy"], format!("8,{}", 8 + 26 * (i - 1)));
+            assert_eq!(e.attrs["text"], format!("第{i}行"));
+            let gear = &d.elements[row + 1];
+            assert_eq!(gear.kind, "gearText");
+            assert_eq!(gear.attrs["controller"], "rowState");
+            assert!(gear.attrs["values"].contains(&format!("已选 {i}")));
+        }
+    };
+    check(&ws);
+    assert_eq!(ws.doc().unwrap().undo.len(), 1);
+    assert_eq!(fs::read(&path).unwrap(), before);
+    ws.history(false).unwrap();
+    assert_eq!(ws.doc().unwrap().layer_rows("").len(), 2);
+    assert!(!ws.any_dirty());
+    ws.history(true).unwrap();
+    assert_eq!(ws.doc().unwrap().layer_rows("").len(), 5);
+    ws.flush_tabs(&[0]).unwrap();
+    let mut fresh = Workspace::editor(Project::open(dir.path()).unwrap());
+    open(&mut fresh, "a1");
+    check(&fresh);
+}
+
+#[cfg(feature = "desktop")]
+#[test]
+fn lua_batch_rollback_and_identity() {
+    let (_dir, ws) = fixture();
+    let mut ws = Workspace::editor(ws.project);
+    open(&mut ws, "a1");
+    ws.save("text", "existing").unwrap();
+    ws.save("text", "redo").unwrap();
+    ws.history(false).unwrap();
+    let path = ws.doc().unwrap().path.clone();
+    let before = ws.project.draft_text(&path).unwrap().to_owned();
+    let source = r#"
+        local m=App.menu:GetSubMenu('tool')
+        m:AddItem('rollback','fail',function()
+            local d=App.docView.activeDoc
+            local orig=d.content:GetChild('label')
+            local obj=d:InsertObject('graph',{x=3,y=4},0)
+            assert(d.content:GetChildAt(1)==orig and d.content:GetChildAt(0)==obj)
+            orig:SetProperty('text','temporary')
+            local c=d:AddController('mode')
+            c:AddPage('next');c:SetDefaultPage(1);c:RemovePageAt(0)
+            assert(c.pageCount==1 and c.selectedPage=='next')
+            d:RemoveController('mode')
+            assert(not d.content:GetController('mode'))
+            d:RemoveObject(obj)
+            assert(d.content:GetChildAt(0)==orig)
+            d:InsertObject('text',nil,0)
+            obj:SetXY(9,10)
+        end)
+    "#;
+    let err = lua_batch(&mut ws, source, "fail").unwrap_err();
+    assert!(err.contains("removed object"), "{err}");
+    assert_eq!(ws.project.draft_text(&path), Some(before.as_str()));
+    assert_eq!(value(&ws), "existing");
+    assert_eq!(ws.doc().unwrap().selection(), [0]);
+    ws.history(true).unwrap();
+    assert_eq!(value(&ws), "redo");
+}
+
 #[test]
 fn library_ranges_follow_display_order_and_reset_with_folder() {
     let mut split = LibrarySplit {

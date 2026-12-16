@@ -18,6 +18,7 @@ impl Layout {
         }
     }
 }
+#[derive(Clone)]
 pub(super) struct Clipboard {
     items: Vec<Element>,
     copies: i32,

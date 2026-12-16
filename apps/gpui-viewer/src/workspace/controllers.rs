@@ -153,6 +153,7 @@ pub enum ControlEdit {
     RemovePage,
     Remove,
 }
+#[derive(Clone)]
 pub struct Controller {
     pub default: String,
     pub name: String,

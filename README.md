@@ -89,6 +89,12 @@ end)
 
 将示例中的包、组件及文本对象名称换成工程中的实际名称。每次回调重新获取文档和对象，使用 `SetProperty('text'/'name', value)` 或 `SetXY(x, y)` 编辑活动组件；一次回调只改一个组件，成功合并为一步撤销，报错放弃本次文档操作。写盘仍需在编辑器中保存。不提供 `CS`、直接文件读写或模块加载。每窗口最多 8 个插件，各自独立运行；每个入口限 1 MiB，Lua 内存 8 MiB，单次回调 50 万条 Lua 指令。只加载可信插件。
 
+**批量制作示例**：把 [tools/gpui-batch-labels](tools/gpui-batch-labels) 整个目录复制到工程的 `plugins/`，打开一个可编辑、尚无 `rowState` 控制器的组件（建议至少 100×90）。刷新并加载「批量状态标签」，执行「工具 → 生成三行状态标签」。切换 `rowState` 的「普通」「选中」页核对三行文字。整次生成可一步撤销，保存后才写入组件。重复运行会检查同名控制器。
+
+- `doc:InsertObject(kind, {x=8,y=8}, index)` 可插入 `ui://` 图片或组件，也支持 `text`、`richtext`、`inputtext`、`graph`、`loader`、`loader3D`、`list`；下标从 0 开始，省略或 -1 为追加。`CopySelection()`、`Paste()` 使用当前组件的剪贴板，粘贴后可用 `SetXY` 定位。`RemoveObject(obj)`、`DeleteSelection()` 遵循编辑器的锁定和引用检查。
+- `doc.content:GetController(name)`、`doc:SwitchPage(name,i)`、`doc:RemoveController(name)` 对应控制器查询、预览切页和删除。控制器可用 `GetPages()`、`AddPage(name)`、`RemovePageAt(i)` 和 `SetSelectedIndex(i)`。纯切页不写默认页。
+- GPUI 简化接口：`doc:AddController(name)` 接收名称并创建一个初始页，官方接口接收 XML。`RenamePage(i,name)`、`SetDefaultPage(i)`、`doc:BindGear(kind,name)` 和 `doc:SetGearValue(kind,value)` 是扩展方法。Gear 操作针对当前单选对象。示例使用这些扩展，适用于 GPUI 宿主。
+
 原生运行预览支持单张 PNG 图集的 Spine JSON 区域附件和 DragonBones JSON 图片附件，可选择动画、皮肤及帧，随帧动画时钟暂停或继续。骨骼支持平移、旋转和缩放。Spine 的 `attachment` 轨道可换图或隐藏，所选皮肤缺少附件时回退到默认皮肤；DragonBones 的 `displayFrame` 按帧切图，索引 `-1` 隐藏。暂不支持 `.skel` 播放、网格、IK、遮罩和多页图集。原生发布 Unity 使用 `<包>_fui.bytes`，CocosCreator 使用 `<包>.bytes`，两者的旋转切片方向不同。
 
 [GPUI 原生版官方功能对齐表](docs/gpui-editor-parity.md) 按入口、操作、保存和官方重开记录验收结果。浏览器版另见[编辑器壳对齐表](docs/editor-parity.md)。

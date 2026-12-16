@@ -1,7 +1,7 @@
 use super::*;
 use fgui_model::StructOp;
 // A snapshot belongs to one open component: controller and relation IDs are local.
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub(super) struct PropertyClipboard {
     gears: Vec<(String, String)>,
     relations: Vec<(String, String)>,

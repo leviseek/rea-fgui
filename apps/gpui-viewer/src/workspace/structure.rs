@@ -81,7 +81,16 @@ impl Workspace {
         Ok(())
     }
     pub fn insert(&mut self, item: Insert, [x, y]: [i32; 2]) -> Result<(), String> {
+        self.insert_at(item, [x, y], None)
+    }
+    pub(super) fn insert_at(
+        &mut self,
+        item: Insert,
+        [x, y]: [i32; 2],
+        index: Option<usize>,
+    ) -> Result<(), String> {
         let mut op = self.structural_op("add")?;
+        op.index = index;
         let mut attrs = BTreeMap::from([("xy".to_owned(), format!("{x},{y}"))]);
         let (kind, size) = match item {
             Insert::Text | Insert::RichText | Insert::InputText => {

@@ -352,10 +352,56 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
             click_count: 1,
             first_mouse: false,
         };
+        this.ws.set_graph_shape("regular").unwrap();
+        let regular = fs::read(file).unwrap();
+        let right = at(center[0] + 15., center[1]);
+        let reduced = at(center[0] + 9., center[1]);
+        this.canvas_down(&down(right), window, cx);
+        this.preview
+            .stage
+            .update(Some(MouseButton::Left), reduced, false);
+        assert_eq!(
+            this.preview.stage.changes().unwrap()[0].attrs["distances"],
+            "0.6,1,1"
+        );
+        assert_eq!(fs::read(file).unwrap(), regular);
+        this.cancel_drag(cx);
+        this.release(reduced, false, cx);
+        assert_eq!(fs::read(file).unwrap(), regular);
+        this.canvas_down(&down(right), window, cx);
+        this.release(reduced, false, cx);
+        assert!(fs::read_to_string(file)
+            .unwrap()
+            .contains(r#"distances="0.6,1,1""#));
+        this.ws.history(false).unwrap();
+        assert_eq!(fs::read(file).unwrap(), regular);
+        this.ws.history(false).unwrap();
         this.ws.set_graph_shape("polygon").unwrap();
         let triangle = fs::read(file).unwrap();
         let top = at(center[0], y as f32);
         let moved = at(center[0] + 6., y as f32 + 5.);
+        let mut double = down(top);
+        double.click_count = 2;
+        this.canvas_down(&double, window, cx);
+        assert_eq!(this.editing.as_ref().unwrap().0, "顶点坐标:1");
+        assert!(this.leave(cx));
+        let snap = at(center[0] + 17., y as f32 + 6.);
+        this.canvas_down(&down(top), window, cx);
+        this.preview
+            .stage
+            .update(Some(MouseButton::Left), snap, false);
+        assert_eq!(
+            this.preview.stage.changes().unwrap()[0].attrs["points"],
+            "40,6,40,30,0,30"
+        );
+        this.preview
+            .stage
+            .update(Some(MouseButton::Left), snap, true);
+        assert_eq!(
+            this.preview.stage.changes().unwrap()[0].attrs["points"],
+            "37,6,40,30,0,30"
+        );
+        this.cancel_drag(cx);
         let mut delete = down(top);
         delete.modifiers.alt = true;
         this.canvas_down(&delete, window, cx);

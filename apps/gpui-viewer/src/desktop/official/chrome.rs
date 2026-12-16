@@ -8,6 +8,31 @@ use std::{
 #[derive(Default)]
 struct Windows(HashMap<gpui::WindowId, Weak<Skin>>);
 impl gpui::Global for Windows {}
+// Rasterize the local account silhouette once, including fractional strokes.
+pub(super) fn profile_icon() -> Arc<RenderImage> {
+    const N: u32 = 16;
+    render_image(image::RgbaImage::from_fn(20, 20, |x, y| {
+        let mut coverage = 0;
+        for j in 0..N {
+            for i in 0..N {
+                let x = (x as f32 + (i as f32 + 0.5) / N as f32 - 10.).abs();
+                let y = y as f32 + (j as f32 + 0.5) / N as f32;
+                let radius = x.hypot(y - 10.);
+                let head = x.hypot(y - 7.1) <= 3.35;
+                let shoulders = (x - 2.4).max(0.).hypot((15. - y).max(0.)) <= 2.95;
+                if radius <= 9.6 && (radius >= 8.25 || head || shoulders) {
+                    coverage += 1;
+                }
+            }
+        }
+        image::Rgba([
+            191,
+            191,
+            191,
+            ((coverage * 255 + N * N / 2) / (N * N)) as u8,
+        ])
+    }))
+}
 impl Skin {
     pub(in crate::desktop) fn attach(self, window: &Window, cx: &mut App) -> Rc<Self> {
         let skin = Rc::new(self);
@@ -17,42 +42,18 @@ impl Skin {
         skin
     }
     pub(super) fn local_profile(&self) -> Div {
-        // Local sessions use a circular silhouette in the UserInfo loader slot.
         let view = self.part("user_info", false);
         let [x, y, w, h] = view.rects["n138"];
-        let ink = rgb(0xbfbfbf);
         div()
             .relative()
             .w(px(view.size[0] as f32))
             .h(px(view.size[1] as f32))
             .child(
-                div()
+                gpui::img(self.profile.clone())
                     .absolute()
                     .left(px(x as f32))
                     .top(px((y + (h - w) / 2) as f32))
-                    .size(px(w as f32))
-                    .rounded_full()
-                    .border_1()
-                    .border_color(ink)
-                    .child(
-                        div()
-                            .absolute()
-                            .top(px(3.))
-                            .left(px(5.5))
-                            .size(px(7.))
-                            .rounded_full()
-                            .bg(ink),
-                    )
-                    .child(
-                        div()
-                            .absolute()
-                            .bottom_0()
-                            .left(px(3.))
-                            .w(px(12.))
-                            .h(px(7.))
-                            .rounded_full()
-                            .bg(ink),
-                    ),
+                    .size(px(w as f32)),
             )
     }
     pub(in crate::desktop) fn layer_status(&self, key: &str, marked: bool) -> Div {

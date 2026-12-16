@@ -302,21 +302,123 @@ struct VertexDrag {
     start: [f32; 2],
     delta: [i32; 2],
     original: String,
+    radius: Option<Radius>,
     op: fgui_model::SetOp,
 }
+struct Radius {
+    center: [f32; 2],
+    length: f32,
+    angle: f32,
+    factors: Vec<String>,
+}
+impl Radius {
+    fn new(
+        attrs: &std::collections::BTreeMap<String, String>,
+        [x, y, w, h]: [i32; 4],
+    ) -> Option<Self> {
+        if !matches!(attrs.get("type")?.as_str(), "regular" | "regular_polygon") || w.min(h) <= 0 {
+            return None;
+        }
+        let n = attrs
+            .get("sides")
+            .map_or(Some(3), |s| s.parse::<usize>().ok())
+            .filter(|n| (3..=1024).contains(n))?;
+        let angle = attrs
+            .get("startAngle")
+            .map_or(Some(0.), |s| s.parse::<f32>().ok())
+            .filter(|v| v.is_finite())?
+            .rem_euclid(360.)
+            .to_radians();
+        let factors = if let Some(raw) = attrs.get("distances").filter(|s| !s.is_empty()) {
+            let values = raw.split(',').map(str::to_owned).collect::<Vec<_>>();
+            if values.len() != n
+                || !values.iter().all(|s| {
+                    s.trim()
+                        .parse::<f32>()
+                        .is_ok_and(|v| (0.0..=1.0).contains(&v))
+                })
+            {
+                return None;
+            }
+            values
+        } else {
+            vec!["1".into(); n]
+        };
+        Some(Self {
+            center: [x as f32 + w as f32 * 0.5, y as f32 + h as f32 * 0.5],
+            length: w.min(h) as f32 * 0.5,
+            angle,
+            factors,
+        })
+    }
+    fn direction(&self, i: usize) -> [f32; 2] {
+        let (sin, cos) =
+            (self.angle + std::f32::consts::TAU * i as f32 / self.factors.len() as f32).sin_cos();
+        [cos, sin]
+    }
+    fn handles(&self) -> Vec<[f32; 2]> {
+        self.factors
+            .iter()
+            .enumerate()
+            .map(|(i, v)| {
+                let d = self.direction(i);
+                let length = self.length * v.trim().parse::<f32>().unwrap();
+                std::array::from_fn(|a| self.center[a] + d[a] * length)
+            })
+            .collect()
+    }
+}
 impl VertexDrag {
-    fn update(&mut self, t: Transform, pos: [f32; 2]) {
+    fn key(&self) -> &'static str {
+        if self.radius.is_some() {
+            "distances"
+        } else {
+            "points"
+        }
+    }
+    fn update(&mut self, t: Transform, pos: [f32; 2], free: bool) {
         self.delta = t.delta(self.start, pos);
+        if let Some(r) = &self.radius {
+            let [a, b] = r.direction(self.vertex);
+            let mut fields = r.factors.clone();
+            let old = fields[self.vertex].trim().parse::<f32>().unwrap();
+            let change = ((pos[0] - self.start[0]) * a + (pos[1] - self.start[1]) * b)
+                / (t.scale * r.length);
+            let next = ((old + change).clamp(0., 1.) * 10000.).round() / 10000.;
+            if self.delta != [0, 0] && (next - old).abs() > 0.00005 {
+                fields[self.vertex] = next.to_string();
+            } else {
+                self.delta = [0, 0];
+            }
+            self.op.attrs.insert("distances".into(), fields.join(","));
+            return;
+        }
         let mut fields = self
             .original
             .split(',')
             .map(str::to_owned)
             .collect::<Vec<_>>();
         for (axis, delta) in self.delta.into_iter().enumerate() {
-            let field = &mut fields[self.vertex * 2 + axis];
-            if delta != 0 {
-                *field = (field.trim().parse::<f64>().unwrap() + f64::from(delta)).to_string();
+            if delta == 0 {
+                continue;
             }
+            let idx = self.vertex * 2 + axis;
+            let mut value = fields[idx].trim().parse::<f64>().unwrap() + f64::from(delta);
+            if !free {
+                if let Some(guide) = fields
+                    .iter()
+                    .enumerate()
+                    .skip(axis)
+                    .step_by(2)
+                    .filter(|(i, _)| *i != idx)
+                    .filter_map(|(_, v)| v.trim().parse::<f64>().ok())
+                    .filter(|g| (g - value).abs() * f64::from(t.scale) < 5.)
+                    .min_by(|a, b| (a - value).abs().total_cmp(&(b - value).abs()))
+                {
+                    value = guide;
+                }
+            }
+            fields[idx] = value.to_string();
         }
         self.op.attrs.insert("points".into(), fields.join(","));
     }
@@ -331,22 +433,27 @@ fn vertices(
     if !ws.writable()
         || !doc.pending.is_empty()
         || row.kind != "graph"
-        || row.attrs.get("type")? != "polygon"
         || row.attrs.get("skew").is_some_and(|s| s != "0,0")
     {
         return None;
     }
-    let [x, y, _, _] = hits.rect(doc.resizable()?)?;
-    let mut points = fgui_render::polygon_points(row.attrs.get("points")?)?;
-    if let Some(d) = drag {
-        let pt = points.get_mut(d.vertex)?;
-        pt.0 += d.delta[0] as f32;
-        pt.1 += d.delta[1] as f32;
+    let rect = hits.rect(doc.resizable()?)?;
+    if row.attrs.get("type")? != "polygon" {
+        let mut r = Radius::new(&row.attrs, rect)?;
+        if let Some(raw) = drag.and_then(|d| d.op.attrs.get("distances")) {
+            r.factors = raw.split(',').map(str::to_owned).collect();
+        }
+        return Some(r.handles());
     }
+    let raw = drag
+        .and_then(|d| d.op.attrs.get("points"))
+        .or_else(|| row.attrs.get("points"))?;
+    let points = fgui_render::polygon_points(raw)
+        .or_else(|| fgui_render::polygon_points(row.attrs.get("points")?))?;
     Some(
         points
             .into_iter()
-            .map(|(u, v)| [x as f32 + u, y as f32 + v])
+            .map(|(x, y)| [rect[0] as f32 + x, rect[1] as f32 + y])
             .collect(),
     )
 }
@@ -419,7 +526,7 @@ impl Stage {
             {
                 self.view.pan = [origin[0] + pos[0] - start[0], origin[1] + pos[1] - start[1]]
             }
-            (Some(Gesture::Vertex(d)), Some(MouseButton::Left)) => d.update(transform, pos),
+            (Some(Gesture::Vertex(d)), Some(MouseButton::Left)) => d.update(transform, pos, free),
             (Some(Gesture::Pivot(d)), Some(MouseButton::Left)) => d.update(transform.local(pos)),
             (Some(Gesture::BoxSelect { end, .. }), Some(MouseButton::Left)) => *end = pos,
             (Some(Gesture::Rotate(r)), Some(MouseButton::Left)) => r.update(transform.local(pos)),
@@ -443,7 +550,15 @@ impl Editor {
         stage.hand_tool = false;
         stage.transform_tool = !stage.transform_tool;
         self.status = if stage.transform_tool && vertices(&self.ws, &stage.hits, None).is_some() {
-            "拖动顶点 · Shift 点边加点 · Alt 点顶点删除 · Esc 取消 · R 退出"
+            if self
+                .ws
+                .doc()
+                .is_some_and(|d| d.elements[d.node].attrs["type"] != "polygon")
+            {
+                "沿半径拖动顶点 · Esc 取消 · R 退出"
+            } else {
+                "双击输入坐标 · 拖动吸附，按 Alt 暂停 · Shift 点边加点 · Alt 点顶点删除"
+            }
         } else if stage.transform_tool {
             "变换 · 绿色旋转，橙色轴心，R 退出"
         } else {
@@ -542,6 +657,9 @@ impl Editor {
             let stage = &self.preview.stage;
             if let Some(points) = vertices(&self.ws, &stage.hits, None) {
                 let doc = self.ws.doc().expect("editable polygon");
+                if doc.elements[doc.node].attrs["type"] != "polygon" {
+                    return;
+                }
                 let raw = &doc.elements[doc.node].attrs["points"];
                 let remove = e.modifiers.alt;
                 let edited =
@@ -580,7 +698,28 @@ impl Editor {
                             .iter()
                             .position(|&[x, y]| near(coords(t.rect([x, y, 0., 0.]).origin)));
                         if let Some(vertex) = hit {
-                            let original = doc.elements[doc.node].attrs["points"].clone();
+                            let attrs = &doc.elements[doc.node].attrs;
+                            let radius = Radius::new(attrs, rect);
+                            let (key, original) = if let Some(r) = &radius {
+                                ("distances", r.factors.join(","))
+                            } else {
+                                ("points", attrs["points"].clone())
+                            };
+                            if radius.is_none() && e.click_count == 2 {
+                                let xy = original
+                                    .split(',')
+                                    .skip(vertex * 2)
+                                    .take(2)
+                                    .collect::<Vec<_>>()
+                                    .join(",");
+                                self.edit_attribute(
+                                    &format!("顶点坐标:{}", vertex + 1),
+                                    &xy,
+                                    window,
+                                    cx,
+                                );
+                                return;
+                            }
                             let entry = &self.ws.entries[doc.entry];
                             let drag = VertexDrag {
                                 entry: doc.entry,
@@ -597,12 +736,13 @@ impl Editor {
                                     component: entry.id.clone(),
                                     element: doc.elements[doc.node].id.clone(),
                                     attrs: std::collections::BTreeMap::from([(
-                                        "points".into(),
+                                        key.into(),
                                         original.clone(),
                                     )]),
                                     remove: vec![],
                                 },
                                 original,
+                                radius,
                             };
                             if self.leave(cx) {
                                 window.focus(&self.canvas_focus);
@@ -876,7 +1016,7 @@ impl Editor {
             let Some(Gesture::Vertex(mut drag)) = stage.gesture.take() else {
                 unreachable!()
             };
-            drag.update(stage.transform(), pos);
+            drag.update(stage.transform(), pos, free);
             if drag.delta != [0, 0]
                 && self.ws.doc().is_some_and(|doc| {
                     doc.entry == drag.entry
@@ -887,7 +1027,7 @@ impl Editor {
             {
                 self.status = self
                     .ws
-                    .save("points", &drag.op.attrs["points"])
+                    .save(drag.key(), &drag.op.attrs[drag.key()])
                     .map(|_| format!("已移动顶点 {}", drag.vertex + 1))
                     .unwrap_or_else(|err| err);
             }

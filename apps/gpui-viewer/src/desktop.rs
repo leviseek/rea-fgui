@@ -406,7 +406,11 @@ impl Editor {
                 cx.notify();
                 return;
             }
-            let result = if key == "新建目录" {
+            let result = if let Some(n) = key.strip_prefix("顶点坐标:") {
+                self.ws.set_vertex_xy(n.parse().unwrap_or(0), value)
+            } else if let Some(option) = key.strip_prefix("3D装载器:") {
+                self.ws.loader_option(option, value)
+            } else if key == "新建目录" {
                 let target = self.target_package().unwrap_or_default().to_owned();
                 self.ws.create_directory(&target, value)
             } else if matches!(
@@ -731,6 +735,37 @@ impl Editor {
             .h(px(24.))
             .border_t_1()
             .border_color(rgb(0x292828));
+        if let Some(count) = self
+            .ws
+            .split_library
+            .as_ref()
+            .map(|s| s.marked.len())
+            .filter(|&n| n > 0)
+        {
+            bar = bar.child(div().text_xs().child(count.to_string()));
+            for (label, exported) in [("导出", true), ("取消导出", false)] {
+                bar = bar.child(
+                    div()
+                        .id(label)
+                        .text_xs()
+                        .px(px(3.))
+                        .cursor_pointer()
+                        .hover(|d| d.bg(rgb(0x454545)))
+                        .child(label)
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if this.leave(cx) {
+                                this.status = this
+                                    .ws
+                                    .export_selection(exported)
+                                    .map(|n| format!("已写入包清单 · {label} {n} 项"))
+                                    .unwrap_or_else(|e| e);
+                                cx.notify();
+                            }
+                        })),
+                );
+            }
+            return bar;
+        }
         for (label, mode) in [
             ("列表", None),
             ("小", Some(30)),
@@ -882,10 +917,15 @@ impl Editor {
                                 .as_ref()
                                 .is_some_and(|s| s.folder == key)
                         } else if files {
-                            this.project_tools
-                                .selected
-                                .or_else(|| this.ws.doc().map(|d| d.entry))
-                                == entry
+                            let split = this.ws.split_library.as_ref().expect("file pane");
+                            if split.marked.is_empty() {
+                                this.project_tools
+                                    .selected
+                                    .or_else(|| this.ws.doc().map(|d| d.entry))
+                                    == entry
+                            } else {
+                                entry.is_some_and(|i| split.marked.contains(&i))
+                            }
                         } else {
                             entry.is_some() && this.ws.doc().map(|d| d.entry) == entry
                         };
@@ -1086,7 +1126,25 @@ impl Editor {
                                     )
                                 },
                             )
-                            .on_click(cx.listener(move |this, _, _, cx| {
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                if files {
+                                    if let Some(split) = &mut this.ws.split_library {
+                                        if window.modifiers().control {
+                                            if let Some(i) = entry {
+                                                if !split.marked.insert(i) {
+                                                    split.marked.remove(&i);
+                                                }
+                                            }
+                                            this.status = format!(
+                                                "已选 {} 个资源 · 底栏可批量设置导出标记",
+                                                split.marked.len()
+                                            );
+                                            cx.notify();
+                                            return;
+                                        }
+                                        split.marked.clear();
+                                    }
+                                }
                                 if !this.editing.as_ref().is_some_and(|(key, _)| {
                                     matches!(
                                         key.as_str(),
@@ -2128,6 +2186,8 @@ impl Editor {
                             format!("{path} · {help}")
                         } else if key == "sides" {
                             "正多边形边数 · 3 到 1024".into()
+                        } else if key.starts_with("顶点坐标:") {
+                            "输入局部坐标 x,y · 支持小数".into()
                         } else if key == "distances" {
                             "每个顶点一个倍率（0–1），用英文逗号分隔 · 留空恢复默认".into()
                         } else if key == "startAngle" {
@@ -2433,6 +2493,7 @@ impl Editor {
             "image" => "图片资源",
             "component" => "组件实例",
             "loader" => "装载器",
+            "loader3D" => "3D 内容装载器",
             "list" | "tree" => "列表与条目",
             _ => return None,
         };
@@ -2452,7 +2513,80 @@ impl Editor {
         {
             pane = pane.child(fields);
         }
-        if kind == "loader" && editable && doc.selection().len() == 1 {
+        if kind == "loader3D" {
+            let writable = editable && doc.selection().len() == 1;
+            for (key, label, default) in [
+                ("animationName", "动画", ""),
+                ("skinName", "皮肤", ""),
+                ("frame", "帧", "0"),
+                ("color", "颜色", "#FFFFFF"),
+            ] {
+                let value = node
+                    .attrs
+                    .get(key)
+                    .cloned()
+                    .unwrap_or_else(|| default.to_string());
+                pane = pane.child(
+                    div()
+                        .id(gpui::SharedString::from(format!("loader3d-{key}")))
+                        .flex()
+                        .items_center()
+                        .gap_1()
+                        .h(px(24.))
+                        .child(div().w(px(70.)).child(label))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .bg(rgb(0x454545))
+                                .px_1()
+                                .child(if value.is_empty() {
+                                    "默认".to_owned()
+                                } else {
+                                    value.clone()
+                                }),
+                        )
+                        .when(writable, |v| {
+                            v.cursor_pointer()
+                                .hover(|d| d.bg(rgb(0x454545)))
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    this.edit_attribute(
+                                        &format!("3D装载器:{key}"),
+                                        &value,
+                                        window,
+                                        cx,
+                                    )
+                                }))
+                        }),
+                );
+            }
+            let mut toggles = div().flex().flex_wrap().gap_1();
+            for (key, label, default) in [
+                ("playing", "播放", true),
+                ("loop", "循环", true),
+                ("autoSize", "自动大小", false),
+            ] {
+                let on = node.attrs.get(key).map_or(default, |v| v == "true");
+                toggles = toggles.child(button(label).when(on, |d| d.bg(rgb(0x37556d))).when(
+                    writable,
+                    |v| {
+                        v.on_click(cx.listener(move |this, _, _, cx| {
+                            if this.leave(cx) {
+                                this.status = this
+                                    .ws
+                                    .loader_option(key, if on { "false" } else { "true" })
+                                    .err()
+                                    .unwrap_or_default();
+                                cx.notify();
+                            }
+                        }))
+                    },
+                ));
+            }
+            pane = pane.child(toggles);
+        }
+        if matches!(kind, "loader" | "loader3D") && editable && doc.selection().len() == 1 {
             let mut row = div().flex().flex_wrap().gap_1();
             for (key, options) in [
                 (
@@ -2480,19 +2614,39 @@ impl Editor {
                 ),
                 ("url", &[("解除图片", " ")][..]),
             ] {
+                if kind == "loader3D" && key == "url" {
+                    continue;
+                }
                 for &(label, value) in options {
                     let value = value.trim();
-                    row = row.child(button(label).on_click(cx.listener(move |this, _, _, cx| {
-                        if this.leave(cx) {
-                            this.status = this
-                                .ws
-                                .loader_option(key, value)
-                                .map(|_| "已更新装载器".to_owned())
-                                .unwrap_or_else(|e| e);
-                            cx.notify();
-                        }
-                    })));
+                    let selected = node.attrs.get(key).map_or(
+                        matches!(
+                            (key, value),
+                            ("align", "left")
+                                | ("vAlign", "top")
+                                | ("fill", "none")
+                                | ("shrinkOnly", "false")
+                        ),
+                        |v| v == value,
+                    );
+                    row = row.child(
+                        button(label)
+                            .when(selected, |d| d.bg(rgb(0x37556d)))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                if this.leave(cx) {
+                                    this.status = this
+                                        .ws
+                                        .loader_option(key, value)
+                                        .map(|_| "已更新装载器".to_owned())
+                                        .unwrap_or_else(|e| e);
+                                    cx.notify();
+                                }
+                            })),
+                    );
                 }
+            }
+            if kind == "loader3D" {
+                return Some(pane.child(row));
             }
             let mut choices = div()
                 .id("loader-pictures")

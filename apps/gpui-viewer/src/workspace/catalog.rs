@@ -322,6 +322,40 @@ impl Workspace {
         self.fold_library(Some(index));
         Ok(())
     }
+    pub fn export_selection(&mut self, exported: bool) -> Result<usize, String> {
+        self.require_main()?;
+        let split = self.split_library.as_ref().ok_or("请切换双栏资源库")?;
+        let current = self.checked_project()?;
+        let mut ids = Vec::new();
+        let mut package = None;
+        for &i in &split.files {
+            if !split.marked.contains(&i) {
+                continue;
+            }
+            let entry = self.entries.get(i).ok_or("资源选择已过期")?;
+            if package
+                .replace(entry.package)
+                .is_some_and(|p| p != entry.package)
+            {
+                return Err("请只选择同一包内的资源".into());
+            }
+            ids.push(entry.id.as_str());
+        }
+        let pkg = &current.packages[package.ok_or("请先 Ctrl 点击文件多选")?];
+        if ids.len() != split.marked.len() {
+            return Err("目录已变化，请重新选择".into());
+        }
+        let count = ids.len();
+        current
+            .set_export_flags(&pkg.info.dir, &ids, exported)
+            .map_err(|e| e.to_string())?;
+        self.refresh_library()
+            .map_err(|e| format!("已写入资源清单，刷新失败：{e}"))?;
+        if let Some(split) = &mut self.split_library {
+            split.marked.clear();
+        }
+        Ok(count)
+    }
     pub fn refresh_library(&mut self) -> Result<(), String> {
         // Keep open documents and their undo records tied to the original paths.
         let query = self.query.clone();

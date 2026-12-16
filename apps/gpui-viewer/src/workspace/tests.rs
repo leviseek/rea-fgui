@@ -22,6 +22,51 @@ fn value(ws: &Workspace) -> &str {
     &ws.doc().unwrap().elements[0].attrs["text"]
 }
 #[test]
+fn batch_export_is_atomic_and_preserves_drafts() {
+    let (dir, ws) = fixture();
+    let mut ws = Workspace::editor(ws.project);
+    open(&mut ws, "a1");
+    ws.save("text", "草稿").unwrap();
+    ws.set_split_library(true);
+    let path = dir.path().join("assets/Basic/package.xml");
+    let original = fs::read(&path).unwrap();
+    assert!(ws
+        .project
+        .set_export_flags("Basic", &["a1", "i1"], true)
+        .is_err());
+    assert_eq!(fs::read(&path).unwrap(), original);
+    let select = |ws: &mut Workspace| {
+        let split = ws.split_library.as_mut().unwrap();
+        assert_eq!(split.files.len(), 2);
+        split.marked.extend(split.files.iter().copied());
+    };
+    select(&mut ws);
+    assert_eq!(ws.export_selection(true).unwrap(), 2);
+    assert_eq!(
+        fs::read_to_string(&path)
+            .unwrap()
+            .matches("exported=\"true\"")
+            .count(),
+        2
+    );
+    assert_eq!(value(&ws), "草稿");
+    select(&mut ws);
+    ws.export_selection(false).unwrap();
+    assert_eq!(fs::read(&path).unwrap(), original);
+    select(&mut ws);
+    ws.project
+        .set_resource_exported("Basic", "a1", true)
+        .unwrap();
+    assert!(ws.export_selection(true).is_err());
+    assert_eq!(
+        fs::read_to_string(path)
+            .unwrap()
+            .matches("exported=")
+            .count(),
+        1
+    );
+}
+#[test]
 fn resource_export_roundtrip_preserves_drafts_and_rejects_stale_metadata() {
     let (dir, ws) = fixture();
     let mut ws = Workspace::editor(ws.project);
@@ -1550,6 +1595,44 @@ fn single_object_aligns_to_component_and_undo_restores_source() {
         ws.history(false).unwrap();
         assert_eq!(fs::read_to_string(&file).unwrap(), xml);
     }
+}
+#[test]
+fn loader3d_fields_and_precise_vertex_history() {
+    let (_dir, mut ws) = fixture();
+    open(&mut ws, "a1");
+    ws.insert(Insert::Loader3D, [0, 0]).unwrap();
+    for (key, value) in [
+        ("frame", "-1"),
+        ("color", "red"),
+        ("url", "ui://abcdefghi1"),
+        ("playing", "1"),
+    ] {
+        assert!(ws.loader_option(key, value).is_err());
+    }
+    for (key, value) in [
+        ("frame", "14"),
+        ("color", "#bb2266"),
+        ("playing", "false"),
+        ("loop", "false"),
+        ("animationName", "walk"),
+        ("skinName", "night"),
+        ("align", "center"),
+    ] {
+        ws.loader_option(key, value).unwrap();
+        let doc = ws.doc().unwrap();
+        assert_eq!(doc.elements[doc.node].attrs[key], value);
+    }
+    ws.loader_option("skinName", "").unwrap();
+    ws.history(false).unwrap();
+    let doc = ws.doc().unwrap();
+    assert_eq!(doc.elements[doc.node].attrs["skinName"], "night");
+    ws.insert(Insert::Graph, [0, 0]).unwrap();
+    ws.set_graph_shape("polygon").unwrap();
+    assert!(ws.set_vertex_xy(4, "1,2").is_err());
+    assert!(ws.set_vertex_xy(1, "nan,1").is_err());
+    ws.set_vertex_xy(2, "3.5, 11").unwrap();
+    let doc = ws.doc().unwrap();
+    assert!(doc.elements[doc.node].attrs["points"].contains(",3.5,11,"));
 }
 #[test]
 fn object_toolbar_insertions_round_trip() {

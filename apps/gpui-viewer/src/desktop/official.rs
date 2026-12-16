@@ -275,6 +275,7 @@ pub(super) struct Skin {
     labels: captions::Labels,
     root: PathBuf,
     toolbar: View,
+    profile: Arc<RenderImage>,
     objects: View,
     align: View,
     props: View,
@@ -444,6 +445,7 @@ impl Skin {
             root: root.into(),
             labels: Default::default(),
             toolbar,
+            profile: chrome::profile_icon(),
             objects,
             align,
             props,
@@ -468,6 +470,7 @@ impl Skin {
         ]
         .into_iter()
         .chain(self.labels.images())
+        .chain(std::iter::once(self.profile.clone()))
         .chain(
             self.parts
                 .values()

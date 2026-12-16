@@ -676,6 +676,48 @@ impl Project {
         })
     }
 
+    /// Validate the full selection under one project lock, then replace one manifest.
+    pub fn set_export_flags(&self, package: &str, ids: &[&str], exported: bool) -> Result<()> {
+        reject_branch_view(self, "批量设置导出标记")?;
+        let pkg = self.package(package)?;
+        let _lock = ProjectLock::acquire(&self.root)?;
+        let file = pkg.dir().join("package.xml");
+        let text = std::fs::read_to_string(&file)?;
+        let mut doc = parse(&text)?;
+        let mut seen = HashSet::new();
+        let mut changed = false;
+        for &id in ids {
+            if !seen.insert(id) {
+                continue;
+            }
+            let res = pkg
+                .resource_by_id(id)
+                .ok_or_else(|| Error::NotFound(format!("资源 {id}")))?;
+            if res.branch_owned || !pkg.resource_file(res).is_file() {
+                return Err(Error::Invalid(format!("资源不可用：{}", res.name)));
+            }
+            let el = resource_elem(&mut doc, id)
+                .ok_or_else(|| Error::Invalid("资源登记已变更".into()))?;
+            if el.attr("name") != Some(res.name.as_str())
+                || (el.attr("exported") == Some("true")) != res.exported
+            {
+                return Err(Error::Invalid("资源登记已变更，请刷新".into()));
+            }
+            if res.exported == exported {
+                continue;
+            }
+            if exported {
+                set_attr(el, "exported", "true");
+            } else {
+                remove_attr(el, "exported");
+            }
+            changed = true;
+        }
+        if changed {
+            write_pkg(&doc, &file)?;
+        }
+        Ok(())
+    }
     /// 设置/清除资源的 exported 属性（package.xml 其余字节保持不变）。
     pub fn set_resource_exported(
         &self,

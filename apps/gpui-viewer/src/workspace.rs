@@ -335,6 +335,7 @@ pub struct LibrarySplit {
     // Folder indices address visible rows; files address stable resource entries.
     pub folders: Vec<usize>,
     pub files: Vec<usize>,
+    pub marked: HashSet<usize>,
 }
 pub struct Workspace {
     pub buffered: bool,
@@ -479,6 +480,9 @@ impl Workspace {
         self.rebuild();
     }
     fn rebuild(&mut self) {
+        if let Some(split) = &mut self.split_library {
+            split.marked.clear();
+        }
         self.rows.clear();
         let mut seen = HashSet::new();
         let mut order: Vec<_> = self.entries.iter().enumerate().collect();
@@ -781,20 +785,47 @@ impl Workspace {
             && editable("name", name))
         .then_some(name.as_str())
     }
+    pub fn set_vertex_xy(&mut self, number: usize, xy: &str) -> Result<(), String> {
+        let doc = self.doc().ok_or("请打开组件")?;
+        let node = doc.elements.get(doc.node).ok_or("请选择多边形")?;
+        if doc.selection().len() != 1
+            || node.attrs.get("type").map(String::as_str) != Some("polygon")
+        {
+            return Err("请单选多边形".into());
+        }
+        let mut fields = node
+            .attrs
+            .get("points")
+            .ok_or("没有顶点")?
+            .split(',')
+            .collect::<Vec<_>>();
+        if number == 0 || number > fields.len() / 2 || xy.split(',').count() != 2 {
+            return Err("请输入顶点坐标 x,y".into());
+        }
+        fields.splice(2 * (number - 1)..2 * number, xy.split(',').map(str::trim));
+        self.save("points", &fields.join(","))
+    }
     pub fn loader_option(&mut self, key: &str, value: &str) -> Result<(), String> {
         let doc = self.doc().ok_or("请先打开组件")?;
         let node = doc.elements.get(doc.node).ok_or("请选择装载器")?;
         if !self.writable()
             || doc.selection().len() != 1
-            || node.kind != "loader"
+            || !matches!(node.kind.as_str(), "loader" | "loader3D")
             || node.depth != 1
             || node.id.is_empty()
             || locked(node)
         {
             return Err("请选择未锁定的装载器".into());
         }
+        let is_3d = node.kind == "loader3D";
         let ok = match key {
-            "url" => {
+            "playing" | "loop" | "autoSize" if is_3d => matches!(value, "true" | "false"),
+            "frame" if is_3d => value.parse::<u32>().is_ok_and(|v| v <= i32::MAX as u32),
+            "animationName" | "skinName" if is_3d => !value.chars().any(char::is_control),
+            "color" if is_3d => value
+                .strip_prefix('#')
+                .is_some_and(|s| s.len() == 6 && s.bytes().all(|b| b.is_ascii_hexdigit())),
+            "url" if !is_3d => {
                 value.is_empty()
                     || self.project.packages.iter().any(|pkg| {
                         pkg.info.resources.iter().any(|res| {
@@ -819,10 +850,15 @@ impl Workspace {
             _ => false,
         };
         if !ok {
-            return Err("图片不存在或装载器选项无效".into());
+            return Err(if is_3d {
+                "请检查 3D 装载器选项：帧为非负整数，颜色为 #RRGGBB"
+            } else {
+                "图片不存在或装载器选项无效"
+            }
+            .into());
         }
         let entry = &self.entries[doc.entry];
-        let clear = key == "url" && value.is_empty();
+        let clear = matches!(key, "url" | "animationName" | "skinName") && value.is_empty();
         let op = SetOp {
             package: self.project.packages[entry.package].info.dir.clone(),
             component: entry.id.clone(),

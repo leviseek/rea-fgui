@@ -122,34 +122,57 @@ impl Rig {
     }
 }
 
-// Spine tracks use seconds; DragonBones stores a duration on each frame.
-fn sample(keys: &[Value], time: f32, dragon: bool, k: &str) -> f32 {
+// Spine key times are absolute seconds. DragonBones uses cumulative frame durations.
+// Slot switches use the same boundaries as transforms, but never interpolate.
+fn key_at(keys: &[Value], time: f32, dragon: bool) -> Option<(&Value, Option<(&Value, f32)>)> {
     let mut start = 0.;
-    for (i, v) in keys.iter().enumerate() {
+    for (i, key) in keys.iter().enumerate() {
         if !dragon {
-            start = number(v, "time", 0.);
+            start = number(key, "time", 0.);
         }
         if time < start {
-            return 0.;
+            return None;
         }
-        let a = number(v, k, 0.);
         let Some(next) = keys.get(i + 1) else {
-            return a;
+            return Some((key, None));
         };
         let end = if dragon {
-            start + number(v, "duration", 1.)
+            start + number(key, "duration", 1.).max(0.)
         } else {
             number(next, "time", 0.)
         };
         if time < end {
-            if v["curve"] == "stepped" {
-                return a;
-            }
-            return a + (number(next, k, 0.) - a) * (time - start) / (end - start);
+            let blend = (key["curve"] != "stepped").then(|| (next, (time - start) / (end - start)));
+            return Some((key, blend));
         }
         start = end;
     }
-    0.
+    None
+}
+fn sample(keys: &[Value], time: f32, dragon: bool, k: &str, default: f32) -> f32 {
+    let Some((key, blend)) = key_at(keys, time, dragon) else {
+        return default;
+    };
+    let a = number(key, k, default);
+    blend.map_or(a, |(next, t)| a + (number(next, k, default) - a) * t)
+}
+fn spine_duration(anim: &Value) -> f32 {
+    let mut end = 0f32;
+    for (kind, tracks) in [
+        ("bones", &["translate", "rotate", "scale"][..]),
+        ("slots", &["attachment"][..]),
+    ] {
+        if let Some(items) = anim[kind].as_object() {
+            for item in items.values() {
+                for track in tracks {
+                    if let Some(last) = list(item, track).last() {
+                        end = end.max(number(last, "time", 0.));
+                    }
+                }
+            }
+        }
+    }
+    end
 }
 impl Renderer {
     pub(super) fn skeleton_image(
@@ -193,15 +216,7 @@ impl Renderer {
         let duration = if db {
             number(anim, "duration", 0.)
         } else {
-            anim["bones"]
-                .as_object()
-                .into_iter()
-                .flat_map(|map| map.values())
-                .flat_map(|b| {
-                    ["translate", "rotate"]
-                        .map(|k| list(b, k).last().map_or(0., |v| number(v, "time", 0.)))
-                })
-                .fold(0f32, f32::max)
+            spine_duration(anim)
         };
         let running = self
             .movie_time
@@ -249,7 +264,7 @@ impl Renderer {
                 &anim["bones"][id]
             };
             let keys = list(tracks, if db { "translateFrame" } else { "translate" });
-            let offset = |key| number(rest, key, 0.) + sample(keys, time, db, key);
+            let offset = |key| number(rest, key, 0.) + sample(keys, time, db, key, 0.);
             let angles = list(tracks, if db { "rotateFrame" } else { "rotate" });
             let angle = number(rest, if db { "skX" } else { "rotation" }, 0.)
                 + sample(
@@ -263,20 +278,25 @@ impl Renderer {
                     } else {
                         "value"
                     },
+                    0.,
                 );
+            let scales = list(tracks, if db { "scaleFrame" } else { "scale" });
+            let scale =
+                |axis, rest_key| number(rest, rest_key, 1.) * sample(scales, time, db, axis, 1.);
             let pose = parent
                 .pre_translate(offset("x"), sign * offset("y"))
                 .pre_rotate(sign * angle)
                 .pre_scale(
-                    number(rest, if db { "scX" } else { "scaleX" }, 1.),
-                    number(rest, if db { "scY" } else { "scaleY" }, 1.),
+                    scale("x", if db { "scX" } else { "scaleX" }),
+                    scale("y", if db { "scY" } else { "scaleY" }),
                 );
             poses.insert(id, pose);
         }
         let skins = list(root, if db { "skin" } else { "skins" });
+        let default_skin = named(skins, "default").or_else(|| skins.first());
         let skin = match el.attr("skinName").filter(|s| !s.is_empty()) {
             Some(s) => named(skins, s),
-            None => named(skins, "default").or_else(|| skins.first()),
+            None => default_skin,
         }
         .ok_or("unknown skin")?;
         for slot in list(root, if db { "slot" } else { "slots" }) {
@@ -286,7 +306,12 @@ impl Renderer {
                 .ok_or("slot bone")?;
             let pose = poses.get(bone).ok_or("unknown bone")?;
             let (part, key) = if db {
-                let index = slot["displayIndex"].as_i64().unwrap_or(0);
+                let display = named(list(anim, "slot"), id)
+                    .and_then(|track| key_at(list(track, "displayFrame"), time, true));
+                let index = match display {
+                    Some((key, _)) => key["value"].as_i64().unwrap_or(0),
+                    None => slot["displayIndex"].as_i64().unwrap_or(0),
+                };
                 if index < 0 {
                     continue;
                 }
@@ -298,10 +323,18 @@ impl Renderer {
                 };
                 (part, part["name"].as_str().ok_or("display name")?)
             } else {
-                let Some(key) = slot["attachment"].as_str() else {
+                // A null attachment key hides the slot. Only the absence of a key uses setup.
+                let attachment = key_at(list(&anim["slots"][id], "attachment"), time, false);
+                let Some(key) = attachment
+                    .map_or(&slot["attachment"], |(key, _)| &key["name"])
+                    .as_str()
+                else {
                     continue;
                 };
-                let part = &skin["attachments"][id][key];
+                let part = skin["attachments"][id]
+                    .get(key)
+                    .or_else(|| default_skin?["attachments"][id].get(key))
+                    .unwrap_or(&Value::Null);
                 if part.is_null() {
                     continue;
                 }

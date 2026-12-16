@@ -21,6 +21,7 @@ fgui-publish = { path = "../../crates/fgui-publish" }
 image = { version = "0.25", default-features = false }
 unicode-segmentation = { version = "1", optional = true }
 ttf-parser = { version = "=0.25.1", optional = true }
+serde_json = { version = "1", optional = true }
 freetype-rs = { version = "=0.36.0", optional = true }
 
 tempfile = { version = "3", optional = true }
@@ -31,7 +32,7 @@ gpui = { version = "=0.2.2", features = ["test-support"] }
 
 [features]
 default = ["desktop"]
-desktop = ["dep:gpui", "dep:unicode-segmentation", "dep:ttf-parser", "dep:freetype-rs", "dep:tempfile"]
+desktop = ["dep:gpui", "dep:unicode-segmentation", "dep:ttf-parser", "dep:serde_json", "dep:freetype-rs", "dep:tempfile"]
 
 [profile.dev]
 debug = 0

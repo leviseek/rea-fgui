@@ -597,18 +597,14 @@ fn build_font(parsed: &ParsedFont, edit: &FontEdit) -> Result<String> {
         };
         if changed {
             lines[cl.line].text = if parsed.bmfont {
-                format!(
-                    "char id={} x={} y={} width={} height={} xoffset={} yoffset={} xadvance={} page={} chnl={}",
-                    next.id,
-                    next.x,
-                    next.y,
-                    next.width,
-                    next.height,
-                    next.xoffset,
-                    next.yoffset,
-                    next.xadvance,
-                    next.page,
-                    next.chnl
+                // BMFont exporters may carry additional per-glyph metadata.
+                set_attrs(
+                    &lines[cl.line].text,
+                    &[
+                        ("xoffset", Some(next.xoffset.to_string())),
+                        ("yoffset", Some(next.yoffset.to_string())),
+                        ("xadvance", Some(next.xadvance.to_string())),
+                    ],
                 )
             } else {
                 let mut updates = vec![

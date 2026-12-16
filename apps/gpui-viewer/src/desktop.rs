@@ -5,6 +5,7 @@ mod movieclip;
 pub(crate) mod official;
 mod pickers;
 mod project;
+mod resource_info;
 mod runtime;
 mod stage;
 mod timeline;
@@ -173,6 +174,8 @@ struct Editor {
     runtime: Option<runtime::Runtime>,
     movie: Option<movieclip::Player>,
     font_panel: Option<bitmap_font::Panel>,
+    font_info: Option<Vec<String>>,
+    plugin_info: Option<Result<Vec<String>, String>>,
     movie_rail: movieclip::Rail,
     motion_form: Option<timeline::form::Form>,
     audition: timeline::audio::Audio,
@@ -287,6 +290,8 @@ impl Editor {
             runtime: None,
             movie: None,
             font_panel: None,
+            font_info: None,
+            plugin_info: None,
             movie_rail: Default::default(),
             motion: None,
             motion_image: None,
@@ -1218,6 +1223,17 @@ impl Editor {
                                                 .ends_with(".fnt") =>
                                     {
                                         this.open_font(j, cx)
+                                    }
+                                    Some(j)
+                                        if this.resource_kind(j) == "font"
+                                            && [".ttf", ".otf", ".ttc"].iter().any(|suffix| {
+                                                this.ws.entries[j]
+                                                    .name
+                                                    .to_ascii_lowercase()
+                                                    .ends_with(suffix)
+                                            }) =>
+                                    {
+                                        this.open_font_info(j, cx);
                                     }
                                     Some(j) if this.resource_kind(j) == "movieclip" => {
                                         this.open_movie(j, cx)
@@ -3316,6 +3332,9 @@ impl Render for Editor {
             } else {
                 self.stop_audition();
             }
+        }
+        if self.font_info.is_some() {
+            return self.font_info_view(cx);
         }
         if self.font_panel.is_some() {
             return self.font_view(cx);

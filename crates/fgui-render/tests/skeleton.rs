@@ -89,10 +89,104 @@ fn sample(kind: &str, data: &str, atlas: &str, options: &str, ms: u64) -> (Vec<u
     )
 }
 
+const SPINE_ATLAS: &str = "part.png\nsize: 2,2\np\n  bounds: 0,0,2,2\n";
+const DRAGON_ATLAS: &str = r#"{"SubTexture":[{"name":"p","x":0,"y":0,"width":2,"height":2}]}"#;
+
+#[test]
+fn spine_slot_only_animation_switches_hides_and_falls_back_to_default_skin() {
+    let data = r#"{
+      "skeleton":{"fps":10}, "bones":[{"name":"root"}],
+      "slots":[{"name":"s","bone":"root","attachment":"p"}],
+      "skins":[{"name":"default","attachments":{"s":{"p":{},"other":{"path":"p","x":7}}}},
+               {"name":"alt","attachments":{"s":{"p":{"x":2}}}}],
+      "animations":{"move":{"slots":{"s":{"attachment":[
+        {"time":0.25,"name":"other"},{"time":0.5,"name":null},{"time":1,"name":"p"}
+      ]}}}}
+    }"#;
+    let at = |ms| {
+        sample(
+            "spine",
+            data,
+            SPINE_ATLAS,
+            r#"skinName="alt" loop="true""#,
+            ms,
+        )
+    };
+    assert_eq!(at(249).0, [5, 6]);
+    assert!(at(249).1.is_some());
+    assert_eq!(at(250).0, [10, 11]);
+    assert!(at(500).0.is_empty());
+    assert_eq!(at(1000).0, [5, 6]);
+    assert_eq!(
+        sample(
+            "spine",
+            data,
+            SPINE_ATLAS,
+            r#"playing="false" frame="3""#,
+            900
+        ),
+        (vec![10, 11], None)
+    );
+}
+
+#[test]
+fn spine_scale_is_relative_to_setup_and_preserves_other_axis() {
+    let data = r#"{
+      "bones":[{"name":"root","scaleX":2}],"slots":[{"name":"s","bone":"root","attachment":"p"}],
+      "skins":[{"name":"default","attachments":{"s":{"p":{}}}}],
+      "animations":{"move":{"bones":{"root":{"scale":[{},{"time":1,"x":2}]}}}}
+    }"#;
+    let at = |ms| sample("spine", data, SPINE_ATLAS, r#"loop="false""#, ms);
+    assert_eq!(at(0).0, [2, 3, 4, 5]);
+    assert_eq!(at(500).0, [1, 2, 3, 4, 5, 6]);
+    assert_eq!(at(1000), (vec![0, 1, 2, 3, 4, 5, 6, 7], None));
+}
+
+#[test]
+fn dragon_slot_changes_at_exact_frame_and_restores_on_loop() {
+    let data = r#"{"frameRate":10,"armature":[{
+      "bone":[{"name":"root"}],"slot":[{"name":"s","parent":"root"}],
+      "skin":[{"slot":[{"name":"s","display":[{"name":"p"},{"name":"p","transform":{"x":6}}]}]}],
+      "animation":[{"name":"move","duration":10,"slot":[{"name":"s","displayFrame":[
+          {"duration":3},{"duration":4,"value":1},{"duration":3,"value":-1}
+      ]}]}]
+    }]}"#;
+    let at = |ms| sample("dragonbones", data, DRAGON_ATLAS, r#"loop="true""#, ms);
+    assert_eq!(at(299).0, [3, 4]);
+    assert_eq!(at(300).0, [9, 10]);
+    assert!(at(700).0.is_empty());
+    assert_eq!(at(1000).0, [3, 4]);
+    assert_eq!(
+        sample(
+            "dragonbones",
+            data,
+            DRAGON_ATLAS,
+            r#"playing="false" frame="7""#,
+            0
+        ),
+        (vec![], None)
+    );
+}
+
+#[test]
+fn dragon_scale_frame_interpolates_without_changing_setup_size() {
+    let data = r#"{"frameRate":10,"armature":[{
+      "bone":[{"name":"root"}],"slot":[{"name":"s","parent":"root"}],
+      "skin":[{"slot":[{"name":"s","display":[{"name":"p"}]}]}],
+      "animation":[{"name":"move","duration":10,"bone":[{"name":"root","scaleFrame":[
+          {"duration":4},{"duration":6,"x":3}
+      ]}]}]
+    }]}"#;
+    let at = |ms| sample("dragonbones", data, DRAGON_ATLAS, r#"loop="false""#, ms);
+    assert_eq!(at(0).0, [3, 4]);
+    assert_eq!(at(200).0, [2, 3, 4, 5]);
+    assert_eq!(at(400).0, [1, 2, 3, 4, 5, 6]);
+}
+
 #[test]
 fn spine_skin_clock_loop_and_pause() {
     let data = r#"{"bones":[{"name":"root"},{"name":"child","parent":"root"}],"slots":[{"name":"s","bone":"child","attachment":"p"}],"skins":[{"name":"default","attachments":{"s":{"p":{"width":2,"height":2}}}},{"name":"alt","attachments":{"s":{"p":{"x":2,"width":2,"height":2}}}}],"animations":{"move":{"bones":{"root":{"translate":[{"x":0},{"time":1,"x":8}]}}}}}"#;
-    let atlas = "part.png\nsize: 2,2\np\n  bounds: 0,0,2,2\n";
+    let atlas = SPINE_ATLAS;
     let at = |opt, t| sample("spine", data, atlas, opt, t);
     assert_eq!(at(r#"playing="true" loop="true""#, 1500).0, [7, 8]);
     assert_eq!(
@@ -108,7 +202,7 @@ fn spine_skin_clock_loop_and_pause() {
 #[test]
 fn dragon_frame_and_runtime() {
     let data = r#"{"frameRate":10,"armature":[{"bone":[{"name":"root"}],"slot":[{"name":"s","parent":"root"}],"skin":[{"slot":[{"name":"s","display":[{"name":"p"}]}]}],"animation":[{"name":"move","duration":10,"bone":[{"name":"root","translateFrame":[{"duration":5,"x":0},{"duration":5,"x":8}]}]}]}]}"#;
-    let atlas = r#"{"SubTexture":[{"name":"p","x":0,"y":0,"width":2,"height":2}]}"#;
+    let atlas = DRAGON_ATLAS;
     assert_eq!(
         sample(
             "dragonbones",

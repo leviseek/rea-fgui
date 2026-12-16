@@ -30,7 +30,7 @@
 | F10 | 项目设置 / 偏好设置 | 文件、编辑菜单未定位 | 待查 | ? | 待 | 逐页核对适配、通用、快捷键、分支等；发布设置另列。 |
 | F11 | 面板布局与显示 | 视图 → 专注画布 / 显示面板，工具 → 重载界面 | 部分 | — | — | 可收起和恢复；独立浮动、停靠和布局恢复待查。 |
 | F12 | 关于 / 文档 / 反馈 / 更新 | 帮助 → 关于工作台 | 部分 | — | — | 显示版本状态；其余未在帮助菜单定位。 |
-| F13 | 插件面板与插件 API | 工作台插件标签待核 | 待查 | ? | 待 | 共享 Lua 宿主样例不能证明 GPUI 可加载、注册和卸载插件。 |
+| F13 | 插件面板与插件 API | Builder 检查器 → 插件 → 刷新插件列表 | 部分 | — | — | [工程插件清单](../apps/gpui-viewer/src/desktop/resource_info.rs) 检查名称、版本、入口、无效清单和缺失文件；尚未接入脚本加载、菜单注册及卸载。 |
 
 ## 2. 资源库与资源操作
 
@@ -104,9 +104,9 @@
 | A01 | MovieClip 帧编辑 | 打开 JTA → 编辑帧 | 部分 | 资源 | 待 | 101/102 可编辑；旧版只预览，帧草稿历史 64 步。`movie_draft_preview_save_undo_and_conflict` |
 | A02 | 序列导入、网格切帧、PNG 导出 | 新建动画、序列帧 → 素材 | 有 | 资源、产物 | 待 | 网格校验，按完整画布输出。`sprite_sheet_preview_import_and_single_undo`、`movie_export_roundtrip_preserves_canvas_and_unsaved_edits` |
 | A03 | 序列帧资源设置 | 素材 → 资源设置 | 部分 | 资源 | 待 | 平滑和图集独立保存，不随帧历史撤销。见[设置](../apps/gpui-viewer/src/desktop/movieclip/settings.rs)。 |
-| A04 | 位图字体与 TTF | 新建位图字体、打开字体 | 部分 | 资源 | 待 | 独立图片字形可编辑；单页 BMFont 只读，TTF 信息窗口待查。`glyph_history_preview_source_and_external_conflict` |
+| A04 | 位图字体与 TTF | 资源库 → 打开字体 | 部分 | 资源 | 待 | [位图字体](../apps/gpui-viewer/src/desktop/bitmap_font.rs) 支持单页 BMFont 偏移和步进、预览、撤销重做与保存；图集裁切和增删字形未开放。TTF / OTF / TTC 信息只读，集合仅首个字面。 |
 | A05 | Loader3D 绑定、动画选取 | 对象工具栏 → 3D 装载器 | 部分 | 文档 | 待 | Spine / DragonBones JSON 可列动画；.skel 只读版本和尺寸，手填动画名。`loader3d_bind_and_reject_missing_dependencies` |
-| A06 | 原生骨骼动画播放 | 运行预览 | 部分 | — | — | [骨骼测试](../crates/fgui-render/tests/skeleton.rs)：单页 PNG、Spine JSON region 与 DragonBones JSON image，平移、旋转、按帧定位和循环。未覆盖二进制、网格、遮罩、IK、多页与完整曲线。 |
+| A06 | 原生骨骼动画播放 | 运行预览 | 部分 | — | — | [骨骼测试](../crates/fgui-render/tests/skeleton.rs)：单页 PNG、Spine JSON region 与 DragonBones JSON image，平移、旋转、缩放、插槽换图与隐藏、按帧定位和循环。未覆盖二进制、网格、遮罩、IK、多页与完整曲线。 |
 
 ## 6. 分支、多语言与发布
 
@@ -156,8 +156,13 @@ python scripts/gpui_p0_reopen.py D:/ai-work/fgui-agent/FairyGUI-Editor/ui
 ### P1 复验（ca27181 后工作树）
 
 - P05：官方 PublishHandler 在隔离工程发布 Basic 与 Builder。以同一目录下的 project、published 分别设置 FGUI_UI、REA_P1_REFERENCE，运行上面的 GPUI 测试命令，追加 `p1_official_ui_packages -- --ignored`。Unity 记录在 `out/gpui-p1-6lyemibu`，CocosCreator 在 `out/gpui-p1-7up1be_r`。检查这两包的文件清单、定义字节和所有图集 RGBA。P06 用仓库内 dev 合并发布官方基准，未重采分支。
-- A06：运行 `cargo test --locked --offline -p fgui-render --test skeleton`；Spine / DragonBones 合成动画测试通过，MiniSpine 单区域静态图与官方 TestView 16×16 参考图逐像素一致。运行预览的帧动画按钮共用序列帧和骨骼时钟。
-- T06：同一时刻两套参考坐标不同。第二实例 Mixed 第 14、18 帧，Control 第 14、16 帧，TestView 的左边界依次为 8、8、8、24，SDK 为 9、9、9、25。保留 SDK 采样和独立严格断言，待补采子实例实际时钟。
+- A06：运行 `cargo test --locked --offline -p fgui-render --test skeleton`；7 项通过：含 Spine 纯换图动画计时、皮肤回退、空附件隐藏，DragonBones 换图及隐藏的帧边界，两种格式的缩放插值。MiniSpine 单区域静态图与官方 TestView 16×16 参考图逐像素一致。运行预览的帧动画按钮共用序列帧和骨骼时钟。
+- T06：同一时刻两套参考坐标不同。第二实例 Mixed 第 14、18 帧，Control 第 14、16 帧，TestView 的左边界依次为 8、8、8、24，SDK 为 9、9、9、25。按子轨道速度 192 px/s 计算，这四个采样点分别比半像素取整边界晚 4.463、4.596、4.763、4.729 ms（按记录时间计算，非实测延迟）。保留 SDK 采样和独立严格断言，待补采子实例实际时钟。
+
+### P2 字体与插件（acb5b46 后工作树）
+
+- A04：`single_page_atlas_metrics_roundtrip_and_conflicts` 检查单页字形度量保存重读、撤销重做、图集缩小、额外字段和外部冲突。官方重开另验。
+- F13：`plugin_scan_distinguishes_missing_and_unsafe_entries_without_running_code` 在隔离目录检查有效、缺失、越界和错误清单，刷新后重新读取。
 
 ### 下一批验收（真实业务样本与官方同手势）
 

@@ -214,6 +214,9 @@ impl Editor {
             if let Some(message) = message {
                 self.status = message;
             }
+            if page == Inspect::Plugins {
+                self.refresh_plugins();
+            }
             self.docks.inspect = page;
         }
     }
@@ -575,7 +578,26 @@ impl Editor {
                         .children(refs.into_iter().map(|v| div().py_1().child(v)));
                 }
                 Inspect::Plugins => {
-                    rows = rows.child("原生工作台未加载插件");
+                    rows = rows
+                        .child(
+                            button("刷新插件列表").on_click(cx.listener(|this, _, _, cx| {
+                                this.refresh_plugins();
+                                cx.notify();
+                            })),
+                        )
+                        .child(
+                            div()
+                                .py_1()
+                                .child("工程插件 · 仅检查清单和入口，未执行脚本"),
+                        );
+                    rows = match &self.plugin_info {
+                        Some(Ok(items)) if items.is_empty() => rows.child("工程中没有插件"),
+                        Some(Ok(items)) => {
+                            rows.children(items.iter().map(|item| div().py_2().child(item.clone())))
+                        }
+                        Some(Err(e)) => rows.child(e.clone()),
+                        None => rows.child("点击刷新查看当前工程的插件"),
+                    };
                 }
                 _ => unreachable!(),
             }

@@ -150,9 +150,6 @@ impl Book {
     }
     fn save(&mut self, ws: &Workspace) -> Result<(), String> {
         ws.require_main()?;
-        if self.file.state.format != "uibuilder" {
-            return Err("图集字体仅供预览".into());
-        }
         let current = ws.checked_project()?;
         let pkg = current
             .package(&self.file.package)
@@ -168,15 +165,45 @@ impl Book {
         {
             return Err("字体文件路径异常，未保存".into());
         }
-        for glyph in &self.file.state.glyphs {
-            let image = glyph
-                .img
+        let state = &self.file.state;
+        if state.format == "bmfont" {
+            let image = state
+                .atlas_image
                 .as_deref()
                 .and_then(|id| pkg.resource_by_id(id))
-                .filter(|res| res.kind == "image")
-                .ok_or("字形图片登记已变化")?;
-            if !pkg.resource_file(image).is_file() {
-                return Err(format!("缺少图片 {}，未保存", image.name));
+                .filter(|r| r.kind == "image" && Some(&r.name) == state.atlas.as_ref())
+                .ok_or("图集登记已变化，请重新打开字体")?;
+            let path = pkg.resource_file(image);
+            if !path
+                .canonicalize()
+                .map_err(|e| e.to_string())?
+                .starts_with(pkg.dir().canonicalize().map_err(|e| e.to_string())?)
+            {
+                return Err("图集路径不在当前包内".into());
+            }
+            let (w, h) = image::image_dimensions(path).map_err(|e| format!("无法读取图集：{e}"))?;
+            if state.glyphs.iter().any(|g| {
+                g.page != 0
+                    || g.x < 0
+                    || g.y < 0
+                    || g.width < 0
+                    || g.height < 0
+                    || i64::from(g.x) + i64::from(g.width) > i64::from(w)
+                    || i64::from(g.y) + i64::from(g.height) > i64::from(h)
+            }) {
+                return Err("字形超出图集范围，未保存".into());
+            }
+        } else {
+            for glyph in &state.glyphs {
+                let image = glyph
+                    .img
+                    .as_deref()
+                    .and_then(|id| pkg.resource_by_id(id))
+                    .filter(|res| res.kind == "image")
+                    .ok_or("字形图片登记已变化")?;
+                if !pkg.resource_file(image).is_file() {
+                    return Err(format!("缺少图片 {}，未保存", image.name));
+                }
             }
         }
         let s = &self.file.state;
@@ -345,13 +372,13 @@ impl Panel {
     }
 }
 #[test]
-fn single_page_atlas_is_read_only() {
+fn single_page_atlas_metrics_roundtrip_and_conflicts() {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path().join("assets/Atlas");
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("package.xml"),r#"<packageDescription id="atlas001"><resources><font id="font" name="abc.fnt" path="/"/><image id="sheet" name="abc.png" path="/"/></resources></packageDescription>"#).unwrap();
     let file = dir.join("abc.fnt");
-    let src="info face=ABC size=8\ncommon lineHeight=8\npage id=0 file=\"abc.png\"\nchars count=1\nchar id=65 x=2 y=1 width=4 height=6 xadvance=5 page=0 chnl=15\n";
+    let src="info face=ABC size=8\ncommon lineHeight=8\npage id=0 file=\"abc.png\"\nchars count=1\nchar id=65 x=2 y=1 width=4 height=6 xadvance=5 page=0 chnl=15 extra=keep\n";
     std::fs::write(&file, src).unwrap();
     image::RgbaImage::new(8, 8)
         .save(dir.join("abc.png"))
@@ -362,8 +389,40 @@ fn single_page_atlas_is_read_only() {
     assert_eq!(book.file.state.atlas_image.as_deref(), Some("sheet"));
     assert!(book.append("B").is_err());
     assert!(book.remove().is_err());
+    let mut glyph = book.file.state.glyphs[0].clone();
+    glyph.xoffset = -2;
+    glyph.yoffset = 3;
+    glyph.xadvance = 7;
+    book.change(glyph);
+    assert!(book.dirty());
+    book.undo(false);
+    assert!(!book.dirty());
+    book.undo(true);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), src);
+    book.save(&ws).unwrap();
+    assert!(std::fs::read_to_string(&file)
+        .unwrap()
+        .contains("extra=keep"));
+    let reopened = Book::open(&ws, idx).unwrap();
+    let g = &reopened.file.state.glyphs[0];
+    assert_eq!((g.xoffset, g.yoffset, g.xadvance), (-2, 3, 7));
+    assert_eq!(
+        (g.x, g.y, g.width, g.height, g.page, g.chnl),
+        (2, 1, 4, 6, 0, 15)
+    );
+    book.undo(false);
+    let saved = std::fs::read(&file).unwrap();
+    image::RgbaImage::new(2, 2)
+        .save(dir.join("abc.png"))
+        .unwrap();
+    assert!(book.save(&ws).unwrap_err().contains("超出图集"));
+    assert_eq!(std::fs::read(&file).unwrap(), saved);
+    image::RgbaImage::new(8, 8)
+        .save(dir.join("abc.png"))
+        .unwrap();
+    std::fs::write(&file, src).unwrap();
     assert!(book.save(&ws).is_err());
-    assert_eq!(std::fs::read_to_string(file).unwrap(), src);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), src);
 }
 #[test]
 fn glyph_history_preview_source_and_external_conflict() {
@@ -584,13 +643,17 @@ impl Editor {
             "当前字形：{}   U+{:04X}  ·  {}",
             glyph.ch,
             glyph.id,
-            glyph.img.as_deref().unwrap_or("无图")
+            glyph
+                .img
+                .as_deref()
+                .or(book.file.state.atlas.as_deref())
+                .unwrap_or("无图")
         ));
         let atlas = book.file.state.format == "bmfont";
         if atlas {
             controls = controls.child(format!(
-                "单页 BMFont · 只读    图集坐标 {},{}    尺寸 {} × {}    步进 {}",
-                glyph.x, glyph.y, glyph.width, glyph.height, glyph.xadvance
+                "单页 BMFont · 图集坐标 {},{}    尺寸 {} × {}",
+                glyph.x, glyph.y, glyph.width, glyph.height
             ));
         } else {
             let mut actions = div()
@@ -645,35 +708,34 @@ impl Editor {
                 }
             }
             controls = controls.child(p.character.clone()).child(actions);
-            for (k, label, value) in [
-                (0, "水平偏移", glyph.xoffset),
-                (1, "垂直偏移", glyph.yoffset),
-                (2, "字符步进", glyph.xadvance),
-            ] {
-                let mut row = div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .child(format!("{label}    {value} px"));
-                for (name, delta) in [("减 10", -10), ("减 1", -1), ("加 1", 1), ("加 10", 10)]
-                {
-                    row = row.child(button(name).on_click(cx.listener(move |this, _, _, cx| {
-                        if let Some(p) = &mut this.font_panel {
-                            let mut g = p.book.file.state.glyphs[p.book.index].clone();
-                            let v = match k {
-                                0 => &mut g.xoffset,
-                                1 => &mut g.yoffset,
-                                _ => &mut g.xadvance,
-                            };
-                            *v = v.saturating_add(delta).clamp(-8192, 8192);
-                            p.book.change(g);
-                            p.notice.clear();
-                        }
-                        cx.notify();
-                    })));
-                }
-                controls = controls.child(row);
+        }
+        for (k, label, value) in [
+            (0, "水平偏移", glyph.xoffset),
+            (1, "垂直偏移", glyph.yoffset),
+            (2, "字符步进", glyph.xadvance),
+        ] {
+            let mut row = div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(format!("{label}    {value} px"));
+            for (name, delta) in [("减 10", -10), ("减 1", -1), ("加 1", 1), ("加 10", 10)] {
+                row = row.child(button(name).on_click(cx.listener(move |this, _, _, cx| {
+                    if let Some(p) = &mut this.font_panel {
+                        let mut g = p.book.file.state.glyphs[p.book.index].clone();
+                        let v = match k {
+                            0 => &mut g.xoffset,
+                            1 => &mut g.yoffset,
+                            _ => &mut g.xadvance,
+                        };
+                        *v = v.saturating_add(delta).clamp(-8192, 8192);
+                        p.book.change(g);
+                        p.notice.clear();
+                    }
+                    cx.notify();
+                })));
             }
+            controls = controls.child(row);
         }
         let mut images = div()
             .id("font-images")

@@ -135,26 +135,27 @@ impl Component {
                 let el = nodes[i];
                 let base = before[i];
                 let mut next = base;
-                // Size first: pinning the right/bottom edge must account for the owner's new extent.
-                for resizing in [true, false] {
-                    let mut used = [false; 2];
+                // Each anchor is a linear equation pos + k * size = edge. Two
+                // distinct anchors determine size; a third must agree with both.
+                for a in 0..2 {
+                    let mut extent: Option<f64> = None;
+                    let mut edges: Vec<(f64, f64)> = Vec::new();
+                    let affected = plan.links[i].iter().any(|(target, _)| {
+                        before[*target].pos[a] != after[*target].pos[a]
+                            || before[*target].size[a] != after[*target].size[a]
+                    });
+                    if !affected {
+                        continue;
+                    }
                     for (target, pairs) in &plan.links[i] {
                         let old = before[*target];
                         let new = after[*target];
-                        if old.pos == new.pos && old.size == new.size {
-                            continue;
-                        }
-                        for side in pairs.split(',') {
-                            let rule = parse(side)
-                                .ok_or_else(|| invalid(&format!("暂不支持关系 {side}")))?;
-                            if rule.anchors.is_none() != resizing {
+                        for part in pairs.split(',') {
+                            let rule = parse(part)
+                                .ok_or_else(|| invalid(&format!("暂不支持关系 {part}")))?;
+                            if rule.axis != a {
                                 continue;
                             }
-                            let a = rule.axis;
-                            if used[a] {
-                                return Err(invalid("同一轴有多条关系，无法确定布局"));
-                            }
-                            used[a] = true;
                             let ratio = if rule.percent {
                                 if old.size[a] <= 0. {
                                     return Err(invalid("百分比关系目标缺少有效尺寸"));
@@ -167,22 +168,46 @@ impl Component {
                                 let offset = base.pos[a] + base.size[a] * own
                                     - old.pos[a]
                                     - old.size[a] * other;
-                                next.pos[a] = (new.pos[a] + new.size[a] * other + offset * ratio
-                                    - next.size[a] * own)
-                                    .round();
+                                edges
+                                    .push((own, new.pos[a] + new.size[a] * other + offset * ratio));
                             } else {
-                                if pair(el.attr("size")).is_none() {
-                                    return Err(invalid("宽高跟随要求显式 size"));
-                                }
-                                next.size[a] = if rule.percent {
-                                    (base.size[a] * ratio).round()
+                                let value = if rule.percent {
+                                    base.size[a] * ratio
                                 } else {
                                     base.size[a] + new.size[a] - old.size[a]
                                 };
-                                if next.size[a] <= 0. || next.size[a] > 65536. {
-                                    return Err(invalid("跟随尺寸超出范围"));
+                                if extent.is_some_and(|prev| (prev - value).abs() > 1e-6) {
+                                    return Err(invalid("同一轴的尺寸关联冲突"));
                                 }
+                                extent = Some(value);
                             }
+                        }
+                    }
+                    if let Some(&(k, edge)) = edges.first() {
+                        if let Some(&(other, to)) = edges.iter().find(|(own, _)| *own != k) {
+                            let value = (to - edge) / (other - k);
+                            if extent.is_some_and(|prev| (prev - value).abs() > 1e-6) {
+                                return Err(invalid("边缘与尺寸关联冲突"));
+                            }
+                            extent = Some(value);
+                        }
+                        let size = extent.unwrap_or(base.size[a]);
+                        let pos = edge - k * size;
+                        if edges
+                            .iter()
+                            .any(|(own, expected)| (pos + own * size - expected).abs() > 1e-6)
+                        {
+                            return Err(invalid("同一轴的边缘关联冲突"));
+                        }
+                        next.pos[a] = (edge - k * extent.map_or(size, f64::round)).round();
+                    }
+                    if let Some(size) = extent {
+                        if pair(el.attr("size")).is_none() {
+                            return Err(invalid("宽高跟随要求显式 size"));
+                        }
+                        next.size[a] = size.round();
+                        if !(1.0..=65536.0).contains(&next.size[a]) {
+                            return Err(invalid("跟随尺寸超出范围"));
                         }
                     }
                 }
@@ -245,7 +270,7 @@ impl Component {
                 for part in rel.attr("sidePair").unwrap_or_default().split(',') {
                     if let Some(existing) = parse(part) {
                         if rule.axis == existing.axis
-                            && rule.anchors.is_some() == existing.anchors.is_some()
+                            && rule.anchors.map(|p| p.0) == existing.anchors.map(|p| p.0)
                             && (!same || rule.anchors != existing.anchors)
                         {
                             return Err(invalid("该轴已有关系，请先移除"));

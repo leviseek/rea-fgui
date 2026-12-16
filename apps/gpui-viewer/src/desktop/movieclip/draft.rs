@@ -21,6 +21,7 @@ pub(super) enum Change {
     Apply([String; 11]),
     Images(Batch),
     Duplicate,
+    DuplicateGroup(BTreeSet<usize>),
     Remove,
     Move(isize),
     Offset(i32, i32),
@@ -194,6 +195,22 @@ impl Draft {
                     selected = index + 1;
                     next.frames.splice(selected..selected, added);
                 }
+            }
+            Change::DuplicateGroup(group) => {
+                if group.is_empty()
+                    || !group.contains(&index)
+                    || group.last().is_some_and(|i| *i >= n)
+                    || n + group.len() > 32767
+                {
+                    return Err("复制帧选区无效或超出数量限制".into());
+                }
+                let at = group.last().copied().unwrap() + 1;
+                let copies = group
+                    .iter()
+                    .map(|i| next.frames[*i].clone())
+                    .collect::<Vec<_>>();
+                selected = at + group.range(..index).count();
+                next.frames.splice(at..at, copies);
             }
             Change::Duplicate => {
                 if n >= 32767 {
@@ -579,6 +596,16 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         let selected = std::collections::BTreeSet::from([1, 3]);
+        let count = d.clip.frame_count();
+        assert_eq!(
+            d.change(1, Change::DuplicateGroup(selected.clone()))
+                .unwrap(),
+            4
+        );
+        assert_eq!(d.clip.frame_count(), count + 2);
+        assert_eq!(delays(&d), [0, 1, 2, 3, 1, 3, 4]);
+        d.change(4, Change::Undo).unwrap();
+        assert_eq!(d.clip.frame_count(), count);
         assert_eq!(
             d.change(1, Change::Reorder(selected.clone(), 4)).unwrap(),
             3

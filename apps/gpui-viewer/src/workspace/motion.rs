@@ -186,6 +186,90 @@ impl Workspace {
         }
         Ok(base)
     }
+    pub fn paste_keys(
+        &mut self,
+        name: &str,
+        at: u32,
+        keys: &[fgui_xml::Element],
+    ) -> Result<(), String> {
+        let base = self.doc().ok_or("没有文档")?.motion_snapshot(self)?;
+        let clip = base
+            .doc
+            .root
+            .elems()
+            .find(|e| e.name == "transition" && e.attr("name") == Some(name))
+            .ok_or("没有该动效")?;
+        let time = |e: &fgui_xml::Element| {
+            e.attr("time")
+                .unwrap_or("0")
+                .parse::<u32>()
+                .map_err(|_| "无效帧号")
+        };
+        let first = keys
+            .iter()
+            .map(time)
+            .collect::<Result<Vec<_>, _>>()?
+            .into_iter()
+            .min()
+            .ok_or("请先复制关键帧")?;
+        let lane = |e: &fgui_xml::Element| {
+            (
+                e.attr("target").unwrap_or("").to_owned(),
+                e.attr("type").unwrap_or("").to_owned(),
+            )
+        };
+        let mut taken = std::collections::BTreeSet::new();
+        for e in clip.elems().filter(|e| e.name == "item") {
+            taken.insert((lane(e), time(e)?));
+        }
+        let mut ops = vec![];
+        for e in keys {
+            if e.elems().next().is_some()
+                || e.attr("type") == Some("Transition")
+                || e.attrs.iter().any(|a| {
+                    !matches!(
+                        a.name.as_str(),
+                        "target"
+                            | "time"
+                            | "type"
+                            | "duration"
+                            | "startValue"
+                            | "endValue"
+                            | "ease"
+                            | "tween"
+                            | "value"
+                    )
+                })
+            {
+                return Err("暂不支持复制含循环、标签、嵌套触发或扩展属性的帧".into());
+            }
+            let dest = at
+                .checked_add(time(e)? - first)
+                .filter(|n| *n <= 1_000_000)
+                .ok_or("粘贴超出帧范围")?;
+            if e.attr("duration")
+                .and_then(|v| v.parse::<u32>().ok())
+                .is_some_and(|len| len > 1_000_000 - dest)
+            {
+                return Err("补间结束帧超出范围".into());
+            }
+            if !taken.insert((lane(e), dest)) {
+                return Err("同轨上已有关键帧，整批未粘贴".into());
+            }
+            let mut op = self.motion_op("add", name, 0, "")?;
+            let mut attrs = e
+                .attrs
+                .iter()
+                .filter(|a| a.name != "tween")
+                .map(|a| (a.name.clone(), a.value.clone()))
+                .collect::<BTreeMap<_, _>>();
+            attrs.insert("time".into(), dest.to_string());
+            op.attrs = Some(attrs);
+            self.motion_draft(&op)?;
+            ops.push(Command::Struct(op));
+        }
+        self.apply(ops, None)
+    }
     /// Shift all keys at or beyond the playhead together. A tween that crosses
     /// the playhead retains both its start and duration.
     pub fn shift_keys(&mut self, name: &str, at: u32, delta: i32) -> Result<(), String> {
@@ -238,7 +322,10 @@ impl Workspace {
         {
             return Err("动效所属文档已改变".into());
         }
-        if matches!(op.kind.as_deref(), Some("add" | "update" | "remove")) {
+        if matches!(
+            op.kind.as_deref(),
+            Some("add" | "update" | "remove" | "bezier")
+        ) {
             self.motion_draft(&op)?;
         }
         self.apply(vec![Command::Struct(op)], None)

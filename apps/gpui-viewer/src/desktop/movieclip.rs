@@ -76,7 +76,9 @@ impl Player {
         self.confirm = None;
         let current = self.index(now);
         let moved = match &change {
-            Change::Reorder(group, _) => Some((group.range(..current).count(), group.len())),
+            Change::Reorder(group, _) | Change::DuplicateGroup(group) => {
+                Some((group.range(..current).count(), group.len()))
+            }
             _ => None,
         };
         let keep = matches!(
@@ -563,7 +565,11 @@ impl Editor {
                         );
                 }
                 for (label, change) in [
-                    ("复制帧", Change::Duplicate),
+                    if p.selected.len() > 1 {
+                        ("复制选中帧", Change::DuplicateGroup(p.selected.clone()))
+                    } else {
+                        ("复制帧", Change::Duplicate)
+                    },
                     ("前移", Change::Move(-1)),
                     ("后移", Change::Move(1)),
                     (

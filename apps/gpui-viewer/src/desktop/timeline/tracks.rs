@@ -5,6 +5,8 @@ use std::collections::BTreeMap;
 pub(super) struct Tracks {
     scale: f32,
     selected: Option<usize>,
+    extra: std::collections::BTreeSet<usize>,
+    copied: Vec<fgui_xml::Element>,
     drag: Option<Drag>,
 }
 impl Default for Tracks {
@@ -12,6 +14,8 @@ impl Default for Tracks {
         Self {
             scale: 8.,
             selected: None,
+            extra: Default::default(),
+            copied: vec![],
             drag: None,
         }
     }
@@ -119,6 +123,7 @@ impl Editor {
         }
         p.started = None;
         p.audio.stop();
+        p.tracks.extra.clear();
         p.tracks.selected = Some(index);
         p.frame = f64::from(if resize { time + duration } else { time });
         let Some(doc) = self.ws.doc() else {
@@ -295,6 +300,8 @@ impl Editor {
                     }
                     let scale = p.tracks.scale;
                     let selected = p.tracks.selected;
+                    let copied = p.tracks.copied.clone();
+                    let extra = p.tracks.extra.clone();
                     let frame = p.frame.round() as u32;
                     let Some(index) = this
                         .ws
@@ -310,6 +317,8 @@ impl Editor {
                                 p.frame = f64::from(frame.saturating_add_signed(delta));
                                 p.tracks.scale = scale;
                                 p.tracks.selected = selected;
+                                p.tracks.copied = copied;
+                                p.tracks.extra = extra;
                             }
                             this.status = "已整体移动播放头及之后的关键帧".into();
                         }
@@ -354,7 +363,71 @@ impl Editor {
                 .unwrap_or_else(|| "资源缺失".into());
             bar = bar.child(format!("{name} · {vol}%"));
         }
-        if let Some(i) = selected.filter(|_| self.ws.writable()) {
+        if p.started.is_none() && p.tracks.drag.is_none() && self.motion_form.is_none() {
+            if selected.is_some() {
+                bar = bar
+                    .child(button("复制帧").on_click(cx.listener(|this, _, _, cx| {
+                        let Some(p) = &mut this.motion else { return };
+                        let keys = p
+                            .items()
+                            .enumerate()
+                            .filter(|(i, _)| {
+                                p.tracks.selected == Some(*i) || p.tracks.extra.contains(i)
+                            })
+                            .map(|(_, e)| e.clone())
+                            .collect::<Vec<_>>();
+                        this.status = format!("已复制 {} 帧，请定位播放头后粘贴", keys.len());
+                        p.tracks.copied = keys;
+                        cx.notify();
+                    })))
+                    .child(format!("{} 帧 · Shift 多选", p.tracks.extra.len() + 1));
+            }
+            if self.ws.writable() && !p.tracks.copied.is_empty() {
+                bar = bar.child(
+                    button("粘贴到播放头").on_click(cx.listener(|this, _, _, cx| {
+                        let Some(p) = this.motion.as_ref() else {
+                            return;
+                        };
+                        let frame = p.frame.round() as u32;
+                        let name = p.clip.name.clone();
+                        let Some(index) = this
+                            .ws
+                            .doc()
+                            .and_then(|doc| doc.motion_names.iter().position(|v| v == &name))
+                        else {
+                            return;
+                        };
+                        let scale = p.tracks.scale;
+                        let keys = p.tracks.copied.clone();
+                        match this.ws.paste_keys(&name, frame, &keys) {
+                            Ok(()) => {
+                                this.open_motion(index, cx);
+                                if let Some(p) = &mut this.motion {
+                                    p.frame = frame as f64;
+                                    p.tracks.scale = scale;
+                                    p.tracks.copied = keys;
+                                }
+                                this.status = "已粘贴，可一次撤销".into();
+                            }
+                            Err(e) => this.status = e,
+                        }
+                        cx.notify();
+                    })),
+                );
+            }
+        }
+        if let Some(i) = selected.filter(|_| self.ws.writable() && p.tracks.extra.is_empty()) {
+            if p.items().nth(i).is_some_and(|e| {
+                e.attr("type") == Some("XY")
+                    && e.attr("tween") == Some("true")
+                    && e.attr("duration")
+                        .and_then(|s| s.parse::<u32>().ok())
+                        .is_some_and(|n| (2..=240).contains(&n))
+            }) {
+                bar = bar.child(button("贝塞尔转帧").on_click(
+                    cx.listener(move |this, _, w, cx| this.motion_form("bezier", i, "", w, cx)),
+                ));
+            }
             for (label, action) in [("编辑选中帧", "update"), ("删除选中帧", "remove")] {
                 bar = bar.child(
                     button(label).on_click(cx.listener(move |this, _, window, cx| {
@@ -440,7 +513,7 @@ impl Editor {
                     );
                 for item in line {
                     let index = item.index;
-                    let active = selected == Some(index);
+                    let active = selected == Some(index) || p.tracks.extra.contains(&index);
                     let w = width(item, scale);
                     let mut block = div()
                         .absolute()
@@ -461,6 +534,21 @@ impl Editor {
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(move |this, e: &gpui::MouseDownEvent, _, cx| {
+                                if e.modifiers.shift {
+                                    if let Some(p) = &mut this.motion {
+                                        p.started = None;
+                                        p.audio.stop();
+                                        if p.tracks.selected.is_none() {
+                                            p.tracks.selected = Some(index);
+                                        } else if p.tracks.selected != Some(index)
+                                            && !p.tracks.extra.insert(index)
+                                        {
+                                            p.tracks.extra.remove(&index);
+                                        }
+                                        cx.notify();
+                                    }
+                                    return;
+                                }
                                 this.track_begin(index, false, e.position.x.into(), cx)
                             }),
                         );

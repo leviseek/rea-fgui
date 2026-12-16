@@ -1648,11 +1648,14 @@ impl Editor {
 
 /// Paint the gutter after layout so the thumb follows wheel and keyboard scrolling.
 pub(super) fn vertical_rail(handle: gpui::ScrollHandle) -> impl gpui::IntoElement {
-    rail_with_inset(handle, 0.)
+    paint_rail(handle, 0., false)
 }
 // The inspector has a content margin below the last row; its scrollbar
 // spans the panel rather than stopping at the margin.
 pub(super) fn rail_with_inset(handle: gpui::ScrollHandle, bottom: f32) -> impl gpui::IntoElement {
+    paint_rail(handle, bottom, true)
+}
+fn paint_rail(handle: gpui::ScrollHandle, bottom: f32, inspector: bool) -> impl gpui::IntoElement {
     gpui::canvas(
         |_, _, _| (),
         move |_, _, window, _| {
@@ -1661,7 +1664,12 @@ pub(super) fn rail_with_inset(handle: gpui::ScrollHandle, bottom: f32) -> impl g
             if height < 1. {
                 return;
             }
-            let origin = gpui::point(viewport.right(), viewport.origin.y);
+            let border = if inspector { 1. } else { 0. };
+            let height = height - border;
+            if height <= 0. {
+                return;
+            }
+            let origin = gpui::point(viewport.right(), viewport.origin.y + px(border));
             window.paint_quad(gpui::fill(
                 gpui::Bounds::new(origin, gpui::size(px(12.), px(height))),
                 rgb(0x3f3f3f),
@@ -1671,14 +1679,42 @@ pub(super) fn rail_with_inset(handle: gpui::ScrollHandle, bottom: f32) -> impl g
                 return;
             }
             // Basic's scroll track leaves space for the rounded end caps.
-            let inset = 2_f32.min(height / 2.);
+            let inset = (2_f32 - border).min(height / 2.);
             let track = height - 2. * inset;
-            let length = (track * height / (height + extra))
-                .round()
-                .clamp(12_f32.min(track), track);
+            // InspectorView's viewport and content both exclude two 5px margins.
+            // The scroll handle supplies the viewport without the 1px border.
+            let fraction = if inspector {
+                let inner = (height + border - 10.).max(1.);
+                inner / (inner + (extra - 10.).max(0.))
+            } else {
+                height / (height + extra)
+            };
+            let length = (track * fraction).round().clamp(12_f32.min(track), track);
             let top = inset
                 + ((track - length) * (-f32::from(handle.offset().y) / extra).clamp(0., 1.))
                     .round();
+            // Basic's small handle has pixel-aligned, non-antialiased end caps.
+            if inspector && length >= 12. {
+                let stripe = |x: f32, y: f32, w: f32, h: f32| {
+                    gpui::fill(
+                        gpui::Bounds::new(
+                            gpui::point(origin.x + px(x), origin.y + px(top + y)),
+                            gpui::size(px(w), px(h)),
+                        ),
+                        rgb(0x505050),
+                    )
+                };
+                window.paint_quad(stripe(1., 4., 10., length - 8.));
+                for (row, (left, width)) in [(5., 3.), (3., 6.), (2., 8.), (1., 9.)]
+                    .into_iter()
+                    .enumerate()
+                {
+                    let y = row as f32;
+                    window.paint_quad(stripe(left, y, width, 1.));
+                    window.paint_quad(stripe(12. - left - width, length - 1. - y, width, 1.));
+                }
+                return;
+            }
             window.paint_quad(
                 gpui::fill(
                     gpui::Bounds::new(

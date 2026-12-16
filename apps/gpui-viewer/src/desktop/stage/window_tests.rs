@@ -791,6 +791,21 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
     });
     redraw(window, cx);
     assert_eq!(fs::read_to_string(file).unwrap(), motion_xml);
+    // The XY track keeps its original X coordinate. Open the path editor
+    // and verify that an unsupported axis placeholder never damages the source.
+    editor.update(cx, |this, cx| {
+        this.open_motion(0, cx);
+        this.motion_form("bezier", 0, "", window, cx);
+    });
+    redraw(window, cx);
+    editor.update(cx, |this, cx| {
+        this.finish_motion_form(true, cx);
+        assert!(this.motion_form.is_some(), "无效控制点必须保留表单");
+        assert!(this.ws.doc().unwrap().undo.is_empty());
+        this.finish_motion_form(false, cx);
+    });
+    redraw(window, cx);
+    assert_eq!(fs::read_to_string(file).unwrap(), motion_xml);
     // One drag is a single undo step. The display order of lanes is not the XML index.
     editor.update(cx, |this, cx| this.open_motion(0, cx));
     redraw(window, cx);

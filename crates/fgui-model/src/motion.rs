@@ -35,6 +35,102 @@ fn valid(kind: &str, s: &str) -> bool {
         _ => false,
     }
 }
+/// Bake positions at integer frames. Both the XML publisher and the native
+/// preview understand these linear spans without private path metadata.
+fn bezier_segments(clip: &Element, item: &Element, raw: &str) -> Result<Vec<Element>> {
+    if item.attr("type") != Some("XY")
+        || item.attr("tween") != Some("true")
+        || item.elems().next().is_some()
+        || item.attrs.iter().any(|a| {
+            !matches!(
+                a.name.as_str(),
+                "type"
+                    | "time"
+                    | "target"
+                    | "duration"
+                    | "startValue"
+                    | "endValue"
+                    | "tween"
+                    | "ease"
+            )
+        })
+    {
+        return Err(bad("仅可转换无循环、无标签的普通 XY 补间"));
+    }
+    let parse = |key: &str| {
+        item.attr(key)
+            .unwrap_or("0")
+            .parse::<u32>()
+            .map_err(|_| bad("无效帧号"))
+    };
+    let start = parse("time")?;
+    let length = parse("duration")?;
+    if !(2..=240).contains(&length) || start > 1_000_000 - length {
+        return Err(bad("曲线路径须为 2–240 帧，且帧号不越界"));
+    }
+    let pair = |value: &str| -> Result<[f64; 2]> {
+        let (x, y) = value
+            .split_once(',')
+            .ok_or_else(|| bad("请输入 x,y 坐标"))?;
+        let number = |v: &str| {
+            v.trim()
+                .parse::<f64>()
+                .ok()
+                .filter(|n| n.abs() <= 65536.)
+                .ok_or_else(|| bad("坐标须为有效数字且不超过 65536"))
+        };
+        Ok([number(x)?, number(y)?])
+    };
+    let a = pair(item.attr("startValue").unwrap_or(""))?;
+    let b = pair(item.attr("endValue").unwrap_or(""))?;
+    let (c1, c2) = raw
+        .split_once(';')
+        .ok_or_else(|| bad("请输入两个控制点 x1,y1;x2,y2"))?;
+    let (c1, c2) = (pair(c1)?, pair(c2)?);
+    for e in clip.elems().filter(|e| {
+        e.name == "item"
+            && e.attr("type") == Some("XY")
+            && e.attr("target") == item.attr("target")
+            && !std::ptr::eq(*e, item)
+    }) {
+        let t = e
+            .attr("time")
+            .unwrap_or("0")
+            .parse::<u32>()
+            .map_err(|_| bad("其他关键帧时间无效"))?;
+        let duration = e
+            .attr("duration")
+            .unwrap_or("0")
+            .parse::<u32>()
+            .map_err(|_| bad("其他关键帧时长无效"))?;
+        if t < start + length
+            && (t >= start
+                || t.saturating_add(duration) > start
+                || e.attr("repeat").is_some_and(|v| v != "0"))
+        {
+            return Err(bad("该时段与其他位置关键帧重叠"));
+        }
+    }
+    let sample = |i: u32| {
+        let t = f64::from(i) / f64::from(length);
+        let u = 1. - t;
+        let coord = |j: usize| {
+            u * u * u * a[j] + 3. * u * u * t * c1[j] + 3. * u * t * t * c2[j] + t * t * t * b[j]
+        };
+        format!("{},{}", coord(0), coord(1))
+    };
+    let mut result = Vec::new();
+    for i in 0..length {
+        let mut part = item.clone();
+        part.set_attr("time", &(start + i).to_string());
+        part.set_attr("duration", "1");
+        part.set_attr("ease", "Linear");
+        part.set_attr("startValue", &sample(i));
+        part.set_attr("endValue", &sample(i + 1));
+        result.push(part);
+    }
+    Ok(result)
+}
 fn checked_item(
     root: &Element,
     mut item: Element,
@@ -318,6 +414,23 @@ impl Component {
         }
         if matches!(action, "delete" | "remove") && name != "删除" {
             return Err(bad("请输入“删除”确认"));
+        }
+        if action == "bezier" {
+            let (slot, item) = clip
+                .elems()
+                .enumerate()
+                .filter(|(_, e)| e.name == "item")
+                .nth(op.index.ok_or_else(|| bad("缺少补间索引"))?)
+                .ok_or_else(|| bad("补间不存在"))?;
+            // Validate the target and editability before replacing the original span.
+            checked_item(root, item.clone(), &BTreeMap::new())?;
+            let parts = bezier_segments(clip, item, name)?;
+            let clip = root.children_mut().nth(pos).unwrap();
+            *clip.children_mut().nth(slot).unwrap() = parts[0].clone();
+            for (offset, segment) in parts.into_iter().enumerate().skip(1) {
+                insert_element_at(clip, slot + offset, segment, 1, &style);
+            }
+            return Ok(());
         }
         if action == "splice" {
             return splice(root, pos, op, &style);

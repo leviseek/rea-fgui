@@ -77,6 +77,28 @@ impl Editor {
         let mut choices = vec![];
         let mut choice = 0;
         match action {
+            "bezier" => {
+                let Some(item) = self.motion.as_ref().and_then(|p| p.items().nth(index)) else {
+                    return;
+                };
+                let (Some(a), Some(b)) = (item.attr("startValue"), item.attr("endValue")) else {
+                    return;
+                };
+                let read = |k| {
+                    item.attr(k)
+                        .and_then(|n| n.parse::<f64>().ok())
+                        .unwrap_or(0.)
+                };
+                let midpoint = read("time") + (read("duration") / 2.).floor();
+                values.push((
+                    "name",
+                    "控制点 x1,y1;x2,y2 · 应用后转为逐帧线性段",
+                    format!("{a};{b}"),
+                ));
+                if let Some(player) = &mut self.motion {
+                    player.frame = midpoint;
+                }
+            }
             "create" => values.push(("name", "新动效名称", String::new())),
             "rename" => values.push(("name", "重命名", name.to_owned())),
             "delete" | "remove" => values.push((
@@ -333,7 +355,7 @@ impl Editor {
         form.last = Some(values);
         form.error = None;
         let op = form.command(cx);
-        if !matches!(op.kind.as_deref(), Some("add" | "update")) {
+        if !matches!(op.kind.as_deref(), Some("add" | "update" | "bezier")) {
             return;
         }
         let Some(p) = &mut self.motion else {
@@ -360,7 +382,9 @@ impl Editor {
                         .and_then(|v| v.parse::<f64>().ok())
                         .unwrap_or(0.)
                 };
-                p.frame = field("time") + (field("duration") / 2.).floor();
+                if op.kind.as_deref() != Some("bezier") {
+                    p.frame = field("time") + (field("duration") / 2.).floor();
+                }
             }
             Err(e) => form.error = Some(e),
         }

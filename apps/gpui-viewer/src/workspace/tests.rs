@@ -1213,6 +1213,43 @@ fn controller_middle_page_keeps_links_and_rejects_dangling_references() {
     assert_eq!(fs::read_to_string(&file).unwrap(), changed);
 }
 #[test]
+fn dual_anchors_propagate_and_reject_conflicts() {
+    let (dir, ws) = fixture();
+    let path = dir.path().join("assets/Basic/Panel/A.xml");
+    let xml = r#"<component size="100,80"><displayList><graph id="a" type="rect" xy="10,8" size="80,64"><relation target="" sidePair="left-left,right-right,top-top%,bottom-bottom%"/></graph><graph id="b" type="rect" xy="30,24" size="20,16"><relation target="a" sidePair="left-left%,width-width%,top-top%,height-height%"/></graph></displayList></component>"#;
+    fs::write(&path, xml).unwrap();
+    let mut ws = Workspace::editor(ws.project);
+    open(&mut ws, "a1");
+    ws.select_only(0);
+    ws.relation("", "right-right", true).unwrap();
+    assert!(ws.set_relation("", "left-right", false).is_err());
+    ws.set_relation("", "right-right", false).unwrap();
+    ws.history(false).unwrap();
+    ws.history(false).unwrap();
+    assert!(!ws.any_dirty());
+    ws.layout_preview([180, 160]).unwrap();
+    ws.resize_root([180, 160]).unwrap();
+    let rows = &ws.doc().unwrap().elements;
+    assert_eq!(rows[0].attrs["size"], "160,128");
+    let b = rows.iter().find(|e| e.id == "b").unwrap();
+    assert_eq!(b.attrs["xy"], "50,48");
+    assert_eq!(b.attrs["size"], "40,32");
+    ws.history(false).unwrap();
+    assert!(!ws.any_dirty());
+    ws.select_only(0);
+    assert!(ws.relation("b", "left-left", false).is_err());
+    assert!(!ws.any_dirty());
+    let conflict = xml.replace(
+        "left-left,right-right",
+        "left-left,right-right,width-width%",
+    );
+    fs::write(&path, &conflict).unwrap();
+    ws.reload_active().unwrap();
+    assert!(ws.resize_root([180, 160]).is_err());
+    assert!(!ws.any_dirty());
+    assert_eq!(fs::read_to_string(path).unwrap(), conflict);
+}
+#[test]
 fn relation_layout_preview_commit_and_history() {
     let (dir, mut ws) = fixture();
     let file = dir.path().join("assets/Basic/Panel/A.xml");
@@ -1720,6 +1757,76 @@ fn motion_loop_project() {
     assert_eq!(b, draw(30.));
     assert!(doc.motion_snapshot(&ws).is_ok());
     println!("quarter-turn changed {count} pixels; 0=24, 6=30");
+}
+#[test]
+fn bezier_bakes_into_portable_spans_and_single_undo() {
+    let (dir, ws) = fixture();
+    let path = dir.path().join("assets/Basic/Panel/A.xml");
+    let xml = r#"<component size="100,100"><displayList><graph id="g" type="rect" xy="0,0" size="5,5"/></displayList><transition name="arc" fps="24"><item time="2" target="g" type="XY" duration="8" tween="true" startValue="0,0" endValue="80,0"/><item type="Alpha" time="1" target="g" value="0.5"/></transition></component>"#;
+    fs::write(&path, xml).unwrap();
+    let mut ws = Workspace::editor(ws.project);
+    open(&mut ws, "a1");
+    let mut op = ws.motion_op("bezier", "arc", 0, "0,NaN;80,80").unwrap();
+    assert!(ws.save_motion(op.clone()).is_err());
+    assert!(!ws.any_dirty());
+    op.name = Some("0,80;80,80".into());
+    let draft = ws.motion_draft(&op).unwrap();
+    let clip = fgui_render::Transition::read(&draft).remove(0);
+    for (frame, xy) in [(2., "0,0"), (6., "40,60"), (10., "80,0")] {
+        let sample = clip.sample(&draft, frame);
+        assert_eq!(sample.display_elements()[0].attrs["xy"], xy);
+        assert_eq!(sample.display_elements()[0].attrs["alpha"], "0.5");
+    }
+    ws.save_motion(op).unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), xml);
+    ws.history(false).unwrap();
+    assert!(!ws.any_dirty());
+    ws.history(true).unwrap();
+    ws.flush_tabs(&[0]).unwrap();
+    let raw = fs::read_to_string(path).unwrap();
+    assert_eq!(raw.matches("type=\"XY\"").count(), 8);
+    assert_eq!(raw.matches("type=\"Alpha\"").count(), 1);
+    let locked = xml.replace("id=\"g\"", "id=\"g\" locked=\"true\"");
+    fs::write(&dir.path().join("assets/Basic/Panel/A.xml"), &locked).unwrap();
+    ws.reload_active().unwrap();
+    let op = ws.motion_op("bezier", "arc", 0, "0,80;80,80").unwrap();
+    assert!(ws.save_motion(op).is_err());
+    assert!(!ws.any_dirty());
+    assert_eq!(
+        fs::read_to_string(dir.path().join("assets/Basic/Panel/A.xml")).unwrap(),
+        locked
+    );
+}
+#[test]
+fn key_clip_offsets_and_conflict_are_atomic() {
+    let (dir, ws) = fixture();
+    let path = dir.path().join("assets/Basic/Panel/A.xml");
+    let xml = r#"<component size="100,100"><displayList><graph id="g" type="rect" xy="0,0" size="5,5"/></displayList><transition name="move"><item time="2" target="g" type="XY" value="1,2"/><item type="Alpha" time="4" target="g" value="0.5"/><item type="Alpha" time="10" target="g" value="0.8"/></transition></component>"#;
+    fs::write(&path, xml).unwrap();
+    let mut ws = Workspace::editor(ws.project);
+    open(&mut ws, "a1");
+    let snap = ws.doc().unwrap().motion_snapshot(&ws).unwrap();
+    let keys = snap
+        .doc
+        .root
+        .elems()
+        .find(|e| e.name == "transition")
+        .unwrap()
+        .elems()
+        .take(2)
+        .cloned()
+        .collect::<Vec<_>>();
+    assert!(ws.paste_keys("move", 8, &keys).is_err());
+    assert!(!ws.any_dirty());
+    ws.paste_keys("move", 12, &keys).unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), xml);
+    ws.history(false).unwrap();
+    assert!(!ws.any_dirty());
+    ws.history(true).unwrap();
+    ws.flush_tabs(&[0]).unwrap();
+    let saved = fs::read_to_string(path).unwrap();
+    assert_eq!(saved.matches("<item ").count(), 5);
+    assert!(saved.contains("time=\"12\"") && saved.contains("time=\"14\""));
 }
 #[test]
 fn shift_keys_across_tracks_is_atomic() {

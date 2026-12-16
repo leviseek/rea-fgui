@@ -733,7 +733,7 @@ pub fn decode(path: &Path, dimensions: [Option<i32>; 2]) -> Option<RgbaImage> {
             (h * factor) as f32 / tree.size().height(),
         );
         resvg::render(&tree, transform, &mut pix.as_mut());
-        let mut img = RgbaImage::from_fn(w, h, |x, y| {
+        let img = RgbaImage::from_fn(w, h, |x, y| {
             let mut sum = [0u32; 4];
             for dy in 0..factor {
                 let row = ((y * factor + dy) * w + x) * factor * 4;
@@ -744,16 +744,19 @@ pub fn decode(path: &Path, dimensions: [Option<i32>; 2]) -> Option<RgbaImage> {
                 }
             }
             let n = factor * factor;
-            Rgba(sum.map(|c| ((c + n / 2) / n) as u8))
-        });
-        for p in img.pixels_mut() {
-            let a = p.0[3] as u32;
-            if a > 0 && a < 255 {
-                for c in &mut p.0[..3] {
-                    *c = ((*c as u32 * 255 + a / 2) / a).min(255) as u8;
-                }
+            let alpha = sum[3];
+            if alpha == 0 {
+                return Rgba([0; 4]);
             }
-        }
+            // Unpremultiply before quantization so low-coverage SVG edges keep the source hue.
+            let straight = |c: usize| ((sum[c] * 255 + alpha / 2) / alpha).min(255) as u8;
+            Rgba([
+                straight(0),
+                straight(1),
+                straight(2),
+                ((alpha + n / 2) / n) as u8,
+            ])
+        });
         Some(img)
     } else {
         let reader = image::ImageReader::open(path)

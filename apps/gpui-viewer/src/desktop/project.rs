@@ -280,6 +280,22 @@ impl LocalePreview {
                         count += 1;
                     }
                 }
+                let parent = el.name.clone();
+                for (index, item) in el
+                    .children_mut()
+                    .filter(|e| caption_target(&parent, &e.name))
+                    .enumerate()
+                {
+                    for (field, tail) in [("title", ""), ("selectedTitle", "-0")] {
+                        if item.attr(field).is_some() {
+                            let suffix = caption_suffix(&parent, index, tail);
+                            if let Some(value) = self.values.get(&format!("{key}{suffix}")) {
+                                item.set_attr(field, value);
+                                count += 1;
+                            }
+                        }
+                    }
+                }
                 for gear in el.children_mut().filter(|g| g.name == "gearText") {
                     let mut values = gear
                         .attr("values")
@@ -401,9 +417,9 @@ fn visit_children(
     }
     Ok(())
 }
-fn visit_text(
+fn visit_sources(
     ws: &Workspace,
-    mut visit: impl FnMut(&str, &str) -> Result<(), String>,
+    mut visit: impl FnMut(&str, &str, &str) -> Result<(), String>,
 ) -> Result<(), String> {
     let doc = ws.doc().ok_or("请先打开组件")?;
     let entry = &ws.entries[doc.entry];
@@ -417,16 +433,44 @@ fn visit_text(
                 let key = format!("{pkg}{res}-{id}");
                 let local = format!("{pkg}-{res}-{id}");
                 if matches!(el.name.as_str(), "text" | "richtext" | "inputtext") {
-                    visit(&key, &local)?;
+                    visit(&key, &local, el.attr("text").unwrap_or_default())?;
+                }
+                for (index, child) in el
+                    .elems()
+                    .filter(|c| caption_target(&el.name, &c.name))
+                    .enumerate()
+                {
+                    for (field, tail) in [("title", ""), ("selectedTitle", "-0")] {
+                        if let Some(value) = child.attr(field) {
+                            let suffix = caption_suffix(&el.name, index, tail);
+                            visit(
+                                &format!("{key}{suffix}"),
+                                &format!("{local}{suffix}"),
+                                value,
+                            )?;
+                        }
+                    }
                 }
                 for gear in el.elems().filter(|g| g.name == "gearText") {
                     for (i, page) in gear.attr("pages").unwrap_or("").split(',').enumerate() {
                         if !page.is_empty() {
-                            visit(&format!("{key}-texts_{i}"), &format!("{local}-texts_{i}"))?;
+                            visit(
+                                &format!("{key}-texts_{i}"),
+                                &format!("{local}-texts_{i}"),
+                                gear.attr("values")
+                                    .unwrap_or_default()
+                                    .split('|')
+                                    .nth(i)
+                                    .unwrap_or_default(),
+                            )?;
                         }
                     }
                     if gear.attr("default").is_some() {
-                        visit(&format!("{key}-texts_def"), &format!("{local}-texts_def"))?;
+                        visit(
+                            &format!("{key}-texts_def"),
+                            &format!("{local}-texts_def"),
+                            gear.attr("default").unwrap_or_default(),
+                        )?;
                     }
                 }
             }
@@ -441,6 +485,90 @@ fn visit_text(
     visit_children(ws, &base, entry.package, |child, pkg, id| {
         collect(&child, pkg, id)
     })
+}
+fn caption_target(parent: &str, child: &str) -> bool {
+    match parent {
+        "list" | "tree" => child == "item",
+        "component" => matches!(child, "Button" | "Label" | "ComboBox"),
+        _ => false,
+    }
+}
+fn caption_suffix(parent: &str, index: usize, tail: &str) -> String {
+    if parent == "component" {
+        tail.into()
+    } else {
+        format!("-{index}{tail}")
+    }
+}
+fn visit_text(
+    ws: &Workspace,
+    mut visit: impl FnMut(&str, &str) -> Result<(), String>,
+) -> Result<(), String> {
+    visit_sources(ws, |k, id, _| visit(k, id))
+}
+#[derive(Clone)]
+struct TextRow {
+    key: String,
+    local: String,
+    source: String,
+    translated: Option<String>,
+}
+struct TranslationTable {
+    entry: usize,
+    language: String,
+    rows: Vec<TextRow>,
+    missing: bool,
+    page: usize,
+}
+impl TranslationTable {
+    fn read(ws: &Workspace, lang: &str) -> Result<Self, String> {
+        let doc = ws.doc().ok_or("请先打开组件")?;
+        let mut rows = Vec::new();
+        let mut ids = std::collections::HashSet::new();
+        visit_sources(ws, |key, local, source| {
+            if !ids.insert(local.to_owned()) {
+                return Err(format!("译文标识冲突：{key}"));
+            }
+            let translated = Translation::open(&ws.project.root, lang, local)?.original;
+            rows.push(TextRow {
+                key: key.into(),
+                local: local.into(),
+                source: source.into(),
+                translated,
+            });
+            Ok(())
+        })?;
+        if rows.is_empty() {
+            return Err("当前组件没有可翻译字段".into());
+        }
+        Ok(Self {
+            entry: doc.entry,
+            language: lang.to_owned(),
+            rows,
+            missing: false,
+            page: 0,
+        })
+    }
+    fn checked(&self, ws: &Workspace, original: &TextRow) -> Result<Translation, String> {
+        if ws.project.branch.is_some() || ws.doc().map(|doc| doc.entry) != Some(self.entry) {
+            return Err("译文目标已变化".into());
+        }
+        let mut found = 0;
+        visit_sources(ws, |key, id, src| {
+            if key == original.key && id == original.local && src == original.source {
+                found += 1;
+            }
+            Ok(())
+        })?;
+        if found != 1 {
+            return Err("原文已变化，请刷新翻译表".into());
+        }
+        let data = Translation::open(&ws.project.root, &self.language, &original.local)?;
+        if data.original != original.translated {
+            return Err("译文已变化，请刷新翻译表".into());
+        }
+        Ok(data)
+    }
 }
 #[test]
 fn repeated_child_locale_is_scoped_to_runtime_and_roundtrips() {
@@ -472,6 +600,14 @@ fn repeated_child_locale_is_scoped_to_runtime_and_roundtrips() {
         .unwrap()
         .save("Translated")
         .unwrap();
+    let table = TranslationTable::read(&ws, "en").unwrap();
+    assert_eq!(table.rows.len(), 1);
+    let row = &table.rows[0];
+    assert_eq!(row.source, "Original");
+    assert_eq!(
+        table.checked(&ws, row).unwrap().original.as_deref(),
+        Some("Translated")
+    );
     let locale = LocalePreview::local(&ws, "en").unwrap();
     let xml = locale.xml().unwrap();
     let loaded = LocalePreview::from_xml(&xml, "en".into()).unwrap();
@@ -512,6 +648,21 @@ fn repeated_child_locale_is_scoped_to_runtime_and_roundtrips() {
     );
     assert_eq!(ws.doc().unwrap().edit_revision, revision);
     assert!(!ws.any_dirty());
+}
+#[test]
+fn list_and_instance_translation_preserves_unmatched_items() {
+    let locale=LocalePreview::from_xml(r#"<resources><string name="pkgcard-l-0">First</string><string name="pkgcard-l-0-0">Selected</string><string name="pkgcard-i">OK</string><string name="pkgcard-i-0">Done</string></resources>"#,"en".into()).unwrap();
+    let mut doc=fgui_xml::parse(r#"<component><displayList><list id="l"><item title="一" selectedTitle="选中"/><item title="二"/></list><component id="i"><Button title="确定" selectedTitle="完成"/></component></displayList></component>"#).unwrap();
+    assert_eq!(locale.translate(&mut doc.root, "pkg", "card").unwrap(), 4);
+    let mut children = doc.root.elems().next().unwrap().elems();
+    let mut items = children.next().unwrap().elems();
+    let first = items.next().unwrap();
+    assert_eq!(first.attr("title"), Some("First"));
+    assert_eq!(first.attr("selectedTitle"), Some("Selected"));
+    assert_eq!(items.next().unwrap().attr("title"), Some("二"));
+    let button = children.next().unwrap().elems().next().unwrap();
+    assert_eq!(button.attr("title"), Some("OK"));
+    assert_eq!(button.attr("selectedTitle"), Some("Done"));
 }
 #[test]
 fn roundtrip_gear_translations_and_refuse_overwrite() {
@@ -786,6 +937,25 @@ impl Editor {
             .translation
             .as_ref()
             .ok_or("请重新选择译文")?;
+        if let Some(row) = self.project_tools.table_target.as_ref() {
+            let table = self
+                .project_tools
+                .table
+                .as_ref()
+                .ok_or("请重新打开翻译表")?;
+            let checked = table.checked(&self.ws, row)?;
+            if checked.id != entry.id || checked.language != entry.language {
+                return Err("译文目标已变化".into());
+            }
+            if row.key.contains("-texts_") && value.contains('|') {
+                return Err("Gear 译文不能包含分隔符 |".into());
+            }
+            entry.save(value)?;
+            self.project_tools.table_target = None;
+            self.project_tools.table = None;
+            self.project_tools.translation = None;
+            return Ok(());
+        }
         if !self
             .translation_target()
             .is_some_and(|(id, _)| entry.id == id)
@@ -833,6 +1003,9 @@ pub(super) struct ProjectTools {
     pub(super) all_packages: bool,
     saved: Option<String>,
     translation: Option<Translation>,
+    table: Option<TranslationTable>,
+    table_target: Option<TextRow>,
+    comparison: Option<(String, Vec<(usize, String, String)>)>,
 }
 impl ProjectTools {
     fn path(root: &std::path::Path) -> PathBuf {
@@ -1029,6 +1202,49 @@ impl Editor {
     pub(super) fn project_options(&self, key: &str, cx: &mut Context<Self>) -> Div {
         let mut pane = div().p_3().flex().flex_col().gap_2().child(key.to_owned());
         if key == "工程分支" {
+            if let Some((title, rows)) = &self.project_tools.comparison {
+                let mut panel = div()
+                    .id("branch-compare")
+                    .flex()
+                    .flex_col()
+                    .max_h(px(410.))
+                    .overflow_y_scroll()
+                    .gap_2();
+                for (n, left, right) in rows {
+                    panel = panel.child(
+                        div()
+                            .flex_none()
+                            .flex()
+                            .flex_col()
+                            .p_1()
+                            .bg(rgb(0x353535))
+                            .child(format!("第 {n} 行"))
+                            .child(
+                                div()
+                                    .text_color(rgb(0xf6ca99))
+                                    .child(format!("主干：{left}")),
+                            )
+                            .child(
+                                div()
+                                    .text_color(rgb(0x9ce7c7))
+                                    .child(format!("分支：{right}")),
+                            ),
+                    );
+                }
+                if rows.is_empty() {
+                    panel = panel.child("两个文件内容相同");
+                }
+                return pane
+                    .child(title.clone())
+                    .child("磁盘内容 · 按行号对照，最多显示 100 处摘要")
+                    .child(
+                        button("返回资源列表").on_click(cx.listener(|this, _, _, cx| {
+                            this.project_tools.comparison = None;
+                            cx.notify();
+                        })),
+                    )
+                    .child(panel);
+            }
             pane = pane.child(format!(
                 "当前：{} · 在新窗口打开",
                 self.ws.project.branch.as_deref().unwrap_or("主干")
@@ -1083,6 +1299,39 @@ impl Editor {
                         .bg(rgb(0x414141))
                         .child(label);
                     if res.branch_owned {
+                        if entry.component {
+                            let idx = self
+                                .ws
+                                .entries
+                                .iter()
+                                .position(|e| e.package == entry.package && e.id == entry.id)
+                                .unwrap();
+                            let compare_name = name.clone();
+                            let compare_id = id.clone();
+                            let title = entry.name.clone();
+                            row = row
+                                .child(button("编辑分支副本").on_click(cx.listener(
+                                    move |this, _, _, cx| {
+                                        this.editing = None;
+                                        this.value.update(cx, |f, cx| f.set(String::new(), cx));
+                                        this.open_tab(idx, cx);
+                                        cx.notify();
+                                    },
+                                )))
+                                .child(button("逐行对照 XML").on_click(cx.listener(
+                                    move |this, _, _, cx| {
+                                        match this.ws.branch_lines(&compare_name, &compare_id) {
+                                            Ok(rows) => {
+                                                this.project_tools.comparison =
+                                                    Some((title.clone(), rows))
+                                            }
+                                            Err(e) => this.status = e,
+                                        }
+                                        cx.notify();
+                                    },
+                                )));
+                        }
+
                         row = row.child(button("对照主干文件").on_click(cx.listener(
                             move |this, _, _, cx| {
                                 this.status =
@@ -1165,6 +1414,126 @@ impl Editor {
                 })));
             }
         } else if key == "多语言" {
+            if self.ws.project.branch.is_none() && self.ws.doc().is_some() {
+                pane = pane.child(button("打开或刷新翻译表").on_click(cx.listener(
+                    |this, _, _, cx| {
+                        let lang = this.value.read(cx).content.to_string();
+                        match TranslationTable::read(&this.ws, lang.trim()) {
+                            Ok(t) => {
+                                this.project_tools.table = Some(t);
+                                this.project_tools.table_target = None;
+                            }
+                            Err(e) => {
+                                this.status = e;
+                                this.project_tools.table = None;
+                            }
+                        }
+                        cx.notify();
+                    },
+                )));
+                if let Some(table) = self.project_tools.table.as_ref().filter(|t| {
+                    self.ws.doc().map(|doc| doc.entry) == Some(t.entry)
+                        && self.value.read(cx).content.trim() == t.language
+                }) {
+                    let rows = table
+                        .rows
+                        .iter()
+                        .filter(|row| !table.missing || row.translated.is_none())
+                        .collect::<Vec<_>>();
+                    let count = rows.len();
+                    let page = table.page.min(count.saturating_sub(1) / 25);
+                    let mut bar = div()
+                        .flex()
+                        .gap_1()
+                        .items_center()
+                        .child(
+                            button(if table.missing {
+                                "全部译文"
+                            } else {
+                                "仅缺失"
+                            })
+                            .on_click(cx.listener(
+                                |this, _, _, cx| {
+                                    if let Some(t) = &mut this.project_tools.table {
+                                        t.missing = !t.missing;
+                                        t.page = 0;
+                                    }
+                                    cx.notify();
+                                },
+                            )),
+                        )
+                        .child(format!("{} · {} 项", table.language, count));
+                    for (label, next) in [("上一页", page.saturating_sub(1)), ("下一页", page + 1)]
+                    {
+                        if next != page && next * 25 < count {
+                            bar = bar.child(button(label).on_click(cx.listener(
+                                move |this, _, _, cx| {
+                                    if let Some(t) = &mut this.project_tools.table {
+                                        t.page = next;
+                                    }
+                                    cx.notify();
+                                },
+                            )));
+                        }
+                    }
+                    let mut list = div()
+                        .id(("translation-grid", page))
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .max_h(px(265.))
+                        .overflow_y_scroll();
+                    for (i, row) in rows.into_iter().skip(page * 25).take(25).enumerate() {
+                        let row = row.clone();
+                        let display = |s: &str| s.chars().take(100).collect::<String>();
+                        let mut line = div()
+                            .id(("translation-row", i))
+                            .flex_none()
+                            .flex()
+                            .flex_col()
+                            .gap_1()
+                            .p_1()
+                            .bg(rgb(0x404040))
+                            .hover(|s| s.bg(rgb(0x37556d)))
+                            .cursor_pointer()
+                            .child(row.key.clone())
+                            .child(format!("原文：{}", display(&row.source)));
+                        line = line.child(
+                            div()
+                                .text_color(rgb(if row.translated.is_some() {
+                                    0x9ce7c7
+                                } else {
+                                    0xf6ca99
+                                }))
+                                .child(
+                                    row.translated
+                                        .as_deref()
+                                        .map(|s| format!("译文：{}", display(s)))
+                                        .unwrap_or_else(|| "未翻译 · 点击编辑".into()),
+                                ),
+                        );
+                        list = list.child(line.on_click(cx.listener(move |this, _, w, cx| {
+                            let Some(t) = this.project_tools.table.as_ref() else {
+                                return;
+                            };
+                            match t.checked(&this.ws, &row) {
+                                Ok(data) => {
+                                    let text = data.original.clone().unwrap_or_default();
+                                    this.project_tools.table_target = Some(row.clone());
+                                    this.project_tools.translation = Some(data);
+                                    this.editing = Some(("保存译文".into(), text.clone()));
+                                    this.value.update(cx, |v, cx| v.set(text, cx));
+                                    w.focus(&this.value.focus_handle(cx));
+                                }
+                                Err(e) => this.status = e,
+                            }
+                            cx.notify();
+                        })));
+                    }
+                    pane = pane.child(bar).child(list);
+                }
+            }
+
             if self.ws.doc().is_some() {
                 pane = pane
                     .child(

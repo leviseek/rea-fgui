@@ -471,7 +471,7 @@ impl Workspace {
         self.rebuild();
         Ok(())
     }
-    pub fn branch_comparison(&self, package: &str, id: &str) -> Result<String, String> {
+    fn branch_files(&self, package: &str, id: &str) -> Result<(String, Vec<u8>, Vec<u8>), String> {
         let current = self.checked_project()?;
         let pkg = current.package(package).map_err(|e| e.to_string())?;
         let res = pkg.resource_by_id(id).ok_or("资源已变化")?;
@@ -500,15 +500,77 @@ impl Workspace {
             pkg.resource_file(res),
             pkg.branch_dir().ok_or("分支目录无效")?,
         )?;
+        Ok((res.name.clone(), a, b))
+    }
+    pub fn branch_lines(
+        &self,
+        package: &str,
+        id: &str,
+    ) -> Result<Vec<(usize, String, String)>, String> {
+        let (name, a, b) = self.branch_files(package, id)?;
+        if !name.ends_with(".xml") {
+            return Err("仅 XML 支持逐行对照".into());
+        }
+        let a = std::str::from_utf8(&a).map_err(|e| e.to_string())?;
+        let b = std::str::from_utf8(&b).map_err(|e| e.to_string())?;
+        let mut left = a.split_inclusive('\n');
+        let mut right = b.split_inclusive('\n');
+        let mut result = Vec::new();
+        let mut line = 0;
+        loop {
+            let x = left.next();
+            let y = right.next();
+            if x.is_none() && y.is_none() {
+                break;
+            }
+            line += 1;
+            if x == y {
+                continue;
+            }
+            let index = x
+                .unwrap_or_default()
+                .chars()
+                .zip(y.unwrap_or_default().chars())
+                .take_while(|(a, b)| a == b)
+                .count()
+                .saturating_sub(22);
+            let excerpt = |s: Option<&str>| match s {
+                None => "（无此行）".to_owned(),
+                Some(v) => {
+                    let mut content = v
+                        .chars()
+                        .skip(index)
+                        .take(130)
+                        .collect::<String>()
+                        .replace('\r', "␍")
+                        .replace('\n', "↵");
+                    if index > 0 {
+                        content.insert(0, '…');
+                    }
+                    if v.chars().skip(index + 130).next().is_some() {
+                        content.push('…');
+                    }
+                    content
+                }
+            };
+            result.push((line, excerpt(x), excerpt(y)));
+            if result.len() >= 100 {
+                break;
+            }
+        }
+        Ok(result)
+    }
+    pub fn branch_comparison(&self, package: &str, id: &str) -> Result<String, String> {
+        let (name, a, b) = self.branch_files(package, id)?;
         if a == b {
-            return Ok(format!("{} 与主干内容相同", res.name));
+            return Ok(format!("{} 与主干内容相同", name));
         }
         let offset = a
             .iter()
             .zip(&b)
             .position(|(x, y)| x != y)
             .unwrap_or(a.len().min(b.len()));
-        let where_ = if res.name.ends_with(".xml") {
+        let where_ = if name.ends_with(".xml") {
             format!(
                 "第 {} 行",
                 1 + a[..offset].iter().filter(|&&v| v == b'\n').count()
@@ -518,7 +580,7 @@ impl Workspace {
         };
         Ok(format!(
             "{} · 主干 {} B，分支 {} B，首处差异：{where_}",
-            res.name,
+            name,
             a.len(),
             b.len()
         ))

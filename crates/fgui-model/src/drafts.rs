@@ -143,7 +143,29 @@ impl Project {
         for &(package, id, path, base) in docs {
             let pkg = fresh.package(package)?;
             let (_, target) = fresh.component_path(pkg, id)?;
-            if pkg.info.id != self.package(package)?.info.id
+            let previous = self.package(package)?;
+            if let Some(branch) = self.branch.as_deref() {
+                let expected = self
+                    .root
+                    .join(format!("assets_{branch}"))
+                    .join(&pkg.info.dir);
+                let identity =
+                    |p: &crate::Package| p.resource_by_id(id).and_then(|res| res.branch_id.clone());
+                if identity(pkg).is_none()
+                    || identity(pkg) != identity(previous)
+                    || pkg.branch_dir() != Some(expected.as_path())
+                    || !expected.symlink_metadata().is_ok_and(|m| m.is_dir())
+                    || !expected
+                        .parent()
+                        .is_some_and(|path| path.symlink_metadata().is_ok_and(|m| m.is_dir()))
+                    || !target.canonicalize()?.starts_with(expected.canonicalize()?)
+                {
+                    return Err(Error::Invalid(
+                        "分支副本登记或路径已变化，已保留草稿".into(),
+                    ));
+                }
+            }
+            if pkg.info.id != previous.info.id
                 || target != path
                 || fresh.branch != self.branch
                 || !target

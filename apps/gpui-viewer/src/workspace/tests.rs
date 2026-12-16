@@ -437,6 +437,123 @@ fn catalog_transfer_preserves_references_and_identity() {
     assert!(ws.trash_entries().is_empty());
 }
 #[test]
+fn branch_buffer_history_registration_and_external_conflicts() {
+    let (tmp, ws) = fixture();
+    let main = tmp.path().join("assets/Basic/Panel/A.xml");
+    let original = fs::read_to_string(&main).unwrap();
+    ws.project.edit_branch("create", "winter", None).unwrap();
+    let mut view = Workspace::editor(
+        Project::open_branch(tmp.path(), Some("winter"))
+            .unwrap()
+            .with_journal_dir(tmp.path().join("branch-logs")),
+    );
+    open(&mut view, "a1");
+    assert!(!view.writable());
+    assert!(view.save("text", "blocked").is_err());
+    view.close();
+    view.copy_to_branch("Basic", "a1").unwrap();
+    open(&mut view, "a1");
+    assert!(view.writable());
+    let file = tmp.path().join("assets_winter/Basic/Panel/A.xml");
+    let registry = tmp.path().join("assets_winter/Basic/package_branch.xml");
+    view.save("text", "winter title").unwrap();
+    assert!(view.any_dirty());
+    assert_eq!(fs::read_to_string(&file).unwrap(), original);
+    view.history(false).unwrap();
+    assert!(!view.any_dirty());
+    view.history(true).unwrap();
+    let old = fs::read_to_string(&registry).unwrap();
+    let branch_id = view
+        .project
+        .package("Basic")
+        .unwrap()
+        .resource_by_id("a1")
+        .unwrap()
+        .branch_id
+        .clone()
+        .unwrap();
+    let changed = old.replace(&format!("id=\"{branch_id}\""), "id=\"otherid\"");
+    assert_ne!(old, changed);
+    fs::write(&registry, changed).unwrap();
+    assert!(view.flush_tabs(&[0]).is_err());
+    assert!(view.any_dirty());
+    fs::write(&registry, &old).unwrap();
+    let external = format!("{original}\n");
+    fs::write(&file, &external).unwrap();
+    assert!(view.flush_tabs(&[0]).is_err());
+    assert_eq!(fs::read_to_string(&file).unwrap(), external);
+    assert!(view.any_dirty());
+    fs::write(&file, &original).unwrap();
+    view.flush_tabs(&[0]).unwrap();
+    assert!(fs::read_to_string(&file).unwrap().contains("winter title"));
+    assert!(!view.branch_lines("Basic", "a1").unwrap().is_empty());
+    view.history(false).unwrap();
+    view.flush_tabs(&[0]).unwrap();
+    assert_eq!(fs::read_to_string(&file).unwrap(), original);
+    assert_eq!(fs::read_to_string(&main).unwrap(), original);
+}
+#[test]
+fn sdk_tweener_xy_alpha_color_yoyo_frame_reference() {
+    let (dir, mut ws) = fixture();
+    let file = dir.path().join("assets/Basic/Panel/A.xml");
+    let mut xml = String::from(
+        r##"<component size="120,80"><displayList><graph id="g" type="rect" size="10,10" xy="0,0" fillColor="#143cb4"/></displayList>"##,
+    );
+    for rev in [false, true] {
+        xml.push_str(&format!(r#"<transition name="run{rev}" fps="8">"#));
+        for (kind, a, b) in [
+            ("XY", "10,5", "90,45"),
+            ("Alpha", "0", "1"),
+            ("Color", "#143cb4", "#b46414"),
+        ] {
+            let (start, end) = if rev { (b, a) } else { (a, b) };
+            xml.push_str(&format!(r#"<item type="{kind}" target="g" time="0" tween="true" duration="8" repeat="1" yoyo="true" ease="Linear" startValue="{start}" endValue="{end}"/>"#));
+        }
+        xml.push_str("</transition>");
+    }
+    xml.push_str("</component>");
+    fs::write(file, xml).unwrap();
+    open(&mut ws, "a1");
+    let base = ws.doc().unwrap().motion_snapshot(&ws).unwrap();
+    let clips = fgui_render::Transition::read(&base);
+    // FairyGUI GTweener.seek at 1/8 s intervals. Linear yoyo retraces the same nine values.
+    let frames = [
+        (10, 5, 0., 20, 60, 180),
+        (20, 10, 0.125, 40, 65, 160),
+        (30, 15, 0.25, 60, 70, 140),
+        (40, 20, 0.375, 80, 75, 120),
+        (50, 25, 0.5, 100, 80, 100),
+        (60, 30, 0.625, 120, 85, 80),
+        (70, 35, 0.75, 140, 90, 60),
+        (80, 40, 0.875, 160, 95, 40),
+        (90, 45, 1., 180, 100, 20),
+    ];
+    assert_eq!(clips.len(), 2);
+    for (i, clip) in clips.iter().enumerate() {
+        for frame in 0..=16usize {
+            let index = frame.abs_diff(8);
+            let (x, y, alpha, r, g, b) = frames[if i == 0 { 8 - index } else { index }];
+            let sample = clip.sample(&base, frame as f64);
+            let graph = sample
+                .doc
+                .root
+                .elems()
+                .find(|e| e.name == "displayList")
+                .unwrap()
+                .elems()
+                .next()
+                .unwrap();
+            assert_eq!(graph.attr("xy").unwrap(), format!("{x},{y}"));
+            assert_eq!(graph.attr("alpha").unwrap().parse::<f64>().unwrap(), alpha);
+            assert_eq!(
+                graph.attr("fillColor").unwrap(),
+                format!("#ff{r:02x}{g:02x}{b:02x}")
+            );
+            assert_eq!(frame as f64 >= clip.duration && !clip.looping, frame == 16);
+        }
+    }
+}
+#[test]
 fn active_branch_publishes_override_without_mutating_main() {
     let tmp = tempfile::tempdir().unwrap();
     fgui_model::createproject::create_project(tmp.path(), "Studio", "Unity").unwrap();
@@ -487,6 +604,7 @@ fn active_branch_publishes_override_without_mutating_main() {
     let file = root.join("assets_winter/UI/Card.xml");
     let original = fs::read_to_string(&file).unwrap();
     fs::write(&file, original.replace("160,90", "208,96")).unwrap();
+    assert!(!view.branch_lines("UI", &id).unwrap().is_empty());
     let branch = Workspace::editor(Project::open_branch(&root, Some("winter")).unwrap());
     assert!(branch
         .branch_comparison("UI", &id)

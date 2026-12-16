@@ -182,7 +182,9 @@ impl Editor {
             self.save_all(cx);
             return;
         }
-        if action == "发布当前包" && (self.unsaved() || self.changed_input(cx)) {
+        if matches!(action, "发布当前包" | "发布全部包" | "仅发布定义")
+            && (self.unsaved() || self.changed_input(cx))
+        {
             self.status = "请先全部保存或取消其他文档的草稿".into();
             cx.notify();
             return;
@@ -211,7 +213,8 @@ impl Editor {
             return;
         }
         match action {
-            "移动资源" | "重命名资源" | "图片缩放" => {
+            "重命名资源" | "移动资源" | "图片缩放" | "复制资源" | "跨包移动" | "移动所在目录"
+            | "移入回收站" => {
                 let Some(index) = self.project_tools.selected else {
                     self.status = "请先点击资源库中的资源".into();
                     return;
@@ -227,7 +230,9 @@ impl Editor {
                     return;
                 }
                 let old = match action {
-                    "移动资源" => res.path.clone(),
+                    "移动资源" | "移动所在目录" => res.path.clone(),
+                    "复制资源" => format!("副本_{}", res.name),
+                    "跨包移动" | "移入回收站" => String::new(),
                     "重命名资源" => res.name.clone(),
                     _ => res
                         .scale9
@@ -240,7 +245,7 @@ impl Editor {
                 }
                 self.edit_attribute(action, &old, w, cx);
             }
-            "新建包" | "新建工程" | "新建组件" => {
+            "新建目录" | "新建包" | "新建工程" | "新建组件" => {
                 self.zen = false;
                 self.editing = Some((action.into(), String::new()));
                 self.value.update(cx, |f, cx| f.set(String::new(), cx));
@@ -251,7 +256,7 @@ impl Editor {
                 self.editing = Some((action.into(), String::new()));
                 self.value.update(cx, |f, cx| f.set(String::new(), cx));
             }
-            "打开工程" | "导入素材" | "发布当前包" => {
+            "打开工程" | "导入素材" | "发布当前包" | "发布全部包" | "仅发布定义" => {
                 self.pick_project_path(action, None, cx)
             }
             _ => return,
@@ -302,7 +307,7 @@ impl Editor {
         cx: &mut Context<Self>,
     ) {
         let import = action == "导入素材";
-        let publish = action == "发布当前包";
+        let publish = matches!(action, "发布当前包" | "发布全部包" | "仅发布定义");
         if publish && self.project_tools.publishing {
             self.status = "正在发布，请稍候".into();
             return;
@@ -321,6 +326,7 @@ impl Editor {
         let prompt = match action {
             "导入素材" => format!("导入到 {dir}/"),
             "发布当前包" => format!("选择 {dir} 发布目录"),
+            "发布全部包" | "仅发布定义" => format!("{action} · 选择输出目录"),
             "新建工程" => "选择工程父目录".into(),
             _ => "打开工程目录".into(),
         };
@@ -366,7 +372,9 @@ impl Editor {
             let path = paths.remove(0);
             if publish {
                 let Ok(Some((root, name))) = editor.update(cx, |this, cx| {
-                    if this.project_tools.publishing {
+                    if this.project_tools.publishing || this.unsaved() || this.changed_input(cx) {
+                        this.status = "发布中或存在未保存输入".into();
+                        cx.notify();
                         return None;
                     }
                     let plan = this.ws.publish_plan(&dir);
@@ -387,12 +395,18 @@ impl Editor {
                 };
                 let result = cx
                     .background_executor()
-                    .spawn(async move { crate::workspace::publish_package(&root, &name, &path) })
+                    .spawn(async move {
+                        if action == "发布当前包" {
+                            crate::workspace::publish_package(&root, &name, &path)
+                        } else {
+                            crate::workspace::publish_all(&root, &path, action != "仅发布定义")
+                        }
+                    })
                     .await;
                 let _ = editor.update(cx, |this, cx| {
                     this.project_tools.publishing = false;
                     this.status = match result {
-                        Ok(path) => format!("已发布定义和图集：{}", path.display()),
+                        Ok(path) => format!("{action}完成：{}", path.display()),
                         Err(e) => format!("发布失败：{e}"),
                     };
                     cx.notify();

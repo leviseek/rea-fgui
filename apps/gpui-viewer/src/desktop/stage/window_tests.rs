@@ -328,6 +328,34 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         };
         let from = at(center[0] + w as f32 * 0.25, center[1]);
         let to = at(center[0], center[1] + h as f32 * 0.25);
+        this.toggle_transform(cx);
+        let rect = this.preview.stage.hits.rect(index).unwrap();
+        let grip = rotation_grip(rect, t);
+        let down = |pt: [f32; 2]| MouseDownEvent {
+            button: MouseButton::Left,
+            position: point(px(pt[0]), px(pt[1])),
+            modifiers: Modifiers::default(),
+            click_count: 1,
+            first_mouse: false,
+        };
+        this.canvas_down(&down(grip), window, cx);
+        assert!(
+            matches!(this.preview.stage.gesture, Some(Gesture::Rotate(_))),
+            "{}",
+            this.status
+        );
+        this.cancel_drag(cx);
+        let pivot = pivot_point(rect, t, pivot_value(this.ws.doc().unwrap()));
+        this.canvas_down(&down(pivot), window, cx);
+        assert!(matches!(
+            this.preview.stage.gesture,
+            Some(Gesture::Pivot(_))
+        ));
+        this.release(at(center[0], center[1]), false, cx);
+        assert!(fs::read_to_string(file).unwrap().contains("pivot="));
+        this.ws.history(false).unwrap();
+        assert_eq!(fs::read(file).unwrap(), before_create);
+        this.toggle_transform(cx);
         this.start_rotation(from).unwrap();
         this.preview
             .stage

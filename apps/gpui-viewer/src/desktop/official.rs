@@ -655,6 +655,8 @@ impl Editor {
                     "保存",
                     "全部保存",
                     "发布当前包",
+                    "发布全部包",
+                    "仅发布定义",
                     "关闭当前",
                 ][..],
             ),
@@ -667,6 +669,11 @@ impl Editor {
                     "搜索资源",
                     "重命名资源",
                     "移动资源",
+                    "跨包移动",
+                    "复制资源",
+                    "新建目录",
+                    "移动所在目录",
+                    "移入回收站",
                     "图片缩放",
                 ][..],
             ),
@@ -680,6 +687,7 @@ impl Editor {
                         "专注画布"
                     },
                     "适合画布",
+                    "变换手柄",
                     "控制器",
                     "关联",
                     "属性控制",
@@ -738,9 +746,9 @@ impl Editor {
                                 match command {
                                     "新建工程" | "打开工程" | "新建包" | "新建组件" | "保存"
                                     | "发布当前包" | "目标包" | "导入素材" | "重命名资源"
-                                    | "移动资源" | "图片缩放" => {
-                                        this.project_action(command, w, cx)
-                                    }
+                                    | "移动资源" | "图片缩放" | "跨包移动" | "复制资源"
+                                    | "新建目录" | "移动所在目录" | "移入回收站" | "发布全部包"
+                                    | "仅发布定义" => this.project_action(command, w, cx),
                                     "全部保存" => this.save_all(cx),
                                     "撤销" => this.history(false, cx),
                                     "重做" => this.history(true, cx),
@@ -760,6 +768,7 @@ impl Editor {
                                     "重载界面" => this.reload_ui(w, cx),
                                     "专注画布" | "显示面板" => this.toggle_panels(cx),
                                     "适合画布" => this.fit_stage(cx),
+                                    "变换手柄" => this.toggle_transform(cx),
                                     "控制器" => {
                                         this.zen = false;
                                         this.switch_browser(docks::Browser::Controllers, cx);

@@ -322,6 +322,7 @@ impl Editor {
                                             return;
                                         }
                                         this.discard_pending(cx);
+                                        this.external = None;
                                         this.status = "已读取磁盘版本".into();
                                         if !reload {
                                             this.close_tab(cx);

@@ -3,6 +3,7 @@
 //! 资源 id 不变时，组件里的 `src` 引用仍然有效；`fileName` 只是显示缓存。
 //! 所有写入走工程锁、原子写；文件失败时尽量回滚已改的文件名。
 
+mod transfer;
 use crate::{Error, Package, Project, ProjectLock, ResourceInfo, Result};
 use fgui_xml::{escape, parse, write_raw, write_raw_element, Attr, Document, Element, Node};
 use serde::{Deserialize, Serialize};
@@ -981,11 +982,16 @@ impl Project {
         let dst = pkg_dir.join(res.path.trim_start_matches('/')).join(&name);
         let existing: HashSet<String> = pkg.info.resources.iter().map(|r| r.id.clone()).collect();
         let id = next_id(&existing, &format!("{package}:copy:{}", res.id));
-        if src.is_file() {
-            if let Some(parent) = dst.parent() {
-                std::fs::create_dir_all(parent)?;
-            }
-            std::fs::copy(&src, &dst)?;
+        if dst.try_exists()?
+            || !src.is_file()
+            || !src.canonicalize()?.starts_with(pkg_dir.canonicalize()?)
+            || !dst
+                .parent()
+                .ok_or_else(|| Error::Invalid("无效路径".into()))?
+                .canonicalize()?
+                .starts_with(pkg_dir.canonicalize()?)
+        {
+            return Err(Error::Invalid("复制源或目标无效，禁止覆盖已有文件".into()));
         }
         let text = std::fs::read_to_string(&pkg_file)?;
         let mut doc = parse(&text)?;
@@ -999,6 +1005,17 @@ impl Project {
         let Some(line) = line else {
             return Err(Error::NotFound(format!("资源 {} 的 XML 节点", res.id)));
         };
+        let mut input = std::fs::File::open(&src)?;
+        let mut output = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&dst)?;
+        if let Err(e) = std::io::copy(&mut input, &mut output).and_then(|_| output.sync_all()) {
+            drop(output);
+            std::fs::remove_file(&dst)?;
+            return Err(e.into());
+        }
+        drop(output);
         if let Err(e) = insert_resource_line(&pkg_file, &line) {
             if dst.is_file() {
                 let _ = std::fs::remove_file(&dst);

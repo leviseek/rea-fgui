@@ -148,6 +148,7 @@ fn parse_size(raw: &str) -> Result<[i32; 2], String> {
     Ok([parse(w)?, parse(h)?])
 }
 struct Editor {
+    external: Option<(usize, String)>,
     prompt: Option<drafts::Prompt>,
     pickers: pickers::Pickers,
     project_tools: project::ProjectTools,
@@ -263,6 +264,7 @@ impl Editor {
             percent: false,
             editing: None,
             drafts: Default::default(),
+            external: None,
             prompt: None,
             pickers: Default::default(),
             status,
@@ -336,8 +338,31 @@ impl Editor {
                 cx.notify();
                 return;
             }
-            let result = if matches!(key.as_str(), "重命名资源" | "移动资源" | "图片缩放")
-            {
+            let result = if key == "新建目录" {
+                let target = self.target_package().unwrap_or_default().to_owned();
+                self.ws.create_directory(&target, value)
+            } else if matches!(
+                key.as_str(),
+                "重命名资源"
+                    | "移动资源"
+                    | "图片缩放"
+                    | "复制资源"
+                    | "跨包移动"
+                    | "移动所在目录"
+                    | "移入回收站"
+            ) {
+                let favorites = self
+                    .docks
+                    .favorites
+                    .iter()
+                    .filter_map(|&idx| self.ws.entries.get(idx))
+                    .map(|e| {
+                        (
+                            self.ws.project.packages[e.package].info.id.clone(),
+                            e.id.clone(),
+                        )
+                    })
+                    .collect::<std::collections::BTreeSet<_>>();
                 let result = self
                     .project_tools
                     .selected
@@ -346,6 +371,23 @@ impl Editor {
                 if result.is_ok() {
                     self.preview.key = None;
                     self.preview.renderer = Default::default();
+                    if key == "移入回收站" {
+                        self.project_tools.selected = None;
+                        self.docks.favorites = self
+                            .ws
+                            .entries
+                            .iter()
+                            .enumerate()
+                            .filter_map(|(idx, e)| {
+                                favorites
+                                    .contains(&(
+                                        self.ws.project.packages[e.package].info.id.clone(),
+                                        e.id.clone(),
+                                    ))
+                                    .then_some(idx)
+                            })
+                            .collect();
+                    }
                     self.docks.library = docks::LibraryPage::Resources;
                     self.search.update(cx, |f, cx| f.set(String::new(), cx));
                 }
@@ -1516,8 +1558,16 @@ impl Editor {
                                 .or_else(|| self.target_package())
                                 .unwrap_or("");
                             format!("{key} · {folder}/ · {width}×{height}，请输入名称")
-                        } else if matches!(key.as_str(), "重命名资源" | "移动资源" | "图片缩放")
-                        {
+                        } else if matches!(
+                            key.as_str(),
+                            "重命名资源"
+                                | "移动资源"
+                                | "图片缩放"
+                                | "复制资源"
+                                | "跨包移动"
+                                | "移动所在目录"
+                                | "移入回收站"
+                        ) {
                             let path = self
                                 .project_tools
                                 .selected
@@ -1526,6 +1576,12 @@ impl Editor {
                             let help = match key.as_str() {
                                 "图片缩放" => "普通 / 平铺 / 九宫格中心区 x,y,宽,高",
                                 "移动资源" => "输入包内目录，如 /images/",
+                                "复制资源" => "输入副本文件名（保留扩展名）",
+                                "跨包移动" => "输入目标包和目录，如 UI/images/",
+                                "移动所在目录" => "当前资源所在目录的新路径，如 /icons/",
+                                "移入回收站" => {
+                                    "输入 删除 空格 文件名，原文件保留在 .rea-trash"
+                                }
                                 _ => "请输入含扩展名的文件名",
                             };
                             format!("{path} · {help}")
@@ -2344,6 +2400,38 @@ impl Render for Editor {
             .text_color(rgb(workbench::INK))
             .text_size(px(13.))
             .child(bar)
+            .when_some(
+                self.external
+                    .as_ref()
+                    .filter(|(e, _)| self.ws.doc().is_some_and(|d| d.entry == *e)),
+                |d, (_, detail)| {
+                    d.child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .gap_2()
+                            .p_1()
+                            .bg(rgb(0x463625))
+                            .child("文件已在外部修改")
+                            .child(button("查看差异").on_click(cx.listener(|this, _, _, cx| {
+                                if let Some((_, info)) = this.ws.external_change() {
+                                    this.status = info;
+                                    this.prompt = Some(drafts::Prompt::Reload);
+                                } else {
+                                    this.external = None;
+                                }
+                                cx.notify();
+                            })))
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .truncate()
+                                    .child(detail.lines().next().unwrap_or_default().to_owned()),
+                            ),
+                    )
+                },
+            )
             .when(
                 self.ws.doc().is_some_and(|d| d.dirty) && self.editing.is_none(),
                 |d| {
@@ -2500,6 +2588,26 @@ fn open_project_window(project: Project, cx: &mut App) -> Result<(), String> {
         |window, cx| {
             window.set_window_title("REA · 组件工作区");
             let editor = cx.new(|cx| Editor::new(workspace, window, cx));
+            editor.update(cx, |_, cx| {
+                cx.spawn(async move |weak, cx| loop {
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_secs(2))
+                        .await;
+                    if weak
+                        .update(cx, |this, cx| {
+                            let event = this.ws.external_change();
+                            if this.external != event {
+                                this.external = event;
+                                cx.notify();
+                            }
+                        })
+                        .is_err()
+                    {
+                        break;
+                    }
+                })
+                .detach();
+            });
             let weak = editor.downgrade();
             window.on_window_should_close(cx, move |_, cx| {
                 weak.update(cx, |editor, cx| editor.can_close_editor(cx))

@@ -203,7 +203,43 @@ impl Rotation {
         );
     }
 }
+struct PivotDrag {
+    rect: [i32; 4],
+    entry: usize,
+    row: usize,
+    revision: u64,
+    value: [f32; 2],
+}
+impl PivotDrag {
+    fn update(&mut self, pt: [f32; 2]) {
+        for i in 0..2 {
+            self.value[i] = (((pt[i] - self.rect[i] as f32) / self.rect[i + 2].max(1) as f32)
+                .clamp(0., 1.)
+                * 1000.)
+                .round()
+                / 1000.;
+        }
+    }
+}
+fn rotation_grip(rect: [i32; 4], t: Transform) -> [f32; 2] {
+    let [x, y] = handle(rect, [0, -1], t);
+    [x, y - 20.]
+}
+fn pivot_point(rect: [i32; 4], t: Transform, pivot: [f32; 2]) -> [f32; 2] {
+    std::array::from_fn(|i| {
+        t.origin[i] + (rect[i] as f32 + rect[i + 2] as f32 * pivot[i]) * t.scale
+    })
+}
+fn pivot_value(doc: &crate::workspace::Document) -> [f32; 2] {
+    doc.elements
+        .get(doc.node)
+        .and_then(|el| el.attrs.get("pivot"))
+        .and_then(|v| v.split_once(','))
+        .and_then(|(x, y)| Some([x.parse::<f32>().ok()?, y.parse::<f32>().ok()?]))
+        .unwrap_or([0., 0.])
+}
 enum Gesture {
+    Pivot(PivotDrag),
     Rotate(Box<Rotation>),
     BoxSelect {
         start: [f32; 2],
@@ -219,6 +255,7 @@ enum Gesture {
 #[derive(Default)]
 pub(super) struct Stage {
     pub(super) hand_tool: bool,
+    pub(super) transform_tool: bool,
     view: View,
     bounds: Rc<Cell<Bounds<Pixels>>>,
     gesture: Option<Gesture>,
@@ -267,6 +304,7 @@ impl Stage {
             {
                 self.view.pan = [origin[0] + pos[0] - start[0], origin[1] + pos[1] - start[1]]
             }
+            (Some(Gesture::Pivot(d)), Some(MouseButton::Left)) => d.update(transform.local(pos)),
             (Some(Gesture::BoxSelect { end, .. }), Some(MouseButton::Left)) => *end = pos,
             (Some(Gesture::Rotate(r)), Some(MouseButton::Left)) => r.update(transform.local(pos)),
             (Some(Gesture::Move(d)), Some(MouseButton::Left)) => d.update(transform, pos, free),
@@ -281,6 +319,21 @@ pub(super) enum Tool {
     Delete,
 }
 impl Editor {
+    pub(super) fn toggle_transform(&mut self, cx: &mut Context<Self>) {
+        if !self.leave(cx) {
+            return;
+        }
+        let stage = &mut self.preview.stage;
+        stage.hand_tool = false;
+        stage.transform_tool = !stage.transform_tool;
+        self.status = if stage.transform_tool {
+            "变换 · 绿色旋转，橙色轴心，R 退出"
+        } else {
+            "选择工具"
+        }
+        .into();
+        cx.notify();
+    }
     pub(super) fn fit_stage(&mut self, cx: &mut Context<Self>) {
         self.preview.stage.view = View::default();
         self.preview.stage.cancel();
@@ -363,6 +416,46 @@ impl Editor {
             cx.notify();
             return;
         }
+        if self.preview.stage.transform_tool
+            && !e.modifiers.alt
+            && !e.modifiers.control
+            && !e.modifiers.shift
+            && self.ws.writable()
+        {
+            if let Some(doc) = self.ws.doc() {
+                let stage = &self.preview.stage;
+                if let Some(rect) = doc.resizable().and_then(|i| stage.hits.rect(i)) {
+                    let t = stage.transform();
+                    let pos = coords(e.position);
+                    let near = |[x, y]: [f32; 2]| (x - pos[0]).hypot(y - pos[1]) <= 7.;
+                    let pivot = pivot_value(doc);
+                    if near(rotation_grip(rect, t)) {
+                        if self.leave(cx) {
+                            window.focus(&self.canvas_focus);
+                            if let Err(err) = self.start_rotation(pos) {
+                                self.status = err;
+                            }
+                        }
+                        return;
+                    }
+                    if near(pivot_point(rect, t, pivot)) {
+                        let drag = PivotDrag {
+                            rect,
+                            entry: doc.entry,
+                            row: doc.node,
+                            revision: doc.revision,
+                            value: pivot,
+                        };
+                        if self.leave(cx) {
+                            window.focus(&self.canvas_focus);
+                            self.preview.stage.gesture = Some(Gesture::Pivot(drag));
+                            cx.notify();
+                        }
+                        return;
+                    }
+                }
+            }
+        }
         if e.modifiers.alt && e.modifiers.shift && !e.modifiers.control {
             if self.leave(cx) {
                 window.focus(&self.canvas_focus);
@@ -400,6 +493,10 @@ impl Editor {
         if self.preview.stage.gesture.is_some() || self.editing.is_some() || m.alt || m.platform {
             return;
         }
+        if key.key == "r" && !m.control && !m.shift && !e.is_held {
+            self.toggle_transform(cx);
+            return;
+        }
         let amount = if m.shift { 10 } else { 1 };
         let result = match (m.control, key.key.as_str()) {
             (false, "delete") if !e.is_held => self.ws.remove_selected().map(|_| "已删除选区"),
@@ -432,7 +529,7 @@ impl Editor {
         };
         let stage = &mut self.preview.stage;
         let pos = stage.transform().local(pos);
-        if stage.hits.hit_test(pos[0], pos[1]) != Some(index) {
+        if !stage.transform_tool && stage.hits.hit_test(pos[0], pos[1]) != Some(index) {
             return Err("请在选中对象内按住 Alt+Shift 拖动".into());
         }
         let [x, y, w, h] = stage.hits.rect(index).ok_or("对象不可见")?;
@@ -488,13 +585,16 @@ impl Editor {
             }
             return;
         }
-        let grip = self.ws.doc().and_then(|doc| doc.resizable()).and_then(|i| {
-            let r = stage.hits.rect(i)?;
-            HANDLES.into_iter().find_map(|e| {
-                let [hx, hy] = handle(r, e, t);
-                ((hx - pos[0]).abs() <= 5. && (hy - pos[1]).abs() <= 5.).then_some((i, e))
-            })
-        });
+        let grip = self
+            .ws
+            .doc()
+            .and_then(|doc| doc.resize_box(&stage.hits))
+            .and_then(|(i, r)| {
+                HANDLES.into_iter().find_map(|e| {
+                    let [hx, hy] = handle(r, e, t);
+                    ((hx - pos[0]).abs() <= 5. && (hy - pos[1]).abs() <= 5.).then_some((i, e))
+                })
+            });
         let Some((index, edge)) = grip.or_else(|| stage.hits.hit_test(x, y).map(|i| (i, [0, 0])))
         else {
             stage.gesture = Some(Gesture::BoxSelect {
@@ -579,6 +679,28 @@ impl Editor {
     }
     fn release(&mut self, pos: [f32; 2], free: bool, cx: &mut Context<Self>) {
         let stage = &mut self.preview.stage;
+        if matches!(stage.gesture, Some(Gesture::Pivot(_))) {
+            let Some(Gesture::Pivot(mut drag)) = stage.gesture.take() else {
+                unreachable!()
+            };
+            drag.update(stage.transform().local(pos));
+            if self.ws.doc().is_some_and(|d| {
+                d.entry == drag.entry
+                    && d.node == drag.row
+                    && d.revision == drag.revision
+                    && d.selection().len() == 1
+                    && pivot_value(d) != drag.value
+            }) {
+                let [x, y] = drag.value;
+                self.status = self
+                    .ws
+                    .save("pivot", &format!("{x},{y}"))
+                    .map(|_| format!("轴心 {x}, {y}"))
+                    .unwrap_or_else(|err| err);
+            }
+            cx.notify();
+            return;
+        }
         if let Some(Gesture::Rotate(r)) = &mut stage.gesture {
             let local = stage
                 .view
@@ -767,8 +889,14 @@ impl Preview {
         let resize = ws
             .doc()
             .filter(|_| ws.writable())
-            .and_then(|d| d.resizable())
-            .and_then(|i| hits.rect(i));
+            .and_then(|d| d.resize_box(hits))
+            .map(|(_, rect)| rect);
+        let transform = stage.transform_tool && ws.doc().is_some_and(|d| d.resizable().is_some());
+        let pivot = match &stage.gesture {
+            Some(Gesture::Pivot(d)) => d.value,
+            _ => ws.doc().map_or([0., 0.], pivot_value),
+        };
+        let multiple = selected.len() > 1;
         let moving = self.live.is_some();
         let lines = match &stage.gesture {
             Some(Gesture::Move(d)) => d.lines,
@@ -859,6 +987,24 @@ impl Preview {
                     ));
                 }
                 if let Some(rect) = resize {
+                    if multiple {
+                        window.paint_quad(outline(
+                            t.rect(rect.map(|v| v as f32)),
+                            rgb(0x83bfff),
+                            Default::default(),
+                        ));
+                    }
+                    if transform {
+                        for ([x, y], color) in [
+                            (rotation_grip(rect, t), 0x65e3bc),
+                            (pivot_point(rect, t, pivot), 0xffbb54),
+                        ] {
+                            let bounds =
+                                Bounds::new(point(px(x - 5.), px(y - 5.)), size(px(10.), px(10.)));
+                            window.paint_quad(gpui::fill(bounds, rgb(color)));
+                            window.paint_quad(outline(bounds, rgb(0x242424), Default::default()));
+                        }
+                    }
                     for e in HANDLES {
                         let [x, y] = handle(rect, e, t);
                         if official {

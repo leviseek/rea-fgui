@@ -3,7 +3,7 @@ mod buffers;
 pub use attributes::AttributeChange;
 mod canvas;
 mod catalog;
-pub use catalog::publish_package;
+pub use catalog::{publish_all, publish_package};
 mod controllers;
 mod groups;
 mod lists;
@@ -53,8 +53,66 @@ fn pair(value: &str) -> Option<[f64; 2]> {
     Some([parse(x)?, parse(y)?])
 }
 impl MoveStart {
+    fn scale_selection(&self, delta: [i32; 2], edge: [i32; 2]) -> Result<Vec<SetOp>, String> {
+        if self.targets.len() != self.selection.len() {
+            return Err("请先解组再整体缩放".into());
+        }
+        let mut lo = [f64::INFINITY; 2];
+        let mut hi = [f64::NEG_INFINITY; 2];
+        for t in &self.targets {
+            let size = t.size.ok_or("选区包含不能缩放的对象")?;
+            for i in 0..2 {
+                lo[i] = lo[i].min(t.origin[i]);
+                hi[i] = hi[i].max(t.origin[i] + size[i]);
+            }
+        }
+        let mut ops = vec![];
+        for t in &self.targets {
+            let mut size = t.size.unwrap();
+            let mut xy = t.origin;
+            for i in 0..2 {
+                if edge[i] == 0 || delta[i] == 0 {
+                    continue;
+                }
+                let span = hi[i] - lo[i];
+                if span <= 0. {
+                    return Err("选区尺寸无效".into());
+                }
+                let scale =
+                    (span + f64::from(edge[i]) * f64::from(delta[i])).clamp(1., 65536.) / span;
+                let anchor = if edge[i] < 0 { hi[i] } else { lo[i] };
+                let start = anchor + (xy[i] - anchor) * scale;
+                let end = start + size[i] * scale;
+                xy[i] = start.round();
+                size[i] = (end.round() - xy[i]).max(1.);
+                if xy[i].abs() > 65536. || size[i] > 65536. {
+                    return Err("缩放超出范围".into());
+                }
+            }
+            let mut attrs = BTreeMap::new();
+            if xy != t.origin {
+                attrs.insert("xy".into(), format!("{},{}", xy[0], xy[1]));
+            }
+            if Some(size) != t.size {
+                attrs.insert("size".into(), format!("{},{}", size[0], size[1]));
+            }
+            if !attrs.is_empty() {
+                ops.push(SetOp {
+                    package: self.package.clone(),
+                    component: self.component.clone(),
+                    element: t.id.clone(),
+                    attrs,
+                    remove: vec![],
+                });
+            }
+        }
+        Ok(ops)
+    }
     // edge 为各轴的起边(-1)、不变(0)、终边(1)；两个零表示平移。
     pub fn changes(&self, delta: [i32; 2], edge: [i32; 2]) -> Result<Vec<SetOp>, String> {
+        if self.targets.len() > 1 && edge != [0, 0] {
+            return self.scale_selection(delta, edge);
+        }
         let mut ops = vec![];
         for target in &self.targets {
             let mut attrs = BTreeMap::new();
@@ -200,6 +258,38 @@ impl Document {
             size,
         })
     }
+    pub fn resize_box(&self, hits: &fgui_render::HitMap) -> Option<(usize, [i32; 4])> {
+        let indices = self.selection();
+        if indices.len() == 1 {
+            let i = self.resizable()?;
+            return Some((i, hits.rect(i)?));
+        }
+        let first = *indices.first()?;
+        let mut rect = hits.rect(first)?;
+        for i in indices {
+            let el = &self.elements[self.row(i)?];
+            if el.kind == "group"
+                || el.attrs.contains_key("group")
+                || el
+                    .attrs
+                    .get("anchor")
+                    .is_some_and(|x| x == "true" || x == "1")
+                || el.attrs.get("rotation").is_some_and(|v| v != "0")
+                || el.attrs.get("scale").is_some_and(|v| v != "1,1")
+                || el.attrs.get("skew").is_some_and(|v| v != "0,0")
+            {
+                return None;
+            }
+            self.target(i)?.size?;
+            let r = hits.rect(i)?;
+            for a in 0..2 {
+                let end = (rect[a] + rect[a + 2]).max(r[a] + r[a + 2]);
+                rect[a] = rect[a].min(r[a]);
+                rect[a + 2] = end - rect[a];
+            }
+        }
+        Some((first, rect))
+    }
     pub fn resizable(&self) -> Option<usize> {
         let selection = self.selection();
         if selection.len() != 1 {
@@ -244,6 +334,7 @@ pub struct Workspace {
     pub rows: Vec<Row>,
     pub tabs: Vec<Document>,
     pub active: usize,
+    folders: Vec<String>,
     closed: HashSet<String>,
     query: String,
 }
@@ -265,7 +356,19 @@ impl Workspace {
             }
         }
         entries.sort_by_cached_key(|e| e.path.to_lowercase());
+        let folders = project
+            .packages
+            .iter()
+            .flat_map(|pkg| {
+                pkg.folders()
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter(|s| s != "/")
+                    .map(move |s| format!("{}{}", pkg.info.dir, s.trim_end_matches('/')))
+            })
+            .collect();
         let mut ws = Self {
+            folders,
             project,
             buffered: false,
             entries,
@@ -364,6 +467,37 @@ impl Workspace {
                     depth: 0,
                     entry: None,
                 });
+            }
+        }
+        // Keep the existing resource order and add empty folders beneath their parents.
+        let mut missing = self
+            .folders
+            .iter()
+            .filter(|s| !seen.contains(s.as_str()) && s.to_lowercase().contains(&self.query))
+            .collect::<Vec<_>>();
+        missing.sort_by_key(|k| k.matches('/').count());
+        for key in missing {
+            let Some((parent, name)) = key.rsplit_once('/') else {
+                continue;
+            };
+            if self.folded(parent) {
+                continue;
+            }
+            if let Some(pos) = self
+                .rows
+                .iter()
+                .position(|r| r.entry.is_none() && r.key == parent)
+            {
+                let depth = self.rows[pos].depth + 1;
+                self.rows.insert(
+                    pos + 1,
+                    Row {
+                        label: name.to_owned(),
+                        key: key.to_string(),
+                        depth,
+                        entry: None,
+                    },
+                );
             }
         }
     }

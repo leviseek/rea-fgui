@@ -196,6 +196,96 @@ fn resource_edits_preserve_ids_protect_refs_and_check_image_bounds() {
     assert_eq!(ws.doc().unwrap().entry, original);
 }
 #[test]
+fn multi_resize_and_external_review() {
+    let (dir, ws) = fixture();
+    let file = dir.path().join("assets/Basic/Panel/A.xml");
+    let base = r#"<component size="100,60"><displayList><graph id="a" xy="10,10" size="20,10"/><graph id="b" xy="40,20" size="10,20"/></displayList></component>"#;
+    fs::write(&file, base).unwrap();
+    let mut ws = Workspace::editor(ws.project);
+    open(&mut ws, "a1");
+    ws.select_only(0);
+    ws.toggle_selection(1);
+    let start = ws.begin_move(0).unwrap();
+    ws.finish_transform(&start, [40, 30], [1, 1]).unwrap();
+    let el = &ws.doc().unwrap().elements;
+    assert_eq!(el[0].attrs["size"], "40,20");
+    assert_eq!(el[1].attrs["xy"], "70,30");
+    assert_eq!(el[1].attrs["size"], "20,40");
+    assert!(ws.external_change().is_none());
+    assert_eq!(fs::read_to_string(&file).unwrap(), base);
+    ws.history(false).unwrap();
+    assert!(!ws.any_dirty());
+    ws.history(true).unwrap();
+    fs::write(&file, base.replace("10,10", "15,15")).unwrap();
+    assert!(ws.external_change().unwrap().1.contains("15,15"));
+    assert!(ws.flush_tabs(&[0]).is_err());
+    ws.reload_active().unwrap();
+    assert_eq!(ws.doc().unwrap().elements[0].attrs["xy"], "15,15");
+    assert!(ws.external_change().is_none());
+}
+#[test]
+fn catalog_transfer_preserves_references_and_identity() {
+    let (dir, mut ws) = fixture();
+    let root = dir.path().join("assets/Basic");
+    fs::write(root.join("Arrow.png"), b"sample").unwrap();
+    ws.add_package("Other").unwrap();
+    let target = ws.project.package("Other").unwrap().info.id.clone();
+    ws.create_directory("Other", "/new/empty/").unwrap();
+    assert!(ws.rows.iter().any(|row| row.key == "Other/new/empty"));
+    let i = ws.entries.iter().position(|e| e.id == "i1").unwrap();
+    let consumer = root.join("Panel/B.xml");
+    let before = r#"<component size="90,70"><displayList><image id="t" src="i1" fileName="Arrow.png"/><loader id="u" url="ui://abcdefghi1"/><text id="v" text="ui://abcdefghi1"/></displayList></component>"#;
+    fs::write(&consumer, before).unwrap();
+    open(&mut ws, "b1");
+    assert!(ws.edit_resource(i, "跨包移动", "Other/ui/").is_err());
+    ws.close();
+    assert_eq!(fs::read_to_string(&consumer).unwrap(), before);
+    ws.edit_resource(i, "跨包移动", "Other/ui/").unwrap();
+    let next = fs::read_to_string(&consumer).unwrap();
+    assert!(
+        next.contains(&format!("pkg=\"{target}\""))
+            && next.contains(&format!("url=\"ui://{target}i1\""))
+            && next.contains("text=\"ui://abcdefghi1\""),
+        "{next}"
+    );
+    assert_eq!(ws.entries[i].path, "Other/ui/Arrow.png");
+    let extra = dir.path().join("assets/Other/ui/unregistered.bin");
+    fs::write(&extra, b"keep").unwrap();
+    assert!(ws.edit_resource(i, "移动所在目录", "/icons/").is_err());
+    assert_eq!(fs::read(&extra).unwrap(), b"keep");
+    fs::rename(&extra, dir.path().join("unregistered.bin")).unwrap();
+    ws.edit_resource(i, "移动所在目录", "/icons/").unwrap();
+    assert_eq!(ws.entries[i].path, "Other/icons/Arrow.png");
+    assert!(fs::read_to_string(&consumer)
+        .unwrap()
+        .contains("icons/Arrow.png"));
+    assert!(ws.edit_resource(i, "移入回收站", "删除 Arrow.png").is_err());
+    let conflict = dir.path().join("assets/Other/icons/Keep.png");
+    fs::write(&conflict, b"keep").unwrap();
+    assert!(ws.edit_resource(i, "复制资源", "Keep.png").is_err());
+    assert_eq!(fs::read(conflict).unwrap(), b"keep");
+    ws.edit_resource(i, "复制资源", "Copy.png").unwrap();
+    let copy = ws
+        .entries
+        .iter()
+        .position(|e| e.name == "Copy.png")
+        .unwrap();
+    assert!(ws.edit_resource(copy, "移入回收站", "删除").is_err());
+    ws.edit_resource(copy, "移入回收站", "删除 Copy.png")
+        .unwrap();
+    assert!(!ws.entries.iter().any(|e| e.name == "Copy.png"));
+    let backup = fs::read_dir(dir.path().join(".rea-trash"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    assert_eq!(
+        fs::read(backup.join("original/Copy.png")).unwrap(),
+        b"sample"
+    );
+}
+#[test]
 fn native_project_flow() {
     let t = tempfile::tempdir().unwrap();
     fgui_model::createproject::create_project(t.path(), "Studio", "Unity").unwrap();
@@ -220,12 +310,45 @@ fn native_project_flow() {
     assert_eq!(ws.current_package(), Some("UI"));
     assert_eq!(ws.entries[ws.doc().unwrap().entry].name, "Card.xml");
     let (root, dir) = ws.publish_plan("UI").unwrap();
+    let sound = t.path().join("click.wav");
+    let mut wav = b"RIFF".to_vec();
+    wav.extend(38u32.to_le_bytes());
+    wav.extend(b"WAVEfmt ");
+    wav.extend(16u32.to_le_bytes());
+    wav.extend([1, 0, 1, 0]);
+    wav.extend(8000u32.to_le_bytes());
+    wav.extend(16000u32.to_le_bytes());
+    wav.extend([2, 0, 16, 0]);
+    wav.extend(b"data");
+    wav.extend(2u32.to_le_bytes());
+    wav.extend([0, 0]);
+    fs::write(&sound, &wav).unwrap();
+    ws.import_asset("UI", sound).unwrap();
     let folder = publish_package(&root, &dir, t.path()).unwrap();
     assert!(folder.join("UI_fui.bytes").is_file());
     assert!(folder.join("UI_atlas0.png").is_file());
     let bytes = fs::read(folder.join("UI_fui.bytes")).unwrap();
     let pkg = fgui_publish::parse(&bytes).unwrap();
     assert!(pkg.items.iter().any(|item| item.type_name == "image"));
+    let decoded = fgui_publish::decode::decode(&bytes).unwrap();
+    let file = format!(
+        "UI_{}",
+        decoded
+            .items
+            .iter()
+            .find(|r| r.type_id == 2)
+            .unwrap()
+            .file
+            .as_deref()
+            .unwrap()
+    );
+    assert_eq!(fs::read(folder.join(&file)).unwrap(), wav);
+    let all = publish_all(&root, t.path(), true).unwrap();
+    assert_eq!(fs::read(all.join(&file)).unwrap(), wav);
+    assert!(all.join("UI_fui.bytes").exists() && all.join("Package1_fui.bytes").exists());
+    let defs = publish_all(&root, t.path(), false).unwrap();
+    assert!(defs.join("UI_fui.bytes").exists() && !defs.join("UI_atlas0.png").exists());
+    assert!(!defs.join(&file).exists());
 }
 #[test]
 fn native_property_defaults_and_locks() {

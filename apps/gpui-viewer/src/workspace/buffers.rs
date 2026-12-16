@@ -8,6 +8,43 @@ impl Workspace {
     pub fn any_dirty(&self) -> bool {
         self.tabs.iter().any(|doc| doc.dirty)
     }
+    pub fn external_change(&self) -> Option<(usize, String)> {
+        if !self.buffered {
+            return None;
+        }
+        let d = self.doc()?;
+        let disk = match std::fs::read_to_string(&d.path) {
+            Ok(s) => s,
+            Err(e) => return Some((d.entry, format!("无法读取磁盘版本：{e}"))),
+        };
+        if disk == d.base {
+            return None;
+        }
+        let local = self.project.draft_text(&d.path).unwrap_or(&d.base);
+        let offset = d
+            .base
+            .chars()
+            .zip(disk.chars())
+            .take_while(|(a, b)| a == b)
+            .count();
+        let line = disk.chars().take(offset).filter(|&c| c == '\n').count() + 1;
+        let excerpt = |s: &str| {
+            s.chars()
+                .skip(offset.saturating_sub(40))
+                .take(105)
+                .map(|c| if c.is_control() { ' ' } else { c })
+                .collect::<String>()
+        };
+        Some((
+            d.entry,
+            format!(
+                "磁盘在第 {line} 行附近发生变化。\n原文：{}\n本地：{}\n磁盘：{}",
+                excerpt(&d.base),
+                excerpt(local),
+                excerpt(&disk)
+            ),
+        ))
+    }
     pub fn check_disk(&self, index: usize) -> Result<(), String> {
         let doc = &self.tabs[index];
         if self.buffered

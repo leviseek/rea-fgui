@@ -107,6 +107,85 @@ impl Workspace {
                 .map_err(|e| e.to_string())?;
                 moved = Some(format!("{dir}{}{}", report.path, report.name));
             }
+            "跨包移动" | "移动所在目录" => {
+                if self.any_dirty() {
+                    return Err("请先保存全部文档".into());
+                }
+                let folder = op == "移动所在目录";
+                let (target, path) = if folder {
+                    (dir.as_str(), value.to_owned())
+                } else {
+                    let (name, tail) = value.split_once('/').unwrap_or((value, ""));
+                    (name, format!("/{tail}"))
+                };
+                if !current.packages.iter().any(|p| p.info.dir == target) {
+                    return Err("目标包不存在".into());
+                }
+                let open = self
+                    .tabs
+                    .iter()
+                    .map(|d| {
+                        let entry = &self.entries[d.entry];
+                        (
+                            self.project.packages[entry.package].info.id.clone(),
+                            entry.id.clone(),
+                        )
+                    })
+                    .collect::<Vec<_>>();
+                current
+                    .transfer_resource(dir, &r.id, target, &path, folder, &open)
+                    .map_err(|e| e.to_string())?;
+                let mut map = BTreeMap::new();
+                let prefix = format!("{dir}{}", r.path);
+                let dest = format!("{target}/{}/", path.trim_matches('/')).replace("//", "/");
+                for (i, v) in self.entries.iter().enumerate() {
+                    if i == index || folder && v.path.starts_with(&prefix) {
+                        map.insert(
+                            i,
+                            (
+                                target.to_owned(),
+                                format!(
+                                    "{dest}{}",
+                                    v.path.strip_prefix(&prefix).unwrap_or(&v.name)
+                                ),
+                            ),
+                        );
+                    }
+                }
+                self.refresh_mapped(map)?;
+                self.fold_library(Some(index));
+                return Ok(());
+            }
+            "复制资源" => {
+                if value.is_empty()
+                    || value.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|'])
+                    || value.chars().any(char::is_control)
+                    || Path::new(value).extension() != Path::new(&r.name).extension()
+                    || self.tabs.iter().any(|d| d.entry == index && d.dirty)
+                {
+                    return Err("请保存源文档，并输入保留扩展名的新文件名".into());
+                }
+                current
+                    .copy_resource(dir, &r.id, Some(value))
+                    .map_err(|e| e.to_string())?;
+            }
+            "移入回收站" => {
+                if value != format!("删除 {}", r.name) {
+                    return Err(format!("请输入 删除 {} 确认", r.name));
+                }
+                if !self.tabs.is_empty() {
+                    return Err("请先关闭所有文档以保护撤销历史".into());
+                }
+                current
+                    .trash_resource(dir, &r.id)
+                    .map_err(|e| e.to_string())?;
+                let mut fresh = Project::open(&self.project.root).map_err(|e| e.to_string())?;
+                fresh.journal_dir = self.project.journal_dir.clone();
+                let buffered = self.buffered;
+                *self = Self::new(fresh);
+                self.buffered = buffered;
+                return Ok(());
+            }
             "图片缩放" => {
                 let (mode, grid) = match value {
                     "tile" | "平铺" => ("tile", None),
@@ -152,6 +231,22 @@ impl Workspace {
         self.refresh_catalog(None)
     }
     fn refresh_catalog(&mut self, moved: Option<(usize, &str)>) -> Result<(), String> {
+        let mut map = BTreeMap::new();
+        if let Some((i, path)) = moved {
+            map.insert(
+                i,
+                (
+                    self.project.packages[self.entries[i].package]
+                        .info
+                        .dir
+                        .clone(),
+                    path.to_owned(),
+                ),
+            );
+        }
+        self.refresh_mapped(map)
+    }
+    fn refresh_mapped(&mut self, map: BTreeMap<usize, (String, String)>) -> Result<(), String> {
         let mut updated = Project::open_branch(&self.project.root, self.project.branch.as_deref())
             .map_err(|e| e.to_string())?;
         if updated.branch != self.project.branch {
@@ -179,14 +274,23 @@ impl Workspace {
             return Err(missing());
         }
         for (index, e) in self.entries.iter().enumerate() {
-            let key = (
-                self.project.packages[e.package].info.id.clone(),
-                e.id.clone(),
-            );
-            let remapped = by_id.remove(&key).ok_or_else(missing)?;
-            let path = moved
-                .filter(|(i, _)| *i == index)
-                .map_or(e.path.as_str(), |(_, s)| s);
+            let (pid, path) = if let Some((dir, path)) = map.get(&index) {
+                (
+                    next.project
+                        .package(dir)
+                        .map_err(|e| e.to_string())?
+                        .info
+                        .id
+                        .clone(),
+                    path.as_str(),
+                )
+            } else {
+                (
+                    self.project.packages[e.package].info.id.clone(),
+                    e.path.as_str(),
+                )
+            };
+            let remapped = by_id.remove(&(pid, e.id.clone())).ok_or_else(missing)?;
             if remapped.path != path || remapped.component != e.component {
                 return Err(missing());
             }
@@ -197,7 +301,45 @@ impl Workspace {
         next.project.inherit_drafts(&self.project);
         self.project = next.project;
         self.entries = next.entries;
+        self.folders = next.folders;
         self.filter("");
+        Ok(())
+    }
+    pub fn create_directory(&mut self, dir: &str, input: &str) -> Result<(), String> {
+        self.require_main()?;
+        let path = input.trim().trim_matches('/');
+        if path.is_empty()
+            || path.split('/').any(|part| {
+                part.is_empty()
+                    || part.ends_with('.')
+                    || part.ends_with(' ')
+                    || part.contains(['\\', ':', '*', '?', '"', '<', '>', '|'])
+                    || part.chars().any(char::is_control)
+            })
+        {
+            return Err("请输入合法目录".into());
+        }
+        let current = self.checked_project()?;
+        let package = current.package(dir).map_err(|e| e.to_string())?;
+        let mut dest = package.dir().to_owned();
+        for part in path.split('/') {
+            dest.push(part);
+            if dest.exists()
+                && std::fs::symlink_metadata(&dest)
+                    .map_err(|e| e.to_string())?
+                    .file_type()
+                    .is_symlink()
+            {
+                return Err("不支持符号链接".into());
+            }
+        }
+        let (parent, name) = path.rsplit_once('/').unwrap_or(("", path));
+        current
+            .create_folder(dir, &format!("/{parent}"), name)
+            .map_err(|e| e.to_string())?;
+        self.refresh_added()?;
+        self.closed.remove(dir);
+        self.rebuild();
         Ok(())
     }
     pub fn add_package(&mut self, name: &str) -> Result<(), String> {
@@ -305,8 +447,43 @@ pub fn publish_package(root: &Path, dir: &str, parent: &Path) -> Result<PathBuf,
         .prefix(&format!("{dir}-"))
         .tempdir_in(parent)
         .map_err(|e| e.to_string())?;
-    let out = temp.path().join(format!("{dir}_fui.bytes"));
-    let atlas = temp.path().join(format!("{dir}_atlas0.png"));
+    publish_into(root, dir, temp.path(), true)?;
+    Ok(temp.keep())
+}
+pub fn publish_all(root: &Path, parent: &Path, atlas: bool) -> Result<PathBuf, String> {
+    let project = Project::open(root).map_err(|e| e.to_string())?;
+    if project.branch.is_some() || project.packages.is_empty() {
+        return Err("需要主干工程和至少一个包".into());
+    }
+    let temp = tempfile::Builder::new()
+        .prefix("FGUI-")
+        .tempdir_in(parent)
+        .map_err(|e| e.to_string())?;
+    for pkg in &project.packages {
+        let dir = &pkg.info.dir;
+        if dir.is_empty() || dir.starts_with('.') || dir.contains(['/', '\\', ':']) {
+            return Err("包名无效".into());
+        }
+        publish_into(root, dir, temp.path(), atlas).map_err(|e| format!("{dir}：{e}"))?;
+    }
+    Ok(temp.keep())
+}
+fn publish_into(
+    root: &Path,
+    dir: &str,
+    destination: &Path,
+    atlas_output: bool,
+) -> Result<(), String> {
+    let out = destination.join(format!("{dir}_fui.bytes"));
+    let scratch = if atlas_output {
+        None
+    } else {
+        Some(tempfile::tempdir().map_err(|e| e.to_string())?)
+    };
+    let atlas = scratch
+        .as_ref()
+        .map_or(destination, |temp| temp.path())
+        .join(format!("{dir}_atlas0.png"));
     fgui_publish::publish::from_xml(&fgui_publish::publish::Request {
         project: root,
         package: dir,
@@ -322,6 +499,39 @@ pub fn publish_package(root: &Path, dir: &str, parent: &Path) -> Result<PathBuf,
     })
     .map_err(|e| e.to_string())?;
     let bytes = std::fs::read(&out).map_err(|e| e.to_string())?;
-    fgui_publish::decode::decode(&bytes).map_err(|e| e.to_string())?;
-    Ok(temp.keep())
+    let decoded = fgui_publish::decode::decode(&bytes).map_err(|e| e.to_string())?;
+    if atlas_output {
+        let project = Project::open(root).map_err(|e| e.to_string())?;
+        let pkg = project.package(dir).map_err(|e| e.to_string())?;
+        for item in decoded
+            .items
+            .iter()
+            .filter(|item| matches!(item.type_id, 2 | 7))
+        {
+            let file = item.file.as_deref().ok_or("发布定义缺少外置文件名")?;
+            if file.is_empty() || file.contains(['/', '\\', ':']) || file.starts_with('.') {
+                return Err("外置文件名无效".into());
+            }
+            let resource = pkg
+                .resource_by_id(item.id.as_deref().ok_or("外置资源缺少 ID")?)
+                .ok_or_else(|| format!("找不到外置文件 {file}"))?;
+            let source = pkg.resource_file(resource);
+            if !source
+                .canonicalize()
+                .map_err(|e| e.to_string())?
+                .starts_with(pkg.dir().canonicalize().map_err(|e| e.to_string())?)
+            {
+                return Err("外置文件不在包内".into());
+            }
+            let target = destination.join(format!("{dir}_{file}"));
+            let mut out = std::fs::OpenOptions::new()
+                .create_new(true)
+                .write(true)
+                .open(&target)
+                .map_err(|e| e.to_string())?;
+            let mut input = std::fs::File::open(&source).map_err(|e| e.to_string())?;
+            std::io::copy(&mut input, &mut out).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
 }

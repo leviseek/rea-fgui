@@ -192,6 +192,59 @@ pub fn encode(font: &BmFont) -> Vec<u8> {
     out
 }
 
+/// UIBuilder stores one resource ID per glyph instead of a shared BMFont atlas.
+pub(crate) fn image_ids(text: &str) -> Result<Vec<String>, Error> {
+    let mut ids = Vec::new();
+    let mut count = 0;
+    for line in text
+        .lines()
+        .map(str::trim)
+        .filter(|line| line.split_whitespace().next() == Some("char"))
+    {
+        count += 1;
+        if let Some((_, id)) = attrs(line).into_iter().find(|(k, _)| *k == "img") {
+            if id.is_empty() {
+                return Err(Error::Format("字体字形缺少图片 ID".into()));
+            }
+            ids.push(id.to_owned());
+        }
+    }
+    if !ids.is_empty() && ids.len() != count {
+        return Err(Error::Format("不支持混合图集和独立图片的字体".into()));
+    }
+    Ok(ids)
+}
+/// Bind image indices only after the package string table has been allocated.
+pub(crate) fn bind_images(
+    bytes: &mut [u8],
+    text: &str,
+    images: &std::collections::HashSet<String>,
+    buf: &mut crate::rawdata::WriteBuffer,
+) -> Result<(), Error> {
+    let ids = image_ids(text)?;
+    if ids.is_empty() {
+        return Ok(());
+    }
+    // Header and record offsets are shared with encode() above.
+    if bytes.len() != 30 + 35 * ids.len() {
+        return Err(Error::Format("字体记录与图片数量不一致".into()));
+    }
+    bytes[10] = 0;
+    bytes[11] = u8::from(!text.split_whitespace().any(|v| v == "colored=true"));
+    bytes[12] = u8::from(text.split_whitespace().any(|v| v == "resizable=true"));
+    bytes[13] = 0;
+    for (glyph, id) in bytes[30..].chunks_exact_mut(35).zip(ids) {
+        if !images.contains(&id) {
+            return Err(Error::Format(format!("字体引用的图片未发布：{id}")));
+        }
+        let index = buf.add_string(Some(&id));
+        if index >= 0xfffd {
+            return Err(Error::Format("字形图片索引越界".into()));
+        }
+        glyph[4..6].copy_from_slice(&index.to_be_bytes());
+    }
+    Ok(())
+}
 /// 读 `.fnt` 并编码；供发布构建使用。
 pub fn encode_file(path: &std::path::Path) -> Result<Vec<u8>, Error> {
     let text = std::fs::read_to_string(path)

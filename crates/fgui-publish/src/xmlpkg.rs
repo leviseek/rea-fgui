@@ -1110,6 +1110,11 @@ fn generate_raw_data(
     for branch in branches {
         s_indices.push(buf.write_s_idx(branch.as_deref()));
     }
+    let image_ids = items
+        .iter()
+        .filter(|it| it.type_id == 0)
+        .filter_map(|it| it.id.clone())
+        .collect::<std::collections::HashSet<_>>();
     for it in items.iter_mut().filter(|it| it.type_id != 4) {
         let id = it.id.clone().unwrap_or_default();
         let name = it.name.clone().unwrap_or_default();
@@ -1133,6 +1138,19 @@ fn generate_raw_data(
                 let def = crate::xmlcomponent::parse_component(&xml, 7)
                     .map_err(|e| Error::Format(format!("{name}: {e}")))?;
                 it.raw_data = crate::rawdata::encode_component(&def, &mut buf);
+            }
+            5 => {
+                let file = match file_overrides.get(&id) {
+                    Some(file) => file.clone(),
+                    None => {
+                        let res = pkg
+                            .resource_by_id(&id)
+                            .ok_or_else(|| Error::Format(format!("找不到字体 {id}")))?;
+                        res_path(pkg_dir, res)
+                    }
+                };
+                let text = read_text(&file)?;
+                crate::font::bind_images(&mut it.raw_data, &text, &image_ids, &mut buf)?;
             }
             1 => {
                 let jta =
@@ -1371,6 +1389,24 @@ fn build_impl(
             || referenced.contains(&r.id)
         {
             keep.insert(r.id.clone());
+        }
+    }
+    // Glyph images are dependencies even when not exported by name.
+    for font in pkg
+        .info
+        .resources
+        .iter()
+        .filter(|r| r.kind == "font" && r.name.to_ascii_lowercase().ends_with(".fnt"))
+    {
+        if !keep.contains(&font.id) {
+            continue;
+        }
+        for id in crate::font::image_ids(&read_text(&res_path(&pkg_dir, font))?)? {
+            if !opts.exclude.contains(&id)
+                && pkg.resource_by_id(&id).is_some_and(|r| r.kind == "image")
+            {
+                keep.insert(id);
+            }
         }
     }
     // 3.1 高清变体：`@2x/@3x/@4x/@5x` 是独立资源（可能是同 path 下的 png，而基数是 svg），

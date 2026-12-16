@@ -448,6 +448,36 @@ fn write_raw(raw: &RawJta, edit: &MovieclipEdit) -> Result<Vec<u8>> {
     Ok(out)
 }
 
+/// 创建带完整 102 版文件头的动画，回读核对帧表与画布尺寸。
+pub fn create_bytes(edit: &MovieclipEdit) -> Result<Vec<u8>> {
+    validate_edit(edit)?;
+    let raw = RawJta {
+        mark: FILE_MARK.to_vec(),
+        version: 102,
+        fps_raw: edit.fps as _,
+        skip3: Default::default(),
+        header_extra: vec![0; 4],
+        width: edit.width,
+        height: edit.height,
+        speed: edit.speed as _,
+        repeat_delay: 0,
+        swing: 0,
+        frames: Default::default(),
+        textures: Default::default(),
+        trailer: Default::default(),
+    };
+    let bytes = write_raw(&raw, edit)?;
+    let parsed = parse_bytes(&bytes)?;
+    if parsed.frames.len() != edit.frames.len()
+        || parsed.textures.len() != edit.textures.len()
+        || parsed.width != edit.width
+        || parsed.height != edit.height
+    {
+        return Err(Error::Invalid("新建动画回读失败".into()));
+    }
+    Ok(bytes)
+}
+
 /// 用原始 `.jta` 的未知字段/版本信息，写出一份编辑后的字节。
 pub fn build_bytes(original: &[u8], edit: &MovieclipEdit) -> Result<Vec<u8>> {
     validate_edit(edit)?;

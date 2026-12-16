@@ -437,6 +437,52 @@ fn catalog_transfer_preserves_references_and_identity() {
     assert!(ws.trash_entries().is_empty());
 }
 #[test]
+fn branch_review_uses_ids_rechecks_both_files_and_undoes_as_one() {
+    let (tmp, ws) = fixture();
+    let main = tmp.path().join("assets/Basic/Panel/A.xml");
+    let original = fs::read_to_string(&main).unwrap();
+    ws.project.edit_branch("create", "winter", None).unwrap();
+    let mut view = Workspace::editor(
+        Project::open_branch(tmp.path(), Some("winter"))
+            .unwrap()
+            .with_journal_dir(tmp.path().join("logs")),
+    );
+    view.copy_to_branch("Basic", "a1").unwrap();
+    let file = tmp.path().join("assets_winter/Basic/Panel/A.xml");
+    let local = original
+        .replace("原文", "冬季")
+        .replace("1,2", "3,4")
+        .replace("<graph name=", r#"<graph id="local" name="#);
+    fs::write(&file, &local).unwrap();
+    let updated = original.replace("<displayList>", r#"<displayList><graph id="new"/>"#);
+    fs::write(&main, &updated).unwrap();
+    open(&mut view, "a1");
+    let plan = view.branch_review().unwrap();
+    assert!(plan.rows.iter().any(|r| r.field == "仅主干"));
+    assert!(plan.rows.iter().any(|r| r.field == "仅分支"));
+    let picks = plan
+        .rows
+        .iter()
+        .enumerate()
+        .filter_map(|(i, r)| r.eligible.then_some(i))
+        .collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(picks.len(), 2);
+    fs::write(&main, &original).unwrap();
+    assert!(view.sync_branch_fields(&plan, &picks).is_err());
+    fs::write(&main, &updated).unwrap();
+    fs::write(&file, &original).unwrap();
+    assert!(view.sync_branch_fields(&plan, &picks).is_err());
+    fs::write(&file, &local).unwrap();
+    view.sync_branch_fields(&plan, &picks).unwrap();
+    assert_eq!(value(&view), "原文");
+    assert_eq!(view.doc().unwrap().elements[0].attrs["xy"], "1,2");
+    assert_eq!(fs::read_to_string(&file).unwrap(), local);
+    view.history(false).unwrap();
+    assert_eq!(value(&view), "冬季");
+    assert!(!view.any_dirty());
+    assert_eq!(fs::read_to_string(main).unwrap(), updated);
+}
+#[test]
 fn branch_buffer_history_registration_and_external_conflicts() {
     let (tmp, ws) = fixture();
     let main = tmp.path().join("assets/Basic/Panel/A.xml");
@@ -491,6 +537,88 @@ fn branch_buffer_history_registration_and_external_conflicts() {
     view.flush_tabs(&[0]).unwrap();
     assert_eq!(fs::read_to_string(&file).unwrap(), original);
     assert_eq!(fs::read_to_string(&main).unwrap(), original);
+}
+#[test]
+fn nonlinear_yoyo_matches_sdk_samples() {
+    let (dir, mut ws) = fixture();
+    let file = dir.path().join("assets/Basic/Panel/A.xml");
+    let mut xml = String::from(
+        r#"<component size="80,40"><displayList><graph id="g" type="rect" size="10,10"/></displayList>"#,
+    );
+    for ease in ["QuadIn", "SineInOut", "QuartOut"] {
+        xml.push_str(&format!(r#"<transition name="{ease}" fps="8"><item type="Alpha" target="g" time="0" tween="true" duration="8" repeat="1" yoyo="true" ease="{ease}" startValue="0" endValue="1"/></transition>"#));
+    }
+    xml.push_str("</component>");
+    fs::write(file, xml).unwrap();
+    open(&mut ws, "a1");
+    let base = ws.doc().unwrap().motion_snapshot(&ws).unwrap();
+    let clips = fgui_render::Transition::read(&base);
+    assert_eq!(clips.len(), 3);
+    // Captured with GTweener.seek(frame / 8) in the local FairyGUI SDK.
+    let reference = [
+        [
+            0.0, 0.015625, 0.0625, 0.140625, 0.25, 0.390625, 0.5625, 0.765625, 1.0, 0.765625,
+            0.5625, 0.390625, 0.25, 0.140625, 0.0625, 0.015625, 0.0,
+        ],
+        [
+            0.0,
+            0.03806023374435663,
+            0.1464466094067262,
+            0.3086582838174551,
+            0.49999999999999994,
+            0.6913417161825448,
+            0.8535533905932737,
+            0.9619397662556434,
+            1.0,
+            0.9619397662556434,
+            0.8535533905932737,
+            0.6913417161825448,
+            0.49999999999999994,
+            0.3086582838174551,
+            0.1464466094067262,
+            0.03806023374435663,
+            0.0,
+        ],
+        [
+            0.0,
+            0.413818359375,
+            0.68359375,
+            0.847412109375,
+            0.9375,
+            0.980224609375,
+            0.99609375,
+            0.999755859375,
+            1.0,
+            0.999755859375,
+            0.99609375,
+            0.980224609375,
+            0.9375,
+            0.847412109375,
+            0.68359375,
+            0.413818359375,
+            0.0,
+        ],
+    ];
+    for (clip, values) in clips.iter().zip(reference) {
+        for (i, expected) in values.into_iter().enumerate() {
+            let frame = clip.sample(&base, i as f64);
+            let graph = frame
+                .doc
+                .root
+                .elems()
+                .next()
+                .unwrap()
+                .elems()
+                .next()
+                .unwrap();
+            let alpha = graph.attr("alpha").unwrap().parse::<f64>().unwrap();
+            assert!(
+                (alpha - expected).abs() < 1e-12,
+                "{} at {i}: {alpha} vs {expected}",
+                clip.name
+            );
+        }
+    }
 }
 #[test]
 fn sdk_tweener_xy_alpha_color_yoyo_frame_reference() {

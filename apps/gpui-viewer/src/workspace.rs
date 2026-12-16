@@ -1,6 +1,8 @@
 mod attributes;
+mod branch_review;
 mod buffers;
 pub use attributes::AttributeChange;
+pub use branch_review::BranchReview;
 mod canvas;
 mod catalog;
 pub use catalog::{publish_all, publish_branch, publish_definition, publish_package};

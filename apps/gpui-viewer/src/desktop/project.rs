@@ -513,6 +513,44 @@ struct TextRow {
     source: String,
     translated: Option<String>,
 }
+struct IncomingLocale {
+    table: TranslationTable,
+    rows: Vec<(TextRow, String)>,
+    picked: std::collections::BTreeSet<usize>,
+    ignored: usize,
+}
+impl IncomingLocale {
+    fn prepare(ws: &Workspace, language: &str, locale: LocalePreview) -> Result<Self, String> {
+        if ws.project.branch.is_some() {
+            return Err("译文导入仅支持主干".into());
+        }
+        let table = TranslationTable::read(ws, language)?;
+        let mut rows = Vec::new();
+        let mut picked = std::collections::BTreeSet::new();
+        let mut ignored = locale.values.len();
+        for row in &table.rows {
+            if let Some(value) = locale.values.get(&row.key) {
+                if row.translated.as_ref() == Some(value) {
+                    continue;
+                }
+                ignored -= 1;
+                if row.translated.is_none() {
+                    picked.insert(rows.len());
+                }
+                rows.push((row.clone(), value.clone()));
+            }
+        }
+        if rows.is_empty() {
+            return Err("没有需要导入的匹配译文".into());
+        }
+        Ok(Self {
+            table,
+            rows,
+            picked,
+            ignored,
+        })
+    }
+}
 struct TranslationTable {
     entry: usize,
     language: String,
@@ -600,6 +638,18 @@ fn repeated_child_locale_is_scoped_to_runtime_and_roundtrips() {
         .unwrap()
         .save("Translated")
         .unwrap();
+    let incoming = || {
+        LocalePreview::from_xml(r#"<resources><string name="textp001child-title">Replacement</string><string name="unused-x">other</string></resources>"#,"input".into()).unwrap()
+    };
+    let conflicts = IncomingLocale::prepare(&ws, "en", incoming()).unwrap();
+    assert!(conflicts.picked.is_empty());
+    assert_eq!(conflicts.ignored, 1);
+    let missing = IncomingLocale::prepare(&ws, "ja", incoming()).unwrap();
+    assert_eq!(missing.picked.len(), 1);
+    let (row, data) = &missing.rows[0];
+    let target = missing.table.checked(&ws, row).unwrap();
+    target.save(data).unwrap();
+    assert!(missing.table.checked(&ws, row).is_err());
     let table = TranslationTable::read(&ws, "en").unwrap();
     assert_eq!(table.rows.len(), 1);
     let row = &table.rows[0];
@@ -721,6 +771,37 @@ fn locale_xml_keys_entities_and_missing_fallback() {
     );
 }
 impl Editor {
+    fn import_selected(&mut self, cx: &mut Context<Self>) {
+        let result = (|| -> Result<String, String> {
+            let state = self
+                .project_tools
+                .incoming
+                .as_ref()
+                .ok_or("请重新打开语言文件")?;
+            let mut pending = Vec::new();
+            for i in &state.picked {
+                let (row, value) = state.rows.get(*i).ok_or("译文行已变化")?;
+                if row.key.contains("-texts_") && value.contains('|') {
+                    return Err(format!("{} 含 Gear 分隔符", row.key));
+                }
+                if value.len() > 65536 || value.contains('\0') {
+                    return Err(format!("{} 译文无效或过长", row.key));
+                }
+                let entry = state.table.checked(&self.ws, row)?;
+                pending.push((entry, value));
+            }
+            for (i, (entry, value)) in pending.iter().enumerate() {
+                entry
+                    .save(value)
+                    .map_err(|e| format!("已写入 {i} 项，后续停止：{e}"))?;
+            }
+            Ok(format!("已导入 {} 条本地译文", pending.len()))
+        })();
+        self.project_tools.incoming = None;
+        self.project_tools.table = None;
+        self.status = result.unwrap_or_else(|e| e);
+        cx.notify();
+    }
     fn locale_report(&mut self, export: bool, cx: &mut Context<Self>) {
         let lang = self.value.read(cx).content.to_string();
         let lang = lang.trim();
@@ -781,7 +862,8 @@ impl Editor {
         })
         .detach();
     }
-    fn preview_language_file(&mut self, cx: &mut Context<Self>) {
+    fn preview_language_file(&mut self, import: bool, cx: &mut Context<Self>) {
+        let language = self.value.read(cx).content.trim().to_owned();
         let paths = cx.prompt_for_paths(gpui::PathPromptOptions {
             files: true,
             directories: false,
@@ -826,9 +908,21 @@ impl Editor {
                 {
                     return;
                 }
-                match locale {
-                    Ok(locale) => this.run_language(locale, cx),
-                    Err(e) => this.status = e,
+                if import {
+                    if this.value.read(cx).content.trim() != language {
+                        return;
+                    }
+                    match locale
+                        .and_then(|locale| IncomingLocale::prepare(&this.ws, &language, locale))
+                    {
+                        Ok(state) => this.project_tools.incoming = Some(state),
+                        Err(e) => this.status = e,
+                    }
+                } else {
+                    match locale {
+                        Ok(locale) => this.run_language(locale, cx),
+                        Err(e) => this.status = e,
+                    }
                 }
                 cx.notify();
             });
@@ -968,6 +1062,91 @@ impl Editor {
     }
 }
 #[test]
+fn toolbar_assets_validate_order_roundtrip_and_no_overwrite() {
+    let tmp = tempfile::tempdir().unwrap();
+    fgui_model::createproject::create_project(tmp.path(), "Studio", "Unity").unwrap();
+    let root = tmp.path().join("Studio");
+    let mut ws = Workspace::editor(
+        Project::open(&root)
+            .unwrap()
+            .with_journal_dir(tmp.path().join("logs")),
+    );
+    ws.add_package("UI").unwrap();
+    let a = tmp.path().join("run2.png");
+    let b = tmp.path().join("run10.png");
+    for (file, width) in [(&a, 4), (&b, 7)] {
+        image::RgbaImage::from_pixel(width, 6, image::Rgba([10, 20, 30, 255]))
+            .save(file)
+            .unwrap();
+        ws.import_asset("UI", file.clone()).unwrap();
+    }
+    let bytes = super::movieclip::new_sequence(vec![b, a]).unwrap();
+    let idx = ws.register_created("UI", "walk", "jta", &bytes).unwrap();
+    let clip = ws
+        .project
+        .read_movieclip("UI", &ws.entries[idx].id)
+        .unwrap();
+    assert_eq!(
+        (clip.state.width, clip.state.height, clip.state.fps),
+        (7, 6, 24)
+    );
+    assert_eq!(
+        clip.state
+            .frames
+            .iter()
+            .map(|f| f.width)
+            .collect::<Vec<_>>(),
+        [4, 7]
+    );
+    assert!(ws.register_created("UI", "walk", "jta", &bytes).is_err());
+    assert!(ws
+        .create_image_font("UI", "digits;0=run2.png;0=run10.png")
+        .is_err());
+    assert!(ws.create_image_font("UI", "digits;1=unknown.png").is_err());
+    let idx = ws
+        .create_image_font("UI", "digits;0=run2.png;1=run10.png")
+        .unwrap();
+    let font = ws.project.read_font("UI", &ws.entries[idx].id).unwrap();
+    assert_eq!(font.state.glyphs.len(), 2);
+    assert_eq!(font.state.glyphs[1].xadvance, 7);
+    let registry = root.join("assets/UI/package.xml");
+    let source = std::fs::read_to_string(&registry).unwrap();
+    let mut doc = fgui_xml::parse(&source).unwrap();
+    for item in doc
+        .root
+        .children_mut()
+        .flat_map(|v| v.children_mut())
+        .filter(|v| v.name == "image")
+    {
+        item.remove_attr("exported");
+    }
+    std::fs::write(&registry, fgui_xml::write_raw_element(&doc.root)).unwrap();
+    let out = crate::workspace::publish_package(&root, "UI", tmp.path()).unwrap();
+    let pkg =
+        fgui_publish::decode::decode(&std::fs::read(out.join("UI_fui.bytes")).unwrap()).unwrap();
+    let font_item = pkg.items.iter().find(|item| item.type_id == 5).unwrap();
+    assert_eq!(font_item.raw_data[10], 0);
+    assert_eq!(font_item.raw_data.len(), 100);
+    for (index, glyph) in font.state.glyphs.iter().enumerate() {
+        let pos = 34 + 35 * index;
+        let id = u16::from_be_bytes(font_item.raw_data[pos..pos + 2].try_into().unwrap()) as usize;
+        let source = glyph.img.as_deref().unwrap();
+        assert_eq!(pkg.strings[id], source);
+        assert!(pkg
+            .items
+            .iter()
+            .any(|item| item.type_id == 0 && item.id.as_deref() == Some(source)));
+    }
+    for kind in [1, 5] {
+        assert!(
+            pkg.items
+                .iter()
+                .any(|item| item.type_id == kind && !item.raw_data.is_empty()),
+            "asset type {kind}"
+        );
+    }
+}
+#[test]
 fn local_translations_protect_external_changes() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
@@ -1005,7 +1184,10 @@ pub(super) struct ProjectTools {
     translation: Option<Translation>,
     table: Option<TranslationTable>,
     table_target: Option<TextRow>,
+    incoming: Option<IncomingLocale>,
     comparison: Option<(String, Vec<(usize, String, String)>)>,
+    review: Option<crate::workspace::BranchReview>,
+    picked: std::collections::BTreeSet<usize>,
 }
 impl ProjectTools {
     fn path(root: &std::path::Path) -> PathBuf {
@@ -1148,6 +1330,16 @@ impl Editor {
         if !self.leave(cx) {
             return;
         }
+        if action == "工程分支" {
+            self.project_tools.review = None;
+            self.project_tools.picked.clear();
+            self.project_tools.comparison = None;
+        }
+        if action == "多语言" {
+            self.project_tools.incoming = None;
+            self.project_tools.table = None;
+            self.project_tools.table_target = None;
+        }
         match action {
             "重命名资源" | "移动资源" | "图片缩放" | "复制资源" | "跨包移动" | "移动所在目录"
             | "移入回收站" => {
@@ -1187,6 +1379,22 @@ impl Editor {
                 self.value.update(cx, |f, cx| f.set(String::new(), cx));
                 w.focus(&self.value.focus_handle(cx));
             }
+            "新建动画" | "新建位图字体" => {
+                if self.ws.require_main().is_err() || self.target_package().is_none() {
+                    self.status = "请先选择主干目标包".into();
+                    return;
+                }
+                self.zen = false;
+                self.editing = Some((action.into(), String::new()));
+                self.value.update(cx, |f, cx| f.set(String::new(), cx));
+                w.focus(&self.value.focus_handle(cx));
+                self.status = if action == "新建动画" {
+                    "输入动画名称后确认，选择 PNG/JPEG 帧，按文件名自然排序"
+                } else {
+                    "格式：字体名;0=zero.png;1=one.png（引用当前包图片）"
+                }
+                .into();
+            }
             "目标包" | "回收站" | "发布设置" | "工程分支" | "多语言" => {
                 self.zen = false;
                 self.editing = Some((action.into(), String::new()));
@@ -1201,7 +1409,132 @@ impl Editor {
     }
     pub(super) fn project_options(&self, key: &str, cx: &mut Context<Self>) -> Div {
         let mut pane = div().p_3().flex().flex_col().gap_2().child(key.to_owned());
+        if matches!(key, "新建动画" | "新建位图字体") {
+            let movie = key == "新建动画";
+            return pane
+                .child(format!(
+                    "目标包：{}",
+                    self.target_package().unwrap_or_default()
+                ))
+                .child(if movie {
+                    "输入动画名称，选择 PNG/JPEG 序列，按文件名自然排序，初始 24 帧/秒"
+                } else {
+                    "使用当前包的图片作字形，例：Digits;0=zero.png;1=one.png"
+                })
+                .child(self.value.clone())
+                .child(
+                    button(if movie {
+                        "选择帧图片"
+                    } else {
+                        "创建位图字体"
+                    })
+                    .on_click(cx.listener(|this, _, _, cx| this.apply(cx))),
+                )
+                .child(button("取消").on_click(cx.listener(|this, _, _, cx| {
+                    this.editing = None;
+                    cx.notify();
+                })));
+        }
         if key == "工程分支" {
+            if let Some(review) = &self.project_tools.review {
+                let mut list = div()
+                    .id("branch-object-review")
+                    .max_h(px(385.))
+                    .overflow_y_scroll()
+                    .flex()
+                    .flex_col()
+                    .gap_1();
+                for (i, row) in review.rows.iter().enumerate() {
+                    let checked = self.project_tools.picked.contains(&i);
+                    let show = |s: &Option<String>| {
+                        s.as_deref()
+                            .map(|v| v.chars().take(120).collect::<String>())
+                            .unwrap_or_else(|| "（无）".into())
+                    };
+                    let mut line = div()
+                        .id(("branch-field", i))
+                        .flex_none()
+                        .flex()
+                        .flex_col()
+                        .p_1()
+                        .bg(rgb(if checked { 0x345c78 } else { 0x404040 }))
+                        .child(format!(
+                            "{} · {} · {}",
+                            row.object,
+                            row.field,
+                            if !row.eligible {
+                                "仅对照"
+                            } else if checked {
+                                "已选"
+                            } else {
+                                "可选"
+                            }
+                        ))
+                        .child(format!("主干：{}", show(&row.main)))
+                        .child(format!("分支：{}", show(&row.branch)));
+                    if row.eligible {
+                        line = line
+                            .cursor_pointer()
+                            .hover(|d| d.bg(rgb(0x37556d)))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                let picked = &mut this.project_tools.picked;
+                                if !picked.remove(&i) {
+                                    picked.insert(i);
+                                }
+                                cx.notify();
+                            }));
+                    }
+                    list = list.child(line);
+                }
+                pane = pane
+                    .child(format!(
+                        "顶层有 ID 对象 · {} 项差异，已选 {}",
+                        review.rows.len(),
+                        self.project_tools.picked.len()
+                    ))
+                    .child(list);
+                if !self.project_tools.picked.is_empty() {
+                    pane = pane.child(button("将所选主干属性写入分支草稿").on_click(cx.listener(
+                        |this, _, _, cx| {
+                            if let Some(compare) = &this.project_tools.review {
+                                match this
+                                    .ws
+                                    .sync_branch_fields(compare, &this.project_tools.picked)
+                                {
+                                    Ok(()) => {
+                                        this.project_tools.review = None;
+                                        this.project_tools.picked.clear();
+                                        this.editing = None;
+                                        this.status =
+                                            "已同步至分支草稿，可撤销，请检查后保存".into();
+                                    }
+                                    Err(e) => this.status = e,
+                                }
+                            }
+                            cx.notify();
+                        },
+                    )));
+                }
+                return pane.child(button("返回分支列表").on_click(cx.listener(
+                    |this, _, _, cx| {
+                        this.project_tools.review = None;
+                        this.project_tools.picked.clear();
+                        cx.notify();
+                    },
+                )));
+            }
+            if self.ws.project.branch.is_some() && self.ws.writable() && !self.unsaved() {
+                pane = pane.child(button("对照当前组件并选择主干属性").on_click(cx.listener(
+                    |this, _, _, cx| {
+                        this.project_tools.picked.clear();
+                        match this.ws.branch_review() {
+                            Ok(review) => this.project_tools.review = Some(review),
+                            Err(e) => this.status = e,
+                        }
+                        cx.notify();
+                    },
+                )));
+            }
             if let Some((title, rows)) = &self.project_tools.comparison {
                 let mut panel = div()
                     .id("branch-compare")
@@ -1414,6 +1747,76 @@ impl Editor {
                 })));
             }
         } else if key == "多语言" {
+            if let Some(state) = &self.project_tools.incoming {
+                let mut list = div()
+                    .id("import-locale-review")
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .max_h(px(350.))
+                    .overflow_y_scroll();
+                for (i, (row, incoming)) in state.rows.iter().enumerate() {
+                    let selected = state.picked.contains(&i);
+                    let show = |v: &str| v.chars().take(90).collect::<String>();
+                    list = list.child(
+                        div()
+                            .id(("locale-conflict", i))
+                            .flex_none()
+                            .flex()
+                            .flex_col()
+                            .p_1()
+                            .bg(rgb(if selected { 0x345c78 } else { 0x404040 }))
+                            .cursor_pointer()
+                            .child(format!(
+                                "{} · {}",
+                                if selected { "导入" } else { "保留" },
+                                row.key
+                            ))
+                            .child(format!(
+                                "本地：{}",
+                                row.translated
+                                    .as_deref()
+                                    .map(show)
+                                    .unwrap_or_else(|| "未翻译".into())
+                            ))
+                            .child(format!("文件：{}", show(incoming)))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                if let Some(t) = &mut this.project_tools.incoming {
+                                    if !t.picked.remove(&i) {
+                                        t.picked.insert(i);
+                                    }
+                                }
+                                cx.notify();
+                            })),
+                    );
+                }
+                pane = pane
+                    .child(format!(
+                        "{} · 已选 {}，跳过未匹配或相同项 {}",
+                        state.table.language,
+                        state.picked.len(),
+                        state.ignored
+                    ))
+                    .child("已有译文默认保留，点击行可切换。按项写入，遇错停止。")
+                    .child(list);
+                if !state.picked.is_empty() {
+                    pane = pane.child(
+                        button("确认导入所选译文")
+                            .on_click(cx.listener(|this, _, _, cx| this.import_selected(cx))),
+                    );
+                }
+                return pane.child(button("取消导入").on_click(cx.listener(|this, _, _, cx| {
+                    this.project_tools.incoming = None;
+                    cx.notify();
+                })));
+            }
+            if self.ws.doc().is_some() && self.ws.project.branch.is_none() {
+                pane =
+                    pane.child(button("导入语言 XML 并核对").on_click(
+                        cx.listener(|this, _, _, cx| this.preview_language_file(true, cx)),
+                    ));
+            }
+
             if self.ws.project.branch.is_none() && self.ws.doc().is_some() {
                 pane = pane.child(button("打开或刷新翻译表").on_click(cx.listener(
                     |this, _, _, cx| {
@@ -1559,10 +1962,9 @@ impl Editor {
                             cx.notify();
                         })),
                     )
-                    .child(
-                        button("预览语言 XML")
-                            .on_click(cx.listener(|this, _, _, cx| this.preview_language_file(cx))),
-                    )
+                    .child(button("预览语言 XML").on_click(
+                        cx.listener(|this, _, _, cx| this.preview_language_file(false, cx)),
+                    ))
                     .child("预览当前组件及嵌套组件的文本和 Gear，退出后恢复原文");
             }
             if let Some((id, source)) = self.translation_target() {
@@ -1712,6 +2114,46 @@ impl Editor {
             this.editing = None;
             cx.notify();
         })))
+    }
+    pub(super) fn pick_sequence(&mut self, dir: String, name: String, cx: &mut Context<Self>) {
+        let paths = cx.prompt_for_paths(gpui::PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: true,
+            prompt: Some(format!("选择 {name} 的帧图片").into()),
+        });
+        cx.spawn(async move |editor, cx| {
+            let paths = match paths.await {
+                Ok(Ok(Some(v))) if !v.is_empty() => v,
+                _ => return,
+            };
+            let result = cx
+                .background_executor()
+                .spawn(async move { super::movieclip::new_sequence(paths) })
+                .await;
+            let _ = editor.update(cx, |this, cx| {
+                if !this.editing.as_ref().is_some_and(|(k, _)| k == "新建动画")
+                    || this.value.read(cx).content.trim() != name
+                    || this.target_package() != Some(dir.as_str())
+                    || this.project_tools.publishing
+                {
+                    this.status = "目标已变化，未创建动画".into();
+                    cx.notify();
+                    return;
+                }
+                match result.and_then(|bytes| this.ws.register_created(&dir, &name, "jta", &bytes))
+                {
+                    Ok(idx) => {
+                        this.editing = None;
+                        this.project_tools.selected = Some(idx);
+                        this.open_movie(idx, cx);
+                    }
+                    Err(e) => this.status = e,
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
     pub(super) fn pick_project_path(
         &mut self,

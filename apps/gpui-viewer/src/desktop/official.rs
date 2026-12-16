@@ -585,6 +585,20 @@ impl Editor {
                 "导入素材",
                 self.ws.project.branch.is_none() && self.target_package().is_some(),
             ),
+            (
+                "tbCreateMc",
+                "新建动画",
+                self.ws.project.branch.is_none()
+                    && self.target_package().is_some()
+                    && !self.project_tools.publishing,
+            ),
+            (
+                "tbCreateFont",
+                "新建位图字体",
+                self.ws.project.branch.is_none()
+                    && self.target_package().is_some()
+                    && !self.project_tools.publishing,
+            ),
             ("tbPublish", "发布当前包", can_publish),
             ("tbPublishDesc", "当前包定义", can_publish),
             (

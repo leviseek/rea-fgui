@@ -1,5 +1,87 @@
 use super::*;
 use std::path::{Path, PathBuf};
+
+impl Workspace {
+    pub fn register_created(
+        &mut self,
+        dir: &str,
+        name: &str,
+        ext: &str,
+        bytes: &[u8],
+    ) -> Result<usize, String> {
+        self.require_main()?;
+        if name.trim() != name
+            || name.is_empty()
+            || name.len() > 120
+            || name.starts_with('.')
+            || name.ends_with('.')
+            || name
+                .chars()
+                .any(|c| c.is_control() || "/\\:*?\"<>|".contains(c))
+            || !matches!(ext, "jta" | "fnt")
+        {
+            return Err("请输入有效的不带扩展名的资源名".into());
+        }
+        let filename = format!("{name}.{ext}");
+        let tmp = tempfile::tempdir().map_err(|e| e.to_string())?;
+        let file = tmp.path().join(&filename);
+        std::fs::write(&file, bytes).map_err(|e| e.to_string())?;
+        let id = self.import_with_id(dir, file)?;
+        self.entries
+            .iter()
+            .position(|e| self.project.packages[e.package].info.dir == dir && e.id == id)
+            .ok_or("新资源已写入，请刷新资源库".into())
+    }
+    pub fn create_image_font(&mut self, dir: &str, input: &str) -> Result<usize, String> {
+        self.require_main()?;
+        let (name, mapping) = input
+            .split_once(';')
+            .ok_or("请输入 字体名;字符=图片名;字符=图片名")?;
+        let project = self.checked_project()?;
+        let package = project.package(dir).map_err(|e| e.to_string())?;
+        let mut chars = std::collections::BTreeSet::new();
+        let mut glyphs = String::new();
+        let mut height = 0;
+        for spec in mapping.split(';') {
+            let (key, image) = spec.split_once('=').ok_or("每项应为 字符=图片名")?;
+            let mut key = key.trim().chars();
+            let ch = key.next().ok_or("缺少字符")?;
+            if key.next().is_some() || ch as u32 > 65535 || !chars.insert(ch) {
+                return Err("字符重复或不是单个 BMP 字符".into());
+            }
+            let mut matches = package
+                .info
+                .resources
+                .iter()
+                .filter(|r| r.kind == "image" && r.name == image.trim());
+            let res = matches
+                .next()
+                .ok_or_else(|| format!("包内缺少图片：{image}"))?;
+            if matches.next().is_some() {
+                return Err("图片重名，请使用包内唯一的图片名".into());
+            }
+            let file = package.resource_file(res);
+            if !file
+                .canonicalize()
+                .map_err(|e| e.to_string())?
+                .starts_with(package.dir().canonicalize().map_err(|e| e.to_string())?)
+            {
+                return Err("图片不在目标包内".into());
+            }
+            let (w, h) = image::image_dimensions(&file).map_err(|e| e.to_string())?;
+            if w == 0 || h == 0 || w.max(h) > 8192 {
+                return Err("字形图片尺寸无效".into());
+            }
+            height = height.max(h);
+            glyphs.push_str(&format!(
+                "char id={} img={} x=0 y=0 page=0 chnl=15 xoffset=0 yoffset=0 xadvance={w} width={w} height={h}\n",
+                ch as u32, res.id
+            ));
+        }
+        let font=format!("info creator=UIBuilder size={height} colored=true\ncommon lineHeight={height}\n{glyphs}");
+        self.register_created(dir, name.trim(), "fnt", font.as_bytes())
+    }
+}
 impl Workspace {
     pub(super) fn checked_project(&self) -> Result<Project, String> {
         let reload = || -> Result<Project, String> {
@@ -439,6 +521,9 @@ impl Workspace {
         Ok(())
     }
     pub fn import_asset(&mut self, dir: &str, source: PathBuf) -> Result<(), String> {
+        self.import_with_id(dir, source).map(|_| ())
+    }
+    fn import_with_id(&mut self, dir: &str, source: PathBuf) -> Result<String, String> {
         use fgui_import::AssetKind::*;
         self.require_main()?;
         let project = self.checked_project()?;
@@ -469,9 +554,13 @@ impl Workspace {
             .map_err(|e| format!("已导入 {}，刷新失败：{e}", imported.name))?;
         self.closed.remove(dir);
         self.rebuild();
-        Ok(())
+        Ok(imported.id)
     }
-    fn branch_files(&self, package: &str, id: &str) -> Result<(String, Vec<u8>, Vec<u8>), String> {
+    pub(super) fn branch_files(
+        &self,
+        package: &str,
+        id: &str,
+    ) -> Result<(String, Vec<u8>, Vec<u8>), String> {
         let current = self.checked_project()?;
         let pkg = current.package(package).map_err(|e| e.to_string())?;
         let res = pkg.resource_by_id(id).ok_or("资源已变化")?;

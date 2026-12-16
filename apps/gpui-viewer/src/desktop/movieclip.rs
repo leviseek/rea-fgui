@@ -1,3 +1,36 @@
+/// Decode and validate all frames before registering the new resource.
+pub(super) fn new_sequence(paths: Vec<std::path::PathBuf>) -> Result<Vec<u8>, String> {
+    use fgui_model::movieclipedit::{create_bytes, MovieclipEdit, MovieclipFrame};
+    let batch = import::Batch::read(paths, false)?;
+    let (mut width, mut height) = (0, 0);
+    let mut frames = Vec::new();
+    let mut textures = Vec::new();
+    for (bytes, w, h) in batch.images {
+        width = width.max(w);
+        height = height.max(h);
+        frames.push(MovieclipFrame {
+            delay: 0,
+            x: 0,
+            y: 0,
+            width: w,
+            height: h,
+            texture: textures.len() as i32,
+        });
+        textures.push(Arc::try_unwrap(bytes).map_err(|_| "帧数据仍被占用")?);
+    }
+    create_bytes(&MovieclipEdit {
+        fps: 24,
+        fps_raw: 24,
+        speed: 1,
+        repeat_delay: 0,
+        swing: false,
+        width,
+        height,
+        frames,
+        textures,
+    })
+    .map_err(|e| e.to_string())
+}
 mod align;
 mod draft;
 mod export;

@@ -344,6 +344,26 @@ impl Editor {
         }
         if let Some((key, _)) = &self.editing {
             let value = self.value.read(cx).content.as_ref();
+            if matches!(key.as_str(), "新建动画" | "新建位图字体") {
+                let input = value.trim().to_owned();
+                let dir = self.target_package().unwrap_or_default().to_owned();
+                if input.is_empty() {
+                    self.status = "请输入资源名称".into();
+                } else if key == "新建动画" {
+                    self.pick_sequence(dir, input, cx);
+                } else {
+                    match self.ws.create_image_font(&dir, &input) {
+                        Ok(idx) => {
+                            self.editing = None;
+                            self.project_tools.selected = Some(idx);
+                            self.status = format!("已创建 {}", self.ws.entries[idx].name);
+                        }
+                        Err(e) => self.status = e,
+                    }
+                }
+                cx.notify();
+                return;
+            }
             if key == "新建工程" {
                 let name = value.trim().to_owned();
                 if name.is_empty() {
@@ -1708,7 +1728,10 @@ impl Editor {
     }
     fn edit_form(&self, cx: &mut Context<Self>) -> Div {
         if let Some((key, _)) = &self.editing {
-            if matches!(key.as_str(), "回收站" | "发布设置" | "工程分支" | "多语言") {
+            if matches!(
+                key.as_str(),
+                "回收站" | "发布设置" | "工程分支" | "多语言" | "新建动画" | "新建位图字体"
+            ) {
                 return self.project_options(key, cx);
             }
         }

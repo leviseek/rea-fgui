@@ -491,20 +491,11 @@ impl Editor {
             view.target("tbReload")
                 .on_click(cx.listener(|this, _, w, cx| this.reload_ui(w, cx))),
         );
-        for (id, message) in [("tbLang", "当前未选择语言包"), ("tbBranch", "当前工程分支")]
-        {
+        for (id, action) in [("tbLang", "多语言"), ("tbBranch", "工程分支")] {
             if view.rects.contains_key(id) {
-                line = line.child(view.target(id).on_click(cx.listener(move |this, _, _, cx| {
-                    this.status = if id == "tbBranch" {
-                        format!(
-                            "{message}：{}",
-                            this.ws.project.branch.as_deref().unwrap_or("主干")
-                        )
-                    } else {
-                        message.to_owned()
-                    };
-                    cx.notify();
-                })));
+                line = line.child(view.target(id).on_click(
+                    cx.listener(move |this, _, w, cx| this.project_action(action, w, cx)),
+                ));
             }
         }
         if self.ws.doc().is_some() {
@@ -661,6 +652,8 @@ impl Editor {
                     "全部保存",
                     "发布当前包",
                     "发布设置",
+                    "工程分支",
+                    "多语言",
                     "发布全部包",
                     "仅发布定义",
                     "关闭当前",
@@ -756,7 +749,7 @@ impl Editor {
                                     | "移动资源" | "图片缩放" | "跨包移动" | "复制资源"
                                     | "新建目录" | "移动所在目录" | "移入回收站" | "发布全部包"
                                     | "仅发布定义" => this.project_action(command, w, cx),
-                                    "回收站" | "发布设置" => {
+                                    "回收站" | "发布设置" | "工程分支" | "多语言" => {
                                         this.project_action(command, w, cx)
                                     }
                                     "全部保存" => this.save_all(cx),
@@ -851,7 +844,12 @@ impl Editor {
                                             .items_center()
                                             .cursor_pointer()
                                             .hover(|d| d.bg(rgb(0x454545)))
-                                            .child(skin.panel_icon("panel_search"))
+                                            .child(
+                                                skin.panel_icon("panel_search")
+                                                    .size(px(14.))
+                                                    .relative()
+                                                    .top(px(-1.)),
+                                            )
                                             .on_click(cx.listener(|this, _, w, cx| {
                                                 this.open_resource_search(w, cx)
                                             }))

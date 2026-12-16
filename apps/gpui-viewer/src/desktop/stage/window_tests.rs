@@ -799,6 +799,7 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         this.ws.close();
         this.ws.open(entry).unwrap();
         this.open_motion(0, cx);
+        this.motion.as_mut().unwrap().verify_playback();
         this.motion_form("bezier", 0, "", window, cx);
     });
     redraw(window, cx);

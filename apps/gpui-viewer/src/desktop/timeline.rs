@@ -16,6 +16,8 @@ pub(super) struct Player {
     pub(super) clip: fgui_render::Transition,
     pub(super) frame: f64,
     pub(super) started: Option<(Instant, f64)>,
+    reverse: bool,
+    replay: bool,
     last_frame: Option<f64>,
     pub(super) bounds: Rc<Cell<Bounds<gpui::Pixels>>>,
     pub(super) dragging: bool,
@@ -36,25 +38,80 @@ impl Player {
     }
     pub(super) fn advance(&mut self, now: Instant) {
         if let Some((start, first)) = self.started {
-            self.frame = first + now.saturating_duration_since(start).as_secs_f64() * self.clip.fps;
-            if !self.clip.looping && self.frame >= self.clip.duration {
-                self.frame = self.clip.duration;
+            let dt = now.saturating_duration_since(start).as_secs_f64() * self.clip.fps;
+            let end = self.clip.duration;
+            let next = if self.reverse { first - dt } else { first + dt };
+            if self.replay && end > 0. && !self.clip.looping {
+                let wrapped = next < 0. || next >= end && !self.reverse;
+                self.frame = if wrapped { next.rem_euclid(end) } else { next };
+                if wrapped {
+                    self.started = Some((now, self.frame));
+                    self.audio.stop();
+                    if !self.reverse {
+                        self.audio.begin(0.);
+                    }
+                }
+            } else if self.reverse && next <= 0.
+                || !self.reverse && !self.clip.looping && next >= end
+            {
+                self.frame = if self.reverse { 0. } else { end };
                 self.started = None;
+            } else {
+                self.frame = next;
             }
         }
     }
     pub(super) fn toggle(&mut self, now: Instant) {
         if self.started.is_some() {
             self.advance(now);
-            self.started = None;
-            self.audio.stop();
+            self.deactivate();
         } else if self.clip.duration > 0. || self.clip.has_audio() {
-            if !self.clip.looping && self.frame >= self.clip.duration {
-                self.frame = 0.;
+            if self.reverse {
+                if self.frame <= 0. {
+                    self.frame = self.clip.duration;
+                }
+                self.audio.stop();
+            } else {
+                if !self.clip.looping && self.frame >= self.clip.duration {
+                    self.frame = 0.;
+                }
+                self.audio.begin(self.frame);
             }
-            self.audio.begin(self.frame);
             self.started = Some((now, self.frame));
         }
+    }
+    #[cfg(test)]
+    pub(super) fn verify_playback(&mut self) {
+        let now = Instant::now();
+        let end = self.clip.duration;
+        assert!(end > 0. && !self.clip.looping);
+        let time = |frame: f64| now + std::time::Duration::from_secs_f64(frame / self.clip.fps);
+        let quarter = time(end * 0.25);
+        let past = time(end * 1.25);
+        self.seek_frame(0.);
+        self.reverse = true;
+        self.toggle(now);
+        self.advance(quarter);
+        assert!((self.frame - end * 0.75).abs() < 0.001);
+        self.advance(past);
+        assert_eq!(self.frame, 0.);
+        assert!(self.started.is_none());
+        self.replay = true;
+        self.toggle(now);
+        self.advance(past);
+        assert!((self.frame - end * 0.75).abs() < 0.001);
+        self.seek_frame(0.);
+        self.reverse = false;
+        self.toggle(now);
+        self.advance(past);
+        assert!((self.frame - end * 0.25).abs() < 0.001);
+        self.replay = false;
+        self.seek_frame(0.);
+    }
+    pub(super) fn seek_frame(&mut self, frame: f64) {
+        self.deactivate();
+        self.frame = frame.clamp(0., self.clip.duration);
+        self.last_frame = None;
     }
     pub(super) fn seek_fraction(&mut self, f: f64) {
         self.audio.stop();
@@ -179,6 +236,8 @@ impl Editor {
                 clip,
                 frame: 0.,
                 started: None,
+                reverse: false,
+                replay: false,
                 last_frame: None,
                 bounds: Default::default(),
                 dragging: false,
@@ -202,7 +261,7 @@ impl Editor {
         let p = self.motion.as_mut().unwrap();
         let playing = p.started.is_some();
         p.advance(Instant::now());
-        if playing {
+        if playing && !p.reverse {
             if let Some((lo, hi)) = p.audio.interval(p.frame) {
                 for event in p.clip.audio_events(lo, hi) {
                     if let Some((url, volume)) = event.sound {
@@ -342,7 +401,73 @@ impl Editor {
                 }),
             ));
         }
-        if p.clip.has_audio() {
+        if self.motion_form.is_none() && !p.dragging && p.clip.duration > 0. {
+            controls = controls.child(
+                button(if p.reverse {
+                    "倒放 · 静音"
+                } else {
+                    "正放"
+                })
+                .on_click(cx.listener(|this, _, _, cx| {
+                    if let Some(p) = &mut this.motion {
+                        let playing = p.started.is_some();
+                        let now = Instant::now();
+                        p.advance(now);
+                        p.deactivate();
+                        p.reverse = !p.reverse;
+                        if playing {
+                            p.toggle(now);
+                        }
+                        cx.notify();
+                    }
+                })),
+            );
+            if !p.clip.looping {
+                controls = controls.child(
+                    button(if p.replay {
+                        "循环播放"
+                    } else {
+                        "单次播放"
+                    })
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        if let Some(p) = &mut this.motion {
+                            p.replay = !p.replay;
+                            cx.notify();
+                        }
+                    })),
+                );
+            }
+            let labels = p.clip.label_frames(&p.base);
+            if !labels.is_empty() {
+                let mut row = div()
+                    .id("motion-labels")
+                    .flex()
+                    .gap_1()
+                    .overflow_x_scroll()
+                    .max_w(px(300.));
+                for (i, (label, frame)) in labels.into_iter().enumerate() {
+                    row = row.child(
+                        div()
+                            .id(("motion-label", i))
+                            .flex_none()
+                            .px_2()
+                            .py_1()
+                            .bg(rgb(0x30455a))
+                            .hover(|s| s.bg(rgb(0x426581)))
+                            .cursor_pointer()
+                            .child(format!("{label} · {frame:.0}"))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                if let Some(p) = &mut this.motion {
+                                    p.seek_frame(frame);
+                                    cx.notify();
+                                }
+                            })),
+                    );
+                }
+                controls = controls.child(row);
+            }
+        }
+        if p.clip.has_audio() && !p.reverse {
             controls = controls.child(
                 button(if p.audio.muted {
                     "开启声音"

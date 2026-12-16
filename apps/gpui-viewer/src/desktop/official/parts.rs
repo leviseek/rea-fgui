@@ -39,6 +39,7 @@ pub(super) fn prepare(
         .ok_or_else(|| format!("{name}: 缺少显示列表"))?;
     for el in list.children_mut() {
         let key = el.attr("name").unwrap_or_default().to_owned();
+
         if key == "title" && matches!(el.name.as_str(), "text" | "richtext") {
             el.set_attr("text", "");
         }

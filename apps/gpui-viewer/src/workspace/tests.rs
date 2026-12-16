@@ -2065,6 +2065,14 @@ fn timing_labels_repeat_yoyo_survive_reload() {
     let snap = ws.doc().unwrap().motion_snapshot(&ws).unwrap();
     let clip = fgui_render::Transition::read(&snap).remove(0);
     assert_eq!(
+        clip.label_frames(&snap),
+        vec![
+            ("start".into(), 0.),
+            ("taken".into(), 1.),
+            ("end".into(), 10.)
+        ]
+    );
+    assert_eq!(
         clip.sample(&snap, 15.).display_elements()[0].attrs["xy"],
         "30,0"
     );

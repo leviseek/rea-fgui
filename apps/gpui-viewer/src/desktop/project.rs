@@ -152,6 +152,166 @@ fn project_at(path: PathBuf, name: Option<&str>) -> Result<Project, String> {
     Project::open(&root).map_err(|e| e.to_string())
 }
 
+fn checked_branch(project: &Project, branch: Option<&str>) -> Result<Project, String> {
+    if let Some(name) = branch {
+        if !fgui_model::branchedit::list_branches(&project.root)
+            .map_err(|e| e.to_string())?
+            .iter()
+            .any(|v| v == name)
+        {
+            return Err("该分支已不存在".into());
+        }
+        let dir = project.root.join(format!("assets_{name}"));
+        if !dir.symlink_metadata().is_ok_and(|m| m.is_dir()) {
+            return Err("分支目录异常".into());
+        }
+    }
+    let mut next = Project::open_branch(&project.root, branch).map_err(|e| e.to_string())?;
+    if next.branch.as_deref() != branch {
+        return Err("分支读取失败".into());
+    }
+    next.journal_dir = project.journal_dir.clone();
+    Ok(next)
+}
+// Editor-local translations. Never rewrite the official settings/i18n.json file.
+struct Translation {
+    root: PathBuf,
+    language: String,
+    id: String,
+    original: Option<String>,
+}
+impl Translation {
+    fn open(root: &std::path::Path, language: &str, id: &str) -> Result<Self, String> {
+        if !(2..=32).contains(&language.len())
+            || !language.as_bytes()[0].is_ascii_alphabetic()
+            || !language
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+            || id.is_empty()
+            || id.len() > 150
+            || !id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        {
+            return Err("语言代码或对象标识无效".into());
+        }
+        let mut item = Self {
+            root: root.to_owned(),
+            language: language.to_ascii_lowercase(),
+            id: id.into(),
+            original: None,
+        };
+        let file = item.file(false)?;
+        match file.symlink_metadata() {
+            Ok(m) if m.is_file() && m.len() <= 65536 => {
+                item.original = Some(std::fs::read_to_string(file).map_err(|e| e.to_string())?)
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            _ => return Err("译文文件无法安全读取".into()),
+        }
+        Ok(item)
+    }
+    fn file(&self, create: bool) -> Result<PathBuf, String> {
+        let mut dir = self.root.clone();
+        for name in [".rea-locales".to_owned(), format!("lang-{}", self.language)] {
+            dir.push(name);
+            if create && !dir.exists() {
+                std::fs::create_dir(&dir).map_err(|e| e.to_string())?;
+            }
+            match dir.symlink_metadata() {
+                Ok(m) if m.is_dir() => {}
+                Err(e) if !create && e.kind() == std::io::ErrorKind::NotFound => {}
+                _ => return Err("译文目录异常".into()),
+            }
+        }
+        Ok(dir.join(format!("{}.txt", self.id)))
+    }
+    fn save(&self, value: &str) -> Result<(), String> {
+        if value.len() > 65536 || value.contains('\0') {
+            return Err("译文内容无效或超过 64 KiB".into());
+        }
+        let file = self.file(true)?;
+        let mut tmp =
+            tempfile::NamedTempFile::new_in(file.parent().unwrap()).map_err(|e| e.to_string())?;
+        use std::io::Write;
+        tmp.write_all(value.as_bytes())
+            .and_then(|_| tmp.as_file().sync_all())
+            .map_err(|e| e.to_string())?;
+        if Self::open(&self.root, &self.language, &self.id)?.original != self.original {
+            return Err("译文已在外部修改，请重新打开".into());
+        }
+        if self.original.is_some() {
+            tmp.persist(&file).map_err(|e| e.to_string())?;
+        } else {
+            tmp.persist_noclobber(&file).map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
+}
+impl Editor {
+    fn translation_target(&self) -> Option<(String, String)> {
+        let doc = self.ws.doc()?;
+        if doc.selection().len() != 1 || self.ws.project.branch.is_some() {
+            return None;
+        }
+        let node = doc.elements.get(doc.node)?;
+        if !matches!(node.kind.as_str(), "text" | "richtext" | "inputtext")
+            || node.id.is_empty()
+            || node.depth != 1
+        {
+            return None;
+        }
+        let entry = &self.ws.entries[doc.entry];
+        let pkg = &self.ws.project.packages[entry.package].info;
+        Some((
+            format!("{}-{}-{}", pkg.id, entry.id, node.id),
+            node.attrs.get("text").cloned().unwrap_or_default(),
+        ))
+    }
+    pub(super) fn save_translation(&mut self, value: &str) -> Result<(), String> {
+        let entry = self
+            .project_tools
+            .translation
+            .as_ref()
+            .ok_or("请重新选择译文")?;
+        if !self
+            .translation_target()
+            .is_some_and(|(id, _)| entry.id == id)
+        {
+            return Err("译文目标已变化".into());
+        }
+        entry.save(value)?;
+        self.project_tools.translation = None;
+        Ok(())
+    }
+}
+#[test]
+fn local_translations_protect_external_changes() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let open = |lang| Translation::open(root, lang, "abcdefghcard-n1");
+    assert!(open("../bad").is_err());
+    let a = open("en").unwrap();
+    a.save("Title & text").unwrap();
+    let b = open("en").unwrap();
+    assert_eq!(b.original.as_deref(), Some("Title & text"));
+    assert!(open("ja").unwrap().original.is_none());
+    b.save("Another").unwrap();
+    assert!(b.save("Conflict").is_err());
+    assert_eq!(open("en").unwrap().original.as_deref(), Some("Another"));
+}
+#[test]
+fn branch_windows_keep_main_view() {
+    let tmp = tempfile::tempdir().unwrap();
+    fgui_model::createproject::create_project(tmp.path(), "Studio", "Unity").unwrap();
+    let main = Project::open(&tmp.path().join("Studio")).unwrap();
+    main.edit_branch("create", "test", None).unwrap();
+    let next = checked_branch(&main, Some("test")).unwrap();
+    assert_eq!(next.branch.as_deref(), Some("test"));
+    assert!(main.branch.is_none());
+    assert!(checked_branch(&main, Some("absent")).is_err());
+    assert!(checked_branch(&next, None).unwrap().branch.is_none());
+}
 #[derive(Default)]
 pub(super) struct ProjectTools {
     pub(super) selected: Option<usize>,
@@ -159,6 +319,89 @@ pub(super) struct ProjectTools {
     pub(super) publishing: bool,
     pub(super) definitions_only: bool,
     pub(super) all_packages: bool,
+    saved: Option<String>,
+    translation: Option<Translation>,
+}
+impl ProjectTools {
+    fn path(root: &std::path::Path) -> PathBuf {
+        root.join(".rea-publish-options")
+    }
+    fn bytes(&self) -> String {
+        format!(
+            "rea-publish-v1\nall={}\ndefinitions={}\n",
+            self.all_packages, self.definitions_only
+        )
+    }
+    pub(super) fn load(root: &std::path::Path) -> Self {
+        let mut result = Self::default();
+        let file = Self::path(root);
+        if !file
+            .symlink_metadata()
+            .is_ok_and(|m| m.is_file() && m.len() < 128)
+        {
+            return result;
+        }
+        let Ok(data) = std::fs::read_to_string(file) else {
+            return result;
+        };
+        for all_packages in [false, true] {
+            for definitions_only in [false, true] {
+                let candidate = Self {
+                    all_packages,
+                    definitions_only,
+                    ..Default::default()
+                };
+                if candidate.bytes() == data {
+                    result = candidate;
+                    result.saved = Some(data);
+                    return result;
+                }
+            }
+        }
+        result
+    }
+    fn persist(&mut self, root: &std::path::Path) -> Result<(), String> {
+        let file = Self::path(root);
+        let data = self.bytes();
+        let mut tmp = tempfile::NamedTempFile::new_in(root).map_err(|e| e.to_string())?;
+        use std::io::Write;
+        tmp.write_all(data.as_bytes())
+            .and_then(|_| tmp.as_file().sync_all())
+            .map_err(|e| e.to_string())?;
+        if let Some(old) = &self.saved {
+            if !file
+                .symlink_metadata()
+                .is_ok_and(|m| m.is_file() && m.len() < 128)
+                || std::fs::read_to_string(&file).ok().as_ref() != Some(old)
+            {
+                return Err("发布设置已在外部修改，请重新打开工程".into());
+            }
+            tmp.persist(&file).map_err(|e| e.to_string())?;
+        } else {
+            tmp.persist_noclobber(&file)
+                .map_err(|e| format!("未覆盖已有发布设置：{e}"))?;
+        }
+        self.saved = Some(data);
+        Ok(())
+    }
+}
+#[test]
+fn publish_options_reload_and_protect_changes() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let mut a = ProjectTools::load(root);
+    a.all_packages = true;
+    a.persist(root).unwrap();
+    let mut b = ProjectTools::load(root);
+    assert!(b.all_packages && !b.definitions_only);
+    b.definitions_only = true;
+    b.persist(root).unwrap();
+    assert!(a.persist(root).is_err());
+    assert!(ProjectTools::load(root).definitions_only);
+    let file = ProjectTools::path(root);
+    std::fs::write(&file, "external").unwrap();
+    assert!(ProjectTools::load(root).persist(root).is_err());
+    assert_eq!(std::fs::read_to_string(file).unwrap(), "external");
 }
 impl Editor {
     pub(super) fn target_package(&self) -> Option<&str> {
@@ -259,7 +502,7 @@ impl Editor {
                 self.value.update(cx, |f, cx| f.set(String::new(), cx));
                 w.focus(&self.value.focus_handle(cx));
             }
-            "目标包" | "回收站" | "发布设置" => {
+            "目标包" | "回收站" | "发布设置" | "工程分支" | "多语言" => {
                 self.zen = false;
                 self.editing = Some((action.into(), String::new()));
                 self.value.update(cx, |f, cx| f.set(String::new(), cx));
@@ -273,7 +516,75 @@ impl Editor {
     }
     pub(super) fn project_options(&self, key: &str, cx: &mut Context<Self>) -> Div {
         let mut pane = div().p_3().flex().flex_col().gap_2().child(key.to_owned());
-        if key == "回收站" {
+        if key == "工程分支" {
+            pane = pane.child(format!(
+                "当前：{} · 在新窗口打开",
+                self.ws.project.branch.as_deref().unwrap_or("主干")
+            ));
+            match fgui_model::branchedit::list_branches(&self.ws.project.root) {
+                Ok(branches) => {
+                    for branch in std::iter::once(None).chain(branches.into_iter().map(Some)) {
+                        if branch == self.ws.project.branch {
+                            continue;
+                        }
+                        let label = branch.clone().unwrap_or_else(|| "主干".into());
+                        let id = gpui::SharedString::from(format!("open-branch-{label}"));
+                        pane = pane.child(
+                            div()
+                                .id(id)
+                                .px_2()
+                                .py_1()
+                                .cursor_pointer()
+                                .bg(rgb(0x414141))
+                                .hover(|v| v.bg(rgb(0x37556d)))
+                                .child(label)
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    let result =
+                                        checked_branch(&this.ws.project, branch.as_deref())
+                                            .and_then(|p| super::open_project_window(p, cx));
+                                    if let Err(e) = result {
+                                        this.status = e;
+                                    }
+                                    cx.notify();
+                                })),
+                        );
+                    }
+                }
+                Err(e) => pane = pane.child(e.to_string()),
+            }
+            if self.ws.project.branch.is_none() {
+                pane = pane.child(button("新建分支").on_click(cx.listener(|this, _, w, cx| {
+                    this.editing = Some(("新建分支".into(), String::new()));
+                    this.value.update(cx, |f, cx| f.set(String::new(), cx));
+                    w.focus(&this.value.focus_handle(cx));
+                    cx.notify();
+                })));
+            }
+        } else if key == "多语言" {
+            pane=pane.child("选择单个文本对象，输入语言代码（如 en 或 ja），再编辑该语言的译文。译文单独保存在工程内。")
+                .child(self.value.clone());
+            if let Some((id, source)) = self.translation_target() {
+                pane = pane.child(format!("原文：{source}"));
+                pane = pane.child(button("编辑译文").on_click(cx.listener(
+                    move |this, _, w, cx| {
+                        let lang = this.value.read(cx).content.to_string();
+                        match Translation::open(&this.ws.project.root, lang.trim(), &id) {
+                            Err(e) => this.status = e,
+                            Ok(entry) => {
+                                let text = entry.original.clone().unwrap_or_default();
+                                this.editing = Some(("保存译文".into(), text.clone()));
+                                this.project_tools.translation = Some(entry);
+                                this.value.update(cx, |v, cx| v.set(text, cx));
+                                w.focus(&this.value.focus_handle(cx));
+                            }
+                        }
+                        cx.notify();
+                    },
+                )));
+            } else {
+                pane = pane.child("当前未选中可翻译的文本对象");
+            }
+        } else if key == "回收站" {
             let rows = self.ws.trash_entries();
             if rows.is_empty() {
                 pane = pane.child("没有可恢复的记录");
@@ -329,6 +640,16 @@ impl Editor {
                     })
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.project_tools.definitions_only = !this.project_tools.definitions_only;
+                        cx.notify();
+                    })),
+                )
+                .child(
+                    button("记住发布设置").on_click(cx.listener(|this, _, _, cx| {
+                        this.status = this
+                            .project_tools
+                            .persist(&this.ws.project.root)
+                            .map(|_| "已保存当前工程的发布范围和内容".to_owned())
+                            .unwrap_or_else(|e| e);
                         cx.notify();
                     })),
                 )

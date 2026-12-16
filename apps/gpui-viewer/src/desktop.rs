@@ -244,7 +244,7 @@ impl Editor {
         }
         Self {
             skin,
-            project_tools: Default::default(),
+            project_tools: project::ProjectTools::load(&ws.project.root),
             library_scroll: Default::default(),
             follow_document: false,
             zen: false,
@@ -340,6 +340,27 @@ impl Editor {
                     self.status = "请输入工程名".into();
                 } else {
                     self.pick_project_path("新建工程", Some(name), cx);
+                }
+                cx.notify();
+                return;
+            }
+            if key == "保存译文" || key == "新建分支" {
+                let v = value.to_owned();
+                let result = if key == "保存译文" {
+                    self.save_translation(&v).map(|_| "已保存本地译文")
+                } else {
+                    self.ws
+                        .project
+                        .edit_branch("create", v.trim(), None)
+                        .map(|_| "已创建分支，可从工程分支打开")
+                        .map_err(|e| e.to_string())
+                };
+                match result {
+                    Ok(msg) => {
+                        self.editing = None;
+                        self.status = msg.into();
+                    }
+                    Err(e) => self.status = e,
                 }
                 cx.notify();
                 return;
@@ -1677,7 +1698,7 @@ impl Editor {
     }
     fn edit_form(&self, cx: &mut Context<Self>) -> Div {
         if let Some((key, _)) = &self.editing {
-            if matches!(key.as_str(), "回收站" | "发布设置") {
+            if matches!(key.as_str(), "回收站" | "发布设置" | "工程分支" | "多语言") {
                 return self.project_options(key, cx);
             }
         }

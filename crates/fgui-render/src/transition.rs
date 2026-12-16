@@ -294,6 +294,31 @@ impl Transition {
             })
             .collect()
     }
+    /// Label times are relative to the transition, not to a particular playback cycle.
+    pub fn label_frames(&self, base: &Component) -> Vec<(String, f64)> {
+        let mut labels = Vec::new();
+        let Some(clip) = base
+            .doc
+            .root
+            .elems()
+            .find(|e| e.name == "transition" && e.attr("name") == Some(self.name.as_str()))
+        else {
+            return labels;
+        };
+        for item in clip.elems().filter(|e| e.name == "item") {
+            let start = at(item, "time");
+            if let Some(label) = item.attr("label").filter(|s| !s.is_empty()) {
+                labels.push((label.to_string(), start));
+            }
+            if item.attr("tween") == Some("true") {
+                if let Some(label) = item.attr("endLabel").filter(|s| !s.is_empty()) {
+                    labels.push((label.to_string(), start + at(item, "duration")));
+                }
+            }
+        }
+        labels.sort_by(|a, b| a.1.total_cmp(&b.1));
+        labels
+    }
     pub fn sample(&self, base: &Component, frame: f64) -> Component {
         Self::sample_many(base, &[(self, frame)])
     }

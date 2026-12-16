@@ -153,6 +153,24 @@ impl Session<'_> {
                 };
                 self.ws.insert_at(item, [x, y], index)
             }
+            "layer" => {
+                let (from, to) = <(usize, usize)>::from_lua_multi(args, lua)?;
+                let doc = self.ws.doc().unwrap();
+                let row = doc.row(from).ok_or_else(|| Error::runtime("图层不存在"))?;
+                if doc.row(to).is_none() {
+                    return Err(Error::runtime("目标图层越界"));
+                }
+                self.ws.select_only(row);
+                let mut command = self.ws.structural_op("move").map_err(Error::runtime)?;
+                command.element = self
+                    .ws
+                    .structure_selection()
+                    .map_err(Error::runtime)?
+                    .remove(0)
+                    .1;
+                command.index = Some(to);
+                self.ws.apply(vec![Command::Struct(command)], None)
+            }
             "copy" => self.ws.copy_selection(),
             "paste" => self.ws.paste(),
             "delete" => self.ws.remove_selected(),
@@ -219,7 +237,7 @@ impl EditorApi for Session<'_> {
         let ws = &*self.ws;
         let pkgs = &ws.project.packages;
         match op.as_str() {
-            "insert" | "copy" | "paste" | "delete" | "control" | "gear" | "gearValue" => {
+            "layer" | "insert" | "copy" | "paste" | "delete" | "control" | "gear" | "gearValue" => {
                 self.edit(lua, &op, args)
             }
             "count" => pkgs.len().into_lua(lua),
@@ -418,7 +436,46 @@ impl EditorApi for Session<'_> {
                 let obj = lua.create_table()?;
                 obj.set("id", e.id.as_str())?;
                 obj.set("name", e.name.as_str())?;
-                obj.set("text", e.attrs.get("text").map(String::as_str))?;
+                for k in [
+                    "text",
+                    "font",
+                    "color",
+                    "fillColor",
+                    "lineColor",
+                    "align",
+                    "vAlign",
+                ] {
+                    obj.set(k, e.attrs.get(k).map(String::as_str))?;
+                }
+                for k in [
+                    "fontSize",
+                    "alpha",
+                    "rotation",
+                    "lineSize",
+                    "corner",
+                    "cornerRadius",
+                    "leading",
+                    "letterSpacing",
+                ] {
+                    if let Some(v) = e.attrs.get(k) {
+                        if let Ok(n) = v.parse::<f64>() {
+                            obj.set(k, n)?;
+                        } else {
+                            obj.set(k, v.as_str())?;
+                        }
+                    }
+                }
+                if !e.attrs.contains_key("alpha") {
+                    obj.set("alpha", 1.)?;
+                }
+                for k in ["bold", "italic", "underline"] {
+                    obj.set(
+                        k,
+                        e.attrs
+                            .get(k)
+                            .is_some_and(|s| matches!(s.as_str(), "1" | "true")),
+                    )?;
+                }
                 for (key, x, y) in [("xy", "x", "y"), ("size", "width", "height")] {
                     if let Some([a, b]) = e.attrs.get(key).and_then(|s| pair(s)) {
                         obj.set(x, a)?;
@@ -427,7 +484,7 @@ impl EditorApi for Session<'_> {
                 }
                 obj.into_lua(lua)
             }
-            "select" | "set" | "xy" => {
+            "select" | "set" | "xy" | "size" => {
                 let (url, index, rest) = <(String, usize, MultiValue)>::from_lua_multi(args, lua)?;
                 self.checkpoint(&url)?;
                 let (doc, row) = self.object(&url, index)?;
@@ -435,20 +492,76 @@ impl EditorApi for Session<'_> {
                     self.ws.select_only(row);
                     return Ok(Value::Nil);
                 }
-                let (key, value) = if op == "xy" {
-                    let (x, y) = <(f64, f64)>::from_lua_multi(rest, lua)?;
-                    let pos = format!("{x},{y}");
-                    if pair(&pos).is_none() || doc.fixed.contains(&index) {
-                        return Err(Error::runtime("坐标无效、锁定或由控制器管理"));
+                let node = &doc.elements[row];
+                let (key, value) = if op == "xy" || op == "size" {
+                    let (a, b) = <(f64, f64)>::from_lua_multi(rest, lua)?;
+                    let v = format!("{a},{b}");
+                    if pair(&v).is_none() || (op == "size" && (a <= 0. || b <= 0.)) {
+                        return Err(Error::runtime("无效坐标或尺寸"));
                     }
-                    ("xy".to_owned(), pos)
+                    (op.clone(), v)
                 } else {
-                    let (key, value) = <(String, String)>::from_lua_multi(rest, lua)?;
-                    if !matches!(key.as_str(), "text" | "name") {
-                        return Err(Error::runtime("仅支持 text、name 或 SetXY"));
+                    let (k, raw) = <(String, Value)>::from_lua_multi(rest, lua)?;
+                    let v = match raw {
+                        Value::Boolean(b) => b.to_string(),
+                        Value::String(s) => s.to_str()?.to_string(),
+                        Value::Number(n) if n.is_finite() => n.to_string(),
+                        Value::Integer(n) => n.to_string(),
+                        _ => return Err(Error::runtime("无效属性值")),
+                    };
+                    let text = matches!(node.kind.as_str(), "text" | "richtext" | "inputtext");
+                    let supported = match k.as_str() {
+                        "name" | "alpha" | "rotation" => true,
+                        "font" => {
+                            text && !v.trim().is_empty()
+                                && (!v.starts_with("ui://")
+                                    || self.resolve(&v).is_some_and(|i| {
+                                        let e = &self.ws.entries[i];
+                                        self.ws.project.packages[e.package].info.resources
+                                            [e.resource]
+                                            .kind
+                                            == "font"
+                                    }))
+                        }
+                        "fontSize" => {
+                            text && v.parse::<u16>().is_ok_and(|n| (1..=512).contains(&n))
+                        }
+                        "text" | "align" | "vAlign" | "leading" | "letterSpacing" | "bold"
+                        | "italic" | "underline" => text,
+                        "color" => text || matches!(node.kind.as_str(), "image" | "loader"),
+                        "lineColor" | "fillColor" | "lineSize" | "corner" | "cornerRadius" => {
+                            node.kind == "graph"
+                        }
+                        _ => false,
+                    };
+                    if !supported {
+                        return Err(Error::runtime(format!("不支持的属性或属性值：{k}")));
                     }
-                    (key, value)
+                    (k, v)
                 };
+                // Setting an existing value is common when applying shared styles. It can
+                // also cancel an earlier, still queued change in the same callback.
+                if node.attrs.get(&key) == Some(&value) {
+                    self.changes.remove(&(row, key));
+                    return Ok(Value::Nil);
+                }
+                let gear = match key.as_str() {
+                    "xy" => "gearXY",
+                    "size" => "gearSize",
+                    "alpha" | "rotation" => "gearLook",
+                    "color" | "fillColor" | "lineColor" => "gearColor",
+                    "fontSize" => "gearFontSize",
+                    "text" => "gearText",
+                    _ => "",
+                };
+                if !gear.is_empty()
+                    && doc.elements[row + 1..]
+                        .iter()
+                        .take_while(|e| e.depth > 1)
+                        .any(|e| e.depth == 2 && e.kind == gear)
+                {
+                    return Err(Error::runtime(format!("{key} 由 {gear} 控制，请修改页值")));
+                }
                 let cmd = self
                     .ws
                     .property_for(row, &key, &value)

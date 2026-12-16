@@ -55,6 +55,12 @@ local function document(url)
         valid()
         return assert(indices[obj],'removed object or wrong document')
     end
+    -- Tables of properties are applied in one callback transaction. Keep the
+    -- typed Lua fields in sync with the values accepted by the document.
+    local function props(obj,values)
+        index(obj)
+        for k,v in pairs(values) do obj:SetProperty(k,v) end
+    end
     function root:GetChildAt(i)
         valid()
         if i==nil or i<0 or i>=self.numChildren then return end
@@ -63,6 +69,13 @@ local function document(url)
             function obj:SetProperty(key,value)
                 call('set',url,index(self),key,value)
                 self[key]=value
+                doc.isModified=true
+            end
+            function obj:SetProperties(values) props(self,values) end
+            function obj:SetSize(w,h,ignorePivot,dontCheckLock)
+                assert(not dontCheckLock,'lock override unsupported')
+                call('size',url,index(self),w,h)
+                self.width,self.height=w,h
                 doc.isModified=true
             end
             function obj:SetXY(x,y)
@@ -169,6 +182,58 @@ local function document(url)
         children[at]=nil
         refresh(call('doc',url))
         return root:GetChildAt(at)
+    end
+    function root:SetChildIndex(obj,to)
+        local from=index(obj)
+        assert(type(to)=='number' and to%1==0 and to>=0 and to<self.numChildren,'invalid layer index')
+        if from==to then return end
+        call('layer',url,from,to)
+        local step=from<to and 1 or -1
+        for i=from,to-step,step do
+            local other=children[i+step]
+            children[i]=other
+            if other then indices[other]=i end
+        end
+        children[to],indices[obj]=obj,to
+        refresh(call('doc',url))
+    end
+    function root:SwapChildren(a,b)
+        local i,j=index(a),index(b)
+        if i~=j then self:SetChildIndex(a,j); self:SetChildIndex(b,i) end
+    end
+    function root:SwapChildrenAt(i,j) self:SwapChildren(self:GetChildAt(i),self:GetChildAt(j)) end
+    function doc:ApplyStyle(objects,values)
+        valid()
+        for _,obj in ipairs(objects) do props(obj,values) end
+    end
+    -- Use the largest width and height of each grid track. Variable-sized
+    -- objects never overlap. A single column/row gives vertical/horizontal flow.
+    function doc:Layout(objects,options)
+        valid()
+        local o=options or {}
+        local cols=o.columns or #objects
+        local gx,gy=o.columnGap or 0,o.rowGap or 0
+        assert(cols%1==0 and cols>=1 and cols<=512 and gx>=0 and gy>=0,'invalid layout')
+        local widths,heights,seen={},{},{}
+        local function cell(i) return (i-1)%cols+1,math.floor((i-1)/cols)+1 end
+        for i,obj in ipairs(objects) do
+            index(obj)
+            assert(not seen[obj] and obj.width and obj.width>0 and obj.height and obj.height>0,'duplicate object or missing size')
+            seen[obj]=true
+            local x,y=cell(i)
+            widths[x]=math.max(widths[x] or 0,obj.width)
+            heights[y]=math.max(heights[y] or 0,obj.height)
+        end
+        local function offsets(tracks,start,gap)
+            local cursor=start or 0
+            for i,extent in ipairs(tracks) do tracks[i],cursor=cursor,cursor+extent+gap end
+        end
+        offsets(widths,o.x,gx)
+        offsets(heights,o.y,gy)
+        for i,obj in ipairs(objects) do
+            local x,y=cell(i)
+            obj:SetXY(widths[x],heights[y])
+        end
     end
     function doc:DeleteSelection()
         valid()

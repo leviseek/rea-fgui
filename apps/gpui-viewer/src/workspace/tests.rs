@@ -333,6 +333,92 @@ fn lua_batch_rollback_and_identity() {
     assert_eq!(value(&ws), "redo");
 }
 
+#[cfg(feature = "desktop")]
+#[test]
+fn lua_weekly_panel_roundtrip() {
+    let (dir, mut ws) = p0_panel(r#"<component size="480,340"><displayList/></component>"#);
+    let source = include_str!("../../../../tools/gpui-weekly-panel/main.lua");
+    let path = ws.doc().unwrap().path.clone();
+    let original = fs::read(&path).unwrap();
+    lua_batch(&mut ws, source, "weeklyPanel").unwrap();
+    assert_eq!(ws.doc().unwrap().undo.len(), 1);
+    let check = |ws: &Workspace| {
+        let d = ws.doc().unwrap();
+        assert_eq!(d.layer_rows("").len(), 16);
+        assert_eq!(d.elements[0].name, "panelSurface");
+        assert_eq!(d.elements[0].attrs["size"], "480,340");
+        let attrs = |name: &str| &d.elements.iter().find(|e| e.name == name).unwrap().attrs;
+        assert_eq!(attrs("heading")["fontSize"], "28");
+        assert_eq!(attrs("heading")["bold"], "true");
+        assert_eq!(attrs("retentionDelta")["color"], "#A03D23");
+        assert_eq!(attrs("caption")["alpha"], "0.85");
+        assert_eq!(attrs("completionValue")["xy"], "280,232");
+        assert_eq!(attrs("sessionsTitle")["font"], "Arial");
+        let render = fgui_render::Renderer::default()
+            .render_pages(&ws.project, "Basic", "a1", &[], &d.pages)
+            .unwrap();
+        assert_eq!(render.hits.rect(0), Some([0, 0, 480, 340]));
+    };
+    check(&ws);
+    assert_eq!(fs::read(&path).unwrap(), original);
+    ws.history(false).unwrap();
+    assert!(!ws.any_dirty());
+    ws.history(true).unwrap();
+    check(&ws);
+    ws.flush_tabs(&[0]).unwrap();
+    let mut reopened = Workspace::editor(Project::open(dir.path()).unwrap());
+    open(&mut reopened, "a1");
+    check(&reopened);
+}
+
+#[cfg(feature = "desktop")]
+#[test]
+fn lua_grid_style_and_layer_identity() {
+    let (_dir, mut ws) = p0_panel(r#"<component size="260,140"><displayList/></component>"#);
+    let source = r##"local m=App.menu:GetSubMenu('tool')
+        m:AddItem('grid','grid',function()
+            local d=App.docView.activeDoc
+            local r=d.content
+            local a,b,c=d:InsertObject('text'),d:InsertObject('text'),d:InsertObject('text')
+            a:SetSize(30,18);b:SetSize(45,24);c:SetSize(40,30)
+            d:ApplyStyle({a,b,c},{fontSize=16,bold=true,italic=false,color='#334455',alpha=0.6})
+            d:Layout({a,b,c},{columns=2,x=10,y=20,columnGap=6,rowGap=4})
+            r:SwapChildren(a,c)
+            assert(r:GetChildAt(2)==a and r:GetChildIndex(b)==1 and r:GetChildIndex(c)==0)
+            a:SetProperty('text','last');b:SetProperty('text','middle');c:SetProperty('text','first')
+        end)
+        m:AddItem('read','read',function()
+            local r=App.docView.activeDoc.content
+            local c,b,a=r:GetChildAt(0),r:GetChildAt(1),r:GetChildAt(2)
+            assert(a.text=='last' and c.text=='first' and b.text=='middle')
+            assert(b.x==56 and c.y==48 and c.x==10 and a.y==20)
+            assert(a.bold and not b.italic and b.alpha==0.6 and c.fontSize==16 and c.color=='#334455')
+        end)"##;
+    lua_batch(&mut ws, source, "grid").unwrap();
+    lua_batch(&mut ws, source, "read").unwrap();
+    assert_eq!(ws.doc().unwrap().undo.len(), 1);
+}
+
+#[cfg(feature = "desktop")]
+#[test]
+fn lua_invalid_panel_style_restores_draft() {
+    let (_dir, mut ws) = p0_panel(P0_PANEL);
+    for invalid in [
+        "a:SetProperty('alpha',1.1)",
+        "a:SetProperty('color','#xyz')",
+        "a:SetSize(-1,12)",
+        "a:SetProperty('font','ui://Basic/A')",
+        "d.content:GetChildAt(0):SetXY(3,5)",
+        "d:Layout({a,a},{columns=2})",
+    ] {
+        let src=format!("App.menu:GetSubMenu('tool'):AddItem('bad','bad',function() local d=App.docView.activeDoc;local a=d:InsertObject('text'); {invalid} end)");
+        assert!(lua_batch(&mut ws, &src, "bad").is_err(), "{invalid}");
+        assert!(!ws.any_dirty());
+        assert_eq!(ws.doc().unwrap().layer_rows("").len(), 6);
+        assert!(ws.doc().unwrap().undo.is_empty());
+    }
+}
+
 #[test]
 fn library_ranges_follow_display_order_and_reset_with_folder() {
     let mut split = LibrarySplit {

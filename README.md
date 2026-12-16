@@ -89,6 +89,12 @@ end)
 
 将示例中的包、组件及文本对象名称换成工程中的实际名称。每次回调重新获取文档和对象，使用 `SetProperty('text'/'name', value)` 或 `SetXY(x, y)` 编辑活动组件；一次回调只改一个组件，成功合并为一步撤销，报错放弃本次文档操作。写盘仍需在编辑器中保存。不提供 `CS`、直接文件读写或模块加载。每窗口最多 8 个插件，各自独立运行；每个入口限 1 MiB，Lua 内存 8 MiB，单次回调 50 万条 Lua 指令。只加载可信插件。
 
+**数据面板示例**：将 [gpui-weekly-panel](tools/gpui-weekly-panel) 目录复制到工程的 `plugins/`，打开 480×340 的空组件，加载「每周活动面板」，执行「工具 → 生成每周活动面板」。修改 [main.lua](tools/gpui-weekly-panel/main.lua) 顶部的 `metrics` 表即可替换指标；默认 4 行，最小宽度 408，最小高度为 148 + 44 × 行数。写盘前可整批撤销。
+
+- `obj:SetSize(w,h)`、`obj:SetProperties({font='Arial',fontSize=16,color='#344C6B',bold=true,alpha=0.85})`；`doc:ApplyStyle({a,b},style)` 将样式应用于多个对象。颜色用 #RRGGBB 或 #AARRGGBB，透明度 0–1。受 Gear 控制的属性需用页值接口。
+- `doc.content:SetChildIndex(obj,0)` 置底，`SwapChildren(a,b)` 或 `SwapChildrenAt(i,j)` 交换直接子级。图层索引从 0 开始；批量参数使用从 1 开始的普通 Lua 数组。
+- `doc:Layout({a,b,c},{columns=2,x=24,y=24,columnGap=12,rowGap=8})` 按列最大宽度和行最大高度计算网格并写入坐标。省略列数为横排，1 列为竖排。需要明确的正宽高。批量属性和 Layout 是 GPUI 扩展，调整数据后需重新执行布局。
+
 **批量制作示例**：把 [tools/gpui-batch-labels](tools/gpui-batch-labels) 整个目录复制到工程的 `plugins/`，打开一个可编辑、尚无 `rowState` 控制器的组件（建议至少 100×90）。刷新并加载「批量状态标签」，执行「工具 → 生成三行状态标签」。切换 `rowState` 的「普通」「选中」页核对三行文字。整次生成可一步撤销，保存后才写入组件。重复运行会检查同名控制器。
 
 - `doc:InsertObject(kind, {x=8,y=8}, index)` 可插入 `ui://` 图片或组件，也支持 `text`、`richtext`、`inputtext`、`graph`、`loader`、`loader3D`、`list`；下标从 0 开始，省略或 -1 为追加。`CopySelection()`、`Paste()` 使用当前组件的剪贴板，粘贴后可用 `SetXY` 定位。`RemoveObject(obj)`、`DeleteSelection()` 遵循编辑器的锁定和引用检查。

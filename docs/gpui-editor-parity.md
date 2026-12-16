@@ -30,7 +30,7 @@
 | F10 | 项目设置 / 偏好设置 | 文件、编辑菜单未定位 | 待查 | ? | 待 | 逐页核对适配、通用、快捷键、分支等；发布设置另列。 |
 | F11 | 面板布局与显示 | 视图 → 专注画布 / 显示面板，工具 → 重载界面 | 部分 | — | — | 可收起和恢复；独立浮动、停靠和布局恢复待查。 |
 | F12 | 关于 / 文档 / 反馈 / 更新 | 帮助 → 关于工作台 | 部分 | — | — | 显示版本状态；其余未在帮助菜单定位。 |
-| F13 | 插件面板与插件 API | Builder 检查器 → 插件 → 加载插件 | 部分 | — | — | [Lua 菜单插件](../apps/gpui-viewer/src/desktop/plugins.rs)：手动加载、菜单回调、控制台、卸载与窗口释放。[工程和文档 API](../apps/gpui-viewer/src/workspace/plugin.rs) 支持查包、打开组件、选区、批量增删复制对象、控制器分页与 Gear 编辑。未接 CS、发布钩子或脚本写盘。 |
+| F13 | 插件面板与插件 API | Builder 检查器 → 插件 → 加载插件 | 部分 | — | — | [Lua 菜单插件](../apps/gpui-viewer/src/desktop/plugins.rs)：手动加载、菜单回调、控制台、卸载与窗口释放。[工程和文档 API](../apps/gpui-viewer/src/workspace/plugin.rs) 支持查包、打开组件、选区、批量增删复制对象、控制器分页、Gear、样式、调层与网格排布。未接 CS、发布钩子或脚本写盘。 |
 
 ## 2. 资源库与资源操作
 
@@ -162,6 +162,7 @@ python scripts/gpui_p0_reopen.py D:/ai-work/fgui-agent/FairyGUI-Editor/ui
 ### P2 字体与插件（acb5b46 后工作树）
 
 - A04：`single_page_atlas_metrics_roundtrip_and_conflicts` 检查单页字形度量保存重读、撤销重做、图集缩小、额外字段和外部冲突。官方重开另验。
+- F13：[每周活动面板](../tools/gpui-weekly-panel/main.lua) 从数据生成 16 个直接子对象。`lua_weekly_panel_roundtrip` 核对样式、层级、渲染、撤销重做及原生保存重开；`lua_grid_style_and_layer_identity` 覆盖异尺寸网格与调层后的对象引用；`lua_invalid_panel_style_restores_draft` 覆盖无效样式和 Gear 约束。布局为一次性坐标计算，未验证官方实机重开。
 - F13：[三行状态标签](../tools/gpui-batch-labels/main.lua) 使用 GPUI 简化接口创建控制器并为复制出的三行绑定 gearText。`lua_batch_labels_undo_save_and_reopen` 验证单步撤销、重做、保存和原生重开；`lua_batch_rollback_and_identity` 检查插入、删除后对象引用以及失败时恢复已有草稿和重做栈。官方 XML 形参和 Unity 向量未接入，未做本例官方实机重开。
 - F13：`lua_project_and_document_transaction` 覆盖后台打开、选区、批量改字和坐标、撤销重做、显式保存、脚本失败回滚和旧对象失效；`native_canvas_window` 在窗口插件中读取当前文档。`official_hello_world` 用官方原版插件核对注册、回调输出、卸载；`duplicate_menu_ids_are_local_and_changed_manifest_needs_refresh` 覆盖同名菜单与清单变更。`plugin_scan_distinguishes_missing_and_unsafe_entries_without_running_code` 在隔离目录检查有效、缺失、越界和错误清单，刷新后重新读取。
 

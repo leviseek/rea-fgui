@@ -238,7 +238,64 @@ fn pivot_value(doc: &crate::workspace::Document) -> [f32; 2] {
         .and_then(|(x, y)| Some([x.parse::<f32>().ok()?, y.parse::<f32>().ok()?]))
         .unwrap_or([0., 0.])
 }
+struct VertexDrag {
+    entry: usize,
+    revision: u64,
+    row: usize,
+    vertex: usize,
+    start: [f32; 2],
+    delta: [i32; 2],
+    original: String,
+    op: fgui_model::SetOp,
+}
+impl VertexDrag {
+    fn update(&mut self, t: Transform, pos: [f32; 2]) {
+        self.delta = t.delta(self.start, pos);
+        let mut fields = self
+            .original
+            .split(',')
+            .map(str::to_owned)
+            .collect::<Vec<_>>();
+        for (axis, delta) in self.delta.into_iter().enumerate() {
+            let field = &mut fields[self.vertex * 2 + axis];
+            if delta != 0 {
+                *field = (field.trim().parse::<f64>().unwrap() + f64::from(delta)).to_string();
+            }
+        }
+        self.op.attrs.insert("points".into(), fields.join(","));
+    }
+}
+fn vertices(
+    ws: &Workspace,
+    hits: &fgui_render::HitMap,
+    drag: Option<&VertexDrag>,
+) -> Option<Vec<[f32; 2]>> {
+    let doc = ws.doc()?;
+    let row = doc.elements.get(doc.node)?;
+    if !ws.writable()
+        || !doc.pending.is_empty()
+        || row.kind != "graph"
+        || row.attrs.get("type")? != "polygon"
+        || row.attrs.get("skew").is_some_and(|s| s != "0,0")
+    {
+        return None;
+    }
+    let [x, y, _, _] = hits.rect(doc.resizable()?)?;
+    let mut points = fgui_render::polygon_points(row.attrs.get("points")?)?;
+    if let Some(d) = drag {
+        let pt = points.get_mut(d.vertex)?;
+        pt.0 += d.delta[0] as f32;
+        pt.1 += d.delta[1] as f32;
+    }
+    Some(
+        points
+            .into_iter()
+            .map(|(u, v)| [x as f32 + u, y as f32 + v])
+            .collect(),
+    )
+}
 enum Gesture {
+    Vertex(Box<VertexDrag>),
     Pivot(PivotDrag),
     Rotate(Box<Rotation>),
     BoxSelect {
@@ -283,6 +340,7 @@ impl Stage {
     }
     pub(super) fn changes(&self) -> Result<Vec<fgui_model::SetOp>, String> {
         match &self.gesture {
+            Some(Gesture::Vertex(v)) => Ok(vec![v.op.clone()]),
             Some(Gesture::Rotate(r)) => Ok(vec![r.op.clone()]),
             Some(Gesture::Move(d)) => d.target.changes(d.delta, d.edge),
             _ => Ok(vec![]),
@@ -290,6 +348,7 @@ impl Stage {
     }
     pub(super) fn offset(&self) -> Option<[i32; 2]> {
         match &self.gesture {
+            Some(Gesture::Vertex(v)) if v.delta != [0, 0] => Some(v.delta),
             Some(Gesture::Rotate(r)) if r.degrees != 0 => Some([r.degrees, i32::MIN]),
             Some(Gesture::Move(d)) if d.delta != [0, 0] => Some(d.delta),
             _ => None,
@@ -304,6 +363,7 @@ impl Stage {
             {
                 self.view.pan = [origin[0] + pos[0] - start[0], origin[1] + pos[1] - start[1]]
             }
+            (Some(Gesture::Vertex(d)), Some(MouseButton::Left)) => d.update(transform, pos),
             (Some(Gesture::Pivot(d)), Some(MouseButton::Left)) => d.update(transform.local(pos)),
             (Some(Gesture::BoxSelect { end, .. }), Some(MouseButton::Left)) => *end = pos,
             (Some(Gesture::Rotate(r)), Some(MouseButton::Left)) => r.update(transform.local(pos)),
@@ -326,7 +386,9 @@ impl Editor {
         let stage = &mut self.preview.stage;
         stage.hand_tool = false;
         stage.transform_tool = !stage.transform_tool;
-        self.status = if stage.transform_tool {
+        self.status = if stage.transform_tool && vertices(&self.ws, &stage.hits, None).is_some() {
+            "拖动橙色顶点 · Esc 取消 · R 退出"
+        } else if stage.transform_tool {
             "变换 · 绿色旋转，橙色轴心，R 退出"
         } else {
             "选择工具"
@@ -428,6 +490,43 @@ impl Editor {
                     let t = stage.transform();
                     let pos = coords(e.position);
                     let near = |[x, y]: [f32; 2]| (x - pos[0]).hypot(y - pos[1]) <= 7.;
+                    if let Some(points) = vertices(&self.ws, &stage.hits, None) {
+                        let hit = points
+                            .iter()
+                            .position(|&[x, y]| near(coords(t.rect([x, y, 0., 0.]).origin)));
+                        if let Some(vertex) = hit {
+                            let original = doc.elements[doc.node].attrs["points"].clone();
+                            let entry = &self.ws.entries[doc.entry];
+                            let drag = VertexDrag {
+                                entry: doc.entry,
+                                row: doc.node,
+                                revision: doc.revision,
+                                vertex,
+                                start: pos,
+                                delta: [0, 0],
+                                op: fgui_model::SetOp {
+                                    package: self.ws.project.packages[entry.package]
+                                        .info
+                                        .dir
+                                        .clone(),
+                                    component: entry.id.clone(),
+                                    element: doc.elements[doc.node].id.clone(),
+                                    attrs: std::collections::BTreeMap::from([(
+                                        "points".into(),
+                                        original.clone(),
+                                    )]),
+                                    remove: vec![],
+                                },
+                                original,
+                            };
+                            if self.leave(cx) {
+                                window.focus(&self.canvas_focus);
+                                self.preview.stage.gesture = Some(Gesture::Vertex(Box::new(drag)));
+                                cx.notify();
+                            }
+                        }
+                        return;
+                    }
                     let pivot = pivot_value(doc);
                     if near(rotation_grip(rect, t)) {
                         if self.leave(cx) {
@@ -688,6 +787,28 @@ impl Editor {
     }
     fn release(&mut self, pos: [f32; 2], free: bool, cx: &mut Context<Self>) {
         let stage = &mut self.preview.stage;
+        if matches!(stage.gesture, Some(Gesture::Vertex(_))) {
+            let Some(Gesture::Vertex(mut drag)) = stage.gesture.take() else {
+                unreachable!()
+            };
+            drag.update(stage.transform(), pos);
+            if drag.delta != [0, 0]
+                && self.ws.doc().is_some_and(|doc| {
+                    doc.entry == drag.entry
+                        && doc.node == drag.row
+                        && doc.revision == drag.revision
+                        && doc.selection().len() == 1
+                })
+            {
+                self.status = self
+                    .ws
+                    .save("points", &drag.op.attrs["points"])
+                    .map(|_| format!("已移动顶点 {}", drag.vertex + 1))
+                    .unwrap_or_else(|err| err);
+            }
+            cx.notify();
+            return;
+        }
         if matches!(stage.gesture, Some(Gesture::Pivot(_))) {
             let Some(Gesture::Pivot(mut drag)) = stage.gesture.take() else {
                 unreachable!()
@@ -907,6 +1028,18 @@ impl Preview {
             .and_then(|d| d.resize_box(hits))
             .map(|(_, rect)| rect);
         let transform = stage.transform_tool && ws.doc().is_some_and(|d| d.resizable().is_some());
+        let vertex_handles = if transform {
+            vertices(
+                ws,
+                hits,
+                match &stage.gesture {
+                    Some(Gesture::Vertex(v)) => Some(v.as_ref()),
+                    _ => None,
+                },
+            )
+        } else {
+            None
+        };
         let pivot = match &stage.gesture {
             Some(Gesture::Pivot(d)) => d.value,
             _ => ws.doc().map_or([0., 0.], pivot_value),
@@ -1001,7 +1134,15 @@ impl Preview {
                         Default::default(),
                     ));
                 }
-                if let Some(rect) = resize {
+                if let Some(points) = vertex_handles {
+                    for [x, y] in points {
+                        let p = t.rect([x, y, 0., 0.]).origin;
+                        let handle =
+                            Bounds::new(point(p.x - px(4.), p.y - px(4.)), size(px(8.), px(8.)));
+                        window.paint_quad(gpui::fill(handle, rgb(0xffbb54)));
+                        window.paint_quad(outline(handle, rgb(0x242424), Default::default()));
+                    }
+                } else if let Some(rect) = resize {
                     if multiple {
                         window.paint_quad(outline(
                             t.rect(rect.map(|v| v as f32)),

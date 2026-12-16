@@ -352,6 +352,29 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
             click_count: 1,
             first_mouse: false,
         };
+        this.ws.set_graph_shape("polygon").unwrap();
+        let triangle = fs::read(file).unwrap();
+        let top = at(center[0], y as f32);
+        let moved = at(center[0] + 6., y as f32 + 5.);
+        this.canvas_down(&down(top), window, cx);
+        this.preview
+            .stage
+            .update(Some(MouseButton::Left), moved, false);
+        let preview = this.preview.stage.changes().unwrap();
+        assert_eq!(preview[0].attrs["points"], "26,5,40,30,0,30");
+        assert_eq!(fs::read(file).unwrap(), triangle);
+        this.cancel_drag(cx);
+        this.release(moved, false, cx);
+        assert_eq!(fs::read(file).unwrap(), triangle);
+        this.canvas_down(&down(top), window, cx);
+        this.release(moved, false, cx);
+        assert!(fs::read_to_string(file)
+            .unwrap()
+            .contains(r#"points="26,5,40,30,0,30""#));
+        this.ws.history(false).unwrap();
+        assert_eq!(fs::read(file).unwrap(), triangle);
+        this.ws.history(false).unwrap();
+        assert_eq!(fs::read(file).unwrap(), before_create);
         this.canvas_down(&down(grip), window, cx);
         assert!(
             matches!(this.preview.stage.gesture, Some(Gesture::Rotate(_))),
@@ -468,7 +491,7 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         editor.update(cx, |this, cx| {
             this.docks.library = crate::desktop::docks::LibraryPage::Resources;
             this.ws.set_split_library(true);
-            this.show_thumbnails = true;
+            this.thumbnail_size = Some(70);
             let entry = this.ws.doc().unwrap().entry;
             let row = this.ws.fold_library(Some(entry)).unwrap();
             this.scroll_resource(row);
@@ -495,7 +518,7 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
                         .width
                 ) > 0.
             );
-            this.show_thumbnails = false;
+            this.thumbnail_size = None;
             this.ws.set_split_library(false);
             this.docks.favorites.clear();
             let selected = this.ws.doc().unwrap().node;

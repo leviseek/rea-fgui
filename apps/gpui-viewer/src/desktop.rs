@@ -159,7 +159,7 @@ struct Editor {
     library_scroll: gpui::UniformListScrollHandle,
     folder_scroll: gpui::UniformListScrollHandle,
     file_scroll: gpui::UniformListScrollHandle,
-    show_thumbnails: bool,
+    thumbnail_size: Option<u16>,
     follow_document: bool,
     zen: bool,
     runtime: Option<runtime::Runtime>,
@@ -262,7 +262,7 @@ impl Editor {
             library_scroll: Default::default(),
             folder_scroll: Default::default(),
             file_scroll: Default::default(),
-            show_thumbnails: false,
+            thumbnail_size: None,
             follow_document: false,
             zen: false,
             preview: Preview::default(),
@@ -701,43 +701,7 @@ impl Editor {
                                 .flex()
                                 .flex_col()
                                 .child(files)
-                                .child(
-                                    div()
-                                        .flex()
-                                        .flex_none()
-                                        .items_center()
-                                        .justify_end()
-                                        .h(px(24.))
-                                        .px_1()
-                                        .border_t_1()
-                                        .border_color(rgb(0x292828))
-                                        .child(
-                                            div()
-                                                .id("library-thumbnail-mode")
-                                                .text_xs()
-                                                .px_2()
-                                                .h(px(21.))
-                                                .flex()
-                                                .items_center()
-                                                .cursor_pointer()
-                                                .text_color(rgb(0xeeeeee))
-                                                .when(self.show_thumbnails, |d| d.bg(rgb(0x3b4b67)))
-                                                .hover(|d| d.bg(rgb(0x454545)))
-                                                .child(if self.show_thumbnails {
-                                                    "切换列表"
-                                                } else {
-                                                    "图片缩略图"
-                                                })
-                                                .on_click(cx.listener(|this, _, _, cx| {
-                                                    this.show_thumbnails = !this.show_thumbnails;
-                                                    this.file_scroll.scroll_to_item(
-                                                        0,
-                                                        gpui::ScrollStrategy::Top,
-                                                    );
-                                                    cx.notify();
-                                                })),
-                                        ),
-                                ),
+                                .child(self.thumbnail_controls(cx)),
                         ),
                 );
             }
@@ -755,6 +719,54 @@ impl Editor {
             }));
         }
         pane.child(self.library_list(favorites, false, false, count, cx))
+    }
+    fn thumbnail_controls(&self, cx: &mut Context<Self>) -> Div {
+        let mut bar = div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .justify_end()
+            .h(px(24.))
+            .border_t_1()
+            .border_color(rgb(0x292828));
+        for (label, mode) in [
+            ("列表", None),
+            ("小", Some(30)),
+            ("中", Some(46)),
+            ("大", Some(70)),
+        ] {
+            bar = bar.child(
+                div()
+                    .id(("library-size", mode.unwrap_or(0) as usize))
+                    .text_xs()
+                    .px(px(4.))
+                    .h(px(21.))
+                    .flex()
+                    .items_center()
+                    .cursor_pointer()
+                    .text_color(rgb(0xeeeeee))
+                    .when(mode == self.thumbnail_size, |d| d.bg(rgb(0x3b4b67)))
+                    .hover(|d| d.bg(rgb(0x454545)))
+                    .child(label)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.thumbnail_size = mode;
+                        let index = this
+                            .project_tools
+                            .selected
+                            .or_else(|| this.ws.doc().map(|d| d.entry));
+                        let row = this
+                            .ws
+                            .split_library
+                            .as_ref()
+                            .and_then(|s| s.files.iter().position(|&i| Some(i) == index))
+                            .unwrap_or(0);
+                        this.file_scroll
+                            .scroll_to_item(row, gpui::ScrollStrategy::Center);
+                        cx.notify();
+                    })),
+            );
+        }
+        bar
     }
     fn scroll_resource(&self, row: usize) {
         if let Some(split) = &self.ws.split_library {
@@ -787,7 +799,8 @@ impl Editor {
         count: usize,
         cx: &mut Context<Self>,
     ) -> Div {
-        let thumbnails = files && self.show_thumbnails;
+        let thumbnails = files && self.thumbnail_size.is_some();
+        let thumb = f32::from(self.thumbnail_size.unwrap_or(46));
         let (id, scroll) = if folders {
             ("resource-folders", &self.folder_scroll)
         } else if files {
@@ -879,7 +892,7 @@ impl Editor {
                                 .relative()
                                 .when_some(this.skin.as_ref(), |d, s| {
                                     d.h(px(if thumbnails {
-                                        56.
+                                        thumb + 10.
                                     } else {
                                         s.part("tree", selected).size[1] as f32
                                     }))
@@ -961,7 +974,7 @@ impl Editor {
                                         let pkg = &this.ws.project.packages[e.package];
                                         let path =
                                             pkg.resource_file(&pkg.info.resources[e.resource]);
-                                        div().size(px(46.)).flex_none().bg(rgb(0x292929)).child(
+                                        div().size(px(thumb)).flex_none().bg(rgb(0x292929)).child(
                                             gpui::img(path)
                                                 .size_full()
                                                 .object_fit(gpui::ObjectFit::Contain)
@@ -974,7 +987,7 @@ impl Editor {
                                         )
                                     } else if thumbnails {
                                         div()
-                                            .size(px(46.))
+                                            .size(px(thumb))
                                             .flex_none()
                                             .flex()
                                             .items_center()
@@ -2073,6 +2086,10 @@ impl Editor {
                                 _ => "请输入含扩展名的文件名",
                             };
                             format!("{path} · {help}")
+                        } else if key == "sides" {
+                            "正多边形边数 · 3 到 1024".into()
+                        } else if key == "startAngle" {
+                            "起始角（度）· 从右侧沿顺时针旋转".into()
                         } else if key == "points" {
                             "局部坐标 x1,y1,x2,y2,… · 至少三个顶点，自动闭合".into()
                         } else if key.starts_with("播放动效:") {
@@ -2752,7 +2769,7 @@ impl Editor {
         let basic_shape = node.kind == "graph"
             && matches!(
                 node.attrs.get("type").map(String::as_str),
-                Some("rect" | "ellipse" | "eclipse" | "polygon")
+                Some("rect" | "ellipse" | "eclipse" | "polygon" | "regular" | "regular_polygon")
             );
         if let Some(skin) = &self.skin {
             pane = pane.px(px(1.)).child(self.basic_values(skin, cx));

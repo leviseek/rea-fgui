@@ -1722,8 +1722,12 @@ impl Skin {
                     this.docks.menu = None;
                     cx.notify();
                 }));
-            for (kind, label) in [("rect", "矩形"), ("eclipse", "椭圆"), ("polygon", "多边形")]
-            {
+            for (kind, label) in [
+                ("rect", "矩形"),
+                ("eclipse", "椭圆"),
+                ("polygon", "多边形"),
+                ("regular", "正多边形"),
+            ] {
                 let selected = current == kind;
                 options = options.child(
                     div()
@@ -1764,6 +1768,7 @@ impl Skin {
         let (kind, caption) = match attrs.get("type").map(String::as_str) {
             Some("rect") => ("rect", "矩形"),
             Some("polygon") => ("polygon", "多边形"),
+            Some("regular" | "regular_polygon") => ("regular", "正多边形"),
             _ => ("eclipse", "椭圆"),
         };
         let v = self.part("graph", kind == "rect");
@@ -1875,13 +1880,45 @@ impl Skin {
                     .overflow_hidden()
                     .child(panel),
             )
+            .when(kind == "regular", |mut panel| {
+                for (key, label, default) in [("sides", "边数", "3"), ("startAngle", "起始角", "0")]
+                {
+                    let raw = attrs.get(key).cloned().unwrap_or_else(|| default.into());
+                    let locked =
+                        key == "sides" && attrs.get("distances").is_some_and(|s| !s.is_empty());
+                    let row = div()
+                        .id(key)
+                        .flex()
+                        .items_center()
+                        .h(px(26.))
+                        .text_xs()
+                        .child(
+                            div()
+                                .w(px(87.))
+                                .flex()
+                                .justify_center()
+                                .child(self.caption(label, 0xbdbdbd)),
+                        )
+                        .child(div().w(px(66.)).bg(rgb(0x454545)).px_1().child(raw.clone()))
+                        .when(locked, |v| v.child("已设置顶点半径"))
+                        .when(writable && !locked, |v| {
+                            v.cursor_pointer()
+                                .hover(|d| d.bg(rgb(0x454545)))
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    this.edit_attribute(key, &raw, window, cx)
+                                }))
+                        });
+                    panel = panel.child(row);
+                }
+                panel
+            })
             .when(kind == "polygon", |panel| {
                 let raw = attrs.get("points").cloned().unwrap_or_default();
                 let count = raw.split(',').count() / 2;
                 let label = format!("顶点坐标 · {count} 个点");
                 panel.child(div().flex().pl(px(87.)).py_1().child(if writable {
                     button("顶点坐标")
-                        .child(format!(" · {count} 个点"))
+                        .child(format!(" · {count} 个点 · R 拖动"))
                         .on_click(cx.listener(move |this, _, w, cx| {
                             this.edit_attribute("points", &raw, w, cx)
                         }))
@@ -1928,8 +1965,10 @@ pub(super) fn inspector_title(skin: &Skin, title: &'static str, height: f32) -> 
                         .w(px((12 - 2 * n) as f32))
                         .h(px(1.))
                         .bg(rgb(0xbdbdbd))
-                        .border_x_1()
-                        .border_color(rgb(0x808080))
+                        .flex()
+                        .justify_between()
+                        .child(div().size(px(1.)).bg(rgb(0x7d7d7d)))
+                        .child(div().size(px(1.)).bg(rgb(0x828282)))
                 })),
         )
         .child(skin.caption(title, 0xbdbdbd).relative().top(px(

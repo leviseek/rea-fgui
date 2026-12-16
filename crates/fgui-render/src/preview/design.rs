@@ -94,8 +94,40 @@ impl Frame {
         if w <= 0 || h <= 0 {
             return;
         }
-        if kind == "polygon" {
-            let Some(points) = el.attr("points").and_then(crate::polygon_points) else {
+        if matches!(kind, "polygon" | "regular" | "regular_polygon") {
+            let points = if kind == "polygon" {
+                el.attr("points").and_then(crate::polygon_points)
+            } else {
+                let sides = num(el.attr("sides"), 3);
+                let angle = el
+                    .attr("startAngle")
+                    .and_then(|v| v.parse::<f32>().ok())
+                    .unwrap_or(0.);
+                if !(3..=1024).contains(&sides) || !angle.is_finite() {
+                    None
+                } else {
+                    let center = [w as f32 * 0.5, h as f32 * 0.5];
+                    let radius = center[0].min(center[1]);
+                    let mut distances = el.attr("distances").unwrap_or_default().split(',');
+                    Some(
+                        (0..sides)
+                            .map(|i| {
+                                let (sin, cos) = (angle.rem_euclid(360.).to_radians()
+                                    + std::f32::consts::TAU * i as f32 / sides as f32)
+                                    .sin_cos();
+                                let r = radius
+                                    * distances
+                                        .next()
+                                        .and_then(|v| v.trim().parse::<f32>().ok())
+                                        .filter(|v| (0.0..=1.0).contains(v))
+                                        .unwrap_or(1.);
+                                (center[0] + cos * r, center[1] + sin * r)
+                            })
+                            .collect(),
+                    )
+                }
+            };
+            let Some(points) = points else {
                 self.warnings.insert("graph polygon: invalid points".into());
                 return;
             };

@@ -1024,6 +1024,38 @@ fn native_project_flow() {
     assert!(!defs.join(&file).exists());
 }
 #[test]
+fn regular_graph_edit_render_and_undo() {
+    let (dir, mut ws) = fixture();
+    let file = dir.path().join("assets/Basic/Panel/A.xml");
+    let xml = r#"<component size="40,40"><displayList><graph id="a" name="shape" xy="0,0" size="40,40" lineSize="0" type="rect"/></displayList></component>"#;
+    fs::write(&file, xml).unwrap();
+    open(&mut ws, "a1");
+    ws.select_only(0);
+    assert!(ws.save("sides", "5").is_err());
+    ws.set_graph_shape("regular").unwrap();
+    for (key, value) in [("sides", "2"), ("sides", "1025"), ("startAngle", "NaN")] {
+        assert!(ws.save(key, value).is_err());
+    }
+    ws.save("sides", "4").unwrap();
+    let render = |ws: &Workspace| {
+        fgui_render::Renderer::default()
+            .render(&ws.project, "Basic", "a1")
+            .unwrap()
+            .pixels
+    };
+    assert_eq!(render(&ws)[(20, 2)][0], 255);
+    ws.save("startAngle", "45").unwrap();
+    assert_eq!(render(&ws)[(20, 2)][0], 32);
+    assert_eq!(render(&ws)[(20, 20)][0], 255);
+    assert!(fs::read_to_string(&file)
+        .unwrap()
+        .contains(r#"startAngle="45""#));
+    for _ in 0..3 {
+        ws.history(false).unwrap();
+    }
+    assert_eq!(fs::read_to_string(file).unwrap(), xml);
+}
+#[test]
 fn polygon_edit_preview_history_and_invalid_points() {
     let (dir, mut ws) = fixture();
     let path = dir.path().join("assets/Basic/Panel/A.xml");

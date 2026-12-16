@@ -1037,6 +1037,8 @@ impl Workspace {
                         | "corner"
                         | "cornerRadius"
                         | "points"
+                        | "sides"
+                        | "startAngle"
                         | "fillColor"
                         | "lineColor"
                         | "fontSize"
@@ -1152,10 +1154,38 @@ impl Workspace {
         if key == "fontSize" && !value.parse::<u16>().is_ok_and(|n| n > 0) {
             return Err("字号必须为正整数".into());
         }
+        if matches!(key, "sides" | "startAngle") {
+            if node.kind != "graph"
+                || !matches!(
+                    node.attrs.get("type").map(String::as_str),
+                    Some("regular" | "regular_polygon")
+                )
+            {
+                return Err("请选择正多边形".into());
+            }
+            if key == "sides" {
+                if node.attrs.get("distances").is_some_and(|s| !s.is_empty()) {
+                    return Err("存在逐顶点半径，不能改变边数".into());
+                }
+                if !value
+                    .parse::<usize>()
+                    .is_ok_and(|v| (3..=1024).contains(&v))
+                {
+                    return Err("边数请输入 3 到 1024 的整数".into());
+                }
+            } else if !value.parse::<f32>().is_ok_and(f32::is_finite) {
+                return Err("起始角请输入有效度数".into());
+            }
+        }
         if key == "type"
             && (node.kind != "graph"
-                || !matches!(old, Some("rect" | "eclipse" | "ellipse" | "polygon"))
-                || !matches!(value, "rect" | "eclipse" | "ellipse"))
+                || !matches!(
+                    old,
+                    Some(
+                        "rect" | "eclipse" | "ellipse" | "polygon" | "regular" | "regular_polygon"
+                    )
+                )
+                || !matches!(value, "rect" | "eclipse" | "ellipse" | "regular"))
         {
             return Err("请选择支持的图形类型".into());
         }
@@ -1219,13 +1249,13 @@ impl Workspace {
         if node.kind != "graph"
             || !matches!(
                 node.attrs.get("type").map(String::as_str),
-                Some("rect" | "ellipse" | "eclipse")
+                Some("rect" | "ellipse" | "eclipse" | "regular" | "regular_polygon")
             )
             || locked(node)
             || node.id.is_empty()
             || !self.writable()
         {
-            return Err("请选择可编辑的矩形或椭圆".into());
+            return Err("请选择可编辑的矩形、椭圆或正多边形".into());
         }
         let mut attrs = BTreeMap::from([("type".into(), kind.into())]);
         if let Some(old) = node.attrs.get("points") {
@@ -1431,6 +1461,8 @@ pub fn editable(key: &str, value: &str) -> bool {
             | "corner"
             | "cornerRadius"
             | "points"
+            | "sides"
+            | "startAngle"
             | "fontSize"
             | "font"
             | "text"

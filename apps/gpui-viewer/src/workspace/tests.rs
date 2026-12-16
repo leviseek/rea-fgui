@@ -455,12 +455,43 @@ fn active_branch_publishes_override_without_mutating_main() {
     fs::write(reg, xml).unwrap();
     let main = Project::open(&root).unwrap();
     main.edit_branch("create", "winter", None).unwrap();
-    main.copy_resource_to_branch("winter", "UI", "Card.xml", false)
-        .unwrap();
+    let mut view = Workspace::editor(Project::open_branch(&root, Some("winter")).unwrap());
+    let id = view
+        .entries
+        .iter()
+        .find(|e| e.name == "Card.xml")
+        .unwrap()
+        .id
+        .clone();
+    let target = root.join("assets_winter/UI");
+    fs::create_dir_all(&target).unwrap();
+    let untracked = target.join("Card.xml");
+    fs::write(&untracked, "keep").unwrap();
+    assert!(view.copy_to_branch("UI", &id).is_err());
+    assert_eq!(fs::read_to_string(&untracked).unwrap(), "keep");
+    fs::rename(&untracked, target.join("unregistered.xml")).unwrap();
+    view.copy_to_branch("UI", &id).unwrap();
+    assert_eq!(
+        fs::read_to_string(target.join("unregistered.xml")).unwrap(),
+        "keep"
+    );
+    assert!(
+        view.project
+            .package("UI")
+            .unwrap()
+            .resource_by_id(&id)
+            .unwrap()
+            .branch_owned
+    );
+    assert!(view.copy_to_branch("UI", &id).is_err());
     let file = root.join("assets_winter/UI/Card.xml");
     let original = fs::read_to_string(&file).unwrap();
     fs::write(&file, original.replace("160,90", "208,96")).unwrap();
     let branch = Workspace::editor(Project::open_branch(&root, Some("winter")).unwrap());
+    assert!(branch
+        .branch_comparison("UI", &id)
+        .unwrap()
+        .contains("首处差异"));
     branch.publish_plan("UI").unwrap();
     for (only, atlas) in [(Some("UI"), false), (None, true)] {
         let out = publish_branch(&root, "winter", only, tmp.path(), atlas).unwrap();

@@ -400,6 +400,8 @@ pub struct Renderer {
     /// Opaque TestView backdrop. Design previews use the default dark canvas.
     pub backdrop: Option<[u8; 3]>,
     pub preview_fields: Vec<PreviewField>,
+    /// Read-only localized child snapshots owned by a single runtime preview.
+    pub preview_components: HashMap<PathBuf, Element>,
     live_lists: Option<LiveLists>,
     lists_changed: bool,
     /// Runtime-only instance paths use display-list indices at each nesting level.
@@ -1485,7 +1487,10 @@ impl<'a> Scene<'a> {
                 };
                 let natural = if r.kind == "component" {
                     match self.project.load_component(target, &r.id) {
-                        Ok(c) => {
+                        Ok(mut c) => {
+                            if let Some(root) = self.renderer.preview_components.get(&c.path) {
+                                c.doc.root = root.clone();
+                            }
                             let s = pair(c.doc.root.attr("size"));
                             child = Some(c);
                             s

@@ -308,6 +308,11 @@ impl Project {
         dry_run: bool,
     ) -> Result<BranchResourceCopyReport> {
         let branch = validate_branch(branch)?;
+        let _lock = if dry_run {
+            None
+        } else {
+            Some(ProjectLock::acquire(&self.root)?)
+        };
         let main = Project::open(&self.root)?;
         let pkg = main.package(package)?;
         let res = pkg
@@ -384,7 +389,6 @@ impl Project {
             .map(|p| p.to_string_lossy().replace('\\', "/"))
             .unwrap_or_else(|_| pkg_file.display().to_string());
         if !dry_run {
-            let _lock = ProjectLock::acquire(&self.root)?;
             if let Some(parent) = target_file.parent() {
                 std::fs::create_dir_all(parent)?;
             }
@@ -392,25 +396,41 @@ impl Project {
             el.set_attr("id", &id);
             let line = fgui_xml::write_raw_element(&el);
             let next = insert_resource_line(&text, &line)?;
+            fgui_xml::parse(&next)?;
+            // Reserve the destination before copying. Roll back only this new file,
+            // never other, unregistered files already present in the branch directory.
             if copied_file {
-                if let Err(e) = std::fs::copy(&source_file, &target_file) {
+                use std::io::Write;
+                let mut input = std::fs::File::open(&source_file)?;
+                let mut output = std::fs::OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .open(&target_file)?;
+                let copy = std::io::copy(&mut input, &mut output)
+                    .and_then(|_| output.flush())
+                    .and_then(|_| output.sync_all());
+                drop(output);
+                if let Err(e) = copy {
                     let _ = std::fs::remove_file(&target_file);
                     return Err(e.into());
                 }
             }
-            if let Err(e) = write_atomic(&pkg_file, next.as_bytes()) {
+            let save = (|| -> Result<()> {
+                if created_package {
+                    if pkg_file.symlink_metadata().is_ok() {
+                        return Err(Error::Invalid("分支登记已在外部创建".into()));
+                    }
+                } else if std::fs::read_to_string(&pkg_file)? != text {
+                    return Err(Error::Invalid("分支登记已在外部修改".into()));
+                }
+                write_atomic(&pkg_file, next.as_bytes())
+            })();
+            if let Err(e) = save {
                 if copied_file {
                     let _ = std::fs::remove_file(&target_file);
                 }
-                if created_package {
-                    let _ = std::fs::remove_dir_all(&pkg_dir);
-                }
                 return Err(e);
             }
-            // 写回后再解析一次，避免把坏 XML 留在工程里。
-            let check = std::fs::read_to_string(&pkg_file)?;
-            fgui_xml::parse(&check)
-                .map_err(|e| Error::Invalid(format!("写入后 package_branch.xml 非法：{e}")))?;
         }
         Ok(BranchResourceCopyReport {
             branch,

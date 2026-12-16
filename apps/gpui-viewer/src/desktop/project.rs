@@ -212,54 +212,338 @@ impl LocalePreview {
         Ok(out)
     }
     fn local(ws: &Workspace, lang: &str) -> Result<Self, String> {
-        let doc = ws.doc().ok_or("请先打开组件")?;
-        let entry = &ws.entries[doc.entry];
-        let pkg = &ws.project.packages[entry.package].info;
         let mut out = Self {
             name: lang.to_owned(),
             ..Default::default()
         };
-        for obj in doc.elements.iter().filter(|e| {
-            e.depth == 1
-                && matches!(e.kind.as_str(), "text" | "richtext" | "inputtext")
-                && !e.id.is_empty()
-        }) {
-            let id = format!("{}-{}-{}", pkg.id, entry.id, obj.id);
-            if let Some(value) = Translation::open(&ws.project.root, lang, &id)?.original {
-                out.values
-                    .insert(format!("{}{}-{}", pkg.id, entry.id, obj.id), value);
+        visit_text(ws, |key, local| {
+            if let Some(value) = Translation::open(&ws.project.root, lang, local)?.original {
+                out.values.insert(key.to_owned(), value);
             }
-        }
+            Ok(())
+        })?;
         if out.values.is_empty() {
-            return Err("当前组件没有该语言的已保存译文".into());
+            return Err("当前组件及子组件没有该语言的已保存译文".into());
         }
         Ok(out)
     }
-    pub(super) fn apply(
+    fn xml(&self) -> Result<String, String> {
+        let mut xml = String::from("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<resources>\n");
+        for (key, value) in &self.values {
+            if value.chars().any(|c| {
+                (c < ' ' && !matches!(c, '\t' | '\r' | '\n'))
+                    || matches!(c, '\u{fffe}' | '\u{ffff}')
+            }) {
+                return Err(format!("{key} 含 XML 不支持的字符"));
+            }
+            xml.push_str(&format!(
+                "  <string name=\"{}\">{}</string>\n",
+                fgui_xml::escape(key),
+                fgui_xml::escape(value).replace('\r', "&#13;")
+            ));
+        }
+        xml.push_str("</resources>\n");
+        if xml.len() > 8 * 1024 * 1024 {
+            return Err("语言文件超过 8 MiB".into());
+        }
+        if Self::from_xml(&xml, self.name.clone())?.values != self.values {
+            return Err("译文回读不一致".into());
+        }
+        Ok(xml)
+    }
+    fn export(&self, folder: &std::path::Path) -> Result<PathBuf, String> {
+        use std::io::Write;
+        let xml = self.xml()?;
+        let out = folder.join(format!("strings-{}.xml", self.name));
+        let mut tmp = tempfile::NamedTempFile::new_in(folder).map_err(|e| e.to_string())?;
+        tmp.write_all(xml.as_bytes())
+            .and_then(|_| tmp.as_file().sync_all())
+            .map_err(|e| e.to_string())?;
+        tmp.persist_noclobber(&out)
+            .map_err(|e| format!("无法创建语言文件（不覆盖同名文件）：{e}"))?;
+        Ok(out)
+    }
+    fn translate(
+        &self,
+        root: &mut fgui_xml::Element,
+        package: &str,
+        resource: &str,
+    ) -> Result<usize, String> {
+        let mut count = 0;
+        if let Some(list) = root.children_mut().find(|el| el.name == "displayList") {
+            for el in list.children_mut() {
+                let Some(id) = el.attr("id") else { continue };
+                let key = format!("{package}{resource}-{id}");
+                if matches!(el.name.as_str(), "text" | "richtext" | "inputtext") {
+                    if let Some(value) = self.values.get(&key) {
+                        el.set_attr("text", value);
+                        count += 1;
+                    }
+                }
+                for gear in el.children_mut().filter(|g| g.name == "gearText") {
+                    let mut values = gear
+                        .attr("values")
+                        .unwrap_or("")
+                        .split('|')
+                        .map(str::to_owned)
+                        .collect::<Vec<_>>();
+                    let mut changed = false;
+                    for (i, page) in gear.attr("pages").unwrap_or("").split(',').enumerate() {
+                        if page.is_empty() {
+                            continue;
+                        }
+                        if let Some(value) = self.values.get(&format!("{key}-texts_{i}")) {
+                            if value.contains('|') {
+                                return Err(format!("{key} 的 Gear 译文包含分隔符 |"));
+                            }
+                            if i >= values.len() {
+                                values.resize(i + 1, String::new());
+                            }
+                            values[i] = value.clone();
+                            changed = true;
+                            count += 1;
+                        }
+                    }
+                    if changed {
+                        gear.set_attr("values", &values.join("|"));
+                    }
+                    if gear.attr("default").is_some() {
+                        if let Some(value) = self.values.get(&format!("{key}-texts_def")) {
+                            gear.set_attr("default", value);
+                            count += 1;
+                        }
+                    }
+                }
+            }
+        }
+        Ok(count)
+    }
+    #[cfg(test)]
+    fn apply(
         &self,
         root: &mut fgui_xml::Element,
         package: &str,
         resource: &str,
     ) -> Result<(), String> {
-        let mut count = 0;
-        if let Some(list) = root.children_mut().find(|el| el.name == "displayList") {
-            for el in list
-                .children_mut()
-                .filter(|el| matches!(el.name.as_str(), "text" | "richtext" | "inputtext"))
-            {
-                let Some(id) = el.attr("id") else { continue };
-                let key = format!("{package}{resource}-{id}");
-                if let Some(value) = self.values.get(&key) {
-                    el.set_attr("text", value);
-                    count += 1;
-                }
-            }
-        }
-        if count == 0 {
+        if self.translate(root, package, resource)? == 0 {
             return Err("语言包没有匹配当前组件的文本".into());
         }
         Ok(())
     }
+    pub(super) fn install(
+        &self,
+        ws: &Workspace,
+        base: &mut fgui_model::Component,
+        renderer: &mut fgui_render::Renderer,
+    ) -> Result<(), String> {
+        let doc = ws.doc().ok_or("请先打开组件")?;
+        let entry = &ws.entries[doc.entry];
+        let pkg = &ws.project.packages[entry.package];
+        let mut count = self.translate(&mut base.doc.root, &pkg.info.id, &entry.id)?;
+        visit_children(ws, base, entry.package, |mut child, pkg, id| {
+            let n = self.translate(&mut child.doc.root, pkg, id)?;
+            count += n;
+            if n > 0 {
+                renderer
+                    .preview_components
+                    .insert(child.path, child.doc.root);
+            }
+            Ok(())
+        })?;
+        if count == 0 {
+            return Err("语言包没有匹配当前组件及子组件的文本".into());
+        }
+        Ok(())
+    }
+}
+fn visit_children(
+    ws: &Workspace,
+    base: &fgui_model::Component,
+    package: usize,
+    mut visit: impl FnMut(fgui_model::Component, &str, &str) -> Result<(), String>,
+) -> Result<(), String> {
+    let mut seen = std::collections::HashSet::from([base.path.clone()]);
+    let mut queue = Vec::new();
+    let enqueue = |base: &fgui_model::Component, p: usize, q: &mut Vec<(usize, String)>| {
+        if let Some(list) = base.doc.root.elems().find(|e| e.name == "displayList") {
+            for el in list.elems().filter(|e| e.name == "component") {
+                let Some(id) = el.attr("src") else { continue };
+                let target = if let Some(pkg) = el.attr("pkg").filter(|s| !s.is_empty()) {
+                    let Some(i) = ws.project.packages.iter().position(|v| v.info.id == pkg) else {
+                        continue;
+                    };
+                    i
+                } else {
+                    p
+                };
+                q.push((target, id.to_owned()));
+            }
+        }
+    };
+    enqueue(base, package, &mut queue);
+    while let Some((p, id)) = queue.pop() {
+        let pkg = &ws.project.packages[p];
+        let Some(res) = pkg.resource_by_id(&id) else {
+            continue;
+        };
+        if !seen.insert(pkg.resource_file(res)) {
+            continue;
+        }
+        if seen.len() > 4096 {
+            return Err("引用组件超过 4096 个".into());
+        }
+        let child = ws
+            .project
+            .load_component(pkg, &res.id)
+            .map_err(|e| e.to_string())?;
+        enqueue(&child, p, &mut queue);
+        visit(child, &pkg.info.id, &res.id)?;
+    }
+    Ok(())
+}
+fn visit_text(
+    ws: &Workspace,
+    mut visit: impl FnMut(&str, &str) -> Result<(), String>,
+) -> Result<(), String> {
+    let doc = ws.doc().ok_or("请先打开组件")?;
+    let entry = &ws.entries[doc.entry];
+    let base = doc.motion_snapshot(ws)?;
+    let mut collect = |comp: &fgui_model::Component, pkg: &str, res: &str| -> Result<(), String> {
+        if let Some(list) = comp.doc.root.elems().find(|e| e.name == "displayList") {
+            for el in list.elems() {
+                let Some(id) = el.attr("id").filter(|s| !s.is_empty()) else {
+                    continue;
+                };
+                let key = format!("{pkg}{res}-{id}");
+                let local = format!("{pkg}-{res}-{id}");
+                if matches!(el.name.as_str(), "text" | "richtext" | "inputtext") {
+                    visit(&key, &local)?;
+                }
+                for gear in el.elems().filter(|g| g.name == "gearText") {
+                    for (i, page) in gear.attr("pages").unwrap_or("").split(',').enumerate() {
+                        if !page.is_empty() {
+                            visit(&format!("{key}-texts_{i}"), &format!("{local}-texts_{i}"))?;
+                        }
+                    }
+                    if gear.attr("default").is_some() {
+                        visit(&format!("{key}-texts_def"), &format!("{local}-texts_def"))?;
+                    }
+                }
+            }
+        }
+        Ok(())
+    };
+    collect(
+        &base,
+        &ws.project.packages[entry.package].info.id,
+        &entry.id,
+    )?;
+    visit_children(ws, &base, entry.package, |child, pkg, id| {
+        collect(&child, pkg, id)
+    })
+}
+#[test]
+fn repeated_child_locale_is_scoped_to_runtime_and_roundtrips() {
+    let tmp = tempfile::tempdir().unwrap();
+    fgui_model::createproject::create_project(tmp.path(), "Studio", "Unity").unwrap();
+    let root = tmp.path().join("Studio");
+    let dir = root.join("assets/Texts");
+    std::fs::create_dir(&dir).unwrap();
+    std::fs::write(dir.join("package.xml"),r#"<packageDescription id="textp001"><resources><component id="parent" name="Parent.xml" path="/"/><component id="child" name="Child.xml" path="/"/></resources></packageDescription>"#).unwrap();
+    let child = r#"<component size="100,30"><displayList><text id="title" xy="0,0" size="95,25" text="Original"/></displayList></component>"#;
+    std::fs::write(dir.join("Child.xml"), child).unwrap();
+    std::fs::write(dir.join("Parent.xml"),r#"<component size="200,30"><displayList><component id="a" xy="0,0" src="child"/><component id="b" xy="100,0" src="child"/></displayList></component>"#).unwrap();
+    let mut ws = Workspace::editor(Project::open(&root).unwrap());
+    let i = ws.entries.iter().position(|e| e.id == "parent").unwrap();
+    ws.open(i).unwrap();
+    let doc = ws.doc().unwrap();
+    let revision = doc.edit_revision;
+    let pkg = &ws.project.packages[ws.entries[i].package];
+    let mut base = doc.motion_snapshot(&ws).unwrap();
+    let mut renderer = fgui_render::Renderer::default();
+    let mut keys = vec![];
+    visit_text(&ws, |key, _| {
+        keys.push(key.to_owned());
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(keys, ["textp001child-title"]);
+    Translation::open(&root, "en", "textp001-child-title")
+        .unwrap()
+        .save("Translated")
+        .unwrap();
+    let locale = LocalePreview::local(&ws, "en").unwrap();
+    let xml = locale.xml().unwrap();
+    let loaded = LocalePreview::from_xml(&xml, "en".into()).unwrap();
+    loaded.install(&ws, &mut base, &mut renderer).unwrap();
+    assert_eq!(renderer.preview_components.len(), 1);
+    let snapshot = renderer
+        .preview_components
+        .get(&dir.join("Child.xml"))
+        .unwrap();
+    assert_eq!(
+        snapshot
+            .elems()
+            .next()
+            .unwrap()
+            .elems()
+            .next()
+            .unwrap()
+            .attr("text"),
+        Some("Translated")
+    );
+    let pristine = ws.project.load_component(pkg, "child").unwrap();
+    assert_eq!(
+        pristine
+            .doc
+            .root
+            .elems()
+            .next()
+            .unwrap()
+            .elems()
+            .next()
+            .unwrap()
+            .attr("text"),
+        Some("Original")
+    );
+    assert_eq!(
+        std::fs::read_to_string(dir.join("Child.xml")).unwrap(),
+        child
+    );
+    assert_eq!(ws.doc().unwrap().edit_revision, revision);
+    assert!(!ws.any_dirty());
+}
+#[test]
+fn roundtrip_gear_translations_and_refuse_overwrite() {
+    let mut locale = LocalePreview {
+        name: "en".into(),
+        ..Default::default()
+    };
+    for (suffix, v) in [("1", "Open & <close>"), ("def", "")] {
+        locale
+            .values
+            .insert(format!("abcdefghcard-t-texts_{suffix}"), v.into());
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let file = locale.export(dir.path()).unwrap();
+    assert!(locale.export(dir.path()).is_err());
+    let read =
+        LocalePreview::from_xml(&std::fs::read_to_string(file).unwrap(), "en".into()).unwrap();
+    let mut sample=fgui_xml::parse(r#"<component><displayList><text id="t"><gearText pages="a,b" values="one|two" default="fallback"/></text></displayList></component>"#).unwrap();
+    read.apply(&mut sample.root, "abcdefgh", "card").unwrap();
+    let gear = sample
+        .root
+        .elems()
+        .next()
+        .unwrap()
+        .elems()
+        .next()
+        .unwrap()
+        .elems()
+        .next()
+        .unwrap();
+    assert_eq!(gear.attr("values"), Some("one|Open & <close>"));
+    assert_eq!(gear.attr("default"), Some(""));
 }
 #[test]
 fn locale_xml_keys_entities_and_missing_fallback() {
@@ -286,6 +570,66 @@ fn locale_xml_keys_entities_and_missing_fallback() {
     );
 }
 impl Editor {
+    fn locale_report(&mut self, export: bool, cx: &mut Context<Self>) {
+        let lang = self.value.read(cx).content.to_string();
+        let lang = lang.trim();
+        let mut missing = Vec::new();
+        let mut locale = LocalePreview {
+            name: lang.to_ascii_lowercase(),
+            ..Default::default()
+        };
+        if let Err(e) = visit_text(&self.ws, |key, local| {
+            if let Some(value) = Translation::open(&self.ws.project.root, lang, local)?.original {
+                locale.values.insert(key.to_owned(), value);
+            } else {
+                missing.push(key.to_owned());
+            }
+            Ok(())
+        }) {
+            self.status = e;
+            cx.notify();
+            return;
+        }
+        let report = format!(
+            "已译 {}，缺失 {} · {}",
+            locale.values.len(),
+            missing.len(),
+            missing
+                .iter()
+                .take(3)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join("、")
+        );
+        self.status = report.clone();
+        cx.notify();
+        if !export || locale.values.is_empty() {
+            return;
+        }
+        let paths = cx.prompt_for_paths(gpui::PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: false,
+            prompt: Some("选择语言 XML 导出目录".into()),
+        });
+        cx.spawn(async move |editor, cx| {
+            let folder = match paths.await {
+                Ok(Ok(Some(paths))) if paths.len() == 1 => paths[0].clone(),
+                _ => return,
+            };
+            let result = cx
+                .background_executor()
+                .spawn(async move { locale.export(&folder) })
+                .await;
+            let _ = editor.update(cx, |this, cx| {
+                this.status = result
+                    .map(|file| format!("已导出 {} · {report}", file.display()))
+                    .unwrap_or_else(|e| e);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
     fn preview_language_file(&mut self, cx: &mut Context<Self>) {
         let paths = cx.prompt_for_paths(gpui::PathPromptOptions {
             files: true,
@@ -689,6 +1033,98 @@ impl Editor {
                 "当前：{} · 在新窗口打开",
                 self.ws.project.branch.as_deref().unwrap_or("主干")
             ));
+            if self.ws.project.branch.is_some() {
+                pane = pane
+                    .child("资源覆盖 · 按包名或文件名筛选")
+                    .child(self.value.clone());
+                let query = self.value.read(cx).content.to_lowercase();
+                let mut rows = div()
+                    .id("branch-resources")
+                    .max_h(px(260.))
+                    .overflow_y_scroll()
+                    .flex()
+                    .flex_col()
+                    .gap_1();
+                let mut found = 0;
+                for entry in &self.ws.entries {
+                    let pkg = &self.ws.project.packages[entry.package];
+                    let Some(res) = pkg.resource_by_id(&entry.id) else {
+                        continue;
+                    };
+                    if res.file.is_none() {
+                        continue;
+                    }
+                    let path = format!("{}{}{}", pkg.info.dir, res.path, res.name);
+                    if !path.to_lowercase().contains(&query) {
+                        continue;
+                    }
+                    found += 1;
+                    if found > 60 {
+                        break;
+                    }
+                    let label = format!(
+                        "{} · {path}",
+                        if res.branch_owned {
+                            "已覆盖"
+                        } else {
+                            "继承主干"
+                        }
+                    );
+                    let name = pkg.info.dir.clone();
+                    let id = entry.id.clone();
+                    let main_name = name.clone();
+                    let main_id = id.clone();
+                    let mut row = div()
+                        .flex_none()
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .p_1()
+                        .bg(rgb(0x414141))
+                        .child(label);
+                    if res.branch_owned {
+                        row = row.child(button("对照主干文件").on_click(cx.listener(
+                            move |this, _, _, cx| {
+                                this.status =
+                                    this.ws.branch_comparison(&name, &id).unwrap_or_else(|e| e);
+                                cx.notify();
+                            },
+                        )));
+                    } else if self.ws.tabs.is_empty() {
+                        row = row.child(button("从主干创建副本").on_click(cx.listener(
+                            move |this, _, _, cx| {
+                                this.status = this
+                                    .ws
+                                    .copy_to_branch(&name, &id)
+                                    .map(|_| "已创建分支副本".to_owned())
+                                    .unwrap_or_else(|e| e);
+                                cx.notify();
+                            },
+                        )));
+                    }
+                    row = row.child(button("定位主干文件").on_click(cx.listener(
+                        move |this, _, _, cx| {
+                            let main = Project::open(&this.ws.project.root)
+                                .and_then(|p| p.package(&main_name)?.resource_path(&main_id));
+                            match main {
+                                Ok(path) => cx.reveal_path(&path),
+                                Err(e) => this.status = e.to_string(),
+                            }
+                            cx.notify();
+                        },
+                    )));
+                    rows = rows.child(row);
+                }
+                if found > 60 {
+                    rows = rows.child("仅列出前 60 项，请缩小筛选范围");
+                } else if found == 0 {
+                    rows = rows.child("没有符合条件的资源");
+                }
+                if !self.ws.tabs.is_empty() {
+                    pane = pane.child("关闭所有文档后可创建副本");
+                }
+                pane = pane.child(rows);
+            }
             match fgui_model::branchedit::list_branches(&self.ws.project.root) {
                 Ok(branches) => {
                     for branch in std::iter::once(None).chain(branches.into_iter().map(Some)) {
@@ -729,6 +1165,17 @@ impl Editor {
                 })));
             }
         } else if key == "多语言" {
+            if self.ws.doc().is_some() {
+                pane = pane
+                    .child(
+                        button("检查缺失译文")
+                            .on_click(cx.listener(|this, _, _, cx| this.locale_report(false, cx))),
+                    )
+                    .child(
+                        button("导出已译 XML")
+                            .on_click(cx.listener(|this, _, _, cx| this.locale_report(true, cx))),
+                    );
+            }
             pane=pane.child("选择单个文本对象，输入语言代码（如 en 或 ja），再编辑该语言的译文。译文单独保存在工程内。")
                 .child(self.value.clone());
             if self.ws.doc().is_some() {
@@ -747,7 +1194,7 @@ impl Editor {
                         button("预览语言 XML")
                             .on_click(cx.listener(|this, _, _, cx| this.preview_language_file(cx))),
                     )
-                    .child("仅预览当前组件的文本，退出后恢复原文");
+                    .child("预览当前组件及嵌套组件的文本和 Gear，退出后恢复原文");
             }
             if let Some((id, source)) = self.translation_target() {
                 pane = pane.child(format!("原文：{source}"));

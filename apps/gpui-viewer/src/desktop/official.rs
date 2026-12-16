@@ -493,6 +493,32 @@ fn fitted_preview(
     for (x, y, pixel) in pixels.enumerate_pixels_mut() {
         let (x0, x1, u) = columns[x as usize];
         let (y0, y1, v) = axis(y as usize, h);
+        // For a two-colour edge, accumulate coverage before fixed-point quantization.
+        // Rounding four weights independently changes even solid fills.
+        let texel = |x: usize, y: usize| {
+            let off = 4 * (y * w + x);
+            &data[off..off + 4]
+        };
+        let taps = [texel(x0, y0), texel(x1, y0), texel(x0, y1), texel(x1, y1)];
+        if let Some(other) = taps.iter().copied().find(|v| *v != taps[0]) {
+            if taps.iter().all(|v| *v == taps[0] || *v == other) {
+                let weights = [(1. - u) * (1. - v), u * (1. - v), (1. - u) * v, u * v];
+                let coverage = (0..4)
+                    .filter(|&i| taps[i] == other)
+                    .map(|i| weights[i])
+                    .sum::<f32>();
+                let a = (coverage * 256.).round() as u32;
+                for c in 0..4 {
+                    pixel.0[c] =
+                        ((u32::from(taps[0][c]) * (256 - a) + u32::from(other[c]) * a + 256 / 2)
+                            / 256) as u8;
+                }
+                continue;
+            }
+        } else {
+            pixel.0.copy_from_slice(taps[0]);
+            continue;
+        }
         for c in 0..4 {
             let at = |x: usize, y: usize| data[4 * (y * w + x) + c] as f32;
             let row = |y| at(x0, y) * (1. - u) + at(x1, y) * u;

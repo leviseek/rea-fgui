@@ -471,6 +471,103 @@ impl Workspace {
         self.rebuild();
         Ok(())
     }
+    pub fn branch_comparison(&self, package: &str, id: &str) -> Result<String, String> {
+        let current = self.checked_project()?;
+        let pkg = current.package(package).map_err(|e| e.to_string())?;
+        let res = pkg.resource_by_id(id).ok_or("资源已变化")?;
+        if !res.branch_owned {
+            return Err("该资源继承自主干".into());
+        }
+        let main = Project::open(&current.root).map_err(|e| e.to_string())?;
+        let base = main.package(package).map_err(|e| e.to_string())?;
+        let origin = base
+            .resource_by_id(id)
+            .filter(|v| v.kind == res.kind && v.path == res.path && v.name == res.name)
+            .ok_or("此资源仅在分支存在")?;
+        let read = |file: PathBuf, folder: &Path| -> Result<Vec<u8>, String> {
+            let path = file.canonicalize().map_err(|e| e.to_string())?;
+            if !path.starts_with(folder.canonicalize().map_err(|e| e.to_string())?)
+                || !path
+                    .metadata()
+                    .is_ok_and(|v| v.is_file() && v.len() <= 16 * 1024 * 1024)
+            {
+                return Err("文件不在包内或超过 16 MiB".into());
+            }
+            std::fs::read(path).map_err(|e| e.to_string())
+        };
+        let a = read(base.resource_file(origin), base.dir())?;
+        let b = read(
+            pkg.resource_file(res),
+            pkg.branch_dir().ok_or("分支目录无效")?,
+        )?;
+        if a == b {
+            return Ok(format!("{} 与主干内容相同", res.name));
+        }
+        let offset = a
+            .iter()
+            .zip(&b)
+            .position(|(x, y)| x != y)
+            .unwrap_or(a.len().min(b.len()));
+        let where_ = if res.name.ends_with(".xml") {
+            format!(
+                "第 {} 行",
+                1 + a[..offset].iter().filter(|&&v| v == b'\n').count()
+            )
+        } else {
+            format!("第 {} 字节", offset + 1)
+        };
+        Ok(format!(
+            "{} · 主干 {} B，分支 {} B，首处差异：{where_}",
+            res.name,
+            a.len(),
+            b.len()
+        ))
+    }
+    /// A branch copy changes the on-disk identity of an inherited resource.
+    /// Require a clean workspace with no open history before replacing its catalog.
+    pub fn copy_to_branch(&mut self, package: &str, id: &str) -> Result<(), String> {
+        if !self.tabs.is_empty() || self.any_dirty() {
+            return Err("请先关闭分支窗口中的所有文档以保护撤销历史".into());
+        }
+        let project = self.checked_project()?;
+        let branch = project.branch.as_deref().ok_or("请先打开目标分支")?;
+        let pkg = project.package(package).map_err(|e| e.to_string())?;
+        let res = pkg.resource_by_id(id).ok_or("资源已变化")?;
+        if res.branch_owned || res.file.is_none() {
+            return Err("资源已有分支副本或没有源文件".into());
+        }
+        let source = pkg.resource_file(res);
+        let root = project.root.join(format!("assets_{branch}"));
+        if !root.symlink_metadata().is_ok_and(|m| m.is_dir())
+            || !source
+                .canonicalize()
+                .map_err(|e| e.to_string())?
+                .starts_with(pkg.dir().canonicalize().map_err(|e| e.to_string())?)
+        {
+            return Err("资源路径异常".into());
+        }
+        let mut dest = root;
+        for part in std::iter::once(pkg.info.dir.as_str())
+            .chain(res.path.split('/').filter(|s| !s.is_empty()))
+            .chain(std::iter::once(res.name.as_str()))
+        {
+            if part.is_empty() || matches!(part, "." | "..") || part.contains(['/', '\\', ':']) {
+                return Err("分支资源路径无效".into());
+            }
+            dest.push(part);
+            match dest.symlink_metadata() {
+                Ok(m) if m.is_dir() => {}
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                _ => return Err("分支目标已存在或路径异常".into()),
+            }
+        }
+        project
+            .copy_resource_to_branch(branch, package, id, false)
+            .map_err(|e| e.to_string())?;
+        self.refresh_library()
+            .map_err(|e| format!("副本已创建，请重新打开分支：{e}"))?;
+        Ok(())
+    }
     pub fn publish_plan(&self, dir: &str) -> Result<(PathBuf, String), String> {
         let current = self.checked_project()?;
         if !current.packages.iter().any(|p| p.info.dir == dir) {

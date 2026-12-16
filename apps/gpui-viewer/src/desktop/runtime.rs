@@ -245,15 +245,14 @@ impl Runtime {
         let doc = ws.doc().ok_or("未打开组件")?;
         let mut base = doc.motion_snapshot(ws)?;
         let pkg = &ws.project.packages[ws.entries[doc.entry].package];
+        let mut renderer = Renderer::default();
         if let Some(locale) = locale {
             locale
-                .apply(&mut base.doc.root, &pkg.info.id, &ws.entries[doc.entry].id)
+                .install(ws, &mut base, &mut renderer)
                 .map_err(|e| format!("{}：{e}", locale.name))?;
         }
-
         let mut instances = Instances::default();
         instances.scan(ws, pkg, &base, &mut Vec::new());
-        let mut renderer = Renderer::default();
         renderer.enable_runtime_lists();
         instances.widgets.install(&mut renderer);
         Ok(Self {

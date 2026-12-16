@@ -13,7 +13,17 @@ pub(super) struct Plugins {
     pub log: std::collections::VecDeque<String>,
 }
 impl Plugins {
+    #[cfg(test)]
     fn action(&mut self, root: &Path, dir: &Path, action: Action) -> Result<String, String> {
+        self.run(root, dir, action, None)
+    }
+    fn run(
+        &mut self,
+        root: &Path,
+        dir: &Path,
+        action: Action,
+        ws: Option<&mut crate::workspace::Workspace>,
+    ) -> Result<String, String> {
         let name = dir.file_name().unwrap_or_default().to_string_lossy();
         let result = match action {
             Action::Load => {
@@ -44,7 +54,17 @@ impl Plugins {
                     return Err("入口路径异常或脚本大于 1 MiB".into());
                 }
                 let source = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
-                let plugin = Plugin::load(&source).map_err(|e| e.to_string())?;
+                let mut session = ws.map(|ws| ws.plugin_session());
+                let plugin = Plugin::load_with(
+                    &source,
+                    session
+                        .as_mut()
+                        .map(|s| s as &mut dyn plugin_host::EditorApi),
+                )
+                .map_err(|e| e.to_string())?;
+                if let Some(s) = session {
+                    s.commit()?;
+                }
                 self.active.insert(dir.to_owned(), plugin);
                 Ok("已加载")
             }
@@ -54,12 +74,22 @@ impl Plugins {
                 self.record(&name, p.take_log());
                 result
             }
-            Action::Click(item) => self
-                .active
-                .get_mut(dir)
-                .ok_or("插件已卸载")?
-                .click(&item.menu, &item.id)
-                .map(|_| "执行完成"),
+            Action::Click(item) => {
+                let mut session = ws.map(|ws| ws.plugin_session());
+                let result = self.active.get_mut(dir).ok_or("插件已卸载")?.click_with(
+                    &item.menu,
+                    &item.id,
+                    session
+                        .as_mut()
+                        .map(|s| s as &mut dyn plugin_host::EditorApi),
+                );
+                result.and_then(|_| {
+                    if let Some(s) = session {
+                        s.commit().map_err(plugin_host::mlua::Error::runtime)?;
+                    }
+                    Ok("执行完成")
+                })
+            }
         };
         if let Some(p) = self.active.get_mut(dir) {
             let lines = p.take_log();
@@ -95,7 +125,12 @@ impl Editor {
                     dir.join("main.lua"),
                     r#"
                     local m=App.menu:GetSubMenu('tool')
-                    m:AddItem('Window command','probe',function() fprint('window ok') end)
+                    m:AddItem('Window command','probe',function()
+                        assert(App.project.allPackages.Count>0)
+                        local d=App.docView.activeDoc
+                        assert(d and d.packageItem:GetURL()==d.docURL and d.content.numChildren>0)
+                        fprint('window ok')
+                    end)
                     function onDestroy() m:RemoveItem('probe');fprint('unloaded') end
                 "#,
                 )
@@ -209,10 +244,25 @@ mod tests {
 
 impl Editor {
     fn plugin_action(&mut self, path: &Path, action: Action, cx: &mut Context<Self>) {
+        if !matches!(action, Action::Unload) {
+            if !self.drafts.is_empty() {
+                self.status = "请先处理暂存属性再运行插件".into();
+                cx.notify();
+                return;
+            }
+            if !self.leave(cx) {
+                return;
+            }
+        }
+        let previous = self.ws.doc().map(|d| d.entry);
+        let root = self.ws.project.root.clone();
         self.status = self
             .plugins
-            .action(&self.ws.project.root, path, action)
+            .run(&root, path, action, Some(&mut self.ws))
             .unwrap_or_else(|e| format!("插件错误：{}", e.chars().take(600).collect::<String>()));
+        if previous != self.ws.doc().map(|d| d.entry) {
+            self.follow_active_resource(cx);
+        }
         cx.notify();
     }
     pub(super) fn plugin_panel(&self, cx: &mut Context<Self>) -> Div {

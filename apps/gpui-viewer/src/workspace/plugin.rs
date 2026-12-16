@@ -1,0 +1,318 @@
+//! A callback may inspect several tabs, but commits one batch to a single active draft.
+use super::*;
+use plugin_host::{
+    mlua::{Error, FromLuaMulti, IntoLua, Lua, MultiValue, Result as LuaResult, Value},
+    EditorApi,
+};
+use std::path::Path;
+
+pub(crate) struct Session<'a> {
+    ws: &'a mut Workspace,
+    original: (usize, usize),
+    selected: Option<(usize, usize)>,
+    changes: BTreeMap<(usize, String), Command>,
+    urls: std::collections::HashMap<String, usize>,
+    calls: usize,
+    bytes: usize,
+    committed: bool,
+}
+impl Workspace {
+    pub(crate) fn plugin_session(&mut self) -> Session<'_> {
+        let urls = self
+            .entries
+            .iter()
+            .enumerate()
+            .map(|(i, e)| (self.resource_url(e), i))
+            .collect();
+        Session {
+            original: (self.active, self.tabs.len()),
+            ws: self,
+            selected: None,
+            changes: BTreeMap::new(),
+            urls,
+            calls: 0,
+            bytes: 0,
+            committed: false,
+        }
+    }
+}
+impl Drop for Session<'_> {
+    fn drop(&mut self) {
+        if !self.committed {
+            self.ws.tabs.truncate(self.original.1);
+            self.ws.active = self.original.0;
+        }
+    }
+}
+fn stem(name: &str) -> &str {
+    Path::new(name)
+        .file_stem()
+        .and_then(|n| n.to_str())
+        .unwrap_or(name)
+}
+impl Session<'_> {
+    pub(crate) fn commit(mut self) -> Result<(), String> {
+        if !self.changes.is_empty() {
+            self.ws.apply(
+                std::mem::take(&mut self.changes).into_values().collect(),
+                None,
+            )?;
+        }
+        if let Some((_, row)) = self.selected {
+            self.ws.select_only(row);
+        }
+        self.committed = true;
+        Ok(())
+    }
+    fn resolve(&self, url: &str) -> Option<usize> {
+        if let Some(i) = self.urls.get(url) {
+            return Some(*i);
+        }
+        let (pkg, name) = url.strip_prefix("ui://")?.split_once('/')?;
+        self.ws.entries.iter().position(|e| {
+            self.ws.project.packages[e.package].info.dir == pkg && stem(&e.name) == name
+        })
+    }
+    fn opened(&self, url: &str) -> Option<&Document> {
+        let entry = self.urls.get(url)?;
+        self.ws.tabs.iter().find(|d| d.entry == *entry)
+    }
+    fn object(&self, url: &str, index: usize) -> LuaResult<(&Document, usize)> {
+        let doc = self
+            .opened(url)
+            .ok_or_else(|| Error::runtime("文档已关闭"))?;
+        let row = doc.row(index).ok_or_else(|| Error::runtime("对象不存在"))?;
+        Ok((doc, row))
+    }
+}
+impl EditorApi for Session<'_> {
+    fn dispatch(&mut self, lua: &Lua, op: String, args: MultiValue) -> LuaResult<Value> {
+        self.calls += 1;
+        if self.calls > 16000 {
+            return Err(Error::runtime("插件查询次数过多"));
+        }
+        let ws = &*self.ws;
+        let pkgs = &ws.project.packages;
+        match op.as_str() {
+            "count" => pkgs.len().into_lua(lua),
+            "project" => match String::from_lua_multi(args, lua)?.as_str() {
+                "opened" => true.into_lua(lua),
+                "activeBranch" => ws
+                    .project
+                    .branch
+                    .as_deref()
+                    .unwrap_or_default()
+                    .into_lua(lua),
+                "basePath" => ws.project.root.to_string_lossy().as_ref().into_lua(lua),
+                "assetsPath" => ws
+                    .project
+                    .root
+                    .join("assets")
+                    .to_string_lossy()
+                    .as_ref()
+                    .into_lua(lua),
+                "name" => ws
+                    .project
+                    .root
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .into_lua(lua),
+                _ => Ok(Value::Nil),
+            },
+            "pkgId" | "pkgName" => {
+                let key = String::from_lua_multi(args, lua)?;
+                pkgs.iter()
+                    .position(|p| {
+                        if op == "pkgId" {
+                            p.info.id == key
+                        } else {
+                            p.info.dir == key
+                        }
+                    })
+                    .into_lua(lua)
+            }
+            "package" => {
+                let i = usize::from_lua_multi(args, lua)?;
+                let info = &pkgs
+                    .get(i)
+                    .ok_or_else(|| Error::runtime("资源包不存在"))?
+                    .info;
+                let p = lua.create_table()?;
+                p.set("id", info.id.as_str())?;
+                p.set("name", info.dir.as_str())?;
+                p.set("count", info.resources.len())?;
+                p.into_lua(lua)
+            }
+            "byId" | "byName" | "at" => {
+                let (i, key) = <(usize, String)>::from_lua_multi(args, lua)?;
+                let Some(p) = pkgs.get(i) else {
+                    return Ok(Value::Nil);
+                };
+                let r = match op.as_str() {
+                    "at" => key
+                        .parse::<usize>()
+                        .ok()
+                        .and_then(|j| p.info.resources.get(j)),
+                    "byId" => p.resource_by_id(&key),
+                    _ => p
+                        .info
+                        .resources
+                        .iter()
+                        .find(|r| stem(&r.name) == key || r.name == key),
+                };
+                r.map(|r| format!("ui://{}{}", p.info.id, r.id))
+                    .into_lua(lua)
+            }
+            "item" | "resolve" | "find" | "open" => {
+                let (url, activate) = <(String, Option<bool>)>::from_lua_multi(args, lua)?;
+                let Some(index) = self.resolve(&url) else {
+                    return Ok(Value::Nil);
+                };
+                let e = &ws.entries[index];
+                let canonical = ws.resource_url(e);
+                if op == "item" {
+                    let p = &pkgs[e.package];
+                    let r = &p.info.resources[e.resource];
+                    let t = lua.create_table()?;
+                    t.set("id", r.id.as_str())?;
+                    t.set("pkg", p.info.id.as_str())?;
+                    t.set("name", stem(&r.name))?;
+                    t.set("fileName", r.name.as_str())?;
+                    t.set("type", r.kind.as_str())?;
+                    t.set("path", r.path.as_str())?;
+                    t.set("exported", r.exported)?;
+                    return t.into_lua(lua);
+                }
+                if op == "find" && self.opened(&canonical).is_none() {
+                    return Ok(Value::Nil);
+                }
+                if op == "open" {
+                    if !e.component {
+                        return Ok(Value::Nil);
+                    }
+                    let previous = ws.doc().map(|_| ws.active);
+                    if activate != Some(false)
+                        && (!self.changes.is_empty() || self.selected.is_some())
+                        && ws.doc().is_some_and(|d| d.entry != index)
+                    {
+                        return Err(Error::runtime("选择或编辑后不能切换文档"));
+                    }
+                    if ws.tabs.len() >= self.original.1 + 16 && self.opened(&canonical).is_none() {
+                        return Err(Error::runtime("插件打开文档过多"));
+                    }
+                    self.ws.open(index).map_err(Error::runtime)?;
+                    if let (Some(false), Some(i)) = (activate, previous) {
+                        self.ws.active = i;
+                    }
+                }
+                canonical.into_lua(lua)
+            }
+            "active" => ws
+                .doc()
+                .map(|d| ws.resource_url(&ws.entries[d.entry]))
+                .into_lua(lua),
+            "dirty" => (ws.any_dirty() || !self.changes.is_empty()).into_lua(lua),
+            "doc" => {
+                let url = String::from_lua_multi(args, lua)?;
+                let doc = self
+                    .opened(&url)
+                    .ok_or_else(|| Error::runtime("文档不存在"))?;
+                let t = lua.create_table()?;
+                t.set("docURL", url)?;
+                t.set("displayTitle", stem(&ws.entries[doc.entry].name))?;
+                t.set("isModified", doc.dirty)?;
+                let root = lua.create_table()?;
+                let rows = lua.create_table()?;
+                let mut count = 0;
+                let mut selected = 0;
+                for (row, _) in doc
+                    .elements
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, e)| e.depth == 1)
+                {
+                    if row == doc.node {
+                        t.set("primary", count)?;
+                    }
+                    if doc.selected(row) {
+                        rows.set(selected, count)?;
+                        selected += 1;
+                    }
+                    count += 1;
+                }
+                rows.set("Count", selected)?;
+                t.set("rows", rows)?;
+                root.set("numChildren", count)?;
+                if let Some([w, h]) = pair(&doc.root_size) {
+                    root.set("width", w)?;
+                    root.set("height", h)?;
+                }
+                t.set("content", root)?;
+                t.into_lua(lua)
+            }
+            "childId" => {
+                let (url, id) = <(String, String)>::from_lua_multi(args, lua)?;
+                self.opened(&url)
+                    .and_then(|d| {
+                        d.elements
+                            .iter()
+                            .filter(|e| e.depth == 1)
+                            .position(|e| e.id == id)
+                    })
+                    .into_lua(lua)
+            }
+            "child" => {
+                let (url, index) = <(String, usize)>::from_lua_multi(args, lua)?;
+                let (doc, row) = self.object(&url, index)?;
+                let e = &doc.elements[row];
+                let obj = lua.create_table()?;
+                obj.set("id", e.id.as_str())?;
+                obj.set("name", e.name.as_str())?;
+                obj.set("text", e.attrs.get("text").map(String::as_str))?;
+                for (key, x, y) in [("xy", "x", "y"), ("size", "width", "height")] {
+                    if let Some([a, b]) = e.attrs.get(key).and_then(|s| pair(s)) {
+                        obj.set(x, a)?;
+                        obj.set(y, b)?;
+                    }
+                }
+                obj.into_lua(lua)
+            }
+            "select" | "set" | "xy" => {
+                let (url, index, rest) = <(String, usize, MultiValue)>::from_lua_multi(args, lua)?;
+                let (doc, row) = self.object(&url, index)?;
+                if !ws.buffered
+                    || ws.doc().map(|d| d.entry) != Some(doc.entry)
+                    || !doc.pending.is_empty()
+                {
+                    return Err(Error::runtime("仅可操作无暂存属性的活动草稿"));
+                }
+                if op == "select" {
+                    self.selected = Some((doc.entry, row));
+                    return Ok(Value::Nil);
+                }
+                let (key, value) = if op == "xy" {
+                    let (x, y) = <(f64, f64)>::from_lua_multi(rest, lua)?;
+                    let pos = format!("{x},{y}");
+                    if pair(&pos).is_none() || doc.fixed.contains(&index) {
+                        return Err(Error::runtime("坐标无效、锁定或由控制器管理"));
+                    }
+                    ("xy".to_owned(), pos)
+                } else {
+                    let (key, value) = <(String, String)>::from_lua_multi(rest, lua)?;
+                    if !matches!(key.as_str(), "text" | "name") {
+                        return Err(Error::runtime("仅支持 text、name 或 SetXY"));
+                    }
+                    (key, value)
+                };
+                let cmd = ws.property_for(row, &key, &value).map_err(Error::runtime)?;
+                self.bytes += value.len();
+                if self.bytes > 1024 * 1024 || self.changes.len() >= 512 {
+                    return Err(Error::runtime("插件批量修改过大"));
+                }
+                self.changes.insert((row, key), cmd);
+                Ok(Value::Nil)
+            }
+            _ => Err(Error::runtime("未知插件调用")),
+        }
+    }
+}

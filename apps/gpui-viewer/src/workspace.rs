@@ -10,6 +10,8 @@ mod controllers;
 mod groups;
 mod lists;
 mod motion;
+#[cfg(feature = "desktop")]
+mod plugin;
 mod relations;
 pub use controllers::ControlEdit;
 mod structure;

@@ -70,7 +70,24 @@ docs/              评估报告与 P0 结论
 
 **运行菜单插件**：将可信的 `HelloWorld` 目录放到 `<工程>/plugins/HelloWorld/`（含 `package.json` 和 `main.lua`）。打开组件，点「插件 → 刷新插件列表 → 加载插件」，在「工具 → Say hello world」执行，控制台会显示 `[HelloWorld] Hello world`。点「卸载插件」或关闭窗口会调用 `onDestroy` 并移除该插件的菜单。修改脚本后卸载再加载。
 
-仅支持 Lua 5.4 文本和菜单 API 子集：`App.menu:GetSubMenu`、`AddItem`、`RemoveItem`、`fprint` / `print`。不提供 `CS`、文件读写、模块加载和文档修改。每窗口最多 8 个插件，各自独立运行；每个入口限 1 MiB，Lua 内存 8 MiB，单次回调 50 万条 Lua 指令。只加载可信插件。
+**工程与文档 API（GPUI，Lua 5.4 子集）**：加载入口和点击菜单时可读取 `App.project`、`App.docView`。列表按官方约定用 `.Count` 和从 0 开始的下标。支持按包名或 ID 取包、按名称或 ID 找资源、解析 `ui://`、打开和查找组件标签、查询直接子对象和当前选区。例如，在插件入口注册一个命令：
+
+```lua
+App.menu:GetSubMenu('tool'):AddItem('修改标题', 'setTitle', function()
+    local pkg = App.project:GetPackageByName('Basic')
+    local item = pkg and pkg:FindItemByName('A')
+    if not item then return end
+    local doc = App.docView:OpenDocument(item:GetURL(), true)
+    local label = doc and doc.content:GetChild('label')
+    if label then
+        doc:SelectObject(label, true, true)
+        label:SetProperty('text', '新标题')
+        fprint(doc.docURL, doc:GetSelection().Count)
+    end
+end)
+```
+
+将示例中的包、组件及文本对象名称换成工程中的实际名称。每次回调重新获取文档和对象，使用 `SetProperty('text'/'name', value)` 或 `SetXY(x, y)` 编辑活动组件；一次回调只改一个组件，成功合并为一步撤销，报错放弃本次文档操作。写盘仍需在编辑器中保存。不提供 `CS`、直接文件读写或模块加载。每窗口最多 8 个插件，各自独立运行；每个入口限 1 MiB，Lua 内存 8 MiB，单次回调 50 万条 Lua 指令。只加载可信插件。
 
 原生运行预览支持单张 PNG 图集的 Spine JSON 区域附件和 DragonBones JSON 图片附件，可选择动画、皮肤及帧，随帧动画时钟暂停或继续。骨骼支持平移、旋转和缩放。Spine 的 `attachment` 轨道可换图或隐藏，所选皮肤缺少附件时回退到默认皮肤；DragonBones 的 `displayFrame` 按帧切图，索引 `-1` 隐藏。暂不支持 `.skel` 播放、网格、IK、遮罩和多页图集。原生发布 Unity 使用 `<包>_fui.bytes`，CocosCreator 使用 `<包>.bytes`，两者的旋转切片方向不同。
 

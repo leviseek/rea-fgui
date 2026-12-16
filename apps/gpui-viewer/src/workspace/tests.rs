@@ -163,6 +163,84 @@ fn value(ws: &Workspace) -> &str {
     &ws.doc().unwrap().elements[0].attrs["text"]
 }
 #[test]
+#[cfg(feature = "desktop")]
+fn lua_project_and_document_transaction() {
+    let (dir, ws) = fixture();
+    let mut ws = Workspace::editor(ws.project);
+    let file = dir.path().join("assets/Basic/Panel/A.xml");
+    let before = fs::read(&file).unwrap();
+    let mut init = ws.plugin_session();
+    let mut p = plugin_host::Plugin::load_with(
+        r#"
+        local view,project=App.docView,App.project
+        assert(view.activeDoc==nil and project.allPackages.Count==1)
+        local m=App.menu:GetSubMenu('tool')
+        local old
+        m:AddItem('edit','edit',function()
+            local pkg=project:GetPackageByName('Basic')
+            assert(pkg==project.allPackages[0] and pkg.items.Count==3 and pkg.items[0].owner==pkg)
+            local a=pkg:FindItemByName('A')
+            assert(project:GetItem(pkg.id,'a1')==a and project:GetItemByURL('ui://Basic/A')==a)
+            assert(not view:OpenDocument(pkg:GetItem('i1'):GetURL(),true))
+            local doc=view:OpenDocument(a:GetURL(),true)
+            assert(doc==view.activeDoc and doc==view:FindDocument(doc.docURL))
+            local b=view:OpenDocument(pkg:GetItem('b1'):GetURL(),false)
+            assert(b~=doc and doc==view.activeDoc and doc.content.width==100)
+            local obj=doc.content:GetChildById('n1'); old=obj
+            assert(obj==doc.content:GetChild('label') and obj==doc.content:GetChildAt(0))
+            doc:SelectObject(obj,true,true)
+            assert(doc:GetSelection().Count==1 and doc:GetSelection()[0]==obj)
+            obj:SetProperty('text','中间'); obj:SetProperty('text','完成'); obj:SetXY(12,24)
+            assert(doc.isModified and view:HasUnsavedDocuments() and obj.x==12)
+        end)
+        m:AddItem('fail','fail',function()
+            local doc=view.activeDoc
+            assert(doc.packageItem.id=='b1')
+            doc.content:GetChildAt(0):SetProperty('text','回滚');error('cancel edit')
+        end)
+        m:AddItem('stale','stale',function() old:SetXY(3,4) end)
+        m:AddItem('abort','abort',function()
+            view:OpenDocument('ui://Basic/B',true)
+            error('abort')
+        end)
+    "#,
+        Some(&mut init),
+    )
+    .unwrap();
+    init.commit().unwrap();
+    let click = |ws: &mut Workspace, p: &mut plugin_host::Plugin, id: &str| -> Result<(), String> {
+        let mut s = ws.plugin_session();
+        p.click_with("tool", id, Some(&mut s))
+            .map_err(|e| e.to_string())?;
+        s.commit()
+    };
+    assert!(click(&mut ws, &mut p, "abort")
+        .unwrap_err()
+        .contains("abort"));
+    assert!(ws.tabs.is_empty());
+    click(&mut ws, &mut p, "edit").unwrap();
+    assert_eq!(value(&ws), "完成");
+    assert_eq!(ws.doc().unwrap().elements[0].attrs["xy"], "12,24");
+    assert_eq!(ws.tabs.len(), 2);
+    assert_eq!(fs::read(&file).unwrap(), before);
+    ws.history(false).unwrap();
+    assert_eq!(value(&ws), "原文");
+    assert!(!ws.any_dirty());
+    ws.history(true).unwrap();
+    open(&mut ws, "b1");
+    assert!(click(&mut ws, &mut p, "fail")
+        .unwrap_err()
+        .contains("cancel edit"));
+    assert!(click(&mut ws, &mut p, "stale")
+        .unwrap_err()
+        .contains("expired"));
+    assert_eq!(value(&ws), "原文");
+    assert!(!ws.doc().unwrap().dirty);
+    ws.flush_tabs(&[0]).unwrap();
+    assert!(fs::read_to_string(file).unwrap().contains("完成"));
+}
+
+#[test]
 fn library_ranges_follow_display_order_and_reset_with_folder() {
     let mut split = LibrarySplit {
         files: vec![4, 1, 8, 3, 7],

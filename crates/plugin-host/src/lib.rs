@@ -2,6 +2,12 @@
 use mlua::{Error, Function, HookTriggers, Lua, RegistryKey, StdLib, Table, Value};
 use std::{cell::RefCell, rc::Rc};
 
+pub use mlua;
+/// The host borrows the workspace only during Lua execution, never between clicks.
+pub trait EditorApi {
+    fn dispatch(&mut self, lua: &Lua, op: String, args: mlua::MultiValue) -> mlua::Result<Value>;
+}
+
 pub const SOURCE_LIMIT: usize = 1024 * 1024;
 #[derive(Clone, Debug)]
 pub struct Item {
@@ -18,6 +24,7 @@ pub struct Plugin {
     lua: Lua,
     state: Rc<RefCell<State>>,
     active: bool,
+    bind: Option<Function>,
 }
 fn submenu(lua: &Lua, state: Rc<RefCell<State>>, menu: String) -> mlua::Result<Table> {
     if !matches!(
@@ -81,6 +88,9 @@ fn submenu(lua: &Lua, state: Rc<RefCell<State>>, menu: String) -> mlua::Result<T
 }
 impl Plugin {
     pub fn load(source: &str) -> mlua::Result<Self> {
+        Self::load_with(source, None)
+    }
+    pub fn load_with(source: &str, editor: Option<&mut dyn EditorApi>) -> mlua::Result<Self> {
         if source.starts_with(char::from(27)) {
             return Err(Error::runtime("只接受 Lua 文本"));
         }
@@ -137,6 +147,18 @@ impl Plugin {
             })?,
         )?;
         app.set("menu", menus)?;
+        let bind = if editor.is_some() {
+            Some(
+                lua.load(include_str!("editor.lua"))
+                    .set_environment(env.clone())
+                    .call::<Function>((
+                        app.clone(),
+                        lua.globals().get::<Function>("setmetatable")?,
+                    ))?,
+            )
+        } else {
+            None
+        };
         env.set("App", app)?;
         env.set("_G", env.clone())?;
         lua.set_globals(env)?;
@@ -144,8 +166,9 @@ impl Plugin {
             lua,
             state,
             active: false,
+            bind,
         };
-        plugin.run(|lua| {
+        plugin.with_editor(editor, |lua| {
             lua.load(source.trim_start_matches('\u{feff}'))
                 .set_mode(mlua::chunk::ChunkMode::Text)
                 .set_name("plugin")
@@ -153,6 +176,24 @@ impl Plugin {
         })?;
         plugin.active = true;
         Ok(plugin)
+    }
+    fn with_editor(
+        &self,
+        editor: Option<&mut dyn EditorApi>,
+        call: impl FnOnce(&Lua) -> mlua::Result<()>,
+    ) -> mlua::Result<()> {
+        let Some(bind) = &self.bind else {
+            return self.run(call);
+        };
+        let editor = editor.ok_or_else(|| Error::runtime("缺少编辑器上下文"))?;
+        self.lua.scope(|scope| {
+            let dispatch =
+                scope.create_function_mut(move |lua, (op, args): (String, mlua::MultiValue)| {
+                    editor.dispatch(lua, op, args)
+                })?;
+            bind.call::<()>(dispatch)?;
+            self.run(call)
+        })
     }
     fn run(&self, call: impl FnOnce(&Lua) -> mlua::Result<()>) -> mlua::Result<()> {
         self.lua.set_hook(
@@ -175,7 +216,15 @@ impl Plugin {
         std::mem::take(&mut self.state.borrow_mut().log)
     }
     pub fn click(&mut self, menu: &str, id: &str) -> mlua::Result<()> {
-        self.run(|lua| {
+        self.click_with(menu, id, None)
+    }
+    pub fn click_with(
+        &mut self,
+        menu: &str,
+        id: &str,
+        editor: Option<&mut dyn EditorApi>,
+    ) -> mlua::Result<()> {
+        self.with_editor(editor, |lua| {
             // Do not retain a RefCell borrow across callbacks: they may remove themselves.
             let (f, item) = {
                 let state = self.state.borrow();

@@ -30,6 +30,18 @@ fn check_extraction_links(nodes: &[ElementInfo], items: &[(usize, String)]) -> R
             }
         }
         for key in REFERENCE_ATTRIBUTES {
+            // A moved sibling keeps its group attribute only when the whole
+            // group is included. No exception for references from outside.
+            if key == "group"
+                && node.depth == 1
+                && owner.is_some()
+                && node
+                    .attrs
+                    .get(key)
+                    .is_some_and(|g| selected.contains(g.as_str()))
+            {
+                continue;
+            }
             if relation && key == "target" {
                 continue;
             }
@@ -73,6 +85,57 @@ impl Workspace {
             return Err("请先处理锁定、引用或暂存属性".into());
         }
         let mut items = self.structure_selection()?;
+        if items
+            .iter()
+            .any(|(i, _)| doc.row(*i).is_some_and(|r| doc.elements[r].kind == "group"))
+        {
+            // Resolve the complete subtree first: members can precede their groups.
+            let indices = doc.move_indices()?;
+            let mut groups = HashSet::new();
+            let mut populated = HashSet::new();
+            let mut expanded = Vec::with_capacity(indices.len());
+            for i in indices {
+                let row = doc.row(i).ok_or("找不到组成员")?;
+                let node = &doc.elements[row];
+                if node.kind == "group" {
+                    let layout = node
+                        .attrs
+                        .get("layout")
+                        .map(String::as_str)
+                        .unwrap_or("none");
+                    if !matches!(layout, "none" | "0")
+                        && !(matches!(layout, "hz" | "vt")
+                            && matches!(
+                                node.attrs.get("advanced").map(String::as_str),
+                                Some("true" | "1")
+                            ))
+                    {
+                        return Err("不支持的组布局".into());
+                    }
+                    groups.insert(node.id.as_str());
+                }
+                if let Some(parent) = node.attrs.get("group") {
+                    if locked(node)
+                        || doc.fixed.contains(&i)
+                        || node.id.is_empty()
+                        || doc
+                            .elements
+                            .iter()
+                            .filter(|e| e.depth == 1 && (e.id == node.id || e.name == node.id))
+                            .count()
+                            != 1
+                    {
+                        return Err("组成员锁定、受控或标识不明确，无法转换".into());
+                    }
+                    populated.insert(parent.as_str());
+                }
+                expanded.push((i, node.id.clone()));
+            }
+            if groups != populated {
+                return Err("组为空或组层级不完整".into());
+            }
+            items = expanded;
+        }
         items.sort_by_key(|v| v.0);
         check_extraction_links(&doc.elements, &items)?;
         let mut min = [i32::MAX; 2];
@@ -80,8 +143,16 @@ impl Workspace {
         for (i, _) in &items {
             let row = doc.row(*i).ok_or("选区已变化")?;
             let item = &doc.elements[row];
-            if item.kind == "group"
-                || ["rotation", "scale", "skew", "pivot", "anchor", "group"]
+            // FairyEditor uses the untransformed design box and preserves
+            // rotation and scale on the child. Pivots need separate handling.
+            if item
+                .attrs
+                .get("rotation")
+                .is_some_and(|v| !v.parse::<f64>().is_ok_and(f64::is_finite))
+                || item.attrs.get("scale").is_some_and(|v| {
+                    !pair(v).is_some_and(|s| s.iter().all(|v| v.is_finite() && *v > 0.))
+                })
+                || ["skew", "pivot", "anchor"]
                     .iter()
                     .any(|k| item.attrs.contains_key(*k))
                 || doc.elements[row + 1..]
@@ -89,7 +160,7 @@ impl Workspace {
                     .take_while(|e| e.depth > 1)
                     .any(|e| e.kind.starts_with("gear"))
             {
-                return Err("暂不支持转换组、变换或控制器对象".into());
+                return Err("暂不支持斜切、锚点、非正缩放或受控对象".into());
             }
             let pos = item
                 .attrs

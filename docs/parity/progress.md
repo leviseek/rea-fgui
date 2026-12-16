@@ -1,4 +1,15 @@
-# 关联迁移：797 → 800 条
+# 嵌套组、布局组与变换提取：802 → 807 条
+
+- [官方五组](evidence/extract-advanced-official.tsv) / [原生窗口](evidence/extract-advanced-native.txt)：保留双层组、横向列间距 11 及纵向行间距 5。n76 单独旋转 30° 或缩放 1.5,2 时，均按未变换尺寸提取到 125×44，保留局部坐标 83,24 和变换属性。仅验证这些样本，未验运行时重排与最终像素。均为 PARTIAL。
+- workspace 236 通过、2 忽略；GPUI 135 通过、38 忽略；另 24 项专项测试通过。
+
+## 历史：提取后布局联动与整组转换：800 → 802 条
+
+- [联动官方](evidence/extract-layout-official.tsv) / [原生](evidence/extract-layout-native.txt)：原复选框写宽度后仍为 47，改用 NumericInput 作为 n73。抽取后宽度 47 → 59，n74 从 58 跟随至 70，间距 11，原生验证裁剪命中、撤销、重做、重开。官方属性 API，原生画布拖动。
+- [整组官方](evidence/extract-group-official.tsv) / [原生](evidence/extract-group-native.txt)：普通组提取保留组节点、两处 group 引用及 left-right 关联。父实例 n73，子组件 105×19。未对齐自动布局、嵌套组，两项登记 PARTIAL。
+- workspace 236 通过、2 忽略；GPUI 135 通过、33 忽略；另 19 项专项测试通过。
+
+## 历史：关联迁移：797 → 800 条
 
 - [官方三组](evidence/extract-relations-official.tsv) / [原生回放](evidence/extract-relations-native.txt)：同时提取 n73 和 n74 时，子组件 105×19，n74 保留指向 n73 的 left-right 关联。只提取目标时官方删除父文档关联，只提取依赖方时官方保留了指向外部的目标 ID；原生两种情况均禁用菜单且执行拒绝。验证 XML、历史和文件状态，未验运行时联动，均登记 PARTIAL。
 - workspace 236 通过、2 忽略；GPUI 135 通过、31 忽略；另 17 项专项测试通过。

@@ -1,0 +1,55 @@
+case	nested
+version	6.1.4	ui://2pshu6oipstgu6v
+before	ctxgroup	87.0	57.0	105.0	19.0	false	1	87,57
+before	n74	145.0	57.0	47.0	19.0	false	1	145,57
+command	createCom	转换为组件	false	1
+dialog	3	false	1
+created	true	1	true	true	-
+child	created	<?xml version="1.0" encoding="utf-8"?> <component size="105,19"> <displayList> <component id="n73" name="flipHZ" src="dp4f7u" fileName="Button/EmCheckbox_as.xml" pkg="nk9ejx23" xy="0,0" size="47,19" group="innerGroup"> <Button title="左右"/> </component> <component id="n74" name="flipVT" src="dp4f7u" fileName="Button/EmCheckbox_as.xml" pkg="nk9ejx23" xy="58,0" size="47,19" group="innerGroup"> <relation target="n73" sidePair="left-right"/> <Button title="上下"/> </component> <group id="innerGroup" name="inner" xy="0,0" size="105,19" group="ctxgroup"/> <group id="ctxgroup" name="checks" xy="0,0" size="105,19"/> </displayList> </component>
+saved	false	1	false	true	<component id="n73" name="flipHZ" src="orvp1nry32c" fileName="inspectors/Component1.xml" xy="87,57"/
+child	saved	<?xml version="1.0" encoding="utf-8"?> <component size="105,19"> <displayList> <component id="n73" name="flipHZ" src="dp4f7u" fileName="Button/EmCheckbox_as.xml" pkg="nk9ejx23" xy="0,0" size="47,19" group="innerGroup"> <Button title="左右"/> </component> <component id="n74" name="flipVT" src="dp4f7u" fileName="Button/EmCheckbox_as.xml" pkg="nk9ejx23" xy="58,0" size="47,19" group="innerGroup"> <relation target="n73" sidePair="left-right"/> <Button title="上下"/> </component> <group id="innerGroup" name="inner" xy="0,0" size="105,19" group="ctxgroup"/> <group id="ctxgroup" name="checks" xy="0,0" size="105,19"/> </displayList> </component>
+PASS
+case	horizontal
+version	6.1.4	ui://2pshu6oipstgu6v
+before	ctxgroup	87.0	57.0	105.0	19.0	false	1	87,57
+before	n74	145.0	57.0	47.0	19.0	false	1	145,57
+command	createCom	转换为组件	false	1
+dialog	3	false	1
+created	true	1	true	true	-
+child	created	<?xml version="1.0" encoding="utf-8"?> <component size="105,19"> <displayList> <component id="n73" name="flipHZ" src="dp4f7u" fileName="Button/EmCheckbox_as.xml" pkg="nk9ejx23" xy="0,0" size="47,19" group="ctxgroup"> <Button title="左右"/> </component> <component id="n74" name="flipVT" src="dp4f7u" fileName="Button/EmCheckbox_as.xml" pkg="nk9ejx23" xy="58,0" size="47,19" group="ctxgroup"> <relation target="n73" sidePair="left-right"/> <Button title="上下"/> </component> <group id="ctxgroup" name="checks" xy="0,0" size="105,19" advanced="true" layout="hz" colGap="11"/> </displayList> </component>
+saved	false	1	false	true	<component id="n73" name="flipHZ" src="88xh1nry32c" fileName="inspectors/Component1.xml" xy="87,57"/
+child	saved	<?xml version="1.0" encoding="utf-8"?> <component size="105,19"> <displayList> <component id="n73" name="flipHZ" src="dp4f7u" fileName="Button/EmCheckbox_as.xml" pkg="nk9ejx23" xy="0,0" size="47,19" group="ctxgroup"> <Button title="左右"/> </component> <component id="n74" name="flipVT" src="dp4f7u" fileName="Button/EmCheckbox_as.xml" pkg="nk9ejx23" xy="58,0" size="47,19" group="ctxgroup"> <relation target="n73" sidePair="left-right"/> <Button title="上下"/> </component> <group id="ctxgroup" name="checks" xy="0,0" size="105,19" advanced="true" layout="hz" colGap="11"/> </displayList> </component>
+PASS
+case	rotate
+version	6.1.4	ui://2pshu6oipstgu6v
+before	n71	4.0	6.0	80.0	19.0	false	2	4,6
+before	n76	87.0	30.0	42.0	20.0	false	2	87,30
+command	createCom	转换为组件	false	2
+dialog	3	false	2
+created	true	1	true	true	-
+child	created	<?xml version="1.0" encoding="utf-8"?> <component size="125,44"> <displayList> <text id="n71" name="n71" xy="0,0" size="80,19" fontSize="12" color="#bdbdbd" align="center" autoSize="none" text="颜色"/> <component id="n76" name="brightness" src="au3n69" fileName="Input/NumericInput.xml" pkg="nk9ejx23" xy="83,24" size="42,20" rotation="30"/> </displayList> </component>
+saved	false	1	false	true	<component id="n71" name="n71" src="wfo21nry32c" fileName="inspectors/Component1.xml" xy="4,6"/
+child	saved	<?xml version="1.0" encoding="utf-8"?> <component size="125,44"> <displayList> <text id="n71" name="n71" xy="0,0" size="80,19" fontSize="12" color="#bdbdbd" align="center" autoSize="none" text="颜色"/> <component id="n76" name="brightness" src="au3n69" fileName="Input/NumericInput.xml" pkg="nk9ejx23" xy="83,24" size="42,20" rotation="30"/> </displayList> </component>
+PASS
+case	scale
+version	6.1.4	ui://2pshu6oipstgu6v
+before	n71	4.0	6.0	80.0	19.0	false	2	4,6
+before	n76	87.0	30.0	42.0	20.0	false	2	87,30
+command	createCom	转换为组件	false	2
+dialog	3	false	2
+created	true	1	true	true	-
+child	created	<?xml version="1.0" encoding="utf-8"?> <component size="125,44"> <displayList> <text id="n71" name="n71" xy="0,0" size="80,19" fontSize="12" color="#bdbdbd" align="center" autoSize="none" text="颜色"/> <component id="n76" name="brightness" src="au3n69" fileName="Input/NumericInput.xml" pkg="nk9ejx23" xy="83,24" size="42,20" scale="1.5,2"/> </displayList> </component>
+saved	false	1	false	true	<component id="n71" name="n71" src="qpja1nry32c" fileName="inspectors/Component1.xml" xy="4,6"/
+child	saved	<?xml version="1.0" encoding="utf-8"?> <component size="125,44"> <displayList> <text id="n71" name="n71" xy="0,0" size="80,19" fontSize="12" color="#bdbdbd" align="center" autoSize="none" text="颜色"/> <component id="n76" name="brightness" src="au3n69" fileName="Input/NumericInput.xml" pkg="nk9ejx23" xy="83,24" size="42,20" scale="1.5,2"/> </displayList> </component>
+PASS
+case	vertical
+version	6.1.4	ui://2pshu6oipstgu6v
+before	ctxgroup	87.0	57.0	47.0	43.0	false	1	87,57
+before	n74	87.0	81.0	47.0	19.0	false	1	87,81
+command	createCom	转换为组件	false	1
+dialog	3	false	1
+created	true	1	true	true	-
+child	created	<?xml version="1.0" encoding="utf-8"?> <component size="47,43"> <displayList> <component id="n73" name="flipHZ" src="dp4f7u" fileName="Button/EmCheckbox_as.xml" pkg="nk9ejx23" xy="0,0" size="47,19" group="ctxgroup"> <Button title="左右"/> </component> <component id="n74" name="flipVT" src="dp4f7u" fileName="Button/EmCheckbox_as.xml" pkg="nk9ejx23" xy="0,24" size="47,19" group="ctxgroup"> <relation target="n73" sidePair="top-bottom"/> <Button title="上下"/> </component> <group id="ctxgroup" name="checks" xy="0,0" size="47,43" advanced="true" layout="vt" lineGap="5"/> </displayList> </component>
+saved	false	1	false	true	<component id="n73" name="flipHZ" src="t4cr1nry32c" fileName="inspectors/Component1.xml" xy="87,57"/
+child	saved	<?xml version="1.0" encoding="utf-8"?> <component size="47,43"> <displayList> <component id="n73" name="flipHZ" src="dp4f7u" fileName="Button/EmCheckbox_as.xml" pkg="nk9ejx23" xy="0,0" size="47,19" group="ctxgroup"> <Button title="左右"/> </component> <component id="n74" name="flipVT" src="dp4f7u" fileName="Button/EmCheckbox_as.xml" pkg="nk9ejx23" xy="0,24" size="47,19" group="ctxgroup"> <relation target="n73" sidePair="top-bottom"/> <Button title="上下"/> </component> <group id="ctxgroup" name="checks" xy="0,0" size="47,43" advanced="true" layout="vt" lineGap="5"/> </displayList> </component>
+PASS

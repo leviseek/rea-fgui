@@ -112,6 +112,13 @@ POINTER-EXTRACT-INHERITED | 转换含继承尺寸实例的选区 | PARTIAL | E3/
 POINTER-EXTRACT-INTERNAL | 转换组件：选区内部关联 | PARTIAL | E3/E3 | evidence/extract-relations-official.tsv | evidence/extract-relations-native.txt |
 POINTER-EXTRACT-INCOMING | 转换组件：外部对象引用选区 | PARTIAL | E3/E3 | evidence/extract-relations-official.tsv | evidence/extract-relations-native.txt |
 POINTER-EXTRACT-OUTGOING | 转换组件：选区引用外部对象 | PARTIAL | E3/E3 | evidence/extract-relations-official.tsv | evidence/extract-relations-native.txt |
+POINTER-EXTRACT-LAYOUT | 提取后右边缘关联联动 | PARTIAL | E3/E3 | evidence/extract-layout-official.tsv | evidence/extract-layout-native.txt |
+POINTER-EXTRACT-GROUP | 整组转换为组件 | PARTIAL | E3/E3 | evidence/extract-group-official.tsv | evidence/extract-group-native.txt |
+POINTER-EXTRACT-NESTED | 嵌套组转换为组件 | PARTIAL | E3/E3 | evidence/extract-advanced-official.tsv | evidence/extract-advanced-native.txt |
+POINTER-EXTRACT-HORIZONTAL | 横向布局组转换为组件 | PARTIAL | E3/E3 | evidence/extract-advanced-official.tsv | evidence/extract-advanced-native.txt |
+POINTER-EXTRACT-VERTICAL | 纵向布局组转换为组件 | PARTIAL | E3/E3 | evidence/extract-advanced-official.tsv | evidence/extract-advanced-native.txt |
+POINTER-EXTRACT-ROTATE | 旋转实例转换为组件 | PARTIAL | E3/E3 | evidence/extract-advanced-official.tsv | evidence/extract-advanced-native.txt |
+POINTER-EXTRACT-SCALE | 缩放实例转换为组件 | PARTIAL | E3/E3 | evidence/extract-advanced-official.tsv | evidence/extract-advanced-native.txt |
 MENU-assets-ADD | 注册资源命令 | MATCH | E4/E4 | evidence/assets-menu.tsv | evidence/assets-menu.tsv | 官方 Invoke 与原生 click；未核对鼠标入口或卸载后菜单外观
 MENU-assets-ARG | 菜单回调参数 | MATCH | E4/E4 | evidence/assets-menu.tsv | evidence/assets-menu.tsv | 官方 Invoke 与原生 click；未核对鼠标入口或卸载后菜单外观
 MENU-assets-REMOVE | 撤销菜单注册 | MATCH | E4/E4 | evidence/assets-menu.tsv | evidence/assets-menu.tsv | 官方 Invoke 与原生 click；未核对鼠标入口或卸载后菜单外观

@@ -7,7 +7,7 @@
 层次 | 定位
 --- | ---
 工作区冲突回归 | apps/gpui-viewer/src/workspace/tests.rs:826
-窗口全部保存冲突场景 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:2795
+窗口全部保存冲突场景 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:3155
 先检查再提交的入口 | apps/gpui-viewer/src/desktop/drafts.rs:436
 
 在仓库根分别执行：

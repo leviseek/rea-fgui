@@ -192,6 +192,62 @@ impl Workspace {
         op.kind = Some(side.into());
         self.apply(vec![Command::Struct(op)], None)
     }
+    // Commit the directly edited object and any followers as one undo step.
+    pub(super) fn linked_transform(&self, commands: &mut Vec<Command>) -> Result<(), String> {
+        let [Command::Set(op)] = commands.as_slice() else {
+            return Ok(());
+        };
+        let doc = self.doc().ok_or("未打开组件")?;
+        if !doc
+            .elements
+            .iter()
+            .any(|e| e.kind == "relation" && e.attrs.get("target") == Some(&op.element))
+        {
+            return Ok(());
+        }
+        let entry = &self.entries[doc.entry];
+        let mut component = self
+            .project
+            .load_component(&self.project.packages[entry.package], &entry.id)
+            .map_err(|e| e.to_string())?;
+        component
+            .reflow_child(
+                &op.element,
+                op.attrs.get("xy").and_then(|s| pair(s)),
+                op.attrs.get("size").and_then(|s| pair(s)),
+            )
+            .map_err(|e| e.to_string())?;
+        let mut changes = vec![];
+        for (before, after) in doc.elements.iter().zip(component.display_elements()) {
+            if before.id != after.id || before.depth != after.depth {
+                return Err("组件结构已变化，请刷新后重试".into());
+            }
+            if before.depth != 1 || before.id == op.element {
+                continue;
+            }
+            let mut attrs = BTreeMap::new();
+            for key in ["xy", "size"] {
+                if let Some(value) = after
+                    .attrs
+                    .get(key)
+                    .filter(|v| Some(*v) != before.attrs.get(key))
+                {
+                    attrs.insert(key.to_owned(), value.clone());
+                }
+            }
+            if !attrs.is_empty() {
+                changes.push(Command::Set(SetOp {
+                    package: op.package.clone(),
+                    component: op.component.clone(),
+                    element: before.id.clone(),
+                    attrs,
+                    remove: vec![],
+                }));
+            }
+        }
+        commands.extend(changes);
+        Ok(())
+    }
     pub fn resize_root(&mut self, size: [i32; 2]) -> Result<(), String> {
         let mut op = self.layout_op("resize_layout")?;
         op.name = Some(format!("{},{}", size[0], size[1]));

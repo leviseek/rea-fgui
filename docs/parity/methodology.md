@@ -2,6 +2,12 @@
 
 ## 鼠标交互
 
+复杂提取：隔离工程分别运行 `--extract-group nested`、`--extract-group horizontal`、`--extract-group vertical`、`--extract-transform rotate`、`--extract-transform scale`。组布局需 advanced=true。原生用未修改 --handles 副本，运行 extract_nested_group_window、extract_horizontal_group_window、extract_vertical_group_window、extract_rotation_window、extract_scale_window，核对父子 XML、坐标、关联、布局与变换，含撤销重做和重开。纵向组的第二个成员与 n86 重叠，窗口回放在第一成员上右击，核对组 ID。
+
+提取后联动：`--extract-relation layout` 在副本中用 NumericInput 替换 n73，保留原 47×19，官方创建后打开子文档，通过 SetProperty 加宽 12。GPUI `extract_layout_window` 使用相同样本，Alt 拖动右侧手柄，核对对象位置、实际命中宽度（105−70=35）、撤销重做与重开。原 EmCheckbox_as 未能通过属性改宽，不能视为通过。
+
+整组：`--extract-group` 给 n73、n74 添加组 ctxgroup，官方 API 预选组，在成员上冒泡右键并创建。GPUI `extract_group_window` 点击成员选组、右键转换，核对父子 XML 与历史。
+
 关联迁移：在隔离副本分别执行 `PYTHONUTF8=1 python scripts/gpui_parity_probe.py --extract-relation internal`、`incoming`、`outgoing`，选区依次为 n73+n74、n71+n73、n71+n74。保存后对照父子 XML 中 n74 指向 n73 的 left-right 关联。原生以未改写的 --handles 副本运行 `extract_relations_window`，验证两种跨边界操作禁用且直接调用拒绝，内部关联随选区迁入新组件，撤销重做及重开后复核。
 
 继承尺寸转换：`PYTHONUTF8=1 python scripts/gpui_parity_probe.py --extract-inherited` 在新副本选择 n71、n72。用未改写的 --handles 副本运行 `extract_inherited_window`，核对新组件包围框、实例坐标、撤销重做、保存重开及源组件字节。

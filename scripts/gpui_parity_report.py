@@ -50,7 +50,7 @@ def report(tables,check,assets):
     def atom(key,old,title,entry,ref,steps,expected,actual,gap,code,status='UNKNOWN',priority='P1',oe='E1',ne='E2',test='',pre='已打开隔离工程副本'):
         if test.endswith('.py'):
             if not (BASE/'scripts'/test).is_file():raise ValueError(test)
-        elif test in ('pointer_menu_window','reveal_source_window','library_context_window','image_hover_window','stage_hover_window','resize_handles_window','resize_inherited_window','context_targets_window','exchange_position_window','replace_instance_window','replace_button_window','replace_bindings_window','extract_component_window','extract_rollback_window','extract_inherited_window','extract_relations_window'):
+        elif test in ('pointer_menu_window','reveal_source_window','library_context_window','image_hover_window','stage_hover_window','resize_handles_window','resize_inherited_window','context_targets_window','exchange_position_window','replace_instance_window','replace_button_window','replace_bindings_window','extract_component_window','extract_rollback_window','extract_inherited_window','extract_relations_window','extract_layout_window','extract_group_window','extract_nested_group_window','extract_horizontal_group_window','extract_vertical_group_window','extract_rotation_window','extract_scale_window'):
             if 'fn '+test+'(' not in read(BASE/(desk+'/stage/window_tests.rs')):raise ValueError(test)
         elif test and test not in read(BASE/(ws+'/tests.rs')):raise ValueError(test)
         add(dict(id=key,legacy_id=old,module=legacy[old]['title'],feature=title,official_entry=entry,official_evidence=ref,prerequisites=pre,steps=steps,expected=expected,native_entry=legacy[old]['entry'],native_source=code,actual=actual,gap=gap,status=status,priority=priority,official_level=oe,native_level=ne,test_refs=test,acceptance=expected if oe in ('E3','E4') else steps+'；对照双方结果，补录官方实测后判定',dependencies=[]))
@@ -763,7 +763,7 @@ P05:28=发布当前包 208=仅发布定义'''
                 'cancel=clean created=Component1.xml parent=draft n71=4,6 selection=1','undo=ok redo=ok reopen=125x44 n71=0,0 n76=83,24 pkg=nk9ejx23',
                 'rejected-parent=rolled-back reference=blocked','2 passed; 0 failed'))):
         raise ValueError('review component extraction captures')
-    atom('POINTER-EXTRACT','C05','右键转换为组件','ImagePropsPanel / n71 n76',extract_ref,'详见 methodology.md，回放 extract_component_window 和 extract_rollback_window','双选提取成 125×44 的同包组件，子文件先写、父文档待保存','确认、取消、资源冲突、回滚、撤销重做及重开验证通过','主干同目录，另验组件继承尺寸；另验内部关联；变换、组及跨边界关联受限。撤销保留新资源，未对比官方撤销',source(ws+'/extract.rs','pub fn extract_component('),'PARTIAL','P1','E3','E3','extract_component_window')
+    atom('POINTER-EXTRACT','C05','右键转换为组件','ImagePropsPanel / n71 n76',extract_ref,'详见 methodology.md，回放 extract_component_window 和 extract_rollback_window','双选提取成 125×44 的同包组件，子文件先写、父文档待保存','确认、取消、资源冲突、回滚、撤销重做及重开验证通过','主干同目录，另验组件继承尺寸；另验内部关联；变换、复杂组及跨边界关联受限。撤销保留新资源，未对比官方撤销',source(ws+'/extract.rs','pub fn extract_component('),'PARTIAL','P1','E3','E3','extract_component_window')
     tables['features'][-1].update(native_evidence=extract_native,native_entry='GPUI VisualTestContext')
     inherited_ref='evidence/extract-inherited-official.tsv'
     inherited_replay='evidence/extract-inherited-native.txt'
@@ -796,8 +796,54 @@ P05:28=发布当前包 208=仅发布定义'''
         inside=case=='internal'
         marker='internal=n74->n73 side=left-right size=105x19 n74=58,0 title=上下 undo=ok redo=ok reopen=ok' if inside else f'boundary=n71+{member} menu=disabled execution=blocked parent=clean registry=unchanged'
         if marker not in rel_replay:raise ValueError('review native relation '+case)
-        atom('POINTER-EXTRACT-'+key,'C05','转换组件：'+{'internal':'选区内部关联','incoming':'外部对象引用选区','outgoing':'选区引用外部对象'}[case],'ImagePropsPanel / '+case,relation_ref,'运行 --extract-relation '+case+' 和 extract_relations_window',expected,'新组件保留关联、标题，撤销重做与重开通过' if inside else '菜单禁用，调用拒绝，文件与清单不变','仅验 left-right；未测运行时联动' if inside else '有意拒绝有损转换，不自动改绑',source(ws+'/extract.rs','fn check_extraction_links('),'PARTIAL','P1','E3','E3','extract_relations_window')
+        atom('POINTER-EXTRACT-'+key,'C05','转换组件：'+{'internal':'选区内部关联','incoming':'外部对象引用选区','outgoing':'选区引用外部对象'}[case],'ImagePropsPanel / '+case,relation_ref,'运行 --extract-relation '+case+' 和 extract_relations_window',expected,'新组件保留关联、标题，撤销重做与重开通过' if inside else '菜单禁用，调用拒绝，文件与清单不变','仅验 left-right，编辑器联动另见 POINTER-EXTRACT-LAYOUT' if inside else '有意拒绝有损转换，不自动改绑',source(ws+'/extract.rs','fn check_extraction_links('),'PARTIAL','P1','E3','E3','extract_relations_window')
         tables['features'][-1].update(native_evidence=relation_native,native_entry='GPUI VisualTestContext')
+    layout_ref='evidence/extract-layout-official.tsv'
+    layout_replay='evidence/extract-layout-native.txt'
+    layout_rows=read(OUT/layout_ref).splitlines()
+    layout_native=read(OUT/layout_replay)
+    if (layout_rows[-1]!='PASS' or 'layout\tbefore\t0.0\t47.0\t58.0\t47.0\t11.0\tfalse\t58,0' not in layout_rows or
+            'layout\twidened\t0.0\t59.0\t70.0\t47.0\t11.0\ttrue\t58,0' not in layout_rows or
+            'layout\tsaved\t0.0\t59.0\t70.0\t47.0\t11.0\tfalse\t70,0' not in layout_rows or
+            'LAYOUT n73=47->59 n74=58->70 gap=11 hit=ok undo=ok redo=ok reopen=ok' not in layout_native or
+            'extract_layout_window ... ok' not in layout_native):
+        raise ValueError('review extracted layout captures')
+    atom('POINTER-EXTRACT-LAYOUT','C05','提取后右边缘关联联动','NumericInput n73 / n74',layout_ref,'--extract-relation layout 与 extract_layout_window','目标加宽 12，关联对象右移 12，间距保持 11','手柄拖动、命中范围、一步撤销、重做和重开通过','官方 SetProperty，未验官方手柄；原复选框未能改宽，使用 NumericInput 对照',source(ws+'/relations.rs','fn linked_transform('),'PARTIAL','P1','E3','E3','extract_layout_window')
+    tables['features'][-1].update(native_evidence=layout_replay,native_entry='GPUI VisualTestContext')
+    group_ref='evidence/extract-group-official.tsv'
+    group_replay='evidence/extract-group-native.txt'
+    grouped=read(OUT/group_ref).splitlines()
+    group_native=read(OUT/group_replay)
+    group_child=next(l for l in grouped if l.startswith('child\tsaved\t'))
+    if (grouped[-1]!='PASS' or group_child.count('group="ctxgroup"')!=2 or 'target="n73" sidePair="left-right"' not in group_child or
+            '<group id="ctxgroup" name="checks" xy="0,0" size="105,19"' not in group_child or
+            'GROUP member-only=blocked locked-member=blocked registry=unchanged' not in group_native or
+            'GROUP instance=n73 size=105x19 members=0,0;58,0 group=preserved relation=ok undo=ok redo=ok reopen=ok' not in group_native or
+            'extract_group_window ... ok' not in group_native):
+        raise ValueError('review group extraction captures')
+    atom('POINTER-EXTRACT-GROUP','C05','整组转换为组件','ImagePropsPanel / ctxgroup',group_ref,'--extract-group 与 extract_group_window','整组提取，保留组节点、成员属性及关联','画布点成员选择组，右键提取、撤销重做、保存重开通过','限普通单层组；官方预选组，未验自然点选或自动布局',source(ws+'/extract.rs','fn extraction('),'PARTIAL','P1','E3','E3','extract_group_window')
+    tables['features'][-1].update(native_evidence=group_replay,native_entry='GPUI VisualTestContext')
+    advanced_ref='evidence/extract-advanced-official.tsv'
+    advanced_capture='evidence/extract-advanced-native.txt'
+    advanced=read(OUT/advanced_ref)
+    replay=read(OUT/advanced_capture)
+    variants=[('nested','嵌套组','105,19','58,0','group="innerGroup"','extract_nested_group_window'),
+              ('horizontal','横向布局组','105,19','58,0','layout="hz" colGap="11"','extract_horizontal_group_window'),
+              ('vertical','纵向布局组','47,43','0,24','layout="vt" lineGap="5"','extract_vertical_group_window'),
+              ('rotate','旋转实例','125,44','83,24','rotation="30"','extract_rotation_window'),
+              ('scale','缩放实例','125,44','83,24','scale="1.5,2"','extract_scale_window')]
+    for case,title,size,xy,attribute,test in variants:
+        lines=advanced.split('case\t'+case+'\n',1)[1].split('case\t',1)[0].splitlines()
+        child=next(l for l in lines if l.startswith('child\tsaved\t'))
+        if case in ('rotate','scale'):
+            marker='TRANSFORM '+attribute.replace('"','')+' component=125x44 n76=83,24 size=42,20 history=ok reopen=ok'
+        else:
+            marker=f'GROUP mode={case} size={size} n74={xy} hierarchy=ok relation=ok history=ok reopen=ok'
+        if (lines[-1]!='PASS' or f'<component size="{size}">' not in child or f'xy="{xy}"' not in child or
+                attribute not in child or marker not in replay or test+' ... ok' not in replay):
+            raise ValueError('review extraction '+case)
+        atom('POINTER-EXTRACT-'+case.upper(),'C05',title+'转换为组件','ImagePropsPanel / '+case,advanced_ref,'见 methodology.md，运行 '+test,'保留层级或变换，提取尺寸 '+size,'画布右键提取，撤销重做及保存重开通过','已验固定样本的文档结构和坐标，未验布局重排和变换后像素',source(ws+'/extract.rs','fn extraction('),'PARTIAL','P1','E3','E3',test)
+        tables['features'][-1].update(native_evidence=advanced_capture,native_entry='GPUI VisualTestContext')
     menuref='evidence/assets-menu.tsv'
     events=['asset-added','asset-click:string:rea_parity_asset','asset-removed']
     if read(OUT/menuref).splitlines() != (['official\tversion\t6.1.4']+['official\t'+s for s in events+['PASS']]+['native\t'+s for s in events]):

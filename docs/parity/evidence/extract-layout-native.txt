@@ -1,0 +1,2 @@
+LAYOUT n73=47->59 n74=58->70 gap=11 hit=ok undo=ok redo=ok reopen=ok
+test desktop::stage::window_tests::extract_layout_window ... ok

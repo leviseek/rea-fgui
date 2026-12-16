@@ -2043,7 +2043,24 @@ async fn extract_inherited_window(cx: &mut gpui::TestAppContext) {
     run_extract_window(cx, true);
 }
 
+#[gpui::test]
+#[ignore = "requires unmodified Builder UI probe"]
+async fn extract_rotation_window(cx: &mut gpui::TestAppContext) {
+    run_transform_window(cx, false, Some(("rotation", "30")));
+}
+#[gpui::test]
+#[ignore = "requires unmodified Builder UI probe"]
+async fn extract_scale_window(cx: &mut gpui::TestAppContext) {
+    run_transform_window(cx, false, Some(("scale", "1.5,2")));
+}
 fn run_extract_window(cx: &mut gpui::TestAppContext, inherited: bool) {
+    run_transform_window(cx, inherited, None);
+}
+fn run_transform_window(
+    cx: &mut gpui::TestAppContext,
+    inherited: bool,
+    transform: Option<(&str, &str)>,
+) {
     let second = if inherited { "n72" } else { "n76" };
     let local = if inherited { "83,0" } else { "83,24" };
     let initial = if inherited { "87,6" } else { "87,30" };
@@ -2058,6 +2075,16 @@ fn run_extract_window(cx: &mut gpui::TestAppContext, inherited: bool) {
     let path = tmp
         .path()
         .join("assets/Builder/inspectors/ImagePropsPanel.xml");
+    if let Some((key, value)) = transform {
+        let xml = fs::read_to_string(&path).unwrap();
+        let tag = r#"<component id="n76""#;
+        assert_eq!(xml.matches(tag).count(), 1);
+        fs::write(
+            &path,
+            xml.replacen(tag, &format!(r#"{tag} {key}="{value}""#), 1),
+        )
+        .unwrap();
+    }
     let original = fs::read(&path).unwrap();
     let project = fgui_model::Project::open(tmp.path()).unwrap();
     let (editor, cx) = cx.add_window_view(|window, cx| {
@@ -2225,6 +2252,13 @@ fn run_extract_window(cx: &mut gpui::TestAppContext, inherited: bool) {
     assert_eq!(nodes[1].attrs["xy"], local);
     assert_eq!(nodes[1].attrs["pkg"], "nk9ejx23");
     assert_eq!(nodes[1].attrs["src"], source_id);
+    if let Some((key, value)) = transform {
+        assert_eq!(nodes[1].attrs[key], value);
+        assert_eq!(nodes[1].attrs["size"], "42,20");
+        println!(
+            "TRANSFORM {key}={value} component=125x44 n76=83,24 size=42,20 history=ok reopen=ok"
+        );
+    }
     if inherited {
         assert!(!nodes[1].attrs.contains_key("size"));
         assert_eq!(fs::read(&source_path).unwrap(), source_bytes);
@@ -2283,10 +2317,27 @@ async fn extract_rollback_window(_cx: &mut gpui::TestAppContext) {
 #[gpui::test]
 #[ignore = "requires unmodified Builder UI probe"]
 async fn extract_relations_window(cx: &mut gpui::TestAppContext) {
+    relation_window(cx, false);
+}
+#[gpui::test]
+#[ignore = "requires unmodified Builder UI probe"]
+async fn extract_layout_window(cx: &mut gpui::TestAppContext) {
+    relation_window(cx, true);
+}
+fn relation_window(cx: &mut gpui::TestAppContext, layout: bool) {
     let tmp = isolated_builder_panel();
     let path = tmp
         .path()
         .join("assets/Builder/inspectors/ImagePropsPanel.xml");
+    if layout {
+        let raw = fs::read_to_string(&path).unwrap().replace("\r\n", "\n");
+        let before = r#"<component id="n73" name="flipHZ" src="dp4f7u" fileName="Button/EmCheckbox_as.xml" pkg="nk9ejx23" xy="87,57" size="47,19">
+      <Button title="左右"/>
+    </component>"#;
+        let after = r#"<component id="n73" name="flipHZ" src="au3n69" fileName="Input/NumericInput.xml" pkg="nk9ejx23" xy="87,57" size="47,19"/>"#;
+        assert_eq!(raw.matches(before).count(), 1);
+        fs::write(&path, raw.replace(before, after)).unwrap();
+    }
     let original = fs::read(&path).unwrap();
     let project = fgui_model::Project::open(tmp.path()).unwrap();
     let (editor, cx) = cx.add_window_view(|window, cx| {
@@ -2462,6 +2513,315 @@ async fn extract_relations_window(cx: &mut gpui::TestAppContext) {
     let nodes = extracted.display_elements();
     assert_link(&nodes, "58,0");
     println!("REL internal=n74->n73 side=left-right size=105x19 n74=58,0 title=上下 undo=ok redo=ok reopen=ok");
+    if !layout {
+        return;
+    }
+    let child_id = instance.attrs["src"].clone();
+    let child_path = extracted.path.clone();
+    let before_child = fs::read(&child_path).unwrap();
+    editor.update_in(cx, |v, _, cx| {
+        let idx = v.ws.entries.iter().position(|e| e.id == child_id).unwrap();
+        v.ws.open(idx).unwrap();
+        let index =
+            v.ws.doc()
+                .unwrap()
+                .elements
+                .iter()
+                .position(|e| e.id == "n73")
+                .unwrap();
+        v.ws.select_only(index);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let measure = |cx: &mut gpui::VisualTestContext, width: i32, x: i32| {
+        editor.read_with(cx, |v, _| {
+            let doc = v.ws.doc().unwrap();
+            let stage = &v.preview.stage;
+            let left = doc.elements.iter().find(|e| e.id == "n73").unwrap();
+            assert_eq!(left.attrs["size"], format!("{width},19"), "{}", v.status);
+            assert_link(&doc.elements, &format!("{x},0"));
+            let follower = doc.elements.iter().find(|e| e.id == "n74").unwrap();
+            assert_eq!(follower.attrs["size"], "47,19");
+            assert_eq!(x - width, 11);
+            // HitMap clips the follower to the child's 105px viewport.
+            assert_eq!(stage.hits.rect(1).unwrap(), [x, 0, (105 - x).min(47), 19]);
+            let tr = stage.transform();
+            let a = tr.rect([0., 0., width as f32, 19.]);
+            (point(a.right(), a.center().y), tr.scale)
+        })
+    };
+    let (handle, scale) = measure(cx, 47, 58);
+    let alt = Modifiers {
+        alt: true,
+        ..Default::default()
+    };
+    let end = point(handle.x + px(12. * scale), handle.y);
+    cx.simulate_mouse_move(handle, None, Modifiers::default());
+    cx.simulate_mouse_down(handle, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_move(end, Some(MouseButton::Left), alt);
+    cx.simulate_mouse_up(end, MouseButton::Left, alt);
+    cx.run_until_parked();
+    measure(cx, 59, 70);
+    assert_eq!(fs::read(&child_path).unwrap(), before_child);
+    editor.update_in(cx, |v, _, cx| v.history(false, cx));
+    cx.run_until_parked();
+    measure(cx, 47, 58);
+    editor.update_in(cx, |v, _, cx| v.history(true, cx));
+    cx.run_until_parked();
+    measure(cx, 59, 70);
+    editor.update_in(cx, |v, _, cx| {
+        v.ws.flush_tabs(&[v.ws.active]).unwrap();
+        cx.notify();
+    });
+    let reopened = fgui_model::Project::open(tmp.path()).unwrap();
+    let child = reopened
+        .load_component(reopened.package("Builder").unwrap(), &child_id)
+        .unwrap();
+    assert_link(&child.display_elements(), "70,0");
+    assert_eq!(child.display_elements()[0].attrs["size"], "59,19");
+    println!("LAYOUT n73=47->59 n74=58->70 gap=11 hit=ok undo=ok redo=ok reopen=ok");
+}
+
+#[gpui::test]
+#[ignore = "requires unmodified Builder UI probe"]
+async fn extract_group_window(cx: &mut gpui::TestAppContext) {
+    group_window(cx, "plain");
+}
+#[gpui::test]
+#[ignore = "requires unmodified Builder UI probe"]
+async fn extract_nested_group_window(cx: &mut gpui::TestAppContext) {
+    group_window(cx, "nested");
+}
+#[gpui::test]
+#[ignore = "requires unmodified Builder UI probe"]
+async fn extract_horizontal_group_window(cx: &mut gpui::TestAppContext) {
+    group_window(cx, "horizontal");
+}
+#[gpui::test]
+#[ignore = "requires unmodified Builder UI probe"]
+async fn extract_vertical_group_window(cx: &mut gpui::TestAppContext) {
+    group_window(cx, "vertical");
+}
+fn group_window(cx: &mut gpui::TestAppContext, mode: &str) {
+    let vertical = mode == "vertical";
+    let bounds = if vertical { "47,43" } else { "105,19" };
+    let second = if vertical { "0,24" } else { "58,0" };
+    let group_id = if mode == "nested" {
+        "innerGroup"
+    } else {
+        "ctxgroup"
+    };
+    let tmp = isolated_builder_panel();
+    let path = tmp
+        .path()
+        .join("assets/Builder/inspectors/ImagePropsPanel.xml");
+    let mut raw = fs::read_to_string(&path).unwrap();
+    for id in ["n73", "n74"] {
+        let tag = format!(r#"<component id="{id}""#);
+        raw = raw.replacen(&tag, &format!(r#"{tag} group="{group_id}""#), 1);
+    }
+    raw = raw.replace(
+        "</displayList>",
+        r#"  <group id="ctxgroup" name="checks" xy="87,57" size="105,19"/>
+  </displayList>"#,
+    );
+    if mode == "nested" {
+        raw = raw.replace(
+            r#"<group id="ctxgroup""#,
+            r#"<group id="innerGroup" name="inner" xy="87,57" size="105,19" group="ctxgroup"/>
+    <group id="ctxgroup""#,
+        );
+    } else if mode == "horizontal" {
+        raw = raw.replace(
+            r#"<group id="ctxgroup""#,
+            r#"<group advanced="true" layout="hz" colGap="11" id="ctxgroup""#,
+        );
+    }
+    if vertical {
+        raw = raw
+            .replace(r#"xy="145,57""#, r#"xy="87,81""#)
+            .replace("left-right", "top-bottom")
+            .replace(
+                r#"<group id="ctxgroup""#,
+                r#"<group advanced="true" layout="vt" lineGap="5" id="ctxgroup""#,
+            )
+            .replace(r#"size="105,19""#, r#"size="47,43""#);
+    }
+    fs::write(&path, raw.as_bytes()).unwrap();
+    let reg = tmp.path().join("assets/Builder/package.xml");
+    let before = fs::read(&reg).unwrap();
+    for locked in [false, true] {
+        let xml = if locked {
+            raw.replacen("id=\"n74\"", "id=\"n74\" locked=\"true\"", 1)
+        } else {
+            raw.clone()
+        };
+        fs::write(&path, &xml).unwrap();
+        let mut ws = Workspace::editor(fgui_model::Project::open(tmp.path()).unwrap());
+        let idx = ws.entries.iter().position(|e| e.id == "pstgu6v").unwrap();
+        ws.open(idx).unwrap();
+        let id = if locked { "ctxgroup" } else { "n73" };
+        let row = ws
+            .doc()
+            .unwrap()
+            .elements
+            .iter()
+            .position(|e| e.id == id)
+            .unwrap();
+        ws.select_only(row);
+        assert!(!ws.can_extract_component());
+        assert!(ws.extract_component("BlockedGroup").is_err());
+        assert!(!ws.any_dirty());
+        assert_eq!(fs::read_to_string(&path).unwrap(), xml);
+        assert_eq!(fs::read(&reg).unwrap(), before);
+        assert!(!path.with_file_name("BlockedGroup.xml").exists());
+    }
+    fs::write(&path, &raw).unwrap();
+    println!("GROUP member-only=blocked locked-member=blocked registry=unchanged");
+    let project = fgui_model::Project::open(tmp.path()).unwrap();
+    let (editor, cx) = cx.add_window_view(|window, cx| {
+        let mut v = Editor::new(Workspace::editor(project), window, cx);
+        let i = v.ws.entries.iter().position(|e| e.id == "pstgu6v").unwrap();
+        v.ws.open(i).unwrap();
+        v.ws.clear_selection();
+        v
+    });
+    cx.simulate_resize(size(px(1320.), px(800.)));
+    cx.run_until_parked();
+    let center = |id: &str| {
+        editor.read_with(cx, |v, _| {
+            let d = v.ws.doc().unwrap();
+            let stage = &v.preview.stage;
+            let i = d
+                .elements
+                .iter()
+                .filter(|e| e.depth == 1)
+                .position(|e| e.id == id)
+                .unwrap();
+            stage
+                .transform()
+                .rect(stage.hits.rect(i).unwrap().map(|v| v as f32))
+                .center()
+        })
+    };
+    let a = center("n73");
+    // In the vertical fixture n86 occludes the second member. Right-click the exposed first member.
+    let b = if vertical { a } else { center("n74") };
+
+    let click = |cx: &mut gpui::VisualTestContext, label: &'static str| {
+        let pos = cx
+            .debug_bounds(label)
+            .unwrap_or_else(|| panic!("missing {label}"))
+            .center();
+        cx.simulate_mouse_move(pos, None, Modifiers::default());
+        cx.simulate_click(pos, Modifiers::default());
+        cx.run_until_parked();
+    };
+    let open = |cx: &mut gpui::VisualTestContext| {
+        cx.simulate_mouse_move(b, None, Modifiers::default());
+        cx.simulate_mouse_down(b, MouseButton::Right, Modifiers::default());
+        cx.simulate_mouse_up(b, MouseButton::Right, Modifiers::default());
+        cx.run_until_parked();
+        editor.read_with(cx, |v, _| {
+            let doc = v.ws.doc().unwrap();
+            assert_eq!(doc.elements[doc.node].id, "ctxgroup");
+        });
+        click(cx, "context-extract");
+    };
+
+    cx.simulate_click(a, Modifiers::default());
+    cx.run_until_parked();
+    assert!(editor.read_with(cx, |v, _| v.ws.doc().unwrap().group_selected()));
+    open(cx);
+    assert!(
+        editor.read_with(cx, |v, _| v.extracting.is_some()),
+        "group extraction disabled"
+    );
+    click(cx, "extract-confirm");
+    assert_eq!(fs::read_to_string(&path).unwrap(), raw);
+    let check = |cx: &mut gpui::VisualTestContext| {
+        editor.read_with(cx, |v, _| {
+            let doc = v.ws.doc().unwrap();
+            let e = &doc.elements[doc.node];
+            assert_eq!(e.id, "n73", "{} {:?}", v.status, v.extracting);
+            assert_eq!(e.kind, "component");
+            assert_eq!(e.attrs["xy"], "87,57");
+            assert_eq!(e.attrs["fileName"], "inspectors/Component1.xml");
+            assert!(!doc
+                .elements
+                .iter()
+                .any(|e| e.attrs.get("group").is_some_and(|g| g == "ctxgroup")));
+        })
+    };
+    check(cx);
+    editor.update_in(cx, |v, _, cx| v.history(false, cx));
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| {
+        let doc = v.ws.doc().unwrap();
+        assert_eq!(
+            doc.elements
+                .iter()
+                .filter(|e| e.attrs.get("group").is_some_and(|s| s == group_id))
+                .count(),
+            2
+        );
+        assert!(doc
+            .elements
+            .iter()
+            .any(|e| e.id == "ctxgroup" && e.kind == "group"));
+    });
+    editor.update_in(cx, |v, _, cx| v.history(true, cx));
+    cx.run_until_parked();
+    check(cx);
+    editor.update_in(cx, |v, _, cx| {
+        v.ws.flush_tabs(&[v.ws.active]).unwrap();
+        cx.notify();
+    });
+    let project = fgui_model::Project::open(tmp.path()).unwrap();
+    let pkg = project.package("Builder").unwrap();
+    let parent = project
+        .load_component(pkg, "pstgu6v")
+        .unwrap()
+        .display_elements();
+    let instance = parent.iter().find(|e| e.id == "n73").unwrap();
+    let extracted = project.load_component(pkg, &instance.attrs["src"]).unwrap();
+    assert_eq!(extracted.doc.root.attr("size"), Some(bounds));
+    let nodes = extracted.display_elements();
+    for (id, xy) in [("n73", "0,0"), ("n74", second)] {
+        let member = nodes.iter().find(|e| e.id == id).unwrap();
+        assert_eq!(member.attrs["xy"], xy);
+        assert_eq!(
+            member.attrs.get("group").map(String::as_str),
+            Some(group_id)
+        );
+    }
+    assert!(!parent.iter().any(|e| e.id == "ctxgroup" || e.id == "n74"));
+    let group = nodes
+        .iter()
+        .find(|e| e.id == "ctxgroup" && e.kind == "group")
+        .unwrap();
+    assert_eq!(group.attrs["xy"], "0,0");
+    assert_eq!(group.attrs["size"], bounds);
+    if mode == "nested" {
+        let inner = nodes.iter().find(|e| e.id == "innerGroup").unwrap();
+        assert_eq!(inner.attrs["group"], "ctxgroup");
+        assert_eq!(inner.attrs["xy"], "0,0");
+    } else if mode != "plain" {
+        assert_eq!(group.attrs["advanced"], "true");
+        assert_eq!(group.attrs["layout"], if vertical { "vt" } else { "hz" });
+        assert_eq!(
+            group.attrs[if vertical { "lineGap" } else { "colGap" }],
+            if vertical { "5" } else { "11" }
+        );
+    }
+    assert!(nodes.iter().any(|e| e.kind == "relation"
+        && e.attrs["target"] == "n73"
+        && e.attrs["sidePair"] == if vertical { "top-bottom" } else { "left-right" }));
+    if mode == "plain" {
+        println!("GROUP instance=n73 size=105x19 members=0,0;58,0 group=preserved relation=ok undo=ok redo=ok reopen=ok");
+    } else {
+        println!("GROUP mode={mode} size={bounds} n74={second} hierarchy=ok relation=ok history=ok reopen=ok");
+    }
 }
 
 fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &Path) {

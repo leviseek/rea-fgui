@@ -1,0 +1,14 @@
+version	6.1.4	ui://2pshu6oipstgu6v
+before	n73	87.0	57.0	47.0	19.0	false	2	87,57
+before	n74	145.0	57.0	47.0	19.0	false	2	145,57
+command	createCom	转换为组件	false	2
+dialog	3	false	2
+created	true	1	true	true	-
+child	created	<?xml version="1.0" encoding="utf-8"?> <component size="105,19"> <displayList> <component id="n73" name="flipHZ" src="au3n69" fileName="Input/NumericInput.xml" pkg="nk9ejx23" xy="0,0" size="47,19"/> <component id="n74" name="flipVT" src="dp4f7u" fileName="Button/EmCheckbox_as.xml" pkg="nk9ejx23" xy="58,0" size="47,19"> <relation target="n73" sidePair="left-right"/> <Button title="上下"/> </component> </displayList> </component>
+saved	false	1	false	true	<component id="n73" name="flipHZ" src="q1x31nry32c" fileName="inspectors/Component1.xml" xy="87,57"/
+child	saved	<?xml version="1.0" encoding="utf-8"?> <component size="105,19"> <displayList> <component id="n73" name="flipHZ" src="au3n69" fileName="Input/NumericInput.xml" pkg="nk9ejx23" xy="0,0" size="47,19"/> <component id="n74" name="flipVT" src="dp4f7u" fileName="Button/EmCheckbox_as.xml" pkg="nk9ejx23" xy="58,0" size="47,19"> <relation target="n73" sidePair="left-right"/> <Button title="上下"/> </component> </displayList> </component>
+layout	before	0.0	47.0	58.0	47.0	11.0	false	58,0
+layout	immediate	0.0	59.0	70.0	47.0	11.0	false	58,0
+layout	widened	0.0	59.0	70.0	47.0	11.0	true	58,0
+layout	saved	0.0	59.0	70.0	47.0	11.0	false	70,0
+PASS

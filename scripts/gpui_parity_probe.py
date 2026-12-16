@@ -71,7 +71,9 @@ def main():
     mode.add_argument('--create-component',action='store_true')
     mode.add_argument('--confirm-component',action='store_true')
     mode.add_argument('--extract-inherited',action='store_true')
-    mode.add_argument('--extract-relation',choices=['internal','incoming','outgoing'])
+    mode.add_argument('--extract-group',nargs='?',const='plain',choices=['plain','nested','horizontal','vertical'])
+    mode.add_argument('--extract-transform',choices=['rotate','scale'])
+    mode.add_argument('--extract-relation',choices=['internal','incoming','outgoing','layout'])
     mode.add_argument('--replace',action='store_true')
     mode.add_argument('--replace-button',action='store_true')
     mode.add_argument('--replace-bindings',action='store_true')
@@ -109,10 +111,43 @@ def main():
         script=PLUGIN.split('local function probe()')[0]+(ROOT/'scripts/parity_button.lua').read_text(encoding='utf-8')
     if args.replace:
         script=PLUGIN.split('local function probe()')[0]+(ROOT/'scripts/parity_replace.lua').read_text(encoding='utf-8')
-    if args.create_component or args.confirm_component or args.extract_inherited or args.extract_relation:
+    if args.extract_group:
+        panel=copy/'assets/Builder/inspectors/ImagePropsPanel.xml'
+        raw=panel.read_text(encoding='utf-8')
+        inner='innerGroup' if args.extract_group=='nested' else 'ctxgroup'
+        for ident in ('n73','n74'):
+            raw=raw.replace('<component id="'+ident+'"','<component id="'+ident+'" group="'+inner+'"',1)
+        groups=''
+        if args.extract_group=='nested':
+            groups+='  <group id="innerGroup" name="inner" xy="87,57" size="105,19" group="ctxgroup"/>\n'
+        attrs=''
+        bounds='105,19'
+        if args.extract_group=='horizontal':
+            attrs=' advanced="true" layout="hz" colGap="11"'
+        if args.extract_group=='vertical':
+            attrs=' advanced="true" layout="vt" lineGap="5"'
+            bounds='47,43'
+            raw=raw.replace('xy="145,57"','xy="87,81"',1).replace('sidePair="left-right"','sidePair="top-bottom"',1)
+        groups+='  <group id="ctxgroup" name="checks" xy="87,57" size="'+bounds+'"'+attrs+'/>\n'
+        panel.write_text(raw.replace('</displayList>',groups+'  </displayList>'),encoding='utf-8')
+    if args.extract_transform:
+        panel=copy/'assets/Builder/inspectors/ImagePropsPanel.xml'
+        raw=panel.read_text(encoding='utf-8')
+        transform={'rotate':'rotation="30"','scale':'scale="1.5,2"'}[args.extract_transform]
+        panel.write_text(raw.replace('<component id="n76"','<component id="n76" '+transform,1),encoding='utf-8')
+    if args.create_component or args.confirm_component or args.extract_inherited or args.extract_relation or args.extract_group or args.extract_transform:
         flag='false' if args.create_component else 'true'
-        first,second={'internal':('n73','n74'),'incoming':('n71','n73'),'outgoing':('n71','n74')}.get(args.extract_relation,('n71','n72' if args.extract_inherited else 'n76'))
-        script=PLUGIN.split('local function probe()')[0]+f'local CREATE_CONFIRMED={flag}\nlocal FIRST_ID="{first}"\nlocal SECOND_ID="{second}"\n'+(ROOT/'scripts/parity_create_component.lua').read_text(encoding='utf-8')
+        first,second={'layout':('n73','n74'),'internal':('n73','n74'),'incoming':('n71','n73'),'outgoing':('n71','n74')}.get(args.extract_relation,('n71','n72' if args.extract_inherited else 'n76'))
+        if args.extract_relation=='layout':
+            panel=copy/'assets/Builder/inspectors/ImagePropsPanel.xml'
+            raw=panel.read_text(encoding='utf-8')
+            before='<component id="n73" name="flipHZ" src="dp4f7u" fileName="Button/EmCheckbox_as.xml" pkg="nk9ejx23" xy="87,57" size="47,19">\n      <Button title="左右"/>\n    </component>'
+            after='<component id="n73" name="flipHZ" src="au3n69" fileName="Input/NumericInput.xml" pkg="nk9ejx23" xy="87,57" size="47,19"/>'
+            if raw.count(before)!=1:raise ValueError('unexpected layout sample')
+            panel.write_text(raw.replace(before,after),encoding='utf-8')
+        layout='true' if args.extract_relation=='layout' else 'false'
+        if args.extract_group:first,second='ctxgroup','n74'
+        script=PLUGIN.split('local function probe()')[0]+f'local CREATE_CONFIRMED={flag}\nlocal VERIFY_LAYOUT={layout}\nlocal FIRST_ID="{first}"\nlocal SECOND_ID="{second}"\n'+(ROOT/'scripts/parity_create_component.lua').read_text(encoding='utf-8')
     if args.exchange:
         script=PLUGIN.split('local function probe()')[0]+(ROOT/'scripts/parity_exchange.lua').read_text(encoding='utf-8')
     if args.context:

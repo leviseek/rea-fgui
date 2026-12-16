@@ -865,7 +865,7 @@ impl Workspace {
         {
             return Err("文档或选区已改变，已取消操作".into());
         }
-        let commands: Vec<_> = start
+        let mut commands: Vec<_> = start
             .changes(delta, edge)?
             .into_iter()
             .map(Command::Set)
@@ -879,6 +879,7 @@ impl Workspace {
             };
             self.save_gear("gearXY", op.attrs.get("xy").ok_or("仅支持按页移动")?)?;
         } else {
+            self.linked_transform(&mut commands)?;
             self.apply(commands, None)?;
         }
         Ok(true)

@@ -1,0 +1,3 @@
+GROUP member-only=blocked locked-member=blocked registry=unchanged
+GROUP instance=n73 size=105x19 members=0,0;58,0 group=preserved relation=ok undo=ok redo=ok reopen=ok
+test desktop::stage::window_tests::extract_group_window ... ok

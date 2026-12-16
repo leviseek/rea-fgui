@@ -1,0 +1,11 @@
+GROUP mode=horizontal size=105,19 n74=58,0 hierarchy=ok relation=ok history=ok reopen=ok
+GROUP mode=nested size=105,19 n74=58,0 hierarchy=ok relation=ok history=ok reopen=ok
+GROUP mode=vertical size=47,43 n74=0,24 hierarchy=ok relation=ok history=ok reopen=ok
+TRANSFORM rotation=30 component=125x44 n76=83,24 size=42,20 history=ok reopen=ok
+TRANSFORM scale=1.5,2 component=125x44 n76=83,24 size=42,20 history=ok reopen=ok
+test desktop::stage::window_tests::extract_horizontal_group_window ... ok
+test desktop::stage::window_tests::extract_nested_group_window ... ok
+test desktop::stage::window_tests::extract_rotation_window ... ok
+test desktop::stage::window_tests::extract_scale_window ... ok
+test desktop::stage::window_tests::extract_vertical_group_window ... ok
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 168 filtered out; finished in 3.14s

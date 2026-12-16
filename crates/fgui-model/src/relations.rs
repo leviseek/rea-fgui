@@ -118,9 +118,26 @@ impl Component {
         if w <= 0 || h <= 0 || w.max(h) > 8192 || i64::from(w) * i64::from(h) > 16_777_216 {
             return Err(invalid("组件尺寸超出画布范围"));
         }
+        self.reflow(size.map(f64::from), None)
+    }
+    /// Resolve sibling geometry after a single direct edit using the same
+    /// topological order and anchor equations as a root resize.
+    pub fn reflow_child(
+        &mut self,
+        id: &str,
+        position: Option<[f64; 2]>,
+        size: Option<[f64; 2]>,
+    ) -> Result<()> {
+        let root_size = pair(self.doc.root.attr("size")).ok_or_else(|| invalid("组件尺寸无效"))?;
+        self.reflow(root_size, Some((id, position, size)))
+    }
+    fn reflow(
+        &mut self,
+        size: [f64; 2],
+        edited: Option<(&str, Option<[f64; 2]>, Option<[f64; 2]>)>,
+    ) -> Result<()> {
         let root = &mut self.doc.root;
         let original = pair(root.attr("size")).ok_or_else(|| invalid("组件尺寸无效"))?;
-        let size = size.map(f64::from);
         if let Some(list) = root.children_mut().find(|e| e.name == "displayList") {
             let plan = Plan::build(list)?;
             let nodes = list.elems().collect::<Vec<_>>();
@@ -131,10 +148,22 @@ impl Component {
             });
             let mut after = before.clone();
             after[nodes.len()].size = size;
+            if let Some((id, position, extent)) = edited {
+                let i = nodes
+                    .iter()
+                    .position(|el| el.attr("id") == Some(id))
+                    .ok_or_else(|| invalid("找不到关联目标"))?;
+                if let Some(pos) = position {
+                    after[i].pos = pos;
+                }
+                if let Some(extent) = extent {
+                    after[i].size = extent;
+                }
+            }
             for i in plan.order {
                 let el = nodes[i];
                 let base = before[i];
-                let mut next = base;
+                let mut next = after[i];
                 // Each anchor is a linear equation pos + k * size = edge. Two
                 // distinct anchors determine size; a third must agree with both.
                 for a in 0..2 {
@@ -234,7 +263,9 @@ impl Component {
                 }
             }
         }
-        root.set_attr("size", &encode(size));
+        if edited.is_none() {
+            root.set_attr("size", &encode(size));
+        }
         Ok(())
     }
     pub(crate) fn edit_relation(&mut self, op: &StructOp) -> Result<()> {

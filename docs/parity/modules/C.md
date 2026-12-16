@@ -37,20 +37,20 @@ CMD-472 | C10 | 切换贴近到网格 | 43 个静态菜单标题中没有已审�
 CMD-10 | C11 | 替换元件 | 43 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:764
 CMD-238 | C11 | 转换为组件 | 43 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:764
 CMD-325 | C11 | 转换为位图 | 43 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:764
-FIELD-e8fd1e970e1861 | C07 | GroupPropsPanel · advanced | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1707
-FIELD-75b264893aac38 | C07 | GroupPropsPanel · name | 通用属性允许 name；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1707
-FIELD-2ffe0701c963b6 | C07 | GroupPropsPanel · x | 通用属性允许 xy；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1707
-FIELD-f904e215acfdd4 | C07 | GroupPropsPanel · y | 通用属性允许 xy；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1707
-FIELD-3dad0346b140e6 | C07 | GroupPropsPanel · width | 通用属性允许 size；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1707
-FIELD-6aba454fbd91aa | C07 | GroupPropsPanel · height | 通用属性允许 size；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1707
-FIELD-19f0f90524e5ed | C07 | GroupPropsPanel · visible | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1707
-FIELD-5359a74d3ec108 | C07 | GroupPropsPanel · layout | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1707
-FIELD-5205b222712e80 | C07 | GroupPropsPanel · lineGap | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1707
-FIELD-f685781dce53f3 | C07 | GroupPropsPanel · columnGap | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1707
-FIELD-4b0e0bcf449938 | C07 | GroupPropsPanel · excludeInvisibles | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1707
-FIELD-ac03cf05c346c0 | C07 | GroupPropsPanel · autoSizeDisabled | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1707
-FIELD-4e085bb96ad05a | C07 | GroupPropsPanel · hasMainGrid | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1707
-FIELD-98d90ed7a9d420 | C07 | GroupPropsPanel · mainGridIndex | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1707
+FIELD-e8fd1e970e1861 | C07 | GroupPropsPanel · advanced | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1708
+FIELD-75b264893aac38 | C07 | GroupPropsPanel · name | 通用属性允许 name；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1708
+FIELD-2ffe0701c963b6 | C07 | GroupPropsPanel · x | 通用属性允许 xy；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1708
+FIELD-f904e215acfdd4 | C07 | GroupPropsPanel · y | 通用属性允许 xy；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1708
+FIELD-3dad0346b140e6 | C07 | GroupPropsPanel · width | 通用属性允许 size；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1708
+FIELD-6aba454fbd91aa | C07 | GroupPropsPanel · height | 通用属性允许 size；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1708
+FIELD-19f0f90524e5ed | C07 | GroupPropsPanel · visible | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1708
+FIELD-5359a74d3ec108 | C07 | GroupPropsPanel · layout | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1708
+FIELD-5205b222712e80 | C07 | GroupPropsPanel · lineGap | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1708
+FIELD-f685781dce53f3 | C07 | GroupPropsPanel · columnGap | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1708
+FIELD-4b0e0bcf449938 | C07 | GroupPropsPanel · excludeInvisibles | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1708
+FIELD-ac03cf05c346c0 | C07 | GroupPropsPanel · autoSizeDisabled | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1708
+FIELD-4e085bb96ad05a | C07 | GroupPropsPanel · hasMainGrid | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1708
+FIELD-98d90ed7a9d420 | C07 | GroupPropsPanel · mainGridIndex | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1708
 FLOW-C03-01 | C03 | 方向键微调 1 像素并撤销 | 原生画布方向键非 Shift 步长为 1，撤销与焦点待核对 | 原生相邻行为有证据，需按该步骤单独对照 | UNKNOWN | E0/E2 | apps/gpui-viewer/src/workspace/tests.rs:2361
 FLOW-C03-02 | C03 | Shift 方向键比较步长 | 原生画布 Shift 步长为 10，官方步长待核对 | 原生相邻行为有证据，需按该步骤单独对照 | UNKNOWN | E0/E2 | apps/gpui-viewer/src/workspace/tests.rs:2361
 FLOW-C03-03 | C03 | 拖动中按 Esc 确认不记历史 | 拖动、方向键 1 / Shift 10、Alt 暂停吸附、Esc 取消 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:63
@@ -85,8 +85,15 @@ POINTER-REPLACE | C05 | 右键替换组件实例 | 搜索组件 ID 并点击替�
 POINTER-REPLACE-PACKAGE | C05 | 替换元件时切换包引用 | 两次菜单替换均核对源资源、尺寸、撤销重做、保存及独立重开 | 官方为 ReplaceSelection 调用，未验官方自然入口和其他类型 | PARTIAL | E3/E3 | apps/gpui-viewer/src/workspace/structure.rs:218
 POINTER-REPLACE-BUTTON | C05 | 替换带标题和关联的按钮 | 两按钮换皮，再把 n74 换为 ColorInput，保存后独立重开保留标题 XML 与关联 | 官方通过 API；换普通组件时官方删除按钮覆盖，原生拒绝有损操作 | PARTIAL | E3/E3 | apps/gpui-viewer/src/workspace/structure.rs:186
 POINTER-REPLACE-BINDINGS | C05 | 按钮图标与控制器替换保护 | 原生保留兼容单绑定、标题、图标与关联；目标缺少控制器或非按钮时拒绝有损替换 | 有意保留原始绑定；未测多控制器、运行时页效果和官方为何省略该属性 | PARTIAL | E3/E3 | apps/gpui-viewer/src/workspace/structure.rs:218
-POINTER-EXTRACT | C05 | 右键转换为组件 | 确认、取消、资源冲突、回滚、撤销重做及重开验证通过 | 主干同目录，另验组件继承尺寸；另验内部关联；变换、组及跨边界关联受限。撤销保留新资源，未对比官方撤销 | PARTIAL | E3/E3 | apps/gpui-viewer/src/workspace/extract.rs:140
-POINTER-EXTRACT-INHERITED | C05 | 转换含继承尺寸实例的选区 | 窗口操作、撤销重做与保存重开通过，源组件字节未变 | 仅验无变换的跨包组件；图片、复杂变换未验 | PARTIAL | E3/E3 | apps/gpui-viewer/src/workspace/extract.rs:50
-POINTER-EXTRACT-INTERNAL | C05 | 转换组件：选区内部关联 | 新组件保留关联、标题，撤销重做与重开通过 | 仅验 left-right；未测运行时联动 | PARTIAL | E3/E3 | apps/gpui-viewer/src/workspace/extract.rs:16
+POINTER-EXTRACT | C05 | 右键转换为组件 | 确认、取消、资源冲突、回滚、撤销重做及重开验证通过 | 主干同目录，另验组件继承尺寸；另验内部关联；变换、复杂组及跨边界关联受限。撤销保留新资源，未对比官方撤销 | PARTIAL | E3/E3 | apps/gpui-viewer/src/workspace/extract.rs:211
+POINTER-EXTRACT-INHERITED | C05 | 转换含继承尺寸实例的选区 | 窗口操作、撤销重做与保存重开通过，源组件字节未变 | 仅验无变换的跨包组件；图片、复杂变换未验 | PARTIAL | E3/E3 | apps/gpui-viewer/src/workspace/extract.rs:62
+POINTER-EXTRACT-INTERNAL | C05 | 转换组件：选区内部关联 | 新组件保留关联、标题，撤销重做与重开通过 | 仅验 left-right，编辑器联动另见 POINTER-EXTRACT-LAYOUT | PARTIAL | E3/E3 | apps/gpui-viewer/src/workspace/extract.rs:16
 POINTER-EXTRACT-INCOMING | C05 | 转换组件：外部对象引用选区 | 菜单禁用，调用拒绝，文件与清单不变 | 有意拒绝有损转换，不自动改绑 | PARTIAL | E3/E3 | apps/gpui-viewer/src/workspace/extract.rs:16
 POINTER-EXTRACT-OUTGOING | C05 | 转换组件：选区引用外部对象 | 菜单禁用，调用拒绝，文件与清单不变 | 有意拒绝有损转换，不自动改绑 | PARTIAL | E3/E3 | apps/gpui-viewer/src/workspace/extract.rs:16
+POINTER-EXTRACT-LAYOUT | C05 | 提取后右边缘关联联动 | 手柄拖动、命中范围、一步撤销、重做和重开通过 | 官方 SetProperty，未验官方手柄；原复选框未能改宽，使用 NumericInput 对照 | PARTIAL | E3/E3 | apps/gpui-viewer/src/workspace/relations.rs:196
+POINTER-EXTRACT-GROUP | C05 | 整组转换为组件 | 画布点成员选择组，右键提取、撤销重做、保存重开通过 | 限普通单层组；官方预选组，未验自然点选或自动布局 | PARTIAL | E3/E3 | apps/gpui-viewer/src/workspace/extract.rs:81
+POINTER-EXTRACT-NESTED | C05 | 嵌套组转换为组件 | 画布右键提取，撤销重做及保存重开通过 | 已验固定样本的文档结构和坐标，未验布局重排和变换后像素 | PARTIAL | E3/E3 | apps/gpui-viewer/src/workspace/extract.rs:81
+POINTER-EXTRACT-HORIZONTAL | C05 | 横向布局组转换为组件 | 画布右键提取，撤销重做及保存重开通过 | 已验固定样本的文档结构和坐标，未验布局重排和变换后像素 | PARTIAL | E3/E3 | apps/gpui-viewer/src/workspace/extract.rs:81
+POINTER-EXTRACT-VERTICAL | C05 | 纵向布局组转换为组件 | 画布右键提取，撤销重做及保存重开通过 | 已验固定样本的文档结构和坐标，未验布局重排和变换后像素 | PARTIAL | E3/E3 | apps/gpui-viewer/src/workspace/extract.rs:81
+POINTER-EXTRACT-ROTATE | C05 | 旋转实例转换为组件 | 画布右键提取，撤销重做及保存重开通过 | 已验固定样本的文档结构和坐标，未验布局重排和变换后像素 | PARTIAL | E3/E3 | apps/gpui-viewer/src/workspace/extract.rs:81
+POINTER-EXTRACT-SCALE | C05 | 缩放实例转换为组件 | 画布右键提取，撤销重做及保存重开通过 | 已验固定样本的文档结构和坐标，未验布局重排和变换后像素 | PARTIAL | E3/E3 | apps/gpui-viewer/src/workspace/extract.rs:81

@@ -70,11 +70,18 @@ P1 | PARTIAL | POINTER-CONTEXT-GROUP | 组合成员鼠标命中 | 官方通过�
 P1 | PARTIAL | POINTER-CONTEXT-LOCK | 锁定层下的画布命中 | 官方通过显示对象冒泡，未验证自然重叠命中；原生按文档剪贴板和引用保护置灰
 P1 | PARTIAL | POINTER-CONTEXT-STATE | 锁定对象菜单动态置灰 | 官方通过显示对象冒泡，未验证自然重叠命中；原生按文档剪贴板和引用保护置灰
 P1 | PARTIAL | POINTER-EXCHANGE | 双选右键交换位置 | 仅验两个普通未变换对象；单选原生禁用，官方菜单可见可用但未验证单选执行结果
-P1 | PARTIAL | POINTER-EXTRACT | 右键转换为组件 | 主干同目录，另验组件继承尺寸；另验内部关联；变换、组及跨边界关联受限。撤销保留新资源，未对比官方撤销
+P1 | PARTIAL | POINTER-EXTRACT | 右键转换为组件 | 主干同目录，另验组件继承尺寸；另验内部关联；变换、复杂组及跨边界关联受限。撤销保留新资源，未对比官方撤销
+P1 | PARTIAL | POINTER-EXTRACT-GROUP | 整组转换为组件 | 限普通单层组；官方预选组，未验自然点选或自动布局
+P1 | PARTIAL | POINTER-EXTRACT-HORIZONTAL | 横向布局组转换为组件 | 已验固定样本的文档结构和坐标，未验布局重排和变换后像素
 P1 | PARTIAL | POINTER-EXTRACT-INCOMING | 转换组件：外部对象引用选区 | 有意拒绝有损转换，不自动改绑
 P1 | PARTIAL | POINTER-EXTRACT-INHERITED | 转换含继承尺寸实例的选区 | 仅验无变换的跨包组件；图片、复杂变换未验
-P1 | PARTIAL | POINTER-EXTRACT-INTERNAL | 转换组件：选区内部关联 | 仅验 left-right；未测运行时联动
+P1 | PARTIAL | POINTER-EXTRACT-INTERNAL | 转换组件：选区内部关联 | 仅验 left-right，编辑器联动另见 POINTER-EXTRACT-LAYOUT
+P1 | PARTIAL | POINTER-EXTRACT-LAYOUT | 提取后右边缘关联联动 | 官方 SetProperty，未验官方手柄；原复选框未能改宽，使用 NumericInput 对照
+P1 | PARTIAL | POINTER-EXTRACT-NESTED | 嵌套组转换为组件 | 已验固定样本的文档结构和坐标，未验布局重排和变换后像素
 P1 | PARTIAL | POINTER-EXTRACT-OUTGOING | 转换组件：选区引用外部对象 | 有意拒绝有损转换，不自动改绑
+P1 | PARTIAL | POINTER-EXTRACT-ROTATE | 旋转实例转换为组件 | 已验固定样本的文档结构和坐标，未验布局重排和变换后像素
+P1 | PARTIAL | POINTER-EXTRACT-SCALE | 缩放实例转换为组件 | 已验固定样本的文档结构和坐标，未验布局重排和变换后像素
+P1 | PARTIAL | POINTER-EXTRACT-VERTICAL | 纵向布局组转换为组件 | 已验固定样本的文档结构和坐标，未验布局重排和变换后像素
 P1 | PARTIAL | POINTER-HINT | 工具栏悬浮提示 | 未逐个复验其余图标、消失时序和真实窗口像素
 P1 | PARTIAL | POINTER-LIB-FILE | 组件右键重命名 | 官方手动选行并调用 Show；未证实右击选区、动态置灰及命令执行结果
 P1 | PARTIAL | POINTER-LIB-FOLDER | 目录右键新建组件 | 官方手动选行并调用 Show；未证实右击选区、动态置灰及命令执行结果

@@ -223,15 +223,20 @@ pub(super) fn load(
                 k
             }
             "/icons_panel/" if stem.starts_with("panel_") => stem,
-            "/icons/" if matches!(stem, "copy" | "paste" | "search") => stem,
+            "/icons/" if matches!(stem, "copy" | "paste" | "search" | "edit_polygon") => stem,
             "/icons/" if stem == "lock" => "layer_locked",
             "/icons/" if stem == "hide_in_editor" => "layer_hidden",
             "/icons/" if stem == "dot2" => "layer_dot",
             _ => continue,
         };
-        let Some(pixels) =
-            fgui_render::decode_image(&pkg.resource_file(res), [res.width, res.height])
-        else {
+        let Some(pixels) = fgui_render::decode_image(
+            &pkg.resource_file(res),
+            if kind == "panel_lib" {
+                [Some(18), Some(16)]
+            } else {
+                [res.width, res.height]
+            },
+        ) else {
             continue;
         };
         icons.insert(

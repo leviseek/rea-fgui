@@ -336,6 +336,39 @@ pub struct LibrarySplit {
     pub folders: Vec<usize>,
     pub files: Vec<usize>,
     pub marked: HashSet<usize>,
+    anchor: Option<usize>,
+}
+impl LibrarySplit {
+    pub fn select_file(&mut self, entry: usize, ctrl: bool, shift: bool) {
+        let Some(end) = self.files.iter().position(|&i| i == entry) else {
+            return;
+        };
+        if !ctrl {
+            self.marked.clear();
+        }
+        if shift {
+            let start = self
+                .anchor
+                .and_then(|a| self.files.iter().position(|&i| i == a))
+                .unwrap_or(end);
+            self.marked
+                .extend(self.files[start.min(end)..=start.max(end)].iter().copied());
+            self.anchor.get_or_insert(entry);
+        } else {
+            self.anchor = Some(entry);
+            if ctrl && !self.marked.insert(entry) {
+                self.marked.remove(&entry);
+            }
+        }
+    }
+    pub fn select_all(&mut self, all: bool) {
+        self.marked.clear();
+        self.anchor = None;
+        if all {
+            self.marked.extend(self.files.iter().copied());
+            self.anchor = self.files.first().copied();
+        }
+    }
 }
 pub struct Workspace {
     pub buffered: bool,
@@ -481,7 +514,7 @@ impl Workspace {
     }
     fn rebuild(&mut self) {
         if let Some(split) = &mut self.split_library {
-            split.marked.clear();
+            split.select_all(false);
         }
         self.rows.clear();
         let mut seen = HashSet::new();
@@ -805,6 +838,35 @@ impl Workspace {
         fields.splice(2 * (number - 1)..2 * number, xy.split(',').map(str::trim));
         self.save("points", &fields.join(","))
     }
+    pub fn loader3d_resource(&self, url: &str) -> Result<String, String> {
+        for pkg in &self.project.packages {
+            let Some(id) = url
+                .strip_prefix("ui://")
+                .and_then(|v| v.strip_prefix(&pkg.info.id))
+            else {
+                continue;
+            };
+            let Some(res) = pkg.resource_by_id(id) else {
+                continue;
+            };
+            if !matches!(res.kind.as_str(), "spine" | "dragonbones") {
+                return Err("仅支持 Spine 或 DragonBones 资源".into());
+            }
+            if !pkg.resource_file(res).is_file() {
+                return Err(format!("骨骼文件缺失：{}", res.name));
+            }
+            for id in &res.require {
+                let dep = pkg
+                    .resource_by_id(id)
+                    .ok_or_else(|| format!("{} 缺少依赖：{id}", res.name))?;
+                if !pkg.resource_file(dep).is_file() {
+                    return Err(format!("{} 缺少依赖文件：{}", res.name, dep.name));
+                }
+            }
+            return Ok(format!("{}{}{}", pkg.info.dir, res.path, res.name));
+        }
+        Err(format!("找不到骨骼资源：{url}"))
+    }
     pub fn loader_option(&mut self, key: &str, value: &str) -> Result<(), String> {
         let doc = self.doc().ok_or("请先打开组件")?;
         let node = doc.elements.get(doc.node).ok_or("请选择装载器")?;
@@ -825,6 +887,12 @@ impl Workspace {
             "color" if is_3d => value
                 .strip_prefix('#')
                 .is_some_and(|s| s.len() == 6 && s.bytes().all(|b| b.is_ascii_hexdigit())),
+            "url" if is_3d => {
+                if !value.is_empty() {
+                    self.loader3d_resource(value)?;
+                }
+                true
+            }
             "url" if !is_3d => {
                 value.is_empty()
                     || self.project.packages.iter().any(|pkg| {
@@ -868,7 +936,13 @@ impl Workspace {
             } else {
                 BTreeMap::from([(key.into(), value.into())])
             },
-            remove: if clear { vec![key.into()] } else { vec![] },
+            remove: {
+                let mut remove = if clear { vec![key.into()] } else { vec![] };
+                if is_3d && key == "url" && node.attrs.contains_key("icon") {
+                    remove.push("icon".into());
+                }
+                remove
+            },
         };
         self.apply_validated(vec![Command::Set(op)], None)
     }

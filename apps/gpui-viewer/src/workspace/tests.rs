@@ -22,6 +22,67 @@ fn value(ws: &Workspace) -> &str {
     &ws.doc().unwrap().elements[0].attrs["text"]
 }
 #[test]
+fn library_ranges_follow_display_order_and_reset_with_folder() {
+    let mut split = LibrarySplit {
+        files: vec![4, 1, 8, 3, 7],
+        ..Default::default()
+    };
+    split.select_file(3, false, false);
+    split.select_file(1, false, true);
+    assert_eq!(split.marked, HashSet::from([1, 8, 3]));
+    split.select_file(7, true, true);
+    assert_eq!(split.marked, HashSet::from([1, 8, 3, 7]));
+    split.select_file(8, true, false);
+    assert!(!split.marked.contains(&8));
+    split.select_all(true);
+    assert_eq!(split.marked.len(), 5);
+    split.select_all(false);
+    split.select_file(1, false, true);
+    assert_eq!(split.marked, HashSet::from([1]));
+    let (_dir, mut ws) = fixture();
+    open(&mut ws, "a1");
+    ws.set_split_library(true);
+    ws.split_library.as_mut().unwrap().select_all(true);
+    ws.choose_folder("Basic");
+    assert!(ws.split_library.unwrap().marked.is_empty());
+}
+#[test]
+fn loader3d_bind_and_reject_missing_dependencies() {
+    let (dir, _) = fixture();
+    let pkg = dir.path().join("assets/Basic");
+    let file = pkg.join("package.xml");
+    let xml=fs::read_to_string(&file).unwrap().replace("</resources>",r#"<spine id="s1" name="Hero.skel" path="/" require="i1"/><dragonbones id="d1" name="Wing.json" path="/"/><spine id="s2" name="Hero.skel" path="/" require="unknown"/></resources>"#);
+    fs::write(file, xml).unwrap();
+    fs::write(pkg.join("Hero.skel"), b"fixture").unwrap();
+    let mut ws = Workspace::new(
+        Project::open(dir.path())
+            .unwrap()
+            .with_journal_dir(dir.path().join("logs")),
+    );
+    open(&mut ws, "a1");
+    ws.insert(Insert::Loader3D, [3, 4]).unwrap();
+    let component = pkg.join("Panel/A.xml");
+    let before = fs::read(&component).unwrap();
+    for id in ["s1", "d1", "s2", "a1", "absent"] {
+        assert!(ws
+            .loader_option("url", &format!("ui://abcdefgh{id}"))
+            .is_err());
+    }
+    assert_eq!(fs::read(&component).unwrap(), before);
+    fs::write(pkg.join("Arrow.png"), b"fixture").unwrap();
+    fs::write(pkg.join("Wing.json"), b"{}").unwrap();
+    for id in ["s1", "d1"] {
+        let url = format!("ui://abcdefgh{id}");
+        ws.loader_option("url", &url).unwrap();
+        assert!(fs::read_to_string(&component).unwrap().contains(&url));
+        ws.loader_option("url", "").unwrap();
+        assert_eq!(fs::read(&component).unwrap(), before);
+        ws.history(false).unwrap();
+        assert!(fs::read_to_string(&component).unwrap().contains(&url));
+        ws.history(false).unwrap();
+    }
+}
+#[test]
 fn batch_export_is_atomic_and_preserves_drafts() {
     let (dir, ws) = fixture();
     let mut ws = Workspace::editor(ws.project);

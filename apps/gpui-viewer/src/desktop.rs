@@ -735,14 +735,48 @@ impl Editor {
             .h(px(24.))
             .border_t_1()
             .border_color(rgb(0x292828));
-        if let Some(count) = self
-            .ws
-            .split_library
-            .as_ref()
-            .map(|s| s.marked.len())
-            .filter(|&n| n > 0)
-        {
-            bar = bar.child(div().text_xs().child(count.to_string()));
+        let split = self.ws.split_library.as_ref().expect("file pane");
+        let count = split.marked.len();
+        let all = count == split.files.len();
+        let mut selection = div()
+            .flex()
+            .flex_none()
+            .h(px(23.))
+            .items_center()
+            .justify_between()
+            .px(px(4.))
+            .text_xs();
+        for (label, select) in [("全选", true), ("清空", false)] {
+            if (select && all) || (!select && count == 0) {
+                continue;
+            }
+            selection = selection.child(
+                div()
+                    .id(("library-mark", select as usize))
+                    .cursor_pointer()
+                    .text_color(rgb(0xbcdcff))
+                    .hover(|v| v.bg(rgb(0x454545)))
+                    .child(label)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if let Some(split) = &mut this.ws.split_library {
+                            split.select_all(select);
+                            this.status =
+                                format!("已选 {} / {} 项", split.marked.len(), split.files.len());
+                            cx.notify();
+                        }
+                    })),
+            );
+        }
+        selection = selection.child(format!("{count} / {}", split.files.len()));
+        let stack = |bar: Div| {
+            div()
+                .flex_none()
+                .flex()
+                .flex_col()
+                .child(selection)
+                .child(bar)
+        };
+        if count > 0 {
             for (label, exported) in [("导出", true), ("取消导出", false)] {
                 bar = bar.child(
                     div()
@@ -764,7 +798,7 @@ impl Editor {
                         })),
                 );
             }
-            return bar;
+            return stack(bar);
         }
         for (label, mode) in [
             ("列表", None),
@@ -805,7 +839,7 @@ impl Editor {
                     })),
             );
         }
-        bar
+        stack(bar)
     }
     fn file_columns(&self) -> usize {
         // Split panes share the dock; leave room for the separator and scroll rail.
@@ -1129,20 +1163,19 @@ impl Editor {
                             .on_click(cx.listener(move |this, _, window, cx| {
                                 if files {
                                     if let Some(split) = &mut this.ws.split_library {
-                                        if window.modifiers().control {
-                                            if let Some(i) = entry {
-                                                if !split.marked.insert(i) {
-                                                    split.marked.remove(&i);
-                                                }
-                                            }
+                                        let m = window.modifiers();
+                                        if let Some(i) = entry {
+                                            split.select_file(i, m.control, m.shift);
+                                        }
+                                        if m.control || m.shift {
                                             this.status = format!(
-                                                "已选 {} 个资源 · 底栏可批量设置导出标记",
-                                                split.marked.len()
+                                                "已选 {} / {} 项 · 底栏可设置导出标记",
+                                                split.marked.len(),
+                                                split.files.len()
                                             );
                                             cx.notify();
                                             return;
                                         }
-                                        split.marked.clear();
                                     }
                                 }
                                 if !this.editing.as_ref().is_some_and(|(key, _)| {
@@ -2514,6 +2547,20 @@ impl Editor {
             pane = pane.child(fields);
         }
         if kind == "loader3D" {
+            let raw = node
+                .attrs
+                .get("url")
+                .or_else(|| node.attrs.get("icon"))
+                .map_or("", String::as_str);
+            let (label, ink) = if raw.is_empty() {
+                ("未绑定 Spine / DragonBones".to_owned(), 0xbdbdbd)
+            } else {
+                match self.ws.loader3d_resource(raw) {
+                    Ok(path) => (path, 0xbcdcff),
+                    Err(err) => (err, 0xffbb75),
+                }
+            };
+            pane = pane.child(div().text_color(rgb(ink)).child(label));
             let writable = editable && doc.selection().len() == 1;
             for (key, label, default) in [
                 ("animationName", "动画", ""),
@@ -2614,10 +2661,12 @@ impl Editor {
                 ),
                 ("url", &[("解除图片", " ")][..]),
             ] {
-                if kind == "loader3D" && key == "url" {
-                    continue;
-                }
                 for &(label, value) in options {
+                    let label = if kind == "loader3D" && key == "url" {
+                        "解除绑定"
+                    } else {
+                        label
+                    };
                     let value = value.trim();
                     let selected = node.attrs.get(key).map_or(
                         matches!(
@@ -2645,9 +2694,7 @@ impl Editor {
                     );
                 }
             }
-            if kind == "loader3D" {
-                return Some(pane.child(row));
-            }
+            let is_3d = kind == "loader3D";
             let mut choices = div()
                 .id("loader-pictures")
                 .max_h(px(140.))
@@ -2655,13 +2702,14 @@ impl Editor {
                 .flex()
                 .flex_col()
                 .gap_1();
-            for (idx, e) in self
-                .ws
-                .entries
-                .iter()
-                .enumerate()
-                .filter(|(i, _)| self.resource_kind(*i) == "image")
-            {
+            for (idx, e) in self.ws.entries.iter().enumerate().filter(|(_, entry)| {
+                let r = &self.ws.project.packages[entry.package].info.resources[entry.resource];
+                if is_3d {
+                    matches!(r.kind.as_str(), "spine" | "dragonbones")
+                } else {
+                    r.kind == "image"
+                }
+            }) {
                 let pkg = &self.ws.project.packages[e.package];
                 let url = format!("ui://{}{}", pkg.info.id, e.id);
                 let selected = node.attrs.get("url") == Some(&url);
@@ -2679,14 +2727,27 @@ impl Editor {
                                 this.status = this
                                     .ws
                                     .loader_option("url", &url)
-                                    .map(|_| "已绑定图片".to_owned())
+                                    .map(|_| {
+                                        if is_3d {
+                                            "已绑定骨骼资源".to_owned()
+                                        } else {
+                                            "已绑定图片".to_owned()
+                                        }
+                                    })
                                     .unwrap_or_else(|e| e);
                                 cx.notify();
                             }
                         })),
                 );
             }
-            pane = pane.child(row).child("图片资源").child(choices);
+            pane = pane
+                .child(row)
+                .child(if is_3d {
+                    "骨骼资源"
+                } else {
+                    "图片资源"
+                })
+                .child(choices);
         }
         if matches!(kind, "list" | "tree" | "component") && editable {
             let current = node.attrs.get("pageController");

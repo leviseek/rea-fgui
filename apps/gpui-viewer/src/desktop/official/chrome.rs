@@ -77,6 +77,9 @@ impl Skin {
                 d.child(
                     gpui::img(v.image.clone())
                         .size_full()
+                        .when(kind == "panel_lib", |img| {
+                            img.absolute().left(px(-1.)).w(px(18.))
+                        })
                         .object_fit(gpui::ObjectFit::Contain),
                 )
             })

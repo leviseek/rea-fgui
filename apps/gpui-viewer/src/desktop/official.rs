@@ -174,6 +174,17 @@ impl View {
         }
         if name == "BasicPropsPanel.xml" {
             captions::axis_labels(&mut frame.pixels, &rects);
+            // The unchecked box in the property panel has a lighter outline than the base skin.
+            if let Some(&[x, y, w, h]) = rects.get("useSourceSize") {
+                for j in y..y + h {
+                    for i in x..x + w.min(16) {
+                        let p = frame.pixels.get_pixel_mut(i as u32, j as u32);
+                        if p.0 == [41, 40, 40, 255] {
+                            p.0 = [85, 85, 85, 255];
+                        }
+                    }
+                }
+            }
         }
         for (key, bitmap) in labels {
             if let Some(&[x, y, w, h]) = rects.get(&key) {
@@ -1777,6 +1788,29 @@ impl Skin {
         };
         let v = self.part("graph", kind == "rect");
         let mut panel = v.layer().text_xs().text_color(rgb(0xbdbdbd));
+        if matches!(kind, "polygon" | "regular") && writable {
+            panel = panel.child(
+                div()
+                    .id("polygon-edit")
+                    .absolute()
+                    .left(px(239.))
+                    .top(px(6.))
+                    .size(px(20.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .cursor_pointer()
+                    .hover(|d| d.bg(rgb(0x555555)))
+                    .child(self.panel_icon("edit_polygon"))
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        if this.leave(cx) {
+                            this.preview.stage.hand_tool = false;
+                            this.toggle_transform(cx);
+                            window.focus(&this.canvas_focus);
+                        }
+                    })),
+            );
+        }
         for (control, field, default) in [
             ("type", "type", caption),
             ("lineSize", "lineSize", "1"),
@@ -1875,7 +1909,9 @@ impl Skin {
         let content_height = v
             .rects
             .get("cornerRadius")
-            .map_or(v.size[1], |r| r[1] + r[3] + 7);
+            .map_or(if kind == "regular" { 109 } else { v.size[1] }, |r| {
+                r[1] + r[3] + 7
+            });
         div()
             .child(inspector_title(self, "图形", 31.).relative().top(px(1.)))
             .child(
@@ -1887,7 +1923,7 @@ impl Skin {
             .when(kind == "regular", |mut panel| {
                 for (key, label, default) in [
                     ("sides", "边数", "3"),
-                    ("startAngle", "起始角", "0"),
+                    ("startAngle", "旋转", "0"),
                     ("distances", "顶点半径", ""),
                 ] {
                     let raw = attrs.get(key).cloned().unwrap_or_else(|| default.into());
@@ -1908,7 +1944,8 @@ impl Skin {
                         )
                         .child(
                             div()
-                                .w(px(if key == "distances" { 160. } else { 66. }))
+                                .w(px(if key == "distances" { 160. } else { 50. }))
+                                .h(px(20.))
                                 .truncate()
                                 .bg(rgb(0x454545))
                                 .px_1()

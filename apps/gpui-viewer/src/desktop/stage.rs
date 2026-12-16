@@ -302,6 +302,7 @@ struct VertexDrag {
     start: [f32; 2],
     delta: [i32; 2],
     original: String,
+    snapped: [bool; 2],
     radius: Option<Radius>,
     op: fgui_model::SetOp,
 }
@@ -378,6 +379,7 @@ impl VertexDrag {
     }
     fn update(&mut self, t: Transform, pos: [f32; 2], free: bool) {
         self.delta = t.delta(self.start, pos);
+        self.snapped = [false; 2];
         if let Some(r) = &self.radius {
             let [a, b] = r.direction(self.vertex);
             let mut fields = r.factors.clone();
@@ -415,6 +417,7 @@ impl VertexDrag {
                     .filter(|g| (g - value).abs() * f64::from(t.scale) < 5.)
                     .min_by(|a, b| (a - value).abs().total_cmp(&(b - value).abs()))
                 {
+                    self.snapped[axis] = true;
                     value = guide;
                 }
             }
@@ -742,6 +745,7 @@ impl Editor {
                                     remove: vec![],
                                 },
                                 original,
+                                snapped: [false; 2],
                                 radius,
                             };
                             if self.leave(cx) {
@@ -1271,8 +1275,49 @@ impl Preview {
         };
         let multiple = selected.len() > 1;
         let moving = self.live.is_some();
+        let active = match &stage.gesture {
+            Some(Gesture::Vertex(d)) => vertex_handles
+                .as_ref()
+                .and_then(|points| points.get(d.vertex))
+                .map(|&pt| (d.as_ref(), pt)),
+            _ => None,
+        };
+        let hint = active.map(|(drag, pt)| {
+            let raw = &drag.op.attrs[drag.key()];
+            let value = if drag.radius.is_some() {
+                format!("半径 × {}", raw.split(',').nth(drag.vertex).unwrap_or("1"))
+            } else {
+                raw.split(',')
+                    .skip(drag.vertex * 2)
+                    .take(2)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            };
+            let t = stage.transform();
+            let b = stage.bounds.get();
+            let p = t.rect([pt[0], pt[1], 0., 0.]).origin;
+            let left = (f32::from(p.x - b.origin.x) + 13.)
+                .clamp(0., (f32::from(b.size.width) - 172.).max(0.));
+            let top = (f32::from(p.y - b.origin.y) - 30.)
+                .clamp(0., (f32::from(b.size.height) - 25.).max(0.));
+            div()
+                .absolute()
+                .left(px(left))
+                .top(px(top))
+                .max_w(px(170.))
+                .truncate()
+                .bg(rgb(0x202020))
+                .text_color(rgb(0xffdfa5))
+                .text_xs()
+                .px_2()
+                .py_1()
+                .child(format!("点 {} · {value}", drag.vertex + 1))
+        });
         let lines = match &stage.gesture {
-            Some(Gesture::Move(d)) => d.lines,
+            Some(Gesture::Move(d)) => d.lines.map(|line| line.map(|v| v as f32)),
+            Some(Gesture::Vertex(_)) => active.map_or([None, None], |(drag, pt)| {
+                std::array::from_fn(|i| drag.snapped[i].then_some(pt[i]))
+            }),
             _ => [None, None],
         };
         let marquee = match stage.gesture {
@@ -1408,7 +1453,7 @@ impl Preview {
                 }
                 for (i, line) in lines.into_iter().enumerate() {
                     if let Some(v) = line {
-                        let pos = px(t.origin[i] + v as f32 * t.scale);
+                        let pos = px(t.origin[i] + v * t.scale);
                         let r = if i == 0 {
                             Bounds::new(point(pos, b.origin.y), size(px(1.), b.size.height))
                         } else {
@@ -1452,7 +1497,9 @@ impl Preview {
             .flex_1()
             .min_h_0()
             .overflow_hidden()
+            .relative()
             .child(layer)
+            .children(hint)
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, e: &gpui::MouseDownEvent, window, cx| {

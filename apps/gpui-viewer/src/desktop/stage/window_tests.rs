@@ -394,6 +394,7 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
             this.preview.stage.changes().unwrap()[0].attrs["points"],
             "40,6,40,30,0,30"
         );
+        assert!(matches!(&this.preview.stage.gesture,Some(Gesture::Vertex(d)) if d.snapped==[true,false]));
         this.preview
             .stage
             .update(Some(MouseButton::Left), snap, true);
@@ -401,6 +402,7 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
             this.preview.stage.changes().unwrap()[0].attrs["points"],
             "37,6,40,30,0,30"
         );
+        assert!(matches!(&this.preview.stage.gesture,Some(Gesture::Vertex(d)) if d.snapped==[false,false]));
         this.cancel_drag(cx);
         let mut delete = down(top);
         delete.modifiers.alt = true;

@@ -182,6 +182,72 @@ impl Workspace {
         op.attrs = Some(attrs);
         self.apply(vec![Command::Struct(op)], None)
     }
+    fn replace_target(&self) -> Option<&ElementInfo> {
+        let doc = self.doc()?;
+        if doc.selection().len() != 1 || !self.can_edit_structure() {
+            return None;
+        }
+        let node = doc.elements.get(doc.node)?;
+        if node.depth != 1
+            || node.kind != "component"
+            || !node.attrs.contains_key("src")
+            || node.attrs.contains_key("controller")
+            || node.attrs.contains_key("group")
+            || doc.elements.get(doc.node + 1).is_some_and(|e| e.depth > 1)
+        {
+            return None;
+        }
+        Some(node)
+    }
+    pub fn can_replace_instance(&self) -> bool {
+        self.replace_target().is_some()
+    }
+    pub fn replace_instance(&mut self, index: usize) -> Result<(), String> {
+        let node = self
+            .replace_target()
+            .ok_or("请选择一个可独立编辑、没有子项覆盖的组件实例")?;
+        let doc = self.doc().unwrap();
+        let owner = &self.entries[doc.entry];
+        let entry = self
+            .entries
+            .get(index)
+            .filter(|e| e.component)
+            .ok_or("请选择组件资源")?;
+        let pkg = &self.project.packages[entry.package];
+        let current = &self.project.packages[owner.package];
+        let old_pkg = node
+            .attrs
+            .get("pkg")
+            .filter(|id| !id.is_empty())
+            .unwrap_or(&current.info.id);
+        if old_pkg == &pkg.info.id && node.attrs["src"] == entry.id {
+            return Ok(());
+        }
+
+        self.check_nested(entry)?;
+        let r = &pkg.info.resources[entry.resource];
+        let mut attrs = BTreeMap::from([
+            ("src".into(), entry.id.clone()),
+            (
+                "fileName".into(),
+                format!("{}{}", r.path.trim_start_matches('/'), r.name),
+            ),
+        ]);
+        let mut remove = vec![];
+        if entry.package != owner.package {
+            attrs.insert("pkg".into(), pkg.info.id.clone());
+        } else if node.attrs.contains_key("pkg") {
+            remove.push("pkg".into());
+        }
+        let op = Command::Set(SetOp {
+            package: current.info.dir.clone(),
+            component: owner.id.clone(),
+            element: node.id.clone(),
+            attrs,
+            remove,
+        });
+        self.apply(vec![op], None)
+    }
     pub(super) fn structure_selection(&self) -> Result<Vec<(usize, String)>, String> {
         let doc = self.doc().ok_or("未打开组件")?;
         let mut selected = vec![];

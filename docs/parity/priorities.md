@@ -76,6 +76,7 @@ P1 | PARTIAL | POINTER-LIB-FOLDER | 目录右键新建组件 | 官方手动选�
 P1 | PARTIAL | POINTER-LIB-HOVER | 图片悬停切换及移出 | 原生增强；官方自然指针路径、缩略图像素、时序待验
 P1 | PARTIAL | POINTER-LIB-IMAGE | 图片右键重命名 | 官方手动选行并调用 Show；未证实右击选区、动态置灰及命令执行结果
 P1 | PARTIAL | POINTER-LIB-PACKAGE | 包右键新建文件夹 | 官方手动选行并调用 Show；未证实右击选区、动态置灰及命令执行结果
+P1 | PARTIAL | POINTER-REPLACE | 右键替换组件实例 | 官方通过 ReplaceSelection 调用；未验官方选择器、组、控制器、带子项覆盖的实例或不同资源类型
 P1 | PARTIAL | POINTER-RESIZE | 八向缩放手柄悬停与拖动 | 官方仅取选区与原始尺寸；未采到手柄绘制、实际光标或拖动结果
 P1 | PARTIAL | POINTER-RESIZE-INHERITED | 跨包组件缺省尺寸缩放 | 官方使用属性 API；未核对官方指针和撤销，原生仅验证无变换的单选实例
 P1 | PARTIAL | POINTER-REVEAL | 跨包实例右键在库中显示 | 只验 n72 或文本按钮的稳定状态；非所有控件和像素时序

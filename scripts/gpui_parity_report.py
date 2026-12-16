@@ -50,7 +50,7 @@ def report(tables,check,assets):
     def atom(key,old,title,entry,ref,steps,expected,actual,gap,code,status='UNKNOWN',priority='P1',oe='E1',ne='E2',test='',pre='已打开隔离工程副本'):
         if test.endswith('.py'):
             if not (BASE/'scripts'/test).is_file():raise ValueError(test)
-        elif test in ('pointer_menu_window','reveal_source_window','library_context_window','image_hover_window','stage_hover_window','resize_handles_window','resize_inherited_window','context_targets_window','exchange_position_window'):
+        elif test in ('pointer_menu_window','reveal_source_window','library_context_window','image_hover_window','stage_hover_window','resize_handles_window','resize_inherited_window','context_targets_window','exchange_position_window','replace_instance_window'):
             if 'fn '+test+'(' not in read(BASE/(desk+'/stage/window_tests.rs')):raise ValueError(test)
         elif test and test not in read(BASE/(ws+'/tests.rs')):raise ValueError(test)
         add(dict(id=key,legacy_id=old,module=legacy[old]['title'],feature=title,official_entry=entry,official_evidence=ref,prerequisites=pre,steps=steps,expected=expected,native_entry=legacy[old]['entry'],native_source=code,actual=actual,gap=gap,status=status,priority=priority,official_level=oe,native_level=ne,test_refs=test,acceptance=expected if oe in ('E3','E4') else steps+'；对照双方结果，补录官方实测后判定',dependencies=[]))
@@ -672,6 +672,26 @@ P05:28=发布当前包 208=仅发布定义'''
         raise ValueError('review exchange position captures')
     atom('POINTER-EXCHANGE','C05','双选右键交换位置','ImagePropsPanel / n71 n76',exchange_ref,'运行 --exchange 和 exchange_position_window，详见 methodology.md','交换 xy，保留尺寸、双选，保存前磁盘不变','菜单实点交换两项，一次撤销，重做保存重开坐标正确','仅验两个普通未变换对象；单选原生禁用，官方菜单可见可用但未验证单选执行结果',source(ws+'/canvas.rs','pub fn exchange_positions('),'PARTIAL','P1','E3','E3','exchange_position_window')
     tables['features'][-1].update(native_evidence=exchange_capture,native_entry='GPUI VisualTestContext')
+    replace_ref='evidence/replace-official.tsv'
+    replace_capture='evidence/replace-native.txt'
+    replaced=read(OUT/replace_ref).splitlines()
+    replay=read(OUT/replace_capture)
+    if not replaced or replaced[-1]!='PASS' or any(part not in replay for part in (
+            'self=blocked escape=clean','cancel=clean n76 brightness 87,30 42,20 ui://nk9ejx23au3n5y disk=unchanged',
+            'undo=ok redo=ok reopen=ColorPicker/ColorInput.xml','n72 inherited=55x16->30x16 undo=55x16 redo=30x16 reopen=size-omitted',
+            'replace_instance_window ... ok')):
+        raise ValueError('review replace instance captures')
+    for ident,name,y,old,w,h,new_w in [('n76','brightness',30,'au3n69',42,20,42),('n72','color',6,'p06b7x',55,16,30)]:
+        for phase in ('before','after','saved'):
+            url=old if phase=='before' else 'au3n5y'
+            disk='au3n5y' if phase=='saved' else old
+            fields=[phase,ident,name,'87.0',f'{y}.0',f'{w if phase=="before" else new_w}.0',f'{h}.0',
+                    'ui://nk9ejx23'+url,str(phase=='after').lower(),'1']
+            if not any(line.split('\t')[:-1]==fields and f'src="{disk}"' in line and
+                       ('size="42,20"' in line if ident=='n76' else 'size=' not in line) for line in replaced):
+                raise ValueError(f'review replacement {ident} {phase}')
+    atom('POINTER-REPLACE','C05','右键替换组件实例','ImagePropsPanel / n76 n72',replace_ref,'运行 --replace 和 replace_instance_window，详见 methodology.md','显式尺寸保持，缺省尺寸跟随新组件，保存前不写盘','搜索组件 ID 并点击替换，取消、Esc、自引用保护、撤销重做、保存重开通过','官方通过 ReplaceSelection 调用；未验官方选择器、组、控制器、带子项覆盖的实例或不同资源类型',source(ws+'/structure.rs','pub fn replace_instance('),'PARTIAL','P1','E3','E3','replace_instance_window')
+    tables['features'][-1].update(native_evidence=replace_capture,native_entry='GPUI VisualTestContext')
     menuref='evidence/assets-menu.tsv'
     events=['asset-added','asset-click:string:rea_parity_asset','asset-removed']
     if read(OUT/menuref).splitlines() != (['official\tversion\t6.1.4']+['official\t'+s for s in events+['PASS']]+['native\t'+s for s in events]):

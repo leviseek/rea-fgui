@@ -304,9 +304,9 @@ FIELD-9cb3d485e38ad0 | I11 | ComDesignPropsPanel · offsetY | 通用 editable �
 FIELD-568bd16dfba939 | I11 | ComDesignPropsPanel · alpha | 通用属性允许 alpha；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1706
 FIELD-baca1d5cf2e780 | I11 | ComDesignPropsPanel · layer | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1706
 FIELD-82e8f428a440da | I11 | ComDesignPropsPanel · forTest | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1706
-TXT-FONT-PRESET | I02 | 打开字号下拉，逐项抄录并选末项 | GPUI 提供 12、14、16、18、24、32 | 控件存在；本条交互尚无双方同条件证据 | UNKNOWN | E1/E2 | apps/gpui-viewer/src/desktop.rs:2392
+TXT-FONT-PRESET | I02 | 打开字号下拉，逐项抄录并选末项 | GPUI 提供 12、14、16、18、24、32 | 控件存在；本条交互尚无双方同条件证据 | UNKNOWN | E1/E2 | apps/gpui-viewer/src/desktop.rs:2398
 TXT-FONT-RETURN | I02 | 输入 19，按 Enter 后切换选区 | 验证结果以字段提交事件为准 | 控件存在；本条交互尚无双方同条件证据 | UNKNOWN | E1/E2 | apps/gpui-viewer/src/desktop.rs:3042
-TXT-FONT-BLUR | I02 | 输入 22，直接点另一图层 | 普通 leave 在输入变化时阻止离开 | 控件存在；本条交互尚无双方同条件证据 | UNKNOWN | E1/E2 | apps/gpui-viewer/src/desktop.rs:348
+TXT-FONT-BLUR | I02 | 输入 22，直接点另一图层 | 普通 leave 在输入变化时阻止离开 | 控件存在；本条交互尚无双方同条件证据 | UNKNOWN | E1/E2 | apps/gpui-viewer/src/desktop.rs:354
 TXT-FONT-ESC | I02 | 把字号改成 28，按 Esc，重选并读回 | 画布 Escape 取消拖动，输入焦点需另测 | 控件存在；本条交互尚无双方同条件证据 | UNKNOWN | E1/E2 | apps/gpui-viewer/src/desktop/stage.rs:936
 TXT-FONT-ZERO | I02 | 输入 0 后提交 | 通用校验拒绝零 | 控件存在；本条交互尚无双方同条件证据 | UNKNOWN | E1/E2 | apps/gpui-viewer/src/workspace.rs:1242
 TXT-FONT-NEG | I02 | 输入 -3 后提交 | u16 拒绝负数 | 控件存在；本条交互尚无双方同条件证据 | UNKNOWN | E1/E2 | apps/gpui-viewer/src/workspace.rs:1242

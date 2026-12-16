@@ -200,6 +200,8 @@ struct Editor {
     canvas_focus: gpui::FocusHandle,
     popup_focus: gpui::FocusHandle,
     popup: Option<pointer::Popup>,
+    replacing: bool,
+    replace_query: Entity<TextInput>,
     preview: Preview,
     ws: Workspace,
     search: Entity<TextInput>,
@@ -236,6 +238,8 @@ impl Editor {
         })
         .detach();
         let search = cx.new(|cx| TextInput::new("搜索路径、名称或 ID", cx));
+        let replace_query = cx.new(|cx| TextInput::new("搜索组件路径、名称或 ID", cx));
+        cx.observe(&replace_query, |_, _, cx| cx.notify()).detach();
         let layer_search = cx.new(|cx| TextInput::new("搜索...", cx));
         cx.observe(&layer_search, |_, _, cx| cx.notify()).detach();
         cx.on_focus(&layer_search.focus_handle(cx), window, |_, _, cx| {
@@ -286,6 +290,8 @@ impl Editor {
             canvas_focus: cx.focus_handle(),
             popup_focus: cx.focus_handle(),
             popup: None,
+            replacing: false,
+            replace_query,
             ws,
             search,
             layer_search,
@@ -4022,6 +4028,9 @@ impl Render for Editor {
             )
             .when_some(self.popup.clone(), |d, p| {
                 d.child(self.context_popup(p, window, cx))
+            })
+            .when(self.replacing, |d| {
+                d.child(gpui::deferred(self.replace_picker(cx)).with_priority(6))
             })
     }
 }

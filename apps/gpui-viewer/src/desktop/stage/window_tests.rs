@@ -1550,6 +1550,175 @@ async fn exchange_position_window(cx: &mut gpui::TestAppContext) {
     println!("EXCHANGE undo=one-step redo=ok reopen=ok");
 }
 
+#[gpui::test]
+#[ignore = "requires unmodified Builder UI probe"]
+async fn replace_instance_window(cx: &mut gpui::TestAppContext) {
+    let tmp = isolated_builder_panel();
+    let path = tmp
+        .path()
+        .join("assets/Builder/inspectors/ImagePropsPanel.xml");
+    let original = fs::read(&path).unwrap();
+    let project = fgui_model::Project::open(tmp.path()).unwrap();
+    let (editor, cx) = cx.add_window_view(|window, cx| {
+        let mut v = Editor::new(Workspace::editor(project), window, cx);
+        let i = v.ws.entries.iter().position(|e| e.id == "pstgu6v").unwrap();
+        v.ws.open(i).unwrap();
+        v.ws.clear_selection();
+        v
+    });
+    cx.simulate_resize(size(px(1320.), px(800.)));
+    cx.run_until_parked();
+    let pt = editor.read_with(cx, |v, _| {
+        let d = v.ws.doc().unwrap();
+        let stage = &v.preview.stage;
+        let i = d
+            .elements
+            .iter()
+            .filter(|e| e.depth == 1)
+            .position(|e| e.id == "n76")
+            .unwrap();
+        stage
+            .transform()
+            .rect(stage.hits.rect(i).unwrap().map(|v| v as f32))
+            .center()
+    });
+    let click = |cx: &mut gpui::VisualTestContext, label: &'static str| {
+        let center = cx
+            .debug_bounds(label)
+            .unwrap_or_else(|| panic!("missing {label}"))
+            .center();
+        cx.simulate_mouse_move(center, None, Modifiers::default());
+        cx.simulate_click(center, Modifiers::default());
+        cx.run_until_parked();
+    };
+    let open = |cx: &mut gpui::VisualTestContext| {
+        cx.simulate_mouse_move(pt, None, Modifiers::default());
+        cx.simulate_mouse_down(pt, MouseButton::Right, Modifiers::default());
+        cx.simulate_mouse_up(pt, MouseButton::Right, Modifiers::default());
+        cx.run_until_parked();
+        click(cx, "context-replace");
+    };
+    let check = |cx: &mut gpui::VisualTestContext, src: &str, file: &str| {
+        editor.read_with(cx, |v, _| {
+            let doc = v.ws.doc().unwrap();
+            assert_eq!(doc.selection().len(), 1);
+            let e = &doc.elements[doc.node];
+            assert_eq!(e.id, "n76");
+            assert_eq!(e.name, "brightness");
+            assert_eq!(e.attrs["size"], "42,20");
+            assert_eq!(e.attrs["xy"], "87,30");
+            assert_eq!(e.attrs["src"], src);
+            assert_eq!(e.attrs["fileName"], file);
+            assert_eq!(e.attrs["pkg"], "nk9ejx23");
+        })
+    };
+    open(cx);
+    click(cx, "replace-cancel");
+    check(cx, "au3n69", "Input/NumericInput.xml");
+    assert!(!editor.read_with(cx, |v, _| v.ws.any_dirty()));
+    editor.update_in(cx, |v, _, _| {
+        let i = v.ws.doc().unwrap().entry;
+        assert!(v.ws.replace_instance(i).unwrap_err().contains("循环引用"));
+        assert!(!v.ws.any_dirty());
+    });
+    open(cx);
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert!(!editor.read_with(cx, |v, _| v.replacing || v.ws.any_dirty()));
+    println!("REPLACE self=blocked escape=clean");
+    open(cx);
+    assert!(editor.read_with(cx, |v, _| v.replacing));
+    cx.simulate_input("au3n5y");
+    cx.run_until_parked();
+    editor.read_with(cx, |v, cx| {
+        assert_eq!(v.replace_query.read(cx).content.to_string(), "au3n5y")
+    });
+    cx.run_until_parked();
+    click(cx, "replace-nk9ejx23au3n5y");
+    assert!(!editor.read_with(cx, |v, _| v.replacing));
+    check(cx, "au3n5y", "ColorPicker/ColorInput.xml");
+    assert_eq!(fs::read(&path).unwrap(), original);
+    println!("REPLACE cancel=clean n76 brightness 87,30 42,20 ui://nk9ejx23au3n5y disk=unchanged");
+    editor.update_in(cx, |v, _, cx| v.history(false, cx));
+    cx.run_until_parked();
+    check(cx, "au3n69", "Input/NumericInput.xml");
+    editor.update_in(cx, |v, _, cx| v.history(true, cx));
+    cx.run_until_parked();
+    check(cx, "au3n5y", "ColorPicker/ColorInput.xml");
+    editor.update_in(cx, |v, _, cx| {
+        v.ws.flush_tabs(&[v.ws.active]).unwrap();
+        cx.notify();
+    });
+    let mut reopened = Workspace::editor(fgui_model::Project::open(tmp.path()).unwrap());
+    let i = reopened
+        .entries
+        .iter()
+        .position(|e| e.id == "pstgu6v")
+        .unwrap();
+    reopened.open(i).unwrap();
+    let e = reopened
+        .doc()
+        .unwrap()
+        .elements
+        .iter()
+        .find(|e| e.id == "n76")
+        .unwrap();
+    assert_eq!(e.attrs["src"], "au3n5y");
+    assert_eq!(e.attrs["fileName"], "ColorPicker/ColorInput.xml");
+    println!("REPLACE undo=ok redo=ok reopen=ColorPicker/ColorInput.xml");
+    let inherited = |cx: &mut gpui::VisualTestContext, width: f32, src: &str| {
+        editor.read_with(cx, |v, _| {
+            let doc = v.ws.doc().unwrap();
+            let row = doc.elements.iter().position(|e| e.id == "n72").unwrap();
+            let e = &doc.elements[row];
+            assert!(!e.attrs.contains_key("size"));
+            assert_eq!(e.attrs["src"], src);
+            let i = doc
+                .elements
+                .iter()
+                .filter(|e| e.depth == 1)
+                .position(|e| e.id == "n72")
+                .unwrap();
+            let rect = v.preview.stage.hits.rect(i).unwrap().map(|n| n as f32);
+            assert_eq!(rect, [87., 6., width, 16.]);
+            v.preview.stage.transform().rect(rect).center()
+        })
+    };
+    cx.run_until_parked();
+    let point = inherited(cx, 55., "p06b7x");
+    cx.simulate_mouse_move(point, None, Modifiers::default());
+    cx.simulate_mouse_down(point, MouseButton::Right, Modifiers::default());
+    cx.simulate_mouse_up(point, MouseButton::Right, Modifiers::default());
+    cx.run_until_parked();
+    click(cx, "context-replace");
+    cx.simulate_input("au3n5y");
+    cx.run_until_parked();
+    click(cx, "replace-nk9ejx23au3n5y");
+    inherited(cx, 30., "au3n5y");
+    editor.update_in(cx, |v, _, cx| v.history(false, cx));
+    cx.run_until_parked();
+    inherited(cx, 55., "p06b7x");
+    editor.update_in(cx, |v, _, cx| v.history(true, cx));
+    cx.run_until_parked();
+    inherited(cx, 30., "au3n5y");
+    editor.update_in(cx, |v, _, cx| {
+        v.ws.flush_tabs(&[v.ws.active]).unwrap();
+        cx.notify();
+    });
+    let mut second = Workspace::editor(fgui_model::Project::open(tmp.path()).unwrap());
+    second.open(i).unwrap();
+    let e = second
+        .doc()
+        .unwrap()
+        .elements
+        .iter()
+        .find(|e| e.id == "n72")
+        .unwrap();
+    assert_eq!(e.attrs["src"], "au3n5y");
+    assert!(!e.attrs.contains_key("size"));
+    println!("REPLACE n72 inherited=55x16->30x16 undo=55x16 redo=30x16 reopen=size-omitted");
+}
+
 fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &Path) {
     redraw(window, cx);
     redraw(window, cx);

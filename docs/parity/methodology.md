@@ -2,6 +2,8 @@
 
 ## 鼠标交互
 
+替换元件：运行 `PYTHONUTF8=1 python scripts/gpui_parity_probe.py --replace`，在隔离工程用官方 Document.ReplaceSelection 将 n76、n72 依次换成 ui://nk9ejx23au3n5y，记录替换前、替换后、保存后的对象与磁盘 XML。原生用未改写的 --handles 副本运行 `replace_instance_window`，另复制 Basic 与 Builder，右键、搜索 ID、点选后核对实例属性及继承命中框，测试取消、Esc、直接自引用拒绝、撤销重做和重开。两个目标原先已引用 Basic，本次未实测 pkg 增删。
+
 交换位置：运行 `PYTHONUTF8=1 python scripts/gpui_parity_probe.py --exchange`，官方在隔离副本对 n71 和 n76 双选后冒泡右键，Invoke exchangePos，记录保存前后坐标。原生以未改写的 --handles 工程副本运行 `exchange_position_window`，测试另复制 Basic 和 Builder 到临时目录，验证单选置灰、双选实点、撤销重做和重开。
 
 右键状态：运行 `PYTHONUTF8=1 python scripts/gpui_parity_probe.py --context`，仅在隔离副本追加重叠、锁定、组合对象。逐例 UnselectAll，显式设置锁定后冒泡右键，menu 列为事件后选区数、启用命令、禁用命令。将 REA_PARITY_POINTER 设为本次副本运行 `context_targets_window`；其他回放仍用未增加样本的副本。

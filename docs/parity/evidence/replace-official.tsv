@@ -1,0 +1,8 @@
+version	6.1.4	ui://2pshu6oipstgu6v	ui://nk9ejx23au3n5y
+before	n76	brightness	87.0	30.0	42.0	20.0	ui://nk9ejx23au3n69	false	1	<component id="n76" name="brightness" src="au3n69" fileName="Input/NumericInput.xml" pkg="nk9ejx23" xy="87,30" size="42,20"/
+after	n76	brightness	87.0	30.0	42.0	20.0	ui://nk9ejx23au3n5y	true	1	<component id="n76" name="brightness" src="au3n69" fileName="Input/NumericInput.xml" pkg="nk9ejx23" xy="87,30" size="42,20"/
+saved	n76	brightness	87.0	30.0	42.0	20.0	ui://nk9ejx23au3n5y	false	1	<component id="n76" name="brightness" src="au3n5y" fileName="ColorPicker/ColorInput.xml" pkg="nk9ejx23" xy="87,30" size="42,20"/
+before	n72	color	87.0	6.0	55.0	16.0	ui://nk9ejx23p06b7x	false	1	<component id="n72" name="color" src="p06b7x" fileName="ColorPicker/ColorInputWithPreset.xml" pkg="nk9ejx23" xy="87,6"/
+after	n72	color	87.0	6.0	30.0	16.0	ui://nk9ejx23au3n5y	true	1	<component id="n72" name="color" src="p06b7x" fileName="ColorPicker/ColorInputWithPreset.xml" pkg="nk9ejx23" xy="87,6"/
+saved	n72	color	87.0	6.0	30.0	16.0	ui://nk9ejx23au3n5y	false	1	<component id="n72" name="color" src="au3n5y" fileName="ColorPicker/ColorInput.xml" pkg="nk9ejx23" xy="87,6"/
+PASS

@@ -1,4 +1,9 @@
-# 右键交换位置：790 → 791 条
+# 右键替换组件实例：791 → 792 条
+
+- [官方实测](evidence/replace-official.tsv) / [原生窗口回放](evidence/replace-native.txt)：Builder 的 n76 与 n72 分别换为 Basic/ColorPicker/ColorInput.xml。显式 42×20 保持，继承 55×16 变为 30×16，重开仍省略 size。原生验证取消、Esc、自引用拒绝、撤销重做和保存重开。官方走 ReplaceSelection API，未验选择器自然操作。限普通单选组件实例，组、控制器绑定及子项覆盖等暂不开放，登记 PARTIAL。
+- GPUI 135 通过、25 忽略；另 11 项窗口回放通过。workspace 首轮 fgui-http 端口绑定报 Windows 10013，单测复跑通过，全量复跑 236 通过、0 失败、2 忽略。
+
+## 历史：右键交换位置 790 → 791 条
 
 - [官方实测](evidence/exchange-official.tsv) / [原生回放](evidence/exchange-native.txt)：ImagePropsPanel.n71 与 n76 互换 xy，尺寸和双选保持不变，保存前磁盘不变。原生单选禁用，双选实点后一步撤销、重做、保存重开通过。仅验该对象对，未验证组、变换和官方单选执行，登记 PARTIAL。
 - workspace 236 通过、2 忽略；GPUI 135 通过、24 忽略；另十项窗口回放通过。

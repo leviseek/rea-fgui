@@ -1,6 +1,147 @@
 use super::*;
 use std::fs;
 
+const P0_PANEL: &str = r#"<component size="200,100">
+  <controller name="mode" pages="0,One,1,Two" selected="0"/>
+  <displayList>
+    <graph id="n1" name="badge" xy="20,35" size="10,10" type="rect">
+      <gearXY controller="mode" positionsInPercent="true" pages="0,1" values="20,35,0.25,0.3|40,45,0.5,0.75"/>
+    </graph>
+    <graph id="n2" name="tilted" xy="10,12" size="16,12" rotation="30" type="rect"/>
+    <graph id="n3" name="leaf" xy="42,21" size="15,10" type="rect" group="n4"/>
+    <group id="n4" name="inner" xy="42,21" size="15,10" group="n6"/>
+    <graph id="n5" name="sibling" xy="70,20" size="10,10" type="rect" group="n6"/>
+    <group id="n6" name="outer" xy="42,20" size="38,11"/>
+  </displayList>
+</component>"#;
+
+fn p0_panel(xml: &str) -> (tempfile::TempDir, Workspace) {
+    let (dir, ws) = fixture();
+    let mut ws = Workspace::editor(ws.project);
+    fs::write(dir.path().join("assets/Basic/Panel/A.xml"), xml).unwrap();
+    open(&mut ws, "a1");
+    (dir, ws)
+}
+
+#[test]
+fn p0_percent_page_drag_preserves_sibling_and_disk() {
+    let (_dir, mut ws) = p0_panel(P0_PANEL);
+    let path = ws.doc().unwrap().path.clone();
+    let render = |ws: &Workspace| {
+        fgui_render::Renderer::default()
+            .render_pages(&ws.project, "Basic", "a1", &[], &ws.doc().unwrap().pages)
+            .unwrap()
+            .hits
+            .rect(0)
+            .unwrap()
+    };
+    assert_eq!(render(&ws), [50, 30, 10, 10]);
+    ws.switch_page("mode", "1").unwrap();
+    assert_eq!(render(&ws), [100, 75, 10, 10]);
+    ws.nudge([10, -5]).unwrap();
+    assert_eq!(render(&ws), [110, 70, 10, 10]);
+    ws.history(false).unwrap();
+    assert!(!ws.any_dirty());
+    ws.history(true).unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), P0_PANEL);
+    ws.edit_resource(ws.doc().unwrap().entry, "导出标记", "导出")
+        .unwrap();
+    assert!(ws.any_dirty());
+    ws.flush_tabs(&[0]).unwrap();
+    assert_eq!(
+        fs::read_to_string(&path).unwrap(),
+        P0_PANEL.replace("40,45,0.5,0.75", "110,70,0.55,0.7")
+    );
+    ws.switch_page("mode", "0").unwrap();
+    assert_eq!(render(&ws), [50, 30, 10, 10]);
+}
+
+#[test]
+fn p0_nested_drag_and_rotation_translate_only() {
+    let (_dir, mut ws) = p0_panel(P0_PANEL);
+    let drag = ws.begin_move(2).unwrap();
+    assert_eq!(ws.doc().unwrap().selection(), vec![5]);
+    assert_eq!(ws.doc().unwrap().visual_selection(), vec![2, 4]);
+    ws.finish_transform(&drag, [5, 3], [0, 0]).unwrap();
+    let doc = ws.doc().unwrap();
+    for (i, xy) in [(2, "47,24"), (3, "47,24"), (4, "75,23"), (5, "47,23")] {
+        assert_eq!(doc.elements[doc.row(i).unwrap()].attrs["xy"], xy);
+    }
+    ws.history(false).unwrap();
+    assert!(!ws.any_dirty());
+    let drag = ws.begin_move(1).unwrap();
+    assert!(ws.doc().unwrap().resizable().is_none());
+    assert!(drag.changes([4, 2], [1, 1]).is_err());
+    ws.finish_transform(&drag, [4, 2], [0, 0]).unwrap();
+    assert!(ws
+        .project
+        .draft_text(&ws.doc().unwrap().path)
+        .unwrap()
+        .contains("xy=\"14,14\" size=\"16,12\" rotation=\"30\""));
+}
+
+#[test]
+fn p0_invalid_drag_never_partially_writes() {
+    for (from, to, i) in [
+        ("id=\"n3\"", "id=\"n3\" locked=\"true\"", 4),
+        ("0.5,0.75", "bad,0.75", 0),
+        ("0.5,0.75", "0.5", 0),
+        ("name=\"outer\"", "name=\"outer\" group=\"n4\"", 2),
+    ] {
+        let xml = P0_PANEL.replace(from, to);
+        let (_dir, mut ws) = p0_panel(&xml);
+        ws.switch_page("mode", "1").unwrap();
+        assert!(ws.begin_move(i).is_err(), "{to}");
+        assert!(!ws.any_dirty());
+        assert_eq!(fs::read_to_string(&ws.doc().unwrap().path).unwrap(), xml);
+    }
+}
+
+// Only operate on an explicitly prepared disposable copy, never the source UI.
+#[test]
+#[ignore = "requires a fresh Builder/Basic copy for official reopen"]
+fn p0_prepare_official_reopen() {
+    let root = std::path::PathBuf::from(std::env::var_os("REA_P0_COPY").unwrap())
+        .canonicalize()
+        .unwrap();
+    assert!(root
+        .file_name()
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .starts_with("gpui-p0-"));
+    let path = root.join("assets/Builder/basic/RefreshButton.xml");
+    let xml = P0_PANEL.replace("  </displayList>", r#"    <image id="n7" name="cross" src="gcza19" fileName="background.png" pkg="nk9ejx23" xy="8,60" size="30,20"/>
+  </displayList>"#);
+    // The fixture slot must be absent. Refuse an existing component even in a copy.
+    use std::io::Write;
+    fs::File::create_new(&path)
+        .unwrap()
+        .write_all(xml.as_bytes())
+        .unwrap();
+    let mut ws = Workspace::editor(
+        Project::open(&root)
+            .unwrap()
+            .with_journal_dir(root.join("logs")),
+    );
+    open(&mut ws, "so5uixicsd");
+    ws.switch_page("mode", "1").unwrap();
+    for (index, delta) in [(0, [10, -5]), (1, [4, 2]), (2, [5, 3])] {
+        let start = ws.begin_move(index).unwrap();
+        ws.finish_transform(&start, delta, [0, 0]).unwrap();
+    }
+    let draft = ws.project.draft_text(&path).unwrap().to_string();
+    ws.history(false).unwrap();
+    assert_ne!(ws.project.draft_text(&path).unwrap(), draft);
+    ws.history(true).unwrap();
+    assert_eq!(ws.project.draft_text(&path).unwrap(), draft);
+    ws.edit_resource(ws.doc().unwrap().entry, "导出标记", "导出")
+        .unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), xml);
+    ws.flush_tabs(&[0]).unwrap();
+    assert_eq!(fs::read_to_string(path).unwrap(), draft);
+}
+
 fn fixture() -> (tempfile::TempDir, Workspace) {
     let dir = tempfile::tempdir().unwrap();
     let pkg = dir.path().join("assets/Basic");

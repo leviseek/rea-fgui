@@ -2,7 +2,7 @@
 
 基线：2026-12-16，REA `eddf45c`，Windows，加载本机 Builder / Basic 皮肤。适用于 [rea-gpui-editor](../apps/gpui-viewer/Cargo.toml)。[浏览器版对齐表](editor-parity.md) 与 [共享内核记录](STATUS.md) 分开维护。
 
-**先看阻塞项**：嵌套组移动（C07）、百分比位置控制（I09）、原生骨骼预览（A06）、嵌套动效严格对照（T06）。目前还缺少从 GPUI 写盘到官方重新打开的逐项验收记录。优先用同一个业务组件副本跑完文末的 P0 流程。
+**P0 官方重开**：6.1.4 已读回两层组移动、旋转对象平移、百分比位置切页和跨包图片，见末尾复验。表中“过（P0 样本）”仅指该样本中的子操作。原生骨骼预览（A06）和嵌套动效严格对照（T06）仍待处理。
 
 ## 怎么读
 
@@ -22,8 +22,8 @@
 | F02 | 新建包 / 组件 | 文件 → 新建包 / 新建组件、资源 → 目标包 | 有 | 资源 | 待 | 跟随文档目录或指定包根。`create_component_preserves_resource_indices_and_history` |
 | F03 | 创建扩展组件 | 顶部按钮、标签、下拉框、进度条、滑动条 | 部分 | 资源 | 待 | `CREATE_COMPONENTS` 建空扩展组件；默认子结构与官方模板待比。 |
 | F04 | 创建 ScrollBar / PopupMenu / Window Frame | 上述创建列表未定位 | 待查 | ? | 待 | 分别核对模板、默认子项和发布类型。 |
-| F05 | 保存 / 全部保存 | 文件 → 保存 / 全部保存 | 有 | 文档 | 待 | `save_tabs`；外部变更时拒绝覆盖。`buffered_failed_batch_keeps_prior_edits_and_journal` |
-| F06 | 撤销 / 重做 | 编辑 → 撤销 / 重做 | 有 | 文档 | 待 | 各标签独立，资源操作另计。`independent_history_and_redo_invalidation` |
+| F05 | 保存 / 全部保存 | 文件 → 保存 / 全部保存 | 有 | 文档 | 过（P0 样本） | `save_tabs`；外部变更时拒绝覆盖。`buffered_failed_batch_keeps_prior_edits_and_journal` |
+| F06 | 撤销 / 重做 | 编辑 → 撤销 / 重做 | 有 | 文档 | 过（P0 样本） | 各标签独立，资源操作另计。`independent_history_and_redo_invalidation` |
 | F07 | 还原文件 / 关闭文档 | 放弃并重载、文件 → 关闭当前 | 部分 | — | — | 重载重置历史；脏文档处理见 `drafts.rs`。批量关闭、关闭右侧待查。 |
 | F08 | 外部修改冲突 | 查看差异 → 逐字段选择 | 部分 | 文档 | 待 | 顶层普通属性合并，结构变化不自动合并。`conflict_merge_rebases_without_overwriting_disk` |
 | F09 | 最近工程 / 关闭工程 / 新建空窗口 | 文件菜单未定位 | 待查 | — | — | 打开另一工程不等同于这些命令。 |
@@ -41,7 +41,7 @@
 | L01 | 目录树 / 搜索 / 包筛选 | 资源 → 搜索资源、资源库 → 所有包 | 有 | — | — | 名称、路径、ID；定位可清除筛选。`package_scope_keeps_empty_packages_and_locate_reveals_other_packages` |
 | L02 | 折叠 / 刷新 / 定位 / 跟随文档 | 资源库顶部按钮 | 有 | — | — | 保留草稿，拒绝外部移动冲突。`library_refresh_preserves_open_drafts_and_refuses_external_moves` |
 | L03 | 双栏与缩略图 | 两栏显示 → 右下角尺寸 | 部分 | — | — | 列表及小中大图片网格；非图片缩略图待核。`split_library_keeps_direct_files_and_reveals_folded_targets` |
-| L04 | 多选与批量导出标记 | 右栏 Ctrl / Shift / Ctrl+Shift、底栏；资源 → 导出标记 | 部分 | 资源 | 待 | 主干同包，改 `package.xml`，不进组件撤销栈。`library_mouse`、`batch_export_is_atomic_and_preserves_drafts` |
+| L04 | 多选与批量导出标记 | 右栏 Ctrl / Shift / Ctrl+Shift、底栏；资源 → 导出标记 | 部分 | 资源 | 过（P0 样本） | 主干同包，改 `package.xml`，不进组件撤销栈。`library_mouse`、`batch_export_is_atomic_and_preserves_drafts` |
 | L05 | 导入素材 | 资源 → 导入素材 | 部分 | 资源 | 待 | 图片、字体、音频、JTA；重名拒绝。PSD 分层导入的原生入口待查。`native_project_flow` |
 | L06 | 重命名 / 移动 / 复制 / 跨包迁移 | 资源 → 对应命令 | 部分 | 资源 | 待 | 检查冲突、引用和相关文档状态。`catalog_transfer_preserves_references_and_identity` |
 | L07 | 目录管理 | 资源 → 新建目录 / 移动所在目录 | 部分 | 资源 | 待 | 输入新路径可改名；递归复制、删除空目录待查。 |
@@ -58,11 +58,11 @@
 |---|---|---|---|---|---|---|
 | C01 | 点选、框选、多选、全选 | 拖框、Shift 追加、Ctrl 起框、Ctrl+A | 有 | — | — | 全选可见对象，嵌套内容命中所属实例。`marquee_layout_keyboard_and_clipboard_round_trip` |
 | C02 | 平移、缩放、适合画布 | 中键、滚轮、视图 → 适合画布 | 有 | — | — | 检查光标锚点及居中；缩放比例菜单另验。 |
-| C03 | 拖动与微调、吸附 | 拖动、方向键 1 / Shift 10、Alt 暂停吸附、Esc 取消 | 部分 | 文档 | 待 | 不安全选区拒绝移动。`canvas_selects_after_nested_metadata_and_blocks_unsafe_moves` |
-| C04 | 尺寸、旋转、轴心 | 八向手柄、R、Alt+Shift 拖动 | 部分 | 文档 | 待 | 可缩放对象支持多选；变换、锁定、受控尺寸组合需单测。`multi_resize_and_external_review` |
+| C03 | 拖动与微调、吸附 | 拖动、方向键 1 / Shift 10、Alt 暂停吸附、Esc 取消 | 部分 | 文档 | 过（P0 样本） | 不安全选区拒绝移动。`canvas_selects_after_nested_metadata_and_blocks_unsafe_moves` |
+| C04 | 尺寸、旋转、轴心 | 八向手柄、R、Alt+Shift 拖动 | 部分 | 文档 | 过（P0 样本） | 可缩放对象支持多选；已验旋转对象平移；旋转后尺寸编辑仍受限。`multi_resize_and_external_review` |
 | C05 | 插入对象 / 拖资源入画布 | 对象工具栏，图片与组件拖入 | 有 | 文档 | 待 | 跨包写 pkg，检查间接循环。`object_toolbar_insertions_round_trip`、`structure_image_cross_package_and_indirect_cycle` |
 | C06 | 图层选取 / 排序 / 删除 | 显示列表、编辑 → 上移 / 下移 / 删除、Delete | 部分 | 文档 | 待 | 锁定或被引用时保护；置顶、置底待查。`structure_rejects_referenced_and_locked_targets` |
-| C07 | 成组 / 解组 / 组布局 | Ctrl+G、Ctrl+Shift+G | 部分 | 文档 | 待 | 普通组可布局和复制；`groups.rs` 明确拒绝移动嵌套组。`group_operations_layout_and_history` |
+| C07 | 成组 / 解组 / 组布局 | Ctrl+G、Ctrl+Shift+G | 部分 | 文档 | 过（P0 样本） | 普通组可布局和复制；拖动成员可移动两层组，锁定成员阻止整批移动。`group_operations_layout_and_history` |
 | C08 | 剪贴板 | Ctrl+C / Ctrl+V | 部分 | 文档 | 待 | 同组件复制、偏移粘贴、组成员一起复制；跨文档、原位粘贴与剪切待验。`group_copy_paste_keeps_members_together` |
 | C09 | 对齐 / 等距 / 同宽高 / 排列 | 对象工具栏 | 有 | 文档 | 待 | 单选相对组件，等距需至少三个对象。`same_size_and_grid_one_step` |
 | C10 | 网格显示、网格吸附、标尺、持久参考线 | 视图菜单未定位 | 待查 | ? | 待 | 拖动辅助线与对象等距排列均不算网格设置。 |
@@ -82,7 +82,7 @@
 | I06 | Loader 与组件实例 | 装载器来源、实例初始页 | 有 | 文档 | 待 | 图片填充、对齐、实例局部覆盖。`loader_source_options_history_save_and_reload`、`instance_initial_page_is_local_and_preserves_other_overrides` |
 | I07 | 列表与树 | 视图 → 列表项 | 部分 | 文档 | 待 | 选择模式、条目、层级、分页；提升子树有限制。`tree_nesting_keeps_descendants_and_undo`、`paging_binding_persists_renames_and_protects_references` |
 | I08 | 控制器、页和动作 | 视图 → 控制器 → 管理 | 部分 | 文档 | 待 | 页增删、联动、播放动效；同目标歧义动作拒绝覆盖。`controller_lifecycle_roundtrip`、`action_drafts_validate_children_and_preserve_sibling_actions` |
-| I09 | Gear 绑定、编辑、解绑 | 视图 → 属性控制 | 部分 | 文档 | 待 | 绝对位置按页编辑，`controllers.rs` 明确拒绝百分比坐标。`gear_bind_edit_drag_unbind_round_trip`、`extended_gears_are_page_local_and_reversible` |
+| I09 | Gear 绑定、编辑、解绑 | 视图 → 属性控制 | 部分 | 文档 | 过（P0 样本） | 单选绝对或百分比位置按页编辑；未覆盖多选受控对象。`gear_bind_edit_drag_unbind_round_trip`、`extended_gears_are_page_local_and_reversible` |
 | I10 | 关联与尺寸联动 | 视图 → 关联 | 部分 | 文档 | 待 | 双锚点与百分比传递、冲突拒绝；全组合待验。`dual_anchors_propagate_and_reject_conflicts` |
 | I11 | 组件根高级属性 | 组件尺寸、视图 → 原始属性 | 待查 | ? | 待 | 分别检查 mask、hitTestSource、滚动条等可写性；显示 XML 不算可编辑。 |
 
@@ -135,11 +135,25 @@ cargo test --locked --offline -p fgui-render --test motion_testview --test neste
 cargo test --locked --offline -p fgui-render --test nested_testview mixed_fps_strict_parity -- --ignored --nocapture
 ```
 
-- GPUI 常规测试 121 过、6 跳过；另单跑上述两个窗口测试均通过，覆盖资源多选与导出、焦点、微调、预览、拖放、粘贴、删除和撤销。动效常规 4 过、1 跳过，严格项见 T06。
+- GPUI 常规测试 124 过、7 跳过（含独立官方重开准备程序）；另单跑上述两个窗口测试均通过，覆盖资源多选与导出、焦点、微调、预览、拖放、粘贴、删除和撤销。动效常规 4 过、1 跳过，严格项见 T06。
 - 原生静态渲染：[复算工具](../crates/fgui-render/examples/sweep.rs)，本机 `out/audit-eddf45c-s_il2y63/results.json`。按预乘合成后通道容差 12、超差像素占比 ≤0.5%，287/287 通过；251 张无超差像素，61 张最大差值为零。
 - 窗口：`out/window-parity/round29-report.json` 仅同一 Card 场景，1320×800 / 1600×900 的 RGB 完全一致率 99.5467% / 99.6653%。发布：`out/gpui-g4ah/results.json` 对应的 6 对已有文件字节相同，只证明这些样本，不计作原生界面发布或官方重开的验收。
 
-### 下一批验收
+### P0 实测（2026-12-16，0532995 后工作树）
+
+运行 [官方重开脚本](../scripts/gpui_p0_reopen.py)：
+
+```bash
+python scripts/gpui_p0_reopen.py D:/ai-work/fgui-agent/FairyGUI-Editor/ui
+```
+
+脚本新建隔离副本，借用 Builder/RefreshButton 资源槽，运行 GPUI 工作区的 `p0_prepare_official_reopen`，再通过官方 Lua 插件读取两页对象。官方 6.1.4 通过，记录：`out/gpui-p0-h4vg9wl8/official.tsv`。此为工作区调用和官方模型读回，未模拟官方鼠标拖动。
+
+- F05/F06/L04：组移动撤销、重做后草稿恢复；单项导出标记即时保存，组件 XML 在显式保存前未变。官方读到 exported=true，图片 URL 为 `ui://nk9ejx23gcza19`。未覆盖全部保存或批量标记的官方重开。
+- C03/C04/C07：旋转 30° 的对象移动到 (14,14)，角度不变；内外组及成员整体偏移 (5,3)，官方 groupId 链为 n3 → n4 → n6、n5 → n6。
+- I09：200×100 组件的第一页保留 (50,30)，第二页从 (100,75) 移至 (110,70)，保存为 `110,70,0.55,0.7`。锁定成员、循环组和坏比例拒绝写入见 `p0_invalid_drag_never_partially_writes`。
+
+### 下一批验收（真实业务样本与官方同手势）
 
 1. **P0 写盘与重开**（F05、F06、L04、C03、I08、I09）：复制含跨包图片、两页控制器的业务工程。原生改图层位置和第二页 Gear，撤销再重做，标记资源导出。核对保存前后组件 XML 与包登记；官方打开同一副本，分别检查两页、引用与导出标记。
 2. **P0 编辑边界**（C04、C07、I09）：分别用旋转对象、两层组、百分比坐标测试拖动；记下官方操作与结果。原生拒绝时确认草稿和磁盘均无部分写入。

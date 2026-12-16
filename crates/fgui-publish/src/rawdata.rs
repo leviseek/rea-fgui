@@ -1493,7 +1493,12 @@ fn gear_null_page(gear_type: u8, value: &str) -> bool {
 }
 
 fn write_gear_xy_ext(buf: &mut WriteBuffer, value: &str) {
+    // Four-field XY stores design pixels first, then normalized coordinates.
     let mut parts = value.split(',');
+    if parts.clone().count() == 4 {
+        parts.next();
+        parts.next();
+    }
     let sx = parts
         .next()
         .and_then(|s| s.parse::<f32>().ok())
@@ -1969,6 +1974,16 @@ fn write_advanced(buf: &mut WriteBuffer, def: &ComponentDef) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn percent_xy_extension_uses_ratios_not_design_pixels() {
+        let mut buf = WriteBuffer::new();
+        write_gear_xy_ext(&mut buf, "110,70,0.55,0.7");
+        assert_eq!(
+            buf.into_vec(),
+            [0.55f32.to_be_bytes(), 0.7f32.to_be_bytes()].concat()
+        );
+    }
 
     #[test]
     fn component_and_list_page_controller_in_block_four() {

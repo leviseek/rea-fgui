@@ -585,6 +585,30 @@ fn template_defaults(mut text: &str) -> String {
     out.push_str(text);
     out
 }
+// Designer 6.1.4: only four-field percent pages use the parent dimensions.
+fn page_xy(gear: &Element, raw: &str, parent: [i32; 2]) -> [i32; 2] {
+    if matches!(gear.attr("positionsInPercent"), Some("true" | "1")) {
+        if let Some([x, y]) = percent_position(raw, parent.map(f64::from)) {
+            return [x as i32, y as i32];
+        }
+    }
+    pair(Some(raw))
+}
+
+pub fn percent_position(raw: &str, parent: [f64; 2]) -> Option<[f64; 2]> {
+    let mut parts = raw.split(',').map(str::trim);
+    parts.next()?.parse::<i32>().ok()?;
+    parts.next()?.parse::<i32>().ok()?;
+    let mut xy = parent;
+    for v in &mut xy {
+        *v = (*v * parts.next()?.parse::<f64>().ok()?).round_ties_even();
+        if !v.is_finite() || v.abs() > 65536. {
+            return None;
+        }
+    }
+    parts.next().is_none().then_some(xy)
+}
+
 fn pair(s: Option<&str>) -> [i32; 2] {
     let mut v = s.unwrap_or("").split(',');
     [num(v.next(), 0), num(v.next(), 0)]
@@ -941,8 +965,8 @@ impl Renderer {
                         .and_then(|v| v.split(',').position(|x| Some(x) == page))
                         .and_then(|i| gear.attr("values")?.split('|').nth(i))
                         .or_else(|| gear.attr("default"));
-                    if xy.is_some() {
-                        h += pair(xy)[1] - pair(target.attr("xy"))[1];
+                    if let Some(raw) = xy {
+                        h += page_xy(gear, raw, [w, h])[1] - pair(target.attr("xy"))[1];
                     }
                 }
             }
@@ -1428,7 +1452,12 @@ impl<'a> Scene<'a> {
             } else {
                 el
             };
-            let [x, y] = pair(gear("gearXY").or_else(|| el.attr("xy")));
+            let [x, y] = gear("gearXY")
+                .and_then(|raw| {
+                    let g = el.elems().find(|e| e.name == "gearXY")?;
+                    Some(page_xy(g, raw, [bounds.w, bounds.h]))
+                })
+                .unwrap_or_else(|| pair(el.attr("xy")));
             let [w, h] = pair(gear("gearSize").or_else(|| el.attr("size")));
             let mut b = Box2 {
                 x: bounds.x + x,

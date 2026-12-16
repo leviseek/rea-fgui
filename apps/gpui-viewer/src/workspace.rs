@@ -243,19 +243,25 @@ impl Document {
             .map(|(row, _)| row)
     }
     fn target(&self, index: usize) -> Option<Target> {
+        self.transform_target(index, false)
+    }
+    fn transform_target(&self, index: usize, translate: bool) -> Option<Target> {
         let row = self.row(index)?;
         let e = &self.elements[row];
         if e.id.is_empty()
             || self.fixed.contains(&index)
             || self.elements.iter().filter(|n| n.id == e.id).count() != 1
-            || e.attrs.get("rotation").is_some_and(|v| v != "0")
+            || e.attrs.get("rotation").is_some_and(|v| {
+                v != "0" && (!translate || !v.parse::<f64>().is_ok_and(f64::is_finite))
+            })
             || e.attrs.get("scale").is_some_and(|v| v != "1,1")
         {
             return None;
         }
         let origin = pair(e.attrs.get("xy")?)?;
         let size = e.attrs.get("size").and_then(|v| pair(v)).filter(|s| {
-            s.iter().all(|n| *n >= 1.)
+            !e.attrs.get("rotation").is_some_and(|v| v != "0")
+                && s.iter().all(|n| *n >= 1.)
                 && !matches!(
                     e.attrs.get("anchor").map(String::as_str),
                     Some("true" | "1")
@@ -774,7 +780,7 @@ impl Workspace {
             } else {
                 moving
                     .iter()
-                    .map(|i| doc.target(*i))
+                    .map(|i| doc.transform_target(*i, true))
                     .collect::<Option<Vec<_>>>()
                     .ok_or("选区包含不可移动元素")?
             };

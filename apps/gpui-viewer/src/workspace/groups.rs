@@ -1,12 +1,19 @@
 use super::*;
 impl Document {
     pub fn group_index(&self, i: usize) -> Option<usize> {
-        let e = &self.elements[self.row(i)?];
-        let id = e.attrs.get("group")?;
-        self.elements
-            .iter()
-            .filter(|e| e.depth == 1)
-            .position(|g| g.kind == "group" && g.id == *id)
+        let mut current = i;
+        let mut seen = HashSet::new();
+        while let Some(id) = self.elements[self.row(current)?].attrs.get("group") {
+            if !seen.insert(current) {
+                return None;
+            }
+            current = self
+                .elements
+                .iter()
+                .filter(|e| e.depth == 1)
+                .position(|g| g.kind == "group" && g.id == *id)?;
+        }
+        (current != i).then_some(current)
     }
     pub fn group_selected(&self) -> bool {
         self.elements
@@ -17,52 +24,51 @@ impl Document {
     // Group nodes have no renderable pixels. Use the members for bounds and snapping.
     pub fn visual_selection(&self) -> Vec<usize> {
         let selection = self.selection();
-        let groups: HashSet<_> = selection
+        if !selection
             .iter()
-            .filter_map(|i| self.row(*i))
-            .map(|row| &self.elements[row])
-            .filter(|el| el.kind == "group")
-            .map(|el| &el.id)
-            .collect();
-        if groups.is_empty() {
+            .any(|&i| self.elements[self.row(i).unwrap()].kind == "group")
+        {
             return selection;
         }
-        self.elements
-            .iter()
-            .filter(|e| e.depth == 1)
-            .enumerate()
-            .filter_map(|(i, e)| {
-                (e.kind != "group"
-                    && (selection.contains(&i)
-                        || e.attrs.get("group").is_some_and(|id| groups.contains(id))))
-                .then_some(i)
-            })
+        self.expand_groups(&selection)
+            .filter_map(|(i, e)| (e.kind != "group").then_some(i))
             .collect()
     }
+    // Follow member links independently of display order. Never visit a group twice.
+    fn expand_groups(&self, selection: &[usize]) -> impl Iterator<Item = (usize, &ElementInfo)> {
+        let mut children: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+        let elements: Vec<_> = self.elements.iter().filter(|e| e.depth == 1).collect();
+        for (i, e) in elements.iter().enumerate() {
+            if let Some(parent) = e.attrs.get("group") {
+                children.entry(parent).or_default().push(i);
+            }
+        }
+        let mut stack = selection.to_vec();
+        let mut included = HashSet::new();
+        while let Some(i) = stack.pop() {
+            if included.insert(i) && elements[i].kind == "group" {
+                if let Some(members) = children.get(elements[i].id.as_str()) {
+                    stack.extend(members);
+                }
+            }
+        }
+        elements
+            .into_iter()
+            .enumerate()
+            .filter(move |(i, _)| included.contains(i))
+    }
     pub(super) fn move_indices(&self) -> Result<Vec<usize>, String> {
-        let mut indices = self.selection();
-        let mut groups = HashSet::new();
-        for i in &indices {
-            let el = &self.elements[self.row(*i).unwrap()];
+        let indices = self.selection();
+        let mut grouped = false;
+        for &i in &indices {
+            let el = &self.elements[self.row(i).unwrap()];
             if el.attrs.contains_key("group") {
                 return Err("请从画布选择整组移动".into());
             }
-            if el.kind == "group" {
-                groups.insert(el.id.as_str());
-            }
+            grouped |= el.kind == "group";
         }
-        if !groups.is_empty() {
-            for (i, e) in self.elements.iter().filter(|e| e.depth == 1).enumerate() {
-                if e.attrs
-                    .get("group")
-                    .is_some_and(|g| groups.contains(g.as_str()))
-                {
-                    if e.kind == "group" {
-                        return Err("暂不支持移动嵌套组".into());
-                    }
-                    indices.push(i);
-                }
-            }
+        if grouped {
+            return Ok(self.expand_groups(&indices).map(|(i, _)| i).collect());
         }
         Ok(indices)
     }

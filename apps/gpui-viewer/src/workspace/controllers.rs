@@ -256,15 +256,11 @@ impl Document {
     }
     pub(super) fn gear_origin(&self) -> Option<[f64; 2]> {
         let el = self.elements.get(self.node)?;
-        let gear = self.gear("gearXY")?;
+        self.gear("gearXY")?;
         if el
             .attrs
             .get("locked")
             .is_some_and(|v| matches!(v.as_str(), "true" | "1"))
-            || matches!(
-                gear.attrs.get("positionsInPercent").map(String::as_str),
-                Some("true" | "1")
-            )
             || el.attrs.get("rotation").is_some_and(|v| v != "0")
             || el.attrs.get("scale").is_some_and(|v| v != "1,1")
         {
@@ -303,6 +299,19 @@ impl Document {
                     .map(String::from)
                     .or_else(|| base_value(&self.elements[self.node], kind))?;
                 match kind {
+                    "gearXY"
+                        if matches!(
+                            gear.attrs.get("positionsInPercent").map(String::as_str),
+                            Some("true" | "1")
+                        ) && raw.split(',').count() > 2 =>
+                    {
+                        let size = pair(&self.root_size)?;
+                        if size.iter().any(|v| *v <= 0.) {
+                            return None;
+                        }
+                        let [x, y] = fgui_render::percent_position(&raw, size)?;
+                        format!("{x},{y}")
+                    }
                     "gearColor" => raw.split(',').next()?.to_owned(),
                     "gearSize" => raw.split(',').take(2).collect::<Vec<_>>().join(","),
                     _ => raw,
@@ -573,9 +582,7 @@ impl Workspace {
                     .filter(|s| !s.is_empty())
                     .map(|s| s.split('|').map(String::from).collect())
                     .unwrap_or_default();
-                if values.len() != pages.len()
-                    || matches!(gear.attr("positionsInPercent"), Some("true" | "1"))
-                {
+                if values.len() != pages.len() {
                     return Err("暂不支持此页值格式".into());
                 }
                 let prior = index
@@ -583,7 +590,18 @@ impl Workspace {
                     .filter(|s| !s.is_empty())
                     .or_else(|| gear.attr("default"))
                     .unwrap_or(&old);
-                let next = page_value(kind, value, prior)?;
+                let next = if kind == "gearXY"
+                    && matches!(gear.attr("positionsInPercent"), Some("true" | "1"))
+                {
+                    let [w, h] = pair(&doc.root_size).ok_or("缺少组件尺寸")?;
+                    let [x, y] = pair(value).ok_or("请输入位置坐标")?;
+                    if w <= 0. || h <= 0. || x.fract() != 0. || y.fract() != 0. {
+                        return Err("百分比位置需要正的组件尺寸和整数像素坐标".into());
+                    }
+                    format!("{x},{y},{},{}", x / w, y / h)
+                } else {
+                    page_value(kind, value, prior)?
+                };
                 if let Some(i) = index {
                     values[i] = next;
                 } else {

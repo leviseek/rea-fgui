@@ -432,6 +432,7 @@ impl Editor {
                     "选中图标" => self.ws.list_edit("selectedIcon", value),
                     "条目名称" => self.ws.list_edit("name", value),
                     "行列数量" => self.ws.list_edit("lineItemCount", value),
+                    "自动尺寸" => self.ws.list_edit("autoItemSize", value),
                     "树缩进" => self.ws.list_edit("indent", value),
                     "选择模式" => self.ws.list_edit("selectionMode", value),
                     "图标" => self.ws.list_edit("icon", value),
@@ -459,6 +460,15 @@ impl Editor {
                     "新增页" => Add(value.into()),
                     "改页名" => PageName(value.into()),
                     "联动页面" => Link(value.into()),
+                    "联动子组件" => ChildLink(value.into()),
+                    "解除子联动" => UnlinkChild(value.into()),
+                    "播放动效" => Play(value.into()),
+                    "解除动效" if value == "解除" => Unplay,
+                    "解除动效" | "解除联动" if value != "解除" => {
+                        self.status = "请输入“解除”确认".into();
+                        cx.notify();
+                        return;
+                    }
                     "解除联动" if value == "解除" => Unlink,
                     "删除页" if value == "删除" => RemovePage,
                     "删除控制器" if value == "删除" => Remove,
@@ -979,6 +989,10 @@ impl Editor {
                     "改页名",
                     "联动页面",
                     "解除联动",
+                    "联动子组件",
+                    "解除子联动",
+                    "播放动效",
+                    "解除动效",
                     "前移",
                     "后移",
                     "设为默认",
@@ -998,6 +1012,9 @@ impl Editor {
                             .text_xs()
                             .child(format!("页面 {to} → {ctl} / {id}")),
                     );
+                }
+                for label in &c.action_labels {
+                    row = row.child(div().px_2().text_xs().child(label.clone()));
                 }
                 row = row.child(actions);
             }
@@ -1308,14 +1325,33 @@ impl Editor {
                     .unwrap_or_default()
             }
             "默认模板" => node.attrs.get("defaultItem").cloned().unwrap_or_default(),
-            "行列数量" | "选择模式" | "树缩进" => {
+            "自动尺寸" | "行列数量" | "选择模式" | "树缩进" => {
                 let (k, default) = match action {
+                    "自动尺寸" => (
+                        "autoItemSize",
+                        if matches!(
+                            node.attrs.get("layout").map(String::as_str),
+                            Some("flow_hz" | "flow_vt")
+                        ) {
+                            "false"
+                        } else {
+                            "true"
+                        },
+                    ),
                     "行列数量" => ("lineItemCount", "0"),
                     "选择模式" => ("selectionMode", "single"),
                     _ => ("indent", "30"),
                 };
                 doc.list_node()
-                    .and_then(|el| el.attrs.get(k))
+                    .and_then(|el| {
+                        el.attrs.get(k).or_else(|| {
+                            if k == "autoItemSize" {
+                                el.attrs.get("autoResizeItem")
+                            } else {
+                                None
+                            }
+                        })
+                    })
                     .cloned()
                     .unwrap_or_else(|| default.to_owned())
             }
@@ -1343,6 +1379,8 @@ impl Editor {
                     "子项" => ("child", ""),
                     "上移项" => ("up", ""),
                     "下移项" => ("down", ""),
+                    "降级" => ("nest", ""),
+                    "提升" => ("lift", ""),
                     "单行" => ("layout", "row"),
                     "单列" => ("layout", "col"),
                     "横流" => ("layout", "flow_hz"),
@@ -1486,6 +1524,8 @@ impl Editor {
             ("子项", ""),
             ("上移项", ""),
             ("下移项", ""),
+            ("降级", ""),
+            ("提升", ""),
             ("删除项", ""),
             ("标题", ""),
             ("图标", ""),
@@ -1496,18 +1536,25 @@ impl Editor {
             ("竖流", "flow_vt"),
             ("列距,行距", ""),
             ("行列数量", ""),
+            ("自动尺寸", ""),
             ("选择模式", ""),
             ("树缩进", ""),
             ("选中标题", ""),
             ("选中图标", ""),
             ("条目名称", ""),
         ] {
-            if matches!(action, "子项" | "树缩进") && !tree
+            if matches!(action, "子项" | "树缩进" | "降级" | "提升") && !tree
                 || items.is_empty()
                     && mode.is_empty()
                     && !matches!(
                         action,
-                        "新增" | "默认模板" | "列距,行距" | "行列数量" | "选择模式" | "树缩进"
+                        "新增"
+                            | "默认模板"
+                            | "列距,行距"
+                            | "自动尺寸"
+                            | "行列数量"
+                            | "选择模式"
+                            | "树缩进"
                     )
             {
                 continue;
@@ -1531,6 +1578,45 @@ impl Editor {
                 );
         }
         panel.child(bar)
+    }
+    fn gear_choices(&self, key: &str, cx: &mut Context<Self>) -> Div {
+        let mut row = div().flex().flex_wrap().gap_1();
+        let actions: &[(&'static str, usize, &'static str)] = match key {
+            "gearLook" => &[
+                ("不透明", 0, "1"),
+                ("半透明", 0, "0.5"),
+                ("变灰", 2, "1"),
+                ("正常颜色", 2, "0"),
+                ("可触摸", 3, "1"),
+                ("禁用触摸", 3, "0"),
+            ],
+            "gearAnimation" => &[("播放", 1, "p"), ("暂停", 1, "s")],
+            _ => return row,
+        };
+        let raw = self.value.read(cx).content.to_string();
+        let expected = if key == "gearLook" { 4 } else { 2 };
+        let values = raw.split(',').map(str::trim).collect::<Vec<_>>();
+        if values.len() != expected {
+            return row;
+        }
+        for &(label, i, v) in actions {
+            let active = values[i] == v;
+            row = row.child(
+                button(label)
+                    .when(active, |b| b.bg(rgb(0x226452)))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        let input = this.value.read(cx).content.to_string();
+                        let mut parts = input.split(',').map(str::trim).collect::<Vec<_>>();
+                        if parts.len() == expected {
+                            parts[i] = v;
+                            this.value
+                                .update(cx, |field, cx| field.set(parts.join(","), cx));
+                            cx.notify();
+                        }
+                    })),
+            );
+        }
+        row
     }
     fn color_choices(&self, key: &str, cx: &mut Context<Self>) -> Div {
         let mut row = div();
@@ -1650,6 +1736,14 @@ impl Editor {
                                 _ => "请输入含扩展名的文件名",
                             };
                             format!("{path} · {help}")
+                        } else if key.starts_with("播放动效:") {
+                            "动效名,次数,延迟秒,退出停止 · 例 slide,1,0,true".into()
+                        } else if key.starts_with("联动子组件:") {
+                            "子组件对象 ID,控制器名,页面 ID".into()
+                        } else if key.starts_with("解除子联动:") {
+                            "输入要解除联动的子组件对象 ID".into()
+                        } else if key.starts_with("解除动效:") {
+                            "输入“解除”移除本页播放动作".into()
                         } else if key.starts_with("联动页面:") {
                             "目标控制器名,页面 ID（例如 mode,1）".into()
                         } else if key.starts_with("解除联动:") {
@@ -1667,11 +1761,10 @@ impl Editor {
                     .when(key == "图片缩放", |d| d.child(self.grid_view(cx)))
                     .child({
                         let choices: &[&'static str] = match key.as_str() {
+                            "列表 · 自动尺寸" => &["true", "false"],
                             "列表 · 选择模式" => {
                                 &["single", "multiple", "multipleSingleClick", "none"]
                             }
-                            "gearAnimation" => &["0,p", "0,s"],
-                            "gearLook" => &["1,0,0,1", "0.5,0,1,0"],
                             "gearFontSize" => &["12", "14", "16", "18", "24", "32"],
                             "align" => &["left", "center", "right"],
                             "vAlign" => &["top", "middle", "bottom"],
@@ -1687,6 +1780,9 @@ impl Editor {
                                     this.value.update(cx, |f, cx| f.set(v.into(), cx))
                                 }))
                             }))
+                    })
+                    .when(key == "gearLook" || key == "gearAnimation", |row| {
+                        row.child(self.gear_choices(key, cx))
                     })
                     .child(self.list_picker(key, cx))
                     .child(

@@ -231,7 +231,7 @@ impl Editor {
             if let Some(op) = d.pending {
                 match self.ws.save_motion(op) {
                     Ok(()) => {
-                        self.status = "已保存关键帧".into();
+                        self.status = "已调整关键帧，请保存文档".into();
                         return;
                     }
                     Err(e) => self.status = e,
@@ -264,7 +264,7 @@ impl Editor {
                 duration,
             });
         }
-        let mut bar = div().flex().items_center().gap_2().text_xs();
+        let mut bar = div().flex().items_center().gap_2().flex_wrap().text_xs();
         for (label, factor) in [("缩小", 0.5), ("放大", 2.)] {
             bar = bar.child(
                 button(label)
@@ -278,6 +278,46 @@ impl Editor {
                         }
                     })),
             );
+        }
+        if p.started.is_none()
+            && self.ws.writable()
+            && self.motion_form.is_none()
+            && p.tracks.drag.is_none()
+        {
+            for (label, delta) in [("后续 −1 帧", -1), ("后续 +1 帧", 1)] {
+                bar = bar.child(button(label).on_click(cx.listener(move |this, _, _, cx| {
+                    let Some(p) = this.motion.as_ref() else {
+                        return;
+                    };
+                    let name = p.clip.name.clone();
+                    if p.started.is_some() || p.tracks.drag.is_some() {
+                        return;
+                    }
+                    let scale = p.tracks.scale;
+                    let selected = p.tracks.selected;
+                    let frame = p.frame.round() as u32;
+                    let Some(index) = this
+                        .ws
+                        .doc()
+                        .and_then(|d| d.motion_names.iter().position(|v| v == &name))
+                    else {
+                        return;
+                    };
+                    match this.ws.shift_keys(&name, frame, delta) {
+                        Ok(()) => {
+                            this.open_motion(index, cx);
+                            if let Some(p) = &mut this.motion {
+                                p.frame = f64::from(frame.saturating_add_signed(delta));
+                                p.tracks.scale = scale;
+                                p.tracks.selected = selected;
+                            }
+                            this.status = "已整体移动播放头及之后的关键帧".into();
+                        }
+                        Err(e) => this.status = e,
+                    }
+                    cx.notify();
+                })));
+            }
         }
         bar = bar.child(format!("{scale} px / 帧 · 拖动条身移帧，右端调时长"));
         if let Some(item) = selected

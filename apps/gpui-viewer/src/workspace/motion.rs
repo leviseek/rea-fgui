@@ -186,6 +186,52 @@ impl Workspace {
         }
         Ok(base)
     }
+    /// Shift all keys at or beyond the playhead together. A tween that crosses
+    /// the playhead retains both its start and duration.
+    pub fn shift_keys(&mut self, name: &str, at: u32, delta: i32) -> Result<(), String> {
+        let base = self.doc().ok_or("未打开组件")?.motion_snapshot(self)?;
+        let clip = base
+            .doc
+            .root
+            .elems()
+            .find(|e| e.name == "transition" && e.attr("name") == Some(name))
+            .ok_or("动效不存在")?;
+        let mut ops = Vec::new();
+        let mut times = std::collections::BTreeMap::new();
+        for (i, item) in clip.elems().filter(|e| e.name == "item").enumerate() {
+            let time = item
+                .attr("time")
+                .unwrap_or("0")
+                .parse::<u32>()
+                .map_err(|_| "关键帧时间无效")?;
+            if time >= at && item.attr("path").is_some() {
+                return Err("含路径的关键帧暂不支持批量移动".into());
+            }
+            let next = if time >= at {
+                time.checked_add_signed(delta)
+                    .filter(|n| *n <= 1_000_000)
+                    .ok_or("移帧超出范围")?
+            } else {
+                time
+            };
+            let lane = (item.attr("target"), item.attr("type"), next);
+            if let Some(prev) = times.insert(lane, time) {
+                if prev != time {
+                    return Err("目标时间已有同轨关键帧".into());
+                }
+            }
+            if next != time {
+                let mut op = self.motion_op("update", name, i, "")?;
+                op.attrs = Some(BTreeMap::from([("time".to_owned(), next.to_string())]));
+                self.motion_draft(&op)?;
+                ops.push(Command::Struct(op));
+            }
+        }
+        if ops.is_empty() {
+            return Err("播放头之后没有可移动的关键帧".into());
+        }
+        self.apply(ops, None)
+    }
     pub fn save_motion(&mut self, op: StructOp) -> Result<(), String> {
         let expected = self.structural_op("motion")?;
         if op.op != "motion" || op.component != expected.component || op.package != expected.package

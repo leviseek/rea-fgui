@@ -1289,6 +1289,24 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         let entry = this.ws.doc().unwrap().entry;
         this.ws.close();
         this.ws.open(entry).unwrap();
+        this.ws.switch_page("tab", "1").unwrap();
+        this.ws
+            .change_controller(
+                "tab",
+                crate::workspace::ControlEdit::Play("flash,2,0,true".into()),
+            )
+            .unwrap();
+        let snapshot = this.ws.doc().unwrap().motion_snapshot(&this.ws).unwrap();
+        assert!(snapshot
+            .doc
+            .root
+            .elems()
+            .filter(|e| e.name == "controller")
+            .flat_map(|e| e.elems())
+            .any(|a| a.attr("playTimes") == Some("2") && a.attr("stopOnExit") == Some("true")));
+        this.ws.history(false).unwrap();
+        assert_eq!(fs::read_to_string(file).unwrap(), interactive);
+        this.ws.switch_page("tab", "0").unwrap();
         this.open_runtime(cx);
     });
     redraw(window, cx);

@@ -862,6 +862,48 @@ fn conflict_merge_rebases_without_overwriting_disk() {
     assert_eq!(fs::read_to_string(&path).unwrap(), conflict);
 }
 #[test]
+fn action_drafts_validate_children_and_preserve_sibling_actions() {
+    use ControlEdit::*;
+    let (dir, ws) = fixture();
+    let panel = dir.path().join("assets/Basic/Panel");
+    let file = panel.join("A.xml");
+    let original = r#"<component size="100,60"><controller name="tab" pages="0,off,1,on"/><displayList><component id="view" src="b1" xy="0,0"/></displayList><transition name="slide" fps="24"><item type="XY" target="view" time="0" value="3,7"/></transition></component>"#;
+    fs::write(&file, original).unwrap();
+    fs::write(panel.join("B.xml"),r#"<component size="20,20"><controller name="state" pages="0,A,1,B"/><displayList/></component>"#).unwrap();
+    let mut ws = Workspace::editor(ws.project);
+    open(&mut ws, "a1");
+    ws.switch_page("tab", "1").unwrap();
+    for bad in [
+        ChildLink("view,state,bad".into()),
+        Play("missing".into()),
+        Play("slide,2,NaN".into()),
+    ] {
+        assert!(ws.change_controller("tab", bad).is_err());
+    }
+    assert!(!ws.any_dirty());
+    ws.change_controller("tab", ChildLink("view,state,1".into()))
+        .unwrap();
+    ws.change_controller("tab", Play("slide,2,0.25,true".into()))
+        .unwrap();
+    assert_eq!(ws.doc().unwrap().controllers[0].action_labels.len(), 2);
+    assert!(ws.change_controller("tab", RemovePage).is_err());
+    ws.change_controller("tab", UnlinkChild("view".into()))
+        .unwrap();
+    assert_eq!(ws.doc().unwrap().controllers[0].action_labels.len(), 1);
+    ws.history(false).unwrap();
+    assert_eq!(fs::read_to_string(&file).unwrap(), original);
+    ws.flush_tabs(&[0]).unwrap();
+    let saved = fs::read_to_string(file).unwrap();
+    for attr in [
+        "objectId=\"view\"",
+        "transitionName=\"slide\"",
+        "playTimes=\"2\"",
+        "delay=\"0.25\"",
+    ] {
+        assert!(saved.contains(attr), "{saved}");
+    }
+}
+#[test]
 fn controller_actions_and_list_fields_roundtrip() {
     use ControlEdit::*;
     let (dir, ws) = fixture();
@@ -885,6 +927,7 @@ fn controller_actions_and_list_fields_roundtrip() {
     ws.select_only(0);
     for (k, v) in [
         ("selectionMode", "multiple"),
+        ("autoItemSize", "false"),
         ("indent", "24"),
         ("lineItemCount", "3"),
         ("selectedTitle", "picked"),
@@ -1430,6 +1473,35 @@ fn list_edit_history_and_selection_preview() {
     assert_eq!(fs::read_to_string(&path).unwrap(), xml);
 }
 #[test]
+fn tree_nesting_keeps_descendants_and_undo() {
+    let (dir, ws) = fixture();
+    let path = dir.path().join("assets/Basic/Panel/A.xml");
+    let xml = r#"<component size="100,60"><displayList><tree id="t" xy="0,0" size="100,60"><item title="A" level="0"/><item title="B" level="0"/><item title="C" level="1"/></tree></displayList></component>"#;
+    fs::write(&path, xml).unwrap();
+    let mut ws = Workspace::editor(ws.project);
+    open(&mut ws, "a1");
+    ws.select_only(0);
+    assert!(ws.list_edit("nest", "").is_err());
+    ws.pick_item(1).unwrap();
+    ws.list_edit("nest", "").unwrap();
+    let levels = |ws: &Workspace| {
+        ws.doc()
+            .unwrap()
+            .list_items()
+            .iter()
+            .map(|e| e.attrs["level"].clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(levels(&ws), ["0", "1", "2"]);
+    ws.list_edit("lift", "").unwrap();
+    assert_eq!(levels(&ws), ["0", "0", "1"]);
+    ws.history(false).unwrap();
+    assert_eq!(levels(&ws), ["0", "1", "2"]);
+    ws.history(false).unwrap();
+    assert!(!ws.any_dirty());
+    assert_eq!(fs::read_to_string(path).unwrap(), xml);
+}
+#[test]
 fn tree_reorders_siblings_with_descendants() {
     let (dir, mut ws) = fixture();
     let path = dir.path().join("assets/Basic/Panel/A.xml");
@@ -1484,6 +1556,14 @@ fn list_preview_switches_down_page_and_wraps_vertical_flow() {
     }
     assert_eq!(fs::read_to_string(&file).unwrap(), xml);
     assert!(ws.doc().unwrap().undo.is_empty());
+    ws.list_edit("lineItemCount", "1").unwrap();
+    ws.pick_item(1).unwrap();
+    renderer.list_selection = ws.doc().unwrap().item_preview.clone();
+    let wrapped = renderer.render(&ws.project, "Basic", "a1").unwrap();
+    assert_eq!(wrapped.pixels[(28, 2)].0, [0, 255, 0, 255]);
+    assert_eq!(wrapped.pixels[(3, 23)].0, [32, 32, 32, 255]);
+    ws.history(false).unwrap();
+    assert_eq!(fs::read_to_string(&file).unwrap(), xml);
 }
 #[test]
 fn list_empty_template_override_and_clear() {
@@ -1642,6 +1722,28 @@ fn motion_loop_project() {
     println!("quarter-turn changed {count} pixels; 0=24, 6=30");
 }
 #[test]
+fn shift_keys_across_tracks_is_atomic() {
+    let (dir, ws) = fixture();
+    let file = dir.path().join("assets/Basic/Panel/A.xml");
+    let base = r#"<component size="100,60"><displayList><graph id="box" xy="0,0" size="10,10"/></displayList><transition name="move" fps="24"><item type="XY" time="0" target="box" value="0,0"/><item type="XY" time="1" target="box" tween="true" duration="8" ease="QuartIn" startValue="0,0" endValue="80,0"/><item type="Alpha" time="3" target="box" value="0.4"/></transition></component>"#;
+    fs::write(&file, base).unwrap();
+    let mut ws = Workspace::editor(ws.project);
+    open(&mut ws, "a1");
+    assert!(ws.shift_keys("move", 1, -1).is_err());
+    assert!(!ws.any_dirty());
+    ws.shift_keys("move", 1, 2).unwrap();
+    assert_eq!(fs::read_to_string(&file).unwrap(), base);
+    ws.history(false).unwrap();
+    assert!(!ws.any_dirty());
+    ws.history(true).unwrap();
+    ws.flush_tabs(&[0]).unwrap();
+    let xml = fs::read_to_string(file).unwrap();
+    assert!(
+        xml.contains("time=\"3\"") && xml.contains("time=\"5\"") && xml.contains("time=\"0\""),
+        "{xml}"
+    );
+}
+#[test]
 fn motion_edit_draft_and_history() {
     let (dir, mut ws) = fixture();
     let path = dir.path().join("assets/Basic/Panel/A.xml");
@@ -1662,6 +1764,27 @@ fn motion_edit_draft_and_history() {
         ("endValue".into(), "62,14".into()),
         ("ease".into(), "Linear".into()),
     ]));
+    // A 64-unit span makes all polynomial midpoints exact, even after XY truncation.
+    for (ease, expected) in [
+        ("QuartIn", "6,6"),
+        ("QuartOut", "62,62"),
+        ("QuintIn", "4,4"),
+        ("QuintOut", "64,64"),
+        ("QuartInOut", "34,34"),
+        ("QuintInOut", "34,34"),
+    ] {
+        let mut changed = add.clone();
+        let attrs = changed.attrs.as_mut().unwrap();
+        attrs.insert("ease".into(), ease.into());
+        attrs.insert("endValue".into(), "66,66".into());
+        let probe = ws.motion_draft(&changed).unwrap();
+        let clip = fgui_render::Transition::read(&probe).remove(0);
+        assert_eq!(
+            clip.sample(&probe, 9.).display_elements()[0].attrs["xy"],
+            expected,
+            "{ease}"
+        );
+    }
     let draft = ws.motion_draft(&add).unwrap();
     let clip = fgui_render::Transition::read(&draft).remove(0);
     assert_eq!(

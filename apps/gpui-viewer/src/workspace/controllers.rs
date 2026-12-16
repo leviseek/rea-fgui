@@ -145,6 +145,10 @@ pub enum ControlEdit {
     Shift(i32),
     Default,
     Link(String),
+    ChildLink(String),
+    UnlinkChild(String),
+    Play(String),
+    Unplay,
     Unlink,
     RemovePage,
     Remove,
@@ -154,6 +158,7 @@ pub struct Controller {
     pub name: String,
     pub choices: Vec<(String, String)>,
     pub links: Vec<(String, String, String, String)>,
+    pub action_labels: Vec<String>,
 }
 impl Document {
     pub(super) fn controllers_for(comp: &fgui_model::Component) -> Vec<Controller> {
@@ -199,7 +204,36 @@ impl Document {
                         ))
                     })
                     .collect();
+                let action_labels = comp
+                    .doc
+                    .root
+                    .elems()
+                    .filter(|e| e.name == "controller" && e.attr("name") == Some(&name))
+                    .flat_map(|e| e.elems())
+                    .filter(|e| e.name == "action")
+                    .filter_map(|e| {
+                        let to = e.attr("toPage").unwrap_or("全部");
+                        match e.attr("type")? {
+                            "play_transition" => Some(format!(
+                                "页面 {to} → {} · {} 次 · {} 秒",
+                                e.attr("transitionName")?,
+                                e.attr("playTimes").unwrap_or("1"),
+                                e.attr("delay").unwrap_or("0")
+                            )),
+                            "change_page" if !e.attr("objectId").unwrap_or("").is_empty() => {
+                                Some(format!(
+                                    "页面 {to} → {} / {} / {}",
+                                    e.attr("objectId")?,
+                                    e.attr("controller")?,
+                                    e.attr("targetPage")?
+                                ))
+                            }
+                            _ => None,
+                        }
+                    })
+                    .collect();
                 Some(Controller {
+                    action_labels,
                     links,
                     name,
                     choices,
@@ -296,6 +330,46 @@ impl Workspace {
             ControlEdit::Default => ("default", None),
             ControlEdit::Link(value) => ("page_link", Some(value)),
             ControlEdit::Unlink => ("unlink_page", None),
+            ControlEdit::ChildLink(value) => {
+                let fields = value.split(',').map(str::trim).collect::<Vec<_>>();
+                let [object, controller, page] = fields.as_slice() else {
+                    return Err("请输入对象 ID,控制器名,页面 ID".into());
+                };
+                let host = doc
+                    .elements
+                    .iter()
+                    .find(|e| e.depth == 1 && e.kind == "component" && e.id == *object)
+                    .ok_or("请指定子组件对象 ID")?;
+                let child_id = host.attrs.get("src").ok_or("子组件缺少资源 ID")?;
+                let package = host
+                    .attrs
+                    .get("pkg")
+                    .filter(|p| !p.is_empty())
+                    .unwrap_or(&pkg.info.id);
+                let target = self
+                    .entries
+                    .iter()
+                    .find(|e| {
+                        e.component
+                            && e.id == *child_id
+                            && self.project.packages[e.package].info.id == *package
+                    })
+                    .ok_or("找不到子组件")?;
+                let child = self
+                    .project
+                    .load_component(&self.project.packages[target.package], &target.id)
+                    .map_err(|e| e.to_string())?;
+                if !Document::controllers_for(&child)
+                    .iter()
+                    .any(|c| c.name == *controller && c.choices.iter().any(|(id, _)| id == page))
+                {
+                    return Err("目标控制器或页面不存在".into());
+                }
+                ("child_link", Some(value))
+            }
+            ControlEdit::UnlinkChild(value) => ("unlink_child", Some(value)),
+            ControlEdit::Play(value) => ("play_motion", Some(value)),
+            ControlEdit::Unplay => ("unlink_motion", None),
             ControlEdit::RemovePage => ("remove_page", None),
             ControlEdit::Remove => ("remove", None),
         };

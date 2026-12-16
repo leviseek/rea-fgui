@@ -463,6 +463,14 @@ impl Component {
         }
         let tree = list.name == "tree" || matches!(list.attr("treeView"), Some("true" | "1"));
         match action {
+            "autoItemSize" => {
+                if !matches!(value, "true" | "false") {
+                    return Err(invalid_list("自动调整须用 true 或 false"));
+                }
+                list.remove_attr("autoResizeItem");
+                list.set_attr("autoItemSize", value);
+                return Ok(());
+            }
             "lineItemCount" | "indent" => {
                 let n = value
                     .parse::<u16>()
@@ -590,6 +598,31 @@ impl Component {
                 }
                 for i in (index..end).rev() {
                     remove_item(list, i, false)?;
+                }
+            }
+            "nest" | "lift" => {
+                if !tree {
+                    return Err(invalid_list("只能调整树节点层级"));
+                }
+                let nest = action == "nest";
+                if nest && (index == 0 || levels[index - 1] < level) {
+                    return Err(invalid_list("请先选择有前一个同级节点的条目"));
+                }
+                if !nest && (level == 0 || end < levels.len() && levels[end] == level) {
+                    return Err(invalid_list("仅可提升同级末项，请先下移到末尾"));
+                }
+                for j in index..end {
+                    let depth = if nest {
+                        levels[j].checked_add(1)
+                    } else {
+                        levels[j].checked_sub(1)
+                    }
+                    .filter(|v| *v <= 127)
+                    .ok_or_else(|| invalid_list("层级超出范围"))?;
+                    let Node::Elem(item) = &mut list.children[positions[j]] else {
+                        unreachable!()
+                    };
+                    item.set_attr("level", &depth.to_string());
                 }
             }
             "up" | "down" => {

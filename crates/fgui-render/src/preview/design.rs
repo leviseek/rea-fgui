@@ -262,8 +262,8 @@ impl Scene<'_> {
         }
         let mut hidden_below = None;
         let row = el.attr("layout") == Some("row");
-        let flow = el.attr("layout") == Some("flow_hz");
-        let vertical = el.attr("layout") == Some("flow_vt");
+        let flow = matches!(el.attr("layout"), Some("flow_hz" | "flow_horizontal"));
+        let vertical = matches!(el.attr("layout"), Some("flow_vt" | "flow_vertical"));
         let mut column_w = 0;
         let preview = self
             .renderer
@@ -271,11 +271,26 @@ impl Scene<'_> {
             .as_ref()
             .filter(|(id, _)| self.stack.len() == 1 && el.attr("id") == Some(id.as_str()))
             .map(|(_, index)| *index);
-        let automatic = el.attr("autoItemSize") != Some("false");
+        let automatic = match el
+            .attr("autoItemSize")
+            .or_else(|| el.attr("autoResizeItem"))
+        {
+            Some("false" | "0") => false,
+            Some("true" | "1") => true,
+            _ => !matches!(
+                el.attr("layout"),
+                Some("flow_hz" | "flow_vt" | "flow_horizontal" | "flow_vertical")
+            ),
+        };
         let lines = num(el.attr("lineGap"), 0);
-        let cols = num(el.attr("colGap"), if flow || vertical { 0 } else { lines });
+        let cols = num(
+            el.attr("colGap").or_else(|| el.attr("columnGap")),
+            if flow || vertical { 0 } else { lines },
+        );
         let mut x = 0i32;
         let mut y = 0i32;
+        let limit = num(el.attr("lineItemCount"), 0).clamp(0, 4096);
+        let mut placed = 0;
         let mut line_h = 0;
         let mut bottom = 0;
         let mut right = 0;
@@ -368,7 +383,15 @@ impl Scene<'_> {
             if automatic && row {
                 h = height;
             }
-            if vertical && y > 0 && y + h > height {
+            if vertical
+                && y > 0
+                && (if limit > 0 {
+                    placed >= limit
+                } else {
+                    y + h > height
+                })
+            {
+                placed = 0;
                 y = 0;
                 x = (x + column_w + cols).clamp(-1_000_000, 1_000_000);
                 column_w = 0;
@@ -376,11 +399,20 @@ impl Scene<'_> {
             if vertical {
                 column_w = column_w.max(w);
             }
-            if flow && x > 0 && x + w > width {
+            if flow
+                && x > 0
+                && (if limit > 0 {
+                    placed >= limit
+                } else {
+                    x + w > width
+                })
+            {
+                placed = 0;
                 x = 0;
                 y += line_h + lines;
                 line_h = 0;
             }
+            placed += 1;
             let area = Box2 {
                 x: b.x + ml + x - state.offset[0],
                 y: b.y + mt + y - state.offset[1],

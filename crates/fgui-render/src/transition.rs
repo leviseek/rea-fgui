@@ -126,6 +126,12 @@ impl Track {
                     | "cubicin"
                     | "cubicout"
                     | "cubicinout"
+                    | "quartin"
+                    | "quartout"
+                    | "quartinout"
+                    | "quintin"
+                    | "quintout"
+                    | "quintinout"
             )
         {
             return None;
@@ -166,6 +172,24 @@ impl Track {
             "sinein" => 1. - (x * std::f64::consts::FRAC_PI_2).cos(),
             "sineout" => (x * std::f64::consts::FRAC_PI_2).sin(),
             "sineinout" => (1. - (x * std::f64::consts::PI).cos()) / 2.,
+            "quartin" => x.powi(4),
+            "quartout" => 1. - (1. - x).powi(4),
+            "quartinout" => {
+                if x < 0.5 {
+                    8. * x.powi(4)
+                } else {
+                    1. - 8. * (1. - x).powi(4)
+                }
+            }
+            "quintin" => x.powi(5),
+            "quintout" => 1. - (1. - x).powi(5),
+            "quintinout" => {
+                if x < 0.5 {
+                    16. * x.powi(5)
+                } else {
+                    1. - 16. * (1. - x).powi(5)
+                }
+            }
             "cubicin" => x.powi(3),
             "cubicout" => 1. - (1. - x).powi(3),
             "cubicinout" => {

@@ -172,6 +172,21 @@ impl Player {
         if !self.rail_enabled() || self.draft.clip.frame_count() < 2 {
             return div();
         }
+        if self.started.is_none() && self.timing.range.is_some() {
+            for (name, end) in [("区间首帧", false), ("区间末帧", true)] {
+                row = row.child(button(name).on_click(cx.listener(move |this, _, _, cx| {
+                    if let Some(p) = &mut this.movie {
+                        if p.started.is_none() {
+                            let (first, last) = p.timing.limits();
+                            let target = if end { last } else { first };
+                            p.position(target);
+                            p.reset_selection(target);
+                            cx.notify();
+                        }
+                    }
+                })));
+            }
+        }
         for (mode, label) in [
             (
                 "reverse",

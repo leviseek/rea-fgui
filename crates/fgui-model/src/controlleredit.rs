@@ -203,7 +203,15 @@ fn update_links(
 pub(crate) fn apply_controller(root: &mut Element, op: &crate::StructOp) -> Result<()> {
     let name = op.element.as_str();
     let action = op.kind.as_deref().unwrap_or_default();
-    if matches!(action, "page_link" | "unlink_page") {
+    if matches!(
+        action,
+        "page_link"
+            | "unlink_page"
+            | "child_link"
+            | "unlink_child"
+            | "play_motion"
+            | "unlink_motion"
+    ) {
         let source = op.element.as_str();
         let page = op
             .new_id
@@ -223,54 +231,132 @@ pub(crate) fn apply_controller(root: &mut Element, op: &crate::StructOp) -> Resu
         if !has(source, page) {
             return Err(Error::Invalid("源页面不存在".into()));
         }
-        let link = if action == "page_link" {
-            let (name, id) = op
-                .name
-                .as_deref()
-                .and_then(|s| s.split_once(','))
-                .ok_or_else(|| Error::Invalid("请输入目标控制器名,页面 ID".into()))?;
-            let (name, id) = (name.trim(), id.trim());
-            if name == source || !has(name, id) {
-                return Err(Error::Invalid("请指定其他控制器的有效页面".into()));
+        let value = op.name.as_deref().unwrap_or_default().trim();
+        let mut attrs = Vec::new();
+        let motion = matches!(action, "play_motion" | "unlink_motion");
+        let child = matches!(action, "child_link" | "unlink_child");
+        let mut object = "";
+        match action {
+            "page_link" => {
+                let (name, id) = value
+                    .split_once(',')
+                    .ok_or_else(|| Error::Invalid("请输入目标控制器名,页面 ID".into()))?;
+                let (name, id) = (name.trim(), id.trim());
+                if name == source || !has(name, id) {
+                    return Err(Error::Invalid("请指定其他控制器的有效页面".into()));
+                }
+                attrs.extend([
+                    ("controller", name.to_owned()),
+                    ("targetPage", id.to_owned()),
+                ]);
             }
-            Some((name, id))
+            "child_link" | "unlink_child" => {
+                let fields = value.split(',').map(str::trim).collect::<Vec<_>>();
+                object = fields[0];
+                if object.is_empty()
+                    || !root
+                        .elems()
+                        .filter(|e| e.name == "displayList")
+                        .flat_map(|e| e.elems())
+                        .any(|e| e.name == "component" && e.attr("id") == Some(object))
+                {
+                    return Err(Error::Invalid("子组件不存在".into()));
+                }
+                if action == "child_link" {
+                    if fields.len() != 3 || fields.iter().any(|v| v.is_empty()) {
+                        return Err(Error::Invalid("请输入对象 ID,控制器名,页面 ID".into()));
+                    }
+                    attrs.extend([
+                        ("objectId", object.to_owned()),
+                        ("controller", fields[1].to_owned()),
+                        ("targetPage", fields[2].to_owned()),
+                    ]);
+                } else if fields.len() != 1 {
+                    return Err(Error::Invalid("请输入子组件对象 ID".into()));
+                }
+            }
+            "play_motion" => {
+                let fields = value.split(',').map(str::trim).collect::<Vec<_>>();
+                let name = fields[0];
+                let times = fields
+                    .get(1)
+                    .copied()
+                    .unwrap_or("1")
+                    .parse::<i32>()
+                    .ok()
+                    .filter(|v| (1..=9999).contains(v))
+                    .ok_or_else(|| Error::Invalid("播放次数须为 1–9999".into()))?;
+                let delay = fields
+                    .get(2)
+                    .copied()
+                    .unwrap_or("0")
+                    .parse::<f32>()
+                    .ok()
+                    .filter(|v| v.is_finite() && (0.0..=3600.0).contains(v))
+                    .ok_or_else(|| Error::Invalid("延迟须为 0–3600 秒".into()))?;
+                let stop = fields.get(3).copied().unwrap_or("true");
+                if fields.len() > 4
+                    || !matches!(stop, "true" | "false")
+                    || name.is_empty()
+                    || !root
+                        .elems()
+                        .any(|e| e.name == "transition" && e.attr("name") == Some(name))
+                {
+                    return Err(Error::Invalid("请检查动效名及退出时停止选项".into()));
+                }
+                attrs.extend([
+                    ("transitionName", name.to_owned()),
+                    ("playTimes", times.to_string()),
+                    ("delay", delay.to_string()),
+                    ("stopOnExit", stop.to_owned()),
+                ]);
+            }
+            _ => {}
+        }
+        let ty = if motion {
+            "play_transition"
         } else {
-            None
+            "change_page"
         };
         let ctl = root
             .children_mut()
             .find(|e| e.name == "controller" && e.attr("name") == Some(source))
-            .unwrap();
-        let matches = |e: &Element| {
-            e.name == "action"
-                && e.attr("type") == Some("change_page")
-                && e.attr("toPage") == Some(page)
-                && e.attr("fromPage").unwrap_or("").is_empty()
-                && e.attr("objectId").unwrap_or("").is_empty()
-                && e.attr("object").unwrap_or("").is_empty()
+            .ok_or_else(|| Error::Invalid("未找到控制器".into()))?;
+        let matched = |a: &Element| {
+            a.name == "action"
+                && a.attr("type") == Some(ty)
+                && a.attr("toPage") == Some(page)
+                && a.attr("fromPage").unwrap_or("").is_empty()
+                && a.attr("objectId").unwrap_or("") == object
+                && a.attr("object").unwrap_or("").is_empty()
         };
-        if ctl.elems().filter(|e| matches(e)).count() > 1 {
-            return Err(Error::Invalid("该页已有多条动作，请先核对".into()));
+        let count = ctl.elems().filter(|a| matched(a)).count();
+        if count > 1 {
+            return Err(Error::Invalid("该页已有多条同类动作，请先核对".into()));
         }
-        if let Some((name, id)) = link {
-            if !ctl.elems().any(|e| matches(e)) {
+        if attrs.is_empty() {
+            if count == 0 {
+                return Err(Error::Invalid("未找到对应动作".into()));
+            }
+            ctl.children
+                .retain(|node| !matches!(node,Node::Elem(e) if matched(e)));
+        } else {
+            if count == 0 {
                 ctl.self_closing = false;
-                ctl.children.push(Node::Elem(Element {
+                let mut a = Element {
                     name: "action".into(),
-                    attrs: vec![attr("type", "change_page"), attr("toPage", page)],
+                    attrs: vec![attr("type", ty), attr("toPage", page)],
                     children: vec![],
                     self_closing: true,
-                }));
+                };
+                if child {
+                    a.set_attr("objectId", object);
+                }
+                ctl.children.push(Node::Elem(a));
             }
-            let a = ctl.children_mut().find(|e| matches(e)).unwrap();
-            a.set_attr("controller", name);
-            a.set_attr("targetPage", id);
-        } else {
-            let n = ctl.children.len();
-            ctl.children
-                .retain(|e| !matches!(e,Node::Elem(a) if matches(a)));
-            if n == ctl.children.len() {
-                return Err(Error::Invalid("该页没有联动".into()));
+            let a = ctl.children_mut().find(|a| matched(a)).unwrap();
+            for (k, v) in attrs {
+                a.set_attr(k, &v);
             }
         }
         return Ok(());

@@ -165,6 +165,12 @@ fn checked_item(
                 | "cubicin"
                 | "cubicout"
                 | "cubicinout"
+                | "quartin"
+                | "quartout"
+                | "quartinout"
+                | "quintin"
+                | "quintout"
+                | "quintinout"
         ) {
             return Err(bad("请选择支持的缓动曲线"));
         }

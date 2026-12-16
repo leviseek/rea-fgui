@@ -426,13 +426,28 @@ impl Editor {
             .text_color(rgb(0xd7e1ed))
             .child(row);
         if let Some((_, _, input)) = form.fields.iter().find(|(k, _, _)| *k == "ease") {
-            let mut bar = div().flex().gap_1().flex_wrap().text_xs();
+            let mut bar = div()
+                .id("motion-easing")
+                .flex()
+                .gap_1()
+                .overflow_x_scroll()
+                .text_xs();
             for ease in [
                 "Linear",
                 "QuadIn",
                 "QuadOut",
                 "QuadInOut",
+                "SineIn",
+                "SineOut",
                 "SineInOut",
+                "CubicIn",
+                "CubicOut",
+                "QuartIn",
+                "QuartOut",
+                "QuartInOut",
+                "QuintIn",
+                "QuintOut",
+                "QuintInOut",
                 "CubicInOut",
             ] {
                 let input = input.clone();

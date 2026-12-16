@@ -70,6 +70,8 @@ def main():
     mode.add_argument('--exchange',action='store_true')
     mode.add_argument('--create-component',action='store_true')
     mode.add_argument('--confirm-component',action='store_true')
+    mode.add_argument('--extract-inherited',action='store_true')
+    mode.add_argument('--extract-relation',choices=['internal','incoming','outgoing'])
     mode.add_argument('--replace',action='store_true')
     mode.add_argument('--replace-button',action='store_true')
     mode.add_argument('--replace-bindings',action='store_true')
@@ -107,9 +109,10 @@ def main():
         script=PLUGIN.split('local function probe()')[0]+(ROOT/'scripts/parity_button.lua').read_text(encoding='utf-8')
     if args.replace:
         script=PLUGIN.split('local function probe()')[0]+(ROOT/'scripts/parity_replace.lua').read_text(encoding='utf-8')
-    if args.create_component or args.confirm_component:
-        flag='true' if args.confirm_component else 'false'
-        script=PLUGIN.split('local function probe()')[0]+f'local CREATE_CONFIRMED={flag}\n'+(ROOT/'scripts/parity_create_component.lua').read_text(encoding='utf-8')
+    if args.create_component or args.confirm_component or args.extract_inherited or args.extract_relation:
+        flag='false' if args.create_component else 'true'
+        first,second={'internal':('n73','n74'),'incoming':('n71','n73'),'outgoing':('n71','n74')}.get(args.extract_relation,('n71','n72' if args.extract_inherited else 'n76'))
+        script=PLUGIN.split('local function probe()')[0]+f'local CREATE_CONFIRMED={flag}\nlocal FIRST_ID="{first}"\nlocal SECOND_ID="{second}"\n'+(ROOT/'scripts/parity_create_component.lua').read_text(encoding='utf-8')
     if args.exchange:
         script=PLUGIN.split('local function probe()')[0]+(ROOT/'scripts/parity_exchange.lua').read_text(encoding='utf-8')
     if args.context:

@@ -6,15 +6,75 @@ struct Extraction {
     origin: [i32; 2],
     size: [i32; 2],
 }
+fn integer_pair(raw: &str) -> Option<[i32; 2]> {
+    let (x, y) = raw.split_once(',')?;
+    Some([x.parse().ok()?, y.parse().ok()?])
+}
+// Only a direct relation between two moved siblings survives reparenting.
+// Validate the direction as well as the target: an unselected owner must not
+// retain a reference to a child that is about to leave its display list.
+fn check_extraction_links(nodes: &[ElementInfo], items: &[(usize, String)]) -> Result<(), String> {
+    use super::structure::REFERENCE_ATTRIBUTES;
+    let selected: HashSet<&str> = items.iter().map(|(_, id)| id.as_str()).collect();
+    let mut owner = None;
+    for node in nodes {
+        if node.depth <= 1 {
+            owner = (node.depth == 1 && selected.contains(node.id.as_str()))
+                .then_some(node.id.as_str());
+        }
+        let relation = node.kind == "relation" && owner.is_some();
+        if relation {
+            let target = node.attrs.get("target").map(String::as_str).unwrap_or("");
+            if node.depth != 2 || !selected.contains(target) || Some(target) == owner {
+                return Err("选中对象关联到选区外或父组件，请先调整关联".into());
+            }
+        }
+        for key in REFERENCE_ATTRIBUTES {
+            if relation && key == "target" {
+                continue;
+            }
+            if node
+                .attrs
+                .get(key)
+                .is_some_and(|s| s.split(',').any(|v| selected.contains(v.trim())))
+            {
+                return Err("选区外仍有对象引用所选元素，请一并选择关联对象".into());
+            }
+        }
+    }
+    Ok(())
+}
 impl Workspace {
+    // Resolve the source only for omitted dimensions. Never infer a size from
+    // a transformed hit rectangle or serialize an override onto the instance.
+    fn extraction_size(&self, doc: &Document, item: &ElementInfo) -> Option<[i32; 2]> {
+        if let Some(size) = item.attrs.get("size") {
+            return integer_pair(size);
+        }
+        if item.kind != "component" {
+            return None;
+        }
+        let pkg = match item.attrs.get("pkg").filter(|id| !id.is_empty()) {
+            Some(id) => self.project.package_by_id(id)?,
+            None => &self.project.packages[self.entries[doc.entry].package],
+        };
+        let source = pkg.resource_by_id(item.attrs.get("src")?)?;
+        if source.kind != "component" {
+            return None;
+        }
+        let comp = self.project.load_component(pkg, &source.id).ok()?;
+        integer_pair(comp.doc.root.attr("size")?)
+    }
+
     fn extraction(&self) -> Result<Extraction, String> {
         self.require_main()?;
         let doc = self.doc().ok_or("未打开组件")?;
-        if !self.buffered || !self.can_edit_structure() || !doc.can_remove_selection() {
+        if !self.buffered || !self.can_edit_structure() {
             return Err("请先处理锁定、引用或暂存属性".into());
         }
         let mut items = self.structure_selection()?;
         items.sort_by_key(|v| v.0);
+        check_extraction_links(&doc.elements, &items)?;
         let mut min = [i32::MAX; 2];
         let mut max = [i32::MIN; 2];
         for (i, _) in &items {
@@ -27,16 +87,18 @@ impl Workspace {
                 || doc.elements[row + 1..]
                     .iter()
                     .take_while(|e| e.depth > 1)
-                    .any(|e| e.kind.starts_with("gear") || e.kind == "relation")
+                    .any(|e| e.kind.starts_with("gear"))
             {
-                return Err("暂不支持转换组、变换、控制器或关联对象".into());
+                return Err("暂不支持转换组、变换或控制器对象".into());
             }
-            let pair = |key: &str| -> Option<[i32; 2]> {
-                let (x, y) = item.attrs.get(key)?.split_once(',')?;
-                Some([x.parse().ok()?, y.parse().ok()?])
-            };
-            let pos = pair("xy").ok_or("需要整数坐标")?;
-            let size = pair("size").ok_or("需要显式尺寸")?;
+            let pos = item
+                .attrs
+                .get("xy")
+                .and_then(|v| integer_pair(v))
+                .ok_or("需要整数坐标")?;
+            let size = self
+                .extraction_size(doc, item)
+                .ok_or("无法确定对象的整数尺寸")?;
             for axis in 0..2 {
                 if size[axis] <= 0 {
                     return Err("尺寸必须大于零".into());
@@ -77,7 +139,30 @@ impl Workspace {
     }
     pub fn extract_component(&mut self, name: &str) -> Result<String, String> {
         let plan = self.extraction()?;
-        self.check_selection_references(&plan.items)?;
+        // The display list does not include masks or transitions on the root.
+        // Recheck the actual draft tree before publishing any new resource.
+        let current_doc = self.doc().unwrap();
+        let current_entry = &self.entries[current_doc.entry];
+        let component = self
+            .project
+            .load_component(
+                &self.project.packages[current_entry.package],
+                &current_entry.id,
+            )
+            .map_err(|e| e.to_string())?;
+        check_extraction_links(&component.display_elements(), &plan.items)?;
+        let ids: HashSet<_> = plan.items.iter().map(|(_, id)| id.as_str()).collect();
+        fn other_reference(node: &fgui_xml::Element, ids: &HashSet<&str>, root: bool) -> bool {
+            super::structure::REFERENCE_ATTRIBUTES.iter().any(|k| {
+                node.attr(k)
+                    .is_some_and(|s| s.split(',').any(|v| ids.contains(v.trim())))
+            }) || node
+                .elems()
+                .any(|e| !(root && e.name == "displayList") && other_reference(e, ids, false))
+        }
+        if other_reference(&component.doc.root, &ids, true) {
+            return Err("组件根节点或动效仍引用选区，无法转换".into());
+        }
         let doc = self.doc().unwrap();
         let entry = &self.entries[doc.entry];
         let package = self.project.packages[entry.package].info.dir.clone();

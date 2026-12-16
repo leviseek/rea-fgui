@@ -10,8 +10,8 @@ later(function()
     local doc=assert(App.docView:OpenDocument(assert(pkg:FindItemByName('ImagePropsPanel')):GetURL(),true))
     later(function()
         local root=App.groot
-        local a=assert(doc.content:GetChildById('n71'))
-        local b=assert(doc.content:GetChildById('n76'))
+        local a=assert(doc.content:GetChildById(FIRST_ID))
+        local b=assert(doc.content:GetChildById(SECOND_ID))
         local path=OUTPUT:match('^(.*/)')..'assets/Builder/inspectors/ImagePropsPanel.xml'
         local function sample(phase)
             local xml=CS.System.IO.File.ReadAllText(path)
@@ -63,6 +63,9 @@ later(function()
                             local xml=file.ReadAllText(path)
                             local instance=xml:match('<component [^>]-fileName="inspectors/Component1.xml"[^>]*') or '-'
                             log(phase,doc.isModified,doc:GetSelection().Count,xml==original,file.Exists(child),instance)
+                            if FIRST_ID=='n73' or SECOND_ID=='n73' or SECOND_ID=='n74' then
+                                log('parent',phase,(xml:gsub('%s+',' ')))
+                            end
                             if file.Exists(child) then
                                 log('child',phase,(file.ReadAllText(child):gsub('%s+',' ')))
                             end

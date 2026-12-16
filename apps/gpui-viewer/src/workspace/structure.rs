@@ -32,7 +32,8 @@ impl Document {
             })
     }
 }
-const REFERENCE_ATTRIBUTES: [&str; 5] = ["target", "group", "mask", "hitTest", "targetId"];
+pub(super) const REFERENCE_ATTRIBUTES: [&str; 5] =
+    ["target", "group", "mask", "hitTest", "targetId"];
 impl Workspace {
     pub(super) fn structural_op(&self, op: &str) -> Result<StructOp, String> {
         let doc = self.doc().ok_or("未打开组件")?;

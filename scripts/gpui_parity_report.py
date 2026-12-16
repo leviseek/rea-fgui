@@ -50,7 +50,7 @@ def report(tables,check,assets):
     def atom(key,old,title,entry,ref,steps,expected,actual,gap,code,status='UNKNOWN',priority='P1',oe='E1',ne='E2',test='',pre='已打开隔离工程副本'):
         if test.endswith('.py'):
             if not (BASE/'scripts'/test).is_file():raise ValueError(test)
-        elif test in ('pointer_menu_window','reveal_source_window','library_context_window','image_hover_window','stage_hover_window','resize_handles_window','resize_inherited_window','context_targets_window','exchange_position_window','replace_instance_window','replace_button_window','replace_bindings_window','extract_component_window','extract_rollback_window'):
+        elif test in ('pointer_menu_window','reveal_source_window','library_context_window','image_hover_window','stage_hover_window','resize_handles_window','resize_inherited_window','context_targets_window','exchange_position_window','replace_instance_window','replace_button_window','replace_bindings_window','extract_component_window','extract_rollback_window','extract_inherited_window','extract_relations_window'):
             if 'fn '+test+'(' not in read(BASE/(desk+'/stage/window_tests.rs')):raise ValueError(test)
         elif test and test not in read(BASE/(ws+'/tests.rs')):raise ValueError(test)
         add(dict(id=key,legacy_id=old,module=legacy[old]['title'],feature=title,official_entry=entry,official_evidence=ref,prerequisites=pre,steps=steps,expected=expected,native_entry=legacy[old]['entry'],native_source=code,actual=actual,gap=gap,status=status,priority=priority,official_level=oe,native_level=ne,test_refs=test,acceptance=expected if oe in ('E3','E4') else steps+'；对照双方结果，补录官方实测后判定',dependencies=[]))
@@ -763,8 +763,41 @@ P05:28=发布当前包 208=仅发布定义'''
                 'cancel=clean created=Component1.xml parent=draft n71=4,6 selection=1','undo=ok redo=ok reopen=125x44 n71=0,0 n76=83,24 pkg=nk9ejx23',
                 'rejected-parent=rolled-back reference=blocked','2 passed; 0 failed'))):
         raise ValueError('review component extraction captures')
-    atom('POINTER-EXTRACT','C05','右键转换为组件','ImagePropsPanel / n71 n76',extract_ref,'详见 methodology.md，回放 extract_component_window 和 extract_rollback_window','双选提取成 125×44 的同包组件，子文件先写、父文档待保存','确认、取消、资源冲突、回滚、撤销重做及重开验证通过','仅主干同目录显式尺寸；不支持变换、组及关联迁移。撤销保留新资源，未对比官方撤销',source(ws+'/extract.rs','pub fn extract_component('),'PARTIAL','P1','E3','E3','extract_component_window')
+    atom('POINTER-EXTRACT','C05','右键转换为组件','ImagePropsPanel / n71 n76',extract_ref,'详见 methodology.md，回放 extract_component_window 和 extract_rollback_window','双选提取成 125×44 的同包组件，子文件先写、父文档待保存','确认、取消、资源冲突、回滚、撤销重做及重开验证通过','主干同目录，另验组件继承尺寸；另验内部关联；变换、组及跨边界关联受限。撤销保留新资源，未对比官方撤销',source(ws+'/extract.rs','pub fn extract_component('),'PARTIAL','P1','E3','E3','extract_component_window')
     tables['features'][-1].update(native_evidence=extract_native,native_entry='GPUI VisualTestContext')
+    inherited_ref='evidence/extract-inherited-official.tsv'
+    inherited_replay='evidence/extract-inherited-native.txt'
+    converted=read(OUT/inherited_ref)
+    playback=read(OUT/inherited_replay)
+    if (not converted.rstrip().endswith('PASS') or 'created\ttrue\t1\ttrue\ttrue' not in converted or
+            'saved\tfalse\t1\tfalse\ttrue' not in converted or 'size="138,19"' not in converted or
+            'id="n72" name="color" src="p06b7x" fileName="ColorPicker/ColorInputWithPreset.xml" pkg="nk9ejx23" xy="83,0"/>' not in converted or
+            'extract=138x19 n72=83,0 size=omitted source=unchanged undo=ok redo=ok reopen=ok' not in playback or
+            'extract_inherited_window ... ok' not in playback):
+        raise ValueError('review inherited extraction captures')
+    atom('POINTER-EXTRACT-INHERITED','C05','转换含继承尺寸实例的选区','ImagePropsPanel / n71 n72',inherited_ref,'运行 --extract-inherited 和 extract_inherited_window','新组件 138×19，n72 局部坐标 83,0 且省略 size','窗口操作、撤销重做与保存重开通过，源组件字节未变','仅验无变换的跨包组件；图片、复杂变换未验',source(ws+'/extract.rs','fn extraction_size('),'PARTIAL','P1','E3','E3','extract_inherited_window')
+    tables['features'][-1].update(native_evidence=inherited_replay,native_entry='GPUI VisualTestContext')
+    relation_ref='evidence/extract-relations-official.tsv'
+    relation_native='evidence/extract-relations-native.txt'
+    rel_capture=read(OUT/relation_ref)
+    rel_replay=read(OUT/relation_native)
+    for key,case,size,expected in [('INTERNAL','internal','105,19','内部关联一起迁入子组件'),
+                                  ('INCOMING','incoming','130,70','外部对象失去关联'),
+                                  ('OUTGOING','outgoing','188,70','子组件引用留在父级的目标')]:
+        block=rel_capture.split('case\t'+case+'\n',1)[1].split('case\t',1)[0].splitlines()
+        parent=next(l for l in block if l.startswith('parent\tsaved\t'))
+        child=next(l for l in block if l.startswith('child\tsaved\t'))
+        link='<relation target="n73" sidePair="left-right"/>'
+        if (block[-1]!='PASS' or link in parent or (link in child)!=(case!='incoming') or f'size="{size}"' not in child or
+                ('id="n73"' in child)!=(case!='outgoing') or ('id="n74"' in child)!=(case!='incoming') or
+                'extract_relations_window ... ok' not in rel_replay):
+            raise ValueError('review relation extraction '+case)
+        member='n73' if case=='incoming' else 'n74'
+        inside=case=='internal'
+        marker='internal=n74->n73 side=left-right size=105x19 n74=58,0 title=上下 undo=ok redo=ok reopen=ok' if inside else f'boundary=n71+{member} menu=disabled execution=blocked parent=clean registry=unchanged'
+        if marker not in rel_replay:raise ValueError('review native relation '+case)
+        atom('POINTER-EXTRACT-'+key,'C05','转换组件：'+{'internal':'选区内部关联','incoming':'外部对象引用选区','outgoing':'选区引用外部对象'}[case],'ImagePropsPanel / '+case,relation_ref,'运行 --extract-relation '+case+' 和 extract_relations_window',expected,'新组件保留关联、标题，撤销重做与重开通过' if inside else '菜单禁用，调用拒绝，文件与清单不变','仅验 left-right；未测运行时联动' if inside else '有意拒绝有损转换，不自动改绑',source(ws+'/extract.rs','fn check_extraction_links('),'PARTIAL','P1','E3','E3','extract_relations_window')
+        tables['features'][-1].update(native_evidence=relation_native,native_entry='GPUI VisualTestContext')
     menuref='evidence/assets-menu.tsv'
     events=['asset-added','asset-click:string:rea_parity_asset','asset-removed']
     if read(OUT/menuref).splitlines() != (['official\tversion\t6.1.4']+['official\t'+s for s in events+['PASS']]+['native\t'+s for s in events]):

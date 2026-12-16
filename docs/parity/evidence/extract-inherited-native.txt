@@ -1,0 +1,4 @@
+EXTRACT escape=clean conflict=preserved external-parent=blocked registry=unchanged
+EXTRACT cancel=clean created=Component1.xml parent=draft n71=4,6 selection=1
+INHERITED extract=138x19 n72=83,0 size=omitted source=unchanged undo=ok redo=ok reopen=ok
+test desktop::stage::window_tests::extract_inherited_window ... ok

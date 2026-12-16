@@ -2,7 +2,11 @@
 
 ## 鼠标交互
 
-原生转换：用未修改的 --handles 副本配置 REA_PARITY_POINTER 与 FGUI_UI，GPUI 测试过滤 `extract_ -- --ignored --nocapture --test-threads=1`。窗口测试临时复制 Basic/Builder，实点菜单，确认取消、冲突与成功后重开。另一个测试在已登记资源后注入父编辑失败，核对清单原始字节与文件回滚，再验证被关联的 n73 不能提取。
+关联迁移：在隔离副本分别执行 `PYTHONUTF8=1 python scripts/gpui_parity_probe.py --extract-relation internal`、`incoming`、`outgoing`，选区依次为 n73+n74、n71+n73、n71+n74。保存后对照父子 XML 中 n74 指向 n73 的 left-right 关联。原生以未改写的 --handles 副本运行 `extract_relations_window`，验证两种跨边界操作禁用且直接调用拒绝，内部关联随选区迁入新组件，撤销重做及重开后复核。
+
+继承尺寸转换：`PYTHONUTF8=1 python scripts/gpui_parity_probe.py --extract-inherited` 在新副本选择 n71、n72。用未改写的 --handles 副本运行 `extract_inherited_window`，核对新组件包围框、实例坐标、撤销重做、保存重开及源组件字节。
+
+原生转换：用未修改的 --handles 副本配置 REA_PARITY_POINTER 与 FGUI_UI，GPUI 测试过滤 `extract_component_window -- --ignored --nocapture` 和 `extract_rollback_window -- --ignored --nocapture`。窗口测试临时复制 Basic/Builder，实点菜单，确认取消、冲突与成功后重开。另一个测试在已登记资源后注入父编辑失败，核对清单原始字节与文件回滚，再验证被关联的 n73 不能提取。
 
 转换为组件：运行 `PYTHONUTF8=1 python scripts/gpui_parity_probe.py --create-component`，对 ImagePropsPanel 的 n71、n76 双选后冒泡右键，调用 createCom，在进程内读取弹窗并点取消，检查弹层数量、双选、文档修改状态及面板文件。见 [官方记录](evidence/create-component-official.tsv)。另用 `--confirm-component` 在新副本里点创建，记录保存父文档之前和之后的修改状态、选区数、父文件是否未改、子文件是否存在及 XML，见 [确认创建](evidence/confirm-component-official.tsv)。
 

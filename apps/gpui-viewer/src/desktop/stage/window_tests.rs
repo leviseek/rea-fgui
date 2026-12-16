@@ -2034,7 +2034,27 @@ fn choose_replacement(
 #[gpui::test]
 #[ignore = "requires unmodified Builder UI probe"]
 async fn extract_component_window(cx: &mut gpui::TestAppContext) {
+    run_extract_window(cx, false);
+}
+
+#[gpui::test]
+#[ignore = "requires unmodified Builder UI probe"]
+async fn extract_inherited_window(cx: &mut gpui::TestAppContext) {
+    run_extract_window(cx, true);
+}
+
+fn run_extract_window(cx: &mut gpui::TestAppContext, inherited: bool) {
+    let second = if inherited { "n72" } else { "n76" };
+    let local = if inherited { "83,0" } else { "83,24" };
+    let initial = if inherited { "87,6" } else { "87,30" };
+    let dimensions = if inherited { "138,19" } else { "125,44" };
+    let source_id = if inherited { "p06b7x" } else { "au3n69" };
+
     let tmp = isolated_builder_panel();
+    let source_path = tmp
+        .path()
+        .join("assets/Basic/ColorPicker/ColorInputWithPreset.xml");
+    let source_bytes = fs::read(&source_path).unwrap();
     let path = tmp
         .path()
         .join("assets/Builder/inspectors/ImagePropsPanel.xml");
@@ -2065,7 +2085,7 @@ async fn extract_component_window(cx: &mut gpui::TestAppContext) {
                 .center()
         })
     };
-    let (a, b) = (center("n71"), center("n76"));
+    let (a, b) = (center("n71"), center(second));
 
     let click = |cx: &mut gpui::VisualTestContext, label: &'static str| {
         let pos = cx
@@ -2156,7 +2176,7 @@ async fn extract_component_window(cx: &mut gpui::TestAppContext) {
             assert_eq!(node.attrs["xy"], "4,6");
             assert_eq!(node.attrs["fileName"], "inspectors/Component1.xml");
             assert!(!node.attrs.contains_key("size"));
-            assert!(!doc.elements.iter().any(|e| e.id == "n76"));
+            assert!(!doc.elements.iter().any(|e| e.id == second));
             assert_eq!(
                 v.ws.entries[v.instance_source().unwrap()].id,
                 node.attrs["src"]
@@ -2177,7 +2197,7 @@ async fn extract_component_window(cx: &mut gpui::TestAppContext) {
         assert!(doc
             .elements
             .iter()
-            .any(|e| e.id == "n76" && e.attrs["xy"] == "87,30"));
+            .any(|e| e.id == second && e.attrs["xy"] == initial));
     });
     editor.update_in(cx, |v, _, cx| v.history(true, cx));
     cx.run_until_parked();
@@ -2195,17 +2215,23 @@ async fn extract_component_window(cx: &mut gpui::TestAppContext) {
         .display_elements();
     let instance = parent.iter().find(|e| e.id == "n71").unwrap();
     let extracted = project.load_component(pkg, &instance.attrs["src"]).unwrap();
-    assert_eq!(extracted.doc.root.attr("size"), Some("125,44"));
+    assert_eq!(extracted.doc.root.attr("size"), Some(dimensions));
     let nodes = extracted.display_elements();
     assert_eq!(nodes.len(), 2);
     assert_eq!(nodes[0].id, "n71");
     assert_eq!(nodes[0].attrs["text"], "颜色");
     assert_eq!(nodes[0].attrs["xy"], "0,0");
-    assert_eq!(nodes[1].id, "n76");
-    assert_eq!(nodes[1].attrs["xy"], "83,24");
+    assert_eq!(nodes[1].id, second);
+    assert_eq!(nodes[1].attrs["xy"], local);
     assert_eq!(nodes[1].attrs["pkg"], "nk9ejx23");
-    assert_eq!(nodes[1].attrs["src"], "au3n69");
-    println!("EXTRACT undo=ok redo=ok reopen=125x44 n71=0,0 n76=83,24 pkg=nk9ejx23");
+    assert_eq!(nodes[1].attrs["src"], source_id);
+    if inherited {
+        assert!(!nodes[1].attrs.contains_key("size"));
+        assert_eq!(fs::read(&source_path).unwrap(), source_bytes);
+        println!("INHERITED extract=138x19 n72=83,0 size=omitted source=unchanged undo=ok redo=ok reopen=ok");
+    } else {
+        println!("EXTRACT undo=ok redo=ok reopen=125x44 n71=0,0 n76=83,24 pkg=nk9ejx23");
+    }
 }
 
 #[gpui::test]
@@ -2252,6 +2278,190 @@ async fn extract_rollback_window(_cx: &mut gpui::TestAppContext) {
     assert!(!child.exists());
     assert_eq!(fs::read(&registry).unwrap(), before);
     println!("EXTRACT rejected-parent=rolled-back reference=blocked");
+}
+
+#[gpui::test]
+#[ignore = "requires unmodified Builder UI probe"]
+async fn extract_relations_window(cx: &mut gpui::TestAppContext) {
+    let tmp = isolated_builder_panel();
+    let path = tmp
+        .path()
+        .join("assets/Builder/inspectors/ImagePropsPanel.xml");
+    let original = fs::read(&path).unwrap();
+    let project = fgui_model::Project::open(tmp.path()).unwrap();
+    let (editor, cx) = cx.add_window_view(|window, cx| {
+        let mut v = Editor::new(Workspace::editor(project), window, cx);
+        let i = v.ws.entries.iter().position(|e| e.id == "pstgu6v").unwrap();
+        v.ws.open(i).unwrap();
+        v.ws.clear_selection();
+        v
+    });
+    cx.simulate_resize(size(px(1320.), px(800.)));
+    cx.run_until_parked();
+    let center = |id: &str| {
+        editor.read_with(cx, |v, _| {
+            let d = v.ws.doc().unwrap();
+            let stage = &v.preview.stage;
+            let i = d
+                .elements
+                .iter()
+                .filter(|e| e.depth == 1)
+                .position(|e| e.id == id)
+                .unwrap();
+            stage
+                .transform()
+                .rect(stage.hits.rect(i).unwrap().map(|v| v as f32))
+                .center()
+        })
+    };
+    let (a, b) = (center("n73"), center("n74"));
+
+    let click = |cx: &mut gpui::VisualTestContext, label: &'static str| {
+        let pos = cx
+            .debug_bounds(label)
+            .unwrap_or_else(|| panic!("missing {label}"))
+            .center();
+        cx.simulate_mouse_move(pos, None, Modifiers::default());
+        cx.simulate_click(pos, Modifiers::default());
+        cx.run_until_parked();
+    };
+    let open = |cx: &mut gpui::VisualTestContext| {
+        cx.simulate_mouse_move(b, None, Modifiers::default());
+        cx.simulate_mouse_down(b, MouseButton::Right, Modifiers::default());
+        cx.simulate_mouse_up(b, MouseButton::Right, Modifiers::default());
+        cx.run_until_parked();
+        click(cx, "context-extract");
+    };
+
+    let registry = tmp.path().join("assets/Builder/package.xml");
+    let before = fs::read(&registry).unwrap();
+    for (id, point) in [("n73", a), ("n74", b)] {
+        editor.update_in(cx, |v, _, cx| {
+            v.ws.clear_selection();
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let first = editor.read_with(cx, |v, _| {
+            let doc = v.ws.doc().unwrap();
+            let stage = &v.preview.stage;
+            let i = doc
+                .elements
+                .iter()
+                .filter(|e| e.depth == 1)
+                .position(|e| e.id == "n71")
+                .unwrap();
+            stage
+                .transform()
+                .rect(stage.hits.rect(i).unwrap().map(|v| v as f32))
+                .center()
+        });
+        cx.simulate_mouse_move(first, None, Modifiers::default());
+        cx.simulate_click(first, Modifiers::default());
+        cx.run_until_parked();
+        cx.simulate_mouse_move(point, None, Modifiers::default());
+        cx.simulate_click(
+            point,
+            Modifiers {
+                shift: true,
+                ..Default::default()
+            },
+        );
+        cx.run_until_parked();
+        cx.simulate_mouse_down(point, MouseButton::Right, Modifiers::default());
+        cx.simulate_mouse_up(point, MouseButton::Right, Modifiers::default());
+        cx.run_until_parked();
+        click(cx, "context-extract");
+        editor.update_in(cx, |v, _, _| {
+            let doc = v.ws.doc().unwrap();
+            assert_eq!(doc.selection().len(), 2);
+            assert!(doc
+                .elements
+                .iter()
+                .enumerate()
+                .any(|(i, e)| e.id == id && doc.selected(i)));
+            assert!(v.popup.is_some() && v.extracting.is_none());
+            assert!(v.ws.extract_component("Rejected").is_err());
+            assert!(!v.ws.any_dirty());
+        });
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        assert_eq!(fs::read(&path).unwrap(), original);
+        assert_eq!(fs::read(&registry).unwrap(), before);
+        assert!(!path.with_file_name("Rejected.xml").exists());
+        println!(
+            "REL boundary=n71+{id} menu=disabled execution=blocked parent=clean registry=unchanged"
+        );
+    }
+    editor.update_in(cx, |v, _, cx| {
+        v.ws.clear_selection();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.simulate_click(a, Modifiers::default());
+    cx.run_until_parked();
+    cx.simulate_mouse_move(b, None, Modifiers::default());
+    cx.simulate_click(
+        b,
+        Modifiers {
+            shift: true,
+            ..Default::default()
+        },
+    );
+    cx.run_until_parked();
+    assert_eq!(
+        editor.read_with(cx, |v, _| v.ws.doc().unwrap().selection().len()),
+        2
+    );
+    editor.read_with(cx, |v, _| {
+        assert!(!v.ws.doc().unwrap().can_remove_selection())
+    });
+    open(cx);
+    assert!(
+        editor.read_with(cx, |v, _| v.extracting.is_some()),
+        "internal relation extraction disabled"
+    );
+    click(cx, "extract-confirm");
+    editor.read_with(cx, |v, _| {
+        assert!(v.ws.any_dirty(), "{} {:?}", v.status, v.extracting)
+    });
+    assert_eq!(fs::read(&path).unwrap(), original);
+    let assert_link = |nodes: &[fgui_model::ElementInfo], xy: &str| {
+        let row = nodes.iter().position(|e| e.id == "n74").unwrap();
+        assert_eq!(nodes[row].attrs["xy"], xy);
+        assert!(nodes.iter().any(|e| e.id == "n73"));
+        let children = nodes[row + 1..].iter().take_while(|e| e.depth > 1);
+        assert!(children.clone().any(|e| e.kind == "relation"
+            && e.attrs["target"] == "n73"
+            && e.attrs["sidePair"] == "left-right"));
+        assert!(children
+            .clone()
+            .any(|e| e.kind == "Button" && e.attrs["title"] == "上下"));
+    };
+    editor.update_in(cx, |v, _, cx| v.history(false, cx));
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| {
+        assert_link(&v.ws.doc().unwrap().elements, "145,57")
+    });
+    editor.update_in(cx, |v, _, cx| v.history(true, cx));
+    cx.run_until_parked();
+    editor.update_in(cx, |v, _, cx| {
+        v.ws.flush_tabs(&[v.ws.active]).unwrap();
+        cx.notify();
+    });
+    let project = fgui_model::Project::open(tmp.path()).unwrap();
+    let pkg = project.package("Builder").unwrap();
+    let parent = project
+        .load_component(pkg, "pstgu6v")
+        .unwrap()
+        .display_elements();
+    assert!(!parent.iter().any(|e| e.id == "n74"));
+    let instance = parent.iter().find(|e| e.id == "n73").unwrap();
+    assert_eq!(instance.attrs["xy"], "87,57");
+    let extracted = project.load_component(pkg, &instance.attrs["src"]).unwrap();
+    assert_eq!(extracted.doc.root.attr("size"), Some("105,19"));
+    let nodes = extracted.display_elements();
+    assert_link(&nodes, "58,0");
+    println!("REL internal=n74->n73 side=left-right size=105x19 n74=58,0 title=上下 undo=ok redo=ok reopen=ok");
 }
 
 fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &Path) {

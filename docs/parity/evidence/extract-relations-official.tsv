@@ -1,0 +1,105 @@
+case	internal
+version	6.1.4	ui://2pshu6oipstgu6v
+before	n73	87.0	57.0	47.0	19.0	false	2	87,57
+before	n74	145.0	57.0	47.0	19.0	false	2	145,57
+command	createCom	转换为组件	false	2
+dialog	3	false	2
+node	0			true
+node	1			true
+node	2	frame	创建组件	true
+node	3	title	创建组件	true
+node	2	n1	组件名称	true
+node	2	n2	大小	true
+node	2	n9	X	true
+node	2	n12	创建位置	true
+node	2	n3	Component1	true
+node	3	title	Component1	true
+node	2	n8	105	true
+node	3	title	105	true
+node	2	n10	19	true
+node	3	title	19	true
+node	2	n13	/Builder/inspectors/	true
+node	3	title	/Builder/inspectors/	true
+node	2	n14	...	true
+node	3	title	...	true
+node	2	n6	创建	true
+node	3	title	创建	true
+node	2	n7	取消	true
+node	3	title	取消	true
+created	true	1	true	true	-
+parent	created	<?xml version="1.0" encoding="utf-8"?> <component size="270,187" bgColorEnabled="true" bgColor="#383838"> <displayList> <text id="n71" name="n71" xy="4,6" size="80,19" fontSize="12" color="#bdbdbd" align="center" autoSize="none" text="颜色"/> <text id="n75" name="n75" xy="4,32" size="80,19" fontSize="12" color="#bdbdbd" align="center" autoSize="none" singleLine="true" text="亮度"/> <text id="n98_a9x3" name="n98" xy="4,58" size="80,19" fontSize="12" color="#bdbdbd" align="center" autoSize="none" singleLine="true" text="翻转"/> <text id="n87" name="n87" xy="4,84" size="80,19" fontSize="12" color="#bdbdbd" align="center" autoSize="none" singleLine="true" text="填充方法"/> <text id="n103_r1st" name="n103" xy="4,112" size="80,19" fontSize="12" color="#bdbdbd" align="center" autoSize="none" singleLine="true" text="填充原点"/> <text id="n100_r1st" name="n100" xy="4,159" size="80,19" fontSize="12" color="#bdbdbd" align="center" autoSize="none" singleLine="true" text="填充比例"/> <component id="n72" name="color" src="p06b7x" fileName="ColorPicker/ColorInputWithPreset.xml" pkg="nk9ejx23" xy="87,6"/> <component id="n76" name="brightness" src="au3n69" fileName="Input/NumericInput.xml" pkg="nk9ejx23" xy="87,30" size="42,20"/> <component id="n73" name="flipHZ" src="dp4f7u" fileName="Button/EmCheckbox_as.xml" pkg="nk9ejx23" xy="87,57" size="47,19"> <Button title="左右"/> </component> <component id="n74" name="flipVT" src="dp4f7u" fileName="Button/EmCheckbox_as.xml" pkg="nk9ejx23" xy="145,57" size="47,19"> <relation target="n73" sidePair="left-right"/> <Button title="上下"/> </component> <component id="n86" name="fillMethod" src="gcza18" fileName="ComboBox/ComboBox.xml" pkg="nk9ejx23" xy="87,82" size="152,20"> <ComboBox visibleItemCount="10"/> </component> <component id="n102_r1st" name="fillOrigin" src="gcza18" fileName="ComboBox/ComboBox.xml" pkg="nk9ejx23" xy="87,111" size="152,20"> <ComboBox visibleItemCount="10"/> </component> <component id="n104_r1st" name="fillClockwise" src="rm0l7v" fileName="Button/Checkbox_as.xml" pkg="nk9ejx23" xy="87,136" size="83,19"> <Button title="顺时针方向"/> </component> <component id="n101_r1st" name="fillAmount" src="au3n69" fileName="Input/NumericInput.xml" pkg="nk9ejx23" xy="87,158" size="53,20"/> </displayList> </component>
+child	created	<?xml version="1.0" encoding="utf-8"?> <component size="105,19"> <displayList> <component id="n73" name="flipHZ" src="dp4f7u" fileName="Button/EmCheckbox_as.xml" pkg="nk9ejx23" xy="0,0" size="47,19"> <Button title="左右"/> </component> <component id="n74" name="flipVT" src="dp4f7u" fileName="Button/EmCheckbox_as.xml" pkg="nk9ejx23" xy="58,0" size="47,19"> <relation target="n73" sidePair="left-right"/> <Button title="上下"/> </component> </displayList> </component>
+saved	false	1	false	true	<component id="n73" name="flipHZ" src="qdu41nry32c" fileName="inspectors/Component1.xml" xy="87,57"/
+parent	saved	<?xml version="1.0" encoding="utf-8"?> <component size="270,187" bgColorEnabled="true" bgColor="#383838"> <displayList> <text id="n71" name="n71" xy="4,6" size="80,19" fontSize="12" color="#bdbdbd" align="center" autoSize="none" text="颜色"/> <text id="n75" name="n75" xy="4,32" size="80,19" fontSize="12" color="#bdbdbd" align="center" autoSize="none" singleLine="true" text="亮度"/> <text id="n98_a9x3" name="n98" xy="4,58" size="80,19" fontSize="12" color="#bdbdbd" align="center" autoSize="none" singleLine="true" text="翻转"/> <text id="n87" name="n87" xy="4,84" size="80,19" fontSize="12" color="#bdbdbd" align="center" autoSize="none" singleLine="true" text="填充方法"/> <text id="n103_r1st" name="n103" xy="4,112" size="80,19" fontSize="12" color="#bdbdbd" align="center" autoSize="none" singleLine="true" text="填充原点"/> <text id="n100_r1st" name="n100" xy="4,159" size="80,19" fontSize="12" color="#bdbdbd" align="center" autoSize="none" singleLine="true" text="填充比例"/> <component id="n72" name="color" src="p06b7x" fileName="ColorPicker/ColorInputWithPreset.xml" pkg="nk9ejx23" xy="87,6"/> <component id="n76" name="brightness" src="au3n69" fileName="Input/NumericInput.xml" pkg="nk9ejx23" xy="87,30" size="42,20"/> <component id="n73" name="flipHZ" src="qdu41nry32c" fileName="inspectors/Component1.xml" xy="87,57"/> <component id="n86" name="fillMethod" src="gcza18" fileName="ComboBox/ComboBox.xml" pkg="nk9ejx23" xy="87,82" size="152,20"> <ComboBox visibleItemCount="10"/> </component> <component id="n102_r1st" name="fillOrigin" src="gcza18" fileName="ComboBox/ComboBox.xml" pkg="nk9ejx23" xy="87,111" size="152,20"> <ComboBox visibleItemCount="10"/> </component> <component id="n104_r1st" name="fillClockwise" src="rm0l7v" fileName="Button/Checkbox_as.xml" pkg="nk9ejx23" xy="87,136" size="83,19"> <Button title="顺时针方向"/> </component> <component id="n101_r1st" name="fillAmount" src="au3n69" fileName="Input/NumericInput.xml" pkg="nk9ejx23" xy="87,158" size="53,20"/> </displayList> </component>
+child	saved	<?xml version="1.0" encoding="utf-8"?> <component size="105,19"> <displayList> <component id="n73" name="flipHZ" src="dp4f7u" fileName="Button/EmCheckbox_as.xml" pkg="nk9ejx23" xy="0,0" size="47,19"> <Button title="左右"/> </component> <component id="n74" name="flipVT" src="dp4f7u" fileName="Button/EmCheckbox_as.xml" pkg="nk9ejx23" xy="58,0" size="47,19"> <relation target="n73" sidePair="left-right"/> <Button title="上下"/> </component> </displayList> </component>
+PASS
+case	incoming
+version	6.1.4	ui://2pshu6oipstgu6v
+before	n71	4.0	6.0	80.0	19.0	false	2	4,6
+before	n73	87.0	57.0	47.0	19.0	false	2	87,57
+command	createCom	转换为组件	false	2
+dialog	3	false	2
+node	0			true
+node	1			true
+node	2	frame	创建组件	true
+node	3	title	创建组件	true
+node	2	n1	组件名称	true
+node	2	n2	大小	true
+node	2	n9	X	true
+node	2	n12	创建位置	true
+node	2	n3	Component1	true
+node	3	title	Component1	true
+node	2	n8	130	true
+node	3	title	130	true
+node	2	n10	70	true
+node	3	title	70	true
+node	2	n13	/Builder/inspectors/	true
+node	3	title	/Builder/inspectors/	true
+node	2	n14	...	true
+node	3	title	...	true
+node	2	n6	创建	true
+node	3	title	创建	true
+node	2	n7	取消	true
+node	3	title	取消	true
+created	true	1	true	true	-
+parent	created	<?xml version="1.0" encoding="utf-8"?> <component size="270,187" bgColorEnabled="true" bgColor="#383838"> <displayList> <text id="n71" name="n71" xy="4,6" size="80,19" fontSize="12" color="#bdbdbd" align="center" autoSize="none" text="颜色"/> <text id="n75" name="n75" xy="4,32" size="80,19" fontSize="12" color="#bdbdbd" align="center" autoSize="none" singleLine="true" text="亮度"/> <text id="n98_a9x3" name="n98" xy="4,58" size="80,19" fontSize="12" color="#bdbdbd" align="center" autoSize="none" singleLine="true" text="翻转"/> <text id="n87" name="n87" xy="4,84" size="80,19" fontSize="12" color="#bdbdbd" align="center" autoSize="none" singleLine="true" text="填充方法"/> <text id="n103_r1st" name="n103" xy="4,112" size="80,19" fontSize="12" color="#bdbdbd" align="center" autoSize="none" singleLine="true" text="填充原点"/> <text id="n100_r1st" name="n100" xy="4,159" size="80,19" fontSize="12" color="#bdbdbd" align="center" autoSize="none" singleLine="true" text="填充比例"/> <component id="n72" name="color" src="p06b7x" fileName="ColorPicker/ColorInputWithPreset.xml" pkg="nk9ejx23" xy="87,6"/> <component id="n76" name="brightness" src="au3n69" fileName="Input/NumericInput.xml" pkg="nk9ejx23" xy="87,30" size="42,20"/> <component id="n73" name="flipHZ" src="dp4f7u" fileName="Button/EmCheckbox_as.xml" pkg="nk9ejx23" xy="87,57" size="47,19"> <Button title="左右"/> </component> <component id="n74" name="flipVT" src="dp4f7u" fileName="Button/EmCheckbox_as.xml" pkg="nk9ejx23" xy="145,57" size="47,19"> <relation target="n73" sidePair="left-right"/> <Button title="上下"/> </component> <component id="n86" name="fillMethod" src="gcza18" fileName="ComboBox/ComboBox.xml" pkg="nk9ejx23" xy="87,82" size="152,20"> <ComboBox visibleItemCount="10"/> </component> <component id="n102_r1st" name="fillOrigin" src="gcza18" fileName="ComboBox/ComboBox.xml" pkg="nk9ejx23" xy="87,111" size="152,20"> <ComboBox visibleItemCount="10"/> </component> <component id="n104_r1st" name="fillClockwise" src="rm0l7v" fileName="Button/Checkbox_as.xml" pkg="nk9ejx23" xy="87,136" size="83,19"> <Button title="顺时针方向"/> </component> <component id="n101_r1st" name="fillAmount" src="au3n69" fileName="Input/NumericInput.xml" pkg="nk9ejx23" xy="87,158" size="53,20"/> </displayList> </component>
+child	created	<?xml version="1.0" encoding="utf-8"?> <component size="130,70"> <displayList> <text id="n71" name="n71" xy="0,0" size="80,19" fontSize="12" color="#bdbdbd" align="center" autoSize="none" text="颜色"/> <component id="n73" name="flipHZ" src="dp4f7u" fileName="Button/EmCheckbox_as.xml" pkg="nk9ejx23" xy="83,51" size="47,19"> <Button title="左右"/> </component> </displayList> </component>
+saved	false	1	false	true	<component id="n71" name="n71" src="wll61nry32c" fileName="inspectors/Component1.xml" xy="4,6"/
+parent	saved	<?xml version="1.0" encoding="utf-8"?> <component size="270,187" bgColorEnabled="true" bgColor="#383838"> <displayList> <component id="n71" name="n71" src="wll61nry32c" fileName="inspectors/Component1.xml" xy="4,6"/> <text id="n75" name="n75" xy="4,32" size="80,19" fontSize="12" color="#bdbdbd" align="center" autoSize="none" singleLine="true" text="亮度"/> <text id="n98_a9x3" name="n98" xy="4,58" size="80,19" fontSize="12" color="#bdbdbd" align="center" autoSize="none" singleLine="true" text="翻转"/> <text id="n87" name="n87" xy="4,84" size="80,19" fontSize="12" color="#bdbdbd" align="center" autoSize="none" singleLine="true" text="填充方法"/> <text id="n103_r1st" name="n103" xy="4,112" size="80,19" fontSize="12" color="#bdbdbd" align="center" autoSize="none" singleLine="true" text="填充原点"/> <text id="n100_r1st" name="n100" xy="4,159" size="80,19" fontSize="12" color="#bdbdbd" align="center" autoSize="none" singleLine="true" text="填充比例"/> <component id="n72" name="color" src="p06b7x" fileName="ColorPicker/ColorInputWithPreset.xml" pkg="nk9ejx23" xy="87,6"/> <component id="n76" name="brightness" src="au3n69" fileName="Input/NumericInput.xml" pkg="nk9ejx23" xy="87,30" size="42,20"/> <component id="n74" name="flipVT" src="dp4f7u" fileName="Button/EmCheckbox_as.xml" pkg="nk9ejx23" xy="145,57" size="47,19"> <Button title="上下"/> </component> <component id="n86" name="fillMethod" src="gcza18" fileName="ComboBox/ComboBox.xml" pkg="nk9ejx23" xy="87,82" size="152,20"> <ComboBox visibleItemCount="10"/> </component> <component id="n102_r1st" name="fillOrigin" src="gcza18" fileName="ComboBox/ComboBox.xml" pkg="nk9ejx23" xy="87,111" size="152,20"> <ComboBox visibleItemCount="10"/> </component> <component id="n104_r1st" name="fillClockwise" src="rm0l7v" fileName="Button/Checkbox_as.xml" pkg="nk9ejx23" xy="87,136" size="83,19"> <Button title="顺时针方向"/> </component> <component id="n101_r1st" name="fillAmount" src="au3n69" fileName="Input/NumericInput.xml" pkg="nk9ejx23" xy="87,158" size="53,20"/> </displayList> </component>
+child	saved	<?xml version="1.0" encoding="utf-8"?> <component size="130,70"> <displayList> <text id="n71" name="n71" xy="0,0" size="80,19" fontSize="12" color="#bdbdbd" align="center" autoSize="none" text="颜色"/> <component id="n73" name="flipHZ" src="dp4f7u" fileName="Button/EmCheckbox_as.xml" pkg="nk9ejx23" xy="83,51" size="47,19"> <Button title="左右"/> </component> </displayList> </component>
+PASS
+case	outgoing
+version	6.1.4	ui://2pshu6oipstgu6v
+before	n71	4.0	6.0	80.0	19.0	false	2	4,6
+before	n74	145.0	57.0	47.0	19.0	false	2	145,57
+command	createCom	转换为组件	false	2
+dialog	3	false	2
+node	0			true
+node	1			true
+node	2	frame	创建组件	true
+node	3	title	创建组件	true
+node	2	n1	组件名称	true
+node	2	n2	大小	true
+node	2	n9	X	true
+node	2	n12	创建位置	true
+node	2	n3	Component1	true
+node	3	title	Component1	true
+node	2	n8	188	true
+node	3	title	188	true
+node	2	n10	70	true
+node	3	title	70	true
+node	2	n13	/Builder/inspectors/	true
+node	3	title	/Builder/inspectors/	true
+node	2	n14	...	true
+node	3	title	...	true
+node	2	n6	创建	true
+node	3	title	创建	true
+node	2	n7	取消	true
+node	3	title	取消	true
+created	true	1	true	true	-
+parent	created	<?xml version="1.0" encoding="utf-8"?> <component size="270,187" bgColorEnabled="true" bgColor="#383838"> <displayList> <text id="n71" name="n71" xy="4,6" size="80,19" fontSize="12" color="#bdbdbd" align="center" autoSize="none" text="颜色"/> <text id="n75" name="n75" xy="4,32" size="80,19" fontSize="12" color="#bdbdbd" align="center" autoSize="none" singleLine="true" text="亮度"/> <text id="n98_a9x3" name="n98" xy="4,58" size="80,19" fontSize="12" color="#bdbdbd" align="center" autoSize="none" singleLine="true" text="翻转"/> <text id="n87" name="n87" xy="4,84" size="80,19" fontSize="12" color="#bdbdbd" align="center" autoSize="none" singleLine="true" text="填充方法"/> <text id="n103_r1st" name="n103" xy="4,112" size="80,19" fontSize="12" color="#bdbdbd" align="center" autoSize="none" singleLine="true" text="填充原点"/> <text id="n100_r1st" name="n100" xy="4,159" size="80,19" fontSize="12" color="#bdbdbd" align="center" autoSize="none" singleLine="true" text="填充比例"/> <component id="n72" name="color" src="p06b7x" fileName="ColorPicker/ColorInputWithPreset.xml" pkg="nk9ejx23" xy="87,6"/> <component id="n76" name="brightness" src="au3n69" fileName="Input/NumericInput.xml" pkg="nk9ejx23" xy="87,30" size="42,20"/> <component id="n73" name="flipHZ" src="dp4f7u" fileName="Button/EmCheckbox_as.xml" pkg="nk9ejx23" xy="87,57" size="47,19"> <Button title="左右"/> </component> <component id="n74" name="flipVT" src="dp4f7u" fileName="Button/EmCheckbox_as.xml" pkg="nk9ejx23" xy="145,57" size="47,19"> <relation target="n73" sidePair="left-right"/> <Button title="上下"/> </component> <component id="n86" name="fillMethod" src="gcza18" fileName="ComboBox/ComboBox.xml" pkg="nk9ejx23" xy="87,82" size="152,20"> <ComboBox visibleItemCount="10"/> </component> <component id="n102_r1st" name="fillOrigin" src="gcza18" fileName="ComboBox/ComboBox.xml" pkg="nk9ejx23" xy="87,111" size="152,20"> <ComboBox visibleItemCount="10"/> </component> <component id="n104_r1st" name="fillClockwise" src="rm0l7v" fileName="Button/Checkbox_as.xml" pkg="nk9ejx23" xy="87,136" size="83,19"> <Button title="顺时针方向"/> </component> <component id="n101_r1st" name="fillAmount" src="au3n69" fileName="Input/NumericInput.xml" pkg="nk9ejx23" xy="87,158" size="53,20"/> </displayList> </component>
+child	created	<?xml version="1.0" encoding="utf-8"?> <component size="188,70"> <displayList> <text id="n71" name="n71" xy="0,0" size="80,19" fontSize="12" color="#bdbdbd" align="center" autoSize="none" text="颜色"/> <component id="n74" name="flipVT" src="dp4f7u" fileName="Button/EmCheckbox_as.xml" pkg="nk9ejx23" xy="141,51" size="47,19"> <relation target="n73" sidePair="left-right"/> <Button title="上下"/> </component> </displayList> </component>
+saved	false	1	false	true	<component id="n71" name="n71" src="gsca1nry32c" fileName="inspectors/Component1.xml" xy="4,6"/
+parent	saved	<?xml version="1.0" encoding="utf-8"?> <component size="270,187" bgColorEnabled="true" bgColor="#383838"> <displayList> <component id="n71" name="n71" src="gsca1nry32c" fileName="inspectors/Component1.xml" xy="4,6"/> <text id="n75" name="n75" xy="4,32" size="80,19" fontSize="12" color="#bdbdbd" align="center" autoSize="none" singleLine="true" text="亮度"/> <text id="n98_a9x3" name="n98" xy="4,58" size="80,19" fontSize="12" color="#bdbdbd" align="center" autoSize="none" singleLine="true" text="翻转"/> <text id="n87" name="n87" xy="4,84" size="80,19" fontSize="12" color="#bdbdbd" align="center" autoSize="none" singleLine="true" text="填充方法"/> <text id="n103_r1st" name="n103" xy="4,112" size="80,19" fontSize="12" color="#bdbdbd" align="center" autoSize="none" singleLine="true" text="填充原点"/> <text id="n100_r1st" name="n100" xy="4,159" size="80,19" fontSize="12" color="#bdbdbd" align="center" autoSize="none" singleLine="true" text="填充比例"/> <component id="n72" name="color" src="p06b7x" fileName="ColorPicker/ColorInputWithPreset.xml" pkg="nk9ejx23" xy="87,6"/> <component id="n76" name="brightness" src="au3n69" fileName="Input/NumericInput.xml" pkg="nk9ejx23" xy="87,30" size="42,20"/> <component id="n73" name="flipHZ" src="dp4f7u" fileName="Button/EmCheckbox_as.xml" pkg="nk9ejx23" xy="87,57" size="47,19"> <Button title="左右"/> </component> <component id="n86" name="fillMethod" src="gcza18" fileName="ComboBox/ComboBox.xml" pkg="nk9ejx23" xy="87,82" size="152,20"> <ComboBox visibleItemCount="10"/> </component> <component id="n102_r1st" name="fillOrigin" src="gcza18" fileName="ComboBox/ComboBox.xml" pkg="nk9ejx23" xy="87,111" size="152,20"> <ComboBox visibleItemCount="10"/> </component> <component id="n104_r1st" name="fillClockwise" src="rm0l7v" fileName="Button/Checkbox_as.xml" pkg="nk9ejx23" xy="87,136" size="83,19"> <Button title="顺时针方向"/> </component> <component id="n101_r1st" name="fillAmount" src="au3n69" fileName="Input/NumericInput.xml" pkg="nk9ejx23" xy="87,158" size="53,20"/> </displayList> </component>
+child	saved	<?xml version="1.0" encoding="utf-8"?> <component size="188,70"> <displayList> <text id="n71" name="n71" xy="0,0" size="80,19" fontSize="12" color="#bdbdbd" align="center" autoSize="none" text="颜色"/> <component id="n74" name="flipVT" src="dp4f7u" fileName="Button/EmCheckbox_as.xml" pkg="nk9ejx23" xy="141,51" size="47,19"> <relation target="n73" sidePair="left-right"/> <Button title="上下"/> </component> </displayList> </component>
+PASS

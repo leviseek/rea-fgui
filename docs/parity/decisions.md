@@ -108,6 +108,10 @@ POINTER-REPLACE-PACKAGE | 替换元件时切换包引用 | PARTIAL | E3/E3 | evi
 POINTER-REPLACE-BUTTON | 替换带标题和关联的按钮 | PARTIAL | E3/E3 | evidence/button-official.tsv | evidence/button-native.txt |
 POINTER-REPLACE-BINDINGS | 按钮图标与控制器替换保护 | PARTIAL | E3/E3 | evidence/bindings-official.tsv | evidence/bindings-native.txt |
 POINTER-EXTRACT | 右键转换为组件 | PARTIAL | E3/E3 | evidence/confirm-component-official.tsv | evidence/extract-native.txt |
+POINTER-EXTRACT-INHERITED | 转换含继承尺寸实例的选区 | PARTIAL | E3/E3 | evidence/extract-inherited-official.tsv | evidence/extract-inherited-native.txt |
+POINTER-EXTRACT-INTERNAL | 转换组件：选区内部关联 | PARTIAL | E3/E3 | evidence/extract-relations-official.tsv | evidence/extract-relations-native.txt |
+POINTER-EXTRACT-INCOMING | 转换组件：外部对象引用选区 | PARTIAL | E3/E3 | evidence/extract-relations-official.tsv | evidence/extract-relations-native.txt |
+POINTER-EXTRACT-OUTGOING | 转换组件：选区引用外部对象 | PARTIAL | E3/E3 | evidence/extract-relations-official.tsv | evidence/extract-relations-native.txt |
 MENU-assets-ADD | 注册资源命令 | MATCH | E4/E4 | evidence/assets-menu.tsv | evidence/assets-menu.tsv | 官方 Invoke 与原生 click；未核对鼠标入口或卸载后菜单外观
 MENU-assets-ARG | 菜单回调参数 | MATCH | E4/E4 | evidence/assets-menu.tsv | evidence/assets-menu.tsv | 官方 Invoke 与原生 click；未核对鼠标入口或卸载后菜单外观
 MENU-assets-REMOVE | 撤销菜单注册 | MATCH | E4/E4 | evidence/assets-menu.tsv | evidence/assets-menu.tsv | 官方 Invoke 与原生 click；未核对鼠标入口或卸载后菜单外观

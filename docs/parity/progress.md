@@ -1,4 +1,14 @@
-# 右键转换为组件：795 → 796 条
+# 关联迁移：797 → 800 条
+
+- [官方三组](evidence/extract-relations-official.tsv) / [原生回放](evidence/extract-relations-native.txt)：同时提取 n73 和 n74 时，子组件 105×19，n74 保留指向 n73 的 left-right 关联。只提取目标时官方删除父文档关联，只提取依赖方时官方保留了指向外部的目标 ID；原生两种情况均禁用菜单且执行拒绝。验证 XML、历史和文件状态，未验运行时联动，均登记 PARTIAL。
+- workspace 236 通过、2 忽略；GPUI 135 通过、31 忽略；另 17 项专项测试通过。
+
+## 历史：转换含继承尺寸的组件：796 → 797 条
+
+- [官方](evidence/extract-inherited-official.tsv) / [原生](evidence/extract-inherited-native.txt)：双选 n71、n72，读取跨包源组件尺寸 55×16，创建 138×19 子组件。n72 局部坐标 83,0，重开后仍省略 size，源文件字节未变。未验图片、变换或关联迁移，登记 PARTIAL。
+- workspace 236 通过、2 忽略；GPUI 135 通过、30 忽略；另 16 项专项测试通过。
+
+## 历史：右键转换为组件：795 → 796 条
 
 - [官方](evidence/confirm-component-official.tsv) / [原生](evidence/extract-native.txt)：双选 n71、n76，创建同目录 Component1.xml，尺寸 125×44，局部坐标 0,0 和 83,24。新资源立即登记，父文档替换为 4,6 的 n71 实例，延迟保存。撤销恢复原对象并保留独立子资源。拒绝外部冲突、关联目标，父编辑失败回滚登记与新文件。仅主干、同目录、显式整数尺寸的普通选区，登记 PARTIAL。
 - workspace 236 通过、2 忽略；GPUI 135 通过、29 忽略；另 15 项专项测试通过。

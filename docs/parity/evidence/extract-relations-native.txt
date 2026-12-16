@@ -1,0 +1,4 @@
+REL boundary=n71+n73 menu=disabled execution=blocked parent=clean registry=unchanged
+REL boundary=n71+n74 menu=disabled execution=blocked parent=clean registry=unchanged
+REL internal=n74->n73 side=left-right size=105x19 n74=58,0 title=上下 undo=ok redo=ok reopen=ok
+test desktop::stage::window_tests::extract_relations_window ... ok

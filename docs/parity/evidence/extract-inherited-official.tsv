@@ -1,0 +1,32 @@
+version	6.1.4	ui://2pshu6oipstgu6v
+before	n71	4.0	6.0	80.0	19.0	false	2	4,6
+before	n72	87.0	6.0	55.0	16.0	false	2	87,6
+command	createCom	转换为组件	false	2
+dialog	3	false	2
+node	0			true
+node	1			true
+node	2	frame	创建组件	true
+node	3	title	创建组件	true
+node	2	n1	组件名称	true
+node	2	n2	大小	true
+node	2	n9	X	true
+node	2	n12	创建位置	true
+node	2	n3	Component1	true
+node	3	title	Component1	true
+node	2	n8	138	true
+node	3	title	138	true
+node	2	n10	19	true
+node	3	title	19	true
+node	2	n13	/Builder/inspectors/	true
+node	3	title	/Builder/inspectors/	true
+node	2	n14	...	true
+node	3	title	...	true
+node	2	n6	创建	true
+node	3	title	创建	true
+node	2	n7	取消	true
+node	3	title	取消	true
+created	true	1	true	true	-
+child	created	<?xml version="1.0" encoding="utf-8"?> <component size="138,19"> <displayList> <text id="n71" name="n71" xy="0,0" size="80,19" fontSize="12" color="#bdbdbd" align="center" autoSize="none" text="颜色"/> <component id="n72" name="color" src="p06b7x" fileName="ColorPicker/ColorInputWithPreset.xml" pkg="nk9ejx23" xy="83,0"/> </displayList> </component>
+saved	false	1	false	true	<component id="n71" name="n71" src="e11a1nry32c" fileName="inspectors/Component1.xml" xy="4,6"/
+child	saved	<?xml version="1.0" encoding="utf-8"?> <component size="138,19"> <displayList> <text id="n71" name="n71" xy="0,0" size="80,19" fontSize="12" color="#bdbdbd" align="center" autoSize="none" text="颜色"/> <component id="n72" name="color" src="p06b7x" fileName="ColorPicker/ColorInputWithPreset.xml" pkg="nk9ejx23" xy="83,0"/> </displayList> </component>
+PASS

@@ -960,6 +960,7 @@ impl Workspace {
                         | "fillOrigin"
                         | "fillClockwise"
                         | "pageController"
+                        | "corner"
                         | "cornerRadius"
                         | "fillColor"
                         | "lineColor"
@@ -1076,7 +1077,19 @@ impl Workspace {
         if key == "fontSize" && !value.parse::<u16>().is_ok_and(|n| n > 0) {
             return Err("字号必须为正整数".into());
         }
-        if key == "cornerRadius"
+        if key == "type"
+            && (node.kind != "graph"
+                || !matches!(old, Some("rect" | "eclipse" | "ellipse"))
+                || !matches!(value, "rect" | "eclipse" | "ellipse"))
+        {
+            return Err("仅可在矩形和椭圆之间切换".into());
+        }
+        if matches!(key, "corner" | "cornerRadius")
+            && (node.kind != "graph" || node.attrs.get("type").map(String::as_str) != Some("rect"))
+        {
+            return Err("只有矩形支持圆角".into());
+        }
+        if matches!(key, "corner" | "cornerRadius")
             && (!matches!(value.split(',').count(), 1 | 4)
                 || !value.split(',').all(|s| s.trim().parse::<u16>().is_ok()))
         {
@@ -1286,6 +1299,8 @@ pub fn editable(key: &str, value: &str) -> bool {
             | "fillOrigin"
             | "fillClockwise"
             | "pageController"
+            | "type"
+            | "corner"
             | "cornerRadius"
             | "fontSize"
             | "font"

@@ -101,7 +101,11 @@ pub(super) fn panel_tab(
         .hover(|s| s.bg(rgb(0x454545)))
         .gap_1()
         .when_some(icon, |d, k| {
-            d.child(skin.panel_icon(k).relative().left(px(-1.)))
+            d.child(
+                skin.panel_icon(k)
+                    .relative()
+                    .left(px(if k == "panel_lib" { 0. } else { -1. })),
+            )
         })
         .child(
             skin.caption(label, if active { 0xffffff } else { 0xbdbdbd })

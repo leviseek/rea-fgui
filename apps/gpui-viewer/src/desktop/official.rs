@@ -145,6 +145,33 @@ impl View {
                 }
             }
         }
+        // Builder rounds the centered strokes of these odd-size glyphs up.
+        let shifts: &[(&str, i32, i32)] = match name {
+            "AlignToolbar.xml" => &[("n34", 1, 0), ("n37", 0, 1)],
+            "GraphPropsPanel.xml" => &[("lineColor", 1, 0), ("fillColor", 1, 0)],
+            _ => &[],
+        };
+        for &(key, dx, dy) in shifts {
+            if let Some(&[x, y, w, h]) = rects.get(key) {
+                let inset = if name == "GraphPropsPanel.xml" { 33 } else { 0 };
+                if w > inset + dx && h > dy {
+                    let glyph = image::imageops::crop_imm(
+                        &frame.pixels,
+                        (x + inset) as u32,
+                        y as u32,
+                        (w - inset - dx) as u32,
+                        (h - dy) as u32,
+                    )
+                    .to_image();
+                    image::imageops::replace(
+                        &mut frame.pixels,
+                        &glyph,
+                        (x + inset + dx) as i64,
+                        (y + dy) as i64,
+                    );
+                }
+            }
+        }
         if name == "BasicPropsPanel.xml" {
             captions::axis_labels(&mut frame.pixels, &rects);
         }
@@ -1643,16 +1670,84 @@ impl Skin {
         }
         Some(panel.h(px(bottom + 4.)))
     }
+    fn graph_selector(
+        &self,
+        field: Stateful<Div>,
+        rectangle: bool,
+        open: bool,
+        h: i32,
+        cx: &mut Context<Editor>,
+    ) -> Stateful<Div> {
+        let mut selector = field
+            .cursor_pointer()
+            .hover(|d| d.bg(gpui::rgba(0x82bcff24)))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                if this.leave(cx) {
+                    this.docks.menu = (!open).then_some("graph-type");
+                }
+            }));
+        if open {
+            let mut options = div()
+                .id("shape-options")
+                .absolute()
+                .top(px(h as f32))
+                .left_0()
+                .w_full()
+                .bg(rgb(0x383838))
+                .border_1()
+                .border_color(rgb(0x292828))
+                .shadow_md()
+                .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                    this.docks.menu = None;
+                    cx.notify();
+                }));
+            for (kind, label) in [("rect", "矩形"), ("eclipse", "椭圆")] {
+                let selected = rectangle == (kind == "rect");
+                options = options.child(
+                    div()
+                        .id(kind)
+                        .h(px(24.))
+                        .flex()
+                        .items_center()
+                        .px_1()
+                        .when(selected, |d| d.bg(rgb(0x3b4b67)))
+                        .hover(|d| d.bg(rgb(0x454545)))
+                        .child(self.caption(label, 0xbdbdbd))
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            cx.stop_propagation();
+                            this.docks.menu = None;
+                            if !selected && this.leave(cx) {
+                                this.status = this
+                                    .ws
+                                    .save("type", kind)
+                                    .map(|_| format!("已切换为{label}"))
+                                    .unwrap_or_else(|e| e);
+                                window.focus(&this.canvas_focus);
+                            }
+                            cx.notify();
+                        })),
+                );
+            }
+            selector = selector.child(gpui::deferred(options).with_priority(2));
+        }
+        selector
+    }
     pub(super) fn graph_values(
         &self,
         attrs: &BTreeMap<String, String>,
+        open: bool,
         writable: bool,
         cx: &mut Context<Editor>,
     ) -> Div {
-        let v = self.part("graph", true);
+        let rectangle = attrs.get("type").is_some_and(|v| v == "rect");
+        let v = self.part("graph", rectangle);
         let mut panel = v.layer().text_xs().text_color(rgb(0xbdbdbd));
-        for (field, default) in [("type", "矩形"), ("lineSize", "1"), ("cornerRadius", "")] {
-            if let Some(&[x, y, w, h]) = v.rects.get(field) {
+        for (control, field, default) in [
+            ("type", "type", if rectangle { "矩形" } else { "椭圆" }),
+            ("lineSize", "lineSize", "1"),
+            ("cornerRadius", "corner", ""),
+        ] {
+            if let Some(&[x, y, w, h]) = v.rects.get(control) {
                 let value = if field == "type" {
                     default
                 } else {
@@ -1668,7 +1763,7 @@ impl Skin {
                         .flex()
                         .items_center()
                         .px_1()
-                        .overflow_hidden()
+                        .when(field != "type", |d| d.overflow_hidden())
                         .id(field)
                         .when(writable && field != "type", |d| {
                             let raw = value.to_owned();
@@ -1677,7 +1772,12 @@ impl Skin {
                                     this.edit_attribute(field, &raw, w, cx)
                                 }))
                         })
-                        .when(field == "type", |d| d.child(self.caption("矩形", 0xbdbdbd)))
+                        .when(field == "type", |d| {
+                            d.child(self.caption(default, 0xbdbdbd))
+                        })
+                        .when(writable && field == "type", |d| {
+                            self.graph_selector(d, rectangle, open, h, cx)
+                        })
                         .when(field != "type", |d| {
                             d.child(
                                 self.latin_label(value, 0xbdbdbd, 4.)
@@ -1693,7 +1793,7 @@ impl Skin {
                 .get(field)
                 .map_or(default, String::as_str)
                 .trim_start_matches('#');
-            if let (Some(&[x, y, _, _]), Ok(color)) =
+            if let (Some(&[x, y, w, h]), Ok(color)) =
                 (v.rects.get(field), u32::from_str_radix(raw, 16))
             {
                 panel = panel.child(
@@ -1701,11 +1801,16 @@ impl Skin {
                         .absolute()
                         .left(px(x as f32))
                         .top(px(y as f32))
-                        .w(px(30.))
-                        .h(px(16.))
-                        .border_1()
-                        .border_color(rgb(0))
-                        .bg(rgb(color & 0xffffff))
+                        .w(px(w as f32))
+                        .h(px(h as f32))
+                        .child(
+                            div()
+                                .w(px(30.))
+                                .h_full()
+                                .border_1()
+                                .border_color(rgb(0))
+                                .bg(rgb(color & 0xffffff)),
+                        )
                         .id(field)
                         .when(writable, |d| {
                             let raw = format!("#{raw}");
@@ -1750,9 +1855,14 @@ pub(super) fn inspector_title(skin: &Skin, title: &'static str, height: f32) -> 
                 .flex()
                 .flex_col()
                 .items_center()
-                .children(
-                    (0..6).map(|n| div().h(px(1.)).w(px((12 - 2 * n) as f32)).bg(rgb(0xbdbdbd))),
-                ),
+                .children((0..6).map(|n| {
+                    div()
+                        .h(px(1.))
+                        .w(px((12 - 2 * n) as f32))
+                        .bg(rgb(0xbdbdbd))
+                        .border_x_1()
+                        .border_color(rgb(0x808080))
+                })),
         )
         .child(skin.caption(title, 0xbdbdbd).relative().top(px(
             if matches!(title, "基本" | "图形" | "效果" | "其它") {
@@ -2287,6 +2397,11 @@ mod tests {
                     "ungroup",
                 ][..],
             ),
+            (
+                skin.part("graph", false),
+                &["type", "lineSize", "lineColor", "fillColor"][..],
+            ),
+            (skin.part("graph", true), &["cornerRadius"][..]),
             (&skin.toolbar, &["tbTest", "tbReload", "tbCanvas"][..]),
             (&skin.align, &["n33", "n37", "n96"][..]),
             (

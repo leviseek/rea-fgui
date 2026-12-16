@@ -1000,6 +1000,35 @@ fn native_project_flow() {
     assert!(!defs.join(&file).exists());
 }
 #[test]
+fn graph_corner_and_shape_roundtrip_affect_rendered_pixels() {
+    let (dir, mut ws) = fixture();
+    let path = dir.path().join("assets/Basic/Panel/A.xml");
+    let xml = r#"<component size="40,20"><displayList><graph id="a" name="box" xy="0,0" size="40,20" lineSize="0" type="rect"/></displayList></component>"#;
+    fs::write(&path, xml).unwrap();
+    open(&mut ws, "a1");
+    ws.select_only(0);
+    let corners = |ws: &Workspace| {
+        let frame = fgui_render::Renderer::default()
+            .render(&ws.project, "Basic", "a1")
+            .unwrap();
+        [(0, 0), (39, 0), (0, 19), (39, 19)].map(|(x, y)| frame.pixels.get_pixel(x, y)[0])
+    };
+    assert_eq!(corners(&ws), [255; 4]);
+    ws.save("corner", "8,0,8,0").unwrap();
+    assert!(fs::read_to_string(&path)
+        .unwrap()
+        .contains(r#"corner="8,0,8,0""#));
+    assert_eq!(corners(&ws), [32, 255, 32, 255]);
+    assert!(ws.save("type", "polygon").is_err());
+    ws.save("type", "eclipse").unwrap();
+    assert_eq!(corners(&ws), [32; 4]);
+    assert!(ws.save("corner", "4").is_err());
+    ws.history(false).unwrap();
+    assert_eq!(corners(&ws), [32, 255, 32, 255]);
+    ws.history(false).unwrap();
+    assert_eq!(fs::read_to_string(path).unwrap(), xml);
+}
+#[test]
 fn native_property_defaults_and_locks() {
     let (dir, mut ws) = fixture();
     let path = dir.path().join("assets/Basic/Panel/A.xml");

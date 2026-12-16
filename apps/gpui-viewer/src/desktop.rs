@@ -2579,12 +2579,17 @@ impl Editor {
                 .child(workbench::section("组布局"))
                 .child(self.group_panel(cx));
         }
-        let rectangle = node.kind == "graph" && node.attrs.get("type").is_some_and(|v| v == "rect");
+        let basic_shape = node.kind == "graph"
+            && matches!(
+                node.attrs.get("type").map(String::as_str),
+                Some("rect" | "ellipse" | "eclipse")
+            );
         if let Some(skin) = &self.skin {
             pane = pane.px(px(1.)).child(self.basic_values(skin, cx));
-            if rectangle {
+            if basic_shape {
                 pane = pane.child(skin.graph_values(
                     &node.attrs,
+                    self.docks.menu == Some("graph-type"),
                     self.ws.writable() && !node.id.is_empty() && !crate::workspace::locked(node),
                     cx,
                 ));
@@ -2655,7 +2660,7 @@ impl Editor {
                     && (matches!(
                         key,
                         "xy" | "size" | "scale" | "pivot" | "alpha" | "rotation"
-                    ) || rectangle
+                    ) || basic_shape
                         && matches!(key, "type" | "lineSize" | "fillColor" | "lineColor"))
                 {
                     continue;

@@ -29,9 +29,11 @@ pub(super) fn prepare(
     if name == "RelationPropsItem.xml" {
         pages.insert("c1".into(), "1".into());
     }
-    if name == "GraphPropsPanel.xml" && active {
-        pages.insert("shape".into(), "1".into());
-        comp.doc.root.set_attr("size", "270,140");
+    if name == "GraphPropsPanel.xml" {
+        pages.insert("shape".into(), if active { "1" } else { "2" }.into());
+        if active {
+            comp.doc.root.set_attr("size", "270,140");
+        }
     }
     let list = comp
         .doc

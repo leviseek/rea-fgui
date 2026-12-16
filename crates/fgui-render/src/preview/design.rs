@@ -14,15 +14,15 @@ pub(super) fn four(raw: Option<&str>) -> [i32; 4] {
     std::array::from_fn(|_| num(v.next(), 0))
 }
 // 与 Stage.dentedPoly 一致：每角三段，第二个采样点内收 6%。
-fn contour(b: Box2, radius: i32) -> Vec<(f64, f64)> {
+fn contour(b: Box2, radii: [i32; 4]) -> Vec<(f64, f64)> {
     let [x, y, w, h] = [b.x, b.y, b.w, b.h].map(f64::from);
-    let r = f64::from(radius.max(0)).min(w / 2.).min(h / 2.);
+    let [tl, tr, bl, br] = radii.map(|r| f64::from(r.max(0)).min(w / 2.).min(h / 2.));
     let mut points = Vec::with_capacity(16);
-    for (cx, cy, start) in [
-        (x + w - r, y + r, -1.),
-        (x + w - r, y + h - r, 0.),
-        (x + r, y + h - r, 1.),
-        (x + r, y + r, 2.),
+    for (cx, cy, start, r) in [
+        (x + w - tr, y + tr, -1., tr),
+        (x + w - br, y + h - br, 0., br),
+        (x + bl, y + h - bl, 1., bl),
+        (x + tl, y + tl, 2., tl),
     ] {
         for i in 0..=3 {
             let angle = std::f64::consts::FRAC_PI_2 * (start + i as f64 / 3.);
@@ -78,7 +78,18 @@ impl Frame {
         let mut edge = color(el.attr("lineColor").unwrap_or("#000000"));
         edge[3] = mul(edge[3], alpha);
         let ls = num(el.attr("lineSize"), 1).max(0);
-        let radius = num(el.attr("corner"), 0);
+        let mut values = el
+            .attr("corner")
+            .unwrap_or_default()
+            .split(',')
+            .map(|s| num(Some(s.trim()), 0).max(0));
+        let first = values.next().unwrap_or_default();
+        let radii = [
+            first,
+            values.next().unwrap_or(first),
+            values.next().unwrap_or(first),
+            values.next().unwrap_or(first),
+        ];
         let Box2 { x, y, w, h } = b;
         if w <= 0 || h <= 0 {
             return;
@@ -114,10 +125,11 @@ impl Frame {
             w: w - 2 * ls,
             h: h - 2 * ls,
         };
-        if radius > 0 {
+        if radii.iter().any(|&r| r > 0) {
             let area = b.clip(clip);
-            let outer = contour(b, radius);
-            let inner = (ls > 0 && inner.w > 0 && inner.h > 0).then(|| contour(inner, radius - ls));
+            let outer = contour(b, radii);
+            let inner = (ls > 0 && inner.w > 0 && inner.h > 0)
+                .then(|| contour(inner, radii.map(|r| r - ls)));
             for py in area.y..area.y + area.h {
                 for px in area.x..area.x + area.w {
                     if contains(&outer, px, py) {
@@ -129,7 +141,7 @@ impl Frame {
             }
             return;
         }
-        self.round_box(inner, clip, radius, fill);
+        self.rect(inner.clip(clip), fill);
         if ls > 0 {
             for side in [
                 Box2 { x, y, w, h: ls },

@@ -67,6 +67,7 @@ fn independent(el: &fgui_xml::Element) -> bool {
                     | "fillColor"
                     | "lineSize"
                     | "lineColor"
+                    | "corner"
                     | "cornerRadius"
                     | "text"
                     | "fontSize"

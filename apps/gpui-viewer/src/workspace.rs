@@ -1,4 +1,5 @@
 mod attributes;
+mod buffers;
 pub use attributes::AttributeChange;
 mod canvas;
 mod catalog;
@@ -213,6 +214,9 @@ impl Document {
     }
 }
 pub struct Document {
+    path: std::path::PathBuf,
+    base: String,
+    pub dirty: bool,
     pub motion_names: Vec<String>,
     pub item_preview: Option<(String, usize)>,
     pub root_size: String,
@@ -234,6 +238,7 @@ pub struct Document {
     files: BTreeMap<String, String>,
 }
 pub struct Workspace {
+    pub buffered: bool,
     pub project: Project,
     pub entries: Vec<Entry>,
     pub rows: Vec<Row>,
@@ -262,6 +267,7 @@ impl Workspace {
         entries.sort_by_cached_key(|e| e.path.to_lowercase());
         let mut ws = Self {
             project,
+            buffered: false,
             entries,
             rows: vec![],
             tabs: vec![],
@@ -385,7 +391,17 @@ impl Workspace {
             .iter()
             .map(|c| (c.name.clone(), c.default.clone()))
             .collect();
+        let base = if self.buffered {
+            self.project
+                .component_base(&comp.path, &files)
+                .map_err(|e| e.to_string())?
+        } else {
+            String::new()
+        };
         self.tabs.push(Document {
+            path: comp.path.clone(),
+            base,
+            dirty: false,
             motion_names: comp
                 .doc
                 .root
@@ -415,7 +431,7 @@ impl Workspace {
         Ok(())
     }
     pub fn close(&mut self) {
-        if self.doc().is_some() {
+        if self.doc().is_some_and(|d| !d.dirty) {
             self.tabs.remove(self.active);
             self.active = self.active.min(self.tabs.len().saturating_sub(1));
         }
@@ -708,12 +724,20 @@ impl Workspace {
         if !self.writable() {
             return Err("当前分支没有该组件副本，主干只读".into());
         }
+        // Keep editing the in-memory document after a conflict; disk checks belong to save.
+        if self.buffered && !self.tabs[self.active].dirty {
+            self.check_disk(self.active)?;
+        }
         let doc = &mut self.tabs[self.active];
-        let report = self
-            .project
-            .apply_commands_checked(&commands, false, Some(&doc.files))
-            .map_err(|e| e.to_string())?;
-        if report.rolled_back || !report.written {
+        let report = if self.buffered {
+            self.project
+                .stage_component_commands(&doc.path, &commands, &doc.base)
+        } else {
+            self.project
+                .apply_commands_checked(&commands, false, Some(&doc.files))
+        }
+        .map_err(|e| e.to_string())?;
+        if report.rolled_back || (!self.buffered && !report.written) {
             return Err("未写入：校验失败或操作已回滚".into());
         }
         let structural = commands.iter().any(|c| matches!(c, Command::Struct(_)));
@@ -797,6 +821,7 @@ impl Workspace {
                 }
             }
         }
+        doc.dirty = self.project.draft_text(&doc.path).is_some();
         doc.files = report.files;
         doc.edit_revision += 1;
         doc.revision += 1;

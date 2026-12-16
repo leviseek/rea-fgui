@@ -17,6 +17,7 @@ pub mod branchedit;
 pub mod commands;
 pub mod controlleredit;
 pub mod createproject;
+mod drafts;
 pub mod fontedit;
 mod groups;
 pub mod journal;
@@ -436,6 +437,7 @@ fn walk_folders(base: &Path, rel: &Path, out: &mut Vec<String>) -> Result<()> {
 // ---------------------------------------------------------------------------
 
 pub struct Project {
+    overlays: BTreeMap<PathBuf, std::sync::Arc<str>>,
     pub root: PathBuf,
     pub packages: Vec<Package>,
     /// 当前活跃分支（None = 主干）。分支视图会叠加 `package_branch.xml`。
@@ -650,6 +652,7 @@ impl Project {
             packages,
             branch,
             journal_dir: None,
+            overlays: Default::default(),
             by_dir,
             by_id,
         })
@@ -710,7 +713,7 @@ impl Project {
         key: &str,
     ) -> Result<(Component, BTreeMap<String, String>)> {
         let (name, path) = self.component_path(pkg, key)?;
-        let text = std::fs::read_to_string(&path)?;
+        let text = self.component_text(&path)?;
         let relative = path
             .strip_prefix(&self.root)
             .map_err(|_| Error::Invalid("组件不在工程内".into()))?;
@@ -723,7 +726,7 @@ impl Project {
 
     pub fn load_component(&self, pkg: &Package, key: &str) -> Result<Component> {
         let (name, path) = self.component_path(pkg, key)?;
-        let text = std::fs::read_to_string(&path)?;
+        let text = self.component_text(&path)?;
         self.parse_component(pkg, name, path, &text)
     }
 
@@ -762,7 +765,7 @@ impl Project {
             .ok_or_else(|| Error::NotFound(format!("{} 中的资源 {resource}", pkg.info.dir)))?;
         let mut hits = Vec::new();
         for (owner, cname, path) in self.component_files() {
-            let Ok(text) = std::fs::read_to_string(&path) else {
+            let Ok(text) = self.component_text(&path) else {
                 continue;
             };
             let Ok(doc) = parse(&text) else { continue };
@@ -816,7 +819,7 @@ impl Project {
             }
         }
         for (pkg, cname, path) in self.component_files() {
-            let Ok(text) = std::fs::read_to_string(&path) else {
+            let Ok(text) = self.component_text(&path) else {
                 continue;
             };
             let Ok(doc) = parse(&text) else {
@@ -866,7 +869,7 @@ impl Project {
                             if res.kind == "component" {
                                 let key = format!("{}/{}", child_pkg.info.id, res.id);
                                 let child = child_controllers.entry(key).or_insert_with(|| {
-                                    std::fs::read_to_string(child_pkg.resource_file(res))
+                                    self.component_text(&child_pkg.resource_file(res))
                                         .ok()
                                         .and_then(|t| parse(&t).ok())
                                         .map(|d| controller_page_counts(&d))
@@ -1403,6 +1406,17 @@ impl Project {
 
     /// 调用方必须已持有写锁（或 dry_run）。
     pub(crate) fn apply_locked(&self, ops: &[SetOp], dry_run: bool) -> Result<ApplyReport> {
+        self.prepare_set(ops, dry_run, None)
+    }
+    pub(crate) fn prepare_set(
+        &self,
+        ops: &[SetOp],
+        dry_run: bool,
+        output: Option<&mut Option<(PathBuf, String)>>,
+    ) -> Result<ApplyReport> {
+        if !dry_run && !self.overlays.is_empty() {
+            return Err(Error::Invalid("请先保存或放弃文档草稿".into()));
+        }
         // 按文件分组，保证同一文件只读一次、写一次
         let mut groups: BTreeMap<(String, String), Vec<&SetOp>> = BTreeMap::new();
         for op in ops {
@@ -1412,11 +1426,14 @@ impl Project {
                 .push(op);
         }
 
-        let baseline_errors = self
-            .validate()
-            .iter()
-            .filter(|i| i.level == "error")
-            .count();
+        let baseline_errors = if output.is_some() {
+            0
+        } else {
+            self.validate()
+                .iter()
+                .filter(|i| i.level == "error")
+                .count()
+        };
         let mut changes = Vec::new();
         let mut inverse_ops: Vec<SetOp> = Vec::new();
         // (路径, 原文本, 新文本, 组件名)
@@ -1425,7 +1442,7 @@ impl Project {
         for ((pkg_key, comp_key), group) in groups {
             let pkg = self.package(&pkg_key)?;
             let mut comp = self.load_component(pkg, &comp_key)?;
-            let original = std::fs::read_to_string(&comp.path)?;
+            let original = self.component_text(&comp.path)?;
             let file = comp.path.display().to_string();
             let cname = comp.name.clone();
             let root_id = comp.doc.root.attr("id").unwrap_or_default().to_string();
@@ -1500,6 +1517,22 @@ impl Project {
             ));
         }
 
+        if let Some(out) = output {
+            let row = pending
+                .first()
+                .ok_or_else(|| Error::Invalid("空编辑".into()))?;
+            *out = Some((row.0.clone(), row.2.clone()));
+            inverse_ops.reverse();
+            return Ok(ApplyReport {
+                dry_run: true,
+                changed_files: 1,
+                changes,
+                issues: vec![],
+                written: false,
+                rolled_back: false,
+                inverse: inverse_ops,
+            });
+        }
         let mut issues;
 
         let mut rolled_back = false;

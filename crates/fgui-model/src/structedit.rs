@@ -278,11 +278,25 @@ impl Project {
         ops: &[StructOp],
         dry_run: bool,
     ) -> Result<StructReport> {
-        let baseline_errors = self
-            .validate()
-            .iter()
-            .filter(|i| i.level == "error")
-            .count();
+        self.prepare_struct(ops, dry_run, None)
+    }
+    pub(crate) fn prepare_struct(
+        &self,
+        ops: &[StructOp],
+        dry_run: bool,
+        output: Option<&mut Option<(PathBuf, String)>>,
+    ) -> Result<StructReport> {
+        if !dry_run && !self.overlays.is_empty() {
+            return Err(Error::Invalid("请先保存或放弃文档草稿".into()));
+        }
+        let baseline_errors = if output.is_some() {
+            0
+        } else {
+            self.validate()
+                .iter()
+                .filter(|i| i.level == "error")
+                .count()
+        };
 
         let mut by_component: BTreeMap<(String, String), Vec<&StructOp>> = BTreeMap::new();
         for op in ops {
@@ -300,7 +314,7 @@ impl Project {
         for ((pkg_key, comp_key), group) in by_component {
             let pkg = self.package(&pkg_key)?;
             let mut comp = self.load_component(pkg, &comp_key)?;
-            let original = std::fs::read_to_string(&comp.path)?;
+            let original = self.component_text(&comp.path)?;
             let file = comp.path.display().to_string();
             let style = detect_style(&comp);
 
@@ -741,6 +755,23 @@ impl Project {
             pending.push((comp.path.clone(), original, comp.to_bytes()));
         }
 
+        if let Some(out) = output {
+            let row = pending
+                .first()
+                .ok_or_else(|| Error::Invalid("空编辑".into()))?;
+            *out = Some((row.0.clone(), row.2.clone()));
+            inverse_ops.reverse();
+            return Ok(StructReport {
+                dry_run: true,
+                changed_files: 1,
+                changes,
+                issues: vec![],
+                written: false,
+                rolled_back: false,
+                created_ids,
+                inverse: inverse_ops,
+            });
+        }
         let mut issues;
         let mut rolled_back = false;
         let batch = crate::atomic::BatchWrite::new(

@@ -1,4 +1,10 @@
 use super::*;
+#[derive(Clone, Copy)]
+pub(super) enum Prompt {
+    CloseTab,
+    CloseWindow,
+    Reload,
+}
 use crate::workspace::AttributeChange;
 
 // Drafts follow a stable entry across tab switches; only validated edits enter the preview.
@@ -15,7 +21,8 @@ impl Editor {
             .is_some_and(|(_, old)| old != self.value.read(cx).content.as_ref())
     }
     pub(super) fn dirty_tab(&self, index: usize, cx: &App) -> bool {
-        self.drafts.contains_key(&self.ws.tabs[index].entry)
+        self.ws.tabs[index].dirty
+            || self.drafts.contains_key(&self.ws.tabs[index].entry)
             || (index == self.ws.active
                 && self.changed_input(cx)
                 && self
@@ -81,6 +88,36 @@ impl Editor {
         Ok(())
     }
     pub(super) fn stage_attribute(&mut self, cx: &mut Context<Self>) {
+        if self.ws.buffered {
+            let Some((key, old)) = &self.editing else {
+                return;
+            };
+            if !editable(key, old) {
+                return;
+            }
+            if key == "name" && self.ws.renameable_layer().is_none() {
+                self.status = "请单选可重命名的图层".into();
+                cx.notify();
+                return;
+            }
+            let value = self.value.read(cx).content.to_string();
+            let result = self.ws.attribute_changes(key, &value).and_then(|changes| {
+                if changes.is_empty() {
+                    Ok(())
+                } else {
+                    self.ws.save_changes(&changes)
+                }
+            });
+            match result {
+                Ok(()) => {
+                    self.editing = None;
+                    self.status = "已应用到文档，保存后写入工程".into();
+                }
+                Err(e) => self.status = e,
+            }
+            cx.notify();
+            return;
+        }
         let Some(doc) = self.ws.doc() else { return };
         let entry = doc.entry;
         let Some((key, old)) = &self.editing else {
@@ -171,9 +208,19 @@ impl Editor {
         }
         self.restore_attribute(cx);
     }
+    pub(super) fn unsaved(&self) -> bool {
+        self.ws.any_dirty() || !self.drafts.is_empty()
+    }
     pub(super) fn close_tab(&mut self, cx: &mut Context<Self>) {
-        if self.staged_count() > 0 {
-            self.status = "请先保存或放弃草稿".into();
+        if self.ws.doc().is_some()
+            && (self.dirty_tab(self.ws.active, cx)
+                || self.changed_input(cx)
+                    && self
+                        .editing
+                        .as_ref()
+                        .is_some_and(|(key, old)| editable(key, old)))
+        {
+            self.prompt = Some(Prompt::CloseTab);
             cx.notify();
             return;
         }
@@ -183,12 +230,111 @@ impl Editor {
         }
     }
     pub(super) fn can_close_editor(&mut self, cx: &mut Context<Self>) -> bool {
-        if self.changed_input(cx) || !self.drafts.is_empty() {
+        if self.changed_input(cx) || self.unsaved() {
             self.status = "仍有未保存输入，请保存或取消后再关闭窗口".into();
+            if self.ws.buffered {
+                self.prompt = Some(Prompt::CloseWindow);
+            }
             cx.notify();
             return false;
         }
         true
+    }
+    pub(super) fn confirm_view(&self, prompt: Prompt, cx: &mut Context<Self>) -> Div {
+        let whole = matches!(prompt, Prompt::CloseWindow);
+        let reload = matches!(prompt, Prompt::Reload);
+        let name = self
+            .ws
+            .doc()
+            .map_or("", |d| self.ws.entries[d.entry].path.as_str());
+        let title = if whole {
+            "关闭窗口前保存所有文档？".to_owned()
+        } else if reload {
+            format!("放弃本地修改并重新读取 {name}？")
+        } else {
+            format!("关闭前保存 {name}？")
+        };
+        div()
+            .size_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .bg(rgb(workbench::BASE))
+            .text_color(rgb(workbench::INK))
+            .child(
+                div()
+                    .w(px(490.))
+                    .bg(rgb(workbench::PANEL))
+                    .rounded_md()
+                    .p_4()
+                    .child(title)
+                    .child(div().my_3().text_xs().child(self.status.clone()))
+                    .child(
+                        div()
+                            .flex()
+                            .gap_2()
+                            .when(!reload, |d| {
+                                d.child(
+                                    primary(if whole {
+                                        "全部保存并关闭"
+                                    } else {
+                                        "保存并关闭"
+                                    })
+                                    .on_click(cx.listener(
+                                        move |this, _, window, cx| {
+                                            this.prompt = None;
+                                            this.save_tabs(whole, cx);
+                                            if whole {
+                                                if !this.unsaved()
+                                                    && !this.changed_input(cx)
+                                                    && this.editing.is_none()
+                                                {
+                                                    window.remove_window();
+                                                }
+                                            } else if this.ws.doc().is_some()
+                                                && !this.dirty_tab(this.ws.active, cx)
+                                                && this.editing.is_none()
+                                            {
+                                                this.close_tab(cx);
+                                            }
+                                        },
+                                    )),
+                                )
+                            })
+                            .child(
+                                button(if whole {
+                                    "全部放弃并关闭"
+                                } else if reload {
+                                    "放弃并重载"
+                                } else {
+                                    "放弃并关闭"
+                                })
+                                .on_click(cx.listener(
+                                    move |this, _, window, cx| {
+                                        this.prompt = None;
+                                        if whole {
+                                            window.remove_window();
+                                            return;
+                                        }
+                                        if let Err(err) = this.ws.reload_active() {
+                                            this.status = err;
+                                            cx.notify();
+                                            return;
+                                        }
+                                        this.discard_pending(cx);
+                                        this.status = "已读取磁盘版本".into();
+                                        if !reload {
+                                            this.close_tab(cx);
+                                        }
+                                    },
+                                )),
+                            )
+                            .child(button("取消").on_click(cx.listener(|this, _, _, cx| {
+                                this.prompt = None;
+                                cx.notify();
+                            }))),
+                    ),
+            )
     }
     pub(super) fn save_all(&mut self, cx: &mut Context<Self>) {
         self.save_tabs(true, cx)
@@ -215,9 +361,14 @@ impl Editor {
                 }
                 let doc = &self.ws.tabs[i];
                 let entry = doc.entry;
-                let Some(mut draft) = self.drafts.get(&entry).cloned() else {
+                if !doc.dirty && !self.drafts.contains_key(&entry) {
                     continue;
-                };
+                }
+                self.ws.check_disk(i)?;
+                let mut draft = self.drafts.get(&entry).cloned().unwrap_or(Draft {
+                    revision: doc.edit_revision,
+                    ..Default::default()
+                });
                 let path = &self.ws.entries[entry].path;
                 if doc.edit_revision != draft.revision {
                     return Err(format!("{path}：文档已变化，请重新核对草稿"));
@@ -229,6 +380,7 @@ impl Editor {
                 pending.push((i, entry, draft.changes));
             }
             let count = pending.len();
+            let indices = pending.iter().map(|(i, _, _)| *i).collect::<Vec<_>>();
             for (i, entry, changes) in pending {
                 self.ws.active = i;
                 if !changes.is_empty() {
@@ -239,10 +391,10 @@ impl Editor {
                 self.ws.tabs[i].pending.clear();
                 self.drafts.remove(&entry);
             }
+            self.ws.flush_tabs(&indices)?;
             Ok(count)
         })();
         self.ws.active = active;
-        self.preview.key = None;
         self.restore_attribute(cx);
         self.status = match result {
             Ok(n) => format!("已保存 {n} 个文档"),

@@ -22,6 +22,75 @@ fn value(ws: &Workspace) -> &str {
     &ws.doc().unwrap().elements[0].attrs["text"]
 }
 #[test]
+fn buffered_failed_batch_keeps_prior_edits_and_journal() {
+    let (dir, ws) = fixture();
+    let mut ws = Workspace::editor(ws.project);
+    open(&mut ws, "a1");
+    let path = dir.path().join("assets/Basic/Panel/A.xml");
+    let before = fs::read(&path).unwrap();
+    let log = ws.project.journal_path().unwrap();
+    ws.save("text", "第一笔").unwrap();
+    let staged = ws.project.draft_text(&path).unwrap().to_owned();
+    let first = ws.property_command("text", "第二笔").unwrap();
+    let mut missing = first.clone();
+    let Command::Set(op) = &mut missing else {
+        unreachable!()
+    };
+    op.element = "missing".to_owned();
+    assert!(ws.apply(vec![first, missing], None).is_err());
+    assert_eq!(ws.project.draft_text(&path).unwrap(), staged);
+    assert_eq!(ws.doc().unwrap().undo.len(), 1);
+    assert_eq!(fs::read(&path).unwrap(), before);
+    assert!(!log.exists());
+    ws.flush_tabs(&[0]).unwrap();
+    assert!(log.is_file());
+    assert_eq!(fs::read_to_string(&path).unwrap(), staged);
+    let report = ws.project.undo_last().unwrap().unwrap();
+    assert!(report.written);
+    assert_eq!(fs::read(&path).unwrap(), before);
+}
+#[test]
+fn buffered_structure_move_history_and_conflict() {
+    let (dir, ws) = fixture();
+    let mut ws = Workspace::editor(ws.project);
+    let a = dir.path().join("assets/Basic/Panel/A.xml");
+    let b = a.with_file_name("B.xml");
+    let before = fs::read(&a).unwrap();
+    open(&mut ws, "a1");
+    ws.save("text", "暂存").unwrap();
+    ws.insert(Insert::Text, [12, 15]).unwrap();
+    ws.nudge([5, 2]).unwrap();
+    ws.save("rotation", "45").unwrap();
+    assert_eq!(fs::read(&a).unwrap(), before);
+    let staged = ws.project.draft_text(&a).unwrap().to_owned();
+    assert!(staged.contains("17,17") && staged.contains("rotation="));
+    ws.history(false).unwrap();
+    assert!(!ws.project.draft_text(&a).unwrap().contains("rotation="));
+    ws.history(true).unwrap();
+    assert_eq!(ws.project.draft_text(&a).unwrap(), staged);
+    open(&mut ws, "b1");
+    ws.save("text", "另一个").unwrap();
+    let external = format!("{} ", String::from_utf8(before.clone()).unwrap());
+    fs::write(&b, &external).unwrap();
+    assert!(ws.flush_tabs(&[0, 1]).is_err());
+    assert_eq!(fs::read(&a).unwrap(), before);
+    assert!(ws.tabs.iter().all(|d| d.dirty));
+    ws.reload_active().unwrap();
+    assert_eq!(fs::read_to_string(&b).unwrap(), external);
+    assert!(!ws.doc().unwrap().dirty);
+    ws.save("text", "已处理").unwrap();
+    ws.flush_tabs(&[0, 1]).unwrap();
+    assert!(!ws.any_dirty());
+    assert_eq!(fs::read_to_string(&a).unwrap(), staged);
+    assert!(fs::read_to_string(&b).unwrap().contains("已处理"));
+    open(&mut ws, "a1");
+    ws.history(false).unwrap();
+    assert!(ws.any_dirty());
+    assert_eq!(fs::read_to_string(&a).unwrap(), staged);
+    ws.history(true).unwrap();
+    assert!(!ws.any_dirty());
+}
+#[test]
 fn multi_selection_attributes_are_one_history_step() {
     let (dir, mut ws) = fixture();
     let file = dir.path().join("assets/Basic/Panel/A.xml");

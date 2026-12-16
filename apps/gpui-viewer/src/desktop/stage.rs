@@ -317,7 +317,7 @@ impl Editor {
             Tool::Delete => self.ws.remove_selected(),
         };
         self.status = result
-            .map(|_| "已保存结构更改".to_string())
+            .map(|_| "已应用结构更改".to_string())
             .unwrap_or_else(|e| e);
     }
     fn drop_resource(
@@ -414,7 +414,7 @@ impl Editor {
                     "up" => [0, -amount],
                     _ => [0, amount],
                 };
-                self.ws.nudge(delta).map(|_| "已保存微调")
+                self.ws.nudge(delta).map(|_| "已微调")
             }
             _ => return,
         };
@@ -619,7 +619,7 @@ impl Editor {
                 .ws
                 .finish_transform(&drag.target, drag.delta, drag.edge)
             {
-                Ok(true) => "已保存画布更改".into(),
+                Ok(true) => "已应用画布更改".into(),
                 Ok(false) => String::new(),
                 Err(e) => e,
             };

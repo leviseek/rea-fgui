@@ -148,6 +148,7 @@ fn parse_size(raw: &str) -> Result<[i32; 2], String> {
     Ok([parse(w)?, parse(h)?])
 }
 struct Editor {
+    prompt: Option<drafts::Prompt>,
     pickers: pickers::Pickers,
     project_tools: project::ProjectTools,
     skin: Option<std::rc::Rc<official::Skin>>,
@@ -262,6 +263,7 @@ impl Editor {
             percent: false,
             editing: None,
             drafts: Default::default(),
+            prompt: None,
             pickers: Default::default(),
             status,
         }
@@ -315,7 +317,9 @@ impl Editor {
             .editing
             .as_ref()
             .is_some_and(|(key, old)| editable(key, old))
-            && (self.staged_count() > 0 || self.ws.doc().is_some_and(|d| d.selection().len() > 1))
+            && (self.ws.buffered
+                || self.staged_count() > 0
+                || self.ws.doc().is_some_and(|d| d.selection().len() > 1))
         {
             self.save_tabs(false, cx);
             return;
@@ -419,7 +423,12 @@ impl Editor {
             match result {
                 Ok(()) => {
                     self.editing = None;
-                    self.status = "已保存到工程".into();
+                    self.status = if self.ws.doc().is_some_and(|d| d.dirty) {
+                        "已应用到文档，尚未保存"
+                    } else {
+                        "已保存到工程"
+                    }
+                    .into();
                 }
                 Err(e) => self.status = e,
             }
@@ -813,7 +822,7 @@ impl Editor {
         self.status = self
             .ws
             .change_controller(name, operation)
-            .map(|_| "已保存控制器".to_string())
+            .map(|_| "已应用控制器修改".to_string())
             .unwrap_or_else(|e| e);
     }
     fn controller_panel(&self, cx: &mut Context<Self>) -> Stateful<Div> {
@@ -1095,7 +1104,7 @@ impl Editor {
                             this.status = this
                                 .ws
                                 .set_relation(&target, side, percent)
-                                .map(|_| "关系已保存".to_owned())
+                                .map(|_| "已应用关系修改".to_owned())
                                 .unwrap_or_else(|e| e);
                         }
                     })),
@@ -1250,7 +1259,7 @@ impl Editor {
                 self.status = self
                     .ws
                     .list_edit(op, value)
-                    .map(|_| "列表已保存".to_owned())
+                    .map(|_| "已应用列表修改".to_owned())
                     .unwrap_or_else(|e| e);
                 return;
             }
@@ -1644,7 +1653,7 @@ impl Editor {
                                                     kind,
                                                     if visible { "false" } else { "true" },
                                                 )
-                                                .map(|_| "已保存本页可见性".to_string())
+                                                .map(|_| "已应用本页可见性".to_string())
                                                 .unwrap_or_else(|e| e);
                                         } else {
                                             this.editing = Some((kind.into(), value.clone()));
@@ -1933,6 +1942,9 @@ impl Editor {
 }
 impl Render for Editor {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if let Some(prompt) = self.prompt {
+            return self.confirm_view(prompt, cx);
+        }
         if self.listening.is_some() {
             if self.audition.playing() {
                 window.request_animation_frame();
@@ -1975,7 +1987,7 @@ impl Render for Editor {
             } else {
                 workbench::toolbar()
                     .child(workbench::brand("设计"))
-                    .when(!self.drafts.is_empty(), |d| {
+                    .when(self.unsaved() || self.changed_input(cx), |d| {
                         d.child(
                             button("全部保存")
                                 .on_click(cx.listener(|this, _, _, cx| this.save_all(cx))),
@@ -2332,6 +2344,31 @@ impl Render for Editor {
             .text_color(rgb(workbench::INK))
             .text_size(px(13.))
             .child(bar)
+            .when(
+                self.ws.doc().is_some_and(|d| d.dirty) && self.editing.is_none(),
+                |d| {
+                    d.child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .gap_2()
+                            .px_3()
+                            .py_1()
+                            .bg(rgb(workbench::PANEL))
+                            .child("文档未保存")
+                            .child(
+                                primary("保存文档").on_click(
+                                    cx.listener(|this, _, _, cx| this.save_tabs(false, cx)),
+                                ),
+                            )
+                            .child(button("放弃并重载").on_click(cx.listener(|this, _, _, cx| {
+                                this.prompt = Some(drafts::Prompt::Reload);
+                                cx.notify();
+                            }))),
+                    )
+                },
+            )
             .child(
                 div()
                     .flex()
@@ -2452,7 +2489,7 @@ impl Render for Editor {
     }
 }
 fn open_project_window(project: Project, cx: &mut App) -> Result<(), String> {
-    let workspace = Workspace::new(project);
+    let workspace = Workspace::editor(project);
     let bounds = Bounds::centered(None, size(px(1320.), px(800.)), cx);
     cx.open_window(
         WindowOptions {

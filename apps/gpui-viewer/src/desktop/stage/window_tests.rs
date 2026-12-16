@@ -91,6 +91,43 @@ fn native_canvas_window() {
         cx.update_window(window.into(), |root, window, cx| {
             let editor = root.downcast::<FixtureWindow>().unwrap().read(cx).0.clone();
             exercise(&editor, window, cx, &file);
+            // Exercise the desktop policy against an isolated component with predictable contents.
+            let root = file.parent().unwrap().parent().unwrap().parent().unwrap();
+            let project = fgui_model::Project::open(root)
+                .unwrap()
+                .with_journal_dir(root.join("logs"));
+            let buffered = cx.new(|cx| Editor::new(Workspace::editor(project), window, cx));
+            buffered.update(cx, |this, cx| {
+                let entry = this.ws.entries.iter().position(|e| e.id == "a1").unwrap();
+                this.open_tab(entry, cx);
+                let before = fs::read(&file).unwrap();
+                this.ws.insert(Insert::Text, [4, 5]).unwrap();
+                this.ws.nudge([2, 3]).unwrap();
+                this.edit_attribute("rotation", "0", window, cx);
+                this.value.update(cx, |v, cx| v.set("15".into(), cx));
+                this.stage_attribute(cx);
+                assert!(this.editing.is_none(), "{}", this.status);
+                assert!(this.dirty_tab(this.ws.active, cx));
+                this.close_tab(cx);
+                assert!(this.prompt.is_some());
+                this.prompt = None;
+                assert!(!this.can_close_editor(cx));
+                this.prompt = None;
+                assert_eq!(fs::read(&file).unwrap(), before);
+                this.project_action("保存", window, cx);
+                assert!(!this.ws.any_dirty(), "{}", this.status);
+                let saved = fs::read_to_string(&file).unwrap();
+                assert!(saved.contains(r#"rotation="15""#));
+                this.ws.history(false).unwrap();
+                assert_eq!(fs::read_to_string(&file).unwrap(), saved);
+                this.ws.history(true).unwrap();
+                assert!(!this.ws.any_dirty());
+                this.ws.history(false).unwrap();
+                this.ws.history(false).unwrap();
+                this.ws.history(false).unwrap();
+                this.save_all(cx);
+                assert_eq!(fs::read(&file).unwrap(), before);
+            });
             done.set(true);
         })
         .unwrap();

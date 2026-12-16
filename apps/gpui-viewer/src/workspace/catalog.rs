@@ -1,7 +1,7 @@
 use super::*;
 use std::path::{Path, PathBuf};
 impl Workspace {
-    fn checked_project(&self) -> Result<Project, String> {
+    pub(super) fn checked_project(&self) -> Result<Project, String> {
         let reload = || -> Result<Project, String> {
             let mut project =
                 Project::open_branch(&self.project.root, self.project.branch.as_deref())
@@ -65,6 +65,9 @@ impl Workspace {
         let mut moved = None;
         match op {
             "重命名资源" | "移动资源" => {
+                if self.any_dirty() {
+                    return Err("移动资源前请先保存所有文档".into());
+                }
                 if self.tabs.iter().any(|t| t.entry == index) {
                     return Err("请先关闭该组件的文档标签".into());
                 }
@@ -191,6 +194,7 @@ impl Workspace {
         }
 
         next.entries.extend(by_id.into_values());
+        next.project.inherit_drafts(&self.project);
         self.project = next.project;
         self.entries = next.entries;
         self.filter("");

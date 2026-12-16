@@ -518,7 +518,7 @@ impl Editor {
             (
                 "tbSaveAll",
                 "全部保存",
-                !self.drafts.is_empty() || self.changed_input(cx),
+                self.unsaved() || self.changed_input(cx),
             ),
             ("tbCreatePkg", "新建包", self.ws.project.branch.is_none()),
             (
@@ -530,13 +530,15 @@ impl Editor {
                 "tbPublish",
                 "发布当前包",
                 !self.project_tools.publishing
+                    && !self.unsaved()
                     && self.ws.project.branch.is_none()
                     && self.target_package().is_some(),
             ),
             (
                 "tbSave",
                 "保存",
-                self.staged_count() > 0
+                self.ws.doc().is_some_and(|d| d.dirty)
+                    || self.staged_count() > 0
                     || (self.editing.is_some()
                         && self.editing.as_ref().is_some_and(|(k, _)| k != "目标包")),
             ),

@@ -178,12 +178,19 @@ impl Editor {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if action == "发布当前包" && !self.drafts.is_empty() {
+        if action == "全部保存" {
+            self.save_all(cx);
+            return;
+        }
+        if action == "发布当前包" && (self.unsaved() || self.changed_input(cx)) {
             self.status = "请先全部保存或取消其他文档的草稿".into();
             cx.notify();
             return;
         }
-        if action == "保存" && self.editing.is_none() && self.staged_count() > 0 {
+        if action == "保存"
+            && self.editing.is_none()
+            && (self.staged_count() > 0 || self.ws.doc().is_some_and(|d| d.dirty))
+        {
             self.save_tabs(false, cx);
             return;
         }

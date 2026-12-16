@@ -1,0 +1,59 @@
+# 已给判断的逐项证据
+
+仅展示有状态判断的条目。匹配仅指列出的同样本查询；缺失包括明确限制的插件接口。来源 ID 需在 data 目录相应索引查找，路径相对于本目录或仓库根。
+
+编号 | 操作 | 判断 | 依据 官/原生 | 官方证据 | 原生证据 | 适用范围
+--- | --- | --- | --- | --- | --- | ---
+MENU-assets | GetSubMenu(assets) | DIFFERENT | E3/E2 | evidence/official.tsv | crates/plugin-host/src/lib.rs | 本条对比子菜单内部名称查询，不涉及菜单点击
+MENU-resource | GetSubMenu(resource) | DIFFERENT | E3/E2 | evidence/official.tsv | crates/plugin-host/src/lib.rs | 本条对比子菜单内部名称查询，不涉及菜单点击
+DOC-INIT | 首次打开的默认选区 | DIFFERENT | E4/E4 | evidence/official.tsv | evidence/native.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
+DOC-SELECT | SelectObject 单选字号对象 | MATCH | E4/E4 | evidence/official.tsv | evidence/native.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
+DOC-ADDCTL | View.Document:AddController | DIFFERENT | E1/E2 | PLUGIN-API-b4cbc51bf00395 | crates/plugin-host/src/editor.lua:164 | 状态仅针对所列操作和证据范围
+DOC-PASTE | View.Document:Paste | DIFFERENT | E1/E2 | PLUGIN-API-900b2be5926b41 | crates/plugin-host/src/editor.lua:258 | 状态仅针对所列操作和证据范围
+DOC-SAVE | View.Document:Save | MISSING | E1/E2 | PLUGIN-API-4b421c4f54798b | crates/plugin-host/src/editor.lua:46 | 状态仅针对所列操作和证据范围
+DOC-CLOSE | View.DocumentView:CloseDocument | MISSING | E1/E2 | PLUGIN-API-c26491d50fc580 | crates/plugin-host/src/editor.lua:46 | 状态仅针对所列操作和证据范围
+DOC-SAVEALL | View.DocumentView:SaveAllDocuments | MISSING | E1/E2 | PLUGIN-API-5ab0cbb385d8c7 | crates/plugin-host/src/editor.lua:46 | 状态仅针对所列操作和证据范围
+DOC-MULTI | View.Document:SetSelection | MISSING | E1/E2 | PLUGIN-API-1ef24a837f6e8f | crates/plugin-host/src/editor.lua:46 | 状态仅针对所列操作和证据范围
+DOC-UNSELECT | View.Document:UnselectAll | MISSING | E1/E2 | PLUGIN-API-2dac1ab7672b8f | crates/plugin-host/src/editor.lua:46 | 状态仅针对所列操作和证据范围
+DOC-MOVE | View.Document:MoveSelection | MISSING | E1/E2 | PLUGIN-API-dac2592ba8b9e9 | crates/plugin-host/src/editor.lua:46 | 状态仅针对所列操作和证据范围
+DOC-COPY | View.Document:CopySelection | PARTIAL | E1/E2 | PLUGIN-API-8d2df5158ef0fe | crates/plugin-host/src/editor.lua:257 | 状态仅针对所列操作和证据范围
+DOC-REMOVE | View.Document:RemoveObject | PARTIAL | E1/E2 | PLUGIN-API-761b229c320e68 | crates/plugin-host/src/editor.lua:256 | 状态仅针对所列操作和证据范围
+DOC-SWITCH | View.Document:SwitchPage | PARTIAL | E1/E2 | PLUGIN-API-45c88149787fca | crates/plugin-host/src/editor.lua:170 | 状态仅针对所列操作和证据范围
+DOC-OPEN | View.DocumentView:OpenDocument | PARTIAL | E1/E2 | PLUGIN-API-09771b72574676 | crates/plugin-host/src/editor.lua:280 | 状态仅针对所列操作和证据范围
+OBJ-SIZE | FObject:SetSize | DIFFERENT | E1/E2 | PLUGIN-API-1c6d79f77e9076 | crates/plugin-host/src/editor.lua:75 | 状态仅针对所列操作和证据范围
+OBJ-SET | FObject:SetProperty | PARTIAL | E1/E2 | PLUGIN-API-f37129c6cb0f5b | crates/plugin-host/src/editor.lua:69 | 状态仅针对所列操作和证据范围
+OBJ-ADD | FComponent:AddChild | MISSING | E1/E2 | PLUGIN-API-be9506a9b98298 | crates/plugin-host/src/editor.lua:46 | 状态仅针对所列操作和证据范围
+OBJ-INSERT | FComponent:AddChildAt | MISSING | E1/E2 | PLUGIN-API-d05c724535e738 | crates/plugin-host/src/editor.lua:46 | 状态仅针对所列操作和证据范围
+OBJ-PATH | FComponent:GetChildByPath | MISSING | E1/E2 | PLUGIN-API-9cea02d0eb5dc2 | crates/plugin-host/src/editor.lua:46 | 状态仅针对所列操作和证据范围
+OBJ-DELETE | FComponent:RemoveChildren | MISSING | E1/E2 | PLUGIN-API-bcd1e12db863a1 | crates/plugin-host/src/editor.lua:46 | 状态仅针对所列操作和证据范围
+CTL-SWAP | FController:SwapPage | MISSING | E1/E2 | PLUGIN-API-76567f14c0cf47 | crates/plugin-host/src/editor.lua:46 | 状态仅针对所列操作和证据范围
+CTL-ADD | FController:AddPageAt | MISSING | E1/E2 | PLUGIN-API-33af3113212992 | crates/plugin-host/src/editor.lua:46 | 状态仅针对所列操作和证据范围
+FLOW-T06-01 | 混合帧率第二子实例逐帧坐标 | DIFFERENT | E3/E3 | evidence/strict.md | crates/fgui-render/tests/nested_testview.rs:174 | 状态仅针对所列操作和证据范围
+FLOW-P07-01 | 启用代码生成并核对输出文件与类名 | MISSING | E1/E2 | STRINGS-8d232c6ae54d6c | docs/gpui-editor-parity.md:125 | 状态仅针对所列操作和证据范围
+BIND-0306 | CTRL+SHIFT+V （组件编辑） 粘贴到当前位置 | DIFFERENT | E3/E2 | evidence/official.tsv | apps/gpui-viewer/src/desktop/stage.rs:832 | E3 只证明快捷键注册，GPUI 侧仅限定 canvas_key 分发路径
+PAIR-COUNT | 子项数 | MATCH | E4/E4 | evidence/official.tsv | evidence/native.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
+PAIR-SIZE | 设计尺寸 | MATCH | E4/E4 | evidence/official.tsv | evidence/native.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
+PAIR-DIRTY | 初始脏标记 | MATCH | E4/E4 | evidence/official.tsv | evidence/native.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
+PAIR-ORDER | 子项 ID 顺序 | MATCH | E4/E4 | evidence/official.tsv | evidence/native.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
+PAIR-NAME | 子项名称 | MATCH | E4/E4 | evidence/official.tsv | evidence/native.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
+PAIR-XY | 设计坐标 | MATCH | E4/E4 | evidence/official.tsv | evidence/native.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
+PAIR-WH | 子项宽高 | DIFFERENT | E4/E4 | evidence/official.tsv | evidence/native.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
+SWEEP-SELECTION | 首次同步选区数量 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
+SWEEP-DIRTY | 初始脏标记 | MATCH | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
+SWEEP-ROOT | 根组件宽高 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
+SWEEP-ORDER | 子对象 ID 顺序 | MATCH | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
+SWEEP-XY | 子对象坐标 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
+SWEEP-WH | 子对象宽高 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
+SIZE-COMPONENT-WIDTH | 组件省略尺寸：宽度 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | SWEEP-WH 子项，样本可交叠；不计作新增差异对象
+SIZE-COMPONENT-HEIGHT | 组件省略尺寸：高度 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | SWEEP-WH 子项，样本可交叠；不计作新增差异对象
+SIZE-PNG-WIDTH | 位图省略尺寸：宽度 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | SWEEP-WH 子项，样本可交叠；不计作新增差异对象
+SIZE-PNG-HEIGHT | 位图省略尺寸：高度 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | SWEEP-WH 子项，样本可交叠；不计作新增差异对象
+SIZE-SVG-WIDTH | 矢量图省略尺寸：宽度 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | SWEEP-WH 子项，样本可交叠；不计作新增差异对象
+SIZE-SVG-HEIGHT | 矢量图省略尺寸：高度 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | SWEEP-WH 子项，样本可交叠；不计作新增差异对象
+SIZE-EXPLICIT-COMPONENT-WIDTH | 显式尺寸组件：宽度 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | SWEEP-WH 子项，样本可交叠；不计作新增差异对象
+SIZE-EXPLICIT-TEXT-WIDTH | 显式尺寸普通文本：宽度 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | SWEEP-WH 子项，样本可交叠；不计作新增差异对象
+SIZE-EXPLICIT-TEXT-HEIGHT | 显式尺寸普通文本：高度 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | SWEEP-WH 子项，样本可交叠；不计作新增差异对象
+SIZE-EXPLICIT-RICH-WIDTH | 显式尺寸富文本：宽度 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | SWEEP-WH 子项，样本可交叠；不计作新增差异对象
+SIZE-EXPLICIT-RICH-HEIGHT | 显式尺寸富文本：高度 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | SWEEP-WH 子项，样本可交叠；不计作新增差异对象
+SIZE-EXPLICIT-GRAPH-WIDTH | 显式尺寸图形：宽度 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | SWEEP-WH 子项，样本可交叠；不计作新增差异对象
+BASIC-RENAME-SERIAL | 多选名称 # 自动编号 | MISSING | E1/E2 | PROPERTIES-49e6610ef39683 | apps/gpui-viewer/src/workspace/attributes.rs:11 | 官方依据为控件提示，尚未实机点击

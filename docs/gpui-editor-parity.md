@@ -1,5 +1,7 @@
 # GPUI 原生版与 FairyGUI Editor 功能对齐表
 
+[原子审计、证据与复验队列](parity/README.md) · 下面的 68 行保留作历史索引，不能直接按行统计通过率。
+
 基线：2026-12-16，REA `eddf45c`，Windows，加载本机 Builder / Basic 皮肤。适用于 [rea-gpui-editor](../apps/gpui-viewer/Cargo.toml)。[浏览器版对齐表](editor-parity.md) 与 [共享内核记录](STATUS.md) 分开维护。
 
 **P0 官方重开**：6.1.4 已读回两层组移动、旋转对象平移、百分比位置切页和跨包图片，见末尾复验。表中“过（P0 样本）”仅指该样本中的子操作。原生骨骼预览（A06）已覆盖基础 JSON 骨架；嵌套动效严格对照（T06）仍有差异。

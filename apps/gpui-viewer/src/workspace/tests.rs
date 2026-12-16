@@ -240,6 +240,89 @@ fn lua_project_and_document_transaction() {
     assert!(fs::read_to_string(file).unwrap().contains("完成"));
 }
 
+/// Read-only counterpart to scripts/gpui_parity_probe.py. Record observations, not desired parity.
+#[cfg(feature = "desktop")]
+#[test]
+#[ignore = "requires the official editor UI source project"]
+fn parity_text_props_probe() {
+    let root = std::path::PathBuf::from(std::env::var_os("REA_PARITY_UI").unwrap());
+    let mut ws = Workspace::editor(Project::open(&root).unwrap());
+    let mut session = ws.plugin_session();
+    let mut p = plugin_host::Plugin::load_with(
+        r#"
+        local pkg=assert(App.project:GetPackageByName('Builder'))
+        local pi=assert(pkg:FindItemByName('TextPropsPanel'))
+        local doc=assert(App.docView:OpenDocument(pi:GetURL(),true))
+        local root=doc.content
+        fprint('doc',doc.docURL,doc.isModified,root.numChildren,root.width,root.height,doc:GetSelection().Count)
+        for i=0,root.numChildren-1 do
+            local obj=root:GetChildAt(i)
+            fprint('child',i,obj.id,obj.name,obj.x,obj.y,obj.width,obj.height)
+        end
+        local target=assert(root:GetChild('fontSize'))
+        doc:SelectObject(target,false,false)
+        local selection=doc:GetSelection()
+        fprint('select',target.id,selection.Count,selection[0].id,doc.isModified)
+        "#,
+        Some(&mut session),
+    )
+    .unwrap();
+    session.commit().unwrap();
+    assert!(!ws.any_dirty());
+    for line in p.take_log() {
+        println!("OBS {line}");
+    }
+}
+
+#[cfg(feature = "desktop")]
+#[test]
+#[ignore = "requires the isolated copy produced by gpui_parity_sweep.py"]
+fn parity_component_sweep() {
+    let root = std::path::PathBuf::from(std::env::var_os("REA_PARITY_SWEEP").unwrap());
+    let mut ws = Workspace::editor(Project::open(&root).unwrap());
+    let mut out = String::new();
+    let probe = fs::read_to_string(root.join("probe.lua")).unwrap();
+    // Each fresh invocation has a 64-line console cap. Re-open for the next
+    // chunk instead of treating missing console rows as missing objects.
+    for url in fs::read_to_string(root.join("urls.txt")).unwrap().lines() {
+        assert!(url
+            .strip_prefix("ui://")
+            .unwrap()
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric()));
+        let mut start = 0;
+        loop {
+            let mut session = ws.plugin_session();
+            let src = format!("local probeUrl='{url}'\nlocal first={start}\n{probe}");
+            let mut plugin = plugin_host::Plugin::load_with(&src, Some(&mut session))
+                .unwrap_or_else(|err| panic!("{url}: {err}"));
+            let chunk = plugin.take_log();
+            let count = chunk[0]
+                .split('\t')
+                .nth(2)
+                .unwrap()
+                .parse::<usize>()
+                .unwrap();
+            assert_eq!(chunk.len(), 1 + (count - start).min(50));
+            for row in chunk.iter().skip(usize::from(start != 0)) {
+                out.push_str(row);
+                out.push('\n');
+            }
+            start += 50;
+            if start >= count {
+                break;
+            }
+        }
+    }
+    assert!(!ws.any_dirty());
+    fs::OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .open(root.join("native.tsv"))
+        .and_then(|mut f| std::io::Write::write_all(&mut f, out.as_bytes()))
+        .unwrap();
+}
+
 #[cfg(feature = "desktop")]
 fn lua_batch(ws: &mut Workspace, source: &str, command: &str) -> Result<(), String> {
     let mut init = ws.plugin_session();

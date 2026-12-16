@@ -1,0 +1,99 @@
+# 工程与工作台、插件
+
+编号 | 旧项 | 操作 | 我方观察 | 差异或待查 | 状态 | 证据 官/原生 | 源码
+--- | --- | --- | --- | --- | --- | --- | ---
+CMD-34 | F01 | 新建项目 | 文件 → 新建工程 | 仅定位触发路径，需比对对象状态与副作用 | UNKNOWN | E1/E2 | apps/gpui-viewer/src/desktop/official.rs:764
+CMD-35 | F01 | 打开项目 | 文件 → 打开工程 | 仅定位触发路径，需比对对象状态与副作用 | UNKNOWN | E1/E2 | apps/gpui-viewer/src/desktop/official.rs:764
+CMD-38 | F02 | 新建包 | 文件 → 新建包 | 仅定位触发路径，需比对对象状态与副作用 | UNKNOWN | E1/E2 | apps/gpui-viewer/src/desktop/official.rs:764
+CMD-174 | F02 | 新建组件 | 文件 → 新建组件 | 仅定位触发路径，需比对对象状态与副作用 | UNKNOWN | E1/E2 | apps/gpui-viewer/src/desktop/official.rs:764
+CMD-175 | F03 | 新建按钮 | 43 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:764
+CMD-176 | F03 | 新建标签 | 43 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:764
+CMD-177 | F03 | 新建下拉框 | 43 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:764
+CMD-179 | F03 | 新建进度条 | 43 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:764
+CMD-180 | F03 | 新建滑动条 | 43 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:764
+CMD-178 | F04 | 新建滚动条 | 43 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:764
+CMD-240 | F04 | 新建弹出菜单 | 43 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:764
+CMD-381 | F04 | 新建窗口框架 | 43 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:764
+CMD-351 | F05 | 保存文档 | 文件 → 保存 | 仅定位触发路径，需比对对象状态与副作用 | UNKNOWN | E1/E2 | apps/gpui-viewer/src/desktop/official.rs:764
+CMD-352 | F05 | 保存所有文档 | 第二标签出现外部改动时，原生批量保存拒绝写入；首个文件保持原字节，两份草稿仍脏。窗口另测冲突处理后重新保存。 | 原生冲突样本已过；官方冲突策略、取消路径和真正写入阶段失败需独立复验 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/drafts.rs:436
+CMD-107 | F06 | 撤销 | 编辑 → 撤销 | 仅定位触发路径，需比对对象状态与副作用 | UNKNOWN | E1/E2 | apps/gpui-viewer/src/desktop/official.rs:764
+CMD-108 | F06 | 重做 | 编辑 → 重做 | 仅定位触发路径，需比对对象状态与副作用 | UNKNOWN | E1/E2 | apps/gpui-viewer/src/desktop/official.rs:764
+CMD-13 | F07 | 关闭 | 43 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:764
+CMD-14 | F07 | 关闭其他文档 | 43 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:764
+CMD-15 | F07 | 关闭所有文档 | 43 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:764
+CMD-353 | F07 | 关闭当前文档 | 文件 → 关闭当前 | 仅定位触发路径，需比对对象状态与副作用 | UNKNOWN | E1/E2 | apps/gpui-viewer/src/desktop/official.rs:764
+CMD-428 | F07 | 关闭右侧文档 | 43 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:764
+CMD-475 | F07 | 还原文件 | 43 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:764
+CMD-36 | F09 | 关闭项目 | 43 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:764
+CMD-311 | F09 | 新建窗口 | 43 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:764
+CMD-432 | F09 | 最近打开项目 | 43 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:764
+CMD-226 | F09 | 关闭窗口 | 43 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:764
+CMD-37 | F10 | 项目设置 | 43 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:764
+CMD-42 | F10 | 首选项 | 43 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:764
+CMD-89 | F10 | 恢复默认布局 | 43 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:764
+CMD-44 | F12 | 关于 | 帮助 → 关于工作台 | 仅定位触发路径，需比对对象状态与副作用 | UNKNOWN | E1/E2 | apps/gpui-viewer/src/desktop/official.rs:764
+CMD-67 | F12 | 检查更新 | 43 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:764
+CMD-373 | F12 | 教程 | 43 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:764
+CMD-374 | F12 | 技术支持 | 43 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:764
+CMD-479 | F12 | 发行说明 | 43 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:764
+MENU-assets | F13 | GetSubMenu(assets) | 未支持，抛错 | 检查同一 Lua 脚本的注册与回调 | DIFFERENT | E3/E2 | crates/plugin-host/src/lib.rs
+MENU-edit | F13 | GetSubMenu(edit) | 返回子菜单 | 检查同一 Lua 脚本的注册与回调 | UNKNOWN | E3/E2 | crates/plugin-host/src/lib.rs
+MENU-file | F13 | GetSubMenu(file) | 返回子菜单 | 检查同一 Lua 脚本的注册与回调 | UNKNOWN | E3/E2 | crates/plugin-host/src/lib.rs
+MENU-help | F13 | GetSubMenu(help) | 返回子菜单 | 检查同一 Lua 脚本的注册与回调 | UNKNOWN | E3/E2 | crates/plugin-host/src/lib.rs
+MENU-resource | F13 | GetSubMenu(resource) | 返回子菜单 | 检查同一 Lua 脚本的注册与回调 | DIFFERENT | E3/E2 | crates/plugin-host/src/lib.rs
+MENU-tool | F13 | GetSubMenu(tool) | 返回子菜单 | 检查同一 Lua 脚本的注册与回调 | UNKNOWN | E3/E2 | crates/plugin-host/src/lib.rs
+MENU-view | F13 | GetSubMenu(view) | 返回子菜单 | 检查同一 Lua 脚本的注册与回调 | UNKNOWN | E3/E2 | crates/plugin-host/src/lib.rs
+DOC-INIT | F13 | 首次打开的默认选区 | 1 | 仅对比该样本的查询值；不推断其他状态 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:247
+DOC-SELECT | F13 | SelectObject 单选字号对象 | n55 / 1 / n55 / false | 仅对比该样本的查询值；不推断其他状态 | MATCH | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:247
+DOC-ADDCTL | F13 | View.Document:AddController | GPUI 仅接收控制器名称字符串 | 声明兼容性；不据此推断可视化入口 | DIFFERENT | E1/E2 | crates/plugin-host/src/editor.lua:164
+DOC-PASTE | F13 | View.Document:Paste | 断言拒绝 center；仅允许普通粘贴 | 声明兼容性；不据此推断可视化入口 | DIFFERENT | E1/E2 | crates/plugin-host/src/editor.lua:258
+DOC-SAVE | F13 | View.Document:Save | 宿主要求人工保存，未暴露 Save | 声明兼容性；不据此推断可视化入口 | MISSING | E1/E2 | crates/plugin-host/src/editor.lua:46
+DOC-CLOSE | F13 | View.DocumentView:CloseDocument | view 表未注册该方法 | 声明兼容性；不据此推断可视化入口 | MISSING | E1/E2 | crates/plugin-host/src/editor.lua:46
+DOC-SAVEALL | F13 | View.DocumentView:SaveAllDocuments | view 表未注册该方法 | 声明兼容性；不据此推断可视化入口 | MISSING | E1/E2 | crates/plugin-host/src/editor.lua:46
+DOC-MULTI | F13 | View.Document:SetSelection | 只提供 SelectObject | 声明兼容性；不据此推断可视化入口 | MISSING | E1/E2 | crates/plugin-host/src/editor.lua:46
+DOC-UNSELECT | F13 | View.Document:UnselectAll | doc 表未注册该方法 | 声明兼容性；不据此推断可视化入口 | MISSING | E1/E2 | crates/plugin-host/src/editor.lua:46
+DOC-MOVE | F13 | View.Document:MoveSelection | 只提供单对象 SetXY | 声明兼容性；不据此推断可视化入口 | MISSING | E1/E2 | crates/plugin-host/src/editor.lua:46
+DOC-COPY | F13 | View.Document:CopySelection | 依赖已有文档剪贴板；跨文档未验 | 声明兼容性；不据此推断可视化入口 | PARTIAL | E1/E2 | crates/plugin-host/src/editor.lua:257
+DOC-REMOVE | F13 | View.Document:RemoveObject | 转为单选后删除；引用保护需对照 | 声明兼容性；不据此推断可视化入口 | PARTIAL | E1/E2 | crates/plugin-host/src/editor.lua:256
+DOC-SWITCH | F13 | View.Document:SwitchPage | 可切页，联动动作待对照 | 声明兼容性；不据此推断可视化入口 | PARTIAL | E1/E2 | crates/plugin-host/src/editor.lua:170
+DOC-OPEN | F13 | View.DocumentView:OpenDocument | 仅组件资源，最多新开 16 个 | 声明兼容性；不据此推断可视化入口 | PARTIAL | E1/E2 | crates/plugin-host/src/editor.lua:280
+OBJ-SIZE | F13 | FObject:SetSize | 明确拒绝绕过锁定 | 声明兼容性；不据此推断可视化入口 | DIFFERENT | E1/E2 | crates/plugin-host/src/editor.lua:75
+OBJ-SET | F13 | FObject:SetProperty | 白名单和类型校验，字段覆盖不完整 | 声明兼容性；不据此推断可视化入口 | PARTIAL | E1/E2 | crates/plugin-host/src/editor.lua:69
+OBJ-ADD | F13 | FComponent:AddChild | 只有从资源创建新对象的入口 | 声明兼容性；不据此推断可视化入口 | MISSING | E1/E2 | crates/plugin-host/src/editor.lua:46
+OBJ-INSERT | F13 | FComponent:AddChildAt | root 表无该方法 | 声明兼容性；不据此推断可视化入口 | MISSING | E1/E2 | crates/plugin-host/src/editor.lua:46
+OBJ-PATH | F13 | FComponent:GetChildByPath | 仅支持直接子项 | 声明兼容性；不据此推断可视化入口 | MISSING | E1/E2 | crates/plugin-host/src/editor.lua:46
+OBJ-DELETE | F13 | FComponent:RemoveChildren | root 表无范围删除 | 声明兼容性；不据此推断可视化入口 | MISSING | E1/E2 | crates/plugin-host/src/editor.lua:46
+CTL-SWAP | F13 | FController:SwapPage | 控制器表无此方法 | 声明兼容性；不据此推断可视化入口 | MISSING | E1/E2 | crates/plugin-host/src/editor.lua:46
+CTL-ADD | F13 | FController:AddPageAt | 仅支持末尾新增 | 声明兼容性；不据此推断可视化入口 | MISSING | E1/E2 | crates/plugin-host/src/editor.lua:46
+FLOW-F08-01 | F08 | 两个进程依次改同一属性后保存，检查是否提示冲突 | 查看差异 → 逐字段选择 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:30
+FLOW-F08-02 | F08 | 修改互不重叠字段后合并，检查是否保留双方改动 | 查看差异 → 逐字段选择 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:30
+FLOW-F08-03 | F08 | 解决冲突后撤销一次，核对磁盘基线 | 查看差异 → 逐字段选择 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:30
+FLOW-F11-01 | F11 | 重启后检查面板宽度 | 视图 → 专注画布 / 显示面板，工具 → 重载界面 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:33
+FLOW-F11-02 | F11 | 切换专注模式后还原选区 | 视图 → 专注画布 / 显示面板，工具 → 重载界面 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:33
+FLOW-F11-03 | F11 | 切换 125% DPI 检查拖拽命中 | 视图 → 专注画布 / 显示面板，工具 → 重载界面 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:33
+PAIR-COUNT | F13 | 子项数 | 32 | 仅对比该样本的查询值；不推断其他状态 | MATCH | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:247
+PAIR-SIZE | F13 | 设计尺寸 | 270 / 255 | 仅对比该样本的查询值；不推断其他状态 | MATCH | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:247
+PAIR-DIRTY | F13 | 初始脏标记 | false | 仅对比该样本的查询值；不推断其他状态 | MATCH | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:247
+PAIR-ORDER | F13 | 子项 ID 顺序 | n17 / n33 / n35 / n42 / n44 / n46 / n113_uebo / n60 / n91_jp7y / n94_jp7y / n92_jp7y / n97_r1st / n98_r1st / n99_r1st / n96_jp7y / n93_jp7y / n63 / n55 / n56 / n58 / n59 / n45 / n114_fnb6 / n100_r1st / n101_r1st / n102_r1st / n103_r1st / n110_r1st / n104_r1st / n105_r1st / n115_l97l / n116_ef64 | 仅对比该样本的查询值；不推断其他状态 | MATCH | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:247
+PAIR-NAME | F13 | 子项名称 | n17 / n33 / n35 / n42 / n44 / n46 / n113 / text / ubbEnabled / varsEnabled / singleLine / bold / italic / underline / n96 / clearOnPublish / font / fontSize / color / leading / letterSpacing / autoSize / strike / align / btnAlignCenter / btnAlignRight / verticalAlign / n110 / btnAlignMiddle / btnAlignBottom / n115 / inputEdit | 仅对比该样本的查询值；不推断其他状态 | MATCH | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:247
+PAIR-XY | F13 | 设计坐标 | 4 / 97 / 4 / 123 / 4 / 149 / 4 / 175 / 126 / 175 / 4 / 201 / 4 / 227 / 5 / 4 / 5 / 68 / 29 / 68 / 53 / 68 / 77 / 68 / 101 / 68 / 125 / 68 / 175 / 69 / 180 / 68 / 87 / 95 / 87 / 122 / 87 / 148 / 87 / 173 / 209 / 173 / 87 / 200 / 149 / 68 / 87 / 226 / 111 / 226 / 135 / 226 / 170 / 226 / 162 / 228 / 194 / 226 / 218 / 226 / 87 / 226 / 243 / 69 | 仅对比该样本的查询值；不推断其他状态 | MATCH | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:247
+PAIR-WH | F13 | 子项宽高 | 80 / 19 / 80 / 19 / 80 / 19 / 80 / 19 / 80 / 19 / 80 / 19 / 80 / 19 / 260 / 60 / 22 / 22 / 22 / 22 / 22 / 22 / 22 / 22 / 22 / 22 / 22 / 22 / 1 / 20 / 22 / 22 / 175 / 22 / nil / nil / nil / nil / 34 / 20 / 34 / 20 / 122 / 20 / 22 / 22 / 22 / 22 / 22 / 22 / 22 / 22 / 22 / 22 / 1 / 20 / 22 / 22 / 22 / 22 / 153 / 22 / 20 / 20 | 仅对比该样本的查询值；不推断其他状态 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:247
+SWEEP-SELECTION | F13 | 首次同步选区数量 | 288 项中的 282 项不同 | 仅指同步模型读取，见 sweep.md | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:280
+SWEEP-DIRTY | F13 | 初始脏标记 | 288 项中的 0 项不同 | 仅指同步模型读取，见 sweep.md | MATCH | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:280
+SWEEP-ROOT | F13 | 根组件宽高 | 288 项中的 1 项不同 | 仅指同步模型读取，见 sweep.md | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:280
+SWEEP-ORDER | F13 | 子对象 ID 顺序 | 288 项中的 0 项不同 | 仅指同步模型读取，见 sweep.md | MATCH | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:280
+SWEEP-XY | F13 | 子对象坐标 | 2687 项中的 15 项不同 | 仅指同步模型读取，见 sweep.md | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:280
+SWEEP-WH | F13 | 子对象宽高 | 2687 项中的 404 项不同 | 仅指同步模型读取，见 sweep.md | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:280
+SIZE-COMPONENT-WIDTH | F13 | 组件省略尺寸：宽度 | 219 个宽度差异，原生 nil 219 个；官方与源组件根 size相等 219 个 | 见 inherited-size.md；仅同步查询，稳定帧、保存和渲染分开复验 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:280
+SIZE-COMPONENT-HEIGHT | F13 | 组件省略尺寸：高度 | 219 个高度差异，原生 nil 219 个；官方与源组件根 size相等 219 个 | 见 inherited-size.md；仅同步查询，稳定帧、保存和渲染分开复验 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:280
+SIZE-PNG-WIDTH | F13 | 位图省略尺寸：宽度 | 40 个宽度差异，原生 nil 40 个；官方与PNG 像素宽高相等 40 个 | 见 inherited-size.md；仅同步查询，稳定帧、保存和渲染分开复验 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:280
+SIZE-PNG-HEIGHT | F13 | 位图省略尺寸：高度 | 40 个高度差异，原生 nil 40 个；官方与PNG 像素宽高相等 40 个 | 见 inherited-size.md；仅同步查询，稳定帧、保存和渲染分开复验 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:280
+SIZE-SVG-WIDTH | F13 | 矢量图省略尺寸：宽度 | 20 个宽度差异，原生 nil 20 个；官方与package.xml 登记宽高相等 20 个 | 见 inherited-size.md；仅同步查询，稳定帧、保存和渲染分开复验 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:280
+SIZE-SVG-HEIGHT | F13 | 矢量图省略尺寸：高度 | 20 个高度差异，原生 nil 20 个；官方与package.xml 登记宽高相等 20 个 | 见 inherited-size.md；仅同步查询，稳定帧、保存和渲染分开复验 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:280
+SIZE-EXPLICIT-COMPONENT-WIDTH | F13 | 显式尺寸组件：宽度 | 59 个宽度差异，原生 nil 0 个；原生与组件实例 XML相等 59 个 | 见 inherited-size.md；仅同步查询，稳定帧、保存和渲染分开复验 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:280
+SIZE-EXPLICIT-TEXT-WIDTH | F13 | 显式尺寸普通文本：宽度 | 47 个宽度差异，原生 nil 0 个；原生与文本 XML相等 47 个 | 见 inherited-size.md；仅同步查询，稳定帧、保存和渲染分开复验 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:280
+SIZE-EXPLICIT-TEXT-HEIGHT | F13 | 显式尺寸普通文本：高度 | 58 个高度差异，原生 nil 0 个；原生与文本 XML相等 58 个 | 见 inherited-size.md；仅同步查询，稳定帧、保存和渲染分开复验 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:280
+SIZE-EXPLICIT-RICH-WIDTH | F13 | 显式尺寸富文本：宽度 | 1 个宽度差异，原生 nil 0 个；原生与富文本 XML相等 1 个 | 见 inherited-size.md；仅同步查询，稳定帧、保存和渲染分开复验 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:280
+SIZE-EXPLICIT-RICH-HEIGHT | F13 | 显式尺寸富文本：高度 | 1 个高度差异，原生 nil 0 个；原生与富文本 XML相等 1 个 | 见 inherited-size.md；仅同步查询，稳定帧、保存和渲染分开复验 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:280
+SIZE-EXPLICIT-GRAPH-WIDTH | F13 | 显式尺寸图形：宽度 | 1 个宽度差异，原生 nil 0 个；原生与图形 XML相等 1 个 | 见 inherited-size.md；仅同步查询，稳定帧、保存和渲染分开复验 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:280
+CMD-354 | F07 | 打开前一个文档 | 待查原生独立触发路径 | 快捷键管理器确认功能登记；需实际操作 | UNKNOWN | E1/E0 | apps/gpui-viewer/src/desktop/official.rs:764

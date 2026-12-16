@@ -1,0 +1,117 @@
+version	6.1.4
+hotkey	0002	CTRL+C	复制	false
+hotkey	0003	CTRL+V	粘贴	false
+hotkey	0004	CTRL+X	剪切	false
+hotkey	0005	CTRL+A	全选	false
+hotkey	0006	CTRL+SHIFT+A	取消全选	false
+hotkey	0007	CTRL+Z	撤销	false
+hotkey	0008	CTRL+Y	重做	false
+hotkey	0101	CTRL+N	（主菜单） 新建组件	false
+hotkey	0102		（主菜单） 新建按钮	false
+hotkey	0103		（主菜单） 新建标签	false
+hotkey	0104		（主菜单） 新建下拉框	false
+hotkey	0105		（主菜单） 新建滚动条	false
+hotkey	0106		（主菜单） 新建进度条	false
+hotkey	0107		（主菜单） 新建滑动条	false
+hotkey	0108		（主菜单） 新建弹出菜单	false
+hotkey	0109		（主菜单） 新建动画	false
+hotkey	0110		（主菜单） 新建位图字体	false
+hotkey	0111	CTRL+R	（主菜单） 导入素材	false
+hotkey	0112	CTRL+S	（主菜单） 保存文档	false
+hotkey	0113		（主菜单） 保存所有文档	false
+hotkey	0114	CTRL+W	（主菜单） 关闭当前文档	false
+hotkey	0132		（主菜单） 还原文件	false
+hotkey	0115	CTRL+PAGE_UP	（主菜单） 打开前一个文档	false
+hotkey	0127		（主菜单） 关闭其他文档	false
+hotkey	0128		（主菜单） 关闭所有文档	false
+hotkey	0116		（主菜单） 新建包	false
+hotkey	0118		（主菜单） 发布设置	false
+hotkey	0119		（主菜单） 项目设置	false
+hotkey	0120		（主菜单） 依赖关系查询	false
+hotkey	0121	F5	（主菜单） 测试	false
+hotkey	0122	F9	（主菜单） 发布	false
+hotkey	0123	F10	（主菜单） 仅发布定义包	false
+hotkey	0124	CTRL+=	（主菜单） 放大舞台	false
+hotkey	0125	CTRL+-	（主菜单） 缩小舞台	false
+hotkey	0126	CTRL+1	（主菜单） 重置舞台比例	false
+hotkey	0129	CTRL+‘	（主菜单） 切换显示网格	false
+hotkey	0130		（主菜单） 切换贴近到网格	false
+hotkey	0131		（主菜单） 重新载入所有插件	false
+hotkey	0133	CTRL+P	（主菜单） 快速查找	false
+hotkey	0201	F2	（库面板） 重命名	false
+hotkey	0202		（库面板） 新建文件夹	false
+hotkey	0203		（库面板） 设置为导出	false
+hotkey	0204		（库面板） 设置为不导出	false
+hotkey	0205		（库面板） 使用外部程序打开	false
+hotkey	0206		（库面板） 在文件管理器中打开	false
+hotkey	0207		（库面板） 全部折叠	false
+hotkey	0208		（库面板） 在库中显示	false
+hotkey	0209		（库面板） 定位当前文档	false
+hotkey	0301	F4	（组件编辑） 调整设计图层次	false
+hotkey	0302	F8	（组件编辑） 转换为组件	false
+hotkey	0303		（组件编辑） 替换元件	false
+hotkey	0304	CTRL+G	（组件编辑） 组合	false
+hotkey	0305	CTRL+SHIFT+G	（组件编辑） 取消组合	false
+hotkey	0306	CTRL+SHIFT+V	（组件编辑） 粘贴到当前位置	false
+hotkey	0308		（组件编辑） 左对齐	false
+hotkey	0309		（组件编辑） 左右居中对齐	false
+hotkey	0310		（组件编辑） 右对齐	false
+hotkey	0311		（组件编辑） 上对齐	false
+hotkey	0312		（组件编辑） 上下居中对齐	false
+hotkey	0313		（组件编辑） 下对齐	false
+hotkey	0314		（组件编辑） 相同宽度	false
+hotkey	0315		（组件编辑） 相同高度	false
+hotkey	0316		（组件编辑） 表格排列	false
+hotkey	0320		（组件编辑） 均匀行距	false
+hotkey	0321		（组件编辑） 均匀列距	false
+hotkey	0317	CTRL+D	（组件编辑） 删除帧	false
+hotkey	0318	CTRL+K	（组件编辑） 转换为关键帧	false
+hotkey	0319	CTRL+I	（组件编辑） 插入帧	false
+menu	file	present
+menu	edit	present
+menu	resource	error
+menu	view	present
+menu	tool	present
+menu	help	present
+menu	window	error
+menu	project	error
+menu	assets	present
+menu	tools	error
+item	au3n2s	TextPropsPanel	TextPropsPanel.xml	ui://2pshu6oiau3n2s	component
+doc	ui://2pshu6oiau3n2s	false	32	270.0	255.0	0
+child	0	n17	n17	4.0	97.0	80.0	19.0
+child	1	n33	n33	4.0	123.0	80.0	19.0
+child	2	n35	n35	4.0	149.0	80.0	19.0
+child	3	n42	n42	4.0	175.0	80.0	19.0
+child	4	n44	n44	126.0	175.0	80.0	19.0
+child	5	n46	n46	4.0	201.0	80.0	19.0
+child	6	n113_uebo	n113	4.0	227.0	80.0	19.0
+child	7	n60	text	5.0	4.0	260.0	60.0
+child	8	n91_jp7y	ubbEnabled	5.0	68.0	22.0	22.0
+child	9	n94_jp7y	varsEnabled	29.0	68.0	22.0	22.0
+child	10	n92_jp7y	singleLine	53.0	68.0	22.0	22.0
+child	11	n97_r1st	bold	77.0	68.0	22.0	22.0
+child	12	n98_r1st	italic	101.0	68.0	22.0	22.0
+child	13	n99_r1st	underline	125.0	68.0	22.0	22.0
+child	14	n96_jp7y	n96	175.0	69.0	1.0	20.0
+child	15	n93_jp7y	clearOnPublish	180.0	68.0	22.0	22.0
+child	16	n63	font	87.0	95.0	175.0	22.0
+child	17	n55	fontSize	87.0	122.0	54.0	20.0
+child	18	n56	color	87.0	148.0	55.0	16.0
+child	19	n58	leading	87.0	173.0	34.0	20.0
+child	20	n59	letterSpacing	209.0	173.0	34.0	20.0
+child	21	n45	autoSize	87.0	200.0	122.0	20.0
+child	22	n114_fnb6	strike	149.0	68.0	22.0	22.0
+child	23	n100_r1st	align	87.0	226.0	22.0	22.0
+child	24	n101_r1st	btnAlignCenter	111.0	226.0	22.0	22.0
+child	25	n102_r1st	btnAlignRight	135.0	226.0	22.0	22.0
+child	26	n103_r1st	verticalAlign	170.0	226.0	22.0	22.0
+child	27	n110_r1st	n110	162.0	228.0	1.0	20.0
+child	28	n104_r1st	btnAlignMiddle	194.0	226.0	22.0	22.0
+child	29	n105_r1st	btnAlignBottom	218.0	226.0	22.0	22.0
+child	30	n115_l97l	n115	87.0	226.0	153.0	22.0
+child	31	n116_ef64	inputEdit	243.0	69.0	20.0	20.0
+controller	0	align	0	left	3
+controller	1	verticalAlign	0	top	3
+select	n55	1	n55	false
+PASS

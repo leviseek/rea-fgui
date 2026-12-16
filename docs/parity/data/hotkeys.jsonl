@@ -1,0 +1,68 @@
+{"id":"KEY-0002","func":"0002","key":"CTRL+C","description":"复制","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","native_hint":"Ctrl+C 调用 copy_selection","command_id":"CMD-2","focus_review":"画布 Ctrl+C → copy_selection；和输入框复制分开复验"}
+{"id":"KEY-0003","func":"0003","key":"CTRL+V","description":"粘贴","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","native_hint":"Ctrl+V 调用当前文档 paste","command_id":"CMD-3","focus_review":"画布 Ctrl+V → paste；保存前复核副本坐标、组和关联"}
+{"id":"KEY-0004","func":"0004","key":"CTRL+X","description":"剪切","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","native_hint":"canvas_key 没有 Ctrl+X 分支，需排查上层绑定","command_id":"CMD-1","focus_review":"画布无独立 Ctrl+X 分支；先查焦点链，避免把剪切文本当作剪切图层"}
+{"id":"KEY-0005","func":"0005","key":"CTRL+A","description":"全选","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","native_hint":"仅全选画布可见对象，隐藏/锁定待验","command_id":"CMD-5","focus_review":"仅非 Shift、非按住时调用 marquee；验证隐藏层与锁定层"}
+{"id":"KEY-0006","func":"0006","key":"CTRL+SHIFT+A","description":"取消全选","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","native_hint":"Ctrl+A 分支明确排除 Shift；画布无独立取消全选分支","command_id":"CMD-23","focus_review":"Ctrl+A 分支排除 Shift；需确认上层是否接管取消全选"}
+{"id":"KEY-0007","func":"0007","key":"CTRL+Z","description":"撤销","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","command_id":"CMD-107","focus_review":"分别在输入框有未提交文本、画布和时间轴测试撤销对象"}
+{"id":"KEY-0008","func":"0008","key":"CTRL+Y","description":"重做","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","command_id":"CMD-108","focus_review":"分别在输入框和文档历史可重做时测试目标栈"}
+{"id":"KEY-0101","func":"0101","key":"CTRL+N","description":"（主菜单） 新建组件","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","command_id":"CMD-174","focus_review":"确认新建组件的目标包、默认目录及模板"}
+{"id":"KEY-0102","func":"0102","key":"","description":"（主菜单） 新建按钮","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","command_id":"CMD-175"}
+{"id":"KEY-0103","func":"0103","key":"","description":"（主菜单） 新建标签","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","command_id":"CMD-176"}
+{"id":"KEY-0104","func":"0104","key":"","description":"（主菜单） 新建下拉框","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","command_id":"CMD-177"}
+{"id":"KEY-0105","func":"0105","key":"","description":"（主菜单） 新建滚动条","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","command_id":"CMD-178"}
+{"id":"KEY-0106","func":"0106","key":"","description":"（主菜单） 新建进度条","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","command_id":"CMD-179"}
+{"id":"KEY-0107","func":"0107","key":"","description":"（主菜单） 新建滑动条","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","command_id":"CMD-180"}
+{"id":"KEY-0108","func":"0108","key":"","description":"（主菜单） 新建弹出菜单","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","command_id":"CMD-240"}
+{"id":"KEY-0109","func":"0109","key":"","description":"（主菜单） 新建动画","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","command_id":"CMD-244"}
+{"id":"KEY-0110","func":"0110","key":"","description":"（主菜单） 新建位图字体","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","command_id":"CMD-19"}
+{"id":"KEY-0111","func":"0111","key":"CTRL+R","description":"（主菜单） 导入素材","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","command_id":"CMD-181","focus_review":"打开文件选择器后取消，检查资源树与工程状态"}
+{"id":"KEY-0112","func":"0112","key":"CTRL+S","description":"（主菜单） 保存文档","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","command_id":"CMD-351","focus_review":"当前标签有草稿、另一标签有冲突时只保存当前"}
+{"id":"KEY-0113","func":"0113","key":"","description":"（主菜单） 保存所有文档","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","command_id":"CMD-352"}
+{"id":"KEY-0114","func":"0114","key":"CTRL+W","description":"（主菜单） 关闭当前文档","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","command_id":"CMD-353","focus_review":"有未提交输入时关闭当前标签，检查取消路径"}
+{"id":"KEY-0132","func":"0132","key":"","description":"（主菜单） 还原文件","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","command_id":"CMD-475"}
+{"id":"KEY-0115","func":"0115","key":"CTRL+PAGE_UP","description":"（主菜单） 打开前一个文档","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","command_id":"CMD-354","focus_review":"已有三个标签且最近访问顺序不同于排列顺序，核对目标文档"}
+{"id":"KEY-0127","func":"0127","key":"","description":"（主菜单） 关闭其他文档","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","command_id":"CMD-14"}
+{"id":"KEY-0128","func":"0128","key":"","description":"（主菜单） 关闭所有文档","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","command_id":"CMD-15"}
+{"id":"KEY-0116","func":"0116","key":"","description":"（主菜单） 新建包","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","command_id":"CMD-38"}
+{"id":"KEY-0118","func":"0118","key":"","description":"（主菜单） 发布设置","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","command_id":"CMD-41"}
+{"id":"KEY-0119","func":"0119","key":"","description":"（主菜单） 项目设置","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","command_id":"CMD-37"}
+{"id":"KEY-0120","func":"0120","key":"","description":"（主菜单） 依赖关系查询","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","command_id":"CMD-182"}
+{"id":"KEY-0121","func":"0121","key":"F5","description":"（主菜单） 测试","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","command_id":"CMD-355","focus_review":"焦点分别落在画布与动效面板，检查测试入口和返回状态"}
+{"id":"KEY-0122","func":"0122","key":"F9","description":"（主菜单） 发布","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","command_id":"CMD-28","focus_review":"在隔离副本中核对目标包、输出目录与覆盖提示"}
+{"id":"KEY-0123","func":"0123","key":"F10","description":"（主菜单） 仅发布定义包","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","command_id":"CMD-208","focus_review":"记录图集哈希，检查仅定义发布是否改写图集"}
+{"id":"KEY-0124","func":"0124","key":"CTRL+=","description":"（主菜单） 放大舞台","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","command_id":"CMD-356","focus_review":"分别用主键盘等号和数字键盘加号，检查缩放中心"}
+{"id":"KEY-0125","func":"0125","key":"CTRL+-","description":"（主菜单） 缩小舞台","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","command_id":"CMD-357","focus_review":"焦点分别落在画布和数字输入，检查缩放与文本输入"}
+{"id":"KEY-0126","func":"0126","key":"CTRL+1","description":"（主菜单） 重置舞台比例","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","command_id":"CMD-358","focus_review":"核对 100% 与适合画布是否被错误合并"}
+{"id":"KEY-0129","func":"0129","key":"CTRL+‘","description":"（主菜单） 切换显示网格","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","command_id":"CMD-471","focus_review":"保留原始键字符；切换输入法后确认物理键映射及网格状态"}
+{"id":"KEY-0130","func":"0130","key":"","description":"（主菜单） 切换贴近到网格","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","command_id":"CMD-472"}
+{"id":"KEY-0131","func":"0131","key":"","description":"（主菜单） 重新载入所有插件","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN"}
+{"id":"KEY-0133","func":"0133","key":"CTRL+P","description":"（主菜单） 快速查找","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","command_id":"CMD-478","focus_review":"资源库、画布分别按键，确认搜索域和焦点恢复"}
+{"id":"KEY-0201","func":"0201","key":"F2","description":"（库面板） 重命名","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","command_id":"CMD-17","focus_review":"资源列表与图层树分别按 F2，核对被重命名对象"}
+{"id":"KEY-0202","func":"0202","key":"","description":"（库面板） 新建文件夹","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","command_id":"CMD-18"}
+{"id":"KEY-0203","func":"0203","key":"","description":"（库面板） 设置为导出","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","command_id":"CMD-20"}
+{"id":"KEY-0204","func":"0204","key":"","description":"（库面板） 设置为不导出","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","command_id":"CMD-21"}
+{"id":"KEY-0205","func":"0205","key":"","description":"（库面板） 使用外部程序打开","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","command_id":"CMD-192"}
+{"id":"KEY-0206","func":"0206","key":"","description":"（库面板） 在文件管理器中打开","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","command_id":"CMD-24"}
+{"id":"KEY-0207","func":"0207","key":"","description":"（库面板） 全部折叠","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","command_id":"CMD-359"}
+{"id":"KEY-0208","func":"0208","key":"","description":"（库面板） 在库中显示","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","command_id":"CMD-11"}
+{"id":"KEY-0209","func":"0209","key":"","description":"（库面板） 定位当前文档","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","command_id":"CMD-470"}
+{"id":"KEY-0301","func":"0301","key":"F4","description":"（组件编辑） 调整设计图层次","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","native_hint":"canvas_key 未见 F4 分支，需排查全局处理","command_id":"CMD-361","focus_review":"加载设计图后核对前景、背景切换及重开状态"}
+{"id":"KEY-0302","func":"0302","key":"F8","description":"（组件编辑） 转换为组件","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","native_hint":"canvas_key 未见 F8 分支，需排查全局处理","command_id":"CMD-238","focus_review":"多选含控制器对象后转换为组件，核查引用 ID 和撤销"}
+{"id":"KEY-0303","func":"0303","key":"","description":"（组件编辑） 替换元件","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","command_id":"CMD-10"}
+{"id":"KEY-0304","func":"0304","key":"CTRL+G","description":"（组件编辑） 组合","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","native_hint":"Ctrl+G 调用 group_selection","command_id":"CMD-362","focus_review":"画布 Ctrl+G → group_selection；验证锁定或已分组成员"}
+{"id":"KEY-0305","func":"0305","key":"CTRL+SHIFT+G","description":"（组件编辑） 取消组合","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","native_hint":"Ctrl+Shift+G 调用 ungroup","command_id":"CMD-363","focus_review":"画布 Ctrl+Shift+G → ungroup；验证还原成员和选区"}
+{"id":"KEY-0306","func":"0306","key":"CTRL+SHIFT+V","description":"（组件编辑） 粘贴到当前位置","customized":"false","source":"evidence/official.tsv","status":"DIFFERENT","native_hint":"Ctrl+V 分支不检查 Shift，固定偏移粘贴","command_id":"CMD-105","focus_review":"画布 Ctrl+V 分支不检查 Shift；比较原位与普通粘贴的坐标"}
+{"id":"KEY-0308","func":"0308","key":"","description":"（组件编辑） 左对齐","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","command_id":"CMD-364"}
+{"id":"KEY-0309","func":"0309","key":"","description":"（组件编辑） 左右居中对齐","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","command_id":"CMD-365"}
+{"id":"KEY-0310","func":"0310","key":"","description":"（组件编辑） 右对齐","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","command_id":"CMD-366"}
+{"id":"KEY-0311","func":"0311","key":"","description":"（组件编辑） 上对齐","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","command_id":"CMD-367"}
+{"id":"KEY-0312","func":"0312","key":"","description":"（组件编辑） 上下居中对齐","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","command_id":"CMD-368"}
+{"id":"KEY-0313","func":"0313","key":"","description":"（组件编辑） 下对齐","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","command_id":"CMD-369"}
+{"id":"KEY-0314","func":"0314","key":"","description":"（组件编辑） 相同宽度","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","command_id":"CMD-370"}
+{"id":"KEY-0315","func":"0315","key":"","description":"（组件编辑） 相同高度","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","command_id":"CMD-371"}
+{"id":"KEY-0316","func":"0316","key":"","description":"（组件编辑） 表格排列","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","command_id":"CMD-310"}
+{"id":"KEY-0320","func":"0320","key":"","description":"（组件编辑） 均匀行距","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","command_id":"CMD-436"}
+{"id":"KEY-0321","func":"0321","key":"","description":"（组件编辑） 均匀列距","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","command_id":"CMD-139"}
+{"id":"KEY-0317","func":"0317","key":"CTRL+D","description":"（组件编辑） 删除帧","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","native_hint":"画布分发未见 Ctrl+D，另核对时间轴焦点","focus_review":"时间轴焦点与画布焦点各执行一次，核对删除的是帧还是对象"}
+{"id":"KEY-0318","func":"0318","key":"CTRL+K","description":"（组件编辑） 转换为关键帧","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","native_hint":"画布分发未见 Ctrl+K，另核对时间轴焦点","focus_review":"普通帧与已有关键帧各测试一次转换"}
+{"id":"KEY-0319","func":"0319","key":"CTRL+I","description":"（组件编辑） 插入帧","customized":"false","source":"evidence/official.tsv","status":"UNKNOWN","native_hint":"画布分发未见 Ctrl+I，另核对时间轴焦点","focus_review":"选中多轨插入帧，核对后续关键帧的时间偏移"}

@@ -1,0 +1,649 @@
+"""Join atomic observations and manual review notes. No network or third-party packages."""
+from collections import Counter,defaultdict
+from pathlib import Path
+import csv,json,re
+
+BASE=Path(__file__).resolve().parents[1]
+OUT=BASE/'docs/parity'
+SRC=BASE/'apps/gpui-viewer/src'
+
+def read(p):return p.read_text(encoding='utf-8-sig')
+def clean(s):return ' '.join(str(s).replace('|','／').splitlines())
+def lines(rows):return '\n'.join(' | '.join(map(clean,r)).rstrip() for r in rows)
+def table(headers,rows):return ' | '.join(headers)+'\n'+' | '.join(['---']*len(headers))+'\n'+lines(rows)+'\n'
+def report(tables,check,assets):
+    from gpui_parity_dimensions import dimensions
+    files={}
+    def page(name,body):files[name]=body.rstrip()+'\n'
+    probe=OUT/'evidence/official.tsv'
+    obs=list(csv.reader(read(probe).splitlines(),delimiter='\t',quoting=csv.QUOTE_NONE)) if probe.exists() else []
+    if obs and (obs[-1]!=['PASS'] or obs[0]!=['version','6.1.4']):raise ValueError('review version/probe')
+    menu={row[1]:row[2] for row in obs if row and row[0]=='menu'}
+    hotkeys=[r for r in obs if r and r[0]=='hotkey']
+    native={x['title']:x for x in tables['native-menu']}
+    legacy={x['id']:x for x in tables['legacy']}
+    if len(legacy)!=68:raise ValueError('review legacy index changes')
+    groups=defaultdict(list)
+    strings={r['key']:r for r in tables['strings']}
+    refs={}
+    for key,items in tables.items():
+        for r in items:refs[r['id']]=key
+    def source(path,token):
+        file=BASE/path
+        for n,line in enumerate(read(file).splitlines(),1):
+            if token in line:return f'{path}:{n}'
+        raise ValueError(f'cannot locate {token}: {path}')
+    desk='apps/gpui-viewer/src/desktop'
+    ws='apps/gpui-viewer/src/workspace'
+    host='crates/plugin-host/src/'
+    stage=source(desk+'/stage.rs','fn canvas_key(')
+    actions=source(desk+'/official.rs','for (label, commands)')
+    paste=source(ws+'/canvas.rs','pub fn paste(')
+    props=source(ws+'.rs','fn property_for(')
+    editable=source(ws+'.rs','pub fn editable(')
+    lua=source(host+'editor.lua','local function document(')
+    env=source(host+'lib.rs','fn submenu(')
+    def add(row):
+        if row['legacy_id'] not in legacy:raise ValueError(row)
+        groups[row['legacy_id']].append(row['id'])
+        tables['features'].append(row)
+    def atom(key,old,title,entry,ref,steps,expected,actual,gap,code,status='UNKNOWN',priority='P1',oe='E1',ne='E2',test='',pre='已打开隔离工程副本'):
+        if test and test not in read(BASE/(ws+'/tests.rs')):raise ValueError(test)
+        add(dict(id=key,legacy_id=old,module=legacy[old]['title'],feature=title,official_entry=entry,official_evidence=ref,prerequisites=pre,steps=steps,expected=expected,native_entry=legacy[old]['entry'],native_source=code,actual=actual,gap=gap,status=status,priority=priority,official_level=oe,native_level=ne,test_refs=test,acceptance=expected if oe in ('E3','E4') else steps+'；对照双方结果，补录官方实测后判定',dependencies=[]))
+    # One action per localized command, with menu entries independent from shortcuts.
+    cmdmap='''F01:34=新建工程 35=打开工程
+F02:38=新建包 174=新建组件
+F03:175 176 177 179 180
+F04:178 240 381
+F05:351=保存 352=全部保存
+F06:107=撤销 108=重做
+F07:13 14 15 353=关闭当前 428 475
+F09:36 311 432 226
+F10:37 42 89
+F12:44=关于工作台 67 373 374 479
+L01:360=搜索资源 417 478
+L02:11 359 470
+L04:20=导出标记 21=导出标记
+L05:46=导入素材 181=导入素材
+L06:17=重命名资源 194 245=移动资源 246=复制资源
+L07:18=新建目录
+L08:25=移入回收站
+L09:27 29 334 335 416 418
+L10:16 22 54 171 182
+L11:39 320 321 339
+C01:5 23
+C02:356 357 358
+C06:4=删除 6 7=上移 8=下移 9
+C07:362 363
+C08:1 2 3 104 105 336
+C09:139 310 364 365 366 367 368 369 370 371 382 436
+C10:471 472
+C11:10 238 325
+I02:372
+A01:244
+A04:19
+P01:420 423
+P03:183=多语言
+P04:41=发布设置
+P05:28=发布当前包 208=仅发布定义'''
+    for line in cmdmap.splitlines():
+        old,items=line.split(':')
+        for pair in items.split():
+            no,_,label=pair.partition('=');s=strings['text'+no];title=s['zh'] or s['en']
+            candidate=native.get(label)
+            known={'2':'Ctrl+C 复制当前组件选区','3':'Ctrl+V 使用当前文档剪贴板','104':'普通粘贴按次数累加 10 像素偏移','105':'普通粘贴按次数累加 10 像素偏移','5':'Ctrl+A 仅框选可见对象','362':'Ctrl+G 成组','363':'Ctrl+Shift+G 解组'}
+            actual=known.get(no,(candidate['menu']+' → '+label if candidate else '43 个静态菜单标题中没有已审核的映射'))
+            code=paste if no in ('104','105','3') else stage if no in known else actions
+            gap='缺少指定位置参数，仍需核实官方锚点和选区规则' if no in ('104','105') else '仅定位触发路径，需比对对象状态与副作用' if candidate or no in known else '需继续核对工具栏、快捷键、右键及禁用条件'
+            atom('CMD-'+no,old,title,s['section']+' / '+s['key'],s['id'],'在 '+s['section']+' 分别从适用与不适用选区查找并执行「'+title+'」','记录可达位置、启用条件及执行结果（文案不能确认语义）',actual,gap,code,priority='P0' if old in ('F05','F07','L08') else 'P1')
+    for i,r in enumerate(hotkeys):
+        _,fid,key,desc,custom=r
+        tables['hotkeys'].append(dict(id='KEY-'+fid,func=fid,key=key,description=desc,customized=custom,source='evidence/official.tsv',status='UNKNOWN'))
+    # Only named inspector controls. Preserve decorations and auto-named rows for review.
+    desktop_text=read(SRC/'desktop.rs')
+    allowed_text=read(SRC/'workspace.rs').split('pub fn editable(')[-1]
+    for r in tables['properties']:
+        panel=Path(r['source']).stem
+        r['candidate']=bool(r['name'] and not re.fullmatch(r'n\d+(?:_.*)?',r['name']) and r['kind'] not in ('group','image','graph'))
+        if not r['candidate']:continue
+        groups_by_panel={'Basic':'I01','Text':'I02','Input':'I02','Image':'I03','Graph':'I04','Loader3D':'A05','Loader':'I06','List':'I07','Tree':'I07','Gear':'I09','Relation':'I10','Group':'C07','Transition':'T01','Frame':'T01','MovieClip':'A01','Button':'V01','Label':'V01','Slider':'V01','Progress':'V01','Combo':'V01','Scroll':'I11','Com':'I11','Margin':'I11'}
+        old=next((v for k,v in groups_by_panel.items() if panel.startswith(k)),'I01')
+        k=r['name'];hint=r['tip'] or r['title'] or k
+        r['legacy_hint']=old
+        r['binding_hint']=k if re.fullmatch(r'[A-Za-z_]\w*',k) and ('"'+k+'"') in desktop_text else ''
+        # Link every named candidate and retain its source node.
+        native_key={'verticalAlign':'vAlign','x':'xy','y':'xy','width':'size','height':'size','scaleX':'scale','scaleY':'scale','pivotX':'pivot','pivotY':'pivot','skewX':'skew','skewY':'skew'}.get(k,k)
+        text=allowed_text
+        found='"'+native_key+'"' in text
+        actual=('通用属性允许 '+native_key+'；需核对专用控件') if found else '通用 editable 未列同名键；专用面板待查'
+        gap='核对默认值、联动条件与实际提交路径'
+        if panel=='TextPropsPanel' and k in ('ubbEnabled','varsEnabled','strike','clearOnPublish','singleLine','autoSize'):
+            gap='文本样式区未定位同名编辑入口；仅识别 XML 或运行时预览不足以通过'
+        atom('FIELD-'+r['id'].split('-')[1],old,panel+' · '+k,panel+' / '+r['node'],r['id'],'打开 '+panel+' 适用对象，定位 '+r['kind']+'「'+hint+'」，改变一次并记录回显','核对字段 '+k+' 的真实含义及启用条件',actual,gap,editable,ne='E2' if found else 'E1')
+    # Fine-grained manual cases have stable IDs independent of extraction order.
+    font=next(r for r in tables['properties'] if r['source'].endswith('/TextPropsPanel.xml') and r['name']=='fontSize')
+    fontcases=[('PRESET','打开字号下拉，逐项抄录并选末项','GPUI 提供 12、14、16、18、24、32',source(desk+'.rs','"gearFontSize" | "fontSize"')),('RETURN','输入 19，按 Enter 后切换选区','验证结果以字段提交事件为准',desk+'.rs:3042'),('BLUR','输入 22，直接点另一图层','普通 leave 在输入变化时阻止离开',source(desk+'.rs','fn leave(')),('ESC','把字号改成 28，按 Esc，重选并读回','画布 Escape 取消拖动，输入焦点需另测',stage),('ZERO','输入 0 后提交','通用校验拒绝零',props),('NEG','输入 -3 后提交','u16 拒绝负数',props),('FRAC','输入 12.5 后提交','u16 拒绝小数',props),('LIMIT','输入 513 比较面板与 Lua 写入','属性面板正 u16；Lua 限制 1–512',ws+'/plugin.rs'),('MIX','多选字号 14 和 24 的文本，记录混合值','attribute_changes 有多选路径，显示待查',ws+'/attributes.rs'),('MULTI','多选两个文本并提交字号 18，检查两个对象','存在批量命令入口',ws+'/attributes.rs'),('GEAR','绑定 gearFontSize 后切换页面修改，检查另一页','页值与常规属性走不同入口',ws+'/controllers.rs'),('AUTO','自适应宽度文本字号翻倍，读取边界','需核对自动尺寸与命中框',desk+'.rs'),('UNDO','字号 14→18 后撤销一次再重做','模型可撤销，字段交互需复验',ws+'.rs'),('REOPEN','保存字号 18，官方重开并重新选择文本','仍缺该字段官方回读',ws+'/buffers.rs'),('PUBLISH','发布字号 18 的组件，在同一 SDK 读取字号','需对比定义与运行时', 'crates/fgui-publish/src/xmlpkg.rs')]
+    for key,steps,actual,code in fontcases:
+        atom('TXT-FONT-'+key,'I02',steps,'文本检查器 / 字号',font['id'],steps,'记录提交前后属性、画布与脏标记',actual,'控件存在；本条交互尚无双方同条件证据',code)
+    for name,value in sorted(menu.items()):
+        if name not in ('file','edit','view','tool','help','assets','resource'):continue
+        supported='"'+name+'"' in read(BASE/(host+'lib.rs')).split('fn submenu(')[1].split('let table')[0]
+        expected='返回子菜单' if value=='present' else '调用抛错' if value=='error' else '返回 nil'
+        atom('MENU-'+name,'F13','GetSubMenu('+name+')','App.menu','evidence/official.tsv','调用 GetSubMenu 并记录返回或异常',expected,'返回子菜单' if supported else '未支持，抛错','检查同一 Lua 脚本的注册与回调','crates/plugin-host/src/lib.rs','DIFFERENT' if supported!=(value=='present') else 'UNKNOWN','P1','E3')
+    for r in obs:
+        if not r or r[0] not in ('doc','select'):continue
+        if r[0]=='doc':
+            atom('DOC-INIT','F13','首次打开的默认选区','OpenDocument','evidence/official.tsv','首次打开 TextPropsPanel 后读取 GetSelection().Count','Count='+r[-1],'Workspace::open 初始化 node=0；有首个直接子项时进入选区','初始焦点会影响依赖选区的批量插件',source(ws+'.rs','pub fn open(&mut self, index:'),'DIFFERENT' if r[-1]=='0' else 'UNKNOWN','P1','E3')
+        elif len(r)>3 and r[2]=='1':
+            atom('DOC-SELECT','F13','SelectObject 单选字号对象','Document','evidence/official.tsv','选择 fontSize，记录选区大小和首对象','1 个对象，ID '+r[3],'原生事务测试验证选区对象身份，未验证同一组件','复验选区滚动与打开组参数',lua,'PARTIAL','P1','E3','E3','lua_project_and_document_transaction')
+    for owner in ['App','FProject','FPackage','FPackageItem','View.DocumentView','View.Document','FComponent','FObject','FController']:
+        prefix={'App':'App','FProject':'project','FPackage':'p','FPackageItem':'info','View.DocumentView':'view','View.Document':'doc','FComponent':'root','FObject':'obj','FController':'c'}[owner]
+        for r in tables['plugin-api']:
+            if r['owner']!='CS.FairyEditor.'+owner:continue
+            token='function '+prefix+':'+r['member']+'('
+            if r['kind']=='method' and token in read(BASE/(host+'editor.lua')):
+                r['native_hint']=source(host+'editor.lua',token)
+            if owner=='App' and r['kind']=='field' and r['member'] not in ('project','docView','menu'):
+                r['status']='MISSING';r['scope']='受限宿主 App 表未注入该字段；公开声明不保证所有上下文非空'
+    checks=[('DOC-ADDCTL','View.Document','AddController','传入官方 XML 数据对象','GPUI 仅接收控制器名称字符串','DIFFERENT'),('DOC-PASTE','View.Document','Paste','给定中心粘贴参数 true','断言拒绝 center；仅允许普通粘贴','DIFFERENT'),('DOC-SAVE','View.Document','Save','脚本请求保存活动文档','宿主要求人工保存，未暴露 Save','MISSING'),('DOC-CLOSE','View.DocumentView','CloseDocument','关闭指定文档','view 表未注册该方法','MISSING'),('DOC-SAVEALL','View.DocumentView','SaveAllDocuments','保存全部打开的文档','view 表未注册该方法','MISSING'),('DOC-MULTI','View.Document','SetSelection','设置对象集合','只提供 SelectObject','MISSING'),('DOC-UNSELECT','View.Document','UnselectAll','清空选区','doc 表未注册该方法','MISSING'),('DOC-MOVE','View.Document','MoveSelection','按偏移移动选区','只提供单对象 SetXY','MISSING'),('DOC-COPY','View.Document','CopySelection','复制当前文档的选区','依赖已有文档剪贴板；跨文档未验','PARTIAL'),('DOC-REMOVE','View.Document','RemoveObject','删除给定对象','转为单选后删除；引用保护需对照','PARTIAL'),('DOC-SWITCH','View.Document','SwitchPage','按索引切页','可切页，联动动作待对照','PARTIAL'),('DOC-OPEN','View.DocumentView','OpenDocument','按 URL 后台打开文档','仅组件资源，最多新开 16 个','PARTIAL'),('OBJ-SIZE','FObject','SetSize','传入 dontCheckLock=true','明确拒绝绕过锁定','DIFFERENT'),('OBJ-SET','FObject','SetProperty','更改任意属性名','白名单和类型校验，字段覆盖不完整','PARTIAL'),('OBJ-ADD','FComponent','AddChild','追加已有对象实例','只有从资源创建新对象的入口','MISSING'),('OBJ-INSERT','FComponent','AddChildAt','指定位置插入对象实例','root 表无该方法','MISSING'),('OBJ-PATH','FComponent','GetChildByPath','按嵌套路径查询','仅支持直接子项','MISSING'),('OBJ-DELETE','FComponent','RemoveChildren','删除指定范围','root 表无范围删除','MISSING'),('CTL-SWAP','FController','SwapPage','交换两个控制器页','控制器表无此方法','MISSING'),('CTL-ADD','FController','AddPageAt','指定位置插页','仅支持末尾新增','MISSING')]
+    for key,owner,name,steps,actual,status in checks:
+        api=next((r for r in tables['plugin-api'] if r['owner']=='CS.FairyEditor.'+owner and r['member']==name and r['kind']=='method'),None)
+        if not api:raise ValueError((owner,name))
+        api.update(status=status,review=key)
+        atom(key,'F13',owner+':'+name,api['signature'],api['id'],steps,'按公开签名接受调用；返回与副作用另验',actual,'声明兼容性；不据此推断可视化入口',api.get('native_hint',lua),status,'P2')
+    # Each row below is a distinct business checkpoint, not a claim about a menu label.
+    for old,steps in WORK.items():
+        info=legacy[old]
+        for i,step in enumerate(steps.split('；'),1):
+            atom('FLOW-'+old+'-'+str(i).zfill(2),old,step,'待定位 · '+info['title'],old,step,'记录官方结果并核对同一副本、相同前置状态下的差异',info['entry'],'旧表仅作检索线索，待双端复验',info['source']+':'+str(info['line']),priority='P0' if old in ('F05','F07','F08','L06','L08','P05','P06','P07') else 'P1',oe='E0',ne='E1')
+    # Record actual shortcuts separately from command titles and do not assume dispatch.
+    hotmap={
+        '0002':('C08','Ctrl+C 调用 copy_selection','UNKNOWN'),
+        '0003':('C08','Ctrl+V 调用当前文档 paste','UNKNOWN'),
+        '0004':('C08','canvas_key 没有 Ctrl+X 分支，需排查上层绑定','UNKNOWN'),
+        '0005':('C01','仅全选画布可见对象，隐藏/锁定待验','UNKNOWN'),
+        '0006':('C01','Ctrl+A 分支明确排除 Shift；画布无独立取消全选分支','UNKNOWN'),
+        '0304':('C07','Ctrl+G 调用 group_selection','UNKNOWN'),
+        '0305':('C07','Ctrl+Shift+G 调用 ungroup','UNKNOWN'),
+        '0306':('C08','Ctrl+V 分支不检查 Shift，固定偏移粘贴','DIFFERENT'),
+        '0302':('C11','canvas_key 未见 F8 分支，需排查全局处理','UNKNOWN'),
+        '0301':('C06','canvas_key 未见 F4 分支，需排查全局处理','UNKNOWN'),
+        '0317':('T01','画布分发未见 Ctrl+D，另核对时间轴焦点','UNKNOWN'),
+        '0318':('T01','画布分发未见 Ctrl+K，另核对时间轴焦点','UNKNOWN'),
+        '0319':('T01','画布分发未见 Ctrl+I，另核对时间轴焦点','UNKNOWN')}
+    for h in tables['hotkeys']:
+        if h['func'] not in hotmap:continue
+        old,detail,status=hotmap[h['func']]
+        h.update(native_hint=detail,status=status)
+        atom('BIND-'+h['func'],old,h['key']+' '+h['description'],'HotkeyManager.functions #'+h['func'],'evidence/official.tsv','画布聚焦时按 '+h['key']+'，再在文本输入及时间轴焦点复测','官方登记为 '+h['description']+'；逐焦点实测派发仍待补',detail,'仅评价画布分发分支，不外推全局或实际落点',stage,status,'P1','E3')
+    for row in tables['features']:
+        if row['id']=='FLOW-T06-01':
+            row.update(status='DIFFERENT',runtime_status='DIFFERENT',official_level='E3',native_level='E3',official_evidence='evidence/strict.md',native_source=source('crates/fgui-render/tests/nested_testview.rs','fn mixed_fps_strict_parity'),feature='混合帧率第二子实例逐帧坐标',steps='执行 evidence/strict.md 中的严格测试，检查两组第二列',actual='两组均为 20/22，其他列 22/22',expected='两组四列均 22/22',gap='四个采样点相差 1px；SDK 与 TestView 分开判定',acceptance='两组四列都满足 22/22，保留 SDK 独立回归',test_refs='mixed_fps_strict_parity')
+        if row['id']=='FLOW-P07-01':
+            row.update(status='MISSING',publish_status='MISSING',official_level='E1',native_level='E2',official_evidence=strings['text273']['id'],actual='现有原生发布流程不生成代码；见旧 P07 与发布说明',gap='生成代码目录、类名、清理规则均需目标工程对照',acceptance='在同一输出配置下比对生成类、字段及运行时引用')
+        if row['id'].startswith('CMD-'):
+            row['native_entry']=row['actual'] if '→' in row['actual'] or row['actual'].startswith('Ctrl') else '待逐入口定位'
+        if row['id'].startswith(('DOC-','OBJ-','CTL-','MENU-')):row['native_entry']='Lua 插件回调；见 native_source'
+        if row['id'].startswith('BIND-'):row['native_entry']='画布聚焦 → canvas_key'
+        row['submodule']=row['id'].split('-')[0]
+        row['object_type']=row['official_entry'].split(' / ')[0] if row['id'].startswith('FIELD-') else 'UNKNOWN'
+        row['impact']={'P0':'先排除保存、发布或工程阻断风险','P1':'影响常用制作路径或结果','P2':'影响扩展兼容或效率'}[row['priority']]
+        row['notes']='状态仅针对所列操作和证据范围'
+    # Compare model observations only for this stock component, not general parity.
+    if (OUT/'evidence/native.tsv').exists():
+        native_obs=[line.split('\t') for line in read(OUT/'evidence/native.tsv').splitlines()]
+        def rows(stream,kind):return [r for r in stream if r and r[0]==kind]
+        nd,=rows(native_obs,'doc');od,=rows(obs,'doc')
+        if nd[1]!=od[1] or nd[1]!='ui://2pshu6oiau3n2s':raise ValueError('different document')
+        def normalized(items):
+            return [float(x) if re.fullmatch(r'-?\d+(?:\.\d+)?',x) else x for x in items]
+        def pair(key,feature,a,b):
+            state='MATCH' if normalized(a)==normalized(b) else 'DIFFERENT'
+            target=next((r for r in tables['features'] if r['id']==key),None)
+            if target is None:
+                atom(key,'F13',feature,'Builder/TextPropsPanel.xml','evidence/official.tsv','对同一 URL 比较 '+feature,'','','',lua)
+                target=tables['features'][-1]
+            target.update(expected=' / '.join(a),actual=' / '.join(b),status=state,model_status=state,official_level='E4',native_level='E4',official_version='6.1.4',native_evidence='evidence/native.tsv',native_source=source(ws+'/tests.rs','fn parity_text_props_probe('),test_refs='parity_text_props_probe',acceptance='同一资源双端查询值一致',gap='仅对比该样本的查询值；不推断其他状态',native_entry='插件 App.docView:OpenDocument')
+        pair('DOC-INIT','首次同步读取选区',od[-1:],nd[-1:])
+        pair('DOC-SELECT','选择字号对象',rows(obs,'select')[0][1:],rows(native_obs,'select')[0][1:])
+        pair('PAIR-COUNT','子项数',od[3:4],nd[3:4])
+        pair('PAIR-SIZE','设计尺寸',od[4:6],nd[4:6])
+        pair('PAIR-DIRTY','初始脏标记',od[2:3],nd[2:3])
+        left=rows(obs,'child');right=rows(native_obs,'child')
+        if len(left)!=len(right) or len(left)!=int(od[3]):raise ValueError('child coverage changed')
+        for k,title,start,end in [('ORDER','子项 ID 顺序',2,3),('NAME','子项名称',3,4),('XY','设计坐标',4,6),('WH','子项宽高',6,8)]:
+            def values(ls):return [v for row in ls for v in row[start:end]]
+            pair('PAIR-'+k,title,values(left),values(right))
+        files['paired.md']='# TextPropsPanel 同资源模型回读\n\n[官方](evidence/official.tsv) · [GPUI](evidence/native.tsv)。nil 表示没有读到属性，不能推断实际绘制为零。\n\n'+table(['ID','名称','官方 x,y,w,h','原生 x,y,w,h','几何值'],[(a[2],a[3],','.join(a[4:]),','.join(b[4:]),'相同' if normalized(a[4:])==normalized(b[4:]) else '差异') for a,b in zip(left,right)])
+    classes={'FProject':'project','FPackage':'p','FPackageItem':'info','View.DocumentView':'view','View.Document':'doc','FComponent':'root','FObject':'obj','FController':'c'}
+    facade=read(BASE/(host+'editor.lua'))
+    for r in tables['plugin-api']:
+        owner=r['owner'].removeprefix('CS.FairyEditor.')
+        if owner not in classes or r['kind']!='method' or r.get('review') or ':' not in r['signature']:continue
+        token='function '+classes[owner]+':'+r['member']+'('
+        if token in facade or re.search(r'\b'+re.escape(r['member'])+r'\s*=\s*function',facade):continue
+        r.update(status='MISSING',scope='对应 Lua 表未注册该实例方法；不代表同等原生功能缺失',native_source=host+'editor.lua')
+    for f in tables['features']:
+        if f['status']=='MATCH' and not (OUT/f.get('native_evidence','')).is_file():raise ValueError(f['id'])
+        if f['id'].startswith('PAIR-'):f.update(submodule='模型回读',object_type='TextPropsPanel',impact='插件读取对象位置和大小',notes='仅本样本')
+    def sweep(side):
+        documents={}
+        for line in read(OUT/f'evidence/sweep-{side}.tsv').splitlines():
+            row=line.split('\t')
+            if row[0]=='doc':
+                if row[1] in documents or len(row)!=7:raise ValueError(row)
+                documents[row[1]]=(row,[])
+            elif row[0]=='child':
+                children=documents[row[1]][1]
+                if len(row)!=8 or int(row[2])!=len(children):raise ValueError(row)
+                children.append(row)
+            elif row not in (['version','6.1.4'],['PASS']):raise ValueError(row)
+        for url,(doc,rows) in documents.items():
+            if int(doc[2])!=len(rows):raise ValueError('truncated '+url)
+        return documents
+    official=sweep('official');gpui=sweep('native')
+    resources={'ui://'+r['uid']:r for r in tables['windows']}
+    if not official.keys()==gpui.keys()==resources.keys():raise ValueError('resource set mismatch')
+    totals=Counter(); summary=[]
+    def nums(values):return [float(v) if v!='nil' else None for v in values]
+    for url in sorted(resources,key=lambda u:resources[u]['source']):
+        item=resources[url];name=item['source'];od,oset=official[url];nd,nset=gpui[url]
+        equal_order=[r[3] for r in oset]==[r[3] for r in nset]
+        stats=Counter(children=len(oset),selection=int(od[5]!=nd[5]),dirty=int(od[6]!=nd[6]),root=int(nums(od[3:5])!=nums(nd[3:5])),order=int(not equal_order))
+        if equal_order:
+            for left,right in zip(oset,nset):
+                a,b=nums(left[4:]),nums(right[4:])
+                stats['compared']+=1
+                stats['xy']+=int(a[:2]!=b[:2]);stats['wh']+=int(a[2:]!=b[2:]);stats['nil']+=int(None in b[2:])
+                if a!=b:
+                    tables['geometry'].append(dict(id='GEO-'+item['uid']+'-'+left[3],source=name,url=url,node=left[3],official=left[4:],native=right[4:]))
+        totals.update(stats)
+        summary.append((name,len(oset),len(nset),od[5]+'/'+nd[5],stats['xy'] if equal_order else '待配对',stats['wh'] if equal_order else '待配对',stats['nil'] if equal_order else '待配对'))
+    for key,title in [('selection','首次同步选区数量'),('dirty','初始脏标记'),('root','根组件宽高'),('order','子对象 ID 顺序'),('xy','子对象坐标'),('wh','子对象宽高')]:
+        count=totals['compared'] if key in ('xy','wh') else len(resources)
+        state='DIFFERENT' if totals[key] else 'MATCH'
+        atom('SWEEP-'+key.upper(),'F13',title,'Builder / Basic / Test','evidence/sweep-official.tsv','运行 gpui_parity_sweep.py，按 URL 和子对象顺序比较 '+title,'同样本应逐值相同',f'{count} 项中的 {totals[key]} 项不同','仅指同步模型读取，见 sweep.md',source(ws+'/tests.rs','fn parity_component_sweep('),state,'P1','E4','E4','parity_component_sweep')
+        tables['features'][-1].update(native_evidence='evidence/sweep-native.tsv',model_status=state,submodule='跨组件模型查询',object_type='Component',impact='插件读取和布局',notes='样本按资源登记枚举')
+    files['inherited-size.md']=dimensions(assets,tables,official,gpui,table)
+    # Keep per-kind regression cases independent of the aggregate sweep: the
+    # reference source for a registered SVG need not be its SVG viewport.
+    size_cases=[
+        ('COMPONENT','组件省略尺寸','inherited-size','component','.xml','源组件根 size'),
+        ('PNG','位图省略尺寸','inherited-size','image','.png','PNG 像素宽高'),
+        ('SVG','矢量图省略尺寸','inherited-size','image','.svg','package.xml 登记宽高'),
+        ('EXPLICIT-COMPONENT','显式尺寸组件','explicit-size','component','','组件实例 XML'),
+        ('EXPLICIT-TEXT','显式尺寸普通文本','explicit-size','text','','文本 XML'),
+        ('EXPLICIT-RICH','显式尺寸富文本','explicit-size','richtext','','富文本 XML'),
+        ('EXPLICIT-GRAPH','显式尺寸图形','explicit-size','graph','','图形 XML')]
+    breakdown=[]
+    for suffix,title,dataset,tag,ext,ref in size_cases:
+        group=[r for r in tables[dataset] if r['kind']==tag and (not ext or r['target'].lower().endswith(ext))]
+        if not group:continue
+        inherited=dataset=='inherited-size'
+        for axis,key in enumerate(('WIDTH','HEIGHT')):
+            label=('宽度','高度')[axis]
+            mismatches=[r for r in group if r['official'][axis]!=r['native'][axis]]
+            # The explicit subset was selected by a width OR height difference.
+            # A clean axis there is informational, never an independent MATCH.
+            if not mismatches:
+                breakdown.append((title,label,len(group),0,'—','仅指本批子集'))
+                continue
+            ident='SIZE-'+suffix+'-'+key
+            ref_key='package_size' if ext=='.svg' else 'source_size' if inherited else 'xml_size'
+            side='official' if inherited else 'native'
+            agrees=sum(bool(r[ref_key]) and r[side][axis]==r[ref_key][axis] for r in mismatches)
+            absent=sum(r['native'][axis] is None for r in mismatches)
+            outcome=f'{len(mismatches)} 个{label}差异，原生 nil {absent} 个；'+('官方' if inherited else '原生')+f'与{ref}相等 {agrees} 个'
+            sample=mismatches[0]
+            for r in mismatches:r.setdefault('features',[]).append(ident)
+            step='打开相同 URL，按直接子项 ID 配对，立即读取 '+key.lower()+'；复采时按原 ID 逐条核对，不能仅筛选仍有差异的对象'
+            expected='本批每个子项的'+label+'等于官方同步值；保存前核对 XML 未因查询改写'
+            atom(ident,'F13',title+'：'+label,'App.docView / 直接子项 '+key.lower(),'evidence/sweep-official.tsv',step,expected,outcome,'见 inherited-size.md；仅同步查询，稳定帧、保存和渲染分开复验',source(ws+'/tests.rs','fn parity_component_sweep('),'DIFFERENT','P1','E4','E4','parity_component_sweep')
+            tables['features'][-1].update(native_evidence='evidence/sweep-native.tsv',model_status='DIFFERENT',object_type=tag,submodule='尺寸查询',notes='SWEEP-WH 子项，样本可交叠；不计作新增差异对象',impact='脚本测量与布局',sample_index='data/'+dataset+'.jsonl',sample_id=sample['id'])
+            breakdown.append((title,label,len(group),len(mismatches),ident,outcome))
+    files['size-cases.md']='# 分类型复验宽高\n\n[逐项来源](inherited-size.md) · [原生记录](evidence/sweep-native.tsv) · [官方记录](evidence/sweep-official.tsv)\n\n下表细分 SWEEP-WH，宽高可同时出错。显式尺寸仅取至少一维不同的基线对象。0 不表示该类型全工程通过。复验时用本次数据中的 URL 和子项 ID 作为固定输入，比较同一时点的 width、height。对象清单见 [省略尺寸](data/inherited-size.jsonl) 和 [显式尺寸](data/explicit-size.jsonl) 的 features 字段。\n\n'+table(['类型','轴','样本数','差异数','调查 ID','取值关系'],breakdown)
+    categories=Counter();affected=Counter();aggregates=defaultdict(Counter)
+    nodes={(r['uid'],r['node']):r for r in tables['nodes']}
+    roots=[]
+    for url,(od,children) in official.items():
+        nd,nchildren=gpui[url]
+        item=resources[url]
+        if nums(od[3:5])!=nums(nd[3:5]):roots.append((item['source'],item['size'],','.join(od[3:5]),','.join(nd[3:5])))
+        if [r[3] for r in children]!=[r[3] for r in nchildren]:continue
+        for left,right in zip(children,nchildren):
+            n=nodes[(item['uid'],left[3])]
+            agg=aggregates[n['tag']]
+            agg['all']+=1
+            a,b=nums(left[4:]),nums(right[4:])
+            if a[:2]!=b[:2]:agg['xy']+=1
+            if a[2:]!=b[2:]:
+                agg['wh']+=1
+                if None in b[2:]:agg['nil']+=1
+                if n['size'] is None:agg['omitted']+=1
+    for r in tables['geometry']:
+        n=nodes[(r['url'][5:],r['node'])]
+        a,b=nums(r['official']),nums(r['native'])
+        if a[2:]==b[2:]:category='仅坐标'
+        elif None in b[2:]:category='原生未返回宽高 / '+('省略 size' if n['size'] is None else '有 size')
+        else:category='两侧均有宽高但数值不同 / '+('省略 size' if n['size'] is None else '有 size')
+        categories[category]+=1
+        affected[r['source']]+=1
+        r.update(category=category,tag=n['tag'],kind=n['kind'],name=n['name'],xml_size=n['size'],xml_xy=n['xy'],auto_size=n['auto_size'],relations=n['relations'],gears=n['gears'])
+    files['geometry.md']='# 尺寸和坐标的差异样本\n\n按源组件标签分组。统计的是同步 API 回读，坐标和宽高差异可重叠。省略 size 与 nil 之间的关联不等于根因已确认。\n\n'+table(['标签','配对总数','坐标差异','宽高差异','宽高差异中省略 size','原生缺宽高'],[(tag,v['all'],v['xy'],v['wh'],v['omitted'],v['nil']) for tag,v in sorted(aggregates.items(),key=lambda x:-x[1]['wh'])])+'\n## 根组件尺寸差异\n\n'+table(['组件','源 XML','官方','原生'],roots)+'\n## 按子项分类（互斥）\n\n'+table(['分类','数量'],categories.most_common())+f'\n共涉及 {len(affected)} 个组件。优先复验以下组件，并记录首帧、稳定后、保存重开三个时点。\n\n'+table(['组件','差异子项'],affected.most_common(12))+'\n## 全部差异\n\n'+table(['组件','ID','类型','名称','XML size','官方 x,y,w,h','原生 x,y,w,h'],[(x['source'],x['node'],x['tag'],x['name'],x['xml_size'] or '省略',','.join(x['official']),','.join(x['native'])) for x in tables['geometry']])
+    files['sweep.md']=f'''# 官方 UI 工程双端逐组件回读
+
+{len(resources)} 个文档，官方 {totals['children']} 个直接子项，按 ID 顺序成功配对 {totals['compared']} 个。初始选区数量差异 {totals['selection']} 个文档；脏标记差异 {totals['dirty']}；根尺寸差异 {totals['root']}；子项顺序或数量差异 {totals['order']}。直接子项坐标差异 {totals['xy']}，宽高差异 {totals['wh']}，其中原生宽高含 nil 的子项 {totals['nil']}。数值按精确相等比较，未施加像素容差。只测打开后同步 API 返回，不推断画布、点击或重开表现。
+
+[尺寸差异分类](geometry.md) · [逐项差异](data/geometry.jsonl) · [官方证据](evidence/sweep-official.tsv) · [原生证据](evidence/sweep-native.tsv)。原生按 50 项分段，控制台上限 64 条。对比前逐文档校验行数和索引。
+
+'''+table(['组件','官方子数','原生子数','选区 官/原生','坐标差异','尺寸差异','原生缺宽高'],summary)
+    # Attach native evidence only to the phase actually exercised by each regression.
+    checks_by_step={
+        'FLOW-I09-01':('p0_percent_page_drag_preserves_sibling_and_disk','原生回归切到第二页，拖动至 (110,70)，撤销重做、保存并核查 XML；官方同手势待验'),
+        'FLOW-I08-02':('controller_middle_page_keeps_links_and_rejects_dangling_references','原生有中间页引用保护回归；需核对官方拒绝或自动修复策略'),
+        'FLOW-I10-03':('relation_change_percent_remove_and_protect','原生有关联保护回归，需核对官方引用清理策略'),
+        'FLOW-C04-01':('resize_handles_keep_the_opposite_edge_and_limit_crossing','现有回归覆盖通常手柄越界，不能证明旋转 30° 的同手势结果'),
+        'FLOW-T04-03':('native_path_save_reopen_reedit_and_clear','路径清除有原生回归，撤销和官方重开仍需配对'),
+        'FLOW-P02-02':('branch_review_uses_ids_rechecks_both_files_and_undoes_as_one','原生分支回归复核两端文件，正式工程合并待验'),
+        'FLOW-I07-03':('controller_actions_and_list_fields_roundtrip','有列表字段回归，默认项替换时覆盖值待查'),
+        'FLOW-C03-01':('marquee_layout_keyboard_and_clipboard_round_trip','原生画布方向键非 Shift 步长为 1，撤销与焦点待核对'),
+        'FLOW-C03-02':('marquee_layout_keyboard_and_clipboard_round_trip','原生画布 Shift 步长为 10，官方步长待核对')}
+    for row in tables['features']:
+        key=row['id']
+        if key in checks_by_step:
+            test,actual=checks_by_step[key]
+            row.update(native_source=source(ws+'/tests.rs','fn '+test+'('),actual=actual,native_level='E2',test_refs=test,gap='原生相邻行为有证据，需按该步骤单独对照')
+        if key=='CMD-352':
+            row.update(native_source=source(desk+'/drafts.rs','fn save_tabs('),actual='逐标签 check_disk 并验证草稿，再依次应用属性，最后 flush_tabs；需双端验证第二标签冲突时的结果',native_level='E2')
+        if key=='TXT-FONT-MULTI':
+            row.update(native_source=source(ws+'/attributes.rs','fn attribute_changes('),actual='多选白名单含 fontSize，锁定和无 ID 对象会拒绝整组提交；相同值跳过',native_level='E2')
+    info=next((r for r in tables['properties'] if 'a#' in r['tip'] and '自动添加数字序列' in r['tip']),None)
+    if info:
+        atom('BASIC-RENAME-SERIAL','I01','多选名称 # 自动编号','BasicPropsPanel / '+info['node'],info['id'],'框选三个未锁定对象，在名称栏填 a#，核对名称与编号顺序','官方说明示例为 a0、a1、a2','通用 attribute_changes 多选白名单不含 name；单个 name 命令还要求可重命名的单选层','多选属性编辑路径不提供名称编号；独立重命名路径另验',source(ws+'/attributes.rs','fn attribute_changes('),'MISSING','P1')
+        tables['features'][-1].update(official_version='UNKNOWN',submodule='多选命名',object_type='直接子对象',impact='批量建立连续名称',notes='官方依据为控件提示，尚未实机点击')
+    # Pair the official function registry and the localized command catalogue by
+    # explicit semantics. No inference about shortcut dispatch from label matches.
+    key_to_command={
+        '0002':2,'0003':3,'0004':1,'0005':5,'0006':23,'0007':107,'0008':108,
+        '0101':174,'0102':175,'0103':176,'0104':177,'0105':178,'0106':179,
+        '0107':180,'0108':240,'0109':244,'0110':19,'0111':181,'0112':351,
+        '0113':352,'0114':353,'0115':354,'0116':38,'0118':41,'0119':37,
+        '0120':182,'0121':355,'0122':28,'0123':208,'0124':356,'0125':357,
+        '0126':358,'0127':14,'0128':15,'0129':471,'0130':472,'0132':475,'0133':478,
+        '0201':17,'0202':18,'0203':20,'0204':21,'0205':192,'0206':24,'0207':359,
+        '0208':11,'0209':470,'0301':361,'0302':238,'0303':10,'0304':362,
+        '0305':363,'0306':105,'0308':364,'0309':365,'0310':366,'0311':367,
+        '0312':368,'0313':369,'0314':370,'0315':371,'0316':310,'0320':436,'0321':139}
+    extra_commands={354:'F07',355:'V01',192:'L10',24:'L10',361:'C06'}
+    cmdindex={r['id']:r for r in tables['features']}
+    for h in tables['hotkeys']:
+        num=key_to_command.get(h['func'])
+        if num is None:continue
+        label=strings['text'+str(num)]
+        item='CMD-'+str(num)
+        if item not in cmdindex:
+            atom(item,extra_commands[num],label['zh'] or label['en'],label['section']+' / '+label['key'],label['id'],'在对应焦点执行 '+h['description'],'记录官方选项、状态及副作用','待查原生独立触发路径','快捷键管理器确认功能登记；需实际操作',actions,oe='E1',ne='E0')
+            cmdindex[item]=tables['features'][-1]
+            cmdindex[item].update(submodule='CMD',object_type='UNKNOWN',official_version='UNKNOWN',impact='日常编辑入口',notes='取证时区分功能登记和实际派发')
+        h['command_id']=item
+        cmdindex[item].update(registered_function=h['func'],registered_key=h['key'],registration_source='evidence/official.tsv')
+    for record in tables['features']:
+        if not record.get('id','').startswith('FIELD-'):continue
+        # The component path is authoritative; token matches are navigational hints only.
+        record['object_type']=record['feature'].split(' · ')[0]
+    native_files=['desktop.rs','desktop/official.rs','desktop/docks.rs','workspace.rs','workspace/attributes.rs','workspace/controllers.rs','workspace/lists.rs','workspace/plugin.rs']
+    occurrences=defaultdict(list)
+    for path in native_files:
+        symbol=''
+        for n,line in enumerate(read(SRC/path).splitlines(),1):
+            name=re.search(r'\bfn (\w+)',line)
+            if name:symbol=name[1]
+            for token in set(re.findall(r'"([a-zA-Z_]\w*)"',line)):
+                occurrences[token].append((path,n,symbol))
+    aliases={'verticalAlign':'vAlign','x':'xy','y':'xy','width':'size','height':'size','scaleX':'scale','scaleY':'scale','pivotX':'pivot','pivotY':'pivot','skewX':'skew','skewY':'skew','btnAlignCenter':'align','btnAlignRight':'align','btnAlignMiddle':'vAlign','btnAlignBottom':'vAlign'}
+    for f in tables['properties']:
+        if not f.get('candidate'):continue
+        k=aliases.get(f['name'],f['name']);hits=occurrences[k]
+        f['lookup_key']=k
+        f['lookup']={}
+        for path,n,fn in hits:
+            f['lookup'].setdefault(path,f'{fn}:{n}')
+        f['lookup_scope']='索引中限定的 8 个源文件，不证明可达性'
+    for h in tables['hotkeys']:
+        if h.get('command_id') and h['command_id'] not in cmdindex:raise ValueError(h)
+    # Audit canvas dispatch separately from global actions. The official registry
+    # provides a binding, not proof of execution in any particular focus context.
+    canvas_text=read(SRC/'desktop/stage.rs').split('fn canvas_key(',1)[1].split('fn start_rotation(',1)[0]
+    for token in ('(true, "v")','(true, "c")','(true, "a") if !m.shift','(true, "g")','self.editing.is_some()'):
+        if token not in canvas_text:raise ValueError('recheck canvas focus: '+token)
+    focus_notes={
+        '0002':'画布 Ctrl+C → copy_selection；和输入框复制分开复验',
+        '0003':'画布 Ctrl+V → paste；保存前复核副本坐标、组和关联',
+        '0004':'画布无独立 Ctrl+X 分支；先查焦点链，避免把剪切文本当作剪切图层',
+        '0005':'仅非 Shift、非按住时调用 marquee；验证隐藏层与锁定层',
+        '0006':'Ctrl+A 分支排除 Shift；需确认上层是否接管取消全选',
+        '0007':'分别在输入框有未提交文本、画布和时间轴测试撤销对象',
+        '0008':'分别在输入框和文档历史可重做时测试目标栈',
+        '0101':'确认新建组件的目标包、默认目录及模板',
+        '0111':'打开文件选择器后取消，检查资源树与工程状态',
+        '0112':'当前标签有草稿、另一标签有冲突时只保存当前',
+        '0114':'有未提交输入时关闭当前标签，检查取消路径',
+        '0115':'已有三个标签且最近访问顺序不同于排列顺序，核对目标文档',
+        '0121':'焦点分别落在画布与动效面板，检查测试入口和返回状态',
+        '0122':'在隔离副本中核对目标包、输出目录与覆盖提示',
+        '0123':'记录图集哈希，检查仅定义发布是否改写图集',
+        '0124':'分别用主键盘等号和数字键盘加号，检查缩放中心',
+        '0125':'焦点分别落在画布和数字输入，检查缩放与文本输入',
+        '0126':'核对 100% 与适合画布是否被错误合并',
+        '0129':'保留原始键字符；切换输入法后确认物理键映射及网格状态',
+        '0133':'资源库、画布分别按键，确认搜索域和焦点恢复',
+        '0201':'资源列表与图层树分别按 F2，核对被重命名对象',
+        '0301':'加载设计图后核对前景、背景切换及重开状态',
+        '0302':'多选含控制器对象后转换为组件，核查引用 ID 和撤销',
+        '0304':'画布 Ctrl+G → group_selection；验证锁定或已分组成员',
+        '0305':'画布 Ctrl+Shift+G → ungroup；验证还原成员和选区',
+        '0306':'画布 Ctrl+V 分支不检查 Shift；比较原位与普通粘贴的坐标',
+        '0317':'时间轴焦点与画布焦点各执行一次，核对删除的是帧还是对象',
+        '0318':'普通帧与已有关键帧各测试一次转换',
+        '0319':'选中多轨插入帧，核对后续关键帧的时间偏移'}
+    focus=[]
+    for h in tables['hotkeys']:
+        if not h['key']:continue
+        fid=h['func']
+        hint=focus_notes.get(fid,'需为新增按键登记焦点与验收对象')
+        h['focus_review']=hint
+        site='canvas_key 有对应路径' if fid in ('0002','0003','0005','0304','0305','0306') else '画布未定位独立分支'
+        focus.append((fid,h['key'],h['description'],site,hint))
+    refs_save=[(ws+'/tests.rs','fn buffered_structure_move_history_and_conflict('),(desk+'/stage/window_tests.rs','fs::write(&second,format!'),(desk+'/drafts.rs','fn save_tabs(')]
+    refs_save=[source(path,token) for path,token in refs_save]
+    for f in tables['features']:
+        if f['id']=='CMD-352':
+            f.update(native_level='E3',native_source=refs_save[2],native_evidence='focus-save.md',test_refs='buffered_structure_move_history_and_conflict; native_canvas_window',actual='第二标签出现外部改动时，原生批量保存拒绝写入；首个文件保持原字节，两份草稿仍脏。窗口另测冲突处理后重新保存。',gap='原生冲突样本已过；官方冲突策略、取消路径和真正写入阶段失败需独立复验',status='UNKNOWN')
+    files['focus-save.md']='# 保存冲突与快捷键焦点\n\n## 两个脏文档，第二个被外部改写\n\n原生结果：第二个文件与基线不符时，批量保存报错，第一个文件保持原字节，两份草稿仍脏。窗口用例另验证冲突后恢复磁盘基线再执行全部保存。两项均在临时工程中执行通过。该结果仅涉及提交之前发现的冲突，不证明实际写盘中途失败时的恢复行为。官方同条件取消、覆盖、合并策略尚待对照，CMD-352 总状态仍为 UNKNOWN。\n\n'+table(['层次','定位'],list(zip(['工作区冲突回归','窗口全部保存冲突场景','先检查再提交的入口'],refs_save)))+'\n在仓库根分别执行：\n\n    cargo test --offline --locked --manifest-path apps/gpui-viewer/Cargo.toml buffered_structure_move_history_and_conflict\n    cargo test --offline --locked --manifest-path apps/gpui-viewer/Cargo.toml native_canvas_window -- --ignored --test-threads=1\n\n## 当前绑定按键的逐焦点复验\n\n官方依据为 [快捷键管理器实录](evidence/official.tsv)，原生画布分发见 '+stage+'。编辑中、手势中及部分修饰键会提前返回。这里只标注画布分支，不能把未定位的按键判为全局缺失；输入区、资源库和时间轴需要单独派发验证。\n\n'+table(['函数','官方绑定','描述','原生画布','复验条件'],focus)
+    # Distinguish the observable scope of an assertion from a confirmed parity result.
+    for row in tables['features']:
+        key=row['id']
+        if key=='BIND-0005':
+            row.update(status='UNKNOWN',gap='注册为全选，官方是否包含隐藏或锁定对象未测；仅确认原生可见对象路径')
+        if key.startswith('CMD-') and '没有已审核的映射' in row['actual']:
+            row.update(native_level='E1',notes='未定位静态标题，不能排除其他入口')
+        if key.startswith('FIELD-'):
+            row['native_level']='E1'
+            row['notes']='字符串、属性白名单与控件对应关系需单独确认'
+        if key.startswith('BIND-'):
+            row['notes']='E3 只证明快捷键注册，GPUI 侧仅限定 canvas_key 分发路径'
+        if key.startswith('MENU-'):
+            row['notes']='本条对比子菜单内部名称查询，不涉及菜单点击'
+        if key.startswith(('PAIR-','SWEEP-')) or key in ('DOC-INIT','DOC-SELECT'):
+            row['notes']='仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数'
+        if row['status']=='MATCH':
+            if (row['official_level'],row['native_level'])!=('E4','E4'):raise ValueError('unpaired MATCH '+key)
+            for ref in ('native_evidence','official_evidence'):
+                if not row.get(ref) or not (OUT/row[ref]).is_file():raise ValueError('missing pair evidence '+key)
+            if row.get('model_status')!='MATCH' or not row.get('test_refs'):raise ValueError('needs paired regression '+key)
+        if row['status'] in ('MISSING','DIFFERENT','PARTIAL') and row['native_level'] not in ('E2','E3','E4'):
+            raise ValueError('unsupported native claim '+key)
+        if row['status']!='UNKNOWN' and row['official_level']=='E0':raise ValueError('no official evidence '+key)
+        if row['status']=='UNKNOWN' and '没有已审核的映射' in row['actual']:
+            row['gap']='需核对工具栏、右键、快捷键、动态菜单及其触发条件'
+    files['decisions.md']='# 已给判断的逐项证据\n\n仅展示有状态判断的条目。匹配仅指列出的同样本查询；缺失包括明确限制的插件接口。来源 ID 需在 data 目录相应索引查找，路径相对于本目录或仓库根。\n\n'+table(['编号','操作','判断','依据 官/原生','官方证据','原生证据','适用范围'],[(x['id'],x['feature'],x['status'],x['official_level']+'/'+x['native_level'],x['official_evidence'],x.get('native_evidence') or x['native_source'],x.get('notes','')) for x in tables['features'] if x['status']!='UNKNOWN'])
+    for k in legacy:
+        if not groups[k]:raise ValueError('missing legacy mapping '+k)
+    for k,v in groups.items():legacy[k]['items']=v
+    for r in tables['features']:
+        if r['official_evidence'] not in refs and not (OUT/r['official_evidence']).is_file():raise ValueError(r['id'])
+        if not (BASE/r['native_source'].split(':')[0]).is_file():raise ValueError(r['native_source'])
+        if r['status']=='MATCH' and (r['official_level']!='E4' or r['native_level']!='E4'):raise ValueError(r['id'])
+    summarize(tables,files,probe,obs,check)
+
+WORK = dict(line.split('|',1) for line in '''F08|两个进程依次改同一属性后保存，检查是否提示冲突；修改互不重叠字段后合并，检查是否保留双方改动；解决冲突后撤销一次，核对磁盘基线
+F11|重启后检查面板宽度；切换专注模式后还原选区；切换 125% DPI 检查拖拽命中
+L03|双栏切换后保持当前文件夹；缩放缩略图后比较首个可见项
+C03|方向键微调 1 像素并撤销；Shift 方向键比较步长；拖动中按 Esc 确认不记历史；按住 Alt 比较吸附
+C04|旋转 30° 后拖右下手柄测宽高；移动锚点后检查世界坐标；非等比缩放后测试左上手柄
+C05|拖入跨包未导出资源检查拒绝原因；拖入祖先组件检查循环保护
+I03|切换平铺与九宫格后核对源图边界；调整径向填充起点后重开
+I04|设置四个不同圆角后核对顶点顺序；调整描边颜色时保留透明度
+I05|删除多边形顶点至最小数量；锁住顶点后修改坐标
+I06|替换 Loader 来源后核对 URL；切换嵌套实例初始控制器页
+I07|复制列表项后单独修改其标题；树折叠后重开检查深度；更换默认项目后验证已有覆盖值
+I08|重命名控制器后检查所有 Gear；删除被动作引用的中间页；交换页面顺序检查默认页 ID；保存后重开子控制器联动；切换回原页核对前页覆盖值
+I09|百分比 GearXY 切换第二页再平移；删除 GearSize 后检查基础尺寸；绑定 GearDisplay2 并比对组合逻辑；修改 GearAnimation 帧号时保留播放位；修改 GearColor 后核对描边值；开启缓动后重开核对时长；取消绑定后撤销并核对原始页值
+I10|父组件扩宽后检查百分比关系；建立循环关系核对拒绝策略；删除被引用对象检查关联保护
+I11|设置遮罩后重开检查目标 ID；修改 hitTestSource 后运行点击测试；切换滚动方向后检查滚动条引用
+T01|指定帧率新建动效后重开；插入同一轨道同帧关键帧；删除最后关键帧检查轨道
+T02|录制模式拖动图层后检查落帧；切换往返检查结束值；设定循环次数测试中断后重入
+T03|跨轨多选后整体平移到第 0 帧；复制到已有关键帧处检查冲突；缩放多轨后撤销核对相对时间
+T04|插入二次贝塞尔控制点并重开；移动终点后检查路径坐标；清除路径再撤销
+T05|重播父动画检查子动画复位；同帧音效重复触发次数；停止父动画时检查子实例
+T06|分别采集父子实例时钟并与参考帧对齐
+V01|按钮切换按下状态并记录标题；打开下拉菜单后点空白；拖动滑块越界再释放；输入密码后切换焦点
+V02|内层滚动到底后继续滚轮；虚拟列表滚出视口再回滚检查选择；折叠树父节点检查隐藏选区
+V03|暂停序列帧后单步检查附加延迟；静音后检查帧音效
+A01|复制序列帧后替换贴图；调整帧延迟后重开
+A02|非整除宽度网格切帧；导出透明 PNG 核对边缘
+A03|调整序列帧间隔后重开；往返播放检查端点重复
+A04|单页图集修改字形水平偏移；改步进后官方重开；添加新字形时核查裁切越界；TTC 切换第二字面
+A05|换装后切换骨骼动画名；重开 Loader3D 核对皮肤名
+A06|加载二进制 skel；比对多页图集换页；检查 IK 末端位置；采样网格变形；核对遮罩裁切边界
+P01|切换分支后检查未覆盖资源回退；修改主干只读对象验证写保护
+P02|合并分支中同一字段的冲突；合并前改动磁盘检查拒绝陈旧结果
+P03|导出语言表后换行文本回导；切换缺少译文的语言检查回退
+P04|不同工程类型切换图集旋转开关；设置代码输出目录错误路径
+P05|Unity 发布时比较定义字节；CocosCreator 发布旋转图集比较 RGBA；仅发布定义时核对旧图集时间戳
+P06|合并分支发布核对覆盖优先级；独立分支发布检查主干引用
+P07|启用代码生成并核对输出文件与类名；修改组件名后检查旧代码处理策略'''.splitlines())
+
+def summarize(tables,files,probe,obs,check):
+    features=tables['features']
+    reviewed=Counter(x['status'] for x in features)
+    keys=tables['hotkeys']
+    bridge=tables['plugin-api']
+    fields=tables['properties']
+    linked=Counter(x['official_evidence'] for x in features)
+    bygroup=defaultdict(list)
+    status={'UNKNOWN','MISSING','PARTIAL','MATCH','DIFFERENT','BLOCKED','BACKEND_ONLY','UI_ONLY','READ_ONLY','EXTENSION','N/A'}
+    ids={r['id'] for r in features}
+    for r in features:
+        if not r['feature'] or not r['steps'] or not r['acceptance'] or r['status'] not in status or any(d not in ids for d in r['dependencies']):raise ValueError(r['id'])
+        r['official_version']='6.1.4' if r['official_level'] in ('E3','E4') else 'UNKNOWN'
+        for axis in ('ui','interaction','model','persistence','undo','reopen','publish','runtime'):
+            r.setdefault(axis+'_status','UNKNOWN')
+        bygroup[r['legacy_id'][0]].append(r)
+    def save(name,s):files[name]=s.strip()+'\n'
+    def md(name,title,headers,rows):save(name,'# '+title+'\n\n'+table(headers,rows))
+    names=dict(F='工程与工作台、插件',L='资源管理',C='画布与层级',I='属性、控制器和关系',T='时间轴',A='专用资源',P='分支、语言与发布',V='运行预览')
+    for k,group in sorted(bygroup.items()):
+        md('modules/'+k+'.md',names[k],['编号','旧项','操作','我方观察','差异或待查','状态','证据 官/原生','源码'],[(x['id'],x['legacy_id'],x['feature'],x['actual'],x['gap'],x['status'],x['official_level']+'/'+x['native_level'],x['native_source']) for x in group])
+    md('legacy.md','历史行到调查项（只映射，不继承完成度）',['旧 ID','范围','旧结论','调查项'],[(r['id'],r['title'],r['previous'],', '.join(r['items'])) for r in tables['legacy']])
+    md('commands.md','语言资源中的命令候选（位置和可执行性仍需校准）',['ID','文案区段','命令','GPUI 线索','检查'],[(r['id'],r['official_entry'],r['feature'],r['actual'],r['gap']) for r in features if r['id'].startswith('CMD-')])
+    md('hotkeys.md','官方当前工程快捷键定义（空值代表未绑定；非实际按键回放）',['ID','按键','功能','自定义','原生画布线索'],[(r['func'],r['key'] or '—',r['description'],r['customized'],r.get('native_hint','待查')) for r in keys])
+    md('inspectors.md','有名称的检查器控件候选（含按钮，不等于可编辑字段）',['面板','节点','名称','控件','提示','GPUI 同名词法线索','调查项'],[(Path(x['source']).stem,x['node'],x['name'],x['kind'],x['tip'],x.get('binding_hint',''),linked[x['id']]) for x in sorted(fields,key=lambda x:x['source']) if x['candidate']])
+    md('windows.md','UI 工程组件目录（包括皮肤零件、对话框子项和 Test 包）',['相对路径','包 ID + 资源 ID','设计尺寸','直接子项数'],[(x['source'],x['uid'],x['size'],x['controls']) for x in sorted(tables['windows'],key=lambda x:x['source'])])
+    md('plugins.md','插件 API 已审条目及同名线索（按类型，不把扩展当官方重载）',['官方类型','成员','状态','GPUI 说明或定位','声明'],[(x['owner'],x['member'],x['status'],x.get('scope') or x.get('native_hint') or x.get('review'),x['source']+':'+str(x['line'])) for x in bridge if x['status']!='UNKNOWN' or x.get('native_hint')])
+    md('xml.md','官方 UI 样本中观察到的 XML 键（非模式全集）',['标签','字段','出现次数','不同取值数','样本组件'],[(x['tag'],x['attribute'],x['uses'],x['distinct'],x['source']) for x in tables['xml']])
+    md('priorities.md','按生产影响排序的复验队列（含未确认的风险）',['优先级','状态','ID','验收动作','差异或阻塞'],[(x['priority'],x['status'],x['id'],x['feature'],x['gap']) for x in sorted(features,key=lambda x:(x['priority'],x['status']=='UNKNOWN',x['id']))])
+    order=[line.split('\t') for line in read(OUT/'review-order.tsv').splitlines() if line]
+    index={x['id']:x for x in features}
+    if len(set(x[0] for x in order))!=30:raise ValueError('review order must have 30 different ids')
+    md('top30.md','30 项生产风险复验顺序（UNKNOWN 仅表示待查）',['顺序','ID','状态','生产风险','复验动作'],[(i,key,index[key]['status'],impact,action) for i,(key,impact,action) in enumerate(order,1)])
+    unmapped=[]
+    for name in ('properties','strings','plugin-api','windows','controls','hotkeys'):
+        group=tables[name]
+        def mapped(x):
+            if name in ('properties','strings'):return bool(linked[x['id']])
+            if name=='hotkeys':return bool(x.get('native_hint'))
+            return x.get('status','UNKNOWN')!='UNKNOWN'
+        unmapped.append((name,len(group),sum(mapped(x) for x in group),sum(not mapped(x) for x in group)))
+    md('coverage.md','来源反查（命名节点和文案仅计直接引用；窗口与控件尚无逐项结论）',['来源','已收集','直接关联或已审','尚未直接关联或待审'],unmapped)
+    # The control inventory is broader than the candidate inspector set. Keep original
+    # IDs, labels, display dependencies and options available for manual verification.
+    areas=defaultdict(list)
+    for c in tables['controls']:
+        if c['source'].endswith(('Toolbar.xml','MenuBar.xml')):area='工具栏和菜单条'
+        elif '/dialogs/' in c['source']:area='弹窗与子模板'
+        elif '/timeline/' in c['source'].lower() or 'Transition' in c['source']:area='动效区'
+        else:area='其他 Builder 组件'
+        c['area']=area
+        if c['tip'] or c['options'] or (c['name'] and not re.fullmatch(r'n\d+(_.*)?',c['name']) and c['kind'] not in ('text','graph','image','group')):
+            areas[area].append(c)
+    files['controls.md']='# Builder 控件复核队列\n\n按所在资源分类，保留具名候选、提示和含选项的控件。隐藏条件取自源 XML，非实测。完整索引见 [controls.jsonl](data/controls.jsonl)。\n'
+    for area,cs in sorted(areas.items()):
+        files['controls.md']+='\n## '+area+'（'+str(len(cs))+'）\n\n'+table(['组件','节点','名称','控件','文案或提示','显隐绑定','选项'],[(r['source'],r['node'],r['name'],r['kind'],r['tip'] or r['title'],r['gear'] or '',r['options'] or '') for r in sorted(cs,key=lambda x:x['source'])])
+    files['sources.md']='# 来源与证据定位\n\n'+table(['证据','覆盖范围','限制'],[
+        ('[双语文案](data/strings.jsonl)','Locales/{en,zh-CN}/strings2.xml，按 name 合并','命令、提示、历史文案混合'),
+        ('[组件](windows.md)','ui/assets/*/package.xml 的 resources/component','包括 Test 和基础零件'),
+        ('[节点](data/nodes.jsonl)','组件 displayList 的直接子项；按 uid + node 定位','结构节点、图层和控件混合'),
+        ('[官方插件声明](data/plugin-api.jsonl)','plugin/LuaAPI/CS_FairyEditor_*.lua，保留成员和行号','签名存在不保证运行时可达'),
+        ('[快捷键实录](evidence/official.tsv)','官方 6.1.4 App.hotkeyManager.functions 和 GetSubMenu','只确认登记及查询，不等于键盘回放'),
+        ('[原生实现线索](data/native-menu.jsonl)','desktop/official.rs 菜单标题','未含动态插件项与右键'),
+        ('[原生按键线索](data/shortcut-sites.jsonl)','含快捷键字符串的源行','不是完整键位集合'),
+        ('[逐组件对照](sweep.md)','隔离工程双端 Lua 同步读取','未覆盖稳定后、交互编辑和发布'),
+        ('[动效严格回归](evidence/strict.md)','既有 TestView 参考采样','新一轮时钟待采集')])
+    md('registry.md','官方已登记功能与本地化命令的映射（没有默认键也保留；具体按键仍需双端回放）',['函数 ID','官方登记描述','当前快捷键','命令候选','原生复验线索'],[(h['func'],h['description'],h['key'] or '未绑定',h.get('command_id','待查'),h.get('native_hint','待复验')) for h in keys])
+    ordered=sorted((r for r in fields if r['candidate']),key=lambda r:(bool(r['lookup']),r['source'],r['node']))
+    def locations(x,category):
+        return '、'.join(f'{p} → {where}' for p,where in x['lookup'].items() if p.startswith(category)) or '未命中'
+    miss=sum(not r['lookup'] for r in ordered)
+    files['field-paths.md']=f'''# 检查器字段逐项源码导航
+
+{len(ordered)} 个命名候选中，{miss} 个在限定检索范围没有同名或已登记别名的字符串常量。先看这些行。未命中可能源于控件别名、动态构造、装饰或独立面板；命中也可能只是预览、读取或错误提示。不能用此表判断缺失或完成。
+
+源目录为 apps/gpui-viewer/src，扫描 desktop.rs、desktop/official.rs、desktop/docks.rs、workspace.rs、workspace/attributes.rs、workspace/controllers.rs、workspace/lists.rs、workspace/plugin.rs。每文件只展示首个符号及行号。别名只用于导航，尤其要核查宽高、比例、锚点的分量与组合字段。
+
+'''+table(['面板','控件','检索键','桌面候选','工作区及插件候选'],[(Path(x['source']).stem,x['name'],x['lookup_key'],locations(x,'desktop'),locations(x,'workspace')) for x in ordered])
+    summary_counts=Counter(x['status'] for x in bridge)
+    panels=defaultdict(list)
+    for x in ordered:panels[x['source']].append(x)
+    files['field-summary.md']='# 属性面板复核索引\n\n[逐控件导航](field-paths.md)。按未命中数排序，属于复验优先级，不能当作缺陷数。\n\n'+table(['组件','具名候选','桌面文件有线索','仅工作区文件有线索','无词法线索'],[(k,len(v),sum(any(p.startswith('desktop') for p in x['lookup']) for x in v),sum(bool(x['lookup']) and not any(p.startswith('desktop') for p in x['lookup']) for x in v),sum(not x['lookup'] for x in v)) for k,v in sorted(panels.items(),key=lambda kv:(-sum(not x['lookup'] for x in kv[1]),kv[0]))])
+    overview=table(['模块','调查项','已给差异判断','仍需核对'],[(f'[{names[k]}](modules/{k}.md)',len(g),sum(x['status']!='UNKNOWN' for x in g),sum(x['status']=='UNKNOWN' for x in g)) for k,g in sorted(bygroup.items())])
+    count=lambda key:len(tables[key])
+    counts=table(['索引','条数','统计边界'],[(f'[{k}](data/{k}.jsonl)',count(k),v) for k,v in {'windows':'登记的组件，不是窗口总数','nodes':'全部直接子项，含 Basic 和 Test','geometry':'坐标或宽高不同的已配对子项','controls':'Builder 非检查器的直接子节点','properties':'检查器区域直接子节点，含装饰','xml':'观察到的标签与属性组合','strings':'中英文字符串键并集','api-types':'FairyEditor 命名空间声明文件','plugin-api':'字段、方法及重载，按声明计','legacy':'原清单行','hotkeys':'官方快捷键管理器函数','native-menu':'原生菜单标题，含互斥标题','shortcut-sites':'原生快捷键相关词法线索，不作分母','features':'调查项，包括未确认假设'}.items()])
+    save('README.md',f'''# FairyGUI 6.1.4 与原生 GPUI：逐项调查
+
+基线 cbe4883 + 工作区每周活动面板。只审计编辑器，不计 Vue。原始项见 [历史映射](legacy.md)，每个旧 ID 至少拆出一条，不能据此推断范围穷尽。
+
+**{len(features)} 条调查项**：{dict(reviewed)}。包含 {sum(x['official_level']=='E0' for x in features)} 条待采样工作流步骤。官方已实测证据关联 {sum(x['official_level'] in ('E3','E4') for x in features)} 条。未给出官方功能总量或替代率。{len(keys)} 个快捷键函数中 {sum(bool(x['key']) for x in keys)} 个已绑定。
+
+{overview}
+
+优先阅读 [前 30 项生产风险](top30.md) · [反查遗漏](coverage.md) · [关键差异与复验](progress.md) · [按生产影响排序](priorities.md) · [工作流](workflows.md) · [口径](methodology.md)。
+
+[全工程同步回读](sweep.md) · [尺寸差异分类](geometry.md) · [源尺寸对照](inherited-size.md) · [分类型复验](size-cases.md) · [逐项判断](decisions.md) · [双端模型回读](paired.md) · [保存冲突和快捷键焦点](focus-save.md) · [官方命令映射](registry.md) · [命令候选](commands.md) · [快捷键实录](hotkeys.md) · [来源索引](sources.md) · [组件目录](windows.md) · [Builder 控件](controls.md) · [属性复核索引](field-summary.md) · [检查器矩阵](inspectors.md) · [插件声明对照](plugins.md) · [XML 键](xml.md)。
+
+{counts}
+
+{sum(x['candidate'] for x in fields)} 个命名控件候选中 {sum(bool(linked[x['id']]) for x in fields)} 个关联调查项。API 已明确标注状态 {sum(x['status']!='UNKNOWN' for x in bridge)} 条，剩余 {sum(x['status']=='UNKNOWN' for x in bridge)} 条。两个数字都不是功能通过率。插件 API 表和调查项部分重叠，不可相加。''')
+    for name,body in sorted(files.items()):
+        for link in re.findall(r'\]\(([^)]+)\)',body):
+            if link.endswith('.md') and link not in files and not (OUT/link).is_file():raise ValueError('missing doc '+link)
+        path=OUT/name
+        body=body.replace('\r\n','\n').replace('\r','\n')
+        if check:
+            if read(path)!=body:
+                lhs=read(path)
+                i=next((i for i,(a,b) in enumerate(zip(lhs,body)) if a!=b),min(len(lhs),len(body)))
+                raise ValueError(f'stale {path} at {i}: {lhs[i:i+25]!r} != {body[i:i+25]!r}')
+        else:
+            path.parent.mkdir(parents=True,exist_ok=True)
+            path.write_text(body,encoding='utf-8',newline='\n')

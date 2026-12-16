@@ -1,0 +1,34 @@
+doc	ui://2pshu6oiau3n2s	false	32	270	255	1
+child	0	n17	n17	4	97	80	19
+child	1	n33	n33	4	123	80	19
+child	2	n35	n35	4	149	80	19
+child	3	n42	n42	4	175	80	19
+child	4	n44	n44	126	175	80	19
+child	5	n46	n46	4	201	80	19
+child	6	n113_uebo	n113	4	227	80	19
+child	7	n60	text	5	4	260	60
+child	8	n91_jp7y	ubbEnabled	5	68	22	22
+child	9	n94_jp7y	varsEnabled	29	68	22	22
+child	10	n92_jp7y	singleLine	53	68	22	22
+child	11	n97_r1st	bold	77	68	22	22
+child	12	n98_r1st	italic	101	68	22	22
+child	13	n99_r1st	underline	125	68	22	22
+child	14	n96_jp7y	n96	175	69	1	20
+child	15	n93_jp7y	clearOnPublish	180	68	22	22
+child	16	n63	font	87	95	175	22
+child	17	n55	fontSize	87	122	nil	nil
+child	18	n56	color	87	148	nil	nil
+child	19	n58	leading	87	173	34	20
+child	20	n59	letterSpacing	209	173	34	20
+child	21	n45	autoSize	87	200	122	20
+child	22	n114_fnb6	strike	149	68	22	22
+child	23	n100_r1st	align	87	226	22	22
+child	24	n101_r1st	btnAlignCenter	111	226	22	22
+child	25	n102_r1st	btnAlignRight	135	226	22	22
+child	26	n103_r1st	verticalAlign	170	226	22	22
+child	27	n110_r1st	n110	162	228	1	20
+child	28	n104_r1st	btnAlignMiddle	194	226	22	22
+child	29	n105_r1st	btnAlignBottom	218	226	22	22
+child	30	n115_l97l	n115	87	226	153	22
+child	31	n116_ef64	inputEdit	243	69	20	20
+select	n55	1	n55	false

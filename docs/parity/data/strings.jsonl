@@ -1,0 +1,468 @@
+{"id":"STRINGS-fe51853fb29a85","key":"text1","section":"Document View","en":"Cut","zh":"剪切"}
+{"id":"STRINGS-f59ca77150a09e","key":"text10","section":"Document View","en":"Replace Element","zh":"替换元件"}
+{"id":"STRINGS-b7be9617e6ae0a","key":"text100","section":"PublishDialog","en":"File path of '{0}' is not set","zh":"'{0}'未设置文件路径"}
+{"id":"STRINGS-dae3904c3b663f","key":"text101","section":"PublishDialog","en":"File name of '{0}' is not set","zh":"'{0}'未设置文件名"}
+{"id":"STRINGS-7a69f3c0b4c86c","key":"text102","section":"WaitingDialog","en":"Trying to complete your request...","zh":"正在努力完成你的请求"}
+{"id":"STRINGS-6975178ba93bf8","key":"text103","section":"package","en":"Multiple Objects","zh":"多个对象"}
+{"id":"STRINGS-b9098331c0c3b6","key":"text104","section":"Document View","en":"Paste In Center","zh":"粘贴到中心位置"}
+{"id":"STRINGS-d1f733984962aa","key":"text105","section":"Document View","en":"Paste In Place","zh":"粘贴到当前位置"}
+{"id":"STRINGS-4b3a1e15969bbd","key":"text106","section":"Document View","en":"Assets","zh":"资源"}
+{"id":"STRINGS-652527ef4ed0da","key":"text107","section":"Document View","en":"Undo","zh":"撤销"}
+{"id":"STRINGS-26be74fc6b4dfc","key":"text108","section":"Document View","en":"Redo","zh":"重做"}
+{"id":"STRINGS-62c3f770a55dd5","key":"text109","section":"Pivot menu","en":"Center","zh":"中心"}
+{"id":"STRINGS-d1795499287417","key":"text11","section":"Document View","en":"Show In Library","zh":"在库中显示"}
+{"id":"STRINGS-d24fd60cf39aa0","key":"text110","section":"package","en":"Unable to read the package in","zh":"无法读取包在"}
+{"id":"STRINGS-d68fb3add7826c","key":"text111","section":"package","en":"Image not exists","zh":"图片不存在"}
+{"id":"STRINGS-c3828796b9e5f9","key":"text112","section":"package","en":"Resource not exists","zh":"资源不存在"}
+{"id":"STRINGS-27ad46b1cb734c","key":"text113","section":"package","en":"The specified name has been used.","zh":"指定的名称已被使用"}
+{"id":"STRINGS-f3027fd81c2688","key":"text114","section":"package","en":"Does not support fonts containing multiple textures","zh":"不支持含多个纹理的字体"}
+{"id":"STRINGS-04f7a0c4f6fd0a","key":"text115","section":"package","en":"Folder","zh":"新建文件夹"}
+{"id":"STRINGS-8f2a219ec94b6d","key":"text116","section":"package","en":"No data of action 0!","zh":"动画格式错误"}
+{"id":"STRINGS-22756b04fe271a","key":"text117","section":"project","en":"The specified location does not have a UI project!","zh":"指定的位置并没有UI项目！(项目位置应该有一个xxx.fairy文件)"}
+{"id":"STRINGS-2c408028870653","key":"text118","section":"project","en":"Custom color","zh":"自定义颜色"}
+{"id":"STRINGS-26f9743ec3b968","key":"text119","section":"project","en":"Custom font size","zh":"自定义字体大小"}
+{"id":"STRINGS-548b400e524b9a","key":"text12","section":"Document View","en":"Could not use the non export resources of other packages","zh":"无法拖入其他包的未导出资源"}
+{"id":"STRINGS-aae018ad4b6cda","key":"text120","section":"project","en":"Is not a legal package","zh":"不是合法的包"}
+{"id":"STRINGS-823b11475c3abb","key":"text121","section":"project","en":"Packages already exist, cannot cover!","zh":"包已经存在，不能覆盖！"}
+{"id":"STRINGS-5e82445fbdeda6","key":"text122","section":"PublishDialog","en":"The need for texture size over {0}x{1}.","zh":"无法打包：{2}需要的纹理大小超过{0}x{1}。"}
+{"id":"STRINGS-9d2ffdc753d196","key":"text123","section":"PublishDialog","en":"Target file has been opened, can not cover!","zh":"目标文件已被打开，无法覆盖！"}
+{"id":"STRINGS-6aaff04cafac52","key":"text124","section":"PublishDialog","en":"File format error","zh":"文件格式错误"}
+{"id":"STRINGS-1696ba07168662","key":"text125","section":"button type","en":"Check","zh":"复选按钮"}
+{"id":"STRINGS-ca26b655e083a1","key":"text126","section":"button type","en":"Radio","zh":"单选按钮"}
+{"id":"STRINGS-8dc63047e011bd","key":"text127","section":"button type","en":"Common","zh":"普通按钮"}
+{"id":"STRINGS-5bac391079fbc1","key":"text128","section":"title type","en":"Percentage","zh":"百分比"}
+{"id":"STRINGS-11ec5314fa95dd","key":"text129","section":"title type","en":"Current/Max","zh":"当前值/最大值"}
+{"id":"STRINGS-0a25907c6fdf00","key":"text13","section":"Document View","en":"Close","zh":"关闭"}
+{"id":"STRINGS-68dd1fdeb76472","key":"text130","section":"title type","en":"Current","zh":"当前值"}
+{"id":"STRINGS-cfca68d66e064e","key":"text131","section":"title type","en":"Max","zh":"最大值"}
+{"id":"STRINGS-3799c566947eea","key":"text132","section":"overflow","en":"Visible","zh":"可见"}
+{"id":"STRINGS-9b0a18365e2188","key":"text133","section":"overflow","en":"Clipped","zh":"隐藏"}
+{"id":"STRINGS-8145a174e6ce3d","key":"text134","section":"overflow","en":"Scroll","zh":"滚动"}
+{"id":"STRINGS-f22ea161e09b33","key":"text135","section":"scroll type","en":"Scroll Vertical","zh":"垂直滚动"}
+{"id":"STRINGS-68437f5b16c295","key":"text136","section":"scroll type","en":"Scroll Horizontal","zh":"水平滚动"}
+{"id":"STRINGS-459539c906d8aa","key":"text137","section":"scroll type","en":"Scroll Free","zh":"自由滚动"}
+{"id":"STRINGS-dc1ec103f2249c","key":"text138","section":"Options","en":"Default","zh":"默认"}
+{"id":"STRINGS-3a6618294d20fe","key":"text139","section":"Document View","en":"Uniform Column spacing","zh":"均匀列距"}
+{"id":"STRINGS-d2664998b4beff","key":"text14","section":"Document View","en":"Close Others","zh":"关闭其他文档"}
+{"id":"STRINGS-aa8aabd75da1fe","key":"text140","section":"extention","en":"Button","zh":"按钮"}
+{"id":"STRINGS-003854ce163e85","key":"text141","section":"extention","en":"Label","zh":"标签"}
+{"id":"STRINGS-2a816c7bb77d74","key":"text142","section":"extention","en":"ProgressBar","zh":"进度条"}
+{"id":"STRINGS-a616bcbe3e9d93","key":"text143","section":"extention","en":"ScrollBar","zh":"滚动条"}
+{"id":"STRINGS-715e636a1cb6c2","key":"text144","section":"extention","en":"Slider","zh":"滑动条"}
+{"id":"STRINGS-64397759d3c9ed","key":"text145","section":"extention","en":"ComboBox","zh":"下拉框"}
+{"id":"STRINGS-ed4b204e7ac718","key":"text146","section":"graph type","en":"Empty","zh":"空白"}
+{"id":"STRINGS-ca66a6e42ef2d6","key":"text147","section":"graph type","en":"Rectangle","zh":"矩形"}
+{"id":"STRINGS-97b9a99736ed2b","key":"text148","section":"graph type","en":"Circle","zh":"圆形"}
+{"id":"STRINGS-cee1a225020e94","key":"text149","section":"list type","en":"Single Column","zh":"单列竖排"}
+{"id":"STRINGS-d300171a9aee10","key":"text15","section":"Document View","en":"Close All","zh":"关闭所有文档"}
+{"id":"STRINGS-c03893299fd030","key":"text150","section":"list type","en":"Single Row","zh":"单行横排"}
+{"id":"STRINGS-0de0ed0dce331f","key":"text151","section":"list type","en":"Flow Horizontal","zh":"横向流动"}
+{"id":"STRINGS-17c56d8ccabf5e","key":"text152","section":"list type","en":"Flow Vertical","zh":"竖向流动"}
+{"id":"STRINGS-3d540e14c89358","key":"text153","section":"align","en":"Left","zh":"左"}
+{"id":"STRINGS-2b63ade3959110","key":"text154","section":"align","en":"Center","zh":"左右居中"}
+{"id":"STRINGS-3f0368d736f897","key":"text155","section":"align","en":"Right","zh":"右"}
+{"id":"STRINGS-9ec8d0bd63bba9","key":"text156","section":"vertical align","en":"Top","zh":"上"}
+{"id":"STRINGS-2fa6a0ee11d5b8","key":"text157","section":"vertical align","en":"Middle","zh":"上下居中"}
+{"id":"STRINGS-b46ca493aa7afa","key":"text158","section":"vertical align","en":"Bottom","zh":"下"}
+{"id":"STRINGS-110bb6638e6ec5","key":"text159","section":"loader fill","en":"Show All","zh":"等比缩放(显示全部)"}
+{"id":"STRINGS-affc52f6b073c2","key":"text16","section":"Library View","en":"Copy URL","zh":"复制URL"}
+{"id":"STRINGS-0c5f2cd305df61","key":"text160","section":"loader fill","en":"Exact Fit","zh":"自由缩放"}
+{"id":"STRINGS-dc471c05ae6c07","key":"text161","section":"Options","en":"No","zh":"否"}
+{"id":"STRINGS-ca5fd6778026c2","key":"text162","section":"Options","en":"Yes","zh":"是"}
+{"id":"STRINGS-094be813ec64f1","key":"text163","section":"gear type","en":"Display","zh":"显示"}
+{"id":"STRINGS-29ca9944e8bce3","key":"text164","section":"gear type","en":"Position (X/Y)","zh":"位置(X/Y)"}
+{"id":"STRINGS-8f37f1440160dd","key":"text165","section":"gear type","en":"Size (W/H/ScaleX/ScaleY)","zh":"大小(宽/高/ScaleX/ScaleY)"}
+{"id":"STRINGS-cfba4b943be964","key":"text166","section":"gear type","en":"Color","zh":"颜色"}
+{"id":"STRINGS-acaaa795065575","key":"text167","section":"gear type","en":"Animation","zh":"动画"}
+{"id":"STRINGS-30e922a0eda7e6","key":"text168","section":"text auto size","en":"Width+Height","zh":"宽度和高度"}
+{"id":"STRINGS-758061d05d41b4","key":"text169","section":"text auto size","en":"Height","zh":"高度"}
+{"id":"STRINGS-447a64b9fc0166","key":"text17","section":"Library View","en":"Rename","zh":"重命名"}
+{"id":"STRINGS-e6589d009d602d","key":"text170","section":"package","en":"Container","zh":"容器组件"}
+{"id":"STRINGS-2293ef66c6e4e3","key":"text171","section":"Library View","en":"Dependent query","zh":"依赖关系查询"}
+{"id":"STRINGS-49f5b20bf2b434","key":"text172","section":"ControllerEditDialog","en":"(Any Page)","zh":"(任意页面)"}
+{"id":"STRINGS-f19b17c64a0ba5","key":"text173","section":"Main View","en":"Edit","zh":"编辑"}
+{"id":"STRINGS-a04bb933c942bc","key":"text174","section":"Main View","en":"Create Component","zh":"新建组件"}
+{"id":"STRINGS-3d02ad385bf2ce","key":"text175","section":"Main View","en":"Create Button","zh":"新建按钮"}
+{"id":"STRINGS-823af89b209fec","key":"text176","section":"Main View","en":"Create Label","zh":"新建标签"}
+{"id":"STRINGS-a65c6736bf4bb3","key":"text177","section":"Main View","en":"Create ComboBox","zh":"新建下拉框"}
+{"id":"STRINGS-55dce425bf9063","key":"text178","section":"Main View","en":"Create ScrollBar","zh":"新建滚动条"}
+{"id":"STRINGS-5fa6480a9b77ed","key":"text179","section":"Main View","en":"Create ProgressBar","zh":"新建进度条"}
+{"id":"STRINGS-d5780c9ca7f962","key":"text18","section":"Library View","en":"Create Folder","zh":"新建文件夹"}
+{"id":"STRINGS-9590a7e3233c2c","key":"text180","section":"Main View","en":"Create Slider","zh":"新建滑动条"}
+{"id":"STRINGS-0e64462e7bd1fa","key":"text181","section":"Main View","en":"Import Resource","zh":"导入素材"}
+{"id":"STRINGS-4680ec93ba0d61","key":"text182","section":"Main View","en":"Dependent Query","zh":"依赖关系查询"}
+{"id":"STRINGS-45462341046e79","key":"text183","section":"Main View","en":"Strings Export And Import","zh":"字符串导入和导出"}
+{"id":"STRINGS-c7b6a0c4ad593d","key":"text184","section":"StringsFunctionDialog","en":"Select files to import","zh":"请选择导入的文件"}
+{"id":"STRINGS-6f6d50ac8dac3d","key":"text185","section":"StringsFunctionDialog","en":"Export Success","zh":"导出完成"}
+{"id":"STRINGS-34e208d9bf8372","key":"text186","section":"StringsFunctionDialog","en":"XML Files","zh":"XML文件"}
+{"id":"STRINGS-047bb125b36e1d","key":"text187","section":"StringsFunctionDialog","en":"Please save all files first","zh":"请先保存所有文件"}
+{"id":"STRINGS-df952bd4eef8a0","key":"text188","section":"StringsFunctionDialog","en":"Unable to import","zh":"无法导入"}
+{"id":"STRINGS-f25870adfd7a5f","key":"text189","section":"StringsFunctionDialog","en":"Import Success!","zh":"导入完成"}
+{"id":"STRINGS-6d5d93d262c313","key":"text19","section":"Main View","en":"Create Bitmap Font","zh":"新建位图字体"}
+{"id":"STRINGS-ac26521d8f40dd","key":"text190","section":"StringsFunctionDialog","en":"Import Success!\n    \nThe following is a warning message, but it can be ignored.","zh":"导入完成！\n    \n以下为警告信息，但可以忽略"}
+{"id":"STRINGS-6c17950e642b44","key":"text191","section":"package","en":"Component","zh":"组件"}
+{"id":"STRINGS-8642e023a51bbe","key":"text192","section":"Library View","en":"Open with Default Application","zh":"使用外部程序打开"}
+{"id":"STRINGS-84a858b25c46dd","key":"text193","section":"Library View","en":"Select Save directory","zh":"选择保存目录"}
+{"id":"STRINGS-8ca66756cdefd9","key":"text194","section":"Library View","en":"Copy Name","zh":"复制名称"}
+{"id":"STRINGS-7de9a7e11768f1","key":"text195","section":"View names","en":"Plug-In","zh":"插件"}
+{"id":"STRINGS-2d5cde26df7c7f","key":"text196","section":"project","en":"The name cannot contain character .:*?<>|/\\","zh":"名称不能包含.:*?<>|/\\字符"}
+{"id":"STRINGS-5fb14712fef6ad","key":"text197","section":"project","en":"Name can not be empty","zh":"名称不能为空"}
+{"id":"STRINGS-9d3da2eae8a072","key":"text198","section":"gear type","en":"Look (Alpha/Rot/Grayed/Touch)","zh":"外观(透明度/旋转/变灰/不可触摸)"}
+{"id":"STRINGS-4b9427772192c4","key":"text199","section":"ImportProgressDialog","en":"Importing{0}/{1}...","zh":"正在导入{0}/{1}..."}
+{"id":"STRINGS-9c7ddb895b631d","key":"text2","section":"Document View","en":"Copy","zh":"复制"}
+{"id":"STRINGS-1234f83101d573","key":"text20","section":"Library View","en":"Set Exported","zh":"设置为导出"}
+{"id":"STRINGS-46d7a7adb97d4e","key":"text200","section":"Main View","en":"Tool","zh":"工具"}
+{"id":"STRINGS-1683364b41c57b","key":"text208","section":"Main View","en":"Publish Desc Only","zh":"仅发布定义包"}
+{"id":"STRINGS-1e8fcba85210d4","key":"text209","section":"Transition","en":"Change Position","zh":"改变位置"}
+{"id":"STRINGS-214484d3b2a5b3","key":"text21","section":"Library View","en":"Set Not Exported","zh":"设置为不导出"}
+{"id":"STRINGS-1a602e642d151b","key":"text210","section":"Transition","en":"Change Size","zh":"改变大小"}
+{"id":"STRINGS-dd83ac4b93e62a","key":"text211","section":"Transition","en":"Change Alpha","zh":"改变透明度"}
+{"id":"STRINGS-a4dfbce0cccf74","key":"text212","section":"Transition","en":"Change Rotation","zh":"改变旋转"}
+{"id":"STRINGS-986cf1a9c9a1f3","key":"text213","section":"Transition","en":"Change Scale","zh":"改变缩放"}
+{"id":"STRINGS-b252401b884abc","key":"text214","section":"Transition","en":"Change Color","zh":"改变颜色"}
+{"id":"STRINGS-dbf0b049b204e0","key":"text215","section":"Transition","en":"Change Animation","zh":"改变动画"}
+{"id":"STRINGS-ba588866e8fe4d","key":"text216","section":"Transition","en":"Change Pivot","zh":"改变轴心"}
+{"id":"STRINGS-dbf6b69d61d283","key":"text217","section":"Transition","en":"Set as Key Frame","zh":"转换为关键帧"}
+{"id":"STRINGS-dd3182224306bf","key":"text218","section":"Transition","en":"Remove Frame","zh":"删除帧"}
+{"id":"STRINGS-f779ec44e4142c","key":"text219","section":"Transition","en":"Remove Timeline","zh":"删除时间轴"}
+{"id":"STRINGS-2bb627788e7787","key":"text22","section":"Library View","en":"Update Resource","zh":"更新资源"}
+{"id":"STRINGS-4a67d7292c7181","key":"text220","section":"Transition","en":"Timeline is not empty, do you want to delete it?","zh":"时间轴非空，确实要删除吗？"}
+{"id":"STRINGS-942472fae57a4f","key":"text221","section":"Transition","en":"Change Controller","zh":"设置控制器"}
+{"id":"STRINGS-dfdac10b3272d4","key":"text222","section":"Transition","en":"Play Sound","zh":"播放声音"}
+{"id":"STRINGS-0a5ae744d612b7","key":"text223","section":"Transition","en":"Play Transition","zh":"播放动效"}
+{"id":"STRINGS-d7e811ad437dec","key":"text224","section":"Transition","en":"Play Shaking","zh":"播放震动"}
+{"id":"STRINGS-d06a1383674ffa","key":"text225","section":"Transition","en":"Change Visibility","zh":"改变可见性"}
+{"id":"STRINGS-0cfc69c67ba808","key":"text226","section":"Main View","en":"Close Window","zh":"关闭窗口"}
+{"id":"STRINGS-3f437ad38988a4","key":"text227","section":"Transition","en":"Clear Key Frame","zh":"清除关键帧"}
+{"id":"STRINGS-eca7e959fcc4a3","key":"text228","section":"Main View","en":"New version {0} available, install now?","zh":"新版本{0}可用，是否立即更新？  "}
+{"id":"STRINGS-0c5916d1c12c83","key":"text229","section":"Main View","en":"Install completed, restart now?","zh":"新版本更新完毕，是否立即重启？"}
+{"id":"STRINGS-d9b190ac221c3f","key":"text23","section":"Document View","en":"Unselect All","zh":"取消全选"}
+{"id":"STRINGS-c0b1193ab26350","key":"text230","section":"baseui","en":"Open","zh":"打开"}
+{"id":"STRINGS-5b783ae0cece14","key":"text231","section":"list selection mode","en":"Single","zh":"单选"}
+{"id":"STRINGS-3a10da2bf8ee03","key":"text232","section":"list selection mode","en":"Multiple(Shift)","zh":"多选（需shift键）"}
+{"id":"STRINGS-ad4768b85e8b98","key":"text233","section":"list selection mode","en":"Multiple(Click)","zh":"多选（单击实现）"}
+{"id":"STRINGS-aa17d0c2575546","key":"text234","section":"list selection mode","en":"None","zh":"无"}
+{"id":"STRINGS-b85dbc4c37b733","key":"text235","section":"Transition","en":"Are you sure to delete the transition?","zh":"确认删除动效？"}
+{"id":"STRINGS-fa956cc999b947","key":"text236","section":"Main View","en":"Property","zh":"属性"}
+{"id":"STRINGS-68322fe19b9e4d","key":"text237","section":"ControllerEditDialog","en":"Are you sure to delete?","zh":"确认删除？"}
+{"id":"STRINGS-c7c2cd50615070","key":"text238","section":"Document View","en":"Convert To Component","zh":"转换为组件"}
+{"id":"STRINGS-471161459b027f","key":"text239","section":"baseui","en":"Can only choose pictures","zh":"只能选择图片"}
+{"id":"STRINGS-ae0d42158a6573","key":"text24","section":"Library View","en":"Reveal in Explorer","zh":"在文件管理器中打开"}
+{"id":"STRINGS-2f524da61aa705","key":"text240","section":"Main View","en":"Create PopupMenu","zh":"新建弹出菜单"}
+{"id":"STRINGS-9e2722444f9cfc","key":"text241","section":"ChooseFontDialog","en":"Abg 123","zh":"字体样式  Abg 123"}
+{"id":"STRINGS-143f9164040a7e","key":"text242","section":"DuplicateItemDialog","en":"Input new name for '{0}'","zh":"对“{0}”输入新名称"}
+{"id":"STRINGS-73a7715e95e54e","key":"text243","section":"Library View","en":"{0} results.","zh":"{0}个结果"}
+{"id":"STRINGS-c4854dde62e181","key":"text244","section":"Main View","en":"Create MovieClip","zh":"新建动画"}
+{"id":"STRINGS-cf4184ddad17ee","key":"text245","section":"Library View","en":"Move To","zh":"移动至"}
+{"id":"STRINGS-8f7e5813a00aa5","key":"text246","section":"Library View","en":"Duplicate","zh":"直接复制"}
+{"id":"STRINGS-affe19c3f4e24c","key":"text247","section":"relation props","en":"Left","zh":"左"}
+{"id":"STRINGS-ac7e3719a5cb6d","key":"text248","section":"relation props","en":"Center","zh":"中"}
+{"id":"STRINGS-12f6db16704425","key":"text249","section":"relation props","en":"Right","zh":"右"}
+{"id":"STRINGS-1b8fc02587c15f","key":"text25","section":"Library View","en":"Delete","zh":"删除"}
+{"id":"STRINGS-737238f7486c04","key":"text250","section":"relation props","en":"Top","zh":"顶"}
+{"id":"STRINGS-b1f51a07345067","key":"text251","section":"relation props","en":"Middle","zh":"中"}
+{"id":"STRINGS-46e15b2af5b801","key":"text252","section":"relation props","en":"Bottom","zh":"底"}
+{"id":"STRINGS-0f28ef656612b4","key":"text253","section":"relation props","en":"Width","zh":"宽"}
+{"id":"STRINGS-93901b75dba314","key":"text254","section":"relation props","en":"Height","zh":"高"}
+{"id":"STRINGS-0b54483e8e6273","key":"text255","section":"relation props","en":"LExt","zh":"左延展"}
+{"id":"STRINGS-7adeebe8c576b9","key":"text256","section":"relation props","en":"RExt","zh":"右延展"}
+{"id":"STRINGS-bc03feec717ef0","key":"text257","section":"relation props","en":"TExt","zh":"顶延展"}
+{"id":"STRINGS-5336320d22690b","key":"text258","section":"relation props","en":"BExt","zh":"底延展"}
+{"id":"STRINGS-80149005cee8f0","key":"text259","section":"relation props","en":"Center-Center","zh":"左右居中"}
+{"id":"STRINGS-d2472e7abf633d","key":"text26","section":"relation props","en":"None","zh":"未定义"}
+{"id":"STRINGS-7da05284522e20","key":"text260","section":"relation props","en":"Middle-Middle","zh":"上下居中"}
+{"id":"STRINGS-3912e027b92923","key":"text261","section":"Pivot menu","en":"Top Left","zh":"左上角"}
+{"id":"STRINGS-e5cbf21660dcd3","key":"text262","section":"Pivot menu","en":"Top Right","zh":"右上角"}
+{"id":"STRINGS-8cc0dd55036bba","key":"text263","section":"Pivot menu","en":"Bottom Left","zh":"左下角"}
+{"id":"STRINGS-742728ee679384","key":"text264","section":"Pivot menu","en":"Bottom Right","zh":"右下角"}
+{"id":"STRINGS-1fd7a490d0a4cf","key":"text265","section":"Transition","en":"Create Tween","zh":"创建Tween"}
+{"id":"STRINGS-002d1fc53eec1c","key":"text266","section":"Transition","en":"Remove Tween","zh":"删除Tween"}
+{"id":"STRINGS-ca17c52a25a649","key":"text267","section":"FindReferenceDialog","en":"The resource type of source and destination is not the same, cannot be replaced！","zh":"源和目标的资源类型不相同，无法替换！"}
+{"id":"STRINGS-93cf9734997c1b","key":"text268","section":"image fill method","en":"Horizontal","zh":"水平"}
+{"id":"STRINGS-2adf82351a877b","key":"text269","section":"image fill method","en":"Vertical","zh":"垂直"}
+{"id":"STRINGS-54dfcadc4b46e1","key":"text27","section":"Library View","en":"Package Settings","zh":"包设置"}
+{"id":"STRINGS-d04b24a06af9a2","key":"text270","section":"image fill method","en":"Radial90","zh":"90度"}
+{"id":"STRINGS-88fdae579e1978","key":"text271","section":"image fill method","en":"Radial180","zh":"180度"}
+{"id":"STRINGS-640f72226ae725","key":"text272","section":"image fill method","en":"Radial360","zh":"360度"}
+{"id":"STRINGS-8d232c6ae54d6c","key":"text273","section":"PublishDialog","en":"Failed to generate code for '{0}', reason: code path is not set!","zh":"未能为'{0}'发布代码，原因：代码保存路径未设置！"}
+{"id":"STRINGS-9ecbed5a99bf1a","key":"text274","section":"image fill origin","en":"Left","zh":"左"}
+{"id":"STRINGS-d1ac470853cf50","key":"text275","section":"image fill origin","en":"Right","zh":"右"}
+{"id":"STRINGS-7483ac0dbcbe08","key":"text276","section":"image fill origin","en":"Top","zh":"上"}
+{"id":"STRINGS-1d3eb3238ce7ce","key":"text277","section":"image fill origin","en":"Bottom","zh":"下"}
+{"id":"STRINGS-a22bb281ca35f9","key":"text278","section":"image fill origin","en":"TopLeft","zh":"左上"}
+{"id":"STRINGS-32223a1e342a98","key":"text279","section":"image fill origin","en":"BottomLeft","zh":"左下"}
+{"id":"STRINGS-e6a5f361ee505a","key":"text28","section":"Library View","en":"Publish","zh":"发布"}
+{"id":"STRINGS-e13118d6c90f08","key":"text280","section":"image fill origin","en":"TopRight","zh":"右上"}
+{"id":"STRINGS-7d944a6e1c128d","key":"text281","section":"image fill origin","en":"BottomRight","zh":"右下"}
+{"id":"STRINGS-af2b6c463053e7","key":"text282","section":"Button down effect","en":"Dark","zh":"变暗"}
+{"id":"STRINGS-0744b0984d107e","key":"text283","section":"Button down effect","en":"Scale","zh":"缩放"}
+{"id":"STRINGS-2422c63dbc8392","key":"text284","section":"Scroll Options","en":"Default","zh":"默认"}
+{"id":"STRINGS-01decf53aea780","key":"text285","section":"Scroll Options","en":"Enabled","zh":"启用"}
+{"id":"STRINGS-e4262fdc1a79ba","key":"text286","section":"Scroll Options","en":"Disabled","zh":"关闭"}
+{"id":"STRINGS-f91d5ae2f0ed4d","key":"text287","section":"Main View","en":"Failed to open the language file","zh":"无法打开语言文件"}
+{"id":"STRINGS-24f47140fbfb8c","key":"text288","section":"Filters","en":"Color","zh":"改变颜色"}
+{"id":"STRINGS-55074bbb5d3be2","key":"text29","section":"Library View","en":"Remove Package","zh":"删除包"}
+{"id":"STRINGS-ace43a254eb3ea","key":"text292","section":"Keyboard type","en":"ASCII","zh":"字母"}
+{"id":"STRINGS-4935ba50322382","key":"text293","section":"Keyboard type","en":"NumbersAndPunctuation","zh":"数字和标点"}
+{"id":"STRINGS-06b47ecd0a9e73","key":"text294","section":"Keyboard type","en":"URL","zh":"URL"}
+{"id":"STRINGS-728f8920b58479","key":"text295","section":"Keyboard type","en":"NumberPad","zh":"数字"}
+{"id":"STRINGS-f20a5f8ccb8806","key":"text296","section":"Keyboard type","en":"PhonePad","zh":"电话号码"}
+{"id":"STRINGS-ca7c931f997f72","key":"text297","section":"Keyboard type","en":"EMail","zh":"邮件地址"}
+{"id":"STRINGS-c9a2aaf33983dd","key":"text298","section":"Transition","en":"Insert Frame","zh":"插入帧"}
+{"id":"STRINGS-a034d7227e3c01","key":"text299","section":"Transition","en":"Copy All Frames","zh":"复制所有帧"}
+{"id":"STRINGS-325771ad41b0fa","key":"text3","section":"Document View","en":"Paste","zh":"粘贴"}
+{"id":"STRINGS-b62a2b734e373b","key":"text30","section":"Library View","en":"Are you sure to delete {0} and other {1} items?\nNote: this operation can not be recovered.","zh":"确实要删除 ‘{0}’ 等{1}个项吗？\n注意：此操作不可回退。"}
+{"id":"STRINGS-df2dbedd4e0cc8","key":"text300","section":"Transition","en":"Paste Frames","zh":"粘贴帧"}
+{"id":"STRINGS-ec6fd73329455b","key":"text301","section":"gear type","en":"Text","zh":"文本"}
+{"id":"STRINGS-897a138c6eeb60","key":"text302","section":"gear type","en":"Icon ","zh":"图标"}
+{"id":"STRINGS-e8d14c3e2c41a7","key":"text303","section":"MovieClipEditDialog","en":"SpriteSheet","zh":"Sprite表描述文件"}
+{"id":"STRINGS-78972b298c170c","key":"text304","section":"text auto size","en":"Shrink","zh":"自动收缩"}
+{"id":"STRINGS-4b3389c5c7d4f3","key":"text305","section":"Transition","en":"Change ColorFilter","zh":"改变颜色滤镜"}
+{"id":"STRINGS-004537c0ec4f77","key":"text306","section":"Transition","en":"Change Skew","zh":"改变倾斜"}
+{"id":"STRINGS-23ca33c68a6ca4","key":"text307","section":"list type","en":"Pagination","zh":"分页"}
+{"id":"STRINGS-2fa8391dc75123","key":"text308","section":"loader fill","en":"Fixed Height","zh":"等比缩放(适应高度)"}
+{"id":"STRINGS-8b1dd60670db49","key":"text309","section":"loader fill","en":"Fixed Width","zh":"等比缩放(适应宽度)"}
+{"id":"STRINGS-d46f59ddd380a7","key":"text31","section":"Library View","en":"Are you sure to delete ‘{0}’?\nNote: this operation can not be recovered.","zh":"确实要删除 ‘{0}’ 吗？\n注意：此操作不可回退。"}
+{"id":"STRINGS-ae9cc4dc47af60","key":"text310","section":"Document View","en":"Grid layout","zh":"表格排列"}
+{"id":"STRINGS-1da223a593447e","key":"text311","section":"Main View","en":"New Window","zh":"新建窗口"}
+{"id":"STRINGS-3b1d320a3f5433","key":"text312","section":"Upgrade","en":"Your project is created using a low version of the FairyGUI editor.\nIf you need to open this project in this version of the FairyGUI editor, you need to perform a data format upgrade.\nClick \"yes\" to start the upgrade, you will be asked to select a different folder to place the upgraded project.\nAfter the upgrade, the new location will be opened, and the original project will not make any changes.","zh":"你的项目是使用低版本的FairyGUI编辑器创建的。\n如果需要在此版本的FairyGUI编辑器打开此项目，需要执行一次数据格式的升级。\n点击“是”开始执行升级，你将被要求选取一个不同的文件夹放置升级后的项目。\n升级结束后将打开新位置的项目，原有的项目不会做任何修改。"}
+{"id":"STRINGS-cc8b82d9717322","key":"text313","section":"Upgrade","en":"Select upgraded project location","zh":"选择转换后的项目的保存位置"}
+{"id":"STRINGS-1908673c6d2c40","key":"text314","section":"Main View","en":"FairyGUI Project","zh":"FairyGUI项目"}
+{"id":"STRINGS-2388d83b17e712","key":"text315","section":"Upgrade","en":"Upgrading'{0}'","zh":"正在升级'{0}'"}
+{"id":"STRINGS-589282f6797d8b","key":"text316","section":"Main View","en":"XML Files","zh":"XML文件"}
+{"id":"STRINGS-1ec2603f4ab56f","key":"text317","section":"Check new version","en":"Auto","zh":"自动更新"}
+{"id":"STRINGS-9bb6ae7aa175cd","key":"text318","section":"Check new version","en":"Always Ask","zh":"询问"}
+{"id":"STRINGS-0c3332e847adce","key":"text319","section":"Check new version","en":"Disabled","zh":"关闭"}
+{"id":"STRINGS-46cbcec0f002d1","key":"text32","section":"Library View","en":"Are you sure to delete ‘{0}’?","zh":"确实要删除包 ‘{0}’ 吗？"}
+{"id":"STRINGS-833153f2ff747c","key":"text320","section":"Main View","en":"Import Resource Package","zh":"导入资源包"}
+{"id":"STRINGS-1d6db2344db280","key":"text321","section":"Main View","en":"Export Resource Package","zh":"导出资源包"}
+{"id":"STRINGS-efb10ecd2bf329","key":"text322","section":"View names","en":"Transitions","zh":"动效"}
+{"id":"STRINGS-5ea7bb7c59210c","key":"text323","section":"Document View","en":"Same names found: {0}","zh":"发现元件名字相同：{0}"}
+{"id":"STRINGS-0219255865b1f1","key":"text324","section":"Document View","en":"No messages or warnings.","zh":"当前文档没有提示或警告。"}
+{"id":"STRINGS-7bab4986e13c3e","key":"text325","section":"Document View","en":"Convert To Bitmap","zh":"转换为位图"}
+{"id":"STRINGS-4544c9edc3c2f4","key":"text326","section":"ChildObjectInput","en":"An object of this type cannot be set","zh":"不能设置为此类型的对象"}
+{"id":"STRINGS-bb66c61fd7c1ef","key":"text327","section":"PublishDialog","en":"Publish path is empty or not correct!","zh":"未填写发布路径或错误的发布路径"}
+{"id":"STRINGS-007600db758143","key":"text328","section":"Children render order","en":"Ascent","zh":"升序"}
+{"id":"STRINGS-1d07d66a0d3aaf","key":"text329","section":"Children render order","en":"Descent","zh":"降序"}
+{"id":"STRINGS-b46f03ab498ec1","key":"text33","section":"Library View","en":"Are you sure to move '{0}' and other {1} items to '{2}'?","zh":"确实要移动 ‘{0}’ 等{1}个项到包 ‘{2}’ 吗？"}
+{"id":"STRINGS-6de0e045938eed","key":"text330","section":"Children render order","en":"Arch","zh":"拱形"}
+{"id":"STRINGS-4594121a590b50","key":"text331","section":"Options","en":"(None)","zh":"(无)"}
+{"id":"STRINGS-f1ab96884f43ba","key":"text334","section":"Library View","en":"Add To Favorites","zh":"加入收藏"}
+{"id":"STRINGS-1fe2bc440209cd","key":"text335","section":"Library View","en":"Remove From Favorites","zh":"取消收藏"}
+{"id":"STRINGS-8709cdc54be73a","key":"text336","section":"Library View","en":"Paste All","zh":"粘贴全部"}
+{"id":"STRINGS-8a6c0c0f8b36d0","key":"text337","section":"ControllerEditDialog","en":"Play Transition","zh":"播放动效"}
+{"id":"STRINGS-668ef17bb10224","key":"text338","section":"ControllerEditDialog","en":"Switch other controller","zh":"改变其他控制器页面"}
+{"id":"STRINGS-e5405fa11d11e2","key":"text339","section":"Main View","en":"Import Standard Package","zh":"导入内置资源包"}
+{"id":"STRINGS-f48089aaee8ec1","key":"text34","section":"Main View","en":"Create Project","zh":"新建项目"}
+{"id":"STRINGS-d7516207142369","key":"text340","section":"Transition","en":"Change Target","zh":"更改目标对象"}
+{"id":"STRINGS-8ccda4ee60d014","key":"text341","section":"PublishDialog","en":"Code path is empty or not correct!","zh":"未填写代码发布路径或错误的代码发布路径"}
+{"id":"STRINGS-ecd829f31fee7e","key":"text342","section":"loader fill","en":"No Border","zh":"等比缩放(无边框)"}
+{"id":"STRINGS-55df0f18a1ba95","key":"text343","section":"project","en":"Default font","zh":"默认字体"}
+{"id":"STRINGS-a4684be58bbe54","key":"text344","section":"package","en":"Component creation of '{0}' is recursive","zh":"创建组件'{0}'时出现循环嵌套！"}
+{"id":"STRINGS-f66c07d744cca3","key":"text345","section":"PreferencesDialog","en":"Blank","zh":"未定义"}
+{"id":"STRINGS-4bb0c609d5f18c","key":"text346","section":"PublishDialog","en":"please check the path","zh":"检查发布路径"}
+{"id":"STRINGS-377c5ec45bd874","key":"text347","section":"PreferencesDialog","en":"Are you sure to reset all to default?","zh":"确实要恢复默认设置吗？"}
+{"id":"STRINGS-37b9463bf9b391","key":"text348","section":"PreferencesDialog","en":"(Main Menu) ","zh":"（主菜单）"}
+{"id":"STRINGS-56dd120acba93f","key":"text349","section":"PreferencesDialog","en":"(Library Panel) ","zh":"（库面板）"}
+{"id":"STRINGS-0ee6f4cddda40c","key":"text35","section":"Main View","en":"Open Project","zh":"打开项目"}
+{"id":"STRINGS-ff45a880e2fcec","key":"text350","section":"PreferencesDialog","en":"(Document) ","zh":"（组件编辑）"}
+{"id":"STRINGS-87bc8db4d9ffa5","key":"text351","section":"Document View","en":"Save Document","zh":"保存文档"}
+{"id":"STRINGS-2092547ebd4247","key":"text352","section":"Document View","en":"Save All Documents","zh":"保存所有文档"}
+{"id":"STRINGS-09105595eae1c3","key":"text353","section":"Document View","en":"Close Document","zh":"关闭当前文档"}
+{"id":"STRINGS-68261fb4c2ea81","key":"text354","section":"Document View","en":"Back To Previous","zh":"打开前一个文档"}
+{"id":"STRINGS-2cdbb6917772f6","key":"text355","section":"Document View","en":"Test","zh":"测试"}
+{"id":"STRINGS-60f0660f4c3132","key":"text356","section":"Document View","en":"Zoom In","zh":"放大舞台"}
+{"id":"STRINGS-7111c6984f35fa","key":"text357","section":"Document View","en":"Zoom Out","zh":"缩小舞台"}
+{"id":"STRINGS-8e5fc388eec6c2","key":"text358","section":"Document View","en":"Restore Scale","zh":"重置舞台比例"}
+{"id":"STRINGS-be77305e320269","key":"text359","section":"Library View","en":"Collapse All","zh":"全部折叠"}
+{"id":"STRINGS-af2fb0e66b6783","key":"text36","section":"Main View","en":"Close Project","zh":"关闭项目"}
+{"id":"STRINGS-1018ae5fb392ae","key":"text360","section":"Library View","en":"Find","zh":"查找"}
+{"id":"STRINGS-d96379fdb6dd0d","key":"text361","section":"Document View","en":"Change the layer of design drawings","zh":"调整设计图层次"}
+{"id":"STRINGS-6068557c8811c9","key":"text362","section":"Document View","en":"Group","zh":"组合"}
+{"id":"STRINGS-b61858ecaffc39","key":"text363","section":"Document View","en":"Ungroup","zh":"取消组合"}
+{"id":"STRINGS-4a1b4ad702caec","key":"text364","section":"Document View","en":"Align Left","zh":"左对齐"}
+{"id":"STRINGS-0c83ef61311c00","key":"text365","section":"Document View","en":"Align Center","zh":"左右居中对齐"}
+{"id":"STRINGS-bca4997c1bd1d8","key":"text366","section":"Document View","en":"Align Right","zh":"右对齐"}
+{"id":"STRINGS-b2349ecf9d3ab4","key":"text367","section":"Document View","en":"Align Top","zh":"上对齐"}
+{"id":"STRINGS-6f3d3f320766e4","key":"text368","section":"Document View","en":"Align Middle","zh":"上下居中对齐"}
+{"id":"STRINGS-7449c2f8da7d07","key":"text369","section":"Document View","en":"Align Bottom","zh":"下对齐"}
+{"id":"STRINGS-b0d9527b5433ff","key":"text37","section":"Main View","en":"Project Settings","zh":"项目设置"}
+{"id":"STRINGS-5c1bf12b81e914","key":"text370","section":"Document View","en":"Same Width","zh":"相同宽度"}
+{"id":"STRINGS-a351521416fea2","key":"text371","section":"Document View","en":"Same Height","zh":"相同高度"}
+{"id":"STRINGS-fb9d3f80d68205","key":"text372","section":"Main View","en":"Open big text edit form","zh":"打开大文本编辑窗口"}
+{"id":"STRINGS-7e90adbbe27833","key":"text373","section":"Main View","en":"Documentation","zh":"教程"}
+{"id":"STRINGS-09293cb6fcf23d","key":"text374","section":"Main View","en":"Report Issue","zh":"技术支持"}
+{"id":"STRINGS-aa4ddd98e65c8f","key":"text375","section":"Main View","en":"Upgrade to Pro Version","zh":"升级为专业版"}
+{"id":"STRINGS-bfa163591fe19b","key":"text376","section":"PublishDialog","en":"The animation '{0}' is automatically published to different atlas pages, which causes runtime display errors. Please adjust manually.","zh":"动画'{0}'被自动发布到了不同的纹理集页面上，这会导致运行时显示错误。你可以双击动画，通过调整它的纹理集属性解决此问题。"}
+{"id":"STRINGS-f3a56ac2ab5878","key":"text377","section":"Options","en":"Restore to default","zh":"重置为默认值"}
+{"id":"STRINGS-d5d6b2ec9a6d49","key":"text378","section":"PublishDialog","en":"{0} items are excluded.","zh":"{0}个资源已被排除"}
+{"id":"STRINGS-b4a5264009e01d","key":"text379","section":"Transition","en":"Change Text","zh":"改变文本"}
+{"id":"STRINGS-818681492b760b","key":"text38","section":"Main View","en":"Create Package","zh":"新建包"}
+{"id":"STRINGS-1662f3813f4606","key":"text380","section":"Transition","en":"Change Icon","zh":"改变图标"}
+{"id":"STRINGS-89d79c42c023d1","key":"text381","section":"Main View","en":"Create Window Frame","zh":"新建窗口框架"}
+{"id":"STRINGS-dbe811ceccd085","key":"text382","section":"Document View","en":"Exchange Position","zh":"交换位置"}
+{"id":"STRINGS-102b5b2cd24ac3","key":"text383","section":"graph type","en":"Regular Polygon","zh":"正多边形"}
+{"id":"STRINGS-88596c4626d4fb","key":"text384","section":"graph type","en":"Polygon","zh":"多边形"}
+{"id":"STRINGS-127469843d72b2","key":"text385","section":"Inspector title","en":"Basic","zh":"基本"}
+{"id":"STRINGS-2ae21ec532123b","key":"text386","section":"Inspector title","en":"Button","zh":"按钮"}
+{"id":"STRINGS-eb0c1703149ad3","key":"text387","section":"Inspector title","en":"ComboBox","zh":"下拉框"}
+{"id":"STRINGS-d48ab904ce27bc","key":"text388","section":"Inspector title","en":"Component","zh":"组件"}
+{"id":"STRINGS-f43252b3bca02e","key":"text389","section":"Inspector title","en":"Effect","zh":"效果"}
+{"id":"STRINGS-1241ba11deb084","key":"text39","section":"Main View","en":"Import Package","zh":"导入包"}
+{"id":"STRINGS-0935f9450997aa","key":"text390","section":"Inspector title","en":"Etc","zh":"其它"}
+{"id":"STRINGS-01fe8c0716f7e7","key":"text391","section":"Inspector title","en":"Control","zh":"属性控制"}
+{"id":"STRINGS-1522cff9c52974","key":"text392","section":"Inspector title","en":"Graphics","zh":"图形"}
+{"id":"STRINGS-770a54a295753a","key":"text393","section":"Inspector title","en":"Group","zh":"组"}
+{"id":"STRINGS-509f79648c0fd7","key":"text394","section":"Inspector title","en":"Image","zh":"图片"}
+{"id":"STRINGS-45239e58cc7e24","key":"text395","section":"Inspector title","en":"Label","zh":"标签"}
+{"id":"STRINGS-bc7b5d0f5ac91f","key":"text396","section":"Inspector title","en":"List","zh":"列表"}
+{"id":"STRINGS-9b4b43fead0c48","key":"text397","section":"Inspector title","en":"Loader","zh":"装载器"}
+{"id":"STRINGS-9ac761412d2c26","key":"text398","section":"Inspector title","en":"MovieClip","zh":"动画"}
+{"id":"STRINGS-9d4b492072c873","key":"text399","section":"Inspector title","en":"ProgressBar","zh":"进度条"}
+{"id":"STRINGS-c734378db928cb","key":"text4","section":"Document View","en":"Delete","zh":"删除"}
+{"id":"STRINGS-44eb8ef1a94841","key":"text40","section":"gear type","en":"Font Size","zh":"字体大小"}
+{"id":"STRINGS-c1d7f8996a0016","key":"text400","section":"Inspector title","en":"Relations","zh":"关联"}
+{"id":"STRINGS-446da01edc510d","key":"text401","section":"Inspector title","en":"RichText","zh":"富文本"}
+{"id":"STRINGS-c65a898b38dd12","key":"text402","section":"Inspector title","en":"ScrollBar","zh":"滚动条"}
+{"id":"STRINGS-e83591fce3a4a5","key":"text403","section":"Inspector title","en":"Slider","zh":"滑动条"}
+{"id":"STRINGS-f8cdafcb77af2a","key":"text404","section":"Inspector title","en":"SWF","zh":"SWF"}
+{"id":"STRINGS-61a2aafc6df4db","key":"text405","section":"Inspector title","en":"Text","zh":"文本"}
+{"id":"STRINGS-6cd9bf9aadd82a","key":"text406","section":"Inspector title","en":"Frame","zh":"帧"}
+{"id":"STRINGS-2136556fe53faa","key":"text407","section":"Inspector title","en":"Transition","zh":"动效"}
+{"id":"STRINGS-073ab269e01450","key":"text408","section":"Inspector title","en":"Design Image","zh":"设计图"}
+{"id":"STRINGS-68a7378394bbe5","key":"text409","section":"View names","en":"Library","zh":"资源库"}
+{"id":"STRINGS-377538a9d28404","key":"text41","section":"Main View","en":"Publish Settings","zh":"发布设置"}
+{"id":"STRINGS-30807240e0b9f7","key":"text410","section":"View names","en":"Inspector","zh":"检查器"}
+{"id":"STRINGS-5fabb8dbbab8f5","key":"text411","section":"View names","en":"Timeline","zh":"时间轴"}
+{"id":"STRINGS-46a2594a6643a7","key":"text412","section":"View names","en":"Hierarchy","zh":"显示列表"}
+{"id":"STRINGS-5488b56391c4a6","key":"text413","section":"View names","en":"Preview","zh":"预览"}
+{"id":"STRINGS-c564a4d316d375","key":"text414","section":"View names","en":"View","zh":"视图"}
+{"id":"STRINGS-218d686b33460c","key":"text415","section":"Inspector title","en":"Frame Value","zh":"帧数据"}
+{"id":"STRINGS-56ae72ad478ab6","key":"text416","section":"Library View","en":"Edit Groups","zh":"编辑分组"}
+{"id":"STRINGS-7ac1aefc9ec9af","key":"text417","section":"Library View","en":"All Packages","zh":"所有包"}
+{"id":"STRINGS-367397ca6ae11b","key":"text418","section":"Library View","en":"New Group","zh":"新的分组"}
+{"id":"STRINGS-4da17eee07ec20","key":"text419","section":"Library View","en":"Trunk","zh":"主干"}
+{"id":"STRINGS-7a592075c914b3","key":"text42","section":"Main View","en":"Preferences","zh":"首选项"}
+{"id":"STRINGS-d168f1a05f7932","key":"text420","section":"Library View","en":"New Branch","zh":"创建分支"}
+{"id":"STRINGS-8b81ca4d326ff5","key":"text421","section":"Library View","en":"Current project has no branches!","zh":"当前项目没有分支!"}
+{"id":"STRINGS-0e01a47480186b","key":"text422","section":"Library View","en":"Please switch to branches first!","zh":"请先切换项目到分支!"}
+{"id":"STRINGS-da26c0c10c722a","key":"text423","section":"Library View","en":"Branch","zh":"分支"}
+{"id":"STRINGS-03fec5ddf12ff4","key":"text424","section":"View names","en":"Favorties","zh":"收藏夹"}
+{"id":"STRINGS-f97fd957378ed5","key":"text425","section":"View names","en":"Search","zh":"搜索"}
+{"id":"STRINGS-5a1bbcf84936ed","key":"text426","section":"View names","en":"Console","zh":"控制台"}
+{"id":"STRINGS-eacd2bffb8e719","key":"text427","section":"Main View","en":"Welcome","zh":"欢迎页"}
+{"id":"STRINGS-49c56d247c0c9c","key":"text428","section":"Document View","en":"Close to the Right","zh":"关闭右侧文档"}
+{"id":"STRINGS-f20697e573e21b","key":"text429","section":"ControllerEditDialog","en":"(Same Index Page)","zh":"(相同索引的页面)"}
+{"id":"STRINGS-322a6734c5746b","key":"text43","section":"Main View","en":"File","zh":"文件"}
+{"id":"STRINGS-16fa0ba9516c14","key":"text430","section":"ControllerEditDialog","en":"(Same Name Page)","zh":"(相同名称的页面)"}
+{"id":"STRINGS-8b8601d8cf4970","key":"text431","section":"Inspector title","en":"Custom Property","zh":"自定义属性"}
+{"id":"STRINGS-b29260e5a723ce","key":"text432","section":"Main View","en":"Open Recent","zh":"最近打开项目"}
+{"id":"STRINGS-fbfe2cb253a79e","key":"text433","section":"Library View","en":"My Workspace(Local)","zh":"我的工作区(本地)"}
+{"id":"STRINGS-9fb1f769868f93","key":"text434","section":"View names","en":"Reference","zh":"引用"}
+{"id":"STRINGS-85507c9e2a82f1","key":"text435","section":"Library View","en":"Are you sure to rename the branch?","zh":"确实要重名名分支吗?"}
+{"id":"STRINGS-e3df4e9c60053a","key":"text436","section":"Document View","en":"Uniform Row Spacing","zh":"均匀行距"}
+{"id":"STRINGS-47499669e6a593","key":"text437","section":"Library View","en":"Resources that cannot operate on different packages at the same time","zh":"不能同时操作不同包的资源"}
+{"id":"STRINGS-bfeabff2586f04","key":"text438","section":"PublishDialog","en":"Alone","zh":"单独发布的资源"}
+{"id":"STRINGS-772c26e6b52871","key":"text439","section":"atlas","en":"Multiple Of 4","zh":"4的倍数"}
+{"id":"STRINGS-8db952ed14e499","key":"text44","section":"Main View","en":"About","zh":"关于"}
+{"id":"STRINGS-dafa5e9ef6b041","key":"text440","section":"Inspector title","en":"Bounds","zh":"包围"}
+{"id":"STRINGS-42e5fd031ea3ad","key":"text441","section":"Inspector title","en":"List Item","zh":"列表项目"}
+{"id":"STRINGS-1a7972983ebded","key":"text442","section":"Preview View","en":"Preview Components","zh":"为组件生成预览"}
+{"id":"STRINGS-320cbe0e7b3ecd","key":"text443","section":"Document View","en":"Add Point","zh":"增加点"}
+{"id":"STRINGS-ee025981d16313","key":"text444","section":"Document View","en":"Remove Point","zh":"删除点"}
+{"id":"STRINGS-c8e6a573c5f704","key":"text445","section":"Document View","en":"Smooth","zh":"平滑"}
+{"id":"STRINGS-873bfc42455c3d","key":"text446","section":"ProjectSettingsDialog","en":"New branch name","zh":"新分支名称"}
+{"id":"STRINGS-fda58b28cf4c97","key":"text447","section":"ProjectSettingsDialog","en":"Branch with the same name is already exists.","zh":"同名分支已存在"}
+{"id":"STRINGS-e491b0f213d487","key":"text448","section":"ProjectSettingsDialog","en":"Are you sure to delete branch '{0}'?","zh":"是否要删除分支'{0}'"}
+{"id":"STRINGS-a46d12bbda2ea6","key":"text449","section":"Document View","en":"Quit","zh":"退出"}
+{"id":"STRINGS-29a22113acdf78","key":"text45","section":"Main View","en":"Help","zh":"帮助"}
+{"id":"STRINGS-9763c80bc0db88","key":"text450","section":"AboutDialog","en":"Professional Edition","zh":"专业版"}
+{"id":"STRINGS-c24eacb8555ef8","key":"text451","section":"AboutDialog","en":"Community Edition","zh":"社区版"}
+{"id":"STRINGS-8638a1b74a44f4","key":"text452","section":"AboutDialog","en":"Subscription up to","zh":"订阅至"}
+{"id":"STRINGS-c86ce0e5dda0c9","key":"text453","section":"AboutDialog","en":"Expired","zh":"已过期"}
+{"id":"STRINGS-cd9b8c646bf0be","key":"text454","section":"AboutDialog","en":"License key is invalid!","zh":"注册码不正确"}
+{"id":"STRINGS-eab2b735a6eaee","key":"text455","section":"AboutDialog","en":"License key is expired!","zh":"注册码已过期"}
+{"id":"STRINGS-7699a3b2c7c7a4","key":"text456","section":"Misc","en":"Select Path","zh":"选择保存位置"}
+{"id":"STRINGS-8ab032ba046489","key":"text457","section":"Document View","en":"Replace group not allowed, skipped","zh":"不允许替换组，已跳过"}
+{"id":"STRINGS-eb5b942434a580","key":"text458","section":"Inspector title","en":"InputText","zh":"输入文本"}
+{"id":"STRINGS-2a4000b186ed1f","key":"text459","section":"Misc","en":"The project is already open in another window","zh":"该项目已在另外的窗口中打开"}
+{"id":"STRINGS-07517156fd0f88","key":"text46","section":"Main View","en":"Import Resources","zh":"导入资源到包"}
+{"id":"STRINGS-9a012522be4f51","key":"text460","section":"Misc","en":"Are you sure you want to revoke the authorization?","zh":"确实要撤回授权吗？"}
+{"id":"STRINGS-661995178b4ed4","key":"text461","section":"Inspector title","en":"Model/Particals","zh":"模型/特效"}
+{"id":"STRINGS-1bca5fa19bb84e","key":"text462","section":"Misc","en":"Png compression tool is not set, please configure external tools in the preferences dialog first. You can download it from: {0}","zh":"PNG压缩工具未配置，请先在“首选项”对话框配置外部工具。工具下载地址：{0}"}
+{"id":"STRINGS-951567054f92d2","key":"text463","section":"Misc","en":"Find Unused Resources","zh":"查找未使用资源"}
+{"id":"STRINGS-d29cdb056d6892","key":"text464","section":"Misc","en":"{0} packages selected","zh":"已选择{0}个包"}
+{"id":"STRINGS-c49c2e8c1fe36a","key":"text465","section":"Misc","en":"Find Duplicate Resources","zh":"查找重复的资源"}
+{"id":"STRINGS-cf124660024f54","key":"text466","section":"Misc","en":"Please choose more than one resources to merge","zh":"请选定多于一个需要合并的资源"}
+{"id":"STRINGS-aa14ce27bceac4","key":"text467","section":"ToggleColorSpaceDialog","en":"Toggle Color Space","zh":"切换颜色空间"}
+{"id":"STRINGS-da503350fec6db","key":"text468","section":"ToggleColorSpaceDialog","en":"The color space has been switched. Do you want to restart now?","zh":"颜色空间已切换完毕，是否立刻重启？"}
+{"id":"STRINGS-7ed0bc12a9b112","key":"text469","section":"PreferencesDialog","en":"Some settings need to be restarted to take effect. Do you want to restart now?","zh":"部分设置需要重启才生效，是否立刻重启？"}
+{"id":"STRINGS-33359925e7cd9e","key":"text47","section":"Main View","en":"All Resource Files","zh":"所有资源文件"}
+{"id":"STRINGS-c808a7aa983e18","key":"text470","section":"Library View","en":"Locate Current Document","zh":"定位当前文档"}
+{"id":"STRINGS-473d498600ab60","key":"text471","section":"Main View","en":"Toggle show grid","zh":"切换显示网格"}
+{"id":"STRINGS-4a1ed1d4ec324a","key":"text472","section":"Main View","en":"Toggle snap to grid","zh":"切换贴近到网格"}
+{"id":"STRINGS-5bb688ba099fbc","key":"text473","section":"Misc","en":"Reload all plugins","zh":"重新载入所有插件"}
+{"id":"STRINGS-ae33447c51c8f6","key":"text474","section":"text auto size","en":"Ellipsis","zh":"显示省略号"}
+{"id":"STRINGS-ce3ec4b664aa06","key":"text475","section":"Main View","en":"Revert File","zh":"还原文件"}
+{"id":"STRINGS-89789c09993b20","key":"text476","section":"relation props","en":"Paste(Override)","zh":"粘贴（覆盖）"}
+{"id":"STRINGS-ebb247e71e013b","key":"text477","section":"relation props","en":"Paste(Append)","zh":"粘贴（追加）"}
+{"id":"STRINGS-7462baf00fd602","key":"text478","section":"Main View","en":"Quick Find","zh":"快速查找"}
+{"id":"STRINGS-d1ed8b6b8a331b","key":"text479","section":"Main View","en":"Release Notes","zh":"发行说明"}
+{"id":"STRINGS-730dd6c7e5b83a","key":"text48","section":"Main View","en":"All Files","zh":"所有文件"}
+{"id":"STRINGS-f560adb3c7da30","key":"text480","section":"","en":"","zh":""}
+{"id":"STRINGS-4f5c88586c3da0","key":"text49","section":"Main View","en":"All Image Files","zh":"图片文件"}
+{"id":"STRINGS-218109cb82d13f","key":"text5","section":"Document View","en":"Select All","zh":"全选"}
+{"id":"STRINGS-21dc049d395819","key":"text50","section":"Main View","en":"Flash SWF","zh":"Flash动画文件"}
+{"id":"STRINGS-f5d0a8c90a2ec5","key":"text51","section":"Main View","en":"Animation Files","zh":"动画文件"}
+{"id":"STRINGS-b460c6bc73986a","key":"text52","section":"Main View","en":"Font Files","zh":"字体文件"}
+{"id":"STRINGS-51b21f456ca196","key":"text53","section":"Main View","en":"Media Files","zh":"声音文件"}
+{"id":"STRINGS-b7011c624b3091","key":"text54","section":"Main View","en":"Update Resource","zh":"更新资源"}
+{"id":"STRINGS-c601bd4115fc2a","key":"text55","section":"Main View","en":"Import failed","zh":"导入失败"}
+{"id":"STRINGS-c3d652674ffb62","key":"text56","section":"Main View","en":"Select Package","zh":"选择包"}
+{"id":"STRINGS-9aa9727bca6ff6","key":"text57","section":"Preview View","en":"Resource Size","zh":"资源大小"}
+{"id":"STRINGS-daa38a5731c0ea","key":"text58","section":"baseui","en":"Select All","zh":"全选"}
+{"id":"STRINGS-968edfbe99332a","key":"text59","section":"baseui","en":"Select None","zh":"全不选"}
+{"id":"STRINGS-2446c7171ff608","key":"text6","section":"Document View","en":"Arrange Top","zh":"移至顶层"}
+{"id":"STRINGS-877f6dd0afe8f0","key":"text60","section":"baseui","en":"Select Reversed","zh":"反向选择"}
+{"id":"STRINGS-97aa04da55287c","key":"text61","section":"baseui","en":"Drag from Library","zh":"从库中拖拽到此"}
+{"id":"STRINGS-8634cb445e16cc","key":"text62","section":"baseui","en":"Show in Library","zh":"在库中显示"}
+{"id":"STRINGS-2ae444bda45e02","key":"text63","section":"baseui","en":"Copy URL","zh":"复制URL"}
+{"id":"STRINGS-45c7e905f8c5b6","key":"text64","section":"baseui","en":"Clear","zh":"清除"}
+{"id":"STRINGS-8e8acb0ef55862","key":"text65","section":"ControllerEditDialog","en":"Create Controller","zh":"新建控制器"}
+{"id":"STRINGS-9ddd694a5022ff","key":"text66","section":"ControllerEditDialog","en":"Edit Controller","zh":"修改控制器"}
+{"id":"STRINGS-a609edcfa82055","key":"text67","section":"Main View","en":"Check for Updates","zh":"检查更新"}
+{"id":"STRINGS-dd2f7192bda1a5","key":"text68","section":"Main View","en":"Currently the latest version","zh":"已经是最新版本"}
+{"id":"STRINGS-a016911acfc32f","key":"text69","section":"ExportPackageDialog","en":"Export failed!","zh":"导出失败！"}
+{"id":"STRINGS-1fa5932bc51e6a","key":"text7","section":"Document View","en":"Arrange Up","zh":"上移一层"}
+{"id":"STRINGS-cc7ed9e5b0c97c","key":"text70","section":"CreateFontDialog","en":"Font","zh":"字体"}
+{"id":"STRINGS-601ae9196d648c","key":"text71","section":"CreateMovieClipDialog","en":"MovieClip","zh":"动画"}
+{"id":"STRINGS-e285532b586feb","key":"text72","section":"CreatePackageDialog","en":"Create package failed","zh":"创建包失败"}
+{"id":"STRINGS-accbe85f18d177","key":"text73","section":"CreateProjectDialog","en":"Create project failed","zh":"创建项目失败"}
+{"id":"STRINGS-d120be935a8463","key":"text74","section":"CreateProjectDialog","en":"Select Project Location","zh":"选择项目路径"}
+{"id":"STRINGS-cae51bd7e42bbd","key":"text75","section":"DownloadDialog","en":"Download new version failed","zh":"下载新版本失败！"}
+{"id":"STRINGS-d0fd7666003094","key":"text76","section":"Document View","en":"Can not put the components themselves","zh":"不能把组件放入自身"}
+{"id":"STRINGS-cd8edec755354f","key":"text77","section":"Document View","en":"Create failed","zh":"创建失败"}
+{"id":"STRINGS-9b94e9100ad4e0","key":"text78","section":"FontEditDialog","en":"Can only choose pictures","zh":"只能拖入图片！"}
+{"id":"STRINGS-5a767078b38446","key":"text79","section":"FontEditDialog","en":"Can only choose resources in same package","zh":"只能拖入本包的资源！"}
+{"id":"STRINGS-a5a0dc909f4c05","key":"text8","section":"Document View","en":"Arrange Down","zh":"下移一层"}
+{"id":"STRINGS-fa4b20460242b7","key":"text80","section":"atlas","en":"Default","zh":"默认"}
+{"id":"STRINGS-e98db08f78f330","key":"text81","section":"atlas","en":"Alone","zh":"单独"}
+{"id":"STRINGS-47401824eb23d5","key":"text82","section":"gear type","en":"Display-2","zh":"显示-2"}
+{"id":"STRINGS-35996bc9e35a3b","key":"text83","section":"Main View","en":"Quit FairyGUI","zh":"退出 FairyGUI 编辑器"}
+{"id":"STRINGS-3915a73c65d60a","key":"text84","section":"Main View","en":"FairyGUI Editor","zh":"FairyGUI 编辑器"}
+{"id":"STRINGS-806137a9a83cb3","key":"text85","section":"ImageEditDialog","en":"Load image failed","zh":"读取图像错误"}
+{"id":"STRINGS-af5fbb9809d8cf","key":"text86","section":"Main View","en":"Importing","zh":"正在导入"}
+{"id":"STRINGS-7a239e07c08dd0","key":"text87","section":"MovieClipEditDialog","en":"Edit MovieClip","zh":"动画编辑"}
+{"id":"STRINGS-3882bc33baff4e","key":"text88","section":"Transition","en":"Edit Path","zh":"编辑引导线"}
+{"id":"STRINGS-9c96a71fd15860","key":"text89","section":"Main View","en":"Revert Factory Settings","zh":"恢复默认布局"}
+{"id":"STRINGS-47ce2528b44240","key":"text9","section":"Document View","en":"Arrange Bottom","zh":"移至底层"}
+{"id":"STRINGS-e34e9b8042bfdd","key":"text90","section":"Library View","en":"Reveal in Finder","zh":"在访达中打开"}
+{"id":"STRINGS-8ca8f00b617faa","key":"text91","section":"scroll display","en":"Visible","zh":"可见"}
+{"id":"STRINGS-c4ecfd352e946e","key":"text92","section":"scroll display","en":"Visible on scrolling","zh":"滚动时显示"}
+{"id":"STRINGS-21a2e177ecafe4","key":"text93","section":"scroll display","en":"Hidden","zh":"隐藏"}
+{"id":"STRINGS-9876bc3cfab8b2","key":"text94","section":"export type","en":"Not in Atlas","zh":"不使用纹理集"}
+{"id":"STRINGS-9f1c5008554029","key":"text95","section":"export type","en":"In Atlas","zh":"使用纹理集"}
+{"id":"STRINGS-20c931be7e01d8","key":"text96","section":"PublishDialog","en":"Publish Success!","zh":"发布成功！"}
+{"id":"STRINGS-4d018cef306697","key":"text97","section":"PublishDialog","en":"The following is a warning message, but it can be ignored.","zh":"以下为警告信息，但可以忽略"}
+{"id":"STRINGS-0130a6b8dc3afa","key":"text98","section":"PublishDialog","en":"Publish failed","zh":"发布失败！"}
+{"id":"STRINGS-62856e7bb1ea97","key":"text99","section":"PublishDialog","en":"Publishing","zh":"正在发布"}

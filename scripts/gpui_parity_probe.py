@@ -1,0 +1,83 @@
+"""Read-only public Lua API observations from a new isolated copy of the editor UI project."""
+from pathlib import Path
+import argparse, shutil, subprocess, tempfile
+ROOT=Path(__file__).resolve().parents[1]
+PLUGIN=r"""
+local function log(...)
+    local fields={...}
+    for i=1,select('#',...) do fields[i]=tostring(fields[i]):gsub('[\r\n\t]',' ') end
+    CS.System.IO.File.AppendAllText(OUTPUT,table.concat(fields,'\t')..'\n')
+end
+local function probe()
+    log('version',CS.UnityEngine.Application.version)
+    local keys=App.hotkeyManager.functions
+    for i=0,keys.Count-1 do
+        local f=keys[i]
+        log('hotkey',f.id,f.hotkey or '',f.desc or '',f.isCustomized)
+    end
+    for _,name in ipairs({'file','edit','resource','view','tool','help','window','project','assets','tools'}) do
+        local ok,m=pcall(function() return App.menu:GetSubMenu(name) end)
+        log('menu',name,ok and (m~=nil and 'present' or 'nil') or 'error')
+    end
+    local pkg=assert(App.project:GetPackageByName('Builder'))
+    pkg:EnsureOpen()
+    local pi=assert(pkg:FindItemByName('TextPropsPanel') or pkg:FindItemByName('TextPropsPanel.xml'))
+    local url=pi:GetURL()
+    log('item',pi.id,pi.name,pi.fileName,url,pi.type)
+    local doc=App.docView:OpenDocument(url,true)
+    doc=assert(doc or App.docView:FindDocument(url))
+    local root=doc.content
+    log('doc',doc.docURL,doc.isModified,root.numChildren,root.width,root.height,doc:GetSelection().Count)
+    for i=0,root.numChildren-1 do
+        local obj=root:GetChildAt(i)
+        log('child',i,obj.id,obj.name,obj.x,obj.y,obj.width,obj.height)
+    end
+    for i=0,root.controllers.Count-1 do
+        local c=root.controllers[i]
+        log('controller',i,c.name,c.selectedIndex,c.selectedPage,c:GetPages().Count)
+    end
+    CS.FairyGUI.GTween.DelayedCall(0.8):OnComplete(function()
+        local ok,err=pcall(function()
+            local target=assert(root:GetChild('fontSize'))
+            doc:SelectObject(target,false,false)
+            local selection=doc:GetSelection()
+            log('select',target.id,selection.Count,selection.Count>0 and selection[0].id or 'none',doc.isModified)
+            assert(selection.Count==1 and selection[0].id==target.id)
+        end)
+        if not ok then log('selection-error',tostring(err):match('^[^,]+')) end
+        log('PASS')
+        CS.UnityEngine.Application.Quit()
+    end)
+end
+CS.FairyGUI.GTween.DelayedCall(1.5):OnComplete(function()
+    local ok,err=pcall(probe)
+    if not ok then log('error',err) CS.UnityEngine.Application.Quit() end
+end)
+"""
+
+def main():
+    p=argparse.ArgumentParser()
+    p.add_argument('--ui',type=Path,default=Path('D:/ai-work/fgui-agent/FairyGUI-Editor/ui'))
+    p.add_argument('--exe',type=Path,default=Path('C:/dev/FairyGUI-Editor/FairyGUI-Editor.exe'))
+    args=p.parse_args()
+    project,=args.ui.glob('*.fairy')
+    out=ROOT/'out'
+    out.mkdir(exist_ok=True)
+    copy=Path(tempfile.mkdtemp(prefix='parity-probe-',dir=out))
+    print(copy,flush=True)
+    for folder in ('assets','settings'):
+        shutil.copytree(args.ui/folder,copy/folder)
+    shutil.copyfile(project,copy/project.name)
+    plugin=copy/'plugins/parity'
+    plugin.mkdir(parents=True)
+    shutil.copyfile(ROOT/'tools/editor-gear-oracle/package.json',plugin/'package.json')
+    report=copy/'probe.tsv'
+    path=report.as_posix().replace("'","\\'")
+    (plugin/'main.lua').write_text(f"local OUTPUT='{path}'\n"+PLUGIN,encoding='utf-8')
+    proc=subprocess.Popen([str(args.exe),str(copy/project.name),'-logFile',str(copy/'editor.log')])
+    if proc.wait(timeout=40)!=0 or not report.exists():raise SystemExit('see isolated editor.log')
+    body=report.read_text(encoding='utf-8-sig')
+    print(body)
+    if body.splitlines()[-1:]!=['PASS']:raise SystemExit('probe did not finish')
+
+if __name__=='__main__':main()

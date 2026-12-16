@@ -437,6 +437,47 @@ fn catalog_transfer_preserves_references_and_identity() {
     assert!(ws.trash_entries().is_empty());
 }
 #[test]
+fn active_branch_publishes_override_without_mutating_main() {
+    let tmp = tempfile::tempdir().unwrap();
+    fgui_model::createproject::create_project(tmp.path(), "Studio", "Unity").unwrap();
+    let root = tmp.path().join("Studio");
+    let mut ws = Workspace::new(
+        Project::open(&root)
+            .unwrap()
+            .with_journal_dir(tmp.path().join("logs")),
+    );
+    ws.add_package("UI").unwrap();
+    ws.create_in("UI", "/", "Card", None, [160, 90]).unwrap();
+    let reg = root.join("assets/UI/package.xml");
+    let xml = fs::read_to_string(&reg)
+        .unwrap()
+        .replace("<component ", "<component exported=\"true\" ");
+    fs::write(reg, xml).unwrap();
+    let main = Project::open(&root).unwrap();
+    main.edit_branch("create", "winter", None).unwrap();
+    main.copy_resource_to_branch("winter", "UI", "Card.xml", false)
+        .unwrap();
+    let file = root.join("assets_winter/UI/Card.xml");
+    let original = fs::read_to_string(&file).unwrap();
+    fs::write(&file, original.replace("160,90", "208,96")).unwrap();
+    let branch = Workspace::editor(Project::open_branch(&root, Some("winter")).unwrap());
+    branch.publish_plan("UI").unwrap();
+    for (only, atlas) in [(Some("UI"), false), (None, true)] {
+        let out = publish_branch(&root, "winter", only, tmp.path(), atlas).unwrap();
+        let bytes = fs::read(out.join("UI_fui.bytes")).unwrap();
+        let pkg = fgui_publish::decode::decode(&bytes).unwrap();
+        let card = pkg.items.iter().find(|v| v.type_id == 3).unwrap();
+        assert_eq!((card.width, card.height), (208, 96));
+    }
+    assert_eq!(
+        fs::read_to_string(root.join("assets/UI/Card.xml")).unwrap(),
+        original
+    );
+    fs::rename(&file, file.with_extension("backup")).unwrap();
+    assert!(publish_branch(&root, "winter", None, tmp.path(), true).is_err());
+    assert!(publish_branch(&root, "missing", None, tmp.path(), true).is_err());
+}
+#[test]
 fn native_project_flow() {
     let t = tempfile::tempdir().unwrap();
     fgui_model::createproject::create_project(t.path(), "Studio", "Unity").unwrap();

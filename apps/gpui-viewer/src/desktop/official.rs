@@ -465,6 +465,44 @@ pub(super) fn discover() -> Option<PathBuf> {
     dirs.into_iter()
         .find(|root| root.join("assets/Builder/MainView.xml").is_file())
 }
+
+// Fit to a whole pixel box, but sample both axes using the same unrounded scale.
+// GPUI rounds the destination quad, stretching the shorter axis of a fitted image.
+fn fitted_preview(
+    source: &gpui::RenderImage,
+    w: usize,
+    h: usize,
+    width: usize,
+    height: usize,
+    scale: f32,
+) -> Option<std::sync::Arc<gpui::RenderImage>> {
+    if w == 0 || h == 0 || width == 0 || height == 0 || width.checked_mul(height)? > 1_048_576 {
+        return None;
+    }
+    let data = source.as_bytes(0)?;
+    if data.len() != w.checked_mul(h)?.checked_mul(4)? {
+        return None;
+    }
+    let axis = |i: usize, n: usize| {
+        let pos = ((i as f32 + 0.5) / scale - 0.5).clamp(0., (n - 1) as f32);
+        let lo = pos.floor() as usize;
+        (lo, (lo + 1).min(n - 1), pos - lo as f32)
+    };
+    let columns: Vec<_> = (0..width).map(|x| axis(x, w)).collect();
+    let mut pixels = image::RgbaImage::new(width as u32, height as u32);
+    for (x, y, pixel) in pixels.enumerate_pixels_mut() {
+        let (x0, x1, u) = columns[x as usize];
+        let (y0, y1, v) = axis(y as usize, h);
+        for c in 0..4 {
+            let at = |x: usize, y: usize| data[4 * (y * w + x) + c] as f32;
+            let row = |y| at(x0, y) * (1. - u) + at(x1, y) * u;
+            pixel.0[c] = (row(y0) * (1. - v) + row(y1) * v).round() as u8;
+        }
+    }
+    Some(std::sync::Arc::new(gpui::RenderImage::new(vec![
+        image::Frame::new(pixels),
+    ])))
+}
 impl Editor {
     pub(super) fn reload_ui(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let source = self.skin.as_ref().map(|s| s.root.clone()).or_else(discover);
@@ -508,7 +546,6 @@ impl Editor {
         let can_publish = !self.project_tools.publishing
             && !self.unsaved()
             && !self.changed_input(cx)
-            && self.ws.project.branch.is_none()
             && self.target_package().is_some();
         for (id, action, enabled) in [
             (
@@ -1070,9 +1107,10 @@ impl Editor {
                 )
                 .child(div().flex_1().min_h_0().px_2().pb(px(7.)).child({
                     let frame = frame.clone();
+                    let cache = self.thumbnail_cache.clone();
                     gpui::canvas(
                         |_, _, _| (),
-                        move |b, _, window, _| {
+                        move |b, _, window, cx| {
                             let scale = (f32::from(b.size.width) / w)
                                 .min(f32::from(b.size.height) / h)
                                 .min(1.);
@@ -1082,6 +1120,23 @@ impl Editor {
                                 b.origin.x + ((b.size.width - width) * 0.5).floor(),
                                 b.origin.y + ((b.size.height - height) * 0.5).floor(),
                             );
+                            let mut cache = cache.borrow_mut();
+                            let dims = (f32::from(width) as usize, f32::from(height) as usize);
+                            if cache.as_ref().is_some_and(|(key, old, _)| {
+                                *key != dims || !old.ptr_eq(&std::sync::Arc::downgrade(&frame))
+                            }) {
+                                if let Some((_, _, old)) = cache.take() {
+                                    cx.drop_image(old, Some(window));
+                                }
+                            }
+                            if scale < 1. && cache.is_none() {
+                                if let Some(image) = fitted_preview(
+                                    &frame, w as usize, h as usize, dims.0, dims.1, scale,
+                                ) {
+                                    *cache = Some((dims, std::sync::Arc::downgrade(&frame), image));
+                                }
+                            }
+                            let frame = cache.as_ref().map_or(&frame, |(_, _, img)| img);
                             let _ = window.paint_image(
                                 Bounds::new(pos, size(width, height)),
                                 Default::default(),

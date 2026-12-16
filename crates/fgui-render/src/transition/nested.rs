@@ -333,3 +333,49 @@ impl Transition {
         Some((&t.clip, t.local(frame, self.fps)))
     }
 }
+
+#[cfg(test)]
+mod clock_tests {
+    use super::*;
+    fn timeline(fps: f64, duration: f64) -> Transition {
+        Transition {
+            name: "child".into(),
+            fps,
+            duration,
+            markers: vec![],
+            skipped: 0,
+            looping: false,
+            sounds: vec![],
+            tracks: vec![],
+            children: vec![],
+        }
+    }
+    #[test]
+    fn seek_nested_instances_in_both_directions_across_truncated_repeats() {
+        let mut parent = timeline(24., 40.);
+        for (id, begin, times, stop) in [("left", 4., 2, Some(10.)), ("right", 8., 1, None)] {
+            parent.children.push(Trigger {
+                target: id.into(),
+                start: begin,
+                stop,
+                replaced: None,
+                times,
+                clip: timeline(60., 30.),
+            });
+        }
+        let local = |id, frame| parent.child_at(id, frame).map(|(_, t)| t);
+        // 6 parent frames = 15 child frames, and the paired stop limits each cycle.
+        for (frame, left, right) in [
+            (20., Some(15.), Some(30.)),
+            (16., Some(15.), Some(20.)),
+            (11., Some(2.5), Some(7.5)),
+            (10., Some(0.), Some(5.)),
+            (7., Some(7.5), None),
+            (3., None, None),
+            (11., Some(2.5), Some(7.5)),
+        ] {
+            assert_eq!(local("left", frame), left);
+            assert_eq!(local("right", frame), right);
+        }
+    }
+}

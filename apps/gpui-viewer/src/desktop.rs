@@ -166,6 +166,15 @@ struct Editor {
     listening: Option<usize>,
     motion: Option<timeline::Player>,
     motion_image: Option<Arc<RenderImage>>,
+    thumbnail_cache: std::rc::Rc<
+        std::cell::RefCell<
+            Option<(
+                (usize, usize),
+                std::sync::Weak<gpui::RenderImage>,
+                std::sync::Arc<gpui::RenderImage>,
+            )>,
+        >,
+    >,
     layout_frame: Option<LayoutFrame>,
     docks: docks::Docks,
     relation_target: Option<(usize, String)>,
@@ -262,6 +271,7 @@ impl Editor {
             movie_rail: Default::default(),
             motion: None,
             motion_image: None,
+            thumbnail_cache: Default::default(),
             layout_frame: None,
             docks: Default::default(),
             relation_target: None,

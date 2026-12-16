@@ -224,6 +224,7 @@ pub(super) struct Runtime {
     field_cache: BTreeMap<Vec<usize>, Entity<TextInput>>,
     pub(super) widgets: widgets::Widgets,
     base: fgui_model::Component,
+    locale: Option<super::project::LocalePreview>,
     player: playback::Player,
     pub(super) pages: BTreeMap<String, String>,
     buttons: BTreeMap<usize, Control>,
@@ -240,10 +241,15 @@ pub(super) struct Runtime {
     error: Option<String>,
 }
 impl Runtime {
-    fn new(ws: &Workspace) -> Result<Self, String> {
+    fn new(ws: &Workspace, locale: Option<&super::project::LocalePreview>) -> Result<Self, String> {
         let doc = ws.doc().ok_or("未打开组件")?;
-        let base = doc.motion_snapshot(ws)?;
+        let mut base = doc.motion_snapshot(ws)?;
         let pkg = &ws.project.packages[ws.entries[doc.entry].package];
+        if let Some(locale) = locale {
+            locale
+                .apply(&mut base.doc.root, &pkg.info.id, &ws.entries[doc.entry].id)
+                .map_err(|e| format!("{}：{e}", locale.name))?;
+        }
 
         let mut instances = Instances::default();
         instances.scan(ws, pkg, &base, &mut Vec::new());
@@ -256,6 +262,7 @@ impl Runtime {
             field_cache: BTreeMap::new(),
             widgets: instances.widgets,
             base,
+            locale: locale.cloned(),
             player: instances.player,
             actions: instances.actions,
             buttons: instances.buttons,
@@ -506,16 +513,35 @@ impl Editor {
         if !self.leave(cx) {
             return;
         }
+        let locale = self.runtime.as_ref().and_then(|run| run.locale.clone());
+        self.start_runtime(locale, cx);
+    }
+    pub(super) fn run_language(
+        &mut self,
+        locale: super::project::LocalePreview,
+        cx: &mut Context<Self>,
+    ) {
+        self.start_runtime(Some(locale), cx);
+    }
+    fn start_runtime(
+        &mut self,
+        locale: Option<super::project::LocalePreview>,
+        cx: &mut Context<Self>,
+    ) {
         self.stop_audition();
         self.cancel_drag(cx);
         let muted = self
             .runtime
             .as_ref()
             .is_some_and(|r| r.player.mixer.muted());
-        match Runtime::new(&self.ws) {
+        match Runtime::new(&self.ws, locale.as_ref()) {
             Ok(mut run) => {
                 if muted {
                     run.toggle_sound();
+                }
+                if locale.is_some() {
+                    self.editing = None;
+                    self.status.clear();
                 }
                 self.runtime = Some(run);
             }

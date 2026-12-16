@@ -472,7 +472,6 @@ impl Workspace {
         Ok(())
     }
     pub fn publish_plan(&self, dir: &str) -> Result<(PathBuf, String), String> {
-        self.require_main()?;
         let current = self.checked_project()?;
         if !current.packages.iter().any(|p| p.info.dir == dir) {
             return Err("请选择发布包".into());
@@ -490,7 +489,7 @@ pub fn publish_definition(root: &Path, dir: &str, parent: &Path) -> Result<PathB
         .prefix("Definition-")
         .tempdir_in(parent)
         .map_err(|e| e.to_string())?;
-    publish_into(root, dir, out.path(), false)?;
+    publish_into(root, dir, out.path(), false, None)?;
     Ok(out.keep())
 }
 pub fn publish_package(root: &Path, dir: &str, parent: &Path) -> Result<PathBuf, String> {
@@ -501,7 +500,7 @@ pub fn publish_package(root: &Path, dir: &str, parent: &Path) -> Result<PathBuf,
         .prefix(&format!("{dir}-"))
         .tempdir_in(parent)
         .map_err(|e| e.to_string())?;
-    publish_into(root, dir, temp.path(), true)?;
+    publish_into(root, dir, temp.path(), true, None)?;
     Ok(temp.keep())
 }
 pub fn publish_all(root: &Path, parent: &Path, atlas: bool) -> Result<PathBuf, String> {
@@ -518,7 +517,71 @@ pub fn publish_all(root: &Path, parent: &Path, atlas: bool) -> Result<PathBuf, S
         if dir.is_empty() || dir.starts_with('.') || dir.contains(['/', '\\', ':']) {
             return Err("包名无效".into());
         }
-        publish_into(root, dir, temp.path(), atlas).map_err(|e| format!("{dir}：{e}"))?;
+        publish_into(root, dir, temp.path(), atlas, None).map_err(|e| format!("{dir}：{e}"))?;
+    }
+    Ok(temp.keep())
+}
+pub fn publish_branch(
+    root: &Path,
+    branch: &str,
+    only: Option<&str>,
+    parent: &Path,
+    atlas: bool,
+) -> Result<PathBuf, String> {
+    if !fgui_model::branchedit::list_branches(root)
+        .map_err(|e| e.to_string())?
+        .iter()
+        .any(|name| name == branch)
+    {
+        return Err("发布分支已不存在".into());
+    }
+    let base = root.join(format!("assets_{branch}"));
+    if !base.symlink_metadata().is_ok_and(|m| m.is_dir()) {
+        return Err("分支目录异常".into());
+    }
+    let project = Project::open_branch(root, Some(branch)).map_err(|e| e.to_string())?;
+    if project.branch.as_deref() != Some(branch) {
+        return Err("分支读取失败".into());
+    }
+    let temp = tempfile::Builder::new()
+        .prefix("FGUI-branch-")
+        .tempdir_in(parent)
+        .map_err(|e| e.to_string())?;
+    let mut count = 0;
+    for pkg in &project.packages {
+        let dir = &pkg.info.dir;
+        if only.is_some_and(|name| name != dir) {
+            continue;
+        }
+        if dir.is_empty() || dir.starts_with('.') || dir.contains(['/', '\\', ':']) {
+            return Err("无效包名".into());
+        }
+        let folder = base.join(dir);
+        if folder.exists() && !folder.symlink_metadata().is_ok_and(|m| m.is_dir()) {
+            return Err("分支包目录异常".into());
+        }
+        for res in pkg
+            .info
+            .resources
+            .iter()
+            .filter(|res| res.branch_owned && res.file.is_some())
+        {
+            let file = pkg.resource_file(res);
+            if !file.is_file()
+                || !file
+                    .canonicalize()
+                    .map_err(|e| e.to_string())?
+                    .starts_with(folder.canonicalize().map_err(|e| e.to_string())?)
+            {
+                return Err(format!("分支资源缺失或越界：{dir}/{}", res.name));
+            }
+        }
+        publish_into(root, dir, temp.path(), atlas, Some(&project))
+            .map_err(|e| format!("{branch}/{dir}：{e}"))?;
+        count += 1;
+    }
+    if count == 0 {
+        return Err("所选分支没有可发布的包".into());
     }
     Ok(temp.keep())
 }
@@ -527,6 +590,7 @@ fn publish_into(
     dir: &str,
     destination: &Path,
     atlas_output: bool,
+    overlay: Option<&Project>,
 ) -> Result<(), String> {
     let out = destination.join(format!("{dir}_fui.bytes"));
     let scratch = if atlas_output {
@@ -546,8 +610,8 @@ fn publish_into(
         out: &out,
         atlas_png: Some(&atlas),
         branches: None,
-        branch_mode: None,
-        branch: None,
+        branch_mode: overlay.map(|_| fgui_publish::branch::BranchMode::Merged),
+        branch: overlay.and_then(|p| p.branch.as_deref()),
         id_map: None,
         rotated_wh: true,
     })
@@ -555,7 +619,13 @@ fn publish_into(
     let bytes = std::fs::read(&out).map_err(|e| e.to_string())?;
     let decoded = fgui_publish::decode::decode(&bytes).map_err(|e| e.to_string())?;
     if atlas_output {
-        let project = Project::open(root).map_err(|e| e.to_string())?;
+        let main;
+        let project = if let Some(p) = overlay {
+            p
+        } else {
+            main = Project::open(root).map_err(|e| e.to_string())?;
+            &main
+        };
         let pkg = project.package(dir).map_err(|e| e.to_string())?;
         for item in decoded
             .items
@@ -570,10 +640,15 @@ fn publish_into(
                 .resource_by_id(item.id.as_deref().ok_or("外置资源缺少 ID")?)
                 .ok_or_else(|| format!("找不到外置文件 {file}"))?;
             let source = pkg.resource_file(resource);
+            let allowed = if resource.branch_owned {
+                pkg.branch_dir().ok_or("缺少分支包目录")?
+            } else {
+                pkg.dir().as_ref()
+            };
             if !source
                 .canonicalize()
                 .map_err(|e| e.to_string())?
-                .starts_with(pkg.dir().canonicalize().map_err(|e| e.to_string())?)
+                .starts_with(allowed.canonicalize().map_err(|e| e.to_string())?)
             {
                 return Err("外置文件不在包内".into());
             }

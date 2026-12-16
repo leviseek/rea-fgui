@@ -173,6 +173,174 @@ fn checked_branch(project: &Project, branch: Option<&str>) -> Result<Project, St
     next.journal_dir = project.journal_dir.clone();
     Ok(next)
 }
+
+// TranslationHelper.loadFromXML indexes direct <string> children by package+item-object.
+#[derive(Clone, Default)]
+pub(super) struct LocalePreview {
+    pub(super) name: String,
+    values: std::collections::BTreeMap<String, String>,
+}
+impl LocalePreview {
+    fn from_xml(src: &str, name: String) -> Result<Self, String> {
+        let xml = fgui_xml::parse(src.trim_start_matches('\u{feff}')).map_err(|e| e.to_string())?;
+        let mut out = Self {
+            name,
+            ..Default::default()
+        };
+        for node in xml.root.elems().filter(|n| n.name == "string") {
+            let key = node
+                .attr("name")
+                .filter(|k| k.contains('-'))
+                .ok_or("缺少有效的译文名称")?;
+            let mut value = String::new();
+            for child in &node.children {
+                match child {
+                    fgui_xml::Node::Text(raw) => {
+                        value.push_str(&fgui_xml::unescape(raw).map_err(|e| e.to_string())?)
+                    }
+                    fgui_xml::Node::Comment(_) => {}
+                    _ => return Err(format!("不支持内嵌节点：{key}")),
+                }
+            }
+            if out.values.insert(key.to_owned(), value).is_some() {
+                return Err(format!("译文键重复：{key}"));
+            }
+        }
+        if out.values.is_empty() {
+            return Err("未找到 FairyGUI 译文".into());
+        }
+        Ok(out)
+    }
+    fn local(ws: &Workspace, lang: &str) -> Result<Self, String> {
+        let doc = ws.doc().ok_or("请先打开组件")?;
+        let entry = &ws.entries[doc.entry];
+        let pkg = &ws.project.packages[entry.package].info;
+        let mut out = Self {
+            name: lang.to_owned(),
+            ..Default::default()
+        };
+        for obj in doc.elements.iter().filter(|e| {
+            e.depth == 1
+                && matches!(e.kind.as_str(), "text" | "richtext" | "inputtext")
+                && !e.id.is_empty()
+        }) {
+            let id = format!("{}-{}-{}", pkg.id, entry.id, obj.id);
+            if let Some(value) = Translation::open(&ws.project.root, lang, &id)?.original {
+                out.values
+                    .insert(format!("{}{}-{}", pkg.id, entry.id, obj.id), value);
+            }
+        }
+        if out.values.is_empty() {
+            return Err("当前组件没有该语言的已保存译文".into());
+        }
+        Ok(out)
+    }
+    pub(super) fn apply(
+        &self,
+        root: &mut fgui_xml::Element,
+        package: &str,
+        resource: &str,
+    ) -> Result<(), String> {
+        let mut count = 0;
+        if let Some(list) = root.children_mut().find(|el| el.name == "displayList") {
+            for el in list
+                .children_mut()
+                .filter(|el| matches!(el.name.as_str(), "text" | "richtext" | "inputtext"))
+            {
+                let Some(id) = el.attr("id") else { continue };
+                let key = format!("{package}{resource}-{id}");
+                if let Some(value) = self.values.get(&key) {
+                    el.set_attr("text", value);
+                    count += 1;
+                }
+            }
+        }
+        if count == 0 {
+            return Err("语言包没有匹配当前组件的文本".into());
+        }
+        Ok(())
+    }
+}
+#[test]
+fn locale_xml_keys_entities_and_missing_fallback() {
+    let src = r#"<resources><string name="abcdefghcard-title">A &amp; B &lt;b&gt;</string><string name="abcdefghcard-empty"/><string name="abcdefghother-title">wrong</string></resources>"#;
+    let locale = LocalePreview::from_xml(src, "en".into()).unwrap();
+    let original=fgui_xml::parse(r#"<component><displayList><text id="title" text="标题"/><richtext id="empty" text="副标题"/><text id="other" text="保留"/></displayList></component>"#).unwrap();
+    let mut sample = original.clone();
+    locale.apply(&mut sample.root, "abcdefgh", "card").unwrap();
+    let texts = |root: &fgui_xml::Element| {
+        root.elems()
+            .next()
+            .unwrap()
+            .elems()
+            .map(|v| v.attr("text").unwrap().to_string())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(texts(&sample.root), ["A & B <b>", "", "保留"]);
+    assert_eq!(texts(&original.root), ["标题", "副标题", "保留"]);
+    assert!(locale
+        .apply(&mut sample.root, "abcdefgh", "absent")
+        .is_err());
+    assert!(
+        LocalePreview::from_xml(&src.replace("card-empty", "card-title"), "en".into()).is_err()
+    );
+}
+impl Editor {
+    fn preview_language_file(&mut self, cx: &mut Context<Self>) {
+        let paths = cx.prompt_for_paths(gpui::PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some("选择 FairyGUI 语言 XML".into()),
+        });
+        let target = self.ws.doc().map(|d| (d.entry, d.revision));
+        cx.spawn(async move |editor, cx| {
+            let path = match paths.await {
+                Ok(Ok(Some(paths))) if paths.len() == 1 => paths.into_iter().next().unwrap(),
+                Ok(Ok(_)) => return,
+                _ => {
+                    let _ = editor.update(cx, |this, cx| {
+                        this.status = "选择语言文件失败".into();
+                        cx.notify();
+                    });
+                    return;
+                }
+            };
+            let locale = cx
+                .background_executor()
+                .spawn(async move {
+                    if !path
+                        .symlink_metadata()
+                        .is_ok_and(|m| m.is_file() && m.len() <= 8 * 1024 * 1024)
+                    {
+                        return Err("请选择不超过 8 MiB 的语言文件".into());
+                    }
+                    let src = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+                    LocalePreview::from_xml(
+                        &src,
+                        path.file_name()
+                            .unwrap_or_default()
+                            .to_string_lossy()
+                            .into_owned(),
+                    )
+                })
+                .await;
+            let _ = editor.update(cx, |this, cx| {
+                if this.ws.doc().map(|d| (d.entry, d.revision)) != target
+                    || !this.editing.as_ref().is_some_and(|(k, _)| k == "多语言")
+                {
+                    return;
+                }
+                match locale {
+                    Ok(locale) => this.run_language(locale, cx),
+                    Err(e) => this.status = e,
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+}
 // Editor-local translations. Never rewrite the official settings/i18n.json file.
 struct Translation {
     root: PathBuf,
@@ -563,6 +731,24 @@ impl Editor {
         } else if key == "多语言" {
             pane=pane.child("选择单个文本对象，输入语言代码（如 en 或 ja），再编辑该语言的译文。译文单独保存在工程内。")
                 .child(self.value.clone());
+            if self.ws.doc().is_some() {
+                pane = pane
+                    .child(
+                        button("预览本地译文").on_click(cx.listener(|this, _, _, cx| {
+                            let lang = this.value.read(cx).content.to_string();
+                            match LocalePreview::local(&this.ws, lang.trim()) {
+                                Ok(locale) => this.run_language(locale, cx),
+                                Err(e) => this.status = e,
+                            }
+                            cx.notify();
+                        })),
+                    )
+                    .child(
+                        button("预览语言 XML")
+                            .on_click(cx.listener(|this, _, _, cx| this.preview_language_file(cx))),
+                    )
+                    .child("仅预览当前组件的文本，退出后恢复原文");
+            }
             if let Some((id, source)) = self.translation_target() {
                 pane = pane.child(format!("原文：{source}"));
                 pane = pane.child(button("编辑译文").on_click(cx.listener(
@@ -727,11 +913,13 @@ impl Editor {
             return;
         }
         let dir = self.target_package().unwrap_or_default().to_owned();
-        if import || publish {
+        if import {
             if let Err(e) = self.ws.require_main() {
                 self.status = e;
                 return;
             }
+        }
+        if import || publish {
             if dir.is_empty() {
                 self.status = "请先新建包".into();
                 return;
@@ -787,7 +975,7 @@ impl Editor {
             }
             let path = paths.remove(0);
             if publish {
-                let Ok(Some((root, name))) = editor.update(cx, |this, cx| {
+                let Ok(Some(((root, name), branch))) = editor.update(cx, |this, cx| {
                     if this.project_tools.publishing || this.unsaved() || this.changed_input(cx) {
                         this.status = "发布中或存在未保存输入".into();
                         cx.notify();
@@ -799,7 +987,7 @@ impl Editor {
                         Ok(p) => {
                             this.project_tools.publishing = true;
                             this.status = format!("正在发布 {dir}…");
-                            Some(p)
+                            Some((p, this.ws.project.branch.clone()))
                         }
                         Err(e) => {
                             this.status = e;
@@ -812,7 +1000,17 @@ impl Editor {
                 let result = cx
                     .background_executor()
                     .spawn(async move {
-                        if action == "当前包定义" {
+                        if let Some(branch) = branch {
+                            let only = matches!(action, "当前包定义" | "发布当前包")
+                                .then_some(name.as_str());
+                            crate::workspace::publish_branch(
+                                &root,
+                                &branch,
+                                only,
+                                &path,
+                                matches!(action, "发布当前包" | "发布全部包"),
+                            )
+                        } else if action == "当前包定义" {
                             crate::workspace::publish_definition(&root, &name, &path)
                         } else if action == "发布当前包" {
                             crate::workspace::publish_package(&root, &name, &path)

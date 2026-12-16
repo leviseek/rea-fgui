@@ -1,0 +1,121 @@
+version	6.1.4	ui://nk9ejx23p06b7x
+before	ColorInputWithPreset	true
+direct	ColorInputWithPreset	Show
+popup	ColorInputWithPreset	true	true
+selected	ColorInputWithPreset	ui://nk9ejx23p06b7x
+command	ColorInputWithPreset	property	属性...	false
+command	ColorInputWithPreset	rename	重命名	false
+command	ColorInputWithPreset	newCom	新建组件	false
+command	ColorInputWithPreset	newFolder	新建文件夹	false
+command	ColorInputWithPreset		nil	false
+command	ColorInputWithPreset	copy	复制	false
+command	ColorInputWithPreset	duplicate	直接复制...	false
+command	ColorInputWithPreset	move	移动至...	false
+command	ColorInputWithPreset	paste	粘贴	false
+command	ColorInputWithPreset	pasteAll	粘贴全部	false
+command	ColorInputWithPreset	delete	删除	false
+command	ColorInputWithPreset		nil	false
+command	ColorInputWithPreset	copyLink	复制URL	false
+command	ColorInputWithPreset	copyName	复制名称	false
+command	ColorInputWithPreset	findRef	依赖关系查询	false
+command	ColorInputWithPreset		nil	false
+command	ColorInputWithPreset	setExport	设置为导出	false
+command	ColorInputWithPreset	setNotExport	设置为不导出	false
+command	ColorInputWithPreset	favorite	加入收藏	false
+command	ColorInputWithPreset		nil	false
+command	ColorInputWithPreset	update	更新资源...	false
+command	ColorInputWithPreset	openWithExternal	使用外部程序打开	false
+command	ColorInputWithPreset	openInExplorer	在文件管理器中打开	false
+before	ColorInput	false
+direct	ColorInput	Show
+popup	ColorInput	true	true
+selected	ColorInput	ui://nk9ejx23au3n5y
+command	ColorInput	property	属性...	false
+command	ColorInput	rename	重命名	false
+command	ColorInput	newCom	新建组件	false
+command	ColorInput	newFolder	新建文件夹	false
+command	ColorInput		nil	false
+command	ColorInput	copy	复制	false
+command	ColorInput	duplicate	直接复制...	false
+command	ColorInput	move	移动至...	false
+command	ColorInput	paste	粘贴	false
+command	ColorInput	pasteAll	粘贴全部	false
+command	ColorInput	delete	删除	false
+command	ColorInput		nil	false
+command	ColorInput	copyLink	复制URL	false
+command	ColorInput	copyName	复制名称	false
+command	ColorInput	findRef	依赖关系查询	false
+command	ColorInput		nil	false
+command	ColorInput	setExport	设置为导出	false
+command	ColorInput	setNotExport	设置为不导出	false
+command	ColorInput	favorite	加入收藏	false
+command	ColorInput		nil	false
+command	ColorInput	update	更新资源...	false
+command	ColorInput	openWithExternal	使用外部程序打开	false
+command	ColorInput	openInExplorer	在文件管理器中打开	false
+before	ColorPicker	false
+direct	ColorPicker	Show
+popup	ColorPicker	true	true
+selected	ColorPicker	ui://nk9ejx23/ColorPicker/
+command	ColorPicker	property	属性...	false
+command	ColorPicker	rename	重命名	false
+command	ColorPicker	newCom	新建组件	false
+command	ColorPicker	newFolder	新建文件夹	false
+command	ColorPicker		nil	false
+command	ColorPicker	copy	复制	false
+command	ColorPicker	move	移动至...	false
+command	ColorPicker	paste	粘贴	false
+command	ColorPicker	pasteAll	粘贴全部	false
+command	ColorPicker	delete	删除	false
+command	ColorPicker		nil	false
+command	ColorPicker	setExport	设置为导出	false
+command	ColorPicker	setNotExport	设置为不导出	false
+command	ColorPicker	favorite	加入收藏	false
+command	ColorPicker		nil	false
+command	ColorPicker	openInExplorer	在文件管理器中打开	false
+before	Basic	false
+direct	Basic	Show
+popup	Basic	true	true
+selected	Basic	ui://nk9ejx23/
+command	Basic	newCom	新建组件	false
+command	Basic	newFolder	新建文件夹	false
+command	Basic	createBranch	创建分支	false
+command	Basic		nil	false
+command	Basic	paste	粘贴	false
+command	Basic	pasteAll	粘贴全部	false
+command	Basic		nil	false
+command	Basic	rename	重命名	false
+command	Basic	publish	发布...	false
+command	Basic		nil	false
+command	Basic	deletePkg	删除包	false
+command	Basic		nil	false
+command	Basic	openWithExternal	使用外部程序打开	false
+command	Basic	openInExplorer	在文件管理器中打开	false
+before	hue_arrow	true
+direct	hue_arrow	Show
+popup	hue_arrow	true	true
+selected	hue_arrow	ui://nk9ejx23au3n3t
+command	hue_arrow	property	属性...	false
+command	hue_arrow	rename	重命名	false
+command	hue_arrow	newCom	新建组件	false
+command	hue_arrow	newFolder	新建文件夹	false
+command	hue_arrow		nil	false
+command	hue_arrow	copy	复制	false
+command	hue_arrow	duplicate	直接复制...	false
+command	hue_arrow	move	移动至...	false
+command	hue_arrow	paste	粘贴	false
+command	hue_arrow	pasteAll	粘贴全部	false
+command	hue_arrow	delete	删除	false
+command	hue_arrow		nil	false
+command	hue_arrow	copyLink	复制URL	false
+command	hue_arrow	copyName	复制名称	false
+command	hue_arrow	findRef	依赖关系查询	false
+command	hue_arrow		nil	false
+command	hue_arrow	setExport	设置为导出	false
+command	hue_arrow	setNotExport	设置为不导出	false
+command	hue_arrow	favorite	加入收藏	false
+command	hue_arrow		nil	false
+command	hue_arrow	update	更新资源...	false
+command	hue_arrow	openWithExternal	使用外部程序打开	false
+command	hue_arrow	openInExplorer	在文件管理器中打开	false
+PASS

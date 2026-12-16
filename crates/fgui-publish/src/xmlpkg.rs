@@ -442,7 +442,7 @@ fn movieclip_size(path: &Path) -> Result<(i32, i32), Error> {
 }
 
 /// 组件尺寸与扩展类型：读组件 XML 根元素的 `size` / `extention`。
-fn component_meta(path: &Path) -> Result<(i32, i32, u8), Error> {
+pub(crate) fn component_meta(path: &Path) -> Result<(i32, i32, u8), Error> {
     let text = read_text(path)?;
     let doc =
         fgui_xml::parse(&text).map_err(|e| Error::Format(format!("{}：{e}", path.display())))?;

@@ -8,6 +8,7 @@ use std::fmt;
 
 pub mod atlas;
 pub mod branch;
+pub mod csharp;
 pub mod decode;
 pub mod diff;
 pub mod encode;

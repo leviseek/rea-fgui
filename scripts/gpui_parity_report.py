@@ -48,7 +48,11 @@ def report(tables,check,assets):
         groups[row['legacy_id']].append(row['id'])
         tables['features'].append(row)
     def atom(key,old,title,entry,ref,steps,expected,actual,gap,code,status='UNKNOWN',priority='P1',oe='E1',ne='E2',test='',pre='已打开隔离工程副本'):
-        if test and test not in read(BASE/(ws+'/tests.rs')):raise ValueError(test)
+        if test.endswith('.py'):
+            if not (BASE/'scripts'/test).is_file():raise ValueError(test)
+        elif test in ('pointer_menu_window','reveal_source_window','library_context_window','image_hover_window','stage_hover_window','resize_handles_window'):
+            if 'fn '+test+'(' not in read(BASE/(desk+'/stage/window_tests.rs')):raise ValueError(test)
+        elif test and test not in read(BASE/(ws+'/tests.rs')):raise ValueError(test)
         add(dict(id=key,legacy_id=old,module=legacy[old]['title'],feature=title,official_entry=entry,official_evidence=ref,prerequisites=pre,steps=steps,expected=expected,native_entry=legacy[old]['entry'],native_source=code,actual=actual,gap=gap,status=status,priority=priority,official_level=oe,native_level=ne,test_refs=test,acceptance=expected if oe in ('E3','E4') else steps+'；对照双方结果，补录官方实测后判定',dependencies=[]))
     # One action per localized command, with menu entries independent from shortcuts.
     cmdmap='''F01:34=新建工程 35=打开工程
@@ -264,6 +268,11 @@ P05:28=发布当前包 208=仅发布定义'''
         atom('SWEEP-'+key.upper(),'F13',title,'Builder / Basic / Test','evidence/sweep-official.tsv','运行 gpui_parity_sweep.py，按 URL 和子对象顺序比较 '+title,'同样本应逐值相同',f'{count} 项中的 {totals[key]} 项不同','仅指同步模型读取，见 sweep.md',source(ws+'/tests.rs','fn parity_component_sweep('),state,'P1','E4','E4','parity_component_sweep')
         tables['features'][-1].update(native_evidence='evidence/sweep-native.tsv',model_status=state,submodule='跨组件模型查询',object_type='Component',impact='插件读取和布局',notes='样本按资源登记枚举')
     files['inherited-size.md']=dimensions(assets,tables,official,gpui,table)
+    from gpui_parity_regression import baseline, evaluate, read_sweep
+    current_size='evidence/sweep-inherited.tsv'
+    measured=evaluate(baseline(),read_sweep(OUT/current_size))
+    if measured['reordered'] or measured['counts']!={'resolved':558,'unchanged':167}:
+        raise ValueError('review size recapture')
     # Keep per-kind regression cases independent of the aggregate sweep: the
     # reference source for a registered SVG need not be its SVG viewport.
     size_cases=[
@@ -299,8 +308,14 @@ P05:28=发布当前包 208=仅发布定义'''
             expected='本批每个子项的'+label+'等于官方同步值；保存前核对 XML 未因查询改写'
             atom(ident,'F13',title+'：'+label,'App.docView / 直接子项 '+key.lower(),'evidence/sweep-official.tsv',step,expected,outcome,'见 inherited-size.md；仅同步查询，稳定帧、保存和渲染分开复验',source(ws+'/tests.rs','fn parity_component_sweep('),'DIFFERENT','P1','E4','E4','parity_component_sweep')
             tables['features'][-1].update(native_evidence='evidence/sweep-native.tsv',model_status='DIFFERENT',object_type=tag,submodule='尺寸查询',notes='SWEEP-WH 子项，样本可交叠；不计作新增差异对象',impact='脚本测量与布局',sample_index='data/'+dataset+'.jsonl',sample_id=sample['id'])
-            breakdown.append((title,label,len(group),len(mismatches),ident,outcome))
-    files['size-cases.md']='# 分类型复验宽高\n\n[逐项来源](inherited-size.md) · [原生记录](evidence/sweep-native.tsv) · [官方记录](evidence/sweep-official.tsv)\n\n下表细分 SWEEP-WH，宽高可同时出错。显式尺寸仅取至少一维不同的基线对象。0 不表示该类型全工程通过。复验时用本次数据中的 URL 和子项 ID 作为固定输入，比较同一时点的 width、height。对象清单见 [省略尺寸](data/inherited-size.jsonl) 和 [显式尺寸](data/explicit-size.jsonl) 的 features 字段。\n\n'+table(['类型','轴','样本数','差异数','调查 ID','取值关系'],breakdown)
+            if inherited:
+                if measured['cases'][ident] != {'resolved':len(mismatches)}:
+                    raise ValueError('review '+ident)
+                outcome=f'原 {len(mismatches)} 个差异轴全部与官方同步读值一致'
+                tables['features'][-1].update(native_evidence=current_size,status='MATCH',model_status='MATCH',
+                    actual=outcome,gap='只验同步查询；未验稳定帧和渲染',native_source=source(ws+'/plugin.rs','fn inherited_size('))
+            breakdown.append((title,label,len(group),0 if inherited else len(mismatches),ident,outcome))
+    files['size-cases.md']='# 分类型复验宽高\n\n[逐项来源](inherited-size.md) · [原生基线](evidence/sweep-native.tsv) · [继承修复后](evidence/sweep-inherited.tsv) · [官方记录](evidence/sweep-official.tsv)\n\n下表细分 SWEEP-WH，宽高可同时出错。显式尺寸仅取至少一维不同的基线对象。0 不表示该类型全工程通过。复验时用本次数据中的 URL 和子项 ID 作为固定输入，比较同一时点的 width、height。对象清单见 [省略尺寸](data/inherited-size.jsonl) 和 [显式尺寸](data/explicit-size.jsonl) 的 features 字段。\n\n'+table(['类型','轴','样本数','差异数','调查 ID','取值关系'],breakdown)
     categories=Counter();affected=Counter();aggregates=defaultdict(Counter)
     nodes={(r['uid'],r['node']):r for r in tables['nodes']}
     roots=[]
@@ -458,7 +473,7 @@ P05:28=发布当前包 208=仅发布定义'''
     for f in tables['features']:
         if f['id']=='CMD-352':
             f.update(native_level='E3',native_source=refs_save[2],native_evidence='focus-save.md',test_refs='buffered_structure_move_history_and_conflict; native_canvas_window',actual='第二标签出现外部改动时，原生批量保存拒绝写入；首个文件保持原字节，两份草稿仍脏。窗口另测冲突处理后重新保存。',gap='原生冲突样本已过；官方冲突策略、取消路径和真正写入阶段失败需独立复验',status='UNKNOWN')
-    files['focus-save.md']='# 保存冲突与快捷键焦点\n\n## 两个脏文档，第二个被外部改写\n\n原生结果：第二个文件与基线不符时，批量保存报错，第一个文件保持原字节，两份草稿仍脏。窗口用例另验证冲突后恢复磁盘基线再执行全部保存。两项均在临时工程中执行通过。该结果仅涉及提交之前发现的冲突，不证明实际写盘中途失败时的恢复行为。官方同条件取消、覆盖、合并策略尚待对照，CMD-352 总状态仍为 UNKNOWN。\n\n'+table(['层次','定位'],list(zip(['工作区冲突回归','窗口全部保存冲突场景','先检查再提交的入口'],refs_save)))+'\n在仓库根分别执行：\n\n    cargo test --offline --locked --manifest-path apps/gpui-viewer/Cargo.toml buffered_structure_move_history_and_conflict\n    cargo test --offline --locked --manifest-path apps/gpui-viewer/Cargo.toml native_canvas_window -- --ignored --test-threads=1\n\n## 当前绑定按键的逐焦点复验\n\n官方依据为 [快捷键管理器实录](evidence/official.tsv)，原生画布分发见 '+stage+'。编辑中、手势中及部分修饰键会提前返回。这里只标注画布分支，不能把未定位的按键判为全局缺失；输入区、资源库和时间轴需要单独派发验证。\n\n'+table(['函数','官方绑定','描述','原生画布','复验条件'],focus)
+    files['focus-save.md']='# 保存冲突与快捷键焦点\n\n## 两个脏文档，第二个被外部改写\n\n原生结果：第二个文件与基线不符时，批量保存报错，第一个文件保持原字节，两份草稿仍脏。窗口用例另验证冲突后恢复磁盘基线再执行全部保存。两项均在临时工程中执行通过。[同回调 API 取证](evidence/save.tsv)：官方直接覆盖；第二个文件锁定则部分成功，原生回滚，两端解锁重试成功。[延迟 3 秒直接保存](evidence/save-delayed.tsv)仍有同样差异；菜单、监听器触发与取消按钮仍待测，CMD-352 保留 UNKNOWN。\n\n'+table(['层次','定位'],list(zip(['工作区冲突回归','窗口全部保存冲突场景','先检查再提交的入口'],refs_save)))+'\n在仓库根分别执行：\n\n    cargo test --offline --locked --manifest-path apps/gpui-viewer/Cargo.toml buffered_structure_move_history_and_conflict\n    cargo test --offline --locked --manifest-path apps/gpui-viewer/Cargo.toml native_canvas_window -- --ignored --test-threads=1\n\n## 当前绑定按键的逐焦点复验\n\n官方依据为 [快捷键管理器实录](evidence/official.tsv)，原生画布分发见 '+stage+'。编辑中、手势中及部分修饰键会提前返回。这里只标注画布分支，不能把未定位的按键判为全局缺失；输入区、资源库和时间轴需要单独派发验证。\n\n'+table(['函数','官方绑定','描述','原生画布','复验条件'],focus)
     # Compare artifact axes independently. A missing generator blocks each consumer contract.
     from gpui_parity_publish_check import validate
     pubref='evidence/publish.json'
@@ -476,7 +491,7 @@ P05:28=发布当前包 208=仅发布定义'''
             row=tables['features'][-1]
         row.update(official_entry=entry,official_evidence=pubref,native_evidence=pubref,
                    native_entry='publish_package → publish_definition',native_source=pubsrc,
-                   prerequisites='Unity Basic；官方 genCode=true；两份相同 Publish.json；原生无生成开关',
+                   prerequisites='Unity Basic；官方 genCode=true；两份相同 Publish.json；原生 allowGenCode=true 且 codePath 非空',
                    steps=steps,expected=expected,actual=actual,gap=scope,acceptance=expected,
                    status=status,publish_status=status,official_level='E4',native_level='E4',
                    test_refs=pubtest,notes='仅 Unity Basic 发布产物；'+scope,
@@ -487,7 +502,7 @@ P05:28=发布当前包 208=仅发布定义'''
     artifact('PUB-ATLAS-RGBA','完整图集 RGBA 摘要',a['rgba'],b['rgba'],'MATCH','1024×512，PNG 解码后逐通道 SHA-256')
     artifact('PUB-ATLAS-PNG','PNG 文件字节',str(a['png_bytes'])+' B',str(b['png_bytes'])+' B','DIFFERENT','仅文件编码不同，不推断像素损失')
     artifact('FLOW-P05-03','旧图集时间戳与内容','旧 PNG 时间戳和字节不变','旧 PNG 时间戳和字节不变','MATCH','仅检查上一次完整输出，目录策略另计')
-    artifact('PUB-DESC-DIR','仅定义发布目录策略','原目录更新定义并保留图集','新建独立目录，仅含 Basic_fui.bytes','DIFFERENT','增量同步到已有目录需要另行处理')
+    artifact('PUB-DESC-DIR','仅定义发布目录策略','原目录更新定义并保留图集','新建独立目录，含 Basic_fui.bytes 与 code','DIFFERENT','增量同步到已有目录需要另行处理')
     for key,title,expected in [
         ('FLOW-P07-01','生成 C# 文件','code/Basic 下 39 个组件类和 BasicBinder.cs'),
         ('PUB-CS-NS','命名空间','namespace Parity.Basic'),
@@ -500,7 +515,127 @@ P05:28=发布当前包 208=仅发布定义'''
         ('PUB-CS-DESC','仅定义模式重生成代码','40 个文件时间戳更新，内容均未变')]:
         if key not in ('FLOW-P07-01','PUB-CS-BINDER','PUB-CS-DESC') and expected not in a['sample']:
             raise ValueError('review generated sample '+key)
-        artifact(key,title,expected,'无 C# 产物','MISSING','同一生成缺口的验收条件；未验证 SDK 构建','P07')
+        desc=key=='PUB-CS-DESC'
+        artifact(key,title,expected,'独立新目录重发 40 个文件，未原位更新' if desc else expected,
+                 'DIFFERENT' if desc else 'MATCH','逐类正文及注册集合；不含注册顺序、SDK 编译和运行时','P07')
+    if b['full_binder_order_equal'] or b['desc_binder_order_equal']:raise ValueError('review binder order')
+    artifact('PUB-CS-ORDER','Binder 注册顺序','与官方相同','两种模式顺序均不同','DIFFERENT','不推断运行时影响','P07')
+    pubref='evidence/rename.json'
+    rename=json.loads(read(OUT/pubref))
+    if rename['official']!=rename['native'] or rename['native']['old_in_current'] or not rename['native_previous_build_retained']:raise ValueError('review rename capture')
+    artifact('FLOW-P07-02','改名后的旧文件','原目录移除旧类','新目录无旧类，但保留上次构建','DIFFERENT','XYInput → XYRenamed；不可叠加复制','P07')
+    for key,label,field in [('URL','改名后 URL','url'),('HASH','改名后定义 SHA-256','sha256')]:
+        artifact('PUB-RENAME-'+key,label,rename['official'][field],rename['native'][field],'MATCH','仅 Basic 同包改名；不代表跨包移动','P07')
+    ref='evidence/cross-refs.tsv'
+    atom('REF-CROSS-SRC','L10','反查跨包 src','ImagePropsPanel.color.resourceURL',ref,'打开 ImagePropsPanel 后反查 Basic/p06b7x','n72 指向 ui://nk9ejx23p06b7x','find_refs 包含 ImagePropsPanel.xml n72；XML 逐项核对 15 个命中','仅 n72 的目标关系有双端取证；未验证官方依赖面板',source('crates/fgui-model/src/lib.rs','pub fn find_refs('),'MATCH','P0','E4','E4','parity_cross_refs_probe')
+    tables['features'][-1].update(native_evidence=ref,model_status='MATCH',notes='仅验证 n72 关联方向；其余 14 项按 XML 校验')
+    save='evidence/save.tsv'
+    for key,title,official,native in [
+        ('SAME','Save 同字段','覆盖 remote','拒绝写入；未决定时磁盘与草稿均保留'),
+        ('SPLIT','Save 不同字段','覆盖 xy=14,6，恢复 4,6','拒绝直接写；显式合并后保留 14,6 和本地文本'),
+        ('ALL','SaveAll 第二标签冲突','两份均写入，第二份覆盖 remote','拒绝整批，两份仍脏'),
+        ('LOCK','SaveAll 第二文件锁定','第一份已保存，第二份仍脏','回滚第一份，两份仍脏')]:
+        atom('SAVE-API-'+key,'F08',title,'Document.Save / SaveAllDocuments',save,'打开 TextPropsPanel 和 ImagePropsPanel；修改 n17、n71 后同回调保存',official,native,'仅进程内直接保存；菜单、文件监听及取消按钮未验',source(ws+'/buffers.rs','pub fn flush_tabs('),'DIFFERENT','P0','E4','E4','parity_save_probe')
+        tables['features'][-1].update(native_evidence=save,persistence_status='DIFFERENT',notes=official+'；原生：'+native+'。仅同回调直接调用')
+    save='evidence/save-delayed.tsv'
+    atom('SAVE-API-DELAY','F08','外改 3 秒后直接保存','Document.Save',save,'修改 n71 文本，外写 remote 后延迟 3 秒保存','覆盖 remote','拒写；取消保留草稿和磁盘，选择本地重试后撤销回 remote','有意保护；未证明监听器触发或菜单弹窗',source(ws+'/buffers.rs','pub fn flush_tabs('),'DIFFERENT','P0','E4','E4','parity_save_probe')
+    tables['features'][-1].update(native_evidence=save,persistence_status='DIFFERENT')
+    builder='evidence/builder.json'
+    for capture in json.loads(read(OUT/builder)).values():
+        if capture['bindings']!=179 or len(capture['atlases'])!=7 or any(a['official']['rgba']!=a['native']['rgba'] for a in capture['atlases'].values()):
+            raise ValueError('review Builder capture')
+    for key,title,expected in [('CROSS','跨包扩展类型','ImagePropsPanel.m_color 为 GButton'),
+                               ('SUFFIX','控制器与子项重名','m_scaleMode 和 m_scaleMode_2'),
+                               ('NAME','按名字绑定','GetChild("scaleMode") 保留原名'),
+                               ('ATLAS','多图集像素','7 张图集尺寸和 RGBA 摘要一致')]:
+        atom('PUB-BUILDER-'+key,'P07' if key!='ATLAS' else 'P05',title,'PublishHandler',builder,'Builder 按索引和名称各做完整与仅定义发布',expected,expected,'仅发布产物；Binder 注册顺序不同',pubsrc,'MATCH','P0','E4','E4','gpui_parity_builder_check.py')
+        tables['features'][-1].update(native_evidence=builder,publish_status='MATCH')
+    compile_ref='evidence/unity-compile.json'
+    for mode, count in [('index',220),('name',180)]:
+        report=json.loads(read(OUT/compile_ref))[mode]
+        if report['FairyGUI']!=158 or any(report[k]!=count for k in ('official-full','official-desc','native-full','native-desc')):
+            raise ValueError('review SDK compilation')
+    atom('PUB-SDK-COMPILE','P07','真实 Unity SDK 编译全部类','Roslyn / Unity 2018.4 Player',compile_ref,'编译 SDK 5.1.0 及两端完整和仅定义生成类','索引 220、按名称 180 文件编译通过','索引 220、按名称 180 文件编译通过','未进 Unity Editor 或 Player 实例化',pubsrc,'MATCH','P0','E4','E4','gpui_parity_unity_compile.py')
+    tables['features'][-1].update(native_evidence=compile_ref,publish_status='MATCH')
+    atom('PUB-SDK-RUNTIME','P07','BindAll 后创建组件并逐成员回读','Unity SDK',compile_ref,'真实 Unity 运行环境加载并实例化','真实运行时通过','仅编译通过','未找到 Unity.exe；未验实例化',pubsrc,priority='P0',oe='E0',ne='E0')
+    pointer='evidence/pointer-official.tsv'
+    native_pointer='evidence/pointer-native.txt'
+    observed=read(OUT/pointer).splitlines()
+    if ('right\t2\ttrue' not in observed or 'tab\t2\ttrue' not in observed or
+            'popup\t1\ttitle\t文本\tfalse' not in observed or observed[-1]!='PASS' or
+            'pointer_menu_window ... ok' not in read(OUT/native_pointer)):
+        raise ValueError('review pointer evidence')
+    for key,legacy_id,title,expected,actual,gap in [
+        ('CANVAS','C08','画布右键命令','官方空白处 15 个命令','支持剪切、复制、粘贴、删除、全选、取消全选及四种调层；另有组合和取消组合','空白处粘贴条件不同；交换、替换、转换待补；在库中显示见 POINTER-REVEAL'),
+        ('TAB','F07','标签页右键关闭','关闭、关闭其他、关闭右侧、关闭全部','四项有入口；窗口回放关闭右侧，含脏标签时批量关闭整批拒绝','单标签关闭右侧原生置灰；官方批量含草稿行为未验'),
+        ('HINT','C05','工具栏悬浮提示','文本按钮悬停出现文本提示','GPUI 悬浮后读到文本提示布局；拖动模式未宣称空格支持','未逐个复验其余图标、消失时序和真实窗口像素')]:
+        atom('POINTER-'+key,legacy_id,title,'DocumentView',pointer,'在隔离工程打开 TextPropsPanel，按 methodology.md 运行指针探针',expected,actual,gap,source(desk+'/pointer.rs','pub(super) fn rail(' if key=='HINT' else 'pub(super) fn context_popup('),'PARTIAL','P1','E3','E3','pointer_menu_window')
+        tables['features'][-1].update(native_evidence=native_pointer,native_entry='GPUI VisualTestContext')
+    ref='evidence/reveal-official.tsv'
+    got='evidence/reveal-native.txt'
+    probe=read(OUT/ref).splitlines()
+    native=read(OUT/got)
+    if ('library\tui://nk9ejx23p06b7x\tColorInputWithPreset' not in probe or 'out\t1' not in probe or
+            probe[-1]!='PASS' or 'reveal_source_window ... ok' not in native or
+            any('REVEAL split='+mode not in native for mode in ('true','false')) or
+            native.count('REVEAL opened=Basic/ColorPicker/ColorInputWithPreset.xml')!=2 or
+            native.count('REVEAL tooltip=文本 over=true out=false')!=2):
+        raise ValueError('review reveal and tooltip captures')
+    for key,module,title,expected,actual,method in [
+        ('REVEAL','L02','跨包实例右键在库中显示','选中 ui://nk9ejx23p06b7x，原文档未变脏','单栏和双栏定位并打开源组件，定位不修改文档','fn reveal_resource('),
+        ('TEXT-EXIT','C05','文本工具悬停及移出','悬停出现文本提示、移出消失','两种布局在移入后绘制，移出后新帧无该提示绘制','fn hint(')]:
+        atom('POINTER-'+key,module,title,'ImagePropsPanel / 文本工具',ref,'运行 --reveal 及 reveal_source_window；按 methodology.md 复验',expected,actual,'只验 n72 或文本按钮的稳定状态；非所有控件和像素时序',source(desk+('.rs' if key=='REVEAL' else '/pointer.rs'),method),'PARTIAL','P1','E3','E3','reveal_source_window')
+        tables['features'][-1].update(native_evidence=got,native_entry='GPUI VisualTestContext')
+    libref='evidence/library-official.tsv'
+    libnative='evidence/library-native.txt'
+    direct=read(OUT/libref).splitlines()
+    replay=read(OUT/libnative)
+    if direct[-1]!='PASS' or 'library_context_window ... ok' not in replay or 'LIBRARY reopen=component+folders' not in replay or 'LIBRARY cancel=Basic/ColorPicker/AfterCancel.xml' not in replay:
+        raise ValueError('review library captures')
+    for tag,item,command,label,proof,actual in [
+        ('FILE','ColorInput','rename','组件右键重命名','adjacent=ColorInput.xml','从 ColorInputWithPreset 右击相邻文件，选中并带出 ColorInput.xml'),
+        ('IMAGE','hue_arrow','rename','图片右键重命名','image=hue_arrow.png','带出 hue_arrow.png；取消从图片新建后普通创建回到当前文档目录'),
+        ('FOLDER','ColorPicker','newCom','目录右键新建组件','created=Basic/ColorPicker/ContextChild.xml','保存后打开 ContextChild.xml，重开核对组件和子目录'),
+        ('PACKAGE','Basic','newFolder','包右键新建文件夹','package=Basic/PackageFolder','保存并重开确认新文件夹在包根目录')]:
+        if ('direct\t'+item+'\tShow' not in direct or 'popup\t'+item+'\ttrue\ttrue' not in direct or
+                not any(line.startswith('command\t'+item+'\t'+command+'\t') for line in direct) or 'LIBRARY '+proof not in replay):
+            raise ValueError('review library menu '+item)
+        atom('POINTER-LIB-'+tag,'L02',label,'LibraryView / '+item,libref,'按 methodology.md 运行 --library 和 library_context_window','直接显示官方菜单可见 '+command,actual,'官方手动选行并调用 Show；未证实右击选区、动态置灰及命令执行结果',source(desk+'/pointer.rs','fn choose_context('),'PARTIAL','P1','E3','E3','library_context_window')
+        tables['features'][-1].update(native_evidence=libnative,native_entry='GPUI VisualTestContext')
+    hover_ref='evidence/hover-official.tsv'
+    hover_capture='evidence/hover-native.txt'
+    hovered=read(OUT/hover_ref).splitlines()
+    painted=read(OUT/hover_capture)
+    if (hovered[-1]!='PASS' or 'image_hover_window ... ok' not in painted or
+            'HOVER decoded=hue_arrow.png 12x13' not in painted or 'HOVER decoded=color_table.png 301x181' not in painted or
+            'HOVER exit=hidden selection=au3n3t' not in painted or any(
+                'out\t'+name+'\t1\tui://nk9ejx23au3n3t' not in hovered or 'HOVER '+name+'.png Bounds' not in painted
+                for name in ('hue_arrow','color_table'))):
+        raise ValueError('review library image hover captures')
+    atom('POINTER-LIB-HOVER','L02','图片悬停切换及移出','LibraryView / ColorPicker/images',hover_ref,'按 methodology.md 运行 --hover 和 image_hover_window','直接触发行、图标、标题移入移出，选区不变，未见根弹层增加','原生悬浮预览随行切换，移出新帧无预览，保留原选区','原生增强；官方自然指针路径、缩略图像素、时序待验',source(desk+'/pointer.rs','fn resource_hint('),'PARTIAL','P1','E3','E3','image_hover_window')
+    tables['features'][-1].update(native_evidence=hover_capture,native_entry='GPUI VisualTestContext')
+    stage_ref='evidence/stage-hover-official.tsv'
+    stage_trace=read(OUT/stage_ref).splitlines()
+    stage_native='evidence/stage-hover-native.txt'
+    stage_run=read(OUT/stage_native)
+    if (stage_trace[-1]!='PASS' or any(not any(line.startswith(phase+'\t0\tfalse\t') for line in stage_trace) for phase in ['before','over','out']) or
+            any(part not in stage_run for part in ('STAGE canvas=', 'STAGE layer=', 'exit=clear','stage_hover_window ... ok'))):
+        raise ValueError('review stage hover captures')
+    atom('POINTER-STAGE-HOVER','C05','画布与图层双向悬停','ImagePropsPanel.n72',stage_ref,'按 methodology.md 运行 --stage-hover 和 stage_hover_window','悬停前后无选区，文档未修改','画布命中高亮图层，图层悬停绘制同一矩形，移出清除，不改变选区','官方未取轮廓和图层视觉证据，仅校验单个直接子项',source(desk+'/stage.rs','fn layer_hover('),'PARTIAL','P1','E3','E3','stage_hover_window')
+    tables['features'][-1].update(native_evidence=stage_native,native_entry='GPUI VisualTestContext')
+    handle_ref='evidence/handles-official.tsv'
+    handle_trace=read(OUT/handle_ref).splitlines()
+    handle_native='evidence/handles-native.txt'
+    handle_run=read(OUT/handle_native)
+    if (handle_trace[-1]!='PASS' or 'selected\t1\tfalse\t4.0\t6.0\t80.0\t19.0' not in handle_trace or
+            'resize_handles_window ... ok' not in handle_run or 'FIXTURE id=n71' not in handle_run or
+            'ZOOM 25% east=[4, 6, 96, 19] exit=clear undo=ok' not in handle_run or
+            any(f'HANDLE {x},{y} {style} actual=[{4+min(0,x)*4}, {6+min(0,y)*4}, {80+abs(x)*4}, {19+abs(y)*4}] undo=ok' not in handle_run
+                for x in (-1,0,1) for y in (-1,0,1) if x or y
+                for style in [('ResizeUpDown' if not x else 'ResizeLeftRight' if not y else 'ResizeUpLeftDownRight' if x==y else 'ResizeUpRightDownLeft')])):
+        raise ValueError('review resize handle captures')
+    atom('POINTER-RESIZE','C05','八向缩放手柄悬停与拖动','ImagePropsPanel.n71',handle_ref,'按 methodology.md 运行 --handles 与 resize_handles_window','选中 n71 后仍为 4,6,80,19，未修改文档','八向悬停绘制高亮，拖动后边界正确，逐次撤销恢复','官方仅取选区与原始尺寸；未采到手柄绘制、实际光标或拖动结果',source(desk+'/stage.rs','fn resize_hit('),'PARTIAL','P1','E3','E3','resize_handles_window')
+    tables['features'][-1].update(native_evidence=handle_native,native_entry='GPUI VisualTestContext')
     menuref='evidence/assets-menu.tsv'
     events=['asset-added','asset-click:string:rea_parity_asset','asset-removed']
     if read(OUT/menuref).splitlines() != (['official\tversion\t6.1.4']+['official\t'+s for s in events+['PASS']]+['native\t'+s for s in events]):
@@ -537,7 +672,7 @@ P05:28=发布当前包 208=仅发布定义'''
             if (row['official_level'],row['native_level'])!=('E4','E4'):raise ValueError('unpaired MATCH '+key)
             for ref in ('native_evidence','official_evidence'):
                 if not row.get(ref) or not (OUT/row[ref]).is_file():raise ValueError('missing pair evidence '+key)
-            axis='publish_status' if row['legacy_id']=='P05' else 'model_status'
+            axis='publish_status' if row['legacy_id'] in ('P05','P07') else 'model_status'
             if row.get(axis)!='MATCH' or not row.get('test_refs'):raise ValueError('needs paired regression '+key)
         if row['status'] in ('MISSING','DIFFERENT','PARTIAL') and row['native_level'] not in ('E2','E3','E4'):
             raise ValueError('unsupported native claim '+key)
@@ -679,7 +814,7 @@ def summarize(tables,files,probe,obs,check):
     counts=table(['索引','条数','统计边界'],[(f'[{k}](data/{k}.jsonl)',count(k),v) for k,v in {'windows':'登记的组件，不是窗口总数','nodes':'全部直接子项，含 Basic 和 Test','geometry':'坐标或宽高不同的已配对子项','controls':'Builder 非检查器的直接子节点','properties':'检查器区域直接子节点，含装饰','xml':'观察到的标签与属性组合','strings':'中英文字符串键并集','api-types':'FairyEditor 命名空间声明文件','plugin-api':'字段、方法及重载，按声明计','legacy':'原清单行','hotkeys':'官方快捷键管理器函数','native-menu':'原生菜单标题，含互斥标题','shortcut-sites':'原生快捷键相关词法线索，不作分母','features':'调查项，包括未确认假设'}.items()])
     save('README.md',f'''# FairyGUI 6.1.4 与原生 GPUI：逐项调查
 
-首轮基线 cbe4883 + 工作区每周活动面板；续查基线 75f2106，含本轮资源菜单修复。只审计编辑器，不计 Vue。原始项见 [历史映射](legacy.md)，每个旧 ID 至少拆出一条，不能据此推断范围穷尽。
+首轮基线 cbe4883 + 工作区每周活动面板；续查基线 a742238，含保存与 Unity 发布取证。只审计编辑器，不计 Vue。原始项见 [历史映射](legacy.md)，每个旧 ID 至少拆出一条，不能据此推断范围穷尽。
 
 **{len(features)} 条调查项**：{dict(reviewed)}。包含 {sum(x['official_level']=='E0' for x in features)} 条待采样工作流步骤。官方已实测证据关联 {sum(x['official_level'] in ('E3','E4') for x in features)} 条。未给出官方功能总量或替代率。{len(keys)} 个快捷键函数中 {sum(bool(x['key']) for x in keys)} 个已绑定。
 

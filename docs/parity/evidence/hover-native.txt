@@ -1,0 +1,6 @@
+HOVER decoded=hue_arrow.png 12x13 bgra=equal
+HOVER hue_arrow.png Bounds { origin: Point { x: 233px, y: 218.5px }, size: Size { 214px × 144px } }
+HOVER decoded=color_table.png 301x181 bgra=equal
+HOVER color_table.png Bounds { origin: Point { x: 233px, y: 174.5px }, size: Size { 214px × 144px } }
+HOVER exit=hidden selection=au3n3t
+test desktop::stage::window_tests::image_hover_window ... ok

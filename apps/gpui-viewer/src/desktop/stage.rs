@@ -212,6 +212,28 @@ const HANDLES: [[i32; 2]; 8] = [
     [-1, 0],
     [1, 0],
 ];
+// Small selections can put several hit regions under the pointer.
+fn nearest_handle(rect: [i32; 4], t: Transform, pos: [f32; 2]) -> Option<[i32; 2]> {
+    HANDLES
+        .into_iter()
+        .filter_map(|edge| {
+            let [x, y] = handle(rect, edge, t);
+            let (dx, dy) = ((x - pos[0]).abs(), (y - pos[1]).abs());
+            (dx <= 5. && dy <= 5.).then_some((dx * dx + dy * dy, edge))
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, edge)| edge)
+}
+fn resize_cursor([x, y]: [i32; 2]) -> gpui::CursorStyle {
+    use gpui::CursorStyle::*;
+    match (x, y) {
+        (0, 0) => Arrow,
+        (0, _) => ResizeUpDown,
+        (_, 0) => ResizeLeftRight,
+        _ if x == y => ResizeUpLeftDownRight,
+        _ => ResizeUpRightDownLeft,
+    }
+}
 fn handle(rect: [i32; 4], edge: [i32; 2], t: Transform) -> [f32; 2] {
     std::array::from_fn(|i| {
         t.origin[i] + (rect[i] as f32 + rect[i + 2] as f32 * (edge[i] + 1) as f32 / 2.) * t.scale
@@ -478,6 +500,9 @@ enum Gesture {
 }
 #[derive(Default)]
 pub(super) struct Stage {
+    // Keep the source so an outgoing hover event cannot erase a newer one.
+    hover: Option<Hover>,
+
     pub(super) hand_tool: bool,
     pub(super) transform_tool: bool,
     view: View,
@@ -487,7 +512,55 @@ pub(super) struct Stage {
     pub(super) image: [f32; 2],
     pub(super) scroll: UniformListScrollHandle,
 }
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Hover {
+    Resize([i32; 2]),
+    Canvas(usize),
+    Layer(usize),
+}
+#[cfg(test)]
+thread_local! { static HOVER_PAINT: Cell<Option<Bounds<Pixels>>> = const {Cell::new(None)}; }
+#[cfg(test)]
+thread_local! { static HANDLE_PAINT: Cell<Option<([i32;2],gpui::CursorStyle)>> = const {Cell::new(None)}; }
 impl Stage {
+    fn resize_hit(&self, ws: &Workspace, pos: [f32; 2]) -> Option<(usize, [i32; 2])> {
+        if !ws.writable() || self.hand_tool {
+            return None;
+        }
+        let doc = ws.doc()?;
+        let (index, rect) = doc.resize_box(&self.hits)?;
+        let t = self.transform();
+        if self.transform_tool && doc.resizable().is_some() {
+            if vertices(ws, &self.hits, None).is_some() {
+                return None;
+            }
+            if [
+                pivot_point(rect, t, pivot_value(doc)),
+                rotation_grip(rect, t),
+            ]
+            .into_iter()
+            .any(|[x, y]| (x - pos[0]).hypot(y - pos[1]) <= 7.)
+            {
+                return None;
+            }
+        }
+        nearest_handle(rect, t, pos).map(|edge| (index, edge))
+    }
+    fn hit_row(&self, ws: &Workspace, position: Point<Pixels>) -> Option<usize> {
+        let [x, y] = self.transform().local(coords(position));
+        let index = self.hits.hit_test(x, y)?;
+        let doc = ws.doc()?;
+        doc.row(doc.group_index(index).unwrap_or(index))
+    }
+    pub(super) fn hover_row(&self) -> Option<usize> {
+        if self.hand_tool || self.gesture.is_some() {
+            return None;
+        }
+        match self.hover {
+            Some(Hover::Canvas(row) | Hover::Layer(row)) => Some(row),
+            _ => None,
+        }
+    }
     pub(super) fn open(&mut self, official: bool) {
         *self = Self::default();
         self.view.actual_size = official;
@@ -503,6 +576,7 @@ impl Stage {
         self.view.transform(self.bounds.get(), self.image)
     }
     pub(super) fn cancel(&mut self) -> bool {
+        self.hover = None;
         self.gesture.take().is_some()
     }
     pub(super) fn changes(&self) -> Result<Vec<fgui_model::SetOp>, String> {
@@ -822,11 +896,42 @@ impl Editor {
             window.focus(&self.canvas_focus);
         }
     }
+    pub(super) fn layer_hover(&mut self, row: usize, over: bool, cx: &mut Context<Self>) {
+        let stage = &mut self.preview.stage;
+        if over && self.popup.is_none() && stage.gesture.is_none() {
+            stage.hover = Some(Hover::Layer(row));
+        } else if stage.hover == Some(Hover::Layer(row)) {
+            stage.hover = None;
+        } else {
+            return;
+        }
+        cx.notify();
+    }
     fn canvas_move(&mut self, e: &gpui::MouseMoveEvent, cx: &mut Context<Self>) {
         let s = &mut self.preview.stage;
         if s.gesture.is_some() {
+            s.hover = None;
             s.update(e.pressed_button, coords(e.position), e.modifiers.alt);
             cx.notify();
+        } else if self.popup.is_none() {
+            let next = if s.hand_tool || e.pressed_button.is_some() {
+                None
+            } else {
+                let grip = if e.modifiers.shift
+                    || e.modifiers.control
+                    || self.ws.doc().is_some_and(|doc| !doc.pending.is_empty())
+                {
+                    None
+                } else {
+                    s.resize_hit(&self.ws, coords(e.position))
+                };
+                grip.map(|(_, edge)| Hover::Resize(edge))
+                    .or_else(|| s.hit_row(&self.ws, e.position).map(Hover::Canvas))
+            };
+            if s.hover != next {
+                s.hover = next;
+                cx.notify();
+            }
         }
     }
     fn canvas_key(&mut self, e: &gpui::KeyDownEvent, cx: &mut Context<Self>) {
@@ -940,16 +1045,7 @@ impl Editor {
             }
             return;
         }
-        let grip = self
-            .ws
-            .doc()
-            .and_then(|doc| doc.resize_box(&stage.hits))
-            .and_then(|(i, r)| {
-                HANDLES.into_iter().find_map(|e| {
-                    let [hx, hy] = handle(r, e, t);
-                    ((hx - pos[0]).abs() <= 5. && (hy - pos[1]).abs() <= 5.).then_some((i, e))
-                })
-            });
+        let grip = stage.resize_hit(&self.ws, pos);
         let Some((index, edge)) = grip.or_else(|| stage.hits.hit_test(x, y).map(|i| (i, [0, 0])))
         else {
             stage.gesture = Some(Gesture::BoxSelect {
@@ -1349,9 +1445,32 @@ impl Preview {
             )),
             _ => None,
         };
+        let hot = match (&stage.gesture, stage.hover) {
+            (Some(Gesture::Move(d)), _) if d.edge != [0, 0] => Some(d.edge),
+            (None, Some(Hover::Resize(edge))) if resize.is_some() && !stage.hand_tool => Some(edge),
+            _ => None,
+        };
+        let cursor = if matches!(stage.gesture, Some(Gesture::Pan { .. })) {
+            gpui::CursorStyle::ClosedHand
+        } else if stage.hand_tool {
+            gpui::CursorStyle::OpenHand
+        } else {
+            hot.map_or(gpui::CursorStyle::Arrow, resize_cursor)
+        };
         let view = stage.view;
         let image = stage.image;
         let bounds = stage.bounds.clone();
+        let hovered = stage.hover_row().and_then(|row| {
+            let doc = ws.doc()?;
+            if doc.selected(row) {
+                return None;
+            }
+            let display = doc
+                .layer_rows("")
+                .into_iter()
+                .find_map(|(display, i)| (i == row).then_some(display))?;
+            hits.rect(display)
+        });
         let layer = canvas(
             move |b, _, _| bounds.set(b),
             move |b, _, window, _| {
@@ -1397,6 +1516,12 @@ impl Preview {
                 ) {
                     eprintln!("画布绘制失败: {e}");
                     return;
+                }
+                if let Some(rect) = hovered {
+                    let bounds = t.rect(rect.map(|n| n as f32));
+                    window.paint_quad(outline(bounds, rgb(0x76caff), Default::default()));
+                    #[cfg(test)]
+                    HOVER_PAINT.with(|p| p.set(Some(bounds)));
                 }
                 if let Some(r) = marquee {
                     window.paint_quad(gpui::fill(r, gpui::rgba(0x58c9ff33)));
@@ -1451,6 +1576,14 @@ impl Preview {
                     }
                     for e in HANDLES {
                         let [x, y] = handle(rect, e, t);
+                        if hot == Some(e) {
+                            window.paint_quad(gpui::fill(
+                                Bounds::new(point(px(x - 5.), px(y - 5.)), size(px(10.), px(10.))),
+                                rgb(0xf5faff),
+                            ));
+                            #[cfg(test)]
+                            HANDLE_PAINT.with(|p| p.set(Some((e, cursor))));
+                        }
                         if official {
                             for (radius, color) in [(3., 0x0052cc), (2., 0x0066ff)] {
                                 window.paint_quad(gpui::fill(
@@ -1508,6 +1641,15 @@ impl Preview {
             );
         let area = div()
             .track_focus(focus)
+            .id("stage-hover-area")
+            .cursor(cursor)
+            .on_hover(cx.listener(|this, over: &bool, _, cx| {
+                let stage = &mut this.preview.stage;
+                if !*over && matches!(stage.hover, Some(Hover::Canvas(_) | Hover::Resize(_))) {
+                    stage.hover = None;
+                    cx.notify();
+                }
+            }))
             .on_drop(cx.listener(|this, drag: &super::ResourceDrag, window, cx| {
                 this.drop_resource(drag.entry, coords(window.mouse_position()), window, cx);
             }))
@@ -1522,6 +1664,18 @@ impl Preview {
                 MouseButton::Left,
                 cx.listener(|this, e: &gpui::MouseDownEvent, window, cx| {
                     this.canvas_down(e, window, cx)
+                }),
+            )
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(|this, e: &gpui::MouseDownEvent, w, cx| {
+                    let stage = &this.preview.stage;
+                    if stage.gesture.is_some() {
+                        return;
+                    }
+                    let row = stage.hit_row(&this.ws, e.position);
+                    use super::pointer::Target;
+                    this.show_context(row.map_or(Target::Empty, Target::Object), e, w, cx);
                 }),
             )
             .on_mouse_down(

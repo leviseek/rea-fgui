@@ -917,11 +917,16 @@ fn publish_into(
         branch: overlay.and_then(|p| p.branch.as_deref()),
         id_map: None,
         // Unity stores the unrotated dimensions, CocosCreator uses packed dimensions.
-        rotated_wh: !meta.is_some_and(|m| m.project_type.eq_ignore_ascii_case("Unity")),
+        rotated_wh: !meta
+            .as_ref()
+            .is_some_and(|m| m.project_type.eq_ignore_ascii_case("Unity")),
     })
     .map_err(|e| e.to_string())?;
     let bytes = std::fs::read(&out).map_err(|e| e.to_string())?;
     let decoded = fgui_publish::decode::decode(&bytes).map_err(|e| e.to_string())?;
+    if overlay.is_none() && meta.is_some_and(|m| m.project_type.eq_ignore_ascii_case("Unity")) {
+        fgui_publish::csharp::generate(root, dir, destination, &decoded)?;
+    }
     if atlas_output {
         let main;
         let project = if let Some(p) = overlay {

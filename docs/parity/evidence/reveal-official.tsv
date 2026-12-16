@@ -1,0 +1,8 @@
+version	6.1.4	ui://2pshu6oipstgu6v	n72	ui://nk9ejx23p06b7x
+over	1	2	文本
+out	1
+right	true	1
+command	showInLib	在库中显示	false
+active	ui://2pshu6oipstgu6v	false
+library	ui://nk9ejx23p06b7x	ColorInputWithPreset
+PASS

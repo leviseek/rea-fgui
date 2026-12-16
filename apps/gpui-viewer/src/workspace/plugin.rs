@@ -220,6 +220,34 @@ impl Session<'_> {
         let entry = self.urls.get(url)?;
         self.ws.tabs.iter().find(|d| d.entry == *entry)
     }
+    // Only omitted sizes inherit. Keep explicit values (including zero) and XML intact.
+    fn inherited_size(&self, doc: &Document, e: &ElementInfo) -> Option<[f64; 2]> {
+        let project = &self.ws.project;
+        let pkg = match e.attrs.get("pkg").filter(|id| !id.is_empty()) {
+            Some(id) => project.package_by_id(id)?,
+            None => &project.packages[self.ws.entries[doc.entry].package],
+        };
+        let res = pkg.resource_by_id(e.attrs.get("src")?)?;
+        if res.kind != e.kind {
+            return None;
+        }
+        match res.kind.as_str() {
+            "component" => {
+                let child = project.load_component(pkg, &res.id).ok()?;
+                pair(child.doc.root.attr("size")?)
+            }
+            "image" => {
+                if let (Some(w), Some(h)) = (res.width, res.height) {
+                    if w > 0 && h > 0 {
+                        return Some([w.into(), h.into()]);
+                    }
+                }
+                let (w, h) = image::image_dimensions(pkg.resource_file(res)).ok()?;
+                Some([w.into(), h.into()])
+            }
+            _ => None,
+        }
+    }
     fn object(&self, url: &str, index: usize) -> LuaResult<(&Document, usize)> {
         let doc = self
             .opened(url)
@@ -476,11 +504,17 @@ impl EditorApi for Session<'_> {
                             .is_some_and(|s| matches!(s.as_str(), "1" | "true")),
                     )?;
                 }
-                for (key, x, y) in [("xy", "x", "y"), ("size", "width", "height")] {
-                    if let Some([a, b]) = e.attrs.get(key).and_then(|s| pair(s)) {
-                        obj.set(x, a)?;
-                        obj.set(y, b)?;
-                    }
+                if let Some([x, y]) = e.attrs.get("xy").and_then(|s| pair(s)) {
+                    obj.set("x", x)?;
+                    obj.set("y", y)?;
+                }
+                let size = match e.attrs.get("size") {
+                    Some(value) => pair(value),
+                    None => self.inherited_size(doc, e),
+                };
+                if let Some([w, h]) = size {
+                    obj.set("width", w)?;
+                    obj.set("height", h)?;
                 }
                 obj.into_lua(lua)
             }

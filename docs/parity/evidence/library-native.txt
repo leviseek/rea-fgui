@@ -1,0 +1,16 @@
+LIBRARY reveal-tree-nk9ejx23p06b7x Point { x: 223px, y: 208.5px }
+LIBRARY rename=ColorInputWithPreset.xml
+LIBRARY library-Basic/ColorPicker/ColorInput.xml Point { x: 223px, y: 186.5px }
+LIBRARY adjacent=ColorInput.xml
+LIBRARY library-Basic/ColorPicker Point { x: 223px, y: 164.5px }
+LIBRARY created=Basic/ColorPicker/ContextChild.xml
+LIBRARY library-Basic/ColorPicker Point { x: 223px, y: 164.5px }
+LIBRARY folder=Basic/ColorPicker/ChildFolder
+LIBRARY library-Basic Point { x: 223px, y: 121px }
+LIBRARY package=Basic/PackageFolder
+LIBRARY reveal-tree-nk9ejx23au3n3t Point { x: 223px, y: 208.5px }
+LIBRARY image=hue_arrow.png
+LIBRARY reopen=component+folders
+LIBRARY reveal-tree-nk9ejx23au3n3t Point { x: 223px, y: 208.5px }
+LIBRARY cancel=Basic/ColorPicker/AfterCancel.xml
+test desktop::stage::window_tests::library_context_window ... ok

@@ -59,7 +59,17 @@ def main():
     p=argparse.ArgumentParser()
     p.add_argument('--ui',type=Path,default=Path('D:/ai-work/fgui-agent/FairyGUI-Editor/ui'))
     p.add_argument('--exe',type=Path,default=Path('C:/dev/FairyGUI-Editor/FairyGUI-Editor.exe'))
-    p.add_argument('--assets-menu',action='store_true')
+    mode=p.add_mutually_exclusive_group()
+    mode.add_argument('--pointer',action='store_true')
+    mode.add_argument('--reveal',action='store_true')
+    mode.add_argument('--library',action='store_true')
+    mode.add_argument('--hover',action='store_true')
+    mode.add_argument('--stage-hover',action='store_true')
+    mode.add_argument('--handles',action='store_true')
+    mode.add_argument('--move',action='store_true')
+    mode.add_argument('--verify-move',action='store_true')
+    mode.add_argument('--assets-menu',action='store_true')
+    mode.add_argument('--save',choices=['same','split','all','locked','delayed'])
     args=p.parse_args()
     project,=args.ui.glob('*.fairy')
     out=ROOT/'out'
@@ -75,6 +85,24 @@ def main():
     report=copy/'probe.tsv'
     path=report.as_posix().replace("'","\\'")
     script=PLUGIN
+    if args.handles:
+        script=PLUGIN.split('local function probe()')[0]+(ROOT/'scripts/parity_handles.lua').read_text(encoding='utf-8')
+    if args.stage_hover:
+        script=PLUGIN.split('local function probe()')[0]+(ROOT/'scripts/parity_stage_hover.lua').read_text(encoding='utf-8')
+    if args.hover:
+        script=PLUGIN.split('local function probe()')[0]+(ROOT/'scripts/parity_hover.lua').read_text(encoding='utf-8')
+    if args.library:
+        script=PLUGIN.split('local function probe()')[0]+(ROOT/'scripts/parity_library.lua').read_text(encoding='utf-8')
+    if args.reveal:
+        script=PLUGIN.split('local function probe()')[0]+(ROOT/'scripts/parity_reveal.lua').read_text(encoding='utf-8')
+    if args.pointer:
+        script=PLUGIN.split('local function probe()')[0]+(ROOT/'scripts/parity_pointer.lua').read_text(encoding='utf-8')
+    if args.verify_move:
+        script=PLUGIN.split('local function probe()')[0]+(ROOT/'scripts/parity_verify_move.lua').read_text(encoding='utf-8')
+    if args.move:
+        script=PLUGIN.split('local function probe()')[0]+(ROOT/'scripts/parity_move.lua').read_text(encoding='utf-8')
+    if args.save:
+        script=PLUGIN.split('local function probe()')[0]+f"local mode='{args.save}'\n"+(ROOT/'scripts/parity_save.lua').read_text(encoding='utf-8')
     if args.assets_menu:
         sample=(ROOT/'crates/plugin-host/src/parity_assets.lua').read_text(encoding='utf-8')
         script=PLUGIN.split('local function probe()')[0]+"""

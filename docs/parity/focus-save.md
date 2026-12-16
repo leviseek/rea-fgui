@@ -2,12 +2,12 @@
 
 ## 两个脏文档，第二个被外部改写
 
-原生结果：第二个文件与基线不符时，批量保存报错，第一个文件保持原字节，两份草稿仍脏。窗口用例另验证冲突后恢复磁盘基线再执行全部保存。两项均在临时工程中执行通过。该结果仅涉及提交之前发现的冲突，不证明实际写盘中途失败时的恢复行为。官方同条件取消、覆盖、合并策略尚待对照，CMD-352 总状态仍为 UNKNOWN。
+原生结果：第二个文件与基线不符时，批量保存报错，第一个文件保持原字节，两份草稿仍脏。窗口用例另验证冲突后恢复磁盘基线再执行全部保存。两项均在临时工程中执行通过。[同回调 API 取证](evidence/save.tsv)：官方直接覆盖；第二个文件锁定则部分成功，原生回滚，两端解锁重试成功。[延迟 3 秒直接保存](evidence/save-delayed.tsv)仍有同样差异；菜单、监听器触发与取消按钮仍待测，CMD-352 保留 UNKNOWN。
 
 层次 | 定位
 --- | ---
-工作区冲突回归 | apps/gpui-viewer/src/workspace/tests.rs:668
-窗口全部保存冲突场景 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:622
+工作区冲突回归 | apps/gpui-viewer/src/workspace/tests.rs:826
+窗口全部保存冲突场景 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:1479
 先检查再提交的入口 | apps/gpui-viewer/src/desktop/drafts.rs:436
 
 在仓库根分别执行：
@@ -17,7 +17,7 @@
 
 ## 当前绑定按键的逐焦点复验
 
-官方依据为 [快捷键管理器实录](evidence/official.tsv)，原生画布分发见 apps/gpui-viewer/src/desktop/stage.rs:832。编辑中、手势中及部分修饰键会提前返回。这里只标注画布分支，不能把未定位的按键判为全局缺失；输入区、资源库和时间轴需要单独派发验证。
+官方依据为 [快捷键管理器实录](evidence/official.tsv)，原生画布分发见 apps/gpui-viewer/src/desktop/stage.rs:937。编辑中、手势中及部分修饰键会提前返回。这里只标注画布分支，不能把未定位的按键判为全局缺失；输入区、资源库和时间轴需要单独派发验证。
 
 函数 | 官方绑定 | 描述 | 原生画布 | 复验条件
 --- | --- | --- | --- | ---

@@ -26,6 +26,10 @@ fn io_err(path: &Path, what: &str, e: std::io::Error) -> Error {
 
 /// 原子写：同目录临时文件 + fsync + rename。目标文件要么是旧内容，要么是新内容。
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
+    replace(path, bytes, None)
+}
+
+fn replace(path: &Path, bytes: &[u8], expected: Option<&[u8]>) -> Result<()> {
     let tmp = temp_path(path);
     let mut file = OpenOptions::new()
         .write(true)
@@ -38,6 +42,22 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
         return Err(io_err(path, "写入", e));
     }
     drop(file);
+    // Recheck after staging and syncing, not just at batch preflight. This
+    // narrows the race with writers outside ProjectLock; rename is not CAS.
+    if let Some(expected) = expected {
+        let result = match fs::read(path) {
+            Ok(current) if current == expected => Ok(()),
+            Ok(_) => Err(Error::Invalid(format!(
+                "{} 文件已在外部修改",
+                path.display()
+            ))),
+            Err(e) => Err(io_err(path, "复核", e)),
+        };
+        if let Err(e) = result {
+            let _ = fs::remove_file(&tmp);
+            return Err(e);
+        }
+    }
     if let Err(e) = fs::rename(&tmp, path) {
         let _ = fs::remove_file(&tmp);
         return Err(io_err(path, "替换", e));
@@ -63,18 +83,11 @@ impl BatchWrite {
     }
 
     pub(crate) fn commit(&self) -> Result<()> {
-        for (i, (path, _old, new)) in self.files.iter().enumerate() {
-            if let Err(e) = write_atomic(path, new) {
-                let mut restore_err = None;
-                for (prev, old, _) in self.files.iter().take(i) {
-                    if let Err(re) = write_atomic(prev, old) {
-                        restore_err = Some(re);
-                        break;
-                    }
-                }
-                return Err(match restore_err {
-                    Some(re) => Error::Io(format!("{e}；回滚已写入的文件也失败：{re}")),
-                    None => e,
+        for (i, (path, old, new)) in self.files.iter().enumerate() {
+            if let Err(e) = replace(path, new, Some(old)) {
+                return Err(match self.restore_prefix(i) {
+                    Err(re) => Error::Io(format!("{e}；回滚已写入的文件也失败：{re}")),
+                    Ok(()) => e,
                 });
             }
         }
@@ -82,8 +95,18 @@ impl BatchWrite {
     }
 
     pub(crate) fn rollback(&self) -> Result<()> {
-        for (path, old, _) in &self.files {
-            write_atomic(path, old)?;
+        self.restore_prefix(self.files.len())
+    }
+
+    fn restore_prefix(&self, count: usize) -> Result<()> {
+        let mut failures = Vec::new();
+        for (path, old, new) in self.files[..count].iter().rev() {
+            if let Err(e) = replace(path, old, Some(new)) {
+                failures.push(e.to_string());
+            }
+        }
+        if !failures.is_empty() {
+            return Err(Error::Io(format!("未能恢复：{}", failures.join("；"))));
         }
         Ok(())
     }
@@ -134,6 +157,36 @@ mod tests {
             .filter(|e| e.file_name().to_string_lossy().contains(".rea-tmp-"))
             .collect();
         assert!(leftovers.is_empty(), "临时文件未清理");
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn batch_preserves_late_edits_during_commit_and_rollback() {
+        let dir = std::env::temp_dir().join(format!(
+            "rea-late-{}-{}",
+            std::process::id(),
+            crate::journal::new_entry_id()
+        ));
+        fs::create_dir(&dir).unwrap();
+        let a = dir.join("a.xml");
+        let b = dir.join("b.xml");
+        fs::write(&a, b"a0").unwrap();
+        fs::write(&b, b"b0").unwrap();
+        let batch = BatchWrite::new(vec![
+            (a.clone(), fs::read(&a).unwrap(), b"a1".to_vec()),
+            (b.clone(), fs::read(&b).unwrap(), b"b1".to_vec()),
+        ]);
+        fs::write(&b, b"external").unwrap();
+        assert!(batch.commit().is_err());
+        assert_eq!(fs::read(&b).unwrap(), b"external");
+        assert_eq!(fs::read(&a).unwrap(), b"a0");
+        fs::write(&b, b"b0").unwrap();
+        batch.commit().unwrap();
+        fs::write(&b, b"another edit").unwrap();
+        let err = batch.rollback().unwrap_err();
+        assert!(err.to_string().contains("b.xml"));
+        assert_eq!(fs::read(&b).unwrap(), b"another edit");
+        assert_eq!(fs::read(&a).unwrap(), b"a0");
         fs::remove_dir_all(&dir).unwrap();
     }
 

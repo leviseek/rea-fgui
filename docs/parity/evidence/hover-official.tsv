@@ -1,0 +1,14 @@
+version	6.1.4	ui://nk9ejx23au3n3t
+before	hue_arrow	1	true
+enter	hue_arrow	1		nil	true	true
+enter	hue_arrow	2	title	nil	true	true
+enter	hue_arrow	3	icon	nil	true	true
+over	hue_arrow	1	true
+out	hue_arrow	1	ui://nk9ejx23au3n3t
+before	color_table	1	false
+enter	color_table	1		nil	true	true
+enter	color_table	2	title	nil	true	true
+enter	color_table	3	icon	nil	true	true
+over	color_table	1	false
+out	color_table	1	ui://nk9ejx23au3n3t
+PASS

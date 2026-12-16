@@ -772,7 +772,10 @@ impl Project {
             let Ok(doc) = parse(&text) else { continue };
             visit_elements(&doc.root, &mut |e| {
                 if e.attr("src") == Some(res.id.as_str())
-                    && (e.attr("pkg").is_none() || e.attr("pkg") == Some(owner.info.id.as_str()))
+                    && e.attr("pkg")
+                        .filter(|id| !id.is_empty())
+                        .unwrap_or(&owner.info.id)
+                        == pkg.info.id
                 {
                     hits.push(RefHit {
                         package: owner.info.dir.clone(),

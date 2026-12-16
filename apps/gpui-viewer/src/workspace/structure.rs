@@ -190,6 +190,9 @@ impl Workspace {
         Ok(selected)
     }
     pub fn layer(&mut self, forward: bool) -> Result<(), String> {
+        self.move_layer(forward, false)
+    }
+    pub fn move_layer(&mut self, forward: bool, to_edge: bool) -> Result<(), String> {
         let mut op = self.structural_op("move")?;
         let selected = self.structure_selection()?;
         let [(i, id)] = selected.as_slice() else {
@@ -203,9 +206,17 @@ impl Workspace {
             .filter(|e| e.depth == 1)
             .count();
         op.index = Some(if forward && i + 1 < count {
-            i + 1
+            if to_edge {
+                count - 1
+            } else {
+                i + 1
+            }
         } else if !forward && *i > 0 {
-            i - 1
+            if to_edge {
+                0
+            } else {
+                i - 1
+            }
         } else {
             return Err("已到图层边界".into());
         });

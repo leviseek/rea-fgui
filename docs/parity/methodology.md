@@ -1,5 +1,29 @@
 # 采集与复验
 
+## 鼠标交互
+
+缩放手柄：运行 `PYTHONUTF8=1 python scripts/gpui_parity_probe.py --handles`，官方选中 n71 记录边界及文档状态。用下述环境变量运行 `resize_handles_window`，原生选中后从各手柄中心向外拖动，Alt 暂停吸附，读取每次渲染边界并撤销。检查绘制帧中的高亮方向和传入 GPUI 的指针类型，不推断操作系统实际光标。
+
+画布图层：运行 `PYTHONUTF8=1 python scripts/gpui_parity_probe.py --stage-hover`，官方对 n72 的显示对象冒泡移入移出。原生以 `stage_hover_window` 回放，核对选区、文档修改状态、图层高亮和每次新帧的轮廓绘制位置。
+
+图片悬停：运行 `PYTHONUTF8=1 python scripts/gpui_parity_probe.py --hover`，官方仅直接调用行和子控件 onRollOver/Out，观察根节点及选区。按下述环境变量运行 `image_hover_window`，原生两次悬停与移出后分别等待 850 ms，以新帧绘制确认预览切换和消失。已从 GPUI 读取解码结果，两张 PNG 的尺寸及 BGRA 字节均与源图一致；未核对最终屏幕像素。
+
+资源库：运行 `PYTHONUTF8=1 python scripts/gpui_parity_probe.py --library`。官方通过 tree.selectedIndex 指定行，再直接调用 contextMenu、contextMenu_Folder 或 contextMenu_Package 的 Show。记录弹层顺序和原始 grayed，不推断右击事件路由和动态置灰。使用下述环境变量和过滤名 `library_context_window`；测试只复制 Basic 到临时工程。右击行、点击命令和保存/取消由窗口派发，保存前直接设置输入值，重开核对创建结果。
+
+运行 `PYTHONUTF8=1 python scripts/gpui_parity_probe.py --reveal`；设置下述环境变量后以 `reveal_source_window` 为测试过滤名。官方以 ImagePropsPanel.color 显示对象冒泡右键，核对 showInLib 非灰并 Invoke，再用 GetSelectedResource 验证。原生从只看 Builder 的折叠树开始，单栏与双栏各定位一次，并通过选中行的右键打开源组件。悬停、移出均等 850 ms 后取样，GPUI 强制新帧用绘制计数判定。
+
+运行 `PYTHONUTF8=1 python scripts/gpui_parity_probe.py --pointer`，保留输出目录的 probe.tsv。官方使用工具按钮 onRollOver/Out 与显示对象 BubbleEvent 触发背景和标签右键，popup 最后一列为 grayed。仅文本工具真正触发悬停；hint 行为提示文案和事件登记。背景事件不能代表点在具体子项上。
+
+Git Bash 设置 REA_PARITY_POINTER 为该输出目录绝对路径、FGUI_UI 为官方 UI 工程路径，运行 `cargo test --offline --locked --manifest-path apps/gpui-viewer/Cargo.toml pointer_menu_window -- --ignored --nocapture`。再将过滤名换为 library_mouse。原生使用 GPUI 测试窗口派发本进程鼠标和按键，记录命中位置、状态与撤销结果；不代表系统窗口截图。
+
+## Builder、真实 SDK 与延迟保存复验
+
+- 在根目录运行 `python scripts/gpui_parity_publish.py --builder`，再加 `--by-name` 另跑一份。用 `python scripts/gpui_parity_builder_check.py <索引副本> <名称副本>` 比较两端各 180 个文件，忽略生成注释、空白；注册集合含重数，顺序另记。与 [builder.json](evidence/builder.json) 比较本次生成的摘要及各图集通道。
+- 用独立 Basic 默认捕获与上述目录运行 `python scripts/gpui_parity_unity_compile.py --sdk <含Scripts的FairyGUI-unity目录> --managed <2018.4.36f1的Win64/Data/Managed> <Basic副本> <索引副本>`；最后两个参数改成单个名称副本再跑。需本机 dotnet SDK、未裁剪到缺 API 的真实 Player 引用。输出在 out/unity-compile-*，参照 [编译记录](evidence/unity-compile.json)；该命令不运行 Player。
+- `python scripts/gpui_parity_probe.py --save delayed` 和 `python scripts/gpui_parity_save.py`（设置 PYTHONUTF8=1）分别采集官方和原生，按 n71 逐步对照外部改写、延迟和保存后的磁盘与内存。原生另验取消取舍、重试和历史。
+- 沿用上述两端保存结果运行 `python scripts/gpui_parity_publish.py --builder --ui <官方延迟副本> --saved-native <原生延迟副本>`。核对 reopen.tsv 两行及两端 assets 相对未编辑副本的改动；四份 Builder_fui.bytes 按 SHA-256 比较，去掉 9 字节、两段 u16 大端长度前缀字符串和 20 字节保留头后按压缩位解原始 DEFLATE，统计 local-n71。见 [实录](evidence/save-publish.json)。
+- `python scripts/gpui_parity_sweep.py` 后用下文固定回归脚本对新 native.tsv 复验；[当前样本](evidence/sweep-inherited.tsv) 应退出 2（558 resolved、167 unchanged，无新增和换序）。
+
 审计基线 cbe4883，含尚未提交的每周面板样例、宿主与对应测试；对照 Windows 官方进程报告的 6.1.4。Unity 的文件版本不用于产品判断。官方 UI 源工程、声明与安装版本未逐文件证明一致。
 
 1. 在仓库根用 Python 3.10+ 执行 `python scripts/gpui_parity_audit.py --check`。默认从 D:/ai-work/fgui-agent/FairyGUI-Editor 下的 ui/assets 和 plugin/LuaAPI，以及 C:/dev/FairyGUI-Editor/FairyGUI-Editor_Data/StreamingAssets/Locales 读取。可传 --editor 和 --locales 更换只读源。检查不启动官方应用。
@@ -19,10 +43,16 @@ E0 为候选假设；E1 为静态线索或声明；E2 为实现路径；E3 为�
 
 命名检查器节点是候选，可能为按钮、装饰或运行时隐藏控件。语言条目可能是提示、遗留或平台限定命令。官方快捷键表是可配置函数目录，静态标题和源代码命中均不能代表已触发。XML 键来自 UI 工程组件样本，不代表全格式。公共 API 只收 CS_FairyEditor_*.lua，其他命名空间不计入。没有全量官方分母，禁止折算总体百分比。
 
+## a742238 续查：保存、发布和改名
+
+- 在 Windows 仓库根分别执行 `python scripts/gpui_parity_probe.py --save same`，将模式换为 split、all、locked 重跑。只在隔离副本中写盘。打开两个标签，延迟 0.8 秒修改首个文本对象，外部写入或锁定第二个文件后同回调调用保存。锁定模式使用 FileShare.Read。先记录结果再清除未保存标记退出。官方行依次为对象、脏标记、内存文本和 x、磁盘文本和 xy。一次早期单文档探针已完成采样但退出超时，清理未保存标记后新副本重跑通过。
+- `python scripts/gpui_parity_save.py` 独立复制四份，原生 Workspace 调用 flush_tabs；Python 解析每一步 XML 快照并比较原始字节。原生行是场景、步骤、对象、脏标记、内存文本和 xy、磁盘文本和 xy。cancel 为未提交字段选择，非 GUI 点取消。合并后 retry 写盘，undo / redo 只改内存；reopen 从磁盘新建工作区。对照 [save.tsv](evidence/save.tsv)。另执行 `cargo test --offline --locked -p fgui-model --lib batch_preserves_late`。
+- 仍按下节运行发布与验收脚本。当前基线额外要求两套 40 个 C# 文件正文（忽略首部生成注释、空行和行首尾空白）；Binder 注册按集合及重数核对，顺序单独记录。原生生成位置固定为本次输出 code/<包>，不自动同步外部路径。再用 `python scripts/gpui_parity_publish.py --rename` 新建一组，运行 `python scripts/gpui_parity_rename_check.py out/<本次目录>` 对照 [rename.json](evidence/rename.json)。两套采集不能混用；改名模式会改变官方最终目录。SDK 编译、运行与注册顺序未作等同判断。
+
 ## 75f2106 续查：发布和资源菜单
 
 1. 在仓库根执行 `python scripts/gpui_parity_publish.py`。脚本在 out 下建立两个独立的 Unity UI 副本，共用相同的相对路径配置；只在官方副本安装探针。官方 PublishHandler 强制 genCode=true，先全量再仅定义，等待任务成功并在两次之间保留含时间戳的快照。GPUI 直接调用当前包发布和当前包定义，测试在两次调用间核对原图字节及修改时间。两边输出目录策略不同。
-2. 用已装 Pillow 的 Python 单独运行 `python scripts/gpui_parity_publish_check.py out/<本次目录>`。它直接读取落盘定义、图集和 C#，将 publish.json 写入采样目录，与[固定证据](evidence/publish.json)比较。通过表示复现已审结果，包含已知的原生代码缺失。重新出现 C#、编码漂移或其他变化均须复审；勿自动覆盖基线。PNG 压缩字节与解码通道分别计。MATCH 只给已验轴，发布结果不代替模型或运行时结论。
+2. 用已装 Pillow 的 Python 单独运行 `python scripts/gpui_parity_publish_check.py out/<本次目录>`。它直接读取落盘定义、图集和 C#，将 publish.json 写入采样目录，与[固定证据](evidence/publish.json)比较。通过表示复现当前已审结果。C# 内容、编码漂移或其他变化均须复审；勿自动覆盖基线。PNG 压缩字节与解码通道分别计。MATCH 只给已验轴，发布结果不代替模型或运行时结论。
 3. 执行 `python scripts/gpui_parity_probe.py --assets-menu` 和 `cargo test --offline --locked -p plugin-host official_assets_menu_lifecycle -- --nocapture`。双方读同一份 crates/plugin-host/src/parity_assets.lua，核对[事件顺序与参数](evidence/assets-menu.tsv)。官方通过 Invoke 派发，原生通过宿主 click 派发，未合成桌面输入。
 
 ## 固定回归样本：6.1.4 同步尺寸

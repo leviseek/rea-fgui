@@ -1,0 +1,17 @@
+official	6.1.4	reference	ui://2pshu6oipstgu6v	n72	ui://nk9ejx23p06b7x
+native	REF	Builder	ButtonPropsPanel.xml	n57	src
+native	REF	Builder	ComPropsPanel.xml	n63	src
+native	REF	Builder	FrameValuePropsPanel.xml	n47	src
+native	REF	Builder	GraphPropsPanel.xml	n59	src
+native	REF	Builder	GraphPropsPanel.xml	n60	src
+native	REF	Builder	ImagePropsPanel.xml	n72	src
+native	REF	Builder	LabelPropsPanel.xml	n57	src
+native	REF	Builder	Loader3DPropsPanel.xml	n73_x133	src
+native	REF	Builder	LoaderPropsPanel.xml	n72	src
+native	REF	Builder	MovieClipPropsPanel.xml	n72	src
+native	REF	Builder	TextEffectProPropsPanel.xml	n153_13hgb	src
+native	REF	Builder	TextEffectProPropsPanel.xml	n161_13hgb	src
+native	REF	Builder	TextEffectPropsPanel.xml	n154_13hgb	src
+native	REF	Builder	TextEffectPropsPanel.xml	n156_13hgb	src
+native	REF	Builder	TextPropsPanel.xml	n56	src
+PROTECTED invalid: Builder / TextPropsPanel.xml 正在引用该资源

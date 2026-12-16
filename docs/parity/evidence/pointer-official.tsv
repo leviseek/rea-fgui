@@ -1,0 +1,178 @@
+version	6.1.4
+hint	n33	左对齐
+hint	n34	左右居中对齐
+hint	n35	右对齐
+hint	n36	上对齐
+hint	n37	上下居中对齐
+hint	n38	下对齐
+hint	n39	相同宽度
+hint	n40	相同高度
+hint	n41	均匀行距
+hint	n96	均匀列距
+hint	n97	表格排列
+hint	text	文本
+hint	graph	图形
+hint	list	列表
+hint	loader	装载器
+hint	group	组合
+hint	ungroup	取消组合
+hint	richtext	富文本
+hint	inputtext	输入文本
+hint	loader3D	3D内容装载器
+hint	hand	拖动模式（按住空格可快捷切换） 或使用鼠标中键拖动
+hint	arrow	选择模式
+over	1	2
+popup	0		文本	false
+popup	1	n1	nil	false
+popup	1	title	文本	false
+selection	1
+right	2	true
+popup	0		nil	false
+popup	1	n0	nil	false
+popup	1	list	nil	false
+popup	2	cut	剪切	true
+popup	3	n14	nil	false
+popup	3	title	剪切	false
+popup	3	icon	nil	false
+popup	3	n13	nil	false
+popup	3	shortcut		false
+popup	3	arrow	nil	false
+popup	2	copy	复制	true
+popup	3	n14	nil	false
+popup	3	title	复制	false
+popup	3	icon	nil	false
+popup	3	n13	nil	false
+popup	3	shortcut		false
+popup	3	arrow	nil	false
+popup	2	paste	粘贴	false
+popup	3	n14	nil	false
+popup	3	title	粘贴	false
+popup	3	icon	nil	false
+popup	3	n13	nil	false
+popup	3	shortcut		false
+popup	3	arrow	nil	false
+popup	2	delete	删除	true
+popup	3	n14	nil	false
+popup	3	title	删除	false
+popup	3	icon	nil	false
+popup	3	n13	nil	false
+popup	3	shortcut		false
+popup	3	arrow	nil	false
+popup	2		nil	false
+popup	3	n0	nil	false
+popup	2	selectAll	全选	false
+popup	3	n14	nil	false
+popup	3	title	全选	false
+popup	3	icon	nil	false
+popup	3	n13	nil	false
+popup	3	shortcut		false
+popup	3	arrow	nil	false
+popup	2	unselectAll	取消全选	true
+popup	3	n14	nil	false
+popup	3	title	取消全选	false
+popup	3	icon	nil	false
+popup	3	n13	nil	false
+popup	3	shortcut		false
+popup	3	arrow	nil	false
+popup	2		nil	false
+popup	3	n0	nil	false
+popup	2	moveTop	移至顶层	true
+popup	3	n14	nil	false
+popup	3	title	移至顶层	false
+popup	3	icon	nil	false
+popup	3	n13	nil	false
+popup	3	shortcut	Ctrl+→	false
+popup	3	arrow	nil	false
+popup	2	moveUp	上移一层	true
+popup	3	n14	nil	false
+popup	3	title	上移一层	false
+popup	3	icon	nil	false
+popup	3	n13	nil	false
+popup	3	shortcut	Ctrl+↑	false
+popup	3	arrow	nil	false
+popup	2	moveDown	下移一层	true
+popup	3	n14	nil	false
+popup	3	title	下移一层	false
+popup	3	icon	nil	false
+popup	3	n13	nil	false
+popup	3	shortcut	Ctrl+↓	false
+popup	3	arrow	nil	false
+popup	2	moveBottom	移至底层	true
+popup	3	n14	nil	false
+popup	3	title	移至底层	false
+popup	3	icon	nil	false
+popup	3	n13	nil	false
+popup	3	shortcut	Ctrl+←	false
+popup	3	arrow	nil	false
+popup	2	exchangePos	交换位置	true
+popup	3	n14	nil	false
+popup	3	title	交换位置	false
+popup	3	icon	nil	false
+popup	3	n13	nil	false
+popup	3	shortcut		false
+popup	3	arrow	nil	false
+popup	2		nil	false
+popup	3	n0	nil	false
+popup	2	replace	替换元件...	true
+popup	3	n14	nil	false
+popup	3	title	替换元件...	false
+popup	3	icon	nil	false
+popup	3	n13	nil	false
+popup	3	shortcut		false
+popup	3	arrow	nil	false
+popup	2	createCom	转换为组件	true
+popup	3	n14	nil	false
+popup	3	title	转换为组件	false
+popup	3	icon	nil	false
+popup	3	n13	nil	false
+popup	3	shortcut	F8	false
+popup	3	arrow	nil	false
+popup	2	convertToBitmap	转换为位图	true
+popup	3	n14	nil	false
+popup	3	title	转换为位图	false
+popup	3	icon	nil	false
+popup	3	n13	nil	false
+popup	3	shortcut		false
+popup	3	arrow	nil	false
+popup	2		nil	false
+popup	3	n0	nil	false
+popup	2	showInLib	在库中显示	true
+popup	3	n14	nil	false
+popup	3	title	在库中显示	false
+popup	3	icon	nil	false
+popup	3	n13	nil	false
+popup	3	shortcut		false
+popup	3	arrow	nil	false
+tab	2	true
+popup	0		nil	false
+popup	1	n0	nil	false
+popup	1	list	nil	false
+popup	2	close	关闭	false
+popup	3	n14	nil	false
+popup	3	title	关闭	false
+popup	3	icon	nil	false
+popup	3	n13	nil	false
+popup	3	shortcut	Ctrl+W	false
+popup	3	arrow	nil	false
+popup	2	closeOthers	关闭其他文档	true
+popup	3	n14	nil	false
+popup	3	title	关闭其他文档	false
+popup	3	icon	nil	false
+popup	3	n13	nil	false
+popup	3	shortcut		false
+popup	3	arrow	nil	false
+popup	2	closeRight	关闭右侧文档	false
+popup	3	n14	nil	false
+popup	3	title	关闭右侧文档	false
+popup	3	icon	nil	false
+popup	3	n13	nil	false
+popup	3	shortcut		false
+popup	3	arrow	nil	false
+popup	2	closeAll	关闭所有文档	false
+popup	3	n14	nil	false
+popup	3	title	关闭所有文档	false
+popup	3	icon	nil	false
+popup	3	n13	nil	false
+popup	3	shortcut		false
+popup	3	arrow	nil	false
+PASS

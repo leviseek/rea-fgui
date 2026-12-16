@@ -1,0 +1,100 @@
+version	6.1.4	same
+open	TextPropsPanel	ui://2pshu6oiau3n2s	n17	0
+open	ImagePropsPanel	ui://2pshu6oipstgu6v	n71	0
+stable	0	0
+before	n17	true	local-n17	4.0	字体	4,97
+before	n71	true	local-n71	4.0	remote	4,6
+call	same	true	nil
+after	n17	true	local-n17	4.0	字体	4,97
+after	n71	false	local-n71	4.0	local-n71	4,6
+PASS
+version	6.1.4	split
+open	TextPropsPanel	ui://2pshu6oiau3n2s	n17	0
+open	ImagePropsPanel	ui://2pshu6oipstgu6v	n71	0
+stable	0	0
+before	n17	true	local-n17	4.0	字体	4,97
+before	n71	true	local-n71	4.0	颜色	14,6
+call	split	true	nil
+after	n17	true	local-n17	4.0	字体	4,97
+after	n71	false	local-n71	4.0	local-n71	4,6
+PASS
+version	6.1.4	all
+open	TextPropsPanel	ui://2pshu6oiau3n2s	n17	0
+open	ImagePropsPanel	ui://2pshu6oipstgu6v	n71	0
+stable	0	0
+before	n17	true	local-n17	4.0	字体	4,97
+before	n71	true	local-n71	4.0	remote	4,6
+call	all	true	nil
+after	n17	false	local-n17	4.0	local-n17	4,97
+after	n71	false	local-n71	4.0	local-n71	4,6
+PASS
+version	6.1.4	locked
+open	TextPropsPanel	ui://2pshu6oiau3n2s	n17	0
+open	ImagePropsPanel	ui://2pshu6oipstgu6v	n71	0
+stable	0	0
+before	n17	true	local-n17	4.0	字体	4,97
+before	n71	true	local-n71	4.0	颜色	4,6
+call	locked	true	nil
+after	n17	false	local-n17	4.0	local-n17	4,97
+after	n71	true	local-n71	4.0	颜色	4,6
+retry	n17	false	local-n17	4.0	local-n17	4,97
+retry	n71	false	local-n71	4.0	local-n71	4,6
+PASS
+native	same	before	n17	true	local-n17	4,97	字体	4,97
+native	same	before	n71	true	local-n71	4,6	remote	4,6
+native	same	after	n17	true	local-n17	4,97	字体	4,97
+native	same	after	n71	true	local-n71	4,6	remote	4,6
+native	same	cancel	n17	true	local-n17	4,97	字体	4,97
+native	same	cancel	n71	true	local-n71	4,6	remote	4,6
+native	same	merge	n17	true	local-n17	4,97	字体	4,97
+native	same	merge	n71	true	local-n71	4,6	remote	4,6
+native	same	retry	n17	true	local-n17	4,97	字体	4,97
+native	same	retry	n71	false	local-n71	4,6	local-n71	4,6
+native	same	undo	n17	true	local-n17	4,97	字体	4,97
+native	same	undo	n71	true	remote	4,6	local-n71	4,6
+native	same	redo	n17	true	local-n17	4,97	字体	4,97
+native	same	redo	n71	false	local-n71	4,6	local-n71	4,6
+native	same	reopen	n17	false	字体	4,97	字体	4,97
+native	same	reopen	n71	false	local-n71	4,6	local-n71	4,6
+native	split	before	n17	true	local-n17	4,97	字体	4,97
+native	split	before	n71	true	local-n71	4,6	颜色	14,6
+native	split	after	n17	true	local-n17	4,97	字体	4,97
+native	split	after	n71	true	local-n71	4,6	颜色	14,6
+native	split	merge	n17	true	local-n17	4,97	字体	4,97
+native	split	merge	n71	true	local-n71	14,6	颜色	14,6
+native	split	retry	n17	true	local-n17	4,97	字体	4,97
+native	split	retry	n71	false	local-n71	14,6	local-n71	14,6
+native	split	undo	n17	true	local-n17	4,97	字体	4,97
+native	split	undo	n71	true	颜色	14,6	local-n71	14,6
+native	split	redo	n17	true	local-n17	4,97	字体	4,97
+native	split	redo	n71	false	local-n71	14,6	local-n71	14,6
+native	split	reopen	n17	false	字体	4,97	字体	4,97
+native	split	reopen	n71	false	local-n71	14,6	local-n71	14,6
+native	all	before	n17	true	local-n17	4,97	字体	4,97
+native	all	before	n71	true	local-n71	4,6	remote	4,6
+native	all	after	n17	true	local-n17	4,97	字体	4,97
+native	all	after	n71	true	local-n71	4,6	remote	4,6
+native	all	cancel	n17	true	local-n17	4,97	字体	4,97
+native	all	cancel	n71	true	local-n71	4,6	remote	4,6
+native	all	merge	n17	true	local-n17	4,97	字体	4,97
+native	all	merge	n71	true	local-n71	4,6	remote	4,6
+native	all	retry	n17	false	local-n17	4,97	local-n17	4,97
+native	all	retry	n71	false	local-n71	4,6	local-n71	4,6
+native	all	undo	n17	false	local-n17	4,97	local-n17	4,97
+native	all	undo	n71	true	remote	4,6	local-n71	4,6
+native	all	redo	n17	false	local-n17	4,97	local-n17	4,97
+native	all	redo	n71	false	local-n71	4,6	local-n71	4,6
+native	all	reopen	n17	false	local-n17	4,97	local-n17	4,97
+native	all	reopen	n71	false	local-n71	4,6	local-n71	4,6
+native	locked	before	n17	true	local-n17	4,97	字体	4,97
+native	locked	before	n71	true	local-n71	4,6	颜色	4,6
+native	locked	after	n17	true	local-n17	4,97	字体	4,97
+native	locked	after	n71	true	local-n71	4,6	颜色	4,6
+native	locked	retry	n17	false	local-n17	4,97	local-n17	4,97
+native	locked	retry	n71	false	local-n71	4,6	local-n71	4,6
+native	locked	undo	n17	false	local-n17	4,97	local-n17	4,97
+native	locked	undo	n71	true	颜色	4,6	local-n71	4,6
+native	locked	redo	n17	false	local-n17	4,97	local-n17	4,97
+native	locked	redo	n71	false	local-n71	4,6	local-n71	4,6
+native	locked	reopen	n17	false	local-n17	4,97	local-n17	4,97
+native	locked	reopen	n71	false	local-n71	4,6	local-n71	4,6

@@ -159,6 +159,164 @@ fn open(ws: &mut Workspace, id: &str) {
     let i = ws.entries.iter().position(|e| e.id == id).unwrap();
     ws.open(i).unwrap();
 }
+#[cfg(windows)]
+#[test]
+#[ignore = "requires disposable project created by gpui_parity_save.py"]
+fn parity_save_probe() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let root = std::path::PathBuf::from(std::env::var_os("REA_PARITY_SAVE").unwrap());
+    let mode = fs::read_to_string(root.join("save-mode")).unwrap();
+    let mut ws = Workspace::editor(Project::open(&root).unwrap());
+    for (id, child) in [("au3n2s", "n17"), ("pstgu6v", "n71")] {
+        open(&mut ws, id);
+        let doc = ws.doc().unwrap();
+        assert_eq!(doc.elements[0].id, child);
+        ws.select_only(0);
+        ws.save("text", &format!("local-{child}")).unwrap();
+    }
+    let path = ws.tabs[1].path.clone();
+    let snapshot = |ws: &Workspace, step: &str| {
+        for d in &ws.tabs {
+            let el = &d.elements[0];
+            println!(
+                "SAVE {step} {} {} {} {}",
+                el.id, d.dirty, el.attrs["text"], el.attrs["xy"]
+            );
+            fs::copy(&d.path, root.join(format!("{step}-{}.xml", el.id))).unwrap();
+        }
+    };
+    let original = fs::read_to_string(&path).unwrap();
+    let indices: &[usize] = match mode.as_str() {
+        "all" | "locked" => &[0, 1],
+        "same" | "split" | "delayed" => &[1],
+        _ => panic!("unexpected mode"),
+    };
+    let lock = if mode == "locked" {
+        Some(
+            fs::OpenOptions::new()
+                .read(true)
+                .share_mode(1)
+                .open(&path)
+                .unwrap(),
+        )
+    } else {
+        let disk = if mode == "split" {
+            original.replacen("xy=\"4,6\"", "xy=\"14,6\"", 1)
+        } else {
+            original.replacen("text=\"颜色\"", "text=\"remote\"", 1)
+        };
+        assert_ne!(disk, original);
+        fs::write(&path, disk).unwrap();
+        None
+    };
+    snapshot(&ws, "before");
+    if mode == "delayed" {
+        std::thread::sleep(std::time::Duration::from_secs(3));
+        assert!(ws.external_change().is_some());
+        snapshot(&ws, "delayed");
+    }
+    let err = ws.flush_tabs(indices).unwrap_err();
+    assert!(
+        err.contains(if lock.is_some() {
+            "替换"
+        } else {
+            "外部修改"
+        }),
+        "{err}"
+    );
+    drop(lock);
+    snapshot(&ws, "after");
+    if mode != "locked" {
+        if mode != "split" {
+            assert!(ws.merge_fields(&BTreeMap::new()).unwrap().is_some());
+            snapshot(&ws, "cancel");
+        }
+        ws.merge_external(Some(true)).unwrap();
+        snapshot(&ws, "merge");
+    }
+    ws.flush_tabs(indices).unwrap();
+    snapshot(&ws, "retry");
+    ws.history(false).unwrap();
+    snapshot(&ws, "undo");
+    ws.history(true).unwrap();
+    snapshot(&ws, "redo");
+    let mut reopened = Workspace::editor(Project::open(&root).unwrap());
+    open(&mut reopened, "au3n2s");
+    open(&mut reopened, "pstgu6v");
+    snapshot(&reopened, "reopen");
+}
+#[test]
+#[ignore = "requires isolated copy from gpui_parity_probe.py --save split"]
+fn parity_cross_refs_probe() {
+    let root = std::path::PathBuf::from(std::env::var_os("REA_PARITY_REFS").unwrap());
+    let p = Project::open(&root).unwrap();
+    let refs = p.find_refs("Basic", "p06b7x").unwrap();
+    for hit in &refs {
+        println!(
+            "REF {} {} {} {}",
+            hit.package, hit.component, hit.element_id, hit.attr
+        );
+    }
+    assert!(refs.iter().any(|h| h.package == "Builder"
+        && h.component.starts_with("ImagePropsPanel")
+        && h.element_id == "n72"
+        && h.attr == "src"));
+    // Exercise the actual trash path only in a fresh probe copy.
+    assert!(root.join("probe.tsv").is_file());
+    assert!(root.canonicalize().unwrap().starts_with(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../out")
+            .canonicalize()
+            .unwrap()
+    ));
+    let error = p.trash_resource("Basic", "p06b7x").unwrap_err();
+    assert!(error.to_string().contains("正在引用该资源"), "{error}");
+    println!("PROTECTED {error}");
+}
+
+#[test]
+#[ignore = "requires a fresh disposable UI copy under out with a move-copy marker"]
+fn parity_move_probe() {
+    let root = std::path::PathBuf::from(std::env::var_os("REA_PARITY_MOVE").unwrap());
+    assert!(root.canonicalize().unwrap().starts_with(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../out")
+            .canonicalize()
+            .unwrap()
+    ));
+    assert!(root.join("move-copy").is_file());
+    let p = Project::open(&root).unwrap();
+    let refs = |p: &Project, pkg: &str| {
+        let mut hits = p
+            .find_refs(pkg, "p06b7x")
+            .unwrap()
+            .into_iter()
+            .map(|h| (h.package, h.component, h.element_id, h.attr))
+            .collect::<Vec<_>>();
+        hits.sort();
+        hits
+    };
+    let before = refs(&p, "Basic");
+    assert_eq!(before.len(), 15);
+    let transfer = |opened: &[(String, String)]| {
+        p.transfer_resource("Basic", "p06b7x", "Builder", "/", false, opened)
+    };
+    let err = transfer(&[("2pshu6oi".into(), "pstgu6v".into())]).unwrap_err();
+    assert!(err.to_string().contains("请先关闭引用文档"), "{err}");
+    assert_eq!(refs(&Project::open(&root).unwrap(), "Basic"), before);
+    transfer(&[]).unwrap();
+    let reopened = Project::open(&root).unwrap();
+    assert!(reopened
+        .package("Basic")
+        .unwrap()
+        .resource_by_id("p06b7x")
+        .is_none());
+    assert_eq!(refs(&reopened, "Builder"), before);
+    let err = reopened.trash_resource("Builder", "p06b7x").unwrap_err();
+    assert!(err.to_string().contains("正在引用该资源"), "{err}");
+    println!("MOVE refs={} protected={err}", before.len());
+}
+
 fn value(ws: &Workspace) -> &str {
     &ws.doc().unwrap().elements[0].attrs["text"]
 }
@@ -1445,15 +1603,38 @@ fn parity_basic_publish_probe() {
     let root = std::path::PathBuf::from(std::env::var_os("REA_PARITY_PUBLISH").unwrap());
     let parent = root.join("samples");
     fs::create_dir(&parent).unwrap();
-    let full = publish_package(&root, "Basic", &parent).unwrap();
+    let pkg = if root.join("builder-mode").is_file() {
+        "Builder"
+    } else {
+        "Basic"
+    };
+    let full = publish_package(&root, pkg, &parent).unwrap();
     fs::rename(full, parent.join("full")).unwrap();
-    let atlas = parent.join("full/Basic_atlas0.png");
+    let atlas = parent.join(format!("full/{pkg}_atlas0.png"));
     let before = fs::metadata(&atlas).unwrap().modified().unwrap();
     let bytes = fs::read(&atlas).unwrap();
-    let desc = publish_definition(&root, "Basic", &parent).unwrap();
+    let desc = publish_definition(&root, pkg, &parent).unwrap();
     fs::rename(desc, parent.join("desc")).unwrap();
+    if pkg == "Builder" {
+        for mode in ["full", "desc"] {
+            let code = parent.join(mode).join("code/Builder");
+            let panel = fs::read_to_string(code.join("UI_ProjectSettings_adaptation.cs")).unwrap();
+            assert!(panel.contains("public Controller m_scaleMode;"));
+            assert!(panel.contains("public GComboBox m_scaleMode_2;"));
+            let image = fs::read_to_string(code.join("UI_ImagePropsPanel.cs")).unwrap();
+            assert!(image.contains("public GButton m_color;"));
+        }
+    }
     assert_eq!(before, fs::metadata(&atlas).unwrap().modified().unwrap());
     assert_eq!(bytes, fs::read(atlas).unwrap());
+    if root.join("rename-mode").is_file() {
+        Project::open(&root)
+            .unwrap()
+            .rename_resource("Basic", "wqe79a", "XYRenamed.xml")
+            .unwrap();
+        let renamed = publish_package(&root, "Basic", &parent).unwrap();
+        fs::rename(renamed, parent.join("renamed")).unwrap();
+    }
     fs::write(parent.join("complete"), "atlas unchanged").unwrap();
 }
 

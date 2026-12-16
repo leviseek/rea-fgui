@@ -1,0 +1,7 @@
+REVEAL tooltip=文本 over=true out=false
+REVEAL split=false pos=Point { x: 659.5px, y: 360.5px } url=ui://nk9ejx23p06b7x path=Basic/ColorPicker/ColorInputWithPreset.xml
+REVEAL opened=Basic/ColorPicker/ColorInputWithPreset.xml row=Bounds { origin: Point { x: 6px, y: 197.5px }, size: Size { 434px × 22px } }
+REVEAL tooltip=文本 over=true out=false
+REVEAL split=true pos=Point { x: 659.5px, y: 360.5px } url=ui://nk9ejx23p06b7x path=Basic/ColorPicker/ColorInputWithPreset.xml
+REVEAL opened=Basic/ColorPicker/ColorInputWithPreset.xml row=Bounds { origin: Point { x: 230px, y: 132px }, size: Size { 210px × 22px } }
+test desktop::stage::window_tests::reveal_source_window ... ok

@@ -1,0 +1,11 @@
+FIXTURE id=n71 name=n71 box=[4, 6, 80, 19]
+HANDLE -1,-1 ResizeUpLeftDownRight actual=[0, 2, 84, 23] undo=ok
+HANDLE 0,-1 ResizeUpDown actual=[4, 2, 80, 23] undo=ok
+HANDLE 1,-1 ResizeUpRightDownLeft actual=[4, 2, 84, 23] undo=ok
+HANDLE 1,0 ResizeLeftRight actual=[4, 6, 84, 19] undo=ok
+HANDLE 1,1 ResizeUpLeftDownRight actual=[4, 6, 84, 23] undo=ok
+HANDLE 0,1 ResizeUpDown actual=[4, 6, 80, 23] undo=ok
+HANDLE -1,1 ResizeUpRightDownLeft actual=[0, 6, 84, 23] undo=ok
+HANDLE -1,0 ResizeLeftRight actual=[0, 6, 84, 19] undo=ok
+ZOOM 25% east=[4, 6, 96, 19] exit=clear undo=ok
+test desktop::stage::window_tests::resize_handles_window ... ok

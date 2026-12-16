@@ -5,6 +5,7 @@ mod movieclip;
 pub(crate) mod official;
 mod pickers;
 mod plugins;
+mod pointer;
 mod project;
 mod resource_info;
 mod runtime;
@@ -197,6 +198,8 @@ struct Editor {
     relation_target: Option<(usize, String)>,
     percent: bool,
     canvas_focus: gpui::FocusHandle,
+    popup_focus: gpui::FocusHandle,
+    popup: Option<pointer::Popup>,
     preview: Preview,
     ws: Workspace,
     search: Entity<TextInput>,
@@ -281,6 +284,8 @@ impl Editor {
             zen: false,
             preview: Preview::default(),
             canvas_focus: cx.focus_handle(),
+            popup_focus: cx.focus_handle(),
+            popup: None,
             ws,
             search,
             layer_search,
@@ -352,6 +357,7 @@ impl Editor {
             return false;
         }
         self.editing = None;
+        self.project_tools.create_at = None;
         self.status.clear();
         true
     }
@@ -430,7 +436,14 @@ impl Editor {
             } else if let Some(option) = key.strip_prefix("3D装载器:") {
                 self.ws.loader_option(option, value)
             } else if key == "新建目录" {
-                let target = self.target_package().unwrap_or_default().to_owned();
+                let target = self
+                    .project_tools
+                    .create_at
+                    .as_ref()
+                    .map(|(dir, _)| dir.as_str())
+                    .or_else(|| self.target_package())
+                    .unwrap_or_default()
+                    .to_owned();
                 self.ws.create_directory(&target, value)
             } else if matches!(
                 key.as_str(),
@@ -497,7 +510,9 @@ impl Editor {
                 .iter()
                 .find(|(_, label, _, _)| *label == key.as_str())
             {
-                let result = if self.project_tools.package.is_some() || self.ws.doc().is_none() {
+                let result = if let Some((dir, folder)) = &self.project_tools.create_at {
+                    self.ws.create_in(dir, folder, value, extension, size)
+                } else if self.project_tools.package.is_some() || self.ws.doc().is_none() {
                     let dir = self.target_package().unwrap_or_default().to_owned();
                     self.ws.create_in(&dir, "/", value, extension, size)
                 } else {
@@ -576,6 +591,7 @@ impl Editor {
             match result {
                 Ok(()) => {
                     self.editing = None;
+                    self.project_tools.create_at = None;
                     self.status = if self.ws.doc().is_some_and(|d| d.dirty) {
                         "已应用到文档，尚未保存"
                     } else {
@@ -871,6 +887,37 @@ impl Editor {
                 .max(1.) as usize
         })
     }
+    fn instance_source(&self) -> Option<usize> {
+        let doc = self.ws.doc()?;
+        let node = doc.elements.get(doc.node)?;
+        let src = node.attrs.get("src")?;
+        let owner = &self.ws.entries[doc.entry];
+        let pkg = node
+            .attrs
+            .get("pkg")
+            .filter(|v| !v.is_empty())
+            .unwrap_or(&self.ws.project.packages[owner.package].info.id);
+        self.ws
+            .entries
+            .iter()
+            .position(|e| &e.id == src && &self.ws.project.packages[e.package].info.id == pkg)
+    }
+    fn reveal_resource(&mut self, idx: usize, cx: &mut Context<Self>) {
+        self.zen = false;
+        self.docks.library = docks::LibraryPage::Resources;
+        self.search.update(cx, |f, cx| f.set(String::new(), cx));
+        if let Some(row) = self.ws.fold_library(Some(idx)) {
+            self.project_tools.selected = Some(idx);
+            if let Some(split) = &mut self.ws.split_library {
+                // A plain click opens a file; reveal must leave exactly one file marked.
+                split.select_all(false);
+                split.select_file(idx, true, false);
+            }
+            self.scroll_resource(row);
+            self.status = self.ws.entries[idx].path.clone();
+        }
+        cx.notify();
+    }
     fn scroll_resource(&self, row: usize) {
         if let Some(split) = &self.ws.split_library {
             if let Some(i) = split
@@ -983,7 +1030,12 @@ impl Editor {
                                 entry.is_some_and(|i| split.marked.contains(&i))
                             }
                         } else {
-                            entry.is_some() && this.ws.doc().map(|d| d.entry) == entry
+                            entry.is_some()
+                                && this
+                                    .project_tools
+                                    .selected
+                                    .or_else(|| this.ws.doc().map(|d| d.entry))
+                                    == entry
                         };
                         let (prefix, color) = match entry {
                             None => (if this.ws.folded(&key) { "▸" } else { "▾" }, 0x93cfff),
@@ -996,6 +1048,53 @@ impl Editor {
                         div()
                             .id((id, i))
                             .when(files, |v| v.debug_selector(|| format!("file-{i}")))
+                            .when(!files, |v| v.debug_selector(|| format!("library-{key}")))
+                            .when(entry.is_none(), |view| {
+                                let folder = key.clone();
+                                view.on_mouse_down(
+                                    gpui::MouseButton::Right,
+                                    cx.listener(move |this, e, w, cx| {
+                                        this.show_context(
+                                            pointer::Target::Folder(folder.clone()),
+                                            e,
+                                            w,
+                                            cx,
+                                        )
+                                    }),
+                                )
+                            })
+                            .when_some(entry, |view, j| {
+                                let resource = &this.ws.entries[j];
+                                #[cfg(test)]
+                                let view = view.when(selected && !favorites, |view| {
+                                    // Keep the row selector used for multi-select and drag tests.
+                                    view.child(div().absolute().inset_0().debug_selector(|| {
+                                        format!(
+                                            "reveal-{}-{}{}",
+                                            if files { "file" } else { "tree" },
+                                            this.ws.project.packages[resource.package].info.id,
+                                            resource.id
+                                        )
+                                    }))
+                                });
+                                let pkg = &this.ws.project.packages[resource.package];
+                                let item = &pkg.info.resources[resource.resource];
+                                pointer::resource_hint(
+                                    view,
+                                    format!(
+                                        "{}  ·  {}",
+                                        resource.path,
+                                        this.ws.resource_url(resource)
+                                    ),
+                                    (item.kind == "image").then(|| pkg.resource_file(item)),
+                                )
+                                .on_mouse_down(
+                                    gpui::MouseButton::Right,
+                                    cx.listener(move |this, e, w, cx| {
+                                        this.show_context(pointer::Target::Resource(j), e, w, cx)
+                                    }),
+                                )
+                            })
                             .w_full()
                             .relative()
                             .when_some(this.skin.as_ref(), |d, s| {
@@ -2348,13 +2447,19 @@ impl Editor {
                             })
                             .child(
                                 primary("保存")
+                                    .debug_selector(|| "apply-library-input".to_string())
                                     .on_click(cx.listener(|this, _, _, cx| this.apply(cx))),
                             )
-                            .child(button("取消").on_click(cx.listener(|this, _, _, cx| {
-                                this.editing = None;
-                                this.status.clear();
-                                cx.notify();
-                            }))),
+                            .child(
+                                button("取消")
+                                    .debug_selector(|| "cancel-library-input".to_string())
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.editing = None;
+                                        this.project_tools.create_at = None;
+                                        this.status.clear();
+                                        cx.notify();
+                                    })),
+                            ),
                     ),
             );
         }
@@ -2936,16 +3041,9 @@ impl Editor {
                 }
                 pane = pane.child(controls);
             }
-            let owner = &self.ws.entries[doc.entry];
-            let package = node
-                .attrs
-                .get("pkg")
-                .filter(|v| !v.is_empty())
-                .unwrap_or(&self.ws.project.packages[owner.package].info.id);
-            let target = self.ws.entries.iter().enumerate().find(|(_, e)| {
-                Some(&e.id) == node.attrs.get("src")
-                    && self.ws.project.packages[e.package].info.id == *package
-            });
+            let target = self
+                .instance_source()
+                .map(|idx| (idx, &self.ws.entries[idx]));
             if let Some((idx, entry)) = target {
                 pane = pane.child(div().text_xs().child(entry.path.clone()));
                 let url = self.ws.resource_url(entry);
@@ -3023,11 +3121,7 @@ impl Editor {
                 } else if kind == "image" {
                     pane = pane.child(button("在资源库中定位").on_click(cx.listener(
                         move |this, _, _, cx| {
-                            this.project_tools.selected = Some(idx);
-                            this.docks.library = docks::LibraryPage::Resources;
-                            this.ws.fold_library(Some(idx));
-                            this.search.update(cx, |f, cx| f.set(String::new(), cx));
-                            cx.notify();
+                            this.reveal_resource(idx, cx);
                         },
                     )));
                 }
@@ -3453,102 +3547,111 @@ impl Render for Editor {
             .when(self.skin.is_none(), |d| d.bg(rgb(workbench::PANEL)))
             .gap_px()
             .children(self.ws.tabs.iter().enumerate().map(|(i, doc)| {
-                div()
-                    .id(("tab", i))
-                    .when(self.dirty_tab(i, cx), |d| {
-                        d.child(
-                            div()
-                                .absolute()
-                                .top(px(3.))
-                                .left(px(3.))
-                                .size(px(6.))
-                                .rounded_full()
-                                .bg(rgb(0xffb85c)),
-                        )
-                    })
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .h(px(36.))
-                    .max_w(px(220.))
-                    .truncate()
-                    .px_3()
-                    .cursor_pointer()
-                    .text_size(px(13.))
-                    .border_b_2()
-                    .border_color(rgb(workbench::PANEL))
-                    .text_color(rgb(workbench::MUTED))
-                    .when(i == self.ws.active, |s| {
-                        s.bg(rgb(workbench::RAISED))
-                            .text_color(rgb(workbench::INK))
-                            .border_color(rgb(workbench::ACCENT))
-                    })
-                    .hover(|s| s.bg(rgb(workbench::LINE)))
-                    .relative()
-                    .when_some(self.skin.as_ref(), |d, skin| {
-                        let active = i == self.ws.active;
-                        let name = self.ws.entries[doc.entry].name.trim_end_matches(".xml");
-                        let view = skin.part("file", active);
-                        let right = if active { 21. } else { 6. };
-                        let d = d
-                            .px_0()
-                            .border_b_0()
-                            .text_xs()
-                            .h(px(view.size[1] as f32))
-                            .child(view.file_background())
-                            .child(
-                                div().flex_none().w(px(28.)).flex().items_center().child(
-                                    skin.icon("component")
-                                        .size(px(16.))
-                                        .relative()
-                                        .left(px(7.))
-                                        .top(px(1.)),
-                                ),
-                            )
-                            .child(
-                                div()
-                                    .flex_none()
-                                    .max_w(px(220. - 28. - right))
-                                    .overflow_hidden()
-                                    .child(skin.latin_label(
-                                        name,
-                                        if active { 0xffffff } else { 0x959595 },
-                                        6.,
-                                    )),
-                            );
-                        if active {
-                            d.child(
-                                div()
-                                    .id(("close-file", i))
-                                    .flex_none()
-                                    .w(px(right))
-                                    .h(px(20.))
+                pointer::hint(
+                    div().id(("tab", i)),
+                    self.ws.entries[doc.entry].path.clone(),
+                )
+                .debug_selector(|| format!("pointer-tab-{}", self.ws.entries[doc.entry].id))
+                .on_mouse_down(
+                    gpui::MouseButton::Right,
+                    cx.listener(move |this, e, w, cx| {
+                        this.show_context(pointer::Target::Tab(i), e, w, cx)
+                    }),
+                )
+                .when(self.dirty_tab(i, cx), |d| {
+                    d.child(
+                        div()
+                            .absolute()
+                            .top(px(3.))
+                            .left(px(3.))
+                            .size(px(6.))
+                            .rounded_full()
+                            .bg(rgb(0xffb85c)),
+                    )
+                })
+                .flex_none()
+                .flex()
+                .items_center()
+                .h(px(36.))
+                .max_w(px(220.))
+                .truncate()
+                .px_3()
+                .cursor_pointer()
+                .text_size(px(13.))
+                .border_b_2()
+                .border_color(rgb(workbench::PANEL))
+                .text_color(rgb(workbench::MUTED))
+                .when(i == self.ws.active, |s| {
+                    s.bg(rgb(workbench::RAISED))
+                        .text_color(rgb(workbench::INK))
+                        .border_color(rgb(workbench::ACCENT))
+                })
+                .hover(|s| s.bg(rgb(workbench::LINE)))
+                .relative()
+                .when_some(self.skin.as_ref(), |d, skin| {
+                    let active = i == self.ws.active;
+                    let name = self.ws.entries[doc.entry].name.trim_end_matches(".xml");
+                    let view = skin.part("file", active);
+                    let right = if active { 21. } else { 6. };
+                    let d = d
+                        .px_0()
+                        .border_b_0()
+                        .text_xs()
+                        .h(px(view.size[1] as f32))
+                        .child(view.file_background())
+                        .child(
+                            div().flex_none().w(px(28.)).flex().items_center().child(
+                                skin.icon("component")
+                                    .size(px(16.))
                                     .relative()
-                                    .top(px(1.))
-                                    .child(skin.part("close", false).region([0, 0, 20, 20]))
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        cx.stop_propagation();
-                                        if this.ws.active == i {
-                                            this.close_tab(cx);
-                                        }
-                                    })),
-                            )
-                        } else {
-                            d.pr(px(right))
-                        }
-                    })
-                    .when(self.skin.is_none(), |d| {
+                                    .left(px(7.))
+                                    .top(px(1.)),
+                            ),
+                        )
+                        .child(
+                            div()
+                                .flex_none()
+                                .max_w(px(220. - 28. - right))
+                                .overflow_hidden()
+                                .child(skin.latin_label(
+                                    name,
+                                    if active { 0xffffff } else { 0x959595 },
+                                    6.,
+                                )),
+                        );
+                    if active {
                         d.child(
                             div()
-                                .min_w_0()
-                                .truncate()
-                                .child(self.ws.entries[doc.entry].name.clone()),
+                                .id(("close-file", i))
+                                .flex_none()
+                                .w(px(right))
+                                .h(px(20.))
+                                .relative()
+                                .top(px(1.))
+                                .child(skin.part("close", false).region([0, 0, 20, 20]))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    cx.stop_propagation();
+                                    if this.ws.active == i {
+                                        this.close_tab(cx);
+                                    }
+                                })),
                         )
-                    })
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        let entry = this.ws.tabs[i].entry;
-                        this.open_tab(entry, cx);
-                    }))
+                    } else {
+                        d.pr(px(right))
+                    }
+                })
+                .when(self.skin.is_none(), |d| {
+                    d.child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .child(self.ws.entries[doc.entry].name.clone()),
+                    )
+                })
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    let entry = this.ws.tabs[i].entry;
+                    this.open_tab(entry, cx);
+                }))
             }));
         let canvas = self.canvas_pane(window, cx);
         let mut nodes = div()
@@ -3596,6 +3699,9 @@ impl Render for Editor {
                                         let e = &doc.elements[i];
                                         div()
                                             .id(("node", i))
+                                            .debug_selector(||format!("layer-{i}"))
+                                            .on_hover(cx.listener(move |this,over:&bool,_,cx|this.layer_hover(i,*over,cx)))
+                                            .on_mouse_down(gpui::MouseButton::Right,cx.listener(move |this,e,w,cx| this.show_context(pointer::Target::Object(i),e,w,cx)))
                                             .w_full()
                                             .flex()
                                             .items_center()
@@ -3631,6 +3737,9 @@ impl Render for Editor {
                                                     )
                                             })
                                             .hover(|s| s.bg(rgb(workbench::LINE)))
+                                            .when(this.preview.stage.hover_row()==Some(i) && !doc.selected(i),|d|{
+                                                d.child(div().absolute().inset_0().bg(gpui::rgba(0x76caff35)).debug_selector(||format!("hover-layer-{}",e.id)))
+                                            })
                                             .child(
                                                 div()
                                                     .flex_1()
@@ -3732,6 +3841,7 @@ impl Render for Editor {
                 .map_or(workbench::BASE, |s| s.background)))
             .text_color(rgb(workbench::INK))
             .text_size(px(13.))
+            .relative()
             .child(bar)
             .when_some(
                 self.external
@@ -3909,6 +4019,9 @@ impl Render for Editor {
                             .child(self.status.clone()),
                     ),
             )
+            .when_some(self.popup.clone(), |d, p| {
+                d.child(self.context_popup(p, window, cx))
+            })
     }
 }
 fn open_project_window(project: Project, cx: &mut App) -> Result<(), String> {

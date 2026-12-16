@@ -1,0 +1,33 @@
+official
+version	6.1.4	delayed
+open	TextPropsPanel	ui://2pshu6oiau3n2s	n17	0
+open	ImagePropsPanel	ui://2pshu6oipstgu6v	n71	0
+stable	0	0
+reference	ui://2pshu6oipstgu6v	n72	ui://nk9ejx23p06b7x
+before	n17	true	local-n17	4.0	字体	4,97
+before	n71	true	local-n71	4.0	remote	4,6
+delayed	n17	true	local-n17	4.0	字体	4,97
+delayed	n71	true	local-n71	4.0	remote	4,6
+call	delayed	true	nil
+after	n17	true	local-n17	4.0	字体	4,97
+after	n71	false	local-n71	4.0	local-n71	4,6
+PASS
+native
+delayed	before	n17	true	local-n17	4,97	字体	4,97
+delayed	before	n71	true	local-n71	4,6	remote	4,6
+delayed	delayed	n17	true	local-n17	4,97	字体	4,97
+delayed	delayed	n71	true	local-n71	4,6	remote	4,6
+delayed	after	n17	true	local-n17	4,97	字体	4,97
+delayed	after	n71	true	local-n71	4,6	remote	4,6
+delayed	cancel	n17	true	local-n17	4,97	字体	4,97
+delayed	cancel	n71	true	local-n71	4,6	remote	4,6
+delayed	merge	n17	true	local-n17	4,97	字体	4,97
+delayed	merge	n71	true	local-n71	4,6	remote	4,6
+delayed	retry	n17	true	local-n17	4,97	字体	4,97
+delayed	retry	n71	false	local-n71	4,6	local-n71	4,6
+delayed	undo	n17	true	local-n17	4,97	字体	4,97
+delayed	undo	n71	true	remote	4,6	local-n71	4,6
+delayed	redo	n17	true	local-n17	4,97	字体	4,97
+delayed	redo	n71	false	local-n71	4,6	local-n71	4,6
+delayed	reopen	n17	false	字体	4,97	字体	4,97
+delayed	reopen	n71	false	local-n71	4,6	local-n71	4,6

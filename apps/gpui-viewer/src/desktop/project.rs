@@ -1195,6 +1195,8 @@ fn branch_windows_keep_main_view() {
 #[derive(Default)]
 pub(super) struct ProjectTools {
     pub(super) selected: Option<usize>,
+    // Only for the current creation prompt. Never retarget publishing or imports.
+    pub(super) create_at: Option<(String, String)>,
     pub(super) package: Option<String>,
     pub(super) publishing: bool,
     pub(super) definitions_only: bool,

@@ -1,0 +1,12 @@
+POINTER library open=c2 file=Point { x: 396.75px, y: 139px }
+test desktop::stage::window_tests::library_mouse ... ok
+POINTER right=Point { x: 589px, y: 445px } copy=Bounds { origin: Point { x: 594px, y: 476px }, size: Size { 194px × 26px } } row=1
+POINTER selected=25 blank=Point { x: 508px, y: 127px } clean
+POINTER tooltip=Some(Bounds { origin: Point { x: 478px, y: 174px }, size: Size { 33px × 29.5px } })
+POINTER layer=Bounds { origin: Point { x: 6px, y: 368px }, size: Size { 434px × 23px } }
+POINTER top=Bounds { origin: Point { x: 228px, y: 540.5px }, size: Size { 194px × 26px } }
+POINTER layer move-top and undo restored 32 children
+POINTER close-right preserved 1 left and target
+POINTER dirty=Bounds { origin: Point { x: 651px, y: 90px }, size: Size { 149px × 28px } } old=Bounds { origin: Point { x: 529px, y: 54px }, size: Size { 121px × 28px } }
+POINTER dirty close-all: 有未保存的文档，请先保存或单独关闭；未关闭任何文档
+test desktop::stage::window_tests::pointer_menu_window ... ok

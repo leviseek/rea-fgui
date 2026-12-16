@@ -1,4 +1,60 @@
-# 调查交接：75f2106 续查
+# 八向缩放反馈：785 → 786 条
+
+- [官方选区](evidence/handles-official.tsv) / [GPUI 回放](evidence/handles-native.txt)：ImagePropsPanel.n71 八个方向分别悬停、向外拖动 4 px、检查边界并撤销。悬停与按下共用最近手柄命中，绘制高亮并为画布指定方向指针。25% 缩放时右边中点与角点命中区重叠，拖动实测宽 80 → 96、高 19 不变，移出清除高亮。官方仅校验选区、尺寸和文档状态，未验证实际系统光标或官方拖动，登记 PARTIAL。
+- 新差异：跨包实例 n72 未写 size，渲染有 55×16，但原生 resize_box 要求可写尺寸，手柄不可用。暂未修改继承与写回规则。
+- workspace 236 通过、2 忽略；GPUI 135 通过、21 忽略，另七项窗口回放单独通过。
+
+## 历史：画布图层悬停 784 → 785 条
+
+- [官方事件](evidence/stage-hover-official.tsv) / [原生回放](evidence/stage-hover-native.txt)：ImagePropsPanel.n72 双向悬浮绘制同一矩形，离开两端新帧均无轮廓，选区为空且文档未修改。官方仅确认移入移出事件无选区和文档变化；未采到轮廓像素，登记 PARTIAL。
+- workspace 236 通过、2 忽略；GPUI 135 通过、20 忽略，另六项窗口回放单独通过。
+
+## 历史：资源库图片悬浮 783 → 784 条
+
+- [官方记录](evidence/hover-official.tsv) / [原生窗口](evidence/hover-native.txt)：原生资源行增加图片预览，保留路径和 URL。单栏从 hue_arrow.png 移到 color_table.png，预览切换，移出后新帧不再绘制，选区保持 au3n3t。已从 GPUI 读取解码结果，两张 PNG 的尺寸及 BGRA 字节均与源图一致；未核对最终屏幕像素。
+- 官方对行、标题和图标调用移入移出，选区未变，根节点子项数不变；未确定自然悬浮行为。按原生增强登记 PARTIAL。workspace 236 通过、2 忽略；GPUI 135 通过、19 忽略，另五项窗口回放单独通过。
+
+## 历史：资源库右键 779 → 783 条
+
+- [官方菜单](evidence/library-official.tsv) / [原生窗口回放](evidence/library-native.txt)：组件、图片、目录、包四项 PARTIAL。官方直接选行并 Show 对应菜单，未采到自然右击的自动选中和置灰判断。原生右击相邻文件切换选中，组件和图片验证到重命名输入框，未提交改名。
+- 从 ColorPicker 右键新建组件和子目录，从 Basic 右键创建根目录，临时工程重开验证通过。创建位置独立于发布目标；取消从图片新建后再普通创建，实际文件落在当前文档目录。复制、移动、导出、图片缩放等新增入口未逐项验收。
+- workspace 236 通过、2 忽略；GPUI 135 通过、18 忽略，另四项窗口回放单独通过。
+
+## 历史：鼠标交互 777 → 779 条
+
+- [官方实测](evidence/reveal-official.tsv) / [GPUI 窗口](evidence/reveal-native.txt)：补上画布、图层的“在库中显示”，修正单栏选中高亮与双栏定位标记。Builder/ImagePropsPanel.n72 跨包定位到 Basic/ColorPicker/ColorInputWithPreset.xml；原文档保持干净，两个布局均从定位后的行打开了目标组件。官方校验到选中资源 URL，未实测双栏切换。
+- 文本提示移入出现、移出消失，原生以新帧绘制核对，旧帧持有实体不代表仍在显示。仅此按钮两个稳定状态；未对比精确延迟。两项均按 E3/E3 部分通过登记。常规回归 workspace 236 通过、2 忽略，GPUI 135 通过、17 忽略；右键、资源库及跨包定位三项窗口回放单独通过。
+
+## 历史：鼠标交互 774 → 777 条
+
+- [官方进程内实录](evidence/pointer-official.tsv)：6.1.4 TextPropsPanel 工具栏 22 个提示声明；文本悬浮弹层、画布背景 15 个命令和标签页 4 个关闭命令实际弹出。原生首次回放找不到复制项和置顶项，修复后见 [GPUI 回放](evidence/pointer-native.txt)。
+- 画布和图层共用右键菜单，支持剪切、复制、粘贴、删除、全选、取消全选、四种调层、组合与取消组合。标签页支持四种关闭；批量关闭若涉及未保存文档，整批保留。资源行增加打开组件和复制 URL、悬停显示路径和 URL。独立资源库回放已验证右击打开 c2。
+- 窗口回放覆盖复制、Esc 后全选、多选保留、空白禁删、外点关闭、图层置顶与撤销、关闭右侧及脏标签保护。按 GPUI 测试时钟复验“文本”提示。尚缺菜单命令与禁用条件全量对照、资源包与目录菜单、其余提示时序、原生可见窗口像素和真实鼠标手感。不能据此把整项改为 MATCH。
+
+## 历史：Builder、延迟保存与继承尺寸
+
+- 跨包复验：[官方重开原生移动结果](evidence/move-reopen.tsv)。原生副本移动 Basic/p06b7x 到 Builder 根，传入已打开引用列表时拒绝，清空列表后成功，重开后反查和删除保护通过。官方另开副本核对 12 个组件、15 个对象 ID 和目标 URL，旧 URL 是否可解析见 old 行。[官方自行移动](evidence/move-official.tsv) 在 Copy(dst,0,true) 参数处受阻，仅验证了原生产物的官方可读性；未测中断恢复。
+
+769 → 774 条。新增 5 个检查点，实际修复 3 个根因（重名、跨包类型、缺省尺寸读取）。当前尚不能验收为商业项目替代。命令和证据见[复验方法](methodology.md)。
+
+- [Builder](evidence/builder.json)：修复前官方发布成功，原生报 UI_ProjectSettings_adaptation 重复成员 m_scaleMode；现在字段 m_scaleMode_2 与原始查找名 scaleMode 分离，20 个 _2 字段。跨包扩展类型从目标资源读取。按名称、按索引两组，各含完整、仅定义两次发布；179 类和 1 个 Binder，注册集合一致、顺序不同。7 张图集解码 RGBA 和定义 SHA-256 均匹配。
+- [SDK](evidence/unity-compile.json)：Roslyn 编译真实 Unity 2018.4.36f1 Win64 Player 引用与 FairyGUI Unity 5.1.0 的 158 个源码，SDK 有 CS0649 警告。双端索引模式 Basic 和 Builder 共 220 文件、名称模式 Builder 180 文件，完整与仅定义均通过。未找到 Unity.exe，未运行 BindAll、CreateInstance 或逐字段读值。
+- [延迟保存](evidence/save-delayed.tsv)：外改后等待 3 秒再直接 Save，官方仍覆盖 remote。原生检测外改后拒写，未选取舍时保留两份草稿和原文件；选本地重试，撤销回 remote，重做及新工作区重开得到 local-n71。只验直接 API，不说明监听器是否触发。未验菜单取消或异常终止恢复。
+- [保存后发布](evidence/save-publish.json)：两端分别沿用上述副本的 assets；官方新进程两次重开确认 n71=local-n71，原生新工作区回读后另进程发布。两端完整及仅定义四份 Builder_fui.bytes 逐 SHA-256 一致，解压各含一次 local-n71。限编辑器 UI 工程这次文本修改。
+- [新采样](evidence/sweep-inherited.tsv)：全量重采两遍，官方与原基线一致。原生 725 → 167 个同步宽高差异轴，无新增或换序；组件 438、PNG 80、SVG 40 轴解决。剩余显式组件宽度 59、普通文本 105、富文本 2、图形 1。历史 sweep、geometry、inherited-size 保留首次观察，勿作为当前差异数。未覆盖稳定帧、画布和保存重开。
+- 常规回归 workspace 236 通过 2 忽略，GPUI 135 通过 14 忽略。T06 仍严格失败，Mixed 14/18、Control 14/16 第二实例共四处差 1 px；SDK 与 TestView 不一致，待实测子时钟，不放宽阈值。跨包移动、分支合并、真实业务工程全链路和焦点派发继续待验。
+
+## 历史：a742238 续查
+
+759 → 769 条。P0 保存、Unity 发布与同包改名已做双端隔离实测。复验命令见[取证方法](methodology.md)。
+
+- [保存实录](evidence/save.tsv)：官方 6.1.4 同回调 Save 覆盖外部文本，也覆盖非重叠坐标；SaveAllDocuments 第二个文件锁定时首个已提交，解锁重试成功。GPUI 遇外改拒绝写入；未选择冲突取舍时草稿、磁盘保留；显式合并保留外部坐标 14,6。锁定触发实际替换失败，原生恢复首文件、保留两份草稿，重试、撤销重做、重新打开已从快照核对。官方菜单取消、监听器延迟、撤销和重开仍待验，FLOW-F08-01/02、CMD-352 不据此结案。
+- 修正 BatchWrite：批次开始后外部写入的回归先失败再通过。每次替换前校验旧值，回滚前校验本批写入值；冲突时保留外部内容并继续恢复其他文件。不是跨进程 CAS，最后读与 rename 间仍有窗口；未验断电恢复。
+- [Unity Basic](evidence/publish.json)：完整和仅定义发布分别逐行核对 39 类与 Binder，注册集合一致，顺序不同。仅主干 Unity、allowGenCode=true 且 codePath 非空；新目录 code/<包>，不向配置路径覆盖或清理。[改名](evidence/rename.json)后当前输出不含旧类，URL 和定义摘要一致；旧构建独立保留，部署时不可叠加复制。找到 FairyGUI-unity 源码，在已查安装目录未找到 Unity.exe 或 UnityEngine.CoreModule.dll；真实 SDK 编译、实例化、跨包绑定待验。
+- [跨包引用](evidence/cross-refs.tsv)：官方 ImagePropsPanel.n72 → Basic/p06b7x。修正 Project::find_refs 把 pkg 与引用方比较的问题，0 → 15 处，独立 XML 扫描逐项一致。原生回收站拒绝删除；官方删除入口、跨包移动仍待测。用 --save split 副本路径设置 REA_PARITY_REFS，运行 GPUI parity_cross_refs_probe -- --ignored --nocapture。
+- 常规回归 workspace 236 通过 2 忽略，GPUI 135 通过 14 忽略；隔离保存和发布探针另跑通过。混合帧率严格用例仍为两组 [22,20,22,22] 对 [22,22,22,22]，退出 101。
+
+## 历史：75f2106 续查
 
 744 → 759 条，新增 15 条；[清单](README.md)里的数字是检查点，多个检查点可能由一个缺口导致。两份全新副本均完成官方 6.1.4 与 GPUI 发布复验。命令见[采集与复验](methodology.md)。
 

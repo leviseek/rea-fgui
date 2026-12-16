@@ -4,19 +4,34 @@
 --- | --- | --- | --- | ---
 P0 | MATCH | FLOW-P05-01 | Unity 发布时比较定义字节 | Basic_fui.bytes，52516 B，SHA-256
 P0 | MATCH | FLOW-P05-03 | 仅发布定义时核对旧图集时间戳 | 仅检查上一次完整输出，目录策略另计
-P0 | MISSING | FLOW-P07-01 | 启用代码生成并核对输出文件与类名 | 同一生成缺口的验收条件；未验证 SDK 构建
+P0 | MATCH | FLOW-P07-01 | 启用代码生成并核对输出文件与类名 | 逐类正文及注册集合；不含注册顺序、SDK 编译和运行时
+P0 | DIFFERENT | FLOW-P07-02 | 修改组件名后检查旧代码处理策略 | XYInput → XYRenamed；不可叠加复制
 P0 | DIFFERENT | PUB-ATLAS-PNG | PNG 文件字节 | 仅文件编码不同，不推断像素损失
 P0 | MATCH | PUB-ATLAS-RGBA | 完整图集 RGBA 摘要 | 1024×512，PNG 解码后逐通道 SHA-256
-P0 | MISSING | PUB-CS-BASE | 扩展组件继承 | 同一生成缺口的验收条件；未验证 SDK 构建
-P0 | MISSING | PUB-CS-BINDER | Binder 注册完整性 | 同一生成缺口的验收条件；未验证 SDK 构建
-P0 | MISSING | PUB-CS-CHILD | 跳过匿名成员后保留子项索引 | 同一生成缺口的验收条件；未验证 SDK 构建
-P0 | MISSING | PUB-CS-CONTROLLER | 控制器索引 | 同一生成缺口的验收条件；未验证 SDK 构建
-P0 | MISSING | PUB-CS-DESC | 仅定义模式重生成代码 | 同一生成缺口的验收条件；未验证 SDK 构建
-P0 | MISSING | PUB-CS-FACTORY | 组件创建工厂 | 同一生成缺口的验收条件；未验证 SDK 构建
-P0 | MISSING | PUB-CS-NS | 命名空间 | 同一生成缺口的验收条件；未验证 SDK 构建
-P0 | MISSING | PUB-CS-URL | 组件 URL | 同一生成缺口的验收条件；未验证 SDK 构建
+P0 | MATCH | PUB-BUILDER-ATLAS | 多图集像素 | 仅发布产物；Binder 注册顺序不同
+P0 | MATCH | PUB-BUILDER-CROSS | 跨包扩展类型 | 仅发布产物；Binder 注册顺序不同
+P0 | MATCH | PUB-BUILDER-NAME | 按名字绑定 | 仅发布产物；Binder 注册顺序不同
+P0 | MATCH | PUB-BUILDER-SUFFIX | 控制器与子项重名 | 仅发布产物；Binder 注册顺序不同
+P0 | MATCH | PUB-CS-BASE | 扩展组件继承 | 逐类正文及注册集合；不含注册顺序、SDK 编译和运行时
+P0 | MATCH | PUB-CS-BINDER | Binder 注册完整性 | 逐类正文及注册集合；不含注册顺序、SDK 编译和运行时
+P0 | MATCH | PUB-CS-CHILD | 跳过匿名成员后保留子项索引 | 逐类正文及注册集合；不含注册顺序、SDK 编译和运行时
+P0 | MATCH | PUB-CS-CONTROLLER | 控制器索引 | 逐类正文及注册集合；不含注册顺序、SDK 编译和运行时
+P0 | DIFFERENT | PUB-CS-DESC | 仅定义模式重生成代码 | 逐类正文及注册集合；不含注册顺序、SDK 编译和运行时
+P0 | MATCH | PUB-CS-FACTORY | 组件创建工厂 | 逐类正文及注册集合；不含注册顺序、SDK 编译和运行时
+P0 | MATCH | PUB-CS-NS | 命名空间 | 逐类正文及注册集合；不含注册顺序、SDK 编译和运行时
+P0 | DIFFERENT | PUB-CS-ORDER | Binder 注册顺序 | 不推断运行时影响
+P0 | MATCH | PUB-CS-URL | 组件 URL | 逐类正文及注册集合；不含注册顺序、SDK 编译和运行时
 P0 | MATCH | PUB-DESC-BYTES | 仅定义发布字节 | 仅定义模式也与完整定义相同
 P0 | DIFFERENT | PUB-DESC-DIR | 仅定义发布目录策略 | 增量同步到已有目录需要另行处理
+P0 | MATCH | PUB-RENAME-HASH | 改名后定义 SHA-256 | 仅 Basic 同包改名；不代表跨包移动
+P0 | MATCH | PUB-RENAME-URL | 改名后 URL | 仅 Basic 同包改名；不代表跨包移动
+P0 | MATCH | PUB-SDK-COMPILE | 真实 Unity SDK 编译全部类 | 未进 Unity Editor 或 Player 实例化
+P0 | MATCH | REF-CROSS-SRC | 反查跨包 src | 仅 n72 的目标关系有双端取证；未验证官方依赖面板
+P0 | DIFFERENT | SAVE-API-ALL | SaveAll 第二标签冲突 | 仅进程内直接保存；菜单、文件监听及取消按钮未验
+P0 | DIFFERENT | SAVE-API-DELAY | 外改 3 秒后直接保存 | 有意保护；未证明监听器触发或菜单弹窗
+P0 | DIFFERENT | SAVE-API-LOCK | SaveAll 第二文件锁定 | 仅进程内直接保存；菜单、文件监听及取消按钮未验
+P0 | DIFFERENT | SAVE-API-SAME | Save 同字段 | 仅进程内直接保存；菜单、文件监听及取消按钮未验
+P0 | DIFFERENT | SAVE-API-SPLIT | Save 不同字段 | 仅进程内直接保存；菜单、文件监听及取消按钮未验
 P0 | UNKNOWN | CMD-13 | 关闭 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件
 P0 | UNKNOWN | CMD-14 | 关闭其他文档 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件
 P0 | UNKNOWN | CMD-15 | 关闭所有文档 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件
@@ -32,7 +47,7 @@ P0 | UNKNOWN | FLOW-F08-03 | 解决冲突后撤销一次，核对磁盘基线 | 
 P0 | UNKNOWN | FLOW-P05-02 | CocosCreator 发布旋转图集比较 RGBA | 旧表仅作检索线索，待双端复验
 P0 | UNKNOWN | FLOW-P06-01 | 合并分支发布核对覆盖优先级 | 旧表仅作检索线索，待双端复验
 P0 | UNKNOWN | FLOW-P06-02 | 独立分支发布检查主干引用 | 旧表仅作检索线索，待双端复验
-P0 | UNKNOWN | FLOW-P07-02 | 修改组件名后检查旧代码处理策略 | 旧表仅作检索线索，待双端复验
+P0 | UNKNOWN | PUB-SDK-RUNTIME | BindAll 后创建组件并逐成员回读 | 未找到 Unity.exe；未验实例化
 P1 | MISSING | BASIC-RENAME-SERIAL | 多选名称 # 自动编号 | 多选属性编辑路径不提供名称编号；独立重命名路径另验
 P1 | DIFFERENT | BIND-0306 | CTRL+SHIFT+V （组件编辑） 粘贴到当前位置 | 仅评价画布分发分支，不外推全局或实际落点
 P1 | DIFFERENT | DOC-INIT | 首次打开的默认选区 | 仅对比该样本的查询值；不推断其他状态
@@ -50,18 +65,30 @@ P1 | MATCH | PAIR-ORDER | 子项 ID 顺序 | 仅对比该样本的查询值；�
 P1 | MATCH | PAIR-SIZE | 设计尺寸 | 仅对比该样本的查询值；不推断其他状态
 P1 | DIFFERENT | PAIR-WH | 子项宽高 | 仅对比该样本的查询值；不推断其他状态
 P1 | MATCH | PAIR-XY | 设计坐标 | 仅对比该样本的查询值；不推断其他状态
-P1 | DIFFERENT | SIZE-COMPONENT-HEIGHT | 组件省略尺寸：高度 | 见 inherited-size.md；仅同步查询，稳定帧、保存和渲染分开复验
-P1 | DIFFERENT | SIZE-COMPONENT-WIDTH | 组件省略尺寸：宽度 | 见 inherited-size.md；仅同步查询，稳定帧、保存和渲染分开复验
+P1 | PARTIAL | POINTER-CANVAS | 画布右键命令 | 空白处粘贴条件不同；交换、替换、转换待补；在库中显示见 POINTER-REVEAL
+P1 | PARTIAL | POINTER-HINT | 工具栏悬浮提示 | 未逐个复验其余图标、消失时序和真实窗口像素
+P1 | PARTIAL | POINTER-LIB-FILE | 组件右键重命名 | 官方手动选行并调用 Show；未证实右击选区、动态置灰及命令执行结果
+P1 | PARTIAL | POINTER-LIB-FOLDER | 目录右键新建组件 | 官方手动选行并调用 Show；未证实右击选区、动态置灰及命令执行结果
+P1 | PARTIAL | POINTER-LIB-HOVER | 图片悬停切换及移出 | 原生增强；官方自然指针路径、缩略图像素、时序待验
+P1 | PARTIAL | POINTER-LIB-IMAGE | 图片右键重命名 | 官方手动选行并调用 Show；未证实右击选区、动态置灰及命令执行结果
+P1 | PARTIAL | POINTER-LIB-PACKAGE | 包右键新建文件夹 | 官方手动选行并调用 Show；未证实右击选区、动态置灰及命令执行结果
+P1 | PARTIAL | POINTER-RESIZE | 八向缩放手柄悬停与拖动 | 官方仅取选区与原始尺寸；未采到手柄绘制、实际光标或拖动结果
+P1 | PARTIAL | POINTER-REVEAL | 跨包实例右键在库中显示 | 只验 n72 或文本按钮的稳定状态；非所有控件和像素时序
+P1 | PARTIAL | POINTER-STAGE-HOVER | 画布与图层双向悬停 | 官方未取轮廓和图层视觉证据，仅校验单个直接子项
+P1 | PARTIAL | POINTER-TAB | 标签页右键关闭 | 单标签关闭右侧原生置灰；官方批量含草稿行为未验
+P1 | PARTIAL | POINTER-TEXT-EXIT | 文本工具悬停及移出 | 只验 n72 或文本按钮的稳定状态；非所有控件和像素时序
+P1 | MATCH | SIZE-COMPONENT-HEIGHT | 组件省略尺寸：高度 | 只验同步查询；未验稳定帧和渲染
+P1 | MATCH | SIZE-COMPONENT-WIDTH | 组件省略尺寸：宽度 | 只验同步查询；未验稳定帧和渲染
 P1 | DIFFERENT | SIZE-EXPLICIT-COMPONENT-WIDTH | 显式尺寸组件：宽度 | 见 inherited-size.md；仅同步查询，稳定帧、保存和渲染分开复验
 P1 | DIFFERENT | SIZE-EXPLICIT-GRAPH-WIDTH | 显式尺寸图形：宽度 | 见 inherited-size.md；仅同步查询，稳定帧、保存和渲染分开复验
 P1 | DIFFERENT | SIZE-EXPLICIT-RICH-HEIGHT | 显式尺寸富文本：高度 | 见 inherited-size.md；仅同步查询，稳定帧、保存和渲染分开复验
 P1 | DIFFERENT | SIZE-EXPLICIT-RICH-WIDTH | 显式尺寸富文本：宽度 | 见 inherited-size.md；仅同步查询，稳定帧、保存和渲染分开复验
 P1 | DIFFERENT | SIZE-EXPLICIT-TEXT-HEIGHT | 显式尺寸普通文本：高度 | 见 inherited-size.md；仅同步查询，稳定帧、保存和渲染分开复验
 P1 | DIFFERENT | SIZE-EXPLICIT-TEXT-WIDTH | 显式尺寸普通文本：宽度 | 见 inherited-size.md；仅同步查询，稳定帧、保存和渲染分开复验
-P1 | DIFFERENT | SIZE-PNG-HEIGHT | 位图省略尺寸：高度 | 见 inherited-size.md；仅同步查询，稳定帧、保存和渲染分开复验
-P1 | DIFFERENT | SIZE-PNG-WIDTH | 位图省略尺寸：宽度 | 见 inherited-size.md；仅同步查询，稳定帧、保存和渲染分开复验
-P1 | DIFFERENT | SIZE-SVG-HEIGHT | 矢量图省略尺寸：高度 | 见 inherited-size.md；仅同步查询，稳定帧、保存和渲染分开复验
-P1 | DIFFERENT | SIZE-SVG-WIDTH | 矢量图省略尺寸：宽度 | 见 inherited-size.md；仅同步查询，稳定帧、保存和渲染分开复验
+P1 | MATCH | SIZE-PNG-HEIGHT | 位图省略尺寸：高度 | 只验同步查询；未验稳定帧和渲染
+P1 | MATCH | SIZE-PNG-WIDTH | 位图省略尺寸：宽度 | 只验同步查询；未验稳定帧和渲染
+P1 | MATCH | SIZE-SVG-HEIGHT | 矢量图省略尺寸：高度 | 只验同步查询；未验稳定帧和渲染
+P1 | MATCH | SIZE-SVG-WIDTH | 矢量图省略尺寸：宽度 | 只验同步查询；未验稳定帧和渲染
 P1 | MATCH | SWEEP-DIRTY | 初始脏标记 | 仅指同步模型读取，见 sweep.md
 P1 | MATCH | SWEEP-ORDER | 子对象 ID 顺序 | 仅指同步模型读取，见 sweep.md
 P1 | DIFFERENT | SWEEP-ROOT | 根组件宽高 | 仅指同步模型读取，见 sweep.md

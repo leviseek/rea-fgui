@@ -1007,15 +1007,15 @@ impl Editor {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let open = self.docks.menu == Some(key);
-        let mut target = view
-            .target(key)
-            .on_click(cx.listener(move |this, _, w, cx| {
+        let mut target = super::pointer::rail(view.target(key), key).on_click(cx.listener(
+            move |this, _, w, cx| {
                 if this.leave(cx) {
                     w.focus(&this.canvas_focus);
                     this.docks.menu = (!open).then_some(key);
                     cx.notify();
                 }
-            }));
+            },
+        ));
         if open {
             let popup = div()
                 .id("selection-tip")
@@ -1055,7 +1055,7 @@ impl Editor {
                 ("loader3D", Insert::Loader3D),
             ] {
                 names.push(name);
-                objects = objects.child(obj.target(name).on_click(
+                objects = objects.child(super::pointer::rail(obj.target(name), name).on_click(
                     cx.listener(move |this, _, w, cx| this.structure(Tool::Insert(kind), w, cx)),
                 ));
             }
@@ -1065,8 +1065,8 @@ impl Editor {
             ] {
                 names.push(name);
                 if enabled {
-                    objects = objects.child(obj.target(name).on_click(cx.listener(
-                        move |this, _, w, cx| {
+                    objects = objects.child(super::pointer::rail(obj.target(name), name).on_click(
+                        cx.listener(move |this, _, w, cx| {
                             if this.leave(cx) {
                                 this.status = if name == "group" {
                                     this.ws.group_selection()
@@ -1077,8 +1077,8 @@ impl Editor {
                                 .unwrap_or_else(|e| e);
                                 w.focus(&this.canvas_focus);
                             }
-                        },
-                    )));
+                        }),
+                    ));
                 } else {
                     let hint = if name == "group" {
                         "成组需要至少两个对象，按 Ctrl+A 全选可见对象"
@@ -1103,18 +1103,20 @@ impl Editor {
                     align = align.child(self.selection_hint(&skin.align, name, hint, cx));
                     continue;
                 }
-                align = align.child(skin.align.target(name).on_click(cx.listener(
-                    move |this, _, w, cx| {
-                        if this.leave(cx) {
-                            w.focus(&this.canvas_focus);
-                            this.status = this
-                                .ws
-                                .arrange(&this.preview.stage.hits, action)
-                                .map(|_| "已应用排版".into())
-                                .unwrap_or_else(|e| e);
-                        }
-                    },
-                )));
+                align = align.child(
+                    super::pointer::rail(skin.align.target(name), name).on_click(cx.listener(
+                        move |this, _, w, cx| {
+                            if this.leave(cx) {
+                                w.focus(&this.canvas_focus);
+                                this.status = this
+                                    .ws
+                                    .arrange(&this.preview.stage.hits, action)
+                                    .map(|_| "已应用排版".into())
+                                    .unwrap_or_else(|e| e);
+                            }
+                        },
+                    )),
+                );
             }
         }
         let hand = self.preview.stage.hand_tool;
@@ -1128,22 +1130,25 @@ impl Editor {
         for (key, drag) in [("arrow", false), ("hand", true)] {
             let [x, y, w, h] = pointer.rects[key];
             buttons = buttons.child(
-                div()
-                    .id(key)
-                    .absolute()
-                    .left(px((x - 1) as f32))
-                    .top(px((y - 28) as f32))
-                    .w(px(w as f32))
-                    .h(px(h as f32))
-                    .cursor_pointer()
-                    .hover(|d| d.bg(rgb(0x454545)))
-                    .child(pointer.region([x, y, w, h]))
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.cancel_drag(cx);
-                        this.preview.stage.hand_tool = drag;
-                        window.focus(&this.canvas_focus);
-                        cx.notify();
-                    })),
+                super::pointer::rail(
+                    div()
+                        .id(key)
+                        .absolute()
+                        .left(px((x - 1) as f32))
+                        .top(px((y - 28) as f32))
+                        .w(px(w as f32))
+                        .h(px(h as f32))
+                        .cursor_pointer()
+                        .hover(|d| d.bg(rgb(0x454545)))
+                        .child(pointer.region([x, y, w, h])),
+                    key,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.cancel_drag(cx);
+                    this.preview.stage.hand_tool = drag;
+                    window.focus(&this.canvas_focus);
+                    cx.notify();
+                })),
             );
         }
         buttons = buttons.child(

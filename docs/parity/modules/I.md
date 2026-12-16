@@ -304,10 +304,10 @@ FIELD-9cb3d485e38ad0 | I11 | ComDesignPropsPanel · offsetY | 通用 editable �
 FIELD-568bd16dfba939 | I11 | ComDesignPropsPanel · alpha | 通用属性允许 alpha；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1651
 FIELD-baca1d5cf2e780 | I11 | ComDesignPropsPanel · layer | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1651
 FIELD-82e8f428a440da | I11 | ComDesignPropsPanel · forTest | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1651
-TXT-FONT-PRESET | I02 | 打开字号下拉，逐项抄录并选末项 | GPUI 提供 12、14、16、18、24、32 | 控件存在；本条交互尚无双方同条件证据 | UNKNOWN | E1/E2 | apps/gpui-viewer/src/desktop.rs:2293
+TXT-FONT-PRESET | I02 | 打开字号下拉，逐项抄录并选末项 | GPUI 提供 12、14、16、18、24、32 | 控件存在；本条交互尚无双方同条件证据 | UNKNOWN | E1/E2 | apps/gpui-viewer/src/desktop.rs:2392
 TXT-FONT-RETURN | I02 | 输入 19，按 Enter 后切换选区 | 验证结果以字段提交事件为准 | 控件存在；本条交互尚无双方同条件证据 | UNKNOWN | E1/E2 | apps/gpui-viewer/src/desktop.rs:3042
-TXT-FONT-BLUR | I02 | 输入 22，直接点另一图层 | 普通 leave 在输入变化时阻止离开 | 控件存在；本条交互尚无双方同条件证据 | UNKNOWN | E1/E2 | apps/gpui-viewer/src/desktop.rs:343
-TXT-FONT-ESC | I02 | 把字号改成 28，按 Esc，重选并读回 | 画布 Escape 取消拖动，输入焦点需另测 | 控件存在；本条交互尚无双方同条件证据 | UNKNOWN | E1/E2 | apps/gpui-viewer/src/desktop/stage.rs:832
+TXT-FONT-BLUR | I02 | 输入 22，直接点另一图层 | 普通 leave 在输入变化时阻止离开 | 控件存在；本条交互尚无双方同条件证据 | UNKNOWN | E1/E2 | apps/gpui-viewer/src/desktop.rs:348
+TXT-FONT-ESC | I02 | 把字号改成 28，按 Esc，重选并读回 | 画布 Escape 取消拖动，输入焦点需另测 | 控件存在；本条交互尚无双方同条件证据 | UNKNOWN | E1/E2 | apps/gpui-viewer/src/desktop/stage.rs:937
 TXT-FONT-ZERO | I02 | 输入 0 后提交 | 通用校验拒绝零 | 控件存在；本条交互尚无双方同条件证据 | UNKNOWN | E1/E2 | apps/gpui-viewer/src/workspace.rs:1187
 TXT-FONT-NEG | I02 | 输入 -3 后提交 | u16 拒绝负数 | 控件存在；本条交互尚无双方同条件证据 | UNKNOWN | E1/E2 | apps/gpui-viewer/src/workspace.rs:1187
 TXT-FONT-FRAC | I02 | 输入 12.5 后提交 | u16 拒绝小数 | 控件存在；本条交互尚无双方同条件证据 | UNKNOWN | E1/E2 | apps/gpui-viewer/src/workspace.rs:1187
@@ -329,9 +329,9 @@ FLOW-I06-01 | I06 | 替换 Loader 来源后核对 URL | 装载器来源、实例
 FLOW-I06-02 | I06 | 切换嵌套实例初始控制器页 | 装载器来源、实例初始页 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:84
 FLOW-I07-01 | I07 | 复制列表项后单独修改其标题 | 视图 → 列表项 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:85
 FLOW-I07-02 | I07 | 树折叠后重开检查深度 | 视图 → 列表项 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:85
-FLOW-I07-03 | I07 | 更换默认项目后验证已有覆盖值 | 有列表字段回归，默认项替换时覆盖值待查 | 原生相邻行为有证据，需按该步骤单独对照 | UNKNOWN | E0/E2 | apps/gpui-viewer/src/workspace/tests.rs:2517
+FLOW-I07-03 | I07 | 更换默认项目后验证已有覆盖值 | 有列表字段回归，默认项替换时覆盖值待查 | 原生相邻行为有证据，需按该步骤单独对照 | UNKNOWN | E0/E2 | apps/gpui-viewer/src/workspace/tests.rs:2698
 FLOW-I08-01 | I08 | 重命名控制器后检查所有 Gear | 视图 → 控制器 → 管理 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:86
-FLOW-I08-02 | I08 | 删除被动作引用的中间页 | 原生有中间页引用保护回归；需核对官方拒绝或自动修复策略 | 原生相邻行为有证据，需按该步骤单独对照 | UNKNOWN | E0/E2 | apps/gpui-viewer/src/workspace/tests.rs:2787
+FLOW-I08-02 | I08 | 删除被动作引用的中间页 | 原生有中间页引用保护回归；需核对官方拒绝或自动修复策略 | 原生相邻行为有证据，需按该步骤单独对照 | UNKNOWN | E0/E2 | apps/gpui-viewer/src/workspace/tests.rs:2968
 FLOW-I08-03 | I08 | 交换页面顺序检查默认页 ID | 视图 → 控制器 → 管理 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:86
 FLOW-I08-04 | I08 | 保存后重开子控制器联动 | 视图 → 控制器 → 管理 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:86
 FLOW-I08-05 | I08 | 切换回原页核对前页覆盖值 | 视图 → 控制器 → 管理 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:86
@@ -344,7 +344,7 @@ FLOW-I09-06 | I09 | 开启缓动后重开核对时长 | 视图 → 属性控制 
 FLOW-I09-07 | I09 | 取消绑定后撤销并核对原始页值 | 视图 → 属性控制 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:87
 FLOW-I10-01 | I10 | 父组件扩宽后检查百分比关系 | 视图 → 关联 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:88
 FLOW-I10-02 | I10 | 建立循环关系核对拒绝策略 | 视图 → 关联 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:88
-FLOW-I10-03 | I10 | 删除被引用对象检查关联保护 | 原生有关联保护回归，需核对官方引用清理策略 | 原生相邻行为有证据，需按该步骤单独对照 | UNKNOWN | E0/E2 | apps/gpui-viewer/src/workspace/tests.rs:2951
+FLOW-I10-03 | I10 | 删除被引用对象检查关联保护 | 原生有关联保护回归，需核对官方引用清理策略 | 原生相邻行为有证据，需按该步骤单独对照 | UNKNOWN | E0/E2 | apps/gpui-viewer/src/workspace/tests.rs:3132
 FLOW-I11-01 | I11 | 设置遮罩后重开检查目标 ID | 组件尺寸、视图 → 原始属性 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:89
 FLOW-I11-02 | I11 | 修改 hitTestSource 后运行点击测试 | 组件尺寸、视图 → 原始属性 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:89
 FLOW-I11-03 | I11 | 切换滚动方向后检查滚动条引用 | 组件尺寸、视图 → 原始属性 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:89

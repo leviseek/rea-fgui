@@ -57,6 +57,25 @@ def inspect(root):
         raise ValueError('binder and class inventory differ')
     official['bindings'] = len(bound)
     result['native']['cs_files'] = sorted(p.relative_to(native).as_posix() for p in native.rglob('*.cs'))
+    for mode in ('full', 'desc'):
+        generated = samples/mode
+        if sorted(p.relative_to(generated).as_posix() for p in generated.rglob('*.cs')) != sorted(official['cs_files']):
+            raise ValueError(f'{mode}: missing or unexpected generated classes')
+        def lines(file):
+            return [s.strip() for s in file.read_text(encoding='utf-8-sig').splitlines()
+                    if s.strip() and not s.startswith('/**')]
+        for rel in official['cs_files']:
+            a, b = lines(full/rel), lines(generated/rel)
+            if rel.endswith('/BasicBinder.cs'):
+                result['native'][mode+'_binder_order_equal'] = a == b
+                # Registration order is a separate axis. Preserve multiplicity.
+                def normalized(rows):
+                    return ([s for s in rows if not s.startswith('UIObjectFactory.')],
+                            sorted(s for s in rows if s.startswith('UIObjectFactory.')))
+                a, b = normalized(a), normalized(b)
+            if a != b:
+                raise ValueError(f'{mode}: generated body differs: {rel}')
+        result['native'][mode+'_verified'] = len(official['cs_files'])
     result['native']['png_unchanged'] = True  # checked in Rust across both calls
     return result
 
@@ -71,9 +90,9 @@ def validate(data):
         raise ValueError('review Basic dimensions, encoding or generated code')
     if a['full_sha'] != a['desc_sha'] or not a['desc_rewritten'] or not a['png_unchanged']:
         raise ValueError('definition or old atlas changed unexpectedly')
-    if not a['desc_png'] or b['desc_png'] or b['desc_dir'] != [DESC]:
+    if not a['desc_png'] or b['desc_png'] or b['desc_dir'] != [DESC, 'code']:
         raise ValueError('review output directory semantics')
-    if len(a['cs_files']) != 40 or a['bindings'] != 39 or a['cs_rewritten'] != 40 or b['cs_files']:
+    if len(a['cs_files']) != 40 or a['bindings'] != 39 or a['cs_rewritten'] != 40 or b['cs_files'] != sorted(f'samples/{m}/{p}' for m in ('full','desc') for p in a['cs_files']) or any(b[m+'_verified'] != 40 for m in ('full','desc')):
         raise ValueError('review code generation status')
 
 
@@ -88,4 +107,4 @@ if __name__ == '__main__':
     validate(result)
     if BASELINE.exists() and result != json.loads(BASELINE.read_bytes()):
         raise SystemExit('sample drift; review capture against evidence/publish.json')
-    print('Basic full/desc and RGBA checked; known gap: no native C#')
+    print('Basic full/desc and RGBA checked; 80 C# bodies checked (Binder order excluded)')

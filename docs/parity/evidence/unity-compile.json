@@ -1,0 +1,22 @@
+{
+  "index": {
+    "dotnet": "10.0.400",
+    "sdk": "5.1.0",
+    "core_sha256": "9eaf50767f6ef0d8f39ee26ba8a20d9a79a6aa4f390d5d1986fd70379cd690d6",
+    "FairyGUI": 158,
+    "official-full": 220,
+    "official-desc": 220,
+    "native-full": 220,
+    "native-desc": 220
+  },
+  "name": {
+    "dotnet": "10.0.400",
+    "sdk": "5.1.0",
+    "core_sha256": "9eaf50767f6ef0d8f39ee26ba8a20d9a79a6aa4f390d5d1986fd70379cd690d6",
+    "FairyGUI": 158,
+    "official-full": 180,
+    "official-desc": 180,
+    "native-full": 180,
+    "native-desc": 180
+  }
+}

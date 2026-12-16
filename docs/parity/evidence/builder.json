@@ -1,0 +1,336 @@
+{
+  "index": {
+    "trace": [
+      "6.1.4",
+      "genCode=true desc=false",
+      "success=true",
+      "6.1.4",
+      "genCode=true desc=true",
+      "success=true"
+    ],
+    "classes": 179,
+    "bindings": 179,
+    "normalized_sha256": "f4516cad7244465ee22247a54b7104e04b1fbc1afbc8cc6591005fdbb34117da",
+    "assignments": [
+      "m_scaleMode = GetControllerAt(0);",
+      "m_scaleMode_2 = (GComboBox)GetChildAt(1);",
+      "m_color = (GButton)GetChildAt(6);"
+    ],
+    "fields_with_suffix": 20,
+    "official_full": {
+      "files": 180,
+      "binder_order_equal": true,
+      "definition_sha256": "5a78747f5c87569a106d52d472062f6fb30f7edb9d08e1d26e7ff8c708d6789d"
+    },
+    "official_desc": {
+      "files": 180,
+      "binder_order_equal": true,
+      "definition_sha256": "5a78747f5c87569a106d52d472062f6fb30f7edb9d08e1d26e7ff8c708d6789d"
+    },
+    "native_full": {
+      "files": 180,
+      "binder_order_equal": false,
+      "definition_sha256": "5a78747f5c87569a106d52d472062f6fb30f7edb9d08e1d26e7ff8c708d6789d"
+    },
+    "native_desc": {
+      "files": 180,
+      "binder_order_equal": false,
+      "definition_sha256": "5a78747f5c87569a106d52d472062f6fb30f7edb9d08e1d26e7ff8c708d6789d"
+    },
+    "atlases": {
+      "Builder_atlas0.png": {
+        "official": {
+          "size": [
+            1024,
+            512
+          ],
+          "rgba": "d11e9362b3cb7df3ad95ce9a14b9a693bfadd4351c4f8a8bda1c547b6b1e3af0",
+          "png": "02350084c524cf4f3e57bc989e79a1daeeaa351b08909e9faff3ff5e157de1cc"
+        },
+        "native": {
+          "size": [
+            1024,
+            512
+          ],
+          "rgba": "d11e9362b3cb7df3ad95ce9a14b9a693bfadd4351c4f8a8bda1c547b6b1e3af0",
+          "png": "cb9ed2138063291e819363e244e9ff144931008cac72c047c720612d9f51599f"
+        }
+      },
+      "Builder_atlas_7s7j1nry31f.png": {
+        "official": {
+          "size": [
+            10,
+            3
+          ],
+          "rgba": "6b98bbb6cc77f82b77884fd2d8b7340a7d44c17c5a909d7d9529d6432bf3b0e6",
+          "png": "0991620a71925437c198b2142cc94b984226e757aaa6edc6c24f557ab5460f85"
+        },
+        "native": {
+          "size": [
+            10,
+            3
+          ],
+          "rgba": "6b98bbb6cc77f82b77884fd2d8b7340a7d44c17c5a909d7d9529d6432bf3b0e6",
+          "png": "49d63fbccd71cd7054a07d9dc8c04008110237fd8fbddd2773eb7429ba2ae3f0"
+        }
+      },
+      "Builder_atlas_7s7j1nry31h.png": {
+        "official": {
+          "size": [
+            120,
+            40
+          ],
+          "rgba": "077fa71e165faa5e134880f2de6a8c298f70bb2068562eebd2f9d362328bfc7a",
+          "png": "96e649b5611b7c5e100b69461cb8fc68c6ab561c4bb47b8567fa2d83f98fafce"
+        },
+        "native": {
+          "size": [
+            120,
+            40
+          ],
+          "rgba": "077fa71e165faa5e134880f2de6a8c298f70bb2068562eebd2f9d362328bfc7a",
+          "png": "16e3f42bc1c1ae7c08043c3254ffc6f98deff52afc37088ff1f4ce210af72c3f"
+        }
+      },
+      "Builder_atlas_7s7j1nry31i.png": {
+        "official": {
+          "size": [
+            20,
+            6
+          ],
+          "rgba": "1c7983a0ef9cdd9d397709acadeb08b1a324ef47d8ac0a33ff8f80618e11f31a",
+          "png": "2b23cb0e60936153b71fd7ded141b2d870afdc603a06e3892ff4fa21c8f2059e"
+        },
+        "native": {
+          "size": [
+            20,
+            6
+          ],
+          "rgba": "1c7983a0ef9cdd9d397709acadeb08b1a324ef47d8ac0a33ff8f80618e11f31a",
+          "png": "6b5d4238348397e72ae8d23528dd1b6f2aabed9cdf4da38d940e36587c0727b7"
+        }
+      },
+      "Builder_atlas_b44f1nry31e.png": {
+        "official": {
+          "size": [
+            60,
+            20
+          ],
+          "rgba": "8313e72bddc7f624660b76a629e7cbb5a06d480f0b85df7e232fcf1fdd59fb70",
+          "png": "4f78f5cc53c3d426437c57fea58f97211dc25c679696c2e7fccf530dbf59b329"
+        },
+        "native": {
+          "size": [
+            60,
+            20
+          ],
+          "rgba": "8313e72bddc7f624660b76a629e7cbb5a06d480f0b85df7e232fcf1fdd59fb70",
+          "png": "a4b618555d6b9a52db0226d34063b276a8bed7a31dc57affb3305456e6766208"
+        }
+      },
+      "Builder_atlas_bh7u1nry31d.png": {
+        "official": {
+          "size": [
+            12,
+            1
+          ],
+          "rgba": "1ae4ac10c5135d8b48f6d0a0e694cc16be28cf5506ee789ed916ac7b33d19308",
+          "png": "4967d85e60b394c558b1cfc617076de104b68c39d9e650970dbff59fd0c54a92"
+        },
+        "native": {
+          "size": [
+            12,
+            1
+          ],
+          "rgba": "1ae4ac10c5135d8b48f6d0a0e694cc16be28cf5506ee789ed916ac7b33d19308",
+          "png": "8581a7722d7aa4c458cf71afe660a4d639b17ec850cc05731d9dba8efec5c879"
+        }
+      },
+      "Builder_atlas_kpzgiua3.png": {
+        "official": {
+          "size": [
+            512,
+            512
+          ],
+          "rgba": "fe64afe6799f2035ad3348b1f044d645bb3ae509e84aecfe56b79dd797c5675d",
+          "png": "65cc2a868e72b0408d560691bbd6c40f46f028e4a32dd92c783a08e6ef81fed4"
+        },
+        "native": {
+          "size": [
+            512,
+            512
+          ],
+          "rgba": "fe64afe6799f2035ad3348b1f044d645bb3ae509e84aecfe56b79dd797c5675d",
+          "png": "aa084ecabee1a5323e9ff83e9fe021eee2597950f221273d8c9c0fee5b80250a"
+        }
+      }
+    }
+  },
+  "name": {
+    "trace": [
+      "6.1.4",
+      "genCode=true desc=false",
+      "success=true",
+      "6.1.4",
+      "genCode=true desc=true",
+      "success=true"
+    ],
+    "classes": 179,
+    "bindings": 179,
+    "normalized_sha256": "e675266dc01a9dc3714305aa6c65e480285a31befbc37877350834d5680e2226",
+    "assignments": [
+      "m_scaleMode = GetController(\"scaleMode\");",
+      "m_scaleMode_2 = (GComboBox)GetChild(\"scaleMode\");",
+      "m_color = (GButton)GetChild(\"color\");"
+    ],
+    "fields_with_suffix": 20,
+    "official_full": {
+      "files": 180,
+      "binder_order_equal": true,
+      "definition_sha256": "5a78747f5c87569a106d52d472062f6fb30f7edb9d08e1d26e7ff8c708d6789d"
+    },
+    "official_desc": {
+      "files": 180,
+      "binder_order_equal": true,
+      "definition_sha256": "5a78747f5c87569a106d52d472062f6fb30f7edb9d08e1d26e7ff8c708d6789d"
+    },
+    "native_full": {
+      "files": 180,
+      "binder_order_equal": false,
+      "definition_sha256": "5a78747f5c87569a106d52d472062f6fb30f7edb9d08e1d26e7ff8c708d6789d"
+    },
+    "native_desc": {
+      "files": 180,
+      "binder_order_equal": false,
+      "definition_sha256": "5a78747f5c87569a106d52d472062f6fb30f7edb9d08e1d26e7ff8c708d6789d"
+    },
+    "atlases": {
+      "Builder_atlas0.png": {
+        "official": {
+          "size": [
+            1024,
+            512
+          ],
+          "rgba": "d11e9362b3cb7df3ad95ce9a14b9a693bfadd4351c4f8a8bda1c547b6b1e3af0",
+          "png": "02350084c524cf4f3e57bc989e79a1daeeaa351b08909e9faff3ff5e157de1cc"
+        },
+        "native": {
+          "size": [
+            1024,
+            512
+          ],
+          "rgba": "d11e9362b3cb7df3ad95ce9a14b9a693bfadd4351c4f8a8bda1c547b6b1e3af0",
+          "png": "cb9ed2138063291e819363e244e9ff144931008cac72c047c720612d9f51599f"
+        }
+      },
+      "Builder_atlas_7s7j1nry31f.png": {
+        "official": {
+          "size": [
+            10,
+            3
+          ],
+          "rgba": "6b98bbb6cc77f82b77884fd2d8b7340a7d44c17c5a909d7d9529d6432bf3b0e6",
+          "png": "0991620a71925437c198b2142cc94b984226e757aaa6edc6c24f557ab5460f85"
+        },
+        "native": {
+          "size": [
+            10,
+            3
+          ],
+          "rgba": "6b98bbb6cc77f82b77884fd2d8b7340a7d44c17c5a909d7d9529d6432bf3b0e6",
+          "png": "49d63fbccd71cd7054a07d9dc8c04008110237fd8fbddd2773eb7429ba2ae3f0"
+        }
+      },
+      "Builder_atlas_7s7j1nry31h.png": {
+        "official": {
+          "size": [
+            120,
+            40
+          ],
+          "rgba": "077fa71e165faa5e134880f2de6a8c298f70bb2068562eebd2f9d362328bfc7a",
+          "png": "96e649b5611b7c5e100b69461cb8fc68c6ab561c4bb47b8567fa2d83f98fafce"
+        },
+        "native": {
+          "size": [
+            120,
+            40
+          ],
+          "rgba": "077fa71e165faa5e134880f2de6a8c298f70bb2068562eebd2f9d362328bfc7a",
+          "png": "16e3f42bc1c1ae7c08043c3254ffc6f98deff52afc37088ff1f4ce210af72c3f"
+        }
+      },
+      "Builder_atlas_7s7j1nry31i.png": {
+        "official": {
+          "size": [
+            20,
+            6
+          ],
+          "rgba": "1c7983a0ef9cdd9d397709acadeb08b1a324ef47d8ac0a33ff8f80618e11f31a",
+          "png": "2b23cb0e60936153b71fd7ded141b2d870afdc603a06e3892ff4fa21c8f2059e"
+        },
+        "native": {
+          "size": [
+            20,
+            6
+          ],
+          "rgba": "1c7983a0ef9cdd9d397709acadeb08b1a324ef47d8ac0a33ff8f80618e11f31a",
+          "png": "6b5d4238348397e72ae8d23528dd1b6f2aabed9cdf4da38d940e36587c0727b7"
+        }
+      },
+      "Builder_atlas_b44f1nry31e.png": {
+        "official": {
+          "size": [
+            60,
+            20
+          ],
+          "rgba": "8313e72bddc7f624660b76a629e7cbb5a06d480f0b85df7e232fcf1fdd59fb70",
+          "png": "4f78f5cc53c3d426437c57fea58f97211dc25c679696c2e7fccf530dbf59b329"
+        },
+        "native": {
+          "size": [
+            60,
+            20
+          ],
+          "rgba": "8313e72bddc7f624660b76a629e7cbb5a06d480f0b85df7e232fcf1fdd59fb70",
+          "png": "a4b618555d6b9a52db0226d34063b276a8bed7a31dc57affb3305456e6766208"
+        }
+      },
+      "Builder_atlas_bh7u1nry31d.png": {
+        "official": {
+          "size": [
+            12,
+            1
+          ],
+          "rgba": "1ae4ac10c5135d8b48f6d0a0e694cc16be28cf5506ee789ed916ac7b33d19308",
+          "png": "4967d85e60b394c558b1cfc617076de104b68c39d9e650970dbff59fd0c54a92"
+        },
+        "native": {
+          "size": [
+            12,
+            1
+          ],
+          "rgba": "1ae4ac10c5135d8b48f6d0a0e694cc16be28cf5506ee789ed916ac7b33d19308",
+          "png": "8581a7722d7aa4c458cf71afe660a4d639b17ec850cc05731d9dba8efec5c879"
+        }
+      },
+      "Builder_atlas_kpzgiua3.png": {
+        "official": {
+          "size": [
+            512,
+            512
+          ],
+          "rgba": "fe64afe6799f2035ad3348b1f044d645bb3ae509e84aecfe56b79dd797c5675d",
+          "png": "65cc2a868e72b0408d560691bbd6c40f46f028e4a32dd92c783a08e6ef81fed4"
+        },
+        "native": {
+          "size": [
+            512,
+            512
+          ],
+          "rgba": "fe64afe6799f2035ad3348b1f044d645bb3ae509e84aecfe56b79dd797c5675d",
+          "png": "aa084ecabee1a5323e9ff83e9fe021eee2597950f221273d8c9c0fee5b80250a"
+        }
+      }
+    }
+  }
+}

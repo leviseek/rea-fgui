@@ -1,0 +1,19 @@
+version	6.1.4
+old	ui://nk9ejx23p06b7x	false
+new	ui://2pshu6oip06b7x	ColorInputWithPreset
+ref	ButtonPropsPanel	n57	ui://2pshu6oip06b7x
+ref	ComPropsPanel	n63	ui://2pshu6oip06b7x
+ref	FrameValuePropsPanel	n47	ui://2pshu6oip06b7x
+ref	GraphPropsPanel	n59	ui://2pshu6oip06b7x
+ref	GraphPropsPanel	n60	ui://2pshu6oip06b7x
+ref	ImagePropsPanel	n72	ui://2pshu6oip06b7x
+ref	LabelPropsPanel	n57	ui://2pshu6oip06b7x
+ref	Loader3DPropsPanel	n73_x133	ui://2pshu6oip06b7x
+ref	LoaderPropsPanel	n72	ui://2pshu6oip06b7x
+ref	MovieClipPropsPanel	n72	ui://2pshu6oip06b7x
+ref	TextEffectProPropsPanel	n153_13hgb	ui://2pshu6oip06b7x
+ref	TextEffectProPropsPanel	n161_13hgb	ui://2pshu6oip06b7x
+ref	TextEffectPropsPanel	n154_13hgb	ui://2pshu6oip06b7x
+ref	TextEffectPropsPanel	n156_13hgb	ui://2pshu6oip06b7x
+ref	TextPropsPanel	n56	ui://2pshu6oip06b7x
+PASS

@@ -289,8 +289,865 @@ async fn library_mouse(cx: &mut gpui::TestAppContext) {
     click(cx, "全选", false, false);
     click(cx, "取消导出", false, false);
     check(cx, &[]);
+    assert_eq!(fs::read_to_string(&manifest).unwrap(), xml);
+    let file = cx.debug_bounds("file-2").unwrap().center();
+    cx.simulate_mouse_move(file, None, Modifiers::default());
+    cx.simulate_mouse_down(file, MouseButton::Right, Modifiers::default());
+    cx.simulate_mouse_up(file, MouseButton::Right, Modifiers::default());
+    cx.run_until_parked();
+    let command = cx.debug_bounds("context-open").expect("component menu");
+    cx.simulate_mouse_move(command.center(), None, Modifiers::default());
+    cx.simulate_click(command.center(), Modifiers::default());
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| {
+        let id = &v.ws.entries[v.ws.doc().unwrap().entry].id;
+        assert_eq!(id, "c2");
+        assert!(v.popup.is_none());
+        println!("POINTER library open={id} file={file:?}");
+    });
     assert_eq!(fs::read_to_string(manifest).unwrap(), xml);
 }
+#[gpui::test]
+#[ignore = "requires Builder UI and isolated REA_PARITY_POINTER project"]
+async fn pointer_menu_window(cx: &mut gpui::TestAppContext) {
+    let path = std::path::PathBuf::from(std::env::var_os("REA_PARITY_POINTER").unwrap());
+    assert!(path.join("probe.tsv").is_file());
+    let project = fgui_model::Project::open(&path).unwrap();
+    let (editor, cx) = cx.add_window_view(|window, cx| {
+        let mut v = Editor::new(Workspace::editor(project), window, cx);
+        assert!(v.skin.is_some(), "{}", v.status);
+        let i = v.ws.entries.iter().position(|e| e.id == "au3n2s").unwrap();
+        v.ws.open(i).unwrap();
+        v
+    });
+    cx.simulate_resize(size(px(1320.), px(800.)));
+    cx.run_until_parked();
+    let (pos, row) = editor.read_with(cx, |v, _| {
+        let s = &v.preview.stage;
+        let [x, y, w, h] = s.hits.rect(1).unwrap();
+        let center = s
+            .transform()
+            .rect([x as f32, y as f32, w as f32, h as f32])
+            .center();
+        let [x, y] = s.transform().local(coords(center));
+        (center, s.hits.hit_test(x, y).unwrap())
+    });
+    let right_at = |cx: &mut gpui::VisualTestContext, p| {
+        cx.simulate_mouse_move(p, None, Modifiers::default());
+        cx.simulate_mouse_down(p, MouseButton::Right, Modifiers::default());
+        cx.simulate_mouse_up(p, MouseButton::Right, Modifiers::default());
+        cx.run_until_parked();
+        assert!(
+            editor.read_with(cx, |v, _| v.popup.is_some()),
+            "no popup at {p:?}"
+        );
+    };
+    let closed = |cx: &mut gpui::VisualTestContext| {
+        cx.run_until_parked();
+        assert!(editor.read_with(cx, |v, _| v.popup.is_none()));
+    };
+    right_at(cx, pos);
+    let copy = cx
+        .debug_bounds("context-copy")
+        .expect("missing canvas copy item");
+    println!("POINTER right={pos:?} copy={copy:?} row={row}");
+    assert_eq!(
+        editor.read_with(cx, |v, _| v.ws.doc().unwrap().selection()),
+        vec![row]
+    );
+    cx.simulate_mouse_move(copy.center(), None, Modifiers::default());
+    cx.simulate_click(copy.center(), Modifiers::default());
+    closed(cx);
+    editor.read_with(cx, |v, _| {
+        assert_eq!(v.status, "已复制选区");
+        assert!(v.ws.has_clipboard());
+        assert!(!v.ws.any_dirty());
+    });
+    right_at(cx, pos);
+    cx.simulate_keystrokes("escape");
+    closed(cx);
+    cx.simulate_keystrokes("ctrl-a");
+    cx.run_until_parked();
+    let selection = editor.read_with(cx, |v, _| v.ws.doc().unwrap().selection());
+    assert!(selection.len() > 1 && selection.contains(&row));
+    right_at(cx, pos);
+    assert_eq!(
+        editor.read_with(cx, |v, _| v.ws.doc().unwrap().selection()),
+        selection
+    );
+    cx.simulate_click(point(px(5.), px(6.)), Modifiers::default());
+    closed(cx);
+    let blank = editor.read_with(cx, |v, _| {
+        v.preview.stage.bounds.get().origin + point(px(12.), px(12.))
+    });
+    right_at(cx, blank);
+    let del = cx.debug_bounds("context-delete").unwrap();
+    cx.simulate_click(del.center(), Modifiers::default());
+    cx.run_until_parked();
+    assert!(editor.read_with(cx, |v, _| v.popup.is_some() && !v.ws.any_dirty()));
+    cx.simulate_keystrokes("escape");
+    closed(cx);
+    println!("POINTER selected={} blank={blank:?} clean", selection.len());
+    let tool = cx.debug_bounds("rail-text").expect("text tool missing");
+    cx.simulate_mouse_move(tool.center(), None, Modifiers::default());
+    cx.run_until_parked();
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(850));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("文本").is_some(), "missing tooltip");
+    println!("POINTER tooltip={:?}", cx.debug_bounds("文本"));
+    cx.simulate_mouse_move(pos, None, Modifiers::default());
+    cx.run_until_parked();
+    let layer = cx.debug_bounds("layer-0").expect("layer row missing");
+    right_at(cx, layer.center());
+    cx.simulate_keystrokes("escape");
+    closed(cx);
+    println!("POINTER layer={layer:?}");
+    cx.simulate_mouse_move(layer.center(), None, Modifiers::default());
+    cx.simulate_click(layer.center(), Modifiers::default());
+    cx.run_until_parked();
+    assert_eq!(
+        editor.read_with(cx, |v, _| v.ws.doc().unwrap().selection()),
+        vec![0]
+    );
+    let before_ids = editor.read_with(cx, |v, _| {
+        v.ws.doc()
+            .unwrap()
+            .elements
+            .iter()
+            .filter(|e| e.depth == 1)
+            .map(|e| e.id.clone())
+            .collect::<Vec<_>>()
+    });
+    right_at(cx, layer.center());
+    let top = cx.debug_bounds("context-top").expect("missing top");
+    println!("POINTER top={top:?}");
+    cx.simulate_mouse_move(top.center(), None, Modifiers::default());
+    cx.simulate_click(top.center(), Modifiers::default());
+    closed(cx);
+    editor.read_with(cx, |v, _| {
+        let doc = v.ws.doc().unwrap();
+        assert!(doc.dirty, "{}", v.status);
+        assert_eq!(
+            doc.elements
+                .iter()
+                .filter(|e| e.depth == 1)
+                .last()
+                .unwrap()
+                .id,
+            before_ids[0]
+        );
+    });
+    editor.update_in(cx, |v, _, cx| v.history(false, cx));
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| {
+        let doc = v.ws.doc().unwrap();
+        assert_eq!(
+            doc.elements
+                .iter()
+                .filter(|e| e.depth == 1)
+                .map(|e| e.id.clone())
+                .collect::<Vec<_>>(),
+            before_ids
+        );
+        assert!(!doc.dirty);
+        println!(
+            "POINTER layer move-top and undo restored {} children",
+            before_ids.len()
+        );
+    });
+    editor.update_in(cx, |v, _, cx| {
+        let i = v.ws.entries.iter().position(|e| e.id == "pstgu6v").unwrap();
+        v.open_tab(i, cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let tab = cx.debug_bounds("pointer-tab-au3n2s").expect("tab missing");
+    let left = editor.read_with(cx, |v, _| {
+        v.ws.tabs
+            .iter()
+            .take_while(|d| v.ws.entries[d.entry].id != "au3n2s")
+            .map(|d| d.entry)
+            .collect::<Vec<_>>()
+    });
+    right_at(cx, tab.center());
+    let right = cx.debug_bounds("context-close-right").unwrap();
+    cx.simulate_click(right.center(), Modifiers::default());
+    closed(cx);
+    editor.read_with(cx, |v, _| {
+        assert_eq!(v.ws.tabs.len(), left.len() + 1);
+        assert_eq!(
+            v.ws.tabs
+                .iter()
+                .take(left.len())
+                .map(|d| d.entry)
+                .collect::<Vec<_>>(),
+            left
+        );
+        assert_eq!(v.ws.entries[v.ws.doc().unwrap().entry].id, "au3n2s");
+        println!(
+            "POINTER close-right preserved {} left and target",
+            left.len()
+        );
+    });
+    editor.update_in(cx, |v, _, cx| {
+        let i = v.ws.entries.iter().position(|e| e.id == "pstgu6v").unwrap();
+        v.open_tab(i, cx);
+        v.ws.select_only(0);
+        v.ws.save("text", "unsaved-menu-test").unwrap();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let dirty_tab = cx
+        .debug_bounds("pointer-tab-pstgu6v")
+        .expect("dirty tab missing");
+    println!("POINTER dirty={dirty_tab:?} old={tab:?}");
+    right_at(cx, dirty_tab.center());
+    let all = cx.debug_bounds("context-close-all").unwrap();
+    cx.simulate_mouse_move(all.center(), None, Modifiers::default());
+    cx.simulate_click(all.center(), Modifiers::default());
+    closed(cx);
+    editor.read_with(cx, |v, _| {
+        assert_eq!(v.ws.tabs.len(), left.len() + 2);
+        assert!(v.ws.any_dirty());
+        assert_eq!(
+            v.ws.doc().unwrap().elements[0].attrs["text"],
+            "unsaved-menu-test"
+        );
+        println!("POINTER dirty close-all: {}", v.status);
+    });
+}
+
+#[gpui::test]
+#[ignore = "requires Builder UI and isolated REA_PARITY_POINTER project"]
+async fn reveal_source_window(cx: &mut gpui::TestAppContext) {
+    let path = std::path::PathBuf::from(std::env::var_os("REA_PARITY_POINTER").unwrap());
+    assert!(path.join("probe.tsv").is_file());
+    let project = fgui_model::Project::open(&path).unwrap();
+    let (editor, cx) = cx.add_window_view(|window, cx| {
+        let mut v = Editor::new(Workspace::editor(project), window, cx);
+        let i = v.ws.entries.iter().position(|e| e.id == "pstgu6v").unwrap();
+        v.ws.open(i).unwrap();
+        v
+    });
+    cx.simulate_resize(size(px(1320.), px(800.)));
+    cx.run_until_parked();
+    for split in [false, true] {
+        editor.update_in(cx, |v, _, cx| {
+            v.ws.set_split_library(split);
+            v.ws.scope_library(Some("Builder".into()));
+            v.ws.fold_library(None);
+            v.ws.select_only(0);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let pos = editor.read_with(cx, |v, _| {
+            let s = &v.preview.stage;
+            let doc = v.ws.doc().unwrap();
+            let i = doc
+                .elements
+                .iter()
+                .filter(|el| el.depth == 1)
+                .position(|el| el.id == "n72")
+                .unwrap();
+            let r = s.hits.rect(i).unwrap();
+            let pt = s.transform().rect(r.map(|n| n as f32)).center();
+            let [x, y] = s.transform().local(coords(pt));
+            assert_eq!(s.hits.hit_test(x, y), Some(i));
+            pt
+        });
+
+        // debug_bounds and the previous frame may retain old tooltip entities.
+        // Force a new frame and check whether it paints the text hint.
+        let draws_text = |cx: &mut gpui::VisualTestContext| {
+            let before = crate::desktop::pointer::text_paints();
+            cx.update(|window, cx| redraw(window, cx));
+            crate::desktop::pointer::text_paints() > before
+        };
+        let tool = cx.debug_bounds("rail-text").expect("text tool");
+        cx.simulate_mouse_move(tool.center(), None, Modifiers::default());
+        cx.run_until_parked();
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(850));
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("文本").is_some());
+        assert!(draws_text(cx), "no tooltip paint after dwell");
+        cx.simulate_mouse_move(pos, None, Modifiers::default());
+        cx.run_until_parked();
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(850));
+        cx.run_until_parked();
+        assert!(!draws_text(cx), "tooltip still painted after exit");
+        println!("REVEAL tooltip=文本 over=true out=false");
+        cx.simulate_mouse_move(pos, None, Modifiers::default());
+        cx.simulate_mouse_down(pos, MouseButton::Right, Modifiers::default());
+        cx.simulate_mouse_up(pos, MouseButton::Right, Modifiers::default());
+        cx.run_until_parked();
+        let reveal = cx
+            .debug_bounds("context-reveal")
+            .expect("missing showInLib command");
+        cx.simulate_mouse_move(reveal.center(), None, Modifiers::default());
+        cx.simulate_click(reveal.center(), Modifiers::default());
+        cx.run_until_parked();
+        editor.read_with(cx, |v, _| {
+            let j = v.project_tools.selected.expect("no resource selected");
+            let url = v.ws.resource_url(&v.ws.entries[j]);
+            assert_eq!(url, "ui://nk9ejx23p06b7x");
+            assert!(v.ws.rows.iter().any(|row| row.entry == Some(j)));
+            if let Some(s) = &v.ws.split_library {
+                assert_eq!(s.marked.len(), 1);
+                assert!(s.marked.contains(&j));
+            }
+            let doc = v.ws.doc().unwrap();
+            assert_eq!(v.ws.entries[doc.entry].id, "pstgu6v");
+            assert_eq!(doc.elements[doc.node].id, "n72");
+            assert!(!v.ws.any_dirty() && v.popup.is_none());
+            println!(
+                "REVEAL split={split} pos={pos:?} url={url} path={}",
+                v.ws.entries[j].path
+            );
+        });
+        // Re-open the source from the actual visible row, not the in-memory entry index.
+        let label = if split {
+            "reveal-file-nk9ejx23p06b7x"
+        } else {
+            "reveal-tree-nk9ejx23p06b7x"
+        };
+        let bounds = cx.debug_bounds(label).expect("source row not rendered");
+        cx.simulate_mouse_move(bounds.center(), None, Modifiers::default());
+        cx.simulate_mouse_down(bounds.center(), MouseButton::Right, Modifiers::default());
+        cx.simulate_mouse_up(bounds.center(), MouseButton::Right, Modifiers::default());
+        cx.run_until_parked();
+        let open = cx.debug_bounds("context-open").expect("source row not hit");
+        cx.simulate_mouse_move(open.center(), None, Modifiers::default());
+        cx.simulate_click(open.center(), Modifiers::default());
+        cx.run_until_parked();
+        editor.update_in(cx, |v, _, cx| {
+            let src = &v.ws.entries[v.ws.doc().unwrap().entry];
+            assert_eq!(v.ws.resource_url(src), "ui://nk9ejx23p06b7x");
+            println!("REVEAL opened={} row={bounds:?}", src.path);
+            let i = v.ws.entries.iter().position(|e| e.id == "pstgu6v").unwrap();
+            v.open_tab(i, cx);
+            cx.notify();
+        });
+        cx.run_until_parked();
+    }
+}
+
+#[gpui::test]
+#[ignore = "requires Builder UI and isolated REA_PARITY_POINTER project"]
+async fn library_context_window(cx: &mut gpui::TestAppContext) {
+    let root = std::path::PathBuf::from(std::env::var_os("REA_PARITY_POINTER").unwrap());
+    assert!(root.join("probe.tsv").is_file());
+    // Never write to the supplied probe. Exercise catalog changes on a throwaway copy.
+    let tmp = tempfile::tempdir().unwrap();
+    fn copy_dir(src: &Path, dst: &Path) {
+        fs::create_dir_all(dst).unwrap();
+        for child in fs::read_dir(src).unwrap() {
+            let child = child.unwrap();
+            let kind = child.file_type().unwrap();
+            let to = dst.join(child.file_name());
+            if kind.is_dir() {
+                copy_dir(&child.path(), &to)
+            } else if kind.is_file() {
+                fs::copy(child.path(), to).unwrap();
+            }
+        }
+    }
+    copy_dir(&root.join("assets/Basic"), &tmp.path().join("assets/Basic"));
+    let project = fgui_model::Project::open(tmp.path()).unwrap();
+    let (editor, cx) = cx.add_window_view(|window, cx| {
+        let mut v = Editor::new(Workspace::editor(project), window, cx);
+        v.ws.set_split_library(false);
+        v
+    });
+    cx.simulate_resize(size(px(1320.), px(800.)));
+    cx.run_until_parked();
+    editor.update_in(cx, |v, _, cx| {
+        let i = v.ws.entries.iter().position(|e| e.id == "p06b7x").unwrap();
+        v.reveal_resource(i, cx);
+    });
+    cx.run_until_parked();
+    let right = |cx: &mut gpui::VisualTestContext, label: &'static str| {
+        let pos = cx
+            .debug_bounds(label)
+            .unwrap_or_else(|| panic!("missing {label}"))
+            .center();
+        cx.simulate_mouse_move(pos, None, Modifiers::default());
+        cx.simulate_mouse_down(pos, MouseButton::Right, Modifiers::default());
+        cx.simulate_mouse_up(pos, MouseButton::Right, Modifiers::default());
+        cx.run_until_parked();
+        assert!(
+            editor.read_with(cx, |v, _| v.popup.is_some()),
+            "no popup: {label}"
+        );
+        println!("LIBRARY {label} {pos:?}");
+    };
+    let choose = |cx: &mut gpui::VisualTestContext, label: &'static str| {
+        let pos = cx
+            .debug_bounds(label)
+            .unwrap_or_else(|| panic!("missing {label}"))
+            .center();
+        cx.simulate_mouse_move(pos, None, Modifiers::default());
+        cx.simulate_click(pos, Modifiers::default());
+        cx.run_until_parked();
+    };
+    right(cx, "reveal-tree-nk9ejx23p06b7x");
+    choose(cx, "context-rename");
+    editor.read_with(cx, |v, cx| {
+        assert_eq!(v.editing.as_ref().unwrap().0, "重命名资源");
+        assert_eq!(
+            v.value.read(cx).content.as_ref(),
+            "ColorInputWithPreset.xml"
+        );
+        assert!(!v.ws.any_dirty());
+        println!("LIBRARY rename={}", v.value.read(cx).content);
+    });
+    editor.update_in(cx, |v, _, cx| {
+        assert!(v.leave(cx));
+    });
+    cx.run_until_parked();
+    right(cx, "library-Basic/ColorPicker/ColorInput.xml");
+    editor.read_with(cx, |v, _| {
+        assert_eq!(
+            v.ws.entries[v.project_tools.selected.unwrap()].id,
+            "au3n5y",
+            "right-click kept previous selection"
+        )
+    });
+    choose(cx, "context-rename");
+    editor.read_with(cx, |v, cx| {
+        assert_eq!(v.value.read(cx).content.as_ref(), "ColorInput.xml");
+        println!("LIBRARY adjacent={}", v.value.read(cx).content);
+    });
+    editor.update_in(cx, |v, _, cx| {
+        assert!(v.leave(cx));
+    });
+    cx.run_until_parked();
+    let input = |cx: &mut gpui::VisualTestContext, value: &'static str| {
+        editor.update_in(cx, |v, _, cx| {
+            v.value.update(cx, |field, cx| field.set(value.into(), cx))
+        });
+        cx.run_until_parked();
+        choose(cx, "apply-library-input");
+        editor.read_with(cx, |v, _| {
+            assert!(v.editing.is_none(), "apply failed: {}", v.status)
+        });
+    };
+    right(cx, "library-Basic/ColorPicker");
+    choose(cx, "context-new-component");
+    editor.read_with(cx, |v, _| {
+        assert_eq!(v.editing.as_ref().unwrap().0, "新建组件")
+    });
+    input(cx, "ContextChild");
+    editor.read_with(cx, |v, _| {
+        let created = &v.ws.entries[v.ws.doc().unwrap().entry];
+        assert_eq!(created.path, "Basic/ColorPicker/ContextChild.xml");
+        println!("LIBRARY created={}", created.path);
+    });
+    let scroll = |cx: &mut gpui::VisualTestContext, key: &str| {
+        editor.update_in(cx, |v, _, cx| {
+            let row = v.ws.rows.iter().position(|r| r.key == key).unwrap();
+            v.library_scroll
+                .scroll_to_item(row, gpui::ScrollStrategy::Center);
+            cx.notify();
+        });
+        cx.run_until_parked();
+    };
+    scroll(cx, "Basic/ColorPicker");
+    right(cx, "library-Basic/ColorPicker");
+    choose(cx, "context-new-folder");
+    editor.read_with(cx, |v, cx| {
+        assert_eq!(v.editing.as_ref().unwrap().0, "新建目录");
+        assert_eq!(v.value.read(cx).content.as_ref(), "/ColorPicker/");
+        assert!(
+            v.project_tools.package.is_none(),
+            "context changed publish target"
+        );
+    });
+    input(cx, "/ColorPicker/ChildFolder");
+    assert!(tmp
+        .path()
+        .join("assets/Basic/ColorPicker/ChildFolder")
+        .is_dir());
+    println!("LIBRARY folder=Basic/ColorPicker/ChildFolder");
+    scroll(cx, "Basic");
+    right(cx, "library-Basic");
+    choose(cx, "context-new-folder");
+    editor.read_with(cx, |v, cx| {
+        assert_eq!(v.value.read(cx).content.as_ref(), "/")
+    });
+    input(cx, "/PackageFolder");
+    assert!(tmp.path().join("assets/Basic/PackageFolder").is_dir());
+    println!("LIBRARY package=Basic/PackageFolder");
+    editor.update_in(cx, |v, _, cx| {
+        let i = v.ws.entries.iter().position(|e| e.id == "au3n3t").unwrap();
+        v.reveal_resource(i, cx);
+    });
+    cx.run_until_parked();
+    right(cx, "reveal-tree-nk9ejx23au3n3t");
+    choose(cx, "context-rename");
+    editor.read_with(cx, |v, cx| {
+        assert_eq!(v.value.read(cx).content.as_ref(), "hue_arrow.png");
+        println!("LIBRARY image={}", v.value.read(cx).content);
+    });
+    let reopened = Workspace::editor(fgui_model::Project::open(tmp.path()).unwrap());
+    assert!(reopened
+        .entries
+        .iter()
+        .any(|e| e.path == "Basic/ColorPicker/ContextChild.xml"));
+    for path in ["Basic/ColorPicker/ChildFolder", "Basic/PackageFolder"] {
+        assert!(
+            reopened.rows.iter().any(|row| row.key == path),
+            "missing {path}"
+        );
+    }
+    println!("LIBRARY reopen=component+folders");
+    choose(cx, "cancel-library-input");
+    right(cx, "reveal-tree-nk9ejx23au3n3t");
+    choose(cx, "context-new-component");
+    editor.read_with(cx, |v, _| {
+        assert_eq!(v.editing.as_ref().unwrap().0, "新建组件")
+    });
+    choose(cx, "cancel-library-input");
+    editor.read_with(cx, |v, _| {
+        assert!(v.editing.is_none());
+        assert!(v.project_tools.package.is_none());
+        assert!(
+            v.project_tools.create_at.is_none(),
+            "cancel retained image folder"
+        );
+    });
+    editor.update_in(cx, |v, w, cx| v.project_action("新建组件", w, cx));
+    cx.run_until_parked();
+    input(cx, "AfterCancel");
+    assert!(tmp
+        .path()
+        .join("assets/Basic/ColorPicker/AfterCancel.xml")
+        .is_file());
+    assert!(!tmp
+        .path()
+        .join("assets/Basic/ColorPicker/images/AfterCancel.xml")
+        .exists());
+    println!("LIBRARY cancel=Basic/ColorPicker/AfterCancel.xml");
+}
+
+#[gpui::test]
+#[ignore = "requires Builder UI and isolated REA_PARITY_POINTER project"]
+async fn image_hover_window(cx: &mut gpui::TestAppContext) {
+    let path = std::path::PathBuf::from(std::env::var_os("REA_PARITY_POINTER").unwrap());
+    assert!(path.join("probe.tsv").is_file());
+    let project = fgui_model::Project::open(&path).unwrap();
+    let (editor, cx) =
+        cx.add_window_view(|window, cx| Editor::new(Workspace::editor(project), window, cx));
+    cx.simulate_resize(size(px(1320.), px(800.)));
+    cx.run_until_parked();
+    editor.update_in(cx, |v, _, cx| {
+        v.ws.set_split_library(false);
+        let i = v.ws.entries.iter().position(|e| e.id == "au3n3t").unwrap();
+        v.reveal_resource(i, cx);
+    });
+    cx.run_until_parked();
+    let dwell = |cx: &mut gpui::VisualTestContext, label: &'static str| {
+        let pos = cx
+            .debug_bounds(label)
+            .unwrap_or_else(|| panic!("no {label}"))
+            .center();
+        cx.simulate_mouse_move(pos, None, Modifiers::default());
+        cx.run_until_parked();
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(850));
+        cx.run_until_parked();
+    };
+    let paints = |cx: &mut gpui::VisualTestContext| {
+        use crate::desktop::pointer::take_preview_paints;
+        take_preview_paints();
+        cx.update(|window, cx| redraw(window, cx));
+        take_preview_paints()
+    };
+    for (row, name) in [
+        ("reveal-tree-nk9ejx23au3n3t", "hue_arrow.png"),
+        (
+            "library-Basic/ColorPicker/images/color_table.png",
+            "color_table.png",
+        ),
+    ] {
+        dwell(cx, row);
+        let frame = paints(cx);
+        assert_eq!(frame, [name]);
+        // Ask for the same asset after paint. A cold lookup returns None rather than
+        // waiting for a new decode, so a placeholder alone cannot satisfy the test.
+        let file = path.join("assets/Basic/ColorPicker/images").join(name);
+        let gpui::ImageSource::Resource(resource) = gpui::ImageSource::from(file.clone()) else {
+            unreachable!()
+        };
+        cx.update(|window, cx| {
+            let decoded = window
+                .get_asset::<gpui::ImgResourceLoader>(&resource, cx)
+                .expect("preview did not load the expected resource")
+                .expect("preview PNG failed to decode");
+            let size = decoded.size(0);
+            let expected = image::open(&file).unwrap().into_rgba8();
+            assert_eq!(
+                (size.width.0 as u32, size.height.0 as u32),
+                expected.dimensions()
+            );
+            let mut bgra = expected.clone().into_raw();
+            for pixel in bgra.chunks_exact_mut(4) {
+                pixel.swap(0, 2);
+            }
+            assert_eq!(
+                decoded.as_bytes(0).unwrap(),
+                bgra.as_slice(),
+                "preview PNG pixels"
+            );
+            println!(
+                "HOVER decoded={name} {}x{} bgra=equal",
+                expected.width(),
+                expected.height()
+            );
+        });
+        let bounds = cx
+            .debug_bounds(if name == "hue_arrow.png" {
+                "preview-hue_arrow.png"
+            } else {
+                "preview-color_table.png"
+            })
+            .expect("missing preview");
+        assert!(bounds.size.width > px(0.) && bounds.size.height == px(144.));
+        println!("HOVER {name} {bounds:?}");
+    }
+    cx.simulate_mouse_move(point(px(700.), px(400.)), None, Modifiers::default());
+    cx.run_until_parked();
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(850));
+    cx.run_until_parked();
+    assert!(paints(cx).is_empty());
+    println!("HOVER exit=hidden selection=au3n3t");
+    editor.read_with(cx, |v, _| {
+        assert_eq!(v.ws.entries[v.project_tools.selected.unwrap()].id, "au3n3t");
+        assert!(!v.ws.any_dirty());
+    });
+}
+
+#[gpui::test]
+#[ignore = "requires Builder UI and isolated REA_PARITY_POINTER project"]
+async fn stage_hover_window(cx: &mut gpui::TestAppContext) {
+    let path = std::path::PathBuf::from(std::env::var_os("REA_PARITY_POINTER").unwrap());
+    assert!(path.join("probe.tsv").is_file());
+    let project = fgui_model::Project::open(&path).unwrap();
+    let (editor, cx) = cx.add_window_view(|window, cx| {
+        let mut v = Editor::new(Workspace::editor(project), window, cx);
+        let i = v.ws.entries.iter().position(|e| e.id == "pstgu6v").unwrap();
+        v.ws.open(i).unwrap();
+        v
+    });
+    cx.simulate_resize(size(px(1320.), px(800.)));
+    cx.run_until_parked();
+    editor.update_in(cx, |v, _, cx| {
+        v.ws.clear_selection();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let (pos, row) = editor.read_with(cx, |v, _| {
+        let s = &v.preview.stage;
+        let doc = v.ws.doc().unwrap();
+        let index = doc
+            .elements
+            .iter()
+            .filter(|el| el.depth == 1)
+            .position(|el| el.id == "n72")
+            .unwrap();
+        let r = s.hits.rect(index).unwrap();
+        let pt = s.transform().rect(r.map(|n| n as f32)).center();
+        let [x, y] = s.transform().local(coords(pt));
+        assert_eq!(s.hits.hit_test(x, y), Some(index));
+        (pt, doc.row(index).unwrap())
+    });
+    let hover = |cx: &mut gpui::VisualTestContext, pos| {
+        cx.simulate_mouse_move(pos, None, Modifiers::default());
+        cx.run_until_parked();
+        editor.read_with(cx, |v, _| {
+            let doc = v.ws.doc().unwrap();
+            assert!(doc.selection().is_empty() && !doc.dirty);
+        });
+    };
+    editor.update_in(cx, |v, _, cx| {
+        let idx =
+            v.ws.doc()
+                .unwrap()
+                .layer_rows("")
+                .iter()
+                .position(|&(_, i)| i == row)
+                .unwrap();
+        v.preview
+            .stage
+            .scroll
+            .scroll_to_item(idx, gpui::ScrollStrategy::Center);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let painted = |cx: &mut gpui::VisualTestContext| {
+        HOVER_PAINT.with(|p| p.set(None));
+        cx.update(|w, cx| redraw(w, cx));
+        HOVER_PAINT.with(|p| p.take())
+    };
+    hover(cx, pos);
+    let bounds = painted(cx).expect("no canvas hover outline");
+    assert_eq!(bounds.center(), pos);
+
+    assert!(
+        cx.debug_bounds("hover-layer-n72").is_some(),
+        "no linked layer highlight"
+    );
+    println!("STAGE canvas={pos:?} row={row} selection=0 dirty=false");
+    let layer = cx.debug_bounds("hover-layer-n72").unwrap().center();
+    let outside = point(px(6.), px(6.));
+    hover(cx, outside);
+    assert!(painted(cx).is_none(), "canvas outline survived exit");
+    hover(cx, layer);
+    assert_eq!(
+        painted(cx),
+        Some(bounds),
+        "layer did not highlight matching bounds"
+    );
+    hover(cx, outside);
+    assert!(painted(cx).is_none(), "layer outline survived exit");
+    println!("STAGE layer={layer:?} bounds={bounds:?} exit=clear");
+}
+
+#[gpui::test]
+#[ignore = "requires Builder UI and isolated REA_PARITY_POINTER project"]
+async fn resize_handles_window(cx: &mut gpui::TestAppContext) {
+    let path = std::path::PathBuf::from(std::env::var_os("REA_PARITY_POINTER").unwrap());
+    assert!(path.join("probe.tsv").is_file());
+    let project = fgui_model::Project::open(&path).unwrap();
+    let (editor, cx) = cx.add_window_view(|window, cx| {
+        let mut v = Editor::new(Workspace::editor(project), window, cx);
+        let i = v.ws.entries.iter().position(|e| e.id == "pstgu6v").unwrap();
+        v.ws.open(i).unwrap();
+        v
+    });
+    cx.simulate_resize(size(px(1320.), px(800.)));
+    cx.run_until_parked();
+    editor.update_in(cx, |v, _, cx| {
+        v.ws.clear_selection();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let (index, row, orig, rect) = editor.read_with(cx, |v, _| {
+        let s = &v.preview.stage;
+        let doc = v.ws.doc().unwrap();
+        let index = doc
+            .elements
+            .iter()
+            .filter(|el| el.depth == 1)
+            .position(|e| e.id == "n71")
+            .unwrap();
+        let row = doc.row(index).unwrap();
+        let r = s.hits.rect(index).unwrap();
+        println!(
+            "FIXTURE id={} name={} box={r:?}",
+            doc.elements[row].id, doc.elements[row].name
+        );
+        (index, row, r, s.transform().rect(r.map(|x| x as f32)))
+    });
+    let pos = rect.center();
+    cx.simulate_mouse_move(pos, None, Modifiers::default());
+    cx.simulate_click(pos, Modifiers::default());
+    cx.run_until_parked();
+    let read_box = |cx: &mut gpui::VisualTestContext| {
+        editor.read_with(cx, |v, _| {
+            let doc = v.ws.doc().unwrap();
+            assert_eq!(doc.node, row);
+            v.preview.stage.hits.rect(index).unwrap()
+        })
+    };
+    assert_eq!(read_box(cx), orig);
+    let mut free = Modifiers::default();
+    free.alt = true;
+    for [dx, dy] in [
+        [-1i32, -1i32],
+        [0, -1],
+        [1, -1],
+        [1, 0],
+        [1, 1],
+        [0, 1],
+        [-1, 1],
+        [-1, 0],
+    ] {
+        let from = point(
+            pos.x + rect.size.width * (dx as f32 * 0.5),
+            pos.y + rect.size.height * (dy as f32 * 0.5),
+        );
+        let to = point(from.x + px((dx * 4) as f32), from.y + px((dy * 4) as f32));
+        cx.simulate_mouse_move(from, None, Modifiers::default());
+        cx.run_until_parked();
+        HANDLE_PAINT.with(|p| p.set(None));
+        cx.update(|window, cx| redraw(window, cx));
+        let (edge, cursor) = HANDLE_PAINT
+            .with(|p| p.take())
+            .expect("missing painted grip");
+        assert_eq!(edge, [dx, dy]);
+        assert!(!editor.read_with(cx, |v, _| v.ws.doc().unwrap().dirty));
+        cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::default());
+        cx.simulate_mouse_move(to, Some(MouseButton::Left), free);
+        cx.simulate_mouse_up(to, MouseButton::Left, free);
+        cx.run_until_parked();
+        let actual = read_box(cx);
+        assert_eq!(
+            actual,
+            [
+                orig[0] + dx.min(0) * 4,
+                orig[1] + dy.min(0) * 4,
+                orig[2] + dx.abs() * 4,
+                orig[3] + dy.abs() * 4
+            ]
+        );
+        editor.update_in(cx, |v, _, cx| v.history(false, cx));
+        cx.run_until_parked();
+        assert_eq!(read_box(cx), orig);
+        println!("HANDLE {dx},{dy} {cursor:?} actual={actual:?} undo=ok");
+    }
+    // At 1/4 scale the old first-matching corner stole the east midpoint.
+    editor.update_in(cx, |v, _, cx| {
+        v.preview.stage.view.zoom = 0.25;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let east = editor.read_with(cx, |v, _| {
+        let r = v.preview.stage.transform().rect(orig.map(|n| n as f32));
+        point(r.right(), r.center().y)
+    });
+    let feedback = |cx: &mut gpui::VisualTestContext, at| {
+        cx.simulate_mouse_move(at, None, Modifiers::default());
+        cx.run_until_parked();
+        HANDLE_PAINT.with(|p| p.set(None));
+        cx.update(|w, cx| redraw(w, cx));
+        HANDLE_PAINT.with(|p| p.take())
+    };
+    assert_eq!(
+        feedback(cx, east),
+        Some(([1, 0], gpui::CursorStyle::ResizeLeftRight))
+    );
+    assert_eq!(feedback(cx, point(px(6.), px(6.))), None);
+    assert_eq!(
+        feedback(cx, east),
+        Some(([1, 0], gpui::CursorStyle::ResizeLeftRight))
+    );
+    let end = point(east.x + px(4.), east.y);
+    cx.simulate_mouse_down(east, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_move(end, Some(MouseButton::Left), free);
+    cx.simulate_mouse_up(end, MouseButton::Left, free);
+    cx.run_until_parked();
+    let resized = read_box(cx);
+    assert_eq!(resized, [orig[0], orig[1], orig[2] + 16, orig[3]]);
+    editor.update_in(cx, |v, _, cx| v.history(false, cx));
+    cx.run_until_parked();
+    assert_eq!(read_box(cx), orig);
+    println!("ZOOM 25% east={resized:?} exit=clear undo=ok");
+}
+
 fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &Path) {
     redraw(window, cx);
     redraw(window, cx);

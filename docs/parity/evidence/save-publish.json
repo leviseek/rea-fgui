@@ -1,0 +1,34 @@
+{
+  "reopen": [
+    "ui://2pshu6oipstgu6v\tn71\tlocal-n71",
+    "ui://2pshu6oipstgu6v\tn71\tlocal-n71"
+  ],
+  "official_assets": {
+    "count": 750,
+    "changes": [
+      "assets\\Builder\\inspectors\\ImagePropsPanel.xml"
+    ]
+  },
+  "native_assets": {
+    "count": 750,
+    "changes": [
+      "assets\\Builder\\inspectors\\ImagePropsPanel.xml"
+    ]
+  },
+  "full": [
+    "97e5f062eadf21c5ed398361ab38bb9c9b955e009f36d4ad37b1a6e32296c9f3",
+    1
+  ],
+  "official": [
+    "97e5f062eadf21c5ed398361ab38bb9c9b955e009f36d4ad37b1a6e32296c9f3",
+    1
+  ],
+  "native/samples/full": [
+    "97e5f062eadf21c5ed398361ab38bb9c9b955e009f36d4ad37b1a6e32296c9f3",
+    1
+  ],
+  "native/samples/desc": [
+    "97e5f062eadf21c5ed398361ab38bb9c9b955e009f36d4ad37b1a6e32296c9f3",
+    1
+  ]
+}

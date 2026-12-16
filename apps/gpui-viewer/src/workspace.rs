@@ -236,7 +236,7 @@ impl Document {
             .filter_map(|(index, (row, _))| self.selected(row).then_some(index))
             .collect()
     }
-    fn row(&self, index: usize) -> Option<usize> {
+    pub(crate) fn row(&self, index: usize) -> Option<usize> {
         self.elements
             .iter()
             .enumerate()

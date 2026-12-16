@@ -281,6 +281,23 @@ impl Workspace {
         self.tabs[self.active].clipboard = Some(Clipboard { items, copies: 0 });
         Ok(())
     }
+    pub fn cut_selection(&mut self) -> Result<(), String> {
+        let previous = self.doc().and_then(|d| d.clipboard.clone());
+        self.copy_selection()?;
+        if let Err(err) = self.remove_selected() {
+            self.tabs[self.active].clipboard = previous;
+            return Err(err);
+        }
+        Ok(())
+    }
+    pub fn clear_selection(&mut self) {
+        if let Some(doc) = self.tabs.get_mut(self.active) {
+            doc.select_rows(Vec::new());
+        }
+    }
+    pub fn has_clipboard(&self) -> bool {
+        self.doc().is_some_and(|d| d.clipboard.is_some())
+    }
     pub fn paste(&mut self) -> Result<(), String> {
         let doc = self.doc().ok_or("未打开组件")?;
         let entry = &self.entries[doc.entry];

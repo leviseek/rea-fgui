@@ -31,8 +31,9 @@ CTL-ADD | FController:AddPageAt | MISSING | E1/E2 | PLUGIN-API-33af3113212992 | 
 FLOW-T06-01 | 混合帧率第二子实例逐帧坐标 | DIFFERENT | E3/E3 | evidence/strict.md | crates/fgui-render/tests/nested_testview.rs:174 | 状态仅针对所列操作和证据范围
 FLOW-P05-01 | Unity 发布时比较定义字节 | MATCH | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；Basic_fui.bytes，52516 B，SHA-256
 FLOW-P05-03 | 仅发布定义时核对旧图集时间戳 | MATCH | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；仅检查上一次完整输出，目录策略另计
-FLOW-P07-01 | 启用代码生成并核对输出文件与类名 | MISSING | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；同一生成缺口的验收条件；未验证 SDK 构建
-BIND-0306 | CTRL+SHIFT+V （组件编辑） 粘贴到当前位置 | DIFFERENT | E3/E2 | evidence/official.tsv | apps/gpui-viewer/src/desktop/stage.rs:832 | E3 只证明快捷键注册，GPUI 侧仅限定 canvas_key 分发路径
+FLOW-P07-01 | 启用代码生成并核对输出文件与类名 | MATCH | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；逐类正文及注册集合；不含注册顺序、SDK 编译和运行时
+FLOW-P07-02 | 修改组件名后检查旧代码处理策略 | DIFFERENT | E4/E4 | evidence/rename.json | evidence/rename.json | 仅 Unity Basic 发布产物；XYInput → XYRenamed；不可叠加复制
+BIND-0306 | CTRL+SHIFT+V （组件编辑） 粘贴到当前位置 | DIFFERENT | E3/E2 | evidence/official.tsv | apps/gpui-viewer/src/desktop/stage.rs:937 | E3 只证明快捷键注册，GPUI 侧仅限定 canvas_key 分发路径
 PAIR-COUNT | 子项数 | MATCH | E4/E4 | evidence/official.tsv | evidence/native.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
 PAIR-SIZE | 设计尺寸 | MATCH | E4/E4 | evidence/official.tsv | evidence/native.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
 PAIR-DIRTY | 初始脏标记 | MATCH | E4/E4 | evidence/official.tsv | evidence/native.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
@@ -46,12 +47,12 @@ SWEEP-ROOT | 根组件宽高 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv |
 SWEEP-ORDER | 子对象 ID 顺序 | MATCH | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
 SWEEP-XY | 子对象坐标 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
 SWEEP-WH | 子对象宽高 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
-SIZE-COMPONENT-WIDTH | 组件省略尺寸：宽度 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | SWEEP-WH 子项，样本可交叠；不计作新增差异对象
-SIZE-COMPONENT-HEIGHT | 组件省略尺寸：高度 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | SWEEP-WH 子项，样本可交叠；不计作新增差异对象
-SIZE-PNG-WIDTH | 位图省略尺寸：宽度 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | SWEEP-WH 子项，样本可交叠；不计作新增差异对象
-SIZE-PNG-HEIGHT | 位图省略尺寸：高度 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | SWEEP-WH 子项，样本可交叠；不计作新增差异对象
-SIZE-SVG-WIDTH | 矢量图省略尺寸：宽度 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | SWEEP-WH 子项，样本可交叠；不计作新增差异对象
-SIZE-SVG-HEIGHT | 矢量图省略尺寸：高度 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | SWEEP-WH 子项，样本可交叠；不计作新增差异对象
+SIZE-COMPONENT-WIDTH | 组件省略尺寸：宽度 | MATCH | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-inherited.tsv | SWEEP-WH 子项，样本可交叠；不计作新增差异对象
+SIZE-COMPONENT-HEIGHT | 组件省略尺寸：高度 | MATCH | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-inherited.tsv | SWEEP-WH 子项，样本可交叠；不计作新增差异对象
+SIZE-PNG-WIDTH | 位图省略尺寸：宽度 | MATCH | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-inherited.tsv | SWEEP-WH 子项，样本可交叠；不计作新增差异对象
+SIZE-PNG-HEIGHT | 位图省略尺寸：高度 | MATCH | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-inherited.tsv | SWEEP-WH 子项，样本可交叠；不计作新增差异对象
+SIZE-SVG-WIDTH | 矢量图省略尺寸：宽度 | MATCH | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-inherited.tsv | SWEEP-WH 子项，样本可交叠；不计作新增差异对象
+SIZE-SVG-HEIGHT | 矢量图省略尺寸：高度 | MATCH | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-inherited.tsv | SWEEP-WH 子项，样本可交叠；不计作新增差异对象
 SIZE-EXPLICIT-COMPONENT-WIDTH | 显式尺寸组件：宽度 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | SWEEP-WH 子项，样本可交叠；不计作新增差异对象
 SIZE-EXPLICIT-TEXT-WIDTH | 显式尺寸普通文本：宽度 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | SWEEP-WH 子项，样本可交叠；不计作新增差异对象
 SIZE-EXPLICIT-TEXT-HEIGHT | 显式尺寸普通文本：高度 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | SWEEP-WH 子项，样本可交叠；不计作新增差异对象
@@ -63,14 +64,40 @@ PUB-DESC-BYTES | 仅定义发布字节 | MATCH | E4/E4 | evidence/publish.json |
 PUB-ATLAS-RGBA | 完整图集 RGBA 摘要 | MATCH | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；1024×512，PNG 解码后逐通道 SHA-256
 PUB-ATLAS-PNG | PNG 文件字节 | DIFFERENT | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；仅文件编码不同，不推断像素损失
 PUB-DESC-DIR | 仅定义发布目录策略 | DIFFERENT | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；增量同步到已有目录需要另行处理
-PUB-CS-NS | 命名空间 | MISSING | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；同一生成缺口的验收条件；未验证 SDK 构建
-PUB-CS-BASE | 扩展组件继承 | MISSING | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；同一生成缺口的验收条件；未验证 SDK 构建
-PUB-CS-URL | 组件 URL | MISSING | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；同一生成缺口的验收条件；未验证 SDK 构建
-PUB-CS-FACTORY | 组件创建工厂 | MISSING | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；同一生成缺口的验收条件；未验证 SDK 构建
-PUB-CS-CONTROLLER | 控制器索引 | MISSING | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；同一生成缺口的验收条件；未验证 SDK 构建
-PUB-CS-CHILD | 跳过匿名成员后保留子项索引 | MISSING | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；同一生成缺口的验收条件；未验证 SDK 构建
-PUB-CS-BINDER | Binder 注册完整性 | MISSING | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；同一生成缺口的验收条件；未验证 SDK 构建
-PUB-CS-DESC | 仅定义模式重生成代码 | MISSING | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；同一生成缺口的验收条件；未验证 SDK 构建
+PUB-CS-NS | 命名空间 | MATCH | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；逐类正文及注册集合；不含注册顺序、SDK 编译和运行时
+PUB-CS-BASE | 扩展组件继承 | MATCH | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；逐类正文及注册集合；不含注册顺序、SDK 编译和运行时
+PUB-CS-URL | 组件 URL | MATCH | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；逐类正文及注册集合；不含注册顺序、SDK 编译和运行时
+PUB-CS-FACTORY | 组件创建工厂 | MATCH | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；逐类正文及注册集合；不含注册顺序、SDK 编译和运行时
+PUB-CS-CONTROLLER | 控制器索引 | MATCH | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；逐类正文及注册集合；不含注册顺序、SDK 编译和运行时
+PUB-CS-CHILD | 跳过匿名成员后保留子项索引 | MATCH | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；逐类正文及注册集合；不含注册顺序、SDK 编译和运行时
+PUB-CS-BINDER | Binder 注册完整性 | MATCH | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；逐类正文及注册集合；不含注册顺序、SDK 编译和运行时
+PUB-CS-DESC | 仅定义模式重生成代码 | DIFFERENT | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；逐类正文及注册集合；不含注册顺序、SDK 编译和运行时
+PUB-CS-ORDER | Binder 注册顺序 | DIFFERENT | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；不推断运行时影响
+PUB-RENAME-URL | 改名后 URL | MATCH | E4/E4 | evidence/rename.json | evidence/rename.json | 仅 Unity Basic 发布产物；仅 Basic 同包改名；不代表跨包移动
+PUB-RENAME-HASH | 改名后定义 SHA-256 | MATCH | E4/E4 | evidence/rename.json | evidence/rename.json | 仅 Unity Basic 发布产物；仅 Basic 同包改名；不代表跨包移动
+REF-CROSS-SRC | 反查跨包 src | MATCH | E4/E4 | evidence/cross-refs.tsv | evidence/cross-refs.tsv | 仅验证 n72 关联方向；其余 14 项按 XML 校验
+SAVE-API-SAME | Save 同字段 | DIFFERENT | E4/E4 | evidence/save.tsv | evidence/save.tsv | 覆盖 remote；原生：拒绝写入；未决定时磁盘与草稿均保留。仅同回调直接调用
+SAVE-API-SPLIT | Save 不同字段 | DIFFERENT | E4/E4 | evidence/save.tsv | evidence/save.tsv | 覆盖 xy=14,6，恢复 4,6；原生：拒绝直接写；显式合并后保留 14,6 和本地文本。仅同回调直接调用
+SAVE-API-ALL | SaveAll 第二标签冲突 | DIFFERENT | E4/E4 | evidence/save.tsv | evidence/save.tsv | 两份均写入，第二份覆盖 remote；原生：拒绝整批，两份仍脏。仅同回调直接调用
+SAVE-API-LOCK | SaveAll 第二文件锁定 | DIFFERENT | E4/E4 | evidence/save.tsv | evidence/save.tsv | 第一份已保存，第二份仍脏；原生：回滚第一份，两份仍脏。仅同回调直接调用
+SAVE-API-DELAY | 外改 3 秒后直接保存 | DIFFERENT | E4/E4 | evidence/save-delayed.tsv | evidence/save-delayed.tsv |
+PUB-BUILDER-CROSS | 跨包扩展类型 | MATCH | E4/E4 | evidence/builder.json | evidence/builder.json |
+PUB-BUILDER-SUFFIX | 控制器与子项重名 | MATCH | E4/E4 | evidence/builder.json | evidence/builder.json |
+PUB-BUILDER-NAME | 按名字绑定 | MATCH | E4/E4 | evidence/builder.json | evidence/builder.json |
+PUB-BUILDER-ATLAS | 多图集像素 | MATCH | E4/E4 | evidence/builder.json | evidence/builder.json |
+PUB-SDK-COMPILE | 真实 Unity SDK 编译全部类 | MATCH | E4/E4 | evidence/unity-compile.json | evidence/unity-compile.json |
+POINTER-CANVAS | 画布右键命令 | PARTIAL | E3/E3 | evidence/pointer-official.tsv | evidence/pointer-native.txt |
+POINTER-TAB | 标签页右键关闭 | PARTIAL | E3/E3 | evidence/pointer-official.tsv | evidence/pointer-native.txt |
+POINTER-HINT | 工具栏悬浮提示 | PARTIAL | E3/E3 | evidence/pointer-official.tsv | evidence/pointer-native.txt |
+POINTER-REVEAL | 跨包实例右键在库中显示 | PARTIAL | E3/E3 | evidence/reveal-official.tsv | evidence/reveal-native.txt |
+POINTER-TEXT-EXIT | 文本工具悬停及移出 | PARTIAL | E3/E3 | evidence/reveal-official.tsv | evidence/reveal-native.txt |
+POINTER-LIB-FILE | 组件右键重命名 | PARTIAL | E3/E3 | evidence/library-official.tsv | evidence/library-native.txt |
+POINTER-LIB-IMAGE | 图片右键重命名 | PARTIAL | E3/E3 | evidence/library-official.tsv | evidence/library-native.txt |
+POINTER-LIB-FOLDER | 目录右键新建组件 | PARTIAL | E3/E3 | evidence/library-official.tsv | evidence/library-native.txt |
+POINTER-LIB-PACKAGE | 包右键新建文件夹 | PARTIAL | E3/E3 | evidence/library-official.tsv | evidence/library-native.txt |
+POINTER-LIB-HOVER | 图片悬停切换及移出 | PARTIAL | E3/E3 | evidence/hover-official.tsv | evidence/hover-native.txt |
+POINTER-STAGE-HOVER | 画布与图层双向悬停 | PARTIAL | E3/E3 | evidence/stage-hover-official.tsv | evidence/stage-hover-native.txt |
+POINTER-RESIZE | 八向缩放手柄悬停与拖动 | PARTIAL | E3/E3 | evidence/handles-official.tsv | evidence/handles-native.txt |
 MENU-assets-ADD | 注册资源命令 | MATCH | E4/E4 | evidence/assets-menu.tsv | evidence/assets-menu.tsv | 官方 Invoke 与原生 click；未核对鼠标入口或卸载后菜单外观
 MENU-assets-ARG | 菜单回调参数 | MATCH | E4/E4 | evidence/assets-menu.tsv | evidence/assets-menu.tsv | 官方 Invoke 与原生 click；未核对鼠标入口或卸载后菜单外观
 MENU-assets-REMOVE | 撤销菜单注册 | MATCH | E4/E4 | evidence/assets-menu.tsv | evidence/assets-menu.tsv | 官方 Invoke 与原生 click；未核对鼠标入口或卸载后菜单外观

@@ -62,6 +62,16 @@ fn curve(pts: [Pos; 4], t: f32) -> Pos {
     })
 }
 impl Curve {
+    pub(super) fn join_value(&self) -> String {
+        let Some(p) = self.path.as_ref() else {
+            return String::new();
+        };
+        if self.active + 1 >= p.count() {
+            return String::new();
+        }
+        let v = p.knots()[self.active + 1].point;
+        format!("{},{}", v[0] + self.origin[0], v[1] + self.origin[1])
+    }
     pub(super) fn select_segment(&mut self, i: usize) -> String {
         let path = self.path.as_ref().unwrap();
         self.active = i;
@@ -73,7 +83,7 @@ impl Curve {
         let [x, y] = absolute(row.first);
         let [u, v] = absolute(row.second);
         match row.kind {
-            3 => String::new(),
+            0 | 3 => String::new(),
             1 => format!("{x},{y}"),
             _ => format!("{x},{y};{u},{v}"),
         }
@@ -104,29 +114,43 @@ impl form::Form {
                 let (a, b) = raw.split_once(';').ok_or("三次曲线需要两个控制点")?;
                 (local(a, row.first)?, local(b, row.second)?)
             }
-            _ => {
-                return if raw.is_empty() {
-                    Ok(path)
-                } else {
-                    Err("直线无控制点".into())
-                }
-            }
+            _ if raw.is_empty() => (row.first, row.second),
+            _ => return Err("直线和样条无独立控制点".into()),
         };
-        path.handles(i, l, r, self.curve.linked)?;
+        if matches!(row.kind, 1 | 2) {
+            path.handles(i, l, r, self.curve.linked)?;
+        }
+        if i + 1 < path.count() {
+            let field = self.fields.get(1).ok_or("缺少中间点坐标")?;
+            let old = path.knots()[i + 1].point;
+            let v = local(field.2.read(cx).content.as_ref(), old)?;
+            if v != old {
+                path.move_join(i, v)?;
+            }
+        }
         Ok(path)
+    }
+    fn sync_join(&mut self, cx: &mut Context<Editor>) {
+        let value = self.curve.join_value();
+        if let Some((_, _, input)) = self.fields.get(1) {
+            input.update(cx, |f, cx| f.set(value, cx));
+        }
     }
     fn points(&self, cx: &App) -> Option<[Pos; 4]> {
         let [a, b] = self.curve.ends?;
         let raw = self.fields.first()?.2.read(cx).content.to_string();
-        if let Some(path) = &self.curve.path {
-            match path.knots()[self.curve.active].kind {
-                3 => return Some([a, a, b, b]),
-                1 => {
-                    let q = pair(&raw)?;
-                    return Some([a, q, q, b]);
-                }
-                _ => {}
-            }
+        if self.curve.path.is_some() {
+            let p = self.edited_path(cx).ok()?;
+            let i = self.curve.active;
+            let k = &p.knots()[i];
+            let screen = |pos: [f64; 2]| [0, 1].map(|j| (pos[j] + self.curve.origin[j]) as f32);
+            let end = screen(p.knots()[i + 1].point);
+            let left = screen(k.first);
+            return Some(match k.kind {
+                0 | 3 => [a, a, end, end],
+                1 => [a, left, left, end],
+                _ => [a, left, screen(k.second), end],
+            });
         }
         let (c, d) = raw.split_once(';')?;
         Some([a, pair(c)?, pair(d)?, b])
@@ -162,14 +186,15 @@ impl form::Form {
                     }
                 };
                 if let Some(path) = &path {
-                    for (j, span) in path.knots().windows(2).enumerate() {
+                    for j in 0..path.count() {
                         if j == index {
                             continue;
                         }
                         let steps = (480 / path.count()).clamp(6, 60);
                         for step in 0..=steps {
-                            if let Some(pt) = fgui_model::motion_path::sample_path(
-                                span,
+                            if let Some(pt) = fgui_model::motion_path::sample_span(
+                                path.knots(),
+                                j,
                                 step as f64 / steps as f64,
                             ) {
                                 dot(
@@ -184,6 +209,14 @@ impl form::Form {
                 for i in 0..=100 {
                     let u = i as f32 / 100.;
                     let p = match kind {
+                        0 => {
+                            let Some(pt) = path.as_ref().and_then(|v| {
+                                fgui_model::motion_path::sample_span(v.knots(), index, u as f64)
+                            }) else {
+                                continue;
+                            };
+                            t.screen([0, 1].map(|j| (pt[j] + origin[j]) as f32))
+                        }
                         3 => [0, 1].map(|j| screen[0][j] * (1. - u) + screen[3][j] * u),
                         1 => [0, 1].map(|j| {
                             screen[0][j] * (1. - u).powi(2)
@@ -193,7 +226,7 @@ impl form::Form {
                         _ => curve(screen, u),
                     };
                     dot(p, 2.5, 0x5ee3c0);
-                    if kind != 3 && i % 5 == 0 {
+                    if matches!(kind, 1 | 2) && i % 5 == 0 {
                         for (a, b) in [(0, 1), (3, 2)] {
                             dot(
                                 [0, 1].map(|j| screen[a][j] * (1. - u) + screen[b][j] * u),
@@ -274,6 +307,7 @@ impl Editor {
                 }
                 "移除中间点" => path.remove_join(index)?,
                 "镜像手柄" => form.curve.linked = !form.curve.linked,
+                "样条" => path.set_kind(index, 0)?,
                 "直线" => path.set_kind(index, 3)?,
                 "二次" => path.set_kind(index, 1)?,
                 "三次" => path.set_kind(index, 2)?,
@@ -285,6 +319,7 @@ impl Editor {
             Ok(path) => {
                 form.curve.path = Some(path);
                 let value = form.curve.select_segment(index);
+                form.sync_join(cx);
                 form.fields[0].2.update(cx, |f, cx| f.set(value, cx));
                 form.last = None;
                 form.error = None;
@@ -292,6 +327,23 @@ impl Editor {
             Err(e) => form.error = Some(e),
         }
         cx.notify();
+    }
+    #[cfg(test)]
+    pub(in crate::desktop) fn probe_spline_join(&mut self, cx: &mut Context<Self>) {
+        self.path_action("插入节点", cx);
+        self.path_action("样条", cx);
+        let f = self.motion_form.as_mut().unwrap();
+        f.fields[1].2.update(cx, |v, cx| v.set("bad".into(), cx));
+        assert!(f.edited_path(cx).is_err());
+        f.fields[1]
+            .2
+            .update(cx, |v, cx| v.set("60.5,31.25".into(), cx));
+        self.path_action("下一段", cx);
+        self.path_action("样条", cx);
+        self.path_action("上一段", cx);
+        let f = self.motion_form.as_ref().unwrap();
+        assert_eq!(f.curve.join_value(), "60.5,31.25");
+        assert_eq!(f.edited_path(cx).unwrap().knots()[0].kind, 0);
     }
     #[cfg(test)]
     pub(in crate::desktop) fn probe_curve_drag(&mut self, cx: &mut Context<Self>) {
@@ -342,7 +394,7 @@ impl Editor {
                         .path
                         .as_ref()
                         .is_some_and(|p| index + 1 < p.count()),
-                    1 => kind != 3,
+                    1 => matches!(kind, 1 | 2),
                     _ => kind == 2,
                 })
                 .filter(|i| dist(*i) <= 12.)
@@ -365,6 +417,7 @@ impl Editor {
             }
             form.curve.path = Some(path);
             let v = form.curve.select_segment(index);
+            form.sync_join(cx);
             form.curve.drag = Some(3);
             form.last = None;
             v

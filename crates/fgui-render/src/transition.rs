@@ -147,9 +147,7 @@ impl Track {
             action,
             path: if let Some(raw) = e.attr("path") {
                 let knots = fgui_model::motion_path::parse_path(raw).ok()?;
-                if !matches!(e.attr("type"), Some("XY"))
-                    || knots.iter().take(knots.len() - 1).any(|k| k.kind == 0)
-                {
+                if e.attr("type") != Some("XY") {
                     return None;
                 }
                 knots

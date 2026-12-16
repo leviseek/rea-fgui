@@ -373,8 +373,18 @@ impl Runtime {
     pub(super) fn scroll(&mut self, point: [f32; 2], pixels: f32) {
         self.scroll_delta(point, [0., pixels]);
     }
+    #[cfg(test)]
+    pub(super) fn select_preview_page(&mut self, path: &[usize], controller: &str, page: &str) {
+        self.change_at(path, controller.into(), page.into());
+    }
+    fn sync_page_events(&mut self) {
+        for (path, controller, page) in self.renderer.take_page_events() {
+            self.change_at(&path, controller, page);
+        }
+    }
     pub(super) fn scroll_delta(&mut self, point: [f32; 2], delta: [f32; 2]) {
         if self.widgets.scroll(delta[1]) || self.renderer.scroll_list_delta(point, delta) {
+            self.sync_page_events();
             self.dirty = true;
             self.pressed = None;
             self.hover = None;
@@ -396,6 +406,7 @@ impl Runtime {
             self.renderer.list_drag(None, "cancel", now);
         }
         if widget || self.renderer.list_drag(point, event, now) {
+            self.sync_page_events();
             self.hover = None;
             self.pressed = None;
             self.dirty = true;

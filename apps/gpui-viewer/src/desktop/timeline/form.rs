@@ -369,6 +369,9 @@ impl Editor {
             p.started = None;
             p.audio.stop();
         }
+        if curve.path.is_some() {
+            values.push(("join", "中间点 x,y", curve.join_value()));
+        }
         let mut fields = vec![];
         for (key, label, initial) in values {
             let input = cx.new(|cx| {
@@ -501,12 +504,21 @@ impl Editor {
         let form = self.motion_form.as_ref().unwrap();
         let mut row = div().flex().flex_wrap().gap_2().items_center().text_xs();
         for (key, label, input) in &form.fields {
+            if *key == "join"
+                && form
+                    .curve
+                    .path
+                    .as_ref()
+                    .is_none_or(|p| form.curve.active + 1 >= p.count())
+            {
+                continue;
+            }
             if *key == "name"
                 && form
                     .curve
                     .path
                     .as_ref()
-                    .is_some_and(|p| p.knots()[form.curve.active].kind == 3)
+                    .is_some_and(|p| matches!(p.knots()[form.curve.active].kind, 0 | 3))
             {
                 continue;
             }
@@ -569,6 +581,7 @@ impl Editor {
                     !path.knots()[i + 1].smooth,
                 ),
                 ("移除中间点", i + 1 < count, false),
+                ("样条", true, kind == 0),
                 ("直线", true, kind == 3),
                 ("二次", true, kind == 1),
                 ("三次", true, kind == 2),
@@ -587,7 +600,7 @@ impl Editor {
             box_ = box_.child(bar).child(
                 div()
                     .text_xs()
-                    .child("绿色圆点可移动中间节点。橙、蓝手柄调整当前段；直线无手柄。"),
+                    .child("拖动绿色节点或输入画布坐标。橙、蓝手柄控制贝塞尔曲线。"),
             );
         } else if form.curve.ends.is_some() {
             box_ =

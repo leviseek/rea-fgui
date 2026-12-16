@@ -856,6 +856,18 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         this.motion = None;
         this.history(false, cx);
         assert_eq!(fs::read_to_string(file).unwrap(), saved);
+        this.open_motion(0, cx);
+        this.motion_form("path", 0, "", window, cx);
+        this.probe_spline_join(cx);
+        this.finish_motion_form(true, cx);
+        let spline = fs::read_to_string(file).unwrap();
+        assert!(
+            spline.contains("path=\"0,0,0,") && spline.contains(",0,40.5,31.25,"),
+            "{spline}"
+        );
+        this.motion = None;
+        this.history(false, cx);
+        assert_eq!(fs::read_to_string(file).unwrap(), saved);
         assert_eq!(saved.matches("type=\"XY\"").count(), 1);
         this.motion = None;
         this.history(false, cx);
@@ -1686,6 +1698,87 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         assert_eq!(fs::read_to_string(file).unwrap(), spinning);
     });
     redraw(window, cx);
+    // The same nested panel appears twice. A page action should affect only its owning instance.
+    let page_child = file.parent().unwrap().join("Z.xml");
+    let old_child = fs::read(&page_child).unwrap();
+    let page_panel = file.parent().unwrap().join("Panel.xml");
+    let old_panel = fs::read(&page_panel).unwrap();
+    fs::write(&page_child,r##"<component size="60,30" overflow="scroll" scroll="horizontal" scrollBarFlags="8" scrollBar="hidden"><displayList><graph id="red" xy="0,0" size="60,30" type="rect" lineSize="0" fillColor="#ff0000"/><graph id="green" xy="60,0" size="60,30" type="rect" lineSize="0" fillColor="#00ff00"/></displayList></component>"##).unwrap();
+    fs::write(&page_panel,r##"<component size="65,50"><controller name="section" pages="a,First,b,Second"/><displayList><component id="slide" src="z1" xy="0,0" size="60,30" pageController="section"/><graph id="indicator" xy="0,35" size="30,10" type="rect" fillColor="#ffff00"><gearDisplay controller="section" pages="b"/></graph></displayList></component>"##).unwrap();
+    let pages_xml = r#"<component size="140,100"><displayList><component id="left" xy="0,0" src="panel" size="65,50"/><component id="right" xy="70,0" src="panel" size="65,50"/></displayList></component>"#;
+    fs::write(file, pages_xml).unwrap();
+    editor.update(cx, |this, cx| {
+        let entry = this.ws.doc().unwrap().entry;
+        this.ws.close();
+        this.ws.open(entry).unwrap();
+        this.open_runtime(cx);
+    });
+    redraw(window, cx);
+    editor.update(cx, |this, cx| {
+        let run = this.runtime.as_mut().unwrap();
+        let before = run.paint(&this.ws).unwrap();
+        assert_eq!(before.pixels[(15, 15)].0, [255, 0, 0, 255]);
+        run.select_preview_page(&[0], "section", "b");
+        let switched = run.paint(&this.ws).unwrap();
+        assert_eq!(
+            switched.pixels[(15, 15)].0,
+            [0, 255, 0, 255],
+            "controller to viewport"
+        );
+        assert_eq!(
+            switched.pixels[(85, 15)].0,
+            [255, 0, 0, 255],
+            "independent instance"
+        );
+        run.scroll([85., 15.], 18.);
+        let wheel = run.paint(&this.ws).unwrap();
+        assert_eq!(
+            wheel.pixels[(85, 39)].0,
+            [255, 255, 0, 255],
+            "wheel to controller"
+        );
+        assert_eq!(wheel.pixels[(85, 15)].0, [0, 255, 0, 255]);
+        run.pointer(Some([5., 15.]), "down");
+        run.pointer(Some([53., 15.]), "move");
+        run.pointer(Some([53., 15.]), "up");
+        let snap = run.paint(&this.ws).unwrap();
+        assert_eq!(
+            snap.pixels[(55, 15)].0,
+            [255, 0, 0, 255],
+            "snap to first page"
+        );
+        assert_ne!(snap.pixels[(15, 39)].0, [255, 255, 0, 255]);
+        assert_eq!(snap.pixels[(85, 39)].0, [255, 255, 0, 255]);
+        this.exit_runtime(cx);
+        assert!(this.ws.doc().unwrap().undo.is_empty());
+        assert_eq!(fs::read_to_string(file).unwrap(), pages_xml);
+    });
+    fs::write(&page_child, old_child).unwrap();
+    fs::write(&page_panel, old_panel).unwrap();
+    let pages_list = r##"<component size="140,100"><controller name="section" pages="a,First,b,Second"/><displayList><list id="paged" xy="0,0" size="80,40" layout="pagination" overflow="scroll" scroll="horizontal" scrollBar="hidden" scrollBarFlags="8" pageController="section" defaultItem="ui://abcdefghrt"><item/><item/><item/><item/><item/></list><graph id="indicator" xy="0,50" size="30,10" type="rect" fillColor="#ffff00"><gearDisplay controller="section" pages="b"/></graph></displayList></component>"##;
+    fs::write(file, pages_list).unwrap();
+    editor.update(cx, |this, cx| {
+        let entry = this.ws.doc().unwrap().entry;
+        this.ws.close();
+        this.ws.open(entry).unwrap();
+        this.open_runtime(cx);
+    });
+    redraw(window, cx);
+    editor.update(cx, |this, cx| {
+        let run = this.runtime.as_mut().unwrap();
+        let first = run.paint(&this.ws).unwrap();
+        assert_eq!(first.pixels[(55, 30)].0, [255, 0, 0, 255]);
+        run.scroll([15., 15.], 12.);
+        let next = run.paint(&this.ws).unwrap();
+        assert_eq!(next.pixels[(15, 54)].0, [255, 255, 0, 255]);
+        assert_eq!(next.pixels[(15, 10)].0, [255, 0, 0, 255]);
+        assert_ne!(next.pixels[(55, 30)].0, [255, 0, 0, 255]);
+        run.select_preview_page(&[], "section", "a");
+        let reset = run.paint(&this.ws).unwrap();
+        assert_eq!(reset.pixels[(55, 30)].0, [255, 0, 0, 255]);
+        this.exit_runtime(cx);
+        assert_eq!(fs::read_to_string(file).unwrap(), pages_list);
+    });
     // A nested list consumes the wheel first, then its parent takes over at the edge.
     let nested_scroll = r##"<component size="140,100" overflow="scroll">
         <displayList>

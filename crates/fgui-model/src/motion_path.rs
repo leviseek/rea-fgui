@@ -151,8 +151,8 @@ fn lerp(a: [f64; 2], b: [f64; 2], t: f64) -> [f64; 2] {
 impl Segments {
     pub fn open(raw: &str) -> Result<Self, String> {
         let rows = parse_path(raw)?;
-        if rows[0].point != [0., 0.] || rows[..rows.len() - 1].iter().any(|k| k.kind == 0) {
-            return Err("仅支持从原点开始的直线和贝塞尔路径".into());
+        if rows[0].point != [0., 0.] {
+            return Err("仅支持从原点开始的路径".into());
         }
         Ok(Self { rows })
     }
@@ -195,9 +195,14 @@ impl Segments {
             return Err("无法继续添加节点".into());
         }
         let mut a = self.rows[i].clone();
+        let spline_mid = if a.kind == 0 {
+            sample_span(&self.rows, i, 0.5)
+        } else {
+            None
+        };
         let b = self.rows[i + 1].point;
         let mut n = PathKnot {
-            point: lerp(a.point, b, 0.5),
+            point: spline_mid.unwrap_or_else(|| lerp(a.point, b, 0.5)),
             kind: a.kind,
             first: [0.; 2],
             second: [0.; 2],
@@ -258,7 +263,7 @@ impl Segments {
         Ok(())
     }
     pub fn set_kind(&mut self, i: usize, kind: u8) -> Result<(), String> {
-        if i >= self.count() || !(1..=3).contains(&kind) {
+        if i >= self.count() || kind > 3 {
             return Err("路径段类型无效".into());
         }
         let b = self.rows[i + 1].point;
@@ -300,7 +305,7 @@ impl Segments {
             left.first = shift(left.first)
         }
         let right = &mut next.rows[i + 1];
-        if right.kind != 3 {
+        if matches!(right.kind, 1 | 2) {
             right.first = shift(right.first)
         }
         right.point = pos;
@@ -384,42 +389,87 @@ mod segment_tests {
         assert_eq!(path.knots()[1], before.knots()[1]);
     }
 }
-/// Segment weights are endpoint distances, matching GPath's Bezier parameterization.
+/// Evaluate an individual span, duplicating the endpoints of a contiguous
+/// Catmull-Rom run. Coordinates at a change of curve type are shared.
+pub fn sample_span(knots: &[PathKnot], i: usize, t: f64) -> Option<[f64; 2]> {
+    let a = knots.get(i)?;
+    let b = knots.get(i + 1)?;
+    let t = t.clamp(0., 1.);
+    let u = 1. - t;
+    let prev = if i > 0 && knots[i - 1].kind == 0 {
+        knots[i - 1].point
+    } else {
+        a.point
+    };
+    let next = if b.kind == 0 {
+        knots.get(i + 2).unwrap_or(b).point
+    } else {
+        b.point
+    };
+    Some([0, 1].map(|j| {
+        let x = a.point[j];
+        let y = b.point[j];
+        match a.kind {
+            0 => {
+                x + 0.5
+                    * t
+                    * ((y - prev[j])
+                        + t * ((2. * prev[j] - 5. * x + 4. * y - next[j])
+                            + t * (3. * (x - y) + next[j] - prev[j])))
+            }
+            1 => u * u * x + 2. * t * u * a.first[j] + t * t * y,
+            2 => {
+                u * u * u * x
+                    + 3. * u * u * t * a.first[j]
+                    + 3. * u * t * t * a.second[j]
+                    + t * t * t * y
+            }
+            _ => u * x + t * y,
+        }
+    }))
+}
+/// GPath weights runs by chord length and splits a spline run uniformly in time.
 pub fn sample_path(knots: &[PathKnot], t: f64) -> Option<[f64; 2]> {
     let last = knots.last()?;
-    let distance =
-        |p: &[PathKnot]| (p[1].point[0] - p[0].point[0]).hypot(p[1].point[1] - p[0].point[1]);
-    let total = knots.windows(2).map(distance).sum::<f64>();
-    let mut rest = total * t.clamp(0., 1.);
-    for p in knots.windows(2) {
-        let len = distance(p);
-        if rest > len {
-            rest -= len;
-            continue;
-        }
-        let x = if total == 0. {
-            t
-        } else if len == 0. {
-            continue;
-        } else {
-            rest / len
-        };
-        let u = 1. - x;
-        let a = &p[0];
-        let b = &p[1];
-        if a.kind == 0 {
-            return None;
-        }
-        return Some([0, 1].map(|i| match a.kind {
-            1 => u * u * a.point[i] + 2. * x * u * a.first[i] + x * x * b.point[i],
-            2 => {
-                u * u * u * a.point[i]
-                    + 3. * u * u * x * a.first[i]
-                    + 3. * u * x * x * a.second[i]
-                    + x * x * x * b.point[i]
+    if t >= 1. {
+        return Some(last.point);
+    }
+    if t <= 0. {
+        return Some(knots[0].point);
+    }
+    let chord = |pair: &[PathKnot]| {
+        (pair[1].point[0] - pair[0].point[0]).hypot(pair[1].point[1] - pair[0].point[1])
+    };
+    let total = knots.windows(2).map(chord).sum::<f64>();
+    let mut remaining = t * total;
+    let mut i = 0;
+    while i + 1 < knots.len() {
+        let mut end = i + 1;
+        if knots[i].kind == 0 {
+            while end + 1 < knots.len() && knots[end].kind == 0 {
+                end += 1;
             }
-            _ => u * a.point[i] + x * b.point[i],
-        }));
+        }
+        let weight = knots[i..=end].windows(2).map(chord).sum::<f64>();
+        if total == 0. || weight > 0. && remaining <= weight {
+            let fraction = if total == 0. { t } else { remaining / weight };
+            let pos = fraction * (end - i) as f64;
+            let index = (pos.floor() as usize).min(end - i - 1);
+            return sample_span(knots, i + index, pos - index as f64);
+        }
+        remaining -= weight;
+        i = end;
     }
     Some(last.point)
+}
+#[cfg(test)]
+#[test]
+fn spline_run_uses_uniform_intervals_and_preserves_boundaries() {
+    let raw = "0,0,0,0,0,0,0,0,0,10,0,0,0,0,0,0,3,40,0,0,0,0,0,0,3,80,0,0,0,0,0,0";
+    let s = Segments::open(raw).unwrap();
+    assert_eq!(sample_path(s.knots(), 0.25), Some([10., 0.]));
+    assert_eq!(sample_path(s.knots(), 0.5), Some([40., 0.]));
+    assert_eq!(sample_path(s.knots(), 0.75), Some([60., 0.]));
+    assert_eq!(sample_span(s.knots(), 0, 0.5), Some([3.125, 0.]));
+    assert_eq!(sample_path(s.knots(), 1.), Some([80., 0.]));
 }

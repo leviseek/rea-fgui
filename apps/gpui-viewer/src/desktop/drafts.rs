@@ -199,12 +199,29 @@ impl Editor {
         }
         cx.notify();
     }
+    pub(super) fn follow_active_resource(&mut self, cx: &mut Context<Self>) {
+        if !self.follow_document {
+            return;
+        }
+        let Some(entry) = self.ws.doc().map(|doc| doc.entry) else {
+            return;
+        };
+        self.docks.library = super::docks::LibraryPage::Resources;
+        self.search.update(cx, |f, cx| f.set(String::new(), cx));
+        if let Some(i) = self.ws.fold_library(Some(entry)) {
+            self.library_scroll
+                .scroll_to_item(i, gpui::ScrollStrategy::Center);
+        }
+        cx.notify();
+    }
     pub(super) fn open_tab(&mut self, entry: usize, cx: &mut Context<Self>) {
         if self.ws.doc().is_some_and(|d| d.entry == entry) || !self.park_attribute(cx) {
             return;
         }
         if let Err(e) = self.ws.open(entry) {
             self.status = e;
+        } else {
+            self.follow_active_resource(cx);
         }
         self.restore_attribute(cx);
     }
@@ -226,6 +243,7 @@ impl Editor {
         }
         if self.leave(cx) {
             self.ws.close();
+            self.follow_active_resource(cx);
             self.restore_attribute(cx);
         }
     }

@@ -135,6 +135,10 @@ impl Renderer {
         if consumed {
             lists.pressed = None;
         }
+        if event == "up" && consumed && lists.bindings.contains_key(&drag.path) {
+            lists.turn_page(&drag.path, None);
+            return true;
+        }
         if event == "up" {
             if consumed
                 && drag.thumb.is_none()

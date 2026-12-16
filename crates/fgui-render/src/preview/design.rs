@@ -9,7 +9,7 @@ const LIST_ALPHA: [u8; 171] = [
     255, 0, 0, 0, 0, 0, 0, 255, 0, 0, 178, 29, 0, 26, 245, 0, 0, 245, 2, 255, 255, 255, 255, 255,
     255, 0, 255, 0, 0, 12, 170, 247, 245, 26, 0, 0, 111, 235,
 ];
-fn four(raw: Option<&str>) -> [i32; 4] {
+pub(super) fn four(raw: Option<&str>) -> [i32; 4] {
     let mut v = raw.unwrap_or_default().split(',');
     std::array::from_fn(|_| num(v.next(), 0))
 }
@@ -262,7 +262,10 @@ impl Scene<'_> {
         }
         let mut hidden_below = None;
         let row = el.attr("layout") == Some("row");
-        let flow = matches!(el.attr("layout"), Some("flow_hz" | "flow_horizontal"));
+        let paged =
+            el.attr("layout") == Some("pagination") && horizontal && width > 0 && height > 0;
+        let mut page_x = 0i32;
+        let flow = paged || matches!(el.attr("layout"), Some("flow_hz" | "flow_horizontal"));
         let vertical = matches!(el.attr("layout"), Some("flow_vt" | "flow_vertical"));
         let mut column_w = 0;
         let preview = self
@@ -412,9 +415,16 @@ impl Scene<'_> {
                 y += line_h + lines;
                 line_h = 0;
             }
+            if paged && y > 0 && y + h > height {
+                page_x = page_x.saturating_add(width).min(1_000_000);
+                x = 0;
+                y = 0;
+                placed = 0;
+                line_h = 0;
+            }
             placed += 1;
             let area = Box2 {
-                x: b.x + ml + x - state.offset[0],
+                x: b.x + ml + page_x + x - state.offset[0],
                 y: b.y + mt + y - state.offset[1],
                 w,
                 h,
@@ -550,7 +560,7 @@ impl Scene<'_> {
                     }
                 }
             }
-            right = right.max(x + w);
+            right = right.max(if paged { page_x + width } else { x + w });
             bottom = bottom.max(y + h);
             if row || flow {
                 x = (x + w + cols).clamp(-1_000_000, 1_000_000);

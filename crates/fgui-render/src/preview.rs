@@ -102,6 +102,108 @@ struct RowHit {
     item: Option<usize>,
     expanded: Option<bool>,
 }
+#[derive(Clone)]
+struct PageBinding {
+    controller: String,
+    ids: Vec<String>,
+    index: usize,
+    axis: usize,
+    span: i32,
+}
+impl PageBinding {
+    fn read(
+        root: &Element,
+        pages: &std::collections::BTreeMap<String, String>,
+        el: &Element,
+        view: &Element,
+        area: Box2,
+    ) -> Option<Self> {
+        if view.attr("overflow") != Some("scroll") || num(view.attr("scrollBarFlags"), 0) & 8 == 0 {
+            return None;
+        }
+        let name = el.attr("pageController")?;
+        let selected = pages.get(name)?;
+        let ctl = root
+            .elems()
+            .find(|v| v.name == "controller" && v.attr("name") == Some(name))?;
+        let ids: Vec<String> = ctl
+            .attr("pages")?
+            .split(',')
+            .step_by(2)
+            .map(str::to_owned)
+            .collect();
+        let index = ids.iter().position(|id| id == selected)?;
+        let axis = usize::from(!matches!(view.attr("scroll"), Some("horizontal" | "hz")));
+        let mut span = [area.w, area.h][axis].max(1);
+        if matches!(el.name.as_str(), "list" | "tree") {
+            let [mt, mb, ml, mr] = design::four(el.attr("margin"));
+            span = (span - if axis == 0 { ml + mr } else { mt + mb }).max(1);
+        }
+        Some(Self {
+            controller: name.into(),
+            ids,
+            index,
+            axis,
+            span,
+        })
+    }
+    fn offset(&self) -> i32 {
+        self.span.saturating_mul(self.index as i32)
+    }
+}
+impl LiveLists {
+    fn bind_page(&mut self, path: &[usize], binding: Option<PageBinding>) {
+        let Some(binding) = binding else {
+            self.bindings.remove(path);
+            return;
+        };
+        let changed = self.bindings.get(path).is_none_or(|b| {
+            b.index != binding.index
+                || b.controller != binding.controller
+                || b.ids != binding.ids
+                || b.span != binding.span
+                || b.axis != binding.axis
+        });
+        if changed {
+            self.states.entry(path.to_vec()).or_default().offset[binding.axis] = binding.offset();
+        }
+        self.bindings.insert(path.to_vec(), binding);
+    }
+    fn turn_page(&mut self, path: &[usize], delta: Option<f32>) -> bool {
+        let Some(b) = self.bindings.get_mut(path) else {
+            return false;
+        };
+        let Some(state) = self.states.get_mut(path) else {
+            return false;
+        };
+        let limit = state.limit[b.axis];
+        let max = ((limit as i64 + b.span as i64 - 1) / b.span as i64) as usize;
+        let max = max.min(b.ids.len() - 1);
+        let target = match delta {
+            Some(n) if n > 0. => b.index + 1,
+            Some(n) if n < 0. => b.index.saturating_sub(1),
+            Some(_) => return false,
+            None => ((state.offset[b.axis] as f64 / b.span as f64).round() as usize).max(
+                if state.offset[b.axis] == limit {
+                    max
+                } else {
+                    0
+                },
+            ),
+        }
+        .min(max);
+        state.offset[b.axis] = b.span.saturating_mul(target as i32).min(limit);
+        if target == b.index {
+            return false;
+        }
+        b.index = target;
+        let mut parent = path.to_vec();
+        parent.pop();
+        self.page_events
+            .push((parent, b.controller.clone(), b.ids[target].clone()));
+        true
+    }
+}
 /// Only enabled by the runtime preview. Paths are instance indices, not resource IDs.
 #[derive(Default)]
 struct LiveLists {
@@ -109,6 +211,8 @@ struct LiveLists {
     gestures: drag::Gestures,
     thumbs: HashMap<usize, drag::Thumb>,
     states: HashMap<Vec<usize>, ListState>,
+    bindings: HashMap<Vec<usize>, PageBinding>,
+    page_events: Vec<(Vec<usize>, String, String)>,
     hits: HashMap<usize, RowHit>,
     pressed: Option<(Vec<usize>, usize)>,
 }
@@ -176,6 +280,12 @@ impl Renderer {
     pub fn enable_runtime_lists(&mut self) {
         self.live_lists = Some(LiveLists::default());
     }
+    pub fn take_page_events(&mut self) -> Vec<(Vec<usize>, String, String)> {
+        self.live_lists
+            .as_mut()
+            .map(|l| std::mem::take(&mut l.page_events))
+            .unwrap_or_default()
+    }
     pub fn scroll_list(&mut self, point: [f32; 2], pixels: f32) -> bool {
         self.scroll_list_delta(point, [0., pixels])
     }
@@ -193,6 +303,18 @@ impl Renderer {
         let chain = lists.chain(&hit.path);
         lists.gestures = drag::Gestures::default();
         for path in chain {
+            if let Some(binding) = lists.bindings.get(&path) {
+                let delta = if binding.axis == 0 && delta[0] == 0. {
+                    delta[1]
+                } else {
+                    delta[binding.axis]
+                };
+                if lists.turn_page(&path, Some(delta)) {
+                    lists.pressed = None;
+                    return true;
+                }
+                continue;
+            }
             let state = lists.states.get_mut(&path).unwrap();
             let mut delta = delta;
             if state.horizontal && delta[0] == 0. {
@@ -1659,6 +1781,12 @@ impl<'a> Scene<'a> {
                         }
                     }
                     scene.path.push(index);
+                    if let Some(lists) = scene.renderer.live_lists.as_mut() {
+                        lists.bind_page(
+                            &scene.path,
+                            PageBinding::read(root, &pages, el, &c.doc.root, b),
+                        );
+                    }
                     let mut nested = Vec::new();
                     if let Some(id) = el.attr("id") {
                         nested.extend(
@@ -1805,6 +1933,10 @@ impl<'a> Scene<'a> {
                     "graph" => scene.frame.graph(el, b, clip, alpha),
                     "list" | "tree" => {
                         scene.path.push(index);
+                        if let Some(lists) = scene.renderer.live_lists.as_mut() {
+                            lists
+                                .bind_page(&scene.path, PageBinding::read(root, &pages, el, el, b));
+                        }
                         scene.list(el, b, clip, alpha);
                         scene.path.pop();
                     }

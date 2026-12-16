@@ -1105,6 +1105,24 @@ impl Editor {
             .layer()
             .child(v.target("group").bg(rgb(skin.background)).cursor_default());
         let mut enabled = vec!["group"];
+        if v.rects.contains_key("btnSync") && self.ws.doc().is_some() {
+            enabled.push("btnSync");
+            line = line.child(
+                v.target("btnSync")
+                    .when(self.follow_document, |v| v.bg(gpui::rgba(0x4c9adb55)))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.follow_document = !this.follow_document;
+                        this.follow_active_resource(cx);
+                        this.status = if this.follow_document {
+                            "资源库跟随活动文档"
+                        } else {
+                            "已关闭文档跟随"
+                        }
+                        .into();
+                        cx.notify();
+                    })),
+            );
+        }
         if v.rects.contains_key("btnRefresh") && !self.project_tools.publishing {
             enabled.push("btnRefresh");
             line = line.child(

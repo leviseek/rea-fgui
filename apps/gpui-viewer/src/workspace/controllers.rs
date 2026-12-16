@@ -4,11 +4,50 @@ use fgui_model::StructOp;
 fn supported(kind: &str) -> bool {
     matches!(
         kind,
-        "gearDisplay" | "gearXY" | "gearSize" | "gearColor" | "gearText"
+        "gearDisplay"
+            | "gearXY"
+            | "gearSize"
+            | "gearColor"
+            | "gearText"
+            | "gearLook"
+            | "gearDisplay2"
+            | "gearAnimation"
+            | "gearIcon"
+            | "gearFontSize"
     )
 }
 fn base_value(el: &ElementInfo, kind: &str) -> Option<String> {
+    let attr =
+        |key: &str, default: &str| el.attrs.get(key).cloned().unwrap_or_else(|| default.into());
+    let flag =
+        |key: &str, default: &str| u8::from(matches!(attr(key, default).as_str(), "true" | "1"));
     let key = match kind {
+        "gearLook" => {
+            return Some(format!(
+                "{},{},{},{}",
+                attr("alpha", "1"),
+                attr("rotation", "0"),
+                flag("grayed", "false"),
+                flag("touchable", "true")
+            ))
+        }
+        "gearIcon" if matches!(el.kind.as_str(), "loader" | "component") => {
+            return Some(attr(if el.kind == "loader" { "url" } else { "icon" }, ""))
+        }
+        "gearAnimation" if matches!(el.kind.as_str(), "movieclip" | "loader") => {
+            return Some(format!(
+                "{},{}",
+                attr("frame", "0"),
+                if flag("playing", "true") == 1 {
+                    "p"
+                } else {
+                    "s"
+                }
+            ))
+        }
+        "gearFontSize" if matches!(el.kind.as_str(), "text" | "richtext" | "inputtext") => {
+            return Some(attr("fontSize", "12"))
+        }
         "gearXY" => "xy",
         "gearSize" => "size",
         "gearColor" if matches!(el.kind.as_str(), "text" | "richtext" | "image" | "loader") => {
@@ -37,6 +76,33 @@ fn page_value(kind: &str, input: &str, previous: &str) -> Result<String, String>
     let parts: Vec<_> = previous.split(',').collect();
     match kind {
         "gearText" if !input.is_empty() => Ok(input.into()),
+        "gearIcon" if input.starts_with("ui://") && input.len() > 13 => Ok(input.into()),
+        "gearFontSize" => input
+            .parse::<u16>()
+            .ok()
+            .filter(|n| (1..=512).contains(n))
+            .map(|v| v.to_string())
+            .ok_or_else(|| "字号范围为 1 到 512".into()),
+        "gearLook" => {
+            let fields = input.split(',').map(str::trim).collect::<Vec<_>>();
+            let [alpha, rotation, gray, touch] = fields.as_slice() else {
+                return Err("请输入 透明度,角度,变灰,触摸".into());
+            };
+            if !alpha.parse::<f32>().is_ok_and(|v| (0.0..=1.0).contains(&v))
+                || !rotation.parse::<i16>().is_ok()
+                || ![gray, touch].iter().all(|s| matches!(**s, "0" | "1"))
+            {
+                return Err("透明度 0–1，角度为整数，变灰和触摸填 0 或 1".into());
+            }
+            Ok(fields.join(","))
+        }
+        "gearAnimation" => {
+            let (frame, state) = input.split_once(',').ok_or("请输入 帧号,p 或 帧号,s")?;
+            if frame.parse::<u16>().is_err() || !matches!(state, "p" | "s") {
+                return Err("帧号必须为非负整数，状态为 p 或 s".into());
+            }
+            Ok(input.into())
+        }
         "gearColor" => {
             let hex = input.strip_prefix('#').ok_or("颜色需要 # 前缀")?;
             if !matches!(hex.len(), 6 | 8) || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
@@ -78,6 +144,8 @@ pub enum ControlEdit {
     PageName(String),
     Shift(i32),
     Default,
+    Link(String),
+    Unlink,
     RemovePage,
     Remove,
 }
@@ -85,6 +153,7 @@ pub struct Controller {
     pub default: String,
     pub name: String,
     pub choices: Vec<(String, String)>,
+    pub links: Vec<(String, String, String, String)>,
 }
 impl Document {
     pub(super) fn controllers_for(comp: &fgui_model::Component) -> Vec<Controller> {
@@ -109,7 +178,29 @@ impl Document {
                     .filter(|id| choices.iter().any(|p| &p.0 == *id))
                     .unwrap_or(&first.0)
                     .clone();
+                let links = comp
+                    .doc
+                    .root
+                    .elems()
+                    .filter(|e| e.name == "controller" && e.attr("name") == Some(&name))
+                    .flat_map(|e| e.elems())
+                    .filter(|a| {
+                        a.name == "action"
+                            && a.attr("type") == Some("change_page")
+                            && a.attr("objectId").unwrap_or("").is_empty()
+                            && a.attr("object").unwrap_or("").is_empty()
+                    })
+                    .filter_map(|a| {
+                        Some((
+                            a.attr("fromPage").unwrap_or("").to_owned(),
+                            a.attr("toPage").unwrap_or("").to_owned(),
+                            a.attr("controller")?.to_owned(),
+                            a.attr("targetPage")?.to_owned(),
+                        ))
+                    })
+                    .collect();
                 Some(Controller {
+                    links,
                     name,
                     choices,
                     default,
@@ -123,7 +214,7 @@ impl Document {
         };
         el.depth == 1
             && !el.id.is_empty()
-            && (kind == "gearDisplay" || base_value(el, kind).is_some())
+            && (matches!(kind, "gearDisplay" | "gearDisplay2") || base_value(el, kind).is_some())
             && !self.elements[self.node + 1..]
                 .iter()
                 .take_while(|e| e.depth > 1)
@@ -168,8 +259,9 @@ impl Document {
             .get("pages")
             .and_then(|s| s.split(',').position(|p| p == page));
         let value = match kind {
-            "gearDisplay" => index.is_some().to_string(),
-            "gearXY" | "gearSize" | "gearText" | "gearColor" => {
+            "gearDisplay" | "gearDisplay2" => index.is_some().to_string(),
+            "gearXY" | "gearSize" | "gearText" | "gearColor" | "gearLook" | "gearAnimation"
+            | "gearIcon" | "gearFontSize" => {
                 let raw = index
                     .and_then(|i| gear.attrs.get("values")?.split('|').nth(i))
                     .filter(|v| !v.is_empty())
@@ -202,6 +294,8 @@ impl Workspace {
             ControlEdit::Shift(1) => ("later", None),
             ControlEdit::Shift(_) => return Err("无效方向".into()),
             ControlEdit::Default => ("default", None),
+            ControlEdit::Link(value) => ("page_link", Some(value)),
+            ControlEdit::Unlink => ("unlink_page", None),
             ControlEdit::RemovePage => ("remove_page", None),
             ControlEdit::Remove => ("remove", None),
         };
@@ -240,7 +334,34 @@ impl Workspace {
             return Err("控制器页面不存在".into());
         }
         if doc.pages.get(name).is_none_or(|id| id != page) {
-            doc.pages.insert(name.to_owned(), page.to_owned());
+            let mut next = doc.pages.clone();
+            let mut queue = std::collections::VecDeque::from([(name.to_owned(), page.to_owned())]);
+            let mut seen = HashSet::new();
+            while let Some((ctl, value)) = queue.pop_front() {
+                let old = next.get(&ctl).cloned().ok_or("联动控制器不存在")?;
+                if old == value {
+                    continue;
+                }
+                if !seen.insert(ctl.clone()) {
+                    return Err("控制器联动形成循环或冲突".into());
+                }
+                let c = doc
+                    .controllers
+                    .iter()
+                    .find(|c| c.name == ctl)
+                    .ok_or("未知控制器")?;
+                if !c.choices.iter().any(|(id, _)| id == &value) {
+                    return Err("联动页面不存在".into());
+                }
+                next.insert(ctl, value.clone());
+                for (from, to, target, id) in &c.links {
+                    let allowed = |s: &str, x: &str| s.is_empty() || s.split(',').any(|p| p == x);
+                    if allowed(from, &old) && allowed(to, &value) {
+                        queue.push_back((target.clone(), id.clone()));
+                    }
+                }
+            }
+            doc.pages = next;
             doc.revision += 1;
         }
         Ok(())
@@ -285,7 +406,7 @@ impl Workspace {
                 self_closing: true,
             };
             gear.set_attr("controller", name);
-            if kind == "gearDisplay" {
+            if matches!(kind, "gearDisplay" | "gearDisplay2") {
                 let ids = ctl
                     .choices
                     .iter()
@@ -321,6 +442,19 @@ impl Workspace {
         {
             return Err("请单选未锁定的元素".into());
         }
+        if kind == "gearIcon"
+            && !self.entries.iter().any(|entry| {
+                self.resource_url(entry) == value
+                    && matches!(
+                        self.project.packages[entry.package].info.resources[entry.resource]
+                            .kind
+                            .as_str(),
+                        "image" | "movieclip" | "component"
+                    )
+            })
+        {
+            return Err("图标需要有效的工程图片、序列帧或组件 URL".into());
+        }
         if value == old {
             return Err("属性值未变化".into());
         }
@@ -351,14 +485,15 @@ impl Workspace {
             return Err("Gear 存在重复页".into());
         }
         match kind {
-            "gearDisplay" => match (value, index) {
+            "gearDisplay" | "gearDisplay2" => match (value, index) {
                 ("true", None) => pages.push(page.clone()),
                 ("false", Some(i)) => {
                     pages.remove(i);
                 }
                 _ => return Err("可见性应为 true 或 false".into()),
             },
-            "gearXY" | "gearSize" | "gearText" | "gearColor" => {
+            "gearXY" | "gearSize" | "gearText" | "gearColor" | "gearLook" | "gearAnimation"
+            | "gearIcon" | "gearFontSize" => {
                 let mut values: Vec<String> = gear
                     .attr("values")
                     .filter(|s| !s.is_empty())

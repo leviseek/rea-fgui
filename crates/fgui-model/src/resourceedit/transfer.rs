@@ -391,7 +391,125 @@ impl Project {
 }
 
 impl Project {
-    /// Refuse unresolvable projects instead of assuming an unreadable consumer is unused.
+    /// Restore a single registration into today's package, not the whole old registry.
+    pub fn recover_resource(&self, token: &str) -> Result<String> {
+        reject_branch_view(self, "恢复资源")?;
+        if token.is_empty() || !token.bytes().all(|b| b.is_ascii_digit() || b == b'-') {
+            return Err(Error::Invalid("回收记录无效".into()));
+        }
+        let _lock = ProjectLock::acquire(&self.root)?;
+        self.check_transfer_catalog()?;
+        let trash = self.root.join(".rea-trash").join(token);
+        let base = trash.canonicalize()?;
+        if !base.starts_with(self.root.canonicalize()?)
+            || fs::symlink_metadata(&trash)?.file_type().is_symlink()
+        {
+            return Err(Error::Invalid("回收路径无效".into()));
+        }
+        for file in ["source.txt", "package.xml.before"] {
+            let p = trash.join(file);
+            if !p.is_file()
+                || fs::symlink_metadata(&p)?.file_type().is_symlink()
+                || !p.canonicalize()?.starts_with(&base)
+            {
+                return Err(Error::Invalid("回收记录文件路径无效".into()));
+            }
+        }
+        let source = fs::read_to_string(trash.join("source.txt"))?;
+        let (dir, relative) = source
+            .split_once('/')
+            .ok_or_else(|| Error::Invalid("原始位置无效".into()))?;
+        let pkg = self
+            .packages
+            .iter()
+            .find(|p| p.info.dir == dir)
+            .ok_or_else(|| Error::NotFound(dir.into()))?;
+        let mut old = parse(&fs::read_to_string(trash.join("package.xml.before"))?)?;
+        if old.root.attr("id") != Some(pkg.info.id.as_str()) {
+            return Err(Error::Invalid("原始资源包 ID 已变化".into()));
+        }
+        let candidates = resources_mut(&mut old)
+            .ok_or_else(|| Error::Invalid("无法读取回收登记".into()))?
+            .elems()
+            .filter(|r| {
+                format!(
+                    "{}{}",
+                    r.attr("path").unwrap_or("/").trim_start_matches('/'),
+                    r.attr("name").unwrap_or("")
+                ) == relative
+            })
+            .cloned()
+            .collect::<Vec<_>>();
+        let [resource] = candidates.as_slice() else {
+            return Err(Error::Invalid("无法唯一确定回收资源".into()));
+        };
+        if !matches!(
+            resource.name.as_str(),
+            "component"
+                | "image"
+                | "movieclip"
+                | "font"
+                | "sound"
+                | "misc"
+                | "spine"
+                | "dragonbones"
+                | "atlas"
+        ) {
+            return Err(Error::Invalid("不支持的回收资源类型".into()));
+        }
+        let name = resource.attr("name").unwrap_or("");
+        let id = resource.attr("id").unwrap_or("");
+        validate_name(name)?;
+        let location = resource.attr("path").unwrap_or("/");
+        let folder = safe_dir(pkg.dir(), location)?;
+        let dest = folder.join(name);
+        let backup = trash.join("original").join(name);
+        if id.is_empty()
+            || name.contains([':', '\\', '/'])
+            || name.ends_with(['.', ' '])
+            || name.eq_ignore_ascii_case("package.xml")
+            || !backup.is_file()
+            || !backup.canonicalize()?.starts_with(&base)
+            || dest.try_exists()?
+            || pkg.resource_by_id(id).is_some()
+            || pkg
+                .info
+                .resources
+                .iter()
+                .any(|r| r.name.eq_ignore_ascii_case(name) && r.path.eq_ignore_ascii_case(location))
+        {
+            return Err(Error::Invalid("原位置、名称或 ID 冲突，无法恢复".into()));
+        }
+        let registry = pkg.dir().join("package.xml");
+        let before = fs::read_to_string(&registry)?;
+        let mut xml = parse(&before)?;
+        let items =
+            resources_mut(&mut xml).ok_or_else(|| Error::Invalid("当前资源表无效".into()))?;
+        items.self_closing = false;
+        items.children.push(Node::Elem(resource.clone()));
+        let after = write_raw(&xml);
+        parse(&after)?;
+        fs::create_dir_all(folder)?;
+        let mut input = fs::File::open(backup)?;
+        let mut out = fs::OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .open(&dest)?;
+        let result = (|| -> Result<()> {
+            std::io::copy(&mut input, &mut out)?;
+            out.sync_all()?;
+            if fs::read(&registry)? != before.as_bytes() {
+                return Err(Error::Invalid("登记文件已变化".into()));
+            }
+            crate::write_atomic(&registry, after.as_bytes())
+        })();
+        drop(out);
+        if let Err(e) = result {
+            fs::remove_file(&dest)?;
+            return Err(e);
+        }
+        Ok(source)
+    }
     pub fn trash_resource(&self, package: &str, key: &str) -> Result<PathBuf> {
         reject_branch_view(self, "移入回收站")?;
         let _lock = ProjectLock::acquire(&self.root)?;

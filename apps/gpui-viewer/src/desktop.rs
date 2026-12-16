@@ -149,6 +149,8 @@ fn parse_size(raw: &str) -> Result<[i32; 2], String> {
 }
 struct Editor {
     external: Option<(usize, String)>,
+    merge_choices: std::collections::BTreeMap<(String, String, String, String), bool>,
+    merge_key: Option<(String, String, String, String)>,
     prompt: Option<drafts::Prompt>,
     pickers: pickers::Pickers,
     project_tools: project::ProjectTools,
@@ -265,6 +267,8 @@ impl Editor {
             editing: None,
             drafts: Default::default(),
             external: None,
+            merge_choices: Default::default(),
+            merge_key: None,
             prompt: None,
             pickers: Default::default(),
             status,
@@ -424,6 +428,12 @@ impl Editor {
                     "删除项" if value != "删除" => Err("请输入“删除”确认".into()),
                     "删除项" => self.ws.list_edit("remove", value),
                     "标题" => self.ws.list_edit("title", value),
+                    "选中标题" => self.ws.list_edit("selectedTitle", value),
+                    "选中图标" => self.ws.list_edit("selectedIcon", value),
+                    "条目名称" => self.ws.list_edit("name", value),
+                    "行列数量" => self.ws.list_edit("lineItemCount", value),
+                    "树缩进" => self.ws.list_edit("indent", value),
+                    "选择模式" => self.ws.list_edit("selectionMode", value),
                     "图标" => self.ws.list_edit("icon", value),
                     "单项模板" => self.ws.list_edit("url", value),
                     "默认模板" => self.ws.list_edit("defaultItem", value),
@@ -448,6 +458,8 @@ impl Editor {
                     "改控制器名" => Rename(value.into()),
                     "新增页" => Add(value.into()),
                     "改页名" => PageName(value.into()),
+                    "联动页面" => Link(value.into()),
+                    "解除联动" if value == "解除" => Unlink,
                     "删除页" if value == "删除" => RemovePage,
                     "删除控制器" if value == "删除" => Remove,
                     _ => {
@@ -965,6 +977,8 @@ impl Editor {
                 for action in [
                     "新增页",
                     "改页名",
+                    "联动页面",
+                    "解除联动",
                     "前移",
                     "后移",
                     "设为默认",
@@ -976,6 +990,14 @@ impl Editor {
                     actions = actions.child(button(action).px_1().on_click(cx.listener(
                         move |this, _, window, cx| this.control_action(&name, action, window, cx),
                     )));
+                }
+                for (_, to, ctl, id) in &c.links {
+                    row = row.child(
+                        div()
+                            .px_2()
+                            .text_xs()
+                            .child(format!("页面 {to} → {ctl} / {id}")),
+                    );
                 }
                 row = row.child(actions);
             }
@@ -1132,6 +1154,12 @@ impl Editor {
             ("下", "bottom-bottom"),
             ("左跟右", "left-right"),
             ("上跟下", "top-bottom"),
+            ("左跟中", "left-center"),
+            ("右跟左", "right-left"),
+            ("右跟中", "right-center"),
+            ("上跟中", "top-middle"),
+            ("下跟上", "bottom-top"),
+            ("下跟中", "bottom-middle"),
             ("跟宽", "width-width"),
             ("跟高", "height-height"),
         ] {
@@ -1280,6 +1308,29 @@ impl Editor {
                     .unwrap_or_default()
             }
             "默认模板" => node.attrs.get("defaultItem").cloned().unwrap_or_default(),
+            "行列数量" | "选择模式" | "树缩进" => {
+                let (k, default) = match action {
+                    "行列数量" => ("lineItemCount", "0"),
+                    "选择模式" => ("selectionMode", "single"),
+                    _ => ("indent", "30"),
+                };
+                doc.list_node()
+                    .and_then(|el| el.attrs.get(k))
+                    .cloned()
+                    .unwrap_or_else(|| default.to_owned())
+            }
+            "选中标题" | "选中图标" | "条目名称" => {
+                let k = match action {
+                    "选中标题" => "selectedTitle",
+                    "选中图标" => "selectedIcon",
+                    _ => "name",
+                };
+                doc.list_items()
+                    .get(doc.item_index())
+                    .and_then(|el| el.attrs.get(k))
+                    .cloned()
+                    .unwrap_or_default()
+            }
             "列距,行距" => format!(
                 "{},{}",
                 node.attrs.get("colGap").map_or("0", String::as_str),
@@ -1311,7 +1362,7 @@ impl Editor {
         window.focus(&self.value.focus_handle(cx));
     }
     fn list_picker(&self, key: &str, cx: &mut Context<Self>) -> Div {
-        let icon = key == "列表 · 图标";
+        let icon = matches!(key, "列表 · 图标" | "列表 · 选中图标" | "gearIcon");
         if !icon && !matches!(key, "列表 · 默认模板" | "列表 · 单项模板") {
             return div();
         }
@@ -1444,11 +1495,20 @@ impl Editor {
             ("横流", "flow_hz"),
             ("竖流", "flow_vt"),
             ("列距,行距", ""),
+            ("行列数量", ""),
+            ("选择模式", ""),
+            ("树缩进", ""),
+            ("选中标题", ""),
+            ("选中图标", ""),
+            ("条目名称", ""),
         ] {
-            if action == "子项" && !tree
+            if matches!(action, "子项" | "树缩进") && !tree
                 || items.is_empty()
                     && mode.is_empty()
-                    && !matches!(action, "新增" | "默认模板" | "列距,行距")
+                    && !matches!(
+                        action,
+                        "新增" | "默认模板" | "列距,行距" | "行列数量" | "选择模式" | "树缩进"
+                    )
             {
                 continue;
             }
@@ -1522,6 +1582,11 @@ impl Editor {
         )
     }
     fn edit_form(&self, cx: &mut Context<Self>) -> Div {
+        if let Some((key, _)) = &self.editing {
+            if matches!(key.as_str(), "回收站" | "发布设置") {
+                return self.project_options(key, cx);
+            }
+        }
         if self.editing.as_ref().is_some_and(|(k, _)| k == "目标包") {
             return self.choose_package(cx);
         }
@@ -1585,6 +1650,10 @@ impl Editor {
                                 _ => "请输入含扩展名的文件名",
                             };
                             format!("{path} · {help}")
+                        } else if key.starts_with("联动页面:") {
+                            "目标控制器名,页面 ID（例如 mode,1）".into()
+                        } else if key.starts_with("解除联动:") {
+                            "输入“解除”移除本页联动".into()
                         } else if key == "列表 · 删除项" {
                             "删除当前项及全部子节点，输入“删除”确认".to_string()
                         } else if key.starts_with("删除") {
@@ -1598,6 +1667,12 @@ impl Editor {
                     .when(key == "图片缩放", |d| d.child(self.grid_view(cx)))
                     .child({
                         let choices: &[&'static str] = match key.as_str() {
+                            "列表 · 选择模式" => {
+                                &["single", "multiple", "multipleSingleClick", "none"]
+                            }
+                            "gearAnimation" => &["0,p", "0,s"],
+                            "gearLook" => &["1,0,0,1", "0.5,0,1,0"],
+                            "gearFontSize" => &["12", "14", "16", "18", "24", "32"],
                             "align" => &["left", "center", "right"],
                             "vAlign" => &["top", "middle", "bottom"],
                             "bold" | "italic" | "underline" => &["true", "false"],
@@ -1650,6 +1725,11 @@ impl Editor {
                 ("gearSize", "尺寸"),
                 ("gearColor", "颜色"),
                 ("gearText", "文本"),
+                ("gearLook", "外观 · 透明度,角度,变灰,触摸"),
+                ("gearAnimation", "动画 · 帧号,p 播放 / s 暂停"),
+                ("gearIcon", "图标 · ui:// 资源地址"),
+                ("gearDisplay2", "第二可见性"),
+                ("gearFontSize", "字号"),
             ]
             .into_iter()
             .enumerate()
@@ -1672,7 +1752,7 @@ impl Editor {
                     );
                 if let Some((controller, value)) = doc.gear_value(kind) {
                     let visible = value == "true";
-                    let display = kind == "gearDisplay";
+                    let display = matches!(kind, "gearDisplay" | "gearDisplay2");
                     row = row.child(div().flex_1().truncate().child(format!(
                         "{controller} · {}",
                         if display {
@@ -2416,6 +2496,8 @@ impl Render for Editor {
                             .child("文件已在外部修改")
                             .child(button("查看差异").on_click(cx.listener(|this, _, _, cx| {
                                 if let Some((_, info)) = this.ws.external_change() {
+                                    this.merge_key = None;
+                                    this.merge_choices.clear();
                                     this.status = info;
                                     this.prompt = Some(drafts::Prompt::Reload);
                                 } else {

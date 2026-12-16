@@ -1142,6 +1142,34 @@ impl<'a> Scene<'a> {
                     .filter(|s| !s.is_empty())
                     .or_else(|| g.attr("default"))
             };
+            // Overlay the active page for the ordinary text, colour and transform paths.
+            let mut styled;
+            let el = if gear("gearLook").is_some() || gear("gearFontSize").is_some() {
+                styled = el.clone();
+                if let Some(look) = gear("gearLook") {
+                    for (key, value) in ["alpha", "rotation", "grayed", "touchable"]
+                        .into_iter()
+                        .zip(look.split(','))
+                    {
+                        let value = if matches!(key, "grayed" | "touchable") {
+                            if matches!(value, "true" | "1") {
+                                "true"
+                            } else {
+                                "false"
+                            }
+                        } else {
+                            value
+                        };
+                        styled.set_attr(key, value);
+                    }
+                }
+                if let Some(size) = gear("gearFontSize") {
+                    styled.set_attr("fontSize", size);
+                }
+                &styled
+            } else {
+                el
+            };
             let [x, y] = pair(gear("gearXY").or_else(|| el.attr("xy")));
             let [w, h] = pair(gear("gearSize").or_else(|| el.attr("size")));
             let mut b = Box2 {

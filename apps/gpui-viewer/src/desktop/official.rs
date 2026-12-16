@@ -655,6 +655,7 @@ impl Editor {
                     "保存",
                     "全部保存",
                     "发布当前包",
+                    "发布设置",
                     "发布全部包",
                     "仅发布定义",
                     "关闭当前",
@@ -674,6 +675,7 @@ impl Editor {
                     "新建目录",
                     "移动所在目录",
                     "移入回收站",
+                    "回收站",
                     "图片缩放",
                 ][..],
             ),
@@ -749,6 +751,9 @@ impl Editor {
                                     | "移动资源" | "图片缩放" | "跨包移动" | "复制资源"
                                     | "新建目录" | "移动所在目录" | "移入回收站" | "发布全部包"
                                     | "仅发布定义" => this.project_action(command, w, cx),
+                                    "回收站" | "发布设置" => {
+                                        this.project_action(command, w, cx)
+                                    }
                                     "全部保存" => this.save_all(cx),
                                     "撤销" => this.history(false, cx),
                                     "重做" => this.history(true, cx),

@@ -3,7 +3,7 @@ mod buffers;
 pub use attributes::AttributeChange;
 mod canvas;
 mod catalog;
-pub use catalog::{publish_all, publish_package};
+pub use catalog::{publish_all, publish_definition, publish_package};
 mod controllers;
 mod groups;
 mod lists;

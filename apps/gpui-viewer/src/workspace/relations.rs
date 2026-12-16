@@ -56,7 +56,16 @@ impl Workspace {
             for node in el.elems().filter(|n| n.name.starts_with("gear")) {
                 if !matches!(
                     node.name.as_str(),
-                    "gearDisplay" | "gearXY" | "gearSize" | "gearColor" | "gearText"
+                    "gearDisplay"
+                        | "gearLook"
+                        | "gearDisplay2"
+                        | "gearAnimation"
+                        | "gearIcon"
+                        | "gearFontSize"
+                        | "gearXY"
+                        | "gearSize"
+                        | "gearColor"
+                        | "gearText"
                 ) {
                     return Err("选区含暂不支持的属性控制".into());
                 }

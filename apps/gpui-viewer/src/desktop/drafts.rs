@@ -240,6 +240,42 @@ impl Editor {
         }
         true
     }
+    fn merge_disk(&mut self, prefer: Option<bool>, cx: &mut Context<Self>) {
+        if self.changed_input(cx)
+            || self
+                .ws
+                .doc()
+                .is_some_and(|doc| self.drafts.contains_key(&doc.entry))
+        {
+            self.status = "请先暂存或取消输入".into();
+            cx.notify();
+            return;
+        }
+        if let (Some(key), Some(local)) = (self.merge_key.take(), prefer) {
+            self.merge_choices.insert(key, local);
+        } else {
+            self.merge_choices.clear();
+        }
+        match self.ws.merge_fields(&self.merge_choices) {
+            Ok(None) => {
+                self.merge_choices.clear();
+                self.prompt = None;
+                self.external = None;
+                self.preview.key = None;
+                self.editing = None;
+                self.status = "已合并属性，原历史已重置。请检查后保存".into();
+            }
+            Ok(Some((key, msg))) => {
+                self.merge_key = Some(key);
+                self.status = msg;
+            }
+            Err(err) => {
+                self.merge_choices.clear();
+                self.status = err;
+            }
+        }
+        cx.notify();
+    }
     pub(super) fn confirm_view(&self, prompt: Prompt, cx: &mut Context<Self>) -> Div {
         let whole = matches!(prompt, Prompt::CloseWindow);
         let reload = matches!(prompt, Prompt::Reload);
@@ -269,6 +305,34 @@ impl Editor {
                     .p_4()
                     .child(title)
                     .child(div().my_3().text_xs().child(self.status.clone()))
+                    .when(
+                        reload
+                            && self.external.as_ref().is_some_and(|(entry, _)| {
+                                self.ws.doc().is_some_and(|d| d.dirty && d.entry == *entry)
+                            }),
+                        |d| {
+                            d.child(
+                                div()
+                                    .flex()
+                                    .flex_wrap()
+                                    .gap_1()
+                                    .my_2()
+                                    .child(button("合并属性").on_click(
+                                        cx.listener(|this, _, _, cx| this.merge_disk(None, cx)),
+                                    ))
+                                    .when(self.merge_key.is_some(), |r| {
+                                        r.child(button("本项用本地").on_click(cx.listener(
+                                            |this, _, _, cx| this.merge_disk(Some(true), cx),
+                                        )))
+                                        .child(
+                                            button("本项用磁盘").on_click(cx.listener(
+                                                |this, _, _, cx| this.merge_disk(Some(false), cx),
+                                            )),
+                                        )
+                                    }),
+                            )
+                        },
+                    )
                     .child(
                         div()
                             .flex()

@@ -298,6 +298,59 @@ fn insert_resource_line(pkg_file: &Path, line: &str) -> Result<()> {
     crate::write_atomic(pkg_file, out.as_bytes())
 }
 
+/// Keep IDs of recoverable resources out of the allocation pool even after reopening.
+fn reserved_ids(root: &std::path::Path, package_id: &str) -> std::collections::HashSet<String> {
+    let mut reserved = std::collections::HashSet::new();
+    let trash = root.join(".rea-trash");
+    let Ok(entries) = std::fs::read_dir(&trash) else {
+        return reserved;
+    };
+    if !std::fs::symlink_metadata(&trash).is_ok_and(|m| m.is_dir()) {
+        return reserved;
+    }
+    for entry in entries.flatten() {
+        if !entry.file_type().is_ok_and(|t| t.is_dir()) {
+            continue;
+        }
+        let record = entry.path();
+        let path = record.join("package.xml.before");
+        let location = record.join("source.txt");
+        if ![&path, &location]
+            .iter()
+            .all(|p| std::fs::symlink_metadata(p).is_ok_and(|m| m.is_file()))
+        {
+            continue;
+        }
+        let (Ok(before), Ok(source)) = (
+            std::fs::read_to_string(path),
+            std::fs::read_to_string(location),
+        ) else {
+            continue;
+        };
+        let Ok(mut old) = parse(&before) else {
+            continue;
+        };
+        if old.root.attr("id") != Some(package_id) {
+            continue;
+        }
+        let Some((_, relative)) = source.split_once('/') else {
+            continue;
+        };
+        if let Some(items) = resources_mut(&mut old) {
+            for el in items.elems() {
+                let name = el.attr("name").unwrap_or("");
+                let path = el.attr("path").unwrap_or("/").trim_start_matches('/');
+                if format!("{path}{name}") == relative {
+                    if let Some(id) = el.attr("id") {
+                        reserved.insert(id.to_owned());
+                    }
+                }
+            }
+        }
+    }
+    reserved
+}
+
 impl Project {
     /// Update path hints without changing persistent IDs or URL references.
     /// Open components are excluded so their undo snapshots stay valid.
@@ -980,7 +1033,8 @@ impl Project {
         let pkg_file = pkg_dir.join("package.xml");
         let src = pkg.resource_file(res);
         let dst = pkg_dir.join(res.path.trim_start_matches('/')).join(&name);
-        let existing: HashSet<String> = pkg.info.resources.iter().map(|r| r.id.clone()).collect();
+        let mut existing = reserved_ids(&self.root, &pkg.info.id);
+        existing.extend(pkg.info.resources.iter().map(|r| r.id.clone()));
         let id = next_id(&existing, &format!("{package}:copy:{}", res.id));
         if dst.try_exists()?
             || !src.is_file()

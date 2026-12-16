@@ -151,7 +151,9 @@ fn update_links(
     if deleting {
         el.children.retain(|n|!matches!(n,Node::Elem(g) if g.name.starts_with("gear")&&g.attr("controller")==Some(name)));
     }
-    if el.attr("controller") == Some(name) {
+    if el.attr("controller") == Some(name)
+        && !(el.name == "action" && el.attr("objectId").is_some_and(|id| !id.is_empty()))
+    {
         if let Some(new) = rename {
             el.set_attr("controller", new);
         } else if let Some(page) = removed {
@@ -174,7 +176,9 @@ fn update_links(
                     pages.remove(i);
                     el.set_attr("pages", &pages.join(","));
                 }
-            } else if el.attr("page") == Some(page) {
+            } else if el.attr("page") == Some(page)
+                || el.name == "action" && el.attr("targetPage") == Some(page)
+            {
                 return Err(Error::Invalid("页面仍被引用，请先解除关联".into()));
             }
         } else {
@@ -199,6 +203,78 @@ fn update_links(
 pub(crate) fn apply_controller(root: &mut Element, op: &crate::StructOp) -> Result<()> {
     let name = op.element.as_str();
     let action = op.kind.as_deref().unwrap_or_default();
+    if matches!(action, "page_link" | "unlink_page") {
+        let source = op.element.as_str();
+        let page = op
+            .new_id
+            .as_deref()
+            .ok_or_else(|| Error::Invalid("缺少源页面".into()))?;
+        let has = |name: &str, id: &str| {
+            root.elems()
+                .filter(|e| e.name == "controller" && e.attr("name") == Some(name))
+                .any(|e| {
+                    e.attr("pages")
+                        .unwrap_or("")
+                        .split(',')
+                        .step_by(2)
+                        .any(|p| p == id)
+                })
+        };
+        if !has(source, page) {
+            return Err(Error::Invalid("源页面不存在".into()));
+        }
+        let link = if action == "page_link" {
+            let (name, id) = op
+                .name
+                .as_deref()
+                .and_then(|s| s.split_once(','))
+                .ok_or_else(|| Error::Invalid("请输入目标控制器名,页面 ID".into()))?;
+            let (name, id) = (name.trim(), id.trim());
+            if name == source || !has(name, id) {
+                return Err(Error::Invalid("请指定其他控制器的有效页面".into()));
+            }
+            Some((name, id))
+        } else {
+            None
+        };
+        let ctl = root
+            .children_mut()
+            .find(|e| e.name == "controller" && e.attr("name") == Some(source))
+            .unwrap();
+        let matches = |e: &Element| {
+            e.name == "action"
+                && e.attr("type") == Some("change_page")
+                && e.attr("toPage") == Some(page)
+                && e.attr("fromPage").unwrap_or("").is_empty()
+                && e.attr("objectId").unwrap_or("").is_empty()
+                && e.attr("object").unwrap_or("").is_empty()
+        };
+        if ctl.elems().filter(|e| matches(e)).count() > 1 {
+            return Err(Error::Invalid("该页已有多条动作，请先核对".into()));
+        }
+        if let Some((name, id)) = link {
+            if !ctl.elems().any(|e| matches(e)) {
+                ctl.self_closing = false;
+                ctl.children.push(Node::Elem(Element {
+                    name: "action".into(),
+                    attrs: vec![attr("type", "change_page"), attr("toPage", page)],
+                    children: vec![],
+                    self_closing: true,
+                }));
+            }
+            let a = ctl.children_mut().find(|e| matches(e)).unwrap();
+            a.set_attr("controller", name);
+            a.set_attr("targetPage", id);
+        } else {
+            let n = ctl.children.len();
+            ctl.children
+                .retain(|e| !matches!(e,Node::Elem(a) if matches(a)));
+            if n == ctl.children.len() {
+                return Err(Error::Invalid("该页没有联动".into()));
+            }
+        }
+        return Ok(());
+    }
     let value = op.name.as_deref().unwrap_or_default().trim();
     if action == "create" || action == "rename" {
         validate_controller_name(value)?;

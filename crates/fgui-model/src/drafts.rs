@@ -12,6 +12,13 @@ impl Project {
     pub fn inherit_drafts(&mut self, source: &Self) {
         self.overlays = source.overlays.clone();
     }
+    pub fn copy_draft_from(&mut self, source: &Self, path: &Path) {
+        if let Some(text) = source.overlays.get(path) {
+            self.overlays.insert(path.to_owned(), text.clone());
+        } else {
+            self.discard_component_draft(path);
+        }
+    }
     pub fn discard_component_draft(&mut self, path: &Path) {
         self.overlays.remove(path);
     }

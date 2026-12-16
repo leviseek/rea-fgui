@@ -463,6 +463,34 @@ impl Component {
         }
         let tree = list.name == "tree" || matches!(list.attr("treeView"), Some("true" | "1"));
         match action {
+            "lineItemCount" | "indent" => {
+                let n = value
+                    .parse::<u16>()
+                    .map_err(|_| invalid_list("请输入 0 到 4096 的整数"))?;
+                if n > 4096 || action == "indent" && !tree {
+                    return Err(invalid_list("数量或树缩进无效"));
+                }
+                if n == 0 && action != "indent" {
+                    list.remove_attr(action);
+                } else {
+                    list.set_attr(action, &n.to_string());
+                }
+                return Ok(());
+            }
+            "selectionMode" => {
+                if !matches!(
+                    value,
+                    "single" | "multiple" | "multipleSingleClick" | "none"
+                ) {
+                    return Err(invalid_list("无效选择模式"));
+                }
+                if value == "single" {
+                    list.remove_attr(action)
+                } else {
+                    list.set_attr(action, value)
+                }
+                return Ok(());
+            }
             "layout" => {
                 if !matches!(value, "col" | "row" | "flow_hz" | "flow_vt") {
                     return Err(invalid_list("不支持的列表布局"));
@@ -505,7 +533,10 @@ impl Component {
         if index >= count && !(count == 0 && index == 0 && action == "add") {
             return Err(invalid_list("请先选择列表项"));
         }
-        if matches!(action, "title" | "icon" | "url") {
+        if matches!(
+            action,
+            "title" | "icon" | "url" | "selectedTitle" | "selectedIcon" | "name"
+        ) {
             let item = item_mut(list, index).unwrap();
             if value.is_empty() && action != "title" {
                 item.remove_attr(action);

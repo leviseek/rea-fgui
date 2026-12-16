@@ -1160,13 +1160,24 @@ impl Component {
                 .collect();
             if !gears.is_empty() {
                 if let Some(id) = e.attr("id") {
-                    let mut visible = true;
-                    for g in gears {
-                        let ctrl = g.attr("controller").unwrap_or("");
-                        let allowed: Vec<&str> = g.attr("pages").unwrap_or("").split(',').collect();
-                        let current = pages.get(ctrl).cloned().unwrap_or_else(|| "0".to_string());
-                        if !allowed.contains(&current.as_str()) {
-                            visible = false;
+                    let connected = |g: &&Element| {
+                        let page = pages
+                            .get(g.attr("controller").unwrap_or_default())
+                            .map_or("0", String::as_str);
+                        g.attr("pages")
+                            .unwrap_or_default()
+                            .split(',')
+                            .any(|id| id == page)
+                    };
+                    let mut visible = gears
+                        .iter()
+                        .filter(|g| g.name == "gearDisplay")
+                        .all(connected);
+                    for second in gears.iter().filter(|g| g.name == "gearDisplay2") {
+                        if second.attr("condition") == Some("1") {
+                            visible |= connected(second)
+                        } else {
+                            visible &= connected(second)
                         }
                     }
                     if !visible {

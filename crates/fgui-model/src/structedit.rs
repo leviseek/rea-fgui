@@ -573,6 +573,11 @@ impl Project {
                                 matches!(
                                     *k,
                                     "gearDisplay"
+                                        | "gearLook"
+                                        | "gearDisplay2"
+                                        | "gearAnimation"
+                                        | "gearIcon"
+                                        | "gearFontSize"
                                         | "gearXY"
                                         | "gearSize"
                                         | "gearColor"
@@ -668,6 +673,11 @@ impl Project {
                                     *k,
                                     "gearXY"
                                         | "gearDisplay"
+                                        | "gearLook"
+                                        | "gearDisplay2"
+                                        | "gearAnimation"
+                                        | "gearIcon"
+                                        | "gearFontSize"
                                         | "gearSize"
                                         | "gearText"
                                         | "gearColor"

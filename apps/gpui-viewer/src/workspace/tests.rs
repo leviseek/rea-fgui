@@ -271,6 +271,8 @@ fn catalog_transfer_preserves_references_and_identity() {
         .position(|e| e.name == "Copy.png")
         .unwrap();
     assert!(ws.edit_resource(copy, "移入回收站", "删除").is_err());
+    let image_id = ws.entries[i].id.clone();
+    let original_copy_id = ws.entries[copy].id.clone();
     ws.edit_resource(copy, "移入回收站", "删除 Copy.png")
         .unwrap();
     assert!(!ws.entries.iter().any(|e| e.name == "Copy.png"));
@@ -284,6 +286,36 @@ fn catalog_transfer_preserves_references_and_identity() {
         fs::read(backup.join("original/Copy.png")).unwrap(),
         b"sample"
     );
+    let token = ws
+        .trash_entries()
+        .into_iter()
+        .find(|(_, path)| path == "Other/icons/Copy.png")
+        .unwrap()
+        .0;
+    assert!(ws.recover_resource("../").is_err());
+    let location = dir.path().join("assets/Other/icons/Copy.png");
+    fs::write(&location, b"external").unwrap();
+    assert!(ws.recover_resource(&token).is_err());
+    assert_eq!(fs::read(&location).unwrap(), b"external");
+    fs::rename(&location, dir.path().join("kept-copy.png")).unwrap();
+    // Trash refresh rebuilds the catalogue; find the remaining image by persistent identity.
+    let image = ws
+        .entries
+        .iter()
+        .position(|entry| {
+            entry.id == image_id && ws.project.packages[entry.package].info.dir == "Other"
+        })
+        .unwrap();
+    ws.edit_resource(image, "复制资源", "Later.png").unwrap();
+    let later = ws.entries.iter().find(|e| e.name == "Later.png").unwrap();
+    assert_ne!(later.id, original_copy_id, "new copy reused a trashed ID");
+    let restored = ws.recover_resource(&token).unwrap();
+    assert_eq!(ws.entries[restored].name, "Copy.png");
+    assert_eq!(ws.entries[restored].id, original_copy_id);
+    assert!(ws.entries.iter().any(|e| e.name == "Later.png"));
+    assert!(ws.recover_resource(&token).is_err());
+    assert_eq!(fs::read(&location).unwrap(), b"sample");
+    assert!(ws.trash_entries().is_empty());
 }
 #[test]
 fn native_project_flow() {
@@ -346,6 +378,9 @@ fn native_project_flow() {
     let all = publish_all(&root, t.path(), true).unwrap();
     assert_eq!(fs::read(all.join(&file)).unwrap(), wav);
     assert!(all.join("UI_fui.bytes").exists() && all.join("Package1_fui.bytes").exists());
+    let single = publish_definition(&root, "UI", t.path()).unwrap();
+    assert!(single.join("UI_fui.bytes").is_file());
+    assert_eq!(fs::read_dir(single).unwrap().count(), 1);
     let defs = publish_all(&root, t.path(), false).unwrap();
     assert!(defs.join("UI_fui.bytes").exists() && !defs.join("UI_atlas0.png").exists());
     assert!(!defs.join(&file).exists());
@@ -773,6 +808,145 @@ fn structure_image_cross_package_and_indirect_cycle() {
     assert_eq!(attrs["pkg"], "ijklmnop");
     assert_eq!(attrs["size"], "12,16");
     assert_eq!(attrs["fileName"], "star.png");
+}
+#[test]
+fn merge_decisions_are_per_field_and_disk_version() {
+    let (dir, ws) = fixture();
+    let file = dir.path().join("assets/Basic/Panel/A.xml");
+    let original = fs::read_to_string(&file).unwrap();
+    let mut ws = Workspace::editor(ws.project);
+    open(&mut ws, "a1");
+    ws.save("text", "local").unwrap();
+    ws.save("xy", "9,9").unwrap();
+    let disk = original.replace("原文", "remote").replace("1,2", "3,4");
+    fs::write(&file, &disk).unwrap();
+    let mut decisions = BTreeMap::new();
+    let (a, _) = ws.merge_fields(&decisions).unwrap().unwrap();
+    assert_eq!(a.1, "text");
+    decisions.insert(a, true);
+    let (b, _) = ws.merge_fields(&decisions).unwrap().unwrap();
+    assert_eq!(b.1, "xy");
+    decisions.insert(b, false);
+    let newer = disk.replace("remote", "newer");
+    fs::write(&file, &newer).unwrap();
+    let (a, _) = ws.merge_fields(&decisions).unwrap().unwrap();
+    assert_eq!(a.1, "text");
+    decisions.insert(a, true);
+    assert!(ws.merge_fields(&decisions).unwrap().is_none());
+    assert_eq!(value(&ws), "local");
+    assert_eq!(ws.doc().unwrap().elements[0].attrs["xy"], "3,4");
+    assert_eq!(fs::read_to_string(file).unwrap(), newer);
+}
+#[test]
+fn conflict_merge_rebases_without_overwriting_disk() {
+    let (dir, ws) = fixture();
+    let path = dir.path().join("assets/Basic/Panel/A.xml");
+    let base = fs::read_to_string(&path).unwrap();
+    let mut ws = Workspace::editor(ws.project);
+    open(&mut ws, "a1");
+    ws.save("text", "本地").unwrap();
+    let disk = base.replace("1,2", "3,4");
+    fs::write(&path, &disk).unwrap();
+    ws.merge_external(None).unwrap();
+    assert_eq!(value(&ws), "本地");
+    assert_eq!(ws.doc().unwrap().elements[0].attrs["xy"], "3,4");
+    assert_eq!(fs::read_to_string(&path).unwrap(), disk);
+    let conflict = disk.replace("原文", "磁盘");
+    fs::write(&path, &conflict).unwrap();
+    assert!(ws.merge_external(None).is_err());
+    assert_eq!(value(&ws), "本地");
+    ws.merge_external(Some(true)).unwrap();
+    ws.history(false).unwrap();
+    assert_eq!(value(&ws), "磁盘");
+    assert!(!ws.any_dirty());
+    assert_eq!(fs::read_to_string(&path).unwrap(), conflict);
+}
+#[test]
+fn controller_actions_and_list_fields_roundtrip() {
+    use ControlEdit::*;
+    let (dir, ws) = fixture();
+    let path = dir.path().join("assets/Basic/Panel/A.xml");
+    let base = r#"<component size="100,60"><controller name="a" pages="0,A,1,B"/><controller name="b" pages="0,C,1,D"/><displayList><list id="l" xy="0,0" size="80,50" treeView="true"><item title="x"/></list></displayList></component>"#;
+    fs::write(&path, base).unwrap();
+    let mut ws = Workspace::editor(ws.project);
+    open(&mut ws, "a1");
+    ws.switch_page("a", "1").unwrap();
+    ws.change_controller("a", Link("b,1".into())).unwrap();
+    ws.switch_page("a", "0").unwrap();
+    ws.switch_page("a", "1").unwrap();
+    assert_eq!(ws.doc().unwrap().pages["b"], "1");
+    assert!(ws.change_controller("b", RemovePage).is_err());
+    ws.change_controller("b", Link("a,0".into())).unwrap();
+    ws.switch_page("a", "0").unwrap();
+    ws.switch_page("b", "0").unwrap();
+    assert!(ws.switch_page("a", "1").is_err());
+    assert_eq!(ws.doc().unwrap().pages["a"], "0");
+    ws.history(false).unwrap();
+    ws.select_only(0);
+    for (k, v) in [
+        ("selectionMode", "multiple"),
+        ("indent", "24"),
+        ("lineItemCount", "3"),
+        ("selectedTitle", "picked"),
+        ("name", "tab"),
+    ] {
+        ws.list_edit(k, v).unwrap();
+    }
+    assert!(ws.list_edit("indent", "-1").is_err());
+    assert_eq!(fs::read_to_string(&path).unwrap(), base);
+    ws.flush_tabs(&[0]).unwrap();
+    let xml = fs::read_to_string(path).unwrap();
+    for key in [
+        "change_page",
+        "selectedTitle=\"picked\"",
+        "indent=\"24\"",
+        "name=\"tab\"",
+    ] {
+        assert!(xml.contains(key), "{xml}");
+    }
+}
+#[test]
+fn extended_gears_are_page_local_and_reversible() {
+    let (dir, ws) = fixture();
+    let path = dir.path().join("assets/Basic/Panel/A.xml");
+    let base = r#"<component size="120,100"><controller name="mode" pages="0,Default,1,Active" selected="0"/><displayList><text id="txt" xy="0,0" text="ok" fontSize="12"/><loader id="pic" xy="0,0" size="30,30"/></displayList></component>"#;
+    fs::write(&path, base).unwrap();
+    let mut ws = Workspace::editor(ws.project);
+    open(&mut ws, "a1");
+    for (kind, value, bad) in [
+        ("gearLook", "0.5,30,1,0", "2,30,1,0"),
+        ("gearDisplay2", "false", "bad"),
+        ("gearFontSize", "22", "0"),
+        ("gearAnimation", "4,s", "-1,p"),
+        ("gearIcon", "ui://abcdefghi1", "ui://abcdefghnone"),
+    ] {
+        let id = if matches!(kind, "gearIcon" | "gearAnimation") {
+            "pic"
+        } else {
+            "txt"
+        };
+        let row = ws
+            .doc()
+            .unwrap()
+            .elements
+            .iter()
+            .position(|e| e.id == id)
+            .unwrap();
+        ws.select_only(row);
+        ws.switch_page("mode", "0").unwrap();
+        ws.bind_gear(kind, Some("mode"))
+            .unwrap_or_else(|e| panic!("{kind}: {e}"));
+        let original = ws.doc().unwrap().gear_value(kind).unwrap().1;
+        ws.switch_page("mode", "1").unwrap();
+        assert!(ws.save_gear(kind, bad).is_err());
+        ws.save_gear(kind, value).unwrap();
+        assert_eq!(ws.doc().unwrap().gear_value(kind).unwrap().1, value);
+        ws.switch_page("mode", "0").unwrap();
+        assert_eq!(ws.doc().unwrap().gear_value(kind).unwrap().1, original);
+        ws.history(false).unwrap();
+        ws.history(false).unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), base);
+    }
 }
 #[test]
 fn controller_previews_and_gear_history_are_page_local() {

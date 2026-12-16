@@ -342,6 +342,39 @@ impl Workspace {
         self.rebuild();
         Ok(())
     }
+    pub fn trash_entries(&self) -> Vec<(String, String)> {
+        let mut rows = Vec::new();
+        if let Ok(entries) = std::fs::read_dir(self.project.root.join(".rea-trash")) {
+            for entry in entries.flatten() {
+                if !entry.file_type().is_ok_and(|t| t.is_dir()) {
+                    continue;
+                }
+                let key = entry.file_name().to_string_lossy().to_string();
+                if let Ok(name) = std::fs::read_to_string(entry.path().join("source.txt")) {
+                    if !self.entries.iter().any(|e| e.path == name) {
+                        rows.push((key, name));
+                    }
+                }
+            }
+        }
+        rows.sort();
+        rows
+    }
+    pub fn recover_resource(&mut self, token: &str) -> Result<usize, String> {
+        self.require_main()?;
+        let source = self
+            .checked_project()?
+            .recover_resource(token)
+            .map_err(|e| e.to_string())?;
+        self.refresh_added()?;
+        let i = self
+            .entries
+            .iter()
+            .position(|e| e.path == source)
+            .ok_or("登记已恢复，请重新打开工程")?;
+        self.fold_library(Some(i));
+        Ok(i)
+    }
     pub fn add_package(&mut self, name: &str) -> Result<(), String> {
         self.require_main()?;
         self.checked_project()?
@@ -439,6 +472,17 @@ impl Workspace {
 }
 // Publish definitions and atlases as a unit. Always reserve a new directory,
 // never overwrite an existing build or leave partial files in its place.
+pub fn publish_definition(root: &Path, dir: &str, parent: &Path) -> Result<PathBuf, String> {
+    if dir.is_empty() || dir.starts_with('.') || dir.contains(['/', '\\', ':']) {
+        return Err("无效包名".into());
+    }
+    let out = tempfile::Builder::new()
+        .prefix("Definition-")
+        .tempdir_in(parent)
+        .map_err(|e| e.to_string())?;
+    publish_into(root, dir, out.path(), false)?;
+    Ok(out.keep())
+}
 pub fn publish_package(root: &Path, dir: &str, parent: &Path) -> Result<PathBuf, String> {
     if dir.is_empty() || dir.starts_with('.') || dir.contains(['/', '\\', ':']) {
         return Err("无效包名".into());

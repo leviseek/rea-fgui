@@ -157,6 +157,8 @@ pub(super) struct ProjectTools {
     pub(super) selected: Option<usize>,
     pub(super) package: Option<String>,
     pub(super) publishing: bool,
+    pub(super) definitions_only: bool,
+    pub(super) all_packages: bool,
 }
 impl Editor {
     pub(super) fn target_package(&self) -> Option<&str> {
@@ -182,8 +184,10 @@ impl Editor {
             self.save_all(cx);
             return;
         }
-        if matches!(action, "发布当前包" | "发布全部包" | "仅发布定义")
-            && (self.unsaved() || self.changed_input(cx))
+        if matches!(
+            action,
+            "发布当前包" | "发布全部包" | "仅发布定义" | "当前包定义"
+        ) && (self.unsaved() || self.changed_input(cx))
         {
             self.status = "请先全部保存或取消其他文档的草稿".into();
             cx.notify();
@@ -251,17 +255,99 @@ impl Editor {
                 self.value.update(cx, |f, cx| f.set(String::new(), cx));
                 w.focus(&self.value.focus_handle(cx));
             }
-            "目标包" => {
+            "目标包" | "回收站" | "发布设置" => {
                 self.zen = false;
                 self.editing = Some((action.into(), String::new()));
                 self.value.update(cx, |f, cx| f.set(String::new(), cx));
             }
-            "打开工程" | "导入素材" | "发布当前包" | "发布全部包" | "仅发布定义" => {
+            "打开工程" | "导入素材" | "发布当前包" | "发布全部包" | "仅发布定义" | "当前包定义" => {
                 self.pick_project_path(action, None, cx)
             }
             _ => return,
         }
         cx.notify();
+    }
+    pub(super) fn project_options(&self, key: &str, cx: &mut Context<Self>) -> Div {
+        let mut pane = div().p_3().flex().flex_col().gap_2().child(key.to_owned());
+        if key == "回收站" {
+            let rows = self.ws.trash_entries();
+            if rows.is_empty() {
+                pane = pane.child("没有可恢复的记录");
+            }
+            for (token, name) in rows {
+                pane = pane.child(
+                    div()
+                        .id(gpui::SharedString::from(token.clone()))
+                        .p_2()
+                        .bg(rgb(0x414141))
+                        .cursor_pointer()
+                        .hover(|s| s.bg(rgb(0x3b4b67)))
+                        .child(format!("恢复 {name} · {token}"))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            match this.ws.recover_resource(&token) {
+                                Ok(i) => {
+                                    this.editing = None;
+                                    this.project_tools.selected = Some(i);
+                                    this.docks.library = docks::LibraryPage::Resources;
+                                    this.search.update(cx, |f, cx| f.set(String::new(), cx));
+                                    this.preview.key = None;
+                                    this.preview.renderer = Default::default();
+                                    this.status = format!("已恢复 {}", this.ws.entries[i].path);
+                                }
+                                Err(e) => this.status = e,
+                            }
+                            cx.notify();
+                        })),
+                );
+            }
+        } else {
+            pane = pane
+                .child(format!(
+                    "目标包：{}",
+                    self.target_package().unwrap_or("未选择")
+                ))
+                .child(
+                    button(if self.project_tools.all_packages {
+                        "范围：全部包"
+                    } else {
+                        "范围：当前包"
+                    })
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.project_tools.all_packages = !this.project_tools.all_packages;
+                        cx.notify();
+                    })),
+                )
+                .child(
+                    button(if self.project_tools.definitions_only {
+                        "内容：仅定义"
+                    } else {
+                        "内容：定义、图集及附属文件"
+                    })
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.project_tools.definitions_only = !this.project_tools.definitions_only;
+                        cx.notify();
+                    })),
+                )
+                .child(
+                    primary("选择目录并发布").on_click(cx.listener(|this, _, w, cx| {
+                        let action = match (
+                            this.project_tools.all_packages,
+                            this.project_tools.definitions_only,
+                        ) {
+                            (true, true) => "仅发布定义",
+                            (true, false) => "发布全部包",
+                            (false, true) => "当前包定义",
+                            _ => "发布当前包",
+                        };
+                        this.editing = None;
+                        this.project_action(action, w, cx);
+                    })),
+                )
+        }
+        pane.child(button("返回").on_click(cx.listener(|this, _, _, cx| {
+            this.editing = None;
+            cx.notify();
+        })))
     }
     pub(super) fn choose_package(&self, cx: &mut Context<Self>) -> Div {
         let mut pane = div()
@@ -307,7 +393,10 @@ impl Editor {
         cx: &mut Context<Self>,
     ) {
         let import = action == "导入素材";
-        let publish = matches!(action, "发布当前包" | "发布全部包" | "仅发布定义");
+        let publish = matches!(
+            action,
+            "发布当前包" | "发布全部包" | "仅发布定义" | "当前包定义"
+        );
         if publish && self.project_tools.publishing {
             self.status = "正在发布，请稍候".into();
             return;
@@ -325,8 +414,10 @@ impl Editor {
         }
         let prompt = match action {
             "导入素材" => format!("导入到 {dir}/"),
-            "发布当前包" => format!("选择 {dir} 发布目录"),
-            "发布全部包" | "仅发布定义" => format!("{action} · 选择输出目录"),
+            "发布当前包" | "当前包定义" => format!("{action} · 选择 {dir} 发布目录"),
+            "发布全部包" | "仅发布定义" => {
+                format!("{action} · 选择输出目录")
+            }
             "新建工程" => "选择工程父目录".into(),
             _ => "打开工程目录".into(),
         };
@@ -396,7 +487,9 @@ impl Editor {
                 let result = cx
                     .background_executor()
                     .spawn(async move {
-                        if action == "发布当前包" {
+                        if action == "当前包定义" {
+                            crate::workspace::publish_definition(&root, &name, &path)
+                        } else if action == "发布当前包" {
                             crate::workspace::publish_package(&root, &name, &path)
                         } else {
                             crate::workspace::publish_all(&root, &path, action != "仅发布定义")

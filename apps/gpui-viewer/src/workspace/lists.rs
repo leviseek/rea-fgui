@@ -39,13 +39,13 @@ impl Workspace {
         let mut op = self.structural_op("list_edit")?;
         let doc = self.doc().unwrap();
         let list = doc.list_node().ok_or("请单选列表或树")?;
-        if matches!(action, "defaultItem" | "icon" | "url") && !value.is_empty() {
+        if matches!(action, "defaultItem" | "icon" | "selectedIcon" | "url") && !value.is_empty() {
             let entry = self
                 .entries
                 .iter()
                 .find(|e| self.resource_url(e) == value)
                 .ok_or("找不到资源，请使用工程资源 URL")?;
-            if action == "icon" {
+            if matches!(action, "icon" | "selectedIcon") {
                 if self.project.packages[entry.package].info.resources[entry.resource].kind
                     != "image"
                 {

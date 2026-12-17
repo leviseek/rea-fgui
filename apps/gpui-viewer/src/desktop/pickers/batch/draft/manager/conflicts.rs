@@ -20,6 +20,7 @@ impl Partial {
     }
 }
 struct Line {
+    advice: Option<migration::Advice>,
     original_size: [i32; 2],
     original_custom: Option<Grid>,
     migrated: bool,
@@ -30,6 +31,7 @@ struct Line {
     chosen: bool,
 }
 pub(super) struct Review {
+    only_risky: bool,
     preview: Option<migration::Preview>,
     task: usize,
     manifest: u64,
@@ -58,6 +60,7 @@ impl Probe {
     fn inspect(self) -> Line {
         let ((id, old, size, previous, hash), checked, custom) = self.item;
         let mut line = Line {
+            advice: None,
             original_size: size,
             original_custom: custom,
             migrated: false,
@@ -219,6 +222,7 @@ impl Editor {
                         return Err("清单在核对期间发生变化，请刷新".to_owned());
                     }
                     Ok(Review {
+                        only_risky: false,
                         preview: None,
                         task: i,
                         manifest,
@@ -337,6 +341,9 @@ impl Editor {
             .flex_col()
             .gap_2();
         for (j, l) in review.lines.iter().enumerate() {
+            if review.only_risky && !l.unresolved() {
+                continue;
+            }
             let mut line = div()
                 .flex()
                 .flex_none()
@@ -366,6 +373,9 @@ impl Editor {
                         "原未勾选"
                     }
                 ));
+            }
+            if let Some(reason) = l.recommendation() {
+                info = info.child(div().text_xs().text_color(rgb(0xbfd4e4)).child(reason));
             }
             line = line.child(info).child(
                 div()
@@ -432,6 +442,11 @@ impl Editor {
                 review.lines.len() - count
             ))
             .child("默认纳入核对通过的图片。尺寸变化时，请先迁移切线。原勾选状态保留。")
+            .child(self.bulk_controls(review, cx))
+            .when(
+                review.only_risky && !review.lines.iter().any(Line::unresolved),
+                |v| v.child("已完成复核，点击显示全部查看纳入结果。"),
+            )
             .child(rows)
             .child(div().text_color(rgb(0xffbd82)).child(review.error.clone()))
             .child(

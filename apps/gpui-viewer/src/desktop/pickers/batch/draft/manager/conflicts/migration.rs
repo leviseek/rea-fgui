@@ -1,5 +1,7 @@
 //! Inspect only the selected replacement. Saved paths are labels, never read targets.
 use super::*;
+mod bulk;
+pub(super) use bulk::Advice;
 
 pub(super) struct Preview {
     index: usize,

@@ -794,6 +794,91 @@ async fn nine_preset_management_window(cx: &mut gpui::TestAppContext) {
 }
 #[gpui::test]
 #[ignore = "requires Builder UI"]
+async fn grid_bulk_migration_window(cx: &mut gpui::TestAppContext) {
+    let temp = tempfile::tempdir().unwrap();
+    let assets = temp.path().join("assets/Basic");
+    fs::create_dir_all(&assets).unwrap();
+    let registry = assets.join("package.xml");
+    let original = r#"<packageDescription id="abcdefgh"><resources><image id="a" name="a.png" path="/"/><image id="b" name="b.png" path="/"/><image id="c" name="c.png" path="/" scale="9grid" scale9grid="2,2,12,12"/><image id="d" name="d.png" path="/"/></resources></packageDescription>"#;
+    fs::write(&registry, original).unwrap();
+
+    for (i, name) in ["a.png", "b.png", "c.png", "d.png"].into_iter().enumerate() {
+        image::RgbaImage::from_fn(16, 16, |x, y| {
+            image::Rgba([
+                if i > 0 && x == 2 && y == 8 { 255 } else { 0 },
+                30,
+                70,
+                if i >= 2 && y == 2 && x == 8 { 0 } else { 255 },
+            ])
+        })
+        .save(assets.join(name))
+        .unwrap();
+    }
+    let project = fgui_model::Project::open(temp.path())
+        .unwrap()
+        .with_journal_dir(temp.path().join("logs"));
+    let (editor, cx) =
+        cx.add_window_view(|window, cx| Editor::new(Workspace::editor(project), window, cx));
+    cx.simulate_resize(size(px(1320.), px(800.)));
+    cx.run_until_parked();
+    let click = |cx: &mut gpui::VisualTestContext, id: &'static str| {
+        let pt = cx
+            .debug_bounds(id)
+            .unwrap_or_else(|| panic!("missing {id}"))
+            .center();
+        cx.simulate_click(pt, Modifiers::default());
+        cx.run_until_parked();
+    };
+
+    editor.update_in(cx, |s, w, cx| s.begin_grids(vec![0, 1, 2, 3], w, cx));
+    cx.run_until_parked();
+
+    let changes =
+        |cx: &mut gpui::VisualTestContext| editor.read_with(cx, |s, cx| s.grid_changes(cx));
+
+    click(cx, "grid-mark-3");
+    click(cx, "grid-adjust-1");
+    editor.update_in(cx, |s, _, cx| {
+        s.value.update(cx, |v, cx| v.set("3,3,7,7".into(), cx))
+    });
+    cx.run_until_parked();
+    click(cx, "apply-library-input");
+
+    click(cx, "grids-stash");
+    click(cx, "grids-cancel");
+    for (file, width, height, alpha) in [
+        ("a.png", 32, 32, 255),
+        ("b.png", 32, 32, 255),
+        ("c.png", 32, 24, 255),
+        ("d.png", 32, 32, 0),
+    ] {
+        image::RgbaImage::from_pixel(width, height, image::Rgba([8, 20, 30, alpha]))
+            .save(assets.join(file))
+            .unwrap();
+    }
+    click(cx, "grid-drafts");
+    click(cx, "resolve-draft-0");
+    click(cx, "migration-assess");
+    let stats =
+        |cx: &mut gpui::VisualTestContext| editor.read_with(cx, |s, _| s.migration_counts());
+    assert_eq!(stats(cx), (1, 3, 0));
+    click(cx, "migration-filter");
+    click(cx, "migrate-1");
+    click(cx, "migrate-use-0");
+    assert_eq!(stats(cx), (1, 2, 1));
+    click(cx, "migration-filter");
+    click(cx, "migration-assess");
+    click(cx, "migration-accept");
+    assert_eq!(stats(cx), (0, 2, 2));
+    click(cx, "recover-apply");
+    assert_eq!(changes(cx), vec![(0, [4, 4, 24, 24]), (1, [3, 3, 23, 23])]);
+    click(cx, "grids-undo");
+    assert_ne!(changes(cx)[0].1, [4, 4, 24, 24]);
+    click(cx, "grids-cancel");
+    assert_eq!(fs::read_to_string(&registry).unwrap(), original);
+}
+#[gpui::test]
+#[ignore = "requires Builder UI"]
 async fn grid_migration_window(cx: &mut gpui::TestAppContext) {
     let temp = tempfile::tempdir().unwrap();
     let assets = temp.path().join("assets/Basic");

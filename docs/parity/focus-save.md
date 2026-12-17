@@ -6,9 +6,9 @@
 
 层次 | 定位
 --- | ---
-工作区冲突回归 | apps/gpui-viewer/src/workspace/tests.rs:826
-窗口全部保存冲突场景 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:3155
-先检查再提交的入口 | apps/gpui-viewer/src/desktop/drafts.rs:436
+工作区冲突回归 | apps/gpui-viewer/src/workspace/tests.rs:873
+窗口全部保存冲突场景 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:9302
+先检查再提交的入口 | apps/gpui-viewer/src/desktop/drafts.rs:452
 
 在仓库根分别执行：
 
@@ -17,13 +17,13 @@
 
 ## 当前绑定按键的逐焦点复验
 
-官方依据为 [快捷键管理器实录](evidence/official.tsv)，原生画布分发见 apps/gpui-viewer/src/desktop/stage.rs:936。编辑中、手势中及部分修饰键会提前返回。这里只标注画布分支，不能把未定位的按键判为全局缺失；输入区、资源库和时间轴需要单独派发验证。
+官方依据为 [快捷键管理器实录](evidence/official.tsv)，原生画布分发见 apps/gpui-viewer/src/desktop/stage.rs:1605。编辑中、手势中及部分修饰键会提前返回。这里只标注画布分支，不能把未定位的按键判为全局缺失；输入区、资源库和时间轴需要单独派发验证。
 
 函数 | 官方绑定 | 描述 | 原生画布 | 复验条件
 --- | --- | --- | --- | ---
 0002 | CTRL+C | 复制 | canvas_key 有对应路径 | 画布 Ctrl+C → copy_selection；和输入框复制分开复验
 0003 | CTRL+V | 粘贴 | canvas_key 有对应路径 | 画布 Ctrl+V → paste；保存前复核副本坐标、组和关联
-0004 | CTRL+X | 剪切 | 画布未定位独立分支 | 画布无独立 Ctrl+X 分支；先查焦点链，避免把剪切文本当作剪切图层
+0004 | CTRL+X | 剪切 | canvas_key 有对应路径 | 画布 Ctrl+X → cut；核对输入焦点下是否只剪切文本
 0005 | CTRL+A | 全选 | canvas_key 有对应路径 | 仅非 Shift、非按住时调用 marquee；验证隐藏层与锁定层
 0006 | CTRL+SHIFT+A | 取消全选 | 画布未定位独立分支 | Ctrl+A 分支排除 Shift；需确认上层是否接管取消全选
 0007 | CTRL+Z | 撤销 | 画布未定位独立分支 | 分别在输入框有未提交文本、画布和时间轴测试撤销对象
@@ -46,7 +46,7 @@
 0302 | F8 | （组件编辑） 转换为组件 | 画布未定位独立分支 | 多选含控制器对象后转换为组件，核查引用 ID 和撤销
 0304 | CTRL+G | （组件编辑） 组合 | canvas_key 有对应路径 | 画布 Ctrl+G → group_selection；验证锁定或已分组成员
 0305 | CTRL+SHIFT+G | （组件编辑） 取消组合 | canvas_key 有对应路径 | 画布 Ctrl+Shift+G → ungroup；验证还原成员和选区
-0306 | CTRL+SHIFT+V | （组件编辑） 粘贴到当前位置 | canvas_key 有对应路径 | 画布 Ctrl+V 分支不检查 Shift；比较原位与普通粘贴的坐标
-0317 | CTRL+D | （组件编辑） 删除帧 | 画布未定位独立分支 | 时间轴焦点与画布焦点各执行一次，核对删除的是帧还是对象
+0306 | CTRL+SHIFT+V | （组件编辑） 粘贴到当前位置 | canvas_key 有对应路径 | 画布 Ctrl+Shift+V 原位粘贴；官方落点、输入和时间轴焦点待验
+0317 | CTRL+D | （组件编辑） 删除帧 | canvas_key 有对应路径 | 时间轴焦点与画布焦点各执行一次，核对删除的是帧还是对象
 0318 | CTRL+K | （组件编辑） 转换为关键帧 | 画布未定位独立分支 | 普通帧与已有关键帧各测试一次转换
 0319 | CTRL+I | （组件编辑） 插入帧 | 画布未定位独立分支 | 选中多轨插入帧，核对后续关键帧的时间偏移

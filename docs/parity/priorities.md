@@ -48,8 +48,7 @@ P0 | UNKNOWN | FLOW-P05-02 | CocosCreator 发布旋转图集比较 RGBA | 旧表
 P0 | UNKNOWN | FLOW-P06-01 | 合并分支发布核对覆盖优先级 | 旧表仅作检索线索，待双端复验
 P0 | UNKNOWN | FLOW-P06-02 | 独立分支发布检查主干引用 | 旧表仅作检索线索，待双端复验
 P0 | UNKNOWN | PUB-SDK-RUNTIME | BindAll 后创建组件并逐成员回读 | 未找到 Unity.exe；未验实例化
-P1 | MISSING | BASIC-RENAME-SERIAL | 多选名称 # 自动编号 | 多选属性编辑路径不提供名称编号；独立重命名路径另验
-P1 | DIFFERENT | BIND-0306 | CTRL+SHIFT+V （组件编辑） 粘贴到当前位置 | 仅评价画布分发分支，不外推全局或实际落点
+P1 | MISSING | BASIC-RENAME-SERIAL | 多选名称 # 自动编号 | 名称栏 # 语法未支持；Shift+F2 独立批量重命名已验，见 batch_rename_window
 P1 | DIFFERENT | DOC-INIT | 首次打开的默认选区 | 仅对比该样本的查询值；不推断其他状态
 P1 | MATCH | DOC-SELECT | SelectObject 单选字号对象 | 仅对比该样本的查询值；不推断其他状态
 P1 | DIFFERENT | FLOW-T06-01 | 混合帧率第二子实例逐帧坐标 | 四个采样点相差 1px；SDK 与 TestView 分开判定
@@ -65,7 +64,7 @@ P1 | MATCH | PAIR-ORDER | 子项 ID 顺序 | 仅对比该样本的查询值；�
 P1 | MATCH | PAIR-SIZE | 设计尺寸 | 仅对比该样本的查询值；不推断其他状态
 P1 | DIFFERENT | PAIR-WH | 子项宽高 | 仅对比该样本的查询值；不推断其他状态
 P1 | MATCH | PAIR-XY | 设计坐标 | 仅对比该样本的查询值；不推断其他状态
-P1 | PARTIAL | POINTER-CANVAS | 画布右键命令 | 空白处粘贴条件不同；交换、替换、转换待补；在库中显示见 POINTER-REVEAL
+P1 | PARTIAL | POINTER-CANVAS | 画布右键命令 | 空白处粘贴条件不同；交换、替换、转换及定位见各自 POINTER 记录
 P1 | PARTIAL | POINTER-CONTEXT-GROUP | 组合成员鼠标命中 | 官方通过显示对象冒泡，未验证自然重叠命中；原生按文档剪贴板和引用保护置灰
 P1 | PARTIAL | POINTER-CONTEXT-LOCK | 锁定层下的画布命中 | 官方通过显示对象冒泡，未验证自然重叠命中；原生按文档剪贴板和引用保护置灰
 P1 | PARTIAL | POINTER-CONTEXT-STATE | 锁定对象菜单动态置灰 | 官方通过显示对象冒泡，未验证自然重叠命中；原生按文档剪贴板和引用保护置灰
@@ -98,6 +97,10 @@ P1 | PARTIAL | POINTER-REVEAL | 跨包实例右键在库中显示 | 只验 n72 �
 P1 | PARTIAL | POINTER-STAGE-HOVER | 画布与图层双向悬停 | 官方未取轮廓和图层视觉证据，仅校验单个直接子项
 P1 | PARTIAL | POINTER-TAB | 标签页右键关闭 | 单标签关闭右侧原生置灰；官方批量含草稿行为未验
 P1 | PARTIAL | POINTER-TEXT-EXIT | 文本工具悬停及移出 | 只验 n72 或文本按钮的稳定状态；非所有控件和像素时序
+P1 | MATCH | REOPEN-ICON | 跨包按钮图标与内部装载器 | 仅限本样本的保存与官方对象读回；未核对像素、官方选择器或运行时
+P1 | MATCH | REOPEN-ITEM | 列表默认模板和无独立 URL 条目的实例化 | 仅限本样本的保存与官方对象读回；未核对像素、官方选择器或运行时
+P1 | MATCH | REOPEN-MODE | 列表多选模式 | 仅限本样本的保存与官方对象读回；未核对像素、官方选择器或运行时
+P1 | MATCH | REOPEN-SIZE | 关闭列表项自动尺寸 | 仅限本样本的保存与官方对象读回；未核对像素、官方选择器或运行时
 P1 | MATCH | SIZE-COMPONENT-HEIGHT | 组件省略尺寸：高度 | 只验同步查询；未验稳定帧和渲染
 P1 | MATCH | SIZE-COMPONENT-WIDTH | 组件省略尺寸：宽度 | 只验同步查询；未验稳定帧和渲染
 P1 | DIFFERENT | SIZE-EXPLICIT-COMPONENT-WIDTH | 显式尺寸组件：宽度 | 见 inherited-size.md；仅同步查询，稳定帧、保存和渲染分开复验
@@ -118,20 +121,21 @@ P1 | DIFFERENT | SWEEP-WH | 子对象宽高 | 仅指同步模型读取，见 swe
 P1 | DIFFERENT | SWEEP-XY | 子对象坐标 | 仅指同步模型读取，见 sweep.md
 P1 | UNKNOWN | BIND-0002 | CTRL+C 复制 | 仅评价画布分发分支，不外推全局或实际落点
 P1 | UNKNOWN | BIND-0003 | CTRL+V 粘贴 | 仅评价画布分发分支，不外推全局或实际落点
-P1 | UNKNOWN | BIND-0004 | CTRL+X 剪切 | 仅评价画布分发分支，不外推全局或实际落点
+P1 | UNKNOWN | BIND-0004 | CTRL+X 剪切 | 原生样本已验证；待官方同操作对照
 P1 | UNKNOWN | BIND-0005 | CTRL+A 全选 | 注册为全选，官方是否包含隐藏或锁定对象未测；仅确认原生可见对象路径
 P1 | UNKNOWN | BIND-0006 | CTRL+SHIFT+A 取消全选 | 仅评价画布分发分支，不外推全局或实际落点
 P1 | UNKNOWN | BIND-0301 | F4 （组件编辑） 调整设计图层次 | 仅评价画布分发分支，不外推全局或实际落点
 P1 | UNKNOWN | BIND-0302 | F8 （组件编辑） 转换为组件 | 仅评价画布分发分支，不外推全局或实际落点
 P1 | UNKNOWN | BIND-0304 | CTRL+G （组件编辑） 组合 | 仅评价画布分发分支，不外推全局或实际落点
 P1 | UNKNOWN | BIND-0305 | CTRL+SHIFT+G （组件编辑） 取消组合 | 仅评价画布分发分支，不外推全局或实际落点
+P1 | UNKNOWN | BIND-0306 | CTRL+SHIFT+V （组件编辑） 粘贴到当前位置 | 原生样本已验证；待官方同操作对照
 P1 | UNKNOWN | BIND-0317 | CTRL+D （组件编辑） 删除帧 | 仅评价画布分发分支，不外推全局或实际落点
 P1 | UNKNOWN | BIND-0318 | CTRL+K （组件编辑） 转换为关键帧 | 仅评价画布分发分支，不外推全局或实际落点
 P1 | UNKNOWN | BIND-0319 | CTRL+I （组件编辑） 插入帧 | 仅评价画布分发分支，不外推全局或实际落点
-P1 | UNKNOWN | CMD-1 | 剪切 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件
-P1 | UNKNOWN | CMD-10 | 替换元件 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件
+P1 | UNKNOWN | CMD-1 | 剪切 | 原生样本已验证；待官方同操作对照
+P1 | UNKNOWN | CMD-10 | 替换元件 | 原生样本已验证；待官方同操作对照
 P1 | UNKNOWN | CMD-104 | 粘贴到中心位置 | 缺少指定位置参数，仍需核实官方锚点和选区规则
-P1 | UNKNOWN | CMD-105 | 粘贴到当前位置 | 缺少指定位置参数，仍需核实官方锚点和选区规则
+P1 | UNKNOWN | CMD-105 | 粘贴到当前位置 | 原生样本已验证；待官方同操作对照
 P1 | UNKNOWN | CMD-107 | 撤销 | 仅定位触发路径，需比对对象状态与副作用
 P1 | UNKNOWN | CMD-108 | 重做 | 仅定位触发路径，需比对对象状态与副作用
 P1 | UNKNOWN | CMD-11 | 在库中显示 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件
@@ -160,7 +164,7 @@ P1 | UNKNOWN | CMD-21 | 设置为不导出 | 仅定位触发路径，需比对�
 P1 | UNKNOWN | CMD-22 | 更新资源 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件
 P1 | UNKNOWN | CMD-226 | 关闭窗口 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件
 P1 | UNKNOWN | CMD-23 | 取消全选 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件
-P1 | UNKNOWN | CMD-238 | 转换为组件 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件
+P1 | UNKNOWN | CMD-238 | 转换为组件 | 原生样本已验证；待官方同操作对照
 P1 | UNKNOWN | CMD-24 | 在文件管理器中打开 | 快捷键管理器确认功能登记；需实际操作
 P1 | UNKNOWN | CMD-240 | 新建弹出菜单 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件
 P1 | UNKNOWN | CMD-244 | 新建动画 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件
@@ -233,7 +237,7 @@ P1 | UNKNOWN | CMD-7 | 上移一层 | 仅定位触发路径，需比对对象状
 P1 | UNKNOWN | CMD-8 | 下移一层 | 仅定位触发路径，需比对对象状态与副作用
 P1 | UNKNOWN | CMD-89 | 恢复默认布局 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件
 P1 | UNKNOWN | CMD-9 | 移至底层 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件
-P1 | UNKNOWN | FIELD-007afe547d7b50 | ListPropsPanel · defaultItem | 核对默认值、联动条件与实际提交路径
+P1 | UNKNOWN | FIELD-007afe547d7b50 | ListPropsPanel · defaultItem | 原生样本已验证；待官方同操作对照
 P1 | UNKNOWN | FIELD-014d89aca4acf0 | ComPropsPanel · height | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-02116bcde987c1 | Loader3DPropsPanel · playing | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-03504b27da13e7 | BasicPropsInTransPanel · scaleX | 核对默认值、联动条件与实际提交路径
@@ -246,10 +250,10 @@ P1 | UNKNOWN | FIELD-06d3dce7d5fc41 | FrameValuePropsPanel · textValue | 核对
 P1 | UNKNOWN | FIELD-06d43c88dd6145 | ButtonPropsPanel · selected | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-0755eec2e53fd4 | ListPropsPanel · btnAlignBottom | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-07cf0d71a938ec | MarginPropsPanel · clipSoftnessX | 核对默认值、联动条件与实际提交路径
-P1 | UNKNOWN | FIELD-081c997014ad43 | ListItemPropsPanel · icon | 核对默认值、联动条件与实际提交路径
+P1 | UNKNOWN | FIELD-081c997014ad43 | ListItemPropsPanel · icon | 原生样本已验证；待官方同操作对照
 P1 | UNKNOWN | FIELD-08adc8fcd23612 | LabelPropsPanel · volume | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-08d78f72ab38bc | ScrollPropsPanel · maskDisabled | 核对默认值、联动条件与实际提交路径
-P1 | UNKNOWN | FIELD-0967d72a6cc025 | TextEffectPropsPanel · stroke | 核对默认值、联动条件与实际提交路径
+P1 | UNKNOWN | FIELD-0967d72a6cc025 | TextEffectPropsPanel · stroke | 原生样本已验证；待官方同操作对照
 P1 | UNKNOWN | FIELD-0a197d6b6190cf | RelationTypePopup · 12 | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-0a19dd2cd990c2 | FrameValuePropsPanel · py | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-0a9eb1d227a33b | ScrollPropsPanel · floating | 核对默认值、联动条件与实际提交路径
@@ -282,14 +286,14 @@ P1 | UNKNOWN | FIELD-19f0f90524e5ed | GroupPropsPanel · visible | 核对默认�
 P1 | UNKNOWN | FIELD-1a9046de09b9f6 | TextPropsPanel · color | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-1ae252627353d7 | ScrollPropsPanel · scrollBarMarginLeft | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-1bf6f548871224 | ListPropsPanel · selectionController | 核对默认值、联动条件与实际提交路径
-P1 | UNKNOWN | FIELD-1ca3430e3153e9 | ButtonPropsPanel · title | 核对默认值、联动条件与实际提交路径
+P1 | UNKNOWN | FIELD-1ca3430e3153e9 | ButtonPropsPanel · title | 原生样本已验证；待官方同操作对照
 P1 | UNKNOWN | FIELD-1d6fc4c3a7904f | Loader3DPropsPanel · align | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-1d8664761f841d | ComPropsPanel · mask | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-1e2857aa5059d7 | RelationTypePopup · 16 | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-1ec98c42f370c7 | ComPropsPanel · margin | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-1ef26329a2cf04 | GraphPropsPanel · lineSize | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-1fbd33cce551b0 | TextPropsPanel · btnAlignMiddle | 核对默认值、联动条件与实际提交路径
-P1 | UNKNOWN | FIELD-1fee04ab7f6cd5 | TextEffectPropsPanel · strokeColor | 核对默认值、联动条件与实际提交路径
+P1 | UNKNOWN | FIELD-1fee04ab7f6cd5 | TextEffectPropsPanel · strokeColor | 原生样本已验证；待官方同操作对照
 P1 | UNKNOWN | FIELD-20580e27a6c019 | ButtonPropsPanel · selectedIcon | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-2098d4cbeb1cb0 | GearPropsItem · image | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-21d45e534525a1 | LabelPropsPanel · title | 核对默认值、联动条件与实际提交路径
@@ -330,7 +334,7 @@ P1 | UNKNOWN | FIELD-368b405d165e04 | FrameValuePropsPanel · color | 核对默�
 P1 | UNKNOWN | FIELD-36ed2763d551b0 | ControllerEdit_ActionPropsPanel · repeat | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-372fafc3e04e42 | Loader3DPropsPanel · shrinkOnly | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-3774617fde93eb | ScrollPropsPanel · scrollPageMode | 核对默认值、联动条件与实际提交路径
-P1 | UNKNOWN | FIELD-37ad4cbca2fa22 | LoaderPropsPanel · url | 核对默认值、联动条件与实际提交路径
+P1 | UNKNOWN | FIELD-37ad4cbca2fa22 | LoaderPropsPanel · url | 原生样本已验证；待官方同操作对照
 P1 | UNKNOWN | FIELD-3811f97c26e812 | RelationTypePopup · 9 | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-38197df6c9642f | ButtonPropsPanel2 · mode | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-3918088c735422 | TextPropsPanel · text | 核对默认值、联动条件与实际提交路径
@@ -342,12 +346,12 @@ P1 | UNKNOWN | FIELD-3ba07e973a1e91 | ScrollPropsPanel · hzScrollBarRes | 核�
 P1 | UNKNOWN | FIELD-3c219576fdaf13 | TextPropsPanel · clearOnPublish | 文本样式区未定位同名编辑入口；仅识别 XML 或运行时预览不足以通过
 P1 | UNKNOWN | FIELD-3c60cb2f0258d3 | FramePropsPanel · yoyo | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-3c70374f68419a | LoaderPropsPanel · fill | 核对默认值、联动条件与实际提交路径
-P1 | UNKNOWN | FIELD-3ce224847da488 | TextPropsPanel · font | 核对默认值、联动条件与实际提交路径
+P1 | UNKNOWN | FIELD-3ce224847da488 | TextPropsPanel · font | 原生样本已验证；待官方同操作对照
 P1 | UNKNOWN | FIELD-3d434c94e46370 | BasicPropsInTransPanel · rotation | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-3dad0346b140e6 | GroupPropsPanel · width | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-3df7a9a82d64c1 | ImagePropsPanel · brightness | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-3f4b2d0e38cb83 | FrameValuePropsPanel · shakeAmplitude | 核对默认值、联动条件与实际提交路径
-P1 | UNKNOWN | FIELD-3fb696ed526d5b | TextEffectPropsPanel · shadowY | 核对默认值、联动条件与实际提交路径
+P1 | UNKNOWN | FIELD-3fb696ed526d5b | TextEffectPropsPanel · shadowY | 原生样本已验证；待官方同操作对照
 P1 | UNKNOWN | FIELD-413ba4c190995f | FrameValuePropsPanel · sound | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-417e018ec43472 | ComPropsPanel · extentionId | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-41962f83c668c1 | GraphPropsPanel · fillColor | 核对默认值、联动条件与实际提交路径
@@ -360,9 +364,9 @@ P1 | UNKNOWN | FIELD-438479a3338707 | RelationPropsPanel · list | 核对默认�
 P1 | UNKNOWN | FIELD-44063301933ac0 | TextEffectProPropsPanel · faceDilate | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-44513c35fe7e0b | ButtonPropsPanel · titleFontSize | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-446067201f4630 | RelationTypePopup2 · 22 | 核对默认值、联动条件与实际提交路径
-P1 | UNKNOWN | FIELD-4527de6a7248c7 | TextPropsPanel · fontSize | 核对默认值、联动条件与实际提交路径
+P1 | UNKNOWN | FIELD-4527de6a7248c7 | TextPropsPanel · fontSize | 原生样本已验证；待官方同操作对照
 P1 | UNKNOWN | FIELD-453fe119a283c0 | ScrollPropsPanel · footerRes | 核对默认值、联动条件与实际提交路径
-P1 | UNKNOWN | FIELD-454d600f64f02f | TextEffectPropsPanel · shadow | 核对默认值、联动条件与实际提交路径
+P1 | UNKNOWN | FIELD-454d600f64f02f | TextEffectPropsPanel · shadow | 原生样本已验证；待官方同操作对照
 P1 | UNKNOWN | FIELD-46d9a0a6bf3e5c | ListPropsPanel · columnGap | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-47fbe0c9ade11b | LabelPropsPanel · inputEdit | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-481f6c59bbb145 | ComEtcPropsPanel · editCustomProps | 核对默认值、联动条件与实际提交路径
@@ -434,7 +438,7 @@ P1 | UNKNOWN | FIELD-6d22c7ede38a79 | ButtonPropsPanel2 · downEffect | 核对�
 P1 | UNKNOWN | FIELD-6d6970fcfc71e5 | TextPropsPanel · inputEdit | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-6eda05e8d3742e | TextEffectProPropsPanel · stroke | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-6f4f2355d50fb5 | GearPropsItem2 · cond | 核对默认值、联动条件与实际提交路径
-P1 | UNKNOWN | FIELD-6f8dd248d409d1 | ButtonPropsPanel · icon | 核对默认值、联动条件与实际提交路径
+P1 | UNKNOWN | FIELD-6f8dd248d409d1 | ButtonPropsPanel · icon | 原生样本已验证；待官方同操作对照
 P1 | UNKNOWN | FIELD-6f9d15bcb767a7 | FramePropsPanel · curveEdit | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-70506a04bd1c53 | ProgressBarPropsPanel · sound | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-70cb4ef3c27e11 | ComPropsPanel · initName | 核对默认值、联动条件与实际提交路径
@@ -476,7 +480,7 @@ P1 | UNKNOWN | FIELD-87288e18ca4d4a | RelationTypePopup2 · 11 | 核对默认值
 P1 | UNKNOWN | FIELD-87af965c5c90a2 | RelationTypePopup · 2 | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-87bec5bbe864f2 | BasicPropsPanel · minWidth | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-881fb2a1fbe84c | ButtonPropsPanel · titleFontSizeSet | 核对默认值、联动条件与实际提交路径
-P1 | UNKNOWN | FIELD-8887e3470fe31f | TextPropsPanel · singleLine | 文本样式区未定位同名编辑入口；仅识别 XML 或运行时预览不足以通过
+P1 | UNKNOWN | FIELD-8887e3470fe31f | TextPropsPanel · singleLine | 原生样本已验证；待官方同操作对照
 P1 | UNKNOWN | FIELD-895ee7cc3daa5c | RelationPropsItem · sizeRelation | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-89b4483da3c701 | ProgressBarPropsPanel · max | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-8a20b610be879f | GearPropsItem2 · delete | 核对默认值、联动条件与实际提交路径
@@ -497,7 +501,7 @@ P1 | UNKNOWN | FIELD-93baf927c2daaf | ProgressBarPropsPanel · volume | 核对�
 P1 | UNKNOWN | FIELD-9503786b04a370 | ListPropsPanel · overflow2 | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-951683d7627c03 | BasicPropsPanel · y | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-956a5f416c4ae7 | MovieClipPropsPanel · frame | 核对默认值、联动条件与实际提交路径
-P1 | UNKNOWN | FIELD-9696f3c186894d | BasicPropsPanel · aspectLocked | 核对默认值、联动条件与实际提交路径
+P1 | UNKNOWN | FIELD-9696f3c186894d | BasicPropsPanel · aspectLocked | 原生样本已验证；待官方同操作对照
 P1 | UNKNOWN | FIELD-989d0c6eb927be | TextPropsPanel · varsEnabled | 文本样式区未定位同名编辑入口；仅识别 XML 或运行时预览不足以通过
 P1 | UNKNOWN | FIELD-98d90ed7a9d420 | GroupPropsPanel · mainGridIndex | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-98ff437cb5ef29 | LabelPropsPanel · titleFontSize | 核对默认值、联动条件与实际提交路径
@@ -514,7 +518,7 @@ P1 | UNKNOWN | FIELD-a26c53eec81063 | ComboBoxPropsPanel · selectionController 
 P1 | UNKNOWN | FIELD-a371c4ca522347 | BasicPropsPanel · useSourceSize | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-a3c7edd547e4c6 | LoaderPropsPanel · fillClockwise | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-a60f3d8e05fb20 | ComPropsPanel2 · pageController | 核对默认值、联动条件与实际提交路径
-P1 | UNKNOWN | FIELD-a66d2aff12e577 | Loader3DPropsPanel · url | 核对默认值、联动条件与实际提交路径
+P1 | UNKNOWN | FIELD-a66d2aff12e577 | Loader3DPropsPanel · url | 待核对选择、依赖缺失提示和重开
 P1 | UNKNOWN | FIELD-a6f3f6b70b88ce | LabelPropsPanel · titleColor | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-a748800c63c2c6 | ScrollPropsPanel · vtScrollBarRes | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-a83e54a50a0496 | GraphPropsPanel · shapeLocked | 核对默认值、联动条件与实际提交路径
@@ -525,7 +529,7 @@ P1 | UNKNOWN | FIELD-a9bea3e50123cb | SliderPropsPanel · min | 核对默认值�
 P1 | UNKNOWN | FIELD-aaa41991280e79 | Loader3DPropsPanel · loop | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-ab5c1d1dff6e1b | TextEffectProPropsPanel · shadowColor | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-ab8272c3a6388f | RelationTypePopup · 11 | 核对默认值、联动条件与实际提交路径
-P1 | UNKNOWN | FIELD-aba73f19381105 | TextEffectPropsPanel · strokeSize | 核对默认值、联动条件与实际提交路径
+P1 | UNKNOWN | FIELD-aba73f19381105 | TextEffectPropsPanel · strokeSize | 原生样本已验证；待官方同操作对照
 P1 | UNKNOWN | FIELD-abb3abbcea05a9 | MultiSelectionPanel · width | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-ac03cf05c346c0 | GroupPropsPanel · autoSizeDisabled | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-ac2580ba71cda6 | FrameValuePropsPanel · pointY | 核对默认值、联动条件与实际提交路径
@@ -553,7 +557,7 @@ P1 | UNKNOWN | FIELD-bb5a062fe52616 | FrameValuePropsPanel · x | 核对默认�
 P1 | UNKNOWN | FIELD-bb6d2f5b6c59e0 | ListLayoutPropsPanel · scrollItemToViewOnClick | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-bb7a8218c2333f | TreeSettingsPanel · clickToExpand | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-bb8851a303bbd8 | FrameValuePropsPanel · xEnabled | 核对默认值、联动条件与实际提交路径
-P1 | UNKNOWN | FIELD-bbf289a4f47503 | BasicPropsPanel · width | 核对默认值、联动条件与实际提交路径
+P1 | UNKNOWN | FIELD-bbf289a4f47503 | BasicPropsPanel · width | 原生样本已验证；待官方同操作对照
 P1 | UNKNOWN | FIELD-bc16242b9ea5d2 | TransitionPropsPanel · ignoreDisplayController | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-bce97ef0917ded | BasicPropsPanel · minHeight | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-bd8e791f914084 | InfoPropsPanel · icon | 核对默认值、联动条件与实际提交路径
@@ -561,7 +565,7 @@ P1 | UNKNOWN | FIELD-bdc94303f55681 | BasicPropsInTransPanel · skewX | 核对�
 P1 | UNKNOWN | FIELD-bde167437580d5 | ListPropsPanel · repeatY | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-be96dd8b3b9b04 | BasicPropsPanel · showRestrictSize | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-beb7e5702d6cd4 | ListPropsPanel · pageController | 核对默认值、联动条件与实际提交路径
-P1 | UNKNOWN | FIELD-bedde2dee00426 | TextPropsPanel · autoSize | 文本样式区未定位同名编辑入口；仅识别 XML 或运行时预览不足以通过
+P1 | UNKNOWN | FIELD-bedde2dee00426 | TextPropsPanel · autoSize | 原生样本已验证；待官方同操作对照
 P1 | UNKNOWN | FIELD-bf1d7dcc22fef1 | FrameValuePropsPanel · scaleY | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-bf59b38f1f8fd3 | MarginPropsPanel · marginTop | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-c0a04e4ac13fa5 | LoaderPropsPanel · shrinkOnly | 核对默认值、联动条件与实际提交路径
@@ -572,7 +576,7 @@ P1 | UNKNOWN | FIELD-c28f8a5805e3e6 | ComPropsPanel · hitTestSource | 核对默
 P1 | UNKNOWN | FIELD-c2a94a8ad5b8fb | EffectPropsPanel · filterEdit | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-c36a68c5df5fa3 | TreeSettingsPanel · indent | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-c3d7607502fa50 | MarginPropsPanel · clipSoftnessY | 核对默认值、联动条件与实际提交路径
-P1 | UNKNOWN | FIELD-c45868b75e1b61 | BasicPropsPanel · pivotY | 核对默认值、联动条件与实际提交路径
+P1 | UNKNOWN | FIELD-c45868b75e1b61 | BasicPropsPanel · pivotY | 原生样本已验证；待官方同操作对照
 P1 | UNKNOWN | FIELD-c4aff80931e33f | RelationTypePopup2 · 10 | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-c5eb3681f81a7a | MovieClipPropsPanel · color | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-c710a9789ffd9b | FrameValuePropsPanel · transName | 核对默认值、联动条件与实际提交路径
@@ -610,7 +614,7 @@ P1 | UNKNOWN | FIELD-de6ec0727526df | TransitionPropsPanel · autoPlay | 核对�
 P1 | UNKNOWN | FIELD-df9b1a60513eb9 | ComPropsPanel · maxWidth | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-e003d790e83a9d | TransitionPropsPanel · frameRate | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-e008b0d5ccbd8e | EtcPropsPanel · tooltips | 核对默认值、联动条件与实际提交路径
-P1 | UNKNOWN | FIELD-e0446f55b25458 | ListItemPropsPanel · selectedIcon | 核对默认值、联动条件与实际提交路径
+P1 | UNKNOWN | FIELD-e0446f55b25458 | ListItemPropsPanel · selectedIcon | 原生样本已验证；待官方同操作对照
 P1 | UNKNOWN | FIELD-e0870d55055ea4 | FilterPropsPanel · reset | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-e192b1fbdf38e2 | GraphPropsPanel · startAngle | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-e1b065c84c0127 | Loader3DPropsPanel · frame | 核对默认值、联动条件与实际提交路径
@@ -626,14 +630,14 @@ P1 | UNKNOWN | FIELD-e55b4a686c0c53 | ComPropsPanel · opaque | 核对默认值�
 P1 | UNKNOWN | FIELD-e67f0ff5b5564a | InputPropsPanel · maxLength | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-e7a1db2d417f28 | ImagePropsPanel · flipVT | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-e8cf44afe7f6c3 | GearPropsPanel · list | 核对默认值、联动条件与实际提交路径
-P1 | UNKNOWN | FIELD-e8f48b58da0d63 | ListPropsPanel · selectionMode | 核对默认值、联动条件与实际提交路径
+P1 | UNKNOWN | FIELD-e8f48b58da0d63 | ListPropsPanel · selectionMode | 原生样本已验证；待官方同操作对照
 P1 | UNKNOWN | FIELD-e8fc2872577d0e | FrameValuePropsPanel · alpha | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-e8fd1e970e1861 | GroupPropsPanel · advanced | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-e905f72c924ff1 | ButtonPropsPanel · volume | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-e993387a4bacab | FrameValuePropsPanel · skewX | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-ea202532f20833 | ComboBoxPropsPanel · sound | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-ec3337678790f1 | FilterPropsPanel · paste | 核对默认值、联动条件与实际提交路径
-P1 | UNKNOWN | FIELD-ec69d6ea4289ac | BasicPropsPanel · pivotX | 核对默认值、联动条件与实际提交路径
+P1 | UNKNOWN | FIELD-ec69d6ea4289ac | BasicPropsPanel · pivotX | 原生样本已验证；待官方同操作对照
 P1 | UNKNOWN | FIELD-ec7dfd61b33a45 | EtcPropsPanel · customData | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-ec9ee59cfdb495 | RelationTypePopup · 7 | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-ed7500c91868ff | GearPropsItem · controller | 核对默认值、联动条件与实际提交路径
@@ -653,7 +657,7 @@ P1 | UNKNOWN | FIELD-f65b9223a526b3 | SliderPropsPanel2 · wholeNumbers | 核对
 P1 | UNKNOWN | FIELD-f685781dce53f3 | GroupPropsPanel · columnGap | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-f69a407c523e41 | ListPropsPanel · repeatX | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-f6cd51c0ca4de5 | FilterPropsPanel · contrast | 核对默认值、联动条件与实际提交路径
-P1 | UNKNOWN | FIELD-f744bcb04b0421 | BasicPropsPanel · height | 核对默认值、联动条件与实际提交路径
+P1 | UNKNOWN | FIELD-f744bcb04b0421 | BasicPropsPanel · height | 原生样本已验证；待官方同操作对照
 P1 | UNKNOWN | FIELD-f7eb6ba0b95741 | RelationTypePopup · 23 | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-f88e9057805ff5 | ListItemPropsPanel · list | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-f89e8d15b67fb1 | SliderPropsPanel2 · changeOnClick | 核对默认值、联动条件与实际提交路径
@@ -666,7 +670,7 @@ P1 | UNKNOWN | FIELD-f9fa7693d651da | TextInputPanel · title | 核对默认值�
 P1 | UNKNOWN | FIELD-fa45a991ca7dcf | GraphPropsPanel · type | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-fb733cb1a873e8 | FrameValuePropsPanel · selectPivot | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-fb9f68c2ec10f0 | TextPropsPanel · letterSpacing | 核对默认值、联动条件与实际提交路径
-P1 | UNKNOWN | FIELD-fbbe993fc8b08e | TextEffectPropsPanel · shadowX | 核对默认值、联动条件与实际提交路径
+P1 | UNKNOWN | FIELD-fbbe993fc8b08e | TextEffectPropsPanel · shadowX | 原生样本已验证；待官方同操作对照
 P1 | UNKNOWN | FIELD-fbff6388e57021 | RelationLabel · title | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-fcb2a00a889b87 | ComPropsPanel · minHeight | 核对默认值、联动条件与实际提交路径
 P1 | UNKNOWN | FIELD-fce8dae799ad87 | FrameValuePropsPanel · y | 核对默认值、联动条件与实际提交路径
@@ -712,8 +716,8 @@ P1 | UNKNOWN | FLOW-I04-01 | 设置四个不同圆角后核对顶点顺序 | 旧
 P1 | UNKNOWN | FLOW-I04-02 | 调整描边颜色时保留透明度 | 旧表仅作检索线索，待双端复验
 P1 | UNKNOWN | FLOW-I05-01 | 删除多边形顶点至最小数量 | 旧表仅作检索线索，待双端复验
 P1 | UNKNOWN | FLOW-I05-02 | 锁住顶点后修改坐标 | 旧表仅作检索线索，待双端复验
-P1 | UNKNOWN | FLOW-I06-01 | 替换 Loader 来源后核对 URL | 旧表仅作检索线索，待双端复验
-P1 | UNKNOWN | FLOW-I06-02 | 切换嵌套实例初始控制器页 | 旧表仅作检索线索，待双端复验
+P1 | UNKNOWN | FLOW-I06-01 | 替换 Loader 来源后核对 URL | 原生样本已验证；待官方同操作对照
+P1 | UNKNOWN | FLOW-I06-02 | 切换嵌套实例初始控制器页 | 原生样本已验证；待官方同操作对照
 P1 | UNKNOWN | FLOW-I07-01 | 复制列表项后单独修改其标题 | 旧表仅作检索线索，待双端复验
 P1 | UNKNOWN | FLOW-I07-02 | 树折叠后重开检查深度 | 旧表仅作检索线索，待双端复验
 P1 | UNKNOWN | FLOW-I07-03 | 更换默认项目后验证已有覆盖值 | 原生相邻行为有证据，需按该步骤单独对照

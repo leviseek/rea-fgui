@@ -1,5 +1,17 @@
 # 采集与复验
 
+## 资源与检查器（9a28c39）
+
+在仓库根执行以下命令。第一条新建隔离工程并启动官方编辑器，后两条仅派发 GPUI 进程内事件。
+
+```bash
+python scripts/gpui_p0_reopen.py D:/ai-work/fgui-agent/FairyGUI-Editor/ui --resources
+cargo test --locked --offline --manifest-path apps/gpui-viewer/Cargo.toml -- --ignored --test-threads=1 component_path_window inspector_text_effects_window inspector_special_window inline_properties_window instance_controls_window batch_rename_window grid_draft_manager_window batch_grid_autosave_window grid_bulk_migration_window batch_skin_window
+cargo test --locked --offline --manifest-path apps/gpui-viewer/Cargo.toml -- --ignored --test-threads=1 mouse_ux_window
+```
+
+同一次运行的 assets/Builder/basic/RefreshButton.xml 与 official.tsv 分别存为 evidence/resources-native.xml 和 evidence/resources-official.tsv。脚本通过 Workspace 保存，官方插件使用内部装载器 URL 和实际列表子项回读，不依赖同名文件。仅这四条保存值按同样本 E4 判断，不外推到像素和选择器操作。替换元件窗口另需下文的 REA_PARITY_POINTER 隔离副本。
+
 ## 鼠标交互
 
 复杂提取：隔离工程分别运行 `--extract-group nested`、`--extract-group horizontal`、`--extract-group vertical`、`--extract-transform rotate`、`--extract-transform scale`。组布局需 advanced=true。原生用未修改 --handles 副本，运行 extract_nested_group_window、extract_horizontal_group_window、extract_vertical_group_window、extract_rotation_window、extract_scale_window，核对父子 XML、坐标、关联、布局与变换，含撤销重做和重开。纵向组的第二个成员与 n86 重叠，窗口回放在第一成员上右击，核对组 ID。

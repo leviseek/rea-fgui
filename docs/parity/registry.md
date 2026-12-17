@@ -3,8 +3,8 @@
 函数 ID | 官方登记描述 | 当前快捷键 | 命令候选 | 原生复验线索
 --- | --- | --- | --- | ---
 0002 | 复制 | CTRL+C | CMD-2 | Ctrl+C 调用 copy_selection
-0003 | 粘贴 | CTRL+V | CMD-3 | Ctrl+V 调用当前文档 paste
-0004 | 剪切 | CTRL+X | CMD-1 | canvas_key 没有 Ctrl+X 分支，需排查上层绑定
+0003 | 粘贴 | CTRL+V | CMD-3 | Ctrl+V → paste，可跨组件、跨包
+0004 | 剪切 | CTRL+X | CMD-1 | Ctrl+X → cut → cut_selection
 0005 | 全选 | CTRL+A | CMD-5 | 仅全选画布可见对象，隐藏/锁定待验
 0006 | 取消全选 | CTRL+SHIFT+A | CMD-23 | Ctrl+A 分支明确排除 Shift；画布无独立取消全选分支
 0007 | 撤销 | CTRL+Z | CMD-107 | 待复验
@@ -55,7 +55,7 @@
 0303 | （组件编辑） 替换元件 | 未绑定 | CMD-10 | 待复验
 0304 | （组件编辑） 组合 | CTRL+G | CMD-362 | Ctrl+G 调用 group_selection
 0305 | （组件编辑） 取消组合 | CTRL+SHIFT+G | CMD-363 | Ctrl+Shift+G 调用 ungroup
-0306 | （组件编辑） 粘贴到当前位置 | CTRL+SHIFT+V | CMD-105 | Ctrl+V 分支不检查 Shift，固定偏移粘贴
+0306 | （组件编辑） 粘贴到当前位置 | CTRL+SHIFT+V | CMD-105 | Ctrl+Shift+V → paste-in-place，跨组件保留坐标
 0308 | （组件编辑） 左对齐 | 未绑定 | CMD-364 | 待复验
 0309 | （组件编辑） 左右居中对齐 | 未绑定 | CMD-365 | 待复验
 0310 | （组件编辑） 右对齐 | 未绑定 | CMD-366 | 待复验
@@ -67,6 +67,6 @@
 0316 | （组件编辑） 表格排列 | 未绑定 | CMD-310 | 待复验
 0320 | （组件编辑） 均匀行距 | 未绑定 | CMD-436 | 待复验
 0321 | （组件编辑） 均匀列距 | 未绑定 | CMD-139 | 待复验
-0317 | （组件编辑） 删除帧 | CTRL+D | 待查 | 画布分发未见 Ctrl+D，另核对时间轴焦点
+0317 | （组件编辑） 删除帧 | CTRL+D | 待查 | 画布 Ctrl+D 复制副本，另核对时间轴焦点
 0318 | （组件编辑） 转换为关键帧 | CTRL+K | 待查 | 画布分发未见 Ctrl+K，另核对时间轴焦点
 0319 | （组件编辑） 插入帧 | CTRL+I | 待查 | 画布分发未见 Ctrl+I，另核对时间轴焦点

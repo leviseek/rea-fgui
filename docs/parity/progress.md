@@ -1,4 +1,11 @@
-# 嵌套组、布局组与变换提取：802 → 807 条
+# 2026-12-18：检查器、资源选择和画布快捷键（9a28c39）
+
+- 原 807 个调查 ID 保留。新增 4 个仅针对官方重开读值的 MATCH：REOPEN-ICON、REOPEN-ITEM、REOPEN-MODE、REOPEN-SIZE。对照 [GPUI 保存的 XML](evidence/resources-native.xml) 与 [FairyGUI 6.1.4 同副本对象读回](evidence/resources-official.tsv)。查看 [逐项证据](decisions.md)。
+- BIND-0306 从 DIFFERENT 转回 UNKNOWN。原生已有独立原位粘贴，跨组件、缩放 1.5、撤销重做后坐标仍为 0,0；官方只取得快捷键登记，待同手势对照。普通粘贴与居中粘贴另验。
+- 原生单侧窗口复验：component_path_window、mouse_ux_window 覆盖原位粘贴及剪切；inline_properties_window、inspector_special_window、inspector_text_effects_window 覆盖原位编辑、比例联动、轴心、字体、描边与阴影；instance_controls_window 覆盖按钮覆盖、Loader 图片来源、列表模板及两种条目图标，包括跨包同名资源和解绑。batch_rename_window、batch_skin_window、grid_draft_manager_window、batch_grid_autosave_window、grid_bulk_migration_window 分别复查批量命名、换肤、草稿管理、自动恢复和迁移。11 项均通过（鼠标测试单独复跑）。仅原生证据的项目继续待对照。
+- 此前同版本 replace_instance_window、replace_button_window、replace_bindings_window 在隔离工程通过；extract_component_window 的历史证据见[转换记录](evidence/extract-native.txt)。窗口通过不代表官方选择器交互、运行时或像素一致。P07 按主干 Unity C# 发布与编译证据修正为部分支持。
+
+## 历史：嵌套组、布局组与变换提取：802 → 807 条
 
 - [官方五组](evidence/extract-advanced-official.tsv) / [原生窗口](evidence/extract-advanced-native.txt)：保留双层组、横向列间距 11 及纵向行间距 5。n76 单独旋转 30° 或缩放 1.5,2 时，均按未变换尺寸提取到 125×44，保留局部坐标 83,24 和变换属性。仅验证这些样本，未验运行时重排与最终像素。均为 PARTIAL。
 - workspace 236 通过、2 忽略；GPUI 135 通过、38 忽略；另 24 项专项测试通过。

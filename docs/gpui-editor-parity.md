@@ -1,6 +1,6 @@
 # GPUI 原生版与 FairyGUI Editor 功能对齐表
 
-[原子审计、证据与复验队列](parity/README.md) · 下面的 68 行保留作历史索引，不能直接按行统计通过率。
+[原子审计、证据与复验队列](parity/README.md) · 下面的 70 行保留作历史索引，不能直接按行统计通过率。
 
 基线：2026-12-16，REA `eddf45c`，Windows，加载本机 Builder / Basic 皮肤。适用于 [rea-gpui-editor](../apps/gpui-viewer/Cargo.toml)。[浏览器版对齐表](editor-parity.md) 与 [共享内核记录](STATUS.md) 分开维护。
 
@@ -68,7 +68,7 @@
 | C08 | 剪贴板 | Ctrl+C / Ctrl+V / Ctrl+Shift+V | 部分 | 文档 | 待 | 同一工程跨组件、跨包复制，保留组与选区内关联；普通粘贴按目标组件逐次偏移 10px，原位粘贴不计次。跨组件拒绝循环引用、缺失的关联目标和源控制器绑定。`clipboard_cross_package_checks_cycles_and_preserves_resource_and_relation`、`component_path_window`。`group_copy_paste_keeps_members_together` 画布与显示列表右键支持剪切（Ctrl+X）、复制副本（Ctrl+D，保留原剪贴板）、阵列复制（Shift+D，原件占首格，多选或闭合组整体复制，逐行或逐列、支持负间距，独立重映射组和关联；最多新增 512 个对象，组内编辑时禁用，实时预览、一步撤销；`array_copy_window`、`array_copy_keeps_group_and_relation_local_to_each_cell`）、批量锁定/解锁、隐藏/显示、进入组件及定位源资源；新增操作仅原生验证。`mouse_ux_window`、`selection_flags_restore_mixed_values_and_keep_gear_protection` |
 | C09 | 对齐 / 等距 / 同宽高 / 排列 | 对象工具栏 | 有 | 文档 | 待 | 单选相对组件，等距需至少三个对象。`same_size_and_grid_one_step` |
 | C10 | 网格显示、网格吸附、标尺、持久参考线 | 视图 → 网格设置（Ctrl+Alt+G）、显示网格、网格吸附、标尺与参考线（Ctrl+R） | 部分 | — | 待 | 网格间距 1–1024 设计像素，显示与吸附独立，移动按选框左上角、缩放按拖动边吸附。小于 5 屏幕像素时取最近目标，等距时参考线、对象/画布对齐、等间距、网格依次优先。网格按工程与分支保存，参考线再按包与组件隔离（`~/.rea/gpui-canvas-v1/`）；从上/左标尺拖出，拖回原标尺删除，隐藏后暂停参考线吸附。仅原生验证，官方待复验。 |
-| C11 | 替换元素 / 转组件 / 转位图 | 组件实例右键 → 替换元件 | 部分 | 文档 | 待 | 共用资源选择器（见 I06），排除自身和原来源，校验循环、按钮覆盖和控制器绑定。转组件、转位图待查。 |
+| C11 | 替换元素 / 转组件 / 转位图 | 组件实例右键 → 替换元件 | 部分 | 文档 | 待 | 共用资源选择器（见 I06），排除自身和原来源，校验循环、按钮覆盖和控制器绑定。右键转换为组件已覆盖嵌套组、布局组和变换样本（见 [提取记录](parity/progress.md)）；转位图待查。 |
 
 ## 4. 检查器、控制器与关联
 
@@ -124,7 +124,7 @@
 | P04 | 发布设置 | 文件 → 发布设置 | 部分 | 设置 | — | 范围和内容可记入 `.rea-publish-options`；官方设置全页签待核。`publish_options_reload_and_protect_changes` |
 | P05 | 发布当前包 / 全部包 / 仅定义 | 文件菜单；顶栏当前包定义 | 有 | 产物 | — | 先保存文档；从磁盘生成并读回定义。`p1_official_ui_packages` 覆盖 Unity / CocosCreator 两种工程的单包、全部包、完整和仅定义。 |
 | P06 | 活跃分支发布 | 分支窗口 → 发布 | 部分 | 产物 | — | 覆盖主干但不修改主干文件；多分支无主干资源需官方样本。`p1_branch_matches_official_definition_and_atlas` 对照 dev 合并发布基准。 |
-| P07 | 发布时生成代码 | 原生发布流程 | 缺 | — | — | [原生发布说明](../README.md) 明确暂不生成代码。 |
+| P07 | 发布时生成代码 | 主干 Unity 发布 | 部分 | 产物 | — | [发布对照](parity/modules/P.md)：支持 C# 生成及 SDK 编译；Binder 顺序、新目录与旧文件处理存在差异，运行时待验。 |
 
 ## 7. 复验与更新
 

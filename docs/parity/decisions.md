@@ -33,7 +33,6 @@ FLOW-P05-01 | Unity 发布时比较定义字节 | MATCH | E4/E4 | evidence/publi
 FLOW-P05-03 | 仅发布定义时核对旧图集时间戳 | MATCH | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；仅检查上一次完整输出，目录策略另计
 FLOW-P07-01 | 启用代码生成并核对输出文件与类名 | MATCH | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；逐类正文及注册集合；不含注册顺序、SDK 编译和运行时
 FLOW-P07-02 | 修改组件名后检查旧代码处理策略 | DIFFERENT | E4/E4 | evidence/rename.json | evidence/rename.json | 仅 Unity Basic 发布产物；XYInput → XYRenamed；不可叠加复制
-BIND-0306 | CTRL+SHIFT+V （组件编辑） 粘贴到当前位置 | DIFFERENT | E3/E2 | evidence/official.tsv | apps/gpui-viewer/src/desktop/stage.rs:936 | E3 只证明快捷键注册，GPUI 侧仅限定 canvas_key 分发路径
 PAIR-COUNT | 子项数 | MATCH | E4/E4 | evidence/official.tsv | evidence/native.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
 PAIR-SIZE | 设计尺寸 | MATCH | E4/E4 | evidence/official.tsv | evidence/native.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
 PAIR-DIRTY | 初始脏标记 | MATCH | E4/E4 | evidence/official.tsv | evidence/native.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
@@ -59,7 +58,7 @@ SIZE-EXPLICIT-TEXT-HEIGHT | 显式尺寸普通文本：高度 | DIFFERENT | E4/E
 SIZE-EXPLICIT-RICH-WIDTH | 显式尺寸富文本：宽度 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | SWEEP-WH 子项，样本可交叠；不计作新增差异对象
 SIZE-EXPLICIT-RICH-HEIGHT | 显式尺寸富文本：高度 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | SWEEP-WH 子项，样本可交叠；不计作新增差异对象
 SIZE-EXPLICIT-GRAPH-WIDTH | 显式尺寸图形：宽度 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | SWEEP-WH 子项，样本可交叠；不计作新增差异对象
-BASIC-RENAME-SERIAL | 多选名称 # 自动编号 | MISSING | E1/E2 | PROPERTIES-49e6610ef39683 | apps/gpui-viewer/src/workspace/attributes.rs:11 | 官方依据为控件提示，尚未实机点击
+BASIC-RENAME-SERIAL | 多选名称 # 自动编号 | MISSING | E1/E2 | PROPERTIES-49e6610ef39683 | apps/gpui-viewer/src/workspace/attributes.rs:249 | 官方依据为控件提示，尚未实机点击
 PUB-DESC-BYTES | 仅定义发布字节 | MATCH | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；仅定义模式也与完整定义相同
 PUB-ATLAS-RGBA | 完整图集 RGBA 摘要 | MATCH | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；1024×512，PNG 解码后逐通道 SHA-256
 PUB-ATLAS-PNG | PNG 文件字节 | DIFFERENT | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；仅文件编码不同，不推断像素损失
@@ -122,3 +121,7 @@ POINTER-EXTRACT-SCALE | 缩放实例转换为组件 | PARTIAL | E3/E3 | evidence
 MENU-assets-ADD | 注册资源命令 | MATCH | E4/E4 | evidence/assets-menu.tsv | evidence/assets-menu.tsv | 官方 Invoke 与原生 click；未核对鼠标入口或卸载后菜单外观
 MENU-assets-ARG | 菜单回调参数 | MATCH | E4/E4 | evidence/assets-menu.tsv | evidence/assets-menu.tsv | 官方 Invoke 与原生 click；未核对鼠标入口或卸载后菜单外观
 MENU-assets-REMOVE | 撤销菜单注册 | MATCH | E4/E4 | evidence/assets-menu.tsv | evidence/assets-menu.tsv | 官方 Invoke 与原生 click；未核对鼠标入口或卸载后菜单外观
+REOPEN-ICON | 跨包按钮图标与内部装载器 | MATCH | E4/E4 | evidence/resources-official.tsv | evidence/resources-native.xml | 仅限本样本的保存与官方对象读回；未核对像素、官方选择器或运行时
+REOPEN-ITEM | 列表默认模板和无独立 URL 条目的实例化 | MATCH | E4/E4 | evidence/resources-official.tsv | evidence/resources-native.xml | 仅限本样本的保存与官方对象读回；未核对像素、官方选择器或运行时
+REOPEN-MODE | 列表多选模式 | MATCH | E4/E4 | evidence/resources-official.tsv | evidence/resources-native.xml | 仅限本样本的保存与官方对象读回；未核对像素、官方选择器或运行时
+REOPEN-SIZE | 关闭列表项自动尺寸 | MATCH | E4/E4 | evidence/resources-official.tsv | evidence/resources-native.xml | 仅限本样本的保存与官方对象读回；未核对像素、官方选择器或运行时

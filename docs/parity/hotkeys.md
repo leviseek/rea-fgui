@@ -3,8 +3,8 @@
 ID | 按键 | 功能 | 自定义 | 原生画布线索
 --- | --- | --- | --- | ---
 0002 | CTRL+C | 复制 | false | Ctrl+C 调用 copy_selection
-0003 | CTRL+V | 粘贴 | false | Ctrl+V 调用当前文档 paste
-0004 | CTRL+X | 剪切 | false | canvas_key 没有 Ctrl+X 分支，需排查上层绑定
+0003 | CTRL+V | 粘贴 | false | Ctrl+V → paste，可跨组件、跨包
+0004 | CTRL+X | 剪切 | false | Ctrl+X → cut → cut_selection
 0005 | CTRL+A | 全选 | false | 仅全选画布可见对象，隐藏/锁定待验
 0006 | CTRL+SHIFT+A | 取消全选 | false | Ctrl+A 分支明确排除 Shift；画布无独立取消全选分支
 0007 | CTRL+Z | 撤销 | false | 待查
@@ -55,7 +55,7 @@ ID | 按键 | 功能 | 自定义 | 原生画布线索
 0303 | — | （组件编辑） 替换元件 | false | 待查
 0304 | CTRL+G | （组件编辑） 组合 | false | Ctrl+G 调用 group_selection
 0305 | CTRL+SHIFT+G | （组件编辑） 取消组合 | false | Ctrl+Shift+G 调用 ungroup
-0306 | CTRL+SHIFT+V | （组件编辑） 粘贴到当前位置 | false | Ctrl+V 分支不检查 Shift，固定偏移粘贴
+0306 | CTRL+SHIFT+V | （组件编辑） 粘贴到当前位置 | false | Ctrl+Shift+V → paste-in-place，跨组件保留坐标
 0308 | — | （组件编辑） 左对齐 | false | 待查
 0309 | — | （组件编辑） 左右居中对齐 | false | 待查
 0310 | — | （组件编辑） 右对齐 | false | 待查
@@ -67,6 +67,6 @@ ID | 按键 | 功能 | 自定义 | 原生画布线索
 0316 | — | （组件编辑） 表格排列 | false | 待查
 0320 | — | （组件编辑） 均匀行距 | false | 待查
 0321 | — | （组件编辑） 均匀列距 | false | 待查
-0317 | CTRL+D | （组件编辑） 删除帧 | false | 画布分发未见 Ctrl+D，另核对时间轴焦点
+0317 | CTRL+D | （组件编辑） 删除帧 | false | 画布 Ctrl+D 复制副本，另核对时间轴焦点
 0318 | CTRL+K | （组件编辑） 转换为关键帧 | false | 画布分发未见 Ctrl+K，另核对时间轴焦点
 0319 | CTRL+I | （组件编辑） 插入帧 | false | 画布分发未见 Ctrl+I，另核对时间轴焦点

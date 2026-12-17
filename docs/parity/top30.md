@@ -18,7 +18,7 @@
 14 | FLOW-T06-01 | DIFFERENT | 子动画边界抖动 | 按严格记录核对两组第二子实例，禁止容差替代
 15 | DOC-INIT | DIFFERENT | 无选择时插件误改首层 | 同一 TextPropsPanel 双端记录首次打开和下一帧选区
 16 | MENU-assets | MATCH | 官方资源菜单插件加载失败 | 原版脚本 GetSubMenu('assets') 后注册临时项
-17 | BIND-0306 | DIFFERENT | 原位置复制可能产生偏移 | 同一选区复制两次，改变缩放并记录两个落点
+17 | BIND-0306 | UNKNOWN | 原位粘贴跨焦点行为待核 | 原生跨组件原位已验；官方在两档缩放下比较普通与原位粘贴坐标，并复测输入框焦点
 18 | BIND-0006 | UNKNOWN | 取消选择后操作误作用于旧对象 | 多选后聚焦画布按 Ctrl+Shift+A，读取选区 ID
 19 | CMD-104 | UNKNOWN | 居中粘贴锚点不清楚 | 画布平移后比较组件中心与视口中心
 20 | CMD-178 | UNKNOWN | 缺少模板会增加手工装配成本 | 创建滚动条并检查 grip、bar 和扩展类型

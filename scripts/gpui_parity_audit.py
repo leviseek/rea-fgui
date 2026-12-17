@@ -94,7 +94,7 @@ def scan(editor,locales):
             if not over:annotations=[]
     # The old grid is an index of evidence, never a list of passed assertions.
     for n,line in enumerate(read(ROOT/'docs/gpui-editor-parity.md').splitlines(),1):
-        if re.match(r'^\| [A-Z]\d\d ',line):
+        if re.match(r'^\| [A-Z]\d\d[a-z]? ',line):
             key,title,entry,state,*details=[s.strip() for s in line.strip('|').split('|')]
             tables['legacy'].append(dict(id=key,title=title,entry=entry,previous=state,source='docs/gpui-editor-parity.md',line=n,notes=' | '.join(details)))
     source=read(NATIVE/'desktop/official.rs')

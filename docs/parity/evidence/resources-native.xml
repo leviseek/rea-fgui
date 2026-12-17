@@ -1,0 +1,9 @@
+<component size="200,100">
+  <displayList>
+    <component id="n1" name="sourceButton" src="au3n4b" pkg="nk9ejx23" fileName="Button/IconButton.xml" xy="8,8">
+      <Button icon="ui://nk9ejx23gcza19"/></component>
+    <list id="n2" name="choices" xy="40,8" size="150,80" defaultItem="ui://nk9ejx23au3n6q" selectionMode="multiple" autoItemSize="false">
+      <item title="Sample"/>
+    </list>
+  </displayList>
+</component>

@@ -1299,6 +1299,103 @@ async fn batch_grid_draft_window(cx: &mut gpui::TestAppContext) {
 }
 #[gpui::test]
 #[ignore = "requires Builder UI"]
+async fn batch_grid_autosave_window(cx: &mut gpui::TestAppContext) {
+    let temp = tempfile::tempdir().unwrap();
+    let assets = temp.path().join("assets/Basic");
+    fs::create_dir_all(&assets).unwrap();
+    let registry = assets.join("package.xml");
+    let original = r#"<packageDescription id="abcdefgh"><resources><image id="a" name="a.png" path="/"/><image id="b" name="b.png" path="/"/><image id="c" name="c.png" path="/" scale="9grid" scale9grid="2,2,12,12"/><image id="d" name="d.png" path="/"/></resources></packageDescription>"#;
+    fs::write(&registry, original).unwrap();
+
+    for (i, name) in ["a.png", "b.png", "c.png", "d.png"].into_iter().enumerate() {
+        image::RgbaImage::from_fn(16, 16, |x, y| {
+            image::Rgba([
+                if i > 0 && x == 2 && y == 8 { 255 } else { 0 },
+                30,
+                70,
+                if i >= 2 && y == 2 && x == 8 { 0 } else { 255 },
+            ])
+        })
+        .save(assets.join(name))
+        .unwrap();
+    }
+    let project = fgui_model::Project::open(temp.path())
+        .unwrap()
+        .with_journal_dir(temp.path().join("logs"));
+    let (editor, cx) =
+        cx.add_window_view(|window, cx| Editor::new(Workspace::editor(project), window, cx));
+    cx.simulate_resize(size(px(1320.), px(800.)));
+    cx.run_until_parked();
+    let click = |cx: &mut gpui::VisualTestContext, id: &'static str| {
+        let pt = cx
+            .debug_bounds(id)
+            .unwrap_or_else(|| panic!("missing {id}"))
+            .center();
+        cx.simulate_click(pt, Modifiers::default());
+        cx.run_until_parked();
+    };
+
+    editor.update_in(cx, |s, w, cx| s.begin_grids(vec![0, 1, 2, 3], w, cx));
+    cx.run_until_parked();
+
+    let changes =
+        |cx: &mut gpui::VisualTestContext| editor.read_with(cx, |s, cx| s.grid_changes(cx));
+
+    let advance = |cx: &mut gpui::VisualTestContext, ms| {
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(ms));
+        cx.run_until_parked();
+    };
+    let count =
+        |cx: &mut gpui::VisualTestContext| editor.read_with(cx, |s, _| s.ws.grid_recovery_count());
+    let manual = changes(cx);
+    click(cx, "grids-stash");
+    click(cx, "grid-mark-3");
+    advance(cx, 900);
+    click(cx, "grids-true");
+    advance(cx, 900);
+    assert_eq!(count(cx), 0);
+    advance(cx, 800);
+    assert_eq!(count(cx), 1);
+    let saved = changes(cx);
+    assert_ne!(manual, saved);
+    editor.update_in(cx, |s, w, cx| {
+        let project = fgui_model::Project::open(temp.path())
+            .unwrap()
+            .with_journal_dir(temp.path().join("logs"));
+        *s = Editor::new(Workspace::editor(project), w, cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    editor.read_with(cx, |s, _| assert_eq!(s.grid_recoveries, 1));
+    click(cx, "grid-drafts");
+    let index = editor.read_with(cx, |s, _| {
+        s.ws.grid_draft_list()
+            .unwrap()
+            .iter()
+            .position(|(_, scope, _)| scope.starts_with("auto-"))
+            .unwrap()
+    });
+    click(
+        cx,
+        if index == 0 {
+            "grid-resume-task-0"
+        } else {
+            "grid-resume-task-1"
+        },
+    );
+    assert_eq!(changes(cx), saved);
+    click(cx, "grids-cancel");
+    advance(cx, 2000);
+    assert_eq!(count(cx), 0);
+    click(cx, "grid-drafts");
+    click(cx, "grid-resume-task-0");
+    assert_eq!(changes(cx), manual);
+    click(cx, "grids-cancel");
+    assert_eq!(fs::read_to_string(&registry).unwrap(), original);
+}
+#[gpui::test]
+#[ignore = "requires Builder UI"]
 async fn batch_grid_history_window(cx: &mut gpui::TestAppContext) {
     let temp = tempfile::tempdir().unwrap();
     let assets = temp.path().join("assets/Basic");

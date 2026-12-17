@@ -1,9 +1,12 @@
 //! Browse checkpoints without depending on the active resource selection.
 mod conflicts;
+mod organize;
 use super::*;
 pub(super) use conflicts::Partial;
 use std::collections::HashMap;
 struct TaskRow {
+    modified: Option<std::time::SystemTime>,
+    search: String,
     package: String,
     scope: String,
     value: Value,
@@ -122,6 +125,7 @@ impl TaskRow {
     }
 }
 pub(in crate::desktop) struct Manager {
+    tools: organize::Tools,
     review: Option<conflicts::Review>,
     rows: Vec<TaskRow>,
     message: String,
@@ -139,8 +143,10 @@ impl Editor {
         match self.ws.grid_draft_list() {
             Err(e) => message = e,
             Ok(values) => {
-                for (package, scope, value) in values {
+                for (modified, package, scope, value) in values {
                     let mut row = TaskRow {
+                        modified,
+                        search: String::new(),
                         label: package.clone(),
                         package,
                         scope,
@@ -153,6 +159,7 @@ impl Editor {
                         Ok(check) => checks.push((rows.len(), check)),
                         Err(e) => row.conflict = Some(e),
                     }
+                    row.index_task();
                     rows.push(row);
                 }
             }
@@ -185,7 +192,14 @@ impl Editor {
                 });
             })
         });
+        self.grid_recoveries = rows.iter().filter(|r| r.scope.starts_with("auto-")).count();
+        let tools = self
+            .grid_manager
+            .take()
+            .map(|m| m.tools)
+            .unwrap_or_else(|| organize::Tools::new(cx));
         self.grid_manager = Some(Manager {
+            tools,
             rows,
             review: None,
             message,
@@ -202,6 +216,8 @@ impl Editor {
             return;
         };
         let mut fresh = TaskRow {
+            modified: r.modified,
+            search: String::new(),
             package: r.package.clone(),
             scope: r.scope.clone(),
             value: r.value.clone(),
@@ -245,6 +261,9 @@ impl Editor {
     }
     pub(in crate::desktop) fn grid_manager_view(&self, cx: &mut Context<Self>) -> Div {
         let m = self.grid_manager.as_ref().unwrap();
+        if let Some(view) = self.task_action_view(m, cx) {
+            return view;
+        }
         if let Some(r) = &m.review {
             return self.conflict_view(r, cx);
         }
@@ -258,7 +277,12 @@ impl Editor {
             .flex_col()
             .gap_2();
         let conflicts = m.rows.iter().filter(|r| r.conflict.is_some()).count();
+        let mut visible = 0;
         for (i, r) in m.rows.iter().enumerate() {
+            if !m.tools.visible(r, cx) {
+                continue;
+            }
+            visible += 1;
             let mut line = div()
                 .flex()
                 .flex_none()
@@ -274,7 +298,13 @@ impl Editor {
                         .min_w_0()
                         .flex_col()
                         .gap_2()
-                        .child(div().truncate().child(r.label.clone()))
+                        .child(div().truncate().child(r.title()))
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(rgb(0xbfd4e4))
+                                .child(r.modified_label()),
+                        )
                         .child(div().text_color(rgb(0xbfd4e4)).child(r.summary.clone())),
                 );
             if let Some(e) = &r.conflict {
@@ -302,7 +332,13 @@ impl Editor {
                         .on_click(cx.listener(move |s, _, w, cx| s.resume_grid_task(i, w, cx))),
                 );
             }
+            if !busy {
+                line = line.child(r.actions(i, cx));
+            }
             list = list.child(line);
+        }
+        if visible == 0 && !m.rows.is_empty() {
+            list = list.child("没有符合筛选条件的草稿");
         }
         div()
             .size_full()
@@ -344,6 +380,7 @@ impl Editor {
                             })),
                     ),
             )
+            .child(m.tools.bar(cx))
             .child(list)
             .child(if m.message.is_empty() {
                 "恢复后可撤销，点击「保存勾选」才写入工程。".to_owned()

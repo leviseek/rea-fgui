@@ -34,9 +34,15 @@ impl Batch {
                 let Some(b) = s.batch_grids.as_mut().filter(|b| b.input == token) else {
                     return;
                 };
-                let result = b.draft_data(&s.ws, cx).and_then(|value| {
+                let result = b.draft_data(&s.ws, cx).and_then(|mut value| {
                     let slot = &mut b.slot;
                     let auto = &mut slot.automatic;
+                    if let Some(obj) = value.as_object_mut() {
+                        obj.remove("title");
+                    }
+                    if let Some(title) = auto.last.as_ref().and_then(|v| v.get("title")) {
+                        value["title"] = title.clone();
+                    }
                     if auto.last.as_ref() != Some(&value) {
                         if auto.key.is_empty() {
                             let time = SystemTime::now()

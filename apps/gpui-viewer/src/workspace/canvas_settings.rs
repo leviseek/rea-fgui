@@ -564,7 +564,15 @@ impl Grid {
 impl Workspace {
     pub(crate) fn grid_draft_list(
         &self,
-    ) -> Result<Vec<(String, String, serde_json::Value)>, String> {
+    ) -> Result<
+        Vec<(
+            Option<std::time::SystemTime>,
+            String,
+            String,
+            serde_json::Value,
+        )>,
+        String,
+    > {
         let location =
             LocalFile::new(&self.project, "nine-draft-v1", None).map_err(|e| e.to_string())?;
         let dir = match fs::read_dir(location.path.parent().unwrap()) {
@@ -614,10 +622,7 @@ impl Workspace {
                 .then_with(|| a.1.cmp(&b.1))
                 .then_with(|| a.2.cmp(&b.2))
         });
-        Ok(values
-            .into_iter()
-            .map(|(_, package, scope, v)| (package, scope, v))
-            .collect())
+        Ok(values)
     }
 
     pub(crate) fn grid_draft(
@@ -653,7 +658,7 @@ impl Workspace {
         self.grid_draft_list()
             .map(|rows| {
                 rows.iter()
-                    .filter(|(_, scope, _)| scope.starts_with("auto-"))
+                    .filter(|(_, _, scope, _)| scope.starts_with("auto-"))
                     .count()
             })
             .unwrap_or_default()

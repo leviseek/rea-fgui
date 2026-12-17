@@ -128,9 +128,11 @@ impl Batch {
         } else {
             None
         };
-        Ok(
-            json!({"format":"rea.grid-draft.v1","manifest":self.slot.manifest,"text":text,"auto":self.auto,"preset":preset,"library":lib,"rows":items,"resolved":resolved}),
-        )
+        let mut value = json!({"format":"rea.grid-draft.v1","manifest":self.slot.manifest,"text":text,"auto":self.auto,"preset":preset,"library":lib,"rows":items,"resolved":resolved});
+        if let Some(name) = self.slot.saved.as_ref().and_then(|v| v.get("title")) {
+            value["title"] = name.clone();
+        }
+        Ok(value)
     }
     fn read_resume(&self, ws: &Workspace, value: &Value) -> Result<Resume, String> {
         let invalid = "九宫格草稿格式错误";

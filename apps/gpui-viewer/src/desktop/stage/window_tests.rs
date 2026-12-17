@@ -11443,3 +11443,51 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
     redraw(window, cx);
     println!("PASS: focus, arrows, text isolation, preview, Escape, drag, paste, delete, image drop and undo");
 }
+
+#[gpui::test]
+#[ignore = "requires Builder UI"]
+async fn inspector_wheel_window(cx: &mut gpui::TestAppContext) {
+    use gpui::ScrollDelta::{Lines, Pixels};
+    let temp = tempfile::tempdir().unwrap();
+    let (editor, cx) = navigation_fixture(&temp, cx);
+    editor.update_in(cx, |s, _, cx| {
+        s.ws.select_only(0);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    for (field, slot, start, up, fast) in [
+        ("prop-width", "prop-input-width", "20", "21", "30"),
+        ("prop-scaleX", "prop-input-scaleX", "1", "1.01", "1.1"),
+    ] {
+        let pos = cx.debug_bounds(field).unwrap().center();
+        cx.simulate_click(pos, Modifiers::default());
+        cx.run_until_parked();
+        let position = cx.debug_bounds(slot).unwrap().center();
+        for (delta, shift, expected) in [
+            (Lines(point(0., 3.)), false, up),
+            (Lines(point(0., -5.)), false, start),
+            (Lines(point(3., 0.)), true, fast),
+            (Lines(point(0., -1.)), true, start),
+            (Pixels(point(px(0.), px(12.))), false, start),
+            (Pixels(point(px(0.), px(12.))), false, up),
+        ] {
+            cx.simulate_event(gpui::ScrollWheelEvent {
+                position,
+                delta,
+                modifiers: Modifiers {
+                    shift,
+                    ..Default::default()
+                },
+                ..Default::default()
+            });
+            cx.run_until_parked();
+            editor.read_with(cx, |s, cx| {
+                let input = s.cell.as_ref().unwrap().input.read(cx);
+                assert_eq!(input.content.as_ref(), expected, "{field}");
+            });
+        }
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        assert!(!editor.read_with(cx, |s, _| s.ws.any_dirty()));
+    }
+}

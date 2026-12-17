@@ -68,26 +68,42 @@ impl Editor {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let delta = f32::from(e.delta.pixel_delta(px(24.)).y);
-        if delta == 0. {
-            return;
-        }
         let Some(c) = self
             .cell
             .as_mut()
-            .filter(|c| c.input.focus_handle(cx).is_focused(w) && c.step().is_some())
+            .filter(|c| c.input.focus_handle(cx).is_focused(w))
         else {
             return;
         };
-        let Some(base) = c.number(cx) else {
-            return;
-        };
-        cx.stop_propagation();
-        c.wheel += delta;
-        let steps = (c.wheel / 24.).trunc();
-        if steps != 0. {
-            c.wheel -= steps * 24.;
-            c.adjust(base, steps as f64, e.modifiers.shift, cx);
+        let fast = e.modifiers.shift;
+        match e.delta {
+            gpui::ScrollDelta::Lines(lines) => {
+                // Windows includes the system scroll-line count and maps Shift+wheel to X.
+                let delta = if fast && lines.y == 0. {
+                    lines.x
+                } else {
+                    lines.y
+                };
+                if delta != 0. && c.nudge(delta > 0., fast, cx) {
+                    c.wheel = 0.;
+                    cx.stop_propagation();
+                }
+            }
+            gpui::ScrollDelta::Pixels(pixels) => {
+                if pixels.y == px(0.) || c.step().is_none() {
+                    return;
+                }
+                let Some(base) = c.number(cx) else {
+                    return;
+                };
+                cx.stop_propagation();
+                c.wheel += f32::from(pixels.y);
+                let steps = (c.wheel / 24.).trunc();
+                if steps != 0. {
+                    c.wheel -= steps * 24.;
+                    c.adjust(base, steps as f64, fast, cx);
+                }
+            }
         }
     }
     pub(in crate::desktop) fn axis_tag(

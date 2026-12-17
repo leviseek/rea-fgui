@@ -48,6 +48,17 @@ impl Project {
         }
         Ok(text)
     }
+    /// Render a temporary attribute override, restoring the prior draft even if rendering fails.
+    pub fn preview_set<T>(&mut self, op: &SetOp, render: impl FnOnce(&Self) -> T) -> Result<T> {
+        let mut output = None;
+        self.prepare_set(std::slice::from_ref(op), true, Some(&mut output))?;
+        let (path, xml) = output.ok_or_else(|| Error::Invalid("缺少临时属性预览".into()))?;
+        let restore = self.draft_checkpoint(&path);
+        self.overlays.insert(path, Arc::from(xml));
+        let result = render(self);
+        restore(self);
+        Ok(result)
+    }
     pub fn stage_component_commands(
         &mut self,
         path: &Path,
@@ -119,14 +130,19 @@ impl Project {
                 return Err(Error::Invalid("修改会增加工程校验错误".into()));
             }
             let xml = self.draft_text(path).unwrap();
+            // A round trip may normalize tag spacing (e.g. ` />`). When the original
+            // serializes to this exact XML, keep its bytes and hash for the next edit.
+            let clean =
+                xml == base || parse(base).is_ok_and(|doc| fgui_xml::write_raw(&doc) == xml);
+            let effective = if clean { base } else { xml };
             report.files = BTreeMap::from([(
                 path.strip_prefix(&self.root)
                     .map_err(|_| Error::Invalid("组件不在工程内".into()))?
                     .to_string_lossy()
                     .replace('\\', "/"),
-                journal::fnv_hex(xml.as_bytes()),
+                journal::fnv_hex(effective.as_bytes()),
             )]);
-            if xml == base {
+            if clean {
                 self.overlays.remove(path);
             }
             Ok(report)

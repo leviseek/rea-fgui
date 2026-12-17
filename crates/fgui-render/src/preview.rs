@@ -402,6 +402,9 @@ pub struct PreviewField {
 }
 #[derive(Default)]
 pub struct Renderer {
+    /// Root display indices retained by the editor and opacity for the rest.
+    /// Appended drag-preview objects remain visible. Runtime renderers leave this unset.
+    pub editor_isolation: Option<(Vec<bool>, u8)>,
     /// Opaque TestView backdrop. Design previews use the default dark canvas.
     pub backdrop: Option<[u8; 3]>,
     pub preview_fields: Vec<PreviewField>,
@@ -865,8 +868,11 @@ impl Renderer {
                     .find(|e| e.attr("id") == Some(change.element.as_str()))
                     .ok_or("预览元素不存在")?;
                 for (name, value) in &change.attrs {
-                    if matches!(name.as_str(), "xy" | "size") {
-                        // 拖动预览在组件副本上用临时坐标覆盖当前页，原始 XML 保持不变。
+                    if matches!(
+                        name.as_str(),
+                        "xy" | "size" | "color" | "fillColor" | "lineColor"
+                    ) {
+                        // 在组件副本上预览几何和颜色，保留原始 XML 和颜色控制器。
                         if name == "xy" {
                             el.children.retain(
                                 |n| !matches!(n,fgui_xml::Node::Elem(e) if e.name=="gearXY"),
@@ -1413,8 +1419,17 @@ impl<'a> Scene<'a> {
                 break;
             }
             self.remaining -= 1;
+            let outside_opacity =
+                self.renderer
+                    .editor_isolation
+                    .as_ref()
+                    .and_then(|(mask, opacity)| {
+                        (self.stack.len() == 1 && mask.get(index) == Some(&false))
+                            .then_some(*opacity)
+                    });
             if el.name == "group"
                 || el.attr("visible") == Some("false")
+                || outside_opacity == Some(0)
                 || ["id", "group"]
                     .iter()
                     .any(|k| el.attr(k).is_some_and(|v| hidden.contains(v)))
@@ -1476,6 +1491,9 @@ impl<'a> Scene<'a> {
                 .and_then(|a| a.parse::<f32>().ok())
                 .unwrap_or(1.);
             let mut alpha = mul(opacity, (alpha.clamp(0., 1.) * 255.).round() as u8);
+            if let Some(factor) = outside_opacity {
+                alpha = mul(alpha, factor);
+            }
             if el.name != "component" && el.attr("grayed") == Some("true") {
                 alpha /= 2;
             }
@@ -1680,7 +1698,7 @@ impl<'a> Scene<'a> {
             {
                 self.runtime_hit(index, b.clip(clip));
             }
-            if affine.is_none() && self.stack.len() == 1 && alpha > 0 {
+            if affine.is_none() && self.stack.len() == 1 && alpha > 0 && outside_opacity.is_none() {
                 let area = b.clip(clip);
                 if area.w > 0 && area.h > 0 {
                     self.frame.hits.0.push((index, area));
@@ -2028,7 +2046,12 @@ impl<'a> Scene<'a> {
                 self.renderer.runtime_hits.space = parent_space;
                 let layer = std::mem::replace(&mut self.frame.pixels, parent);
                 let area = transform.paint(&mut self.frame, &layer, b, clip, svg_texture);
-                if self.stack.len() == 1 && alpha > 0 && area.w > 0 && area.h > 0 {
+                if self.stack.len() == 1
+                    && outside_opacity.is_none()
+                    && alpha > 0
+                    && area.w > 0
+                    && area.h > 0
+                {
                     self.frame.hits.0.push((index, area));
                 }
             } else {

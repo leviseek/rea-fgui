@@ -739,6 +739,7 @@ impl Project {
                             .index
                             .unwrap_or_else(|| parent.elems().count())
                             .min(parent.elems().count());
+                        let was_self_closing = parent.self_closing;
                         insert_element_at(parent, idx, elem, 1, &style);
                         created_ids.push(id.clone());
                         inverse_ops.push(StructOp {
@@ -746,6 +747,7 @@ impl Project {
                             package: op.package.clone(),
                             component: op.component.clone(),
                             element: id.clone(),
+                            collapse_if_empty: Some(was_self_closing),
                             ..Default::default()
                         });
                         changes.push(Change {

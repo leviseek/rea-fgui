@@ -718,6 +718,66 @@ impl Project {
         }
         Ok(())
     }
+    /// Validate the entire selection against one main-package registry before publishing once.
+    pub fn set_image_grids(
+        &self,
+        package: &str,
+        changes: &[(&str, [i32; 4], [i32; 2])],
+    ) -> Result<()> {
+        if self.branch.is_some() || changes.is_empty() {
+            return Err(Error::Invalid("请选择主干同一包内的图片".into()));
+        }
+        let pkg = self.package(package)?;
+        let _lock = ProjectLock::acquire(&self.root)?;
+        let file = pkg.dir().join("package.xml");
+        let text = std::fs::read_to_string(&file)?;
+        let mut doc = parse(&text)?;
+        let mut seen = std::collections::BTreeSet::new();
+        for &(id, [x, y, w, h], [iw, ih]) in changes {
+            let res = pkg
+                .resource_by_id(id)
+                .ok_or_else(|| Error::NotFound(id.into()))?;
+            let (registry, key) = resource_registry(pkg, res);
+            if res.kind != "image"
+                || res.branch_owned
+                || registry != file
+                || key != id
+                || !seen.insert(id)
+            {
+                return Err(Error::Invalid(format!("无效或重复的图片 {id}")));
+            }
+            let el = resource_elem(&mut doc, id).ok_or_else(|| Error::NotFound(id.into()))?;
+            let old = el.attr("scale9grid").and_then(|v| {
+                v.split(',')
+                    .map(|s| s.trim().parse::<i32>().ok())
+                    .collect::<Option<Vec<_>>>()
+            });
+            if el.attr("id") != Some(id)
+                || el.attr("name") != Some(res.name.as_str())
+                || el.attr("path").unwrap_or("/") != res.path
+                || el.attr("scale") != res.scale.as_deref()
+                || old.as_deref() != res.scale9.as_ref().map(|g| g.as_slice())
+            {
+                return Err(Error::Invalid(format!("图片配置已变化：{}", res.name)));
+            }
+            let path = pkg.resource_file(res);
+            if !path.is_file() || png_pixel_size(&path).is_some_and(|size| size != (iw, ih)) {
+                return Err(Error::Invalid(format!("图片尺寸已变化：{}", res.name)));
+            }
+            if x < 0
+                || y < 0
+                || w <= 0
+                || h <= 0
+                || x.checked_add(w).is_none_or(|v| v > iw)
+                || y.checked_add(h).is_none_or(|v| v > ih)
+            {
+                return Err(Error::Invalid(format!("九宫格越界：{}", res.name)));
+            }
+            set_attr(el, "scale", "9grid");
+            set_attr(el, "scale9grid", &format!("{x},{y},{w},{h}"));
+        }
+        write_pkg(&doc, &file)
+    }
     /// 设置/清除资源的 exported 属性（package.xml 其余字节保持不变）。
     pub fn set_resource_exported(
         &self,

@@ -7,24 +7,42 @@ use workbench::{ACCENT, BASE, INK, MUTED, PANEL, RAISED, SELECTED};
 pub(super) enum Field {
     Icon,
     Template,
+    ItemIcon,
+    SelectedIcon,
+    Loader,
+    Skeleton,
+    Replace,
 }
 impl Field {
     fn key(self) -> &'static str {
         match self {
             Self::Icon => "buttonIcon",
             Self::Template => "defaultItem",
+            Self::ItemIcon => "itemIcon",
+            Self::SelectedIcon => "selectedIcon",
+            Self::Loader => "loaderSource",
+            Self::Skeleton => "skeletonSource",
+            Self::Replace => "replace",
         }
     }
     fn label(self) -> &'static str {
         match self {
             Self::Icon => "按钮图标",
             Self::Template => "默认模板",
+            Self::ItemIcon => "条目图标",
+            Self::SelectedIcon => "选中图标",
+            Self::Loader => "图片来源",
+            Self::Skeleton => "骨骼来源",
+            Self::Replace => "替换元件",
         }
     }
     fn accepts(self, editor: &Editor, index: usize) -> bool {
         match self {
-            Self::Icon => editor.resource_kind(index) == "image",
-            Self::Template => {
+            Self::Icon | Self::ItemIcon | Self::SelectedIcon | Self::Loader => {
+                editor.resource_kind(index) == "image"
+            }
+            Self::Skeleton => matches!(editor.resource_kind(index), "spine" | "dragonbones"),
+            Self::Template | Self::Replace => {
                 editor.ws.entries[index].component
                     && !editor.ws.doc().is_some_and(|d| d.entry == index)
             }
@@ -38,9 +56,9 @@ struct Candidate {
 }
 pub(super) struct Picker {
     field: Field,
-    target: (usize, String),
+    target: (usize, String, u64),
     current: String,
-    query: Entity<TextInput>,
+    pub(super) query: Entity<TextInput>,
     filter: String,
     choices: Vec<Candidate>,
     rows: Vec<usize>,
@@ -89,10 +107,11 @@ impl Editor {
     ) -> Div {
         let key = field.key();
         let caption = if current.is_empty() {
-            if field == Field::Icon {
-                "跟随源组件"
-            } else {
-                "选择组件模板"
+            match field {
+                Field::Icon => "跟随源组件",
+                Field::Template => "选择组件模板",
+                Field::Skeleton => "选择骨骼资源",
+                _ => "选择图片",
             }
             .to_owned()
         } else {
@@ -130,7 +149,7 @@ impl Editor {
                     })),
             )
     }
-    fn open_resources(
+    pub(super) fn open_resources(
         &mut self,
         field: Field,
         current: String,
@@ -145,7 +164,7 @@ impl Editor {
         let Some(doc) = self.ws.doc() else {
             return;
         };
-        let target = (doc.entry, doc.elements[doc.node].id.clone());
+        let target = (doc.entry, doc.elements[doc.node].id.clone(), doc.revision);
         let choices = self
             .ws
             .entries
@@ -157,6 +176,7 @@ impl Editor {
                 let search = format!("{} {url}", e.path).to_lowercase();
                 Candidate { index, url, search }
             })
+            .filter(|c| field != Field::Replace || c.url != current)
             .collect();
         let query = cx.new(|cx| TextInput::new("搜索包名、路径、资源 ID 或 URL，空格分词", cx));
         cx.observe(&query, |s, q, cx| {
@@ -196,7 +216,9 @@ impl Editor {
             return;
         };
         if !self.ws.doc().is_some_and(|d| {
-            d.entry == p.target.0 && d.elements.get(d.node).is_some_and(|e| e.id == p.target.1)
+            d.entry == p.target.0
+                && d.revision == p.target.2
+                && d.elements.get(d.node).is_some_and(|e| e.id == p.target.1)
         }) {
             self.status = "选中对象已改变，请重新选择资源".into();
         } else if url != p.current {
@@ -204,6 +226,30 @@ impl Editor {
             let result = match p.field {
                 Field::Icon => self.ws.change_button_override("icon", url),
                 Field::Template => self.ws.list_edit("defaultItem", url),
+                Field::ItemIcon => self.ws.list_edit("icon", url),
+                Field::SelectedIcon => self.ws.list_edit("selectedIcon", url),
+                Field::Loader | Field::Skeleton => self.ws.loader_option("url", url),
+                Field::Replace => {
+                    let mut matches = self
+                        .ws
+                        .entries
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, e)| e.component && self.ws.resource_url(e) == url);
+                    let index = match (matches.next(), matches.next()) {
+                        (Some((i, _)), None) => Some(i),
+                        _ => None,
+                    };
+                    self.status = match index {
+                        Some(i) => self
+                            .ws
+                            .replace_instance(i)
+                            .map(|_| format!("已替换为 {}", self.ws.entries[i].path))
+                            .unwrap_or_else(|e| e),
+                        None => "目标组件缺失或不唯一".into(),
+                    };
+                    Ok(())
+                }
             };
             if let Err(e) = result {
                 p.error = e;
@@ -251,7 +297,13 @@ impl Picker {
         let number = row + usize::from(self.field == Field::Icon);
         div()
             .id((key, number))
-            .debug_selector(move || format!("select-{key}-{number}"))
+            .debug_selector(|| {
+                if self.field == Field::Replace {
+                    format!("replace-{}", url.trim_start_matches("ui://"))
+                } else {
+                    format!("select-{key}-{number}")
+                }
+            })
             .flex()
             .items_center()
             .gap_2()
@@ -263,16 +315,22 @@ impl Picker {
             .when(row == self.active, |d| {
                 d.bg(rgb(SELECTED)).border_color(rgb(ACCENT))
             })
-            .when(self.field == Field::Icon, |d| {
-                let pkg = &ws.project.packages[e.package];
-                let file = pkg.resource_file(&pkg.info.resources[e.resource]);
-                d.child(
-                    gpui::img(file)
-                        .size(px(34.))
-                        .flex_none()
-                        .object_fit(gpui::ObjectFit::Contain),
-                )
-            })
+            .when(
+                matches!(
+                    self.field,
+                    Field::Icon | Field::ItemIcon | Field::SelectedIcon | Field::Loader
+                ),
+                |d| {
+                    let pkg = &ws.project.packages[e.package];
+                    let file = pkg.resource_file(&pkg.info.resources[e.resource]);
+                    d.child(
+                        gpui::img(file)
+                            .size(px(34.))
+                            .flex_none()
+                            .object_fit(gpui::ObjectFit::Contain),
+                    )
+                },
+            )
             .child(
                 div()
                     .flex_1()
@@ -323,7 +381,37 @@ impl Picker {
                         .on_click(cx.listener(|s, _, w, cx| s.choose_resource("", w, cx))),
                 )
             })
-            .child(button("取消").on_click(cx.listener(|s, _, w, cx| s.close_resources(w, cx))));
+            .when(
+                matches!(
+                    self.field,
+                    Field::ItemIcon | Field::SelectedIcon | Field::Loader | Field::Skeleton
+                ) && !self.current.is_empty(),
+                |d| {
+                    d.child(
+                        button("解除绑定")
+                            .debug_selector(|| "resource-unbind".into())
+                            .on_click(cx.listener(|s, _, w, cx| s.choose_resource("", w, cx))),
+                    )
+                },
+            )
+            .when(self.field == Field::Replace, |d| {
+                let source = editor
+                    .instance_source()
+                    .map(|i| editor.ws.entries[i].path.clone())
+                    .unwrap_or_else(|| "未知组件".into());
+                d.child(
+                    div()
+                        .max_w(px(350.))
+                        .truncate()
+                        .text_xs()
+                        .child(format!("当前：{source}")),
+                )
+            })
+            .child(
+                button("取消")
+                    .debug_selector(|| "replace-cancel".into())
+                    .on_click(cx.listener(|s, _, w, cx| s.close_resources(w, cx))),
+            );
         let search = div()
             .flex()
             .items_center()

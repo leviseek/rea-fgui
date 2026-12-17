@@ -3933,7 +3933,7 @@ async fn instance_controls_window(cx: &mut gpui::TestAppContext) {
     image::RgbaImage::new(16, 16)
         .save(other.join("icon.png"))
         .unwrap();
-    let original = r#"<component size="200,120"><displayList><component id="a" src="b1" xy="0,0"/><component id="b" src="b1" xy="75,0"><Button title="old" selectedTitle="held"/></component><list id="l" xy="0,35" size="130,75"/></displayList></component>"#;
+    let original = r#"<component size="200,120"><displayList><component id="a" src="b1" xy="0,0"/><component id="b" src="b1" xy="75,0"><Button title="old" selectedTitle="held"/></component><list id="l" xy="0,35" size="130,75"/><loader id="picSlot" xy="150,35" size="20,20"/></displayList></component>"#;
     let file = assets.join("A.xml");
     fs::write(&file, original).unwrap();
     let project = fgui_model::Project::open(temp.path())
@@ -4051,7 +4051,27 @@ async fn instance_controls_window(cx: &mut gpui::TestAppContext) {
         s.ws.history(false).unwrap();
         select(s, "b");
         assert_eq!(s.ws.button_override("title").as_deref(), Some("old"));
-        select(s, "l");
+        select(s, "picSlot");
+        cx.notify();
+    });
+    cx.run_until_parked();
+    click(cx, "instance-loaderSource-0");
+    cx.simulate_input("card");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("resource-empty").is_some());
+    click(cx, "resource-clear");
+    cx.simulate_input("theme icon");
+    key(cx, "enter");
+    click(cx, "instance-loaderSource-0");
+    click(cx, "resource-unbind");
+    editor.update_in(cx, |s, _, cx| {
+        let doc = s.ws.doc().unwrap();
+        assert!(!doc.elements[doc.node].attrs.contains_key("url"));
+        s.history(false, cx);
+        let doc = s.ws.doc().unwrap();
+        assert_eq!(doc.elements[doc.node].attrs["url"], "ui://ijklmnopalt");
+        let row = doc.elements.iter().position(|e| e.id == "l").unwrap();
+        s.ws.select_only(row);
         cx.notify();
     });
     cx.run_until_parked();
@@ -4088,9 +4108,38 @@ async fn instance_controls_window(cx: &mut gpui::TestAppContext) {
             .unwrap()
             .attrs
             .contains_key("autoItemSize"));
+        s.ws.list_edit("add", "").unwrap();
+        s.ws.list_edit("add", "").unwrap();
+        s.ws.pick_item(1).unwrap();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    click(cx, "instance-itemIcon-0");
+    cx.simulate_input("theme");
+    key(cx, "enter");
+    click(cx, "instance-selectedIcon-0");
+    click(cx, "select-selectedIcon-0");
+    click(cx, "instance-itemIcon-0");
+    click(cx, "resource-unbind");
+    editor.update_in(cx, |s, _, cx| {
+        let doc = s.ws.doc().unwrap();
+        assert!(!doc.list_items()[1].attrs.contains_key("icon"));
+        s.history(false, cx);
         assert_eq!(fs::read_to_string(&file).unwrap(), original);
         s.save_tabs(false, cx);
         s.ws.reload_active().unwrap();
+        let row =
+            s.ws.doc()
+                .unwrap()
+                .elements
+                .iter()
+                .position(|e| e.id == "l")
+                .unwrap();
+        s.ws.select_only(row);
+        let items = s.ws.doc().unwrap().list_items();
+        assert!(!items[0].attrs.contains_key("icon"));
+        assert_eq!(items[1].attrs["icon"], "ui://ijklmnopalt");
+        assert_eq!(items[1].attrs["selectedIcon"], "ui://abcdefghpic");
         s.ws.select_only(0);
         assert_eq!(s.ws.button_override("title").as_deref(), Some("确定"));
         assert_eq!(
@@ -7712,18 +7761,28 @@ async fn replace_instance_window(cx: &mut gpui::TestAppContext) {
     open(cx);
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
-    assert!(!editor.read_with(cx, |v, _| v.replacing || v.ws.any_dirty()));
+    assert!(!editor.read_with(cx, |v, _| v.resource_picker.is_some() || v.ws.any_dirty()));
     println!("REPLACE self=blocked escape=clean");
     open(cx);
-    assert!(editor.read_with(cx, |v, _| v.replacing));
+    assert!(editor.read_with(cx, |v, _| v.resource_picker.is_some()));
     cx.simulate_input("au3n5y");
     cx.run_until_parked();
     editor.read_with(cx, |v, cx| {
-        assert_eq!(v.replace_query.read(cx).content.to_string(), "au3n5y")
+        assert_eq!(
+            v.resource_picker
+                .as_ref()
+                .unwrap()
+                .query
+                .read(cx)
+                .content
+                .to_string(),
+            "au3n5y"
+        )
     });
+    assert!(cx.debug_bounds("resource-preview").is_some());
+    cx.simulate_keystrokes("enter");
     cx.run_until_parked();
-    click(cx, "replace-nk9ejx23au3n5y");
-    assert!(!editor.read_with(cx, |v, _| v.replacing));
+    assert!(!editor.read_with(cx, |v, _| v.resource_picker.is_some()));
     check(cx, "au3n5y", "ColorPicker/ColorInput.xml");
     assert_eq!(fs::read(&path).unwrap(), original);
     println!("REPLACE cancel=clean n76 brightness 87,30 42,20 ui://nk9ejx23au3n5y disk=unchanged");
@@ -7811,7 +7870,7 @@ async fn replace_instance_window(cx: &mut gpui::TestAppContext) {
         cx.simulate_input(query);
         cx.run_until_parked();
         click(cx, row);
-        assert!(!editor.read_with(cx, |v, _| v.replacing));
+        assert!(!editor.read_with(cx, |v, _| v.resource_picker.is_some()));
     };
     let verify_ref = |ws: &Workspace, local: bool| {
         let doc = ws.doc().unwrap();
@@ -8108,13 +8167,13 @@ fn choose_replacement(
         click(cx, "context-replace");
 
         assert!(
-            editor.read_with(cx, |v, _| v.replacing),
+            editor.read_with(cx, |v, _| v.resource_picker.is_some()),
             "{id} replacement unavailable"
         );
         cx.simulate_input(query);
         cx.run_until_parked();
         click(cx, row);
-        assert!(!editor.read_with(cx, |v, _| v.replacing));
+        assert!(!editor.read_with(cx, |v, _| v.resource_picker.is_some()));
     };
     replace(cx, id, query, row);
 }

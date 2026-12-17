@@ -314,10 +314,8 @@ struct Editor {
     grid_manager: Option<pickers::batch::Manager>,
     grid_recoveries: usize,
     batch_skin: Option<stage::colors::batch::Batch>,
-    replacing: bool,
     extracting: Option<(String, String)>,
     extract_name: Entity<TextInput>,
-    replace_query: Entity<TextInput>,
     preview: Preview,
     ws: Workspace,
     search: Entity<TextInput>,
@@ -365,8 +363,6 @@ impl Editor {
         })
         .detach();
         let search = cx.new(|cx| TextInput::new("搜索路径、名称或 ID", cx));
-        let replace_query = cx.new(|cx| TextInput::new("搜索组件路径、名称或 ID", cx));
-        cx.observe(&replace_query, |_, _, cx| cx.notify()).detach();
         let layer_search = cx.new(|cx| TextInput::new("搜索...", cx));
         cx.observe(&layer_search, |_, _, cx| cx.notify()).detach();
         cx.on_focus(&layer_search.focus_handle(cx), window, |_, _, cx| {
@@ -431,10 +427,8 @@ impl Editor {
             grid_manager: None,
             grid_recoveries: ws.grid_recovery_count(),
             batch_skin: None,
-            replacing: false,
             extracting: None,
             extract_name: cx.new(|cx| TextInput::new("组件名称", cx)),
-            replace_query,
             ws,
             search,
             layer_search,
@@ -699,13 +693,11 @@ impl Editor {
                     "删除项" => self.ws.list_edit("remove", value),
                     "标题" => self.ws.list_edit("title", value),
                     "选中标题" => self.ws.list_edit("selectedTitle", value),
-                    "选中图标" => self.ws.list_edit("selectedIcon", value),
                     "条目名称" => self.ws.list_edit("name", value),
                     "行列数量" => self.ws.list_edit("lineItemCount", value),
                     "自动尺寸" => self.ws.list_edit("autoItemSize", value),
                     "树缩进" => self.ws.list_edit("indent", value),
                     "选择模式" => self.ws.list_edit("selectionMode", value),
-                    "图标" => self.ws.list_edit("icon", value),
                     "单项模板" => self.ws.list_edit("url", value),
                     "默认模板" => self.ws.list_edit("defaultItem", value),
                     "布局" => self.ws.list_edit("layout", value),
@@ -2091,12 +2083,8 @@ impl Editor {
         let items = doc.list_items();
         let current = items.get(doc.item_index());
         let initial = match action {
-            "标题" | "图标" | "单项模板" => {
-                let key = match action {
-                    "标题" => "title",
-                    "图标" => "icon",
-                    _ => "url",
-                };
+            "标题" | "单项模板" => {
+                let key = if action == "标题" { "title" } else { "url" };
                 current
                     .and_then(|e| e.attrs.get(key))
                     .cloned()
@@ -2133,11 +2121,11 @@ impl Editor {
                     .cloned()
                     .unwrap_or_else(|| default.to_owned())
             }
-            "选中标题" | "选中图标" | "条目名称" => {
-                let k = match action {
-                    "选中标题" => "selectedTitle",
-                    "选中图标" => "selectedIcon",
-                    _ => "name",
+            "选中标题" | "条目名称" => {
+                let k = if action == "选中标题" {
+                    "selectedTitle"
+                } else {
+                    "name"
                 };
                 doc.list_items()
                     .get(doc.item_index())
@@ -2183,7 +2171,7 @@ impl Editor {
         window.focus(&self.value.focus_handle(cx));
     }
     fn list_picker(&self, key: &str, cx: &mut Context<Self>) -> Div {
-        let icon = matches!(key, "列表 · 图标" | "列表 · 选中图标" | "gearIcon");
+        let icon = key == "gearIcon";
         if !icon && !matches!(key, "列表 · 默认模板" | "列表 · 单项模板") {
             return div();
         }
@@ -2298,6 +2286,15 @@ impl Editor {
                 );
             }
             panel = panel.child(rows);
+            if self.ws.can_edit_structure() && !crate::workspace::locked(node) {
+                for (field, key) in [
+                    (resource_picker::Field::ItemIcon, "icon"),
+                    (resource_picker::Field::SelectedIcon, "selectedIcon"),
+                ] {
+                    let current = items[index].attrs.get(key).map_or("", String::as_str);
+                    panel = panel.child(self.resource_field(field, current, cx));
+                }
+            }
         }
         if !self.ws.writable() {
             return panel;
@@ -2313,7 +2310,6 @@ impl Editor {
             ("提升", ""),
             ("删除项", ""),
             ("标题", ""),
-            ("图标", ""),
             ("单项模板", ""),
             ("单列", "col"),
             ("单行", "row"),
@@ -2323,7 +2319,6 @@ impl Editor {
             ("行列数量", ""),
             ("树缩进", ""),
             ("选中标题", ""),
-            ("选中图标", ""),
             ("条目名称", ""),
         ] {
             if matches!(action, "子项" | "树缩进" | "降级" | "提升") && !tree
@@ -3094,15 +3089,8 @@ impl Editor {
                     "shrinkOnly",
                     &[("仅缩小", "true"), ("允许放大", "false")][..],
                 ),
-                ("url", &[("解除图片", " ")][..]),
             ] {
                 for &(label, value) in options {
-                    let label = if kind == "loader3D" && key == "url" {
-                        "解除绑定"
-                    } else {
-                        label
-                    };
-                    let value = value.trim();
                     let selected = node.attrs.get(key).map_or(
                         matches!(
                             (key, value),
@@ -3129,60 +3117,17 @@ impl Editor {
                     );
                 }
             }
-            let is_3d = kind == "loader3D";
-            let mut choices = div()
-                .id("loader-pictures")
-                .max_h(px(140.))
-                .overflow_y_scroll()
-                .flex()
-                .flex_col()
-                .gap_1();
-            for (idx, e) in self.ws.entries.iter().enumerate().filter(|(_, entry)| {
-                let r = &self.ws.project.packages[entry.package].info.resources[entry.resource];
-                if is_3d {
-                    matches!(r.kind.as_str(), "spine" | "dragonbones")
-                } else {
-                    r.kind == "image"
-                }
-            }) {
-                let pkg = &self.ws.project.packages[e.package];
-                let url = format!("ui://{}{}", pkg.info.id, e.id);
-                let selected = node.attrs.get("url") == Some(&url);
-                choices = choices.child(
-                    div()
-                        .id(("loader-source", idx))
-                        .flex_none()
-                        .p_1()
-                        .cursor_pointer()
-                        .bg(rgb(if selected { 0x37556d } else { 0x414141 }))
-                        .hover(|s| s.bg(rgb(0x466a88)))
-                        .child(e.path.clone())
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            if this.leave(cx) {
-                                this.status = this
-                                    .ws
-                                    .loader_option("url", &url)
-                                    .map(|_| {
-                                        if is_3d {
-                                            "已绑定骨骼资源".to_owned()
-                                        } else {
-                                            "已绑定图片".to_owned()
-                                        }
-                                    })
-                                    .unwrap_or_else(|e| e);
-                                cx.notify();
-                            }
-                        })),
-                );
-            }
+            let (field, source) = if kind == "loader3D" {
+                (
+                    resource_picker::Field::Skeleton,
+                    node.attrs.get("url").or_else(|| node.attrs.get("icon")),
+                )
+            } else {
+                (resource_picker::Field::Loader, node.attrs.get("url"))
+            };
             pane = pane
-                .child(row)
-                .child(if is_3d {
-                    "骨骼资源"
-                } else {
-                    "图片资源"
-                })
-                .child(choices);
+                .child(self.resource_field(field, source.map_or("", String::as_str), cx))
+                .child(row);
         }
         if matches!(kind, "list" | "tree" | "component") && editable {
             let current = node.attrs.get("pageController");
@@ -4517,9 +4462,6 @@ impl Render for Editor {
             })
             .when_some(self.resource_picker.as_ref(), |d, picker| {
                 d.child(gpui::deferred(picker.panel(self, cx)).with_priority(6))
-            })
-            .when(self.replacing, |d| {
-                d.child(gpui::deferred(self.replace_picker(cx)).with_priority(6))
             })
     }
 }

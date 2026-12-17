@@ -251,111 +251,6 @@ impl Editor {
         window.focus(&self.popup_focus);
         cx.notify();
     }
-    pub(super) fn replace_picker(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let query = self.replace_query.read(cx).content.trim().to_lowercase();
-        let current = self.instance_source();
-        let owner = self.ws.doc().map(|d| d.entry);
-        let mut list = div()
-            .id("replace-list")
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scroll();
-        let mut count = 0;
-        for (i, e) in self
-            .ws
-            .entries
-            .iter()
-            .enumerate()
-            .filter(|(i, e)| e.component && Some(*i) != owner && Some(*i) != current)
-        {
-            let url = self.ws.resource_url(e);
-            if !e.path.to_lowercase().contains(&query) && !url.to_lowercase().contains(&query) {
-                continue;
-            }
-            count += 1;
-            list = list.child(
-                div()
-                    .id(("replace-choice", i))
-                    .debug_selector(|| format!("replace-{}", url.trim_start_matches("ui://")))
-                    .px_2()
-                    .py_1()
-                    .cursor_pointer()
-                    .hover(|b| b.bg(rgb(0x264562)))
-                    .child(e.path.clone())
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.status = match this.ws.replace_instance(i) {
-                            Ok(()) => format!("已替换为 {}", this.ws.entries[i].path),
-                            Err(e) => e,
-                        };
-                        this.close_replace(window, cx);
-                    })),
-            );
-        }
-        if count == 0 {
-            list = list.child(div().p_2().child("没有匹配的组件"));
-        }
-        div()
-            .absolute()
-            .inset_0()
-            .occlude()
-            .flex()
-            .items_center()
-            .justify_center()
-            .bg(gpui::rgba(0x00000070))
-            .on_key_down(cx.listener(|this, ev: &gpui::KeyDownEvent, window, cx| {
-                if ev.keystroke.key == "escape" {
-                    this.close_replace(window, cx);
-                    cx.stop_propagation();
-                }
-            }))
-            .child(
-                div()
-                    .w(px(446.))
-                    .max_w_full()
-                    .h(px(354.))
-                    .max_h_full()
-                    .flex()
-                    .flex_col()
-                    .gap_2()
-                    .p_3()
-                    .rounded_md()
-                    .bg(rgb(workbench::PANEL))
-                    .text_sm()
-                    .text_color(rgb(workbench::INK))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .justify_between()
-                            .child("替换元件")
-                            .child(
-                                div()
-                                    .id("replace-cancel")
-                                    .debug_selector(|| "replace-cancel".to_owned())
-                                    .cursor_pointer()
-                                    .px_2()
-                                    .hover(|b| b.bg(rgb(0x264562)))
-                                    .child("取消")
-                                    .on_click(cx.listener(|this, _, window, cx| {
-                                        this.close_replace(window, cx)
-                                    })),
-                            ),
-                    )
-                    .child(div().text_xs().truncate().child(format!(
-                            "当前：{} · 点击下方组件替换",
-                            current
-                                .map(|i| self.ws.entries[i].path.as_str())
-                                .unwrap_or("未知组件")
-                        )))
-                    .child(self.replace_query.clone())
-                    .child(list),
-            )
-    }
-    fn close_replace(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.replacing = false;
-        window.focus(&self.canvas_focus);
-        cx.notify();
-    }
     fn choose_context(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) {
         let Some(popup) = self.popup.take() else {
             return;
@@ -704,10 +599,11 @@ impl Editor {
             }
             "replace" => {
                 if self.ws.can_replace_instance() {
-                    self.replace_query
-                        .update(cx, |field, cx| field.set(String::new(), cx));
-                    self.replacing = true;
-                    window.focus(&self.replace_query.focus_handle(cx));
+                    let current = self
+                        .instance_source()
+                        .map(|i| self.ws.resource_url(&self.ws.entries[i]))
+                        .unwrap_or_default();
+                    self.open_resources(resource_picker::Field::Replace, current, window, cx);
                 }
                 return;
             }

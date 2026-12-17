@@ -1651,6 +1651,7 @@ impl Skin {
     /// populated slots, so unrelated template controls never suggest fake actions.
     pub(super) fn object_fields(
         &self,
+        editor: &Editor,
         kind: &str,
         attrs: &BTreeMap<String, String>,
         writable: bool,
@@ -1748,6 +1749,58 @@ impl Skin {
                 .items_center()
                 .px_1()
                 .bg(rgb(0x414141));
+            if enabled
+                && matches!(
+                    key,
+                    "flip" | "fillMethod" | "fillOrigin" | "layout" | "fillClockwise"
+                )
+            {
+                let raw = editor.staged_value(key).unwrap_or(&value);
+                if key == "fillClockwise" {
+                    let on = matches!(raw, "true" | "1");
+                    line = line
+                        .debug_selector(|| "prop-fillClockwise".into())
+                        .cursor_pointer()
+                        .child(if on { "✓" } else { "□" })
+                        .on_click(cx.listener(move |s, _, w, cx| {
+                            s.set_inline_choice(
+                                key,
+                                default,
+                                if on { "false" } else { "true" },
+                                w,
+                                cx,
+                            )
+                        }));
+                } else {
+                    line = editor.image_select(line, key, raw, h, cx);
+                }
+                panel = panel.child(line);
+                bottom = f32::max(bottom, y as f32 + h as f32 - first as f32);
+                continue;
+            }
+            if enabled
+                && matches!(
+                    key,
+                    "font" | "fontSize" | "leading" | "letterSpacing" | "fillAmount"
+                )
+            {
+                line = line.debug_selector(move || format!("prop-{key}"));
+                if let Some(input) = editor.cell_view(key, cx) {
+                    line = line.child(input);
+                } else {
+                    let raw = editor.staged_value(key).unwrap_or(&value).to_owned();
+                    line = line.child(div().truncate().child(raw));
+                    if editor.can_inline(key) {
+                        line = line.cursor_text().on_mouse_down(
+                            gpui::MouseButton::Left,
+                            cx.listener(move |s, _, w, cx| s.begin_cell(key, key, default, w, cx)),
+                        );
+                    }
+                }
+                panel = panel.child(line);
+                bottom = f32::max(bottom, y as f32 + h as f32 - first as f32);
+                continue;
+            }
             if enabled {
                 let current = value.clone();
                 line = line
@@ -1757,8 +1810,8 @@ impl Skin {
                         if !this.leave(cx) {
                             return;
                         }
-                        if key == "layout" {
-                            this.list_action("布局", window, cx);
+                        if key == "color" {
+                            this.inspector_color(key, &current, window, cx);
                         } else if key == "lineItemCount" {
                             this.list_action("行列数量", window, cx);
                         } else if key == "selectionMode" {
@@ -1858,6 +1911,7 @@ impl Skin {
     }
     pub(super) fn graph_values(
         &self,
+        editor: &Editor,
         attrs: &BTreeMap<String, String>,
         vertex: usize,
         locked: bool,
@@ -1902,10 +1956,19 @@ impl Skin {
             ("cornerRadius", "corner", ""),
         ] {
             if let Some(&[x, y, w, h]) = v.rects.get(control) {
+                if field != "type" {
+                    if let Some(input) = editor.cell_view(field, cx) {
+                        panel = panel.child(v.target(control).flex().items_center().child(input));
+                        continue;
+                    }
+                }
                 let value = if field == "type" {
                     default
                 } else {
-                    attrs.get(field).map_or(default, String::as_str)
+                    editor
+                        .staged_value(field)
+                        .or_else(|| attrs.get(field).map(String::as_str))
+                        .unwrap_or(default)
                 };
                 panel = panel.child(
                     div()
@@ -1919,13 +1982,18 @@ impl Skin {
                         .px_1()
                         .when(field != "type", |d| d.overflow_hidden())
                         .id(field)
-                        .when(writable && field != "type", |d| {
-                            let raw = value.to_owned();
-                            d.cursor_pointer()
-                                .on_click(cx.listener(move |this, _, w, cx| {
-                                    this.edit_attribute(field, &raw, w, cx)
-                                }))
-                        })
+                        .debug_selector(move || format!("prop-{field}"))
+                        .when(
+                            writable && field != "type" && editor.can_inline(field),
+                            |d| {
+                                d.cursor_text().on_mouse_down(
+                                    gpui::MouseButton::Left,
+                                    cx.listener(move |s, _, w, cx| {
+                                        s.begin_cell(field, field, default, w, cx)
+                                    }),
+                                )
+                            },
+                        )
                         .when(field == "type", |d| {
                             d.child(self.caption(default, 0xbdbdbd))
                         })
@@ -1943,7 +2011,10 @@ impl Skin {
             }
         }
         for (field, default) in [("lineColor", "#000000"), ("fillColor", "#ffffff")] {
-            let raw = attrs.get(field).map_or(default, String::as_str);
+            let raw = editor
+                .staged_value(field)
+                .or_else(|| attrs.get(field).map(String::as_str))
+                .unwrap_or(default);
             if let Some(&[x, y, w, h]) = v.rects.get(field) {
                 let bytes = pickers::rgba_bytes(raw).unwrap_or([0; 4]);
                 let swatch = div()
@@ -1980,11 +2051,12 @@ impl Skin {
                         .h(px(h as f32))
                         .child(swatch)
                         .id(field)
-                        .when(writable, |d| {
+                        .debug_selector(move || format!("prop-{field}"))
+                        .when(writable && editor.can_inline(field), |d| {
                             let raw = raw.to_owned();
                             d.cursor_pointer()
                                 .on_click(cx.listener(move |this, _, w, cx| {
-                                    this.edit_attribute(field, &raw, w, cx)
+                                    this.inspector_color(field, &raw, w, cx)
                                 }))
                         }),
                 );
@@ -2438,21 +2510,7 @@ impl Editor {
         let node = &doc.elements[doc.node];
         let v = &skin.props;
         let mut panel = v.layer();
-        for (name, key, index) in [
-            ("name", "name", 0),
-            ("x", "xy", 0),
-            ("y", "xy", 1),
-            ("width", "size", 0),
-            ("height", "size", 1),
-            ("scaleX", "scale", 0),
-            ("scaleY", "scale", 1),
-            ("skewX", "skew", 0),
-            ("skewY", "skew", 1),
-            ("pivotX", "pivot", 0),
-            ("pivotY", "pivot", 1),
-            ("alpha", "alpha", 0),
-            ("rotation", "rotation", 0),
-        ] {
+        for &(name, key, index) in super::inline::BASIC {
             let raw = self
                 .staged_value(key)
                 .map(str::to_owned)
@@ -2470,15 +2528,25 @@ impl Editor {
             } else {
                 raw.split(',').nth(index).unwrap_or("—").to_string()
             };
-            let mut field = v
+            // Builder paints the axis label into the left side of the control.
+            // Keep its gutter intact for both the readout and the focused input.
+            let inset = match key {
+                "name" => 5.,
+                "alpha" | "rotation" => 3.,
+                _ => 20.,
+            };
+            let field = v
                 .target(name)
+                .debug_selector(move || format!("prop-{name}"))
                 .flex()
                 .items_center()
-                .pl(px(match key {
-                    "name" => 5.,
-                    "alpha" | "rotation" => 3.,
-                    _ => 20.,
-                }))
+                .pl(px(inset));
+            if let Some(input) = self.cell_view(name, cx) {
+                panel = panel
+                    .child(field.child(input.debug_selector(move || format!("prop-input-{name}"))));
+                continue;
+            }
+            let mut field = field
                 .text_color(rgb(0xbdbdbd))
                 .text_xs()
                 .overflow_hidden()
@@ -2491,34 +2559,16 @@ impl Editor {
                         _ => 5.,
                     },
                 ));
-            if self.ws.writable()
-                && !node.id.is_empty()
-                && !crate::workspace::locked(node)
-                && (node.attrs.contains_key(key)
-                    || matches!(key, "skew" | "alpha" | "rotation" | "pivot" | "scale"))
-                && (key != "name" || self.ws.renameable_layer().is_some())
-                && editable(key, &raw)
-            {
-                field = field.on_click(cx.listener(move |this, _, w, cx| {
-                    let default = match key {
-                        "scale" => "1,1",
-                        "skew" | "pivot" => "0,0",
-                        "alpha" => "1",
-                        _ => "0",
-                    };
-                    this.edit_attribute(
-                        key,
-                        if raw.is_empty() && key != "name" {
-                            default
-                        } else {
-                            &raw
-                        },
-                        w,
-                        cx,
-                    );
-                }));
+            if self.can_inline(key) {
+                field = field.cursor_text().on_mouse_down(
+                    gpui::MouseButton::Left,
+                    cx.listener(move |s, _, w, cx| s.begin_cell(name, key, "", w, cx)),
+                );
             } else {
                 field = field.cursor_default();
+            }
+            if inset == 20. && self.can_inline(key) {
+                field = field.child(self.axis_tag(name, key, cx));
             }
             panel = panel.child(field);
         }

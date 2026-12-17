@@ -100,6 +100,7 @@ pub struct TextInput {
     restriction: Option<Restrict>,
     focus_handle: FocusHandle,
     pub content: SharedString,
+    pub(crate) compact: bool,
     placeholder: SharedString,
     preview: bool,
     password: bool,
@@ -351,6 +352,7 @@ impl TextInput {
             content: "".into(),
             placeholder: placeholder.into(),
             preview: false,
+            compact: false,
             password: false,
             limit: 0,
             restriction: None,
@@ -436,6 +438,9 @@ impl TextInput {
     }
     fn display_range(&self, range: &Range<usize>) -> Range<usize> {
         self.display_index(range.start)..self.display_index(range.end)
+    }
+    pub(crate) fn composing(&self) -> bool {
+        self.marked_range.is_some()
     }
     pub fn set(&mut self, text: String, cx: &mut Context<Self>) {
         self.content = text.into();
@@ -867,12 +872,16 @@ impl Render for TextInput {
             .bg(rgb(0x16171c))
             .line_height(px(22.))
             .text_size(px(14.))
+            .when(self.compact, |d| {
+                d.rounded(px(2.)).text_size(px(12.)).line_height(px(16.))
+            })
             .child(
                 div()
                     .h(px(22. + 4. * 2.))
                     .when(self.multi.is_some(), |d| d.h_full())
                     .w_full()
                     .p(px(4.))
+                    .when(self.compact, |d| d.h(px(16.)).py_0().px(px(2.)))
                     .bg(rgb(0x16171c))
                     .relative()
                     .when(self.multi.is_none(), |d| {

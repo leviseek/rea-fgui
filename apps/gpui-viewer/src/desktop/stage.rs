@@ -1610,6 +1610,17 @@ impl Editor {
     ) {
         let key = &e.keystroke;
         let m = key.modifiers;
+        if key.key == "escape"
+            && matches!(
+                self.docks.menu,
+                Some("flip" | "fillOrigin" | "fillMethod" | "layout")
+            )
+        {
+            self.docks.menu = None;
+            cx.stop_propagation();
+            cx.notify();
+            return;
+        }
         if self.preview.stage.picker.is_some() {
             if key.key == "escape" {
                 self.palette_cancel(window, cx);

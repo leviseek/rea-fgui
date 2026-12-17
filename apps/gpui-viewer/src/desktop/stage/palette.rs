@@ -107,6 +107,14 @@ impl Editor {
         }
         if let Some(p) = stage.picker.take() {
             match p.target {
+                Target::Field(f)
+                    if self
+                        .cell
+                        .as_ref()
+                        .is_some_and(|c| c.slot == "swatch" && c.input == f) =>
+                {
+                    self.finish_cell(false, w, cx);
+                }
                 Target::Field(f) => w.focus(&f.focus_handle(cx)),
                 Target::Brush(_) => w.focus(&self.canvas_focus),
             };
@@ -150,7 +158,17 @@ impl Editor {
                 w.focus(&self.canvas_focus);
             }
         }
-        stage.picker = None;
+        let direct = matches!(&p.target,Target::Field(f) if self.cell.as_ref().is_some_and(|c|c.slot=="swatch"&&c.input==*f));
+        if direct {
+            if !self.finish_cell(true, w, cx) {
+                if let Some(p) = self.preview.stage.picker.as_mut() {
+                    p.message = self.status.clone();
+                    w.focus(&p.input.focus_handle(cx));
+                }
+                return;
+            }
+        }
+        self.preview.stage.picker = None;
     }
     pub(super) fn sample_color(
         &mut self,
@@ -197,6 +215,9 @@ impl Editor {
     }
 }
 impl super::Stage {
+    pub(in crate::desktop) fn has_palette(&self) -> bool {
+        self.picker.is_some()
+    }
     pub(in crate::desktop) fn stop_color_drag(&mut self) {
         if let Some(p) = &mut self.picker {
             p.drag = None;

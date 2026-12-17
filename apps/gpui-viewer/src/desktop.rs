@@ -2,6 +2,7 @@ mod bitmap_font;
 mod docks;
 mod drafts;
 mod extract;
+mod inline;
 mod movieclip;
 pub(crate) mod official;
 mod pickers;
@@ -322,6 +323,7 @@ struct Editor {
     layer_search: Entity<TextInput>,
     value: Entity<TextInput>,
     editing: Option<(String, String)>,
+    cell: Option<inline::Cell>,
     drafts: std::collections::BTreeMap<usize, drafts::Draft>,
     status: String,
 }
@@ -334,6 +336,7 @@ impl Editor {
             if !window.is_window_active() {
                 this.preview.stage.release_space();
                 this.preview.stage.stop_color_drag();
+                this.stop_scrub(window, cx);
                 if this.preview.stage.end_measure() {
                     cx.notify();
                 }
@@ -452,6 +455,7 @@ impl Editor {
             relation_target: None,
             percent: false,
             editing: None,
+            cell: None,
             drafts: Default::default(),
             external: None,
             merge_choices: Default::default(),
@@ -1806,23 +1810,26 @@ impl Editor {
                 }
             };
         }
-        let group_input = self.editing.as_ref().and_then(|(key, old)| {
-            let doc = self.ws.doc()?;
-            let count = doc.selection().len();
-            let single_group =
-                count == 1 && doc.opened_group().is_some() && matches!(key.as_str(), "xy" | "size");
-            let color = matches!(key.as_str(), "color" | "fillColor" | "lineColor");
-            if !doc.pending.is_empty()
-                || !(color || single_group || count > 1 && editable(key, old))
-            {
-                return None;
-            }
-            let value = self
-                .preview
-                .stage
-                .picker_preview(&self.value, cx)
-                .unwrap_or_else(|| self.value.read(cx).content.to_string());
-            (value != *old).then(|| (doc.node, key.clone(), value))
+        let group_input = self.cell_preview(cx).or_else(|| {
+            self.editing.as_ref().and_then(|(key, old)| {
+                let doc = self.ws.doc()?;
+                let count = doc.selection().len();
+                let single_group = count == 1
+                    && doc.opened_group().is_some()
+                    && matches!(key.as_str(), "xy" | "size");
+                let color = matches!(key.as_str(), "color" | "fillColor" | "lineColor");
+                if !doc.pending.is_empty()
+                    || !(color || single_group || count > 1 && editable(key, old))
+                {
+                    return None;
+                }
+                let value = self
+                    .preview
+                    .stage
+                    .picker_preview(&self.value, cx)
+                    .unwrap_or_else(|| self.value.read(cx).content.to_string());
+                (value != *old).then(|| (doc.node, key.clone(), value))
+            })
         });
         let canvas = self.preview.pane(
             &self.ws,
@@ -2855,8 +2862,33 @@ impl Editor {
             let doc = self.ws.doc()?;
             skin.property_label(&doc.elements.get(doc.node)?.kind, key)
         });
+        let direct = allowed
+            && self.can_inline(key)
+            && matches!(
+                key,
+                "text"
+                    | "title"
+                    | "prompt"
+                    | "tooltips"
+                    | "font"
+                    | "fontSize"
+                    | "letterSpacing"
+                    | "leading"
+                    | "lineSize"
+                    | "alpha"
+                    | "rotation"
+                    | "xy"
+                    | "size"
+                    | "scale"
+                    | "pivot"
+                    | "skew"
+            );
+        let input = self.cell_view(key, cx);
+        let active = input.is_some();
+        let debug = k.clone();
         div()
             .id(gpui::SharedString::from(format!("attr-{k}")))
+            .debug_selector(move || format!("attr-{debug}"))
             .flex()
             .items_center()
             .gap_2()
@@ -2888,13 +2920,15 @@ impl Editor {
                             .relative()
                             .child(official::surface("input", false))
                     })
-                    .child(v.clone()),
+                    .child(input.unwrap_or_else(|| div().child(v.clone()))),
             )
-            .when(allowed, |s| {
+            .when(allowed && !active, |s| {
                 s.cursor_pointer()
                     .hover(|s| s.bg(rgb(workbench::LINE)))
                     .on_click(cx.listener(move |this, _, window, cx| {
-                        if this.leave(cx) {
+                        if direct {
+                            this.begin_cell(&k, &k, &v, window, cx);
+                        } else if this.leave(cx) {
                             this.editing = Some((k.clone(), v.clone()));
                             this.value.update(cx, |field, cx| field.set(v.clone(), cx));
                             window.focus(&this.value.focus_handle(cx));
@@ -2927,7 +2961,7 @@ impl Editor {
         if let Some(fields) = self
             .skin
             .as_ref()
-            .and_then(|s| s.object_fields(kind, &node.attrs, editable, cx))
+            .and_then(|s| s.object_fields(self, kind, &node.attrs, editable, cx))
         {
             pane = pane.child(fields);
         }
@@ -3426,12 +3460,48 @@ impl Editor {
                 } else {
                     ctrl = ctrl.child(caption);
                 }
-                row = row.child(ctrl.on_click(cx.listener(move |this, _, w, cx| {
-                    if this.leave(cx) {
-                        this.edit_attribute(key, &value, w, cx);
-                        cx.notify();
+                if matches!(key, "align" | "vAlign") {
+                    let options = if key == "align" {
+                        [("left", "左"), ("center", "中"), ("right", "右")]
+                    } else {
+                        [("top", "上"), ("middle", "中"), ("bottom", "下")]
+                    };
+                    let mut group = div().flex().gap_px();
+                    for (next, title) in options {
+                        group = group.child(
+                            div()
+                                .id(next)
+                                .debug_selector(move || format!("style-{next}"))
+                                .cursor_pointer()
+                                .px_2()
+                                .py_1()
+                                .bg(rgb(if value == next { 0x37668c } else { 0x414141 }))
+                                .hover(|s| s.bg(rgb(0x477496)))
+                                .child(title)
+                                .on_click(cx.listener(move |s, _, w, cx| {
+                                    s.set_inline_choice(key, default, next, w, cx)
+                                })),
+                        );
                     }
-                })));
+                    row = row.child(group);
+                } else {
+                    row = row.child(
+                        ctrl.debug_selector(move || format!("style-{key}"))
+                            .on_click(cx.listener(move |s, _, w, cx| {
+                                if matches!(key, "bold" | "italic" | "underline") {
+                                    s.set_inline_choice(
+                                        key,
+                                        default,
+                                        if toggled { "false" } else { "true" },
+                                        w,
+                                        cx,
+                                    );
+                                } else {
+                                    s.edit_attribute(key, &value, w, cx);
+                                }
+                            })),
+                    );
+                }
             }
             pane = pane.child(row);
         } else {
@@ -3467,6 +3537,7 @@ impl Editor {
             pane = pane.px(px(1.)).child(self.basic_values(skin, cx));
             if basic_shape {
                 pane = pane.child(skin.graph_values(
+                    self,
                     &node.attrs,
                     doc.vertex_index(),
                     doc.vertices_locked() && node.attrs.get("type").is_some_and(|t| t == "polygon"),
@@ -4398,31 +4469,6 @@ impl Render for Editor {
                     )
                 },
             )
-            .when(
-                self.ws.doc().is_some_and(|d| d.dirty) && self.editing.is_none(),
-                |d| {
-                    d.child(
-                        div()
-                            .flex()
-                            .flex_none()
-                            .items_center()
-                            .gap_2()
-                            .px_3()
-                            .py_1()
-                            .bg(rgb(workbench::PANEL))
-                            .child("文档未保存")
-                            .child(
-                                primary("保存文档").on_click(
-                                    cx.listener(|this, _, _, cx| this.save_tabs(false, cx)),
-                                ),
-                            )
-                            .child(button("放弃并重载").on_click(cx.listener(|this, _, _, cx| {
-                                this.prompt = Some(drafts::Prompt::Reload);
-                                cx.notify();
-                            }))),
-                    )
-                },
-            )
             .child(
                 div()
                     .flex()
@@ -4531,6 +4577,29 @@ impl Render for Editor {
                             bar.child(s.part("status", false).fill())
                         }
                     })
+                    .when(
+                        self.ws.doc().is_some_and(|d| d.dirty) && self.editing.is_none(),
+                        |d| {
+                            d.child(
+                                div()
+                                    .flex()
+                                    .flex_none()
+                                    .items_center()
+                                    .gap_2()
+                                    .items_center()
+                                    .bg(rgb(workbench::PANEL))
+                                    .child(primary("保存文档").on_click(
+                                        cx.listener(|this, _, _, cx| this.save_tabs(false, cx)),
+                                    ))
+                                    .child(button("放弃并重载").on_click(cx.listener(
+                                        |this, _, _, cx| {
+                                            this.prompt = Some(drafts::Prompt::Reload);
+                                            cx.notify();
+                                        },
+                                    ))),
+                            )
+                        },
+                    )
                     .when(self.skin.is_none(), |d| {
                         d.child(div().min_w_0().flex_1().truncate().child(path))
                     })

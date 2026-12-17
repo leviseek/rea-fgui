@@ -258,6 +258,11 @@ impl Editor {
         }
     }
     pub(super) fn can_close_editor(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.cell.is_some() {
+            self.status = "请先按 Enter 应用属性，或按 Esc 取消".into();
+            cx.notify();
+            return false;
+        }
         if self.font_blocks_close(cx) {
             return false;
         }

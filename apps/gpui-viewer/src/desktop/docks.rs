@@ -658,20 +658,46 @@ impl Editor {
                 } else {
                     first.to_owned()
                 };
-                let suffix = if mixed {
-                    " · 混合".to_owned()
+                let mut field = div()
+                    .flex()
+                    .items_center()
+                    .w(px(125.))
+                    .min_w_0()
+                    .gap_1()
+                    .text_xs()
+                    .h(px(24.))
+                    .child(label);
+                if let Some(input) = self.cell_view(key, cx) {
+                    field = field.child(div().flex_1().min_w_0().child(input));
                 } else {
-                    format!(" {first}")
-                };
-                batch =
-                    batch.child(
-                        button(label)
+                    let color = matches!(key, "color" | "fillColor" | "lineColor");
+                    field = field.child(
+                        div()
+                            .id(key)
                             .debug_selector(move || format!("batch-{key}"))
-                            .child(suffix)
-                            .on_click(cx.listener(move |this, _, w, cx| {
-                                this.edit_attribute(key, &raw, w, cx)
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .px_1()
+                            .py(px(2.))
+                            .bg(rgb(0x414141))
+                            .cursor_pointer()
+                            .hover(|d| d.bg(rgb(0x37556d)))
+                            .child(if mixed {
+                                "混合".to_owned()
+                            } else {
+                                raw.clone()
+                            })
+                            .on_click(cx.listener(move |s, _, w, cx| {
+                                if color {
+                                    s.inspector_color(key, &raw, w, cx);
+                                } else {
+                                    s.begin_cell(key, key, &raw, w, cx);
+                                }
                             })),
                     );
+                }
+                batch = batch.child(field);
             }
             dock = dock.child(batch.when(!any, |d| d.child(hint("选区没有共同可编辑的属性"))));
         }

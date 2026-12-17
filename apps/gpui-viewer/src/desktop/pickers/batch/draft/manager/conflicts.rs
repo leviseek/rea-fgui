@@ -134,7 +134,7 @@ fn prepare(s: &Editor, r: &TaskRow) -> Result<(PathBuf, Vec<Probe>), String> {
         || ids.len() > 128
         || ids.iter().any(|id| id.is_empty())
         || ids.windows(2).any(|w| w[0] == w[1])
-        || json!(ids).to_string() != r.scope
+        || json!(ids).to_string() != autosave::selection(&r.scope)
     {
         return Err("图片集合标识异常".into());
     }

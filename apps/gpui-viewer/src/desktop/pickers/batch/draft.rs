@@ -5,6 +5,7 @@ use crate::workspace::NinePreset;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::io::Read;
+mod autosave;
 mod manager;
 pub(in crate::desktop) use manager::Manager;
 
@@ -25,6 +26,7 @@ fn stamp(path: &std::path::Path) -> Result<u64, String> {
 }
 #[derive(Default)]
 pub(super) struct Slot {
+    automatic: autosave::Auto,
     partial: Option<manager::Partial>,
     pub(super) resume_on_load: bool,
     scope: String,
@@ -310,6 +312,16 @@ impl Editor {
                 b.slot.task = None;
                 let partial_request = b.slot.partial.is_some();
                 let outcome = (|| -> Result<&'static str, String> {
+                    let recovery = b
+                        .slot
+                        .partial
+                        .as_ref()
+                        .filter(|p| {
+                            autosave::selection(&p.scope) == b.slot.scope
+                                && p.scope != b.slot.scope
+                                && p.projected == p.original
+                        })
+                        .map(|p| (p.scope.clone(), p.original.clone()));
                     if let Some(partial) = b.slot.partial.take() {
                         partial.current(&s.ws)?;
                     }
@@ -341,6 +353,10 @@ impl Editor {
                         row.custom = custom;
                     }
                     b.input.update(cx, |v, cx| v.set(resume.text, cx));
+                    if let Some((key, value)) = recovery {
+                        b.slot.automatic.key = key;
+                        b.slot.automatic.last = Some(value);
+                    }
                     b.remember("恢复草稿", cx);
                     Ok("草稿已恢复，可撤销；保存勾选后才写入工程")
                 })();

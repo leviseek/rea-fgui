@@ -31,7 +31,7 @@ impl Batch {
             rows: self.rows.iter().map(|r| (r.checked, r.custom)).collect(),
         }
     }
-    fn record_change(&mut self, label: &'static str, typing: bool, cx: &App) {
+    fn record_change(&mut self, label: &'static str, typing: bool, cx: &mut Context<Editor>) {
         if self.loading {
             return;
         }
@@ -61,11 +61,14 @@ impl Batch {
             h.past.pop();
             h.typing = None;
         }
+        if label != "恢复失败" {
+            self.queue_auto(cx);
+        }
     }
-    pub(super) fn remember(&mut self, label: &'static str, cx: &App) {
+    pub(super) fn remember(&mut self, label: &'static str, cx: &mut Context<Editor>) {
         self.record_change(label, false, cx);
     }
-    pub(super) fn observe_margins(&mut self, cx: &App) {
+    pub(super) fn observe_margins(&mut self, cx: &mut Context<Editor>) {
         self.record_change("统一边距", true, cx);
     }
     fn restore(&mut self, redo: bool, cx: &mut Context<Editor>) -> bool {
@@ -103,6 +106,7 @@ impl Batch {
         if self.input.read(cx).content.as_ref() != state.text {
             self.input.update(cx, |v, cx| v.set(state.text, cx));
         }
+        self.queue_auto(cx);
         true
     }
 }

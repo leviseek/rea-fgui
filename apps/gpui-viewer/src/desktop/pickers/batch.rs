@@ -762,7 +762,11 @@ impl Editor {
         )
     }
     fn close_grids(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        if let Some(b) = self.batch_grids.take() {
+        if let Some(mut b) = self.batch_grids.take() {
+            if let Err(e) = b.end_autosave(&self.ws) {
+                self.status = e;
+            }
+            self.grid_recoveries = self.ws.grid_recovery_count();
             for row in b.rows {
                 if let Some(image) = row.image {
                     cx.drop_image(image, Some(w));
@@ -1177,7 +1181,13 @@ impl Editor {
                     .flex_wrap()
                     .gap_3()
                     .child(self.history_bar(b, cx))
-                    .child(self.draft_buttons(b, cx)),
+                    .child(self.draft_buttons(b, cx))
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(rgb(0xbfd4e4))
+                            .child(b.auto_message()),
+                    ),
             )
             .child(bar)
             .child(list)

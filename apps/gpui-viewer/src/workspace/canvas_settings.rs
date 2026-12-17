@@ -633,6 +633,31 @@ impl Workspace {
             Err(e) => Err(format!("草稿读取失败：{e}")),
         }
     }
+    pub(crate) fn finish_grid_recovery(
+        &self,
+        package: &str,
+        scope: &str,
+        expected: &Option<serde_json::Value>,
+    ) -> Result<(), String> {
+        if !scope.starts_with("auto-")
+            || expected.is_none()
+            || &self.grid_draft(package, scope)? != expected
+        {
+            return Err("自动恢复点已变化，已保留".into());
+        }
+        let file = LocalFile::new(&self.project, "nine-draft-v1", Some((package, scope)))
+            .map_err(|e| e.to_string())?;
+        fs::remove_file(file.path).map_err(|e| format!("无法清理本次自动暂存：{e}"))
+    }
+    pub(crate) fn grid_recovery_count(&self) -> usize {
+        self.grid_draft_list()
+            .map(|rows| {
+                rows.iter()
+                    .filter(|(_, scope, _)| scope.starts_with("auto-"))
+                    .count()
+            })
+            .unwrap_or_default()
+    }
     pub(crate) fn store_grid_draft(
         &self,
         package: &str,

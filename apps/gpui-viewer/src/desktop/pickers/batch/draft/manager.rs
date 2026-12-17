@@ -41,11 +41,16 @@ impl TaskRow {
         if items.is_empty()
             || items.len() > 128
             || ids.windows(2).any(|pair| pair[0] == pair[1])
-            || json!(ids).to_string() != self.scope
+            || json!(ids).to_string() != autosave::selection(&self.scope)
         {
             return Err("图片集合标识不一致".into());
         }
-        self.label = items[0].0 .1.clone();
+        let kind = if self.scope.starts_with("auto-") {
+            "自动恢复"
+        } else {
+            "手动草稿"
+        };
+        self.label = format!("[{kind}] {}", items[0].0 .1);
         let chosen = items.iter().filter(|v| v.1).count();
         let adjusted = items.iter().filter(|v| v.1 && v.2.is_some()).count();
         let mode = if !v["library"].is_null() {
@@ -219,7 +224,15 @@ impl Editor {
         }
         self.begin_grids(fresh.indices, w, cx);
         if let Some(b) = &mut self.batch_grids {
-            if b.slot.saved.as_ref() == Some(&fresh.value) {
+            if fresh.scope.starts_with("auto-") {
+                b.slot.partial = Some(Partial {
+                    package: fresh.package,
+                    scope: fresh.scope,
+                    projected: fresh.value.clone(),
+                    original: fresh.value,
+                });
+                b.slot.resume_on_load = true;
+            } else if b.slot.saved.as_ref() == Some(&fresh.value) {
                 b.slot.resume_on_load = true;
             } else {
                 b.error = "草稿已更新，请重新打开草稿管理器".into();

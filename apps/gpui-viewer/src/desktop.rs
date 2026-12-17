@@ -310,6 +310,7 @@ struct Editor {
     popup: Option<pointer::Popup>,
     batch_grids: Option<pickers::batch::Batch>,
     grid_manager: Option<pickers::batch::Manager>,
+    grid_recoveries: usize,
     batch_skin: Option<stage::colors::batch::Batch>,
     replacing: bool,
     extracting: Option<(String, String)>,
@@ -421,6 +422,7 @@ impl Editor {
             popup: None,
             batch_grids: None,
             grid_manager: None,
+            grid_recoveries: ws.grid_recovery_count(),
             batch_skin: None,
             replacing: false,
             extracting: None,
@@ -876,9 +878,13 @@ impl Editor {
             })
             .child(
                 div().flex().flex_none().px_1().child(
-                    button("九宫格草稿")
-                        .debug_selector(|| "grid-drafts".into())
-                        .on_click(cx.listener(|s, _, w, cx| s.open_grid_manager(w, cx))),
+                    button(if self.grid_recoveries > 0 {
+                        "九宫格草稿 · 有自动恢复点"
+                    } else {
+                        "九宫格草稿"
+                    })
+                    .debug_selector(|| "grid-drafts".into())
+                    .on_click(cx.listener(|s, _, w, cx| s.open_grid_manager(w, cx))),
                 ),
             )
             .when(self.skin.is_none(), |d| {

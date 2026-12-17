@@ -167,9 +167,17 @@ impl Fonts {
                 .clamp(0, 1_000_000)
         };
         let declared_height = b.h;
-        let wrap = el.attr("autoSize") == Some("none") && el.attr("singleLine") != Some("true");
+        let auto = el.attr("autoSize").unwrap_or("both");
+        let single = matches!(el.attr("singleLine"), Some("true" | "1"));
+        let flat;
+        let text = if single && text.contains('\n') {
+            flat = text.replace("\r\n", " ").replace('\n', " ");
+            flat.as_str()
+        } else {
+            text
+        };
+        let wrap = matches!(auto, "none" | "height") && !single;
         let mut lines = Vec::new();
-        let mut wrapped = false;
         'paragraphs: for raw in text.split('\n') {
             let raw = raw.strip_suffix('\r').unwrap_or(raw);
             let (s, ink) = if el.attr("ubb") == Some("true") {
@@ -190,7 +198,6 @@ impl Fonts {
                         if lines.len() >= 4096 {
                             break 'paragraphs;
                         }
-                        wrapped = true;
                         start = i;
                         used = w;
                     } else {
@@ -204,13 +211,51 @@ impl Fonts {
             }
         }
         let height = line + 4 + step * (lines.len() as i32 - 1);
-        if el.attr("autoSize").is_none() {
-            b.w = lines.iter().map(|(s, _)| width(s)).max().unwrap_or(0) + 4;
+        let natural = lines.iter().map(|(s, _)| width(s)).max().unwrap_or(0) + 4;
+        if auto == "both" {
+            b.w = natural;
             b.h = height;
-        } else if wrapped {
-            b.h = b.h.max(height);
+        } else if auto == "height" {
+            b.h = height;
+        }
+        let scale = if auto == "shrink" {
+            (b.w as f64 / natural as f64)
+                .min(b.h as f64 / height as f64)
+                .min(1.)
+        } else {
+            1.
+        };
+        if scale <= 0. || b.w <= 0 || b.h <= 0 {
+            return;
         }
         let bounds = clip.clip(b);
+        let scaled = |n: i32| (n as f64 * scale).round() as i32;
+        let effect_ink = |raw: &str| {
+            let mut ink = super::preview::color(raw);
+            if el
+                .attr("color")
+                .map(super::preview::color)
+                .is_none_or(|c| c[3] == 255)
+            {
+                ink[3] = mul(ink[3], tint[3]);
+            }
+            ink
+        };
+        let stroke = el.attr("strokeColor").map(effect_ink);
+        let radius = num(el.attr("strokeSize"), 1).clamp(1, 16);
+        let shadow = el.attr("shadowColor").map(effect_ink);
+        let offset = el
+            .attr("shadowOffset")
+            .and_then(|v| v.split_once(','))
+            .map_or([1, 1], |(x, y)| {
+                [x, y].map(|s| num(Some(s.trim()), 1).clamp(-4096, 4096))
+            });
+        let mut mask = if stroke.is_some() || shadow.is_some() {
+            Effects::new(bounds)
+        } else {
+            None
+        };
+        let height = scaled(height);
         let mut y = b.y
             + 2
             + match el.attr("vAlign") {
@@ -221,8 +266,8 @@ impl Fonts {
         for (s, tint) in lines {
             let mut x = b.x
                 + match el.attr("align") {
-                    Some("center") => (b.w - width(s)) / 2,
-                    Some("right") => b.w - width(s) - 2,
+                    Some("center") => (b.w - scaled(width(s))) / 2,
+                    Some("right") => b.w - scaled(width(s)) - 2,
                     _ => 2,
                 };
             if link || el.attr("underline") == Some("true") {
@@ -233,37 +278,158 @@ impl Fonts {
                         declared_height
                     };
                 if py >= bounds.y && py < bounds.y + bounds.h {
-                    for px in x.max(bounds.x)..(x + width(s)).min(bounds.x + bounds.w) {
+                    for px in x.max(bounds.x)..(x + scaled(width(s))).min(bounds.x + bounds.w) {
                         frame.blend(px, py, tint);
                     }
                 }
             }
+            let origin = x;
+            let mut pen = 0i32;
             for ch in s.chars() {
                 if let Some(g) = glyphs.get(&ch) {
-                    for dy in 0..g.h {
-                        let py = y + g.bearing_y + dy as i32;
+                    for dy in 0..scaled(g.h as i32).max(1) {
+                        let py = y + scaled(g.bearing_y) + dy;
                         if py < bounds.y || py >= bounds.y + bounds.h {
                             continue;
                         }
-                        for dx in 0..g.w {
-                            let px = x + g.bearing_x + dx as i32;
+                        for dx in 0..scaled(g.w as i32).max(1) {
+                            if g.w == 0 || g.h == 0 {
+                                continue;
+                            }
+                            let px = x + scaled(g.bearing_x) + dx;
                             if px < bounds.x || px >= bounds.x + bounds.w {
                                 continue;
                             }
                             let mut c = tint;
-                            c[3] = mul(c[3], font.image[(g.x + dx, g.y + dy)].0[3]);
-                            frame.blend(px, py, c);
+                            let sample = |d: i32, n: u32| ((d as f64 / scale) as u32).min(n - 1);
+                            let a = font.image[(g.x + sample(dx, g.w), g.y + sample(dy, g.h))].0[3];
+                            if a == 0 {
+                                continue;
+                            }
+                            c[3] = mul(c[3], a);
+                            if let Some(layer) = &mut mask {
+                                layer.put(px, py, a, c);
+                            } else {
+                                frame.blend(px, py, c);
+                            }
                         }
                     }
                 } else {
                     frame.warnings.insert(format!("glyph {key}"));
                 }
-                x = x.saturating_add(advance(&ch) + spacing);
+                pen = pen.saturating_add(advance(&ch) + spacing);
+                x = origin.saturating_add(scaled(pen));
                 if x > bounds.x + bounds.w && spacing >= 0 {
                     break;
                 }
             }
-            y += step;
+            y += scaled(step).max(1);
+        }
+        if let Some(layer) = mask {
+            layer.paint(frame, clip, shadow, offset, stroke, radius);
+        }
+    }
+}
+
+// Rasterize the glyphs first so shadows and strokes never cover adjacent letters.
+// A bounded alpha mask keeps large or off-screen text from allocating a full document.
+struct Effects {
+    area: Box2,
+    alpha: image::GrayImage,
+    ink: RgbaImage,
+}
+impl Effects {
+    fn new(area: Box2) -> Option<Self> {
+        let (w, h) = (area.w as u32, area.h as u32);
+        if w == 0 || h == 0 || u64::from(w) * u64::from(h) > 8 * 1024 * 1024 {
+            return None;
+        }
+        Some(Self {
+            area,
+            alpha: image::GrayImage::new(w, h),
+            ink: RgbaImage::new(w, h),
+        })
+    }
+    fn put(&mut self, x: i32, y: i32, a: u8, c: [u8; 4]) {
+        let at = ((x - self.area.x) as u32, (y - self.area.y) as u32);
+        if self.alpha[at].0[0] <= a {
+            self.alpha[at].0[0] = a;
+            self.ink[at] = image::Rgba(c);
+        }
+    }
+    fn paint(
+        self,
+        frame: &mut Frame,
+        clip: Box2,
+        shadow: Option<[u8; 4]>,
+        offset: [i32; 2],
+        stroke: Option<[u8; 4]>,
+        radius: i32,
+    ) {
+        let draw = |frame: &mut Frame, x: i32, y: i32, mut c: [u8; 4], a: u8| {
+            if x >= clip.x && y >= clip.y && x < clip.x + clip.w && y < clip.y + clip.h {
+                c[3] = mul(c[3], a);
+                if c[3] != 0 {
+                    frame.blend(x, y, c);
+                }
+            }
+        };
+        let b = self.area;
+        if let Some(color) = shadow {
+            for (x, y, a) in self.alpha.enumerate_pixels() {
+                if a[0] != 0 {
+                    draw(
+                        frame,
+                        b.x + x as i32 + offset[0],
+                        b.y + y as i32 + offset[1],
+                        color,
+                        a[0],
+                    );
+                }
+            }
+        }
+        if let Some(color) = stroke {
+            let stride = (b.w + radius * 2) as usize;
+            let mut outline = vec![0u8; stride * (b.h + radius * 2) as usize];
+            for (x, y, a) in self.alpha.enumerate_pixels() {
+                if a[0] == 0 {
+                    continue;
+                }
+                if x > 0
+                    && y > 0
+                    && x + 1 < self.alpha.width()
+                    && y + 1 < self.alpha.height()
+                    && [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)]
+                        .iter()
+                        .all(|&at| self.alpha[at][0] == 255)
+                {
+                    continue;
+                }
+                for dy in -radius..=radius {
+                    let half = ((radius * radius - dy * dy) as f64).sqrt() as usize;
+                    let i =
+                        (y as i32 + radius + dy) as usize * stride + x as usize + radius as usize;
+                    for v in &mut outline[i - half..=i + half] {
+                        *v = (*v).max(a[0]);
+                    }
+                }
+            }
+            for (i, a) in outline.into_iter().enumerate() {
+                if a != 0 {
+                    draw(
+                        frame,
+                        b.x + (i % stride) as i32 - radius,
+                        b.y + (i / stride) as i32 - radius,
+                        color,
+                        a,
+                    );
+                }
+            }
+        }
+        for (x, y, c) in self.ink.enumerate_pixels() {
+            if c[3] != 0 {
+                frame.blend(b.x + x as i32, b.y + y as i32, c.0);
+            }
         }
     }
 }

@@ -721,6 +721,7 @@ impl Editor {
             )
             .child(
                 view.target("viewScale")
+                    .debug_selector(|| "zoom-picker".to_owned())
                     .flex()
                     .items_center()
                     .px_1()
@@ -733,7 +734,10 @@ impl Editor {
                         0xbdbdbd,
                         4.,
                     ))
-                    .on_click(cx.listener(|this, _, _, cx| this.fit_stage(cx))),
+                    .when_some(self.preview.stage.zoom_input.as_ref(), |d, input| {
+                        d.child(super::stage::zoom::menu(input, cx))
+                    })
+                    .on_click(cx.listener(|this, _, w, cx| this.toggle_zoom(w, cx))),
             );
         if view.rects.contains_key("lang") {
             names.push("lang");
@@ -809,6 +813,13 @@ impl Editor {
                         "专注画布"
                     },
                     "适合画布",
+                    "实际尺寸",
+                    "适合选区",
+                    "导航缩略图",
+                    "标尺与参考线  Ctrl+R",
+                    "显示网格",
+                    "网格吸附",
+                    "网格设置",
                     "变换手柄",
                     "控制器",
                     "关联",
@@ -861,7 +872,14 @@ impl Editor {
                             .px_2()
                             .cursor_pointer()
                             .hover(|s| s.bg(rgb(0x3b4b67)))
-                            .child(command)
+                            .child(match command {
+                                "显示网格" if self.ws.grid.visible => "显示网格    ✓",
+                                "网格吸附" if self.ws.grid.snap => "网格吸附    ✓",
+                                "导航缩略图" if self.preview.stage.minimap => "导航缩略图   ✓",
+                                "导航缩略图" => "导航缩略图  Ctrl+M",
+                                "网格设置" => "网格设置  Ctrl+Alt+G",
+                                _ => command,
+                            })
                             .on_click(cx.listener(move |this, _, w, cx| {
                                 cx.stop_propagation();
                                 this.docks.menu = None;
@@ -894,7 +912,20 @@ impl Editor {
                                     }
                                     "重载界面" => this.reload_ui(w, cx),
                                     "专注画布" | "显示面板" => this.toggle_panels(cx),
-                                    "适合画布" => this.fit_stage(cx),
+                                    "适合画布" => {
+                                        this.apply_zoom(super::stage::zoom::Zoom::Canvas, w, cx)
+                                    }
+                                    "实际尺寸" => {
+                                        this.apply_zoom(super::stage::zoom::Zoom::Scale(1.), w, cx)
+                                    }
+                                    "适合选区" => {
+                                        this.apply_zoom(super::stage::zoom::Zoom::Selection, w, cx)
+                                    }
+                                    "导航缩略图" => this.toggle_minimap(w, cx),
+                                    "显示网格" | "网格吸附" | "网格设置" => {
+                                        this.grid_action(command, w, cx)
+                                    }
+                                    "标尺与参考线  Ctrl+R" => this.toggle_rulers(cx),
                                     "变换手柄" => this.toggle_transform(cx),
                                     "控制器" => {
                                         this.zen = false;
@@ -1119,7 +1150,7 @@ impl Editor {
                 );
             }
         }
-        let hand = self.preview.stage.hand_tool;
+        let hand = self.preview.stage.hand_active();
         let pointer = skin.part("pointer_tools", hand);
         let mut buttons = div()
             .absolute()
@@ -1193,7 +1224,25 @@ impl Editor {
                     ),
             )
     }
-    pub(super) fn thumbnail(&self, cx: &mut Context<Self>) -> Div {
+    pub(super) fn thumbnail(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        use super::resource_preview::inspect;
+        let selected = self
+            .project_tools
+            .selected
+            .filter(|&i| self.ws.entries.get(i).is_some_and(|e| !e.component));
+        let id = selected.or_else(|| self.ws.doc().map(|doc| doc.entry));
+        let key = id
+            .map(|i| {
+                let e = &self.ws.entries[i];
+                format!(
+                    "dock-inspect:{}:{}:{}",
+                    self.ws.project.packages[e.package].info.id, e.id, e.path
+                )
+            })
+            .unwrap_or_else(|| "dock-empty".into());
+        let inspection = window.use_keyed_state(gpui::SharedString::from(key), cx, |_, _| {
+            inspect::Inspection::default()
+        });
         let mut panel = docks::panel_frame(div(), 0.)
             .flex_1()
             .min_h_0()
@@ -1208,9 +1257,15 @@ impl Editor {
                         .flex()
                         .h(px(28.))
                         .child(docks::panel_tab(s, "预览", true, 59.).cursor_default())
-                        .child(docks::tab_tail(0.)),
+                        .child(docks::tab_tail(0.))
+                        .when(id.is_some(), |d| {
+                            d.child(inspect::controls(&inspection, cx))
+                        }),
                 )
             });
+        if let Some(i) = selected {
+            return panel.child(self.resource_dock(i, inspection, window, cx));
+        }
         if let (Some(doc), Some(frame)) = (self.ws.doc(), self.preview.frame.as_ref()) {
             let [w, h] = self.preview.stage.image;
             panel = panel
@@ -1250,49 +1305,71 @@ impl Editor {
                             })
                         }),
                 )
-                .child(div().flex_1().min_h_0().px_2().pb(px(7.)).child({
-                    let frame = frame.clone();
-                    let cache = self.thumbnail_cache.clone();
-                    gpui::canvas(
-                        |_, _, _| (),
-                        move |b, _, window, cx| {
-                            let scale = (f32::from(b.size.width) / w)
-                                .min(f32::from(b.size.height) / h)
-                                .min(1.);
-                            let width = px((w * scale).round());
-                            let height = px((h * scale).round());
-                            let pos = gpui::point(
-                                b.origin.x + ((b.size.width - width) * 0.5).floor(),
-                                b.origin.y + ((b.size.height - height) * 0.5).floor(),
-                            );
-                            let mut cache = cache.borrow_mut();
-                            let dims = (f32::from(width) as usize, f32::from(height) as usize);
-                            if cache.as_ref().is_some_and(|(key, old, _)| {
-                                *key != dims || !old.ptr_eq(&std::sync::Arc::downgrade(&frame))
-                            }) {
-                                if let Some((_, _, old)) = cache.take() {
-                                    cx.drop_image(old, Some(window));
-                                }
-                            }
-                            if scale < 1. && cache.is_none() {
-                                if let Some(image) = fitted_preview(
-                                    &frame, w as usize, h as usize, dims.0, dims.1, scale,
-                                ) {
-                                    *cache = Some((dims, std::sync::Arc::downgrade(&frame), image));
-                                }
-                            }
-                            let frame = cache.as_ref().map_or(&frame, |(_, _, img)| img);
-                            let _ = window.paint_image(
-                                Bounds::new(pos, size(width, height)),
-                                Default::default(),
-                                frame.clone(),
-                                0,
-                                false,
-                            );
-                        },
-                    )
-                    .size_full()
-                }));
+                .child(
+                    div()
+                        .flex_1()
+                        .min_h_0()
+                        .flex()
+                        .flex_col()
+                        .px_2()
+                        .pb(px(7.))
+                        .child(inspect::pane(
+                            &inspection,
+                            {
+                                let zoom = inspection.read(cx).zoom();
+                                let frame = frame.clone();
+                                let cache = self.thumbnail_cache.clone();
+                                gpui::canvas(
+                                    |_, _, _| (),
+                                    move |b, _, window, cx| {
+                                        let scale = (f32::from(b.size.width) / w)
+                                            .min(f32::from(b.size.height) / h)
+                                            .min(zoom);
+                                        let width = px((w * scale).round());
+                                        let height = px((h * scale).round());
+                                        let pos = gpui::point(
+                                            b.origin.x + ((b.size.width - width) * 0.5).floor(),
+                                            b.origin.y + ((b.size.height - height) * 0.5).floor(),
+                                        );
+                                        let mut cache = cache.borrow_mut();
+                                        let dims =
+                                            (f32::from(width) as usize, f32::from(height) as usize);
+                                        if cache.as_ref().is_some_and(|(key, old, _)| {
+                                            *key != dims
+                                                || !old.ptr_eq(&std::sync::Arc::downgrade(&frame))
+                                        }) {
+                                            if let Some((_, _, old)) = cache.take() {
+                                                cx.drop_image(old, Some(window));
+                                            }
+                                        }
+                                        if scale < 1. && cache.is_none() {
+                                            if let Some(image) = fitted_preview(
+                                                &frame, w as usize, h as usize, dims.0, dims.1,
+                                                scale,
+                                            ) {
+                                                *cache = Some((
+                                                    dims,
+                                                    std::sync::Arc::downgrade(&frame),
+                                                    image,
+                                                ));
+                                            }
+                                        }
+                                        let frame =
+                                            cache.as_ref().map_or(&frame, |(_, _, img)| img);
+                                        let _ = window.paint_image(
+                                            Bounds::new(pos, size(width, height)),
+                                            Default::default(),
+                                            frame.clone(),
+                                            0,
+                                            false,
+                                        );
+                                    },
+                                )
+                                .size_full()
+                            },
+                            cx,
+                        )),
+                );
         }
         panel
     }
@@ -2482,18 +2559,118 @@ impl Editor {
 }
 
 /// Paint the gutter after layout so the thumb follows wheel and keyboard scrolling.
-pub(super) fn vertical_rail(handle: gpui::ScrollHandle) -> impl gpui::IntoElement {
-    paint_rail(handle, 0., false)
+// Store the grab point in the window's element state, not in the row that happens to be visible.
+#[derive(Clone, Copy)]
+struct Grab {
+    y: f32,
+    offset: f32,
+}
+fn rail_input(
+    window: &mut Window,
+    cx: &mut gpui::App,
+    handle: &gpui::ScrollHandle,
+    track: gpui::Bounds<gpui::Pixels>,
+    thumb_top: f32,
+    length: f32,
+    travel: f32,
+    extra: f32,
+    id: &'static str,
+) {
+    use gpui::{MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent};
+    if travel <= 0. || extra <= 0. {
+        return;
+    }
+    let grab = window.use_keyed_state(id, cx, |window, cx| {
+        cx.observe_window_activation(window, |v: &mut Option<Grab>, window, _| {
+            if !window.is_window_active() {
+                *v = None;
+            }
+        })
+        .detach();
+        None::<Grab>
+    });
+    let down = grab.clone();
+    let scroll = handle.clone();
+    window.on_mouse_event(move |e: &MouseDownEvent, phase, w, cx| {
+        if !phase.bubble() || e.button != MouseButton::Left || !track.contains(&e.position) {
+            return;
+        }
+        let at = f32::from(e.position.y - track.origin.y);
+        let offset = -f32::from(scroll.offset().y);
+        if at >= thumb_top && at < thumb_top + length {
+            down.update(cx, |v, _| {
+                *v = Some(Grab {
+                    y: f32::from(e.position.y),
+                    offset,
+                })
+            });
+        } else {
+            let page = f32::from(scroll.bounds().size.height);
+            let y = if at < thumb_top {
+                offset - page
+            } else {
+                offset + page
+            };
+            scroll.set_offset(gpui::point(scroll.offset().x, px(-y.clamp(0., extra))));
+        }
+        cx.stop_propagation();
+        w.refresh();
+    });
+    let scroll = handle.clone();
+    let update = move |anchor: Grab, y: gpui::Pixels| {
+        let value = (anchor.offset + (f32::from(y) - anchor.y) * extra / travel).clamp(0., extra);
+        scroll.set_offset(gpui::point(scroll.offset().x, px(-value)));
+    };
+    let moving = grab.clone();
+    let apply = update.clone();
+    window.on_mouse_event(move |e: &MouseMoveEvent, phase, w, cx| {
+        if !phase.capture() {
+            return;
+        }
+        let Some(anchor) = *moving.read(cx) else {
+            return;
+        };
+        if e.pressed_button == Some(MouseButton::Left) {
+            apply(anchor, e.position.y);
+            cx.stop_propagation();
+        } else {
+            moving.update(cx, |v, _| *v = None);
+        }
+        w.refresh();
+    });
+    window.on_mouse_event(move |e: &MouseUpEvent, phase, w, cx| {
+        if !phase.capture() || e.button != MouseButton::Left {
+            return;
+        }
+        let Some(anchor) = *grab.read(cx) else {
+            return;
+        };
+        grab.update(cx, |v, _| *v = None);
+        update(anchor, e.position.y);
+        cx.stop_propagation();
+        w.refresh();
+    });
+}
+pub(super) fn vertical_rail(
+    id: &'static str,
+    handle: gpui::ScrollHandle,
+) -> impl gpui::IntoElement {
+    paint_rail(id, handle, 0., false)
 }
 // The inspector has a content margin below the last row; its scrollbar
 // spans the panel rather than stopping at the margin.
 pub(super) fn rail_with_inset(handle: gpui::ScrollHandle, bottom: f32) -> impl gpui::IntoElement {
-    paint_rail(handle, bottom, true)
+    paint_rail("inspector-rail", handle, bottom, true)
 }
-fn paint_rail(handle: gpui::ScrollHandle, bottom: f32, inspector: bool) -> impl gpui::IntoElement {
+fn paint_rail(
+    id: &'static str,
+    handle: gpui::ScrollHandle,
+    bottom: f32,
+    inspector: bool,
+) -> impl gpui::IntoElement {
     gpui::canvas(
         |_, _, _| (),
-        move |_, _, window, _| {
+        move |_, _, window, cx| {
             let viewport = handle.bounds();
             let height = f32::from(viewport.size.height) + bottom;
             if height < 1. {
@@ -2528,6 +2705,17 @@ fn paint_rail(handle: gpui::ScrollHandle, bottom: f32, inspector: bool) -> impl 
             let top = inset
                 + ((track - length) * (-f32::from(handle.offset().y) / extra).clamp(0., 1.))
                     .round();
+            rail_input(
+                window,
+                cx,
+                &handle,
+                gpui::Bounds::new(origin, gpui::size(px(12.), px(height))),
+                top,
+                length,
+                track - length,
+                extra,
+                id,
+            );
             // Basic's small handle has pixel-aligned, non-antialiased end caps.
             if inspector && length >= 12. {
                 let stripe = |x: f32, y: f32, w: f32, h: f32| {

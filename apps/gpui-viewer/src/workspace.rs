@@ -1,9 +1,18 @@
 mod attributes;
+mod batch_rename;
 mod branch_review;
+pub use batch_rename::RenameBatch;
 mod buffers;
-pub use attributes::AttributeChange;
+pub use attributes::{AttributeChange, StyleBrush};
 pub use branch_review::BranchReview;
 mod canvas;
+#[cfg(feature = "desktop")]
+mod canvas_settings;
+#[cfg(feature = "desktop")]
+pub use canvas_settings::{
+    Grid, NineLibrary, NinePreset, Palette, StyleLibrary, ThemeException, ThemeExceptions,
+    ThemeLibrary, ThemeRules,
+};
 mod catalog;
 pub use catalog::{publish_all, publish_branch, publish_definition, publish_package};
 mod controllers;
@@ -16,7 +25,7 @@ mod plugin;
 mod relations;
 pub use controllers::ControlEdit;
 mod structure;
-pub use canvas::Layout;
+pub use canvas::{ArrayStart, DuplicateStart, Layout, Matrix};
 use fgui_model::{Command, ElementInfo, Project, SetOp};
 use std::collections::{BTreeMap, HashSet};
 pub use structure::Insert;
@@ -49,6 +58,7 @@ pub struct MoveStart {
     revision: u64,
     selection: Vec<usize>,
     targets: Vec<Target>,
+    groups: Vec<groups::GroupBounds>,
     package: String,
     component: String,
 }
@@ -115,6 +125,9 @@ impl MoveStart {
     }
     // edge 为各轴的起边(-1)、不变(0)、终边(1)；两个零表示平移。
     pub fn changes(&self, delta: [i32; 2], edge: [i32; 2]) -> Result<Vec<SetOp>, String> {
+        self.update_groups(self.target_changes(delta, edge)?)
+    }
+    fn target_changes(&self, delta: [i32; 2], edge: [i32; 2]) -> Result<Vec<SetOp>, String> {
         if self.targets.len() > 1 && edge != [0, 0] {
             return self.scale_selection(delta, edge);
         }
@@ -196,6 +209,7 @@ impl Document {
     // Preserve source indices when nested metadata or non-matches skip rows.
     pub fn layer_rows(&self, query: &str) -> Vec<(usize, usize)> {
         let query = query.trim().to_lowercase();
+        let opened = self.opened_group().map(str::to_owned);
         // Assign display indices before search hides rows. Canvas operations
         // use those indices; property editing uses the full XML row instead.
         self.elements
@@ -204,12 +218,23 @@ impl Document {
             .filter(|(_, node)| node.depth == 1)
             .enumerate()
             .filter_map(|(index, (row, node))| {
-                (query.is_empty()
-                    || node.id.to_lowercase().contains(&query)
-                    || node
-                        .attrs
-                        .get("name")
-                        .is_some_and(|name| name.to_lowercase().contains(&query)))
+                if self
+                    .isolation
+                    .as_ref()
+                    .is_some_and(|(mask, _)| mask.get(index) != Some(&true))
+                {
+                    return None;
+                }
+                let in_scope = opened
+                    .as_deref()
+                    .is_none_or(|group| node.attrs.get("group").map(String::as_str) == Some(group));
+                (in_scope
+                    && (query.is_empty()
+                        || node.id.to_lowercase().contains(&query)
+                        || node
+                            .attrs
+                            .get("name")
+                            .is_some_and(|name| name.to_lowercase().contains(&query))))
                 .then_some((index, row))
             })
             .collect()
@@ -299,7 +324,7 @@ impl Document {
         let e = &self.elements[row];
         if e.kind != "component"
             || e.attrs.contains_key("size")
-            || e.attrs.contains_key("group")
+            || (e.attrs.contains_key("group") && !self.member_editable(e))
             || e.attrs.get("src").is_none_or(String::is_empty)
             || e.attrs.get("skew").is_some_and(|s| s != "0,0")
         {
@@ -323,7 +348,7 @@ impl Document {
         for i in indices {
             let el = &self.elements[self.row(i)?];
             if el.kind == "group"
-                || el.attrs.contains_key("group")
+                || (el.attrs.contains_key("group") && !self.member_editable(el))
                 || el
                     .attrs
                     .get("anchor")
@@ -350,7 +375,7 @@ impl Document {
             return None;
         }
         let el = &self.elements[self.row(selection[0])?];
-        if el.kind == "group" || el.attrs.contains_key("group") {
+        if el.kind == "group" || (el.attrs.contains_key("group") && !self.member_editable(el)) {
             return None;
         }
         self.target(selection[0])?.size?;
@@ -367,7 +392,6 @@ pub struct Document {
     pub root_size: String,
     pub controllers: Vec<controllers::Controller>,
     pub pages: BTreeMap<String, String>,
-    clipboard: Option<canvas::Clipboard>,
     property_clip: relations::PropertyClipboard,
     extra: std::collections::BTreeSet<usize>,
     fixed: HashSet<usize>,
@@ -378,6 +402,11 @@ pub struct Document {
     pub entry: usize,
     pub elements: Vec<ElementInfo>,
     pub node: usize,
+    // Group editing stack: each entry is a group element id opened by double-click.
+    pub opened_groups: Vec<String>,
+    pub isolation: Option<(Vec<bool>, u8)>,
+    // Local view state, independent of the XML revision and undo stack.
+    pub guide_lines: [Vec<i32>; 2],
     // Editor-only state, keyed by element identity rather than display order.
     vertex_locks: HashSet<String>,
     pub vertex_focus: Option<(String, usize)>,
@@ -427,6 +456,8 @@ impl LibrarySplit {
     }
 }
 pub struct Workspace {
+    #[cfg(feature = "desktop")]
+    pub grid: Grid,
     pub buffered: bool,
     pub project: Project,
     pub entries: Vec<Entry>,
@@ -438,8 +469,48 @@ pub struct Workspace {
     query: String,
     pub library_package: Option<String>,
     pub split_library: Option<LibrarySplit>,
+    clipboard: Option<canvas::Clipboard>,
 }
 impl Workspace {
+    /// 根级组件实例对应的子组件资源条目；双击进入组件时使用。
+    pub fn component_entry(&self, row: usize) -> Result<usize, String> {
+        let doc = self.doc().ok_or("未打开组件")?;
+        let node = doc.elements.get(row).ok_or("未找到对象")?;
+        if node.depth != 1 || node.kind != "component" {
+            return Err("该对象不是组件实例".into());
+        }
+        let src = node
+            .attrs
+            .get("src")
+            .filter(|s| !s.is_empty())
+            .ok_or("组件实例未绑定资源")?;
+        let owner = &self.entries[doc.entry];
+        let default_pkg = &self.project.packages[owner.package].info.id;
+        let pkg_id = node
+            .attrs
+            .get("pkg")
+            .filter(|s| !s.is_empty())
+            .unwrap_or(default_pkg);
+        let pkg_idx = self
+            .project
+            .packages
+            .iter()
+            .position(|p| &p.info.id == pkg_id)
+            .ok_or("找不到组件所在包")?;
+        let pkg = &self.project.packages[pkg_idx];
+        let (name, _) = self
+            .project
+            .component_path(pkg, src)
+            .map_err(|e| e.to_string())?;
+        self.entries
+            .iter()
+            .position(|e| {
+                e.component
+                    && e.package == pkg_idx
+                    && (e.id.as_str() == src.as_str() || e.name == name)
+            })
+            .ok_or_else(|| format!("找不到子组件 {name}"))
+    }
     pub fn new(project: Project) -> Self {
         let mut entries = vec![];
         for (package, pkg) in project.packages.iter().enumerate() {
@@ -469,6 +540,8 @@ impl Workspace {
             })
             .collect();
         let mut ws = Self {
+            #[cfg(feature = "desktop")]
+            grid: Grid::load(&project),
             folders,
             project,
             buffered: false,
@@ -480,6 +553,7 @@ impl Workspace {
             query: String::new(),
             library_package: None,
             split_library: None,
+            clipboard: None,
         };
         ws.filter("");
         ws
@@ -733,7 +807,6 @@ impl Workspace {
             root_size: comp.doc.root.attr("size").unwrap_or_default().to_string(),
             controllers,
             pages,
-            clipboard: None,
             property_clip: Default::default(),
             extra: Default::default(),
             fixed,
@@ -744,6 +817,12 @@ impl Workspace {
             elements: comp.display_elements(),
             files,
             node: 0,
+            opened_groups: Vec::new(),
+            isolation: None,
+            #[cfg(feature = "desktop")]
+            guide_lines: self.load_guides(index),
+            #[cfg(not(feature = "desktop"))]
+            guide_lines: Default::default(),
             vertex_locks: Default::default(),
             vertex_focus: None,
             undo: vec![],
@@ -796,7 +875,7 @@ impl Workspace {
         edge: [i32; 2],
         hits: &fgui_render::HitMap,
     ) -> Result<MoveStart, String> {
-        let mut start = self.begin_move(index)?;
+        let mut start = self.begin_move_with_hits(index, Some(hits))?;
         if edge != [0, 0]
             && start.selection == [index]
             && start.targets.len() == 1
@@ -814,6 +893,13 @@ impl Workspace {
         Ok(start)
     }
     pub fn begin_move(&mut self, index: usize) -> Result<MoveStart, String> {
+        self.begin_move_with_hits(index, None)
+    }
+    fn begin_move_with_hits(
+        &mut self,
+        index: usize,
+        hits: Option<&fgui_render::HitMap>,
+    ) -> Result<MoveStart, String> {
         let doc = self.doc().ok_or("未打开组件")?;
         let index = doc.group_index(index).unwrap_or(index);
         let row = doc.row(index).ok_or("找不到元素")?;
@@ -849,6 +935,7 @@ impl Workspace {
             revision: doc.revision,
             selection,
             targets,
+            groups: doc.group_bounds(hits)?,
             package: self.project.packages[entry.package].info.dir.clone(),
             component: entry.id.clone(),
         })
@@ -866,7 +953,7 @@ impl Workspace {
             return Err("文档或选区已改变，已取消操作".into());
         }
         let mut commands: Vec<_> = start
-            .changes(delta, edge)?
+            .target_changes(delta, edge)?
             .into_iter()
             .map(Command::Set)
             .collect();
@@ -879,10 +966,26 @@ impl Workspace {
             };
             self.save_gear("gearXY", op.attrs.get("xy").ok_or("仅支持按页移动")?)?;
         } else {
+            // Relation reflow expects just the edited target. Include any moved siblings
+            // in the final bounds before submitting the whole transaction.
             self.linked_transform(&mut commands)?;
-            self.apply(commands, None)?;
+            self.apply_transform(start, commands)?;
         }
         Ok(true)
+    }
+    fn apply_transform(&mut self, start: &MoveStart, commands: Vec<Command>) -> Result<(), String> {
+        if start.groups.is_empty() {
+            return self.apply(commands, None);
+        }
+        let edits = commands
+            .into_iter()
+            .map(|command| match command {
+                Command::Set(op) => Ok(op),
+                _ => Err("组尺寸联动仅支持属性修改"),
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let edits = start.update_groups(edits)?;
+        self.apply(edits.into_iter().map(Command::Set).collect(), None)
     }
     pub fn renameable_layer(&self) -> Option<&str> {
         let doc = self.doc()?;
@@ -1072,7 +1175,7 @@ impl Workspace {
         };
         self.apply_validated(vec![Command::Set(op)], None)
     }
-    pub fn toggle_layer(&mut self, row: usize, key: &str) -> Result<(), String> {
+    fn layer_flag(&self, row: usize, key: &str) -> Result<bool, String> {
         let doc = self.doc().ok_or("未打开组件")?;
         let node = doc.elements.get(row).ok_or("未找到对象")?;
         let default = match key {
@@ -1080,24 +1183,68 @@ impl Workspace {
             "grayed" | "locked" => false,
             _ => return Err("无效状态".into()),
         };
-        if node.depth != 1 || node.id.is_empty() || (key != "locked" && locked(node)) {
+        if node.depth != 1
+            || node.id.is_empty()
+            || (key != "locked" && locked(node))
+            || doc.elements.iter().filter(|e| e.id == node.id).count() != 1
+            || (doc.opened_group().is_some() && !doc.opened_member(node))
+        {
             return Err("对象不可编辑或已锁定".into());
         }
-        let value = match node.attrs.get(key).map(String::as_str) {
-            None => default,
-            Some("true" | "1") => true,
-            Some("false" | "0") => false,
-            _ => return Err("无效布尔值".into()),
-        };
+        match node.attrs.get(key).map(String::as_str) {
+            None => Ok(default),
+            Some("true" | "1") => Ok(true),
+            Some("false" | "0") => Ok(false),
+            _ => Err("无效布尔值".into()),
+        }
+    }
+    fn set_layer_flag(&self, row: usize, key: &str, value: bool) -> Command {
+        let doc = self.doc().expect("validated layer");
         let entry = &self.entries[doc.entry];
-        let op = SetOp {
+        Command::Set(SetOp {
             package: self.project.packages[entry.package].info.dir.clone(),
             component: entry.id.clone(),
-            element: node.id.clone(),
-            attrs: BTreeMap::from([(key.into(), (!value).to_string())]),
+            element: doc.elements[row].id.clone(),
+            attrs: BTreeMap::from([(key.into(), value.to_string())]),
             remove: vec![],
-        };
-        self.apply(vec![Command::Set(op)], None)
+        })
+    }
+    pub fn toggle_layer(&mut self, row: usize, key: &str) -> Result<(), String> {
+        let value = !self.layer_flag(row, key)?;
+        self.apply(vec![self.set_layer_flag(row, key, value)], None)
+    }
+    pub fn selection_flag(&self, key: &str) -> Option<bool> {
+        let doc = self.doc()?;
+        if !self.writable() || !doc.pending.is_empty() {
+            return None;
+        }
+        let values = doc
+            .selection()
+            .into_iter()
+            .map(|i| self.layer_flag(doc.row(i)?, key).ok())
+            .collect::<Option<Vec<_>>>()?;
+        if values.is_empty() {
+            return None;
+        }
+        // Mixed selections converge on locked/hidden before offering unlock/show.
+        Some(if key == "locked" {
+            !values.iter().all(|v| *v)
+        } else {
+            !values.iter().any(|v| *v)
+        })
+    }
+    pub fn toggle_selection_flag(&mut self, key: &str) -> Result<bool, String> {
+        let value = self.selection_flag(key).ok_or("选区不可编辑")?;
+        let doc = self.doc().unwrap();
+        let mut commands = Vec::new();
+        for i in doc.selection() {
+            let row = doc.row(i).ok_or("找不到图层")?;
+            if self.layer_flag(row, key)? != value {
+                commands.push(self.set_layer_flag(row, key, value));
+            }
+        }
+        self.apply(commands, None)?;
+        Ok(value)
     }
     pub fn saved_status(&self) -> Result<(), String> {
         self.doc().ok_or("没有打开的文档")?;
@@ -1242,10 +1389,35 @@ impl Workspace {
         self.property_for(row, key, value)
     }
     fn property_for(&self, row: usize, key: &str, value: &str) -> Result<Command, String> {
+        self.checked_property(row, key, value, false)
+    }
+    fn checked_property(
+        &self,
+        row: usize,
+        key: &str,
+        value: &str,
+        in_group: bool,
+    ) -> Result<Command, String> {
         let doc = self.doc().ok_or("未打开组件")?;
         let entry = &self.entries[doc.entry];
         let node = doc.elements.get(row).ok_or("请选择元素")?;
-        if (node.kind == "group" || node.attrs.contains_key("group"))
+        if in_group && matches!(key, "xy" | "size") && doc.opened_group().is_some() {
+            if !doc.member_editable(node)
+                || doc.elements.iter().filter(|e| e.id == node.id).count() != 1
+            {
+                return Err("只能调整当前组内标识唯一的直接成员".into());
+            }
+            if doc.elements[row + 1..]
+                .iter()
+                .take_while(|e| e.depth > 1)
+                .any(|e| matches!(e.kind.as_str(), "gearXY" | "gearSize"))
+            {
+                return Err("成员的位置或尺寸受控制器控制，请修改页值".into());
+            }
+            if pair(value).is_none_or(|v| key == "size" && v.iter().any(|&n| n < 1.)) {
+                return Err("坐标绝对值不能超过 65536，宽高须在 1 到 65536 之间".into());
+            }
+        } else if (node.kind == "group" || node.attrs.contains_key("group"))
             && matches!(key, "xy" | "size" | "rotation" | "scale" | "pivot")
         {
             return Err("请通过组布局或整组拖动调整；单独编辑请先解组".into());
@@ -1554,6 +1726,13 @@ impl Workspace {
         )
     }
     pub fn save(&mut self, key: &str, value: &str) -> Result<(), String> {
+        if matches!(key, "xy" | "size") && self.doc().is_some_and(|d| d.opened_group().is_some()) {
+            let changes = self.attribute_changes(key, value)?;
+            if changes.is_empty() {
+                return Ok(());
+            }
+            return self.apply(self.change_commands(&changes)?, None);
+        }
         let cmd = self.property_command(key, value)?;
         self.apply(vec![cmd], None)
     }
@@ -1642,7 +1821,7 @@ impl Workspace {
                 ids.extend(doc.elements.iter().enumerate().filter(|(row,e)|e.depth==1&&doc.selected(*row)&&!e.id.is_empty()).map(|(_,e)|e.id.clone()));
                 doc.controllers=Document::controllers_for(&component);
                 doc.pages=doc.controllers.iter().map(|c|{let page=doc.pages.get(&c.name).filter(|id|c.choices.iter().any(|(v,_)|v==*id)).unwrap_or(&c.default);(c.name.clone(),page.clone())}).collect();
-                doc.clipboard=None;
+                if self.clipboard.as_ref().is_some_and(|clip| clip.source == doc.path) { self.clipboard = None; }
                 doc.property_clip=Default::default();
             }
             if commands.iter().any(|c| matches!(c,Command::Struct(op) if matches!(op.op.as_str(),"motion"|"relation"|"unrelate"|"resize_layout"|"restore_layout"))){
@@ -1661,6 +1840,7 @@ impl Workspace {
                 doc.item_preview = None;
             }
         } else {
+            let locks_changed = commands.iter().any(|c| matches!(c, Command::Set(op) if op.attrs.contains_key("locked") || op.remove.iter().any(|k| k == "locked")));
             // 同步新增和撤销移除的属性，不重新读取外部文件。
             for command in commands {
                 let Command::Set(op) = command else {
@@ -1675,6 +1855,20 @@ impl Workspace {
                         if op.attrs.contains_key("name") || op.remove.iter().any(|s| s == "name") {
                             element.name = element.attrs.get("name").cloned().unwrap_or_default();
                         }
+                    }
+                }
+            }
+            if locks_changed {
+                doc.fixed.clear();
+                let mut index = 0;
+                for node in &doc.elements {
+                    if node.depth == 1 {
+                        if locked(node) {
+                            doc.fixed.insert(index);
+                        }
+                        index += 1;
+                    } else if node.depth == 2 && node.kind == "gearXY" && index > 0 {
+                        doc.fixed.insert(index - 1);
                     }
                 }
             }

@@ -322,6 +322,33 @@ impl Workspace {
         self.fold_library(Some(index));
         Ok(())
     }
+    pub(crate) fn save_grids(&mut self, changes: &[(usize, [i32; 4])]) -> Result<(), String> {
+        self.require_main()?;
+        let current = self.checked_project()?;
+        let first = changes
+            .first()
+            .and_then(|(i, _)| self.entries.get(*i))
+            .ok_or("没有勾选图片")?;
+        let package = first.package;
+        let mut grids = Vec::new();
+        for &(index, grid) in changes {
+            let e = self
+                .entries
+                .get(index)
+                .filter(|e| e.package == package)
+                .ok_or("请只选择同一包内的图片")?;
+            let pkg = &current.packages[package];
+            let path = pkg.resource_file(&pkg.info.resources[e.resource]);
+            let (width, height) = image::image_dimensions(path)
+                .map_err(|_| format!("无法确认图片尺寸：{}", e.path))?;
+            grids.push((e.id.as_str(), grid, [width as i32, height as i32]));
+        }
+        current
+            .set_image_grids(&current.packages[package].info.dir, &grids)
+            .map_err(|e| e.to_string())?;
+        self.refresh_library()
+            .map_err(|e| format!("已写入资源清单，刷新失败：{e}"))
+    }
     pub fn export_selection(&mut self, exported: bool) -> Result<usize, String> {
         self.require_main()?;
         let split = self.split_library.as_ref().ok_or("请切换双栏资源库")?;

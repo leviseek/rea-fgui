@@ -80,14 +80,26 @@ impl Editor {
         if key == "name" && self.ws.renameable_layer().is_none() {
             return Err("请单选可重命名的图层".into());
         }
+        let axis = matches!(key.as_str(), "batchWidth" | "batchHeight");
+        let changes = if axis {
+            self.ws.batch_axis_changes(key, value, &draft.changes)?
+        } else {
+            self.ws.attribute_changes(key, value)?
+        };
+        let attr = if axis { "size" } else { key.as_str() };
         draft
             .changes
-            .retain(|c| c.key != *key || !doc.selected(c.row));
-        draft.changes.extend(self.ws.attribute_changes(key, value)?);
+            .retain(|c| c.key != attr || !doc.selected(c.row));
+        draft.changes.extend(changes);
         draft.input = None;
         Ok(())
     }
     pub(super) fn stage_attribute(&mut self, cx: &mut Context<Self>) {
+        if self.ws.doc().is_some_and(|d| d.selection().len() > 1) && !self.changed_input(cx) {
+            self.editing = None;
+            cx.notify();
+            return;
+        }
         if self.ws.buffered {
             let Some((key, old)) = &self.editing else {
                 return;
@@ -200,27 +212,26 @@ impl Editor {
         cx.notify();
     }
     pub(super) fn follow_active_resource(&mut self, cx: &mut Context<Self>) {
-        if !self.follow_document {
-            return;
+        if self.follow_document {
+            if let Some(entry) = self.ws.doc().map(|doc| doc.entry) {
+                self.locate_resource(entry, cx);
+            }
         }
-        let Some(entry) = self.ws.doc().map(|doc| doc.entry) else {
-            return;
-        };
-        self.docks.library = super::docks::LibraryPage::Resources;
-        self.search.update(cx, |f, cx| f.set(String::new(), cx));
-        if let Some(i) = self.ws.fold_library(Some(entry)) {
-            self.scroll_resource(i);
-        }
-        cx.notify();
+    }
+    pub(super) fn navigate_component(&mut self, entry: usize, cx: &mut Context<Self>) {
+        self.open_and_locate(entry, true, cx);
     }
     pub(super) fn open_tab(&mut self, entry: usize, cx: &mut Context<Self>) {
+        self.open_and_locate(entry, self.follow_document, cx);
+    }
+    fn open_and_locate(&mut self, entry: usize, locate: bool, cx: &mut Context<Self>) {
         if self.ws.doc().is_some_and(|d| d.entry == entry) || !self.park_attribute(cx) {
             return;
         }
         if let Err(e) = self.ws.open(entry) {
             self.status = e;
-        } else {
-            self.follow_active_resource(cx);
+        } else if locate {
+            self.locate_resource(entry, cx);
         }
         self.restore_attribute(cx);
     }

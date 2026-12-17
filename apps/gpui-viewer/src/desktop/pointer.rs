@@ -1,9 +1,12 @@
 use super::*;
 use gpui::{MouseDownEvent, Pixels, Point};
 
+use super::resource_preview::Sample;
 struct ImageHint {
-    path: std::path::PathBuf,
+    visual: Entity<Sample>,
+    watching: bool,
     label: String,
+    owner: gpui::WeakEntity<Editor>,
 }
 #[cfg(test)]
 thread_local! {
@@ -14,28 +17,55 @@ pub(super) fn take_preview_paints() -> Vec<String> {
     PREVIEW_PAINTS.with(|log| log.take())
 }
 impl Render for ImageHint {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        use gpui::StyledImage as _;
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let large = window.modifiers().shift;
+        // Tooltips are outside the focused element's dispatch path. Poll only while
+        // a card is mounted, without continuously redrawing the underlying editor.
+        if !self.watching {
+            self.watching = true;
+            cx.spawn_in(window, async move |this, cx| {
+                let mut was_large = large;
+                loop {
+                    cx.background_executor()
+                        .timer(std::time::Duration::from_millis(40))
+                        .await;
+                    if this
+                        .update_in(cx, |_, window, cx| {
+                            let now = window.modifiers().shift;
+                            if now != was_large {
+                                was_large = now;
+                                cx.notify();
+                            }
+                        })
+                        .is_err()
+                    {
+                        break;
+                    }
+                }
+            })
+            .detach();
+        }
+        if self
+            .owner
+            .upgrade()
+            .is_none_or(|v| v.read(cx).popup.is_some())
+        {
+            return div();
+        }
         let preview = div()
             .relative()
             .w_full()
-            .h(px(144.))
+            .h(px(if large { 288. } else { 144. }))
+            .flex()
+            .items_center()
+            .justify_center()
             .bg(rgb(0x252525))
             .overflow_hidden()
-            .child(
-                gpui::img(self.path.clone())
-                    .size_full()
-                    .object_fit(gpui::ObjectFit::Contain)
-                    .with_fallback(|| div().text_xs().child("无预览").into_any_element()),
-            );
+            .child(self.visual.clone());
         #[cfg(test)]
         let preview = {
-            let name = self
-                .path
-                .file_name()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .into_owned();
+            assert!(!self.label.contains("ui://"));
+            let name = self.label.rsplit('/').next().unwrap_or_default().to_owned();
             preview.debug_selector(|| format!("preview-{name}")).child(
                 gpui::canvas(
                     |_, _, _| (),
@@ -48,7 +78,7 @@ impl Render for ImageHint {
             )
         };
         div()
-            .w(px(232.))
+            .w(px(if large { 448. } else { 232. }))
             .flex()
             .flex_col()
             .gap_1()
@@ -61,25 +91,38 @@ impl Render for ImageHint {
             .text_size(px(12.))
             .text_color(rgb(0xf5f5f5))
             .child(preview)
-            .child(self.label.clone())
+            .child(div().truncate().child(self.label.clone()))
+            .child(div().text_color(rgb(0xb6bdc7)).child(if large {
+                "松开 Shift 恢复"
+            } else {
+                "按住 Shift 放大"
+            }))
     }
 }
 pub(super) fn resource_hint(
     view: Stateful<Div>,
-    label: String,
-    image: Option<std::path::PathBuf>,
+    index: usize,
+    cx: &mut Context<Editor>,
 ) -> Stateful<Div> {
-    // Defer loading until GPUI opens the tooltip; reuse the thumbnail image cache.
-    match image {
-        Some(path) => view.tooltip(move |_, cx| {
+    let owner = cx.weak_entity();
+    view.tooltip(move |_, cx| {
+        let current = owner
+            .upgrade()
+            .filter(|v| v.read(cx).popup.is_none() && v.read(cx).ws.entries.get(index).is_some());
+        if let Some(editor) = current {
+            let label = editor.read(cx).ws.entries[index].path.clone();
+            let visual = cx.new(|cx| Sample::from_editor(&editor, index, cx));
             cx.new(|_| ImageHint {
-                path: path.clone(),
-                label: label.clone(),
+                watching: false,
+                visual,
+                label,
+                owner: owner.clone(),
             })
             .into()
-        }),
-        None => hint(view, label),
-    }
+        } else {
+            cx.new(|_| Hint(String::new())).into()
+        }
+    })
 }
 struct Hint(String);
 #[cfg(test)]
@@ -155,12 +198,15 @@ pub(super) fn rail(view: Stateful<Div>, key: &'static str) -> Stateful<Div> {
 pub(super) enum Target {
     Folder(String),
     Object(usize),
+    Overlap(usize, u64, [f32; 2]),
     Empty,
     Resource(usize),
     Tab(usize),
 }
 #[derive(Clone)]
 pub(super) struct Popup {
+    grid_targets: Vec<usize>,
+    skin_targets: Vec<usize>,
     position: Point<Pixels>,
     target: Target,
 }
@@ -176,6 +222,8 @@ impl Editor {
         if !self.leave(cx) {
             return;
         }
+        let grid_targets = self.grid_targets(&target);
+        let skin_targets = self.skin_targets(&target);
         if let Target::Resource(i) = target {
             self.project_tools.selected = Some(i);
             if let Some(split) = &mut self.ws.split_library {
@@ -195,6 +243,8 @@ impl Editor {
         }
         self.docks.menu = None;
         self.popup = Some(Popup {
+            grid_targets,
+            skin_targets,
             position: event.position,
             target,
         });
@@ -312,6 +362,14 @@ impl Editor {
         };
         window.focus(&self.canvas_focus);
         cx.notify();
+        if key == "batch-grid" {
+            self.begin_grids(popup.grid_targets, window, cx);
+            return;
+        }
+        if key == "batch-skin" {
+            self.begin_skin(popup.skin_targets, window, cx);
+            return;
+        }
         if let Target::Tab(i) = popup.target {
             if i >= self.ws.tabs.len() {
                 return;
@@ -412,7 +470,232 @@ impl Editor {
             }
             return;
         }
+        self.canvas_command(key, window, cx);
+    }
+    fn canvas_commands(&self) -> Vec<(&'static str, &'static str, &'static str, bool)> {
+        let selected = self.ws.doc().is_some_and(|d| !d.selection().is_empty());
+        let selection = self.ws.doc().map(|d| d.selection()).unwrap_or_default();
+        let count = selection.len();
+        let write = self.ws.writable() && self.ws.doc().is_some_and(|doc| doc.pending.is_empty());
+        let edit = selected && self.ws.can_edit_structure();
+        let copy = selected && self.ws.can_copy_selection();
+        let group = self.ws.doc().is_some_and(|doc| doc.group_selected());
+        let remove = edit && self.ws.doc().is_some_and(|d| d.can_remove_selection());
+        let current = self.ws.doc().filter(|_| count == 1);
+        let order = current.map(|d| d.layer_rows("")).unwrap_or_default();
+        let position = current.and_then(|d| order.iter().position(|&(_, row)| row == d.node));
+        let movable = edit && current.is_some_and(|d| self.ws.layer_movable(d.node));
+        let up = movable && position.is_some_and(|i| i + 1 < order.len());
+        let down = movable && position.is_some_and(|i| i > 0);
+        let lock = self.ws.selection_flag("locked");
+        let show = self.ws.selection_flag("visible");
+        vec![
+            ("center", "在画布中居中", "F", selected),
+            ("presets", "样式预设库", "Shift+P", self.ws.doc().is_some()),
+            ("scan", "组件配色…", "Shift+C", self.ws.doc().is_some()),
+            (
+                "brush",
+                if self.preview.stage.brush.is_some() {
+                    "退出格式刷"
+                } else {
+                    "格式刷"
+                },
+                "Shift+B",
+                self.preview.stage.brush.is_some()
+                    || write && current.and_then(|d| d.pick_style()).is_some(),
+            ),
+            (
+                "rename-batch",
+                "批量重命名…",
+                "Shift+F2",
+                write && count >= 2,
+            ),
+            (
+                "matrix",
+                "矩阵排列…",
+                "Shift+M",
+                write
+                    && count >= 2
+                    && self
+                        .ws
+                        .layout_available(&self.preview.stage.hits, crate::workspace::Layout::Grid),
+            ),
+            (
+                "gap",
+                "精确间距…",
+                "Shift+G",
+                write
+                    && count >= 2
+                    && self.ws.layout_available(
+                        &self.preview.stage.hits,
+                        crate::workspace::Layout::Gap(0, 0),
+                    ),
+            ),
+            (
+                "isolate",
+                if self.ws.doc().is_some_and(|d| d.isolated()) {
+                    "退出隔离"
+                } else {
+                    "隔离选区"
+                },
+                "I",
+                selected || self.ws.doc().is_some_and(|d| d.isolated()),
+            ),
+            (
+                "isolate-mode",
+                if self.ws.doc().is_some_and(|d| d.isolation_hidden()) {
+                    "淡化其他对象"
+                } else {
+                    "仅显示隔离对象"
+                },
+                "Shift+I",
+                selected || self.ws.doc().is_some_and(|d| d.isolated()),
+            ),
+            ("cut", "剪切", "Ctrl+X", remove && copy),
+            ("copy", "复制", "Ctrl+C", copy),
+            ("paste", "粘贴", "Ctrl+V", write && self.ws.has_clipboard()),
+            (
+                "paste-in-place",
+                "原位粘贴",
+                "Ctrl+Shift+V",
+                write && self.ws.has_clipboard(),
+            ),
+            ("duplicate", "复制副本", "Ctrl+D", write && copy),
+            (
+                "array",
+                "阵列复制…",
+                "Shift+D",
+                write && copy && self.ws.doc().is_some_and(|d| d.opened_group().is_none()),
+            ),
+            ("delete", "删除", "Del", remove),
+            ("all", "全选", "Ctrl+A", true),
+            ("clear", "取消全选", "", selected && count > 0),
+            (
+                "lock",
+                if lock == Some(false) {
+                    "解锁"
+                } else {
+                    "锁定"
+                },
+                "",
+                lock.is_some(),
+            ),
+            (
+                "hide",
+                if show == Some(true) {
+                    "显示"
+                } else {
+                    "隐藏"
+                },
+                "",
+                show.is_some(),
+            ),
+            ("top", "移至顶层", "", up),
+            ("up", "上移一层", "", up),
+            ("down", "下移一层", "", down),
+            ("bottom", "移至底层", "", down),
+            (
+                "exchange",
+                "交换位置",
+                "",
+                selected && count == 2 && self.ws.can_exchange_positions(),
+            ),
+            (
+                "replace",
+                "替换元件",
+                "",
+                selected && self.ws.can_replace_instance(),
+            ),
+            (
+                "extract",
+                "转换为组件",
+                "",
+                selected && edit && self.ws.can_extract_component(),
+            ),
+            (
+                "enter",
+                "进入组件",
+                "",
+                current.is_some_and(|d| self.ws.component_entry(d.node).is_ok()),
+            ),
+            (
+                "reveal",
+                "在库中显示",
+                "",
+                selected && count == 1 && self.instance_source().is_some(),
+            ),
+            ("group", "组合", "Ctrl+G", edit && count > 1),
+            ("ungroup", "取消组合", "Ctrl+Shift+G", edit && group),
+        ]
+    }
+    pub(super) fn canvas_command(
+        &mut self,
+        key: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self
+            .canvas_commands()
+            .iter()
+            .any(|row| row.0 == key && row.3)
+        {
+            return;
+        }
+        cx.notify();
         let result = match key {
+            "scan" => {
+                self.toggle_scan(window, cx);
+                return;
+            }
+            "presets" => {
+                self.toggle_presets(window, cx);
+                return;
+            }
+            "brush" => {
+                self.toggle_brush(window, cx);
+                return;
+            }
+            "rename-batch" => {
+                self.start_batch_rename(window, cx);
+                return;
+            }
+            "matrix" | "array" => {
+                self.start_matrix(key == "array", window, cx);
+                return;
+            }
+            "gap" => {
+                self.start_gap(window, cx);
+                return;
+            }
+            "isolate" | "isolate-mode" => {
+                self.isolate_selection(key == "isolate-mode", window, cx);
+                return;
+            }
+            "center" => {
+                self.center_selection(window, cx);
+                return;
+            }
+            "duplicate" => self.ws.duplicate_selection().map(|_| "已复制副本"),
+            "lock" => self.ws.toggle_selection_flag("locked").map(|on| {
+                if on {
+                    "已锁定"
+                } else {
+                    "已解锁"
+                }
+            }),
+            "hide" => self.ws.toggle_selection_flag("visible").map(|on| {
+                if on {
+                    "已显示"
+                } else {
+                    "已隐藏"
+                }
+            }),
+            "enter" => {
+                if let Some(row) = self.ws.doc().map(|d| d.node) {
+                    self.enter_component(row, window, cx);
+                }
+                return;
+            }
             "reveal" => {
                 if let Some(idx) = self.instance_source() {
                     self.reveal_resource(idx, cx);
@@ -441,6 +724,7 @@ impl Editor {
             "top" | "bottom" => self.ws.move_layer(key == "top", true).map(|_| "已调整层级"),
             "copy" => self.ws.copy_selection().map(|_| "已复制选区"),
             "paste" => self.ws.paste().map(|_| "已粘贴"),
+            "paste-in-place" => self.ws.paste_in_place().map(|_| "已原位粘贴"),
             "delete" => self.ws.remove_selected().map(|_| "已删除选区"),
             "group" => self.ws.group_selection().map(|_| "已成组"),
             "ungroup" => self.ws.ungroup().map(|_| "已解组"),
@@ -477,6 +761,12 @@ impl Editor {
             }
             Target::Folder(_) | Target::Resource(_) => {
                 let write = self.ws.project.branch.is_none();
+                if !popup.grid_targets.is_empty() {
+                    rows.push(("batch-grid", "批量九宫格…", "", write));
+                }
+                if !popup.skin_targets.is_empty() {
+                    rows.push(("batch-skin", "批量换肤…", "", self.ws.buffered));
+                }
                 if let Target::Resource(i) = popup.target {
                     if self.ws.entries[i].component {
                         rows.push(("open", "打开", "", true));
@@ -491,7 +781,7 @@ impl Editor {
                     ("new-folder", "新建文件夹", "", write),
                 ]);
                 match popup.target {
-                    Target::Folder(path) if !path.contains('/') => {
+                    Target::Folder(ref path) if !path.contains('/') => {
                         rows.push(("target-package", "设为目标包", "", true))
                     }
                     Target::Resource(_) => rows.extend([
@@ -504,64 +794,20 @@ impl Editor {
                     _ => {}
                 }
             }
-            target => {
-                let selected = matches!(target, Target::Object(_));
-                let selection = self.ws.doc().map(|d| d.selection()).unwrap_or_default();
-                let count = selection.len();
-                let total = self
-                    .ws
-                    .doc()
-                    .map_or(0, |d| d.elements.iter().filter(|e| e.depth == 1).count());
-                let write =
-                    self.ws.writable() && self.ws.doc().is_some_and(|doc| doc.pending.is_empty());
-                let edit = selected && self.ws.can_edit_structure();
-                let copy = selected && self.ws.can_copy_selection();
-                let group = self.ws.doc().is_some_and(|doc| doc.group_selected());
-                let remove = edit && self.ws.doc().is_some_and(|d| d.can_remove_selection());
-                let up = edit && count == 1 && selection[0] + 1 < total;
-                let down = edit && count == 1 && selection[0] > 0;
-                rows.extend([
-                    ("cut", "剪切", "", remove && copy),
-                    ("copy", "复制", "Ctrl+C", copy),
-                    ("paste", "粘贴", "Ctrl+V", write && self.ws.has_clipboard()),
-                    ("delete", "删除", "Del", remove),
-                    ("all", "全选", "Ctrl+A", true),
-                    ("clear", "取消全选", "", selected && count > 0),
-                    ("top", "移至顶层", "", up),
-                    ("up", "上移一层", "", up),
-                    ("down", "下移一层", "", down),
-                    ("bottom", "移至底层", "", down),
-                    (
-                        "exchange",
-                        "交换位置",
-                        "",
-                        selected && count == 2 && self.ws.can_exchange_positions(),
-                    ),
-                    (
-                        "replace",
-                        "替换元件",
-                        "",
-                        selected && self.ws.can_replace_instance(),
-                    ),
-                    (
-                        "extract",
-                        "转换为组件",
-                        "",
-                        selected && edit && self.ws.can_extract_component(),
-                    ),
-                    (
-                        "reveal",
-                        "在库中显示",
-                        "",
-                        selected && count == 1 && self.instance_source().is_some(),
-                    ),
-                    ("group", "组合", "Ctrl+G", edit && count > 1),
-                    ("ungroup", "取消组合", "Ctrl+Shift+G", edit && group),
-                ]);
-            }
+            Target::Overlap(..) => {}
+            Target::Object(_) | Target::Empty => rows.extend(self.canvas_commands()),
         }
         let size = window.viewport_size();
-        let height = rows.len() as f32 * 26. + 10.;
+        let candidates = if let Target::Overlap(entry, rev, local) = popup.target {
+            self.ws
+                .doc()
+                .filter(|d| d.entry == entry && d.revision == rev)
+                .map(|d| d.hit_rows(&self.preview.stage.hits, local))
+                .unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+        let height = (rows.len() + candidates.len()) as f32 * 26. + 10.;
         let left = f32::from(popup.position.x).min((f32::from(size.width) - 204.).max(0.));
         let top = f32::from(popup.position.y).min((f32::from(size.height) - height).max(0.));
         let mut menu = div()
@@ -592,6 +838,56 @@ impl Editor {
                 this.popup = None;
                 cx.notify();
             }));
+        if let Some(doc) = self.ws.doc() {
+            for (rank, row) in candidates.into_iter().enumerate() {
+                let node = &doc.elements[row];
+                let name = if node.name.is_empty() {
+                    &node.id
+                } else {
+                    &node.name
+                };
+                let label = format!("{} · {}", name, node.kind);
+                menu = menu.child(
+                    div()
+                        .id(("overlap", row))
+                        .debug_selector(move || format!("overlap-{row}"))
+                        .h(px(26.))
+                        .flex_none()
+                        .px_2()
+                        .flex()
+                        .items_center()
+                        .cursor_pointer()
+                        .text_size(px(13.))
+                        .text_color(rgb(if doc.selected(row) {
+                            0x79e4ff
+                        } else {
+                            0xeeeeee
+                        }))
+                        .hover(|d| d.bg(rgb(0x356791)))
+                        .child(div().min_w_0().flex_1().truncate().child(label))
+                        .child(div().text_xs().child(format!("#{}", rank + 1)))
+                        .on_click(cx.listener(move |this, _, w, cx| {
+                            let Some(Popup {
+                                target: Target::Overlap(entry, rev, local),
+                                ..
+                            }) = this.popup.take()
+                            else {
+                                return;
+                            };
+                            if this.ws.doc().is_some_and(|d| {
+                                d.entry == entry
+                                    && d.revision == rev
+                                    && d.hit_rows(&this.preview.stage.hits, local).contains(&row)
+                            }) {
+                                this.pick_overlap(row, w, cx);
+                            } else {
+                                w.focus(&this.canvas_focus);
+                                cx.notify();
+                            }
+                        })),
+                );
+            }
+        }
         for (key, name, shortcut, enabled) in rows {
             let item = div()
                 .id(key)

@@ -9,13 +9,14 @@ mod plugins;
 mod pointer;
 mod project;
 mod resource_info;
+mod resource_preview;
 mod runtime;
 mod stage;
 mod timeline;
 mod workbench;
 use crate::{
     input::{self, TextInput},
-    workspace::{editable, Workspace},
+    workspace::{editable as xml_editable, Workspace},
 };
 use fgui_model::Project;
 use gpui::{
@@ -26,17 +27,29 @@ use workbench::{button, heading, primary};
 
 use gpui::RenderImage;
 use std::sync::Arc;
+fn editable(key: &str, old: &str) -> bool {
+    matches!(key, "batchWidth" | "batchHeight") || xml_editable(key, old)
+}
 #[derive(Default)]
 struct Preview {
     renderer: fgui_render::Renderer,
     stage: stage::Stage,
+    navigation: stage::Navigation,
     key: Option<(usize, u64)>,
+    group_input: Option<(usize, String, String)>,
     frame: Option<Arc<RenderImage>>,
     live: Option<Live>,
     label: String,
 }
+#[derive(PartialEq, Eq)]
+enum LiveKey {
+    Drag([i32; 2]),
+    Matrix(crate::workspace::Matrix),
+    Array(crate::workspace::Matrix),
+    Recolor(stage::colors::Theme),
+}
 struct Live {
-    delta: [i32; 2],
+    key: LiveKey,
     hits: fgui_render::HitMap,
     frame: Arc<RenderImage>,
 }
@@ -51,19 +64,27 @@ impl Preview {
     fn pane(
         &mut self,
         ws: &Workspace,
+        group_input: Option<(usize, String, String)>,
         focus: &gpui::FocusHandle,
         skin: Option<&official::Skin>,
         window: &mut Window,
         cx: &mut Context<Editor>,
     ) -> Div {
         let official = skin.is_some();
+        // Focus can move before the canvas receives the key-up (e.g. into a search field).
+        if !focus.is_focused(window) {
+            self.stage.end_measure();
+        }
         self.renderer.list_selection = ws.doc().and_then(|d| d.item_preview.clone());
         let key = ws.doc().map(|d| (d.entry, d.revision));
-        if key != self.key {
+        if key != self.key || group_input != self.group_input {
+            self.group_input = group_input;
             if key.map(|k| k.0) != self.key.map(|k| k.0) {
                 self.stage.open(official);
             }
+            self.navigation.sync(ws, &mut self.stage);
             self.key = key;
+            self.renderer.editor_isolation = ws.doc().and_then(|d| d.isolation.clone());
             self.stage.cancel();
             if let Some(old) = self.frame.take() {
                 cx.drop_image(old, Some(window));
@@ -72,12 +93,18 @@ impl Preview {
             if let Some((entry, _)) = key {
                 let e = &ws.entries[entry];
                 let pkg = &ws.project.packages[e.package];
+                let doc = ws.doc().unwrap();
+                // Partial input (e.g. "12,") leaves the last committed document intact.
+                let input_ops = self.group_input.as_ref().and_then(|(_, key, value)| {
+                    let changes = ws.attribute_changes(key, value).ok()?;
+                    ws.preview_changes(&changes).ok()
+                });
                 match self.renderer.render_pages(
                     &ws.project,
                     &pkg.info.dir,
                     &e.id,
-                    &ws.doc().unwrap().pending,
-                    &ws.doc().unwrap().pages,
+                    input_ops.as_deref().unwrap_or(&doc.pending),
+                    &doc.pages,
                 ) {
                     Ok(frame) => {
                         let (w, h) = frame.pixels.dimensions();
@@ -94,30 +121,80 @@ impl Preview {
                 }
             }
         }
-        let offset = self.stage.offset();
-        if self.live.as_ref().map(|l| l.delta) != offset {
+        self.stage.sync_rename(ws);
+        let preview_key = self
+            .stage
+            .scan_key(ws, cx)
+            .or_else(|| self.stage.matrix_settings(ws, cx))
+            .or_else(|| self.stage.offset().map(LiveKey::Drag));
+        if self.live.as_ref().map(|l| &l.key) != preview_key.as_ref() {
             if let Some(old) = self.live.take() {
                 cx.drop_image(old.frame, Some(window));
             }
-            if let (Some(delta), Some(doc)) = (offset, ws.doc()) {
+            if let (Some(key), Some(doc)) = (preview_key, ws.doc()) {
                 let e = &ws.entries[doc.entry];
                 let pkg = &ws.project.packages[e.package];
-                let result = self.stage.changes().and_then(|edits| {
-                    self.renderer.render_pages(
-                        &ws.project,
-                        &pkg.info.dir,
-                        &e.id,
-                        &edits,
-                        &doc.pages,
-                    )
-                });
+                let result = match key {
+                    LiveKey::Recolor(ref rules) => {
+                        self.stage.scan_preview(ws, rules).and_then(|edits| {
+                            self.renderer.render_pages(
+                                &ws.project,
+                                &pkg.info.dir,
+                                &e.id,
+                                &edits,
+                                &doc.pages,
+                            )
+                        })
+                    }
+                    LiveKey::Array(spec) => {
+                        self.stage.array_preview(ws, spec).and_then(|component| {
+                            self.renderer
+                                .render_component(&ws.project, pkg, component, &doc.pages)
+                        })
+                    }
+                    LiveKey::Matrix(spec) => self.stage.matrix_preview(spec).and_then(|edits| {
+                        self.renderer.render_pages(
+                            &ws.project,
+                            &pkg.info.dir,
+                            &e.id,
+                            &edits,
+                            &doc.pages,
+                        )
+                    }),
+                    LiveKey::Drag(_) => {
+                        if let Some(preview) = self.stage.duplicate_preview() {
+                            preview.and_then(|component| {
+                                self.renderer.render_component(
+                                    &ws.project,
+                                    pkg,
+                                    component,
+                                    &doc.pages,
+                                )
+                            })
+                        } else {
+                            self.stage.changes().and_then(|edits| {
+                                self.renderer.render_pages(
+                                    &ws.project,
+                                    &pkg.info.dir,
+                                    &e.id,
+                                    &edits,
+                                    &doc.pages,
+                                )
+                            })
+                        }
+                    }
+                };
                 match result {
                     Ok(frame) => {
                         self.live = Some(Live {
-                            delta,
+                            key,
                             hits: frame.hits,
                             frame: render_image(frame.pixels),
                         })
+                    }
+                    Err(err) if matches!(key, LiveKey::Recolor(..)) => self.stage.scan_error(err),
+                    Err(err) if matches!(key, LiveKey::Matrix(_) | LiveKey::Array(_)) => {
+                        self.stage.matrix_error(err)
                     }
                     Err(err) => {
                         self.stage.cancel();
@@ -135,6 +212,33 @@ struct ResourceDrag {
     label: String,
 }
 impl Render for ResourceDrag {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .rounded_md()
+            .bg(rgb(0x234c70))
+            .text_color(rgb(0xeff4ff))
+            .px_3()
+            .py_1()
+            .child(self.label.clone())
+    }
+}
+#[derive(Clone)]
+struct LayerDrag {
+    rows: Vec<usize>,
+    label: String,
+}
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct LayerDrop {
+    row: usize,
+    after: bool,
+}
+#[derive(Clone, Copy, PartialEq)]
+struct LayerAutoScroll {
+    pointer_y: f32,
+    top: f32,
+    bottom: f32,
+}
+impl Render for LayerDrag {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         div()
             .rounded_md()
@@ -195,12 +299,18 @@ struct Editor {
         >,
     >,
     layout_frame: Option<LayoutFrame>,
+    layer_drop: Option<LayerDrop>,
+    layer_scroll: Option<LayerAutoScroll>,
+    layer_scroll_tick: Option<std::time::Instant>,
     docks: docks::Docks,
     relation_target: Option<(usize, String)>,
     percent: bool,
     canvas_focus: gpui::FocusHandle,
     popup_focus: gpui::FocusHandle,
     popup: Option<pointer::Popup>,
+    batch_grids: Option<pickers::batch::Batch>,
+    grid_manager: Option<pickers::batch::Manager>,
+    batch_skin: Option<stage::colors::batch::Batch>,
     replacing: bool,
     extracting: Option<(String, String)>,
     extract_name: Entity<TextInput>,
@@ -221,6 +331,12 @@ impl Editor {
                 r.audio_focus(window.is_window_active());
             }
             if !window.is_window_active() {
+                this.preview.stage.release_space();
+                this.preview.stage.stop_color_drag();
+                if this.preview.stage.end_measure() {
+                    cx.notify();
+                }
+                this.preview.stage.zoom_input = None;
                 this.stop_audition();
                 if let Some(run) = &mut this.runtime {
                     run.pointer(None, "cancel");
@@ -290,9 +406,22 @@ impl Editor {
             follow_document: false,
             zen: false,
             preview: Preview::default(),
-            canvas_focus: cx.focus_handle(),
+            canvas_focus: {
+                let focus = cx.focus_handle();
+                cx.on_blur(&focus, window, |this, _, cx| {
+                    let measured = this.preview.stage.end_measure();
+                    if this.preview.stage.release_space() || measured {
+                        cx.notify();
+                    }
+                })
+                .detach();
+                focus
+            },
             popup_focus: cx.focus_handle(),
             popup: None,
+            batch_grids: None,
+            grid_manager: None,
+            batch_skin: None,
             replacing: false,
             extracting: None,
             extract_name: cx.new(|cx| TextInput::new("组件名称", cx)),
@@ -314,6 +443,9 @@ impl Editor {
             motion_image: None,
             thumbnail_cache: Default::default(),
             layout_frame: None,
+            layer_drop: None,
+            layer_scroll: None,
+            layer_scroll_tick: None,
             docks: Default::default(),
             relation_target: None,
             percent: false,
@@ -373,6 +505,11 @@ impl Editor {
         true
     }
     fn apply(&mut self, cx: &mut Context<Self>) {
+        if self.adjusting_grid() {
+            self.status = "请点击应用到本张，返回列表后统一保存".into();
+            cx.notify();
+            return;
+        }
         if self
             .editing
             .as_ref()
@@ -483,6 +620,12 @@ impl Editor {
                     .project_tools
                     .selected
                     .ok_or_else(|| String::from("请先选中资源"))
+                    .and_then(|i| {
+                        if key == "图片缩放" {
+                            self.grid_target(i)?;
+                        }
+                        Ok(i)
+                    })
                     .and_then(|i| self.ws.edit_resource(i, key, value));
                 if result.is_ok() {
                     self.preview.key = None;
@@ -731,6 +874,13 @@ impl Editor {
                 Some(s) => self.library_tabs(s, cx),
                 None => heading(format!("资源库    {}", self.ws.entries.len())),
             })
+            .child(
+                div().flex().flex_none().px_1().child(
+                    button("九宫格草稿")
+                        .debug_selector(|| "grid-drafts".into())
+                        .on_click(cx.listener(|s, _, w, cx| s.open_grid_manager(w, cx))),
+                ),
+            )
             .when(self.skin.is_none(), |d| {
                 d.child(div().p_2().child(self.search.clone()))
             })
@@ -915,6 +1065,11 @@ impl Editor {
     }
     fn reveal_resource(&mut self, idx: usize, cx: &mut Context<Self>) {
         self.zen = false;
+        self.locate_resource(idx, cx);
+        self.status = self.ws.entries[idx].path.clone();
+    }
+    // Navigation updates the library without leaving focus mode or replacing the editor status.
+    fn locate_resource(&mut self, idx: usize, cx: &mut Context<Self>) {
         self.docks.library = docks::LibraryPage::Resources;
         self.search.update(cx, |f, cx| f.set(String::new(), cx));
         if let Some(row) = self.ws.fold_library(Some(idx)) {
@@ -925,7 +1080,6 @@ impl Editor {
                 split.select_file(idx, true, false);
             }
             self.scroll_resource(row);
-            self.status = self.ws.entries[idx].path.clone();
         }
         cx.notify();
     }
@@ -984,6 +1138,11 @@ impl Editor {
         }
         list.when(self.skin.is_some(), |d| {
             d.child(official::vertical_rail(
+                match id {
+                    "resource-folders" => "folders-rail",
+                    "resource-files" | "resource-thumbnails" => "files-rail",
+                    _ => "tree-rail",
+                },
                 scroll.0.borrow().base_handle.clone(),
             ))
         })
@@ -1088,17 +1247,9 @@ impl Editor {
                                         )
                                     }))
                                 });
-                                let pkg = &this.ws.project.packages[resource.package];
-                                let item = &pkg.info.resources[resource.resource];
-                                pointer::resource_hint(
-                                    view,
-                                    format!(
-                                        "{}  ·  {}",
-                                        resource.path,
-                                        this.ws.resource_url(resource)
-                                    ),
-                                    (item.kind == "image").then(|| pkg.resource_file(item)),
-                                )
+                                view.when(this.popup.is_none(), |view| {
+                                    pointer::resource_hint(view, j, cx)
+                                })
                                 .on_mouse_down(
                                     gpui::MouseButton::Right,
                                     cx.listener(move |this, e, w, cx| {
@@ -1293,95 +1444,108 @@ impl Editor {
                                     )
                                 },
                             )
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                if files {
-                                    if let Some(split) = &mut this.ws.split_library {
-                                        let m = window.modifiers();
-                                        if let Some(i) = entry {
-                                            split.select_file(i, m.control, m.shift);
+                            .on_click(cx.listener(
+                                move |this, event: &gpui::ClickEvent, window, cx| {
+                                    if files {
+                                        if let Some(split) = &mut this.ws.split_library {
+                                            let m = window.modifiers();
+                                            if let Some(i) = entry {
+                                                split.select_file(i, m.control, m.shift);
+                                            }
+                                            if m.control || m.shift {
+                                                this.status = format!(
+                                                    "已选 {} / {} 项 · 底栏可设置导出标记",
+                                                    split.marked.len(),
+                                                    split.files.len()
+                                                );
+                                                cx.notify();
+                                                return;
+                                            }
                                         }
-                                        if m.control || m.shift {
-                                            this.status = format!(
-                                                "已选 {} / {} 项 · 底栏可设置导出标记",
-                                                split.marked.len(),
-                                                split.files.len()
-                                            );
-                                            cx.notify();
-                                            return;
+                                    }
+                                    if !this.editing.as_ref().is_some_and(|(key, _)| {
+                                        matches!(
+                                            key.as_str(),
+                                            "重命名资源" | "移动资源" | "图片缩放" | "导出标记"
+                                        )
+                                    }) {
+                                        this.project_tools.selected = entry;
+                                    }
+                                    match entry {
+                                        None if folders => {
+                                            this.ws.choose_folder(&key);
+                                            this.file_scroll
+                                                .scroll_to_item(0, gpui::ScrollStrategy::Top);
                                         }
-                                    }
-                                }
-                                if !this.editing.as_ref().is_some_and(|(key, _)| {
-                                    matches!(
-                                        key.as_str(),
-                                        "重命名资源" | "移动资源" | "图片缩放" | "导出标记"
-                                    )
-                                }) {
-                                    this.project_tools.selected = entry;
-                                }
-                                match entry {
-                                    None if folders => {
-                                        this.ws.choose_folder(&key);
-                                        this.file_scroll
-                                            .scroll_to_item(0, gpui::ScrollStrategy::Top);
-                                    }
-                                    None => this.ws.toggle(&key),
-                                    Some(j)
-                                        if this.resource_kind(j) == "font"
-                                            && this.ws.entries[j]
-                                                .name
-                                                .to_ascii_lowercase()
-                                                .ends_with(".fnt") =>
-                                    {
-                                        this.open_font(j, cx)
-                                    }
-                                    Some(j)
-                                        if this.resource_kind(j) == "font"
-                                            && [".ttf", ".otf", ".ttc"].iter().any(|suffix| {
-                                                this.ws.entries[j]
+                                        None => this.ws.toggle(&key),
+                                        Some(j)
+                                            if matches!(
+                                                this.resource_kind(j),
+                                                "font" | "movieclip"
+                                            ) && event.click_count() < 2 =>
+                                        {
+                                            this.status =
+                                                format!("{} · 双击打开", this.ws.entries[j].path);
+                                        }
+                                        Some(j)
+                                            if this.resource_kind(j) == "font"
+                                                && this.ws.entries[j]
                                                     .name
                                                     .to_ascii_lowercase()
-                                                    .ends_with(suffix)
-                                            }) =>
-                                    {
-                                        this.open_font_info(j, cx);
-                                    }
-                                    Some(j) if this.resource_kind(j) == "movieclip" => {
-                                        this.open_movie(j, cx)
-                                    }
-                                    Some(j) if this.resource_kind(j) == "sound" => {
-                                        this.audition_sound(j, cx);
-                                    }
-                                    Some(j) if !this.ws.entries[j].component => {
-                                        let e = &this.ws.entries[j];
-                                        let res = &this.ws.project.packages[e.package]
-                                            .info
-                                            .resources[e.resource];
-                                        this.status = format!(
-                                            "{}   ·   {}   ·   {}",
-                                            e.path, res.kind, res.id
-                                        );
-                                        if let (Some([x, y, w, h]), Some(iw), Some(ih)) =
-                                            (res.scale9, res.width, res.height)
+                                                    .ends_with(".fnt") =>
                                         {
-                                            let size = [iw as f64, ih as f64];
-                                            let parts = fgui_render::nine_slice(
-                                                size,
-                                                size,
-                                                [x, y, w, h].map(f64::from),
+                                            this.open_font(j, cx)
+                                        }
+                                        Some(j)
+                                            if this.resource_kind(j) == "font"
+                                                && [".ttf", ".otf", ".ttc"].iter().any(
+                                                    |suffix| {
+                                                        this.ws.entries[j]
+                                                            .name
+                                                            .to_ascii_lowercase()
+                                                            .ends_with(suffix)
+                                                    },
+                                                ) =>
+                                        {
+                                            this.open_font_info(j, cx);
+                                        }
+                                        Some(j) if this.resource_kind(j) == "movieclip" => {
+                                            this.open_movie(j, cx)
+                                        }
+                                        Some(j) if this.resource_kind(j) == "sound" => {
+                                            this.audition_sound(j, cx);
+                                        }
+                                        Some(j) if !this.ws.entries[j].component => {
+                                            let e = &this.ws.entries[j];
+                                            let res = &this.ws.project.packages[e.package]
+                                                .info
+                                                .resources[e.resource];
+                                            this.status = format!(
+                                                "{}   ·   {}   ·   {}",
+                                                e.path, res.kind, res.id
                                             );
-                                            this.status.push_str(&format!(
-                                                "   ·   九宫格 {} 片",
-                                                parts.len()
-                                            ));
+                                            if let (Some([x, y, w, h]), Some(iw), Some(ih)) =
+                                                (res.scale9, res.width, res.height)
+                                            {
+                                                let size = [iw as f64, ih as f64];
+                                                let parts = fgui_render::nine_slice(
+                                                    size,
+                                                    size,
+                                                    [x, y, w, h].map(f64::from),
+                                                );
+                                                this.status.push_str(&format!(
+                                                    "   ·   九宫格 {} 片",
+                                                    parts.len()
+                                                ));
+                                            }
+                                        }
+                                        Some(j) => {
+                                            this.open_tab(j, cx);
                                         }
                                     }
-                                    Some(j) => {
-                                        this.open_tab(j, cx);
-                                    }
-                                }
-                                cx.notify();
-                            }))
+                                    cx.notify();
+                                },
+                            ))
                     };
                     range
                         .map(|row| {
@@ -1636,13 +1800,44 @@ impl Editor {
                 }
             };
         }
-        self.preview.pane(
+        let group_input = self.editing.as_ref().and_then(|(key, old)| {
+            let doc = self.ws.doc()?;
+            let count = doc.selection().len();
+            let single_group =
+                count == 1 && doc.opened_group().is_some() && matches!(key.as_str(), "xy" | "size");
+            let color = matches!(key.as_str(), "color" | "fillColor" | "lineColor");
+            if !doc.pending.is_empty()
+                || !(color || single_group || count > 1 && editable(key, old))
+            {
+                return None;
+            }
+            let value = self
+                .preview
+                .stage
+                .picker_preview(&self.value, cx)
+                .unwrap_or_else(|| self.value.read(cx).content.to_string());
+            (value != *old).then(|| (doc.node, key.clone(), value))
+        });
+        let canvas = self.preview.pane(
             &self.ws,
+            group_input,
             &self.canvas_focus,
             self.skin.as_deref(),
             window,
             cx,
-        )
+        );
+        if let Some(path) = self.component_path(cx) {
+            div()
+                .flex()
+                .flex_col()
+                .flex_1()
+                .min_h_0()
+                .min_w_0()
+                .child(path)
+                .child(canvas)
+        } else {
+            canvas
+        }
     }
     fn relation_panel(&self, cx: &mut Context<Self>) -> Div {
         let Some(doc) = self.ws.doc() else {
@@ -2361,6 +2556,20 @@ impl Editor {
                                 _ => "请输入含扩展名的文件名",
                             };
                             format!("{path} · {help}")
+                        } else if matches!(key.as_str(), "batchWidth" | "batchHeight") {
+                            format!(
+                                "统一{}（px）· 保留各自的{}",
+                                if key == "batchWidth" {
+                                    "宽度"
+                                } else {
+                                    "高度"
+                                },
+                                if key == "batchWidth" {
+                                    "高度"
+                                } else {
+                                    "宽度"
+                                }
+                            )
                         } else if key == "sides" {
                             "正多边形边数 · 3 到 1024".into()
                         } else if key.starts_with("顶点坐标:") {
@@ -2392,6 +2601,22 @@ impl Editor {
                         },
                     )
                     .child(self.value.clone())
+                    .when(
+                        matches!(key.as_str(), "color" | "fillColor" | "lineColor"),
+                        |d| {
+                            d.child(
+                                button("调色板")
+                                    .debug_selector(|| "palette-open".into())
+                                    .on_click(cx.listener(|this, _, w, cx| {
+                                        this.open_palette(
+                                            stage::palette::Target::Field(this.value.clone()),
+                                            w,
+                                            cx,
+                                        )
+                                    })),
+                            )
+                        },
+                    )
                     .child(self.color_choices(key, cx))
                     .when(key == "图片缩放", |d| d.child(self.grid_view(cx)))
                     .child({
@@ -2452,9 +2677,13 @@ impl Editor {
                             .gap_2()
                             .flex_wrap()
                             .when(editable(key, ""), |d| {
-                                d.child(button("暂存").on_click(
-                                    cx.listener(|this, _, _, cx| this.stage_attribute(cx)),
-                                ))
+                                d.child(
+                                    button("暂存")
+                                        .debug_selector(|| "stage-attribute".to_owned())
+                                        .on_click(
+                                            cx.listener(|this, _, _, cx| this.stage_attribute(cx)),
+                                        ),
+                                )
                             })
                             .child(
                                 primary("保存")
@@ -3427,10 +3656,73 @@ impl Editor {
         pane
     }
 }
+impl Editor {
+    fn layer_drag_tick(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !cx.has_active_drag() {
+            self.layer_drop = None;
+            self.layer_scroll = None;
+            self.layer_scroll_tick = None;
+            return;
+        }
+        let Some(scroll) = self.layer_scroll else {
+            self.layer_scroll_tick = None;
+            return;
+        };
+        const MARGIN: f32 = 28.;
+        const SPEED: f32 = 640.;
+        let speed = |distance: f32| {
+            let ratio = (distance / MARGIN).clamp(0., 1.);
+            ratio * ratio * SPEED
+        };
+        // ScrollHandle 的 y 偏移向下滚动时为负。
+        let velocity = if scroll.pointer_y < scroll.top + MARGIN {
+            speed(scroll.top + MARGIN - scroll.pointer_y)
+        } else if scroll.pointer_y > scroll.bottom - MARGIN {
+            -speed(scroll.pointer_y - (scroll.bottom - MARGIN))
+        } else {
+            0.
+        };
+        if velocity == 0. {
+            self.layer_scroll_tick = None;
+            return;
+        }
+        let now = std::time::Instant::now();
+        let seconds = self.layer_scroll_tick.map_or(1. / 60., |last| {
+            now.duration_since(last).as_secs_f32().clamp(0., 0.05)
+        });
+        self.layer_scroll_tick = Some(now);
+        if seconds > 0. {
+            let handle = self.preview.stage.scroll.0.borrow().base_handle.clone();
+            let offset = handle.offset();
+            let max = handle.max_offset();
+            let next_y =
+                (f32::from(offset.y) + velocity * seconds).clamp(-f32::from(max.height), 0.);
+            if (next_y - f32::from(offset.y)).abs() > 0.01 {
+                handle.set_offset(gpui::point(offset.x, px(next_y)));
+            }
+        }
+        window.request_animation_frame();
+    }
+}
 impl Render for Editor {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if let Some(prompt) = self.prompt {
             return self.confirm_view(prompt, cx);
+        }
+        if self.pickers.presets.is_some() {
+            return self.nine_presets_view(cx);
+        }
+        if self.grid_manager.is_some() {
+            return self.grid_manager_view(cx);
+        }
+        if self.batch_grids.is_some() {
+            return self.batch_grids_view(cx);
+        }
+        if self.batch_skin.is_some() {
+            return self.batch_skin_view(cx);
+        }
+        if self.grid_open() {
+            return self.grid_editor(cx);
         }
         if self.listening.is_some() {
             if self.audition.playing() {
@@ -3465,6 +3757,11 @@ impl Render for Editor {
         if let Some(old) = self.motion_image.take() {
             cx.drop_image(old, Some(window));
         }
+        self.preview.stage.auto_scroll_frame();
+        if self.preview.stage.auto_scroll_active() {
+            window.request_animation_frame();
+        }
+        self.layer_drag_tick(window, cx);
         let width = f32::from(window.viewport_size().width);
         self.library_width = self.skin.as_ref().map_or(248., |s| s.dock_widths(width).0);
         // Library absorbs vertical growth. Keep the two lower docks usable on small windows.
@@ -3676,6 +3973,47 @@ impl Render for Editor {
                 .as_ref()
                 .map_or(workbench::PANEL, |s| s.background)));
         if let Some(doc) = self.ws.doc() {
+            if let Some(group) = doc.opened_group().map(str::to_owned) {
+                let label = doc
+                    .elements
+                    .iter()
+                    .find(|e| e.depth == 1 && e.kind == "group" && e.id == group)
+                    .map(|e| {
+                        if e.name.is_empty() {
+                            e.id.clone()
+                        } else {
+                            e.name.clone()
+                        }
+                    })
+                    .unwrap_or(group);
+                nodes = nodes.child(
+                    div()
+                        .id("group-context")
+                        .debug_selector(|| "group-context".to_string())
+                        .flex_none()
+                        .h(px(24.))
+                        .px_2()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .text_xs()
+                        .bg(rgb(0x2a3947))
+                        .text_color(rgb(0xd8e6f5))
+                        .child(format!("组内编辑：{label}"))
+                        .child(
+                            div()
+                                .id("leave-group")
+                                .debug_selector(|| "leave-group".to_string())
+                                .cursor_pointer()
+                                .hover(|d| d.text_color(rgb(0xffffff)))
+                                .child("返回上级")
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.close_group(cx);
+                                    window.focus(&this.canvas_focus);
+                                })),
+                        ),
+                );
+            }
             let query = if self.skin.is_some() {
                 self.layer_search.read(cx).content.trim()
             } else {
@@ -3689,16 +4027,66 @@ impl Render for Editor {
                     "没有匹配的图层"
                 }));
             } else {
+                let reorder_enabled = query.trim().is_empty();
+                let selected_rows: Vec<usize> = doc
+                    .selection()
+                    .into_iter()
+                    .filter_map(|index| doc.row(index))
+                    .collect();
+                let multi_drag = selected_rows.len() > 1
+                    && reorder_enabled
+                    && selected_rows.iter().all(|&row| self.ws.layer_movable(row));
                 nodes = nodes
                     .when(self.skin.is_some(), |d| {
                         d.relative()
                             .pl(px(1.))
                             .pr(px(12.))
-                            .child(official::vertical_rail(
+                            .child(official::vertical_rail("layers-rail",
                                 self.preview.stage.scroll.0.borrow().base_handle.clone(),
                             ))
                     })
                     .child(
+                        div()
+                            .id("layer-list")
+                            .debug_selector(|| "layer-list".to_string())
+                            .flex()
+                            .flex_col()
+                            .flex_1()
+                            .min_h_0()
+                            .on_drag_move::<LayerDrag>(cx.listener(
+                                |this,
+                                 event: &gpui::DragMoveEvent<LayerDrag>,
+                                 _,
+                                 cx| {
+                                    let p = event.event.position;
+                                    let b = event.bounds;
+                                    let inside = p.x >= b.origin.x
+                                        && p.x <= b.right()
+                                        && p.y >= b.origin.y
+                                        && p.y <= b.bottom();
+                                    let margin = px(28.);
+                                    let scrolling = inside
+                                        && (p.y < b.origin.y + margin
+                                            || p.y > b.bottom() - margin);
+                                    let next = scrolling.then_some(LayerAutoScroll {
+                                        pointer_y: f32::from(p.y),
+                                        top: f32::from(b.origin.y),
+                                        bottom: f32::from(b.bottom()),
+                                    });
+                                    if this.layer_scroll != next {
+                                        this.layer_scroll = next;
+                                        if next.is_none() {
+                                            this.layer_scroll_tick = None;
+                                        }
+                                        cx.notify();
+                                    }
+                                    if !inside && this.layer_drop.is_some() {
+                                        this.layer_drop = None;
+                                        cx.notify();
+                                    }
+                                },
+                            ))
+                            .child(
                         uniform_list(
                             ("nodes", doc.entry),
                             layers.len(),
@@ -3708,7 +4096,25 @@ impl Render for Editor {
                                         let (display, i) = layers[index];
                                         let doc = &this.ws.tabs[this.ws.active];
                                         let e = &doc.elements[i];
-                                        div()
+                                        let kind = e.kind.clone();
+                                        let label = if e.name.is_empty() {
+                                            e.id.clone()
+                                        } else {
+                                            e.name.clone()
+                                        };
+                                        let draggable =
+                                            reorder_enabled && this.ws.layer_movable(i);
+                                        let drag_rows = if multi_drag && selected_rows.contains(&i) {
+                                            selected_rows.clone()
+                                        } else {
+                                            vec![i]
+                                        };
+                                        let drag_label = if drag_rows.len() > 1 {
+                                            format!("移动 {} 个图层", drag_rows.len())
+                                        } else {
+                                            label.clone()
+                                        };
+                                        let mut row = div()
                                             .id(("node", i))
                                             .debug_selector(||format!("layer-{i}"))
                                             .when(cfg!(test),|view|view.child(div().absolute().inset_0().debug_selector(||format!("context-layer-{}",e.id))))
@@ -3788,6 +4194,20 @@ impl Render for Editor {
                                                         .child(e.kind.clone()),
                                                 )
                                             })
+                                            .when_some(this.layer_drop.filter(|drop| drop.row == i), |d, drop| {
+                                                d.child(
+                                                    div()
+                                                        .id(("layer-drop-line", i))
+                                                        .debug_selector(|| format!("layer-drop-{i}"))
+                                                        .absolute()
+                                                        .left_0()
+                                                        .right_0()
+                                                        .h(px(2.))
+                                                        .bg(rgb(0x7fe0ff))
+                                                        .when(drop.after, |d| d.bottom_0())
+                                                        .when(!drop.after, |d| d.top_0()),
+                                                )
+                                            })
                                             .when_some(this.skin.as_ref(), |mut d, skin| {
                                                 for (key, value) in
                                                     [("visible", "false"), ("locked", "true")]
@@ -3817,8 +4237,18 @@ impl Render for Editor {
                                                 }
                                                 d
                                             })
-                                            .on_click(cx.listener(move |this, _, window, cx| {
+                                            .on_click(cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
                                                 if this.leave(cx) {
+                                                    if event.click_count() >= 2 {
+                                                        if kind == "component" {
+                                                            this.enter_component(i, window, cx);
+                                                            return;
+                                                        }
+                                                        if kind == "group" {
+                                                            this.enter_group(i, window, cx);
+                                                            return;
+                                                        }
+                                                    }
                                                     if window.modifiers().shift {
                                                         this.ws.toggle_selection(display);
                                                     } else {
@@ -3826,13 +4256,86 @@ impl Render for Editor {
                                                     }
                                                     window.focus(&this.canvas_focus);
                                                 }
-                                            }))
+                                            }));
+                                        row = row
+                                            .on_drag_move::<LayerDrag>(cx.listener(
+                                                move |this,
+                                                      event: &gpui::DragMoveEvent<LayerDrag>,
+                                                      _,
+                                                      cx| {
+                                                    let p = event.event.position;
+                                                    let b = event.bounds;
+                                                    if p.x < b.origin.x
+                                                        || p.x > b.right()
+                                                        || p.y < b.origin.y
+                                                        || p.y > b.bottom()
+                                                    {
+                                                        return;
+                                                    }
+                                                    let next = LayerDrop {
+                                                        row: i,
+                                                        after: p.y > b.center().y,
+                                                    };
+                                                    if this.layer_drop != Some(next) {
+                                                        this.layer_drop = Some(next);
+                                                        cx.notify();
+                                                    }
+                                                },
+                                            ))
+                                            .drag_over::<LayerDrag>(|style, _, _, _| {
+                                                style.bg(rgb(0x2f5274))
+                                            })
+                                            .on_drop(cx.listener(move |this, drag: &LayerDrag, window, cx| {
+                                                if drag.rows.contains(&i) {
+                                                    this.layer_drop = None;
+                                                    this.layer_scroll = None;
+                                                    this.layer_scroll_tick = None;
+                                                    cx.notify();
+                                                    return;
+                                                }
+                                                let after = this
+                                                    .layer_drop
+                                                    .is_some_and(|drop| drop.row == i && drop.after);
+                                                if this.leave(cx) {
+                                                    let result = this.ws.reorder_layers(
+                                                        &drag.rows, i, after,
+                                                    );
+                                                    this.status = result
+                                                        .map(|_| {
+                                                            if drag.rows.len() == 1 {
+                                                                "已调整图层顺序".to_string()
+                                                            } else {
+                                                                format!(
+                                                                    "已调整 {} 个图层",
+                                                                    drag.rows.len()
+                                                                )
+                                                            }
+                                                        })
+                                                        .unwrap_or_else(|e| e);
+                                                    window.focus(&this.canvas_focus);
+                                                }
+                                                this.layer_drop = None;
+                                                this.layer_scroll = None;
+                                                this.layer_scroll_tick = None;
+                                                cx.notify();
+                                            }));
+                                        if draggable {
+                                            row = row.on_drag(
+                                                LayerDrag {
+                                                    rows: drag_rows,
+                                                    label: drag_label,
+                                                },
+                                                |drag, _, _, cx| cx.new(|_| drag.clone()),
+                                            );
+                                        }
+                                        row
                                     })
                                     .collect()
                             }),
                         )
                         .track_scroll(self.preview.stage.scroll.clone())
                         .flex_1(),
+                            ),
                     );
             }
         } else {
@@ -3943,7 +4446,9 @@ impl Render for Editor {
                                 )
                                 .when(self.skin.is_some(), |d| {
                                     d.child(
-                                        self.thumbnail(cx).flex_none().flex_basis(px(lower_dock)),
+                                        self.thumbnail(window, cx)
+                                            .flex_none()
+                                            .flex_basis(px(lower_dock)),
                                     )
                                 }),
                         )

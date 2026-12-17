@@ -613,17 +613,20 @@ impl Editor {
         }
         if self.editing.is_none() && count > 1 && self.ws.writable() {
             let mut batch = div().flex().flex_none().flex_wrap().gap_1().p_1();
-            let shapes = doc
+            let selected = doc
                 .elements
                 .iter()
                 .enumerate()
-                .filter(|(row, el)| el.depth == 1 && doc.selected(*row))
-                .all(|(_, el)| {
-                    el.kind == "graph" && !el.id.is_empty() && !crate::workspace::locked(el)
-                });
+                .filter_map(|(row, el)| (el.depth == 1 && doc.selected(row)).then_some(row))
+                .collect::<Vec<_>>();
+            let mut any = false;
             for (key, label) in [
+                ("batchWidth", "宽度"),
+                ("batchHeight", "高度"),
                 ("alpha", "不透明度"),
                 ("rotation", "旋转"),
+                ("color", "颜色"),
+                ("fontSize", "字号"),
                 ("scale", "缩放"),
                 ("skew", "倾斜"),
                 ("pivot", "轴心"),
@@ -631,29 +634,25 @@ impl Editor {
                 ("lineColor", "描边色"),
                 ("fillColor", "填充色"),
             ] {
-                if !shapes && matches!(key, "lineSize" | "lineColor" | "fillColor") {
-                    continue;
-                }
-                let default = match key {
-                    "lineColor" => "#000000",
-                    "fillColor" => "#ffffff",
-                    "alpha" | "lineSize" => "1",
-                    "scale" => "1,1",
-                    "rotation" => "0",
-                    _ => "0,0",
+                let attr = if matches!(key, "batchWidth" | "batchHeight") {
+                    "size"
+                } else {
+                    key
                 };
-                let mut values = doc
-                    .elements
+                let values = selected
                     .iter()
-                    .enumerate()
-                    .filter(|(row, el)| el.depth == 1 && doc.selected(*row))
-                    .map(|(row, el)| {
-                        self.staged_row_value(row, key)
-                            .or_else(|| el.attrs.get(key).map(String::as_str))
-                            .unwrap_or(default)
-                    });
-                let first = values.next().unwrap_or(default);
-                let mixed = values.any(|v| v != first);
+                    .map(|&row| doc.batch_value(row, key, self.staged_row_value(row, attr)))
+                    .collect::<Option<Vec<_>>>();
+                let Some(values) = values else {
+                    continue;
+                };
+                let first = values[0];
+                let mixed = values.iter().any(|v| {
+                    !v.eq_ignore_ascii_case(first)
+                        && !(first.parse::<f64>().is_ok()
+                            && first.parse::<f64>() == v.parse::<f64>())
+                });
+                any = true;
                 let raw = if mixed {
                     String::new()
                 } else {
@@ -664,11 +663,17 @@ impl Editor {
                 } else {
                     format!(" {first}")
                 };
-                batch = batch.child(button(label).child(suffix).on_click(
-                    cx.listener(move |this, _, w, cx| this.edit_attribute(key, &raw, w, cx)),
-                ));
+                batch =
+                    batch.child(
+                        button(label)
+                            .debug_selector(move || format!("batch-{key}"))
+                            .child(suffix)
+                            .on_click(cx.listener(move |this, _, w, cx| {
+                                this.edit_attribute(key, &raw, w, cx)
+                            })),
+                    );
             }
-            dock = dock.child(batch);
+            dock = dock.child(batch.when(!any, |d| d.child(hint("选区没有共同可编辑的属性"))));
         }
         let basic = self.skin.is_some() && page == Inspect::Design && count == 1;
         let mut scroll_heading = None;

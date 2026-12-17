@@ -295,7 +295,7 @@ impl Workspace {
         for i in doc.selection() {
             let row = doc.row(i).ok_or("找不到元素")?;
             let el = &doc.elements[row];
-            if el.attrs.contains_key("group") {
+            if el.attrs.contains_key("group") && !doc.opened_member(el) {
                 return Err("请先解组再操作成员".into());
             }
             if el.id.is_empty()
@@ -320,35 +320,230 @@ impl Workspace {
         self.move_layer(forward, false)
     }
     pub fn move_layer(&mut self, forward: bool, to_edge: bool) -> Result<(), String> {
-        let mut op = self.structural_op("move")?;
+        let doc = self.doc().ok_or("未打开组件")?;
         let selected = self.structure_selection()?;
-        let [(i, id)] = selected.as_slice() else {
+        let [(display, _)] = selected.as_slice() else {
             return Err("调层需要单选".into());
         };
-        let count = self
-            .doc()
-            .unwrap()
+        let source_row = doc.row(*display).ok_or("找不到图层")?;
+        let opened = doc.opened_group().map(str::to_owned);
+        let order: Vec<usize> = doc
             .elements
             .iter()
-            .filter(|e| e.depth == 1)
-            .count();
-        op.index = Some(if forward && i + 1 < count {
-            if to_edge {
-                count - 1
+            .enumerate()
+            .filter(|(_, e)| {
+                e.depth == 1
+                    && opened
+                        .as_deref()
+                        .is_none_or(|group| e.attrs.get("group").map(String::as_str) == Some(group))
+            })
+            .map(|(row, _)| row)
+            .collect();
+        let pos = order
+            .iter()
+            .position(|&row| row == source_row)
+            .ok_or("找不到图层")?;
+        let target = if forward {
+            if pos + 1 < order.len() {
+                if to_edge {
+                    order.len() - 1
+                } else {
+                    pos + 1
+                }
             } else {
-                i + 1
+                return Err("已到图层边界".into());
             }
-        } else if !forward && *i > 0 {
+        } else if pos > 0 {
             if to_edge {
                 0
             } else {
-                i - 1
+                pos - 1
             }
         } else {
             return Err("已到图层边界".into());
-        });
-        op.element = id.clone();
+        };
+        let target_row = order[target];
+        self.reorder_layers(&[source_row], target_row, forward)
+    }
+    fn reorder_layer_check(&self, row: usize) -> Result<(), String> {
+        let doc = self.doc().ok_or("未打开组件")?;
+        if !self.writable() || !doc.pending.is_empty() {
+            return Err("当前文档不可调整图层".into());
+        }
+        let node = doc.elements.get(row).ok_or("找不到图层")?;
+        if node.depth != 1 {
+            return Err("只能调整根级图层".into());
+        }
+        if doc.opened_group().is_some() {
+            if !doc.opened_member(node) {
+                return Err("只能调整当前组内的成员".into());
+            }
+        } else if node.kind == "group" || node.attrs.contains_key("group") {
+            return Err("请先解组再调整组成员".into());
+        }
+        if node.id.is_empty() || crate::workspace::locked(node) {
+            return Err("图层已锁定或无效".into());
+        }
+        if doc
+            .elements
+            .iter()
+            .filter(|e| e.depth == 1 && (e.id == node.id || e.name == node.id))
+            .count()
+            != 1
+        {
+            return Err("图层标识不明确".into());
+        }
+        let display = doc
+            .elements
+            .iter()
+            .enumerate()
+            .filter(|(_, e)| e.depth == 1)
+            .position(|(r, _)| r == row)
+            .ok_or("找不到图层")?;
+        if doc.fixed.contains(&display) {
+            return Err("图层已锁定或受控".into());
+        }
+        Ok(())
+    }
+    pub fn layer_movable(&self, row: usize) -> bool {
+        self.reorder_layer_check(row).is_ok()
+    }
+    /// 拖动显示列表行到目标行（两参数均为根级元素的 XML 行号）。
+    #[cfg(test)]
+    pub fn reorder_layer(&mut self, source: usize, target: usize) -> Result<(), String> {
+        let doc = self.doc().ok_or("未打开组件")?;
+        let depth1: Vec<usize> = doc
+            .elements
+            .iter()
+            .enumerate()
+            .filter(|(_, e)| e.depth == 1)
+            .map(|(row, _)| row)
+            .collect();
+        let from = depth1
+            .iter()
+            .position(|&row| row == source)
+            .ok_or("找不到图层")?;
+        let to = depth1
+            .iter()
+            .position(|&row| row == target)
+            .ok_or("找不到目标图层")?;
+        if from == to {
+            return Ok(());
+        }
+        self.reorder_layer_check(source)?;
+        let element = doc.elements[source].id.clone();
+        let mut op = self.structural_op("move")?;
+        op.element = element;
+        op.index = Some(to);
         self.apply(vec![Command::Struct(op)], None)
+    }
+    /// 把多行图层作为一个整块拖到目标行之前/之后（行号均为根级元素的 XML 行号）。
+    /// 在组内编辑时只重排当前组的成员槽位，不改变组外元素的顺序。
+    pub fn reorder_layers(
+        &mut self,
+        sources: &[usize],
+        target: usize,
+        after: bool,
+    ) -> Result<(), String> {
+        if sources.is_empty() {
+            return Err("请先选择图层".into());
+        }
+        let doc = self.doc().ok_or("未打开组件")?;
+        let order: Vec<usize> = doc
+            .elements
+            .iter()
+            .enumerate()
+            .filter(|(_, e)| e.depth == 1)
+            .map(|(row, _)| row)
+            .collect();
+        let opened = doc.opened_group().map(str::to_owned);
+        let in_scope = |row: usize| {
+            opened.as_deref().is_none_or(|group| {
+                doc.elements[row].attrs.get("group").map(String::as_str) == Some(group)
+            })
+        };
+        let context_rows: Vec<usize> = order.iter().copied().filter(|&row| in_scope(row)).collect();
+        let target = if context_rows.contains(&target) {
+            target
+        } else {
+            return Err("找不到目标图层".into());
+        };
+        let mut source_set = std::collections::BTreeSet::new();
+        for &row in sources {
+            self.reorder_layer_check(row)?;
+            source_set.insert(row);
+        }
+        let ordered: Vec<usize> = context_rows
+            .iter()
+            .copied()
+            .filter(|row| source_set.contains(row))
+            .collect();
+        let source_ids: Vec<String> = ordered
+            .iter()
+            .map(|&row| doc.elements[row].id.clone())
+            .collect();
+        if source_set.contains(&target) {
+            return Ok(());
+        }
+        let mut remaining: Vec<usize> = context_rows
+            .iter()
+            .copied()
+            .filter(|row| !source_set.contains(row))
+            .collect();
+        let pos = remaining
+            .iter()
+            .position(|&row| row == target)
+            .ok_or("找不到目标图层")?;
+        let slot = pos + usize::from(after);
+        for (offset, &row) in ordered.iter().enumerate() {
+            remaining.insert(slot + offset, row);
+        }
+        let desired = if opened.is_none() {
+            remaining
+        } else {
+            // 只替换当前组成员原来占据的槽位，组外元素保持原索引。
+            let slots: Vec<usize> = order
+                .iter()
+                .enumerate()
+                .filter(|(_, &row)| in_scope(row))
+                .map(|(index, _)| index)
+                .collect();
+            let mut next = order.clone();
+            for (slot, &row) in slots.into_iter().zip(remaining.iter()) {
+                next[slot] = row;
+            }
+            next
+        };
+        if desired == order {
+            if let Some(doc) = self.tabs.get_mut(self.active) {
+                doc.select_ids(&source_ids);
+            }
+            return Ok(());
+        }
+        let mut current = order;
+        let base = self.structural_op("move")?;
+        let mut commands = Vec::new();
+        for (index, want) in desired.iter().enumerate() {
+            if current[index] == *want {
+                continue;
+            }
+            let pos = current
+                .iter()
+                .position(|row| row == want)
+                .expect("desired is a permutation");
+            current.remove(pos);
+            current.insert(index, *want);
+            commands.push(Command::Struct(StructOp {
+                element: doc.elements[*want].id.clone(),
+                index: Some(index),
+                ..base.clone()
+            }));
+        }
+        self.apply(commands, None)?;
+        if let Some(doc) = self.tabs.get_mut(self.active) {
+            doc.select_ids(&source_ids);
+        }
+        Ok(())
     }
     pub(super) fn check_selection_references(
         &self,

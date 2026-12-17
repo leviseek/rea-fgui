@@ -2,8 +2,16 @@ use super::*;
 use gpui::{MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Point};
 use std::{cell::Cell, rc::Rc};
 
+mod assist;
+pub(super) mod batch;
+mod nine;
+mod presets;
 #[derive(Default)]
 pub(super) struct Pickers {
+    pub(super) presets: Option<presets::Panel>,
+    target: Option<usize>,
+    assist: assist::Assist,
+    copied: Option<[i32; 4]>,
     image: Option<(Arc<RenderImage>, [i32; 2])>,
     drag: Option<Slide>,
 }
@@ -30,7 +38,7 @@ fn channel_value(raw: &str, i: usize, n: u8) -> String {
         format!("#{a:02X}{r:02X}{g:02X}{b:02X}")
     }
 }
-fn edges(raw: &str, [w, h]: [i32; 2]) -> [i32; 4] {
+fn valid_edges(raw: &str, [w, h]: [i32; 2]) -> Option<[i32; 4]> {
     if let Some([x, y, dx, dy]) = raw
         .split(',')
         .map(|s| s.trim().parse::<i32>().ok())
@@ -44,10 +52,13 @@ fn edges(raw: &str, [w, h]: [i32; 2]) -> [i32; 4] {
             && x.checked_add(dx).is_some_and(|v| v <= w)
             && y.checked_add(dy).is_some_and(|v| v <= h)
         {
-            return [x, y, x + dx, y + dy];
+            return Some([x, y, x + dx, y + dy]);
         }
     }
-    [w / 3, h / 3, w - w / 3, h - h / 3]
+    None
+}
+fn edges(raw: &str, [w, h]: [i32; 2]) -> [i32; 4] {
+    valid_edges(raw, [w, h]).unwrap_or([w / 3, h / 3, w - w / 3, h - h / 3])
 }
 fn grid_value(raw: &str, size: [i32; 2], edge: usize, n: i32) -> String {
     let mut v = edges(raw, size);
@@ -66,6 +77,9 @@ fn relative(pos: Point<Pixels>, b: Bounds<Pixels>) -> [f32; 2] {
 }
 impl Editor {
     pub(super) fn load_grid(&mut self, index: usize, w: &mut Window, cx: &mut Context<Self>) {
+        self.pickers.target = Some(index);
+        self.pickers.drag = None;
+
         if let Some((old, _)) = self.pickers.image.take() {
             cx.drop_image(old, Some(w));
         }
@@ -78,6 +92,7 @@ impl Editor {
                 self.pickers.image = Some((render_image(pixels), [width as i32, height as i32]));
             }
         }
+        self.start_assist(cx);
     }
     fn slide(&mut self, pos: Point<Pixels>, bounds: Bounds<Pixels>, cx: &mut Context<Self>) {
         let fractions = relative(pos, bounds);
@@ -89,12 +104,17 @@ impl Editor {
                     return;
                 };
                 let axis = i % 2;
-                grid_value(
+                let value = grid_value(
                     raw,
                     *size,
                     i,
                     (fractions[axis] * size[axis] as f32).round() as i32,
-                )
+                );
+                if self.pickers.assist.symmetry[axis] {
+                    assist::symmetric(&value, *size, axis, i >= 2)
+                } else {
+                    value
+                }
             }
             None => return,
         };
@@ -206,37 +226,38 @@ impl Editor {
         }
         view
     }
-    pub(super) fn grid_view(&self, cx: &mut Context<Self>) -> Div {
-        let Some((frame, size)) = &self.pickers.image else {
-            return div().child("图片预览不可用，可输入中心区域坐标");
-        };
-        let [w, h] = size.map(|v| v as f32);
-        let zoom = (246. / w).min(190. / h);
-        let mut view = div()
-            .relative()
-            .mt_2()
-            .w(px(w * zoom))
-            .h(px(h * zoom))
-            .bg(rgb(0x242424))
-            .child(gpui::img(frame.clone()).size_full());
-        for (i, v) in edges(self.value.read(cx).content.as_ref(), *size)
-            .into_iter()
-            .enumerate()
-        {
-            let guide = div().absolute().bg(rgb(0x46d6ed));
-            let p = px((v as f32 * zoom - 1.).max(0.));
-            view = view.child(if i % 2 == 0 {
-                guide.top_0().left(p).w(px(2.)).h_full()
-            } else {
-                guide.left_0().top(p).h(px(2.)).w_full()
-            });
+    pub(super) fn grid_view(&self, _: &mut Context<Self>) -> Div {
+        div().child("图片预览不可用，可输入中心区域坐标")
+    }
+    pub(super) fn grid_target(&self, index: usize) -> Result<(), String> {
+        if self.pickers.target != Some(index) {
+            return Err("图片选择已变化，请重新打开图片缩放".into());
         }
-        div()
-            .child(self.track(view, None, cx))
-            .child(div().text_xs().mt_1().child(format!(
-                "{} × {} · 拖动最近的边线设置九宫格",
-                size[0], size[1]
-            )))
+        if let Some((_, sz)) = &self.pickers.image {
+            let entry = self.ws.entries.get(index).ok_or("资源已变化")?;
+            let pkg = &self.ws.project.packages[entry.package];
+            let r = &pkg.info.resources[entry.resource];
+            let path = pkg.resource_file(r);
+            let pixels = fgui_render::decode_image(&path, [None, None])
+                .ok_or("无法重新读取源图，请检查文件")?;
+            if [pixels.width() as i32, pixels.height() as i32] != *sz {
+                return Err("图片尺寸已变化，请重新打开图片缩放".into());
+            }
+            let displayed = self
+                .pickers
+                .image
+                .as_ref()
+                .and_then(|(frame, _)| frame.as_bytes(0))
+                .ok_or("预览数据不可用")?;
+            if !pixels
+                .pixels()
+                .zip(displayed.chunks_exact(4))
+                .all(|(p, b)| [p[2], p[1], p[0], p[3]] == b)
+            {
+                return Err("源图已变化，请重新打开图片缩放".into());
+            }
+        }
+        Ok(())
     }
 }
 #[cfg(test)]

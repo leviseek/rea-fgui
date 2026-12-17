@@ -5,6 +5,146 @@ impl Workspace {
         ws.buffered = true;
         ws
     }
+    // The temporary project owns its overlays. Neither preview nor a failed scan
+    // may create tabs or write history in the user's workspace.
+    #[cfg(feature = "desktop")]
+    pub fn theme_workspace(&self) -> Result<Self, String> {
+        if !self.buffered {
+            return Err("批量换肤需要草稿模式".into());
+        }
+        let mut project = Project::open_branch(&self.project.root, self.project.branch.as_deref())
+            .map_err(|e| e.to_string())?;
+        if project.branch != self.project.branch {
+            return Err("无法读取当前工程分支".into());
+        }
+        project.journal_dir = self.project.journal_dir.clone();
+        project.inherit_drafts(&self.project);
+        let scratch = Self::editor(project);
+        if !self.same_theme_entries(&scratch) {
+            return Err("资源库已变化，请重新打开工程".into());
+        }
+        Ok(scratch)
+    }
+    #[cfg(feature = "desktop")]
+    fn same_theme_entries(&self, other: &Self) -> bool {
+        self.project.root == other.project.root
+            && self.project.branch == other.project.branch
+            && self.entries.len() == other.entries.len()
+            && self.entries.iter().zip(&other.entries).all(|(a, b)| {
+                a.path == b.path
+                    && a.id == b.id
+                    && a.component == b.component
+                    && self.project.packages[a.package].info.id
+                        == other.project.packages[b.package].info.id
+            })
+    }
+    #[cfg(feature = "desktop")]
+    pub fn theme_target(&self, entry: usize) -> Result<Option<&Document>, String> {
+        let Some(i) = self.tabs.iter().position(|d| d.entry == entry) else {
+            return Ok(None);
+        };
+        let doc = &self.tabs[i];
+        if doc.dirty || !doc.pending.is_empty() {
+            return Err("已有草稿或暂存属性".into());
+        }
+        if !doc.opened_groups.is_empty() || doc.isolation.is_some() {
+            return Err("正在组内或隔离编辑".into());
+        }
+        self.check_disk(i)?;
+        Ok(Some(doc))
+    }
+    /// Hide excluded drafts while resolving nested components, then restore the
+    /// complete plan so they can be selected again without re-scanning disk.
+    #[cfg(feature = "desktop")]
+    pub fn with_theme_selection<T>(
+        &mut self,
+        excluded: impl Iterator<Item = usize>,
+        render: impl FnOnce(&mut Project) -> T,
+    ) -> T {
+        let mut restore = Vec::new();
+        for tab in excluded {
+            let path = &self.tabs[tab].path;
+            restore.push(self.project.draft_checkpoint(path));
+            self.project.discard_component_draft(path);
+        }
+        let result = render(&mut self.project);
+        for restore_one in restore {
+            restore_one(&mut self.project);
+        }
+        result
+    }
+    /// Rebuild only this scratch tab from its clean snapshot, preserving the original
+    /// history. A failed validation restores both the prior tab and its overlay.
+    #[cfg(feature = "desktop")]
+    pub fn rebuild_theme_tab(
+        &mut self,
+        tab: usize,
+        original: &Document,
+        changes: &[AttributeChange],
+    ) -> Result<(), String> {
+        if !self.buffered
+            || original.dirty
+            || !original.pending.is_empty()
+            || self
+                .tabs
+                .get(tab)
+                .is_none_or(|d| d.path != original.path || d.base != original.base)
+        {
+            return Err("换肤快照已变化，请重新扫描".into());
+        }
+        self.check_disk(tab)?;
+        let restore = self.project.draft_checkpoint(&original.path);
+        let old = std::mem::replace(&mut self.tabs[tab], original.clone());
+        let active = std::mem::replace(&mut self.active, tab);
+        self.project.discard_component_draft(&original.path);
+        let result = if changes.is_empty() {
+            Ok(())
+        } else {
+            self.save_changes(changes)
+        };
+        self.active = active;
+        if result.is_err() {
+            restore(&mut self.project);
+            self.tabs[tab] = old;
+        }
+        result
+    }
+    #[cfg(feature = "desktop")]
+    pub fn accept_theme(
+        &mut self,
+        prepared: &Self,
+        targets: &[(usize, Option<u64>)],
+    ) -> Result<(), String> {
+        if targets.is_empty() || !self.buffered || !self.same_theme_entries(prepared) {
+            return Err("换肤范围已变化，请重新扫描".into());
+        }
+        let mut paths = HashSet::new();
+        for &(tab, rev) in targets {
+            let d = prepared.tabs.get(tab).ok_or("缺少预览文档")?;
+            let current = self.theme_target(d.entry)?;
+            if current.map(|v| v.revision) != rev
+                || current.is_some_and(|v| v.base != d.base || v.path != d.path)
+                || !d.dirty
+                || !paths.insert(&d.path)
+                || self.project.draft_text(&d.path).is_some()
+                || prepared.project.draft_text(&d.path).is_none()
+            {
+                return Err("组件状态已变化，请重新扫描".into());
+            }
+            prepared.check_disk(tab)?;
+        }
+        // All fallible operations precede publishing the prepared drafts.
+        for &(tab, _) in targets {
+            let d = &prepared.tabs[tab];
+            self.project.copy_draft_from(&prepared.project, &d.path);
+            if let Some(old) = self.tabs.iter_mut().find(|v| v.entry == d.entry) {
+                *old = d.clone();
+            } else {
+                self.tabs.push(d.clone());
+            }
+        }
+        Ok(())
+    }
     pub fn any_dirty(&self) -> bool {
         self.tabs.iter().any(|doc| doc.dirty)
     }

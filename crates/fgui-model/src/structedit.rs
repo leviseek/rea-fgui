@@ -212,6 +212,73 @@ pub(crate) fn build_element(kind: &str, attrs: &BTreeMap<String, String>) -> Ele
     }
 }
 
+// Instance extension data belongs to the containing document. Keep other Button
+// attributes and child nodes untouched, including selectedTitle and sounds.
+fn edit_button_override(comp: &mut Component, op: &StructOp) -> Result<()> {
+    let style = detect_style(comp);
+    let key = op
+        .kind
+        .as_deref()
+        .filter(|k| matches!(*k, "title" | "icon"))
+        .ok_or_else(|| Error::Invalid("无效按钮字段".into()))?;
+    let value = op
+        .name
+        .as_deref()
+        .ok_or_else(|| Error::Invalid("缺少按钮属性值".into()))?;
+    if value.chars().any(char::is_control) || op.element.is_empty() {
+        return Err(Error::Invalid("请使用单行按钮属性".into()));
+    }
+    let list = comp
+        .doc
+        .root
+        .children_mut()
+        .find(|e| e.name == "displayList")
+        .ok_or_else(|| Error::Invalid("缺少显示列表".into()))?;
+    if list
+        .elems()
+        .filter(|n| n.attr("id") == Some(&op.element))
+        .count()
+        != 1
+    {
+        return Err(Error::Invalid("按钮实例标识无效".into()));
+    }
+    let node = list
+        .children_mut()
+        .find(|n| n.attr("id") == Some(&op.element))
+        .unwrap();
+    let gear = if key == "title" {
+        "gearText"
+    } else {
+        "gearIcon"
+    };
+    if node.name != "component"
+        || node.attr("src").is_none()
+        || matches!(node.attr("locked"), Some("true" | "1"))
+        || node.elems().any(|e| e.name == gear)
+        || node.elems().filter(|e| e.name == "Button").count() > 1
+    {
+        return Err(Error::Invalid("按钮实例只读、受控或扩展节点重复".into()));
+    }
+    if !node.elems().any(|n| n.name == "Button") {
+        if value.is_empty() {
+            return Ok(());
+        }
+        let button = build_element(
+            "Button",
+            &BTreeMap::from([(key.to_owned(), value.to_owned())]),
+        );
+        let index = node.elems().count();
+        insert_element_at(node, index, button, 2, &style);
+    } else {
+        let button = node.children_mut().find(|n| n.name == "Button").unwrap();
+        if value.is_empty() {
+            button.remove_attr(key);
+        } else {
+            button.set_attr(key, value);
+        }
+    }
+    Ok(())
+}
 /// 按 FGUI 习惯生成元素 id：`n<序号>_<组件后缀>`。
 pub fn next_element_id(comp: &Component) -> String {
     let mut max = 0usize;
@@ -320,8 +387,9 @@ impl Project {
 
             for op in group {
                 match op.op.as_str() {
-                    "motion" | "list_edit" | "group" | "ungroup" | "group_layout" | "relation"
-                    | "unrelate" | "resize_layout" | "restore_layout" => {
+                    "motion" | "button_override" | "list_edit" | "group" | "ungroup"
+                    | "group_layout" | "relation" | "unrelate" | "resize_layout"
+                    | "restore_layout" => {
                         let old = fgui_xml::write_raw_element(&comp.doc.root);
                         match op.op.as_str() {
                             "restore_layout" => {
@@ -353,6 +421,7 @@ impl Project {
                                 }
                             }
                             "motion" => comp.edit_motion(op)?,
+                            "button_override" => edit_button_override(&mut comp, op)?,
                             "list_edit" => comp.edit_list(op)?,
                             _ => comp.edit_relation(op)?,
                         }

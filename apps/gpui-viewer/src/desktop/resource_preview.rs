@@ -229,6 +229,9 @@ impl Sample {
         let visual = resource_visual(&editor.read(cx).ws, index);
         Self::with_visual(visual, cx)
     }
+    pub(super) fn from_workspace(ws: &Workspace, index: usize, cx: &mut Context<Self>) -> Self {
+        Self::with_visual(resource_visual(ws, index), cx)
+    }
     fn with_visual(visual: Visual, cx: &mut Context<Self>) -> Self {
         if let Visual::Loading(path, is_font) = &visual {
             let path = path.clone();

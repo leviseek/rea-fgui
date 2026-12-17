@@ -11,6 +11,23 @@ PLUGIN = r"""
 local function log(s)
     CS.System.IO.File.AppendAllText(OUTPUT, tostring(s).."\n")
 end
+local function check_resources(root)
+    assert(root.numChildren == 2, 'expected button and list')
+    local button = assert(root:GetChild('sourceButton'), 'button missing')
+    local icon = assert(button:GetChild('icon'), 'icon loader missing')
+    log(table.concat({'button', tostring(button.resourceURL), tostring(button.icon), tostring(icon.url)}, '	'))
+    assert(button.resourceURL == 'ui://nk9ejx23au3n4b', 'button source')
+    assert(button.icon == 'ui://nk9ejx23gcza19' and icon.url == button.icon, 'icon binding')
+    local list = assert(root:GetChild('choices'), 'list missing')
+    log(table.concat({'list', tostring(list.defaultItem), tostring(list.selectionMode),
+        tostring(list.autoResizeItem), list.numChildren}, '	'))
+    assert(list.defaultItem == 'ui://nk9ejx23au3n6q', 'template binding')
+    assert(list.selectionMode == 'multiple' and not list.autoResizeItem, 'list options')
+    assert(list.numChildren == 1, 'one item expected')
+    local row = list:GetChildAt(0)
+    log(table.concat({'item', tostring(row.resourceURL), tostring(row.text)}, '	'))
+    assert(row.resourceURL == list.defaultItem and row.text == 'Sample', 'template instance')
+end
 local function check()
     log('version='..CS.UnityEngine.Application.version)
     local pkg
@@ -20,12 +37,17 @@ local function check()
     end
     pkg:EnsureOpen()
     local item = pkg:FindItemByName('RefreshButton') or pkg:FindItemByName('RefreshButton.xml')
-    assert(item.id == 'so5uixicsd' and item.exported, 'wrong resource or export flag')
+    assert(item.id == 'so5uixicsd' and (RESOURCES or item.exported), 'wrong resource or export flag')
     local url = 'ui://'..pkg.id..item.id
     App.docView:OpenDocument(url, true)
     CS.FairyGUI.GTween.DelayedCall(0.6):OnComplete(function()
         local ok,err = pcall(function()
             local doc = App.docView:FindDocument(url)
+            if RESOURCES then
+                check_resources(doc.content)
+                App.docView:CloseDocument(doc)
+                return
+            end
             assert(doc.content.numChildren == 7, 'incomplete component')
             for page=0,1 do
                 doc:SwitchPage('mode',page)
@@ -59,6 +81,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('project', type=Path, help='Canonical FairyGUI-Editor/ui directory')
     parser.add_argument('--editor', type=Path, default=Path('C:/dev/FairyGUI-Editor/FairyGUI-Editor.exe'))
+    parser.add_argument('--resources', action='store_true', help='Check button icon and list template bindings')
     args = parser.parse_args()
     src = args.project.resolve()
     project, = src.glob('*.fairy')
@@ -71,15 +94,17 @@ def main():
         shutil.copytree(src / folder, copy / folder)
     shutil.copyfile(project, copy / project.name)
     (copy / 'assets/Builder/basic/RefreshButton.xml').rename(copy / 'original.xml')
+    prepare = 'p0_prepare_resources' if args.resources else 'p0_prepare_official_reopen'
     subprocess.run(['cargo', 'test', '--locked', '--offline', '--manifest-path',
-                    'apps/gpui-viewer/Cargo.toml', 'p0_prepare_official_reopen', '--', '--ignored'],
+                    'apps/gpui-viewer/Cargo.toml', prepare, '--', '--ignored'],
                    cwd=ROOT, env=dict(os.environ, REA_P0_COPY=str(copy)), check=True)
     plug = copy / 'plugins/p0'
     plug.mkdir(parents=True)
     shutil.copyfile(ROOT / 'tools/editor-gear-oracle/package.json', plug / 'package.json')
     report = copy / 'official.tsv'
     path = report.as_posix().replace("'", "\\'")
-    (plug / 'main.lua').write_text(f"local OUTPUT = '{path}'\n" + PLUGIN, encoding='utf-8')
+    header = f"local OUTPUT = '{path}'\nlocal RESOURCES = {str(args.resources).lower()}\n"
+    (plug / 'main.lua').write_text(header + PLUGIN, encoding='utf-8')
     proc = subprocess.Popen([str(editor), str(copy / project.name), '-logFile', str(copy / 'editor.log')])
     if proc.wait(timeout=45) != 0 or not report.exists():
         raise SystemExit(f'Official reopen failed; see {copy / "editor.log"}')

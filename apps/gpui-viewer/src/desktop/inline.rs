@@ -3,6 +3,7 @@ mod special;
 pub(super) use special::Aspect;
 mod controls;
 mod effects;
+mod instance;
 use super::*;
 pub(super) const BASIC: &[(&str, &str, usize)] = &[
     ("name", "name", 0),
@@ -83,6 +84,9 @@ impl Editor {
         let Some(n) = doc.elements.get(doc.node) else {
             return false;
         };
+        if key == "buttonTitle" {
+            return self.ws.button_override("title").is_some();
+        }
         let old = n.attrs.get(key).map_or("", String::as_str);
         if doc.selection().len() > 1 {
             return self.ws.writable()
@@ -149,7 +153,9 @@ impl Editor {
             "rotation" => "0",
             _ => default,
         };
-        let before = if d.selection().len() > 1 {
+        let before = if key == "buttonTitle" {
+            self.ws.button_override("title").unwrap_or_default()
+        } else if d.selection().len() > 1 {
             default.to_owned()
         } else {
             self.staged_value(key)
@@ -207,7 +213,10 @@ impl Editor {
         if !c.current(&self.ws) || self.staged_count() != 0 {
             return None;
         }
-        if matches!(c.key.as_str(), "lineItemCount" | "colGap" | "lineGap") {
+        if matches!(
+            c.key.as_str(),
+            "buttonTitle" | "lineItemCount" | "colGap" | "lineGap"
+        ) {
             return None;
         }
         let value = if c.slot == "swatch" {
@@ -261,6 +270,11 @@ impl Editor {
                     self.ws.list_edit("gaps", &gaps)?;
                 }
                 self.status = "已更新列表布局".into();
+                return Ok(());
+            }
+            if c.key == "buttonTitle" {
+                self.ws.change_button_override("title", &next)?;
+                self.status = "已更新按钮实例标题".into();
                 return Ok(());
             }
             self.editing = Some((c.key.clone(), c.before.clone()));

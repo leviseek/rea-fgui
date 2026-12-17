@@ -98,9 +98,7 @@ fn p0_invalid_drag_never_partially_writes() {
 }
 
 // Only operate on an explicitly prepared disposable copy, never the source UI.
-#[test]
-#[ignore = "requires a fresh Builder/Basic copy for official reopen"]
-fn p0_prepare_official_reopen() {
+fn p0_copy() -> std::path::PathBuf {
     let root = std::path::PathBuf::from(std::env::var_os("REA_P0_COPY").unwrap())
         .canonicalize()
         .unwrap();
@@ -110,6 +108,55 @@ fn p0_prepare_official_reopen() {
         .to_str()
         .unwrap()
         .starts_with("gpui-p0-"));
+    root
+}
+
+#[test]
+#[ignore = "requires a fresh Builder/Basic copy for official reopen"]
+fn p0_prepare_resources() {
+    use std::io::Write;
+    let root = p0_copy();
+    let path = root.join("assets/Builder/basic/RefreshButton.xml");
+    let xml = r#"<component size="200,100">
+  <displayList>
+    <component id="n1" name="sourceButton" src="au3n4b" pkg="nk9ejx23" fileName="Button/IconButton.xml" xy="8,8"/>
+    <list id="n2" name="choices" xy="40,8" size="150,80"/>
+  </displayList>
+</component>"#;
+    fs::File::create_new(&path)
+        .unwrap()
+        .write_all(xml.as_bytes())
+        .unwrap();
+    let mut ws = Workspace::editor(
+        Project::open(&root)
+            .unwrap()
+            .with_journal_dir(root.join("logs")),
+    );
+    open(&mut ws, "so5uixicsd");
+    ws.select_only(0);
+    ws.change_button_override("icon", "ui://nk9ejx23gcza19")
+        .unwrap();
+    let list = ws
+        .doc()
+        .unwrap()
+        .elements
+        .iter()
+        .position(|e| e.id == "n2")
+        .unwrap();
+    ws.select_only(list);
+    ws.list_edit("defaultItem", "ui://nk9ejx23au3n6q").unwrap();
+    ws.list_edit("selectionMode", "multiple").unwrap();
+    ws.list_edit("autoItemSize", "false").unwrap();
+    ws.list_edit("add", "").unwrap();
+    ws.list_edit("title", "Sample").unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), xml);
+    ws.flush_tabs(&[0]).unwrap();
+}
+
+#[test]
+#[ignore = "requires a fresh Builder/Basic copy for official reopen"]
+fn p0_prepare_official_reopen() {
+    let root = p0_copy();
     let path = root.join("assets/Builder/basic/RefreshButton.xml");
     let xml = P0_PANEL.replace("  </displayList>", r#"    <image id="n7" name="cross" src="gcza19" fileName="background.png" pkg="nk9ejx23" xy="8,60" size="30,20"/>
   </displayList>"#);

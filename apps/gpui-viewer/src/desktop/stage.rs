@@ -1622,10 +1622,13 @@ impl Editor {
                         | "fontSize"
                         | "pivot"
                         | "autoSize"
+                        | "selectionMode"
+                        | "instancePage"
                 )
             )
         {
             self.docks.menu = None;
+            self.page_menu = None;
             cx.stop_propagation();
             cx.notify();
             return;

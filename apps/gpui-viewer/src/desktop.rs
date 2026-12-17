@@ -10,6 +10,7 @@ mod plugins;
 mod pointer;
 mod project;
 mod resource_info;
+mod resource_picker;
 mod resource_preview;
 mod runtime;
 mod stage;
@@ -324,6 +325,8 @@ struct Editor {
     value: Entity<TextInput>,
     editing: Option<(String, String)>,
     cell: Option<inline::Cell>,
+    page_menu: Option<usize>,
+    resource_picker: Option<resource_picker::Picker>,
     aspect: Option<inline::Aspect>,
     drafts: std::collections::BTreeMap<usize, drafts::Draft>,
     status: String,
@@ -457,6 +460,8 @@ impl Editor {
             percent: false,
             editing: None,
             cell: None,
+            page_menu: None,
+            resource_picker: None,
             aspect: None,
             drafts: Default::default(),
             external: None,
@@ -2250,6 +2255,9 @@ impl Editor {
                 if tree { "树" } else { "列表" },
                 items.len()
             ));
+        if self.ws.writable() && !crate::workspace::locked(node) && doc.pending.is_empty() {
+            panel = panel.child(self.list_options(cx));
+        }
         if !items.is_empty() {
             let mut rows = div()
                 .id("list-items")
@@ -2296,62 +2304,7 @@ impl Editor {
         }
         let mut bar = div().flex().flex_wrap().gap_1();
         let layout = node.attrs.get("layout").map_or("col", String::as_str);
-        let selected = node
-            .attrs
-            .get("selectionMode")
-            .map_or("single", String::as_str);
-        let mut modes = div()
-            .flex()
-            .flex_wrap()
-            .gap_1()
-            .items_center()
-            .child("选择模式");
-        for (label, mode) in [
-            ("单选", "single"),
-            ("多选", "multiple"),
-            ("点击多选", "multipleSingleClick"),
-            ("禁选", "none"),
-        ] {
-            modes = modes.child(
-                button(label)
-                    .when(mode == selected, |b| b.bg(rgb(0x226452)))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        if this.leave(cx) {
-                            this.status = this
-                                .ws
-                                .list_edit("selectionMode", mode)
-                                .err()
-                                .unwrap_or_default();
-                            cx.notify();
-                        }
-                    })),
-            );
-        }
-        panel = panel.child(modes);
-        let auto = node
-            .attrs
-            .get("autoItemSize")
-            .or_else(|| node.attrs.get("autoResizeItem"))
-            .is_none_or(|v| !matches!(v.as_str(), "false" | "0"));
-        panel = panel.child(
-            button(if auto {
-                "自动尺寸：开"
-            } else {
-                "自动尺寸：关"
-            })
-            .on_click(cx.listener(move |this, _, _, cx| {
-                if this.leave(cx) {
-                    this.status = this
-                        .ws
-                        .list_edit("autoItemSize", if auto { "false" } else { "true" })
-                        .err()
-                        .unwrap_or_default();
-                    cx.notify();
-                }
-            })),
-        );
         for (action, mode) in [
-            ("默认模板", ""),
             ("新增", ""),
             ("子项", ""),
             ("上移项", ""),
@@ -2390,7 +2343,7 @@ impl Editor {
                 continue;
             }
             if let Some(title) = match action {
-                "默认模板" => Some("模板与结构"),
+                "新增" => Some("结构"),
                 "标题" => Some("当前项"),
                 "单列" => Some("列表布局"),
                 _ => None,
@@ -3332,67 +3285,7 @@ impl Editor {
                 pane = pane.child(div().text_xs().child(url));
                 if entry.component && idx != doc.entry {
                     if editable && doc.selection().len() == 1 {
-                        match self.ws.instance_pages() {
-                            Ok(controllers) => {
-                                let raw = node.attrs.get("controller").map_or("", String::as_str);
-                                let fields: Vec<_> = raw.split(',').collect();
-                                for (ci, (name, pages)) in controllers.into_iter().enumerate() {
-                                    let current =
-                                        fields.chunks_exact(2).find(|p| p[0] == name).map(|p| p[1]);
-                                    let mut row = div()
-                                        .flex()
-                                        .flex_wrap()
-                                        .items_center()
-                                        .gap_1()
-                                        .child(format!("{name} · 初始页"));
-                                    for (pi, (value, label)) in
-                                        std::iter::once((None, "跟随源组件".to_string()))
-                                            .chain(pages.into_iter().map(|(id, label)| {
-                                                let label = if label.is_empty() {
-                                                    id.clone()
-                                                } else {
-                                                    label
-                                                };
-                                                (Some(id), label)
-                                            }))
-                                            .enumerate()
-                                    {
-                                        let key = name.clone();
-                                        let selected = current == value.as_deref();
-                                        row = row.child(
-                                            div()
-                                                .id((
-                                                    gpui::SharedString::from(format!(
-                                                        "instance-page-{ci}"
-                                                    )),
-                                                    pi,
-                                                ))
-                                                .px_2()
-                                                .py_1()
-                                                .cursor_pointer()
-                                                .bg(rgb(if selected { 0x226452 } else { 0x414141 }))
-                                                .hover(|s| s.bg(rgb(0x37556d)))
-                                                .child(label)
-                                                .on_click(cx.listener(move |this, _, _, cx| {
-                                                    if this.leave(cx) {
-                                                        this.status = this
-                                                            .ws
-                                                            .set_instance_page(
-                                                                &key,
-                                                                value.as_deref(),
-                                                            )
-                                                            .err()
-                                                            .unwrap_or_default();
-                                                        cx.notify();
-                                                    }
-                                                })),
-                                        );
-                                    }
-                                    pane = pane.child(row);
-                                }
-                            }
-                            Err(reason) => pane = pane.child(reason),
-                        }
+                        pane = pane.child(self.instance_options(cx));
                     }
                     pane = pane.child(button("打开源组件").on_click(cx.listener(
                         move |this, _, _, cx| {
@@ -4621,6 +4514,9 @@ impl Render for Editor {
             })
             .when_some(self.popup.clone(), |d, p| {
                 d.child(self.context_popup(p, window, cx))
+            })
+            .when_some(self.resource_picker.as_ref(), |d, picker| {
+                d.child(gpui::deferred(picker.panel(self, cx)).with_priority(6))
             })
             .when(self.replacing, |d| {
                 d.child(gpui::deferred(self.replace_picker(cx)).with_priority(6))

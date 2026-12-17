@@ -3916,6 +3916,195 @@ async fn style_brush_window(cx: &mut gpui::TestAppContext) {
 }
 #[gpui::test]
 #[ignore = "requires Builder UI"]
+async fn instance_controls_window(cx: &mut gpui::TestAppContext) {
+    let temp = tempfile::tempdir().unwrap();
+    let assets = temp.path().join("assets/Basic");
+    fs::create_dir_all(&assets).unwrap();
+    fs::write(assets.join("package.xml"),r#"<packageDescription id="abcdefgh"><resources><component id="a1" name="A.xml" path="/"/><component id="b1" name="B.xml" path="/"/><image id="pic" name="icon.png" path="/"/></resources></packageDescription>"#).unwrap();
+    image::RgbaImage::new(8, 8)
+        .save(assets.join("icon.png"))
+        .unwrap();
+    let child = r#"<component size="64,24" extention="Button"><controller name="state" pages="p,Red,q,Blue"/><displayList><text id="txt" name="title" xy="0,0" size="64,24" text="default"/></displayList><Button/></component>"#;
+    fs::write(assets.join("B.xml"), child).unwrap();
+    let other = temp.path().join("assets/Theme");
+    fs::create_dir_all(&other).unwrap();
+    fs::write(other.join("package.xml"), r#"<packageDescription id="ijklmnop"><resources><component id="card" name="B.xml" path="/"/><image id="alt" name="icon.png" path="/"/></resources></packageDescription>"#).unwrap();
+    fs::write(other.join("B.xml"), child).unwrap();
+    image::RgbaImage::new(16, 16)
+        .save(other.join("icon.png"))
+        .unwrap();
+    let original = r#"<component size="200,120"><displayList><component id="a" src="b1" xy="0,0"/><component id="b" src="b1" xy="75,0"><Button title="old" selectedTitle="held"/></component><list id="l" xy="0,35" size="130,75"/></displayList></component>"#;
+    let file = assets.join("A.xml");
+    fs::write(&file, original).unwrap();
+    let project = fgui_model::Project::open(temp.path())
+        .unwrap()
+        .with_journal_dir(temp.path().join("logs"));
+    let (editor, cx) = cx.add_window_view(|w, cx| {
+        let mut s = Editor::new(Workspace::editor(project), w, cx);
+        let entry = s.ws.entries.iter().position(|e| e.id == "a1").unwrap();
+        s.ws.open(entry).unwrap();
+        s.ws.select_only(0);
+        s
+    });
+    cx.simulate_resize(size(px(1320.), px(920.)));
+    cx.run_until_parked();
+    let click = |cx: &mut gpui::VisualTestContext, id: &'static str| {
+        let pt = cx
+            .debug_bounds(id)
+            .unwrap_or_else(|| panic!("missing {id}"))
+            .center();
+        cx.simulate_click(pt, Modifiers::default());
+        cx.run_until_parked();
+    };
+    let input = |cx: &mut gpui::VisualTestContext, text: &str| {
+        editor.update_in(cx, |s, _, cx| {
+            assert!(s.editing.is_none());
+            s.cell
+                .as_ref()
+                .expect("inline")
+                .input
+                .update(cx, |v, cx| v.set(text.into(), cx));
+        });
+        cx.run_until_parked();
+    };
+    let key = |cx: &mut gpui::VisualTestContext, k: &str| {
+        cx.simulate_keystrokes(k);
+        cx.run_until_parked();
+    };
+
+    click(cx, "instance-title");
+    input(cx, "确定");
+    key(cx, "enter");
+    editor.read_with(cx, |s, _| {
+        assert_eq!(
+            s.ws.button_override("title").as_deref(),
+            Some("确定"),
+            "{}",
+            s.status
+        )
+    });
+    click(cx, "instance-buttonIcon-0");
+    cx.simulate_input("missing");
+    key(cx, "enter");
+    assert!(cx.debug_bounds("resource-empty").is_some());
+    click(cx, "resource-clear");
+    cx.simulate_input("ICON theme ALT");
+    key(cx, "enter");
+    editor.read_with(cx, |s, _| {
+        assert_eq!(
+            s.ws.button_override("icon").as_deref(),
+            Some("ui://ijklmnopalt")
+        );
+    });
+    click(cx, "instance-buttonIcon-0");
+    key(cx, "up");
+    key(cx, "escape");
+    editor.read_with(cx, |s, _| {
+        assert_eq!(
+            s.ws.button_override("icon").as_deref(),
+            Some("ui://ijklmnopalt")
+        );
+    });
+    click(cx, "instance-buttonIcon-0");
+    key(cx, "enter");
+    click(cx, "instance-buttonIcon-0");
+    click(cx, "select-buttonIcon-0");
+    editor.update_in(cx, |s, _, cx| {
+        assert_eq!(s.ws.button_override("icon").as_deref(), Some(""));
+        s.history(false, cx);
+        assert_eq!(
+            s.ws.button_override("icon").as_deref(),
+            Some("ui://ijklmnopalt")
+        );
+        s.history(false, cx);
+        assert_eq!(s.ws.button_override("icon").as_deref(), Some(""));
+    });
+    cx.run_until_parked();
+    click(cx, "instance-buttonIcon-0");
+    click(cx, "select-buttonIcon-1");
+    click(cx, "instance-instancePage-0");
+    click(cx, "select-instancePage-2");
+    editor.update_in(cx, |s, _, cx| {
+        assert_eq!(
+            s.ws.button_override("icon").as_deref(),
+            Some("ui://abcdefghpic")
+        );
+        assert_eq!(
+            s.ws.doc().unwrap().elements[0].attrs["controller"],
+            "state,q"
+        );
+        let select = |s: &mut Editor, id: &str| {
+            let row =
+                s.ws.doc()
+                    .unwrap()
+                    .elements
+                    .iter()
+                    .position(|e| e.depth == 1 && e.id == id)
+                    .unwrap();
+            s.ws.select_only(row);
+        };
+        select(s, "b");
+        assert_eq!(s.ws.button_override("title").as_deref(), Some("old"));
+        assert_eq!(s.ws.button_override("icon").as_deref(), Some(""));
+        s.ws.change_button_override("title", "temporary").unwrap();
+        assert_eq!(s.ws.button_override("title").as_deref(), Some("temporary"));
+        s.ws.history(false).unwrap();
+        select(s, "b");
+        assert_eq!(s.ws.button_override("title").as_deref(), Some("old"));
+        select(s, "l");
+        cx.notify();
+    });
+    cx.run_until_parked();
+    click(cx, "instance-defaultItem-0");
+    cx.simulate_input("a.xml");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("resource-empty").is_some());
+    click(cx, "resource-clear");
+    key(cx, "down");
+    assert!(cx.debug_bounds("resource-preview").is_some());
+    key(cx, "enter");
+    editor.read_with(cx, |s, _| {
+        assert_eq!(
+            s.ws.doc().unwrap().list_node().unwrap().attrs["defaultItem"],
+            "ui://ijklmnopcard"
+        );
+    });
+    click(cx, "instance-defaultItem-0");
+    click(cx, "select-defaultItem-0");
+    click(cx, "instance-selectionMode-0");
+    click(cx, "select-selectionMode-1");
+    click(cx, "list-auto-size");
+    editor.update_in(cx, |s, _, cx| {
+        let a = &s.ws.doc().unwrap().list_node().unwrap().attrs;
+        assert_eq!(a["defaultItem"], "ui://abcdefghb1");
+        assert_eq!(a["selectionMode"], "multiple");
+        assert_eq!(a["autoItemSize"], "false");
+        s.history(false, cx);
+        assert!(!s
+            .ws
+            .doc()
+            .unwrap()
+            .list_node()
+            .unwrap()
+            .attrs
+            .contains_key("autoItemSize"));
+        assert_eq!(fs::read_to_string(&file).unwrap(), original);
+        s.save_tabs(false, cx);
+        s.ws.reload_active().unwrap();
+        s.ws.select_only(0);
+        assert_eq!(s.ws.button_override("title").as_deref(), Some("确定"));
+        assert_eq!(
+            s.ws.button_override("icon").as_deref(),
+            Some("ui://abcdefghpic")
+        );
+    });
+    cx.run_until_parked();
+    let saved = fs::read_to_string(file).unwrap();
+    assert!(saved.contains("确定") && saved.contains("held"), "{saved}");
+    assert_eq!(fs::read_to_string(assets.join("B.xml")).unwrap(), child);
+}
+#[gpui::test]
+#[ignore = "requires Builder UI"]
 async fn inspector_text_effects_window(cx: &mut gpui::TestAppContext) {
     let temp = tempfile::tempdir().unwrap();
     let (editor, cx) = navigation_fixture(&temp, cx);

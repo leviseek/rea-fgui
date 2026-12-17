@@ -1878,7 +1878,9 @@ impl Workspace {
                                 })
                                 .map(|e| e.id.clone()),
                         ),
-                        "group_layout" | "list_edit" => ids.push(op.element.clone()),
+                        "group_layout" | "list_edit" | "button_override" => {
+                            ids.push(op.element.clone())
+                        }
                         _ => {}
                     }
                 }

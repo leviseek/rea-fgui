@@ -183,6 +183,103 @@ impl Workspace {
         op.attrs = Some(attrs);
         self.apply(vec![Command::Struct(op)], None)
     }
+    pub fn button_override(&self, key: &str) -> Option<String> {
+        let doc = self.doc()?;
+        let node = doc.elements.get(doc.node)?;
+        if !matches!(key, "title" | "icon")
+            || node.kind != "component"
+            || node.depth != 1
+            || !self.can_edit_structure()
+            || doc.selection().len() != 1
+            || locked(node)
+            || node.id.is_empty()
+        {
+            return None;
+        }
+        let id = node.attrs.get("src")?;
+        let owner = &self.project.packages[self.entries[doc.entry].package];
+        let pkg = node
+            .attrs
+            .get("pkg")
+            .filter(|s| !s.is_empty())
+            .unwrap_or(&owner.info.id);
+        let mut sources = self.entries.iter().filter(|e| {
+            e.component && e.id == *id && self.project.packages[e.package].info.id == *pkg
+        });
+        let source = sources.next()?;
+        if sources.next().is_some() {
+            return None;
+        }
+        let source = self
+            .project
+            .load_component(&self.project.packages[source.package], id)
+            .ok()?;
+        if source
+            .doc
+            .root
+            .attr("extention")
+            .or_else(|| source.doc.root.attr("extension"))
+            != Some("Button")
+        {
+            return None;
+        }
+        let gear = if key == "title" {
+            "gearText"
+        } else {
+            "gearIcon"
+        };
+        let mut found = None;
+        for e in doc.elements[doc.node + 1..]
+            .iter()
+            .take_while(|e| e.depth > 1)
+            .filter(|e| e.depth == 2)
+        {
+            if e.kind == gear {
+                return None;
+            }
+            if e.kind == "Button" {
+                if found.is_some() {
+                    return None;
+                }
+                found = Some(e);
+            }
+        }
+        Some(
+            found
+                .and_then(|e| e.attrs.get(key))
+                .cloned()
+                .unwrap_or_default(),
+        )
+    }
+    pub fn change_button_override(&mut self, key: &str, value: &str) -> Result<(), String> {
+        let old = self
+            .button_override(key)
+            .ok_or("请单选可编辑按钮实例，受控属性请修改控制器页值")?;
+        if old == value {
+            return Ok(());
+        }
+        if key == "icon"
+            && !value.is_empty()
+            && self
+                .entries
+                .iter()
+                .filter(|e| {
+                    self.resource_url(e) == value
+                        && self.project.packages[e.package].info.resources[e.resource].kind
+                            == "image"
+                })
+                .count()
+                != 1
+        {
+            return Err("请选择唯一的工程图片".into());
+        }
+        let mut op = self.structural_op("button_override")?;
+        let doc = self.doc().unwrap();
+        op.element = doc.elements[doc.node].id.clone();
+        op.kind = Some(key.into());
+        op.name = Some(value.into());
+        self.apply(vec![Command::Struct(op)], None)
+    }
     fn replace_target(&self) -> Option<&ElementInfo> {
         let doc = self.doc()?;
         if doc.selection().len() != 1 || !self.can_edit_structure() {

@@ -1,4 +1,6 @@
 //! An inspector cell edits one axis but validates and previews the complete XML value.
+mod special;
+pub(super) use special::Aspect;
 mod controls;
 use super::*;
 pub(super) const BASIC: &[(&str, &str, usize)] = &[
@@ -20,6 +22,7 @@ pub(super) struct Cell {
     pub(super) slot: String,
     key: String,
     axis: Option<usize>,
+    ratio: Option<[f64; 2]>,
     before: String,
     entry: usize,
     row: usize,
@@ -57,6 +60,12 @@ impl Cell {
         if self.key == "size" && !(1.0..=65536.).contains(&num) {
             return Err("宽高须在 1 到 65536 之间".into());
         }
+        if let Some(size) = self.ratio {
+            if self.before.split(',').nth(axis) == Some(text.as_str()) {
+                return Ok(self.before.clone());
+            }
+            return Aspect::linked(size, axis, num);
+        }
         let (a, b) = self.before.split_once(',').ok_or("原始坐标不完整")?;
         Ok(if axis == 0 {
             format!("{},{b}", text.trim())
@@ -88,7 +97,10 @@ impl Editor {
             || n.depth != 1
             || n.id.is_empty()
             || crate::workspace::locked(n)
-            || !editable(key, old)
+            || !(editable(key, old)
+                || matches!(key, "lineItemCount" | "colGap" | "lineGap")
+                    && doc.list_node().is_some()
+                    && doc.pending.is_empty())
         {
             return false;
         }
@@ -164,6 +176,11 @@ impl Editor {
             slot: slot.into(),
             key: key.into(),
             axis,
+            ratio: if key == "size" && axis.is_some() && self.aspect_active() {
+                self.aspect.as_ref().map(|a| a.size)
+            } else {
+                None
+            },
             before,
             entry: d.entry,
             row: d.node,
@@ -180,6 +197,9 @@ impl Editor {
     pub(super) fn cell_preview(&self, cx: &App) -> Option<(usize, String, String)> {
         let c = self.cell.as_ref()?;
         if !c.current(&self.ws) || self.staged_count() != 0 {
+            return None;
+        }
+        if matches!(c.key.as_str(), "lineItemCount" | "colGap" | "lineGap") {
             return None;
         }
         let value = if c.slot == "swatch" {
@@ -208,6 +228,31 @@ impl Editor {
             }
             let next = c.value(cx)?;
             if next == c.before {
+                return Ok(());
+            }
+            if matches!(c.key.as_str(), "lineItemCount" | "colGap" | "lineGap") {
+                let node = self
+                    .ws
+                    .doc()
+                    .and_then(|d| d.list_node())
+                    .ok_or("请选择列表或树")?;
+                if c.key == "lineItemCount" {
+                    self.ws.list_edit("lineItemCount", next.trim())?;
+                } else {
+                    let col = node
+                        .attrs
+                        .get("colGap")
+                        .or_else(|| node.attrs.get("columnGap"))
+                        .map_or("0", String::as_str);
+                    let line = node.attrs.get("lineGap").map_or("0", String::as_str);
+                    let gaps = if c.key == "lineGap" {
+                        format!("{col},{}", next.trim())
+                    } else {
+                        format!("{},{line}", next.trim())
+                    };
+                    self.ws.list_edit("gaps", &gaps)?;
+                }
+                self.status = "已更新列表布局".into();
                 return Ok(());
             }
             self.editing = Some((c.key.clone(), c.before.clone()));

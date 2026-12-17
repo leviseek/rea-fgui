@@ -1613,7 +1613,9 @@ impl Editor {
         if key.key == "escape"
             && matches!(
                 self.docks.menu,
-                Some("flip" | "fillOrigin" | "fillMethod" | "layout")
+                Some(
+                    "flip" | "fillOrigin" | "fillMethod" | "layout" | "font" | "fontSize" | "pivot"
+                )
             )
         {
             self.docks.menu = None;

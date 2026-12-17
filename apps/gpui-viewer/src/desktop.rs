@@ -324,6 +324,7 @@ struct Editor {
     value: Entity<TextInput>,
     editing: Option<(String, String)>,
     cell: Option<inline::Cell>,
+    aspect: Option<inline::Aspect>,
     drafts: std::collections::BTreeMap<usize, drafts::Draft>,
     status: String,
 }
@@ -456,6 +457,7 @@ impl Editor {
             percent: false,
             editing: None,
             cell: None,
+            aspect: None,
             drafts: Default::default(),
             external: None,
             merge_choices: Default::default(),

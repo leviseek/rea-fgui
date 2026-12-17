@@ -13,8 +13,8 @@ impl Cell {
             "alpha" | "fillAmount" => Some(0.01),
             "scale" | "pivot" if self.axis.is_some() => Some(0.01),
             "xy" | "skew" | "size" if self.axis.is_some() => Some(1.),
-            "rotation" | "fontSize" | "leading" | "letterSpacing" | "lineSize" | "batchWidth"
-            | "batchHeight" => Some(1.),
+            "lineItemCount" | "colGap" | "lineGap" | "rotation" | "fontSize" | "leading"
+            | "letterSpacing" | "lineSize" | "batchWidth" | "batchHeight" => Some(1.),
             _ => None,
         }
     }
@@ -39,6 +39,8 @@ impl Cell {
             "batchWidth" | "batchHeight" | "size" => next.clamp(1., 65536.),
             "fontSize" => next.clamp(1., 65535.),
             "lineSize" => next.clamp(0., 65535.),
+            "lineItemCount" => next.clamp(0., 4096.),
+            "lineGap" | "colGap" => next.clamp(-4096., 4096.),
             "leading" | "letterSpacing" => next.clamp(-32768., 32767.),
             _ => next.clamp(-65536., 65536.),
         };

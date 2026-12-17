@@ -1781,7 +1781,14 @@ impl Skin {
             if enabled
                 && matches!(
                     key,
-                    "font" | "fontSize" | "leading" | "letterSpacing" | "fillAmount"
+                    "font"
+                        | "fontSize"
+                        | "leading"
+                        | "letterSpacing"
+                        | "fillAmount"
+                        | "lineItemCount"
+                        | "lineGap"
+                        | "colGap"
                 )
             {
                 line = line.debug_selector(move || format!("prop-{key}"));
@@ -1789,13 +1796,22 @@ impl Skin {
                     line = line.child(input);
                 } else {
                     let raw = editor.staged_value(key).unwrap_or(&value).to_owned();
-                    line = line.child(div().truncate().child(raw));
+                    line = line.child(div().min_w_0().flex_1().truncate().child(raw));
                     if editor.can_inline(key) {
                         line = line.cursor_text().on_mouse_down(
                             gpui::MouseButton::Left,
                             cx.listener(move |s, _, w, cx| s.begin_cell(key, key, default, w, cx)),
                         );
                     }
+                }
+                if matches!(key, "font" | "fontSize") && editor.can_inline(key) {
+                    line = editor.font_options(
+                        line,
+                        key,
+                        editor.staged_value(key).unwrap_or(&value),
+                        h,
+                        cx,
+                    );
                 }
                 panel = panel.child(line);
                 bottom = f32::max(bottom, y as f32 + h as f32 - first as f32);
@@ -1812,12 +1828,8 @@ impl Skin {
                         }
                         if key == "color" {
                             this.inspector_color(key, &current, window, cx);
-                        } else if key == "lineItemCount" {
-                            this.list_action("行列数量", window, cx);
                         } else if key == "selectionMode" {
                             this.list_action("选择模式", window, cx);
-                        } else if matches!(key, "lineGap" | "colGap") {
-                            this.list_action("列距,行距", window, cx);
                         } else {
                             this.edit_attribute(key, &current, window, cx);
                         }
@@ -2571,6 +2583,21 @@ impl Editor {
                 field = field.child(self.axis_tag(name, key, cx));
             }
             panel = panel.child(field);
+        }
+        if v.rects.contains_key("aspectLocked") && self.aspect_size().is_some() {
+            let active = self.aspect_active();
+            panel = panel.child(
+                v.target("aspectLocked")
+                    .debug_selector(|| "aspect-lock".into())
+                    .flex()
+                    .items_center()
+                    .pl(px(3.))
+                    .when(active, |d| d.child(div().size(px(8.)).bg(rgb(0xaecbf0))))
+                    .on_click(cx.listener(|s, _, _, cx| s.toggle_aspect(cx))),
+            );
+        }
+        if v.rects.contains_key("n55") && self.can_inline("pivot") {
+            panel = panel.child(self.pivot_options(v.target("n55"), cx));
         }
         for key in ["visible", "grayed", "touchable"] {
             if !v.rects.contains_key(key) {

@@ -3916,6 +3916,143 @@ async fn style_brush_window(cx: &mut gpui::TestAppContext) {
 }
 #[gpui::test]
 #[ignore = "requires Builder UI"]
+async fn inspector_text_effects_window(cx: &mut gpui::TestAppContext) {
+    let temp = tempfile::tempdir().unwrap();
+    let (editor, cx) = navigation_fixture(&temp, cx);
+    let file = temp.path().join("assets/Basic/A.xml");
+    let original = r##"<component size="200,120"><displayList><text id="title" name="title" xy="20,20" size="94,32" text="Hello World" fontSize="12" color="#ffffff" autoSize="none"/></displayList></component>"##;
+    fs::write(&file, original).unwrap();
+    editor.update_in(cx, |s, _, cx| {
+        let entry = s.ws.doc().unwrap().entry;
+        s.ws.close();
+        s.ws.open(entry).unwrap();
+        s.preview.key = None;
+        s.ws.select_only(0);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let click = |cx: &mut gpui::VisualTestContext, id: &'static str| {
+        let pt = cx
+            .debug_bounds(id)
+            .unwrap_or_else(|| panic!("missing {id}"))
+            .center();
+        cx.simulate_click(pt, Modifiers::default());
+        cx.run_until_parked();
+    };
+    let input = |cx: &mut gpui::VisualTestContext, text: &str| {
+        editor.update_in(cx, |s, _, cx| {
+            assert!(s.editing.is_none());
+            s.cell
+                .as_ref()
+                .expect("inline")
+                .input
+                .update(cx, |v, cx| v.set(text.into(), cx));
+        });
+        cx.run_until_parked();
+    };
+    let key = |cx: &mut gpui::VisualTestContext, k: &str| {
+        cx.simulate_keystrokes(k);
+        cx.run_until_parked();
+    };
+
+    let pixels = |cx: &mut gpui::VisualTestContext| {
+        editor.read_with(cx, |s, _| {
+            s.preview
+                .frame
+                .as_ref()
+                .unwrap()
+                .as_bytes(0)
+                .unwrap()
+                .to_vec()
+        })
+    };
+    let plain = pixels(cx);
+    click(cx, "effect-strokeColor");
+    assert!(plain != pixels(cx), "描边未显示");
+    click(cx, "prop-strokeSize");
+    input(cx, "20");
+    key(cx, "enter");
+    editor.read_with(cx, |s, _| assert!(s.cell.is_some()));
+    key(cx, "escape");
+    click(cx, "prop-strokeSize");
+    input(cx, "2");
+    key(cx, "enter");
+    click(cx, "prop-strokeColor");
+    editor.update_in(cx, |s, _, cx| {
+        s.preview
+            .stage
+            .picker
+            .as_ref()
+            .unwrap()
+            .input
+            .update(cx, |v, cx| v.set("#FF0000".into(), cx))
+    });
+    cx.run_until_parked();
+    click(cx, "palette-use");
+    assert!(pixels(cx).chunks_exact(4).any(|p| p == [0, 0, 255, 255]));
+    let outline = pixels(cx);
+    click(cx, "effect-shadowColor");
+    click(cx, "prop-shadowX");
+    input(cx, "6");
+    key(cx, "enter");
+    click(cx, "prop-shadowY");
+    input(cx, "-4");
+    key(cx, "enter");
+    assert!(pixels(cx) != outline);
+    click(cx, "effect-shadowColor");
+    editor.read_with(cx, |s, _| {
+        let a = &s.ws.doc().unwrap().elements[0].attrs;
+        assert!(!a.contains_key("shadowColor") && !a.contains_key("shadowOffset"));
+    });
+    editor.update_in(cx, |s, _, cx| s.history(false, cx));
+    cx.run_until_parked();
+    click(cx, "prop-singleLine");
+    click(cx, "prop-autoSize");
+    click(cx, "option-autoSize-shrink");
+    editor.read_with(cx, |s, _| {
+        let a = &s.ws.doc().unwrap().elements[0].attrs;
+        assert_eq!(a["strokeSize"], "2");
+        assert_eq!(a["shadowOffset"], "6,-4");
+        assert_eq!(a["singleLine"], "true");
+        assert_eq!(a["autoSize"], "shrink");
+    });
+    assert_eq!(fs::read_to_string(&file).unwrap(), original);
+    editor.update_in(cx, |s, _, cx| s.save_tabs(false, cx));
+    cx.run_until_parked();
+    let xml = fs::read_to_string(&file).unwrap();
+    assert!(
+        xml.contains(r#"shadowOffset="6,-4""#) && xml.contains(r#"strokeSize="2""#),
+        "{xml}"
+    );
+    editor.update_in(cx, |s, _, cx| {
+        let entry = s.ws.doc().unwrap().entry;
+        s.ws.close();
+        s.ws.open(entry).unwrap();
+        s.ws.select_only(0);
+        s.preview.key = None;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    editor.read_with(cx, |s, _| {
+        let a = &s.ws.doc().unwrap().elements[0].attrs;
+        assert_eq!(a["strokeColor"], "#FF0000");
+        assert_eq!(a["shadowOffset"], "6,-4");
+        assert_eq!(a["autoSize"], "shrink");
+    });
+    click(cx, "prop-autoSize");
+    click(cx, "option-autoSize-height");
+    click(cx, "prop-singleLine");
+    click(cx, "prop-autoSize");
+    click(cx, "option-autoSize-both");
+    editor.read_with(cx, |s, _| {
+        let a = &s.ws.doc().unwrap().elements[0].attrs;
+        assert!(!a.contains_key("autoSize"));
+        assert_eq!(a["singleLine"], "false");
+    });
+    assert_eq!(fs::read_to_string(&file).unwrap(), xml);
+}
+#[gpui::test]
+#[ignore = "requires Builder UI"]
 async fn inspector_special_window(cx: &mut gpui::TestAppContext) {
     let temp = tempfile::tempdir().unwrap();
     let (editor, cx) = navigation_fixture(&temp, cx);

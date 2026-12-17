@@ -161,7 +161,7 @@ fn key(window: &mut Window, cx: &mut App, k: &str) {
 fn pointer(window: &mut Window, cx: &mut App, position: Point<Pixels>, phase: &str) {
     let button = MouseButton::Left;
     let modifiers = Modifiers {
-        alt: true,
+        alt: phase != "down",
         ..Default::default()
     };
     let event = match phase {
@@ -196,7 +196,7 @@ fn pointer(window: &mut Window, cx: &mut App, position: Point<Pixels>, phase: &s
     root.update(cx, |editor, cx| match event {
         PlatformInput::MouseDown(e) => editor.canvas_down(&e, window, cx),
         PlatformInput::MouseMove(e) => editor.canvas_move(&e, cx),
-        PlatformInput::MouseUp(e) => editor.release(coords(e.position), e.modifiers.alt, cx),
+        PlatformInput::MouseUp(e) => editor.release(coords(e.position), e.modifiers, cx),
         _ => unreachable!(),
     });
     redraw(window, cx);
@@ -306,6 +306,5127 @@ async fn library_mouse(cx: &mut gpui::TestAppContext) {
         println!("POINTER library open={id} file={file:?}");
     });
     assert_eq!(fs::read_to_string(manifest).unwrap(), xml);
+}
+fn navigation_fixture<'a>(
+    temp: &tempfile::TempDir,
+    cx: &'a mut gpui::TestAppContext,
+) -> (Entity<Editor>, &'a mut gpui::VisualTestContext) {
+    let assets = temp.path().join("assets/Basic");
+    fs::create_dir_all(&assets).unwrap();
+    fs::write(
+        assets.join("package.xml"),
+        r#"<packageDescription id="abcdefgh"><resources><component id="a1" name="A.xml" path="/"/><component id="b1" name="B.xml" path="/"/></resources></packageDescription>"#,
+    )
+    .unwrap();
+    fs::write(
+        assets.join("A.xml"),
+        r##"<component size="200,120">
+  <displayList>
+    <graph id="base" name="base" xy="0,0" size="20,20" type="rect" fillColor="#ffffff"/>
+    <component id="kid" name="kid" xy="20,20" src="b1" size="60,40"/>
+    <graph id="tail" name="tail" xy="150,90" size="20,20" type="rect" fillColor="#ff0000"/>
+  </displayList>
+</component>"##,
+    )
+    .unwrap();
+    fs::write(
+        assets.join("B.xml"),
+        r##"<component size="60,40"><displayList><graph id="fill" xy="0,0" size="60,40" type="rect" fillColor="#00ff00"/></displayList></component>"##,
+    )
+    .unwrap();
+    let project = fgui_model::Project::open(temp.path())
+        .unwrap()
+        .with_journal_dir(temp.path().join("logs"));
+    let (editor, cx) = cx.add_window_view(|window, cx| {
+        let mut v = Editor::new(Workspace::editor(project), window, cx);
+        let i = v.ws.entries.iter().position(|e| e.id == "a1").unwrap();
+        v.open_tab(i, cx);
+        v
+    });
+    cx.simulate_resize(size(px(1320.), px(800.)));
+    cx.run_until_parked();
+    editor.update_in(cx, |v, _, cx| {
+        v.switch_browser(crate::desktop::docks::Browser::Layers, cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    (editor, cx)
+}
+fn overlap_fixture<'a>(
+    temp: &tempfile::TempDir,
+    cx: &'a mut gpui::TestAppContext,
+) -> (Entity<Editor>, &'a mut gpui::VisualTestContext) {
+    let assets = temp.path().join("assets/Basic");
+    fs::create_dir_all(&assets).unwrap();
+    fs::write(
+        assets.join("package.xml"),
+        r#"<packageDescription id="abcdefgh"><resources><component id="a1" name="A.xml" path="/"/><component id="b1" name="B.xml" path="/"/></resources></packageDescription>"#,
+    )
+    .unwrap();
+    fs::write(
+        assets.join("A.xml"),
+        r##"<component size="200,120">
+  <displayList>
+    <graph id="base" name="base" xy="10,10" size="80,60" type="rect" fillColor="#ffffff"><relation target="" sidePair="left-left"/></graph>
+    <group id="g" name="group" xy="20,20" size="40,40"/>
+    <graph id="a" name="a" group="g" xy="20,20" size="40,40" type="rect" fillColor="#ff0000"/>
+    <graph id="b" name="b" group="g" xy="25,25" size="30,30" type="rect" fillColor="#ff00ff"/>
+    <graph id="top" name="top" xy="15,15" size="50,50" type="rect" fillColor="#00ff00"/>
+    <graph id="locked" locked="true" xy="20,20" size="40,40" type="rect" fillColor="#222222"/>
+  </displayList>
+</component>"##,
+    )
+    .unwrap();
+    fs::write(
+        assets.join("B.xml"),
+        r##"<component size="60,40"><displayList><graph id="fill" xy="0,0" size="60,40" type="rect" fillColor="#00ff00"/></displayList></component>"##,
+    )
+    .unwrap();
+    let project = fgui_model::Project::open(temp.path())
+        .unwrap()
+        .with_journal_dir(temp.path().join("logs"));
+    let (editor, cx) = cx.add_window_view(|window, cx| {
+        let mut v = Editor::new(Workspace::editor(project), window, cx);
+        let i = v.ws.entries.iter().position(|e| e.id == "a1").unwrap();
+        v.open_tab(i, cx);
+        v
+    });
+    cx.simulate_resize(size(px(1320.), px(800.)));
+    cx.run_until_parked();
+    editor.update_in(cx, |v, _, cx| {
+        v.switch_browser(crate::desktop::docks::Browser::Layers, cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+
+    (editor, cx)
+}
+#[gpui::test]
+#[ignore = "requires Builder UI"]
+async fn isolation_window(cx: &mut gpui::TestAppContext) {
+    let temp = tempfile::tempdir().unwrap();
+    let (editor, cx) = overlap_fixture(&temp, cx);
+    let file = temp.path().join("assets/Basic/A.xml");
+    let original = fs::read(&file).unwrap();
+    editor.update_in(cx, |v, window, cx| {
+        let row =
+            v.ws.doc()
+                .unwrap()
+                .elements
+                .iter()
+                .position(|e| e.id == "g")
+                .unwrap();
+        v.ws.select_only(row);
+        window.focus(&v.canvas_focus);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let key = |cx: &mut gpui::VisualTestContext, k: &str| {
+        cx.simulate_keystrokes(k);
+        cx.run_until_parked();
+    };
+    key(cx, "i");
+    let check = |cx: &mut gpui::VisualTestContext, hidden: bool| {
+        editor.read_with(cx, |v, _| {
+            let doc = v.ws.doc().unwrap();
+            assert!(doc.isolated(), "{}", v.status);
+            assert_eq!(doc.isolation_hidden(), hidden);
+            let hits = &v.preview.stage.hits;
+            assert!(hits.rect(0).is_none() && hits.rect(4).is_none());
+            assert!(hits.rect(2).is_some() && hits.rect(3).is_some());
+            assert_eq!(doc.hit_rows(hits, [40., 40.]).len(), 1);
+            assert!(!v.ws.any_dirty());
+        })
+    };
+    check(cx, false);
+    // Sample outside the group: a white object should dim before disappearing into the backdrop.
+    let sample = |cx: &mut gpui::VisualTestContext| {
+        editor.update_in(cx, |v, _, _| {
+            let doc = v.ws.doc().unwrap();
+            let frame = v
+                .preview
+                .renderer
+                .render_pages(&v.ws.project, "Basic", "a1", &[], &doc.pages)
+                .unwrap();
+            frame.pixels.get_pixel(84, 64).0[0]
+        })
+    };
+    let faded = sample(cx);
+    key(cx, "shift-i");
+    check(cx, true);
+    let hidden = sample(cx);
+    assert!(
+        hidden < faded && faded < 255,
+        "hidden={hidden} faded={faded}"
+    );
+    editor.update_in(cx, |v, _, cx| {
+        v.ws.nudge([4, 0]).unwrap();
+        assert!(v.ws.any_dirty());
+        cx.notify();
+    });
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| {
+        assert_eq!(v.preview.stage.hits.rect(2).unwrap()[0], 24);
+        assert!(v.preview.stage.hits.rect(4).is_none());
+    });
+    editor.update_in(cx, |v, _, cx| v.history(false, cx));
+    cx.run_until_parked();
+    check(cx, true);
+    let outside = editor.read_with(cx, |v, _| {
+        v.preview.stage.transform().rect([85., 65., 0., 0.]).origin
+    });
+    cx.simulate_click(outside, Modifiers::default());
+    cx.run_until_parked();
+    check(cx, true);
+    key(cx, "ctrl-a");
+    editor.read_with(cx, |v, _| assert_eq!(v.ws.doc().unwrap().selection(), [1]));
+    key(cx, "escape");
+    editor.read_with(cx, |v, _| {
+        assert!(!v.ws.doc().unwrap().isolated());
+        assert!(v.preview.stage.hits.rect(4).is_some());
+        assert!(!v.ws.any_dirty());
+    });
+    editor.update_in(cx, |v, _, cx| {
+        v.ws.select_only(0);
+        v.ws.toggle_selection(4);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    key(cx, "shift-i");
+    editor.read_with(cx, |v, _| {
+        let h = &v.preview.stage.hits;
+        assert!(h.rect(0).is_some() && h.rect(4).is_some() && h.rect(3).is_none());
+    });
+    key(cx, "i");
+    assert_eq!(sample(cx), 255);
+    assert_eq!(fs::read(file).unwrap(), original);
+}
+#[gpui::test]
+#[ignore = "requires Builder UI"]
+async fn overlap_window(cx: &mut gpui::TestAppContext) {
+    let temp = tempfile::tempdir().unwrap();
+    let (editor, cx) = overlap_fixture(&temp, cx);
+    let at = editor.read_with(cx, |v, _| {
+        v.preview.stage.transform().rect([40., 40., 0., 0.]).origin
+    });
+    let alt = Modifiers {
+        alt: true,
+        ..Default::default()
+    };
+    let cycle = Modifiers {
+        control: true,
+        ..alt
+    };
+    for (m, id) in [
+        (Modifiers::default(), "top"),
+        (cycle, "g"),
+        (cycle, "base"),
+        (cycle, "top"),
+    ] {
+        cx.simulate_click(at, m);
+        cx.run_until_parked();
+        editor.read_with(cx, |v, _| {
+            let d = v.ws.doc().unwrap();
+            assert_eq!(d.elements[d.node].id, id, "{}", v.status);
+            assert!(!v.ws.any_dirty());
+        });
+    }
+    let menu = |cx: &mut gpui::VisualTestContext, pos, mods| {
+        cx.simulate_mouse_move(pos, None, mods);
+        cx.simulate_mouse_down(pos, MouseButton::Right, mods);
+        cx.simulate_mouse_up(pos, MouseButton::Right, mods);
+        cx.run_until_parked();
+    };
+    menu(cx, at, alt);
+    editor.read_with(cx, |v, _| {
+        let d = v.ws.doc().unwrap();
+        let rows = d.hit_rows(&v.preview.stage.hits, [40., 40.]);
+        assert_eq!(
+            rows.iter()
+                .map(|&i| d.elements[i].id.as_str())
+                .collect::<Vec<_>>(),
+            ["top", "g", "base"]
+        );
+    });
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| {
+        assert!(v.popup.is_none());
+        let d = v.ws.doc().unwrap();
+        assert_eq!(d.elements[d.node].id, "top");
+    });
+    menu(cx, at, alt);
+    let item = cx
+        .debug_bounds("overlap-0")
+        .expect("base candidate")
+        .center();
+    cx.simulate_click(item, Modifiers::default());
+    cx.run_until_parked();
+    let scale = editor.read_with(cx, |v, _| {
+        assert_eq!(v.ws.doc().unwrap().node, 0);
+        v.preview.stage.transform().scale
+    });
+    let layer = cx.debug_bounds("layer-0").expect("layer").center();
+    menu(cx, layer, Modifiers::default());
+    let command = cx.debug_bounds("context-center").expect("locate").center();
+    cx.simulate_click(command, Modifiers::default());
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| {
+        let s = &v.preview.stage;
+        let t = s.transform();
+        assert_eq!(t.scale, scale);
+        let pt = t.local(coords(s.bounds.get().center()));
+        assert!(
+            (pt[0] - 50.).abs() < 0.1 && (pt[1] - 40.).abs() < 0.1,
+            "{pt:?} {}",
+            v.status
+        );
+        assert!(!v.ws.any_dirty());
+    });
+    editor.update_in(cx, |v, window, cx| {
+        let row =
+            v.ws.doc()
+                .unwrap()
+                .elements
+                .iter()
+                .position(|e| e.id == "g")
+                .unwrap();
+        v.enter_group(row, window, cx);
+    });
+    cx.run_until_parked();
+    let at = editor.read_with(cx, |v, _| {
+        let s = &v.preview.stage;
+        let d = v.ws.doc().unwrap();
+        let rows = d.hit_rows(&s.hits, [40., 40.]);
+        assert_eq!(
+            rows.iter()
+                .map(|&i| d.elements[i].id.as_str())
+                .collect::<Vec<_>>(),
+            ["b", "a"]
+        );
+        s.transform().rect([40., 40., 0., 0.]).origin
+    });
+    cx.simulate_click(at, Modifiers::default());
+    cx.run_until_parked();
+    cx.simulate_click(at, cycle);
+    cx.run_until_parked();
+    cx.simulate_keystrokes("f");
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| {
+        let d = v.ws.doc().unwrap();
+        assert_eq!(d.elements[d.node].id, "a");
+        let s = &v.preview.stage;
+        let t = s.transform();
+        assert_eq!(t.scale, scale);
+        let pt = t.local(coords(s.bounds.get().center()));
+        assert!(
+            (pt[0] - 40.).abs() < 0.1 && (pt[1] - 40.).abs() < 0.1,
+            "{pt:?} {}",
+            v.status
+        );
+        assert!(!v.ws.any_dirty());
+    });
+}
+#[gpui::test]
+#[ignore = "requires Builder UI"]
+async fn library_rail_window(cx: &mut gpui::TestAppContext) {
+    let temp = tempfile::tempdir().unwrap();
+    let assets = temp.path().join("assets/Basic");
+    fs::create_dir_all(&assets).unwrap();
+    let mut xml = String::from(r#"<packageDescription id="abcdefgh"><resources>"#);
+    for id in 0..60 {
+        let name = format!("Item{id}.xml");
+        fs::write(
+            assets.join(&name),
+            r#"<component size="80,80"><displayList/></component>"#,
+        )
+        .unwrap();
+        xml.push_str(&format!(
+            r#"<component id="c{id}" name="{name}" path="/"/>"#
+        ));
+    }
+    xml.push_str("</resources></packageDescription>");
+    fs::write(assets.join("package.xml"), xml).unwrap();
+    let project = fgui_model::Project::open(temp.path())
+        .unwrap()
+        .with_journal_dir(temp.path().join("logs"));
+    let (editor, cx) =
+        cx.add_window_view(|window, cx| Editor::new(Workspace::new(project), window, cx));
+    cx.simulate_resize(size(px(1320.), px(800.)));
+    cx.run_until_parked();
+    for split in [false, true] {
+        editor.update_in(cx, |v, _, cx| {
+            v.ws.set_split_library(split);
+            v.reveal_resource(0, cx);
+        });
+        cx.run_until_parked();
+        let handle = editor.read_with(cx, |v, _| {
+            let scroll = if split {
+                &v.file_scroll
+            } else {
+                &v.library_scroll
+            };
+            scroll.0.borrow().base_handle.clone()
+        });
+        let bounds = handle.bounds();
+        let max = handle.max_offset().height;
+        assert!(max > px(0.));
+        let from = point(bounds.right() + px(6.), bounds.top() + px(6.));
+        let bottom = point(from.x, bounds.bottom() - px(6.));
+        cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::default());
+        cx.run_until_parked();
+        cx.simulate_mouse_move(
+            bounds.center(),
+            Some(MouseButton::Left),
+            Modifiers::default(),
+        );
+        cx.run_until_parked();
+        assert!(
+            handle.offset().y < px(0.) && handle.offset().y > -max,
+            "{split} {:?} {max:?}",
+            handle.offset()
+        );
+        cx.simulate_mouse_up(bottom, MouseButton::Left, Modifiers::default());
+        cx.run_until_parked();
+        assert_eq!(handle.offset().y, -max);
+        cx.simulate_click(from, Modifiers::default());
+        cx.run_until_parked();
+        assert!(handle.offset().y > -max);
+        editor.read_with(cx, |v, _| {
+            assert_eq!(v.project_tools.selected, Some(0));
+            assert!(!v.ws.any_dirty());
+        });
+    }
+}
+#[gpui::test]
+#[ignore = "requires Builder UI"]
+async fn nine_preset_management_window(cx: &mut gpui::TestAppContext) {
+    use crate::workspace::{NineLibrary, NinePreset};
+    let temp = tempfile::tempdir().unwrap();
+    let assets = temp.path().join("assets/Basic");
+    fs::create_dir_all(&assets).unwrap();
+    let manifest = r#"<packageDescription id="abcdefgh"><resources><image id="a" name="a.png" path="/"/></resources></packageDescription>"#;
+    fs::write(assets.join("package.xml"), manifest).unwrap();
+    image::RgbaImage::new(30, 16)
+        .save(assets.join("a.png"))
+        .unwrap();
+    let path = temp.path().join("foreign.json");
+    fs::write(&path,r#"{"format":"rea.nine.v1","name":"frame","mode":"relative","insets":[2,3,4,1],"reference":[10,8]}"#).unwrap();
+    let project = fgui_model::Project::open(temp.path())
+        .unwrap()
+        .with_journal_dir(temp.path().join("logs"));
+    let (editor, cx) = cx.add_window_view(|w, cx| {
+        let mut s = Editor::new(Workspace::editor(project), w, cx);
+        s.project_tools.selected = Some(0);
+        s.project_action("图片缩放", w, cx);
+        s.value.update(cx, |v, cx| v.set("3,2,22,12".into(), cx));
+        s
+    });
+    cx.simulate_resize(size(px(1320.), px(800.)));
+    cx.run_until_parked();
+    let click = |cx: &mut gpui::VisualTestContext, id: &'static str| {
+        let at = cx
+            .debug_bounds(id)
+            .unwrap_or_else(|| panic!("missing {id}"))
+            .center();
+        cx.simulate_click(at, Modifiers::default());
+        cx.run_until_parked();
+    };
+    let library = |cx: &mut gpui::VisualTestContext| {
+        editor.read_with(cx, |s, _| NineLibrary::load(&s.ws).unwrap())
+    };
+    let rename = |cx: &mut gpui::VisualTestContext, name: &str| {
+        editor.update_in(cx, |s, _, cx| {
+            s.nine_review_name()
+                .update(cx, |v, cx| v.set(name.into(), cx))
+        });
+        cx.run_until_parked();
+    };
+    let import = |cx: &mut gpui::VisualTestContext| {
+        editor.update_in(cx, |s, _, cx| s.nine_import_path(&path, cx));
+        cx.run_until_parked();
+    };
+    click(cx, "nine-library");
+    import(cx);
+    click(cx, "nine-review-cancel");
+    assert!(library(cx).0.is_empty());
+    import(cx);
+    click(cx, "nine-confirm");
+    let mut stale = library(cx);
+    let source = stale.0["frame"];
+    assert_eq!(source.grid([30, 16]), Ok([6, 6, 12, 8]));
+    import(cx);
+    click(cx, "nine-confirm");
+    assert_eq!(library(cx).0.len(), 1);
+    rename(cx, "second");
+    click(cx, "nine-confirm");
+    assert_eq!(library(cx).0.len(), 2);
+    editor.read_with(cx, |s, _| {
+        assert!(stale.change(&s.ws, Some("frame"), None).is_err())
+    });
+    click(cx, "nine-rename-1");
+    rename(cx, "third");
+    click(cx, "nine-confirm");
+    assert_eq!(library(cx).0["third"], source);
+    click(cx, "nine-replace-1");
+    click(cx, "nine-confirm");
+    assert_eq!(
+        library(cx).0["third"],
+        NinePreset {
+            insets: [3, 2, 5, 2],
+            reference: None
+        }
+    );
+    click(cx, "nine-delete-1");
+    click(cx, "nine-review-cancel");
+    assert!(library(cx).0.contains_key("third"));
+    click(cx, "nine-delete-1");
+    click(cx, "nine-confirm");
+    assert_eq!(library(cx).0.len(), 1);
+    click(cx, "nine-load-0");
+    editor.read_with(cx, |s, cx| {
+        assert_eq!(s.value.read(cx).content.as_ref(), "6,6,12,8")
+    });
+    assert_eq!(
+        fs::read_to_string(assets.join("package.xml")).unwrap(),
+        manifest
+    );
+}
+#[gpui::test]
+#[ignore = "requires Builder UI"]
+async fn grid_migration_window(cx: &mut gpui::TestAppContext) {
+    let temp = tempfile::tempdir().unwrap();
+    let assets = temp.path().join("assets/Basic");
+    fs::create_dir_all(&assets).unwrap();
+    let registry = assets.join("package.xml");
+    let original = r#"<packageDescription id="abcdefgh"><resources><image id="a" name="a.png" path="/"/><image id="b" name="b.png" path="/"/><image id="c" name="c.png" path="/" scale="9grid" scale9grid="2,2,12,12"/><image id="d" name="d.png" path="/"/></resources></packageDescription>"#;
+    fs::write(&registry, original).unwrap();
+
+    for (i, name) in ["a.png", "b.png", "c.png", "d.png"].into_iter().enumerate() {
+        image::RgbaImage::from_fn(16, 16, |x, y| {
+            image::Rgba([
+                if i > 0 && x == 2 && y == 8 { 255 } else { 0 },
+                30,
+                70,
+                if i >= 2 && y == 2 && x == 8 { 0 } else { 255 },
+            ])
+        })
+        .save(assets.join(name))
+        .unwrap();
+    }
+    let project = fgui_model::Project::open(temp.path())
+        .unwrap()
+        .with_journal_dir(temp.path().join("logs"));
+    let (editor, cx) =
+        cx.add_window_view(|window, cx| Editor::new(Workspace::editor(project), window, cx));
+    cx.simulate_resize(size(px(1320.), px(800.)));
+    cx.run_until_parked();
+    let click = |cx: &mut gpui::VisualTestContext, id: &'static str| {
+        let pt = cx
+            .debug_bounds(id)
+            .unwrap_or_else(|| panic!("missing {id}"))
+            .center();
+        cx.simulate_click(pt, Modifiers::default());
+        cx.run_until_parked();
+    };
+
+    editor.update_in(cx, |s, w, cx| s.begin_grids(vec![0, 1, 2, 3], w, cx));
+    cx.run_until_parked();
+
+    let changes =
+        |cx: &mut gpui::VisualTestContext| editor.read_with(cx, |s, cx| s.grid_changes(cx));
+
+    click(cx, "grid-mark-3");
+    click(cx, "grid-adjust-1");
+    editor.update_in(cx, |s, _, cx| {
+        s.value.update(cx, |v, cx| v.set("3,3,7,7".into(), cx))
+    });
+    cx.run_until_parked();
+    click(cx, "apply-library-input");
+    let expected = changes(cx);
+    click(cx, "grids-stash");
+    click(cx, "grids-cancel");
+
+    let image = assets.join("b.png");
+    let bytes = fs::read(&image).unwrap();
+    let open = |cx: &mut gpui::VisualTestContext| {
+        click(cx, "grid-drafts");
+        click(cx, "resolve-draft-0");
+        click(cx, "migrate-1");
+    };
+    image::RgbaImage::from_pixel(32, 24, image::Rgba([7, 20, 33, 255]))
+        .save(&image)
+        .unwrap();
+    open(cx);
+    assert!(cx.debug_bounds("migration-preview-1-3").is_some());
+    click(cx, "migrate-back");
+    click(cx, "migrate-1");
+    click(cx, "migrate-use-0");
+    click(cx, "recover-apply");
+    assert_eq!(changes(cx)[1], (1, [3, 3, 23, 15]));
+    click(cx, "grids-cancel");
+    open(cx);
+    click(cx, "migrate-use-1");
+    click(cx, "recover-apply");
+    assert_eq!(changes(cx)[1], (1, [6, 5, 14, 10]));
+    click(cx, "grids-cancel");
+    image::RgbaImage::from_pixel(8, 8, image::Rgba([7, 20, 33, 255]))
+        .save(&image)
+        .unwrap();
+    open(cx);
+    click(cx, "migrate-use-2");
+    click(cx, "recover-apply");
+    assert_eq!(changes(cx)[1].1[2..], [1, 1]);
+    click(cx, "grids-cancel");
+    fs::write(&image, bytes).unwrap();
+    click(cx, "grid-drafts");
+    click(cx, "grid-resume-task-0");
+    assert_eq!(changes(cx), expected);
+    assert_eq!(fs::read_to_string(&registry).unwrap(), original);
+}
+#[gpui::test]
+#[ignore = "requires Builder UI"]
+async fn grid_draft_partial_window(cx: &mut gpui::TestAppContext) {
+    let temp = tempfile::tempdir().unwrap();
+    let assets = temp.path().join("assets/Basic");
+    fs::create_dir_all(&assets).unwrap();
+    let registry = assets.join("package.xml");
+    let original = r#"<packageDescription id="abcdefgh"><resources><image id="a" name="a.png" path="/"/><image id="b" name="b.png" path="/"/><image id="c" name="c.png" path="/" scale="9grid" scale9grid="2,2,12,12"/><image id="d" name="d.png" path="/"/></resources></packageDescription>"#;
+    fs::write(&registry, original).unwrap();
+
+    for (i, name) in ["a.png", "b.png", "c.png", "d.png"].into_iter().enumerate() {
+        image::RgbaImage::from_fn(16, 16, |x, y| {
+            image::Rgba([
+                if i > 0 && x == 2 && y == 8 { 255 } else { 0 },
+                30,
+                70,
+                if i >= 2 && y == 2 && x == 8 { 0 } else { 255 },
+            ])
+        })
+        .save(assets.join(name))
+        .unwrap();
+    }
+    let project = fgui_model::Project::open(temp.path())
+        .unwrap()
+        .with_journal_dir(temp.path().join("logs"));
+    let (editor, cx) =
+        cx.add_window_view(|window, cx| Editor::new(Workspace::editor(project), window, cx));
+    cx.simulate_resize(size(px(1320.), px(800.)));
+    cx.run_until_parked();
+    let click = |cx: &mut gpui::VisualTestContext, id: &'static str| {
+        let pt = cx
+            .debug_bounds(id)
+            .unwrap_or_else(|| panic!("missing {id}"))
+            .center();
+        cx.simulate_click(pt, Modifiers::default());
+        cx.run_until_parked();
+    };
+
+    editor.update_in(cx, |s, w, cx| s.begin_grids(vec![0, 1, 2, 3], w, cx));
+    cx.run_until_parked();
+
+    let changes =
+        |cx: &mut gpui::VisualTestContext| editor.read_with(cx, |s, cx| s.grid_changes(cx));
+
+    click(cx, "grid-mark-3");
+    click(cx, "grid-adjust-1");
+    editor.update_in(cx, |s, _, cx| {
+        s.value.update(cx, |v, cx| v.set("3,3,7,7".into(), cx))
+    });
+    cx.run_until_parked();
+    click(cx, "apply-library-input");
+    let expected = changes(cx);
+    click(cx, "grids-stash");
+    click(cx, "grids-cancel");
+
+    let image = assets.join("b.png");
+    let bytes = fs::read(&image).unwrap();
+    image::RgbaImage::new(16, 16).save(&image).unwrap();
+    let open = |cx: &mut gpui::VisualTestContext| {
+        editor.update_in(cx, |s, _, cx| {
+            let project = fgui_model::Project::open(temp.path())
+                .unwrap()
+                .with_journal_dir(temp.path().join("logs"));
+            s.ws = Workspace::editor(project);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        click(cx, "grid-drafts");
+        click(cx, "resolve-draft-0");
+    };
+    open(cx);
+    click(cx, "recover-back");
+    click(cx, "resolve-draft-0");
+    click(cx, "recover-apply");
+    assert_eq!(changes(cx), vec![(0, [2, 2, 12, 12])]);
+    click(cx, "grids-cancel");
+    open(cx);
+    click(cx, "recover-item-1");
+    fs::write(&image, &bytes).unwrap();
+    click(cx, "recover-apply");
+    assert!(changes(cx).is_empty());
+    editor.read_with(cx, |s, _| assert!(s.checkpoint_message().contains("源图")));
+    click(cx, "grids-cancel");
+    image::RgbaImage::new(16, 16).save(&image).unwrap();
+    open(cx);
+    click(cx, "recover-item-1");
+    click(cx, "recover-apply");
+    assert_eq!(changes(cx), expected);
+    click(cx, "grids-undo");
+    assert_ne!(changes(cx), expected);
+    click(cx, "grids-cancel");
+    fs::write(&image, bytes).unwrap();
+    let altered = original
+        .replace(r#"<image id="d" name="d.png" path="/"/>"#, " ")
+        .replace("a.png", "moved.png");
+    fs::copy(assets.join("a.png"), assets.join("moved.png")).unwrap();
+    fs::write(&registry, &altered).unwrap();
+    open(cx);
+    click(cx, "recover-item-0");
+    click(cx, "recover-apply");
+    // The resource tree resorts moved.png after b.png; changes must still target the saved IDs.
+    editor.read_with(cx, |s, cx| {
+        let ids = s
+            .grid_changes(cx)
+            .into_iter()
+            .map(|(i, g)| (s.ws.entries[i].id.clone(), g))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            ids,
+            vec![
+                ("a".to_owned(), [2, 2, 12, 12]),
+                ("b".to_owned(), [3, 3, 7, 7])
+            ]
+        );
+    });
+    assert_eq!(fs::read_to_string(&registry).unwrap(), altered);
+    click(cx, "grids-cancel");
+    fs::write(&registry, original).unwrap();
+    editor.update_in(cx, |s, _, cx| {
+        let project = fgui_model::Project::open(temp.path())
+            .unwrap()
+            .with_journal_dir(temp.path().join("logs"));
+        s.ws = Workspace::editor(project);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    click(cx, "grid-drafts");
+    click(cx, "grid-resume-task-0");
+    assert_eq!(changes(cx), expected);
+}
+#[gpui::test]
+#[ignore = "requires Builder UI"]
+async fn grid_draft_manager_window(cx: &mut gpui::TestAppContext) {
+    let temp = tempfile::tempdir().unwrap();
+    let assets = temp.path().join("assets/Basic");
+    fs::create_dir_all(&assets).unwrap();
+    let registry = assets.join("package.xml");
+    let original = r#"<packageDescription id="abcdefgh"><resources><image id="a" name="a.png" path="/"/><image id="b" name="b.png" path="/"/><image id="c" name="c.png" path="/" scale="9grid" scale9grid="2,2,12,12"/><image id="d" name="d.png" path="/"/></resources></packageDescription>"#;
+    fs::write(&registry, original).unwrap();
+
+    for (i, name) in ["a.png", "b.png", "c.png", "d.png"].into_iter().enumerate() {
+        image::RgbaImage::from_fn(16, 16, |x, y| {
+            image::Rgba([
+                if i > 0 && x == 2 && y == 8 { 255 } else { 0 },
+                30,
+                70,
+                if i >= 2 && y == 2 && x == 8 { 0 } else { 255 },
+            ])
+        })
+        .save(assets.join(name))
+        .unwrap();
+    }
+    let project = fgui_model::Project::open(temp.path())
+        .unwrap()
+        .with_journal_dir(temp.path().join("logs"));
+    let (editor, cx) =
+        cx.add_window_view(|window, cx| Editor::new(Workspace::editor(project), window, cx));
+    cx.simulate_resize(size(px(1320.), px(800.)));
+    cx.run_until_parked();
+    let click = |cx: &mut gpui::VisualTestContext, id: &'static str| {
+        let pt = cx
+            .debug_bounds(id)
+            .unwrap_or_else(|| panic!("missing {id}"))
+            .center();
+        cx.simulate_click(pt, Modifiers::default());
+        cx.run_until_parked();
+    };
+
+    editor.update_in(cx, |s, w, cx| s.begin_grids(vec![0, 1, 2, 3], w, cx));
+    cx.run_until_parked();
+
+    let changes =
+        |cx: &mut gpui::VisualTestContext| editor.read_with(cx, |s, cx| s.grid_changes(cx));
+
+    click(cx, "grid-mark-3");
+    click(cx, "grid-adjust-1");
+    editor.update_in(cx, |s, _, cx| {
+        s.value.update(cx, |v, cx| v.set("3,3,7,7".into(), cx))
+    });
+    cx.run_until_parked();
+    click(cx, "apply-library-input");
+    let expected = changes(cx);
+    click(cx, "grids-stash");
+    click(cx, "grids-cancel");
+    let reopen = |cx: &mut gpui::VisualTestContext, logs: &str| {
+        editor.update_in(cx, |s, _, cx| {
+            let project = fgui_model::Project::open(temp.path())
+                .unwrap()
+                .with_journal_dir(temp.path().join(logs));
+            s.ws = Workspace::editor(project);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        click(cx, "grid-drafts");
+    };
+    reopen(cx, "logs");
+    let info = |cx: &mut gpui::VisualTestContext| editor.read_with(cx, |s, _| s.grid_task_info());
+    let tasks = info(cx);
+    assert_eq!(tasks.len(), 1);
+    assert!(tasks[0].0.contains("已勾选 3 张") && tasks[0].0.contains("已微调 1 张"));
+    assert_eq!(tasks[0].1, None);
+    click(cx, "grid-resume-task-0");
+    assert_eq!(changes(cx), expected);
+    click(cx, "grids-undo");
+    assert_ne!(changes(cx), expected);
+    click(cx, "grids-cancel");
+    reopen(cx, "logs");
+    let path = assets.join("b.png");
+    let bytes = fs::read(&path).unwrap();
+    image::RgbaImage::new(16, 16).save(&path).unwrap();
+    click(cx, "grid-drafts-refresh");
+    assert!(info(cx)[0].1.as_deref().unwrap().contains("源图"));
+    fs::write(path, bytes).unwrap();
+    fs::write(&registry, format!("{original}\n")).unwrap();
+    click(cx, "grid-drafts-refresh");
+    assert!(info(cx)[0].1.as_deref().unwrap().contains("清单"));
+    fs::write(&registry, original).unwrap();
+    click(cx, "grid-drafts-refresh");
+    assert_eq!(info(cx)[0].1, None);
+    click(cx, "grid-drafts-back");
+    reopen(cx, "other-logs");
+    assert!(info(cx).is_empty());
+    assert_eq!(fs::read_to_string(&registry).unwrap(), original);
+}
+#[gpui::test]
+#[ignore = "requires Builder UI"]
+async fn batch_grid_draft_window(cx: &mut gpui::TestAppContext) {
+    let temp = tempfile::tempdir().unwrap();
+    let assets = temp.path().join("assets/Basic");
+    fs::create_dir_all(&assets).unwrap();
+    let registry = assets.join("package.xml");
+    let original = r#"<packageDescription id="abcdefgh"><resources><image id="a" name="a.png" path="/"/><image id="b" name="b.png" path="/"/><image id="c" name="c.png" path="/" scale="9grid" scale9grid="2,2,12,12"/><image id="d" name="d.png" path="/"/></resources></packageDescription>"#;
+    fs::write(&registry, original).unwrap();
+
+    for (i, name) in ["a.png", "b.png", "c.png", "d.png"].into_iter().enumerate() {
+        image::RgbaImage::from_fn(16, 16, |x, y| {
+            image::Rgba([
+                if i > 0 && x == 2 && y == 8 { 255 } else { 0 },
+                30,
+                70,
+                if i >= 2 && y == 2 && x == 8 { 0 } else { 255 },
+            ])
+        })
+        .save(assets.join(name))
+        .unwrap();
+    }
+    let project = fgui_model::Project::open(temp.path())
+        .unwrap()
+        .with_journal_dir(temp.path().join("logs"));
+    let (editor, cx) =
+        cx.add_window_view(|window, cx| Editor::new(Workspace::editor(project), window, cx));
+    cx.simulate_resize(size(px(1320.), px(800.)));
+    cx.run_until_parked();
+    let click = |cx: &mut gpui::VisualTestContext, id: &'static str| {
+        let pt = cx
+            .debug_bounds(id)
+            .unwrap_or_else(|| panic!("missing {id}"))
+            .center();
+        cx.simulate_click(pt, Modifiers::default());
+        cx.run_until_parked();
+    };
+
+    editor.update_in(cx, |s, w, cx| s.begin_grids(vec![0, 1, 2, 3], w, cx));
+    cx.run_until_parked();
+
+    let changes =
+        |cx: &mut gpui::VisualTestContext| editor.read_with(cx, |s, cx| s.grid_changes(cx));
+
+    let reopen = |cx: &mut gpui::VisualTestContext| {
+        editor.update_in(cx, |s, w, cx| {
+            let project = fgui_model::Project::open(temp.path())
+                .unwrap()
+                .with_journal_dir(temp.path().join("logs"));
+            s.ws = Workspace::editor(project);
+            s.begin_grids(vec![3, 2, 1, 0], w, cx);
+        });
+        cx.run_until_parked();
+    };
+    click(cx, "grid-mark-3");
+    click(cx, "grids-true");
+    click(cx, "grid-adjust-1");
+    editor.update_in(cx, |s, _, cx| {
+        s.value.update(cx, |v, cx| v.set("3,3,7,7".into(), cx))
+    });
+    cx.run_until_parked();
+    click(cx, "apply-library-input");
+    let mut expected = changes(cx);
+    expected.reverse();
+    click(cx, "grids-stash");
+    editor.read_with(cx, |s, _| {
+        assert!(
+            s.checkpoint_message().contains("已暂存"),
+            "{}",
+            s.checkpoint_message()
+        )
+    });
+    click(cx, "grids-cancel");
+    reopen(cx);
+    let initial = changes(cx);
+    assert_ne!(initial, expected);
+    click(cx, "grids-stash");
+    click(cx, "grids-stash-cancel");
+    click(cx, "grids-resume");
+    assert_eq!(changes(cx), expected);
+    click(cx, "grids-undo");
+    assert_eq!(changes(cx), initial);
+    click(cx, "grids-redo");
+    assert_eq!(changes(cx), expected);
+    click(cx, "grids-cancel");
+    reopen(cx);
+    let image = assets.join("b.png");
+    let bytes = fs::read(&image).unwrap();
+    image::RgbaImage::new(16, 16).save(&image).unwrap();
+    click(cx, "grids-resume");
+    assert_eq!(changes(cx), initial);
+    editor.read_with(cx, |s, _| assert!(s.checkpoint_message().contains("源图")));
+    fs::write(&image, bytes).unwrap();
+    click(cx, "grids-cancel");
+    assert_eq!(fs::read_to_string(&registry).unwrap(), original);
+    fs::write(&registry, format!("{original}\n")).unwrap();
+    reopen(cx);
+    click(cx, "grids-resume");
+    assert_eq!(changes(cx), initial);
+    editor.read_with(cx, |s, _| {
+        assert!(s.checkpoint_message().contains("清单"));
+        assert!(!s.ws.any_dirty());
+    });
+}
+#[gpui::test]
+#[ignore = "requires Builder UI"]
+async fn batch_grid_history_window(cx: &mut gpui::TestAppContext) {
+    let temp = tempfile::tempdir().unwrap();
+    let assets = temp.path().join("assets/Basic");
+    fs::create_dir_all(&assets).unwrap();
+    let registry = assets.join("package.xml");
+    let original = r#"<packageDescription id="abcdefgh"><resources><image id="a" name="a.png" path="/"/><image id="b" name="b.png" path="/"/><image id="c" name="c.png" path="/" scale="9grid" scale9grid="2,2,12,12"/><image id="d" name="d.png" path="/"/></resources></packageDescription>"#;
+    fs::write(&registry, original).unwrap();
+
+    for (i, name) in ["a.png", "b.png", "c.png", "d.png"].into_iter().enumerate() {
+        image::RgbaImage::from_fn(16, 16, |x, y| {
+            image::Rgba([
+                if i > 0 && x == 2 && y == 8 { 255 } else { 0 },
+                30,
+                70,
+                if i >= 2 && y == 2 && x == 8 { 0 } else { 255 },
+            ])
+        })
+        .save(assets.join(name))
+        .unwrap();
+    }
+    let project = fgui_model::Project::open(temp.path())
+        .unwrap()
+        .with_journal_dir(temp.path().join("logs"));
+    let (editor, cx) =
+        cx.add_window_view(|window, cx| Editor::new(Workspace::editor(project), window, cx));
+    cx.simulate_resize(size(px(1320.), px(800.)));
+    cx.run_until_parked();
+    let click = |cx: &mut gpui::VisualTestContext, id: &'static str| {
+        let pt = cx
+            .debug_bounds(id)
+            .unwrap_or_else(|| panic!("missing {id}"))
+            .center();
+        cx.simulate_click(pt, Modifiers::default());
+        cx.run_until_parked();
+    };
+
+    editor.update_in(cx, |s, w, cx| s.begin_grids(vec![0, 1, 2, 3], w, cx));
+    cx.run_until_parked();
+
+    let changes =
+        |cx: &mut gpui::VisualTestContext| editor.read_with(cx, |s, cx| s.grid_changes(cx));
+
+    let key = |cx: &mut gpui::VisualTestContext, k: &str| {
+        cx.simulate_keystrokes(k);
+        cx.run_until_parked();
+    };
+    let initial = changes(cx);
+    let input = |cx: &mut gpui::VisualTestContext, t: &str| {
+        editor.update_in(cx, |s, w, cx| {
+            let field = s.grid_margin_input();
+            w.focus(&field.focus_handle(cx));
+            field.update(cx, |v, cx| v.set(t.into(), cx));
+        });
+        cx.run_until_parked();
+    };
+    input(cx, "1,1,");
+    input(cx, "1,1,1,1");
+    let margins = changes(cx);
+    assert_eq!(margins.len(), 4);
+    assert_eq!(margins[0].1, [1, 1, 14, 14]);
+    key(cx, "ctrl-z");
+    assert_eq!(changes(cx), initial);
+    key(cx, "ctrl-y");
+    assert_eq!(changes(cx), margins);
+    click(cx, "grid-mark-3");
+    let checked = changes(cx);
+    assert_eq!(checked.len(), 3);
+    click(cx, "grids-true");
+    let auto = changes(cx);
+    assert_ne!(auto, checked);
+    click(cx, "grids-undo");
+    assert_eq!(changes(cx), checked);
+    key(cx, "ctrl-z");
+    assert_eq!(changes(cx), margins);
+    click(cx, "grids-redo");
+    assert_eq!(changes(cx), checked);
+    click(cx, "grid-mark-0");
+    let branch = changes(cx);
+    key(cx, "ctrl-y");
+    assert_eq!(changes(cx), branch);
+    assert_eq!(branch.len(), 2);
+    click(cx, "grid-adjust-1");
+    editor.update_in(cx, |s, _, cx| {
+        s.value.update(cx, |v, cx| v.set("3,3,7,7".into(), cx))
+    });
+    cx.run_until_parked();
+    click(cx, "apply-library-input");
+    let custom = changes(cx);
+    assert_eq!(custom[0], (1, [3, 3, 7, 7]));
+    key(cx, "ctrl-z");
+    assert_eq!(changes(cx), branch);
+    key(cx, "ctrl-y");
+    assert_eq!(changes(cx), custom);
+    click(cx, "grid-reset-1");
+    assert_eq!(changes(cx), branch);
+    key(cx, "ctrl-z");
+    assert_eq!(changes(cx), custom);
+    click(cx, "grids-cancel");
+    assert_eq!(fs::read_to_string(&registry).unwrap(), original);
+    editor.update_in(cx, |s, w, cx| s.begin_grids(vec![0, 1, 2, 3], w, cx));
+    cx.run_until_parked();
+    key(cx, "ctrl-y");
+    key(cx, "ctrl-z");
+    assert_eq!(changes(cx), initial);
+    editor.read_with(cx, |s, _| assert!(!s.ws.any_dirty()));
+}
+#[gpui::test]
+#[ignore = "requires Builder UI"]
+async fn batch_grid_repair_window(cx: &mut gpui::TestAppContext) {
+    let temp = tempfile::tempdir().unwrap();
+    let assets = temp.path().join("assets/Basic");
+    fs::create_dir_all(&assets).unwrap();
+    let registry = assets.join("package.xml");
+    let original = r#"<packageDescription id="abcdefgh"><resources><image id="a" name="a.png" path="/"/><image id="b" name="b.png" path="/"/><image id="c" name="c.png" path="/" scale="9grid" scale9grid="2,2,12,12"/><image id="d" name="d.png" path="/"/></resources></packageDescription>"#;
+    fs::write(&registry, original).unwrap();
+
+    for (i, name) in ["a.png", "b.png", "c.png", "d.png"].into_iter().enumerate() {
+        image::RgbaImage::from_fn(16, 16, |x, y| {
+            image::Rgba([
+                if i > 0 && x == 2 && y == 8 { 255 } else { 0 },
+                30,
+                70,
+                if i >= 2 && y == 2 && x == 8 { 0 } else { 255 },
+            ])
+        })
+        .save(assets.join(name))
+        .unwrap();
+    }
+    let project = fgui_model::Project::open(temp.path())
+        .unwrap()
+        .with_journal_dir(temp.path().join("logs"));
+    let (editor, cx) =
+        cx.add_window_view(|window, cx| Editor::new(Workspace::editor(project), window, cx));
+    cx.simulate_resize(size(px(1320.), px(800.)));
+    cx.run_until_parked();
+    let click = |cx: &mut gpui::VisualTestContext, id: &'static str| {
+        let pt = cx
+            .debug_bounds(id)
+            .unwrap_or_else(|| panic!("missing {id}"))
+            .center();
+        cx.simulate_click(pt, Modifiers::default());
+        cx.run_until_parked();
+    };
+
+    editor.update_in(cx, |s, w, cx| s.begin_grids(vec![0, 1, 2, 3], w, cx));
+    cx.run_until_parked();
+
+    let changes =
+        |cx: &mut gpui::VisualTestContext| editor.read_with(cx, |s, cx| s.grid_changes(cx));
+    click(cx, "grid-mark-3");
+    click(cx, "grid-adjust-1");
+    click(cx, "apply-library-input");
+    let initial = changes(cx);
+    click(cx, "grids-quality");
+    click(cx, "quality-repair");
+    assert_eq!(changes(cx), initial);
+    click(cx, "repair-back");
+    assert_eq!(changes(cx), initial);
+    click(cx, "quality-repair");
+    click(cx, "repair-bulk");
+    assert_eq!(
+        changes(cx),
+        vec![
+            (0, [2, 2, 12, 12]),
+            (1, [2, 2, 12, 12]),
+            (2, [3, 3, 11, 11])
+        ]
+    );
+    click(cx, "repair-one-1");
+    assert_eq!(changes(cx)[1], (1, [3, 2, 11, 12]));
+    editor.read_with(cx, |s, _| {
+        assert!(s.quality_rows().iter().all(|(_, v)| *v == Some([0; 3])))
+    });
+    assert_eq!(fs::read_to_string(&registry).unwrap(), original);
+    let fixed = changes(cx);
+    cx.simulate_keystrokes("ctrl-z");
+    cx.run_until_parked();
+    assert_eq!(changes(cx)[1].1, [2, 2, 12, 12]);
+    click(cx, "grids-undo");
+    assert_eq!(changes(cx), initial);
+    click(cx, "grids-redo");
+    click(cx, "grids-redo");
+    assert_eq!(changes(cx), fixed);
+    assert_eq!(fs::read_to_string(&registry).unwrap(), original);
+    click(cx, "grids-save");
+    let xml = fs::read_to_string(&registry).unwrap();
+    assert!(xml.contains("3,3,11,11") && xml.contains("3,2,11,12"));
+    assert_eq!(xml.matches("scale9grid=").count(), 3);
+}
+#[gpui::test]
+#[ignore = "requires Builder UI"]
+async fn batch_grid_quality_window(cx: &mut gpui::TestAppContext) {
+    let temp = tempfile::tempdir().unwrap();
+    let assets = temp.path().join("assets/Basic");
+    fs::create_dir_all(&assets).unwrap();
+    let registry = assets.join("package.xml");
+    let original = r#"<packageDescription id="abcdefgh"><resources><image id="a" name="a.png" path="/"/><image id="b" name="b.png" path="/"/><image id="c" name="c.png" path="/" scale="9grid" scale9grid="2,2,12,12"/><image id="d" name="d.png" path="/"/></resources></packageDescription>"#;
+    fs::write(&registry, original).unwrap();
+
+    for (i, name) in ["a.png", "b.png", "c.png", "d.png"].into_iter().enumerate() {
+        image::RgbaImage::from_fn(16, 16, |x, y| {
+            image::Rgba([
+                if i > 0 && x == 2 && y == 8 { 255 } else { 0 },
+                30,
+                70,
+                if i >= 2 && y == 2 && x == 8 { 0 } else { 255 },
+            ])
+        })
+        .save(assets.join(name))
+        .unwrap();
+    }
+    let project = fgui_model::Project::open(temp.path())
+        .unwrap()
+        .with_journal_dir(temp.path().join("logs"));
+    let (editor, cx) =
+        cx.add_window_view(|window, cx| Editor::new(Workspace::editor(project), window, cx));
+    cx.simulate_resize(size(px(1320.), px(800.)));
+    cx.run_until_parked();
+    let click = |cx: &mut gpui::VisualTestContext, id: &'static str| {
+        let pt = cx
+            .debug_bounds(id)
+            .unwrap_or_else(|| panic!("missing {id}"))
+            .center();
+        cx.simulate_click(pt, Modifiers::default());
+        cx.run_until_parked();
+    };
+
+    editor.update_in(cx, |s, w, cx| s.begin_grids(vec![0, 1, 2, 3], w, cx));
+    cx.run_until_parked();
+    let rows = |cx: &mut gpui::VisualTestContext| editor.read_with(cx, |s, _| s.quality_rows());
+    click(cx, "grid-mark-3");
+    click(cx, "grids-quality");
+    assert_eq!(
+        rows(cx),
+        vec![
+            (2, Some([1, 1, 2])),
+            (1, Some([1, 0, 1])),
+            (0, Some([0; 3]))
+        ]
+    );
+    click(cx, "quality-sort");
+    assert_eq!(rows(cx)[0].0, 0);
+    click(cx, "quality-sort");
+    click(cx, "quality-risk");
+    assert_eq!(rows(cx).len(), 2);
+    click(cx, "quality-fix-2");
+    let fix = |cx: &mut gpui::VisualTestContext| {
+        editor.update_in(cx, |s, _, cx| {
+            s.value.update(cx, |v, cx| v.set("3,3,10,10".into(), cx))
+        });
+        cx.run_until_parked();
+    };
+    fix(cx);
+    click(cx, "grid-apply-next");
+    editor.read_with(cx, |s, _| assert!(s.adjusting_grid()));
+    fix(cx);
+    click(cx, "apply-library-input");
+    assert!(rows(cx).is_empty());
+    click(cx, "quality-back");
+    editor.read_with(cx, |s, cx| {
+        assert_eq!(
+            s.grid_changes(cx),
+            vec![
+                (0, [2, 2, 12, 12]),
+                (1, [3, 3, 10, 10]),
+                (2, [3, 3, 10, 10])
+            ]
+        )
+    });
+    click(cx, "grids-cancel");
+    assert_eq!(fs::read_to_string(&registry).unwrap(), original);
+}
+#[gpui::test]
+#[ignore = "requires Builder UI"]
+async fn batch_grid_matching_window(cx: &mut gpui::TestAppContext) {
+    use crate::workspace::{NineLibrary, NinePreset};
+    let temp = tempfile::tempdir().unwrap();
+    let assets = temp.path().join("assets/Basic");
+    fs::create_dir_all(&assets).unwrap();
+    let registry = assets.join("package.xml");
+    let original = r#"<packageDescription id="abcdefgh"><resources><image id="a" name="a.png" path="/"/><image id="b" name="b.png" path="/"/><image id="c" name="c.png" path="/"/><image id="d" name="d.png" path="/"/></resources></packageDescription>"#;
+    fs::write(&registry, original).unwrap();
+    for (name, n, pad) in [
+        ("a.png", 8, 0),
+        ("b.png", 16, 3),
+        ("c.png", 16, 0),
+        ("d.png", 16, 16),
+    ] {
+        image::RgbaImage::from_fn(n, n, |x, y| {
+            image::Rgba([
+                if name == "c.png" && x == 4 && y == 8 {
+                    120
+                } else {
+                    0
+                },
+                88,
+                20,
+                if x >= pad && y >= pad && x < n - pad && y < n - pad {
+                    255
+                } else {
+                    0
+                },
+            ])
+        })
+        .save(assets.join(name))
+        .unwrap();
+    }
+    let project = fgui_model::Project::open(temp.path())
+        .unwrap()
+        .with_journal_dir(temp.path().join("logs"));
+    let (editor, cx) =
+        cx.add_window_view(|window, cx| Editor::new(Workspace::editor(project), window, cx));
+    cx.simulate_resize(size(px(1320.), px(800.)));
+    cx.run_until_parked();
+    let click = |cx: &mut gpui::VisualTestContext, id: &'static str| {
+        let pt = cx
+            .debug_bounds(id)
+            .unwrap_or_else(|| panic!("missing {id}"))
+            .center();
+        cx.simulate_click(pt, Modifiers::default());
+        cx.run_until_parked();
+    };
+
+    editor.read_with(cx, |s, _| {
+        let mut lib = NineLibrary::load(&s.ws).unwrap();
+        for (name, n) in [("small", 2), ("same", 2), ("wide", 4)] {
+            lib.save(
+                &s.ws,
+                name,
+                NinePreset {
+                    insets: [n; 4],
+                    reference: None,
+                },
+            )
+            .unwrap();
+        }
+    });
+    let start = |cx: &mut gpui::VisualTestContext| {
+        editor.update_in(cx, |s, w, cx| s.begin_grids(vec![0, 1, 2, 3], w, cx));
+        cx.run_until_parked();
+        click(cx, "grids-match");
+    };
+    let changes =
+        |cx: &mut gpui::VisualTestContext| editor.read_with(cx, |s, cx| s.grid_changes(cx));
+    start(cx);
+    let expected = vec![(0, [2, 2, 4, 4]), (1, [4, 4, 8, 8])];
+    click(cx, "grids-stash");
+    click(cx, "grids-false");
+    assert_eq!(changes(cx).len(), 4);
+    click(cx, "grids-resume");
+    assert_eq!(changes(cx), expected);
+    click(cx, "grids-undo");
+    assert_eq!(changes(cx).len(), 4);
+    click(cx, "grids-redo");
+    assert_eq!(changes(cx), expected);
+    // The second distinct cut is wide, despite the two aliases for the first one.
+    click(cx, "grid-adjust-2");
+    assert!(cx.debug_bounds("grid-choice-0").is_some());
+    assert!(cx.debug_bounds("nine-thumb-1-true").is_some());
+    assert!(cx.debug_bounds("grid-choice-2").is_none());
+    let bounds =
+        |cx: &mut gpui::VisualTestContext, i| editor.read_with(cx, |s, _| s.compare_bounds(i));
+    let raw = |cx: &mut gpui::VisualTestContext| {
+        editor.read_with(cx, |s, cx| s.value.read(cx).content.to_string())
+    };
+    let original_grid = raw(cx);
+    click(cx, "grid-compare");
+    click(cx, "compare-横向");
+    let entry = bounds(cx, 1);
+    let marker = gpui::point(
+        entry.left() + entry.size.width * (4. / 32.),
+        entry.top() + entry.size.height * (8.5 / 16.),
+    );
+    cx.simulate_click(marker, Modifiers::default());
+    cx.run_until_parked();
+    let focused = bounds(cx, 1);
+    assert!(focused.size.width > entry.size.width * 3.9);
+    for i in 0..2 {
+        let box_ = bounds(cx, i);
+        let id = if i == 0 {
+            "compare-pane-0"
+        } else {
+            "compare-pane-1"
+        };
+        let mid = cx.debug_bounds(id).unwrap().center();
+        assert!(f32::from(box_.left() + box_.size.width * (4. / 32.) - mid.x).abs() < 1.);
+        assert!(f32::from(box_.top() + box_.size.height * (8.5 / 16.) - mid.y).abs() < 1.);
+    }
+    click(cx, "compare-seams");
+    assert_eq!(bounds(cx, 1), focused);
+    click(cx, "compare-zoom-1");
+    cx.simulate_click(marker, Modifiers::default());
+    cx.run_until_parked();
+    assert_eq!(bounds(cx, 1), entry);
+    click(cx, "compare-seams");
+    let from = bounds(cx, 1);
+    let pt = gpui::point(from.right(), from.bottom());
+    let end = gpui::point(pt.x - px(40.), pt.y + px(23.));
+    cx.simulate_mouse_down(pt, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_move(end, Some(MouseButton::Left), Modifiers::default());
+    cx.simulate_mouse_up(end, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    let resized = bounds(cx, 1);
+    assert!(resized.size.width < from.size.width && resized.size.height > from.size.height);
+    assert_eq!(resized.origin, from.origin);
+    assert_eq!(bounds(cx, 0).size, resized.size);
+    click(cx, "compare-zoom-4");
+    let zoomed = bounds(cx, 0);
+    assert!(zoomed.size.width > resized.size.width * 2.);
+    let pt = cx.debug_bounds("compare-pane-0").unwrap().center();
+    let end = gpui::point(pt.x + px(32.), pt.y - px(25.));
+    let right = bounds(cx, 1);
+    cx.simulate_mouse_down(pt, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_move(end, Some(MouseButton::Left), Modifiers::default());
+    cx.simulate_mouse_up(end, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    assert_eq!(bounds(cx, 0).origin.x - zoomed.origin.x, px(32.));
+    assert_eq!(bounds(cx, 1).origin.y - right.origin.y, px(-25.));
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert_eq!(raw(cx), original_grid);
+    assert_eq!(changes(cx), expected);
+    click(cx, "grid-compare");
+    click(cx, "compare-use-1");
+    assert_eq!(changes(cx)[2], (2, [4, 4, 8, 8]));
+    editor.read_with(cx, |s, _| assert!(s.adjusting_grid()));
+    click(cx, "cancel-library-input");
+    click(cx, "grid-reset-2");
+    click(cx, "grid-mark-3");
+    click(cx, "grid-adjust-2");
+    click(cx, "grid-choice-0");
+    editor.read_with(cx, |s, _| assert!(!s.adjusting_grid()));
+    assert_eq!(changes(cx)[2], (2, [2, 2, 12, 12]));
+    assert_eq!(fs::read_to_string(&registry).unwrap(), original);
+    click(cx, "grid-reset-2");
+    click(cx, "grid-mark-3");
+    click(cx, "grid-mark-1");
+    assert_eq!(changes(cx).len(), 1);
+    click(cx, "grid-mark-1");
+    click(cx, "grids-review");
+    click(cx, "grid-adjust-2");
+    editor.update_in(cx, |s, _, cx| {
+        s.value.update(cx, |v, cx| v.set("1,1,12,12".into(), cx))
+    });
+    cx.run_until_parked();
+    click(cx, "grid-choice-0");
+    assert_eq!(changes(cx), expected);
+    editor.read_with(cx, |s, cx| {
+        assert_eq!(s.value.read(cx).content.as_ref(), "1,1,12,12")
+    });
+    click(cx, "grid-apply-next");
+    editor.read_with(cx, |s, _| assert!(s.adjusting_grid()));
+    click(cx, "cancel-library-input");
+    click(cx, "grids-review");
+    click(cx, "grids-match");
+    assert_eq!(changes(cx)[2], (2, [1, 1, 12, 12]));
+    click(cx, "grid-reset-2");
+    assert_eq!(changes(cx), expected);
+    click(cx, "grids-cancel");
+    assert_eq!(fs::read_to_string(&registry).unwrap(), original);
+    start(cx);
+    editor.read_with(cx, |s, _| {
+        NineLibrary::load(&s.ws)
+            .unwrap()
+            .save(
+                &s.ws,
+                "alias",
+                NinePreset {
+                    insets: [2; 4],
+                    reference: None,
+                },
+            )
+            .unwrap()
+    });
+    click(cx, "grids-resume");
+    editor.read_with(cx, |s, _| {
+        assert!(s.checkpoint_message().contains("预设库"))
+    });
+    assert_eq!(changes(cx), expected);
+    click(cx, "grids-save");
+    assert_eq!(fs::read_to_string(&registry).unwrap(), original);
+    click(cx, "grids-match");
+    click(cx, "grids-save");
+    let xml = fs::read_to_string(&registry).unwrap();
+    assert_eq!(xml.matches("scale9grid=").count(), 2);
+    assert!(xml.contains("2,2,4,4") && xml.contains("4,4,8,8"));
+}
+#[gpui::test]
+#[ignore = "requires Builder UI"]
+async fn batch_grid_window(cx: &mut gpui::TestAppContext) {
+    let temp = tempfile::tempdir().unwrap();
+    let assets = temp.path().join("assets/Basic");
+    fs::create_dir_all(&assets).unwrap();
+    let registry = assets.join("package.xml");
+    let original = r#"<packageDescription id="abcdefgh"><resources><image id="a" name="a.png" path="/"/><image id="b" name="b.png" path="/"/><image id="c" name="c.png" path="/"/></resources></packageDescription>"#;
+    fs::write(&registry, original).unwrap();
+    let make = |name: &str, x: u8| {
+        image::RgbaImage::from_pixel(16, 12, image::Rgba([x, 5, 89, 255]))
+            .save(assets.join(name))
+            .unwrap();
+    };
+    for name in ["a.png", "b.png", "c.png"] {
+        make(name, 20);
+    }
+    let project = fgui_model::Project::open(temp.path())
+        .unwrap()
+        .with_journal_dir(temp.path().join("logs"));
+    let (editor, cx) =
+        cx.add_window_view(|window, cx| Editor::new(Workspace::editor(project), window, cx));
+    cx.simulate_resize(size(px(1320.), px(800.)));
+    cx.run_until_parked();
+    let click = |cx: &mut gpui::VisualTestContext, id: &'static str| {
+        let pt = cx
+            .debug_bounds(id)
+            .unwrap_or_else(|| panic!("missing {id}"))
+            .center();
+        cx.simulate_click(pt, Modifiers::default());
+        cx.run_until_parked();
+    };
+    let start = |cx: &mut gpui::VisualTestContext| {
+        editor.update_in(cx, |v, _, cx| {
+            v.ws.set_split_library(true);
+            v.reveal_resource(0, cx);
+            v.ws.split_library.as_mut().unwrap().select_all(true);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let at = cx.debug_bounds("file-0").unwrap().center();
+        cx.simulate_mouse_move(at, None, Modifiers::default());
+        cx.simulate_mouse_down(at, MouseButton::Right, Modifiers::default());
+        cx.simulate_mouse_up(at, MouseButton::Right, Modifiers::default());
+        cx.run_until_parked();
+        click(cx, "context-batch-grid");
+    };
+    start(cx);
+    let changes =
+        |cx: &mut gpui::VisualTestContext| editor.read_with(cx, |v, cx| v.grid_changes(cx));
+    assert_eq!(changes(cx).len(), 3);
+    assert_eq!(changes(cx)[0].1, [2, 2, 12, 8]);
+    click(cx, "nine-library");
+    editor.update_in(cx, |s, _, cx| {
+        s.nine_preset_name()
+            .update(cx, |f, cx| f.set("八角底板".into(), cx))
+    });
+    cx.run_until_parked();
+    click(cx, "nine-mode-true");
+    click(cx, "nine-store");
+    click(cx, "nine-back");
+    editor.read_with(cx, |s, _| {
+        let mut lib = crate::workspace::NineLibrary::load(&s.ws).unwrap();
+        let pr = lib.0["八角底板"];
+        assert_eq!(pr.reference, Some([16, 12]));
+        assert!(lib.save(&s.ws, "八角底板", pr).is_err());
+    });
+    click(cx, "nine-library");
+    assert!(cx.debug_bounds("nine-thumb-0-false").is_some());
+    assert!(cx.debug_bounds("nine-thumb-0-true").is_some());
+    assert_eq!(changes(cx)[0].1, [2, 2, 12, 8]);
+    click(cx, "nine-best");
+    assert_eq!(fs::read_to_string(&registry).unwrap(), original);
+    assert_eq!(changes(cx)[0].1, [2, 2, 12, 8]);
+    click(cx, "grids-true");
+    assert_eq!(changes(cx)[0].1[2..], [1, 1]);
+    click(cx, "grids-cancel");
+    assert_eq!(fs::read_to_string(&registry).unwrap(), original);
+    start(cx);
+    click(cx, "grid-mark-1");
+    let input = |cx: &mut gpui::VisualTestContext, raw: &str| {
+        editor.update_in(cx, |s, _, cx| {
+            s.value.update(cx, |v, cx| v.set(raw.into(), cx))
+        });
+        cx.run_until_parked();
+    };
+    let current = |cx: &mut gpui::VisualTestContext| {
+        editor.read_with(cx, |s, cx| s.value.read(cx).content.to_string())
+    };
+    click(cx, "grid-original-0");
+    click(cx, "grid-pending");
+    input(cx, "1,2,11,7");
+    click(cx, "grid-next");
+    assert_eq!(current(cx), "1,2,11,7");
+    input(cx, "15,2,5,8");
+    click(cx, "grid-apply-next");
+    assert_eq!(current(cx), "15,2,5,8");
+    assert_eq!(changes(cx)[0].1, [2, 2, 12, 8]);
+    input(cx, "1,2,11,7");
+    cx.simulate_keystrokes("ctrl-enter");
+    cx.run_until_parked();
+    assert_eq!(current(cx), "2,2,12,8");
+    assert_eq!(changes(cx)[0].1, [1, 2, 11, 7]);
+    click(cx, "grid-pending");
+    cx.simulate_keystrokes("pageup");
+    cx.run_until_parked();
+    assert_eq!(current(cx), "1,2,11,7");
+    cx.simulate_keystrokes("pagedown");
+    cx.run_until_parked();
+    assert_eq!(current(cx), "2,2,12,8");
+    click(cx, "grid-pending");
+    input(cx, "3,1,9,9");
+    click(cx, "grid-apply-next");
+    assert_eq!(changes(cx), vec![(0, [1, 2, 11, 7]), (2, [3, 1, 9, 9])]);
+    editor.read_with(cx, |s, _| assert!(!s.adjusting_grid()));
+    assert_eq!(fs::read_to_string(&registry).unwrap(), original);
+    click(cx, "grid-reset-2");
+    click(cx, "grid-reset-0");
+    click(cx, "grid-original-0");
+    input(cx, "1,2,11,7");
+    click(cx, "apply-library-input");
+    assert_eq!(changes(cx), vec![(0, [1, 2, 11, 7]), (2, [2, 2, 12, 8])]);
+    click(cx, "grids-true");
+    assert_eq!(changes(cx)[0].1, [1, 2, 11, 7]);
+    click(cx, "grids-false");
+    click(cx, "nine-library");
+    click(cx, "nine-load-0");
+    assert_eq!(changes(cx)[0].1, [1, 2, 11, 7]);
+    click(cx, "grid-stretched-0");
+    input(cx, "2,1,6,5");
+    click(cx, "cancel-library-input");
+    assert_eq!(changes(cx)[0].1, [1, 2, 11, 7]);
+    click(cx, "grid-adjust-2");
+    input(cx, "3,1,9,9");
+    click(cx, "apply-library-input");
+    click(cx, "grid-reset-2");
+    assert_eq!(changes(cx)[1].1, [2, 2, 12, 8]);
+    assert_eq!(fs::read_to_string(&registry).unwrap(), original);
+
+    assert_eq!(changes(cx).len(), 2);
+    make("c.png", 80);
+    click(cx, "grids-save");
+    assert_eq!(fs::read_to_string(&registry).unwrap(), original);
+    make("c.png", 20);
+    click(cx, "grids-save");
+    editor.read_with(cx, |v, _| {
+        assert!(v.batch_grids.is_none(), "{}", v.status);
+        assert!(!v.ws.any_dirty());
+    });
+    let fresh = fgui_model::Project::open(temp.path()).unwrap();
+    let pkg = fresh.package("Basic").unwrap();
+    for id in ["a", "b", "c"] {
+        assert_eq!(
+            pkg.resource_by_id(id).unwrap().scale9,
+            match id {
+                "a" => Some([1, 2, 11, 7]),
+                "b" => None,
+                _ => Some([2, 2, 12, 8]),
+            }
+        );
+    }
+}
+#[gpui::test]
+#[ignore = "requires Builder UI"]
+async fn nine_slice_window(cx: &mut gpui::TestAppContext) {
+    let temp = tempfile::tempdir().unwrap();
+    let assets = temp.path().join("assets/Basic");
+    fs::create_dir_all(&assets).unwrap();
+    let registry = assets.join("package.xml");
+    let original = r#"<packageDescription id="abcdefgh"><resources><component id="a1" name="A.xml" path="/"/><image id="i1" name="frame.png" path="/"/><image id="i2" name="large.png" path="/"/></resources></packageDescription>"#;
+    fs::write(&registry, original).unwrap();
+    fs::write(
+        assets.join("A.xml"),
+        r#"<component size="80,80"><displayList/></component>"#,
+    )
+    .unwrap();
+    image::RgbaImage::from_fn(30, 30, |x, y| image::Rgba([x as u8, y as u8, 32, 255]))
+        .save(assets.join("frame.png"))
+        .unwrap();
+    image::RgbaImage::new(48, 50)
+        .save(assets.join("large.png"))
+        .unwrap();
+    let project = fgui_model::Project::open(temp.path())
+        .unwrap()
+        .with_journal_dir(temp.path().join("logs"));
+    let (editor, cx) = cx.add_window_view(|window, cx| {
+        let mut v = Editor::new(Workspace::new(project), window, cx);
+        v.ws.set_split_library(false);
+        v.reveal_resource(0, cx);
+        v
+    });
+    cx.simulate_resize(size(px(1320.), px(800.)));
+    cx.run_until_parked();
+    let click = |cx: &mut gpui::VisualTestContext, id: &'static str| {
+        let pos = cx
+            .debug_bounds(id)
+            .unwrap_or_else(|| panic!("missing {id}"))
+            .center();
+        cx.simulate_click(pos, Modifiers::default());
+        cx.run_until_parked();
+    };
+    click(cx, "library-Basic/frame.png");
+    click(cx, "edit-nine");
+    click(cx, "nine-九宫格");
+    let a = cx.debug_bounds("nine-source").unwrap();
+    let step = (a.size.width.min(a.size.height) - px(32.)) / 30.;
+    let c = a.center();
+    for (x, y, dx, dy, expected) in [
+        (-5., 0., -3., 0., "7,10,13,10"),
+        (0., -5., 0., -2., "7,8,13,12"),
+        (5., 0., 4., 0., "7,8,17,12"),
+        (0., 5., 0., 3., "7,8,17,15"),
+    ] {
+        let pos = c + point(step * x, step * y);
+        let end = pos + point(step * dx, step * dy);
+        cx.simulate_mouse_down(pos, MouseButton::Left, Modifiers::default());
+        cx.run_until_parked();
+        cx.simulate_mouse_move(end, Some(MouseButton::Left), Modifiers::default());
+        cx.simulate_mouse_up(end, MouseButton::Left, Modifiers::default());
+        cx.run_until_parked();
+        editor.read_with(cx, |s, cx| {
+            assert_eq!(s.value.read(cx).content.as_ref(), expected)
+        });
+    }
+    let raw = |cx: &mut gpui::VisualTestContext| {
+        editor.read_with(cx, |s, cx| s.value.read(cx).content.to_string())
+    };
+    for k in 0..4 {
+        click(cx, "stretch-双向");
+        let (corners, _) = editor.read_with(cx, |s, _| s.preview_corners());
+        let start = corners[k];
+        let end = start
+            + point(
+                px(if k & 1 == 0 { 48. } else { -48. }),
+                px(if k & 2 == 0 { 17. } else { -17. }),
+            );
+        cx.simulate_mouse_down(start, MouseButton::Left, Modifiers::default());
+        cx.run_until_parked();
+        cx.simulate_mouse_move(end, Some(MouseButton::Left), Modifiers::default());
+        cx.run_until_parked();
+        cx.simulate_mouse_up(end, MouseButton::Left, Modifiers::default());
+        cx.run_until_parked();
+        let (after, target) = editor.read_with(cx, |s, _| s.preview_corners());
+        assert!(
+            target[0] > 0 && target[0] < target[1] && target[1] < 60,
+            "{k} {target:?}"
+        );
+        let fixed = k ^ 3;
+        assert!(
+            f32::from(after[fixed].x - corners[fixed].x).abs() < 0.1
+                && f32::from(after[fixed].y - corners[fixed].y).abs() < 0.1
+        );
+        assert_eq!(raw(cx), "7,8,17,15");
+    }
+    editor.update_in(cx, |s, _, cx| {
+        s.preview_input()
+            .update(cx, |f, cx| f.set("111,48".into(), cx))
+    });
+    cx.run_until_parked();
+    let (corners, _) = editor.read_with(cx, |s, _| s.preview_corners());
+    let span = corners[3] - corners[0];
+    assert!((f32::from(span.x) / f32::from(span.y) - 111. / 48.).abs() < 0.01);
+    click(cx, "nine-copy");
+    click(cx, "nine-sym-0");
+    click(cx, "nine-sym-1");
+    assert_eq!(raw(cx), "7,8,16,14");
+    click(cx, "nine-suggest");
+    assert_ne!(raw(cx), "7,8,16,14");
+    click(cx, "nine-paste");
+    assert_eq!(raw(cx), "7,8,17,15");
+    click(cx, "stretch-横向");
+    click(cx, "stretch-纵向");
+    click(cx, "cancel-library-input");
+    assert_eq!(fs::read_to_string(&registry).unwrap(), original);
+    click(cx, "edit-nine");
+    let input = |cx: &mut gpui::VisualTestContext, text: &str| {
+        editor.update_in(cx, |v, _, cx| {
+            v.value.update(cx, |f, cx| f.set(text.into(), cx))
+        });
+        cx.run_until_parked();
+    };
+    input(cx, "28,2,5,8");
+    click(cx, "apply-library-input");
+    assert_eq!(fs::read_to_string(&registry).unwrap(), original);
+    input(cx, "2,4,20,16");
+    click(cx, "nine-library");
+    editor.update_in(cx, |s, _, cx| {
+        s.nine_preset_name()
+            .update(cx, |f, cx| f.set("比例".into(), cx))
+    });
+    cx.run_until_parked();
+    click(cx, "nine-mode-true");
+    click(cx, "nine-store");
+    click(cx, "nine-back");
+    assert_eq!(fs::read_to_string(&registry).unwrap(), original);
+    click(cx, "nine-copy");
+    click(cx, "apply-library-input");
+    editor.read_with(cx, |s, _| {
+        assert!(s.editing.is_none(), "{}", s.status);
+        assert!(!s.ws.any_dirty());
+    });
+    let saved = fgui_model::Project::open(temp.path()).unwrap();
+    assert_eq!(
+        saved
+            .package("Basic")
+            .unwrap()
+            .resource_by_id("i1")
+            .unwrap()
+            .scale9,
+        Some([2, 4, 20, 16])
+    );
+    click(cx, "library-Basic/large.png");
+    click(cx, "edit-nine");
+    click(cx, "nine-library");
+    assert!(cx.debug_bounds("nine-thumb-0-true").is_some());
+    let before_load = fs::read(&registry).unwrap();
+    click(cx, "nine-load-0");
+    assert_eq!(fs::read(&registry).unwrap(), before_load);
+    assert_eq!(raw(cx), "3,7,32,26");
+    click(cx, "nine-paste");
+    assert_eq!(raw(cx), "2,4,38,36");
+    click(cx, "cancel-library-input");
+}
+#[gpui::test]
+#[ignore = "requires Builder UI"]
+async fn resource_dock_window(cx: &mut gpui::TestAppContext) {
+    let temp = tempfile::tempdir().unwrap();
+    let assets = temp.path().join("assets/Basic");
+    fs::create_dir_all(&assets).unwrap();
+    fs::write(assets.join("package.xml"),r#"<packageDescription id="abcdefgh"><resources><component id="a1" name="A.xml" path="/"/><image id="i1" name="sample.png" path="/" scale="9grid" scale9grid="2,2,4,3"/><font id="f1" name="sample.fnt" path="/"/><movieclip id="m1" name="sample.jta" path="/"/></resources></packageDescription>"#).unwrap();
+    fs::write(
+        assets.join("A.xml"),
+        r#"<component size="80,80"><displayList/></component>"#,
+    )
+    .unwrap();
+    let mut pixels = image::RgbaImage::from_pixel(9, 7, image::Rgba([11, 23, 98, 255]));
+    pixels.put_pixel(4, 3, image::Rgba([41, 84, 197, 128]));
+    pixels.save(assets.join("sample.png")).unwrap();
+    fs::write(assets.join("sample.fnt"),"info creator=UIBuilder size=10 colored=true\ncommon lineHeight=10\nchar id=48 img=i1 x=0 y=0 width=8 height=10 xoffset=0 yoffset=0 xadvance=9\n").unwrap();
+    let mut jta = b"\0\x05yytou\0\0\0f".to_vec();
+    jta.extend([10, 0, 0, 0, 0, 0, 0, 0, 0, 9, 0, 7, 1, 0, 0, 0, 2]);
+    for row in [[0i16, 0, 0, 9, 7, 0], [0, 0, 0, 0, 0, -1]] {
+        jta.extend(row.into_iter().flat_map(i16::to_be_bytes));
+    }
+    let png = fs::read(assets.join("sample.png")).unwrap();
+    jta.extend([0, 1]);
+    jta.extend((png.len() as i32).to_be_bytes());
+    jta.extend(png);
+    fs::write(assets.join("sample.jta"), jta).unwrap();
+    let project = fgui_model::Project::open(temp.path())
+        .unwrap()
+        .with_journal_dir(temp.path().join("logs"));
+    let (editor, cx) = cx.add_window_view(|window, cx| {
+        let mut v = Editor::new(Workspace::new(project), window, cx);
+        v.ws.set_split_library(false);
+        v.reveal_resource(0, cx);
+        v
+    });
+    cx.simulate_resize(size(px(1320.), px(800.)));
+    cx.run_until_parked();
+    let click = |cx: &mut gpui::VisualTestContext, id: &'static str| {
+        let pos = cx
+            .debug_bounds(id)
+            .unwrap_or_else(|| panic!("missing {id}"))
+            .center();
+        cx.simulate_click(pos, Modifiers::default());
+        cx.run_until_parked();
+    };
+    for (row, id) in [
+        ("library-Basic/sample.png", "dock-sample.png"),
+        ("library-Basic/sample.fnt", "dock-sample.fnt"),
+        ("library-Basic/sample.jta", "dock-sample.jta"),
+    ] {
+        click(cx, row);
+        if id == "dock-sample.png" {
+            let gpui::ImageSource::Resource(resource) =
+                gpui::ImageSource::from(assets.join("sample.png"))
+            else {
+                unreachable!()
+            };
+            cx.update(|window, cx| {
+                let decoded = window
+                    .get_asset::<gpui::ImgResourceLoader>(&resource, cx)
+                    .expect("dock did not request image")
+                    .unwrap();
+                assert_eq!(&decoded.as_bytes(0).unwrap()[..4], &[98, 23, 11, 255]);
+            });
+            let area = cx.debug_bounds("dock-viewport").unwrap();
+            let center = area.center();
+            let read =
+                |cx: &mut gpui::VisualTestContext, pos: Point<Pixels>, expected: &'static str| {
+                    cx.simulate_mouse_move(pos, None, Modifiers::default());
+                    cx.run_until_parked();
+                    assert_eq!(
+                        crate::desktop::resource_preview::inspect::pixels::reading(),
+                        expected
+                    );
+                };
+            editor.read_with(cx, |v, _| {
+                let e = &v.ws.entries[v.project_tools.selected.unwrap()];
+                assert_eq!(
+                    v.ws.project.packages[e.package].info.resources[e.resource].scale9,
+                    Some([2, 2, 4, 3])
+                );
+            });
+            assert!(
+                cx.debug_bounds("image-native").is_some(),
+                "no inspector after decode"
+            );
+            click(cx, "image-grid");
+            click(cx, "image-alpha");
+            click(cx, "image-native");
+            let native = point((center.x - px(4.5)).round(), (center.y - px(3.5)).round());
+            read(
+                cx,
+                native + point(px(4.5), px(3.5)),
+                "(4,3)  RGBA 41,84,197,128",
+            );
+            read(
+                cx,
+                native + point(px(5.5), px(3.5)),
+                "(5,3)  RGBA 11,23,98,255",
+            );
+            read(cx, native + point(px(9.5), px(3.5)), "边界 (0,0)  9 × 7");
+            click(cx, "dock-fit");
+            let shift = area.size.height / 7.;
+            let start = center + point(shift, -shift);
+            read(cx, start, "(5,2)  RGBA 11,23,98,255");
+            cx.simulate_event(gpui::ScrollWheelEvent {
+                position: start,
+                delta: gpui::ScrollDelta::Pixels(point(px(0.), px(120.))),
+                ..Default::default()
+            });
+            cx.run_until_parked();
+            read(cx, start, "(5,2)  RGBA 11,23,98,255");
+            let end = start + point(shift * 2., px(0.));
+            cx.simulate_mouse_down(start, MouseButton::Left, Modifiers::default());
+            cx.run_until_parked();
+            cx.simulate_mouse_move(end, Some(MouseButton::Left), Modifiers::default());
+            cx.simulate_mouse_up(end, MouseButton::Left, Modifiers::default());
+            cx.run_until_parked();
+            read(cx, start, "(4,2)  RGBA 11,23,98,255");
+            click(cx, "dock-bg");
+            read(cx, start, "(4,2)  RGBA 11,23,98,255");
+            cx.simulate_event(MouseDownEvent {
+                position: start,
+                button: MouseButton::Left,
+                click_count: 2,
+                ..Default::default()
+            });
+            cx.simulate_mouse_up(start, MouseButton::Left, Modifiers::default());
+            cx.run_until_parked();
+            read(cx, start, "(5,2)  RGBA 11,23,98,255");
+        }
+        if id == "dock-sample.fnt" {
+            assert!(cx.debug_bounds("sample-ink").is_some());
+        }
+        let bounds = cx
+            .debug_bounds(id)
+            .unwrap_or_else(|| panic!("missing {id}"));
+        assert!(bounds.size.width > px(0.) && bounds.size.height > px(0.));
+        editor.read_with(cx, |v, _| {
+            assert!(v.movie.is_none() && v.font_panel.is_none());
+            assert_eq!(v.ws.doc().unwrap().entry, 0);
+            assert!(!v.ws.any_dirty());
+        });
+    }
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(110));
+    cx.run_until_parked();
+    assert!(
+        cx.debug_bounds("sample-frame-1").is_some(),
+        "movie must advance"
+    );
+    click(cx, "dock-play");
+    let stamp = |cx: &mut gpui::VisualTestContext| {
+        cx.update(|w, cx| redraw(w, cx));
+        crate::desktop::resource_preview::last_frame()
+    };
+    assert_eq!(stamp(cx), Some(1));
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(130));
+    cx.run_until_parked();
+    assert_eq!(stamp(cx), Some(1));
+    click(cx, "dock-next");
+    assert_eq!(stamp(cx), Some(0));
+    click(cx, "dock-prev");
+    assert_eq!(stamp(cx), Some(1));
+    click(cx, "dock-play");
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(110));
+    cx.run_until_parked();
+    assert_eq!(stamp(cx), Some(0));
+    click(cx, "reveal-tree-abcdefgha1");
+    editor.read_with(cx, |v, _| {
+        assert!(v.preview.frame.is_some());
+        assert_eq!(v.project_tools.selected, Some(0));
+    });
+}
+
+#[gpui::test]
+#[ignore = "requires Builder UI"]
+async fn resource_component_hover_window(cx: &mut gpui::TestAppContext) {
+    use crate::desktop::pointer::take_preview_paints;
+    let temp = tempfile::tempdir().unwrap();
+    let (editor, cx) = navigation_fixture(&temp, cx);
+    for split in [false, true] {
+        editor.update_in(cx, |v, _, cx| {
+            let i = v.ws.doc().unwrap().entry;
+            v.ws.set_split_library(split);
+            v.reveal_resource(i, cx);
+        });
+        cx.run_until_parked();
+        let pos = cx
+            .debug_bounds(if split {
+                "file-0"
+            } else {
+                "library-Basic/A.xml"
+            })
+            .expect("A row")
+            .center();
+        let next = cx
+            .debug_bounds(if split {
+                "file-1"
+            } else {
+                "library-Basic/B.xml"
+            })
+            .expect("B row")
+            .center();
+        let dwell = |cx: &mut gpui::VisualTestContext, pos: Point<Pixels>| {
+            cx.simulate_mouse_move(pos, None, Modifiers::default());
+            cx.run_until_parked();
+            cx.executor()
+                .advance_clock(std::time::Duration::from_millis(850));
+            cx.run_until_parked();
+            take_preview_paints();
+            cx.update(|w, cx| redraw(w, cx));
+            take_preview_paints()
+        };
+        assert_eq!(dwell(cx, pos), ["A.xml"]);
+        for shift in [true, false] {
+            cx.simulate_event(gpui::ModifiersChangedEvent {
+                modifiers: Modifiers {
+                    shift,
+                    ..Default::default()
+                },
+                ..Default::default()
+            });
+            cx.run_until_parked();
+            cx.executor()
+                .advance_clock(std::time::Duration::from_millis(50));
+            cx.run_until_parked();
+            let h = cx
+                .debug_bounds("preview-A.xml")
+                .expect("hover card")
+                .size
+                .height;
+            assert_eq!(h, px(if shift { 288. } else { 144. }), "live Shift resize");
+        }
+        cx.simulate_mouse_down(pos, MouseButton::Right, Modifiers::default());
+        cx.simulate_mouse_up(pos, MouseButton::Right, Modifiers::default());
+        cx.run_until_parked();
+        assert!(dwell(cx, pos).is_empty());
+        assert!(dwell(cx, next).is_empty());
+        editor.read_with(cx, |v, _| assert!(v.popup.is_some()));
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        assert_eq!(dwell(cx, next), ["B.xml"]);
+        editor.read_with(cx, |v, _| {
+            assert!(!v.ws.any_dirty());
+            assert_eq!(v.ws.tabs.len(), 1);
+        });
+    }
+}
+#[gpui::test]
+#[ignore = "requires Builder UI"]
+async fn theme_mapping_window(cx: &mut gpui::TestAppContext) {
+    use crate::workspace::ThemeExceptions;
+    let temp = tempfile::tempdir().unwrap();
+    let (editor, cx) = navigation_fixture(&temp, cx);
+    let path = temp.path().join("foreign.json");
+    let data = serde_json::json!({"format":"rea.theme.v1","name":"异包映射","rules":[{"from":"#FFFFFF","to":"#0000FF","attribute":"fillColor"}],"exceptions":[{"package":"oldpkg","component":"oldcomp","object":"oldbase","attribute":"fillColor","componentPath":"Legacy/A.xml","objectName":"base","objectKind":"graph"},{"package":"oldpkg","component":"oldcomp","object":"other","attribute":"fillColor","componentPath":"Legacy/A.xml","objectName":"tail","objectKind":"graph"}]});
+    fs::write(&path, data.to_string()).unwrap();
+    editor.update_in(cx, |v, w, _| w.focus(&v.canvas_focus));
+    cx.run_until_parked();
+    let click = |cx: &mut gpui::VisualTestContext, id: &'static str| {
+        let pos = cx
+            .debug_bounds(id)
+            .unwrap_or_else(|| panic!("missing {id}"))
+            .center();
+        cx.simulate_click(pos, Modifiers::default());
+        cx.run_until_parked();
+    };
+    cx.simulate_keystrokes("shift-c");
+    cx.run_until_parked();
+    click(cx, "theme-library");
+    editor.update_in(cx, |v, _, cx| v.review_theme_file(&path, cx));
+    cx.run_until_parked();
+    click(cx, "map-0-0");
+    click(cx, "map-1-0");
+    click(cx, "map-1-0");
+    editor.read_with(cx, |v, _| {
+        assert_eq!(ThemeExceptions::load(&v.ws).unwrap().entries().count(), 0)
+    });
+    click(cx, "import-confirm");
+    editor.read_with(cx, |v, _| {
+        let ws = &v.ws;
+        let ex = ThemeExceptions::load(ws).unwrap();
+        assert_eq!(ex.entries().count(), 1);
+        assert!(ex.contains(
+            "异包映射",
+            &ThemeExceptions::key(ws, ws.doc().unwrap().entry, "base", "fillColor")
+        ));
+        assert!(!ws.any_dirty());
+    });
+}
+#[gpui::test]
+#[ignore = "requires Builder UI"]
+async fn theme_transfer_rules_only_window(cx: &mut gpui::TestAppContext) {
+    use crate::workspace::{ThemeExceptions, ThemeLibrary};
+    let source = tempfile::tempdir().unwrap();
+    let dest = tempfile::tempdir().unwrap();
+    let json = source.path().join("theme.json");
+    let (editor, cx) = navigation_fixture(&dest, cx);
+    let data = serde_json::json!({"format":"rea.theme.v1","name":"异地主题","rules":[{"from":"#FFFFFF","to":"#800A45FE","attribute":"fillColor"}],"exceptions":[{"package":"abcdefgh","component":"a1","object":"base","attribute":"fillColor"},{"package":"foreign","component":"missing","object":"base","attribute":"fillColor"}]});
+    fs::write(&json, data.to_string()).unwrap();
+    let xml = dest.path().join("assets/Basic/A.xml");
+    let before = fs::read(&xml).unwrap();
+    editor.update_in(cx, |v, w, _| w.focus(&v.canvas_focus));
+    cx.run_until_parked();
+    let click = |cx: &mut gpui::VisualTestContext, id: &'static str| {
+        let pos = cx
+            .debug_bounds(id)
+            .unwrap_or_else(|| panic!("missing {id}"))
+            .center();
+        cx.simulate_click(pos, Modifiers::default());
+        cx.run_until_parked();
+    };
+    cx.simulate_keystrokes("shift-c");
+    cx.run_until_parked();
+    click(cx, "theme-library");
+    let preview = |cx: &mut gpui::VisualTestContext| {
+        editor.update_in(cx, |v, _, cx| v.review_theme_file(&json, cx));
+        cx.run_until_parked();
+    };
+    preview(cx);
+    click(cx, "import-cancel");
+    editor.read_with(cx, |v, _| {
+        assert_eq!(ThemeLibrary::load(&v.ws).unwrap().entries().count(), 0);
+        assert_eq!(ThemeExceptions::load(&v.ws).unwrap().entries().count(), 0);
+    });
+    preview(cx);
+    click(cx, "import-toggle");
+    click(cx, "import-confirm");
+    editor.read_with(cx, |v, _| {
+        let saved = ThemeLibrary::load(&v.ws).unwrap();
+        let (name, rules) = saved.entries().next().unwrap();
+        assert_eq!(name, "异地主题");
+        assert_eq!(rules[0].2, [10, 69, 254, 128]);
+        assert_eq!(ThemeExceptions::load(&v.ws).unwrap().entries().count(), 0);
+        assert!(!v.ws.any_dirty());
+        assert_eq!(fs::read(&xml).unwrap(), before);
+    });
+}
+#[gpui::test]
+#[ignore = "requires Builder UI"]
+async fn theme_transfer_window(cx: &mut gpui::TestAppContext) {
+    use crate::workspace::{ThemeExceptions, ThemeLibrary};
+    let temp = tempfile::tempdir().unwrap();
+    let (editor, cx) = navigation_fixture(&temp, cx);
+    editor.update_in(cx, |v, w, cx| {
+        let ws = &v.ws;
+        let a = ws.doc().unwrap().entry;
+        ThemeLibrary::load(ws)
+            .unwrap()
+            .save(
+                ws,
+                "暮蓝",
+                vec![([255; 4], Some("fillColor".into()), [0, 0, 255, 128])],
+            )
+            .unwrap();
+        ThemeExceptions::load(ws)
+            .unwrap()
+            .update(
+                ws,
+                "暮蓝",
+                ["base", "deleted"]
+                    .into_iter()
+                    .map(|id| (ThemeExceptions::key(ws, a, id, "fillColor"), true)),
+            )
+            .unwrap();
+        w.focus(&v.canvas_focus);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let click = |cx: &mut gpui::VisualTestContext, id: &'static str| {
+        let pos = cx.debug_bounds(id).unwrap().center();
+        cx.simulate_click(pos, Modifiers::default());
+        cx.run_until_parked();
+    };
+    cx.simulate_keystrokes("shift-c");
+    cx.run_until_parked();
+    click(cx, "theme-library");
+    let name = editor.update_in(cx, |v, _, cx| v.test_theme_transfer(temp.path(), cx));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("import-confirm").is_none());
+    name.update(cx, |f, cx| f.set("蓝色副本".into(), cx));
+    cx.run_until_parked();
+    click(cx, "import-confirm");
+    editor.read_with(cx, |v, _| {
+        let ws = &v.ws;
+        let lib = ThemeLibrary::load(ws).unwrap();
+        assert_eq!(lib.entries().count(), 2);
+        let ex = ThemeExceptions::load(ws).unwrap();
+        assert_eq!(ex.entries().filter(|(n, _)| *n == "蓝色副本").count(), 1);
+        assert_eq!(ex.entries().count(), 3);
+        assert!(!ws.any_dirty());
+    });
+}
+#[gpui::test]
+#[ignore = "requires Builder UI"]
+async fn theme_exception_manager_window(cx: &mut gpui::TestAppContext) {
+    use crate::workspace::ThemeExceptions;
+    let temp = tempfile::tempdir().unwrap();
+    let (editor, cx) = navigation_fixture(&temp, cx);
+    editor.update_in(cx, |v, w, cx| {
+        let ws = &v.ws;
+        let a = ws.doc().unwrap().entry;
+        let b = ws.entries.iter().position(|e| e.id == "b1").unwrap();
+        let mut saved = ThemeExceptions::load(ws).unwrap();
+        let keys = [
+            (a, "base", "fillColor"),
+            (a, "base", "lineColor"),
+            (a, "deleted", "color"),
+            (b, "fill", "fillColor"),
+        ];
+        saved
+            .update(
+                ws,
+                "暮蓝",
+                keys.into_iter()
+                    .map(|(entry, id, key)| (ThemeExceptions::key(ws, entry, id, key), true)),
+            )
+            .unwrap();
+        saved
+            .update(
+                ws,
+                "金",
+                std::iter::once((ThemeExceptions::key(ws, a, "tail", "fillColor"), true)),
+            )
+            .unwrap();
+        w.focus(&v.canvas_focus);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let click = |cx: &mut gpui::VisualTestContext, id: &'static str| {
+        let pos = cx
+            .debug_bounds(id)
+            .unwrap_or_else(|| panic!("missing {id}"))
+            .center();
+        cx.simulate_click(pos, Modifiers::default());
+        cx.run_until_parked();
+    };
+    cx.simulate_keystrokes("shift-c");
+    cx.run_until_parked();
+    click(cx, "theme-library");
+    click(cx, "theme-exceptions");
+    let query = editor.read_with(cx, |v, _| v.exception_search());
+    let search = |cx: &mut gpui::VisualTestContext, q: &str| {
+        query.update(cx, |f, cx| f.set(q.into(), cx));
+        cx.run_until_parked();
+    };
+    let count = |cx: &mut gpui::VisualTestContext| {
+        editor.read_with(cx, |v, _| {
+            ThemeExceptions::load(&v.ws).unwrap().entries().count()
+        })
+    };
+    click(cx, "except-invalid");
+    click(cx, "except-all");
+    click(cx, "except-restore");
+    assert_eq!(count(cx), 5);
+    click(cx, "except-restore");
+    assert_eq!(count(cx), 3);
+    click(cx, "except-invalid");
+    search(cx, "A.xml base 填充");
+    click(cx, "except-all");
+    search(cx, "暮蓝 fillColor");
+    click(cx, "except-all");
+    click(cx, "except-restore");
+    click(cx, "except-restore");
+    assert_eq!(count(cx), 1);
+    click(cx, "except-back");
+    editor.read_with(cx, |v, _| {
+        assert!(!v.ws.any_dirty());
+        let saved = ThemeExceptions::load(&v.ws).unwrap();
+        assert_eq!(saved.entries().next().unwrap().0, "金");
+    });
+}
+#[gpui::test]
+#[ignore = "requires Builder UI"]
+async fn skin_property_exclusion_window(cx: &mut gpui::TestAppContext) {
+    let temp = tempfile::tempdir().unwrap();
+    let (editor, cx) = navigation_fixture(&temp, cx);
+    let path = temp.path().join("assets/Basic/A.xml");
+    editor.update_in(cx, |v, w, cx| {
+        v.ws.select_only(0);
+        v.ws.save("lineColor", "#123456").unwrap();
+        v.ws.flush_tabs(&[v.ws.active]).unwrap();
+        let mut lib = crate::workspace::ThemeLibrary::load(&v.ws).unwrap();
+        lib.save(
+            &v.ws,
+            "区分填充和描边",
+            vec![
+                (
+                    [255, 255, 255, 255],
+                    Some("fillColor".into()),
+                    [0, 255, 255, 255],
+                ),
+                (
+                    [18, 52, 86, 255],
+                    Some("lineColor".into()),
+                    [255, 255, 0, 255],
+                ),
+            ],
+        )
+        .unwrap();
+        v.begin_skin(vec![v.ws.doc().unwrap().entry], w, cx);
+    });
+    cx.run_until_parked();
+    let before = fs::read_to_string(&path).unwrap();
+    let click = |cx: &mut gpui::VisualTestContext, id: &'static str| {
+        let pt = cx
+            .debug_bounds(id)
+            .unwrap_or_else(|| panic!("missing {id}"))
+            .center();
+        cx.simulate_click(pt, Modifiers::default());
+        cx.run_until_parked();
+    };
+    click(cx, "skin-scheme-0");
+    click(cx, "region-item-0");
+    if editor.read_with(cx, |v, _| v.skin_sources().len()) == 1 {
+        click(cx, "skin-trace-more");
+    }
+    editor.read_with(cx, |v, _| {
+        let lines = v.skin_sources();
+        assert_eq!(lines.len(), 2);
+        assert!(lines[1].1.ends_with("fillColor"), "{lines:?}");
+    });
+    click(cx, "skin-omit-1");
+    editor.read_with(cx, |v, _| {
+        assert_eq!(
+            v.skin_comparison().4,
+            1,
+            "omitting fill should leave the stroke; sources: {:?}",
+            v.skin_sources()
+        );
+        assert_eq!(v.skin_pixel(10, 10, 200), [255, 255, 255, 255]);
+        assert_eq!(v.skin_pixel(0, 10, 200), [0, 255, 255, 255]);
+        assert_eq!(v.skin_comparison().4, 1);
+        assert!(!v.ws.any_dirty());
+    });
+    click(cx, "skin-save-exceptions");
+    click(cx, "skin-cancel");
+    editor.update_in(cx, |v, w, cx| {
+        use crate::workspace::ThemeExceptions;
+        let ws = &v.ws;
+        let mut saved = ThemeExceptions::load(ws).unwrap();
+        let key = ThemeExceptions::key(ws, ws.doc().unwrap().entry, "base", "fillColor");
+        let b = ws.entries.iter().position(|e| e.id == "b1").unwrap();
+        let other = ThemeExceptions::key(ws, b, "fill", "fillColor");
+        assert!(saved.contains("区分填充和描边", &key));
+        assert!(!saved.contains("其他主题", &key));
+        let mut stale = saved.clone();
+        saved
+            .update(ws, "区分填充和描边", std::iter::once((other, true)))
+            .unwrap();
+        assert!(stale
+            .update(ws, "区分填充和描边", std::iter::once((key, false)))
+            .is_err());
+        w.focus(&v.canvas_focus);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.simulate_keystrokes("shift-c");
+    cx.run_until_parked();
+    click(cx, "theme-library");
+    click(cx, "theme-load-0");
+    editor.read_with(cx, |v, _| {
+        let frame = v.preview.live.as_ref().unwrap().frame.as_bytes(0).unwrap();
+        let i = 4 * (10 * 200 + 10);
+        let j = 4 * 10 * 200;
+        assert_eq!(&frame[i..i + 4], &[255, 255, 255, 255]);
+        assert_eq!(&frame[j..j + 4], &[0, 255, 255, 255]);
+        assert!(!v.ws.any_dirty());
+    });
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    let reopen = |cx: &mut gpui::VisualTestContext| {
+        editor.update_in(cx, |v, w, cx| {
+            assert!(!v.ws.any_dirty());
+            v.begin_skin(vec![v.ws.doc().unwrap().entry], w, cx);
+        });
+        cx.run_until_parked();
+        click(cx, "skin-scheme-0");
+    };
+    reopen(cx);
+    editor.read_with(cx, |v, _| {
+        assert_eq!(v.skin_comparison().4, 1);
+        assert_eq!(v.skin_pixel(10, 10, 200), [255, 255, 255, 255]);
+    });
+    click(cx, "skin-restore-1");
+    click(cx, "skin-save-exceptions");
+    click(cx, "skin-cancel");
+    reopen(cx);
+    editor.read_with(cx, |v, _| assert_eq!(v.skin_comparison().4, 2));
+    let project = fgui_model::Project::open(temp.path())
+        .unwrap()
+        .with_journal_dir(temp.path().join("logs"));
+    let reopened = Workspace::editor(project);
+    let saved = crate::workspace::ThemeExceptions::load(&reopened).unwrap();
+    let key = |id: &str, object: &str| {
+        crate::workspace::ThemeExceptions::key(
+            &reopened,
+            reopened.entries.iter().position(|e| e.id == id).unwrap(),
+            object,
+            "fillColor",
+        )
+    };
+    assert!(saved.contains("区分填充和描边", &key("b1", "fill")));
+    assert!(!saved.contains("区分填充和描边", &key("a1", "base")));
+    click(cx, "region-item-0");
+    if editor.read_with(cx, |v, _| v.skin_sources().len()) == 1 {
+        click(cx, "skin-trace-more");
+    }
+    click(cx, "skin-omit-1");
+    click(cx, "skin-apply");
+    editor.update_in(cx, |v, _, _| {
+        let el = &v.ws.doc().unwrap().elements[0];
+        assert_eq!(el.attrs["fillColor"], "#ffffff");
+        assert_eq!(el.attrs["lineColor"], "#FFFF00");
+        assert_eq!(fs::read_to_string(&path).unwrap(), before);
+        v.ws.history(false).unwrap();
+        assert!(!v.ws.any_dirty());
+        v.ws.history(true).unwrap();
+        v.ws.flush_tabs(&[v.ws.active]).unwrap();
+        let xml = fs::read_to_string(&path).unwrap();
+        assert!(xml.contains("#FFFF00") && xml.contains("#ffffff") && !xml.contains("#00FFFF"));
+    });
+}
+#[gpui::test]
+#[ignore = "requires Builder UI"]
+async fn batch_skin_window(cx: &mut gpui::TestAppContext) {
+    let temp = tempfile::tempdir().unwrap();
+    let (editor, cx) = navigation_fixture(&temp, cx);
+    let path = temp.path().join("assets/Basic/B.xml");
+    let base = fs::read_to_string(&path).unwrap();
+    editor.update_in(cx, |v, _, _| {
+        let mut lib = crate::workspace::ThemeLibrary::load(&v.ws).unwrap();
+        lib.save(
+            &v.ws,
+            "暮蓝",
+            vec![
+                (
+                    [255, 255, 255, 255],
+                    Some("fillColor".into()),
+                    [0, 255, 255, 255],
+                ),
+                ([0, 255, 0, 255], None, [0, 0, 255, 255]),
+            ],
+        )
+        .unwrap();
+    });
+    let click = |cx: &mut gpui::VisualTestContext, id: &'static str| {
+        let pt = cx
+            .debug_bounds(id)
+            .unwrap_or_else(|| panic!("missing {id}"))
+            .center();
+        cx.simulate_click(pt, Modifiers::default());
+        cx.run_until_parked();
+    };
+    let start = |cx: &mut gpui::VisualTestContext| {
+        editor.update_in(cx, |v, w, cx| {
+            let indices = v.skin_targets(&crate::desktop::pointer::Target::Folder("Basic".into()));
+            assert_eq!(indices.len(), 2);
+            v.begin_skin(indices, w, cx);
+        });
+        cx.run_until_parked();
+        click(cx, "skin-scheme-0");
+    };
+    editor.update_in(cx, |v, _, cx| {
+        let i = v.ws.doc().unwrap().entry;
+        v.ws.set_split_library(true);
+        v.reveal_resource(i, cx);
+        v.ws.split_library.as_mut().unwrap().select_all(true);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let pos = cx.debug_bounds("file-0").expect("split file").center();
+    cx.simulate_mouse_move(pos, None, Modifiers::default());
+    cx.simulate_mouse_down(pos, MouseButton::Right, Modifiers::default());
+    cx.simulate_mouse_up(pos, MouseButton::Right, Modifiers::default());
+    cx.run_until_parked();
+    click(cx, "context-batch-skin");
+    click(cx, "skin-scheme-0");
+    editor.read_with(cx, |v, _| {
+        assert_eq!(v.skin_pixel(10, 10, 200), [255, 255, 0, 255]);
+        assert_eq!(
+            v.skin_pixel(30, 30, 200),
+            [255, 0, 0, 255],
+            "child uses its preview draft"
+        );
+    });
+    let jump = |cx: &mut gpui::VisualTestContext, key: &str| {
+        cx.simulate_keystrokes(key);
+        cx.run_until_parked();
+        editor.read_with(cx, |v, _| v.skin_probe().unwrap())
+    };
+    let sources = |cx: &mut gpui::VisualTestContext| {
+        if cx.debug_bounds("skin-trace-more").is_some()
+            && editor.read_with(cx, |v, _| v.skin_sources().is_empty())
+        {
+            click(cx, "skin-trace-more");
+        }
+        editor.read_with(cx, |v, _| v.skin_sources())
+    };
+    let first = jump(cx, "tab");
+    assert_eq!(first, ([1, 1], [255, 255, 255, 255], [0, 255, 255, 255]));
+    editor.read_with(cx, |v, _| assert_eq!(v.skin_loupe(), 16));
+    let parent_source = sources(cx);
+    assert_eq!(parent_source.len(), 1);
+    assert!(parent_source[0].0.ends_with("A.xml"));
+    assert_eq!(parent_source[0].1, "base [base] · fillColor");
+    assert_eq!(parent_source[0].2, "填充：#FFFFFF → #00FFFF · 324 px");
+    let second = jump(cx, "tab");
+    let child_source = sources(cx);
+    assert_eq!(child_source.len(), 1);
+    assert!(child_source[0].0.ends_with("B.xml"));
+    assert_eq!(child_source[0].1, "graph [fill] · fillColor");
+    assert_eq!(child_source[0].2, "全部：#00FF00 → #0000FF · 2204 px");
+    assert_eq!(second, ([21, 21], [0, 255, 0, 255], [0, 0, 255, 255]));
+    click(cx, "skin-omit-1");
+    editor.read_with(cx, |v, _| {
+        assert_eq!(v.skin_comparison().3, 1);
+        assert_eq!(v.skin_pixel(30, 30, 200), [0, 255, 0, 255]);
+        assert!(v.skin_sources().is_empty());
+    });
+    click(cx, "skin-restore-1");
+    editor.read_with(cx, |v, _| {
+        assert_eq!(v.skin_pixel(30, 30, 200), [255, 0, 0, 255])
+    });
+    assert_eq!(jump(cx, "tab"), first);
+    assert_eq!(jump(cx, "shift-tab"), second);
+    click(cx, "region-desc");
+    let row = cx.debug_bounds("region-item-1").unwrap().center();
+    cx.simulate_mouse_move(row, None, Modifiers::default());
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| {
+        assert_eq!(v.skin_link(), (Some(0), Some([1, 1, 19, 19])));
+        assert_eq!(v.skin_probe(), Some(second));
+    });
+    let area = cx.debug_bounds("skin-divider").unwrap();
+    let scale = (f32::from(area.size.width) / 200.).min(f32::from(area.size.height) / 120.);
+    let at = point(
+        area.center().x - px(89.5 * scale),
+        area.center().y - px(49.5 * scale),
+    );
+    cx.simulate_mouse_move(at, None, Modifiers::default());
+    cx.run_until_parked();
+    cx.simulate_click(at, Modifiers::default());
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| {
+        assert_eq!(v.skin_link(), (Some(1), None));
+        assert_eq!(v.skin_probe().unwrap().0, [10, 10]);
+        assert_eq!(v.skin_comparison().2, 0.5);
+    });
+    click(cx, "region-item-0");
+    editor.read_with(cx, |v, _| assert_eq!(v.skin_probe(), Some(second)));
+    assert_eq!(jump(cx, "tab"), first);
+    click(cx, "region-large");
+    assert_eq!(jump(cx, "tab"), second);
+    assert_eq!(jump(cx, "shift-tab"), second);
+    click(cx, "region-small");
+    click(cx, "region-item-0");
+    editor.read_with(cx, |v, _| {
+        assert_eq!(v.skin_probe(), Some(first));
+        assert!(!v.ws.any_dirty());
+        assert_eq!(v.skin_comparison().3, 2);
+    });
+    assert_eq!(jump(cx, "tab"), first);
+    click(cx, "region-all");
+    click(cx, "region-asc");
+    click(cx, "region-item-1");
+    editor.read_with(cx, |v, _| assert_eq!(v.skin_probe(), Some(second)));
+    click(cx, "region-scan");
+    click(cx, "probe-free");
+    click(cx, "skin-loupe-8");
+    editor.read_with(cx, |v, _| assert_eq!(v.skin_loupe(), 8));
+    let slider = cx.debug_bounds("skin-divider").unwrap();
+    // Sample a green child through the parent, then keep its source coordinate while comparing.
+    let fit = (f32::from(slider.size.width) / 200.).min(f32::from(slider.size.height) / 120.);
+    let pt = point(
+        slider.center().x - px(69.5 * fit),
+        slider.center().y - px(29.5 * fit),
+    );
+    cx.simulate_mouse_move(pt, None, Modifiers::default());
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| {
+        assert_eq!(
+            v.skin_probe(),
+            Some(([30, 30], [0, 255, 0, 255], [0, 0, 255, 255]))
+        )
+    });
+    let nudge = |cx: &mut gpui::VisualTestContext, keys: &str| {
+        cx.simulate_keystrokes(keys);
+        cx.run_until_parked();
+        editor.read_with(cx, |v, _| v.skin_probe().unwrap())
+    };
+    assert_eq!(
+        nudge(cx, "right").0,
+        [30, 30],
+        "hover alone does not move the sample"
+    );
+    cx.simulate_mouse_down(pt, MouseButton::Right, Modifiers::default());
+    cx.simulate_mouse_up(pt, MouseButton::Right, Modifiers::default());
+    cx.run_until_parked();
+    for n in ["skin-loupe-16", "skin-loupe-32"] {
+        click(cx, n);
+    }
+    editor.read_with(cx, |v, _| {
+        assert_eq!(v.skin_loupe(), 32);
+        assert_eq!(v.skin_probe().unwrap().0, [30, 30]);
+    });
+    click(cx, "probe-copy-2");
+    let border = nudge(cx, "shift-left");
+    assert_eq!(border.0, [20, 30]);
+    assert_eq!(border.1, border.2, "unmodified one-pixel stroke");
+    assert_eq!(
+        nudge(cx, "right"),
+        ([21, 30], [0, 255, 0, 255], [0, 0, 255, 255])
+    );
+    assert_eq!(nudge(cx, "shift-up shift-up shift-up up").0, [21, 0]);
+    assert_eq!(nudge(cx, "shift-left shift-left shift-left left").0, [0, 0]);
+    assert_eq!(
+        nudge(
+            cx,
+            "shift-right shift-right shift-right shift-down shift-down shift-down"
+        )
+        .0,
+        [30, 30]
+    );
+    assert_eq!(nudge(cx, "down").0, [30, 31]);
+    assert_eq!(nudge(cx, "up").0, [30, 30]);
+    editor.read_with(cx, |v, _| {
+        assert!(!v.ws.any_dirty());
+        assert_eq!(v.skin_loupe(), 32);
+    });
+
+    editor.read_with(cx, |v, _| assert_eq!(v.skin_probe().unwrap().0, [30, 30]));
+
+    let down = slider.center();
+    let mut right = down;
+    right.x = slider.origin.x + slider.size.width + px(12.);
+    cx.simulate_mouse_down(down, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_move(right, Some(MouseButton::Left), Modifiers::default());
+    cx.simulate_mouse_up(right, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| {
+        assert_eq!(v.skin_comparison(), (false, false, 1., 2, 2))
+    });
+    cx.simulate_mouse_down(down, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| {
+        let (_, dragging, x, _, _) = v.skin_comparison();
+        assert!(dragging && (x - 0.5).abs() < 0.01);
+    });
+    cx.simulate_mouse_up(down, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    let scroll = |cx: &mut gpui::VisualTestContext, position: Point<Pixels>| {
+        cx.simulate_event(gpui::ScrollWheelEvent {
+            position,
+            delta: gpui::ScrollDelta::Pixels(point(px(0.), px(120.))),
+            modifiers: Modifiers::default(),
+            touch_phase: gpui::TouchPhase::Moved,
+        });
+        cx.run_until_parked();
+    };
+    let mut anchor = down;
+    anchor.x += px(40.);
+    scroll(cx, anchor);
+    let zoomed = editor.read_with(cx, |v, _| v.skin_inspection());
+    assert_eq!(zoomed.0, 2.);
+    assert!(zoomed.1[0] > 0.5);
+    let mut drag = anchor;
+    drag.x += px(22.);
+    drag.y += px(16.);
+    cx.simulate_mouse_down(anchor, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_move(drag, Some(MouseButton::Left), Modifiers::default());
+    cx.simulate_mouse_up(drag, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    let panned = editor.read_with(cx, |v, _| {
+        let (_, dragging, ratio, _, _) = v.skin_comparison();
+        assert!(!dragging && (ratio - 0.5).abs() < 0.01);
+        v.skin_inspection()
+    });
+    assert!(panned.1[0] < zoomed.1[0] && panned.1[1] < zoomed.1[1]);
+    cx.simulate_mouse_down(down, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_up(anchor, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| {
+        assert_eq!(v.skin_inspection(), panned);
+        assert!(v.skin_comparison().2 > 0.5);
+    });
+    click(cx, "skin-mode");
+    editor.read_with(cx, |v, _| assert!(v.skin_comparison().0));
+    editor.read_with(cx, |v, _| assert_eq!(v.skin_inspection(), panned));
+    click(cx, "skin-mode");
+    editor.read_with(cx, |v, _| assert!(!v.skin_comparison().0));
+    click(cx, "skin-diff-only");
+    // The default 1px stroke doesn't change: 18×18 + 58×38 = 2528 fill pixels.
+    editor.read_with(cx, |v, _| {
+        for x in [0, 19] {
+            assert_eq!(v.skin_diff(10 * 200 + x).3, [0; 4]);
+        }
+        for x in [20, 79] {
+            assert_eq!(v.skin_diff(30 * 200 + x).3, [0; 4]);
+        }
+        for x in [21, 78] {
+            assert_eq!(v.skin_diff(30 * 200 + x).3, [45, 183, 255, 255]);
+        }
+    });
+    let parent = 10 * 200 + 10;
+    let child = 30 * 200 + 30;
+    let tail = 100 * 200 + 160;
+    editor.read_with(cx, |v, _| {
+        assert_eq!(
+            v.skin_diff(tail),
+            ("变化 2528 / 24000 像素 · 10.53%".into(), true, 70, [0; 4])
+        );
+        assert_eq!(v.skin_diff(parent).3, [45, 183, 255, 255]);
+        assert_eq!(v.skin_diff(child).3, v.skin_diff(parent).3);
+        assert!(!v.ws.any_dirty());
+    });
+    click(cx, "skin-strength-100");
+    editor.read_with(cx, |v, _| assert_eq!(v.skin_diff(parent).2, 100));
+    click(cx, "skin-diff-overlay");
+    click(cx, "skin-strength-35");
+    editor.read_with(cx, |v, _| {
+        let (label, only, strength, _) = v.skin_diff(parent);
+        assert_eq!(label, "变化 2528 / 24000 像素 · 10.53%");
+        assert!(!only);
+        assert_eq!(strength, 35);
+    });
+    click(cx, "skin-diff-only");
+    click(cx, "skin-check-1");
+    editor.read_with(cx, |v, _| {
+        assert_eq!(
+            v.skin_diff(child),
+            ("变化 324 / 24000 像素 · 1.35%".into(), true, 35, [0; 4])
+        );
+        assert_eq!(
+            v.skin_pixel(30, 30, 200),
+            [0, 255, 0, 255],
+            "unchecked child in selected parent"
+        );
+        assert_eq!(v.skin_pixel(10, 10, 200), [255, 255, 0, 255]);
+    });
+    editor.read_with(cx, |v, _| assert_eq!(v.skin_comparison().4, 1));
+    editor.read_with(cx, |v, _| {
+        assert_eq!(
+            v.skin_probe(),
+            Some(([30, 30], [0, 255, 0, 255], [0, 255, 0, 255]))
+        )
+    });
+    click(cx, "skin-none");
+    assert_eq!(
+        jump(cx, "tab").0,
+        [30, 30],
+        "empty mask keeps the existing pin"
+    );
+    editor.read_with(cx, |v, _| {
+        assert_eq!(v.skin_diff(parent).0, "变化 0 / 24000 像素 · 0.00%")
+    });
+    editor.read_with(cx, |v, _| assert_eq!(v.skin_comparison().3, 0));
+    editor.read_with(cx, |v, _| {
+        assert_eq!(v.skin_pixel(10, 10, 200), [255, 255, 255, 255])
+    });
+    click(cx, "skin-all");
+    editor.read_with(cx, |v, _| {
+        assert_eq!(v.skin_diff(child).3, [45, 183, 255, 255])
+    });
+    editor.read_with(cx, |v, _| assert_eq!(v.skin_inspection(), panned));
+    let mid = cx.debug_bounds("skin-divider").unwrap().center();
+    cx.simulate_event(MouseDownEvent {
+        position: mid,
+        button: MouseButton::Left,
+        click_count: 2,
+        modifiers: Modifiers::default(),
+        first_mouse: false,
+    });
+    cx.simulate_mouse_up(mid, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| assert_eq!(v.skin_inspection(), (1., [0.5; 2])));
+    scroll(cx, mid);
+    click(cx, "skin-fit");
+    editor.read_with(cx, |v, _| assert_eq!(v.skin_inspection().0, 1.));
+    scroll(cx, mid);
+    editor.read_with(cx, |v, _| assert_eq!(v.skin_loupe(), 32));
+    click(cx, "skin-loupe-0");
+    editor.read_with(cx, |v, _| {
+        assert_eq!(v.skin_loupe(), 0);
+        assert_eq!(v.skin_probe().unwrap().0, [30, 30]);
+    });
+    assert_eq!(jump(cx, "shift-tab"), second);
+    editor.read_with(cx, |v, _| {
+        let (zoom, center) = v.skin_inspection();
+        assert!(zoom > 1.);
+        assert_eq!(center, [21.5 / 200., 21.5 / 120.]);
+        assert!(!v.ws.any_dirty());
+    });
+    click(cx, "skin-diff-off");
+    click(cx, "skin-row-1");
+    editor.read_with(cx, |v, _| assert!(v.skin_probe().is_none()));
+    editor.read_with(cx, |v, _| assert_eq!(v.skin_inspection().0, 1.));
+    editor.read_with(cx, |v, _| {
+        assert_eq!(v.skin_pixel(10, 10, 60), [255, 0, 0, 255])
+    });
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| {
+        assert!(v.batch_skin.is_none());
+        assert!(!v.ws.any_dirty());
+        assert_eq!(v.ws.tabs.len(), 1);
+    });
+    start(cx);
+    fs::write(&path, format!("{base}\n")).unwrap();
+    click(cx, "skin-apply");
+    editor.read_with(cx, |v, _| {
+        assert!(v.batch_skin.is_some());
+        assert!(!v.ws.any_dirty());
+        assert_eq!(v.ws.tabs.len(), 1);
+    });
+    click(cx, "skin-cancel");
+    fs::write(&path, &base).unwrap();
+    start(cx);
+    click(cx, "skin-check-1");
+    click(cx, "skin-apply");
+    editor.update_in(cx, |v, _, _| {
+        assert_eq!(v.ws.tabs.len(), 1);
+        assert!(v.ws.tabs[0].dirty);
+        assert_eq!(v.ws.tabs[0].elements[0].attrs["fillColor"], "#00FFFF");
+        assert_eq!(fs::read_to_string(&path).unwrap(), base);
+        v.ws.history(false).unwrap();
+        assert!(!v.ws.any_dirty());
+    });
+    start(cx);
+    click(cx, "skin-apply");
+    editor.update_in(cx, |v, _, _| {
+        assert!(v.batch_skin.is_none());
+        assert_eq!(v.ws.tabs.len(), 2);
+        assert!(v.ws.tabs.iter().all(|t| t.dirty));
+        assert_eq!(v.ws.tabs[0].elements[0].attrs["fillColor"], "#00FFFF");
+        assert_eq!(v.ws.tabs[1].elements[0].attrs["fillColor"], "#0000FF");
+        assert_eq!(fs::read_to_string(&path).unwrap(), base);
+        for i in 0..2 {
+            v.ws.active = i;
+            v.ws.history(false).unwrap();
+            assert!(!v.ws.tabs[i].dirty);
+            v.ws.history(true).unwrap();
+        }
+        v.ws.flush_tabs(&[0, 1]).unwrap();
+        assert!(fs::read_to_string(&path).unwrap().contains("#0000FF"));
+    });
+}
+#[gpui::test]
+#[ignore = "requires Builder UI"]
+async fn theme_library_window(cx: &mut gpui::TestAppContext) {
+    let temp = tempfile::tempdir().unwrap();
+    let (editor, cx) = navigation_fixture(&temp, cx);
+    editor.update_in(cx, |v, w, cx| {
+        v.ws.select_only(0);
+        v.ws.save("fillColor", "#00ff00").unwrap();
+        v.ws.flush_tabs(&[v.ws.active]).unwrap();
+        w.focus(&v.canvas_focus);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let click = |cx: &mut gpui::VisualTestContext, id: &'static str| {
+        let pt = cx
+            .debug_bounds(id)
+            .unwrap_or_else(|| panic!("missing {id}"))
+            .center();
+        cx.simulate_click(pt, Modifiers::default());
+        cx.run_until_parked();
+    };
+    let key = |cx: &mut gpui::VisualTestContext, k: &str| {
+        cx.simulate_keystrokes(k);
+        cx.run_until_parked();
+    };
+    key(cx, "shift-c");
+    click(cx, "scan-filter-fill");
+    for (id, value) in [("scan-color-0", "#0000FF"), ("scan-color-1", "#FFAA00")] {
+        click(cx, id);
+        let field = editor.read_with(cx, |v, _| {
+            v.preview.stage.scan.as_ref().unwrap().input.clone()
+        });
+        field.update(cx, |f, cx| f.set(value.into(), cx));
+        cx.run_until_parked();
+        click(cx, "scan-pin");
+    }
+    click(cx, "theme-library");
+    let name = editor.read_with(cx, |v, _| {
+        v.preview
+            .stage
+            .scan
+            .as_ref()
+            .unwrap()
+            .library
+            .as_ref()
+            .unwrap()
+            .name
+            .clone()
+    });
+    name.update(cx, |f, cx| f.set("冰蓝".into(), cx));
+    cx.run_until_parked();
+    click(cx, "theme-save");
+    let reopened = Workspace::editor(
+        fgui_model::Project::open(temp.path())
+            .unwrap()
+            .with_journal_dir(temp.path().join("logs")),
+    );
+    let mut saved = crate::workspace::ThemeLibrary::load(&reopened).unwrap();
+    let rules = saved.entries().next().unwrap().1.clone();
+    assert_eq!(rules.len(), 2);
+    assert_eq!(rules[0].1.as_deref(), Some("fillColor"));
+    assert!(saved.save(&reopened, "冰蓝", rules).is_err());
+    key(cx, "escape");
+    key(cx, "escape");
+    editor.update_in(cx, |v, w, cx| {
+        assert!(!v.ws.any_dirty());
+        let i = v.ws.entries.iter().position(|e| e.id == "b1").unwrap();
+        v.open_tab(i, cx);
+        w.focus(&v.canvas_focus);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    for commit in [false, true] {
+        key(cx, "shift-c");
+        click(cx, "theme-library");
+        click(cx, "theme-load-0");
+        editor.read_with(cx, |v, _| {
+            assert!(!v.ws.any_dirty());
+            let offset = (10 * 60 + 10) * 4;
+            let bytes = v.preview.live.as_ref().unwrap().frame.as_bytes(0).unwrap();
+            assert_eq!(&bytes[offset..offset + 4], &[255, 0, 0, 255]);
+        });
+        if commit {
+            click(cx, "scan-apply");
+        } else {
+            key(cx, "escape");
+            editor.read_with(cx, |v, _| assert!(!v.ws.any_dirty()));
+        }
+    }
+    editor.read_with(cx, |v, _| {
+        assert_eq!(
+            v.ws.doc().unwrap().elements[0].attrs["fillColor"],
+            "#0000FF"
+        )
+    });
+    editor.update_in(cx, |v, _, cx| v.history(false, cx));
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| assert!(!v.ws.any_dirty()));
+}
+#[gpui::test]
+#[ignore = "requires Builder UI"]
+async fn color_theme_window(cx: &mut gpui::TestAppContext) {
+    let temp = tempfile::tempdir().unwrap();
+    let (editor, cx) = navigation_fixture(&temp, cx);
+    editor.update_in(cx, |v, w, cx| {
+        v.ws.select_only(0);
+        v.ws.save("fillColor", "#0000ff").unwrap();
+        v.ws.flush_tabs(&[v.ws.active]).unwrap();
+        w.focus(&v.canvas_focus);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let click = |cx: &mut gpui::VisualTestContext, id: &'static str| {
+        let pt = cx
+            .debug_bounds(id)
+            .unwrap_or_else(|| panic!("missing {id}"))
+            .center();
+        cx.simulate_click(pt, Modifiers::default());
+        cx.run_until_parked();
+    };
+    let set = |cx: &mut gpui::VisualTestContext, value: &str| {
+        let input = editor.read_with(cx, |v, _| {
+            v.preview.stage.scan.as_ref().unwrap().input.clone()
+        });
+        input.update(cx, |f, cx| f.set(value.into(), cx));
+        cx.run_until_parked();
+    };
+    let swapped = |cx: &mut gpui::VisualTestContext| {
+        editor.read_with(cx, |v, _| {
+            assert!(!v.ws.any_dirty());
+            let pixels = v.preview.live.as_ref().unwrap().frame.as_bytes(0).unwrap();
+            for (i, c) in [
+                (10 * 200 + 10, [0, 0, 255, 255]),
+                (100 * 200 + 160, [255, 0, 0, 255]),
+            ] {
+                assert_eq!(&pixels[4 * i..4 * i + 4], &c);
+            }
+        })
+    };
+    cx.simulate_keystrokes("shift-c");
+    cx.run_until_parked();
+    click(cx, "scan-color-0");
+    set(cx, "#FF0000");
+    click(cx, "scan-pin");
+    click(cx, "scan-color-1");
+    set(cx, "#0000FF");
+    swapped(cx);
+    click(cx, "scan-pin");
+    swapped(cx);
+    click(cx, "theme-edit-0");
+    set(cx, "#invalid");
+    editor.read_with(cx, |v, _| {
+        assert!(v.preview.live.is_none());
+        assert!(!v.ws.any_dirty());
+    });
+    set(cx, "#ff0000");
+    click(cx, "scan-pin");
+    click(cx, "theme-remove-1");
+    editor.read_with(cx, |v, _| {
+        let p = v.preview.live.as_ref().unwrap().frame.as_bytes(0).unwrap();
+        let offset = (100 * 200 + 160) * 4;
+        assert_eq!(&p[offset..offset + 4], &[0, 0, 255, 255]);
+    });
+    click(cx, "scan-color-1");
+    set(cx, "#0000FF");
+    swapped(cx);
+    click(cx, "scan-apply");
+    editor.read_with(cx, |v, _| {
+        let el = &v.ws.doc().unwrap().elements;
+        assert_eq!(el[0].attrs["fillColor"], "#FF0000");
+        assert_eq!(el[2].attrs["fillColor"], "#0000FF");
+        assert!(v.preview.live.is_none());
+    });
+    editor.update_in(cx, |v, _, cx| v.history(false, cx));
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| assert!(!v.ws.any_dirty()));
+}
+#[gpui::test]
+#[ignore = "requires Builder UI"]
+async fn color_scan_window(cx: &mut gpui::TestAppContext) {
+    let temp = tempfile::tempdir().unwrap();
+    let (editor, cx) = navigation_fixture(&temp, cx);
+    editor.update_in(cx, |v, w, cx| {
+        v.ws.select_only(2);
+        v.ws.save("fillColor", "#FFFFFFFF").unwrap();
+        v.ws.save("lineColor", "#ffffff").unwrap();
+        v.ws.flush_tabs(&[v.ws.active]).unwrap();
+        v.ws.select_only(0);
+        w.focus(&v.canvas_focus);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let click = |cx: &mut gpui::VisualTestContext, id: &'static str| {
+        let pt = cx
+            .debug_bounds(id)
+            .unwrap_or_else(|| panic!("missing {id}"))
+            .center();
+        cx.simulate_click(pt, Modifiers::default());
+        cx.run_until_parked();
+    };
+    let key = |cx: &mut gpui::VisualTestContext, key: &str| {
+        cx.simulate_keystrokes(key);
+        cx.run_until_parked();
+    };
+    key(cx, "shift-c");
+    click(cx, "scan-color-0");
+    click(cx, "scan-place-1");
+    editor.read_with(cx, |v, _| {
+        assert_eq!(v.ws.doc().unwrap().selection(), vec![2])
+    });
+    click(cx, "scan-filter-fill");
+    click(cx, "scan-picker");
+    let input = editor.read_with(cx, |v, _| {
+        v.preview.stage.picker.as_ref().unwrap().input.clone()
+    });
+    input.update(cx, |f, cx| f.set("#00FFFF".into(), cx));
+    cx.run_until_parked();
+    let preview = |cx: &mut gpui::VisualTestContext| {
+        editor.read_with(cx, |v, _| {
+            assert!(!v.ws.any_dirty());
+            let frame = v.preview.live.as_ref().unwrap().frame.as_bytes(0).unwrap();
+            for offset in [(10 * 200 + 10) * 4, (100 * 200 + 160) * 4] {
+                assert_eq!(&frame[offset..offset + 4], &[255, 255, 0, 255]);
+            }
+        })
+    };
+    preview(cx);
+    click(cx, "palette-use");
+    preview(cx);
+    key(cx, "escape");
+    editor.read_with(cx, |v, _| {
+        assert!(v.preview.live.is_none());
+        assert!(!v.ws.any_dirty());
+    });
+    key(cx, "shift-c");
+    click(cx, "scan-filter-fill");
+    click(cx, "scan-color-0");
+    let field = editor.read_with(cx, |v, _| {
+        v.preview.stage.scan.as_ref().unwrap().input.clone()
+    });
+    field.update(cx, |f, cx| f.set("#00FFFF".into(), cx));
+    cx.run_until_parked();
+    preview(cx);
+    click(cx, "scan-apply");
+    editor.read_with(cx, |v, _| {
+        let doc = v.ws.doc().unwrap();
+        for i in [0, 2] {
+            assert_eq!(
+                doc.elements[i].attrs["fillColor"], "#00FFFF",
+                "{}",
+                v.status
+            );
+        }
+        assert_eq!(doc.elements[2].attrs["lineColor"], "#ffffff");
+    });
+    editor.update_in(cx, |v, _, cx| v.history(false, cx));
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| assert!(!v.ws.any_dirty()));
+}
+#[gpui::test]
+#[ignore = "requires Builder UI"]
+async fn palette_hsv_window(cx: &mut gpui::TestAppContext) {
+    let temp = tempfile::tempdir().unwrap();
+    let (editor, cx) = navigation_fixture(&temp, cx);
+    editor.update_in(cx, |v, w, cx| {
+        v.ws.select_only(0);
+        v.edit_attribute("fillColor", "#ffffff", w, cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let click = |cx: &mut gpui::VisualTestContext, id: &'static str| {
+        let pt = cx
+            .debug_bounds(id)
+            .unwrap_or_else(|| panic!("missing {id}"))
+            .center();
+        cx.simulate_click(pt, Modifiers::default());
+        cx.run_until_parked();
+    };
+    let pixel = |cx: &mut gpui::VisualTestContext| {
+        editor.read_with(cx, |v, _| {
+            assert!(!v.ws.any_dirty());
+            let offset = (10 * 200 + 10) * 4;
+            v.preview.frame.as_ref().unwrap().as_bytes(0).unwrap()[offset..offset + 4].to_vec()
+        })
+    };
+    let original = pixel(cx);
+    click(cx, "palette-open");
+    click(cx, "palette-hue");
+    let bounds = cx.debug_bounds("palette-sv").unwrap();
+    let end = bounds.origin + point(bounds.size.width + px(15.), px(-4.));
+    cx.simulate_mouse_down(bounds.center(), MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    cx.simulate_mouse_move(end, Some(MouseButton::Left), Modifiers::default());
+    cx.run_until_parked();
+    editor.read_with(cx, |v, cx| {
+        let picker = v.preview.stage.picker.as_ref().unwrap();
+        assert_eq!(
+            picker.input.read(cx).content.as_ref(),
+            "#00FFFF",
+            "outside drag {bounds:?} to {end:?}, preview {:?}",
+            v.preview.group_input
+        );
+    });
+    assert_eq!(pixel(cx), vec![255, 255, 0, 255]);
+    cx.simulate_mouse_up(end, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    click(cx, "palette-alpha");
+    editor.read_with(cx, |v, cx| {
+        let input = &v.preview.stage.picker.as_ref().unwrap().input;
+        assert_eq!(input.read(cx).content.as_ref(), "#8000FFFF");
+        assert_eq!(v.value.read(cx).content.as_ref(), "#ffffff");
+    });
+    click(cx, "palette-cancel");
+    assert_eq!(pixel(cx), original);
+    click(cx, "palette-open");
+    click(cx, "palette-alpha");
+    click(cx, "palette-use");
+    editor.read_with(cx, |v, cx| {
+        assert_eq!(v.value.read(cx).content.as_ref(), "#80FFFFFF");
+        assert!(!v.ws.any_dirty());
+    });
+    click(cx, "stage-attribute");
+    editor.read_with(cx, |v, _| {
+        assert_eq!(
+            v.ws.doc().unwrap().elements[0].attrs["fillColor"],
+            "#80FFFFFF"
+        )
+    });
+    editor.update_in(cx, |v, _, cx| v.history(false, cx));
+    cx.run_until_parked();
+    assert_eq!(pixel(cx), original);
+}
+#[gpui::test]
+#[ignore = "requires Builder UI"]
+async fn palette_window(cx: &mut gpui::TestAppContext) {
+    let temp = tempfile::tempdir().unwrap();
+    let (editor, cx) = navigation_fixture(&temp, cx);
+    editor.update_in(cx, |v, w, cx| {
+        v.ws.select_only(0);
+        v.ws.toggle_selection(2);
+        v.preview.stage.view.actual_size = true;
+        v.preview.stage.view.zoom = 2.;
+        v.preview.stage.view.pan = [12., -8.];
+        v.edit_attribute("fillColor", "", w, cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let click = |cx: &mut gpui::VisualTestContext, id: &'static str| {
+        let pt = cx
+            .debug_bounds(id)
+            .unwrap_or_else(|| panic!("missing {id}"))
+            .center();
+        cx.simulate_click(pt, Modifiers::default());
+        cx.run_until_parked();
+    };
+    click(cx, "palette-open");
+    click(cx, "palette-sample");
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| {
+        assert!(!v.preview.stage.picker.as_ref().unwrap().sampling)
+    });
+    click(cx, "palette-sample");
+    let pt = editor.read_with(cx, |v, _| {
+        v.preview
+            .stage
+            .transform()
+            .rect([150., 90., 20., 20.])
+            .center()
+    });
+    cx.simulate_click(pt, Modifiers::default());
+    cx.run_until_parked();
+    let input = editor.read_with(cx, |v, cx| {
+        let p = v.preview.stage.picker.as_ref().unwrap();
+        assert_eq!(p.input.read(cx).content.as_ref(), "#FF0000");
+        assert!(!v.ws.any_dirty());
+        assert_eq!(v.ws.doc().unwrap().selection(), vec![0, 2]);
+        p.input.clone()
+    });
+    input.update(cx, |f, cx| f.set("16,32,48,128".into(), cx));
+    cx.run_until_parked();
+    click(cx, "palette-favorite");
+    click(cx, "palette-use");
+    editor.read_with(cx, |v, cx| {
+        assert_eq!(v.value.read(cx).content.as_ref(), "#80102030");
+        assert!(!v.ws.any_dirty());
+    });
+    click(cx, "stage-attribute");
+    editor.read_with(cx, |v, _| {
+        let doc = v.ws.doc().unwrap();
+        for i in [0, 2] {
+            assert_eq!(
+                doc.elements[i].attrs["fillColor"], "#80102030",
+                "{}",
+                v.status
+            );
+        }
+    });
+    editor.update_in(cx, |v, _, cx| v.history(false, cx));
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| assert!(!v.ws.any_dirty()));
+    let reopened = Workspace::editor(
+        fgui_model::Project::open(temp.path())
+            .unwrap()
+            .with_journal_dir(temp.path().join("logs")),
+    );
+    let colors = crate::workspace::Palette::load(&reopened).unwrap();
+    assert_eq!(colors.favorites, vec![[16, 32, 48, 128]]);
+    assert_eq!(colors.recent, colors.favorites);
+    editor.update_in(cx, |v, w, cx| {
+        v.ws.select_only(0);
+        w.focus(&v.canvas_focus);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.simulate_keystrokes("shift-b");
+    cx.run_until_parked();
+    for id in [
+        "brush-palette-fillColor",
+        "palette-favorites-0",
+        "palette-use",
+        "brush-presets",
+        "preset-new",
+        "preset-palette-fillColor",
+        "palette-recent-0",
+        "palette-use",
+        "preset-save",
+    ] {
+        click(cx, id);
+    }
+    editor.read_with(cx, |v, _| {
+        let library = crate::workspace::StyleLibrary::load(&v.ws).unwrap();
+        let preset = library.get("base").unwrap();
+        assert_eq!(
+            preset
+                .fields
+                .iter()
+                .find(|f| f.key == "fillColor")
+                .unwrap()
+                .value,
+            "#80102030"
+        );
+        assert!(!v.ws.any_dirty());
+    });
+}
+#[gpui::test]
+#[ignore = "requires Builder UI"]
+async fn style_presets_window(cx: &mut gpui::TestAppContext) {
+    let temp = tempfile::tempdir().unwrap();
+    let (editor, cx) = navigation_fixture(&temp, cx);
+    editor.update_in(cx, |v, w, cx| {
+        v.ws.select_only(2);
+        w.focus(&v.canvas_focus);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let click = |cx: &mut gpui::VisualTestContext, id: &'static str| {
+        let pt = cx
+            .debug_bounds(id)
+            .unwrap_or_else(|| panic!("missing {id}"))
+            .center();
+        cx.simulate_click(pt, Modifiers::default());
+        cx.run_until_parked();
+    };
+    cx.simulate_keystrokes("shift-b");
+    cx.run_until_parked();
+    for id in [
+        "brush-alpha",
+        "brush-lineSize",
+        "brush-lineColor",
+        "brush-presets",
+        "preset-new",
+    ] {
+        click(cx, id);
+    }
+    let fields = |cx: &mut gpui::VisualTestContext| {
+        editor.read_with(cx, |v, _| {
+            let form = v
+                .preview
+                .stage
+                .presets
+                .as_ref()
+                .unwrap()
+                .edit
+                .as_ref()
+                .unwrap();
+            assert_eq!(form.fields.len(), 1);
+            (form.name.clone(), form.fields[0].2.clone())
+        })
+    };
+    fields(cx)
+        .0
+        .update(cx, |f, cx| f.set("稀有边框".into(), cx));
+    click(cx, "preset-save");
+    click(cx, "preset-edit-0");
+    let (name, value) = fields(cx);
+    name.update(cx, |f, cx| f.set("金币底色".into(), cx));
+    value.update(cx, |f, cx| f.set("#ffaa00".into(), cx));
+    click(cx, "preset-save");
+    let reopened = Workspace::editor(
+        fgui_model::Project::open(temp.path())
+            .unwrap()
+            .with_journal_dir(temp.path().join("logs")),
+    );
+    let library = crate::workspace::StyleLibrary::load(&reopened).unwrap();
+    assert!(library.get("稀有边框").is_err());
+    assert_eq!(library.get("金币底色").unwrap().fields[0].value, "#ffaa00");
+    editor.update_in(cx, |v, w, cx| {
+        assert!(!v.ws.any_dirty());
+        let i = v.ws.entries.iter().position(|e| e.id == "b1").unwrap();
+        v.open_tab(i, cx);
+        v.ws.select_only(0);
+        w.focus(&v.canvas_focus);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.simulate_keystrokes("shift-p");
+    cx.run_until_parked();
+    click(cx, "preset-apply-0");
+    editor.read_with(cx, |v, _| {
+        let el = &v.ws.doc().unwrap().elements[0];
+        assert_eq!(el.attrs["fillColor"], "#ffaa00", "{}", v.status);
+        assert_eq!(el.id, "fill");
+        assert!(!el.attrs.contains_key("alpha"));
+    });
+    editor.update_in(cx, |v, _, cx| v.history(false, cx));
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| assert!(!v.ws.any_dirty()));
+}
+#[gpui::test]
+#[ignore = "requires Builder UI"]
+async fn style_brush_window(cx: &mut gpui::TestAppContext) {
+    let temp = tempfile::tempdir().unwrap();
+    let (editor, cx) = navigation_fixture(&temp, cx);
+    editor.update_in(cx, |v, w, cx| {
+        v.ws.select_only(2);
+        w.focus(&v.canvas_focus);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.simulate_keystrokes("shift-b");
+    cx.run_until_parked();
+    let click = |cx: &mut gpui::VisualTestContext, id: &'static str| {
+        let pt = cx
+            .debug_bounds(id)
+            .unwrap_or_else(|| panic!("missing {id}"))
+            .center();
+        cx.simulate_click(pt, Modifiers::default());
+        cx.run_until_parked();
+    };
+    let target = |cx: &mut gpui::VisualTestContext| {
+        let pt = editor.read_with(cx, |v, _| {
+            v.preview
+                .stage
+                .transform()
+                .rect([0., 0., 20., 20.])
+                .center()
+        });
+        cx.simulate_click(pt, Modifiers::default());
+        cx.run_until_parked();
+    };
+    click(cx, "brush-fillColor");
+    target(cx);
+    editor.read_with(cx, |v, _| assert!(!v.ws.any_dirty()));
+    click(cx, "brush-fillColor");
+    target(cx);
+    editor.read_with(cx, |v, _| {
+        let doc = v.ws.doc().unwrap();
+        assert_eq!(
+            doc.elements[0].attrs["fillColor"], "#ff0000",
+            "{}",
+            v.status
+        );
+        assert_eq!(doc.elements[0].name, "base");
+        assert_eq!(doc.selection(), vec![2]);
+        assert!(v.preview.stage.gesture.is_none());
+    });
+    editor.update_in(cx, |v, _, cx| v.history(false, cx));
+    cx.run_until_parked();
+    editor.update_in(cx, |v, _, cx| {
+        v.ws.select_only(0);
+        v.ws.toggle_selection(2);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    click(cx, "brush-apply");
+    editor.read_with(cx, |v, _| {
+        assert_eq!(
+            v.ws.doc().unwrap().elements[0].attrs["fillColor"],
+            "#ff0000"
+        )
+    });
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| assert!(v.preview.stage.brush.is_none()));
+}
+#[gpui::test]
+#[ignore = "requires Builder UI"]
+async fn batch_properties_window(cx: &mut gpui::TestAppContext) {
+    let temp = tempfile::tempdir().unwrap();
+    let (editor, cx) = navigation_fixture(&temp, cx);
+    editor.update_in(cx, |v, _, cx| {
+        v.ws.select_only(0);
+        v.ws.toggle_selection(1);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let click = |cx: &mut gpui::VisualTestContext, id: &'static str| {
+        let pt = cx
+            .debug_bounds(id)
+            .unwrap_or_else(|| panic!("missing {id}"))
+            .center();
+        cx.simulate_click(pt, Modifiers::default());
+        cx.run_until_parked();
+    };
+    let width = |cx: &mut gpui::VisualTestContext| {
+        click(cx, "batch-batchWidth");
+        editor.update_in(cx, |v, _, cx| {
+            assert_eq!(v.editing.as_ref().unwrap().1, "");
+            v.value.update(cx, |f, cx| f.set("48".into(), cx));
+        });
+        cx.run_until_parked();
+        editor.read_with(cx, |v, _| {
+            assert!(!v.ws.any_dirty());
+            assert_eq!(v.preview.stage.hits.rect(0), Some([0, 0, 48, 20]));
+            assert_eq!(v.preview.stage.hits.rect(1), Some([20, 20, 48, 40]));
+        });
+    };
+    width(cx);
+    click(cx, "cancel-library-input");
+    editor.read_with(cx, |v, _| {
+        assert_eq!(v.preview.stage.hits.rect(0), Some([0, 0, 20, 20]));
+        assert!(!v.ws.any_dirty());
+    });
+    width(cx);
+    click(cx, "stage-attribute");
+    editor.read_with(cx, |v, _| {
+        let doc = v.ws.doc().unwrap();
+        assert_eq!(doc.elements[0].attrs["size"], "48,20", "{}", v.status);
+        assert_eq!(doc.elements[1].attrs["size"], "48,40");
+        assert!(v.ws.any_dirty());
+    });
+    editor.update_in(cx, |v, _, cx| v.history(false, cx));
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| assert!(!v.ws.any_dirty()));
+}
+#[gpui::test]
+#[ignore = "requires Builder UI"]
+async fn batch_rename_window(cx: &mut gpui::TestAppContext) {
+    let temp = tempfile::tempdir().unwrap();
+    let (editor, cx) = navigation_fixture(&temp, cx);
+    editor.update_in(cx, |v, w, cx| {
+        v.ws.select_only(0);
+        v.ws.toggle_selection(1);
+        w.focus(&v.canvas_focus);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let key = |cx: &mut gpui::VisualTestContext, k: &str| {
+        cx.simulate_keystrokes(k);
+        cx.run_until_parked();
+    };
+    key(cx, "shift-f2");
+    let fields = editor.read_with(cx, |v, _| {
+        v.preview
+            .stage
+            .rename_input
+            .as_ref()
+            .expect("rename input")
+            .fields
+            .clone()
+    });
+    for (f, value) in fields.iter().zip(["背包_", "_icon", "9", "3"]) {
+        f.update(cx, |f, cx| f.set(value.into(), cx));
+    }
+    cx.run_until_parked();
+    let pt = cx.debug_bounds("rename-layers").unwrap().center();
+    cx.simulate_click(pt, Modifiers::default());
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| assert!(!v.ws.any_dirty()));
+    key(cx, "enter");
+    editor.read_with(cx, |v, _| {
+        let doc = v.ws.doc().unwrap();
+        assert_eq!(doc.elements[0].name, "背包_009_icon", "{}", v.status);
+        assert_eq!(doc.elements[1].name, "背包_010_icon");
+        assert_eq!(doc.elements[2].name, "tail");
+        assert!(v.preview.stage.rename_input.is_none());
+    });
+    editor.update_in(cx, |v, _, cx| v.history(false, cx));
+    cx.run_until_parked();
+    key(cx, "shift-f2");
+    key(cx, "escape");
+    editor.read_with(cx, |v, _| {
+        assert!(v.preview.stage.rename_input.is_none());
+        assert!(!v.ws.any_dirty());
+    });
+    key(cx, "shift-f2");
+    editor.update_in(cx, |v, _, cx| {
+        v.ws.select_only(2);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| assert!(v.preview.stage.rename_input.is_none()));
+}
+#[gpui::test]
+#[ignore = "requires Builder UI"]
+async fn array_copy_window(cx: &mut gpui::TestAppContext) {
+    let temp = tempfile::tempdir().unwrap();
+    let (editor, cx) = navigation_fixture(&temp, cx);
+    editor.update_in(cx, |v, w, cx| {
+        v.ws.select_only(2);
+        v.ws.copy_selection().unwrap();
+        v.ws.select_only(0);
+        w.focus(&v.canvas_focus);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let key = |cx: &mut gpui::VisualTestContext, k: &str| {
+        cx.simulate_keystrokes(k);
+        cx.run_until_parked();
+    };
+    let input = |cx: &mut gpui::VisualTestContext, i: usize, raw: &str| {
+        let field = editor.read_with(cx, |v, _| {
+            v.preview
+                .stage
+                .matrix_input
+                .as_ref()
+                .expect("array input")
+                .fields[i]
+                .clone()
+        });
+        field.update(cx, |f, cx| f.set(raw.to_owned(), cx));
+        cx.run_until_parked();
+    };
+    let preview = |cx: &mut gpui::VisualTestContext, i: usize| {
+        editor.read_with(cx, |v, _| {
+            assert!(!v.ws.any_dirty());
+            assert_eq!(v.ws.doc().unwrap().elements.len(), 3);
+            v.preview.live.as_ref().and_then(|live| live.hits.rect(i))
+        })
+    };
+    key(cx, "shift-d");
+    assert_eq!(preview(cx, 3), Some([20, 0, 20, 20]));
+    for invalid in ["1", "65536", "0", "-"] {
+        input(cx, 0, invalid);
+        key(cx, "enter");
+        assert_eq!(preview(cx, 3), None);
+    }
+    input(cx, 0, "3");
+    input(cx, 2, "40000");
+    assert_eq!(preview(cx, 3), None);
+    input(cx, 2, "5");
+    input(cx, 1, "2");
+    input(cx, 3, "-4");
+    assert_eq!(preview(cx, 7), Some([50, 16, 20, 20]));
+    key(cx, "escape");
+    assert_eq!(preview(cx, 3), None);
+    key(cx, "shift-d");
+    input(cx, 0, "6");
+    input(cx, 1, "5");
+    input(cx, 2, "5");
+    input(cx, 3, "-4");
+    assert_eq!(preview(cx, 31), Some([125, 64, 20, 20]));
+    key(cx, "enter");
+    editor.read_with(cx, |v, _| {
+        let doc = v.ws.doc().unwrap();
+        assert_eq!(doc.elements.len(), 32, "{}", v.status);
+        assert_eq!(doc.elements[0].attrs["xy"], "0,0");
+        assert_eq!(doc.elements[31].attrs["xy"], "125,64");
+        assert_eq!(doc.selection().len(), 29);
+        assert!(v.preview.live.is_none());
+    });
+    editor.update_in(cx, |v, _, cx| v.history(false, cx));
+    cx.run_until_parked();
+    assert_eq!(preview(cx, 3), None);
+    editor.update_in(cx, |v, w, cx| {
+        v.ws.select_only(0);
+        v.ws.toggle_selection(1);
+        w.focus(&v.canvas_focus);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    key(cx, "shift-d");
+    assert_eq!(preview(cx, 3), Some([80, 0, 20, 20]));
+    assert_eq!(preview(cx, 4), Some([100, 20, 60, 40]));
+    key(cx, "escape");
+    editor.update_in(cx, |v, _, _| {
+        v.ws.paste().unwrap();
+        assert_eq!(v.ws.doc().unwrap().elements[3].attrs["xy"], "160,100");
+    });
+}
+#[gpui::test]
+#[ignore = "requires Builder UI"]
+async fn matrix_layout_window(cx: &mut gpui::TestAppContext) {
+    let temp = tempfile::tempdir().unwrap();
+    let (editor, cx) = navigation_fixture(&temp, cx);
+    editor.update_in(cx, |v, w, cx| {
+        v.ws.select_only(2);
+        v.ws.toggle_selection(0);
+        v.ws.toggle_selection(1);
+        w.focus(&v.canvas_focus);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let key = |cx: &mut gpui::VisualTestContext, k: &str| {
+        cx.simulate_keystrokes(k);
+        cx.run_until_parked();
+    };
+    let input = |cx: &mut gpui::VisualTestContext, i: usize, raw: &str| {
+        let field = editor.read_with(cx, |v, _| {
+            v.preview
+                .stage
+                .matrix_input
+                .as_ref()
+                .expect("matrix input")
+                .fields[i]
+                .clone()
+        });
+        field.update(cx, |f, cx| f.set(raw.to_owned(), cx));
+        cx.run_until_parked();
+    };
+    let preview = |cx: &mut gpui::VisualTestContext| {
+        editor.read_with(cx, |v, _| {
+            assert!(!v.ws.any_dirty());
+            assert_eq!(v.ws.doc().unwrap().elements[2].attrs["xy"], "150,90");
+            v.preview.live.as_ref().map(|live| {
+                [0, 1, 2].map(|i| {
+                    let r = live.hits.rect(i).unwrap();
+                    [r[0], r[1]]
+                })
+            })
+        })
+    };
+    key(cx, "shift-m");
+    assert_eq!(preview(cx), Some([[0, 0], [60, 0], [0, 40]]));
+    input(cx, 0, "1");
+    key(cx, "enter");
+    assert_eq!(preview(cx), None);
+    input(cx, 1, "3");
+    assert_eq!(preview(cx), Some([[0, 0], [0, 40], [0, 80]]));
+    input(cx, 0, "2");
+    input(cx, 1, "2");
+    for invalid in ["-", "65536"] {
+        input(cx, 2, invalid);
+        assert_eq!(preview(cx), None);
+    }
+    input(cx, 2, "8");
+    input(cx, 3, "-4");
+    assert_eq!(preview(cx), Some([[0, 0], [68, 0], [0, 36]]));
+    for id in ["matrix-column", "matrix-center", "matrix-bottom"] {
+        let pt = cx.debug_bounds(id).unwrap().center();
+        cx.simulate_click(pt, Modifiers::default());
+        cx.run_until_parked();
+    }
+    assert_eq!(preview(cx), Some([[20, 20], [0, 36], [88, 20]]));
+    key(cx, "enter");
+    editor.read_with(cx, |v, _| {
+        assert!(v.preview.stage.matrix_input.is_none(), "{}", v.status);
+        assert!(v.preview.live.is_none());
+        let doc = v.ws.doc().unwrap();
+        assert_eq!(
+            [0, 1, 2].map(|i| doc.elements[i].attrs["xy"].as_str()),
+            ["20,20", "0,36", "88,20"]
+        );
+        assert!(v.ws.any_dirty());
+    });
+    editor.update_in(cx, |v, _, cx| v.history(false, cx));
+    cx.run_until_parked();
+    assert_eq!(preview(cx), None);
+    key(cx, "shift-m");
+    input(cx, 2, "14");
+    key(cx, "escape");
+    assert_eq!(preview(cx), None);
+    key(cx, "shift-m");
+    editor.update_in(cx, |v, _, cx| {
+        v.ws.select_only(1);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert_eq!(preview(cx), None);
+    editor.read_with(cx, |v, _| assert!(v.preview.stage.matrix_input.is_none()));
+}
+#[gpui::test]
+#[ignore = "requires Builder UI"]
+async fn exact_gap_window(cx: &mut gpui::TestAppContext) {
+    let temp = tempfile::tempdir().unwrap();
+    let (editor, cx) = navigation_fixture(&temp, cx);
+    editor.update_in(cx, |v, w, cx| {
+        v.ws.select_only(2);
+        v.ws.toggle_selection(0);
+        v.ws.toggle_selection(1);
+        w.focus(&v.canvas_focus);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let key = |cx: &mut gpui::VisualTestContext, k: &str| {
+        cx.simulate_keystrokes(k);
+        cx.run_until_parked();
+    };
+    let input = |cx: &mut gpui::VisualTestContext, raw: &str| {
+        let field = editor.read_with(cx, |v, _| {
+            v.preview
+                .stage
+                .gap_input
+                .as_ref()
+                .expect("gap input")
+                .field
+                .clone()
+        });
+        field.update(cx, |f, cx| f.set(raw.to_owned(), cx));
+    };
+    let check = |cx: &mut gpui::VisualTestContext, expected: [&str; 3], dirty: bool| {
+        editor.read_with(cx, |v, _| {
+            let doc = v.ws.doc().unwrap();
+            assert_eq!(
+                [0, 1, 2].map(|row| doc.elements[row].attrs["xy"].as_str()),
+                expected,
+                "{}",
+                v.status
+            );
+            assert_eq!(v.ws.any_dirty(), dirty);
+        })
+    };
+    let initial = ["0,0", "20,20", "150,90"];
+    key(cx, "shift-g");
+    for invalid in ["bad", "40000"] {
+        input(cx, invalid);
+        key(cx, "enter");
+        check(cx, initial, false);
+    }
+    input(cx, "12");
+    key(cx, "enter");
+    check(cx, ["0,0", "32,20", "104,90"], true);
+    editor.update_in(cx, |v, _, cx| v.history(false, cx));
+    cx.run_until_parked();
+    check(cx, initial, false);
+    key(cx, "shift-g");
+    let vertical = cx.debug_bounds("gap-vertical").unwrap().center();
+    cx.simulate_click(vertical, Modifiers::default());
+    cx.run_until_parked();
+    input(cx, "-5");
+    key(cx, "enter");
+    check(cx, ["0,0", "20,15", "150,50"], true);
+    editor.update_in(cx, |v, _, cx| v.history(false, cx));
+    cx.run_until_parked();
+    check(cx, initial, false);
+    key(cx, "shift-g");
+    input(cx, "14");
+    key(cx, "escape");
+    check(cx, initial, false);
+}
+#[gpui::test]
+#[ignore = "requires Builder UI"]
+async fn measurement_group_window(cx: &mut gpui::TestAppContext) {
+    use super::measure::Reading;
+    let temp = tempfile::tempdir().unwrap();
+    let (editor, cx) = overlap_fixture(&temp, cx);
+    editor.update_in(cx, |v, window, cx| {
+        let row = |id: &str| {
+            v.ws.doc()
+                .unwrap()
+                .elements
+                .iter()
+                .position(|e| e.id == id)
+                .unwrap()
+        };
+        let (group, member) = (row("g"), row("b"));
+        v.enter_group(group, window, cx);
+        v.ws.select_only(member);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let pos = editor.read_with(cx, |v, _| {
+        v.preview.stage.transform().rect([100., 75., 0., 0.]).origin
+    });
+    cx.simulate_mouse_move(pos, None, Modifiers::default());
+    cx.simulate_event(gpui::KeyDownEvent {
+        keystroke: Keystroke::parse("m").unwrap(),
+        is_held: false,
+    });
+    cx.run_until_parked();
+    editor.update_in(cx, |v, window, cx| {
+        let reading = v.preview.stage.measurement(&v.ws).unwrap().reading;
+        assert_eq!(reading, Reading::Margins([5, 5, 5, 5]));
+        window.focus(&v.layer_search.focus_handle(cx));
+        assert!(v.layer_search.focus_handle(cx).is_focused(window));
+        cx.notify();
+    });
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| {
+        assert!(!v.preview.stage.measuring);
+        assert!(!v.ws.any_dirty());
+    });
+}
+#[gpui::test]
+#[ignore = "requires Builder UI"]
+async fn measurement_window(cx: &mut gpui::TestAppContext) {
+    use super::measure::Reading;
+    let temp = tempfile::tempdir().unwrap();
+    let (editor, cx) = navigation_fixture(&temp, cx);
+    editor.update_in(cx, |v, window, cx| {
+        v.ws.select_only(1);
+        window.focus(&v.canvas_focus);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let hover = |cx: &mut gpui::VisualTestContext, x, y| {
+        let pos = editor.read_with(cx, |v, _| {
+            v.preview.stage.transform().rect([x, y, 0., 0.]).origin
+        });
+        cx.simulate_mouse_move(pos, None, Modifiers::default());
+        cx.run_until_parked();
+    };
+    let reading = |cx: &mut gpui::VisualTestContext| {
+        editor.read_with(cx, |v, _| {
+            v.preview.stage.measurement(&v.ws).map(|m| m.reading)
+        })
+    };
+    hover(cx, 160., 100.);
+    let m = Keystroke::parse("m").unwrap();
+    cx.simulate_event(gpui::KeyDownEvent {
+        keystroke: m.clone(),
+        is_held: false,
+    });
+    cx.run_until_parked();
+    assert_eq!(reading(cx), Some(Reading::Gap([70, 30])));
+    hover(cx, 120., 72.);
+    assert_eq!(reading(cx), Some(Reading::Margins([20, 20, 120, 60])));
+    editor.update_in(cx, |v, _, cx| {
+        v.preview.stage.view.zoom = 2.;
+        v.preview.stage.view.pan = [-12., 7.];
+        cx.notify();
+    });
+    cx.run_until_parked();
+    hover(cx, 160., 100.);
+    assert_eq!(reading(cx), Some(Reading::Gap([70, 30])));
+    editor.update_in(cx, |v, _, cx| {
+        v.ws.toggle_selection(0);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    hover(cx, 120., 72.);
+    assert_eq!(reading(cx), Some(Reading::Margins([0, 0, 120, 60])));
+    cx.simulate_event(gpui::KeyUpEvent { keystroke: m });
+    cx.run_until_parked();
+    assert_eq!(reading(cx), None);
+    editor.read_with(cx, |v, _| {
+        assert_eq!(v.ws.doc().unwrap().selection(), [0, 1]);
+        assert!(!v.ws.any_dirty());
+    });
+}
+#[gpui::test]
+#[ignore = "requires Builder UI"]
+async fn minimap_navigation_window(cx: &mut gpui::TestAppContext) {
+    let temp = tempfile::tempdir().unwrap();
+    let (editor, cx) = navigation_fixture(&temp, cx);
+    editor.update_in(cx, |v, window, cx| {
+        v.ws.select_only(1);
+        v.apply_zoom(zoom::Zoom::Scale(12.), window, cx);
+    });
+    cx.run_until_parked();
+    cx.simulate_keystrokes("ctrl-m");
+    cx.run_until_parked();
+    let map = editor.read_with(cx, |v, _| v.preview.stage.map().expect("minimap"));
+    let dest = map.thumb.rect([155., 80., 0., 0.]).origin;
+    assert!(!map.viewport.unwrap().contains(&dest));
+    cx.simulate_mouse_move(dest, None, Modifiers::default());
+    cx.simulate_click(dest, Modifiers::default());
+    cx.run_until_parked();
+    let check = |cx: &mut gpui::VisualTestContext, x: f32, y: f32| {
+        editor.read_with(cx, |v, _| {
+            let s = &v.preview.stage;
+            let center = s.transform().local(coords(s.bounds.get().center()));
+            assert!(
+                (center[0] - x).abs() < 0.05 && (center[1] - y).abs() < 0.05,
+                "{center:?} {}",
+                v.status
+            );
+            assert!(s.gesture.is_none());
+            assert_eq!(v.ws.doc().unwrap().selection(), [1]);
+            assert!(!v.ws.any_dirty());
+        })
+    };
+    check(cx, 155., 80.);
+    let start = map.thumb.rect([150., 78., 0., 0.]).origin;
+    let end = map.thumb.rect([115., 68., 0., 0.]).origin;
+    for cancel in [true, false] {
+        cx.simulate_mouse_move(start, None, Modifiers::default());
+        cx.simulate_mouse_down(start, MouseButton::Left, Modifiers::default());
+        cx.simulate_mouse_move(end, Some(MouseButton::Left), Modifiers::default());
+        cx.run_until_parked();
+        editor.read_with(cx, |v, _| {
+            let s = &v.preview.stage;
+            assert!(matches!(s.gesture, Some(Gesture::Map(_))));
+            let p = s.transform().local(coords(s.bounds.get().center()));
+            assert!((p[0] - 120.).abs() < 0.05 && (p[1] - 70.).abs() < 0.05);
+        });
+        if cancel {
+            cx.simulate_keystrokes("escape");
+        }
+        cx.simulate_mouse_up(end, MouseButton::Left, Modifiers::default());
+        cx.run_until_parked();
+        if cancel {
+            check(cx, 155., 80.);
+        } else {
+            check(cx, 120., 70.);
+        }
+    }
+    cx.simulate_keystrokes("ctrl-0");
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| {
+        let map = v.preview.stage.map().unwrap();
+        let viewport = map.viewport.unwrap();
+        assert!((f32::from(viewport.size.width) - map.thumb.size[0]).abs() < 0.05);
+    });
+    cx.simulate_keystrokes("ctrl-m");
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| assert!(v.preview.stage.map().is_none()));
+}
+#[gpui::test]
+#[ignore = "requires Builder UI"]
+async fn stage_rail_window(cx: &mut gpui::TestAppContext) {
+    let temp = tempfile::tempdir().unwrap();
+    let (editor, cx) = navigation_fixture(&temp, cx);
+    let view = |cx: &mut gpui::VisualTestContext| {
+        editor.read_with(cx, |v, _| {
+            let stage = &v.preview.stage;
+            (stage.bounds.get(), stage.view.pan, stage.transform().scale)
+        })
+    };
+    for axis in 0..2 {
+        let (b, initial, scale) = view(cx);
+        let at = if axis == 0 {
+            point(b.center().x, b.bottom() + px(6.))
+        } else {
+            point(b.right() + px(6.), b.center().y)
+        };
+        let to = if axis == 0 {
+            at + point(px(31.), px(-20.))
+        } else {
+            at + point(px(-20.), px(31.))
+        };
+        cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
+        cx.run_until_parked();
+        cx.simulate_mouse_move(to, Some(MouseButton::Left), Modifiers::default());
+        cx.run_until_parked();
+        let (_, moved, zoom) = view(cx);
+        assert!(
+            moved[axis] < initial[axis],
+            "axis={axis} {b:?} {at:?} {moved:?}"
+        );
+        assert_eq!(moved[1 - axis], initial[1 - axis]);
+        assert_eq!(zoom, scale);
+        cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
+        cx.simulate_mouse_move(at, None, Modifiers::default());
+        cx.run_until_parked();
+        assert_eq!(view(cx).1, moved);
+    }
+    editor.read_with(cx, |v, _| assert!(!v.ws.any_dirty()));
+}
+#[gpui::test]
+#[ignore = "requires Builder UI"]
+async fn zoom_navigation_window(cx: &mut gpui::TestAppContext) {
+    let temp = tempfile::tempdir().unwrap();
+    let (editor, cx) = navigation_fixture(&temp, cx);
+    let click = |cx: &mut gpui::VisualTestContext, id: &'static str| {
+        let at = cx
+            .debug_bounds(id)
+            .unwrap_or_else(|| panic!("missing {id}"))
+            .center();
+        cx.simulate_mouse_move(at, None, Modifiers::default());
+        cx.simulate_click(at, Modifiers::default());
+        cx.run_until_parked();
+    };
+    click(cx, "zoom-picker");
+    click(cx, "zoom-200%");
+    editor.read_with(cx, |v, _| {
+        assert_eq!(v.preview.stage.transform().scale, 2., "{}", v.status);
+        assert!(v.preview.stage.zoom_input.is_none());
+    });
+    click(cx, "zoom-picker");
+    let input = editor.read_with(cx, |v, _| v.preview.stage.zoom_input.clone().unwrap());
+    input.update(cx, |f, cx| f.set("0%".into(), cx));
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| {
+        assert_eq!(v.preview.stage.transform().scale, 2.);
+        assert!(v.preview.stage.zoom_input.is_some());
+    });
+    input.update(cx, |f, cx| f.set("137.5%".into(), cx));
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    editor.update_in(cx, |v, _, cx| {
+        assert_eq!(v.preview.stage.percent(), "137.5%", "{}", v.status);
+        v.ws.select_only(0);
+        v.ws.toggle_selection(1);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.simulate_keystrokes("ctrl-2");
+    cx.run_until_parked();
+    let center = editor.read_with(cx, |v, _| {
+        let stage = &v.preview.stage;
+        let b = stage.bounds.get();
+        let t = stage.transform();
+        let p = t.local(coords(b.center()));
+        assert!(
+            (p[0] - 40.).abs() < 0.01 && (p[1] - 30.).abs() < 0.01,
+            "{p:?} {}",
+            v.status
+        );
+        assert!(t.size[0] * 0.4 <= f32::from(b.size.width) - 47.);
+        assert!(t.size[1] * 0.5 <= f32::from(b.size.height) - 47.);
+        b.center()
+    });
+    cx.simulate_keystrokes("ctrl-1");
+    cx.run_until_parked();
+    let initial = editor.read_with(cx, |v, _| {
+        let stage = &v.preview.stage;
+        assert_eq!(stage.transform().scale, 1.);
+        let p = stage.transform().local(coords(center));
+        assert!((p[0] - 40.).abs() < 0.01 && (p[1] - 30.).abs() < 0.01);
+        stage.view.pan
+    });
+    let end = point(center.x + px(23.), center.y - px(19.));
+    for early in [true, false] {
+        let space = Keystroke::parse("space").unwrap();
+        cx.simulate_event(gpui::KeyDownEvent {
+            keystroke: space.clone(),
+            is_held: false,
+        });
+        cx.run_until_parked();
+        cx.simulate_mouse_down(center, MouseButton::Left, Modifiers::default());
+        cx.simulate_mouse_move(end, Some(MouseButton::Left), Modifiers::default());
+        if early {
+            cx.simulate_event(gpui::KeyUpEvent {
+                keystroke: space.clone(),
+            });
+        }
+        cx.simulate_mouse_up(end, MouseButton::Left, Modifiers::default());
+        if !early {
+            cx.simulate_event(gpui::KeyUpEvent { keystroke: space });
+        }
+        cx.run_until_parked();
+        editor.read_with(cx, |v, _| {
+            let s = &v.preview.stage;
+            let n = if early { 1. } else { 2. };
+            assert_eq!(s.view.pan, [initial[0] + 23. * n, initial[1] - 19. * n]);
+            assert!(!s.hand_active() && s.gesture.is_none());
+            assert_eq!(v.ws.doc().unwrap().selection(), [0, 1]);
+            assert!(!v.ws.any_dirty());
+        });
+    }
+    cx.simulate_keystrokes("ctrl-0");
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| {
+        let s = &v.preview.stage;
+        let p = s.transform().local(coords(center));
+        assert!((p[0] - 100.).abs() < 0.01 && (p[1] - 60.).abs() < 0.01);
+        assert_eq!(s.view.pan, [0., 0.]);
+        assert!(!v.ws.any_dirty());
+    });
+}
+#[gpui::test]
+#[ignore = "requires Builder UI"]
+async fn ruler_guides_window(cx: &mut gpui::TestAppContext) {
+    let temp = tempfile::tempdir().unwrap();
+    let (editor, cx) = navigation_fixture(&temp, cx);
+    let point_at = |cx: &mut gpui::VisualTestContext, x: f32, y: f32| {
+        editor.read_with(cx, |v, _| {
+            v.preview.stage.transform().rect([x, y, 0., 0.]).origin
+        })
+    };
+    let start = point_at(cx, 10., 10.);
+    cx.simulate_click(start, Modifiers::default());
+    cx.run_until_parked();
+    cx.simulate_keystrokes("ctrl-r");
+    cx.run_until_parked();
+    let b = editor.read_with(cx, |v, _| {
+        assert!(v.preview.stage.rulers);
+        v.preview.stage.bounds.get()
+    });
+    let left = point(b.origin.x + px(12.), start.y);
+    let top = point(start.x, b.origin.y + px(8.));
+    let drag = |cx: &mut gpui::VisualTestContext, from, to, cancel: bool| {
+        let m = Modifiers::default();
+        cx.simulate_mouse_move(from, None, m);
+        cx.simulate_mouse_down(from, MouseButton::Left, m);
+        cx.simulate_mouse_move(to, Some(MouseButton::Left), m);
+        cx.run_until_parked();
+        if cancel {
+            cx.simulate_keystrokes("escape");
+        }
+        cx.simulate_mouse_up(to, MouseButton::Left, m);
+        cx.run_until_parked();
+    };
+    let x = point_at(cx, 116., 10.);
+    let y = point_at(cx, 10., 73.);
+    drag(cx, left, x, false);
+    drag(cx, top, y, false);
+    let check = |cx: &mut gpui::VisualTestContext, x: &[i32], y: &[i32]| {
+        editor.read_with(cx, |v, _| {
+            let doc = v.ws.doc().unwrap();
+            assert_eq!(doc.guide_lines, [x.to_vec(), y.to_vec()], "{}", v.status);
+            assert!(!v.ws.any_dirty());
+        })
+    };
+    check(cx, &[116], &[73]);
+    let moved = point_at(cx, 125., 10.);
+    drag(cx, x, moved, true);
+    check(cx, &[116], &[73]);
+    drag(cx, x, moved, false);
+    check(cx, &[125], &[73]);
+    // Exercise persistence with a fresh workspace, independent of any surviving tab.
+    let reopen = || {
+        let project = fgui_model::Project::open(temp.path())
+            .unwrap()
+            .with_journal_dir(temp.path().join("logs"));
+        let mut fresh = Workspace::editor(project);
+        let i = fresh.entries.iter().position(|e| e.id == "a1").unwrap();
+        fresh.open(i).unwrap();
+        fresh
+    };
+    assert_eq!(reopen().doc().unwrap().guide_lines, [vec![125], vec![73]]);
+    let near = point_at(cx, 133., 10.);
+    for (visible, expected) in [(true, "125,0"), (false, "123,0")] {
+        if !visible {
+            cx.simulate_keystrokes("ctrl-r");
+            cx.run_until_parked();
+        }
+        drag(cx, start, near, false);
+        editor.update_in(cx, |v, _, cx| {
+            assert_eq!(
+                v.ws.doc().unwrap().elements[0].attrs["xy"],
+                expected,
+                "{}",
+                v.status
+            );
+            v.history(false, cx);
+        });
+        cx.run_until_parked();
+        check(cx, &[125], &[73]);
+    }
+    cx.simulate_keystrokes("ctrl-r");
+    cx.run_until_parked();
+    let switch = |cx: &mut gpui::VisualTestContext, id: &str| {
+        editor.update_in(cx, |v, _, cx| {
+            let i = v.ws.entries.iter().position(|e| e.id == id).unwrap();
+            v.open_tab(i, cx);
+        });
+        cx.run_until_parked();
+    };
+    switch(cx, "b1");
+    check(cx, &[], &[]);
+    switch(cx, "a1");
+    check(cx, &[125], &[73]);
+    editor.update_in(cx, |v, _, cx| {
+        let stage = &mut v.preview.stage;
+        stage.view.zoom = 2.;
+        stage.view.pan = [-15., 7.];
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let at_zoom = point_at(cx, 125., 35.);
+    drag(cx, at_zoom, left, false);
+    check(cx, &[], &[73]);
+    let at_zoom = point_at(cx, 60., 73.);
+    drag(cx, at_zoom, top, false);
+    check(cx, &[], &[]);
+    assert_eq!(
+        reopen().doc().unwrap().guide_lines,
+        [Vec::<i32>::new(), vec![]]
+    );
+    editor.update_in(cx, |v, window, cx| {
+        v.preview.stage.view.zoom = 1.;
+        v.preview.stage.view.pan = [0.; 2];
+        window.focus(&v.canvas_focus);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.simulate_keystrokes("ctrl-alt-g");
+    cx.run_until_parked();
+    let field = editor.read_with(cx, |v, _| {
+        v.preview
+            .stage
+            .grid_input
+            .as_ref()
+            .expect("grid settings")
+            .clone()
+    });
+    field.update(cx, |f, cx| f.set("0".into(), cx));
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| {
+        assert_eq!(v.ws.grid.step, 10);
+        assert!(v.preview.stage.grid_input.is_some());
+    });
+    field.update(cx, |f, cx| f.set("16".into(), cx));
+    let click = |cx: &mut gpui::VisualTestContext, label: &'static str| {
+        let p = cx
+            .debug_bounds(label)
+            .unwrap_or_else(|| panic!("missing {label}"))
+            .center();
+        cx.simulate_click(p, Modifiers::default());
+        cx.run_until_parked();
+    };
+    click(cx, "grid-显示网格");
+    assert!(reopen().grid.visible);
+    assert!(!reopen().grid.snap);
+    click(cx, "grid-网格吸附");
+    click(cx, "grid-显示网格");
+    click(cx, "grid-应用");
+    let fresh = reopen();
+    assert!(fresh.grid.snap && !fresh.grid.visible);
+    assert_eq!(fresh.grid.step, 16);
+    let origin = point_at(cx, 10., 10.);
+    let target = point_at(cx, 136., 10.);
+    drag(cx, origin, target, false);
+    editor.update_in(cx, |v, _, cx| {
+        assert_eq!(
+            v.ws.doc().unwrap().elements[0].attrs["xy"],
+            "128,0",
+            "{}",
+            v.status
+        );
+        v.history(false, cx);
+        assert!(!v.ws.any_dirty());
+    });
+}
+#[gpui::test]
+#[ignore = "requires Builder UI"]
+async fn mouse_ux_window(cx: &mut gpui::TestAppContext) {
+    let temp = tempfile::tempdir().unwrap();
+    let assets = temp.path().join("assets/Basic");
+    fs::create_dir_all(&assets).unwrap();
+    fs::write(
+        assets.join("package.xml"),
+        r#"<packageDescription id="abcdefgh"><resources><component id="a1" name="A.xml" path="/"/><component id="b1" name="B.xml" path="/"/></resources></packageDescription>"#,
+    )
+    .unwrap();
+    fs::write(
+        assets.join("A.xml"),
+        r##"<component size="200,120">
+  <displayList>
+    <graph id="base" name="base" xy="0,0" size="20,20" type="rect" fillColor="#ffffff"/>
+    <component id="kid" name="kid" xy="20,20" src="b1" size="60,40"/>
+    <graph id="tail" name="tail" xy="150,90" size="20,20" type="rect" fillColor="#ff0000"/>
+  </displayList>
+</component>"##,
+    )
+    .unwrap();
+    fs::write(
+        assets.join("B.xml"),
+        r##"<component size="60,40"><displayList><graph id="fill" xy="0,0" size="60,40" type="rect" fillColor="#00ff00"/></displayList></component>"##,
+    )
+    .unwrap();
+    let project = fgui_model::Project::open(temp.path())
+        .unwrap()
+        .with_journal_dir(temp.path().join("logs"));
+    let (editor, cx) = cx.add_window_view(|window, cx| {
+        let mut v = Editor::new(Workspace::editor(project), window, cx);
+        let i = v.ws.entries.iter().position(|e| e.id == "a1").unwrap();
+        v.open_tab(i, cx);
+        v
+    });
+    cx.simulate_resize(size(px(1320.), px(800.)));
+    cx.run_until_parked();
+    editor.update_in(cx, |v, _, cx| {
+        v.switch_browser(crate::desktop::docks::Browser::Layers, cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let double_click = |cx: &mut gpui::VisualTestContext, pos| {
+        cx.simulate_mouse_move(pos, None, Modifiers::default());
+        cx.simulate_event(MouseDownEvent {
+            button: MouseButton::Left,
+            position: pos,
+            modifiers: Modifiers::default(),
+            click_count: 2,
+            first_mouse: false,
+        });
+        cx.simulate_event(MouseUpEvent {
+            button: MouseButton::Left,
+            position: pos,
+            modifiers: Modifiers::default(),
+            click_count: 2,
+        });
+        cx.run_until_parked();
+    };
+    let canvas_pos = editor.read_with(cx, |v, _| {
+        let s = &v.preview.stage;
+        let rect = s.hits.rect(1).expect("kid hit rect");
+        s.transform().rect(rect.map(|n| n as f32)).center()
+    });
+    double_click(cx, canvas_pos);
+    editor.read_with(cx, |v, _| {
+        assert_eq!(
+            v.ws.entries[v.ws.doc().unwrap().entry].id,
+            "b1",
+            "{}",
+            v.status
+        );
+        assert!(v.status.contains("已进入组件"), "{}", v.status);
+    });
+    // Alt held on press duplicates; pressing Alt after mouse-down only bypasses snapping.
+    cx.simulate_keystrokes("alt-left");
+    cx.run_until_parked();
+    let alt = Modifiers {
+        alt: true,
+        ..Default::default()
+    };
+    let end = editor.read_with(cx, |v, _| {
+        let scale = v.preview.stage.transform().scale;
+        point(
+            canvas_pos.x + px(70. * scale),
+            canvas_pos.y + px(12. * scale),
+        )
+    });
+    editor.update_in(cx, |v, _, cx| {
+        v.ws.select_only(2);
+        v.ws.copy_selection().unwrap();
+        v.ws.select_only(0);
+        v.ws.toggle_selection(1);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    for cancel in [true, false] {
+        cx.simulate_mouse_move(canvas_pos, None, alt);
+        cx.simulate_mouse_down(canvas_pos, MouseButton::Left, alt);
+        cx.simulate_mouse_move(end, Some(MouseButton::Left), alt);
+        cx.run_until_parked();
+        editor.read_with(cx, |v, _| {
+            let live = v.preview.live.as_ref().expect("duplicate preview");
+            assert_eq!(live.hits.rect(1), Some([20, 20, 60, 40]));
+            // The selection center aligns with the original component center.
+            let Some(Gesture::Move(drag)) = &v.preview.stage.gesture else {
+                unreachable!()
+            };
+            assert_eq!(drag.feedback.lines[1], Some(40));
+            assert_eq!(live.hits.rect(4), Some([90, 30, 60, 40]));
+            assert_eq!(v.ws.doc().unwrap().elements.len(), 3);
+            assert!(!v.ws.any_dirty());
+        });
+        if cancel {
+            cx.simulate_keystrokes("escape");
+        }
+        cx.simulate_mouse_up(end, MouseButton::Left, alt);
+        cx.run_until_parked();
+        editor.update_in(cx, |v, _, cx| {
+            if !cancel {
+                let doc = v.ws.doc().unwrap();
+                assert_eq!(doc.selection(), [3, 4], "{}", v.status);
+                assert_eq!(doc.elements[3].attrs["xy"], "70,10");
+                assert_eq!(doc.elements[4].attrs["xy"], "90,30");
+                v.history(false, cx);
+            }
+            assert_eq!(v.ws.doc().unwrap().elements.len(), 3);
+            assert!(!v.ws.any_dirty());
+        });
+    }
+    editor.update_in(cx, |v, _, cx| {
+        v.ws.paste().unwrap();
+        assert_eq!(v.ws.doc().unwrap().elements[3].attrs["xy"], "160,100");
+        v.history(false, cx);
+        assert!(!v.ws.any_dirty());
+    });
+    cx.run_until_parked();
+    editor.update_in(cx, |v, _, cx| {
+        assert_eq!(v.ws.entries[v.ws.doc().unwrap().entry].id, "a1");
+        v.ws.select_only(0);
+        v.ws.copy_selection().unwrap();
+        v.ws.select_only(1);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let context = |cx: &mut gpui::VisualTestContext, command: &'static str| {
+        cx.simulate_mouse_move(canvas_pos, None, Modifiers::default());
+        cx.simulate_mouse_down(canvas_pos, MouseButton::Right, Modifiers::default());
+        cx.simulate_mouse_up(canvas_pos, MouseButton::Right, Modifiers::default());
+        cx.run_until_parked();
+        let button = cx.debug_bounds(command).expect(command).center();
+        cx.simulate_click(button, Modifiers::default());
+        cx.run_until_parked();
+    };
+    context(cx, "context-duplicate");
+    editor.update_in(cx, |v, _, cx| {
+        let doc = v.ws.doc().unwrap();
+        assert_eq!(doc.elements.len(), 4, "{}", v.status);
+        assert_eq!(doc.elements[3].attrs["src"], "b1");
+        assert_eq!(doc.elements[3].attrs["xy"], "30,30");
+        v.history(false, cx);
+        assert!(!v.ws.any_dirty());
+    });
+    cx.simulate_keystrokes("ctrl-v");
+    cx.run_until_parked();
+    editor.update_in(cx, |v, _, cx| {
+        let doc = v.ws.doc().unwrap();
+        assert_eq!(
+            doc.elements[3].kind, "graph",
+            "duplicate replaced the clipboard"
+        );
+        assert_eq!(doc.elements[3].attrs["xy"], "10,10");
+        v.history(false, cx);
+        v.ws.select_only(0);
+        v.ws.toggle_selection(1);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    context(cx, "context-lock");
+    cx.simulate_keystrokes("delete ctrl-x ctrl-d");
+    cx.run_until_parked();
+    editor.update_in(cx, |v, _, cx| {
+        let doc = v.ws.doc().unwrap();
+        assert_eq!(doc.elements.len(), 3);
+        assert!(crate::workspace::locked(&doc.elements[0]));
+        assert!(crate::workspace::locked(&doc.elements[1]));
+        assert!(v.ws.begin_move(1).is_err());
+        v.history(false, cx);
+        assert!(!v.ws.any_dirty());
+        v.ws.select_only(1);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    context(cx, "context-hide");
+    editor.update_in(cx, |v, _, cx| {
+        assert_eq!(v.ws.doc().unwrap().elements[1].attrs["visible"], "false");
+        v.history(false, cx);
+        assert!(!v.ws.any_dirty());
+    });
+    cx.run_until_parked();
+    cx.simulate_keystrokes("ctrl-d");
+    cx.run_until_parked();
+    editor.update_in(cx, |v, _, cx| {
+        assert_eq!(v.ws.doc().unwrap().elements.len(), 4, "{}", v.status);
+        v.history(false, cx);
+        v.ws.select_only(1);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    cx.simulate_keystrokes("ctrl-x");
+    cx.run_until_parked();
+    editor.update_in(cx, |v, _, cx| {
+        assert_eq!(v.ws.doc().unwrap().elements.len(), 2, "{}", v.status);
+        v.history(false, cx);
+        assert!(!v.ws.any_dirty());
+    });
+    cx.run_until_parked();
+    context(cx, "context-enter");
+    editor.read_with(cx, |v, _| {
+        assert_eq!(v.ws.entries[v.ws.doc().unwrap().entry].id, "b1")
+    });
+    let open_a = |cx: &mut gpui::VisualTestContext| {
+        editor.update_in(cx, |v, _, cx| {
+            let i = v.ws.entries.iter().position(|e| e.id == "a1").unwrap();
+            v.open_tab(i, cx);
+            cx.notify();
+        });
+        cx.run_until_parked();
+    };
+    open_a(cx);
+    let layer = cx.debug_bounds("layer-1").expect("kid layer row");
+    double_click(cx, layer.center());
+    editor.read_with(cx, |v, _| {
+        assert_eq!(v.ws.entries[v.ws.doc().unwrap().entry].id, "b1");
+    });
+    open_a(cx);
+    let from = cx.debug_bounds("layer-0").expect("base row").center();
+    let tail_row = cx.debug_bounds("layer-2").expect("tail row");
+    let to = point(
+        tail_row.center().x,
+        tail_row.origin.y + tail_row.size.height * 0.75,
+    );
+    cx.simulate_mouse_move(from, None, Modifiers::default());
+    cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    cx.simulate_mouse_move(
+        point(from.x + px(8.), from.y),
+        Some(MouseButton::Left),
+        Modifiers::default(),
+    );
+    cx.run_until_parked();
+    cx.simulate_mouse_move(to, Some(MouseButton::Left), Modifiers::default());
+    cx.run_until_parked();
+    assert!(
+        cx.debug_bounds("layer-drop-2").is_some(),
+        "missing insertion line"
+    );
+    cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| {
+        let ids =
+            v.ws.doc()
+                .unwrap()
+                .elements
+                .iter()
+                .filter(|e| e.depth == 1)
+                .map(|e| e.id.clone())
+                .collect::<Vec<_>>();
+        assert_eq!(ids, ["kid", "tail", "base"], "{}", v.status);
+        assert_eq!(v.status, "已调整图层顺序");
+        assert_eq!(v.ws.doc().unwrap().selection(), vec![2]);
+    });
+    editor.update_in(cx, |v, _, cx| {
+        v.history(false, cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| {
+        let ids =
+            v.ws.doc()
+                .unwrap()
+                .elements
+                .iter()
+                .filter(|e| e.depth == 1)
+                .map(|e| e.id.clone())
+                .collect::<Vec<_>>();
+        assert_eq!(ids, ["base", "kid", "tail"]);
+        assert!(!v.ws.any_dirty());
+    });
+    let at = |cx: &mut gpui::VisualTestContext, x: f32, y: f32| {
+        editor.read_with(cx, |v, _| {
+            let p = v.preview.stage.transform().rect([x, y, 1., 1.]).origin;
+            point(p.x + px(0.5), p.y + px(0.5))
+        })
+    };
+    let start = at(cx, 40., 10.);
+    let end = at(cx, 100., 60.);
+    cx.simulate_mouse_move(start, None, Modifiers::default());
+    cx.simulate_mouse_down(start, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_move(end, Some(MouseButton::Left), Modifiers::default());
+    cx.simulate_mouse_up(end, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| {
+        assert_eq!(v.ws.doc().unwrap().selection(), vec![1], "{}", v.status);
+    });
+    let shift = Modifiers {
+        shift: true,
+        ..Default::default()
+    };
+    let kid = at(cx, 50., 40.);
+    let drag_to = at(cx, 90., 70.);
+    cx.simulate_mouse_move(kid, None, shift);
+    cx.simulate_mouse_down(kid, MouseButton::Left, shift);
+    cx.simulate_mouse_move(drag_to, Some(MouseButton::Left), shift);
+    cx.simulate_mouse_up(drag_to, MouseButton::Left, shift);
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| {
+        let doc = v.ws.doc().unwrap();
+        let kid = doc.elements.iter().find(|e| e.id == "kid").unwrap();
+        assert_eq!(kid.attrs["xy"], "60,20", "{}", v.status);
+        assert_eq!(doc.selection(), vec![1]);
+    });
+    editor.update_in(cx, |v, _, cx| {
+        v.history(false, cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| {
+        let doc = v.ws.doc().unwrap();
+        let kid = doc.elements.iter().find(|e| e.id == "kid").unwrap();
+        assert_eq!(kid.attrs["xy"], "20,20");
+        assert!(!v.ws.any_dirty());
+    });
+    // Shift 点击未选中项追加；Shift 点击已选中项仍是切换移除。
+    let tail = at(cx, 160., 100.);
+    cx.simulate_mouse_move(tail, None, shift);
+    cx.simulate_mouse_down(tail, MouseButton::Left, shift);
+    cx.simulate_mouse_up(tail, MouseButton::Left, shift);
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| {
+        assert_eq!(v.ws.doc().unwrap().selection(), vec![1, 2]);
+    });
+    cx.simulate_mouse_move(kid, None, shift);
+    cx.simulate_mouse_down(kid, MouseButton::Left, shift);
+    cx.simulate_mouse_up(kid, MouseButton::Left, shift);
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| {
+        assert_eq!(v.ws.doc().unwrap().selection(), vec![2]);
+    });
+    // 选区 80×60，从左上角缩到 75% 后右下角仍在 (80,60)。
+    editor.update_in(cx, |v, _, cx| {
+        v.ws.select_only(0);
+        v.ws.toggle_selection(1);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let corner = at(cx, 0., 0.);
+    let end = at(cx, 20., 5.);
+    cx.simulate_mouse_move(corner, None, shift);
+    cx.simulate_mouse_down(corner, MouseButton::Left, shift);
+    cx.simulate_mouse_move(end, Some(MouseButton::Left), shift);
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| {
+        let live = v.preview.live.as_ref().expect("multi resize preview");
+        assert_eq!(live.hits.rect(0), Some([20, 15, 15, 15]));
+        assert_eq!(live.hits.rect(1), Some([35, 30, 45, 30]));
+        assert!(!v.ws.any_dirty());
+    });
+    cx.simulate_event(gpui::ModifiersChangedEvent::default());
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| {
+        assert_eq!(v.preview.stage.offset(), Some([20, 5]))
+    });
+    cx.simulate_mouse_up(end, MouseButton::Left, shift);
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| {
+        let doc = v.ws.doc().unwrap();
+        assert_eq!(doc.elements[0].attrs["xy"], "20,15");
+        assert_eq!(doc.elements[1].attrs["size"], "45,30");
+        assert_eq!(doc.selection(), vec![0, 1]);
+    });
+    editor.update_in(cx, |v, _, cx| {
+        v.history(false, cx);
+        assert!(!v.ws.any_dirty());
+    });
+    // 多选整批拖动：base + kid 一起拖到 tail 之后。
+    editor.update_in(cx, |v, _, cx| {
+        v.ws.select_only(0);
+        v.ws.toggle_selection(1);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let from = cx.debug_bounds("layer-0").expect("base row").center();
+    let tail_row = cx.debug_bounds("layer-2").expect("tail row");
+    let to = point(
+        tail_row.center().x,
+        tail_row.origin.y + tail_row.size.height * 0.75,
+    );
+    cx.simulate_mouse_move(from, None, Modifiers::default());
+    cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    cx.simulate_mouse_move(
+        point(from.x + px(8.), from.y),
+        Some(MouseButton::Left),
+        Modifiers::default(),
+    );
+    cx.run_until_parked();
+    cx.simulate_mouse_move(to, Some(MouseButton::Left), Modifiers::default());
+    cx.run_until_parked();
+    cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| {
+        let doc = v.ws.doc().unwrap();
+        let ids = doc
+            .elements
+            .iter()
+            .filter(|e| e.depth == 1)
+            .map(|e| e.id.clone())
+            .collect::<Vec<_>>();
+        assert_eq!(ids, ["tail", "base", "kid"], "{}", v.status);
+        assert_eq!(doc.selection(), vec![1, 2]);
+        assert_eq!(v.status, "已调整 2 个图层");
+    });
+    editor.update_in(cx, |v, _, cx| {
+        v.history(false, cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| {
+        let doc = v.ws.doc().unwrap();
+        let ids = doc
+            .elements
+            .iter()
+            .filter(|e| e.depth == 1)
+            .map(|e| e.id.clone())
+            .collect::<Vec<_>>();
+        assert_eq!(ids, ["base", "kid", "tail"]);
+        assert!(!v.ws.any_dirty());
+    });
+    println!(
+        "MOUSE_UX enter=canvas+layer reorder=drop+multi undo=clean marquee=intersect shift=axis+toggle+resize"
+    );
+}
+#[gpui::test]
+#[ignore = "requires Builder UI"]
+async fn component_path_window(cx: &mut gpui::TestAppContext) {
+    let temp = tempfile::tempdir().unwrap();
+    let assets = temp.path().join("assets/Basic");
+    fs::create_dir_all(&assets).unwrap();
+    let widgets = temp.path().join("assets/Widgets");
+    fs::create_dir_all(widgets.join("Cards/Parts")).unwrap();
+    fs::write(assets.join("package.xml"), r#"<packageDescription id="abcdefgh"><resources><component id="a1" name="A.xml" path="/"/></resources></packageDescription>"#).unwrap();
+    fs::write(widgets.join("package.xml"), r#"<packageDescription id="ijklmnop"><resources><component id="b1" name="B.xml" path="/Cards/"/><component id="c1" name="C.xml" path="/Cards/Parts/"/></resources></packageDescription>"#).unwrap();
+    for (file, child, pkg) in [
+        (assets.join("A.xml"), "b1", r#"pkg="ijklmnop""#),
+        (widgets.join("Cards/B.xml"), "c1", ""),
+    ] {
+        fs::write(file, format!(r#"<component size="200,120"><displayList><graph id="other" xy="0,0" size="15,15" type="rect"/><component id="kid" xy="30,20" size="80,60" src="{child}" {pkg}/></displayList></component>"#)).unwrap();
+    }
+    fs::write(widgets.join("Cards/Parts/C.xml"), r#"<component size="80,60"><displayList><graph id="fill" xy="0,0" size="80,60" type="rect"/></displayList></component>"#).unwrap();
+    let project = fgui_model::Project::open(temp.path())
+        .unwrap()
+        .with_journal_dir(temp.path().join("logs"));
+    let (editor, cx) = cx.add_window_view(|window, cx| {
+        let mut v = Editor::new(Workspace::editor(project), window, cx);
+        let a = v.ws.entries.iter().position(|e| e.id == "a1").unwrap();
+        v.open_tab(a, cx);
+        v
+    });
+    cx.simulate_resize(size(px(1320.), px(800.)));
+    cx.run_until_parked();
+    let enter = |cx: &mut gpui::VisualTestContext, zoom: f32, pan: [f32; 2]| {
+        editor.update_in(cx, |v, window, cx| {
+            v.ws.select_only(1);
+            v.preview.stage.view.zoom = zoom;
+            v.preview.stage.view.pan = pan;
+            v.enter_component(1, window, cx);
+        });
+        cx.run_until_parked();
+    };
+    let scroll = editor.read_with(cx, |v, _| v.preview.stage.scroll.clone());
+    editor.update_in(cx, |v, _, cx| {
+        v.ws.set_split_library(true);
+        v.ws.scope_library(Some("Basic".into()));
+        v.ws.fold_library(None);
+        v.search.update(cx, |q, cx| q.set("A.xml".into(), cx));
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let located = |cx: &mut gpui::VisualTestContext, folder: &str| {
+        editor.read_with(cx, |v, app| {
+            let active = v.ws.doc().unwrap().entry;
+            assert_eq!(v.project_tools.selected, Some(active), "{}", v.status);
+            assert!(v.search.read(app).content.is_empty());
+            let split = v.ws.split_library.as_ref().unwrap();
+            assert_eq!(split.folder, folder);
+            assert!(split.files.contains(&active));
+            assert_eq!(split.marked.len(), 1);
+            assert!(split.marked.contains(&active));
+            assert!(v.ws.rows.iter().any(|row| row.entry == Some(active)));
+            assert!(!v.follow_document);
+        });
+    };
+    editor.update_in(cx, |v, _, _| {
+        v.ws.select_only(0);
+        v.ws.copy_selection().unwrap();
+    });
+    enter(cx, 1.5, [20., -14.]);
+    located(cx, "Widgets/Cards");
+    cx.simulate_keystrokes("ctrl-shift-v");
+    cx.run_until_parked();
+    editor.update_in(cx, |v, _, cx| {
+        let doc = v.ws.doc().unwrap();
+        assert_eq!(doc.elements.len(), 3, "{}", v.status);
+        assert_eq!(doc.elements[2].attrs["xy"], "0,0");
+        v.history(false, cx);
+        assert!(!v.ws.any_dirty(), "{}", v.status);
+        v.history(true, cx);
+        assert_eq!(v.ws.doc().unwrap().elements[2].attrs["xy"], "0,0");
+        v.history(false, cx);
+        assert!(!v.ws.any_dirty(), "{}", v.status);
+    });
+    cx.run_until_parked();
+    enter(cx, 2., [-17., 25.]);
+    located(cx, "Widgets/Cards/Parts");
+    let root = cx
+        .debug_bounds("component-crumb-0")
+        .expect("root breadcrumb");
+    assert!(cx.debug_bounds("component-crumb-1").is_some());
+    cx.simulate_keystrokes("alt-left");
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| {
+        assert_eq!(v.ws.entries[v.ws.doc().unwrap().entry].id, "b1");
+        assert_eq!(v.ws.doc().unwrap().selection(), [1]);
+        assert_eq!(v.preview.stage.view.pan, [-17., 25.]);
+        assert_eq!(v.preview.stage.view.zoom, 2.);
+    });
+    located(cx, "Widgets/Cards");
+    enter(cx, 2., [-17., 25.]);
+    cx.simulate_click(root.center(), Modifiers::default());
+    cx.run_until_parked();
+    located(cx, "Basic");
+    editor.read_with(cx, |v, _| {
+        assert_eq!(v.ws.entries[v.ws.doc().unwrap().entry].id, "a1");
+        assert_eq!(v.ws.doc().unwrap().selection(), [1]);
+        assert_eq!(v.preview.stage.view.pan, [20., -14.]);
+        assert_eq!(v.preview.stage.view.zoom, 1.5);
+        assert!(std::rc::Rc::ptr_eq(&v.preview.stage.scroll.0, &scroll.0));
+        assert!(!v.ws.any_dirty());
+        assert_eq!(v.ws.tabs.len(), 3);
+    });
+    cx.simulate_keystrokes("alt-left");
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| {
+        assert_eq!(v.ws.entries[v.ws.doc().unwrap().entry].id, "a1")
+    });
+    enter(cx, 1.5, [20., -14.]);
+    let back = cx.debug_bounds("component-back").expect("back button");
+    cx.simulate_click(back.center(), Modifiers::default());
+    cx.run_until_parked();
+    located(cx, "Basic");
+    editor.read_with(cx, |v, _| {
+        assert_eq!(v.ws.entries[v.ws.doc().unwrap().entry].id, "a1");
+        assert!(v.preview.navigation.parents.is_empty());
+    });
+    enter(cx, 1.5, [20., -14.]);
+    editor.update_in(cx, |v, _, cx| {
+        let c = v.ws.entries.iter().position(|e| e.id == "c1").unwrap();
+        v.open_tab(c, cx);
+    });
+    cx.run_until_parked();
+    cx.simulate_keystrokes("alt-left");
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| {
+        assert_eq!(v.ws.entries[v.ws.doc().unwrap().entry].id, "c1");
+        assert!(v.preview.navigation.parents.is_empty());
+        assert!(!v.ws.any_dirty());
+    });
+}
+#[gpui::test]
+#[ignore = "requires Builder UI"]
+async fn group_context_window(cx: &mut gpui::TestAppContext) {
+    let temp = tempfile::tempdir().unwrap();
+    let assets = temp.path().join("assets/Basic");
+    fs::create_dir_all(&assets).unwrap();
+    fs::write(
+        assets.join("package.xml"),
+        r#"<packageDescription id="abcdefgh"><resources><component id="a1" name="A.xml" path="/"/></resources></packageDescription>"#,
+    )
+    .unwrap();
+    fs::write(
+        assets.join("A.xml"),
+        r##"<component size="160,80">
+  <displayList>
+    <group id="g" name="G" xy="10,10" size="70,20"/>
+    <graph id="a" group="g" xy="10,10" size="20,20" type="rect" fillColor="#ff0000"/>
+    <graph id="b" group="g" xy="40,10" size="20,20" type="rect" fillColor="#00ff00"/>
+    <graph id="out" xy="100,50" size="20,20" type="rect" fillColor="#0000ff"/>
+  </displayList>
+</component>"##,
+    )
+    .unwrap();
+    let project = fgui_model::Project::open(temp.path())
+        .unwrap()
+        .with_journal_dir(temp.path().join("logs"));
+    let (editor, cx) = cx.add_window_view(|window, cx| {
+        let mut v = Editor::new(Workspace::editor(project), window, cx);
+        let i = v.ws.entries.iter().position(|e| e.id == "a1").unwrap();
+        v.open_tab(i, cx);
+        v
+    });
+    cx.simulate_resize(size(px(1320.), px(800.)));
+    cx.run_until_parked();
+    editor.update_in(cx, |v, _, cx| {
+        v.switch_browser(crate::desktop::docks::Browser::Layers, cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let double_click = |cx: &mut gpui::VisualTestContext, pos| {
+        cx.simulate_mouse_move(pos, None, Modifiers::default());
+        cx.simulate_event(MouseDownEvent {
+            button: MouseButton::Left,
+            position: pos,
+            modifiers: Modifiers::default(),
+            click_count: 2,
+            first_mouse: false,
+        });
+        cx.simulate_event(MouseUpEvent {
+            button: MouseButton::Left,
+            position: pos,
+            modifiers: Modifiers::default(),
+            click_count: 2,
+        });
+        cx.run_until_parked();
+    };
+    let member = editor.read_with(cx, |v, _| {
+        let s = &v.preview.stage;
+        let rect = s.hits.rect(1).expect("member hit rect");
+        s.transform().rect(rect.map(|n| n as f32)).center()
+    });
+    // A dragged object beside a closed group sees a single peer. Inside a group the
+    // two members can instead be used as independent spacing references.
+    editor.read_with(cx, |v, _| {
+        let doc = v.ws.doc().unwrap();
+        assert_eq!(
+            doc.guide_rects(&v.preview.stage.hits, true),
+            [[10, 10, 50, 20], [100, 50, 20, 20]]
+        );
+    });
+    // Copy a closed group as a unit. Preview and release use offsets from the original press.
+    let alt = Modifiers {
+        alt: true,
+        ..Default::default()
+    };
+    let scale = editor.read_with(cx, |v, _| v.preview.stage.transform().scale);
+    let destination = point(member.x + px(25. * scale), member.y + px(17. * scale));
+    cx.simulate_mouse_move(member, None, alt);
+    cx.simulate_mouse_down(member, MouseButton::Left, alt);
+    cx.simulate_mouse_move(destination, Some(MouseButton::Left), alt);
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| {
+        let live = v
+            .preview
+            .live
+            .as_ref()
+            .unwrap_or_else(|| panic!("{}", v.status));
+        assert_eq!(live.hits.rect(1), Some([10, 10, 20, 20]));
+        let first = v.ws.doc().unwrap().elements.len();
+        let Some(Gesture::Move(drag)) = &v.preview.stage.gesture else {
+            unreachable!()
+        };
+        assert_eq!(drag.feedback.lines[1], Some(30));
+        assert_eq!(live.hits.rect(first + 1), Some([35, 30, 20, 20]));
+        assert!(!v.ws.any_dirty());
+    });
+    cx.simulate_mouse_up(destination, MouseButton::Left, alt);
+    cx.run_until_parked();
+    editor.update_in(cx, |v, _, cx| {
+        let elems = &v.ws.doc().unwrap().elements;
+        let copies = &elems[elems.len() - 3..];
+        assert_eq!(copies[0].kind, "group");
+        assert_ne!(copies[0].id, "g");
+        assert_eq!(copies[1].attrs["group"], copies[0].id);
+        assert_eq!(copies[2].attrs["group"], copies[0].id);
+        assert_eq!(copies[1].attrs["xy"], "35,30");
+        v.history(false, cx);
+        assert!(!v.ws.any_dirty());
+    });
+    cx.run_until_parked();
+    double_click(cx, member);
+    editor.read_with(cx, |v, _| {
+        assert_eq!(v.ws.doc().unwrap().opened_group(), Some("g"));
+        assert!(v.status.contains("已进入组"), "{}", v.status);
+    });
+    cx.update(|window, cx| redraw(window, cx));
+    editor.read_with(cx, |v, _| {
+        assert_eq!(v.ws.doc().unwrap().layer_rows(""), vec![(1, 1), (2, 2)]);
+    });
+    assert!(cx.debug_bounds("group-context").is_some());
+    assert!(cx.debug_bounds("layer-1").is_some());
+    assert!(cx.debug_bounds("layer-2").is_some());
+    // Alt-copy the second member to continue the row at a 10 design-pixel gap.
+    let second = point(member.x + px(30. * scale), member.y);
+    let near = point(second.x + px(28. * scale), second.y);
+    cx.simulate_mouse_move(second, None, alt);
+    cx.simulate_mouse_down(second, MouseButton::Left, alt);
+    cx.simulate_mouse_move(near, Some(MouseButton::Left), alt);
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| {
+        let Some(Gesture::Move(drag)) = &v.preview.stage.gesture else {
+            panic!("{}", v.status)
+        };
+        assert_eq!(drag.feedback.spacing[0].unwrap().gap, 10);
+        assert_eq!(
+            v.preview.live.as_ref().unwrap().hits.rect(4),
+            Some([70, 10, 20, 20])
+        );
+        assert!(!v.ws.any_dirty());
+    });
+    cx.simulate_mouse_up(near, MouseButton::Left, alt);
+    cx.run_until_parked();
+    editor.update_in(cx, |v, _, cx| {
+        assert_eq!(v.ws.doc().unwrap().elements[4].attrs["xy"], "70,10");
+        v.history(false, cx);
+        assert!(!v.ws.any_dirty());
+    });
+    cx.run_until_parked();
+    cx.simulate_click(member, Modifiers::default());
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| {
+        assert_eq!(v.ws.doc().unwrap().selection(), vec![1]);
+    });
+    let scale = editor.read_with(cx, |v, _| v.preview.stage.transform().scale);
+    let to = point(member.x + px(5. * scale), member.y + px(4. * scale));
+    let free = Modifiers {
+        alt: true,
+        ..Default::default()
+    };
+    // Press Alt after starting a move to bypass snapping without copying.
+    cx.simulate_mouse_down(member, MouseButton::Left, Modifiers::default());
+    cx.simulate_mouse_move(to, Some(MouseButton::Left), Modifiers::default());
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| {
+        let Some(Gesture::Move(drag)) = &v.preview.stage.gesture else {
+            panic!("{}", v.status)
+        };
+        assert_eq!(drag.delta, [5, 0]);
+        assert_eq!(drag.feedback.lines[1], Some(10));
+    });
+    cx.simulate_mouse_move(to, Some(MouseButton::Left), free);
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| {
+        let Some(Gesture::Move(drag)) = &v.preview.stage.gesture else {
+            panic!("{}", v.status)
+        };
+        assert_eq!(drag.delta, [5, 4]);
+        assert_eq!(drag.feedback.lines, [None; 2]);
+        assert_eq!(drag.feedback.spacing, [None; 2]);
+        let edits = v.preview.stage.changes().unwrap();
+        let group = edits
+            .iter()
+            .find(|op| op.element == "g")
+            .expect("live group bounds");
+        assert_eq!(group.attrs["xy"], "15,10");
+        assert_eq!(group.attrs["size"], "45,24");
+        assert!(!v.ws.any_dirty());
+    });
+    cx.simulate_mouse_up(to, MouseButton::Left, free);
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| {
+        let doc = v.ws.doc().unwrap();
+        assert_eq!(doc.elements[0].attrs["size"], "45,24");
+        assert_eq!(doc.elements[1].attrs["xy"], "15,14");
+    });
+    editor.update_in(cx, |v, _, cx| v.history(false, cx));
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| {
+        assert!(!v.ws.any_dirty());
+        assert_eq!(v.ws.doc().unwrap().opened_group(), Some("g"));
+    });
+    editor.update_in(cx, |v, window, cx| {
+        v.edit_attribute("xy", "10,10", window, cx);
+        v.value
+            .update(cx, |field, cx| field.set("15,14".into(), cx));
+    });
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| {
+        assert_eq!(v.preview.stage.hits.rect(1), Some([15, 14, 20, 20]));
+        assert_eq!(v.ws.doc().unwrap().elements[1].attrs["xy"], "10,10");
+        assert!(!v.ws.any_dirty());
+    });
+    editor.update_in(cx, |v, _, cx| v.discard_pending(cx));
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| {
+        assert_eq!(v.preview.stage.hits.rect(1), Some([10, 10, 20, 20]));
+        assert!(!v.ws.any_dirty());
+    });
+    editor.update_in(cx, |v, window, cx| {
+        v.edit_attribute("size", "20,20", window, cx);
+        v.value
+            .update(cx, |field, cx| field.set("22,32".into(), cx));
+        v.stage_attribute(cx);
+        let doc = v.ws.doc().unwrap();
+        assert_eq!(doc.elements[0].attrs["size"], "50,32", "{}", v.status);
+        assert_eq!(doc.elements[1].attrs["size"], "22,32");
+        v.history(false, cx);
+        assert!(!v.ws.any_dirty());
+        window.focus(&v.canvas_focus);
+    });
+    cx.run_until_parked();
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| {
+        assert_eq!(v.ws.doc().unwrap().opened_group(), None);
+        assert_eq!(v.ws.doc().unwrap().selection(), vec![0]);
+        assert!(v.status.contains("已返回上级"), "{}", v.status);
+    });
+    editor.read_with(cx, |v, _| {
+        assert_eq!(v.ws.doc().unwrap().layer_rows("").len(), 4);
+    });
+    // 显示列表双击组行同样进入组内。
+    let group_row = cx.debug_bounds("layer-0").expect("group row").center();
+    double_click(cx, group_row);
+    editor.read_with(cx, |v, _| {
+        assert_eq!(v.ws.doc().unwrap().opened_group(), Some("g"));
+    });
+    let leave = cx.debug_bounds("leave-group").expect("leave group button");
+    cx.simulate_click(leave.center(), Modifiers::default());
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| {
+        assert_eq!(v.ws.doc().unwrap().opened_group(), None);
+    });
+    println!("GROUP_CONTEXT enter=canvas+layer bounds=preview+commit+undo esc=parent leave=button");
+}
+#[gpui::test]
+#[ignore = "requires Builder UI"]
+async fn layer_scroll_window(cx: &mut gpui::TestAppContext) {
+    let temp = tempfile::tempdir().unwrap();
+    let assets = temp.path().join("assets/Basic");
+    fs::create_dir_all(&assets).unwrap();
+    fs::write(
+        assets.join("package.xml"),
+        r#"<packageDescription id="abcdefgh"><resources><component id="a1" name="A.xml" path="/"/></resources></packageDescription>"#,
+    )
+    .unwrap();
+    let mut xml = String::from("<component size=\"200,200\">\n  <displayList>\n");
+    for i in 0..30 {
+        xml.push_str(&format!(
+            "    <graph id=\"g{i}\" name=\"g{i}\" xy=\"0,{i}\" size=\"10,10\" type=\"rect\"/>\n"
+        ));
+    }
+    xml.push_str("  </displayList>\n</component>");
+    fs::write(assets.join("A.xml"), xml).unwrap();
+    let project = fgui_model::Project::open(temp.path())
+        .unwrap()
+        .with_journal_dir(temp.path().join("logs"));
+    let (editor, cx) = cx.add_window_view(|window, cx| {
+        let mut v = Editor::new(Workspace::editor(project), window, cx);
+        let i = v.ws.entries.iter().position(|e| e.id == "a1").unwrap();
+        v.open_tab(i, cx);
+        v
+    });
+    cx.simulate_resize(size(px(1320.), px(800.)));
+    cx.run_until_parked();
+    editor.update_in(cx, |v, _, cx| {
+        v.switch_browser(crate::desktop::docks::Browser::Layers, cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let handle = editor.read_with(cx, |v, _| {
+        v.preview.stage.scroll.0.borrow().base_handle.clone()
+    });
+    let bounds = handle.bounds();
+    let maximum = handle.max_offset().height;
+    assert!(maximum > px(0.));
+    let thumb = point(bounds.right() + px(6.), bounds.top() + px(8.));
+    let outside = point(bounds.right() + px(85.), bounds.bottom() + px(30.));
+    cx.simulate_mouse_down(thumb, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    cx.simulate_mouse_move(outside, Some(MouseButton::Left), Modifiers::default());
+    cx.run_until_parked();
+    assert_eq!(handle.offset().y, -maximum, "drag past track");
+    cx.simulate_mouse_up(outside, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    cx.simulate_mouse_move(thumb, None, Modifiers::default());
+    cx.run_until_parked();
+    assert_eq!(handle.offset().y, -maximum, "release outside");
+    let bottom = point(thumb.x, bounds.bottom() - px(7.));
+    cx.simulate_mouse_down(bottom, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    cx.simulate_mouse_move(thumb, Some(MouseButton::Left), Modifiers::default());
+    cx.run_until_parked();
+    cx.simulate_mouse_up(thumb, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    assert_eq!(handle.offset().y, px(0.));
+    editor.read_with(cx, |v, _| {
+        assert!(!v.ws.any_dirty());
+        assert_eq!(v.ws.tabs.len(), 1);
+    });
+    let list = cx.debug_bounds("layer-list").expect("layer list");
+    let from = cx.debug_bounds("layer-0").expect("first row").center();
+    cx.simulate_mouse_move(from, None, Modifiers::default());
+    cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    cx.simulate_mouse_move(
+        point(from.x + px(8.), from.y),
+        Some(MouseButton::Left),
+        Modifiers::default(),
+    );
+    cx.run_until_parked();
+    let edge = point(list.center().x, list.bottom() - px(4.));
+    cx.simulate_mouse_move(edge, Some(MouseButton::Left), Modifiers::default());
+    cx.update(|window, cx| redraw(window, cx));
+    let offset = editor.read_with(cx, |v, _| {
+        v.preview.stage.scroll.0.borrow().base_handle.offset().y
+    });
+    assert!(
+        offset < px(0.),
+        "layer list did not auto-scroll: {offset:?}"
+    );
+    cx.simulate_mouse_up(edge, MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    println!("LAYER_SCROLL offset={offset:?}");
 }
 #[gpui::test]
 #[ignore = "requires Builder UI and isolated REA_PARITY_POINTER project"]
@@ -1199,6 +6320,43 @@ async fn resize_inherited_window(cx: &mut gpui::TestAppContext) {
     cx.simulate_click(r.center(), Modifiers::default());
     cx.run_until_parked();
     check(cx, None, 55);
+    // The corner itself can fall outside the object hit box. Shift must still grab it.
+    let corner = point(r.right(), r.bottom());
+    let to = point(corner.x + px(55.), corner.y + px(3.));
+    let shift = Modifiers {
+        shift: true,
+        ..Default::default()
+    };
+    cx.simulate_mouse_move(corner, None, shift);
+    cx.simulate_mouse_down(corner, MouseButton::Left, shift);
+    cx.simulate_mouse_move(to, Some(MouseButton::Left), shift);
+    cx.simulate_keystrokes("escape");
+    cx.simulate_mouse_up(to, MouseButton::Left, shift);
+    cx.run_until_parked();
+    check(cx, None, 55);
+    assert!(!editor.read_with(cx, |v, _| v.ws.any_dirty()));
+    cx.simulate_mouse_move(corner, None, shift);
+    cx.simulate_mouse_down(corner, MouseButton::Left, shift);
+    cx.simulate_mouse_move(to, Some(MouseButton::Left), shift);
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| {
+        let live = v
+            .preview
+            .live
+            .as_ref()
+            .expect("Shift corner resize preview");
+        assert_eq!(live.hits.rect(index), Some([87, 6, 110, 32]));
+        assert!(!v.ws.any_dirty());
+    });
+    cx.simulate_mouse_up(to, MouseButton::Left, shift);
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| {
+        assert_eq!(v.ws.doc().unwrap().elements[row].attrs["size"], "110,32");
+    });
+    editor.update_in(cx, |v, _, cx| v.history(false, cx));
+    cx.run_until_parked();
+    check(cx, None, 55);
+    assert!(!editor.read_with(cx, |v, _| v.ws.any_dirty()));
     let east = point(r.right(), r.center().y);
     cx.simulate_mouse_move(east, None, Modifiers::default());
     cx.run_until_parked();
@@ -1210,6 +6368,21 @@ async fn resize_inherited_window(cx: &mut gpui::TestAppContext) {
         "missing inherited grip"
     );
     cx.simulate_click(east, Modifiers::default());
+    cx.run_until_parked();
+    check(cx, None, 55);
+    // Shift on an edge midpoint still edits only that dimension.
+    let side = point(east.x + px(16.), east.y + px(24.));
+    cx.simulate_mouse_down(east, MouseButton::Left, shift);
+    cx.simulate_mouse_move(side, Some(MouseButton::Left), shift);
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| {
+        let live = v.preview.live.as_ref().expect("edge resize preview");
+        let [x, y, width, height] = live.hits.rect(index).unwrap();
+        assert_eq!([x, y, height], [87, 6, 16]);
+        assert!(width > 55);
+    });
+    cx.simulate_keystrokes("escape");
+    cx.simulate_mouse_up(side, MouseButton::Left, shift);
     cx.run_until_parked();
     check(cx, None, 55);
     assert!(!editor.read_with(cx, |v, _| v.ws.any_dirty()));
@@ -2994,10 +8167,10 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         );
         assert_eq!(fs::read(file).unwrap(), regular);
         this.cancel_drag(cx);
-        this.release(reduced, false, cx);
+        this.release(reduced, Modifiers::default(), cx);
         assert_eq!(fs::read(file).unwrap(), regular);
         this.canvas_down(&down(right), window, cx);
-        this.release(reduced, false, cx);
+        this.release(reduced, Modifiers::default(), cx);
         assert!(fs::read_to_string(file)
             .unwrap()
             .contains(r#"distances="0.6,1,1""#));
@@ -3062,10 +8235,10 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         assert_eq!(preview[0].attrs["points"], "26,5,40,30,0,30");
         assert_eq!(fs::read(file).unwrap(), triangle);
         this.cancel_drag(cx);
-        this.release(moved, false, cx);
+        this.release(moved, Modifiers::default(), cx);
         assert_eq!(fs::read(file).unwrap(), triangle);
         this.canvas_down(&down(top), window, cx);
-        this.release(moved, false, cx);
+        this.release(moved, Modifiers::default(), cx);
         assert!(fs::read_to_string(file)
             .unwrap()
             .contains(r#"points="26,5,40,30,0,30""#));
@@ -3086,7 +8259,7 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
             this.preview.stage.gesture,
             Some(Gesture::Pivot(_))
         ));
-        this.release(at(center[0], center[1]), false, cx);
+        this.release(at(center[0], center[1]), Modifiers::default(), cx);
         assert!(fs::read_to_string(file).unwrap().contains("pivot="));
         this.ws.history(false).unwrap();
         assert_eq!(fs::read(file).unwrap(), before_create);
@@ -3099,7 +8272,7 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
         assert_eq!(fs::read(file).unwrap(), before_create);
         this.cancel_drag(cx);
         this.start_rotation(from).unwrap();
-        this.release(to, false, cx);
+        this.release(to, Modifiers::default(), cx);
         assert!(
             fs::read_to_string(file).unwrap().contains("rotation="),
             "{}",

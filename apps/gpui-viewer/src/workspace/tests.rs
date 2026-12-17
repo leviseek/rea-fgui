@@ -887,6 +887,120 @@ fn batch_shape_strokes_preserve_alpha_and_undo_together() {
         .is_err());
     assert_eq!(fs::read_to_string(&file).unwrap(), original);
 }
+#[cfg(feature = "desktop")]
+#[test]
+fn style_presets_reject_conflicts_and_invalid_edits_without_overwriting() {
+    let (temp, _) = fixture();
+    let ws = Workspace::editor(
+        Project::open(temp.path())
+            .unwrap()
+            .with_journal_dir(temp.path().join("logs")),
+    );
+    let mut library = StyleLibrary::load(&ws).unwrap();
+    let mut stale = StyleLibrary::load(&ws).unwrap();
+    let values =
+        |value: &str| std::collections::BTreeMap::from([("alpha".to_owned(), value.to_owned())]);
+    library.save(&ws, None, "半透明", values("0.5")).unwrap();
+    assert!(library.save(&ws, None, "半透明", values("1")).is_err());
+    assert!(library
+        .save(&ws, Some("半透明"), "透明", values("NaN"))
+        .is_err());
+    assert!(library
+        .save(
+            &ws,
+            None,
+            "非法",
+            std::collections::BTreeMap::from([("xy".into(), "3,4".into())])
+        )
+        .is_err());
+    assert!(stale.save(&ws, None, "其他", values("0.9")).is_err());
+    let restored = StyleLibrary::load(&ws).unwrap();
+    assert_eq!(restored.names().count(), 1);
+    assert_eq!(restored.get("半透明").unwrap().fields[0].value, "0.5");
+    assert!(!ws.any_dirty());
+}
+#[test]
+fn style_brush_selective_atomic_and_reversible() {
+    let (dir, mut ws) = fixture();
+    let path = dir.path().join("assets/Basic/Panel/A.xml");
+    let xml = r##"<component size="200,90"><displayList><text id="src" xy="0,0" color="#ff2233" fontSize="22" alpha="0.5"/><text id="a" name="title" xy="10,30" size="70,20" alpha="0.8" text="first"><relation target="src" sidePair="left-left"/></text><richtext id="b" xy="20,50" text="second"/><text id="c" xy="8,3"><gearColor controller="mode"/></text><graph id="d" xy="0,0" type="rect"/><text id="e" locked="true" xy="0,0"/></displayList></component>"##;
+    fs::write(&path, xml).unwrap();
+    open(&mut ws, "a1");
+    ws.select_only(0);
+    ws.copy_selection().unwrap();
+    let mut brush = ws.doc().unwrap().pick_style().unwrap();
+    for field in &mut brush.fields {
+        field.enabled = field.key != "alpha";
+    }
+    ws.select_only(1);
+    ws.toggle_selection(2);
+    for i in [3, 4, 5] {
+        ws.toggle_selection(i);
+        assert!(ws.paint_style(&brush, None).is_err());
+        ws.toggle_selection(i);
+        assert_eq!(fs::read_to_string(&path).unwrap(), xml);
+    }
+    assert_eq!(ws.paint_style(&brush, None).unwrap(), 2);
+    assert_eq!(ws.paint_style(&brush, None).unwrap(), 0);
+    let doc = ws.doc().unwrap();
+    assert_eq!(doc.undo.len(), 1);
+    assert!(ws.has_clipboard());
+    for row in [1, 3] {
+        assert_eq!(doc.elements[row].attrs["fontSize"], "22");
+        assert_eq!(doc.elements[row].attrs["color"], "#ff2233");
+    }
+    let a = &doc.elements[1];
+    assert_eq!(a.id, "a");
+    assert_eq!(a.name, "title");
+    assert_eq!(a.attrs["alpha"], "0.8");
+    assert_eq!(a.attrs["xy"], "10,30");
+    assert_eq!(a.attrs["size"], "70,20");
+    assert_eq!(a.attrs["text"], "first");
+    assert_eq!(doc.elements[2].attrs["target"], "src");
+    ws.history(false).unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), xml);
+}
+#[test]
+fn batch_properties_merge_axes_and_protect_controlled_fields() {
+    let (dir, mut ws) = fixture();
+    let path = dir.path().join("assets/Basic/Panel/A.xml");
+    let xml = r##"<component size="140,80"><displayList><text id="a" xy="0,0" size="20,20" text="A"><relation target="" sidePair="left-left"/></text><text id="b" xy="30,10" size="50,30" fontSize="20" color="#ff0000" text="B"/><graph id="c" type="rect" xy="50,40" size="12,8"><gearSize controller="mode"/><gearLook controller="mode"/></graph></displayList></component>"##;
+    fs::write(&path, xml).unwrap();
+    open(&mut ws, "a1");
+    ws.select_only(0);
+    ws.toggle_selection(1);
+    let doc = ws.doc().unwrap();
+    assert_eq!(doc.batch_value(0, "fontSize", None), Some("12"));
+    assert_eq!(doc.batch_value(2, "fontSize", None), Some("20"));
+    let widths = ws.attribute_changes("batchWidth", "48").unwrap();
+    assert_eq!(widths[1].value, "48,30");
+    let mut changes = ws.batch_axis_changes("batchHeight", "35", &widths).unwrap();
+    changes.extend(ws.attribute_changes("fontSize", "18").unwrap());
+    changes.extend(ws.attribute_changes("color", "#123456").unwrap());
+    ws.save_changes(&changes).unwrap();
+    for row in [0, 2] {
+        let attrs = &ws.doc().unwrap().elements[row].attrs;
+        assert_eq!(attrs["size"], "48,35");
+        assert_eq!(attrs["fontSize"], "18");
+        assert_eq!(attrs["color"], "#123456");
+    }
+    ws.history(false).unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), xml);
+    for invalid in ["NaN", "0", "65537"] {
+        assert!(ws.attribute_changes("batchWidth", invalid).is_err());
+    }
+    ws.toggle_selection(2);
+    for (key, value) in [
+        ("batchHeight", "20"),
+        ("alpha", "0.4"),
+        ("rotation", "42"),
+        ("fontSize", "20"),
+        ("fillColor", "#ff00ff"),
+    ] {
+        assert!(ws.attribute_changes(key, value).is_err(), "{key}");
+    }
+    assert_eq!(fs::read_to_string(&path).unwrap(), xml);
+}
 #[test]
 fn multi_selection_attributes_are_one_history_step() {
     let (dir, mut ws) = fixture();
@@ -2122,6 +2236,64 @@ fn create_component_preserves_resource_indices_and_history() {
     assert!(ws.create_sibling("../outside", None, [20, 20]).is_err());
 }
 #[test]
+fn batch_rename_checks_final_names_order_and_history() {
+    let (dir, _) = fixture();
+    let path = dir.path().join("assets/Basic/Panel/A.xml");
+    let xml = r#"<component size="180,80">
+  <displayList>
+    <graph id="a" name="slot_01" xy="90,10" size="20,20" type="rect"><relation target="" sidePair="left-left"/></graph>
+    <graph id="b" name="slot_02" xy="10,10" size="20,20" type="rect"/>
+    <graph id="c" name="slot_03" locked="true" xy="0,0" size="12,12" type="rect"/>
+  </displayList>
+</component>"#;
+    fs::write(&path, xml).unwrap();
+    let mut ws = Workspace::editor(Project::open(dir.path()).unwrap());
+    open(&mut ws, "a1");
+    let hits = fgui_render::Renderer::default()
+        .render(&ws.project, "Basic", "a1")
+        .unwrap()
+        .hits;
+    ws.select_only(0);
+    ws.toggle_selection(1);
+    let batch = ws.begin_rename_batch(&hits).unwrap();
+    let fields = ["slot_", "", "1", "2"];
+    assert_eq!(ws.finish_rename_batch(&batch, fields, false).unwrap(), 0);
+    let conflict = ["slot_", "", "2", "2"];
+    assert!(batch.preview(conflict, false).unwrap()[1].conflict);
+    for invalid in [
+        conflict,
+        ["n", "", "4294967295", "3"],
+        ["n", "", "0", "11"],
+        [
+            "n", "
+", "1", "2",
+        ],
+    ] {
+        assert!(ws.finish_rename_batch(&batch, invalid, false).is_err());
+    }
+    assert!(ws.doc().unwrap().undo.is_empty());
+    assert!(!ws.any_dirty());
+    ws.toggle_selection(2);
+    assert!(ws.begin_rename_batch(&hits).is_err());
+    assert!(ws.finish_rename_batch(&batch, fields, true).is_err());
+    ws.toggle_selection(2);
+    assert_eq!(ws.finish_rename_batch(&batch, fields, true).unwrap(), 2);
+    let doc = ws.doc().unwrap();
+    assert_eq!(doc.undo.len(), 1);
+    assert_eq!(doc.layer_rows("slot_01"), vec![(1, 2)]);
+    assert_eq!(doc.elements[0].name, "slot_02");
+    assert_eq!(doc.elements[2].id, "b");
+    assert_eq!(doc.elements[1].attrs["target"], "");
+    ws.history(false).unwrap();
+    assert!(!ws.any_dirty());
+    assert_eq!(ws.doc().unwrap().elements[0].name, "slot_01");
+    ws.history(true).unwrap();
+    ws.flush_tabs(&[ws.active]).unwrap();
+    let mut reopened = Workspace::editor(Project::open(dir.path()).unwrap());
+    open(&mut reopened, "a1");
+    assert_eq!(reopened.doc().unwrap().elements[2].name, "slot_01");
+}
+#[test]
 fn filtered_layer_selection_and_rename_use_source_indices() {
     let (dir, mut ws) = fixture();
     let path = dir.path().join("assets/Basic/Panel/A.xml");
@@ -2399,7 +2571,17 @@ fn paste_conflict_preserves_external_bytes_and_history() {
     open(&mut ws, "a1");
     ws.copy_selection().unwrap();
     open(&mut ws, "b1");
-    assert!(ws.paste().is_err());
+    let destination = dir.path().join("assets/Basic/Panel/B.xml");
+    let before = fs::read_to_string(&destination).unwrap();
+    ws.paste().unwrap();
+    assert_eq!(ws.doc().unwrap().elements[2].attrs["xy"], "11,12");
+    ws.history(false).unwrap();
+    assert_eq!(fs::read_to_string(&destination).unwrap(), before);
+    let external = before.replace("原文", "外部");
+    fs::write(&destination, &external).unwrap();
+    assert!(ws.paste_in_place().is_err());
+    assert!(ws.doc().unwrap().undo.is_empty());
+    assert_eq!(fs::read_to_string(&destination).unwrap(), external);
     open(&mut ws, "a1");
     let path = dir.path().join("assets/Basic/Panel/A.xml");
     let changed = fs::read_to_string(&path).unwrap().replace("原文", "外部");
@@ -3160,6 +3342,259 @@ fn relation_change_percent_remove_and_protect() {
         Some([35, 12, 15, 12])
     );
 }
+
+#[test]
+fn group_context_scopes_canvas_layers_and_reorders_member_slots() {
+    let xml = r#"<component size="160,80">
+  <displayList>
+    <group id="g" name="G" xy="10,10" size="70,20"/>
+    <graph id="out" xy="0,0" size="10,10" type="rect"/>
+    <graph id="a" group="g" xy="10,10" size="20,20" type="rect"/>
+    <graph id="b" group="g" xy="40,10" size="20,20" type="rect"/>
+    <graph id="mid" xy="80,0" size="10,10" type="rect"/>
+    <graph id="c" group="g" xy="70,10" size="20,20" type="rect"/>
+    <graph id="out2" xy="100,0" size="10,10" type="rect"/>
+  </displayList>
+</component>"#;
+    let (_dir, mut ws) = p0_panel(xml);
+    let mut renderer = fgui_render::Renderer::default();
+    let frame = renderer.render(&ws.project, "Basic", "a1").unwrap();
+    // 顶层命中归到整组。
+    assert_eq!(ws.doc().unwrap().canvas_hit(&frame.hits, 15., 15.), Some(0));
+    assert_eq!(ws.enter_group(1), Err("该对象不是组".into()));
+    assert_eq!(ws.enter_group(0).unwrap(), "G");
+    let doc = ws.doc().unwrap();
+    assert_eq!(doc.opened_group(), Some("g"));
+    assert_eq!(doc.selection(), Vec::<usize>::new());
+    assert_eq!(doc.layer_rows(""), vec![(2, 2), (3, 3), (5, 5)]);
+    // 进入组后：成员单点命中，组外对象不命中。
+    assert_eq!(ws.doc().unwrap().canvas_hit(&frame.hits, 15., 15.), Some(2));
+    assert_eq!(ws.doc().unwrap().canvas_hit(&frame.hits, 5., 5.), None);
+    // 成员可单独移动/缩放；顶层整组移动被替换为成员移动。
+    let drag = ws.begin_move(2).unwrap();
+    assert_eq!(ws.doc().unwrap().selection(), vec![2]);
+    ws.finish_transform(&drag, [5, 0], [0, 0]).unwrap();
+    assert_eq!(ws.doc().unwrap().elements[2].attrs["xy"], "15,10");
+    assert_eq!(ws.doc().unwrap().elements[3].attrs["xy"], "40,10");
+    ws.history(false).unwrap();
+    assert!(!ws.any_dirty());
+    ws.select_only(2);
+    assert_eq!(ws.doc().unwrap().resizable(), Some(2));
+    // 组内重排只替换成员槽位：b,c,a 填充原 a,b,c 的槽位，组外顺序不变。
+    ws.reorder_layers(&[2], 5, true).unwrap();
+    let ids = ws
+        .doc()
+        .unwrap()
+        .elements
+        .iter()
+        .filter(|e| e.depth == 1)
+        .map(|e| e.id.clone())
+        .collect::<Vec<_>>();
+    assert_eq!(ids, ["g", "out", "b", "c", "mid", "a", "out2"]);
+    assert_eq!(ws.doc().unwrap().selection(), vec![5]);
+    ws.history(false).unwrap();
+    assert_eq!(
+        ws.doc()
+            .unwrap()
+            .elements
+            .iter()
+            .filter(|e| e.depth == 1)
+            .map(|e| e.id.clone())
+            .collect::<Vec<_>>(),
+        ["g", "out", "a", "b", "mid", "c", "out2"]
+    );
+    assert!(!ws.any_dirty());
+    // 返回上级恢复整组作用域并选中刚才的组。
+    assert_eq!(ws.close_group().unwrap().as_deref(), Some("G"));
+    assert_eq!(ws.doc().unwrap().opened_group(), None);
+    assert_eq!(ws.doc().unwrap().selection(), vec![0]);
+    assert_eq!(ws.doc().unwrap().layer_rows("").len(), 7);
+    assert_eq!(ws.doc().unwrap().canvas_hit(&frame.hits, 15., 15.), Some(0));
+    assert_eq!(ws.close_group().unwrap(), None);
+}
+
+#[test]
+fn group_bounds_stop_at_fixed_parent_and_reject_invalid_ancestors() {
+    let xml = P0_PANEL.replace(r#"id="n6""#, r#"id="n6" autoSizeDisabled="true""#);
+    let (_dir, mut ws) = p0_panel(&xml);
+    ws.enter_group(6).unwrap();
+    ws.enter_group(4).unwrap();
+    ws.select_only(3);
+    ws.nudge([10, -5]).unwrap();
+    let doc = ws.doc().unwrap();
+    assert_eq!(doc.elements[4].attrs["xy"], "52,16");
+    assert_eq!(doc.elements[6].attrs["xy"], "42,20");
+    assert_eq!(doc.elements[6].attrs["size"], "38,11");
+    ws.history(false).unwrap();
+    assert!(!ws.any_dirty());
+    for extra in [r#"locked="true""#, r#"group="n4""#, r#"group="missing""#] {
+        let xml = P0_PANEL.replace(r#"id="n6""#, &format!(r#"id="n6" {extra}"#));
+        let (_dir, mut ws) = p0_panel(&xml);
+        ws.enter_group(4).unwrap();
+        assert!(ws.begin_move(2).is_err());
+        assert!(!ws.any_dirty());
+    }
+}
+#[test]
+fn selection_flags_restore_mixed_values_and_keep_gear_protection() {
+    let (_dir, mut ws) = p0_panel(
+        r#"<component size="120,60">
+  <displayList>
+    <graph id="a" xy="0,0" size="10,10" locked="true" visible="false"/>
+    <graph id="b" xy="30,0" size="10,10"/>
+    <graph id="c" xy="60,0" size="10,10"><gearXY controller="mode"/></graph>
+  </displayList>
+</component>"#,
+    );
+    ws.select_only(0);
+    ws.toggle_selection(1);
+    assert!(ws.toggle_selection_flag("visible").is_err());
+    assert!(ws.toggle_selection_flag("locked").unwrap());
+    assert!(ws.begin_move(1).is_err());
+    assert!(!ws.toggle_selection_flag("locked").unwrap());
+    assert!(ws.begin_move(1).is_ok());
+    assert!(!ws.toggle_selection_flag("visible").unwrap());
+    assert!(ws.toggle_selection_flag("visible").unwrap());
+    assert_eq!(ws.doc().unwrap().elements[0].attrs["visible"], "true");
+    assert!(ws.doc().unwrap().fixed.contains(&2));
+    for _ in 0..4 {
+        ws.history(false).unwrap();
+    }
+    let doc = ws.doc().unwrap();
+    assert!(locked(&doc.elements[0]));
+    assert!(!locked(&doc.elements[1]));
+    assert!(doc.fixed.contains(&0) && doc.fixed.contains(&2));
+    assert!(!ws.any_dirty());
+}
+
+#[test]
+fn group_property_draft_merges_geometry_and_undoes_once() {
+    let (_dir, mut ws) = p0_panel(P0_PANEL);
+    ws.select_only(3);
+    assert!(ws.save("xy", "10,8").is_err());
+    ws.enter_group(6).unwrap();
+    ws.enter_group(4).unwrap();
+    ws.select_only(3);
+    let mut changes = ws.attribute_changes("xy", "10,8").unwrap();
+    changes.extend(ws.attribute_changes("size", "22,31").unwrap());
+    changes.extend(ws.attribute_changes("alpha", "0.5").unwrap());
+    let preview = ws.preview_changes(&changes).unwrap();
+    for (id, expected) in [("n4", "22,31"), ("n6", "70,31")] {
+        let op = preview.iter().find(|op| op.element == id).unwrap();
+        assert_eq!(op.attrs["xy"], "10,8");
+        assert_eq!(op.attrs["size"], expected);
+    }
+    assert!(!ws.any_dirty());
+    assert_eq!(ws.doc().unwrap().elements[6].attrs["xy"], "42,20");
+    ws.validate_changes(&changes).unwrap();
+    ws.save_changes(&changes).unwrap();
+    let doc = ws.doc().unwrap();
+    assert_eq!(doc.elements[3].attrs["alpha"], "0.5");
+    assert_eq!(doc.elements[4].attrs["size"], "22,31");
+    assert_eq!(doc.elements[6].attrs["size"], "70,31");
+    assert_eq!(doc.undo.len(), 1);
+    ws.history(false).unwrap();
+    assert!(!ws.any_dirty());
+    ws.history(true).unwrap();
+    assert_eq!(ws.doc().unwrap().elements[6].attrs["xy"], "10,8");
+    ws.history(false).unwrap();
+    ws.save("size", "30,40").unwrap();
+    assert_eq!(ws.doc().unwrap().elements[6].attrs["size"], "38,41");
+    ws.history(false).unwrap();
+    assert!(!ws.any_dirty());
+    ws.save_changes(&changes).unwrap();
+    ws.flush_tabs(&[ws.active]).unwrap();
+    let mut reopened = Workspace::editor(fgui_model::Project::open(_dir.path()).unwrap());
+    open(&mut reopened, "a1");
+    let saved = &reopened.doc().unwrap().elements;
+    assert_eq!(saved[3].attrs["xy"], "10,8");
+    assert_eq!(saved[3].attrs["size"], "22,31");
+    assert_eq!(saved[4].attrs["xy"], "10,8");
+    assert_eq!(saved[4].attrs["size"], "22,31");
+    assert_eq!(saved[6].attrs["xy"], "10,8");
+    assert_eq!(saved[6].attrs["size"], "70,31");
+}
+
+#[test]
+fn group_property_rejects_invalid_or_controlled_geometry_atomically() {
+    for flag in ["locked=\"true\"", ""] {
+        let xml = format!(
+            r#"<component size="120,90"><displayList><group id="g" xy="0,0" size="20,20"/><graph id="a" group="g" xy="0,0" size="20,20" {flag}><gearSize controller="mode"/></graph></displayList></component>"#
+        );
+        let (_dir, mut ws) = p0_panel(&xml);
+        ws.enter_group(0).unwrap();
+        ws.select_only(1);
+        assert!(ws.save("size", "22,31").is_err());
+        assert!(!ws.any_dirty());
+    }
+    let (_dir, mut ws) = p0_panel(P0_PANEL);
+    ws.enter_group(6).unwrap();
+    ws.enter_group(4).unwrap();
+    ws.select_only(3);
+    let mut changes = ws.attribute_changes("xy", "15,12").unwrap();
+    changes.extend(ws.attribute_changes("size", "0,10").unwrap());
+    assert!(ws.preview_changes(&changes).is_err());
+    assert!(ws.save_changes(&changes).is_err());
+    assert!(ws.doc().unwrap().undo.is_empty());
+    assert!(!ws.any_dirty());
+}
+
+#[test]
+fn nested_group_bounds_follow_transform_preview_and_history() {
+    let (_dir, mut ws) = p0_panel(
+        r#"<component size="200,120">
+  <displayList>
+    <group id="outer" xy="10,10" size="100,30"/>
+    <graph id="a" group="inner" xy="10,10" size="20,20" type="rect"/>
+    <graph id="out" xy="0,0" size="150,100" type="rect"/>
+    <group id="inner" group="outer" xy="10,10" size="50,20"/>
+    <graph id="b" group="inner" xy="40,10" size="20,20" type="rect" locked="true"/>
+    <graph id="c" group="outer" xy="90,20" size="20,20" type="rect"/>
+  </displayList>
+</component>"#,
+    );
+    ws.enter_group(0).unwrap();
+    ws.enter_group(3).unwrap();
+    let start = ws.begin_move(1).unwrap();
+    let preview = start.changes([-5, 5], [0, 0]).unwrap();
+    assert_eq!(preview.len(), 3);
+    assert_eq!(
+        preview
+            .iter()
+            .find(|op| op.element == "inner")
+            .unwrap()
+            .attrs["size"],
+        "55,25"
+    );
+    assert_eq!(
+        preview
+            .iter()
+            .find(|op| op.element == "outer")
+            .unwrap()
+            .attrs["size"],
+        "105,30"
+    );
+    assert!(!ws.any_dirty());
+    ws.finish_transform(&start, [-5, 5], [0, 0]).unwrap();
+    let doc = ws.doc().unwrap();
+    assert_eq!(doc.elements[0].attrs["xy"], "5,10");
+    assert_eq!(doc.elements[3].attrs["xy"], "5,10");
+    assert_eq!(doc.elements[4].attrs["xy"], "40,10");
+    assert_eq!(doc.selection(), [1]);
+    assert_eq!(doc.undo.len(), 1);
+    ws.history(false).unwrap();
+    assert!(!ws.any_dirty());
+    ws.history(true).unwrap();
+    assert_eq!(ws.doc().unwrap().elements[0].attrs["size"], "105,30");
+    ws.history(false).unwrap();
+    let start = ws.begin_move(1).unwrap();
+    ws.finish_transform(&start, [0, 30], [1, 1]).unwrap();
+    let doc = ws.doc().unwrap();
+    assert_eq!(doc.elements[3].attrs["size"], "50,50");
+    assert_eq!(doc.elements[0].attrs["size"], "100,50");
+    ws.history(false).unwrap();
+    assert!(!ws.any_dirty());
+}
 #[test]
 fn group_operations_layout_and_history() {
     let (dir, mut ws) = fixture();
@@ -3241,6 +3676,147 @@ fn group_protects_members_references_and_external_edits() {
     assert!(ws.group_layout("hz", 2).is_err());
     assert!(ws.history(false).is_err());
     assert_eq!(fs::read_to_string(&path).unwrap(), external);
+}
+#[test]
+fn clipboard_cross_document_keeps_group_geometry_and_remaps_ids() {
+    let (dir, mut ws) = p0_panel(P0_PANEL);
+    fs::write(
+        dir.path().join("assets/Basic/Panel/B.xml"),
+        "<component size=\"200,100\">\n  <displayList/>\n</component>",
+    )
+    .unwrap();
+    ws.select_only(6);
+    ws.copy_selection().unwrap();
+    let source = ws.doc().unwrap().entry;
+    open(&mut ws, "b1");
+    assert_ne!(ws.doc().unwrap().entry, source);
+    assert!(ws.has_clipboard());
+    ws.paste_in_place().unwrap();
+    let doc = ws.doc().unwrap();
+    assert_eq!(doc.elements.len(), 4);
+    assert_eq!(doc.elements[0].attrs["xy"], "42,21");
+    assert_eq!(doc.elements[0].attrs["group"], doc.elements[1].id);
+    assert_eq!(doc.elements[1].attrs["group"], doc.elements[3].id);
+    assert_eq!(doc.elements[2].attrs["group"], doc.elements[3].id);
+    assert_eq!(doc.undo.len(), 1);
+    ws.paste().unwrap();
+    let doc = ws.doc().unwrap();
+    assert_eq!(doc.elements[4].attrs["xy"], "52,31");
+    assert_ne!(doc.elements[4].id, doc.elements[0].id);
+    assert_eq!(doc.elements[4].attrs["group"], doc.elements[5].id);
+    ws.history(false).unwrap();
+    ws.history(false).unwrap();
+    assert!(ws.doc().unwrap().elements.is_empty());
+    assert!(
+        !ws.any_dirty(),
+        "undo must restore self-closing displayList"
+    );
+    ws.history(true).unwrap();
+    assert_eq!(ws.doc().unwrap().elements[0].attrs["xy"], "42,21");
+    ws.open(source).unwrap();
+    assert!(!ws.doc().unwrap().dirty);
+    assert!(ws.doc().unwrap().undo.is_empty());
+}
+
+#[test]
+fn clipboard_cross_package_checks_cycles_and_preserves_resource_and_relation() {
+    let (dir, _) = fixture();
+    let assets = dir.path().join("assets");
+    let other = assets.join("Other");
+    fs::create_dir_all(&other).unwrap();
+    fs::write(other.join("package.xml"), r#"<packageDescription id="ijklmnop"><resources><component id="dest" name="Dest.xml" path="/"/><image id="i1" name="Other.png" path="/"/></resources></packageDescription>"#).unwrap();
+    fs::write(other.join("Dest.xml"), r#"<component size="100,60"><displayList><graph id="n1_copy" xy="0,0" size="8,8"/></displayList></component>"#).unwrap();
+    fs::write(assets.join("Basic/Panel/A.xml"), r#"<component size="100,60"><displayList><image id="img" src="i1" xy="3,4"/><component id="child" src="b1" xy="22,12"><relation target="img" sidePair="left-left"/></component></displayList></component>"#).unwrap();
+    let mut ws = Workspace::editor(Project::open(dir.path()).unwrap());
+    open(&mut ws, "a1");
+    ws.select_only(1);
+    ws.copy_selection().unwrap();
+    open(&mut ws, "dest");
+    assert!(
+        ws.paste().is_err(),
+        "external relation must not bind by coincidence"
+    );
+    assert!(!ws.any_dirty());
+    open(&mut ws, "a1");
+    ws.toggle_selection(0);
+    ws.copy_selection().unwrap();
+    ws.close();
+    open(&mut ws, "b1");
+    assert!(ws.paste().unwrap_err().contains("循环"));
+    assert!(!ws.any_dirty());
+    open(&mut ws, "dest");
+    ws.paste_in_place().unwrap();
+    ws.flush_tabs(&[ws.active]).unwrap();
+    let mut reopened = Workspace::editor(Project::open(dir.path()).unwrap());
+    open(&mut reopened, "dest");
+    let nodes = &reopened.doc().unwrap().elements;
+    assert_ne!(nodes[0].id, nodes[1].id);
+    assert_eq!(nodes[1].attrs["pkg"], "abcdefgh");
+    assert_eq!(nodes[1].attrs["src"], "i1");
+    assert_eq!(nodes[1].attrs["xy"], "3,4");
+    assert_eq!(nodes[2].attrs["pkg"], "abcdefgh");
+    assert_eq!(nodes[2].attrs["src"], "b1");
+    assert_eq!(nodes[3].attrs["target"], nodes[1].id);
+}
+
+#[test]
+fn array_copy_keeps_group_and_relation_local_to_each_cell() {
+    let (dir, _) = fixture();
+    let path = dir.path().join("assets/Basic/Panel/A.xml");
+    let xml = r#"<component size="240,120">
+  <displayList>
+    <graph id="a" name="n1_copy" group="g" xy="2,5" size="10,10" type="rect"/>
+    <graph id="b" group="g" xy="20,5" size="12,10" type="rect"><relation target="a" sidePair="left-left"/></graph>
+    <group id="g" xy="2,5" size="30,10"/>
+  </displayList>
+</component>"#;
+    fs::write(&path, xml).unwrap();
+    let mut ws = Workspace::editor(Project::open(dir.path()).unwrap());
+    open(&mut ws, "a1");
+    ws.select_only(3);
+    let hits = fgui_render::Renderer::default()
+        .render(&ws.project, "Basic", "a1")
+        .unwrap()
+        .hits;
+    let mut start = ws.begin_array(&hits).unwrap();
+    let mut spec = Matrix::square(4);
+    spec.column_first = true;
+    spec.gaps = [4, 2];
+    start.prepare(&ws, spec).unwrap();
+    assert!(!ws.any_dirty());
+    ws.clear_selection();
+    assert!(ws.finish_array(&start, spec).is_err());
+    assert!(!ws.any_dirty());
+    ws.select_only(3);
+    start.prepare(&ws, spec).unwrap();
+    ws.finish_array(&start, spec).unwrap();
+    let check = |ws: &Workspace| {
+        let doc = ws.doc().unwrap();
+        let nodes = &doc.elements;
+        assert_eq!(nodes.len(), 16);
+        let mut used = std::collections::HashSet::new();
+        for n in nodes.iter().filter(|e| e.depth == 1) {
+            assert!(used.insert(n.id.clone()));
+            assert_ne!(n.id, "n1_copy");
+        }
+        for (cell, xy) in nodes.chunks_exact(4).zip(["2,5", "2,17", "36,5", "36,17"]) {
+            assert_eq!(cell[0].attrs["xy"], xy);
+            assert_eq!(cell[3].attrs["xy"], xy);
+            assert_eq!(cell[0].attrs["group"], cell[3].id);
+            assert_eq!(cell[1].attrs["group"], cell[3].id);
+            assert_eq!(cell[2].attrs["target"], cell[0].id);
+        }
+    };
+    check(&ws);
+    assert_eq!(ws.doc().unwrap().undo.len(), 1);
+    ws.history(false).unwrap();
+    assert!(!ws.any_dirty());
+    ws.history(true).unwrap();
+    check(&ws);
+    ws.flush_tabs(&[ws.active]).unwrap();
+    let mut reopened = Workspace::editor(Project::open(dir.path()).unwrap());
+    open(&mut reopened, "a1");
+    check(&reopened);
 }
 #[test]
 fn group_copy_paste_keeps_members_together() {
@@ -4047,4 +4623,177 @@ fn drag_preview_timing() {
         times.sort();
         println!("{name}: median {} us p95 {} us", times[9], times[18]);
     }
+}
+
+#[test]
+fn component_entry_resolves_same_and_cross_package_and_rejects_plain_nodes() {
+    let dir = tempfile::tempdir().unwrap();
+    let pkg = dir.path().join("assets/Basic");
+    let other = dir.path().join("assets/Icons");
+    fs::create_dir_all(pkg.join("Panel")).unwrap();
+    fs::create_dir_all(other.join("Widgets")).unwrap();
+    fs::write(
+        pkg.join("package.xml"),
+        r#"<packageDescription id="abcdefgh"><resources><component id="a1" name="A.xml" path="/Panel/"/><component id="b1" name="B.xml" path="/Panel/"/></resources></packageDescription>"#,
+    )
+    .unwrap();
+    fs::write(
+        other.join("package.xml"),
+        r#"<packageDescription id="ijklmnop"><resources><component id="c1" name="C.xml" path="/Widgets/"/></resources></packageDescription>"#,
+    )
+    .unwrap();
+    fs::write(
+        other.join("Widgets/C.xml"),
+        r#"<component size="20,20"><displayList><graph id="dot" size="2,2" type="rect"/></displayList></component>"#,
+    )
+    .unwrap();
+    fs::write(
+        pkg.join("Panel/B.xml"),
+        r#"<component size="50,50"><displayList/></component>"#,
+    )
+    .unwrap();
+    fs::write(
+        pkg.join("Panel/A.xml"),
+        r#"<component size="120,80"><displayList><component id="same" xy="0,0" src="b1"/><component id="cross" xy="30,0" src="c1" pkg="ijklmnop"/><graph id="plain" xy="60,0" size="5,5" type="rect"/><component id="broken" xy="70,0"/><component id="plain-ref" xy="80,0" src="nope"/></displayList></component>"#,
+    )
+    .unwrap();
+    let mut ws = Workspace::editor(
+        Project::open(dir.path())
+            .unwrap()
+            .with_journal_dir(dir.path().join("logs")),
+    );
+    open(&mut ws, "a1");
+    let b = ws.entries.iter().position(|e| e.id == "b1").unwrap();
+    let c = ws.entries.iter().position(|e| e.id == "c1").unwrap();
+    assert_eq!(ws.component_entry(0).unwrap(), b);
+    assert_eq!(ws.component_entry(1).unwrap(), c);
+    for row in [2, 3, 4] {
+        assert!(ws.component_entry(row).is_err(), "row {row}");
+    }
+    // 双击入口只解析目标，不改变当前文档或写入。
+    assert_eq!(
+        ws.doc().unwrap().entry,
+        ws.entries.iter().position(|e| e.id == "a1").unwrap()
+    );
+    assert!(!ws.any_dirty());
+}
+#[test]
+fn layer_drag_reorder_moves_selected_element_and_undoes_cleanly() {
+    let xml = r#"<component size="100,60">
+  <displayList>
+    <graph id="a" name="a" xy="0,0" size="10,10" type="rect"/>
+    <graph id="b" name="b" xy="10,0" size="10,10" type="rect"/>
+    <graph id="c" name="c" xy="20,0" size="10,10" type="rect"/>
+  </displayList>
+</component>"#;
+    let (dir, mut ws) = p0_panel(xml);
+    let path = dir.path().join("assets/Basic/Panel/A.xml");
+    let order = |ws: &Workspace| {
+        ws.doc()
+            .unwrap()
+            .elements
+            .iter()
+            .filter(|e| e.depth == 1)
+            .map(|e| e.id.clone())
+            .collect::<Vec<_>>()
+    };
+    ws.reorder_layer(0, 2).unwrap();
+    assert_eq!(order(&ws), ["b", "c", "a"]);
+    assert_eq!(ws.doc().unwrap().selection(), vec![2]);
+    assert!(ws.doc().unwrap().dirty);
+    ws.reorder_layer(0, 1).unwrap();
+    assert_eq!(order(&ws), ["c", "b", "a"]);
+    assert_eq!(ws.doc().unwrap().selection(), vec![1]);
+    ws.history(false).unwrap();
+    assert_eq!(order(&ws), ["b", "c", "a"]);
+    ws.history(false).unwrap();
+    assert_eq!(order(&ws), ["a", "b", "c"]);
+    assert!(!ws.any_dirty());
+    ws.history(true).unwrap();
+    assert_eq!(order(&ws), ["b", "c", "a"]);
+    assert_eq!(fs::read_to_string(&path).unwrap(), xml);
+    let locked = xml.replace(r#"id="b" name="b""#, r#"id="b" name="b" locked="true""#);
+    let (_dir, mut ws) = p0_panel(&locked);
+    assert!(ws.reorder_layer(1, 0).is_err());
+    assert!(!ws.any_dirty());
+    let grouped = xml.replace(r#"id="b" name="b""#, r#"id="b" name="b" group="g""#);
+    let (_dir, mut ws) = p0_panel(&grouped);
+    assert!(ws.reorder_layer(1, 0).is_err());
+    assert!(!ws.any_dirty());
+    assert!(ws.reorder_layer(0, 0).is_ok());
+    assert!(!ws.any_dirty());
+}
+
+#[test]
+fn layer_drag_reorders_multi_selection_block_and_undoes() {
+    let xml = r#"<component size="100,60">
+  <displayList>
+    <graph id="a" name="a" xy="0,0" size="10,10" type="rect"/>
+    <graph id="b" name="b" xy="10,0" size="10,10" type="rect"/>
+    <graph id="c" name="c" xy="20,0" size="10,10" type="rect"/>
+    <graph id="d" name="d" xy="30,0" size="10,10" type="rect"/>
+  </displayList>
+</component>"#;
+    let (_dir, mut ws) = p0_panel(xml);
+    let order = |ws: &Workspace| {
+        ws.doc()
+            .unwrap()
+            .elements
+            .iter()
+            .filter(|e| e.depth == 1)
+            .map(|e| e.id.clone())
+            .collect::<Vec<_>>()
+    };
+    // 选中 a、b 整块拖到 d 之后：c、d、a、b。
+    ws.reorder_layers(&[0, 1], 3, true).unwrap();
+    assert_eq!(order(&ws), ["c", "d", "a", "b"]);
+    assert_eq!(ws.doc().unwrap().selection(), vec![2, 3]);
+    assert!(ws.doc().unwrap().dirty);
+    ws.history(false).unwrap();
+    assert_eq!(order(&ws), ["a", "b", "c", "d"]);
+    assert!(!ws.any_dirty());
+    // 单行拖到 a 之前：d、a、b、c。
+    ws.reorder_layers(&[3], 0, false).unwrap();
+    assert_eq!(order(&ws), ["d", "a", "b", "c"]);
+    assert_eq!(ws.doc().unwrap().selection(), vec![0]);
+    ws.history(false).unwrap();
+    assert_eq!(order(&ws), ["a", "b", "c", "d"]);
+    assert!(!ws.any_dirty());
+    // 拖到自身块内无变化、不写历史。
+    ws.reorder_layers(&[1, 2], 1, false).unwrap();
+    assert_eq!(order(&ws), ["a", "b", "c", "d"]);
+    assert!(!ws.any_dirty());
+    let locked = xml.replace(r#"id="b" name="b""#, r#"id="b" name="b" locked="true""#);
+    let (_dir, mut ws) = p0_panel(&locked);
+    assert!(ws.reorder_layers(&[1], 0, false).is_err());
+    assert!(ws.reorder_layers(&[0, 1], 3, true).is_err());
+    assert!(!ws.any_dirty());
+}
+
+#[test]
+fn marquee_selects_intersecting_roots_and_shift_adds() {
+    let (dir, mut ws) = fixture();
+    let path = dir.path().join("assets/Basic/Panel/A.xml");
+    let xml = r#"<component size="140,80"><displayList><graph id="a" xy="5,5" size="10,10" type="rect"/><graph id="b" xy="35,20" size="20,10" type="rect"/><graph id="c" xy="95,30" size="10,10" type="rect"/></displayList></component>"#;
+    fs::write(&path, xml).unwrap();
+    open(&mut ws, "a1");
+    let mut renderer = fgui_render::Renderer::default();
+    let frame = renderer.render(&ws.project, "Basic", "a1").unwrap();
+    // 选框只与 b 的左下角相交（b 右缘/上缘均在框外），旧的全包含口径会漏掉它。
+    let before = ws.doc().unwrap().selection();
+    assert_eq!(
+        ws.marquee_preview(&frame.hits, [20., 25.], [40., 30.], false),
+        vec![1]
+    );
+    assert_eq!(ws.doc().unwrap().selection(), before);
+    ws.marquee(&frame.hits, [20., 25.], [40., 30.], false);
+    assert_eq!(ws.doc().unwrap().selection(), vec![1]);
+    assert_eq!(
+        ws.marquee_preview(&frame.hits, [0., 0.], [10., 10.], true),
+        vec![0, 1]
+    );
+    ws.marquee(&frame.hits, [0., 0.], [10., 10.], true);
+    assert_eq!(ws.doc().unwrap().selection(), vec![0, 1]);
+    assert_eq!(fs::read_to_string(&path).unwrap(), xml);
+    assert!(!ws.any_dirty());
 }

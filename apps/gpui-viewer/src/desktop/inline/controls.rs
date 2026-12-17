@@ -12,7 +12,8 @@ impl Cell {
         match self.key.as_str() {
             "alpha" | "fillAmount" => Some(0.01),
             "scale" | "pivot" if self.axis.is_some() => Some(0.01),
-            "xy" | "skew" | "size" if self.axis.is_some() => Some(1.),
+            "xy" | "skew" | "size" | "shadowOffset" if self.axis.is_some() => Some(1.),
+            "strokeSize" => Some(1.),
             "lineItemCount" | "colGap" | "lineGap" | "rotation" | "fontSize" | "leading"
             | "letterSpacing" | "lineSize" | "batchWidth" | "batchHeight" => Some(1.),
             _ => None,
@@ -39,6 +40,8 @@ impl Cell {
             "batchWidth" | "batchHeight" | "size" => next.clamp(1., 65536.),
             "fontSize" => next.clamp(1., 65535.),
             "lineSize" => next.clamp(0., 65535.),
+            "strokeSize" => next.clamp(1., 16.),
+            "shadowOffset" => next.clamp(-4096., 4096.),
             "lineItemCount" => next.clamp(0., 4096.),
             "lineGap" | "colGap" => next.clamp(-4096., 4096.),
             "leading" | "letterSpacing" => next.clamp(-32768., 32767.),
@@ -212,6 +215,12 @@ impl Editor {
             .map(String::as_str)
             .unwrap_or("none");
         let options: &[(&'static str, &'static str)] = match key {
+            "autoSize" => &[
+                ("both", "自动宽高"),
+                ("height", "自动高度"),
+                ("none", "固定尺寸"),
+                ("shrink", "缩小适应"),
+            ],
             "layout" => &[
                 ("col", "单列"),
                 ("row", "单行"),
@@ -304,7 +313,11 @@ impl Editor {
                                 } else {
                                     s.set_inline_choice(
                                         key,
-                                        if key == "fillOrigin" { "0" } else { "none" },
+                                        match key {
+                                            "fillOrigin" => "0",
+                                            "autoSize" => "both",
+                                            _ => "none",
+                                        },
                                         next,
                                         w,
                                         cx,

@@ -3506,6 +3506,9 @@ impl Editor {
                 }
             }
             pane = pane.child(row);
+            if matches!(kind, "text" | "inputtext" | "richtext") {
+                pane = pane.child(self.text_effects(cx));
+            }
         } else {
             pane = pane.child("只读");
         }

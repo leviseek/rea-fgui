@@ -1458,12 +1458,98 @@ impl Workspace {
                         | "vAlign"
                         | "leading"
                         | "letterSpacing"
+                        | "strokeSize"
+                        | "strokeColor"
+                        | "shadowColor"
+                        | "shadowOffset"
+                        | "singleLine"
+                        | "autoSize"
                         | "bold"
                         | "italic"
                         | "underline"
                 ))
         {
             return Err("该属性只读".into());
+        }
+        if matches!(
+            key,
+            "strokeSize"
+                | "strokeColor"
+                | "shadowColor"
+                | "shadowOffset"
+                | "singleLine"
+                | "autoSize"
+        ) {
+            if !matches!(node.kind.as_str(), "text" | "richtext" | "inputtext") {
+                return Err("请选择文本对象".into());
+            }
+            if matches!(key, "strokeSize" | "strokeColor")
+                && doc.elements[row + 1..]
+                    .iter()
+                    .take_while(|e| e.depth > 1)
+                    .any(|e| e.kind == "gearColor")
+            {
+                return Err("描边受颜色控制器管理，请修改页值".into());
+            }
+            let valid = match key {
+                "autoSize" => matches!(value, "both" | "none" | "height" | "shrink"),
+                "singleLine" => matches!(value, "true" | "false"),
+                "strokeSize" => value.parse::<u8>().is_ok_and(|n| (1..=16).contains(&n)),
+                "shadowOffset" => value.split_once(',').is_some_and(|(x, y)| {
+                    [x, y].iter().all(|n| {
+                        n.trim()
+                            .parse::<i32>()
+                            .is_ok_and(|v| (-4096..=4096).contains(&v))
+                    })
+                }),
+                _ => {
+                    value.is_empty()
+                        || value.strip_prefix('#').is_some_and(|v| {
+                            matches!(v.len(), 6 | 8) && v.bytes().all(|x| x.is_ascii_hexdigit())
+                        })
+                }
+            };
+            if !valid {
+                return Err(match key {
+                    "strokeSize" => "描边宽度须为 1–16 的整数",
+                    "shadowOffset" => "阴影偏移须为 -4096 至 4096 的整数",
+                    _ => "无效的文字效果参数",
+                }
+                .into());
+            }
+            // A disabled effect must not leave half a pair behind in the package.
+            let mut attrs = BTreeMap::new();
+            let mut remove = Vec::new();
+            let paired = match key {
+                "strokeColor" => Some(("strokeSize", "1")),
+                "shadowColor" => Some(("shadowOffset", "1,1")),
+                _ => None,
+            };
+            if key == "autoSize" && value == "both" {
+                remove.push(key.into());
+            } else if let Some((other, default)) = paired {
+                if value.is_empty() {
+                    for k in [key, other] {
+                        if node.attrs.contains_key(k) {
+                            remove.push(k.to_string());
+                        }
+                    }
+                } else {
+                    attrs.insert(key.to_string(), value.to_string());
+                    if !node.attrs.contains_key(other) {
+                        attrs.insert(other.to_owned(), default.to_owned());
+                    }
+                }
+            } else {
+                attrs.insert(key.to_string(), value.to_string());
+            }
+            return Ok(Command::Set(SetOp {
+                package: self.project.packages[entry.package].info.dir.clone(),
+                component: entry.id.clone(),
+                element: node.id.clone(),
+                attrs,
+                remove,
+            }));
         }
         if matches!(
             key,
@@ -1908,6 +1994,12 @@ pub fn editable(key: &str, value: &str) -> bool {
             | "leading"
             | "letterSpacing"
             | "bold"
+            | "strokeSize"
+            | "strokeColor"
+            | "shadowColor"
+            | "shadowOffset"
+            | "singleLine"
+            | "autoSize"
             | "italic"
             | "underline"
             | "skew"

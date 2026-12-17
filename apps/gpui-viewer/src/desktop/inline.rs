@@ -2,6 +2,7 @@
 mod special;
 pub(super) use special::Aspect;
 mod controls;
+mod effects;
 use super::*;
 pub(super) const BASIC: &[(&str, &str, usize)] = &[
     ("name", "name", 0),
@@ -117,6 +118,7 @@ impl Editor {
             "text" | "title" => "gearText",
             "fontSize" => "gearFontSize",
             "color" | "lineColor" | "fillColor" => "gearColor",
+            "strokeColor" | "strokeSize" => "gearColor",
             _ => return true,
         };
         !doc.elements[doc.node + 1..]
@@ -155,12 +157,18 @@ impl Editor {
                 .unwrap_or(fallback)
                 .to_owned()
         };
-        let axis = BASIC
-            .iter()
-            .find(|(s, k, _)| {
-                *s == slot && *k == key && matches!(key, "xy" | "size" | "scale" | "skew" | "pivot")
-            })
-            .map(|v| v.2);
+        let axis = if key == "shadowOffset" {
+            Some(usize::from(slot == "shadowY"))
+        } else {
+            BASIC
+                .iter()
+                .find(|(s, k, _)| {
+                    *s == slot
+                        && *k == key
+                        && matches!(key, "xy" | "size" | "scale" | "skew" | "pivot")
+                })
+                .map(|v| v.2)
+        };
         let text = axis.map_or(before.as_str(), |i| {
             before.split(',').nth(i).unwrap_or_default()
         });

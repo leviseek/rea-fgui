@@ -1614,7 +1614,14 @@ impl Editor {
             && matches!(
                 self.docks.menu,
                 Some(
-                    "flip" | "fillOrigin" | "fillMethod" | "layout" | "font" | "fontSize" | "pivot"
+                    "flip"
+                        | "fillOrigin"
+                        | "fillMethod"
+                        | "layout"
+                        | "font"
+                        | "fontSize"
+                        | "pivot"
+                        | "autoSize"
                 )
             )
         {

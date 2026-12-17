@@ -3916,6 +3916,129 @@ async fn style_brush_window(cx: &mut gpui::TestAppContext) {
 }
 #[gpui::test]
 #[ignore = "requires Builder UI"]
+async fn inspector_special_window(cx: &mut gpui::TestAppContext) {
+    let temp = tempfile::tempdir().unwrap();
+    let (editor, cx) = navigation_fixture(&temp, cx);
+    let file = temp.path().join("assets/Basic/A.xml");
+    let original = fs::read(&file).unwrap();
+    editor.update_in(cx, |s, _, cx| {
+        s.ws.select_only(0);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let click = |cx: &mut gpui::VisualTestContext, id: &'static str| {
+        let pt = cx
+            .debug_bounds(id)
+            .unwrap_or_else(|| panic!("missing {id}"))
+            .center();
+        cx.simulate_click(pt, Modifiers::default());
+        cx.run_until_parked();
+    };
+    let input = |cx: &mut gpui::VisualTestContext, text: &str| {
+        editor.update_in(cx, |s, _, cx| {
+            assert!(s.editing.is_none());
+            s.cell
+                .as_ref()
+                .expect("inline")
+                .input
+                .update(cx, |v, cx| v.set(text.into(), cx));
+        });
+        cx.run_until_parked();
+    };
+    let key = |cx: &mut gpui::VisualTestContext, k: &str| {
+        cx.simulate_keystrokes(k);
+        cx.run_until_parked();
+    };
+
+    click(cx, "aspect-lock");
+    click(cx, "prop-height");
+    input(cx, "36");
+    editor.read_with(cx, |s, _| {
+        assert_eq!(s.preview.stage.hits.rect(0), Some([0, 0, 36, 36]))
+    });
+    key(cx, "enter");
+    click(cx, "pivot-options");
+    click(cx, "pivot-point-5");
+    editor.read_with(cx, |s, _| {
+        let a = &s.ws.doc().unwrap().elements[0].attrs;
+        assert_eq!(a["size"], "36,36");
+        assert_eq!(a["pivot"], "1,0.5");
+    });
+    editor.update_in(cx, |s, _, cx| {
+        s.ws.select_only(1);
+        assert!(!s.aspect_active());
+        cx.notify();
+    });
+    cx.run_until_parked();
+    click(cx, "aspect-lock");
+    click(cx, "prop-width");
+    input(cx, "61");
+    key(cx, "enter");
+    click(cx, "prop-height");
+    input(cx, "100");
+    key(cx, "enter");
+    editor.read_with(cx, |s, _| {
+        assert_eq!(s.ws.doc().unwrap().elements[1].attrs["size"], "150,100")
+    });
+    click(cx, "prop-height");
+    input(cx, "65536");
+    key(cx, "enter");
+    editor.read_with(cx, |s, _| {
+        assert!(s.cell.is_some());
+        assert_eq!(s.ws.doc().unwrap().elements[1].attrs["size"], "150,100");
+    });
+    key(cx, "escape");
+    editor.update_in(cx, |s, _, cx| s.history(false, cx));
+    cx.run_until_parked();
+    editor.read_with(cx, |s, _| {
+        assert_eq!(s.ws.doc().unwrap().elements[1].attrs["size"], "61,41")
+    });
+    assert_eq!(fs::read(&file).unwrap(), original);
+    let xml = r#"<component size="200,120"><displayList><text id="t" name="label" font="Arial" xy="0,0" size="100,24" text="Demo"/><list id="l" xy="0,30" size="110,70" layout="flow_hz" lineGap="2" colGap="4" lineItemCount="2"/></displayList></component>"#;
+    fs::write(&file, xml).unwrap();
+    editor.update_in(cx, |s, _, cx| {
+        let project = fgui_model::Project::open(temp.path())
+            .unwrap()
+            .with_journal_dir(temp.path().join("other"));
+        s.ws = Workspace::editor(project);
+        s.preview.key = None;
+        s.ws.open(0).unwrap();
+        s.ws.select_only(0);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    click(cx, "choices-fontSize");
+    click(cx, "pick-fontSize-6");
+    click(cx, "choices-font");
+    click(cx, "pick-font-0");
+    editor.update_in(cx, |s, _, cx| {
+        let a = &s.ws.doc().unwrap().elements[0].attrs;
+        assert_eq!(a["fontSize"], "16");
+        assert!(a.get("font").is_none_or(|f| f.is_empty()), "{}", s.status);
+        s.ws.select_only(1);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    for (id, val) in [
+        ("prop-colGap", "8"),
+        ("prop-lineGap", "5"),
+        ("prop-lineItemCount", "3"),
+    ] {
+        click(cx, id);
+        input(cx, val);
+        key(cx, "enter");
+        editor.read_with(cx, |s, _| assert!(s.cell.is_none(), "{}", s.status));
+    }
+    editor.read_with(cx, |s, _| {
+        let a = &s.ws.doc().unwrap().list_node().unwrap().attrs;
+        assert_eq!(a["colGap"], "8");
+        assert_eq!(a["lineGap"], "5");
+        assert_eq!(a["lineItemCount"], "3");
+    });
+    assert_eq!(fs::read_to_string(&file).unwrap(), xml);
+}
+#[gpui::test]
+#[ignore = "requires Builder UI"]
 async fn inline_properties_window(cx: &mut gpui::TestAppContext) {
     let temp = tempfile::tempdir().unwrap();
     let (editor, cx) = navigation_fixture(&temp, cx);

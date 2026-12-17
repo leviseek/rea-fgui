@@ -1368,12 +1368,52 @@ async fn batch_grid_autosave_window(cx: &mut gpui::TestAppContext) {
     });
     cx.run_until_parked();
     editor.read_with(cx, |s, _| assert_eq!(s.grid_recoveries, 1));
+    let task_input = |cx: &mut gpui::VisualTestContext, text: &str| {
+        editor.update_in(cx, |s, _, cx| {
+            s.task_field().update(cx, |v, cx| v.set(text.into(), cx))
+        });
+        cx.run_until_parked();
+    };
+    let visible =
+        |cx: &mut gpui::VisualTestContext| editor.read_with(cx, |s, cx| s.visible_tasks(cx));
+    click(cx, "grid-drafts");
+    click(cx, "draft-filter-manual");
+    let rows = visible(cx);
+    assert_eq!(rows.len(), 1);
+    click(
+        cx,
+        if rows[0] == 0 {
+            "draft-title-0"
+        } else {
+            "draft-title-1"
+        },
+    );
+    task_input(cx, "弹窗边框");
+    click(cx, "draft-action-accept");
+    task_input(cx, "弹窗 D.PNG");
+    assert_eq!(visible(cx).len(), 1);
+    click(cx, "draft-filter-auto");
+    assert!(visible(cx).is_empty());
+    task_input(cx, "");
+    let rows = visible(cx);
+    assert_eq!(rows.len(), 1);
+    click(
+        cx,
+        if rows[0] == 0 {
+            "draft-remove-0"
+        } else {
+            "draft-remove-1"
+        },
+    );
+    click(cx, "draft-action-cancel");
+    assert_eq!(count(cx), 1);
+    click(cx, "grid-drafts-back");
     click(cx, "grid-drafts");
     let index = editor.read_with(cx, |s, _| {
         s.ws.grid_draft_list()
             .unwrap()
             .iter()
-            .position(|(_, scope, _)| scope.starts_with("auto-"))
+            .position(|(_, _, scope, _)| scope.starts_with("auto-"))
             .unwrap()
     });
     click(
@@ -1392,6 +1432,28 @@ async fn batch_grid_autosave_window(cx: &mut gpui::TestAppContext) {
     click(cx, "grid-resume-task-0");
     assert_eq!(changes(cx), manual);
     click(cx, "grids-cancel");
+    editor.update_in(cx, |s, w, cx| {
+        let (_, pkg, scope, value) = s.ws.grid_draft_list().unwrap().pop().unwrap();
+        assert_eq!(value["title"], "弹窗边框");
+        s.ws.store_grid_draft(&pkg, &format!("auto-42:{scope}"), &None, &value)
+            .unwrap();
+        s.open_grid_manager(w, cx);
+    });
+    cx.run_until_parked();
+    click(cx, "draft-filter-auto");
+    let rows = visible(cx);
+    click(
+        cx,
+        if rows[0] == 0 {
+            "draft-remove-0"
+        } else {
+            "draft-remove-1"
+        },
+    );
+    click(cx, "draft-action-accept");
+    assert_eq!(count(cx), 0);
+    click(cx, "draft-filter-manual");
+    assert_eq!(visible(cx).len(), 1);
     assert_eq!(fs::read_to_string(&registry).unwrap(), original);
 }
 #[gpui::test]
@@ -3854,6 +3916,224 @@ async fn style_brush_window(cx: &mut gpui::TestAppContext) {
 }
 #[gpui::test]
 #[ignore = "requires Builder UI"]
+async fn inline_properties_window(cx: &mut gpui::TestAppContext) {
+    let temp = tempfile::tempdir().unwrap();
+    let (editor, cx) = navigation_fixture(&temp, cx);
+    let file = temp.path().join("assets/Basic/A.xml");
+    let original = fs::read(&file).unwrap();
+    editor.update_in(cx, |s, _, cx| {
+        s.ws.select_only(0);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let click = |cx: &mut gpui::VisualTestContext, id: &'static str| {
+        let pt = cx
+            .debug_bounds(id)
+            .unwrap_or_else(|| panic!("missing {id}"))
+            .center();
+        cx.simulate_click(pt, Modifiers::default());
+        cx.run_until_parked();
+    };
+    let input = |cx: &mut gpui::VisualTestContext, text: &str| {
+        editor.update_in(cx, |s, _, cx| {
+            assert!(s.editing.is_none());
+            s.cell
+                .as_ref()
+                .expect("inline")
+                .input
+                .update(cx, |v, cx| v.set(text.into(), cx));
+        });
+        cx.run_until_parked();
+    };
+    let key = |cx: &mut gpui::VisualTestContext, k: &str| {
+        cx.simulate_keystrokes(k);
+        cx.run_until_parked();
+    };
+    for (field, input) in [
+        ("prop-x", "prop-input-x"),
+        ("prop-y", "prop-input-y"),
+        ("prop-width", "prop-input-width"),
+        ("prop-height", "prop-input-height"),
+        ("prop-scaleX", "prop-input-scaleX"),
+        ("prop-skewY", "prop-input-skewY"),
+        ("prop-pivotX", "prop-input-pivotX"),
+    ] {
+        click(cx, field);
+        let slot = cx.debug_bounds(field).unwrap();
+        let focus = cx.debug_bounds(input).unwrap();
+        assert!(
+            focus.origin.x >= slot.origin.x + px(20.)
+                && focus.right() <= slot.right()
+                && focus.size.width > px(20.),
+            "{field}: {focus:?} in {slot:?}"
+        );
+        key(cx, "escape");
+    }
+    click(cx, "prop-width");
+    key(cx, "up");
+    key(cx, "shift-up");
+    let at = cx.debug_bounds("prop-input-width").unwrap().center();
+    cx.simulate_event(gpui::ScrollWheelEvent {
+        position: at,
+        delta: gpui::ScrollDelta::Pixels(point(px(0.), px(24.))),
+        ..Default::default()
+    });
+    cx.run_until_parked();
+    editor.read_with(cx, |s, _| {
+        assert_eq!(s.preview.stage.hits.rect(0), Some([0, 0, 32, 20]))
+    });
+    key(cx, "down");
+    editor.read_with(cx, |s, _| {
+        assert_eq!(s.preview.stage.hits.rect(0), Some([0, 0, 31, 20]))
+    });
+    key(cx, "escape");
+    let tag = cx.debug_bounds("scrub-width").unwrap().center();
+    let to = gpui::point(tag.x + px(24.), tag.y);
+    cx.simulate_mouse_down(tag, gpui::MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    cx.simulate_mouse_move(to, Some(gpui::MouseButton::Left), Modifiers::default());
+    cx.run_until_parked();
+    cx.simulate_mouse_up(to, gpui::MouseButton::Left, Modifiers::default());
+    cx.run_until_parked();
+    editor.read_with(cx, |s, _| {
+        assert_eq!(s.ws.doc().unwrap().elements[0].attrs["size"], "28,20")
+    });
+    editor.update_in(cx, |s, _, cx| s.history(false, cx));
+    cx.run_until_parked();
+    click(cx, "prop-fillColor");
+    editor.update_in(cx, |s, _, cx| {
+        assert!(s.editing.is_none());
+        s.preview
+            .stage
+            .picker
+            .as_ref()
+            .unwrap()
+            .input
+            .update(cx, |f, cx| f.set("#123456".into(), cx));
+    });
+    cx.run_until_parked();
+    click(cx, "palette-use");
+    editor.read_with(cx, |s, _| {
+        assert_eq!(
+            s.ws.doc().unwrap().elements[0].attrs["fillColor"],
+            "#123456"
+        )
+    });
+    editor.update_in(cx, |s, _, cx| s.history(false, cx));
+    cx.run_until_parked();
+    let pos = cx.debug_bounds("prop-y").unwrap();
+    click(cx, "prop-x");
+    input(cx, "17");
+    editor.read_with(cx, |s, _| {
+        assert_eq!(s.preview.stage.hits.rect(0), Some([17, 0, 20, 20]));
+        assert!(!s.ws.any_dirty());
+    });
+    click(cx, "prop-y");
+    input(cx, "9");
+    key(cx, "tab");
+    assert_eq!(cx.debug_bounds("prop-y").unwrap(), pos);
+    editor.read_with(cx, |s, _| {
+        assert_eq!(s.cell.as_ref().unwrap().slot, "width");
+        assert_eq!(s.ws.doc().unwrap().elements[0].attrs["xy"], "17,9");
+    });
+    input(cx, "-");
+    click(cx, "prop-height");
+    editor.read_with(cx, |s, _| {
+        assert_eq!(s.cell.as_ref().unwrap().slot, "width")
+    });
+    key(cx, "escape");
+    click(cx, "prop-width");
+    input(cx, "42");
+    key(cx, "enter");
+    editor.read_with(cx, |s, _| {
+        assert!(s.cell.is_none(), "{}", s.status);
+        assert_eq!(s.ws.doc().unwrap().elements[0].attrs["size"], "42,20");
+    });
+    editor.update_in(cx, |s, _, cx| s.history(false, cx));
+    cx.run_until_parked();
+    editor.read_with(cx, |s, _| {
+        assert_eq!(s.ws.doc().unwrap().elements[0].attrs["size"], "20,20")
+    });
+    click(cx, "prop-lineSize");
+    input(cx, "3");
+    key(cx, "enter");
+    editor.read_with(cx, |s, _| {
+        assert_eq!(s.ws.doc().unwrap().elements[0].attrs["lineSize"], "3")
+    });
+    assert_eq!(fs::read(&file).unwrap(), original);
+    click(cx, "prop-rotation");
+    input(cx, "30");
+    key(cx, "ctrl-s");
+    assert!(fs::read_to_string(&file)
+        .unwrap()
+        .contains(r#"rotation="30""#));
+    let xml = r#"<component size="200,120"><displayList><text id="label" name="label" xy="0,0" size="100,32" text="before" fontSize="14"/></displayList></component>"#;
+    fs::write(&file, xml).unwrap();
+    editor.update_in(cx, |s, _, cx| {
+        let entry = s.ws.doc().unwrap().entry;
+        s.ws.close();
+        s.ws.open(entry).unwrap();
+        s.ws.select_only(0);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    click(cx, "prop-fontSize");
+    input(cx, "18");
+    key(cx, "enter");
+    click(cx, "style-bold");
+    click(cx, "style-center");
+    click(cx, "attr-text");
+    input(cx, "标题");
+    key(cx, "enter");
+    editor.read_with(cx, |s, _| {
+        let attrs = &s.ws.doc().unwrap().elements[0].attrs;
+        assert_eq!(attrs["text"], "标题");
+        assert_eq!(attrs["bold"], "true");
+        assert_eq!(attrs["align"], "center");
+        assert_eq!(attrs["fontSize"], "18");
+    });
+    assert_eq!(fs::read_to_string(&file).unwrap(), xml);
+    let image = r#"<component size="200,120"><displayList><image id="pic" name="icon" xy="0,0" size="32,32"/></displayList></component>"#;
+    fs::write(&file, image).unwrap();
+    // Reopen the on-disk image fixture independently of the unsaved text overlay.
+    editor.update_in(cx, |s, _, cx| {
+        let project = fgui_model::Project::open(temp.path())
+            .unwrap()
+            .with_journal_dir(temp.path().join("image-logs"));
+        s.ws = Workspace::editor(project);
+        s.preview.key = None;
+        let entry = s.ws.entries.iter().position(|e| e.id == "a1").unwrap();
+        s.ws.open(entry).unwrap();
+        s.ws.select_only(0);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    editor.read_with(cx, |s, _| {
+        let doc = s.ws.doc().unwrap();
+        assert_eq!(doc.elements[doc.node].kind, "image");
+        assert!(s.can_inline("flip"));
+    });
+    click(cx, "prop-flip");
+    click(cx, "option-flip-hz");
+    click(cx, "prop-fillMethod");
+    click(cx, "option-fillMethod-horizontal");
+    click(cx, "prop-fillOrigin");
+    click(cx, "option-fillOrigin-1");
+    editor.read_with(cx, |s, _| {
+        let attrs = &s.ws.doc().unwrap().elements[0].attrs;
+        assert_eq!(
+            attrs.get("flip").map(String::as_str),
+            Some("hz"),
+            "{}",
+            s.status
+        );
+        assert_eq!(attrs["fillMethod"], "horizontal");
+        assert_eq!(attrs["fillOrigin"], "1");
+    });
+    assert_eq!(fs::read_to_string(&file).unwrap(), image);
+}
+#[gpui::test]
+#[ignore = "requires Builder UI"]
 async fn batch_properties_window(cx: &mut gpui::TestAppContext) {
     let temp = tempfile::tempdir().unwrap();
     let (editor, cx) = navigation_fixture(&temp, cx);
@@ -3874,8 +4154,10 @@ async fn batch_properties_window(cx: &mut gpui::TestAppContext) {
     let width = |cx: &mut gpui::VisualTestContext| {
         click(cx, "batch-batchWidth");
         editor.update_in(cx, |v, _, cx| {
-            assert_eq!(v.editing.as_ref().unwrap().1, "");
-            v.value.update(cx, |f, cx| f.set("48".into(), cx));
+            assert!(v.editing.is_none());
+            let input = &v.cell.as_ref().unwrap().input;
+            assert!(input.read(cx).content.is_empty());
+            input.update(cx, |f, cx| f.set("48".into(), cx));
         });
         cx.run_until_parked();
         editor.read_with(cx, |v, _| {
@@ -3885,13 +4167,15 @@ async fn batch_properties_window(cx: &mut gpui::TestAppContext) {
         });
     };
     width(cx);
-    click(cx, "cancel-library-input");
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
     editor.read_with(cx, |v, _| {
         assert_eq!(v.preview.stage.hits.rect(0), Some([0, 0, 20, 20]));
         assert!(!v.ws.any_dirty());
     });
     width(cx);
-    click(cx, "stage-attribute");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
     editor.read_with(cx, |v, _| {
         let doc = v.ws.doc().unwrap();
         assert_eq!(doc.elements[0].attrs["size"], "48,20", "{}", v.status);
@@ -8967,7 +9251,7 @@ fn exercise(editor: &Entity<Editor>, window: &mut Window, cx: &mut App, file: &P
             for kind in ["text", "image", "component", "list", "tree"] {
                 assert!(skin.has_object_fields(kind), "{kind}");
                 assert!(skin
-                    .object_fields(kind, &Default::default(), false, cx)
+                    .object_fields(this, kind, &Default::default(), false, cx)
                     .is_some());
             }
         }

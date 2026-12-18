@@ -1,3 +1,7 @@
+## 按钮实例和宽度联动
+
+按普通文本读回流程执行 gpui_parity_sweep.py，验证本次 official.tsv 全部宽高和对象顺序等于原基线后，将 native.tsv 归档为 evidence/sweep-relations.tsv。要求无新增差异或重排，724 个轴解决，剩余一个普通文本宽度。另以 plugin_button_title_and_width_relation_are_read_only 与 plugin_equal_width_title_keeps_instance_width 验证覆盖标题 A、直接关联、百分比回退及等宽替换。
+
 ## 普通文本自动尺寸读回
 
 运行 `python scripts/gpui_parity_sweep.py`，校验本次 official.tsv 与归档的 sweep-official.tsv 的宽高和顺序完全相同，再以 gpui_parity_regression.py --native 比对本次 native.tsv，归档为 evidence/sweep-text.tsv。仍有未解决轴时命令返回 2；审核 counts、cases、reordered，新增差异或重排不接受。plugin_plain_label_auto_size_is_read_only 验证自动、固定、仅高度、字体与折行回退，以及无脏标记和原文件字节不变。

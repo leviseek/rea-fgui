@@ -12,9 +12,8 @@ Builder/inspectors/ListPropsPanel.xml | 24 | 14 | 0 | 10
 Builder/inspectors/FramePropsPanel.xml | 7 | 0 | 0 | 7
 Builder/inspectors/GraphPropsPanel.xml | 14 | 7 | 0 | 7
 Builder/inspectors/TransitionPropsPanel.xml | 7 | 0 | 0 | 7
-Builder/inspectors/extention/ButtonPropsPanel.xml | 14 | 6 | 1 | 7
+Builder/inspectors/extention/ButtonPropsPanel.xml | 14 | 6 | 2 | 6
 Builder/inspectors/extention/ComboBoxPropsPanel.xml | 9 | 3 | 0 | 6
-Builder/inspectors/extention/LabelPropsPanel.xml | 9 | 3 | 0 | 6
 Builder/inspectors/popup/MarginPropsPanel.xml | 6 | 0 | 0 | 6
 Builder/inspectors/BasicPropsPanel.xml | 24 | 18 | 1 | 5
 Builder/inspectors/GroupPropsPanel.xml | 14 | 9 | 0 | 5
@@ -22,6 +21,7 @@ Builder/inspectors/RelationTypePopup2.xml | 5 | 0 | 0 | 5
 Builder/inspectors/TextEffectProPropsPanel.xml | 10 | 5 | 0 | 5
 Builder/inspectors/TextPropsPanel.xml | 22 | 17 | 0 | 5
 Builder/inspectors/extention/ButtonPropsPanel2.xml | 5 | 0 | 0 | 5
+Builder/inspectors/extention/LabelPropsPanel.xml | 9 | 3 | 1 | 5
 Builder/inspectors/popup/FilterPropsPanel.xml | 7 | 2 | 0 | 5
 Builder/inspectors/popup/InputPropsPanel.xml | 5 | 0 | 0 | 5
 Builder/inspectors/ComEtcPropsPanel.xml | 4 | 0 | 0 | 4

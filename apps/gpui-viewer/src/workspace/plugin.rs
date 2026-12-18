@@ -220,6 +220,100 @@ impl Session<'_> {
         let entry = self.urls.get(url)?;
         self.ws.tabs.iter().find(|d| d.entry == *entry)
     }
+    // Resolve only a single, direct width-width edge. Cycles, multiple constraints
+    // and percentages require the full layout solver and keep the XML width.
+    fn read_size(&self, doc: &Document, row: usize, follow: bool) -> Option<[f64; 2]> {
+        let el = &doc.elements[row];
+        let Some(raw) = el.attrs.get("size") else {
+            return self.inherited_size(doc, el);
+        };
+        let mut size = pair(raw)?;
+        let children = || {
+            doc.elements[row + 1..]
+                .iter()
+                .take_while(|n| n.depth > 1)
+                .filter(|n| n.depth == 2)
+        };
+        if children().any(|n| matches!(n.kind.as_str(), "gearSize" | "gearFontSize")) {
+            return Some(size);
+        }
+        if matches!(el.kind.as_str(), "text" | "richtext") {
+            let mut label = el.clone();
+            if let Some(gear) = children().find(|n| n.kind == "gearText") {
+                let Some(page) = gear
+                    .attrs
+                    .get("controller")
+                    .and_then(|name| doc.pages.get(name))
+                else {
+                    return Some(size);
+                };
+                let value = gear
+                    .attrs
+                    .get("pages")
+                    .and_then(|v| v.split(',').position(|p| p == page))
+                    .and_then(|i| gear.attrs.get("values")?.split('|').nth(i))
+                    .filter(|v| !v.is_empty())
+                    .or_else(|| gear.attrs.get("default").map(String::as_str));
+                if let Some(text) = value {
+                    label.attrs.insert("text".into(), text.to_owned());
+                }
+            }
+            return Some(fgui_render::label_size(&label, size).unwrap_or(size));
+        }
+        if el.kind == "component" {
+            if let Some(button) = children().find(|n| n.kind == "Button") {
+                if let Some(title) = button.attrs.get("title").filter(|t| !t.is_empty()) {
+                    if !button.attrs.contains_key("titleFontSize")
+                        && !children().any(|n| n.kind == "gearText")
+                    {
+                        if let Some(width) = self.button_width(doc, el, title) {
+                            size[0] = width;
+                        }
+                    }
+                    return Some(size);
+                }
+            }
+        }
+        if follow && matches!(el.kind.as_str(), "component" | "graph") {
+            let mut relations = children().filter(|n| n.kind == "relation");
+            if let Some(link) = relations.next().filter(|n| {
+                relations.next().is_none()
+                    && n.attrs.get("sidePair").is_some_and(|v| v == "width-width")
+            }) {
+                if let Some(id) = link
+                    .attrs
+                    .get("target")
+                    .filter(|id| !id.is_empty() && **id != el.id)
+                {
+                    let mut targets = doc
+                        .elements
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, n)| n.depth == 1 && n.id == *id);
+                    if let Some((index, target)) =
+                        targets.next().filter(|_| targets.next().is_none())
+                    {
+                        if let (Some(base), Some(current)) = (
+                            target.attrs.get("size").and_then(|v| pair(v)),
+                            self.read_size(doc, index, false),
+                        ) {
+                            size[0] = (size[0] + current[0] - base[0]).max(0.);
+                        }
+                    }
+                }
+            }
+        }
+        Some(size)
+    }
+    fn button_width(&self, doc: &Document, el: &ElementInfo, title: &str) -> Option<f64> {
+        let project = &self.ws.project;
+        let pkg = match el.attrs.get("pkg").filter(|id| !id.is_empty()) {
+            Some(id) => project.package_by_id(id)?,
+            None => &project.packages[self.ws.entries[doc.entry].package],
+        };
+        let child = project.load_component(pkg, el.attrs.get("src")?).ok()?;
+        fgui_render::button_title_width(&child, title)
+    }
     // Only omitted sizes inherit. Keep explicit values (including zero) and XML intact.
     fn inherited_size(&self, doc: &Document, e: &ElementInfo) -> Option<[f64; 2]> {
         let project = &self.ws.project;
@@ -508,26 +602,7 @@ impl EditorApi for Session<'_> {
                     obj.set("x", x)?;
                     obj.set("y", y)?;
                 }
-                let size = match e.attrs.get("size") {
-                    Some(value) => pair(value).map(|declared| {
-                        if e.kind == "text"
-                            && !doc.elements[row + 1..]
-                                .iter()
-                                .take_while(|el| el.depth > 1)
-                                .any(|el| {
-                                    matches!(
-                                        el.kind.as_str(),
-                                        "gearText" | "gearSize" | "gearFontSize"
-                                    )
-                                })
-                        {
-                            fgui_render::plain_text_size(e, declared).unwrap_or(declared)
-                        } else {
-                            declared
-                        }
-                    }),
-                    None => self.inherited_size(doc, e),
-                };
+                let size = self.read_size(doc, row, true);
                 if let Some([w, h]) = size {
                     obj.set("width", w)?;
                     obj.set("height", h)?;

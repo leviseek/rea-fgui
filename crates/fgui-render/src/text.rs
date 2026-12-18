@@ -111,6 +111,31 @@ impl Data {
     }
 }
 
+/// Measure plain content or a single supported UBB link. Unrecognized markup
+/// cannot be safely counted as visible glyphs.
+pub fn label_size(el: &fgui_model::ElementInfo, declared: [f64; 2]) -> Option<[f64; 2]> {
+    if el.kind == "text" {
+        return plain_text_size(el, declared);
+    }
+    if el.kind != "richtext" {
+        return None;
+    }
+    let raw = el.attrs.get("text")?;
+    if raw.contains(['<', '>']) {
+        return None;
+    }
+    let mut label = el.clone();
+    label.kind = "text".into();
+    if matches!(label.attrs.remove("ubb").as_deref(), Some("true" | "1")) {
+        let visible = strip_links(raw);
+        if visible.contains(['[', ']']) {
+            return None;
+        }
+        label.attrs.insert("text".into(), visible);
+    }
+    plain_text_size(&label, declared)
+}
+
 /// Read-only size for a plain label. Unsupported fonts, markup and wrapping
 /// keep their authored dimensions rather than guessing a layout.
 pub fn plain_text_size(el: &fgui_model::ElementInfo, declared: [f64; 2]) -> Option<[f64; 2]> {

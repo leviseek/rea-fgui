@@ -543,6 +543,46 @@ fn lua_batch(ws: &mut Workspace, source: &str, command: &str) -> Result<(), Stri
 
 #[cfg(feature = "desktop")]
 #[test]
+fn plugin_button_title_and_width_relation_are_read_only() {
+    let (tmp, mut ws) = p0_panel(
+        r#"<component size="200,120"><displayList>
+    <component id="button" name="btn" src="b1" xy="0,0" size="49,24"><Button title="A"/></component>
+    <graph id="line" xy="0,23" size="48,1"><relation target="button" sidePair="width-width"/></graph>
+    <graph id="pct" xy="0,23" size="48,1"><relation target="button" sidePair="width-width%"/></graph>
+    </displayList></component>"#,
+    );
+    fs::write(tmp.path().join("assets/Basic/Panel/B.xml"),r#"<component size="16,24" extention="Button"><displayList><text id="t" name="title" xy="0,0" size="10,18" fontSize="12" text=""/></displayList><relation target="t" sidePair="width-width"/></component>"#).unwrap();
+    let path = ws.doc().unwrap().path.clone();
+    let before = fs::read(&path).unwrap();
+    let mut session = ws.plugin_session();
+    let script = r#"local root=App.docView.activeDoc.content
+    local btn=root:GetChildAt(0)
+    assert(btn.width==17 and btn.height==24,btn.width)
+    assert(root:GetChildAt(1).width==16)
+    assert(root:GetChildAt(2).width==48)"#;
+    plugin_host::Plugin::load_with(script, Some(&mut session)).unwrap();
+    session.commit().unwrap();
+    assert!(!ws.any_dirty());
+    assert_eq!(before, fs::read(path).unwrap());
+}
+#[cfg(feature = "desktop")]
+#[test]
+fn plugin_equal_width_title_keeps_instance_width() {
+    let (tmp, mut ws) = p0_panel(
+        r#"<component size="200,120"><displayList><component id="button" src="b1" xy="0,0" size="66,18"><Button title="反向选择"/></component></displayList></component>"#,
+    );
+    fs::write(tmp.path().join("assets/Basic/Panel/B.xml"),r#"<component size="66,18" extention="Button"><displayList><text id="t" name="title" xy="6,1" size="53,16" fontSize="12" text="链接内容"/></displayList><relation target="t" sidePair="width-width"/></component>"#).unwrap();
+    let mut session = ws.plugin_session();
+    plugin_host::Plugin::load_with(
+        "assert(App.docView.activeDoc.content:GetChildAt(0).width == 66)",
+        Some(&mut session),
+    )
+    .unwrap();
+    session.commit().unwrap();
+    assert!(!ws.any_dirty());
+}
+#[cfg(feature = "desktop")]
+#[test]
 fn plugin_plain_label_auto_size_is_read_only() {
     let (_dir, mut ws) = p0_panel(
         r#"<component size="200,120"><displayList>

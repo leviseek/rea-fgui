@@ -1040,6 +1040,44 @@ impl Renderer {
     }
 }
 
+/// Measure the horizontal root relation of a button with a plain title override.
+pub fn button_title_width(comp: &Component, title: &str) -> Option<f64> {
+    let root = &comp.doc.root;
+    if root.attr("extention") != Some("Button") {
+        return None;
+    }
+    let mut relations = root.elems().filter(|n| {
+        n.name == "relation" && matches!(n.attr("sidePair"), Some("width-width" | "rightext-right"))
+    });
+    let target = relations.next()?.attr("target")?;
+    if relations.next().is_some() {
+        return None;
+    }
+    let mut elements = comp.display_elements();
+    let label = elements
+        .iter_mut()
+        .find(|n| n.depth == 1 && n.id == target && n.name == "title" && n.kind == "text")?;
+    if !matches!(
+        label.attrs.get("autoSize").map(String::as_str),
+        None | Some("both")
+    ) {
+        return None;
+    }
+    let declared = pair(Some(label.attrs.get("size")?));
+    let base = pair(root.attr("size"));
+    if base[0] <= 0 {
+        return None;
+    }
+    let original = crate::plain_text_size(label, declared.map(f64::from));
+    label.attrs.insert("text".into(), title.into());
+    let measured = crate::plain_text_size(label, declared.map(f64::from))?;
+    // A same-width title replacement does not trigger the root relation.
+    if original.is_some_and(|old| old[0] == measured[0]) {
+        return None;
+    }
+    Some((f64::from(base[0]) - f64::from(declared[0]) + measured[0]).max(0.))
+}
+
 // 只重算根关系触及的轴，保留实例在另一轴上的尺寸。
 fn natural_size(
     fonts: &mut Fonts,

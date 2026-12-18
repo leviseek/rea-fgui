@@ -107,10 +107,10 @@ P1 | MATCH | REOPEN-MODE | 列表多选模式 | 仅限本样本的保存与官�
 P1 | MATCH | REOPEN-SIZE | 关闭列表项自动尺寸 | 仅限本样本的保存与官方对象读回；未核对像素、官方选择器或运行时
 P1 | MATCH | SIZE-COMPONENT-HEIGHT | 组件省略尺寸：高度 | 只验同步查询；未验稳定帧和渲染
 P1 | MATCH | SIZE-COMPONENT-WIDTH | 组件省略尺寸：宽度 | 只验同步查询；未验稳定帧和渲染
-P1 | DIFFERENT | SIZE-EXPLICIT-COMPONENT-WIDTH | 显式尺寸组件：宽度 | 官方打开及两次延迟取值一致，原生为 XML 尺寸；保存和像素待验
-P1 | DIFFERENT | SIZE-EXPLICIT-GRAPH-WIDTH | 显式尺寸图形：宽度 | 官方打开及两次延迟取值一致，原生为 XML 尺寸；保存和像素待验
-P1 | DIFFERENT | SIZE-EXPLICIT-RICH-HEIGHT | 显式尺寸富文本：高度 | 官方打开及两次延迟取值一致，原生为 XML 尺寸；保存和像素待验
-P1 | DIFFERENT | SIZE-EXPLICIT-RICH-WIDTH | 显式尺寸富文本：宽度 | 官方打开及两次延迟取值一致，原生为 XML 尺寸；保存和像素待验
+P1 | MATCH | SIZE-EXPLICIT-COMPONENT-WIDTH | 显式尺寸组件：宽度 | 限本批同步回读；不外推多级关联、复杂富文本或渲染
+P1 | MATCH | SIZE-EXPLICIT-GRAPH-WIDTH | 显式尺寸图形：宽度 | 限本批同步回读；不外推多级关联、复杂富文本或渲染
+P1 | MATCH | SIZE-EXPLICIT-RICH-HEIGHT | 显式尺寸富文本：高度 | 限本批同步回读；不外推多级关联、复杂富文本或渲染
+P1 | MATCH | SIZE-EXPLICIT-RICH-WIDTH | 显式尺寸富文本：宽度 | 限本批同步回读；不外推多级关联、复杂富文本或渲染
 P1 | MATCH | SIZE-EXPLICIT-TEXT-HEIGHT | 显式尺寸普通文本：高度 | 仅本批普通文本高度读回；不外推多行、富文本或渲染
 P1 | DIFFERENT | SIZE-EXPLICIT-TEXT-WIDTH | 显式尺寸普通文本：宽度 | TimelineView.n30 带 gearText，保留 XML 宽度，待核对页面
 P1 | MATCH | SIZE-PNG-HEIGHT | 位图省略尺寸：高度 | 只验同步查询；未验稳定帧和渲染

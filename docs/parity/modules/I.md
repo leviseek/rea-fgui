@@ -305,9 +305,9 @@ FIELD-568bd16dfba939 | I11 | ComDesignPropsPanel · alpha | 通用属性允许 a
 FIELD-baca1d5cf2e780 | I11 | ComDesignPropsPanel · layer | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:2002
 FIELD-82e8f428a440da | I11 | ComDesignPropsPanel · forTest | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:2002
 TXT-FONT-PRESET | I02 | 打开字号下拉，逐项抄录并选末项 | 原位下拉含 8 至 96 的 21 个预设，当前窗口样本选 16，末项待验 | 控件存在；本条交互尚无双方同条件证据 | UNKNOWN | E1/E2 | apps/gpui-viewer/src/desktop/inline/special.rs:140
-TXT-FONT-RETURN | I02 | 输入 19，按 Enter 后切换选区 | 验证结果以字段提交事件为准 | 控件存在；本条交互尚无双方同条件证据 | UNKNOWN | E1/E2 | apps/gpui-viewer/src/desktop/inline.rs:298
+TXT-FONT-RETURN | I02 | 输入 19，按 Enter 后切换选区 | 验证结果以字段提交事件为准 | 控件存在；本条交互尚无双方同条件证据 | UNKNOWN | E1/E2 | apps/gpui-viewer/src/desktop/inline.rs:317
 TXT-FONT-BLUR | I02 | 输入 22，直接点另一图层 | 原位输入失焦行为需单独验证 | 控件存在；本条交互尚无双方同条件证据 | UNKNOWN | E1/E2 | apps/gpui-viewer/src/desktop.rs:498
-TXT-FONT-ESC | I02 | 把字号改成 28，按 Esc，重选并读回 | 原位输入 Esc 取消，字号用例待回放 | 控件存在；本条交互尚无双方同条件证据 | UNKNOWN | E1/E2 | apps/gpui-viewer/src/desktop/inline.rs:298
+TXT-FONT-ESC | I02 | 把字号改成 28，按 Esc，重选并读回 | 原位输入 Esc 取消，字号用例待回放 | 控件存在；本条交互尚无双方同条件证据 | UNKNOWN | E1/E2 | apps/gpui-viewer/src/desktop/inline.rs:317
 TXT-FONT-ZERO | I02 | 输入 0 后提交 | 通用校验拒绝零 | 控件存在；本条交互尚无双方同条件证据 | UNKNOWN | E1/E2 | apps/gpui-viewer/src/workspace.rs:1403
 TXT-FONT-NEG | I02 | 输入 -3 后提交 | u16 拒绝负数 | 控件存在；本条交互尚无双方同条件证据 | UNKNOWN | E1/E2 | apps/gpui-viewer/src/workspace.rs:1403
 TXT-FONT-FRAC | I02 | 输入 12.5 后提交 | u16 拒绝小数 | 控件存在；本条交互尚无双方同条件证据 | UNKNOWN | E1/E2 | apps/gpui-viewer/src/workspace.rs:1403
@@ -348,7 +348,7 @@ FLOW-I10-03 | I10 | 删除被引用对象检查关联保护 | 原生有关联保
 FLOW-I11-01 | I11 | 设置遮罩后重开检查目标 ID | 组件尺寸、视图 → 原始属性 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:91
 FLOW-I11-02 | I11 | 修改 hitTestSource 后运行点击测试 | 组件尺寸、视图 → 原始属性 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:91
 FLOW-I11-03 | I11 | 切换滚动方向后检查滚动条引用 | 组件尺寸、视图 → 原始属性 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:91
-BASIC-RENAME-SERIAL | I01 | 多选名称 # 自动编号 | 通用 attribute_changes 多选白名单不含 name；单个 name 命令还要求可重命名的单选层 | 名称栏 # 语法未支持；Shift+F2 独立批量重命名已验，见 batch_rename_window | MISSING | E1/E2 | apps/gpui-viewer/src/workspace/attributes.rs:249
+BASIC-RENAME-SERIAL | I01 | 多选名称 # 自动编号 | 原生乱序选择后按图层顺序产生 a0、a1、a2，整组撤销、重做和保存通过 | 官方提示未指定编号顺序，待同手势对照 | PARTIAL | E1/E4 | apps/gpui-viewer/src/workspace/batch_rename.rs:92
 REOPEN-ICON | I06a | 跨包按钮图标与内部装载器 | ui://nk9ejx23gcza19 | 仅限本样本的保存与官方对象读回；未核对像素、官方选择器或运行时 | MATCH | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:116
 REOPEN-ITEM | I07a | 列表默认模板和无独立 URL 条目的实例化 | ui://nk9ejx23au3n6q · Sample | 仅限本样本的保存与官方对象读回；未核对像素、官方选择器或运行时 | MATCH | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:116
 REOPEN-MODE | I07a | 列表多选模式 | multiple | 仅限本样本的保存与官方对象读回；未核对像素、官方选择器或运行时 | MATCH | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:116

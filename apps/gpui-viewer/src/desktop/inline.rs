@@ -89,6 +89,9 @@ impl Editor {
         }
         let old = n.attrs.get(key).map_or("", String::as_str);
         if doc.selection().len() > 1 {
+            if key == "name" {
+                return self.ws.can_rename_serial();
+            }
             return self.ws.writable()
                 && doc
                     .elements
@@ -153,7 +156,10 @@ impl Editor {
             "rotation" => "0",
             _ => default,
         };
-        let before = if key == "buttonTitle" {
+        let serial = key == "name" && d.selection().len() > 1;
+        let before = if serial {
+            String::new()
+        } else if key == "buttonTitle" {
             self.ws.button_override("title").unwrap_or_default()
         } else if d.selection().len() > 1 {
             default.to_owned()
@@ -205,12 +211,20 @@ impl Editor {
             wheel: 0.,
             input,
         });
-        self.status = "Enter 应用到文档 · Esc 取消".into();
+        self.status = if serial {
+            "按图层顺序编号：a# → a0、a1、a2 · Enter 应用 · Esc 取消"
+        } else {
+            "Enter 应用到文档 · Esc 取消"
+        }
+        .into();
         cx.notify();
     }
     pub(super) fn cell_preview(&self, cx: &App) -> Option<(usize, String, String)> {
         let c = self.cell.as_ref()?;
-        if !c.current(&self.ws) || self.staged_count() != 0 {
+        if (c.key == "name" && c.selection.len() > 1)
+            || !c.current(&self.ws)
+            || self.staged_count() != 0
+        {
             return None;
         }
         if matches!(
@@ -245,6 +259,11 @@ impl Editor {
             }
             let next = c.value(cx)?;
             if next == c.before {
+                return Ok(());
+            }
+            if c.key == "name" && c.selection.len() > 1 {
+                let count = self.ws.rename_serial(&next)?;
+                self.status = format!("已重命名 {count} 个对象");
                 return Ok(());
             }
             if matches!(c.key.as_str(), "lineItemCount" | "colGap" | "lineGap") {

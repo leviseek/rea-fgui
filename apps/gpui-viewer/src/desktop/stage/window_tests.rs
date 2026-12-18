@@ -5095,6 +5095,79 @@ async fn batch_properties_window(cx: &mut gpui::TestAppContext) {
 }
 #[gpui::test]
 #[ignore = "requires Builder UI"]
+async fn serial_name_window(cx: &mut gpui::TestAppContext) {
+    let temp = tempfile::tempdir().unwrap();
+    let (editor, cx) = navigation_fixture(&temp, cx);
+    editor.update_in(cx, |v, w, cx| {
+        v.ws.select_only(2);
+        v.ws.toggle_selection(0);
+        v.ws.toggle_selection(1);
+        w.focus(&v.canvas_focus);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let names = |cx: &gpui::VisualTestContext| {
+        editor.read_with(cx, |v, _| {
+            v.ws.doc()
+                .unwrap()
+                .elements
+                .iter()
+                .take(3)
+                .map(|n| n.name.clone())
+                .collect::<Vec<_>>()
+        })
+    };
+    let before = names(cx);
+    let pt = cx
+        .debug_bounds("batch-name")
+        .expect("multi-select name field")
+        .center();
+    cx.simulate_click(pt, Modifiers::default());
+    cx.run_until_parked();
+    let input = editor.read_with(cx, |v, _| {
+        let cell = v.cell.as_ref().expect("name input");
+        assert_eq!(cell.slot, "name");
+        cell.input.clone()
+    });
+    for invalid in ["same", "a##"] {
+        input.update(cx, |i, cx| i.set(invalid.into(), cx));
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        assert_eq!(names(cx), before);
+        editor.read_with(cx, |v, _| assert!(v.cell.is_some() && !v.ws.any_dirty()));
+    }
+    input.update(cx, |i, cx| i.set("a#".into(), cx));
+    cx.run_until_parked();
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    editor.read_with(cx, |v, cx| {
+        assert!(
+            v.cell.is_none(),
+            "{} {:?} {:?}",
+            v.status,
+            v.ws.doc().unwrap().selection(),
+            v.cell
+                .as_ref()
+                .map(|c| (&c.slot, c.input.read(cx).content.to_string()))
+        )
+    });
+    assert_eq!(names(cx), ["a0", "a1", "a2"]);
+    editor.update_in(cx, |v, _, cx| v.history(false, cx));
+    cx.run_until_parked();
+    assert_eq!(names(cx), before);
+    editor.update_in(cx, |v, _, cx| v.history(true, cx));
+    cx.run_until_parked();
+    assert_eq!(names(cx), ["a0", "a1", "a2"]);
+    editor.update_in(cx, |v, _, cx| v.save_tabs(false, cx));
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| assert!(!v.ws.any_dirty(), "{}", v.status));
+    let xml = fs::read_to_string(temp.path().join("assets/Basic/A.xml")).unwrap();
+    for name in ["a0", "a1", "a2"] {
+        assert!(xml.contains(&format!("name=\"{name}\"")), "{xml}");
+    }
+}
+#[gpui::test]
+#[ignore = "requires Builder UI"]
 async fn batch_rename_window(cx: &mut gpui::TestAppContext) {
     let temp = tempfile::tempdir().unwrap();
     let (editor, cx) = navigation_fixture(&temp, cx);

@@ -620,6 +620,40 @@ impl Editor {
                 .filter_map(|(row, el)| (el.depth == 1 && doc.selected(row)).then_some(row))
                 .collect::<Vec<_>>();
             let mut any = false;
+            if self.can_inline("name") {
+                any = true;
+                let field = div()
+                    .flex()
+                    .items_center()
+                    .w_full()
+                    .min_w_0()
+                    .gap_1()
+                    .text_xs()
+                    .h(px(24.))
+                    .child("名称");
+                let field = if let Some(input) = self.cell_view("name", cx) {
+                    field.child(div().flex_1().min_w_0().child(input))
+                } else {
+                    field.child(
+                        div()
+                            .id("batch-name")
+                            .debug_selector(|| "batch-name".into())
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .px_1()
+                            .py(px(2.))
+                            .bg(rgb(0x414141))
+                            .cursor_text()
+                            .hover(|d| d.bg(rgb(0x37556d)))
+                            .child("a# → a0、a1、a2")
+                            .on_click(
+                                cx.listener(|s, _, w, cx| s.begin_cell("name", "name", "", w, cx)),
+                            ),
+                    )
+                };
+                batch = batch.child(field);
+            }
             for (key, label) in [
                 ("batchWidth", "宽度"),
                 ("batchHeight", "高度"),

@@ -84,6 +84,20 @@ impl RenameBatch {
 }
 impl Workspace {
     pub fn begin_rename_batch(&self, hits: &fgui_render::HitMap) -> Result<RenameBatch, String> {
+        self.rename_targets(Some(hits))
+    }
+    pub fn can_rename_serial(&self) -> bool {
+        self.rename_targets(None).is_ok()
+    }
+    pub fn rename_serial(&mut self, pattern: &str) -> Result<usize, String> {
+        let (prefix, suffix) = pattern
+            .split_once('#')
+            .filter(|(_, suffix)| !suffix.contains('#'))
+            .ok_or("多选名称请使用一个 #，例如 a# → a0、a1、a2")?;
+        let batch = self.rename_targets(None)?;
+        self.finish_rename_batch(&batch, [prefix, suffix, "0", "1"], false)
+    }
+    fn rename_targets(&self, hits: Option<&fgui_render::HitMap>) -> Result<RenameBatch, String> {
         let doc = self.doc().ok_or("请先打开组件")?;
         let selection = doc.selection();
         if !self.writable() || !doc.pending.is_empty() || selection.len() < 2 {
@@ -118,7 +132,7 @@ impl Workspace {
             }
             let mut position = None;
             let mut include = |i| {
-                if let Some([x, y, _, _]) = hits.rect(i) {
+                if let Some([x, y, _, _]) = hits.and_then(|map| map.rect(i)) {
                     let [top, left] = position.unwrap_or([y, x]);
                     position = Some([top.min(y), left.min(x)]);
                 }
@@ -135,6 +149,9 @@ impl Workspace {
                 name: el.name.clone(),
                 position,
             });
+        }
+        if targets.len() != selection.len() {
+            return Err("选区包含非直接子对象".into());
         }
         Ok(RenameBatch {
             entry: doc.entry,

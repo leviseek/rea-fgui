@@ -1,3 +1,7 @@
+## P1 多选名称自动编号（705c42c 工作区）
+
+在检查器名称栏输入 `a#`，按图层顺序从 0 编号。窗口测试 `serial_name_window` 依次选择第 3、1、2 层，验证缺失和重复占位符不写入，正确名称整组撤销、重做并核对保存 XML。配合 `batch_rename_window`、`inline_properties_window` 回归。官方依据为 BasicPropsPanel/n53 提示，顺序尚未实测，BASIC-RENAME-SERIAL 记 PARTIAL。
+
 ## 主干发布固定更新（c99bb40 工作区）
 
 文件 → 发布设置 → 目录：固定更新（仅主干）。选择同一父目录，单包写入 `FGUI-pkg-包名`，全部包写入 `FGUI-all`。默认每次新建。按清单核对文件，外改、非托管同名文件或其他工程占用时拒写，写入失败尝试回滚。

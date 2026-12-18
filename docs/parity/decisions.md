@@ -73,7 +73,7 @@ SIZE-EXPLICIT-TEXT-HEIGHT | 显式尺寸普通文本：高度 | DIFFERENT | E4/E
 SIZE-EXPLICIT-RICH-WIDTH | 显式尺寸富文本：宽度 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | SWEEP-WH 子项，样本可交叠；不计作新增差异对象
 SIZE-EXPLICIT-RICH-HEIGHT | 显式尺寸富文本：高度 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | SWEEP-WH 子项，样本可交叠；不计作新增差异对象
 SIZE-EXPLICIT-GRAPH-WIDTH | 显式尺寸图形：宽度 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | SWEEP-WH 子项，样本可交叠；不计作新增差异对象
-BASIC-RENAME-SERIAL | 多选名称 # 自动编号 | MISSING | E1/E2 | PROPERTIES-49e6610ef39683 | apps/gpui-viewer/src/workspace/attributes.rs:249 | 官方依据为控件提示，尚未实机点击
+BASIC-RENAME-SERIAL | 多选名称 # 自动编号 | PARTIAL | E1/E4 | PROPERTIES-49e6610ef39683 | apps/gpui-viewer/src/workspace/batch_rename.rs:92 | 官方依据为控件提示；原生测试 serial_name_window。仅支持一个 #，自定义位数及空间排序使用 Shift+F2。
 PUB-DESC-BYTES | 仅定义发布字节 | MATCH | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；仅定义模式也与完整定义相同
 PUB-ATLAS-RGBA | 完整图集 RGBA 摘要 | MATCH | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；1024×512，PNG 解码后逐通道 SHA-256
 PUB-ATLAS-PNG | PNG 文件字节 | DIFFERENT | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；仅文件编码不同，不推断像素损失

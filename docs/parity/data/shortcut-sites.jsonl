@@ -2,16 +2,18 @@
 {"id":"SHORTCUT-SITES-52f1fe225c74bf","source":"desktop/extract.rs","line":66,"symbol":"extract_dialog","expression":"if matches!(e.keystroke.key.as_str(), \"escape\" | \"enter\") {"}
 {"id":"SHORTCUT-SITES-9b5e83ef410ab6","source":"desktop/extract.rs","line":67,"symbol":"extract_dialog","expression":"this.finish_extract(e.keystroke.key == \"enter\", window, cx);"}
 {"id":"SHORTCUT-SITES-c741e1082b1c9b","source":"desktop/inline.rs","line":62,"symbol":"value","expression":"if self.key == \"size\" && !(1.0..=65536.).contains(&num) {"}
-{"id":"SHORTCUT-SITES-36329a56510a64","source":"desktop/inline.rs","line":250,"symbol":"finish_cell","expression":"if matches!(c.key.as_str(), \"lineItemCount\" | \"colGap\" | \"lineGap\") {"}
-{"id":"SHORTCUT-SITES-dbd311c0ad35ff","source":"desktop/inline.rs","line":256,"symbol":"finish_cell","expression":"if c.key == \"lineItemCount\" {"}
-{"id":"SHORTCUT-SITES-5a3974bd651993","source":"desktop/inline.rs","line":265,"symbol":"finish_cell","expression":"let gaps = if c.key == \"lineGap\" {"}
-{"id":"SHORTCUT-SITES-dd6ece34fd5ba0","source":"desktop/inline.rs","line":275,"symbol":"finish_cell","expression":"if c.key == \"buttonTitle\" {"}
-{"id":"SHORTCUT-SITES-90760b13b499bb","source":"desktop/inline.rs","line":309,"symbol":"cell_key","expression":"&& matches!(k.key.as_str(), \"up\" | \"down\")"}
-{"id":"SHORTCUT-SITES-30403d8ec8a11a","source":"desktop/inline.rs","line":310,"symbol":"cell_key","expression":"&& c.nudge(k.key == \"up\", k.modifiers.shift, cx)"}
-{"id":"SHORTCUT-SITES-5a054a6e587cc5","source":"desktop/inline.rs","line":315,"symbol":"cell_key","expression":"let save = k.modifiers.control && k.key == \"s\";"}
-{"id":"SHORTCUT-SITES-b694a81a6f13b9","source":"desktop/inline.rs","line":316,"symbol":"cell_key","expression":"if !matches!(k.key.as_str(), \"enter\" | \"escape\" | \"tab\") && !save {"}
-{"id":"SHORTCUT-SITES-3f4e6d92898dd1","source":"desktop/inline.rs","line":321,"symbol":"cell_key","expression":"if !self.finish_cell(k.key != \"escape\", w, cx) {"}
-{"id":"SHORTCUT-SITES-6568f5a04554bb","source":"desktop/inline.rs","line":327,"symbol":"cell_key","expression":"if k.key == \"tab\" {"}
+{"id":"SHORTCUT-SITES-29318d6b09f9cc","source":"desktop/inline.rs","line":224,"symbol":"cell_preview","expression":"if (c.key == \"name\" && c.selection.len() > 1)"}
+{"id":"SHORTCUT-SITES-514a6a0a49650a","source":"desktop/inline.rs","line":264,"symbol":"finish_cell","expression":"if c.key == \"name\" && c.selection.len() > 1 {"}
+{"id":"SHORTCUT-SITES-36329a56510a64","source":"desktop/inline.rs","line":269,"symbol":"finish_cell","expression":"if matches!(c.key.as_str(), \"lineItemCount\" | \"colGap\" | \"lineGap\") {"}
+{"id":"SHORTCUT-SITES-dbd311c0ad35ff","source":"desktop/inline.rs","line":275,"symbol":"finish_cell","expression":"if c.key == \"lineItemCount\" {"}
+{"id":"SHORTCUT-SITES-5a3974bd651993","source":"desktop/inline.rs","line":284,"symbol":"finish_cell","expression":"let gaps = if c.key == \"lineGap\" {"}
+{"id":"SHORTCUT-SITES-dd6ece34fd5ba0","source":"desktop/inline.rs","line":294,"symbol":"finish_cell","expression":"if c.key == \"buttonTitle\" {"}
+{"id":"SHORTCUT-SITES-90760b13b499bb","source":"desktop/inline.rs","line":328,"symbol":"cell_key","expression":"&& matches!(k.key.as_str(), \"up\" | \"down\")"}
+{"id":"SHORTCUT-SITES-30403d8ec8a11a","source":"desktop/inline.rs","line":329,"symbol":"cell_key","expression":"&& c.nudge(k.key == \"up\", k.modifiers.shift, cx)"}
+{"id":"SHORTCUT-SITES-5a054a6e587cc5","source":"desktop/inline.rs","line":334,"symbol":"cell_key","expression":"let save = k.modifiers.control && k.key == \"s\";"}
+{"id":"SHORTCUT-SITES-b694a81a6f13b9","source":"desktop/inline.rs","line":335,"symbol":"cell_key","expression":"if !matches!(k.key.as_str(), \"enter\" | \"escape\" | \"tab\") && !save {"}
+{"id":"SHORTCUT-SITES-3f4e6d92898dd1","source":"desktop/inline.rs","line":340,"symbol":"cell_key","expression":"if !self.finish_cell(k.key != \"escape\", w, cx) {"}
+{"id":"SHORTCUT-SITES-6568f5a04554bb","source":"desktop/inline.rs","line":346,"symbol":"cell_key","expression":"if k.key == \"tab\" {"}
 {"id":"SHORTCUT-SITES-7f93cb3317541f","source":"desktop/movieclip.rs","line":699,"symbol":"movie_view","expression":"&& !(e.is_held && k.key == \"space\")"}
 {"id":"SHORTCUT-SITES-2ee11ae49b6ac1","source":"desktop/pickers/assist/compare.rs","line":323,"symbol":"comparison_view","expression":".capture_key_down(cx.listener(|s,e:&gpui::KeyDownEvent,w,cx|{if e.keystroke.key==\"escape\"{s.toggle_comparison(false,w,cx);cx.stop_propagation();}}))"}
 {"id":"SHORTCUT-SITES-3ce2b22f2a6593","source":"desktop/pickers/batch/draft/manager/conflicts/migration.rs","line":232,"symbol":"migration_view","expression":"if e.keystroke.key == \"escape\" {"}

@@ -48,7 +48,7 @@ P0 | DIFFERENT | SAVE-API-DELAY | 外改 3 秒后直接保存 | 有意保护；�
 P0 | DIFFERENT | SAVE-API-LOCK | SaveAll 第二文件锁定 | 仅进程内直接保存；菜单、文件监听及取消按钮未验
 P0 | DIFFERENT | SAVE-API-SAME | Save 同字段 | 仅进程内直接保存；菜单、文件监听及取消按钮未验
 P0 | DIFFERENT | SAVE-API-SPLIT | Save 不同字段 | 仅进程内直接保存；菜单、文件监听及取消按钮未验
-P1 | MISSING | BASIC-RENAME-SERIAL | 多选名称 # 自动编号 | 名称栏 # 语法未支持；Shift+F2 独立批量重命名已验，见 batch_rename_window
+P1 | PARTIAL | BASIC-RENAME-SERIAL | 多选名称 # 自动编号 | 官方提示未指定编号顺序，待同手势对照
 P1 | DIFFERENT | DOC-INIT | 首次打开的默认选区 | 仅对比该样本的查询值；不推断其他状态
 P1 | MATCH | DOC-SELECT | SelectObject 单选字号对象 | 仅对比该样本的查询值；不推断其他状态
 P1 | DIFFERENT | FLOW-T06-01 | 混合帧率第二子实例逐帧坐标 | 四个采样点相差 1px；SDK 与 TestView 分开判定

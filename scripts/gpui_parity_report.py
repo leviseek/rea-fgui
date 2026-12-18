@@ -373,8 +373,8 @@ P05:28=发布当前包 208=仅发布定义'''
             row.update(native_source=source(ws+'/attributes.rs','fn attribute_changes('),actual='多选白名单含 fontSize，锁定和无 ID 对象会拒绝整组提交；相同值跳过',native_level='E2')
     info=next((r for r in tables['properties'] if 'a#' in r['tip'] and '自动添加数字序列' in r['tip']),None)
     if info:
-        atom('BASIC-RENAME-SERIAL','I01','多选名称 # 自动编号','BasicPropsPanel / '+info['node'],info['id'],'框选三个未锁定对象，在名称栏填 a#，核对名称与编号顺序','官方说明示例为 a0、a1、a2','通用 attribute_changes 多选白名单不含 name；单个 name 命令还要求可重命名的单选层','名称栏 # 语法未支持；Shift+F2 独立批量重命名已验，见 batch_rename_window',source(ws+'/attributes.rs','fn attribute_changes('),'MISSING','P1')
-        tables['features'][-1].update(official_version='UNKNOWN',submodule='多选命名',object_type='直接子对象',impact='批量建立连续名称',notes='官方依据为控件提示，尚未实机点击')
+        atom('BASIC-RENAME-SERIAL','I01','多选名称 # 自动编号','BasicPropsPanel / '+info['node'],info['id'],'选择三个未锁定对象，在名称栏填 a#，核对名称与编号顺序','官方说明示例为 a0、a1、a2','原生乱序选择后按图层顺序产生 a0、a1、a2，整组撤销、重做和保存通过','官方提示未指定编号顺序，待同手势对照',source(ws+'/batch_rename.rs','pub fn rename_serial('),'PARTIAL','P1','E1','E4','serial_name_window')
+        tables['features'][-1].update(official_version='UNKNOWN',submodule='多选命名',object_type='直接子对象',impact='批量建立连续名称',native_entry='检查器 → 多选 → 名称',notes='官方依据为控件提示；原生测试 serial_name_window。仅支持一个 #，自定义位数及空间排序使用 Shift+F2。')
     # Pair the official function registry and the localized command catalogue by
     # explicit semantics. No inference about shortcut dispatch from label matches.
     key_to_command={

@@ -336,6 +336,49 @@ CLOSE_POINTS = {'1': (1,7), '2': (2,10), '4': (4,10), '5': (5,11), '6': (6,9),
                 '8': (8,11), '9': (9,15), 'clean': (3,5), 'dirty': (3,6)}
 
 
+def close_write_result(rows, key, choice, before, panel):
+    import hashlib
+    case, stop = CLOSE_POINTS[key]
+    baseline = (ROOT/'docs/parity/evidence/savepoints-official.tsv').read_text(encoding='utf-8')
+    prefix = baseline.split(f'case\t{case}\n', 1)[1].splitlines()[:stop+1]
+    button, title = ('btnYes','是') if choice == 'yes' else ('btnNo','否')
+    old, stamp = before
+    new = panel.read_bytes()
+    delta = panel.stat().st_mtime_ns - stamp
+    same = str(old == new).lower()
+    if rows != prefix + [f'prompt\t是否保存以下各项的修改？\tImagePropsPanel\t{button}\t{title}',
+                         f'choice\t{key}\t{button}\t{same}\tclosed', 'PASS']:
+        raise ValueError('review pre-close state, prompt, closure or bytes')
+    row = '\t'.join(('write',key,choice,'closed',same,str(delta),
+                     hashlib.sha256(old).hexdigest(),hashlib.sha256(new).hexdigest()))
+    verify_choice_row(row,key,choice)
+    return row
+
+
+def verify_choice_row(row, key, choice):
+    import re
+    event, point, answer, state, same, elapsed, before, after = row.split('\t')
+    changed = key == 'dirty' and choice == 'yes'
+    if ((event,point,answer,state) != ('write',key,choice,'closed') or
+            not all(re.fullmatch('[0-9a-f]{64}', h) for h in (before,after)) or
+            same != str(not changed).lower() or (before != after) != changed or
+            (int(elapsed) <= 0 if choice == 'yes' else int(elapsed) != 0)):
+        raise ValueError(f'review close answer, hash or modification time: {key} {choice}')
+    return before
+
+
+def verify_close_choices(rows):
+    pairs = iter(rows)
+    for key in CLOSE_POINTS:
+        if key == 'clean':
+            continue
+        starts = [verify_choice_row(next(pairs, ''),key,choice) for choice in ('yes','no')]
+        if starts[0] != starts[1]:
+            raise ValueError('different starting XML: '+key)
+    if next(pairs, None) is not None:
+        raise ValueError('unexpected close answer samples')
+
+
 def verify_close_point(rows, key):
     """Require the exact prior checkpoint, prompt text, cancellation and unchanged bytes."""
     case, stop = CLOSE_POINTS[key]
@@ -610,6 +653,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--ui', type=Path, default=Path('D:/ai-work/fgui-agent/FairyGUI-Editor/ui'))
     parser.add_argument('--exe', type=Path, default=Path('C:/dev/FairyGUI-Editor/FairyGUI-Editor.exe'))
+    parser.add_argument('--choice', choices=('yes','no'), help='answer a --close-point prompt and compare file bytes and mtime')
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--table', choices=('regular', 'touching'), help='table dialog and row packing')
     mode.add_argument('--close-point', choices=CLOSE_POINTS, help='request tab close at a saved history checkpoint')
@@ -629,6 +673,8 @@ def main():
     mode.add_argument('--clicks', action='store_true',
                         help='dispatch mouse events to Stage.HitTest targets and read selections')
     args = parser.parse_args()
+    if args.choice and args.close_point in (None, 'clean'):
+        parser.error('--choice requires a close point with a prompt')
     if args.close_point:
         args.savepoint, stop = CLOSE_POINTS[args.close_point]
     project, = args.ui.glob('*.fairy')
@@ -676,6 +722,8 @@ def main():
                 steps = savepoint_steps(args.savepoint)
                 if args.close_point:
                     steps = steps[:stop]
+                    if args.choice:
+                        code += 'local CLOSE_CHOICE="' + ('btnYes' if args.choice == 'yes' else 'btnNo') + '"\n'
                     code += 'local CLOSE_POINT=' + json.dumps(args.close_point) + '\n'
                 code += 'local SAVE_PANEL=' + json.dumps(panel.as_posix()) + '\nlocal SAVEPOINT=true\n'
             elif args.nested_save:
@@ -699,10 +747,22 @@ def main():
     code += (ROOT / 'scripts' / probe).read_text(encoding='utf-8')
     (dest / 'main.lua').write_text(code, encoding='utf-8')
     proc = subprocess.Popen([args.exe, fairy, '-logFile', work / 'editor.log'])
+    if args.choice:
+        import time
+        deadline = time.monotonic() + 20
+        while not (work/'ready').exists():
+            if proc.poll() is not None or time.monotonic() > deadline:
+                raise RuntimeError('no close prompt, inspect isolated editor.log')
+            time.sleep(0.05)
+        before = panel.read_bytes(), panel.stat().st_mtime_ns
+        (work/'go').write_text('go', encoding='ascii')
     if proc.wait(timeout=40 if args.triple or args.bounds or args.follow_up or args.nested else 26):
         raise RuntimeError('editor failed')
     rows = output.read_text(encoding='utf-8-sig').splitlines()
     print('\n'.join(rows[-20:]))
+    if args.choice:
+        print(close_write_result(rows, args.close_point, args.choice, before, panel))
+        return
     if args.close_point:
         verify_close_point(rows, args.close_point)
         return

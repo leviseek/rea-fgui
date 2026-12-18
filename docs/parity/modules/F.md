@@ -103,7 +103,7 @@ SAVE-API-ALL | F08 | SaveAll 第二标签冲突 | 拒绝整批，两份仍脏 | 
 SAVE-API-LOCK | F08 | SaveAll 第二文件锁定 | 回滚第一份，两份仍脏 | 仅进程内直接保存；菜单、文件监听及取消按钮未验 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/buffers.rs:201
 SAVE-API-DELAY | F08 | 外改 3 秒后直接保存 | 拒写；取消保留草稿和磁盘，选择本地重试后撤销回 remote | 有意保护；未证明监听器触发或菜单弹窗 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/buffers.rs:201
 POINTER-TAB | F07 | 标签页右键关闭 | 四项有入口；批量关闭确认清单和三种选择见 CMD-14、15、428 | 单标签关闭右侧原生置灰；右键单关见 CMD-13 | PARTIAL | E3/E3 | apps/gpui-viewer/src/desktop/pointer.rs:624
-SAVEPOINT-CLOSE | F07 | 返回保存点后的关闭提示 | 七处官方提示保存，取消后保留标签；原生直接关闭。干净和未保存对照一致，磁盘字节均不变 | 限单文档关闭；未选保存或放弃，也未验证关闭整个窗口 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/desktop/drafts.rs:338
+SAVEPOINT-CLOSE | F07 | 返回保存点后的关闭提示 | 七处官方提示保存，取消后保留标签；原生直接关闭。干净和未保存对照一致，磁盘字节均不变 | 限单文档关闭；另验官方是与否，原生七处直接关闭。未验证关闭整个窗口 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/desktop/drafts.rs:338
 SAVEPOINT-HISTORY | F06 | 跨保存点的撤销与重做 | 108 步磁盘几何、选区和历史可用性一致；7 步官方保留未保存标记，原生已清除 | 编辑中打开组的边界刷新时机另有差异；仅核对所测矩形及组，不外推任意 XML | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/buffers.rs:201
 NESTED-SAVE | F05 | 嵌套组保存与重开 | 三组均写入内组 100×84、外组 130×94；保存保留编辑层级和历史，重开清空历史 | 限普通自动组及所测几何字段，不比较 XML 字节、重开焦点或编辑中边界刷新时机 | MATCH | E4/E4 | apps/gpui-viewer/src/workspace/buffers.rs:201
 LAYOUT-HISTORY | F06 | 改选与跨组连续撤销 | 49 步选区、当前组、历史状态及成员几何一致；关闭组后保留外部选区 | 组内第 11、12、14 步原生组宽实时为 80，官方暂为 72，关组后均为 80 | PARTIAL | E4/E4 | apps/gpui-viewer/src/workspace.rs:1890

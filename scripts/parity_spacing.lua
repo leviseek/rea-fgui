@@ -108,6 +108,33 @@ later(function()
                     if not active then finish() return end
                     local top=App.groot:GetChildAt(App.groot.numChildren-1)
                     local panel=assert(top:GetChildAt(0))
+                    if CLOSE_CHOICE then
+                        local button=assert(panel:GetChild(CLOSE_CHOICE))
+                        assert(button.visible and not button.grayed and dirty and unchanged())
+                        log('prompt',panel:GetChild('n6').text,panel:GetChild('list'):GetChildAt(0).text,button.name,button.title)
+                        local dir=OUTPUT:match('^(.*/)')
+                        local file=CS.System.IO.File
+                        file.WriteAllText(dir..'ready','ready')
+                        local function choose(tries)
+                            if not file.Exists(dir..'go') then
+                                assert(tries>0,'missing pre-click snapshot')
+                                later(function() choose(tries-1) end)
+                                return
+                            end
+                            assert(unchanged())
+                            button.onClick:Call()
+                            later(function()
+                                later(function()
+                                    assert(top.parent~=App.groot and not view:FindDocument(url),'tab still open')
+                                    log('choice',CLOSE_POINT,CLOSE_CHOICE,unchanged(),'closed')
+                                    log('PASS')
+                                    CS.UnityEngine.Application.Quit()
+                                end)
+                            end)
+                        end
+                        choose(40)
+                        return
+                    end
                     local cancel=assert(panel:GetChild('btnCancel'))
                     assert(cancel.visible and not cancel.grayed and panel:GetChild('btnYes').visible and panel:GetChild('btnNo').visible)
                     log('prompt',panel:GetChild('n6').text,panel:GetChild('list'):GetChildAt(0).text,cancel.title,unchanged())

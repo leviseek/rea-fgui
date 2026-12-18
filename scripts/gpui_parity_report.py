@@ -936,7 +936,9 @@ P05:28=发布当前包 208=仅发布定义'''
     menu_state['notes']+=' 混选移动、对齐、调层另见 '+layout_ref+' 和 '+layout_native
     from gpui_parity_overlap import verify_bounds, verify_spacing, verify_follow_up, verify_history
     from gpui_parity_overlap import SAVEPOINTS, verify_savepoint, verify_nested, verify_nested_save
-    from gpui_parity_overlap import CLOSE_POINTS, verify_close_point
+    from gpui_parity_overlap import CLOSE_POINTS, verify_close_point, verify_close_choices
+    choice_ref='evidence/close-choice-official.tsv'
+    verify_close_choices(read(OUT/choice_ref).splitlines())
     close_ref='evidence/close-point-official.tsv'
     close_native='evidence/close-point-native.tsv'
     expected_close=[]
@@ -950,10 +952,10 @@ P05:28=发布当前包 208=仅发布定义'''
          '运行 --close-point 1、2、4、5、6、8、9、clean、dirty 及 savepoint_close_window',
          '核对保存提示、取消后标签及磁盘字节',
          '七处官方提示保存，取消后保留标签；原生直接关闭。干净和未保存对照一致，磁盘字节均不变',
-         '限单文档关闭；未选保存或放弃，也未验证关闭整个窗口',
+         '限单文档关闭；另验官方是与否，原生七处直接关闭。未验证关闭整个窗口',
          source(desk+'/drafts.rs','pub(super) fn close_tab('),'DIFFERENT','P1','E4','E4','savepoint_close_window')
     tables['features'][-1].update(native_evidence=close_native,native_entry='文件 / 关闭当前',
-        official_version='6.1.4',notes='对应 SAVEPOINT-HISTORY 的七个标记差异；另有两个对照。')
+        official_version='6.1.4',notes='对应 SAVEPOINT-HISTORY 的七个标记差异；另有两个对照。官方选是后七次字节相同但修改时间更新，选否均不变，见 '+choice_ref)
     checkpoint_ref='evidence/savepoints-official.tsv'
     checkpoint_native='evidence/savepoints-native.tsv'
     expected_checkpoints=[]

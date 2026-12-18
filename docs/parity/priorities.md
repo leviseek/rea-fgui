@@ -125,7 +125,7 @@ P1 | MATCH | REOPEN-ICON | 跨包按钮图标与内部装载器 | 仅限本样�
 P1 | MATCH | REOPEN-ITEM | 列表默认模板和无独立 URL 条目的实例化 | 仅限本样本的保存与官方对象读回；未核对像素、官方选择器或运行时
 P1 | MATCH | REOPEN-MODE | 列表多选模式 | 仅限本样本的保存与官方对象读回；未核对像素、官方选择器或运行时
 P1 | MATCH | REOPEN-SIZE | 关闭列表项自动尺寸 | 仅限本样本的保存与官方对象读回；未核对像素、官方选择器或运行时
-P1 | DIFFERENT | SAVEPOINT-CLOSE | 返回保存点后的关闭提示 | 限单文档关闭；未选保存或放弃，也未验证关闭整个窗口
+P1 | DIFFERENT | SAVEPOINT-CLOSE | 返回保存点后的关闭提示 | 限单文档关闭；另验官方是与否，原生七处直接关闭。未验证关闭整个窗口
 P1 | DIFFERENT | SAVEPOINT-HISTORY | 跨保存点的撤销与重做 | 编辑中打开组的边界刷新时机另有差异；仅核对所测矩形及组，不外推任意 XML
 P1 | MATCH | SIZE-COMPONENT-HEIGHT | 组件省略尺寸：高度 | 只验同步查询；未验稳定帧和渲染
 P1 | MATCH | SIZE-COMPONENT-WIDTH | 组件省略尺寸：宽度 | 只验同步查询；未验稳定帧和渲染

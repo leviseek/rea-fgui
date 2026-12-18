@@ -1,3 +1,7 @@
+## 关闭时选择是与否（7a92804 工作区）
+
+运行 `python scripts/gpui_parity_overlap.py --close-point 1 --choice yes`，轮换 1、2、4、5、6、8、9、dirty 及 yes、no。每次新建副本。进程内弹窗后通知 Python 读取 XML 字节与 st_mtime_ns，收到确认再点击按钮。核对历史前缀、提示文字、按钮、标签关闭和进程内字节比较；退出后再读文件。TSV 依次为事件、场景、选择、关闭状态、字节是否相同、修改时间差（纳秒）、操作前后 SHA-256。时间差是两次文件修改时间之差，不是点击耗时。未追踪操作系统写入次数。
+
 ## 返回保存点后关闭当前文档（5d6c0fe 工作区）
 
 分别运行 `python scripts/gpui_parity_overlap.py --close-point 1` 和 2、4、5、6、8、9、clean、dirty。逐步比对上轮保存点前缀。官方进程内 QueryToCloseDocument 后检查文档是否保留，若出现对话框，核对标题、文档名和三个按钮后点取消。采样后才清除临时副本修改标记退出。原生设置 FGUI_UI 后运行 savepoint_close_window -- --ignored --nocapture；复用工作区夹具，核对采样点，GPUI 测试窗口实点文件菜单关闭当前，有提示时点取消。原生 TSV 列为类型、场景、关闭前脏标记、提示、操作后标签存在、磁盘字节不变。仅验证单文档关闭。

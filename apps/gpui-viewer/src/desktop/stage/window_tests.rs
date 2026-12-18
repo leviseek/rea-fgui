@@ -452,6 +452,132 @@ async fn batch_close_window(cx: &mut gpui::TestAppContext) {
         cx.simulate_click(p, Modifiers::default());
         cx.run_until_parked();
     };
+    let reset = |cx: &mut gpui::VisualTestContext| {
+        for (path, source) in &files {
+            fs::write(path, source).unwrap();
+        }
+        editor.update_in(cx, |v, _, cx| {
+            let project = fgui_model::Project::open(temp.path())
+                .unwrap()
+                .with_journal_dir(temp.path().join("logs"));
+            v.ws = Workspace::editor(project);
+            for (i, id) in ids.iter().enumerate() {
+                let entry = v.ws.entries.iter().position(|e| e.id == *id).unwrap();
+                v.open_tab(entry, cx);
+                if i < 4 {
+                    v.ws.select_only(0);
+                    v.ws.save("text", &format!("edit-{}", i + 1)).unwrap();
+                }
+            }
+            cx.notify();
+        });
+        cx.run_until_parked();
+    };
+    for (mode, active, button) in [
+        ("close-clean", 4, None),
+        ("close-btnCancel", 3, Some("confirm-cancel")),
+        ("close-btnNo", 3, Some("confirm-discard")),
+        ("close-btnYes", 3, Some("confirm-save")),
+        ("save", 1, None),
+        ("saveAll", 1, None),
+        ("saveAll-conflict", 1, None),
+    ] {
+        reset(cx);
+        editor.update_in(cx, |v, _, cx| {
+            let entry = v.ws.tabs[active].entry;
+            v.open_tab(entry, cx);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let conflict = mode == "saveAll-conflict";
+        if conflict {
+            fs::write(&files[3].0, files[3].1.replace("颜色", "remote")).unwrap();
+        }
+        if mode.starts_with("close") {
+            let tab = cx.debug_bounds("pointer-tab-au3n2t").unwrap().center();
+            cx.simulate_mouse_move(tab, None, Modifiers::default());
+            cx.simulate_mouse_down(tab, MouseButton::Right, Modifiers::default());
+            cx.simulate_mouse_up(tab, MouseButton::Right, Modifiers::default());
+            cx.run_until_parked();
+            click(cx, "context-close");
+            if let Some(button) = button {
+                editor.read_with(cx, |v, _| {
+                    let Some(crate::desktop::drafts::Prompt::CloseTabs(entries)) = &v.prompt else {
+                        panic!("missing close confirmation")
+                    };
+                    assert_eq!(entries, &[v.ws.tabs[3].entry]);
+                    assert_eq!(v.ws.active, 3);
+                });
+                click(cx, button);
+            }
+        } else {
+            click(cx, "menu-label-文件");
+            click(
+                cx,
+                if mode == "save" {
+                    "menu-command-保存"
+                } else {
+                    "menu-command-全部保存"
+                },
+            );
+        }
+        let mut states = Vec::new();
+        let mut disk = Vec::new();
+        let selected = editor.read_with(cx, |v, cx| {
+            assert!(v.prompt.is_none(), "{mode}: {}", v.status);
+            for (i, (path, source)) in files.iter().enumerate() {
+                let xml = fs::read_to_string(path).unwrap();
+                let saved = match mode {
+                    "save" => i == 1,
+                    "saveAll" => i < 4,
+                    "close-btnYes" => i == 3,
+                    _ => false,
+                };
+                if saved {
+                    assert!(
+                        xml.contains(&format!("edit-{}", i + 1)),
+                        "{mode}: {}",
+                        v.status
+                    );
+                } else if conflict && i == 3 {
+                    assert_eq!(xml, source.replace("颜色", "remote"));
+                } else {
+                    assert_eq!(&xml, source, "{mode}");
+                }
+                if i < 4 {
+                    disk.push(if saved { "saved" } else { "original" });
+                }
+                let pos =
+                    v.ws.tabs
+                        .iter()
+                        .position(|d| v.ws.entries[d.entry].id == ids[i]);
+                let closed = mode.starts_with("close") && mode != "close-btnCancel" && i == active;
+                assert_eq!(pos.is_none(), closed, "{mode} {i}");
+                if let Some(j) = pos {
+                    let dirty = v.dirty_tab(j, cx);
+                    assert_eq!(dirty, i < 4 && !saved, "{mode} {i}");
+                    if i < 4 {
+                        assert_eq!(
+                            v.ws.tabs[j].elements[0].attrs["text"],
+                            format!("edit-{}", i + 1)
+                        );
+                    }
+                    states.push(if dirty { "dirty" } else { "clean" });
+                } else {
+                    states.push("closed");
+                }
+            }
+            let id = &v.ws.entries[v.ws.doc().unwrap().entry].id;
+            names[ids.iter().position(|n| n == id).unwrap()]
+        });
+        if !conflict {
+            println!(
+                "MENU\t{mode}\t{}\t{selected}\t{}",
+                states.join(","),
+                disk.join(",")
+            );
+        }
+    }
     for (mode, command) in [
         ("closeOthers", "context-close-others"),
         ("closeRight", "context-close-right"),
@@ -463,25 +589,7 @@ async fn batch_close_window(cx: &mut gpui::TestAppContext) {
             ("btnYes", "confirm-save"),
             ("conflict", "confirm-save"),
         ] {
-            for (path, source) in &files {
-                fs::write(path, source).unwrap();
-            }
-            editor.update_in(cx, |v, _, cx| {
-                let project = fgui_model::Project::open(temp.path())
-                    .unwrap()
-                    .with_journal_dir(temp.path().join("logs"));
-                v.ws = Workspace::editor(project);
-                for (i, id) in ids.iter().enumerate() {
-                    let entry = v.ws.entries.iter().position(|e| e.id == *id).unwrap();
-                    v.open_tab(entry, cx);
-                    if i < 4 {
-                        v.ws.select_only(0);
-                        v.ws.save("text", &format!("edit-{}", i + 1)).unwrap();
-                    }
-                }
-                cx.notify();
-            });
-            cx.run_until_parked();
+            reset(cx);
             let tab = cx.debug_bounds("pointer-tab-au3n2t").unwrap().center();
             cx.simulate_mouse_move(tab, None, Modifiers::default());
             cx.simulate_mouse_down(tab, MouseButton::Right, Modifiers::default());
@@ -7893,6 +8001,71 @@ fn isolated_builder_panel() -> tempfile::TempDir {
         &tmp.path().join("assets/Builder"),
     );
     tmp
+}
+
+#[gpui::test]
+#[ignore = "requires isolated Basic/Builder UI"]
+async fn cross_package_trash_window(cx: &mut gpui::TestAppContext) {
+    let tmp = isolated_builder_panel();
+    let root = tmp.path();
+    let project = fgui_model::Project::open(root)
+        .unwrap()
+        .with_journal_dir(root.join("logs"));
+    let target = root.join("assets/Basic/ColorPicker/ColorInputWithPreset.xml");
+    let user = root.join("assets/Builder/inspectors/ImagePropsPanel.xml");
+    let catalog = root.join("assets/Basic/package.xml");
+    let snapshot = || [&target, &user, &catalog].map(|p| fs::read(p).unwrap());
+    let before = snapshot();
+    let (editor, cx) = cx.add_window_view(|window, cx| {
+        let mut v = Editor::new(Workspace::editor(project), window, cx);
+        while v.ws.doc().is_some() {
+            assert!(!v.ws.any_dirty());
+            v.ws.close();
+        }
+        v.project_tools.selected = Some(
+            v.ws.entries
+                .iter()
+                .position(|e| {
+                    e.id == "p06b7x" && v.ws.project.packages[e.package].info.dir == "Basic"
+                })
+                .unwrap(),
+        );
+        v
+    });
+    cx.simulate_resize(size(px(1320.), px(800.)));
+    cx.run_until_parked();
+    for id in ["menu-label-资源", "menu-command-移入回收站"] {
+        let p = cx.debug_bounds(id).unwrap().center();
+        cx.simulate_mouse_move(p, None, Modifiers::default());
+        cx.simulate_click(p, Modifiers::default());
+        cx.run_until_parked();
+    }
+    editor.update_in(cx, |v, _, cx| {
+        assert_eq!(v.editing.as_ref().unwrap().0, "移入回收站");
+        v.value.update(cx, |input, cx| {
+            input.set("删除 ColorInputWithPreset.xml".into(), cx)
+        });
+        v.apply(cx);
+        assert!(
+            v.status.contains("正在引用该资源")
+                && v.status.contains("Builder")
+                && v.status.contains("节点"),
+            "{}",
+            v.status
+        );
+        println!("TRASH\tblocked\t{}", v.status);
+        assert!(v
+            .ws
+            .project
+            .find_refs("Basic", "p06b7x")
+            .unwrap()
+            .iter()
+            .any(|hit| hit.package == "Builder"
+                && hit.component == "ImagePropsPanel.xml"
+                && hit.element_id == "n72"));
+    });
+    assert!(snapshot() == before);
+    assert!(!root.join(".rea-trash").exists());
 }
 
 #[gpui::test]

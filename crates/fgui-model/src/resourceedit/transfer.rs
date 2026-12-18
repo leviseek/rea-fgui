@@ -541,8 +541,11 @@ impl Project {
         for (owner, name, comp) in self.component_files() {
             let text = fs::read_to_string(comp)?;
             let doc = parse(&text)?;
-            let mut used = false;
+            let mut used = None;
             crate::visit_elements(&doc.root, &mut |el| {
+                if used.is_some() {
+                    return;
+                }
                 if el.attr("src") == Some(key)
                     && el
                         .attr("pkg")
@@ -554,12 +557,17 @@ impl Project {
                         .iter()
                         .any(|a| a.value.contains(&token) || a.value.contains(&named))
                 {
-                    used = true;
+                    used = Some(
+                        el.attr("id")
+                            .or_else(|| el.attr("name"))
+                            .unwrap_or("根节点")
+                            .to_owned(),
+                    );
                 }
             });
-            if used {
+            if let Some(node) = used {
                 return Err(Error::Invalid(format!(
-                    "{} / {name} 正在引用该资源",
+                    "{} / {name} 的节点 {node} 正在引用该资源，请先解除引用",
                     owner.info.dir
                 )));
             }

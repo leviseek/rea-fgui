@@ -572,7 +572,7 @@ P05:28=发布当前包 208=仅发布定义'''
         raise ValueError('review pointer evidence')
     for key,legacy_id,title,expected,actual,gap in [
         ('CANVAS','C08','画布右键命令','官方空白处 15 个命令','支持剪切、复制、粘贴、删除、全选、取消全选及四种调层；另有组合和取消组合','空白处粘贴条件不同；交换、替换、转换及定位见各自 POINTER 记录'),
-        ('TAB','F07','标签页右键关闭','关闭、关闭其他、关闭右侧、关闭全部','四项有入口；批量关闭确认清单和三种选择见 CMD-14、15、428','单标签关闭右侧原生置灰；右键单关尚待官方回放'),
+        ('TAB','F07','标签页右键关闭','关闭、关闭其他、关闭右侧、关闭全部','四项有入口；批量关闭确认清单和三种选择见 CMD-14、15、428','单标签关闭右侧原生置灰；右键单关见 CMD-13'),
         ('HINT','C05','工具栏悬浮提示','文本按钮悬停出现文本提示','GPUI 悬浮后读到文本提示布局；拖动模式未宣称空格支持','未逐个复验其余图标、消失时序和真实窗口像素')]:
         atom('POINTER-'+key,legacy_id,title,'DocumentView',pointer,'在隔离工程打开 TextPropsPanel，按 methodology.md 运行指针探针',expected,actual,gap,source(desk+'/pointer.rs','pub(super) fn rail(' if key=='HINT' else 'pub(super) fn context_popup('),'PARTIAL','P1','E3','E3','pointer_menu_window')
         tables['features'][-1].update(native_evidence=native_pointer,native_entry='GPUI VisualTestContext')
@@ -939,10 +939,50 @@ P05:28=发布当前包 208=仅发布定义'''
                     gap='仅限仓库分支基准；未验证 SDK 加载',native_entry='发布设置 → 分支：独立发布主干和全部分支',
                     status='MATCH',publish_status='MATCH',official_level='E4',native_level='E4',
                     notes='只判定产物；基准版本未重新采集',test_refs='separate_branch_official_outputs; separate_publish_window')
-    cmdindex['CMD-13'].update(official_entry='Document View / close',official_evidence=pointer,official_level='E3',
-        native_entry='标签右键',native_source=source(desk+'/stage/window_tests.rs','async fn pointer_menu_window('),
-        actual='关闭脏标签进入确认，标签仍在',native_level='E3',test_refs='pointer_menu_window',native_evidence='progress.md',
-        gap='待官方右键单关同状态回放',notes='仅原生执行，官方仅右键菜单')
+    menu_ref='evidence/menus-official.tsv'
+    menu_native='evidence/menus-native.tsv'
+    menu_trace={}
+    for line in read(OUT/menu_ref).splitlines():
+        case,role,stage,*values=line.split('\t')
+        if stage=='edit':continue
+        if (case,stage) in menu_trace:raise ValueError('duplicate menu sample '+case)
+        menu_trace[case,stage]=values
+    results={}
+    for line in read(OUT/menu_native).splitlines():
+        tag,case,*values=line.split('\t')
+        if tag not in ('MENU','TRASH') or case in results:raise ValueError('invalid native menu sample')
+        results[case]=values
+    for no,cmd,cases,scope in [
+        ('13','close',('close-clean','close-btnCancel','close-btnNo','close-btnYes'),'右键第二页，关闭激活页；取消保留，确认后回到第一页'),
+        ('351','save',('save',),'仅保存激活的第二页，其余三份仍脏'),
+        ('352','saveAll',('saveAll',),'四份修改全部保存，仍激活第二页')]:
+        for case in cases:
+            if (menu_trace[case,'start'][:2]!=['6.1.4',case] or menu_trace[case,'PASS']!=[] or
+                menu_trace[case,'command'][0]!=cmd or menu_trace[case,'command'][-1]!='false' or
+                menu_trace[case,'before'][0]!='dirty,dirty,dirty,dirty,clean' or
+                results.pop(case)!=[*menu_trace[case,'after'],*menu_trace[case,'final']]):
+                raise ValueError('review menu outcome '+case)
+            if case.startswith('close-btn') and (menu_trace[case,'prompt'][1]!='ImagePropsPanel' or
+                    menu_trace[case,'pending']!=menu_trace[case,'before']):raise ValueError(case)
+        row=cmdindex['CMD-'+no]
+        row.update(official_entry='Document View / close' if no=='13' else 'file.'+cmd,official_evidence=menu_ref,
+            native_entry='标签右键 → 关闭' if no=='13' else '文件 → '+('保存' if no=='351' else '全部保存'),
+            native_source=source(desk+'/stage/window_tests.rs','async fn batch_close_window('),
+            official_level='E4',native_level='E4',native_evidence=menu_native,test_refs='batch_close_window',
+            prerequisites='五个标签，前四个修改，第五个干净',steps=scope,expected=scope,actual=scope,
+            acceptance='标签存留、脏标记、激活项与磁盘文本相同',status='MATCH',model_status='MATCH',persistence_status='MATCH',
+            notes='仅正常菜单操作，外改与文件锁见 SAVE-API 和 FLOW-F08',gap='仅五标签样本；外部冲突单列')
+    if (menu_trace['delete-no','final']!=['True','True','True','-'] or
+        menu_trace['delete-yes','final'][:3]!=['False','False','True'] or
+        any(menu_trace[k,'command'][0]!='ui://nk9ejx23p06b7x' or menu_trace[k,'PASS']!=[] for k in ('delete-no','delete-yes')) or
+        '正在引用该资源' not in results.pop('blocked')[0] or results):raise ValueError('review cross-package trash')
+    cmdindex['CMD-25'].update(official_entry='LibraryView.contextMenu.delete',official_evidence=menu_ref,official_level='E4',
+        native_source=source(desk+'/stage/window_tests.rs','async fn cross_package_trash_window('),
+        native_level='E4',native_evidence=menu_native,test_refs='cross_package_trash_window; parity_cross_refs_probe',
+        status='DIFFERENT',persistence_status='DIFFERENT',expected='取消不写盘；确认删除文件及登记，Builder 仍引用该 ID',
+        actual='拒绝移入回收站，提示引用包、组件与节点；文件和登记保留',
+        steps='选中 Basic/ColorInputWithPreset，分别取消和确认删除；读回登记和 ImagePropsPanel.n72',
+        acceptance='保留原生引用保护，拒绝产生悬空引用',gap='有意保护跨包引用',notes='仅主干隔离样本，不代表分支与运行时')
     tabs='evidence/tabs-official.tsv'
     native_tabs='evidence/tabs-native.tsv'
     samples={}
@@ -1014,11 +1054,6 @@ P05:28=发布当前包 208=仅发布定义'''
             steps='同时打开同一副本，双方修改后 A 先保存，B 等待 3 秒再保存',acceptance='保留原生防覆盖策略，核对双方写盘结果',
             notes='官方真实双进程；原生使用隔离外写模拟，未对比窗口焦点')
     cmdindex['FLOW-F08-03'].update(gap='官方未触发冲突解决流程，无法核对解决后撤销')
-    cmdindex['CMD-351'].update(official_entry='file.save',official_evidence=documents,official_level='E4',
-        expected='双进程后保存覆盖，文档脏标记清除',gap='官方菜单调用已测，原生同焦点手势待验',
-        actual='原生保存操作提交暂存属性并清除脏标记',native_level='E3',test_refs='native_canvas_window',
-        native_source=source(desk+'/stage/window_tests.rs','fn native_canvas_window('),native_evidence='progress.md',
-        acceptance='双进程后保存覆盖，文档脏标记清除',notes='6.1.4 进程内调用；仅限已修改文档')
     native_doc='evidence/documents-native.tsv'
     outcomes={}
     for line in read(OUT/native_doc).splitlines():

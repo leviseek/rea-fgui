@@ -269,16 +269,10 @@ impl Editor {
             if i >= self.ws.tabs.len() {
                 return;
             }
-            if key == "close" {
-                let entry = self.ws.tabs[i].entry;
-                self.open_tab(entry, cx);
-                if self.ws.active == i {
-                    self.close_tab(cx);
-                }
-                return;
-            }
+            // Like Close Others, Close acts on the active document, even from a sibling menu.
             let indices: Vec<_> = (0..self.ws.tabs.len())
                 .filter(|&j| match key {
+                    "close" => j == self.ws.active,
                     "close-right" => j > i,
                     "close-others" => j != self.ws.active,
                     "close-all" => true,

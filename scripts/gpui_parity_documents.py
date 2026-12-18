@@ -17,6 +17,9 @@ TAB_MODES = tuple(f'{cmd}-{button}' for cmd in ('closeOthers', 'closeRight', 'cl
                   for button in ('btnCancel', 'btnNo', 'btnYes'))
 
 
+MENU_MODES = ('close-clean', 'close-btnCancel', 'close-btnNo', 'close-btnYes', 'save', 'saveAll', 'delete-no', 'delete-yes')
+
+
 def capture(ui, exe, out, mode):
     work = out / mode
     project, = ui.glob('*.fairy')
@@ -29,7 +32,17 @@ def capture(ui, exe, out, mode):
     shutil.copyfile(ROOT / 'tools/editor-gear-oracle/package.json', plugin / 'package.json')
     header = (f'local MODE="{mode}"\nlocal ROLE=CS.System.Environment.GetEnvironmentVariable("REA_DOC_ROLE")\n'
               f'local OUTPUT={json.dumps(work.as_posix(), ensure_ascii=False)}.."/"..ROLE..".tsv"\n')
-    script = 'parity_tabs.lua' if mode in TAB_MODES else 'parity_documents.lua'
+    script = 'parity_tabs.lua' if mode in TAB_MODES + MENU_MODES else 'parity_documents.lua'
+    if mode.startswith('delete-'):
+        script = 'parity_delete.lua'
+        resource = work / 'assets/Basic/ColorPicker/ColorInputWithPreset.xml'
+        package = work / 'assets/Basic/package.xml'
+        user = work / 'assets/Builder/inspectors/ImagePropsPanel.xml'
+        def inventory():
+            return {p.relative_to(work): p.read_bytes() for p in (work / 'assets').rglob('*') if p.is_file()}
+        before = inventory()
+        if not resource.is_file() or not ET.parse(user).findall('.//*[@src="p06b7x"][@pkg="nk9ejx23"]'):
+            raise ValueError('wrong cross-package sample')
     body = Path(__file__).with_name(script).read_text(encoding='utf-8')
     (plugin / 'main.lua').write_text(header + PLUGIN.split('local function probe()')[0] + body, encoding='utf-8')
     roles = ('A', 'B') if mode in ('same', 'split') else ('local',)
@@ -43,7 +56,14 @@ def capture(ui, exe, out, mode):
         if trace[0] != f'start\t6.1.4\t{mode}\t{role}\t{proc.pid}' or trace[-1] != 'PASS':
             raise RuntimeError(f'{mode}/{role}: see {work}')
         rows.extend(f'{mode}\t{role}\t{line}' for line in trace)
-    if mode in TAB_MODES:
+    if mode.startswith('delete-'):
+        after = inventory()
+        changed = sorted(str(p.as_posix()) for p in before.keys() | after.keys() if before.get(p) != after.get(p))
+        registered = bool(ET.parse(package).findall('.//*[@id="p06b7x"]'))
+        referenced = bool(ET.parse(user).findall('.//*[@src="p06b7x"][@pkg="nk9ejx23"]'))
+        rows.append(f"{mode}\tdisk\tfinal\t{resource.is_file()}\t{registered}\t{referenced}\t{','.join(changed) or '-'}")
+        return rows
+    if mode in TAB_MODES + MENU_MODES:
         results = []
         for line in trace:
             if not line.startswith('edit\t'):
@@ -67,10 +87,12 @@ if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--ui', type=Path, default=Path('D:/ai-work/fgui-agent/FairyGUI-Editor/ui'))
     p.add_argument('--exe', type=Path, default=Path('C:/dev/FairyGUI-Editor/FairyGUI-Editor.exe'))
-    p.add_argument('--tabs', action='store_true', help='run the nine tab context menu cases')
+    group = p.add_mutually_exclusive_group()
+    group.add_argument('--tabs', action='store_true', help='run the nine tab context menu cases')
+    group.add_argument('--menus', action='store_true', help='single close and file menu saves')
     p.add_argument('modes', nargs='*')
     args = p.parse_args()
-    available = TAB_MODES if args.tabs else MODES
+    available = MENU_MODES if args.menus else TAB_MODES if args.tabs else MODES
     modes = args.modes or available
     if not set(modes) <= set(available) or len(set(modes)) != len(modes):
         p.error('choose distinct modes from ' + ', '.join(available))

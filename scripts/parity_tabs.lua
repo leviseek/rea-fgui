@@ -60,7 +60,16 @@ local function menu()
     log('command',command,item.title,item.grayed)
     assert(not item.grayed)
     item.parent.onClickItem:Call(item)
-    later(0.65,answer)
+    if MODE=='close-clean' then
+        later(0.65,function()
+            assert(root.numChildren==1,'unexpected prompt')
+            snapshot('after')
+            log('PASS')
+            quit()
+        end)
+    else
+        later(0.65,answer)
+    end
 end
 later(1.6,function()
     log('start',CS.UnityEngine.Application.version,MODE,ROLE,CS.System.Diagnostics.Process.GetCurrentProcess().Id)
@@ -86,8 +95,29 @@ later(1.6,function()
             end
             assert(ids[i],'no text '..names[i])
         end
-        snapshot('before')
-        assert(find(view,urls[2],8)).displayObject:BubbleEvent('onRightClick')
-        later(0.4,menu)
+        if MODE=='save' or MODE=='saveAll' then
+            view.activeDoc=assert(view:FindDocument(urls[2]))
+            later(0.4,function()
+                snapshot('before')
+                local menu=App.menu:GetSubMenu('file')
+                local item=assert(menu.list:GetChild(MODE))
+                log('command',item.name,item.title,item.grayed)
+                assert(not item.grayed)
+                menu:Invoke(MODE)
+                later(0.65,function()
+                    snapshot('after')
+                    assert(root.numChildren==1,'unexpected prompt')
+                    log('PASS')
+                    quit()
+                end)
+            end)
+            return
+        end
+        if command=='close' and choice~='clean' then view.activeDoc=assert(view:FindDocument(urls[4])) end
+        later(0.35,function()
+            snapshot('before')
+            assert(find(view,urls[2],8)).displayObject:BubbleEvent('onRightClick')
+            later(0.4,menu)
+        end)
     end)
 end)

@@ -24,7 +24,7 @@
 {"id":"SHORTCUT-SITES-203e4d891bdaba","source":"desktop/pickers/nine.rs","line":303,"symbol":"grid_editor","expression":"if e.keystroke.key == \"escape\" {"}
 {"id":"SHORTCUT-SITES-5964468ec40ee4","source":"desktop/pickers/presets/manage.rs","line":205,"symbol":"review_view","expression":"if e.keystroke.key == \"escape\" {"}
 {"id":"SHORTCUT-SITES-9471a948f5e319","source":"desktop/pickers/presets.rs","line":249,"symbol":"nine_presets_view","expression":"if e.keystroke.key == \"escape\" {"}
-{"id":"SHORTCUT-SITES-726c726b353935","source":"desktop/pointer.rs","line":713,"symbol":"context_popup","expression":"if e.keystroke.key == \"escape\" {"}
+{"id":"SHORTCUT-SITES-726c726b353935","source":"desktop/pointer.rs","line":707,"symbol":"context_popup","expression":"if e.keystroke.key == \"escape\" {"}
 {"id":"SHORTCUT-SITES-516bccc24a73ea","source":"desktop/project.rs","line":784,"symbol":"import_selected","expression":"if row.key.contains(\"-texts_\") && value.contains('|') {"}
 {"id":"SHORTCUT-SITES-dcce03ec2fd3a9","source":"desktop/project.rs","line":785,"symbol":"import_selected","expression":"return Err(format!(\"{} 含 Gear 分隔符\", row.key));"}
 {"id":"SHORTCUT-SITES-f5c70b0b49fe55","source":"desktop/project.rs","line":788,"symbol":"import_selected","expression":"return Err(format!(\"{} 译文无效或过长\", row.key));"}

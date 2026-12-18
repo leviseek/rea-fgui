@@ -14,16 +14,16 @@ CMD-180 | F03 | 新建滑动条 | 51 个静态菜单标题中没有已审核的�
 CMD-178 | F04 | 新建滚动条 | 51 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:768
 CMD-240 | F04 | 新建弹出菜单 | 51 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:768
 CMD-381 | F04 | 新建窗口框架 | 51 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:768
-CMD-351 | F05 | 保存文档 | 原生保存操作提交暂存属性并清除脏标记 | 官方菜单调用已测，原生同焦点手势待验 | UNKNOWN | E4/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:23
-CMD-352 | F05 | 保存所有文档 | 第二标签出现外部改动时，原生批量保存拒绝写入；首个文件保持原字节，两份草稿仍脏。窗口另测冲突处理后重新保存。 | 原生冲突样本已过；官方冲突策略、取消路径和真正写入阶段失败需独立复验 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/drafts.rs:592
+CMD-351 | F05 | 保存文档 | 仅保存激活的第二页，其余三份仍脏 | 仅五标签样本；外部冲突单列 | MATCH | E4/E4 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:406
+CMD-352 | F05 | 保存所有文档 | 四份修改全部保存，仍激活第二页 | 仅五标签样本；外部冲突单列 | MATCH | E4/E4 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:406
 CMD-107 | F06 | 撤销 | 编辑 → 撤销 | 仅定位触发路径，需比对对象状态与副作用 | UNKNOWN | E1/E2 | apps/gpui-viewer/src/desktop/official.rs:768
 CMD-108 | F06 | 重做 | 编辑 → 重做 | 仅定位触发路径，需比对对象状态与副作用 | UNKNOWN | E1/E2 | apps/gpui-viewer/src/desktop/official.rs:768
-CMD-13 | F07 | 关闭 | 关闭脏标签进入确认，标签仍在 | 待官方右键单关同状态回放 | UNKNOWN | E3/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:6690
+CMD-13 | F07 | 关闭 | 右键第二页，关闭激活页；取消保留，确认后回到第一页 | 仅五标签样本；外部冲突单列 | MATCH | E4/E4 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:406
 CMD-14 | F07 | 关闭其他文档 | 保留当前激活的第五页，询问前四页 | 仅五标签三种选择；外改拒写为原生专项 | MATCH | E4/E4 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:406
 CMD-15 | F07 | 关闭所有文档 | 关闭全部，询问前四页 | 仅五标签三种选择；外改拒写为原生专项 | MATCH | E4/E4 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:406
-CMD-353 | F07 | 关闭当前文档 | 取消保留脏标签；放弃关闭不写盘；保存写盘后关闭 | 仅单标签关闭结果；不含多标签、未提交输入和按钮文案 | MATCH | E4/E4 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:575
+CMD-353 | F07 | 关闭当前文档 | 取消保留脏标签；放弃关闭不写盘；保存写盘后关闭 | 仅单标签关闭结果；不含多标签、未提交输入和按钮文案 | MATCH | E4/E4 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:683
 CMD-428 | F07 | 关闭右侧文档 | 以右键第二页为界，仅询问右侧的第三、四页 | 仅五标签三种选择；外改拒写为原生专项 | MATCH | E4/E4 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:406
-CMD-475 | F07 | 还原文件 | 有修改时先确认；取消保留输入，确认后恢复原文并清除脏标记 | 原生有意增加放弃修改确认 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:575
+CMD-475 | F07 | 还原文件 | 有修改时先确认；取消保留输入，确认后恢复原文并清除脏标记 | 原生有意增加放弃修改确认 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:683
 CMD-36 | F09 | 关闭项目 | 51 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:768
 CMD-311 | F09 | 新建窗口 | 51 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:768
 CMD-432 | F09 | 最近打开项目 | 51 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:768
@@ -102,7 +102,7 @@ SAVE-API-SPLIT | F08 | Save 不同字段 | 拒绝直接写；显式合并后保�
 SAVE-API-ALL | F08 | SaveAll 第二标签冲突 | 拒绝整批，两份仍脏 | 仅进程内直接保存；菜单、文件监听及取消按钮未验 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/buffers.rs:201
 SAVE-API-LOCK | F08 | SaveAll 第二文件锁定 | 回滚第一份，两份仍脏 | 仅进程内直接保存；菜单、文件监听及取消按钮未验 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/buffers.rs:201
 SAVE-API-DELAY | F08 | 外改 3 秒后直接保存 | 拒写；取消保留草稿和磁盘，选择本地重试后撤销回 remote | 有意保护；未证明监听器触发或菜单弹窗 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/buffers.rs:201
-POINTER-TAB | F07 | 标签页右键关闭 | 四项有入口；批量关闭确认清单和三种选择见 CMD-14、15、428 | 单标签关闭右侧原生置灰；右键单关尚待官方回放 | PARTIAL | E3/E3 | apps/gpui-viewer/src/desktop/pointer.rs:628
+POINTER-TAB | F07 | 标签页右键关闭 | 四项有入口；批量关闭确认清单和三种选择见 CMD-14、15、428 | 单标签关闭右侧原生置灰；右键单关见 CMD-13 | PARTIAL | E3/E3 | apps/gpui-viewer/src/desktop/pointer.rs:622
 MENU-assets-ADD | F13 | 注册资源命令 | AddItem 成功，注册命令可派发 | 官方 Invoke 与原生 click；未核对鼠标入口或卸载后菜单外观 | MATCH | E4/E4 | crates/plugin-host/src/lib.rs:29
 MENU-assets-ARG | F13 | 菜单回调参数 | string:rea_parity_asset | 官方 Invoke 与原生 click；未核对鼠标入口或卸载后菜单外观 | MATCH | E4/E4 | crates/plugin-host/src/lib.rs:29
 MENU-assets-REMOVE | F13 | 撤销菜单注册 | RemoveItem 调用正常返回 | 官方 Invoke 与原生 click；未核对鼠标入口或卸载后菜单外观 | MATCH | E4/E4 | crates/plugin-host/src/lib.rs:29

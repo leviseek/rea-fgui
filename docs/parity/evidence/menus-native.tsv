@@ -1,0 +1,7 @@
+MENU	close-clean	dirty,dirty,dirty,dirty,closed	TextPropsPanel	original,original,original,original
+MENU	close-btnCancel	dirty,dirty,dirty,dirty,clean	ImagePropsPanel	original,original,original,original
+MENU	close-btnNo	dirty,dirty,dirty,closed,clean	TextPropsPanel	original,original,original,original
+MENU	close-btnYes	dirty,dirty,dirty,closed,clean	TextPropsPanel	original,original,original,saved
+MENU	save	dirty,clean,dirty,dirty,clean	GraphPropsPanel	original,saved,original,original
+MENU	saveAll	clean,clean,clean,clean,clean	GraphPropsPanel	saved,saved,saved,saved
+TRASH	blocked	invalid: Builder / TextPropsPanel.xml 的节点 n56 正在引用该资源，请先解除引用

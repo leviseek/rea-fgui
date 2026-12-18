@@ -1,0 +1,78 @@
+close-clean	local	start	6.1.4	close-clean	local	32100
+close-clean	local	edit	1	TextPropsPanel	n17	字体
+close-clean	local	edit	2	GraphPropsPanel	n17	图形
+close-clean	local	edit	3	LoaderPropsPanel	n17	URL
+close-clean	local	edit	4	ImagePropsPanel	n71	颜色
+close-clean	local	before	dirty,dirty,dirty,dirty,clean	LabelPropsPanel
+close-clean	local	command	close	关闭	false
+close-clean	local	after	dirty,dirty,dirty,dirty,closed	TextPropsPanel
+close-clean	local	PASS
+close-clean	disk	final	original,original,original,original
+close-btnCancel	local	start	6.1.4	close-btnCancel	local	40752
+close-btnCancel	local	edit	1	TextPropsPanel	n17	字体
+close-btnCancel	local	edit	2	GraphPropsPanel	n17	图形
+close-btnCancel	local	edit	3	LoaderPropsPanel	n17	URL
+close-btnCancel	local	edit	4	ImagePropsPanel	n71	颜色
+close-btnCancel	local	before	dirty,dirty,dirty,dirty,clean	ImagePropsPanel
+close-btnCancel	local	command	close	关闭	false
+close-btnCancel	local	prompt	是否保存以下各项的修改？	ImagePropsPanel
+close-btnCancel	local	pending	dirty,dirty,dirty,dirty,clean	ImagePropsPanel
+close-btnCancel	local	after	dirty,dirty,dirty,dirty,clean	ImagePropsPanel
+close-btnCancel	local	PASS
+close-btnCancel	disk	final	original,original,original,original
+close-btnNo	local	start	6.1.4	close-btnNo	local	27616
+close-btnNo	local	edit	1	TextPropsPanel	n17	字体
+close-btnNo	local	edit	2	GraphPropsPanel	n17	图形
+close-btnNo	local	edit	3	LoaderPropsPanel	n17	URL
+close-btnNo	local	edit	4	ImagePropsPanel	n71	颜色
+close-btnNo	local	before	dirty,dirty,dirty,dirty,clean	ImagePropsPanel
+close-btnNo	local	command	close	关闭	false
+close-btnNo	local	prompt	是否保存以下各项的修改？	ImagePropsPanel
+close-btnNo	local	pending	dirty,dirty,dirty,dirty,clean	ImagePropsPanel
+close-btnNo	local	after	dirty,dirty,dirty,closed,clean	TextPropsPanel
+close-btnNo	local	PASS
+close-btnNo	disk	final	original,original,original,original
+close-btnYes	local	start	6.1.4	close-btnYes	local	41612
+close-btnYes	local	edit	1	TextPropsPanel	n17	字体
+close-btnYes	local	edit	2	GraphPropsPanel	n17	图形
+close-btnYes	local	edit	3	LoaderPropsPanel	n17	URL
+close-btnYes	local	edit	4	ImagePropsPanel	n71	颜色
+close-btnYes	local	before	dirty,dirty,dirty,dirty,clean	ImagePropsPanel
+close-btnYes	local	command	close	关闭	false
+close-btnYes	local	prompt	是否保存以下各项的修改？	ImagePropsPanel
+close-btnYes	local	pending	dirty,dirty,dirty,dirty,clean	ImagePropsPanel
+close-btnYes	local	after	dirty,dirty,dirty,closed,clean	TextPropsPanel
+close-btnYes	local	PASS
+close-btnYes	disk	final	original,original,original,saved
+save	local	start	6.1.4	save	local	30172
+save	local	edit	1	TextPropsPanel	n17	字体
+save	local	edit	2	GraphPropsPanel	n17	图形
+save	local	edit	3	LoaderPropsPanel	n17	URL
+save	local	edit	4	ImagePropsPanel	n71	颜色
+save	local	before	dirty,dirty,dirty,dirty,clean	GraphPropsPanel
+save	local	command	save	保存文档	false
+save	local	after	dirty,clean,dirty,dirty,clean	GraphPropsPanel
+save	local	PASS
+save	disk	final	original,saved,original,original
+saveAll	local	start	6.1.4	saveAll	local	8444
+saveAll	local	edit	1	TextPropsPanel	n17	字体
+saveAll	local	edit	2	GraphPropsPanel	n17	图形
+saveAll	local	edit	3	LoaderPropsPanel	n17	URL
+saveAll	local	edit	4	ImagePropsPanel	n71	颜色
+saveAll	local	before	dirty,dirty,dirty,dirty,clean	GraphPropsPanel
+saveAll	local	command	saveAll	保存所有文档	false
+saveAll	local	after	clean,clean,clean,clean,clean	GraphPropsPanel
+saveAll	local	PASS
+saveAll	disk	final	saved,saved,saved,saved
+delete-no	local	start	6.1.4	delete-no	local	12376
+delete-no	local	command	ui://nk9ejx23p06b7x	删除	false
+delete-no	local	prompt	确实要删除 ‘ColorInputWithPreset’ 吗？ 注意：此操作不可回退。	否
+delete-no	local	after	true	1
+delete-no	local	PASS
+delete-no	disk	final	True	True	True	-
+delete-yes	local	start	6.1.4	delete-yes	local	41096
+delete-yes	local	command	ui://nk9ejx23p06b7x	删除	false
+delete-yes	local	prompt	确实要删除 ‘ColorInputWithPreset’ 吗？ 注意：此操作不可回退。	是
+delete-yes	local	after	false	1
+delete-yes	local	PASS
+delete-yes	disk	final	False	False	True	assets/Basic/ColorPicker/ColorInputWithPreset.xml,assets/Basic/package.xml

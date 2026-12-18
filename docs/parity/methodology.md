@@ -1,3 +1,9 @@
+## 右键单关与文件、资源菜单（9bf62cb 工作区）
+
+运行 `python scripts/gpui_parity_documents.py --menus`，8 组各在新副本中进行。前六组复用五标签工程，右键第二页，或激活第二页调用 file.save / file.saveAll。退出后解析前四份 XML。删除用库菜单 delete，核对唯一选中项 URL 和弹窗名称后触发是、否。磁盘记录为文件存在、登记存在、Builder 引用存在以及全部 assets 变化路径。见 [官方证据](evidence/menus-official.tsv)。
+
+设置 FGUI_UI 与 REA_PARITY_POINTER（含 probe.tsv、Basic/Builder 的未改写副本），执行 batch_close_window 和 cross_package_trash_window 过滤的 GPUI 窗口测试，追加 --ignored --nocapture --test-threads=1。提取 MENU 和 TRASH 记录到 [原生证据](evidence/menus-native.tsv)。只比较正常单关与菜单保存的激活项、标签及磁盘文本；保存冲突与锁文件另计。原生资源用二次复制的独立目录，断言资源、登记、引用方字节未变且没有产生回收站目录。
+
 ## 批量关闭（554b82b 工作区）
 
 运行 `python scripts/gpui_parity_documents.py --tabs`。每个选择使用独立工程，按 Text、Graph、Loader、Image、Label 顺序打开属性面板，修改前四个的首个非空文本，右键第二个标签，触发菜单列表 onClickItem 并回读确认框与选择前后的文档状态。退出后重新解析四份 XML。首次 closeOthers-btnYes 启动超时，无样本；在新目录重跑成功。合并成功场景到 [官方记录](evidence/tabs-official.tsv)，每个场景一次，PID 随运行变化。

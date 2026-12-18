@@ -367,6 +367,20 @@ def verify_choice_row(row, key, choice):
     return before
 
 
+BATCH_ACTIONS = ('closeOthers','closeRight','saveAll')
+
+
+def verify_batch_action(row, key, action):
+    save_all = action == 'saveAll'
+    states = 'clean,clean,clean' if save_all else 'closed,closed,clean'
+    prefix = f'batch\t{key}\t{action}\tlist\t'
+    listed = '-' if save_all else 'ImagePropsPanel,TextPropsPanel'
+    if row != prefix + f'{listed}\t{states}\tsame:new,changed:new,same:same':
+        raise ValueError(f'review mixed tab list, scope and disk: {key} {action}')
+    native_list = '-' if save_all else 'TextPropsPanel'
+    return prefix + f'{native_list}\t{states}\tsame:same,changed:new,same:same'
+
+
 def verify_batch_point(row, key, choice):
     save = choice == 'yes'
     state = 'closed,closed,closed' if save else 'dirty,dirty,clean'
@@ -667,6 +681,7 @@ def main():
     parser.add_argument('--exe', type=Path, default=Path('C:/dev/FairyGUI-Editor/FairyGUI-Editor.exe'))
     parser.add_argument('--choice', choices=('yes','no'), help='answer a --close-point prompt and compare file bytes and mtime')
     parser.add_argument('--batch-close', choices=('yes','cancel'), help='close all with a changed and a clean tab')
+    parser.add_argument('--batch-action', choices=BATCH_ACTIONS, help='mixed savepoint tabs; confirm save')
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--table', choices=('regular', 'touching'), help='table dialog and row packing')
     mode.add_argument('--close-point', choices=CLOSE_POINTS, help='request tab close at a saved history checkpoint')
@@ -686,6 +701,10 @@ def main():
     mode.add_argument('--clicks', action='store_true',
                         help='dispatch mouse events to Stage.HitTest targets and read selections')
     args = parser.parse_args()
+    if args.batch_action:
+        if args.batch_close:
+            parser.error('--batch-action already confirms save')
+        args.batch_close = 'yes'
     if args.batch_close and (args.choice or not args.close_point or not args.close_point.isdigit()):
         parser.error('--batch-close requires a numbered --close-point without --choice')
     if args.choice and args.close_point in (None, 'clean'):
@@ -738,6 +757,7 @@ def main():
                 if args.close_point:
                     steps = steps[:stop]
                     if args.batch_close:
+                        code += 'local BATCH_ACTION=' + json.dumps(args.batch_action or 'closeAll') + '\n'
                         code += 'local BATCH_BUTTON="' + ('btnYes' if args.batch_close=='yes' else 'btnCancel') + '"\n'
                     if args.choice:
                         code += 'local CLOSE_CHOICE="' + ('btnYes' if args.choice == 'yes' else 'btnNo') + '"\n'
@@ -790,8 +810,13 @@ def main():
         for p,(old,stamp) in zip(paths,initial):
             changes.append(('changed' if old!=p.read_bytes() else 'same') + ':' +
                            ('new' if stamp!=p.stat().st_mtime_ns else 'same'))
-        row = '\t'.join(['batch',args.close_point,args.batch_close,rows[-2],','.join(changes)])
-        verify_batch_point(row,args.close_point,args.batch_close)
+        row = '\t'.join(['batch',args.close_point,args.batch_action or args.batch_close,rows[-2],','.join(changes)])
+        if args.batch_action:
+            verify_batch_action(row,args.close_point,args.batch_action)
+            if b'batch-edited' not in paths[1].read_bytes():
+                raise ValueError('missing edited text')
+        else:
+            verify_batch_point(row,args.close_point,args.batch_close)
         print(row)
         return
     if args.choice:

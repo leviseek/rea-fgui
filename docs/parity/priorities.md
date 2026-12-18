@@ -127,7 +127,10 @@ P1 | MATCH | REOPEN-MODE | 列表多选模式 | 仅限本样本的保存与官�
 P1 | MATCH | REOPEN-SIZE | 关闭列表项自动尺寸 | 仅限本样本的保存与官方对象读回；未核对像素、官方选择器或运行时
 P1 | DIFFERENT | SAVEPOINT-BATCH | 返回保存点后关闭全部文档 | 按内容判断是已确认的有意差异；限关闭全部，取消仅验第 1 组
 P1 | DIFFERENT | SAVEPOINT-CLOSE | 返回保存点后的关闭提示 | 限单文档关闭；另验官方是与否，原生七处直接关闭。未验证关闭整个窗口
+P1 | DIFFERENT | SAVEPOINT-CLOSEOTHERS | 返回保存点后关闭其他 | 有意保留按内容判断的差异；限三页混合样本
+P1 | DIFFERENT | SAVEPOINT-CLOSERIGHT | 返回保存点后关闭右侧 | 有意保留按内容判断的差异；限三页混合样本
 P1 | DIFFERENT | SAVEPOINT-HISTORY | 跨保存点的撤销与重做 | 编辑中打开组的边界刷新时机另有差异；仅核对所测矩形及组，不外推任意 XML
+P1 | DIFFERENT | SAVEPOINT-SAVEALL | 返回保存点后全部保存 | 有意保留按内容判断的差异；限三页混合样本
 P1 | MATCH | SIZE-COMPONENT-HEIGHT | 组件省略尺寸：高度 | 只验同步查询；未验稳定帧和渲染
 P1 | MATCH | SIZE-COMPONENT-WIDTH | 组件省略尺寸：宽度 | 只验同步查询；未验稳定帧和渲染
 P1 | MATCH | SIZE-EXPLICIT-COMPONENT-WIDTH | 显式尺寸组件：宽度 | 限本批同步回读；不外推多级关联、复杂富文本或渲染

@@ -939,7 +939,25 @@ P05:28=发布当前包 208=仅发布定义'''
     from gpui_parity_overlap import CLOSE_POINTS, verify_close_point, verify_close_choices
     choice_ref='evidence/close-choice-official.tsv'
     verify_close_choices(read(OUT/choice_ref).splitlines())
-    from gpui_parity_overlap import verify_batch_point
+    from gpui_parity_overlap import BATCH_ACTIONS, verify_batch_action, verify_batch_point
+    action_ref='evidence/batch-actions-official.tsv'
+    action_native='evidence/batch-actions-native.tsv'
+    action_cases=[(key,action) for key in CLOSE_POINTS if key.isdigit() for action in BATCH_ACTIONS]
+    expected_actions=[verify_batch_action(row,key,action) for row,(key,action) in
+                      zip(read(OUT/action_ref).splitlines(),action_cases,strict=True)]
+    if read(OUT/action_native).splitlines()!=expected_actions:
+        raise ValueError('review mixed batch command results')
+    for action, legacy_id, name in [('closeOthers','F07','关闭其他'),('closeRight','F07','关闭右侧'),('saveAll','F05','全部保存')]:
+        saving=action=='saveAll'
+        atom('SAVEPOINT-'+action.upper(),legacy_id,'返回保存点后'+name,name,action_ref,
+             '对七个编号运行 --close-point 配 --batch-action '+action+'，再运行 batch_savepoint_window',
+             '核对操作范围、真实修改写盘及返回保存点文档的修改时间',
+             ('保留三页' if saving else '关闭目标两页；官方列两项，原生仅列实际修改项')+'。官方更新返回保存点文件的修改时间，原生保留',
+             '有意保留按内容判断的差异；限三页混合样本',
+             source(desk+'/drafts.rs','fn save_selected_tabs(' if saving else 'pub(super) fn request_close_tabs('),
+             'DIFFERENT','P1','E4','E4','batch_savepoint_window')
+        tables['features'][-1].update(native_evidence=action_native,native_entry=name,official_version='6.1.4',
+            notes='七组均只改写真正修改的文档内容。时间戳差异见 progress.md。')
     batch_ref='evidence/batch-point-official.tsv'
     batch_native='evidence/batch-point-native.tsv'
     cases=[(key,'yes') for key in CLOSE_POINTS if key.isdigit()]+[('1','cancel')]

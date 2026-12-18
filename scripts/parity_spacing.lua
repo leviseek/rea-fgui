@@ -7,6 +7,10 @@ end
 later(function()
     local pkg=assert(App.project:GetPackageByName('Builder'))
     pkg:EnsureOpen()
+    local firstTab
+    if BATCH_ACTION=='closeRight' then
+        firstTab=assert(App.docView:OpenDocument(assert(pkg:FindItemByName('GraphPropsPanel')):GetURL(),true))
+    end
     local doc=assert(App.docView:OpenDocument(assert(pkg:FindItemByName('ImagePropsPanel')):GetURL(),true))
     local root=doc.content
     later(function()
@@ -89,7 +93,7 @@ later(function()
                     return assert(view:OpenDocument(assert(pkg:FindItemByName(name)):GetURL(),true))
                 end
                 local edited=open('TextPropsPanel')
-                local clean=open('GraphPropsPanel')
+                local clean=firstTab or open('GraphPropsPanel')
                 local urls={doc.docURL,edited.docURL,clean.docURL}
                 local function find(o,name,depth)
                     if o.name==name then return o end
@@ -109,10 +113,44 @@ later(function()
                         end
                     end
                     assert(doc.isModified and edited.isModified and not clean.isModified)
+                    local function answer(names,click)
+                        local dir=OUTPUT:match('^(.*/)')
+                        local file=CS.System.IO.File
+                        file.WriteAllText(dir..'ready','ready')
+                        local function proceed(n)
+                            if not file.Exists(dir..'go') then
+                                assert(n>0)
+                                later(function() proceed(n-1) end)
+                                return
+                            end
+                            click()
+                            later(function() later(function()
+                                local states={}
+                                for j,url in ipairs(urls) do
+                                    local tab=view:FindDocument(url)
+                                    states[j]=tab and (tab.isModified and 'dirty' or 'clean') or 'closed'
+                                end
+                                log('list',names,table.concat(states,','))
+                                if BATCH_BUTTON=='btnCancel' then
+                                    doc:SetModified(false)
+                                    edited:SetModified(false)
+                                end
+                                log('PASS')
+                                CS.UnityEngine.Application.Quit()
+                            end) end)
+                        end
+                        proceed(40)
+                    end
+                    if BATCH_ACTION=='saveAll' then
+                        local menu=App.menu:GetSubMenu('file')
+                        assert(not menu.list:GetChild('saveAll').grayed)
+                        answer('-',function() menu:Invoke('saveAll') end)
+                        return
+                    end
                     assert(find(view,urls[3],8)).displayObject:BubbleEvent('onRightClick')
                     later(function()
                         local menu=App.groot:GetChildAt(App.groot.numChildren-1)
-                        local command=assert(find(menu,'closeAll',4))
+                        local command=assert(find(menu,BATCH_ACTION,4))
                         assert(not command.grayed)
                         command.parent.onClickItem:Call(command)
                         later(function()
@@ -122,32 +160,7 @@ later(function()
                             for j=0,list.numChildren-1 do names[#names+1]=list:GetChildAt(j).text end
                             local button=assert(panel:GetChild(BATCH_BUTTON))
                             assert(button.visible and not button.grayed)
-                            local dir=OUTPUT:match('^(.*/)')
-                            local file=CS.System.IO.File
-                            file.WriteAllText(dir..'ready','ready')
-                            local function answer(n)
-                                if not file.Exists(dir..'go') then
-                                    assert(n>0)
-                                    later(function() answer(n-1) end)
-                                    return
-                                end
-                                button.onClick:Call()
-                                later(function() later(function()
-                                    local states={}
-                                    for j,url in ipairs(urls) do
-                                        local tab=view:FindDocument(url)
-                                        states[j]=tab and (tab.isModified and 'dirty' or 'clean') or 'closed'
-                                    end
-                                    log('list',table.concat(names,','),table.concat(states,','))
-                                    if BATCH_BUTTON=='btnCancel' then
-                                        doc:SetModified(false)
-                                        edited:SetModified(false)
-                                    end
-                                    log('PASS')
-                                    CS.UnityEngine.Application.Quit()
-                                end) end)
-                            end
-                            answer(40)
+                            answer(table.concat(names,','),function() button.onClick:Call() end)
                         end)
                     end)
                 end)

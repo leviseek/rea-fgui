@@ -1,3 +1,7 @@
+## 关闭其他、关闭右侧与全部保存（47682aa 工作区）
+
+[官方](evidence/batch-actions-official.tsv)和[GPUI](evidence/batch-actions-native.tsv)分别实测七个保存点、三种命令。两种关闭命令均保留干净的 GraphPropsPanel；官方列出 ImagePropsPanel 和 TextPropsPanel，GPUI 只列实际修改的 TextPropsPanel。全部保存保留三页。21 组中两端均保存真实修改，干净文档不变。返回保存点的 ImagePropsPanel 两端内容不变，官方修改时间更新，GPUI 保持原值，符合已确认的策略。
+
 ## 返回保存点后关闭全部（ac4862b 工作区）
 
 [官方](evidence/batch-point-official.tsv)和[原生](evidence/batch-point-native.tsv)各验七次保存、一次取消。返回保存点的 ImagePropsPanel 七次均进入官方清单，保存后内容不变但修改时间更新；GPUI 将其排除，内容与修改时间均不变。实际修改的 TextPropsPanel 两端都列出并保存，干净的 GraphPropsPanel 两端均未列出或改写。第 1 组取消后均保留三页且文件不变。这是已确认保留的差异。

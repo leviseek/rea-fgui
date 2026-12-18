@@ -1,3 +1,7 @@
+## 关闭其他、关闭右侧与全部保存（47682aa 工作区）
+
+运行 `python scripts/gpui_parity_overlap.py --close-point 1 --batch-action closeOthers`，编号取 1、2、4、5、6、8、9，命令取 closeOthers、closeRight、saveAll。每次独立隔离工程。关闭右侧时先开干净页，另两页都在右侧；关闭其他时右键最后的干净页。确认保存后核对标签和文件。全部保存走文件菜单，列表栏记为 -。原生设置 FGUI_UI，运行 batch_savepoint_window -- --ignored --nocapture；按命令名提取 21 行。TSV 对象顺序同关闭全部，与标签排列无关。
+
 ## 返回保存点后关闭全部（ac4862b 工作区）
 
 运行 `python scripts/gpui_parity_overlap.py --close-point 1 --batch-close yes`，轮换 1、2、4、5、6、8、9，另跑第 1 组 cancel。上轮保存点前缀逐步核对后打开真实修改和干净对照页，右键最后一页关闭全部，读取提示清单。原生设置 FGUI_UI 后运行 batch_savepoint_window -- --ignored --nocapture，核对实际渲染的清单项。TSV 按 ImagePropsPanel、TextPropsPanel、GraphPropsPanel 顺序记录操作后标签状态和文件变化（字节:修改时间），same 表示不变，changed 表示内容改变，new 表示修改时间改变。仅比较各端操作前后，不比较两端文件字节。

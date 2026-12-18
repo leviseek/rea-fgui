@@ -20,8 +20,9 @@ CMD-8 | 下移一层 | DIFFERENT | E4/E4 | evidence/mixed-layout-official.tsv | 
 CMD-9 | 移至底层 | DIFFERENT | E4/E4 | evidence/mixed-layout-official.tsv | evidence/mixed-layout-native.tsv | 普通双选见 evidence/layout-forward.tsv、evidence/layout-reverse.tsv、evidence/layout-native.tsv。三选见 evidence/triple-layout-official.tsv、evidence/triple-layout-native.tsv。以首选对象对齐，居中坐标向零取整；单步触边整组不动，置顶置底仍可收拢间隔。
 CMD-2 | 复制 | PARTIAL | E4/E3 | evidence/clipboard-menu-official.tsv | progress.md | 仅比较成员集合与坐标；不含副本命名和历史合并
 CMD-3 | 粘贴 | PARTIAL | E4/E3 | evidence/clipboard-menu-official.tsv | progress.md | 仅比较成员集合与坐标；不含副本命名和历史合并
-CMD-104 | 粘贴到中心位置 | PARTIAL | E4/E4 | evidence/clipboard-official.tsv | apps/gpui-viewer/src/workspace/canvas.rs:855 | 仅比较两矩形的坐标和副本选区，不含新名称及多次粘贴的撤销合并
+CMD-104 | 粘贴到中心位置 | PARTIAL | E4/E4 | evidence/clipboard-official.tsv | apps/gpui-viewer/src/workspace/canvas.rs:912 | 仅比较两矩形的坐标和副本选区，不含新名称及多次粘贴的撤销合并
 CMD-139 | 均匀列距 | MATCH | E4/E4 | evidence/spacing-official.tsv | evidence/spacing-native.tsv | 官方对齐工具栏进程内点击，原生工作区命令。固定间距与保留两端的等距分布为不同入口。
+CMD-310 | 表格排列 | MATCH | E4/E4 | evidence/table-official.tsv | evidence/table-native.tsv | 官方工具栏进程内点击，另见 evidence/table-touching.tsv。原生工作区回放及窗口预览、取消和确认。
 CMD-364 | 左对齐 | DIFFERENT | E4/E4 | evidence/mixed-layout-official.tsv | evidence/mixed-layout-native.tsv | 普通双选见 evidence/layout-forward.tsv、evidence/layout-reverse.tsv、evidence/layout-native.tsv。三选见 evidence/triple-layout-official.tsv、evidence/triple-layout-native.tsv。以首选对象对齐，居中坐标向零取整；单步触边整组不动，置顶置底仍可收拢间隔。
 CMD-365 | 左右居中对齐 | DIFFERENT | E4/E4 | evidence/mixed-layout-official.tsv | evidence/mixed-layout-native.tsv | 普通双选见 evidence/layout-forward.tsv、evidence/layout-reverse.tsv、evidence/layout-native.tsv。三选见 evidence/triple-layout-official.tsv、evidence/triple-layout-native.tsv。以首选对象对齐，居中坐标向零取整；单步触边整组不动，置顶置底仍可收拢间隔。
 CMD-366 | 右对齐 | DIFFERENT | E4/E4 | evidence/mixed-layout-official.tsv | evidence/mixed-layout-native.tsv | 普通双选见 evidence/layout-forward.tsv、evidence/layout-reverse.tsv、evidence/layout-native.tsv。三选见 evidence/triple-layout-official.tsv、evidence/triple-layout-native.tsv。以首选对象对齐，居中坐标向零取整；单步触边整组不动，置顶置底仍可收拢间隔。

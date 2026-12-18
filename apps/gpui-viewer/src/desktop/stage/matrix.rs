@@ -31,8 +31,18 @@ impl MatrixInput {
         let value = |index: usize| self.fields[index].read(cx).content.trim();
         let count = |i| value(i).parse::<usize>().map_err(|_| "请输入正整数行列数");
         let gap = |i| value(i).parse::<i32>().map_err(|_| "请输入整数间距");
+        let cols = count(0)?;
+        let rows = match &self.start {
+            Source::Arrange(start) if self.spec.table => {
+                if cols == 0 {
+                    return Err("列数须为正整数".into());
+                }
+                start.selection_count().div_ceil(cols)
+            }
+            _ => count(1)?,
+        };
         Ok(Matrix {
-            counts: [count(0)?, count(1)?],
+            counts: [cols, rows],
             gaps: [gap(2)?, gap(3)?],
             ..self.spec
         })
@@ -97,6 +107,12 @@ impl Editor {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.open_matrix(copying, false, w, cx);
+    }
+    pub(in crate::desktop) fn start_table(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.open_matrix(false, true, w, cx);
+    }
+    fn open_matrix(&mut self, copying: bool, table: bool, w: &mut Window, cx: &mut Context<Self>) {
         if self.preview.stage.gesture.is_some() || !self.leave(cx) {
             return;
         }
@@ -116,12 +132,25 @@ impl Editor {
                 return;
             }
         };
-        let spec = Matrix::square(if copying {
-            2
-        } else {
-            self.ws.doc().unwrap().selection().len()
-        });
-        let fields = [spec.counts[0], spec.counts[1], 0, 0].map(|n| {
+        let spec = match &start {
+            Source::Arrange(m) if table => match m.table_defaults(&stage.hits) {
+                Ok(spec) => spec,
+                Err(err) => {
+                    self.status = err;
+                    cx.notify();
+                    return;
+                }
+            },
+            Source::Arrange(m) => Matrix::square(m.selection_count()),
+            Source::Array(_) => Matrix::square(2),
+        };
+        let fields = [
+            spec.counts[0] as i32,
+            spec.counts[1] as i32,
+            spec.gaps[0],
+            spec.gaps[1],
+        ]
+        .map(|n| {
             let field = cx.new(|cx| TextInput::new("整数", cx));
             field.update(cx, |f, cx| f.set(n.to_string(), cx));
             cx.observe(&field, |_, _, cx| cx.notify()).detach();
@@ -169,7 +198,9 @@ impl Editor {
                 cx.notify();
                 return;
             }
-            self.status = if input.start.copying() {
+            self.status = if input.spec.table {
+                "已应用表格排列"
+            } else if input.start.copying() {
                 "已完成阵列复制"
             } else {
                 "已应用矩阵排列"
@@ -190,6 +221,9 @@ pub(super) fn panel(input: &MatrixInput, cx: &mut Context<Editor>) -> Div {
     let copying = input.start.copying();
     let mut bar = div().flex().flex_wrap().items_center().gap_1();
     for (label, field) in ["列", "行", "列距", "行距"].into_iter().zip(&input.fields) {
+        if input.spec.table && label == "行" {
+            continue;
+        }
         bar = bar.child(
             div()
                 .flex()
@@ -210,7 +244,7 @@ pub(super) fn panel(input: &MatrixInput, cx: &mut Context<Editor>) -> Div {
         ("matrix-middle", "居中", Choice::Align(1, 1)),
         ("matrix-bottom", "底", Choice::Align(1, 2)),
     ] {
-        if copying && matches!(choice, Choice::Align(..)) {
+        if input.spec.table || copying && matches!(choice, Choice::Align(..)) {
             continue;
         }
         let active = match choice {
@@ -269,6 +303,8 @@ pub(super) fn panel(input: &MatrixInput, cx: &mut Context<Editor>) -> Div {
                 .child(
                     super::button(if copying {
                         "应用复制"
+                    } else if input.spec.table {
+                        "排列表格"
                     } else {
                         "应用矩阵"
                     })
@@ -295,7 +331,11 @@ pub(super) fn panel(input: &MatrixInput, cx: &mut Context<Editor>) -> Div {
                                     .unwrap_or(0);
                                 format!("新增 {count} 份 · Enter 应用 / Esc 取消")
                             } else {
-                                "预览 · 间距按最大单元格计算 · Enter 应用 / Esc 取消".into()
+                                if input.spec.table {
+                                    "预览 · 按实际尺寸逐行排列 · Enter 应用 / Esc 取消".into()
+                                } else {
+                                    "预览 · 间距按最大单元格计算 · Enter 应用 / Esc 取消".into()
+                                }
                             }
                         })),
                 ),

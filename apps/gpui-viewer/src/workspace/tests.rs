@@ -95,6 +95,82 @@ fn run_layout(ws: &mut Workspace, key: &str) -> Result<(), String> {
 }
 
 #[test]
+fn table_toolbar_round_trip() {
+    let normal = r#"<component size="200,120"><displayList>
+<graph id="a" name="a" xy="9,6" size="23,16" type="rect"/>
+<graph id="b" name="b" xy="152,94" size="27,19" type="rect"/>
+<graph id="c" name="c" xy="85,28" size="35,21" type="rect"/>
+<graph id="d" name="d" xy="47,63" size="12,12" type="rect"/>
+<graph id="e" name="e" xy="125,12" size="16,26" type="rect"/>
+</displayList></component>"#;
+    let touching = r#"<component size="200,120"><displayList>
+<graph id="a" name="a" xy="90,6" size="23,16" type="rect"/>
+<graph id="b" name="b" xy="152,94" size="27,19" type="rect"/>
+<graph id="c" name="c" xy="40,32" size="35,21" type="rect"/>
+<graph id="d" name="d" xy="8,53" size="12,12" type="rect"/>
+<graph id="e" name="e" xy="123,15" size="16,26" type="rect"/>
+</displayList></component>"#;
+    let normal_proof = include_str!("../../../../docs/parity/evidence/table-official.tsv");
+    let touching_proof = include_str!("../../../../docs/parity/evidence/table-touching.tsv");
+    let state = |ws: &Workspace| {
+        ws.doc()
+            .unwrap()
+            .elements
+            .iter()
+            .filter(|n| n.depth == 1)
+            .map(|n| format!("{}:{}:{}", n.id, n.attrs["xy"], n.attrs["size"]))
+            .collect::<Vec<_>>()
+            .join(";")
+    };
+    for (xml, proof, order, cols, gaps) in [
+        (normal, normal_proof, "cadbe", 3, [15, 14]),
+        (normal, normal_proof, "ebdac", 3, [15, 14]),
+        (touching, touching_proof, "cadbe", 4, [20, 29]),
+        (touching, touching_proof, "cadb", 1, [20, 10]),
+    ] {
+        for (action, columns) in [("default", 3), ("custom", 3), ("pair", 2), ("single", 1)] {
+            let (_dir, mut ws) = p0_panel(xml);
+            let mut indices = order.bytes().map(|ch| usize::from(ch - b'a'));
+            ws.select_only(indices.next().unwrap());
+            for i in indices {
+                ws.toggle_selection(i);
+            }
+            let frame = ws.layout_preview([200, 120]).unwrap();
+            let before = state(&ws);
+            let start = ws.begin_matrix(&frame.hits).unwrap();
+            let mut spec = start.table_defaults(&frame.hits).unwrap();
+            assert_eq!(spec.counts, [cols, order.len().div_ceil(cols)]);
+            assert_eq!(spec.gaps, gaps);
+            let initial = format!("{},{},{}", spec.counts[0], spec.gaps[0], spec.gaps[1]);
+            if action != "default" {
+                spec.counts = [columns, order.len().div_ceil(columns)];
+                spec.gaps = [7, 4];
+            }
+            start.matrix_changes(&frame.hits, spec).unwrap();
+            assert_eq!(state(&ws), before);
+            assert!(!ws.any_dirty());
+            ws.finish_matrix(&start, &frame.hits, spec).unwrap();
+            let after = state(&ws);
+            let label = format!("{order}-{action}");
+            assert!(
+                proof
+                    .lines()
+                    .any(|line| line == format!("{label}\t{after}\ttrue\ttrue")),
+                "{label}: {after}"
+            );
+            assert_eq!(ws.doc().unwrap().undo.len(), 1);
+            assert!(ws.any_dirty());
+            ws.history(false).unwrap();
+            assert_eq!(state(&ws), before);
+            assert!(!ws.any_dirty());
+            ws.history(true).unwrap();
+            assert_eq!(state(&ws), after);
+            assert_eq!(fs::read_to_string(&ws.doc().unwrap().path).unwrap(), xml);
+            println!("table\t{label}\t{initial}\t{after}\tundo-redo");
+        }
+    }
+}
+#[test]
 fn spacing_toolbar_round_trip() {
     let xml = r#"<component size="200,120"><displayList>
 <graph id="a" name="a" xy="9,6" size="23,16" type="rect"/>

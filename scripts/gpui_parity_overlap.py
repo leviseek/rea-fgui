@@ -264,11 +264,64 @@ def verify_spacing(rows):
     return [f'spacing\t{label}\t{state}\tundo-redo' for label, state in states.items()]
 
 
+TABLE_PANEL = '''<component size="200,120"><displayList>
+<graph id="a" name="a" xy="9,6" size="23,16" type="rect"/>
+<graph id="b" name="b" xy="152,94" size="27,19" type="rect"/>
+<graph id="c" name="c" xy="85,28" size="35,21" type="rect"/>
+<graph id="d" name="d" xy="47,63" size="12,12" type="rect"/>
+<graph id="e" name="e" xy="125,12" size="16,26" type="rect"/>
+</displayList></component>'''
+TABLE_TOUCHING = '''<component size="200,120"><displayList>
+<graph id="a" name="a" xy="90,6" size="23,16" type="rect"/>
+<graph id="b" name="b" xy="152,94" size="27,19" type="rect"/>
+<graph id="c" name="c" xy="40,32" size="35,21" type="rect"/>
+<graph id="d" name="d" xy="8,53" size="12,12" type="rect"/>
+<graph id="e" name="e" xy="123,15" size="16,26" type="rect"/>
+</displayList></component>'''
+
+
+def verify_table(rows, touching=False):
+    """Validate dialog defaults, requested settings, every rectangle and undo."""
+    import xml.etree.ElementTree as ET
+    panel = TABLE_TOUCHING if touching else TABLE_PANEL
+    nodes = ET.fromstring(panel).find('displayList')
+    baseline = ';'.join(f'{n.get("id")}:{n.get("xy")}:{n.get("size")}' for n in nodes)
+    orders = ('cadbe', 'cadb') if touching else ('cadbe', 'ebdac')
+    expected = ['version\t6.1.4']
+    native = []
+    for order in orders:
+        if not touching:
+            defaults = (3, 15, 14)
+            positions = ['9,6 36,46 47,6 9,46 97,6', '9,6 28,36 39,6 9,36 81,6',
+                         '9,6 9,61 28,36 9,36 39,6', '9,6 9,97 9,56 9,81 9,26']
+        elif order == 'cadbe':
+            defaults = (4, 20, 29)
+            positions = ['95,6 8,61 40,6 8,6 138,6', '50,6 27,36 8,6 8,36 80,6',
+                         '8,6 8,61 27,36 8,36 38,6', '8,6 8,97 8,56 8,81 8,26']
+        else:
+            defaults = (1, 20, 10)
+            positions = ['8,6 8,85 8,32 8,63 123,15', '69,6 8,31 27,6 8,6 123,15',
+                         '50,6 27,31 8,6 8,31 123,15', '8,6 8,67 8,26 8,51 123,15']
+        for name, columns, coords in zip(('default', 'custom', 'pair', 'single'), (0, 3, 2, 1), positions):
+            label = f'{order}-{name}'
+            initial = ','.join(map(str, defaults))
+            cols, x, y = (columns, 7, 4) if columns else defaults
+            state = ';'.join(f'{n.get("id")}:{xy}:{n.get("size")}' for n, xy in zip(nodes, coords.split()))
+            expected.extend([f'before-{label}\t{baseline}\tfalse\tfalse',
+                             f'dialog\t{label}\t{initial}\t{cols}\t{x}\t{y}\tfalse\tfalse',
+                             f'{label}\t{state}\ttrue\ttrue', f'after-{label}\t{baseline}\tfalse\tfalse'])
+            native.append(f'table\t{label}\t{initial}\t{state}\tundo-redo')
+    if rows != expected + ['PASS']:
+        raise ValueError('review table defaults, packing and undo')
+    return native
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--ui', type=Path, default=Path('D:/ai-work/fgui-agent/FairyGUI-Editor/ui'))
     parser.add_argument('--exe', type=Path, default=Path('C:/dev/FairyGUI-Editor/FairyGUI-Editor.exe'))
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--table', choices=('regular', 'touching'), help='table dialog and row packing')
     mode.add_argument('--spacing', action='store_true', help='same size and row/column spacing dialog')
     mode.add_argument('--triple', action='store_true', help='three-way alignment and layer boundaries')
     mode.add_argument('--layout', choices=('forward','reverse'), help='unlocked non-adjacent layers')
@@ -289,7 +342,9 @@ def main():
     shutil.copyfile(project, fairy)
     panel = work / 'assets/Builder/inspectors/ImagePropsPanel.xml'
     xml = PLAIN_PANEL if args.layout else GROUP_PANEL if args.groups else PANEL
-    if args.spacing:
+    if args.table:
+        xml = TABLE_TOUCHING if args.table == 'touching' else TABLE_PANEL
+    elif args.spacing:
         xml = SPACING_PANEL
     elif args.triple:
         xml = TRIPLE_PANEL
@@ -304,13 +359,16 @@ def main():
     code = 'local OUTPUT=' + json.dumps(output.as_posix(), ensure_ascii=False) + '\n'
     code += PLUGIN.split('local function probe()')[0]
     probe = 'parity_overlap_clicks.lua' if args.clicks or args.groups or args.menus else 'parity_overlap.lua'
-    if args.spacing:
+    if args.table:
+        probe = 'parity_table.lua'
+        code += 'local TOUCHING=' + str(args.table == 'touching').lower() + '\n'
+    elif args.spacing:
         probe = 'parity_spacing.lua'
     elif args.mixed_edits:
         probe = 'parity_mixed_edits.lua'
     elif args.mixed_layout or args.layout or args.triple:
         probe = 'parity_mixed_layout.lua'
-    if probe in ('parity_mixed_layout.lua', 'parity_overlap_clicks.lua', 'parity_spacing.lua'):
+    if probe in ('parity_mixed_layout.lua', 'parity_overlap_clicks.lua', 'parity_spacing.lua', 'parity_table.lua'):
         code += (ROOT / 'scripts/parity_mouse_event.lua').read_text(encoding='utf-8') + '\n'
     code += 'local TRIPLE=' + str(args.triple).lower() + '\n'
     code += 'local PLAIN=' + str(bool(args.layout or args.triple)).lower() + '\n'
@@ -326,6 +384,9 @@ def main():
     print('\n'.join(rows[-20:]))
     if panel.read_bytes() != fixture:
         raise ValueError('fixture changed')
+    if args.table:
+        verify_table(rows, args.table == 'touching')
+        return
     if args.spacing:
         verify_spacing(rows)
         return

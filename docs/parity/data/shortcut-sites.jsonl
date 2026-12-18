@@ -46,8 +46,8 @@
 {"id":"SHORTCUT-SITES-494428786a5256","source":"desktop/stage/colors.rs","line":636,"symbol":"panel","expression":"if e.keystroke.key == \"escape\" {"}
 {"id":"SHORTCUT-SITES-1d51a8c1d8fc70","source":"desktop/stage/gap.rs","line":147,"symbol":"panel","expression":"if matches!(e.keystroke.key.as_str(), \"enter\" | \"escape\") {"}
 {"id":"SHORTCUT-SITES-35b304a57eb09d","source":"desktop/stage/gap.rs","line":149,"symbol":"panel","expression":"this.finish_gap(e.keystroke.key == \"enter\", w, cx);"}
-{"id":"SHORTCUT-SITES-18214ab96cb2a8","source":"desktop/stage/matrix.rs","line":304,"symbol":"panel","expression":"if matches!(e.keystroke.key.as_str(), \"enter\" | \"escape\") {"}
-{"id":"SHORTCUT-SITES-5108b97417fff0","source":"desktop/stage/matrix.rs","line":306,"symbol":"panel","expression":"this.finish_matrix(e.keystroke.key == \"enter\", w, cx);"}
+{"id":"SHORTCUT-SITES-18214ab96cb2a8","source":"desktop/stage/matrix.rs","line":344,"symbol":"panel","expression":"if matches!(e.keystroke.key.as_str(), \"enter\" | \"escape\") {"}
+{"id":"SHORTCUT-SITES-5108b97417fff0","source":"desktop/stage/matrix.rs","line":346,"symbol":"panel","expression":"this.finish_matrix(e.keystroke.key == \"enter\", w, cx);"}
 {"id":"SHORTCUT-SITES-b714557e7e1f31","source":"desktop/stage/palette.rs","line":345,"symbol":"panel","expression":"if matches!(e.keystroke.key.as_str(), \"escape\" | \"enter\") {"}
 {"id":"SHORTCUT-SITES-c6b038ddb3fd6b","source":"desktop/stage/palette.rs","line":347,"symbol":"panel","expression":"if e.keystroke.key == \"escape\" {"}
 {"id":"SHORTCUT-SITES-6ea6048e06f1fa","source":"desktop/stage/presets.rs","line":211,"symbol":"panel","expression":"if matches!(e.keystroke.key.as_str(), \"escape\" | \"enter\") {"}
@@ -69,8 +69,8 @@
 {"id":"SHORTCUT-SITES-7618929ea3bb46","source":"desktop/stage.rs","line":1757,"symbol":"canvas_key","expression":"if m.control && !m.shift && matches!(key.key.as_str(), \"0\" | \"1\" | \"2\") {"}
 {"id":"SHORTCUT-SITES-0f3d5c13e85bdd","source":"desktop/stage.rs","line":1772,"symbol":"canvas_key","expression":"if key.key == \"r\" && m.control && !m.shift {"}
 {"id":"SHORTCUT-SITES-03e3bf385fb10d","source":"desktop/stage.rs","line":1779,"symbol":"canvas_key","expression":"if key.key == \"r\" && !m.control && !m.shift && !e.is_held {"}
-{"id":"SHORTCUT-SITES-f648afc26b7443","source":"desktop/stage.rs","line":2779,"symbol":"surface","expression":"if e.keystroke.key == \"m\" && this.preview.stage.end_measure() {"}
-{"id":"SHORTCUT-SITES-0d8d65a42a3f50","source":"desktop/stage.rs","line":2783,"symbol":"surface","expression":"if e.keystroke.key == \"space\" && this.preview.stage.release_space() {"}
+{"id":"SHORTCUT-SITES-f648afc26b7443","source":"desktop/stage.rs","line":2781,"symbol":"surface","expression":"if e.keystroke.key == \"m\" && this.preview.stage.end_measure() {"}
+{"id":"SHORTCUT-SITES-0d8d65a42a3f50","source":"desktop/stage.rs","line":2785,"symbol":"surface","expression":"if e.keystroke.key == \"space\" && this.preview.stage.release_space() {"}
 {"id":"SHORTCUT-SITES-0a95a4dde7ac01","source":"desktop.rs","line":1385,"symbol":"library_list","expression":"s.part(\"expander\", !this.ws.folded(&row.key))"}
 {"id":"SHORTCUT-SITES-3efedabd798cb5","source":"input.rs","line":907,"symbol":"bind","expression":"KeyBinding::new(\"backspace\", Backspace, Some(\"TextInput\")),"}
 {"id":"SHORTCUT-SITES-f3054ce511ca26","source":"input.rs","line":908,"symbol":"bind","expression":"KeyBinding::new(\"delete\", Delete, Some(\"TextInput\")),"}

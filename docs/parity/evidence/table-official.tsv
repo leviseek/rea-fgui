@@ -1,0 +1,34 @@
+version	6.1.4
+before-cadbe-default	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12;e:125,12:16,26	false	false
+dialog	cadbe-default	3,15,14	3	15	14	false	false
+cadbe-default	a:9,6:23,16;b:36,46:27,19;c:47,6:35,21;d:9,46:12,12;e:97,6:16,26	true	true
+after-cadbe-default	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12;e:125,12:16,26	false	false
+before-cadbe-custom	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12;e:125,12:16,26	false	false
+dialog	cadbe-custom	3,15,14	3	7	4	false	false
+cadbe-custom	a:9,6:23,16;b:28,36:27,19;c:39,6:35,21;d:9,36:12,12;e:81,6:16,26	true	true
+after-cadbe-custom	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12;e:125,12:16,26	false	false
+before-cadbe-pair	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12;e:125,12:16,26	false	false
+dialog	cadbe-pair	3,15,14	2	7	4	false	false
+cadbe-pair	a:9,6:23,16;b:9,61:27,19;c:28,36:35,21;d:9,36:12,12;e:39,6:16,26	true	true
+after-cadbe-pair	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12;e:125,12:16,26	false	false
+before-cadbe-single	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12;e:125,12:16,26	false	false
+dialog	cadbe-single	3,15,14	1	7	4	false	false
+cadbe-single	a:9,6:23,16;b:9,97:27,19;c:9,56:35,21;d:9,81:12,12;e:9,26:16,26	true	true
+after-cadbe-single	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12;e:125,12:16,26	false	false
+before-ebdac-default	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12;e:125,12:16,26	false	false
+dialog	ebdac-default	3,15,14	3	15	14	false	false
+ebdac-default	a:9,6:23,16;b:36,46:27,19;c:47,6:35,21;d:9,46:12,12;e:97,6:16,26	true	true
+after-ebdac-default	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12;e:125,12:16,26	false	false
+before-ebdac-custom	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12;e:125,12:16,26	false	false
+dialog	ebdac-custom	3,15,14	3	7	4	false	false
+ebdac-custom	a:9,6:23,16;b:28,36:27,19;c:39,6:35,21;d:9,36:12,12;e:81,6:16,26	true	true
+after-ebdac-custom	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12;e:125,12:16,26	false	false
+before-ebdac-pair	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12;e:125,12:16,26	false	false
+dialog	ebdac-pair	3,15,14	2	7	4	false	false
+ebdac-pair	a:9,6:23,16;b:9,61:27,19;c:28,36:35,21;d:9,36:12,12;e:39,6:16,26	true	true
+after-ebdac-pair	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12;e:125,12:16,26	false	false
+before-ebdac-single	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12;e:125,12:16,26	false	false
+dialog	ebdac-single	3,15,14	1	7	4	false	false
+ebdac-single	a:9,6:23,16;b:9,97:27,19;c:9,56:35,21;d:9,81:12,12;e:9,26:16,26	true	true
+after-ebdac-single	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12;e:125,12:16,26	false	false
+PASS

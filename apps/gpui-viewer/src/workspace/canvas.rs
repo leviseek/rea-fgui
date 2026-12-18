@@ -8,6 +8,8 @@ pub struct Matrix {
     pub counts: [usize; 2],
     pub gaps: [i32; 2],
     pub column_first: bool,
+    // Toolbar tables pack actual widths; the matrix and array tools use equal cells.
+    pub table: bool,
     // 0: leading, 1: center, 2: trailing
     pub align: [u8; 2],
 }
@@ -18,6 +20,7 @@ impl Matrix {
             counts: [cols, n.div_ceil(cols)],
             gaps: [0; 2],
             column_first: false,
+            table: false,
             align: [0; 2],
         }
     }
@@ -55,6 +58,40 @@ impl MoveStart {
                     && d.selection() == self.selection
             })
     }
+    pub fn selection_count(&self) -> usize {
+        self.selection.len()
+    }
+    pub fn table_defaults(&self, hits: &fgui_render::HitMap) -> Result<Matrix, String> {
+        let mut rects = self
+            .selection
+            .iter()
+            .map(|&i| hits.rect(i).ok_or("对象不可见"))
+            .collect::<Result<Vec<_>, _>>()?;
+        rects.sort_by_key(|r| r[0]);
+        let [first, second, ..] = rects.as_slice() else {
+            return Err("表格排列至少需要两个对象".into());
+        };
+        let x_gap = (second[0] - first[0] - first[2]).max(0);
+        // Infer the first row from the connected vertical spans of its objects.
+        rects.sort_by_key(|r| r[1]);
+        let mut bottom = rects[0][1] + rects[0][3];
+        let mut columns = rects.len();
+        let mut y_gap = 0;
+        for (i, r) in rects.iter().enumerate().skip(1) {
+            if r[1] > bottom {
+                columns = i;
+                y_gap = r[1] - bottom;
+                break;
+            }
+            bottom = bottom.max(r[1] + r[3]);
+        }
+        Ok(Matrix {
+            counts: [columns, rects.len().div_ceil(columns)],
+            gaps: [x_gap, y_gap],
+            table: true,
+            ..Matrix::square(rects.len())
+        })
+    }
     pub fn matrix_changes(
         &self,
         hits: &fgui_render::HitMap,
@@ -74,8 +111,20 @@ impl MoveStart {
         }
         // Keep the same reading order when switching the fill direction.
         cells.sort_by_key(|(n, r)| (r[1], r[0], *n));
+        let mut cursor = anchor.map(i64::from);
+        let mut row_height = 0;
+        if spec.table {
+            for row in cells.chunks_mut(spec.counts[0]) {
+                row.sort_by_key(|(_, r)| r[0]);
+            }
+        }
         let mut edits = vec![];
         for (k, (n, r)) in cells.into_iter().enumerate() {
+            if spec.table && k > 0 && k % spec.counts[0] == 0 {
+                cursor[0] = i64::from(anchor[0]);
+                cursor[1] += row_height + i64::from(spec.gaps[1]);
+                row_height = 0;
+            }
             let target = &self.targets[n];
             let mut xy = target.origin;
             for (axis, cell) in spec.cell(k).into_iter().enumerate() {
@@ -83,11 +132,19 @@ impl MoveStart {
                     * i64::from(spec.align[axis])
                     / 2;
                 let stride = i64::from(size[axis]) + i64::from(spec.gaps[axis]);
-                let dest = i64::from(anchor[axis]) + stride * cell as i64 + pad;
+                let dest = if spec.table {
+                    cursor[axis]
+                } else {
+                    i64::from(anchor[axis]) + stride * cell as i64 + pad
+                };
                 xy[axis] += (dest - i64::from(r[axis])) as f64;
                 if !xy[axis].is_finite() || xy[axis].abs() > 65536. {
                     return Err("矩阵排列超出坐标范围".into());
                 }
+            }
+            if spec.table {
+                cursor[0] += i64::from(r[2]) + i64::from(spec.gaps[0]);
+                row_height = row_height.max(i64::from(r[3]));
             }
             if xy != target.origin {
                 edits.push(SetOp {

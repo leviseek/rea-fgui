@@ -1,3 +1,7 @@
+## 表格排列（ff4f2cc 工作区）
+
+表格排列工具栏和对齐面板先预览，确认后整组提交。对照[普通矩形](evidence/table-official.tsv)、[边缘贴合及部分选中](evidence/table-touching.tsv)与[原生记录](evidence/table-native.tsv)，16 组默认列数、间距、逐对象位置和尺寸、撤销结果一致。逐行按实际宽度排列，换行按上一行最高对象推进。Shift+M 继续提供等大单元格的矩阵排列。
+
 ## 同宽同高与均匀行列距（21ce0ec 工作区）
 
 [官方](evidence/spacing-official.tsv)和[原生](evidence/spacing-native.tsv)8 组坐标、尺寸及撤销一致。同宽同高取首选对象，修正 cadb 顺序时宽度 27 应为 35。均匀列距、行距先预填空间排序前两项之间的间距，再按确认值排列。工具栏打开时不修改文档，另保留横向、纵向等距分布。

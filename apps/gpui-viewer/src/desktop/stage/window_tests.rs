@@ -5501,6 +5501,28 @@ async fn matrix_layout_window(cx: &mut gpui::TestAppContext) {
             })
         })
     };
+    editor.update_in(cx, |v, w, cx| v.start_table(w, cx));
+    cx.run_until_parked();
+    input(cx, 0, "2");
+    input(cx, 2, "7");
+    input(cx, 3, "4");
+    assert_eq!(preview(cx), Some([[0, 0], [27, 0], [0, 44]]));
+    key(cx, "escape");
+    assert_eq!(preview(cx), None);
+    editor.update_in(cx, |v, w, cx| v.start_table(w, cx));
+    cx.run_until_parked();
+    input(cx, 0, "0");
+    assert_eq!(preview(cx), None);
+    input(cx, 0, "1");
+    input(cx, 3, "4");
+    assert_eq!(preview(cx), Some([[0, 0], [0, 24], [0, 68]]));
+    key(cx, "enter");
+    editor.read_with(cx, |v, _| {
+        assert_eq!(v.ws.doc().unwrap().elements[2].attrs["xy"], "0,68")
+    });
+    editor.update_in(cx, |v, _, cx| v.history(false, cx));
+    cx.run_until_parked();
+    assert_eq!(preview(cx), None);
     key(cx, "shift-m");
     assert_eq!(preview(cx), Some([[0, 0], [60, 0], [0, 40]]));
     input(cx, 0, "1");

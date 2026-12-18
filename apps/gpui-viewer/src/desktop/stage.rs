@@ -2217,7 +2217,9 @@ impl Editor {
                             .px_1()
                             .text_size(px(12.))
                             .on_click(cx.listener(move |this, _, window, cx| {
-                                if this.leave(cx) {
+                                if matches!(action, Grid) {
+                                    this.start_table(window, cx);
+                                } else if this.leave(cx) {
                                     window.focus(&this.canvas_focus);
                                     this.status = this
                                         .ws

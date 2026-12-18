@@ -951,6 +951,25 @@ P05:28=发布当前包 208=仅发布定义'''
             expected=outcome,actual=outcome,acceptance='四个不同尺寸矩形，cadb 与 dbac 两种选择顺序，逐节点核对坐标、尺寸及整组撤销',
             gap='只对比未锁定矩形的排版结果及撤销，不外推其他入口、输入范围或弹窗外观',
             notes='官方对齐工具栏进程内点击，原生工作区命令。固定间距与保留两端的等距分布为不同入口。')
+    from gpui_parity_overlap import verify_table
+    table_ref='evidence/table-official.tsv'
+    touching_ref='evidence/table-touching.tsv'
+    table_native='evidence/table-native.tsv'
+    expected_table=verify_table(read(OUT/table_ref).splitlines())
+    expected_table+=verify_table(read(OUT/touching_ref).splitlines(),touching=True)
+    if read(OUT/table_native).splitlines()!=expected_table:
+        raise ValueError('review table dialog defaults, positions, sizes and undo')
+    table_command=next(row for row in tables['features'] if row['id']=='CMD-310')
+    table_command.update(status='MATCH',model_status='MATCH',official_level='E4',native_level='E4',
+        official_version='6.1.4',official_evidence=table_ref,native_evidence=table_native,
+        native_source=source(ws+'/canvas.rs','pub fn table_defaults('),native_entry='对齐工具栏 n97 / 表格排列',
+        test_refs='table_toolbar_round_trip; matrix_layout_window',
+        steps='运行 gpui_parity_overlap.py --table regular 和 --table touching，核对初值、排列与撤销',
+        expected='按位置分行、行内从左向右，按实际宽度及每行最大高度推进，尺寸不变',
+        actual='16 组预填值、逐对象坐标尺寸、干净撤销一致，原生另验重做',
+        acceptance='两套矩形夹具，默认参数与指定 1、2、3 列、列距 7 行距 4',
+        gap='限所测普通矩形，不外推旋转、组、同位排序或弹窗外观',
+        notes='官方工具栏进程内点击，另见 '+touching_ref+'。原生工作区回放及窗口预览、取消和确认。')
     exchange_ref='evidence/exchange-official.tsv'
     exchange_capture='evidence/exchange-native.txt'
     exchanged=read(OUT/exchange_ref).splitlines()

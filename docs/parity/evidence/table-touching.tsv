@@ -1,0 +1,34 @@
+version	6.1.4
+before-cadbe-default	a:90,6:23,16;b:152,94:27,19;c:40,32:35,21;d:8,53:12,12;e:123,15:16,26	false	false
+dialog	cadbe-default	4,20,29	4	20	29	false	false
+cadbe-default	a:95,6:23,16;b:8,61:27,19;c:40,6:35,21;d:8,6:12,12;e:138,6:16,26	true	true
+after-cadbe-default	a:90,6:23,16;b:152,94:27,19;c:40,32:35,21;d:8,53:12,12;e:123,15:16,26	false	false
+before-cadbe-custom	a:90,6:23,16;b:152,94:27,19;c:40,32:35,21;d:8,53:12,12;e:123,15:16,26	false	false
+dialog	cadbe-custom	4,20,29	3	7	4	false	false
+cadbe-custom	a:50,6:23,16;b:27,36:27,19;c:8,6:35,21;d:8,36:12,12;e:80,6:16,26	true	true
+after-cadbe-custom	a:90,6:23,16;b:152,94:27,19;c:40,32:35,21;d:8,53:12,12;e:123,15:16,26	false	false
+before-cadbe-pair	a:90,6:23,16;b:152,94:27,19;c:40,32:35,21;d:8,53:12,12;e:123,15:16,26	false	false
+dialog	cadbe-pair	4,20,29	2	7	4	false	false
+cadbe-pair	a:8,6:23,16;b:8,61:27,19;c:27,36:35,21;d:8,36:12,12;e:38,6:16,26	true	true
+after-cadbe-pair	a:90,6:23,16;b:152,94:27,19;c:40,32:35,21;d:8,53:12,12;e:123,15:16,26	false	false
+before-cadbe-single	a:90,6:23,16;b:152,94:27,19;c:40,32:35,21;d:8,53:12,12;e:123,15:16,26	false	false
+dialog	cadbe-single	4,20,29	1	7	4	false	false
+cadbe-single	a:8,6:23,16;b:8,97:27,19;c:8,56:35,21;d:8,81:12,12;e:8,26:16,26	true	true
+after-cadbe-single	a:90,6:23,16;b:152,94:27,19;c:40,32:35,21;d:8,53:12,12;e:123,15:16,26	false	false
+before-cadb-default	a:90,6:23,16;b:152,94:27,19;c:40,32:35,21;d:8,53:12,12;e:123,15:16,26	false	false
+dialog	cadb-default	1,20,10	1	20	10	false	false
+cadb-default	a:8,6:23,16;b:8,85:27,19;c:8,32:35,21;d:8,63:12,12;e:123,15:16,26	true	true
+after-cadb-default	a:90,6:23,16;b:152,94:27,19;c:40,32:35,21;d:8,53:12,12;e:123,15:16,26	false	false
+before-cadb-custom	a:90,6:23,16;b:152,94:27,19;c:40,32:35,21;d:8,53:12,12;e:123,15:16,26	false	false
+dialog	cadb-custom	1,20,10	3	7	4	false	false
+cadb-custom	a:69,6:23,16;b:8,31:27,19;c:27,6:35,21;d:8,6:12,12;e:123,15:16,26	true	true
+after-cadb-custom	a:90,6:23,16;b:152,94:27,19;c:40,32:35,21;d:8,53:12,12;e:123,15:16,26	false	false
+before-cadb-pair	a:90,6:23,16;b:152,94:27,19;c:40,32:35,21;d:8,53:12,12;e:123,15:16,26	false	false
+dialog	cadb-pair	1,20,10	2	7	4	false	false
+cadb-pair	a:50,6:23,16;b:27,31:27,19;c:8,6:35,21;d:8,31:12,12;e:123,15:16,26	true	true
+after-cadb-pair	a:90,6:23,16;b:152,94:27,19;c:40,32:35,21;d:8,53:12,12;e:123,15:16,26	false	false
+before-cadb-single	a:90,6:23,16;b:152,94:27,19;c:40,32:35,21;d:8,53:12,12;e:123,15:16,26	false	false
+dialog	cadb-single	1,20,10	1	7	4	false	false
+cadb-single	a:8,6:23,16;b:8,67:27,19;c:8,26:35,21;d:8,51:12,12;e:123,15:16,26	true	true
+after-cadb-single	a:90,6:23,16;b:152,94:27,19;c:40,32:35,21;d:8,53:12,12;e:123,15:16,26	false	false
+PASS

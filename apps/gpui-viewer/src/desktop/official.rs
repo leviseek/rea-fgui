@@ -1140,7 +1140,9 @@ impl Editor {
                 align = align.child(
                     super::pointer::rail(skin.align.target(name), name).on_click(cx.listener(
                         move |this, _, w, cx| {
-                            if let Layout::Gap(axis, _) = action {
+                            if matches!(action, Layout::Grid) {
+                                this.start_table(w, cx);
+                            } else if let Layout::Gap(axis, _) = action {
                                 this.start_toolbar_gap(axis, w, cx);
                             } else if this.leave(cx) {
                                 w.focus(&this.canvas_focus);

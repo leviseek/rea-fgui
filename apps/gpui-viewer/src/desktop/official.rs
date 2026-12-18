@@ -40,8 +40,8 @@ const ALIGN: [(&str, Layout); 11] = [
     ("n39", Layout::SameSize(0)),
     ("n40", Layout::SameSize(1)),
     ("n97", Layout::Grid),
-    ("n41", Layout::Distribute(1)),
-    ("n96", Layout::Distribute(0)),
+    ("n41", Layout::Gap(1, 0)),
+    ("n96", Layout::Gap(0, 0)),
 ];
 pub(super) struct View {
     image: Arc<RenderImage>,
@@ -1131,7 +1131,6 @@ impl Editor {
                 enabled.push(name);
                 if !self.ws.layout_available(&self.preview.stage.hits, action) {
                     let hint = match action.minimum() {
-                        3 if count < 3 => "等距分布需要至少三个对象，按 Ctrl+A 全选可见对象",
                         2 if count < 2 => "需要至少两个对象，按 Ctrl+A 全选可见对象",
                         _ => "请选择可移动且有明确尺寸的普通对象",
                     };
@@ -1141,7 +1140,9 @@ impl Editor {
                 align = align.child(
                     super::pointer::rail(skin.align.target(name), name).on_click(cx.listener(
                         move |this, _, w, cx| {
-                            if this.leave(cx) {
+                            if let Layout::Gap(axis, _) = action {
+                                this.start_toolbar_gap(axis, w, cx);
+                            } else if this.leave(cx) {
                                 w.focus(&this.canvas_focus);
                                 this.status = this
                                     .ws

@@ -229,11 +229,47 @@ def verify_triple_layout(rows):
     return native
 
 
+SPACING_PANEL = '''<component size="200,120"><displayList>
+<graph id="a" name="a" xy="9,6" size="23,16" type="rect"/>
+<graph id="b" name="b" xy="152,94" size="27,19" type="rect"/>
+<graph id="c" name="c" xy="85,28" size="35,21" type="rect"/>
+<graph id="d" name="d" xy="47,63" size="12,12" type="rect"/>
+</displayList></component>'''
+
+
+def verify_spacing(rows):
+    """Check both selection orders, the dialog before confirmation, final geometry and undo."""
+    baseline = 'a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12'
+    states = {
+        'cadb-width': 'a:9,6:35,16;b:152,94:35,19;c:85,28:35,21;d:47,63:35,12',
+        'cadb-height': 'a:9,6:23,21;b:152,94:27,21;c:85,28:35,21;d:47,63:12,21',
+        'cadb-columns': 'a:9,6:23,16;b:124,94:27,19;c:74,28:35,21;d:47,63:12,12',
+        'cadb-rows': 'a:9,6:23,16;b:152,73:27,19;c:85,28:35,21;d:47,55:12,12',
+        'dbac-width': 'a:9,6:12,16;b:152,94:12,19;c:85,28:12,21;d:47,63:12,12',
+        'dbac-height': 'a:9,6:23,12;b:152,94:27,12;c:85,28:35,12;d:47,63:12,12',
+        'dbac-columns': 'a:9,6:23,16;b:100,94:27,19;c:58,28:35,21;d:39,63:12,12',
+        'dbac-rows': 'a:9,6:23,16;b:152,76:27,19;c:85,29:35,21;d:47,57:12,12',
+    }
+    expected = ['version\t6.1.4']
+    for label, state in states.items():
+        expected.append(f'before-{label}\t{baseline}\tfalse\tfalse')
+        order, action = label.split('-')
+        if action in ('columns', 'rows'):
+            initial = 15 if action == 'columns' else 6
+            value = 7 if order == 'dbac' else initial
+            expected.append(f'dialog\t{label}\t{initial}\t{value}\tfalse\tfalse')
+        expected.extend([f'{label}\t{state}\ttrue\ttrue', f'after-{label}\t{baseline}\tfalse\tfalse'])
+    if rows != expected + ['PASS']:
+        raise ValueError('review spacing dialog, same-size geometry and undo')
+    return [f'spacing\t{label}\t{state}\tundo-redo' for label, state in states.items()]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--ui', type=Path, default=Path('D:/ai-work/fgui-agent/FairyGUI-Editor/ui'))
     parser.add_argument('--exe', type=Path, default=Path('C:/dev/FairyGUI-Editor/FairyGUI-Editor.exe'))
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--spacing', action='store_true', help='same size and row/column spacing dialog')
     mode.add_argument('--triple', action='store_true', help='three-way alignment and layer boundaries')
     mode.add_argument('--layout', choices=('forward','reverse'), help='unlocked non-adjacent layers')
     mode.add_argument('--mixed-layout', action='store_true', help='move, align and reorder with a locked layer')
@@ -253,7 +289,9 @@ def main():
     shutil.copyfile(project, fairy)
     panel = work / 'assets/Builder/inspectors/ImagePropsPanel.xml'
     xml = PLAIN_PANEL if args.layout else GROUP_PANEL if args.groups else PANEL
-    if args.triple:
+    if args.spacing:
+        xml = SPACING_PANEL
+    elif args.triple:
         xml = TRIPLE_PANEL
     if args.mixed_layout:
         xml = PANEL.replace('<displayList>', '<displayList>\n<graph id="floor" name="floor" xy="0,90" size="10,10" type="rect"/>')
@@ -266,11 +304,13 @@ def main():
     code = 'local OUTPUT=' + json.dumps(output.as_posix(), ensure_ascii=False) + '\n'
     code += PLUGIN.split('local function probe()')[0]
     probe = 'parity_overlap_clicks.lua' if args.clicks or args.groups or args.menus else 'parity_overlap.lua'
-    if args.mixed_edits:
+    if args.spacing:
+        probe = 'parity_spacing.lua'
+    elif args.mixed_edits:
         probe = 'parity_mixed_edits.lua'
     elif args.mixed_layout or args.layout or args.triple:
         probe = 'parity_mixed_layout.lua'
-    if probe in ('parity_mixed_layout.lua', 'parity_overlap_clicks.lua'):
+    if probe in ('parity_mixed_layout.lua', 'parity_overlap_clicks.lua', 'parity_spacing.lua'):
         code += (ROOT / 'scripts/parity_mouse_event.lua').read_text(encoding='utf-8') + '\n'
     code += 'local TRIPLE=' + str(args.triple).lower() + '\n'
     code += 'local PLAIN=' + str(bool(args.layout or args.triple)).lower() + '\n'
@@ -286,6 +326,9 @@ def main():
     print('\n'.join(rows[-20:]))
     if panel.read_bytes() != fixture:
         raise ValueError('fixture changed')
+    if args.spacing:
+        verify_spacing(rows)
+        return
     if args.triple:
         verify_triple_layout(rows)
         return

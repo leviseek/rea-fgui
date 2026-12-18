@@ -523,10 +523,11 @@ impl Workspace {
         let mut commands = vec![];
         match layout {
             Layout::SameSize(axis) if axis < 2 => {
-                let reference = cells
-                    .iter()
-                    .find(|&&row| row == doc.node)
-                    .unwrap_or(&cells[0]);
+                let reference = doc
+                    .selection_order
+                    .first()
+                    .filter(|row| cells.contains(row))
+                    .ok_or("尺寸基准已变化")?;
                 let size = |row: usize| {
                     doc.elements[row]
                         .attrs
@@ -555,6 +556,22 @@ impl Workspace {
             self.apply_transform(start, commands)?;
         }
         Ok(())
+    }
+    pub fn initial_gap(&self, hits: &fgui_render::HitMap, axis: usize) -> Option<i32> {
+        if axis > 1 {
+            return None;
+        }
+        let mut rects = self
+            .doc()?
+            .selection()
+            .into_iter()
+            .map(|index| hits.rect(index))
+            .collect::<Option<Vec<_>>>()?;
+        rects.sort_by_key(|r| r[axis]);
+        let [first, second, ..] = rects.as_slice() else {
+            return None;
+        };
+        Some((second[axis] - first[axis] - first[axis + 2]).max(0))
     }
     pub fn arrange(&mut self, hits: &fgui_render::HitMap, layout: Layout) -> Result<(), String> {
         if matches!(layout, Layout::Grid) {

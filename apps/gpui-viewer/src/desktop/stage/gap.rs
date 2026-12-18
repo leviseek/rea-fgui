@@ -10,6 +10,17 @@ pub(super) struct GapInput {
 }
 impl Editor {
     pub(in crate::desktop) fn start_gap(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.open_gap(0, false, w, cx);
+    }
+    pub(in crate::desktop) fn start_toolbar_gap(
+        &mut self,
+        axis: usize,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_gap(axis, true, w, cx);
+    }
+    fn open_gap(&mut self, axis: usize, prefill: bool, w: &mut Window, cx: &mut Context<Self>) {
         if self.preview.stage.gesture.is_some() || !self.leave(cx) {
             return;
         }
@@ -25,11 +36,18 @@ impl Editor {
             return;
         }
         let field = cx.new(|cx| TextInput::new("间距", cx));
-        field.update(cx, |f, cx| f.set("0".into(), cx));
+        let value = if prefill {
+            self.ws
+                .initial_gap(&self.preview.stage.hits, axis)
+                .unwrap_or(0)
+        } else {
+            0
+        };
+        field.update(cx, |f, cx| f.set(value.to_string(), cx));
         w.focus(&field.focus_handle(cx));
         self.preview.stage.gap_input = Some(GapInput {
             field,
-            axis: 0,
+            axis,
             selection: doc.selection(),
             revision: doc.revision,
         });

@@ -1,0 +1,30 @@
+version	6.1.4
+before-cadb-width	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false
+cadb-width	a:9,6:35,16;b:152,94:35,19;c:85,28:35,21;d:47,63:35,12	true	true
+after-cadb-width	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false
+before-cadb-height	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false
+cadb-height	a:9,6:23,21;b:152,94:27,21;c:85,28:35,21;d:47,63:12,21	true	true
+after-cadb-height	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false
+before-cadb-columns	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false
+dialog	cadb-columns	15	15	false	false
+cadb-columns	a:9,6:23,16;b:124,94:27,19;c:74,28:35,21;d:47,63:12,12	true	true
+after-cadb-columns	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false
+before-cadb-rows	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false
+dialog	cadb-rows	6	6	false	false
+cadb-rows	a:9,6:23,16;b:152,73:27,19;c:85,28:35,21;d:47,55:12,12	true	true
+after-cadb-rows	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false
+before-dbac-width	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false
+dbac-width	a:9,6:12,16;b:152,94:12,19;c:85,28:12,21;d:47,63:12,12	true	true
+after-dbac-width	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false
+before-dbac-height	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false
+dbac-height	a:9,6:23,12;b:152,94:27,12;c:85,28:35,12;d:47,63:12,12	true	true
+after-dbac-height	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false
+before-dbac-columns	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false
+dialog	dbac-columns	15	7	false	false
+dbac-columns	a:9,6:23,16;b:100,94:27,19;c:58,28:35,21;d:39,63:12,12	true	true
+after-dbac-columns	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false
+before-dbac-rows	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false
+dialog	dbac-rows	6	7	false	false
+dbac-rows	a:9,6:23,16;b:152,76:27,19;c:85,29:35,21;d:47,57:12,12	true	true
+after-dbac-rows	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false
+PASS

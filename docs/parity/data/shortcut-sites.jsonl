@@ -44,8 +44,8 @@
 {"id":"SHORTCUT-SITES-849384a43a3e56","source":"desktop/stage/colors/library.rs","line":243,"symbol":"panel","expression":"if !e.is_held && e.keystroke.key == \"escape\" {"}
 {"id":"SHORTCUT-SITES-123d601b2ce9ae","source":"desktop/stage/colors/library.rs","line":246,"symbol":"panel","expression":"} else if can_save && !e.is_held && e.keystroke.key == \"enter\" {"}
 {"id":"SHORTCUT-SITES-494428786a5256","source":"desktop/stage/colors.rs","line":636,"symbol":"panel","expression":"if e.keystroke.key == \"escape\" {"}
-{"id":"SHORTCUT-SITES-1d51a8c1d8fc70","source":"desktop/stage/gap.rs","line":129,"symbol":"panel","expression":"if matches!(e.keystroke.key.as_str(), \"enter\" | \"escape\") {"}
-{"id":"SHORTCUT-SITES-35b304a57eb09d","source":"desktop/stage/gap.rs","line":131,"symbol":"panel","expression":"this.finish_gap(e.keystroke.key == \"enter\", w, cx);"}
+{"id":"SHORTCUT-SITES-1d51a8c1d8fc70","source":"desktop/stage/gap.rs","line":147,"symbol":"panel","expression":"if matches!(e.keystroke.key.as_str(), \"enter\" | \"escape\") {"}
+{"id":"SHORTCUT-SITES-35b304a57eb09d","source":"desktop/stage/gap.rs","line":149,"symbol":"panel","expression":"this.finish_gap(e.keystroke.key == \"enter\", w, cx);"}
 {"id":"SHORTCUT-SITES-18214ab96cb2a8","source":"desktop/stage/matrix.rs","line":304,"symbol":"panel","expression":"if matches!(e.keystroke.key.as_str(), \"enter\" | \"escape\") {"}
 {"id":"SHORTCUT-SITES-5108b97417fff0","source":"desktop/stage/matrix.rs","line":306,"symbol":"panel","expression":"this.finish_matrix(e.keystroke.key == \"enter\", w, cx);"}
 {"id":"SHORTCUT-SITES-b714557e7e1f31","source":"desktop/stage/palette.rs","line":345,"symbol":"panel","expression":"if matches!(e.keystroke.key.as_str(), \"escape\" | \"enter\") {"}

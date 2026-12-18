@@ -95,6 +95,69 @@ fn run_layout(ws: &mut Workspace, key: &str) -> Result<(), String> {
 }
 
 #[test]
+fn spacing_toolbar_round_trip() {
+    let xml = r#"<component size="200,120"><displayList>
+<graph id="a" name="a" xy="9,6" size="23,16" type="rect"/>
+<graph id="b" name="b" xy="152,94" size="27,19" type="rect"/>
+<graph id="c" name="c" xy="85,28" size="35,21" type="rect"/>
+<graph id="d" name="d" xy="47,63" size="12,12" type="rect"/>
+</displayList></component>"#;
+    let proof = include_str!("../../../../docs/parity/evidence/spacing-official.tsv");
+    let state = |ws: &Workspace| {
+        ws.doc()
+            .unwrap()
+            .elements
+            .iter()
+            .filter(|n| n.depth == 1)
+            .map(|n| format!("{}:{}:{}", n.id, n.attrs["xy"], n.attrs["size"]))
+            .collect::<Vec<_>>()
+            .join(";")
+    };
+    for order in ["cadb", "dbac"] {
+        for (action, layout) in [
+            ("width", Layout::SameSize(0)),
+            ("height", Layout::SameSize(1)),
+            ("columns", Layout::Gap(0, 15)),
+            ("rows", Layout::Gap(1, 6)),
+        ] {
+            let (_dir, mut ws) = p0_panel(xml);
+            let mut indices = order.bytes().map(|ch| usize::from(ch - b'a'));
+            ws.select_only(indices.next().unwrap());
+            for i in indices {
+                ws.toggle_selection(i);
+            }
+            let frame = ws.layout_preview([200, 120]).unwrap();
+            let before = state(&ws);
+            let layout = if let Layout::Gap(axis, expected) = layout {
+                let initial = ws.initial_gap(&frame.hits, axis).unwrap();
+                assert_eq!(initial, expected);
+                assert!(!ws.any_dirty());
+                Layout::Gap(axis, if order == "dbac" { 7 } else { initial })
+            } else {
+                layout
+            };
+            ws.arrange(&frame.hits, layout).unwrap();
+            let after = state(&ws);
+            let label = format!("{order}-{action}");
+            assert!(
+                proof
+                    .lines()
+                    .any(|x| x == format!("{label}\t{after}\ttrue\ttrue")),
+                "{label}: {after}"
+            );
+            assert_eq!(ws.doc().unwrap().undo.len(), 1);
+            assert!(ws.any_dirty());
+            ws.history(false).unwrap();
+            assert_eq!(state(&ws), before);
+            assert!(!ws.any_dirty());
+            ws.history(true).unwrap();
+            assert_eq!(state(&ws), after);
+            assert_eq!(fs::read_to_string(&ws.doc().unwrap().path).unwrap(), xml);
+            println!("spacing\t{label}\t{after}\tundo-redo");
+        }
+    }
+}
+#[test]
 fn triple_layout_boundaries() {
     let xml = r##"<component size="200,120"><displayList>
 <graph id="floor" name="floor" xy="0,100" size="10,10" type="rect"/>

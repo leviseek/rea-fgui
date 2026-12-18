@@ -934,6 +934,23 @@ P05:28=发布当前包 208=仅发布定义'''
             gap='未锁定双选正反顺序均一致；混选锁定对象保留拒绝操作的安全差异',
             notes='普通双选见 evidence/layout-forward.tsv、evidence/layout-reverse.tsv、'+plain_native+'。三选见 '+triple_ref+'、'+triple_native+'。以首选对象对齐，居中坐标向零取整；单步触边整组不动，置顶置底仍可收拢间隔。')
     menu_state['notes']+=' 混选移动、对齐、调层另见 '+layout_ref+' 和 '+layout_native
+    from gpui_parity_overlap import verify_spacing
+    spacing_ref='evidence/spacing-official.tsv'
+    spacing_native='evidence/spacing-native.tsv'
+    if verify_spacing(read(OUT/spacing_ref).splitlines())!=read(OUT/spacing_native).splitlines():
+        raise ValueError('review native spacing and size results')
+    for number,button,action in ((370,'n39','width'),(371,'n40','height'),(139,'n96','columns'),(436,'n41','rows')):
+        command=next(row for row in tables['features'] if row['id']=='CMD-'+str(number))
+        resize=number in (370,371)
+        outcome='按首选对象统一所选轴尺寸，坐标和另一轴不变' if resize else '按位置排序，列距默认 15、行距默认 6，默认值和指定 7 px 两组坐标均一致'
+        command.update(status='MATCH',model_status='MATCH',official_level='E4',native_level='E4',
+            official_version='6.1.4',official_evidence=spacing_ref,native_evidence=spacing_native,
+            native_source=source(ws+'/canvas.rs','fn same_size(' if resize else 'pub fn initial_gap('),
+            native_entry='对齐工具栏 '+button+' / Workspace::arrange',test_refs='spacing_toolbar_round_trip',
+            steps='运行 gpui_parity_overlap.py --spacing，核对 '+action+'、撤销及原生重做',
+            expected=outcome,actual=outcome,acceptance='四个不同尺寸矩形，cadb 与 dbac 两种选择顺序，逐节点核对坐标、尺寸及整组撤销',
+            gap='只对比未锁定矩形的排版结果及撤销，不外推其他入口、输入范围或弹窗外观',
+            notes='官方对齐工具栏进程内点击，原生工作区命令。固定间距与保留两端的等距分布为不同入口。')
     exchange_ref='evidence/exchange-official.tsv'
     exchange_capture='evidence/exchange-native.txt'
     exchanged=read(OUT/exchange_ref).splitlines()

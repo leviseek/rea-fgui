@@ -5592,6 +5592,34 @@ async fn exact_gap_window(cx: &mut gpui::TestAppContext) {
         })
     };
     let initial = ["0,0", "20,20", "150,90"];
+    // With just the two outer objects selected the toolbar should prefill
+    // their existing edge-to-edge distance, and never move them on open.
+    for (axis, expected) in [(0, "130"), (1, "70")] {
+        editor.update_in(cx, |v, w, cx| {
+            v.ws.select_only(2);
+            v.ws.toggle_selection(0);
+            v.start_toolbar_gap(axis, w, cx);
+        });
+        cx.run_until_parked();
+        editor.read_with(cx, |v, cx| {
+            let gap = v.preview.stage.gap_input.as_ref().expect("toolbar spacing");
+            assert_eq!(gap.field.read(cx).content.as_str(), expected);
+        });
+        check(cx, initial, false);
+        key(cx, "escape");
+        check(cx, initial, false);
+    }
+    editor.update_in(cx, |v, w, cx| {
+        v.ws.toggle_selection(1);
+        v.start_toolbar_gap(1, w, cx);
+    });
+    cx.run_until_parked();
+    input(cx, "7");
+    key(cx, "enter");
+    check(cx, ["0,0", "20,27", "150,74"], true);
+    editor.update_in(cx, |v, _, cx| v.history(false, cx));
+    cx.run_until_parked();
+    check(cx, initial, false);
     key(cx, "shift-g");
     for invalid in ["bad", "40000"] {
         input(cx, invalid);

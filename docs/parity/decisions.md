@@ -20,13 +20,17 @@ CMD-8 | 下移一层 | DIFFERENT | E4/E4 | evidence/mixed-layout-official.tsv | 
 CMD-9 | 移至底层 | DIFFERENT | E4/E4 | evidence/mixed-layout-official.tsv | evidence/mixed-layout-native.tsv | 普通双选见 evidence/layout-forward.tsv、evidence/layout-reverse.tsv、evidence/layout-native.tsv。三选见 evidence/triple-layout-official.tsv、evidence/triple-layout-native.tsv。以首选对象对齐，居中坐标向零取整；单步触边整组不动，置顶置底仍可收拢间隔。
 CMD-2 | 复制 | PARTIAL | E4/E3 | evidence/clipboard-menu-official.tsv | progress.md | 仅比较成员集合与坐标；不含副本命名和历史合并
 CMD-3 | 粘贴 | PARTIAL | E4/E3 | evidence/clipboard-menu-official.tsv | progress.md | 仅比较成员集合与坐标；不含副本命名和历史合并
-CMD-104 | 粘贴到中心位置 | PARTIAL | E4/E4 | evidence/clipboard-official.tsv | apps/gpui-viewer/src/workspace/canvas.rs:838 | 仅比较两矩形的坐标和副本选区，不含新名称及多次粘贴的撤销合并
+CMD-104 | 粘贴到中心位置 | PARTIAL | E4/E4 | evidence/clipboard-official.tsv | apps/gpui-viewer/src/workspace/canvas.rs:855 | 仅比较两矩形的坐标和副本选区，不含新名称及多次粘贴的撤销合并
+CMD-139 | 均匀列距 | MATCH | E4/E4 | evidence/spacing-official.tsv | evidence/spacing-native.tsv | 官方对齐工具栏进程内点击，原生工作区命令。固定间距与保留两端的等距分布为不同入口。
 CMD-364 | 左对齐 | DIFFERENT | E4/E4 | evidence/mixed-layout-official.tsv | evidence/mixed-layout-native.tsv | 普通双选见 evidence/layout-forward.tsv、evidence/layout-reverse.tsv、evidence/layout-native.tsv。三选见 evidence/triple-layout-official.tsv、evidence/triple-layout-native.tsv。以首选对象对齐，居中坐标向零取整；单步触边整组不动，置顶置底仍可收拢间隔。
 CMD-365 | 左右居中对齐 | DIFFERENT | E4/E4 | evidence/mixed-layout-official.tsv | evidence/mixed-layout-native.tsv | 普通双选见 evidence/layout-forward.tsv、evidence/layout-reverse.tsv、evidence/layout-native.tsv。三选见 evidence/triple-layout-official.tsv、evidence/triple-layout-native.tsv。以首选对象对齐，居中坐标向零取整；单步触边整组不动，置顶置底仍可收拢间隔。
 CMD-366 | 右对齐 | DIFFERENT | E4/E4 | evidence/mixed-layout-official.tsv | evidence/mixed-layout-native.tsv | 普通双选见 evidence/layout-forward.tsv、evidence/layout-reverse.tsv、evidence/layout-native.tsv。三选见 evidence/triple-layout-official.tsv、evidence/triple-layout-native.tsv。以首选对象对齐，居中坐标向零取整；单步触边整组不动，置顶置底仍可收拢间隔。
 CMD-367 | 上对齐 | DIFFERENT | E4/E4 | evidence/mixed-layout-official.tsv | evidence/mixed-layout-native.tsv | 普通双选见 evidence/layout-forward.tsv、evidence/layout-reverse.tsv、evidence/layout-native.tsv。三选见 evidence/triple-layout-official.tsv、evidence/triple-layout-native.tsv。以首选对象对齐，居中坐标向零取整；单步触边整组不动，置顶置底仍可收拢间隔。
 CMD-368 | 上下居中对齐 | DIFFERENT | E4/E4 | evidence/mixed-layout-official.tsv | evidence/mixed-layout-native.tsv | 普通双选见 evidence/layout-forward.tsv、evidence/layout-reverse.tsv、evidence/layout-native.tsv。三选见 evidence/triple-layout-official.tsv、evidence/triple-layout-native.tsv。以首选对象对齐，居中坐标向零取整；单步触边整组不动，置顶置底仍可收拢间隔。
 CMD-369 | 下对齐 | DIFFERENT | E4/E4 | evidence/mixed-layout-official.tsv | evidence/mixed-layout-native.tsv | 普通双选见 evidence/layout-forward.tsv、evidence/layout-reverse.tsv、evidence/layout-native.tsv。三选见 evidence/triple-layout-official.tsv、evidence/triple-layout-native.tsv。以首选对象对齐，居中坐标向零取整；单步触边整组不动，置顶置底仍可收拢间隔。
+CMD-370 | 相同宽度 | MATCH | E4/E4 | evidence/spacing-official.tsv | evidence/spacing-native.tsv | 官方对齐工具栏进程内点击，原生工作区命令。固定间距与保留两端的等距分布为不同入口。
+CMD-371 | 相同高度 | MATCH | E4/E4 | evidence/spacing-official.tsv | evidence/spacing-native.tsv | 官方对齐工具栏进程内点击，原生工作区命令。固定间距与保留两端的等距分布为不同入口。
+CMD-436 | 均匀行距 | MATCH | E4/E4 | evidence/spacing-official.tsv | evidence/spacing-native.tsv | 官方对齐工具栏进程内点击，原生工作区命令。固定间距与保留两端的等距分布为不同入口。
 MENU-assets | GetSubMenu(assets) | MATCH | E4/E4 | evidence/assets-menu.tsv | evidence/assets-menu.tsv | 官方 Invoke 与原生 click；未核对鼠标入口或卸载后菜单外观
 MENU-resource | GetSubMenu(resource) | DIFFERENT | E3/E2 | evidence/official.tsv | crates/plugin-host/src/lib.rs | 本条对比子菜单内部名称查询，不涉及菜单点击
 DOC-INIT | 首次打开的默认选区 | DIFFERENT | E4/E4 | evidence/official.tsv | evidence/native.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数

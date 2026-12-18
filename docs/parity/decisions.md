@@ -39,6 +39,7 @@ CTL-SWAP | FController:SwapPage | MISSING | E1/E2 | PLUGIN-API-76567f14c0cf47 | 
 CTL-ADD | FController:AddPageAt | MISSING | E1/E2 | PLUGIN-API-33af3113212992 | crates/plugin-host/src/editor.lua:46 | 状态仅针对所列操作和证据范围
 FLOW-F08-01 | 两个进程依次改同一属性后保存，检查是否提示冲突 | DIFFERENT | E4/E3 | evidence/documents.tsv | evidence/save.tsv | 官方真实双进程；原生使用隔离外写模拟，未对比窗口焦点
 FLOW-F08-02 | 修改互不重叠字段后合并，检查是否保留双方改动 | DIFFERENT | E4/E3 | evidence/documents.tsv | evidence/save.tsv | 官方真实双进程；原生使用隔离外写模拟，未对比窗口焦点
+FLOW-F08-03 | 解决冲突后撤销一次，核对磁盘基线 | DIFFERENT | E4/E4 | evidence/undo-official.tsv | evidence/undo-native.tsv | 比较同字段竞争保存后撤销结果；官方双进程，原生两个独立工作区。未验证官方手选冲突解决
 FLOW-T06-01 | 混合帧率第二子实例逐帧坐标 | DIFFERENT | E3/E3 | evidence/strict.md | crates/fgui-render/tests/nested_testview.rs:174 | 状态仅针对所列操作和证据范围
 FLOW-P05-01 | Unity 发布时比较定义字节 | MATCH | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；Basic_fui.bytes，52516 B，SHA-256
 FLOW-P05-02 | CocosCreator 发布旋转图集比较 RGBA | MATCH | E4/E4 | evidence/p0-artifacts.tsv | evidence/p0-artifacts.tsv | 沿用官方产物，原生重跑；见 methodology.md
@@ -99,6 +100,7 @@ PUB-BUILDER-SUFFIX | 控制器与子项重名 | MATCH | E4/E4 | evidence/builder
 PUB-BUILDER-NAME | 按名字绑定 | MATCH | E4/E4 | evidence/builder.json | evidence/builder.json |
 PUB-BUILDER-ATLAS | 多图集像素 | MATCH | E4/E4 | evidence/builder.json | evidence/builder.json |
 PUB-SDK-COMPILE | 真实 Unity SDK 编译全部类 | MATCH | E4/E4 | evidence/unity-compile.json | evidence/unity-compile.json |
+PUB-SDK-RUNTIME | BindAll 后创建组件并逐成员回读 | PARTIAL | E4/E4 | evidence/unity-bindings.json | evidence/unity-bindings.json | 仅 .NET 8 托管注册，UnityEngine 内部调用不可用；不计为 Unity 实例化通过
 POINTER-CANVAS | 画布右键命令 | PARTIAL | E3/E3 | evidence/pointer-official.tsv | evidence/pointer-native.txt |
 POINTER-TAB | 标签页右键关闭 | PARTIAL | E3/E3 | evidence/pointer-official.tsv | evidence/pointer-native.txt |
 POINTER-HINT | 工具栏悬浮提示 | PARTIAL | E3/E3 | evidence/pointer-official.tsv | evidence/pointer-native.txt |

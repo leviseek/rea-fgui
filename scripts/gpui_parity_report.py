@@ -562,7 +562,19 @@ P05:28=发布当前包 208=仅发布定义'''
             raise ValueError('review SDK compilation')
     atom('PUB-SDK-COMPILE','P07','真实 Unity SDK 编译全部类','Roslyn / Unity 2018.4 Player',compile_ref,'编译 SDK 5.1.0 及两端完整和仅定义生成类','索引 220、按名称 180 文件编译通过','索引 220、按名称 180 文件编译通过','未进 Unity Editor 或 Player 实例化',pubsrc,'MATCH','P0','E4','E4','gpui_parity_unity_compile.py')
     tables['features'][-1].update(native_evidence=compile_ref,publish_status='MATCH')
-    atom('PUB-SDK-RUNTIME','P07','BindAll 后创建组件并逐成员回读','Unity SDK',compile_ref,'真实 Unity 运行环境加载并实例化','真实运行时通过','仅编译通过','未找到 Unity.exe；未验实例化',pubsrc,priority='P0',oe='E0',ne='E0')
+    bindings_ref='evidence/unity-bindings.json'
+    bindings=json.loads(read(OUT/bindings_ref))
+    for mode,expected in [('index',218),('name',179)]:
+        group=bindings[mode]
+        if (set(group)!={'official-full','official-desc','native-full','native-desc'} or
+            any(item!=group['official-full'] or item['registrations']!=expected or len(item['sha256'])!=64
+                for item in group.values())):raise ValueError('review SDK BindAll '+mode)
+    atom('PUB-SDK-RUNTIME','P07','BindAll 后创建组件并逐成员回读','Unity SDK 5.1.0',bindings_ref,
+         '分别执行官方与原生生成的 BindAll；进入 Unity Play Mode 后加载主干包并执行 ParityRuntimeProbe.Run',
+         '注册 URL、创建类型及实例成员均一致','真实 SDK 注册已执行：索引 218、名称 179，四组 URL 和类型一致',
+         '缺 Unity 引擎宿主，尚未实例化或读回成员',pubsrc,'PARTIAL','P0','E4','E4','gpui_parity_unity_compile.py')
+    tables['features'][-1].update(native_evidence=bindings_ref,runtime_status='PARTIAL',
+        notes='仅 .NET 8 托管注册，UnityEngine 内部调用不可用；不计为 Unity 实例化通过')
     pointer='evidence/pointer-official.tsv'
     native_pointer='evidence/pointer-native.txt'
     observed=read(OUT/pointer).splitlines()
@@ -1053,7 +1065,30 @@ P05:28=发布当前包 208=仅发布定义'''
             expected=expected,status='DIFFERENT',persistence_status='DIFFERENT',gap='官方后写覆盖；原生拒写保护并提供显式合并',
             steps='同时打开同一副本，双方修改后 A 先保存，B 等待 3 秒再保存',acceptance='保留原生防覆盖策略，核对双方写盘结果',
             notes='官方真实双进程；原生使用隔离外写模拟，未对比窗口焦点')
-    cmdindex['FLOW-F08-03'].update(gap='官方未触发冲突解决流程，无法核对解决后撤销')
+    undo_ref='evidence/undo-official.tsv'
+    undo_native='evidence/undo-native.tsv'
+    moves={}
+    for line in read(OUT/undo_ref).splitlines():
+        mode,role,step,*values=line.split('\t')
+        if mode!='undo' or (role,step) in moves:raise ValueError('duplicate undo sample')
+        moves[role,step]=values
+    if (moves['A','start'][-1]==moves['B','start'][-1] or moves['A','PASS'] or moves['B','PASS'] or
+        moves['A','after-save'][5]!='14,6' or moves['B','before-save'][5]!='14,6' or
+        moves['B','after-save'][5]!='24,6' or moves['disk','final']!=['颜色','24,6'] or
+        moves['B','after-undo']!=moves['B','settled'] or moves['B','after-undo'][1:6]!=['true','颜色','4.0','颜色','24,6'] or
+        moves['B','reopened'][1:6]!=['false','颜色','24.0','颜色','24,6']):raise ValueError('review official undo')
+    stages=[line.split('\t') for line in read(OUT/undo_native).splitlines()]
+    if stages!=[['MOVE',*row] for row in [('before-save','24,6','true','14,6'),('conflict','24,6','true','14,6'),
+            ('after-save','24,6','false','24,6'),('after-undo','14,6','true','24,6'),('reopened','24,6','false','24,6')]]:
+        raise ValueError('review native undo')
+    cmdindex['FLOW-F08-03'].update(official_entry='两个官方进程 / file.save → history.Undo',official_evidence=undo_ref,
+        native_entry='两个 Workspace / 冲突选择本地 → 保存 → 撤销',native_evidence=undo_native,
+        native_source=source(ws+'/tests.rs','fn concurrent_move_undo_uses_external_baseline('),
+        prerequisites='两端在 n71 原始 x=4 时分别移动 +10 和 +20',steps='A 先保存，B 保留本地并保存，撤销一次后放弃未保存修改并重开',
+        expected='官方直接覆盖，撤销到 x=4；磁盘和重开均为 24',actual='原生先拒写，选择本地后保存，撤销到 x=14；磁盘和重开均为 24',
+        gap='撤销基线不同；官方样本没有显式解决对话框',acceptance='原生保留外部基线，撤销不改磁盘',status='DIFFERENT',
+        undo_status='DIFFERENT',reopen_status='MATCH',official_level='E4',native_level='E4',test_refs='concurrent_move_undo_uses_external_baseline',
+        notes='比较同字段竞争保存后撤销结果；官方双进程，原生两个独立工作区。未验证官方手选冲突解决')
     native_doc='evidence/documents-native.tsv'
     outcomes={}
     for line in read(OUT/native_doc).splitlines():

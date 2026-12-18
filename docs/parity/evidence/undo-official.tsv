@@ -1,0 +1,18 @@
+undo	A	start	6.1.4	undo	A	31808
+undo	A	open	true	false	颜色	4.0	颜色	4,6	1	false
+undo	A	dirty	true	true	颜色	14.0	颜色	4,6	1	true
+undo	A	before-save	true	true	颜色	14.0	颜色	4,6	1	true
+undo	A	save	true	false	颜色	14.0	颜色	14,6	1	true
+undo	A	after-save	true	false	颜色	14.0	颜色	14,6	1	true
+undo	A	PASS
+undo	B	start	6.1.4	undo	B	25804
+undo	B	open	true	false	颜色	4.0	颜色	4,6	1	false
+undo	B	dirty	true	true	颜色	24.0	颜色	4,6	1	true
+undo	B	before-save	true	true	颜色	24.0	颜色	14,6	1	true
+undo	B	save	true	false	颜色	24.0	颜色	24,6	1	true
+undo	B	after-save	true	false	颜色	24.0	颜色	24,6	1	true
+undo	B	after-undo	true	true	颜色	4.0	颜色	24,6	1	false
+undo	B	settled	true	true	颜色	4.0	颜色	24,6	1	false
+undo	B	reopened	true	false	颜色	24.0	颜色	24,6	1	false
+undo	B	PASS
+undo	disk	final	颜色	24,6

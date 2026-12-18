@@ -1,0 +1,5 @@
+MOVE	before-save	24,6	true	14,6
+MOVE	conflict	24,6	true	14,6
+MOVE	after-save	24,6	false	24,6
+MOVE	after-undo	14,6	true	24,6
+MOVE	reopened	24,6	false	24,6

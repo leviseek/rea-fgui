@@ -2907,6 +2907,39 @@ fn merge_decisions_are_per_field_and_disk_version() {
     assert_eq!(fs::read_to_string(file).unwrap(), newer);
 }
 #[test]
+fn concurrent_move_undo_uses_external_baseline() {
+    let xml = r#"<component size="200,120"><displayList><text id="n71" name="label" xy="4,6" size="40,20" text="颜色"/></displayList></component>"#;
+    let (dir, mut first) = p0_panel(xml);
+    let path = first.doc().unwrap().path.clone();
+    let mut second = Workspace::editor(Project::open(dir.path()).unwrap());
+    open(&mut second, "a1");
+    first.nudge([10, 0]).unwrap();
+    second.nudge([20, 0]).unwrap();
+    first.flush_tabs(&[0]).unwrap();
+    let snapshot = |ws: &Workspace, stage: &str, expected: &str, dirty: bool, disk: &str| {
+        let doc = ws.doc().unwrap();
+        assert_eq!(doc.elements[0].attrs["xy"], expected);
+        assert_eq!(doc.dirty, dirty);
+        let data = fs::read_to_string(&path).unwrap();
+        assert!(data.contains(&format!("xy=\"{disk}\"")));
+        println!("MOVE\t{stage}\t{expected}\t{dirty}\t{disk}");
+    };
+    snapshot(&second, "before-save", "24,6", true, "14,6");
+    assert!(second.flush_tabs(&[0]).unwrap_err().contains("外部修改"));
+    assert!(second.merge_fields(&BTreeMap::new()).unwrap().is_some());
+    snapshot(&second, "conflict", "24,6", true, "14,6");
+    second.merge_external(Some(true)).unwrap();
+    second.flush_tabs(&[0]).unwrap();
+    snapshot(&second, "after-save", "24,6", false, "24,6");
+    let saved = fs::read(&path).unwrap();
+    second.history(false).unwrap();
+    snapshot(&second, "after-undo", "14,6", true, "24,6");
+    assert_eq!(fs::read(&path).unwrap(), saved);
+    second.reload_active().unwrap();
+    snapshot(&second, "reopened", "24,6", false, "24,6");
+}
+
+#[test]
 fn conflict_merge_rebases_without_overwriting_disk() {
     let (dir, ws) = fixture();
     let path = dir.path().join("assets/Basic/Panel/A.xml");

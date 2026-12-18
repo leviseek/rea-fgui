@@ -13,6 +13,7 @@ P0 | MATCH | CMD-428 | 关闭右侧文档 | 仅五标签三种选择；外改拒
 P0 | DIFFERENT | CMD-475 | 还原文件 | 原生有意增加放弃修改确认
 P0 | DIFFERENT | FLOW-F08-01 | 两个进程依次改同一属性后保存，检查是否提示冲突 | 官方后写覆盖；原生拒写保护并提供显式合并
 P0 | DIFFERENT | FLOW-F08-02 | 修改互不重叠字段后合并，检查是否保留双方改动 | 官方后写覆盖；原生拒写保护并提供显式合并
+P0 | DIFFERENT | FLOW-F08-03 | 解决冲突后撤销一次，核对磁盘基线 | 撤销基线不同；官方样本没有显式解决对话框
 P0 | MATCH | FLOW-P05-01 | Unity 发布时比较定义字节 | Basic_fui.bytes，52516 B，SHA-256
 P0 | MATCH | FLOW-P05-02 | CocosCreator 发布旋转图集比较 RGBA | 非方形旋转切片 Basic 23、Builder 120；不含运行时
 P0 | MATCH | FLOW-P05-03 | 仅发布定义时核对旧图集时间戳 | 仅检查上一次完整输出，目录策略另计
@@ -40,14 +41,13 @@ P0 | DIFFERENT | PUB-DESC-DIR | 仅定义发布目录策略 | 增量同步到已
 P0 | MATCH | PUB-RENAME-HASH | 改名后定义 SHA-256 | 仅 Basic 同包改名；不代表跨包移动
 P0 | MATCH | PUB-RENAME-URL | 改名后 URL | 仅 Basic 同包改名；不代表跨包移动
 P0 | MATCH | PUB-SDK-COMPILE | 真实 Unity SDK 编译全部类 | 未进 Unity Editor 或 Player 实例化
+P0 | PARTIAL | PUB-SDK-RUNTIME | BindAll 后创建组件并逐成员回读 | 缺 Unity 引擎宿主，尚未实例化或读回成员
 P0 | MATCH | REF-CROSS-SRC | 反查跨包 src | 仅 n72 的目标关系有双端取证；未验证官方依赖面板
 P0 | DIFFERENT | SAVE-API-ALL | SaveAll 第二标签冲突 | 仅进程内直接保存；菜单、文件监听及取消按钮未验
 P0 | DIFFERENT | SAVE-API-DELAY | 外改 3 秒后直接保存 | 有意保护；未证明监听器触发或菜单弹窗
 P0 | DIFFERENT | SAVE-API-LOCK | SaveAll 第二文件锁定 | 仅进程内直接保存；菜单、文件监听及取消按钮未验
 P0 | DIFFERENT | SAVE-API-SAME | Save 同字段 | 仅进程内直接保存；菜单、文件监听及取消按钮未验
 P0 | DIFFERENT | SAVE-API-SPLIT | Save 不同字段 | 仅进程内直接保存；菜单、文件监听及取消按钮未验
-P0 | UNKNOWN | FLOW-F08-03 | 解决冲突后撤销一次，核对磁盘基线 | 官方未触发冲突解决流程，无法核对解决后撤销
-P0 | UNKNOWN | PUB-SDK-RUNTIME | BindAll 后创建组件并逐成员回读 | 未找到 Unity.exe；未验实例化
 P1 | MISSING | BASIC-RENAME-SERIAL | 多选名称 # 自动编号 | 名称栏 # 语法未支持；Shift+F2 独立批量重命名已验，见 batch_rename_window
 P1 | DIFFERENT | DOC-INIT | 首次打开的默认选区 | 仅对比该样本的查询值；不推断其他状态
 P1 | MATCH | DOC-SELECT | SelectObject 单选字号对象 | 仅对比该样本的查询值；不推断其他状态

@@ -1,0 +1,66 @@
+{
+  "index": {
+    "official-full": {
+      "binders": [
+        "Parity.Basic.BasicBinder",
+        "Parity.Builder.BuilderBinder"
+      ],
+      "registrations": 218,
+      "sha256": "db162fe35494619fc44affc060dbe0df53d4f9566c9ff89349cea46e3a90fa61"
+    },
+    "official-desc": {
+      "binders": [
+        "Parity.Basic.BasicBinder",
+        "Parity.Builder.BuilderBinder"
+      ],
+      "registrations": 218,
+      "sha256": "db162fe35494619fc44affc060dbe0df53d4f9566c9ff89349cea46e3a90fa61"
+    },
+    "native-full": {
+      "binders": [
+        "Parity.Basic.BasicBinder",
+        "Parity.Builder.BuilderBinder"
+      ],
+      "registrations": 218,
+      "sha256": "db162fe35494619fc44affc060dbe0df53d4f9566c9ff89349cea46e3a90fa61"
+    },
+    "native-desc": {
+      "binders": [
+        "Parity.Basic.BasicBinder",
+        "Parity.Builder.BuilderBinder"
+      ],
+      "registrations": 218,
+      "sha256": "db162fe35494619fc44affc060dbe0df53d4f9566c9ff89349cea46e3a90fa61"
+    }
+  },
+  "name": {
+    "official-full": {
+      "binders": [
+        "Parity.Builder.BuilderBinder"
+      ],
+      "registrations": 179,
+      "sha256": "f62e23c6f5234166f1226fae241fd5a2bd9ba535f72ab5e30e2ff904bfcb4e23"
+    },
+    "official-desc": {
+      "binders": [
+        "Parity.Builder.BuilderBinder"
+      ],
+      "registrations": 179,
+      "sha256": "f62e23c6f5234166f1226fae241fd5a2bd9ba535f72ab5e30e2ff904bfcb4e23"
+    },
+    "native-full": {
+      "binders": [
+        "Parity.Builder.BuilderBinder"
+      ],
+      "registrations": 179,
+      "sha256": "f62e23c6f5234166f1226fae241fd5a2bd9ba535f72ab5e30e2ff904bfcb4e23"
+    },
+    "native-desc": {
+      "binders": [
+        "Parity.Builder.BuilderBinder"
+      ],
+      "registrations": 179,
+      "sha256": "f62e23c6f5234166f1226fae241fd5a2bd9ba535f72ab5e30e2ff904bfcb4e23"
+    }
+  }
+}

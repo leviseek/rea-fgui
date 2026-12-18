@@ -10,7 +10,7 @@ from xml.etree import ElementTree as ET
 
 from gpui_parity_probe import PLUGIN, ROOT
 
-MODES = ('same', 'split', 'btnCancel', 'btnNo', 'btnYes', 'revert')
+MODES = ('same', 'split', 'btnCancel', 'btnNo', 'btnYes', 'revert', 'undo')
 
 
 TAB_MODES = tuple(f'{cmd}-{button}' for cmd in ('closeOthers', 'closeRight', 'closeAll')
@@ -45,10 +45,13 @@ def capture(ui, exe, out, mode):
             raise ValueError('wrong cross-package sample')
     body = Path(__file__).with_name(script).read_text(encoding='utf-8')
     (plugin / 'main.lua').write_text(header + PLUGIN.split('local function probe()')[0] + body, encoding='utf-8')
-    roles = ('A', 'B') if mode in ('same', 'split') else ('local',)
+    roles = ('A', 'B') if mode in ('same', 'split', 'undo') else ('local',)
     processes = {role: subprocess.Popen([exe, fairy, '-logFile', work / (role + '.log')],
                                         env=dict(os.environ, REA_DOC_ROLE=role)) for role in roles}
     rows = []
+    if mode == 'undo':
+        if len({proc.pid for proc in processes.values()}) != 2:
+            raise RuntimeError('expected two distinct editor processes')
     for role, proc in processes.items():
         if proc.wait(timeout=38):
             raise RuntimeError(f'{mode}/{role}: editor failed')
@@ -79,6 +82,8 @@ def capture(ui, exe, out, mode):
         rows.append(f"{mode}\tdisk\tfinal\t{','.join(results)}")
         return rows
     item = ET.parse(work / 'assets/Builder/inspectors/ImagePropsPanel.xml').find('.//text[@id="n71"]')
+    if mode == 'undo' and item.get('xy') != '24,6':
+        raise ValueError('review disk position after undo: ' + str(item.get('xy')))
     rows.append(f"{mode}\tdisk\tfinal\t{item.get('text')}\t{item.get('xy')}")
     return rows
 

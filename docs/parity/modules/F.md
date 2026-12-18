@@ -65,9 +65,9 @@ OBJ-PATH | F13 | FComponent:GetChildByPath | 仅支持直接子项 | 声明兼�
 OBJ-DELETE | F13 | FComponent:RemoveChildren | root 表无范围删除 | 声明兼容性；不据此推断可视化入口 | MISSING | E1/E2 | crates/plugin-host/src/editor.lua:46
 CTL-SWAP | F13 | FController:SwapPage | 控制器表无此方法 | 声明兼容性；不据此推断可视化入口 | MISSING | E1/E2 | crates/plugin-host/src/editor.lua:46
 CTL-ADD | F13 | FController:AddPageAt | 仅支持末尾新增 | 声明兼容性；不据此推断可视化入口 | MISSING | E1/E2 | crates/plugin-host/src/editor.lua:46
-FLOW-F08-01 | F08 | 两个进程依次改同一属性后保存，检查是否提示冲突 | 同字段外改后拒写，磁盘与本地输入均保留 | 官方后写覆盖；原生拒写保护并提供显式合并 | DIFFERENT | E4/E3 | apps/gpui-viewer/src/workspace/tests.rs:2910
-FLOW-F08-02 | F08 | 修改互不重叠字段后合并，检查是否保留双方改动 | 显式合并保留本地文本和磁盘坐标，保存前不改磁盘 | 官方后写覆盖；原生拒写保护并提供显式合并 | DIFFERENT | E4/E3 | apps/gpui-viewer/src/workspace/tests.rs:2910
-FLOW-F08-03 | F08 | 解决冲突后撤销一次，核对磁盘基线 | 选择本地再撤销恢复磁盘文本，磁盘字节未改 | 官方未触发冲突解决流程，无法核对解决后撤销 | UNKNOWN | E0/E3 | apps/gpui-viewer/src/workspace/tests.rs:2910
+FLOW-F08-01 | F08 | 两个进程依次改同一属性后保存，检查是否提示冲突 | 同字段外改后拒写，磁盘与本地输入均保留 | 官方后写覆盖；原生拒写保护并提供显式合并 | DIFFERENT | E4/E3 | apps/gpui-viewer/src/workspace/tests.rs:2943
+FLOW-F08-02 | F08 | 修改互不重叠字段后合并，检查是否保留双方改动 | 显式合并保留本地文本和磁盘坐标，保存前不改磁盘 | 官方后写覆盖；原生拒写保护并提供显式合并 | DIFFERENT | E4/E3 | apps/gpui-viewer/src/workspace/tests.rs:2943
+FLOW-F08-03 | F08 | 解决冲突后撤销一次，核对磁盘基线 | 原生先拒写，选择本地后保存，撤销到 x=14；磁盘和重开均为 24 | 撤销基线不同；官方样本没有显式解决对话框 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:2910
 FLOW-F11-01 | F11 | 重启后检查面板宽度 | 视图 → 专注画布 / 显示面板，工具 → 重载界面 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:33
 FLOW-F11-02 | F11 | 切换专注模式后还原选区 | 视图 → 专注画布 / 显示面板，工具 → 重载界面 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:33
 FLOW-F11-03 | F11 | 切换 125% DPI 检查拖拽命中 | 视图 → 专注画布 / 显示面板，工具 → 重载界面 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:33

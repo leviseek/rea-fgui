@@ -1,3 +1,11 @@
+## 竞争保存后撤销与 SDK 注册（26c7315 工作区）
+
+运行 `python scripts/gpui_parity_documents.py undo`。两个 6.1.4 进程打开同一隔离组件，均使用 MoveSelection 建立历史。A 保存 x=14，B 读到该磁盘值后等待 3 秒保存 x=24，再撤销一次。记录内存、脏标记和磁盘，放弃未保存的撤销后重开。对照 GPUI 测试 concurrent_move_undo_uses_external_baseline -- --nocapture 的 MOVE 行。原生两个独立工作区模拟同样竞争，先确认拒写，再显式保留本地。两条路径的冲突决策不同。
+
+按下文 SDK 编译命令加 --bindings（需要 .NET 8 运行时，仅运行可信生成代码）。每组进程独立调用生成类 BindAll，读取 SDK 5.1.0 的 packageItemExtensions 和委托捕获类型，逐个核对 URL、类型与数量，摘要包含全部注册及 Binder 名称。索引与名称两组 bindings.json 分别对应归档的 index、name 键。
+
+引擎内复验：在空白 Unity 工程配置 FairyGUI 5.1.0，加入 scripts/unity/ParityRuntimeProbe.cs 和一套 Basic、Builder 生成的 C# 源文件。进入 Play Mode，在主线程调用 ParityRuntimeProbe.Run(basicDirectory, builderDirectory)，两个目录分别提供完整定义和图集。每种输出用全新会话；仅定义产物须配套同一来源的完整图集。检查 XYInput、ImagePropsPanel、ProjectSettings_adaptation 共 22 个字段引用及工厂类型。普通 .NET 执行 AddPackage 会在 LoadPackage 遇到 Unity 引擎内部调用，不能作为实例化证据。
+
 ## 右键单关与文件、资源菜单（9bf62cb 工作区）
 
 运行 `python scripts/gpui_parity_documents.py --menus`，8 组各在新副本中进行。前六组复用五标签工程，右键第二页，或激活第二页调用 file.save / file.saveAll。退出后解析前四份 XML。删除用库菜单 delete，核对唯一选中项 URL 和弹窗名称后触发是、否。磁盘记录为文件存在、登记存在、Builder 引用存在以及全部 assets 变化路径。见 [官方证据](evidence/menus-official.tsv)。

@@ -43,6 +43,23 @@ local function save()
             wait('finished',done,140)
         else
             local doc=view:FindDocument(url)
+            if MODE=='undo' then
+                assert(doc and doc.history:CanUndo(),'move history missing')
+                assert(doc.history:Undo(),'undo failed')
+                state('after-undo')
+                later(0.45,function()
+                    state('settled')
+                    doc:SetModified(false)
+                    view:CloseDocument(doc)
+                    assert(view:OpenDocument(url,true) or view:FindDocument(url))
+                    later(0.45,function()
+                        state('reopened')
+                        File.WriteAllText(dir..'finished','B')
+                        done()
+                    end)
+                end)
+                return
+            end
             if doc and doc.history:CanUndo() then
                 log('undo',doc.history:Undo())
                 state('after-undo')
@@ -88,9 +105,9 @@ later(1.6,function()
         assert(root.numChildren==1 and view.activeDoc.docURL==url)
         state('open')
         local obj=assert(doc.content:GetChildById('n71'))
-        if ROLE=='A' and MODE=='split' then
+        if MODE=='undo' or (ROLE=='A' and MODE=='split') then
             doc:SelectObject(obj,false,false)
-            doc:MoveSelection(10,0)
+            doc:MoveSelection(ROLE=='A' and 10 or 20,0)
         else
             obj:SetProperty('text','edit-'..ROLE)
         end

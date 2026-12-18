@@ -43,4 +43,4 @@ PUB-BUILDER-SUFFIX | P07 | 控制器与子项重名 | m_scaleMode 和 m_scaleMod
 PUB-BUILDER-NAME | P07 | 按名字绑定 | GetChild("scaleMode") 保留原名 | 仅发布产物；179 项 Binder 注册顺序一致 | MATCH | E4/E4 | apps/gpui-viewer/src/workspace/catalog.rs:989
 PUB-BUILDER-ATLAS | P05 | 多图集像素 | 7 张图集尺寸和 RGBA 摘要一致 | 仅发布产物；179 项 Binder 注册顺序一致 | MATCH | E4/E4 | apps/gpui-viewer/src/workspace/catalog.rs:989
 PUB-SDK-COMPILE | P07 | 真实 Unity SDK 编译全部类 | 索引 220、按名称 180 文件编译通过 | 未进 Unity Editor 或 Player 实例化 | MATCH | E4/E4 | apps/gpui-viewer/src/workspace/catalog.rs:989
-PUB-SDK-RUNTIME | P07 | BindAll 后创建组件并逐成员回读 | 仅编译通过 | 未找到 Unity.exe；未验实例化 | UNKNOWN | E0/E0 | apps/gpui-viewer/src/workspace/catalog.rs:989
+PUB-SDK-RUNTIME | P07 | BindAll 后创建组件并逐成员回读 | 真实 SDK 注册已执行：索引 218、名称 179，四组 URL 和类型一致 | 缺 Unity 引擎宿主，尚未实例化或读回成员 | PARTIAL | E4/E4 | apps/gpui-viewer/src/workspace/catalog.rs:989

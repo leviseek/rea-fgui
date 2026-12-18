@@ -124,7 +124,7 @@
 | P04 | 发布设置 | 文件 → 发布设置 | 部分 | 设置 | — | 范围和内容可记入 `.rea-publish-options`；官方设置全页签待核。`publish_options_reload_and_protect_changes` |
 | P05 | 发布当前包 / 全部包 / 仅定义 | 文件菜单；顶栏当前包定义 | 有 | 产物 | — | 先保存文档；从磁盘生成并读回定义。`p1_official_ui_packages` 覆盖 Unity / CocosCreator 两种工程的单包、全部包、完整和仅定义。 |
 | P06 | 活跃分支发布 | 文件 → 发布设置 → 分支 | 部分 | 产物 | — | 覆盖主干但不修改主干文件；多分支无主干资源需官方样本。`p1_branch_matches_official_definition_and_atlas` 对照 dev 合并发布基准；`separate_branch_official_outputs` 对照单、双分支独立定义和图集。 |
-| P07 | 发布时生成代码 | 主干 Unity 发布 | 部分 | 产物 | — | [发布对照](parity/modules/P.md)：支持 C# 生成及 SDK 编译；Binder 顺序、新目录与旧文件处理存在差异，运行时待验。 |
+| P07 | 发布时生成代码 | 主干 Unity 发布 | 部分 | 产物 | — | [发布对照](parity/modules/P.md)：支持 C# 生成、SDK 编译及 BindAll 注册验证；新目录与旧文件处理存在差异，Unity 实例化待验。 |
 
 ## 7. 复验与更新
 

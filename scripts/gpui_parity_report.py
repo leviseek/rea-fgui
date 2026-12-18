@@ -935,6 +935,11 @@ P05:28=发布当前包 208=仅发布定义'''
             notes='普通双选见 evidence/layout-forward.tsv、evidence/layout-reverse.tsv、'+plain_native+'。三选见 '+triple_ref+'、'+triple_native+'。以首选对象对齐，居中坐标向零取整；单步触边整组不动，置顶置底仍可收拢间隔。')
     menu_state['notes']+=' 混选移动、对齐、调层另见 '+layout_ref+' 和 '+layout_native
     from gpui_parity_overlap import verify_bounds, verify_spacing, verify_follow_up, verify_history
+    from gpui_parity_overlap import verify_nested
+    nested_ref='evidence/nested-official.tsv'
+    nested_native='evidence/nested-native.tsv'
+    if verify_nested(read(OUT/nested_ref).splitlines()) != read(OUT/nested_native).splitlines():
+        raise ValueError('review nested auto bounds and cross-group history')
     history_ref='evidence/history-official.tsv'
     history_native='evidence/history-native.tsv'
     if verify_history(read(OUT/history_ref).splitlines()) != read(OUT/history_native).splitlines():
@@ -945,7 +950,10 @@ P05:28=发布当前包 208=仅发布定义'''
          '49 步选区、当前组、历史状态及成员几何一致；关闭组后保留外部选区',
          '组内第 11、12、14 步原生组宽实时为 80，官方暂为 72，关组后均为 80',
          source(ws+'.rs','pub fn history('),'PARTIAL','P1','E4','E4','history_reselection_and_groups')
-    tables['features'][-1].update(native_evidence=history_native,native_entry='Workspace::history')
+    tables['features'][-1].update(native_evidence=history_native,native_entry='Workspace::history',
+        notes='另验两层嵌套与相邻组 46 步。选区与历史一致，14 步组边界时机不同。见 '+nested_ref+' 和 '+nested_native+'。',
+        test_refs='history_reselection_and_groups; nested_group_history',
+        steps='运行 gpui_parity_overlap.py --history 和 --nested，再运行两项原生回放')
     follow_ref='evidence/follow-up-official.tsv'
     follow_native='evidence/follow-up-native.tsv'
     if verify_follow_up(read(OUT/follow_ref).splitlines())!=read(OUT/follow_native).splitlines():

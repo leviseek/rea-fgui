@@ -112,16 +112,70 @@ fn history_reselection_and_groups() {
 <graph id="z" name="z" group="g" xy="260,70" size="12,10" type="rect"/>
 <group id="g" name="g" xy="200,10" size="72,70"/>
 </displayList></component>"#;
-    let (_dir, mut ws) = p0_panel(xml);
     let proof = include_str!("../../../../docs/parity/evidence/history-official.tsv");
+    let rows = replay_group_history(xml, proof, "abcxyzg", "sequence");
+    assert_eq!(rows.len(), 49);
+    for (expected, actual) in rows {
+        // The native document updates auto group bounds immediately. The editor
+        // exposes the previous bounds while the group is open, up to CloseGroup.
+        let expected = if expected.ends_with("\tg")
+            && (expected.starts_with("11-")
+                || expected.starts_with("12-")
+                || expected.starts_with("14-"))
+        {
+            expected.replace("g:200,10:72,70", "g:200,10:80,70")
+        } else {
+            expected.to_owned()
+        };
+        assert_eq!(actual, expected);
+    }
+}
+#[test]
+fn nested_group_history() {
+    let xml = r#"<component size="320,180"><displayList>
+<graph id="a" name="a" group="i" xy="40,20" size="30,24" type="rect"/>
+<graph id="b" name="b" group="i" xy="80,50" size="16,15" type="rect"/>
+<graph id="c" name="c" group="i" xy="110,80" size="10,12" type="rect"/>
+<group id="i" name="inner" group="o" xy="40,20" size="80,72"/>
+<graph id="p" name="p" group="o" xy="10,10" size="12,12" type="rect"/>
+<group id="o" name="outer" xy="10,10" size="110,82"/>
+<graph id="x" name="x" group="s" xy="180,20" size="28,30" type="rect"/>
+<graph id="y" name="y" group="s" xy="220,60" size="20,14" type="rect"/>
+<group id="s" name="sibling" xy="180,20" size="60,54"/>
+<graph id="r" name="r" xy="260,120" size="30,20" type="rect"/>
+</displayList></component>"#;
+    let proof = include_str!("../../../../docs/parity/evidence/nested-official.tsv");
+    let rows = replay_group_history(xml, proof, "abcipoxysr", "nested");
+    let native = include_str!("../../../../docs/parity/evidence/nested-native.tsv");
+    assert_eq!(rows.len(), 46);
+    assert_eq!(native.lines().count(), rows.len());
+    for ((official, actual), captured) in rows.into_iter().zip(native.lines()) {
+        // Only open group rectangles differ. The audit independently checks
+        // their live bounds and the editor's frozen bounds at each level.
+        assert_eq!(format!("nested\t{actual}"), captured);
+        assert_eq!(
+            actual.splitn(3, '\t').nth(2),
+            official.splitn(3, '\t').nth(2)
+        );
+    }
+}
+fn replay_group_history<'a>(
+    xml: &str,
+    proof: &'a str,
+    ids: &str,
+    tag: &str,
+) -> Vec<(&'a str, String)> {
+    let (_dir, mut ws) = p0_panel(xml);
     let mut rows = vec![];
     for line in proof.lines().skip(1).take_while(|s| *s != "PASS") {
         let label = line.split_once('\t').unwrap().0;
         let action = label.split_once('-').unwrap().1;
-        let index = |id: char| "abcxyzg".find(id).unwrap();
+        let index = |id: char| ids.find(id).unwrap();
         match action {
-            "open" => {
-                ws.enter_group(index('g')).unwrap();
+            "wait" => {} // Synchronous workspace: sample again without another edit.
+            "open" | "open-o" | "open-i" | "open-s" => {
+                let id = action.strip_prefix("open-").unwrap_or("g");
+                ws.enter_group(index(id.parse().unwrap())).unwrap();
             }
             "close" => {
                 assert!(ws.close_group().unwrap().is_some());
@@ -163,25 +217,11 @@ fn history_reselection_and_groups() {
             if ids.is_empty() { "-" } else { &ids },
             doc.opened_group().unwrap_or("-")
         );
-        println!("sequence\t{result}");
+        println!("{tag}\t{result}");
         rows.push((line, result));
     }
-    assert_eq!(rows.len(), 49);
     assert_eq!(fs::read_to_string(&ws.doc().unwrap().path).unwrap(), xml);
-    for (expected, actual) in rows {
-        // The native document updates auto group bounds immediately. The editor
-        // exposes the previous bounds while the group is open, up to CloseGroup.
-        let expected = if expected.ends_with("\tg")
-            && (expected.starts_with("11-")
-                || expected.starts_with("12-")
-                || expected.starts_with("14-"))
-        {
-            expected.replace("g:200,10:72,70", "g:200,10:80,70")
-        } else {
-            expected.to_owned()
-        };
-        assert_eq!(actual, expected);
-    }
+    rows
 }
 #[test]
 fn follow_up_after_layout_history() {

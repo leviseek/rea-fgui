@@ -298,6 +298,60 @@ HISTORY_PANEL = '''<component size="320,180"><displayList>
 </displayList></component>'''
 
 
+NESTED_PANEL = '''<component size="320,180"><displayList>
+<graph id="a" name="a" group="i" xy="40,20" size="30,24" type="rect"/>
+<graph id="b" name="b" group="i" xy="80,50" size="16,15" type="rect"/>
+<graph id="c" name="c" group="i" xy="110,80" size="10,12" type="rect"/>
+<group id="i" name="inner" group="o" xy="40,20" size="80,72"/>
+<graph id="p" name="p" group="o" xy="10,10" size="12,12" type="rect"/>
+<group id="o" name="outer" xy="10,10" size="110,82"/>
+<graph id="x" name="x" group="s" xy="180,20" size="28,30" type="rect"/>
+<graph id="y" name="y" group="s" xy="220,60" size="20,14" type="rect"/>
+<group id="s" name="sibling" xy="180,20" size="60,54"/>
+<graph id="r" name="r" xy="260,120" size="30,20" type="rect"/>
+</displayList></component>'''
+NESTED_STEPS = ('open-o open-i pick-abc width wait undo redo height wait close wait pick-p undo redo '
+                'close wait open-s pick-xy height wait undo undo undo redo redo redo close pick-r undo undo '
+                'undo redo redo redo open-o open-i pick-b undo undo redo redo close close undo undo undo').split()
+
+
+def verify_nested(rows):
+    """An open group keeps its entry bounds; a closed group follows its children."""
+    if len(rows) != len(NESTED_STEPS)+2 or rows[0] != 'version\t6.1.4' or rows[-1] != 'PASS':
+        raise ValueError('incomplete nested probe')
+    import xml.etree.ElementTree as ET
+    native, stack, frozen = [], [], {}
+    previous = {node.get('id'): tuple(map(int, (node.get('xy')+','+node.get('size')).split(',')))
+                for node in ET.fromstring(NESTED_PANEL).find('displayList')}
+    for i, action in enumerate(NESTED_STEPS, 1):
+        label, geometry, dirty, undo, redo, ids, group = rows[i].split('\t')
+        if action.startswith('open-'):
+            key = action[-1]
+            stack.append(key)
+            frozen[key] = previous[key]
+        elif action == 'close':
+            del frozen[stack.pop()]
+        if label != f'{i}-{action}' or group != (stack[-1] if stack else '-'):
+            raise ValueError('review nested scope '+label)
+        if action == 'wait' and rows[i].split('\t')[1:] != rows[i-1].split('\t')[1:]:
+            raise ValueError('state changed during wait '+label)
+        rects = {}
+        for item in geometry.split(';'):
+            key, xy, size = item.split(':')
+            rects[key] = tuple(map(int, (xy+','+size).split(',')))
+        previous = rects.copy()
+        for key, members in [('i','abc'), ('o','ip'), ('s','xy')]:
+            x, y, w, h = zip(*(rects[k] for k in members))
+            live = (min(x), min(y), max(a+b for a,b in zip(x,w))-min(x),
+                    max(a+b for a,b in zip(y,h))-min(y))
+            if rects[key] != frozen.get(key, live):
+                raise ValueError('review nested bounds '+label+' '+key)
+            rects[key] = live
+        live_geometry = ';'.join(f'{k}:{x},{y}:{w},{h}' for k,(x,y,w,h) in rects.items())
+        native.append('\t'.join(('nested',label,live_geometry,dirty,undo,redo,ids,group)))
+    return native
+
+
 def verify_history(rows):
     """Check ordered selection, history flags and geometry at every operation."""
     steps = ('pick-cab width pick-b undo pick-a redo pick-bc height open pick-xyz width '
@@ -442,6 +496,7 @@ def main():
     parser.add_argument('--exe', type=Path, default=Path('C:/dev/FairyGUI-Editor/FairyGUI-Editor.exe'))
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--table', choices=('regular', 'touching'), help='table dialog and row packing')
+    mode.add_argument('--nested', action='store_true', help='nested group bounds and cross-group history')
     mode.add_argument('--history', action='store_true', help='reselection, multiple undo and group scope')
     mode.add_argument('--follow-up', action='store_true', help='equalize immediately after undo/redo')
     mode.add_argument('--bounds', action='store_true', help='exchange and restricted dimensions')
@@ -467,6 +522,8 @@ def main():
     xml = PLAIN_PANEL if args.layout else GROUP_PANEL if args.groups else PANEL
     if args.table:
         xml = TABLE_TOUCHING if args.table == 'touching' else TABLE_PANEL
+    elif args.nested:
+        xml = NESTED_PANEL
     elif args.history:
         xml = HISTORY_PANEL
     elif args.bounds or args.follow_up:
@@ -489,9 +546,11 @@ def main():
     if args.table:
         probe = 'parity_table.lua'
         code += 'local TOUCHING=' + str(args.table == 'touching').lower() + '\n'
-    elif args.spacing or args.bounds or args.follow_up or args.history:
+    elif args.spacing or args.bounds or args.follow_up or args.history or args.nested:
         probe = 'parity_spacing.lua'
-        code += 'local HISTORY=' + str(args.history).lower() + '\n'
+        code += 'local HISTORY=' + str(args.history or args.nested).lower() + '\n'
+        if args.nested:
+            code += 'local NESTED={' + ','.join(map(json.dumps, NESTED_STEPS)) + '}\n'
         code += 'local BOUNDS=' + str(args.bounds or args.follow_up).lower() + '\n'
         code += 'local FOLLOW_UP=' + str(args.follow_up).lower() + '\n'
     elif args.mixed_edits:
@@ -508,7 +567,7 @@ def main():
     code += (ROOT / 'scripts' / probe).read_text(encoding='utf-8')
     (dest / 'main.lua').write_text(code, encoding='utf-8')
     proc = subprocess.Popen([args.exe, fairy, '-logFile', work / 'editor.log'])
-    if proc.wait(timeout=40 if args.triple or args.bounds or args.follow_up else 26):
+    if proc.wait(timeout=40 if args.triple or args.bounds or args.follow_up or args.nested else 26):
         raise RuntimeError('editor failed')
     rows = output.read_text(encoding='utf-8-sig').splitlines()
     print('\n'.join(rows[-20:]))
@@ -516,6 +575,9 @@ def main():
         raise ValueError('fixture changed')
     if args.table:
         verify_table(rows, args.table == 'touching')
+        return
+    if args.nested:
+        verify_nested(rows)
         return
     if args.history:
         verify_history(rows)

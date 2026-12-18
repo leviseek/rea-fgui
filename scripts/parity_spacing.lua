@@ -70,6 +70,7 @@ later(function()
                     steps[#steps+1]=step
                 end
             end
+            if NESTED then steps=NESTED end
             local function run(i)
                 local action=steps[i]
                 if not action then log('PASS') CS.UnityEngine.Application.Quit() return end
@@ -77,13 +78,19 @@ later(function()
                 if order then
                     doc:UnselectAll()
                     for id in order:gmatch('.') do doc:SelectObject(assert(root:GetChildById(id)),false,false) end
-                elseif action=='open' then doc:OpenGroup(assert(root:GetChildById('g')))
+                elseif action=='open' or action:match('^open%-') then
+                    doc:OpenGroup(assert(root:GetChildById(action:match('^open%-(.+)$') or 'g')))
+                elseif action=='wait' then
+                    CS.FairyGUI.GTween.DelayedCall(1):OnComplete(function()
+                        later(function() snapshot(i..'-wait') run(i+1) end)
+                    end)
+                    return
                 elseif action=='close' then doc:CloseGroup(1)
                 elseif action=='undo' then assert(doc.history:Undo(),i)
                 elseif action=='redo' then assert(doc.history:Redo(),i)
                 else clickSize(action) end
                 local function nextStep()
-                    if action=='close' then assert(not doc.openedGroup,'group still open') end
+                    if action=='close' and not NESTED then assert(not doc.openedGroup,'group still open') end
                     snapshot(i..'-'..action)
                     run(i+1)
                 end

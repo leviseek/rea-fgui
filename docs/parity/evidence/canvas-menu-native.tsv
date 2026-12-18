@@ -1,0 +1,9 @@
+menu	blank	other	-	000010
+menu	single	other	base	110111
+menu	multi	base,other	base,other	110111
+menu	locked-only	other	-	000010
+menu	mixed	base,cover	base,cover	000011
+menu	through	other	base	110111
+menu	copied	base	base	111111
+menu	copied-empty	other	-	001010
+menu	copied-mixed	base,cover	base,cover	001011

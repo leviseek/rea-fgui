@@ -1,3 +1,7 @@
+## 画布右键菜单状态（8006cd6 工作区）
+
+[官方菜单](evidence/canvas-menu-official.tsv) 与 [原生菜单](evidence/canvas-menu-native.tsv) 九组选择一致，六项命令合计 54 个状态，48 个一致。仅 mixed、copied-mixed 的剪切、复制、删除不同：右键已选的普通对象时，选区中还包含锁定对象；官方显示可用，原生保留整组保护。POINTER-CONTEXT-STATE 记为 DIFFERENT。未执行官方剪切或删除。
+
 ## 闭合组与多选右键（e2f6b85 工作区）
 
 [官方进程内点击](evidence/group-clicks-official.tsv)和[原生窗口](evidence/group-clicks-native.tsv)八组最终选区成员与弹窗状态一致。闭合组已在多选中时，右键任一成员保留多选；右键未选组只选该组，右键空白清空。POINTER-CONTEXT-GROUP 在此范围内为 MATCH。

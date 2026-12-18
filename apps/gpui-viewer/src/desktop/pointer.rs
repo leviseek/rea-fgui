@@ -348,7 +348,7 @@ impl Editor {
         }
         self.canvas_command(key, window, cx);
     }
-    fn canvas_commands(&self) -> Vec<(&'static str, &'static str, &'static str, bool)> {
+    pub(super) fn canvas_commands(&self) -> Vec<(&'static str, &'static str, &'static str, bool)> {
         let selected = self.ws.doc().is_some_and(|d| !d.selection().is_empty());
         let selection = self.ws.doc().map(|d| d.selection()).unwrap_or_default();
         let count = selection.len();

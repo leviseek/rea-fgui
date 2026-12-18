@@ -35,7 +35,17 @@ later(function()
         log('version',CS.UnityEngine.Application.version)
         local stage=CS.FairyGUI.Stage.inst
         local cover=root:GetChildById('cover')
-        local cases=GROUPS and {
+        local cases=MENUS and {
+            {'blank',175,25,false,{'other'}},
+            {'single',20,30,false,{'other'}},
+            {'multi',20,30,false,{'base','other'}},
+            {'locked-only',95,35,true,{'other'}},
+            {'mixed',20,30,true,{'base','cover'}},
+            {'through',55,35,true,{'other'}},
+            {'copied',20,30,true,{'base'}},
+            {'copied-empty',175,25,true,{'other'}},
+            {'copied-mixed',20,30,true,{'base','cover'}},
+        } or GROUPS and {
             {'left',30,35,0,{'other'}},
             {'right',85,35,1,{'other'}},
             {'selected',85,35,1,{'pair'}},
@@ -59,16 +69,20 @@ later(function()
         local function measure(i)
             local c=cases[i]
             if not c then log('PASS') CS.UnityEngine.Application.Quit() return end
-            if not GROUPS then cover.locked=c[5] end
+            local button=MENUS and 1 or c[4]
+            local locked=c[5]
+            if MENUS then locked=c[4] end
+            if not GROUPS then cover.locked=locked end
             doc:UnselectAll()
-            local initial=GROUPS and c[5] or {'other'}
+            local initial=(GROUPS or MENUS) and c[5] or {'other'}
             for _,id in ipairs(initial) do
                 doc:SelectObject(assert(root:GetChildById(id)),false,false)
             end
+            if MENUS and c[1]=='copied' then doc:CopySelection() end
             later(function()
                 local before=selected()
                 assert(before==table.concat(initial,','))
-                assert(GROUPS or cover.locked==c[5])
+                assert(GROUPS or cover.locked==locked)
                 local pos=root.displayObject:LocalToGlobal(CS.UnityEngine.Vector2(c[2],c[3]))
                 local hit=assert(stage:HitTest(pos,true),'empty stage')
                 local node,owner=hit,'-'
@@ -79,17 +93,29 @@ later(function()
                     end
                     node=node.parent
                 end
-                local ev=mouseEvent(pos,c[4])
+                local ev=mouseEvent(pos,button)
                 assert(not ev.ctrl and not ev.shift and not ev.alt,'unexpected modifier')
                 assert(not App.groot.hasAnyPopup,'popup still open')
                 hit:BubbleEvent('onTouchBegin',ev)
                 local down=selected()
                 hit:BubbleEvent('onTouchEnd',ev)
-                hit:BubbleEvent(c[4]==0 and 'onClick' or 'onRightClick',ev)
+                hit:BubbleEvent(button==0 and 'onClick' or 'onRightClick',ev)
                 later(function()
-                    log(GROUPS and 'group' or 'click',c[1],c[2],c[3],
-                        GROUPS and before or c[5],ev.button,owner,down,selected(),
-                        App.groot.hasAnyPopup,doc.isModified)
+                    if MENUS then
+                        assert(App.groot.hasAnyPopup and not doc.isModified)
+                        local popup=App.groot:GetChildAt(App.groot.numChildren-1)
+                        local list=assert(popup:GetChild('list'))
+                        local state={}
+                        for _,key in ipairs({'cut','copy','paste','delete','selectAll','unselectAll'}) do
+                            local command=assert(list:GetChild(key),key)
+                            state[#state+1]=command.grayed and '0' or '1'
+                        end
+                        log('menu',c[1],before,selected(),table.concat(state))
+                    else
+                        log(GROUPS and 'group' or 'click',c[1],c[2],c[3],
+                            GROUPS and before or c[5],ev.button,owner,down,selected(),
+                            App.groot.hasAnyPopup,doc.isModified)
+                    end
                     App.groot:HidePopup()
                     measure(i+1)
                 end)

@@ -122,7 +122,7 @@ POINTER-RESIZE | 八向缩放手柄悬停与拖动 | PARTIAL | E3/E3 | evidence/
 POINTER-RESIZE-INHERITED | 跨包组件缺省尺寸缩放 | PARTIAL | E3/E3 | evidence/resize-inherited-official.tsv | evidence/resize-inherited-native.txt |
 POINTER-CONTEXT-LOCK | 锁定层下的画布命中 | MATCH | E4/E4 | evidence/overlap-clicks.tsv | evidence/overlap-native.tsv | 官方用 Stage.HitTest 确定事件目标，右键按下仍保留旧选区，最终选区在派发后读取。按下瞬间未作双端比对。
 POINTER-CONTEXT-GROUP | 组合成员鼠标命中 | MATCH | E4/E4 | evidence/group-clicks-official.tsv | evidence/group-clicks-native.tsv | 两种多选顺序均覆盖，官方记录按下与最终状态；原生选区按图层顺序列出。
-POINTER-CONTEXT-STATE | 锁定对象菜单动态置灰 | PARTIAL | E3/E3 | evidence/context-official.tsv | evidence/context-native.txt |
+POINTER-CONTEXT-STATE | 锁定对象菜单动态置灰 | DIFFERENT | E4/E4 | evidence/canvas-menu-official.tsv | evidence/canvas-menu-native.tsv | 位序：剪切、复制、粘贴、删除、全选、取消全选。1 为可用；两端初始粘贴均不可用。
 POINTER-EXCHANGE | 双选右键交换位置 | PARTIAL | E3/E3 | evidence/exchange-official.tsv | evidence/exchange-native.txt |
 POINTER-REPLACE | 右键替换组件实例 | PARTIAL | E3/E3 | evidence/replace-official.tsv | evidence/replace-native.txt |
 POINTER-REPLACE-PACKAGE | 替换元件时切换包引用 | PARTIAL | E3/E3 | evidence/replace-official.tsv | evidence/replace-native.txt |

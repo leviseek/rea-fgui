@@ -864,6 +864,33 @@ P05:28=发布当前包 208=仅发布定义'''
                 test_refs='closed_group_click_window; context_targets_window',
                 gap='限单层闭合组的进程内单击；不比较主选对象、选择顺序或菜单项状态',
                 notes='两种多选顺序均覆盖，官方记录按下与最终状态；原生选区按图层顺序列出。')
+    from gpui_parity_overlap import verify_menus
+    menu_ref='evidence/canvas-menu-official.tsv'
+    menu_native='evidence/canvas-menu-native.tsv'
+    menu_rows=read(OUT/menu_ref).splitlines()
+    verify_menus(menu_rows)
+    # Both archived sessions started with paste disabled. A fresh capture may
+    # have inherited clipboard data, so require a matched baseline here.
+    if menu_rows[1].split('\t')[-1][2]!='0':
+        raise ValueError('use a paired capture with paste initially unavailable')
+    paired_menus=[]
+    for line in menu_rows[1:-1]:
+        _,step,before,selected,bits=line.split('\t')
+        if step in ('mixed','copied-mixed'):
+            # Keep lock protection on cut, copy and delete, even after copying.
+            bits='00'+bits[2]+'0'+bits[4:]
+        paired_menus.append('\t'.join(('menu',step,before,selected,bits)))
+    if read(OUT/menu_native).splitlines()!=paired_menus:
+        raise ValueError('review canvas menu enablement or lock protection')
+    menu_state=next(row for row in tables['features'] if row['id']=='POINTER-CONTEXT-STATE')
+    menu_state.update(status='DIFFERENT',model_status='DIFFERENT',official_level='E4',native_level='E4',
+                official_evidence=menu_ref,native_evidence=menu_native,official_version='6.1.4',
+                steps='运行 gpui_parity_overlap.py --menus，在同一隔离工程运行 menu_states_window',
+                expected='右键普通层且混选锁定层时，官方剪切、复制和删除均可用；复制后粘贴可用',
+                actual='九组中七组完全一致；两组混选保留锁定保护，禁用剪切、复制和删除，粘贴状态一致',
+                test_refs='menu_states_window; context_targets_window',
+                gap='有意保留混合选区锁定保护。只对照六项菜单可用状态，未执行官方剪切或删除',
+                notes='位序：剪切、复制、粘贴、删除、全选、取消全选。1 为可用；两端初始粘贴均不可用。')
     exchange_ref='evidence/exchange-official.tsv'
     exchange_capture='evidence/exchange-native.txt'
     exchanged=read(OUT/exchange_ref).splitlines()

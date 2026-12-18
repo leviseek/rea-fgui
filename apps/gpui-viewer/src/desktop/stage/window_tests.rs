@@ -8064,6 +8064,110 @@ async fn resize_inherited_window(cx: &mut gpui::TestAppContext) {
 
 #[gpui::test]
 #[ignore = "requires isolated overlap fixture and Builder UI"]
+async fn menu_states_window(cx: &mut gpui::TestAppContext) {
+    let root = std::path::PathBuf::from(std::env::var_os("REA_PARITY_OVERLAP").unwrap());
+    assert!(root.join("overlap.tsv").is_file());
+    let project = fgui_model::Project::open(&root).unwrap();
+    let (editor, cx) = cx.add_window_view(|w, cx| {
+        let mut v = Editor::new(Workspace::editor(project), w, cx);
+        let i = v.ws.entries.iter().position(|e| e.id == "pstgu6v").unwrap();
+        v.ws.open(i).unwrap();
+        v.ws.clear_selection();
+        v
+    });
+    cx.simulate_resize(size(px(1320.), px(800.)));
+    cx.run_until_parked();
+    for (step, x, y, locked, initial) in [
+        ("blank", 175., 25., false, "other"),
+        ("single", 20., 30., false, "other"),
+        ("multi", 20., 30., false, "base,other"),
+        ("locked-only", 95., 35., true, "other"),
+        ("mixed", 20., 30., true, "base,cover"),
+        ("through", 55., 35., true, "other"),
+        ("copied", 20., 30., true, "base"),
+        ("copied-empty", 175., 25., true, "other"),
+        ("copied-mixed", 20., 30., true, "base,cover"),
+    ] {
+        editor.update_in(cx, |v, w, cx| {
+            let doc = v.ws.doc().unwrap();
+            let row = doc.elements.iter().position(|n| n.id == "cover").unwrap();
+            if doc.elements[row]
+                .attrs
+                .get("locked")
+                .is_some_and(|v| v == "true")
+                != locked
+            {
+                v.ws.toggle_layer(row, "locked").unwrap();
+            }
+            v.ws.clear_selection();
+            for id in initial.split(',') {
+                let index =
+                    v.ws.doc()
+                        .unwrap()
+                        .elements
+                        .iter()
+                        .filter(|el| el.depth == 1)
+                        .position(|el| el.id == id)
+                        .unwrap();
+                v.ws.toggle_selection(index);
+            }
+            if step == "copied" {
+                v.ws.copy_selection().unwrap();
+            }
+            w.focus(&v.canvas_focus);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let point = editor.read_with(cx, |v, _| {
+            v.preview.stage.transform().rect([x, y, 0., 0.]).origin
+        });
+        cx.simulate_mouse_move(point, None, Modifiers::default());
+        cx.simulate_mouse_down(point, MouseButton::Right, Modifiers::default());
+        cx.simulate_mouse_up(point, MouseButton::Right, Modifiers::default());
+        cx.run_until_parked();
+        editor.read_with(cx, |v, _| {
+            assert!(v.popup.is_some());
+            let doc = v.ws.doc().unwrap();
+            let ids = doc
+                .selection()
+                .into_iter()
+                .map(|i| doc.elements[doc.row(i).unwrap()].id.as_str())
+                .collect::<Vec<_>>();
+            let selected = if ids.is_empty() {
+                "-".to_owned()
+            } else {
+                ids.join(",")
+            };
+            let rows = v.canvas_commands();
+            let bits: String = ["cut", "copy", "paste", "delete", "all", "clear"]
+                .into_iter()
+                .map(|key| {
+                    if rows.iter().find(|r| r.0 == key).unwrap().3 {
+                        '1'
+                    } else {
+                        '0'
+                    }
+                })
+                .collect();
+            let expected = match step {
+                "blank" | "locked-only" => ("-", "000010"),
+                "single" | "through" => ("base", "110111"),
+                "multi" => ("base,other", "110111"),
+                "mixed" => ("base,cover", "000011"),
+                "copied" => ("base", "111111"),
+                "copied-empty" => ("-", "001010"),
+                "copied-mixed" => ("base,cover", "001011"),
+                _ => unreachable!(),
+            };
+            assert_eq!((selected.as_str(), bits.as_str()), expected, "{step}");
+            println!("menu\t{step}\t{initial}\t{selected}\t{bits}");
+        });
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+    }
+}
+#[gpui::test]
+#[ignore = "requires isolated overlap fixture and Builder UI"]
 async fn closed_group_click_window(cx: &mut gpui::TestAppContext) {
     let root = std::path::PathBuf::from(std::env::var_os("REA_PARITY_OVERLAP").unwrap());
     assert!(root.join("overlap.tsv").is_file());

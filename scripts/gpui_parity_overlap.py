@@ -66,11 +66,35 @@ def verify_clicks(rows):
         raise ValueError('review click targets, selections, popup or dirty state')
 
 
+def verify_menus(rows):
+    """Enabled bits: cut, copy, paste, delete, select all, clear selection."""
+    if len(rows) != 11 or rows[0] != 'version\t6.1.4' or rows[-1] != 'PASS':
+        raise ValueError('incomplete canvas menu capture')
+    # An earlier editor process may already have left compatible clipboard data.
+    initial = rows[1].split('\t')[-1][2:3]
+    if initial not in ('0', '1'):
+        raise ValueError('missing initial paste state')
+    expected = [
+        f'menu\tblank\tother\t-\t00{initial}010',
+        f'menu\tsingle\tother\tbase\t11{initial}111',
+        f'menu\tmulti\tbase,other\tbase,other\t11{initial}111',
+        f'menu\tlocked-only\tother\t-\t00{initial}010',
+        f'menu\tmixed\tbase,cover\tbase,cover\t11{initial}111',
+        f'menu\tthrough\tother\tbase\t11{initial}111',
+        'menu\tcopied\tbase\tbase\t111111',
+        'menu\tcopied-empty\tother\t-\t001010',
+        'menu\tcopied-mixed\tbase,cover\tbase,cover\t111111',
+    ]
+    if rows[1:-1] != expected:
+        raise ValueError('review canvas menu availability and selected objects')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--ui', type=Path, default=Path('D:/ai-work/fgui-agent/FairyGUI-Editor/ui'))
     parser.add_argument('--exe', type=Path, default=Path('C:/dev/FairyGUI-Editor/FairyGUI-Editor.exe'))
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--menus', action='store_true', help='compare canvas menu command states')
     mode.add_argument('--groups', action='store_true', help='test closed groups and prior selections')
     mode.add_argument('--clicks', action='store_true',
                         help='dispatch mouse events to Stage.HitTest targets and read selections')
@@ -92,8 +116,9 @@ def main():
     output = work / 'overlap.tsv'
     code = 'local OUTPUT=' + json.dumps(output.as_posix(), ensure_ascii=False) + '\n'
     code += PLUGIN.split('local function probe()')[0]
-    probe = 'parity_overlap_clicks.lua' if args.clicks or args.groups else 'parity_overlap.lua'
+    probe = 'parity_overlap_clicks.lua' if args.clicks or args.groups or args.menus else 'parity_overlap.lua'
     code += 'local GROUPS=' + str(args.groups).lower() + '\n'
+    code += 'local MENUS=' + str(args.menus).lower() + '\n'
     code += (ROOT / 'scripts' / probe).read_text(encoding='utf-8')
     (dest / 'main.lua').write_text(code, encoding='utf-8')
     proc = subprocess.Popen([args.exe, fairy, '-logFile', work / 'editor.log'])
@@ -103,6 +128,9 @@ def main():
     print('\n'.join(rows[-20:]))
     if panel.read_bytes() != fixture:
         raise ValueError('fixture changed')
+    if args.menus:
+        verify_menus(rows)
+        return
     if args.groups:
         verify_group_clicks(rows)
         return

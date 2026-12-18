@@ -63,8 +63,8 @@ SWEEP-SELECTION | 首次同步选区数量 | DIFFERENT | E4/E4 | evidence/sweep-
 SWEEP-DIRTY | 初始脏标记 | MATCH | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
 SWEEP-ROOT | 根组件宽高 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
 SWEEP-ORDER | 子对象 ID 顺序 | MATCH | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
-SWEEP-XY | 子对象坐标 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
-SWEEP-WH | 子对象宽高 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
+SWEEP-XY | 子对象坐标 | MATCH | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-xy.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
+SWEEP-WH | 子对象宽高 | MATCH | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-xy.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
 SIZE-COMPONENT-WIDTH | 组件省略尺寸：宽度 | MATCH | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-inherited.tsv | SWEEP-WH 子项，样本可交叠；不计作新增差异对象
 SIZE-COMPONENT-HEIGHT | 组件省略尺寸：高度 | MATCH | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-inherited.tsv | SWEEP-WH 子项，样本可交叠；不计作新增差异对象
 SIZE-PNG-WIDTH | 位图省略尺寸：宽度 | MATCH | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-inherited.tsv | SWEEP-WH 子项，样本可交叠；不计作新增差异对象

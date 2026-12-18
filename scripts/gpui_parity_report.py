@@ -245,6 +245,15 @@ P05:28=发布当前包 208=仅发布定义'''
             if int(doc[2])!=len(rows):raise ValueError('truncated '+url)
         return documents
     official=sweep('official');gpui=sweep('native')
+    current=sweep('xy')
+    if current.keys()!=official.keys():raise ValueError('coordinate sweep document mismatch')
+    for url,(_,expected) in official.items():
+        observed=current[url][1]
+        if len(observed)!=len(expected) or any(
+                left[2:4]!=right[2:4] or 'nil' in right[4:] or
+                list(map(float,left[4:]))!=list(map(float,right[4:]))
+                for left,right in zip(expected,observed)):
+            raise ValueError('review child positions and sizes: '+url)
     resources={'ui://'+r['uid']:r for r in tables['windows']}
     if not official.keys()==gpui.keys()==resources.keys():raise ValueError('resource set mismatch')
     totals=Counter(); summary=[]
@@ -267,6 +276,10 @@ P05:28=发布当前包 208=仅发布定义'''
         state='DIFFERENT' if totals[key] else 'MATCH'
         atom('SWEEP-'+key.upper(),'F13',title,'Builder / Basic / Test','evidence/sweep-official.tsv','运行 gpui_parity_sweep.py，按 URL 和子对象顺序比较 '+title,'同样本应逐值相同',f'{count} 项中的 {totals[key]} 项不同','仅指同步模型读取，见 sweep.md',source(ws+'/tests.rs','fn parity_component_sweep('),state,'P1','E4','E4','parity_component_sweep')
         tables['features'][-1].update(native_evidence='evidence/sweep-native.tsv',model_status=state,submodule='跨组件模型查询',object_type='Component',impact='插件读取和布局',notes='样本按资源登记枚举')
+        if key in ('xy','wh'):
+            tables['features'][-1].update(status='MATCH',model_status='MATCH',native_evidence='evidence/sweep-xy.tsv',
+                actual=f'本轮 {count} 个直接子项逐项一致，历史基线 {totals[key]} 项不同',
+                gap='仅限本批打开后同步回读，见 sweep.md；不外推嵌套组、复杂关联或像素')
     files['inherited-size.md']=dimensions(assets,tables,official,gpui,table)
     from gpui_parity_stable_sizes import verify_samples
     stable_ref='evidence/stable-sizes.tsv'
@@ -411,6 +424,10 @@ P05:28=发布当前包 208=仅发布定义'''
         r.update(category=category,tag=n['tag'],kind=n['kind'],name=n['name'],xml_size=n['size'],xml_xy=n['xy'],auto_size=n['auto_size'],relations=n['relations'],gears=n['gears'])
     files['geometry.md']='# 尺寸和坐标的差异样本\n\n按源组件标签分组。统计的是同步 API 回读，坐标和宽高差异可重叠。省略 size 与 nil 之间的关联不等于根因已确认。\n\n'+table(['标签','配对总数','坐标差异','宽高差异','宽高差异中省略 size','原生缺宽高'],[(tag,v['all'],v['xy'],v['wh'],v['omitted'],v['nil']) for tag,v in sorted(aggregates.items(),key=lambda x:-x[1]['wh'])])+'\n## 根组件尺寸差异\n\n'+table(['组件','源 XML','官方','原生'],roots)+'\n## 按子项分类（互斥）\n\n'+table(['分类','数量'],categories.most_common())+f'\n共涉及 {len(affected)} 个组件。优先复验以下组件，并记录首帧、稳定后、保存重开三个时点。\n\n'+table(['组件','差异子项'],affected.most_common(12))+'\n## 全部差异\n\n'+table(['组件','ID','类型','名称','XML size','官方 x,y,w,h','原生 x,y,w,h'],[(x['source'],x['node'],x['tag'],x['name'],x['xml_size'] or '省略',','.join(x['official']),','.join(x['native'])) for x in tables['geometry']])
     files['sweep.md']=f'''# 官方 UI 工程双端逐组件回读
+
+**当前复测**：[原生坐标与尺寸](evidence/sweep-xy.tsv) 与 [官方](evidence/sweep-official.tsv) 的 288 个文档、2687 个直接子项逐项比对，顺序、坐标及宽高均一致。原有 15 个坐标差异包括受控组及 8 个成员的纵向位移、6 个按钮关联对象的横向位移。详见[尺寸复验](size-cases.md)。
+
+## 首次采集的历史基线
 
 {len(resources)} 个文档，官方 {totals['children']} 个直接子项，按 ID 顺序成功配对 {totals['compared']} 个。初始选区数量差异 {totals['selection']} 个文档；脏标记差异 {totals['dirty']}；根尺寸差异 {totals['root']}；子项顺序或数量差异 {totals['order']}。直接子项坐标差异 {totals['xy']}，宽高差异 {totals['wh']}，其中原生宽高含 nil 的子项 {totals['nil']}。数值按精确相等比较，未施加像素容差。只测打开后同步 API 返回，不推断画布、点击或重开表现。
 

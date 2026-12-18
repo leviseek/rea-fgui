@@ -1,3 +1,7 @@
+## 坐标与尺寸联合复测
+
+运行 `python scripts/gpui_parity_sweep.py`，先核对新 official.tsv 与归档官方记录的子项顺序、ID、坐标和宽高，再将 native.tsv 以 LF 归档为 evidence/sweep-xy.tsv。审计逐文档比对索引、ID 与四个数值，不设像素容差。原始 sweep-native.tsv 和 geometry.jsonl 继续记录历史基线。原生测试 plugin_group_gear_coordinates_follow_page_without_writes 覆盖切页、默认值和无效绑定；plugin_button_title_and_width_relation_are_read_only 覆盖单级关联和百分比回退。
+
 ## 控制器初始页和尺寸回读
 
 运行 `python scripts/gpui_parity_pages.py`，仅在新隔离副本逐文档打开并读取选中索引，确认未标脏后关闭。verified.tsv 归档为 evidence/controller-pages.tsv；page 列依次为 URL、控制器索引、名称、实际页索引、首个页面 ID、XML selected（缺省为 -）、实际页面 ID。再运行 gpui_parity_sweep.py，核对官方基线后归档 native.tsv 为 evidence/sweep-pages.tsv。执行 `python scripts/gpui_parity_regression.py --native docs/parity/evidence/sweep-pages.tsv` 应返回 0。

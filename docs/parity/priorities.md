@@ -121,8 +121,8 @@ P1 | MATCH | SWEEP-DIRTY | 初始脏标记 | 仅指同步模型读取，见 swee
 P1 | MATCH | SWEEP-ORDER | 子对象 ID 顺序 | 仅指同步模型读取，见 sweep.md
 P1 | DIFFERENT | SWEEP-ROOT | 根组件宽高 | 仅指同步模型读取，见 sweep.md
 P1 | DIFFERENT | SWEEP-SELECTION | 首次同步选区数量 | 仅指同步模型读取，见 sweep.md
-P1 | DIFFERENT | SWEEP-WH | 子对象宽高 | 仅指同步模型读取，见 sweep.md
-P1 | DIFFERENT | SWEEP-XY | 子对象坐标 | 仅指同步模型读取，见 sweep.md
+P1 | MATCH | SWEEP-WH | 子对象宽高 | 仅限本批打开后同步回读，见 sweep.md；不外推嵌套组、复杂关联或像素
+P1 | MATCH | SWEEP-XY | 子对象坐标 | 仅限本批打开后同步回读，见 sweep.md；不外推嵌套组、复杂关联或像素
 P1 | UNKNOWN | BIND-0002 | CTRL+C 复制 | 官方编辑菜单已验，未验证按键分发
 P1 | UNKNOWN | BIND-0003 | CTRL+V 粘贴 | 官方编辑菜单已验，未验证按键分发
 P1 | UNKNOWN | BIND-0004 | CTRL+X 剪切 | 原生样本已验证；待官方同操作对照

@@ -543,12 +543,47 @@ fn lua_batch(ws: &mut Workspace, source: &str, command: &str) -> Result<(), Stri
 
 #[cfg(feature = "desktop")]
 #[test]
+fn plugin_group_gear_coordinates_follow_page_without_writes() {
+    let (_tmp, mut ws) = p0_panel(
+        r#"<component size="200,120"><controller name="mode" pages="7,On,9,Off" selected="9"/><displayList>
+    <graph id="child" xy="12,31" size="10,10" group="g"/>
+    <group id="g" xy="10,30" size="40,20" advanced="true"><gearXY controller="mode" pages="7" values="17,-10" default="10,30"/></group>
+    <graph id="bad" xy="8,9" size="5,5"><gearXY controller="missing" pages="7" values="2,2" default="1,1"/></graph>
+    </displayList></component>"#,
+    );
+    let path = ws.doc().unwrap().path.clone();
+    let before = fs::read(&path).unwrap();
+    for (page, x, y) in [("7", 17, -10), ("9", 10, 30), ("7", 17, -10)] {
+        if ws.doc().unwrap().pages["mode"] != page {
+            ws.switch_page("mode", page).unwrap();
+        }
+        let script = format!(
+            r#"local root=App.docView.activeDoc.content
+        local child,g,bad=root:GetChildAt(0),root:GetChildAt(1),root:GetChildAt(2)
+        assert(g.x=={x} and g.y=={y})
+        assert(child.x=={x}+2 and child.y=={y}+1)
+        assert(bad.x==8 and bad.y==9)"#
+        );
+        let mut session = ws.plugin_session();
+        plugin_host::Plugin::load_with(&script, Some(&mut session)).unwrap();
+        session.commit().unwrap();
+    }
+    assert!(!ws.any_dirty());
+    assert_eq!(before, fs::read(path).unwrap());
+}
+#[cfg(feature = "desktop")]
+#[test]
 fn plugin_button_title_and_width_relation_are_read_only() {
     let (tmp, mut ws) = p0_panel(
         r#"<component size="200,120"><displayList>
     <component id="button" name="btn" src="b1" xy="0,0" size="49,24"><Button title="A"/></component>
     <graph id="line" xy="0,23" size="48,1"><relation target="button" sidePair="width-width"/></graph>
     <graph id="pct" xy="0,23" size="48,1"><relation target="button" sidePair="width-width%"/></graph>
+    <graph id="left" xy="60,7" size="8,8"><relation target="button" sidePair="left-right"/></graph>
+    <graph id="right" xy="62,8" size="8,8"><relation target="button" sidePair="right-right"/></graph>
+    <graph id="percent" xy="64,9" size="8,8"><relation target="button" sidePair="left-right%"/></graph>
+    <text id="label" xy="10,40" size="12,19" fontSize="12" text="A"/>
+    <graph id="tip" xy="25,40" size="8,8"><relation target="label" sidePair="left-right"/></graph>
     </displayList></component>"#,
     );
     fs::write(tmp.path().join("assets/Basic/Panel/B.xml"),r#"<component size="16,24" extention="Button"><displayList><text id="t" name="title" xy="0,0" size="10,18" fontSize="12" text=""/></displayList><relation target="t" sidePair="width-width"/></component>"#).unwrap();
@@ -559,7 +594,11 @@ fn plugin_button_title_and_width_relation_are_read_only() {
     local btn=root:GetChildAt(0)
     assert(btn.width==17 and btn.height==24,btn.width)
     assert(root:GetChildAt(1).width==16)
-    assert(root:GetChildAt(2).width==48)"#;
+    assert(root:GetChildAt(2).width==48)
+    assert(root:GetChildAt(3).x==28 and root:GetChildAt(3).y==7)
+    assert(root:GetChildAt(4).x==30)
+    assert(root:GetChildAt(5).x==64)
+    assert(root:GetChildAt(6).width==11 and root:GetChildAt(7).x==25)"#;
     plugin_host::Plugin::load_with(script, Some(&mut session)).unwrap();
     session.commit().unwrap();
     assert!(!ws.any_dirty());

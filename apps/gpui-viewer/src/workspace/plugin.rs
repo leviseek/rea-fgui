@@ -230,20 +230,97 @@ impl Session<'_> {
         else {
             return authored;
         };
-        let Some(page) = gear
-            .attrs
-            .get("controller")
-            .and_then(|name| doc.pages.get(name))
-        else {
-            return authored;
-        };
+        Self::active_gear_value(doc, gear).or(authored)
+    }
+    fn active_gear_value<'a>(doc: &Document, gear: &'a ElementInfo) -> Option<&'a str> {
+        let page = doc.pages.get(gear.attrs.get("controller")?)?;
         gear.attrs
             .get("pages")
             .and_then(|v| v.split(',').position(|p| p == page))
             .and_then(|i| gear.attrs.get("values")?.split('|').nth(i))
             .filter(|v| !v.is_empty())
             .or_else(|| gear.attrs.get("default").map(String::as_str))
-            .or(authored)
+    }
+    fn direct_nodes(doc: &Document, row: usize) -> impl Iterator<Item = &ElementInfo> {
+        doc.elements[row + 1..]
+            .iter()
+            .take_while(|n| n.depth > 1)
+            .filter(|n| n.depth == 2)
+    }
+    fn target_row(doc: &Document, id: &str) -> Option<usize> {
+        if id.is_empty() {
+            return None;
+        }
+        let mut rows = doc
+            .elements
+            .iter()
+            .enumerate()
+            .filter(|(_, n)| n.depth == 1 && n.id == id);
+        let (row, _) = rows.next()?;
+        rows.next().is_none().then_some(row)
+    }
+    fn gear_position(doc: &Document, row: usize) -> Option<[f64; 2]> {
+        let mut gears = Self::direct_nodes(doc, row).filter(|n| n.kind == "gearXY");
+        let gear = gears.next()?;
+        if gears.next().is_some()
+            || gear
+                .attrs
+                .get("positionsInPercent")
+                .is_some_and(|v| matches!(v.as_str(), "true" | "1"))
+        {
+            return None;
+        }
+        let raw = Self::active_gear_value(doc, gear)?;
+        pair(raw).filter(|xy| xy.iter().all(|v| v.is_finite()))
+    }
+    // Direct sibling relations use the change in the target's right edge. Only
+    // apply an unambiguous width delta; don't walk arbitrary relation chains.
+    fn width_delta(&self, doc: &Document, row: usize, sides: &[&str]) -> Option<f64> {
+        let mut links = Self::direct_nodes(doc, row).filter(|n| n.kind == "relation");
+        let link = links.next()?;
+        if links.next().is_some() || !sides.contains(&link.attrs.get("sidePair")?.as_str()) {
+            return None;
+        }
+        let target = Self::target_row(doc, link.attrs.get("target")?)?;
+        if target == row {
+            return None;
+        }
+        // Initial inline text measurement does not move right-edge followers.
+        // Button instance titles resize after the relation has been installed.
+        if sides.contains(&"left-right") && doc.elements[target].kind != "component" {
+            return None;
+        }
+        let base = pair(doc.elements[target].attrs.get("size")?)?;
+        let actual = self.read_size(doc, target, false)?;
+        Some(actual[0] - base[0])
+    }
+    fn read_xy(&self, doc: &Document, row: usize) -> Option<[f64; 2]> {
+        let el = &doc.elements[row];
+        let authored = pair(el.attrs.get("xy")?)?;
+        if Self::direct_nodes(doc, row).any(|n| n.kind == "gearXY") {
+            return Some(Self::gear_position(doc, row).unwrap_or(authored));
+        }
+        let mut xy = authored;
+        if let Some(group) = el
+            .attrs
+            .get("group")
+            .and_then(|id| Self::target_row(doc, id))
+        {
+            let parent = &doc.elements[group];
+            if parent.kind == "group" && !parent.attrs.contains_key("group") {
+                if let (Some(base), Some(current)) = (
+                    parent.attrs.get("xy").and_then(|v| pair(v)),
+                    Self::gear_position(doc, group),
+                ) {
+                    xy[0] += current[0] - base[0];
+                    xy[1] += current[1] - base[1];
+                }
+            }
+        }
+        xy[0] += self
+            .width_delta(doc, row, &["left-right", "right-right"])
+            .unwrap_or(0.);
+        Some(xy)
     }
     // Resolve only a single, direct width-width edge. Cycles, multiple constraints
     // and percentages require the full layout solver and keep the XML width.
@@ -253,12 +330,7 @@ impl Session<'_> {
             return self.inherited_size(doc, el);
         };
         let mut size = pair(raw)?;
-        let children = || {
-            doc.elements[row + 1..]
-                .iter()
-                .take_while(|n| n.depth > 1)
-                .filter(|n| n.depth == 2)
-        };
+        let children = || Self::direct_nodes(doc, row);
         if children().any(|n| matches!(n.kind.as_str(), "gearSize" | "gearFontSize")) {
             return Some(size);
         }
@@ -284,32 +356,8 @@ impl Session<'_> {
             }
         }
         if follow && matches!(el.kind.as_str(), "component" | "graph") {
-            let mut relations = children().filter(|n| n.kind == "relation");
-            if let Some(link) = relations.next().filter(|n| {
-                relations.next().is_none()
-                    && n.attrs.get("sidePair").is_some_and(|v| v == "width-width")
-            }) {
-                if let Some(id) = link
-                    .attrs
-                    .get("target")
-                    .filter(|id| !id.is_empty() && **id != el.id)
-                {
-                    let mut targets = doc
-                        .elements
-                        .iter()
-                        .enumerate()
-                        .filter(|(_, n)| n.depth == 1 && n.id == *id);
-                    if let Some((index, target)) =
-                        targets.next().filter(|_| targets.next().is_none())
-                    {
-                        if let (Some(base), Some(current)) = (
-                            target.attrs.get("size").and_then(|v| pair(v)),
-                            self.read_size(doc, index, false),
-                        ) {
-                            size[0] = (size[0] + current[0] - base[0]).max(0.);
-                        }
-                    }
-                }
+            if let Some(delta) = self.width_delta(doc, row, &["width-width"]) {
+                size[0] = (size[0] + delta).max(0.);
             }
         }
         Some(size)
@@ -607,7 +655,7 @@ impl EditorApi for Session<'_> {
                             .is_some_and(|s| matches!(s.as_str(), "1" | "true")),
                     )?;
                 }
-                if let Some([x, y]) = e.attrs.get("xy").and_then(|s| pair(s)) {
+                if let Some([x, y]) = self.read_xy(doc, row) {
                     obj.set("x", x)?;
                     obj.set("y", y)?;
                 }

@@ -416,51 +416,74 @@ impl Workspace {
     pub fn layer(&mut self, forward: bool) -> Result<(), String> {
         self.move_layer(forward, false)
     }
-    pub fn move_layer(&mut self, forward: bool, to_edge: bool) -> Result<(), String> {
+    // Step past one unselected neighbour per run, or stably partition at an edge.
+    // Keep group-external slots untouched, just as for drag reordering.
+    fn layer_plan(
+        &self,
+        forward: bool,
+        to_edge: bool,
+    ) -> Result<(Vec<usize>, Vec<String>), String> {
         let doc = self.doc().ok_or("未打开组件")?;
         let selected = self.structure_selection()?;
-        let [(display, _)] = selected.as_slice() else {
-            return Err("调层需要单选".into());
-        };
-        let source_row = doc.row(*display).ok_or("找不到图层")?;
-        let opened = doc.opened_group().map(str::to_owned);
-        let order: Vec<usize> = doc
+        let mut rows = std::collections::HashSet::new();
+        for &(index, _) in &selected {
+            let row = doc.row(index).ok_or("找不到图层")?;
+            self.reorder_layer_check(row)?;
+            rows.insert(row);
+        }
+        let mut order: Vec<usize> = doc
             .elements
             .iter()
             .enumerate()
-            .filter(|(_, e)| {
-                e.depth == 1
-                    && opened
-                        .as_deref()
-                        .is_none_or(|group| e.attrs.get("group").map(String::as_str) == Some(group))
+            .filter(|(_, n)| {
+                n.depth == 1
+                    && doc
+                        .opened_group()
+                        .is_none_or(|id| n.attrs.get("group").map(String::as_str) == Some(id))
             })
-            .map(|(row, _)| row)
+            .map(|(i, _)| i)
             .collect();
-        let pos = order
+        if rows.is_empty() || order.iter().filter(|i| rows.contains(*i)).count() != rows.len() {
+            return Err("请先选择当前层级的对象".into());
+        }
+        let ids = doc
+            .selection_order
             .iter()
-            .position(|&row| row == source_row)
-            .ok_or("找不到图层")?;
-        let target = if forward {
-            if pos + 1 < order.len() {
-                if to_edge {
-                    order.len() - 1
-                } else {
-                    pos + 1
-                }
-            } else {
-                return Err("已到图层边界".into());
-            }
-        } else if pos > 0 {
-            if to_edge {
-                0
-            } else {
-                pos - 1
-            }
-        } else {
+            .filter(|row| rows.contains(*row))
+            .map(|&row| doc.elements[row].id.clone())
+            .collect::<Vec<_>>();
+        if ids.len() != rows.len() {
+            return Err("选区已变化，请重新选择".into());
+        }
+        if forward {
+            order.reverse();
+        }
+        if !order
+            .windows(2)
+            .any(|pair| !rows.contains(&pair[0]) && rows.contains(&pair[1]))
+        {
             return Err("已到图层边界".into());
-        };
-        let target_row = order[target];
-        self.reorder_layers(&[source_row], target_row, forward)
+        }
+        if to_edge {
+            order.sort_by_key(|row| !rows.contains(row));
+        } else {
+            for i in 1..order.len() {
+                if rows.contains(&order[i]) && !rows.contains(&order[i - 1]) {
+                    order.swap(i - 1, i);
+                }
+            }
+        }
+        if forward {
+            order.reverse();
+        }
+        Ok((order, ids))
+    }
+    pub fn can_move_layers(&self, forward: bool) -> bool {
+        self.layer_plan(forward, false).is_ok()
+    }
+    pub fn move_layer(&mut self, forward: bool, to_edge: bool) -> Result<(), String> {
+        let (order, ids) = self.layer_plan(forward, to_edge)?;
+        self.apply_layer_order(order, ids)
     }
     fn reorder_layer_check(&self, row: usize) -> Result<(), String> {
         let doc = self.doc().ok_or("未打开组件")?;
@@ -595,6 +618,26 @@ impl Workspace {
         for (offset, &row) in ordered.iter().enumerate() {
             remaining.insert(slot + offset, row);
         }
+        self.apply_layer_order(remaining, source_ids)
+    }
+    fn apply_layer_order(
+        &mut self,
+        remaining: Vec<usize>,
+        source_ids: Vec<String>,
+    ) -> Result<(), String> {
+        let doc = self.doc().ok_or("未打开组件")?;
+        let order: Vec<usize> = doc
+            .elements
+            .iter()
+            .enumerate()
+            .filter_map(|(i, n)| (n.depth == 1).then_some(i))
+            .collect();
+        let opened = doc.opened_group().map(str::to_owned);
+        let in_scope = |row: usize| {
+            opened.as_deref().is_none_or(|group| {
+                doc.elements[row].attrs.get("group").map(String::as_str) == Some(group)
+            })
+        };
         let desired = if opened.is_none() {
             remaining
         } else {

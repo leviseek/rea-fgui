@@ -358,11 +358,8 @@ impl Editor {
         let group = self.ws.doc().is_some_and(|doc| doc.group_selected());
         let remove = edit && self.ws.doc().is_some_and(|d| d.can_remove_selection());
         let current = self.ws.doc().filter(|_| count == 1);
-        let order = current.map(|d| d.layer_rows("")).unwrap_or_default();
-        let position = current.and_then(|d| order.iter().position(|&(_, row)| row == d.node));
-        let movable = edit && current.is_some_and(|d| self.ws.layer_movable(d.node));
-        let up = movable && position.is_some_and(|i| i + 1 < order.len());
-        let down = movable && position.is_some_and(|i| i > 0);
+        let up = edit && self.ws.can_move_layers(true);
+        let down = edit && self.ws.can_move_layers(false);
         let lock = self.ws.selection_flag("locked");
         let show = self.ws.selection_flag("visible");
         vec![

@@ -38,11 +38,13 @@ later(function()
             doc:UnselectAll()
             local base=assert(root:GetChildById('base'))
             local upper=assert(root:GetChildById('cover'))
-            upper.locked=true
-            doc:SelectObject(base,false,false)
-            doc:SelectObject(upper,false,false)
+            upper.locked=not PLAIN
+            local first,second=base,upper
+            if REVERSE then first,second=upper,base end
+            doc:SelectObject(first,false,false)
+            doc:SelectObject(second,false,false)
             local sel=doc:GetSelection()
-            assert(sel.Count==2 and sel[0].id=='base' and sel[1].id=='cover' and upper.locked)
+            assert(sel.Count==2 and sel[0].id==first.id and sel[1].id==second.id and upper.locked==(not PLAIN))
             assert(not doc.isModified and not doc.history:CanUndo(),'unclean baseline')
             snapshot('before-'..action)
             local function settle(retries)

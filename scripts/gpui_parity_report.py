@@ -905,6 +905,17 @@ P05:28=发布当前包 208=仅发布定义'''
     actions_checked=verify_mixed_layout(read(OUT/layout_ref).splitlines())
     if read(OUT/layout_native).splitlines()!=[f'mixed-layout\t{action}\trejected\tunchanged' for action in actions_checked]:
         raise ValueError('review protection for mixed selection layout')
+    from gpui_parity_overlap import verify_plain_layout
+    plain_native='evidence/layout-native.tsv'
+    expected_plain=[]
+    for direction in ('forward','reverse'):
+        layout_rows=read(OUT/f'evidence/layout-{direction}.tsv').splitlines()
+        verify_plain_layout(layout_rows, reverse=direction=='reverse')
+        for line in layout_rows[2:-1:3]:
+            action,state,_,_=line.split('\t')
+            expected_plain.append('\t'.join(('layout',direction,action,state,'undo-redo')))
+    if read(OUT/plain_native).splitlines()!=expected_plain:
+        raise ValueError('review unlocked layout, layer order and undo')
     layout_commands={364:'left',365:'center',366:'right',367:'top',368:'middle',369:'bottom',
                      6:'moveTop',7:'moveUp',8:'moveDown',9:'moveBottom'}
     for number,action in layout_commands.items():
@@ -913,11 +924,11 @@ P05:28=发布当前包 208=仅发布定义'''
         command.update(status='DIFFERENT',model_status='DIFFERENT',official_level='E4',native_level='E4',
             official_version='6.1.4',official_evidence=layout_ref,native_evidence=layout_native,
             native_source=source(ws+('/canvas.rs' if align else '/structure.rs'),'pub fn arrange(' if align else 'pub fn move_layer('),
-            test_refs='mixed_lock_layout_protection',steps='运行 gpui_parity_overlap.py --mixed-layout，核对 '+action+' 与撤销',
+            test_refs='mixed_lock_layout_protection; plain_layout_round_trip',steps='运行 gpui_parity_overlap.py --mixed-layout，核对 '+action+' 与撤销',
             expected='官方对齐工具栏移动锁定层，撤销还原' if align else '官方右键调层同时移动两层，撤销还原',
             actual='原生拒绝该混选操作，选区、草稿、历史长度和磁盘不变',
-            gap='仅限混选锁定对象，保留保护；不外推普通选区或快捷键',
-            notes='两个同尺寸矩形，先选普通层再选锁定层。原生调层命令另有单选限制。')
+            gap='未锁定双选正反顺序均一致；混选锁定对象保留拒绝操作的安全差异',
+            notes='普通双选见 evidence/layout-forward.tsv、evidence/layout-reverse.tsv、'+plain_native+'。对齐以首选对象为基准；调层保持原图层相对顺序。')
     menu_state['notes']+=' 混选移动、对齐、调层另见 '+layout_ref+' 和 '+layout_native
     exchange_ref='evidence/exchange-official.tsv'
     exchange_capture='evidence/exchange-native.txt'

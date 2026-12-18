@@ -561,18 +561,24 @@ impl Project {
                         let parent = ensure_display_list(&mut comp.doc.root, &style)?;
                         let idx = child_element_index(parent, &key)
                             .ok_or_else(|| Error::NotFound(format!("元素 {key}")))?;
-                        let pos = children_position(parent, idx);
-                        let taken = match parent.children.remove(pos) {
-                            Node::Elem(e) => e,
-                            _ => return Err(Error::Invalid("结构异常".into())),
-                        };
-                        if pos > 0
-                            && matches!(&parent.children[pos - 1], Node::Text(t) if t.trim().is_empty())
-                        {
-                            parent.children.remove(pos - 1);
+                        // Reorder just the element slots. Re-inserting through the XML
+                        // formatter would change whitespace even after a matching undo.
+                        let slots: Vec<_> = parent
+                            .children
+                            .iter()
+                            .enumerate()
+                            .filter_map(|(i, node)| matches!(node, Node::Elem(_)).then_some(i))
+                            .collect();
+                        let target = to.min(slots.len() - 1);
+                        if idx < target {
+                            for i in idx..target {
+                                parent.children.swap(slots[i], slots[i + 1]);
+                            }
+                        } else {
+                            for i in (target..idx).rev() {
+                                parent.children.swap(slots[i], slots[i + 1]);
+                            }
                         }
-                        let target = to.min(parent.elems().count());
-                        insert_element_at(parent, target, taken, 1, &style);
                         inverse_ops.push(StructOp {
                             op: "move".into(),
                             package: op.package.clone(),

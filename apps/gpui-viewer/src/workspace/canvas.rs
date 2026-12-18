@@ -359,12 +359,17 @@ impl Document {
         self.extra.extend(iter);
     }
     pub(super) fn select_ids(&mut self, ids: &[String]) {
-        let rows = self
+        // Preserve the original alignment anchor across a layer reorder.
+        let by_id: std::collections::HashMap<_, _> = self
             .elements
             .iter()
             .enumerate()
-            .filter(|(_, e)| e.depth == 1 && ids.iter().any(|id| id == &e.id))
-            .map(|(row, _)| row)
+            .filter(|(_, el)| el.depth == 1)
+            .map(|(row, el)| (el.id.as_str(), row))
+            .collect();
+        let rows = ids
+            .iter()
+            .filter_map(|id| by_id.get(id.as_str()).copied())
             .collect();
         self.select_rows(rows);
     }
@@ -586,8 +591,8 @@ impl Workspace {
             return Err("请选择要排版的元素".into());
         }
         rects.sort_by_key(|r| r.1);
-        // A single object aligns against its component. Multiple objects
-        // share the bounds of their selection, including their pivots.
+        // Multi-selection aligns to the first selected object, independently of
+        // layer order and of the spatial sort used by distribution and gaps.
         let (left, right) = if count == 1 && matches!(layout, Layout::Align(..)) {
             let dimensions =
                 pair(&self.doc().ok_or("未打开组件")?.root_size).ok_or("组件尺寸无效")?;
@@ -595,6 +600,18 @@ impl Workspace {
                 return Err("组件尺寸超出范围".into());
             }
             (0, dimensions[axis].round() as i32)
+        } else if matches!(layout, Layout::Align(..)) {
+            let doc = self.doc().ok_or("未打开组件")?;
+            let anchor = doc
+                .selection_order
+                .first()
+                .copied()
+                .ok_or("请先选择对齐基准")?;
+            let (_, pos, len) = rects
+                .iter()
+                .find(|(n, _, _)| doc.row(start.selection[*n]) == Some(anchor))
+                .ok_or("对齐基准已变化")?;
+            (*pos, *pos + *len)
         } else {
             (rects[0].1, rects.iter().map(|r| r.1 + r.2).max().unwrap())
         };

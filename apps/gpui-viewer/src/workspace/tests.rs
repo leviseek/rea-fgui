@@ -68,6 +68,94 @@ fn mixed_lock_commands_preserve_selection_and_clipboard() {
     println!("mixed\tpaste-undo\tprior=other\tlocked=true");
 }
 #[test]
+fn plain_layout_round_trip() {
+    let xml = r##"<component size="200,120"><displayList>
+<graph id="floor" name="floor" xy="0,100" size="10,10" type="rect"/>
+<graph id="low" name="low" xy="18,100" size="10,10" type="rect"/>
+<graph id="base" name="base" xy="10,10" size="42,32" type="rect" fillColor="#ffffff"/>
+<graph id="gap" name="gap" xy="34,100" size="10,10" type="rect"/>
+<graph id="cover" name="cover" xy="80,54" size="20,14" type="rect" fillColor="#ff0000"/>
+<graph id="high" name="high" xy="50,100" size="10,10" type="rect"/>
+<graph id="other" name="other" xy="150,70" size="20,20" type="rect"/>
+</displayList></component>"##;
+    for (direction, first, second) in [("forward", 2, 4), ("reverse", 4, 2)] {
+        for key in [
+            "move",
+            "left",
+            "center",
+            "right",
+            "top",
+            "middle",
+            "bottom",
+            "moveTop",
+            "moveUp",
+            "moveBottom",
+            "moveDown",
+        ] {
+            let (_dir, mut ws) = p0_panel(xml);
+            ws.select_only(first);
+            ws.toggle_selection(second);
+            let frame = ws.layout_preview([200, 120]).unwrap();
+            let state = |ws: &Workspace| {
+                ws.doc()
+                    .unwrap()
+                    .elements
+                    .iter()
+                    .filter(|el| el.depth == 1)
+                    .map(|el| format!("{}:{}:{}", el.id, el.attrs["xy"], locked(el)))
+                    .collect::<Vec<_>>()
+                    .join(";")
+            };
+            let before = state(&ws);
+            match key {
+                "move" => ws.nudge([7, 3]),
+                "left" => ws.arrange(&frame.hits, Layout::Align(0, 0)),
+                "center" => ws.arrange(&frame.hits, Layout::Align(0, 1)),
+                "right" => ws.arrange(&frame.hits, Layout::Align(0, 2)),
+                "top" => ws.arrange(&frame.hits, Layout::Align(1, 0)),
+                "middle" => ws.arrange(&frame.hits, Layout::Align(1, 1)),
+                "bottom" => ws.arrange(&frame.hits, Layout::Align(1, 2)),
+                _ => ws.move_layer(
+                    matches!(key, "moveUp" | "moveTop"),
+                    matches!(key, "moveTop" | "moveBottom"),
+                ),
+            }
+            .unwrap_or_else(|err| panic!("{key}: {err}"));
+            let after = state(&ws);
+            assert_ne!(before, after, "{key}");
+            let doc = ws.doc().unwrap();
+            assert_eq!(
+                doc.elements[doc.selection_order[0]].id,
+                if direction == "forward" {
+                    "base"
+                } else {
+                    "cover"
+                }
+            );
+            let proof = if direction == "forward" {
+                include_str!("../../../../docs/parity/evidence/layout-forward.tsv")
+            } else {
+                include_str!("../../../../docs/parity/evidence/layout-reverse.tsv")
+            };
+            assert!(
+                proof
+                    .lines()
+                    .any(|line| line == format!("{key}\t{after}\ttrue\ttrue")),
+                "{direction} {key}: {after}"
+            );
+            assert!(ws.any_dirty());
+            assert_eq!(ws.doc().unwrap().undo.len(), 1);
+            ws.history(false).unwrap();
+            assert_eq!(state(&ws), before);
+            assert!(!ws.any_dirty(), "{direction} {key} left a draft after undo");
+            ws.history(true).unwrap();
+            assert_eq!(state(&ws), after);
+            assert_eq!(fs::read_to_string(&ws.doc().unwrap().path).unwrap(), xml);
+            println!("layout\t{direction}\t{key}\t{after}\tundo-redo");
+        }
+    }
+}
+#[test]
 fn mixed_lock_layout_protection() {
     let (_dir, mut ws) = p0_panel(
         r##"<component size="200,120"><displayList>

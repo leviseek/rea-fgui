@@ -412,6 +412,8 @@ pub struct Document {
     pub pages: BTreeMap<String, String>,
     property_clip: relations::PropertyClipboard,
     extra: std::collections::BTreeSet<usize>,
+    // Preserve click order for the inspector; layer-ordered edits still use selection().
+    selection_order: Vec<usize>,
     fixed: HashSet<usize>,
     pub pending: Vec<fgui_model::SetOp>,
     // Controller pages and list previews change the render revision only.
@@ -837,6 +839,7 @@ impl Workspace {
             pages,
             property_clip: Default::default(),
             extra: Default::default(),
+            selection_order: Vec::new(),
             fixed,
             edit_revision: 0,
             revision: 0,
@@ -885,6 +888,8 @@ impl Workspace {
         if let Some(doc) = self.tabs.get_mut(self.active) {
             doc.extra.clear();
             doc.node = row;
+            doc.selection_order.clear();
+            doc.selection_order.push(row);
         }
     }
     pub fn toggle_selection(&mut self, index: usize) {
@@ -897,12 +902,16 @@ impl Workspace {
         };
         if row == doc.node {
             if let Some(next) = doc.extra.pop_first() {
+                doc.selection_order.retain(|&r| r != row);
                 doc.node = next;
             }
-        } else if !doc.extra.remove(&row) {
+        } else if doc.extra.remove(&row) {
+            doc.selection_order.retain(|&r| r != row);
+        } else {
             if doc.elements.get(doc.node).is_some_and(|e| e.depth == 1) {
                 doc.extra.insert(doc.node);
             }
+            doc.selection_order.push(row);
             doc.node = row;
         }
     }

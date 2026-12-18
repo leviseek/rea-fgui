@@ -94,7 +94,17 @@ impl Workspace {
             .split_once('#')
             .filter(|(_, suffix)| !suffix.contains('#'))
             .ok_or("多选名称请使用一个 #，例如 a# → a0、a1、a2")?;
-        let batch = self.rename_targets(None)?;
+        let mut batch = self.rename_targets(None)?;
+        let doc = self.doc().ok_or("请先打开组件")?;
+        let ranks: std::collections::HashMap<_, _> = doc
+            .selection_order
+            .iter()
+            .enumerate()
+            .filter_map(|(i, &row)| Some((doc.elements.get(row)?.id.as_str(), i)))
+            .collect();
+        batch
+            .targets
+            .sort_by_key(|t| ranks.get(t.id.as_str()).copied().unwrap_or(usize::MAX));
         self.finish_rename_batch(&batch, [prefix, suffix, "0", "1"], false)
     }
     fn rename_targets(&self, hits: Option<&fgui_render::HitMap>) -> Result<RenameBatch, String> {

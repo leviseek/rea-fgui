@@ -467,8 +467,19 @@ P05:28=发布当前包 208=仅发布定义'''
             row.update(native_source=source(ws+'/attributes.rs','fn attribute_changes('),actual='多选白名单含 fontSize，锁定和无 ID 对象会拒绝整组提交；相同值跳过',native_level='E2')
     info=next((r for r in tables['properties'] if 'a#' in r['tip'] and '自动添加数字序列' in r['tip']),None)
     if info:
-        atom('BASIC-RENAME-SERIAL','I01','多选名称 # 自动编号','BasicPropsPanel / '+info['node'],info['id'],'选择三个未锁定对象，在名称栏填 a#，核对名称与编号顺序','官方说明示例为 a0、a1、a2','原生乱序选择后按图层顺序产生 a0、a1、a2，整组撤销、重做和保存通过','官方提示未指定编号顺序，待同手势对照',source(ws+'/batch_rename.rs','pub fn rename_serial('),'PARTIAL','P1','E1','E4','serial_name_window')
-        tables['features'][-1].update(official_version='UNKNOWN',submodule='多选命名',object_type='直接子对象',impact='批量建立连续名称',native_entry='检查器 → 多选 → 名称',notes='官方依据为控件提示；原生测试 serial_name_window。仅支持一个 #，自定义位数及空间排序使用 Shift+F2。')
+        serial='evidence/serial-official.tsv'
+        rows=read(OUT/serial).splitlines()
+        if (len(rows)!=8 or rows[0]!='version\t6.1.4' or rows[-1]!='PASS' or
+                rows[2]!='after1\tn3,n1,n2\ta1\ta2\ta0\ttrue' or
+                rows[6]!='saved\tn2,n1,n3\titem_1\titem_0\titem_2\tfalse'):
+            raise ValueError('review inspector serial naming')
+        native_serial='evidence/serial-native.tsv'
+        expected_serial=['serial\t3,1,2\ta#\t'+'\t'.join(rows[2].split('\t')[2:5]),
+                         'serial\t2,1,3\titem_#\t'+'\t'.join(rows[6].split('\t')[2:5])]
+        if read(OUT/native_serial).splitlines()!=expected_serial:
+            raise ValueError('review native serial assignment')
+        atom('BASIC-RENAME-SERIAL','I01','多选名称 # 自动编号','BasicPropsPanel / '+info['node'],serial,'选择第 3、1、2 层，名称栏提交 a#，按对象核对名称','按选择顺序从 0 编号，按图层读为 a1、a2、a0','原生检查器按选择顺序编号；整组撤销、重做和保存通过','限单个 # 和未锁定的直接子对象；官方通过名称控件 onChanged 提交',source(ws+'/batch_rename.rs','pub fn rename_serial('),'MATCH','P1','E4','E4','serial_name_window')
+        tables['features'][-1].update(official_version='6.1.4',official_evidence=serial,native_evidence=native_serial,model_status='MATCH',test_refs='serial_name_window',submodule='多选命名',object_type='直接子对象',impact='批量建立连续名称',native_entry='检查器 → 多选 → 名称',notes='官方固定图层与位置，变更选择顺序后复测 item_# 并检查 XML。Shift+F2 仍支持图层和空间排序。')
     # Pair the official function registry and the localized command catalogue by
     # explicit semantics. No inference about shortcut dispatch from label matches.
     key_to_command={

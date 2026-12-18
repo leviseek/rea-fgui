@@ -16,7 +16,7 @@ CMD-25 | 删除 | DIFFERENT | E4/E4 | evidence/menus-official.tsv | evidence/men
 CMD-5 | 全选 | PARTIAL | E4/E3 | evidence/clipboard-menu-official.tsv | progress.md | 仅比较成员集合与坐标；不含副本命名和历史合并
 CMD-2 | 复制 | PARTIAL | E4/E3 | evidence/clipboard-menu-official.tsv | progress.md | 仅比较成员集合与坐标；不含副本命名和历史合并
 CMD-3 | 粘贴 | PARTIAL | E4/E3 | evidence/clipboard-menu-official.tsv | progress.md | 仅比较成员集合与坐标；不含副本命名和历史合并
-CMD-104 | 粘贴到中心位置 | PARTIAL | E4/E4 | evidence/clipboard-official.tsv | apps/gpui-viewer/src/workspace/canvas.rs:818 | 仅比较两矩形的坐标和副本选区，不含新名称及多次粘贴的撤销合并
+CMD-104 | 粘贴到中心位置 | PARTIAL | E4/E4 | evidence/clipboard-official.tsv | apps/gpui-viewer/src/workspace/canvas.rs:819 | 仅比较两矩形的坐标和副本选区，不含新名称及多次粘贴的撤销合并
 MENU-assets | GetSubMenu(assets) | MATCH | E4/E4 | evidence/assets-menu.tsv | evidence/assets-menu.tsv | 官方 Invoke 与原生 click；未核对鼠标入口或卸载后菜单外观
 MENU-resource | GetSubMenu(resource) | DIFFERENT | E3/E2 | evidence/official.tsv | crates/plugin-host/src/lib.rs | 本条对比子菜单内部名称查询，不涉及菜单点击
 DOC-INIT | 首次打开的默认选区 | DIFFERENT | E4/E4 | evidence/official.tsv | evidence/native.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
@@ -77,7 +77,7 @@ SIZE-EXPLICIT-TEXT-HEIGHT | 显式尺寸普通文本：高度 | MATCH | E4/E4 | 
 SIZE-EXPLICIT-RICH-WIDTH | 显式尺寸富文本：宽度 | MATCH | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-relations.tsv | 按 URL 和子项 ID 比对本轮回读，含原已一致的轴，未回写 XML
 SIZE-EXPLICIT-RICH-HEIGHT | 显式尺寸富文本：高度 | MATCH | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-relations.tsv | 按 URL 和子项 ID 比对本轮回读，含原已一致的轴，未回写 XML
 SIZE-EXPLICIT-GRAPH-WIDTH | 显式尺寸图形：宽度 | MATCH | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-relations.tsv | 按 URL 和子项 ID 比对本轮回读，含原已一致的轴，未回写 XML
-BASIC-RENAME-SERIAL | 多选名称 # 自动编号 | PARTIAL | E1/E4 | PROPERTIES-49e6610ef39683 | apps/gpui-viewer/src/workspace/batch_rename.rs:92 | 官方依据为控件提示；原生测试 serial_name_window。仅支持一个 #，自定义位数及空间排序使用 Shift+F2。
+BASIC-RENAME-SERIAL | 多选名称 # 自动编号 | MATCH | E4/E4 | evidence/serial-official.tsv | evidence/serial-native.tsv | 官方固定图层与位置，变更选择顺序后复测 item_# 并检查 XML。Shift+F2 仍支持图层和空间排序。
 PUB-DESC-BYTES | 仅定义发布字节 | MATCH | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；仅定义模式也与完整定义相同
 PUB-ATLAS-RGBA | 完整图集 RGBA 摘要 | MATCH | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；1024×512，PNG 解码后逐通道 SHA-256
 PUB-ATLAS-PNG | PNG 文件字节 | DIFFERENT | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；仅文件编码不同，不推断像素损失

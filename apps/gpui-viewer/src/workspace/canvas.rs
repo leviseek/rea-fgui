@@ -353,7 +353,8 @@ impl DuplicateStart {
 impl Document {
     fn select_rows(&mut self, rows: Vec<usize>) {
         self.extra.clear();
-        let mut iter = rows.into_iter();
+        self.selection_order = rows;
+        let mut iter = self.selection_order.iter().copied();
         self.node = iter.next().unwrap_or(usize::MAX);
         self.extra.extend(iter);
     }

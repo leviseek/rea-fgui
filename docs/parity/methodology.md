@@ -1,3 +1,7 @@
+## 多选名称自动编号（c317432 工作区）
+
+运行 `python scripts/gpui_parity_serial.py`。在隔离副本通过 SelectObject 切换三层选择顺序，对检查器名称控件派发 onChanged，再核对保存的 XML。记录为 [官方证据](evidence/serial-official.tsv)，列为阶段、选区 ID 顺序、按图层排列的三个名称、脏标记。原生运行 serial_name_window；官方证据不覆盖自然输入或快捷键。 运行窗口测试时加 `--ignored --test-threads=1 --nocapture`，将两条 serial 行（从 serial 开始）归档为 [原生证据](evidence/serial-native.tsv)，依次为选择层序、输入模式、按图层读出的三个名称。
+
 ## 新开文档的选区、根尺寸和脏标记
 
 运行 `python scripts/gpui_parity_sweep.py`，按 URL 核对新 official.tsv 和归档官方记录的文档行、全部直接子项及索引，再将 native.tsv 以 LF 归档为 evidence/sweep-open.tsv。审计逐项比较文档根宽高、选区数量、脏标记、直接子项顺序、坐标与宽高。editor_open_starts_empty_and_reactivation_preserves_selection 单独验证原生切回已打开的标签；plugin_group_gear_coordinates_follow_page_without_writes 验证组切页与根高度联动。

@@ -1,0 +1,8 @@
+version	6.1.4
+before1	n3,n1,n2	first	second	third	false
+after1	n3,n1,n2	a1	a2	a0	true
+undo	n2,n1,n3	first	second	third	false
+before2	n2,n1,n3	first	second	third	false
+after2	n2,n1,n3	item_1	item_0	item_2	true
+saved	n2,n1,n3	item_1	item_0	item_2	false
+PASS

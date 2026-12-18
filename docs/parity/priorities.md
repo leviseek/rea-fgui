@@ -48,7 +48,7 @@ P0 | DIFFERENT | SAVE-API-DELAY | 外改 3 秒后直接保存 | 有意保护；�
 P0 | DIFFERENT | SAVE-API-LOCK | SaveAll 第二文件锁定 | 仅进程内直接保存；菜单、文件监听及取消按钮未验
 P0 | DIFFERENT | SAVE-API-SAME | Save 同字段 | 仅进程内直接保存；菜单、文件监听及取消按钮未验
 P0 | DIFFERENT | SAVE-API-SPLIT | Save 不同字段 | 仅进程内直接保存；菜单、文件监听及取消按钮未验
-P1 | PARTIAL | BASIC-RENAME-SERIAL | 多选名称 # 自动编号 | 官方提示未指定编号顺序，待同手势对照
+P1 | MATCH | BASIC-RENAME-SERIAL | 多选名称 # 自动编号 | 限单个 # 和未锁定的直接子对象；官方通过名称控件 onChanged 提交
 P1 | PARTIAL | CMD-104 | 粘贴到中心位置 | 官方经 API 验证，菜单和快捷键未对照；原生限明确尺寸、无受控变换
 P1 | PARTIAL | CMD-2 | 复制 | 编辑菜单与原生工作区样本一致，未核对官方键盘焦点和其他选区
 P1 | PARTIAL | CMD-3 | 粘贴 | 编辑菜单与原生工作区样本一致，未核对官方键盘焦点和其他选区

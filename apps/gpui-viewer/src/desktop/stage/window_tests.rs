@@ -5214,13 +5214,13 @@ async fn serial_name_window(cx: &mut gpui::TestAppContext) {
                 .map(|c| (&c.slot, c.input.read(cx).content.to_string()))
         )
     });
-    assert_eq!(names(cx), ["a0", "a1", "a2"]);
+    assert_eq!(names(cx), ["a1", "a2", "a0"]);
     editor.update_in(cx, |v, _, cx| v.history(false, cx));
     cx.run_until_parked();
     assert_eq!(names(cx), before);
     editor.update_in(cx, |v, _, cx| v.history(true, cx));
     cx.run_until_parked();
-    assert_eq!(names(cx), ["a0", "a1", "a2"]);
+    assert_eq!(names(cx), ["a1", "a2", "a0"]);
     editor.update_in(cx, |v, _, cx| v.save_tabs(false, cx));
     cx.run_until_parked();
     editor.read_with(cx, |v, _| assert!(!v.ws.any_dirty(), "{}", v.status));
@@ -5228,6 +5228,33 @@ async fn serial_name_window(cx: &mut gpui::TestAppContext) {
     for name in ["a0", "a1", "a2"] {
         assert!(xml.contains(&format!("name=\"{name}\"")), "{xml}");
     }
+    eprintln!("serial\t3,1,2\ta#\t{}", names(cx).join("\t"));
+    editor.update_in(cx, |v, _, cx| {
+        v.ws.select_only(1);
+        v.ws.toggle_selection(0);
+        v.ws.toggle_selection(2);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let pt = cx.debug_bounds("batch-name").unwrap().center();
+    cx.simulate_click(pt, Modifiers::default());
+    cx.run_until_parked();
+    let input = editor.read_with(cx, |v, _| v.cell.as_ref().unwrap().input.clone());
+    input.update(cx, |i, cx| i.set("item_#".into(), cx));
+    cx.run_until_parked();
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(names(cx), ["item_1", "item_0", "item_2"]);
+    editor.update_in(cx, |v, _, cx| v.save_tabs(false, cx));
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| assert!(!v.ws.any_dirty(), "{}", v.status));
+    let xml = fs::read_to_string(temp.path().join("assets/Basic/A.xml")).unwrap();
+    let positions = names(cx)
+        .iter()
+        .map(|n| xml.find(&format!("name=\"{n}\"")).unwrap())
+        .collect::<Vec<_>>();
+    assert!(positions.windows(2).all(|p| p[0] < p[1]));
+    eprintln!("serial\t2,1,3\titem_#\t{}", names(cx).join("\t"));
 }
 #[gpui::test]
 #[ignore = "requires Builder UI"]

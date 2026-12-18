@@ -212,7 +212,7 @@ impl Editor {
             input,
         });
         self.status = if serial {
-            "按图层顺序编号：a# → a0、a1、a2 · Enter 应用 · Esc 取消"
+            "按选择顺序编号：a# → a0、a1、a2 · Enter 应用 · Esc 取消"
         } else {
             "Enter 应用到文档 · Esc 取消"
         }

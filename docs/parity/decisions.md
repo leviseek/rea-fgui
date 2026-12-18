@@ -120,7 +120,7 @@ POINTER-LIB-HOVER | 图片悬停切换及移出 | PARTIAL | E3/E3 | evidence/hov
 POINTER-STAGE-HOVER | 画布与图层双向悬停 | PARTIAL | E3/E3 | evidence/stage-hover-official.tsv | evidence/stage-hover-native.txt |
 POINTER-RESIZE | 八向缩放手柄悬停与拖动 | PARTIAL | E3/E3 | evidence/handles-official.tsv | evidence/handles-native.txt |
 POINTER-RESIZE-INHERITED | 跨包组件缺省尺寸缩放 | PARTIAL | E3/E3 | evidence/resize-inherited-official.tsv | evidence/resize-inherited-native.txt |
-POINTER-CONTEXT-LOCK | 锁定层下的画布命中 | PARTIAL | E3/E3 | evidence/context-official.tsv | evidence/context-native.txt |
+POINTER-CONTEXT-LOCK | 锁定层下的画布命中 | PARTIAL | E3/E3 | evidence/overlap-official.tsv | evidence/overlap-native.tsv | 官方命中独立于指定对象的右键冒泡；早期记录见 evidence/context-official.tsv 与 evidence/context-native.txt
 POINTER-CONTEXT-GROUP | 组合成员鼠标命中 | PARTIAL | E3/E3 | evidence/context-official.tsv | evidence/context-native.txt |
 POINTER-CONTEXT-STATE | 锁定对象菜单动态置灰 | PARTIAL | E3/E3 | evidence/context-official.tsv | evidence/context-native.txt |
 POINTER-EXCHANGE | 双选右键交换位置 | PARTIAL | E3/E3 | evidence/exchange-official.tsv | evidence/exchange-native.txt |

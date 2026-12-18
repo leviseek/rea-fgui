@@ -803,6 +803,34 @@ P05:28=发布当前包 208=仅发布定义'''
         if proof not in replay:raise ValueError('review menu state '+tag)
         atom('POINTER-CONTEXT-'+tag,'C05',title,'ImagePropsPanel / ctx fixture',context_ref,'运行 --context 和 context_targets_window，详见 methodology.md','官方显式上锁后右键清空选区，全选可用；粘贴存在置灰和可用两种记录，复制后可用；组成员事件后选区为一项',actual,'官方通过显示对象冒泡，未验证自然重叠命中；复制后见 evidence/context-copy-official.tsv，原生按文档剪贴板和引用保护置灰',source(desk+'/pointer.rs','pub(super) fn context_popup(') if tag=='STATE' else source(ws+'/groups.rs','pub fn canvas_hit('),'PARTIAL','P1','E3','E3','context_targets_window')
         tables['features'][-1].update(native_evidence=context_capture,native_entry='GPUI VisualTestContext')
+    overlap_ref='evidence/overlap-official.tsv'
+    overlap_native='evidence/overlap-native.tsv'
+    hits=read(OUT/overlap_ref).splitlines()
+    if hits!=[
+        'version\t6.1.4',
+        'hit\tlower\t20\t30\tfalse\tbase',
+        'hit\tupper\t55\t35\tfalse\tcover',
+        'hit\tlocked\t55\t35\ttrue\tbase',
+        'hit\tonly\t95\t35\ttrue\t-',
+        'hit\trestored\t55\t35\tfalse\tcover',
+        'PASS',
+    ]:
+        raise ValueError('review stage overlap hit tests')
+    hit_targets={line.split('\t')[1]:line.split('\t')[-1] for line in hits[1:-1]}
+    checks=[]
+    for step in ('lower','upper','locked','only','right','right-only','restored'):
+        target=hit_targets[{'right':'locked','right-only':'only'}.get(step,step)]
+        checks.append('\t'.join(('overlap',step,target,target)))
+    if read(OUT/overlap_native).splitlines()!=checks:
+        raise ValueError('review native hover and selected object')
+    lock_case=next(row for row in tables['features'] if row['id']=='POINTER-CONTEXT-LOCK')
+    lock_case.update(official_evidence=overlap_ref,native_evidence=overlap_native,official_version='6.1.4',
+                steps='运行 gpui_parity_overlap.py，在同一副本运行 overlap_hit_window，见 methodology.md',
+                expected='官方坐标命中：重叠处上层、上锁后下层、解锁后上层；只有锁定层时无子对象',
+                actual='原生悬停和单击均与官方命中一致；上锁后右键选中下层，只有锁定层时右键清空旧选区',
+                test_refs='overlap_hit_window; context_targets_window',
+                gap='已核对 Stage.HitTest，官方按坐标派发左右键后的实际选区仍待验',
+                notes='官方命中独立于指定对象的右键冒泡；早期记录见 '+context_ref+' 与 '+context_capture)
     exchange_ref='evidence/exchange-official.tsv'
     exchange_capture='evidence/exchange-native.txt'
     exchanged=read(OUT/exchange_ref).splitlines()

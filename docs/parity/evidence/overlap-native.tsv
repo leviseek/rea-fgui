@@ -1,0 +1,7 @@
+overlap	lower	base	base
+overlap	upper	cover	cover
+overlap	locked	base	base
+overlap	only	-	-
+overlap	right	base	base
+overlap	right-only	-	-
+overlap	restored	cover	cover

@@ -1,0 +1,7 @@
+version	6.1.4
+hit	lower	20	30	false	base
+hit	upper	55	35	false	cover
+hit	locked	55	35	true	base
+hit	only	95	35	true	-
+hit	restored	55	35	false	cover
+PASS

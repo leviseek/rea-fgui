@@ -72,7 +72,7 @@ P1 | DIFFERENT | PAIR-WH | 子项宽高 | 仅对比该样本的查询值；不�
 P1 | MATCH | PAIR-XY | 设计坐标 | 仅对比该样本的查询值；不推断其他状态
 P1 | PARTIAL | POINTER-CANVAS | 画布右键命令 | 空白处粘贴条件不同；交换、替换、转换及定位见各自 POINTER 记录
 P1 | PARTIAL | POINTER-CONTEXT-GROUP | 组合成员鼠标命中 | 官方通过显示对象冒泡，未验证自然重叠命中；复制后见 evidence/context-copy-official.tsv，原生按文档剪贴板和引用保护置灰
-P1 | PARTIAL | POINTER-CONTEXT-LOCK | 锁定层下的画布命中 | 官方通过显示对象冒泡，未验证自然重叠命中；复制后见 evidence/context-copy-official.tsv，原生按文档剪贴板和引用保护置灰
+P1 | PARTIAL | POINTER-CONTEXT-LOCK | 锁定层下的画布命中 | 已核对 Stage.HitTest，官方按坐标派发左右键后的实际选区仍待验
 P1 | PARTIAL | POINTER-CONTEXT-STATE | 锁定对象菜单动态置灰 | 官方通过显示对象冒泡，未验证自然重叠命中；复制后见 evidence/context-copy-official.tsv，原生按文档剪贴板和引用保护置灰
 P1 | PARTIAL | POINTER-EXCHANGE | 双选右键交换位置 | 仅验两个普通未变换对象；单选原生禁用，官方菜单可见可用但未验证单选执行结果
 P1 | PARTIAL | POINTER-EXTRACT | 右键转换为组件 | 主干同目录，另验组件继承尺寸；另验内部关联；变换、复杂组及跨边界关联受限。撤销保留新资源，未对比官方撤销

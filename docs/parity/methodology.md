@@ -1,3 +1,9 @@
+## 重叠图层的坐标命中（8dc8e3e 工作区）
+
+运行 `python scripts/gpui_parity_overlap.py`，在隔离工程通过 LocalToGlobal 将组件局部坐标转换成舞台坐标，调用 Stage.HitTest(point, true)，沿父级识别直接子项。上层由进程内显式上锁再解锁。[官方记录](evidence/overlap-official.tsv) 列为阶段、局部 x/y、上层锁定状态、命中 ID（- 表示无子项）。不派发鼠标输入。
+
+将 REA_PARITY_OVERLAP 指向输出目录，设置 FGUI_UI，运行 GPUI 的 overlap_hit_window，参数 `--ignored --test-threads=1 --nocapture`。截取 [overlap 行](evidence/overlap-native.tsv)：阶段、悬停 ID、选中 ID。每次预选 other，right 和 right-only 使用右键，其他用左键。原生点击结果与官方命中分别记录。
+
 ## 全选快捷键与名称框焦点（073bfe8 工作区）
 
 运行 `python scripts/gpui_parity_focus_keys.py` 获取[官方诊断](evidence/focus-keys-official.tsv)。在文档视图和检查器名称输入框分别检查焦点与 InputEvent；修饰位为 2、3 时实时 ctrl、shift 均为 false，跳过派发。END 表示诊断结束，不代表实际快捷键通过。运行 selection_shortcut_focus_window 并加 `--ignored --test-threads=1 --nocapture`，保留 [focus-key 行](evidence/focus-keys-native.tsv)：焦点、按键、选中对象数、文字起止及总长度。

@@ -8063,6 +8063,96 @@ async fn resize_inherited_window(cx: &mut gpui::TestAppContext) {
 }
 
 #[gpui::test]
+#[ignore = "requires isolated overlap fixture and Builder UI"]
+async fn overlap_hit_window(cx: &mut gpui::TestAppContext) {
+    let root = std::path::PathBuf::from(std::env::var_os("REA_PARITY_OVERLAP").unwrap());
+    assert!(root.join("overlap.tsv").is_file());
+    let project = fgui_model::Project::open(&root).unwrap();
+    let (editor, cx) = cx.add_window_view(|w, cx| {
+        let mut v = Editor::new(Workspace::editor(project), w, cx);
+        let i = v.ws.entries.iter().position(|e| e.id == "pstgu6v").unwrap();
+        v.ws.open(i).unwrap();
+        v.ws.clear_selection();
+        v
+    });
+    cx.simulate_resize(size(px(1320.), px(800.)));
+    cx.run_until_parked();
+    for (step, x, y, locked, right, expected) in [
+        ("lower", 20., 30., false, false, "base"),
+        ("upper", 55., 35., false, false, "cover"),
+        ("locked", 55., 35., true, false, "base"),
+        ("only", 95., 35., true, false, "-"),
+        ("right", 55., 35., true, true, "base"),
+        ("right-only", 95., 35., true, true, "-"),
+        ("restored", 55., 35., false, false, "cover"),
+    ] {
+        editor.update_in(cx, |v, w, cx| {
+            let doc = v.ws.doc().unwrap();
+            let row = doc.elements.iter().position(|e| e.id == "cover").unwrap();
+            let old = doc.elements[row]
+                .attrs
+                .get("locked")
+                .is_some_and(|v| v == "true");
+            if old != locked {
+                v.ws.toggle_layer(row, "locked").unwrap();
+            }
+            let other =
+                v.ws.doc()
+                    .unwrap()
+                    .elements
+                    .iter()
+                    .position(|e| e.id == "other")
+                    .unwrap();
+            v.ws.select_only(other);
+            w.focus(&v.canvas_focus);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let point = editor.read_with(cx, |v, _| {
+            v.preview.stage.transform().rect([x, y, 0., 0.]).origin
+        });
+        cx.simulate_mouse_move(point, None, Modifiers::default());
+        cx.run_until_parked();
+        let hover = editor.read_with(cx, |v, _| {
+            v.preview
+                .stage
+                .hover_row()
+                .map(|i| v.ws.doc().unwrap().elements[i].id.clone())
+                .unwrap_or_else(|| "-".to_owned())
+        });
+        assert_eq!(hover, expected, "hover {step}");
+        if right {
+            cx.simulate_mouse_down(point, MouseButton::Right, Modifiers::default());
+            cx.simulate_mouse_up(point, MouseButton::Right, Modifiers::default());
+        } else {
+            cx.simulate_click(point, Modifiers::default());
+        }
+        cx.run_until_parked();
+        editor.read_with(cx, |v, _| {
+            let doc = v.ws.doc().unwrap();
+            let ids = doc
+                .elements
+                .iter()
+                .enumerate()
+                .filter(|(i, n)| n.depth == 1 && doc.selected(*i))
+                .map(|(_, n)| n.id.as_str())
+                .collect::<Vec<_>>();
+            let result = if ids.is_empty() {
+                "-".to_string()
+            } else {
+                ids.join(",")
+            };
+            println!("overlap\t{step}\t{hover}\t{result}");
+            assert_eq!(result, expected, "{step}");
+            assert_eq!(v.popup.is_some(), right);
+        });
+        if right {
+            cx.simulate_keystrokes("escape");
+            cx.run_until_parked();
+        }
+    }
+}
+#[gpui::test]
 #[ignore = "requires isolated --context fixture and Builder UI"]
 async fn context_targets_window(cx: &mut gpui::TestAppContext) {
     let root = std::path::PathBuf::from(std::env::var_os("REA_PARITY_POINTER").unwrap());

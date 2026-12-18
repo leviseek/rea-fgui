@@ -34,8 +34,8 @@ CMD-382 | C09 | 交换位置 | 51 个静态菜单标题中没有已审核的映�
 CMD-436 | C09 | 均匀行距 | 51 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:768
 CMD-471 | C10 | 切换显示网格 | 51 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:768
 CMD-472 | C10 | 切换贴近到网格 | 51 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:768
-CMD-10 | C11 | 替换元件 | 组件右键 → 替换元件，搜索预览后 Enter 确认；覆盖保护另见 POINTER-REPLACE 系列 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:8441
-CMD-238 | C11 | 转换为组件 | 画布右键 → 转换为组件；层级、变换和关联边界见 POINTER-EXTRACT 系列 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:8932
+CMD-10 | C11 | 替换元件 | 组件右键 → 替换元件，搜索预览后 Enter 确认；覆盖保护另见 POINTER-REPLACE 系列 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:8531
+CMD-238 | C11 | 转换为组件 | 画布右键 → 转换为组件；层级、变换和关联边界见 POINTER-EXTRACT 系列 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:9022
 CMD-325 | C11 | 转换为位图 | 51 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:768
 FIELD-e8fd1e970e1861 | C07 | GroupPropsPanel · advanced | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:2036
 FIELD-75b264893aac38 | C07 | GroupPropsPanel · name | 通用属性允许 name；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:2036
@@ -77,7 +77,7 @@ POINTER-TEXT-EXIT | C05 | 文本工具悬停及移出 | 两种布局在移入后
 POINTER-STAGE-HOVER | C05 | 画布与图层双向悬停 | 画布命中高亮图层，图层悬停绘制同一矩形，移出清除，不改变选区 | 官方未取轮廓和图层视觉证据，仅校验单个直接子项 | PARTIAL | E3/E3 | apps/gpui-viewer/src/desktop/stage.rs:1559
 POINTER-RESIZE | C05 | 八向缩放手柄悬停与拖动 | 八向悬停绘制高亮，拖动后边界正确，逐次撤销恢复 | 官方仅取选区与原始尺寸；未采到手柄绘制、实际光标或拖动结果 | PARTIAL | E3/E3 | apps/gpui-viewer/src/desktop/stage.rs:803
 POINTER-RESIZE-INHERITED | C05 | 跨包组件缺省尺寸缩放 | 右侧手柄拖动，撤销恢复缺省；重做保存重开后为 63×16，源组件字节未变 | 官方使用属性 API；未核对官方指针和撤销，原生仅验证无变换的单选实例 | PARTIAL | E3/E3 | apps/gpui-viewer/src/workspace.rs:339
-POINTER-CONTEXT-LOCK | C05 | 锁定层下的画布命中 | 重叠命中下层，单独锁定时清空旧选区；全选包含两处锁定层 | 官方通过显示对象冒泡，未验证自然重叠命中；复制后见 evidence/context-copy-official.tsv，原生按文档剪贴板和引用保护置灰 | PARTIAL | E3/E3 | apps/gpui-viewer/src/workspace/groups.rs:246
+POINTER-CONTEXT-LOCK | C05 | 锁定层下的画布命中 | 原生悬停和单击均与官方命中一致；上锁后右键选中下层，只有锁定层时右键清空旧选区 | 已核对 Stage.HitTest，官方按坐标派发左右键后的实际选区仍待验 | PARTIAL | E3/E3 | apps/gpui-viewer/src/workspace/groups.rs:246
 POINTER-CONTEXT-GROUP | C05 | 组合成员鼠标命中 | 点选和右击两个成员落到同一组合；含锁定层的多选禁用剪切、删除、复制、副本和批量重命名 | 官方通过显示对象冒泡，未验证自然重叠命中；复制后见 evidence/context-copy-official.tsv，原生按文档剪贴板和引用保护置灰 | PARTIAL | E3/E3 | apps/gpui-viewer/src/workspace/groups.rs:246
 POINTER-CONTEXT-STATE | C05 | 锁定对象菜单动态置灰 | 锁定图层可定位；点击禁用项菜单仍打开，文档未修改 | 官方通过显示对象冒泡，未验证自然重叠命中；复制后见 evidence/context-copy-official.tsv，原生按文档剪贴板和引用保护置灰 | PARTIAL | E3/E3 | apps/gpui-viewer/src/desktop/pointer.rs:627
 POINTER-EXCHANGE | C05 | 双选右键交换位置 | 菜单实点交换两项，一次撤销，重做保存重开坐标正确 | 仅验两个普通未变换对象；单选原生禁用，官方菜单可见可用但未验证单选执行结果 | PARTIAL | E3/E3 | apps/gpui-viewer/src/workspace/canvas.rs:674

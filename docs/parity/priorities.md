@@ -51,6 +51,7 @@ P0 | DIFFERENT | SAVE-API-SPLIT | Save 不同字段 | 仅进程内直接保存�
 P1 | MATCH | BASIC-RENAME-SERIAL | 多选名称 # 自动编号 | 限单个 # 和未锁定的直接子对象；官方通过名称控件 onChanged 提交
 P1 | PARTIAL | BIND-0005 | CTRL+A 全选 | 官方进程内事件修饰位与实时按键状态不同，未验证实际键盘分发
 P1 | PARTIAL | BIND-0006 | CTRL+SHIFT+A 取消全选 | 官方进程内事件修饰位与实时按键状态不同，未验证实际键盘分发
+P1 | DIFFERENT | CLOSE-FAULTS | 关闭全部遇到外部更改或写入失败 | 仅 Windows 隔离工程，保存前注入故障，未覆盖崩溃或并发竞态
 P1 | PARTIAL | CMD-104 | 粘贴到中心位置 | 官方经 API 验证，菜单和快捷键未对照；原生限明确尺寸、无受控变换
 P1 | MATCH | CMD-139 | 均匀列距 | 只对比未锁定矩形的排版结果及撤销，不外推其他入口、输入范围或弹窗外观
 P1 | PARTIAL | CMD-2 | 复制 | 编辑菜单与原生工作区样本一致，未核对官方键盘焦点和其他选区
@@ -125,6 +126,7 @@ P1 | MATCH | REOPEN-ICON | 跨包按钮图标与内部装载器 | 仅限本样�
 P1 | MATCH | REOPEN-ITEM | 列表默认模板和无独立 URL 条目的实例化 | 仅限本样本的保存与官方对象读回；未核对像素、官方选择器或运行时
 P1 | MATCH | REOPEN-MODE | 列表多选模式 | 仅限本样本的保存与官方对象读回；未核对像素、官方选择器或运行时
 P1 | MATCH | REOPEN-SIZE | 关闭列表项自动尺寸 | 仅限本样本的保存与官方对象读回；未核对像素、官方选择器或运行时
+P1 | DIFFERENT | SAVE-FAULTS | 全部保存遇到外部更改或写入失败 | 仅 Windows 隔离工程，保存前注入故障，未覆盖崩溃或并发竞态
 P1 | DIFFERENT | SAVEPOINT-BATCH | 返回保存点后关闭全部文档 | 按内容判断是已确认的有意差异；限关闭全部，取消仅验第 1 组
 P1 | DIFFERENT | SAVEPOINT-CLOSE | 返回保存点后的关闭提示 | 限单文档关闭；另验官方是与否，原生七处直接关闭。未验证关闭整个窗口
 P1 | DIFFERENT | SAVEPOINT-CLOSEOTHERS | 返回保存点后关闭其他 | 有意保留按内容判断的差异；限三页混合样本

@@ -1,3 +1,7 @@
+## 批量写盘失败与外部修改（1535a09 工作区）
+
+[官方](evidence/save-faults-official.tsv)与[GPUI](evidence/save-faults-native.tsv)各 8 组。三页已编辑，第二页在保存前被外部改文本或坐标：官方全部保存、关闭全部确认保存均覆盖外部值。第二页只读或被占用时，官方保存第一、三页；全部保存可保留第二页并重试，关闭全部则三页皆关，重开第二页仅见原文。GPUI 两个入口均保留三页与本地编辑，失败后磁盘字节与操作前一致，解决冲突或解除写入限制后可重试。保留原生保护行为。
+
 ## 关闭其他、关闭右侧与全部保存（47682aa 工作区）
 
 [官方](evidence/batch-actions-official.tsv)和[GPUI](evidence/batch-actions-native.tsv)分别实测七个保存点、三种命令。两种关闭命令均保留干净的 GraphPropsPanel；官方列出 ImagePropsPanel 和 TextPropsPanel，GPUI 只列实际修改的 TextPropsPanel。全部保存保留三页。21 组中两端均保存真实修改，干净文档不变。返回保存点的 ImagePropsPanel 两端内容不变，官方修改时间更新，GPUI 保持原值，符合已确认的策略。

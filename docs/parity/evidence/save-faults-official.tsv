@@ -1,0 +1,40 @@
+saveAll-external	before	dirty:edit-1,dirty:edit-2,dirty:edit-3	1
+saveAll-external	after	clean:edit-1,clean:edit-2,clean:edit-3	1
+saveAll-external	settled	clean:edit-1,clean:edit-2,clean:edit-3	1
+saveAll-external	disk	base,remote,base	edit-1@4,6,edit-2@4,6,edit-3@4,6	edit-1@4,6,edit-2@4,6,edit-3@4,6
+saveAll-split	before	dirty:edit-1,dirty:edit-2,dirty:edit-3	1
+saveAll-split	after	clean:edit-1,clean:edit-2,clean:edit-3	1
+saveAll-split	settled	clean:edit-1,clean:edit-2,clean:edit-3	1
+saveAll-split	disk	base,remote,base	edit-1@4,6,edit-2@4,6,edit-3@4,6	edit-1@4,6,edit-2@4,6,edit-3@4,6
+saveAll-readonly	before	dirty:edit-1,dirty:edit-2,dirty:edit-3	1
+saveAll-readonly	after	clean:edit-1,dirty:edit-2,clean:edit-3	3
+saveAll-readonly	button	n1	确定
+saveAll-readonly	retry	clean:edit-1,clean:edit-2,clean:edit-3	1
+saveAll-readonly	disk	base,base,base	edit-1@4,6,base,edit-3@4,6	edit-1@4,6,edit-2@4,6,edit-3@4,6
+saveAll-locked	before	dirty:edit-1,dirty:edit-2,dirty:edit-3	1
+saveAll-locked	after	clean:edit-1,dirty:edit-2,clean:edit-3	3
+saveAll-locked	button	n1	确定
+saveAll-locked	retry	clean:edit-1,clean:edit-2,clean:edit-3	1
+saveAll-locked	disk	base,base,base	edit-1@4,6,base,edit-3@4,6	edit-1@4,6,edit-2@4,6,edit-3@4,6
+closeAll-external	before	dirty:edit-1,dirty:edit-2,dirty:edit-3	3
+closeAll-external	after	closed,closed,closed	1
+closeAll-external	settled	closed,closed,closed	1
+closeAll-external	reopened	closed,clean:edit-2,closed	1
+closeAll-external	disk	base,remote,base	edit-1@4,6,edit-2@4,6,edit-3@4,6	edit-1@4,6,edit-2@4,6,edit-3@4,6
+closeAll-split	before	dirty:edit-1,dirty:edit-2,dirty:edit-3	3
+closeAll-split	after	closed,closed,closed	1
+closeAll-split	settled	closed,closed,closed	1
+closeAll-split	reopened	closed,clean:edit-2,closed	1
+closeAll-split	disk	base,remote,base	edit-1@4,6,edit-2@4,6,edit-3@4,6	edit-1@4,6,edit-2@4,6,edit-3@4,6
+closeAll-readonly	before	dirty:edit-1,dirty:edit-2,dirty:edit-3	3
+closeAll-readonly	after	closed,closed,closed	3
+closeAll-readonly	button	n1	确定
+closeAll-readonly	settled	closed,closed,closed	1
+closeAll-readonly	reopened	closed,clean:base-2,closed	1
+closeAll-readonly	disk	base,base,base	edit-1@4,6,base,edit-3@4,6	edit-1@4,6,base,edit-3@4,6
+closeAll-locked	before	dirty:edit-1,dirty:edit-2,dirty:edit-3	3
+closeAll-locked	after	closed,closed,closed	3
+closeAll-locked	button	n1	确定
+closeAll-locked	settled	closed,closed,closed	1
+closeAll-locked	reopened	closed,clean:base-2,closed	1
+closeAll-locked	disk	base,base,base	edit-1@4,6,base,edit-3@4,6	edit-1@4,6,base,edit-3@4,6

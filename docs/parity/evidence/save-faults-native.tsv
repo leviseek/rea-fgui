@@ -1,0 +1,8 @@
+fault	saveAll-external	conflict	unchanged	dirty:edit-1,dirty:edit-2,dirty:edit-3	retry:3
+fault	saveAll-split	conflict	unchanged	dirty:edit-1,dirty:edit-2,dirty:edit-3	retry:3
+fault	saveAll-readonly	replace	unchanged	dirty:edit-1,dirty:edit-2,dirty:edit-3	retry:3
+fault	saveAll-locked	replace	unchanged	dirty:edit-1,dirty:edit-2,dirty:edit-3	retry:3
+fault	closeAll-external	conflict	unchanged	dirty:edit-1,dirty:edit-2,dirty:edit-3	retry:3
+fault	closeAll-split	conflict	unchanged	dirty:edit-1,dirty:edit-2,dirty:edit-3	retry:3
+fault	closeAll-readonly	replace	unchanged	dirty:edit-1,dirty:edit-2,dirty:edit-3	retry:3
+fault	closeAll-locked	replace	unchanged	dirty:edit-1,dirty:edit-2,dirty:edit-3	retry:3

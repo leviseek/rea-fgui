@@ -6,6 +6,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import time
 from xml.etree import ElementTree as ET
 
 from gpui_parity_probe import PLUGIN, ROOT
@@ -18,6 +19,111 @@ TAB_MODES = tuple(f'{cmd}-{button}' for cmd in ('closeOthers', 'closeRight', 'cl
 
 
 MENU_MODES = ('close-clean', 'close-btnCancel', 'close-btnNo', 'close-btnYes', 'save', 'saveAll', 'delete-no', 'delete-yes')
+
+
+FAULT_MODES = tuple(f'{action}-{fault}' for action in ('saveAll', 'closeAll')
+                    for fault in ('external', 'split', 'readonly', 'locked'))
+
+
+def verify_faults(official, native):
+    dirty = 'dirty:edit-1,dirty:edit-2,dirty:edit-3'
+    clean = dirty.replace('dirty', 'clean')
+    closed = 'closed,closed,closed'
+    saved = 'edit-1@4,6,edit-2@4,6,edit-3@4,6'
+    expected, gpui = [], []
+    for mode in FAULT_MODES:
+        action, fault = mode.split('-')
+        close = action == 'closeAll'
+        conflict = fault in ('external', 'split')
+        start = 'base,remote,base' if conflict else 'base,base,base'
+        disk = saved if conflict else 'edit-1@4,6,base,edit-3@4,6'
+        tabs = closed if close else clean if conflict else 'clean:edit-1,dirty:edit-2,clean:edit-3'
+        trace = [f'before\t{dirty}\t{3 if close else 1}', f'after\t{tabs}\t{1 if conflict else 3}']
+        if not conflict:
+            trace.append('button\tn1\t确定')
+        if not close and not conflict:
+            trace.append(f'retry\t{clean}\t1')
+        else:
+            trace.append(f'settled\t{tabs}\t1')
+        if close:
+            reopened = 'edit-2' if conflict else 'base-2'
+            trace.append(f'reopened\tclosed,clean:{reopened},closed\t1')
+        trace.append(f'disk\t{start}\t{disk}\t{disk if close else saved}')
+        expected.extend(mode+'\t'+line for line in trace)
+        reason = 'conflict' if conflict else 'replace'
+        gpui.append(f'fault\t{mode}\t{reason}\tunchanged\t{dirty}\tretry:3')
+    if official != expected or native != gpui:
+        raise ValueError('review batch save failure evidence: disk, drafts, reopen or retry')
+
+
+def capture_fault(exe, fairy, mode):
+    import _winapi
+    work = fairy.parent
+    paths = [work / 'assets/Builder/inspectors' / (name + 'PropsPanel.xml')
+             for name in ('Text', 'Graph', 'Image')]
+    for i, path in enumerate(paths, 1):
+        path.write_bytes((f'<component size="200,120"><displayList><text id="n17" name="label" '
+                          f'xy="4,6" size="40,20" text="base-{i}"/></displayList></component>').encode())
+    base = [path.read_bytes() for path in paths]
+    target = paths[1]
+    fault = mode.split('-')[1]
+    remote = base[1].replace(b'base-2', b'remote') if fault == 'external' else base[1].replace(b'4,6', b'14,6')
+    log = work / 'local.tsv'
+    proc = subprocess.Popen([exe, fairy, '-logFile', work / 'local.log'], env=dict(os.environ, REA_DOC_ROLE='local'))
+
+    def wait(flag):
+        deadline = time.monotonic() + 18
+        while not (work / flag).exists():
+            if proc.poll() is not None or time.monotonic() > deadline:
+                raise RuntimeError(f'{mode}: missing {flag}, see {work}')
+            time.sleep(.05)
+
+    def disk():
+        values = []
+        for i, path in enumerate(paths, 1):
+            data = path.read_bytes()
+            obj = ET.fromstring(data).find('.//text[@id="n17"]')
+            if data == base[i-1]:
+                values.append('base')
+            elif i == 2 and data == remote:
+                values.append('remote')
+            else:
+                values.append(obj.get('text') + '@' + obj.get('xy'))
+        return ','.join(values)
+
+    handle = None
+    try:
+        wait('ready')
+        if fault in ('external', 'split'):
+            target.write_bytes(remote)
+        elif fault == 'readonly':
+            target.chmod(0o444)
+        else:
+            handle = _winapi.CreateFile(str(target), 0x80000000, 1, 0, 3, 0, 0)
+        before = disk()
+        (work / 'go').touch()
+        wait('sampled')
+        after = disk()
+        if handle is not None:
+            _winapi.CloseHandle(handle)
+            handle = None
+        if fault == 'readonly':
+            target.chmod(0o666)
+        (work / 'resume').touch()
+        if proc.wait(timeout=12):
+            raise RuntimeError(f'{mode}: editor failed')
+        trace = log.read_text(encoding='utf-8-sig').splitlines()
+        if trace[0] != f'start\t6.1.4\t{mode}\tlocal\t{proc.pid}' or trace[-1] != 'PASS':
+            raise RuntimeError(f'{mode}: review {log}')
+        return [mode+'\t'+line for line in trace[1:-1]] + [f'{mode}\tdisk\t{before}\t{after}\t{disk()}']
+    finally:
+        if handle is not None:
+            _winapi.CloseHandle(handle)
+        if proc.poll() is None:
+            proc.terminate()
+            proc.wait(timeout=5)
+        if fault == 'readonly':
+            target.chmod(0o666)
 
 
 def capture(ui, exe, out, mode):
@@ -33,6 +139,8 @@ def capture(ui, exe, out, mode):
     header = (f'local MODE="{mode}"\nlocal ROLE=CS.System.Environment.GetEnvironmentVariable("REA_DOC_ROLE")\n'
               f'local OUTPUT={json.dumps(work.as_posix(), ensure_ascii=False)}.."/"..ROLE..".tsv"\n')
     script = 'parity_tabs.lua' if mode in TAB_MODES + MENU_MODES else 'parity_documents.lua'
+    if mode in FAULT_MODES:
+        script = 'parity_save_faults.lua'
     if mode.startswith('delete-'):
         script = 'parity_delete.lua'
         resource = work / 'assets/Basic/ColorPicker/ColorInputWithPreset.xml'
@@ -45,6 +153,8 @@ def capture(ui, exe, out, mode):
             raise ValueError('wrong cross-package sample')
     body = Path(__file__).with_name(script).read_text(encoding='utf-8')
     (plugin / 'main.lua').write_text(header + PLUGIN.split('local function probe()')[0] + body, encoding='utf-8')
+    if mode in FAULT_MODES:
+        return capture_fault(exe, fairy, mode)
     roles = ('A', 'B') if mode in ('same', 'split', 'undo') else ('local',)
     processes = {role: subprocess.Popen([exe, fairy, '-logFile', work / (role + '.log')],
                                         env=dict(os.environ, REA_DOC_ROLE=role)) for role in roles}
@@ -95,9 +205,10 @@ if __name__ == '__main__':
     group = p.add_mutually_exclusive_group()
     group.add_argument('--tabs', action='store_true', help='run the nine tab context menu cases')
     group.add_argument('--menus', action='store_true', help='single close and file menu saves')
+    group.add_argument('--faults', action='store_true', help='Windows: batch save and close with a failing second file')
     p.add_argument('modes', nargs='*')
     args = p.parse_args()
-    available = MENU_MODES if args.menus else TAB_MODES if args.tabs else MODES
+    available = FAULT_MODES if args.faults else MENU_MODES if args.menus else TAB_MODES if args.tabs else MODES
     modes = args.modes or available
     if not set(modes) <= set(available) or len(set(modes)) != len(modes):
         p.error('choose distinct modes from ' + ', '.join(available))

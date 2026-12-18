@@ -678,6 +678,170 @@ async fn batch_close_window(cx: &mut gpui::TestAppContext) {
     }
 }
 
+#[cfg(windows)]
+#[gpui::test]
+#[ignore = "requires Builder UI and Windows file sharing"]
+async fn batch_save_fault_window(cx: &mut gpui::TestAppContext) {
+    use std::os::windows::fs::OpenOptionsExt;
+    let names = ["TextPropsPanel", "GraphPropsPanel", "ImagePropsPanel"];
+    let ids = ["au3n2s", "au3n2t", "pstgu6v"];
+    let labels = ["base-1", "base-2", "base-3"];
+    let temp = tempfile::tempdir().unwrap();
+    let assets = temp.path().join("assets/Builder");
+    fs::create_dir_all(&assets).unwrap();
+    let mut pkg = String::from(r#"<packageDescription id="2pshu6oi"><resources>"#);
+    let mut files = Vec::new();
+    for (i, name) in names.iter().enumerate() {
+        let path = assets.join(format!("{name}.xml"));
+        pkg.push_str(&format!(
+            r#"<component id="{}" name="{name}.xml" path="/"/>"#,
+            ids[i]
+        ));
+        let source = format!(
+            r#"<component size="200,120"><displayList><text id="{}" name="label" xy="4,6" size="40,20" text="{}"/></displayList></component>"#,
+            "n17", labels[i]
+        );
+        fs::write(&path, &source).unwrap();
+        files.push((path, source));
+    }
+    fs::write(
+        assets.join("package.xml"),
+        pkg + "</resources></packageDescription>",
+    )
+    .unwrap();
+    let project = fgui_model::Project::open(temp.path())
+        .unwrap()
+        .with_journal_dir(temp.path().join("logs"));
+    let (editor, cx) =
+        cx.add_window_view(|window, cx| Editor::new(Workspace::editor(project), window, cx));
+    cx.simulate_resize(size(px(1700.), px(800.)));
+    let click = |cx: &mut gpui::VisualTestContext, id: &'static str| {
+        let p = cx
+            .debug_bounds(id)
+            .unwrap_or_else(|| panic!("missing {id}"))
+            .center();
+        cx.simulate_mouse_move(p, None, Modifiers::default());
+        cx.simulate_click(p, Modifiers::default());
+        cx.run_until_parked();
+    };
+    let reset = |cx: &mut gpui::VisualTestContext| {
+        for (path, source) in &files {
+            fs::write(path, source).unwrap();
+        }
+        editor.update_in(cx, |v, _, cx| {
+            let project = fgui_model::Project::open(temp.path())
+                .unwrap()
+                .with_journal_dir(temp.path().join("logs"));
+            v.ws = Workspace::editor(project);
+            for (i, id) in ids.iter().enumerate() {
+                let entry = v.ws.entries.iter().position(|e| e.id == *id).unwrap();
+                v.open_tab(entry, cx);
+                {
+                    v.ws.select_only(0);
+                    v.ws.save("text", &format!("edit-{}", i + 1)).unwrap();
+                }
+            }
+            cx.notify();
+        });
+        cx.run_until_parked();
+    };
+
+    for action in ["saveAll", "closeAll"] {
+        for fault in ["external", "split", "readonly", "locked"] {
+            reset(cx);
+            if action == "closeAll" {
+                let tab = cx.debug_bounds("pointer-tab-pstgu6v").unwrap().center();
+                cx.simulate_mouse_move(tab, None, Modifiers::default());
+                cx.simulate_mouse_down(tab, MouseButton::Right, Modifiers::default());
+                cx.simulate_mouse_up(tab, MouseButton::Right, Modifiers::default());
+                cx.run_until_parked();
+                click(cx, "context-close-all");
+                for id in [
+                    "close-document-au3n2s",
+                    "close-document-au3n2t",
+                    "close-document-pstgu6v",
+                ] {
+                    assert!(cx.debug_bounds(id).is_some());
+                }
+            }
+            let (target, base) = &files[1];
+            let perms = fs::metadata(target).unwrap().permissions();
+            let mut lock = None;
+            match fault {
+                "external" => fs::write(target, base.replace("base-2", "remote")).unwrap(),
+                "split" => fs::write(target, base.replace("4,6", "14,6")).unwrap(),
+                "readonly" => {
+                    let mut p = perms.clone();
+                    p.set_readonly(true);
+                    fs::set_permissions(target, p).unwrap();
+                }
+                _ => {
+                    lock = Some(
+                        fs::OpenOptions::new()
+                            .read(true)
+                            .share_mode(1)
+                            .open(target)
+                            .unwrap(),
+                    )
+                }
+            }
+            let disk = || {
+                files
+                    .iter()
+                    .map(|(file, _)| fs::read(file).unwrap())
+                    .collect::<Vec<_>>()
+            };
+            let before = disk();
+            let save = |cx: &mut gpui::VisualTestContext| {
+                click(cx, "menu-label-文件");
+                click(cx, "menu-command-全部保存");
+            };
+            if action == "closeAll" {
+                click(cx, "confirm-save");
+            } else {
+                save(cx);
+            }
+            let after = disk();
+            drop(lock);
+            if fault == "readonly" {
+                fs::set_permissions(target, perms).unwrap();
+            }
+            assert_eq!(before, after, "{action}-{fault}");
+            let conflict = matches!(fault, "external" | "split");
+            editor.read_with(cx, |v, cx| {
+                assert_eq!(v.ws.tabs.len(), 3, "{action}-{fault} {}", v.status);
+                assert!(
+                    v.status
+                        .contains(if conflict { "外部修改" } else { "替换" }),
+                    "{action}-{fault} {}",
+                    v.status
+                );
+                for (i, d) in v.ws.tabs.iter().enumerate() {
+                    assert!(v.dirty_tab(i, cx));
+                    assert_eq!(d.elements[0].attrs["text"], format!("edit-{}", i + 1));
+                }
+            });
+            if editor.read_with(cx, |v, _| v.prompt.is_some()) {
+                click(cx, "confirm-cancel");
+            }
+            if conflict {
+                fs::write(target, base).unwrap();
+            }
+            save(cx);
+            editor.read_with(cx, |v, cx| {
+                assert_eq!(v.ws.tabs.len(), 3);
+                for (i, (path, _)) in files.iter().enumerate() {
+                    assert!(!v.dirty_tab(i, cx), "{}", v.status);
+                    assert!(fs::read_to_string(path)
+                        .unwrap()
+                        .contains(&format!("text=\"edit-{}\"", i + 1)));
+                }
+            });
+            println!("fault\t{action}-{fault}\t{}\tunchanged\tdirty:edit-1,dirty:edit-2,dirty:edit-3\tretry:3",if conflict {"conflict"}else{"replace"});
+        }
+    }
+}
+
 #[gpui::test]
 #[ignore = "requires Builder UI"]
 async fn batch_savepoint_window(cx: &mut gpui::TestAppContext) {

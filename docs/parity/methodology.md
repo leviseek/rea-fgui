@@ -1,3 +1,9 @@
+## 批量写盘失败与外部修改（1535a09 工作区）
+
+Windows 运行 `python scripts/gpui_parity_documents.py --faults`，每次复制工程并替换副本中的 Text、Graph、Image 三个面板。编辑三页文本后，在调用全部保存或点击关闭全部的“是”之前，将第二份 XML 文本改为 remote、坐标改为 14,6、设置只读或持有只共享读取的文件句柄。记录标签、文本和根节点子项数；disk 三列是注入后、操作后、退出时的文件（base/remote 表示字节相同，否则为文本@坐标）。失败后解除限制，全部保存重试或关页后重开。仅验证普通重开，未调查备份恢复。
+
+原生设置 FGUI_UI 后运行 `batch_save_fault_window -- --ignored --nocapture`。核对失败原因、三份 XML 字节和三个脏标签内的编辑值。仅为验证重试，外改组在隔离副本手动恢复基线后再全部保存；未自动合并。未测最终复核至替换期间的并发写入、回滚本身失败或断电。
+
 ## 关闭其他、关闭右侧与全部保存（47682aa 工作区）
 
 运行 `python scripts/gpui_parity_overlap.py --close-point 1 --batch-action closeOthers`，编号取 1、2、4、5、6、8、9，命令取 closeOthers、closeRight、saveAll。每次独立隔离工程。关闭右侧时先开干净页，另两页都在右侧；关闭其他时右键最后的干净页。确认保存后核对标签和文件。全部保存走文件菜单，列表栏记为 -。原生设置 FGUI_UI，运行 batch_savepoint_window -- --ignored --nocapture；按命令名提取 21 行。TSV 对象顺序同关闭全部，与标签排列无关。

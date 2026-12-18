@@ -939,6 +939,20 @@ P05:28=发布当前包 208=仅发布定义'''
     from gpui_parity_overlap import CLOSE_POINTS, verify_close_point, verify_close_choices
     choice_ref='evidence/close-choice-official.tsv'
     verify_close_choices(read(OUT/choice_ref).splitlines())
+    from gpui_parity_documents import verify_faults
+    faults='evidence/save-faults-official.tsv'
+    native_faults='evidence/save-faults-native.tsv'
+    verify_faults(read(OUT/faults).splitlines(),read(OUT/native_faults).splitlines())
+    for key,legacy_id,name,result in [
+        ('SAVE-FAULTS','F05','全部保存','官方覆盖外部更改，写失败保留单页可重试'),
+        ('CLOSE-FAULTS','F07','关闭全部','官方覆盖外部更改，写失败仍关页，重开只见原文')]:
+        atom(key,legacy_id,name+'遇到外部更改或写入失败',name,faults,
+             '运行 gpui_parity_documents.py --faults 与 batch_save_fault_window',
+             '三页已修改，第二页外改文本、外改坐标、只读或被锁',
+             result+'；原生保留三份草稿及磁盘原文，解除故障后可重试',
+             '仅 Windows 隔离工程，保存前注入故障，未覆盖崩溃或并发竞态',
+             source(desk+'/drafts.rs','fn save_selected_tabs('),'DIFFERENT','P1','E4','E4','batch_save_fault_window')
+        tables['features'][-1].update(native_evidence=native_faults,native_entry=name,official_version='6.1.4')
     from gpui_parity_overlap import BATCH_ACTIONS, verify_batch_action, verify_batch_point
     action_ref='evidence/batch-actions-official.tsv'
     action_native='evidence/batch-actions-native.tsv'

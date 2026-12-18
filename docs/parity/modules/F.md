@@ -21,9 +21,9 @@ CMD-108 | F06 | 重做 | 编辑 → 重做 | 仅定位触发路径，需比对�
 CMD-13 | F07 | 关闭 | 右键第二页，关闭激活页；取消保留，确认后回到第一页 | 仅五标签样本；外部冲突单列 | MATCH | E4/E4 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:406
 CMD-14 | F07 | 关闭其他文档 | 保留当前激活的第五页，询问前四页 | 仅五标签三种选择；外改拒写为原生专项 | MATCH | E4/E4 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:406
 CMD-15 | F07 | 关闭所有文档 | 关闭全部，询问前四页 | 仅五标签三种选择；外改拒写为原生专项 | MATCH | E4/E4 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:406
-CMD-353 | F07 | 关闭当前文档 | 取消保留脏标签；放弃关闭不写盘；保存写盘后关闭 | 仅单标签关闭结果；不含多标签、未提交输入和按钮文案 | MATCH | E4/E4 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:908
+CMD-353 | F07 | 关闭当前文档 | 取消保留脏标签；放弃关闭不写盘；保存写盘后关闭 | 仅单标签关闭结果；不含多标签、未提交输入和按钮文案 | MATCH | E4/E4 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:1072
 CMD-428 | F07 | 关闭右侧文档 | 以右键第二页为界，仅询问右侧的第三、四页 | 仅五标签三种选择；外改拒写为原生专项 | MATCH | E4/E4 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:406
-CMD-475 | F07 | 还原文件 | 有修改时先确认；取消保留输入，确认后恢复原文并清除脏标记 | 原生有意增加放弃修改确认 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:908
+CMD-475 | F07 | 还原文件 | 有修改时先确认；取消保留输入，确认后恢复原文并清除脏标记 | 原生有意增加放弃修改确认 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:1072
 CMD-36 | F09 | 关闭项目 | 51 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:768
 CMD-311 | F09 | 新建窗口 | 51 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:768
 CMD-432 | F09 | 最近打开项目 | 51 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:768
@@ -103,6 +103,8 @@ SAVE-API-ALL | F08 | SaveAll 第二标签冲突 | 拒绝整批，两份仍脏 | 
 SAVE-API-LOCK | F08 | SaveAll 第二文件锁定 | 回滚第一份，两份仍脏 | 仅进程内直接保存；菜单、文件监听及取消按钮未验 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/buffers.rs:201
 SAVE-API-DELAY | F08 | 外改 3 秒后直接保存 | 拒写；取消保留草稿和磁盘，选择本地重试后撤销回 remote | 有意保护；未证明监听器触发或菜单弹窗 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/buffers.rs:201
 POINTER-TAB | F07 | 标签页右键关闭 | 四项有入口；批量关闭确认清单和三种选择见 CMD-14、15、428 | 单标签关闭右侧原生置灰；右键单关见 CMD-13 | PARTIAL | E3/E3 | apps/gpui-viewer/src/desktop/pointer.rs:624
+SAVE-FAULTS | F05 | 全部保存遇到外部更改或写入失败 | 官方覆盖外部更改，写失败保留单页可重试；原生保留三份草稿及磁盘原文，解除故障后可重试 | 仅 Windows 隔离工程，保存前注入故障，未覆盖崩溃或并发竞态 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/desktop/drafts.rs:598
+CLOSE-FAULTS | F07 | 关闭全部遇到外部更改或写入失败 | 官方覆盖外部更改，写失败仍关页，重开只见原文；原生保留三份草稿及磁盘原文，解除故障后可重试 | 仅 Windows 隔离工程，保存前注入故障，未覆盖崩溃或并发竞态 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/desktop/drafts.rs:598
 SAVEPOINT-CLOSEOTHERS | F07 | 返回保存点后关闭其他 | 关闭目标两页；官方列两项，原生仅列实际修改项。官方更新返回保存点文件的修改时间，原生保留 | 有意保留按内容判断的差异；限三页混合样本 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/desktop/drafts.rs:275
 SAVEPOINT-CLOSERIGHT | F07 | 返回保存点后关闭右侧 | 关闭目标两页；官方列两项，原生仅列实际修改项。官方更新返回保存点文件的修改时间，原生保留 | 有意保留按内容判断的差异；限三页混合样本 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/desktop/drafts.rs:275
 SAVEPOINT-SAVEALL | F05 | 返回保存点后全部保存 | 保留三页。官方更新返回保存点文件的修改时间，原生保留 | 有意保留按内容判断的差异；限三页混合样本 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/desktop/drafts.rs:598

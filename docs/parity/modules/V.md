@@ -8,13 +8,13 @@ FIELD-ffb71323b7bd38 | V01 | ButtonPropsPanel2 · baseVolume | 通用 editable �
 FIELD-6d22c7ede38a79 | V01 | ButtonPropsPanel2 · downEffect | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:2085
 FIELD-66aee232814b6a | V01 | ButtonPropsPanel2 · downEffectValue | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:2085
 FIELD-06d43c88dd6145 | V01 | ButtonPropsPanel · selected | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:2085
-FIELD-1ca3430e3153e9 | V01 | ButtonPropsPanel · title | 按钮实例标题和图标局部覆盖，恢复跟随及保存重开；仅实例入口 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:4553
+FIELD-1ca3430e3153e9 | V01 | ButtonPropsPanel · title | 按钮实例标题和图标局部覆盖，恢复跟随及保存重开；仅实例入口 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:4717
 FIELD-f16ac93b14ed06 | V01 | ButtonPropsPanel · selectedTitle | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:2085
 FIELD-dda607307cdab0 | V01 | ButtonPropsPanel · titleColorSet | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:2085
 FIELD-a0dd29409dff2c | V01 | ButtonPropsPanel · titleColor | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:2085
 FIELD-881fb2a1fbe84c | V01 | ButtonPropsPanel · titleFontSizeSet | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:2085
 FIELD-44513c35fe7e0b | V01 | ButtonPropsPanel · titleFontSize | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:2085
-FIELD-6f8dd248d409d1 | V01 | ButtonPropsPanel · icon | 按钮实例标题和图标局部覆盖，恢复跟随及保存重开；仅实例入口 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:4553
+FIELD-6f8dd248d409d1 | V01 | ButtonPropsPanel · icon | 按钮实例标题和图标局部覆盖，恢复跟随及保存重开；仅实例入口 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:4717
 FIELD-20580e27a6c019 | V01 | ButtonPropsPanel · selectedIcon | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:2085
 FIELD-28b8a7c45fdfd8 | V01 | ButtonPropsPanel · sound | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:2085
 FIELD-e905f72c924ff1 | V01 | ButtonPropsPanel · volume | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:2085

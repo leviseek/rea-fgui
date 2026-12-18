@@ -781,6 +781,7 @@ impl Editor {
                     "多语言",
                     "发布全部包",
                     "仅发布定义",
+                    "还原文件",
                     "关闭当前",
                 ][..],
             ),
@@ -833,6 +834,7 @@ impl Editor {
             let opened = self.docks.menu == Some(label);
             let mut item = div()
                 .id(label)
+                .debug_selector(move || format!("menu-label-{label}"))
                 .relative()
                 .w(px(49.))
                 .h(px(20.))
@@ -866,6 +868,7 @@ impl Editor {
                     popup = popup.child(
                         div()
                             .id(command)
+                            .debug_selector(move || format!("menu-command-{command}"))
                             .h(px(25.))
                             .flex()
                             .items_center()
@@ -895,6 +898,7 @@ impl Editor {
                                         this.project_action(command, w, cx)
                                     }
                                     "全部保存" => this.save_all(cx),
+                                    "还原文件" => this.revert_document(cx),
                                     "撤销" => this.history(false, cx),
                                     "重做" => this.history(true, cx),
                                     "上移" | "下移" | "删除" => {

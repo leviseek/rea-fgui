@@ -403,6 +403,109 @@ fn overlap_fixture<'a>(
 }
 #[gpui::test]
 #[ignore = "requires Builder UI"]
+async fn document_confirm_window(cx: &mut gpui::TestAppContext) {
+    let temp = tempfile::tempdir().unwrap();
+    let assets = temp.path().join("assets/Builder");
+    fs::create_dir_all(assets.join("inspectors")).unwrap();
+    fs::write(assets.join("package.xml"),r#"<packageDescription id="2pshu6oi"><resources><component id="pstgu6v" name="ImagePropsPanel.xml" path="/inspectors/"/></resources></packageDescription>"#).unwrap();
+    let path = assets.join("inspectors/ImagePropsPanel.xml");
+    let source = r#"<component size="200,120"><displayList><text id="n71" name="label" xy="4,6" size="40,20" text="颜色"/></displayList></component>"#;
+    fs::write(&path, source).unwrap();
+    let project = fgui_model::Project::open(temp.path())
+        .unwrap()
+        .with_journal_dir(temp.path().join("logs"));
+    let (editor, cx) = cx.add_window_view(|window, cx| {
+        let mut v = Editor::new(Workspace::editor(project), window, cx);
+        let i = v.ws.entries.iter().position(|e| e.id == "pstgu6v").unwrap();
+        v.open_tab(i, cx);
+        v
+    });
+    cx.simulate_resize(size(px(1320.), px(800.)));
+    cx.run_until_parked();
+    let click = |cx: &mut gpui::VisualTestContext, id: &'static str| {
+        let p = cx
+            .debug_bounds(id)
+            .unwrap_or_else(|| panic!("missing {id}"))
+            .center();
+        cx.simulate_mouse_move(p, None, Modifiers::default());
+        cx.simulate_click(p, Modifiers::default());
+        cx.run_until_parked();
+    };
+    let file = |cx: &mut gpui::VisualTestContext, cmd: &'static str| {
+        click(cx, "menu-label-文件");
+        click(cx, cmd);
+    };
+    let dirty = |cx: &mut gpui::VisualTestContext| {
+        editor.update_in(cx, |v, _, cx| {
+            if v.ws.doc().is_none() {
+                let i = v.ws.entries.iter().position(|e| e.id == "pstgu6v").unwrap();
+                v.open_tab(i, cx);
+            }
+            v.ws.select_only(0);
+            v.ws.save("text", "edit-local").unwrap();
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert_eq!(fs::read_to_string(&path).unwrap(), source);
+    };
+    let check =
+        |cx: &mut gpui::VisualTestContext, stage: &str, want: Option<(&str, bool)>, disk: &str| {
+            let actual = editor.read_with(cx, |v, cx| {
+                assert!(v.prompt.is_none(), "{stage}: {}", v.status);
+                v.ws.doc().map(|doc| {
+                    (
+                        doc.elements[0].attrs["text"].clone(),
+                        v.dirty_tab(v.ws.active, cx),
+                    )
+                })
+            });
+            assert_eq!(actual, want.map(|(t, d)| (t.to_string(), d)), "{stage}");
+            let xml = fs::read_to_string(&path).unwrap();
+            assert!(xml.contains(&format!("text=\"{disk}\"")), "{stage}: {xml}");
+            println!(
+                "DOCUMENT\t{stage}\t{}\t{}\t{}\t{disk}",
+                actual.is_some(),
+                actual
+                    .as_ref()
+                    .map_or("nil".to_string(), |(_, d)| d.to_string()),
+                actual.as_ref().map_or("nil", |(t, _)| t.as_str())
+            );
+        };
+    dirty(cx);
+    file(cx, "menu-command-关闭当前");
+    click(cx, "confirm-cancel");
+    check(cx, "btnCancel", Some(("edit-local", true)), "颜色");
+    file(cx, "menu-command-关闭当前");
+    click(cx, "confirm-discard");
+    check(cx, "btnNo", None, "颜色");
+    dirty(cx);
+    file(cx, "menu-command-还原文件");
+    click(cx, "confirm-cancel");
+    check(cx, "revert-cancel", Some(("edit-local", true)), "颜色");
+    file(cx, "menu-command-还原文件");
+    click(cx, "confirm-discard");
+    check(cx, "revert", Some(("颜色", false)), "颜色");
+    dirty(cx);
+    fs::write(&path, "<broken").unwrap();
+    file(cx, "menu-command-还原文件");
+    click(cx, "confirm-discard");
+    assert_eq!(fs::read_to_string(&path).unwrap(), "<broken");
+    editor.read_with(cx, |v, cx| {
+        assert!(v.dirty_tab(v.ws.active, cx));
+        assert_eq!(v.ws.doc().unwrap().elements[0].attrs["text"], "edit-local");
+    });
+    fs::write(&path, source.replace("颜色", "remote")).unwrap();
+    file(cx, "menu-command-关闭当前");
+    click(cx, "confirm-save");
+    check(cx, "save-conflict", Some(("edit-local", true)), "remote");
+    fs::write(&path, source).unwrap();
+    file(cx, "menu-command-关闭当前");
+    click(cx, "confirm-save");
+    check(cx, "btnYes", None, "edit-local");
+}
+
+#[gpui::test]
+#[ignore = "requires Builder UI"]
 async fn separate_publish_window(cx: &mut gpui::TestAppContext) {
     let temp = tempfile::tempdir().unwrap();
     let (editor, cx) = overlap_fixture(&temp, cx);

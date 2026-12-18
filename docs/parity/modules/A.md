@@ -2,8 +2,8 @@
 
 编号 | 旧项 | 操作 | 我方观察 | 差异或待查 | 状态 | 证据 官/原生 | 源码
 --- | --- | --- | --- | --- | --- | --- | ---
-CMD-244 | A01 | 新建动画 | 50 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:768
-CMD-19 | A04 | 新建位图字体 | 50 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:768
+CMD-244 | A01 | 新建动画 | 51 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:768
+CMD-19 | A04 | 新建位图字体 | 51 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:768
 FIELD-956a5f416c4ae7 | A01 | MovieClipPropsPanel · frame | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
 FIELD-ad1e461c4fa5ab | A01 | MovieClipPropsPanel · playing | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
 FIELD-c5eb3681f81a7a | A01 | MovieClipPropsPanel · color | 通用属性允许 color；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992

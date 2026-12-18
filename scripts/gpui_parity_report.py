@@ -957,15 +957,6 @@ P05:28=发布当前包 208=仅发布定义'''
                    native_source=source(ws+'/tests.rs','fn conflict_merge_rebases_without_overwriting_disk('),
                    native_level='E3',native_evidence='evidence/save.tsv',test_refs='parity_save_probe; conflict_merge_rebases_without_overwriting_disk',
                    notes='外写模拟，不能代替双进程或官方菜单')
-    for key,actual,gap,test in [
-        ('CMD-351','原生保存操作提交暂存属性并清除脏标记','待官方菜单焦点、外改和取消对照','native_canvas_window'),
-        ('CMD-353','原生关闭当前脏文档弹出确认并保留草稿','待官方主菜单保存、放弃和取消对照','native_canvas_window'),
-        ('CMD-475','原生工作区支持读取磁盘版本；外改后提供放弃并重载','待核实官方还原文件入口与未提交输入确认行为','buffered_structure_move_history_and_conflict')]:
-        row=cmdindex[key]
-        file=desk+'/stage/window_tests.rs' if test.endswith('_window') else ws+'/tests.rs'
-        row.update(actual=actual,gap=gap,native_level='E3',test_refs=test,native_evidence='progress.md',
-                   native_source=source(file,'fn '+test+'('),notes='原生验证范围见 progress.md；未验证官方菜单')
-
     documents='evidence/documents.tsv'
     trace={}
     for line in read(OUT/documents).splitlines():
@@ -999,12 +990,39 @@ P05:28=发布当前包 208=仅发布定义'''
             steps='同时打开同一副本，双方修改后 A 先保存，B 等待 3 秒再保存',acceptance='保留原生防覆盖策略，核对双方写盘结果',
             notes='官方真实双进程；原生使用隔离外写模拟，未对比窗口焦点')
     cmdindex['FLOW-F08-03'].update(gap='官方未触发冲突解决流程，无法核对解决后撤销')
-    for key,entry,expected,gap in [
-        ('CMD-351','file.save','双进程后保存覆盖，文档脏标记清除','官方菜单调用已测，原生同焦点手势待验'),
-        ('CMD-353','QueryToCloseDocument','取消保留脏标签；否关闭不写盘；是保存并关闭','已验官方单文档确认，原生三按钮的结果待对照'),
-        ('CMD-475','file.discardChanges','立即恢复原文并清除脏标记，未见确认框','原生外改重载有确认，普通还原入口待对照')]:
-        cmdindex[key].update(official_entry=entry,official_evidence=documents,official_level='E4',expected=expected,gap=gap,
-            acceptance=expected,notes='6.1.4 进程内调用；仅限已修改文档，不含未提交输入框')
+    cmdindex['CMD-351'].update(official_entry='file.save',official_evidence=documents,official_level='E4',
+        expected='双进程后保存覆盖，文档脏标记清除',gap='官方菜单调用已测，原生同焦点手势待验',
+        actual='原生保存操作提交暂存属性并清除脏标记',native_level='E3',test_refs='native_canvas_window',
+        native_source=source(desk+'/stage/window_tests.rs','fn native_canvas_window('),native_evidence='progress.md',
+        acceptance='双进程后保存覆盖，文档脏标记清除',notes='6.1.4 进程内调用；仅限已修改文档')
+    native_doc='evidence/documents-native.tsv'
+    outcomes={}
+    for line in read(OUT/native_doc).splitlines():
+        tag,mode,opened,dirty,text_value,disk=line.split('\t')
+        if tag!='DOCUMENT' or mode in outcomes:raise ValueError('invalid document result '+mode)
+        outcomes[mode]=[opened,dirty,text_value,disk]
+    for mode in ('btnYes','btnNo','btnCancel','revert'):
+        state=trace[mode,'local','after-revert' if mode=='revert' else 'after-close']
+        if outcomes[mode]!=state[:3]+[state[4]]:raise ValueError('review document outcome '+mode)
+    if outcomes['revert-cancel']!=outcomes['btnCancel'] or outcomes['save-conflict']!=['true','true','edit-local','remote']:
+        raise ValueError('review unsaved document protection')
+    for key,entry,label in [('CMD-353','QueryToCloseDocument','关闭当前'),('CMD-475','file.discardChanges','还原文件')]:
+        if not any(m['menu']=='文件' and m['title']==label for m in tables['native-menu']):
+            raise ValueError('missing document menu '+label)
+        row=cmdindex[key]
+        row.update(official_entry=entry,official_evidence=documents,official_level='E4',
+                   native_entry='文件 → '+label,native_level='E4',native_evidence=native_doc,
+                   native_source=source(desk+'/stage/window_tests.rs','fn document_confirm_window('),
+                   test_refs='document_confirm_window',model_status='MATCH',persistence_status='MATCH',
+                   prerequisites='ImagePropsPanel.n71 文本从颜色改为 edit-local，尚未保存',
+                   steps='执行'+label+'，逐项核对标签是否存在、脏标记、内存文本和磁盘文本')
+    closed='取消保留脏标签；放弃关闭不写盘；保存写盘后关闭'
+    cmdindex['CMD-353'].update(status='MATCH',expected=closed,actual=closed,acceptance=closed,
+        gap='仅单标签关闭结果；不含多标签、未提交输入和按钮文案',notes='官方 QueryToCloseDocument 与原生文件菜单；三种选择逐项比较')
+    cmdindex['CMD-475'].update(status='DIFFERENT',interaction_status='DIFFERENT',
+        expected='立即恢复原文并清除脏标记，未见确认框',actual='有修改时先确认；取消保留输入，确认后恢复原文并清除脏标记',
+        acceptance='确认后与官方最终状态一致，取消或读盘失败时保留草稿',gap='原生有意增加放弃修改确认',
+        notes='还原后模型和磁盘结果一致；原生保留二次确认，损坏 XML 不清除草稿')
 
     # Preserve the official evidence level: exercising a GPUI field does not verify its official counterpart.
     windows=read(SRC/'desktop/stage/window_tests.rs')

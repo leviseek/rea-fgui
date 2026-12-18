@@ -238,6 +238,39 @@ impl Editor {
     pub(super) fn unsaved(&self) -> bool {
         self.ws.any_dirty() || !self.drafts.is_empty()
     }
+    pub(super) fn revert_document(&mut self, cx: &mut Context<Self>) {
+        if self.ws.doc().is_none() {
+            self.status = "请先打开要还原的文档".into();
+        } else if self.cell.is_some()
+            || self
+                .editing
+                .as_ref()
+                .is_some_and(|(key, old)| !editable(key, old))
+        {
+            self.status = "请先完成或取消当前操作".into();
+        } else if self.dirty_tab(self.ws.active, cx) {
+            self.merge_key = None;
+            self.merge_choices.clear();
+            self.status = "未保存的修改和当前文档的撤销记录将被清除".into();
+            self.prompt = Some(Prompt::Reload);
+        } else {
+            self.read_disk_version(cx);
+        }
+        cx.notify();
+    }
+    fn read_disk_version(&mut self, cx: &mut Context<Self>) -> bool {
+        if let Err(err) = self.ws.reload_active() {
+            self.status = err;
+            cx.notify();
+            return false;
+        }
+        self.discard_pending(cx);
+        self.external = None;
+        self.merge_key = None;
+        self.merge_choices.clear();
+        self.status = "已读取磁盘版本".into();
+        true
+    }
     pub(super) fn close_tab(&mut self, cx: &mut Context<Self>) {
         if self.ws.doc().is_some()
             && (self.dirty_tab(self.ws.active, cx)
@@ -380,6 +413,7 @@ impl Editor {
                                     } else {
                                         "保存并关闭"
                                     })
+                                    .debug_selector(|| "confirm-save".to_string())
                                     .on_click(cx.listener(
                                         move |this, _, window, cx| {
                                             this.prompt = None;
@@ -409,6 +443,7 @@ impl Editor {
                                 } else {
                                     "放弃并关闭"
                                 })
+                                .debug_selector(|| "confirm-discard".to_string())
                                 .on_click(cx.listener(
                                     move |this, _, window, cx| {
                                         this.prompt = None;
@@ -416,24 +451,20 @@ impl Editor {
                                             window.remove_window();
                                             return;
                                         }
-                                        if let Err(err) = this.ws.reload_active() {
-                                            this.status = err;
-                                            cx.notify();
-                                            return;
-                                        }
-                                        this.discard_pending(cx);
-                                        this.external = None;
-                                        this.status = "已读取磁盘版本".into();
-                                        if !reload {
+                                        if this.read_disk_version(cx) && !reload {
                                             this.close_tab(cx);
                                         }
                                     },
                                 )),
                             )
-                            .child(button("取消").on_click(cx.listener(|this, _, _, cx| {
-                                this.prompt = None;
-                                cx.notify();
-                            }))),
+                            .child(
+                                button("取消")
+                                    .debug_selector(|| "confirm-cancel".to_string())
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.prompt = None;
+                                        cx.notify();
+                                    })),
+                            ),
                     ),
             )
     }

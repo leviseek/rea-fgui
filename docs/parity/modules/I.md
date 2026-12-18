@@ -2,7 +2,7 @@
 
 编号 | 旧项 | 操作 | 我方观察 | 差异或待查 | 状态 | 证据 官/原生 | 源码
 --- | --- | --- | --- | --- | --- | --- | ---
-CMD-372 | I02 | 打开大文本编辑窗口 | 50 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:768
+CMD-372 | I02 | 打开大文本编辑窗口 | 51 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:768
 FIELD-44063301933ac0 | I02 | TextEffectProPropsPanel · faceDilate | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
 FIELD-6eda05e8d3742e | I02 | TextEffectProPropsPanel · stroke | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
 FIELD-7b73e5ec5d7f5f | I02 | TextEffectProPropsPanel · strokeSize | 通用属性允许 strokeSize；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
@@ -31,17 +31,17 @@ FIELD-8038b01a99bc6f | I09 | GearPropsPanel · add | 通用 editable 未列同�
 FIELD-3918088c735422 | I02 | TextPropsPanel · text | 通用属性允许 text；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
 FIELD-644e9342dc50bf | I02 | TextPropsPanel · ubbEnabled | 通用 editable 未列同名键；专用面板待查 | 文本样式区未定位同名编辑入口；仅识别 XML 或运行时预览不足以通过 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
 FIELD-989d0c6eb927be | I02 | TextPropsPanel · varsEnabled | 通用 editable 未列同名键；专用面板待查 | 文本样式区未定位同名编辑入口；仅识别 XML 或运行时预览不足以通过 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
-FIELD-8887e3470fe31f | I02 | TextPropsPanel · singleLine | 单行开关、缩小适应、自动高度及默认尺寸切换 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:4178
+FIELD-8887e3470fe31f | I02 | TextPropsPanel · singleLine | 单行开关、缩小适应、自动高度及默认尺寸切换 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:4281
 FIELD-4d737dd0b4e9b6 | I02 | TextPropsPanel · bold | 通用属性允许 bold；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
 FIELD-76793d5245802b | I02 | TextPropsPanel · italic | 通用属性允许 italic；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
 FIELD-27e4b10c21eccf | I02 | TextPropsPanel · underline | 通用属性允许 underline；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
 FIELD-3c219576fdaf13 | I02 | TextPropsPanel · clearOnPublish | 通用 editable 未列同名键；专用面板待查 | 文本样式区未定位同名编辑入口；仅识别 XML 或运行时预览不足以通过 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
-FIELD-3ce224847da488 | I02 | TextPropsPanel · font | 字号预设选 16，字体恢复默认 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:4315
-FIELD-4527de6a7248c7 | I02 | TextPropsPanel · fontSize | 字号预设选 16，字体恢复默认 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:4315
+FIELD-3ce224847da488 | I02 | TextPropsPanel · font | 字号预设选 16，字体恢复默认 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:4418
+FIELD-4527de6a7248c7 | I02 | TextPropsPanel · fontSize | 字号预设选 16，字体恢复默认 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:4418
 FIELD-1a9046de09b9f6 | I02 | TextPropsPanel · color | 通用属性允许 color；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
 FIELD-5ae7f6d0a7bb74 | I02 | TextPropsPanel · leading | 通用属性允许 leading；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
 FIELD-fb9f68c2ec10f0 | I02 | TextPropsPanel · letterSpacing | 通用属性允许 letterSpacing；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
-FIELD-bedde2dee00426 | I02 | TextPropsPanel · autoSize | 单行开关、缩小适应、自动高度及默认尺寸切换 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:4178
+FIELD-bedde2dee00426 | I02 | TextPropsPanel · autoSize | 单行开关、缩小适应、自动高度及默认尺寸切换 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:4281
 FIELD-fd0c372fc87650 | I02 | TextPropsPanel · strike | 通用 editable 未列同名键；专用面板待查 | 文本样式区未定位同名编辑入口；仅识别 XML 或运行时预览不足以通过 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
 FIELD-8aeab443ce065f | I02 | TextPropsPanel · align | 通用属性允许 align；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
 FIELD-291f54af2ff518 | I02 | TextPropsPanel · btnAlignCenter | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
@@ -74,13 +74,13 @@ FIELD-9503786b04a370 | I07 | ListPropsPanel · overflow2 | 通用 editable 未�
 FIELD-6bdb858ac28dca | I07 | ListPropsPanel · scrollEdit | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
 FIELD-0ab435a95bc072 | I07 | ListPropsPanel · childrenRenderOrder | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
 FIELD-72baa66765bb5e | I07 | ListPropsPanel · apexIndex | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
-FIELD-e8f48b58da0d63 | I07 | ListPropsPanel · selectionMode | 默认模板按包搜索、预览选用；选择模式切换为多选，字段读回见 REOPEN 系列 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:3940
+FIELD-e8f48b58da0d63 | I07 | ListPropsPanel · selectionMode | 默认模板按包搜索、预览选用；选择模式切换为多选，字段读回见 REOPEN 系列 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:4043
 FIELD-1bf6f548871224 | I07 | ListPropsPanel · selectionController | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
 FIELD-beb7e5702d6cd4 | I07 | ListPropsPanel · pageController | 通用属性允许 pageController；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
 FIELD-14dfb152fc8f0c | I07 | ListPropsPanel · margin | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
 FIELD-24a615bf2630c1 | I07 | ListPropsPanel · treeViewEnabled | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
 FIELD-dc42cc80c967a5 | I07 | ListPropsPanel · treeOption | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
-FIELD-007afe547d7b50 | I07 | ListPropsPanel · defaultItem | 默认模板按包搜索、预览选用；选择模式切换为多选，字段读回见 REOPEN 系列 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:3940
+FIELD-007afe547d7b50 | I07 | ListPropsPanel · defaultItem | 默认模板按包搜索、预览选用；选择模式切换为多选，字段读回见 REOPEN 系列 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:4043
 FIELD-a965e87e9277b4 | I07 | ListPropsPanel · editItems | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
 FIELD-2271717529c92b | I07 | ListPropsPanel · align | 通用属性允许 align；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
 FIELD-f9e555530aac80 | I07 | ListPropsPanel · btnAlignCenter | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
@@ -88,7 +88,7 @@ FIELD-61eaef8abf4c05 | I07 | ListPropsPanel · btnAlignRight | 通用 editable �
 FIELD-543366025a4f4d | I07 | ListPropsPanel · verticalAlign | 通用属性允许 vAlign；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
 FIELD-4c1ab4efe13a8d | I07 | ListPropsPanel · btnAlignMiddle | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
 FIELD-0755eec2e53fd4 | I07 | ListPropsPanel · btnAlignBottom | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
-FIELD-37ad4cbca2fa22 | I06 | LoaderPropsPanel · url | 图片来源选择器：搜索、绑定、解除与撤销 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:3940
+FIELD-37ad4cbca2fa22 | I06 | LoaderPropsPanel · url | 图片来源选择器：搜索、绑定、解除与撤销 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:4043
 FIELD-12e9f1d31ce348 | I06 | LoaderPropsPanel · clearOnPublish | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
 FIELD-1515e6362b40a7 | I06 | LoaderPropsPanel · autoSize | 通用属性允许 autoSize；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
 FIELD-3c70374f68419a | I06 | LoaderPropsPanel · fill | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
@@ -140,21 +140,21 @@ FIELD-22a14a82f412b3 | I11 | ScrollBarPropsPanel2 · fixedGripSize | 通用 edit
 FIELD-35fc8d79e3df9a | I01 | BasicPropsPanel · name | 通用属性允许 name；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
 FIELD-f8fad0ea406bd7 | I01 | BasicPropsPanel · x | 通用属性允许 xy；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
 FIELD-951683d7627c03 | I01 | BasicPropsPanel · y | 通用属性允许 xy；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
-FIELD-bbf289a4f47503 | I01 | BasicPropsPanel · width | 单选显式尺寸比例锁，宽高联动、越界拒绝与撤销 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:4315
-FIELD-f744bcb04b0421 | I01 | BasicPropsPanel · height | 单选显式尺寸比例锁，宽高联动、越界拒绝与撤销 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:4315
+FIELD-bbf289a4f47503 | I01 | BasicPropsPanel · width | 单选显式尺寸比例锁，宽高联动、越界拒绝与撤销 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:4418
+FIELD-f744bcb04b0421 | I01 | BasicPropsPanel · height | 单选显式尺寸比例锁，宽高联动、越界拒绝与撤销 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:4418
 FIELD-be96dd8b3b9b04 | I01 | BasicPropsPanel · showRestrictSize | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
 FIELD-87bec5bbe864f2 | I01 | BasicPropsPanel · minWidth | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
 FIELD-bce97ef0917ded | I01 | BasicPropsPanel · minHeight | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
 FIELD-03c55aea490e72 | I01 | BasicPropsPanel · maxWidth | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
 FIELD-fe00121236e8f1 | I01 | BasicPropsPanel · maxHeight | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
 FIELD-a371c4ca522347 | I01 | BasicPropsPanel · useSourceSize | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
-FIELD-9696f3c186894d | I01 | BasicPropsPanel · aspectLocked | 单选显式尺寸比例锁，宽高联动、越界拒绝与撤销 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:4315
+FIELD-9696f3c186894d | I01 | BasicPropsPanel · aspectLocked | 单选显式尺寸比例锁，宽高联动、越界拒绝与撤销 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:4418
 FIELD-8dc61641206ac0 | I01 | BasicPropsPanel · scaleX | 通用属性允许 scale；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
 FIELD-ce7e172a8672fd | I01 | BasicPropsPanel · scaleY | 通用属性允许 scale；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
 FIELD-0e2462b3a787aa | I01 | BasicPropsPanel · skewX | 通用属性允许 skew；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
 FIELD-dde2975c9a373b | I01 | BasicPropsPanel · skewY | 通用属性允许 skew；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
-FIELD-ec69d6ea4289ac | I01 | BasicPropsPanel · pivotX | 九点轴心选择，回读 pivot=1,0.5 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:4315
-FIELD-c45868b75e1b61 | I01 | BasicPropsPanel · pivotY | 九点轴心选择，回读 pivot=1,0.5 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:4315
+FIELD-ec69d6ea4289ac | I01 | BasicPropsPanel · pivotX | 九点轴心选择，回读 pivot=1,0.5 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:4418
+FIELD-c45868b75e1b61 | I01 | BasicPropsPanel · pivotY | 九点轴心选择，回读 pivot=1,0.5 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:4418
 FIELD-b32cb36ba1b71d | I01 | BasicPropsPanel · anchor | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
 FIELD-f2a598f6ddee72 | I01 | BasicPropsPanel · alpha | 通用属性允许 alpha；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
 FIELD-ce21352a5a1a76 | I01 | BasicPropsPanel · rotation | 通用属性允许 rotation；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
@@ -169,17 +169,17 @@ FIELD-bb6d2f5b6c59e0 | I07 | ListLayoutPropsPanel · scrollItemToViewOnClick | �
 FIELD-15d971ebb896d3 | I07 | ListItemPropsPanel · name | 通用属性允许 name；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
 FIELD-b80fde83979d19 | I07 | ListItemPropsPanel · title | 通用属性允许 title；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
 FIELD-4eec3ad01e1d0a | I07 | ListItemPropsPanel · selectedTitle | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
-FIELD-081c997014ad43 | I07 | ListItemPropsPanel · icon | 第二项独立设置普通与选中图标，解除普通图标后撤销、保存重开 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:3940
-FIELD-e0446f55b25458 | I07 | ListItemPropsPanel · selectedIcon | 第二项独立设置普通与选中图标，解除普通图标后撤销、保存重开 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:3940
+FIELD-081c997014ad43 | I07 | ListItemPropsPanel · icon | 第二项独立设置普通与选中图标，解除普通图标后撤销、保存重开 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:4043
+FIELD-e0446f55b25458 | I07 | ListItemPropsPanel · selectedIcon | 第二项独立设置普通与选中图标，解除普通图标后撤销、保存重开 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:4043
 FIELD-f88e9057805ff5 | I07 | ListItemPropsPanel · list | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
 FIELD-3309ac642cf475 | I01 | CustomPropsPanel · list | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
-FIELD-0967d72a6cc025 | I02 | TextEffectPropsPanel · stroke | 描边宽度 2、颜色 #FF0000，阴影偏移 6,-4；检查预览、撤销及重开 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:4178
-FIELD-aba73f19381105 | I02 | TextEffectPropsPanel · strokeSize | 描边宽度 2、颜色 #FF0000，阴影偏移 6,-4；检查预览、撤销及重开 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:4178
-FIELD-1fee04ab7f6cd5 | I02 | TextEffectPropsPanel · strokeColor | 描边宽度 2、颜色 #FF0000，阴影偏移 6,-4；检查预览、撤销及重开 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:4178
-FIELD-454d600f64f02f | I02 | TextEffectPropsPanel · shadow | 描边宽度 2、颜色 #FF0000，阴影偏移 6,-4；检查预览、撤销及重开 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:4178
+FIELD-0967d72a6cc025 | I02 | TextEffectPropsPanel · stroke | 描边宽度 2、颜色 #FF0000，阴影偏移 6,-4；检查预览、撤销及重开 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:4281
+FIELD-aba73f19381105 | I02 | TextEffectPropsPanel · strokeSize | 描边宽度 2、颜色 #FF0000，阴影偏移 6,-4；检查预览、撤销及重开 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:4281
+FIELD-1fee04ab7f6cd5 | I02 | TextEffectPropsPanel · strokeColor | 描边宽度 2、颜色 #FF0000，阴影偏移 6,-4；检查预览、撤销及重开 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:4281
+FIELD-454d600f64f02f | I02 | TextEffectPropsPanel · shadow | 描边宽度 2、颜色 #FF0000，阴影偏移 6,-4；检查预览、撤销及重开 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:4281
 FIELD-c1580e7c35721c | I02 | TextEffectPropsPanel · shadowColor | 通用属性允许 shadowColor；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
-FIELD-fbbe993fc8b08e | I02 | TextEffectPropsPanel · shadowX | 描边宽度 2、颜色 #FF0000，阴影偏移 6,-4；检查预览、撤销及重开 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:4178
-FIELD-3fb696ed526d5b | I02 | TextEffectPropsPanel · shadowY | 描边宽度 2、颜色 #FF0000，阴影偏移 6,-4；检查预览、撤销及重开 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:4178
+FIELD-fbbe993fc8b08e | I02 | TextEffectPropsPanel · shadowX | 描边宽度 2、颜色 #FF0000，阴影偏移 6,-4；检查预览、撤销及重开 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:4281
+FIELD-3fb696ed526d5b | I02 | TextEffectPropsPanel · shadowY | 描边宽度 2、颜色 #FF0000，阴影偏移 6,-4；检查预览、撤销及重开 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:4281
 FIELD-ed7500c91868ff | I09 | GearPropsItem · controller | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
 FIELD-9da5fb2e251745 | I09 | GearPropsItem · delete | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
 FIELD-617430225cf39d | I09 | GearPropsItem · tween | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
@@ -325,8 +325,8 @@ FLOW-I04-01 | I04 | 设置四个不同圆角后核对顶点顺序 | 图形检查
 FLOW-I04-02 | I04 | 调整描边颜色时保留透明度 | 图形检查器 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:82
 FLOW-I05-01 | I05 | 删除多边形顶点至最小数量 | 图形 → 顶点编辑 / R | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:83
 FLOW-I05-02 | I05 | 锁住顶点后修改坐标 | 图形 → 顶点编辑 / R | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:83
-FLOW-I06-01 | I06 | 替换 Loader 来源后核对 URL | 装载器按包名和图片名搜索，绑定跨包 URL 后解绑，撤销恢复原 URL | 原生样本已验证；待官方同操作对照 | UNKNOWN | E0/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:3940
-FLOW-I06-02 | I06 | 切换嵌套实例初始控制器页 | 实例初始页切换为 state,q，源组件未变 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E0/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:3940
+FLOW-I06-01 | I06 | 替换 Loader 来源后核对 URL | 装载器按包名和图片名搜索，绑定跨包 URL 后解绑，撤销恢复原 URL | 原生样本已验证；待官方同操作对照 | UNKNOWN | E0/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:4043
+FLOW-I06-02 | I06 | 切换嵌套实例初始控制器页 | 实例初始页切换为 state,q，源组件未变 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E0/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:4043
 FLOW-I07-01 | I07 | 复制列表项后单独修改其标题 | 视图 → 列表项 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:86
 FLOW-I07-02 | I07 | 树折叠后重开检查深度 | 视图 → 列表项 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:86
 FLOW-I07-03 | I07 | 更换默认项目后验证已有覆盖值 | 有列表字段回归，默认项替换时覆盖值待查 | 原生相邻行为有证据，需按该步骤单独对照 | UNKNOWN | E0/E2 | apps/gpui-viewer/src/workspace/tests.rs:2976

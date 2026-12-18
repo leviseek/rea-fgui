@@ -1,0 +1,6 @@
+DOCUMENT	btnCancel	true	true	edit-local	颜色
+DOCUMENT	btnNo	false	nil	nil	颜色
+DOCUMENT	revert-cancel	true	true	edit-local	颜色
+DOCUMENT	revert	true	false	颜色	颜色
+DOCUMENT	save-conflict	true	true	edit-local	remote
+DOCUMENT	btnYes	false	nil	nil	edit-local

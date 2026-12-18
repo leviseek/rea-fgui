@@ -1,3 +1,7 @@
+## 普通文本自动尺寸读回
+
+运行 `python scripts/gpui_parity_sweep.py`，校验本次 official.tsv 与归档的 sweep-official.tsv 的宽高和顺序完全相同，再以 gpui_parity_regression.py --native 比对本次 native.tsv，归档为 evidence/sweep-text.tsv。仍有未解决轴时命令返回 2；审核 counts、cases、reordered，新增差异或重排不接受。plugin_plain_label_auto_size_is_read_only 验证自动、固定、仅高度、字体与折行回退，以及无脏标记和原文件字节不变。
+
 ## 显式尺寸延迟与内容对照（692bb58 工作区）
 
 运行 `python scripts/gpui_parity_stable_sizes.py`，再追加 `--content-probe` 单独重跑。每次创建 out/ 隔离副本，按 URL 和直接子项 ID 读取打开时、延迟约 100 ms 及再延迟约 200 ms 的官方宽高；每次确认文档未标脏，关闭后再开下一页。两份 stable.tsv 分别归档为 evidence/stable-sizes.tsv 和 evidence/size-content.tsv。后者只在副本将普通文本、富文本、复选按钮标题及 RelationLabel 标题改为 A，保留尺寸属性；另查两个宽度关联对象。比较范围不含保存、渲染或 SDK。

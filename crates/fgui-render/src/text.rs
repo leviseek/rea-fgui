@@ -25,7 +25,7 @@ struct Font {
 }
 #[derive(Default)]
 pub(super) struct Fonts(HashMap<String, Font>);
-fn font(key: &str) -> Option<Font> {
+fn atlas_bytes(key: &str) -> Option<(&'static [u8], &'static [u8])> {
     macro_rules! atlas {
         ($($name:literal),*) => {
             match key {
@@ -37,8 +37,12 @@ fn font(key: &str) -> Option<Font> {
             }
         }
     }
-    let (data, png) =
-        atlas!("10", "11", "12", "12-bold", "13", "14", "16", "16-bold", "18", "24", "30", "36");
+    Some(atlas!(
+        "10", "11", "12", "12-bold", "13", "14", "16", "16-bold", "18", "24", "30", "36"
+    ))
+}
+fn font(key: &str) -> Option<Font> {
+    let (data, png) = atlas_bytes(key)?;
     Some(Font {
         data: serde_json::from_slice(data).ok()?,
         image: image::load_from_memory(png).ok()?.into_rgba8(),
@@ -83,6 +87,101 @@ fn line_color(text: &str, base: [u8; 4]) -> (&str, [u8; 4]) {
     ink[3] = mul(ink[3], base[3]);
     (body, ink)
 }
+impl Data {
+    fn measure(&self, text: &str, spacing: i32, leading: i32) -> Option<[i32; 2]> {
+        let mut width = 0;
+        let mut lines = 0;
+        for line in text.split('\n').take(4096) {
+            let mut w = 0i32;
+            for (i, ch) in line.chars().enumerate() {
+                w = w.saturating_add(self.glyphs.get(&ch)?.advance.saturating_add(if i == 0 {
+                    0
+                } else {
+                    spacing
+                }));
+            }
+            width = width.max(w);
+            lines += 1;
+        }
+        let step = self.line_height + (leading.clamp(1, 65536) - 1);
+        Some([
+            width.min(1_000_000) + 4,
+            self.line_height + 4 + step * (lines - 1),
+        ])
+    }
+}
+
+/// Read-only size for a plain label. Unsupported fonts, markup and wrapping
+/// keep their authored dimensions rather than guessing a layout.
+pub fn plain_text_size(el: &fgui_model::ElementInfo, declared: [f64; 2]) -> Option<[f64; 2]> {
+    let attr = |key: &str| el.attrs.get(key).map(String::as_str);
+    let auto = attr("autoSize").unwrap_or("both");
+    if el.kind != "text"
+        || !matches!(auto, "both" | "height")
+        || declared.iter().any(|v| *v <= 0.)
+        || attr("font").is_some_and(|v| !v.is_empty())
+        || matches!(attr("ubb"), Some("true" | "1"))
+        || matches!(attr("template"), Some("true" | "1"))
+    {
+        return None;
+    }
+    let text = attr("text")?;
+    if text.is_empty() || text.contains(['\n', '\r']) {
+        return None;
+    }
+    let size = attr("fontSize").unwrap_or("12").parse::<u16>().ok()?;
+    let bold = matches!(attr("bold"), Some("true" | "1"));
+    let spacing = attr("letterSpacing").unwrap_or("0").parse::<i32>().ok()?;
+    if spacing.unsigned_abs() > 65536 {
+        return None;
+    }
+    // Cache only the finite set of bundled metrics, without decoding atlas pixels.
+    static METRICS: std::sync::LazyLock<std::sync::Mutex<HashMap<(u16, bool), Data>>> =
+        std::sync::LazyLock::new(Default::default);
+    let mut metrics = METRICS.lock().ok()?;
+    let data = match metrics.entry((size, bold)) {
+        std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
+        std::collections::hash_map::Entry::Vacant(entry) => {
+            let key = format!("{size}{}", if bold { "-bold" } else { "" });
+            let (json, _) = atlas_bytes(&key)?;
+            entry.insert(serde_json::from_slice(json).ok()?)
+        }
+    };
+    let [width, height] = data.measure(text, spacing, 3).or_else(|| {
+        // For an unrepresented all-Han label, infer a full-em advance only
+        // when the bundled face has a uniform Han advance of exactly one em.
+        let han = |ch: char| ('\u{4e00}'..='\u{9fff}').contains(&ch);
+        if !text.chars().all(han) {
+            return None;
+        }
+        let mut widths = data
+            .glyphs
+            .iter()
+            .filter(|(ch, _)| han(**ch))
+            .map(|(_, g)| g.advance);
+        let em = i32::from(size);
+        if widths.next() != Some(em) || !widths.all(|w| w == em) {
+            return None;
+        }
+        let n = i32::try_from(text.chars().count()).ok()?;
+        let width = em
+            .checked_mul(n)?
+            .checked_add(spacing.checked_mul(n - 1)?)?
+            .checked_add(4)?;
+        Some([width.max(4), data.line_height + 4])
+    })?;
+    if width > 65536 {
+        return None;
+    }
+    if auto == "height" {
+        if f64::from(width) > declared[0] && !matches!(attr("singleLine"), Some("true" | "1")) {
+            return None;
+        }
+        Some([declared[0], height.into()])
+    } else {
+        Some([width.into(), height.into()])
+    }
+}
 impl Fonts {
     fn get(&mut self, key: &str) -> Option<&Font> {
         if !self.0.contains_key(key) {
@@ -101,24 +200,11 @@ impl Fonts {
             }
         );
         let font = self.get(&key)?;
-        let spacing = num(el.attr("letterSpacing"), 0);
-        let mut width = 0;
-        let mut lines = 0;
-        for line in text.split('\n').take(4096) {
-            let mut w = 0i32;
-            for (i, ch) in line.chars().enumerate() {
-                w = w.saturating_add(
-                    font.data.glyphs.get(&ch)?.advance + if i == 0 { 0 } else { spacing },
-                );
-            }
-            width = width.max(w);
-            lines += 1;
-        }
-        let step = font.data.line_height + (num(el.attr("leading"), 3) - 1).max(0);
-        Some([
-            width.min(1_000_000) + 4,
-            font.data.line_height + 4 + step * (lines - 1),
-        ])
+        font.data.measure(
+            text,
+            num(el.attr("letterSpacing"), 0),
+            num(el.attr("leading"), 3),
+        )
     }
 
     pub(super) fn draw(

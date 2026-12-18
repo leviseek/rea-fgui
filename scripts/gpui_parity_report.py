@@ -296,6 +296,12 @@ P05:28=发布当前包 208=仅发布定义'''
     from gpui_parity_regression import baseline, evaluate, read_sweep
     current_size='evidence/sweep-inherited.tsv'
     measured=evaluate(baseline(),read_sweep(OUT/current_size))
+    text_size='evidence/sweep-text.tsv'
+    text_result=evaluate(baseline(),read_sweep(OUT/text_size))
+    if (text_result['reordered'] or text_result['counts']!={'resolved':662,'unchanged':63} or
+        text_result['cases']['SIZE-EXPLICIT-TEXT-WIDTH']!={'resolved':46,'unchanged':1} or
+        text_result['cases']['SIZE-EXPLICIT-TEXT-HEIGHT']!={'resolved':58}):
+        raise ValueError('review plain text measurement')
     if measured['reordered'] or measured['counts']!={'resolved':558,'unchanged':167}:
         raise ValueError('review size recapture')
     # Keep per-kind regression cases independent of the aggregate sweep: the
@@ -339,11 +345,21 @@ P05:28=发布当前包 208=仅发布定义'''
                 outcome=f'原 {len(mismatches)} 个差异轴全部与官方同步读值一致'
                 tables['features'][-1].update(native_evidence=current_size,status='MATCH',model_status='MATCH',
                     actual=outcome,gap='只验同步查询；未验稳定帧和渲染',native_source=source(ws+'/plugin.rs','fn inherited_size('))
+            elif tag=='text':
+                remaining=text_result['cases'][ident].get('unchanged',0)
+                outcome=f"原 {len(mismatches)} 个{label}差异，自动测量后解决 {len(mismatches)-remaining} 个"
+                state='DIFFERENT' if remaining else 'MATCH'
+                tables['features'][-1].update(native_evidence=text_size,native_source=source('crates/fgui-render/src/text.rs','pub fn plain_text_size('),
+                    status=state,model_status=state,actual=outcome,test_refs='parity_component_sweep; plugin_plain_label_auto_size_is_read_only',
+                    gap='TimelineView.n30 带 gearText，保留 XML 宽度，待核对页面' if remaining else '仅本批普通文本高度读回；不外推多行、富文本或渲染',
+                    notes='显式尺寸历史样本，原始记录见 sweep-native.tsv；本次读取不回写 XML')
+                breakdown.append((title,label,len(group),remaining,ident,outcome))
+                continue
             else:
                 tables['features'][-1].update(gap='官方打开及两次延迟取值一致，原生为 XML 尺寸；保存和像素待验',
                     notes='三次官方采样均与同步基线一致，见 '+stable_ref+'；各轴样本可交叠')
             breakdown.append((title,label,len(group),0 if inherited else len(mismatches),ident,outcome))
-    files['size-cases.md']='# 分类型复验宽高\n\n[逐项来源](inherited-size.md) · [原生基线](evidence/sweep-native.tsv) · [继承修复后](evidence/sweep-inherited.tsv) · [官方记录](evidence/sweep-official.tsv)\n\n[6.1.4 延迟复测](evidence/stable-sizes.tsv)：59 个文档的 125 个显式尺寸对象在打开时、约 100 ms、约 300 ms 回读全部一致，均复现原始差异。\n\n下表细分 SWEEP-WH，宽高可同时出错。显式尺寸仅取至少一维不同的基线对象。0 不表示该类型全工程通过。复验时用本次数据中的 URL 和子项 ID 作为固定输入，比较同一时点的 width、height。对象清单见 [省略尺寸](data/inherited-size.jsonl) 和 [显式尺寸](data/explicit-size.jsonl) 的 features 字段。\n\n'+table(['类型','轴','样本数','差异数','调查 ID','取值关系'],breakdown)
+    files['size-cases.md']='# 分类型复验宽高\n\n[逐项来源](inherited-size.md) · [原生基线](evidence/sweep-native.tsv) · [继承修复后](evidence/sweep-inherited.tsv) · [官方记录](evidence/sweep-official.tsv)\n\n[普通文本测量后](evidence/sweep-text.tsv)：288 个文档、2687 个子项，历史 725 个差异轴已解决 662 个，剩余 63 个，无新增尺寸差异。\n\n[6.1.4 延迟复测](evidence/stable-sizes.tsv)：59 个文档的 125 个显式尺寸对象在打开时、约 100 ms、约 300 ms 回读全部一致，均复现原始差异。\n\n下表细分 SWEEP-WH，宽高可同时出错。显式尺寸仅取至少一维不同的基线对象。0 不表示该类型全工程通过。复验时用本次数据中的 URL 和子项 ID 作为固定输入，比较同一时点的 width、height。对象清单见 [省略尺寸](data/inherited-size.jsonl) 和 [显式尺寸](data/explicit-size.jsonl) 的 features 字段。\n\n'+table(['类型','轴','样本数','差异数','调查 ID','取值关系'],breakdown)
     files['size-cases.md']+='\n## 内容变化对照\n\n[只改文本或标题为 A](evidence/size-content.tsv)，XML 尺寸不变。RelationLabel 只修改 n12_gj1q，另两项通过 width-width 关联跟随。结果为官方读值，不等于原生已对齐。\n\n'+table(['文档','子项','原内容','改后'],content_rows)
     categories=Counter();affected=Counter();aggregates=defaultdict(Counter)
     nodes={(r['uid'],r['node']):r for r in tables['nodes']}

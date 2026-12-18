@@ -543,6 +543,33 @@ fn lua_batch(ws: &mut Workspace, source: &str, command: &str) -> Result<(), Stri
 
 #[cfg(feature = "desktop")]
 #[test]
+fn plugin_plain_label_auto_size_is_read_only() {
+    let (_dir, mut ws) = p0_panel(
+        r#"<component size="200,120"><displayList>
+<text id="a" name="auto" xy="0,0" size="90,15" fontSize="12" text="A"/>
+<text id="b" name="fixed" xy="0,20" size="90,15" fontSize="12" autoSize="none" text="A"/>
+<text id="c" name="height" xy="0,40" size="90,15" fontSize="12" autoSize="height" text="A"/>
+<text id="d" name="custom" xy="0,60" size="90,15" font="Other" fontSize="12" text="A"/>
+<text id="e" name="wrap" xy="0,80" size="8,50" fontSize="12" autoSize="height" text="AAA"/>
+</displayList></component>"#,
+    );
+    let path = ws.doc().unwrap().path.clone();
+    let bytes = fs::read(&path).unwrap();
+    {
+        let mut session = ws.plugin_session();
+        let script = r#"local root=App.docView.activeDoc.content
+        for i,dims in ipairs({{11,19},{90,15},{90,19},{90,15},{8,50}}) do
+            local child=root:GetChildAt(i-1)
+            assert(child.width==dims[1] and child.height==dims[2], child.id)
+        end"#;
+        plugin_host::Plugin::load_with(script, Some(&mut session)).unwrap();
+        session.commit().unwrap();
+    }
+    assert!(!ws.any_dirty());
+    assert_eq!(fs::read(path).unwrap(), bytes);
+}
+#[cfg(feature = "desktop")]
+#[test]
 fn lua_batch_labels_undo_save_and_reopen() {
     let (dir, ws) = fixture();
     let mut ws = Workspace::editor(ws.project);

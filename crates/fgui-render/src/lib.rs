@@ -5,6 +5,7 @@ mod transition;
 pub use preview::{
     decode as decode_image, movieclip::MovieClip, percent_position, Frame, HitMap, Renderer,
 };
+pub use text::plain_text_size;
 pub use transition::{AudioEvent, Transition};
 /// Parse local XY pairs once for both editor validation and design preview.
 pub fn polygon_points(raw: &str) -> Option<Vec<(f32, f32)>> {

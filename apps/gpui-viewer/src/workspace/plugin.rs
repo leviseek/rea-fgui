@@ -509,7 +509,23 @@ impl EditorApi for Session<'_> {
                     obj.set("y", y)?;
                 }
                 let size = match e.attrs.get("size") {
-                    Some(value) => pair(value),
+                    Some(value) => pair(value).map(|declared| {
+                        if e.kind == "text"
+                            && !doc.elements[row + 1..]
+                                .iter()
+                                .take_while(|el| el.depth > 1)
+                                .any(|el| {
+                                    matches!(
+                                        el.kind.as_str(),
+                                        "gearText" | "gearSize" | "gearFontSize"
+                                    )
+                                })
+                        {
+                            fgui_render::plain_text_size(e, declared).unwrap_or(declared)
+                        } else {
+                            declared
+                        }
+                    }),
                     None => self.inherited_size(doc, e),
                 };
                 if let Some([w, h]) = size {

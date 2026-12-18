@@ -111,8 +111,8 @@ P1 | DIFFERENT | SIZE-EXPLICIT-COMPONENT-WIDTH | 显式尺寸组件：宽度 | �
 P1 | DIFFERENT | SIZE-EXPLICIT-GRAPH-WIDTH | 显式尺寸图形：宽度 | 官方打开及两次延迟取值一致，原生为 XML 尺寸；保存和像素待验
 P1 | DIFFERENT | SIZE-EXPLICIT-RICH-HEIGHT | 显式尺寸富文本：高度 | 官方打开及两次延迟取值一致，原生为 XML 尺寸；保存和像素待验
 P1 | DIFFERENT | SIZE-EXPLICIT-RICH-WIDTH | 显式尺寸富文本：宽度 | 官方打开及两次延迟取值一致，原生为 XML 尺寸；保存和像素待验
-P1 | DIFFERENT | SIZE-EXPLICIT-TEXT-HEIGHT | 显式尺寸普通文本：高度 | 官方打开及两次延迟取值一致，原生为 XML 尺寸；保存和像素待验
-P1 | DIFFERENT | SIZE-EXPLICIT-TEXT-WIDTH | 显式尺寸普通文本：宽度 | 官方打开及两次延迟取值一致，原生为 XML 尺寸；保存和像素待验
+P1 | MATCH | SIZE-EXPLICIT-TEXT-HEIGHT | 显式尺寸普通文本：高度 | 仅本批普通文本高度读回；不外推多行、富文本或渲染
+P1 | DIFFERENT | SIZE-EXPLICIT-TEXT-WIDTH | 显式尺寸普通文本：宽度 | TimelineView.n30 带 gearText，保留 XML 宽度，待核对页面
 P1 | MATCH | SIZE-PNG-HEIGHT | 位图省略尺寸：高度 | 只验同步查询；未验稳定帧和渲染
 P1 | MATCH | SIZE-PNG-WIDTH | 位图省略尺寸：宽度 | 只验同步查询；未验稳定帧和渲染
 P1 | MATCH | SIZE-SVG-HEIGHT | 矢量图省略尺寸：高度 | 只验同步查询；未验稳定帧和渲染

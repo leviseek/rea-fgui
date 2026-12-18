@@ -72,8 +72,8 @@ SIZE-PNG-HEIGHT | 位图省略尺寸：高度 | MATCH | E4/E4 | evidence/sweep-o
 SIZE-SVG-WIDTH | 矢量图省略尺寸：宽度 | MATCH | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-inherited.tsv | SWEEP-WH 子项，样本可交叠；不计作新增差异对象
 SIZE-SVG-HEIGHT | 矢量图省略尺寸：高度 | MATCH | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-inherited.tsv | SWEEP-WH 子项，样本可交叠；不计作新增差异对象
 SIZE-EXPLICIT-COMPONENT-WIDTH | 显式尺寸组件：宽度 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | 三次官方采样均与同步基线一致，见 evidence/stable-sizes.tsv；各轴样本可交叠
-SIZE-EXPLICIT-TEXT-WIDTH | 显式尺寸普通文本：宽度 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | 三次官方采样均与同步基线一致，见 evidence/stable-sizes.tsv；各轴样本可交叠
-SIZE-EXPLICIT-TEXT-HEIGHT | 显式尺寸普通文本：高度 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | 三次官方采样均与同步基线一致，见 evidence/stable-sizes.tsv；各轴样本可交叠
+SIZE-EXPLICIT-TEXT-WIDTH | 显式尺寸普通文本：宽度 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-text.tsv | 显式尺寸历史样本，原始记录见 sweep-native.tsv；本次读取不回写 XML
+SIZE-EXPLICIT-TEXT-HEIGHT | 显式尺寸普通文本：高度 | MATCH | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-text.tsv | 显式尺寸历史样本，原始记录见 sweep-native.tsv；本次读取不回写 XML
 SIZE-EXPLICIT-RICH-WIDTH | 显式尺寸富文本：宽度 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | 三次官方采样均与同步基线一致，见 evidence/stable-sizes.tsv；各轴样本可交叠
 SIZE-EXPLICIT-RICH-HEIGHT | 显式尺寸富文本：高度 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | 三次官方采样均与同步基线一致，见 evidence/stable-sizes.tsv；各轴样本可交叠
 SIZE-EXPLICIT-GRAPH-WIDTH | 显式尺寸图形：宽度 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | 三次官方采样均与同步基线一致，见 evidence/stable-sizes.tsv；各轴样本可交叠

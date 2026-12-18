@@ -1,3 +1,7 @@
+## 锁定层点击后的选区（b4b362f 工作区）
+
+[官方进程内回放](evidence/overlap-clicks.tsv) 与 [原生窗口](evidence/overlap-native.tsv) 的七组命中和最终选区一致。锁定上层后，重叠处左右键都选中下层，只有锁定层时清空原选区。解锁后左键重新选中上层。POINTER-CONTEXT-LOCK 在该范围内为 MATCH。
+
 ## 重叠图层的坐标命中（8dc8e3e 工作区）
 
 官方 Stage.HitTest 在重叠处依次命中上层、上锁后的下层、解锁后的上层。只有锁定层时无子对象。原生窗口七组悬停和选区测试通过。官方按坐标点击后的选区尚未验证，POINTER-CONTEXT-LOCK 保留 PARTIAL。

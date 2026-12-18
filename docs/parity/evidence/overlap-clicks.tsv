@@ -1,0 +1,9 @@
+version	6.1.4
+click	lower	20	30	false	0	base	base	base	false	false
+click	upper	55	35	false	0	cover	cover	cover	false	false
+click	locked	55	35	true	0	base	base	base	false	false
+click	only	95	35	true	0	-	other	-	false	false
+click	right	55	35	true	1	base	other	base	true	false
+click	right-only	95	35	true	1	-	other	-	true	false
+click	restored	55	35	false	0	cover	cover	cover	false	false
+PASS

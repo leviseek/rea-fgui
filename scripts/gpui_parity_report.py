@@ -824,13 +824,24 @@ P05:28=发布当前包 208=仅发布定义'''
     if read(OUT/overlap_native).splitlines()!=checks:
         raise ValueError('review native hover and selected object')
     lock_case=next(row for row in tables['features'] if row['id']=='POINTER-CONTEXT-LOCK')
-    lock_case.update(official_evidence=overlap_ref,native_evidence=overlap_native,official_version='6.1.4',
-                steps='运行 gpui_parity_overlap.py，在同一副本运行 overlap_hit_window，见 methodology.md',
-                expected='官方坐标命中：重叠处上层、上锁后下层、解锁后上层；只有锁定层时无子对象',
-                actual='原生悬停和单击均与官方命中一致；上锁后右键选中下层，只有锁定层时右键清空旧选区',
+    from gpui_parity_overlap import verify_clicks
+    clicks_ref='evidence/overlap-clicks.tsv'
+    clicks=read(OUT/clicks_ref).splitlines()
+    verify_clicks(clicks)
+    paired=[]
+    for line in clicks[1:-1]:
+        _,step,_,_,_,_,hit,_,selected,_,_=line.split('\t')
+        paired.append('\t'.join(('overlap',step,hit,selected)))
+    if paired!=read(OUT/overlap_native).splitlines():
+        raise ValueError('review final selections for locked layers')
+    lock_case.update(status='MATCH',model_status='MATCH',official_level='E4',native_level='E4',
+                official_evidence=clicks_ref,native_evidence=overlap_native,official_version='6.1.4',
+                steps='运行 gpui_parity_overlap.py --clicks，同一副本运行 overlap_hit_window。每次先选 other。',
+                expected='锁定上层后，重叠处左右键均选中下层，只有锁定层时清空选区；解锁后左键选中上层',
+                actual='七组命中和最终选区一致，右键均弹出菜单',
                 test_refs='overlap_hit_window; context_targets_window',
-                gap='已核对 Stage.HitTest，官方按坐标派发左右键后的实际选区仍待验',
-                notes='官方命中独立于指定对象的右键冒泡；早期记录见 '+context_ref+' 与 '+context_capture)
+                gap='限两个矩形的进程内点击与最终选区；不含物理鼠标、拖拽和菜单项状态',
+                notes='官方用 Stage.HitTest 确定事件目标，右键按下仍保留旧选区，最终选区在派发后读取。按下瞬间未作双端比对。')
     exchange_ref='evidence/exchange-official.tsv'
     exchange_capture='evidence/exchange-native.txt'
     exchanged=read(OUT/exchange_ref).splitlines()

@@ -1,3 +1,9 @@
+## 锁定层点击后的选区（b4b362f 工作区）
+
+运行 `python scripts/gpui_parity_overlap.py --clicks`。每次预选 other，以 Stage.HitTest 得到的显示对象作为事件目标；校验事件坐标、按钮、单击次数与修饰键，依次冒泡 onTouchBegin、onTouchEnd 和 onClick 或 onRightClick，延迟回读。隔离工程 XML 必须保持原字节。默认不带参数仍只取命中。
+
+[官方记录](evidence/overlap-clicks.tsv) 的 click 列：场景、局部 x/y、锁定状态、按钮（0 左、1 右）、命中、按下选区、最终选区、弹窗、脏标记。按下时点仅官方记录。将 REA_PARITY_OVERLAP 指向该副本，按下节运行 overlap_hit_window；审计按顺序核对场景、命中及最终选区。两端各自断言仅右键出现弹窗。
+
 ## 重叠图层的坐标命中（8dc8e3e 工作区）
 
 运行 `python scripts/gpui_parity_overlap.py`，在隔离工程通过 LocalToGlobal 将组件局部坐标转换成舞台坐标，调用 Stage.HitTest(point, true)，沿父级识别直接子项。上层由进程内显式上锁再解锁。[官方记录](evidence/overlap-official.tsv) 列为阶段、局部 x/y、上层锁定状态、命中 ID（- 表示无子项）。不派发鼠标输入。

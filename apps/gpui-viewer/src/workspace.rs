@@ -14,7 +14,9 @@ pub use canvas_settings::{
     ThemeLibrary, ThemeRules,
 };
 mod catalog;
-pub use catalog::{publish_all, publish_branch, publish_definition, publish_package};
+pub use catalog::{
+    publish_all, publish_branch, publish_definition, publish_package, publish_separate,
+};
 mod controllers;
 mod extract;
 mod groups;

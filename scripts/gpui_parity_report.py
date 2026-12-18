@@ -932,13 +932,13 @@ P05:28=发布当前包 208=仅发布定义'''
                    status='MATCH',publish_status='MATCH',official_level='E4',native_level='E4',test_refs=test)
     separate=cmdindex['FLOW-P06-02']
     separate.update(official_entry='PublishHandler / separate',official_evidence=artref,native_evidence=artref,
-                    native_source=source(ws+'/catalog.rs','branch_mode: overlay.map('),
-                    steps='对照单分支及双分支官方 separate.bytes，检查 GPUI 发布模式',
-                    acceptance='独立分支定义保留主干引用，并能从 GPUI 执行',
-                    expected='主干与分支引用保留在独立发布定义中',actual='底层 separate 单分支和双分支定义逐字节一致；GPUI 固定 Merged',
-                    gap='GPUI 无独立分支发布入口；尚未验证 SDK 加载',native_entry='fgui-publish BranchMode::Separate',
-                    status='BACKEND_ONLY',publish_status='BACKEND_ONLY',official_level='E4',native_level='E4',
-                    notes='仅底层定义对比，未计为编辑器 MATCH',test_refs='branch_modes_match_official_bytes; two_branch_separate_matches_official_bytes')
+                    native_source=source(ws+'/catalog.rs','pub fn publish_separate('),
+                    steps='切换独立发布，分别测试当前包、全部包、完整及仅定义输出',
+                    acceptance='单、双分支定义和主干、分支图集与官方一致',
+                    expected='主干与分支引用保留在独立发布定义中',actual='单、双分支定义逐字节一致，5 张图集 RGBA 一致',
+                    gap='仅限仓库分支基准；未验证 SDK 加载',native_entry='发布设置 → 分支：独立发布主干和全部分支',
+                    status='MATCH',publish_status='MATCH',official_level='E4',native_level='E4',
+                    notes='只判定产物；基准版本未重新采集',test_refs='separate_branch_official_outputs; separate_publish_window')
     for no,cmd,actual in [('13','close','关闭脏标签进入确认，标签仍在'),
                           ('14','closeOthers','待关标签含脏文档时整批拒绝；保留脏目标时可关其他干净标签'),
                           ('15','closeAll','含脏文档时全部保留，撤销到干净后可全部关闭'),
@@ -965,6 +965,46 @@ P05:28=发布当前包 208=仅发布定义'''
         file=desk+'/stage/window_tests.rs' if test.endswith('_window') else ws+'/tests.rs'
         row.update(actual=actual,gap=gap,native_level='E3',test_refs=test,native_evidence='progress.md',
                    native_source=source(file,'fn '+test+'('),notes='原生验证范围见 progress.md；未验证官方菜单')
+
+    documents='evidence/documents.tsv'
+    trace={}
+    for line in read(OUT/documents).splitlines():
+        mode,role,stage,*values=line.split('\t')
+        if (mode,role,stage) in trace:raise ValueError('duplicate document sample')
+        trace[mode,role,stage]=values
+    for mode in ('same','split','btnCancel','btnNo','btnYes','revert'):
+        for role in ('A','B') if mode in ('same','split') else ('local',):
+            if trace[mode,role,'start'][:3]!=['6.1.4',mode,role] or trace[mode,role,'PASS']!=[]:
+                raise ValueError('incomplete document probe '+mode)
+            if trace[mode,role,'open'][:6]!=['true','false','颜色','4.0','颜色','4,6']:
+                raise ValueError('unexpected starting document '+mode)
+        final='edit-B' if mode in ('same','split') else 'edit-local' if mode=='btnYes' else '颜色'
+        if trace[mode,'disk','final']!=[final,'4,6']:raise ValueError('review disk '+mode)
+        if mode in ('same','split'):
+            first=['edit-A','4,6'] if mode=='same' else ['颜色','14,6']
+            if (trace[mode,'A','start'][-1]==trace[mode,'B','start'][-1] or
+                trace[mode,'A','after-save'][4:6]!=first or trace[mode,'B','before-save'][4:6]!=first or
+                trace[mode,'B','after-save'][:7]!=['true','false','edit-B','4.0','edit-B','4,6','1']):
+                raise ValueError('review concurrent save '+mode)
+        elif mode=='revert':
+            if any(trace[mode,'local',k][:7]!=['true','false','颜色','4.0','颜色','4,6','1'] for k in ('invoked','after-revert')):
+                raise ValueError('review revert')
+        else:
+            expected=['true','true','edit-local'] if mode=='btnCancel' else ['false','nil','nil']
+            if trace[mode,'local','prompt'][2]!=mode or trace[mode,'local','after-close'][:3]!=expected:
+                raise ValueError('review close '+mode)
+    for key,expected in [('FLOW-F08-01','B 后保存覆盖 A 文本，未见冲突提示'),('FLOW-F08-02','B 仅改文本，后保存仍把 A 的 14,6 恢复为 4,6')]:
+        cmdindex[key].update(official_entry='两个官方进程 / file.save',official_evidence=documents,official_level='E4',
+            expected=expected,status='DIFFERENT',persistence_status='DIFFERENT',gap='官方后写覆盖；原生拒写保护并提供显式合并',
+            steps='同时打开同一副本，双方修改后 A 先保存，B 等待 3 秒再保存',acceptance='保留原生防覆盖策略，核对双方写盘结果',
+            notes='官方真实双进程；原生使用隔离外写模拟，未对比窗口焦点')
+    cmdindex['FLOW-F08-03'].update(gap='官方未触发冲突解决流程，无法核对解决后撤销')
+    for key,entry,expected,gap in [
+        ('CMD-351','file.save','双进程后保存覆盖，文档脏标记清除','官方菜单调用已测，原生同焦点手势待验'),
+        ('CMD-353','QueryToCloseDocument','取消保留脏标签；否关闭不写盘；是保存并关闭','已验官方单文档确认，原生三按钮的结果待对照'),
+        ('CMD-475','file.discardChanges','立即恢复原文并清除脏标记，未见确认框','原生外改重载有确认，普通还原入口待对照')]:
+        cmdindex[key].update(official_entry=entry,official_evidence=documents,official_level='E4',expected=expected,gap=gap,
+            acceptance=expected,notes='6.1.4 进程内调用；仅限已修改文档，不含未提交输入框')
 
     # Preserve the official evidence level: exercising a GPUI field does not verify its official counterpart.
     windows=read(SRC/'desktop/stage/window_tests.rs')

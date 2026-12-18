@@ -1911,6 +1911,42 @@ fn p1_branch_matches_official_definition_and_atlas() {
 }
 
 #[test]
+fn separate_branch_official_outputs() {
+    let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../crates/fgui-publish/tests/fixtures");
+    let tmp = tempfile::tempdir().unwrap();
+    for (fixture, project, prefix, suffixes) in [
+        ("branch", "project", "separate_", &["", "_dev"][..]),
+        ("branch2", "", "", &["", "_dev", "_prod"][..]),
+    ] {
+        let dir = fixtures.join(fixture);
+        let golden = dir.join("golden");
+        for only in [None, Some("Branch")] {
+            for atlas in [false, true] {
+                let out = publish_separate(&dir.join(project), only, tmp.path(), atlas).unwrap();
+                assert_eq!(
+                    fs::read(out.join("Branch_fui.bytes")).unwrap(),
+                    fs::read(golden.join("separate.bytes")).unwrap()
+                );
+                assert_eq!(
+                    fs::read_dir(&out).unwrap().count(),
+                    if atlas { suffixes.len() + 1 } else { 1 }
+                );
+                if atlas {
+                    for suffix in suffixes {
+                        let image = |p| image::open(p).unwrap().to_rgba8();
+                        assert_eq!(
+                            image(out.join(format!("Branch_atlas0{suffix}.png"))),
+                            image(golden.join(format!("{prefix}atlas0{suffix}.png")))
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn active_branch_publishes_override_without_mutating_main() {
     let tmp = tempfile::tempdir().unwrap();
     fgui_model::createproject::create_project(tmp.path(), "Studio", "Unity").unwrap();

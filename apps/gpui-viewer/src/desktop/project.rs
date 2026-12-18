@@ -1201,6 +1201,7 @@ pub(super) struct ProjectTools {
     pub(super) publishing: bool,
     pub(super) definitions_only: bool,
     pub(super) all_packages: bool,
+    separate_branches: bool,
     saved: Option<String>,
     translation: Option<Translation>,
     table: Option<TranslationTable>,
@@ -1215,10 +1216,14 @@ impl ProjectTools {
         root.join(".rea-publish-options")
     }
     fn bytes(&self) -> String {
-        format!(
+        let mut bytes = format!(
             "rea-publish-v1\nall={}\ndefinitions={}\n",
             self.all_packages, self.definitions_only
-        )
+        );
+        if self.separate_branches {
+            bytes.push_str("branches=separate\n");
+        }
+        bytes
     }
     pub(super) fn load(root: &std::path::Path) -> Self {
         let mut result = Self::default();
@@ -1237,6 +1242,7 @@ impl ProjectTools {
                 let candidate = Self {
                     all_packages,
                     definitions_only,
+                    separate_branches: data.ends_with("branches=separate\n"),
                     ..Default::default()
                 };
                 if candidate.bytes() == data {
@@ -1282,10 +1288,13 @@ fn publish_options_reload_and_protect_changes() {
     a.persist(root).unwrap();
     let mut b = ProjectTools::load(root);
     assert!(b.all_packages && !b.definitions_only);
+    assert!(!b.separate_branches);
+    b.separate_branches = true;
     b.definitions_only = true;
     b.persist(root).unwrap();
     assert!(a.persist(root).is_err());
-    assert!(ProjectTools::load(root).definitions_only);
+    let options = ProjectTools::load(root);
+    assert!(options.definitions_only && options.separate_branches);
     let file = ProjectTools::path(root);
     std::fs::write(&file, "external").unwrap();
     assert!(ProjectTools::load(root).persist(root).is_err());
@@ -2072,14 +2081,31 @@ impl Editor {
                     })),
                 )
                 .child(
-                    button("记住发布设置").on_click(cx.listener(|this, _, _, cx| {
-                        this.status = this
-                            .project_tools
-                            .persist(&this.ws.project.root)
-                            .map(|_| "已保存当前工程的发布范围和内容".to_owned())
-                            .unwrap_or_else(|e| e);
+                    button(if self.project_tools.separate_branches {
+                        "分支：独立发布主干和全部分支"
+                    } else if self.ws.project.branch.is_some() {
+                        "分支：合并当前分支"
+                    } else {
+                        "分支：仅主干"
+                    })
+                    .debug_selector(|| "publish-branches".to_string())
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.project_tools.separate_branches =
+                            !this.project_tools.separate_branches;
                         cx.notify();
                     })),
+                )
+                .child(
+                    button("记住发布设置")
+                        .debug_selector(|| "publish-remember".to_string())
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.status = this
+                                .project_tools
+                                .persist(&this.ws.project.root)
+                                .map(|_| "已保存发布范围、内容和分支模式".to_owned())
+                                .unwrap_or_else(|e| e);
+                            cx.notify();
+                        })),
                 )
                 .child(
                     primary("选择目录并发布").on_click(cx.listener(|this, _, w, cx| {
@@ -2207,6 +2233,7 @@ impl Editor {
                 return;
             }
         }
+        let separate = publish && self.project_tools.separate_branches;
         let prompt = match action {
             "导入素材" => format!("导入到 {dir}/"),
             "发布当前包" | "当前包定义" => format!("{action} · 选择 {dir} 发布目录"),
@@ -2215,6 +2242,11 @@ impl Editor {
             }
             "新建工程" => "选择工程父目录".into(),
             _ => "打开工程目录".into(),
+        };
+        let prompt = if separate {
+            format!("独立发布主干和全部分支 · {prompt}")
+        } else {
+            prompt
         };
         let paths = cx.prompt_for_paths(gpui::PathPromptOptions {
             files: import,
@@ -2282,16 +2314,13 @@ impl Editor {
                 let result = cx
                     .background_executor()
                     .spawn(async move {
-                        if let Some(branch) = branch {
-                            let only = matches!(action, "当前包定义" | "发布当前包")
-                                .then_some(name.as_str());
-                            crate::workspace::publish_branch(
-                                &root,
-                                &branch,
-                                only,
-                                &path,
-                                matches!(action, "发布当前包" | "发布全部包"),
-                            )
+                        let only =
+                            matches!(action, "当前包定义" | "发布当前包").then_some(name.as_str());
+                        let atlas = matches!(action, "发布当前包" | "发布全部包");
+                        if separate {
+                            crate::workspace::publish_separate(&root, only, &path, atlas)
+                        } else if let Some(branch) = branch {
+                            crate::workspace::publish_branch(&root, &branch, only, &path, atlas)
                         } else if action == "当前包定义" {
                             crate::workspace::publish_definition(&root, &name, &path)
                         } else if action == "发布当前包" {

@@ -28,12 +28,14 @@ OBJ-PATH | FComponent:GetChildByPath | MISSING | E1/E2 | PLUGIN-API-9cea02d0eb5d
 OBJ-DELETE | FComponent:RemoveChildren | MISSING | E1/E2 | PLUGIN-API-bcd1e12db863a1 | crates/plugin-host/src/editor.lua:46 | 状态仅针对所列操作和证据范围
 CTL-SWAP | FController:SwapPage | MISSING | E1/E2 | PLUGIN-API-76567f14c0cf47 | crates/plugin-host/src/editor.lua:46 | 状态仅针对所列操作和证据范围
 CTL-ADD | FController:AddPageAt | MISSING | E1/E2 | PLUGIN-API-33af3113212992 | crates/plugin-host/src/editor.lua:46 | 状态仅针对所列操作和证据范围
+FLOW-F08-01 | 两个进程依次改同一属性后保存，检查是否提示冲突 | DIFFERENT | E4/E3 | evidence/documents.tsv | evidence/save.tsv | 官方真实双进程；原生使用隔离外写模拟，未对比窗口焦点
+FLOW-F08-02 | 修改互不重叠字段后合并，检查是否保留双方改动 | DIFFERENT | E4/E3 | evidence/documents.tsv | evidence/save.tsv | 官方真实双进程；原生使用隔离外写模拟，未对比窗口焦点
 FLOW-T06-01 | 混合帧率第二子实例逐帧坐标 | DIFFERENT | E3/E3 | evidence/strict.md | crates/fgui-render/tests/nested_testview.rs:174 | 状态仅针对所列操作和证据范围
 FLOW-P05-01 | Unity 发布时比较定义字节 | MATCH | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；Basic_fui.bytes，52516 B，SHA-256
 FLOW-P05-02 | CocosCreator 发布旋转图集比较 RGBA | MATCH | E4/E4 | evidence/p0-artifacts.tsv | evidence/p0-artifacts.tsv | 沿用官方产物，原生重跑；见 methodology.md
 FLOW-P05-03 | 仅发布定义时核对旧图集时间戳 | MATCH | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；仅检查上一次完整输出，目录策略另计
 FLOW-P06-01 | 合并分支发布核对覆盖优先级 | MATCH | E4/E4 | evidence/p0-artifacts.tsv | evidence/p0-artifacts.tsv | 沿用官方产物，原生重跑；见 methodology.md
-FLOW-P06-02 | 独立分支发布检查主干引用 | BACKEND_ONLY | E4/E4 | evidence/p0-artifacts.tsv | evidence/p0-artifacts.tsv | 仅底层定义对比，未计为编辑器 MATCH
+FLOW-P06-02 | 独立分支发布检查主干引用 | MATCH | E4/E4 | evidence/p0-artifacts.tsv | evidence/p0-artifacts.tsv | 只判定产物；基准版本未重新采集
 FLOW-P07-01 | 启用代码生成并核对输出文件与类名 | MATCH | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；逐类正文及注册集合；不含注册顺序、SDK 编译和运行时
 FLOW-P07-02 | 修改组件名后检查旧代码处理策略 | DIFFERENT | E4/E4 | evidence/rename.json | evidence/rename.json | 仅 Unity Basic 发布产物；XYInput → XYRenamed；不可叠加复制
 PAIR-COUNT | 子项数 | MATCH | E4/E4 | evidence/official.tsv | evidence/native.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数

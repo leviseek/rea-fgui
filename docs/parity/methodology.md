@@ -1,3 +1,9 @@
+## 双进程与关闭确认（1019886 工作区）
+
+运行 `python scripts/gpui_parity_documents.py`。每个场景新建副本。same、split 用不同 PID 打开同一工程；两端先修改，A 保存，B 收到信号后延迟 3 秒调用文件菜单 save。btnCancel、btnNo、btnYes 对 QueryToCloseDocument 产生的实际按钮调用 onClick。revert 调用文件菜单 discardChanges，立即和 1 秒后取样。仅代表这些采样点和已修改文档，不代表焦点切换、未提交输入或操作系统弹窗。退出后另用 Python 解析磁盘 XML。
+
+[记录](evidence/documents.tsv) 前三列为模式、角色和阶段；状态列为文档存在、脏标记、内存文本、x、磁盘文本、xy、根子项数、可撤销。进程 ID 每次变化。独立分支使用 GPUI 测试 separate_branch_official_outputs 对照两个历史基准，定义逐字节、完整发布图集逐像素，定义模式无附带文件。
+
 ## P0 复验（b10b8c8 工作区）
 
 - 跨包删除保护：将全新隔离副本放在 out 下，根目录带 probe.tsv，REA_PARITY_REFS 指向该副本，执行 parity_cross_refs_probe -- --ignored --nocapture。调用前后递归比较 assets 下文件的相对路径和 SHA-256。

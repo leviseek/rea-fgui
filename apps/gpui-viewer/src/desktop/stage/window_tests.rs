@@ -403,6 +403,27 @@ fn overlap_fixture<'a>(
 }
 #[gpui::test]
 #[ignore = "requires Builder UI"]
+async fn separate_publish_window(cx: &mut gpui::TestAppContext) {
+    let temp = tempfile::tempdir().unwrap();
+    let (editor, cx) = overlap_fixture(&temp, cx);
+    editor.update_in(cx, |v, window, cx| v.project_action("发布设置", window, cx));
+    cx.run_until_parked();
+    let mode = cx
+        .debug_bounds("publish-branches")
+        .expect("branch mode missing");
+    cx.simulate_click(mode.center(), Modifiers::default());
+    cx.run_until_parked();
+    let remember = cx
+        .debug_bounds("publish-remember")
+        .expect("save options missing");
+    cx.simulate_click(remember.center(), Modifiers::default());
+    cx.run_until_parked();
+    let saved = fs::read_to_string(temp.path().join(".rea-publish-options")).unwrap();
+    assert!(saved.contains("branches=separate"));
+}
+
+#[gpui::test]
+#[ignore = "requires Builder UI"]
 async fn isolation_window(cx: &mut gpui::TestAppContext) {
     let temp = tempfile::tempdir().unwrap();
     let (editor, cx) = overlap_fixture(&temp, cx);

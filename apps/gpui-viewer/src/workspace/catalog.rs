@@ -843,6 +843,79 @@ pub fn publish_all(root: &Path, parent: &Path, atlas: bool) -> Result<PathBuf, S
     }
     Ok(temp.keep())
 }
+enum BranchOutput<'a> {
+    Merged(&'a Project),
+    Separate(&'a fgui_publish::branch::BranchPlan),
+}
+
+pub fn publish_separate(
+    root: &Path,
+    only: Option<&str>,
+    parent: &Path,
+    atlas: bool,
+) -> Result<PathBuf, String> {
+    let branches = fgui_model::branchedit::list_branches(root).map_err(|e| e.to_string())?;
+    if branches.is_empty() {
+        return Err("工程中没有可独立发布的分支".into());
+    }
+    let main = Project::open(root).map_err(|e| e.to_string())?;
+    let temp = tempfile::Builder::new()
+        .prefix("FGUI-separate-")
+        .tempdir_in(parent)
+        .map_err(|e| e.to_string())?;
+    let mut count = 0;
+    for pkg in &main.packages {
+        let dir = &pkg.info.dir;
+        if only.is_some_and(|name| name != dir) {
+            continue;
+        }
+        if dir.is_empty() || dir.starts_with('.') || dir.contains(['/', '\\', ':']) {
+            return Err("无效包名".into());
+        }
+        for branch in &branches {
+            let base = root.join(format!("assets_{branch}"));
+            let folder = base.join(dir);
+            if !base.symlink_metadata().is_ok_and(|m| m.is_dir())
+                || (folder.exists() && !folder.symlink_metadata().is_ok_and(|m| m.is_dir()))
+                || folder
+                    .join("package_branch.xml")
+                    .symlink_metadata()
+                    .is_ok_and(|m| !m.is_file())
+            {
+                return Err(format!("分支包目录异常：{branch}/{dir}"));
+            }
+        }
+        let plan = fgui_publish::branch::discover(root, dir).map_err(|e| e.to_string())?;
+        for item in &plan.items {
+            let folder = root.join(format!("assets_{}", item.branch)).join(dir);
+            if !item.file.is_file()
+                || !item
+                    .file
+                    .canonicalize()
+                    .map_err(|e| e.to_string())?
+                    .starts_with(folder.canonicalize().map_err(|e| e.to_string())?)
+            {
+                return Err(format!(
+                    "分支资源缺失或越界：{}/{dir}/{}",
+                    item.branch, item.name
+                ));
+            }
+        }
+        publish_into(
+            root,
+            dir,
+            temp.path(),
+            atlas,
+            Some(BranchOutput::Separate(&plan)),
+        )
+        .map_err(|e| format!("{dir}：{e}"))?;
+        count += 1;
+    }
+    if count == 0 {
+        return Err("没有可发布的包".into());
+    }
+    Ok(temp.keep())
+}
 pub fn publish_branch(
     root: &Path,
     branch: &str,
@@ -898,8 +971,14 @@ pub fn publish_branch(
                 return Err(format!("分支资源缺失或越界：{dir}/{}", res.name));
             }
         }
-        publish_into(root, dir, temp.path(), atlas, Some(&project))
-            .map_err(|e| format!("{branch}/{dir}：{e}"))?;
+        publish_into(
+            root,
+            dir,
+            temp.path(),
+            atlas,
+            Some(BranchOutput::Merged(&project)),
+        )
+        .map_err(|e| format!("{branch}/{dir}：{e}"))?;
         count += 1;
     }
     if count == 0 {
@@ -912,7 +991,7 @@ fn publish_into(
     dir: &str,
     destination: &Path,
     atlas_output: bool,
-    overlay: Option<&Project>,
+    overlay: Option<BranchOutput<'_>>,
 ) -> Result<(), String> {
     let meta = fgui_model::createproject::read_project_meta(root).ok();
     let cocos = meta
@@ -940,8 +1019,14 @@ fn publish_into(
         out: &out,
         atlas_png: Some(&atlas),
         branches: None,
-        branch_mode: overlay.map(|_| fgui_publish::branch::BranchMode::Merged),
-        branch: overlay.and_then(|p| p.branch.as_deref()),
+        branch_mode: overlay.as_ref().map(|o| match o {
+            BranchOutput::Merged(_) => fgui_publish::branch::BranchMode::Merged,
+            BranchOutput::Separate(_) => fgui_publish::branch::BranchMode::Separate,
+        }),
+        branch: match &overlay {
+            Some(BranchOutput::Merged(p)) => p.branch.as_deref(),
+            _ => None,
+        },
         id_map: None,
         // Unity stores the unrotated dimensions, CocosCreator uses packed dimensions.
         rotated_wh: !meta
@@ -956,8 +1041,8 @@ fn publish_into(
     }
     if atlas_output {
         let main;
-        let project = if let Some(p) = overlay {
-            p
+        let project = if let Some(BranchOutput::Merged(p)) = &overlay {
+            *p
         } else {
             main = Project::open(root).map_err(|e| e.to_string())?;
             &main
@@ -972,14 +1057,29 @@ fn publish_into(
             if file.is_empty() || file.contains(['/', '\\', ':']) || file.starts_with('.') {
                 return Err("外置文件名无效".into());
             }
-            let resource = pkg
-                .resource_by_id(item.id.as_deref().ok_or("外置资源缺少 ID")?)
-                .ok_or_else(|| format!("找不到外置文件 {file}"))?;
-            let source = pkg.resource_file(resource);
-            let allowed = if resource.branch_owned {
-                pkg.branch_dir().ok_or("缺少分支包目录")?
+            let id = item.id.as_deref().ok_or("外置资源缺少 ID")?;
+            let (source, allowed) = if let (Some(BranchOutput::Separate(plan)), Some(branch)) =
+                (&overlay, item.branch.as_deref())
+            {
+                let res = plan
+                    .items
+                    .iter()
+                    .find(|i| i.branch == branch && i.id == id)
+                    .ok_or_else(|| format!("找不到分支文件 {file}"))?;
+                (
+                    res.file.clone(),
+                    root.join(format!("assets_{branch}")).join(dir),
+                )
             } else {
-                pkg.dir().as_ref()
+                let resource = pkg
+                    .resource_by_id(id)
+                    .ok_or_else(|| format!("找不到外置文件 {file}"))?;
+                let allowed = if resource.branch_owned {
+                    pkg.branch_dir().ok_or("缺少分支包目录")?.to_path_buf()
+                } else {
+                    pkg.dir().to_path_buf()
+                };
+                (pkg.resource_file(resource), allowed)
             };
             if !source
                 .canonicalize()

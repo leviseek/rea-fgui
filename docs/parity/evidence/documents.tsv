@@ -1,0 +1,59 @@
+same	A	start	6.1.4	same	A	12868
+same	A	open	true	false	颜色	4.0	颜色	4,6	1	false
+same	A	dirty	true	true	edit-A	4.0	颜色	4,6	1	false
+same	A	before-save	true	true	edit-A	4.0	颜色	4,6	1	false
+same	A	save	true	false	edit-A	4.0	edit-A	4,6	1	false
+same	A	after-save	true	false	edit-A	4.0	edit-A	4,6	1	false
+same	A	PASS
+same	B	start	6.1.4	same	B	28476
+same	B	open	true	false	颜色	4.0	颜色	4,6	1	false
+same	B	dirty	true	true	edit-B	4.0	颜色	4,6	1	false
+same	B	before-save	true	true	edit-B	4.0	edit-A	4,6	1	false
+same	B	save	true	false	edit-B	4.0	edit-B	4,6	1	false
+same	B	after-save	true	false	edit-B	4.0	edit-B	4,6	1	false
+same	B	PASS
+same	disk	final	edit-B	4,6
+split	A	start	6.1.4	split	A	25504
+split	A	open	true	false	颜色	4.0	颜色	4,6	1	false
+split	A	dirty	true	true	颜色	14.0	颜色	4,6	1	true
+split	A	before-save	true	true	颜色	14.0	颜色	4,6	1	true
+split	A	save	true	false	颜色	14.0	颜色	14,6	1	true
+split	A	after-save	true	false	颜色	14.0	颜色	14,6	1	true
+split	A	PASS
+split	B	start	6.1.4	split	B	41876
+split	B	open	true	false	颜色	4.0	颜色	4,6	1	false
+split	B	dirty	true	true	edit-B	4.0	颜色	4,6	1	false
+split	B	before-save	true	true	edit-B	4.0	颜色	14,6	1	false
+split	B	save	true	false	edit-B	4.0	edit-B	4,6	1	false
+split	B	after-save	true	false	edit-B	4.0	edit-B	4,6	1	false
+split	B	PASS
+split	disk	final	edit-B	4,6
+btnCancel	local	start	6.1.4	btnCancel	local	34120
+btnCancel	local	open	true	false	颜色	4.0	颜色	4,6	1	false
+btnCancel	local	dirty	true	true	edit-local	4.0	颜色	4,6	1	false
+btnCancel	local	prompt	是否保存以下各项的修改？	ImagePropsPanel	btnCancel	取消
+btnCancel	local	after-close	true	true	edit-local	4.0	颜色	4,6	1	false
+btnCancel	local	PASS
+btnCancel	disk	final	颜色	4,6
+btnNo	local	start	6.1.4	btnNo	local	35976
+btnNo	local	open	true	false	颜色	4.0	颜色	4,6	1	false
+btnNo	local	dirty	true	true	edit-local	4.0	颜色	4,6	1	false
+btnNo	local	prompt	是否保存以下各项的修改？	ImagePropsPanel	btnNo	否
+btnNo	local	after-close	false	nil	nil	nil	颜色	4,6	1	nil
+btnNo	local	PASS
+btnNo	disk	final	颜色	4,6
+btnYes	local	start	6.1.4	btnYes	local	41688
+btnYes	local	open	true	false	颜色	4.0	颜色	4,6	1	false
+btnYes	local	dirty	true	true	edit-local	4.0	颜色	4,6	1	false
+btnYes	local	prompt	是否保存以下各项的修改？	ImagePropsPanel	btnYes	是
+btnYes	local	after-close	false	nil	nil	nil	edit-local	4,6	1	nil
+btnYes	local	PASS
+btnYes	disk	final	edit-local	4,6
+revert	local	start	6.1.4	revert	local	25148
+revert	local	open	true	false	颜色	4.0	颜色	4,6	1	false
+revert	local	dirty	true	true	edit-local	4.0	颜色	4,6	1	false
+revert	local	menu	discardChanges	还原文件	false
+revert	local	invoked	true	false	颜色	4.0	颜色	4,6	1	false
+revert	local	after-revert	true	false	颜色	4.0	颜色	4,6	1	false
+revert	local	PASS
+revert	disk	final	颜色	4,6

@@ -14,16 +14,16 @@ CMD-180 | F03 | 新建滑动条 | 50 个静态菜单标题中没有已审核的�
 CMD-178 | F04 | 新建滚动条 | 50 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:768
 CMD-240 | F04 | 新建弹出菜单 | 50 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:768
 CMD-381 | F04 | 新建窗口框架 | 50 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:768
-CMD-351 | F05 | 保存文档 | 原生保存操作提交暂存属性并清除脏标记 | 待官方菜单焦点、外改和取消对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:23
+CMD-351 | F05 | 保存文档 | 原生保存操作提交暂存属性并清除脏标记 | 官方菜单调用已测，原生同焦点手势待验 | UNKNOWN | E4/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:23
 CMD-352 | F05 | 保存所有文档 | 第二标签出现外部改动时，原生批量保存拒绝写入；首个文件保持原字节，两份草稿仍脏。窗口另测冲突处理后重新保存。 | 原生冲突样本已过；官方冲突策略、取消路径和真正写入阶段失败需独立复验 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/drafts.rs:452
 CMD-107 | F06 | 撤销 | 编辑 → 撤销 | 仅定位触发路径，需比对对象状态与副作用 | UNKNOWN | E1/E2 | apps/gpui-viewer/src/desktop/official.rs:768
 CMD-108 | F06 | 重做 | 编辑 → 重做 | 仅定位触发路径，需比对对象状态与副作用 | UNKNOWN | E1/E2 | apps/gpui-viewer/src/desktop/official.rs:768
-CMD-13 | F07 | 关闭 | 关闭脏标签进入确认，标签仍在 | 官方已见菜单，待同状态执行并核实脏文档提示和取消 | UNKNOWN | E3/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:6397
-CMD-14 | F07 | 关闭其他文档 | 待关标签含脏文档时整批拒绝；保留脏目标时可关其他干净标签 | 官方已见菜单，待同状态执行并核实脏文档提示和取消 | UNKNOWN | E3/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:6397
-CMD-15 | F07 | 关闭所有文档 | 含脏文档时全部保留，撤销到干净后可全部关闭 | 官方已见菜单，待同状态执行并核实脏文档提示和取消 | UNKNOWN | E3/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:6397
-CMD-353 | F07 | 关闭当前文档 | 原生关闭当前脏文档弹出确认并保留草稿 | 待官方主菜单保存、放弃和取消对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:23
-CMD-428 | F07 | 关闭右侧文档 | 关闭右侧干净标签，保留左侧顺序和目标 | 官方已见菜单，待同状态执行并核实脏文档提示和取消 | UNKNOWN | E3/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:6397
-CMD-475 | F07 | 还原文件 | 原生工作区支持读取磁盘版本；外改后提供放弃并重载 | 待核实官方还原文件入口与未提交输入确认行为 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/workspace/tests.rs:873
+CMD-13 | F07 | 关闭 | 关闭脏标签进入确认，标签仍在 | 官方已见菜单，待同状态执行并核实脏文档提示和取消 | UNKNOWN | E3/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:6418
+CMD-14 | F07 | 关闭其他文档 | 待关标签含脏文档时整批拒绝；保留脏目标时可关其他干净标签 | 官方已见菜单，待同状态执行并核实脏文档提示和取消 | UNKNOWN | E3/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:6418
+CMD-15 | F07 | 关闭所有文档 | 含脏文档时全部保留，撤销到干净后可全部关闭 | 官方已见菜单，待同状态执行并核实脏文档提示和取消 | UNKNOWN | E3/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:6418
+CMD-353 | F07 | 关闭当前文档 | 原生关闭当前脏文档弹出确认并保留草稿 | 已验官方单文档确认，原生三按钮的结果待对照 | UNKNOWN | E4/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:23
+CMD-428 | F07 | 关闭右侧文档 | 关闭右侧干净标签，保留左侧顺序和目标 | 官方已见菜单，待同状态执行并核实脏文档提示和取消 | UNKNOWN | E3/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:6418
+CMD-475 | F07 | 还原文件 | 原生工作区支持读取磁盘版本；外改后提供放弃并重载 | 原生外改重载有确认，普通还原入口待对照 | UNKNOWN | E4/E3 | apps/gpui-viewer/src/workspace/tests.rs:873
 CMD-36 | F09 | 关闭项目 | 50 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:768
 CMD-311 | F09 | 新建窗口 | 50 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:768
 CMD-432 | F09 | 最近打开项目 | 50 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:768
@@ -65,9 +65,9 @@ OBJ-PATH | F13 | FComponent:GetChildByPath | 仅支持直接子项 | 声明兼�
 OBJ-DELETE | F13 | FComponent:RemoveChildren | root 表无范围删除 | 声明兼容性；不据此推断可视化入口 | MISSING | E1/E2 | crates/plugin-host/src/editor.lua:46
 CTL-SWAP | F13 | FController:SwapPage | 控制器表无此方法 | 声明兼容性；不据此推断可视化入口 | MISSING | E1/E2 | crates/plugin-host/src/editor.lua:46
 CTL-ADD | F13 | FController:AddPageAt | 仅支持末尾新增 | 声明兼容性；不据此推断可视化入口 | MISSING | E1/E2 | crates/plugin-host/src/editor.lua:46
-FLOW-F08-01 | F08 | 两个进程依次改同一属性后保存，检查是否提示冲突 | 同字段外改后拒写，磁盘与本地输入均保留 | 待双进程及官方提示实测 | UNKNOWN | E0/E3 | apps/gpui-viewer/src/workspace/tests.rs:2874
-FLOW-F08-02 | F08 | 修改互不重叠字段后合并，检查是否保留双方改动 | 显式合并保留本地文本和磁盘坐标，保存前不改磁盘 | 官方直接保存覆盖坐标；显式合并入口未验 | UNKNOWN | E0/E3 | apps/gpui-viewer/src/workspace/tests.rs:2874
-FLOW-F08-03 | F08 | 解决冲突后撤销一次，核对磁盘基线 | 选择本地再撤销恢复磁盘文本，磁盘字节未改 | 待官方解决冲突后同手势撤销 | UNKNOWN | E0/E3 | apps/gpui-viewer/src/workspace/tests.rs:2874
+FLOW-F08-01 | F08 | 两个进程依次改同一属性后保存，检查是否提示冲突 | 同字段外改后拒写，磁盘与本地输入均保留 | 官方后写覆盖；原生拒写保护并提供显式合并 | DIFFERENT | E4/E3 | apps/gpui-viewer/src/workspace/tests.rs:2910
+FLOW-F08-02 | F08 | 修改互不重叠字段后合并，检查是否保留双方改动 | 显式合并保留本地文本和磁盘坐标，保存前不改磁盘 | 官方后写覆盖；原生拒写保护并提供显式合并 | DIFFERENT | E4/E3 | apps/gpui-viewer/src/workspace/tests.rs:2910
+FLOW-F08-03 | F08 | 解决冲突后撤销一次，核对磁盘基线 | 选择本地再撤销恢复磁盘文本，磁盘字节未改 | 官方未触发冲突解决流程，无法核对解决后撤销 | UNKNOWN | E0/E3 | apps/gpui-viewer/src/workspace/tests.rs:2910
 FLOW-F11-01 | F11 | 重启后检查面板宽度 | 视图 → 专注画布 / 显示面板，工具 → 重载界面 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:33
 FLOW-F11-02 | F11 | 切换专注模式后还原选区 | 视图 → 专注画布 / 显示面板，工具 → 重载界面 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:33
 FLOW-F11-03 | F11 | 切换 125% DPI 检查拖拽命中 | 视图 → 专注画布 / 显示面板，工具 → 重载界面 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:33

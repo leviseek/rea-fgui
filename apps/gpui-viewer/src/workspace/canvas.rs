@@ -417,6 +417,26 @@ impl Document {
     }
 }
 impl Workspace {
+    // Selection is independent of hit testing; locked layers remain protected by edit checks.
+    pub fn select_canvas_all(&mut self, hits: &fgui_render::HitMap) {
+        let Some(doc) = self.tabs.get_mut(self.active) else {
+            return;
+        };
+        if doc.isolated() {
+            self.marquee(hits, [f32::MIN; 2], [f32::MAX; 2], false);
+            return;
+        }
+        let group = doc.opened_group();
+        let rows = doc
+            .elements
+            .iter()
+            .enumerate()
+            .filter_map(|(row, el)| {
+                (el.depth == 1 && el.attrs.get("group").map(String::as_str) == group).then_some(row)
+            })
+            .collect();
+        doc.select_rows(rows);
+    }
     pub fn marquee(&mut self, hits: &fgui_render::HitMap, a: [f32; 2], b: [f32; 2], add: bool) {
         let Some(doc) = self.tabs.get_mut(self.active) else {
             return;
@@ -795,6 +815,16 @@ impl Workspace {
     }
     /// Align the union of the copied rectangles, not each child, to a canvas point.
     pub fn paste_centered(&mut self, center: [f32; 2]) -> Result<(), String> {
+        self.paste_view_impl(center, false).map(|_| ())
+    }
+    pub fn paste_at_view(&mut self, center: [f32; 2]) -> Result<&'static str, String> {
+        self.paste_view_impl(center, true)
+    }
+    fn paste_view_impl(
+        &mut self,
+        center: [f32; 2],
+        allow_fallback: bool,
+    ) -> Result<&'static str, String> {
         if !center.iter().all(|n| n.is_finite()) {
             return Err("画布中心无效".into());
         }
@@ -807,16 +837,21 @@ impl Workspace {
             let size = item
                 .attr("size")
                 .and_then(pair)
-                .filter(|size| size.iter().all(|n| *n > 0.))
-                .ok_or("中心粘贴需要明确的对象尺寸，请使用原位粘贴")?;
-            if matches!(item.attr("anchor"), Some("true" | "1"))
+                .filter(|size| size.iter().all(|n| *n > 0.));
+            let unsupported = matches!(item.attr("anchor"), Some("true" | "1"))
                 || item.attr("skew").is_some_and(|v| v != "0,0")
                 || item
                     .elems()
-                    .any(|n| matches!(n.name.as_str(), "gearSize" | "gearXY"))
-            {
-                return Err("选区含锚点、倾斜或受控几何属性，请使用原位粘贴".into());
-            }
+                    .any(|n| matches!(n.name.as_str(), "gearSize" | "gearXY"));
+            let Some(size) = size.filter(|_| !unsupported) else {
+                if allow_fallback {
+                    self.insert_copies(items.iter())?;
+                    return Ok("无法确定选区外框，已按原坐标粘贴");
+                }
+                return Err(
+                    "中心粘贴需要明确尺寸且不含锚点、倾斜或受控几何属性，请使用原位粘贴".into(),
+                );
+            };
             for i in 0..2 {
                 min[i] = min[i].min(xy[i]);
                 max[i] = max[i].max(xy[i] + size[i]);
@@ -827,7 +862,8 @@ impl Workspace {
             let xy = item.attr("xy").and_then(pair).ok_or("坐标无效")?;
             translate_copy(item, xy, delta)?;
         }
-        self.insert_copies(items.iter())
+        self.insert_copies(items.iter())?;
+        Ok("已粘贴到视口中心")
     }
     fn check_pasted_resource(&self, package: &str, id: &str) -> Result<(), String> {
         let entry = self

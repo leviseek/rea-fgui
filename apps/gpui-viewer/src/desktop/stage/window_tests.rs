@@ -5105,6 +5105,16 @@ async fn clipboard_center_window(cx: &mut gpui::TestAppContext) {
         cx.notify();
     });
     cx.run_until_parked();
+    cx.simulate_keystrokes("ctrl-a");
+    cx.run_until_parked();
+    editor.read_with(cx, |v, _| {
+        assert_eq!(v.ws.doc().unwrap().selection(), [0, 1, 2])
+    });
+    editor.update_in(cx, |v, _, cx| {
+        v.ws.toggle_selection(2);
+        cx.notify();
+    });
+    cx.run_until_parked();
     for key in ["ctrl-c", "ctrl-shift-a"] {
         cx.simulate_keystrokes(key);
         cx.run_until_parked();
@@ -5137,10 +5147,10 @@ async fn clipboard_center_window(cx: &mut gpui::TestAppContext) {
         for (row, xy) in [
             (3, "0,0"),
             (4, "20,20"),
-            (5, "10,10"),
-            (6, "30,30"),
-            (7, "20,20"),
-            (8, "40,40"),
+            (5, "66,36"),
+            (6, "86,56"),
+            (7, "66,36"),
+            (8, "86,56"),
         ] {
             assert_eq!(d.elements[row].attrs["xy"], xy);
         }
@@ -6174,7 +6184,13 @@ async fn mouse_ux_window(cx: &mut gpui::TestAppContext) {
             doc.elements[3].kind, "graph",
             "duplicate replaced the clipboard"
         );
-        assert_eq!(doc.elements[3].attrs["xy"], "10,10");
+        // The copied graph is 20×20; the duplicate must not replace it on the clipboard.
+        let [x, y] = v
+            .preview
+            .stage
+            .viewport_center()
+            .map(|n| (n - 10.).round() as i32);
+        assert_eq!(doc.elements[3].attrs["xy"], format!("{x},{y}"));
         v.history(false, cx);
         v.ws.select_only(0);
         v.ws.toggle_selection(1);

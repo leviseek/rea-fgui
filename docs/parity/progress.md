@@ -1,3 +1,9 @@
+## 编辑菜单全选、复制和粘贴（c7a7b4b 工作区）
+
+运行 `python scripts/gpui_parity_clipboard.py <官方 UI 工程目录> --menus`。在新副本通过编辑菜单执行 selectAll、copy 和两次 paste，独立解析保存后的 XML。[官方菜单记录](evidence/clipboard-menu-official.tsv) 与原生 clipboard_edit_menu_scope 的 7 层样本一致：选中第 1、2、3、4、7 层，隐藏和锁定层也在选区内，闭合组只选组本身。锁定对象仍受保护；打开组后原生仅全选该组直接成员。
+
+原生画布 Ctrl+V 在视口中心粘贴，连续两次落点相同，外框无法确定时整批保留原坐标。Ctrl+Shift+V 始终保留原坐标。clipboard_center_window 覆盖缩放和平移，clipboard_inherited_size_falls_back_to_original_position 覆盖缺省尺寸。官方菜单与 Document.Paste(nil,false) 落点不同，尚未实测官方键盘分发。
+
 ## 画布粘贴与选区（7d28aa8 工作区）
 
 画布右键 → 粘贴到中心位置：按整个选区的外框对准当前视口中心，保留相对位置。仅支持明确尺寸且不含锚点、倾斜或受控几何的可复制对象。Ctrl+Shift+A 取消全选。原生窗口测试 clipboard_center_window 和同样本 clipboard_official_geometry 检查复制、选区、平移缩放、撤销及两类粘贴的偏移计数。

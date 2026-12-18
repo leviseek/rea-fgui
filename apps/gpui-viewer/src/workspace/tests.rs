@@ -2626,6 +2626,55 @@ fn same_size_and_grid_one_step() {
     }
 }
 #[test]
+fn clipboard_edit_menu_scope() {
+    let (_dir, mut ws) = p0_panel(
+        r##"<component size="200,120"><displayList>
+<graph id="n1" name="first" xy="10,10" size="20,20" type="rect" fillColor="#ffffff"/>
+<graph id="n2" name="second" xy="50,30" size="40,20" type="rect" fillColor="#ffffff"/>
+<graph id="n3" name="locked" xy="120,10" size="20,20" type="rect" locked="true"/>
+<graph id="n4" name="hidden" xy="150,10" size="20,20" type="rect" visible="false"/>
+<graph id="n5" name="memberA" xy="15,80" size="10,10" type="rect" group="n7"/>
+<graph id="n6" name="memberB" xy="45,80" size="10,10" type="rect" group="n7"/>
+<group id="n7" name="pair" xy="15,80" size="40,10"/></displayList></component>"##,
+    );
+    let hits = fgui_render::Renderer::default()
+        .render(&ws.project, "Basic", "a1")
+        .unwrap()
+        .hits;
+    ws.select_canvas_all(&hits);
+    assert_eq!(ws.doc().unwrap().selection(), [0, 1, 2, 3, 6]);
+    assert!(ws.remove_selected().is_err());
+    assert!(!ws.any_dirty());
+    ws.select_only(1);
+    ws.toggle_selection(0);
+    ws.copy_selection().unwrap();
+    for base in [7, 9] {
+        ws.paste_at_view([106., 66.]).unwrap();
+        let doc = ws.doc().unwrap();
+        assert_eq!(doc.selection(), [base, base + 1]);
+        assert_eq!(doc.elements[base].attrs["xy"], "66,46");
+        assert_eq!(doc.elements[base + 1].attrs["xy"], "106,66");
+    }
+    ws.history(false).unwrap();
+    ws.history(false).unwrap();
+    assert!(!ws.any_dirty());
+    ws.enter_group(6).unwrap();
+    ws.select_canvas_all(&hits);
+    assert_eq!(ws.doc().unwrap().selection(), [4, 5]);
+}
+#[test]
+fn clipboard_inherited_size_falls_back_to_original_position() {
+    let (_dir, mut ws) = p0_panel(
+        r#"<component size="200,120"><displayList><component id="x" src="b1" xy="24,19"/></displayList></component>"#,
+    );
+    ws.select_only(0);
+    ws.copy_selection().unwrap();
+    assert!(ws.paste_centered([106., 66.]).is_err());
+    assert!(!ws.any_dirty());
+    ws.paste_at_view([106., 66.]).unwrap();
+    assert_eq!(ws.doc().unwrap().elements[1].attrs["xy"], "24,19");
+}
+#[test]
 fn clipboard_official_geometry() {
     let (_dir, mut ws) = p0_panel(
         r##"<component size="200,120"><displayList>

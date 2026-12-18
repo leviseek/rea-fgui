@@ -1,0 +1,7 @@
+version	6.1.4	200.0	120.0	106.0	66.000030517578
+menu-all	7	5	first:10,10;second:50,30;locked:120,10;hidden:150,10;pair:15,80
+menu-copy	7	2	second:50,30;first:10,10
+menu-paste	9	2	first:66,46;second:106,66
+menu-repeat	11	2	first:66,46;second:106,66
+PASS
+disk	11	10,10;50,30;120,10;150,10;15,80;45,80;15,80;66,46;106,66;66,46;106,66

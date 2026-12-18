@@ -13,7 +13,10 @@ CMD-353 | 关闭当前文档 | MATCH | E4/E4 | evidence/documents.tsv | evidence
 CMD-428 | 关闭右侧文档 | MATCH | E4/E4 | evidence/tabs-official.tsv | evidence/tabs-native.tsv | 逐项核对确认清单、标签、激活项和磁盘文本；不含保存失败时的官方行为
 CMD-475 | 还原文件 | DIFFERENT | E4/E4 | evidence/documents.tsv | evidence/documents-native.tsv | 还原后模型和磁盘结果一致；原生保留二次确认，损坏 XML 不清除草稿
 CMD-25 | 删除 | DIFFERENT | E4/E4 | evidence/menus-official.tsv | evidence/menus-native.tsv | 仅主干隔离样本，不代表分支与运行时
-CMD-104 | 粘贴到中心位置 | PARTIAL | E4/E4 | evidence/clipboard-official.tsv | apps/gpui-viewer/src/workspace/canvas.rs:797 | 仅比较两矩形的坐标和副本选区，不含新名称及多次粘贴的撤销合并
+CMD-5 | 全选 | PARTIAL | E4/E3 | evidence/clipboard-menu-official.tsv | progress.md | 仅比较成员集合与坐标；不含副本命名和历史合并
+CMD-2 | 复制 | PARTIAL | E4/E3 | evidence/clipboard-menu-official.tsv | progress.md | 仅比较成员集合与坐标；不含副本命名和历史合并
+CMD-3 | 粘贴 | PARTIAL | E4/E3 | evidence/clipboard-menu-official.tsv | progress.md | 仅比较成员集合与坐标；不含副本命名和历史合并
+CMD-104 | 粘贴到中心位置 | PARTIAL | E4/E4 | evidence/clipboard-official.tsv | apps/gpui-viewer/src/workspace/canvas.rs:817 | 仅比较两矩形的坐标和副本选区，不含新名称及多次粘贴的撤销合并
 MENU-assets | GetSubMenu(assets) | MATCH | E4/E4 | evidence/assets-menu.tsv | evidence/assets-menu.tsv | 官方 Invoke 与原生 click；未核对鼠标入口或卸载后菜单外观
 MENU-resource | GetSubMenu(resource) | DIFFERENT | E3/E2 | evidence/official.tsv | crates/plugin-host/src/lib.rs | 本条对比子菜单内部名称查询，不涉及菜单点击
 DOC-INIT | 首次打开的默认选区 | DIFFERENT | E4/E4 | evidence/official.tsv | evidence/native.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数

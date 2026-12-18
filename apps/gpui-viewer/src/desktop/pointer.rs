@@ -606,7 +606,7 @@ impl Editor {
             }
             "top" | "bottom" => self.ws.move_layer(key == "top", true).map(|_| "已调整层级"),
             "copy" => self.ws.copy_selection().map(|_| "已复制选区"),
-            "paste" => self.ws.paste().map(|_| "已粘贴"),
+            "paste" => self.ws.paste_at_view(self.preview.stage.viewport_center()),
             "paste-center" => self
                 .ws
                 .paste_centered(self.preview.stage.viewport_center())
@@ -617,13 +617,8 @@ impl Editor {
             "ungroup" => self.ws.ungroup().map(|_| "已解组"),
             "up" | "down" => self.ws.layer(key == "up").map(|_| "已调整层级"),
             "all" => {
-                self.ws.marquee(
-                    &self.preview.stage.hits,
-                    [f32::MIN; 2],
-                    [f32::MAX; 2],
-                    false,
-                );
-                Ok("已全选画布可见对象")
+                self.ws.select_canvas_all(&self.preview.stage.hits);
+                Ok("已全选当前范围内的对象")
             }
             _ => return,
         };

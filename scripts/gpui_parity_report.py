@@ -95,7 +95,7 @@ P05:28=发布当前包 208=仅发布定义'''
         for pair in items.split():
             no,_,label=pair.partition('=');s=strings['text'+no];title=s['zh'] or s['en']
             candidate=native.get(label)
-            known={'1':'Ctrl+X 剪切选区','2':'Ctrl+C 复制当前组件选区','3':'Ctrl+V 普通粘贴，可跨组件、跨包','104':'普通粘贴按次数累加 10 像素偏移','105':'Ctrl+Shift+V 原位粘贴，不增加普通粘贴次数','5':'Ctrl+A 仅框选可见对象','362':'Ctrl+G 成组','363':'Ctrl+Shift+G 解组'}
+            known={'1':'Ctrl+X 剪切选区','2':'Ctrl+C 复制当前组件选区','3':'Ctrl+V 普通粘贴，可跨组件、跨包','104':'画布右键粘贴到视口中心','105':'Ctrl+Shift+V 原位粘贴，保留源坐标','5':'Ctrl+A 在当前层级全选','362':'Ctrl+G 成组','363':'Ctrl+Shift+G 解组'}
             actual=known.get(no,(candidate['menu']+' → '+label if candidate else f"{len(tables['native-menu'])} 个静态菜单标题中没有已审核的映射"))
             code=paste if no in ('104','105','3') else stage if no in known else actions
             gap='缺少指定位置参数，仍需核实官方锚点和选区规则' if no=='104' else '仅定位触发路径，需比对对象状态与副作用' if candidate or no in known else '需继续核对工具栏、快捷键、右键及禁用条件'
@@ -1153,6 +1153,18 @@ P05:28=发布当前包 208=仅发布定义'''
     panel('Text','font fontSize','inspector_special_window','字号预设选 16，字体恢复默认')
     panel('Text','singleLine autoSize','inspector_text_effects_window','单行开关、缩小适应、自动高度及默认尺寸切换')
     panel('TextEffect','stroke strokeSize strokeColor shadow shadowX shadowY','inspector_text_effects_window','描边宽度 2、颜色 #FF0000，阴影偏移 6,-4；检查预览、撤销及重开')
+    clip_menu='evidence/clipboard-menu-official.tsv'
+    menu_trace=read(OUT/clip_menu).splitlines()
+    if menu_trace!=[
+        "version\t6.1.4\t200.0\t120.0\t106.0\t66.000030517578",
+        "menu-all\t7\t5\tfirst:10,10;second:50,30;locked:120,10;hidden:150,10;pair:15,80",
+        "menu-copy\t7\t2\tsecond:50,30;first:10,10",
+        "menu-paste\t9\t2\tfirst:66,46;second:106,66",
+        "menu-repeat\t11\t2\tfirst:66,46;second:106,66",
+        "PASS",
+        "disk\t11\t10,10;50,30;120,10;150,10;15,80;45,80;15,80;66,46;106,66;66,46;106,66"
+    ]:
+        raise ValueError('review edit menu selection and paste')
     clip_ref='evidence/clipboard-official.tsv'
     clip={line.split('\t')[0]:line.split('\t')[1:] for line in read(OUT/clip_ref).splitlines()}
     if (clip['version'][:3]!=['6.1.4','200.0','120.0'] or [round(float(x)) for x in clip['version'][3:]]!=[106,66] or
@@ -1187,10 +1199,23 @@ P05:28=发布当前包 208=仅发布定义'''
                        native_level='E4',status='PARTIAL',test_refs='clipboard_official_geometry; clipboard_center_window',
                        gap='官方经 API 验证，菜单和快捷键未对照；原生限明确尺寸、无受控变换',
                        notes='仅比较两矩形的坐标和副本选区，不含新名称及多次粘贴的撤销合并',acceptance='同视口中心的副本位置及选区一致')
-        if key in ('CMD-5','BIND-0005'):
-            row.update(gap='官方 SelectAll() 包含隐藏、锁定层；原生 Ctrl+A 使用可见对象框选。官方快捷键仍待核对',notes=clip_ref+'；API 不代替键盘证据')
-        if key in ('CMD-3','CMD-105','BIND-0003','BIND-0306'):
-            row.update(test_refs='clipboard_center_window',gap='官方 Paste(nil,false) 连续两次保留原坐标，尚未验证菜单和按键到 API 的映射',notes=clip_ref+'；原生 Ctrl+V 逐次偏移 10，Ctrl+Shift+V 保留原坐标')
+        if key in ('CMD-5','CMD-3','CMD-2'):
+            action={'CMD-5':'selectAll','CMD-3':'paste','CMD-2':'copy'}[key]
+            result={'CMD-5':'7 层选中 5 项，包含隐藏和锁定对象，闭合组只选组本身',
+                    'CMD-3':'视口中心 106,66；两次粘贴各选中两个副本，均落在 66,46 与 106,66',
+                    'CMD-2':'反序选择的两个矩形均进入剪贴板，两次粘贴后相对位置不变'}[key]
+            row.update(official_entry='编辑菜单 / '+action,official_evidence=clip_menu,official_level='E4',
+                       native_entry='画布 / '+action,native_level='E3',native_evidence='progress.md',
+                       test_refs='clipboard_edit_menu_scope; clipboard_center_window',status='PARTIAL',
+                       native_source=source(ws+'/tests.rs','fn clipboard_edit_menu_scope('),
+                       steps='七层组件全选，再选第二、第一矩形，复制并连续粘贴两次',expected=result,actual=result,
+                       acceptance=result,gap='编辑菜单与原生工作区样本一致，未核对官方键盘焦点和其他选区',
+                       notes='仅比较成员集合与坐标；不含副本命名和历史合并')
+        if key in ('BIND-0005','BIND-0003','BIND-0002'):
+            row.update(actual={'BIND-0005':'Ctrl+A 在当前层级全选，包含隐藏和锁定层','BIND-0003':'Ctrl+V 在视口中心粘贴，无法确定外框时保留原坐标','BIND-0002':'Ctrl+C 复制当前选区'}[key],
+                       native_level='E3',test_refs='clipboard_center_window',gap='官方编辑菜单已验，未验证按键分发',notes=clip_menu)
+        if key in ('CMD-105','BIND-0306'):
+            row.update(test_refs='clipboard_center_window',gap='官方 Paste(nil,false) 保留原坐标，待核对原位命令与按键',notes=clip_ref+'；原生 Ctrl+Shift+V 保留原坐标')
         if key in ('CMD-23','BIND-0006'):
             row.update(actual='画布 Ctrl+Shift+A 清空选区，保留文档剪贴板',native_source=source(desk+'/stage.rs','(true, true, "a") => Some("clear")'),native_level='E3',test_refs='clipboard_center_window',gap='原生窗口已验，待官方同手势对照')
         lookup=row['feature'].replace(' · ','.') if key.startswith('FIELD-') else key

@@ -50,6 +50,9 @@ P0 | DIFFERENT | SAVE-API-SAME | Save 同字段 | 仅进程内直接保存；菜
 P0 | DIFFERENT | SAVE-API-SPLIT | Save 不同字段 | 仅进程内直接保存；菜单、文件监听及取消按钮未验
 P1 | PARTIAL | BASIC-RENAME-SERIAL | 多选名称 # 自动编号 | 官方提示未指定编号顺序，待同手势对照
 P1 | PARTIAL | CMD-104 | 粘贴到中心位置 | 官方经 API 验证，菜单和快捷键未对照；原生限明确尺寸、无受控变换
+P1 | PARTIAL | CMD-2 | 复制 | 编辑菜单与原生工作区样本一致，未核对官方键盘焦点和其他选区
+P1 | PARTIAL | CMD-3 | 粘贴 | 编辑菜单与原生工作区样本一致，未核对官方键盘焦点和其他选区
+P1 | PARTIAL | CMD-5 | 全选 | 编辑菜单与原生工作区样本一致，未核对官方键盘焦点和其他选区
 P1 | DIFFERENT | DOC-INIT | 首次打开的默认选区 | 仅对比该样本的查询值；不推断其他状态
 P1 | MATCH | DOC-SELECT | SelectObject 单选字号对象 | 仅对比该样本的查询值；不推断其他状态
 P1 | DIFFERENT | FLOW-T06-01 | 混合帧率第二子实例逐帧坐标 | 四个采样点相差 1px；SDK 与 TestView 分开判定
@@ -120,10 +123,10 @@ P1 | DIFFERENT | SWEEP-ROOT | 根组件宽高 | 仅指同步模型读取，见 s
 P1 | DIFFERENT | SWEEP-SELECTION | 首次同步选区数量 | 仅指同步模型读取，见 sweep.md
 P1 | DIFFERENT | SWEEP-WH | 子对象宽高 | 仅指同步模型读取，见 sweep.md
 P1 | DIFFERENT | SWEEP-XY | 子对象坐标 | 仅指同步模型读取，见 sweep.md
-P1 | UNKNOWN | BIND-0002 | CTRL+C 复制 | 仅评价画布分发分支，不外推全局或实际落点
-P1 | UNKNOWN | BIND-0003 | CTRL+V 粘贴 | 官方 Paste(nil,false) 连续两次保留原坐标，尚未验证菜单和按键到 API 的映射
+P1 | UNKNOWN | BIND-0002 | CTRL+C 复制 | 官方编辑菜单已验，未验证按键分发
+P1 | UNKNOWN | BIND-0003 | CTRL+V 粘贴 | 官方编辑菜单已验，未验证按键分发
 P1 | UNKNOWN | BIND-0004 | CTRL+X 剪切 | 原生样本已验证；待官方同操作对照
-P1 | UNKNOWN | BIND-0005 | CTRL+A 全选 | 官方 SelectAll() 包含隐藏、锁定层；原生 Ctrl+A 使用可见对象框选。官方快捷键仍待核对
+P1 | UNKNOWN | BIND-0005 | CTRL+A 全选 | 官方编辑菜单已验，未验证按键分发
 P1 | UNKNOWN | BIND-0006 | CTRL+SHIFT+A 取消全选 | 原生窗口已验，待官方同手势对照
 P1 | UNKNOWN | BIND-0301 | F4 （组件编辑） 调整设计图层次 | 仅评价画布分发分支，不外推全局或实际落点
 P1 | UNKNOWN | BIND-0302 | F8 （组件编辑） 转换为组件 | 仅评价画布分发分支，不外推全局或实际落点
@@ -157,7 +160,6 @@ P1 | UNKNOWN | CMD-183 | 字符串导入和导出 | 仅定位触发路径，需�
 P1 | UNKNOWN | CMD-19 | 新建位图字体 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件
 P1 | UNKNOWN | CMD-192 | 使用外部程序打开 | 快捷键管理器确认功能登记；需实际操作
 P1 | UNKNOWN | CMD-194 | 复制名称 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件
-P1 | UNKNOWN | CMD-2 | 复制 | 仅定位触发路径，需比对对象状态与副作用
 P1 | UNKNOWN | CMD-20 | 设置为导出 | 仅定位触发路径，需比对对象状态与副作用
 P1 | UNKNOWN | CMD-208 | 仅发布定义包 | 仅定位触发路径，需比对对象状态与副作用
 P1 | UNKNOWN | CMD-21 | 设置为不导出 | 仅定位触发路径，需比对对象状态与副作用
@@ -173,7 +175,6 @@ P1 | UNKNOWN | CMD-246 | 直接复制 | 仅定位触发路径，需比对对象�
 P1 | UNKNOWN | CMD-27 | 包设置 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件
 P1 | UNKNOWN | CMD-28 | 发布 | 仅定位触发路径，需比对对象状态与副作用
 P1 | UNKNOWN | CMD-29 | 删除包 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件
-P1 | UNKNOWN | CMD-3 | 粘贴 | 官方 Paste(nil,false) 连续两次保留原坐标，尚未验证菜单和按键到 API 的映射
 P1 | UNKNOWN | CMD-310 | 表格排列 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件
 P1 | UNKNOWN | CMD-311 | 新建窗口 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件
 P1 | UNKNOWN | CMD-320 | 导入资源包 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件
@@ -229,7 +230,6 @@ P1 | UNKNOWN | CMD-471 | 切换显示网格 | 需核对工具栏、右键、快�
 P1 | UNKNOWN | CMD-472 | 切换贴近到网格 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件
 P1 | UNKNOWN | CMD-478 | 快速查找 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件
 P1 | UNKNOWN | CMD-479 | 发行说明 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件
-P1 | UNKNOWN | CMD-5 | 全选 | 官方 SelectAll() 包含隐藏、锁定层；原生 Ctrl+A 使用可见对象框选。官方快捷键仍待核对
 P1 | UNKNOWN | CMD-54 | 更新资源 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件
 P1 | UNKNOWN | CMD-6 | 移至顶层 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件
 P1 | UNKNOWN | CMD-67 | 检查更新 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件

@@ -16,10 +16,15 @@ PANEL = '''<component size="200,120"><displayList>
 <graph id="n4" name="hidden" xy="150,10" size="20,20" type="rect" visible="false"/>
 </displayList></component>'''
 
+GROUPS = '''<graph id="n5" name="memberA" xy="15,80" size="10,10" type="rect" group="n7"/>
+<graph id="n6" name="memberB" xy="45,80" size="10,10" type="rect" group="n7"/>
+<group id="n7" name="pair" xy="15,80" size="40,10"/>'''
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('ui', type=Path)
+    parser.add_argument('--menus', action='store_true', help='exercise the edit menu with a closed group')
     parser.add_argument('--exe', type=Path, default=Path('C:/dev/FairyGUI-Editor/FairyGUI-Editor.exe'))
     args = parser.parse_args()
     project, = args.ui.glob('*.fairy')
@@ -31,12 +36,14 @@ def main():
     fairy = work / project.name
     shutil.copyfile(project, fairy)
     panel = work / 'assets/Builder/inspectors/ImagePropsPanel.xml'
-    panel.write_text(PANEL, encoding='utf-8')
+    xml = PANEL.replace('</displayList>', GROUPS + '</displayList>') if args.menus else PANEL
+    panel.write_text(xml, encoding='utf-8')
     plugin = work / 'plugins/parity'
     plugin.mkdir(parents=True)
     shutil.copyfile(ROOT / 'tools/editor-gear-oracle/package.json', plugin / 'package.json')
     output = work / 'clipboard.tsv'
     header = 'local OUTPUT=' + json.dumps(output.as_posix(), ensure_ascii=False) + '\n'
+    header += 'local MENUS=' + str(args.menus).lower() + '\n'
     body = Path(__file__).with_name('parity_clipboard.lua').read_text(encoding='utf-8')
     (plugin / 'main.lua').write_text(header + PLUGIN.split('local function probe()')[0] + body, encoding='utf-8')
     proc = subprocess.Popen([args.exe, fairy, '-logFile', work / 'editor.log'])

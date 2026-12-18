@@ -788,6 +788,13 @@ async fn separate_publish_window(cx: &mut gpui::TestAppContext) {
     let (editor, cx) = overlap_fixture(&temp, cx);
     editor.update_in(cx, |v, window, cx| v.project_action("发布设置", window, cx));
     cx.run_until_parked();
+    for key in ["publish-incremental", "publish-remember"] {
+        let mode = cx.debug_bounds(key).expect("publish control missing");
+        cx.simulate_click(mode.center(), Modifiers::default());
+        cx.run_until_parked();
+    }
+    let saved = fs::read_to_string(temp.path().join(".rea-publish-options")).unwrap();
+    assert!(saved.contains("output=incremental"));
     let mode = cx
         .debug_bounds("publish-branches")
         .expect("branch mode missing");
@@ -800,6 +807,7 @@ async fn separate_publish_window(cx: &mut gpui::TestAppContext) {
     cx.run_until_parked();
     let saved = fs::read_to_string(temp.path().join(".rea-publish-options")).unwrap();
     assert!(saved.contains("branches=separate"));
+    assert!(!saved.contains("output=incremental"));
 }
 
 #[gpui::test]

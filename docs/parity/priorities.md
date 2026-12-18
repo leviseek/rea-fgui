@@ -20,7 +20,7 @@ P0 | MATCH | FLOW-P05-03 | 仅发布定义时核对旧图集时间戳 | 仅检�
 P0 | MATCH | FLOW-P06-01 | 合并分支发布核对覆盖优先级 | 仅 dev 单分支同名覆盖；未验 SDK 取图
 P0 | MATCH | FLOW-P06-02 | 独立分支发布检查主干引用 | 仅限仓库分支基准；未验证 SDK 加载
 P0 | MATCH | FLOW-P07-01 | 启用代码生成并核对输出文件与类名 | 逐类正文及注册集合；不含注册顺序、SDK 编译和运行时
-P0 | DIFFERENT | FLOW-P07-02 | 修改组件名后检查旧代码处理策略 | XYInput → XYRenamed；不可叠加复制
+P0 | MATCH | FLOW-P07-02 | 修改组件名后检查旧代码处理策略 | 仅主干固定更新模式；XYInput → XYRenamed，旧类未经外部修改
 P0 | DIFFERENT | PUB-ATLAS-PNG | PNG 文件字节 | 仅文件编码不同，不推断像素损失
 P0 | MATCH | PUB-ATLAS-RGBA | 完整图集 RGBA 摘要 | 1024×512，PNG 解码后逐通道 SHA-256
 P0 | MATCH | PUB-BUILDER-ATLAS | 多图集像素 | 仅发布产物；179 项 Binder 注册顺序一致
@@ -31,13 +31,13 @@ P0 | MATCH | PUB-CS-BASE | 扩展组件继承 | 逐类正文及注册集合；�
 P0 | MATCH | PUB-CS-BINDER | Binder 注册完整性 | 逐类正文及注册集合；不含注册顺序、SDK 编译和运行时
 P0 | MATCH | PUB-CS-CHILD | 跳过匿名成员后保留子项索引 | 逐类正文及注册集合；不含注册顺序、SDK 编译和运行时
 P0 | MATCH | PUB-CS-CONTROLLER | 控制器索引 | 逐类正文及注册集合；不含注册顺序、SDK 编译和运行时
-P0 | DIFFERENT | PUB-CS-DESC | 仅定义模式重生成代码 | 逐类正文及注册集合；不含注册顺序、SDK 编译和运行时
+P0 | DIFFERENT | PUB-CS-DESC | 仅定义模式重生成代码 | 有意跳过内容相同的代码，避免触发重新编译
 P0 | MATCH | PUB-CS-FACTORY | 组件创建工厂 | 逐类正文及注册集合；不含注册顺序、SDK 编译和运行时
 P0 | MATCH | PUB-CS-NS | 命名空间 | 逐类正文及注册集合；不含注册顺序、SDK 编译和运行时
 P0 | MATCH | PUB-CS-ORDER | Binder 注册顺序 | Basic 39 项，完整与仅定义均逐行一致；未验运行时
 P0 | MATCH | PUB-CS-URL | 组件 URL | 逐类正文及注册集合；不含注册顺序、SDK 编译和运行时
 P0 | MATCH | PUB-DESC-BYTES | 仅定义发布字节 | 仅定义模式也与完整定义相同
-P0 | DIFFERENT | PUB-DESC-DIR | 仅定义发布目录策略 | 增量同步到已有目录需要另行处理
+P0 | MATCH | PUB-DESC-DIR | 仅定义发布目录策略 | 仅主干固定更新模式；默认仍每次新建
 P0 | MATCH | PUB-RENAME-HASH | 改名后定义 SHA-256 | 仅 Basic 同包改名；不代表跨包移动
 P0 | MATCH | PUB-RENAME-URL | 改名后 URL | 仅 Basic 同包改名；不代表跨包移动
 P0 | MATCH | PUB-SDK-COMPILE | 真实 Unity SDK 编译全部类 | 未进 Unity Editor 或 Player 实例化

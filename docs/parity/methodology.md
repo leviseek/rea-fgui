@@ -1,3 +1,7 @@
+## 主干固定更新（c99bb40 工作区）
+
+将 `REA_INCREMENTAL_SAMPLE` 指向 `gpui_parity_publish.py` 的 Unity Basic 原生样本（`basic/native`，未改名）。运行 `cargo test --locked --offline --manifest-path apps/gpui-viewer/Cargo.toml incremental_basic_probe -- --ignored --nocapture`。测试在 `out/` 内另建工程，完整发布后两次仅发定义，第二次先将 XYInput 改名。将 INCREMENTAL 行与 `evidence/publish.json`、`evidence/rename.json` 的官方定义摘要及目录记录对照。窗口测试 `separate_publish_window` 只验证模式选择和保存。
+
 ## 竞争保存后撤销与 SDK 注册（26c7315 工作区）
 
 运行 `python scripts/gpui_parity_documents.py undo`。两个 6.1.4 进程打开同一隔离组件，均使用 MoveSelection 建立历史。A 保存 x=14，B 读到该磁盘值后等待 3 秒保存 x=24，再撤销一次。记录内存、脏标记和磁盘，放弃未保存的撤销后重开。对照 GPUI 测试 concurrent_move_undo_uses_external_baseline -- --nocapture 的 MOVE 行。原生两个独立工作区模拟同样竞争，先确认拒写，再显式保留本地。两条路径的冲突决策不同。

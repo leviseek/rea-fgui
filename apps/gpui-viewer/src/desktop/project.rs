@@ -1202,6 +1202,7 @@ pub(super) struct ProjectTools {
     pub(super) definitions_only: bool,
     pub(super) all_packages: bool,
     separate_branches: bool,
+    incremental: bool,
     saved: Option<String>,
     translation: Option<Translation>,
     table: Option<TranslationTable>,
@@ -1222,6 +1223,8 @@ impl ProjectTools {
         );
         if self.separate_branches {
             bytes.push_str("branches=separate\n");
+        } else if self.incremental {
+            bytes.push_str("output=incremental\n");
         }
         bytes
     }
@@ -1243,6 +1246,7 @@ impl ProjectTools {
                     all_packages,
                     definitions_only,
                     separate_branches: data.ends_with("branches=separate\n"),
+                    incremental: data.ends_with("output=incremental\n"),
                     ..Default::default()
                 };
                 if candidate.bytes() == data {
@@ -1281,6 +1285,12 @@ impl ProjectTools {
 }
 #[test]
 fn publish_options_reload_and_protect_changes() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut options = ProjectTools::load(folder.path());
+    assert!(!options.incremental);
+    options.incremental = true;
+    options.persist(folder.path()).unwrap();
+    assert!(ProjectTools::load(folder.path()).incremental);
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path();
     let mut a = ProjectTools::load(root);
@@ -2092,8 +2102,29 @@ impl Editor {
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.project_tools.separate_branches =
                             !this.project_tools.separate_branches;
+                        this.project_tools.incremental = false;
                         cx.notify();
                     })),
+                )
+                .when(
+                    self.ws.project.branch.is_none() && !self.project_tools.separate_branches,
+                    |d| {
+                        d.child(
+                            button(if self.project_tools.incremental {
+                                "目录：固定更新（仅主干）"
+                            } else {
+                                "目录：每次新建"
+                            })
+                            .debug_selector(|| "publish-incremental".to_string())
+                            .on_click(cx.listener(
+                                |this, _, _, cx| {
+                                    this.project_tools.incremental =
+                                        !this.project_tools.incremental;
+                                    cx.notify();
+                                },
+                            )),
+                        )
+                    },
                 )
                 .child(
                     button("记住发布设置")
@@ -2234,6 +2265,10 @@ impl Editor {
             }
         }
         let separate = publish && self.project_tools.separate_branches;
+        let incremental = publish
+            && !separate
+            && self.ws.project.branch.is_none()
+            && self.project_tools.incremental;
         let prompt = match action {
             "导入素材" => format!("导入到 {dir}/"),
             "发布当前包" | "当前包定义" => format!("{action} · 选择 {dir} 发布目录"),
@@ -2245,6 +2280,8 @@ impl Editor {
         };
         let prompt = if separate {
             format!("独立发布主干和全部分支 · {prompt}")
+        } else if incremental {
+            format!("固定更新 · 选择发布父目录 · {action}")
         } else {
             prompt
         };
@@ -2321,6 +2358,8 @@ impl Editor {
                             crate::workspace::publish_separate(&root, only, &path, atlas)
                         } else if let Some(branch) = branch {
                             crate::workspace::publish_branch(&root, &branch, only, &path, atlas)
+                        } else if incremental {
+                            crate::workspace::publish_incremental(&root, only, &path, atlas)
                         } else if action == "当前包定义" {
                             crate::workspace::publish_definition(&root, &name, &path)
                         } else if action == "发布当前包" {

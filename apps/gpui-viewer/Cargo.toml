@@ -23,6 +23,7 @@ image = { version = "0.25", default-features = false }
 unicode-segmentation = { version = "1", optional = true }
 ttf-parser = { version = "=0.25.1", optional = true }
 serde_json = { version = "1", optional = true }
+sha2 = { version = "0.10.9", optional = true }
 freetype-rs = { version = "=0.36.0", optional = true }
 
 tempfile = { version = "3", optional = true }
@@ -33,7 +34,7 @@ gpui = { version = "=0.2.2", features = ["test-support"] }
 
 [features]
 default = ["desktop"]
-desktop = ["dep:plugin-host", "dep:gpui", "dep:unicode-segmentation", "dep:ttf-parser", "dep:serde_json", "dep:freetype-rs", "dep:tempfile"]
+desktop = ["dep:plugin-host", "dep:gpui", "dep:unicode-segmentation", "dep:ttf-parser", "dep:serde_json", "dep:sha2", "dep:freetype-rs", "dep:tempfile"]
 
 [profile.dev]
 debug = 0

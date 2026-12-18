@@ -505,7 +505,7 @@ P05:28=发布当前包 208=仅发布定义'''
     artifact('PUB-ATLAS-RGBA','完整图集 RGBA 摘要',a['rgba'],b['rgba'],'MATCH','1024×512，PNG 解码后逐通道 SHA-256')
     artifact('PUB-ATLAS-PNG','PNG 文件字节',str(a['png_bytes'])+' B',str(b['png_bytes'])+' B','DIFFERENT','仅文件编码不同，不推断像素损失')
     artifact('FLOW-P05-03','旧图集时间戳与内容','旧 PNG 时间戳和字节不变','旧 PNG 时间戳和字节不变','MATCH','仅检查上一次完整输出，目录策略另计')
-    artifact('PUB-DESC-DIR','仅定义发布目录策略','原目录更新定义并保留图集','新建独立目录，含 Basic_fui.bytes 与 code','DIFFERENT','增量同步到已有目录需要另行处理')
+    artifact('PUB-DESC-DIR','仅定义发布目录策略','原目录更新定义并保留图集','固定更新模式在原目录更新定义并保留图集','MATCH','仅主干固定更新模式；默认仍每次新建')
     for key,title,expected in [
         ('FLOW-P07-01','生成 C# 文件','code/Basic 下 39 个组件类和 BasicBinder.cs'),
         ('PUB-CS-NS','命名空间','namespace Parity.Basic'),
@@ -519,14 +519,23 @@ P05:28=发布当前包 208=仅发布定义'''
         if key not in ('FLOW-P07-01','PUB-CS-BINDER','PUB-CS-DESC') and expected not in a['sample']:
             raise ValueError('review generated sample '+key)
         desc=key=='PUB-CS-DESC'
-        artifact(key,title,expected,'独立新目录重发 40 个文件，未原位更新' if desc else expected,
-                 'DIFFERENT' if desc else 'MATCH','逐类正文及注册集合；不含注册顺序、SDK 编译和运行时','P07')
+        artifact(key,title,expected,'固定更新重新生成后跳过 40 个内容相同的文件，时间戳不变' if desc else expected,
+                 'DIFFERENT' if desc else 'MATCH','有意跳过内容相同的代码，避免触发重新编译' if desc else '逐类正文及注册集合；不含注册顺序、SDK 编译和运行时','P07')
     if not (b['full_binder_order_equal'] and b['desc_binder_order_equal']):raise ValueError('review binder order')
     artifact('PUB-CS-ORDER','Binder 注册顺序','按组件资源 ID 升序','按组件资源 ID 升序','MATCH','Basic 39 项，完整与仅定义均逐行一致；未验运行时','P07')
     pubref='evidence/rename.json'
     rename=json.loads(read(OUT/pubref))
     if rename['official']!=rename['native'] or rename['native']['old_in_current'] or not rename['native_previous_build_retained']:raise ValueError('review rename capture')
-    artifact('FLOW-P07-02','改名后的旧文件','原目录移除旧类','新目录无旧类，但保留上次构建','DIFFERENT','XYInput → XYRenamed；不可叠加复制','P07')
+    artifact('FLOW-P07-02','改名后的旧文件','原目录移除旧类','固定更新移除旧类，Binder 指向新类','MATCH','仅主干固定更新模式；XYInput → XYRenamed，旧类未经外部修改','P07')
+    incremental='evidence/incremental.json'
+    inc=json.loads(read(OUT/incremental))
+    if inc!=dict(full=a['full_sha'],renamed=rename['official']['sha256'],unchanged_cs=40,
+                 atlas_unchanged=True,old_in_current=False,new_in_binder=True):raise ValueError('review incremental output')
+    for row in tables['features']:
+        if row['id'] in ('PUB-DESC-DIR','PUB-CS-DESC','FLOW-P07-02'):
+            row.update(native_evidence=incremental,native_entry='主干 / 固定更新 / publish_incremental',
+                       native_source=source(ws+'/incremental.rs','pub fn publish_incremental('),test_refs='incremental_basic_probe',
+                       steps='完整发布 Basic → 原目录仅定义 → XYInput 改为 XYRenamed 后再发定义')
     for key,label,field in [('URL','改名后 URL','url'),('HASH','改名后定义 SHA-256','sha256')]:
         artifact('PUB-RENAME-'+key,label,rename['official'][field],rename['native'][field],'MATCH','仅 Basic 同包改名；不代表跨包移动','P07')
     ref='evidence/cross-refs.tsv'

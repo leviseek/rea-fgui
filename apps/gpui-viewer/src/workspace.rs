@@ -14,9 +14,13 @@ pub use canvas_settings::{
     ThemeLibrary, ThemeRules,
 };
 mod catalog;
+#[cfg(feature = "desktop")]
+mod incremental;
 pub use catalog::{
     publish_all, publish_branch, publish_definition, publish_package, publish_separate,
 };
+#[cfg(feature = "desktop")]
+pub use incremental::publish_incremental;
 mod controllers;
 mod extract;
 mod groups;

@@ -68,6 +68,60 @@ fn mixed_lock_commands_preserve_selection_and_clipboard() {
     println!("mixed\tpaste-undo\tprior=other\tlocked=true");
 }
 #[test]
+fn mixed_lock_layout_protection() {
+    let (_dir, mut ws) = p0_panel(
+        r##"<component size="200,120"><displayList>
+<graph id="floor" name="floor" xy="0,90" size="10,10" type="rect"/>
+<graph id="base" name="base" xy="10,10" size="70,60" type="rect" fillColor="#ffffff"/>
+<graph id="cover" name="cover" xy="40,20" size="70,60" type="rect" fillColor="#ff0000"/>
+<graph id="other" name="other" xy="150,70" size="20,20" type="rect" fillColor="#ffffff"/>
+</displayList></component>"##,
+    );
+    let path = ws.doc().unwrap().path.clone();
+    let before = fs::read(&path).unwrap();
+    ws.toggle_layer(2, "locked").unwrap();
+    ws.select_only(1);
+    ws.toggle_selection(2);
+    let draft = ws.project.draft_text(&path).unwrap().to_string();
+    let undo = ws.doc().unwrap().undo.len();
+    let frame = ws.layout_preview([200, 120]).unwrap();
+    assert!(frame.hits.rect(1).is_some() && frame.hits.rect(2).is_some());
+    for key in [
+        "move",
+        "left",
+        "center",
+        "right",
+        "top",
+        "middle",
+        "bottom",
+        "moveTop",
+        "moveUp",
+        "moveBottom",
+        "moveDown",
+    ] {
+        let result = match key {
+            "move" => ws.nudge([7, 3]),
+            "left" => ws.arrange(&frame.hits, Layout::Align(0, 0)),
+            "center" => ws.arrange(&frame.hits, Layout::Align(0, 1)),
+            "right" => ws.arrange(&frame.hits, Layout::Align(0, 2)),
+            "top" => ws.arrange(&frame.hits, Layout::Align(1, 0)),
+            "middle" => ws.arrange(&frame.hits, Layout::Align(1, 1)),
+            "bottom" => ws.arrange(&frame.hits, Layout::Align(1, 2)),
+            _ => ws.move_layer(
+                matches!(key, "moveUp" | "moveTop"),
+                matches!(key, "moveTop" | "moveBottom"),
+            ),
+        };
+        assert!(result.is_err(), "{key}: {result:?}");
+        let doc = ws.doc().unwrap();
+        assert_eq!(doc.selection(), [1, 2]);
+        assert_eq!(doc.undo.len(), undo);
+        assert_eq!(ws.project.draft_text(&path).unwrap(), draft);
+        assert_eq!(fs::read(&path).unwrap(), before);
+        println!("mixed-layout\t{key}\trejected\tunchanged");
+    }
+}
+#[test]
 fn p0_percent_page_drag_preserves_sibling_and_disk() {
     let (_dir, mut ws) = p0_panel(P0_PANEL);
     let path = ws.doc().unwrap().path.clone();

@@ -899,6 +899,26 @@ P05:28=发布当前包 208=仅发布定义'''
     if read(OUT/mixed_native).splitlines()!=rejected+['mixed\tpaste-undo\tprior=other\tlocked=true']:
         raise ValueError('review lock protection and clipboard preservation')
     menu_state['notes']+=' 编辑菜单混选复制后粘贴两个未锁定副本，剪切或删除同时移除两层，撤销恢复原锁定状态。原生拒绝三项操作并保留旧剪贴板。见 '+mixed_ref+' 和 '+mixed_native
+    from gpui_parity_overlap import verify_mixed_layout
+    layout_ref='evidence/mixed-layout-official.tsv'
+    layout_native='evidence/mixed-layout-native.tsv'
+    actions_checked=verify_mixed_layout(read(OUT/layout_ref).splitlines())
+    if read(OUT/layout_native).splitlines()!=[f'mixed-layout\t{action}\trejected\tunchanged' for action in actions_checked]:
+        raise ValueError('review protection for mixed selection layout')
+    layout_commands={364:'left',365:'center',366:'right',367:'top',368:'middle',369:'bottom',
+                     6:'moveTop',7:'moveUp',8:'moveDown',9:'moveBottom'}
+    for number,action in layout_commands.items():
+        command=next(row for row in tables['features'] if row['id']=='CMD-'+str(number))
+        align=number>=364
+        command.update(status='DIFFERENT',model_status='DIFFERENT',official_level='E4',native_level='E4',
+            official_version='6.1.4',official_evidence=layout_ref,native_evidence=layout_native,
+            native_source=source(ws+('/canvas.rs' if align else '/structure.rs'),'pub fn arrange(' if align else 'pub fn move_layer('),
+            test_refs='mixed_lock_layout_protection',steps='运行 gpui_parity_overlap.py --mixed-layout，核对 '+action+' 与撤销',
+            expected='官方对齐工具栏移动锁定层，撤销还原' if align else '官方右键调层同时移动两层，撤销还原',
+            actual='原生拒绝该混选操作，选区、草稿、历史长度和磁盘不变',
+            gap='仅限混选锁定对象，保留保护；不外推普通选区或快捷键',
+            notes='两个同尺寸矩形，先选普通层再选锁定层。原生调层命令另有单选限制。')
+    menu_state['notes']+=' 混选移动、对齐、调层另见 '+layout_ref+' 和 '+layout_native
     exchange_ref='evidence/exchange-official.tsv'
     exchange_capture='evidence/exchange-native.txt'
     exchanged=read(OUT/exchange_ref).splitlines()

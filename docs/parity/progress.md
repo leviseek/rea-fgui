@@ -1,3 +1,7 @@
+## 混选锁定层的布局操作（6c0866f 工作区）
+
+[官方回放](evidence/mixed-layout-official.tsv)中，MoveSelection 同时移动普通层和锁定层。六个对齐工具栏按钮均改变锁定层坐标；右键四种调层命令移动整组选区。每步撤销后恢复坐标、顺序、锁定状态和干净基线。[原生工作区](evidence/mixed-layout-native.tsv)拒绝全部 11 项操作。六项对齐与四项调层按该混选样本记录 DIFFERENT，保留锁定保护。
+
 ## 混选锁定对象后的实际编辑（df1093d 工作区）
 
 [官方编辑菜单](evidence/mixed-edits-official.tsv)混选普通层与锁定层后，复制粘贴新增两个未锁定副本；剪切和删除均移除两层。每次撤销都恢复原对象顺序、尺寸和锁定状态，并清除脏标记。[原生工作区](evidence/mixed-edits-native.tsv)拒绝三个命令，保留原选区、历史、草稿和旧剪贴板。POINTER-CONTEXT-STATE 继续记为有意 DIFFERENT。

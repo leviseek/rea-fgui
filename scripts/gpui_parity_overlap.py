@@ -107,11 +107,37 @@ def verify_mixed_edits(rows):
         raise ValueError('review mixed selection edits and undo history')
 
 
+def verify_mixed_layout(rows):
+    """Check coordinates, locks, layer order and undo for each operation."""
+    floor, base, cover, other = ('floor:0,90:false', 'base:10,10:false',
+                                 'cover:40,20:true', 'other:150,70:false')
+    original = ';'.join((floor, base, cover, other))
+    horizontal = ';'.join((floor, base, 'cover:10,20:true', other))
+    vertical = ';'.join((floor, base, 'cover:40,10:true', other))
+    up = ';'.join((floor, other, base, cover))
+    down = ';'.join((base, cover, floor, other))
+    changed = {
+        'move': ';'.join((floor, 'base:17,13:false', 'cover:47,23:true', other)),
+        'left': horizontal, 'center': horizontal, 'right': horizontal,
+        'top': vertical, 'middle': vertical, 'bottom': vertical,
+        'moveTop': up, 'moveUp': up, 'moveBottom': down, 'moveDown': down,
+    }
+    expected = ['version\t6.1.4']
+    for action, result in changed.items():
+        expected.extend([f'before-{action}\t{original}\tfalse\tfalse',
+                         f'{action}\t{result}\ttrue\ttrue',
+                         f'after-{action}\t{original}\tfalse\tfalse'])
+    if rows != expected + ['PASS']:
+        raise ValueError('review mixed layout and undo')
+    return list(changed)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--ui', type=Path, default=Path('D:/ai-work/fgui-agent/FairyGUI-Editor/ui'))
     parser.add_argument('--exe', type=Path, default=Path('C:/dev/FairyGUI-Editor/FairyGUI-Editor.exe'))
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--mixed-layout', action='store_true', help='move, align and reorder with a locked layer')
     mode.add_argument('--menus', action='store_true', help='compare canvas menu command states')
     mode.add_argument('--mixed-edits', action='store_true', help='exercise edit menu on a locked and an unlocked graph')
     mode.add_argument('--groups', action='store_true', help='test closed groups and prior selections')
@@ -127,7 +153,10 @@ def main():
     fairy = work / project.name
     shutil.copyfile(project, fairy)
     panel = work / 'assets/Builder/inspectors/ImagePropsPanel.xml'
-    fixture = (GROUP_PANEL if args.groups else PANEL).encode('utf-8')
+    xml = GROUP_PANEL if args.groups else PANEL
+    if args.mixed_layout:
+        xml = PANEL.replace('<displayList>', '<displayList>\n<graph id="floor" name="floor" xy="0,90" size="10,10" type="rect"/>')
+    fixture = xml.encode('utf-8')
     panel.write_bytes(fixture)
     dest = work / 'plugins/overlap'
     dest.mkdir(parents=True)
@@ -138,6 +167,10 @@ def main():
     probe = 'parity_overlap_clicks.lua' if args.clicks or args.groups or args.menus else 'parity_overlap.lua'
     if args.mixed_edits:
         probe = 'parity_mixed_edits.lua'
+    elif args.mixed_layout:
+        probe = 'parity_mixed_layout.lua'
+    if probe in ('parity_mixed_layout.lua', 'parity_overlap_clicks.lua'):
+        code += (ROOT / 'scripts/parity_mouse_event.lua').read_text(encoding='utf-8') + '\n'
     code += 'local GROUPS=' + str(args.groups).lower() + '\n'
     code += 'local MENUS=' + str(args.menus).lower() + '\n'
     code += (ROOT / 'scripts' / probe).read_text(encoding='utf-8')
@@ -149,6 +182,9 @@ def main():
     print('\n'.join(rows[-20:]))
     if panel.read_bytes() != fixture:
         raise ValueError('fixture changed')
+    if args.mixed_layout:
+        verify_mixed_layout(rows)
+        return
     if args.mixed_edits:
         verify_mixed_edits(rows)
         return

@@ -789,7 +789,16 @@ impl Workspace {
         let controllers = Document::controllers_for(&comp);
         let pages = controllers
             .iter()
-            .map(|c| (c.name.clone(), c.default.clone()))
+            // FairyGUI opens the editor on the first page, independently of the
+            // serialized default. Keep the authored default for explicit reset/export.
+            .map(|c| {
+                let page = if self.buffered {
+                    &c.choices[0].0
+                } else {
+                    &c.default
+                };
+                (c.name.clone(), page.clone())
+            })
             .collect();
         let base = if self.buffered {
             self.project

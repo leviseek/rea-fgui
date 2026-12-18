@@ -220,6 +220,31 @@ impl Session<'_> {
         let entry = self.urls.get(url)?;
         self.ws.tabs.iter().find(|d| d.entry == *entry)
     }
+    // Read the active page without replacing the authored XML text or the selection.
+    fn effective_text<'a>(doc: &'a Document, row: usize) -> Option<&'a str> {
+        let authored = doc.elements[row].attrs.get("text").map(String::as_str);
+        let Some(gear) = doc.elements[row + 1..]
+            .iter()
+            .take_while(|el| el.depth > 1)
+            .find(|el| el.depth == 2 && el.kind == "gearText")
+        else {
+            return authored;
+        };
+        let Some(page) = gear
+            .attrs
+            .get("controller")
+            .and_then(|name| doc.pages.get(name))
+        else {
+            return authored;
+        };
+        gear.attrs
+            .get("pages")
+            .and_then(|v| v.split(',').position(|p| p == page))
+            .and_then(|i| gear.attrs.get("values")?.split('|').nth(i))
+            .filter(|v| !v.is_empty())
+            .or_else(|| gear.attrs.get("default").map(String::as_str))
+            .or(authored)
+    }
     // Resolve only a single, direct width-width edge. Cycles, multiple constraints
     // and percentages require the full layout solver and keep the XML width.
     fn read_size(&self, doc: &Document, row: usize, follow: bool) -> Option<[f64; 2]> {
@@ -239,24 +264,8 @@ impl Session<'_> {
         }
         if matches!(el.kind.as_str(), "text" | "richtext") {
             let mut label = el.clone();
-            if let Some(gear) = children().find(|n| n.kind == "gearText") {
-                let Some(page) = gear
-                    .attrs
-                    .get("controller")
-                    .and_then(|name| doc.pages.get(name))
-                else {
-                    return Some(size);
-                };
-                let value = gear
-                    .attrs
-                    .get("pages")
-                    .and_then(|v| v.split(',').position(|p| p == page))
-                    .and_then(|i| gear.attrs.get("values")?.split('|').nth(i))
-                    .filter(|v| !v.is_empty())
-                    .or_else(|| gear.attrs.get("default").map(String::as_str));
-                if let Some(text) = value {
-                    label.attrs.insert("text".into(), text.to_owned());
-                }
+            if let Some(text) = Self::effective_text(doc, row) {
+                label.attrs.insert("text".into(), text.to_owned());
             }
             return Some(fgui_render::label_size(&label, size).unwrap_or(size));
         }
@@ -558,15 +567,15 @@ impl EditorApi for Session<'_> {
                 let obj = lua.create_table()?;
                 obj.set("id", e.id.as_str())?;
                 obj.set("name", e.name.as_str())?;
-                for k in [
-                    "text",
-                    "font",
-                    "color",
-                    "fillColor",
-                    "lineColor",
-                    "align",
-                    "vAlign",
-                ] {
+                let text = if matches!(e.kind.as_str(), "text" | "richtext") {
+                    Self::effective_text(doc, row)
+                } else {
+                    e.attrs.get("text").map(String::as_str)
+                };
+                if let Some(text) = text {
+                    obj.set("text", text)?;
+                }
+                for k in ["font", "color", "fillColor", "lineColor", "align", "vAlign"] {
                     obj.set(k, e.attrs.get(k).map(String::as_str))?;
                 }
                 for k in [

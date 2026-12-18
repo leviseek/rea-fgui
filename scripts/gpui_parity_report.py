@@ -309,6 +309,20 @@ P05:28=发布当前包 208=仅发布定义'''
     if (relation_result['reordered'] or relation_result['counts']!={'resolved':724,'unchanged':1} or
         relation_result['cases']['SIZE-EXPLICIT-TEXT-WIDTH']!={'resolved':46,'unchanged':1}):
         raise ValueError('review button title, relation and rich text size measurements')
+    page_size='evidence/sweep-pages.tsv'
+    page_result=evaluate(baseline(),read_sweep(OUT/page_size))
+    if page_result['reordered'] or page_result['counts']!={'resolved':725}:
+        raise ValueError('review controller page dimensions')
+    opening=read(OUT/'evidence/controller-pages.tsv').splitlines()
+    if (opening[0]!='version\t6.1.4' or opening[-1]!='PASS' or
+            'label\tui://2pshu6oitvg7u72\tn30\t在动效列表界面双击动效进入编辑模式\t208.0\t19.0' not in opening):
+        raise ValueError('review initial gearText capture')
+    pages=[line.split('\t') for line in opening[1:-1] if line.startswith('page\t')]
+    if (len(opening)!=217 or len(pages)!=214 or len({row[1] for row in pages})!=148 or
+            len({(row[1],row[2]) for row in pages})!=214 or
+            any(len(row)!=8 or row[4]!='0' or row[5]!=row[7] for row in pages) or
+            sum(row[5]!=row[6] for row in pages)!=22):
+        raise ValueError('review opening page selection')
     # Keep per-kind regression cases independent of the aggregate sweep: the
     # reference source for a registered SVG need not be its SVG viewport.
     size_cases=[
@@ -351,15 +365,12 @@ P05:28=发布当前包 208=仅发布定义'''
                 tables['features'][-1].update(native_evidence=current_size,status='MATCH',model_status='MATCH',
                     actual=outcome,gap='只验同步查询；未验稳定帧和渲染',native_source=source(ws+'/plugin.rs','fn inherited_size('))
             elif tag=='text':
-                remaining=text_result['cases'][ident].get('unchanged',0)
-                outcome=f"原 {len(mismatches)} 个{label}差异，自动测量后解决 {len(mismatches)-remaining} 个"
-                state='DIFFERENT' if remaining else 'MATCH'
-                tables['features'][-1].update(native_evidence=text_size,native_source=source('crates/fgui-render/src/text.rs','pub fn plain_text_size('),
-                    status=state,model_status=state,actual=outcome,test_refs='parity_component_sweep; plugin_plain_label_auto_size_is_read_only',
-                    gap='TimelineView.n30 带 gearText，保留 XML 宽度，待核对页面' if remaining else '仅本批普通文本高度读回；不外推多行、富文本或渲染',
-                    notes='显式尺寸历史样本，原始记录见 sweep-native.tsv；本次读取不回写 XML')
-                breakdown.append((title,label,len(group),remaining,ident,outcome))
-                continue
+                outcome=f'原 {len(mismatches)} 个{label}差异全部与官方同步读值一致'
+                tables['features'][-1].update(native_evidence=page_size,native_source=source(ws+'/plugin.rs','fn effective_text'),
+                    status='MATCH',model_status='MATCH',actual=outcome,
+                    test_refs='parity_component_sweep; plugin_plain_label_auto_size_is_read_only; plugin_opening_page_and_gear_text_follow_preview',
+                    gap='限本批首次打开的普通文本尺寸读回，不外推运行时或像素渲染',
+                    notes='TimelineView.n30 读取 status 首个页面，见 evidence/controller-pages.tsv')
             else:
                 if relation_result['cases'][ident]!={'resolved':len(mismatches)}:
                     raise ValueError('review '+ident)
@@ -369,7 +380,7 @@ P05:28=发布当前包 208=仅发布定义'''
                     gap='限本批同步回读；不外推多级关联、复杂富文本或渲染',
                     notes='按 URL 和子项 ID 比对本轮回读，含原已一致的轴，未回写 XML')
             breakdown.append((title,label,len(group),0,ident,outcome))
-    files['size-cases.md']='# 分类型复验宽高\n\n[逐项来源](inherited-size.md) · [原生基线](evidence/sweep-native.tsv) · [继承修复后](evidence/sweep-inherited.tsv) · [官方记录](evidence/sweep-official.tsv)\n\n[普通文本测量后](evidence/sweep-text.tsv) 解决 662 个差异轴；[按钮和关联复测](evidence/sweep-relations.tsv) 覆盖 288 个文档、2687 个子项，历史 725 个差异轴已解决 724 个，仅 TimelineView.n30 宽度不同，无新增差异。\n\n[6.1.4 延迟复测](evidence/stable-sizes.tsv)：59 个文档的 125 个显式尺寸对象在打开时、约 100 ms、约 300 ms 回读全部一致，均复现原始差异。\n\n下表细分 SWEEP-WH，宽高可同时出错。显式尺寸仅取至少一维不同的基线对象。0 不表示该类型全工程通过。复验时用本次数据中的 URL 和子项 ID 作为固定输入，比较同一时点的 width、height。对象清单见 [省略尺寸](data/inherited-size.jsonl) 和 [显式尺寸](data/explicit-size.jsonl) 的 features 字段。\n\n'+table(['类型','轴','样本数','差异数','调查 ID','取值关系'],breakdown)
+    files['size-cases.md']='# 分类型复验宽高\n\n[逐项来源](inherited-size.md) · [原生基线](evidence/sweep-native.tsv) · [继承修复后](evidence/sweep-inherited.tsv) · [官方记录](evidence/sweep-official.tsv)\n\n[普通文本测量后](evidence/sweep-text.tsv) 解决 662 个差异轴；[按钮和关联复测](evidence/sweep-relations.tsv) 覆盖 288 个文档、2687 个子项，历史 725 个差异轴已解决 724 个，当时仅 TimelineView.n30 宽度不同。[控制器首次打开复测](evidence/controller-pages.tsv) 后，[原生全量回读](evidence/sweep-pages.tsv) 的 725 个历史差异轴全部解决，无新增差异或重排。\n\n[6.1.4 延迟复测](evidence/stable-sizes.tsv)：59 个文档的 125 个显式尺寸对象在打开时、约 100 ms、约 300 ms 回读全部一致，均复现原始差异。\n\n下表细分 SWEEP-WH，宽高可同时出错。显式尺寸仅取至少一维不同的基线对象。0 不表示该类型全工程通过。复验时用本次数据中的 URL 和子项 ID 作为固定输入，比较同一时点的 width、height。对象清单见 [省略尺寸](data/inherited-size.jsonl) 和 [显式尺寸](data/explicit-size.jsonl) 的 features 字段。\n\n'+table(['类型','轴','样本数','差异数','调查 ID','取值关系'],breakdown)
     files['size-cases.md']+='\n## 内容变化对照\n\n[只改文本或标题为 A](evidence/size-content.tsv)，XML 尺寸不变。RelationLabel 只修改 n12_gj1q，另两项通过 width-width 关联跟随。结果为官方读值，不等于原生已对齐。\n\n'+table(['文档','子项','原内容','改后'],content_rows)
     categories=Counter();affected=Counter();aggregates=defaultdict(Counter)
     nodes={(r['uid'],r['node']):r for r in tables['nodes']}

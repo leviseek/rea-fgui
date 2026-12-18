@@ -2,7 +2,7 @@
 
 [逐项来源](inherited-size.md) · [原生基线](evidence/sweep-native.tsv) · [继承修复后](evidence/sweep-inherited.tsv) · [官方记录](evidence/sweep-official.tsv)
 
-[普通文本测量后](evidence/sweep-text.tsv) 解决 662 个差异轴；[按钮和关联复测](evidence/sweep-relations.tsv) 覆盖 288 个文档、2687 个子项，历史 725 个差异轴已解决 724 个，仅 TimelineView.n30 宽度不同，无新增差异。
+[普通文本测量后](evidence/sweep-text.tsv) 解决 662 个差异轴；[按钮和关联复测](evidence/sweep-relations.tsv) 覆盖 288 个文档、2687 个子项，历史 725 个差异轴已解决 724 个，当时仅 TimelineView.n30 宽度不同。[控制器首次打开复测](evidence/controller-pages.tsv) 后，[原生全量回读](evidence/sweep-pages.tsv) 的 725 个历史差异轴全部解决，无新增差异或重排。
 
 [6.1.4 延迟复测](evidence/stable-sizes.tsv)：59 个文档的 125 个显式尺寸对象在打开时、约 100 ms、约 300 ms 回读全部一致，均复现原始差异。
 
@@ -18,8 +18,8 @@
 矢量图省略尺寸 | 高度 | 20 | 0 | SIZE-SVG-HEIGHT | 原 20 个差异轴全部与官方同步读值一致
 显式尺寸组件 | 宽度 | 59 | 0 | SIZE-EXPLICIT-COMPONENT-WIDTH | 原 59 个宽度差异全部与官方同步读值一致
 显式尺寸组件 | 高度 | 59 | 0 | — | 仅指本批子集
-显式尺寸普通文本 | 宽度 | 63 | 1 | SIZE-EXPLICIT-TEXT-WIDTH | 原 47 个宽度差异，自动测量后解决 46 个
-显式尺寸普通文本 | 高度 | 63 | 0 | SIZE-EXPLICIT-TEXT-HEIGHT | 原 58 个高度差异，自动测量后解决 58 个
+显式尺寸普通文本 | 宽度 | 63 | 0 | SIZE-EXPLICIT-TEXT-WIDTH | 原 47 个宽度差异全部与官方同步读值一致
+显式尺寸普通文本 | 高度 | 63 | 0 | SIZE-EXPLICIT-TEXT-HEIGHT | 原 58 个高度差异全部与官方同步读值一致
 显式尺寸富文本 | 宽度 | 2 | 0 | SIZE-EXPLICIT-RICH-WIDTH | 原 1 个宽度差异全部与官方同步读值一致
 显式尺寸富文本 | 高度 | 2 | 0 | SIZE-EXPLICIT-RICH-HEIGHT | 原 1 个高度差异全部与官方同步读值一致
 显式尺寸图形 | 宽度 | 1 | 0 | SIZE-EXPLICIT-GRAPH-WIDTH | 原 1 个宽度差异全部与官方同步读值一致

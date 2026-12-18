@@ -583,6 +583,35 @@ fn plugin_equal_width_title_keeps_instance_width() {
 }
 #[cfg(feature = "desktop")]
 #[test]
+fn plugin_opening_page_and_gear_text_follow_preview() {
+    let (_tmp, mut ws) = p0_panel(
+        r#"<component size="300,50"><controller name="mode" pages="7,Start,2,End" selected="2"/><displayList><text id="n1" name="prompt" xy="0,0" size="268,19" fontSize="12" text="original"><gearText controller="mode" pages="7" values="A" default="AAA"/></text></displayList></component>"#,
+    );
+    let path = ws.doc().unwrap().path.clone();
+    let before = fs::read(&path).unwrap();
+    let check = |ws: &mut Workspace, idx: usize, text: &str, width: i32| {
+        let script = format!(
+            r#"local root=App.docView.activeDoc.content
+        local obj=root:GetChildAt(0)
+        assert(root.controllers[0].selectedIndex=={idx})
+        assert(obj.text=='{text}',obj.text)
+        assert(obj.width=={width} and obj.height==19,obj.width)"#
+        );
+        let mut session = ws.plugin_session();
+        plugin_host::Plugin::load_with(&script, Some(&mut session)).unwrap();
+        session.commit().unwrap();
+    };
+    assert_eq!(ws.doc().unwrap().controllers[0].default, "2");
+    check(&mut ws, 0, "A", 11);
+    ws.switch_page("mode", "2").unwrap();
+    check(&mut ws, 1, "AAA", 25);
+    ws.switch_page("mode", "7").unwrap();
+    check(&mut ws, 0, "A", 11);
+    assert!(!ws.any_dirty());
+    assert_eq!(before, fs::read(path).unwrap());
+}
+#[cfg(feature = "desktop")]
+#[test]
 fn plugin_plain_label_auto_size_is_read_only() {
     let (_dir, mut ws) = p0_panel(
         r#"<component size="200,120"><displayList>

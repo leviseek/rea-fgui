@@ -1,3 +1,7 @@
+## 控制器初始页和尺寸回读
+
+运行 `python scripts/gpui_parity_pages.py`，仅在新隔离副本逐文档打开并读取选中索引，确认未标脏后关闭。verified.tsv 归档为 evidence/controller-pages.tsv；page 列依次为 URL、控制器索引、名称、实际页索引、首个页面 ID、XML selected（缺省为 -）、实际页面 ID。再运行 gpui_parity_sweep.py，核对官方基线后归档 native.tsv 为 evidence/sweep-pages.tsv。执行 `python scripts/gpui_parity_regression.py --native docs/parity/evidence/sweep-pages.tsv` 应返回 0。
+
 ## 按钮实例和宽度联动
 
 按普通文本读回流程执行 gpui_parity_sweep.py，验证本次 official.tsv 全部宽高和对象顺序等于原基线后，将 native.tsv 归档为 evidence/sweep-relations.tsv。要求无新增差异或重排，724 个轴解决，剩余一个普通文本宽度。另以 plugin_button_title_and_width_relation_are_read_only 与 plugin_equal_width_title_keeps_instance_width 验证覆盖标题 A、直接关联、百分比回退及等宽替换。

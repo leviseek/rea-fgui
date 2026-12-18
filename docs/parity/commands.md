@@ -67,8 +67,8 @@ CMD-39 | Main View / text39 | 导入包 | 51 个静态菜单标题中没有已�
 CMD-320 | Main View / text320 | 导入资源包 | 51 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件
 CMD-321 | Main View / text321 | 导出资源包 | 51 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件
 CMD-339 | Main View / text339 | 导入内置资源包 | 51 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件
-CMD-5 | Document View / text5 | 全选 | Ctrl+A 仅框选可见对象 | 仅定位触发路径，需比对对象状态与副作用
-CMD-23 | Document View / text23 | 取消全选 | 51 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件
+CMD-5 | Document View / text5 | 全选 | Ctrl+A 仅框选可见对象 | 官方 SelectAll() 包含隐藏、锁定层；原生 Ctrl+A 使用可见对象框选。官方快捷键仍待核对
+CMD-23 | Document View / text23 | 取消全选 | 画布 Ctrl+Shift+A 清空选区，保留文档剪贴板 | 原生窗口已验，待官方同手势对照
 CMD-356 | Document View / text356 | 放大舞台 | 51 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件
 CMD-357 | Document View / text357 | 缩小舞台 | 51 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件
 CMD-358 | Document View / text358 | 重置舞台比例 | 51 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件
@@ -81,8 +81,8 @@ CMD-362 | Document View / text362 | 组合 | Ctrl+G 成组 | 仅定位触发路�
 CMD-363 | Document View / text363 | 取消组合 | Ctrl+Shift+G 解组 | 仅定位触发路径，需比对对象状态与副作用
 CMD-1 | Document View / text1 | 剪切 | Ctrl+X 剪切选区，撤销恢复干净状态 | 原生样本已验证；待官方同操作对照
 CMD-2 | Document View / text2 | 复制 | Ctrl+C 复制当前组件选区 | 仅定位触发路径，需比对对象状态与副作用
-CMD-3 | Document View / text3 | 粘贴 | Ctrl+V 普通粘贴，可跨组件、跨包 | 仅定位触发路径，需比对对象状态与副作用
-CMD-104 | Document View / text104 | 粘贴到中心位置 | 普通粘贴按次数累加 10 像素偏移 | 缺少指定位置参数，仍需核实官方锚点和选区规则
+CMD-3 | Document View / text3 | 粘贴 | Ctrl+V 普通粘贴，可跨组件、跨包 | 官方 Paste(nil,false) 连续两次保留原坐标，尚未验证菜单和按键到 API 的映射
+CMD-104 | Document.Paste(nil,true) | 粘贴到中心位置 | 副本选中与坐标一致；支持视口平移、缩放 | 官方经 API 验证，菜单和快捷键未对照；原生限明确尺寸、无受控变换
 CMD-105 | Document View / text105 | 粘贴到当前位置 | Ctrl+Shift+V 跨组件原位粘贴，缩放 1.5 下坐标仍为 0,0，撤销重做通过 | 原生样本已验证；待官方同操作对照
 CMD-336 | Library View / text336 | 粘贴全部 | 51 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件
 CMD-139 | Document View / text139 | 均匀列距 | 51 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件

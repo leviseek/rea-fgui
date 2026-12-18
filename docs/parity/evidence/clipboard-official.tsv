@@ -1,0 +1,10 @@
+version	6.1.4	200.0	120.0	106.0	66.000030517578
+all	4	4	first:10,10;second:50,30;locked:120,10;hidden:150,10
+copy	4	2	second:50,30;first:10,10
+paste	6	2	first:10,10;second:50,30
+repeat	8	2	first:10,10;second:50,30
+center	10	2	first:66,46;second:106,66
+settled	10	2	first:66,46;second:106,66
+undo	4	0	-
+PASS
+disk	4	10,10;50,30;120,10;150,10

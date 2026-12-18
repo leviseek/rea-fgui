@@ -1,3 +1,9 @@
+## 画布粘贴与选区（7d28aa8 工作区）
+
+画布右键 → 粘贴到中心位置：按整个选区的外框对准当前视口中心，保留相对位置。仅支持明确尺寸且不含锚点、倾斜或受控几何的可复制对象。Ctrl+Shift+A 取消全选。原生窗口测试 clipboard_center_window 和同样本 clipboard_official_geometry 检查复制、选区、平移缩放、撤销及两类粘贴的偏移计数。
+
+运行 `python scripts/gpui_parity_clipboard.py <官方 UI 工程目录>`，在 out/ 新副本替换测试面板。[6.1.4 记录](evidence/clipboard-official.tsv) 中 GetCenterPos 为 (106,66)，两矩形副本落在 (66,46)、(106,66)。SelectAll 包含隐藏和锁定层；Paste(nil,false) 连续调用两次均保留原坐标，同一回调的三次粘贴被一次撤销。未实测官方按键到 API 的映射。
+
 ## P1 多选名称自动编号（705c42c 工作区）
 
 在检查器名称栏输入 `a#`，按图层顺序从 0 编号。窗口测试 `serial_name_window` 依次选择第 3、1、2 层，验证缺失和重复占位符不写入，正确名称整组撤销、重做并核对保存 XML。配合 `batch_rename_window`、`inline_properties_window` 回归。官方依据为 BasicPropsPanel/n53 提示，顺序尚未实测，BASIC-RENAME-SERIAL 记 PARTIAL。

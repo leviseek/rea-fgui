@@ -1,0 +1,50 @@
+-- Disposable, synthetic panel: two normal rectangles plus locked and hidden layers.
+local function later(fn)
+    CS.FairyGUI.GTween.DelayedCall(0.45):OnComplete(function()
+        local ok,err=pcall(fn)
+        if not ok then log('error',err) CS.UnityEngine.Application.Quit() end
+    end)
+end
+later(function()
+    local pkg=assert(App.project:GetPackageByName('Builder'))
+    pkg:EnsureOpen()
+    local doc=assert(App.docView:OpenDocument(assert(pkg:FindItemByName('ImagePropsPanel')):GetURL(),true))
+    later(function()
+        local root=doc.content
+        local function sample(step)
+            local sel=doc:GetSelection()
+            local rows={}
+            for i=0,sel.Count-1 do
+                local obj=sel[i]
+                rows[#rows+1]=string.format('%s:%g,%g',obj.name,obj.x,obj.y)
+            end
+            log(step,root.numChildren,sel.Count,sel.Count==0 and '-' or table.concat(rows,';'))
+        end
+        local center=doc:GetCenterPos()
+        log('version',CS.UnityEngine.Application.version,root.width,root.height,center.x,center.y)
+        doc:UnselectAll()
+        doc:SelectAll()
+        sample('all')
+        doc:UnselectAll()
+        doc:SelectObject(assert(root:GetChildById('n2')),false,false)
+        doc:SelectObject(assert(root:GetChildById('n1')),false,false)
+        sample('copy')
+        doc:CopySelection()
+        doc:Paste(nil,false)
+        sample('paste')
+        doc:Paste(nil,false)
+        sample('repeat')
+        doc:Paste(nil,true)
+        sample('center')
+        later(function()
+            sample('settled')
+            doc.history:Undo()
+            sample('undo')
+            doc:Save()
+            later(function()
+                log('PASS')
+                CS.UnityEngine.Application.Quit()
+            end)
+        end)
+    end)
+end)

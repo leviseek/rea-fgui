@@ -903,6 +903,10 @@ impl Stage {
             zoom::percent(self.transform().scale)
         }
     }
+    pub(super) fn viewport_center(&self) -> [f32; 2] {
+        let center = self.bounds.get().center();
+        self.transform().local([center.x.into(), center.y.into()])
+    }
     fn transform(&self) -> Transform {
         self.view.transform(self.bounds.get(), self.image)
     }
@@ -1788,6 +1792,7 @@ impl Editor {
             (true, true, "g") => Some("ungroup"),
             (true, false, "g") => Some("group"),
             (true, false, "a") => Some("all"),
+            (true, true, "a") => Some("clear"),
             (true, false, "x") => Some("cut"),
             (true, false, "c") => Some("copy"),
             (true, false, "v") => Some("paste"),

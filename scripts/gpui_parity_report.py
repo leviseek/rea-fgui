@@ -1153,11 +1153,20 @@ P05:28=发布当前包 208=仅发布定义'''
     panel('Text','font fontSize','inspector_special_window','字号预设选 16，字体恢复默认')
     panel('Text','singleLine autoSize','inspector_text_effects_window','单行开关、缩小适应、自动高度及默认尺寸切换')
     panel('TextEffect','stroke strokeSize strokeColor shadow shadowX shadowY','inspector_text_effects_window','描边宽度 2、颜色 #FF0000，阴影偏移 6,-4；检查预览、撤销及重开')
+    clip_ref='evidence/clipboard-official.tsv'
+    clip={line.split('\t')[0]:line.split('\t')[1:] for line in read(OUT/clip_ref).splitlines()}
+    if (clip['version'][:3]!=['6.1.4','200.0','120.0'] or [round(float(x)) for x in clip['version'][3:]]!=[106,66] or
+            clip['all']!=['4','4','first:10,10;second:50,30;locked:120,10;hidden:150,10'] or
+            clip['copy']!=['4','2','second:50,30;first:10,10'] or
+            clip['paste']!=['6','2','first:10,10;second:50,30'] or clip['repeat']!=['8','2',clip['paste'][2]] or
+            clip['center']!=['10','2','first:66,46;second:106,66'] or clip['center']!=clip['settled'] or
+            clip['undo'][:2]!=['4','0'] or clip['disk']!=['4','10,10;50,30;120,10;150,10'] or 'PASS' not in clip):
+        raise ValueError('review clipboard capture')
     # Distinguish the observable scope of an assertion from a confirmed parity result.
     for row in tables['features']:
         key=row['id']
         if key=='BIND-0005':
-            row.update(status='UNKNOWN',gap='注册为全选，官方是否包含隐藏或锁定对象未测；仅确认原生可见对象路径')
+            row.update(status='UNKNOWN')
         if key.startswith('CMD-') and '没有已审核的映射' in row['actual']:
             row.update(native_level='E1',notes='未定位静态标题，不能排除其他入口')
         if key.startswith('FIELD-'):
@@ -1169,6 +1178,21 @@ P05:28=发布当前包 208=仅发布定义'''
             row['notes']=row['gap'] if key.startswith('MENU-assets') else '本条对比子菜单内部名称查询，不涉及菜单点击'
         if key.startswith(('PAIR-','SWEEP-')) or key in ('DOC-INIT','DOC-SELECT'):
             row['notes']='仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数'
+        if key=='CMD-104':
+            row.update(official_entry='Document.Paste(nil,true)',official_evidence=clip_ref,official_level='E4',
+                       native_entry='画布右键 → 粘贴到中心位置',native_source=source(ws+'/canvas.rs','pub fn paste_centered('),
+                       prerequisites='200×120；两矩形 10,10 / 50,30，尺寸 20×20 / 40×20',
+                       steps='逆序选中两个矩形复制，以画布坐标 106,66 为视口中心粘贴',
+                       expected='两副本选中，坐标 66,46 和 106,66',actual='副本选中与坐标一致；支持视口平移、缩放',
+                       native_level='E4',status='PARTIAL',test_refs='clipboard_official_geometry; clipboard_center_window',
+                       gap='官方经 API 验证，菜单和快捷键未对照；原生限明确尺寸、无受控变换',
+                       notes='仅比较两矩形的坐标和副本选区，不含新名称及多次粘贴的撤销合并',acceptance='同视口中心的副本位置及选区一致')
+        if key in ('CMD-5','BIND-0005'):
+            row.update(gap='官方 SelectAll() 包含隐藏、锁定层；原生 Ctrl+A 使用可见对象框选。官方快捷键仍待核对',notes=clip_ref+'；API 不代替键盘证据')
+        if key in ('CMD-3','CMD-105','BIND-0003','BIND-0306'):
+            row.update(test_refs='clipboard_center_window',gap='官方 Paste(nil,false) 连续两次保留原坐标，尚未验证菜单和按键到 API 的映射',notes=clip_ref+'；原生 Ctrl+V 逐次偏移 10，Ctrl+Shift+V 保留原坐标')
+        if key in ('CMD-23','BIND-0006'):
+            row.update(actual='画布 Ctrl+Shift+A 清空选区，保留文档剪贴板',native_source=source(desk+'/stage.rs','(true, true, "a") => Some("clear")'),native_level='E3',test_refs='clipboard_center_window',gap='原生窗口已验，待官方同手势对照')
         lookup=row['feature'].replace(' · ','.') if key.startswith('FIELD-') else key
         if lookup in observations:
             test,actual=observations.pop(lookup)

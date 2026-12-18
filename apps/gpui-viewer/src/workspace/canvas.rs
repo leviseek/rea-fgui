@@ -793,6 +793,42 @@ impl Workspace {
     pub fn paste_in_place(&mut self) -> Result<(), String> {
         self.paste_objects(true)
     }
+    /// Align the union of the copied rectangles, not each child, to a canvas point.
+    pub fn paste_centered(&mut self, center: [f32; 2]) -> Result<(), String> {
+        if !center.iter().all(|n| n.is_finite()) {
+            return Err("画布中心无效".into());
+        }
+        let clip = self.clipboard.as_ref().ok_or("请先复制对象")?;
+        let mut items = self.paste_items(clip)?;
+        let mut min = [f64::INFINITY; 2];
+        let mut max = [f64::NEG_INFINITY; 2];
+        for item in &items {
+            let xy = item.attr("xy").and_then(pair).ok_or("坐标无效")?;
+            let size = item
+                .attr("size")
+                .and_then(pair)
+                .filter(|size| size.iter().all(|n| *n > 0.))
+                .ok_or("中心粘贴需要明确的对象尺寸，请使用原位粘贴")?;
+            if matches!(item.attr("anchor"), Some("true" | "1"))
+                || item.attr("skew").is_some_and(|v| v != "0,0")
+                || item
+                    .elems()
+                    .any(|n| matches!(n.name.as_str(), "gearSize" | "gearXY"))
+            {
+                return Err("选区含锚点、倾斜或受控几何属性，请使用原位粘贴".into());
+            }
+            for i in 0..2 {
+                min[i] = min[i].min(xy[i]);
+                max[i] = max[i].max(xy[i] + size[i]);
+            }
+        }
+        let delta = [0, 1].map(|i| (f64::from(center[i]) - (min[i] + max[i]) * 0.5).round() as i32);
+        for item in &mut items {
+            let xy = item.attr("xy").and_then(pair).ok_or("坐标无效")?;
+            translate_copy(item, xy, delta)?;
+        }
+        self.insert_copies(items.iter())
+    }
     fn check_pasted_resource(&self, package: &str, id: &str) -> Result<(), String> {
         let entry = self
             .entries

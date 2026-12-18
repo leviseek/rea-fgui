@@ -431,6 +431,12 @@ impl Editor {
             ("copy", "复制", "Ctrl+C", copy),
             ("paste", "粘贴", "Ctrl+V", write && self.ws.has_clipboard()),
             (
+                "paste-center",
+                "粘贴到中心位置",
+                "",
+                write && self.ws.has_clipboard(),
+            ),
+            (
                 "paste-in-place",
                 "原位粘贴",
                 "Ctrl+Shift+V",
@@ -445,7 +451,7 @@ impl Editor {
             ),
             ("delete", "删除", "Del", remove),
             ("all", "全选", "Ctrl+A", true),
-            ("clear", "取消全选", "", selected && count > 0),
+            ("clear", "取消全选", "Ctrl+Shift+A", selected && count > 0),
             (
                 "lock",
                 if lock == Some(false) {
@@ -601,6 +607,10 @@ impl Editor {
             "top" | "bottom" => self.ws.move_layer(key == "top", true).map(|_| "已调整层级"),
             "copy" => self.ws.copy_selection().map(|_| "已复制选区"),
             "paste" => self.ws.paste().map(|_| "已粘贴"),
+            "paste-center" => self
+                .ws
+                .paste_centered(self.preview.stage.viewport_center())
+                .map(|_| "已粘贴到视口中心"),
             "paste-in-place" => self.ws.paste_in_place().map(|_| "已原位粘贴"),
             "delete" => self.ws.remove_selected().map(|_| "已删除选区"),
             "group" => self.ws.group_selection().map(|_| "已成组"),

@@ -7,7 +7,7 @@
 层次 | 定位
 --- | ---
 工作区冲突回归 | apps/gpui-viewer/src/workspace/tests.rs:873
-窗口全部保存冲突场景 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:9882
+窗口全部保存冲突场景 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:9935
 先检查再提交的入口 | apps/gpui-viewer/src/desktop/drafts.rs:592
 
 在仓库根分别执行：
@@ -17,7 +17,7 @@
 
 ## 当前绑定按键的逐焦点复验
 
-官方依据为 [快捷键管理器实录](evidence/official.tsv)，原生画布分发见 apps/gpui-viewer/src/desktop/stage.rs:1605。编辑中、手势中及部分修饰键会提前返回。这里只标注画布分支，不能把未定位的按键判为全局缺失；输入区、资源库和时间轴需要单独派发验证。
+官方依据为 [快捷键管理器实录](evidence/official.tsv)，原生画布分发见 apps/gpui-viewer/src/desktop/stage.rs:1609。编辑中、手势中及部分修饰键会提前返回。这里只标注画布分支，不能把未定位的按键判为全局缺失；输入区、资源库和时间轴需要单独派发验证。
 
 函数 | 官方绑定 | 描述 | 原生画布 | 复验条件
 --- | --- | --- | --- | ---

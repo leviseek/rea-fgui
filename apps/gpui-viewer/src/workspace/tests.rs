@@ -2626,6 +2626,29 @@ fn same_size_and_grid_one_step() {
     }
 }
 #[test]
+fn clipboard_official_geometry() {
+    let (_dir, mut ws) = p0_panel(
+        r##"<component size="200,120"><displayList>
+<graph id="n1" name="first" xy="10,10" size="20,20" type="rect" fillColor="#ffffff"/>
+<graph id="n2" name="second" xy="50,30" size="40,20" type="rect" fillColor="#ffffff"/>
+<graph id="n3" name="locked" xy="120,10" size="20,20" type="rect" locked="true"/>
+<graph id="n4" name="hidden" xy="150,10" size="20,20" type="rect" visible="false"/>
+</displayList></component>"##,
+    );
+    ws.select_only(1);
+    ws.toggle_selection(0);
+    ws.copy_selection().unwrap();
+    assert!(ws.paste_centered([70000., 66.]).is_err());
+    assert_eq!(ws.doc().unwrap().elements.len(), 4);
+    ws.paste_centered([106., 66.]).unwrap();
+    let doc = ws.doc().unwrap();
+    assert_eq!(doc.selection(), [4, 5]);
+    assert_eq!(doc.elements[4].attrs["xy"], "66,46");
+    assert_eq!(doc.elements[5].attrs["xy"], "106,66");
+    ws.history(false).unwrap();
+    assert_eq!(ws.doc().unwrap().elements.len(), 4);
+}
+#[test]
 fn marquee_layout_keyboard_and_clipboard_round_trip() {
     let (dir, mut ws) = fixture();
     let path = dir.path().join("assets/Basic/Panel/A.xml");

@@ -65,9 +65,9 @@ OBJ-PATH | F13 | FComponent:GetChildByPath | 仅支持直接子项 | 声明兼�
 OBJ-DELETE | F13 | FComponent:RemoveChildren | root 表无范围删除 | 声明兼容性；不据此推断可视化入口 | MISSING | E1/E2 | crates/plugin-host/src/editor.lua:46
 CTL-SWAP | F13 | FController:SwapPage | 控制器表无此方法 | 声明兼容性；不据此推断可视化入口 | MISSING | E1/E2 | crates/plugin-host/src/editor.lua:46
 CTL-ADD | F13 | FController:AddPageAt | 仅支持末尾新增 | 声明兼容性；不据此推断可视化入口 | MISSING | E1/E2 | crates/plugin-host/src/editor.lua:46
-FLOW-F08-01 | F08 | 两个进程依次改同一属性后保存，检查是否提示冲突 | 同字段外改后拒写，磁盘与本地输入均保留 | 官方后写覆盖；原生拒写保护并提供显式合并 | DIFFERENT | E4/E3 | apps/gpui-viewer/src/workspace/tests.rs:2943
-FLOW-F08-02 | F08 | 修改互不重叠字段后合并，检查是否保留双方改动 | 显式合并保留本地文本和磁盘坐标，保存前不改磁盘 | 官方后写覆盖；原生拒写保护并提供显式合并 | DIFFERENT | E4/E3 | apps/gpui-viewer/src/workspace/tests.rs:2943
-FLOW-F08-03 | F08 | 解决冲突后撤销一次，核对磁盘基线 | 原生先拒写，选择本地后保存，撤销到 x=14；磁盘和重开均为 24 | 撤销基线不同；官方样本没有显式解决对话框 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:2910
+FLOW-F08-01 | F08 | 两个进程依次改同一属性后保存，检查是否提示冲突 | 同字段外改后拒写，磁盘与本地输入均保留 | 官方后写覆盖；原生拒写保护并提供显式合并 | DIFFERENT | E4/E3 | apps/gpui-viewer/src/workspace/tests.rs:2966
+FLOW-F08-02 | F08 | 修改互不重叠字段后合并，检查是否保留双方改动 | 显式合并保留本地文本和磁盘坐标，保存前不改磁盘 | 官方后写覆盖；原生拒写保护并提供显式合并 | DIFFERENT | E4/E3 | apps/gpui-viewer/src/workspace/tests.rs:2966
+FLOW-F08-03 | F08 | 解决冲突后撤销一次，核对磁盘基线 | 原生先拒写，选择本地后保存，撤销到 x=14；磁盘和重开均为 24 | 撤销基线不同；官方样本没有显式解决对话框 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:2933
 FLOW-F11-01 | F11 | 重启后检查面板宽度 | 视图 → 专注画布 / 显示面板，工具 → 重载界面 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:33
 FLOW-F11-02 | F11 | 切换专注模式后还原选区 | 视图 → 专注画布 / 显示面板，工具 → 重载界面 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:33
 FLOW-F11-03 | F11 | 切换 125% DPI 检查拖拽命中 | 视图 → 专注画布 / 显示面板，工具 → 重载界面 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:33
@@ -102,7 +102,7 @@ SAVE-API-SPLIT | F08 | Save 不同字段 | 拒绝直接写；显式合并后保�
 SAVE-API-ALL | F08 | SaveAll 第二标签冲突 | 拒绝整批，两份仍脏 | 仅进程内直接保存；菜单、文件监听及取消按钮未验 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/buffers.rs:201
 SAVE-API-LOCK | F08 | SaveAll 第二文件锁定 | 回滚第一份，两份仍脏 | 仅进程内直接保存；菜单、文件监听及取消按钮未验 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/buffers.rs:201
 SAVE-API-DELAY | F08 | 外改 3 秒后直接保存 | 拒写；取消保留草稿和磁盘，选择本地重试后撤销回 remote | 有意保护；未证明监听器触发或菜单弹窗 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/buffers.rs:201
-POINTER-TAB | F07 | 标签页右键关闭 | 四项有入口；批量关闭确认清单和三种选择见 CMD-14、15、428 | 单标签关闭右侧原生置灰；右键单关见 CMD-13 | PARTIAL | E3/E3 | apps/gpui-viewer/src/desktop/pointer.rs:622
+POINTER-TAB | F07 | 标签页右键关闭 | 四项有入口；批量关闭确认清单和三种选择见 CMD-14、15、428 | 单标签关闭右侧原生置灰；右键单关见 CMD-13 | PARTIAL | E3/E3 | apps/gpui-viewer/src/desktop/pointer.rs:632
 MENU-assets-ADD | F13 | 注册资源命令 | AddItem 成功，注册命令可派发 | 官方 Invoke 与原生 click；未核对鼠标入口或卸载后菜单外观 | MATCH | E4/E4 | crates/plugin-host/src/lib.rs:29
 MENU-assets-ARG | F13 | 菜单回调参数 | string:rea_parity_asset | 官方 Invoke 与原生 click；未核对鼠标入口或卸载后菜单外观 | MATCH | E4/E4 | crates/plugin-host/src/lib.rs:29
 MENU-assets-REMOVE | F13 | 撤销菜单注册 | RemoveItem 调用正常返回 | 官方 Invoke 与原生 click；未核对鼠标入口或卸载后菜单外观 | MATCH | E4/E4 | crates/plugin-host/src/lib.rs:29

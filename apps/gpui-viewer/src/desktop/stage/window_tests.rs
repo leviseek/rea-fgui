@@ -5095,6 +5095,59 @@ async fn batch_properties_window(cx: &mut gpui::TestAppContext) {
 }
 #[gpui::test]
 #[ignore = "requires Builder UI"]
+async fn clipboard_center_window(cx: &mut gpui::TestAppContext) {
+    let temp = tempfile::tempdir().unwrap();
+    let (editor, cx) = navigation_fixture(&temp, cx);
+    editor.update_in(cx, |v, w, cx| {
+        v.ws.select_only(1);
+        v.ws.toggle_selection(0);
+        w.focus(&v.canvas_focus);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    for key in ["ctrl-c", "ctrl-shift-a"] {
+        cx.simulate_keystrokes(key);
+        cx.run_until_parked();
+    }
+    editor.update_in(cx, |v, w, cx| {
+        assert!(v.ws.has_clipboard());
+        assert!(v.ws.doc().unwrap().selection().is_empty(), "{}", v.status);
+        let stage = &mut v.preview.stage;
+        stage.view.actual_size = true;
+        stage.view.zoom = 2.;
+        stage.view.pan = [-12., -12.];
+        v.canvas_command("paste-center", w, cx);
+        let doc = v.ws.doc().unwrap();
+        assert_eq!(doc.selection(), [3, 4], "{}", v.status);
+        // 200x120 panel, viewport center (106,66), selection bounds (0,0,80,60).
+        assert_eq!(doc.elements[3].attrs["xy"], "66,36");
+        assert_eq!(doc.elements[4].attrs["xy"], "86,56");
+        v.history(false, cx);
+        assert!(!v.ws.any_dirty());
+        w.focus(&v.canvas_focus);
+    });
+    cx.run_until_parked();
+    for key in ["ctrl-shift-v", "ctrl-v", "ctrl-v"] {
+        cx.simulate_keystrokes(key);
+        cx.run_until_parked();
+    }
+    editor.read_with(cx, |v, _| {
+        let d = v.ws.doc().unwrap();
+        assert_eq!(d.elements.len(), 9, "{}", v.status);
+        for (row, xy) in [
+            (3, "0,0"),
+            (4, "20,20"),
+            (5, "10,10"),
+            (6, "30,30"),
+            (7, "20,20"),
+            (8, "40,40"),
+        ] {
+            assert_eq!(d.elements[row].attrs["xy"], xy);
+        }
+    });
+}
+#[gpui::test]
+#[ignore = "requires Builder UI"]
 async fn serial_name_window(cx: &mut gpui::TestAppContext) {
     let temp = tempfile::tempdir().unwrap();
     let (editor, cx) = navigation_fixture(&temp, cx);

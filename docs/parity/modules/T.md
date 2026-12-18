@@ -69,11 +69,11 @@ FLOW-T03-02 | T03 | 复制到已有关键帧处检查冲突 | Shift 多选、拖
 FLOW-T03-03 | T03 | 缩放多轨后撤销核对相对时间 | Shift 多选、拖动、复制与粘贴 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:101
 FLOW-T04-01 | T04 | 插入二次贝塞尔控制点并重开 | XY 补间 → 添加 / 编辑路径 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:102
 FLOW-T04-02 | T04 | 移动终点后检查路径坐标 | XY 补间 → 添加 / 编辑路径 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:102
-FLOW-T04-03 | T04 | 清除路径再撤销 | 路径清除有原生回归，撤销和官方重开仍需配对 | 原生相邻行为有证据，需按该步骤单独对照 | UNKNOWN | E0/E2 | apps/gpui-viewer/src/workspace/tests.rs:4330
+FLOW-T04-03 | T04 | 清除路径再撤销 | 路径清除有原生回归，撤销和官方重开仍需配对 | 原生相邻行为有证据，需按该步骤单独对照 | UNKNOWN | E0/E2 | apps/gpui-viewer/src/workspace/tests.rs:4353
 FLOW-T05-01 | T05 | 重播父动画检查子动画复位 | 子动效触发、添加音效 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:103
 FLOW-T05-02 | T05 | 同帧音效重复触发次数 | 子动效触发、添加音效 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:103
 FLOW-T05-03 | T05 | 停止父动画时检查子实例 | 子动效触发、添加音效 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:103
 FLOW-T06-01 | T06 | 混合帧率第二子实例逐帧坐标 | 两组均为 20/22，其他列 22/22 | 四个采样点相差 1px；SDK 与 TestView 分开判定 | DIFFERENT | E3/E3 | crates/fgui-render/tests/nested_testview.rs:174
-BIND-0317 | T01 | CTRL+D （组件编辑） 删除帧 | 画布 Ctrl+D 复制副本，另核对时间轴焦点 | 仅评价画布分发分支，不外推全局或实际落点 | UNKNOWN | E3/E2 | apps/gpui-viewer/src/desktop/stage.rs:1605
-BIND-0318 | T01 | CTRL+K （组件编辑） 转换为关键帧 | 画布分发未见 Ctrl+K，另核对时间轴焦点 | 仅评价画布分发分支，不外推全局或实际落点 | UNKNOWN | E3/E2 | apps/gpui-viewer/src/desktop/stage.rs:1605
-BIND-0319 | T01 | CTRL+I （组件编辑） 插入帧 | 画布分发未见 Ctrl+I，另核对时间轴焦点 | 仅评价画布分发分支，不外推全局或实际落点 | UNKNOWN | E3/E2 | apps/gpui-viewer/src/desktop/stage.rs:1605
+BIND-0317 | T01 | CTRL+D （组件编辑） 删除帧 | 画布 Ctrl+D 复制副本，另核对时间轴焦点 | 仅评价画布分发分支，不外推全局或实际落点 | UNKNOWN | E3/E2 | apps/gpui-viewer/src/desktop/stage.rs:1609
+BIND-0318 | T01 | CTRL+K （组件编辑） 转换为关键帧 | 画布分发未见 Ctrl+K，另核对时间轴焦点 | 仅评价画布分发分支，不外推全局或实际落点 | UNKNOWN | E3/E2 | apps/gpui-viewer/src/desktop/stage.rs:1609
+BIND-0319 | T01 | CTRL+I （组件编辑） 插入帧 | 画布分发未见 Ctrl+I，另核对时间轴焦点 | 仅评价画布分发分支，不外推全局或实际落点 | UNKNOWN | E3/E2 | apps/gpui-viewer/src/desktop/stage.rs:1609

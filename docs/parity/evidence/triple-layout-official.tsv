@@ -1,0 +1,58 @@
+version	6.1.4
+before-base-left	floor:0,100:false;low:18,100:false;base:10,10:false;gap:34,100:false;cover:80,54:false;high:50,100:false;other:114,66:false	false	false
+base-left	floor:0,100:false;low:18,100:false;base:10,10:false;gap:34,100:false;cover:10,54:false;high:50,100:false;other:10,66:false	true	true
+after-base-left	floor:0,100:false;low:18,100:false;base:10,10:false;gap:34,100:false;cover:80,54:false;high:50,100:false;other:114,66:false	false	false
+before-base-center	floor:0,100:false;low:18,100:false;base:10,10:false;gap:34,100:false;cover:80,54:false;high:50,100:false;other:114,66:false	false	false
+base-center	floor:0,100:false;low:18,100:false;base:10,10:false;gap:34,100:false;cover:21,54:false;high:50,100:false;other:-1,66:false	true	true
+after-base-center	floor:0,100:false;low:18,100:false;base:10,10:false;gap:34,100:false;cover:80,54:false;high:50,100:false;other:114,66:false	false	false
+before-base-right	floor:0,100:false;low:18,100:false;base:10,10:false;gap:34,100:false;cover:80,54:false;high:50,100:false;other:114,66:false	false	false
+base-right	floor:0,100:false;low:18,100:false;base:10,10:false;gap:34,100:false;cover:33,54:false;high:50,100:false;other:-13,66:false	true	true
+after-base-right	floor:0,100:false;low:18,100:false;base:10,10:false;gap:34,100:false;cover:80,54:false;high:50,100:false;other:114,66:false	false	false
+before-base-top	floor:0,100:false;low:18,100:false;base:10,10:false;gap:34,100:false;cover:80,54:false;high:50,100:false;other:114,66:false	false	false
+base-top	floor:0,100:false;low:18,100:false;base:10,10:false;gap:34,100:false;cover:80,10:false;high:50,100:false;other:114,10:false	true	true
+after-base-top	floor:0,100:false;low:18,100:false;base:10,10:false;gap:34,100:false;cover:80,54:false;high:50,100:false;other:114,66:false	false	false
+before-base-middle	floor:0,100:false;low:18,100:false;base:10,10:false;gap:34,100:false;cover:80,54:false;high:50,100:false;other:114,66:false	false	false
+base-middle	floor:0,100:false;low:18,100:false;base:10,10:false;gap:34,100:false;cover:80,19:false;high:50,100:false;other:114,3:false	true	true
+after-base-middle	floor:0,100:false;low:18,100:false;base:10,10:false;gap:34,100:false;cover:80,54:false;high:50,100:false;other:114,66:false	false	false
+before-base-bottom	floor:0,100:false;low:18,100:false;base:10,10:false;gap:34,100:false;cover:80,54:false;high:50,100:false;other:114,66:false	false	false
+base-bottom	floor:0,100:false;low:18,100:false;base:10,10:false;gap:34,100:false;cover:80,29:false;high:50,100:false;other:114,-3:false	true	true
+after-base-bottom	floor:0,100:false;low:18,100:false;base:10,10:false;gap:34,100:false;cover:80,54:false;high:50,100:false;other:114,66:false	false	false
+before-cover-center	floor:0,100:false;low:18,100:false;base:10,10:false;gap:34,100:false;cover:80,54:false;high:50,100:false;other:114,66:false	false	false
+cover-center	floor:0,100:false;low:18,100:false;base:68,10:false;gap:34,100:false;cover:80,54:false;high:50,100:false;other:57,66:false	true	true
+after-cover-center	floor:0,100:false;low:18,100:false;base:10,10:false;gap:34,100:false;cover:80,54:false;high:50,100:false;other:114,66:false	false	false
+before-cover-middle	floor:0,100:false;low:18,100:false;base:10,10:false;gap:34,100:false;cover:80,54:false;high:50,100:false;other:114,66:false	false	false
+cover-middle	floor:0,100:false;low:18,100:false;base:10,44:false;gap:34,100:false;cover:80,54:false;high:50,100:false;other:114,38:false	true	true
+after-cover-middle	floor:0,100:false;low:18,100:false;base:10,10:false;gap:34,100:false;cover:80,54:false;high:50,100:false;other:114,66:false	false	false
+before-other-moveTop	floor:0,100:false;low:18,100:false;base:10,10:false;gap:34,100:false;cover:80,54:false;high:50,100:false;other:114,66:false	false	false
+menu	other-moveTop	false	3	other	base	floor
+other-moveTop	low:18,100:false;gap:34,100:false;cover:80,54:false;high:50,100:false;floor:0,100:false;base:10,10:false;other:114,66:false	true	true
+after-other-moveTop	floor:0,100:false;low:18,100:false;base:10,10:false;gap:34,100:false;cover:80,54:false;high:50,100:false;other:114,66:false	false	false
+before-other-moveUp	floor:0,100:false;low:18,100:false;base:10,10:false;gap:34,100:false;cover:80,54:false;high:50,100:false;other:114,66:false	false	false
+menu	other-moveUp	false	3	other	base	floor
+other-moveUp	floor:0,100:false;low:18,100:false;base:10,10:false;gap:34,100:false;cover:80,54:false;high:50,100:false;other:114,66:false	false	false
+after-other-moveUp	floor:0,100:false;low:18,100:false;base:10,10:false;gap:34,100:false;cover:80,54:false;high:50,100:false;other:114,66:false	false	false
+before-other-moveBottom	floor:0,100:false;low:18,100:false;base:10,10:false;gap:34,100:false;cover:80,54:false;high:50,100:false;other:114,66:false	false	false
+menu	other-moveBottom	false	3	other	base	floor
+other-moveBottom	floor:0,100:false;base:10,10:false;other:114,66:false;low:18,100:false;gap:34,100:false;cover:80,54:false;high:50,100:false	true	true
+after-other-moveBottom	floor:0,100:false;low:18,100:false;base:10,10:false;gap:34,100:false;cover:80,54:false;high:50,100:false;other:114,66:false	false	false
+before-other-moveDown	floor:0,100:false;low:18,100:false;base:10,10:false;gap:34,100:false;cover:80,54:false;high:50,100:false;other:114,66:false	false	false
+menu	other-moveDown	false	3	other	base	floor
+other-moveDown	floor:0,100:false;low:18,100:false;base:10,10:false;gap:34,100:false;cover:80,54:false;high:50,100:false;other:114,66:false	false	false
+after-other-moveDown	floor:0,100:false;low:18,100:false;base:10,10:false;gap:34,100:false;cover:80,54:false;high:50,100:false;other:114,66:false	false	false
+before-high-moveUp	floor:0,100:false;low:18,100:false;base:10,10:false;gap:34,100:false;cover:80,54:false;high:50,100:false;other:114,66:false	false	false
+menu	high-moveUp	false	3	high	base	other
+high-moveUp	floor:0,100:false;low:18,100:false;base:10,10:false;gap:34,100:false;cover:80,54:false;high:50,100:false;other:114,66:false	false	false
+after-high-moveUp	floor:0,100:false;low:18,100:false;base:10,10:false;gap:34,100:false;cover:80,54:false;high:50,100:false;other:114,66:false	false	false
+before-high-moveDown	floor:0,100:false;low:18,100:false;base:10,10:false;gap:34,100:false;cover:80,54:false;high:50,100:false;other:114,66:false	false	false
+menu	high-moveDown	false	3	high	base	other
+high-moveDown	floor:0,100:false;base:10,10:false;low:18,100:false;gap:34,100:false;high:50,100:false;other:114,66:false;cover:80,54:false	true	true
+after-high-moveDown	floor:0,100:false;low:18,100:false;base:10,10:false;gap:34,100:false;cover:80,54:false;high:50,100:false;other:114,66:false	false	false
+before-floor-moveUp	floor:0,100:false;low:18,100:false;base:10,10:false;gap:34,100:false;cover:80,54:false;high:50,100:false;other:114,66:false	false	false
+menu	floor-moveUp	false	3	floor	base	gap
+floor-moveUp	low:18,100:false;floor:0,100:false;cover:80,54:false;base:10,10:false;gap:34,100:false;high:50,100:false;other:114,66:false	true	true
+after-floor-moveUp	floor:0,100:false;low:18,100:false;base:10,10:false;gap:34,100:false;cover:80,54:false;high:50,100:false;other:114,66:false	false	false
+before-floor-moveDown	floor:0,100:false;low:18,100:false;base:10,10:false;gap:34,100:false;cover:80,54:false;high:50,100:false;other:114,66:false	false	false
+menu	floor-moveDown	false	3	floor	base	gap
+floor-moveDown	floor:0,100:false;low:18,100:false;base:10,10:false;gap:34,100:false;cover:80,54:false;high:50,100:false;other:114,66:false	false	false
+after-floor-moveDown	floor:0,100:false;low:18,100:false;base:10,10:false;gap:34,100:false;cover:80,54:false;high:50,100:false;other:114,66:false	false	false
+PASS

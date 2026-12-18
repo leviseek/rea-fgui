@@ -173,11 +173,68 @@ def verify_plain_layout(rows, reverse=False):
         raise ValueError('review unlocked selection layout and undo')
 
 
+TRIPLE_PANEL = '''<component size="200,120"><displayList>
+<graph id="floor" name="floor" xy="0,100" size="10,10" type="rect"/>
+<graph id="low" name="low" xy="18,100" size="10,10" type="rect"/>
+<graph id="base" name="base" xy="10,10" size="43,33" type="rect" fillColor="#ffffff"/>
+<graph id="gap" name="gap" xy="34,100" size="10,10" type="rect"/>
+<graph id="cover" name="cover" xy="80,54" size="20,14" type="rect" fillColor="#ff0000"/>
+<graph id="high" name="high" xy="50,100" size="10,10" type="rect"/>
+<graph id="other" name="other" xy="114,66" size="66,46" type="rect"/>
+</displayList></component>'''
+
+
+def verify_triple_layout(rows):
+    """Validate three selected IDs, command effects and clean undo/no-op baselines."""
+    import xml.etree.ElementTree as ET
+    original = {n.get('id'): n.get('xy') for n in ET.fromstring(TRIPLE_PANEL).find('displayList')}
+    positions = {
+        'base-left': {'cover': '10,54', 'other': '10,66'},
+        'base-center': {'cover': '21,54', 'other': '-1,66'},
+        'base-right': {'cover': '33,54', 'other': '-13,66'},
+        'base-top': {'cover': '80,10', 'other': '114,10'},
+        'base-middle': {'cover': '80,19', 'other': '114,3'},
+        'base-bottom': {'cover': '80,29', 'other': '114,-3'},
+        'cover-center': {'base': '68,10', 'other': '57,66'},
+        'cover-middle': {'base': '10,44', 'other': '114,38'},
+    }
+    selections = {'other': 'other base floor', 'high': 'high base other', 'floor': 'floor base gap'}
+    orders = {
+        'other-moveTop': 'low gap cover high floor base other',
+        'other-moveUp': None,
+        'other-moveBottom': 'floor base other low gap cover high',
+        'other-moveDown': None,
+        'high-moveUp': None,
+        'high-moveDown': 'floor base low gap high other cover',
+        'floor-moveUp': 'low floor cover base gap high other',
+        'floor-moveDown': None,
+    }
+    baseline = ';'.join(f'{key}:{xy}:false' for key, xy in original.items())
+    expected = ['version\t6.1.4']
+    native = []
+    for label in [*positions, *orders]:
+        expected.append(f'before-{label}\t{baseline}\tfalse\tfalse')
+        if label in orders:
+            ids = selections[label.split('-')[0]].split()
+            expected.append('\t'.join(['menu', label, 'false', '3', *ids]))
+        changed = label in positions or orders[label] is not None
+        flag = str(changed).lower()
+        coords = {**original, **positions.get(label, {})}
+        order = orders[label].split() if orders.get(label) else original
+        state = ';'.join(f'{key}:{coords[key]}:false' for key in order)
+        expected.extend([f'{label}\t{state}\t{flag}\t{flag}', f'after-{label}\t{baseline}\tfalse\tfalse'])
+        native.append('\t'.join(['triple', label, state, 'undo-redo' if changed else 'boundary']))
+    if rows != expected + ['PASS']:
+        raise ValueError('review three-object alignment, layer boundaries and history')
+    return native
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--ui', type=Path, default=Path('D:/ai-work/fgui-agent/FairyGUI-Editor/ui'))
     parser.add_argument('--exe', type=Path, default=Path('C:/dev/FairyGUI-Editor/FairyGUI-Editor.exe'))
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--triple', action='store_true', help='three-way alignment and layer boundaries')
     mode.add_argument('--layout', choices=('forward','reverse'), help='unlocked non-adjacent layers')
     mode.add_argument('--mixed-layout', action='store_true', help='move, align and reorder with a locked layer')
     mode.add_argument('--menus', action='store_true', help='compare canvas menu command states')
@@ -196,6 +253,8 @@ def main():
     shutil.copyfile(project, fairy)
     panel = work / 'assets/Builder/inspectors/ImagePropsPanel.xml'
     xml = PLAIN_PANEL if args.layout else GROUP_PANEL if args.groups else PANEL
+    if args.triple:
+        xml = TRIPLE_PANEL
     if args.mixed_layout:
         xml = PANEL.replace('<displayList>', '<displayList>\n<graph id="floor" name="floor" xy="0,90" size="10,10" type="rect"/>')
     fixture = xml.encode('utf-8')
@@ -209,23 +268,27 @@ def main():
     probe = 'parity_overlap_clicks.lua' if args.clicks or args.groups or args.menus else 'parity_overlap.lua'
     if args.mixed_edits:
         probe = 'parity_mixed_edits.lua'
-    elif args.mixed_layout or args.layout:
+    elif args.mixed_layout or args.layout or args.triple:
         probe = 'parity_mixed_layout.lua'
     if probe in ('parity_mixed_layout.lua', 'parity_overlap_clicks.lua'):
         code += (ROOT / 'scripts/parity_mouse_event.lua').read_text(encoding='utf-8') + '\n'
-    code += 'local PLAIN=' + str(bool(args.layout)).lower() + '\n'
+    code += 'local TRIPLE=' + str(args.triple).lower() + '\n'
+    code += 'local PLAIN=' + str(bool(args.layout or args.triple)).lower() + '\n'
     code += 'local REVERSE=' + str(args.layout == 'reverse').lower() + '\n'
     code += 'local GROUPS=' + str(args.groups).lower() + '\n'
     code += 'local MENUS=' + str(args.menus).lower() + '\n'
     code += (ROOT / 'scripts' / probe).read_text(encoding='utf-8')
     (dest / 'main.lua').write_text(code, encoding='utf-8')
     proc = subprocess.Popen([args.exe, fairy, '-logFile', work / 'editor.log'])
-    if proc.wait(timeout=26):
+    if proc.wait(timeout=40 if args.triple else 26):
         raise RuntimeError('editor failed')
     rows = output.read_text(encoding='utf-8-sig').splitlines()
     print('\n'.join(rows[-20:]))
     if panel.read_bytes() != fixture:
         raise ValueError('fixture changed')
+    if args.triple:
+        verify_triple_layout(rows)
+        return
     if args.layout:
         verify_plain_layout(rows, args.layout == 'reverse')
         return

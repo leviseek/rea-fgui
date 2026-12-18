@@ -626,6 +626,8 @@ impl Workspace {
         for (k, (n, pos, len)) in rects.into_iter().enumerate() {
             let dest = match layout {
                 Layout::SameSize(_) | Layout::Grid => unreachable!(),
+                // Truncate the final center coordinate toward zero, not the offset.
+                Layout::Align(_, 1) if count > 1 => (left + right - len) / 2,
                 Layout::Align(_, side) => left + (right - left - len) * side / 2,
                 Layout::Gap(_, gap) => {
                     // The stable spatial sort preserves display order for tied leading edges.

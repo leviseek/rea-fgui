@@ -67,6 +67,112 @@ fn mixed_lock_commands_preserve_selection_and_clipboard() {
     assert_eq!(fs::read(path).unwrap(), before);
     println!("mixed\tpaste-undo\tprior=other\tlocked=true");
 }
+fn layout_state(ws: &Workspace) -> String {
+    ws.doc()
+        .unwrap()
+        .elements
+        .iter()
+        .filter(|el| el.depth == 1)
+        .map(|el| format!("{}:{}:{}", el.id, el.attrs["xy"], locked(el)))
+        .collect::<Vec<_>>()
+        .join(";")
+}
+fn run_layout(ws: &mut Workspace, key: &str) -> Result<(), String> {
+    let frame = ws.layout_preview([200, 120]).unwrap();
+    match key {
+        "move" => ws.nudge([7, 3]),
+        "left" => ws.arrange(&frame.hits, Layout::Align(0, 0)),
+        "center" => ws.arrange(&frame.hits, Layout::Align(0, 1)),
+        "right" => ws.arrange(&frame.hits, Layout::Align(0, 2)),
+        "top" => ws.arrange(&frame.hits, Layout::Align(1, 0)),
+        "middle" => ws.arrange(&frame.hits, Layout::Align(1, 1)),
+        "bottom" => ws.arrange(&frame.hits, Layout::Align(1, 2)),
+        _ => ws.move_layer(
+            matches!(key, "moveUp" | "moveTop"),
+            matches!(key, "moveTop" | "moveBottom"),
+        ),
+    }
+}
+
+#[test]
+fn triple_layout_boundaries() {
+    let xml = r##"<component size="200,120"><displayList>
+<graph id="floor" name="floor" xy="0,100" size="10,10" type="rect"/>
+<graph id="low" name="low" xy="18,100" size="10,10" type="rect"/>
+<graph id="base" name="base" xy="10,10" size="43,33" type="rect" fillColor="#ffffff"/>
+<graph id="gap" name="gap" xy="34,100" size="10,10" type="rect"/>
+<graph id="cover" name="cover" xy="80,54" size="20,14" type="rect" fillColor="#ff0000"/>
+<graph id="high" name="high" xy="50,100" size="10,10" type="rect"/>
+<graph id="other" name="other" xy="114,66" size="66,46" type="rect"/>
+</displayList></component>"##;
+    let proof = include_str!("../../../../docs/parity/evidence/triple-layout-official.tsv");
+    let cases = [
+        ("base-left", [2, 6, 4]),
+        ("base-center", [2, 6, 4]),
+        ("base-right", [2, 6, 4]),
+        ("base-top", [2, 6, 4]),
+        ("base-middle", [2, 6, 4]),
+        ("base-bottom", [2, 6, 4]),
+        ("cover-center", [4, 6, 2]),
+        ("cover-middle", [4, 6, 2]),
+        ("other-moveTop", [6, 2, 0]),
+        ("other-moveUp", [6, 2, 0]),
+        ("other-moveBottom", [6, 2, 0]),
+        ("other-moveDown", [6, 2, 0]),
+        ("high-moveUp", [5, 2, 6]),
+        ("high-moveDown", [5, 2, 6]),
+        ("floor-moveUp", [0, 2, 3]),
+        ("floor-moveDown", [0, 2, 3]),
+    ];
+    for (label, [first, second, third]) in cases {
+        let (_dir, mut ws) = p0_panel(xml);
+        ws.select_only(first);
+        ws.toggle_selection(second);
+        ws.toggle_selection(third);
+        let before = layout_state(&ws);
+        let (_, key) = label.split_once('-').unwrap();
+        let expected = proof
+            .lines()
+            .find(|line| line.split_once('\t').unwrap_or_default().0 == label)
+            .unwrap();
+        let changed = expected.ends_with("\ttrue\ttrue");
+        let result = run_layout(&mut ws, key);
+        let after = layout_state(&ws);
+        assert_eq!(
+            format!(
+                "{label}\t{after}\t{}\t{}",
+                ws.any_dirty(),
+                !ws.doc().unwrap().undo.is_empty()
+            ),
+            expected
+        );
+        let doc = ws.doc().unwrap();
+        assert_eq!(doc.selection_order.len(), 3);
+        assert_eq!(
+            doc.elements[doc.selection_order[0]].id,
+            label.split_once('-').unwrap().0
+        );
+        if changed {
+            result.unwrap();
+            assert_eq!(doc.undo.len(), 1);
+            ws.history(false).unwrap();
+            assert_eq!(layout_state(&ws), before);
+            assert!(!ws.any_dirty());
+            ws.history(true).unwrap();
+            assert_eq!(layout_state(&ws), after);
+        } else {
+            assert_eq!(result.unwrap_err(), "已到图层边界");
+            assert_eq!(after, before);
+            assert_eq!(doc.selection_order, vec![first, second, third]);
+        }
+        assert_eq!(fs::read_to_string(&ws.doc().unwrap().path).unwrap(), xml);
+        println!(
+            "triple\t{label}\t{after}\t{}",
+            if changed { "undo-redo" } else { "boundary" }
+        );
+    }
+}
+
 #[test]
 fn plain_layout_round_trip() {
     let xml = r##"<component size="200,120"><displayList>
@@ -95,33 +201,9 @@ fn plain_layout_round_trip() {
             let (_dir, mut ws) = p0_panel(xml);
             ws.select_only(first);
             ws.toggle_selection(second);
-            let frame = ws.layout_preview([200, 120]).unwrap();
-            let state = |ws: &Workspace| {
-                ws.doc()
-                    .unwrap()
-                    .elements
-                    .iter()
-                    .filter(|el| el.depth == 1)
-                    .map(|el| format!("{}:{}:{}", el.id, el.attrs["xy"], locked(el)))
-                    .collect::<Vec<_>>()
-                    .join(";")
-            };
-            let before = state(&ws);
-            match key {
-                "move" => ws.nudge([7, 3]),
-                "left" => ws.arrange(&frame.hits, Layout::Align(0, 0)),
-                "center" => ws.arrange(&frame.hits, Layout::Align(0, 1)),
-                "right" => ws.arrange(&frame.hits, Layout::Align(0, 2)),
-                "top" => ws.arrange(&frame.hits, Layout::Align(1, 0)),
-                "middle" => ws.arrange(&frame.hits, Layout::Align(1, 1)),
-                "bottom" => ws.arrange(&frame.hits, Layout::Align(1, 2)),
-                _ => ws.move_layer(
-                    matches!(key, "moveUp" | "moveTop"),
-                    matches!(key, "moveTop" | "moveBottom"),
-                ),
-            }
-            .unwrap_or_else(|err| panic!("{key}: {err}"));
-            let after = state(&ws);
+            let before = layout_state(&ws);
+            run_layout(&mut ws, key).unwrap_or_else(|err| panic!("{key}: {err}"));
+            let after = layout_state(&ws);
             assert_ne!(before, after, "{key}");
             let doc = ws.doc().unwrap();
             assert_eq!(
@@ -146,10 +228,10 @@ fn plain_layout_round_trip() {
             assert!(ws.any_dirty());
             assert_eq!(ws.doc().unwrap().undo.len(), 1);
             ws.history(false).unwrap();
-            assert_eq!(state(&ws), before);
+            assert_eq!(layout_state(&ws), before);
             assert!(!ws.any_dirty(), "{direction} {key} left a draft after undo");
             ws.history(true).unwrap();
-            assert_eq!(state(&ws), after);
+            assert_eq!(layout_state(&ws), after);
             assert_eq!(fs::read_to_string(&ws.doc().unwrap().path).unwrap(), xml);
             println!("layout\t{direction}\t{key}\t{after}\tundo-redo");
         }

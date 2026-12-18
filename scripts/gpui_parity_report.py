@@ -905,7 +905,11 @@ P05:28=发布当前包 208=仅发布定义'''
     actions_checked=verify_mixed_layout(read(OUT/layout_ref).splitlines())
     if read(OUT/layout_native).splitlines()!=[f'mixed-layout\t{action}\trejected\tunchanged' for action in actions_checked]:
         raise ValueError('review protection for mixed selection layout')
-    from gpui_parity_overlap import verify_plain_layout
+    from gpui_parity_overlap import verify_plain_layout, verify_triple_layout
+    triple_ref='evidence/triple-layout-official.tsv'
+    triple_native='evidence/triple-layout-native.tsv'
+    if verify_triple_layout(read(OUT/triple_ref).splitlines())!=read(OUT/triple_native).splitlines():
+        raise ValueError('review three-object alignment, boundaries and undo')
     plain_native='evidence/layout-native.tsv'
     expected_plain=[]
     for direction in ('forward','reverse'):
@@ -924,11 +928,11 @@ P05:28=发布当前包 208=仅发布定义'''
         command.update(status='DIFFERENT',model_status='DIFFERENT',official_level='E4',native_level='E4',
             official_version='6.1.4',official_evidence=layout_ref,native_evidence=layout_native,
             native_source=source(ws+('/canvas.rs' if align else '/structure.rs'),'pub fn arrange(' if align else 'pub fn move_layer('),
-            test_refs='mixed_lock_layout_protection; plain_layout_round_trip',steps='运行 gpui_parity_overlap.py --mixed-layout，核对 '+action+' 与撤销',
+            test_refs='mixed_lock_layout_protection; plain_layout_round_trip; triple_layout_boundaries',steps='运行 gpui_parity_overlap.py --mixed-layout，核对 '+action+' 与撤销',
             expected='官方对齐工具栏移动锁定层，撤销还原' if align else '官方右键调层同时移动两层，撤销还原',
             actual='原生拒绝该混选操作，选区、草稿、历史长度和磁盘不变',
             gap='未锁定双选正反顺序均一致；混选锁定对象保留拒绝操作的安全差异',
-            notes='普通双选见 evidence/layout-forward.tsv、evidence/layout-reverse.tsv、'+plain_native+'。对齐以首选对象为基准；调层保持原图层相对顺序。')
+            notes='普通双选见 evidence/layout-forward.tsv、evidence/layout-reverse.tsv、'+plain_native+'。三选见 '+triple_ref+'、'+triple_native+'。以首选对象对齐，居中坐标向零取整；单步触边整组不动，置顶置底仍可收拢间隔。')
     menu_state['notes']+=' 混选移动、对齐、调层另见 '+layout_ref+' 和 '+layout_native
     exchange_ref='evidence/exchange-official.tsv'
     exchange_capture='evidence/exchange-native.txt'

@@ -11,7 +11,6 @@ later(function()
     local root=doc.content
     later(function()
         log('version',CS.UnityEngine.Application.version)
-        local cover=root:GetChildById('cover')
         local function findToolbar(o,depth)
             if o.name=='alignToolbar' then return o end
             if depth<10 then
@@ -32,27 +31,61 @@ later(function()
             log(step,table.concat(items,';'),doc.isModified,doc.history:CanUndo())
         end
         local actions={'move','left','center','right','top','middle','bottom','moveTop','moveUp','moveBottom','moveDown'}
+        local triples={
+            {'left','base','other','cover'},
+            {'center','base','other','cover'},
+            {'right','base','other','cover'},
+            {'top','base','other','cover'},
+            {'middle','base','other','cover'},
+            {'bottom','base','other','cover'},
+            {'center','cover','other','base'},
+            {'middle','cover','other','base'},
+            {'moveTop','other','base','floor'},
+            {'moveUp','other','base','floor'},
+            {'moveBottom','other','base','floor'},
+            {'moveDown','other','base','floor'},
+            {'moveUp','high','base','other'},
+            {'moveDown','high','base','other'},
+            {'moveUp','floor','base','gap'},
+            {'moveDown','floor','base','gap'}
+        }
         local function advance(i)
-            local action=actions[i]
+            local action, label, ids
+            if TRIPLE then
+                local case=triples[i]
+                if case then
+                    action=case[1]
+                    label=case[2]..'-'..action
+                    ids={case[2],case[3],case[4]}
+                end
+            else
+                action=actions[i]
+                label=action
+                ids=REVERSE and {'cover','base'} or {'base','cover'}
+            end
             if not action then log('PASS') CS.UnityEngine.Application.Quit() return end
             doc:UnselectAll()
-            local base=assert(root:GetChildById('base'))
             local upper=assert(root:GetChildById('cover'))
             upper.locked=not PLAIN
-            local first,second=base,upper
-            if REVERSE then first,second=upper,base end
-            doc:SelectObject(first,false,false)
-            doc:SelectObject(second,false,false)
-            local sel=doc:GetSelection()
-            assert(sel.Count==2 and sel[0].id==first.id and sel[1].id==second.id and upper.locked==(not PLAIN))
+            for _,id in ipairs(ids) do doc:SelectObject(assert(root:GetChildById(id)),false,false) end
+            local function checkSelection()
+                local sel=doc:GetSelection()
+                assert(sel.Count==#ids and upper.locked==(not PLAIN),label)
+                for j,id in ipairs(ids) do assert(sel[j-1].id==id,label) end
+            end
+            checkSelection()
             assert(not doc.isModified and not doc.history:CanUndo(),'unclean baseline')
-            snapshot('before-'..action)
+            snapshot('before-'..label)
             local function settle(retries)
                 later(function()
                     if not doc.history:CanUndo() and retries>0 then settle(retries-1) return end
-                    snapshot(action)
-                    assert(doc.history:CanUndo() and doc.history:Undo(),action..' undo missing')
-                    later(function() snapshot('after-'..action) advance(i+1) end)
+                    snapshot(label)
+                    if doc.history:CanUndo() then
+                        assert(doc.history:Undo(),label..' undo failed')
+                    else
+                        assert(TRIPLE and not doc.isModified,label..' undo missing')
+                    end
+                    later(function() snapshot('after-'..label) advance(i+1) end)
                 end)
             end
             later(function()
@@ -78,7 +111,11 @@ later(function()
                 later(function()
                     local list=assert(App.groot:GetChildAt(App.groot.numChildren-1):GetChild('list'))
                     local item=assert(list:GetChild(action),action)
-                    assert(not item.grayed and doc:GetSelection().Count==2)
+                    assert(not item.grayed and doc:GetSelection().Count==#ids)
+                    if TRIPLE then
+                        checkSelection()
+                        log('menu',label,item.grayed,#ids,table.unpack(ids))
+                    end
                     item.displayObject:BubbleEvent('onClick',mouseEvent(item:LocalToGlobal(CS.UnityEngine.Vector2(8,8)),0))
                     settle(5)
                 end)

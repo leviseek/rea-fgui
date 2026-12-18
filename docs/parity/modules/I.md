@@ -329,13 +329,13 @@ FLOW-I06-01 | I06 | 替换 Loader 来源后核对 URL | 装载器按包名和图
 FLOW-I06-02 | I06 | 切换嵌套实例初始控制器页 | 实例初始页切换为 state,q，源组件未变 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E0/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:4328
 FLOW-I07-01 | I07 | 复制列表项后单独修改其标题 | 视图 → 列表项 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:86
 FLOW-I07-02 | I07 | 树折叠后重开检查深度 | 视图 → 列表项 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:86
-FLOW-I07-03 | I07 | 更换默认项目后验证已有覆盖值 | 有列表字段回归，默认项替换时覆盖值待查 | 原生相邻行为有证据，需按该步骤单独对照 | UNKNOWN | E0/E2 | apps/gpui-viewer/src/workspace/tests.rs:3442
+FLOW-I07-03 | I07 | 更换默认项目后验证已有覆盖值 | 有列表字段回归，默认项替换时覆盖值待查 | 原生相邻行为有证据，需按该步骤单独对照 | UNKNOWN | E0/E2 | apps/gpui-viewer/src/workspace/tests.rs:3524
 FLOW-I08-01 | I08 | 重命名控制器后检查所有 Gear | 视图 → 控制器 → 管理 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:88
-FLOW-I08-02 | I08 | 删除被动作引用的中间页 | 原生有中间页引用保护回归；需核对官方拒绝或自动修复策略 | 原生相邻行为有证据，需按该步骤单独对照 | UNKNOWN | E0/E2 | apps/gpui-viewer/src/workspace/tests.rs:3712
+FLOW-I08-02 | I08 | 删除被动作引用的中间页 | 原生有中间页引用保护回归；需核对官方拒绝或自动修复策略 | 原生相邻行为有证据，需按该步骤单独对照 | UNKNOWN | E0/E2 | apps/gpui-viewer/src/workspace/tests.rs:3794
 FLOW-I08-03 | I08 | 交换页面顺序检查默认页 ID | 视图 → 控制器 → 管理 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:88
 FLOW-I08-04 | I08 | 保存后重开子控制器联动 | 视图 → 控制器 → 管理 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:88
 FLOW-I08-05 | I08 | 切换回原页核对前页覆盖值 | 视图 → 控制器 → 管理 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:88
-FLOW-I09-01 | I09 | 百分比 GearXY 切换第二页再平移 | 原生回归切到第二页，拖动至 (110,70)，撤销重做、保存并核查 XML；官方同手势待验 | 原生相邻行为有证据，需按该步骤单独对照 | UNKNOWN | E0/E2 | apps/gpui-viewer/src/workspace/tests.rs:213
+FLOW-I09-01 | I09 | 百分比 GearXY 切换第二页再平移 | 原生回归切到第二页，拖动至 (110,70)，撤销重做、保存并核查 XML；官方同手势待验 | 原生相邻行为有证据，需按该步骤单独对照 | UNKNOWN | E0/E2 | apps/gpui-viewer/src/workspace/tests.rs:295
 FLOW-I09-02 | I09 | 删除 GearSize 后检查基础尺寸 | 视图 → 属性控制 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:89
 FLOW-I09-03 | I09 | 绑定 GearDisplay2 并比对组合逻辑 | 视图 → 属性控制 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:89
 FLOW-I09-04 | I09 | 修改 GearAnimation 帧号时保留播放位 | 视图 → 属性控制 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:89
@@ -344,12 +344,12 @@ FLOW-I09-06 | I09 | 开启缓动后重开核对时长 | 视图 → 属性控制 
 FLOW-I09-07 | I09 | 取消绑定后撤销并核对原始页值 | 视图 → 属性控制 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:89
 FLOW-I10-01 | I10 | 父组件扩宽后检查百分比关系 | 视图 → 关联 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:90
 FLOW-I10-02 | I10 | 建立循环关系核对拒绝策略 | 视图 → 关联 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:90
-FLOW-I10-03 | I10 | 删除被引用对象检查关联保护 | 原生有关联保护回归，需核对官方引用清理策略 | 原生相邻行为有证据，需按该步骤单独对照 | UNKNOWN | E0/E2 | apps/gpui-viewer/src/workspace/tests.rs:3876
+FLOW-I10-03 | I10 | 删除被引用对象检查关联保护 | 原生有关联保护回归，需核对官方引用清理策略 | 原生相邻行为有证据，需按该步骤单独对照 | UNKNOWN | E0/E2 | apps/gpui-viewer/src/workspace/tests.rs:3958
 FLOW-I11-01 | I11 | 设置遮罩后重开检查目标 ID | 组件尺寸、视图 → 原始属性 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:91
 FLOW-I11-02 | I11 | 修改 hitTestSource 后运行点击测试 | 组件尺寸、视图 → 原始属性 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:91
 FLOW-I11-03 | I11 | 切换滚动方向后检查滚动条引用 | 组件尺寸、视图 → 原始属性 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:91
 BASIC-RENAME-SERIAL | I01 | 多选名称 # 自动编号 | 原生检查器按选择顺序编号；整组撤销、重做和保存通过 | 限单个 # 和未锁定的直接子对象；官方通过名称控件 onChanged 提交 | MATCH | E4/E4 | apps/gpui-viewer/src/workspace/batch_rename.rs:92
-REOPEN-ICON | I06a | 跨包按钮图标与内部装载器 | ui://nk9ejx23gcza19 | 仅限本样本的保存与官方对象读回；未核对像素、官方选择器或运行时 | MATCH | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:303
-REOPEN-ITEM | I07a | 列表默认模板和无独立 URL 条目的实例化 | ui://nk9ejx23au3n6q · Sample | 仅限本样本的保存与官方对象读回；未核对像素、官方选择器或运行时 | MATCH | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:303
-REOPEN-MODE | I07a | 列表多选模式 | multiple | 仅限本样本的保存与官方对象读回；未核对像素、官方选择器或运行时 | MATCH | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:303
-REOPEN-SIZE | I07a | 关闭列表项自动尺寸 | autoItemSize=false → autoResizeItem=false | 仅限本样本的保存与官方对象读回；未核对像素、官方选择器或运行时 | MATCH | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:303
+REOPEN-ICON | I06a | 跨包按钮图标与内部装载器 | ui://nk9ejx23gcza19 | 仅限本样本的保存与官方对象读回；未核对像素、官方选择器或运行时 | MATCH | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:385
+REOPEN-ITEM | I07a | 列表默认模板和无独立 URL 条目的实例化 | ui://nk9ejx23au3n6q · Sample | 仅限本样本的保存与官方对象读回；未核对像素、官方选择器或运行时 | MATCH | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:385
+REOPEN-MODE | I07a | 列表多选模式 | multiple | 仅限本样本的保存与官方对象读回；未核对像素、官方选择器或运行时 | MATCH | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:385
+REOPEN-SIZE | I07a | 关闭列表项自动尺寸 | autoItemSize=false → autoResizeItem=false | 仅限本样本的保存与官方对象读回；未核对像素、官方选择器或运行时 | MATCH | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:385

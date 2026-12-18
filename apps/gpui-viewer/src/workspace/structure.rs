@@ -458,6 +458,11 @@ impl Workspace {
         if forward {
             order.reverse();
         }
+        // A one-step move must shift the whole selection. Sending to an edge
+        // can still close gaps even if the outermost layer is selected.
+        if !to_edge && order.first().is_some_and(|row| rows.contains(row)) {
+            return Err("已到图层边界".into());
+        }
         if !order
             .windows(2)
             .any(|pair| !rows.contains(&pair[0]) && rows.contains(&pair[1]))
@@ -479,7 +484,8 @@ impl Workspace {
         Ok((order, ids))
     }
     pub fn can_move_layers(&self, forward: bool) -> bool {
-        self.layer_plan(forward, false).is_ok()
+        // The context menu keeps both commands enabled for a split selection.
+        self.layer_plan(forward, true).is_ok()
     }
     pub fn move_layer(&mut self, forward: bool, to_edge: bool) -> Result<(), String> {
         let (order, ids) = self.layer_plan(forward, to_edge)?;

@@ -1,3 +1,7 @@
+## 显式尺寸延迟与内容对照（692bb58 工作区）
+
+运行 `python scripts/gpui_parity_stable_sizes.py`，再追加 `--content-probe` 单独重跑。每次创建 out/ 隔离副本，按 URL 和直接子项 ID 读取打开时、延迟约 100 ms 及再延迟约 200 ms 的官方宽高；每次确认文档未标脏，关闭后再开下一页。两份 stable.tsv 分别归档为 evidence/stable-sizes.tsv 和 evidence/size-content.tsv。后者只在副本将普通文本、富文本、复选按钮标题及 RelationLabel 标题改为 A，保留尺寸属性；另查两个宽度关联对象。比较范围不含保存、渲染或 SDK。
+
 ## 主干固定更新（c99bb40 工作区）
 
 将 `REA_INCREMENTAL_SAMPLE` 指向 `gpui_parity_publish.py` 的 Unity Basic 原生样本（`basic/native`，未改名）。运行 `cargo test --locked --offline --manifest-path apps/gpui-viewer/Cargo.toml incremental_basic_probe -- --ignored --nocapture`。测试在 `out/` 内另建工程，完整发布后两次仅发定义，第二次先将 XYInput 改名。将 INCREMENTAL 行与 `evidence/publish.json`、`evidence/rename.json` 的官方定义摘要及目录记录对照。窗口测试 `separate_publish_window` 只验证模式选择和保存。

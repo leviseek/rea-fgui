@@ -2,6 +2,8 @@
 
 [逐项来源](inherited-size.md) · [原生基线](evidence/sweep-native.tsv) · [继承修复后](evidence/sweep-inherited.tsv) · [官方记录](evidence/sweep-official.tsv)
 
+[6.1.4 延迟复测](evidence/stable-sizes.tsv)：59 个文档的 125 个显式尺寸对象在打开时、约 100 ms、约 300 ms 回读全部一致，均复现原始差异。
+
 下表细分 SWEEP-WH，宽高可同时出错。显式尺寸仅取至少一维不同的基线对象。0 不表示该类型全工程通过。复验时用本次数据中的 URL 和子项 ID 作为固定输入，比较同一时点的 width、height。对象清单见 [省略尺寸](data/inherited-size.jsonl) 和 [显式尺寸](data/explicit-size.jsonl) 的 features 字段。
 
 类型 | 轴 | 样本数 | 差异数 | 调查 ID | 取值关系
@@ -20,3 +22,16 @@
 显式尺寸富文本 | 高度 | 2 | 1 | SIZE-EXPLICIT-RICH-HEIGHT | 1 个高度差异，原生 nil 0 个；原生与富文本 XML相等 1 个
 显式尺寸图形 | 宽度 | 1 | 1 | SIZE-EXPLICIT-GRAPH-WIDTH | 1 个宽度差异，原生 nil 0 个；原生与图形 XML相等 1 个
 显式尺寸图形 | 高度 | 1 | 0 | — | 仅指本批子集
+
+## 内容变化对照
+
+[只改文本或标题为 A](evidence/size-content.tsv)，XML 尺寸不变。RelationLabel 只修改 n12_gj1q，另两项通过 width-width 关联跟随。结果为官方读值，不等于原生已对齐。
+
+文档 | 子项 | 原内容 | 改后
+--- | --- | --- | ---
+Builder/dialogs/DownloadDialog.xml | n9 | 124×19 | 11×19
+Builder/dialogs/MultiImageEditDialog.xml | n39 | 71×19 | 30×19
+Builder/RecentItem.xml | n0_et85 | 170×24 | 14×24
+Builder/inspectors/RelationLabel.xml | n12_gj1q | 53×24 | 17×24
+Builder/inspectors/RelationLabel.xml | n14_gj1q | 71×24 | 35×24
+Builder/inspectors/RelationLabel.xml | n15_erjf | 52×1 | 16×1

@@ -90,12 +90,12 @@ SIZE-PNG-WIDTH | F13 | 位图省略尺寸：宽度 | 原 40 个差异轴全部�
 SIZE-PNG-HEIGHT | F13 | 位图省略尺寸：高度 | 原 40 个差异轴全部与官方同步读值一致 | 只验同步查询；未验稳定帧和渲染 | MATCH | E4/E4 | apps/gpui-viewer/src/workspace/plugin.rs:224
 SIZE-SVG-WIDTH | F13 | 矢量图省略尺寸：宽度 | 原 20 个差异轴全部与官方同步读值一致 | 只验同步查询；未验稳定帧和渲染 | MATCH | E4/E4 | apps/gpui-viewer/src/workspace/plugin.rs:224
 SIZE-SVG-HEIGHT | F13 | 矢量图省略尺寸：高度 | 原 20 个差异轴全部与官方同步读值一致 | 只验同步查询；未验稳定帧和渲染 | MATCH | E4/E4 | apps/gpui-viewer/src/workspace/plugin.rs:224
-SIZE-EXPLICIT-COMPONENT-WIDTH | F13 | 显式尺寸组件：宽度 | 59 个宽度差异，原生 nil 0 个；原生与组件实例 XML相等 59 个 | 见 inherited-size.md；仅同步查询，稳定帧、保存和渲染分开复验 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:485
-SIZE-EXPLICIT-TEXT-WIDTH | F13 | 显式尺寸普通文本：宽度 | 47 个宽度差异，原生 nil 0 个；原生与文本 XML相等 47 个 | 见 inherited-size.md；仅同步查询，稳定帧、保存和渲染分开复验 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:485
-SIZE-EXPLICIT-TEXT-HEIGHT | F13 | 显式尺寸普通文本：高度 | 58 个高度差异，原生 nil 0 个；原生与文本 XML相等 58 个 | 见 inherited-size.md；仅同步查询，稳定帧、保存和渲染分开复验 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:485
-SIZE-EXPLICIT-RICH-WIDTH | F13 | 显式尺寸富文本：宽度 | 1 个宽度差异，原生 nil 0 个；原生与富文本 XML相等 1 个 | 见 inherited-size.md；仅同步查询，稳定帧、保存和渲染分开复验 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:485
-SIZE-EXPLICIT-RICH-HEIGHT | F13 | 显式尺寸富文本：高度 | 1 个高度差异，原生 nil 0 个；原生与富文本 XML相等 1 个 | 见 inherited-size.md；仅同步查询，稳定帧、保存和渲染分开复验 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:485
-SIZE-EXPLICIT-GRAPH-WIDTH | F13 | 显式尺寸图形：宽度 | 1 个宽度差异，原生 nil 0 个；原生与图形 XML相等 1 个 | 见 inherited-size.md；仅同步查询，稳定帧、保存和渲染分开复验 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:485
+SIZE-EXPLICIT-COMPONENT-WIDTH | F13 | 显式尺寸组件：宽度 | 59 个宽度差异，原生 nil 0 个；原生与组件实例 XML相等 59 个 | 官方打开及两次延迟取值一致，原生为 XML 尺寸；保存和像素待验 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:485
+SIZE-EXPLICIT-TEXT-WIDTH | F13 | 显式尺寸普通文本：宽度 | 47 个宽度差异，原生 nil 0 个；原生与文本 XML相等 47 个 | 官方打开及两次延迟取值一致，原生为 XML 尺寸；保存和像素待验 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:485
+SIZE-EXPLICIT-TEXT-HEIGHT | F13 | 显式尺寸普通文本：高度 | 58 个高度差异，原生 nil 0 个；原生与文本 XML相等 58 个 | 官方打开及两次延迟取值一致，原生为 XML 尺寸；保存和像素待验 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:485
+SIZE-EXPLICIT-RICH-WIDTH | F13 | 显式尺寸富文本：宽度 | 1 个宽度差异，原生 nil 0 个；原生与富文本 XML相等 1 个 | 官方打开及两次延迟取值一致，原生为 XML 尺寸；保存和像素待验 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:485
+SIZE-EXPLICIT-RICH-HEIGHT | F13 | 显式尺寸富文本：高度 | 1 个高度差异，原生 nil 0 个；原生与富文本 XML相等 1 个 | 官方打开及两次延迟取值一致，原生为 XML 尺寸；保存和像素待验 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:485
+SIZE-EXPLICIT-GRAPH-WIDTH | F13 | 显式尺寸图形：宽度 | 1 个宽度差异，原生 nil 0 个；原生与图形 XML相等 1 个 | 官方打开及两次延迟取值一致，原生为 XML 尺寸；保存和像素待验 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:485
 CMD-354 | F07 | 打开前一个文档 | 待查原生独立触发路径 | 快捷键管理器确认功能登记；需实际操作 | UNKNOWN | E1/E0 | apps/gpui-viewer/src/desktop/official.rs:768
 SAVE-API-SAME | F08 | Save 同字段 | 拒绝写入；未决定时磁盘与草稿均保留 | 仅进程内直接保存；菜单、文件监听及取消按钮未验 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/buffers.rs:201
 SAVE-API-SPLIT | F08 | Save 不同字段 | 拒绝直接写；显式合并后保留 14,6 和本地文本 | 仅进程内直接保存；菜单、文件监听及取消按钮未验 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/buffers.rs:201

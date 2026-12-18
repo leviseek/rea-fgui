@@ -268,6 +268,31 @@ P05:28=发布当前包 208=仅发布定义'''
         atom('SWEEP-'+key.upper(),'F13',title,'Builder / Basic / Test','evidence/sweep-official.tsv','运行 gpui_parity_sweep.py，按 URL 和子对象顺序比较 '+title,'同样本应逐值相同',f'{count} 项中的 {totals[key]} 项不同','仅指同步模型读取，见 sweep.md',source(ws+'/tests.rs','fn parity_component_sweep('),state,'P1','E4','E4','parity_component_sweep')
         tables['features'][-1].update(native_evidence='evidence/sweep-native.tsv',model_status=state,submodule='跨组件模型查询',object_type='Component',impact='插件读取和布局',notes='样本按资源登记枚举')
     files['inherited-size.md']=dimensions(assets,tables,official,gpui,table)
+    from gpui_parity_stable_sizes import verify_samples
+    stable_ref='evidence/stable-sizes.tsv'
+    explicit={(row['url'],row['node']):row for row in tables['explicit-size']}
+    stable=verify_samples(read(OUT/stable_ref).splitlines(),explicit)
+    if (len(explicit)!=125 or len({url for url,node in explicit})!=59 or
+            any(values != [list(explicit[key]['official'])] * 3 for key, values in stable.items())):
+        raise ValueError('review delayed explicit-size measurements')
+    content_cases={
+        ("Builder/dialogs/DownloadDialog.xml", "n9"),
+        ("Builder/dialogs/MultiImageEditDialog.xml", "n39"),
+        ("Builder/RecentItem.xml", "n0_et85"),
+        ("Builder/inspectors/RelationLabel.xml", "n12_gj1q"),
+        ("Builder/inspectors/RelationLabel.xml", "n14_gj1q"),
+        ("Builder/inspectors/RelationLabel.xml", "n15_erjf")
+    }
+    content_keys={key for key,row in explicit.items() if (row['source'],key[1]) in content_cases}
+    content=verify_samples(read(OUT/'evidence/size-content.tsv').splitlines(),content_keys)
+    content_rows=[]
+    for key,values in content.items():
+        before=stable[key][0]
+        after=values[0]
+        if values!=[after]*3 or before==after:
+            raise ValueError('review content-dependent size '+str(key))
+        content_rows.append((explicit[key]['source'],key[1],f'{before[0]:g}×{before[1]:g}',f'{after[0]:g}×{after[1]:g}'))
+    if len(content_rows)!=6:raise ValueError('incomplete content comparison')
     from gpui_parity_regression import baseline, evaluate, read_sweep
     current_size='evidence/sweep-inherited.tsv'
     measured=evaluate(baseline(),read_sweep(OUT/current_size))
@@ -314,8 +339,12 @@ P05:28=发布当前包 208=仅发布定义'''
                 outcome=f'原 {len(mismatches)} 个差异轴全部与官方同步读值一致'
                 tables['features'][-1].update(native_evidence=current_size,status='MATCH',model_status='MATCH',
                     actual=outcome,gap='只验同步查询；未验稳定帧和渲染',native_source=source(ws+'/plugin.rs','fn inherited_size('))
+            else:
+                tables['features'][-1].update(gap='官方打开及两次延迟取值一致，原生为 XML 尺寸；保存和像素待验',
+                    notes='三次官方采样均与同步基线一致，见 '+stable_ref+'；各轴样本可交叠')
             breakdown.append((title,label,len(group),0 if inherited else len(mismatches),ident,outcome))
-    files['size-cases.md']='# 分类型复验宽高\n\n[逐项来源](inherited-size.md) · [原生基线](evidence/sweep-native.tsv) · [继承修复后](evidence/sweep-inherited.tsv) · [官方记录](evidence/sweep-official.tsv)\n\n下表细分 SWEEP-WH，宽高可同时出错。显式尺寸仅取至少一维不同的基线对象。0 不表示该类型全工程通过。复验时用本次数据中的 URL 和子项 ID 作为固定输入，比较同一时点的 width、height。对象清单见 [省略尺寸](data/inherited-size.jsonl) 和 [显式尺寸](data/explicit-size.jsonl) 的 features 字段。\n\n'+table(['类型','轴','样本数','差异数','调查 ID','取值关系'],breakdown)
+    files['size-cases.md']='# 分类型复验宽高\n\n[逐项来源](inherited-size.md) · [原生基线](evidence/sweep-native.tsv) · [继承修复后](evidence/sweep-inherited.tsv) · [官方记录](evidence/sweep-official.tsv)\n\n[6.1.4 延迟复测](evidence/stable-sizes.tsv)：59 个文档的 125 个显式尺寸对象在打开时、约 100 ms、约 300 ms 回读全部一致，均复现原始差异。\n\n下表细分 SWEEP-WH，宽高可同时出错。显式尺寸仅取至少一维不同的基线对象。0 不表示该类型全工程通过。复验时用本次数据中的 URL 和子项 ID 作为固定输入，比较同一时点的 width、height。对象清单见 [省略尺寸](data/inherited-size.jsonl) 和 [显式尺寸](data/explicit-size.jsonl) 的 features 字段。\n\n'+table(['类型','轴','样本数','差异数','调查 ID','取值关系'],breakdown)
+    files['size-cases.md']+='\n## 内容变化对照\n\n[只改文本或标题为 A](evidence/size-content.tsv)，XML 尺寸不变。RelationLabel 只修改 n12_gj1q，另两项通过 width-width 关联跟随。结果为官方读值，不等于原生已对齐。\n\n'+table(['文档','子项','原内容','改后'],content_rows)
     categories=Counter();affected=Counter();aggregates=defaultdict(Counter)
     nodes={(r['uid'],r['node']):r for r in tables['nodes']}
     roots=[]

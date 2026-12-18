@@ -71,12 +71,12 @@ SIZE-PNG-WIDTH | 位图省略尺寸：宽度 | MATCH | E4/E4 | evidence/sweep-of
 SIZE-PNG-HEIGHT | 位图省略尺寸：高度 | MATCH | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-inherited.tsv | SWEEP-WH 子项，样本可交叠；不计作新增差异对象
 SIZE-SVG-WIDTH | 矢量图省略尺寸：宽度 | MATCH | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-inherited.tsv | SWEEP-WH 子项，样本可交叠；不计作新增差异对象
 SIZE-SVG-HEIGHT | 矢量图省略尺寸：高度 | MATCH | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-inherited.tsv | SWEEP-WH 子项，样本可交叠；不计作新增差异对象
-SIZE-EXPLICIT-COMPONENT-WIDTH | 显式尺寸组件：宽度 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | SWEEP-WH 子项，样本可交叠；不计作新增差异对象
-SIZE-EXPLICIT-TEXT-WIDTH | 显式尺寸普通文本：宽度 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | SWEEP-WH 子项，样本可交叠；不计作新增差异对象
-SIZE-EXPLICIT-TEXT-HEIGHT | 显式尺寸普通文本：高度 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | SWEEP-WH 子项，样本可交叠；不计作新增差异对象
-SIZE-EXPLICIT-RICH-WIDTH | 显式尺寸富文本：宽度 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | SWEEP-WH 子项，样本可交叠；不计作新增差异对象
-SIZE-EXPLICIT-RICH-HEIGHT | 显式尺寸富文本：高度 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | SWEEP-WH 子项，样本可交叠；不计作新增差异对象
-SIZE-EXPLICIT-GRAPH-WIDTH | 显式尺寸图形：宽度 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | SWEEP-WH 子项，样本可交叠；不计作新增差异对象
+SIZE-EXPLICIT-COMPONENT-WIDTH | 显式尺寸组件：宽度 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | 三次官方采样均与同步基线一致，见 evidence/stable-sizes.tsv；各轴样本可交叠
+SIZE-EXPLICIT-TEXT-WIDTH | 显式尺寸普通文本：宽度 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | 三次官方采样均与同步基线一致，见 evidence/stable-sizes.tsv；各轴样本可交叠
+SIZE-EXPLICIT-TEXT-HEIGHT | 显式尺寸普通文本：高度 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | 三次官方采样均与同步基线一致，见 evidence/stable-sizes.tsv；各轴样本可交叠
+SIZE-EXPLICIT-RICH-WIDTH | 显式尺寸富文本：宽度 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | 三次官方采样均与同步基线一致，见 evidence/stable-sizes.tsv；各轴样本可交叠
+SIZE-EXPLICIT-RICH-HEIGHT | 显式尺寸富文本：高度 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | 三次官方采样均与同步基线一致，见 evidence/stable-sizes.tsv；各轴样本可交叠
+SIZE-EXPLICIT-GRAPH-WIDTH | 显式尺寸图形：宽度 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | 三次官方采样均与同步基线一致，见 evidence/stable-sizes.tsv；各轴样本可交叠
 BASIC-RENAME-SERIAL | 多选名称 # 自动编号 | PARTIAL | E1/E4 | PROPERTIES-49e6610ef39683 | apps/gpui-viewer/src/workspace/batch_rename.rs:92 | 官方依据为控件提示；原生测试 serial_name_window。仅支持一个 #，自定义位数及空间排序使用 Shift+F2。
 PUB-DESC-BYTES | 仅定义发布字节 | MATCH | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；仅定义模式也与完整定义相同
 PUB-ATLAS-RGBA | 完整图集 RGBA 摘要 | MATCH | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；1024×512，PNG 解码后逐通道 SHA-256

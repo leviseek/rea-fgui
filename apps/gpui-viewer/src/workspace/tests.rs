@@ -94,14 +94,161 @@ fn run_layout(ws: &mut Workspace, key: &str) -> Result<(), String> {
     }
 }
 
-#[test]
-fn restricted_size_and_exchange_round_trip() {
-    let xml = r#"<component size="200,120"><displayList>
+const BOUNDS_XML: &str = r#"<component size="200,120"><displayList>
 <graph id="a" name="a" restrictSize="20,28,14,18" xy="9,6" size="23,16" type="rect"/>
 <graph id="b" name="b" restrictSize="25,0,0,20" xy="152,94" size="27,19" type="rect"/>
 <graph id="c" name="c" xy="85,28" size="35,21" type="rect"/>
 <graph id="d" name="d" xy="47,63" size="12,12" type="rect"/>
 </displayList></component>"#;
+
+#[test]
+fn history_reselection_and_groups() {
+    let xml = r#"<component size="320,180"><displayList>
+<graph id="a" name="a" xy="9,6" size="23,16" type="rect"/>
+<graph id="b" name="b" xy="152,94" size="27,19" type="rect"/>
+<graph id="c" name="c" xy="85,28" size="35,21" type="rect"/>
+<graph id="x" name="x" group="g" xy="200,10" size="20,16" type="rect"/>
+<graph id="y" name="y" group="g" xy="230,40" size="14,19" type="rect"/>
+<graph id="z" name="z" group="g" xy="260,70" size="12,10" type="rect"/>
+<group id="g" name="g" xy="200,10" size="72,70"/>
+</displayList></component>"#;
+    let (_dir, mut ws) = p0_panel(xml);
+    let proof = include_str!("../../../../docs/parity/evidence/history-official.tsv");
+    let mut rows = vec![];
+    for line in proof.lines().skip(1).take_while(|s| *s != "PASS") {
+        let label = line.split_once('\t').unwrap().0;
+        let action = label.split_once('-').unwrap().1;
+        let index = |id: char| "abcxyzg".find(id).unwrap();
+        match action {
+            "open" => {
+                ws.enter_group(index('g')).unwrap();
+            }
+            "close" => {
+                assert!(ws.close_group().unwrap().is_some());
+            }
+            "undo" | "redo" => ws.history(action == "redo").unwrap(),
+            "width" | "height" => {
+                let frame = ws.layout_preview([320, 180]).unwrap();
+                ws.arrange(
+                    &frame.hits,
+                    Layout::SameSize(usize::from(action == "height")),
+                )
+                .unwrap();
+            }
+            _ => {
+                let mut ids = action.strip_prefix("pick-").unwrap().chars().map(index);
+                ws.select_only(ids.next().unwrap());
+                for i in ids {
+                    ws.toggle_selection(i);
+                }
+            }
+        }
+        let doc = ws.doc().unwrap();
+        let ids: String = doc
+            .selection_order
+            .iter()
+            .map(|&row| doc.elements[row].id.as_str())
+            .collect();
+        let geometry = doc
+            .elements
+            .iter()
+            .map(|n| format!("{}:{}:{}", n.id, n.attrs["xy"], n.attrs["size"]))
+            .collect::<Vec<_>>()
+            .join(";");
+        let result = format!(
+            "{label}\t{geometry}\t{}\t{}\t{}\t{}\t{}",
+            ws.any_dirty(),
+            !doc.undo.is_empty(),
+            !doc.redo.is_empty(),
+            if ids.is_empty() { "-" } else { &ids },
+            doc.opened_group().unwrap_or("-")
+        );
+        println!("sequence\t{result}");
+        rows.push((line, result));
+    }
+    assert_eq!(rows.len(), 49);
+    assert_eq!(fs::read_to_string(&ws.doc().unwrap().path).unwrap(), xml);
+    for (expected, actual) in rows {
+        // The native document updates auto group bounds immediately. The editor
+        // exposes the previous bounds while the group is open, up to CloseGroup.
+        let expected = if expected.ends_with("\tg")
+            && (expected.starts_with("11-")
+                || expected.starts_with("12-")
+                || expected.starts_with("14-"))
+        {
+            expected.replace("g:200,10:72,70", "g:200,10:80,70")
+        } else {
+            expected.to_owned()
+        };
+        assert_eq!(actual, expected);
+    }
+}
+#[test]
+fn follow_up_after_layout_history() {
+    let proof = include_str!("../../../../docs/parity/evidence/follow-up-official.tsv");
+    let mut count = 0;
+    for case in proof.lines().filter_map(|s| s.strip_prefix("before-")) {
+        let label = case.split_once('\t').unwrap().0;
+        let (order, action) = label.split_once('-').unwrap();
+        let (_dir, mut ws) = p0_panel(BOUNDS_XML);
+        let mut indices = order.bytes().map(|ch| usize::from(ch - b'a'));
+        ws.select_only(indices.next().unwrap());
+        for i in indices {
+            ws.toggle_selection(i);
+        }
+        let snapshot = |ws: &Workspace, phase: &str| {
+            let doc = ws.doc().unwrap();
+            let ids: String = doc
+                .selection_order
+                .iter()
+                .map(|&row| doc.elements[row].id.as_str())
+                .collect();
+            let geometry = doc
+                .elements
+                .iter()
+                .map(|n| format!("{}:{}:{}", n.id, n.attrs["xy"], n.attrs["size"]))
+                .collect::<Vec<_>>()
+                .join(";");
+            let row = format!(
+                "{phase}{label}\t{geometry}\t{}\t{}\t{ids}",
+                ws.any_dirty(),
+                !doc.undo.is_empty()
+            );
+            assert!(proof.lines().any(|s| s == row), "{row}");
+            println!("follow\t{row}");
+        };
+        let equalize = |ws: &mut Workspace, axis| {
+            let frame = ws.layout_preview([200, 120]).unwrap();
+            ws.arrange(&frame.hits, Layout::SameSize(axis)).unwrap();
+        };
+        snapshot(&ws, "before-");
+        match action {
+            "exchange" => ws.exchange_positions().unwrap(),
+            "width" => equalize(&mut ws, 0),
+            "height" => equalize(&mut ws, 1),
+            _ => panic!("{action}"),
+        }
+        snapshot(&ws, "");
+        for (redo, phase) in [(false, "after-"), (true, "redo-"), (false, "undo2-")] {
+            ws.history(redo).unwrap();
+            snapshot(&ws, phase);
+        }
+        equalize(&mut ws, usize::from(action == "width"));
+        snapshot(&ws, "next-");
+        assert!(ws.doc().unwrap().redo.is_empty());
+        ws.history(false).unwrap();
+        snapshot(&ws, "end-");
+        assert_eq!(
+            fs::read_to_string(&ws.doc().unwrap().path).unwrap(),
+            BOUNDS_XML
+        );
+        count += 1;
+    }
+    assert_eq!(count, 8);
+}
+#[test]
+fn restricted_size_and_exchange_round_trip() {
+    let xml = BOUNDS_XML;
     let proof = include_str!("../../../../docs/parity/evidence/bounds-official.tsv");
     let geometry = |ws: &Workspace| {
         ws.doc()

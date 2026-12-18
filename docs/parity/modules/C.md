@@ -2,7 +2,7 @@
 
 编号 | 旧项 | 操作 | 我方观察 | 差异或待查 | 状态 | 证据 官/原生 | 源码
 --- | --- | --- | --- | --- | --- | --- | ---
-CMD-5 | C01 | 全选 | 7 层选中 5 项，包含隐藏和锁定对象，闭合组只选组本身 | 编辑菜单与原生工作区样本一致，未核对官方键盘焦点和其他选区 | PARTIAL | E4/E3 | apps/gpui-viewer/src/workspace/tests.rs:3270
+CMD-5 | C01 | 全选 | 7 层选中 5 项，包含隐藏和锁定对象，闭合组只选组本身 | 编辑菜单与原生工作区样本一致，未核对官方键盘焦点和其他选区 | PARTIAL | E4/E3 | apps/gpui-viewer/src/workspace/tests.rs:3417
 CMD-23 | C01 | 取消全选 | 画布 Ctrl+Shift+A 清空选区，保留文档剪贴板 | 原生窗口已验，待官方同手势对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage.rs:1795
 CMD-356 | C02 | 放大舞台 | 51 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:768
 CMD-357 | C02 | 缩小舞台 | 51 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:768
@@ -15,47 +15,47 @@ CMD-9 | C06 | 移至底层 | 原生拒绝该混选操作，选区、草稿、历
 CMD-362 | C07 | 组合 | Ctrl+G 成组 | 仅定位触发路径，需比对对象状态与副作用 | UNKNOWN | E1/E2 | apps/gpui-viewer/src/desktop/stage.rs:1609
 CMD-363 | C07 | 取消组合 | Ctrl+Shift+G 解组 | 仅定位触发路径，需比对对象状态与副作用 | UNKNOWN | E1/E2 | apps/gpui-viewer/src/desktop/stage.rs:1609
 CMD-1 | C08 | 剪切 | Ctrl+X 剪切选区，撤销恢复干净状态 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:6152
-CMD-2 | C08 | 复制 | 反序选择的两个矩形均进入剪贴板，两次粘贴后相对位置不变 | 编辑菜单与原生工作区样本一致，未核对官方键盘焦点和其他选区 | PARTIAL | E4/E3 | apps/gpui-viewer/src/workspace/tests.rs:3270
-CMD-3 | C08 | 粘贴 | 视口中心 106,66；两次粘贴各选中两个副本，均落在 66,46 与 106,66 | 编辑菜单与原生工作区样本一致，未核对官方键盘焦点和其他选区 | PARTIAL | E4/E3 | apps/gpui-viewer/src/workspace/tests.rs:3270
-CMD-104 | C08 | 粘贴到中心位置 | 副本选中与坐标一致；支持视口平移、缩放 | 官方经 API 验证，菜单和快捷键未对照；原生限明确尺寸、无受控变换 | PARTIAL | E4/E4 | apps/gpui-viewer/src/workspace/canvas.rs:938
+CMD-2 | C08 | 复制 | 反序选择的两个矩形均进入剪贴板，两次粘贴后相对位置不变 | 编辑菜单与原生工作区样本一致，未核对官方键盘焦点和其他选区 | PARTIAL | E4/E3 | apps/gpui-viewer/src/workspace/tests.rs:3417
+CMD-3 | C08 | 粘贴 | 视口中心 106,66；两次粘贴各选中两个副本，均落在 66,46 与 106,66 | 编辑菜单与原生工作区样本一致，未核对官方键盘焦点和其他选区 | PARTIAL | E4/E3 | apps/gpui-viewer/src/workspace/tests.rs:3417
+CMD-104 | C08 | 粘贴到中心位置 | 副本选中与坐标一致；支持视口平移、缩放 | 官方经 API 验证，菜单和快捷键未对照；原生限明确尺寸、无受控变换 | PARTIAL | E4/E4 | apps/gpui-viewer/src/workspace/canvas.rs:969
 CMD-105 | C08 | 粘贴到当前位置 | Ctrl+Shift+V 跨组件原位粘贴，缩放 1.5 下坐标仍为 0,0，撤销重做通过 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:6602
 CMD-336 | C08 | 粘贴全部 | 51 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:768
-CMD-139 | C09 | 均匀列距 | 按位置排序，列距默认 15、行距默认 6，默认值和指定 7 px 两组坐标均一致 | 只对比未锁定矩形的排版结果及撤销，不外推其他入口、输入范围或弹窗外观 | MATCH | E4/E4 | apps/gpui-viewer/src/workspace/canvas.rs:632
+CMD-139 | C09 | 均匀列距 | 按位置排序，列距默认 15、行距默认 6，默认值和指定 7 px 两组坐标均一致 | 只对比未锁定矩形的排版结果及撤销，不外推其他入口、输入范围或弹窗外观 | MATCH | E4/E4 | apps/gpui-viewer/src/workspace/canvas.rs:657
 CMD-310 | C09 | 表格排列 | 16 组预填值、逐对象坐标尺寸、干净撤销一致，原生另验重做 | 限所测普通矩形，不外推旋转、组、同位排序或弹窗外观 | MATCH | E4/E4 | apps/gpui-viewer/src/workspace/canvas.rs:64
-CMD-364 | C09 | 左对齐 | 原生拒绝该混选操作，选区、草稿、历史长度和磁盘不变 | 未锁定双选正反顺序均一致；混选锁定对象保留拒绝操作的安全差异 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/canvas.rs:648
-CMD-365 | C09 | 左右居中对齐 | 原生拒绝该混选操作，选区、草稿、历史长度和磁盘不变 | 未锁定双选正反顺序均一致；混选锁定对象保留拒绝操作的安全差异 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/canvas.rs:648
-CMD-366 | C09 | 右对齐 | 原生拒绝该混选操作，选区、草稿、历史长度和磁盘不变 | 未锁定双选正反顺序均一致；混选锁定对象保留拒绝操作的安全差异 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/canvas.rs:648
-CMD-367 | C09 | 上对齐 | 原生拒绝该混选操作，选区、草稿、历史长度和磁盘不变 | 未锁定双选正反顺序均一致；混选锁定对象保留拒绝操作的安全差异 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/canvas.rs:648
-CMD-368 | C09 | 上下居中对齐 | 原生拒绝该混选操作，选区、草稿、历史长度和磁盘不变 | 未锁定双选正反顺序均一致；混选锁定对象保留拒绝操作的安全差异 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/canvas.rs:648
-CMD-369 | C09 | 下对齐 | 原生拒绝该混选操作，选区、草稿、历史长度和磁盘不变 | 未锁定双选正反顺序均一致；混选锁定对象保留拒绝操作的安全差异 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/canvas.rs:648
+CMD-364 | C09 | 左对齐 | 原生拒绝该混选操作，选区、草稿、历史长度和磁盘不变 | 未锁定双选正反顺序均一致；混选锁定对象保留拒绝操作的安全差异 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/canvas.rs:673
+CMD-365 | C09 | 左右居中对齐 | 原生拒绝该混选操作，选区、草稿、历史长度和磁盘不变 | 未锁定双选正反顺序均一致；混选锁定对象保留拒绝操作的安全差异 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/canvas.rs:673
+CMD-366 | C09 | 右对齐 | 原生拒绝该混选操作，选区、草稿、历史长度和磁盘不变 | 未锁定双选正反顺序均一致；混选锁定对象保留拒绝操作的安全差异 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/canvas.rs:673
+CMD-367 | C09 | 上对齐 | 原生拒绝该混选操作，选区、草稿、历史长度和磁盘不变 | 未锁定双选正反顺序均一致；混选锁定对象保留拒绝操作的安全差异 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/canvas.rs:673
+CMD-368 | C09 | 上下居中对齐 | 原生拒绝该混选操作，选区、草稿、历史长度和磁盘不变 | 未锁定双选正反顺序均一致；混选锁定对象保留拒绝操作的安全差异 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/canvas.rs:673
+CMD-369 | C09 | 下对齐 | 原生拒绝该混选操作，选区、草稿、历史长度和磁盘不变 | 未锁定双选正反顺序均一致；混选锁定对象保留拒绝操作的安全差异 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/workspace/canvas.rs:673
 CMD-370 | C09 | 相同宽度 | 无约束取首选尺寸；所测 restrictSize 上限按选择顺序向后传递，下限未抬高结果 | 只对比未锁定矩形的排版结果及撤销，不外推其他入口、输入范围或弹窗外观 | MATCH | E4/E4 | apps/gpui-viewer/src/workspace/canvas.rs:561
 CMD-371 | C09 | 相同高度 | 无约束取首选尺寸；所测 restrictSize 上限按选择顺序向后传递，下限未抬高结果 | 只对比未锁定矩形的排版结果及撤销，不外推其他入口、输入范围或弹窗外观 | MATCH | E4/E4 | apps/gpui-viewer/src/workspace/canvas.rs:561
-CMD-382 | C09 | 交换位置 | 双选到四选的 7 组坐标、尺寸及一次撤销一致，单选均不修改 | 单选官方可点但无修改，原生置灰；不比较撤销后的选中顺序 | PARTIAL | E4/E4 | apps/gpui-viewer/src/workspace/canvas.rs:787
-CMD-436 | C09 | 均匀行距 | 按位置排序，列距默认 15、行距默认 6，默认值和指定 7 px 两组坐标均一致 | 只对比未锁定矩形的排版结果及撤销，不外推其他入口、输入范围或弹窗外观 | MATCH | E4/E4 | apps/gpui-viewer/src/workspace/canvas.rs:632
+CMD-382 | C09 | 交换位置 | 双选到四选的 7 组坐标、尺寸及一次撤销一致，单选均不修改 | 单选官方可点但无修改，原生置灰；撤销顺序另验四组普通矩形 | PARTIAL | E4/E4 | apps/gpui-viewer/src/workspace/canvas.rs:812
+CMD-436 | C09 | 均匀行距 | 按位置排序，列距默认 15、行距默认 6，默认值和指定 7 px 两组坐标均一致 | 只对比未锁定矩形的排版结果及撤销，不外推其他入口、输入范围或弹窗外观 | MATCH | E4/E4 | apps/gpui-viewer/src/workspace/canvas.rs:657
 CMD-471 | C10 | 切换显示网格 | 51 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:768
 CMD-472 | C10 | 切换贴近到网格 | 51 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:768
 CMD-10 | C11 | 替换元件 | 组件右键 → 替换元件，搜索预览后 Enter 确认；覆盖保护另见 POINTER-REPLACE 系列 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:8776
 CMD-238 | C11 | 转换为组件 | 画布右键 → 转换为组件；层级、变换和关联边界见 POINTER-EXTRACT 系列 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:9267
 CMD-325 | C11 | 转换为位图 | 51 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:768
-FIELD-e8fd1e970e1861 | C07 | GroupPropsPanel · advanced | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:2036
-FIELD-75b264893aac38 | C07 | GroupPropsPanel · name | 通用属性允许 name；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:2036
-FIELD-2ffe0701c963b6 | C07 | GroupPropsPanel · x | 通用属性允许 xy；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:2036
-FIELD-f904e215acfdd4 | C07 | GroupPropsPanel · y | 通用属性允许 xy；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:2036
-FIELD-3dad0346b140e6 | C07 | GroupPropsPanel · width | 通用属性允许 size；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:2036
-FIELD-6aba454fbd91aa | C07 | GroupPropsPanel · height | 通用属性允许 size；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:2036
-FIELD-19f0f90524e5ed | C07 | GroupPropsPanel · visible | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:2036
-FIELD-5359a74d3ec108 | C07 | GroupPropsPanel · layout | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:2036
-FIELD-5205b222712e80 | C07 | GroupPropsPanel · lineGap | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:2036
-FIELD-f685781dce53f3 | C07 | GroupPropsPanel · columnGap | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:2036
-FIELD-4b0e0bcf449938 | C07 | GroupPropsPanel · excludeInvisibles | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:2036
-FIELD-ac03cf05c346c0 | C07 | GroupPropsPanel · autoSizeDisabled | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:2036
-FIELD-4e085bb96ad05a | C07 | GroupPropsPanel · hasMainGrid | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:2036
-FIELD-98d90ed7a9d420 | C07 | GroupPropsPanel · mainGridIndex | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:2036
-FLOW-C03-01 | C03 | 方向键微调 1 像素并撤销 | 原生画布方向键非 Shift 步长为 1，撤销与焦点待核对 | 原生相邻行为有证据，需按该步骤单独对照 | UNKNOWN | E0/E2 | apps/gpui-viewer/src/workspace/tests.rs:3342
-FLOW-C03-02 | C03 | Shift 方向键比较步长 | 原生画布 Shift 步长为 10，官方步长待核对 | 原生相邻行为有证据，需按该步骤单独对照 | UNKNOWN | E0/E2 | apps/gpui-viewer/src/workspace/tests.rs:3342
+FIELD-e8fd1e970e1861 | C07 | GroupPropsPanel · advanced | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:2085
+FIELD-75b264893aac38 | C07 | GroupPropsPanel · name | 通用属性允许 name；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:2085
+FIELD-2ffe0701c963b6 | C07 | GroupPropsPanel · x | 通用属性允许 xy；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:2085
+FIELD-f904e215acfdd4 | C07 | GroupPropsPanel · y | 通用属性允许 xy；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:2085
+FIELD-3dad0346b140e6 | C07 | GroupPropsPanel · width | 通用属性允许 size；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:2085
+FIELD-6aba454fbd91aa | C07 | GroupPropsPanel · height | 通用属性允许 size；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:2085
+FIELD-19f0f90524e5ed | C07 | GroupPropsPanel · visible | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:2085
+FIELD-5359a74d3ec108 | C07 | GroupPropsPanel · layout | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:2085
+FIELD-5205b222712e80 | C07 | GroupPropsPanel · lineGap | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:2085
+FIELD-f685781dce53f3 | C07 | GroupPropsPanel · columnGap | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:2085
+FIELD-4b0e0bcf449938 | C07 | GroupPropsPanel · excludeInvisibles | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:2085
+FIELD-ac03cf05c346c0 | C07 | GroupPropsPanel · autoSizeDisabled | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:2085
+FIELD-4e085bb96ad05a | C07 | GroupPropsPanel · hasMainGrid | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:2085
+FIELD-98d90ed7a9d420 | C07 | GroupPropsPanel · mainGridIndex | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:2085
+FLOW-C03-01 | C03 | 方向键微调 1 像素并撤销 | 原生画布方向键非 Shift 步长为 1，撤销与焦点待核对 | 原生相邻行为有证据，需按该步骤单独对照 | UNKNOWN | E0/E2 | apps/gpui-viewer/src/workspace/tests.rs:3489
+FLOW-C03-02 | C03 | Shift 方向键比较步长 | 原生画布 Shift 步长为 10，官方步长待核对 | 原生相邻行为有证据，需按该步骤单独对照 | UNKNOWN | E0/E2 | apps/gpui-viewer/src/workspace/tests.rs:3489
 FLOW-C03-03 | C03 | 拖动中按 Esc 确认不记历史 | 边缘/中心对齐、水平/垂直等距吸附和像素标注、Shift 拖动锁轴、方向键 1 / Shift 10、按住 Alt 起拖复制，移动途中按 Alt 暂停吸附、Esc 取消；拖拽/框选近画布边缘自动滚动 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:63
 FLOW-C03-04 | C03 | 按住 Alt 比较吸附 | 边缘/中心对齐、水平/垂直等距吸附和像素标注、Shift 拖动锁轴、方向键 1 / Shift 10、按住 Alt 起拖复制，移动途中按 Alt 暂停吸附、Esc 取消；拖拽/框选近画布边缘自动滚动 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:63
-FLOW-C04-01 | C04 | 旋转 30° 后拖右下手柄测宽高 | 现有回归覆盖通常手柄越界，不能证明旋转 30° 的同手势结果 | 原生相邻行为有证据，需按该步骤单独对照 | UNKNOWN | E0/E2 | apps/gpui-viewer/src/workspace/tests.rs:3157
+FLOW-C04-01 | C04 | 旋转 30° 后拖右下手柄测宽高 | 现有回归覆盖通常手柄越界，不能证明旋转 30° 的同手势结果 | 原生相邻行为有证据，需按该步骤单独对照 | UNKNOWN | E0/E2 | apps/gpui-viewer/src/workspace/tests.rs:3304
 FLOW-C04-02 | C04 | 移动锚点后检查世界坐标 | 八向手柄、Shift 拖角等比缩放、R、Alt+Shift 拖动 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:64
 FLOW-C04-03 | C04 | 非等比缩放后测试左上手柄 | 八向手柄、Shift 拖角等比缩放、R、Alt+Shift 拖动 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:64
 FLOW-C05-01 | C05 | 拖入跨包未导出资源检查拒绝原因 | 对象工具栏，图片与组件拖入 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:65
@@ -81,7 +81,7 @@ POINTER-CONTEXT-LOCK | C05 | 锁定层下的画布命中 | 七组命中和最终
 POINTER-CONTEXT-GROUP | C05 | 组合成员鼠标命中 | 八组点击的最终选区成员和弹窗状态一致，文档未标脏 | 限单层闭合组的进程内单击；不比较主选对象、选择顺序或菜单项状态 | MATCH | E4/E4 | apps/gpui-viewer/src/workspace/groups.rs:246
 POINTER-CONTEXT-STATE | C05 | 锁定对象菜单动态置灰 | 九组中七组完全一致；两组混选保留锁定保护，禁用剪切、复制和删除，粘贴状态一致 | 保留混选锁定保护。右键菜单核对六项状态，实际操作另由官方编辑菜单和原生工作区命令验证。 | DIFFERENT | E4/E4 | apps/gpui-viewer/src/desktop/pointer.rs:624
 ARRAY-COPY | C08 | 阵列复制 | 原生支持 Shift+D，多选保留尺寸限制，新增 512 个对象可预览，超限拒绝 | 仅原生验证；所测官方矩形右键菜单未见阵列命令，其他入口未知 | UNKNOWN | E1/E4 | apps/gpui-viewer/src/workspace/canvas.rs:314
-POINTER-EXCHANGE | C05 | 双选右键交换位置 | 菜单实点交换两项，一次撤销，重做保存重开坐标正确 | 仅验两个普通未变换对象；单选原生禁用，官方可点但无修改，多选见 CMD-382 | PARTIAL | E3/E3 | apps/gpui-viewer/src/workspace/canvas.rs:787
+POINTER-EXCHANGE | C05 | 双选右键交换位置 | 菜单实点交换两项，一次撤销，重做保存重开坐标正确 | 仅验两个普通未变换对象；单选原生禁用，官方可点但无修改，多选见 CMD-382 | PARTIAL | E3/E3 | apps/gpui-viewer/src/workspace/canvas.rs:812
 POINTER-REPLACE | C05 | 右键替换组件实例 | 共用选择器搜索、预览后确认，取消、Esc、自引用保护、撤销重做、保存重开通过 | 官方通过 ReplaceSelection 调用；未验官方选择器、组、控制器、带子项覆盖的实例或不同资源类型 | PARTIAL | E3/E3 | apps/gpui-viewer/src/workspace/structure.rs:315
 POINTER-REPLACE-PACKAGE | C05 | 替换元件时切换包引用 | 两次菜单替换均核对源资源、尺寸、撤销重做、保存及独立重开 | 官方为 ReplaceSelection 调用，未验官方自然入口和其他类型 | PARTIAL | E3/E3 | apps/gpui-viewer/src/workspace/structure.rs:315
 POINTER-REPLACE-BUTTON | C05 | 替换带标题和关联的按钮 | 两按钮换皮，再把 n74 换为 ColorInput，保存后独立重开保留标题 XML 与关联 | 官方通过 API；换普通组件时官方删除按钮覆盖，原生拒绝有损操作 | PARTIAL | E3/E3 | apps/gpui-viewer/src/workspace/structure.rs:283

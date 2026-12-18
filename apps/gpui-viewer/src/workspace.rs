@@ -400,6 +400,22 @@ impl Document {
     }
 }
 #[derive(Clone)]
+pub struct HistoryStep {
+    pub commands: Vec<Command>,
+    selection: Option<LayoutSelection>,
+}
+#[derive(Clone)]
+struct LayoutSelection {
+    group: Option<String>,
+    ids: Vec<String>,
+    keep_first: bool,
+}
+impl LayoutSelection {
+    fn reverse(&mut self) {
+        self.ids[usize::from(self.keep_first)..].reverse();
+    }
+}
+#[derive(Clone)]
 pub struct Document {
     path: std::path::PathBuf,
     base: String,
@@ -430,8 +446,8 @@ pub struct Document {
     // Editor-only state, keyed by element identity rather than display order.
     vertex_locks: HashSet<String>,
     pub vertex_focus: Option<(String, usize)>,
-    pub undo: Vec<Vec<Command>>,
-    pub redo: Vec<Vec<Command>>,
+    pub undo: Vec<HistoryStep>,
+    pub redo: Vec<HistoryStep>,
     files: BTreeMap<String, String>,
 }
 #[derive(Default)]
@@ -1875,7 +1891,7 @@ impl Workspace {
         let doc = self.doc().ok_or("未打开组件")?;
         let stack = if redo { &doc.redo } else { &doc.undo };
         self.apply(
-            stack.last().ok_or("没有可用的历史记录")?.clone(),
+            stack.last().ok_or("没有可用的历史记录")?.commands.clone(),
             Some(redo),
         )
     }
@@ -2011,19 +2027,52 @@ impl Workspace {
         doc.files = report.files;
         doc.edit_revision += 1;
         doc.revision += 1;
-        match history {
-            Some(false) => {
-                doc.undo.pop();
-                doc.redo.push(report.inverse);
-            }
-            Some(true) => {
-                doc.redo.pop();
-                doc.undo.push(report.inverse);
-            }
+        let mut selection = match history {
+            Some(false) => doc.undo.pop(),
+            Some(true) => doc.redo.pop(),
             None => {
                 doc.redo.clear();
-                doc.undo.push(report.inverse);
+                None
             }
+        }
+        .and_then(|step| step.selection);
+        if let Some(order) = &mut selection {
+            // A layout undo outside its original group changes geometry only.
+            if doc.opened_group() == order.group.as_deref() {
+                let mut ids = order.ids.as_slice();
+                if order.keep_first {
+                    let current = doc
+                        .selection_order
+                        .first()
+                        .and_then(|&row| doc.elements.get(row))
+                        .map(|e| e.id.as_str());
+                    // Retain the reference only for the original selection. After a
+                    // repick, replay the affected targets in history order.
+                    let unchanged = current == Some(ids[0].as_str())
+                        && doc.selection_order.len() == ids.len()
+                        && doc
+                            .selection_order
+                            .iter()
+                            .all(|&row| ids.contains(&doc.elements[row].id));
+                    if !unchanged {
+                        ids = &ids[1..];
+                        if ids.len() > 1 && current == Some(ids[0].as_str()) {
+                            ids = &ids[1..];
+                        }
+                    }
+                }
+                doc.select_ids(ids);
+            }
+            order.reverse();
+        }
+        let inverse = HistoryStep {
+            commands: report.inverse,
+            selection,
+        };
+        if history == Some(false) {
+            doc.redo.push(inverse);
+        } else {
+            doc.undo.push(inverse);
         }
         Ok(())
     }

@@ -20,7 +20,7 @@ CMD-8 | 下移一层 | DIFFERENT | E4/E4 | evidence/mixed-layout-official.tsv | 
 CMD-9 | 移至底层 | DIFFERENT | E4/E4 | evidence/mixed-layout-official.tsv | evidence/mixed-layout-native.tsv | 普通双选见 evidence/layout-forward.tsv、evidence/layout-reverse.tsv、evidence/layout-native.tsv。三选见 evidence/triple-layout-official.tsv、evidence/triple-layout-native.tsv。以首选对象对齐，居中坐标向零取整；单步触边整组不动，置顶置底仍可收拢间隔。
 CMD-2 | 复制 | PARTIAL | E4/E3 | evidence/clipboard-menu-official.tsv | progress.md | 仅比较成员集合与坐标；不含副本命名和历史合并
 CMD-3 | 粘贴 | PARTIAL | E4/E3 | evidence/clipboard-menu-official.tsv | progress.md | 仅比较成员集合与坐标；不含副本命名和历史合并
-CMD-104 | 粘贴到中心位置 | PARTIAL | E4/E4 | evidence/clipboard-official.tsv | apps/gpui-viewer/src/workspace/canvas.rs:938 | 仅比较两矩形的坐标和副本选区，不含新名称及多次粘贴的撤销合并
+CMD-104 | 粘贴到中心位置 | PARTIAL | E4/E4 | evidence/clipboard-official.tsv | apps/gpui-viewer/src/workspace/canvas.rs:969 | 仅比较两矩形的坐标和副本选区，不含新名称及多次粘贴的撤销合并
 CMD-139 | 均匀列距 | MATCH | E4/E4 | evidence/spacing-official.tsv | evidence/spacing-native.tsv | 官方对齐工具栏进程内点击，原生工作区命令。固定间距与保留两端的等距分布为不同入口。
 CMD-310 | 表格排列 | MATCH | E4/E4 | evidence/table-official.tsv | evidence/table-native.tsv | 官方工具栏进程内点击，另见 evidence/table-touching.tsv。原生工作区回放及窗口预览、取消和确认。
 CMD-364 | 左对齐 | DIFFERENT | E4/E4 | evidence/mixed-layout-official.tsv | evidence/mixed-layout-native.tsv | 普通双选见 evidence/layout-forward.tsv、evidence/layout-reverse.tsv、evidence/layout-native.tsv。三选见 evidence/triple-layout-official.tsv、evidence/triple-layout-native.tsv。以首选对象对齐，居中坐标向零取整；单步触边整组不动，置顶置底仍可收拢间隔。
@@ -29,9 +29,9 @@ CMD-366 | 右对齐 | DIFFERENT | E4/E4 | evidence/mixed-layout-official.tsv | e
 CMD-367 | 上对齐 | DIFFERENT | E4/E4 | evidence/mixed-layout-official.tsv | evidence/mixed-layout-native.tsv | 普通双选见 evidence/layout-forward.tsv、evidence/layout-reverse.tsv、evidence/layout-native.tsv。三选见 evidence/triple-layout-official.tsv、evidence/triple-layout-native.tsv。以首选对象对齐，居中坐标向零取整；单步触边整组不动，置顶置底仍可收拢间隔。
 CMD-368 | 上下居中对齐 | DIFFERENT | E4/E4 | evidence/mixed-layout-official.tsv | evidence/mixed-layout-native.tsv | 普通双选见 evidence/layout-forward.tsv、evidence/layout-reverse.tsv、evidence/layout-native.tsv。三选见 evidence/triple-layout-official.tsv、evidence/triple-layout-native.tsv。以首选对象对齐，居中坐标向零取整；单步触边整组不动，置顶置底仍可收拢间隔。
 CMD-369 | 下对齐 | DIFFERENT | E4/E4 | evidence/mixed-layout-official.tsv | evidence/mixed-layout-native.tsv | 普通双选见 evidence/layout-forward.tsv、evidence/layout-reverse.tsv、evidence/layout-native.tsv。三选见 evidence/triple-layout-official.tsv、evidence/triple-layout-native.tsv。以首选对象对齐，居中坐标向零取整；单步触边整组不动，置顶置底仍可收拢间隔。
-CMD-370 | 相同宽度 | MATCH | E4/E4 | evidence/spacing-official.tsv | evidence/spacing-native.tsv | 官方对齐工具栏进程内点击，原生工作区命令。固定间距与保留两端的等距分布为不同入口。 限制样本见 evidence/bounds-official.tsv 和 evidence/bounds-native.tsv，只比同宽同高，不含拖拽。
-CMD-371 | 相同高度 | MATCH | E4/E4 | evidence/spacing-official.tsv | evidence/spacing-native.tsv | 官方对齐工具栏进程内点击，原生工作区命令。固定间距与保留两端的等距分布为不同入口。 限制样本见 evidence/bounds-official.tsv 和 evidence/bounds-native.tsv，只比同宽同高，不含拖拽。
-CMD-382 | 交换位置 | PARTIAL | E4/E4 | evidence/bounds-official.tsv | evidence/bounds-native.tsv | 原生工作区回放；双选菜单实点和重开见 POINTER-EXCHANGE。
+CMD-370 | 相同宽度 | MATCH | E4/E4 | evidence/spacing-official.tsv | evidence/spacing-native.tsv | 官方对齐工具栏进程内点击，原生工作区命令。固定间距与保留两端的等距分布为不同入口。 限制样本见 evidence/bounds-official.tsv 和 evidence/bounds-native.tsv，只比同宽同高，不含拖拽。 连续操作及撤销顺序见 evidence/follow-up-official.tsv 和 evidence/follow-up-native.tsv。
+CMD-371 | 相同高度 | MATCH | E4/E4 | evidence/spacing-official.tsv | evidence/spacing-native.tsv | 官方对齐工具栏进程内点击，原生工作区命令。固定间距与保留两端的等距分布为不同入口。 限制样本见 evidence/bounds-official.tsv 和 evidence/bounds-native.tsv，只比同宽同高，不含拖拽。 连续操作及撤销顺序见 evidence/follow-up-official.tsv 和 evidence/follow-up-native.tsv。
+CMD-382 | 交换位置 | PARTIAL | E4/E4 | evidence/bounds-official.tsv | evidence/bounds-native.tsv | 原生工作区回放；双选菜单实点和重开见 POINTER-EXCHANGE。 连续操作及撤销顺序见 evidence/follow-up-official.tsv 和 evidence/follow-up-native.tsv。
 CMD-436 | 均匀行距 | MATCH | E4/E4 | evidence/spacing-official.tsv | evidence/spacing-native.tsv | 官方对齐工具栏进程内点击，原生工作区命令。固定间距与保留两端的等距分布为不同入口。
 MENU-assets | GetSubMenu(assets) | MATCH | E4/E4 | evidence/assets-menu.tsv | evidence/assets-menu.tsv | 官方 Invoke 与原生 click；未核对鼠标入口或卸载后菜单外观
 MENU-resource | GetSubMenu(resource) | DIFFERENT | E3/E2 | evidence/official.tsv | crates/plugin-host/src/lib.rs | 本条对比子菜单内部名称查询，不涉及菜单点击
@@ -139,6 +139,7 @@ POINTER-RESIZE-INHERITED | 跨包组件缺省尺寸缩放 | PARTIAL | E3/E3 | ev
 POINTER-CONTEXT-LOCK | 锁定层下的画布命中 | MATCH | E4/E4 | evidence/overlap-clicks.tsv | evidence/overlap-native.tsv | 官方用 Stage.HitTest 确定事件目标，右键按下仍保留旧选区，最终选区在派发后读取。按下瞬间未作双端比对。
 POINTER-CONTEXT-GROUP | 组合成员鼠标命中 | MATCH | E4/E4 | evidence/group-clicks-official.tsv | evidence/group-clicks-native.tsv | 两种多选顺序均覆盖，官方记录按下与最终状态；原生选区按图层顺序列出。
 POINTER-CONTEXT-STATE | 锁定对象菜单动态置灰 | DIFFERENT | E4/E4 | evidence/canvas-menu-official.tsv | evidence/canvas-menu-native.tsv | 位序：剪切、复制、粘贴、删除、全选、取消全选。1 为可用；两端初始粘贴均不可用。 编辑菜单混选复制后粘贴两个未锁定副本，剪切或删除同时移除两层，撤销恢复原锁定状态。原生拒绝三项操作并保留旧剪贴板。见 evidence/mixed-edits-official.tsv 和 evidence/mixed-edits-native.tsv 混选移动、对齐、调层另见 evidence/mixed-layout-official.tsv 和 evidence/mixed-layout-native.tsv
+LAYOUT-HISTORY | 改选与跨组连续撤销 | PARTIAL | E4/E4 | evidence/history-official.tsv | evidence/history-native.tsv |
 POINTER-EXCHANGE | 双选右键交换位置 | PARTIAL | E3/E3 | evidence/exchange-official.tsv | evidence/exchange-native.txt |
 POINTER-REPLACE | 右键替换组件实例 | PARTIAL | E3/E3 | evidence/replace-official.tsv | evidence/replace-native.txt |
 POINTER-REPLACE-PACKAGE | 替换元件时切换包引用 | PARTIAL | E3/E3 | evidence/replace-official.tsv | evidence/replace-native.txt |

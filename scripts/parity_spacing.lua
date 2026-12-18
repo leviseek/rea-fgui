@@ -28,10 +28,15 @@ later(function()
                 local o=root:GetChildAt(j)
                 items[#items+1]=string.format('%s:%g,%g:%g,%g',o.id,o.x,o.y,o.width,o.height)
             end
-            if BOUNDS then
+            if BOUNDS or HISTORY then
                 local ids={}
                 local sel=doc:GetSelection()
                 for j=0,sel.Count-1 do ids[#ids+1]=sel[j].id end
+                if HISTORY then
+                    log(step,table.concat(items,';'),doc.isModified,doc.history:CanUndo(),doc.history:CanRedo(),
+                        #ids>0 and table.concat(ids) or '-',doc.openedGroup and doc.openedGroup.id or '-')
+                    return
+                end
                 log(step,table.concat(items,';'),doc.isModified,doc.history:CanUndo(),table.concat(ids))
             else
                 log(step,table.concat(items,';'),doc.isModified,doc.history:CanUndo())
@@ -44,6 +49,49 @@ later(function()
             orders={'cadb','dbac','cdba','dacb','cb','da','cadb'}
         end
         local swaps={'ac','ca','cad','dac','acd','cadb','dbac','a'}
+        if FOLLOW_UP then
+            orders={'cadb','cdba'}
+            swaps={'ca','dac','cadb','dbac'}
+        end
+        local function clickSize(action)
+            local btn=assert(bar:GetChild(buttons[action]))
+            assert(btn.visible and not btn.grayed,action)
+            btn.displayObject:BubbleEvent('onClick',mouseEvent(btn:LocalToGlobal(CS.UnityEngine.Vector2(10,10)),0))
+        end
+        if HISTORY then
+            local steps={
+                'pick-cab','width','pick-b','undo','pick-a','redo',
+                'pick-bc','height','open','pick-xyz','width','pick-y','undo','redo',
+                'close','pick-c','undo','undo','undo','redo','redo','redo',
+                'undo','undo','undo',
+            }
+            for _,pick in ipairs({'a','b','c','ab','bc','g'}) do
+                for _,step in ipairs({'pick-cab','width','pick-'..pick,'undo'}) do
+                    steps[#steps+1]=step
+                end
+            end
+            local function run(i)
+                local action=steps[i]
+                if not action then log('PASS') CS.UnityEngine.Application.Quit() return end
+                local order=action:match('^pick%-(.+)$')
+                if order then
+                    doc:UnselectAll()
+                    for id in order:gmatch('.') do doc:SelectObject(assert(root:GetChildById(id)),false,false) end
+                elseif action=='open' then doc:OpenGroup(assert(root:GetChildById('g')))
+                elseif action=='close' then doc:CloseGroup(1)
+                elseif action=='undo' then assert(doc.history:Undo(),i)
+                elseif action=='redo' then assert(doc.history:Redo(),i)
+                else clickSize(action) end
+                local function nextStep()
+                    if action=='close' then assert(not doc.openedGroup,'group still open') end
+                    snapshot(i..'-'..action)
+                    run(i+1)
+                end
+                if buttons[action] then later(function() later(nextStep) end) else later(nextStep) end
+            end
+            run(1)
+            return
+        end
         local function advance(i)
             local order=orders[math.floor((i-1)/#actions)+1]
             local action=actions[(i-1)%#actions+1]
@@ -66,7 +114,28 @@ later(function()
                     snapshot(label)
                     if doc.history:CanUndo() then assert(doc.history:Undo(),label)
                     else assert(action=='exchange' and #order~=2,label) end
-                    later(function() snapshot('after-'..label) advance(i+1) end)
+                    later(function()
+                        snapshot('after-'..label)
+                        if not FOLLOW_UP then advance(i+1) return end
+                        assert(doc.history:Redo(),label)
+                        later(function()
+                            snapshot('redo-'..label)
+                            assert(doc.history:Undo(),label)
+                            later(function()
+                                snapshot('undo2-'..label)
+                                clickSize(action=='width' and 'height' or 'width')
+                                local function finish(tries)
+                                    later(function()
+                                        if not doc.history:CanUndo() and tries>0 then finish(tries-1) return end
+                                        snapshot('next-'..label)
+                                        assert(doc.history:Undo(),label)
+                                        later(function() snapshot('end-'..label) advance(i+1) end)
+                                    end)
+                                end
+                                finish(5)
+                            end)
+                        end)
+                    end)
                 end)
             end
             later(function()
@@ -88,9 +157,7 @@ later(function()
                     end)
                     return
                 end
-                local btn=assert(bar:GetChild(buttons[action]))
-                assert(btn.visible and not btn.grayed,label)
-                btn.displayObject:BubbleEvent('onClick',mouseEvent(btn:LocalToGlobal(CS.UnityEngine.Vector2(10,10)),0))
+                clickSize(action)
                 if action=='width' or action=='height' then settle(5) return end
                 later(function()
                     local box=App.groot:GetChildAt(App.groot.numChildren-1)

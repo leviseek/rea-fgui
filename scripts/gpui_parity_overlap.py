@@ -287,6 +287,76 @@ def verify_bounds(rows):
     return native
 
 
+HISTORY_PANEL = '''<component size="320,180"><displayList>
+<graph id="a" name="a" xy="9,6" size="23,16" type="rect"/>
+<graph id="b" name="b" xy="152,94" size="27,19" type="rect"/>
+<graph id="c" name="c" xy="85,28" size="35,21" type="rect"/>
+<graph id="x" name="x" group="g" xy="200,10" size="20,16" type="rect"/>
+<graph id="y" name="y" group="g" xy="230,40" size="14,19" type="rect"/>
+<graph id="z" name="z" group="g" xy="260,70" size="12,10" type="rect"/>
+<group id="g" name="g" xy="200,10" size="72,70"/>
+</displayList></component>'''
+
+
+def verify_history(rows):
+    """Check ordered selection, history flags and geometry at every operation."""
+    steps = ('pick-cab width pick-b undo pick-a redo pick-bc height open pick-xyz width '
+             'pick-y undo redo close pick-c undo undo undo redo redo redo undo undo undo').split()
+    for pick in ('a','b','c','ab','bc','g'):
+        steps.extend(('pick-cab','width','pick-'+pick,'undo'))
+    if len(rows) != len(steps)+2 or rows[0] != 'version\t6.1.4' or rows[-1] != 'PASS':
+        raise ValueError('incomplete history probe')
+    native = []
+    depth = redo = 0
+    for i, action in enumerate(steps, 1):
+        label, geometry, dirty, can_undo, can_redo, ids, group = rows[i].split('\t')
+        if action in ('width','height'):
+            depth, redo = depth+1, 0
+        elif action == 'undo':
+            depth, redo = depth-1, redo+1
+        elif action == 'redo':
+            depth, redo = depth+1, redo-1
+        flags = tuple(str(n>0).lower() for n in (depth, depth, redo))
+        if (label != f'{i}-{action}' or (dirty, can_undo, can_redo) != flags or
+                group != ('g' if 9 <= i <= 14 else '-') or
+                (action.startswith('pick-') and ids != action[5:])):
+            raise ValueError('review history step '+label)
+        # Native auto bounds are live; the official group updates at close.
+        row = rows[i]
+        if i in (11,12,14):
+            if not geometry.endswith('g:200,10:72,70'):
+                raise ValueError('review open group bounds')
+            row = row.replace('g:200,10:72,70','g:200,10:80,70')
+        native.append('sequence\t'+row)
+    return native
+
+
+def verify_follow_up(rows):
+    """Check the exact sequence before comparing the snapshots with native replay."""
+    if rows[0] != 'version\t6.1.4' or rows[-1] != 'PASS':
+        raise ValueError('incomplete follow-up probe')
+    snapshots = [row for row in rows[1:-1] if not row.startswith('menu\t')]
+    labels = ['cadb-width','cadb-height','cdba-width','cdba-height',
+              'ca-exchange','dac-exchange','cadb-exchange','dbac-exchange']
+    phases = ('before-', '', 'after-', 'redo-', 'undo2-', 'next-', 'end-')
+    if [s.split('\t')[0] for s in snapshots] != [p+k for k in labels for p in phases]:
+        raise ValueError('unexpected follow-up sequence')
+    for i, label in enumerate(labels):
+        order, action = label.split('-')
+        exchange = action == 'exchange'
+        undo = ''.join(sorted(order)) if exchange else order[0] + order[:0:-1]
+        redo = undo[::-1] if exchange else order
+        expected = [order, order, undo, redo, undo, undo, undo[0] + undo[:0:-1]]
+        case = [s.split('\t') for s in snapshots[i*7:i*7+7]]
+        for j, (_, geometry, dirty, history, selection) in enumerate(case):
+            flag = 'true' if j % 2 else 'false'
+            if (dirty, history, selection) != (flag, flag, expected[j]):
+                raise ValueError(f'review history or order: {label} {phases[j]}')
+            if j != 5 and geometry != case[j % 2][1]:
+                raise ValueError(f'review restored geometry: {label} {phases[j]}')
+    return ['follow\t'+row for row in snapshots]
+
+
 def verify_spacing(rows):
     """Check both selection orders, the dialog before confirmation, final geometry and undo."""
     baseline = 'a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12'
@@ -372,6 +442,8 @@ def main():
     parser.add_argument('--exe', type=Path, default=Path('C:/dev/FairyGUI-Editor/FairyGUI-Editor.exe'))
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--table', choices=('regular', 'touching'), help='table dialog and row packing')
+    mode.add_argument('--history', action='store_true', help='reselection, multiple undo and group scope')
+    mode.add_argument('--follow-up', action='store_true', help='equalize immediately after undo/redo')
     mode.add_argument('--bounds', action='store_true', help='exchange and restricted dimensions')
     mode.add_argument('--spacing', action='store_true', help='same size and row/column spacing dialog')
     mode.add_argument('--triple', action='store_true', help='three-way alignment and layer boundaries')
@@ -395,7 +467,9 @@ def main():
     xml = PLAIN_PANEL if args.layout else GROUP_PANEL if args.groups else PANEL
     if args.table:
         xml = TABLE_TOUCHING if args.table == 'touching' else TABLE_PANEL
-    elif args.bounds:
+    elif args.history:
+        xml = HISTORY_PANEL
+    elif args.bounds or args.follow_up:
         xml = BOUNDS_PANEL
     elif args.spacing:
         xml = SPACING_PANEL
@@ -415,9 +489,11 @@ def main():
     if args.table:
         probe = 'parity_table.lua'
         code += 'local TOUCHING=' + str(args.table == 'touching').lower() + '\n'
-    elif args.spacing or args.bounds:
+    elif args.spacing or args.bounds or args.follow_up or args.history:
         probe = 'parity_spacing.lua'
-        code += 'local BOUNDS=' + str(args.bounds).lower() + '\n'
+        code += 'local HISTORY=' + str(args.history).lower() + '\n'
+        code += 'local BOUNDS=' + str(args.bounds or args.follow_up).lower() + '\n'
+        code += 'local FOLLOW_UP=' + str(args.follow_up).lower() + '\n'
     elif args.mixed_edits:
         probe = 'parity_mixed_edits.lua'
     elif args.mixed_layout or args.layout or args.triple:
@@ -432,7 +508,7 @@ def main():
     code += (ROOT / 'scripts' / probe).read_text(encoding='utf-8')
     (dest / 'main.lua').write_text(code, encoding='utf-8')
     proc = subprocess.Popen([args.exe, fairy, '-logFile', work / 'editor.log'])
-    if proc.wait(timeout=40 if args.triple or args.bounds else 26):
+    if proc.wait(timeout=40 if args.triple or args.bounds or args.follow_up else 26):
         raise RuntimeError('editor failed')
     rows = output.read_text(encoding='utf-8-sig').splitlines()
     print('\n'.join(rows[-20:]))
@@ -440,6 +516,12 @@ def main():
         raise ValueError('fixture changed')
     if args.table:
         verify_table(rows, args.table == 'touching')
+        return
+    if args.history:
+        verify_history(rows)
+        return
+    if args.follow_up:
+        verify_follow_up(rows)
         return
     if args.bounds:
         verify_bounds(rows)

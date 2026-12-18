@@ -38,7 +38,7 @@
 {"id":"SHORTCUT-SITES-468c0797abc605","source":"desktop/stage/batch_rename.rs","line":205,"symbol":"panel","expression":"this.finish_batch_rename(e.keystroke.key == \"enter\", w, cx);"}
 {"id":"SHORTCUT-SITES-bbbd63a96796b6","source":"desktop/stage/colors/batch/sources.rs","line":168,"symbol":"source_line","expression":"format!(\"{name} [{}] · {}\", el.id, item.change.key),"}
 {"id":"SHORTCUT-SITES-f32581650a9a7c","source":"desktop/stage/colors/batch/viewport/probe.rs","line":66,"symbol":"jump_region","expression":"if key.key != \"tab\" || m.control || m.alt || m.platform || self.viewport.drag.is_some() {"}
-{"id":"SHORTCUT-SITES-6a84e4a47546cc","source":"desktop/stage/colors/batch.rs","line":675,"symbol":"batch_skin_view","expression":"} else if e.keystroke.key == \"escape\" {"}
+{"id":"SHORTCUT-SITES-6a84e4a47546cc","source":"desktop/stage/colors/batch.rs","line":680,"symbol":"batch_skin_view","expression":"} else if e.keystroke.key == \"escape\" {"}
 {"id":"SHORTCUT-SITES-9db802af31ec80","source":"desktop/stage/colors/library/exceptions.rs","line":456,"symbol":"panel","expression":"if e.keystroke.key == \"escape\" {"}
 {"id":"SHORTCUT-SITES-8ef7cc6533c48e","source":"desktop/stage/colors/library/transfer.rs","line":402,"symbol":"panel","expression":"if e.keystroke.key == \"escape\" {"}
 {"id":"SHORTCUT-SITES-849384a43a3e56","source":"desktop/stage/colors/library.rs","line":243,"symbol":"panel","expression":"if !e.is_held && e.keystroke.key == \"escape\" {"}

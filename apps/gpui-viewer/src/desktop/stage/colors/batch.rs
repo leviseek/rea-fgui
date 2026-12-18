@@ -168,7 +168,12 @@ impl Plan {
     }
     fn changes(&self) -> usize {
         self.chosen()
-            .map(|(tab, _)| self.prepared.tabs[tab].undo.last().map_or(0, Vec::len))
+            .map(|(tab, _)| {
+                self.prepared.tabs[tab]
+                    .undo
+                    .last()
+                    .map_or(0, |step| step.commands.len())
+            })
             .sum()
     }
     fn release(&mut self, w: &mut Window, cx: &mut Context<Editor>) {

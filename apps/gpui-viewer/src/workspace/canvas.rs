@@ -625,8 +625,33 @@ impl Workspace {
             _ => return Err("无效的排版方式".into()),
         }
         if !commands.is_empty() {
-            self.apply_transform(start, commands)?;
+            // Equalizing preserves the reference and undoes the remaining targets in reverse.
+            let mut order = LayoutSelection {
+                group: doc.opened_group().map(str::to_owned),
+                ids: doc
+                    .selection_order
+                    .iter()
+                    .map(|&row| doc.elements[row].id.clone())
+                    .collect(),
+                keep_first: true,
+            };
+            order.reverse();
+            self.apply_layout_history(start, commands, order)?;
         }
+        Ok(())
+    }
+    fn apply_layout_history(
+        &mut self,
+        start: &MoveStart,
+        commands: Vec<Command>,
+        order: LayoutSelection,
+    ) -> Result<(), String> {
+        self.apply_transform(start, commands)?;
+        self.tabs[self.active]
+            .undo
+            .last_mut()
+            .expect("successful transform creates an undo step")
+            .selection = Some(order);
         Ok(())
     }
     pub fn initial_gap(&self, hits: &fgui_render::HitMap, axis: usize) -> Option<i32> {
@@ -809,7 +834,13 @@ impl Workspace {
             return Ok(());
         }
         let start = self.active_move()?;
-        self.apply_transform(&start, commands)
+        // Exchange undo selects in display order, including the stationary middle item.
+        let order = LayoutSelection {
+            group: self.tabs[self.active].opened_group().map(str::to_owned),
+            ids: targets.into_iter().map(|target| target.id).collect(),
+            keep_first: false,
+        };
+        self.apply_layout_history(&start, commands, order)
     }
     pub fn can_copy_selection(&self) -> bool {
         self.doc().is_some_and(|doc| {

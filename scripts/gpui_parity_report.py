@@ -934,7 +934,22 @@ P05:28=发布当前包 208=仅发布定义'''
             gap='未锁定双选正反顺序均一致；混选锁定对象保留拒绝操作的安全差异',
             notes='普通双选见 evidence/layout-forward.tsv、evidence/layout-reverse.tsv、'+plain_native+'。三选见 '+triple_ref+'、'+triple_native+'。以首选对象对齐，居中坐标向零取整；单步触边整组不动，置顶置底仍可收拢间隔。')
     menu_state['notes']+=' 混选移动、对齐、调层另见 '+layout_ref+' 和 '+layout_native
-    from gpui_parity_overlap import verify_bounds, verify_spacing
+    from gpui_parity_overlap import verify_bounds, verify_spacing, verify_follow_up, verify_history
+    history_ref='evidence/history-official.tsv'
+    history_native='evidence/history-native.tsv'
+    if verify_history(read(OUT/history_ref).splitlines()) != read(OUT/history_native).splitlines():
+        raise ValueError('review group scope and multi-step undo/redo')
+    atom('LAYOUT-HISTORY','F06','改选与跨组连续撤销','同宽、同高与文档历史',history_ref,
+         '运行 gpui_parity_overlap.py --history 和 history_reselection_and_groups',
+         '逐步核对几何、选中顺序、当前组、脏标记及撤销重做状态',
+         '49 步选区、当前组、历史状态及成员几何一致；关闭组后保留外部选区',
+         '组内第 11、12、14 步原生组宽实时为 80，官方暂为 72，关组后均为 80',
+         source(ws+'.rs','pub fn history('),'PARTIAL','P1','E4','E4','history_reselection_and_groups')
+    tables['features'][-1].update(native_evidence=history_native,native_entry='Workspace::history')
+    follow_ref='evidence/follow-up-official.tsv'
+    follow_native='evidence/follow-up-native.tsv'
+    if verify_follow_up(read(OUT/follow_ref).splitlines())!=read(OUT/follow_native).splitlines():
+        raise ValueError('review selection order and subsequent layout after undo/redo')
     bounds_ref='evidence/bounds-official.tsv'
     bounds_native='evidence/bounds-native.tsv'
     if verify_bounds(read(OUT/bounds_ref).splitlines())!=read(OUT/bounds_native).splitlines():
@@ -970,8 +985,13 @@ P05:28=发布当前包 208=仅发布定义'''
         expected='按显示列表顺序反转所选对象的位置，不改尺寸、层级及未选对象',
         actual='双选到四选的 7 组坐标、尺寸及一次撤销一致，单选均不修改',
         acceptance='普通矩形，正反序、非连续、奇偶数选区、单选',
-        gap='单选官方可点但无修改，原生置灰；不比较撤销后的选中顺序',
+        gap='单选官方可点但无修改，原生置灰；撤销顺序另验四组普通矩形',
         notes='原生工作区回放；双选菜单实点和重开见 POINTER-EXCHANGE。')
+    for item in tables['features']:
+        if item['id'] in ('CMD-370','CMD-371','CMD-382'):
+            item['notes']+=' 连续操作及撤销顺序见 '+follow_ref+' 和 '+follow_native+'。'
+            item['test_refs']+='; follow_up_after_layout_history'
+            item['steps']+='；另运行 --follow-up'
     atom('ARRAY-COPY','C08','阵列复制','所测画布右键菜单无对应项',bounds_ref,
          '运行 array_copy_ 测试，核对行列、负间距、整组复制和撤销',
          '原件占首格，副本独立引用，按选区外框推进',

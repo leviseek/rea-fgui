@@ -108,8 +108,16 @@ impl Session<'_> {
                 doc.redo = before.original.redo;
             } else {
                 // Each individual inverse is already in undo order. Reverse only the steps.
-                let inverse = doc.undo.drain(..).rev().flatten().collect();
-                before.original.undo.push(inverse);
+                let commands = doc
+                    .undo
+                    .drain(..)
+                    .rev()
+                    .flat_map(|step| step.commands)
+                    .collect();
+                before.original.undo.push(super::HistoryStep {
+                    commands,
+                    selection: None,
+                });
             }
             doc.undo = before.original.undo;
         }

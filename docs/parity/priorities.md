@@ -64,7 +64,7 @@ P1 | DIFFERENT | CMD-368 | 上下居中对齐 | 未锁定双选正反顺序均�
 P1 | DIFFERENT | CMD-369 | 下对齐 | 未锁定双选正反顺序均一致；混选锁定对象保留拒绝操作的安全差异
 P1 | MATCH | CMD-370 | 相同宽度 | 只对比未锁定矩形的排版结果及撤销，不外推其他入口、输入范围或弹窗外观
 P1 | MATCH | CMD-371 | 相同高度 | 只对比未锁定矩形的排版结果及撤销，不外推其他入口、输入范围或弹窗外观
-P1 | PARTIAL | CMD-382 | 交换位置 | 单选官方可点但无修改，原生置灰；不比较撤销后的选中顺序
+P1 | PARTIAL | CMD-382 | 交换位置 | 单选官方可点但无修改，原生置灰；撤销顺序另验四组普通矩形
 P1 | MATCH | CMD-436 | 均匀行距 | 只对比未锁定矩形的排版结果及撤销，不外推其他入口、输入范围或弹窗外观
 P1 | PARTIAL | CMD-5 | 全选 | 编辑菜单与原生工作区样本一致，未核对官方键盘焦点和其他选区
 P1 | DIFFERENT | CMD-6 | 移至顶层 | 未锁定双选正反顺序均一致；混选锁定对象保留拒绝操作的安全差异
@@ -74,6 +74,7 @@ P1 | DIFFERENT | CMD-9 | 移至底层 | 未锁定双选正反顺序均一致；�
 P1 | DIFFERENT | DOC-INIT | 首次打开的默认选区 | 仅对比该样本的查询值；不推断其他状态
 P1 | MATCH | DOC-SELECT | SelectObject 单选字号对象 | 仅对比该样本的查询值；不推断其他状态
 P1 | DIFFERENT | FLOW-T06-01 | 混合帧率第二子实例逐帧坐标 | 四个采样点相差 1px；SDK 与 TestView 分开判定
+P1 | PARTIAL | LAYOUT-HISTORY | 改选与跨组连续撤销 | 组内第 11、12、14 步原生组宽实时为 80，官方暂为 72，关组后均为 80
 P1 | MATCH | MENU-assets | GetSubMenu(assets) | 官方 Invoke 与原生 click；未核对鼠标入口或卸载后菜单外观
 P1 | MATCH | MENU-assets-ADD | 注册资源命令 | 官方 Invoke 与原生 click；未核对鼠标入口或卸载后菜单外观
 P1 | MATCH | MENU-assets-ARG | 菜单回调参数 | 官方 Invoke 与原生 click；未核对鼠标入口或卸载后菜单外观

@@ -1,3 +1,10 @@
+## P0 复验（b10b8c8 工作区）
+
+- 跨包删除保护：将全新隔离副本放在 out 下，根目录带 probe.tsv，REA_PARITY_REFS 指向该副本，执行 parity_cross_refs_probe -- --ignored --nocapture。调用前后递归比较 assets 下文件的相对路径和 SHA-256。
+- 重跑 `python scripts/gpui_parity_save.py` 五种隔离场景。官方仍用 save.tsv 和 save-delayed.tsv；直接 API、双进程交互、文件菜单分别判定。窗口用例按下文配置 FGUI_UI、REA_PARITY_POINTER，运行 pointer_menu_window 与 native_canvas_window；单关只断言确认出现，未点击取消。
+- 发布按下文分别采集 Basic、Builder 索引、Builder 名称。此次沿用未改写的官方完整和仅定义副本，在新目录用相同源文件重跑 parity_basic_publish_probe。两套 check 脚本除类清单、成员和重数外，逐模式校验 Binder 注册顺序。不得混入 delayed 或 rename 副本。
+- [发布基准](evidence/p0-artifacts.tsv) 记录官方定义字节或按行解码的 RGBA8 的 SHA-256。CocosCreator 参考目录见 ../gpui-editor-parity.md 的 P05，运行 p1_official_ui_packages -- --ignored --nocapture；断言存在非方形旋转切片，完整/仅定义、单包/全部包都对照文件。合并用 p1_branch_matches_official_definition_and_atlas，独立用 cargo test --locked --offline -p fgui-publish --test branch_publish -- --test-threads=1。分支基准来自 crates/fgui-publish/tests/fixtures/{branch,branch2}/golden，独立模式只核对定义，未核对独立图集或 SDK；以上复用历史官方文件，未重新采集编辑器版本。
+
 # 采集与复验
 
 ## 资源与检查器（9a28c39）
@@ -82,8 +89,8 @@ E0 为候选假设；E1 为静态线索或声明；E2 为实现路径；E3 为�
 ## a742238 续查：保存、发布和改名
 
 - 在 Windows 仓库根分别执行 `python scripts/gpui_parity_probe.py --save same`，将模式换为 split、all、locked 重跑。只在隔离副本中写盘。打开两个标签，延迟 0.8 秒修改首个文本对象，外部写入或锁定第二个文件后同回调调用保存。锁定模式使用 FileShare.Read。先记录结果再清除未保存标记退出。官方行依次为对象、脏标记、内存文本和 x、磁盘文本和 xy。一次早期单文档探针已完成采样但退出超时，清理未保存标记后新副本重跑通过。
-- `python scripts/gpui_parity_save.py` 独立复制四份，原生 Workspace 调用 flush_tabs；Python 解析每一步 XML 快照并比较原始字节。原生行是场景、步骤、对象、脏标记、内存文本和 xy、磁盘文本和 xy。cancel 为未提交字段选择，非 GUI 点取消。合并后 retry 写盘，undo / redo 只改内存；reopen 从磁盘新建工作区。对照 [save.tsv](evidence/save.tsv)。另执行 `cargo test --offline --locked -p fgui-model --lib batch_preserves_late`。
-- 仍按下节运行发布与验收脚本。当前基线额外要求两套 40 个 C# 文件正文（忽略首部生成注释、空行和行首尾空白）；Binder 注册按集合及重数核对，顺序单独记录。原生生成位置固定为本次输出 code/<包>，不自动同步外部路径。再用 `python scripts/gpui_parity_publish.py --rename` 新建一组，运行 `python scripts/gpui_parity_rename_check.py out/<本次目录>` 对照 [rename.json](evidence/rename.json)。两套采集不能混用；改名模式会改变官方最终目录。SDK 编译、运行与注册顺序未作等同判断。
+- `python scripts/gpui_parity_save.py` 独立复制五份（含 delayed），原生 Workspace 调用 flush_tabs；Python 解析每一步 XML 快照并比较原始字节。原生行是场景、步骤、对象、脏标记、内存文本和 xy、磁盘文本和 xy。cancel 为未提交字段选择，非 GUI 点取消。合并后 retry 写盘，undo / redo 只改内存；reopen 从磁盘新建工作区。对照 [save.tsv](evidence/save.tsv)。另执行 `cargo test --offline --locked -p fgui-model --lib batch_preserves_late`。
+- 仍按下节运行发布与验收脚本。当前基线额外要求两套 40 个 C# 文件正文（忽略首部生成注释、空行和行首尾空白）；Binder 注册按集合、重数和顺序核对。原生生成位置固定为本次输出 code/<包>，不自动同步外部路径。再用 `python scripts/gpui_parity_publish.py --rename` 新建一组，运行 `python scripts/gpui_parity_rename_check.py out/<本次目录>` 对照 [rename.json](evidence/rename.json)。两套采集不能混用；改名模式会改变官方最终目录。SDK 编译、运行与注册顺序未作等同判断。
 
 ## 75f2106 续查：发布和资源菜单
 

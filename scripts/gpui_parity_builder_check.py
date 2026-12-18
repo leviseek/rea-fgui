@@ -50,6 +50,8 @@ def check(root, by_name):
     for label, folder in [('official_full', a), ('official_desc', root/'official'),
                           ('native_full', b), ('native_desc', native/'samples/desc')]:
         cs, regs = inspect(folder)
+        if regs != order:
+            raise ValueError(f'{label}: different Binder order')
         if cs != reference:
             raise ValueError(f'{label}: different C# bodies')
         report[label] = dict(files=len(cs), binder_order_equal=regs == order,

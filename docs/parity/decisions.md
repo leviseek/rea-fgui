@@ -30,7 +30,10 @@ CTL-SWAP | FController:SwapPage | MISSING | E1/E2 | PLUGIN-API-76567f14c0cf47 | 
 CTL-ADD | FController:AddPageAt | MISSING | E1/E2 | PLUGIN-API-33af3113212992 | crates/plugin-host/src/editor.lua:46 | 状态仅针对所列操作和证据范围
 FLOW-T06-01 | 混合帧率第二子实例逐帧坐标 | DIFFERENT | E3/E3 | evidence/strict.md | crates/fgui-render/tests/nested_testview.rs:174 | 状态仅针对所列操作和证据范围
 FLOW-P05-01 | Unity 发布时比较定义字节 | MATCH | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；Basic_fui.bytes，52516 B，SHA-256
+FLOW-P05-02 | CocosCreator 发布旋转图集比较 RGBA | MATCH | E4/E4 | evidence/p0-artifacts.tsv | evidence/p0-artifacts.tsv | 沿用官方产物，原生重跑；见 methodology.md
 FLOW-P05-03 | 仅发布定义时核对旧图集时间戳 | MATCH | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；仅检查上一次完整输出，目录策略另计
+FLOW-P06-01 | 合并分支发布核对覆盖优先级 | MATCH | E4/E4 | evidence/p0-artifacts.tsv | evidence/p0-artifacts.tsv | 沿用官方产物，原生重跑；见 methodology.md
+FLOW-P06-02 | 独立分支发布检查主干引用 | BACKEND_ONLY | E4/E4 | evidence/p0-artifacts.tsv | evidence/p0-artifacts.tsv | 仅底层定义对比，未计为编辑器 MATCH
 FLOW-P07-01 | 启用代码生成并核对输出文件与类名 | MATCH | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；逐类正文及注册集合；不含注册顺序、SDK 编译和运行时
 FLOW-P07-02 | 修改组件名后检查旧代码处理策略 | DIFFERENT | E4/E4 | evidence/rename.json | evidence/rename.json | 仅 Unity Basic 发布产物；XYInput → XYRenamed；不可叠加复制
 PAIR-COUNT | 子项数 | MATCH | E4/E4 | evidence/official.tsv | evidence/native.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
@@ -71,7 +74,7 @@ PUB-CS-CONTROLLER | 控制器索引 | MATCH | E4/E4 | evidence/publish.json | ev
 PUB-CS-CHILD | 跳过匿名成员后保留子项索引 | MATCH | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；逐类正文及注册集合；不含注册顺序、SDK 编译和运行时
 PUB-CS-BINDER | Binder 注册完整性 | MATCH | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；逐类正文及注册集合；不含注册顺序、SDK 编译和运行时
 PUB-CS-DESC | 仅定义模式重生成代码 | DIFFERENT | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；逐类正文及注册集合；不含注册顺序、SDK 编译和运行时
-PUB-CS-ORDER | Binder 注册顺序 | DIFFERENT | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；不推断运行时影响
+PUB-CS-ORDER | Binder 注册顺序 | MATCH | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；Basic 39 项，完整与仅定义均逐行一致；未验运行时
 PUB-RENAME-URL | 改名后 URL | MATCH | E4/E4 | evidence/rename.json | evidence/rename.json | 仅 Unity Basic 发布产物；仅 Basic 同包改名；不代表跨包移动
 PUB-RENAME-HASH | 改名后定义 SHA-256 | MATCH | E4/E4 | evidence/rename.json | evidence/rename.json | 仅 Unity Basic 发布产物；仅 Basic 同包改名；不代表跨包移动
 REF-CROSS-SRC | 反查跨包 src | MATCH | E4/E4 | evidence/cross-refs.tsv | evidence/cross-refs.tsv | 仅验证 n72 关联方向；其余 14 项按 XML 校验

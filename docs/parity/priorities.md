@@ -3,15 +3,18 @@
 优先级 | 状态 | ID | 验收动作 | 差异或阻塞
 --- | --- | --- | --- | ---
 P0 | MATCH | FLOW-P05-01 | Unity 发布时比较定义字节 | Basic_fui.bytes，52516 B，SHA-256
+P0 | MATCH | FLOW-P05-02 | CocosCreator 发布旋转图集比较 RGBA | 非方形旋转切片 Basic 23、Builder 120；不含运行时
 P0 | MATCH | FLOW-P05-03 | 仅发布定义时核对旧图集时间戳 | 仅检查上一次完整输出，目录策略另计
+P0 | MATCH | FLOW-P06-01 | 合并分支发布核对覆盖优先级 | 仅 dev 单分支同名覆盖；未验 SDK 取图
+P0 | BACKEND_ONLY | FLOW-P06-02 | 独立分支发布检查主干引用 | GPUI 无独立分支发布入口；尚未验证 SDK 加载
 P0 | MATCH | FLOW-P07-01 | 启用代码生成并核对输出文件与类名 | 逐类正文及注册集合；不含注册顺序、SDK 编译和运行时
 P0 | DIFFERENT | FLOW-P07-02 | 修改组件名后检查旧代码处理策略 | XYInput → XYRenamed；不可叠加复制
 P0 | DIFFERENT | PUB-ATLAS-PNG | PNG 文件字节 | 仅文件编码不同，不推断像素损失
 P0 | MATCH | PUB-ATLAS-RGBA | 完整图集 RGBA 摘要 | 1024×512，PNG 解码后逐通道 SHA-256
-P0 | MATCH | PUB-BUILDER-ATLAS | 多图集像素 | 仅发布产物；Binder 注册顺序不同
-P0 | MATCH | PUB-BUILDER-CROSS | 跨包扩展类型 | 仅发布产物；Binder 注册顺序不同
-P0 | MATCH | PUB-BUILDER-NAME | 按名字绑定 | 仅发布产物；Binder 注册顺序不同
-P0 | MATCH | PUB-BUILDER-SUFFIX | 控制器与子项重名 | 仅发布产物；Binder 注册顺序不同
+P0 | MATCH | PUB-BUILDER-ATLAS | 多图集像素 | 仅发布产物；179 项 Binder 注册顺序一致
+P0 | MATCH | PUB-BUILDER-CROSS | 跨包扩展类型 | 仅发布产物；179 项 Binder 注册顺序一致
+P0 | MATCH | PUB-BUILDER-NAME | 按名字绑定 | 仅发布产物；179 项 Binder 注册顺序一致
+P0 | MATCH | PUB-BUILDER-SUFFIX | 控制器与子项重名 | 仅发布产物；179 项 Binder 注册顺序一致
 P0 | MATCH | PUB-CS-BASE | 扩展组件继承 | 逐类正文及注册集合；不含注册顺序、SDK 编译和运行时
 P0 | MATCH | PUB-CS-BINDER | Binder 注册完整性 | 逐类正文及注册集合；不含注册顺序、SDK 编译和运行时
 P0 | MATCH | PUB-CS-CHILD | 跳过匿名成员后保留子项索引 | 逐类正文及注册集合；不含注册顺序、SDK 编译和运行时
@@ -19,7 +22,7 @@ P0 | MATCH | PUB-CS-CONTROLLER | 控制器索引 | 逐类正文及注册集合�
 P0 | DIFFERENT | PUB-CS-DESC | 仅定义模式重生成代码 | 逐类正文及注册集合；不含注册顺序、SDK 编译和运行时
 P0 | MATCH | PUB-CS-FACTORY | 组件创建工厂 | 逐类正文及注册集合；不含注册顺序、SDK 编译和运行时
 P0 | MATCH | PUB-CS-NS | 命名空间 | 逐类正文及注册集合；不含注册顺序、SDK 编译和运行时
-P0 | DIFFERENT | PUB-CS-ORDER | Binder 注册顺序 | 不推断运行时影响
+P0 | MATCH | PUB-CS-ORDER | Binder 注册顺序 | Basic 39 项，完整与仅定义均逐行一致；未验运行时
 P0 | MATCH | PUB-CS-URL | 组件 URL | 逐类正文及注册集合；不含注册顺序、SDK 编译和运行时
 P0 | MATCH | PUB-DESC-BYTES | 仅定义发布字节 | 仅定义模式也与完整定义相同
 P0 | DIFFERENT | PUB-DESC-DIR | 仅定义发布目录策略 | 增量同步到已有目录需要另行处理
@@ -32,21 +35,18 @@ P0 | DIFFERENT | SAVE-API-DELAY | 外改 3 秒后直接保存 | 有意保护；�
 P0 | DIFFERENT | SAVE-API-LOCK | SaveAll 第二文件锁定 | 仅进程内直接保存；菜单、文件监听及取消按钮未验
 P0 | DIFFERENT | SAVE-API-SAME | Save 同字段 | 仅进程内直接保存；菜单、文件监听及取消按钮未验
 P0 | DIFFERENT | SAVE-API-SPLIT | Save 不同字段 | 仅进程内直接保存；菜单、文件监听及取消按钮未验
-P0 | UNKNOWN | CMD-13 | 关闭 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件
-P0 | UNKNOWN | CMD-14 | 关闭其他文档 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件
-P0 | UNKNOWN | CMD-15 | 关闭所有文档 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件
-P0 | UNKNOWN | CMD-25 | 删除 | 仅定位触发路径，需比对对象状态与副作用
-P0 | UNKNOWN | CMD-351 | 保存文档 | 仅定位触发路径，需比对对象状态与副作用
+P0 | UNKNOWN | CMD-13 | 关闭 | 官方已见菜单，待同状态执行并核实脏文档提示和取消
+P0 | UNKNOWN | CMD-14 | 关闭其他文档 | 官方已见菜单，待同状态执行并核实脏文档提示和取消
+P0 | UNKNOWN | CMD-15 | 关闭所有文档 | 官方已见菜单，待同状态执行并核实脏文档提示和取消
+P0 | UNKNOWN | CMD-25 | 删除 | 原生引用保护通过；待官方资源菜单删除、提示与还原对照
+P0 | UNKNOWN | CMD-351 | 保存文档 | 待官方菜单焦点、外改和取消对照
 P0 | UNKNOWN | CMD-352 | 保存所有文档 | 原生冲突样本已过；官方冲突策略、取消路径和真正写入阶段失败需独立复验
-P0 | UNKNOWN | CMD-353 | 关闭当前文档 | 仅定位触发路径，需比对对象状态与副作用
-P0 | UNKNOWN | CMD-428 | 关闭右侧文档 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件
-P0 | UNKNOWN | CMD-475 | 还原文件 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件
-P0 | UNKNOWN | FLOW-F08-01 | 两个进程依次改同一属性后保存，检查是否提示冲突 | 旧表仅作检索线索，待双端复验
-P0 | UNKNOWN | FLOW-F08-02 | 修改互不重叠字段后合并，检查是否保留双方改动 | 旧表仅作检索线索，待双端复验
-P0 | UNKNOWN | FLOW-F08-03 | 解决冲突后撤销一次，核对磁盘基线 | 旧表仅作检索线索，待双端复验
-P0 | UNKNOWN | FLOW-P05-02 | CocosCreator 发布旋转图集比较 RGBA | 旧表仅作检索线索，待双端复验
-P0 | UNKNOWN | FLOW-P06-01 | 合并分支发布核对覆盖优先级 | 旧表仅作检索线索，待双端复验
-P0 | UNKNOWN | FLOW-P06-02 | 独立分支发布检查主干引用 | 旧表仅作检索线索，待双端复验
+P0 | UNKNOWN | CMD-353 | 关闭当前文档 | 待官方主菜单保存、放弃和取消对照
+P0 | UNKNOWN | CMD-428 | 关闭右侧文档 | 官方已见菜单，待同状态执行并核实脏文档提示和取消
+P0 | UNKNOWN | CMD-475 | 还原文件 | 待核实官方还原文件入口与未提交输入确认行为
+P0 | UNKNOWN | FLOW-F08-01 | 两个进程依次改同一属性后保存，检查是否提示冲突 | 待双进程及官方提示实测
+P0 | UNKNOWN | FLOW-F08-02 | 修改互不重叠字段后合并，检查是否保留双方改动 | 官方直接保存覆盖坐标；显式合并入口未验
+P0 | UNKNOWN | FLOW-F08-03 | 解决冲突后撤销一次，核对磁盘基线 | 待官方解决冲突后同手势撤销
 P0 | UNKNOWN | PUB-SDK-RUNTIME | BindAll 后创建组件并逐成员回读 | 未找到 Unity.exe；未验实例化
 P1 | MISSING | BASIC-RENAME-SERIAL | 多选名称 # 自动编号 | 名称栏 # 语法未支持；Shift+F2 独立批量重命名已验，见 batch_rename_window
 P1 | DIFFERENT | DOC-INIT | 首次打开的默认选区 | 仅对比该样本的查询值；不推断其他状态

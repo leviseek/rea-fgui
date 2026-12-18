@@ -6601,6 +6601,44 @@ async fn pointer_menu_window(cx: &mut gpui::TestAppContext) {
         );
         println!("POINTER dirty close-all: {}", v.status);
     });
+    // A clean target must not allow closing a dirty sibling through Close Others.
+    let choose_tab = |cx: &mut gpui::VisualTestContext, id: &'static str, cmd: &'static str| {
+        let tab = cx.debug_bounds(id).unwrap();
+        right_at(cx, tab.center());
+        let item = cx.debug_bounds(cmd).unwrap();
+        cx.simulate_mouse_move(item.center(), None, Modifiers::default());
+        cx.simulate_click(item.center(), Modifiers::default());
+        closed(cx);
+    };
+    choose_tab(cx, "pointer-tab-au3n2s", "context-close-others");
+    editor.read_with(cx, |v, _| {
+        assert_eq!(v.ws.tabs.len(), left.len() + 2);
+        assert_eq!(
+            v.ws.doc().unwrap().elements[0].attrs["text"],
+            "unsaved-menu-test"
+        );
+    });
+    choose_tab(cx, "pointer-tab-pstgu6v", "context-close-others");
+    editor.read_with(cx, |v, cx| {
+        assert_eq!(v.ws.tabs.len(), 1);
+        assert_eq!(
+            v.ws.doc().unwrap().elements[0].attrs["text"],
+            "unsaved-menu-test"
+        );
+        assert!(v.dirty_tab(0, cx));
+    });
+    choose_tab(cx, "pointer-tab-pstgu6v", "context-close");
+    editor.update_in(cx, |v, _, cx| {
+        assert!(v.prompt.is_some());
+        v.prompt = None;
+        assert_eq!(v.ws.tabs.len(), 1);
+        v.ws.history(false).unwrap();
+        assert!(!v.dirty_tab(0, cx));
+        cx.notify();
+    });
+    cx.run_until_parked();
+    choose_tab(cx, "pointer-tab-pstgu6v", "context-close-all");
+    editor.read_with(cx, |v, _| assert!(v.ws.tabs.is_empty()));
 }
 
 #[gpui::test]

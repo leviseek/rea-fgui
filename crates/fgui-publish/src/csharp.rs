@@ -226,6 +226,8 @@ pub fn generate(root: &Path, dir: &str, out: &Path, package: &Package) -> Result
             members: members(&def, base, &settings, &package.id, &project, &mut external)?,
         });
     }
+    // FairyGUI registers components by resource ID, independently of package item order.
+    classes.sort_by(|a, b| a.id.cmp(&b.id));
     let types: HashMap<_, _> = classes
         .iter()
         .map(|c| {

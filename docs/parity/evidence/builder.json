@@ -29,12 +29,12 @@
     },
     "native_full": {
       "files": 180,
-      "binder_order_equal": false,
+      "binder_order_equal": true,
       "definition_sha256": "5a78747f5c87569a106d52d472062f6fb30f7edb9d08e1d26e7ff8c708d6789d"
     },
     "native_desc": {
       "files": 180,
-      "binder_order_equal": false,
+      "binder_order_equal": true,
       "definition_sha256": "5a78747f5c87569a106d52d472062f6fb30f7edb9d08e1d26e7ff8c708d6789d"
     },
     "atlases": {
@@ -196,12 +196,12 @@
     },
     "native_full": {
       "files": 180,
-      "binder_order_equal": false,
+      "binder_order_equal": true,
       "definition_sha256": "5a78747f5c87569a106d52d472062f6fb30f7edb9d08e1d26e7ff8c708d6789d"
     },
     "native_desc": {
       "files": 180,
-      "binder_order_equal": false,
+      "binder_order_equal": true,
       "definition_sha256": "5a78747f5c87569a106d52d472062f6fb30f7edb9d08e1d26e7ff8c708d6789d"
     },
     "atlases": {

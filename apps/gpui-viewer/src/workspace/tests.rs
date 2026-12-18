@@ -1805,6 +1805,8 @@ fn p1_official_ui_packages() {
     let project = std::path::PathBuf::from(std::env::var_os("FGUI_UI").unwrap());
     let reference = std::path::PathBuf::from(std::env::var_os("REA_P1_REFERENCE").unwrap());
     let tmp = tempfile::tempdir().unwrap();
+    // A non-square rotated sprite exercises the packed-vs-original width convention.
+    let mut rotated = 0;
     for full in [true, false] {
         let all = publish_all(&project, tmp.path(), full).unwrap();
         for pkg in ["Basic", "Builder"] {
@@ -1851,6 +1853,16 @@ fn p1_official_ui_packages() {
                     } else {
                         let a = fs::read(a).unwrap();
                         let b = fs::read(b).unwrap();
+                        if full && out == &all {
+                            let package = fgui_publish::decode::decode(&b).unwrap();
+                            let count = package
+                                .sprites
+                                .iter()
+                                .filter(|s| s.rotated && s.rect[2] != s.rect[3])
+                                .count();
+                            println!("{name}: {count} rotated non-square sprites");
+                            rotated += count;
+                        }
                         assert!(
                             a == b,
                             "{name}: {} vs {} bytes first diff {:?}",
@@ -1863,6 +1875,7 @@ fn p1_official_ui_packages() {
             }
         }
     }
+    assert!(rotated > 0, "canonical reference did not exercise rotation");
 }
 
 #[test]

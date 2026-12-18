@@ -1,3 +1,11 @@
+# P0 保存、标签与发布（b10b8c8 工作区）
+
+- [跨包删除](evidence/p0-refs-native.txt)：在新的隔离工程中，Builder/ImagePropsPanel.n72 对 Basic/p06b7x 的引用阻止移入回收站，assets 全量文件路径与 SHA-256 未变。官方资源菜单操作待验。
+- 本轮 26 项：PUB-CS-ORDER 修复；FLOW-P05-02、FLOW-P06-01 复核通过；FLOW-P06-02 仅底层可用。其余 9 项差异和 13 项待查保留原判定。
+- [Basic](evidence/publish.json) 39 项、[Builder](evidence/builder.json) 179 项按资源 ID 注册。重跑 3 组完整与仅定义发布，差异限于 6 个顺序标志转为通过。CocosCreator Basic/Builder 分别 23/120 个旋转非方形切片，两份定义和 8 张图集的 RGBA 对照通过。dev 合并定义与图集通过；独立单、双分支定义通过，GPUI 仅支持合并。
+- pointer_menu_window：关闭右侧保留目标和左侧；关闭其他在待关文档有改动时整批拒绝，保留脏目标时可关干净兄弟；单关脏标签出现确认；关闭全部先拒绝，撤销后成功。native_canvas_window 覆盖暂存属性、确认提示及保存。buffered_structure_move_history_and_conflict 覆盖工作区重载和批量冲突。官方关闭菜单只核到入口。
+- 五项保存差异复跑原生通过：外改拒写、锁定时回滚、草稿可重试。conflict_merge_rebases_without_overwriting_disk 验证不同字段合并，同字段保留本地后撤销回磁盘基线。尚缺双进程、官方菜单和取消交互。新建输出目录、保留历史构建与 PNG 编码差异继续独立记录。Unity 运行时仍待实测。
+
 # 2026-12-18：检查器、资源选择和画布快捷键（9a28c39）
 
 - 原 807 个调查 ID 保留。新增 4 个仅针对官方重开读值的 MATCH：REOPEN-ICON、REOPEN-ITEM、REOPEN-MODE、REOPEN-SIZE。对照 [GPUI 保存的 XML](evidence/resources-native.xml) 与 [FairyGUI 6.1.4 同副本对象读回](evidence/resources-official.tsv)。查看 [逐项证据](decisions.md)。

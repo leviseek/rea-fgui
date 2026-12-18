@@ -329,9 +329,9 @@ FLOW-I06-01 | I06 | 替换 Loader 来源后核对 URL | 装载器按包名和图
 FLOW-I06-02 | I06 | 切换嵌套实例初始控制器页 | 实例初始页切换为 state,q，源组件未变 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E0/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:3919
 FLOW-I07-01 | I07 | 复制列表项后单独修改其标题 | 视图 → 列表项 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:86
 FLOW-I07-02 | I07 | 树折叠后重开检查深度 | 视图 → 列表项 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:86
-FLOW-I07-03 | I07 | 更换默认项目后验证已有覆盖值 | 有列表字段回归，默认项替换时覆盖值待查 | 原生相邻行为有证据，需按该步骤单独对照 | UNKNOWN | E0/E2 | apps/gpui-viewer/src/workspace/tests.rs:2927
+FLOW-I07-03 | I07 | 更换默认项目后验证已有覆盖值 | 有列表字段回归，默认项替换时覆盖值待查 | 原生相邻行为有证据，需按该步骤单独对照 | UNKNOWN | E0/E2 | apps/gpui-viewer/src/workspace/tests.rs:2940
 FLOW-I08-01 | I08 | 重命名控制器后检查所有 Gear | 视图 → 控制器 → 管理 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:88
-FLOW-I08-02 | I08 | 删除被动作引用的中间页 | 原生有中间页引用保护回归；需核对官方拒绝或自动修复策略 | 原生相邻行为有证据，需按该步骤单独对照 | UNKNOWN | E0/E2 | apps/gpui-viewer/src/workspace/tests.rs:3197
+FLOW-I08-02 | I08 | 删除被动作引用的中间页 | 原生有中间页引用保护回归；需核对官方拒绝或自动修复策略 | 原生相邻行为有证据，需按该步骤单独对照 | UNKNOWN | E0/E2 | apps/gpui-viewer/src/workspace/tests.rs:3210
 FLOW-I08-03 | I08 | 交换页面顺序检查默认页 ID | 视图 → 控制器 → 管理 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:88
 FLOW-I08-04 | I08 | 保存后重开子控制器联动 | 视图 → 控制器 → 管理 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:88
 FLOW-I08-05 | I08 | 切换回原页核对前页覆盖值 | 视图 → 控制器 → 管理 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:88
@@ -344,7 +344,7 @@ FLOW-I09-06 | I09 | 开启缓动后重开核对时长 | 视图 → 属性控制 
 FLOW-I09-07 | I09 | 取消绑定后撤销并核对原始页值 | 视图 → 属性控制 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:89
 FLOW-I10-01 | I10 | 父组件扩宽后检查百分比关系 | 视图 → 关联 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:90
 FLOW-I10-02 | I10 | 建立循环关系核对拒绝策略 | 视图 → 关联 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:90
-FLOW-I10-03 | I10 | 删除被引用对象检查关联保护 | 原生有关联保护回归，需核对官方引用清理策略 | 原生相邻行为有证据，需按该步骤单独对照 | UNKNOWN | E0/E2 | apps/gpui-viewer/src/workspace/tests.rs:3361
+FLOW-I10-03 | I10 | 删除被引用对象检查关联保护 | 原生有关联保护回归，需核对官方引用清理策略 | 原生相邻行为有证据，需按该步骤单独对照 | UNKNOWN | E0/E2 | apps/gpui-viewer/src/workspace/tests.rs:3374
 FLOW-I11-01 | I11 | 设置遮罩后重开检查目标 ID | 组件尺寸、视图 → 原始属性 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:91
 FLOW-I11-02 | I11 | 修改 hitTestSource 后运行点击测试 | 组件尺寸、视图 → 原始属性 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:91
 FLOW-I11-03 | I11 | 切换滚动方向后检查滚动条引用 | 组件尺寸、视图 → 原始属性 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:91

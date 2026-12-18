@@ -1,0 +1,18 @@
+REF Builder TextPropsPanel.xml n56 src
+REF Builder GraphPropsPanel.xml n59 src
+REF Builder GraphPropsPanel.xml n60 src
+REF Builder LoaderPropsPanel.xml n72 src
+REF Builder ComPropsPanel.xml n63 src
+REF Builder MovieClipPropsPanel.xml n72 src
+REF Builder ButtonPropsPanel.xml n57 src
+REF Builder LabelPropsPanel.xml n57 src
+REF Builder ImagePropsPanel.xml n72 src
+REF Builder FrameValuePropsPanel.xml n47 src
+REF Builder Loader3DPropsPanel.xml n73_x133 src
+REF Builder TextEffectPropsPanel.xml n154_13hgb src
+REF Builder TextEffectPropsPanel.xml n156_13hgb src
+REF Builder TextEffectProPropsPanel.xml n153_13hgb src
+REF Builder TextEffectProPropsPanel.xml n161_13hgb src
+PROTECTED invalid: Builder / TextPropsPanel.xml 正在引用该资源
+test workspace::tests::parity_cross_refs_probe ... ok
+750 asset files unchanged

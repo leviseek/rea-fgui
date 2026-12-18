@@ -521,8 +521,8 @@ P05:28=发布当前包 208=仅发布定义'''
         desc=key=='PUB-CS-DESC'
         artifact(key,title,expected,'独立新目录重发 40 个文件，未原位更新' if desc else expected,
                  'DIFFERENT' if desc else 'MATCH','逐类正文及注册集合；不含注册顺序、SDK 编译和运行时','P07')
-    if b['full_binder_order_equal'] or b['desc_binder_order_equal']:raise ValueError('review binder order')
-    artifact('PUB-CS-ORDER','Binder 注册顺序','与官方相同','两种模式顺序均不同','DIFFERENT','不推断运行时影响','P07')
+    if not (b['full_binder_order_equal'] and b['desc_binder_order_equal']):raise ValueError('review binder order')
+    artifact('PUB-CS-ORDER','Binder 注册顺序','按组件资源 ID 升序','按组件资源 ID 升序','MATCH','Basic 39 项，完整与仅定义均逐行一致；未验运行时','P07')
     pubref='evidence/rename.json'
     rename=json.loads(read(OUT/pubref))
     if rename['official']!=rename['native'] or rename['native']['old_in_current'] or not rename['native_previous_build_retained']:raise ValueError('review rename capture')
@@ -545,13 +545,15 @@ P05:28=发布当前包 208=仅发布定义'''
     tables['features'][-1].update(native_evidence=save,persistence_status='DIFFERENT')
     builder='evidence/builder.json'
     for capture in json.loads(read(OUT/builder)).values():
+        if not all(capture[k]['binder_order_equal'] for k in ('official_full','official_desc','native_full','native_desc')):
+            raise ValueError('review Builder binder order')
         if capture['bindings']!=179 or len(capture['atlases'])!=7 or any(a['official']['rgba']!=a['native']['rgba'] for a in capture['atlases'].values()):
             raise ValueError('review Builder capture')
     for key,title,expected in [('CROSS','跨包扩展类型','ImagePropsPanel.m_color 为 GButton'),
                                ('SUFFIX','控制器与子项重名','m_scaleMode 和 m_scaleMode_2'),
                                ('NAME','按名字绑定','GetChild("scaleMode") 保留原名'),
                                ('ATLAS','多图集像素','7 张图集尺寸和 RGBA 摘要一致')]:
-        atom('PUB-BUILDER-'+key,'P07' if key!='ATLAS' else 'P05',title,'PublishHandler',builder,'Builder 按索引和名称各做完整与仅定义发布',expected,expected,'仅发布产物；Binder 注册顺序不同',pubsrc,'MATCH','P0','E4','E4','gpui_parity_builder_check.py')
+        atom('PUB-BUILDER-'+key,'P07' if key!='ATLAS' else 'P05',title,'PublishHandler',builder,'Builder 按索引和名称各做完整与仅定义发布',expected,expected,'仅发布产物；179 项 Binder 注册顺序一致',pubsrc,'MATCH','P0','E4','E4','gpui_parity_builder_check.py')
         tables['features'][-1].update(native_evidence=builder,publish_status='MATCH')
     compile_ref='evidence/unity-compile.json'
     for mode, count in [('index',220),('name',180)]:
@@ -894,6 +896,76 @@ P05:28=发布当前包 208=仅发布定义'''
             notes=tables['features'][-1]['gap'],submodule='REOPEN',object_type=button.tag if old=='I06a' else 'list',
             impact='跨包引用保存后能否正确解析',native_entry='GPUI Workspace → flush_tabs')
 
+    # Recheck existing P0 rows in place. Publish evidence is scoped to the named files.
+    trash='evidence/p0-refs-native.txt'
+    protection=read(OUT/trash)
+    if 'PROTECTED ' not in protection or 'parity_cross_refs_probe ... ok' not in protection or 'asset files unchanged' not in protection:
+        raise ValueError('review cross-package trash protection')
+    cmdindex['CMD-25'].update(actual='Builder/ImagePropsPanel.n72 引用 Basic/p06b7x 时移入回收站被拒绝，assets 文件清单和内容不变',
+        native_level='E3',native_evidence=trash,native_source=source(ws+'/tests.rs','fn parity_cross_refs_probe('),
+        test_refs='parity_cross_refs_probe',gap='原生引用保护通过；待官方资源菜单删除、提示与还原对照',
+        notes='隔离副本调用 trash_resource，未点击官方菜单')
+    artref='evidence/p0-artifacts.tsv'
+    artifacts={(sample,name):(size,digest) for sample,name,size,digest in
+               (line.split('\t') for line in read(OUT/artref).splitlines()[1:])}
+    from hashlib import sha256
+    for sample,name in artifacts:
+        size,digest=artifacts[sample,name]
+        if len(digest)!=64 or not all(c in '0123456789abcdef' for c in digest):raise ValueError(name)
+        if sample in ('branch','branch2') and name.endswith('.bytes'):
+            raw=(BASE/'crates/fgui-publish/tests/fixtures'/sample/'golden'/name).read_bytes()
+            if (str(len(raw)),sha256(raw).hexdigest())!=(size,digest):raise ValueError(name)
+    if (sum(s=='CocosCreator' and n.endswith('.png') for s,n in artifacts)!=8 or
+        not {('CocosCreator','Basic.bytes'),('CocosCreator','Builder.bytes'),('branch','merged.bytes'),
+             ('branch','merged_atlas0.png'),('branch','separate.bytes'),('branch2','separate.bytes')}<=artifacts.keys()):
+        raise ValueError('incomplete P0 publish evidence')
+    for key,test,entry,expected,scope in [
+        ('FLOW-P05-02','p1_official_ui_packages','CocosCreator Basic / Builder',
+         '两份定义逐字节一致，8 张图集解码 RGBA 一致','非方形旋转切片 Basic 23、Builder 120；不含运行时'),
+        ('FLOW-P06-01','p1_branch_matches_official_definition_and_atlas','Branch / dev merged',
+         'dev 覆盖主干，merged.bytes 与图集 RGBA 一致','仅 dev 单分支同名覆盖；未验 SDK 取图')]:
+        row=cmdindex[key]
+        row.update(official_entry='PublishHandler / '+entry,official_evidence=artref,native_evidence=artref,
+                   native_source=source(ws+'/tests.rs','fn '+test+'('),expected=expected,actual=expected,
+                   prerequisites=entry,steps='单包和全部包分别完整发布、仅发定义；对照官方基准文件',
+                   acceptance=expected,gap=scope,notes='沿用官方产物，原生重跑；见 methodology.md',
+                   status='MATCH',publish_status='MATCH',official_level='E4',native_level='E4',test_refs=test)
+    separate=cmdindex['FLOW-P06-02']
+    separate.update(official_entry='PublishHandler / separate',official_evidence=artref,native_evidence=artref,
+                    native_source=source(ws+'/catalog.rs','branch_mode: overlay.map('),
+                    steps='对照单分支及双分支官方 separate.bytes，检查 GPUI 发布模式',
+                    acceptance='独立分支定义保留主干引用，并能从 GPUI 执行',
+                    expected='主干与分支引用保留在独立发布定义中',actual='底层 separate 单分支和双分支定义逐字节一致；GPUI 固定 Merged',
+                    gap='GPUI 无独立分支发布入口；尚未验证 SDK 加载',native_entry='fgui-publish BranchMode::Separate',
+                    status='BACKEND_ONLY',publish_status='BACKEND_ONLY',official_level='E4',native_level='E4',
+                    notes='仅底层定义对比，未计为编辑器 MATCH',test_refs='branch_modes_match_official_bytes; two_branch_separate_matches_official_bytes')
+    for no,cmd,actual in [('13','close','关闭脏标签进入确认，标签仍在'),
+                          ('14','closeOthers','待关标签含脏文档时整批拒绝；保留脏目标时可关其他干净标签'),
+                          ('15','closeAll','含脏文档时全部保留，撤销到干净后可全部关闭'),
+                          ('428','closeRight','关闭右侧干净标签，保留左侧顺序和目标')]:
+        row=cmdindex['CMD-'+no]
+        if not any(line.startswith('popup\t2\t'+cmd+'\t') for line in read(OUT/pointer).splitlines()):raise ValueError(cmd)
+        row.update(official_entry='Document View / '+cmd,official_evidence=pointer,official_level='E3',
+                   native_entry='标签右键',native_source=source(desk+'/stage/window_tests.rs','async fn pointer_menu_window('),
+                   actual=actual,native_level='E3',test_refs='pointer_menu_window',native_evidence='progress.md',
+                   gap='官方已见菜单，待同状态执行并核实脏文档提示和取消',notes='仅原生执行，官方仅右键菜单')
+    for i,actual,gap in [('01','同字段外改后拒写，磁盘与本地输入均保留','待双进程及官方提示实测'),
+                         ('02','显式合并保留本地文本和磁盘坐标，保存前不改磁盘','官方直接保存覆盖坐标；显式合并入口未验'),
+                         ('03','选择本地再撤销恢复磁盘文本，磁盘字节未改','待官方解决冲突后同手势撤销')]:
+        row=cmdindex['FLOW-F08-'+i]
+        row.update(actual=actual,gap=gap,native_entry='Workspace::merge_external / flush_tabs',
+                   native_source=source(ws+'/tests.rs','fn conflict_merge_rebases_without_overwriting_disk('),
+                   native_level='E3',native_evidence='evidence/save.tsv',test_refs='parity_save_probe; conflict_merge_rebases_without_overwriting_disk',
+                   notes='外写模拟，不能代替双进程或官方菜单')
+    for key,actual,gap,test in [
+        ('CMD-351','原生保存操作提交暂存属性并清除脏标记','待官方菜单焦点、外改和取消对照','native_canvas_window'),
+        ('CMD-353','原生关闭当前脏文档弹出确认并保留草稿','待官方主菜单保存、放弃和取消对照','native_canvas_window'),
+        ('CMD-475','原生工作区支持读取磁盘版本；外改后提供放弃并重载','待核实官方还原文件入口与未提交输入确认行为','buffered_structure_move_history_and_conflict')]:
+        row=cmdindex[key]
+        file=desk+'/stage/window_tests.rs' if test.endswith('_window') else ws+'/tests.rs'
+        row.update(actual=actual,gap=gap,native_level='E3',test_refs=test,native_evidence='progress.md',
+                   native_source=source(file,'fn '+test+'('),notes='原生验证范围见 progress.md；未验证官方菜单')
+
     # Preserve the official evidence level: exercising a GPUI field does not verify its official counterpart.
     windows=read(SRC/'desktop/stage/window_tests.rs')
     observations={}
@@ -951,7 +1023,7 @@ P05:28=发布当前包 208=仅发布定义'''
             if (row['official_level'],row['native_level'])!=('E4','E4'):raise ValueError('unpaired MATCH '+key)
             for ref in ('native_evidence','official_evidence'):
                 if not row.get(ref) or not (OUT/row[ref]).is_file():raise ValueError('missing pair evidence '+key)
-            axis='publish_status' if row['legacy_id'] in ('P05','P07') else 'model_status'
+            axis='publish_status' if row['legacy_id'] in ('P05','P06','P07') else 'model_status'
             if row.get(axis)!='MATCH' or not row.get('test_refs'):raise ValueError('needs paired regression '+key)
         if row['status'] in ('MISSING','DIFFERENT','PARTIAL') and row['native_level'] not in ('E2','E3','E4'):
             raise ValueError('unsupported native claim '+key)
@@ -1019,7 +1091,8 @@ def summarize(tables,files,probe,obs,check,native_files):
     ids={r['id'] for r in features}
     for r in features:
         if not r['feature'] or not r['steps'] or not r['acceptance'] or r['status'] not in status or any(d not in ids for d in r['dependencies']):raise ValueError(r['id'])
-        r['official_version']='6.1.4' if r['official_level'] in ('E3','E4') else 'UNKNOWN'
+        historical=r.get('official_evidence')=='evidence/p0-artifacts.tsv'
+        r['official_version']='6.1.4' if not historical and r['official_level'] in ('E3','E4') else 'UNKNOWN'
         for axis in ('ui','interaction','model','persistence','undo','reopen','publish','runtime'):
             r.setdefault(axis+'_status','UNKNOWN')
         bygroup[r['legacy_id'][0]].append(r)
@@ -1094,7 +1167,7 @@ def summarize(tables,files,probe,obs,check,native_files):
     counts=table(['索引','条数','统计边界'],[(f'[{k}](data/{k}.jsonl)',count(k),v) for k,v in {'windows':'登记的组件，不是窗口总数','nodes':'全部直接子项，含 Basic 和 Test','geometry':'坐标或宽高不同的已配对子项','controls':'Builder 非检查器的直接子节点','properties':'检查器区域直接子节点，含装饰','xml':'观察到的标签与属性组合','strings':'中英文字符串键并集','api-types':'FairyEditor 命名空间声明文件','plugin-api':'字段、方法及重载，按声明计','legacy':'原清单行','hotkeys':'官方快捷键管理器函数','native-menu':'原生菜单标题，含互斥标题','shortcut-sites':'原生快捷键相关词法线索，不作分母','features':'调查项，包括未确认假设'}.items()])
     save('README.md',f'''# FairyGUI 6.1.4 与原生 GPUI：逐项调查
 
-首轮基线 cbe4883 + 工作区每周活动面板；续查基线 a742238，含保存与 Unity 发布取证。2026-12-18 按 9a28c39 刷新原生源码、窗口测试和资源重开记录；历史双端样本沿用原基线。只审计编辑器，不计 Vue。原始项见 [历史映射](legacy.md)，每个旧 ID 至少拆出一条，不能据此推断范围穷尽。
+首轮基线 cbe4883 + 工作区每周活动面板；续查基线 a742238，含保存与 Unity 发布取证。2026-12-18 按 9a28c39 刷新原生源码、窗口测试和资源重开记录；本轮在 b10b8c8 上复验 P0 保存、标签及发布，历史官方样本沿用原基线。只审计编辑器，不计 Vue。原始项见 [历史映射](legacy.md)，每个旧 ID 至少拆出一条，不能据此推断范围穷尽。
 
 **{len(features)} 条调查项**：{dict(reviewed)}。包含 {sum(x['official_level']=='E0' for x in features)} 条待采样工作流步骤。官方已实测证据关联 {sum(x['official_level'] in ('E3','E4') for x in features)} 条。未给出官方功能总量或替代率。{len(keys)} 个快捷键函数中 {sum(bool(x['key']) for x in keys)} 个已绑定。
 

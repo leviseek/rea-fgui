@@ -17,7 +17,7 @@ CMD-194 | L06 | 复制名称 | 50 个静态菜单标题中没有已审核的映�
 CMD-245 | L06 | 移动至 | 资源 → 移动资源 | 仅定位触发路径，需比对对象状态与副作用 | UNKNOWN | E1/E2 | apps/gpui-viewer/src/desktop/official.rs:768
 CMD-246 | L06 | 直接复制 | 资源 → 复制资源 | 仅定位触发路径，需比对对象状态与副作用 | UNKNOWN | E1/E2 | apps/gpui-viewer/src/desktop/official.rs:768
 CMD-18 | L07 | 新建文件夹 | 资源 → 新建目录 | 仅定位触发路径，需比对对象状态与副作用 | UNKNOWN | E1/E2 | apps/gpui-viewer/src/desktop/official.rs:768
-CMD-25 | L08 | 删除 | 资源 → 移入回收站 | 仅定位触发路径，需比对对象状态与副作用 | UNKNOWN | E1/E2 | apps/gpui-viewer/src/desktop/official.rs:768
+CMD-25 | L08 | 删除 | Builder/ImagePropsPanel.n72 引用 Basic/p06b7x 时移入回收站被拒绝，assets 文件清单和内容不变 | 原生引用保护通过；待官方资源菜单删除、提示与还原对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/workspace/tests.rs:297
 CMD-27 | L09 | 包设置 | 50 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:768
 CMD-29 | L09 | 删除包 | 50 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:768
 CMD-334 | L09 | 加入收藏 | 50 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:768

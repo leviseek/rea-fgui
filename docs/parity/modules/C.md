@@ -34,8 +34,8 @@ CMD-382 | C09 | 交换位置 | 50 个静态菜单标题中没有已审核的映�
 CMD-436 | C09 | 均匀行距 | 50 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:768
 CMD-471 | C10 | 切换显示网格 | 50 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:768
 CMD-472 | C10 | 切换贴近到网格 | 50 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:768
-CMD-10 | C11 | 替换元件 | 组件右键 → 替换元件，搜索预览后 Enter 确认；覆盖保护另见 POINTER-REPLACE 系列 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:7692
-CMD-238 | C11 | 转换为组件 | 画布右键 → 转换为组件；层级、变换和关联边界见 POINTER-EXTRACT 系列 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:8183
+CMD-10 | C11 | 替换元件 | 组件右键 → 替换元件，搜索预览后 Enter 确认；覆盖保护另见 POINTER-REPLACE 系列 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:7730
+CMD-238 | C11 | 转换为组件 | 画布右键 → 转换为组件；层级、变换和关联边界见 POINTER-EXTRACT 系列 | 原生样本已验证；待官方同操作对照 | UNKNOWN | E1/E3 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:8221
 CMD-325 | C11 | 转换为位图 | 50 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:768
 FIELD-e8fd1e970e1861 | C07 | GroupPropsPanel · advanced | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1990
 FIELD-75b264893aac38 | C07 | GroupPropsPanel · name | 通用属性允许 name；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1990
@@ -51,11 +51,11 @@ FIELD-4b0e0bcf449938 | C07 | GroupPropsPanel · excludeInvisibles | 通用 edita
 FIELD-ac03cf05c346c0 | C07 | GroupPropsPanel · autoSizeDisabled | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1990
 FIELD-4e085bb96ad05a | C07 | GroupPropsPanel · hasMainGrid | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1990
 FIELD-98d90ed7a9d420 | C07 | GroupPropsPanel · mainGridIndex | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1990
-FLOW-C03-01 | C03 | 方向键微调 1 像素并撤销 | 原生画布方向键非 Shift 步长为 1，撤销与焦点待核对 | 原生相邻行为有证据，需按该步骤单独对照 | UNKNOWN | E0/E2 | apps/gpui-viewer/src/workspace/tests.rs:2580
-FLOW-C03-02 | C03 | Shift 方向键比较步长 | 原生画布 Shift 步长为 10，官方步长待核对 | 原生相邻行为有证据，需按该步骤单独对照 | UNKNOWN | E0/E2 | apps/gpui-viewer/src/workspace/tests.rs:2580
+FLOW-C03-01 | C03 | 方向键微调 1 像素并撤销 | 原生画布方向键非 Shift 步长为 1，撤销与焦点待核对 | 原生相邻行为有证据，需按该步骤单独对照 | UNKNOWN | E0/E2 | apps/gpui-viewer/src/workspace/tests.rs:2593
+FLOW-C03-02 | C03 | Shift 方向键比较步长 | 原生画布 Shift 步长为 10，官方步长待核对 | 原生相邻行为有证据，需按该步骤单独对照 | UNKNOWN | E0/E2 | apps/gpui-viewer/src/workspace/tests.rs:2593
 FLOW-C03-03 | C03 | 拖动中按 Esc 确认不记历史 | 边缘/中心对齐、水平/垂直等距吸附和像素标注、Shift 拖动锁轴、方向键 1 / Shift 10、按住 Alt 起拖复制，移动途中按 Alt 暂停吸附、Esc 取消；拖拽/框选近画布边缘自动滚动 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:63
 FLOW-C03-04 | C03 | 按住 Alt 比较吸附 | 边缘/中心对齐、水平/垂直等距吸附和像素标注、Shift 拖动锁轴、方向键 1 / Shift 10、按住 Alt 起拖复制，移动途中按 Alt 暂停吸附、Esc 取消；拖拽/框选近画布边缘自动滚动 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:63
-FLOW-C04-01 | C04 | 旋转 30° 后拖右下手柄测宽高 | 现有回归覆盖通常手柄越界，不能证明旋转 30° 的同手势结果 | 原生相邻行为有证据，需按该步骤单独对照 | UNKNOWN | E0/E2 | apps/gpui-viewer/src/workspace/tests.rs:2467
+FLOW-C04-01 | C04 | 旋转 30° 后拖右下手柄测宽高 | 现有回归覆盖通常手柄越界，不能证明旋转 30° 的同手势结果 | 原生相邻行为有证据，需按该步骤单独对照 | UNKNOWN | E0/E2 | apps/gpui-viewer/src/workspace/tests.rs:2480
 FLOW-C04-02 | C04 | 移动锚点后检查世界坐标 | 八向手柄、Shift 拖角等比缩放、R、Alt+Shift 拖动 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:64
 FLOW-C04-03 | C04 | 非等比缩放后测试左上手柄 | 八向手柄、Shift 拖角等比缩放、R、Alt+Shift 拖动 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:64
 FLOW-C05-01 | C05 | 拖入跨包未导出资源检查拒绝原因 | 对象工具栏，图片与组件拖入 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:65

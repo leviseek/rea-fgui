@@ -68,11 +68,8 @@ def inspect(root):
             a, b = lines(full/rel), lines(generated/rel)
             if rel.endswith('/BasicBinder.cs'):
                 result['native'][mode+'_binder_order_equal'] = a == b
-                # Registration order is a separate axis. Preserve multiplicity.
-                def normalized(rows):
-                    return ([s for s in rows if not s.startswith('UIObjectFactory.')],
-                            sorted(s for s in rows if s.startswith('UIObjectFactory.')))
-                a, b = normalized(a), normalized(b)
+                if lines(desc/rel) != a:
+                    raise ValueError('official Binder differs between full and desc')
             if a != b:
                 raise ValueError(f'{mode}: generated body differs: {rel}')
         result['native'][mode+'_verified'] = len(official['cs_files'])
@@ -107,4 +104,4 @@ if __name__ == '__main__':
     validate(result)
     if BASELINE.exists() and result != json.loads(BASELINE.read_bytes()):
         raise SystemExit('sample drift; review capture against evidence/publish.json')
-    print('Basic full/desc and RGBA checked; 80 C# bodies checked (Binder order excluded)')
+    print('Basic full/desc and RGBA checked; 80 C# bodies checked (including Binder order)')

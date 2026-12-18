@@ -194,9 +194,9 @@
       "samples/full/code/Basic/UI_WindowFrame.cs",
       "samples/full/code/Basic/UI_XYInput.cs"
     ],
-    "full_binder_order_equal": false,
+    "full_binder_order_equal": true,
     "full_verified": 40,
-    "desc_binder_order_equal": false,
+    "desc_binder_order_equal": true,
     "desc_verified": 40,
     "png_unchanged": true
   }

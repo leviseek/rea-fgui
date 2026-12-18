@@ -1,3 +1,7 @@
+## 新开文档的选区、根尺寸和脏标记
+
+运行 `python scripts/gpui_parity_sweep.py`，按 URL 核对新 official.tsv 和归档官方记录的文档行、全部直接子项及索引，再将 native.tsv 以 LF 归档为 evidence/sweep-open.tsv。审计逐项比较文档根宽高、选区数量、脏标记、直接子项顺序、坐标与宽高。editor_open_starts_empty_and_reactivation_preserves_selection 单独验证原生切回已打开的标签；plugin_group_gear_coordinates_follow_page_without_writes 验证组切页与根高度联动。
+
 ## 坐标与尺寸联合复测
 
 运行 `python scripts/gpui_parity_sweep.py`，先核对新 official.tsv 与归档官方记录的子项顺序、ID、坐标和宽高，再将 native.tsv 以 LF 归档为 evidence/sweep-xy.tsv。审计逐文档比对索引、ID 与四个数值，不设像素容差。原始 sweep-native.tsv 和 geometry.jsonl 继续记录历史基线。原生测试 plugin_group_gear_coordinates_follow_page_without_writes 覆盖切页、默认值和无效绑定；plugin_button_title_and_width_relation_are_read_only 覆盖单级关联和百分比回退。

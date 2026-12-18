@@ -38,6 +38,7 @@ fn p0_percent_page_drag_preserves_sibling_and_disk() {
     assert_eq!(render(&ws), [50, 30, 10, 10]);
     ws.switch_page("mode", "1").unwrap();
     assert_eq!(render(&ws), [100, 75, 10, 10]);
+    ws.select_only(0);
     ws.nudge([10, -5]).unwrap();
     assert_eq!(render(&ws), [110, 70, 10, 10]);
     ws.history(false).unwrap();
@@ -543,13 +544,35 @@ fn lua_batch(ws: &mut Workspace, source: &str, command: &str) -> Result<(), Stri
 
 #[cfg(feature = "desktop")]
 #[test]
+fn editor_open_starts_empty_and_reactivation_preserves_selection() {
+    let (_dir, mut ws) = p0_panel(P0_PANEL);
+    assert!(ws.doc().unwrap().selection().is_empty());
+    assert!(ws.nudge([1, 0]).is_err());
+    let second = ws.doc().unwrap().row(1).unwrap();
+    ws.select_only(second);
+    assert_eq!(ws.doc().unwrap().selection(), vec![1]);
+    open(&mut ws, "b1");
+    assert!(ws.doc().unwrap().selection().is_empty());
+    open(&mut ws, "a1");
+    assert_eq!(ws.doc().unwrap().selection(), vec![1]);
+    let mut session = ws.plugin_session();
+    plugin_host::Plugin::load_with(
+        "local d=App.docView.activeDoc; assert(d:GetSelection().Count==1)",
+        Some(&mut session),
+    )
+    .unwrap();
+    session.commit().unwrap();
+    assert!(!ws.any_dirty());
+}
+#[cfg(feature = "desktop")]
+#[test]
 fn plugin_group_gear_coordinates_follow_page_without_writes() {
     let (_tmp, mut ws) = p0_panel(
         r#"<component size="200,120"><controller name="mode" pages="7,On,9,Off" selected="9"/><displayList>
     <graph id="child" xy="12,31" size="10,10" group="g"/>
     <group id="g" xy="10,30" size="40,20" advanced="true"><gearXY controller="mode" pages="7" values="17,-10" default="10,30"/></group>
     <graph id="bad" xy="8,9" size="5,5"><gearXY controller="missing" pages="7" values="2,2" default="1,1"/></graph>
-    </displayList></component>"#,
+    </displayList><relation target="g" sidePair="bottomext-bottom"/></component>"#,
     );
     let path = ws.doc().unwrap().path.clone();
     let before = fs::read(&path).unwrap();
@@ -559,6 +582,7 @@ fn plugin_group_gear_coordinates_follow_page_without_writes() {
         }
         let script = format!(
             r#"local root=App.docView.activeDoc.content
+        assert(root.width==200 and root.height==90+({y}),root.height)
         local child,g,bad=root:GetChildAt(0),root:GetChildAt(1),root:GetChildAt(2)
         assert(g.x=={x} and g.y=={y})
         assert(child.x=={x}+2 and child.y=={y}+1)
@@ -682,13 +706,14 @@ fn lua_batch_labels_undo_save_and_reopen() {
     let (dir, ws) = fixture();
     let mut ws = Workspace::editor(ws.project);
     open(&mut ws, "a1");
+    assert!(ws.doc().unwrap().selection().is_empty());
+    ws.select_only(0);
     let path = ws.doc().unwrap().path.clone();
     let before = fs::read(&path).unwrap();
     let source = include_str!("../../../../tools/gpui-batch-labels/main.lua");
     lua_batch(&mut ws, source, "batchLabels").unwrap();
     let check = |ws: &Workspace| {
         let d = ws.doc().unwrap();
-        assert_eq!(d.selection().len(), 1);
         assert_eq!(d.controllers[0].choices.len(), 2);
         assert_eq!(d.layer_rows("").len(), 5);
         for i in 1..=3 {
@@ -703,6 +728,7 @@ fn lua_batch_labels_undo_save_and_reopen() {
             assert!(gear.attrs["values"].contains(&format!("已选 {i}")));
         }
     };
+    assert_eq!(ws.doc().unwrap().selection().len(), 1);
     check(&ws);
     assert_eq!(ws.doc().unwrap().undo.len(), 1);
     assert_eq!(fs::read(&path).unwrap(), before);
@@ -714,6 +740,7 @@ fn lua_batch_labels_undo_save_and_reopen() {
     ws.flush_tabs(&[0]).unwrap();
     let mut fresh = Workspace::editor(Project::open(dir.path()).unwrap());
     open(&mut fresh, "a1");
+    assert!(fresh.doc().unwrap().selection().is_empty());
     check(&fresh);
 }
 
@@ -723,6 +750,7 @@ fn lua_batch_rollback_and_identity() {
     let (_dir, ws) = fixture();
     let mut ws = Workspace::editor(ws.project);
     open(&mut ws, "a1");
+    ws.select_only(0);
     ws.save("text", "existing").unwrap();
     ws.save("text", "redo").unwrap();
     ws.history(false).unwrap();
@@ -908,6 +936,7 @@ fn batch_export_is_atomic_and_preserves_drafts() {
     let (dir, ws) = fixture();
     let mut ws = Workspace::editor(ws.project);
     open(&mut ws, "a1");
+    ws.select_only(0);
     ws.save("text", "草稿").unwrap();
     ws.set_split_library(true);
     let path = dir.path().join("assets/Basic/package.xml");
@@ -953,6 +982,7 @@ fn resource_export_roundtrip_preserves_drafts_and_rejects_stale_metadata() {
     let (dir, ws) = fixture();
     let mut ws = Workspace::editor(ws.project);
     open(&mut ws, "a1");
+    ws.select_only(0);
     ws.save("text", "草稿").unwrap();
     let index = ws.doc().unwrap().entry;
     let path = dir.path().join("assets/Basic/package.xml");
@@ -984,6 +1014,7 @@ fn buffered_failed_batch_keeps_prior_edits_and_journal() {
     let path = dir.path().join("assets/Basic/Panel/A.xml");
     let before = fs::read(&path).unwrap();
     let log = ws.project.journal_path().unwrap();
+    ws.select_only(0);
     ws.save("text", "第一笔").unwrap();
     let staged = ws.project.draft_text(&path).unwrap().to_owned();
     let first = ws.property_command("text", "第二笔").unwrap();
@@ -1012,6 +1043,7 @@ fn buffered_structure_move_history_and_conflict() {
     let b = a.with_file_name("B.xml");
     let before = fs::read(&a).unwrap();
     open(&mut ws, "a1");
+    ws.select_only(0);
     ws.save("text", "暂存").unwrap();
     ws.insert(Insert::Text, [12, 15]).unwrap();
     ws.nudge([5, 2]).unwrap();
@@ -1024,6 +1056,7 @@ fn buffered_structure_move_history_and_conflict() {
     ws.history(true).unwrap();
     assert_eq!(ws.project.draft_text(&a).unwrap(), staged);
     open(&mut ws, "b1");
+    ws.select_only(0);
     ws.save("text", "另一个").unwrap();
     let external = format!("{} ", String::from_utf8(before.clone()).unwrap());
     fs::write(&b, &external).unwrap();
@@ -1033,6 +1066,7 @@ fn buffered_structure_move_history_and_conflict() {
     ws.reload_active().unwrap();
     assert_eq!(fs::read_to_string(&b).unwrap(), external);
     assert!(!ws.doc().unwrap().dirty);
+    ws.select_only(0);
     ws.save("text", "已处理").unwrap();
     ws.flush_tabs(&[0, 1]).unwrap();
     assert!(!ws.any_dirty());
@@ -1707,6 +1741,7 @@ fn branch_buffer_history_registration_and_external_conflicts() {
     );
     open(&mut view, "a1");
     assert!(!view.writable());
+    view.select_only(0);
     assert!(view.save("text", "blocked").is_err());
     view.close();
     view.copy_to_branch("Basic", "a1").unwrap();
@@ -1714,6 +1749,7 @@ fn branch_buffer_history_registration_and_external_conflicts() {
     assert!(view.writable());
     let file = tmp.path().join("assets_winter/Basic/Panel/A.xml");
     let registry = tmp.path().join("assets_winter/Basic/package_branch.xml");
+    view.select_only(0);
     view.save("text", "winter title").unwrap();
     assert!(view.any_dirty());
     assert_eq!(fs::read_to_string(&file).unwrap(), original);
@@ -3092,6 +3128,7 @@ fn merge_decisions_are_per_field_and_disk_version() {
     let original = fs::read_to_string(&file).unwrap();
     let mut ws = Workspace::editor(ws.project);
     open(&mut ws, "a1");
+    ws.select_only(0);
     ws.save("text", "local").unwrap();
     ws.save("xy", "9,9").unwrap();
     let disk = original.replace("原文", "remote").replace("1,2", "3,4");
@@ -3120,6 +3157,8 @@ fn concurrent_move_undo_uses_external_baseline() {
     let path = first.doc().unwrap().path.clone();
     let mut second = Workspace::editor(Project::open(dir.path()).unwrap());
     open(&mut second, "a1");
+    first.select_only(0);
+    second.select_only(0);
     first.nudge([10, 0]).unwrap();
     second.nudge([20, 0]).unwrap();
     first.flush_tabs(&[0]).unwrap();
@@ -3153,6 +3192,7 @@ fn conflict_merge_rebases_without_overwriting_disk() {
     let base = fs::read_to_string(&path).unwrap();
     let mut ws = Workspace::editor(ws.project);
     open(&mut ws, "a1");
+    ws.select_only(0);
     ws.save("text", "本地").unwrap();
     let disk = base.replace("1,2", "3,4");
     fs::write(&path, &disk).unwrap();

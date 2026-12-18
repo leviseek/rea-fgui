@@ -16,7 +16,7 @@ CMD-25 | 删除 | DIFFERENT | E4/E4 | evidence/menus-official.tsv | evidence/men
 CMD-5 | 全选 | PARTIAL | E4/E3 | evidence/clipboard-menu-official.tsv | progress.md | 仅比较成员集合与坐标；不含副本命名和历史合并
 CMD-2 | 复制 | PARTIAL | E4/E3 | evidence/clipboard-menu-official.tsv | progress.md | 仅比较成员集合与坐标；不含副本命名和历史合并
 CMD-3 | 粘贴 | PARTIAL | E4/E3 | evidence/clipboard-menu-official.tsv | progress.md | 仅比较成员集合与坐标；不含副本命名和历史合并
-CMD-104 | 粘贴到中心位置 | PARTIAL | E4/E4 | evidence/clipboard-official.tsv | apps/gpui-viewer/src/workspace/canvas.rs:817 | 仅比较两矩形的坐标和副本选区，不含新名称及多次粘贴的撤销合并
+CMD-104 | 粘贴到中心位置 | PARTIAL | E4/E4 | evidence/clipboard-official.tsv | apps/gpui-viewer/src/workspace/canvas.rs:818 | 仅比较两矩形的坐标和副本选区，不含新名称及多次粘贴的撤销合并
 MENU-assets | GetSubMenu(assets) | MATCH | E4/E4 | evidence/assets-menu.tsv | evidence/assets-menu.tsv | 官方 Invoke 与原生 click；未核对鼠标入口或卸载后菜单外观
 MENU-resource | GetSubMenu(resource) | DIFFERENT | E3/E2 | evidence/official.tsv | crates/plugin-host/src/lib.rs | 本条对比子菜单内部名称查询，不涉及菜单点击
 DOC-INIT | 首次打开的默认选区 | DIFFERENT | E4/E4 | evidence/official.tsv | evidence/native.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
@@ -59,12 +59,12 @@ PAIR-ORDER | 子项 ID 顺序 | MATCH | E4/E4 | evidence/official.tsv | evidence
 PAIR-NAME | 子项名称 | MATCH | E4/E4 | evidence/official.tsv | evidence/native.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
 PAIR-XY | 设计坐标 | MATCH | E4/E4 | evidence/official.tsv | evidence/native.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
 PAIR-WH | 子项宽高 | DIFFERENT | E4/E4 | evidence/official.tsv | evidence/native.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
-SWEEP-SELECTION | 首次同步选区数量 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
-SWEEP-DIRTY | 初始脏标记 | MATCH | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
-SWEEP-ROOT | 根组件宽高 | DIFFERENT | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
-SWEEP-ORDER | 子对象 ID 顺序 | MATCH | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-native.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
-SWEEP-XY | 子对象坐标 | MATCH | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-xy.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
-SWEEP-WH | 子对象宽高 | MATCH | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-xy.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
+SWEEP-SELECTION | 首次同步选区数量 | MATCH | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-open.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
+SWEEP-DIRTY | 初始脏标记 | MATCH | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-open.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
+SWEEP-ROOT | 根组件宽高 | MATCH | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-open.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
+SWEEP-ORDER | 子对象 ID 顺序 | MATCH | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-open.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
+SWEEP-XY | 子对象坐标 | MATCH | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-open.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
+SWEEP-WH | 子对象宽高 | MATCH | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-open.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
 SIZE-COMPONENT-WIDTH | 组件省略尺寸：宽度 | MATCH | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-inherited.tsv | SWEEP-WH 子项，样本可交叠；不计作新增差异对象
 SIZE-COMPONENT-HEIGHT | 组件省略尺寸：高度 | MATCH | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-inherited.tsv | SWEEP-WH 子项，样本可交叠；不计作新增差异对象
 SIZE-PNG-WIDTH | 位图省略尺寸：宽度 | MATCH | E4/E4 | evidence/sweep-official.tsv | evidence/sweep-inherited.tsv | SWEEP-WH 子项，样本可交叠；不计作新增差异对象

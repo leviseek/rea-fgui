@@ -184,6 +184,17 @@ impl MoveStart {
     }
 }
 impl Document {
+    fn bottom_target(comp: &fgui_model::Component) -> Option<String> {
+        let mut links = comp.doc.root.elems().filter(|el| el.name == "relation");
+        let edge = links.next()?;
+        if links.next().is_some() || edge.attr("sidePair") != Some("bottomext-bottom") {
+            return None;
+        }
+        edge.attr("target")
+            .filter(|id| !id.is_empty())
+            .map(str::to_owned)
+    }
+
     pub fn motion_snapshot(&self, ws: &Workspace) -> Result<fgui_model::Component, String> {
         let entry = &ws.entries[self.entry];
         let pkg = &ws.project.packages[entry.package];
@@ -396,6 +407,7 @@ pub struct Document {
     pub motion_names: Vec<String>,
     pub item_preview: Option<(String, usize)>,
     pub root_size: String,
+    bottom_target: Option<String>,
     pub controllers: Vec<controllers::Controller>,
     pub pages: BTreeMap<String, String>,
     property_clip: relations::PropertyClipboard,
@@ -820,6 +832,7 @@ impl Workspace {
                 .collect(),
             item_preview: None,
             root_size: comp.doc.root.attr("size").unwrap_or_default().to_string(),
+            bottom_target: Document::bottom_target(&comp),
             controllers,
             pages,
             property_clip: Default::default(),
@@ -844,6 +857,9 @@ impl Workspace {
             redo: vec![],
         });
         self.active = self.tabs.len() - 1;
+        if self.buffered {
+            self.clear_selection();
+        }
         Ok(())
     }
     /// Only after explicit discard or a successful save of the entire selection.

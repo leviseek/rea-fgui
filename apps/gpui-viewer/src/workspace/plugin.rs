@@ -294,6 +294,31 @@ impl Session<'_> {
         let actual = self.read_size(doc, target, false)?;
         Some(actual[0] - base[0])
     }
+    // A direct bottom extension tracks the active page's group displacement.
+    // Keep the authored size intact for editing, save and undo.
+    fn root_dimensions(doc: &Document) -> Option<[f64; 2]> {
+        let mut size = pair(&doc.root_size)?;
+        if let Some(row) = doc
+            .bottom_target
+            .as_deref()
+            .and_then(|id| Self::target_row(doc, id))
+        {
+            let target = &doc.elements[row];
+            if target.kind == "group"
+                && !target.attrs.contains_key("group")
+                && !Self::direct_nodes(doc, row)
+                    .any(|n| matches!(n.kind.as_str(), "gearSize" | "relation"))
+            {
+                if let (Some(base), Some(current)) = (
+                    target.attrs.get("xy").and_then(|v| pair(v)),
+                    Self::gear_position(doc, row),
+                ) {
+                    size[1] = (size[1] + current[1] - base[1]).max(0.);
+                }
+            }
+        }
+        Some(size)
+    }
     fn read_xy(&self, doc: &Document, row: usize) -> Option<[f64; 2]> {
         let el = &doc.elements[row];
         let authored = pair(el.attrs.get("xy")?)?;
@@ -568,7 +593,7 @@ impl EditorApi for Session<'_> {
                 rows.set("Count", selected)?;
                 t.set("rows", rows)?;
                 root.set("numChildren", count)?;
-                if let Some([w, h]) = pair(&doc.root_size) {
+                if let Some([w, h]) = Self::root_dimensions(doc) {
                     root.set("width", w)?;
                     root.set("height", h)?;
                 }

@@ -368,6 +368,7 @@ impl Document {
         self.select_rows(rows);
     }
     pub(super) fn update_structure(&mut self, component: &fgui_model::Component, ids: &[String]) {
+        self.bottom_target = Self::bottom_target(component);
         // Structural commands can change display indices. Never apply a stale isolation mask.
         self.isolation = None;
         self.fixed = Self::fixed_indices(component);

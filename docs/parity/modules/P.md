@@ -11,15 +11,15 @@ CMD-208 | P05 | 仅发布定义包 | 文件 → 仅发布定义 | 仅定位触�
 FLOW-P01-01 | P01 | 切换分支后检查未覆盖资源回退 | 文件 → 工程分支 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:121
 FLOW-P01-02 | P01 | 修改主干只读对象验证写保护 | 文件 → 工程分支 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:121
 FLOW-P02-01 | P02 | 合并分支中同一字段的冲突 | 工程分支 → 对照主干文件 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:122
-FLOW-P02-02 | P02 | 合并前改动磁盘检查拒绝陈旧结果 | 原生分支回归复核两端文件，正式工程合并待验 | 原生相邻行为有证据，需按该步骤单独对照 | UNKNOWN | E0/E2 | apps/gpui-viewer/src/workspace/tests.rs:1605
+FLOW-P02-02 | P02 | 合并前改动磁盘检查拒绝陈旧结果 | 原生分支回归复核两端文件，正式工程合并待验 | 原生相邻行为有证据，需按该步骤单独对照 | UNKNOWN | E0/E2 | apps/gpui-viewer/src/workspace/tests.rs:1639
 FLOW-P03-01 | P03 | 导出语言表后换行文本回导 | 文件 → 多语言 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:123
 FLOW-P03-02 | P03 | 切换缺少译文的语言检查回退 | 文件 → 多语言 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:123
 FLOW-P04-01 | P04 | 不同工程类型切换图集旋转开关 | 文件 → 发布设置 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:124
 FLOW-P04-02 | P04 | 设置代码输出目录错误路径 | 文件 → 发布设置 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:124
 FLOW-P05-01 | P05 | Unity 发布时比较定义字节 | cb37f764f3eef09578bbca793664c3c859f0c9ed6156c4adcbd1cde3d4f39b65 | Basic_fui.bytes，52516 B，SHA-256 | MATCH | E4/E4 | apps/gpui-viewer/src/workspace/catalog.rs:989
-FLOW-P05-02 | P05 | CocosCreator 发布旋转图集比较 RGBA | 两份定义逐字节一致，8 张图集解码 RGBA 一致 | 非方形旋转切片 Basic 23、Builder 120；不含运行时 | MATCH | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:1939
+FLOW-P05-02 | P05 | CocosCreator 发布旋转图集比较 RGBA | 两份定义逐字节一致，8 张图集解码 RGBA 一致 | 非方形旋转切片 Basic 23、Builder 120；不含运行时 | MATCH | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:1975
 FLOW-P05-03 | P05 | 仅发布定义时核对旧图集时间戳 | 旧 PNG 时间戳和字节不变 | 仅检查上一次完整输出，目录策略另计 | MATCH | E4/E4 | apps/gpui-viewer/src/workspace/catalog.rs:989
-FLOW-P06-01 | P06 | 合并分支发布核对覆盖优先级 | dev 覆盖主干，merged.bytes 与图集 RGBA 一致 | 仅 dev 单分支同名覆盖；未验 SDK 取图 | MATCH | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:2017
+FLOW-P06-01 | P06 | 合并分支发布核对覆盖优先级 | dev 覆盖主干，merged.bytes 与图集 RGBA 一致 | 仅 dev 单分支同名覆盖；未验 SDK 取图 | MATCH | E4/E4 | apps/gpui-viewer/src/workspace/tests.rs:2053
 FLOW-P06-02 | P06 | 独立分支发布检查主干引用 | 单、双分支定义逐字节一致，5 张图集 RGBA 一致 | 仅限仓库分支基准；未验证 SDK 加载 | MATCH | E4/E4 | apps/gpui-viewer/src/workspace/catalog.rs:851
 FLOW-P07-01 | P07 | 启用代码生成并核对输出文件与类名 | code/Basic 下 39 个组件类和 BasicBinder.cs | 逐类正文及注册集合；不含注册顺序、SDK 编译和运行时 | MATCH | E4/E4 | apps/gpui-viewer/src/workspace/catalog.rs:989
 FLOW-P07-02 | P07 | 修改组件名后检查旧代码处理策略 | 固定更新移除旧类，Binder 指向新类 | 仅主干固定更新模式；XYInput → XYRenamed，旧类未经外部修改 | MATCH | E4/E4 | apps/gpui-viewer/src/workspace/incremental.rs:251

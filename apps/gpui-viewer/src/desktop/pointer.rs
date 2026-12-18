@@ -384,7 +384,7 @@ impl Editor {
                 "rename-batch",
                 "批量重命名…",
                 "Shift+F2",
-                write && count >= 2,
+                count >= 2 && self.ws.can_rename_serial(),
             ),
             (
                 "matrix",

@@ -11,20 +11,24 @@ later(function()
     later(function()
         local root=App.groot
         log('version',CS.UnityEngine.Application.version,doc.docURL)
-        local cases={{'text','n71'},{'component','n72'},{'multi','n71','n72'},{'locked','ctxlock'},{'member','ctxone'},{'group','ctxgroup'}}
+        local cases={{'text','n71'},{'component','n72'},{'multi','n71','n72'},{'locked','ctxlock'},{'member','ctxone'},{'group','ctxgroup'},{'copied','n71'},{'lockedAfterCopy','ctxlock'}}
         local function show(k)
             if k>#cases then log('PASS') CS.UnityEngine.Application.Quit() return end
             local c=cases[k]
             local obj=assert(doc.content:GetChildById(c[2]))
             doc:UnselectAll()
             assert(doc:GetSelection().Count==0)
-            if c[1]=='locked' then
+            if c[1]=='locked' or c[1]=='lockedAfterCopy' then
                 log('xml-lock',obj.id,obj.locked)
                 obj.locked=true
                 assert(obj.locked)
             end
             doc:SelectObject(obj,false,false)
             if c[3] then doc:SelectObject(assert(doc.content:GetChildById(c[3])),false,false) end
+            if c[1]=='copied' then
+                assert(doc:GetSelection().Count==1)
+                doc:CopySelection()
+            end
             local ids={}
             for i=0,doc:GetSelection().Count-1 do table.insert(ids,doc:GetSelection()[i].id~='' and doc:GetSelection()[i].id or '(anonymous)') end
             log('selection',c[1],table.concat(ids,','),obj.locked,obj.group and obj.group.id or '-')

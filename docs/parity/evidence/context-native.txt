@@ -1,6 +1,6 @@
 CTX overlap hover=click=right=ctxback paste=disabled
 CTX locked-only background=empty
 CTX member=ctxone sibling=ctxtwo target=ctxgroup
-CTX multi group-protected count=16
-CTX layer=ctxlock blocked=delete,cut,copy,down,up all=16 clean
+CTX multi group-protected count=18 locked=included members=collapsed
+CTX layer=ctxlock blocked=delete,cut,copy,down,up all=18 clean
 test desktop::stage::window_tests::context_targets_window ... ok

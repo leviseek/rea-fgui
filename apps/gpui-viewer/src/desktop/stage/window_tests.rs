@@ -8080,16 +8080,31 @@ async fn context_targets_window(cx: &mut gpui::TestAppContext) {
     cx.simulate_keystrokes("ctrl-a");
     cx.run_until_parked();
     let all = ids(cx);
+    for expected in ["ctxlock", "ctxsolo", "ctxgroup"] {
+        assert!(
+            all.iter().any(|id| id == expected),
+            "missing {expected}: {all:?}"
+        );
+    }
     assert!(!all
         .iter()
-        .any(|id| matches!(id.as_str(), "ctxlock" | "ctxsolo" | "ctxone" | "ctxtwo")));
-    assert!(all.iter().any(|id| id == "ctxgroup"));
+        .any(|id| matches!(id.as_str(), "ctxone" | "ctxtwo")));
     right(cx, one);
     assert_eq!(ids(cx), all);
     disabled(cx, "context-delete");
     disabled(cx, "context-cut");
+    disabled(cx, "context-rename-batch");
+    disabled(cx, "context-copy");
+    disabled(cx, "context-duplicate");
+    assert_eq!(ids(cx), all);
     escape(cx);
-    println!("CTX multi group-protected count={}", all.len());
+    println!(
+        "CTX multi group-protected count={} locked=included members=collapsed",
+        all.len()
+    );
+    cx.simulate_keystrokes("ctrl-shift-a");
+    cx.run_until_parked();
+    assert!(ids(cx).is_empty());
     editor.update_in(cx, |v, _, cx| {
         let d = v.ws.doc().unwrap();
         let row = d.elements.iter().position(|e| e.id == "ctxlock").unwrap();

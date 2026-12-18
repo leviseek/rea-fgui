@@ -674,18 +674,29 @@ P05:28=发布当前包 208=仅发布定义'''
     tables['features'][-1].update(native_evidence=inherit_capture,native_entry='GPUI VisualTestContext')
     context_ref='evidence/context-official.tsv'
     context_capture='evidence/context-native.txt'
+    after_copy=read(OUT/'evidence/context-copy-official.tsv').splitlines()
+    initial=after_copy
+    def context_commands(rows,case):
+        fields,=[line.split('\t') for line in rows if line.startswith('menu\t'+case+'\t')]
+        if rows[-1]!='PASS' or fields[2]!='0':raise ValueError('review context selection '+case)
+        return set(fields[3].split(',')),set(fields[4].split(','))
+    before_enabled,before_disabled=context_commands(initial,'locked')
+    after_enabled,after_disabled=context_commands(after_copy,'lockedAfterCopy')
+    if (before_enabled!={'selectAll'} or after_enabled!={'paste','selectAll'} or
+            before_disabled!=after_disabled|{'paste'} or 'paste' in after_disabled):
+        raise ValueError('review paste availability on locked canvas')
     states=read(OUT/context_ref).splitlines()
     replay=read(OUT/context_capture)
     if (states[-1]!='PASS' or 'selection\tlocked\tctxlock\ttrue\t-' not in states or
             not any(line.startswith('menu\tlocked\t0\tpaste,selectAll\t') for line in states) or
-            'context_targets_window ... ok' not in replay):
+            'locked=included members=collapsed' not in replay or 'context_targets_window ... ok' not in replay):
         raise ValueError('review locked and grouped context menus')
     for tag,title,proof,actual in [
-        ('LOCK','锁定层下的画布命中','hover=click=right=ctxback','重叠命中下层，单独锁定时清空旧选区，全选跳过锁定层'),
-        ('GROUP','组合成员鼠标命中','target=ctxgroup','点选和右击两个成员落到同一组合，含组多选保护剪切删除'),
+        ('LOCK','锁定层下的画布命中','hover=click=right=ctxback','重叠命中下层，单独锁定时清空旧选区；全选包含两处锁定层'),
+        ('GROUP','组合成员鼠标命中','target=ctxgroup','点选和右击两个成员落到同一组合；含锁定层的多选禁用剪切、删除、复制、副本和批量重命名'),
         ('STATE','锁定对象菜单动态置灰','blocked=delete,cut,copy,down,up','锁定图层可定位；点击禁用项菜单仍打开，文档未修改')]:
         if proof not in replay:raise ValueError('review menu state '+tag)
-        atom('POINTER-CONTEXT-'+tag,'C05',title,'ImagePropsPanel / ctx fixture',context_ref,'运行 --context 和 context_targets_window，详见 methodology.md','官方显式上锁后右键清空选区，仅粘贴和全选可用；组成员事件后选区为一项',actual,'官方通过显示对象冒泡，未验证自然重叠命中；原生按文档剪贴板和引用保护置灰',source(desk+'/pointer.rs','pub(super) fn context_popup(') if tag=='STATE' else source(ws+'/groups.rs','pub fn canvas_hit('),'PARTIAL','P1','E3','E3','context_targets_window')
+        atom('POINTER-CONTEXT-'+tag,'C05',title,'ImagePropsPanel / ctx fixture',context_ref,'运行 --context 和 context_targets_window，详见 methodology.md','官方显式上锁后右键清空选区，全选可用；粘贴存在置灰和可用两种记录，复制后可用；组成员事件后选区为一项',actual,'官方通过显示对象冒泡，未验证自然重叠命中；复制后见 evidence/context-copy-official.tsv，原生按文档剪贴板和引用保护置灰',source(desk+'/pointer.rs','pub(super) fn context_popup(') if tag=='STATE' else source(ws+'/groups.rs','pub fn canvas_hit('),'PARTIAL','P1','E3','E3','context_targets_window')
         tables['features'][-1].update(native_evidence=context_capture,native_entry='GPUI VisualTestContext')
     exchange_ref='evidence/exchange-official.tsv'
     exchange_capture='evidence/exchange-native.txt'

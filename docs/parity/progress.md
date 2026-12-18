@@ -1,3 +1,9 @@
+## 画布右键与锁定层混选（4a6f06e 工作区）
+
+同一隔离进程中，锁定对象右键清空选区，复制前只有全选可用，复制文本对象后粘贴也可用。见 [官方复制对照](evidence/context-copy-official.tsv)。
+
+Ctrl+A 包含锁定层，闭合组只选组本身。画布悬停、单击、右键仍穿过锁定层，只有锁定层时右键清空旧选区。含锁定层的选区禁用批量重命名；右键组内另一成员保留已有多选。见 [窗口回放](evidence/context-native.txt) 和 [官方事件记录](evidence/context-official.tsv)。官方通过显示对象冒泡，未验证自然重叠命中。
+
 ## 编辑菜单全选、复制和粘贴（c7a7b4b 工作区）
 
 运行 `python scripts/gpui_parity_clipboard.py <官方 UI 工程目录> --menus`。在新副本通过编辑菜单执行 selectAll、copy 和两次 paste，独立解析保存后的 XML。[官方菜单记录](evidence/clipboard-menu-official.tsv) 与原生 clipboard_edit_menu_scope 的 7 层样本一致：选中第 1、2、3、4、7 层，隐藏和锁定层也在选区内，闭合组只选组本身。锁定对象仍受保护；打开组后原生仅全选该组直接成员。

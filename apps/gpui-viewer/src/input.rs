@@ -439,6 +439,10 @@ impl TextInput {
     fn display_range(&self, range: &Range<usize>) -> Range<usize> {
         self.display_index(range.start)..self.display_index(range.end)
     }
+    #[cfg(test)]
+    pub(crate) fn test_selection(&self) -> Range<usize> {
+        self.selected_range.clone()
+    }
     pub(crate) fn composing(&self) -> bool {
         self.marked_range.is_some()
     }

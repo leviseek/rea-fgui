@@ -1,0 +1,4 @@
+focus-key	canvas	ctrl-a	3	-
+focus-key	canvas	ctrl-shift-a	0	-
+focus-key	input	ctrl-a	1	0:4:4
+focus-key	input	ctrl-shift-a	1	0:4:4

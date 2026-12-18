@@ -7,7 +7,7 @@
 层次 | 定位
 --- | ---
 工作区冲突回归 | apps/gpui-viewer/src/workspace/tests.rs:1039
-窗口全部保存冲突场景 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:9993
+窗口全部保存冲突场景 | apps/gpui-viewer/src/desktop/stage/window_tests.rs:10051
 先检查再提交的入口 | apps/gpui-viewer/src/desktop/drafts.rs:592
 
 在仓库根分别执行：
@@ -24,8 +24,8 @@
 0002 | CTRL+C | 复制 | canvas_key 有对应路径 | 画布 Ctrl+C → copy_selection；和输入框复制分开复验
 0003 | CTRL+V | 粘贴 | canvas_key 有对应路径 | 画布 Ctrl+V → paste；保存前复核副本坐标、组和关联
 0004 | CTRL+X | 剪切 | canvas_key 有对应路径 | 画布 Ctrl+X → cut；核对输入焦点下是否只剪切文本
-0005 | CTRL+A | 全选 | canvas_key 有对应路径 | 仅非 Shift、非按住时调用 marquee；验证隐藏层与锁定层
-0006 | CTRL+SHIFT+A | 取消全选 | 画布未定位独立分支 | Ctrl+A 分支排除 Shift；需确认上层是否接管取消全选
+0005 | CTRL+A | 全选 | canvas_key 有对应路径 | 原生已验画布和名称框；官方按键分发待核实
+0006 | CTRL+SHIFT+A | 取消全选 | 画布未定位独立分支 | 原生已验画布取消全选；官方按键分发待核实
 0007 | CTRL+Z | 撤销 | 画布未定位独立分支 | 分别在输入框有未提交文本、画布和时间轴测试撤销对象
 0008 | CTRL+Y | 重做 | 画布未定位独立分支 | 分别在输入框和文档历史可重做时测试目标栈
 0101 | CTRL+N | （主菜单） 新建组件 | 画布未定位独立分支 | 确认新建组件的目标包、默认目录及模板

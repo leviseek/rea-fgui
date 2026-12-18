@@ -1,3 +1,7 @@
+## 全选快捷键与名称框焦点（073bfe8 工作区）
+
+运行 `python scripts/gpui_parity_focus_keys.py` 获取[官方诊断](evidence/focus-keys-official.tsv)。在文档视图和检查器名称输入框分别检查焦点与 InputEvent；修饰位为 2、3 时实时 ctrl、shift 均为 false，跳过派发。END 表示诊断结束，不代表实际快捷键通过。运行 selection_shortcut_focus_window 并加 `--ignored --test-threads=1 --nocapture`，保留 [focus-key 行](evidence/focus-keys-native.tsv)：焦点、按键、选中对象数、文字起止及总长度。
+
 ## 多选名称自动编号（c317432 工作区）
 
 运行 `python scripts/gpui_parity_serial.py`。在隔离副本通过 SelectObject 切换三层选择顺序，对检查器名称控件派发 onChanged，再核对保存的 XML。记录为 [官方证据](evidence/serial-official.tsv)，列为阶段、选区 ID 顺序、按图层排列的三个名称、脏标记。原生运行 serial_name_window；官方证据不覆盖自然输入或快捷键。 运行窗口测试时加 `--ignored --test-threads=1 --nocapture`，将两条 serial 行（从 serial 开始）归档为 [原生证据](evidence/serial-native.tsv)，依次为选择层序、输入模式、按图层读出的三个名称。

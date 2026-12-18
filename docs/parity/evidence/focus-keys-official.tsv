@@ -1,0 +1,13 @@
+version	6.1.4
+document	1	n1	false
+key	A: 97	Control: 2	false	false
+unavailable	live-modifiers
+key	A: 97	Shift, Control: 3	false	false
+unavailable	live-modifiers
+input	1	n1	false
+range	1	1
+key	A: 97	Control: 2	false	false
+unavailable	live-modifiers
+key	A: 97	Shift, Control: 3	false	false
+unavailable	live-modifiers
+END

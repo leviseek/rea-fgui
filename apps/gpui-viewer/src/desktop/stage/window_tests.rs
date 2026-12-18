@@ -5095,6 +5095,64 @@ async fn batch_properties_window(cx: &mut gpui::TestAppContext) {
 }
 #[gpui::test]
 #[ignore = "requires Builder UI"]
+async fn selection_shortcut_focus_window(cx: &mut gpui::TestAppContext) {
+    cx.update(|cx| input::bind(cx));
+    let temp = tempfile::tempdir().unwrap();
+    let (editor, cx) = navigation_fixture(&temp, cx);
+    editor.update_in(cx, |v, w, cx| {
+        v.ws.select_only(0);
+        w.focus(&v.canvas_focus);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    for (key, expected) in [("ctrl-a", vec![0, 1, 2]), ("ctrl-shift-a", vec![])] {
+        cx.simulate_keystrokes(key);
+        cx.run_until_parked();
+        editor.read_with(cx, |v, _| {
+            let doc = v.ws.doc().unwrap();
+            assert_eq!(doc.selection(), expected);
+            assert!(!doc.dirty);
+            println!("focus-key\tcanvas\t{key}\t{}\t-", doc.selection().len());
+        });
+    }
+    editor.update_in(cx, |v, _, cx| {
+        v.ws.select_only(0);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let pt = cx.debug_bounds("prop-name").expect("name field").center();
+    cx.simulate_click(pt, Modifiers::default());
+    cx.run_until_parked();
+    let input = editor.read_with(cx, |v, _| v.cell.as_ref().unwrap().input.clone());
+    editor.update_in(cx, |_, w, cx| {
+        let field = input.focus_handle(cx);
+        assert!(field.is_focused(w), "name input did not receive focus");
+    });
+    cx.simulate_keystrokes("home");
+    cx.run_until_parked();
+    input.read_with(cx, |i, _| assert!(i.test_selection().is_empty()));
+    for key in ["ctrl-a", "ctrl-shift-a"] {
+        cx.simulate_keystrokes(key);
+        cx.run_until_parked();
+        editor.read_with(cx, |v, cx| {
+            let doc = v.ws.doc().unwrap();
+            assert_eq!(doc.selection(), [0]);
+            assert!(!doc.dirty);
+            let field = input.read(cx);
+            let range = field.test_selection();
+            println!(
+                "focus-key\tinput\t{key}\t1\t{}:{}:{}",
+                range.start,
+                range.end,
+                field.content.len()
+            );
+            assert_eq!(range, 0..field.content.len());
+            assert!(!field.content.is_empty());
+        });
+    }
+}
+#[gpui::test]
+#[ignore = "requires Builder UI"]
 async fn clipboard_center_window(cx: &mut gpui::TestAppContext) {
     let temp = tempfile::tempdir().unwrap();
     let (editor, cx) = navigation_fixture(&temp, cx);

@@ -52,6 +52,8 @@ FLOW-P06-01 | 合并分支发布核对覆盖优先级 | MATCH | E4/E4 | evidence
 FLOW-P06-02 | 独立分支发布检查主干引用 | MATCH | E4/E4 | evidence/p0-artifacts.tsv | evidence/p0-artifacts.tsv | 只判定产物；基准版本未重新采集
 FLOW-P07-01 | 启用代码生成并核对输出文件与类名 | MATCH | E4/E4 | evidence/publish.json | evidence/publish.json | 仅 Unity Basic 发布产物；逐类正文及注册集合；不含注册顺序、SDK 编译和运行时
 FLOW-P07-02 | 修改组件名后检查旧代码处理策略 | MATCH | E4/E4 | evidence/rename.json | evidence/incremental.json | 仅 Unity Basic 发布产物；仅主干固定更新模式；XYInput → XYRenamed，旧类未经外部修改
+BIND-0005 | CTRL+A 全选 | PARTIAL | E3/E3 | evidence/official.tsv | evidence/focus-keys-native.tsv | evidence/focus-keys-official.tsv 仅为修饰键诊断，不作为快捷键结果
+BIND-0006 | CTRL+SHIFT+A 取消全选 | PARTIAL | E3/E3 | evidence/official.tsv | evidence/focus-keys-native.tsv | evidence/focus-keys-official.tsv 仅为修饰键诊断，不作为快捷键结果
 PAIR-COUNT | 子项数 | MATCH | E4/E4 | evidence/official.tsv | evidence/native.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
 PAIR-SIZE | 设计尺寸 | MATCH | E4/E4 | evidence/official.tsv | evidence/native.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数
 PAIR-DIRTY | 初始脏标记 | MATCH | E4/E4 | evidence/official.tsv | evidence/native.tsv | 仅比较同一批资源打开时的同步 API 回读，不计入视觉或交互通过数

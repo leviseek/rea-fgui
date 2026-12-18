@@ -5,8 +5,8 @@
 0002 | 复制 | CTRL+C | CMD-2 | Ctrl+C 调用 copy_selection
 0003 | 粘贴 | CTRL+V | CMD-3 | Ctrl+V → paste，可跨组件、跨包
 0004 | 剪切 | CTRL+X | CMD-1 | Ctrl+X → cut → cut_selection
-0005 | 全选 | CTRL+A | CMD-5 | 仅全选画布可见对象，隐藏/锁定待验
-0006 | 取消全选 | CTRL+SHIFT+A | CMD-23 | Ctrl+A 分支明确排除 Shift；画布无独立取消全选分支
+0005 | 全选 | CTRL+A | CMD-5 | 画布按当前层级全选；名称框仅全选文字
+0006 | 取消全选 | CTRL+SHIFT+A | CMD-23 | 画布清空选区；名称框保留画布选择
 0007 | 撤销 | CTRL+Z | CMD-107 | 待复验
 0008 | 重做 | CTRL+Y | CMD-108 | 待复验
 0101 | （主菜单） 新建组件 | CTRL+N | CMD-174 | 待复验

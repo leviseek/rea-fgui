@@ -72,19 +72,19 @@
 {"id":"SHORTCUT-SITES-f648afc26b7443","source":"desktop/stage.rs","line":2779,"symbol":"surface","expression":"if e.keystroke.key == \"m\" && this.preview.stage.end_measure() {"}
 {"id":"SHORTCUT-SITES-0d8d65a42a3f50","source":"desktop/stage.rs","line":2783,"symbol":"surface","expression":"if e.keystroke.key == \"space\" && this.preview.stage.release_space() {"}
 {"id":"SHORTCUT-SITES-0a95a4dde7ac01","source":"desktop.rs","line":1385,"symbol":"library_list","expression":"s.part(\"expander\", !this.ws.folded(&row.key))"}
-{"id":"SHORTCUT-SITES-3efedabd798cb5","source":"input.rs","line":903,"symbol":"bind","expression":"KeyBinding::new(\"backspace\", Backspace, Some(\"TextInput\")),"}
-{"id":"SHORTCUT-SITES-f3054ce511ca26","source":"input.rs","line":904,"symbol":"bind","expression":"KeyBinding::new(\"delete\", Delete, Some(\"TextInput\")),"}
-{"id":"SHORTCUT-SITES-286c563d0594e6","source":"input.rs","line":905,"symbol":"bind","expression":"KeyBinding::new(\"left\", Left, Some(\"TextInput\")),"}
-{"id":"SHORTCUT-SITES-b1bd510485e312","source":"input.rs","line":906,"symbol":"bind","expression":"KeyBinding::new(\"right\", Right, Some(\"TextInput\")),"}
-{"id":"SHORTCUT-SITES-75003e9cd07d85","source":"input.rs","line":907,"symbol":"bind","expression":"KeyBinding::new(\"shift-left\", SelectLeft, Some(\"TextInput\")),"}
-{"id":"SHORTCUT-SITES-c3210e0bf06340","source":"input.rs","line":908,"symbol":"bind","expression":"KeyBinding::new(\"shift-right\", SelectRight, Some(\"TextInput\")),"}
-{"id":"SHORTCUT-SITES-bd59f02bb01409","source":"input.rs","line":909,"symbol":"bind","expression":"KeyBinding::new(\"ctrl-a\", SelectAll, Some(\"TextInput\")),"}
-{"id":"SHORTCUT-SITES-75116f1a2598a6","source":"input.rs","line":910,"symbol":"bind","expression":"KeyBinding::new(\"ctrl-v\", Paste, Some(\"TextInput\")),"}
-{"id":"SHORTCUT-SITES-b3955fbfb3b89c","source":"input.rs","line":911,"symbol":"bind","expression":"KeyBinding::new(\"ctrl-c\", Copy, Some(\"TextInput\")),"}
-{"id":"SHORTCUT-SITES-4de42dc653d97a","source":"input.rs","line":912,"symbol":"bind","expression":"KeyBinding::new(\"ctrl-x\", Cut, Some(\"TextInput\")),"}
-{"id":"SHORTCUT-SITES-8c34bd8693c3dd","source":"input.rs","line":913,"symbol":"bind","expression":"KeyBinding::new(\"home\", Home, Some(\"TextInput\")),"}
-{"id":"SHORTCUT-SITES-404d892d1e26d1","source":"input.rs","line":914,"symbol":"bind","expression":"KeyBinding::new(\"end\", End, Some(\"TextInput\")),"}
-{"id":"SHORTCUT-SITES-96d2f2f1bb4adf","source":"input.rs","line":915,"symbol":"bind","expression":"KeyBinding::new(\"ctrl-cmd-space\", ShowCharacterPalette, Some(\"TextInput\")),"}
+{"id":"SHORTCUT-SITES-3efedabd798cb5","source":"input.rs","line":907,"symbol":"bind","expression":"KeyBinding::new(\"backspace\", Backspace, Some(\"TextInput\")),"}
+{"id":"SHORTCUT-SITES-f3054ce511ca26","source":"input.rs","line":908,"symbol":"bind","expression":"KeyBinding::new(\"delete\", Delete, Some(\"TextInput\")),"}
+{"id":"SHORTCUT-SITES-286c563d0594e6","source":"input.rs","line":909,"symbol":"bind","expression":"KeyBinding::new(\"left\", Left, Some(\"TextInput\")),"}
+{"id":"SHORTCUT-SITES-b1bd510485e312","source":"input.rs","line":910,"symbol":"bind","expression":"KeyBinding::new(\"right\", Right, Some(\"TextInput\")),"}
+{"id":"SHORTCUT-SITES-75003e9cd07d85","source":"input.rs","line":911,"symbol":"bind","expression":"KeyBinding::new(\"shift-left\", SelectLeft, Some(\"TextInput\")),"}
+{"id":"SHORTCUT-SITES-c3210e0bf06340","source":"input.rs","line":912,"symbol":"bind","expression":"KeyBinding::new(\"shift-right\", SelectRight, Some(\"TextInput\")),"}
+{"id":"SHORTCUT-SITES-bd59f02bb01409","source":"input.rs","line":913,"symbol":"bind","expression":"KeyBinding::new(\"ctrl-a\", SelectAll, Some(\"TextInput\")),"}
+{"id":"SHORTCUT-SITES-75116f1a2598a6","source":"input.rs","line":914,"symbol":"bind","expression":"KeyBinding::new(\"ctrl-v\", Paste, Some(\"TextInput\")),"}
+{"id":"SHORTCUT-SITES-b3955fbfb3b89c","source":"input.rs","line":915,"symbol":"bind","expression":"KeyBinding::new(\"ctrl-c\", Copy, Some(\"TextInput\")),"}
+{"id":"SHORTCUT-SITES-4de42dc653d97a","source":"input.rs","line":916,"symbol":"bind","expression":"KeyBinding::new(\"ctrl-x\", Cut, Some(\"TextInput\")),"}
+{"id":"SHORTCUT-SITES-8c34bd8693c3dd","source":"input.rs","line":917,"symbol":"bind","expression":"KeyBinding::new(\"home\", Home, Some(\"TextInput\")),"}
+{"id":"SHORTCUT-SITES-404d892d1e26d1","source":"input.rs","line":918,"symbol":"bind","expression":"KeyBinding::new(\"end\", End, Some(\"TextInput\")),"}
+{"id":"SHORTCUT-SITES-96d2f2f1bb4adf","source":"input.rs","line":919,"symbol":"bind","expression":"KeyBinding::new(\"ctrl-cmd-space\", ShowCharacterPalette, Some(\"TextInput\")),"}
 {"id":"SHORTCUT-SITES-06fbd0b05e3975","source":"workspace/attributes.rs","line":227,"symbol":"batch_axis_changes","expression":".find(|c| c.row == row && c.id == el.id && c.key == \"size\")"}
 {"id":"SHORTCUT-SITES-c4219fcf5b7780","source":"workspace/attributes.rs","line":311,"symbol":"preview_changes","expression":"if matches!(c.key.as_str(), \"fillColor\" | \"lineColor\" | \"lineSize\")"}
 {"id":"SHORTCUT-SITES-db343e8af916be","source":"workspace/attributes.rs","line":313,"symbol":"preview_changes","expression":"|| c.key == \"fontSize\""}

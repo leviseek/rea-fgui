@@ -165,8 +165,8 @@ P05:28=发布当前包 208=仅发布定义'''
         '0002':('C08','Ctrl+C 调用 copy_selection','UNKNOWN'),
         '0003':('C08','Ctrl+V → paste，可跨组件、跨包','UNKNOWN'),
         '0004':('C08','Ctrl+X → cut → cut_selection','UNKNOWN'),
-        '0005':('C01','仅全选画布可见对象，隐藏/锁定待验','UNKNOWN'),
-        '0006':('C01','Ctrl+A 分支明确排除 Shift；画布无独立取消全选分支','UNKNOWN'),
+        '0005':('C01','画布按当前层级全选；名称框仅全选文字','UNKNOWN'),
+        '0006':('C01','画布清空选区；名称框保留画布选择','UNKNOWN'),
         '0304':('C07','Ctrl+G 调用 group_selection','UNKNOWN'),
         '0305':('C07','Ctrl+Shift+G 调用 ungroup','UNKNOWN'),
         '0306':('C08','Ctrl+Shift+V → paste-in-place，跨组件保留坐标','UNKNOWN'),
@@ -542,8 +542,8 @@ P05:28=发布当前包 208=仅发布定义'''
         '0002':'画布 Ctrl+C → copy_selection；和输入框复制分开复验',
         '0003':'画布 Ctrl+V → paste；保存前复核副本坐标、组和关联',
         '0004':'画布 Ctrl+X → cut；核对输入焦点下是否只剪切文本',
-        '0005':'仅非 Shift、非按住时调用 marquee；验证隐藏层与锁定层',
-        '0006':'Ctrl+A 分支排除 Shift；需确认上层是否接管取消全选',
+        '0005':'原生已验画布和名称框；官方按键分发待核实',
+        '0006':'原生已验画布取消全选；官方按键分发待核实',
         '0007':'分别在输入框有未提交文本、画布和时间轴测试撤销对象',
         '0008':'分别在输入框和文档历史可重做时测试目标栈',
         '0101':'确认新建组件的目标包、默认目录及模板',
@@ -1334,6 +1334,17 @@ P05:28=发布当前包 208=仅发布定义'''
             row.update(test_refs='clipboard_center_window',gap='官方 Paste(nil,false) 保留原坐标，待核对原位命令与按键',notes=clip_ref+'；原生 Ctrl+Shift+V 保留原坐标')
         if key in ('CMD-23','BIND-0006'):
             row.update(actual='画布 Ctrl+Shift+A 清空选区，保留文档剪贴板',native_source=source(desk+'/stage.rs','(true, true, "a") => Some("clear")'),native_level='E3',test_refs='clipboard_center_window',gap='原生窗口已验，待官方同手势对照')
+        if key in ('BIND-0005','BIND-0006'):
+            trace='evidence/focus-keys-native.tsv'
+            diagnostic='evidence/focus-keys-official.tsv'
+            if (read(OUT/trace).splitlines()!=["focus-key\tcanvas\tctrl-a\t3\t-","focus-key\tcanvas\tctrl-shift-a\t0\t-","focus-key\tinput\tctrl-a\t1\t0:4:4","focus-key\tinput\tctrl-shift-a\t1\t0:4:4"] or
+                read(OUT/diagnostic).splitlines().count('unavailable\tlive-modifiers')!=4):
+                raise ValueError('review keyboard focus evidence')
+            row.update(status='PARTIAL',native_evidence=trace,native_level='E3',
+                       test_refs='selection_shortcut_focus_window; clipboard_center_window',
+                       actual=('画布全选三项；名称框全选文字，画布保留单选' if key=='BIND-0005' else '画布清空选区；名称框按键后文字仍全选，画布保留单选'),
+                       gap='官方进程内事件修饰位与实时按键状态不同，未验证实际键盘分发',
+                       notes=diagnostic+' 仅为修饰键诊断，不作为快捷键结果')
         lookup=row['feature'].replace(' · ','.') if key.startswith('FIELD-') else key
         if lookup in observations:
             test,actual=observations.pop(lookup)

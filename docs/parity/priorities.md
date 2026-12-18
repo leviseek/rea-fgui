@@ -49,6 +49,8 @@ P0 | DIFFERENT | SAVE-API-LOCK | SaveAll 第二文件锁定 | 仅进程内直接
 P0 | DIFFERENT | SAVE-API-SAME | Save 同字段 | 仅进程内直接保存；菜单、文件监听及取消按钮未验
 P0 | DIFFERENT | SAVE-API-SPLIT | Save 不同字段 | 仅进程内直接保存；菜单、文件监听及取消按钮未验
 P1 | MATCH | BASIC-RENAME-SERIAL | 多选名称 # 自动编号 | 限单个 # 和未锁定的直接子对象；官方通过名称控件 onChanged 提交
+P1 | PARTIAL | BIND-0005 | CTRL+A 全选 | 官方进程内事件修饰位与实时按键状态不同，未验证实际键盘分发
+P1 | PARTIAL | BIND-0006 | CTRL+SHIFT+A 取消全选 | 官方进程内事件修饰位与实时按键状态不同，未验证实际键盘分发
 P1 | PARTIAL | CMD-104 | 粘贴到中心位置 | 官方经 API 验证，菜单和快捷键未对照；原生限明确尺寸、无受控变换
 P1 | PARTIAL | CMD-2 | 复制 | 编辑菜单与原生工作区样本一致，未核对官方键盘焦点和其他选区
 P1 | PARTIAL | CMD-3 | 粘贴 | 编辑菜单与原生工作区样本一致，未核对官方键盘焦点和其他选区
@@ -126,8 +128,6 @@ P1 | MATCH | SWEEP-XY | 子对象坐标 | 限本批首次打开后同步回读�
 P1 | UNKNOWN | BIND-0002 | CTRL+C 复制 | 官方编辑菜单已验，未验证按键分发
 P1 | UNKNOWN | BIND-0003 | CTRL+V 粘贴 | 官方编辑菜单已验，未验证按键分发
 P1 | UNKNOWN | BIND-0004 | CTRL+X 剪切 | 原生样本已验证；待官方同操作对照
-P1 | UNKNOWN | BIND-0005 | CTRL+A 全选 | 官方编辑菜单已验，未验证按键分发
-P1 | UNKNOWN | BIND-0006 | CTRL+SHIFT+A 取消全选 | 原生窗口已验，待官方同手势对照
 P1 | UNKNOWN | BIND-0301 | F4 （组件编辑） 调整设计图层次 | 仅评价画布分发分支，不外推全局或实际落点
 P1 | UNKNOWN | BIND-0302 | F8 （组件编辑） 转换为组件 | 仅评价画布分发分支，不外推全局或实际落点
 P1 | UNKNOWN | BIND-0304 | CTRL+G （组件编辑） 组合 | 仅评价画布分发分支，不外推全局或实际落点

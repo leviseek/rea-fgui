@@ -5,8 +5,8 @@ ID | 按键 | 功能 | 自定义 | 原生画布线索
 0002 | CTRL+C | 复制 | false | Ctrl+C 调用 copy_selection
 0003 | CTRL+V | 粘贴 | false | Ctrl+V → paste，可跨组件、跨包
 0004 | CTRL+X | 剪切 | false | Ctrl+X → cut → cut_selection
-0005 | CTRL+A | 全选 | false | 仅全选画布可见对象，隐藏/锁定待验
-0006 | CTRL+SHIFT+A | 取消全选 | false | Ctrl+A 分支明确排除 Shift；画布无独立取消全选分支
+0005 | CTRL+A | 全选 | false | 画布按当前层级全选；名称框仅全选文字
+0006 | CTRL+SHIFT+A | 取消全选 | false | 画布清空选区；名称框保留画布选择
 0007 | CTRL+Z | 撤销 | false | 待查
 0008 | CTRL+Y | 重做 | false | 待查
 0101 | CTRL+N | （主菜单） 新建组件 | false | 待查

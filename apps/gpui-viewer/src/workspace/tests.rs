@@ -24,6 +24,50 @@ fn p0_panel(xml: &str) -> (tempfile::TempDir, Workspace) {
 }
 
 #[test]
+fn mixed_lock_commands_preserve_selection_and_clipboard() {
+    let (_dir, mut ws) = p0_panel(
+        r##"<component size="200,120"><displayList>
+<graph id="base" name="base" xy="10,10" size="70,60" type="rect" fillColor="#ffffff"/>
+<graph id="cover" name="cover" xy="40,20" size="70,60" type="rect" fillColor="#ff0000"/>
+<graph id="other" name="other" xy="150,70" size="20,20" type="rect" fillColor="#ffffff"/>
+</displayList></component>"##,
+    );
+    let path = ws.doc().unwrap().path.clone();
+    let before = fs::read(&path).unwrap();
+    ws.toggle_layer(1, "locked").unwrap();
+    ws.select_only(2);
+    ws.copy_selection().unwrap();
+    ws.select_only(0);
+    ws.toggle_selection(1);
+    let draft = ws.project.draft_text(&path).unwrap().to_string();
+    let undo = ws.doc().unwrap().undo.len();
+    for key in ["copy", "cut", "delete"] {
+        let rejected = match key {
+            "copy" => ws.copy_selection().is_err(),
+            "cut" => ws.cut_selection().is_err(),
+            _ => ws.remove_selected().is_err(),
+        };
+        assert!(rejected, "{key}");
+        let doc = ws.doc().unwrap();
+        assert_eq!(doc.selection(), [0, 1]);
+        assert_eq!(doc.undo.len(), undo);
+        assert_eq!(ws.project.draft_text(&path).unwrap(), draft);
+        assert_eq!(fs::read(&path).unwrap(), before);
+        assert!(ws.has_clipboard());
+        println!("mixed\t{key}\trejected\tselection=0,1\tunchanged");
+    }
+    ws.paste().unwrap();
+    let doc = ws.doc().unwrap();
+    assert_eq!(doc.elements.len(), 4);
+    let copy = doc.row(doc.selection()[0]).unwrap();
+    assert_eq!(doc.elements[copy].attrs["size"], "20,20");
+    ws.history(false).unwrap();
+    assert_eq!(ws.doc().unwrap().elements.len(), 3);
+    assert!(locked(&ws.doc().unwrap().elements[1]));
+    assert_eq!(fs::read(path).unwrap(), before);
+    println!("mixed\tpaste-undo\tprior=other\tlocked=true");
+}
+#[test]
 fn p0_percent_page_drag_preserves_sibling_and_disk() {
     let (_dir, mut ws) = p0_panel(P0_PANEL);
     let path = ws.doc().unwrap().path.clone();

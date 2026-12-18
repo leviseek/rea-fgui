@@ -1,3 +1,7 @@
+## 混选锁定对象后的实际编辑（df1093d 工作区）
+
+[官方编辑菜单](evidence/mixed-edits-official.tsv)混选普通层与锁定层后，复制粘贴新增两个未锁定副本；剪切和删除均移除两层。每次撤销都恢复原对象顺序、尺寸和锁定状态，并清除脏标记。[原生工作区](evidence/mixed-edits-native.tsv)拒绝三个命令，保留原选区、历史、草稿和旧剪贴板。POINTER-CONTEXT-STATE 继续记为有意 DIFFERENT。
+
 ## 画布右键菜单状态（8006cd6 工作区）
 
 [官方菜单](evidence/canvas-menu-official.tsv) 与 [原生菜单](evidence/canvas-menu-native.tsv) 九组选择一致，六项命令合计 54 个状态，48 个一致。仅 mixed、copied-mixed 的剪切、复制、删除不同：右键已选的普通对象时，选区中还包含锁定对象；官方显示可用，原生保留整组保护。POINTER-CONTEXT-STATE 记为 DIFFERENT。未执行官方剪切或删除。

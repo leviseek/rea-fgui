@@ -1,0 +1,4 @@
+mixed	copy	rejected	selection=0,1	unchanged
+mixed	cut	rejected	selection=0,1	unchanged
+mixed	delete	rejected	selection=0,1	unchanged
+mixed	paste-undo	prior=other	locked=true

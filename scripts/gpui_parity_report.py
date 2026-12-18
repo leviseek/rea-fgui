@@ -888,9 +888,17 @@ P05:28=发布当前包 208=仅发布定义'''
                 steps='运行 gpui_parity_overlap.py --menus，在同一隔离工程运行 menu_states_window',
                 expected='右键普通层且混选锁定层时，官方剪切、复制和删除均可用；复制后粘贴可用',
                 actual='九组中七组完全一致；两组混选保留锁定保护，禁用剪切、复制和删除，粘贴状态一致',
-                test_refs='menu_states_window; context_targets_window',
-                gap='有意保留混合选区锁定保护。只对照六项菜单可用状态，未执行官方剪切或删除',
+                test_refs='menu_states_window; context_targets_window; mixed_lock_commands_preserve_selection_and_clipboard',
+                gap='保留混选锁定保护。右键菜单核对六项状态，实际操作另由官方编辑菜单和原生工作区命令验证。',
                 notes='位序：剪切、复制、粘贴、删除、全选、取消全选。1 为可用；两端初始粘贴均不可用。')
+    from gpui_parity_overlap import verify_mixed_edits
+    mixed_ref='evidence/mixed-edits-official.tsv'
+    mixed_native='evidence/mixed-edits-native.tsv'
+    verify_mixed_edits(read(OUT/mixed_ref).splitlines())
+    rejected=[f'mixed\t{action}\trejected\tselection=0,1\tunchanged' for action in ('copy','cut','delete')]
+    if read(OUT/mixed_native).splitlines()!=rejected+['mixed\tpaste-undo\tprior=other\tlocked=true']:
+        raise ValueError('review lock protection and clipboard preservation')
+    menu_state['notes']+=' 编辑菜单混选复制后粘贴两个未锁定副本，剪切或删除同时移除两层，撤销恢复原锁定状态。原生拒绝三项操作并保留旧剪贴板。见 '+mixed_ref+' 和 '+mixed_native
     exchange_ref='evidence/exchange-official.tsv'
     exchange_capture='evidence/exchange-native.txt'
     exchanged=read(OUT/exchange_ref).splitlines()

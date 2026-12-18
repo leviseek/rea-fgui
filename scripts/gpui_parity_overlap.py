@@ -89,12 +89,31 @@ def verify_menus(rows):
         raise ValueError('review canvas menu availability and selected objects')
 
 
+def verify_mixed_edits(rows):
+    """Compare object IDs, locks, sizes, dirty state and available undo history."""
+    original = 'base:false:70,60;cover:true:70,60;other:false:20,20'
+    pasted = original + ';new:false:70,60;new:false:70,60'
+    expected = ['version\t6.1.4']
+    for step, items, changed in [
+        ('before-copy', original, False), ('copy', original, False),
+        ('paste', pasted, True), ('undo-paste', original, False),
+        ('before-cut', original, False), ('cut', 'other:false:20,20', True),
+        ('undo-cut', original, False), ('before-delete', original, False),
+        ('delete', 'other:false:20,20', True), ('undo-delete', original, False),
+    ]:
+        dirty = str(changed).lower()
+        expected.append('\t'.join((step, items, dirty, dirty)))
+    if rows != expected + ['PASS']:
+        raise ValueError('review mixed selection edits and undo history')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--ui', type=Path, default=Path('D:/ai-work/fgui-agent/FairyGUI-Editor/ui'))
     parser.add_argument('--exe', type=Path, default=Path('C:/dev/FairyGUI-Editor/FairyGUI-Editor.exe'))
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--menus', action='store_true', help='compare canvas menu command states')
+    mode.add_argument('--mixed-edits', action='store_true', help='exercise edit menu on a locked and an unlocked graph')
     mode.add_argument('--groups', action='store_true', help='test closed groups and prior selections')
     mode.add_argument('--clicks', action='store_true',
                         help='dispatch mouse events to Stage.HitTest targets and read selections')
@@ -117,6 +136,8 @@ def main():
     code = 'local OUTPUT=' + json.dumps(output.as_posix(), ensure_ascii=False) + '\n'
     code += PLUGIN.split('local function probe()')[0]
     probe = 'parity_overlap_clicks.lua' if args.clicks or args.groups or args.menus else 'parity_overlap.lua'
+    if args.mixed_edits:
+        probe = 'parity_mixed_edits.lua'
     code += 'local GROUPS=' + str(args.groups).lower() + '\n'
     code += 'local MENUS=' + str(args.menus).lower() + '\n'
     code += (ROOT / 'scripts' / probe).read_text(encoding='utf-8')
@@ -128,6 +149,9 @@ def main():
     print('\n'.join(rows[-20:]))
     if panel.read_bytes() != fixture:
         raise ValueError('fixture changed')
+    if args.mixed_edits:
+        verify_mixed_edits(rows)
+        return
     if args.menus:
         verify_menus(rows)
         return

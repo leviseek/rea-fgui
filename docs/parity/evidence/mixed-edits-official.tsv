@@ -1,0 +1,12 @@
+version	6.1.4
+before-copy	base:false:70,60;cover:true:70,60;other:false:20,20	false	false
+copy	base:false:70,60;cover:true:70,60;other:false:20,20	false	false
+paste	base:false:70,60;cover:true:70,60;other:false:20,20;new:false:70,60;new:false:70,60	true	true
+undo-paste	base:false:70,60;cover:true:70,60;other:false:20,20	false	false
+before-cut	base:false:70,60;cover:true:70,60;other:false:20,20	false	false
+cut	other:false:20,20	true	true
+undo-cut	base:false:70,60;cover:true:70,60;other:false:20,20	false	false
+before-delete	base:false:70,60;cover:true:70,60;other:false:20,20	false	false
+delete	other:false:20,20	true	true
+undo-delete	base:false:70,60;cover:true:70,60;other:false:20,20	false	false
+PASS

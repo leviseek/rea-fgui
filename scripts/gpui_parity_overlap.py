@@ -332,6 +332,26 @@ SAVEPOINTS = {
 }
 
 
+CLOSE_POINTS = {'1': (1,7), '2': (2,10), '4': (4,10), '5': (5,11), '6': (6,9),
+                '8': (8,11), '9': (9,15), 'clean': (3,5), 'dirty': (3,6)}
+
+
+def verify_close_point(rows, key):
+    """Require the exact prior checkpoint, prompt text, cancellation and unchanged bytes."""
+    case, stop = CLOSE_POINTS[key]
+    baseline = (ROOT/'docs/parity/evidence/savepoints-official.tsv').read_text(encoding='utf-8')
+    prefix = baseline.split(f'case\t{case}\n', 1)[1].splitlines()[:stop+1]
+    expected = list(prefix)
+    if key != 'clean':
+        expected.append('prompt\t是否保存以下各项的修改？\tImagePropsPanel\t取消\ttrue')
+    flag = str(key != 'clean').lower()
+    expected.extend([f'closed-check\t{key}\t{flag}\t{flag}\t{flag}\ttrue', 'PASS'])
+    if rows != expected:
+        raise ValueError('review checkpoint, prompt and tab after close: '+key)
+    native = str(key == 'dirty').lower()
+    return f'close-point\t{key}\t{native}\t{native}\t{native}\ttrue'
+
+
 def savepoint_steps(case):
     return ['open-o','open-i','pick-abc'] + SAVEPOINTS[case].split()
 
@@ -592,6 +612,7 @@ def main():
     parser.add_argument('--exe', type=Path, default=Path('C:/dev/FairyGUI-Editor/FairyGUI-Editor.exe'))
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--table', choices=('regular', 'touching'), help='table dialog and row packing')
+    mode.add_argument('--close-point', choices=CLOSE_POINTS, help='request tab close at a saved history checkpoint')
     mode.add_argument('--savepoint', type=int, choices=SAVEPOINTS, help='history across saves, one isolated case')
     mode.add_argument('--nested-save', choices=('inner','outer','closed'), help='save at different group depths and reopen')
     mode.add_argument('--nested', action='store_true', help='nested group bounds and cross-group history')
@@ -608,6 +629,8 @@ def main():
     mode.add_argument('--clicks', action='store_true',
                         help='dispatch mouse events to Stage.HitTest targets and read selections')
     args = parser.parse_args()
+    if args.close_point:
+        args.savepoint, stop = CLOSE_POINTS[args.close_point]
     project, = args.ui.glob('*.fairy')
     (ROOT / 'out').mkdir(exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix='parity-overlap-', dir=ROOT / 'out'))
@@ -651,6 +674,9 @@ def main():
             steps = NESTED_STEPS
             if args.savepoint:
                 steps = savepoint_steps(args.savepoint)
+                if args.close_point:
+                    steps = steps[:stop]
+                    code += 'local CLOSE_POINT=' + json.dumps(args.close_point) + '\n'
                 code += 'local SAVE_PANEL=' + json.dumps(panel.as_posix()) + '\nlocal SAVEPOINT=true\n'
             elif args.nested_save:
                 closes = ('inner','outer','closed').index(args.nested_save)
@@ -677,6 +703,9 @@ def main():
         raise RuntimeError('editor failed')
     rows = output.read_text(encoding='utf-8-sig').splitlines()
     print('\n'.join(rows[-20:]))
+    if args.close_point:
+        verify_close_point(rows, args.close_point)
+        return
     if args.savepoint:
         verify_savepoint(rows, args.savepoint)
         return

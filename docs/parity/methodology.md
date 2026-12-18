@@ -1,3 +1,7 @@
+## 返回保存点后关闭当前文档（5d6c0fe 工作区）
+
+分别运行 `python scripts/gpui_parity_overlap.py --close-point 1` 和 2、4、5、6、8、9、clean、dirty。逐步比对上轮保存点前缀。官方进程内 QueryToCloseDocument 后检查文档是否保留，若出现对话框，核对标题、文档名和三个按钮后点取消。采样后才清除临时副本修改标记退出。原生设置 FGUI_UI 后运行 savepoint_close_window -- --ignored --nocapture；复用工作区夹具，核对采样点，GPUI 测试窗口实点文件菜单关闭当前，有提示时点取消。原生 TSV 列为类型、场景、关闭前脏标记、提示、操作后标签存在、磁盘字节不变。仅验证单文档关闭。
+
 ## 跨保存点十轮回放（f810e0b 工作区）
 
 分别运行 `python scripts/gpui_parity_overlap.py --savepoint 1` 至 `--savepoint 10`。每轮独立隔离工程，进程内逐步采集内存及磁盘对象 ID、坐标、尺寸（以竖线分隔），另记录 isModified、CanUndo、CanRedo、选中顺序和当前组。结束时若仍标记未保存，最后一个采样点之后只对临时副本保存退出，不计作操作证据。原生 savepoint_sequences -- --nocapture 另验非保存步骤磁盘字节不变。verify_savepoint 复核历史深度、实时组边界和逐步磁盘几何，单列七处未保存标记差异。

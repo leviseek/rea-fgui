@@ -680,6 +680,65 @@ async fn batch_close_window(cx: &mut gpui::TestAppContext) {
 
 #[gpui::test]
 #[ignore = "requires Builder UI"]
+async fn savepoint_close_window(cx: &mut gpui::TestAppContext) {
+    for (key, case, stop) in [
+        ("1", "1", 7),
+        ("2", "2", 10),
+        ("4", "4", 10),
+        ("5", "5", 11),
+        ("6", "6", 9),
+        ("8", "8", 11),
+        ("9", "9", 15),
+        ("clean", "3", 5),
+        ("dirty", "3", 6),
+    ] {
+        let (_dir, ws, path) = crate::workspace::tests::close_point_fixture(case, stop);
+        let before = fs::read(&path).unwrap();
+        let (editor, win) = cx.add_window_view(|window, cx| Editor::new(ws, window, cx));
+        win.simulate_resize(size(px(1320.), px(800.)));
+        win.run_until_parked();
+        let dirty = editor.read_with(win, |v, cx| {
+            assert_eq!(v.ws.tabs.len(), 1);
+            v.dirty_tab(v.ws.active, cx)
+        });
+        let click = |win: &mut gpui::VisualTestContext, id: &'static str| {
+            let point = win
+                .debug_bounds(id)
+                .unwrap_or_else(|| panic!("{key}: {id}"))
+                .center();
+            win.simulate_mouse_move(point, None, Modifiers::default());
+            win.simulate_click(point, Modifiers::default());
+            win.run_until_parked();
+        };
+        click(win, "menu-label-文件");
+        click(win, "menu-command-关闭当前");
+        let prompt = win.debug_bounds("confirm-cancel").is_some();
+        assert_eq!(prompt, key == "dirty", "{key}");
+        assert_eq!(dirty, prompt);
+        assert_eq!(fs::read(&path).unwrap(), before);
+        if prompt {
+            assert!(
+                win.debug_bounds("confirm-save").is_some()
+                    && win.debug_bounds("confirm-discard").is_some()
+            );
+            click(win, "confirm-cancel");
+        }
+        let retained = editor.read_with(win, |v, cx| {
+            assert!(v.prompt.is_none());
+            if v.ws.doc().is_some() {
+                assert!(v.dirty_tab(v.ws.active, cx));
+            }
+            v.ws.doc().is_some()
+        });
+        assert_eq!(retained, prompt);
+        let same = fs::read(&path).unwrap() == before;
+        assert!(same);
+        println!("close-point\t{key}\t{dirty}\t{prompt}\t{retained}\t{same}");
+    }
+}
+
+#[gpui::test]
+#[ignore = "requires Builder UI"]
 async fn document_confirm_window(cx: &mut gpui::TestAppContext) {
     let temp = tempfile::tempdir().unwrap();
     let assets = temp.path().join("assets/Builder");

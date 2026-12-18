@@ -83,9 +83,45 @@ later(function()
                 end
             end
             if NESTED then steps=NESTED end
+            local function queryClose()
+                local view=App.docView
+                local url=doc.docURL
+                local function readBytes()
+                    local f=assert(io.open(SAVE_PANEL,'rb'))
+                    local bytes=f:read('*a')
+                    f:close()
+                    return bytes
+                end
+                local before=readBytes()
+                local function unchanged() return before==readBytes() end
+                local dirty=doc.isModified
+                view:QueryToCloseDocument(doc)
+                later(function()
+                    local active=view:FindDocument(url)
+                    local function finish()
+                        local tab=view:FindDocument(url)
+                        log('closed-check',CLOSE_POINT,dirty,active~=nil,tab~=nil,unchanged())
+                        if tab then tab:SetModified(false) end
+                        log('PASS')
+                        CS.UnityEngine.Application.Quit()
+                    end
+                    if not active then finish() return end
+                    local top=App.groot:GetChildAt(App.groot.numChildren-1)
+                    local panel=assert(top:GetChildAt(0))
+                    local cancel=assert(panel:GetChild('btnCancel'))
+                    assert(cancel.visible and not cancel.grayed and panel:GetChild('btnYes').visible and panel:GetChild('btnNo').visible)
+                    log('prompt',panel:GetChild('n6').text,panel:GetChild('list'):GetChildAt(0).text,cancel.title,unchanged())
+                    cancel.onClick:Call()
+                    later(function()
+                        assert(top.parent~=App.groot and view:FindDocument(url)==doc and doc.isModified==dirty)
+                        finish()
+                    end)
+                end)
+            end
             local function run(i)
                 local action=steps[i]
                 if not action then
+                    if CLOSE_POINT then queryClose() return end
                     -- Flush the isolated copy only after the last recorded checkpoint.
                     if SAVEPOINT and doc.isModified then doc:Save() end
                     log('PASS')

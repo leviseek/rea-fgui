@@ -36,7 +36,7 @@ use fgui_model::{Command, ElementInfo, Project, SetOp};
 use std::collections::{BTreeMap, HashSet};
 pub use structure::Insert;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 pub struct Entry {
     pub package: usize,

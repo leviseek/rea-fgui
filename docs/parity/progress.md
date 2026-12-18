@@ -1,3 +1,7 @@
+## 返回保存点后关闭当前文档（5d6c0fe 工作区）
+
+[官方](evidence/close-point-official.tsv)与[原生](evidence/close-point-native.tsv)复现下表七处标记差异后请求关闭。官方七次提示保存 ImagePropsPanel，取消后保留文档；原生七次直接关闭。第 3 轮第 5 步刚保存时两端直接关闭，第 6 步追加修改后两端都弹窗，取消后保留文档。九组请求前后两端各自 XML 字节均未改变。
+
 ## 跨保存点十轮回放（f810e0b 工作区）
 
 [官方](evidence/savepoints-official.tsv)与[原生](evidence/savepoints-native.tsv)108 步的磁盘对象几何、选区顺序、当前组及撤销重做可用性一致。38 步有打开组的边界刷新时机差异。下表列出未保存标记差异：官方仍为未保存，原生按文档内容清除。编号为各轮内部步骤。

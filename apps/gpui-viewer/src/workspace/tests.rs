@@ -185,6 +185,67 @@ fn nested_disk_geometry(raw: &str) -> String {
         .join(";");
     geometry
 }
+fn apply_savepoint_action(ws: &mut Workspace, dir: &std::path::Path, action: &str) {
+    let index = |id: char| "abcipoxysr".find(id).unwrap();
+    match action {
+        "save" => ws.flush_tabs(&[ws.active]).unwrap(),
+        "reopen" => {
+            assert!(!ws.any_dirty());
+            *ws = Workspace::editor(Project::open(dir).unwrap());
+            open(ws, "a1");
+        }
+        "close" => {
+            ws.close_group().unwrap().unwrap();
+        }
+        "undo" | "redo" => ws.history(action == "redo").unwrap(),
+        "width" | "height" => {
+            let frame = ws.layout_preview([320, 180]).unwrap();
+            ws.arrange(
+                &frame.hits,
+                Layout::SameSize(usize::from(action == "height")),
+            )
+            .unwrap();
+        }
+        _ if action.starts_with("open-") => {
+            ws.enter_group(index(action[5..].parse().unwrap())).unwrap();
+        }
+        _ => {
+            let mut ids = action.strip_prefix("pick-").unwrap().chars().map(index);
+            ws.select_only(ids.next().unwrap());
+            for i in ids {
+                ws.toggle_selection(i);
+            }
+        }
+    }
+}
+
+#[cfg(feature = "desktop")]
+pub(crate) fn close_point_fixture(
+    case: &str,
+    stop: usize,
+) -> (tempfile::TempDir, Workspace, std::path::PathBuf) {
+    let proof = include_str!("../../../../docs/parity/evidence/savepoints-official.tsv");
+    let steps = proof.split_once(&format!("case\t{case}\n")).unwrap().1;
+    let (dir, mut ws) = p0_panel(NESTED_XML);
+    let path = ws.doc().unwrap().path.clone();
+    let mut last = String::new();
+    for line in steps.lines().skip(1).take(stop) {
+        let label = line.split_once('\t').unwrap().0;
+        apply_savepoint_action(&mut ws, dir.path(), label.split_once('-').unwrap().1);
+        last = nested_snapshot(&ws, label);
+    }
+    let disk = nested_disk_geometry(&fs::read_to_string(&path).unwrap());
+    let (label, payload) = last.split_once('\t').unwrap();
+    assert_eq!(label.split_once('-').unwrap().0, stop.to_string());
+    let (geom, flags) = payload.split_once('\t').unwrap();
+    let expected = format!("savepoint\t{case}\t{label}\t{geom}|{disk}\t{flags}");
+    assert!(
+        include_str!("../../../../docs/parity/evidence/savepoints-native.tsv")
+            .lines()
+            .any(|s| s == expected)
+    );
+    (dir, ws, path)
+}
 #[test]
 fn savepoint_sequences() {
     let proof = include_str!("../../../../docs/parity/evidence/savepoints-official.tsv");
@@ -198,37 +259,7 @@ fn savepoint_sequences() {
         for line in steps.lines().skip(1).take_while(|s| *s != "PASS") {
             let label = line.split_once('\t').unwrap().0;
             let action = label.split_once('-').unwrap().1;
-            let index = |id: char| "abcipoxysr".find(id).unwrap();
-            match action {
-                "save" => ws.flush_tabs(&[ws.active]).unwrap(),
-                "reopen" => {
-                    assert!(!ws.any_dirty());
-                    ws = Workspace::editor(Project::open(dir.path()).unwrap());
-                    open(&mut ws, "a1");
-                }
-                "close" => {
-                    ws.close_group().unwrap().unwrap();
-                }
-                "undo" | "redo" => ws.history(action == "redo").unwrap(),
-                "width" | "height" => {
-                    let frame = ws.layout_preview([320, 180]).unwrap();
-                    ws.arrange(
-                        &frame.hits,
-                        Layout::SameSize(usize::from(action == "height")),
-                    )
-                    .unwrap();
-                }
-                _ if action.starts_with("open-") => {
-                    ws.enter_group(index(action[5..].parse().unwrap())).unwrap();
-                }
-                _ => {
-                    let mut ids = action.strip_prefix("pick-").unwrap().chars().map(index);
-                    ws.select_only(ids.next().unwrap());
-                    for i in ids {
-                        ws.toggle_selection(i);
-                    }
-                }
-            }
+            apply_savepoint_action(&mut ws, dir.path(), action);
             let raw = fs::read_to_string(&path).unwrap();
             if action != "save" {
                 assert_eq!(raw, previous);

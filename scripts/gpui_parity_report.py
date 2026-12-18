@@ -935,7 +935,24 @@ P05:28=发布当前包 208=仅发布定义'''
             notes='普通双选见 evidence/layout-forward.tsv、evidence/layout-reverse.tsv、'+plain_native+'。三选见 '+triple_ref+'、'+triple_native+'。以首选对象对齐，居中坐标向零取整；单步触边整组不动，置顶置底仍可收拢间隔。')
     menu_state['notes']+=' 混选移动、对齐、调层另见 '+layout_ref+' 和 '+layout_native
     from gpui_parity_overlap import verify_bounds, verify_spacing, verify_follow_up, verify_history
-    from gpui_parity_overlap import verify_nested, verify_nested_save
+    from gpui_parity_overlap import SAVEPOINTS, verify_savepoint, verify_nested, verify_nested_save
+    checkpoint_ref='evidence/savepoints-official.tsv'
+    checkpoint_native='evidence/savepoints-native.tsv'
+    expected_checkpoints=[]
+    for number, case in zip(SAVEPOINTS,read(OUT/checkpoint_ref).split('case\t')[1:],strict=True):
+        key,*rows=case.splitlines()
+        if key!=str(number):raise ValueError('savepoint order')
+        expected_checkpoints.extend(verify_savepoint(rows,number))
+    if read(OUT/checkpoint_native).splitlines()!=expected_checkpoints:
+        raise ValueError('review savepoint history and disk snapshots')
+    atom('SAVEPOINT-HISTORY','F06','跨保存点的撤销与重做','Document.Save / ActionHistory',checkpoint_ref,
+         '运行 gpui_parity_overlap.py --savepoint 1 至 10，再运行 savepoint_sequences',
+         '逐步核对磁盘几何、组内选区、历史可用性及未保存标记',
+         '108 步磁盘几何、选区和历史可用性一致；7 步官方保留未保存标记，原生已清除',
+         '编辑中打开组的边界刷新时机另有差异；仅核对所测矩形及组，不外推任意 XML',
+         source(ws+'/buffers.rs','pub fn flush_tabs('),'DIFFERENT','P1','E4','E4','savepoint_sequences')
+    tables['features'][-1].update(native_evidence=checkpoint_native,native_entry='Workspace::history / flush_tabs',
+        official_version='6.1.4',persistence_status='MATCH',notes='逐轮场景和差异见 progress.md。')
     save_ref='evidence/nested-save-official.tsv'
     save_native='evidence/nested-save-native.tsv'
     save_cases=read(OUT/save_ref).split('case\t')[1:]

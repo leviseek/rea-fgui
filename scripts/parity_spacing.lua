@@ -22,6 +22,16 @@ later(function()
         end
         local bar=assert(findToolbar(App.groot,0))
         local buttons={width='n39',height='n40',columns='n96',rows='n41'}
+        local function diskState()
+            local xml=CS.System.IO.File.ReadAllText(SAVE_PANEL)
+            local disk={}
+            for j=0,root.numChildren-1 do
+                local id=root:GetChildAt(j).id
+                local node=assert(xml:match('<%w+ [^>]-id="'..id..'"[^>]*'))
+                disk[#disk+1]=id..':'..assert(node:match('xy="(.-)"'))..':'..assert(node:match('size="(.-)"'))
+            end
+            return table.concat(disk,';')
+        end
         local function snapshot(step)
             local items={}
             for j=0,root.numChildren-1 do
@@ -33,7 +43,9 @@ later(function()
                 local sel=doc:GetSelection()
                 for j=0,sel.Count-1 do ids[#ids+1]=sel[j].id end
                 if HISTORY then
-                    log(step,table.concat(items,';'),doc.isModified,doc.history:CanUndo(),doc.history:CanRedo(),
+                    local record=table.concat(items,';')
+                    if SAVEPOINT then record=record..'|'..diskState() end
+                    log(step,record,doc.isModified,doc.history:CanUndo(),doc.history:CanRedo(),
                         #ids>0 and table.concat(ids) or '-',doc.openedGroup and doc.openedGroup.id or '-')
                     return
                 end
@@ -73,7 +85,13 @@ later(function()
             if NESTED then steps=NESTED end
             local function run(i)
                 local action=steps[i]
-                if not action then log('PASS') CS.UnityEngine.Application.Quit() return end
+                if not action then
+                    -- Flush the isolated copy only after the last recorded checkpoint.
+                    if SAVEPOINT and doc.isModified then doc:Save() end
+                    log('PASS')
+                    CS.UnityEngine.Application.Quit()
+                    return
+                end
                 local order=action:match('^pick%-(.+)$')
                 if order then
                     doc:UnselectAll()
@@ -107,16 +125,7 @@ later(function()
                 local function nextStep()
                     if action=='close' and not NESTED then assert(not doc.openedGroup,'group still open') end
                     snapshot(i..'-'..action)
-                    if action=='save' then
-                        local xml=CS.System.IO.File.ReadAllText(SAVE_PANEL)
-                        local disk={}
-                        for j=0,root.numChildren-1 do
-                            local id=root:GetChildAt(j).id
-                            local node=assert(xml:match('<%w+ [^>]-id="'..id..'"[^>]*'))
-                            disk[#disk+1]=id..':'..assert(node:match('xy="(.-)"'))..':'..assert(node:match('size="(.-)"'))
-                        end
-                        log('disk',table.concat(disk,';'))
-                    end
+                    if action=='save' and not SAVEPOINT then log('disk',diskState()) end
                     run(i+1)
                 end
                 if buttons[action] then later(function() later(nextStep) end) else later(nextStep) end

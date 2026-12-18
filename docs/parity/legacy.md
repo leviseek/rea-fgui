@@ -7,7 +7,7 @@ F02 | 新建包 / 组件 | 有 | CMD-38, CMD-174
 F03 | 创建扩展组件 | 部分 | CMD-175, CMD-176, CMD-177, CMD-179, CMD-180
 F04 | 创建 ScrollBar / PopupMenu / Window Frame | 待查 | CMD-178, CMD-240, CMD-381
 F05 | 保存 / 全部保存 | 有 | CMD-351, CMD-352, NESTED-SAVE
-F06 | 撤销 / 重做 | 有 | CMD-107, CMD-108, LAYOUT-HISTORY
+F06 | 撤销 / 重做 | 有 | CMD-107, CMD-108, SAVEPOINT-HISTORY, LAYOUT-HISTORY
 F07 | 还原文件 / 关闭文档 | 部分 | CMD-13, CMD-14, CMD-15, CMD-353, CMD-428, CMD-475, CMD-354, POINTER-TAB
 F08 | 外部修改冲突 | 部分 | FLOW-F08-01, FLOW-F08-02, FLOW-F08-03, SAVE-API-SAME, SAVE-API-SPLIT, SAVE-API-ALL, SAVE-API-LOCK, SAVE-API-DELAY
 F09 | 最近工程 / 关闭工程 / 新建空窗口 | 待查 | CMD-36, CMD-311, CMD-432, CMD-226

@@ -143,6 +143,117 @@ const NESTED_XML: &str = r#"<component size="320,180"><displayList>
 <graph id="r" name="r" xy="260,120" size="30,20" type="rect"/>
 </displayList></component>"#;
 
+fn nested_snapshot(ws: &Workspace, step: &str) -> String {
+    let d = ws.doc().unwrap();
+    let ids: String = d
+        .selection_order
+        .iter()
+        .map(|&row| d.elements[row].id.as_str())
+        .collect();
+    let geometry = d
+        .elements
+        .iter()
+        .map(|n| format!("{}:{}:{}", n.id, n.attrs["xy"], n.attrs["size"]))
+        .collect::<Vec<_>>()
+        .join(";");
+    format!(
+        "{step}\t{geometry}\t{}\t{}\t{}\t{}\t{}",
+        ws.any_dirty(),
+        !d.undo.is_empty(),
+        !d.redo.is_empty(),
+        if ids.is_empty() { "-" } else { &ids },
+        d.opened_group().unwrap_or("-")
+    )
+}
+fn nested_disk_geometry(raw: &str) -> String {
+    let disk = fgui_xml::parse(raw).unwrap();
+    let geometry = disk
+        .root
+        .elems()
+        .find(|n| n.name == "displayList")
+        .unwrap()
+        .elems()
+        .map(|n| {
+            format!(
+                "{}:{}:{}",
+                n.attr("id").unwrap(),
+                n.attr("xy").unwrap(),
+                n.attr("size").unwrap()
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(";");
+    geometry
+}
+#[test]
+fn savepoint_sequences() {
+    let proof = include_str!("../../../../docs/parity/evidence/savepoints-official.tsv");
+    let mut native = include_str!("../../../../docs/parity/evidence/savepoints-native.tsv").lines();
+    let mut count = 0;
+    for case in proof.split("case\t").skip(1) {
+        let (number, steps) = case.split_once('\n').unwrap();
+        let (dir, mut ws) = p0_panel(NESTED_XML);
+        let path = ws.doc().unwrap().path.clone();
+        let mut previous = fs::read_to_string(&path).unwrap();
+        for line in steps.lines().skip(1).take_while(|s| *s != "PASS") {
+            let label = line.split_once('\t').unwrap().0;
+            let action = label.split_once('-').unwrap().1;
+            let index = |id: char| "abcipoxysr".find(id).unwrap();
+            match action {
+                "save" => ws.flush_tabs(&[ws.active]).unwrap(),
+                "reopen" => {
+                    assert!(!ws.any_dirty());
+                    ws = Workspace::editor(Project::open(dir.path()).unwrap());
+                    open(&mut ws, "a1");
+                }
+                "close" => {
+                    ws.close_group().unwrap().unwrap();
+                }
+                "undo" | "redo" => ws.history(action == "redo").unwrap(),
+                "width" | "height" => {
+                    let frame = ws.layout_preview([320, 180]).unwrap();
+                    ws.arrange(
+                        &frame.hits,
+                        Layout::SameSize(usize::from(action == "height")),
+                    )
+                    .unwrap();
+                }
+                _ if action.starts_with("open-") => {
+                    ws.enter_group(index(action[5..].parse().unwrap())).unwrap();
+                }
+                _ => {
+                    let mut ids = action.strip_prefix("pick-").unwrap().chars().map(index);
+                    ws.select_only(ids.next().unwrap());
+                    for i in ids {
+                        ws.toggle_selection(i);
+                    }
+                }
+            }
+            let raw = fs::read_to_string(&path).unwrap();
+            if action != "save" {
+                assert_eq!(raw, previous);
+            }
+            let disk = nested_disk_geometry(&raw);
+            previous = raw;
+            let snap = nested_snapshot(&ws, label);
+            let (geometry, flags) = snap.split_once('\t').unwrap().1.split_once('\t').unwrap();
+            let row = format!("{number}\t{label}\t{geometry}|{disk}\t{flags}");
+            println!("savepoint\t{row}");
+            assert_eq!(native.next().unwrap(), format!("savepoint\t{row}"));
+            assert_eq!(ws.any_dirty(), geometry != disk, "{number}: {label}");
+            assert_eq!(
+                disk,
+                line.split_once('|').unwrap().1.split_once('\t').unwrap().0
+            );
+            if action == "save" || action == "reopen" {
+                assert_eq!(geometry, disk);
+            }
+            count += 1;
+        }
+    }
+    assert_eq!(count, 108);
+    assert!(native.next().is_none());
+}
 #[test]
 fn nested_save_round_trip() {
     let proof = include_str!("../../../../docs/parity/evidence/nested-save-official.tsv");
@@ -163,54 +274,16 @@ fn nested_save_round_trip() {
         }
         assert!(ws.any_dirty());
         assert_eq!(fs::read_to_string(&path).unwrap(), NESTED_XML);
-        let snapshot = |ws: &Workspace, step: &str| {
-            let d = ws.doc().unwrap();
-            let ids: String = d
-                .selection_order
-                .iter()
-                .map(|&row| d.elements[row].id.as_str())
-                .collect();
-            let geometry = d
-                .elements
-                .iter()
-                .map(|n| format!("{}:{}:{}", n.id, n.attrs["xy"], n.attrs["size"]))
-                .collect::<Vec<_>>()
-                .join(";");
-            format!(
-                "{step}\t{geometry}\t{}\t{}\t{}\t{}\t{}",
-                ws.any_dirty(),
-                !d.undo.is_empty(),
-                !d.redo.is_empty(),
-                if ids.is_empty() { "-" } else { &ids },
-                d.opened_group().unwrap_or("-")
-            )
-        };
         ws.flush_tabs(&[ws.active]).unwrap();
-        let saved = snapshot(&ws, &format!("{}-save", 6 + closes));
+        let saved = nested_snapshot(&ws, &format!("{}-save", 6 + closes));
         let expected_selection = [vec![0, 1, 2], vec![3], vec![5]];
         assert_eq!(ws.doc().unwrap().selection(), expected_selection[closes]);
         let raw = fs::read_to_string(&path).unwrap();
-        let disk = fgui_xml::parse(&raw).unwrap();
-        let geometry = disk
-            .root
-            .elems()
-            .find(|n| n.name == "displayList")
-            .unwrap()
-            .elems()
-            .map(|n| {
-                format!(
-                    "{}:{}:{}",
-                    n.attr("id").unwrap(),
-                    n.attr("xy").unwrap(),
-                    n.attr("size").unwrap()
-                )
-            })
-            .collect::<Vec<_>>()
-            .join(";");
+        let geometry = nested_disk_geometry(&raw);
         let mut fresh = Workspace::editor(Project::open(dir.path()).unwrap());
         open(&mut fresh, "a1");
         assert!(fresh.doc().unwrap().selection().is_empty());
-        let reopened = snapshot(&fresh, &format!("{}-reopen", 7 + closes));
+        let reopened = nested_snapshot(&fresh, &format!("{}-reopen", 7 + closes));
         let sample = format!("{saved}\ndisk\t{geometry}\n{reopened}");
         for row in sample.lines() {
             println!("nested-save\t{mode}\t{row}");

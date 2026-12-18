@@ -318,6 +318,74 @@ NESTED_STEPS = ('open-o open-i pick-abc width wait undo redo height wait close w
 SAVE_STEPS = 'open-o open-i pick-abc width height'.split()
 
 
+SAVEPOINTS = {
+    1: 'width save undo redo',
+    2: 'width height save undo undo redo redo',
+    3: 'width save height undo redo save',
+    4: 'width height save undo save redo undo',
+    5: 'width save height save undo undo redo redo',
+    6: 'width save pick-b undo pick-a redo',
+    7: 'width height save undo pick-cb height save reopen',
+    8: 'width height save close close pick-r undo redo',
+    9: 'width save close close open-s pick-xy height save undo undo redo redo',
+    10: 'width height save undo save reopen open-o open-i pick-abc height save reopen',
+}
+
+
+def savepoint_steps(case):
+    return ['open-o','open-i','pick-abc'] + SAVEPOINTS[case].split()
+
+
+def verify_savepoint(rows, case):
+    """Validate the recorded disk at each step, before the isolated exit flush."""
+    import xml.etree.ElementTree as ET
+    steps = savepoint_steps(case)
+    if len(rows) != len(steps)+2 or rows[0] != 'version\t6.1.4' or rows[-1] != 'PASS':
+        raise ValueError(f'incomplete savepoint {case}')
+    disk = ';'.join(f'{e.get("id")}:{e.get("xy")}:{e.get("size")}'
+                    for e in ET.fromstring(NESTED_PANEL).find('displayList'))
+    native = []
+    depth = redo = 0
+    for i, action in enumerate(steps, 1):
+        label, pair, dirty, undo_flag, redo_flag, ids, group = rows[i].split('\t')
+        memory, actual_disk = pair.split('|')
+        if action in ('width','height'):
+            depth, redo = depth+1, 0
+        elif action == 'undo':
+            depth, redo = depth-1, redo+1
+        elif action == 'redo':
+            depth, redo = depth+1, redo-1
+        elif action == 'save':
+            disk = memory
+        elif action == 'reopen':
+            depth = redo = 0
+            if memory != disk or (ids, group) != ('-', '-'):
+                raise ValueError(f'reopen mismatch {case}: {label}')
+        if (label != f'{i}-{action}' or disk != actual_disk or min(depth,redo)<0 or
+                (undo_flag,redo_flag) != (str(depth>0).lower(),str(redo>0).lower())):
+            raise ValueError(f'history or disk mismatch {case}: {label}')
+        # Only open auto groups have a deferred rectangle in the official editor.
+        rects = {}
+        for item in memory.split(';'):
+            key, xy, wh = item.split(':')
+            rects[key] = tuple(map(int,(xy+','+wh).split(',')))
+        for key, members in [('i','abc'), ('o','ip'), ('s','xy')]:
+            x,y,w,h = zip(*(rects[k] for k in members))
+            live = (min(x),min(y),max(a+b for a,b in zip(x,w))-min(x),
+                    max(a+b for a,b in zip(y,h))-min(y))
+            if live != rects[key] and (action == 'save' or key not in {'i':'io','o':'o','s':'s','-':''}[group]):
+                raise ValueError(f'unexpected bounds {case}: {label}')
+            rects[key] = live
+        current = ';'.join(f'{k}:{x},{y}:{w},{h}' for k,(x,y,w,h) in rects.items())
+        changed = str(current != disk).lower()
+        # These official returns to a saved state still report isModified.
+        retained = (case,i) in {(1,7),(2,10),(4,10),(5,11),(6,9),(8,11),(9,15)}
+        if (dirty,changed) != (('true','false') if retained else (changed,changed)):
+            raise ValueError(f'review dirty flag {case}: {label}')
+        native.append('\t'.join(('savepoint',str(case),label,current+'|'+disk,changed,undo_flag,redo_flag,ids,group)))
+    return native
+
+
 def verify_nested_save(rows, mode, panel=None):
     """Check the saved model, raw XML, and a newly opened document separately."""
     import xml.etree.ElementTree as ET
@@ -524,6 +592,7 @@ def main():
     parser.add_argument('--exe', type=Path, default=Path('C:/dev/FairyGUI-Editor/FairyGUI-Editor.exe'))
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--table', choices=('regular', 'touching'), help='table dialog and row packing')
+    mode.add_argument('--savepoint', type=int, choices=SAVEPOINTS, help='history across saves, one isolated case')
     mode.add_argument('--nested-save', choices=('inner','outer','closed'), help='save at different group depths and reopen')
     mode.add_argument('--nested', action='store_true', help='nested group bounds and cross-group history')
     mode.add_argument('--history', action='store_true', help='reselection, multiple undo and group scope')
@@ -551,7 +620,7 @@ def main():
     xml = PLAIN_PANEL if args.layout else GROUP_PANEL if args.groups else PANEL
     if args.table:
         xml = TABLE_TOUCHING if args.table == 'touching' else TABLE_PANEL
-    elif args.nested or args.nested_save:
+    elif args.nested or args.nested_save or args.savepoint:
         xml = NESTED_PANEL
     elif args.history:
         xml = HISTORY_PANEL
@@ -575,12 +644,15 @@ def main():
     if args.table:
         probe = 'parity_table.lua'
         code += 'local TOUCHING=' + str(args.table == 'touching').lower() + '\n'
-    elif args.spacing or args.bounds or args.follow_up or args.history or args.nested or args.nested_save:
+    elif args.spacing or args.bounds or args.follow_up or args.history or args.nested or args.nested_save or args.savepoint:
         probe = 'parity_spacing.lua'
-        code += 'local HISTORY=' + str(bool(args.history or args.nested or args.nested_save)).lower() + '\n'
-        if args.nested or args.nested_save:
+        code += 'local HISTORY=' + str(bool(args.history or args.nested or args.nested_save or args.savepoint)).lower() + '\n'
+        if args.nested or args.nested_save or args.savepoint:
             steps = NESTED_STEPS
-            if args.nested_save:
+            if args.savepoint:
+                steps = savepoint_steps(args.savepoint)
+                code += 'local SAVE_PANEL=' + json.dumps(panel.as_posix()) + '\nlocal SAVEPOINT=true\n'
+            elif args.nested_save:
                 closes = ('inner','outer','closed').index(args.nested_save)
                 steps = SAVE_STEPS + ['close']*closes + ['save','reopen']
                 code += 'local SAVE_PANEL=' + json.dumps(panel.as_posix()) + '\n'
@@ -605,6 +677,9 @@ def main():
         raise RuntimeError('editor failed')
     rows = output.read_text(encoding='utf-8-sig').splitlines()
     print('\n'.join(rows[-20:]))
+    if args.savepoint:
+        verify_savepoint(rows, args.savepoint)
+        return
     if args.nested_save:
         verify_nested_save(rows, args.nested_save, panel)
         return

@@ -1,3 +1,7 @@
+## 闭合组与多选右键（e2f6b85 工作区）
+
+[官方进程内点击](evidence/group-clicks-official.tsv)和[原生窗口](evidence/group-clicks-native.tsv)八组最终选区成员与弹窗状态一致。闭合组已在多选中时，右键任一成员保留多选；右键未选组只选该组，右键空白清空。POINTER-CONTEXT-GROUP 在此范围内为 MATCH。
+
 ## 锁定层点击后的选区（b4b362f 工作区）
 
 [官方进程内回放](evidence/overlap-clicks.tsv) 与 [原生窗口](evidence/overlap-native.tsv) 的七组命中和最终选区一致。锁定上层后，重叠处左右键都选中下层，只有锁定层时清空原选区。解锁后左键重新选中上层。POINTER-CONTEXT-LOCK 在该范围内为 MATCH。

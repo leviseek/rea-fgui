@@ -842,6 +842,28 @@ P05:28=发布当前包 208=仅发布定义'''
                 test_refs='overlap_hit_window; context_targets_window',
                 gap='限两个矩形的进程内点击与最终选区；不含物理鼠标、拖拽和菜单项状态',
                 notes='官方用 Stage.HitTest 确定事件目标，右键按下仍保留旧选区，最终选区在派发后读取。按下瞬间未作双端比对。')
+    from gpui_parity_overlap import verify_group_clicks
+    group_ref='evidence/group-clicks-official.tsv'
+    group_native='evidence/group-clicks-native.tsv'
+    group_rows=read(OUT/group_ref).splitlines()
+    verify_group_clicks(group_rows)
+    expected_group=[]
+    for line in group_rows[1:-1]:
+        _,step,_,_,initial,_,_,_,final,popup,_=line.split('\t')
+        # GPUI reports selection in layer order. Compare members, not primary focus.
+        members=','.join(sorted(final.split(','),key=['-','pair','other','third'].index))
+        expected_group.append('\t'.join(('group-click',step,initial,members,popup)))
+    if read(OUT/group_native).splitlines()!=expected_group:
+        raise ValueError('review closed group clicks and selected members')
+    group_case=next(row for row in tables['features'] if row['id']=='POINTER-CONTEXT-GROUP')
+    group_case.update(status='MATCH',model_status='MATCH',official_level='E4',native_level='E4',
+                official_evidence=group_ref,native_evidence=group_native,official_version='6.1.4',
+                steps='运行 gpui_parity_overlap.py --groups，同一隔离工程运行 closed_group_click_window',
+                expected='闭合组按整体选择，右键已选对象保留多选，右键未选组仅选组，右键空白清空',
+                actual='八组点击的最终选区成员和弹窗状态一致，文档未标脏',
+                test_refs='closed_group_click_window; context_targets_window',
+                gap='限单层闭合组的进程内单击；不比较主选对象、选择顺序或菜单项状态',
+                notes='两种多选顺序均覆盖，官方记录按下与最终状态；原生选区按图层顺序列出。')
     exchange_ref='evidence/exchange-official.tsv'
     exchange_capture='evidence/exchange-native.txt'
     exchanged=read(OUT/exchange_ref).splitlines()

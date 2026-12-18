@@ -71,7 +71,7 @@ P1 | MATCH | PAIR-SIZE | 设计尺寸 | 仅对比该样本的查询值；不推�
 P1 | DIFFERENT | PAIR-WH | 子项宽高 | 仅对比该样本的查询值；不推断其他状态
 P1 | MATCH | PAIR-XY | 设计坐标 | 仅对比该样本的查询值；不推断其他状态
 P1 | PARTIAL | POINTER-CANVAS | 画布右键命令 | 空白处粘贴条件不同；交换、替换、转换及定位见各自 POINTER 记录
-P1 | PARTIAL | POINTER-CONTEXT-GROUP | 组合成员鼠标命中 | 官方通过显示对象冒泡，未验证自然重叠命中；复制后见 evidence/context-copy-official.tsv，原生按文档剪贴板和引用保护置灰
+P1 | MATCH | POINTER-CONTEXT-GROUP | 组合成员鼠标命中 | 限单层闭合组的进程内单击；不比较主选对象、选择顺序或菜单项状态
 P1 | MATCH | POINTER-CONTEXT-LOCK | 锁定层下的画布命中 | 限两个矩形的进程内点击与最终选区；不含物理鼠标、拖拽和菜单项状态
 P1 | PARTIAL | POINTER-CONTEXT-STATE | 锁定对象菜单动态置灰 | 官方通过显示对象冒泡，未验证自然重叠命中；复制后见 evidence/context-copy-official.tsv，原生按文档剪贴板和引用保护置灰
 P1 | PARTIAL | POINTER-EXCHANGE | 双选右键交换位置 | 仅验两个普通未变换对象；单选原生禁用，官方菜单可见可用但未验证单选执行结果

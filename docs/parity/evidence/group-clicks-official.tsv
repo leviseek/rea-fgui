@@ -1,0 +1,10 @@
+version	6.1.4
+group	left	30	35	other	0	pair	pair	pair	false	false
+group	right	85	35	other	1	pair	other	pair	true	false
+group	selected	85	35	pair	1	pair	pair	pair	true	false
+group	multi	85	35	pair,other	1	pair	pair,other	pair,other	true	false
+group	reverse	30	35	other,pair	1	pair	other,pair	other,pair	true	false
+group	outside	30	35	other,third	1	pair	other,third	pair	true	false
+group	sibling	135	85	pair,other	1	other	pair,other	pair,other	true	false
+group	blank	175	25	pair,other	1	-	pair,other	-	true	false
+PASS

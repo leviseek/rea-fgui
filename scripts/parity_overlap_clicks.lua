@@ -34,12 +34,21 @@ later(function()
     later(function()
         log('version',CS.UnityEngine.Application.version)
         local stage=CS.FairyGUI.Stage.inst
-        local cover=assert(root:GetChildById('cover'))
-        local cases={
-            {'lower',20,30,false,0}, {'upper',55,35,false,0},
-            {'locked',55,35,true,0}, {'only',95,35,true,0},
-            {'right',55,35,true,1}, {'right-only',95,35,true,1},
-            {'restored',55,35,false,0},
+        local cover=root:GetChildById('cover')
+        local cases=GROUPS and {
+            {'left',30,35,0,{'other'}},
+            {'right',85,35,1,{'other'}},
+            {'selected',85,35,1,{'pair'}},
+            {'multi',85,35,1,{'pair','other'}},
+            {'reverse',30,35,1,{'other','pair'}},
+            {'outside',30,35,1,{'other','third'}},
+            {'sibling',135,85,1,{'pair','other'}},
+            {'blank',175,25,1,{'pair','other'}},
+        } or {
+            {'lower',20,30,0,false}, {'upper',55,35,0,false},
+            {'locked',55,35,0,true}, {'only',95,35,0,true},
+            {'right',55,35,1,true}, {'right-only',95,35,1,true},
+            {'restored',55,35,0,false},
         }
         local function selected()
             local list=doc:GetSelection()
@@ -50,11 +59,16 @@ later(function()
         local function measure(i)
             local c=cases[i]
             if not c then log('PASS') CS.UnityEngine.Application.Quit() return end
-            cover.locked=c[4]
+            if not GROUPS then cover.locked=c[5] end
             doc:UnselectAll()
-            doc:SelectObject(assert(root:GetChildById('other')),false,false)
+            local initial=GROUPS and c[5] or {'other'}
+            for _,id in ipairs(initial) do
+                doc:SelectObject(assert(root:GetChildById(id)),false,false)
+            end
             later(function()
-                assert(cover.locked==c[4] and selected()=='other')
+                local before=selected()
+                assert(before==table.concat(initial,','))
+                assert(GROUPS or cover.locked==c[5])
                 local pos=root.displayObject:LocalToGlobal(CS.UnityEngine.Vector2(c[2],c[3]))
                 local hit=assert(stage:HitTest(pos,true),'empty stage')
                 local node,owner=hit,'-'
@@ -65,15 +79,16 @@ later(function()
                     end
                     node=node.parent
                 end
-                local ev=mouseEvent(pos,c[5])
+                local ev=mouseEvent(pos,c[4])
                 assert(not ev.ctrl and not ev.shift and not ev.alt,'unexpected modifier')
                 assert(not App.groot.hasAnyPopup,'popup still open')
                 hit:BubbleEvent('onTouchBegin',ev)
                 local down=selected()
                 hit:BubbleEvent('onTouchEnd',ev)
-                hit:BubbleEvent(c[5]==0 and 'onClick' or 'onRightClick',ev)
+                hit:BubbleEvent(c[4]==0 and 'onClick' or 'onRightClick',ev)
                 later(function()
-                    log('click',c[1],c[2],c[3],c[4],ev.button,owner,down,selected(),
+                    log(GROUPS and 'group' or 'click',c[1],c[2],c[3],
+                        GROUPS and before or c[5],ev.button,owner,down,selected(),
                         App.groot.hasAnyPopup,doc.isModified)
                     App.groot:HidePopup()
                     measure(i+1)

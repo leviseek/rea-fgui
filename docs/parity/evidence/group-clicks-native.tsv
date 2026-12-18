@@ -1,0 +1,8 @@
+group-click	left	other	pair	false
+group-click	right	other	pair	true
+group-click	selected	pair	pair	true
+group-click	multi	pair,other	pair,other	true
+group-click	reverse	other,pair	pair,other	true
+group-click	outside	other,third	pair	true
+group-click	sibling	pair,other	pair,other	true
+group-click	blank	pair,other	-	true

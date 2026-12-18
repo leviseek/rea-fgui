@@ -1,3 +1,7 @@
+## 闭合组与多选右键（e2f6b85 工作区）
+
+运行 `python scripts/gpui_parity_overlap.py --groups`，将 REA_PARITY_OVERLAP 指向输出目录，设置 FGUI_UI 后运行 closed_group_click_window，参数 `--ignored --test-threads=1 --nocapture`。两端先按指定顺序选择，再按同一局部坐标点击。官方 overlap.tsv 归档为 evidence/group-clicks-official.tsv（场景、坐标、初选、按钮、命中、按下选区、最终选区、弹窗、脏标记）。截取原生 group-click 行归档为 evidence/group-clicks-native.tsv（场景、初选顺序、按图层列出的最终成员、右键弹窗）。比较最终成员和弹窗，按下时点、主选及顺序不作双端结论。
+
 ## 锁定层点击后的选区（b4b362f 工作区）
 
 运行 `python scripts/gpui_parity_overlap.py --clicks`。每次预选 other，以 Stage.HitTest 得到的显示对象作为事件目标；校验事件坐标、按钮、单击次数与修饰键，依次冒泡 onTouchBegin、onTouchEnd 和 onClick 或 onRightClick，延迟回读。隔离工程 XML 必须保持原字节。默认不带参数仍只取命中。

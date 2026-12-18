@@ -8064,6 +8064,97 @@ async fn resize_inherited_window(cx: &mut gpui::TestAppContext) {
 
 #[gpui::test]
 #[ignore = "requires isolated overlap fixture and Builder UI"]
+async fn closed_group_click_window(cx: &mut gpui::TestAppContext) {
+    let root = std::path::PathBuf::from(std::env::var_os("REA_PARITY_OVERLAP").unwrap());
+    assert!(root.join("overlap.tsv").is_file());
+    let project = fgui_model::Project::open(&root).unwrap();
+    let (editor, cx) = cx.add_window_view(|w, cx| {
+        let mut v = Editor::new(Workspace::editor(project), w, cx);
+        let i = v.ws.entries.iter().position(|e| e.id == "pstgu6v").unwrap();
+        v.ws.open(i).unwrap();
+        v.ws.clear_selection();
+        v
+    });
+    cx.simulate_resize(size(px(1320.), px(800.)));
+    cx.run_until_parked();
+    let selection = |cx: &gpui::VisualTestContext| {
+        editor.read_with(cx, |v, _| {
+            let doc = v.ws.doc().unwrap();
+            let ids = doc
+                .selection()
+                .into_iter()
+                .map(|i| doc.elements[doc.row(i).unwrap()].id.as_str())
+                .collect::<Vec<_>>();
+            if ids.is_empty() {
+                "-".to_string()
+            } else {
+                ids.join(",")
+            }
+        })
+    };
+    for (step, x, y, initial, right, expected) in [
+        ("left", 30., 35., "other", false, "pair"),
+        ("right", 85., 35., "other", true, "pair"),
+        ("selected", 85., 35., "pair", true, "pair"),
+        ("multi", 85., 35., "pair,other", true, "pair,other"),
+        ("reverse", 30., 35., "other,pair", true, "pair,other"),
+        ("outside", 30., 35., "other,third", true, "pair"),
+        ("sibling", 135., 85., "pair,other", true, "pair,other"),
+        ("blank", 175., 25., "pair,other", true, "-"),
+    ] {
+        editor.update_in(cx, |v, w, cx| {
+            v.ws.clear_selection();
+            for id in initial.split(',') {
+                let i =
+                    v.ws.doc()
+                        .unwrap()
+                        .elements
+                        .iter()
+                        .filter(|el| el.depth == 1)
+                        .position(|el| el.id == id)
+                        .unwrap();
+                v.ws.toggle_selection(i);
+            }
+            w.focus(&v.canvas_focus);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let before = selection(cx);
+        assert_eq!(
+            before,
+            if step == "reverse" {
+                "pair,other"
+            } else {
+                initial
+            }
+        );
+        let point = editor.read_with(cx, |v, _| {
+            v.preview.stage.transform().rect([x, y, 0., 0.]).origin
+        });
+        cx.simulate_mouse_move(point, None, Modifiers::default());
+        cx.run_until_parked();
+        if right {
+            cx.simulate_mouse_down(point, MouseButton::Right, Modifiers::default());
+            cx.simulate_mouse_up(point, MouseButton::Right, Modifiers::default());
+        } else {
+            cx.simulate_click(point, Modifiers::default());
+        }
+        cx.run_until_parked();
+        let after = selection(cx);
+        editor.read_with(cx, |v, _| {
+            assert_eq!(v.popup.is_some(), right, "{step}");
+            assert!(!v.ws.any_dirty());
+        });
+        println!("group-click\t{step}\t{initial}\t{after}\t{right}");
+        assert_eq!(after, expected, "{step}");
+        if right {
+            cx.simulate_keystrokes("escape");
+            cx.run_until_parked();
+        }
+    }
+}
+#[gpui::test]
+#[ignore = "requires isolated overlap fixture and Builder UI"]
 async fn overlap_hit_window(cx: &mut gpui::TestAppContext) {
     let root = std::path::PathBuf::from(std::env::var_os("REA_PARITY_OVERLAP").unwrap());
     assert!(root.join("overlap.tsv").is_file());

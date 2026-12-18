@@ -15,6 +15,36 @@ PANEL = '''<component size="200,120"><displayList>
 </displayList></component>'''
 
 
+GROUP_PANEL = '''<component size="200,120"><displayList>
+<graph id="one" name="one" xy="10,15" size="40,40" type="rect" fillColor="#ffffff" group="pair"/>
+<graph id="two" name="two" xy="65,15" size="40,40" type="rect" fillColor="#ff0000" group="pair"/>
+<group id="pair" name="pair" xy="10,15" size="95,40"/>
+<graph id="other" name="other" xy="125,75" size="20,20" type="rect" fillColor="#ffffff"/>
+<graph id="third" name="third" xy="165,75" size="20,20" type="rect" fillColor="#ffffff"/>
+</displayList></component>'''
+
+
+def verify_group_clicks(rows):
+    """Validate the actual hits and selections before comparing to GPUI."""
+    cases = [
+        ('left', 30, 35, 'other', 0, 'pair', 'pair'),
+        ('right', 85, 35, 'other', 1, 'pair', 'pair'),
+        ('selected', 85, 35, 'pair', 1, 'pair', 'pair'),
+        ('multi', 85, 35, 'pair,other', 1, 'pair', 'pair,other'),
+        ('reverse', 30, 35, 'other,pair', 1, 'pair', 'other,pair'),
+        ('outside', 30, 35, 'other,third', 1, 'pair', 'pair'),
+        ('sibling', 135, 85, 'pair,other', 1, 'other', 'pair,other'),
+        ('blank', 175, 25, 'pair,other', 1, '-', '-'),
+    ]
+    expected = ['version\t6.1.4']
+    for step, x, y, before, button, target, final in cases:
+        down = before if button else target
+        expected.append('\t'.join(('group', step, str(x), str(y), before, str(button),
+                                   target, down, final, str(bool(button)).lower(), 'false')))
+    if rows != expected + ['PASS']:
+        raise ValueError('review group hit, prior selection, final selection or popup')
+
+
 def verify_clicks(rows):
     """Check down and final selections separately; every case starts on other."""
     cases = [
@@ -40,7 +70,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--ui', type=Path, default=Path('D:/ai-work/fgui-agent/FairyGUI-Editor/ui'))
     parser.add_argument('--exe', type=Path, default=Path('C:/dev/FairyGUI-Editor/FairyGUI-Editor.exe'))
-    parser.add_argument('--clicks', action='store_true',
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--groups', action='store_true', help='test closed groups and prior selections')
+    mode.add_argument('--clicks', action='store_true',
                         help='dispatch mouse events to Stage.HitTest targets and read selections')
     args = parser.parse_args()
     project, = args.ui.glob('*.fairy')
@@ -52,7 +84,7 @@ def main():
     fairy = work / project.name
     shutil.copyfile(project, fairy)
     panel = work / 'assets/Builder/inspectors/ImagePropsPanel.xml'
-    fixture = PANEL.encode('utf-8')
+    fixture = (GROUP_PANEL if args.groups else PANEL).encode('utf-8')
     panel.write_bytes(fixture)
     dest = work / 'plugins/overlap'
     dest.mkdir(parents=True)
@@ -60,7 +92,8 @@ def main():
     output = work / 'overlap.tsv'
     code = 'local OUTPUT=' + json.dumps(output.as_posix(), ensure_ascii=False) + '\n'
     code += PLUGIN.split('local function probe()')[0]
-    probe = 'parity_overlap_clicks.lua' if args.clicks else 'parity_overlap.lua'
+    probe = 'parity_overlap_clicks.lua' if args.clicks or args.groups else 'parity_overlap.lua'
+    code += 'local GROUPS=' + str(args.groups).lower() + '\n'
     code += (ROOT / 'scripts' / probe).read_text(encoding='utf-8')
     (dest / 'main.lua').write_text(code, encoding='utf-8')
     proc = subprocess.Popen([args.exe, fairy, '-logFile', work / 'editor.log'])
@@ -70,6 +103,9 @@ def main():
     print('\n'.join(rows[-20:]))
     if panel.read_bytes() != fixture:
         raise ValueError('fixture changed')
+    if args.groups:
+        verify_group_clicks(rows)
+        return
     if args.clicks:
         verify_clicks(rows)
         return

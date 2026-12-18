@@ -572,7 +572,7 @@ P05:28=发布当前包 208=仅发布定义'''
         raise ValueError('review pointer evidence')
     for key,legacy_id,title,expected,actual,gap in [
         ('CANVAS','C08','画布右键命令','官方空白处 15 个命令','支持剪切、复制、粘贴、删除、全选、取消全选及四种调层；另有组合和取消组合','空白处粘贴条件不同；交换、替换、转换及定位见各自 POINTER 记录'),
-        ('TAB','F07','标签页右键关闭','关闭、关闭其他、关闭右侧、关闭全部','四项有入口；窗口回放关闭右侧，含脏标签时批量关闭整批拒绝','单标签关闭右侧原生置灰；官方批量含草稿行为未验'),
+        ('TAB','F07','标签页右键关闭','关闭、关闭其他、关闭右侧、关闭全部','四项有入口；批量关闭确认清单和三种选择见 CMD-14、15、428','单标签关闭右侧原生置灰；右键单关尚待官方回放'),
         ('HINT','C05','工具栏悬浮提示','文本按钮悬停出现文本提示','GPUI 悬浮后读到文本提示布局；拖动模式未宣称空格支持','未逐个复验其余图标、消失时序和真实窗口像素')]:
         atom('POINTER-'+key,legacy_id,title,'DocumentView',pointer,'在隔离工程打开 TextPropsPanel，按 methodology.md 运行指针探针',expected,actual,gap,source(desk+'/pointer.rs','pub(super) fn rail(' if key=='HINT' else 'pub(super) fn context_popup('),'PARTIAL','P1','E3','E3','pointer_menu_window')
         tables['features'][-1].update(native_evidence=native_pointer,native_entry='GPUI VisualTestContext')
@@ -939,16 +939,40 @@ P05:28=发布当前包 208=仅发布定义'''
                     gap='仅限仓库分支基准；未验证 SDK 加载',native_entry='发布设置 → 分支：独立发布主干和全部分支',
                     status='MATCH',publish_status='MATCH',official_level='E4',native_level='E4',
                     notes='只判定产物；基准版本未重新采集',test_refs='separate_branch_official_outputs; separate_publish_window')
-    for no,cmd,actual in [('13','close','关闭脏标签进入确认，标签仍在'),
-                          ('14','closeOthers','待关标签含脏文档时整批拒绝；保留脏目标时可关其他干净标签'),
-                          ('15','closeAll','含脏文档时全部保留，撤销到干净后可全部关闭'),
-                          ('428','closeRight','关闭右侧干净标签，保留左侧顺序和目标')]:
-        row=cmdindex['CMD-'+no]
-        if not any(line.startswith('popup\t2\t'+cmd+'\t') for line in read(OUT/pointer).splitlines()):raise ValueError(cmd)
-        row.update(official_entry='Document View / '+cmd,official_evidence=pointer,official_level='E3',
-                   native_entry='标签右键',native_source=source(desk+'/stage/window_tests.rs','async fn pointer_menu_window('),
-                   actual=actual,native_level='E3',test_refs='pointer_menu_window',native_evidence='progress.md',
-                   gap='官方已见菜单，待同状态执行并核实脏文档提示和取消',notes='仅原生执行，官方仅右键菜单')
+    cmdindex['CMD-13'].update(official_entry='Document View / close',official_evidence=pointer,official_level='E3',
+        native_entry='标签右键',native_source=source(desk+'/stage/window_tests.rs','async fn pointer_menu_window('),
+        actual='关闭脏标签进入确认，标签仍在',native_level='E3',test_refs='pointer_menu_window',native_evidence='progress.md',
+        gap='待官方右键单关同状态回放',notes='仅原生执行，官方仅右键菜单')
+    tabs='evidence/tabs-official.tsv'
+    native_tabs='evidence/tabs-native.tsv'
+    samples={}
+    for line in read(OUT/tabs).splitlines():
+        case,role,stage,*values=line.split('\t')
+        if stage=='edit':continue
+        if (case,stage) in samples:raise ValueError('duplicate tab sample '+case)
+        samples[case,stage]=values
+    results={}
+    for line in read(OUT/native_tabs).splitlines():
+        tag,case,*values=line.split('\t')
+        if tag!='TABS' or case in results:raise ValueError('invalid native tab sample '+case)
+        results[case]=values
+    for no,cmd,scope in [('14','closeOthers','保留当前激活的第五页，询问前四页'),
+                         ('15','closeAll','关闭全部，询问前四页'),
+                         ('428','closeRight','以右键第二页为界，仅询问右侧的第三、四页')]:
+        for choice in ('btnCancel','btnNo','btnYes'):
+            case=cmd+'-'+choice
+            if (samples[case,'start'][:2]!=['6.1.4',case] or samples[case,'command'][0]!=cmd or
+                samples[case,'PASS']!=[] or samples[case,'before']!=samples[case,'pending'] or
+                results.pop(case)!=[samples[case,'prompt'][1],*samples[case,'after'],*samples[case,'final']]):
+                raise ValueError('review batch close '+case)
+        cmdindex['CMD-'+no].update(official_entry='Document View / '+cmd,official_evidence=tabs,official_level='E4',
+            native_entry='标签右键',native_source=source(desk+'/stage/window_tests.rs','async fn batch_close_window('),
+            actual=scope,expected=scope,acceptance='确认清单、标签存留、脏标记、激活文档与写盘范围一致',
+            prerequisites='五个标签，前四个有修改，第五个激活，右键第二个',steps='依次独立回放取消、放弃和保存',
+            native_level='E4',test_refs='batch_close_window',native_evidence=native_tabs,status='MATCH',
+            model_status='MATCH',persistence_status='MATCH',gap='仅五标签三种选择；外改拒写为原生专项',
+            notes='逐项核对确认清单、标签、激活项和磁盘文本；不含保存失败时的官方行为')
+    if results:raise ValueError('unexpected batch cases')
     for i,actual,gap in [('01','同字段外改后拒写，磁盘与本地输入均保留','待双进程及官方提示实测'),
                          ('02','显式合并保留本地文本和磁盘坐标，保存前不改磁盘','官方直接保存覆盖坐标；显式合并入口未验'),
                          ('03','选择本地再撤销恢复磁盘文本，磁盘字节未改','待官方解决冲突后同手势撤销')]:

@@ -1,0 +1,9 @@
+TABS	closeOthers-btnCancel	TextPropsPanel,GraphPropsPanel,LoaderPropsPanel,ImagePropsPanel	dirty,dirty,dirty,dirty,clean	LabelPropsPanel	original,original,original,original
+TABS	closeOthers-btnNo	TextPropsPanel,GraphPropsPanel,LoaderPropsPanel,ImagePropsPanel	closed,closed,closed,closed,clean	LabelPropsPanel	original,original,original,original
+TABS	closeOthers-btnYes	TextPropsPanel,GraphPropsPanel,LoaderPropsPanel,ImagePropsPanel	closed,closed,closed,closed,clean	LabelPropsPanel	saved,saved,saved,saved
+TABS	closeRight-btnCancel	LoaderPropsPanel,ImagePropsPanel	dirty,dirty,dirty,dirty,clean	LabelPropsPanel	original,original,original,original
+TABS	closeRight-btnNo	LoaderPropsPanel,ImagePropsPanel	dirty,dirty,closed,closed,closed	TextPropsPanel	original,original,original,original
+TABS	closeRight-btnYes	LoaderPropsPanel,ImagePropsPanel	dirty,dirty,closed,closed,closed	TextPropsPanel	original,original,saved,saved
+TABS	closeAll-btnCancel	TextPropsPanel,GraphPropsPanel,LoaderPropsPanel,ImagePropsPanel	dirty,dirty,dirty,dirty,clean	LabelPropsPanel	original,original,original,original
+TABS	closeAll-btnNo	TextPropsPanel,GraphPropsPanel,LoaderPropsPanel,ImagePropsPanel	closed,closed,closed,closed,closed	-	original,original,original,original
+TABS	closeAll-btnYes	TextPropsPanel,GraphPropsPanel,LoaderPropsPanel,ImagePropsPanel	closed,closed,closed,closed,closed	-	saved,saved,saved,saved

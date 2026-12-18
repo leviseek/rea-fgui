@@ -280,25 +280,12 @@ impl Editor {
             let indices: Vec<_> = (0..self.ws.tabs.len())
                 .filter(|&j| match key {
                     "close-right" => j > i,
-                    "close-others" => j != i,
+                    "close-others" => j != self.ws.active,
                     "close-all" => true,
                     _ => false,
                 })
                 .collect();
-            if indices.iter().any(|&j| self.dirty_tab(j, cx)) {
-                self.status = "有未保存的文档，请先保存或单独关闭；未关闭任何文档".into();
-                return;
-            }
-            let keep = self.ws.tabs[i].entry;
-            for j in indices.into_iter().rev() {
-                self.ws.active = j;
-                self.ws.close();
-            }
-            if let Some(j) = self.ws.tabs.iter().position(|d| d.entry == keep) {
-                self.ws.active = j;
-            }
-            self.follow_active_resource(cx);
-            self.restore_attribute(cx);
+            self.request_close_tabs(indices, cx);
             return;
         }
         if matches!(key, "new-folder" | "new-component") {

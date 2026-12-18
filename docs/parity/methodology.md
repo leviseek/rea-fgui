@@ -1,3 +1,9 @@
+## 批量关闭（554b82b 工作区）
+
+运行 `python scripts/gpui_parity_documents.py --tabs`。每个选择使用独立工程，按 Text、Graph、Loader、Image、Label 顺序打开属性面板，修改前四个的首个非空文本，右键第二个标签，触发菜单列表 onClickItem 并回读确认框与选择前后的文档状态。退出后重新解析四份 XML。首次 closeOthers-btnYes 启动超时，无样本；在新目录重跑成功。合并成功场景到 [官方记录](evidence/tabs-official.tsv)，每个场景一次，PID 随运行变化。
+
+设置 FGUI_UI 后运行 GPUI 测试 batch_close_window -- --ignored --nocapture。用同名最小组件、相同文本和标签顺序点击菜单与确认按钮。提取 TABS 行到 [原生记录](evidence/tabs-native.tsv)，列为场景、当前确认范围中的已修改文档、标签状态、激活项、前四份文件是否保存。三组冲突只在原生执行，不记为双端一致。
+
 ## 原生文档确认窗口（8d718b3 工作区）
 
 设置 FGUI_UI 指向编辑器 UI 工程，运行 `cargo test --locked --offline --manifest-path apps/gpui-viewer/Cargo.toml document_confirm_window -- --ignored --nocapture`。使用临时工程内的最小 ImagePropsPanel，经 GPUI 菜单和确认按钮操作。仅提取以 DOCUMENT 和制表符开头的行到 [documents-native.tsv](evidence/documents-native.tsv)，字段为标识、场景、标签存在、脏标记、内存文本、磁盘文本。关闭三种选择及确认还原后，逐列对比官方同名场景。还原取消、外改拒写和损坏文件保护为原生专项，不外推到官方。

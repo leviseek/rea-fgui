@@ -833,6 +833,12 @@ impl Workspace {
         self.active = self.tabs.len() - 1;
         Ok(())
     }
+    /// Only after explicit discard or a successful save of the entire selection.
+    pub fn discard_tab(&mut self, index: usize) {
+        let doc = self.tabs.remove(index);
+        self.project.discard_component_draft(&doc.path);
+        self.active = self.active.min(self.tabs.len().saturating_sub(1));
+    }
     pub fn close(&mut self) {
         if self.doc().is_some_and(|d| !d.dirty) {
             self.tabs.remove(self.active);

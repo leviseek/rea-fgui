@@ -4,27 +4,27 @@
 --- | --- | --- | --- | --- | --- | --- | ---
 CMD-244 | A01 | 新建动画 | 51 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:768
 CMD-19 | A04 | 新建位图字体 | 51 个静态菜单标题中没有已审核的映射 | 需核对工具栏、右键、快捷键、动态菜单及其触发条件 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/desktop/official.rs:768
-FIELD-956a5f416c4ae7 | A01 | MovieClipPropsPanel · frame | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
-FIELD-ad1e461c4fa5ab | A01 | MovieClipPropsPanel · playing | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
-FIELD-c5eb3681f81a7a | A01 | MovieClipPropsPanel · color | 通用属性允许 color；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
-FIELD-b7f06a34322016 | A01 | MovieClipPropsPanel · brightness | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
+FIELD-956a5f416c4ae7 | A01 | MovieClipPropsPanel · frame | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1998
+FIELD-ad1e461c4fa5ab | A01 | MovieClipPropsPanel · playing | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1998
+FIELD-c5eb3681f81a7a | A01 | MovieClipPropsPanel · color | 通用属性允许 color；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1998
+FIELD-b7f06a34322016 | A01 | MovieClipPropsPanel · brightness | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1998
 FIELD-a66d2aff12e577 | A05 | Loader3DPropsPanel · url | 骨骼来源选择器限定 Spine 和 DragonBones，支持解除绑定 | 待核对选择、依赖缺失提示和重开 | UNKNOWN | E1/E2 | apps/gpui-viewer/src/desktop/resource_picker.rs:44
-FIELD-b14eec030dbc3d | A05 | Loader3DPropsPanel · clearOnPublish | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
-FIELD-765d82605bc362 | A05 | Loader3DPropsPanel · autoSize | 通用属性允许 autoSize；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
-FIELD-06abfbddb9b8f8 | A05 | Loader3DPropsPanel · fill | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
-FIELD-372fafc3e04e42 | A05 | Loader3DPropsPanel · shrinkOnly | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
-FIELD-1d6fc4c3a7904f | A05 | Loader3DPropsPanel · align | 通用属性允许 align；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
-FIELD-9dedbb791bfe38 | A05 | Loader3DPropsPanel · btnAlignCenter | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
-FIELD-b62ed8259ae653 | A05 | Loader3DPropsPanel · btnAlignRight | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
-FIELD-7f933a7cbd30b7 | A05 | Loader3DPropsPanel · verticalAlign | 通用属性允许 vAlign；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
-FIELD-068211ed578fb2 | A05 | Loader3DPropsPanel · btnAlignMiddle | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
-FIELD-0e1fb4482f3abf | A05 | Loader3DPropsPanel · btnAlignBottom | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
-FIELD-6a15a0c6308636 | A05 | Loader3DPropsPanel · color | 通用属性允许 color；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
-FIELD-ce5c8c26a0a485 | A05 | Loader3DPropsPanel · animationName | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
-FIELD-02116bcde987c1 | A05 | Loader3DPropsPanel · playing | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
-FIELD-e1b065c84c0127 | A05 | Loader3DPropsPanel · frame | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
-FIELD-aaa41991280e79 | A05 | Loader3DPropsPanel · loop | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
-FIELD-b4dab881df1857 | A05 | Loader3DPropsPanel · skinName | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1992
+FIELD-b14eec030dbc3d | A05 | Loader3DPropsPanel · clearOnPublish | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1998
+FIELD-765d82605bc362 | A05 | Loader3DPropsPanel · autoSize | 通用属性允许 autoSize；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1998
+FIELD-06abfbddb9b8f8 | A05 | Loader3DPropsPanel · fill | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1998
+FIELD-372fafc3e04e42 | A05 | Loader3DPropsPanel · shrinkOnly | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1998
+FIELD-1d6fc4c3a7904f | A05 | Loader3DPropsPanel · align | 通用属性允许 align；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1998
+FIELD-9dedbb791bfe38 | A05 | Loader3DPropsPanel · btnAlignCenter | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1998
+FIELD-b62ed8259ae653 | A05 | Loader3DPropsPanel · btnAlignRight | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1998
+FIELD-7f933a7cbd30b7 | A05 | Loader3DPropsPanel · verticalAlign | 通用属性允许 vAlign；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1998
+FIELD-068211ed578fb2 | A05 | Loader3DPropsPanel · btnAlignMiddle | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1998
+FIELD-0e1fb4482f3abf | A05 | Loader3DPropsPanel · btnAlignBottom | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1998
+FIELD-6a15a0c6308636 | A05 | Loader3DPropsPanel · color | 通用属性允许 color；需核对专用控件 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1998
+FIELD-ce5c8c26a0a485 | A05 | Loader3DPropsPanel · animationName | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1998
+FIELD-02116bcde987c1 | A05 | Loader3DPropsPanel · playing | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1998
+FIELD-e1b065c84c0127 | A05 | Loader3DPropsPanel · frame | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1998
+FIELD-aaa41991280e79 | A05 | Loader3DPropsPanel · loop | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1998
+FIELD-b4dab881df1857 | A05 | Loader3DPropsPanel · skinName | 通用 editable 未列同名键；专用面板待查 | 核对默认值、联动条件与实际提交路径 | UNKNOWN | E1/E1 | apps/gpui-viewer/src/workspace.rs:1998
 FLOW-A01-01 | A01 | 复制序列帧后替换贴图 | 打开 JTA → 编辑帧 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:108
 FLOW-A01-02 | A01 | 调整帧延迟后重开 | 打开 JTA → 编辑帧 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:108
 FLOW-A02-01 | A02 | 非整除宽度网格切帧 | 新建动画、序列帧 → 素材 | 旧表仅作检索线索，待双端复验 | UNKNOWN | E0/E1 | docs/gpui-editor-parity.md:109

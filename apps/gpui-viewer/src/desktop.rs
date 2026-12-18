@@ -3626,7 +3626,7 @@ impl Editor {
 }
 impl Render for Editor {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if let Some(prompt) = self.prompt {
+        if let Some(prompt) = self.prompt.clone() {
             return self.confirm_view(prompt, cx);
         }
         if self.pickers.presets.is_some() {

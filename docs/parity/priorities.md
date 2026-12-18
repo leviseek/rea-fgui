@@ -2,7 +2,10 @@
 
 优先级 | 状态 | ID | 验收动作 | 差异或阻塞
 --- | --- | --- | --- | ---
+P0 | MATCH | CMD-14 | 关闭其他文档 | 仅五标签三种选择；外改拒写为原生专项
+P0 | MATCH | CMD-15 | 关闭所有文档 | 仅五标签三种选择；外改拒写为原生专项
 P0 | MATCH | CMD-353 | 关闭当前文档 | 仅单标签关闭结果；不含多标签、未提交输入和按钮文案
+P0 | MATCH | CMD-428 | 关闭右侧文档 | 仅五标签三种选择；外改拒写为原生专项
 P0 | DIFFERENT | CMD-475 | 还原文件 | 原生有意增加放弃修改确认
 P0 | DIFFERENT | FLOW-F08-01 | 两个进程依次改同一属性后保存，检查是否提示冲突 | 官方后写覆盖；原生拒写保护并提供显式合并
 P0 | DIFFERENT | FLOW-F08-02 | 修改互不重叠字段后合并，检查是否保留双方改动 | 官方后写覆盖；原生拒写保护并提供显式合并
@@ -39,13 +42,10 @@ P0 | DIFFERENT | SAVE-API-DELAY | 外改 3 秒后直接保存 | 有意保护；�
 P0 | DIFFERENT | SAVE-API-LOCK | SaveAll 第二文件锁定 | 仅进程内直接保存；菜单、文件监听及取消按钮未验
 P0 | DIFFERENT | SAVE-API-SAME | Save 同字段 | 仅进程内直接保存；菜单、文件监听及取消按钮未验
 P0 | DIFFERENT | SAVE-API-SPLIT | Save 不同字段 | 仅进程内直接保存；菜单、文件监听及取消按钮未验
-P0 | UNKNOWN | CMD-13 | 关闭 | 官方已见菜单，待同状态执行并核实脏文档提示和取消
-P0 | UNKNOWN | CMD-14 | 关闭其他文档 | 官方已见菜单，待同状态执行并核实脏文档提示和取消
-P0 | UNKNOWN | CMD-15 | 关闭所有文档 | 官方已见菜单，待同状态执行并核实脏文档提示和取消
+P0 | UNKNOWN | CMD-13 | 关闭 | 待官方右键单关同状态回放
 P0 | UNKNOWN | CMD-25 | 删除 | 原生引用保护通过；待官方资源菜单删除、提示与还原对照
 P0 | UNKNOWN | CMD-351 | 保存文档 | 官方菜单调用已测，原生同焦点手势待验
 P0 | UNKNOWN | CMD-352 | 保存所有文档 | 原生冲突样本已过；官方冲突策略、取消路径和真正写入阶段失败需独立复验
-P0 | UNKNOWN | CMD-428 | 关闭右侧文档 | 官方已见菜单，待同状态执行并核实脏文档提示和取消
 P0 | UNKNOWN | FLOW-F08-03 | 解决冲突后撤销一次，核对磁盘基线 | 官方未触发冲突解决流程，无法核对解决后撤销
 P0 | UNKNOWN | PUB-SDK-RUNTIME | BindAll 后创建组件并逐成员回读 | 未找到 Unity.exe；未验实例化
 P1 | MISSING | BASIC-RENAME-SERIAL | 多选名称 # 自动编号 | 名称栏 # 语法未支持；Shift+F2 独立批量重命名已验，见 batch_rename_window
@@ -95,7 +95,7 @@ P1 | PARTIAL | POINTER-RESIZE | 八向缩放手柄悬停与拖动 | 官方仅取
 P1 | PARTIAL | POINTER-RESIZE-INHERITED | 跨包组件缺省尺寸缩放 | 官方使用属性 API；未核对官方指针和撤销，原生仅验证无变换的单选实例
 P1 | PARTIAL | POINTER-REVEAL | 跨包实例右键在库中显示 | 只验 n72 或文本按钮的稳定状态；非所有控件和像素时序
 P1 | PARTIAL | POINTER-STAGE-HOVER | 画布与图层双向悬停 | 官方未取轮廓和图层视觉证据，仅校验单个直接子项
-P1 | PARTIAL | POINTER-TAB | 标签页右键关闭 | 单标签关闭右侧原生置灰；官方批量含草稿行为未验
+P1 | PARTIAL | POINTER-TAB | 标签页右键关闭 | 单标签关闭右侧原生置灰；右键单关尚待官方回放
 P1 | PARTIAL | POINTER-TEXT-EXIT | 文本工具悬停及移出 | 只验 n72 或文本按钮的稳定状态；非所有控件和像素时序
 P1 | MATCH | REOPEN-ICON | 跨包按钮图标与内部装载器 | 仅限本样本的保存与官方对象读回；未核对像素、官方选择器或运行时
 P1 | MATCH | REOPEN-ITEM | 列表默认模板和无独立 URL 条目的实例化 | 仅限本样本的保存与官方对象读回；未核对像素、官方选择器或运行时

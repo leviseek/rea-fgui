@@ -1,0 +1,108 @@
+closeRight-btnCancel	local	start	6.1.4	closeRight-btnCancel	local	30924
+closeRight-btnCancel	local	edit	1	TextPropsPanel	n17	字体
+closeRight-btnCancel	local	edit	2	GraphPropsPanel	n17	图形
+closeRight-btnCancel	local	edit	3	LoaderPropsPanel	n17	URL
+closeRight-btnCancel	local	edit	4	ImagePropsPanel	n71	颜色
+closeRight-btnCancel	local	before	dirty,dirty,dirty,dirty,clean	LabelPropsPanel
+closeRight-btnCancel	local	command	closeRight	关闭右侧文档	false
+closeRight-btnCancel	local	prompt	是否保存以下各项的修改？	LoaderPropsPanel,ImagePropsPanel
+closeRight-btnCancel	local	pending	dirty,dirty,dirty,dirty,clean	LabelPropsPanel
+closeRight-btnCancel	local	after	dirty,dirty,dirty,dirty,clean	LabelPropsPanel
+closeRight-btnCancel	local	PASS
+closeRight-btnCancel	disk	final	original,original,original,original
+closeOthers-btnCancel	local	start	6.1.4	closeOthers-btnCancel	local	14868
+closeOthers-btnCancel	local	edit	1	TextPropsPanel	n17	字体
+closeOthers-btnCancel	local	edit	2	GraphPropsPanel	n17	图形
+closeOthers-btnCancel	local	edit	3	LoaderPropsPanel	n17	URL
+closeOthers-btnCancel	local	edit	4	ImagePropsPanel	n71	颜色
+closeOthers-btnCancel	local	before	dirty,dirty,dirty,dirty,clean	LabelPropsPanel
+closeOthers-btnCancel	local	command	closeOthers	关闭其他文档	false
+closeOthers-btnCancel	local	prompt	是否保存以下各项的修改？	TextPropsPanel,GraphPropsPanel,LoaderPropsPanel,ImagePropsPanel
+closeOthers-btnCancel	local	pending	dirty,dirty,dirty,dirty,clean	LabelPropsPanel
+closeOthers-btnCancel	local	after	dirty,dirty,dirty,dirty,clean	LabelPropsPanel
+closeOthers-btnCancel	local	PASS
+closeOthers-btnCancel	disk	final	original,original,original,original
+closeOthers-btnNo	local	start	6.1.4	closeOthers-btnNo	local	26512
+closeOthers-btnNo	local	edit	1	TextPropsPanel	n17	字体
+closeOthers-btnNo	local	edit	2	GraphPropsPanel	n17	图形
+closeOthers-btnNo	local	edit	3	LoaderPropsPanel	n17	URL
+closeOthers-btnNo	local	edit	4	ImagePropsPanel	n71	颜色
+closeOthers-btnNo	local	before	dirty,dirty,dirty,dirty,clean	LabelPropsPanel
+closeOthers-btnNo	local	command	closeOthers	关闭其他文档	false
+closeOthers-btnNo	local	prompt	是否保存以下各项的修改？	TextPropsPanel,GraphPropsPanel,LoaderPropsPanel,ImagePropsPanel
+closeOthers-btnNo	local	pending	dirty,dirty,dirty,dirty,clean	LabelPropsPanel
+closeOthers-btnNo	local	after	closed,closed,closed,closed,clean	LabelPropsPanel
+closeOthers-btnNo	local	PASS
+closeOthers-btnNo	disk	final	original,original,original,original
+closeOthers-btnYes	local	start	6.1.4	closeOthers-btnYes	local	17588
+closeOthers-btnYes	local	edit	1	TextPropsPanel	n17	字体
+closeOthers-btnYes	local	edit	2	GraphPropsPanel	n17	图形
+closeOthers-btnYes	local	edit	3	LoaderPropsPanel	n17	URL
+closeOthers-btnYes	local	edit	4	ImagePropsPanel	n71	颜色
+closeOthers-btnYes	local	before	dirty,dirty,dirty,dirty,clean	LabelPropsPanel
+closeOthers-btnYes	local	command	closeOthers	关闭其他文档	false
+closeOthers-btnYes	local	prompt	是否保存以下各项的修改？	TextPropsPanel,GraphPropsPanel,LoaderPropsPanel,ImagePropsPanel
+closeOthers-btnYes	local	pending	dirty,dirty,dirty,dirty,clean	LabelPropsPanel
+closeOthers-btnYes	local	after	closed,closed,closed,closed,clean	LabelPropsPanel
+closeOthers-btnYes	local	PASS
+closeOthers-btnYes	disk	final	saved,saved,saved,saved
+closeRight-btnNo	local	start	6.1.4	closeRight-btnNo	local	33728
+closeRight-btnNo	local	edit	1	TextPropsPanel	n17	字体
+closeRight-btnNo	local	edit	2	GraphPropsPanel	n17	图形
+closeRight-btnNo	local	edit	3	LoaderPropsPanel	n17	URL
+closeRight-btnNo	local	edit	4	ImagePropsPanel	n71	颜色
+closeRight-btnNo	local	before	dirty,dirty,dirty,dirty,clean	LabelPropsPanel
+closeRight-btnNo	local	command	closeRight	关闭右侧文档	false
+closeRight-btnNo	local	prompt	是否保存以下各项的修改？	LoaderPropsPanel,ImagePropsPanel
+closeRight-btnNo	local	pending	dirty,dirty,dirty,dirty,clean	LabelPropsPanel
+closeRight-btnNo	local	after	dirty,dirty,closed,closed,closed	TextPropsPanel
+closeRight-btnNo	local	PASS
+closeRight-btnNo	disk	final	original,original,original,original
+closeRight-btnYes	local	start	6.1.4	closeRight-btnYes	local	7880
+closeRight-btnYes	local	edit	1	TextPropsPanel	n17	字体
+closeRight-btnYes	local	edit	2	GraphPropsPanel	n17	图形
+closeRight-btnYes	local	edit	3	LoaderPropsPanel	n17	URL
+closeRight-btnYes	local	edit	4	ImagePropsPanel	n71	颜色
+closeRight-btnYes	local	before	dirty,dirty,dirty,dirty,clean	LabelPropsPanel
+closeRight-btnYes	local	command	closeRight	关闭右侧文档	false
+closeRight-btnYes	local	prompt	是否保存以下各项的修改？	LoaderPropsPanel,ImagePropsPanel
+closeRight-btnYes	local	pending	dirty,dirty,dirty,dirty,clean	LabelPropsPanel
+closeRight-btnYes	local	after	dirty,dirty,closed,closed,closed	TextPropsPanel
+closeRight-btnYes	local	PASS
+closeRight-btnYes	disk	final	original,original,saved,saved
+closeAll-btnCancel	local	start	6.1.4	closeAll-btnCancel	local	24496
+closeAll-btnCancel	local	edit	1	TextPropsPanel	n17	字体
+closeAll-btnCancel	local	edit	2	GraphPropsPanel	n17	图形
+closeAll-btnCancel	local	edit	3	LoaderPropsPanel	n17	URL
+closeAll-btnCancel	local	edit	4	ImagePropsPanel	n71	颜色
+closeAll-btnCancel	local	before	dirty,dirty,dirty,dirty,clean	LabelPropsPanel
+closeAll-btnCancel	local	command	closeAll	关闭所有文档	false
+closeAll-btnCancel	local	prompt	是否保存以下各项的修改？	TextPropsPanel,GraphPropsPanel,LoaderPropsPanel,ImagePropsPanel
+closeAll-btnCancel	local	pending	dirty,dirty,dirty,dirty,clean	LabelPropsPanel
+closeAll-btnCancel	local	after	dirty,dirty,dirty,dirty,clean	LabelPropsPanel
+closeAll-btnCancel	local	PASS
+closeAll-btnCancel	disk	final	original,original,original,original
+closeAll-btnNo	local	start	6.1.4	closeAll-btnNo	local	31156
+closeAll-btnNo	local	edit	1	TextPropsPanel	n17	字体
+closeAll-btnNo	local	edit	2	GraphPropsPanel	n17	图形
+closeAll-btnNo	local	edit	3	LoaderPropsPanel	n17	URL
+closeAll-btnNo	local	edit	4	ImagePropsPanel	n71	颜色
+closeAll-btnNo	local	before	dirty,dirty,dirty,dirty,clean	LabelPropsPanel
+closeAll-btnNo	local	command	closeAll	关闭所有文档	false
+closeAll-btnNo	local	prompt	是否保存以下各项的修改？	TextPropsPanel,GraphPropsPanel,LoaderPropsPanel,ImagePropsPanel
+closeAll-btnNo	local	pending	dirty,dirty,dirty,dirty,clean	LabelPropsPanel
+closeAll-btnNo	local	after	closed,closed,closed,closed,closed	-
+closeAll-btnNo	local	PASS
+closeAll-btnNo	disk	final	original,original,original,original
+closeAll-btnYes	local	start	6.1.4	closeAll-btnYes	local	18848
+closeAll-btnYes	local	edit	1	TextPropsPanel	n17	字体
+closeAll-btnYes	local	edit	2	GraphPropsPanel	n17	图形
+closeAll-btnYes	local	edit	3	LoaderPropsPanel	n17	URL
+closeAll-btnYes	local	edit	4	ImagePropsPanel	n71	颜色
+closeAll-btnYes	local	before	dirty,dirty,dirty,dirty,clean	LabelPropsPanel
+closeAll-btnYes	local	command	closeAll	关闭所有文档	false
+closeAll-btnYes	local	prompt	是否保存以下各项的修改？	TextPropsPanel,GraphPropsPanel,LoaderPropsPanel,ImagePropsPanel
+closeAll-btnYes	local	pending	dirty,dirty,dirty,dirty,clean	LabelPropsPanel
+closeAll-btnYes	local	after	closed,closed,closed,closed,closed	-
+closeAll-btnYes	local	PASS
+closeAll-btnYes	disk	final	saved,saved,saved,saved

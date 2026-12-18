@@ -403,6 +403,175 @@ fn overlap_fixture<'a>(
 }
 #[gpui::test]
 #[ignore = "requires Builder UI"]
+async fn batch_close_window(cx: &mut gpui::TestAppContext) {
+    let names = [
+        "TextPropsPanel",
+        "GraphPropsPanel",
+        "LoaderPropsPanel",
+        "ImagePropsPanel",
+        "LabelPropsPanel",
+    ];
+    let ids = ["au3n2s", "au3n2t", "au3n2v", "pstgu6v", "au3n51"];
+    let labels = ["字体", "图形", "URL", "颜色", "clean"];
+    let temp = tempfile::tempdir().unwrap();
+    let assets = temp.path().join("assets/Builder");
+    fs::create_dir_all(&assets).unwrap();
+    let mut pkg = String::from(r#"<packageDescription id="2pshu6oi"><resources>"#);
+    let mut files = Vec::new();
+    for (i, name) in names.iter().enumerate() {
+        let path = assets.join(format!("{name}.xml"));
+        pkg.push_str(&format!(
+            r#"<component id="{}" name="{name}.xml" path="/"/>"#,
+            ids[i]
+        ));
+        let source = format!(
+            r#"<component size="200,120"><displayList><text id="{}" name="label" xy="4,6" size="40,20" text="{}"/></displayList></component>"#,
+            if i == 3 { "n71" } else { "n17" },
+            labels[i]
+        );
+        fs::write(&path, &source).unwrap();
+        files.push((path, source));
+    }
+    fs::write(
+        assets.join("package.xml"),
+        pkg + "</resources></packageDescription>",
+    )
+    .unwrap();
+    let project = fgui_model::Project::open(temp.path())
+        .unwrap()
+        .with_journal_dir(temp.path().join("logs"));
+    let (editor, cx) =
+        cx.add_window_view(|window, cx| Editor::new(Workspace::editor(project), window, cx));
+    cx.simulate_resize(size(px(1700.), px(800.)));
+    let click = |cx: &mut gpui::VisualTestContext, id: &'static str| {
+        let p = cx
+            .debug_bounds(id)
+            .unwrap_or_else(|| panic!("missing {id}"))
+            .center();
+        cx.simulate_mouse_move(p, None, Modifiers::default());
+        cx.simulate_click(p, Modifiers::default());
+        cx.run_until_parked();
+    };
+    for (mode, command) in [
+        ("closeOthers", "context-close-others"),
+        ("closeRight", "context-close-right"),
+        ("closeAll", "context-close-all"),
+    ] {
+        for (choice, button) in [
+            ("btnCancel", "confirm-cancel"),
+            ("btnNo", "confirm-discard"),
+            ("btnYes", "confirm-save"),
+            ("conflict", "confirm-save"),
+        ] {
+            for (path, source) in &files {
+                fs::write(path, source).unwrap();
+            }
+            editor.update_in(cx, |v, _, cx| {
+                let project = fgui_model::Project::open(temp.path())
+                    .unwrap()
+                    .with_journal_dir(temp.path().join("logs"));
+                v.ws = Workspace::editor(project);
+                for (i, id) in ids.iter().enumerate() {
+                    let entry = v.ws.entries.iter().position(|e| e.id == *id).unwrap();
+                    v.open_tab(entry, cx);
+                    if i < 4 {
+                        v.ws.select_only(0);
+                        v.ws.save("text", &format!("edit-{}", i + 1)).unwrap();
+                    }
+                }
+                cx.notify();
+            });
+            cx.run_until_parked();
+            let tab = cx.debug_bounds("pointer-tab-au3n2t").unwrap().center();
+            cx.simulate_mouse_move(tab, None, Modifiers::default());
+            cx.simulate_mouse_down(tab, MouseButton::Right, Modifiers::default());
+            cx.simulate_mouse_up(tab, MouseButton::Right, Modifiers::default());
+            cx.run_until_parked();
+            click(cx, command);
+            let listed = editor.read_with(cx, |v, cx| {
+                let Some(crate::desktop::drafts::Prompt::CloseTabs(entries)) = &v.prompt else {
+                    panic!("missing prompt {mode} {choice}")
+                };
+                v.ws.tabs
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, doc)| entries.contains(&doc.entry) && v.dirty_tab(*i, cx))
+                    .map(|(_, d)| {
+                        names[ids
+                            .iter()
+                            .position(|id| *id == v.ws.entries[d.entry].id)
+                            .unwrap()]
+                    })
+                    .collect::<Vec<_>>()
+            });
+            assert!(cx.debug_bounds("close-document-pstgu6v").is_some());
+            let start = if mode == "closeRight" { 2 } else { 0 };
+            assert_eq!(listed, &names[start..4]);
+            let conflict = choice == "conflict";
+            if conflict {
+                fs::write(&files[3].0, files[3].1.replace("颜色", "remote")).unwrap();
+            }
+            click(cx, button);
+            let canceled = choice == "btnCancel" || conflict;
+            let mut states = Vec::new();
+            let mut disk = Vec::new();
+            let active = editor.read_with(cx, |v, cx| {
+                assert!(v.prompt.is_none());
+                for (i, id) in ids.iter().enumerate() {
+                    let pos =
+                        v.ws.tabs
+                            .iter()
+                            .position(|d| v.ws.entries[d.entry].id == *id);
+                    let close = !canceled && i >= start && (i != 4 || mode != "closeOthers");
+                    assert_eq!(pos.is_none(), close, "{mode} {choice} {id}: {}", v.status);
+                    if let Some(j) = pos {
+                        assert_eq!(v.dirty_tab(j, cx), i < 4);
+                        if i < 4 {
+                            assert_eq!(
+                                v.ws.tabs[j].elements[0].attrs["text"],
+                                format!("edit-{}", i + 1)
+                            );
+                        }
+                        states.push(if i < 4 { "dirty" } else { "clean" });
+                    } else {
+                        states.push("closed");
+                    }
+                    let (path, source) = &files[i];
+                    let xml = fs::read_to_string(path).unwrap();
+                    if conflict && i == 3 {
+                        assert!(xml.contains("remote"));
+                    } else if choice == "btnYes" && close && i < 4 {
+                        assert!(xml.contains(&format!("edit-{}", i + 1)));
+                    } else {
+                        assert_eq!(&xml, source);
+                    }
+                    if i < 4 {
+                        disk.push(if &xml == source { "original" } else { "saved" });
+                    }
+                }
+                v.ws.doc()
+                    .map(|d| {
+                        names[ids
+                            .iter()
+                            .position(|id| *id == v.ws.entries[d.entry].id)
+                            .unwrap()]
+                    })
+                    .unwrap_or("-")
+            });
+            if !conflict {
+                println!(
+                    "TABS\t{mode}-{choice}\t{}\t{}\t{active}\t{}",
+                    listed.join(","),
+                    states.join(","),
+                    disk.join(",")
+                );
+            }
+        }
+    }
+}
+
+#[gpui::test]
+#[ignore = "requires Builder UI"]
 async fn document_confirm_window(cx: &mut gpui::TestAppContext) {
     let temp = tempfile::tempdir().unwrap();
     let assets = temp.path().join("assets/Builder");
@@ -6693,7 +6862,7 @@ async fn pointer_menu_window(cx: &mut gpui::TestAppContext) {
                 .collect::<Vec<_>>(),
             left
         );
-        assert_eq!(v.ws.entries[v.ws.doc().unwrap().entry].id, "au3n2s");
+        assert_eq!(v.ws.active, 0);
         println!(
             "POINTER close-right preserved {} left and target",
             left.len()
@@ -6725,7 +6894,10 @@ async fn pointer_menu_window(cx: &mut gpui::TestAppContext) {
         );
         println!("POINTER dirty close-all: {}", v.status);
     });
-    // A clean target must not allow closing a dirty sibling through Close Others.
+    let cancel = cx.debug_bounds("confirm-cancel").unwrap();
+    cx.simulate_click(cancel.center(), Modifiers::default());
+    cx.run_until_parked();
+    // Close Others keeps the active document even when the menu was opened on a sibling.
     let choose_tab = |cx: &mut gpui::VisualTestContext, id: &'static str, cmd: &'static str| {
         let tab = cx.debug_bounds(id).unwrap();
         right_at(cx, tab.center());
@@ -6735,14 +6907,6 @@ async fn pointer_menu_window(cx: &mut gpui::TestAppContext) {
         closed(cx);
     };
     choose_tab(cx, "pointer-tab-au3n2s", "context-close-others");
-    editor.read_with(cx, |v, _| {
-        assert_eq!(v.ws.tabs.len(), left.len() + 2);
-        assert_eq!(
-            v.ws.doc().unwrap().elements[0].attrs["text"],
-            "unsaved-menu-test"
-        );
-    });
-    choose_tab(cx, "pointer-tab-pstgu6v", "context-close-others");
     editor.read_with(cx, |v, cx| {
         assert_eq!(v.ws.tabs.len(), 1);
         assert_eq!(

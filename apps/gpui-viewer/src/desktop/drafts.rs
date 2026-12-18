@@ -1,6 +1,7 @@
 use super::*;
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub(super) enum Prompt {
+    CloseTabs(Vec<usize>),
     CloseTab,
     CloseWindow,
     Reload,
@@ -271,6 +272,69 @@ impl Editor {
         self.status = "已读取磁盘版本".into();
         true
     }
+    pub(super) fn request_close_tabs(&mut self, indices: Vec<usize>, cx: &mut Context<Self>) {
+        if indices.is_empty() {
+            return;
+        }
+        if self.cell.is_some() || self.changed_input(cx) {
+            self.status = "请先完成或取消当前输入".into();
+            cx.notify();
+            return;
+        }
+        if indices.iter().any(|&i| self.dirty_tab(i, cx)) {
+            // Keep the confirmed scope independent of later changes to the active tab.
+            let entries = indices.iter().map(|&i| self.ws.tabs[i].entry).collect();
+            self.prompt = Some(Prompt::CloseTabs(entries));
+            cx.notify();
+        } else {
+            self.finish_close_tabs(&indices, cx);
+        }
+    }
+    fn confirm_close_tabs(&mut self, entries: &[usize], save: bool, cx: &mut Context<Self>) {
+        let indices: Vec<_> = self
+            .ws
+            .tabs
+            .iter()
+            .enumerate()
+            .filter_map(|(i, d)| entries.contains(&d.entry).then_some(i))
+            .collect();
+        if !indices
+            .iter()
+            .map(|&i| self.ws.tabs[i].entry)
+            .eq(entries.iter().copied())
+            || self.changed_input(cx)
+            || self.cell.is_some()
+        {
+            self.status = "文档已变化，请重新确认关闭范围".into();
+            cx.notify();
+            return;
+        }
+        if save && !self.save_selected_tabs(&indices, cx) {
+            return;
+        }
+        self.finish_close_tabs(&indices, cx);
+    }
+    fn finish_close_tabs(&mut self, indices: &[usize], cx: &mut Context<Self>) {
+        let active = self.ws.doc().map(|d| d.entry);
+        for &i in indices.iter().rev() {
+            let entry = self.ws.tabs[i].entry;
+            self.drafts.remove(&entry);
+            self.ws.discard_tab(i);
+        }
+        self.ws.active = self
+            .ws
+            .tabs
+            .iter()
+            .position(|d| Some(d.entry) == active)
+            .unwrap_or(0);
+        self.preview.key = None;
+        self.external = None;
+        self.merge_key = None;
+        self.merge_choices.clear();
+        self.follow_active_resource(cx);
+        self.restore_attribute(cx);
+        cx.notify();
+    }
     pub(super) fn close_tab(&mut self, cx: &mut Context<Self>) {
         if self.ws.doc().is_some()
             && (self.dirty_tab(self.ws.active, cx)
@@ -352,7 +416,14 @@ impl Editor {
             .ws
             .doc()
             .map_or("", |d| self.ws.entries[d.entry].path.as_str());
-        let title = if whole {
+        let batch = match prompt {
+            Prompt::CloseTabs(entries) => Some(entries),
+            _ => None,
+        };
+        let save_batch = batch.clone();
+        let title = if let Some(entries) = &batch {
+            format!("关闭 {} 个文档前，是否保存以下修改？", entries.len())
+        } else if whole {
             "关闭窗口前保存所有文档？".to_owned()
         } else if reload {
             format!("放弃本地修改并重新读取 {name}？")
@@ -373,7 +444,37 @@ impl Editor {
                     .rounded_md()
                     .p_4()
                     .child(title)
-                    .child(div().my_3().text_xs().child(self.status.clone()))
+                    .when_some(batch.as_ref(), |d, entries| {
+                        d.child(
+                            div()
+                                .id("close-documents")
+                                .max_h(px(220.))
+                                .overflow_y_scroll()
+                                .my_3()
+                                .children(
+                                    self.ws
+                                        .tabs
+                                        .iter()
+                                        .enumerate()
+                                        .filter(|(i, doc)| {
+                                            entries.contains(&doc.entry) && self.dirty_tab(*i, cx)
+                                        })
+                                        .map(|(_, doc)| {
+                                            let item = &self.ws.entries[doc.entry];
+                                            let id = item.id.clone();
+                                            div()
+                                                .debug_selector(move || {
+                                                    format!("close-document-{id}")
+                                                })
+                                                .text_sm()
+                                                .child(item.path.clone())
+                                        }),
+                                ),
+                        )
+                    })
+                    .when(batch.is_none(), |d| {
+                        d.child(div().my_3().text_xs().child(self.status.clone()))
+                    })
                     .when(
                         reload
                             && self.external.as_ref().is_some_and(|(entry, _)| {
@@ -417,6 +518,10 @@ impl Editor {
                                     .on_click(cx.listener(
                                         move |this, _, window, cx| {
                                             this.prompt = None;
+                                            if let Some(entries) = &save_batch {
+                                                this.confirm_close_tabs(entries, true, cx);
+                                                return;
+                                            }
                                             this.save_tabs(whole, cx);
                                             if whole {
                                                 if !this.unsaved()
@@ -447,6 +552,10 @@ impl Editor {
                                 .on_click(cx.listener(
                                     move |this, _, window, cx| {
                                         this.prompt = None;
+                                        if let Some(entries) = &batch {
+                                            this.confirm_close_tabs(entries, false, cx);
+                                            return;
+                                        }
                                         if whole {
                                             window.remove_window();
                                             return;
@@ -481,6 +590,12 @@ impl Editor {
         self.save_tabs(true, cx)
     }
     pub(super) fn save_tabs(&mut self, all: bool, cx: &mut Context<Self>) {
+        let indices: Vec<_> = (0..self.ws.tabs.len())
+            .filter(|&i| all || i == self.ws.active)
+            .collect();
+        self.save_selected_tabs(&indices, cx);
+    }
+    fn save_selected_tabs(&mut self, indices: &[usize], cx: &mut Context<Self>) -> bool {
         if self
             .editing
             .as_ref()
@@ -488,18 +603,15 @@ impl Editor {
         {
             self.status = "请先完成或取消当前操作".into();
             cx.notify();
-            return;
+            return false;
         }
         if !self.park_attribute(cx) {
-            return;
+            return false;
         }
         let active = self.ws.active;
         let mut pending = Vec::new();
         let result = (|| -> Result<usize, String> {
-            for i in 0..self.ws.tabs.len() {
-                if !all && i != active {
-                    continue;
-                }
+            for &i in indices {
                 let doc = &self.ws.tabs[i];
                 let entry = doc.entry;
                 if !doc.dirty && !self.drafts.contains_key(&entry) {
@@ -537,9 +649,11 @@ impl Editor {
         })();
         self.ws.active = active;
         self.restore_attribute(cx);
+        let saved = result.is_ok();
         self.status = match result {
             Ok(n) => format!("已保存 {n} 个文档"),
             Err(e) => format!("{e} · 未保存草稿已保留"),
         };
+        saved
     }
 }

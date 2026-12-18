@@ -4,7 +4,10 @@
 
 编号 | 操作 | 判断 | 依据 官/原生 | 官方证据 | 原生证据 | 适用范围
 --- | --- | --- | --- | --- | --- | ---
+CMD-14 | 关闭其他文档 | MATCH | E4/E4 | evidence/tabs-official.tsv | evidence/tabs-native.tsv | 逐项核对确认清单、标签、激活项和磁盘文本；不含保存失败时的官方行为
+CMD-15 | 关闭所有文档 | MATCH | E4/E4 | evidence/tabs-official.tsv | evidence/tabs-native.tsv | 逐项核对确认清单、标签、激活项和磁盘文本；不含保存失败时的官方行为
 CMD-353 | 关闭当前文档 | MATCH | E4/E4 | evidence/documents.tsv | evidence/documents-native.tsv | 官方 QueryToCloseDocument 与原生文件菜单；三种选择逐项比较
+CMD-428 | 关闭右侧文档 | MATCH | E4/E4 | evidence/tabs-official.tsv | evidence/tabs-native.tsv | 逐项核对确认清单、标签、激活项和磁盘文本；不含保存失败时的官方行为
 CMD-475 | 还原文件 | DIFFERENT | E4/E4 | evidence/documents.tsv | evidence/documents-native.tsv | 还原后模型和磁盘结果一致；原生保留二次确认，损坏 XML 不清除草稿
 MENU-assets | GetSubMenu(assets) | MATCH | E4/E4 | evidence/assets-menu.tsv | evidence/assets-menu.tsv | 官方 Invoke 与原生 click；未核对鼠标入口或卸载后菜单外观
 MENU-resource | GetSubMenu(resource) | DIFFERENT | E3/E2 | evidence/official.tsv | crates/plugin-host/src/lib.rs | 本条对比子菜单内部名称查询，不涉及菜单点击

@@ -1,3 +1,7 @@
+## 返回保存点后关闭全部（ac4862b 工作区）
+
+运行 `python scripts/gpui_parity_overlap.py --close-point 1 --batch-close yes`，轮换 1、2、4、5、6、8、9，另跑第 1 组 cancel。上轮保存点前缀逐步核对后打开真实修改和干净对照页，右键最后一页关闭全部，读取提示清单。原生设置 FGUI_UI 后运行 batch_savepoint_window -- --ignored --nocapture，核对实际渲染的清单项。TSV 按 ImagePropsPanel、TextPropsPanel、GraphPropsPanel 顺序记录操作后标签状态和文件变化（字节:修改时间），same 表示不变，changed 表示内容改变，new 表示修改时间改变。仅比较各端操作前后，不比较两端文件字节。
+
 ## 关闭时选择是与否（7a92804 工作区）
 
 运行 `python scripts/gpui_parity_overlap.py --close-point 1 --choice yes`，轮换 1、2、4、5、6、8、9、dirty 及 yes、no。每次新建副本。进程内弹窗后通知 Python 读取 XML 字节与 st_mtime_ns，收到确认再点击按钮。核对历史前缀、提示文字、按钮、标签关闭和进程内字节比较；退出后再读文件。TSV 依次为事件、场景、选择、关闭状态、字节是否相同、修改时间差（纳秒）、操作前后 SHA-256。时间差是两次文件修改时间之差，不是点击耗时。未追踪操作系统写入次数。

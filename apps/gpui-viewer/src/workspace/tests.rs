@@ -130,7 +130,7 @@ fn history_reselection_and_groups() {
         assert_eq!(actual, expected);
     }
 }
-const NESTED_XML: &str = r#"<component size="320,180"><displayList>
+pub(crate) const NESTED_XML: &str = r#"<component size="320,180"><displayList>
 <graph id="a" name="a" group="i" xy="40,20" size="30,24" type="rect"/>
 <graph id="b" name="b" group="i" xy="80,50" size="16,15" type="rect"/>
 <graph id="c" name="c" group="i" xy="110,80" size="10,12" type="rect"/>
@@ -225,14 +225,27 @@ pub(crate) fn close_point_fixture(
     stop: usize,
 ) -> (tempfile::TempDir, Workspace, std::path::PathBuf) {
     let proof = include_str!("../../../../docs/parity/evidence/savepoints-official.tsv");
-    let steps = proof.split_once(&format!("case\t{case}\n")).unwrap().1;
     let (dir, mut ws) = p0_panel(NESTED_XML);
     let path = ws.doc().unwrap().path.clone();
+    replay_close_point(&mut ws, dir.path(), case, stop, proof);
+    (dir, ws, path)
+}
+
+#[cfg(feature = "desktop")]
+pub(crate) fn replay_close_point(
+    ws: &mut Workspace,
+    dir: &std::path::Path,
+    case: &str,
+    stop: usize,
+    proof: &str,
+) {
+    let path = ws.doc().unwrap().path.clone();
+    let steps = proof.split_once(&format!("case\t{case}\n")).unwrap().1;
     let mut last = String::new();
     for line in steps.lines().skip(1).take(stop) {
         let label = line.split_once('\t').unwrap().0;
-        apply_savepoint_action(&mut ws, dir.path(), label.split_once('-').unwrap().1);
-        last = nested_snapshot(&ws, label);
+        apply_savepoint_action(ws, dir, label.split_once('-').unwrap().1);
+        last = nested_snapshot(ws, label);
     }
     let disk = nested_disk_geometry(&fs::read_to_string(&path).unwrap());
     let (label, payload) = last.split_once('\t').unwrap();
@@ -244,7 +257,6 @@ pub(crate) fn close_point_fixture(
             .lines()
             .any(|s| s == expected)
     );
-    (dir, ws, path)
 }
 #[test]
 fn savepoint_sequences() {

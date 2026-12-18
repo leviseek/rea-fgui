@@ -1,0 +1,8 @@
+batch	1	yes	list	TextPropsPanel	closed,closed,closed	same:same,changed:new,same:same
+batch	2	yes	list	TextPropsPanel	closed,closed,closed	same:same,changed:new,same:same
+batch	4	yes	list	TextPropsPanel	closed,closed,closed	same:same,changed:new,same:same
+batch	5	yes	list	TextPropsPanel	closed,closed,closed	same:same,changed:new,same:same
+batch	6	yes	list	TextPropsPanel	closed,closed,closed	same:same,changed:new,same:same
+batch	8	yes	list	TextPropsPanel	closed,closed,closed	same:same,changed:new,same:same
+batch	9	yes	list	TextPropsPanel	closed,closed,closed	same:same,changed:new,same:same
+batch	1	cancel	list	TextPropsPanel	clean,dirty,clean	same:same,same:same,same:same

@@ -939,6 +939,22 @@ P05:28=发布当前包 208=仅发布定义'''
     from gpui_parity_overlap import CLOSE_POINTS, verify_close_point, verify_close_choices
     choice_ref='evidence/close-choice-official.tsv'
     verify_close_choices(read(OUT/choice_ref).splitlines())
+    from gpui_parity_overlap import verify_batch_point
+    batch_ref='evidence/batch-point-official.tsv'
+    batch_native='evidence/batch-point-native.tsv'
+    cases=[(key,'yes') for key in CLOSE_POINTS if key.isdigit()]+[('1','cancel')]
+    paired=[verify_batch_point(row,key,choice) for row,(key,choice) in
+            zip(read(OUT/batch_ref).splitlines(),cases,strict=True)]
+    if read(OUT/batch_native).splitlines()!=paired:
+        raise ValueError('review native batch save list and file timestamps')
+    atom('SAVEPOINT-BATCH','F07','返回保存点后关闭全部文档','标签右键关闭全部',batch_ref,
+         '运行 --close-point 1、2、4、5、6、8、9 配 --batch-close yes；另验 1 配 cancel',
+         '核对三文档保存清单、关闭状态、文件内容和修改时间',
+         '官方七次均列入返回保存点的文档，保存时更新其修改时间；原生仅列出并写入实际修改的文档',
+         '按内容判断是已确认的有意差异；限关闭全部，取消仅验第 1 组',
+         source(desk+'/drafts.rs','pub(super) fn request_close_tabs('),'DIFFERENT','P1','E4','E4','batch_savepoint_window')
+    tables['features'][-1].update(native_evidence=batch_native,native_entry='标签右键关闭全部',
+        official_version='6.1.4',notes='取消后均保留三页，磁盘不变。另见 SAVEPOINT-CLOSE。')
     close_ref='evidence/close-point-official.tsv'
     close_native='evidence/close-point-native.tsv'
     expected_close=[]

@@ -1,0 +1,8 @@
+batch	1	yes	list	ImagePropsPanel,TextPropsPanel	closed,closed,closed	same:new,changed:new,same:same
+batch	2	yes	list	ImagePropsPanel,TextPropsPanel	closed,closed,closed	same:new,changed:new,same:same
+batch	4	yes	list	ImagePropsPanel,TextPropsPanel	closed,closed,closed	same:new,changed:new,same:same
+batch	5	yes	list	ImagePropsPanel,TextPropsPanel	closed,closed,closed	same:new,changed:new,same:same
+batch	6	yes	list	ImagePropsPanel,TextPropsPanel	closed,closed,closed	same:new,changed:new,same:same
+batch	8	yes	list	ImagePropsPanel,TextPropsPanel	closed,closed,closed	same:new,changed:new,same:same
+batch	9	yes	list	ImagePropsPanel,TextPropsPanel	closed,closed,closed	same:new,changed:new,same:same
+batch	1	cancel	list	ImagePropsPanel,TextPropsPanel	dirty,dirty,clean	same:same,same:same,same:same

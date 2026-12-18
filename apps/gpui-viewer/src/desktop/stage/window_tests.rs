@@ -680,6 +680,134 @@ async fn batch_close_window(cx: &mut gpui::TestAppContext) {
 
 #[gpui::test]
 #[ignore = "requires Builder UI"]
+async fn batch_savepoint_window(cx: &mut gpui::TestAppContext) {
+    use crate::workspace::tests::{replay_close_point, NESTED_XML};
+    let proof = include_str!("../../../../../docs/parity/evidence/savepoints-official.tsv");
+    let temp = tempfile::tempdir().unwrap();
+    let assets = temp.path().join("assets/Builder");
+    fs::create_dir_all(&assets).unwrap();
+    let files = ["ImagePropsPanel", "TextPropsPanel", "GraphPropsPanel"]
+        .map(|n| assets.join(format!("{n}.xml")));
+    let ids = ["pstgu6v", "au3n2s", "au3n2t"];
+    fs::write(assets.join("package.xml"),r#"<packageDescription id="2pshu6oi"><resources><component id="pstgu6v" name="ImagePropsPanel.xml" path="/"/><component id="au3n2s" name="TextPropsPanel.xml" path="/"/><component id="au3n2t" name="GraphPropsPanel.xml" path="/"/></resources></packageDescription>"#).unwrap();
+    let setup = |case, stop| {
+        fs::write(&files[0], NESTED_XML).unwrap();
+        for file in &files[1..] {
+            fs::write(file,r#"<component size="200,120"><displayList><text id="n17" name="label" xy="4,6" size="40,20" text="original"/></displayList></component>"#).unwrap();
+        }
+        let mut ws = Workspace::editor(fgui_model::Project::open(temp.path()).unwrap());
+        for (i, id) in ids.iter().enumerate() {
+            ws.open(ws.entries.iter().position(|e| e.id == *id).unwrap())
+                .unwrap();
+            if i == 0 {
+                replay_close_point(&mut ws, temp.path(), case, stop, proof);
+            }
+            if i == 1 {
+                ws.select_only(0);
+                ws.save("text", "batch-edited").unwrap();
+            }
+        }
+        ws
+    };
+    let (editor, cx) = cx.add_window_view(|w, cx| Editor::new(setup("1", 7), w, cx));
+    cx.simulate_resize(size(px(1500.), px(800.)));
+    let click = |cx: &mut gpui::VisualTestContext, id: &'static str| {
+        let pt = cx
+            .debug_bounds(id)
+            .unwrap_or_else(|| panic!("missing {id}"))
+            .center();
+        cx.simulate_mouse_move(pt, None, Modifiers::default());
+        cx.simulate_click(pt, Modifiers::default());
+        cx.run_until_parked();
+    };
+    for (case, stop, choice) in [
+        ("1", 7, "yes"),
+        ("2", 10, "yes"),
+        ("4", 10, "yes"),
+        ("5", 11, "yes"),
+        ("6", 9, "yes"),
+        ("8", 11, "yes"),
+        ("9", 15, "yes"),
+        ("1", 7, "cancel"),
+    ] {
+        if case != "1" || choice == "cancel" {
+            editor.update_in(cx, |v, _, cx| {
+                v.ws = setup(case, stop);
+                cx.notify();
+            });
+        }
+        cx.run_until_parked();
+        let snapshot = || {
+            files.each_ref().map(|f| {
+                (
+                    fs::read(f).unwrap(),
+                    fs::metadata(f).unwrap().modified().unwrap(),
+                )
+            })
+        };
+        let before = snapshot();
+        let tab = cx.debug_bounds("pointer-tab-au3n2t").unwrap().center();
+        cx.simulate_mouse_move(tab, None, Modifiers::default());
+        cx.simulate_mouse_down(tab, MouseButton::Right, Modifiers::default());
+        cx.simulate_mouse_up(tab, MouseButton::Right, Modifiers::default());
+        cx.run_until_parked();
+        click(cx, "context-close-all");
+        assert!(cx.debug_bounds("close-document-au3n2s").is_some());
+        assert!(cx.debug_bounds("close-document-pstgu6v").is_none());
+        assert!(cx.debug_bounds("close-document-au3n2t").is_none());
+        let save = choice == "yes";
+        click(
+            cx,
+            if save {
+                "confirm-save"
+            } else {
+                "confirm-cancel"
+            },
+        );
+        let states = editor.read_with(cx, |v, cx| {
+            assert!(v.prompt.is_none());
+            if save {
+                assert!(v.ws.tabs.is_empty());
+                "closed,closed,closed"
+            } else {
+                assert_eq!(v.ws.tabs.len(), 3);
+                assert_eq!([0, 1, 2].map(|i| v.dirty_tab(i, cx)), [false, true, false]);
+                "clean,dirty,clean"
+            }
+        });
+        let after = snapshot();
+        assert_eq!(before[0], after[0]);
+        assert_eq!(before[2], after[2]);
+        assert_eq!(
+            String::from_utf8_lossy(&after[1].0).contains("batch-edited"),
+            save
+        );
+        if !save {
+            assert_eq!(before, after);
+        }
+        let changes = [0, 1, 2].map(|i| {
+            format!(
+                "{}:{}",
+                if before[i].0 == after[i].0 {
+                    "same"
+                } else {
+                    "changed"
+                },
+                if before[i].1 == after[i].1 {
+                    "same"
+                } else {
+                    "new"
+                }
+            )
+        });
+        println!(
+            "batch\t{case}\t{choice}\tlist\tTextPropsPanel\t{states}\t{}",
+            changes.join(",")
+        );
+    }
+}
+#[gpui::test]
+#[ignore = "requires Builder UI"]
 async fn savepoint_close_window(cx: &mut gpui::TestAppContext) {
     for (key, case, stop) in [
         ("1", "1", 7),

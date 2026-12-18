@@ -367,6 +367,18 @@ def verify_choice_row(row, key, choice):
     return before
 
 
+def verify_batch_point(row, key, choice):
+    save = choice == 'yes'
+    state = 'closed,closed,closed' if save else 'dirty,dirty,clean'
+    disk = 'same:new,changed:new,same:same' if save else 'same:same,same:same,same:same'
+    prefix = f'batch\t{key}\t{choice}\tlist\t'
+    if row != prefix + f'ImagePropsPanel,TextPropsPanel\t{state}\t{disk}':
+        raise ValueError('review batch save list, remaining tabs and disk: '+key)
+    native_state = state if save else 'clean,dirty,clean'
+    native_disk = 'same:same,changed:new,same:same' if save else disk
+    return prefix + f'TextPropsPanel\t{native_state}\t{native_disk}'
+
+
 def verify_close_choices(rows):
     pairs = iter(rows)
     for key in CLOSE_POINTS:
@@ -654,6 +666,7 @@ def main():
     parser.add_argument('--ui', type=Path, default=Path('D:/ai-work/fgui-agent/FairyGUI-Editor/ui'))
     parser.add_argument('--exe', type=Path, default=Path('C:/dev/FairyGUI-Editor/FairyGUI-Editor.exe'))
     parser.add_argument('--choice', choices=('yes','no'), help='answer a --close-point prompt and compare file bytes and mtime')
+    parser.add_argument('--batch-close', choices=('yes','cancel'), help='close all with a changed and a clean tab')
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--table', choices=('regular', 'touching'), help='table dialog and row packing')
     mode.add_argument('--close-point', choices=CLOSE_POINTS, help='request tab close at a saved history checkpoint')
@@ -673,6 +686,8 @@ def main():
     mode.add_argument('--clicks', action='store_true',
                         help='dispatch mouse events to Stage.HitTest targets and read selections')
     args = parser.parse_args()
+    if args.batch_close and (args.choice or not args.close_point or not args.close_point.isdigit()):
+        parser.error('--batch-close requires a numbered --close-point without --choice')
     if args.choice and args.close_point in (None, 'clean'):
         parser.error('--choice requires a close point with a prompt')
     if args.close_point:
@@ -722,6 +737,8 @@ def main():
                 steps = savepoint_steps(args.savepoint)
                 if args.close_point:
                     steps = steps[:stop]
+                    if args.batch_close:
+                        code += 'local BATCH_BUTTON="' + ('btnYes' if args.batch_close=='yes' else 'btnCancel') + '"\n'
                     if args.choice:
                         code += 'local CLOSE_CHOICE="' + ('btnYes' if args.choice == 'yes' else 'btnNo') + '"\n'
                     code += 'local CLOSE_POINT=' + json.dumps(args.close_point) + '\n'
@@ -747,7 +764,7 @@ def main():
     code += (ROOT / 'scripts' / probe).read_text(encoding='utf-8')
     (dest / 'main.lua').write_text(code, encoding='utf-8')
     proc = subprocess.Popen([args.exe, fairy, '-logFile', work / 'editor.log'])
-    if args.choice:
+    if args.choice or args.batch_close:
         import time
         deadline = time.monotonic() + 20
         while not (work/'ready').exists():
@@ -755,11 +772,28 @@ def main():
                 raise RuntimeError('no close prompt, inspect isolated editor.log')
             time.sleep(0.05)
         before = panel.read_bytes(), panel.stat().st_mtime_ns
+        if args.batch_close:
+            paths = [panel, panel.with_name('TextPropsPanel.xml'), panel.with_name('GraphPropsPanel.xml')]
+            initial = [(p.read_bytes(),p.stat().st_mtime_ns) for p in paths]
         (work/'go').write_text('go', encoding='ascii')
     if proc.wait(timeout=40 if args.triple or args.bounds or args.follow_up or args.nested else 26):
         raise RuntimeError('editor failed')
     rows = output.read_text(encoding='utf-8-sig').splitlines()
     print('\n'.join(rows[-20:]))
+    if args.batch_close:
+        case, stop = CLOSE_POINTS[args.close_point]
+        base = (ROOT/'docs/parity/evidence/savepoints-official.tsv').read_text(encoding='utf-8')
+        prefix = base.split(f'case\t{case}\n',1)[1].splitlines()[:stop+1]
+        if rows[:stop+1]!=prefix or rows[-1]!='PASS':
+            raise ValueError('review batch checkpoint')
+        changes = []
+        for p,(old,stamp) in zip(paths,initial):
+            changes.append(('changed' if old!=p.read_bytes() else 'same') + ':' +
+                           ('new' if stamp!=p.stat().st_mtime_ns else 'same'))
+        row = '\t'.join(['batch',args.close_point,args.batch_close,rows[-2],','.join(changes)])
+        verify_batch_point(row,args.close_point,args.batch_close)
+        print(row)
+        return
     if args.choice:
         print(close_write_result(rows, args.close_point, args.choice, before, panel))
         return

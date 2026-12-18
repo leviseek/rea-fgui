@@ -83,6 +83,75 @@ later(function()
                 end
             end
             if NESTED then steps=NESTED end
+            local function batchClose()
+                local view=App.docView
+                local function open(name)
+                    return assert(view:OpenDocument(assert(pkg:FindItemByName(name)):GetURL(),true))
+                end
+                local edited=open('TextPropsPanel')
+                local clean=open('GraphPropsPanel')
+                local urls={doc.docURL,edited.docURL,clean.docURL}
+                local function find(o,name,depth)
+                    if o.name==name then return o end
+                    if depth==0 then return end
+                    for j=0,(o.numChildren or 0)-1 do
+                        local child=find(o:GetChildAt(j),name,depth-1)
+                        if child then return child end
+                    end
+                end
+                later(function()
+                    for j=0,edited.content.numChildren-1 do
+                        local obj=edited.content:GetChildAt(j)
+                        if obj:GetType().Name=='FTextField' and obj.text~='' then
+                            obj:SetProperty('text','batch-edited')
+                            edited:SetModified(true)
+                            break
+                        end
+                    end
+                    assert(doc.isModified and edited.isModified and not clean.isModified)
+                    assert(find(view,urls[3],8)).displayObject:BubbleEvent('onRightClick')
+                    later(function()
+                        local menu=App.groot:GetChildAt(App.groot.numChildren-1)
+                        local command=assert(find(menu,'closeAll',4))
+                        assert(not command.grayed)
+                        command.parent.onClickItem:Call(command)
+                        later(function()
+                            local panel=App.groot:GetChildAt(App.groot.numChildren-1):GetChildAt(0)
+                            local list=assert(panel:GetChild('list'))
+                            local names={}
+                            for j=0,list.numChildren-1 do names[#names+1]=list:GetChildAt(j).text end
+                            local button=assert(panel:GetChild(BATCH_BUTTON))
+                            assert(button.visible and not button.grayed)
+                            local dir=OUTPUT:match('^(.*/)')
+                            local file=CS.System.IO.File
+                            file.WriteAllText(dir..'ready','ready')
+                            local function answer(n)
+                                if not file.Exists(dir..'go') then
+                                    assert(n>0)
+                                    later(function() answer(n-1) end)
+                                    return
+                                end
+                                button.onClick:Call()
+                                later(function() later(function()
+                                    local states={}
+                                    for j,url in ipairs(urls) do
+                                        local tab=view:FindDocument(url)
+                                        states[j]=tab and (tab.isModified and 'dirty' or 'clean') or 'closed'
+                                    end
+                                    log('list',table.concat(names,','),table.concat(states,','))
+                                    if BATCH_BUTTON=='btnCancel' then
+                                        doc:SetModified(false)
+                                        edited:SetModified(false)
+                                    end
+                                    log('PASS')
+                                    CS.UnityEngine.Application.Quit()
+                                end) end)
+                            end
+                            answer(40)
+                        end)
+                    end)
+                end)
+            end
             local function queryClose()
                 local view=App.docView
                 local url=doc.docURL
@@ -148,6 +217,7 @@ later(function()
             local function run(i)
                 local action=steps[i]
                 if not action then
+                    if BATCH_BUTTON then batchClose() return end
                     if CLOSE_POINT then queryClose() return end
                     -- Flush the isolated copy only after the last recorded checkpoint.
                     if SAVEPOINT and doc.isModified then doc:Save() end

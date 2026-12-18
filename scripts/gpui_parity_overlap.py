@@ -315,6 +315,34 @@ NESTED_STEPS = ('open-o open-i pick-abc width wait undo redo height wait close w
                 'undo redo redo redo open-o open-i pick-b undo undo redo redo close close undo undo undo').split()
 
 
+SAVE_STEPS = 'open-o open-i pick-abc width height'.split()
+
+
+def verify_nested_save(rows, mode, panel=None):
+    """Check the saved model, raw XML, and a newly opened document separately."""
+    import xml.etree.ElementTree as ET
+    closes = ('inner','outer','closed').index(mode)
+    steps = SAVE_STEPS + ['close']*closes + ['save']
+    if (rows[0] != 'version\t6.1.4' or rows[-1] != 'PASS' or
+            [s.split('\t')[0] for s in rows[1:-3]] != [f'{i}-{s}' for i,s in enumerate(steps,1)]):
+        raise ValueError('incomplete nested save')
+    def geometry(root):
+        return ';'.join(f'{n.get("id")}:{n.get("xy")}:{n.get("size")}' for n in root.find('displayList'))
+    root = ET.fromstring(NESTED_PANEL)
+    for node in root.find('displayList'):
+        size = {'b':'30,24','c':'30,24','i':'100,84','o':'130,94'}.get(node.get('id'))
+        if size:
+            node.set('size', size)
+    final = geometry(root)
+    scope = ('abc\ti','i\to','o\t-')[closes]
+    expected = [f'{6+closes}-save\t{final}\tfalse\ttrue\tfalse\t{scope}',
+                f'disk\t{final}', f'{7+closes}-reopen\t{final}\tfalse\tfalse\tfalse\t-\t-']
+    if (not rows[-5].endswith('\ttrue\ttrue\tfalse\t'+scope) or rows[-4:-1] != expected or
+            (panel is not None and geometry(ET.parse(panel).getroot()) != final)):
+        raise ValueError('review nested save, disk geometry and reopened state: '+mode)
+    return [f'nested-save\t{mode}\t{line}' for line in expected]
+
+
 def verify_nested(rows):
     """An open group keeps its entry bounds; a closed group follows its children."""
     if len(rows) != len(NESTED_STEPS)+2 or rows[0] != 'version\t6.1.4' or rows[-1] != 'PASS':
@@ -496,6 +524,7 @@ def main():
     parser.add_argument('--exe', type=Path, default=Path('C:/dev/FairyGUI-Editor/FairyGUI-Editor.exe'))
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--table', choices=('regular', 'touching'), help='table dialog and row packing')
+    mode.add_argument('--nested-save', choices=('inner','outer','closed'), help='save at different group depths and reopen')
     mode.add_argument('--nested', action='store_true', help='nested group bounds and cross-group history')
     mode.add_argument('--history', action='store_true', help='reselection, multiple undo and group scope')
     mode.add_argument('--follow-up', action='store_true', help='equalize immediately after undo/redo')
@@ -522,7 +551,7 @@ def main():
     xml = PLAIN_PANEL if args.layout else GROUP_PANEL if args.groups else PANEL
     if args.table:
         xml = TABLE_TOUCHING if args.table == 'touching' else TABLE_PANEL
-    elif args.nested:
+    elif args.nested or args.nested_save:
         xml = NESTED_PANEL
     elif args.history:
         xml = HISTORY_PANEL
@@ -546,11 +575,16 @@ def main():
     if args.table:
         probe = 'parity_table.lua'
         code += 'local TOUCHING=' + str(args.table == 'touching').lower() + '\n'
-    elif args.spacing or args.bounds or args.follow_up or args.history or args.nested:
+    elif args.spacing or args.bounds or args.follow_up or args.history or args.nested or args.nested_save:
         probe = 'parity_spacing.lua'
-        code += 'local HISTORY=' + str(args.history or args.nested).lower() + '\n'
-        if args.nested:
-            code += 'local NESTED={' + ','.join(map(json.dumps, NESTED_STEPS)) + '}\n'
+        code += 'local HISTORY=' + str(bool(args.history or args.nested or args.nested_save)).lower() + '\n'
+        if args.nested or args.nested_save:
+            steps = NESTED_STEPS
+            if args.nested_save:
+                closes = ('inner','outer','closed').index(args.nested_save)
+                steps = SAVE_STEPS + ['close']*closes + ['save','reopen']
+                code += 'local SAVE_PANEL=' + json.dumps(panel.as_posix()) + '\n'
+            code += 'local NESTED={' + ','.join(map(json.dumps, steps)) + '}\n'
         code += 'local BOUNDS=' + str(args.bounds or args.follow_up).lower() + '\n'
         code += 'local FOLLOW_UP=' + str(args.follow_up).lower() + '\n'
     elif args.mixed_edits:
@@ -571,6 +605,9 @@ def main():
         raise RuntimeError('editor failed')
     rows = output.read_text(encoding='utf-8-sig').splitlines()
     print('\n'.join(rows[-20:]))
+    if args.nested_save:
+        verify_nested_save(rows, args.nested_save, panel)
+        return
     if panel.read_bytes() != fixture:
         raise ValueError('fixture changed')
     if args.table:

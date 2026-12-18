@@ -130,9 +130,7 @@ fn history_reselection_and_groups() {
         assert_eq!(actual, expected);
     }
 }
-#[test]
-fn nested_group_history() {
-    let xml = r#"<component size="320,180"><displayList>
+const NESTED_XML: &str = r#"<component size="320,180"><displayList>
 <graph id="a" name="a" group="i" xy="40,20" size="30,24" type="rect"/>
 <graph id="b" name="b" group="i" xy="80,50" size="16,15" type="rect"/>
 <graph id="c" name="c" group="i" xy="110,80" size="10,12" type="rect"/>
@@ -144,8 +142,93 @@ fn nested_group_history() {
 <group id="s" name="sibling" xy="180,20" size="60,54"/>
 <graph id="r" name="r" xy="260,120" size="30,20" type="rect"/>
 </displayList></component>"#;
+
+#[test]
+fn nested_save_round_trip() {
+    let proof = include_str!("../../../../docs/parity/evidence/nested-save-official.tsv");
+    for (closes, mode) in ["inner", "outer", "closed"].into_iter().enumerate() {
+        let (dir, mut ws) = p0_panel(NESTED_XML);
+        let path = ws.doc().unwrap().path.clone();
+        ws.enter_group(5).unwrap();
+        ws.enter_group(3).unwrap();
+        ws.select_only(0);
+        ws.toggle_selection(1);
+        ws.toggle_selection(2);
+        for axis in 0..2 {
+            let frame = ws.layout_preview([320, 180]).unwrap();
+            ws.arrange(&frame.hits, Layout::SameSize(axis)).unwrap();
+        }
+        for _ in 0..closes {
+            assert!(ws.close_group().unwrap().is_some());
+        }
+        assert!(ws.any_dirty());
+        assert_eq!(fs::read_to_string(&path).unwrap(), NESTED_XML);
+        let snapshot = |ws: &Workspace, step: &str| {
+            let d = ws.doc().unwrap();
+            let ids: String = d
+                .selection_order
+                .iter()
+                .map(|&row| d.elements[row].id.as_str())
+                .collect();
+            let geometry = d
+                .elements
+                .iter()
+                .map(|n| format!("{}:{}:{}", n.id, n.attrs["xy"], n.attrs["size"]))
+                .collect::<Vec<_>>()
+                .join(";");
+            format!(
+                "{step}\t{geometry}\t{}\t{}\t{}\t{}\t{}",
+                ws.any_dirty(),
+                !d.undo.is_empty(),
+                !d.redo.is_empty(),
+                if ids.is_empty() { "-" } else { &ids },
+                d.opened_group().unwrap_or("-")
+            )
+        };
+        ws.flush_tabs(&[ws.active]).unwrap();
+        let saved = snapshot(&ws, &format!("{}-save", 6 + closes));
+        let expected_selection = [vec![0, 1, 2], vec![3], vec![5]];
+        assert_eq!(ws.doc().unwrap().selection(), expected_selection[closes]);
+        let raw = fs::read_to_string(&path).unwrap();
+        let disk = fgui_xml::parse(&raw).unwrap();
+        let geometry = disk
+            .root
+            .elems()
+            .find(|n| n.name == "displayList")
+            .unwrap()
+            .elems()
+            .map(|n| {
+                format!(
+                    "{}:{}:{}",
+                    n.attr("id").unwrap(),
+                    n.attr("xy").unwrap(),
+                    n.attr("size").unwrap()
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(";");
+        let mut fresh = Workspace::editor(Project::open(dir.path()).unwrap());
+        open(&mut fresh, "a1");
+        assert!(fresh.doc().unwrap().selection().is_empty());
+        let reopened = snapshot(&fresh, &format!("{}-reopen", 7 + closes));
+        let sample = format!("{saved}\ndisk\t{geometry}\n{reopened}");
+        for row in sample.lines() {
+            println!("nested-save\t{mode}\t{row}");
+        }
+        let case = proof
+            .split_once(&format!("case\t{mode}\n"))
+            .unwrap()
+            .1
+            .split_once("\nPASS")
+            .unwrap()
+            .0;
+        assert!(case.ends_with(&sample), "{sample}");
+    }
+}
+#[test]
+fn nested_group_history() {
     let proof = include_str!("../../../../docs/parity/evidence/nested-official.tsv");
-    let rows = replay_group_history(xml, proof, "abcipoxysr", "nested");
+    let rows = replay_group_history(NESTED_XML, proof, "abcipoxysr", "nested");
     let native = include_str!("../../../../docs/parity/evidence/nested-native.tsv");
     assert_eq!(rows.len(), 46);
     assert_eq!(native.lines().count(), rows.len());

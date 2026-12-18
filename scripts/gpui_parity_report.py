@@ -935,7 +935,25 @@ P05:28=发布当前包 208=仅发布定义'''
             notes='普通双选见 evidence/layout-forward.tsv、evidence/layout-reverse.tsv、'+plain_native+'。三选见 '+triple_ref+'、'+triple_native+'。以首选对象对齐，居中坐标向零取整；单步触边整组不动，置顶置底仍可收拢间隔。')
     menu_state['notes']+=' 混选移动、对齐、调层另见 '+layout_ref+' 和 '+layout_native
     from gpui_parity_overlap import verify_bounds, verify_spacing, verify_follow_up, verify_history
-    from gpui_parity_overlap import verify_nested
+    from gpui_parity_overlap import verify_nested, verify_nested_save
+    save_ref='evidence/nested-save-official.tsv'
+    save_native='evidence/nested-save-native.tsv'
+    save_cases=read(OUT/save_ref).split('case\t')[1:]
+    expected_save=[]
+    for mode, case in zip(('inner','outer','closed'),save_cases,strict=True):
+        key,*rows=case.splitlines()
+        if key!=mode: raise ValueError('review nested save mode')
+        expected_save.extend(verify_nested_save(rows,mode))
+    if read(OUT/save_native).splitlines()!=expected_save:
+        raise ValueError('review nested save geometry and reopened history')
+    atom('NESTED-SAVE','F05','嵌套组保存与重开','Document.Save / OpenDocument',save_ref,
+         '分别运行 gpui_parity_overlap.py --nested-save inner、outer、closed 并回放原生测试',
+         '内外组打开、只开外组、全部关闭时，保存后的内存、XML 和重开几何一致',
+         '三组均写入内组 100×84、外组 130×94；保存保留编辑层级和历史，重开清空历史',
+         '限普通自动组及所测几何字段，不比较 XML 字节、重开焦点或编辑中边界刷新时机',
+         source(ws+'/buffers.rs','pub fn flush_tabs('),'MATCH','P1','E4','E4','nested_save_round_trip')
+    tables['features'][-1].update(native_evidence=save_native,native_entry='Workspace::flush_tabs / Project::open',
+        model_status='MATCH',official_version='6.1.4')
     nested_ref='evidence/nested-official.tsv'
     nested_native='evidence/nested-native.tsv'
     if verify_nested(read(OUT/nested_ref).splitlines()) != read(OUT/nested_native).splitlines():

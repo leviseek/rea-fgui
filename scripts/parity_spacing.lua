@@ -85,6 +85,21 @@ later(function()
                         later(function() snapshot(i..'-wait') run(i+1) end)
                     end)
                     return
+                elseif action=='save' then
+                    assert(SAVE_PANEL and doc.isModified)
+                    doc:Save()
+                elseif action=='reopen' then
+                    assert(SAVE_PANEL and not doc.isModified)
+                    local view=App.docView
+                    local url=doc.docURL
+                    view:CloseDocument(doc)
+                    later(function()
+                        assert(not view:FindDocument(url),'document still open')
+                        doc=assert(view:OpenDocument(url,true))
+                        root=doc.content
+                        later(function() snapshot(i..'-reopen') run(i+1) end)
+                    end)
+                    return
                 elseif action=='close' then doc:CloseGroup(1)
                 elseif action=='undo' then assert(doc.history:Undo(),i)
                 elseif action=='redo' then assert(doc.history:Redo(),i)
@@ -92,6 +107,16 @@ later(function()
                 local function nextStep()
                     if action=='close' and not NESTED then assert(not doc.openedGroup,'group still open') end
                     snapshot(i..'-'..action)
+                    if action=='save' then
+                        local xml=CS.System.IO.File.ReadAllText(SAVE_PANEL)
+                        local disk={}
+                        for j=0,root.numChildren-1 do
+                            local id=root:GetChildAt(j).id
+                            local node=assert(xml:match('<%w+ [^>]-id="'..id..'"[^>]*'))
+                            disk[#disk+1]=id..':'..assert(node:match('xy="(.-)"'))..':'..assert(node:match('size="(.-)"'))
+                        end
+                        log('disk',table.concat(disk,';'))
+                    end
                     run(i+1)
                 end
                 if buttons[action] then later(function() later(nextStep) end) else later(nextStep) end

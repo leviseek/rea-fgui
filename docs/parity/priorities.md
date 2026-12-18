@@ -80,6 +80,7 @@ P1 | MATCH | MENU-assets-ADD | 注册资源命令 | 官方 Invoke 与原生 clic
 P1 | MATCH | MENU-assets-ARG | 菜单回调参数 | 官方 Invoke 与原生 click；未核对鼠标入口或卸载后菜单外观
 P1 | MATCH | MENU-assets-REMOVE | 撤销菜单注册 | 官方 Invoke 与原生 click；未核对鼠标入口或卸载后菜单外观
 P1 | DIFFERENT | MENU-resource | GetSubMenu(resource) | 检查同一 Lua 脚本的注册与回调
+P1 | MATCH | NESTED-SAVE | 嵌套组保存与重开 | 限普通自动组及所测几何字段，不比较 XML 字节、重开焦点或编辑中边界刷新时机
 P1 | MATCH | PAIR-COUNT | 子项数 | 仅对比该样本的查询值；不推断其他状态
 P1 | MATCH | PAIR-DIRTY | 初始脏标记 | 仅对比该样本的查询值；不推断其他状态
 P1 | MATCH | PAIR-NAME | 子项名称 | 仅对比该样本的查询值；不推断其他状态

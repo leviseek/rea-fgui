@@ -95,6 +95,69 @@ fn run_layout(ws: &mut Workspace, key: &str) -> Result<(), String> {
 }
 
 #[test]
+fn restricted_size_and_exchange_round_trip() {
+    let xml = r#"<component size="200,120"><displayList>
+<graph id="a" name="a" restrictSize="20,28,14,18" xy="9,6" size="23,16" type="rect"/>
+<graph id="b" name="b" restrictSize="25,0,0,20" xy="152,94" size="27,19" type="rect"/>
+<graph id="c" name="c" xy="85,28" size="35,21" type="rect"/>
+<graph id="d" name="d" xy="47,63" size="12,12" type="rect"/>
+</displayList></component>"#;
+    let proof = include_str!("../../../../docs/parity/evidence/bounds-official.tsv");
+    let geometry = |ws: &Workspace| {
+        ws.doc()
+            .unwrap()
+            .elements
+            .iter()
+            .map(|n| format!("{}:{}:{}", n.id, n.attrs["xy"], n.attrs["size"]))
+            .collect::<Vec<_>>()
+            .join(";")
+    };
+    let mut cases = 0;
+    for line in proof.lines().filter(|s| s.starts_with("before-")) {
+        let label = line[7..].split_once('\t').unwrap().0;
+        let (order, action) = label.trim_start_matches("repeat-").split_once('-').unwrap();
+        let (_dir, mut ws) = p0_panel(xml);
+        let mut indices = order.bytes().map(|ch| usize::from(ch - b'a'));
+        ws.select_only(indices.next().unwrap());
+        for i in indices {
+            ws.toggle_selection(i);
+        }
+        let selected = ws.doc().unwrap().selection();
+        let before = geometry(&ws);
+        assert_eq!(
+            line,
+            format!("before-{label}\t{before}\tfalse\tfalse\t{order}")
+        );
+        if action == "exchange" {
+            assert_eq!(ws.can_exchange_positions(), order.len() >= 2, "{label}");
+            assert_eq!(ws.exchange_positions().is_ok(), order.len() >= 2, "{label}");
+        } else {
+            let frame = ws.layout_preview([200, 120]).unwrap();
+            let axis = usize::from(action == "height");
+            ws.arrange(&frame.hits, Layout::SameSize(axis)).unwrap();
+        }
+        let after = geometry(&ws);
+        let changed = order.len() > 1;
+        assert_eq!(ws.any_dirty(), changed);
+        assert_eq!(ws.doc().unwrap().undo.len(), usize::from(changed));
+        assert_eq!(ws.doc().unwrap().selection(), selected);
+        let row = format!("{label}\t{after}\t{changed}\t{changed}\t{order}");
+        assert!(proof.lines().any(|s| s == row), "{row}");
+        if changed {
+            ws.history(false).unwrap();
+            assert_eq!(geometry(&ws), before);
+            assert!(!ws.any_dirty());
+            ws.history(true).unwrap();
+            assert_eq!(geometry(&ws), after);
+        }
+        assert_eq!(fs::read_to_string(&ws.doc().unwrap().path).unwrap(), xml);
+        let history = if changed { "undo-redo" } else { "disabled" };
+        println!("bounds\t{label}\t{after}\t{history}");
+        cases += 1;
+    }
+    assert_eq!(cases, 22);
+}
+#[test]
 fn table_toolbar_round_trip() {
     let normal = r#"<component size="200,120"><displayList>
 <graph id="a" name="a" xy="9,6" size="23,16" type="rect"/>
@@ -4542,6 +4605,54 @@ fn clipboard_cross_package_checks_cycles_and_preserves_resource_and_relation() {
     assert_eq!(nodes[3].attrs["target"], nodes[1].id);
 }
 
+#[test]
+fn array_copy_multi_bounds_and_limits() {
+    let xml = r#"<component size="200,120"><displayList>
+<graph id="a" name="a" xy="10,6" size="20,16" restrictSize="15,25,12,18" type="rect"/>
+<graph id="b" name="b" xy="100,80" size="25,20" type="rect"/>
+<graph id="c" name="c" xy="40,26" size="12,10" type="rect"/>
+</displayList></component>"#;
+    let (_dir, mut ws) = p0_panel(xml);
+    ws.select_only(2);
+    ws.toggle_selection(0);
+    let frame = ws.layout_preview([200, 120]).unwrap();
+    let mut start = ws.begin_array(&frame.hits).unwrap();
+    let mut spec = Matrix::square(4);
+    spec.gaps = [-2, 3];
+    spec.counts = [257, 1];
+    start.prepare(&ws, spec).unwrap();
+    spec.counts = [258, 1];
+    assert!(start.prepare(&ws, spec).is_err());
+    spec.counts = [257, 1];
+    assert!(ws.finish_array(&start, spec).is_err());
+    assert!(!ws.any_dirty());
+    spec.counts = [2, 2];
+    start.prepare(&ws, spec).unwrap();
+    ws.finish_array(&start, spec).unwrap();
+    let check = |ws: &Workspace| {
+        let doc = ws.doc().unwrap();
+        assert_eq!(doc.elements.len(), 9);
+        assert_eq!(doc.selection(), (3..9).collect::<Vec<_>>());
+        for (pair, xy) in doc.elements[3..].chunks_exact(2).zip([
+            ["50,6", "80,26"],
+            ["10,39", "40,59"],
+            ["50,39", "80,59"],
+        ]) {
+            assert_eq!(pair[0].attrs["xy"], xy[0]);
+            assert_eq!(pair[1].attrs["xy"], xy[1]);
+            assert_eq!(pair[0].attrs["restrictSize"], "15,25,12,18");
+            assert_eq!(pair[0].attrs["size"], "20,16");
+            assert_eq!(pair[1].attrs["size"], "12,10");
+        }
+    };
+    check(&ws);
+    ws.history(false).unwrap();
+    assert!(!ws.any_dirty());
+    assert_eq!(ws.doc().unwrap().elements.len(), 3);
+    ws.history(true).unwrap();
+    check(&ws);
+    assert_eq!(fs::read_to_string(&ws.doc().unwrap().path).unwrap(), xml);
+}
 #[test]
 fn array_copy_keeps_group_and_relation_local_to_each_cell() {
     let (dir, _) = fixture();

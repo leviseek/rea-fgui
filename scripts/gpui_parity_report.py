@@ -934,7 +934,11 @@ P05:28=发布当前包 208=仅发布定义'''
             gap='未锁定双选正反顺序均一致；混选锁定对象保留拒绝操作的安全差异',
             notes='普通双选见 evidence/layout-forward.tsv、evidence/layout-reverse.tsv、'+plain_native+'。三选见 '+triple_ref+'、'+triple_native+'。以首选对象对齐，居中坐标向零取整；单步触边整组不动，置顶置底仍可收拢间隔。')
     menu_state['notes']+=' 混选移动、对齐、调层另见 '+layout_ref+' 和 '+layout_native
-    from gpui_parity_overlap import verify_spacing
+    from gpui_parity_overlap import verify_bounds, verify_spacing
+    bounds_ref='evidence/bounds-official.tsv'
+    bounds_native='evidence/bounds-native.tsv'
+    if verify_bounds(read(OUT/bounds_ref).splitlines())!=read(OUT/bounds_native).splitlines():
+        raise ValueError('review position exchange and restricted sizing')
     spacing_ref='evidence/spacing-official.tsv'
     spacing_native='evidence/spacing-native.tsv'
     if verify_spacing(read(OUT/spacing_ref).splitlines())!=read(OUT/spacing_native).splitlines():
@@ -951,6 +955,31 @@ P05:28=发布当前包 208=仅发布定义'''
             expected=outcome,actual=outcome,acceptance='四个不同尺寸矩形，cadb 与 dbac 两种选择顺序，逐节点核对坐标、尺寸及整组撤销',
             gap='只对比未锁定矩形的排版结果及撤销，不外推其他入口、输入范围或弹窗外观',
             notes='官方对齐工具栏进程内点击，原生工作区命令。固定间距与保留两端的等距分布为不同入口。')
+        if resize:
+            command['actual']='无约束取首选尺寸；所测 restrictSize 上限按选择顺序向后传递，下限未抬高结果'
+            command['test_refs']+='; restricted_size_and_exchange_round_trip'
+            command['steps']+='；另运行 --bounds'
+            command['notes']+=' 限制样本见 '+bounds_ref+' 和 '+bounds_native+'，只比同宽同高，不含拖拽。'
+    swap=next(row for row in tables['features'] if row['id']=='CMD-382')
+    swap.update(status='PARTIAL',model_status='MATCH',official_level='E4',native_level='E4',
+        official_version='6.1.4',official_evidence=bounds_ref,native_evidence=bounds_native,
+        official_entry='画布右键 / exchangePos',native_entry='画布右键 / 交换位置',
+        native_source=source(ws+'/canvas.rs','pub fn exchange_positions('),
+        test_refs='restricted_size_and_exchange_round_trip; exchange_position_window',
+        steps='运行 gpui_parity_overlap.py --bounds 并回放原生测试',
+        expected='按显示列表顺序反转所选对象的位置，不改尺寸、层级及未选对象',
+        actual='双选到四选的 7 组坐标、尺寸及一次撤销一致，单选均不修改',
+        acceptance='普通矩形，正反序、非连续、奇偶数选区、单选',
+        gap='单选官方可点但无修改，原生置灰；不比较撤销后的选中顺序',
+        notes='原生工作区回放；双选菜单实点和重开见 POINTER-EXCHANGE。')
+    atom('ARRAY-COPY','C08','阵列复制','所测画布右键菜单无对应项',bounds_ref,
+         '运行 array_copy_ 测试，核对行列、负间距、整组复制和撤销',
+         '原件占首格，副本独立引用，按选区外框推进',
+         '原生支持 Shift+D，多选保留尺寸限制，新增 512 个对象可预览，超限拒绝',
+         '仅原生验证；所测官方矩形右键菜单未见阵列命令，其他入口未知',
+         source(ws+'/canvas.rs','pub fn begin_array('),'UNKNOWN','P1','E1','E4','array_copy_multi_bounds_and_limits')
+    tables['features'][-1].update(native_entry='Shift+D / 画布右键',
+        test_refs='array_copy_multi_bounds_and_limits; array_copy_keeps_group_and_relation_local_to_each_cell; array_copy_window')
     from gpui_parity_overlap import verify_table
     table_ref='evidence/table-official.tsv'
     touching_ref='evidence/table-touching.tsv'
@@ -979,7 +1008,7 @@ P05:28=发布当前包 208=仅发布定义'''
             'saved\tn76\t4.0\t6.0\t42.0\t20.0\tfalse\t2\t4,6' not in exchanged or
             any(part not in replay for part in ('single=disabled n71=87,30 n76=4,6 sizes=unchanged selection=2 disk=unchanged','undo=one-step redo=ok reopen=ok','exchange_position_window ... ok'))):
         raise ValueError('review exchange position captures')
-    atom('POINTER-EXCHANGE','C05','双选右键交换位置','ImagePropsPanel / n71 n76',exchange_ref,'运行 --exchange 和 exchange_position_window，详见 methodology.md','交换 xy，保留尺寸、双选，保存前磁盘不变','菜单实点交换两项，一次撤销，重做保存重开坐标正确','仅验两个普通未变换对象；单选原生禁用，官方菜单可见可用但未验证单选执行结果',source(ws+'/canvas.rs','pub fn exchange_positions('),'PARTIAL','P1','E3','E3','exchange_position_window')
+    atom('POINTER-EXCHANGE','C05','双选右键交换位置','ImagePropsPanel / n71 n76',exchange_ref,'运行 --exchange 和 exchange_position_window，详见 methodology.md','交换 xy，保留尺寸、双选，保存前磁盘不变','菜单实点交换两项，一次撤销，重做保存重开坐标正确','仅验两个普通未变换对象；单选原生禁用，官方可点但无修改，多选见 CMD-382',source(ws+'/canvas.rs','pub fn exchange_positions('),'PARTIAL','P1','E3','E3','exchange_position_window')
     tables['features'][-1].update(native_evidence=exchange_capture,native_entry='GPUI VisualTestContext')
     replace_ref='evidence/replace-official.tsv'
     replace_capture='evidence/replace-native.txt'

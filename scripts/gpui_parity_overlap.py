@@ -237,6 +237,56 @@ SPACING_PANEL = '''<component size="200,120"><displayList>
 </displayList></component>'''
 
 
+BOUNDS_PANEL = (SPACING_PANEL.replace('name="a"', 'name="a" restrictSize="20,28,14,18"')
+                .replace('name="b"', 'name="b" restrictSize="25,0,0,20"'))
+
+
+def verify_bounds(rows):
+    """Check complete ordered snapshots, including unchanged objects and clean undo."""
+    baseline = ['9,6', '152,94', '85,28', '47,63']
+    sizes = [(23,16), (27,19), (35,21), (12,12)]
+    menu = ('cut,copy,paste,delete,,selectAll,unselectAll,,moveTop,moveUp,moveDown,'
+            'moveBottom,exchangePos,,replace,createCom,convertToBitmap,,showInLib')
+    expected = ['version\t6.1.4']
+    native = []
+
+    def state(xy, wh):
+        return ';'.join(f'{key}:{pos}:{w},{h}' for key, pos, (w,h) in zip('abcd', xy, wh))
+
+    def case(label, order, result, restored, swap=False):
+        clean = state(baseline, sizes) + '\tfalse\tfalse\t'
+        expected.append(f'before-{label}\t{clean}{order}')
+        if swap:
+            expected.append(f'menu\t{order}\tfalse\t{menu}')
+        flag = 'false' if len(order) == 1 else 'true'
+        expected.extend([f'{label}\t{result}\t{flag}\t{flag}\t{order}',
+                         f'after-{label}\t{clean}{restored}'])
+        history = 'disabled' if len(order) == 1 else 'undo-redo'
+        native.append(f'bounds\t{label}\t{result}\t{history}')
+
+    for key, widths, heights in [
+        ('cadb', (28,28,35,28), (18,18,21,18)),
+        ('dbac', (12,12,12,12), (12,12,12,12)),
+        ('cdba', (28,35,35,35), (18,20,21,21)),
+        ('dacb', (12,12,12,12), (12,12,12,12)),
+        ('cb', (23,35,35,12), (16,20,21,12)),
+        ('da', (12,27,35,12), (12,19,21,12)),
+        ('repeat-cadb', (28,28,35,28), (18,18,21,18)),
+    ]:
+        order = key.split('-')[-1]
+        restored = order[0] + order[:0:-1]
+        case(key+'-width', order, state(baseline, zip(widths, (16,19,21,12))), restored)
+        case(key+'-height', order, state(baseline, zip((23,27,35,12), heights)), restored)
+    for order in ('ac','ca','cad','dac','acd','cadb','dbac','a'):
+        ids = sorted(order)
+        source = dict(zip(ids, reversed(ids)))
+        xy = [baseline['abcd'.index(source.get(k, k))] for k in 'abcd']
+        case(order+'-exchange', order, state(xy, sizes), ''.join(ids), True)
+    if rows != expected + ['PASS']:
+        raise ValueError('review exchange menu, size bounds, geometry, selection and undo')
+    return native
+
+
 def verify_spacing(rows):
     """Check both selection orders, the dialog before confirmation, final geometry and undo."""
     baseline = 'a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12'
@@ -322,6 +372,7 @@ def main():
     parser.add_argument('--exe', type=Path, default=Path('C:/dev/FairyGUI-Editor/FairyGUI-Editor.exe'))
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--table', choices=('regular', 'touching'), help='table dialog and row packing')
+    mode.add_argument('--bounds', action='store_true', help='exchange and restricted dimensions')
     mode.add_argument('--spacing', action='store_true', help='same size and row/column spacing dialog')
     mode.add_argument('--triple', action='store_true', help='three-way alignment and layer boundaries')
     mode.add_argument('--layout', choices=('forward','reverse'), help='unlocked non-adjacent layers')
@@ -344,6 +395,8 @@ def main():
     xml = PLAIN_PANEL if args.layout else GROUP_PANEL if args.groups else PANEL
     if args.table:
         xml = TABLE_TOUCHING if args.table == 'touching' else TABLE_PANEL
+    elif args.bounds:
+        xml = BOUNDS_PANEL
     elif args.spacing:
         xml = SPACING_PANEL
     elif args.triple:
@@ -362,8 +415,9 @@ def main():
     if args.table:
         probe = 'parity_table.lua'
         code += 'local TOUCHING=' + str(args.table == 'touching').lower() + '\n'
-    elif args.spacing:
+    elif args.spacing or args.bounds:
         probe = 'parity_spacing.lua'
+        code += 'local BOUNDS=' + str(args.bounds).lower() + '\n'
     elif args.mixed_edits:
         probe = 'parity_mixed_edits.lua'
     elif args.mixed_layout or args.layout or args.triple:
@@ -378,7 +432,7 @@ def main():
     code += (ROOT / 'scripts' / probe).read_text(encoding='utf-8')
     (dest / 'main.lua').write_text(code, encoding='utf-8')
     proc = subprocess.Popen([args.exe, fairy, '-logFile', work / 'editor.log'])
-    if proc.wait(timeout=40 if args.triple else 26):
+    if proc.wait(timeout=40 if args.triple or args.bounds else 26):
         raise RuntimeError('editor failed')
     rows = output.read_text(encoding='utf-8-sig').splitlines()
     print('\n'.join(rows[-20:]))
@@ -386,6 +440,9 @@ def main():
         raise ValueError('fixture changed')
     if args.table:
         verify_table(rows, args.table == 'touching')
+        return
+    if args.bounds:
+        verify_bounds(rows)
         return
     if args.spacing:
         verify_spacing(rows)

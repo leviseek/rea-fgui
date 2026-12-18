@@ -1,0 +1,76 @@
+version	6.1.4
+before-cadb-width	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false	cadb
+cadb-width	a:9,6:28,16;b:152,94:28,19;c:85,28:35,21;d:47,63:28,12	true	true	cadb
+after-cadb-width	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false	cbda
+before-cadb-height	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false	cadb
+cadb-height	a:9,6:23,18;b:152,94:27,18;c:85,28:35,21;d:47,63:12,18	true	true	cadb
+after-cadb-height	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false	cbda
+before-dbac-width	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false	dbac
+dbac-width	a:9,6:12,16;b:152,94:12,19;c:85,28:12,21;d:47,63:12,12	true	true	dbac
+after-dbac-width	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false	dcab
+before-dbac-height	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false	dbac
+dbac-height	a:9,6:23,12;b:152,94:27,12;c:85,28:35,12;d:47,63:12,12	true	true	dbac
+after-dbac-height	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false	dcab
+before-cdba-width	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false	cdba
+cdba-width	a:9,6:28,16;b:152,94:35,19;c:85,28:35,21;d:47,63:35,12	true	true	cdba
+after-cdba-width	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false	cabd
+before-cdba-height	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false	cdba
+cdba-height	a:9,6:23,18;b:152,94:27,20;c:85,28:35,21;d:47,63:12,21	true	true	cdba
+after-cdba-height	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false	cabd
+before-dacb-width	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false	dacb
+dacb-width	a:9,6:12,16;b:152,94:12,19;c:85,28:12,21;d:47,63:12,12	true	true	dacb
+after-dacb-width	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false	dbca
+before-dacb-height	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false	dacb
+dacb-height	a:9,6:23,12;b:152,94:27,12;c:85,28:35,12;d:47,63:12,12	true	true	dacb
+after-dacb-height	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false	dbca
+before-cb-width	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false	cb
+cb-width	a:9,6:23,16;b:152,94:35,19;c:85,28:35,21;d:47,63:12,12	true	true	cb
+after-cb-width	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false	cb
+before-cb-height	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false	cb
+cb-height	a:9,6:23,16;b:152,94:27,20;c:85,28:35,21;d:47,63:12,12	true	true	cb
+after-cb-height	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false	cb
+before-da-width	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false	da
+da-width	a:9,6:12,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	true	true	da
+after-da-width	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false	da
+before-da-height	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false	da
+da-height	a:9,6:23,12;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	true	true	da
+after-da-height	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false	da
+before-repeat-cadb-width	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false	cadb
+repeat-cadb-width	a:9,6:28,16;b:152,94:28,19;c:85,28:35,21;d:47,63:28,12	true	true	cadb
+after-repeat-cadb-width	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false	cbda
+before-repeat-cadb-height	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false	cadb
+repeat-cadb-height	a:9,6:23,18;b:152,94:27,18;c:85,28:35,21;d:47,63:12,18	true	true	cadb
+after-repeat-cadb-height	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false	cbda
+before-ac-exchange	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false	ac
+menu	ac	false	cut,copy,paste,delete,,selectAll,unselectAll,,moveTop,moveUp,moveDown,moveBottom,exchangePos,,replace,createCom,convertToBitmap,,showInLib
+ac-exchange	a:85,28:23,16;b:152,94:27,19;c:9,6:35,21;d:47,63:12,12	true	true	ac
+after-ac-exchange	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false	ac
+before-ca-exchange	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false	ca
+menu	ca	false	cut,copy,paste,delete,,selectAll,unselectAll,,moveTop,moveUp,moveDown,moveBottom,exchangePos,,replace,createCom,convertToBitmap,,showInLib
+ca-exchange	a:85,28:23,16;b:152,94:27,19;c:9,6:35,21;d:47,63:12,12	true	true	ca
+after-ca-exchange	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false	ac
+before-cad-exchange	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false	cad
+menu	cad	false	cut,copy,paste,delete,,selectAll,unselectAll,,moveTop,moveUp,moveDown,moveBottom,exchangePos,,replace,createCom,convertToBitmap,,showInLib
+cad-exchange	a:47,63:23,16;b:152,94:27,19;c:85,28:35,21;d:9,6:12,12	true	true	cad
+after-cad-exchange	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false	acd
+before-dac-exchange	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false	dac
+menu	dac	false	cut,copy,paste,delete,,selectAll,unselectAll,,moveTop,moveUp,moveDown,moveBottom,exchangePos,,replace,createCom,convertToBitmap,,showInLib
+dac-exchange	a:47,63:23,16;b:152,94:27,19;c:85,28:35,21;d:9,6:12,12	true	true	dac
+after-dac-exchange	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false	acd
+before-acd-exchange	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false	acd
+menu	acd	false	cut,copy,paste,delete,,selectAll,unselectAll,,moveTop,moveUp,moveDown,moveBottom,exchangePos,,replace,createCom,convertToBitmap,,showInLib
+acd-exchange	a:47,63:23,16;b:152,94:27,19;c:85,28:35,21;d:9,6:12,12	true	true	acd
+after-acd-exchange	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false	acd
+before-cadb-exchange	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false	cadb
+menu	cadb	false	cut,copy,paste,delete,,selectAll,unselectAll,,moveTop,moveUp,moveDown,moveBottom,exchangePos,,replace,createCom,convertToBitmap,,showInLib
+cadb-exchange	a:47,63:23,16;b:85,28:27,19;c:152,94:35,21;d:9,6:12,12	true	true	cadb
+after-cadb-exchange	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false	abcd
+before-dbac-exchange	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false	dbac
+menu	dbac	false	cut,copy,paste,delete,,selectAll,unselectAll,,moveTop,moveUp,moveDown,moveBottom,exchangePos,,replace,createCom,convertToBitmap,,showInLib
+dbac-exchange	a:47,63:23,16;b:85,28:27,19;c:152,94:35,21;d:9,6:12,12	true	true	dbac
+after-dbac-exchange	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false	abcd
+before-a-exchange	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false	a
+menu	a	false	cut,copy,paste,delete,,selectAll,unselectAll,,moveTop,moveUp,moveDown,moveBottom,exchangePos,,replace,createCom,convertToBitmap,,showInLib
+a-exchange	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false	a
+after-a-exchange	a:9,6:23,16;b:152,94:27,19;c:85,28:35,21;d:47,63:12,12	false	false	a
+PASS

@@ -28,15 +28,32 @@ later(function()
                 local o=root:GetChildAt(j)
                 items[#items+1]=string.format('%s:%g,%g:%g,%g',o.id,o.x,o.y,o.width,o.height)
             end
-            log(step,table.concat(items,';'),doc.isModified,doc.history:CanUndo())
+            if BOUNDS then
+                local ids={}
+                local sel=doc:GetSelection()
+                for j=0,sel.Count-1 do ids[#ids+1]=sel[j].id end
+                log(step,table.concat(items,';'),doc.isModified,doc.history:CanUndo(),table.concat(ids))
+            else
+                log(step,table.concat(items,';'),doc.isModified,doc.history:CanUndo())
+            end
         end
         local actions={'width','height','columns','rows'}
         local orders={'cadb','dbac'}
+        if BOUNDS then
+            actions={'width','height'}
+            orders={'cadb','dbac','cdba','dacb','cb','da','cadb'}
+        end
+        local swaps={'ac','ca','cad','dac','acd','cadb','dbac','a'}
         local function advance(i)
             local order=orders[math.floor((i-1)/#actions)+1]
-            if not order then log('PASS') CS.UnityEngine.Application.Quit() return end
             local action=actions[(i-1)%#actions+1]
+            if not order and BOUNDS then
+                order=swaps[i-#orders*#actions]
+                action='exchange'
+            end
+            if not order then log('PASS') CS.UnityEngine.Application.Quit() return end
             local label=order..'-'..action
+            if BOUNDS and (i==13 or i==14) then label='repeat-'..label end
             doc:UnselectAll()
             for id in order:gmatch('.') do doc:SelectObject(assert(root:GetChildById(id)),false,false) end
             local sel=doc:GetSelection()
@@ -47,11 +64,30 @@ later(function()
                 later(function()
                     if not doc.history:CanUndo() and retries>0 then settle(retries-1) return end
                     snapshot(label)
-                    assert(doc.history:CanUndo() and doc.history:Undo(),label)
+                    if doc.history:CanUndo() then assert(doc.history:Undo(),label)
+                    else assert(action=='exchange' and #order~=2,label) end
                     later(function() snapshot('after-'..label) advance(i+1) end)
                 end)
             end
             later(function()
+                if action=='exchange' then
+                    sel[0].displayObject:BubbleEvent('onRightClick')
+                    later(function()
+                        local popup=App.groot:GetChildAt(App.groot.numChildren-1)
+                        local list=assert(popup:GetChild('list'))
+                        local names={}
+                        for j=0,list.numChildren-1 do
+                            local item=list:GetChildAt(j)
+                            if item.visible then names[#names+1]=item.name end
+                        end
+                        local cmd=assert(list:GetChild('exchangePos'))
+                        log('menu',order,cmd.grayed,table.concat(names,','))
+                        if not cmd.grayed then App.docFactory.contextMenu:Invoke('exchangePos') end
+                        App.groot:HidePopup()
+                        settle(3)
+                    end)
+                    return
+                end
                 local btn=assert(bar:GetChild(buttons[action]))
                 assert(btn.visible and not btn.grayed,label)
                 btn.displayObject:BubbleEvent('onClick',mouseEvent(btn:LocalToGlobal(CS.UnityEngine.Vector2(10,10)),0))

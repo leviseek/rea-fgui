@@ -477,7 +477,7 @@ impl Editor {
                 "exchange",
                 "交换位置",
                 "",
-                selected && count == 2 && self.ws.can_exchange_positions(),
+                selected && self.ws.can_exchange_positions(),
             ),
             (
                 "replace",

@@ -580,10 +580,13 @@ impl Workspace {
         let mut commands = vec![];
         match layout {
             Layout::SameSize(axis) if axis < 2 => {
-                let reference = doc
+                let (&reference, others) = doc
                     .selection_order
-                    .first()
-                    .filter(|row| cells.contains(row))
+                    .split_first()
+                    .filter(|_| {
+                        doc.selection_order.len() == cells.len()
+                            && doc.selection_order.iter().all(|row| cells.contains(row))
+                    })
                     .ok_or("尺寸基准已变化")?;
                 let size = |row: usize| {
                     doc.elements[row]
@@ -592,8 +595,20 @@ impl Workspace {
                         .and_then(|s| pair(s))
                         .ok_or("无法读取尺寸")
                 };
-                let target = size(*reference)?[axis];
-                for row in cells {
+                let mut target = size(reference)?[axis];
+                for &row in others {
+                    // 6.1.4 carries the capped value forward in selection order.
+                    // Toolbar equalization only observes the upper bound on this axis.
+                    if let Some(raw) = doc.elements[row].attrs.get("restrictSize") {
+                        let limit = raw
+                            .split(',')
+                            .nth(axis * 2 + 1)
+                            .and_then(|s| s.trim().parse::<u32>().ok())
+                            .ok_or("尺寸限制无效")?;
+                        if limit > 0 {
+                            target = target.min(f64::from(limit));
+                        }
+                    }
                     let mut wh = size(row)?;
                     if wh[axis] == target {
                         continue;
@@ -745,32 +760,34 @@ impl Workspace {
         }
         Ok(())
     }
-    fn exchange_targets(&self) -> Option<[Target; 2]> {
+    fn exchange_targets(&self) -> Option<Vec<Target>> {
         let doc = self.doc()?;
         if !self.writable() || !doc.pending.is_empty() {
             return None;
         }
-        let [i, j]: [usize; 2] = doc.selection().try_into().ok()?;
-        for index in [i, j] {
+        let selection = doc.selection();
+        if selection.len() < 2 {
+            return None;
+        }
+        let mut targets = Vec::with_capacity(selection.len());
+        for index in selection {
             let node = &doc.elements[doc.row(index)?];
             if node.kind == "group"
                 || (node.attrs.contains_key("group") && !doc.member_editable(node))
             {
                 return None;
             }
+            targets.push(doc.target(index)?);
         }
-        Some([doc.target(i)?, doc.target(j)?])
+        Some(targets)
     }
     pub fn can_exchange_positions(&self) -> bool {
         self.exchange_targets().is_some()
     }
     pub fn exchange_positions(&mut self) -> Result<(), String> {
-        let [a, b] = self
+        let targets = self
             .exchange_targets()
-            .ok_or("请选中两个可独立移动的对象")?;
-        if a.origin == b.origin {
-            return Ok(());
-        }
+            .ok_or("请选中至少两个可独立移动的对象")?;
         let entry = &self.entries[self.doc().ok_or("未打开组件")?.entry];
         let set = |target: &Target, [x, y]: [f64; 2]| {
             Command::Set(SetOp {
@@ -781,7 +798,16 @@ impl Workspace {
                 remove: vec![],
             })
         };
-        let commands = vec![set(&a, b.origin), set(&b, a.origin)];
+        // Reverse positions in display-list order, leaving an odd middle item alone.
+        let commands: Vec<_> = targets
+            .iter()
+            .zip(targets.iter().rev())
+            .filter(|(a, b)| a.origin != b.origin)
+            .map(|(a, b)| set(a, b.origin))
+            .collect();
+        if commands.is_empty() {
+            return Ok(());
+        }
         let start = self.active_move()?;
         self.apply_transform(&start, commands)
     }
